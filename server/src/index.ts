@@ -35,6 +35,8 @@ const ATT = {
   money: 10001, gold: 10003,
   maxHp: 18, maxMp: 23, currHp: 24, currMp: 25,
   speed: 32, name: 5013, x: 5001, y: 5002,
+  // net_dead：客户端靠它播死亡/复活（NetAttConst: net_dead=5011）
+  dead: 5011,
 } as const;
 
 /** Bags the client asks for right after S2C_3; we answer each with an empty bag. */
@@ -54,6 +56,8 @@ interface Ctx {
   py: number;
   hp: number;
   maxHp: number;
+  /** 玩家是否处于死亡状态（死亡时不再被怪追打） */
+  dead?: boolean;
   /** 怪物 AI 定时器 */
   aiTimer: NodeJS.Timeout | null;
   send(msgId: number, body: Record<string, unknown> | null, code?: number, uuid?: number): void;
@@ -114,48 +118,11 @@ const handlers: Record<number, Handler> = {
   },
 
   // C2S_3 IdMsg{str: roleId} -> S2C_3 LoginPlayerRes, then the 8 bag replies + S2C_4
-  3: (d, ctx, uuid) => {
-    const id = String(d?.str ?? '');
-    const p = world.byId(id);
-    if (!p) {
-      ctx.log(`login for unknown role ${id}`);
-      return ctx.send(3, null, -4, uuid);
-    }
-    ctx.player = p;
-    ctx.bagsAnswered.clear();
-    ctx.log(`enter role ${p.id} ${p.name}`);
-    ctx.send(3, {
-      ...(blankResp(3) ?? {}),
-      lv: p.lv, race: p.race, vocation: p.vocation, sex: p.sex,
-      // PlayerData.init 用 name.split(".") 取 [1] 作为显示名，所以必须带前缀段
-      id: p.id, name: `.${p.name}`, vipLv: 0,
-      // 属性必须按等级算（之前硬编码 100/50，导致 lv3 还显示 x/100）
-      attrs: (() => {
-        const r0 = applyExp(p, 0);
-        ctx.maxHp = r0.maxHp;
-        ctx.hp = ctx.hp ?? r0.maxHp;
-        return [
-          ...attrsOf(r0),
-          { key: ATT.currHp, value: String(ctx.hp) },
-          { key: ATT.currMp, value: String(r0.maxMp) },
-          { key: ATT.speed, value: '200' },
-          { key: ATT.name, value: p.name },
-        ];
-      })(),
-      backageNum: 60,
-      currencies: [
-        { key: ATT.money, value: String(p.money) },
-        { key: ATT.gold, value: String(p.gold) },
-      ],
-      mapId: String(p.mapId), mapX: p.mapX, mapY: p.mapY,
-      group: 0, gm: 0, buffs: [],
-      roleCreateTime: String(p.createdAt), serverId: 1,
-    }, 0, uuid);
-    // 真实服在角色登录后立刻下发扩展数据；客户端收到 S2C_3 后马上发 8 次 C2S_8，
-    // 若 S2C_4 排在背包之后，背包初始化路径会因外观/技能数据缺失而崩溃。
-    ctx.bagsAnswered.clear();
-    pushExtend(ctx);
-  },
+  // C2S_3 IdMsg{str: roleId} -> S2C_3 LoginPlayerRes, then the 8 bag replies + S2C_4
+  3: (d, ctx, uuid) => enterRole(ctx, String(d?.str ?? ''), uuid),
+  // C2S_35 / C2S_38：重连（服务端重启后客户端会自动发），按登录重放让会话恢复
+  35: (d, ctx, uuid) => enterRole(ctx, String(d?.reconnetUseId ?? d?.str ?? ''), uuid),
+  38: (d, ctx, uuid) => enterRole(ctx, String(d?.str ?? ''), uuid),
 
   // C2S_8 IntMsg{it: bagId} -> S2C_8 ItemsResp (empty bag for now)
   8: (d, ctx, uuid) => {
@@ -186,6 +153,14 @@ const handlers: Record<number, Handler> = {
       : [];
     ctx.send(8, { weidu: it, items }, 0, uuid);
     if (ctx.bagsAnswered.size >= BAG_IDS.length && !ctx.extPushed) pushExtend(ctx);
+  },
+
+  // C2S_22 ReliveReq{type}：客户端复活面板按钮（0=原地复活 / 其他=付费/回城）
+  // 客户端 ReliveBianQiangDlg.sendRelive 用 sendMsgCallBack 发，回调按 uuid 匹配，
+  // 所以响应必须回显请求 uuid，否则面板不会关闭。
+  22: (d, ctx, uuid) => {
+    if (!ctx.player) return;
+    revivePlayer(ctx, `client type=${d?.type ?? 0}`, uuid);
   },
 
   // C2S_52 EquipPutOnReq{uuid, currIndexX/Y(来源格), tarIndexX/Y(目标格)}：穿装备
@@ -453,7 +428,7 @@ function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
 
 /** 怪物 AI：索敌（3 格内）→ 靠近（一格一跳）→ 相邻就砍。客户端只管播动作。 */
 const AI_TICK = 2000;
-const AGGRO_RANGE = 5;
+const AGGRO_RANGE = 3.5; // 只有贴到 3~4 格才索敌，避免一进图就被远处怪追着打
 const ATTACK_RANGE = 1.6;
 const MONSTER_SKILL = '23001001'; // SkillData 里「近身攻击（怪物近身攻击）」
 const MONSTER_HIT = 4;
@@ -470,6 +445,7 @@ function startMonsterAI(ctx: Ctx) {
 
 function aiStep(ctx: Ctx) {
   const p = ctx.player!;
+  if (ctx.dead) return; // 死亡期间怪不再追打，等客户端发 C2S_22 复活
   for (const m of ctx.monsters.values()) {
     if (m.dead) continue;
     const mdef = getMonster(m.tId);
@@ -481,7 +457,21 @@ function aiStep(ctx: Ctx) {
       // 相邻：放一次近身攻击（伤害取 MonsterData 的 minAttack~maxAttack）
       const hit = mdef ? rollAttack(mdef) : MONSTER_HIT;
       ctx.hp = Math.max(0, ctx.hp - hit);
-      if (ctx.hp === 0) ctx.hp = ctx.maxHp; // 简化：死了立刻满血复活（后续接死亡流程）
+      if (ctx.hp === 0 && !ctx.dead) {
+        // 进入死亡：血量归零 + net_dead=1，客户端会弹复活面板（ReliveBianQiangDlg）
+        ctx.dead = true;
+        p.hp = 0;
+        world.save();
+        ctx.log('PLAYER DEAD');
+        ctx.send(11, {
+          id: p.id,
+          attrs: [{ key: ATT.currHp, value: '0' }, { key: ATT.dead, value: '1' }],
+        }, 0, 0);
+        // 兜底：12 秒没收到 C2S_22 就自动原地复活，避免卡在死亡面板
+        setTimeout(() => { if (ctx.dead) revivePlayer(ctx, 'auto-timeout'); }, 12000);
+      } else {
+        p.hp = ctx.hp;
+      }
       ctx.send(111, {
         ...(blankResp(111) ?? {}),
         id: m.id,
@@ -628,6 +618,77 @@ function spawnForMap(ctx: Ctx) {
   });
   if (list.length) ctx.send(17, { monsterMsgList: list }, 0, 0);
   ctx.log(`SPAWN ${p.mapId} ${list.length} monsters`);
+}
+
+function enterRole(ctx: Ctx, id: string, uuid: number) {
+    const p = world.byId(id);
+    if (!p) {
+      ctx.log(`login for unknown role ${id}`);
+      return ctx.send(3, null, -4, uuid);
+    }
+    ctx.player = p;
+    ctx.bagsAnswered.clear();
+    ctx.log(`enter role ${p.id} ${p.name}`);
+    ctx.send(3, {
+      ...(blankResp(3) ?? {}),
+      lv: p.lv, race: p.race, vocation: p.vocation, sex: p.sex,
+      // PlayerData.init 用 name.split(".") 取 [1] 作为显示名，所以必须带前缀段
+      id: p.id, name: `.${p.name}`, vipLv: 0,
+      // 属性必须按等级算（之前硬编码 100/50，导致 lv3 还显示 x/100）
+      attrs: (() => {
+        const r0 = applyExp(p, 0);
+        ctx.maxHp = r0.maxHp;
+        ctx.hp = Math.min(p.hp ?? r0.maxHp, r0.maxHp) || r0.maxHp;
+        return [
+          ...attrsOf(r0),
+          { key: ATT.currHp, value: String(ctx.hp) },
+          { key: ATT.currMp, value: String(r0.maxMp) },
+          { key: ATT.speed, value: '200' },
+          { key: ATT.name, value: p.name },
+        ];
+      })(),
+      backageNum: 60,
+      currencies: [
+        { key: ATT.money, value: String(p.money) },
+        { key: ATT.gold, value: String(p.gold) },
+      ],
+      mapId: String(p.mapId), mapX: p.mapX, mapY: p.mapY,
+      group: 0, gm: 0, buffs: [],
+      roleCreateTime: String(p.createdAt), serverId: 1,
+    }, 0, uuid);
+    // 真实服在角色登录后立刻下发扩展数据；客户端收到 S2C_3 后马上发 8 次 C2S_8，
+    // 若 S2C_4 排在背包之后，背包初始化路径会因外观/技能数据缺失而崩溃。
+    ctx.bagsAnswered.clear();
+    pushExtend(ctx);
+}
+
+/** 复活：回满血蓝 + net_dead=0。客户端 ReliveBianQiangDlg 靠 S2C_22 回调关面板，
+ *  其它路径（超时自动复活）靠 S2C_11 的 net_dead=0 触发 notifyRelive。 */
+function revivePlayer(ctx: Ctx, reason: string, uuid?: number) {
+  const p = ctx.player;
+  if (!p) return;
+  const r = applyExp(p, 0);
+  ctx.hp = r.maxHp;
+  ctx.dead = false;
+  p.hp = r.maxHp;
+  p.mp = r.maxMp;
+  world.save();
+  if (uuid !== undefined) {
+    ctx.send(22, {
+      id: p.id, death: 0, x: ctx.px, y: ctx.py,
+      curHp: ctx.hp, maxHp: r.maxHp, curMp: r.maxMp, maxMp: r.maxMp,
+      moveSpeed: 100,
+    }, 0, uuid);
+  }
+  ctx.send(11, {
+    id: p.id,
+    attrs: [
+      { key: ATT.currHp, value: String(ctx.hp) },
+      { key: ATT.currMp, value: String(r.maxMp) },
+      { key: ATT.dead, value: '0' },
+    ],
+  }, 0, 0);
+  ctx.log(`PLAYER RELIVE (${reason}) at ${ctx.px},${ctx.py}`);
 }
 
 /** Server-initiated S2C_4 LoginPlayerExtendRes: the client enters the map on this. */

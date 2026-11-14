@@ -123,3 +123,38 @@ sleep 26 && $ADB shell input tap 450 1420     # 进入游戏
 一开始想让「新技能」横幅只在第一次出现，于是把 `S2C_193` 改成只在 `PlayerRecord.skills` 为空时发。结果**快捷栏变成一排空 `+`**——客户端要靠 `S2C_193`（`initSkillUp`）注册技能，再靠 `S2C_196` 把技能放进快捷栏；少了前者，后者指向的技能 id 不存在。
 
 结论：`S2C_193` + `S2C_196` 每次登录都发，代价是每次都弹一次「新技能」横幅（点任意位置关闭）。`PlayerRecord.skills` 字段保留（记录已学技能），但不再用于跳过下发。
+
+## 11. 死亡与复活（C2S_22 / S2C_22）+ 血量持久化 + 断线重连
+
+### 死亡
+怪物 AI 打到 `ctx.hp <= 0` 时进入死亡态：`p.hp = 0` 落盘、`S2C_11` 发 `{key:24 curHp,"0"}` 与 `{key:5011 net_dead,"1"}`。客户端收到后播死亡动画并弹「失败 / 死亡复活」面板（安全复活 / 原地复活）。
+
+`net_dead = 5011`（`client-js/NetAttConst.ts` 的 NET_ATT 里 `net_dead:5011`）。
+
+### 复活
+客户端面板按钮走 `ReliveBianQiangDlg.sendRelive(type)` → `sendMsgCallBack(C2S_22,{type},cb)`，回调 `reliveCallBack(t,code)` 在 `code==0` 时读 `t.x/t.y`（`>-1` 才生效）并 `player.notifyRelive()`。**因为用的是 sendMsgCallBack，响应必须回显请求 uuid**，否则面板不关。
+
+服务端 `revivePlayer(ctx, reason, uuid?)`：回满血蓝、`S2C_22 ReliveResp{id,death:0,x,y,curHp,maxHp,curMp,maxMp,moveSpeed}`（有 uuid 才发）+ `S2C_11 {24,25,5011:0}`（超时路径靠它触发 `notifyRelive`）。
+
+**兜底**：死亡 12 秒内没收到 C2S_22 就自动原地复活（`PLAYER RELIVE (auto-timeout)`），避免卡在死亡面板。
+
+### 血量持久化
+`PlayerRecord` 增 `hp?/mp?`；登录时 `ctx.hp = Math.min(p.hp ?? maxHp, maxHp) || maxHp`（存 0 视为满血复活）。
+
+### 断线重连
+服务端重启后客户端会自动发 `C2S_35 LoginAuthReq{reconnetUseId}`；把登录逻辑抽成 `enterRole(ctx, id, uuid)` 后，`C2S_3 / C2S_35 / C2S_38` 共用同一路径（35 取 `reconnetUseId`），重连即恢复会话，不用重开 App。
+
+### 实测
+```
+03:24:49.128 <- C2S_35 LoginAuthReq {... "reconnetUseId":"pmwfpcy8646b"}
+03:24:49.129 enter role pmwfpcy8646b 定心丸千雁      ← 服务端重启后自动恢复
+03:25:19.191 PLAYER DEAD
+03:25:31.217 PLAYER RELIVE (auto-timeout) at 50,29
+```
+死亡面板截图可见「失败 / 死亡复活 / 安全复活 / 原地复活」；world.json 里 `hp 140 mp 70`。
+
+### 顺带调整
+`AGGRO_RANGE` 从 5 降到 3.5：之前一进图就被 5 格外的怪追着打进死亡循环，现在只有贴近才索敌（进图 140/140 满血待机）。
+
+### 已知卡点
+死亡面板上的按钮点不动：`S2C_193` 的「新技能」横幅层留在最上面吞掉了点击（横幅文字「点击任意位置返回并自动装配技能」仍在死亡面板背后可见）。所以目前复活靠 12 秒超时兜底，面板按钮路径（C2S_22）虽然服务端已实现但还没在真机上走通。

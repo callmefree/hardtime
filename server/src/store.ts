@@ -18,6 +18,9 @@ export interface PlayerRecord {
   money: number;
   gold: number;
   createdAt: number;
+  /** 当前血量/蓝量（死亡时存 0，登录按上限恢复） */
+  hp?: number;
+  mp?: number;
   /** 已学技能（id/lv）——为空才下发 S2C_193，避免每次登录都弹「新技能」 */
   skills?: { id: string; lv: number }[];
   items: ItemRecord[];
