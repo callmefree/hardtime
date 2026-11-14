@@ -168,6 +168,19 @@ function consumeItems(p: PlayerRecord, need: Array<{ tempId: string; count: numb
   return true;
 }
 
+let _zunXiangIds: string[] | null = null;
+/** zunXiangData 配置里的尊享档位 id（客户端会按 id 回查该表） */
+function zunXiangIds(): string[] {
+  if (_zunXiangIds) return _zunXiangIds;
+  try {
+    const raw = readFileSync(new URL('../data/config/zunXiangData.txt', import.meta.url).pathname, 'utf8');
+    _zunXiangIds = raw.split('\n').filter((l) => l.trim()).slice(2).map((l) => l.split('`')[0].trim()).filter(Boolean);
+  } catch {
+    _zunXiangIds = ['1'];
+  }
+  return _zunXiangIds;
+}
+
 const handlers: Record<number, Handler> = {
   // ---- 春节活动余项：743 NewYearInfo / 746 NianShouInfo（客户端登录即发，无请求体）----
   743: (d, ctx, uuid) => {
@@ -186,6 +199,30 @@ const handlers: Record<number, Handler> = {
       nianshouHp: 100,
       donate: 0,
       enterCount: 0,
+    }, 0, uuid);
+  },
+  // ---- 494 尊享特权 ZunxiangInfo / 424 每日任务面板 / 426 战令面板 / 652 轮值活动 ----
+  494: (d, ctx, uuid) => {
+    // list[].intValue 必须是 zunXiangData 配置里真实存在的 id（客户端 VipManager.getCountByTypeName
+    // 会拿它去 getData(zunXiangData, id)，查不到就 undefined.addDjCount 崩），intValue2 = 状态（0 未激活）
+    const ids = zunXiangIds();
+    ctx.send(494, { list: ids.map((id) => ({ intValue: Number(id), intValue2: 0 })) }, 0, uuid);
+  },
+  424: (d, ctx, uuid) => {
+    ctx.send(424, {
+      dayHyd: 0, weekHyd: 0, dayIndex: 0, weekIndex: 0,
+      listMeiri: [], time: String(Date.now()), shareDayReward: 0, shareWeekReward: 0,
+    }, 0, uuid);
+  },
+  426: (d, ctx, uuid) => {
+    ctx.send(426, { status: 0, time: String(Date.now()), zlHyd: 0, list: [] }, 0, uuid);
+  },
+  652: (d, ctx, uuid) => {
+    ctx.send(652, {
+      hdView: 0, zhuHdId: '', lzhdEndTime: String(Date.now() + 7 * 86400000),
+      lzhdreward1Info: [], lzhdreward2Info: [], lzhdSupplyInfo: [], lzhdGiftInfo: [],
+      lzhdConsumeInfo: [], lzhdSponsorInfo: [], laobingbi: 0, lzhdShopInfo: [],
+      todayLaobingbi: 0,
     }, 0, uuid);
   },
   // ---- 名人堂 621 MingRenTangRes（单机：只有自己一条记录）----
