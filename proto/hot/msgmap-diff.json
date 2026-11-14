@@ -1,0 +1,6647 @@
+{
+ "generated_by": "tools/extract_msgmap.py",
+ "extraction": {
+  "source": "/workspace/hardtime/client-hot/MessageProto.ts",
+  "source_bytes": 134658,
+  "source_sha256": "79682a53d4cee65653de3eb7d187dda1b2dbf7f16a799e00ef45b0f47de54c9c",
+  "set_calls": {
+   "req": 727,
+   "resp": 1064
+  },
+  "id_forms": {
+   "dec": 1789,
+   "sci": 2
+  },
+  "unparsed": 0,
+  "duplicate_conflicts": 0
+ },
+ "baseline": {
+  "path": "/workspace/hardtime/proto/msgmap.json",
+  "bytes": 11453,
+  "sha256": "e19c9fa64bebd668ce40e4502eee9a72b12ed7df8ab66bda710da91faa3ea5f1"
+ },
+ "anti_fool": {
+  "baseline_module": "/workspace/hardtime/client-js/MessageProto.ts",
+  "source_bytes": 36671,
+  "source_sha256": "e107e9d552cf44fa712a2d7a50625f7efe48cb26c5268ee22bca14550b6cfc41",
+  "rebuilt_req": 226,
+  "rebuilt_resp": 303,
+  "req_identical": true,
+  "resp_identical": true
+ },
+ "old_schema": {
+  "path": "/workspace/hardtime/proto/gamepb.proto",
+  "messages": 237
+ },
+ "hot_schema": {
+  "path": "/workspace/hardtime/proto/hot/gamepb.proto",
+  "messages": 562
+ },
+ "diff": {
+  "req": {
+   "old": 226,
+   "new": 727,
+   "added": 501,
+   "removed": 0,
+   "renamed": 16,
+   "identical": 210,
+   "added_entries": [
+    {
+     "id": 48,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 66,
+     "type": "DecomposeReq",
+     "class": "generic"
+    },
+    {
+     "id": 67,
+     "type": "ReforgeReq",
+     "class": "new-system"
+    },
+    {
+     "id": 68,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 69,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 70,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 71,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 86,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 87,
+     "type": "IdMsgVer",
+     "class": "new-system"
+    },
+    {
+     "id": 103,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 124,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 199,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 200,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 219,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 228,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 229,
+     "type": "SImap",
+     "class": "generic"
+    },
+    {
+     "id": 282,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 283,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 285,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 317,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 326,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 331,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 334,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 337,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 338,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 339,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 341,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 342,
+     "type": "Id2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 344,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 347,
+     "type": "StartGame",
+     "class": "generic"
+    },
+    {
+     "id": 348,
+     "type": "JoinRoom",
+     "class": "generic"
+    },
+    {
+     "id": 357,
+     "type": "Int3Str3Msg",
+     "class": "generic"
+    },
+    {
+     "id": 358,
+     "type": "Str2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 360,
+     "type": "Str2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 362,
+     "type": "Str2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 363,
+     "type": "Str2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 412,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 413,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 430,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 483,
+     "type": "Embassy",
+     "class": "generic"
+    },
+    {
+     "id": 526,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 553,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 554,
+     "type": "IntStr2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 555,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 567,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 568,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 569,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 571,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 581,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 582,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 603,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 624,
+     "type": "Id2MsgVer",
+     "class": "new-system"
+    },
+    {
+     "id": 645,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 675,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 676,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 685,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 688,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 697,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 698,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 700,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 723,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 724,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 725,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 756,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 761,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 771,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 772,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 774,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 775,
+     "type": "WXEncryptedData",
+     "class": "new-system"
+    },
+    {
+     "id": 778,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 781,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 782,
+     "type": "CreateMjRoom",
+     "class": "new-system"
+    },
+    {
+     "id": 783,
+     "type": "JoinRoom",
+     "class": "generic"
+    },
+    {
+     "id": 784,
+     "type": "KickRoom",
+     "class": "generic"
+    },
+    {
+     "id": 785,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 786,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 787,
+     "type": "RoomConditions",
+     "class": "generic"
+    },
+    {
+     "id": 788,
+     "type": "Id2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 789,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 790,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 791,
+     "type": "KickRoom",
+     "class": "generic"
+    },
+    {
+     "id": 792,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 793,
+     "type": "JoinRoom",
+     "class": "generic"
+    },
+    {
+     "id": 794,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 795,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 796,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 797,
+     "type": "StartGame",
+     "class": "generic"
+    },
+    {
+     "id": 798,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 802,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 803,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 804,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 805,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 821,
+     "type": "Id2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 822,
+     "type": "Id2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 823,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 825,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 829,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 902,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 904,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 905,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 906,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 908,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 910,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 911,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 912,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 913,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 917,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 919,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 920,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 921,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 922,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 924,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 927,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 931,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 932,
+     "type": "Int3Msg",
+     "class": "generic"
+    },
+    {
+     "id": 934,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 935,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 936,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 942,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 944,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 945,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 946,
+     "type": "Int2Str2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 947,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 948,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 949,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 963,
+     "type": "Int3Str3Msg",
+     "class": "generic"
+    },
+    {
+     "id": 964,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 965,
+     "type": "Str3Msg",
+     "class": "new-system"
+    },
+    {
+     "id": 968,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 969,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 971,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 972,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 973,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 974,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 975,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 982,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 983,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 984,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 985,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 986,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 987,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 988,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 991,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 992,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 993,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 994,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 995,
+     "type": "SImap",
+     "class": "generic"
+    },
+    {
+     "id": 1002,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1004,
+     "type": "ApplyMercenary",
+     "class": "new-system"
+    },
+    {
+     "id": 1005,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1006,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1010,
+     "type": "Int3StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1011,
+     "type": "IntStr3Msg",
+     "class": "new-system"
+    },
+    {
+     "id": 1012,
+     "type": "IntStr3Msg",
+     "class": "new-system"
+    },
+    {
+     "id": 1013,
+     "type": "Str2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1052,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1054,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1061,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1071,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1073,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1074,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1075,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1076,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1077,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1078,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1081,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1092,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1093,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1101,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1102,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1103,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1104,
+     "type": "Int3StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1106,
+     "type": "Int3StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1109,
+     "type": "Int3Str3Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1110,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1111,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1112,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1117,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1119,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1123,
+     "type": "IntStr2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1132,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1143,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1147,
+     "type": "BattlefrontTeam",
+     "class": "new-system"
+    },
+    {
+     "id": 1151,
+     "type": "JoinRoom",
+     "class": "generic"
+    },
+    {
+     "id": 1163,
+     "type": "MoveReq",
+     "class": "generic"
+    },
+    {
+     "id": 1172,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1173,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1174,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1176,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1180,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1182,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1185,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1188,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1193,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1194,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1202,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1203,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1204,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1205,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1206,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1207,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1208,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1211,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1212,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1213,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1214,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1263,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1264,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1265,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1267,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1268,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1271,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1282,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1284,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1287,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1288,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1291,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1292,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1294,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1295,
+     "type": "Id2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1296,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1298,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1299,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1300,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1301,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1303,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1304,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1312,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1314,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1315,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1316,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1318,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1322,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1324,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1326,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1328,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1333,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1334,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1335,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1336,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1337,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1338,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1339,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1341,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1347,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1361,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1363,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1365,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1367,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1368,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1369,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1372,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1373,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1382,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1391,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1401,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1402,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1403,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1404,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1413,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1415,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1422,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1427,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1432,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1434,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1435,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1436,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1437,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1439,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1442,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1443,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1444,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1447,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1471,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1472,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1482,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1484,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1485,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1486,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1487,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1489,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1493,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1497,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1498,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1499,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1500,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1514,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1522,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1524,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1525,
+     "type": "Int3Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1526,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1528,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1529,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1530,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1534,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1536,
+     "type": "IntsStrsMsg",
+     "class": "new-system"
+    },
+    {
+     "id": 1537,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1538,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1542,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1543,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1544,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1546,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1549,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1550,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1551,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1553,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1556,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1563,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1564,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1565,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1572,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1573,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1574,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1577,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1578,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1581,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1582,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1583,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1587,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1588,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1591,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1601,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1604,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1605,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1611,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1622,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1624,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1625,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1626,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1627,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1628,
+     "type": "KickRoom",
+     "class": "generic"
+    },
+    {
+     "id": 1629,
+     "type": "KickRoom",
+     "class": "generic"
+    },
+    {
+     "id": 1630,
+     "type": "JoinRoom",
+     "class": "generic"
+    },
+    {
+     "id": 1631,
+     "type": "StartGame",
+     "class": "generic"
+    },
+    {
+     "id": 1632,
+     "type": "RoomConditions",
+     "class": "generic"
+    },
+    {
+     "id": 1633,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1634,
+     "type": "Id2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1638,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1639,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1651,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1663,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1664,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1666,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1669,
+     "type": "Int2Str2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1670,
+     "type": "Int2Str2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1682,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1684,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1685,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1686,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1688,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1690,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1694,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1695,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1696,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1704,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1711,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1712,
+     "type": "Str2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1722,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1723,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1724,
+     "type": "Id2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1725,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1726,
+     "type": "IntStr3Msg",
+     "class": "new-system"
+    },
+    {
+     "id": 1727,
+     "type": "Id2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1728,
+     "type": "IntStr2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1752,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1754,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1762,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1772,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1787,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1788,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1789,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1790,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1794,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1802,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1804,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1805,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1806,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1807,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1808,
+     "type": "KickRoom",
+     "class": "generic"
+    },
+    {
+     "id": 1809,
+     "type": "KickRoom",
+     "class": "generic"
+    },
+    {
+     "id": 1810,
+     "type": "JoinRoom",
+     "class": "generic"
+    },
+    {
+     "id": 1811,
+     "type": "StartGame",
+     "class": "generic"
+    },
+    {
+     "id": 1812,
+     "type": "RoomConditions",
+     "class": "generic"
+    },
+    {
+     "id": 1813,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1814,
+     "type": "Id2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1818,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1819,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1831,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1835,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1837,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1839,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1840,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1841,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1842,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1852,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1853,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1859,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1862,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1865,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1868,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1869,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1870,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1873,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1882,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1884,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1886,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1888,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1901,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1902,
+     "type": "GrillTeam",
+     "class": "new-system"
+    },
+    {
+     "id": 1904,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1905,
+     "type": "Int3Str2Msg",
+     "class": "new-system"
+    },
+    {
+     "id": 1906,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1907,
+     "type": "GrillTiaoZhanTeam",
+     "class": "new-system"
+    },
+    {
+     "id": 1909,
+     "type": "GrillTiaoZhanTeam",
+     "class": "new-system"
+    },
+    {
+     "id": 1914,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1915,
+     "type": "GrillTiaoZhanTeam",
+     "class": "new-system"
+    },
+    {
+     "id": 1916,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1917,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1918,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1921,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1923,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1924,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1942,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1953,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1954,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1955,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1961,
+     "type": "IdsMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1962,
+     "type": "Id2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1963,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1964,
+     "type": "Id2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1965,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1967,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1968,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1970,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1971,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1972,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1973,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1974,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1975,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1976,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1982,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1984,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1985,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1987,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1993,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1995,
+     "type": "Int3Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1996,
+     "type": "Int2StrList",
+     "class": "new-system"
+    },
+    {
+     "id": 1997,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2000,
+     "type": "IntStr2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 2006,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2009,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2015,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2016,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2019,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2020,
+     "type": "IntStr4Msg",
+     "class": "new-system"
+    },
+    {
+     "id": 2021,
+     "type": "Id2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 2026,
+     "type": "IntStr4Msg",
+     "class": "new-system"
+    },
+    {
+     "id": 2032,
+     "type": "SImap",
+     "class": "generic"
+    },
+    {
+     "id": 2042,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2043,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2044,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2047,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2051,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2052,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2053,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2063,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2072,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2073,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2074,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2075,
+     "type": "Int3Str2Msg",
+     "class": "new-system"
+    },
+    {
+     "id": 2076,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2077,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2078,
+     "type": "Str2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 2081,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2085,
+     "type": "Str2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 2086,
+     "type": "Str2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 2087,
+     "type": "Int4StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2088,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2093,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2094,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2095,
+     "type": "IntStr2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 2096,
+     "type": "Id2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 2097,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2098,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2099,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2104,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2105,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2123,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2124,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2125,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2128,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2132,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2133,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2134,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2137,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2142,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2144,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2145,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2146,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2148,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 2149,
+     "type": "IntMsg",
+     "class": "generic"
+    }
+   ],
+   "added_generic": 480,
+   "added_new_system": 21,
+   "renamed_entries": [
+    {
+     "id": 41,
+     "old": "Int3Str3Msg",
+     "new": "CrossLoginMsg"
+    },
+    {
+     "id": 53,
+     "old": "StrengthReq",
+     "new": "StrengthReqVer"
+    },
+    {
+     "id": 54,
+     "old": "IntMsg",
+     "new": "StrengSuitInfo"
+    },
+    {
+     "id": 81,
+     "old": "IdMsg",
+     "new": "IdMsgVer"
+    },
+    {
+     "id": 82,
+     "old": "IdMsg",
+     "new": "IdMsgVer"
+    },
+    {
+     "id": 83,
+     "old": "IdMsg",
+     "new": "IdMsgVer"
+    },
+    {
+     "id": 85,
+     "old": "IdMsg",
+     "new": "IdMsgVer"
+    },
+    {
+     "id": 191,
+     "old": "IdMsg",
+     "new": "IntStrMsg"
+    },
+    {
+     "id": 192,
+     "old": "IntMsg",
+     "new": "Int2Msg"
+    },
+    {
+     "id": 328,
+     "old": "IdMsg",
+     "new": "IntStrMsg"
+    },
+    {
+     "id": 471,
+     "old": "IntMsg",
+     "new": "Int2Msg"
+    },
+    {
+     "id": 472,
+     "old": "IntStrMsg",
+     "new": "IntStr2Msg"
+    },
+    {
+     "id": 476,
+     "old": "Int2Str2Msg",
+     "new": "Int3Str2Msg"
+    },
+    {
+     "id": 622,
+     "old": "IdMsg",
+     "new": "IntStrMsgVer"
+    },
+    {
+     "id": 683,
+     "old": "IntStrMsg",
+     "new": "Int2StrMsg"
+    },
+    {
+     "id": 718,
+     "old": "IdMsg",
+     "new": "IntStrMsg"
+    }
+   ],
+   "removed_ids": []
+  },
+  "resp": {
+   "old": 303,
+   "new": 1064,
+   "added": 761,
+   "removed": 0,
+   "renamed": 17,
+   "identical": 286,
+   "added_entries": [
+    {
+     "id": 45,
+     "type": "HaredInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 46,
+     "type": "AroundMonster",
+     "class": "generic"
+    },
+    {
+     "id": 48,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 49,
+     "type": "VersionInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 50,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 66,
+     "type": "IntStrMsgList",
+     "class": "generic"
+    },
+    {
+     "id": 67,
+     "type": "ReforgeResp",
+     "class": "new-system"
+    },
+    {
+     "id": 68,
+     "type": "LeapResp",
+     "class": "new-system"
+    },
+    {
+     "id": 69,
+     "type": "ForgeResp",
+     "class": "generic"
+    },
+    {
+     "id": 70,
+     "type": "EquipCompareRole",
+     "class": "new-system"
+    },
+    {
+     "id": 71,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 72,
+     "type": "StrengthVerList",
+     "class": "new-system"
+    },
+    {
+     "id": 87,
+     "type": "CardSjResp",
+     "class": "generic"
+    },
+    {
+     "id": 89,
+     "type": "IntStrMsgList",
+     "class": "generic"
+    },
+    {
+     "id": 90,
+     "type": "IntStrList",
+     "class": "generic"
+    },
+    {
+     "id": 103,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 118,
+     "type": "PathReq",
+     "class": "new-system"
+    },
+    {
+     "id": 119,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 120,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 121,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 122,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 123,
+     "type": "DeathInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 124,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 172,
+     "type": "IdsMsg",
+     "class": "generic"
+    },
+    {
+     "id": 199,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 200,
+     "type": "SkillYuSheList",
+     "class": "new-system"
+    },
+    {
+     "id": 216,
+     "type": "HeroDWLootList",
+     "class": "new-system"
+    },
+    {
+     "id": 217,
+     "type": "Int2Str2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 218,
+     "type": "GrillTeam",
+     "class": "new-system"
+    },
+    {
+     "id": 219,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 228,
+     "type": "SMshopInfo",
+     "class": "generic"
+    },
+    {
+     "id": 229,
+     "type": "Int4StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 283,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 284,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 336,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 337,
+     "type": "YiJianQinJiaoResult",
+     "class": "new-system"
+    },
+    {
+     "id": 338,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 340,
+     "type": "HurtTongjiResp",
+     "class": "new-system"
+    },
+    {
+     "id": 341,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 342,
+     "type": "Int3Msg",
+     "class": "generic"
+    },
+    {
+     "id": 343,
+     "type": "CopyBoxList",
+     "class": "new-system"
+    },
+    {
+     "id": 346,
+     "type": "Room",
+     "class": "generic"
+    },
+    {
+     "id": 347,
+     "type": "Room",
+     "class": "generic"
+    },
+    {
+     "id": 349,
+     "type": "CopyMapResultResp",
+     "class": "generic"
+    },
+    {
+     "id": 358,
+     "type": "LiaotianRoleInfoRes",
+     "class": "new-system"
+    },
+    {
+     "id": 359,
+     "type": "LiaotianPlayerListRes",
+     "class": "new-system"
+    },
+    {
+     "id": 360,
+     "type": "PlayerLiaotianRes",
+     "class": "new-system"
+    },
+    {
+     "id": 361,
+     "type": "PlayerLiaotianRes",
+     "class": "new-system"
+    },
+    {
+     "id": 410,
+     "type": "RobotAccepttask",
+     "class": "new-system"
+    },
+    {
+     "id": 411,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 412,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 413,
+     "type": "ItemsResp",
+     "class": "generic"
+    },
+    {
+     "id": 429,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 431,
+     "type": "IntStrMsgList",
+     "class": "generic"
+    },
+    {
+     "id": 482,
+     "type": "MingWangList",
+     "class": "new-system"
+    },
+    {
+     "id": 483,
+     "type": "DomateReturn",
+     "class": "generic"
+    },
+    {
+     "id": 503,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 505,
+     "type": "HuoZhanReward",
+     "class": "new-system"
+    },
+    {
+     "id": 532,
+     "type": "IdsMsg",
+     "class": "generic"
+    },
+    {
+     "id": 552,
+     "type": "BankTabList",
+     "class": "new-system"
+    },
+    {
+     "id": 565,
+     "type": "ChenyiResetItems",
+     "class": "new-system"
+    },
+    {
+     "id": 566,
+     "type": "ShengHenList",
+     "class": "new-system"
+    },
+    {
+     "id": 567,
+     "type": "ShengHenInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 568,
+     "type": "ChenyiResetItems",
+     "class": "new-system"
+    },
+    {
+     "id": 569,
+     "type": "ShengHenInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 570,
+     "type": "ShengHenList",
+     "class": "new-system"
+    },
+    {
+     "id": 603,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 604,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 624,
+     "type": "AccPlayerInfo",
+     "class": "generic"
+    },
+    {
+     "id": 674,
+     "type": "Int4StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 675,
+     "type": "NewYearInfo",
+     "class": "generic"
+    },
+    {
+     "id": 676,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 686,
+     "type": "IdsMsg",
+     "class": "generic"
+    },
+    {
+     "id": 687,
+     "type": "IdsMsg",
+     "class": "generic"
+    },
+    {
+     "id": 688,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 697,
+     "type": "WholeHuanHuaResp",
+     "class": "new-system"
+    },
+    {
+     "id": 698,
+     "type": "WholeHuanHuaResp",
+     "class": "new-system"
+    },
+    {
+     "id": 699,
+     "type": "WholeHuanHuaResp",
+     "class": "new-system"
+    },
+    {
+     "id": 700,
+     "type": "WholeHuanHuaResp",
+     "class": "new-system"
+    },
+    {
+     "id": 724,
+     "type": "IntStrMsgList",
+     "class": "generic"
+    },
+    {
+     "id": 725,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 726,
+     "type": "IntStrMsgList",
+     "class": "generic"
+    },
+    {
+     "id": 727,
+     "type": "CopyBoxList",
+     "class": "new-system"
+    },
+    {
+     "id": 728,
+     "type": "CopyMapResultResp",
+     "class": "generic"
+    },
+    {
+     "id": 730,
+     "type": "Id2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 754,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 755,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 756,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 757,
+     "type": "RobotAccepttask",
+     "class": "new-system"
+    },
+    {
+     "id": 761,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 771,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 772,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 773,
+     "type": "WXActivitiesResp",
+     "class": "new-system"
+    },
+    {
+     "id": 774,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 775,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 777,
+     "type": "Int3Msg",
+     "class": "generic"
+    },
+    {
+     "id": 779,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 781,
+     "type": "DaMiJingInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 782,
+     "type": "Room",
+     "class": "generic"
+    },
+    {
+     "id": 786,
+     "type": "ApplyRoom",
+     "class": "generic"
+    },
+    {
+     "id": 787,
+     "type": "RoomList",
+     "class": "generic"
+    },
+    {
+     "id": 789,
+     "type": "CopyMapViewPlayer",
+     "class": "generic"
+    },
+    {
+     "id": 790,
+     "type": "Room",
+     "class": "generic"
+    },
+    {
+     "id": 795,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 796,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 798,
+     "type": "DmjCopyMapMonster",
+     "class": "new-system"
+    },
+    {
+     "id": 799,
+     "type": "HeroDWLootList",
+     "class": "new-system"
+    },
+    {
+     "id": 800,
+     "type": "MjPassInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 801,
+     "type": "IntStrList",
+     "class": "generic"
+    },
+    {
+     "id": 802,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 803,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 804,
+     "type": "DreamRankResp",
+     "class": "new-system"
+    },
+    {
+     "id": 805,
+     "type": "DmjWeekRank",
+     "class": "new-system"
+    },
+    {
+     "id": 806,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 811,
+     "type": "ZunxiangInfo",
+     "class": "generic"
+    },
+    {
+     "id": 812,
+     "type": "IntStrList",
+     "class": "generic"
+    },
+    {
+     "id": 821,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 822,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 823,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 824,
+     "type": "ZFBActivitiesResp",
+     "class": "new-system"
+    },
+    {
+     "id": 828,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 829,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 901,
+     "type": "QDInfo",
+     "class": "generic"
+    },
+    {
+     "id": 902,
+     "type": "IntStrs",
+     "class": "generic"
+    },
+    {
+     "id": 903,
+     "type": "FundInfo",
+     "class": "generic"
+    },
+    {
+     "id": 904,
+     "type": "IntStrs",
+     "class": "generic"
+    },
+    {
+     "id": 905,
+     "type": "IntStrMsgList",
+     "class": "generic"
+    },
+    {
+     "id": 906,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 907,
+     "type": "NewYearInfo",
+     "class": "generic"
+    },
+    {
+     "id": 909,
+     "type": "XunBaoInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 910,
+     "type": "XunBaoInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 911,
+     "type": "FundInfo",
+     "class": "generic"
+    },
+    {
+     "id": 912,
+     "type": "XunBaoInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 913,
+     "type": "XunBaoInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 914,
+     "type": "XunBaoInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 915,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 916,
+     "type": "QDInfo",
+     "class": "generic"
+    },
+    {
+     "id": 917,
+     "type": "IntStrs",
+     "class": "generic"
+    },
+    {
+     "id": 918,
+     "type": "FundInfo",
+     "class": "generic"
+    },
+    {
+     "id": 919,
+     "type": "IntStrs",
+     "class": "generic"
+    },
+    {
+     "id": 920,
+     "type": "FundInfo",
+     "class": "generic"
+    },
+    {
+     "id": 921,
+     "type": "IntStrMsgList",
+     "class": "generic"
+    },
+    {
+     "id": 922,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 923,
+     "type": "NewYearInfo",
+     "class": "generic"
+    },
+    {
+     "id": 925,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 926,
+     "type": "TanBaoInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 927,
+     "type": "TanBaoInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 928,
+     "type": "TanBaoInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 931,
+     "type": "FundInfo",
+     "class": "generic"
+    },
+    {
+     "id": 932,
+     "type": "Int2Strs",
+     "class": "generic"
+    },
+    {
+     "id": 933,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 934,
+     "type": "Int3Msg",
+     "class": "generic"
+    },
+    {
+     "id": 935,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 936,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 941,
+     "type": "DreamPanelInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 942,
+     "type": "DreamRankResp",
+     "class": "new-system"
+    },
+    {
+     "id": 943,
+     "type": "IntStrMsgList",
+     "class": "generic"
+    },
+    {
+     "id": 944,
+     "type": "Partners",
+     "class": "new-system"
+    },
+    {
+     "id": 945,
+     "type": "Partners",
+     "class": "new-system"
+    },
+    {
+     "id": 946,
+     "type": "Partners",
+     "class": "new-system"
+    },
+    {
+     "id": 947,
+     "type": "Partners",
+     "class": "new-system"
+    },
+    {
+     "id": 950,
+     "type": "CopyMapViewPlayer",
+     "class": "generic"
+    },
+    {
+     "id": 951,
+     "type": "CopyMapMonster",
+     "class": "generic"
+    },
+    {
+     "id": 952,
+     "type": "Int3StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 953,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 961,
+     "type": "CrossArenaRankInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 962,
+     "type": "ArenaRankInfo",
+     "class": "generic"
+    },
+    {
+     "id": 964,
+     "type": "CrossArenaRankInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 965,
+     "type": "CrossArenaRankInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 966,
+     "type": "CrossChallengeLog",
+     "class": "new-system"
+    },
+    {
+     "id": 967,
+     "type": "CombatLogList",
+     "class": "generic"
+    },
+    {
+     "id": 968,
+     "type": "CrossFightResult",
+     "class": "new-system"
+    },
+    {
+     "id": 970,
+     "type": "ArenaRankStatus",
+     "class": "generic"
+    },
+    {
+     "id": 972,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 974,
+     "type": "Partners",
+     "class": "new-system"
+    },
+    {
+     "id": 976,
+     "type": "ViewPlayer",
+     "class": "generic"
+    },
+    {
+     "id": 981,
+     "type": "FuWenChouJiangInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 982,
+     "type": "FuWenChouJiangRes",
+     "class": "new-system"
+    },
+    {
+     "id": 983,
+     "type": "FuWenInfoList",
+     "class": "new-system"
+    },
+    {
+     "id": 984,
+     "type": "FuWenInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 985,
+     "type": "FuWenInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 986,
+     "type": "FuWenInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 987,
+     "type": "FuWenInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 988,
+     "type": "FuWenInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 989,
+     "type": "FuWenInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 990,
+     "type": "AttrStatisticsResp",
+     "class": "generic"
+    },
+    {
+     "id": 992,
+     "type": "RobotAccepttask",
+     "class": "new-system"
+    },
+    {
+     "id": 994,
+     "type": "SMshopInfo",
+     "class": "generic"
+    },
+    {
+     "id": 995,
+     "type": "Int4StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 996,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1001,
+     "type": "SoldierInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1002,
+     "type": "SoldierInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1003,
+     "type": "TeamDungeonMercenaryInfoList",
+     "class": "new-system"
+    },
+    {
+     "id": 1004,
+     "type": "TeamDungeonMercenaryInfoList",
+     "class": "new-system"
+    },
+    {
+     "id": 1005,
+     "type": "TeamDungeonMercenaryInfoList",
+     "class": "new-system"
+    },
+    {
+     "id": 1006,
+     "type": "Partners",
+     "class": "new-system"
+    },
+    {
+     "id": 1007,
+     "type": "SoldierRewardInfoList",
+     "class": "new-system"
+    },
+    {
+     "id": 1009,
+     "type": "SoldierTeamRankInfoList",
+     "class": "new-system"
+    },
+    {
+     "id": 1010,
+     "type": "SoldierRecruitInfoList",
+     "class": "new-system"
+    },
+    {
+     "id": 1011,
+     "type": "IntStr3Msg",
+     "class": "new-system"
+    },
+    {
+     "id": 1012,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1051,
+     "type": "RobotAccepttask",
+     "class": "new-system"
+    },
+    {
+     "id": 1052,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1053,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 1061,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1062,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 1063,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1071,
+     "type": "MzTeam",
+     "class": "new-system"
+    },
+    {
+     "id": 1072,
+     "type": "Partners",
+     "class": "new-system"
+    },
+    {
+     "id": 1073,
+     "type": "MzTeam",
+     "class": "new-system"
+    },
+    {
+     "id": 1074,
+     "type": "MzTeam",
+     "class": "new-system"
+    },
+    {
+     "id": 1078,
+     "type": "MzTeam",
+     "class": "new-system"
+    },
+    {
+     "id": 1079,
+     "type": "MzTeam",
+     "class": "new-system"
+    },
+    {
+     "id": 1080,
+     "type": "MzHarmInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1091,
+     "type": "LeichongInfoMsg",
+     "class": "new-system"
+    },
+    {
+     "id": 1092,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1093,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1101,
+     "type": "GuildActivityInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1102,
+     "type": "JoinGuildWarInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1103,
+     "type": "GuildPlayerArray",
+     "class": "new-system"
+    },
+    {
+     "id": 1105,
+     "type": "GuildLeaderArray",
+     "class": "new-system"
+    },
+    {
+     "id": 1108,
+     "type": "EnterBattleFieldInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1109,
+     "type": "GuildCrossRankList",
+     "class": "new-system"
+    },
+    {
+     "id": 1110,
+     "type": "GuildWarFightResult",
+     "class": "new-system"
+    },
+    {
+     "id": 1111,
+     "type": "GuildWarBattleLog",
+     "class": "new-system"
+    },
+    {
+     "id": 1112,
+     "type": "GuildWarFightDetailList",
+     "class": "new-system"
+    },
+    {
+     "id": 1113,
+     "type": "GuildCombatLogList",
+     "class": "new-system"
+    },
+    {
+     "id": 1114,
+     "type": "GuildWarPlayerRankInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1115,
+     "type": "GuildWarRankInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1116,
+     "type": "GuildWarBoxList",
+     "class": "new-system"
+    },
+    {
+     "id": 1118,
+     "type": "GuildWarPartners",
+     "class": "new-system"
+    },
+    {
+     "id": 1120,
+     "type": "GuildWarDateList",
+     "class": "new-system"
+    },
+    {
+     "id": 1121,
+     "type": "GuildServerList",
+     "class": "new-system"
+    },
+    {
+     "id": 1122,
+     "type": "GuildPKResultInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1123,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1131,
+     "type": "IntStrMsgList",
+     "class": "generic"
+    },
+    {
+     "id": 1141,
+     "type": "RobotAccepttask",
+     "class": "new-system"
+    },
+    {
+     "id": 1142,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 1143,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1144,
+     "type": "BattlefrontNotice",
+     "class": "new-system"
+    },
+    {
+     "id": 1145,
+     "type": "BattlefrontStateInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1146,
+     "type": "BattlefrontInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1148,
+     "type": "BattlefrontPartners",
+     "class": "new-system"
+    },
+    {
+     "id": 1149,
+     "type": "BattlefrontTeam",
+     "class": "new-system"
+    },
+    {
+     "id": 1150,
+     "type": "BattlefrontMatch",
+     "class": "new-system"
+    },
+    {
+     "id": 1151,
+     "type": "IdsMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1152,
+     "type": "BattlefrontLog",
+     "class": "new-system"
+    },
+    {
+     "id": 1153,
+     "type": "BattlefrontRankInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1155,
+     "type": "BattlefieldData",
+     "class": "new-system"
+    },
+    {
+     "id": 1156,
+     "type": "BattlefieldStrongholdInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1157,
+     "type": "BattlefieldSA",
+     "class": "new-system"
+    },
+    {
+     "id": 1158,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1159,
+     "type": "BattlefieldPosInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1160,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1162,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1163,
+     "type": "MoveReq",
+     "class": "generic"
+    },
+    {
+     "id": 1164,
+     "type": "PVPKillRankList",
+     "class": "new-system"
+    },
+    {
+     "id": 1171,
+     "type": "QDInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1172,
+     "type": "IntStrs",
+     "class": "generic"
+    },
+    {
+     "id": 1173,
+     "type": "IntStrMsgList",
+     "class": "generic"
+    },
+    {
+     "id": 1174,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1175,
+     "type": "NewYearInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1177,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1178,
+     "type": "ZhuanPanInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1179,
+     "type": "IntStrMsgList",
+     "class": "generic"
+    },
+    {
+     "id": 1180,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1181,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1182,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1183,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 1184,
+     "type": "RobotAccepttask",
+     "class": "new-system"
+    },
+    {
+     "id": 1185,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1186,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 1187,
+     "type": "RobotAccepttask",
+     "class": "new-system"
+    },
+    {
+     "id": 1188,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1191,
+     "type": "JunXianReq",
+     "class": "new-system"
+    },
+    {
+     "id": 1192,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1193,
+     "type": "AccPlayerInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1194,
+     "type": "CorssServerIdsRes",
+     "class": "new-system"
+    },
+    {
+     "id": 1201,
+     "type": "QDInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1202,
+     "type": "IdsMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1203,
+     "type": "IdsMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1205,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1206,
+     "type": "JuanXianPanel",
+     "class": "new-system"
+    },
+    {
+     "id": 1207,
+     "type": "JuanXianPanel",
+     "class": "new-system"
+    },
+    {
+     "id": 1209,
+     "type": "TuanBenRankResp",
+     "class": "new-system"
+    },
+    {
+     "id": 1210,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1211,
+     "type": "TuanBenGiftResp",
+     "class": "new-system"
+    },
+    {
+     "id": 1212,
+     "type": "TuanBenGiftResp",
+     "class": "new-system"
+    },
+    {
+     "id": 1213,
+     "type": "TuanBenGiftResp",
+     "class": "new-system"
+    },
+    {
+     "id": 1214,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1215,
+     "type": "TuanBenRankResp",
+     "class": "new-system"
+    },
+    {
+     "id": 1216,
+     "type": "TbCopyMapStatus",
+     "class": "new-system"
+    },
+    {
+     "id": 1261,
+     "type": "ZhanLuInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1262,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1263,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1264,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1265,
+     "type": "ZhanHunSjList",
+     "class": "new-system"
+    },
+    {
+     "id": 1267,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1268,
+     "type": "ZhanHunSkillPush",
+     "class": "new-system"
+    },
+    {
+     "id": 1269,
+     "type": "ZhanHunSkillRes",
+     "class": "new-system"
+    },
+    {
+     "id": 1270,
+     "type": "ZhanLuDataPush",
+     "class": "new-system"
+    },
+    {
+     "id": 1271,
+     "type": "ZhanHunSjList",
+     "class": "new-system"
+    },
+    {
+     "id": 1272,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1281,
+     "type": "QDInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1282,
+     "type": "IntStrs",
+     "class": "generic"
+    },
+    {
+     "id": 1283,
+     "type": "NewYearInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1285,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1286,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 1287,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1288,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1289,
+     "type": "HuodongVerNumRes",
+     "class": "new-system"
+    },
+    {
+     "id": 1291,
+     "type": "AttrTypeReq",
+     "class": "new-system"
+    },
+    {
+     "id": 1292,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1293,
+     "type": "MoHeCuiShengInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1294,
+     "type": "CuiShengItemInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1295,
+     "type": "CuiShengItemInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1296,
+     "type": "MoHeMoNengInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1297,
+     "type": "AttrStatisticsResp",
+     "class": "generic"
+    },
+    {
+     "id": 1298,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1299,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1300,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1301,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1302,
+     "type": "MoHeFangAnInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1303,
+     "type": "FuhuaResp",
+     "class": "new-system"
+    },
+    {
+     "id": 1311,
+     "type": "QDInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1312,
+     "type": "IntStrs",
+     "class": "generic"
+    },
+    {
+     "id": 1313,
+     "type": "FundInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1314,
+     "type": "IntStrs",
+     "class": "generic"
+    },
+    {
+     "id": 1315,
+     "type": "IntStrMsgList",
+     "class": "generic"
+    },
+    {
+     "id": 1316,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1317,
+     "type": "NewYearInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1319,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1320,
+     "type": "ZhuanPanInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1321,
+     "type": "IntStrMsgList",
+     "class": "generic"
+    },
+    {
+     "id": 1322,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1323,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1324,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1325,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 1326,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1327,
+     "type": "RobotAccepttask",
+     "class": "new-system"
+    },
+    {
+     "id": 1328,
+     "type": "FundInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1329,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1330,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1331,
+     "type": "IntStr2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1332,
+     "type": "QDInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1333,
+     "type": "IdsMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1335,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1336,
+     "type": "TuanBenGiftResp",
+     "class": "new-system"
+    },
+    {
+     "id": 1337,
+     "type": "TuanBenGiftResp",
+     "class": "new-system"
+    },
+    {
+     "id": 1338,
+     "type": "TuanBenGiftResp",
+     "class": "new-system"
+    },
+    {
+     "id": 1339,
+     "type": "IdStrs",
+     "class": "generic"
+    },
+    {
+     "id": 1340,
+     "type": "NewYearInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1342,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 1343,
+     "type": "HgHuoDongDrawing",
+     "class": "new-system"
+    },
+    {
+     "id": 1344,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1345,
+     "type": "Str2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1346,
+     "type": "OldSerRechargeList",
+     "class": "new-system"
+    },
+    {
+     "id": 1349,
+     "type": "Int3Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1350,
+     "type": "Int3Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1351,
+     "type": "TaskDataAndSerProgress",
+     "class": "new-system"
+    },
+    {
+     "id": 1361,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1362,
+     "type": "IntStrList",
+     "class": "generic"
+    },
+    {
+     "id": 1363,
+     "type": "IntStrList",
+     "class": "generic"
+    },
+    {
+     "id": 1364,
+     "type": "QQgameAward",
+     "class": "new-system"
+    },
+    {
+     "id": 1365,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1366,
+     "type": "IntStrMsgList",
+     "class": "generic"
+    },
+    {
+     "id": 1367,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1368,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1369,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1371,
+     "type": "CorraInfoList",
+     "class": "new-system"
+    },
+    {
+     "id": 1372,
+     "type": "CorraInfoList",
+     "class": "new-system"
+    },
+    {
+     "id": 1373,
+     "type": "CorraInfoList",
+     "class": "new-system"
+    },
+    {
+     "id": 1381,
+     "type": "MissRewardsList",
+     "class": "new-system"
+    },
+    {
+     "id": 1382,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1395,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1401,
+     "type": "GuildMoTaInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1402,
+     "type": "SignUpGuildMoTaInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1403,
+     "type": "GuildMoTaPlayerInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1405,
+     "type": "GuildMoTaHarmPlayerRankInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1406,
+     "type": "GuildMoTaHarmRankInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1407,
+     "type": "GuildMoTaHarmPlayerRankInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1408,
+     "type": "GuildMoTaHarmRankInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1409,
+     "type": "GuildMoTaSettlementInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1410,
+     "type": "GuildMoTaLog",
+     "class": "new-system"
+    },
+    {
+     "id": 1412,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1416,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1417,
+     "type": "NianShouMapMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1418,
+     "type": "GuildMoTaBossInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1419,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1420,
+     "type": "GuildMoTaBroadcastInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1421,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1422,
+     "type": "TeamFuBenPlayer",
+     "class": "generic"
+    },
+    {
+     "id": 1423,
+     "type": "GuildMoTaSettleInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1424,
+     "type": "GuildMoTaSettleInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1425,
+     "type": "GuildMoTaHarmPlayerRankInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1426,
+     "type": "Str2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1427,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1428,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1431,
+     "type": "QDInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1432,
+     "type": "IntStrs",
+     "class": "generic"
+    },
+    {
+     "id": 1433,
+     "type": "FundInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1434,
+     "type": "IntStrs",
+     "class": "generic"
+    },
+    {
+     "id": 1435,
+     "type": "FundInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1436,
+     "type": "IntStrMsgList",
+     "class": "generic"
+    },
+    {
+     "id": 1437,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1438,
+     "type": "NewYearInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1440,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1441,
+     "type": "XunBaoInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1442,
+     "type": "XunBaoInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1443,
+     "type": "XunBaoInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1444,
+     "type": "XunBaoInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1445,
+     "type": "XunBaoInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1446,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 1447,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1448,
+     "type": "RobotAccepttask",
+     "class": "new-system"
+    },
+    {
+     "id": 1450,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1461,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1471,
+     "type": "ShoutongRes",
+     "class": "new-system"
+    },
+    {
+     "id": 1472,
+     "type": "ShoutongRes",
+     "class": "new-system"
+    },
+    {
+     "id": 1473,
+     "type": "Str2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1475,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1478,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1479,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1481,
+     "type": "QDInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1482,
+     "type": "IntStrs",
+     "class": "generic"
+    },
+    {
+     "id": 1483,
+     "type": "FundInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1484,
+     "type": "IntStrs",
+     "class": "generic"
+    },
+    {
+     "id": 1485,
+     "type": "FundInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1486,
+     "type": "IntStrMsgList",
+     "class": "generic"
+    },
+    {
+     "id": 1487,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1488,
+     "type": "NewYearInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1490,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1491,
+     "type": "NianShouInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1493,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1494,
+     "type": "ArenaRankInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1495,
+     "type": "NianShouSettleMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1496,
+     "type": "NianShouMapMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1497,
+     "type": "MzTeam",
+     "class": "new-system"
+    },
+    {
+     "id": 1498,
+     "type": "MzTeam",
+     "class": "new-system"
+    },
+    {
+     "id": 1499,
+     "type": "MzTeam",
+     "class": "new-system"
+    },
+    {
+     "id": 1501,
+     "type": "Str3Msg",
+     "class": "new-system"
+    },
+    {
+     "id": 1503,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1504,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1505,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1511,
+     "type": "HeroDWLootList",
+     "class": "new-system"
+    },
+    {
+     "id": 1512,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1513,
+     "type": "DaMiJingList",
+     "class": "new-system"
+    },
+    {
+     "id": 1514,
+     "type": "DaMiJingList",
+     "class": "new-system"
+    },
+    {
+     "id": 1521,
+     "type": "QDInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1522,
+     "type": "IntStrs",
+     "class": "generic"
+    },
+    {
+     "id": 1523,
+     "type": "QipanInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1524,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1527,
+     "type": "NewYearInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1529,
+     "type": "IntStrMsgList",
+     "class": "generic"
+    },
+    {
+     "id": 1530,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1531,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1532,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 1533,
+     "type": "RobotAccepttask",
+     "class": "new-system"
+    },
+    {
+     "id": 1534,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1535,
+     "type": "MibaoInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1538,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1541,
+     "type": "QDInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1542,
+     "type": "IntStrs",
+     "class": "generic"
+    },
+    {
+     "id": 1543,
+     "type": "IntStrMsgList",
+     "class": "generic"
+    },
+    {
+     "id": 1544,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1545,
+     "type": "SCInfoList",
+     "class": "generic"
+    },
+    {
+     "id": 1546,
+     "type": "Int4StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1547,
+     "type": "HeroJiYuanGoldInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1548,
+     "type": "HeroJiYuanRankInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1549,
+     "type": "IdsMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1550,
+     "type": "HeroJiYuanCollectInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1552,
+     "type": "NewYearInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1554,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1555,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 1561,
+     "type": "ZhanTuanRoleList",
+     "class": "new-system"
+    },
+    {
+     "id": 1562,
+     "type": "ZhanTuanJiachengInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1564,
+     "type": "ZhanTuanRewardInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1565,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1571,
+     "type": "QDInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1572,
+     "type": "IntStrs",
+     "class": "generic"
+    },
+    {
+     "id": 1573,
+     "type": "GiftList",
+     "class": "new-system"
+    },
+    {
+     "id": 1574,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1575,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1576,
+     "type": "ZhanLingPanel",
+     "class": "generic"
+    },
+    {
+     "id": 1577,
+     "type": "IntStrs",
+     "class": "generic"
+    },
+    {
+     "id": 1578,
+     "type": "ZhanLingPanel",
+     "class": "generic"
+    },
+    {
+     "id": 1579,
+     "type": "YzwyDayShiLianInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1580,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 1582,
+     "type": "IdsMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1583,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1584,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 1585,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1586,
+     "type": "YzwyDayShiLianInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1587,
+     "type": "ZunxiangInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1588,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1591,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1592,
+     "type": "IdsMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1593,
+     "type": "XingTuAttrsInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1594,
+     "type": "IdsMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1601,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1602,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 1603,
+     "type": "IntStrList",
+     "class": "generic"
+    },
+    {
+     "id": 1604,
+     "type": "TbcJobTalentMsg",
+     "class": "new-system"
+    },
+    {
+     "id": 1605,
+     "type": "TaskDataAndSerProgress",
+     "class": "new-system"
+    },
+    {
+     "id": 1606,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1612,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1613,
+     "type": "IdsMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1621,
+     "type": "GuildLongInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1622,
+     "type": "GuildLongRoomInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1623,
+     "type": "Partners",
+     "class": "new-system"
+    },
+    {
+     "id": 1632,
+     "type": "GuildLongRoomList",
+     "class": "new-system"
+    },
+    {
+     "id": 1633,
+     "type": "GuildLongRoomInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1634,
+     "type": "AroundPlayer",
+     "class": "generic"
+    },
+    {
+     "id": 1635,
+     "type": "GuildLongRoomInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1636,
+     "type": "KickRoom",
+     "class": "generic"
+    },
+    {
+     "id": 1637,
+     "type": "GuildLongBuff",
+     "class": "new-system"
+    },
+    {
+     "id": 1639,
+     "type": "GuildLongRank",
+     "class": "new-system"
+    },
+    {
+     "id": 1640,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1641,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1642,
+     "type": "NianShouMapMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1651,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1652,
+     "type": "LunZhiHuoDongInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1653,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 1654,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 1655,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1656,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1657,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 1658,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 1659,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1660,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1661,
+     "type": "Int4StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1662,
+     "type": "GuiNaRankInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1665,
+     "type": "GuiNaRankInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1667,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1668,
+     "type": "FishCountInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1681,
+     "type": "QDInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1682,
+     "type": "IntStrs",
+     "class": "generic"
+    },
+    {
+     "id": 1683,
+     "type": "ZhanLingPanel",
+     "class": "generic"
+    },
+    {
+     "id": 1684,
+     "type": "IntStrs",
+     "class": "generic"
+    },
+    {
+     "id": 1685,
+     "type": "IntStrMsgList",
+     "class": "generic"
+    },
+    {
+     "id": 1686,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1687,
+     "type": "MtGayDuiHuanInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1689,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1690,
+     "type": "ZhanLingPanel",
+     "class": "generic"
+    },
+    {
+     "id": 1692,
+     "type": "RobotAccepttask",
+     "class": "new-system"
+    },
+    {
+     "id": 1693,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 1695,
+     "type": "MtDayChouJiangInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1696,
+     "type": "FuWenChouJiangRes",
+     "class": "new-system"
+    },
+    {
+     "id": 1697,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1698,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1700,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1702,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1703,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 1704,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1705,
+     "type": "RobotAccepttask",
+     "class": "new-system"
+    },
+    {
+     "id": 1711,
+     "type": "Str2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1713,
+     "type": "MTSmallGameInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1721,
+     "type": "MTSearchForData",
+     "class": "new-system"
+    },
+    {
+     "id": 1723,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1725,
+     "type": "MTHgdInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1726,
+     "type": "MTHgdInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1727,
+     "type": "GuiNaRankInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1728,
+     "type": "MTHgdInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1751,
+     "type": "MTRecallData",
+     "class": "new-system"
+    },
+    {
+     "id": 1753,
+     "type": "MTRecallInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1761,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 1762,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1763,
+     "type": "RobotAccepttask",
+     "class": "new-system"
+    },
+    {
+     "id": 1771,
+     "type": "IntStrList",
+     "class": "generic"
+    },
+    {
+     "id": 1772,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1773,
+     "type": "GuildLogInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1781,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1782,
+     "type": "Int4StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1784,
+     "type": "ArenaRankInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1785,
+     "type": "NianShouSettleMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1786,
+     "type": "NianShouMapMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1787,
+     "type": "MzTeam",
+     "class": "new-system"
+    },
+    {
+     "id": 1788,
+     "type": "MzTeam",
+     "class": "new-system"
+    },
+    {
+     "id": 1789,
+     "type": "MzTeam",
+     "class": "new-system"
+    },
+    {
+     "id": 1791,
+     "type": "Str3Msg",
+     "class": "new-system"
+    },
+    {
+     "id": 1793,
+     "type": "IntStrMsgList",
+     "class": "generic"
+    },
+    {
+     "id": 1795,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1796,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1801,
+     "type": "GuildUltBossInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1802,
+     "type": "GuildLongRoomInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1803,
+     "type": "Partners",
+     "class": "new-system"
+    },
+    {
+     "id": 1812,
+     "type": "GuildLongRoomList",
+     "class": "new-system"
+    },
+    {
+     "id": 1813,
+     "type": "GuildLongRoomInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1814,
+     "type": "AroundPlayer",
+     "class": "generic"
+    },
+    {
+     "id": 1815,
+     "type": "GuildLongRoomInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1816,
+     "type": "KickRoom",
+     "class": "generic"
+    },
+    {
+     "id": 1817,
+     "type": "GuildLongBuff",
+     "class": "new-system"
+    },
+    {
+     "id": 1819,
+     "type": "GuildLongRank",
+     "class": "new-system"
+    },
+    {
+     "id": 1820,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1821,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1822,
+     "type": "NianShouMapMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1823,
+     "type": "TrialFieldListInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1824,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1831,
+     "type": "DreamRankResp",
+     "class": "new-system"
+    },
+    {
+     "id": 1832,
+     "type": "TrialFieldChallengeLog",
+     "class": "new-system"
+    },
+    {
+     "id": 1833,
+     "type": "Int3Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1834,
+     "type": "TrialFieldListInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1835,
+     "type": "TrialFieldInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1837,
+     "type": "Partners",
+     "class": "new-system"
+    },
+    {
+     "id": 1838,
+     "type": "Partners",
+     "class": "new-system"
+    },
+    {
+     "id": 1843,
+     "type": "NianShouMapMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1844,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1851,
+     "type": "XunBaoInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1852,
+     "type": "IntStrList",
+     "class": "generic"
+    },
+    {
+     "id": 1853,
+     "type": "XunBaoInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1856,
+     "type": "RobotAccepttask",
+     "class": "new-system"
+    },
+    {
+     "id": 1857,
+     "type": "XunBaoInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1858,
+     "type": "XunBaoInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1859,
+     "type": "XunBaoInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1861,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1862,
+     "type": "IdsMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1863,
+     "type": "IntStrList",
+     "class": "generic"
+    },
+    {
+     "id": 1864,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 1865,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1866,
+     "type": "IntStr2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1867,
+     "type": "DianFengRankList",
+     "class": "new-system"
+    },
+    {
+     "id": 1868,
+     "type": "DianFengRankInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1871,
+     "type": "DianFengRankNoticeInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1872,
+     "type": "IntStrList",
+     "class": "generic"
+    },
+    {
+     "id": 1881,
+     "type": "FuWenChouJiangInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1882,
+     "type": "FuWenChouJiangRes",
+     "class": "new-system"
+    },
+    {
+     "id": 1883,
+     "type": "TanBaoInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1884,
+     "type": "TanBaoInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1885,
+     "type": "TanBaoInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1886,
+     "type": "FuWenChouJiangInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1887,
+     "type": "RobotAccepttask",
+     "class": "new-system"
+    },
+    {
+     "id": 1888,
+     "type": "RobotAccepttask",
+     "class": "new-system"
+    },
+    {
+     "id": 1889,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 1901,
+     "type": "GrillMeatInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1903,
+     "type": "Partners",
+     "class": "new-system"
+    },
+    {
+     "id": 1905,
+     "type": "LinJuList",
+     "class": "new-system"
+    },
+    {
+     "id": 1906,
+     "type": "CrossFightResult",
+     "class": "new-system"
+    },
+    {
+     "id": 1907,
+     "type": "CrossArenaRankInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1908,
+     "type": "CombatLogList",
+     "class": "generic"
+    },
+    {
+     "id": 1910,
+     "type": "CrossChallengeLog",
+     "class": "new-system"
+    },
+    {
+     "id": 1911,
+     "type": "GrillSuiCongTeam",
+     "class": "new-system"
+    },
+    {
+     "id": 1912,
+     "type": "GrillMeatItemInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1917,
+     "type": "GrillMeatItemInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1918,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1920,
+     "type": "IdsMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1921,
+     "type": "GrillMeatInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1922,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1924,
+     "type": "GrillMeatInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1941,
+     "type": "QDInfo",
+     "class": "generic"
+    },
+    {
+     "id": 1942,
+     "type": "IntStrs",
+     "class": "generic"
+    },
+    {
+     "id": 1951,
+     "type": "GuildJinTieList",
+     "class": "new-system"
+    },
+    {
+     "id": 1952,
+     "type": "MyGuildJinTieList",
+     "class": "new-system"
+    },
+    {
+     "id": 1953,
+     "type": "IdsMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1954,
+     "type": "GuildJinTieInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1956,
+     "type": "IdsMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1961,
+     "type": "IntStrList",
+     "class": "generic"
+    },
+    {
+     "id": 1962,
+     "type": "BaoShiInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1963,
+     "type": "BaoShiInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1964,
+     "type": "BaoShiInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1965,
+     "type": "BaoShiInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1966,
+     "type": "BaoShiChaCaoList",
+     "class": "new-system"
+    },
+    {
+     "id": 1968,
+     "type": "BaoShiInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1970,
+     "type": "ChaCaoAttrInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1971,
+     "type": "ChaCaoAttrInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1972,
+     "type": "ChaCaoAttrInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1973,
+     "type": "DuoCaiBaoShi",
+     "class": "new-system"
+    },
+    {
+     "id": 1974,
+     "type": "DuoCaiBaoShi",
+     "class": "new-system"
+    },
+    {
+     "id": 1975,
+     "type": "DuoCaiBaoShi",
+     "class": "new-system"
+    },
+    {
+     "id": 1976,
+     "type": "DuoCaiBaoShi",
+     "class": "new-system"
+    },
+    {
+     "id": 1977,
+     "type": "DuoCaiBaoShiList",
+     "class": "new-system"
+    },
+    {
+     "id": 1981,
+     "type": "GuildMineInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1983,
+     "type": "GuildMineScheduleInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1984,
+     "type": "GuildMineRankList",
+     "class": "new-system"
+    },
+    {
+     "id": 1985,
+     "type": "GuildMinePlayerRankList",
+     "class": "new-system"
+    },
+    {
+     "id": 1986,
+     "type": "GuildmineSignUpPlayerInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1987,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1988,
+     "type": "GuildmineBuilding",
+     "class": "new-system"
+    },
+    {
+     "id": 1989,
+     "type": "GuildMineMapTypeMsg",
+     "class": "new-system"
+    },
+    {
+     "id": 1991,
+     "type": "GuildMinePlayers",
+     "class": "new-system"
+    },
+    {
+     "id": 1993,
+     "type": "MineTeamMoveReq",
+     "class": "new-system"
+    },
+    {
+     "id": 1994,
+     "type": "GuildMinePlayerCommonInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1995,
+     "type": "Partners",
+     "class": "new-system"
+    },
+    {
+     "id": 1997,
+     "type": "TeamMsg",
+     "class": "new-system"
+    },
+    {
+     "id": 1998,
+     "type": "TeamMsg",
+     "class": "new-system"
+    },
+    {
+     "id": 1999,
+     "type": "IntStrs",
+     "class": "generic"
+    },
+    {
+     "id": 2000,
+     "type": "IntStr2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 2001,
+     "type": "IdsMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2002,
+     "type": "GuildMineBattleList",
+     "class": "new-system"
+    },
+    {
+     "id": 2003,
+     "type": "GuildmineBuilding",
+     "class": "new-system"
+    },
+    {
+     "id": 2004,
+     "type": "GuildMineBattleNoticeList",
+     "class": "new-system"
+    },
+    {
+     "id": 2006,
+     "type": "MineWarCombatLog",
+     "class": "new-system"
+    },
+    {
+     "id": 2008,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2010,
+     "type": "GuildMineMapInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 2011,
+     "type": "GuildminePlayerInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 2012,
+     "type": "GuildMineRankList",
+     "class": "new-system"
+    },
+    {
+     "id": 2013,
+     "type": "GuildMinePlayerRankList",
+     "class": "new-system"
+    },
+    {
+     "id": 2014,
+     "type": "GuildMineEndInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 2015,
+     "type": "GuildMineHofInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 2017,
+     "type": "IdsMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2018,
+     "type": "IdsListMsg",
+     "class": "new-system"
+    },
+    {
+     "id": 2019,
+     "type": "GuildMineSkill",
+     "class": "new-system"
+    },
+    {
+     "id": 2020,
+     "type": "GuildMineSkill",
+     "class": "new-system"
+    },
+    {
+     "id": 2022,
+     "type": "IdsMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2023,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2024,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2025,
+     "type": "MineWarMarkList",
+     "class": "new-system"
+    },
+    {
+     "id": 2031,
+     "type": "SMshopInfo",
+     "class": "generic"
+    },
+    {
+     "id": 2032,
+     "type": "Int4StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2041,
+     "type": "DianFengRankList",
+     "class": "new-system"
+    },
+    {
+     "id": 2042,
+     "type": "DianFengRankInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 2045,
+     "type": "DianFengRankNoticeInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 2046,
+     "type": "IntStrList",
+     "class": "generic"
+    },
+    {
+     "id": 2051,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2061,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2062,
+     "type": "ZhuiGanZhuLiInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 2063,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2064,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2071,
+     "type": "ShenQiInfoList",
+     "class": "new-system"
+    },
+    {
+     "id": 2072,
+     "type": "ShenQiInfoList",
+     "class": "new-system"
+    },
+    {
+     "id": 2077,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2078,
+     "type": "Str2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 2079,
+     "type": "DaoLingQiList",
+     "class": "new-system"
+    },
+    {
+     "id": 2082,
+     "type": "NewSQCoreResult",
+     "class": "new-system"
+    },
+    {
+     "id": 2083,
+     "type": "SQSlotList",
+     "class": "new-system"
+    },
+    {
+     "id": 2084,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2085,
+     "type": "ShenQiPiFuList",
+     "class": "new-system"
+    },
+    {
+     "id": 2086,
+     "type": "ShenQiPiFuList",
+     "class": "new-system"
+    },
+    {
+     "id": 2088,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2089,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 2091,
+     "type": "RobotAccepttask",
+     "class": "new-system"
+    },
+    {
+     "id": 2092,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 2093,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2094,
+     "type": "Partners",
+     "class": "new-system"
+    },
+    {
+     "id": 2099,
+     "type": "MzTeam",
+     "class": "new-system"
+    },
+    {
+     "id": 2100,
+     "type": "MapObjPositionInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 2101,
+     "type": "HuiJinInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 2102,
+     "type": "Int3Msg",
+     "class": "generic"
+    },
+    {
+     "id": 2103,
+     "type": "Str2MsgList",
+     "class": "generic"
+    },
+    {
+     "id": 2105,
+     "type": "IntStrList",
+     "class": "generic"
+    },
+    {
+     "id": 2121,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2122,
+     "type": "DianFengRankList",
+     "class": "new-system"
+    },
+    {
+     "id": 2123,
+     "type": "DianFengRankInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 2126,
+     "type": "DianFengRankNoticeInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 2127,
+     "type": "IntStrList",
+     "class": "generic"
+    },
+    {
+     "id": 2131,
+     "type": "QDInfo",
+     "class": "generic"
+    },
+    {
+     "id": 2132,
+     "type": "IntStrs",
+     "class": "generic"
+    },
+    {
+     "id": 2133,
+     "type": "IntStrMsgList",
+     "class": "generic"
+    },
+    {
+     "id": 2134,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2135,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2136,
+     "type": "Accepttask",
+     "class": "generic"
+    },
+    {
+     "id": 2137,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2138,
+     "type": "RobotAccepttask",
+     "class": "new-system"
+    },
+    {
+     "id": 2141,
+     "type": "QDInfo",
+     "class": "generic"
+    },
+    {
+     "id": 2142,
+     "type": "IdsMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2143,
+     "type": "RobotAccepttask",
+     "class": "new-system"
+    },
+    {
+     "id": 2144,
+     "type": "RobotAccepttask",
+     "class": "new-system"
+    },
+    {
+     "id": 2145,
+     "type": "IntStrMsgList",
+     "class": "generic"
+    },
+    {
+     "id": 2146,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2147,
+     "type": "FundInfo",
+     "class": "generic"
+    },
+    {
+     "id": 2148,
+     "type": "IntStrs",
+     "class": "generic"
+    },
+    {
+     "id": 2149,
+     "type": "FundInfo",
+     "class": "generic"
+    }
+   ],
+   "added_generic": 423,
+   "added_new_system": 338,
+   "renamed_entries": [
+    {
+     "id": 53,
+     "old": "StrengthResp",
+     "new": "StrengthResps"
+    },
+    {
+     "id": 54,
+     "old": "Int2Msg",
+     "new": "StrengSuitInfo"
+    },
+    {
+     "id": 114,
+     "old": "Id2Msg",
+     "new": "Int2Str2Msg"
+    },
+    {
+     "id": 191,
+     "old": "IdMsg",
+     "new": "IntStrMsg"
+    },
+    {
+     "id": 192,
+     "old": "IntMsg",
+     "new": "Int2Msg"
+    },
+    {
+     "id": 197,
+     "old": "Int2Msg",
+     "new": "Int3Msg"
+    },
+    {
+     "id": 266,
+     "old": "IntStrMsgList",
+     "new": "BattlefrontTeam"
+    },
+    {
+     "id": 327,
+     "old": "AroundPlayer",
+     "new": "Partners"
+    },
+    {
+     "id": 493,
+     "old": "IntStrList",
+     "new": "GiftList"
+    },
+    {
+     "id": 501,
+     "old": "Str2Msg",
+     "new": "Str3Msg"
+    },
+    {
+     "id": 502,
+     "old": "Str2Msg",
+     "new": "Str3Msg"
+    },
+    {
+     "id": 572,
+     "old": "IntStrMsg",
+     "new": "Int2StrMsg"
+    },
+    {
+     "id": 573,
+     "old": "IntMsg",
+     "new": "Int2Msg"
+    },
+    {
+     "id": 581,
+     "old": "IntMsg",
+     "new": "Int2Msg"
+    },
+    {
+     "id": 582,
+     "old": "IntMsg",
+     "new": "Int2Msg"
+    },
+    {
+     "id": 621,
+     "old": "MingRenTangRes",
+     "new": "MingRenTangData"
+    },
+    {
+     "id": 717,
+     "old": "AroundPlayer",
+     "new": "Partners"
+    }
+   ],
+   "removed_ids": []
+  }
+ },
+ "type_coverage": {
+  "msgmap_distinct_types": 379,
+  "old_schema_messages": 237,
+  "hot_schema_messages": 562,
+  "referenced_not_in_hot_schema": [],
+  "new_types_not_in_old_schema": 208,
+  "same_name_field_changes": 75,
+  "same_name_field_changes_sample": [
+   "Actor",
+   "AllocationReward",
+   "ArenaRankInfo",
+   "ArenaRankPlayer",
+   "ArenaRankStatus",
+   "AttrStatisticsResp",
+   "AuthPlayer",
+   "BangPaiApplyList",
+   "BangPaiBossInfo",
+   "BangPaiInfoChangeResp",
+   "BangPaiMemberBuilder",
+   "BindMoneyInfo"
+  ],
+  "hot_schema_new_messages": 325,
+  "changed_messages": [
+   "Actor",
+   "AllocationReward",
+   "ArenaRankInfo",
+   "ArenaRankPlayer",
+   "ArenaRankStatus",
+   "AttrStatisticsResp",
+   "AuthPlayer",
+   "BangPaiApplyList",
+   "BangPaiBossInfo",
+   "BangPaiInfoChangeResp",
+   "BangPaiMemberBuilder",
+   "BindMoneyInfo",
+   "BossPanelResp",
+   "BuffMsg",
+   "CardInfo",
+   "CardSj",
+   "CardSjResp",
+   "CombatLog",
+   "CopyMapMonster",
+   "CopyMapResultResp",
+   "CopyMapViewPlayer",
+   "CreateRoom",
+   "DecomposeSet",
+   "DomateReturn",
+   "Embassy",
+   "FightResult",
+   "FuBenTeam",
+   "FuBenTeamSing",
+   "GouHuoMsg",
+   "GroupInfo",
+   "GuJiStatistics",
+   "GuaJiInfoResp",
+   "GuiNaRankPlayer",
+   "HaoYouBuilder",
+   "HaoYouListResp",
+   "Int4StrMsg",
+   "IntStrMsgList",
+   "ItemInfo",
+   "JoinRoom",
+   "LiaotianReq",
+   "LiaotianRes",
+   "LoginAuthReq",
+   "LoginAuthRes",
+   "LoginPlayerExtendRes",
+   "LoginPlayerRes",
+   "LootAllocationList",
+   "MingRenTangInfo",
+   "MingRenTangRes",
+   "MonsterMsg",
+   "NewYearInfo",
+   "NianShouInfo",
+   "OrderInfos",
+   "PMSearch",
+   "PlayerMsg",
+   "PlayerStyle",
+   "QDInfo",
+   "RankPlayer",
+   "ReleaseSkill",
+   "ReleaseSkillResp",
+   "Room",
+   "SCInfo",
+   "SCInfoList",
+   "SImap",
+   "SMshopInfo",
+   "SkillInfo",
+   "SkillQuick",
+   "SkillUseRes",
+   "StablesInfoResp",
+   "TeamFuBenPlayer",
+   "TeamOtherReward",
+   "TrapMsg",
+   "ViewPlayer",
+   "ZhanLingPanel",
+   "ZhuanPanInfo",
+   "bankCQ"
+  ]
+ }
+}

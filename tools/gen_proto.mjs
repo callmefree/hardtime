@@ -7,8 +7,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const BUNDLE =
-  process.env.GAME_BUNDLE ?? '/workspace/.tmp/yxmxt/app-assets/assets/assets/script/index.js';
+const DEFAULT_BUNDLE =
+  '/workspace/.tmp/yxmxt/app-assets/assets/assets/script/index.js';
+const BUNDLE = process.env.GAME_BUNDLE ?? DEFAULT_BUNDLE;
 
 const SCALARS = new Set([
   'string', 'bytes', 'bool',
@@ -69,8 +70,13 @@ export function parseSchema() {
 }
 
 function toProto(messages) {
+  // Keep the APK (default) header byte-identical to the committed proto/gamepb.proto;
+  // when pointed at another bundle (e.g. the hot update), record the real source.
+  const sourceLine = BUNDLE === DEFAULT_BUNDLE
+    ? '// 反生成自 com.yxmxt.hardtime.tt v115 的 assets/assets/script/index.js::gamepb.js'
+    : `// 反生成自 com.yxmxt.hardtime.tt 的 ${BUNDLE}::gamepb.js`;
   const lines = [
-    '// 反生成自 com.yxmxt.hardtime.tt v115 的 assets/assets/script/index.js::gamepb.js',
+    sourceLine,
     '// 字段号/类型来自客户端 decode() 的 case 表；生成脚本 tools/gen_proto.mjs',
     'syntax = "proto3";',
     '',

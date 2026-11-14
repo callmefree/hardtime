@@ -1,6 +1,7 @@
 node_modules/
 input/
 client-js/
+client-hot/
 build/*.apk
 build/signed/
 captures/*.jsonl
@@ -10,3 +11,4 @@ backups/**/gamecaches/
 backups/**/ext-files/
 backups/**/shared_prefs/
 backups/**/temp/
+__pycache__/

@@ -1,0 +1,4433 @@
+// 反生成自 com.yxmxt.hardtime.tt 的 backups/cache-20261114-after/update_res/assets/script/index.js::gamepb.js
+// 字段号/类型来自客户端 decode() 的 case 表；生成脚本 tools/gen_proto.mjs
+syntax = "proto3";
+
+package hardtime;
+
+message LoginAuthReq {
+  string accId = 1;
+  string token = 2;
+  string svrId = 3;
+  string pid = 4;
+  string ver = 5;
+  string via = 6;
+  string os = 7;
+  string deviceID = 8;
+  string reconnetUseId = 9;
+  string verFlg = 10;
+  string devicetype = 11;
+  int32 age = 12;
+  string platFlg = 13;
+}
+
+message LoginAuthRes {
+  int64 openTime = 1;
+  int64 serverTime = 2;
+  repeated AuthPlayer players = 3;
+  int32 openServerRegisterMaxDay = 4;
+}
+
+message PlayersRes {
+  repeated AuthPlayer players = 3;
+}
+
+message AuthPlayer {
+  int32 lv = 1;
+  int32 race = 2;
+  int32 vocation = 3;
+  int32 sex = 4;
+  string id = 5;
+  string name = 6;
+  repeated ItemInfo items = 7;
+  int32 currEquipUse = 8;
+  string piFuId = 9;
+  int32 tbcLv = 10;
+  string qsHuanHuaId = 11;
+}
+
+message CreatePlayerReq {
+  int32 race = 1;
+  int32 vocation = 2;
+  string name = 3;
+  int32 sex = 4;
+  string yqm = 5;
+}
+
+message LoginPlayerRes {
+  int32 lv = 1;
+  int32 race = 2;
+  int32 vocation = 3;
+  int32 sex = 4;
+  string id = 5;
+  string name = 6;
+  int32 vipLv = 7;
+  repeated Pmap attrs = 8;
+  int32 backageNum = 9;
+  repeated Pmap currencies = 10;
+  string mapId = 11;
+  int32 mapX = 12;
+  int32 mapY = 13;
+  string group = 14;
+  int32 gm = 15;
+  repeated BuffMsg buffs = 16;
+  string roleCreateTime = 17;
+  string serverId = 18;
+  int32 lookPlot = 19;
+}
+
+message PlayerStyle {
+  string id = 1;
+  string zhuWeapon = 2;
+  string fuWeapon = 3;
+  string piFuId = 4;
+  string ChengHaoId = 5;
+  int32 hide = 6;
+  string chongwu = 7;
+  string qsHuanHuaId = 8;
+}
+
+message LoginPlayerExtendRes {
+  int32 bagNum = 1;
+  int32 storeNum = 2;
+  repeated Accepttask hgHuoDongTask = 3;
+  int32 hgSerProgress = 4;
+  IdsMsg xingTuInfo = 5;
+  repeated Accepttask shiKongShaLouInfo = 6;
+  repeated Boxjf boxjf = 7;
+  repeated SImap boxs = 8;
+  repeated SkillMsg skills = 9;
+  repeated SImap itemQuick = 10;
+  repeated SkillQuick skillQuick = 11;
+  repeated TalentMsg talents = 12;
+  repeated Pmap changeParam = 13;
+  int32 currSkillIndex = 14;
+  repeated TalentMsg vTalents = 15;
+  repeated SImap fbFreeEnterCount = 16;
+  repeated string canAcceptTasks = 17;
+  repeated Accepttask acceptTasks = 18;
+  repeated string finishTasks = 19;
+  string zidongjinshiId = 20;
+  int32 tuoguanStatus = 21;
+  GuaJiSet guaJiSet = 22;
+  repeated DomateReturn domate = 23;
+  repeated IntsStrMsg shouChongStatus = 24;
+  int32 guangGaoDianJinNum = 25;
+  int32 freeBindGoldDianJinNum = 26;
+  repeated string firstRechargeOrders = 27;
+  repeated WaiGuans waiGuans = 28;
+  int32 smDjCount = 29;
+  repeated Int2Msg shengWangLv = 30;
+  repeated SkillTalentSet skillTalentSet = 31;
+  DecomposeSet decomposeSet = 32;
+  repeated Int2Msg talentPoint = 33;
+  Int2Msg chenyiLvStar = 34;
+  string junXianId = 35;
+  IdsMsg tuanbenKaiqi = 36;
+  repeated MapBossInfo mapBossInfo = 37;
+  repeated Accepttask xbTargetInfo = 38;
+  repeated IntStrMsg xbSupplyInfo = 39;
+  repeated IntStrMsg xbGiftInfo = 40;
+  repeated Accepttask xbSponsorInfo = 41;
+  repeated Accepttask xbConsumeInfo = 42;
+  TimeGiftInfo normalGiftInfo = 43;
+  TimeGiftInfo specialGiftInfo = 44;
+  repeated Accepttask maoxianInfo = 45;
+  ZunxiangInfo zunxiangInfo = 46;
+  int32 day = 47;
+  int32 crossStatus = 48;
+  CrossRequest crossInfo = 49;
+  int32 isHaveBigHongBao = 50;
+  repeated IntStrMsg chuanJiaBao = 51;
+  repeated SkillFuWenInfoList skillFuWenList = 52;
+  repeated Accepttask daoshiInfo = 53;
+  int32 yuGaoIsOpen = 54;
+  repeated Accepttask battlefield = 55;
+  ZhanLuDataPush zhanluData = 56;
+  repeated CardSj sjList = 57;
+  int32 buluoOrLianmeng = 58;
+  repeated IntsStrMsg tbcShouChongStatus = 59;
+  IntStrList cardItemInfo = 60;
+  PlatformInfo pfInfo = 61;
+  int32 daySpiritCount = 62;
+  repeated Int2StrMsg chuanJiaBaoData = 63;
+  int32 dayMoneyCount = 64;
+}
+
+message LunZhiHuoDongInfo {
+  int32 hdView = 1;
+  string zhuHdId = 2;
+  string lzhdEndTime = 3;
+  repeated Accepttask lzhdreward1Info = 4;
+  repeated Accepttask lzhdreward2Info = 5;
+  repeated IntStrMsg lzhdSupplyInfo = 6;
+  repeated IntStrMsg lzhdGiftInfo = 7;
+  repeated Accepttask lzhdConsumeInfo = 8;
+  repeated Accepttask lzhdSponsorInfo = 9;
+  int32 laobingbi = 10;
+  repeated IntStrMsg lzhdShopInfo = 11;
+  int32 todayLaobingbi = 12;
+  Int4StrMsg lzGuiNaData = 13;
+  FishDataInfo lzfishInfo = 14;
+}
+
+message FishDataInfo {
+  int32 lzdy = 1;
+  repeated IntStrMsg lzhdDyShop = 2;
+  FishCountInfo lzhdDyCost = 3;
+}
+
+message FishCountInfo {
+  repeated Int2StrMsg lzhdDyStatus = 1;
+  repeated IntStrMsg lzhdDyItemCount = 2;
+}
+
+message GuiNaRankInfo {
+  repeated GuiNaRankPlayer rankplayer = 1;
+  int32 diaoyuRank = 2;
+  int32 diaoyuSorce = 3;
+}
+
+message GuiNaRankPlayer {
+  string id = 1;
+  int32 rank = 2;
+  string name = 3;
+  int32 lv = 4;
+  string curTouxiang = 5;
+  int32 vocation = 6;
+  string time = 7;
+  string touXiangKuang = 8;
+}
+
+message XinBingInfo {
+  repeated Accepttask xbTargetInfo = 1;
+  repeated IntStrMsg xbSupplyInfo = 2;
+  repeated IntStrMsg xbGiftInfo = 3;
+  repeated Accepttask xbSponsorInfo = 4;
+  repeated Accepttask xbConsumeInfo = 5;
+  int32 day = 6;
+}
+
+message NewYearInfo {
+  repeated IntStrMsg huodongdata = 1;
+  int32 ydcount = 2;
+  int32 ydAllcount = 3;
+  string hdEndTime = 4;
+}
+
+message MapBossInfo {
+  string mapId = 1;
+  repeated BossInfo bossInfo = 2;
+}
+
+message BossInfo {
+  string bossId = 1;
+  int32 firstKill = 2;
+  int32 free = 3;
+  int32 freeEveryDay = 4;
+}
+
+message GouHuoMsg {
+  repeated AuthPlayer players = 1;
+  int32 gouhuoLv = 2;
+  repeated SkillInfo gouhuoSkill = 3;
+  int32 gouHuoExp = 4;
+  int32 verNum = 5;
+}
+
+message SkillInfo {
+  string skillId = 1;
+  int32 skillLv = 2;
+  int32 loot = 3;
+  int32 verNum = 4;
+}
+
+message DecomposeSet {
+  repeated Int3Msg qualityInfo = 1;
+  int32 isHigtScore = 2;
+  int32 isBind = 3;
+  int32 isUnlockedHuanhuaEquip = 4;
+  int32 isMonengEquip = 5;
+}
+
+message SkillTalentSet {
+  repeated SkillUseRes skillTalent = 1;
+  int32 index = 2;
+}
+
+message WaiGuans {
+  int32 type = 1;
+  repeated WaiGuan waiGuan = 2;
+}
+
+message WaiGuan {
+  string id = 1;
+  int64 time = 2;
+  int32 status = 3;
+  int32 lv = 4;
+}
+
+message Accepttask {
+  repeated Int2Msg list = 1;
+  int32 status = 2;
+  string id = 3;
+}
+
+message MeiRiRenWuPanel {
+  int32 dayHyd = 1;
+  int32 weekHyd = 2;
+  int32 dayIndex = 3;
+  int32 weekIndex = 4;
+  repeated Accepttask listMeiri = 5;
+  string time = 6;
+  int32 shareDayReward = 7;
+  int32 shareWeekReward = 8;
+}
+
+message ZhanLingPanel {
+  int32 status = 1;
+  string time = 2;
+  int32 zlHyd = 3;
+  repeated Int3Msg list = 4;
+  int32 period = 5;
+}
+
+message SkillQuick {
+  int32 index = 1;
+  string skillId = 2;
+  int32 auto = 3;
+}
+
+message QuickMoveResp {
+  repeated SkillQuick skillQuick = 1;
+}
+
+message SkillMsg {
+  string id = 1;
+  int32 lv = 2;
+  int64 exp = 3;
+  int32 talentPoint = 4;
+  int32 type = 5;
+  int32 cdTime = 6;
+  int32 releaseNum = 7;
+}
+
+message SkillsMsg {
+  repeated SkillMsg skillList = 1;
+}
+
+message TalentMsg {
+  string id = 1;
+  int32 exp = 2;
+  string itemId = 3;
+}
+
+message TbcJobTalentMsg {
+  repeated ViewPlayer viewPlayer = 1;
+}
+
+message AroundTrap {
+  repeated TrapMsg trapList = 1;
+}
+
+message TrapMsg {
+  float pkValue = 1;
+  int32 x = 2;
+  int32 y = 3;
+  string id = 4;
+  string ownerId = 5;
+  string templateId = 6;
+  string skillid = 7;
+  repeated string visibleList = 8;
+  string lefttime = 9;
+  int32 dir = 10;
+  string skillEffectId = 11;
+}
+
+message CardSj {
+  string uuid = 1;
+  int32 status = 2;
+  int32 num = 3;
+  int32 verNum = 4;
+}
+
+message Embassy {
+  string id = 1;
+  int32 type = 2;
+  string ItemId = 3;
+  int32 verNum = 4;
+  string playerId = 5;
+}
+
+message DomateReturn {
+  string id = 1;
+  int32 lv = 2;
+  int32 domate = 3;
+  string playerId = 4;
+  int32 vocation = 5;
+  int32 type = 6;
+  int32 typeLv = 7;
+}
+
+message MingWangList {
+  repeated DomateReturn mingwang = 1;
+}
+
+message Boxjf {
+  int32 uuid = 1;
+  int32 status = 2;
+  int32 num = 3;
+  int32 index = 4;
+}
+
+message CardInfo {
+  string uuid = 1;
+  int32 status = 2;
+  int32 lv = 3;
+  int32 star = 4;
+  string num = 5;
+  string sum = 6;
+  int32 verNum = 7;
+}
+
+message VersionInfo {
+  repeated VersionDataList versionDataList = 1;
+}
+
+message VersionDataList {
+  VerDataInfo verDataInfo = 1;
+  int32 verNum = 2;
+}
+
+message VerDataInfo {
+  repeated CardInfo cards = 1;
+  repeated CardSj cardsj = 2;
+  Int2Msg xunLianYingInfo = 3;
+  repeated LvMsg zbStrengLvs = 4;
+  repeated Int2Msg zbStrengSuits = 5;
+  GouHuoMsg gouHuoInfo = 6;
+  repeated TalentMsg currOneTalents = 7;
+  repeated SterngVerData sterngVerData = 8;
+}
+
+message ItemsResp {
+  int32 weidu = 1;
+  repeated ItemInfo items = 2;
+}
+
+message ItemInfo {
+  string tempId = 1;
+  string uuid = 2;
+  int32 count = 3;
+  string createTime = 4;
+  int32 currIndexX = 5;
+  int32 currIndexY = 6;
+  int32 tarIndexX = 7;
+  int32 tarIndexY = 8;
+  int32 isBind = 9;
+  int32 isLock = 10;
+  repeated Str2Msg mainAttr = 11;
+  repeated Str2Msg specificAttr = 12;
+  repeated Str2Msg appAttr = 13;
+  int32 itemLv = 14;
+  int32 zhanli = 15;
+  int32 isRandomAttr = 16;
+  repeated ForgeAttr forgeAttr = 17;
+  int32 lucky = 18;
+  int32 stone = 19;
+  repeated int32 forgeScore = 20;
+  int32 upgradeJieji = 21;
+  int32 refineJieji = 22;
+  int32 upgradeEquipLv = 23;
+  string huanHEquipId = 24;
+  int32 reForgeCount = 25;
+  int32 needLv = 26;
+  int32 leapEquipLv = 27;
+  int32 source = 28;
+  Int2Msg start = 29;
+  int32 fuhuaType = 30;
+  repeated ForgeAttr fuhuaAttr = 31;
+}
+
+message UseItemReq {
+  string uuid = 1;
+  string tid = 2;
+  uint32 count = 3;
+  repeated Int2Msg indexNum = 4;
+}
+
+message ItemsChangeResp {
+  repeated ItemInfo addList = 1;
+  repeated ItemInfo delList = 2;
+  repeated ItemInfo uptList = 3;
+  int32 operate = 4;
+}
+
+message EquipTakeOffReq {
+  string uuid = 1;
+  int32 currIndexX = 2;
+  int32 currIndexY = 3;
+}
+
+message EquipPutOnReq {
+  string uuid = 1;
+  int32 currIndexX = 2;
+  int32 currIndexY = 3;
+  int32 tarIndexX = 4;
+  int32 tarIndexY = 5;
+}
+
+message MoveItemReq {
+  string Id = 1;
+  int32 currIndexX = 2;
+  int32 currIndexY = 3;
+  int32 tarIndexX = 4;
+  int32 tarIndexY = 5;
+}
+
+message MoveEquipReq {
+  string Id = 1;
+  int32 type = 4;
+}
+
+message AttributeChangeResp {
+  string id = 1;
+  repeated Pmap attrs = 2;
+}
+
+message CurrencyChangeResp {
+  string id = 1;
+  repeated Pmap attrs = 2;
+}
+
+message ParamChangeResp {
+  string id = 1;
+  repeated Pmap attrs = 2;
+}
+
+message Pmap {
+  int32 key = 1;
+  string value = 2;
+}
+
+message StrengthReq {
+  int32 weidu = 1;
+  int32 buwei = 2;
+}
+
+message StrengthResp {
+  int32 weidu = 1;
+  int32 buwei = 2;
+  int32 lv = 3;
+}
+
+message CardSjResp {
+  string id = 1;
+  int32 num = 2;
+  int32 status = 3;
+  int32 verNum = 4;
+}
+
+message AttrStatisticsResp {
+  repeated AttrStatistics attrs = 1;
+  int32 verNum = 2;
+}
+
+message AttrStatistics {
+  string attrName = 1;
+  string attrNum = 2;
+}
+
+message AroundPlayer {
+  repeated ViewPlayer players = 1;
+}
+
+message Partners {
+  repeated ViewPlayer players = 1;
+  repeated IntStrMsgList skillPrograms = 2;
+  repeated IntMsg skillDefPrograms = 3;
+  repeated IntMsg moNengDefPrograms = 4;
+}
+
+message PlayerMsg {
+  int32 lv = 1;
+  int32 race = 2;
+  int32 vocation = 3;
+  int32 sex = 4;
+  string id = 5;
+  string name = 6;
+  uint32 x = 7;
+  uint32 y = 8;
+  uint32 px = 9;
+  uint32 py = 10;
+  uint32 speed = 11;
+  uint64 currHp = 12;
+  uint64 maxHp = 13;
+  uint64 currMp = 14;
+  uint64 maxMp = 15;
+  uint32 death = 16;
+  string group = 17;
+  repeated BuffMsg buffs = 18;
+  int64 zhanli = 19;
+  uint32 currSkillIndex = 20;
+  string gonghuiName = 21;
+  string chenghaoId = 22;
+  string touxiangId = 23;
+  string pifuId = 24;
+  int32 cyLv = 25;
+  int32 cyStar = 26;
+  string serverId = 27;
+  string mountId = 28;
+  float equiplv = 29;
+  string daoshiPost = 30;
+  int64 maxZhanli = 31;
+  string ownId = 32;
+  string junXianId = 33;
+  int32 tbcLv = 34;
+  string touxiangKuangId = 35;
+  string chatQiPaoId = 36;
+  string qsHuanHuaId = 37;
+  string ascriptionSerId = 38;
+  int32 platformLv = 39;
+  string gonghuiId = 40;
+  int32 mountLevel = 41;
+  string shenqipifuId = 42;
+}
+
+message ViewPlayer {
+  PlayerMsg playerMsg = 1;
+  repeated Pmap attrs = 2;
+  repeated ItemInfo equipList = 3;
+  repeated SkillMsg skillList = 4;
+  repeated ItemInfo cpEquipList = 5;
+  uint32 currEquipUse = 6;
+  string masterName = 7;
+  int32 iszhuzhan = 8;
+  int32 reliveTime = 9;
+  repeated SkillQuick skillQuick = 10;
+  int32 currSkillIndex = 11;
+  repeated TalentMsg vTalents = 12;
+  int32 cardJhCount = 13;
+  int32 chenhaoSjCount = 14;
+  int32 mountHaveCount = 15;
+  repeated FuWenInfo fuwenList = 16;
+  int32 cardStar = 17;
+  int32 cardLv = 18;
+  int32 piFuCount = 19;
+  int32 touXiangCount = 20;
+  int32 chuanJiaBaoCount = 21;
+  int32 huanHuaCount = 22;
+  int32 gouHuoLv = 23;
+  int32 xunLianYingLv = 24;
+  int32 isLook = 25;
+  int32 isClone = 26;
+  int32 isCanChoose = 27;
+  string zhwResId = 28;
+  int32 isHaveTeamWish = 29;
+  int32 addZhanli = 30;
+  string zhwYhlIsBig = 31;
+  repeated string buffIds = 32;
+  int32 miJingSeason = 33;
+  int32 gmFlag = 34;
+  int32 baoShiSoltCount = 35;
+  repeated IntStrMsg artifactSkinIds = 36;
+}
+
+message HViewPlayer {
+  uint32 weidu = 1;
+  repeated HuanHEquipInfo equipList = 2;
+}
+
+message HuanHEquipInfo {
+  string uuid = 1;
+  string huanhuaId = 2;
+  string huanHEquipId = 3;
+}
+
+message MonsterMsg {
+  string id = 1;
+  string tId = 2;
+  int32 x = 3;
+  int32 y = 4;
+  int32 dir = 5;
+  int32 moveSpeed = 6;
+  int32 lv = 7;
+  int32 death = 8;
+  int32 canRelive = 9;
+  string curHp = 10;
+  string maxHp = 11;
+  int32 reliveTime = 12;
+  repeated string canSeenPlayerIds = 13;
+  repeated BuffMsg buffs = 14;
+  string monsterName = 15;
+  string group = 16;
+  string belongTo = 17;
+  repeated PointMsg points = 18;
+  string boxMonsterId = 19;
+  Int2Msg motaCjwNum = 20;
+  int32 mtCjwStatus = 21;
+  int32 curEnergy = 22;
+  int32 maxEnergy = 23;
+  uint64 currMp = 24;
+  uint64 maxMp = 25;
+}
+
+message BuffMsg {
+  int32 layer = 1;
+  string uuid = 2;
+  string tId = 3;
+  string letfTime = 4;
+  int32 type = 5;
+  string skillId = 6;
+  string releaserId = 7;
+  string skillUUID = 8;
+  string skillEffectId = 9;
+}
+
+message BuffResp {
+  string id = 1;
+  repeated BuffMsg buffs = 2;
+}
+
+message AroundMonster {
+  repeated MonsterMsg monsterMsgList = 1;
+}
+
+message AroundItem {
+  string mapId = 1;
+  repeated FellItemMsg itemList = 2;
+}
+
+message FellItemMsg {
+  string uuId = 1;
+  string tId = 2;
+  int32 count = 3;
+  int32 x = 4;
+  int32 y = 5;
+  int32 canPickup = 6;
+  string owner = 7;
+  string protectedTime = 8;
+}
+
+message BoxOpenResp {
+  string id = 1;
+  int32 count = 2;
+  repeated SImap boxRewards = 3;
+}
+
+message MoveReq {
+  string id = 1;
+  string mapId = 2;
+  repeated PointMsg points = 3;
+}
+
+message PathReq {
+  string id = 1;
+  string realId = 2;
+  uint32 pathTime = 3;
+  string mapId = 4;
+  repeated PointMsg points = 5;
+  uint32 type = 6;
+}
+
+message PointMsg {
+  uint32 x = 1;
+  uint32 y = 2;
+  int32 px = 3;
+  int32 py = 4;
+}
+
+message PositionResp {
+  string id = 1;
+  uint32 x = 2;
+  uint32 y = 3;
+  uint32 dir = 4;
+}
+
+message ReleaseSkill {
+  string skillId = 1;
+  int32 attackSpeed = 2;
+  int32 selfX = 3;
+  int32 selfY = 4;
+  int32 releaseX = 5;
+  int32 releaseY = 6;
+  int32 targetX = 7;
+  int32 targetY = 8;
+  int32 dir = 9;
+  string mapId = 10;
+  string targetId = 11;
+  repeated string targetList = 12;
+  int32 startSing = 13;
+  int32 transient = 14;
+  int32 castingTime = 15;
+  int32 isSingFinal = 16;
+  int32 needChong = 17;
+  int32 targetPixesX = 18;
+  int32 targetPixesY = 19;
+}
+
+message ReleaseSkillResp {
+  string id = 1;
+  string skillId = 2;
+  repeated Actor actors = 3;
+  int32 source = 4;
+  int32 selfX = 5;
+  int32 selfY = 6;
+  int32 releaseX = 7;
+  int32 releaseY = 8;
+  int32 targetX = 9;
+  int32 targetY = 10;
+  int32 dir = 11;
+  int64 time = 12;
+  int32 attackType = 13;
+  int32 startSing = 14;
+  int32 transient = 15;
+  string targetId = 16;
+  int32 castingTime = 17;
+  int32 isTrigger = 18;
+  int32 buffCount = 19;
+  int32 needChong = 20;
+  int32 targetPixesX = 21;
+  int32 targetPixesY = 22;
+  string skillEffectId = 23;
+}
+
+message Actor {
+  string id = 1;
+  int32 death = 2;
+  int32 attackResult = 3;
+  int64 curHp = 4;
+  int32 dispX = 5;
+  int32 dispY = 6;
+  int32 status = 7;
+  int64 hurt = 8;
+  int32 monsterExp = 9;
+  string hatredName = 10;
+}
+
+message AuctionShelvesReq {
+  string id = 1;
+  int32 count = 2;
+  int32 type = 3;
+  int32 ykPrice = 4;
+  string itemName = 5;
+  int32 itemX = 6;
+  int32 itemY = 7;
+  int32 sellType = 8;
+}
+
+message AuctionBuyReq {
+  string str = 1;
+  int32 price = 3;
+  int32 ly = 4;
+}
+
+message AuctionInfoRes {
+  string id = 1;
+  int32 type = 2;
+  int32 buy = 3;
+  int64 date = 4;
+  int64 GSdate = 5;
+  string sellerId = 6;
+  ItemInfo item = 7;
+  int32 types = 8;
+  int32 count = 9;
+  int32 lv = 10;
+  string ItemId = 11;
+}
+
+message PaiMaiList {
+  repeated AuctionInfoRes pmList = 1;
+  int32 totalCount = 2;
+  repeated AuctionUnion pmUnionList = 3;
+}
+
+message SJShowReq {
+  int32 moneyPrice = 1;
+  int32 goldPrice = 2;
+  int64 GSdate = 3;
+}
+
+message RecordsList {
+  repeated BSRecords recordsList = 1;
+}
+
+message BSRecords {
+  string id = 1;
+  int32 currencyType = 2;
+  int32 type = 3;
+  int32 bindMoney = 4;
+  int64 pmDate = 5;
+  int32 nobindMoney = 6;
+}
+
+message AuctionUnion {
+  string id = 1;
+  string name = 2;
+  int32 level = 3;
+  int32 lessCost = 4;
+  int32 totalNum = 5;
+  int32 type = 6;
+  string itemId = 7;
+  ItemInfo item = 8;
+}
+
+message PMSearch {
+  int32 currencyType = 1;
+  int32 voc = 2;
+  int32 sellType = 3;
+  int32 quality = 4;
+  int32 orderBy2 = 5;
+  int32 currentPage = 6;
+  string name = 7;
+  repeated int32 mainType = 8;
+  int32 subType = 9;
+  string lvs = 10;
+  string itemId = 11;
+  string itemLvs = 12;
+  int32 verNum = 13;
+}
+
+message PickMsg {
+  repeated string uuid = 1;
+}
+
+message YJInfo2 {
+  string id = 1;
+  int32 status = 2;
+  int32 isHaveAttach = 3;
+  int32 type = 4;
+  string title = 5;
+  string msg = 6;
+  repeated Int2Msg resList = 7;
+  repeated ItemInfo itemList = 8;
+}
+
+message YJListInfo {
+  int32 count = 1;
+  int32 unreadCount = 2;
+  repeated YJInfo list = 3;
+  int32 mailType = 4;
+}
+
+message YJInfo {
+  string id = 1;
+  int32 status = 2;
+  int32 isHaveAttach = 3;
+  int32 type = 4;
+  string title = 5;
+  string time = 6;
+  string residueTime = 7;
+  int32 fuJianType = 8;
+}
+
+message ReliveReq {
+  int32 type = 1;
+}
+
+message ReliveResp {
+  string id = 1;
+  int32 death = 2;
+  int32 x = 3;
+  int32 y = 4;
+  int64 curHp = 5;
+  int64 maxHp = 6;
+  string group = 7;
+  int64 curMp = 8;
+  int64 maxMp = 9;
+  int32 moveSpeed = 10;
+}
+
+message MapChangeRes {
+  string mapId = 1;
+  int32 x = 2;
+  int32 y = 3;
+  int32 dir = 4;
+}
+
+message LvMsg {
+  int32 weidu = 1;
+  repeated Int2Msg lvs = 2;
+}
+
+message SImap {
+  string key = 1;
+  int32 value = 2;
+  int32 verNum = 3;
+}
+
+message GetMail {
+  repeated InfoMail mailInfo = 1;
+}
+
+message SMshopInfo {
+  int32 buyCount = 1;
+  int32 buyCount2 = 2;
+  repeated SCInfo limitlist = 3;
+  int64 endTime = 4;
+}
+
+message SCInfoList {
+  repeated SImap itemlist = 1;
+  repeated SCInfo limitlist = 2;
+  int32 curYouQingLun = 3;
+}
+
+message SCInfo {
+  string itemId = 1;
+  int32 count = 2;
+  int32 counter = 3;
+  int32 type = 4;
+  int32 countweek = 5;
+  int32 openStatus = 6;
+  int32 monthCount = 7;
+  int32 currentPeriodLimit = 8;
+  int32 limitCount = 9;
+}
+
+message Int4StrMsg {
+  int32 intValue2 = 1;
+  int32 intValue3 = 2;
+  int32 intValue = 3;
+  string strValue = 4;
+  int32 intValue4 = 5;
+  int32 intValue5 = 6;
+  int32 intValue6 = 7;
+}
+
+message Int3StrMsg {
+  int32 intValue2 = 1;
+  int32 intValue3 = 2;
+  int32 intValue = 3;
+  string strValue = 4;
+}
+
+message InfoMail {
+  string id = 1;
+  string title = 2;
+  string detail = 3;
+  repeated MailResource resource = 4;
+  repeated ItemInfo ItemList = 5;
+  int64 receiveDate = 6;
+  int32 isRead = 7;
+  int64 config = 8;
+}
+
+message MailResource {
+  int32 type = 1;
+  int64 num = 2;
+}
+
+message BangPaiMemberBuilder {
+  string id = 1;
+  string name = 2;
+  int32 lv = 3;
+  int32 vocation = 4;
+  int32 rank = 5;
+  int64 zhanDouLi = 6;
+  int64 allCount = 7;
+  int32 status = 8;
+  int64 tatalContributor = 9;
+  string touxiangId = 10;
+  int64 weekCount = 11;
+  string junxianId = 12;
+  int32 race = 13;
+  int32 tbcLv = 14;
+  string touxiangKuangId = 15;
+}
+
+message LiaotianReq {
+  int32 idx = 1;
+  int32 type = 2;
+  string msg = 3;
+  string name = 4;
+  string svrId = 5;
+  string playerId = 6;
+  int32 voiceTime = 7;
+  string voiceUrl = 8;
+  int32 isCloseCD = 9;
+}
+
+message PlayerLiaotianRes {
+  ViewPlayer playerInfo = 1;
+  Int3Str3Msg liaotianInfo = 2;
+  repeated Int3Str3Msg liaotianInfoList = 3;
+  int32 gmFlag = 4;
+}
+
+message LiaotianPlayerListRes {
+  repeated LiaotianPlayer LiaotianPlayerList = 1;
+}
+
+message LiaotianPlayer {
+  ViewPlayer playerInfo = 1;
+  int32 read = 2;
+  int32 onLine = 3;
+  int32 gmFlag = 4;
+}
+
+message LiaotianRes {
+  int32 type = 1;
+  int32 idx = 2;
+  int32 status = 3;
+  string time = 4;
+  string msg = 5;
+  int32 senderGm = 6;
+  int32 senderVip = 7;
+  int32 senderLv = 8;
+  int32 senderVoc = 9;
+  int32 senderSex = 10;
+  string senderId = 11;
+  string senderName = 12;
+  string senderSvr = 13;
+  string senderPid = 14;
+  string targetId = 15;
+  string targetName = 16;
+  int32 targetGm = 17;
+  string voiceUrl = 18;
+  int32 voiceTime = 19;
+  repeated string voicePar = 20;
+  int32 pfLv = 21;
+  string senderTouxiang = 22;
+  string targetTouxiang = 23;
+  string senderJunXian = 24;
+  string targetJunXian = 25;
+  int32 senderRace = 26;
+  string senderTouXiangKuang = 27;
+  string senderChatQiPao = 28;
+  string targetTouXiangKuang = 29;
+  string targetChatQiPao = 30;
+  int32 gmFlag = 31;
+}
+
+message PushMessageResps {
+  repeated LiaotianRes pushMessage = 1;
+}
+
+message LiaotianRoleInfoRes {
+  int32 lv = 1;
+  int32 leftBindGold = 2;
+  int32 leftGold = 3;
+  int64 zhanli = 4;
+  int32 todayPay = 5;
+  int64 totalPay = 6;
+  string id = 7;
+}
+
+message BangPaiInfoChangeResp {
+  int32 otherCount = 1;
+  int32 lv = 2;
+  string info = 3;
+  string money = 4;
+  string flagId = 5;
+  int32 flagCount = 6;
+}
+
+message MemberInfoChangeResp {
+  string id = 1;
+  int32 rank = 2;
+}
+
+message ShowBangPaiInfoResp {
+  int32 lv = 1;
+  string bangpaiName = 2;
+  string name = 3;
+  int32 count = 4;
+  int32 rank = 5;
+  int32 auto = 6;
+  int32 limitLv = 7;
+  string money = 8;
+  string info = 9;
+  int32 otherCount = 10;
+  string guildId = 11;
+  repeated BangPaiApplyList list = 12;
+  int32 moneyJXNum = 13;
+  int32 goldJXNum = 14;
+  int32 weekJXNum = 15;
+}
+
+message MemberListResp {
+  string time = 1;
+  repeated BangPaiMemberBuilder list = 2;
+  repeated Ranking Information = 3;
+}
+
+message Ranking {
+  int32 rank = 1;
+  ViewPlayer playerInfo = 5;
+}
+
+message GuildLogInfo {
+  repeated GuildLog list = 1;
+}
+
+message GuildLog {
+  string rank = 1;
+  string eventId = 2;
+  string eventParam = 3;
+}
+
+message IntStr2Msg {
+  int32 intValue = 1;
+  string strValue = 2;
+  string strValue2 = 3;
+}
+
+message BangPaiApplyResp {
+  repeated BangPaiApplyList list = 1;
+}
+
+message BangPaiApplyList {
+  string id = 1;
+  string name = 2;
+  int32 lv = 3;
+  int64 zhanli = 4;
+  int32 vocation = 5;
+  string touxiang = 6;
+  string junxianId = 7;
+  string touxiangKuangId = 8;
+}
+
+message BangPaiListResp {
+  repeated BangPaiList list = 1;
+}
+
+message BangPaiList {
+  string id = 1;
+  string name = 2;
+  int32 lv = 3;
+  string bangPaiName = 4;
+  int32 count = 5;
+  int32 status = 6;
+  string lastTime = 7;
+  int32 limitLv = 8;
+  string invitername = 9;
+  int32 auto = 10;
+  int32 vocation = 11;
+}
+
+message JuanxianResp {
+  string money = 1;
+  repeated Int2Msg count = 2;
+  repeated Int2StrMsg list = 3;
+}
+
+message LootAllocationList {
+  repeated AllocationMsg msg = 1;
+  int32 type = 2;
+  int32 curIndex = 3;
+  repeated ItemInfo items = 4;
+  string monsterId = 5;
+  repeated PlayerMsg playerMsg = 6;
+  int32 refreshPanel = 7;
+  string itemid = 8;
+}
+
+message HeroDWLootList {
+  repeated AllocationMsg msg = 1;
+  int32 type = 2;
+  int32 curIndex = 3;
+  string monsterId = 4;
+  repeated PlayerMsg playerMsg = 5;
+  int32 fubenType = 6;
+  string itemid = 7;
+}
+
+message AllocationMsg {
+  int32 index = 1;
+  repeated LAItemInfo item = 2;
+  int32 status = 3;
+  int32 leftime = 4;
+}
+
+message LAItemInfo {
+  ItemInfo item = 1;
+  int32 needNum = 2;
+  int32 type = 3;
+  repeated AllocationChooseInfo playerBid = 4;
+  Pmap winner = 5;
+  int32 chooose = 6;
+  int32 index = 7;
+}
+
+message AllocationChooseInfo {
+  PlayerMsg playerMsg = 1;
+  int32 type = 2;
+  int32 bidNum = 3;
+}
+
+message AllocationLog {
+  string itemId = 1;
+  int32 bidNum = 2;
+  string playerName = 3;
+  int32 getType = 4;
+}
+
+message AllocationRst {
+  string itemName = 1;
+  int32 bidNum = 2;
+  string playerName = 3;
+  int32 type = 4;
+  int32 leftime = 5;
+  int32 quality = 6;
+  int32 index = 7;
+}
+
+message AllocationRewardsResp {
+  repeated AllocationReward reward = 1;
+  repeated ItemInfo myItems = 2;
+}
+
+message AllocationReward {
+  repeated ItemInfo items = 1;
+  ViewPlayer player = 2;
+  repeated IntStrs specialItemIds = 3;
+}
+
+message AllocationChoose {
+  int32 currIndex = 1;
+  int32 itemIndex = 2;
+  int32 num = 3;
+}
+
+message RoomConditions {
+  string mapId = 1;
+}
+
+message RoomList {
+  string mapId = 1;
+  repeated Room room = 2;
+}
+
+message Room {
+  string roomId = 1;
+  string roomName = 2;
+  uint64 zhanli = 3;
+  string mapId = 4;
+  uint32 allocationType = 5;
+  uint32 join = 6;
+  repeated ViewPlayer playerInfo = 7;
+  string leaderId = 8;
+  uint32 playersNum = 9;
+  repeated string ready = 10;
+  uint32 pwd = 11;
+  int32 canReady = 12;
+  int32 myApplyStatus = 13;
+  repeated GroupInfo ginfoList = 14;
+  uint32 ceng = 15;
+  string realPwd = 16;
+  repeated string zzIds = 17;
+  uint32 teamMode = 18;
+  repeated string reject = 19;
+  repeated DaoShiInfo daoshi = 20;
+  uint32 isChallenge = 21;
+  int32 magnificationCount = 22;
+  int32 miJingSeason = 23;
+}
+
+message DaoShiInfo {
+  string playerId = 1;
+  int32 post = 2;
+}
+
+message GroupInfo {
+  string gid = 1;
+  repeated string vocations = 2;
+  uint64 zhanli = 3;
+  int32 iszhuzhan = 4;
+  int32 isrobot = 5;
+  string followGid = 6;
+  uint64 zhanliMax = 7;
+  int32 index = 8;
+  uint64 daoshiZhanliMax = 9;
+  int32 daoshiLv = 10;
+  uint32 addZhanli = 11;
+  uint64 equipLv = 12;
+}
+
+message CreateRoom {
+  string mapId = 1;
+  uint64 zhanli = 2;
+  string pwd = 3;
+  uint32 allocationType = 4;
+  uint32 join = 5;
+  uint32 teamMode = 6;
+  uint32 Magnification = 7;
+  string oneMaxLvTime = 8;
+  string serOpenTime = 9;
+  string onePLv20Time = 10;
+  uint32 ceng = 11;
+}
+
+message CreateMjRoom {
+  string mapId = 1;
+  uint64 zhanli = 2;
+  uint32 ceng = 3;
+  string pwd = 4;
+  uint32 allocationType = 5;
+  uint32 join = 6;
+  uint32 teamMode = 7;
+  uint32 isChallenge = 8;
+}
+
+message MjPassInfo {
+  string mapId = 1;
+  uint32 ceng = 2;
+  repeated ViewPlayer playerInfo = 3;
+  uint32 time = 4;
+  uint32 deathCount = 5;
+  uint32 isChallenge = 6;
+}
+
+message RoomMatch {
+  string mapId = 1;
+  repeated uint32 types = 2;
+  uint32 type = 3;
+}
+
+message JoinRoom {
+  string mapId = 1;
+  string roomId = 2;
+  string pwd = 3;
+  uint32 type = 4;
+  int32 iszhuzhan = 5;
+  int32 magnificationCount = 6;
+}
+
+message KickRoom {
+  string mapId = 1;
+  string roomId = 2;
+  string playerId = 3;
+}
+
+message StartGame {
+  string mapId = 1;
+  string roomId = 2;
+}
+
+message ApplyRoom {
+  repeated ViewPlayer playerInfo = 1;
+}
+
+message AddHaoYouResp {
+  string id = 1;
+  int32 type = 2;
+  HaoYouBuilder info = 3;
+}
+
+message NoticeHaoYouResp {
+  string id = 1;
+  string name = 2;
+  int32 sex = 3;
+  int32 lv = 4;
+  int32 vip = 5;
+  int32 vocation = 6;
+  string guildName = 7;
+  int32 currSkillIndex = 8;
+  int64 zhanli = 9;
+  string touxiang = 10;
+}
+
+message HaoYouDealResp {
+  string id = 1;
+  string name = 2;
+  int32 sex = 3;
+  string serverId = 4;
+  int32 lv = 5;
+  int32 vip = 7;
+  int32 vocation = 8;
+  int32 type = 9;
+  string guildName = 10;
+  int32 currSkillIndex = 11;
+  int64 zhanli = 12;
+  string touxiang = 13;
+}
+
+message HaoYouListResp {
+  repeated HaoYouBuilder blacklist = 1;
+  repeated HaoYouBuilder friendlist = 2;
+  repeated HaoYouBuilder LianxiRen = 3;
+  repeated HaoYouBuilder friendShenqinglist = 4;
+  repeated HaoYouBuilder friendShenhelist = 5;
+  repeated HaoYouBuilder friendApplylist = 6;
+}
+
+message SearchHaoYouResp {
+  repeated HaoYouBuilder list = 1;
+  int32 type = 2;
+}
+
+message HaoYouLiaoTianLog {
+  string playerId = 1;
+  repeated LiaoTianLog list = 2;
+}
+
+message LiaoTianLog {
+  int32 status = 1;
+  string id = 2;
+  string time = 3;
+  string msg = 4;
+}
+
+message HaoYouBuilder {
+  string id = 1;
+  string name = 2;
+  int32 lv = 3;
+  string guildName = 4;
+  int32 vocation = 5;
+  int32 isOnLine = 6;
+  string serverId = 7;
+  int32 currSkillIndex = 8;
+  int64 zhanli = 9;
+  string touxiang = 10;
+  string junxianId = 11;
+  int32 race = 12;
+  int32 tbcLv = 13;
+  string touxiangKuangId = 14;
+  int32 grillMeatType = 15;
+}
+
+message SingSkillResp {
+  string id = 1;
+  string skilId = 2;
+  int32 type = 3;
+  int32 lefttime = 4;
+}
+
+message RankResp {
+  int32 vocation = 1;
+  int32 myRank = 2;
+  repeated RankPlayer rankPlayer = 3;
+}
+
+message RankPlayer {
+  int32 rank = 1;
+  string name = 2;
+  int32 lv = 3;
+  int64 zhanli = 4;
+  ViewPlayer playerInfo = 5;
+  int32 talent = 6;
+  string id = 7;
+  string junXianId = 8;
+  int32 gongxian = 9;
+  string touxiangId = 10;
+  int32 race = 11;
+  int32 tbcLv = 12;
+  string touxiangKuangId = 13;
+}
+
+message BossPanelResp {
+  repeated Int3StrMsg list = 1;
+  int32 type = 2;
+}
+
+message GuaJiSet {
+  int32 autoTransfer = 1;
+  int32 autoBuyDrug = 2;
+  repeated string monsterId = 3;
+  string mapId = 4;
+  Int2Msg gjPoint = 5;
+  repeated string jumpBossId = 6;
+}
+
+message GuaJiInfoResp {
+  int32 status = 1;
+  repeated ItemInfo items = 2;
+  repeated GuaJiLog logs = 3;
+  string startTime = 4;
+  GuJiStatistics logtj = 5;
+  string mapId = 6;
+  string leftTime = 7;
+  GuaJiSet guajiSet = 8;
+  MapChangeRes beforeMap = 9;
+}
+
+message GuaJiLog {
+  string time = 1;
+  int32 type = 2;
+  string log = 3;
+}
+
+message GuJiStatistics {
+  int32 money = 1;
+  float moneyRate = 2;
+  int32 exp = 3;
+  int32 expRate = 4;
+  int32 monsterNum = 5;
+  int32 bossNum = 6;
+  string expString = 7;
+  string expRateString = 8;
+}
+
+message TransferResp {
+  string currMapId = 1;
+  string transferId = 2;
+  string bossId = 3;
+}
+
+message QDInfo {
+  int32 loginDays = 1;
+  int32 difday = 2;
+  repeated RewardInfo awards = 3;
+  repeated LeiJiRewardInfo leiJiAwards = 4;
+  string hdEndTime = 5;
+}
+
+message RewardInfo {
+  int32 qdIndex = 1;
+  int32 state = 2;
+}
+
+message LeiJiRewardInfo {
+  string id = 1;
+  int32 state = 2;
+}
+
+message RechargeReq {
+  string productId = 1;
+  string param = 2;
+  string param1 = 3;
+}
+
+message BindMoneyInfo {
+  int32 count = 1;
+  int32 beiLv = 2;
+  int32 djAdCount = 3;
+  int32 djCount = 4;
+  int32 smDjCount = 5;
+  int32 daySpiritCount = 6;
+  int32 dayMoneyCount = 7;
+}
+
+message FundInfo {
+  int32 status = 1;
+  int32 type = 2;
+  int32 count = 3;
+  repeated Int3Msg list = 4;
+}
+
+message ZunxiangInfo {
+  repeated Int2StrMsg list = 1;
+}
+
+message HuoZhanInfo {
+  repeated OrderMap goodOrders = 1;
+  repeated OrderInfos orderInfos = 2;
+  repeated Int2Msg leftRefreshCount = 3;
+}
+
+message OrderInfos {
+  int32 type = 1;
+  repeated IntStr3Msg infos = 2;
+  int32 orderCount = 3;
+}
+
+message OrderMap {
+  int32 key = 1;
+  repeated string list = 2;
+}
+
+message HuoZhanReward {
+  repeated ItemInfo items = 1;
+  repeated ItemInfo surpriseItems = 2;
+}
+
+message RedPoint {
+  repeated RedList list = 1;
+}
+
+message RedList {
+  repeated IntMsg list = 1;
+  int32 type = 2;
+}
+
+message TeamFuBenStatus {
+  repeated Int4StrMsg teamFubenlist = 1;
+}
+
+message CopyMapResultResp {
+  int32 rlt = 1;
+  repeated ItemInfo items = 2;
+  repeated ItemInfo teamItems = 3;
+  repeated ItemInfo itemsVip = 4;
+  int32 leftTime = 5;
+  repeated ItemInfo youQingItems = 6;
+  int32 retry = 7;
+  int32 retryStatus = 8;
+}
+
+message CopyMapViewPlayer {
+  repeated int32 dis = 1;
+  repeated ViewPlayer players = 2;
+  string leaderId = 3;
+  int32 floor = 4;
+  repeated DaoShiInfo daoshi = 5;
+  int32 ischallenge = 6;
+  Int2Msg monsterNum = 7;
+}
+
+message TeamFuBenPlayer {
+  repeated FuBenTeam players = 1;
+  string leaderId = 2;
+  repeated DaoShiInfo daoshi = 3;
+}
+
+message FuBenTeam {
+  repeated FuBenTeamSing teamGroup = 1;
+  int32 iszhuzhan = 2;
+}
+
+message FuBenTeamSing {
+  int32 dis = 1;
+  string name = 2;
+  string id = 3;
+  int32 vocation = 4;
+  int32 lv = 5;
+  string touxiangId = 6;
+  int32 death = 7;
+  int32 isHaveTeamWish = 8;
+  int32 wishReviveCount = 9;
+  int32 tbcLv = 10;
+  string touxiangKuangId = 11;
+}
+
+message TeamOtherReward {
+  string bossId = 1;
+  repeated IntStrMsg items = 2;
+  string endTime = 3;
+  string itemId = 4;
+  int32 ceng = 5;
+}
+
+message CopyMapMonster {
+  repeated MonsterMsg bossInfo = 1;
+  string leftime = 2;
+  int32 boxCount = 3;
+  uint32 allocationType = 4;
+  uint32 teamMode = 5;
+  string leaderId = 6;
+  int32 rewardStatus = 7;
+  int32 ceng = 8;
+}
+
+message DmjCopyMapMonster {
+  repeated MonsterMsg bossInfo = 1;
+  string leftime = 2;
+  int32 boxCount = 3;
+  int32 time = 4;
+  uint32 allocationType = 5;
+  uint32 teamMode = 6;
+  string leaderId = 7;
+  int32 rewardStatus = 8;
+}
+
+message CopyBoxList {
+  repeated CopyBoxInfo boxes = 1;
+  string playerId = 2;
+  int32 magnificationCount = 3;
+  int32 teamMode = 4;
+  uint32 allocationType = 5;
+}
+
+message CopyBoxInfo {
+  string bossId = 1;
+  repeated string collectId = 2;
+  string collectTempId = 3;
+  int32 state = 4;
+  int32 boxCount = 5;
+}
+
+message DungeonRetryInfo {
+  int32 state = 1;
+  repeated Room room = 2;
+}
+
+message bankCQ {
+  int32 type = 1;
+  string id = 2;
+  int32 tabIndex = 3;
+}
+
+message SkillUseRes {
+  repeated Talent talentList = 1;
+  repeated SkillQuick skillQuick = 2;
+  int32 index = 3;
+  int32 currSkillIndex = 4;
+  string indexName = 5;
+  int32 equipUse = 6;
+}
+
+message SkillSetReq {
+  repeated string talentIdList = 1;
+  repeated SkillQuick skillQuick = 2;
+  int32 index = 3;
+}
+
+message Talent {
+  repeated TalentMsg talents = 1;
+  int32 currIndex = 2;
+}
+
+message DecomposeReq {
+  repeated string items = 1;
+}
+
+message ForgeReq {
+  int32 type = 1;
+  repeated int32 lockIndex = 2;
+  string equipUUID = 3;
+}
+
+message ForgeResp {
+  int32 type = 1;
+  repeated ForgeAttr forgeAttr = 2;
+  int32 lucky = 3;
+  int32 stone = 4;
+  string equipUUID = 5;
+  repeated int32 score = 6;
+}
+
+message ForgeAttr {
+  string attrName = 1;
+  string attrParam = 2;
+  int32 quality = 3;
+}
+
+message FuhuaResp {
+  int32 result = 1;
+  ForgeAttr forgeAttr = 2;
+}
+
+message ReforgeReq {
+  int32 type = 1;
+  string equipUUID = 2;
+}
+
+message ReforgeResp {
+  int32 type = 1;
+  repeated Str2Msg appAttr = 2;
+  int32 count = 3;
+  string equipUUID = 4;
+}
+
+message LeapResp {
+  repeated Str2Msg mainAttr = 1;
+  repeated Str2Msg appAttr = 2;
+  int32 leapEquipLv = 3;
+  int32 isMaxLv = 4;
+  repeated Str2Msg specificAttr = 5;
+}
+
+message TimeGiftInfo {
+  repeated Gift gift = 1;
+}
+
+message Gift {
+  string id = 1;
+  int32 leftTime = 2;
+  int32 status = 3;
+}
+
+message QinJiaoInfo {
+  repeated QinJiao list = 1;
+}
+
+message QinJiao {
+  string mapId = 1;
+  int32 isFree = 2;
+  int32 isSatisfy = 3;
+  int32 count = 4;
+}
+
+message YiJianQinJiaoResult {
+  int32 state = 1;
+  repeated YiJianQinJiao qinjiaoResult = 2;
+}
+
+message YiJianQinJiao {
+  string mapId = 1;
+  repeated BossResult resultList = 2;
+}
+
+message BossResult {
+  string bossId = 1;
+  repeated ItemInfo items = 2;
+}
+
+message ArenaRankStatus {
+  int32 tiaozhanCount = 1;
+  repeated ArenaReward arenaReward = 2;
+  int32 winCount = 3;
+  int32 isBaoMing = 4;
+  int32 baomingCount = 5;
+  string leftTime = 6;
+  int32 canBuyCount = 7;
+  int32 type = 8;
+}
+
+message ArenaShengYaStatus {
+  repeated IntStrMsg shengyaList = 1;
+  int32 historyScore = 2;
+}
+
+message ArenaRankInfo {
+  repeated ArenaRankPlayer arenaRankPlayer = 1;
+  int32 myRank = 2;
+  int32 myScore = 3;
+  int32 maxRank = 4;
+}
+
+message ArenaRankPlayer {
+  string id = 1;
+  string name = 2;
+  int32 lv = 3;
+  int32 fight = 4;
+  int32 score = 5;
+  int32 isRobot = 6;
+  int32 rank = 7;
+  string curTouxinag = 8;
+  string curChenghao = 9;
+  ViewPlayer playerInfo = 10;
+  int32 vocation = 11;
+  string serverId = 12;
+  int32 fan = 13;
+  IntStrMsgList skillPrograms = 14;
+  int32 tbcLv = 15;
+  string curTouXiangKuang = 16;
+  string ascriptionSerId = 17;
+  string hurtString = 18;
+  int32 monengId = 19;
+  IntStrMsgList monengPrograms = 20;
+  int32 skillOpen = 21;
+  int32 moheOpen = 22;
+}
+
+message ArenaReward {
+  int32 count = 1;
+  int32 rewardstate = 2;
+}
+
+message ChallengeLog {
+  repeated FightResult singleLog = 1;
+}
+
+message FightResult {
+  int32 isattack = 1;
+  int32 res = 2;
+  int32 score = 3;
+  int32 scoreChange = 4;
+  int32 rank = 5;
+  int32 rankChange = 6;
+  string name = 7;
+  int32 lv = 8;
+  int32 fight = 9;
+  string curTouxinag = 10;
+  int32 vocation = 11;
+  int32 scoretarget = 12;
+  int32 scoreChangetarget = 13;
+  int32 ranktarget = 14;
+  int32 rankChangetarget = 15;
+  string nametarget = 16;
+  int32 lvtarget = 17;
+  int32 fighttarget = 18;
+  string curTouxinagtarget = 19;
+  int32 vocationtarget = 20;
+  repeated ItemInfo itemList = 21;
+  string serverId = 22;
+  string serverIdtarget = 23;
+  string id = 24;
+  string timestamp = 25;
+  int32 tbcLv = 26;
+  string curTouXiangKuang = 27;
+  string curTouXiangKuangTarget = 28;
+}
+
+message CrossChallengeLog {
+  repeated CrossFightResult singleLog = 1;
+}
+
+message CrossFightResult {
+  int32 isattack = 1;
+  int32 res = 2;
+  int32 score = 3;
+  int32 scoreChange = 4;
+  int32 rank = 5;
+  int32 rankChange = 6;
+  string serverId = 7;
+  repeated ItemInfo itemList = 8;
+  string id = 9;
+  string timestamp = 10;
+  int32 scoretarget = 11;
+  int32 scoreChangetarget = 12;
+  int32 ranktarget = 13;
+  int32 rankChangetarget = 14;
+  string serverIdtarget = 15;
+  repeated ArenaPlayerInfo playerInfo = 16;
+  repeated ArenaPlayerInfo playerInfotarget = 17;
+}
+
+message MingRenTangData {
+  repeated MingRenTangRes list = 1;
+}
+
+message MingRenTangRes {
+  repeated MingRenTangInfo list = 1;
+  int32 verNum = 2;
+}
+
+message MingRenTangInfo {
+  int64 time = 1;
+  string id = 2;
+  repeated ViewPlayer playerInfo = 3;
+  int32 state = 4;
+  string leaderId = 5;
+  int32 verNum = 6;
+  int32 isMyFinish = 7;
+}
+
+message BangPaiBossListResp {
+  repeated BangPaiBossInfo bossInfo = 1;
+}
+
+message BangPaiBossInfo {
+  int32 enable = 1;
+  int32 myFreeCount = 2;
+  int32 canQuick = 3;
+  int64 sumDamage = 4;
+  int32 myAwardStatus = 5;
+  string mapId = 6;
+  int32 lefttimeBox = 7;
+  int64 myDamage = 8;
+}
+
+message BangPaiBossMap {
+  int64 currHp = 1;
+  int32 surplusBoxNum = 2;
+  int32 boxNum = 3;
+  int32 lefttime = 4;
+}
+
+message BangPaiBossLog {
+  repeated BangPaiBossLogMsg logs = 1;
+}
+
+message BangPaiBossLogMsg {
+  string name = 1;
+  int32 intValue = 2;
+  int32 int2Value = 3;
+}
+
+message GuildJinTieList {
+  repeated GuildJinTieItem items = 1;
+  int32 reCount = 3;
+}
+
+message GuildJinTieItem {
+  string playerName = 1;
+  string jinTieId = 2;
+  int32 num = 3;
+  int32 isGet = 4;
+  string time = 5;
+  string realId = 6;
+}
+
+message MyGuildJinTieList {
+  repeated IntStrMsg items = 1;
+  int32 reCount = 3;
+}
+
+message MyGuildJinTieItem {
+  string jinTieId = 1;
+  string itemId = 2;
+  int32 itemCount = 3;
+  int32 haveCount = 4;
+  int32 num = 5;
+  int32 sourceIndex = 6;
+}
+
+message GuildJinTieInfo {
+  string jinTieId = 1;
+  int32 getCount = 2;
+  int32 getNum = 3;
+  repeated JinTieGetInfo getInfo = 4;
+}
+
+message JinTieGetInfo {
+  string playerId = 1;
+  string playerName = 2;
+  string curTouxinag = 3;
+  string curTouXiangKuang = 4;
+  string getTime = 5;
+  int32 getCount = 6;
+  int32 isNo1 = 7;
+}
+
+message GuildBossMapEndMsg {
+  int32 intValue = 1;
+  int64 longValue = 2;
+  int32 int2Value = 3;
+  int32 int3Value = 4;
+  int32 boxAward = 5;
+}
+
+message AccPlayerInfo {
+  repeated ViewPlayer playerInfo = 1;
+  string id = 2;
+  repeated int64 longValue = 3;
+}
+
+message GuildActivityInfo {
+  int32 activityPhase = 1;
+  string closeTime = 2;
+  int32 activeMembers = 3;
+  string guildRank = 4;
+  string nextJoinTime = 5;
+  int32 isBye = 6;
+  int32 isLeaderJoinActivity = 7;
+  int32 isApplyGuildBattle = 8;
+  int32 guildJoinCount = 9;
+  int32 guildStar = 10;
+  int64 guildRankScore = 11;
+}
+
+message GuildActivityTeamInfo {
+  int64 zongZhanLi = 1;
+  int32 teamCount = 2;
+  ViewPlayer joinPlayerInfo = 3;
+}
+
+message GuildPKResultInfo {
+  int32 resultType = 1;
+  int32 guildStar = 2;
+  string serverId = 3;
+  int64 oldRankScore = 4;
+  int64 newRankScore = 5;
+  string oldguildRank = 6;
+  string newguildRank = 7;
+  string otherGuildName = 8;
+  string otherServerId = 9;
+  int32 otherGuildStar = 10;
+}
+
+message JoinGuildWarInfo {
+  int32 isLeaderJoinActivity = 1;
+  int32 isApplyGuildBattle = 2;
+  int32 guildJoinCount = 3;
+  string closeTime = 4;
+}
+
+message GuildPlayerArray {
+  repeated GuildPlayerArrayList guildPlayerArrayList = 1;
+}
+
+message GuildPlayerArrayList {
+  int32 teamId = 1;
+  repeated GuildPlayerArrayInfo guildPlayerArrayInfo = 2;
+}
+
+message GuildPlayerArrayInfo {
+  int32 teamIndex = 1;
+  string playerId = 2;
+  ViewPlayer joinPlayerInfo = 3;
+}
+
+message GuildLeaderArray {
+  repeated GuildLeaderArrayList guildLeaderArrayList = 1;
+  repeated GuildActivityTeamInfo guildActivityTeamInfo = 2;
+}
+
+message GuildLeaderArrayList {
+  int32 teamId = 1;
+  repeated GuildLeaderArrayInfo guildLeaderArrayInfo = 2;
+}
+
+message GuildLeaderArrayInfo {
+  int32 teamIndex = 1;
+  string playerId = 2;
+  ViewPlayer joinPlayerInfo = 3;
+  int64 zhanLi = 4;
+}
+
+message EnterBattleFieldInfo {
+  string guildId = 1;
+  string guildName = 2;
+  string serverId = 3;
+  int32 lv = 4;
+  int32 memberNum = 5;
+  int32 tarGuildStarScore = 6;
+  ViewPlayer leaderId = 7;
+  ViewPlayer leaderId2 = 8;
+  int64 zZhanLi = 9;
+  repeated EnterBattleTeamInfo teamInfoList = 10;
+  string closeTime = 11;
+  string myServerId = 12;
+  int32 count = 13;
+  int32 myTeamZhanli = 14;
+  string myTeamVocation = 15;
+  int32 myGuildStarScore = 16;
+}
+
+message EnterBattleTeamInfo {
+  int32 vocation = 1;
+  string playerId = 2;
+  ViewPlayer playerInfo = 3;
+  int64 zZhanLi = 4;
+  int32 plunderGuildStarScore = 5;
+  int32 choseNd = 6;
+}
+
+message GuildCombatLogList {
+  repeated GuildCombatLogInfo logInfo = 1;
+}
+
+message GuildCombatLogInfo {
+  int32 teamId = 1;
+  CombatLogList combatLogList = 2;
+}
+
+message GuildCrossRankList {
+  repeated GuildCrossRankInfo guildCrossRankInfo = 1;
+}
+
+message GuildCrossRankInfo {
+  int32 teamId = 1;
+  CrossArenaRankInfo crossArenaRankInfo = 2;
+}
+
+message GuildPlayerInfo {
+  string id = 1;
+  string name = 2;
+  int32 lv = 3;
+  int32 fight = 4;
+  string curTouxinag = 5;
+  string curChenghao = 6;
+  ViewPlayer playerInfo = 7;
+  int32 vocation = 8;
+  string curTouXiangKuang = 9;
+}
+
+message GuildWarFightResult {
+  int32 battleType = 1;
+  int32 resultType = 2;
+  GuildPlayerInfo attacker = 3;
+  string attackerSerid = 4;
+  int32 attackerStarNum = 5;
+  int64 attackerZhanli = 6;
+  repeated ItemInfo itemList = 7;
+  string id = 8;
+  int64 pkTime = 9;
+  GuildPlayerInfo defender = 10;
+  string defenderSerid = 11;
+  int32 defenderStarNum = 12;
+  int64 defenderZhanli = 13;
+  repeated GuildWarFightDetailResult detail = 14;
+}
+
+message GuildWarFightDetailResult {
+  int32 roundNumber = 1;
+  int32 outcome = 2;
+  repeated GuildPlayerInfo attackPlayerIds = 3;
+  int32 attackZhanliSum = 4;
+  repeated GuildPlayerInfo defensePlayerIds = 5;
+  int32 defenseZhanliSum = 6;
+  repeated string pkTime = 7;
+  string id = 8;
+}
+
+message GuildWarBattleLog {
+  string guildId = 1;
+  string guildName = 2;
+  string serverId = 3;
+  int32 lv = 4;
+  int32 memberNum = 5;
+  int32 tarGuildStarScore = 6;
+  ViewPlayer leaderId = 7;
+  ViewPlayer leaderId2 = 8;
+  int64 zZhanLi = 9;
+  repeated GuildWarBattleInfoLog logInfoList = 10;
+  string myServerId = 11;
+  int32 myGuildStarScore = 12;
+}
+
+message GuildWarBattleInfoLog {
+  int32 battleType = 1;
+  int32 resultType = 2;
+  GuildPlayerInfo attacker = 3;
+  string attackerSerid = 4;
+  int32 attackerStarNum = 5;
+  int64 attackerZhanli = 6;
+  repeated ItemInfo itemList = 7;
+  string id = 8;
+  int64 pkTime = 9;
+  GuildPlayerInfo defender = 10;
+  string defenderSerid = 11;
+  int32 defenderStarNum = 12;
+  int64 defenderZhanli = 13;
+}
+
+message GuildWarFightDetailList {
+  repeated GuildWarFightDetailResult detail = 1;
+}
+
+message GuildWarPlayerRankInfo {
+  repeated GuildWarRankPlayer guildWarRankPlayer = 1;
+  int32 myRank = 2;
+  int32 myScore = 3;
+  int64 myTeamZhanLi = 4;
+  string myIntVlRank = 5;
+}
+
+message GuildWarRankPlayer {
+  string id = 1;
+  string name = 2;
+  int32 lv = 3;
+  int32 fight = 4;
+  int32 score = 5;
+  int32 rank = 6;
+  string curTouxinag = 7;
+  string curChenghao = 8;
+  ViewPlayer playerInfo = 9;
+  int32 vocation = 10;
+  string serverId = 11;
+  int64 teamZhanLi = 12;
+  string curTouXiangKuang = 13;
+}
+
+message GuildWarRankInfo {
+  repeated GuildWarRank guildWarRank = 1;
+  int32 myRank = 2;
+  int32 myStarNum = 3;
+  string myGuilName = 4;
+  string myServerId = 5;
+  string myDuanWei = 6;
+}
+
+message GuildWarRank {
+  string id = 1;
+  string name = 2;
+  string serverId = 3;
+  string duanWei = 4;
+  int32 starNum = 5;
+  int32 rank = 6;
+}
+
+message GuildWarBoxList {
+  int64 openTime = 1;
+  int32 surplusOpenTime = 2;
+  int32 allOpenTime = 3;
+  repeated GuildWarBoxInfo boxList = 4;
+  int32 isBoxOpen = 5;
+}
+
+message GuildWarBoxInfo {
+  int32 isOpen = 1;
+  ItemInfo itemInfo = 2;
+  string playerId = 3;
+  string playerName = 4;
+}
+
+message GuildWarPartners {
+  repeated ViewPlayer players = 1;
+  repeated IntStrMsgList skillPrograms = 2;
+}
+
+message GuildWarDateList {
+  int32 currentPhase = 1;
+  int64 currentDate = 2;
+  repeated GuildWarDateInfo guildWarDateInfo = 3;
+}
+
+message GuildWarDateInfo {
+  int32 activityPhase = 1;
+  int64 activityDate = 2;
+}
+
+message GuildServerList {
+  repeated GuildServerInfo serverInfo = 1;
+}
+
+message GuildServerInfo {
+  string serverId = 1;
+}
+
+message UpgradeResp {
+  repeated Str2Msg mainAttr = 1;
+  repeated Str2Msg specificAttr = 2;
+  int32 spirit = 3;
+  int32 jieji = 4;
+  string equipUUID = 5;
+  int32 upgradeEquipLv = 6;
+}
+
+message RefineResp {
+  repeated Str2Msg appAttr = 1;
+  int32 jieji = 2;
+  string equipUUID = 3;
+  repeated ItemInfo refine = 4;
+}
+
+message StablesInfoResp {
+  repeated AttrTypeStatistics typeAttrs = 1;
+  repeated IntStrMsg mountIds = 2;
+  string showId = 3;
+  IdsMsg canjihuoMountIds = 4;
+  repeated Str2Msg timeMount = 5;
+}
+
+message AttrTypeStatistics {
+  int32 type = 1;
+  repeated AttrStatistics attrs = 2;
+}
+
+message StablesResp {
+  IdsMsg mountIds = 1;
+  int32 haveCount = 2;
+  int32 stablesLv = 3;
+}
+
+message HuanHuaResp {
+  repeated HuanHuaInfo huanHua = 1;
+  int32 lockNum = 2;
+  repeated IntStrMsg rewardState = 3;
+  repeated HuanHuaSuitInfo huanHuaSuit = 4;
+  repeated Int3Msg gatherState = 5;
+}
+
+message HuanHuaInfo {
+  string id = 1;
+  int32 state = 2;
+}
+
+message WholeHuanHuaResp {
+  repeated WholeHuanHuaInfo huanHua = 1;
+}
+
+message WholeHuanHuaInfo {
+  string id = 1;
+  int32 state = 2;
+}
+
+message HuanHuaSuitInfo {
+  string id = 1;
+  string name = 2;
+  repeated IntStrMsg suit = 3;
+}
+
+message HuanHuaUnlock {
+  string huanHuaId = 1;
+  int32 isEquip = 2;
+  string itemId = 3;
+}
+
+message ZhuanPanInfo {
+  IntStrMsgList prize = 1;
+  string bigRewardId = 2;
+  int32 curLun = 3;
+  string hdEndTime = 5;
+}
+
+message NianShouInfo {
+  ArenaRankInfo ranklist = 1;
+  int32 myRank = 2;
+  int32 timeType = 3;
+  int32 time = 4;
+  int32 nianshouHp = 5;
+  int32 donate = 6;
+  int32 enterCount = 7;
+  int32 remainingTime = 8;
+}
+
+message NianShouMapMsg {
+  int32 hpRate = 1;
+  int32 closeTime = 2;
+}
+
+message NianShouSettleMsg {
+  int64 damage = 1;
+  repeated ItemInfo items = 2;
+  int32 closeTime = 3;
+}
+
+message DaMiJingInfo {
+  int64 miJingBiCount = 1;
+  repeated DaMiJingList damijinglist = 2;
+  repeated DaMiJingList dmjChallengelist = 3;
+  int64 lastWeekMJBCount = 4;
+  int64 lastWeekMJBTime = 5;
+  string mijingBiRace = 6;
+  int64 curSeason = 7;
+}
+
+message HaredInfo {
+  string ownId = 1;
+  repeated Id2Msg haredList = 2;
+}
+
+message DaMiJingList {
+  repeated Int2Str2Msg list = 1;
+}
+
+message FuWenChouJiangInfo {
+  int32 freeCount = 1;
+  int32 adCount = 2;
+  repeated PrizeInfo prizeList = 3;
+  int32 bindGoldCount = 4;
+  IntStrList leiJiAwards = 5;
+  int32 bindDrillCount = 6;
+}
+
+message PrizeInfo {
+  int64 startTime = 1;
+  int64 endTime = 2;
+  string prizeId = 3;
+  int32 zhjCount = 4;
+  int32 zhaoHuanCount = 5;
+  int32 csCount = 6;
+  int64 totalCount = 7;
+  int32 todayCount = 8;
+  int32 jcVocationType = 9;
+}
+
+message FuWenChouJiangRes {
+  int32 zhjCount = 1;
+  int32 zhaoHuanCount = 2;
+  int32 freeCount = 3;
+  int32 adCount = 4;
+  string prizeId = 5;
+  repeated FuWenRewardsInfo itemList = 6;
+  int32 bindGoldCount = 7;
+  int32 csCount = 8;
+  int64 totalCount = 9;
+  int32 todayCount = 10;
+}
+
+message FuWenRewardsInfo {
+  string fuwenId = 1;
+  int32 fuwenCount = 2;
+  string spId = 3;
+  int32 spCount = 4;
+}
+
+message FuWenInfo {
+  string id = 1;
+  int32 status = 2;
+  int32 lv = 3;
+  int32 jieji = 4;
+  int32 canUpgrade = 5;
+  int32 qiYong = 6;
+  string skillId = 7;
+}
+
+message FuWenInfoList {
+  repeated FuWenInfo list = 1;
+}
+
+message SkillFuWenInfoList {
+  string skillId = 1;
+  repeated FuWenInfo list = 2;
+}
+
+message GiftList {
+  repeated Int2StrMsg list = 1;
+  string str = 2;
+}
+
+message JunXianReq {
+  ViewPlayer playerInfo = 1;
+  string currJunXian = 2;
+  int32 currKillCount = 3;
+  string currRank = 4;
+  int32 sqKillCount = 5;
+  string sqJunXian = 6;
+  int32 totalKillCount = 7;
+  string maxJunXian = 8;
+  int32 buluoOrLianmeng = 9;
+  int64 endTime = 10;
+}
+
+message ZhanLuInfo {
+  repeated AttrTypeStatistics attrs = 1;
+}
+
+message ZhanHunSkill {
+  int32 index = 1;
+  string skillId = 2;
+  int32 skillLv = 3;
+}
+
+message ZhanHunInfo {
+  string zhanHunId = 1;
+  int32 zhanHunLv = 2;
+  int32 zhanHunStar = 3;
+  int32 state = 4;
+}
+
+message WuHunInfo {
+  string wuHunId = 1;
+  int32 wuHunLv = 2;
+  int32 state = 3;
+  int32 shenghuaLv = 4;
+}
+
+message ZhanLuDataPush {
+  repeated ZhanHunInfo zhanHunList = 1;
+  WuHunInfo wuHun = 2;
+  repeated ZhanHunSkill zhSkillList = 3;
+}
+
+message ZhanHunSkillPush {
+  repeated ZhanHunSkill zhSkillList = 1;
+}
+
+message ZhanHunSkillRes {
+  repeated IntStrMsg skillList = 1;
+}
+
+message ZhanHunSjList {
+  repeated CardSjResp list = 1;
+}
+
+message AttrTypeReq {
+  repeated Str2Msg mainAttr = 1;
+  repeated Str2Msg specificAttr = 2;
+  repeated Str2Msg appAttr = 3;
+}
+
+message CorssServerIdsRes {
+  IdsMsg serverIds = 1;
+  int32 type = 2;
+}
+
+message RobotAccepttask {
+  repeated Accepttask robotTask = 1;
+}
+
+message Int2StrList {
+  repeated Int2StrMsg partnerIds = 1;
+}
+
+message IntStrList {
+  repeated IntStrMsg list = 1;
+  string str = 2;
+}
+
+message IntStrMsgList {
+  repeated IntStrMsg list = 1;
+  string hdEndTime = 2;
+}
+
+message IntStrMsg {
+  int32 intValue = 1;
+  string strValue = 2;
+}
+
+message Int64StrMsg {
+  int64 longValue = 1;
+  string strValue = 2;
+}
+
+message IntLongMsg {
+  int32 intValue = 1;
+  int64 longValue = 2;
+}
+
+message IntStrs {
+  int32 id = 1;
+  repeated string strs = 2;
+}
+
+message Int2Strs {
+  int32 id = 1;
+  int32 type = 2;
+  repeated string strs = 3;
+}
+
+message Int2StrListMsg {
+  int32 id = 1;
+  int32 type = 2;
+  repeated Str2Msg strs = 3;
+}
+
+message IdsListMsg {
+  repeated IdsMsg ids = 1;
+}
+
+message IdsMsg {
+  repeated string strs = 1;
+}
+
+message IdMsg {
+  string str = 1;
+}
+
+message Id2Msg {
+  string str1 = 1;
+  string str2 = 2;
+}
+
+message IntMsg {
+  int32 it = 1;
+}
+
+message Int2Msg {
+  int32 it1 = 1;
+  int32 it2 = 2;
+}
+
+message Int3Msg {
+  int32 it1 = 1;
+  int32 it2 = 2;
+  int32 it3 = 3;
+}
+
+message Str2Msg {
+  string strValue2 = 1;
+  string strValue = 2;
+}
+
+message Int2StrMsg {
+  string strValue = 1;
+  int32 intValue2 = 2;
+  int32 intValue = 3;
+}
+
+message Int2Str2Msg {
+  int32 intValue = 1;
+  int32 intValue2 = 2;
+  string strValue = 3;
+  string strValue2 = 4;
+}
+
+message Int3Str2Msg {
+  int32 intValue = 1;
+  int32 intValue2 = 2;
+  int32 intValue3 = 3;
+  string strValue = 4;
+  string strValue2 = 5;
+}
+
+message ErrorMsg {
+  repeated string param = 1;
+  int32 errorNum = 2;
+}
+
+message Str2MsgList {
+  repeated Str2Msg list = 1;
+}
+
+message IdStrs {
+  string id = 1;
+  repeated string strs = 2;
+}
+
+message IntsStrMsg {
+  repeated int32 ints = 1;
+  string str = 2;
+}
+
+message IntStr3Msg {
+  string strValue = 1;
+  string strValue2 = 2;
+  string strValue3 = 3;
+  int32 intValue = 4;
+}
+
+message IntStr4Msg {
+  string strValue = 1;
+  string strValue2 = 2;
+  string strValue3 = 3;
+  string strValue4 = 4;
+  int32 intValue = 5;
+}
+
+message Int3Str3Msg {
+  string strValue = 1;
+  string strValue2 = 2;
+  string strValue3 = 3;
+  int32 intValue = 4;
+  int32 intValue2 = 5;
+  int32 intValue3 = 6;
+}
+
+message CombatLog {
+  string timestamp = 1;
+  MoveReq move = 2;
+  ReleaseSkillResp skill = 3;
+  BuffResp buff = 4;
+  AroundTrap trap = 5;
+  IdsMsg removeObj = 6;
+  AroundPlayer player = 7;
+  int32 type = 8;
+  int64 mp = 9;
+  int32 lianji = 10;
+  int64 hp = 11;
+  int32 currX = 12;
+  int32 currY = 13;
+  IntStrMsg state = 14;
+  AroundMonster follower = 15;
+  int32 soulFragment = 16;
+  int32 druidShape = 17;
+  int32 soulFragmentSS = 18;
+}
+
+message CombatLogPlayer {
+  string playerId = 1;
+  repeated CombatLog list = 2;
+}
+
+message CombatLogList {
+  repeated CombatLogPlayer list = 1;
+}
+
+message CrossRequest {
+  string token = 1;
+  string address = 2;
+  int32 port = 3;
+}
+
+message CrossLoginMsg {
+  string accId = 1;
+  string token = 2;
+  string svrId = 3;
+  string pid = 4;
+  string id = 5;
+}
+
+message WXActivitiesResp {
+  int32 joinClubRewardStatus = 1;
+  repeated Accepttask clubReward = 2;
+  string inviteCode = 3;
+  int32 wxPublicRewardStatus = 4;
+  repeated Accepttask inviteReward = 5;
+  repeated Accepttask invitePlayerLevelReward = 6;
+}
+
+message WXEncryptedData {
+  string encryptedData = 1;
+  string iv = 2;
+  string sessionKey = 3;
+}
+
+message ZFBActivitiesResp {
+  Int2Msg sheshouRewardStatus = 1;
+  Int2Msg fufangRewardStatus = 2;
+  Int2Msg joinClubRewardStatus = 3;
+  repeated Accepttask clubReward = 4;
+  int32 systemOpen = 5;
+}
+
+message HurtTongjiResp {
+  repeated DspInfo hurt = 1;
+}
+
+message DspInfo {
+  repeated DspPlayerInfo playerList = 1;
+  int64 totalCount = 2;
+}
+
+message DspPlayerInfo {
+  string id = 1;
+  string name = 2;
+  int32 type = 3;
+  int32 job = 4;
+  int64 hurtCount = 5;
+  int64 cureCount = 6;
+  int32 isZhuzhan = 7;
+  int32 isZhujiao = 8;
+  int64 bossHarmCount = 9;
+  int64 dieCount = 10;
+}
+
+message XunBaoInfo {
+  int32 xunBaoSumCount = 1;
+  repeated IntStrMsg leijiReward = 2;
+  int32 xunBaoState = 3;
+  int32 baoXiangCount = 4;
+  int32 baoXiangQuality = 5;
+  int32 xunBaoDouble = 6;
+  repeated IntStrMsg xunBaoNineGridInfo = 7;
+  repeated ItemInfo items = 8;
+  int32 starLv = 9;
+  int32 starNum = 10;
+  int32 freeCount = 11;
+}
+
+message TanBaoInfo {
+  int32 tanBaoLunCi = 1;
+  int32 tanBaoCount = 2;
+  repeated IntStrMsg tanBaoJiangChi = 3;
+  repeated ItemInfo items = 4;
+  int32 tanBaoSumCount = 5;
+}
+
+message DreamPanelInfo {
+  int32 one = 1;
+  int32 three = 2;
+  int32 five = 3;
+  int32 boxStatus = 4;
+  int64 boxTime = 5;
+  int64 offlineTime = 6;
+  repeated Str2Msg items = 7;
+  repeated Str2Msg profitPreview = 8;
+}
+
+message DreamRankResp {
+  int32 rankType = 1;
+  int32 myRank = 2;
+  repeated DreamRankPlayer DreamRankPlayer = 3;
+  string bossId = 4;
+  string sllyRank = 5;
+  string sllyNanDu = 6;
+  string sllyHurt = 7;
+}
+
+message DreamRankPlayer {
+  int32 rank = 1;
+  int32 floor = 2;
+  int32 times = 3;
+  repeated DreamPlayerInfo playerInfo = 4;
+  repeated ViewPlayer playerOtherInfo = 5;
+  int32 hurt = 6;
+  string hurtStr = 7;
+}
+
+message DreamPlayerInfo {
+  string id = 1;
+  string name = 2;
+  int32 lv = 3;
+  int64 zhanli = 4;
+  string touxiangId = 5;
+  int32 talent = 6;
+  int32 race = 7;
+  int32 vocation = 8;
+  string chengHaoId = 9;
+  string serverId = 10;
+  int32 tbcLv = 11;
+  string touxiangKuangId = 12;
+}
+
+message CrossArenaRankInfo {
+  repeated CrossArenaRankPlayer crossArenaRankPlayer = 1;
+  int32 myRank = 2;
+  int32 myScore = 3;
+  int32 isHuiFang = 4;
+  int32 zhanliSum = 5;
+  string logId = 6;
+  int32 teamId = 7;
+}
+
+message CrossArenaRankPlayer {
+  int32 isRobot = 1;
+  int32 score = 2;
+  int32 rank = 3;
+  string serverId = 4;
+  repeated ArenaPlayerInfo arenaPlayerInfo = 5;
+  string accountId = 6;
+  int32 group = 7;
+  string ascriptSerId = 8;
+}
+
+message ArenaPlayerInfo {
+  string id = 1;
+  string name = 2;
+  int32 lv = 3;
+  int32 fight = 4;
+  string curTouxinag = 5;
+  string curChenghao = 6;
+  ViewPlayer playerInfo = 7;
+  int32 vocation = 8;
+  int32 tbcLv = 9;
+  string curTouXiangKuang = 10;
+}
+
+message MoHeCuiShengInfo {
+  repeated CuiShengItemInfo list = 1;
+}
+
+message CuiShengItemInfo {
+  string monengId = 1;
+  int32 lv = 2;
+  int32 status = 3;
+  int32 enable = 4;
+  repeated string list = 5;
+  repeated IntStrMsg suitlist = 6;
+}
+
+message MoHeMoNengInfo {
+  int32 id = 1;
+  repeated string list = 2;
+  string name = 3;
+}
+
+message Str3Msg {
+  string strValue1 = 1;
+  string strValue2 = 2;
+  string strValue3 = 3;
+}
+
+message SoldierInfo {
+  string teamId = 1;
+  string name = 2;
+  int32 friendCoin = 3;
+  int32 recruitNum = 4;
+  int32 friendCoinMax = 5;
+}
+
+message TeamDungeonMercenaryInfo {
+  string id = 1;
+  int32 status = 2;
+  int64 hireTime = 3;
+  string serverId = 4;
+  repeated ViewPlayer playerInfo = 5;
+}
+
+message TeamDungeonMercenaryInfoList {
+  repeated TeamDungeonMercenaryInfo list = 1;
+  repeated Int2StrMsg tuanbenGroupStatus = 2;
+}
+
+message SoldierRewardInfo {
+  string mapId = 1;
+  string name = 2;
+  string touxiangId = 3;
+  string logTime = 4;
+  string touxiangKuangId = 5;
+}
+
+message SoldierRewardInfoList {
+  repeated SoldierRewardInfo list = 1;
+  int32 canReceiveFriendCoin = 2;
+  int32 canReceiveBindCoin = 3;
+  int32 logCount = 4;
+  int32 canReceiveBindGold = 5;
+}
+
+message SoldierTeamRankInfo {
+  int32 rank = 1;
+  string name = 2;
+  int32 friendCoin = 3;
+  int32 collectNum = 4;
+  int32 soldierNum = 5;
+  repeated DreamPlayerInfo playerInfo = 6;
+  repeated ViewPlayer playerOtherInfo = 7;
+}
+
+message SoldierTeamRankInfoList {
+  repeated SoldierTeamRankInfo list = 1;
+}
+
+message SoldierRecruitInfo {
+  string teamId = 1;
+  string name = 2;
+  int64 power = 3;
+  string serverId = 4;
+  repeated ViewPlayer playerInfo = 5;
+  int32 isCollect = 6;
+  int32 price = 7;
+}
+
+message SoldierRecruitInfoList {
+  repeated SoldierRecruitInfo list = 1;
+  int32 leftZhanli = 2;
+  int32 rightZhanli = 3;
+  repeated IntStrMsg countList = 4;
+  int32 totalNum = 5;
+}
+
+message ApplyMercenary {
+  string mapId = 1;
+  repeated IntStrMsg partnerIds = 2;
+}
+
+message MzTeam {
+  repeated ViewPlayer playerInfo = 1;
+  string leaderId = 2;
+  string time = 3;
+  string mzId = 4;
+}
+
+message MzHarmInfo {
+  repeated MzHarm mzHarmList = 1;
+}
+
+message MzHarm {
+  int32 zhandouJilu = 1;
+  string zhandouTime = 2;
+  MonsterMsg bossInfo = 3;
+  int32 zhandouShichang = 4;
+  repeated MzPlayerHarm mzPlayerHarmList = 5;
+  string allPlayerSumHarm = 6;
+  string allPlayerSecondHarm = 7;
+}
+
+message MzPlayerHarm {
+  ViewPlayer playerInfo = 1;
+  string playerSumHarm = 2;
+  string playerSecondHarm = 3;
+  string playerHarmBili = 4;
+  repeated MzPlayerSkillHarm mzPlayerSkillHarmList = 5;
+}
+
+message MzPlayerSkillHarm {
+  string skillId = 1;
+  int32 skillTriggerCount = 2;
+  string skillTriggerBili = 3;
+  string skillSumHarm = 4;
+  string skillSecondHarm = 5;
+  string skillHarmBili = 6;
+  repeated MzSkillHarmType mzSkillHarmTypeList = 7;
+}
+
+message MzSkillHarmType {
+  int32 type = 1;
+  string typeMinHarm = 2;
+  string typeAvgHarm = 3;
+  string typeMaxHarm = 4;
+  int32 typeTriggerCount = 5;
+  string typeTriggerBili = 6;
+}
+
+message LeichongInfoMsg {
+  int64 leftTime = 1;
+  int32 day = 2;
+  repeated int32 statusArray = 3;
+  repeated int32 sumStatusArray = 4;
+  string huodongId = 5;
+}
+
+message DmjWeekRank {
+  string mapId = 1;
+  float curRank = 2;
+  int32 curWeekCeng = 3;
+  int32 curWeekTime = 4;
+  float lastRank = 5;
+  int32 lastWeekCeng = 6;
+  int32 lastWeekTime = 7;
+  repeated ViewPlayer players = 8;
+  int32 curRanking = 9;
+  int32 lastRanking = 10;
+}
+
+message BattlefrontInfo {
+  string currJunXian = 1;
+  int32 honorValue = 2;
+  int32 match = 3;
+  int32 weekHonor = 4;
+  int32 score = 5;
+  int32 lastWeekHonor = 6;
+}
+
+message BattlefrontTeam {
+  repeated Int2StrMsg partnerIds = 1;
+}
+
+message BattlefrontMatch {
+  string roomId = 1;
+  int64 closeTime = 2;
+  repeated ViewPlayer redlist = 3;
+  repeated ViewPlayer bluelist = 4;
+  repeated string readyPlayers = 5;
+}
+
+message BattlefrontPartners {
+  repeated ViewPlayer players = 1;
+  repeated IntStrMsgList skillPrograms = 2;
+}
+
+message BattlefrontLog {
+  repeated BattlefieldSA logInfoList = 1;
+}
+
+message BattlefrontRankInfo {
+  repeated DreamRankPlayer rankPlayerInfo = 1;
+  int32 myRank = 2;
+  int32 myScore = 3;
+  string myRankPercent = 4;
+  string plane = 5;
+}
+
+message BattlefrontStateInfo {
+  int32 phase = 1;
+  string leftTime = 2;
+}
+
+message BattlefrontNotice {
+  int32 type = 1;
+  string tempId = 2;
+  int32 team = 3;
+}
+
+message JuanXianPanel {
+  int32 type = 1;
+  int32 level = 2;
+  int32 jinduValue = 3;
+  int32 receivedLevel = 4;
+  repeated JuanXianInfo infos = 5;
+  int64 endTime = 6;
+}
+
+message JuanXianInfo {
+  int32 taskId = 1;
+  int32 count = 2;
+  int32 status = 3;
+}
+
+message TuanBenRankResp {
+  int32 count = 1;
+  int32 myRank = 2;
+  int32 status = 3;
+  int32 myNum = 4;
+  repeated RankPlayer rankPlayer = 5;
+  int64 endTime = 6;
+}
+
+message TuanBenGiftResp {
+  int32 type = 1;
+  repeated Int3Msg gift = 2;
+  int64 endTime = 3;
+}
+
+message SysMessage {
+  int32 type = 1;
+  string pass = 2;
+  string data1 = 3;
+  bytes data2 = 4;
+}
+
+message BattlefieldData {
+  repeated BattlefieldTeamData battlefieldInfoList = 1;
+}
+
+message BattlefieldTeamData {
+  repeated BattlefieldRoleData teamData = 1;
+  int32 type = 2;
+}
+
+message BattlefieldRoleData {
+  int32 killCount = 1;
+  int64 deathCount = 2;
+  int64 cureCount = 3;
+  int64 hurtCount = 4;
+  ViewPlayer playerInfo = 5;
+}
+
+message BattlefieldStrongholdInfo {
+  int32 redFarm = 1;
+  int32 blueFarm = 2;
+  int32 logging = 3;
+  int32 smithy = 4;
+  int32 mine = 5;
+  Int2Msg score = 6;
+  string leftime = 7;
+}
+
+message BattlefieldSA {
+  int32 type = 1;
+  int32 points = 2;
+  int32 honor = 3;
+  BattlefieldData battlefieldData = 4;
+  Int2Msg score = 5;
+  int64 pvpStartTime = 6;
+  int32 isNegative = 7;
+  int32 initialPoints = 8;
+  int32 initialHonor = 9;
+}
+
+message TbCopyMapStatus {
+  repeated Int2StrMsg status = 1;
+  string huodongTime = 2;
+  string leftTime = 3;
+  int32 severPhase = 4;
+  int32 severIndex = 5;
+  int32 otherSeverPhase = 6;
+  int32 otherSeverIndex = 7;
+  string tbcLeftTime = 8;
+  string zhanqianTime = 9;
+}
+
+message BattlefieldPosInfo {
+  repeated BattlefieldPlayerPos battlefieldPosInfoList = 1;
+}
+
+message BattlefieldPlayerPos {
+  int32 type = 1;
+  ViewPlayer playerInfo = 2;
+  int32 isKillMost = 3;
+}
+
+message GuildMoTaInfo {
+  int32 phase = 1;
+  string closeTime = 2;
+  int32 activeMembers = 3;
+  string motaStartTime = 4;
+  int32 isGuildSignUp = 5;
+  int32 isPlayerSignUp = 6;
+  int32 signUpCount = 7;
+  string guildRank = 8;
+  int32 isJinJi = 9;
+  int32 isJoinPreMatch = 10;
+  int32 isJoinGame = 11;
+  int32 isCanJu = 12;
+}
+
+message SignUpGuildMoTaInfo {
+  int32 isGuildSignUp = 1;
+  int32 isPlayerSignUp = 2;
+  int32 signUpCount = 3;
+  string closeTime = 4;
+}
+
+message GuildMoTaPlayerInfo {
+  repeated ViewPlayer players = 1;
+  repeated IntStrMsg rankInfo = 2;
+  int32 infoType = 3;
+  int32 isAutoAgree = 4;
+  repeated IntStrMsg bonusBeilv = 5;
+}
+
+message GuildMoTaHarmPlayerRankInfo {
+  repeated GuildMoTaHarmRankPlayer guildMoTaHarmRankPlayer = 1;
+  int32 myRank = 2;
+  int64 myScore = 3;
+}
+
+message GuildMoTaHarmRankPlayer {
+  string id = 1;
+  string name = 2;
+  int32 lv = 3;
+  int64 fight = 4;
+  int64 score = 5;
+  int32 rank = 6;
+  string curTouxinag = 7;
+  string serverId = 8;
+  int32 kill = 9;
+  int32 vocation = 10;
+  string curTouXiangKuang = 11;
+  string ascriptionSerId = 12;
+}
+
+message GuildMoTaHarmRankInfo {
+  repeated GuildHramRank guildHramRank = 1;
+  int32 myRank = 2;
+  int64 myScore = 3;
+  string myGuilName = 4;
+  string myServerId = 5;
+  int32 myCeng = 6;
+  repeated ViewPlayer players = 7;
+}
+
+message GuildMoTaSettlementInfo {
+  repeated GuildMoTaHarmRankInfo guildMoTaHarmRankInfo = 1;
+  int64 myScore = 2;
+  repeated SImap myReward = 3;
+  int32 myCeng = 4;
+}
+
+message GuildHramRank {
+  string id = 1;
+  string name = 2;
+  string serverId = 3;
+  int64 score = 4;
+  int32 rank = 5;
+  int32 ceng = 6;
+}
+
+message GuildMoTaLog {
+  repeated GuildMoTaResult singleLog = 1;
+}
+
+message GuildMoTaResult {
+  repeated GuildHramRank guildHramRank = 1;
+  repeated GuildMoTaHarmRankPlayer guildMoTaHarmRankPlayer = 2;
+  string timestamp = 3;
+}
+
+message GuildMoTaBossInfo {
+  repeated MoTaBossInfo bossInfo = 1;
+  repeated MoTaMatchResInfo ResInfo = 2;
+  repeated MoTaMatchPlayerInfo playerInfo = 3;
+  string leftime = 4;
+  int32 guildScore = 5;
+  int32 playerScore = 6;
+  int32 moTaCeng = 7;
+  int32 addScore = 8;
+  repeated GuildMoTaHarm guildMoTaHarmList = 9;
+}
+
+message MoTaBossInfo {
+  string id = 1;
+  string tId = 2;
+  int32 x = 3;
+  int32 y = 4;
+  string monsterName = 5;
+  int32 death = 6;
+  string updateTime = 7;
+}
+
+message MoTaMatchPlayerInfo {
+  string playerId = 1;
+  string playerName = 2;
+  int32 x = 3;
+  int32 y = 4;
+  int32 killFlag = 5;
+  int32 itemFlag = 6;
+}
+
+message MoTaMatchResInfo {
+  string resourceId = 1;
+  int32 x = 2;
+  int32 y = 3;
+  int32 status = 4;
+}
+
+message GuildMoTaSettleInfo {
+  repeated GuildHramRank guildHramRank = 1;
+  int32 playerScoreThird = 2;
+  int32 curCeng = 3;
+  repeated ItemInfo awards = 4;
+  int32 playerScoreFirst = 5;
+  int32 playerScoreSecond = 6;
+}
+
+message GuildMoTaBroadcastInfo {
+  repeated GuildMoTaBroadcast guildMoTaBroadcast = 1;
+}
+
+message GuildMoTaBroadcast {
+  int32 type = 1;
+  string leftime = 2;
+  string playerName = 3;
+  string playerId = 4;
+  string curTouxinag = 5;
+  string flagId = 6;
+  int32 flagStatus = 7;
+  string bossId = 8;
+  string guildName = 9;
+  string collectId = 10;
+  string otherGuildName = 11;
+  string otherPlayerId = 12;
+  string otherPlayerName = 13;
+  string otherTouxinag = 14;
+  int32 killCount = 15;
+}
+
+message GuildMoTaHarm {
+  string bossId = 1;
+  repeated GuildHarmInfo guildHarmInfo = 2;
+}
+
+message GuildHarmInfo {
+  string guildId = 1;
+  string guildName = 2;
+  int64 guildHarm = 3;
+  repeated GuildPlayerHarmInfo guildPlayerHarmInfo = 4;
+}
+
+message GuildPlayerHarmInfo {
+  string playerId = 1;
+  string playerName = 2;
+  int32 vocation = 3;
+  int64 playerHarm = 4;
+}
+
+message HgHuoDongDrawing {
+  int32 drawCount = 1;
+  int32 todayCountDraw = 2;
+  int32 curLuckly = 3;
+  int32 bigRecard = 4;
+}
+
+message OldSerRechargeList {
+  repeated OldSerRecharge oldPlayerInfo = 1;
+}
+
+message OldSerRecharge {
+  string accountId = 1;
+  string serId = 2;
+  string name = 3;
+  int32 count = 4;
+  int32 lv = 5;
+  int32 zhanli = 6;
+  int32 qian = 7;
+}
+
+message TaskDataAndSerProgress {
+  repeated Accepttask taskData = 1;
+  int32 serProgress = 2;
+}
+
+message CorraInfoList {
+  repeated CorraInfo corraInfoList = 1;
+}
+
+message CorraInfo {
+  string petId = 1;
+  int32 carry = 2;
+}
+
+message MissRewardsList {
+  repeated MissRewardInfo dayReward = 1;
+  repeated MissRewardInfo weekReward = 2;
+}
+
+message MissRewardInfo {
+  int32 type = 1;
+  repeated ItemInfo contentsRewards = 2;
+  repeated ItemInfo paidRewards = 3;
+  string id = 4;
+}
+
+message ChenyiResetItems {
+  repeated ItemInfo items = 1;
+}
+
+message ShoutongRes {
+  repeated ShoutongInfo list = 1;
+}
+
+message ShoutongInfo {
+  string id = 1;
+  int32 state = 2;
+  int32 playerState = 3;
+  string leaderId = 4;
+  repeated ViewPlayer playerInfos = 5;
+  repeated ViewPlayer xiyouPlayerInfo = 6;
+}
+
+message HeroJiYuanGoldInfo {
+  int32 poolNum = 1;
+  int64 endTime = 2;
+  repeated Accepttask list = 3;
+}
+
+message HeroJiYuanRankInfo {
+  repeated ArenaRankPlayer arenaRankPlayer = 1;
+  int32 myRank = 2;
+  int32 myScore = 3;
+  int32 status = 4;
+  int64 endTime = 5;
+}
+
+message HeroJiYuanCollectInfo {
+  repeated EggsCollectList list = 1;
+  int32 niuDanChouNum = 2;
+}
+
+message EggsCollectList {
+  repeated IntStrMsg list = 1;
+  int32 status = 2;
+  string id = 3;
+}
+
+message QipanInfo {
+  int32 curIndex = 1;
+  int32 curQuanCount = 2;
+  repeated Int2Strs list = 3;
+  string hdEndTime = 4;
+}
+
+message MibaoInfo {
+  int32 mibaoGameStatus = 1;
+  int32 mibaoGameLunci = 2;
+  repeated string mibaoZixuanId = 3;
+  repeated int32 boxOpenIndex = 4;
+  repeated string boxOpenItemId = 5;
+  string hdEndTime = 6;
+  repeated IntStrMsg mibaoZixuanIdNum = 7;
+}
+
+message IntsStrsMsg {
+  string strValue1 = 1;
+  string strValue2 = 2;
+  string strValue3 = 3;
+  string strValue4 = 4;
+  int32 intValue1 = 5;
+}
+
+message ZhanTuanRoleList {
+  repeated ZhanTuanRoleInfo roleInfos = 1;
+}
+
+message ZhanTuanRoleInfo {
+  int32 status = 1;
+  string mapId = 2;
+  string elapsedTime = 3;
+  string totalTime = 4;
+  GuJiStatistics guaJiStatistics = 5;
+  ViewPlayer playerInfo = 6;
+  IntMsg skillDefPrograms = 7;
+  repeated IntStrMsg skillPrograms = 8;
+  IntMsg monengDefPrograms = 9;
+  repeated IntStrMsg monengPrograms = 10;
+  int32 skillOpen = 11;
+  int32 moheOpen = 12;
+}
+
+message IdMsgVer {
+  string str = 1;
+  int32 verNum = 2;
+}
+
+message IntStrMsgVer {
+  int32 intValue = 1;
+  string strValue = 2;
+  int32 verNum = 3;
+}
+
+message Id2MsgVer {
+  string str1 = 1;
+  string str2 = 2;
+  int32 verNum = 3;
+}
+
+message XingTuAttrsInfo {
+  repeated AttrTypeStatistics attrs = 1;
+  int32 dianLiangCount = 2;
+  int32 cuiCanCount = 3;
+  int32 shanYaoCount = 4;
+  int32 xingHuiCount = 5;
+  int32 qiJiCount = 6;
+}
+
+message GuildLongInfo {
+  int32 status = 1;
+  string endTime = 2;
+  repeated GuildLongMaxRank rank = 3;
+}
+
+message GuildLongRoomInfo {
+  string roomId = 1;
+  repeated ViewPlayer playerInfo = 2;
+  repeated GroupInfo ginfoList = 3;
+  string mapId = 4;
+  string leaderId = 5;
+  repeated string ready = 6;
+  int32 canReady = 7;
+  int32 freeCount = 8;
+}
+
+message GuildLongMaxRank {
+  int64 harm = 1;
+  int32 type = 2;
+  ViewPlayer playerInfo = 3;
+}
+
+message GuildLongTeamList {
+  repeated GuildLongTeamInfo teamInfo = 1;
+}
+
+message GuildLongRoomList {
+  string mapId = 1;
+  repeated Room room = 2;
+}
+
+message GuildLongTeamInfo {
+  string roomId = 1;
+  int32 playersNum = 2;
+  repeated ViewPlayer playerInfo = 3;
+}
+
+message GuildLongBuff {
+  repeated GuildLongBuffInfo buffList = 1;
+  repeated AttrStatistics attrs = 2;
+  string endTime = 3;
+  int32 count = 4;
+  int32 reCount = 5;
+}
+
+message GuildLongBuffInfo {
+  string buffId = 1;
+  int32 buffLv = 2;
+}
+
+message GuildLongRank {
+  GuildLongServerRank guildRank = 1;
+  ArenaRankInfo personRank = 2;
+  ArenaRankInfo innerRank = 3;
+  int64 guildMaxHurt = 4;
+  string guildMaxHurtTime = 5;
+  string guildName = 6;
+  PlayerMsg playerMsg = 7;
+  string playerGuild = 8;
+  int64 playerHurt = 9;
+  string playerHurtTime = 10;
+  int32 verNum = 11;
+}
+
+message GuildLongServerRank {
+  repeated GuildLongRankInfo rankList = 1;
+  int32 myRank = 2;
+}
+
+message GuildLongRankInfo {
+  int32 rank = 1;
+  string name = 2;
+  int32 lv = 3;
+  int32 personNumber = 4;
+  int64 harm = 5;
+}
+
+message MTDaTiInfo {
+  string id = 1;
+  int32 index = 2;
+  int32 currect = 3;
+  int32 maxCount = 4;
+  string closeTime = 5;
+}
+
+message MTShootInfo {
+  int32 shootCount = 1;
+  string closeTime = 2;
+  int32 score = 3;
+}
+
+message MTSmallGameInfo {
+  repeated Int3StrMsg gameInfo = 1;
+}
+
+message GuildUltBossInfo {
+  string bossId = 1;
+  string closeTime = 2;
+  int32 status = 3;
+  int32 freeCount = 4;
+}
+
+message TrialFieldChallengeLog {
+  repeated TrialFieldFightInfo singleLog = 1;
+}
+
+message TrialFieldFightInfo {
+  string timestamp = 1;
+  int32 nandu = 2;
+  repeated int32 vocations = 3;
+  repeated int32 levels = 4;
+  string bossName = 5;
+  int32 hurt = 6;
+}
+
+message TrialFieldListInfo {
+  repeated IntStr3Msg bosslist = 1;
+}
+
+message TrialFieldInfo {
+  string bossId = 1;
+  int32 isOpen = 2;
+  string time = 3;
+  int32 rank = 4;
+  string range = 5;
+  int32 maxHurt = 6;
+  string maxHurtRange = 7;
+  repeated Int2Msg awardStatus = 8;
+  int32 nandu = 9;
+  int32 challengeNum = 10;
+  int32 buyNum = 11;
+  repeated string listValue = 12;
+}
+
+message DianFengRankList {
+  repeated IntStr2Msg list = 1;
+}
+
+message DianFengRankInfo {
+  repeated DianFengRankTop topData = 1;
+  string closeTime = 2;
+  string nextRankId = 3;
+  int32 myUpRank = 4;
+  string myUpRankName = 5;
+  string myUpRankScore = 6;
+  int32 myRank = 7;
+  string myScore = 8;
+  string taskId = 9;
+  string taskScore = 10;
+  repeated DianFengRankItem rankList = 11;
+  string rankId = 12;
+  int32 taskStatus = 13;
+}
+
+message DianFengRankNoticeInfo {
+  repeated DianFengRankNotice rankData = 1;
+}
+
+message DianFengRankTop {
+  PlayerMsg playerMsg = 1;
+  int32 rank = 2;
+}
+
+message DianFengRankItem {
+  int32 rank = 1;
+  string name = 2;
+  string score = 3;
+  string touxiang = 4;
+  string touxiangKuangId = 5;
+  string id = 6;
+}
+
+message DianFengRankNotice {
+  repeated DianFengRankNoticeItem rankInfo = 1;
+  string rankId = 2;
+  string closeTime = 3;
+  int32 myRank = 4;
+}
+
+message DianFengRankNoticeItem {
+  int32 rank = 1;
+  PlayerMsg playerMsg = 2;
+  string score = 3;
+}
+
+message StrengthReqVer {
+  int32 weidu = 1;
+  int32 buwei = 2;
+  int32 verNum = 3;
+  string playerId = 4;
+  int32 type = 5;
+  int32 count = 6;
+}
+
+message StrengthResps {
+  repeated StrengthRespVer list = 1;
+}
+
+message StrengthRespVer {
+  int32 weidu = 1;
+  int32 buwei = 2;
+  int32 lv = 3;
+  int32 verNum = 4;
+  string playerId = 5;
+  int32 type = 6;
+}
+
+message StrengthVerList {
+  repeated SterngVerData list = 1;
+}
+
+message SterngVerData {
+  repeated StrengthInfo list = 1;
+  int32 verNum = 2;
+}
+
+message StrengthInfo {
+  int32 type = 1;
+  string playerId = 2;
+  repeated LvMsg zbStrengLvs = 3;
+  int32 suitLv = 4;
+  ItemsResp ItemsResp = 5;
+  int32 usingEquipIndex = 6;
+  ViewPlayer playerInfo = 7;
+  repeated LvMsg typeLvs = 8;
+}
+
+message StrengSuitInfo {
+  int32 type = 1;
+  int32 verNum = 2;
+  string playerId = 3;
+  int32 level = 4;
+}
+
+message YzwyDayShiLianInfo {
+  int32 poolNum = 1;
+  int64 endTime = 2;
+  repeated Accepttask list = 3;
+  int32 weekIndex = 4;
+  int32 shareWeekReward = 5;
+}
+
+message ShengHenList {
+  repeated ShengHenInfo list = 1;
+}
+
+message ShengHenInfo {
+  string id = 1;
+  int32 vocation = 2;
+  int32 level = 3;
+  int32 typeLv = 4;
+}
+
+message EquipCompareRole {
+  repeated ViewPlayer viewPlayer = 1;
+}
+
+message MTSearchForData {
+  repeated MTRoleData mTRoleData = 1;
+}
+
+message MTRoleData {
+  string roleID = 1;
+  int32 isSearchFor = 2;
+}
+
+message MTHgdInfo {
+  int32 haogandu = 1;
+  string xiansuoId = 2;
+  repeated RewardInfo awards = 3;
+}
+
+message MTRecallData {
+  string recallID = 1;
+  int32 isRecall = 2;
+  repeated Int3Msg rewardData = 3;
+}
+
+message MTRecallInfo {
+  int32 isBindPlayer = 1;
+  PlayerMsg playerMsg = 2;
+  int32 isReward = 3;
+}
+
+message MtGayDuiHuanInfo {
+  repeated Int2StrMsg huodongdata = 1;
+  int32 ydcount = 2;
+  int32 ydAllcount = 3;
+  string hdEndTime = 4;
+}
+
+message MtDayChouJiangInfo {
+  int32 luckyNum = 1;
+  int32 drawNum = 2;
+  repeated PrizeInfo prizeList = 3;
+  int32 isGetDrawAward = 4;
+  int32 isBigAward = 5;
+  repeated IntStrMsg zhongJiangCount = 6;
+}
+
+message GrillMeatInfo {
+  int32 grillMeatState = 1;
+  int32 grillMeatType = 2;
+  string collectEndTime = 3;
+  repeated ArenaRankPlayer viewPlayer = 4;
+  ViewPlayer zhuZhanPlayer = 5;
+  repeated ViewPlayer occupyPlayer = 6;
+  string playerId = 7;
+  string rewardId = 8;
+  int32 stamina = 9;
+  ViewPlayer leaderPlayer = 10;
+  ViewPlayer guishuPlayer = 11;
+  repeated Int2StrMsg state = 12;
+  string refMeatTime = 13;
+  string playerName = 14;
+}
+
+message GrillTeam {
+  repeated IntStrMsg teamInfo = 1;
+}
+
+message LinJuList {
+  repeated LinJuInfo linJuInfo = 1;
+  int32 isLeftPage = 2;
+  int32 isRightPage = 3;
+  int32 maxPage = 4;
+}
+
+message LinJuInfo {
+  string id = 1;
+  string name = 2;
+  int32 lv = 3;
+  int32 vocation = 4;
+  string serverId = 5;
+  int64 zhanli = 6;
+  string touxiang = 7;
+  int32 tbcLv = 8;
+  string touxiangKuangId = 9;
+  int32 grillMeatType = 10;
+  string accountId = 11;
+  int32 grillMeatState = 12;
+  int32 linJuState = 13;
+  int32 linJuZhanLingState = 14;
+}
+
+message GrillTiaoZhanTeam {
+  repeated IntStrMsg teamInfo = 1;
+  string id = 2;
+  int32 type = 3;
+  string yingDiId = 4;
+}
+
+message GrillSuiCongTeam {
+  repeated GrillMeatInfo SuiCongTeamInfo = 1;
+}
+
+message GrillMeatItemInfo {
+  repeated ItemInfo items = 1;
+}
+
+message BankTabList {
+  repeated IntStr2Msg list = 1;
+}
+
+message BaoShiChaCaoInfo {
+  string id = 1;
+  int32 unLock = 2;
+  BaoShiInfo baoshi = 3;
+}
+
+message BaoShiInfo {
+  string id = 1;
+  repeated Str2Msg baoShiAttr = 2;
+}
+
+message BaoShiChaCaoList {
+  repeated BaoShiChaCaoInfo baoShiChaCaoInfo = 1;
+  int32 awardState = 2;
+  repeated ChaCaoAttrInfo chaCaoAttrInfo = 3;
+  AttrStatisticsResp baoShiAttrStatistics = 4;
+  Int2Msg chaCaoLvExp = 5;
+}
+
+message ChaCaoAttrInfo {
+  IntStrMsg buWeiAndIndex = 1;
+  repeated Str2Msg chaCaoAttr = 2;
+  Int2Msg chaCaoLvExp = 3;
+  IntStr2Msg event = 4;
+  string realId = 5;
+}
+
+message MoHeFangAnInfo {
+  int32 curFangAn = 1;
+  repeated IntStrMsg fangAnList = 2;
+}
+
+message SkillYuSheList {
+  repeated SkillYuSheInfo skillSetInfo = 1;
+}
+
+message SkillYuSheInfo {
+  string id = 1;
+  int32 skillIdx = 2;
+  int32 nomengIdx = 3;
+  repeated IntStrMsg skillPrograms = 4;
+  int32 scene = 5;
+  repeated IntStrMsg monengPrograms = 6;
+  int32 skillOpen = 7;
+  int32 moheOpen = 8;
+}
+
+message GuildMineInfo {
+  int32 phase = 1;
+  string closeTime = 2;
+  int32 guildMembers = 3;
+  string guildZhanLi = 4;
+  int32 guildJuanXian = 5;
+  repeated GuildMineDateInfo timeList = 6;
+  string name = 7;
+  int32 isPlayerSignUp = 8;
+  int32 signUpCount = 9;
+  int32 signUpAward = 10;
+  repeated GuildMineRankInfo guildList = 11;
+  int32 isJoinYue = 12;
+  int32 cancelSignNum = 13;
+  string mapUuid = 14;
+  int32 isWeiHu = 15;
+}
+
+message GuildMineDateInfo {
+  string time = 1;
+  int32 type = 2;
+  int32 isNextGame = 3;
+  int32 gameState = 4;
+  int32 gameStateYue = 5;
+}
+
+message GuildMineRankList {
+  string zhanqu = 1;
+  repeated GuildMineRankInfo guildList = 2;
+}
+
+message GuildMinePlayerRankList {
+  string zhanqu = 1;
+  repeated PlayerRankInfo rankList = 2;
+  int32 myRank = 3;
+}
+
+message PlayerRankInfo {
+  int32 rank = 1;
+  int32 killNum = 2;
+  int32 dieNum = 3;
+  int64 damage = 4;
+  int32 score = 5;
+  ViewPlayer playerInfo = 6;
+}
+
+message GuildMineScheduleInfo {
+  repeated GuildMineSchedule list = 1;
+}
+
+message GuildMineSchedule {
+  int32 week = 1;
+  repeated GuildMineRankInfo list = 2;
+}
+
+message GuildMineRankInfo {
+  int32 rank = 1;
+  string name = 2;
+  string icon = 3;
+  int32 lv = 4;
+  int32 score = 5;
+  string serverId = 6;
+  string guildFlagId = 7;
+  string guildId = 8;
+  int32 isEliminated = 9;
+}
+
+message GuildMineSkill {
+  IdsMsg mySkills = 1;
+  repeated GuildMineSelSkillInfo skillInfos = 2;
+  string time = 3;
+  int32 skillCount = 4;
+}
+
+message GuildMineSelSkillInfo {
+  string skillId = 1;
+  int32 isChange = 2;
+}
+
+message DeathInfo {
+  int32 totalDamage = 1;
+  int32 overDamage = 2;
+  string skillId = 3;
+  repeated DamageInfo damageInfo = 4;
+  string skillName = 5;
+}
+
+message DamageInfo {
+  string time = 1;
+  string targetId = 2;
+  int32 hurtHPNum = 3;
+  string targetName = 4;
+  int32 curHp = 5;
+  int32 type = 6;
+  int32 attackResult = 7;
+  string skillId = 8;
+}
+
+message GuildmineSignUpPlayerInfo {
+  repeated ViewPlayer playersList = 1;
+}
+
+message GuildmineBuilding {
+  repeated BuildingMsg buildingMsg = 1;
+}
+
+message BuildingMsg {
+  string id = 1;
+  string tId = 2;
+  int32 x = 3;
+  int32 y = 4;
+  string curHp = 5;
+  string maxHp = 6;
+  string belongTo = 7;
+  int32 status = 8;
+  int32 buildingType = 9;
+  string guildName = 10;
+  string guildFlagId = 11;
+  string serverId = 12;
+  string guildId = 13;
+}
+
+message GuildMinePlayers {
+  repeated GuildminePlayerInfo playerInfo = 1;
+}
+
+message GuildminePlayerInfo {
+  MinePlayerMsg minePlayerMsg = 1;
+  string playerId = 2;
+  TeamMsg team = 3;
+  string isBomb = 4;
+}
+
+message TeamMsg {
+  string id = 1;
+  repeated MineTeamPointMsg points = 2;
+  float moveSpeed = 3;
+  int64 totalZhanLi = 4;
+  int32 currentTili = 5;
+  string startBuildId = 6;
+  int64 speedUpCD = 7;
+}
+
+message GuildFlagMsg {
+  string bgId = 1;
+  string bgColor = 2;
+  string iconId = 3;
+  string iconColor = 4;
+}
+
+message MinePlayerMsg {
+  string touXiang = 1;
+  string guildId = 2;
+  string guildFlagId = 3;
+  string guildName = 4;
+  string name = 5;
+  string serverId = 6;
+  string playerId = 7;
+  string accountId = 8;
+}
+
+message MineTeamMoveReq {
+  string id = 1;
+  repeated MineTeamPointMsg points = 2;
+  float speed = 3;
+}
+
+message MineTeamPointMsg {
+  int32 x = 1;
+  int32 y = 2;
+}
+
+message GuildMineMapTypeMsg {
+  string type = 1;
+  int64 time = 2;
+}
+
+message HuodongVerNumRes {
+  repeated IntStrMsg verNums = 1;
+}
+
+message GuildMineRoleData {
+  int64 damageCount = 1;
+  int64 hurtCount = 2;
+  int64 cureCount = 3;
+  string playerId = 4;
+  string name = 5;
+  int64 vocation = 6;
+  int64 battleScore = 7;
+}
+
+message GuildMineTeamData {
+  repeated GuildMineRoleData roleData = 1;
+  int32 win = 2;
+  MinePlayerMsg roleInfo = 3;
+  int32 curAlive = 4;
+  int32 type = 5;
+  string birthSerId = 6;
+  string accountId = 7;
+  int32 isBomb = 8;
+}
+
+message GuildMineBattleLog {
+  repeated GuildMineTeamData teamData = 1;
+  int64 battleTime = 2;
+  string buildingId = 3;
+  string id = 4;
+}
+
+message GuildMineBattleList {
+  repeated GuildMineBattleLog battleLogs = 1;
+}
+
+message GuildMineBattleNotice {
+  MinePlayerMsg gongji = 1;
+  MinePlayerMsg fangyu = 2;
+  string buildingId = 3;
+  int32 type = 4;
+  int64 battleTime = 5;
+}
+
+message GuildMineBattleNoticeList {
+  repeated GuildMineBattleNotice notice = 1;
+}
+
+message GuildMinePlayerCommonInfo {
+  int32 deathCount = 1;
+  int64 reliveEndTime = 2;
+  repeated Int2StrMsg buzhenList = 3;
+  int32 curTili = 4;
+  int32 order = 5;
+  int32 exitCount = 6;
+}
+
+message GuildMineMapInfo {
+  int32 stage = 1;
+  string stageRemainTime = 2;
+  IdsMsg skillIds = 3;
+  string skillRefTime = 4;
+}
+
+message MineWarCombatLog {
+  GuildMineBattleLog battleLogs = 1;
+  CombatLogList combatLogs = 2;
+}
+
+message GuildMineEndInfo {
+  GuildMineRankInfo guildInfo = 1;
+  int32 count = 2;
+}
+
+message GuildMineHofInfo {
+  string eventName = 1;
+  int32 awardStatus = 2;
+  repeated GuildMineRankInfo guildList = 3;
+}
+
+message QQgameAward {
+  int32 xinshou = 1;
+  int32 everyday = 2;
+  repeated Int2Msg lvAwards = 3;
+}
+
+message PlatformInfo {
+  int32 dawankaLv = 1;
+  int32 dawankaScore = 2;
+  int32 dawankaTiyanLv = 3;
+}
+
+message PVPKillRankList {
+  repeated PVPKillRankInfo rankInfo = 1;
+}
+
+message PVPKillRankInfo {
+  string playerId = 1;
+  string name = 2;
+  int32 killCount = 3;
+}
+
+message MineWarMarkInfo {
+  string markId = 1;
+  string buildId = 2;
+  string markText = 3;
+  string markCorlor = 4;
+  int32 buildX = 5;
+  int32 buildY = 6;
+}
+
+message MineWarMarkList {
+  repeated MineWarMarkInfo marks = 1;
+}
+
+message ZhuiGanZhuLiInfo {
+  Int2StrMsg taskInfo = 1;
+  int32 dayReward = 2;
+  string dayRewardTime = 3;
+  string fubenOpenTime = 4;
+}
+
+message ShenQiInfoList {
+  repeated ShenQiInfo info = 1;
+}
+
+message ShenQiInfo {
+  string id = 1;
+  int32 status = 2;
+  int32 level = 3;
+  int32 starLv = 4;
+  int32 gongMingLv = 5;
+  int32 gongMingVal = 6;
+  repeated SQTalentMsg talents = 7;
+  repeated SQSlotMsg slots = 8;
+  int32 enable = 9;
+  repeated ShenQiPiFuInfo pifuInfo = 10;
+}
+
+message SQSlotMsg {
+  int32 slotIndex = 1;
+  int32 unlock = 2;
+  string coreId = 3;
+  string templateId = 4;
+}
+
+message SQSlotList {
+  string id = 1;
+  repeated SQSlotMsg slots = 2;
+}
+
+message NewSQCoreResult {
+  DaoLingQiList coreData = 1;
+  repeated ItemInfo items = 2;
+}
+
+message DaoLingQiList {
+  repeated DaoLingQiInfo list = 1;
+}
+
+message DaoLingQiInfo {
+  string tempId = 1;
+  string uuid = 2;
+  int32 count = 3;
+  repeated Str2Msg baseAttr = 4;
+  repeated Str2Msg smallAttr = 5;
+  repeated Str2Msg middleAttr = 6;
+  Str2Msg bigAttr = 7;
+  Str2Msg coreAttr = 8;
+  int32 isEquipped = 9;
+  int32 isLock = 10;
+  repeated Str2Msg bigAttrExtra = 11;
+  repeated Str2Msg coreAttrExtra = 12;
+}
+
+message SQTalentMsg {
+  string id = 1;
+  int32 lv = 2;
+  int32 exp = 3;
+  string itemId = 4;
+}
+
+message ShenQiPiFuList {
+  string id = 1;
+  repeated ShenQiPiFuInfo pifuInfo = 2;
+}
+
+message ShenQiPiFuInfo {
+  string id = 1;
+  int32 status = 2;
+  int32 enable = 3;
+}
+
+message HuiJinInfo {
+  repeated DaliyTarget targetData = 1;
+  int64 leftime = 2;
+  int64 boxRefTime = 3;
+  int64 jyRefTime = 4;
+  int64 oreRefTime = 5;
+}
+
+message MapObjPositionInfo {
+  repeated PositionObj position = 1;
+}
+
+message PositionObj {
+  string id = 1;
+  string tid = 2;
+  int32 x = 3;
+  int32 y = 4;
+  int32 dir = 5;
+  string own = 6;
+  int64 bossRefTime = 7;
+}
+
+message DaliyTarget {
+  string targetId = 1;
+  int32 currentCount = 2;
+}
+
+message DuoCaiBaoShiList {
+  repeated DuoCaiBaoShi duoCaiBaoShi = 1;
+}
+
+message DuoCaiBaoShi {
+  string id = 1;
+  int32 lv = 2;
+  int32 upgradeLucky = 3;
+  int32 remoldLucky = 4;
+  int32 unlock = 5;
+  repeated Int2Msg attr = 6;
+  repeated Int2Msg tempAttr = 7;
+}
+
+message ZhanTuanJiachengInfo {
+  repeated ZhanTuanJiachengPlayer jiachengPlayer = 1;
+  repeated string ids = 2;
+}
+
+message ZhanTuanJiachengPlayer {
+  int32 vocation = 1;
+  ViewPlayer viewPlayer = 2;
+  repeated CardSj jiacheng = 3;
+}
+
+message ZhanTuanRewardInfo {
+  repeated ZhanTuanRewardPlayer rewardPlayers = 1;
+}
+
+message ZhanTuanRewardPlayer {
+  int32 vocation = 1;
+  ViewPlayer viewPlayer = 2;
+  repeated Accepttask robotTask = 3;
+}
