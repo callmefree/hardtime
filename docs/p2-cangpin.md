@@ -44,3 +44,15 @@
 
 ## 入口位置
 底部第 4 个页签（x≈630, y≈1524）= `CangPinView`，但受 `SysOpenManager` 的 `so_cangpin` 限制，**角色 5 级才开**。
+
+## 真机 UI 验收（2026-11-14）
+- 入口：底部第 4 页签（`x≈632, y≈1524`），`so_cangpin` 需 **角色 5 级**，否则弹「当角色到达5级开启」。
+- 首屏两张大卡：**怪物藏品 0/170**（`type 10`）、**装备藏品 1/868**（`type 9`）—— 分母来自 `CangPinData` 全量，分子来自 `CardInfo.status == 2` 的数量，说明下发链路正确。
+- 点「装备藏品」→ `CangPinListView`：`全部 / 副本 / 特殊` 三个筛选页签，卡片按 `source` 分组；格子显示名字（黯淡勇士之戒、公主的鏃牙、萨尔兰之牙、夜影编织护腕、狱炎魔刃、拉格玛法典…）。
+- 点卡片 → `CangPinJihuoDlg` 详情：5 星、`基础属性 全能 5 / 生命 5`、`高级属性 攻击强度 25`、`特殊属性 无`、`等级要求 5`；未激活时底部提示「获得对应物品后即可激活藏品」。
+- 截图：`docs/shots/cangpin-entry.jpg`、`cangpin-detail.jpg`、`cangpin-progress.jpg`。
+
+## 下一步（本系统未完成部分）
+- `status == 1`（可激活）尚未下发：客户端只有在拿到 `status 1` 时才显示「激活」按钮。规则应是「背包/装备里拥有 `CangPinData.Equipid` 对应物品」，需要在 `cardsPayload` 里按玩家物品集合推断。
+- `C2S_82/83` 的升级/升星没有校验 `CangPinLvData` 的消耗（当前只判断已激活就 +1）。
+- 套装（`CangPinTaoZhuangData`）与收集奖励（`CangPinShouJiData` → `Cardsj`）只有空壳，没有真实进度。
