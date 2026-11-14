@@ -154,7 +154,9 @@ const handlers: Record<number, Handler> = {
           currIndexY: i,
           tarIndexX: it,
           tarIndexY: i,
-          isBind: 0,
+          // 装备一律按「已绑定」下发：ItemManager.putOnEquip 里 isBind != 1 会先弹
+          // 「装备后将与你绑定…」确认框，单机环境没有交易，直接走直通发送 C2S_52。
+          isBind: equipInfo ? 1 : 0,
           isLock: 0,
           itemLv: equipInfo?.needLv || 1,
           zhanli: equipInfo?.zhanli || 0,
@@ -186,8 +188,14 @@ const handlers: Record<number, Handler> = {
     const info = isEquipId(it.tempId) ? getEquip(it.tempId) : null;
     const cx = Number(d?.currIndexX ?? it.bag ?? 0);
     const cy = Number(d?.currIndexY ?? 0);
-    const tx = Number(d?.tarIndexX ?? 2);
-    const ty = Number(d?.tarIndexY ?? 0);
+    // 从物品 tips 直接点「穿戴」时客户端发 tarIndexX/tarIndexY = -1/-1，
+    // 目标槽要靠装备表解：pType 是装备页（2=bodyEquip1 / 3=bodyEquip2），place 是格子序号。
+    let tx = Number(d?.tarIndexX ?? 2);
+    let ty = Number(d?.tarIndexY ?? 0);
+    if (tx < 0 || ty < 0) {
+      tx = info?.pType ?? 2;
+      ty = info?.place?.[0] ?? 0;
+    }
     // 目标格若已有装备，先换下来回装备包
     const occupied = p.items.find((x) => x !== it && x.bag === tx && (x.slot ?? -1) === ty);
     if (occupied) occupied.bag = 4;
@@ -217,7 +225,7 @@ const handlers: Record<number, Handler> = {
     ctx.send(10, { addList, delList, uptList: [], operate: 1 }, 0, 0);
     // 战力/属性回流（客户端会用 S2C_11 刷新 HUD）
     const r = applyExp(p, 0);
-    ctx.send(11, { id: p.id, attrs: attrsOf(r, { money: p.money, gold: p.gold }) }, 0, 0);
+    ctx.send(11, { id: p.id, attrs: attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p) }) }, 0, 0);
   },
 
   // C2S_51 EquipTakeOffReq{uuid, currIndexX/Y}：脱装备，回到装备包维度 4
@@ -426,7 +434,7 @@ function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
           addList: [{
             tempId, uuid, count, createTime: String(Date.now()),
             currIndexX: bag, currIndexY: slot, tarIndexX: bag, tarIndexY: slot,
-            isBind: 0, isLock: 0,
+            isBind: 1, isLock: 0,
             itemLv: info?.needLv || 1, zhanli: info?.zhanli || 0,
       isRandomAttr: 1,
             mainAttr: info?.mainAttr ?? [],
@@ -554,7 +562,7 @@ function onMonsterDead(ctx: Ctx, id: string) {
   // 经验（服务端权威，等级/经验写回本地存档）——数值取 MonsterData.exp
   const def = getMonster(m.tId);
   const r = applyExp(p, def?.exp ?? 1);
-  ctx.send(11, { id: p.id, attrs: attrsOf(r, { money: p.money, gold: p.gold }) }, 0, 0);
+  ctx.send(11, { id: p.id, attrs: attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p) }) }, 0, 0);
   if (r.leveled) {
     ctx.maxHp = r.maxHp;
     ctx.hp = r.maxHp;
@@ -664,7 +672,7 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
         ctx.hp = Math.min(p.hp ?? r0.maxHp, r0.maxHp) || r0.maxHp;
         ctx.mp = Math.min(p.mp ?? 100, 100);
         return [
-          ...attrsOf(r0),
+          ...attrsOf(r0, { money: p.money, gold: p.gold, equipLv: equipLvOf(p) }),
           { key: ATT.currHp, value: String(ctx.hp) },
           { key: ATT.nuQi, value: '100' },
           { key: ATT.currMp, value: String(ctx.mp) },
@@ -717,6 +725,15 @@ function revivePlayer(ctx: Ctx, reason: string, uuid?: number) {
 }
 
 /** Server-initiated S2C_4 LoginPlayerExtendRes: the client enters the map on this. */
+/** 装等(3016)：角色面板「装等: X」。按已穿装备（bag 2/3）的 itemLv 取平均，无装备为 0。 */
+function equipLvOf(p: PlayerRecord): number {
+  const worn = p.items.filter((it) => (it.bag ?? 0) === 2 || (it.bag ?? 0) === 3);
+  if (!worn.length) return 0;
+  let sum = 0;
+  for (const it of worn) sum += getEquip(it.tempId)?.itemLv || 1;
+  return Math.floor(sum / worn.length);
+}
+
 function pushExtend(ctx: Ctx) {
   const p = ctx.player;
   if (!p || ctx.extPushed) return;

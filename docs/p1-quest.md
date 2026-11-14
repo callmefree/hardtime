@@ -239,3 +239,31 @@ showEquipLv(){ this.txt_zd.string = x.GetPreciseDecimal(D.playerData.getNetValue
 - 补丁 8（`CARDSJ_ANCHOR`）：`sortCardjItem` 里 `Cardsj.get(id)||{status:0}`。
 - 补丁 9（`MAOXIAN_ANCHOR`）：`MaoXianManger.isRedPoint` 改成 `t.some(t => 2 === (t && t.status))`，缺项不再抛。
 - 两处加上后进图 logcat 的 `TypeError` / `[PAT]dispatch` 计数为 **0**。
+
+
+## 12. 装备穿戴打通（C2S_52 真机验证）
+
+### 「穿戴」按钮一直不发包的两个原因
+1. **坐标**：装备格第一格中心是 **(70,1032)**（不是 963/990）。点对了弹出 `EquipTips`，物品名/品质/需求等级都正常渲染。
+2. **`isBind`**：`ItemManager.putOnEquip` 里 `1 != t.isBind ? U.showPop("装备后将与你绑定…", () => sendMsg(C2S_52)) : sendMsg(C2S_52)`。我们之前给装备发 `isBind: 0`，于是每次都要过确认框。改成装备一律 `isBind: 1`（单机没有交易），点「穿戴」直接发包。
+
+### 目标槽要服务端自己算
+从 tips 点「穿戴」时客户端发的是 `tarIndexX:-1, tarIndexY:-1`，必须用装备表解：
+`EquipsData.txt` 的 `pType`（装备页：2=bodyEquip1 / 3=bodyEquip2）与 `place`（格子序号，ints 列）。
+`F01000022 新兵链甲外套` → `pType 3, place 5`；`F01000001 新兵大剑` → `pType 3, place 0`。
+
+服务端 handler 52 现在的逻辑：
+```ts
+if (tx < 0 || ty < 0) { tx = info?.pType ?? 2; ty = info?.place?.[0] ?? 0; }
+```
+实测：
+```
+<- C2S_52 EquipPutOnReq {"uuid":"eq-mwfvdxqg384","currIndexX":4,"currIndexY":0,"tarIndexX":-1,"tarIndexY":-1}
+EQUIP PUTON F01000001 新兵大剑 bag 4#0 -> 3#0
+-> S2C_10 ItemsChangeResp bytes=102
+-> S2C_11 AttributeChangeResp bytes=94
+```
+存档随之变成 `F01000001 bag 3 slot 0`，重登后角色面板「装等: 1」（按已穿装备的 `itemLv` 取平均算出，`net_EquipLv=3016`）。
+
+### 已知未渲染
+已穿装备**没有出现在角色面板的 16 个槽位上**（服务端 `bag 3 slot 0` 是对的、装等也反映了）。估计 `EquipManager` 需要 `S2C_10` 的其它 `operate` 语义或初始化时机，留待后续。

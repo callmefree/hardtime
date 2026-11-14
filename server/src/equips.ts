@@ -8,8 +8,12 @@ export interface EquipDef {
   iconId: string;
   equipMainType: number;
   mainType: number;
-  place: string;
+  /** 装备页（背包维度）：2=bodyEquip1，3=bodyEquip2 */
+  pType: number;
+  /** 该装备能放的格子序号（`place` 列是 ints，逗号分隔） */
+  place: number[];
   needLv: number;
+  itemLv: number;
   quality: number;
   zhanli: number;
   mainAttr: { strValue: string; intValue: string }[];
@@ -49,8 +53,13 @@ function load(): void {
       iconId: cols[idx.get('iconId')!] ?? '',
       equipMainType: Number(cols[idx.get('equipMainType')!] ?? 0),
       mainType: Number(cols[idx.get('mainType')!] ?? 0),
-      place: cols[idx.get('place')!] ?? '',
+      pType: Number(cols[idx.get('pType')!] ?? 0),
+      place: (cols[idx.get('place')!] ?? '')
+        .split(',')
+        .map((x) => Number(x))
+        .filter((x) => Number.isFinite(x)),
       needLv: Number(cols[idx.get('needLv')!] ?? 0),
+      itemLv: Number(cols[idx.get('itemLv')!] ?? 1) || 1,
       quality: Number(cols[idx.get('quality')!] ?? 1),
       zhanli: Number(cols[idx.get('zhanli')!] ?? 0),
       mainAttr: attrs,
