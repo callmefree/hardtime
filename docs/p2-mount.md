@@ -78,7 +78,12 @@ u.sendMsgCallBack(r.C2S_682, { it: 0 }, (t, e, ...) => {
 3. 客户端属性链路本身是通的：`NetDataManager.initMainData(e)` 里 `this.parseData(e.attrs, t)` 会把 `S2C_3.attrs` 写进 `playerData.netData`，所以 `net_mountId` 放在登录包里是对的（`traffic` 里确认 `20054 = "5000001"`）。
 4. `ThingPlayer.ts` / `Thing.ts` 里没有任何 `mount` 相关代码 → 世界角色的坐骑不是这两个类负责的。
 
-**下一步方向**：找世界角色用的模型组件（`ThingPlayer` 的 `spineComp`/`UserModelComp` 实例化点），确认它是否也调用 `showPlayer`；若调用，取值时机在 `initMainData` 之前就需要改由 `S2C_11` 补，并给客户端加"收到 `net_mountId` 就重建模型"的补丁。
+**下一步方向（已进一步收窄）**：
+- `UserModelComp` 的使用方全部是**弹窗预览**：`ArenaDlg`、`FashionTips`、`FubenApplyDlg`、`FubenHuobanItem`、`FubenRoomListItem`、`GuildOtherInfoDlg`、`HofDlg` 等，没有一个是世界场景。
+- `client-js/ThingPlayer.ts` 里 `mount` 关键字 **0 命中**；`client-js/ThingConst.ts` 的 Thing 类型只有 `THING_SELF/THING_USER/THING_MONSTER/THING_MONNPC/THING_NPC/THING_ITEM/THING_COLLECT/THING_TRAP/THING_DART/THING_FOLLOWER/THING_HERO/THING_NONE`，**没有坐骑 Thing**。
+- 播放 `mounts/xxx` spine 的模块只有 `MountSystemDlg`/`MountTipDlg`/`MountLegendDlg`/`ShowRewardMountDlg`/`PageComponent`/`UserModelComp` —— 全是 UI。
+- 推论：世界里的"骑乘外观"很可能不是独立坐骑节点，而是**服务端换发 `net_resData`（角色 spine 资源）或 `net_skin_type`/pifu** 来表达骑乘形态；`net_mountId` 只驱动 UI 与属性。要确认需要抓官方服的 `S2C_3/S2C_11` 对照（我们没有官方服凭据），或找 `MapControl`/`PlayerControl` 里对 `net_resData` 的重载逻辑。
+- 结论：单机侧到此为止 —— 坐骑**数据/协议/属性/升级全部可用**，仅世界内的骑乘美术形态未还原。
 
 **踩坑记录**：调试补丁里用 `console.log(...),const t=…` 这种逗号连接会在 `const` 前触发 `SyntaxError`（客户端直接黑屏）。注入语句一律用 `;` 分隔，改完必须 `node --check` 验证从 apk 抠出的 `index.js`。
 
