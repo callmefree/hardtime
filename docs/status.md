@@ -1,0 +1,71 @@
+# 项目状态（2026-11-14）
+
+> 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
+
+## 一、能跑通的链路（真机验证过）
+
+| 环节 | 状态 | 关键证据 |
+|---|---|---|
+| 启动/登录（旁路 SDK） | ✅ | 补丁 1–3 + S2C_1 |
+| 建角 / 选角 | ✅ | C2S_2 / C2S_3，角色落 `server/data/world.json` |
+| 进场景（m1001 森林小教堂） | ✅ | S2C_4 → `doEnterMap` |
+| 移动（摇杆） | ✅ | C2S_13/14 只做坐标回写 |
+| 战斗（技能→伤害→死亡） | ✅ | C2S_111 → S2C_111，怪物 `MonsterData` 数值 |
+| 怪物 AI（索敌/靠近/还手） | ✅ | 3.5 格索敌，`23001001` 近身攻击 |
+| 掉落 + 自动拾取 | ✅ | S2C_18 → C2S_55 → S2C_10 |
+| 经验/升级 | ✅ | `progress.ts` 自拟公式（配置里没有玩家经验表） |
+| 死亡 / 复活 | ✅ | S2C_11(5011) → C2S_22 或 12 秒超时兜底 |
+| 任务（接/交/进度/奖励） | ✅ | 421/422/423/428 + S2C_4 三字段；TM1001002 全流程 |
+| 装备奖励 / 穿戴 / 脱下 | ✅（数据层） | `F` 前缀走 EquipsData，bag 4 ↔ 2/3 |
+| 道具使用（药水/食物） | ✅（协议层） | C2S_6 → S2C_11 + S2C_10 |
+| 断线重连 | ✅ | C2S_35 复用登录逻辑 |
+| 通用兜底应答 | ✅ | 20 个 msgId 空包应答，黑名单 6 个 |
+
+## 二、已知缺口
+
+| 项 | 现象 | 线索 |
+|---|---|---|
+| 已穿装备不显示在角色面板槽位 | 数据 `bag 3 slot 0` 正确、装等也反映，但 16 个槽位是空的 | `RoleZhuangBeiView.onFillBagList` 只填装备包（144 格）；槽位由 `roleComp.showPlayer({equipList})` 渲染 |
+| 藏品 / 冒险系统 | 只有红点兜底补丁，没有真实数据 | `CangManager` / `MaoXianManger`，需要 `cards`/`maoxianInfo` 全量模型 |
+| 商店 / 邮件 / 排行榜 / 公会 | 通用兜底空包 | 需要各自的响应体语义 |
+| 强化（so_qianghua） | `zbStrengLvs` 发空表，UI 可开但无数据 | `EquipStrength` 系列消息 |
+| 战斗数值 | 伤害固定 10、怪物伤害取 `minAtk~maxAtk`，没有防御/暴击/闪避 | 走 `ReleaseSkillResp.attackResult` 枚举即可扩 |
+| 掉落表 | 固定掉硬肉干 | 官方 `lootId`（如 `monster_1`）指向服务端私有表 |
+
+## 三、日常命令
+
+```bash
+# 改客户端（repack + 签名 + 安装 + 启动）
+bash tools/build.sh install
+# 只重打包不安装
+bash tools/build.sh
+
+# 服务端
+bash tools/restart-server.sh 27          # 参数只是日志分隔标记
+tail -f /workspace/.tmp/server.log
+
+# 假客户端验证（不开游戏）
+node tools/probe-equip.mjs
+node tools/probe-item.mjs I0060001
+node tools/probe-task.mjs TM1001003
+node tools/probe-relive.mjs
+
+# 进游戏（装机后）
+ADB=/home/dsh/.dsh/plugins/rea-bundle/vendor/platform-tools/adb
+$ADB shell am start -n com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity
+sleep 28 && $ADB shell input tap 450 1420   # 进入游戏
+```
+
+## 四、客户端补丁一览（`tools/repack.py`）
+
+| # | 目的 | 锚点 |
+|---|---|---|
+| 1 | 把 `_isLocalTest` 打开并写死 IP/CDN | `static initNative(){` |
+| 2 | 跳过 HD SDK init（否则 SDK 面板吞点击） | `C.init()&&this.initView()` |
+| 3 | LoginTest 自动填账号并进游戏 | `onLoad(){S.initNative(),f.init(),` |
+| 4 | 分发异常探针（唯一能看到真实 `TypeError` 的手段） | `l._dealFunCallBack&&...` |
+| 5 | 资源 CDN 与配置 CDN 分离（`bsy2`） | `static init(){let t=o.getCdnUrl();` |
+| 6 | 关掉全屏新手引导 | `showGuideView(e,t=!0){...}` |
+| 7 | 「新技能」横幅 600ms 自动关（它会吞所有点击） | `showNewSkill()` |
+| 8 | 藏品 `sortCardjItem` 缺项兜底 | `Cardsj.get(t.id)` |
+| 9 | 冒险红点 `isRedPoint` 缺项兜底 | `t.some((t=>2===t.status))` |
