@@ -53,6 +53,8 @@ export interface PlayerRecord {
   returnMapId?: string;
   /** 商店已购次数（shopId -> 次数），用于限购 */
   shopBought?: Record<string, number>;
+  /** 强化等级：key `${weidu}:${part}` -> lv（缺省 0） */
+  strengLvs?: Record<string, number>;
   /** 邮件（C2S_151/152/153/154/155） */
   mails?: MailRecord[];
 }

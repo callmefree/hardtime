@@ -16,6 +16,7 @@ import { blankCardsj } from './cang.ts';
 import { cardsPayload, getCard, lvCostOf } from './cards.ts';
 import { getBox, rollBox } from './boxes.ts';
 import { getItem, healOf, buffHealOf } from './items.ts';
+import { costOf, STREN_PARTS } from './strengthen.ts';
 
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
@@ -130,6 +131,34 @@ type Handler = (data: Record<string, unknown> | null, ctx: Ctx, uuid: number) =>
 const authPlayer = (p: PlayerRecord) => ({
   lv: p.lv, race: p.race, vocation: p.vocation, sex: p.sex, id: p.id, name: p.name,
 });
+
+const STREN_WEIDUS = [1, 2, 3, 4, 5, 6, 7];
+
+function strengthLvOf(p: PlayerRecord, weidu: number, part: number): number {
+  return p.strengLvs?.[`${weidu}:${part}`] ?? 0;
+}
+
+/** 背包里某 tempId 的总数量（跨所有背包维度） */
+function countItem(p: PlayerRecord, tempId: string): number {
+  return (p.items ?? []).filter((i) => i.tempId === tempId).reduce((n, i) => n + (i.count ?? 0), 0);
+}
+
+/** 扣掉若干道具，返回是否成功（成功时才真的扣） */
+function consumeItems(p: PlayerRecord, need: Array<{ tempId: string; count: number }>): boolean {
+  for (const n of need) if (countItem(p, n.tempId) < n.count) return false;
+  for (const n of need) {
+    let left = n.count;
+    for (const it of p.items ?? []) {
+      if (left <= 0) break;
+      if (it.tempId !== n.tempId) continue;
+      const take = Math.min(it.count, left);
+      it.count -= take;
+      left -= take;
+    }
+    p.items = (p.items ?? []).filter((i) => i.count > 0);
+  }
+  return true;
+}
 
 const handlers: Record<number, Handler> = {
   // C2S_1 LoginAuthReq -> S2C_1 LoginAuthRes {openTime, serverTime, players[]}
@@ -336,6 +365,46 @@ const handlers: Record<number, Handler> = {
   },
 
   // C2S_55 PickMsg{uuid[]}：拾取地面掉落。回包 uuid 是「还没捡起来的」，空数组表示全捡完。
+  53: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const weidu = Number(d?.weidu) || 2;
+    const buwei = Number(d?.buwei) || 0;
+    const cur = strengthLvOf(p, weidu, buwei);
+    const row = costOf(weidu, cur);
+    if (!row) {
+      ctx.send(20, { errorNum: -1, param: ['强化已满级'] }, 0, uuid);
+      return;
+    }
+    if (row.needLv > p.lv) {
+      ctx.send(20, { errorNum: -1, param: [`需要等级 ${row.needLv}`] }, 0, uuid);
+      return;
+    }
+    if (row.gold > p.money) {
+      ctx.send(20, { errorNum: -1, param: ['绑金不足'] }, 0, uuid);
+      return;
+    }
+    const part = row.parts[buwei];
+    const need = part ? [{ tempId: part.tempId, count: part.count }] : [];
+    if (!consumeItems(p, need)) {
+      ctx.send(20, { errorNum: -1, param: [`材料不足（需要 ${part?.tempId} x${part?.count}）`] }, 0, uuid);
+      return;
+    }
+    p.money -= row.gold;
+    p.strengLvs = p.strengLvs ?? {};
+    p.strengLvs[`${weidu}:${buwei}`] = cur + 1;
+    world.save();
+    ctx.send(11, { id: p.id, attrs: attrsOf(applyExp(p, 0), { money: p.money, gold: p.gold, equipLv: equipLvOf(p) }) }, 0, 0);
+    ctx.send(10, {
+      addList: [],
+      delList: [],
+      uptList: [],
+      operate: 1,
+    }, 0, 0);
+    ctx.send(53, { weidu, buwei, lv: cur + 1 }, 0, uuid);
+    console.log(`${ts()} [#${ctx.connId}] STREN ${weidu}:${buwei} ${cur} -> ${cur + 1} cost=${row.gold}money + ${part ? part.tempId + 'x' + part.count : 'none'}`);
+  },
+
   55: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return;
@@ -1191,8 +1260,12 @@ function pushExtend(ctx: Ctx) {
     crossStatus: 0,
     // 强化红点：RedPointManager.checkStrengthen 直接 zbStrengLvMap.get(bodyEquip1).length，
     // 缺 weidu 条目就是 undefined.length → 每次属性变更都报一次 TypeError。
-    zbStrengLvs: [1, 2, 3, 4, 5, 6, 7].map((w) => ({ weidu: w, lvs: [] })),
-    zbStrengSuits: [],
+    // 强化等级：客户端 getEquipStrengthLv 依赖 lvs 数组存在，且每个部位都要有条目
+    zbStrengLvs: STREN_WEIDUS.map((w) => ({
+      weidu: w,
+      lvs: Array.from({ length: STREN_PARTS }, (_, i) => ({ it1: i, it2: strengthLvOf(p, w, i) })),
+    })),
+    zbStrengSuits: STREN_WEIDUS.map((w) => ({ it1: w, it2: 0 })),
     // 藏品收集：缺任一条 → CangManager.sortCardjItem 抛 undefined.status
     cardsj: blankCardsj(),
     cards: cardsPayload(p.cards ?? {}, new Set(p.items.map((i) => i.tempId))),
