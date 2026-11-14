@@ -1,13 +1,14 @@
 // Hardtime local server — P1 (single player, local save).
 // Speaks the client's WebSocket + protobuf protocol (see docs/p1-login-flow.md).
 import { WebSocketServer, WebSocket } from 'ws';
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { blankResp, decodeReq, encodeResp, reqName, respName } from './proto.ts';
 import { parseC2S, buildS2C } from './frame.ts';
 import { applyExp, attrsOf, maxExpOf, statsOf } from './progress.ts';
 import { World, type PlayerRecord, type TaskState } from './store.ts';
 import { getEquip, isEquipId } from './equips.ts';
+import { getMonster, rollAttack } from './monsters.ts';
 import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './tasks.ts';
 
 const PORT = Number(process.env.PORT ?? 9100);
@@ -68,7 +69,11 @@ interface MonsterState {
   x: number;
   y: number;
   dead: boolean;
+  /** 死亡后多少秒重生 */
+  respawnSec?: number;
 }
+
+interface SpawnPoint { tId: string; x: number; y: number; respawnSec: number }
 
 type Handler = (data: Record<string, unknown> | null, ctx: Ctx, uuid: number) => void;
 
@@ -374,9 +379,16 @@ const handlers: Record<number, Handler> = {
 
 /** 学会 1 级技能并把技能放进快捷栏。必须在 S2C_4 建好主界面之后推，否则 UI 读到的是空表。 */
 function pushSkills(ctx: Ctx) {
-  ctx.send(193, {
-    skillList: [{ id: '10004', lv: 1, exp: 0, talentPoint: 0, type: 0, cdTime: 0, releaseNum: 1 }],
-  }, 0, 0);
+  const p = ctx.player;
+  // S2C_193 会让客户端弹「新技能」横幅并自动装配，所以只在第一次学技能时发
+  if (p && !(p.skills?.length)) {
+    p.skills = [{ id: '10004', lv: 1 }];
+    world.save();
+    ctx.send(193, {
+      skillList: [{ id: '10004', lv: 1, exp: 0, talentPoint: 0, type: 0, cdTime: 0, releaseNum: 1 }],
+    }, 0, 0);
+    ctx.log('SKILL LEARN 10004');
+  }
   ctx.send(196, {
     index: 0, currSkillIndex: 0, indexName: '',
     talentList: [],
@@ -460,13 +472,15 @@ function aiStep(ctx: Ctx) {
   const p = ctx.player!;
   for (const m of ctx.monsters.values()) {
     if (m.dead) continue;
+    const mdef = getMonster(m.tId);
     const dx = ctx.px - m.x;
     const dy = ctx.py - m.y;
     const dist = Math.hypot(dx, dy);
     if (dist > AGGRO_RANGE) continue;
     if (dist <= ATTACK_RANGE) {
-      // 相邻：放一次近身攻击
-      ctx.hp = Math.max(0, ctx.hp - MONSTER_HIT);
+      // 相邻：放一次近身攻击（伤害取 MonsterData 的 minAttack~maxAttack）
+      const hit = mdef ? rollAttack(mdef) : MONSTER_HIT;
+      ctx.hp = Math.max(0, ctx.hp - hit);
       if (ctx.hp === 0) ctx.hp = ctx.maxHp; // 简化：死了立刻满血复活（后续接死亡流程）
       ctx.send(111, {
         ...(blankResp(111) ?? {}),
@@ -478,7 +492,7 @@ function aiStep(ctx: Ctx) {
         targetId: p.id,
         targetX: 0, targetY: 0,
         actors: [{
-          id: p.id, curHp: ctx.hp, hurt: MONSTER_HIT,
+          id: p.id, curHp: ctx.hp, hurt: hit,
           attackResult: 1, status: 1, death: 0,
           dispX: 0, dispY: 0, monsterExp: 0,
         }],
@@ -524,8 +538,9 @@ function onMonsterDead(ctx: Ctx, id: string) {
     ctx.log(`TASK PROGRESS ${t.id} ${t.count[idx]}/${goal.need}${done ? ' COMPLETE' : ''}`);
   }
 
-  // 经验（服务端权威，等级/经验写回本地存档）
-  const r = applyExp(p, 10);
+  // 经验（服务端权威，等级/经验写回本地存档）——数值取 MonsterData.exp
+  const def = getMonster(m.tId);
+  const r = applyExp(p, def?.exp ?? 1);
   ctx.send(11, { id: p.id, attrs: attrsOf(r, { money: p.money, gold: p.gold }) }, 0, 0);
   if (r.leveled) {
     ctx.maxHp = r.maxHp;
@@ -561,50 +576,58 @@ function onMonsterDead(ctx: Ctx, id: string) {
         buffs: [], canSeenPlayerIds: [], points: [],
       }],
     }, 0, 0);
-  }, 8000);
+  }, (m.respawnSec ?? 8) * 1000);
 }
 
-/** 演示用刷怪：地图 m1001 本身没有刷怪点，这里手工塞两只 1 级怪验证战斗链路。 */
-const DEMO_MONSTERS = [
-  { tId: 'Mb1001003', x: 51, y: 29, hp: 30 },
-  { tId: 'Mb1101001', x: 49, y: 30, hp: 30 },
-];
+// 刷怪点从 server/data/spawns.json 读（官方刷怪表在服务端，客户端配置里没有）
+const SPAWNS: Record<string, SpawnPoint[]> = JSON.parse(
+  readFileSync(new URL('../data/spawns.json', import.meta.url).pathname, 'utf8'),
+);
 
-function spawnDemoMonsters(ctx: Ctx) {
+/** 组装一条 S2C_17 用的 MonsterMsg */
+function monsterMsg(m: MonsterState) {
+  return {
+    id: m.id,
+    tId: m.tId,
+    x: m.x,
+    y: m.y,
+    dir: 4,
+    moveSpeed: 100,
+    lv: m.lv,
+    death: 0,
+    canRelive: 0,
+    curHp: String(m.hp),
+    maxHp: String(m.maxHp),
+    reliveTime: 0,
+    monsterName: '',
+    group: '',
+    belongTo: '',
+    buffs: [],
+    canSeenPlayerIds: [],
+    points: [],
+  };
+}
+
+/** 进图刷怪：按 spawns.json 里该地图的点位生成，数值取 MonsterData.txt */
+function spawnForMap(ctx: Ctx) {
   const p = ctx.player;
   if (!p) return;
   ctx.monsters.clear();
-  // 注意：不要用 ctx.px/py（玩家实时坐标）当刷怪锚点——客户端在收到 S2C_17 时
-  // 场景刚建好，回落到固定点才稳定渲染。用固定点。
-  for (let i = 0; i < DEMO_MONSTERS.length; i++) {
-    const m = { ...DEMO_MONSTERS[i] };
-    ctx.monsters.set(`demo-m${i + 1}`, {
-      id: `demo-m${i + 1}`, tId: m.tId, lv: 1, hp: m.hp, maxHp: m.hp,
-      x: m.x, y: m.y, dead: false,
-    });
-  }
-  ctx.send(17, {
-    monsterMsgList: [...ctx.monsters.values()].map((m) => ({
-      id: m.id,
-      tId: m.tId,
-      x: m.x,
-      y: m.y,
-      dir: 4,
-      moveSpeed: 100,
-      lv: 1,
-      death: 0,
-      canRelive: 0,
-      curHp: String(m.hp),
-      maxHp: String(m.maxHp),
-      reliveTime: 0,
-      monsterName: '',
-      group: '',
-      belongTo: '',
-      buffs: [],
-      canSeenPlayerIds: [],
-      points: [],
-    })),
-  }, 0, 0);
+  const pts = SPAWNS[String(p.mapId)] ?? [];
+  const list: ReturnType<typeof monsterMsg>[] = [];
+  pts.forEach((pt, i) => {
+    const def = getMonster(pt.tId);
+    if (!def) return;
+    const id = `${pt.tId}-s${i}`;
+    const m: MonsterState = {
+      id, tId: pt.tId, lv: def.lv, hp: def.maxHp, maxHp: def.maxHp,
+      x: pt.x, y: pt.y, dead: false, respawnSec: pt.respawnSec,
+    };
+    ctx.monsters.set(id, m);
+    list.push(monsterMsg(m));
+  });
+  if (list.length) ctx.send(17, { monsterMsgList: list }, 0, 0);
+  ctx.log(`SPAWN ${p.mapId} ${list.length} monsters`);
 }
 
 /** Server-initiated S2C_4 LoginPlayerExtendRes: the client enters the map on this. */
@@ -638,7 +661,7 @@ function pushExtend(ctx: Ctx) {
   }, 0, 0);
   // 客户端要等 S2C_4 处理完才建场景，怪物必须晚一点推
   setTimeout(() => pushSkills(ctx), 800);
-  setTimeout(() => spawnDemoMonsters(ctx), 1500);
+  setTimeout(() => spawnForMap(ctx), 1500);
   setTimeout(() => startMonsterAI(ctx), 2000);
 }
 

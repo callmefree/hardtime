@@ -18,6 +18,8 @@ export interface PlayerRecord {
   money: number;
   gold: number;
   createdAt: number;
+  /** 已学技能（id/lv）——为空才下发 S2C_193，避免每次登录都弹「新技能」 */
+  skills?: { id: string; lv: number }[];
   items: ItemRecord[];
   /** 已接任务；count 是每个击杀目标各自的进度 */
   tasks: TaskState[];

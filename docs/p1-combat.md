@@ -99,3 +99,27 @@ sleep 26 && $ADB shell input tap 450 1420     # 进入游戏
 ## 8. 编码失败的兜底
 
 任何 `S2C` 编码错误（比如把 int 字段写成 string）以前会 `throw` 把整个 node 进程带走，客户端看到「网络连接已断开」。现在 `ctx.send` 里 catch 住、打 `!! encode S2C_x failed` 就跳过这一帧，AI 定时器也有 try/catch。
+
+## 9. 刷怪点配置化（替换写死的演示怪）
+
+官方刷怪表在**服务端**，客户端配置里没有（`MonsterPointData.txt` 只有 17 行 boss 点、`TuijianGuajiMonster.txt` 是挂机推荐怪，均不含 m1001 的野怪）。所以本地服务端自己定义刷怪点：
+
+- `server/data/spawns.json`：`{ "<mapId>": [ {tId, x, y, respawnSec} ] }`，一个点一只怪。
+- `server/src/monsters.ts`：解析 `MonsterData.txt` → `getMonster(tId)` 给出 `lv/maxHp/exp/alertDistance/moveSpeed/attackSpeed/minAttack/maxAttack`；`rollAttack(def)` 在 min~max 之间取值。
+- `server/src/index.ts`：`spawnForMap(ctx)` 在 `pushExtend` 之后 1.5 s 按当前地图点位刷怪并下发 `S2C_17`；死亡处理用 `MonsterData.exp` 经验、`respawnSec` 重生（重生换新 id，否则客户端不重建实体）；怪物 AI 伤害用 `rollAttack`。
+
+验证（真机，`m1001` 配了 5 个点）：
+
+```
+03:13:12.298 [#2] SPAWN m1001 5 monsters
+-> S2C_17 AroundMonster bytes=295
+击杀鬃尾猪后 exp 29 -> 32   （MonsterData 里 Mb1101001 exp=3，之前写死 +10）
+```
+
+当前 m1001 刷怪表：`Mb1001003 疲倦鼠人(51,29) / Mb1101001 鬃尾猪(49,30) / Mb1001003(55,33) / Mb1001001 幼年青鬃狼(45,34) / Mb1001004 年长鼠人(58,24)`。
+
+## 10. 技能只学一次
+
+`S2C_193` 会让客户端弹「新技能」横幅 + 自动装配，之前每次登录都重推。现在 `PlayerRecord.skills` 持久化，只有 `skills` 为空时才发 `S2C_193`（打 `SKILL LEARN <id>` 日志），`S2C_196` 每次照发（快捷栏）。
+
+验证：首次登录日志出现 `SKILL LEARN 10004`，`world.json` 里 `skills:[{"id":"10004","lv":1}]`；第二次登录日志里 `SKILL LEARN` 计数不再增加。
