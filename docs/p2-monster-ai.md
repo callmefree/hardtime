@@ -40,13 +40,15 @@ PASS ai
 
 ## 仇恨（被打就追）
 
-`C2S_111` 里只要命中就把 `m.hateUntil = now + 15000`。`aiStep` 的索敌判定改成：
+`C2S_111` 里只要命中就把 `m.hateUntil = now + HATE_MS`（30 s）；**怪出手打玩家时同样续期**，即「进入战斗状态」双向生效。`aiStep` 的索敌判定改成：
 
 ```ts
 const hostile = dist <= aggro || (m.hateUntil ?? 0) > now;
 ```
 
-即「索敌半径内」或「15 秒内被玩家打过」都会进入追击/攻击分支，跑出 5 格也不会立刻脱战。超过 `AGGRO_VISION=12` 仍然不动（避免全图怪一起追）。
+即「索敌半径内」或「30 秒内交过手」都会进入追击/攻击分支，跑出 5 格也不会立刻脱战。超过 `AGGRO_VISION=12` 仍然不动（避免全图怪一起追）。
+
+实测（`tools/probe-hate.mjs`）：贴身 5 s 挨 1 次打 → 瞬移到 10 格外（116）→ 11 s 内怪从 106 追到 **113**，5 帧 `S2C_13`，仇恨生效。
 
 调试开关：`AI_DEBUG=1 bash tools/restart-server.sh <n>` 会打 `HIT <怪id> hp=… hate=…` 与 `CHASE <id> x,y -> nx,ny dist=… px=…`。
 

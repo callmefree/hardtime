@@ -2088,7 +2088,7 @@ const handlers: Record<number, Handler> = {
       const hurt = Math.max(1, atk - 0); // 暂无怪物防御列，先按玩家攻击力结算
       m.hp = Math.max(0, m.hp - hurt);
       // 被打就记仇恨：15 秒内即使跑出索敌半径也会继续追
-      m.hateUntil = Date.now() + 15000;
+      m.hateUntil = Date.now() + HATE_MS;
       if (process.env.AI_DEBUG) ctx.log(`HIT ${m.id} hp=${m.hp} hate=${m.hateUntil}`);
       const death = m.hp === 0 ? 1 : 0;
       if (death) m.dead = true;
@@ -2296,6 +2296,8 @@ const AGGRO_MAX = 5;
 const AGGRO_VISION = 12;
 const PATROL_RADIUS = 3;
 const ATTACK_RANGE = 1.6;
+// 战斗状态维持时间：打人或被打都续期，期间跑出索敌半径仍会追
+const HATE_MS = 30000;
 const MONSTER_SKILL = '23001001'; // SkillData 里「近身攻击（怪物近身攻击）」
 const MONSTER_HIT = 4;
 
@@ -2368,6 +2370,8 @@ function aiStep(ctx: Ctx) {
       const cd = Math.max(600, (mdef?.attackSpeed ?? 2) * 1000);
       if (now < (m.nextAttackAt ?? 0)) continue;
       m.nextAttackAt = now + cd;
+      // 进入战斗状态：怪出手后同样续 15 秒仇恨，玩家跑开一段距离不会立刻脱战
+      m.hateUntil = now + HATE_MS;
       // 伤害取 MonsterData 的 minAttack~maxAttack
       const hit = mdef ? rollAttack(mdef) : MONSTER_HIT;
       ctx.hp = Math.max(0, ctx.hp - hit);

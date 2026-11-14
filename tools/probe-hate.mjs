@@ -26,7 +26,7 @@ await send(3, { str: 'pmwfpcy8646b' });
 await new Promise((r) => setTimeout(r, 800));
 
 let ok = true;
-await new Promise((r) => setTimeout(r, 2500));
+await new Promise((r) => setTimeout(r, 2000));
 const spawn = inbox.find(([id]) => id === 17);
 const mons = spawn ? dec(17, spawn[1]).monsterMsgList ?? [] : [];
 if (!mons.length) { console.log('FAIL hate (没有刷出怪)'); process.exit(1); }
@@ -38,15 +38,15 @@ console.log('target =', target.tId, `@${target.x},${target.y}`, 'hp', target.max
 const near = { x: target.x + 3, y: target.y };
 await send(13, { id: p0.id, mapId: p0.mapId, points: [{ x: near.x, y: near.y, px: 0, py: 0 }] });
 inbox.length = 0;
-await new Promise((r) => setTimeout(r, 8000));
+await new Promise((r) => setTimeout(r, 5000));
 const hitsNear = inbox.filter(([id]) => id === 111).length;
-console.log('贴身 8s 内挨打次数 =', hitsNear, '(应 > 0，说明已建立仇恨)');
+console.log('贴身 5s 内挨打次数 =', hitsNear, '(应 > 0，说明已建立仇恨)');
 
 // 2) 跑到 10 格外（索敌上限 5 格），仇恨应让它继续追
 const far = { x: target.x + 10, y: target.y };
 inbox.length = 0;
 await send(13, { id: p0.id, mapId: p0.mapId, points: [{ x: far.x, y: far.y, px: 0, py: 0 }] });
-await new Promise((r) => setTimeout(r, 16000));
+await new Promise((r) => setTimeout(r, 11000));
 const steps = inbox.filter(([id]) => id === 13);
 const hitsFar = inbox.filter(([id]) => id === 111).length;
 let lastX = target.x;
@@ -55,7 +55,7 @@ for (const [, b] of steps) {
   const last = pts[pts.length - 1];
   if (last) lastX = last.x;
 }
-console.log('跑远后 16s：移动帧 =', steps.length, ' 怪最后 x =', lastX, `（玩家在 ${far.x}）`, ' 再次挨打 =', hitsFar);
+console.log('跑远后 11s：移动帧 =', steps.length, ' 怪最后 x =', lastX, `（玩家在 ${far.x}）`, ' 再次挨打 =', hitsFar);
 if (hitsNear <= 0) ok = false;
 if (steps.length < 3) ok = false;
 if (lastX <= target.x) ok = false; // 必须朝玩家方向前进
