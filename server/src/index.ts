@@ -15,6 +15,7 @@ import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './ta
 import { blankCardsj } from './cang.ts';
 import { cardsPayload, getCard, lvCostOf } from './cards.ts';
 import { loadFundData } from './fund.ts';
+import { springGifts, passRows } from './springgift.ts';
 import { signDaily, signTotal, dailyState, totalState, maxSignDay, today, qdDailyRows, qdTotalRows } from './signin.ts';
 import { getBox, rollBox } from './boxes.ts';
 import { getItem, healOf, buffHealOf } from './items.ts';
@@ -764,6 +765,104 @@ const handlers: Record<number, Handler> = {
   },
 
   // C2S_223（无请求体）：声望商店限购 -> S2C_223 SCInfoList
+  734: (d, ctx, uuid) => {
+    // 春节礼包列表：it 0/1 两套；intValue = 已购买次数（客户端据此算红点）
+    const p = ctx.player;
+    if (!p) return;
+    const type = Number(d?.it ?? 0) === 1 ? 1 : 0;
+    const rows = springGifts(type === 1 ? 2 : 1);
+    const bought = p.springGift ?? {};
+    ctx.send(734, { list: rows.map((r) => ({ intValue: bought[`${type}:${r.id}`] ?? 0, strValue: r.id })) }, 0, uuid);
+    ctx.log(`SPRING GIFT LIST type=${type} rows=${rows.length}`);
+  },
+
+  735: (d, ctx, uuid) => {
+    // 购买春节礼包：intValue=type(0/1)，strValue=礼包 id
+    const p = ctx.player;
+    if (!p) return;
+    const type = Number(d?.intValue ?? 0) === 1 ? 1 : 0;
+    const id = String(d?.strValue ?? '');
+    const row = springGifts(type === 1 ? 2 : 1).find((r) => r.id === id);
+    if (!row) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const key = `${type}:${id}`;
+    const bought = p.springGift ?? {};
+    const n = bought[key] ?? 0;
+    if (row.buyNum >= 0 && n >= row.buyNum) {
+      ctx.log(`SPRING GIFT sold out ${key} buyNum=${row.buyNum}`);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    }
+    if (row.currPrice > 0) {
+      if (p.gold < row.currPrice) {
+        ctx.log(`SPRING GIFT no money ${key} need=${row.currPrice} have=${p.gold}`);
+        return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+      }
+      p.gold -= row.currPrice;
+    }
+    for (const [tid, cnt] of row.awards) grantSignItems(ctx, p, { items: [[tid, cnt]] });
+    p.springGift = { ...bought, [key]: n + 1 };
+    world.save();
+    ctx.send(735, { it: 0 }, 0, uuid);
+    ctx.send(734, { list: springGifts(type === 1 ? 2 : 1).map((r) => ({ intValue: p.springGift?.[`${type}:${r.id}`] ?? 0, strValue: r.id })) }, 0, 0);
+    ctx.log(`SPRING GIFT BUY ${key} price=${row.currPrice} items=${row.awards.map(([t, c]) => `${t}x${c}`).join(',')}`);
+  },
+
+  736: (d, ctx, uuid) => {
+    // 春节战令信息（FundInfo：status 0 未购买 / 1 已购买）
+    const p = ctx.player;
+    if (!p) return;
+    const rows = passRows();
+    const claimed = p.springPassClaimed ?? [];
+    const bought = !!p.springPass;
+    ctx.send(736, {
+      ...(blankResp(736) ?? {}),
+      type: 1,
+      status: bought ? 1 : 0,
+      count: rows.filter((r) => p.lv >= r.conditionPara && !claimed.includes(`${r.id}`)).length,
+      list: rows.map((r) => {
+        const open = p.lv >= r.conditionPara ? 1 : 0;
+        return {
+          it1: r.id,
+          it2: claimed.includes(`${r.id}`) ? 2 : open,
+          it3: bought ? (claimed.includes(`${r.id}:1`) ? 2 : open) : 0,
+        };
+      }),
+    }, 0, uuid);
+    ctx.log(`SPRING PASS INFO bought=${bought} rows=${rows.length} claimable=${rows.filter((r) => p.lv >= r.conditionPara).length}`);
+  },
+
+  737: (d, ctx, uuid) => {
+    // 领取战令奖励：it1=SpringPassData.id，it2=0 基础 / 1 进阶
+    const p = ctx.player;
+    if (!p) return;
+    const id = Number(d?.it1 ?? 0);
+    const tier = Number(d?.it2 ?? 0) === 1 ? 1 : 0;
+    const row = passRows().find((r) => r.id === id);
+    if (!row) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    if (p.lv < row.conditionPara) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    if (tier === 1 && !p.springPass) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const key = tier === 1 ? `${id}:1` : `${id}`;
+    const claimed = p.springPassClaimed ?? [];
+    if (claimed.includes(key)) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const items = tier === 1 ? row.superRewards : row.rewards;
+    for (const [tid, n] of items) grantSignItems(ctx, p, { items: [[tid, n]] });
+    p.springPassClaimed = [...claimed, key];
+    world.save();
+    ctx.send(737, { id: tier, strs: [String(id)] }, 0, uuid);
+    ctx.log(`SPRING PASS CLAIM id=${id} tier=${tier} items=${items.map(([t, n]) => `${t}x${n}`).join(',')}`);
+  },
+
+  750: (d, ctx, uuid) => {
+    // 购买春节战令
+    const p = ctx.player;
+    if (!p) return;
+    if (!p.springPass) {
+      p.springPass = true;
+      world.save();
+      ctx.log('SPRING PASS BUY');
+    }
+    ctx.send(750, { ...(blankResp(750) ?? {}), type: 1, status: 1 }, 0, uuid);
+  },
+
   491: (d, ctx, uuid) => {
     // 基金（HuoDongDlg→JiJinView）：it = 基金类型（1/2/3，对应 fundData.type）
     const p = ctx.player;

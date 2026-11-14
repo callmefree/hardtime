@@ -75,8 +75,14 @@ export interface PlayerRecord {
   qdTotalClaimed?: string[];
   /** 已购买的基金（fundData.type → true） */
   funds?: Record<string, boolean>;
-  /** 已领取的基金档位（`type:idx:tier`） */
+  /** 已领取的基金档位（`type:cfgId[:1]`） */
   fundClaimed?: string[];
+  /** 春节礼包购买次数（`type:giftId` → 次数） */
+  springGift?: Record<string, number>;
+  /** 是否已购买春节战令 */
+  springPass?: boolean;
+  /** 已领取的战令档位（`id` / `id:1`） */
+  springPassClaimed?: string[];
 
   /** 邮件（C2S_151/152/153/154/155） */
   mails?: MailRecord[];
