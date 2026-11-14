@@ -227,19 +227,6 @@ function auctionMine(ctx: Ctx) {
 }
 
 const handlers: Record<number, Handler> = {
-  // ---- 马厩（MountManager.initData 在登录时就发 684 + 682{it:0}）----
-  // 682 用 sendMsgCallBack，必须回显 uuid；684 只是刷新角标，无配对语义。
-  684: (d, ctx, uuid) => {
-    const p = ctx.player;
-    const ids = p?.mounts ?? [];
-    ctx.send(684, { mountIds: { strs: ids }, haveCount: ids.length, stablesLv: p?.maJiuLv ?? 1 }, 0, uuid);
-  },
-  682: (d, ctx, uuid) => {
-    const p = ctx.player;
-    const ids = p?.mounts ?? [];
-    ctx.send(682, { typeAttrs: [], mountIds: { strs: ids }, showId: String(p?.mountShowId ?? ids[0] ?? '') }, 0, uuid);
-  },
-
   // ---- 拍卖行：163 浏览 / 171 单件 / 164 上架 / 166 我的出售 / 161 下架 / 162 购买 / 169 记录 / 170 建议价 ----
   163: (d, ctx, uuid) => ctx.send(163, auctionPage(ctx, d), 0, uuid),
   171: (d, ctx, uuid) => ctx.send(171, auctionPage(ctx, d), 0, uuid),
@@ -333,23 +320,6 @@ const handlers: Record<number, Handler> = {
       donate: 0,
       enterCount: 0,
     }, 0, uuid);
-  },
-  // ---- 53 装备强化 / 54 强化连锁（角色面板 → 强化）----
-  53: (d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) return;
-    const weidu = Number(d?.weidu ?? 2);
-    const buwei = Number(d?.buwei ?? 0);
-    p.strengLvs = p.strengLvs ?? {};
-    const key = `${weidu}:${buwei}`;
-    const cur = p.strengLvs[key] ?? 0;
-    if (cur >= 15) return ctx.send(20, { errorNum: -1, param: ['已达强化上限'] }, 0, uuid);
-    p.strengLvs[key] = cur + 1;
-    world.save();
-    ctx.log(`STRENGTH weidu=${weidu} buwei=${buwei} -> ${cur + 1}`);
-    ctx.send(53, { weidu, buwei, lv: cur + 1 }, 0, uuid);
-    // 强化立刻反映到属性（16 攻击强度 / 17 法术强度），否则面板要等下次属性变更才刷新
-    ctx.send(11, { id: p.id, attrs: attrsOf(applyExp(p, 0), { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }) }, 0, 0);
   },
   54: (d, ctx, uuid) => {
     const p = ctx.player;

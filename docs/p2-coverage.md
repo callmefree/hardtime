@@ -10,17 +10,17 @@
 
 | msgId | 请求 | 响应 | 实测次数 |
 |---|---|---|---|
-| 5 | `IdMsg` | `IdMsg` | 6503 |
+| 5 | `IdMsg` | `IdMsg` | 6538 |
 | 14 | `MoveReq` | `MoveReq` | 3435 |
 | 8 | `IntMsg` | `ItemsResp` | 1392 |
 | 13 | `MoveReq` | `MoveReq` | 474 |
 | 734 | `IntMsg` | `IntStrMsgList` | 340 |
-| 1 | `LoginAuthReq` | `LoginAuthRes` | 284 |
-| 3 | `IdMsg` | `LoginPlayerRes` | 273 |
+| 1 | `LoginAuthReq` | `LoginAuthRes` | 291 |
+| 3 | `IdMsg` | `LoginPlayerRes` | 278 |
 | 151 | `IntMsg` | `YJListInfo` | 218 |
 | 731 | `（无请求体）` | `QDInfo` | 195 |
-| 684 | `（无请求体）` | `StablesResp` | 175 |
-| 682 | `IntMsg` | `StablesInfoResp` | 175 |
+| 684 | `（无请求体）` | `StablesResp` | 178 |
+| 682 | `IntMsg` | `StablesInfoResp` | 178 |
 | 736 | `（无请求体）` | `FundInfo` | 173 |
 | 631 | `（无请求体）` | `ArenaRankInfo` | 172 |
 | 652 | `（无请求体）` | `LunZhiHuoDongInfo` | 172 |
@@ -62,6 +62,11 @@
 | 209 | `IdMsg` | `—` | 6 |
 | 735 | `IntStrMsg` | `IntMsg` | 6 |
 | 750 | `IntMsg` | `FundInfo` | 6 |
+| 163 | `PMSearch` | `PaiMaiList` | 6 |
+| 170 | `IdMsg` | `SJShowReq` | 6 |
+| 164 | `AuctionShelvesReq` | `PaiMaiList` | 6 |
+| 166 | `IntMsg` | `PaiMaiList` | 6 |
+| 162 | `AuctionBuyReq` | `—` | 6 |
 | 102 | `IdMsg` | `BoxOpenResp` | 5 |
 | 155 | `IntStrMsg` | `YJInfo2` | 5 |
 | 152 | `IntStrMsg` | `ItemsResp` | 5 |
@@ -69,12 +74,7 @@
 | 227 | `SImap` | `Int4StrMsg` | 5 |
 | 452 | `IntStrMsg` | `IdsMsg` | 5 |
 | 453 | `IdMsg` | `IdsMsg` | 5 |
-| 163 | `PMSearch` | `PaiMaiList` | 5 |
-| 170 | `IdMsg` | `SJShowReq` | 5 |
-| 164 | `AuctionShelvesReq` | `PaiMaiList` | 5 |
-| 166 | `IntMsg` | `PaiMaiList` | 5 |
-| 162 | `AuctionBuyReq` | `—` | 5 |
-| 161 | `IdMsg` | `PaiMaiList` | 4 |
+| 161 | `IdMsg` | `PaiMaiList` | 5 |
 | 2 | `CreatePlayerReq` | `LoginAuthRes` | 2 |
 | 214 | `IdMsg` | `—` | 2 |
 | 201 | `Int2StrMsg` | `MapChangeRes` | 2 |
