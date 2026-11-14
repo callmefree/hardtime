@@ -15,7 +15,7 @@ const ws = new WebSocket('ws://127.0.0.1:9100');
 const inbox = [];
 ws.on('message', (raw) => {
   const b = Buffer.from(raw); const id = b.readUInt16LE(6); const len = b.readInt32LE(0); const code = b.readInt32LE(10);
-  if (msgmap.resp[String(id)]) inbox.push([id, len > 0 ? b.subarray(14) : Buffer.alloc(0), code]);
+  inbox.push([id, len > 0 ? b.subarray(14) : Buffer.alloc(0), code]);
 });
 let seq = 1000;
 const send = (id, o) => { ws.send(frame(id, seq++, enc(id, o))); return new Promise((r) => setTimeout(r, 400)); };
@@ -62,6 +62,55 @@ const bo = take(274);
 const bl = bo && dec(274, bo[1]);
 console.log('274 ->', bl ? `boss=${bl.bossInfo?.length ?? 0} map=${bl.bossInfo?.[0]?.mapId}` : 'NO RESPONSE');
 if (!bl?.bossInfo?.length) ok = false;
+
+inbox.length = 0;
+await send(239, { it: 10002 });
+const dn = take(239);
+console.log('239 ->', dn ? `donate ack code=${dn[2]} bytes=${dn[1].length}` : 'NO RESPONSE');
+if (!dn) ok = false;
+
+inbox.length = 0;
+await send(258);
+const dl = take(258);
+const dv = dl && dec(258, dl[1]);
+console.log('258 ->', dv ? `money=${dv.money} left=${dv.count?.[0]?.it2} log=${dv.list?.length}` : 'NO RESPONSE');
+if (!dv?.count?.length) ok = false;
+
+inbox.length = 0;
+await send(259);
+const rk = take(259);
+const rv = rk && dec(259, rk[1]);
+console.log('259 ->', rv ? `rank n=${rv.list?.length} top=${rv.list?.[0]?.strValue}:${rv.list?.[0]?.strValue2}` : 'NO RESPONSE');
+if (!rv?.list?.length) ok = false;
+
+inbox.length = 0;
+await send(263, { it: 0 });
+const lg = take(263);
+const lv = lg && dec(263, lg[1]);
+console.log('263 ->', lv ? `logs=${lv.list?.length} first=${lv.list?.[0]?.eventId}` : 'NO RESPONSE');
+if (!lv?.list?.length) ok = false;
+
+inbox.length = 0;
+await send(249, { it1: 1, it2: 15 });
+const st = take(249);
+console.log('249 ->', st ? `auto=${dec(249, st[1]).it1} limitLv=${dec(249, st[1]).it2}` : 'NO RESPONSE');
+if (!st) ok = false;
+
+inbox.length = 0;
+await send(251, { id: 0, strs: ['g-apply-1'] });
+const ap = take(240);
+const av = ap && dec(240, ap[1]);
+console.log('251 -> 240', av ? `members=${av.list?.length}` : 'NO PUSH');
+if (!av?.list?.length || av.list.length < 2) ok = false;
+
+if (process.env.KEEP) { console.log('（KEEP=1，跳过退出帮派）'); console.log(ok ? 'PASS guild' : 'FAIL guild'); ws.close(); process.exit(ok ? 0 : 1); }
+
+inbox.length = 0;
+await send(248);
+const q = take(233);
+const qv = q && dec(233, q[1]);
+console.log('248 ->', qv ? `guildId='${qv.guildId}' info='${qv.info}'` : 'NO PUSH');
+if (!q || qv.guildId) ok = false;
 
 console.log(ok ? 'PASS guild' : 'FAIL guild');
 ws.close();

@@ -17,7 +17,7 @@ import { blankCardsj } from './cang.ts';
 import { ensureFriends, friendPayload, makeFriend } from './social.ts';
 import { loadBossPoints } from './boss.ts';
 import { allRooms, createRoom, getRoom, memberOf, removeRoom, roomPayload } from './rooms.ts';
-import { DEMO_APPLY, guildInfoPayload, memberBuilder, newGuild } from './guild.ts';
+import { DEMO_APPLY, DONATE_CONTRIB, DONATE_COST, DONATE_CURRENCY, addGuildLog, guildInfoPayload, memberBuilder, newGuild } from './guild.ts';
 import { cardsPayload, getCard, lvCostOf } from './cards.ts';
 import { loadFundData } from './fund.ts';
 import { springGifts, passRows } from './springgift.ts';
@@ -128,6 +128,8 @@ interface Ctx {
   /** 怪物 AI 定时器 */
   aiTimer: NodeJS.Timeout | null;
   send(msgId: number, body: Record<string, unknown> | null, code?: number, uuid?: number): void;
+  /** 只回一个空载荷的 ack 帧（msgId 在 msgmap 里没有响应类型时用，客户端只需 code=0 触发回调） */
+  ack(msgId: number, uuid?: number): void;
   log(...args: unknown[]): void;
 }
 
@@ -306,19 +308,30 @@ const handlers: Record<number, Handler> = {
     ctx.send(233, guildInfoPayload(p), 0, uuid);
     ctx.log(`GUILD INFO ${p.guild ? p.guild.name : '(无帮派)'}`);
   },
-  // 237 创建帮派 Str2Msg{strValue:帮派名, strValue2:公告}
+  // 237 Str2Msg：没帮派时是「创建」（strValue=帮派名, strValue2=公告）；
+  //     已有帮派时 GuildInfoView.onSave 发的是「改公告」（strValue=公告, strValue2=guildId）
   237: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return;
-    if (p.guild) return ctx.send(20, { errorNum: -1, param: ['已加入帮派'] }, 0, uuid);
-    p.guild = newGuild(p, String(d?.strValue ?? ''), String(d?.strValue2 ?? ''));
+    const a = String(d?.strValue ?? '');
+    const b = String(d?.strValue2 ?? '');
+    if (p.guild) {
+      p.guild.notice = a;
+      addGuildLog(p.guild, 'bangpai_126', `${p.name}`);
+      world.save();
+      ctx.send(233, guildInfoPayload(p), 0, uuid);
+      ctx.send(234, { otherCount: 0, lv: p.guild.lv, info: p.guild.notice, money: String(p.guild.money) }, 0, 0);
+      ctx.log(`GUILD NOTICE ${a}`);
+      return;
+    }
+    p.guild = newGuild(p, a, b);
     world.save();
-    ctx.send(233, guildInfoPayload(p), 0, 0);
+    ctx.send(233, guildInfoPayload(p), 0, uuid);
     ctx.send(234, { otherCount: 0, lv: p.guild.lv, info: p.guild.notice, money: String(p.guild.money) }, 0, 0);
     ctx.send(11, { id: p.id, attrs: [{ key: 20002, value: p.guild.id }, { key: 20003, value: p.guild.name }] }, 0, 0);
     ctx.log(`GUILD CREATE ${p.guild.name} id=${p.guild.id}`);
   },
-  // 240 成员列表
+  // 240 成员列表（intValue = 贡献类型，0 周 / 1 总，客户端自己按类型读 weekCount/allCount）
   240: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return;
@@ -329,13 +342,112 @@ const handlers: Record<number, Handler> = {
       list,
       Information: [],
     }, 0, uuid);
-    ctx.log(`GUILD MEMBERS n=${list.length} page=${Number(d?.intValue ?? 0)}`);
+    ctx.log(`GUILD MEMBERS n=${list.length} type=${Number(d?.intValue ?? 0)}`);
   },
-  // 250 申请列表（没有帮派时也要给一条，空 repeated 会编码成 0 字节被当 null）
+  // 250 申请列表（必须非空：客户端 dealMsg_250 直接读 e.list）
   250: (_d, ctx, uuid) => {
     const p = ctx.player;
-    const list = p?.guild ? [DEMO_APPLY] : [];
-    ctx.send(250, { list: list.length ? list : [DEMO_APPLY] }, 0, uuid);
+    const list = p?.guild?.applies?.length ? p.guild.applies : [DEMO_APPLY];
+    ctx.send(250, { list }, 0, uuid);
+  },
+  // 251 IntStrs{id:0 同意 / 1 拒绝, strs:[申请者id]}
+  251: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const g = p?.guild;
+    if (!g) return ctx.send(20, { errorNum: -1, param: ['未加入帮派'] }, 0, uuid);
+    const ids = Array.isArray(d?.strs) ? d.strs.map(String) : [];
+    const approve = Number(d?.id ?? 0) === 0;
+    g.applies = (g.applies ?? []).filter((a) => !ids.includes(a.id));
+    if (approve) {
+      for (const id of ids) {
+        g.members.push({
+          id, name: id === DEMO_APPLY.id ? DEMO_APPLY.name : id, lv: 8, vocation: 2, rank: 4,
+          zhanli: 1200, weekCount: 0, tatalContributor: 0,
+        });
+        addGuildLog(g, 'bangpai_126', `想入会的旅人`);
+      }
+    }
+    world.save();
+    ctx.send(251, { id: Number(d?.id ?? 0), strs: ids }, 0, uuid);
+    ctx.send(250, { list: g.applies.length ? g.applies : [DEMO_APPLY] }, 0, 0);
+    ctx.send(240, { time: String(Math.floor(Date.now() / 1000)), list: g.members.map(memberBuilder), Information: [] }, 0, 0);
+    ctx.log(`GUILD APPLY ${approve ? 'agree' : 'refuse'} n=${ids.length}`);
+  },
+  // 249 Int2Msg{it1:auto, it2:limitLv} 入会设置
+  249: (d, ctx, uuid) => {
+    const g = ctx.player?.guild;
+    if (!g) return ctx.send(20, { errorNum: -1, param: ['未加入帮派'] }, 0, uuid);
+    g.auto = Number(d?.it1 ?? 0);
+    g.limitLv = Number(d?.it2 ?? 10);
+    world.save();
+    ctx.send(249, { it1: g.auto, it2: g.limitLv }, 0, uuid);
+    ctx.log(`GUILD SET auto=${g.auto} limitLv=${g.limitLv}`);
+  },
+  // 239 IntMsg{it:10002 绑金 / 10004 绑钻} 捐献
+  239: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const g = p?.guild;
+    if (!p || !g) return ctx.send(20, { errorNum: -1, param: ['未加入帮派'] }, 0, uuid);
+    const cur = Number(d?.it ?? 10002);
+    const cost = DONATE_COST[cur] ?? 1000;
+    const key = DONATE_CURRENCY[cur] ?? 'money';
+    if ((p[key] ?? 0) < cost) return ctx.send(20, { errorNum: -1, param: ['货币不足'] }, 0, uuid);
+    p[key] -= cost;
+    g.money += cost;
+    g.donate ??= { money: 0, gold: 0 };
+    if (key === 'money') g.donate.money += 1; else g.donate.gold += 1;
+    const me = g.members.find((m) => m.id === p.id);
+    if (me) { me.weekCount += DONATE_CONTRIB[cur] ?? 100; me.tatalContributor += DONATE_CONTRIB[cur] ?? 100; }
+    addGuildLog(g, 'bangpai_e170', `${p.name},${cost},${cur},${g.money}`);
+    world.save();
+    ctx.ack(239, uuid);
+    ctx.send(234, { otherCount: 0, lv: g.lv, info: g.notice, money: String(g.money) }, 0, 0);
+    ctx.send(11, {
+      id: p.id,
+      attrs: [{ key: 20002, value: g.id }, { key: 20003, value: g.name }, { key: ATT.money, value: String(p.money) }, { key: ATT.gold, value: String(p.gold) }],
+    }, 0, 0);
+    ctx.log(`GUILD DONATE ${cur} cost=${cost} money=${p.money} gold=${p.gold} guildMoney=${g.money}`);
+  },
+  // 258 捐献日志 JuanxianResp{money, count[Int2Msg], list[Int2StrMsg]}
+  258: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    const g = p?.guild;
+    if (!g) return ctx.send(258, { money: '0', count: [{ it1: 10002, it2: 0 }, { it1: 10004, it2: 0 }], list: [{ strValue: p?.name ?? '冒险者', intValue: 0, intValue2: 10002 }] }, 0, uuid);
+    const don = g.donate ?? { money: 0, gold: 0 };
+    const MAX = 5;
+    ctx.send(258, {
+      money: String(g.money),
+      count: [{ it1: 10002, it2: MAX - don.money }, { it1: 10004, it2: MAX - don.gold }],
+      list: [{ strValue: p?.name ?? '冒险者', intValue: don.money * 1000, intValue2: 10002 }],
+    }, 0, uuid);
+    ctx.log(`GUILD DONATE LOG money=${don.money} gold=${don.gold}`);
+  },
+  // 259 捐献排行 Str2MsgList{list:[{strValue:名字, strValue2:贡献}]}
+  259: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    const g = p?.guild;
+    const list = g
+      ? g.members.map((m) => ({ strValue: m.name, strValue2: String(m.tatalContributor) }))
+      : [{ strValue: p?.name ?? '冒险者', strValue2: '0' }];
+    ctx.send(259, { list: list.length ? list : [{ strValue: '冒险者', strValue2: '0' }] }, 0, uuid);
+  },
+  // 263 IntMsg{it:0 全部} 帮派动态 GuildLogInfo{list[GuildLog]}
+  263: (_d, ctx, uuid) => {
+    const g = ctx.player?.guild;
+    const list = (g?.log ?? []).slice(0, 30);
+    ctx.send(263, { list: list.length ? list : [{ eventId: 'bangpai_126', eventParam: `${Date.now()}`.slice(0, 13) + ',帮派已创建' }] }, 0, uuid);
+    ctx.log(`GUILD LOG n=${list.length}`);
+  },
+  // 248 退出帮派（无响应体，成功后推 233 + 属性清空）
+  248: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p?.guild) return ctx.send(20, { errorNum: -1, param: ['未加入帮派'] }, 0, uuid);
+    const name = p.guild.name;
+    p.guild = undefined;
+    world.save();
+    ctx.send(233, guildInfoPayload(p), 0, 0);
+    ctx.send(11, { id: p.id, attrs: [{ key: 20002, value: '' }, { key: 20003, value: '' }] }, 0, 0);
+    ctx.log(`GUILD QUIT ${name}`);
   },
   // 274 帮派 Boss 列表
   274: (_d, ctx, uuid) => {
@@ -343,7 +455,6 @@ const handlers: Record<number, Handler> = {
       bossInfo: [{ enable: 1, myFreeCount: 1, canQuick: 0, sumDamage: 0, myAwardStatus: 0, mapId: 'm1003', lefttimeBox: 0 }],
     }, 0, uuid);
   },
-
   // ---- 组队副本房间（server/src/rooms.ts）----
   // 301/701 房间列表（RoomList{mapId, room[]}；客户端用 sendMsg 发，靠 S2C 事件渲染）
   301: (d, ctx, uuid) => sendRoomList(ctx, uuid, String(d?.mapId ?? '')),
@@ -2504,6 +2615,10 @@ wss.on('connection', (ws, req) => {
       record('s2c', msgId, uuid, code, payload, body);
       this.log(`-> S2C_${msgId} ${respName(msgId)} code=${code} uuid=${uuid} bytes=${payload.length}`);
       ws.send(buildS2C(msgId, uuid, code, payload));
+    },
+    ack(msgId: number, uuid = 0) {
+      this.log(`-> ack S2C_${msgId} (empty) uuid=${uuid}`);
+      ws.send(buildS2C(msgId, uuid, 0, Buffer.alloc(0)));
     },
   };
   ctx.log('CONNECT', req.url, req.socket.remoteAddress);

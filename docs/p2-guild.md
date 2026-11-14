@@ -56,3 +56,34 @@ PASS guild
 <- C2S_233 ?? uuid=0 bytes=0      → GUILD INFO 晨曦公会
 <- C2S_240 IntStrMsg {"intValue":0,"strValue":"gg7sgpt"}
 ```
+
+## 子功能（捐献 / 动态 / 审批 / 设置 / 退出）
+
+| msgId | 请求 → 响应 | 语义（来自客户端消费者） |
+|---|---|---|
+| 239 | `IntMsg{it:10002 绑金 / 10004 绑钻}` | 捐献；`GuildJuanXianUI` 用 `sendMsgCallBack` 且回调只看 `code`，**msgmap 里没有 `S2C_239` 类型** |
+| 258 | 无请求 → `JuanxianResp{money, count[Int2Msg], list[Int2StrMsg]}` | `count` 的 `it1`=货币、`it2`=今日剩余次数；`list` 是捐献记录（`strValue` 名字 / `intValue` 数量 / `intValue2` 货币），客户端会 `reverse()` |
+| 259 | 无请求 → `Str2MsgList{list:[{strValue:名字, strValue2:贡献}]}` | 捐献排名，客户端自己按 `strValue2` 降序排 |
+| 263 | `IntMsg{it}` → `GuildLogInfo{list[GuildLog]}` | 帮派动态；`eventId` 必须在 `bangpai_diarys` 白名单里，`eventParam` = **13 位时间戳 + "," + 参数串**（客户端 `t.substring(0,13)` / `t.substring(5)` 拆） |
+| 248 | 无请求体 | 退出帮派，成功后推 233（无帮派）+ 属性清空 |
+| 249 | `Int2Msg{it1:auto, it2:limitLv}` → `Int2Msg` | 自动收人开关与入会等级门槛 |
+| 251 | `IntStrs{id:0 同意 / 1 拒绝, strs:[申请者id]}` → `IntStrs` | 审批；成功后推 250 + 240 |
+| 237 | `Str2Msg` | **同一个 id 两用**：没帮派时是「创建」（`strValue`=帮派名、`strValue2`=公告）；已有帮派时 `GuildInfoView.onSave` 发的是「改公告」（`strValue`=公告、`strValue2`=guildId） |
+
+### `ctx.ack()`：给「没有响应类型」的回调兜底
+
+`C2S_239` 这类请求在客户端是 `sendMsgCallBack`，回调只看 `code`，但 `proto/msgmap.json` 里**根本没有 `S2C_239`**，`ctx.send(239, …)` 会打 `!! encode S2C_239 failed: no response type for msgId 239` 然后静默丢帧，客户端按钮就永远不响应。
+
+给 `Ctx` 加了 `ack(msgId, uuid)`：直接发一帧 `code=0`、**载荷 0 字节**的帧，不走编码器。凡「只有回调、没有响应结构」的请求都用它。
+
+## 真机验收
+
+公会面板（主城「公会」建筑 **(287,200)**）：`2/20` 成员、帮派资金 `1000`、成员行「定心丸千雁 50 战力 2000 周捐献 100」「想入会的旅人 8 1200 0」。
+
+点「公会捐献」→ 捐献面板：
+
+- 捐献排名：1 定心丸千雁 **100**、2 想入会的旅人 0（我们 258/259 下发）
+- 捐献记录：**定心丸千雁捐献了1000绑金**
+- 两个按钮：绑金捐献 500（贡献 +50 / 资金 +500）、绑钻捐献 50（贡献 +250 / 资金 +500）
+
+服务端日志：`<- C2S_250` → `<- C2S_259` → `<- C2S_263 {"it":0} ×2` → `<- C2S_258 uuid=148` → `GUILD DONATE LOG money=1 gold=0`。

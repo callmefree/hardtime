@@ -29,6 +29,16 @@ export interface GuildState {
   money: number;
   notice: string;
   members: GuildMember[];
+  /** 自动收人开关（249 设置） */
+  auto?: number;
+  /** 入会等级门槛（249 设置） */
+  limitLv?: number;
+  /** 待审批的入会申请 */
+  applies?: { id: string; name: string; lv: number; zhanli: number; vocation: number; touxiang: string }[];
+  /** 本周捐献次数（绑金 / 绑钻） */
+  donate?: { money: number; gold: number };
+  /** 帮派动态（263），eventParam = 13 位时间戳 + "," + 参数串 */
+  log?: { eventId: string; eventParam: string }[];
 }
 
 /** 演示申请者：让「申请列表」界面有内容且避免空 repeated 编码成 0 字节 */
@@ -73,10 +83,10 @@ export function guildInfoPayload(p: PlayerRecord) {
     info: g.notice,
     otherCount: 0,
     guildId: g.id,
-    list: [DEMO_APPLY],
-    moneyJXNum: 0,
-    goldJXNum: 0,
-    weekJXNum: 0,
+    list: g.applies?.length ? g.applies : [DEMO_APPLY],
+    moneyJXNum: g.donate?.money ?? 0,
+    goldJXNum: g.donate?.gold ?? 0,
+    weekJXNum: (g.donate?.money ?? 0) + (g.donate?.gold ?? 0),
   };
 }
 
@@ -88,5 +98,21 @@ export function newGuild(p: PlayerRecord, name: string, notice: string): GuildSt
     money: 0,
     notice: notice || '欢迎加入本帮派',
     members: [memberOfPlayer(p)],
+    auto: 1,
+    limitLv: 10,
+    applies: [DEMO_APPLY],
+    donate: { money: 0, gold: 0 },
+    log: [],
   };
+}
+
+/** 捐献：10002 绑金 / 10004 绑钻（`C2S_239 IntMsg{it}`）；返回是否成功 */
+export const DONATE_COST: Record<number, number> = { 10002: 1000, 10004: 100 };
+export const DONATE_CONTRIB: Record<number, number> = { 10002: 100, 10004: 200 };
+export const DONATE_CURRENCY: Record<number, 'money' | 'gold'> = { 10002: 'money', 10004: 'gold' };
+
+export function addGuildLog(g: GuildState, eventId: string, params: string) {
+  g.log ??= [];
+  g.log.unshift({ eventId, eventParam: `${Date.now()}${''}`.slice(0, 13) + ',' + params });
+  if (g.log.length > 50) g.log.length = 50;
 }

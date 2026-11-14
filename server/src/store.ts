@@ -104,6 +104,11 @@ export interface PlayerRecord {
   guild?: {
     id: string; name: string; lv: number; money: number; notice: string;
     members: { id: string; name: string; lv: number; vocation: number; rank: number; zhanli: number; weekCount: number; tatalContributor: number }[];
+    auto?: number;
+    limitLv?: number;
+    applies?: { id: string; name: string; lv: number; zhanli: number; vocation: number; touxiang: string }[];
+    donate?: { money: number; gold: number };
+    log?: { eventId: string; eventParam: string }[];
   };
 }
 
