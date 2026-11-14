@@ -61,14 +61,20 @@ export function getCard(id: string): CardDef | null {
   return loadCards().byId.get(id) ?? null;
 }
 
-/** 组装下发给 S2C_4 的 CardInfo 列表（uuid 用卡 id）。 */
-export function cardsPayload(state: Record<string, { status?: number; lv?: number; star?: number; num?: number }>) {
+/** 组装下发给 S2C_4 的 CardInfo 列表（uuid 用卡 id）。
+ * status 语义：0 未获得 / 1 可激活（背包里有对应藏品道具 IE…）/ 2 已激活。
+ * `owned` 是背包里所有道具的 tempId 集合，用来推断 status 1。 */
+export function cardsPayload(
+  state: Record<string, { status?: number; lv?: number; star?: number; num?: number }>,
+  owned?: Set<string>,
+) {
   const { all } = loadCards();
   return all.map((c) => {
     const s = state[c.id];
+    const status = s?.status === 2 ? 2 : owned?.has(c.equipId) ? 1 : 0;
     return {
       uuid: c.id,
-      status: s?.status ?? 0,
+      status,
       lv: s?.lv ?? 0,
       star: s?.star ?? 0,
       num: String(s?.num ?? 0),

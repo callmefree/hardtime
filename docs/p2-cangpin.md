@@ -56,3 +56,16 @@
 - `status == 1`（可激活）尚未下发：客户端只有在拿到 `status 1` 时才显示「激活」按钮。规则应是「背包/装备里拥有 `CangPinData.Equipid` 对应物品」，需要在 `cardsPayload` 里按玩家物品集合推断。
 - `C2S_82/83` 的升级/升星没有校验 `CangPinLvData` 的消耗（当前只判断已激活就 +1）。
 - 套装（`CangPinTaoZhuangData`）与收集奖励（`CangPinShouJiData` → `Cardsj`）只有空壳，没有真实进度。
+
+## status 1（可激活）与激活消耗（2026-11-14 第二轮）
+- 藏品道具是 **ItemData 里 `mainType 13「藏品」`、id 形如 `IE…`** 的条目（全库 757 个，如 `IE02000001 黯淡勇士之戒`，`needLv 15`）。`CangPinData.Equipid` 指向它。
+- `cardsPayload(state, owned)` 推断状态：`已激活(2)` > `背包持有对应 IE 道具(1 可激活)` > `0`。
+- `C2S_81` 现在要求背包里确有该 IE 道具，激活即**消耗 1 个**并推 `S2C_10.delList` 更新背包。
+- 真机验证（角色 5 级、背包塞 1 个 `IE02000001`）：
+  - 卡片详情底部出现 **「激活」按钮 + 材料 `1/1`**；
+  - 点激活 → `<- C2S_81 {"str":"1"}` → `CARD ACTIVATE 1 黯淡勇士之戒 consume=IE02000001` → `-> S2C_84`；
+  - 卡片立即变为已激活态（蓝框），无需重登。
+  - 截图：`docs/shots/cangpin-activate-ready.jpg`、`cangpin-activated.jpg`。
+
+## 来源：宝箱
+`CangPinLaiYuanData` 的 `type 0` = `青铜宝箱 / 钢铁宝箱 / 瑟银宝箱` —— 藏品道具来自宝箱（宝库系统 `BaoKuDlg`），不是普通怪物掉落。宝箱协议尚未实现。

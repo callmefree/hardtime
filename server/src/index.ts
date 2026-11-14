@@ -388,10 +388,23 @@ const handlers: Record<number, Handler> = {
     const def = getCard(id);
     if (!def) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
     if (def.playerLv > p.lv) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    if (p.cards?.[id]?.status === 2) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    // 激活需要背包里有对应藏品道具（ItemData 里 mainType 13「藏品」，id 形如 IE…），激活即消耗
+    const src = p.items.find((x) => x.tempId === def.equipId);
+    if (!src) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    src.count -= 1;
+    const removed = src.count <= 0;
+    if (removed) p.items = p.items.filter((x) => x !== src);
     p.cards = p.cards ?? {};
     p.cards[id] = { status: 2, lv: p.cards[id]?.lv ?? 0, star: p.cards[id]?.star ?? 0, num: p.cards[id]?.num ?? 0 };
     world.save();
-    ctx.log(`CARD ACTIVATE ${id} ${def.name} type=${def.type}`);
+    ctx.log(`CARD ACTIVATE ${id} ${def.name} type=${def.type} consume=${def.equipId}`);
+    if (removed) {
+      ctx.send(10, {
+        addList: [], uptList: [], operate: 1,
+        delList: [{ uuid: src.uuid, tempId: src.tempId, count: 1, currIndexX: 0, currIndexY: p.items.filter((x) => (x.bag ?? 0) === 0).indexOf(src) }],
+      }, 0, 0);
+    }
     ctx.send(84, { uuid: id, status: 2, lv: p.cards[id].lv, star: p.cards[id].star, num: String(p.cards[id].num), sum: '1' }, 0, 0);
   },
   // C2S_82 升级 / C2S_83 升星
@@ -838,7 +851,7 @@ function pushExtend(ctx: Ctx) {
     zbStrengSuits: [],
     // 藏品收集：缺任一条 → CangManager.sortCardjItem 抛 undefined.status
     cardsj: blankCardsj(),
-    cards: cardsPayload(p.cards ?? {}),
+    cards: cardsPayload(p.cards ?? {}, new Set(p.items.map((i) => i.tempId))),
     // 自动进食：空串会让 ZiDongJinShiBtnView 调 getCfgById('') 后读 packageType 报错
     zidongjinshiId: 'I0050001',
     // 首充状态：客户端 MainBtnActivityView.isShowChongTip 直接读 shouChongStatus[0].ints，
