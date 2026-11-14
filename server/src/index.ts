@@ -702,6 +702,9 @@ function pushExtend(ctx: Ctx) {
     storeNum: 60,
     day: 1,
     crossStatus: 0,
+    // 首充状态：客户端 MainBtnActivityView.isShowChongTip 直接读 shouChongStatus[0].ints，
+    // 空数组会让玩家死亡时抛 TypeError 并中断死亡面板的初始化（按钮点不动）。
+    shouChongStatus: [{ ints: [0], str: '' }, { ints: [0], str: '' }],
     // 外观管理器按 type 分桶，缺桶会让 getWaiGuanInfoByType 返回 null 并在
     // getShowCfgByType 里对 null 取 length 崩掉
     waiGuans: [

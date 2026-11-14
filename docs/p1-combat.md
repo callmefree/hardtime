@@ -158,3 +158,49 @@ sleep 26 && $ADB shell input tap 450 1420     # 进入游戏
 
 ### 已知卡点
 死亡面板上的按钮点不动：`S2C_193` 的「新技能」横幅层留在最上面吞掉了点击（横幅文字「点击任意位置返回并自动装配技能」仍在死亡面板背后可见）。所以目前复活靠 12 秒超时兜底，面板按钮路径（C2S_22）虽然服务端已实现但还没在真机上走通。
+
+## 12. 死亡面板点不动的真因（已修）+ 新技能横幅（补丁 7）
+
+### A. 新技能横幅吞点击 —— 补丁 7
+`MainQuickCellUI.showNewSkill()` 里 `I.instance.showDlg(D.NewSkillDlg,this.newSkillsId)` 弹出的是全屏模态层，弹出后所有点击都被它吃掉（连地图点击都不发包），并且不会自己关。
+
+`tools/repack.py` 新增 `NEWSKILL_ANCHOR`（该调用是唯一弹出点，`count==1` 断言），替换为「弹完 600ms 自动 `closeDlg`」：
+
+```js
+this.waitNewSkill=!1,this.newSkillsId.length>0&&(I.instance.showDlg(D.NewSkillDlg,this.newSkillsId),
+  setTimeout(function(){try{I.instance.closeDlg(D.NewSkillDlg)}catch(e){}},600))
+```
+
+保留 `NEWSKILL_ANI` 的装填动画与 `skillQuickMap` 落盘，但不再长期遮挡 UI。验证：打补丁后世界点击恢复发包（`C2S_14 MoveReq`），横幅文字不再残留。
+
+### B. 死亡面板按钮无效 —— 服务端缺数据
+打掉横幅后按钮仍然点不动，logcat（`adb logcat -s Cocos`）给出真因：
+
+```
+[ERROR] JS: [PAT]dispatch 11 code 0 Cannot read properties of undefined (reading 'ints')
+    at k.isShowChongTip (assets/script/index.js:575:5221)
+    at b.thingDie (613:10086) → V.setPlayerAttr (747:2162)
+```
+
+`MainBtnActivityView.isShowChongTip` 直接读 `playerData.shouChongStatus[0].ints`；而 `ReliveBianQiangDlg.isCheckShouChong()` 还要读 **`[1]`**：
+
+```js
+isCheckShouChong(){ ... t=e(m.playerData.shouChongStatus[0].ints), i=e(m.playerData.shouChongStatus[1].ints) ... }
+```
+
+我们 S2C_4 里 `shouChongStatus` 是 `blankResp` 填的空数组 → 死亡瞬间抛 TypeError，`ReliveBianQiangDlg` 的 `initView/initEvent` 中断，按钮因此从未绑定。
+
+修法：S2C_4 下发 `shouChongStatus: [{ints:[0],str:''},{ints:[0],str:''}]`（两项都要，`ints` 里任一值 != -1 即视为「已处理过首充」，`nodeShouchongTip` 不会显示）。修后死亡瞬间 `index.js:797` 报错计数 = 0，面板正常初始化。
+
+### C. 原地复活要消耗道具
+`ConstantData.txt`：`fuHuoXiaoHao` = `I0020102`（重生十字勋章，ItemData 描述「当你死亡时，可以用来复活」）、`fuHuoXiaoHaoNumber` = 1。面板上「原地复活 (0/1)」就是在提示缺这个道具。已在存档里给了 5 个（bag 0 slot 3）。
+
+### D. 协议侧验证（假客户端，绕开 UI）
+`tools/probe-relive.mjs`（新）：`C2S_1 → C2S_3 → C2S_22{type:0}` uuid=77，输出：
+
+```
+<- S2C_22 ReliveResp uuid=77 code=0 {"id":"pmwfpcy8646b","death":0,"x":50,"y":29,"curHp":"140","maxHp":"140","curMp":"70","maxMp":"70","moveSpeed":100}
+<- S2C_11 AttributeChangeResp {"attrs":[{"key":24,"value":"140"},{"key":25,"value":"70"},{"key":5011,"value":"0"}]}
+```
+
+uuid 正确回显、血蓝回满、`net_dead=0`，说明「面板按钮 → C2S_22」这条链路服务端侧完备；剩下的只是客户端点击时序问题（12 秒超时兜底仍然保留）。

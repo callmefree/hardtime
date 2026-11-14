@@ -43,6 +43,14 @@ SPLIT_ANCHOR = (b'static init(){let t=o.getCdnUrl();this.configDownUrl=t+"remote
 # GuideManager.showGuideView(): the newbie guide overlay swallows every touch.
 # Off by default so automated play-throughs are possible; --guide keeps it.
 GUIDE_ANCHOR = b"showGuideView(e,t=!0){const i=c.getData(v.GuideData2,e);"
+# 补丁 7：「新技能」横幅（NewSkillDlg）是全屏模态，弹出后吞掉所有点击（死亡面板/背包都点不动）。
+# 这里是它唯一的弹出点：MainQuickCellUI.showNewSkill 里 tabIndex==2 分支。改成弹完 0.6s 自动关，
+# 既保留 NEWSKILL_ANI 的装填动画与 skillQuickMap 落盘，又不让它一直挡着 UI。
+NEWSKILL_ANCHOR = (b"this.waitNewSkill=!1,this.newSkillsId.length>0&&"
+                   b"I.instance.showDlg(D.NewSkillDlg,this.newSkillsId)")
+NEWSKILL_REPL = (b"this.waitNewSkill=!1,this.newSkillsId.length>0&&"
+                 b"(I.instance.showDlg(D.NewSkillDlg,this.newSkillsId),"
+                 b"setTimeout(function(){try{I.instance.closeDlg(D.NewSkillDlg)}catch(e){}},600))")
 
 
 def patch_js(data: bytes, ip: str, cdn: str, res_cdn: str, guide: bool = False) -> bytes:
@@ -64,6 +72,9 @@ def patch_js(data: bytes, ip: str, cdn: str, res_cdn: str, guide: bool = False) 
     if out.count(DISPATCH_ANCHOR) != 1:
         raise SystemExit(f"dispatch anchor count = {out.count(DISPATCH_ANCHOR)} (expected 1)")
     out = out.replace(DISPATCH_ANCHOR, DISPATCH_REPL, 1)
+    if out.count(NEWSKILL_ANCHOR) != 1:
+        raise SystemExit(f"newskill anchor count = {out.count(NEWSKILL_ANCHOR)} (expected 1)")
+    out = out.replace(NEWSKILL_ANCHOR, NEWSKILL_REPL, 1)
     if out.count(SPLIT_ANCHOR) != 1:
         raise SystemExit(f"split anchor count = {out.count(SPLIT_ANCHOR)} (expected 1)")
     split_repl = (b'static init(){let t=o.getCdnUrl(),_rb="' + res_cdn.encode() + b'";'
