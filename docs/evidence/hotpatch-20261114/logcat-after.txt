@@ -1,0 +1,997 @@
+--------- beginning of system
+11-15 04:54:45.854   845  1657 I ActivityManager: Force stopping com.yxmxt.hardtime.tt appid=10057 user=0: from pid 8959
+11-15 04:54:45.855   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:45.855   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:45.856   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:45.856   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:45.856   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:45.856   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:45.856   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:45.856   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:45.856   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:45.856   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:45.856   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:45.856   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:45.856   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:45.859   845  1657 I AppsFilter: interaction: PackageSetting{b119929 sh.lilith.dgame/10052} -> PackageSetting{ba7d28 com.yxmxt.hardtime.tt/10057} BLOCKED
+--------- beginning of main
+11-15 04:54:45.888  1186  1186 D CarrierSvcBindHelper: onHandleForceStop: [com.yxmxt.hardtime.tt]
+11-15 04:54:45.893  1186  1186 D CarrierSvcBindHelper: No carrier app for: 0
+11-15 04:54:45.893   845   958 I system_server: AssetManager2(0x72d3885448b8) locale list changing from [] to [zh-Hans-CN]
+11-15 04:54:46.168  8962  8962 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+11-15 04:54:46.175  8962  8962 I AndroidRuntime: Using default boot image
+11-15 04:54:46.175  8962  8962 I AndroidRuntime: Leaving lock profiling enabled
+11-15 04:54:46.180  8962  8962 W app_process: ART APEX data files are untrusted.
+11-15 04:54:46.181  8962  8962 I app_process: Using CollectorTypeCMC GC.
+11-15 04:54:46.287  8962  8962 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so:libcallhost.so
+11-15 04:54:46.310  8962  8962 D nativeloader: Load libicu_jni.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+11-15 04:54:46.310  8962  8962 D app_process: u_setTimeZoneFilesDirectory("/apex/com.android.tzdata/etc/tz/versioned/8/icu") succeeded. 
+11-15 04:54:46.310  8962  8962 D app_process: I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt75l.dat
+11-15 04:54:46.314  8962  8962 D nativeloader: Load libjavacore.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+11-15 04:54:46.317  8962  8962 D nativeloader: Load libopenjdk.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+11-15 04:54:46.321  8962  8962 W app_process: Unexpected CPU variant for x86: x86_64.
+11-15 04:54:46.321  8962  8962 W app_process: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, default
+11-15 04:54:46.326  8962  8962 W nativebridge: Failed to bind-mount /system/etc/cpuinfo.x86_64.txt as /proc/cpuinfo: No such file or directory
+11-15 04:54:46.326  8962  8962 W nativebridge: Failed to bind-mount /system/lib64/x86_64/cpuinfo as /proc/cpuinfo: No such file or directory
+11-15 04:54:46.327  8962  8962 W nativebridge: Cannot create code cache directory ./code_cache: Read-only file system.
+11-15 04:54:46.327  8962  8962 V libnb   : enter native_bridge2_initialize (null) x86_64
+11-15 04:54:46.327  8962  8962 E libnb   : The translator implementation library has not been set.
+11-15 04:54:46.337  8962  8962 E libnb   : get_callbacks native_handle 0xb52e829f40abf061: 1 libnb:/system/lib64/libhoudini.so
+11-15 04:54:46.337  8962  8962 I libnb   : Found /system/lib64/libhoudini.so version 7
+11-15 04:54:46.362  8962  8962 I main    : type=1400 audit(0.0:2856): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=80 scontext=u:r:su:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=1
+11-15 04:54:46.362  8962  8962 I main    : type=1400 audit(0.0:2857): avc:  denied  { open } for  path="/dev/__properties__/u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=80 scontext=u:r:su:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=1
+11-15 04:54:46.362  8962  8962 I main    : type=1400 audit(0.0:2858): avc:  denied  { getattr } for  path="/dev/__properties__/u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=80 scontext=u:r:su:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=1
+11-15 04:54:46.362  8962  8962 I main    : type=1400 audit(0.0:2859): avc:  denied  { map } for  path="/dev/__properties__/u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=80 scontext=u:r:su:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=1
+11-15 04:54:46.362  8962  8962 I main    : type=1400 audit(0.0:2860): avc:  denied  { read } for  name="u:object_r:radio_prop:s0" dev="tmpfs" ino=450 scontext=u:r:su:s0 tcontext=u:object_r:radio_prop:s0 tclass=file permissive=1
+11-15 04:54:46.384  8962  8962 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+11-15 04:54:46.384  8962  8962 D AndroidRuntime: Calling main entry com.android.commands.monkey.Monkey
+11-15 04:54:46.387  8962  8962 D nativeloader: Load /system/lib64/libmonkey_jni.so using ns default for caller /system/framework/monkey.jar in same partition (is_bridged=0): ok
+11-15 04:54:46.389  8962  8962 W Monkey  : args: [-p, com.yxmxt.hardtime.tt, -c, android.intent.category.LAUNCHER, 1]
+11-15 04:54:46.405  8962  8962 W Monkey  :  arg: "-p"
+11-15 04:54:46.405  8962  8962 W Monkey  :  arg: "com.yxmxt.hardtime.tt"
+11-15 04:54:46.405  8962  8962 W Monkey  :  arg: "-c"
+11-15 04:54:46.405  8962  8962 W Monkey  :  arg: "android.intent.category.LAUNCHER"
+11-15 04:54:46.405  8962  8962 W Monkey  :  arg: "1"
+11-15 04:54:46.405  8962  8962 W Monkey  : data="com.yxmxt.hardtime.tt"
+11-15 04:54:46.405  8962  8962 W Monkey  : data="android.intent.category.LAUNCHER"
+11-15 04:54:46.414   845   953 D EventHub: configureBatteryLocked rawBatteryId 1 name battery
+11-15 04:54:46.415   845   953 D EventHub: No input device configuration file found for device 'Monkey touch'.
+11-15 04:54:46.415   845   953 I EventHub: usingClockIoctl=true
+11-15 04:54:46.415   845   953 I EventHub: New device: id=6, fd=456, path='/dev/input/event8', name='Monkey touch', classes=TOUCH | TOUCH_MT | BATTERY, configuration='', keyLayout='', keyCharacterMap='', builtinKeyboard=false, 
+11-15 04:54:46.425   845   953 W InputReader: Input device Monkey touch should be associated with display id: 1 but the corresponding viewport cannot be found
+11-15 04:54:46.427   845   953 I InputReader: Device reconfigured: id=7, name='Monkey touch', size 900x1600, orientation Rotation0, mode DIRECT, display id 0
+11-15 04:54:46.427   845   953 W InputReader: Input device Monkey touch should be associated with display id: 1 but the corresponding viewport cannot be found
+11-15 04:54:46.427   845   953 I InputReader: Device added: id=7, eventHubId=6, name='Monkey touch', descriptor='e1fe28b90f915c7d1febbd52c1ef84b3c4cbed9f',sources=TOUCHSCREEN
+11-15 04:54:46.435   845   953 E WindowManager: Display reconfigured outside of a transition: Display{#0 state=ON size=1600x900 ROTATION_90}
+11-15 04:54:46.444   845  1657 W ActivityManager: registerReceiverWithFeature: no app for null
+11-15 04:54:46.455   845  1657 W ActivityTaskManager: callingPackage for (uid=0, pid=8962) has no WPC
+11-15 04:54:46.459   845  1657 I system_server: AssetManager2(0x72d3885416b8) locale list changing from [] to [zh-Hans-CN]
+11-15 04:54:46.461   845  1657 V GrammaticalInflectionUtils: AttributionSource: android.content.AttributionSource@d1acd520 does not have READ_SYSTEM_GRAMMATICAL_GENDER permission.
+11-15 04:54:46.462   845  1657 W OptProp : Cannot read opt property android.window.PROPERTY_COMPAT_ALLOW_RESIZEABLE_ACTIVITY_OVERRIDES
+11-15 04:54:46.462   845  1657 W OptProp : Cannot read opt property android.window.PROPERTY_COMPAT_ALLOW_MIN_ASPECT_RATIO_OVERRIDE
+11-15 04:54:46.469   845  1657 E CellBroadcastUtils: getDefaultCellBroadcastReceiverPackageName: no package found
+11-15 04:54:46.478   845  1657 D CompatChangeReporter: Compat change id reported: 205907456; UID 10057; state: ENABLED
+11-15 04:54:46.482   845  1657 D CompatChangeReporter: Compat change id reported: 194833441; UID 10057; state: ENABLED
+11-15 04:54:46.482   845  1657 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity} with LAUNCH_MULTIPLE from uid 0 (BAL_ALLOW_ALLOWLISTED_UID) result code=0
+11-15 04:54:46.502  8962  8962 I Monkey  : Events injected: 1
+11-15 04:54:46.585   845   868 V GrammaticalInflectionUtils: AttributionSource: android.content.AttributionSource@d1acd520 does not have READ_SYSTEM_GRAMMATICAL_GENDER permission.
+11-15 04:54:46.585   845   868 W ActivityManager: Slow operation: 98ms so far, now at startProcess: done creating new process record
+11-15 04:54:46.585   845   868 W ActivityManager: Slow operation: 98ms so far, now at startProcess: stepping in to startProcess
+11-15 04:54:46.636   845  1770 V BackupManagerConstants: getKeyValueBackupIntervalMilliseconds(...) returns 14400000
+11-15 04:54:46.636   845  1770 V BackupManagerConstants: getKeyValueBackupFuzzMilliseconds(...) returns 600000
+11-15 04:54:46.636   845  1770 V BackupManagerConstants: getKeyValueBackupRequiredNetworkType(...) returns 1
+11-15 04:54:46.636   845  1770 V BackupManagerConstants: getKeyValueBackupRequireCharging(...) returns true
+11-15 04:54:46.636   845  1770 V KeyValueBackupJob: Scheduling k/v pass in 242 minutes
+11-15 04:54:46.647   845   865 W HWUI    : Image decoding logging dropped!
+11-15 04:54:46.673   845   868 W ActivityManager: Slow operation: 87ms so far, now at startProcess: building args
+11-15 04:54:46.708   845   868 W ActivityManager: Slow operation: 221ms so far, now at startProcess: done starting proc!
+11-15 04:54:46.725  8962  8962 I Monkey  : ## Network stats: elapsed time=157ms (0ms mobile, 0ms wifi, 157ms not connected)
+11-15 04:54:46.725  8962  8962 I app_process: System.exit called, status: 0
+11-15 04:54:46.725  8962  8962 I AndroidRuntime: VM exiting with result code 0.
+11-15 04:54:46.750   845   880 W ActivityManager: Slow operation: 165ms so far, now at startProcess: asking zygote to start proc
+11-15 04:54:46.751   845   880 W ActivityManager: Unknown package:com.google.android.gms
+11-15 04:54:46.751  1095  1293 I ndroid.systemui: AssetManager2(0x72d388557af8) locale list changing from [] to [zh-Hans-CN]
+11-15 04:54:46.751   845   953 I EventHub: Removing device Monkey touch due to epoll hang-up event.
+11-15 04:54:46.751   845   953 I EventHub: Removed device: path=/dev/input/event8 name=Monkey touch id=6 fd=456 classes=TOUCH | TOUCH_MT | BATTERY
+11-15 04:54:46.757   845  1770 D CompatChangeReporter: Compat change id reported: 311402873; UID 1000; state: ENABLED
+11-15 04:54:46.758   845  1770 D CompatChangeReporter: Compat change id reported: 323349338; UID 1000; state: ENABLED
+11-15 04:54:46.767  1095  1258 V WindowManagerShell: Transition requested (#2): android.os.BinderProxy@ea3e847 TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=375 effectiveUid=10057 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity } baseActivity=ComponentInfo{com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity} topActivity=ComponentInfo{com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity} origActivity=null realActivity=ComponentInfo{com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity} numActivities=1 lastActiveTime=31859161 supportsMultiWindow=true resizeMode=2 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@a79b874} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0) topActivityInfo=ActivityInfo{9bf119d com.hd.gamesdk.common.utils_ui.activity.SplashActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=false lastNonFullscreenBounds=Rect(590, 77 - 1011, 859) capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=-9 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false eligibleForLetterboxEducation= false isLetterboxEducationEnabled= false isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityLetterboxAppWidth=-1 topActivityLetterboxAppHeight=-1 isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { freeformCameraCompatMode=inactive}} topActivityMainWindowFrame=null}, pipChange = null, remoteTransition = null, displayChange = null, flags = 0, debugId = 2 }
+11-15 04:54:46.791   658   658 D Zygote  : Forked child process 8976
+11-15 04:54:46.795   845   880 W ActivityManager: Slow operation: 210ms so far, now at startProcess: returned from zygote!
+11-15 04:54:46.795   845   880 W ActivityManager: Slow operation: 210ms so far, now at startProcess: done updating battery stats
+11-15 04:54:46.795   845   880 W ActivityManager: Slow operation: 210ms so far, now at startProcess: building log message
+11-15 04:54:46.795   845   880 I ActivityManager: Start proc 8976:com.yxmxt.hardtime.tt/u0a57 for next-top-activity {com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity}
+11-15 04:54:46.795   845   880 W ActivityManager: Slow operation: 210ms so far, now at startProcess: starting to update pids map
+11-15 04:54:46.795   845   880 W ActivityManager: Slow operation: 210ms so far, now at startProcess: done updating pids map
+11-15 04:54:46.823   845   953 I InputReader: Device removed: id=7, eventHubId=6, name='Monkey touch', descriptor='e1fe28b90f915c7d1febbd52c1ef84b3c4cbed9f', sources=TOUCHSCREEN
+11-15 04:54:46.832   845   953 I EventHub: Removing device '/dev/input/event8' due to inotify event
+11-15 04:54:46.870  1317  1451 W AdBannerWidgetManager: formatCurrentWidgetUIByData: widgetDataIndex = 0, widgetFlipperIndex = 1, preWidgetDataIndex = 2, preWidgetFlipperIndex = 0
+11-15 04:54:46.870  1317  1451 W AdBannerWidgetManager: updateAppWidget: partiallyUpdated = true
+11-15 04:54:46.873   845  1029 D AppWidgetServiceImpl: Trying to notify widget update for package com.mumu.store with widget id: 2
+11-15 04:54:46.894   845   865 E [MUMU]TaskTab: setPresentationRotation 1 for com.yxmxt.hardtime.tt:375
+11-15 04:54:46.894   845   865 E [MUMU]TaskTab: java.lang.Exception
+11-15 04:54:46.894   845   865 E [MUMU]TaskTab: 	at com.android.server.mumu.tab.TaskTab.setPresentationRotation(TaskTab.java:52)
+11-15 04:54:46.894   845   865 E [MUMU]TaskTab: 	at com.android.server.wm.TaskUtils.getTopTaskOnDisplay(TaskUtils.java:638)
+11-15 04:54:46.894   845   865 E [MUMU]TaskTab: 	at com.android.server.wm.TaskUtils.updateTaskTabRotation(TaskUtils.java:1957)
+11-15 04:54:46.894   845   865 E [MUMU]TaskTab: 	at com.android.server.wm.TaskUtils.notifyOpen(TaskUtils.java:222)
+11-15 04:54:46.894   845   865 E [MUMU]TaskTab: 	at com.android.server.wm.WmBridge.notifyOpen(WmBridge.java:496)
+11-15 04:54:46.894   845   865 E [MUMU]TaskTab: 	at com.android.server.mumu.wm.TaskHandler.handleMessage(TaskHandler.java:32)
+11-15 04:54:46.894   845   865 E [MUMU]TaskTab: 	at android.os.Handler.dispatchMessage(Handler.java:109)
+11-15 04:54:46.894   845   865 E [MUMU]TaskTab: 	at android.os.Looper.loopOnce(Looper.java:232)
+11-15 04:54:46.894   845   865 E [MUMU]TaskTab: 	at android.os.Looper.loop(Looper.java:317)
+11-15 04:54:46.894   845   865 E [MUMU]TaskTab: 	at android.os.HandlerThread.run(HandlerThread.java:85)
+11-15 04:54:46.894   845   865 E [MUMU]TaskTab: 	at com.android.server.ServiceThread.run(ServiceThread.java:49)
+11-15 04:54:46.940   845   865 W Looper  : Slow dispatch took 355ms android.fg h=com.android.server.mumu.wm.TaskHandler c=null m=1
+11-15 04:54:46.950  1095  1258 D ShellSplitScreen: logExit: no-op, mLoggerSessionId is null
+11-15 04:54:46.960  8976  8976 W nativebridge: Failed to bind-mount /system/etc/cpuinfo.arm64.txt as /proc/cpuinfo: No such file or directory
+11-15 04:54:46.962  1095  1258 D WindowManagerShell: setLauncherKeepClearAreaHeight: visible=false, height=172
+11-15 04:54:46.969  1095  1294 W HWUI    : Image decoding logging dropped!
+11-15 04:54:46.991   716   716 I BpBinder: onLastStrongRef automatically unlinking death recipients: 
+11-15 04:54:46.992  8976  8976 E Zygote  : pkg name is 0 => com.yxmxt.hardtime.tt, data dir is /data/user/0/com.yxmxt.hardtime.tt
+11-15 04:54:46.994   845   868 W ActivityTaskManager: Activity pause timeout for ActivityRecord{264615974 u0 app.lawnchair/.LawnchairLauncher t2}
+11-15 04:54:47.025   845   868 I AppsFilter: interaction: PackageSetting{b119929 sh.lilith.dgame/10052} -> PackageSetting{237b823 com.yxmxt.hardtime.tt/10057} BLOCKED
+11-15 04:54:47.027  8976  8976 W zygote64: Thread Pool max thread count is 0. Cannot cache binder as linkToDeath cannot be implemented. serviceName: nemuhotd
+11-15 04:54:47.073   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:47.108  8976  8976 I Zygote  : seccomp disabled by setenforce 0
+11-15 04:54:47.136   845  1657 W OptProp : Cannot read opt property android.window.PROPERTY_COMPAT_ALLOW_ORIENTATION_OVERRIDE
+11-15 04:54:47.167  8976  8976 I mxt.hardtime.tt: Using CollectorTypeCMC GC.
+11-15 04:54:47.173  8976  8976 W mxt.hardtime.tt: Unexpected CPU variant for x86: x86_64.
+11-15 04:54:47.173  8976  8976 W mxt.hardtime.tt: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, default
+11-15 04:54:47.187  1095  1258 D WindowManagerShell: onFixedRotationStarted: null, state=PipTransitionState(mState=undefined, mInSwipePipToHomeTransition=false)
+11-15 04:54:47.195  8976  8976 V libnb   : enter native_bridge2_initialize /data/user/0/com.yxmxt.hardtime.tt/code_cache arm64
+11-15 04:54:47.196  8976  8976 E libnb   : The translator implementation library has not been set.
+11-15 04:54:47.262   845   865 I ServiceWatcher: [network] chose new implementation 10012/com.nemu.nlp/.LocationService@2
+11-15 04:54:47.262   845   865 I ServiceWatcher: [fused] chose new implementation 1000/com.android.location.fused/.FusedLocationService@0
+11-15 04:54:47.290   845   865 D GnssJni : Trying IGnss_V2_1::getService()
+11-15 04:54:47.404   484   484 I hwservicemanager: getTransport: Cannot find entry android.hardware.gnss@2.1::IGnss/default in either framework or device VINTF manifest.
+11-15 04:54:47.404   845   865 E HidlServiceManagement: getService: Potential race detected, descriptor: android.hardware.gnss@2.1::IGnss instance: default
+11-15 04:54:47.404   484   484 I hwservicemanager: Since android.hardware.gnss@2.1::IGnss/default is not registered, trying to start it as a lazy HAL (if it's not configured to be a lazy HAL, it may be stuck starting or still starting).
+11-15 04:54:47.419   484  8995 W libc    : Unable to set property "ctl.interface_start" to "android.hardware.gnss@2.1::IGnss/default": PROP_ERROR_HANDLE_CONTROL_MESSAGE (0x20)
+11-15 04:54:47.419   484  8995 I hwservicemanager: Tried to start android.hardware.gnss@2.1::IGnss/default as a lazy service, but was unable to. Usually this happens when a service is not installed, but if the service is intended to be used as a lazy service, then it may be configured incorrectly.
+11-15 04:54:47.445   845   865 D GnssJni : gnssHal 2.1 was null, trying 2.0
+11-15 04:54:47.483   845   865 E HidlServiceManagement: getService: Potential race detected, descriptor: android.hardware.gnss@2.0::IGnss instance: default
+11-15 04:54:47.483   484   484 I hwservicemanager: Notifying android.hardware.gnss@2.0::IGnss/default they have clients: 1
+11-15 04:54:47.498   484   484 I hwservicemanage: type=1400 audit(0.0:2885): avc:  denied  { search } for  name="upperdir" dev="sda8" ino=12 scontext=u:r:hwservicemanager:s0 tcontext=u:object_r:unlabeled:s0 tclass=dir permissive=1
+11-15 04:54:47.520   679   679 I HidlLazyUtils: Process has 1 (of 1 available) client(s) in use after notification android.hardware.gnss@2.0::IGnss/default has clients: 1
+11-15 04:54:47.553  1095  1293 I Choreographer: Skipped 33 frames!  The application may be doing too much work on its main thread.
+11-15 04:54:47.586   845  8883 D CoreBackPreview: Window{cba0c9e u0 Splash Screen com.yxmxt.hardtime.tt}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@61a4e8b, mPriority=0, mIsAnimationCallback=false, mOverrideBehavior=0}
+11-15 04:54:47.646  1095  1324 D gralloc_kona: gralloc_alloc: Creating ashmem region of size 5763072
+11-15 04:54:47.663  1095  1324 D HWUI    : HOOK FAILED! Expected 3 got = 2
+11-15 04:54:47.728  1095  8996 D gralloc_kona: gralloc_alloc: Creating ashmem region of size 5763072
+11-15 04:54:47.674  8976  8976 I mxt.hardtime.tt: type=1400 audit(0.0:2886): avc:  denied  { execmod } for  path="/system/lib64/libhoudini.so" dev="sda6" ino=2825 scontext=u:r:untrusted_app_32:s0:c57,c256,c512,c768 tcontext=u:object_r:system_lib_file:s0 tclass=file permissive=1 app=com.yxmxt.hardtime.tt
+11-15 04:54:47.844  8976  8976 E libnb   : get_callbacks native_handle 0xa85d2deea41f197: 1 libnb:/system/lib64/libhoudini.so
+11-15 04:54:47.846  8976  8976 I libnb   : Found /system/lib64/libhoudini.so version 7
+11-15 04:54:47.962  8976  8976 I mxt.hardtime.tt: type=1400 audit(0.0:2887): avc:  denied  { write } for  name="property_service" dev="tmpfs" ino=655 scontext=u:r:untrusted_app_32:s0:c57,c256,c512,c768 tcontext=u:object_r:property_socket:s0 tclass=sock_file permissive=1 app=com.yxmxt.hardtime.tt
+11-15 04:54:47.962  8976  8976 I mxt.hardtime.tt: type=1400 audit(0.0:2888): avc:  denied  { connectto } for  path="/dev/socket/property_service" scontext=u:r:untrusted_app_32:s0:c57,c256,c512,c768 tcontext=u:r:init:s0 tclass=unix_stream_socket permissive=1 app=com.yxmxt.hardtime.tt
+11-15 04:54:47.970     1     1 I /system/bin/init: type=1107 audit(0.0:2889): uid=0 auid=4294967295 ses=4294967295 subj=u:r:init:s0 msg='avc:  denied  { set } for property=debug.sf.version.release pid=8976 uid=10057 gid=10057 scontext=u:r:untrusted_app_32:s0:c57,c256,c512,c768 tcontext=u:object_r:debug_prop:s0 tclass=property_service permissive=1'
+11-15 04:54:47.998  1095  1680 I HWUI    : Davey! duration=859ms; Flags=1, FrameTimelineVsyncId=6271776, IntendedVsync=31859683058946, Vsync=31860233058924, InputEventId=0, HandleInputStart=31860235454529, AnimationStart=31860235455362, PerformTraversalsStart=31860235501723, DrawStart=31860344388984, FrameDeadline=31859699725612, FrameInterval=31860233799040, FrameStartTime=16666666, SyncQueued=31860361682842, SyncStart=31860384596149, IssueDrawCommandsStart=31860450149975, SwapBuffers=31860514207711, FrameCompleted=31860565646899, DequeueBufferDuration=136580, QueueBufferDuration=22454732, GpuCompleted=31860514207711, SwapBuffersCompleted=31860565646899, DisplayPresentTime=0, CommandSubmissionCompleted=31860514207711, 
+11-15 04:54:48.048  1071  1071 W SplitSelectStateCtor: Missing session instanceIds
+11-15 04:54:48.048  1071  1071 D StatsLog: LAUNCHER_SPLIT_SELECTION_EXIT_INTERRUPTED
+11-15 04:54:48.254  8976  8976 I houdini : [8976] Houdini now in android app mode
+11-15 04:54:48.256  1095  3714 V WindowManagerShell: onTransitionReady(transaction=3629247365333)
+11-15 04:54:48.260  8976  8976 I houdini : [8976] Intel Bridge Technology for NetEase Mumu only, Copyright(C) Intel Corp. 2012-now.
+11-15 04:54:48.260  8976  8976 I houdini : [8976] Use permitted only under a valid commercial software license agreement - all other rights reserved.
+11-15 04:54:48.260  8976  8976 I houdini : [8976] Initialize library(version: 15.0.0.Netease_com3.0 RELEASE)... successfully.
+11-15 04:54:48.261  8976  8976 W HP      : x_initialize private_dir:/data/user/0/com.yxmxt.hardtime.tt/code_cache instruction_set:arm64 getMethodShorty:0x72d217170700 ret:1
+11-15 04:54:48.269  1095  1258 V WindowManagerShell: onTransitionReady (#2) android.os.BinderProxy@ea3e847: {id=2 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[
+11-15 04:54:48.269  1095  1258 V WindowManagerShell:         {m=OPEN f=NONE leash=Surface(name=Task=375)/@0xc30d640 sb=Rect(0, 0 - 1600, 900) eb=Rect(0, 0 - 1600, 900) epz=Point(1600, 900) d=0 endFixedRotation=0 taskParent=-1},
+11-15 04:54:48.269  1095  1258 V WindowManagerShell:         {m=TO_BACK f=SHOW_WALLPAPER leash=Surface(name=Task=1)/@0x792e979 sb=Rect(0, 0 - 1600, 900) eb=Rect(0, 0 - 1600, 900) epz=Point(1600, 900) d=0 taskParent=-1}
+11-15 04:54:48.269  1095  1258 V WindowManagerShell:     ]}
+11-15 04:54:48.271   845  8883 W UserManagerService: Requested status bar icon for non-badged user 0
+11-15 04:54:48.378  1095  1258 V WindowManagerShell: Playing animation for (#2) android.os.BinderProxy@ea3e847@0
+11-15 04:54:48.427  1095  1258 V ShellRecents: RecentsTransitionHandler.startAnimation: no controller found
+11-15 04:54:48.432  1095  1258 V WindowManagerShell: Transition doesn't have explicit remote, search filters for match for {id=2 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{m=OPEN f=NONE leash=Surface(name=Task=375)/@0xc30d640 sb=Rect(0, 0 - 1600, 900) eb=Rect(0, 0 - 1600, 900) epz=Point(1600, 900) d=0 endFixedRotation=0 taskParent=-1},{m=TO_BACK f=SHOW_WALLPAPER leash=Surface(name=Task=1)/@0x792e979 sb=Rect(0, 0 - 1600, 900) eb=Rect(0, 0 - 1600, 900) epz=Point(1600, 900) d=0 taskParent=-1}]}
+11-15 04:54:48.439   845   865 D GnssJni : Link to death notification successful
+11-15 04:54:48.443  1095  1258 V WindowManagerShell:  Checking filter Pair{{types=[] flags=0x0] notFlags=0x100 checks=[{atype=home independent=true modes=[OPEN,TO_FRONT] flags=NONE mustBeTask=false order=TOP topActivity=ComponentInfo{app.lawnchair/app.lawnchair.LawnchairLauncher} launchCookie=null windowingMode=undefined},{atype=standard independent=true modes=[CLOSE,TO_BACK] flags=NONE mustBeTask=false order=ANY topActivity=null launchCookie=null windowingMode=undefined},{NOT atype=undefined independent=true modes=[] flags=NONE mustBeTask=true order=ANY topActivity=null launchCookie=null windowingMode=undefined}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@56d166c, appThread = android.app.IApplicationThread$Stub$Proxy@fcfa435, debugName = QuickstepLaunchHome }}
+11-15 04:54:48.443  1095  1258 V WindowManagerShell:  Delegate animation for (#2) to null
+11-15 04:54:48.443  1095  1258 V WindowManagerShell: start default transition animation, info = {id=2 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{m=OPEN f=NONE leash=Surface(name=Task=375)/@0xc30d640 sb=Rect(0, 0 - 1600, 900) eb=Rect(0, 0 - 1600, 900) epz=Point(1600, 900) d=0 endFixedRotation=0 taskParent=-1},{m=TO_BACK f=SHOW_WALLPAPER leash=Surface(name=Task=1)/@0x792e979 sb=Rect(0, 0 - 1600, 900) eb=Rect(0, 0 - 1600, 900) epz=Point(1600, 900) d=0 taskParent=-1}]}
+11-15 04:54:48.444  8976  8976 E mxt.hardtime.tt: Not starting debugger since process cannot load the jdwp agent.
+11-15 04:54:48.477  1095  1258 V WindowManagerShell: loadAnimation: anim=android.view.animation.AnimationSet@f4b2d58 animAttr=0x13 type=OPEN isEntrance=false
+11-15 04:54:48.497  8976  8976 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+11-15 04:54:48.504  1317  1317 W WidgetOperateReceiver: onReceive: intent = Intent { act=com.mumu.LAUNCHER_LIFECYCLE flg=0x30 pkg=com.mumu.store cmp=com.mumu.store/.widget.receiver.WidgetOperateReceiver (has extras) } action = com.mumu.LAUNCHER_LIFECYCLE
+11-15 04:54:48.505  1317  1317 W WidgetOperateReceiver: onLauncherLifecycle: launcherLifecycle = ON_PAUSE
+11-15 04:54:48.564  1317  1317 W WidgetManager: updateLauncherLifecycle: launcherLifecycleName = ON_PAUSE
+11-15 04:54:48.574   845   865 D GnssCallbackJni: gnssSetCapabilitesCb: 64u
+11-15 04:54:48.574  1095  1258 V WindowManagerShell: loadAnimation: anim=android.view.animation.AnimationSet@5f1c704 animAttr=0x12 type=OPEN isEntrance=true
+11-15 04:54:48.575  1095  1258 V WindowManagerShell:  animated by com.android.wm.shell.transition.DefaultTransitionHandler@3ad24ed
+11-15 04:54:48.580   845   865 I GnssManager: gnss capabilities changed to [ACCUMULATED_DELTA_RANGE(unknown)]
+11-15 04:54:48.640   845   865 D GnssCallbackJni: gnssNameCb: name=Nemu GPS
+11-15 04:54:48.647   845   865 D GnssCallbackJni: gnssSetSystemInfoCb: yearOfHw=2020
+11-15 04:54:48.647   845   865 I GnssLocationProviderJni: Unable to initialize IGnssPsds interface.
+11-15 04:54:48.651   845   865 I GnssLocationProviderJni: Unable to initialize IGnssGeofencing interface.
+11-15 04:54:48.652   845   865 I GnssLocationProviderJni: Unable to initialize IAGnssRil interface.
+11-15 04:54:48.652   845   865 I GnssLocationProviderJni: Unable to initialize IGnssVisibilityControl interface.
+11-15 04:54:48.652   845   865 I GnssLocationProviderJni: Unable to initialize IGnssMeasurementCorrections interface.
+11-15 04:54:48.667   845   865 I GnssManager: gnss hal initialized
+11-15 04:54:48.667   845   865 I GnssManager: gnss hal started
+11-15 04:54:48.667   845   865 E GnssLocationProviderJni: android_location_gnss_hal_GnssNative_start_antenna_info_listening: IGnssAntennaInfo interface not available.
+11-15 04:54:48.696  1095  1258 V WindowManagerShell: Transition animation finished (aborted=false), notifying core (#2) android.os.BinderProxy@ea3e847@0
+11-15 04:54:48.719   845   865 E LocationManagerService: no geocoder provider found
+11-15 04:54:48.746   693   693 I android.hardware.power-service.example: Power isModeSupported: 17
+11-15 04:54:48.747   845   865 E ActivityRecognitionHardware: activity_recognition HAL is deprecated. class_init is effectively a no-op
+11-15 04:54:48.748   845   865 E ActivityRecognitionHardware: activity_recognition HAL is deprecated. is_supported is effectively a no-op
+11-15 04:54:48.749   845   865 E LocationManagerService: unable to bind ActivityRecognitionProxy
+11-15 04:54:48.751   845   865 E LocationManagerService: unable to bind to GeofenceProxy
+11-15 04:54:48.761   845   865 W Looper  : Slow dispatch took 1821ms android.fg h=com.android.server.mumu.wm.TaskHandler c=com.android.server.wm.TaskUtils$$ExternalSyntheticLambda6@41dd12d m=0
+11-15 04:54:48.779  1095  1258 V WindowManagerShell: Track 0 became idle
+11-15 04:54:48.779  1095  1258 V WindowManagerShell: All active transition animations finished
+11-15 04:54:48.781  1095  1258 V WindowManagerShell: Transition requested (#3): android.os.BinderProxy@f464f70 TransitionRequestInfo { type = CHANGE, triggerTask = null, pipChange = null, remoteTransition = null, displayChange = DisplayChange { displayId = 0, startAbsBounds = null, endAbsBounds = null, startRotation = 1, endRotation = 0, physicalDisplayChanged = false }, flags = 0, debugId = 3 }
+11-15 04:54:48.789   845  1487 W UserManagerService: Requested status bar icon for non-badged user 0
+11-15 04:54:48.793  1095  1258 D WindowManagerShell: PipTaskOrganizer: Skip onMovementBoundsChanged on rotation change InSwipePipToHomeTransition=false mWaitForFixedRotation=true getTransitionState=0
+11-15 04:54:48.794   845  1657 W ActivityManager: Slow operation: 51ms so far, now at attachApplicationLocked: immediately before bindApplication
+11-15 04:54:48.794   845  1487 W UserManagerService: Requested status bar icon for non-badged user 0
+11-15 04:54:48.795  1071  1071 D VRI[LawnchairLauncher]: visibilityChanged oldVisibility=true newVisibility=false
+11-15 04:54:48.796   845   868 I ActivityTaskManager: Config changes=20000480 {1.0 460mcc?mnc [zh_CN_#Hans] ldltr sw600dp w600dp h1067dp 240dpi lrg long port finger -keyb/v/v dpad/v winConfig={ mBounds=Rect(0, 0 - 900, 1600) mAppBounds=Rect(0, 0 - 900, 1600) mMaxBounds=Rect(0, 0 - 900, 1600) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_0} s.15 fontWeightAdjustment=0}
+11-15 04:54:48.797   845   895 D BrightnessThermalClamper: Thermal status observer already started
+11-15 04:54:48.797   845   868 D CompatChangeReporter: Compat change id reported: 151861875; UID 1000; state: ENABLED
+11-15 04:54:48.797   845   868 D CompatChangeReporter: Compat change id reported: 151861875; UID 10011; state: ENABLED
+11-15 04:54:48.797   845   868 D CompatChangeReporter: Compat change id reported: 151861875; UID 10043; state: ENABLED
+11-15 04:54:48.798   845   868 D CompatChangeReporter: Compat change id reported: 151861875; UID 10040; state: ENABLED
+11-15 04:54:48.798   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:48.798   845   868 D CompatChangeReporter: Compat change id reported: 151861875; UID 10045; state: ENABLED
+11-15 04:54:48.798   845   868 D CompatChangeReporter: Compat change id reported: 151861875; UID 10008; state: ENABLED
+11-15 04:54:48.798   845   868 D CompatChangeReporter: Compat change id reported: 151861875; UID 1001; state: ENABLED
+11-15 04:54:48.798   845   868 D CompatChangeReporter: Compat change id reported: 151861875; UID 1073; state: ENABLED
+11-15 04:54:48.799   845   868 D CompatChangeReporter: Compat change id reported: 151861875; UID 10032; state: ENABLED
+11-15 04:54:48.799   845   868 I WindowManager: Override config changes=20000480 {1.0 460mcc?mnc [zh_CN_#Hans] ldltr sw600dp w600dp h1067dp 240dpi lrg long port finger -keyb/v/v dpad/v winConfig={ mBounds=Rect(0, 0 - 900, 1600) mAppBounds=Rect(0, 0 - 900, 1600) mMaxBounds=Rect(0, 0 - 900, 1600) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_0} s.15 fontWeightAdjustment=0} for displayId=0
+11-15 04:54:48.802   845   845 W WindowTokenClientController: Can't find attached WindowTokenClient for android.window.WindowTokenClient@73d77df
+11-15 04:54:48.802   716   716 I BpBinder: onLastStrongRef automatically unlinking death recipients: 
+11-15 04:54:48.803   845   868 D CompatChangeReporter: Compat change id reported: 151861875; UID 10016; state: ENABLED
+11-15 04:54:48.813  1095  1258 D WindowManagerShell: onFixedRotationFinished: null, state=PipTransitionState(mState=undefined, mInSwipePipToHomeTransition=false)
+11-15 04:54:48.815  1095  1258 I ndroid.systemui: AssetManager2(0x72d388559d58) locale list changing from [] to [zh-Hans-CN]
+11-15 04:54:48.824  1095  1258 I ndroid.systemui: AssetManager2(0x72d3885416b8) locale list changing from [] to [zh-Hans-CN]
+11-15 04:54:48.826  1095  1258 V ShellDragAndDrop: Display changed: 0
+11-15 04:54:48.884  1095  1258 D ShellSplitScreen: onTaskInfoChanged: taskId=4 taskAct=null stageId=MAIN
+11-15 04:54:48.891  1567  1567 I od.sogou.chuizi: AssetManager2(0x72d38853ced8) locale list changing from [] to [zh-Hans-CN]
+11-15 04:54:48.905  1095  1127 V WindowManagerShell: onTransitionReady(transaction=3629247365343)
+11-15 04:54:48.909   845  1657 W ActivityManager: Slow operation: 167ms so far, now at attachApplicationLocked: immediately after bindApplication
+11-15 04:54:48.910  1095  1258 V WindowManagerShell: onTransitionReady (#3) android.os.BinderProxy@f464f70: {id=3 t=CHANGE f=0x0 trk=0 r=[0@Point(0, 0)] c=[
+11-15 04:54:48.910  1095  1258 V WindowManagerShell:         {m=CHANGE f=NONE p=WCT{android.window.IWindowContainerToken$Stub$Proxy@8109c88} leash=Surface(name=Task=375)/@0x818f29c sb=Rect(0, 0 - 1600, 900) eb=Rect(0, 0 - 900, 1600) epz=Point(900, 1600) d=0 r=1->0:-1 taskParent=-1},
+11-15 04:54:48.910  1095  1258 V WindowManagerShell:         {m=CHANGE f=FLAG_IS_TASK_DISPLAY_AREA p=WCT{android.window.IWindowContainerToken$Stub$Proxy@7f44621} leash=Surface(name=DefaultTaskDisplayArea)/@0xd3304a5 sb=Rect(0, 0 - 1600, 900) eb=Rect(0, 0 - 900, 1600) epz=Point(900, 1600) d=0 r=1->0:-1},
+11-15 04:54:48.910  1095  1258 V WindowManagerShell:         {m=CHANGE f=IS_DISPLAY leash=Surface(name=WindowedMagnification:0:31)/@0x6c1707a sb=Rect(0, 0 - 1600, 900) eb=Rect(0, 0 - 900, 1600) epz=Point(900, 1600) d=0 r=1->0:3}
+11-15 04:54:48.910  1095  1258 V WindowManagerShell:     ]}
+11-15 04:54:48.910   845  1657 W ActivityManager: Slow operation: 167ms so far, now at attachApplicationLocked: after updateLruProcessLocked
+11-15 04:54:48.911  1095  1258 V WindowManagerShell: Playing animation for (#3) android.os.BinderProxy@f464f70@0
+11-15 04:54:48.923   845   868 I InputManager-JNI: Viewport [0] to add: local:4619827820427265280, isActive: true
+11-15 04:54:48.949  1095  1258 W WindowManagerShell: PipTransition: startAnimation() should start with clear fixed rotation state
+11-15 04:54:48.946  2644  2644 I adbd    : type=1400 audit(0.0:2890): avc:  denied  { read } for  path="socket:[48978]" dev="sockfs" ino=48978 scontext=u:r:su:s0 tcontext=u:r:su:s0 tclass=tcp_socket permissive=1
+11-15 04:54:48.962   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:48.994  1095  1258 V ShellRecents: RecentsTransitionHandler.startAnimation: no controller found
+11-15 04:54:49.053  1095  1258 V WindowManagerShell: start default transition animation, info = {id=3 t=CHANGE f=0x0 trk=0 r=[0@Point(0, 0)] c=[{m=CHANGE f=NONE p=WCT{android.window.IWindowContainerToken$Stub$Proxy@8109c88} leash=Surface(name=Task=375)/@0x818f29c sb=Rect(0, 0 - 1600, 900) eb=Rect(0, 0 - 900, 1600) epz=Point(900, 1600) d=0 r=1->0:-1 taskParent=-1},{m=CHANGE f=FLAG_IS_TASK_DISPLAY_AREA p=WCT{android.window.IWindowContainerToken$Stub$Proxy@7f44621} leash=Surface(name=DefaultTaskDisplayArea)/@0xd3304a5 sb=Rect(0, 0 - 1600, 900) eb=Rect(0, 0 - 900, 1600) epz=Point(900, 1600) d=0 r=1->0:-1},{m=CHANGE f=IS_DISPLAY leash=Surface(name=WindowedMagnification:0:31)/@0x6c1707a sb=Rect(0, 0 - 1600, 900) eb=Rect(0, 0 - 900, 1600) epz=Point(900, 1600) d=0 r=1->0:3}]}
+11-15 04:54:49.056  1095  1258 V WindowManagerShell: Display is changing, resolve the animation hint.
+11-15 04:54:49.058  1095  1258 V WindowManagerShell:   display requests explicit seamless
+11-15 04:54:49.102   845  1657 W ActivityManager: Slow operation: 305ms so far, now at attachApplicationLocked: after updateOomAdjLocked
+11-15 04:54:49.164  1095  1258 V WindowManagerShell: Transition animation finished (aborted=false), notifying core (#3) android.os.BinderProxy@f464f70@0
+11-15 04:54:49.226  2644  2644 I adbd    : type=1400 audit(0.0:2891): avc:  denied  { write } for  path="socket:[48978]" dev="sockfs" ino=48978 scontext=u:r:su:s0 tcontext=u:r:su:s0 tclass=tcp_socket permissive=1
+11-15 04:54:49.263   845   866 W Looper  : Slow dispatch took 350ms android.ui h=com.android.server.am.ActivityManagerService$UiHandler c=com.android.server.am.UidObserverController$$ExternalSyntheticLambda0@b89ee6b m=0
+11-15 04:54:49.262  9007  9007 I sh      : type=1400 audit(0.0:2892): avc:  denied  { write search } for  name="tmp" dev="sdc3" ino=3932162 scontext=u:r:su:s0 tcontext=u:object_r:shell_data_file:s0 tclass=dir permissive=1
+11-15 04:54:49.262  9007  9007 I sh      : type=1400 audit(0.0:2893): avc:  denied  { getattr } for  path="/data/local/tmp" dev="sdc3" ino=3932162 scontext=u:r:su:s0 tcontext=u:object_r:shell_data_file:s0 tclass=dir permissive=1
+11-15 04:54:49.262  9007  9007 I sh      : type=1400 audit(0.0:2894): avc:  denied  { getattr } for  path="/system/bin/logcat" dev="overlay" ino=309 scontext=u:r:su:s0 tcontext=u:object_r:logcat_exec:s0 tclass=file permissive=1
+11-15 04:54:49.276   845   953 I InputReader: Reconfiguring input devices, changes=DISPLAY_INFO
+11-15 04:54:49.282   845   953 W InputReader: Input device Xiaomi integration should be associated with display id: 1794 but the corresponding viewport cannot be found
+11-15 04:54:49.317  1095  1258 V WindowManagerShell: Track 0 became idle
+11-15 04:54:49.317  1095  1258 V WindowManagerShell: All active transition animations finished
+11-15 04:54:49.317  1095  1258 V WindowManagerShell:  animated by com.android.wm.shell.transition.DefaultTransitionHandler@3ad24ed
+11-15 04:54:49.317   845   865 E ActivityManager: Sending non-protected broadcast nemu.intent.action.NEW_TASK from system 845:system/1000 pkg android
+11-15 04:54:49.317   845   865 E ActivityManager: java.lang.Throwable
+11-15 04:54:49.317   845   865 E ActivityManager: 	at com.android.server.am.BroadcastController.checkBroadcastFromSystem(BroadcastController.java:2118)
+11-15 04:54:49.317   845   865 E ActivityManager: 	at com.android.server.am.BroadcastController.broadcastIntentLockedTraced(BroadcastController.java:1635)
+11-15 04:54:49.317   845   865 E ActivityManager: 	at com.android.server.am.BroadcastController.broadcastIntentLocked(BroadcastController.java:807)
+11-15 04:54:49.317   845   865 E ActivityManager: 	at com.android.server.am.BroadcastController.broadcastIntentWithFeature(BroadcastController.java:740)
+11-15 04:54:49.317   845   865 E ActivityManager: 	at com.android.server.am.ActivityManagerService.broadcastIntentWithFeature(ActivityManagerService.java:14410)
+11-15 04:54:49.317   845   865 E ActivityManager: 	at android.app.ContextImpl.sendBroadcastAsUser(ContextImpl.java:1509)
+11-15 04:54:49.317   845   865 E ActivityManager: 	at android.content.ContextWrapper.sendBroadcastAsUser(ContextWrapper.java:603)
+11-15 04:54:49.317   845   865 E ActivityManager: 	at com.android.server.wm.TaskUtils.$r8$lambda$JRBio5N1z1PXvDB9E_DBrd2vjYw(TaskUtils.java:2179)
+11-15 04:54:49.317   845   865 E ActivityManager: 	at com.android.server.wm.TaskUtils$$ExternalSyntheticLambda2.run(R8$$SyntheticClass:0)
+11-15 04:54:49.317   845   865 E ActivityManager: 	at android.os.Handler.handleCallback(Handler.java:991)
+11-15 04:54:49.317   845   865 E ActivityManager: 	at android.os.Handler.dispatchMessage(Handler.java:102)
+11-15 04:54:49.317   845   865 E ActivityManager: 	at android.os.Looper.loopOnce(Looper.java:232)
+11-15 04:54:49.317   845   865 E ActivityManager: 	at android.os.Looper.loop(Looper.java:317)
+11-15 04:54:49.317   845   865 E ActivityManager: 	at android.os.HandlerThread.run(HandlerThread.java:85)
+11-15 04:54:49.317   845   865 E ActivityManager: 	at com.android.server.ServiceThread.run(ServiceThread.java:49)
+11-15 04:54:49.318  1095  1258 V WindowManagerShell: Track 0 became idle
+11-15 04:54:49.318  1095  1258 V WindowManagerShell: All active transition animations finished
+11-15 04:54:49.321   845   865 W Looper  : Slow delivery took 1822ms android.fg h=com.android.server.mumu.wm.TaskHandler c=com.android.server.wm.TaskUtils$$ExternalSyntheticLambda2@4df4d86 m=0
+11-15 04:54:49.321   845   865 W Looper  : Slow dispatch took 560ms android.fg h=com.android.server.mumu.wm.TaskHandler c=com.android.server.wm.TaskUtils$$ExternalSyntheticLambda2@4df4d86 m=0
+11-15 04:54:49.357  1095  1095 I NoBackGesture: Config changed: newConfig={1.0 460mcc?mnc [zh_CN_#Hans] ldltr sw600dp w600dp h1067dp 240dpi lrg long port finger -keyb/v/v dpad/v winConfig={ mBounds=Rect(0, 0 - 900, 1600) mAppBounds=Rect(0, 0 - 900, 1600) mMaxBounds=Rect(0, 0 - 900, 1600) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_0} s.28 fontWeightAdjustment=0} lastReportedConfig={1.0 460mcc?mnc [zh_CN_#Hans] ldltr sw600dp w1067dp h600dp 240dpi lrg long land finger -keyb/v/v dpad/v winConfig={ mBounds=Rect(0, 0 - 1600, 900) mAppBounds=Rect(0, 0 - 1600, 900) mMaxBounds=Rect(0, 0 - 1600, 900) mDisplayRotation=ROTATION_90 mWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_90} s.12 fontWeightAdjustment=0}
+11-15 04:54:49.358  1095  1095 I NoBackGesture: NavbarController: newConfig={1.0 460mcc?mnc [zh_CN_#Hans] ldltr sw600dp w600dp h1067dp 240dpi lrg long port finger -keyb/v/v dpad/v winConfig={ mBounds=Rect(0, 0 - 900, 1600) mAppBounds=Rect(0, 0 - 900, 1600) mMaxBounds=Rect(0, 0 - 900, 1600) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_0} s.28 fontWeightAdjustment=0} mTaskbarDelegate initialized=false willApplyConfigToNavbars=false navBarCount=0
+11-15 04:54:49.444  8976  8976 D ApplicationLoaders: Returning zygote-cached class loader: /system/framework/org.apache.http.legacy.jar
+11-15 04:54:49.470  1570  1607 I NemuSysOpt: pressure relief 6
+11-15 04:54:49.483   845   865 V GrammaticalInflectionUtils: AttributionSource: android.content.AttributionSource@84e2c12d does not have READ_SYSTEM_GRAMMATICAL_GENDER permission.
+11-15 04:54:49.486   845   845 W Looper  : Slow dispatch took 133ms main h=android.os.Handler c=android.hardware.display.DisplayManagerGlobal$DisplayListenerDelegate$$ExternalSyntheticLambda0@91c875e m=0
+11-15 04:54:49.516   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:49.542   845   865 W ActivityManager: Slow operation: 61ms so far, now at startProcess: done starting proc!
+11-15 04:54:49.542   845   880 W ActivityManager: Unknown package:com.google.android.gms
+11-15 04:54:49.590   845   845 W Looper  : Slow delivery took 204ms main h=com.android.server.power.Notifier$NotifierHandler c=null m=7
+11-15 04:54:49.623   845   845 I system_server: AssetManager2(0x72d3885461b8) locale list changing from [] to [zh-Hans-CN]
+11-15 04:54:49.629   845   845 W Looper  : Drained
+11-15 04:54:49.631   845   865 W Looper  : Slow dispatch took 299ms android.fg h=android.os.Handler c=com.android.server.servicewatcher.ServiceWatcherImpl$$ExternalSyntheticLambda0@1dc2436 m=0
+11-15 04:54:49.642   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:49.659   845   865 V WindowManager: Sent Transition (#2) createdAt=11-15 04:54:46.463 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=375 effectiveUid=10057 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity } baseActivity=ComponentInfo{com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity} topActivity=ComponentInfo{com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity} origActivity=null realActivity=ComponentInfo{com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity} numActivities=1 lastActiveTime=31859161 supportsMultiWindow=true resizeMode=2 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{e671ca7 Task{fba15c1 #375 type=standard A=10057:com.yxmxt.hardtime.tt}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0) topActivityInfo=ActivityInfo{7dd1a45 com.hd.gamesdk.common.utils_ui.activity.SplashActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=false lastNonFullscreenBounds=Rect(590, 77 - 1011, 859) capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=-9 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false eligibleForLetterboxEducation= false isLetterboxEducationEnabled= false isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityLetterboxAppWidth=-1 topActivityLetterboxAppHeight=-1 isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { freeformCameraCompatMode=inactive}} topActivityMainWindowFrame=null}, pipChange = null, remoteTransition = null, displayChange = null, flags = 0, debugId = 2 }
+11-15 04:54:49.659   845   865 V WindowManager:     startWCT=WindowContainerTransaction { changes= {} hops= [] errorCallbackToken=null taskFragmentOrganizer=null }
+11-15 04:54:49.660   845   865 V WindowManager:     info={id=2 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[
+11-15 04:54:49.660   845   865 V WindowManager:         {WCT{RemoteToken{e671ca7 Task{fba15c1 #375 type=standard A=10057:com.yxmxt.hardtime.tt}}} m=OPEN f=NONE leash=Surface(name=Task=375)/@0x2dabebd sb=Rect(0, 0 - 1600, 900) eb=Rect(0, 0 - 1600, 900) epz=Point(1600, 900) d=0 endFixedRotation=0 taskParent=-1},
+11-15 04:54:49.660   845   865 V WindowManager:         {WCT{RemoteToken{14467d3 Task{5be6c44 #1 type=home}}} m=TO_BACK f=SHOW_WALLPAPER leash=Surface(name=Task=1)/@0x6716614 sb=Rect(0, 0 - 1600, 900) eb=Rect(0, 0 - 1600, 900) epz=Point(1600, 900) d=0 taskParent=-1}
+11-15 04:54:49.660   845   865 V WindowManager:     ]}
+11-15 04:54:49.672  1167  1242 I rkstack.process: AssetManager2(0x72d388536498) locale list changing from [] to [zh-Hans-CN]
+11-15 04:54:49.769  1071  1071 I app.lawnchair: AssetManager2(0x72d3885338d8) locale list changing from [] to [zh-Hans-CN]
+11-15 04:54:49.770   658   658 D Zygote  : Forked child process 9011
+11-15 04:54:49.775   845   880 W ActivityManager: Slow operation: 283ms so far, now at startProcess: returned from zygote!
+11-15 04:54:49.776   845   880 W ActivityManager: Slow operation: 283ms so far, now at startProcess: done updating battery stats
+11-15 04:54:49.776   845   880 W ActivityManager: Slow operation: 284ms so far, now at startProcess: building log message
+11-15 04:54:49.776   845   880 I ActivityManager: Start proc 9011:com.nemu.nlp/u0a12 for service {com.nemu.nlp/com.nemu.nlp.LocationService}
+11-15 04:54:49.776   845   880 W ActivityManager: Slow operation: 284ms so far, now at startProcess: starting to update pids map
+11-15 04:54:49.776   845   880 W ActivityManager: Slow operation: 284ms so far, now at startProcess: done updating pids map
+11-15 04:54:49.820  1071  1071 D b/254119092: TaskbarManager#mComponentCallbacks.onConfigurationChanged: {1.0 460mcc?mnc [zh_CN_#Hans] ldltr sw600dp w600dp h1067dp 240dpi lrg long port finger -keyb/v/v dpad/v winConfig={ mBounds=Rect(0, 0 - 900, 1600) mAppBounds=Rect(0, 0 - 900, 1600) mMaxBounds=Rect(0, 0 - 900, 1600) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_0} s.15 fontWeightAdjustment=0}
+11-15 04:54:49.820  1071  1071 D b/254119092: mActivity and mWindowContext agree taskbarIsPresent=false
+11-15 04:54:49.821  1071  1071 D b/254119092: ComponentCallbacks#onConfigurationChanged() configDiff={CONFIG_DENSITY}
+11-15 04:54:49.821  1071  1071 D b/254119092: mActivity and mWindowContext agree taskbarIsPresent=false
+11-15 04:54:49.821   845   845 D nativeloader: Configuring clns-shared-18 for other apk /system/framework/com.android.location.provider.jar. target_sdk_version=35, uses_libraries=ALL, library_path=/system/priv-app/FusedLocation/lib/x86_64:/system/priv-app/FusedLocation/FusedLocation.apk!/lib/x86_64:/system/lib64:/system/product/lib64:/vendor/lib64:/vendor/lib64/hw, permitted_path=/data:/mnt/expand:/data/user_de/0/com.android.location.fused:/system/priv-app/FusedLocation:/system/lib64:/system/product/lib64:/vendor/lib64:/vendor/lib64/hw
+11-15 04:54:49.821  1071  1071 D b/254119092: destroyTaskbarForDisplay: null displayId=0
+11-15 04:54:49.821  1071  1071 D b/254119092: mActivity and mWindowContext agree taskbarIsPresent=false
+11-15 04:54:49.822  1071  1071 D b/254119092: recreateTaskbar: isTaskbarEnabled=false [dp != null (i.e. mUserUnlocked)]=true FLAG_HIDE_NAVBAR_WINDOW=false dp.isTaskbarPresent=false
+11-15 04:54:49.822  1071  1071 D b/254119092: mActivity and mWindowContext agree taskbarIsPresent=false
+11-15 04:54:49.843  1071  1071 D b/254119092: DisplayController#onConfigurationChanged: {1.0 460mcc?mnc [zh_CN_#Hans] ldltr sw600dp w600dp h1067dp 240dpi lrg long port finger -keyb/v/v dpad/v winConfig={ mBounds=Rect(0, 0 - 900, 1600) mAppBounds=Rect(0, 0 - 900, 1600) mMaxBounds=Rect(0, 0 - 900, 1600) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_0} s.15 fontWeightAdjustment=0}
+11-15 04:54:49.845  9011  9011 E Zygote  : pkg name is 0 => com.nemu.nlp, data dir is /data/user/0/com.nemu.nlp
+11-15 04:54:49.878  9011  9011 W zygote64: Thread Pool max thread count is 0. Cannot cache binder as linkToDeath cannot be implemented. serviceName: nemuhotd
+11-15 04:54:49.980  9011  9011 I Zygote  : seccomp disabled by setenforce 0
+11-15 04:54:49.994  1071  1071 I Choreographer: Skipped 63 frames!  The application may be doing too much work on its main thread.
+11-15 04:54:49.995   845   845 D nativeloader: Configuring clns-shared-19 for other apk /system/priv-app/FusedLocation/FusedLocation.apk. target_sdk_version=35, uses_libraries=, library_path=/system/priv-app/FusedLocation/lib/x86_64:/system/priv-app/FusedLocation/FusedLocation.apk!/lib/x86_64:/system/lib64:/system/product/lib64:/vendor/lib64:/vendor/lib64/hw, permitted_path=/data:/mnt/expand:/data/user_de/0/com.android.location.fused:/system/priv-app/FusedLocation:/system/lib64:/system/product/lib64:/vendor/lib64:/vendor/lib64/hw
+11-15 04:54:49.996  8976  8976 D nativeloader: Configuring clns-7 for other apk /data/app/~~UyaEA1myQdcr958DPzOKUA==/com.yxmxt.hardtime.tt-8XS_nBw9E8tilwZFKrh9Qw==/base.apk. target_sdk_version=33, uses_libraries=, library_path=/data/app/~~UyaEA1myQdcr958DPzOKUA==/com.yxmxt.hardtime.tt-8XS_nBw9E8tilwZFKrh9Qw==/lib/arm64:/data/app/~~UyaEA1myQdcr958DPzOKUA==/com.yxmxt.hardtime.tt-8XS_nBw9E8tilwZFKrh9Qw==/base.apk!/lib/arm64-v8a, permitted_path=/data:/mnt/expand:/data/user/0/com.yxmxt.hardtime.tt
+11-15 04:54:49.997  9011  9011 I com.nemu.nlp: Using CollectorTypeCMC GC.
+11-15 04:54:49.998   845   845 I system_server: AssetManager2(0x72d38854d238) locale list changing from [] to [zh-Hans-CN]
+11-15 04:54:50.014  9011  9011 W com.nemu.nlp: Unexpected CPU variant for x86: x86_64.
+11-15 04:54:50.014  9011  9011 W com.nemu.nlp: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, default
+11-15 04:54:50.022  9011  9011 E com.nemu.nlp: Not starting debugger since process cannot load the jdwp agent.
+11-15 04:54:50.052  9011  9011 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+11-15 04:54:50.056  8976  8976 I mxt.hardtime.tt: AssetManager2(0x72d38853ee18) locale list changing from [] to [zh-Hans-CN]
+11-15 04:54:50.059   845   845 W Looper  : Slow dispatch took 427ms main h=android.app.ActivityThread$H c=null m=114
+11-15 04:54:50.060   845   865 W Looper  : Slow dispatch took 399ms android.fg h=android.os.Handler c=android.telephony.TelephonyRegistryManager$1$$ExternalSyntheticLambda0@f44cdc5 m=0
+11-15 04:54:50.069   845   845 W Looper  : Slow delivery took 424ms main h=android.app.job.JobServiceEngine$JobHandler c=null m=2
+11-15 04:54:50.084  1679  1679 W AccMsgReceiver: AccMsgReceiver: onReceive action = nemu.intent.action.NEW_TASK
+11-15 04:54:50.085   845   845 W Looper  : Drained
+11-15 04:54:50.094  8976  8976 V GraphicsEnvironment: Currently set values for:
+11-15 04:54:50.095  8976  8976 V GraphicsEnvironment:   angle_gl_driver_selection_pkgs=[]
+11-15 04:54:50.095  8976  8976 V GraphicsEnvironment:   angle_gl_driver_selection_values=[]
+11-15 04:54:50.096  1095  1095 I ndroid.systemui: AssetManager2(0x72d388554f38) locale list changing from [] to [zh-Hans-CN]
+11-15 04:54:50.100  8976  8976 V GraphicsEnvironment: com.yxmxt.hardtime.tt is not listed in per-application setting
+11-15 04:54:50.104  8976  8976 V GraphicsEnvironment: Neither updatable production driver nor prerelease driver is supported.
+11-15 04:54:50.106   502   502 I binder:502_3: type=1400 audit(0.0:2909): avc:  denied  { search } for  name="upperdir" dev="sda8" ino=12 scontext=u:r:nemuhotd:s0 tcontext=u:object_r:unlabeled:s0 tclass=dir permissive=1
+11-15 04:54:50.112  1095  1095 I Choreographer: Skipped 56 frames!  The application may be doing too much work on its main thread.
+11-15 04:54:50.112   845  1657 W UserManagerService: Requested status bar icon for non-badged user 0
+11-15 04:54:50.113  9011  9011 D CompatChangeReporter: Compat change id reported: 242716250; UID 10012; state: ENABLED
+11-15 04:54:50.115   845   861 W ActivityManager: Foreground service started from background can not have location/camera/microphone access: service com.mumu.acc/.AccService
+11-15 04:54:50.115   845   865 E GnssUtilsJni: IGnssConfiguration setEsExtensionSec() failed.
+11-15 04:54:50.115   845   865 E GnssConfiguration: Unable to set ES_EXTENSION_SEC: 0
+11-15 04:54:50.118  9011  9011 I com.nemu.nlp: type=1400 audit(0.0:2910): avc:  denied  { search } for  name="upperdir" dev="sda8" ino=12 scontext=u:r:platform_app:s0:c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=dir permissive=1 app=com.nemu.nlp
+11-15 04:54:50.128   845   865 D CompatChangeReporter: Compat change id reported: 319212206; UID 1000; state: ENABLED
+11-15 04:54:50.145  1679  1769 W AccServiceManager: onAppLaunch: packageName = com.yxmxt.hardtime.tt
+11-15 04:54:50.155   845   996 D ConnectivityService: NetReassign [no changes] [c 12] [a 0] [i 1]
+11-15 04:54:50.158  9011  9011 I com.nemu.nlp: type=1400 audit(0.0:2911): avc:  denied  { getattr } for  path="/system" dev="overlay" ino=2 scontext=u:r:platform_app:s0:c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=dir permissive=1 app=com.nemu.nlp
+11-15 04:54:50.161  9011  9011 D nativeloader: Configuring clns-shared-7 for other apk /system/priv-app/com.nemu.nlp/com.nemu.nlp.apk. target_sdk_version=34, uses_libraries=, library_path=/system/priv-app/com.nemu.nlp/lib/x86_64:/system/lib64:/system/product/lib64:/vendor/lib64:/vendor/lib64/hw, permitted_path=/data:/mnt/expand:/data/user/0/com.nemu.nlp:/system/priv-app/com.nemu.nlp:/system/lib64:/system/product/lib64:/vendor/lib64:/vendor/lib64/hw
+11-15 04:54:50.163  9011  9011 I com.nemu.nlp: AssetManager2(0x72d3885383d8) locale list changing from [] to [zh-Hans-CN]
+11-15 04:54:50.164  1095  1095 W View    : requestLayout() improperly called by com.android.systemui.statusbar.phone.StatusIconContainer{2ddf2d7 V.E...... ......ID 5,3-84,36 #7f0a0791 app:id/statusIcons} during layout: running second layout pass
+11-15 04:54:50.164  8976  8976 E HDSDK   : ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.165  8976  8976 E HDSDK   : │ Thread: main
+11-15 04:54:50.165  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.165  8976  8976 E HDSDK   : │ HDGameApplication.attachBaseContext  (HDGameApplication.java:29)
+11-15 04:54:50.165  8976  8976 E HDSDK   : │    HDConfig.loadSdkConfig  (HDConfig.java:96)
+11-15 04:54:50.165  8976  8976 E HDSDK   : │       HdPropertiesUtil.getString  (HdPropertiesUtil.java:29)
+11-15 04:54:50.165  8976  8976 E HDSDK   : │          LogUtils.e  (LogUtils.java:99)
+11-15 04:54:50.165  8976  8976 E HDSDK   : │             LogUtils.e  (LogUtils.java:105)
+11-15 04:54:50.165  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.165  8976  8976 E HDSDK   : │ hd_debug is null
+11-15 04:54:50.165  8976  8976 E HDSDK   : └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.165  8976  8976 E HDSDK   : ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.165  8976  8976 E HDSDK   : │ Thread: main
+11-15 04:54:50.165  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.165  8976  8976 E HDSDK   : │ HDGameApplication.attachBaseContext  (HDGameApplication.java:29)
+11-15 04:54:50.165  8976  8976 E HDSDK   : │    HDConfig.loadSdkConfig  (HDConfig.java:100)
+11-15 04:54:50.165  8976  8976 E HDSDK   : │       HdPropertiesUtil.getString  (HdPropertiesUtil.java:29)
+11-15 04:54:50.165  8976  8976 E HDSDK   : │          LogUtils.e  (LogUtils.java:99)
+11-15 04:54:50.165  8976  8976 E HDSDK   : │             LogUtils.e  (LogUtils.java:105)
+11-15 04:54:50.165  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.165  8976  8976 E HDSDK   : │ pkg is null
+11-15 04:54:50.165  8976  8976 E HDSDK   : └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.166   845   865 W Looper  : Slow dispatch took 105ms android.fg h=android.os.Handler c=com.android.server.location.gnss.GnssLocationProvider$$ExternalSyntheticLambda8@84d0e9 m=0
+11-15 04:54:50.166   845   865 I GnssBlocklistHelper: Update GNSS satellite blocklist: 
+11-15 04:54:50.166  1095  1324 D gralloc_kona: gralloc_alloc: Creating ashmem region of size 131072
+11-15 04:54:50.167  8976  8976 E HDSDK   : ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.167  8976  8976 E HDSDK   : │ Thread: main
+11-15 04:54:50.167  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.167  8976  8976 E HDSDK   : │ HDGameApplication.attachBaseContext  (HDGameApplication.java:29)
+11-15 04:54:50.167  8976  8976 E HDSDK   : │    HDConfig.loadSdkConfig  (HDConfig.java:104)
+11-15 04:54:50.167  8976  8976 E HDSDK   : │       HdPropertiesUtil.getString  (HdPropertiesUtil.java:29)
+11-15 04:54:50.167  8976  8976 E HDSDK   : │          LogUtils.e  (LogUtils.java:99)
+11-15 04:54:50.167  8976  8976 E HDSDK   : │             LogUtils.e  (LogUtils.java:105)
+11-15 04:54:50.167  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.167  8976  8976 E HDSDK   : │ tt_appid is null
+11-15 04:54:50.167  8976  8976 E HDSDK   : └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.167  8976  8976 E HDSDK   : ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.167  8976  8976 E HDSDK   : │ Thread: main
+11-15 04:54:50.167  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.167  8976  8976 E HDSDK   : │ HDGameApplication.attachBaseContext  (HDGameApplication.java:29)
+11-15 04:54:50.167  8976  8976 E HDSDK   : │    HDConfig.loadSdkConfig  (HDConfig.java:105)
+11-15 04:54:50.167  8976  8976 E HDSDK   : │       HdPropertiesUtil.getString  (HdPropertiesUtil.java:29)
+11-15 04:54:50.167  8976  8976 E HDSDK   : │          LogUtils.e  (LogUtils.java:99)
+11-15 04:54:50.167  8976  8976 E HDSDK   : │             LogUtils.e  (LogUtils.java:105)
+11-15 04:54:50.167  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.167  8976  8976 E HDSDK   : │ tt_name is null
+11-15 04:54:50.167  8976  8976 E HDSDK   : └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.167  8976  8976 E HDSDK   : ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.168  8976  8976 E HDSDK   : │ Thread: main
+11-15 04:54:50.168  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.168  8976  8976 E HDSDK   : │ HDGameApplication.attachBaseContext  (HDGameApplication.java:29)
+11-15 04:54:50.168  8976  8976 E HDSDK   : │    HDConfig.loadSdkConfig  (HDConfig.java:108)
+11-15 04:54:50.168  8976  8976 E HDSDK   : │       HdPropertiesUtil.getString  (HdPropertiesUtil.java:29)
+11-15 04:54:50.168  8976  8976 E HDSDK   : │          LogUtils.e  (LogUtils.java:99)
+11-15 04:54:50.168  8976  8976 E HDSDK   : │             LogUtils.e  (LogUtils.java:105)
+11-15 04:54:50.168  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.168  8976  8976 E HDSDK   : │ gdt_appid is null
+11-15 04:54:50.168  8976  8976 E HDSDK   : └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.168  8976  8976 E HDSDK   : ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.168  8976  8976 E HDSDK   : │ Thread: main
+11-15 04:54:50.170  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.170  8976  8976 E HDSDK   : │ HDGameApplication.attachBaseContext  (HDGameApplication.java:29)
+11-15 04:54:50.170  8976  8976 E HDSDK   : │    HDConfig.loadSdkConfig  (HDConfig.java:109)
+11-15 04:54:50.171  8976  8976 E HDSDK   : │       HdPropertiesUtil.getString  (HdPropertiesUtil.java:29)
+11-15 04:54:50.171  8976  8976 E HDSDK   : │          LogUtils.e  (LogUtils.java:99)
+11-15 04:54:50.171  8976  8976 E HDSDK   : │             LogUtils.e  (LogUtils.java:105)
+11-15 04:54:50.171  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.171  8976  8976 E HDSDK   : │ gdt_key is null
+11-15 04:54:50.171  8976  8976 E HDSDK   : └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.171  8976  8976 E HDSDK   : ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.171  8976  8976 E HDSDK   : │ Thread: main
+11-15 04:54:50.171  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.171  8976  8976 E HDSDK   : │ HDGameApplication.attachBaseContext  (HDGameApplication.java:29)
+11-15 04:54:50.171  8976  8976 E HDSDK   : │    HDConfig.loadSdkConfig  (HDConfig.java:112)
+11-15 04:54:50.171  8976  8976 E HDSDK   : │       HdPropertiesUtil.getString  (HdPropertiesUtil.java:29)
+11-15 04:54:50.171  8976  8976 E HDSDK   : │          LogUtils.e  (LogUtils.java:99)
+11-15 04:54:50.171  8976  8976 E HDSDK   : │             LogUtils.e  (LogUtils.java:105)
+11-15 04:54:50.171  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.171  8976  8976 E HDSDK   : │ qh_appid is null
+11-15 04:54:50.171  8976  8976 E HDSDK   : └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.171  8976  8976 E HDSDK   : ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.171  8976  8976 E HDSDK   : │ Thread: main
+11-15 04:54:50.171  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.171  8976  8976 E HDSDK   : │ HDGameApplication.attachBaseContext  (HDGameApplication.java:29)
+11-15 04:54:50.171  8976  8976 E HDSDK   : │    HDConfig.loadSdkConfig  (HDConfig.java:113)
+11-15 04:54:50.171  8976  8976 E HDSDK   : │       HdPropertiesUtil.getString  (HdPropertiesUtil.java:29)
+11-15 04:54:50.171  8976  8976 E HDSDK   : │          LogUtils.e  (LogUtils.java:99)
+11-15 04:54:50.171  8976  8976 E HDSDK   : │             LogUtils.e  (LogUtils.java:105)
+11-15 04:54:50.171  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.171  8976  8976 E HDSDK   : │ qh_key is null
+11-15 04:54:50.171  8976  8976 E HDSDK   : └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.171  1095  1324 D HWUI    : HOOK FAILED! Expected 3 got = 2
+11-15 04:54:50.171  8976  8976 E HDSDK   : ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.171  8976  8976 E HDSDK   : │ Thread: main
+11-15 04:54:50.171  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.171  8976  8976 E HDSDK   : │ HDGameApplication.attachBaseContext  (HDGameApplication.java:29)
+11-15 04:54:50.171  8976  8976 E HDSDK   : │    HDConfig.loadSdkConfig  (HDConfig.java:115)
+11-15 04:54:50.171  8976  8976 E HDSDK   : │       HdPropertiesUtil.getString  (HdPropertiesUtil.java:29)
+11-15 04:54:50.171  8976  8976 E HDSDK   : │          LogUtils.e  (LogUtils.java:99)
+11-15 04:54:50.171  8976  8976 E HDSDK   : │             LogUtils.e  (LogUtils.java:105)
+11-15 04:54:50.171  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.171  8976  8976 E HDSDK   : │ reyun_key is null
+11-15 04:54:50.171  8976  8976 E HDSDK   : └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.172  8976  8976 E HDSDK   : ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.172  8976  8976 E HDSDK   : │ Thread: main
+11-15 04:54:50.172  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.172  8976  8976 E HDSDK   : │ HDGameApplication.attachBaseContext  (HDGameApplication.java:29)
+11-15 04:54:50.172  8976  8976 E HDSDK   : │    HDConfig.loadSdkConfig  (HDConfig.java:120)
+11-15 04:54:50.172  8976  8976 E HDSDK   : │       HdPropertiesUtil.getString  (HdPropertiesUtil.java:29)
+11-15 04:54:50.172  9011  9011 V GraphicsEnvironment: Currently set values for:
+11-15 04:54:50.172  8976  8976 E HDSDK   : │          LogUtils.e  (LogUtils.java:99)
+11-15 04:54:50.172  8976  8976 E HDSDK   : │             LogUtils.e  (LogUtils.java:105)
+11-15 04:54:50.172  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.172  8976  8976 E HDSDK   : │ PayJar is null
+11-15 04:54:50.172  8976  8976 E HDSDK   : └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.172  9011  9011 V GraphicsEnvironment:   angle_gl_driver_selection_pkgs=[]
+11-15 04:54:50.172  9011  9011 V GraphicsEnvironment:   angle_gl_driver_selection_values=[]
+11-15 04:54:50.172  9011  9011 V GraphicsEnvironment: com.nemu.nlp is not listed in per-application setting
+11-15 04:54:50.172   845   865 V WindowManager: Finish Transition (#2): created at 11-15 04:54:46.463 collect-started=0.05ms request-sent=17.267ms started=495.07ms ready=1603.172ms sent=1666.468ms finished=2252.448ms
+11-15 04:54:50.172  9011  9011 V GraphicsEnvironment: Neither updatable production driver nor prerelease driver is supported.
+11-15 04:54:50.172   845   865 W AlarmManager: Unrecognized alarm listener com.android.server.location.gnss.GnssLocationProvider$$ExternalSyntheticLambda14@d6a216e
+11-15 04:54:50.172  8976  8976 E HDSDK   : ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.172  8976  8976 E HDSDK   : │ Thread: main
+11-15 04:54:50.172  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.172  8976  8976 E HDSDK   : │ HDGameApplication.attachBaseContext  (HDGameApplication.java:29)
+11-15 04:54:50.172  8976  8976 E HDSDK   : │    HDConfig.loadSdkConfig  (HDConfig.java:130)
+11-15 04:54:50.172  8976  8976 E HDSDK   : │       HdPropertiesUtil.getString  (HdPropertiesUtil.java:29)
+11-15 04:54:50.172  8976  8976 E HDSDK   : │          LogUtils.e  (LogUtils.java:99)
+11-15 04:54:50.172  8976  8976 E HDSDK   : │             LogUtils.e  (LogUtils.java:105)
+11-15 04:54:50.172  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.172  8976  8976 E HDSDK   : │ yinliPay is null
+11-15 04:54:50.172  8976  8976 E HDSDK   : └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.172  8976  8976 E HDSDK   : ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.172  8976  8976 E HDSDK   : │ Thread: main
+11-15 04:54:50.172  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.172  8976  8976 E HDSDK   : │ HDGameApplication.attachBaseContext  (HDGameApplication.java:29)
+11-15 04:54:50.172  8976  8976 E HDSDK   : │    HDConfig.loadSdkConfig  (HDConfig.java:132)
+11-15 04:54:50.172  8976  8976 E HDSDK   : │       HdPropertiesUtil.getString  (HdPropertiesUtil.java:29)
+11-15 04:54:50.172  8976  8976 E HDSDK   : │          LogUtils.e  (LogUtils.java:99)
+11-15 04:54:50.172  8976  8976 E HDSDK   : │             LogUtils.e  (LogUtils.java:105)
+11-15 04:54:50.172  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.172  8976  8976 E HDSDK   : │ TestAccount is null
+11-15 04:54:50.172  8976  8976 E HDSDK   : └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.173  8976  8976 D HDSDK   : ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.173  1679  1769 W TranslateGameManager: onAppLaunch: packageName = com.yxmxt.hardtime.tt, hasPackageLaunchedBefore = false, supportTranslateReally = false, isLocalTranslateEnabled = false
+11-15 04:54:50.173  8976  8976 D HDSDK   : │ Thread: main
+11-15 04:54:50.173  8976  8976 D HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.173  8976  8976 D HDSDK   : │ Application.attach  (Application.java:346)
+11-15 04:54:50.173  8976  8976 D HDSDK   : │    HDGameApplication.attachBaseContext  (HDGameApplication.java:32)
+11-15 04:54:50.173  8976  8976 D HDSDK   : │       HdUser.init  (HdUser.java:66)
+11-15 04:54:50.173  8976  8976 D HDSDK   : │          LogUtils.d  (LogUtils.java:72)
+11-15 04:54:50.173  8976  8976 D HDSDK   : │             LogUtils.d  (LogUtils.java:78)
+11-15 04:54:50.173  8976  8976 D HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.173  8976  8976 D HDSDK   : │ HdUser init: com.hd.gamesdk.channel.hdgame.HDUserPlugin
+11-15 04:54:50.173  8976  8976 D HDSDK   : └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.173  8976  8976 D HDSDK   : ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.173  8976  8976 D HDSDK   : │ Thread: main
+11-15 04:54:50.173  8976  8976 D HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.173  8976  8976 D HDSDK   : │ Application.attach  (Application.java:346)
+11-15 04:54:50.173  8976  8976 D HDSDK   : │    HDGameApplication.attachBaseContext  (HDGameApplication.java:35)
+11-15 04:54:50.173  8976  8976 D HDSDK   : │       StatisticsPlugin.init  (StatisticsPlugin.java:69)
+11-15 04:54:50.173  8976  8976 D HDSDK   : │          LogUtils.d  (LogUtils.java:72)
+11-15 04:54:50.173  8976  8976 D HDSDK   : │             LogUtils.d  (LogUtils.java:78)
+11-15 04:54:50.173  8976  8976 D HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.173  8976  8976 D HDSDK   : │ 行为数据 defaulPlugin[0] =com.hd.gamesdk.statistics.toutiao.AppLog_RangersAppLog
+11-15 04:54:50.173  8976  8976 D HDSDK   : └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.173   845   865 W AlarmManager: Unrecognized alarm listener com.android.server.location.gnss.GnssLocationProvider$$ExternalSyntheticLambda13@573f00f
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │ Thread: main
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │ HDGameApplication.attachBaseContext  (HDGameApplication.java:35)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │    StatisticsPlugin.init  (StatisticsPlugin.java:71)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │       StatisticsPlugin.setloadChannel  (StatisticsPlugin.java:79)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │          StatisticsPlugin.invokeGetInstance  (StatisticsPlugin.java:104)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │             LogUtils.debug_w  (LogUtils.java:167)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │ invokeGetInstance: do not find com.hd.gamesdk.statistics.toutiao.AppLog_RangersAppLog
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │ Thread: main
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │ HDGameApplication.attachBaseContext  (HDGameApplication.java:35)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │    StatisticsPlugin.init  (StatisticsPlugin.java:71)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │       StatisticsPlugin.setloadChannel  (StatisticsPlugin.java:79)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │          StatisticsPlugin.invokeGetInstance  (StatisticsPlugin.java:120)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │             LogUtils.debug_w  (LogUtils.java:167)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │ glass.getInstance(): do not find com.hd.gamesdk.statistics.toutiao.AppLog_RangersAppLog
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │ Thread: main
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │ HDGameApplication.attachBaseContext  (HDGameApplication.java:35)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │    StatisticsPlugin.init  (StatisticsPlugin.java:71)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │       StatisticsPlugin.setloadChannel  (StatisticsPlugin.java:79)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │          StatisticsPlugin.invokeGetInstance  (StatisticsPlugin.java:124)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │             LogUtils.debug_w  (LogUtils.java:167)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │ com.hd.gamesdk.statistics.toutiao.AppLog_RangersAppLog is not empty.
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │ Thread: main
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │ Application.attach  (Application.java:346)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │    HDGameApplication.attachBaseContext  (HDGameApplication.java:35)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │       StatisticsPlugin.init  (StatisticsPlugin.java:71)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │          StatisticsPlugin.setloadChannel  (StatisticsPlugin.java:81)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │             LogUtils.debug_w  (LogUtils.java:167)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │ invokeGetInstance: the class_name is null
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.174  8976  8976 D HDSDK   : ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.174  8976  8976 D HDSDK   : │ Thread: main
+11-15 04:54:50.174  8976  8976 D HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.174  8976  8976 D HDSDK   : │ Application.attach  (Application.java:346)
+11-15 04:54:50.174  8976  8976 D HDSDK   : │    HDGameApplication.attachBaseContext  (HDGameApplication.java:35)
+11-15 04:54:50.174  8976  8976 D HDSDK   : │       StatisticsPlugin.init  (StatisticsPlugin.java:69)
+11-15 04:54:50.174  8976  8976 D HDSDK   : │          LogUtils.d  (LogUtils.java:72)
+11-15 04:54:50.174  8976  8976 D HDSDK   : │             LogUtils.d  (LogUtils.java:78)
+11-15 04:54:50.174  8976  8976 D HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.174  8976  8976 D HDSDK   : │ 行为数据 defaulPlugin[1] =com.hd.gamesdk.statistics.gdt.AppLog_GDT
+11-15 04:54:50.174  8976  8976 D HDSDK   : └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │ Thread: main
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │ HDGameApplication.attachBaseContext  (HDGameApplication.java:35)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │    StatisticsPlugin.init  (StatisticsPlugin.java:71)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │       StatisticsPlugin.setloadChannel  (StatisticsPlugin.java:79)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │          StatisticsPlugin.invokeGetInstance  (StatisticsPlugin.java:104)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │             LogUtils.debug_w  (LogUtils.java:167)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │ invokeGetInstance: do not find com.hd.gamesdk.statistics.gdt.AppLog_GDT
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │ Thread: main
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │ HDGameApplication.attachBaseContext  (HDGameApplication.java:35)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │    StatisticsPlugin.init  (StatisticsPlugin.java:71)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │       StatisticsPlugin.setloadChannel  (StatisticsPlugin.java:79)
+11-15 04:54:50.174  8976  8976 W HDSDK-StatisticsPlugin: │          StatisticsPlugin.invokeGetInstance  (StatisticsPlugin.java:120)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │             LogUtils.debug_w  (LogUtils.java:167)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │ glass.getInstance(): do not find com.hd.gamesdk.statistics.gdt.AppLog_GDT
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │ Thread: main
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │ HDGameApplication.attachBaseContext  (HDGameApplication.java:35)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │    StatisticsPlugin.init  (StatisticsPlugin.java:71)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │       StatisticsPlugin.setloadChannel  (StatisticsPlugin.java:79)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │          StatisticsPlugin.invokeGetInstance  (StatisticsPlugin.java:124)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │             LogUtils.debug_w  (LogUtils.java:167)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │ com.hd.gamesdk.statistics.gdt.AppLog_GDT is not empty.
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │ Thread: main
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │ Application.attach  (Application.java:346)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │    HDGameApplication.attachBaseContext  (HDGameApplication.java:35)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │       StatisticsPlugin.init  (StatisticsPlugin.java:71)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │          StatisticsPlugin.setloadChannel  (StatisticsPlugin.java:81)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │             LogUtils.debug_w  (LogUtils.java:167)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │ invokeGetInstance: the class_name is null
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.175  8976  8976 D HDSDK   : ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.175  8976  8976 D HDSDK   : │ Thread: main
+11-15 04:54:50.175  8976  8976 D HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.175  8976  8976 D HDSDK   : │ Application.attach  (Application.java:346)
+11-15 04:54:50.175  8976  8976 D HDSDK   : │    HDGameApplication.attachBaseContext  (HDGameApplication.java:35)
+11-15 04:54:50.175  8976  8976 D HDSDK   : │       StatisticsPlugin.init  (StatisticsPlugin.java:69)
+11-15 04:54:50.175  8976  8976 D HDSDK   : │          LogUtils.d  (LogUtils.java:72)
+11-15 04:54:50.175  8976  8976 D HDSDK   : │             LogUtils.d  (LogUtils.java:78)
+11-15 04:54:50.175  8976  8976 D HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.175  8976  8976 D HDSDK   : │ 行为数据 defaulPlugin[2] =com.hd.gamesdk.statistics.quickhand.AppLog_QuickHand
+11-15 04:54:50.175  8976  8976 D HDSDK   : └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │ Thread: main
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │ HDGameApplication.attachBaseContext  (HDGameApplication.java:35)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │    StatisticsPlugin.init  (StatisticsPlugin.java:71)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │       StatisticsPlugin.setloadChannel  (StatisticsPlugin.java:79)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │          StatisticsPlugin.invokeGetInstance  (StatisticsPlugin.java:104)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │             LogUtils.debug_w  (LogUtils.java:167)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │ invokeGetInstance: do not find com.hd.gamesdk.statistics.quickhand.AppLog_QuickHand
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.175   845   865 V WindowManager: Sent Transition (#3) createdAt=11-15 04:54:48.726 via request=TransitionRequestInfo { type = CHANGE, triggerTask = null, pipChange = null, remoteTransition = null, displayChange = DisplayChange { displayId = 0, startAbsBounds = null, endAbsBounds = null, startRotation = 1, endRotation = 0, physicalDisplayChanged = false }, flags = 0, debugId = 3 }
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │ Thread: main
+11-15 04:54:50.175   845   865 V WindowManager:     startWCT=WindowContainerTransaction { changes= {} hops= [] errorCallbackToken=null taskFragmentOrganizer=null }
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │ HDGameApplication.attachBaseContext  (HDGameApplication.java:35)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │    StatisticsPlugin.init  (StatisticsPlugin.java:71)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │       StatisticsPlugin.setloadChannel  (StatisticsPlugin.java:79)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │          StatisticsPlugin.invokeGetInstance  (StatisticsPlugin.java:120)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │             LogUtils.debug_w  (LogUtils.java:167)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │ glass.getInstance(): do not find com.hd.gamesdk.statistics.quickhand.AppLog_QuickHand
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │ Thread: main
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │ HDGameApplication.attachBaseContext  (HDGameApplication.java:35)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │    StatisticsPlugin.init  (StatisticsPlugin.java:71)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │       StatisticsPlugin.setloadChannel  (StatisticsPlugin.java:79)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │          StatisticsPlugin.invokeGetInstance  (StatisticsPlugin.java:124)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │             LogUtils.debug_w  (LogUtils.java:167)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │ com.hd.gamesdk.statistics.quickhand.AppLog_QuickHand is not empty.
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │ Thread: main
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │ Application.attach  (Application.java:346)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │    HDGameApplication.attachBaseContext  (HDGameApplication.java:35)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │       StatisticsPlugin.init  (StatisticsPlugin.java:71)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │          StatisticsPlugin.setloadChannel  (StatisticsPlugin.java:81)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │             LogUtils.debug_w  (LogUtils.java:167)
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: │ invokeGetInstance: the class_name is null
+11-15 04:54:50.175  8976  8976 W HDSDK-StatisticsPlugin: └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.175   845   865 V WindowManager:     info={id=3 t=CHANGE f=0x0 trk=0 r=[0@Point(0, 0)] c=[
+11-15 04:54:50.175   845   865 V WindowManager:         {WCT{RemoteToken{e671ca7 Task{fba15c1 #375 type=standard A=10057:com.yxmxt.hardtime.tt}}} m=CHANGE f=NONE p=WCT{RemoteToken{1bf89c DefaultTaskDisplayArea@263534709}} leash=Surface(name=Task=375)/@0x2dabebd sb=Rect(0, 0 - 1600, 900) eb=Rect(0, 0 - 900, 1600) epz=Point(900, 1600) d=0 r=1->0:-1 taskParent=-1},
+11-15 04:54:50.175   845   865 V WindowManager:         {WCT{RemoteToken{1bf89c DefaultTaskDisplayArea@263534709}} m=CHANGE f=FLAG_IS_TASK_DISPLAY_AREA p=WCT{RemoteToken{65092a5 Display{#0 state=ON size=900x1600 ROTATION_0}}} leash=Surface(name=DefaultTaskDisplayArea)/@0x4335329 sb=Rect(0, 0 - 1600, 900) eb=Rect(0, 0 - 900, 1600) epz=Point(900, 1600) d=0 r=1->0:-1},
+11-15 04:54:50.175   845   865 V WindowManager:         {WCT{RemoteToken{65092a5 Display{#0 state=ON size=900x1600 ROTATION_0}}} m=CHANGE f=IS_DISPLAY leash=Surface(name=WindowedMagnification:0:31)/@0xdf07c9e sb=Rect(0, 0 - 1600, 900) eb=Rect(0, 0 - 900, 1600) epz=Point(900, 1600) d=0 r=1->0:3}
+11-15 04:54:50.175   845   865 V WindowManager:     ]}
+11-15 04:54:50.175  8976  8976 D HDSDK   : ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.175  8976  8976 D HDSDK   : │ Thread: main
+11-15 04:54:50.175  8976  8976 D HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.175  8976  8976 D HDSDK   : │ Application.attach  (Application.java:346)
+11-15 04:54:50.175  8976  8976 D HDSDK   : │    HDGameApplication.attachBaseContext  (HDGameApplication.java:38)
+11-15 04:54:50.175  8976  8976 D HDSDK   : │       TrackingIoPlugin.init  (TrackingIoPlugin.java:73)
+11-15 04:54:50.175  8976  8976 D HDSDK   : │          LogUtils.d  (LogUtils.java:72)
+11-15 04:54:50.175  8976  8976 D HDSDK   : │             LogUtils.d  (LogUtils.java:78)
+11-15 04:54:50.175  8976  8976 D HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.175  8976  8976 D HDSDK   : │ 行为数据 defaulPlugin[0] =com.hd.gamesdk.tool.reyun.TrackingIo_reyun
+11-15 04:54:50.175  8976  8976 D HDSDK   : └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: │ Thread: main
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: │ HDGameApplication.attachBaseContext  (HDGameApplication.java:38)
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: │    TrackingIoPlugin.init  (TrackingIoPlugin.java:75)
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: │       TrackingIoPlugin.setloadChannel  (TrackingIoPlugin.java:82)
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: │          TrackingIoPlugin.invokeGetInstance  (TrackingIoPlugin.java:107)
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: │             LogUtils.debug_w  (LogUtils.java:167)
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: │ invokeGetInstance: do not find com.hd.gamesdk.tool.reyun.TrackingIo_reyun
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: │ Thread: main
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: │ HDGameApplication.attachBaseContext  (HDGameApplication.java:38)
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: │    TrackingIoPlugin.init  (TrackingIoPlugin.java:75)
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: │       TrackingIoPlugin.setloadChannel  (TrackingIoPlugin.java:82)
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: │          TrackingIoPlugin.invokeGetInstance  (TrackingIoPlugin.java:123)
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: │             LogUtils.debug_w  (LogUtils.java:167)
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: │ glass.getInstance(): do not find com.hd.gamesdk.tool.reyun.TrackingIo_reyun
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: │ Thread: main
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.175  8976  8976 W HDSDK-TrackingIoPlugin: │ HDGameApplication.attachBaseContext  (HDGameApplication.java:38)
+11-15 04:54:50.176  8976  8976 W HDSDK-TrackingIoPlugin: │    TrackingIoPlugin.init  (TrackingIoPlugin.java:75)
+11-15 04:54:50.176  8976  8976 W HDSDK-TrackingIoPlugin: │       TrackingIoPlugin.setloadChannel  (TrackingIoPlugin.java:82)
+11-15 04:54:50.176  8976  8976 W HDSDK-TrackingIoPlugin: │          TrackingIoPlugin.invokeGetInstance  (TrackingIoPlugin.java:127)
+11-15 04:54:50.176  8976  8976 W HDSDK-TrackingIoPlugin: │             LogUtils.debug_w  (LogUtils.java:167)
+11-15 04:54:50.176  8976  8976 W HDSDK-TrackingIoPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.176  8976  8976 W HDSDK-TrackingIoPlugin: │ com.hd.gamesdk.tool.reyun.TrackingIo_reyun is not empty.
+11-15 04:54:50.176  8976  8976 W HDSDK-TrackingIoPlugin: └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.176  8976  8976 W HDSDK-TrackingIoPlugin: ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.176  8976  8976 W HDSDK-TrackingIoPlugin: │ Thread: main
+11-15 04:54:50.176  8976  8976 W HDSDK-TrackingIoPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.176  8976  8976 W HDSDK-TrackingIoPlugin: │ Application.attach  (Application.java:346)
+11-15 04:54:50.176  8976  8976 W HDSDK-TrackingIoPlugin: │    HDGameApplication.attachBaseContext  (HDGameApplication.java:38)
+11-15 04:54:50.176  8976  8976 W HDSDK-TrackingIoPlugin: │       TrackingIoPlugin.init  (TrackingIoPlugin.java:75)
+11-15 04:54:50.176  8976  8976 W HDSDK-TrackingIoPlugin: │          TrackingIoPlugin.setloadChannel  (TrackingIoPlugin.java:84)
+11-15 04:54:50.176  8976  8976 W HDSDK-TrackingIoPlugin: │             LogUtils.debug_w  (LogUtils.java:167)
+11-15 04:54:50.176  8976  8976 W HDSDK-TrackingIoPlugin: ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.176  8976  8976 W HDSDK-TrackingIoPlugin: │ invokeGetInstance: the class_name is null
+11-15 04:54:50.176  8976  8976 W HDSDK-TrackingIoPlugin: └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.176  8976  8976 D HDSDK   : ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.176  8976  8976 D HDSDK   : │ Thread: main
+11-15 04:54:50.176  8976  8976 D HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.176  8976  8976 D HDSDK   : │ Application.attach  (Application.java:346)
+11-15 04:54:50.176  8976  8976 D HDSDK   : │    HDGameApplication.attachBaseContext  (HDGameApplication.java:41)
+11-15 04:54:50.176  8976  8976 D HDSDK   : │       TYinliIoPlugin.init  (TYinliIoPlugin.java:71)
+11-15 04:54:50.176  8976  8976 D HDSDK   : │          LogUtils.d  (LogUtils.java:72)
+11-15 04:54:50.176  8976  8976 D HDSDK   : │             LogUtils.d  (LogUtils.java:78)
+11-15 04:54:50.176  8976  8976 D HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.176  8976  8976 D HDSDK   : │ 行为数据 defaulPlugin[0] =com.hd.gamesdk.tool.yinli.TrackingIo_yinli
+11-15 04:54:50.176  8976  8976 D HDSDK   : └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.176   845   865 V WindowManager: Finish Transition (#3): created at 11-15 04:54:48.726 collect-started=0.057ms request-sent=0.099ms started=68.008ms ready=137.219ms sent=175.527ms finished=535.648ms
+11-15 04:54:50.176  8976  8976 D HDSDK   : ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.176  8976  8976 D HDSDK   : │ Thread: main
+11-15 04:54:50.176  8976  8976 D HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.176  8976  8976 D HDSDK   : │ Application.attach  (Application.java:346)
+11-15 04:54:50.176  8976  8976 D HDSDK   : │    HDGameApplication.attachBaseContext  (HDGameApplication.java:44)
+11-15 04:54:50.176  8976  8976 D HDSDK   : │       OaidPlugin.init  (OaidPlugin.java:43)
+11-15 04:54:50.176  8976  8976 D HDSDK   : │          LogUtils.d  (LogUtils.java:72)
+11-15 04:54:50.176  8976  8976 D HDSDK   : │             LogUtils.d  (LogUtils.java:78)
+11-15 04:54:50.176  8976  8976 D HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.176  8976  8976 D HDSDK   : │ OAIDPLUGIN[0] =com.hd.gamesdk.tool.oaid.DcOaidPlug
+11-15 04:54:50.176  8976  8976 D HDSDK   : └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.176  8976  8976 E HDSDK   : ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.176  8976  8976 E HDSDK   : │ Thread: main
+11-15 04:54:50.176  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.176  8976  8976 E HDSDK   : │ OaidPlugin.init  (OaidPlugin.java:44)
+11-15 04:54:50.176  8976  8976 E HDSDK   : │    OaidPlugin.addPluginstr  (OaidPlugin.java:51)
+11-15 04:54:50.176  8976  8976 E HDSDK   : │       OaidPlugin.initPlugin  (OaidPlugin.java:115)
+11-15 04:54:50.176  8976  8976 E HDSDK   : │          LogUtils.e  (LogUtils.java:99)
+11-15 04:54:50.176  8976  8976 E HDSDK   : │             LogUtils.e  (LogUtils.java:105)
+11-15 04:54:50.176  8976  8976 E HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.176  8976  8976 E HDSDK   : │ DcOaid initPlugin: com.hd.gamesdk.tool.oaid.DcOaidPlug@4130f19
+11-15 04:54:50.176  8976  8976 E HDSDK   : └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.176  8976  8976 D HDSDK   : ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.176  8976  8976 D HDSDK   : │ Thread: main
+11-15 04:54:50.176  8976  8976 D HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.176  8976  8976 D HDSDK   : │ Application.attach  (Application.java:346)
+11-15 04:54:50.176  8976  8976 D HDSDK   : │    HDGameApplication.attachBaseContext  (HDGameApplication.java:44)
+11-15 04:54:50.176  8976  8976 D HDSDK   : │       OaidPlugin.init  (OaidPlugin.java:46)
+11-15 04:54:50.176  8976  8976 D HDSDK   : │          LogUtils.d  (LogUtils.java:72)
+11-15 04:54:50.176  8976  8976 D HDSDK   : │             LogUtils.d  (LogUtils.java:78)
+11-15 04:54:50.176  8976  8976 D HDSDK   : ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+11-15 04:54:50.176  8976  8976 D HDSDK   : │ DcOaid init
+11-15 04:54:50.176  8976  8976 D HDSDK   : └────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+11-15 04:54:50.176  1095  1324 D gralloc_kona: gralloc_alloc: Creating ashmem region of size 131072
+11-15 04:54:50.176   845   865 I ServiceWatcher: [fused] connected to {com.android.location.fused/com.android.location.fused.FusedLocationService}
+11-15 04:54:50.179   845  8883 I WindowManager: finishDrawing of orientation change: Window{c527e71 u0 StatusBar} 1297ms
+11-15 04:54:50.182   845  1015 I system_server: AssetManager2(0x72d38854a998) locale list changing from [] to [zh-Hans-CN]
+11-15 04:54:50.184  9011  9011 E NetworkLocationProvider: NetworkLocationProvider getProvider
+11-15 04:54:50.184   845   865 I GnssNetworkConnectivityHandler: updateNetworkState, state=CLOSED, connected=true, network=100, capabilityFlags=3, availableNetworkCount: 1
+11-15 04:54:50.185   845   865 E GnssUtilsJni: IGnssConfiguration setBlocklist() failed.
+11-15 04:54:50.185   845   865 W Looper  : Drained
+11-15 04:54:50.185   845   865 E [MUMU]TaskTab: setPresentationRotation 0 for com.yxmxt.hardtime.tt:375
+11-15 04:54:50.185   845   865 E [MUMU]TaskTab: java.lang.Exception
+11-15 04:54:50.185   845   865 E [MUMU]TaskTab: 	at com.android.server.mumu.tab.TaskTab.setPresentationRotation(TaskTab.java:52)
+11-15 04:54:50.185   845   865 E [MUMU]TaskTab: 	at com.android.server.wm.TaskUtils.getTopTaskOnDisplay(TaskUtils.java:638)
+11-15 04:54:50.185   845   865 E [MUMU]TaskTab: 	at com.android.server.mumu.utils.RotationUtil$1.$r8$lambda$s9qJmtKP-HFPdJrU6h_-HJ5JzF4(RotationUtil.java:43)
+11-15 04:54:50.185   845   865 E [MUMU]TaskTab: 	at com.android.server.mumu.utils.RotationUtil$1$$ExternalSyntheticLambda0.run(R8$$SyntheticClass:0)
+11-15 04:54:50.185   845   865 E [MUMU]TaskTab: 	at android.os.Handler.handleCallback(Handler.java:991)
+11-15 04:54:50.185   845   865 E [MUMU]TaskTab: 	at android.os.Handler.dispatchMessage(Handler.java:102)
+11-15 04:54:50.185   845   865 E [MUMU]TaskTab: 	at android.os.Looper.loopOnce(Looper.java:232)
+11-15 04:54:50.185   845   865 E [MUMU]TaskTab: 	at android.os.Looper.loop(Looper.java:317)
+11-15 04:54:50.185   845   865 E [MUMU]TaskTab: 	at android.os.HandlerThread.run(HandlerThread.java:85)
+11-15 04:54:50.185   845   865 E [MUMU]TaskTab: 	at com.android.server.ServiceThread.run(ServiceThread.java:49)
+11-15 04:54:50.185   845   865 E [MUMU]TaskTab: setPresentationRotation 0 for com.yxmxt.hardtime.tt:375
+11-15 04:54:50.185   845   865 E [MUMU]TaskTab: java.lang.Exception
+11-15 04:54:50.185   845   865 E [MUMU]TaskTab: 	at com.android.server.mumu.tab.TaskTab.setPresentationRotation(TaskTab.java:52)
+11-15 04:54:50.185   845   865 E [MUMU]TaskTab: 	at com.android.server.mumu.utils.RotationUtil$1.$r8$lambda$s9qJmtKP-HFPdJrU6h_-HJ5JzF4(RotationUtil.java:50)
+11-15 04:54:50.185   845   865 E [MUMU]TaskTab: 	at com.android.server.mumu.utils.RotationUtil$1$$ExternalSyntheticLambda0.run(R8$$SyntheticClass:0)
+11-15 04:54:50.185   845   865 E [MUMU]TaskTab: 	at android.os.Handler.handleCallback(Handler.java:991)
+11-15 04:54:50.185   845   865 E [MUMU]TaskTab: 	at android.os.Handler.dispatchMessage(Handler.java:102)
+11-15 04:54:50.185   845   865 E [MUMU]TaskTab: 	at android.os.Looper.loopOnce(Looper.java:232)
+11-15 04:54:50.185   845   865 E [MUMU]TaskTab: 	at android.os.Looper.loop(Looper.java:317)
+11-15 04:54:50.185   845   865 E [MUMU]TaskTab: 	at android.os.HandlerThread.run(HandlerThread.java:85)
+11-15 04:54:50.185   845   865 E [MUMU]TaskTab: 	at com.android.server.ServiceThread.run(ServiceThread.java:49)
+11-15 04:54:50.196   845   865 I ServiceWatcher: [network] connected to {com.nemu.nlp/com.nemu.nlp.LocationService}
+11-15 04:54:50.213   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:50.214   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:50.214   845   865 E [MUMU]TaskTab: setPresentationRotation 0 for com.yxmxt.hardtime.tt:375
+11-15 04:54:50.214   845   865 E [MUMU]TaskTab: java.lang.Exception
+11-15 04:54:50.214   845   865 E [MUMU]TaskTab: 	at com.android.server.mumu.tab.TaskTab.setPresentationRotation(TaskTab.java:52)
+11-15 04:54:50.214   845   865 E [MUMU]TaskTab: 	at com.android.server.wm.TaskUtils.getTopTaskOnDisplay(TaskUtils.java:638)
+11-15 04:54:50.214   845   865 E [MUMU]TaskTab: 	at com.android.server.wm.TaskUtils.updateTaskTabRotation(TaskUtils.java:1957)
+11-15 04:54:50.214   845   865 E [MUMU]TaskTab: 	at com.android.server.wm.TaskUtils.notifyOpen(TaskUtils.java:222)
+11-15 04:54:50.214   845   865 E [MUMU]TaskTab: 	at com.android.server.wm.WmBridge.notifyOpen(WmBridge.java:496)
+11-15 04:54:50.214   845   865 E [MUMU]TaskTab: 	at com.android.server.mumu.wm.TaskHandler.handleMessage(TaskHandler.java:32)
+11-15 04:54:50.214   845   865 E [MUMU]TaskTab: 	at android.os.Handler.dispatchMessage(Handler.java:109)
+11-15 04:54:50.214   845   865 E [MUMU]TaskTab: 	at android.os.Looper.loopOnce(Looper.java:232)
+11-15 04:54:50.214   845   865 E [MUMU]TaskTab: 	at android.os.Looper.loop(Looper.java:317)
+11-15 04:54:50.214   845   865 E [MUMU]TaskTab: 	at android.os.HandlerThread.run(HandlerThread.java:85)
+11-15 04:54:50.214   845   865 E [MUMU]TaskTab: 	at com.android.server.ServiceThread.run(ServiceThread.java:49)
+11-15 04:54:50.223  8976  8976 I mxt.hardtime.tt: AssetManager2(0x72d38853d518) locale list changing from [] to [zh-Hans-CN]
+11-15 04:54:50.223  8976  9031 E libEGL  : intercept_property_get () for (persist.graphics.egl)
+11-15 04:54:50.234  9028  9028 I init    : type=1400 audit(0.0:2912): avc:  denied  { transition } for  path="/system/xbin/serial_console" dev="overlay" ino=3982 scontext=u:r:init:s0 tcontext=u:r:su:s0 tclass=process permissive=1
+11-15 04:54:50.234  9028  9028 I init    : type=1400 audit(0.0:2913): avc:  denied  { entrypoint } for  path="/system/xbin/serial_console" dev="overlay" ino=3982 scontext=u:r:su:s0 tcontext=u:object_r:system_file:s0 tclass=file permissive=1
+11-15 04:54:50.242  1095  1095 D DefaultDeviceEntrySection: isUdfpsSupported=false
+11-15 04:54:50.263  8976  8976 D DesktopModeFlagsUtil: Toggle override initialized to: OVERRIDE_OFF
+11-15 04:54:50.289  8976  9031 I EGL_emulation: EGL display initialized (version 1.4, rendererVersion=0x3, configs=150)
+11-15 04:54:50.291  1095  8974 I HWUI    : Davey! duration=1009ms; Flags=0, FrameTimelineVsyncId=6272098, IntendedVsync=31861849725526, Vsync=31862783058822, InputEventId=0, HandleInputStart=31862793273401, AnimationStart=31862793273976, PerformTraversalsStart=31862793306913, DrawStart=31862852451684, FrameDeadline=31861866392192, FrameInterval=31862793053069, FrameStartTime=16666666, SyncQueued=31862852936873, SyncStart=31862853102256, IssueDrawCommandsStart=31862853314171, SwapBuffers=31862856940670, FrameCompleted=31862859630949, DequeueBufferDuration=2325812, QueueBufferDuration=202818, GpuCompleted=31862856940670, SwapBuffersCompleted=31862859630949, DisplayPresentTime=0, CommandSubmissionCompleted=31862856940670, 
+11-15 04:54:50.295  8976  8976 W HWUI    : Unknown dataspace 0
+11-15 04:54:50.297  1095  1095 D DefaultDeviceEntrySection: isUdfpsSupported=false
+11-15 04:54:50.298  8976  8976 D InsetsController: Setting requestedVisibleTypes to -12 (was -9)
+11-15 04:54:50.299   845  1657 W WindowManager: Failed looking up window session=Session{a546bcd 8976:u0a10057} callers=com.android.server.wm.WindowManagerService.windowForClientLocked:6325 com.android.server.wm.Session.updateRequestedVisibleTypes:699 android.view.IWindowSession$Stub.onTransact:1023 
+11-15 04:54:50.311   845  6087 V GrammaticalInflectionUtils: AttributionSource: android.content.AttributionSource@d1acd520 does not have READ_SYSTEM_GRAMMATICAL_GENDER permission.
+11-15 04:54:50.311   845  6087 W OptProp : Cannot read opt property android.window.PROPERTY_COMPAT_ALLOW_RESIZEABLE_ACTIVITY_OVERRIDES
+11-15 04:54:50.312   845  6087 W OptProp : Cannot read opt property android.window.PROPERTY_COMPAT_ALLOW_MIN_ASPECT_RATIO_OVERRIDE
+11-15 04:54:50.313   845  6087 E CellBroadcastUtils: getDefaultCellBroadcastReceiverPackageName: no package found
+11-15 04:54:50.314   845  6087 W OptProp : Cannot read opt property android.window.PROPERTY_COMPAT_ALLOW_ORIENTATION_OVERRIDE
+11-15 04:54:50.316  1095  1258 V WindowManagerShell: Transition requested (#4): android.os.BinderProxy@203ea41 TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=375 effectiveUid=10057 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity } baseActivity=ComponentInfo{com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity} topActivity=ComponentInfo{com.yxmxt.hardtime.tt/com.cocos.game.AppActivity} origActivity=null realActivity=ComponentInfo{com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity} numActivities=2 lastActiveTime=31862995 supportsMultiWindow=true resizeMode=2 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@c50bbe6} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0) topActivityInfo=ActivityInfo{1844527 com.cocos.game.AppActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=false lastNonFullscreenBounds=Rect(590, 77 - 1011, 859) capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=-9 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false eligibleForLetterboxEducation= false isLetterboxEducationEnabled= false isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityLetterboxAppWidth=-1 topActivityLetterboxAppHeight=-1 isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { freeformCameraCompatMode=inactive}} topActivityMainWindowFrame=null}, pipChange = null, remoteTransition = null, displayChange = null, flags = 0, debugId = 4 }
+11-15 04:54:50.316  1095  1258 D ShellSplitScreen: logExit: no-op, mLoggerSessionId is null
+11-15 04:54:50.316   845  6087 I ActivityTaskManager: START u0 {act=hdsdk.MAIN pkg=com.yxmxt.hardtime.tt cmp=com.yxmxt.hardtime.tt/com.cocos.game.AppActivity} with LAUNCH_SINGLE_TASK from uid 10057 (sr=156460712) (BAL_ALLOW_VISIBLE_WINDOW) result code=0
+11-15 04:54:50.324   716   716 I BpBinder: onLastStrongRef automatically unlinking death recipients: 
+11-15 04:54:50.333   845   915 D CoreBackPreview: Window{448f7c9 u0 com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@ede09a6, mPriority=0, mIsAnimationCallback=false, mOverrideBehavior=0}
+11-15 04:54:50.342   716  1470 W ServiceManagerCppClient: Permission failure: android.permission.ACCESS_SURFACE_FLINGER from uid=10057 pid=0
+11-15 04:54:50.342   716  1470 D PermissionCache: checking android.permission.ACCESS_SURFACE_FLINGER for uid=10057 => denied (332 us)
+11-15 04:54:50.342   716  1559 W ServiceManagerCppClient: Permission failure: android.permission.ACCESS_SURFACE_FLINGER from uid=10057 pid=8976
+11-15 04:54:50.342   716  1559 D PermissionCache: checking android.permission.ACCESS_SURFACE_FLINGER for uid=10057 => denied (126 us)
+11-15 04:54:50.342   716  1470 W ServiceManagerCppClient: Permission failure: android.permission.ROTATE_SURFACE_FLINGER from uid=10057 pid=0
+11-15 04:54:50.342   716  1559 W ServiceManagerCppClient: Permission failure: android.permission.ROTATE_SURFACE_FLINGER from uid=10057 pid=8976
+11-15 04:54:50.342   716  1470 D PermissionCache: checking android.permission.ROTATE_SURFACE_FLINGER for uid=10057 => denied (192 us)
+11-15 04:54:50.342   716  1559 D PermissionCache: checking android.permission.ROTATE_SURFACE_FLINGER for uid=10057 => denied (102 us)
+11-15 04:54:50.342   716  1470 W ServiceManagerCppClient: Permission failure: android.permission.INTERNAL_SYSTEM_WINDOW from uid=10057 pid=0
+11-15 04:54:50.342   716  1470 D PermissionCache: checking android.permission.INTERNAL_SYSTEM_WINDOW for uid=10057 => denied (113 us)
+11-15 04:54:50.342   716  1559 W ServiceManagerCppClient: Permission failure: android.permission.INTERNAL_SYSTEM_WINDOW from uid=10057 pid=8976
+11-15 04:54:50.342   716  1559 D PermissionCache: checking android.permission.INTERNAL_SYSTEM_WINDOW for uid=10057 => denied (120 us)
+11-15 04:54:50.343  8976  9029 I EGL_emulation: EGL display initialized (version 1.4, rendererVersion=0x3, configs=150)
+11-15 04:54:50.351   484   484 I hwservicemanager: getTransport: Cannot find entry android.hardware.configstore@1.0::ISurfaceFlingerConfigs/default in either framework or device VINTF manifest.
+11-15 04:54:50.351  8976  9029 E HidlServiceManagement: getService: Potential race detected, descriptor: android.hardware.configstore@1.0::ISurfaceFlingerConfigs instance: default
+11-15 04:54:50.352  8976  9029 W HWUI    : Failed to choose config with EGL_SWAP_BEHAVIOR_PRESERVED, retrying without...
+11-15 04:54:50.366   716   947 E HWComposer: getSupportedContentTypes: getSupportedContentTypes failed for display 4619827820427265280: UNSUPPORTED (8)
+11-15 04:54:50.366  8976  9029 E HidlServiceManagement: getService: Potential race detected, descriptor: android.hardware.graphics.mapper@2.0::IMapper instance: default
+11-15 04:54:50.368  8976  9029 E HidlServiceManagement: getService: Potential race detected, descriptor: android.hardware.graphics.allocator@2.0::IAllocator instance: default
+11-15 04:54:50.368  8976  9029 D gralloc_kona: gralloc_alloc: Creating ashmem region of size 5763072
+11-15 04:54:50.378  8976  9045 D gralloc_kona: gralloc_alloc: Creating ashmem region of size 5763072
+11-15 04:54:50.380  8976  9045 D gralloc_kona: gralloc_alloc: Creating ashmem region of size 5763072
+11-15 04:54:50.395   845  6087 W ServiceManagerCppClient: Permission failure: android.permission.ACCESS_SURFACE_FLINGER from uid=10057 pid=0
+11-15 04:54:50.395   845  6087 D PermissionCache: checking android.permission.ACCESS_SURFACE_FLINGER for uid=10057 => denied (612 us)
+11-15 04:54:50.396   845  6087 W ServiceManagerCppClient: Permission failure: android.permission.ROTATE_SURFACE_FLINGER from uid=10057 pid=0
+11-15 04:54:50.396   845  6087 D PermissionCache: checking android.permission.ROTATE_SURFACE_FLINGER for uid=10057 => denied (52 us)
+11-15 04:54:50.396   845  6087 W ServiceManagerCppClient: Permission failure: android.permission.INTERNAL_SYSTEM_WINDOW from uid=10057 pid=0
+11-15 04:54:50.396   845  6087 D PermissionCache: checking android.permission.INTERNAL_SYSTEM_WINDOW for uid=10057 => denied (20 us)
+11-15 04:54:50.399   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:50.403   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:50.403   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:50.405  1095  8974 V WindowManagerShell: onTransitionReady(transaction=3629247365382)
+11-15 04:54:50.406  1095  1258 V WindowManagerShell: onTransitionReady (#4) android.os.BinderProxy@203ea41: {id=4 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[
+11-15 04:54:50.406  1095  1258 V WindowManagerShell:         {m=OPEN f=STARTING_WINDOW_TRANSFER|FILLS_TASK|IS_BEHIND_STARTING_WINDOW leash=Surface(name=ActivityRecord{19343834 u0 com.yxmxt.hardtime.tt/com.cocos.game.AppActivity)/@0x58d83d4 sb=Rect(0, 0 - 0, 0) eb=Rect(0, 0 - 900, 1600) epz=Point(900, 1600) d=-1->0 r=-1->0:-1 bc=ff000000 component=com.yxmxt.hardtime.tt/com.cocos.game.AppActivity},
+11-15 04:54:50.406  1095  1258 V WindowManagerShell:         {m=CLOSE f=FILLS_TASK|IS_BEHIND_STARTING_WINDOW leash=Surface(name=ActivityRecord{156460712 u0 com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity)/@0x563e97d sb=Rect(0, 0 - 900, 1600) eb=Rect(0, 0 - 900, 1600) epz=Point(900, 1600) d=0 bc=ff000000 component=com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity}
+11-15 04:54:50.406  1095  1258 V WindowManagerShell:     ]}
+11-15 04:54:50.406  1095  1258 V WindowManagerShell: Non-visible anim so abort: (#4) android.os.BinderProxy@203ea41@0
+11-15 04:54:50.406   845   865 V WindowManager: Sent Transition (#4) createdAt=11-15 04:54:50.312 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=375 effectiveUid=10057 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity } baseActivity=ComponentInfo{com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity} topActivity=ComponentInfo{com.yxmxt.hardtime.tt/com.cocos.game.AppActivity} origActivity=null realActivity=ComponentInfo{com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity} numActivities=2 lastActiveTime=31862995 supportsMultiWindow=true resizeMode=2 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{e671ca7 Task{fba15c1 #375 type=standard A=10057:com.yxmxt.hardtime.tt}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0) topActivityInfo=ActivityInfo{a0aa1ef com.cocos.game.AppActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=false lastNonFullscreenBounds=Rect(590, 77 - 1011, 859) capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=-9 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false eligibleForLetterboxEducation= false isLetterboxEducationEnabled= false isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityLetterboxAppWidth=-1 topActivityLetterboxAppHeight=-1 isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { freeformCameraCompatMode=inactive}} topActivityMainWindowFrame=null}, pipChange = null, remoteTransition = null, displayChange = null, flags = 0, debugId = 4 }
+11-15 04:54:50.406   845   865 V WindowManager:     startWCT=WindowContainerTransaction { changes= {} hops= [] errorCallbackToken=null taskFragmentOrganizer=null }
+11-15 04:54:50.406  1095  1258 V WindowManagerShell: Transition animation finished (aborted=true), notifying core (#4) android.os.BinderProxy@203ea41@0
+11-15 04:54:50.406   845   865 V WindowManager:     info={id=4 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[
+11-15 04:54:50.406   845   865 V WindowManager:         {m=OPEN f=STARTING_WINDOW_TRANSFER|FILLS_TASK|IS_BEHIND_STARTING_WINDOW leash=Surface(name=ActivityRecord{19343834 u0 com.yxmxt.hardtime.tt/com.cocos.game.AppActivity)/@0xa05e900 sb=Rect(0, 0 - 0, 0) eb=Rect(0, 0 - 900, 1600) epz=Point(900, 1600) d=-1->0 r=-1->0:-1 bc=ff000000 component=com.yxmxt.hardtime.tt/com.cocos.game.AppActivity},
+11-15 04:54:50.406   845   865 V WindowManager:         {m=CLOSE f=FILLS_TASK|IS_BEHIND_STARTING_WINDOW leash=Surface(name=ActivityRecord{156460712 u0 com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity)/@0xeaf9383 sb=Rect(0, 0 - 900, 1600) eb=Rect(0, 0 - 900, 1600) epz=Point(900, 1600) d=0 bc=ff000000 component=com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity}
+11-15 04:54:50.406   845   865 V WindowManager:     ]}
+11-15 04:54:50.408   845  1657 W UserManagerService: Requested status bar icon for non-badged user 0
+11-15 04:54:50.408   845   865 V WindowManager: Finish Transition (#4): created at 11-15 04:54:50.312 collect-started=0.051ms request-sent=3.223ms started=5.142ms ready=89.672ms sent=92.739ms finished=95.597ms
+11-15 04:54:50.408  1095  1258 V WindowManagerShell: Track 0 became idle
+11-15 04:54:50.408  1095  1258 V WindowManagerShell: All active transition animations finished
+11-15 04:54:50.409   845   915 W UserManagerService: Requested status bar icon for non-badged user 0
+11-15 04:54:50.409   845  6087 W UserManagerService: Requested status bar icon for non-badged user 0
+11-15 04:54:50.605  8976  9048 W InteractionJankMonitor: Initializing without READ_DEVICE_CONFIG permission. enabled=false, interval=1, missedFrameThreshold=3, frameTimeThreshold=64, package=com.yxmxt.hardtime.tt
+11-15 04:54:51.346  2644  2644 I adbd    : type=1400 audit(0.0:2922): avc:  denied  { read } for  path="socket:[48978]" dev="sockfs" ino=48978 scontext=u:r:su:s0 tcontext=u:r:su:s0 tclass=tcp_socket permissive=1
+11-15 04:54:51.350  9054  9054 I sh      : type=1400 audit(0.0:2923): avc:  denied  { read } for  name="upperdir" dev="sda8" ino=12 scontext=u:r:su:s0 tcontext=u:object_r:unlabeled:s0 tclass=dir permissive=1
+11-15 04:54:51.350  9054  9054 I sh      : type=1400 audit(0.0:2924): avc:  denied  { getattr } for  path="/system" dev="overlay" ino=2 scontext=u:r:su:s0 tcontext=u:object_r:unlabeled:s0 tclass=dir permissive=1
+11-15 04:54:51.350  2644  2644 I adbd    : type=1400 audit(0.0:2925): avc:  denied  { write } for  path="socket:[48978]" dev="sockfs" ino=48978 scontext=u:r:su:s0 tcontext=u:r:su:s0 tclass=tcp_socket permissive=1
+11-15 04:54:51.350  9054  9054 I sh      : type=1400 audit(0.0:2926): avc:  denied  { dac_override } for  capability=1  scontext=u:r:su:s0 tcontext=u:r:su:s0 tclass=capability permissive=1
+11-15 04:54:51.363  8976  8976 D GameActivity: GameActivity_register
+11-15 04:54:51.372  8976  9057 D GameControllerManager: setNativeReady
+11-15 04:54:51.376   845  6087 I MediaFocusControl: requestAudioFocus() from uid/pid 10057/8976 AA=USAGE_GAME/CONTENT_TYPE_MUSIC clientId=android.media.AudioManager@c17d5f0com.cocos.lib.CocosAudioFocusManager$$ExternalSyntheticLambda5@f56769 callingPack=com.yxmxt.hardtime.tt req=3 flags=0x2 sdk=33
+11-15 04:54:51.376   845  6087 I AS.FadeOutManager: unfadeOutUid() uid:10057
+11-15 04:54:51.377  8976  8976 D CocosAudioFocusManager: requestAudioFocus succeed
+11-15 04:54:51.378  8976  9057 I Cocos   : 04:54:51 [INFO]: AndroidPlatform: APP_CMD_START
+11-15 04:54:51.378  8976  9058 D GameControllerThread: registerInputDeviceListener
+11-15 04:54:51.379  8976  9057 I Cocos   : 04:54:51 [INFO]: AndroidPlatform: APP_CMD_RESUME
+11-15 04:54:51.380  8976  8976 D InsetsController: Setting requestedVisibleTypes to -12 (was -9)
+11-15 04:54:51.380   845  6087 W WindowManager: Failed looking up window session=Session{a546bcd 8976:u0a10057} callers=com.android.server.wm.WindowManagerService.windowForClientLocked:6325 com.android.server.wm.Session.updateRequestedVisibleTypes:699 android.view.IWindowSession$Stub.onTransact:1023 
+11-15 04:54:51.381  8976  8976 I Choreographer: Skipped 57 frames!  The application may be doing too much work on its main thread.
+11-15 04:54:51.383   845  6087 D CoreBackPreview: Window{990d7 u0 com.yxmxt.hardtime.tt/com.cocos.game.AppActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@ef7d4ad, mPriority=0, mIsAnimationCallback=false, mOverrideBehavior=0}
+11-15 04:54:51.385  8976  9029 D gralloc_kona: gralloc_alloc: Creating ashmem region of size 5763072
+11-15 04:54:51.392  8976  9029 D gralloc_kona: gralloc_alloc: Creating ashmem region of size 5763072
+11-15 04:54:51.393  8976  8976 D VRI[SplashActivity]: visibilityChanged oldVisibility=true newVisibility=false
+11-15 04:54:51.395   845   865 W system_server: Failed to determine oat file name for dex location /data/app/~~UyaEA1myQdcr958DPzOKUA==/com.yxmxt.hardtime.tt-8XS_nBw9E8tilwZFKrh9Qw==/base.apk: Dalvik cache directory does not exist
+11-15 04:54:51.395   845   865 W ziparchive: Unable to open '/data/app/~~UyaEA1myQdcr958DPzOKUA==/com.yxmxt.hardtime.tt-8XS_nBw9E8tilwZFKrh9Qw==/base.dm': No such file or directory
+11-15 04:54:51.397   845   865 I ActivityTaskManager: Displayed com.yxmxt.hardtime.tt/com.cocos.game.AppActivity for user 0: +4s940ms
+11-15 04:54:51.418  8976  9004 I HWUI    : Davey! duration=973ms; Flags=1, FrameTimelineVsyncId=6272482, IntendedVsync=31863099725476, Vsync=31864049725438, InputEventId=0, HandleInputStart=31864062540744, AnimationStart=31864062541289, PerformTraversalsStart=31864062541490, DrawStart=31864068718279, FrameDeadline=31863116392142, FrameInterval=31864062435762, FrameStartTime=16666666, SyncQueued=31864068994846, SyncStart=31864069136762, IssueDrawCommandsStart=31864069265150, SwapBuffers=31864072189751, FrameCompleted=31864073507181, DequeueBufferDuration=463064, QueueBufferDuration=176332, GpuCompleted=31864072189751, SwapBuffersCompleted=31864073507181, DisplayPresentTime=0, CommandSubmissionCompleted=31864072189751, 
+11-15 04:54:51.426   845   957 D CompatChangeReporter: Compat change id reported: 214016041; UID 10057; state: ENABLED
+11-15 04:54:51.428   845   957 I ImeTracker: com.yxmxt.hardtime.tt:ce9869f4: onRequestHide at ORIGIN_SERVER reason HIDE_UNSPECIFIED_WINDOW fromUser false
+11-15 04:54:51.435  8976  8976 W WindowOnBackDispatcher: sendCancelIfRunning: isInProgress=false callback=android.view.ViewRootImpl$$ExternalSyntheticLambda13@8720df9
+11-15 04:54:51.435   845   915 D CoreBackPreview: Window{448f7c9 u0 com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity}: Setting back callback null
+11-15 04:54:51.436  8976  8976 D ViewRootImpl: Skipping stats log for color mode
+11-15 04:54:51.440  1071  1071 D BaseDepthController: setSurface:
+11-15 04:54:51.440  1071  1071 D BaseDepthController: 	mWaitingOnSurfaceValidity: false
+11-15 04:54:51.440  1071  1071 D BaseDepthController: 	mSurface: null
+11-15 04:54:51.448  8976  8976 D InsetsController: hide(ime(), fromIme=false)
+11-15 04:54:51.448  8976  8976 I ImeTracker: com.yxmxt.hardtime.tt:ce9869f4: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+11-15 04:54:51.449  1071  1071 D StateManager: goToState - fromState: Normal, toState: Normal, partial trace:
+11-15 04:54:51.449  1071  1071 D StateManager: 	at com.android.launcher3.statemanager.StateManager.moveToRestState(r8-map-id-2206323d83b60c5e69b7d87e7ee60a9352bc57edb440420951c7758a52ee64bd:4)
+11-15 04:54:51.449  1071  1071 D StateManager: 	at com.android.launcher3.statemanager.StateManager.moveToRestState(r8-map-id-2206323d83b60c5e69b7d87e7ee60a9352bc57edb440420951c7758a52ee64bd:1)
+11-15 04:54:51.449  1071  1071 D StateManager: 	at com.android.launcher3.statemanager.StatefulActivity.onStop(r8-map-id-2206323d83b60c5e69b7d87e7ee60a9352bc57edb440420951c7758a52ee64bd:34)
+11-15 04:54:51.450   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:51.452  1071  1071 D StatsLog: LAUNCHER_ONSTOP
+11-15 04:54:51.473   845  1040 D BackgroundInstallControlService: Package event received: 0
+11-15 04:54:51.537  1570  1607 I NemuSysOpt: pressure relief 6
+11-15 04:54:51.624  1095  1293 W WindowOnBackDispatcher: sendCancelIfRunning: isInProgress=false callback=android.view.ViewRootImpl$$ExternalSyntheticLambda13@bf4ea28
+11-15 04:54:51.624   845  6087 D CoreBackPreview: Window{cba0c9e u0 Splash Screen com.yxmxt.hardtime.tt EXITING}: Setting back callback null
+11-15 04:54:51.688  1095  1119 W ndroid.systemui: Reducing the number of considered missed Gc histogram windows from 155 to 100
+11-15 04:54:51.690  1095  1121 W System  : A resource failed to call release. 
+11-15 04:54:51.690  1095  1121 W System  : A resource failed to call release. 
+11-15 04:54:51.690  1095  1121 W System  : A resource failed to call release. 
+11-15 04:54:51.690  1095  1121 W System  : A resource failed to call release. 
+11-15 04:54:51.690  1095  1121 W System  : A resource failed to call release. 
+11-15 04:54:51.690  1095  1121 W System  : A resource failed to call release. 
+11-15 04:54:51.690  1095  1121 W System  : A resource failed to call release. 
+11-15 04:54:52.177  8976  9057 I Cocos   : 04:54:52 [INFO]: Setup EGLConfig: depth [24] stencil [8] sampleBuffer [0] sampleCount [0]
+11-15 04:54:52.190  8976  9057 I Cocos   : 04:54:52 [INFO]: GLES3 device initialized.
+11-15 04:54:52.190  8976  9057 I Cocos   : 04:54:52 [INFO]: RENDERER: Adreno (TM) 640
+11-15 04:54:52.190  8976  9057 I Cocos   : 04:54:52 [INFO]: VENDOR: Qualcomm
+11-15 04:54:52.190  8976  9057 I Cocos   : 04:54:52 [INFO]: VERSION: OpenGL ES 3.2 v334 R
+11-15 04:54:52.190  8976  9057 I Cocos   : 04:54:52 [INFO]: COMPRESSED_FORMATS: etc1 etc2 astc 
+11-15 04:54:52.190  8976  9057 I Cocos   : 04:54:52 [INFO]: FRAMEBUFFER_FETCH: COHERENT
+11-15 04:54:52.190  8976  9057 I Cocos   : 04:54:52 [INFO]: MULTI_SAMPLE_RENDER_TO_TEXTURE: MSRT1
+11-15 04:54:52.281  8976  9057 I Cocos   : 04:54:52 [INFO]: JS: injectWebAssembly ...
+11-15 04:54:52.957  8976  9064 I Cocos   : 04:54:52 [INFO]: Device thread detached.
+11-15 04:54:52.957  8976  9064 D gralloc_kona: gralloc_alloc: Creating ashmem region of size 5763072
+11-15 04:54:52.971  8976  9057 I Cocos   : 04:54:52 [INFO]: AndroidPlatform: APP_CMD_WINDOW_REDRAW_NEEDED
+11-15 04:54:52.971  8976  9057 I Cocos   : 04:54:52 [INFO]: AndroidPlatform: APP_CMD_GAINED_FOCUS
+11-15 04:54:53.382  9070  9070 I adbd    : type=1400 audit(0.0:2942): avc:  denied  { search } for  name="upperdir" dev="sda8" ino=12 scontext=u:r:su:s0 tcontext=u:object_r:unlabeled:s0 tclass=dir permissive=1
+11-15 04:54:53.382  9070  9070 I sh      : type=1400 audit(0.0:2943): avc:  denied  { read } for  name="upperdir" dev="sda8" ino=12 scontext=u:r:su:s0 tcontext=u:object_r:unlabeled:s0 tclass=dir permissive=1
+11-15 04:54:53.382  9070  9070 I sh      : type=1400 audit(0.0:2944): avc:  denied  { getattr } for  path="/system" dev="overlay" ino=2 scontext=u:r:su:s0 tcontext=u:object_r:unlabeled:s0 tclass=dir permissive=1
+11-15 04:54:53.386  9070  9070 I sh      : type=1400 audit(0.0:2945): avc:  denied  { write search } for  name="tmp" dev="sdc3" ino=3932162 scontext=u:r:su:s0 tcontext=u:object_r:shell_data_file:s0 tclass=dir permissive=1
+11-15 04:54:53.386  9070  9070 I sh      : type=1400 audit(0.0:2946): avc:  denied  { getattr } for  path="/data/local/tmp" dev="sdc3" ino=3932162 scontext=u:r:su:s0 tcontext=u:object_r:shell_data_file:s0 tclass=dir permissive=1
+11-15 04:54:55.040  8976  9057 D JniHelper: JniHelper::getJavaVM(), pthread_self() = 126244587821152
+11-15 04:54:55.040  8976  9057 I HOTPATCH-20261114: patched index.js loaded OK
+11-15 04:54:55.040  8976  9057 D Cocos   : 04:54:55 [DEBUG]: JS: [HOTPATCH-20261114] patched index.js loaded OK
+11-15 04:54:55.242  9073  9073 I init    : type=1400 audit(0.0:2947): avc:  denied  { entrypoint } for  path="/system/xbin/serial_console" dev="overlay" ino=3982 scontext=u:r:su:s0 tcontext=u:object_r:system_file:s0 tclass=file permissive=1
+11-15 04:54:55.242  9073  9073 I serial_console: type=1400 audit(0.0:2948): avc:  denied  { map } for  path="/system/xbin/serial_console" dev="overlay" ino=3982 scontext=u:r:su:s0 tcontext=u:object_r:system_file:s0 tclass=file permissive=1
+11-15 04:54:55.242  9073  9073 I serial_console: type=1400 audit(0.0:2949): avc:  denied  { read execute } for  path="/system/xbin/serial_console" dev="overlay" ino=3982 scontext=u:r:su:s0 tcontext=u:object_r:system_file:s0 tclass=file permissive=1

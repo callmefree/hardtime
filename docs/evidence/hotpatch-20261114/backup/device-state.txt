@@ -1,0 +1,11 @@
+# device state snapshot 2026-11-14T20:51:53+08:00
+6ade9a4b07f993932999ed00fe6f1d85  /data/data/com.yxmxt.hardtime.tt/files/update_res/assets/script/index.js
+3c6fa5c0157ad8087b32d30f48538a6b  /data/data/com.yxmxt.hardtime.tt/files/update_res/project.manifest
+/data/data/com.yxmxt.hardtime.tt/files/update_res/assets/script/index.js 9827756 u0_a57:u0_a57 600
+/data/data/com.yxmxt.hardtime.tt/files/update_res/project.manifest 409063 u0_a57:u0_a57 600
+--- jsb.sqlite ---
+Error: in prepare, incomplete input
+--- app process ---
+APP_NOT_RUNNING
+--- launcher activity ---
+com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity
