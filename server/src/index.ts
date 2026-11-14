@@ -17,6 +17,7 @@ import { cardsPayload, getCard, lvCostOf } from './cards.ts';
 import { getBox, rollBox } from './boxes.ts';
 import { getItem, healOf, buffHealOf } from './items.ts';
 import { costOf, STREN_PARTS, strenBonus } from './strengthen.ts';
+import { getMount, loadMaJiuLv } from './mounts.ts';
 
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
@@ -753,6 +754,80 @@ const handlers: Record<number, Handler> = {
     if (last && typeof last.x === 'number') { ctx.px = last.x; ctx.py = last.y; }
   },
 
+  // C2S_682 IntMsg{it}：坐骑列表（MountManager.initData 每次进游戏都发）
+  682: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    ctx.send(682, {
+      typeAttrs: [],
+      mountIds: { strs: p.mounts ?? [] },
+      showId: p.mountShowId ?? '',
+    }, 0, uuid);
+  },
+
+  // C2S_684（无载荷）：坐骑栏位信息，stablesLv 就是坐骑等级
+  684: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const ids = p.mounts ?? [];
+    ctx.send(684, { mountIds: { strs: ids }, haveCount: ids.length, stablesLv: p.maJiuLv ?? 0 }, 0, uuid);
+  },
+
+  // C2S_683 IntStrMsg{strValue:mountId, intValue:1 展示 / 0 取消}
+  683: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const id = String(d?.strValue ?? '');
+    const show = Number(d?.intValue ?? 0) === 1;
+    if (show) {
+      if (!getMount(id)) return ctx.send(20, { errorNum: 0, param: [] }, 0, uuid);
+      p.mounts = p.mounts ?? [];
+      if (!p.mounts.includes(id)) p.mounts.push(id);
+      p.mountShowId = id;
+    } else if (p.mountShowId === id) {
+      p.mountShowId = '';
+    }
+    world.save();
+    ctx.log(`MOUNT ${show ? 'SHOW' : 'HIDE'} ${id} ${getMount(id)?.name ?? ''}`);
+    ctx.send(11, {
+      id: p.id,
+      attrs: attrsOf(applyExp(p, 0), {
+        money: p.money, gold: p.gold, equipLv: equipLvOf(p),
+        stren: strenBonus(p.strengLvs),
+        extraAttrs: [{ key: 20054, value: p.mountShowId ?? '' }],
+      }),
+    }, 0, 0);
+    ctx.send(682, { typeAttrs: [], mountIds: { strs: p.mounts }, showId: p.mountShowId ?? '' }, 0, 0);
+  },
+
+  // C2S_681（无载荷）：坐骑升级，消耗 maJiuLvData 的绑金 + 材料
+  681: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const cur = p.maJiuLv ?? 0;
+    const def = loadMaJiuLv().get(cur + 1);
+    if (!def) return ctx.send(20, { errorNum: 0, param: [] }, 0, uuid);
+    if (p.lv < def.trainingLevel) return ctx.send(20, { errorNum: 0, param: [] }, 0, uuid);
+    if (p.money < def.bindMoney) return ctx.send(20, { errorNum: 0, param: [] }, 0, uuid);
+    for (const c of def.cost) {
+      if (countItem(p, c.tempId) < c.count) return ctx.send(20, { errorNum: 0, param: [] }, 0, uuid);
+    }
+    p.money -= def.bindMoney;
+    consumeItems(p, def.cost);
+    p.maJiuLv = cur + 1;
+    world.save();
+    ctx.log(`MOUNT LEVEL ${cur} -> ${p.maJiuLv} cost=${def.bindMoney}money + ${def.cost.map((c) => c.tempId + 'x' + c.count).join(',')}`);
+    ctx.send(681, { it: p.maJiuLv }, 0, uuid);
+    ctx.send(11, {
+      id: p.id,
+      attrs: attrsOf(applyExp(p, 0), {
+        money: p.money, gold: p.gold, equipLv: equipLvOf(p),
+        stren: strenBonus(p.strengLvs),
+        extraAttrs: [{ key: 20054, value: p.mountShowId ?? '' }],
+      }),
+    }, 0, 0);
+  },
+
   // C2S_111 ReleaseSkill -> S2C_111 ReleaseSkillResp（伤害与死亡都走 actors）
   111: (d, ctx, uuid) => {
     if (!ctx.player || !d) return;
@@ -1194,6 +1269,8 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
           { key: ATT.currMp, value: String(ctx.mp) },
           { key: ATT.speed, value: '200' },
           { key: ATT.name, value: p.name },
+          // net_mountId(20054)：正在展示的坐骑，缺了角色就不会骑上去
+          { key: 20054, value: p.mountShowId ?? '' },
         ];
       })(),
       backageNum: 60,

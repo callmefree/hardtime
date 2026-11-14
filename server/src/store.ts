@@ -55,6 +55,13 @@ export interface PlayerRecord {
   shopBought?: Record<string, number>;
   /** 强化等级：key `${weidu}:${part}` -> lv（缺省 0） */
   strengLvs?: Record<string, number>;
+  /** 已拥有的坐骑 id（MountSystemData.id） */
+  mounts?: string[];
+  /** 正在展示（骑乘）的坐骑 id，空串表示没有 */
+  mountShowId?: string;
+  /** 坐骑等级（maJiuLvData.lv） */
+  maJiuLv?: number;
+
   /** 邮件（C2S_151/152/153/154/155） */
   mails?: MailRecord[];
 }
@@ -122,6 +129,8 @@ export class World {
       tasks: [],
       // 新手主线从「剿灭鼠人」开始（TM1001002，副指挥官西里斯 N1001002 处接）
       acceptable: ['TM1001002'],
+      mounts: ['5000001'],
+      maJiuLv: 0,
       doneTasks: [],
     cards: {},
     };
