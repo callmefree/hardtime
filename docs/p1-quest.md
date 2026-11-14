@@ -1,0 +1,112 @@
+# P1 任务系统（接取 → 击杀推进 → 提交 → 奖励 → 后续链）
+
+> 状态：**已端到端跑通**（2026-11-14）。实测链：`TM1001002 剿灭鼠人` 接取 → 击杀 3 只疲倦鼠人 → 3/3（可提交）→ 雷蒙处「完成任务」→ 奖励结算 → `TM1001003 伊索尔` 进入可接列表。
+
+## 1. 数据来源
+
+配置表 `TaskData.txt`（697 KB / 997 行）由 `cfg_294b7bb9813db945eba59d94c138c6ac.bin` 解出，放在 `server/data/config/`。
+列顺序：
+
+```
+id lv nextTask finishCondition finishConditionPars finishResult finishResultPars finishResultCount
+acceptNpcId relayNpcId haveCondition relayRelation type quality typeName taskLv name desc other2
+completeDesc relayDesc relayDialogue docmd commitcmd order subType resIds flag monsterPoint
+reTaksTimes cmd weekReTaks zidong verNum
+```
+
+- `type`：1 主线 / 2 支线 / 3 活跃度。
+- `acceptNpcId` 接任务的 NPC，`relayNpcId` 交任务的 NPC（同一个任务可以接交不同人）。
+- `nextTask` 是提交后解锁的下一个任务 id。
+- `finishCondition`：`F_KillMonsterByTid`（单 tid）、`F_KillMonsterRandomByTid`（`#` 分隔多个 tid）、空（=对话类）。
+- `finishConditionPars`：`<tid 或 tid#tid>,<需要的数量>,<是否随机>`。
+- `finishResult` / `finishResultPars`：用 `;` 逐项对齐。`addItem`、`addItem_Vocation`（按职业分支，`&` 分隔）、`addVocationItem`（`#` 分隔）。
+- 奖励 id 语义：`I00xxxxx` 普通道具进背包；`F01xxxxxx` **装备**（走 EquipData，不在 ItemData）；`10010` 经验；`10002` 绑金；`10003` 金币；`10011` 声望。
+
+初始主线（`m1001`，type 1「勇士归来」）：
+
+| id | 名称 | 接 | 交 | 条件 |
+|---|---|---|---|---|
+| TM1001002 | 剿灭鼠人 | N1001002 副指挥官西里斯 | N1001001 巡逻队长雷蒙 | `Mb1001003,3` |
+| TM1001003 | 伊索尔 | N1001001 | — | 无（对话） |
+| TM1001004 | 林中的群狼 | — | — | `Mb1001001#Mb1001002,3,1` |
+| TM1001005 | 鼠人调查行动 | — | — | `Mb1001004,3` |
+
+`m1001` 的 NPC 坐标（`NpcData.txt`）：`N1000001` 训练场入口 39,41；`N1001001` 雷蒙 45,22；`N1001002` 西里斯 47,24；`N1001003` 伊索尔 52,22；`N1001004` 米瑞娅 54,20；`N1001005` 高阶祭司诺尔弗 46,27；`N1001006` 兽栏管理员 40,24。
+
+## 2. 协议
+
+| 方向 | 号 | 结构 | 用途 |
+|---|---|---|---|
+| C2S | 421 | `IdMsg{str:taskId}` | 接取 |
+| S2C | 421 | `IntStr2Msg` | 下发任务（`strValue`=id, `intValue`=status） |
+| C2S | 422 | `IdMsg{str:taskId}` | 提交 |
+| S2C | 422 | `IdStrs{id, strs}` | 提交回调 |
+| S2C | 423 | `Accepttask{list:[{it1,it2}], status, id}` | 进度/状态变更 |
+| S2C | 428 | `IdMsg{str:taskId}` | 新增可接任务 |
+| C2S | 424 | — | 每日任务面板（客户端进图主动发，可不处理） |
+
+状态：`0 可接 / 1 已接 / 2 完成待提交 / 3 已提交`。
+
+**初始状态靠 `S2C_4` 一次性下发**，不需要逐条推 421/428：
+
+- `repeated string canAcceptTasks = 17`
+- `repeated Accepttask acceptTasks = 18`
+- `repeated string finishTasks = 19`
+
+## 3. 服务端实现（`server/src/`）
+
+- `tasks.ts`：`TaskData.txt` 解析器 + `goalOf(def)`（kill / talk 两态）+ 状态常量。
+- `store.ts`：`PlayerRecord` 增加 `tasks: TaskState[]`（`{id,status,count[]}`）、`acceptable: string[]`、`doneTasks: string[]`；新角色默认 `acceptable: ['TM1001002']`。
+- `index.ts`：
+  - S2C_4 带三个任务字段；
+  - `421` 接取：移出 acceptable、push TaskState、回 S2C_421；
+  - `422` 提交：状态置 3、移入 doneTasks、`grantReward()`、回 S2C_422、`nextTask` 进 acceptable 并推 S2C_428；
+  - `onMonsterDead()` 里按 `goalOf(def).tids` 匹配击杀 tid 累加 `count[idx]`，达标置 2 并推 S2C_423；
+  - `grantReward(def)`：解析 `finishResult` / `finishResultPars`，`I` 前缀进背包、`10010` 经验、`10002/10003` 钱、`10011` 声望。
+
+## 4. 实测证据
+
+```
+02:28:45.420 [#4] <- C2S_421 IdMsg bytes=11 {"str":"TM1001002"}
+02:28:45.442 [#4] TASK ACCEPT TM1001002 剿灭鼠人
+02:32:29.789 [#5] TASK PROGRESS TM1001002 1/3
+02:35:27.332 [#2] TASK PROGRESS TM1001002 3/3 COMPLETE
+02:39:08.255 [#2] <- C2S_422 IdMsg bytes=11 {"str":"TM1001002"}
+02:39:08.256 [#2] TASK SUBMIT TM1001002 剿灭鼠人
+02:39:08.283 [#2] -> S2C_428 IdMsg bytes=11
+```
+
+存档变化（`server/data/world.json`）：
+
+```
+lv 2  exp 76
+items: I0050001 x62 (含奖励 50), I0060001 x3, I0020133 x1
+tasks: []   acceptable: ['TM1001003']   doneTasks: ['TM1001002']
+```
+
+客户端界面：主线面板从「剿灭鼠人 干掉疲倦鼠人 3/3」→ 提交后变「伊索尔 / 点击前往接取新的主线任务」，NPC 头顶感叹号/问号随之切换。
+
+## 5. 已知缺口
+
+1. **装备奖励未落地**：`F01xxxxxx` 是装备（EquipData），当前 `grantReward` 只处理 `I` 前缀，装备被静默丢弃。需要：
+   - `PlayerRecord` 增 `equips: EquipRecord[]`；
+   - `S2C_4` 的 `bodyEquip1/bodyEquip2/pBag` 等字段或 `S2C_10 ItemsChangeResp` 走装备通道下发。
+2. **升级经验来源**：`maxExpOf(lv)=floor(50*lv^1.35)` 为自拟（配置表里没有玩家经验表）。
+3. `S2C_423` 只在击杀推进与达标时发；`Accepttask.status` 的 2 状态需要客户端刷新对话框（目前靠重新打开 NPC 对话）。
+
+## 6. 真机验证循环
+
+```bash
+bash tools/build.sh install                 # 只在改了客户端补丁时
+bash tools/restart-server.sh <备注>         # 改服务端后
+ADB=/home/dsh/.dsh/plugins/rea-bundle/vendor/platform-tools/adb
+$ADB shell am force-stop com.yxmxt.hardtime.tt
+$ADB shell am start -n com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity
+sleep 28 && $ADB shell input tap 450 1420   # 进入游戏
+sleep 13
+$ADB shell input tap 270 1268               # 技能 1（间隔 ≥1.6 s）
+```
+
+坐标速查（900×1600）：技能 1 `(270,1268)`；进入游戏 `(450,1420)`；主线面板 y≈1050–1200；NPC 任务行 `y≈673`；「完成任务」`(450,1090)`；「接取任务」`(439,1181)`。
+
+**坑**：虚拟摇杆触摸会话卡住会吞掉所有 UI 点击（表现为服务端刷 `C2S_14`），`am force-stop` 重开即可；BACK 键会弹「需要退出游戏吗？」模态框，同样吞点击。

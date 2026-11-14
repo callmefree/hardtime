@@ -19,6 +19,18 @@ export interface PlayerRecord {
   gold: number;
   createdAt: number;
   items: ItemRecord[];
+  /** 已接任务；count 是每个击杀目标各自的进度 */
+  tasks: TaskState[];
+  /** 可接任务 id（NPC 头顶感叹号靠它） */
+  acceptable: string[];
+  /** 已完成（已提交）的任务 id */
+  doneTasks: string[];
+}
+
+export interface TaskState {
+  id: string;
+  status: number;
+  count: number[];
 }
 
 /** One stack in a bag. uuid is stable per stack so the client can track it. */
@@ -53,7 +65,7 @@ export class World {
     return this.data.players.find((p) => p.id === id);
   }
 
-  create(input: Omit<PlayerRecord, 'id' | 'createdAt' | 'lv' | 'exp' | 'mapId' | 'mapX' | 'mapY' | 'money' | 'gold' | 'items'>): PlayerRecord {
+  create(input: Omit<PlayerRecord, 'id' | 'createdAt' | 'lv' | 'exp' | 'mapId' | 'mapX' | 'mapY' | 'money' | 'gold' | 'items' | 'tasks' | 'acceptable' | 'doneTasks'>): PlayerRecord {
     const p: PlayerRecord = {
       ...input,
       id: `p${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`,
@@ -71,6 +83,10 @@ export class World {
         { uuid: 'it-2', tempId: 'I0060001', count: 3 },
         { uuid: 'it-3', tempId: 'I0020133', count: 1 },
       ],
+      tasks: [],
+      // 新手主线从「剿灭鼠人」开始（TM1001002，副指挥官西里斯 N1001002 处接）
+      acceptable: ['TM1001002'],
+      doneTasks: [],
     };
     this.data.players.push(p);
     this.save();

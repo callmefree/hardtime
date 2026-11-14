@@ -6,7 +6,8 @@ import { dirname, join } from 'node:path';
 import { blankResp, decodeReq, encodeResp, reqName, respName } from './proto.ts';
 import { parseC2S, buildS2C } from './frame.ts';
 import { applyExp, attrsOf, maxExpOf, statsOf } from './progress.ts';
-import { World, type PlayerRecord } from './store.ts';
+import { World, type PlayerRecord, type TaskState } from './store.ts';
+import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './tasks.ts';
 
 const PORT = Number(process.env.PORT ?? 9100);
 const ROOT = '/workspace/hardtime';
@@ -175,6 +176,48 @@ const handlers: Record<number, Handler> = {
     if (ctx.bagsAnswered.size >= BAG_IDS.length && !ctx.extPushed) pushExtend(ctx);
   },
 
+  // C2S_421 IdMsg{str:taskId}：在 NPC 那里接任务
+  421: (d, ctx) => {
+    const p = ctx.player;
+    const id = String(d?.str ?? '');
+    const def = getTask(id);
+    if (!p || !def) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    p.acceptable = (p.acceptable ?? []).filter((x) => x !== id);
+    if (!p.tasks) p.tasks = [];
+    if (p.tasks.some((t) => t.id === id)) return;
+    const goal = goalOf(def);
+    const t: TaskState = { id, status: TASK_ACCEPTED, count: new Array(Math.max(1, goal.tids.length)).fill(0) };
+    p.tasks.push(t);
+    world.save();
+    ctx.log(`TASK ACCEPT ${id} ${def.name}`);
+    // 客户端 addTask 吃 IntStr2Msg：strValue=任务 id，intValue=状态
+    ctx.send(421, { intValue: t.status, strValue: id, strValue2: '' }, 0, 0);
+  },
+
+  // C2S_422 IdMsg{str:taskId}：提交已完成的任务
+  422: (d, ctx) => {
+    const p = ctx.player;
+    const id = String(d?.str ?? '');
+    const def = getTask(id);
+    if (!p || !def) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    const t = (p.tasks ?? []).find((x) => x.id === id);
+    if (!t) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    t.status = TASK_PASSED;
+    p.tasks = p.tasks!.filter((x) => x.id !== id);
+    p.doneTasks = [...(p.doneTasks ?? []), id];
+    grantReward(ctx, def);
+    world.save();
+    ctx.log(`TASK SUBMIT ${id} ${def.name}`);
+    ctx.send(422, { id, strs: [] }, 0, 0);
+    // 下一环直接变可接
+    const next = def.nextTask;
+    if (next && getTask(next)) {
+      p.acceptable = [...(p.acceptable ?? []), next];
+      world.save();
+      ctx.send(428, { str: next }, 0, 0);
+    }
+  },
+
   // C2S_55 PickMsg{uuid[]}：拾取地面掉落。回包 uuid 是「还没捡起来的」，空数组表示全捡完。
   55: (d, ctx, uuid) => {
     const p = ctx.player;
@@ -270,6 +313,43 @@ function pushSkills(ctx: Ctx) {
   }, 0, 0);
 }
 
+/** 发任务奖励：finishResult 是类型串，finishResultPars 是对应参数，两者用 ; 对齐。 */
+function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
+  const p = ctx.player;
+  if (!p || !def) return;
+  const kinds = (def.finishResult || '').split(';');
+  const pars = (def.finishResultPars || '').split(';');
+  for (let i = 0; i < kinds.length; i++) {
+    const kind = kinds[i].trim();
+    const par = (pars[i] ?? '').trim();
+    if (!kind || !par) continue;
+    const cols = par.split(',');
+    if (kind === 'addItem' || kind === 'addItem_Vocation' || kind === 'addVocationItem') {
+      let tempId = cols[0];
+      if (kind !== 'addItem') {
+        const arr = tempId.split(kind === 'addItem_Vocation' ? '&' : '#');
+        tempId = arr[(p.vocation || 1) - 1] ?? arr[0];
+      }
+      const count = Number(cols[1] || 1) || 1;
+      if (tempId.startsWith('I')) {
+        const rec = p.items.find((it) => it.tempId === tempId);
+        if (rec) rec.count += count;
+        else p.items.push({ uuid: `it-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`, tempId, count });
+      } else if (tempId === '10010') {
+        p.exp += count; // 经验
+      } else if (tempId === '10011' || tempId === '10002') {
+        p.money += count;
+      } else if (tempId === '10003') {
+        p.gold += count;
+      }
+    } else if (kind === 'gold') {
+      p.gold += Number(cols[0] || 0);
+    } else if (kind === 'money' || kind === 'addBindMoney') {
+      p.money += Number(cols[0] || 0);
+    }
+  }
+}
+
 /** 怪物 AI：索敌（3 格内）→ 靠近（一格一跳）→ 相邻就砍。客户端只管播动作。 */
 const AI_TICK = 2000;
 const AGGRO_RANGE = 5;
@@ -336,6 +416,25 @@ function onMonsterDead(ctx: Ctx, id: string) {
   const m = ctx.monsters.get(id);
   const p = ctx.player;
   if (!m || !p) return;
+  // 任务进度：同 tid 的击杀任务累加
+  for (const t of p.tasks ?? []) {
+    const def = getTask(t.id);
+    if (!def) continue;
+    const goal = goalOf(def);
+    if (goal.kind !== 'kill') continue;
+    const idx = goal.tids.indexOf(m.tId);
+    if (idx < 0) continue;
+    t.count[idx] = (t.count[idx] ?? 0) + 1;
+    const done = t.count[idx] >= goal.need;
+    if (done) t.status = TASK_COMPLETE;
+    ctx.send(423, {
+      id: t.id,
+      status: t.status,
+      list: t.count.map((v, i) => ({ it1: i, it2: v })),
+    }, 0, 0);
+    ctx.log(`TASK PROGRESS ${t.id} ${t.count[idx]}/${goal.need}${done ? ' COMPLETE' : ''}`);
+  }
+
   // 经验（服务端权威，等级/经验写回本地存档）
   const r = applyExp(p, 10);
   ctx.send(11, { id: p.id, attrs: attrsOf(r, { money: p.money, gold: p.gold }) }, 0, 0);
@@ -356,11 +455,15 @@ function onMonsterDead(ctx: Ctx, id: string) {
     }],
   }, 0, 0);
   world.save();
-  // 重生
+  // 重生（用新 id：客户端移除过的实体 id 不会被重新添加）
   setTimeout(() => {
     if (!ctx.monsters.has(id)) return;
+    const nid = `${m.tId}-r${(Date.now() % 1000000).toString(36)}`;
+    ctx.monsters.delete(id);
+    m.id = nid;
     m.hp = m.maxHp;
     m.dead = false;
+    ctx.monsters.set(nid, m);
     ctx.send(17, {
       monsterMsgList: [{
         id: m.id, tId: m.tId, x: m.x, y: m.y, dir: 4, moveSpeed: 100, lv: m.lv,
@@ -433,6 +536,14 @@ function pushExtend(ctx: Ctx) {
     ],
     // updateSkillPreset 直接取 [0].index，缺元素会 undefined.index
     skillTalentSet: [{ index: 0, skillTalent: [] }],
+    // 任务三件套：可接 / 进行中 / 已完成
+    canAcceptTasks: p.acceptable ?? [],
+    acceptTasks: (p.tasks ?? []).map((t) => ({
+      id: t.id,
+      status: t.status,
+      list: t.count.map((v, i) => ({ it1: i, it2: v })),
+    })),
+    finishTasks: p.doneTasks ?? [],
   }, 0, 0);
   // 客户端要等 S2C_4 处理完才建场景，怪物必须晚一点推
   setTimeout(() => pushSkills(ctx), 800);
