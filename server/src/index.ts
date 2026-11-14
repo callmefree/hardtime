@@ -14,6 +14,7 @@ import { getMonster, rollAttack } from './monsters.ts';
 import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './tasks.ts';
 import { blankCardsj } from './cang.ts';
 import { cardsPayload, getCard, lvCostOf } from './cards.ts';
+import { loadFundData } from './fund.ts';
 import { signDaily, signTotal, dailyState, totalState, maxSignDay, today, qdDailyRows, qdTotalRows } from './signin.ts';
 import { getBox, rollBox } from './boxes.ts';
 import { getItem, healOf, buffHealOf } from './items.ts';
@@ -763,6 +764,59 @@ const handlers: Record<number, Handler> = {
   },
 
   // C2S_223（无请求体）：声望商店限购 -> S2C_223 SCInfoList
+  491: (d, ctx, uuid) => {
+    // 基金（HuoDongDlg→JiJinView）：it = 基金类型（1/2/3，对应 fundData.type）
+    const p = ctx.player;
+    if (!p) return;
+    const type = Number(d?.it ?? 1);
+    const rows = fundRows(type);
+    const bought = boughtFund(p, type);
+    const claimed = p.fundClaimed ?? [];
+    ctx.send(491, {
+      ...(blankResp(491) ?? {}),
+      type,
+      status: bought ? 1 : 0,
+      count: rows.filter((r) => p.lv >= r.conditionPara && !claimed.includes(`${type}:${r.id}`)).length,
+      list: rows.map((r) => {
+        const open = p.lv >= r.conditionPara ? 1 : 0;
+        return {
+          it1: r.id,
+          it2: claimed.includes(`${type}:${r.id}`) ? 2 : open,
+          it3: bought ? (claimed.includes(`${type}:${r.id}:1`) ? 2 : open) : 0,
+        };
+      }),
+    }, 0, uuid);
+    ctx.log(`FUND INFO type=${type} bought=${bought} rows=${rows.length} claimable=${rows.filter((r) => p.lv >= r.conditionPara).length}`);
+  },
+
+  492: (d, ctx, uuid) => {
+    // 领取基金奖励：it1=类型, it2=档位序号, it3=0 普通 / 1 超级
+    const p = ctx.player;
+    if (!p) return;
+    const type = Number(d?.it1 ?? 1);
+    const cfgId = Number(d?.it2 ?? 0);
+    const tier = Number(d?.it3 ?? 0) === 1 ? 1 : 0;
+    const row = fundRows(type).find((r) => r.id === cfgId);
+    if (!row) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    if (p.lv < row.conditionPara) {
+      ctx.log(`FUND CLAIM locked type=${type} id=${cfgId} needLv=${row.conditionPara} lv=${p.lv}`);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    }
+    if (!boughtFund(p, type)) {
+      ctx.log(`FUND CLAIM not bought type=${type}`);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    }
+    const key = `${type}:${cfgId}${tier === 1 ? ':1' : ''}`;
+    const claimed = p.fundClaimed ?? [];
+    if (claimed.includes(key)) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const items = tier === 1 ? row.superItems : row.items;
+    for (const [tid, n] of items) grantSignItems(ctx, p, { items: [[tid, n]] });
+    p.fundClaimed = [...claimed, key];
+    world.save();
+    ctx.send(492, { id: tier, type, strs: [row.cfgId] }, 0, uuid);
+    ctx.log(`FUND CLAIM type=${type} id=${cfgId} tier=${tier} items=${items.map(([t, n]) => `${t}x${n}`).join(',')}`);
+  },
+
   451: (_d, ctx, uuid) => {
     // 福利→签到（QianDaoView，31 天周期，qdIndex 用的是 day）
     const p = ctx.player;
@@ -1183,6 +1237,29 @@ function pushQdInfo(ctx: Ctx) {
     awards: qdDailyRows().map((r) => ({ qdIndex: r.day, state: dailyState(r, days, p.qdClaimed ?? []) })),
     leiJiAwards: qdTotalRows().map((r) => ({ id: r.id, state: totalState(r, days, p.qdTotalClaimed ?? []) })),
   }, 0, 0);
+}
+
+/** 离线替代：没有充值通道，玩家等级达到该基金最低档要求即视为已购买 */
+function boughtFund(p: PlayerRecord, type: number): boolean {
+  if (p.funds?.[type]) return true;
+  const rows = fundRows(type);
+  const minLv = rows.length ? Math.min(...rows.map((r) => r.conditionPara)) : 0;
+  return p.lv >= minLv;
+}
+
+/** 基金（fundData）：type 分组，id 升序给出档位序号 */
+function fundRows(type: number) {
+  const rows = loadFundData().filter((r) => r.type === type).sort((a, b) => a.id - b.id);
+  return rows.map((r, i) => ({
+    idx: i,
+    id: r.id,
+    cfgId: String(r.id),
+    conditionPara: r.conditionPara,
+    items: r.rewards,
+    superItems: r.superRewards,
+    // 用 conditionPara（需充值额）判断档位是否解锁：0 视为无条件
+    state: r.conditionPara <= 0 ? 1 : 0,
+  }));
 }
 
 function addItemToBag(ctx: Ctx, tempId: string, count: number): boolean {

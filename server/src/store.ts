@@ -73,6 +73,10 @@ export interface PlayerRecord {
   qdClaimed?: string[];
   /** 福利「签到」已领取的累计奖励（LeiJiRewardData.id） */
   qdTotalClaimed?: string[];
+  /** 已购买的基金（fundData.type → true） */
+  funds?: Record<string, boolean>;
+  /** 已领取的基金档位（`type:idx:tier`） */
+  fundClaimed?: string[];
 
   /** 邮件（C2S_151/152/153/154/155） */
   mails?: MailRecord[];
