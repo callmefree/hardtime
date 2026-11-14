@@ -4,6 +4,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { blankResp, decodeReq, encodeResp, reqName, respName } from './proto.ts';
+import { allShop, getShop, purseOf, isVirtualItem } from './shop.ts';
 import { parseC2S, buildS2C } from './frame.ts';
 import { applyExp, attrsOf, maxExpOf, statsOf } from './progress.ts';
 import { World, type PlayerRecord, type TaskState, type MailRecord } from './store.ts';
@@ -578,6 +579,74 @@ const handlers: Record<number, Handler> = {
   },
   101: (_d, ctx, uuid) => ctx.send(101, { uuid: 0, status: 0, num: 0, index: 0 }, 0, uuid),
 
+  // C2S_221（空包）：商店限购刷新 -> S2C_221 SCInfoList.limitlist（key 是 shopId）
+  221: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    p.shopBought = p.shopBought ?? {};
+    const limitlist = allShop().map((r) => {
+      const bought = p.shopBought![r.shopId] ?? 0;
+      return {
+        itemId: r.shopId,
+        count: r.personLimit < 0 ? -1 : Math.max(0, r.personLimit - bought),
+        // counter/type 对应客户端 serverLimitCount/lifeCount：ShopDlg 里三者有一个为 0 就显示「已售罄」
+        counter: -1,
+        type: r.lifeLimit < 0 ? -1 : Math.max(0, r.lifeLimit - bought),
+        countweek: r.weekLimit < 0 ? -1 : Math.max(0, r.weekLimit - bought),
+        openStatus: 0,
+      };
+    });
+    ctx.send(221, { itemlist: [], limitlist }, 0, uuid);
+  },
+
+  // C2S_222 SImap{key:count, value:shopId}：购买 -> S2C_222 Int4StrMsg + S2C_10/S2C_11
+  222: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    // SImap{string key=1; int32 value=2}：客户端把 shopId 放在 key、购买数量放在 value
+    const shopId = String(d?.key ?? '');
+    const count = Math.max(1, Number(d?.value ?? 1) || 1);
+    const row = getShop(shopId);
+    if (!row) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    p.shopBought = p.shopBought ?? {};
+    const bought = p.shopBought[shopId] ?? 0;
+    if (row.personLimit >= 0 && bought + count > row.personLimit) {
+      ctx.log(`SHOP LIMIT ${shopId} bought=${bought} lim=${row.personLimit}`);
+      return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    }
+    const unit = row.price;
+    const total = unit * count;
+    const purse = purseOf(row.moneyType);
+    if (!purse) {
+      ctx.log(`SHOP UNSUPPORTED moneyType=${row.moneyType} ${shopId}`);
+      return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    }
+    if ((p[purse] ?? 0) < total) {
+      ctx.log(`SHOP NO MONEY ${purse}=${p[purse]} need=${total}`);
+      return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    }
+    p[purse] -= total;
+    p.shopBought[shopId] = bought + count;
+    const got = isVirtualItem(row.itemId) ? false : addItemToBag(ctx, row.itemId, row.itemCount * count);
+    if (!got) ctx.log(`SHOP virtual item ${row.itemId} (${row.itemName}) x${row.itemCount * count} — 未入包`);
+    world.save();
+    ctx.log(`SHOP BUY ${shopId} ${row.itemName} x${count} cost=${total}${purse}`);
+    const left = row.personLimit < 0 ? -1 : Math.max(0, row.personLimit - p.shopBought[shopId]);
+    ctx.send(11, {
+      attrs: [
+        { key: 10001, value: String(p.money ?? 0) },
+        { key: 10003, value: String(p.gold ?? 0) },
+      ],
+    }, 0, 0);
+    ctx.send(222, {
+      strValue: shopId,
+      intValue: left,
+      intValue2: -1,
+      intValue3: row.lifeLimit < 0 ? -1 : Math.max(0, row.lifeLimit - p.shopBought[shopId]),
+      intValue4: left,
+    }, 0, uuid);
+  },
+
   // C2S_13/14 MoveReq：客户端权威移动，这里只记录坐标给怪物 AI 用
   13: (d, ctx) => {
     const pts = (d?.points ?? []) as any[];
@@ -650,6 +719,48 @@ function pushSkills(ctx: Ctx) {
 }
 
 /** 发任务奖励：finishResult 是类型串，finishResultPars 是对应参数，两者用 ; 对齐。 */
+/**
+ * 把一件物品放进背包并推 S2C_10。材料按 tempId 堆叠，装备独占格子（进「装备包」维度 4）。
+ * 返回是否加入成功。
+ */
+function addItemToBag(ctx: Ctx, tempId: string, count: number): boolean {
+  const p = ctx.player;
+  if (!p) return false;
+  if (tempId.startsWith('I')) {
+    const rec = p.items.find((it) => it.tempId === tempId && (it.bag ?? 0) === 0);
+    if (rec) {
+      rec.count += count;
+      ctx.send(10, { uptList: [{ tempId, uuid: rec.uuid, count: rec.count, currIndexX: 0, currIndexY: rec.slot ?? 0 }], addList: [], delList: [], operate: 1 }, 0, 0);
+    } else {
+      const slot = p.items.filter((x) => (x.bag ?? 0) === 0).length;
+      const uuid = `it-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+      p.items.push({ uuid, tempId, count, bag: 0, slot });
+      ctx.send(10, { addList: [{ tempId, uuid, count, createTime: String(Date.now()), currIndexX: 0, currIndexY: slot, isBind: 1, isLock: 0 }], delList: [], uptList: [], operate: 1 }, 0, 0);
+    }
+    return true;
+  }
+  if (isEquipId(tempId)) {
+    const bag = 4;
+    const uuid = `eq-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+    const slot = p.items.filter((x) => (x.bag ?? 0) === bag).length;
+    p.items.push({ uuid, tempId, count, bag, slot });
+    const info = getEquip(tempId);
+    ctx.send(10, {
+      addList: [{
+        tempId, uuid, count, createTime: String(Date.now()),
+        currIndexX: bag, currIndexY: slot, tarIndexX: bag, tarIndexY: slot,
+        isBind: 1, isLock: 0,
+        itemLv: info?.needLv || 1, zhanli: info?.zhanli || 0, isRandomAttr: 1,
+        mainAttr: info?.mainAttr ?? [],
+      }],
+      delList: [], uptList: [], operate: 1,
+    }, 0, 0);
+    ctx.log(`ADD EQUIP ${tempId} ${info?.name ?? '?'} -> bag4#${slot}`);
+    return true;
+  }
+  return false;
+}
+
 function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
   const p = ctx.player;
   if (!p || !def) return;
