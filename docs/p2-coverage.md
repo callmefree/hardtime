@@ -10,15 +10,15 @@
 
 | msgId | 请求 | 响应 | 实测次数 |
 |---|---|---|---|
-| 5 | `IdMsg` | `IdMsg` | 6198 |
+| 5 | `IdMsg` | `IdMsg` | 6213 |
 | 14 | `MoveReq` | `MoveReq` | 3426 |
 | 8 | `IntMsg` | `ItemsResp` | 1344 |
 | 13 | `MoveReq` | `MoveReq` | 461 |
 | 734 | `IntMsg` | `IntStrMsgList` | 324 |
 | 151 | `IntMsg` | `YJListInfo` | 208 |
-| 1 | `LoginAuthReq` | `LoginAuthRes` | 179 |
+| 1 | `LoginAuthReq` | `LoginAuthRes` | 180 |
 | 731 | `（无请求体）` | `QDInfo` | 173 |
-| 3 | `IdMsg` | `LoginPlayerRes` | 169 |
+| 3 | `IdMsg` | `LoginPlayerRes` | 170 |
 | 684 | `（无请求体）` | `StablesResp` | 165 |
 | 682 | `IntMsg` | `StablesInfoResp` | 165 |
 | 736 | `（无请求体）` | `FundInfo` | 163 |
