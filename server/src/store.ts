@@ -30,6 +30,8 @@ export interface PlayerRecord {
   acceptable: string[];
   /** 已完成（已提交）的任务 id */
   doneTasks: string[];
+  /** 藏品图鉴状态：key = CangPinData.id */
+  cards?: Record<string, { status: number; lv: number; star: number; num: number }>;
 }
 
 export interface TaskState {
@@ -96,6 +98,7 @@ export class World {
       // 新手主线从「剿灭鼠人」开始（TM1001002，副指挥官西里斯 N1001002 处接）
       acceptable: ['TM1001002'],
       doneTasks: [],
+    cards: {},
     };
     this.data.players.push(p);
     this.save();

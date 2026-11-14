@@ -11,6 +11,7 @@ import { getEquip, isEquipId } from './equips.ts';
 import { getMonster, rollAttack } from './monsters.ts';
 import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './tasks.ts';
 import { blankCardsj } from './cang.ts';
+import { cardsPayload, getCard } from './cards.ts';
 import { getItem, healOf, buffHealOf } from './items.ts';
 
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
@@ -377,6 +378,44 @@ const handlers: Record<number, Handler> = {
         : [{ uuid: it.uuid, tempId: it.tempId, count: it.count, currIndexX: 0, currIndexY: slot, tarIndexX: 0, tarIndexY: slot, isBind: 0 }],
       operate: 1,
     }, 0, 0);
+  },
+
+  // C2S_81 IdMsg{str: cardId} 激活藏品：无配对响应，结果靠 S2C_84(CardInfo) 回流。
+  81: (d, ctx) => {
+    const p = ctx.player;
+    if (!p) return;
+    const id = String(d?.str ?? '');
+    const def = getCard(id);
+    if (!def) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    if (def.playerLv > p.lv) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    p.cards = p.cards ?? {};
+    p.cards[id] = { status: 2, lv: p.cards[id]?.lv ?? 0, star: p.cards[id]?.star ?? 0, num: p.cards[id]?.num ?? 0 };
+    world.save();
+    ctx.log(`CARD ACTIVATE ${id} ${def.name} type=${def.type}`);
+    ctx.send(84, { uuid: id, status: 2, lv: p.cards[id].lv, star: p.cards[id].star, num: String(p.cards[id].num), sum: '1' }, 0, 0);
+  },
+  // C2S_82 升级 / C2S_83 升星
+  82: (d, ctx) => {
+    const p = ctx.player;
+    if (!p) return;
+    const id = String(d?.str ?? '');
+    const st = p.cards?.[id];
+    if (!st || st.status !== 2) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    st.lv += 1;
+    world.save();
+    ctx.log(`CARD UPLV ${id} -> lv ${st.lv}`);
+    ctx.send(84, { uuid: id, status: st.status, lv: st.lv, star: st.star, num: String(st.num), sum: '1' }, 0, 0);
+  },
+  83: (d, ctx) => {
+    const p = ctx.player;
+    if (!p) return;
+    const id = String(d?.str ?? '');
+    const st = p.cards?.[id];
+    if (!st || st.status !== 2) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    st.star += 1;
+    world.save();
+    ctx.log(`CARD UPSTAR ${id} -> star ${st.star}`);
+    ctx.send(84, { uuid: id, status: st.status, lv: st.lv, star: st.star, num: String(st.num), sum: '1' }, 0, 0);
   },
 
   // C2S_13/14 MoveReq：客户端权威移动，这里只记录坐标给怪物 AI 用
@@ -799,6 +838,9 @@ function pushExtend(ctx: Ctx) {
     zbStrengSuits: [],
     // 藏品收集：缺任一条 → CangManager.sortCardjItem 抛 undefined.status
     cardsj: blankCardsj(),
+    cards: cardsPayload(p.cards ?? {}),
+    // 自动进食：空串会让 ZiDongJinShiBtnView 调 getCfgById('') 后读 packageType 报错
+    zidongjinshiId: 'I0050001',
     // 首充状态：客户端 MainBtnActivityView.isShowChongTip 直接读 shouChongStatus[0].ints，
     // 空数组会让玩家死亡时抛 TypeError 并中断死亡面板的初始化（按钮点不动）。
     shouChongStatus: [{ ints: [0], str: '' }, { ints: [0], str: '' }],

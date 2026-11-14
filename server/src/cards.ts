@@ -1,0 +1,78 @@
+// 藏品（图鉴）表：CangPinData.txt 是静态卡表，CangPinLvData.txt 是升级消耗/成长。
+// 客户端把 CardInfo.uuid 当「卡 id」用（CangPinJihuoDlg: getData(CangPinData, cardData.uuid)）。
+import { readFileSync } from 'node:fs';
+
+export interface CardDef {
+  id: string;
+  name: string;
+  type: number;
+  quality: number;
+  playerLv: number;
+  iconId: string;
+  equipId: string;
+  /** 词条 key 列表，如 ['quanNengVal','hpVal'] */
+  attrs: string[];
+  attrPars: number[];
+  maxVal: number;
+}
+
+let cached: { all: CardDef[]; byId: Map<string, CardDef> } | null = null;
+const url = (name: string) => new URL(`../data/config/${name}`, import.meta.url).pathname;
+
+function splitRows(file: string): { cols: Map<string, number>; rows: string[][] } {
+  const lines = readFileSync(url(file), 'utf8').split('\n');
+  const cols = new Map<string, number>();
+  lines[0].split('`').forEach((h, i) => cols.set(h.trim(), i));
+  const rows: string[][] = [];
+  for (let i = 2; i < lines.length; i++) {
+    const f = lines[i].split('`');
+    if (f[0]) rows.push(f);
+  }
+  return { cols, rows };
+}
+
+export function loadCards(): { all: CardDef[]; byId: Map<string, CardDef> } {
+  if (cached) return cached;
+  const { cols, rows } = splitRows('CangPinData.txt');
+  const at = (f: string[], k: string) => f[cols.get(k) ?? -1] ?? '';
+  const all: CardDef[] = [];
+  for (const f of rows) {
+    const attrs = at(f, 'magicAttrs1').split(';').filter(Boolean);
+    const pars = at(f, 'magicAttrsPars1').split(';').map((x) => Number(x) || 0);
+    all.push({
+      id: at(f, 'id'),
+      name: at(f, 'name'),
+      type: Number(at(f, 'type')) || 0,
+      quality: Number(at(f, 'quality')) || 0,
+      playerLv: Number(at(f, 'playerLv')) || 0,
+      iconId: at(f, 'iconId'),
+      equipId: at(f, 'Equipid'),
+      attrs,
+      attrPars: pars,
+      maxVal: Number(at(f, 'maxVal').split(';')[0]) || 0,
+    });
+  }
+  const byId = new Map(all.map((c) => [c.id, c]));
+  cached = { all, byId };
+  return cached;
+}
+
+export function getCard(id: string): CardDef | null {
+  return loadCards().byId.get(id) ?? null;
+}
+
+/** 组装下发给 S2C_4 的 CardInfo 列表（uuid 用卡 id）。 */
+export function cardsPayload(state: Record<string, { status?: number; lv?: number; star?: number; num?: number }>) {
+  const { all } = loadCards();
+  return all.map((c) => {
+    const s = state[c.id];
+    return {
+      uuid: c.id,
+      status: s?.status ?? 0,
+      lv: s?.lv ?? 0,
+      star: s?.star ?? 0,
+      num: String(s?.num ?? 0),
+      sum: String(1),
+    };
+  });
+}
