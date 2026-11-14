@@ -181,6 +181,70 @@ const handlers: Record<number, Handler> = {
     if (ctx.bagsAnswered.size >= BAG_IDS.length && !ctx.extPushed) pushExtend(ctx);
   },
 
+  // C2S_52 EquipPutOnReq{uuid, currIndexX/Y(来源格), tarIndexX/Y(目标格)}：穿装备
+  // 客户端装备包维度是 4，身上是 2(bodyEquip1)/3(bodyEquip2)；这里只改 bag 字段并回 S2C_10
+  52: (d, ctx) => {
+    const p = ctx.player;
+    if (!p) return;
+    const uuid = String(d?.uuid ?? '');
+    const it = p.items.find((x) => x.uuid === uuid);
+    if (!it) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    const info = isEquipId(it.tempId) ? getEquip(it.tempId) : null;
+    const cx = Number(d?.currIndexX ?? it.bag ?? 0);
+    const cy = Number(d?.currIndexY ?? 0);
+    const tx = Number(d?.tarIndexX ?? 2);
+    const ty = Number(d?.tarIndexY ?? 0);
+    // 目标格若已有装备，先换下来回装备包
+    const occupied = p.items.find((x) => x !== it && x.bag === tx && (x.slot ?? -1) === ty);
+    if (occupied) occupied.bag = 4;
+    it.bag = tx;
+    it.slot = ty;
+    world.save();
+    ctx.log(`EQUIP PUTON ${it.tempId} ${info?.name ?? ''} bag ${cx}#${cy} -> ${tx}#${ty}`);
+    const infoOut = {
+      tempId: it.tempId,
+      uuid: it.uuid,
+      count: it.count,
+      createTime: String(p.createdAt),
+      currIndexX: tx,
+      currIndexY: ty,
+      tarIndexX: tx,
+      tarIndexY: ty,
+      isBind: 1,
+      isLock: 0,
+      itemLv: info?.needLv || 1,
+      zhanli: info?.zhanli || 0,
+      mainAttr: info?.mainAttr ?? [],
+    };
+    const delList = [{ uuid: it.uuid, tempId: it.tempId, count: it.count, currIndexX: cx, currIndexY: cy }];
+    const addList: Record<string, unknown>[] = [infoOut];
+    if (occupied) addList.push({ tempId: occupied.tempId, uuid: occupied.uuid, count: occupied.count, currIndexX: 4, currIndexY: 0, tarIndexX: 4, tarIndexY: 0, isBind: 1, mainAttr: [] });
+    ctx.send(10, { addList, delList, uptList: [], operate: 1 }, 0, 0);
+    // 战力/属性回流（客户端会用 S2C_11 刷新 HUD）
+    const r = applyExp(p, 0);
+    ctx.send(11, { id: p.id, attrs: attrsOf(r, { money: p.money, gold: p.gold }) }, 0, 0);
+  },
+
+  // C2S_51 EquipTakeOffReq{uuid, currIndexX/Y}：脱装备，回到装备包维度 4
+  51: (d, ctx) => {
+    const p = ctx.player;
+    if (!p) return;
+    const uuid = String(d?.uuid ?? '');
+    const it = p.items.find((x) => x.uuid === uuid);
+    if (!it) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    const cx = Number(d?.currIndexX ?? it.bag ?? 0);
+    const cy = Number(d?.currIndexY ?? it.slot ?? 0);
+    it.bag = 4;
+    it.slot = 0;
+    world.save();
+    ctx.log(`EQUIP TAKEOFF ${it.tempId} bag ${cx}#${cy} -> 4`);
+    ctx.send(10, {
+      addList: [{ tempId: it.tempId, uuid: it.uuid, count: it.count, currIndexX: 4, currIndexY: 0, tarIndexX: 4, tarIndexY: 0, isBind: 1, mainAttr: [] }],
+      delList: [{ uuid: it.uuid, tempId: it.tempId, count: it.count, currIndexX: cx, currIndexY: cy }],
+      uptList: [], operate: 1,
+    }, 0, 0);
+  },
+
   // C2S_421 IdMsg{str:taskId}：在 NPC 那里接任务
   421: (d, ctx) => {
     const p = ctx.player;

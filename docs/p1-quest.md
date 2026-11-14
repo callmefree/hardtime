@@ -127,3 +127,33 @@ $ADB shell input tap 270 1268               # 技能 1（间隔 ≥1.6 s）
 坐标速查（900×1600）：技能 1 `(270,1268)`；进入游戏 `(450,1420)`；主线面板 y≈1050–1200；NPC 任务行 `y≈673`；「完成任务」`(450,1090)`；「接取任务」`(439,1181)`。
 
 **坑**：虚拟摇杆触摸会话卡住会吞掉所有 UI 点击（表现为服务端刷 `C2S_14`），`am force-stop` 重开即可；BACK 键会弹「需要退出游戏吗？」模态框，同样吞点击。
+
+## 7. 装备穿戴协议（C2S_51 / C2S_52）
+
+客户端装备相关消息（`client-js/MessageProto.ts` 的 reqProtoMap）：
+
+| msgId | 类型 | 用途 |
+|---|---|---|
+| 51 | `EquipTakeOffReq{uuid, currIndexX, currIndexY}` | 脱下 |
+| 52 | `EquipPutOnReq{uuid, currIndexX, currIndexY, tarIndexX, tarIndexY}` | 穿上 |
+| 57 | `MoveItemReq` | 背包内移动 |
+| 268 | `MoveEquipReq{Id, type}` | 装备栏整体移动 |
+
+服务端实现（`server/src/index.ts`）：
+
+- 51/52 都只改 `ItemRecord.bag`（+ `slot`）并回 `S2C_10 ItemsChangeResp`：`delList` 是来源格，`addList` 是目标格，`operate:1`。
+- 52 再补一帧 `S2C_11 AttributeChangeResp` 刷新属性（战力/攻防等后续接）。
+- 目标格已有装备时，把旧装备 `bag` 置回 4 并在 `addList` 里一并下发（交换）。
+
+验证：`node tools/probe-equip.mjs`（假客户端直连 9100，不依赖 UI 点击）
+
+```
+-> C2S_52 EquipPutOnReq {"uuid":"eq-...","currIndexX":4,"currIndexY":0,"tarIndexX":2,"tarIndexY":0}
+<- S2C_10 ItemsChangeResp {"addList":[{... "currIndexX":2,"currIndexY":0}],"delList":[{... "currIndexX":4}]}
+<- S2C_11 AttributeChangeResp {"attrs":[{"key":20000,"value":"3"},{"key":18,"value":"140"}...]}
+存档里该装备 bag/slot = 2 0
+-> C2S_51 EquipTakeOffReq {"uuid":"eq-...","currIndexX":2,"currIndexY":0}
+脱后 bag = 4
+```
+
+注意：`tools/probe-equip.mjs` 里**不能按 uuid 等回包**——服务端响应 uuid 常为 0，靠固定 sleep 推进。
