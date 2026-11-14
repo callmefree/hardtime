@@ -216,6 +216,8 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.log(`STRENGTH weidu=${weidu} buwei=${buwei} -> ${cur + 1}`);
     ctx.send(53, { weidu, buwei, lv: cur + 1 }, 0, uuid);
+    // 强化立刻反映到属性（16 攻击强度 / 17 法术强度），否则面板要等下次属性变更才刷新
+    ctx.send(11, { id: p.id, attrs: attrsOf(applyExp(p, 0), { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }) }, 0, 0);
   },
   54: (d, ctx, uuid) => {
     const p = ctx.player;
