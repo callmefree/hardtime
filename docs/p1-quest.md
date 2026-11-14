@@ -204,10 +204,21 @@ const i=S.playerData.getNetNumber(g.net_currMp); const e=w.GetPreciseDecimal(i/t
 
 实测数据正确：任务链拿到的 `F01000022 新兵链甲外套` 与 `F01000015 新兵外衣` 都在「装备」页里，显示 `Lv.1` 角标，`剩余空间: 2/48` 与存档一致（说明 S2C_8 按 bag 维度过滤正确）。
 
-### 「装备: NaN」还没修掉
-按代码推断有两个可能来源，都已在服务端补上，但真机仍然显示 NaN：
+### 「装备: NaN」已修（真凶是 net_EquipLv=3016）
 
-1. `ItemManager.getEquipZhanLi` 走 `i.isRandomAttr ? i.zhanli : 配置.zhanli`，而 `EquipsData.txt` 里随机属性装备（`random=1`）的 `zhanli` 列本身是空字符串。→ 已在 S2C_8 / S2C_10 的 ItemInfo 里补 `isRandomAttr: 1`（`zhanli` 固定 0）。
-2. 角色面板的战力可能读 `net_zhanli(20024)`。→ 已在 `progress.ts` 的 `attrsOf` 里补 `{key:20024, value:String(extra.zhanli ?? 0)}`。
+`RoleZhuangBeiView.showEquipLv()`：
 
-两者都没让显示从 NaN 变 0，说明该标签的取值路径是第三种（打开面板时 logcat 无任何 JS 异常，属于「数据算出来是 NaN」而非「读 undefined 抛错」）。下一步可用补丁在 `RoleInfoView` 里打点定位。
+```js
+showEquipLv(){ this.txt_zd.string = x.GetPreciseDecimal(D.playerData.getNetValue(b.net_EquipLv)) + "" }
+```
+
+`net_EquipLv` = **3016**（`client-js/NetAttConst.ts`），服务端从来没发过这个 key → `getNetValue` 返回 `undefined` → `GetPreciseDecimal(undefined)` = `NaN`。
+
+修法：`server/src/progress.ts` 的 `attrsOf` 里补 `{ key: 3016, value: String(extra.equipLv ?? 0) }`。真机验证：「装备: NaN」→ **「装备: 0」**。
+
+顺带排查掉的两个错误候选（保留，语义是对的，但不是这个标签的来源）：
+- 随机属性装备的 `zhanli`：ItemInfo 补 `isRandomAttr: 1`、`zhanli: 0`。
+- `net_zhanli(20024)`：`attrsOf` 补 `{key:20024, value:'0'}`。
+
+### 仍未打通：合成点击穿戴
+装备格 `(110,965)` / `(188,965)` 用 `input tap` 与 90ms 短滑都打不开 `EquipTips`（点不动，服务端无任何消息）。协议侧已由 `tools/probe-equip.mjs` 验证（C2S_52 → S2C_10 + S2C_11，存档 bag 4→2 正确），差的只是 UI 点击路径。

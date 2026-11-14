@@ -46,15 +46,18 @@ export function applyExp(p: PlayerRecord, gain: number): ExpResult {
 }
 
 /** 组装一条属性变更用的 Pmap 列表。 */
-export function attrsOf(r: ExpResult, extra: { hp?: number; mp?: number; money?: number; gold?: number; zhanli?: number } = {}) {
+export function attrsOf(r: ExpResult, extra: { hp?: number; mp?: number; money?: number; gold?: number; zhanli?: number; equipLv?: number } = {}) {
   const a = [
     { key: 20000, value: String(r.lv) },            // net_lv
     { key: 20006, value: String(r.exp) },           // net_exp
     { key: 20007, value: String(r.maxExp) },        // net_maxExp
     { key: 18, value: String(r.maxHp) },            // net_maxHp
     { key: 23, value: String(r.maxMp) },            // net_maxMp
-    // net_zhanli：角色面板「装备: X」读的是它，不发就是 undefined → NaN
+    // net_zhanli(20024) 战力
     { key: 20024, value: String(extra.zhanli ?? 0) },
+    // net_EquipLv(3016)：RoleZhuangBeiView.showEquipLv 用 GetPreciseDecimal(getNetValue(3016))
+    // 直接格式化，缺这个 key 就是 undefined → NaN（角色面板「装备: NaN」的真凶）
+    { key: 3016, value: String(extra.equipLv ?? 0) },
   ];
   if (r.leveled) {
     // 升级回满血蓝，否则血条上限涨了但当前值没动，HUD 会显示 100/120 这种
