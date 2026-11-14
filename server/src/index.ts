@@ -8,7 +8,7 @@ import { upgradeRow } from './upgrade.ts';
 import { allShop, getShop, purseOf, isVirtualItem, allSwShop, getSwShop, allSmShop, getSmShop } from './shop.ts';
 import { getMap, isDungeonMap } from './maps.ts';
 import { parseC2S, buildS2C } from './frame.ts';
-import { applyExp, attrsOf, maxExpOf, statsOf } from './progress.ts';
+import { applyExp, attrsOf, expGain, maxExpOf, statsOf } from './progress.ts';
 import { World, type PlayerRecord, type TaskState, type MailRecord } from './store.ts';
 import { getEquip, isEquipId } from './equips.ts';
 import { getMonster, rollAttack } from './monsters.ts';
@@ -150,6 +150,8 @@ interface MonsterState {
   homeY?: number;
   /** 下一次可以攻击的时间戳（ms）：由 MonsterData.attackSpeed 决定间隔 */
   nextAttackAt?: number;
+  /** 被玩家打过的仇恨截止时间（ms）：期间即使超出索敌半径也会追过来 */
+  hateUntil?: number;
 }
 
 interface SpawnPoint { tId: string; x: number; y: number; respawnSec: number }
@@ -2085,6 +2087,9 @@ const handlers: Record<number, Handler> = {
       const atk = statsOf(p2.lv).attack + strenBonus(p2.strengLvs).atk;
       const hurt = Math.max(1, atk - 0); // 暂无怪物防御列，先按玩家攻击力结算
       m.hp = Math.max(0, m.hp - hurt);
+      // 被打就记仇恨：15 秒内即使跑出索敌半径也会继续追
+      m.hateUntil = Date.now() + 15000;
+      if (process.env.AI_DEBUG) ctx.log(`HIT ${m.id} hp=${m.hp} hate=${m.hateUntil}`);
       const death = m.hp === 0 ? 1 : 0;
       if (death) m.dead = true;
       return {
@@ -2332,8 +2337,9 @@ function aiStep(ctx: Ctx) {
     const dy = ctx.py - m.y;
     const dist = Math.hypot(dx, dy);
     const aggro = aggroOf(mdef);
+    const hostile = dist <= aggro || (m.hateUntil ?? 0) > now;
 
-    if (dist > aggro) {
+    if (!hostile) {
       // 未索敌：远离出生点就走回去，否则小范围巡逻（只在玩家视野内推送，避免刷屏）
       if (dist > AGGRO_VISION) continue;
       const hx = m.homeX ?? m.x;
@@ -2404,6 +2410,7 @@ function aiStep(ctx: Ctx) {
     const ny = Math.round(m.y + (dy / dist) * step);
     if (nx === m.x && ny === m.y) continue;
     // 追击时不受巡逻节流限制，但每只怪每 tick 最多一步
+    if (process.env.AI_DEBUG) ctx.log(`CHASE ${m.id} ${m.x},${m.y} -> ${nx},${ny} dist=${dist.toFixed(1)} px=${ctx.px},${ctx.py}`);
     sendMonsterStep(ctx, m, nx, ny);
   }
 }
@@ -2434,7 +2441,8 @@ function onMonsterDead(ctx: Ctx, id: string) {
 
   // 经验（服务端权威，等级/经验写回本地存档）——数值取 MonsterData.exp
   const def = getMonster(m.tId);
-  const r = applyExp(p, def?.exp ?? 1);
+  const gain = expGain(p.lv, def?.lv ?? p.lv, def?.exp ?? 1);
+  const r = applyExp(p, gain);
   ctx.send(11, { id: p.id, attrs: attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }) }, 0, 0);
   if (r.leveled) {
     ctx.maxHp = r.maxHp;

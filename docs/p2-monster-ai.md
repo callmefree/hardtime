@@ -37,3 +37,31 @@ PASS ai
 ```
 
 伤害落在 `minAttack~maxAttack`（13~14）区间内，说明 `rollAttack` 生效；9 s 内 6 次伤害来自两只相邻的怪（各按 2 s 节奏出手）。
+
+## 仇恨（被打就追）
+
+`C2S_111` 里只要命中就把 `m.hateUntil = now + 15000`。`aiStep` 的索敌判定改成：
+
+```ts
+const hostile = dist <= aggro || (m.hateUntil ?? 0) > now;
+```
+
+即「索敌半径内」或「15 秒内被玩家打过」都会进入追击/攻击分支，跑出 5 格也不会立刻脱战。超过 `AGGRO_VISION=12` 仍然不动（避免全图怪一起追）。
+
+调试开关：`AI_DEBUG=1 bash tools/restart-server.sh <n>` 会打 `HIT <怪id> hp=… hate=…` 与 `CHASE <id> x,y -> nx,ny dist=… px=…`。
+
+## 经验曲线
+
+519 张配置表里**没有玩家经验表**（`CangPinLvData`/`StrenLvData` 等都是子系统），所以曲线自拟，但涨落按原版直觉：
+
+```ts
+// server/src/progress.ts
+export function expGain(playerLv, monsterLv, baseExp) {
+  const factor = Math.min(2, Math.max(0.25, 1 + (monsterLv - playerLv) / 15));
+  return Math.max(1, Math.round(baseExp * factor));
+}
+```
+
+`baseExp` 取 `MonsterData.exp`。升级门槛 `maxExpOf(lv) = floor(50 * lv^1.35)`。
+
+实测：lv50 打 lv1 的疲倦鼠人（exp 3）→ `2171 -> 2172 (+1)`，即 3 × 0.25 取整后夹到下限 1。

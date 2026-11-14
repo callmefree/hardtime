@@ -53,6 +53,7 @@ console.log('S2C_18 items =', list.map((i) => `${i.tId}x${i.count}`).join(',') |
 const after = JSON.parse(readFileSync('server/data/world.json', 'utf8'));
 const moneyGain = after.players[0].money - p0.money;
 console.log('money', p0.money, '->', after.players[0].money, `(+${moneyGain})`);
+console.log('exp  ', p0.exp, '->', after.players[0].exp, `(+${after.players[0].exp - p0.exp}) lv ${p0.lv}->${after.players[0].lv}`);
 if (!killed) ok = false;
 if (moneyGain <= 0) ok = false;
 if (list.length && list.some((i) => !i.tId)) ok = false;

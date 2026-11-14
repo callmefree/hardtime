@@ -75,3 +75,14 @@ export function attrsOf(r: ExpResult, extra: { hp?: number; mp?: number; money?:
   if (extra.gold != null) a.push({ key: 10003, value: String(extra.gold) } as never);
   return a;
 }
+
+/**
+ * 击杀经验：以 MonsterData.exp 为基数，按「怪物等级 - 玩家等级」调整。
+ * 519 张配置表里没有玩家经验表（只有强化/坐骑/声望等子系统 lv 表），所以曲线自拟；
+ * 但涨落规则跟原版直觉一致：打高于自己的怪更划算，打低很多的怪收益锐减（下限 25%，不至于卡死）。
+ */
+export function expGain(playerLv: number, monsterLv: number, baseExp: number): number {
+  const diff = monsterLv - playerLv;
+  const factor = Math.min(2, Math.max(0.25, 1 + diff / 15));
+  return Math.max(1, Math.round(baseExp * factor));
+}
