@@ -16,6 +16,7 @@ import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './ta
 import { blankCardsj } from './cang.ts';
 import { ensureFriends, friendPayload, makeFriend } from './social.ts';
 import { loadBossPoints } from './boss.ts';
+import { allRooms, createRoom, getRoom, memberOf, removeRoom, roomPayload } from './rooms.ts';
 import { cardsPayload, getCard, lvCostOf } from './cards.ts';
 import { loadFundData } from './fund.ts';
 import { springGifts, passRows } from './springgift.ts';
@@ -119,6 +120,10 @@ interface Ctx {
   fubenCleared?: boolean;
   /** 本次进副本的时间戳（用于结算展示耗时） */
   fubenEnterAt?: number;
+  /** 当前所在组队房间 id（单机：仅自己用） */
+  roomId?: string;
+  /** 最近一条收到的 msgId（少数共享结构的响应要据此决定回哪个 id） */
+  lastMsgId?: number;
   /** 怪物 AI 定时器 */
   aiTimer: NodeJS.Timeout | null;
   send(msgId: number, body: Record<string, unknown> | null, code?: number, uuid?: number): void;
@@ -290,6 +295,112 @@ const handlers: Record<number, Handler> = {
         senderName: '系统', senderId: 'sys', senderLv: 1, senderSvr: '1',
       }],
     }, 0, uuid);
+  },
+
+  // ---- 组队副本房间（server/src/rooms.ts）----
+  // 301/701 房间列表（RoomList{mapId, room[]}；客户端用 sendMsg 发，靠 S2C 事件渲染）
+  301: (d, ctx, uuid) => sendRoomList(ctx, uuid, String(d?.mapId ?? '')),
+  701: (d, ctx, uuid) => sendRoomList(ctx, uuid, String(d?.mapId ?? '')),
+  // 302 建房（sendMsgCallBack，必须回显 uuid）
+  302: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const room = createRoom(String(d?.mapId ?? p.mapId), memberOf(p), {
+      pwd: d?.pwd, allocationType: d?.allocationType, join: d?.join,
+    });
+    ctx.roomId = room.roomId;
+    ctx.send(302, roomPayload(room), 0, uuid);
+    ctx.log(`ROOM CREATE ${room.roomId} map=${room.mapId} leader=${p.name}`);
+  },
+  // 303 查房间
+  303: (d, ctx, uuid) => {
+    const room = getRoom(String(d?.str ?? ctx.roomId ?? ''));
+    if (!room) return ctx.send(303, { roomId: '', mapId: '', playerInfo: [], leaderId: '', ready: [], ginfoList: [] }, -1, uuid);
+    ctx.send(303, roomPayload(room), 0, uuid);
+  },
+  // 304 加入房间（无配对响应 → 推 S2C_303 给申请者与房主）
+  304: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const room = getRoom(String(d?.roomId ?? ''));
+    if (!room) return;
+    if (!room.members.some((m) => m.id === p.id)) room.members.push(memberOf(p));
+    room.applies.set(p.id, 1);
+    ctx.roomId = room.roomId;
+    ctx.send(303, roomPayload(room), 0, 0);
+    ctx.log(`ROOM JOIN ${room.roomId} ${p.name}（${room.members.length}/${room.playersNum}）`);
+  },
+  // 305 准备/取消准备（客户端 {str:roomId?, it:0/1}）——按 ready 列表记录
+  305: (d, ctx, _uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const room = getRoom(String(d?.str ?? d?.roomId ?? ctx.roomId ?? ''));
+    if (!room) return;
+    const i = room.ready.indexOf(p.id);
+    if (i >= 0) room.ready.splice(i, 1); else room.ready.push(p.id);
+    ctx.send(303, roomPayload(room), 0, 0);
+    ctx.log(`ROOM READY ${room.roomId} ${p.name} -> ${room.ready.includes(p.id)}`);
+  },
+  // 306/307 踢人
+  306: (d, ctx, _uuid) => kickRoom(d, ctx),
+  307: (d, ctx, _uuid) => kickRoom(d, ctx),
+  // 308 是服务端推送（被踢通知），客户端不会发；保留空实现避免落进通用兜底
+  308: (_d, ctx, uuid) => ctx.send(308, { mapId: '', roomId: '', playerId: '' }, 0, uuid),
+  // 309 开始副本 → 房间置 join=1
+  309: (d, ctx, _uuid) => {
+    const room = getRoom(String(d?.roomId ?? ctx.roomId ?? ''));
+    if (!room) return;
+    room.join = 1;
+    ctx.send(303, roomPayload(room), 0, 0);
+    ctx.log(`ROOM START ${room.roomId} map=${room.mapId}`);
+  },
+  // 310 匹配（单机：直接建一个房间当成匹配成功）
+  310: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const mapId = String(d?.mapId ?? p.mapId);
+    const room = createRoom(mapId, memberOf(p), { join: 0 });
+    ctx.roomId = room.roomId;
+    ctx.send(310, roomPayload(room), 0, uuid);
+    ctx.log(`ROOM MATCH ${mapId} -> ${room.roomId}`);
+  },
+  // 311 当前房间
+  311: (_d, ctx, uuid) => {
+    const room = getRoom(String(ctx.roomId ?? ''));
+    if (!room) return ctx.send(311, { roomId: '', mapId: '', playerInfo: [], leaderId: '', ready: [], ginfoList: [] }, -1, uuid);
+    ctx.send(311, roomPayload(room), 0, uuid);
+  },
+  // 312 申请/取消申请（intValue 0 申请 / 1 取消；带 strValue 时操作指定玩家）
+  312: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const room = getRoom(String(ctx.roomId ?? ''));
+    if (room) {
+      const target = String(d?.strValue ?? p.id);
+      room.applies.set(target, Number(d?.intValue ?? 0) === 1 ? 2 : 0);
+      ctx.log(`ROOM APPLY ${room.roomId} ${target} -> ${room.applies.get(target)}`);
+    }
+    if (uuid) ctx.send(312, { intValue: 0, strValue: String(d?.strValue ?? '') }, 0, uuid);
+  },
+  // 313 房主看申请列表 → ApplyRoom{playerInfo[]}
+  313: (d, ctx, uuid) => {
+    const room = getRoom(String(d?.str ?? ctx.roomId ?? ''));
+    const list = room ? room.members.filter((m) => room.applies.has(m.id)).map((m) => ({
+      playerMsg: { lv: m.lv, race: 1, vocation: m.vocation, sex: m.sex, id: m.id, name: m.name, zhanli: m.zhanli, serverId: m.serverId, group: '' },
+      attrs: [], equipList: [], skillList: [], cpEquipList: [], currEquipUse: 0, masterName: '',
+    })) : [];
+    ctx.send(313, { playerInfo: list }, 0, uuid);
+  },
+  // 316 同意/拒绝申请 → IntStrMsg（intValue 回写 join 状态）
+  316: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const room = getRoom(String(ctx.roomId ?? ''));
+    if (room) {
+      const target = String(d?.strValue ?? '');
+      room.applies.set(target, Number(d?.intValue ?? 0));
+      ctx.log(`ROOM APPLY DEAL ${room.roomId} ${target} -> ${d?.intValue}`);
+    }
+    ctx.send(316, { intValue: Number(d?.intValue ?? 0), strValue: String(d?.strValue ?? '') }, 0, uuid);
   },
 
   // ---- 收尾：最后几条「客户端会发」的消息 ----
@@ -2378,6 +2489,7 @@ wss.on('connection', (ws, req) => {
         data ? JSON.stringify(data) : '');
     }
 
+    ctx.lastMsgId = f.msgId;
     const h = handlers[f.msgId];
     if (!h) {
       ctx.log(`no handler for C2S_${f.msgId} ${reqName(f.msgId) ?? '??'}`);
@@ -2441,6 +2553,27 @@ function fubenIds(): string[] {
   } catch {
     return [];
   }
+}
+
+function sendRoomList(ctx: Ctx, uuid: number, mapId: string): void {
+  const list = allRooms()
+    .filter((r) => !mapId || r.mapId === mapId)
+    .map((r) => roomPayload(r));
+  // 301 与 701 共用 RoomList 结构，按调用方传进来的 msgId 回
+  const msgId = ctx.lastMsgId === 701 ? 701 : 301;
+  ctx.send(msgId, { mapId, room: list }, 0, uuid);
+  ctx.log(`ROOM LIST ${msgId} map=${mapId || '*'} n=${list.length}`);
+}
+
+function kickRoom(d: Record<string, unknown> | null, ctx: Ctx): void {
+  const room = getRoom(String((d as any)?.roomId ?? ctx.roomId ?? ''));
+  if (!room) return;
+  const target = String((d as any)?.playerId ?? '');
+  room.members = room.members.filter((m) => m.id !== target);
+  ctx.send(308, { mapId: room.mapId, roomId: room.roomId, playerId: target }, 0, 0);
+  ctx.send(303, roomPayload(room), 0, 0);
+  if (!room.members.length) removeRoom(room.roomId);
+  ctx.log(`ROOM KICK ${room.roomId} ${target}`);
 }
 
 function fubenRewards(mapId: string): { exp: number; money: number; rewards: { tId: string; count: number }[] } {
