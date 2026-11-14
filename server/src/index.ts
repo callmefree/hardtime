@@ -106,6 +106,10 @@ interface Ctx {
   maxHp: number;
   /** 玩家是否处于死亡状态（死亡时不再被怪追打） */
   dead?: boolean;
+  /** 当前副本是否已结算过（防止重复发奖） */
+  fubenCleared?: boolean;
+  /** 本次进副本的时间戳（用于结算展示耗时） */
+  fubenEnterAt?: number;
   /** 怪物 AI 定时器 */
   aiTimer: NodeJS.Timeout | null;
   send(msgId: number, body: Record<string, unknown> | null, code?: number, uuid?: number): void;
@@ -1110,9 +1114,13 @@ function onMonsterDead(ctx: Ctx, id: string) {
     }],
   }, 0, 0);
   world.save();
+  // 副本：清光当前地图所有怪就结算
+  maybeFubenClear(ctx);
   // 重生（用新 id：客户端移除过的实体 id 不会被重新添加）
   setTimeout(() => {
     if (!ctx.monsters.has(id)) return;
+    // 副本已结算就不再重生，避免通关后场上又冒出怪
+    if (ctx.fubenCleared && isDungeonMap(String(ctx.player?.mapId ?? ''))) return;
     const nid = `${m.tId}-r${(Date.now() % 1000000).toString(36)}`;
     ctx.monsters.delete(id);
     m.id = nid;
@@ -1193,7 +1201,11 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
     ctx.log(`MAP NOT FOUND ${mapId}`);
     return ctx.send(20, { errorNum: -1, param: '' }, -1, uuid);
   }
-  if (isDungeonMap(mapId) && !isDungeonMap(String(p.mapId ?? ''))) p.returnMapId = String(p.mapId ?? 'm1001');
+  if (isDungeonMap(mapId)) {
+    if (!isDungeonMap(String(p.mapId ?? ''))) p.returnMapId = String(p.mapId ?? 'm1001');
+    ctx.fubenCleared = false;
+    ctx.fubenEnterAt = Date.now();
+  }
   const px = Number.isFinite(x) && x > 0 ? x : def.x;
   const py = Number.isFinite(y) && y > 0 ? y : def.y;
   p.mapId = mapId;
@@ -1486,3 +1498,52 @@ wss.on('connection', (ws, req) => {
   ws.on('error', (e) => ctx.log('ERR', e.message));
 });
 
+
+/**
+ * 副本通关结算（m1001 等野外图不触发）。
+ *
+ * 触发条件：当前地图是副本（MapConfig 里 f 开头），且场上没有活着的怪。
+ * 奖励表在 `server/data/fuben.json`（官方 FubenConfig 的 `reward`/`clearanceReward`
+ * 指向服务端私有掉落表 `nuyanliegu_js_0`，客户端配置里没有）。
+ * 结算走 `S2C_202 LootAllocationList`：客户端 `FubenManager` 收到后
+ * `items.length>0` 就弹「恭喜获得」面板，否则弹 `FubenNotRewardDlg`/`FubenRewardDlg`。
+ */
+function fubenRewards(mapId: string): { exp: number; money: number; rewards: { tId: string; count: number }[] } {
+  try {
+    const raw = JSON.parse(readFileSync(new URL('../data/fuben.json', import.meta.url).pathname, 'utf8'));
+    const row = raw?.[mapId];
+    if (row) return { exp: Number(row.exp ?? 0), money: Number(row.money ?? 0), rewards: Array.isArray(row.rewards) ? row.rewards : [] };
+  } catch { /* 表缺失时走兜底 */ }
+  return { exp: 50, money: 200, rewards: [{ tId: 'I0050001', count: 3 }] };
+}
+
+function maybeFubenClear(ctx: Ctx): void {
+  const p = ctx.player;
+  if (!p || ctx.fubenCleared) return;
+  const mapId = String(p.mapId ?? '');
+  if (!isDungeonMap(mapId)) return;
+  for (const m of ctx.monsters.values()) if (!m.dead) return;
+
+  ctx.fubenCleared = true;
+  const cfg = fubenRewards(mapId);
+  const items: Record<string, unknown>[] = [];
+
+  const r = applyExp(p, cfg.exp);
+  p.money += cfg.money;
+  ctx.send(11, {
+    id: p.id,
+    attrs: attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }),
+  }, 0, 0);
+  if (r.leveled) { ctx.maxHp = r.maxHp; ctx.hp = r.maxHp; }
+
+  for (const rw of cfg.rewards) {
+    if (!addItemToBag(ctx, rw.tId, rw.count)) continue;
+    items.push({ tempId: rw.tId, count: rw.count, uuid: `fb-${mapId}-${rw.tId}`, isBind: 1, itemLv: 1 });
+  }
+  items.push({ tempId: '10001', count: cfg.money, uuid: `fb-money-${Date.now()}`, isBind: 1, itemLv: 1 });
+
+  world.save();
+  const cost = ctx.fubenEnterAt ? Math.round((Date.now() - ctx.fubenEnterAt) / 1000) : 0;
+  ctx.log(`FUBEN CLEAR ${mapId} exp=${cfg.exp} money=${cfg.money} items=${cfg.rewards.map((x) => `${x.tId}x${x.count}`).join(',')} time=${cost}s`);
+  ctx.send(202, { items, type: 1, curIndex: 0, monsterId: '', msg: [], playerMsg: [] }, 0, 0);
+}
