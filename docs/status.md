@@ -20,13 +20,15 @@
 | 道具使用（药水/食物） | ✅（协议层） | C2S_6 → S2C_11 + S2C_10 |
 | 断线重连 | ✅ | C2S_35 复用登录逻辑 |
 | 通用兜底应答 | ✅ | 20 个 msgId 空包应答，黑名单 6 个 |
+| 藏品/图鉴（数据+激活） | 🟡 | 1038 张卡全量下发、C2S_81/82/83 → S2C_84 已通（probe 验证）；UI 入口需角色 5 级 |
 
 ## 二、已知缺口
 
 | 项 | 现象 | 线索 |
 |---|---|---|
 | ~~已穿装备不显示在槽位~~ | **已澄清：不是 bug**。面板顶部「冒险 / 挑战」是两套装备页：`bodyEquip1(bag 2)` = 冒险、`bodyEquip2(bag 3)` = 挑战。新手套装 `pType 3` 属挑战页，默认停在冒险页所以看不到；把 `F01000001` 放到 `bag 2 slot 0` 后角色手上立刻出现新兵大剑（装等 1、主手格 `Lv.1`） | `RoleZhuangBeiView.onEquipTabEvent(t){this.weidu=t+2}` / `roleComp.showPlayer({equipList: C.getItemsInfo(weidu)})` |
-| 藏品 / 冒险系统 | 只有红点兜底补丁，没有真实数据 | `CangManager` / `MaoXianManger`，需要 `cards`/`maoxianInfo` 全量模型 |
+| 藏品图鉴 UI | 数据与协议已通，真机面板尚未逐项点验 | `CangPinView` 需 `so_cangpin`（5 级） |
+| 冒险系统 | 只有红点兜底补丁，没有真实数据 | `MaoXianManger`，需要 `maoxianInfo` 全量模型 |
 | 商店 / 邮件 / 排行榜 / 公会 | 通用兜底空包 | 需要各自的响应体语义 |
 | 强化（so_qianghua） | `zbStrengLvs` 发空表，UI 可开但无数据 | `EquipStrength` 系列消息 |
 | 战斗数值 | 伤害固定 10、怪物伤害取 `minAtk~maxAtk`，没有防御/暴击/闪避 | 走 `ReleaseSkillResp.attackResult` 枚举即可扩 |
