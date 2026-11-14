@@ -6,3 +6,4 @@ build/signed/
 captures/*.jsonl
 docs/.tmp/
 server/data/
+backups/
