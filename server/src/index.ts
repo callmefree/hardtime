@@ -201,6 +201,33 @@ const handlers: Record<number, Handler> = {
       enterCount: 0,
     }, 0, uuid);
   },
+  // ---- 461/39 IdMsg 回显：客户端用它查某个 id（461 实测是物品 id）----
+  461: (d, ctx, uuid) => ctx.send(461, { str: String(d?.str ?? '') }, 0, uuid),
+  39: (d, ctx, uuid) => ctx.send(39, { str: String(d?.str ?? '') }, 0, uuid),
+  // ---- 493/495 IntStrList：特权限购类列表（给出空列表 + 非空 str 保证编码非空）----
+  493: (d, ctx, uuid) => ctx.send(493, { list: [], str: String(d?.it ?? 0) }, 0, uuid),
+  495: (d, ctx, uuid) => ctx.send(495, { list: [], str: '0' }, 0, uuid),
+  // ---- 404 挂机面板 GuaJiInfoResp ----
+  404: (d, ctx, uuid) => {
+    const p = ctx.player;
+    ctx.send(404, {
+      status: 0, items: [], logs: [],
+      startTime: String(Date.now()),
+      logtj: {},
+      mapId: String(p?.mapId ?? 'm1001'),
+      leftTime: '0',
+      guajiSet: {},
+    }, 0, uuid);
+  },
+  // ---- 233 帮派信息 ShowBangPaiInfoResp（单机未加入帮派，只回门槛信息）----
+  233: (d, ctx, uuid) => {
+    ctx.send(233, {
+      lv: 1, bangpaiName: '', name: '', count: 0, rank: 0, auto: 0,
+      limitLv: 10, money: '0', info: '单机模式未加入帮派', otherCount: 0, guildId: '', list: [],
+    }, 0, uuid);
+  },
+  // ---- 321 副本 Boss 面板 CopyMapMonster（给倒计时保证编码非空）----
+  321: (d, ctx, uuid) => ctx.send(321, { bossInfo: [], leftime: '600', boxCount: 0 }, 0, uuid),
   // ---- 494 尊享特权 ZunxiangInfo / 424 每日任务面板 / 426 战令面板 / 652 轮值活动 ----
   494: (d, ctx, uuid) => {
     // list[].intValue 必须是 zunXiangData 配置里真实存在的 id（客户端 VipManager.getCountByTypeName
