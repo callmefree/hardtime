@@ -19,6 +19,8 @@ export interface MailRecord {
 }
 
 export interface PlayerRecord {
+  /** 拍卖行：我的挂牌 id（详情在 world.auction 的里） */
+  auctions?: string[];
   id: string;
   accountId: string;
   name: string;
@@ -110,6 +112,8 @@ export interface ItemRecord {
 interface WorldFile {
   version: number;
   players: PlayerRecord[];
+  /** 拍卖行在售挂牌（种子数据 + 玩家上架；玩家已购/下架的会被移除） */
+  auction?: unknown[];
 }
 
 export class World {
@@ -161,6 +165,16 @@ export class World {
     this.data.players.push(p);
     this.save();
     return p;
+  }
+
+  /** 拍卖行：整表读写（品类少、量小，直接替换最省事） */
+  auction(): unknown[] {
+    if (!this.data.auction) this.data.auction = [];
+    return this.data.auction;
+  }
+
+  setAuction(list: unknown[]): void {
+    this.data.auction = list;
   }
 
   save(): void {

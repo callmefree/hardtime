@@ -22,6 +22,7 @@ import { getBox, rollBox } from './boxes.ts';
 import { getItem, healOf, buffHealOf } from './items.ts';
 import { costOf, STREN_PARTS, strenBonus } from './strengthen.ts';
 import { getMount, loadMaJiuLv } from './mounts.ts';
+import { loadAuctionSeeds, listingInfo, type Listing } from './auction.ts';
 
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
@@ -184,7 +185,123 @@ function zunXiangIds(): string[] {
   return _zunXiangIds;
 }
 
+
+// ---------------- 拍卖行 ----------------
+// 官方行情/成交表拿不到：市场挂牌来自 `server/data/auction.json`（可编辑），
+// 玩家上下架直接增删 `world.auction()`。金额单位沿用客户端约定：currency 0=金币 1=钻石。
+function auctionItemName(tid: string): string {
+  return getItem(tid)?.name ?? getEquip(tid)?.name ?? tid;
+}
+
+function auctionAll(): Listing[] {
+  const list = world.auction() as Listing[];
+  if (!list.length) {
+    const seeds = loadAuctionSeeds();
+    for (const s of seeds) list.push({ ...s });
+    if (seeds.length) world.save();
+  }
+  return list;
+}
+
+function auctionInfo(l: Listing) {
+  return listingInfo(l, auctionItemName(l.tempId));
+}
+
+/** 163/171：浏览。客户端只用 pmList（成交/在售混排）与 totalCount */
+function auctionPage(ctx: Ctx, d: any) {
+  const me = ctx.player?.id ?? '';
+  let list = auctionAll().filter((l) => l.sellerId !== me);
+  const itemId = String(d?.itemId ?? '');
+  if (itemId) list = list.filter((l) => l.tempId === itemId);
+  const page = Math.max(0, Number(d?.currentPage ?? 0));
+  const per = 6;
+  const slice = list.slice(page * per, page * per + per);
+  return { pmList: slice.map(auctionInfo), totalCount: list.length, pmUnionList: [] };
+}
+
+/** 166/161/164：我的出售 */
+function auctionMine(ctx: Ctx) {
+  const me = ctx.player?.id ?? '';
+  const list = auctionAll().filter((l) => l.sellerId === me);
+  return { pmList: list.map(auctionInfo), totalCount: list.length, pmUnionList: [] };
+}
+
 const handlers: Record<number, Handler> = {
+  // ---- 拍卖行：163 浏览 / 171 单件 / 164 上架 / 166 我的出售 / 161 下架 / 162 购买 / 169 记录 / 170 建议价 ----
+  163: (d, ctx, uuid) => ctx.send(163, auctionPage(ctx, d), 0, uuid),
+  171: (d, ctx, uuid) => ctx.send(171, auctionPage(ctx, d), 0, uuid),
+  166: (d, ctx, uuid) => ctx.send(166, auctionMine(ctx), 0, uuid),
+  169: (d, ctx, uuid) => ctx.send(169, { recordsList: [] }, 0, uuid),
+  170: (d, ctx, uuid) => ctx.send(170, { moneyPrice: 1000, goldPrice: 100, GSdate: 0 }, 0, uuid),
+  164: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(20, { errorNum: -1, param: [] }, -1, uuid);
+    // AuctionShelvesReq：itemX/itemY 是背包格子坐标，itemName 是名字（客户端填的）
+    const x = Number(d?.itemX ?? 0);
+    const y = Number(d?.itemY ?? 0);
+    const uuidStr = String(d?.id ?? '');
+    const rec = p.items.find((it) => it.uuid === uuidStr)
+      ?? p.items.find((it) => (it.bag ?? 0) === x && (it.slot ?? 0) === y);
+    if (!rec) return ctx.send(20, { errorNum: -1, param: ['物品不存在'] }, 0, uuid);
+    const count = Math.min(Math.max(1, Number(d?.count ?? 1)), rec.count);
+    const price = Math.max(1, Number(d?.ykPrice ?? 1));
+    const listing: Listing = {
+      id: `au-${p.id}-${Date.now().toString(36)}`,
+      sellerId: p.id,
+      tempId: rec.tempId,
+      count,
+      price,
+      currency: Number(d?.type ?? 0) === 1 ? 1 : 0,
+      date: Date.now(),
+    };
+    rec.count -= count;
+    const delList = rec.count <= 0 ? [{ tempId: rec.tempId, uuid: rec.uuid, count: 0, currIndexX: rec.bag ?? 0, currIndexY: rec.slot ?? 0 }] : [];
+    if (rec.count <= 0) p.items = p.items.filter((it) => it.uuid !== rec.uuid);
+    auctionAll().push(listing);
+    p.auctions = [...(p.auctions ?? []), listing.id];
+    world.save();
+    if (delList.length) ctx.send(10, { addList: [], delList, uptList: [], operate: 1 }, 0, 0);
+    ctx.log(`AUCTION SHELF ${rec.tempId} x${count} price=${price} currency=${listing.currency}`);
+    ctx.send(164, auctionMine(ctx), 0, uuid);
+  },
+  161: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const id = String(d?.str ?? '');
+    const list = auctionAll();
+    const idx = list.findIndex((l) => l.id === id);
+    if (p && idx >= 0) {
+      const l = list[idx];
+      list.splice(idx, 1);
+      p.auctions = (p.auctions ?? []).filter((x) => x !== id);
+      addItemToBag(ctx, l.tempId, l.count);
+      world.save();
+      ctx.log(`AUCTION DOWN ${l.tempId} x${l.count}`);
+    }
+    ctx.send(161, auctionMine(ctx), 0, uuid);
+  },
+  162: (d, ctx, uuid) => {
+    // AuctionBuyReq{str:挂牌id, price, ly}：没有配对响应，客户端靠 S2C_10 与重拉列表刷新
+    const p = ctx.player;
+    if (!p) return;
+    const id = String(d?.str ?? '');
+    const list = auctionAll();
+    const idx = list.findIndex((l) => l.id === id);
+    if (idx < 0) return ctx.send(20, { errorNum: -1, param: ['该商品已售出'] }, 0, uuid);
+    const l = list[idx];
+    const cost = l.price * l.count;
+    const purse = l.currency === 1 ? 'gold' : 'money';
+    const have = Number((p as any)[purse] ?? 0);
+    if (have < cost) return ctx.send(20, { errorNum: -1, param: ['货币不足'] }, 0, uuid);
+    (p as any)[purse] = have - cost;
+    list.splice(idx, 1);
+    addItemToBag(ctx, l.tempId, l.count);
+    world.save();
+    ctx.log(`AUCTION BUY ${l.tempId} x${l.count} cost=${cost}${purse}`);
+    ctx.send(11, { id: p.id, attrs: attrsOf(applyExp(p, 0), { money: p.money, gold: p.gold, equipLv: 0 }) }, 0, 0);
+    const page = auctionPage(ctx, {});
+    ctx.send(163, page, 0, 0);
+  },
+
   // ---- 春节活动余项：743 NewYearInfo / 746 NianShouInfo（客户端登录即发，无请求体）----
   743: (d, ctx, uuid) => {
     ctx.send(743, {

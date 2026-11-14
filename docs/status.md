@@ -102,3 +102,9 @@ sleep 28 && $ADB shell input tap 450 1420   # 进入游戏
 - 未实现的 9 条全部是「响应只有 repeated 字段」的消息：空列表编码 0 字节会被客户端当 `null`，假数据又会让 UI 渲染空行，所以保持「通用兜底 → 空包跳过」，不计入已实现。
 - 强化等级已在 `S2C_4.zbStrengLvs` 里按真实存档下发（`{weidu, lvs:[{it1:槽位, it2:等级}]}`，实测 `weidu=2, slot0=7`），所以属性/红点不再依赖空数组。
 - 强化加成**已接**（此前的「尚未接」是我误判）：`server/src/strengthen.ts` 的 `strenBonus(strengLvs)` 同时喂给两处——`S2C_111` 的伤害结算（`statsOf(lv).attack + strenBonus(...).atk`）与 `attrsOf` 的 `key 16/17`（攻击强度/法术强度）。本轮补的是「强化后立刻推一帧 `S2C_11`」，否则面板要等下一次属性变更才刷新：实测 `53{weidu:2,buwei:1}` → `S2C_11 attrs` 出现 `{16:"21"},{17:"18"}`。
+
+## 拍卖行（已实现，2026-11-14）
+
+- 8 条消息：163/171 浏览、164 上架、166 我的出售、161 下架、162 购买、169 记录、170 建议价。
+- 挂牌表在 `server/data/auction.json`（种子 6 件）与 `world.json` 的 `auction` 字段。
+- 探针 `tools/probe-auction.mjs` 全链路通过；真机 UI 未验收（见 `docs/p2-auction.md`）。
