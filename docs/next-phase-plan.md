@@ -1,0 +1,123 @@
+# 下一阶段执行方案（M1–M4，待用户确认后开工）
+
+> 状态：**方案输出，未开工**。本轮（2026-11-15）只做收尾固化、目标锁定与方案设计；不实现 M1–M4、不操作真机设备。
+> 权威总目标与人机验收分工见 `docs/final-acceptance.md` 的「总目标（正式锁定）」「人机验收分工」两节；阶段路线摘要见 `docs/HANDOVER-next.md`。
+> 用户确认本方案后，按 M1 → M2 → M3 → M4 顺序开工；每个联机里程碑收尾按验收分工产出《人工验收清单》并走审批门禁。
+
+## 0. 起点事实（已取证，不重猜）
+
+| 事实 | 值 | 来源 |
+|---|---|---|
+| APK 旧包 | 591 模块 / C2S 226 / S2C 303 | `client-js/`、`proto/msgmap.json` |
+| 官方热更包 1.0.482 | 1423 模块 / C2S 727 / S2C 1064 | `client-hot/`、`proto/hot/msgmap.json`、`docs/hot-msgmap-diff.md` |
+| 服务端现状 | handler 145 / C2S 实测 114 全实现 / S2C 已下发 118/303 / 38 探针 38-0 | `docs/p2-progress.md`、`docs/p2-regress.md` |
+| 热更链路 | 真机 PASS（双通道标记命中、未被 CDN 覆盖、已回滚） | `docs/hotpatch-verify-result.md`、`docs/evidence/hotpatch-20261114/` |
+| 补丁锚点 | `static initNative(){`、dispatch、`remote_data/`、`remote_res/` 仍在；引导补丁 6 锚点失效（新字面量 `showGuideView("zhiyinfirstboss")`） | `docs/hot-module-diff.md`、`tools/repack.py` |
+| 配置表 | 掉落/刷怪/经验为自拟，官方表在服务端私有 | `docs/final-acceptance.md` 硬限制 |
+
+## 1. M1 热更自动化构建流（`tools/build-hotpatch.py`）
+
+**目标**：把「改热更包 → 重算 manifest → 语法自检 → 产出可部署 update_res」做成一条幂等命令，替代目前 `tools/rebuild-hotpatch.py`（只追加标记）与 `tools/repack.py`（面向 APK 591 模块）之间的空白。
+
+### 1.1 CLI
+
+```bash
+python3 tools/build-hotpatch.py --src backups/cache-20261114-after/update_res \
+    --out /workspace/.tmp/hotpatch-build --patches tools/hotpatch-patches.json
+python3 tools/build-hotpatch.py --check-only     # 只校验锚点命中数，不产出文件
+```
+
+- `--src`：官方 update_res 源目录（只读，绝不改写）。
+- `--out`：构建输出根（写 `/workspace`/vol2，按全局约定不进 overlay 根盘）。
+- `--patches`：补丁集描述文件（JSON，见 1.2）。
+- 附加 `--emit-constants`：打印 `PATCH_MD5` / `PATCH_SIZE` 等，供 `tools/hotpatch-verify.sh` 常量校验。
+
+### 1.2 补丁集格式（`tools/hotpatch-patches.json`，M1 开工时新建）
+
+| 字段 | 含义 | 防呆 |
+|---|---|---|
+| `id` | 补丁名（对应 `tools/repack.py` 9 补丁编号语义） | 唯一 |
+| `file` | 相对 `--src` 的目标文件（首版仅 `assets/script/index.js`） | 必须存在 |
+| `anchor` | 字节级定位子串 | **必须恰好命中 1 次**，0 次或多次即 ABORT |
+| `replacement` | 替换字节串 | 与 anchor 同文件内做一次 replace |
+| `note` | 该补丁为什么改、影响面 | 写进构建报告 |
+
+首版需按**热更 1423 模块包**重写 `tools/repack.py` 的 9 个锚点，尤其是引导补丁 6：旧锚点在新包命中 0 次，须改为定位 `showGuideView("zhiyinfirstboss")` 字面量后再重写；任何锚点命中数 ≠1 都让整次构建失败，绝不静默跳过（防呆与 `tools/extract_modules.py` 的 roundtrip 断言同口径）。
+
+### 1.3 主流程（7 步，任一步失败即 ABORT，不产出半成品）
+
+1. **load**：读 `--src/assets/script/index.js`（9827756 B / `6ade…`）与 `--src/project.manifest`；校验源未被污染（md5 等于官方基线）。
+2. **apply_patch**：按补丁集顺序逐个做 `bytes.replace(anchor, replacement, 1)`，每步记录命中数、改动前后长度；改完的脚本记 `body_new`。
+3. **node_check**：把 `body_new` 写临时文件后跑 `node --check`（`docs/00-overview.md` 已知坑：语法错只会表现为黑屏，必须前置拦截）。
+4. **rebuild_manifest**：复用 `tools/rebuild-hotpatch.py` 的字节级窗口替换法——只在 `project.manifest` 的 `assets/script/index.js` 条目窗口内替换 `md5` 与 `size` 两处，保持其余 2048 个 assets 条目、`version 1.0.482`、`packageUrl`、`downloadState: 2` 一字不动；断言 `json.loads` 后该条目 `{md5,size,downloadState}` 与 `body_new` 一致、且 manifest 除该窗口外字节 identical。
+5. **emit**：把改动文件 + manifest 写入 `--out/update_res/assets/script/index.js`、`--out/update_res/project.manifest`；输出 `--out/build-report.json`（每补丁命中数、改动前后 md5/size、manifest 条目 diff、`node --check` 结果、补丁集 sha256）。
+6. **verify_idempotent**：同输入再构建一次，断言两次 `--out` 逐文件 byte-identical（与 `rebuild-hotpatch.py` 的 `IDEMPOTENT_REBUILD_OK` 同口径）。
+7. **no_cdn_assert**：断言 manifest 的 `version` / `packageUrl` / `lastupdatever` 相关字段均未变（不触发 fixGame / CDN 重下载，第 3 项真机已证：冷启动后补丁未被覆盖）。
+
+### 1.4 与现有脚本的边界（不重复造轮子）
+
+| 脚本 | 职责 | M1 后是否保留 |
+|---|---|---|
+| `tools/build-hotpatch.py` | **只构建** update_res 产物，绝不 push / 冷启动 / 改设备 | 新增 |
+| `tools/hotpatch-verify.sh` | 部署 + 冷启动 + 取证 + 判据 + 默认回滚（STEP0 断言 / DIRTY / EXIT trap） | 保留，作为 deploy 层 |
+| `tools/rebuild-hotpatch.py` | 第 3 项双通道标记补丁的幂等重建与常量校验 | 保留（专项取证用） |
+| `tools/repack.py` + `tools/build.sh` | APK 重打包/签名/装机（P1 链路） | 保留（不混用） |
+| `tools/hotpatch-preflight.sh`、`tools/hotpatch-verify-dryrun.sh` | 只读预检 / 离线状态机自检 | 保留 |
+
+M1 只产出文件；真机部署仍须人工授权后由 deploy 层执行。为人工验收清单准备的 `--keep` 部署，走 `verify.sh --keep` 同一套 DIRTY/回滚纪律。
+
+### 1.5 产物布局
+
+```
+/workspace/.tmp/hotpatch-build/
+  update_res/assets/script/index.js      # 补丁版脚本
+  update_res/project.manifest            # 仅 1 条目 md5/size 变化
+  build-report.json                      # 可复核清单
+```
+
+## 2. M2 配置表重建与全单人玩法闭环
+
+| 项 | 内容 |
+|---|---|
+| 目标 | 用客户端公式 + 协议字段**拟合重建**掉落/刷怪/经验/强化/装备等配置表，替换 `server/data/*.json` 自拟数据；补齐「响应只有 repeated 字段」的 9 条与 `321` Boss 面板等空包跳过项 |
+| 交付 | `server/data/*` 拟合表 + 拟合依据文档（哪条客户端公式、哪个协议字段、如何验证闭环）+ 新增 `tools/probe-*.mjs` |
+| 验收 | 38+ 协议探针全绿；单开 ADB 跑完登录→战斗→掉落→任务→强化→复活的完整单人循环，logcat 无 `[PAT]dispatch` 异常 |
+| 依赖 | M1（热更脚本可读可改）；不改前端交互时可不部署 |
+| 诚实边界 | 官方私有数据表**不可直接取得**，拟合值只保证协议合法与客户端不崩，不宣称与官方数值一致（硬限制） |
+
+## 3. M3 多人 AOI 与社交/PvP 联机（附多并发探针）
+
+| 项 | 内容 |
+|---|---|
+| 目标 | 服务端多并发连接 + 世界状态隔离；多场景实例 + AOI 视野广播（`16/19/21/27` 周围玩家/移除/位置纠正）；组队/公会/聊天/排行榜/交易/PvP |
+| 交付 | `server/src/` 多人世界模块 + **多并发虚拟客户端探针** `tools/probe-multi.mjs`（N 连接并发：A 移动 → 校验 B 收到广播扇出；A 拾取/强化 → 校验 B 存档不被污染；A 离场 → 校验 `27` 移除） |
+| 验收 | 多并发探针验证广播扇出与状态隔离；单开 ADB 仅验证联机入口发包无异常 |
+| 人工验收 | **每个联机里程碑收尾**：Agent 产出精简《人工验收清单》（测试账号、触发步骤、预期现象），待用户授权后以 `--keep` 部署，由用户人工双开验收多端同屏同步、实时组队/PvP/交易体验 |
+| 依赖 | M2 配置表、M1 部署链 |
+| 风险 | `16` 的 `createByEyeUser` 无条件索引主/副手装备槽有崩溃风险（既有硬限制），需客户端消费者级复核后再下发 |
+
+## 4. M4 剩余长尾协议清零
+
+| 项 | 内容 |
+|---|---|
+| 目标 | 服务端从 APK 旧表 226/303 整体切换到热更 727/1064（`proto/hot/` 已隔离就绪）；长尾 S2C 清零（原样回显路线已到头，须读消费者 → 定字段语义 → 造合法响应） |
+| 交付 | 切换后全量探针重跑；前端依托 `update_res` 热更链路的完整界面与交互修复（引导补丁 6 重写等） |
+| 验收 | 全协议探针 + 单开 ADB 主体功能 + 人工双开联机全通过；`docs/final-acceptance.md` 硬限制逐条销账或如实保留 |
+| 依赖 | M1/M2/M3 全部 |
+| 诚实边界 | `27/181` 三机制全无消费者、`183` 空回调等仍按硬限制如实标注，不伪造完成 |
+
+## 5. 全局纪律（贯穿 M1–M4）
+
+1. 改 `server/src/*.ts` 后 `node --check`；探针 → `tools/regress.sh` → 补 `docs/`。
+2. 隔离端口 19100 起新代码服务，不重启 9100 老服务、不写真机（除已授权里程碑）。
+3. 写设备私有目录 + 冷启动须先备份 + 人工授权；自动 `goal_round` 与 `ask_user_question` 的 `pending` 均非授权。
+4. 每个联机里程碑收尾产出《人工验收清单》，`--keep` 部署待授权。
+5. `docs/final-acceptance.md` 硬限制（官方私有数据不可得、真机 UI 入口不可达、多人世界未做）如实标注，不伪造完成。
+6. 临时/构建产物一律 `/workspace/.tmp/` 或 vol2，不进 overlay 根盘；收尾清理自造临时目录。
+
+## 6. 待用户确认事项（开工前）
+
+- 确认本 M1–M4 顺序与范围；若优先某项（如先 M3 联机）请指明。
+- 确认 M1 补丁集首版是否直接迁移 `tools/repack.py` 的 9 个补丁语义到热更 1423 模块包，还是只先做「双通道标记 + 引导补丁 6 重写」最小集。
+- 确认人工双开验收所用的测试账号命名与部署窗口（里程碑收尾再逐次授权，本轮不需要给账号）。
+- 本方案确认前，不实现 `tools/build-hotpatch.py`、不改服务端、不碰真机设备。

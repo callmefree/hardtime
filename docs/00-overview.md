@@ -1,6 +1,7 @@
 # 英雄冒险团（com.yxmxt.hardtime.tt）本地化工程总览
 
-目标：① P1 单机闭环（自建服务端 + 本地存档）② P2 完整前后端还原。
+目标（里程碑口径，历史）：① P1 单机闭环（自建服务端 + 本地存档）② P2 完整前后端还原。
+> **口径导航（2026-11-15）**：项目终极目标已正式锁定为「前后端完整复现（含多人联机）」，覆盖 C2S 727 / S2C 1064 全协议与联机系统，见 `docs/final-acceptance.md`「总目标（正式锁定）」；下一阶段 M1–M4 见 `docs/next-phase-plan.md`。本文以下仍为「怎么跑起来」的工程说明。
 本文只讲**怎么跑起来**与**目录职责**，协议细节见 [protocol.md](protocol.md)，登录链路见 [p1-login-flow.md](p1-login-flow.md)。
 
 ## 1. 目录
@@ -9,7 +10,9 @@
 | --- | --- |
 | `input/` | 原始素材：`yxmxt-base.apk`（官方包）、`script-index.js`（从 APK 抠出的 3.3 MB 脚本） |
 | `client-js/` | `script-index.js` 拆出的 591 个具名模块（可读源码，成员名与中文日志都在） |
+| `client-hot/` | 官方热更包 `update_res/assets/script/index.js` 拆出的 1423 个具名模块（新逆向对象） |
 | `proto/` | `gamepb.proto`（237 消息反生成）、`schema.json`、`msgmap.json`（C2S 226 / S2C 303） |
+| `proto/hot/` | 官方热更包 1.0.482 隔离产物：`msgmap.json`（C2S 727 / S2C 1064）、`msgmap-diff.json`、`gamepb.proto`（562 消息）、`schema.json`；不覆盖旧运行时，详见 `docs/hot-msgmap-diff.md` |
 | `server/` | Node 24 原生 TS 服务端（`server/src/*.ts`、存档 `server/data/world.json`） |
 | `tools/` | 拆包、协议反生成与校验、APK 重打包、签名、重启脚本 |
 | `build/` | 重打包产物与 keystore（不入库） |
@@ -20,9 +23,16 @@
 ```bash
 cd /workspace/hardtime
 npm i                       # protobufjs 7.6.6 + ws
-python3 tools/extract_modules.py     # input/script-index.js -> client-js/（已生成可跳过）
+python3 tools/extract_modules.py     # input/script-index.js -> client-js/（APK 包 591 模块，已生成可跳过）
 node tools/gen_proto.mjs            # -> proto/gamepb.proto + proto/schema.json
 node tools/verify_proto.mjs         # 237/237 字节一致性自检
+
+# 官方热更包（1.0.482）拆分为 client-hot/，并与 APK 包做模块级 diff -> docs/hot-module-diff.md
+python3 tools/extract_modules.py --input backups/cache-20261114-after/update_res/assets/script/index.js --outdir client-hot --diff client-js/_index.json --report docs/hot-module-diff.md
+
+# 热更包消息号表重抽 + 比对（-> proto/hot/ 与 docs/hot-msgmap-diff.md，与旧运行时隔离）
+GAME_BUNDLE=backups/cache-20261114-after/update_res/assets/script/index.js node tools/gen_proto.mjs proto/hot
+python3 tools/extract_msgmap.py
 ```
 
 `verify_proto.mjs` 是协议正确性的守门人：拿反生成的 .proto 与客户端自带的静态类对同一份样例编码做逐字节比对。
