@@ -96,6 +96,8 @@ export interface TaskState {
 
 /** One stack in a bag. uuid is stable per stack so the client can track it. */
 export interface ItemRecord {
+  /** 强化等级（铁匠铺 C2S_63 升的，0 = 未强化） */
+  upLv?: number;
   uuid: string;
   tempId: string;
   count: number;

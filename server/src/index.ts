@@ -4,6 +4,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { blankResp, decodeReq, encodeResp, reqName, respName } from './proto.ts';
+import { upgradeRow } from './upgrade.ts';
 import { allShop, getShop, purseOf, isVirtualItem, allSwShop, getSwShop, allSmShop, getSmShop } from './shop.ts';
 import { getMap, isDungeonMap } from './maps.ts';
 import { parseC2S, buildS2C } from './frame.ts';
@@ -200,6 +201,62 @@ const handlers: Record<number, Handler> = {
       donate: 0,
       enterCount: 0,
     }, 0, uuid);
+  },
+  // ---- 53 装备强化 / 54 强化连锁（角色面板 → 强化）----
+  53: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const weidu = Number(d?.weidu ?? 2);
+    const buwei = Number(d?.buwei ?? 0);
+    p.strengLvs = p.strengLvs ?? {};
+    const key = `${weidu}:${buwei}`;
+    const cur = p.strengLvs[key] ?? 0;
+    if (cur >= 15) return ctx.send(20, { errorNum: -1, param: ['已达强化上限'] }, 0, uuid);
+    p.strengLvs[key] = cur + 1;
+    world.save();
+    ctx.log(`STRENGTH weidu=${weidu} buwei=${buwei} -> ${cur + 1}`);
+    ctx.send(53, { weidu, buwei, lv: cur + 1 }, 0, uuid);
+  },
+  54: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const weidu = Number(d?.it ?? 2);
+    p.strengLvs = p.strengLvs ?? {};
+    let changed = 0;
+    for (let i = 0; i < 10; i++) {
+      const key = `${weidu}:${i}`;
+      const cur = p.strengLvs[key] ?? 0;
+      if (cur >= 15) continue;
+      p.strengLvs[key] = cur + 1;
+      changed++;
+    }
+    world.save();
+    ctx.log(`STRENGTH LINK weidu=${weidu} changed=${changed}`);
+    ctx.send(54, { it1: weidu, it2: changed }, 0, uuid);
+  },
+  // ---- 63 装备升级 / 64 装备洗练（铁匠铺 EquipUpgradeDlg）----
+  63: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const target = p.items.find((it) => it.uuid === String(d?.strValue ?? ''));
+    if (!target) return ctx.send(20, { errorNum: -1, param: ['未找到装备'] }, 0, uuid);
+    const next = (target.upLv ?? 0) + 1;
+    const row = upgradeRow(next);
+    if (!row) return ctx.send(20, { errorNum: -1, param: ['已达最高强化等级'] }, 0, uuid);
+    if (p.money < row.costMoney) return ctx.send(20, { errorNum: -1, param: ['金币不足'] }, 0, uuid);
+    p.money -= row.costMoney;
+    target.upLv = next;
+    world.save();
+    ctx.log(`EQUIP UPGRADE ${target.tempId} -> +${next} cost=${row.costMoney}`);
+    ctx.send(63, { mainAttr: [], specificAttr: [], spirit: row.costSpirit, jieji: 1, equipUUID: target.uuid, upgradeEquipLv: next }, 0, uuid);
+    ctx.send(11, { id: p.id, attrs: [{ key: 10001, value: String(p.money) }] }, 0, uuid);
+  },
+  64: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const target = p.items.find((it) => it.uuid === String(d?.strValue ?? ''));
+    if (!target) return;
+    ctx.send(64, { appAttr: [], jieji: 1, equipUUID: target.uuid, refine: [] }, 0, uuid);
   },
   // ---- 461/39 IdMsg 回显：客户端用它查某个 id（461 实测是物品 id）----
   461: (d, ctx, uuid) => ctx.send(461, { str: String(d?.str ?? '') }, 0, uuid),
