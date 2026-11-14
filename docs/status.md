@@ -25,7 +25,7 @@
 
 | 项 | 现象 | 线索 |
 |---|---|---|
-| 已穿装备不显示在角色面板槽位 | 数据 `bag 3 slot 0` 正确、装等也反映，但 16 个槽位是空的 | `RoleZhuangBeiView.onFillBagList` 只填装备包（144 格）；槽位由 `roleComp.showPlayer({equipList})` 渲染 |
+| ~~已穿装备不显示在槽位~~ | **已澄清：不是 bug**。面板顶部「冒险 / 挑战」是两套装备页：`bodyEquip1(bag 2)` = 冒险、`bodyEquip2(bag 3)` = 挑战。新手套装 `pType 3` 属挑战页，默认停在冒险页所以看不到；把 `F01000001` 放到 `bag 2 slot 0` 后角色手上立刻出现新兵大剑（装等 1、主手格 `Lv.1`） | `RoleZhuangBeiView.onEquipTabEvent(t){this.weidu=t+2}` / `roleComp.showPlayer({equipList: C.getItemsInfo(weidu)})` |
 | 藏品 / 冒险系统 | 只有红点兜底补丁，没有真实数据 | `CangManager` / `MaoXianManger`，需要 `cards`/`maoxianInfo` 全量模型 |
 | 商店 / 邮件 / 排行榜 / 公会 | 通用兜底空包 | 需要各自的响应体语义 |
 | 强化（so_qianghua） | `zbStrengLvs` 发空表，UI 可开但无数据 | `EquipStrength` 系列消息 |
