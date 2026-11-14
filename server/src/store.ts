@@ -49,6 +49,8 @@ export interface PlayerRecord {
   cards?: Record<string, { status: number; lv: number; star: number; num: number }>;
   /** 宝箱库存：boxId -> 数量（S2C_4.boxs 下发） */
   boxes?: Record<string, number>;
+  /** 从哪个野外地图进的副本（退出副本时回到这里） */
+  returnMapId?: string;
   /** 商店已购次数（shopId -> 次数），用于限购 */
   shopBought?: Record<string, number>;
   /** 邮件（C2S_151/152/153/154/155） */

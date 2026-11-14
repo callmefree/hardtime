@@ -5,6 +5,7 @@ import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { blankResp, decodeReq, encodeResp, reqName, respName } from './proto.ts';
 import { allShop, getShop, purseOf, isVirtualItem } from './shop.ts';
+import { getMap, isDungeonMap } from './maps.ts';
 import { parseC2S, buildS2C } from './frame.ts';
 import { applyExp, attrsOf, maxExpOf, statsOf } from './progress.ts';
 import { World, type PlayerRecord, type TaskState, type MailRecord } from './store.ts';
@@ -579,6 +580,30 @@ const handlers: Record<number, Handler> = {
   },
   101: (_d, ctx, uuid) => ctx.send(101, { uuid: 0, status: 0, num: 0, index: 0 }, 0, uuid),
 
+  // C2S_209 IdMsg{str:dungeonId}：副本大厅「免费进入」
+  209: (d, ctx, uuid) => enterMapAt(ctx, String(d?.str ?? ''), NaN, NaN, uuid),
+  // C2S_214 IdMsg{str:mapId}：副本「退出」（无配对响应，靠服务端推 S2C_201 换图）
+  214: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const back = p.returnMapId ?? 'm1001';
+    ctx.log(`FUBEN LEAVE ${String(d?.str ?? '')} -> ${back}`);
+    enterMapAt(ctx, back, NaN, NaN, uuid);
+  },
+  // C2S_323 IdMsg{str:mapId}：副本首领信息 -> S2C_323 MapBossInfo
+  323: (d, ctx, uuid) => {
+    const mapId = String(d?.str ?? '');
+    const bosses = bossListOf(mapId);
+    ctx.send(323, {
+      mapId,
+      bossInfo: bosses.map((id) => ({ bossId: id, firstKill: 0, free: 0 })),
+    }, 0, uuid);
+    ctx.log(`BOSS INFO ${mapId} ${bosses.length} bosses`);
+  },
+  // C2S_201 Int2StrMsg{intValue:x, intValue2:y, strValue:mapId}：传送 / fly2Pos
+  201: (d, ctx, uuid) =>
+    enterMapAt(ctx, String(d?.strValue ?? ''), Number(d?.intValue ?? 0), Number(d?.intValue2 ?? 0), uuid),
+
   // C2S_221（空包）：商店限购刷新 -> S2C_221 SCInfoList.limitlist（key 是 shopId）
   221: (_d, ctx, uuid) => {
     const p = ctx.player;
@@ -989,11 +1014,72 @@ function monsterMsg(m: MonsterState) {
 }
 
 /** 进图刷怪：按 spawns.json 里该地图的点位生成，数值取 MonsterData.txt */
+/**
+ * 换地图（副本进入 / 传送 / fly）。
+ * 客户端侧由 `S2C_201 {mapId,x,y}` 触发 `MapManager.doEnterMap`；MapConfig 缺行会崩在 `o.resId`。
+ */
+let fubenCache: Map<string, string[]> | null = null;
+
+/** FubenConfig.txt 的 boss 列（`;` 分隔的 Bs… id） */
+function bossListOf(mapId: string): string[] {
+  if (!fubenCache) {
+    fubenCache = new Map();
+    const lines = readFileSync(new URL('../data/config/FubenConfig.txt', import.meta.url).pathname, 'utf8').split('\n');
+    const header = lines[0].split('`');
+    const iId = header.indexOf('id');
+    const iBoss = header.indexOf('boss');
+    for (let i = 2; i < lines.length; i++) {
+      const line = lines[i];
+      if (!line.trim()) continue;
+      const c = line.split('`');
+      if (!c[iId]) continue;
+      fubenCache.set(c[iId], (c[iBoss] ?? '').split(';').filter(Boolean));
+    }
+  }
+  return fubenCache.get(mapId) ?? [];
+}
+
+function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): void {
+  const p = ctx.player;
+  if (!p) return;
+  const def = getMap(mapId);
+  if (!def) {
+    ctx.log(`MAP NOT FOUND ${mapId}`);
+    return ctx.send(20, { errorNum: -1, param: '' }, -1, uuid);
+  }
+  if (isDungeonMap(mapId) && !isDungeonMap(String(p.mapId ?? ''))) p.returnMapId = String(p.mapId ?? 'm1001');
+  const px = Number.isFinite(x) && x > 0 ? x : def.x;
+  const py = Number.isFinite(y) && y > 0 ? y : def.y;
+  p.mapId = mapId;
+  p.mapX = px;
+  p.mapY = py;
+  world.save();
+  ctx.px = px;
+  ctx.py = py;
+  ctx.monsters.clear();
+  ctx.send(201, { mapId, x: px, y: py }, 0, uuid);
+  ctx.log(`ENTER MAP ${mapId} ${def.name} res=${def.resId} at ${px},${py}`);
+  setTimeout(() => spawnForMap(ctx), 1600);
+}
+
 function spawnForMap(ctx: Ctx) {
   const p = ctx.player;
   if (!p) return;
   ctx.monsters.clear();
-  const pts = SPAWNS[String(p.mapId)] ?? [];
+  let pts = SPAWNS[String(p.mapId)] ?? [];
+  if (!pts.length && isDungeonMap(String(p.mapId))) {
+    // 副本没手工配刷怪点时，用 FubenConfig 的首领列表按行列自动摆位
+    const def = getMap(String(p.mapId));
+    const bosses = bossListOf(String(p.mapId));
+    const bx = def?.x ?? 20;
+    const by = def?.y ?? 20;
+    pts = bosses.map((tId, i) => ({
+      tId,
+      x: bx + (i % 3) * 3,
+      y: by - 3 - Math.floor(i / 3) * 3,
+      respawnSec: 30,
+    }));
+  }
   const list: ReturnType<typeof monsterMsg>[] = [];
   pts.forEach((pt, i) => {
     const def = getMonster(pt.tId);
