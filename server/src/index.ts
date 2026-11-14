@@ -7,6 +7,7 @@ import { blankResp, decodeReq, encodeResp, reqName, respName } from './proto.ts'
 import { parseC2S, buildS2C } from './frame.ts';
 import { applyExp, attrsOf, maxExpOf, statsOf } from './progress.ts';
 import { World, type PlayerRecord, type TaskState } from './store.ts';
+import { getEquip, isEquipId } from './equips.ts';
 import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './tasks.ts';
 
 const PORT = Number(process.env.PORT ?? 9100);
@@ -154,8 +155,11 @@ const handlers: Record<number, Handler> = {
     const it = Number(d?.it ?? 0);
     ctx.bagsAnswered.add(it);
     // weidu 0 = 主背包；其余（装备包/仓库/...）先回空表
-    const items = it === 0 && ctx.player
-      ? ctx.player.items.map((it2, i) => ({
+    const bagItems = ctx.player ? ctx.player.items.filter((it2) => (it2.bag ?? 0) === it) : [];
+    const items = ctx.player
+      ? bagItems.map((it2, i) => {
+        const equipInfo = isEquipId(it2.tempId) ? getEquip(it2.tempId) : null;
+        return ({
           tempId: it2.tempId,
           uuid: it2.uuid,
           count: it2.count,
@@ -168,9 +172,10 @@ const handlers: Record<number, Handler> = {
           tarIndexY: i,
           isBind: 0,
           isLock: 0,
-          itemLv: 1,
-          zhanli: 0,
-        }))
+          itemLv: equipInfo?.needLv || 1,
+          zhanli: equipInfo?.zhanli || 0,
+          mainAttr: equipInfo?.mainAttr ?? [],
+        }); })
       : [];
     ctx.send(8, { weidu: it, items }, 0, uuid);
     if (ctx.bagsAnswered.size >= BAG_IDS.length && !ctx.extPushed) pushExtend(ctx);
@@ -332,9 +337,27 @@ function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
       }
       const count = Number(cols[1] || 1) || 1;
       if (tempId.startsWith('I')) {
-        const rec = p.items.find((it) => it.tempId === tempId);
+        const rec = p.items.find((it) => it.tempId === tempId && (it.bag ?? 0) === 0);
         if (rec) rec.count += count;
-        else p.items.push({ uuid: `it-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`, tempId, count });
+        else p.items.push({ uuid: `it-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`, tempId, count, bag: 0 });
+      } else if (isEquipId(tempId)) {
+        // 装备进「装备包」（维度 4），带 mainAttr 让客户端能算属性
+        const bag = 4;
+        const uuid = `eq-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+        const slot = p.items.filter((x) => (x.bag ?? 0) === bag).length;
+        p.items.push({ uuid, tempId, count, bag });
+        const info = getEquip(tempId);
+        ctx.send(10, {
+          addList: [{
+            tempId, uuid, count, createTime: String(Date.now()),
+            currIndexX: bag, currIndexY: slot, tarIndexX: bag, tarIndexY: slot,
+            isBind: 0, isLock: 0,
+            itemLv: info?.needLv || 1, zhanli: info?.zhanli || 0,
+            mainAttr: info?.mainAttr ?? [],
+          }],
+          delList: [], uptList: [], operate: 1,
+        }, 0, 0);
+        ctx.log(`GRANT EQUIP ${tempId} ${info?.name ?? '?'} -> bag4#${slot}`);
       } else if (tempId === '10010') {
         p.exp += count; // 经验
       } else if (tempId === '10011' || tempId === '10002') {
@@ -485,16 +508,18 @@ function spawnDemoMonsters(ctx: Ctx) {
   const p = ctx.player;
   if (!p) return;
   ctx.monsters.clear();
+  // 注意：不要用 ctx.px/py（玩家实时坐标）当刷怪锚点——客户端在收到 S2C_17 时
+  // 场景刚建好，回落到固定点才稳定渲染。用固定点。
   for (let i = 0; i < DEMO_MONSTERS.length; i++) {
-    const m = DEMO_MONSTERS[i];
+    const m = { ...DEMO_MONSTERS[i] };
     ctx.monsters.set(`demo-m${i + 1}`, {
       id: `demo-m${i + 1}`, tId: m.tId, lv: 1, hp: m.hp, maxHp: m.hp,
       x: m.x, y: m.y, dead: false,
     });
   }
   ctx.send(17, {
-    monsterMsgList: DEMO_MONSTERS.map((m, i) => ({
-      id: `demo-m${i + 1}`,
+    monsterMsgList: [...ctx.monsters.values()].map((m) => ({
+      id: m.id,
       tId: m.tId,
       x: m.x,
       y: m.y,
@@ -504,7 +529,7 @@ function spawnDemoMonsters(ctx: Ctx) {
       death: 0,
       canRelive: 0,
       curHp: String(m.hp),
-      maxHp: String(m.hp),
+      maxHp: String(m.maxHp),
       reliveTime: 0,
       monsterName: '',
       group: '',

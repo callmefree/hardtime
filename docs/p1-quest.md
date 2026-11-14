@@ -86,13 +86,30 @@ tasks: []   acceptable: ['TM1001003']   doneTasks: ['TM1001002']
 
 客户端界面：主线面板从「剿灭鼠人 干掉疲倦鼠人 3/3」→ 提交后变「伊索尔 / 点击前往接取新的主线任务」，NPC 头顶感叹号/问号随之切换。
 
-## 5. 已知缺口
+## 5. 装备奖励（已落地）
 
-1. **装备奖励未落地**：`F01xxxxxx` 是装备（EquipData），当前 `grantReward` 只处理 `I` 前缀，装备被静默丢弃。需要：
-   - `PlayerRecord` 增 `equips: EquipRecord[]`；
-   - `S2C_4` 的 `bodyEquip1/bodyEquip2/pBag` 等字段或 `S2C_10 ItemsChangeResp` 走装备通道下发。
+装备 id 形如 `E0xxxxxxx` / `F01xxxxxx`，配置在 **EquipsData.txt**（不在 ItemData），下发仍走 `ItemInfo`，但要多带 `mainAttr`（`Str2Msg{strValue=属性名, intValue=数值}`）与 `itemLv` / `zhanli`。
+
+实现：
+
+- `server/src/equips.ts`：解析 `EquipsData.txt`，`getEquip(id)` 取 `mainAttr_0..2` 与 `mainAttr_0..2Pars` 组成属性对；`isEquipId()` 判 `E` / `F` 前缀。
+- `ItemRecord` 增 `bag?: number`（0 主背包 / 1 仓库 / 2 bodyEquip1 / 3 bodyEquip2 / **4 装备包** / 5 食物包 / 6 银行 / 7 托管），`C2S_8` 按 `weidu` 过滤。
+- `grantReward()` 遇装备 id：进 bag 4，并立刻推 `S2C_10 ItemsChangeResp.addList`（带 mainAttr）。
+
+实测：
+
+```
+02:56:32.336 [#2] -> S2C_10 ItemsChangeResp bytes=64
+02:56:32.336 [#2] GRANT EQUIP F01000022 新兵链甲外套 -> bag4#0
+02:56:32.363 [#2] TASK SUBMIT TM1001002 剿灭鼠人
+```
+
+存档：`items` 里出现 `{"tempId":"F01000022","count":1,"bag":4}`。
+
+## 6. 已知缺口
 2. **升级经验来源**：`maxExpOf(lv)=floor(50*lv^1.35)` 为自拟（配置表里没有玩家经验表）。
-3. `S2C_423` 只在击杀推进与达标时发；`Accepttask.status` 的 2 状态需要客户端刷新对话框（目前靠重新打开 NPC 对话）。
+3. 客户端进图/升级时会报 `Y.checkStrengthen (index.js:795:17566)` 读 undefined.length —— 强化红点路径，无害，待补 `zbStrengLvs/zbStrengSuits` 类字段。
+4. `S2C_423` 只在击杀推进与达标时发；`Accepttask.status` 的 2 状态需要客户端刷新对话框（目前靠重新打开 NPC 对话）。
 
 ## 6. 真机验证循环
 

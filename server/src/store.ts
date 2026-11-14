@@ -38,6 +38,8 @@ export interface ItemRecord {
   uuid: string;
   tempId: string;
   count: number;
+  /** 背包维度：0 主背包 / 1 仓库 / 2 bodyEquip1 / 3 bodyEquip2 / 4 装备包 / 5 食物包 / 6 银行 / 7 托管 */
+  bag?: number;
 }
 
 interface WorldFile {
