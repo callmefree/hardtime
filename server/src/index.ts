@@ -124,17 +124,19 @@ const handlers: Record<number, Handler> = {
       lv: p.lv, race: p.race, vocation: p.vocation, sex: p.sex,
       // PlayerData.init 用 name.split(".") 取 [1] 作为显示名，所以必须带前缀段
       id: p.id, name: `.${p.name}`, vipLv: 0,
-      attrs: [
-        { key: ATT.lv, value: String(p.lv) },
-        { key: ATT.exp, value: String(p.exp) },
-        { key: ATT.maxExp, value: '100' },
-        { key: ATT.maxHp, value: '100' },
-        { key: ATT.maxMp, value: '50' },
-        { key: ATT.currHp, value: '100' },
-        { key: ATT.currMp, value: '50' },
-        { key: ATT.speed, value: '200' },
-        { key: ATT.name, value: p.name },
-      ],
+      // 属性必须按等级算（之前硬编码 100/50，导致 lv3 还显示 x/100）
+      attrs: (() => {
+        const r0 = applyExp(p, 0);
+        ctx.maxHp = r0.maxHp;
+        ctx.hp = ctx.hp ?? r0.maxHp;
+        return [
+          ...attrsOf(r0),
+          { key: ATT.currHp, value: String(ctx.hp) },
+          { key: ATT.currMp, value: String(r0.maxMp) },
+          { key: ATT.speed, value: '200' },
+          { key: ATT.name, value: p.name },
+        ];
+      })(),
       backageNum: 60,
       currencies: [
         { key: ATT.money, value: String(p.money) },
