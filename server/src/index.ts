@@ -2085,7 +2085,9 @@ const handlers: Record<number, Handler> = {
       if (!m || m.dead) return null;
       const p2 = ctx.player!;
       const atk = statsOf(p2.lv).attack + strenBonus(p2.strengLvs).atk;
-      const hurt = Math.max(1, atk - 0); // 暂无怪物防御列，先按玩家攻击力结算
+      // 暴击：20% 概率 1.6 倍伤害；暴击附带击退（客户端要求 dispX/dispY 同时 >0 才播击退）
+      const crit = Math.random() < CRIT_RATE;
+      const hurt = Math.max(1, Math.round(atk * (crit ? CRIT_MUL : 1))); // 暂无怪物防御列
       m.hp = Math.max(0, m.hp - hurt);
       // 被打就记仇恨：15 秒内即使跑出索敌半径也会继续追
       m.hateUntil = Date.now() + HATE_MS;
@@ -2095,11 +2097,11 @@ const handlers: Record<number, Handler> = {
       return {
         id: m.id,
         death,
-        attackResult: 1, // Attack_Result.SUCCESS
+        attackResult: crit ? 2 : 1, // Attack_Result.CRIT / SUCCESS
         curHp: m.hp,
         hurt,
-        dispX: 0,
-        dispY: 0,
+        dispX: crit ? KNOCK_DISP : 0,
+        dispY: crit ? KNOCK_DISP : 0,
         status: 1,
         monsterExp: 0,
       };
@@ -2298,6 +2300,12 @@ const PATROL_RADIUS = 3;
 const ATTACK_RANGE = 1.6;
 // 战斗状态维持时间：打人或被打都续期，期间跑出索敌半径仍会追
 const HATE_MS = 30000;
+// 战斗手感：暴击倍率/概率与击退像素
+// 可用环境变量覆盖，便于自测（CRIT_RATE=1 强制暴击）
+const CRIT_RATE = Number(process.env.CRIT_RATE ?? 0.2);
+const CRIT_RATE_MONSTER = Number(process.env.CRIT_RATE_MONSTER ?? 0.1);
+const CRIT_MUL = 1.6;
+const KNOCK_DISP = 60;
 const MONSTER_SKILL = '23001001'; // SkillData 里「近身攻击（怪物近身攻击）」
 const MONSTER_HIT = 4;
 
@@ -2372,6 +2380,7 @@ function aiStep(ctx: Ctx) {
       m.nextAttackAt = now + cd;
       // 进入战斗状态：怪出手后同样续 15 秒仇恨，玩家跑开一段距离不会立刻脱战
       m.hateUntil = now + HATE_MS;
+      const monCrit = Math.random() < CRIT_RATE_MONSTER;
       // 伤害取 MonsterData 的 minAttack~maxAttack
       const hit = mdef ? rollAttack(mdef) : MONSTER_HIT;
       ctx.hp = Math.max(0, ctx.hp - hit);
@@ -2401,7 +2410,7 @@ function aiStep(ctx: Ctx) {
         targetX: 0, targetY: 0,
         actors: [{
           id: p.id, curHp: ctx.hp, hurt: hit,
-          attackResult: 1, status: 1, death: 0,
+          attackResult: monCrit ? 2 : 1, status: 1, death: 0,
           dispX: 0, dispY: 0, monsterExp: 0,
         }],
       }, 0, 0);

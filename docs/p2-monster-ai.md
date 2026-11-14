@@ -67,3 +67,31 @@ export function expGain(playerLv, monsterLv, baseExp) {
 `baseExp` 取 `MonsterData.exp`。升级门槛 `maxExpOf(lv) = floor(50 * lv^1.35)`。
 
 实测：lv50 打 lv1 的疲倦鼠人（exp 3）→ `2171 -> 2172 (+1)`，即 3 × 0.25 取整后夹到下限 1。
+
+## 战斗手感：暴击与击退
+
+客户端 `SkillControl.useSkillResp` 里两个分支决定了表现：
+
+```js
+if (g.dispX > 0 && g.dispY > 0 && this.playHitBack(I, g.dispX, -g.dispY))   // 击退：两个都要 >0
+case y.CRIT: g = "b" + t.toString();                                        // 暴击：伤害前加 b，走暴击字效
+```
+
+服务端因此这样填 `S2C_111.actors[]`：
+
+```ts
+const crit = Math.random() < CRIT_RATE;                       // 默认 0.2，怪打玩家 0.1
+const hurt = Math.max(1, Math.round(atk * (crit ? CRIT_MUL : 1)));   // CRIT_MUL = 1.6
+attackResult: crit ? 2 : 1,
+dispX: crit ? KNOCK_DISP : 0, dispY: crit ? KNOCK_DISP : 0,   // KNOCK_DISP = 60
+```
+
+`CRIT_RATE` / `CRIT_RATE_MONSTER` 可用环境变量覆盖，自测用 `CRIT_RATE=1 bash tools/restart-server.sh <n>` 强制全暴击：
+
+```
+Mb1001003 attackResult=2 hurt=309 curHp=0 disp=60,60 death=1   # 普通 193，暴击 309 = ×1.6
+普通 0 次 / 暴击 3 次 / 暴击带击退 3 次
+PASS crit          # tools/probe-crit.mjs
+```
+
+技能 CD 与吟唱**不用服务端做**：`SkillControl.doUseSkill` 自己 `t.cdEndTime = svrCurTime + getFinalCD(id)`，吟唱时长取 `getCastingTime(player, realId)`（配置），`S2C_111` 只是把 `startSing`/`castingTime` 原样回给客户端播动作。
