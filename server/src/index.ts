@@ -380,14 +380,14 @@ const handlers: Record<number, Handler> = {
 /** 学会 1 级技能并把技能放进快捷栏。必须在 S2C_4 建好主界面之后推，否则 UI 读到的是空表。 */
 function pushSkills(ctx: Ctx) {
   const p = ctx.player;
-  // S2C_193 会让客户端弹「新技能」横幅并自动装配，所以只在第一次学技能时发
-  if (p && !(p.skills?.length)) {
-    p.skills = [{ id: '10004', lv: 1 }];
-    world.save();
+  // 注意：S2C_193 必须每次登录都发——客户端靠 initSkillUp 注册技能，
+  // 跳过它会让快捷栏变空（只剩 +）。代价是每次都弹「新技能」横幅。
+  if (p) p.skills = [{ id: '10004', lv: 1 }];
+  {
     ctx.send(193, {
       skillList: [{ id: '10004', lv: 1, exp: 0, talentPoint: 0, type: 0, cdTime: 0, releaseNum: 1 }],
     }, 0, 0);
-    ctx.log('SKILL LEARN 10004');
+    ctx.log('SKILL PUSH 10004');
   }
   ctx.send(196, {
     index: 0, currSkillIndex: 0, indexName: '',
