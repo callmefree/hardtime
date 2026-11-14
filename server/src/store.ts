@@ -61,6 +61,18 @@ export interface PlayerRecord {
   mountShowId?: string;
   /** 坐骑等级（maJiuLvData.lv） */
   maJiuLv?: number;
+  /** 累计登录天数（签到用），每次登录 +1（同一天多次登录只算一次） */
+  loginDays?: number;
+  /** 最近一次记 loginDays 的日期 YYYY-MM-DD */
+  lastLoginDay?: string;
+  /** 已领取的每日签到（SpringSignedData.id） */
+  signClaimed?: string[];
+  /** 已领取的累计签到奖励（SpringSignedAwardData.id） */
+  signTotalClaimed?: string[];
+  /** 福利「签到」已领取的每日奖励（QianDaoDayRewardData.id） */
+  qdClaimed?: string[];
+  /** 福利「签到」已领取的累计奖励（LeiJiRewardData.id） */
+  qdTotalClaimed?: string[];
 
   /** 邮件（C2S_151/152/153/154/155） */
   mails?: MailRecord[];

@@ -14,6 +14,7 @@ import { getMonster, rollAttack } from './monsters.ts';
 import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './tasks.ts';
 import { blankCardsj } from './cang.ts';
 import { cardsPayload, getCard, lvCostOf } from './cards.ts';
+import { signDaily, signTotal, dailyState, totalState, maxSignDay, today, qdDailyRows, qdTotalRows } from './signin.ts';
 import { getBox, rollBox } from './boxes.ts';
 import { getItem, healOf, buffHealOf } from './items.ts';
 import { costOf, STREN_PARTS, strenBonus } from './strengthen.ts';
@@ -254,7 +255,7 @@ const handlers: Record<number, Handler> = {
     if (!p) return;
     const uuid = String(d?.uuid ?? '');
     const it = p.items.find((x) => x.uuid === uuid);
-    if (!it) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    if (!it) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     const info = isEquipId(it.tempId) ? getEquip(it.tempId) : null;
     const cx = Number(d?.currIndexX ?? it.bag ?? 0);
     const cy = Number(d?.currIndexY ?? 0);
@@ -304,7 +305,7 @@ const handlers: Record<number, Handler> = {
     if (!p) return;
     const uuid = String(d?.uuid ?? '');
     const it = p.items.find((x) => x.uuid === uuid);
-    if (!it) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    if (!it) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     const cx = Number(d?.currIndexX ?? it.bag ?? 0);
     const cy = Number(d?.currIndexY ?? it.slot ?? 0);
     it.bag = 4;
@@ -323,7 +324,7 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     const id = String(d?.str ?? '');
     const def = getTask(id);
-    if (!p || !def) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    if (!p || !def) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     p.acceptable = (p.acceptable ?? []).filter((x) => x !== id);
     if (!p.tasks) p.tasks = [];
     if (p.tasks.some((t) => t.id === id)) return;
@@ -350,9 +351,9 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     const id = String(d?.str ?? '');
     const def = getTask(id);
-    if (!p || !def) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    if (!p || !def) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     const t = (p.tasks ?? []).find((x) => x.id === id);
-    if (!t) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    if (!t) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     t.status = TASK_PASSED;
     p.tasks = p.tasks!.filter((x) => x.id !== id);
     p.doneTasks = [...(p.doneTasks ?? []), id];
@@ -449,10 +450,10 @@ const handlers: Record<number, Handler> = {
     const want = Math.max(1, Number(d?.count ?? 1));
     const uuid = String(d?.uuid ?? '');
     const it = p.items.find((x) => (uuid ? x.uuid === uuid : x.tempId === tid));
-    if (!it) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    if (!it) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     const def = getItem(it.tempId);
-    if (!def) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
-    if (def.needLv > p.lv) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    if (!def) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    if (def.needLv > p.lv) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     const n = Math.min(want, it.count);
     it.count -= n;
     const slot = p.items.filter((x) => (x.bag ?? 0) === 0).indexOf(it);
@@ -494,12 +495,12 @@ const handlers: Record<number, Handler> = {
     if (!p) return;
     const id = String(d?.str ?? '');
     const def = getCard(id);
-    if (!def) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
-    if (def.playerLv > p.lv) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
-    if (p.cards?.[id]?.status === 2) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    if (!def) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    if (def.playerLv > p.lv) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    if (p.cards?.[id]?.status === 2) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     // 激活需要背包里有对应藏品道具（ItemData 里 mainType 13「藏品」，id 形如 IE…），激活即消耗
     const src = p.items.find((x) => x.tempId === def.equipId);
-    if (!src) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    if (!src) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     src.count -= 1;
     const removed = src.count <= 0;
     if (removed) p.items = p.items.filter((x) => x !== src);
@@ -521,13 +522,13 @@ const handlers: Record<number, Handler> = {
     if (!p) return;
     const id = String(d?.str ?? '');
     const st = p.cards?.[id];
-    if (!st || st.status !== 2) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    if (!st || st.status !== 2) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     // 消耗校验：CangPinLvData 的 (id, lv) 行给出升级材料与货币
     const cost = lvCostOf(id, st.lv);
     if (cost) {
       const lackItem = cost.items.find((c) => (p.items.find((x) => x.tempId === c.tempId)?.count ?? 0) < c.count);
       const lackCur = cost.currencies.find((c) => (c.id === 10003 ? p.gold : p.money) < c.count);
-      if (lackItem || lackCur) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+      if (lackItem || lackCur) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
       for (const c of cost.items) {
         const it = p.items.find((x) => x.tempId === c.tempId)!;
         it.count -= c.count;
@@ -548,7 +549,7 @@ const handlers: Record<number, Handler> = {
     if (!p) return;
     const id = String(d?.str ?? '');
     const st = p.cards?.[id];
-    if (!st || st.status !== 2) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    if (!st || st.status !== 2) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     st.star += 1;
     world.save();
     ctx.log(`CARD UPSTAR ${id} -> star ${st.star}`);
@@ -583,7 +584,7 @@ const handlers: Record<number, Handler> = {
     if (!p) return;
     const id = String(d?.strValue ?? '');
     const m = (p.mails ?? []).find((x) => x.id === id);
-    if (!m) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    if (!m) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     m.status = 1;
     world.save();
     ctx.send(155, {
@@ -625,10 +626,10 @@ const handlers: Record<number, Handler> = {
     if (!p) return;
     const id = String(d?.str ?? '');
     const def = getBox(id);
-    if (!def) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    if (!def) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     p.boxes = p.boxes ?? {};
     const left = (p.boxes[id] ?? 0) - 1;
-    if (left < 0) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    if (left < 0) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     p.boxes[id] = left;
     const rewards = rollBox(def);
     // 入包：按 tempId 堆叠，装备（F/E 前缀）单独占格
@@ -729,21 +730,21 @@ const handlers: Record<number, Handler> = {
     const row = getSmShop(shopId);
     if (!row) {
       ctx.log(`SM BUY unknown shopId=${shopId}`);
-      return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     }
     p.shopBought = p.shopBought ?? {};
     const bought = p.shopBought[shopId] ?? 0;
     const lim = row.weekLimit >= 0 ? row.weekLimit : row.personLimit;
     if (lim >= 0 && bought + count > lim) {
       ctx.log(`SM LIMIT ${shopId} bought=${bought} lim=${lim}`);
-      return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     }
     // 神秘商店的货币是 10203/10037 之类的专用代币，配置里没有对应钱包；统一落到金币上
     const purse = purseOf(row.moneyType) ?? 'money';
     const total = row.price * count;
     if ((p[purse] ?? 0) < total) {
       ctx.log(`SM NO MONEY ${purse}=${p[purse]} need=${total}`);
-      return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     }
     p[purse] -= total;
     p.shopBought[shopId] = bought + count;
@@ -762,6 +763,127 @@ const handlers: Record<number, Handler> = {
   },
 
   // C2S_223（无请求体）：声望商店限购 -> S2C_223 SCInfoList
+  451: (_d, ctx, uuid) => {
+    // 福利→签到（QianDaoView，31 天周期，qdIndex 用的是 day）
+    const p = ctx.player;
+    if (!p) return;
+    const days = p.loginDays ?? 0;
+    const claimed = p.qdClaimed ?? [];
+    const claimedT = p.qdTotalClaimed ?? [];
+    const info = {
+      ...(blankResp(451) ?? {}),
+      loginDays: days,
+      difday: Math.max(0, 31 - days),
+      awards: qdDailyRows().map((r) => ({ qdIndex: r.day, state: dailyState(r, days, claimed) })),
+      leiJiAwards: qdTotalRows().map((r) => ({ id: r.id, state: totalState(r, days, claimedT) })),
+    };
+    ctx.send(451, info, 0, uuid);
+    ctx.log(`QD INFO days=${days} daily=${info.awards.filter((a) => a.state === 2).length} total=${info.leiJiAwards.filter((a) => a.state === 2).length}`);
+  },
+
+  452: (d, ctx, uuid) => {
+    // 领取每日签到：strValue=QianDaoDayRewardData.id，intValue 1=补签
+    const p = ctx.player;
+    if (!p) return;
+    const id = String(d?.strValue ?? '');
+    const row = qdDailyRows().find((r) => r.id === id);
+    const days = p.loginDays ?? 0;
+    if (!row) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const claimed = p.qdClaimed ?? [];
+    if (claimed.includes(id)) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const makeup = Number(d?.intValue ?? 0) === 1;
+    if (!makeup && row.day > days) {
+      ctx.log(`QD CLAIM too early id=${id} day=${row.day} login=${days}`);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    }
+    grantSignItems(ctx, p, row);
+    p.qdClaimed = [...claimed, id];
+    world.save();
+    ctx.send(452, { strs: [id] }, 0, uuid);
+    ctx.log(`QD CLAIM ${makeup ? '(makeup) ' : ''}id=${id} day=${row.day} items=${row.items.map(([t, n]) => `${t}x${n}`).join(',')}`);
+    pushQdInfo(ctx);
+  },
+
+  453: (d, ctx, uuid) => {
+    // 领取累计签到奖励：str=LeiJiRewardData.id
+    const p = ctx.player;
+    if (!p) return;
+    const id = String(d?.str ?? '');
+    const row = qdTotalRows().find((r) => r.id === id);
+    const days = p.loginDays ?? 0;
+    if (!row) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const claimedT = p.qdTotalClaimed ?? [];
+    if (claimedT.includes(id)) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    if (row.day > days) {
+      ctx.log(`QD TOTAL too early id=${id} day=${row.day} login=${days}`);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    }
+    grantSignItems(ctx, p, row);
+    p.qdTotalClaimed = [...claimedT, id];
+    world.save();
+    ctx.send(453, { strs: [id] }, 0, uuid);
+    ctx.log(`QD TOTAL id=${id} day=${row.day} items=${row.items.map(([t, n]) => `${t}x${n}`).join(',')}`);
+    pushQdInfo(ctx);
+  },
+
+  731: (_d, ctx, uuid) => {
+    // 签到信息：awards=每日，leiJiAwards=累计。state 3 已领 / 2 可领 / 1 未到
+    const p = ctx.player;
+    if (!p) return;
+    const days = p.loginDays ?? 0;
+    const claimed = p.signClaimed ?? [];
+    const claimedT = p.signTotalClaimed ?? [];
+    const info = {
+      ...(blankResp(731) ?? {}),
+      loginDays: days,
+      difday: Math.max(0, maxSignDay() - days),
+      awards: signDaily().map((r) => ({ qdIndex: r.day, state: dailyState(r, days, claimed) })),
+      leiJiAwards: signTotal().map((r) => ({ id: r.id, state: totalState(r, days, claimedT) })),
+    };
+    ctx.send(731, info, 0, uuid);
+    ctx.log(`SIGN INFO days=${days} daily=${info.awards.filter((a) => a.state === 2).length} total=${info.leiJiAwards.filter((a) => a.state === 2).length}`);
+  },
+
+  732: (d, ctx, uuid) => {
+    // 领取：intValue 0=每日，1=累计；strValue=配置 id
+    const p = ctx.player;
+    if (!p) return;
+    const id = String(d?.strValue ?? '');
+    const kind = Number(d?.intValue ?? 0);
+    const rows = kind === 1 ? signTotal() : signDaily();
+    const row = rows.find((r) => r.id === id);
+    const days = p.loginDays ?? 0;
+    if (!row) {
+      ctx.log(`SIGN CLAIM unknown id=${id} kind=${kind}`);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    }
+    const listKey = kind === 1 ? 'signTotalClaimed' : 'signClaimed';
+    const claimed = p[listKey] ?? [];
+    if (claimed.includes(id)) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    if (row.day > days) {
+      ctx.log(`SIGN CLAIM too early id=${id} day=${row.day} login=${days}`);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    }
+    for (const [tid, n] of row.items) {
+      if (isVirtualItem(tid)) {
+        if (tid === '10010') p.exp += n;
+        else if (tid === '10003') p.gold += n;
+        else p.money += n;
+      } else {
+        addItemToBag(ctx, tid, n);
+      }
+    }
+    p[listKey] = [...claimed, id];
+    world.save();
+    ctx.send(732, { id: kind, strs: [id] }, 0, uuid);
+    ctx.log(`SIGN CLAIM kind=${kind} id=${id} day=${row.day} items=${row.items.map(([t, n]) => `${t}x${n}`).join(',')}`);
+    // 顺手刷新一次信息，红点/按钮状态立刻变
+    const d2 = { ...(blankResp(731) ?? {}), loginDays: days, difday: Math.max(0, maxSignDay() - days),
+      awards: signDaily().map((r) => ({ qdIndex: r.day, state: dailyState(r, days, p.signClaimed ?? []) })),
+      leiJiAwards: signTotal().map((r) => ({ id: r.id, state: totalState(r, days, p.signTotalClaimed ?? []) })) };
+    ctx.send(731, d2, 0, 0);
+  },
+
   223: (_d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return;
@@ -796,23 +918,23 @@ const handlers: Record<number, Handler> = {
     const row = getSwShop(shopId);
     if (!row) {
       ctx.log(`SW BUY unknown shopId=${shopId}`);
-      return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     }
     p.shopBought = p.shopBought ?? {};
     const bought = p.shopBought[shopId] ?? 0;
     if (row.lifeLimit >= 0 && bought + count > row.lifeLimit) {
       ctx.log(`SW LIMIT ${shopId} bought=${bought} life=${row.lifeLimit}`);
-      return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     }
     const purse = purseOf(row.moneyType);
     if (!purse) {
       ctx.log(`SW UNSUPPORTED moneyType=${row.moneyType} ${shopId}`);
-      return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     }
     const total = row.price * count;
     if ((p[purse] ?? 0) < total) {
       ctx.log(`SW NO MONEY ${purse}=${p[purse]} need=${total}`);
-      return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     }
     p[purse] -= total;
     p.shopBought[shopId] = bought + count;
@@ -843,23 +965,23 @@ const handlers: Record<number, Handler> = {
     const shopId = String(d?.key ?? '');
     const count = Math.max(1, Number(d?.value ?? 1) || 1);
     const row = getShop(shopId);
-    if (!row) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    if (!row) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     p.shopBought = p.shopBought ?? {};
     const bought = p.shopBought[shopId] ?? 0;
     if (row.personLimit >= 0 && bought + count > row.personLimit) {
       ctx.log(`SHOP LIMIT ${shopId} bought=${bought} lim=${row.personLimit}`);
-      return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     }
     const unit = row.price;
     const total = unit * count;
     const purse = purseOf(row.moneyType);
     if (!purse) {
       ctx.log(`SHOP UNSUPPORTED moneyType=${row.moneyType} ${shopId}`);
-      return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     }
     if ((p[purse] ?? 0) < total) {
       ctx.log(`SHOP NO MONEY ${purse}=${p[purse]} need=${total}`);
-      return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     }
     p[purse] -= total;
     p.shopBought[shopId] = bought + count;
@@ -1035,6 +1157,34 @@ function pushSkills(ctx: Ctx) {
  * 把一件物品放进背包并推 S2C_10。材料按 tempId 堆叠，装备独占格子（进「装备包」维度 4）。
  * 返回是否加入成功。
  */
+/** 签到类奖励发放（虚拟货币直接进钱包，物品走背包） */
+function grantSignItems(ctx: Ctx, p: PlayerRecord, row: { items: [string, number][] }) {
+  for (const [tid, n] of row.items) {
+    if (isVirtualItem(tid)) {
+      if (tid === '10010') p.exp += n;
+      else if (tid === '10003') p.gold += n;
+      else if (tid === '10004') p.gold += n;
+      else p.money += n;
+    } else {
+      addItemToBag(ctx, tid, n);
+    }
+  }
+}
+
+/** 领完奖励推一帧最新的 451，红点/按钮立刻刷新 */
+function pushQdInfo(ctx: Ctx) {
+  const p = ctx.player;
+  if (!p) return;
+  const days = p.loginDays ?? 0;
+  ctx.send(451, {
+    ...(blankResp(451) ?? {}),
+    loginDays: days,
+    difday: Math.max(0, 31 - days),
+    awards: qdDailyRows().map((r) => ({ qdIndex: r.day, state: dailyState(r, days, p.qdClaimed ?? []) })),
+    leiJiAwards: qdTotalRows().map((r) => ({ id: r.id, state: totalState(r, days, p.qdTotalClaimed ?? []) })),
+  }, 0, 0);
+}
+
 function addItemToBag(ctx: Ctx, tempId: string, count: number): boolean {
   const p = ctx.player;
   if (!p) return false;
@@ -1336,7 +1486,7 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
   const def = getMap(mapId);
   if (!def) {
     ctx.log(`MAP NOT FOUND ${mapId}`);
-    return ctx.send(20, { errorNum: -1, param: '' }, -1, uuid);
+    return ctx.send(20, { errorNum: -1, param: [] }, -1, uuid);
   }
   if (isDungeonMap(mapId)) {
     if (!isDungeonMap(String(p.mapId ?? ''))) p.returnMapId = String(p.mapId ?? 'm1001');
@@ -1400,6 +1550,14 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
     ctx.player = p;
     ctx.bagsAnswered.clear();
     ctx.log(`enter role ${p.id} ${p.name}`);
+    // 签到：每天第一次登录 +1 天（同一天重连不重复计）
+    const tday = today();
+    if (p.lastLoginDay !== tday) {
+      p.loginDays = (p.loginDays ?? 0) + 1;
+      p.lastLoginDay = tday;
+      world.save();
+      ctx.log(`SIGN LOGIN day=${p.loginDays} (${tday})`);
+    }
     ctx.send(3, {
       ...(blankResp(3) ?? {}),
       lv: p.lv, race: p.race, vocation: p.vocation, sex: p.sex,

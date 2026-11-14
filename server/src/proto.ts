@@ -47,6 +47,15 @@ export function decodeReq(msgId: number, payload: Buffer): Record<string, unknow
   return t.toObject(msg, { longs: Number, enums: Number, defaults: false }) as Record<string, unknown>;
 }
 
+/** Decode a S2C payload with the response type (probe scripts use this). */
+export function decodeResp(msgId: number, payload: Buffer): Record<string, unknown> | null {
+  if (!payload || payload.length === 0) return null;
+  const t = respType(msgId);
+  if (!t) return null;
+  const msg = t.decode(payload);
+  return t.toObject(msg, { longs: Number, enums: Number, defaults: false }) as Record<string, unknown>;
+}
+
 /**
  * Coerce plain objects to the field types protobufjs expects (numbers arriving
  * for `string` fields are the usual mismatch) and drop unknown keys.
