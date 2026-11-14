@@ -4,7 +4,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { blankResp, decodeReq, encodeResp, reqName, respName } from './proto.ts';
-import { allShop, getShop, purseOf, isVirtualItem } from './shop.ts';
+import { allShop, getShop, purseOf, isVirtualItem, allSwShop, getSwShop, allSmShop, getSmShop } from './shop.ts';
 import { getMap, isDungeonMap } from './maps.ts';
 import { parseC2S, buildS2C } from './frame.ts';
 import { applyExp, attrsOf, maxExpOf, statsOf } from './progress.ts';
@@ -696,6 +696,143 @@ const handlers: Record<number, Handler> = {
       };
     });
     ctx.send(221, { itemlist: [], limitlist }, 0, uuid);
+  },
+
+  // C2S_226 Int2Msg{it1:Maintype, it2:subtype}：神秘商店列表 -> S2C_226 SMshopInfo
+  226: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const main = Number(d?.it1 ?? 1);
+    const sub = Number(d?.it2 ?? 1);
+    p.shopBought = p.shopBought ?? {};
+    const rows = allSmShop().filter((r) => r.mainType === main && r.subType === sub);
+    let rest = 0;
+    let total = 0;
+    const limitlist = rows.map((r) => {
+      const bought = p.shopBought![r.shopId] ?? 0;
+      const lim = r.weekLimit >= 0 ? r.weekLimit : r.personLimit;
+      const left = lim < 0 ? r.maxBuyCount : Math.max(0, lim - bought);
+      rest += left;
+      total += lim < 0 ? r.maxBuyCount : lim;
+      return { itemId: r.shopId, count: left, counter: r.maxBuyCount, type: -1, countweek: left, openStatus: 0 };
+    });
+    ctx.log(`SM LIST ${main}/${sub} rows=${rows.length} rest=${rest}/${total}`);
+    ctx.send(226, { buyCount: rest, buyCount2: total, limitlist }, 0, uuid);
+  },
+
+  // C2S_227 SImap{key:shopId, value:1}：神秘商店购买 -> S2C_227 Int4StrMsg
+  227: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const shopId = String(d?.key ?? '');
+    const count = Math.max(1, Number(d?.value ?? 1) || 1);
+    const row = getSmShop(shopId);
+    if (!row) {
+      ctx.log(`SM BUY unknown shopId=${shopId}`);
+      return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    }
+    p.shopBought = p.shopBought ?? {};
+    const bought = p.shopBought[shopId] ?? 0;
+    const lim = row.weekLimit >= 0 ? row.weekLimit : row.personLimit;
+    if (lim >= 0 && bought + count > lim) {
+      ctx.log(`SM LIMIT ${shopId} bought=${bought} lim=${lim}`);
+      return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    }
+    // 神秘商店的货币是 10203/10037 之类的专用代币，配置里没有对应钱包；统一落到金币上
+    const purse = purseOf(row.moneyType) ?? 'money';
+    const total = row.price * count;
+    if ((p[purse] ?? 0) < total) {
+      ctx.log(`SM NO MONEY ${purse}=${p[purse]} need=${total}`);
+      return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    }
+    p[purse] -= total;
+    p.shopBought[shopId] = bought + count;
+    if (!isVirtualItem(row.itemShowId)) addItemToBag(ctx, row.itemShowId, row.itemCount * count);
+    world.save();
+    ctx.log(`SM BUY ${shopId} ${row.itemName} x${count} cost=${total}${purse} (moneyType=${row.moneyType})`);
+    ctx.send(11, { id: p.id, attrs: [{ key: 10001, value: String(p.money) }, { key: 10003, value: String(p.gold) }] }, 0, 0);
+    const after = p.shopBought[shopId];
+    ctx.send(227, {
+      strValue: shopId,
+      intValue: lim < 0 ? row.maxBuyCount : Math.max(0, lim - after),
+      intValue2: row.maxBuyCount,
+      intValue3: -1,
+      intValue4: 0,
+    }, 0, uuid);
+  },
+
+  // C2S_223（无请求体）：声望商店限购 -> S2C_223 SCInfoList
+  223: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    p.shopBought = p.shopBought ?? {};
+    const limitlist = allSwShop().map((r) => {
+      const bought = p.shopBought![r.shopId] ?? 0;
+      return {
+        itemId: r.shopId,
+        count: r.personLimit < 0 ? -1 : Math.max(0, r.personLimit - bought),
+        counter: r.maxBuyCount > 0 ? r.maxBuyCount : -1,
+        type: r.lifeLimit < 0 ? -1 : Math.max(0, r.lifeLimit - bought),
+        countweek: -1,
+        openStatus: 0,
+      };
+    });
+    ctx.send(223, { itemlist: [], limitlist }, 0, uuid);
+  },
+
+  // C2S_224 SImap{key:count, value:shopId}：声望商店购买 -> S2C_224 Int3StrMsg
+  224: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    // `SImap{string key=1; int32 value=2}`：官方客户端 `ShengWangShopManager.quickBuy`
+    // 写的是 `{key:count, value:shopId}`，可 shopId 是字符串、value 是 int32 → **编码后变 0**。
+    // 所以这里两种顺序都认：value 能当 shopId 就用 value，否则把 key 当 shopId。
+    let shopId = String(d?.value ?? '');
+    let count = Math.max(1, Number(d?.key ?? 1) || 1);
+    if (!getSwShop(shopId) && getSwShop(String(d?.key ?? ''))) {
+      shopId = String(d?.key ?? '');
+      count = Math.max(1, Number(d?.value ?? 1) || 1);
+    }
+    const row = getSwShop(shopId);
+    if (!row) {
+      ctx.log(`SW BUY unknown shopId=${shopId}`);
+      return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    }
+    p.shopBought = p.shopBought ?? {};
+    const bought = p.shopBought[shopId] ?? 0;
+    if (row.lifeLimit >= 0 && bought + count > row.lifeLimit) {
+      ctx.log(`SW LIMIT ${shopId} bought=${bought} life=${row.lifeLimit}`);
+      return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    }
+    const purse = purseOf(row.moneyType);
+    if (!purse) {
+      ctx.log(`SW UNSUPPORTED moneyType=${row.moneyType} ${shopId}`);
+      return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    }
+    const total = row.price * count;
+    if ((p[purse] ?? 0) < total) {
+      ctx.log(`SW NO MONEY ${purse}=${p[purse]} need=${total}`);
+      return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    }
+    p[purse] -= total;
+    p.shopBought[shopId] = bought + count;
+    if (!isVirtualItem(row.itemId)) addItemToBag(ctx, row.itemId, row.itemCount * count);
+    world.save();
+    ctx.log(`SW BUY ${shopId} ${row.itemName} x${count} cost=${total}${purse}`);
+    ctx.send(11, {
+      id: p.id,
+      attrs: [
+        { key: 10001, value: String(p.money) },
+        { key: 10003, value: String(p.gold) },
+      ],
+    }, 0, 0);
+    const after = p.shopBought[shopId];
+    ctx.send(224, {
+      strValue: shopId,
+      intValue: row.personLimit < 0 ? -1 : Math.max(0, row.personLimit - after),
+      intValue2: row.maxBuyCount > 0 ? row.maxBuyCount : -1,
+      intValue3: row.lifeLimit < 0 ? -1 : Math.max(0, row.lifeLimit - after),
+    }, 0, uuid);
   },
 
   // C2S_222 SImap{key:count, value:shopId}：购买 -> S2C_222 Int4StrMsg + S2C_10/S2C_11

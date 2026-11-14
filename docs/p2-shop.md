@@ -93,3 +93,48 @@ SHOP BUY S1_I0020102 重生十字勛章 x1 cost=150money
 ## 待办
 - 其余商店（声望 `ShengWangShopDlg` 用 223/224、神秘商店 226/227）尚未接。
 - 商店每日刷新（界面「10:38 后刷新」）目前跟着服务器时间走，没有真正重置 `shopBought`。
+
+## 7. 声望商店（C2S_223 / C2S_224）
+
+配置 `ShengWangShopData.txt`（133 条，`shopId` 形如 `R10011_I0020004`），客户端同样自建商品列表，服务端只给限购 + 结算。
+
+| 方向 | 消息 | 说明 |
+|---|---|---|
+| 查询 | `C2S_223`（无请求体）→ `S2C_223 SCInfoList` | `limitlist[].itemId` = **shopId**；`count`=个人剩余、`counter`=单次上限、`type`=终生剩余 |
+| 购买 | `C2S_224 SImap` → `S2C_224 Int3StrMsg` | `intValue`=个人剩余、`intValue2`=单次上限、`intValue3`=终生剩余、`strValue`=shopId |
+
+**SImap 的坑（必读）**：`SImap{string key=1; int32 value=2}`。普通商店 `ShopBuyDlg` 发 `{key:shopId, value:count}`（能工作）；而声望商店 `ShengWangShopManager.quickBuy` 发的是 `{key:count, value:shopId}` —— shopId 塞进 int32 字段，**编码后变成 `0`**：
+
+```
+<- C2S_224 SImap uuid=11 bytes=5 {"key":"1","value":0}
+```
+
+服务端两种顺序都认（`value` 能当 shopId 就用 value，否则把 `key` 当 shopId），实测 `key=shopId` 的顺序可以正常购买：
+```
+<- C2S_224 SImap {"key":"R10011_I0020004","value":2}
+SW BUY R10011_I0020004 黑铁残片 x2 cost=200money
+<- S2C_224 {"strValue":"R10011_I0020004","intValue":-1,"intValue2":10,"intValue3":3}
+```
+（终生限购 5，买 2 后剩 3。）探针：`node tools/probe-swshop.mjs R10011_I0020004 2`。
+
+## 8. 神秘商店（C2S_226 / C2S_227）
+
+配置 `ShenMiShopData.txt`（110 条，`shopId` 形如 `Fb_1_I00200025`，`Maintype/subtype` 是页签，`index` 是排序）。
+
+| 方向 | 消息 | 说明 |
+|---|---|---|
+| 查询 | `C2S_226 Int2Msg{it1:Maintype, it2:subtype}` → `S2C_226 SMshopInfo` | `buyCount`=本周剩余、`buyCount2`=本周总量（客户端显示「n/m 次」）、`limitlist[].itemId`=shopId |
+| 购买 | `C2S_227 SImap{key:shopId, value:1}` → `S2C_227 Int4StrMsg` | 这条 **key 才是 shopId**（和 224 相反），`intValue`=剩余 |
+
+- 客户端买完直接 `showRewardPanel([{tempId:itemShowId, count:itemCount}])`，不需要额外推送。
+- 货币：`moneyType` 是 `10203 / 10037 / 10204 / 10034 / 10040` 这类**神秘商店专用代币**，配置里没有对应钱包；服务端统一回落到金币（`purse = purseOf(moneyType) ?? 'money'`），日志里带 `(moneyType=10203)` 便于以后换真货币。
+
+实测：
+```
+SM LIST 1/1 rows=39 rest=173/173
+SM BUY Fb_1_I00200025 团本券 x1 cost=600money (moneyType=10203)
+<- S2C_227 {"strValue":"Fb_1_I00200025","intValue":4,"intValue2":10,"intValue3":-1,"intValue4":0}
+```
+存档：金币 98570、背包新增 `I0020002 团本券 x10`。探针：`node tools/probe-sm.mjs 1 1`。
+
+**配置表已全量落地**：`python3` 把 `cfg_294b7bb9813db945eba59d94c138c6ac.bin` 里的 519 张表全解压到了 `server/data/config/`，后续任何系统都不用再单独抽表。

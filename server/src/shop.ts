@@ -92,3 +92,157 @@ export function purseOf(moneyType: number): Purse | null {
 export function isVirtualItem(itemId: string): boolean {
   return /^\d+$/.test(itemId);
 }
+
+/* ------------------------------------------------------------------ *
+ * 声望商店（ShengWangShopData.txt）
+ *
+ * 客户端 `ShengWangShopManager.refreshDatas(t)` 吃 `S2C_223 SCInfoList.limitlist`，
+ * 每项 `setShopData(itemId, count, counter, type)`；购买走 `C2S_224 SImap{key:count, value:shopId}`
+ * （**和普通商店相反**：222 是 key=shopId/value=count，224 是 key=count/value=shopId），
+ * 回包 `S2C_224 Int3StrMsg{intValue:count, intValue2:counter, intValue3:type, strValue:shopId}`。
+ * ------------------------------------------------------------------ */
+export interface SwShopRow {
+  shopId: string;
+  itemId: string;
+  itemCount: number;
+  itemName: string;
+  moneyType: number;
+  price: number;
+  /** 声望类型（ShengWangData.type） */
+  swType: number;
+  personLimit: number;
+  lifeLimit: number;
+  maxBuyCount: number;
+  needLv: number;
+}
+
+const SW_COLS = [
+  'shopId', 'itemId', 'itemCount', 'itemName', 'moneyType', 'currPrice', 'type',
+  'sheangwangType', 'personLimitMaxCount', 'lifeMaxCount', 'buyDay', 'buylv',
+  'maxBuyCount', 'defaultcount', 'showDay', 'showClasss',
+];
+
+function num(v: string | undefined, dflt = 0): number {
+  const n = Number(String(v ?? '').trim());
+  return Number.isFinite(n) ? n : dflt;
+}
+
+let swRows: SwShopRow[] | null = null;
+let swMap: Map<string, SwShopRow> | null = null;
+
+export function loadShengWang(): SwShopRow[] {
+  if (swRows) return swRows;
+  const text = readFileSync(new URL('../data/config/ShengWangShopData.txt', import.meta.url).pathname, 'utf8');
+  const lines = text.split('\n');
+  const head = (lines[0] ?? '').split('`').map((x) => x.trim());
+  const idx = (name: string) => head.indexOf(name);
+  const rows: SwShopRow[] = [];
+  for (let i = 2; i < lines.length; i++) {
+    const c = lines[i].split('`');
+    if (c.length < head.length - 2) continue;
+    const shopId = (c[idx('shopId')] ?? '').trim();
+    if (!/^[A-Za-z]/.test(shopId)) continue;
+    const buylv = String(c[idx('buylv')] ?? '').split(',');
+    rows.push({
+      shopId,
+      itemId: (c[idx('itemId')] ?? '').trim(),
+      itemCount: num(c[idx('itemCount')], 1),
+      itemName: (c[idx('itemName')] ?? '').trim(),
+      moneyType: num(c[idx('moneyType')]),
+      price: num(c[idx('currPrice')]),
+      swType: num(c[idx('type')]),
+      personLimit: num(c[idx('personLimitMaxCount')], -1),
+      lifeLimit: num(c[idx('lifeMaxCount')], -1),
+      maxBuyCount: num(c[idx('maxBuyCount')], 1),
+      needLv: num(buylv[1], 1),
+    });
+  }
+  swRows = rows;
+  swMap = new Map(rows.map((r) => [r.shopId, r]));
+  return rows;
+}
+
+export function allSwShop(): SwShopRow[] {
+  loadShengWang();
+  return swRows!;
+}
+
+export function getSwShop(id: string): SwShopRow | undefined {
+  loadShengWang();
+  return swMap!.get(id);
+}
+
+/* ------------------------------------------------------------------ *
+ * 神秘商店（ShenMiShopData.txt）
+ *
+ * `C2S_226 Int2Msg{it1:Maintype, it2:subtype}` → `S2C_226 SMshopInfo{buyCount, buyCount2, limitlist}`；
+ * `buyCount` = 本周剩余次数、`buyCount2` = 本周总次数（客户端的「N/M」）。
+ * `C2S_227 SImap{key:shopId, value:1}` → `S2C_227 Int4StrMsg`（这条 key 才是 shopId，和 224 相反）。
+ * ------------------------------------------------------------------ */
+export interface SmShopRow {
+  shopId: string;
+  itemId: string;
+  itemShowId: string;
+  itemCount: number;
+  itemName: string;
+  moneyType: number;
+  price: number;
+  maxBuyCount: number;
+  index: number;
+  mainType: number;
+  subType: number;
+  personLimit: number;
+  weekLimit: number;
+}
+
+const SM_COLS = [
+  'shopId', 'itemId', 'itemShowId', 'itemCount', 'itemName', 'moneyType', 'itemType',
+  'currPrice', 'maxBuyCount', 'index', 'monthLimitMaxCount', 'WeekLimitMaxCount',
+  'lifeMaxCount', 'personLimitMaxCount', 'Maintype', 'subtype',
+];
+
+let smRows: SmShopRow[] | null = null;
+let smMap: Map<string, SmShopRow> | null = null;
+
+export function loadShenMi(): SmShopRow[] {
+  if (smRows) return smRows;
+  const text = readFileSync(new URL('../data/config/ShenMiShopData.txt', import.meta.url).pathname, 'utf8');
+  const lines = text.split('\n');
+  const head = (lines[0] ?? '').split('`').map((x) => x.trim());
+  const idx = (name: string) => head.indexOf(name);
+  const rows: SmShopRow[] = [];
+  for (let i = 2; i < lines.length; i++) {
+    const c = lines[i].split('`');
+    if (c.length < head.length - 2) continue;
+    const shopId = (c[idx('shopId')] ?? '').trim();
+    if (!/^Fb_\d/.test(shopId)) continue;
+    rows.push({
+      shopId,
+      itemId: (c[idx('itemId')] ?? '').trim(),
+      itemShowId: (c[idx('itemShowId')] ?? '').trim() || (c[idx('itemId')] ?? '').trim(),
+      itemCount: num(c[idx('itemCount')], 1),
+      itemName: (c[idx('itemName')] ?? '').trim(),
+      moneyType: num(c[idx('moneyType')]),
+      price: num(c[idx('currPrice')]),
+      maxBuyCount: num(c[idx('maxBuyCount')], 1),
+      index: num(c[idx('index')]),
+      mainType: num(c[idx('Maintype')]),
+      subType: num(c[idx('subtype')]),
+      personLimit: num(c[idx('personLimitMaxCount')], -1),
+      weekLimit: num(c[idx('WeekLimitMaxCount')], -1),
+    });
+  }
+  smRows = rows;
+  smMap = new Map(rows.map((r) => [r.shopId, r]));
+  return rows;
+}
+
+export function allSmShop(): SmShopRow[] {
+  loadShenMi();
+  return smRows!;
+}
+
+export function getSmShop(id: string): SmShopRow | undefined {
+  loadShenMi();
+  return smMap!.get(id);
+}
