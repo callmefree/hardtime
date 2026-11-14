@@ -117,3 +117,25 @@ const o = buf.slice(14);          // protobuf 载荷
 
 当前会被跳过的一批（进图即触发）：`494 ZunxiangInfo`、`721 TeamFuBenStatus`、`221/223 SCInfoList`、`188 QuickMoveResp`、`326 QinJiaoInfo`。
 加了这个 guard 后，进图 + 打开副本大厅的 `[PAT]dispatch` 计数为 **0**。
+
+## 属性推送的三个通道（S2C_11 / 15 / 24）
+
+`client-js/NetClient.ts` 里三个 id 挂的是同一个处理函数：
+
+```js
+this.netFun[cn.S2C_11] = (n, t) => { 0 == n && t && w.setPlayerAttr(t) };
+this.netFun[cn.S2C_15] = (n, t) => { 0 == n && t && w.setPlayerAttr(t) };
+this.netFun[cn.S2C_24] = (n, t) => { 0 == n && t && w.setPlayerAttr(t) };
+```
+
+载荷都是 `{id, repeated Pmap attrs}`。原版语义（按语义拆分，客户端等价）：
+
+| 通道 | 用途 | 本服务端 |
+|---|---|---|
+| `S2C_11 AttributeChangeResp` | 等级/血量/属性/战力等 | ✅ 一直在用 |
+| `S2C_15 CurrencyChangeResp` | 货币（10001 金币 / 10002 绑金 / 10003 钻石 / 10004 绑钻） | ✅ 第 52 轮接入 |
+| `S2C_24 ParamChangeResp` | 其它参数变化 | 暂未单独使用（走 11） |
+
+实现是 `server/src/index.ts` 的 `pushAttrs(ctx, id, attrs, uuid)`：按 key 把货币拆到 `S2C_15`、其余拆到 `S2C_11`，两个都为空则什么都不发。**因为客户端两个 handler 完全相同，拆分不会改变表现，只是回到原版通道。**
+
+`tools/probe-attr.mjs` 验证：杀一只怪后 `S2C_15 keys=[10001,10003]`、`S2C_11 keys=[20000,20006,20007,18,23,20024,3016,16,17]`，互不串台。

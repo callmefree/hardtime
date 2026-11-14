@@ -850,7 +850,7 @@ const handlers: Record<number, Handler> = {
     addItemToBag(ctx, l.tempId, l.count);
     world.save();
     ctx.log(`AUCTION BUY ${l.tempId} x${l.count} cost=${cost}${purse}`);
-    ctx.send(11, { id: p.id, attrs: attrsOf(applyExp(p, 0), { money: p.money, gold: p.gold, equipLv: 0 }) }, 0, 0);
+    pushAttrs(ctx, p.id, attrsOf(applyExp(p, 0), { money: p.money, gold: p.gold, equipLv: 0 }));
     const page = auctionPage(ctx, {});
     ctx.send(163, page, 0, 0);
   },
@@ -906,7 +906,7 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.log(`EQUIP UPGRADE ${target.tempId} -> +${next} cost=${row.costMoney}`);
     ctx.send(63, { mainAttr: [], specificAttr: [], spirit: row.costSpirit, jieji: 1, equipUUID: target.uuid, upgradeEquipLv: next }, 0, uuid);
-    ctx.send(11, { id: p.id, attrs: [{ key: 10001, value: String(p.money) }] }, 0, uuid);
+    pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }], uuid);
   },
   64: (d, ctx, uuid) => {
     const p = ctx.player;
@@ -1124,7 +1124,7 @@ const handlers: Record<number, Handler> = {
     ctx.send(10, { addList, delList, uptList: [], operate: 1 }, 0, 0);
     // 战力/属性回流（客户端会用 S2C_11 刷新 HUD）
     const r = applyExp(p, 0);
-    ctx.send(11, { id: p.id, attrs: attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }) }, 0, 0);
+    pushAttrs(ctx, p.id, attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }));
   },
 
   // C2S_51 EquipTakeOffReq{uuid, currIndexX/Y}：脱装备，回到装备包维度 4
@@ -1232,7 +1232,7 @@ const handlers: Record<number, Handler> = {
     p.strengLvs = p.strengLvs ?? {};
     p.strengLvs[`${weidu}:${buwei}`] = cur + 1;
     world.save();
-    ctx.send(11, { id: p.id, attrs: attrsOf(applyExp(p, 0), { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }) }, 0, 0);
+    pushAttrs(ctx, p.id, attrsOf(applyExp(p, 0), { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }));
     ctx.send(10, {
       addList: [],
       delList: [],
@@ -1583,7 +1583,7 @@ const handlers: Record<number, Handler> = {
     if (!isVirtualItem(row.itemShowId)) addItemToBag(ctx, row.itemShowId, row.itemCount * count);
     world.save();
     ctx.log(`SM BUY ${shopId} ${row.itemName} x${count} cost=${total}${purse} (moneyType=${row.moneyType})`);
-    ctx.send(11, { id: p.id, attrs: [{ key: 10001, value: String(p.money) }, { key: 10003, value: String(p.gold) }] }, 0, 0);
+    pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }, { key: 10003, value: String(p.gold) }]);
     const after = p.shopBought[shopId];
     ctx.send(227, {
       strValue: shopId,
@@ -2290,6 +2290,16 @@ function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
 }
 
 /** 怪物 AI：索敌（3 格内）→ 靠近（一格一跳）→ 相邻就砍。客户端只管播动作。 */
+
+/** 属性变化按原版通道分发：货币走 S2C_15，其余走 S2C_11（客户端两者都是 setPlayerAttr） */
+const CURRENCY_KEYS = new Set([10001, 10002, 10003, 10004]);
+function pushAttrs(ctx: Ctx, id: string, attrs: { key: number; value: string }[], uuid = 0) {
+  const cur = attrs.filter((a) => CURRENCY_KEYS.has(a.key));
+  const rest = attrs.filter((a) => !CURRENCY_KEYS.has(a.key));
+  if (rest.length) ctx.send(11, { id, attrs: rest }, 0, 0);
+  if (cur.length) ctx.send(15, { id, attrs: cur }, 0, uuid);
+}
+
 const AI_TICK = 2000;
 // 索敌半径取 MonsterData.alertDistance，但夹在 2.5~5 格：官方表里 lv1 怪 alertDistance=10（单位应比格子大），
 // 直接照搬会让一进图的怪全部冲过来。视觉距离用 AGGRO_VISION 控制「多远的怪才会被推送移动」。
@@ -2456,7 +2466,7 @@ function onMonsterDead(ctx: Ctx, id: string) {
   const def = getMonster(m.tId);
   const gain = expGain(p.lv, def?.lv ?? p.lv, def?.exp ?? 1);
   const r = applyExp(p, gain);
-  ctx.send(11, { id: p.id, attrs: attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }) }, 0, 0);
+  pushAttrs(ctx, p.id, attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }));
   if (r.leveled) {
     ctx.maxHp = r.maxHp;
     ctx.hp = r.maxHp;
