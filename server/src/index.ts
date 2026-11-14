@@ -145,6 +145,11 @@ interface MonsterState {
   dead: boolean;
   /** 死亡后多少秒重生 */
   respawnSec?: number;
+  /** 出生点：巡逻半径以它为圆心 */
+  homeX?: number;
+  homeY?: number;
+  /** 下一次可以攻击的时间戳（ms）：由 MonsterData.attackSpeed 决定间隔 */
+  nextAttackAt?: number;
 }
 
 interface SpawnPoint { tId: string; x: number; y: number; respawnSec: number }
@@ -2279,7 +2284,12 @@ function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
 
 /** 怪物 AI：索敌（3 格内）→ 靠近（一格一跳）→ 相邻就砍。客户端只管播动作。 */
 const AI_TICK = 2000;
-const AGGRO_RANGE = 3.5; // 只有贴到 3~4 格才索敌，避免一进图就被远处怪追着打
+// 索敌半径取 MonsterData.alertDistance，但夹在 2.5~5 格：官方表里 lv1 怪 alertDistance=10（单位应比格子大），
+// 直接照搬会让一进图的怪全部冲过来。视觉距离用 AGGRO_VISION 控制「多远的怪才会被推送移动」。
+const AGGRO_MIN = 2.5;
+const AGGRO_MAX = 5;
+const AGGRO_VISION = 12;
+const PATROL_RADIUS = 3;
 const ATTACK_RANGE = 1.6;
 const MONSTER_SKILL = '23001001'; // SkillData 里「近身攻击（怪物近身攻击）」
 const MONSTER_HIT = 4;
@@ -2294,18 +2304,65 @@ function startMonsterAI(ctx: Ctx) {
   }, AI_TICK);
 }
 
+function aggroOf(mdef: MonsterDef | undefined): number {
+  const v = mdef && mdef.alertDistance ? mdef.alertDistance : 0;
+  if (!v) return 3.5;
+  // 配置里单位比格子大（lv1 是 10），按 /2 折算后夹在 2.5~5 格
+  return Math.min(AGGRO_MAX, Math.max(AGGRO_MIN, v / 2));
+}
+
+function sendMonsterStep(ctx: Ctx, m: MonsterState, nx: number, ny: number) {
+  m.x = nx; m.y = ny;
+  ctx.send(13, {
+    ...(blankResp(13) ?? {}),
+    id: m.id,
+    mapId: String(ctx.player!.mapId),
+    points: [{ x: nx, y: ny, px: nx * 60, py: -(ny * 60) }],
+  }, 0, 0);
+}
+
 function aiStep(ctx: Ctx) {
   const p = ctx.player!;
   if (ctx.dead) return; // 死亡期间怪不再追打，等客户端发 C2S_22 复活
+  const now = Date.now();
   for (const m of ctx.monsters.values()) {
     if (m.dead) continue;
     const mdef = getMonster(m.tId);
     const dx = ctx.px - m.x;
     const dy = ctx.py - m.y;
     const dist = Math.hypot(dx, dy);
-    if (dist > AGGRO_RANGE) continue;
+    const aggro = aggroOf(mdef);
+
+    if (dist > aggro) {
+      // 未索敌：远离出生点就走回去，否则小范围巡逻（只在玩家视野内推送，避免刷屏）
+      if (dist > AGGRO_VISION) continue;
+      const hx = m.homeX ?? m.x;
+      const hy = m.homeY ?? m.y;
+      const wander = m.nextAttackAt ?? 0;
+      if (now < wander) continue;
+      m.nextAttackAt = now + 4000 + Math.floor(Math.random() * 4000);
+      const offX = m.x - hx;
+      const offY = m.y - hy;
+      let tx = m.x;
+      let ty = m.y;
+      if (Math.hypot(offX, offY) > PATROL_RADIUS) {
+        tx = hx + Math.sign(offX);
+        ty = hy + Math.sign(offY);
+      } else {
+        const dir = Math.floor(Math.random() * 4);
+        tx = m.x + (dir === 0 ? 1 : dir === 1 ? -1 : 0);
+        ty = m.y + (dir === 2 ? 1 : dir === 3 ? -1 : 0);
+      }
+      if (tx !== m.x || ty !== m.y) sendMonsterStep(ctx, m, tx, ty);
+      continue;
+    }
+
     if (dist <= ATTACK_RANGE) {
-      // 相邻：放一次近身攻击（伤害取 MonsterData 的 minAttack~maxAttack）
+      // 相邻：按 MonsterData.attackSpeed 决定出手间隔
+      const cd = Math.max(600, (mdef?.attackSpeed ?? 2) * 1000);
+      if (now < (m.nextAttackAt ?? 0)) continue;
+      m.nextAttackAt = now + cd;
+      // 伤害取 MonsterData 的 minAttack~maxAttack
       const hit = mdef ? rollAttack(mdef) : MONSTER_HIT;
       ctx.hp = Math.max(0, ctx.hp - hit);
       if (ctx.hp === 0 && !ctx.dead) {
@@ -2340,18 +2397,14 @@ function aiStep(ctx: Ctx) {
       }, 0, 0);
       continue;
     }
-    // 靠近一格（S2C_13 怪物寻路，客户端 addWalkPath + doWalk）
-    const step = Math.min(1, dist);
+    // 靠近：moveSpeed 快的怪一步走两格
+    const stepLen = Math.min(2, Math.max(1, Math.round((mdef?.moveSpeed ?? 1) * 1.2)));
+    const step = Math.min(stepLen, dist);
     const nx = Math.round(m.x + (dx / dist) * step);
     const ny = Math.round(m.y + (dy / dist) * step);
     if (nx === m.x && ny === m.y) continue;
-    m.x = nx; m.y = ny;
-    ctx.send(13, {
-      ...(blankResp(13) ?? {}),
-      id: m.id,
-      mapId: String(p.mapId),
-      points: [{ x: nx, y: ny, px: nx * 60, py: -(ny * 60) }],
-    }, 0, 0);
+    // 追击时不受巡逻节流限制，但每只怪每 tick 最多一步
+    sendMonsterStep(ctx, m, nx, ny);
   }
 }
 
@@ -2418,6 +2471,10 @@ function onMonsterDead(ctx: Ctx, id: string) {
     m.id = nid;
     m.hp = m.maxHp;
     m.dead = false;
+    // 回到出生点，避免死在被引走的地方后重生在那儿
+    if (m.homeX !== undefined) m.x = m.homeX;
+    if (m.homeY !== undefined) m.y = m.homeY;
+    m.nextAttackAt = 0;
     ctx.monsters.set(nid, m);
     ctx.send(17, {
       monsterMsgList: [{
@@ -2538,6 +2595,7 @@ function spawnForMap(ctx: Ctx) {
     const m: MonsterState = {
       id, tId: pt.tId, lv: def.lv, hp: def.maxHp, maxHp: def.maxHp,
       x: pt.x, y: pt.y, dead: false, respawnSec: pt.respawnSec,
+      homeX: pt.x, homeY: pt.y,
     };
     ctx.monsters.set(id, m);
     list.push(monsterMsg(m));
