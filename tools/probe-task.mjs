@@ -4,7 +4,11 @@ import WebSocket from 'ws';
 import { readFileSync } from 'node:fs';
 import protobuf from 'protobufjs';
 
-const taskId = process.argv[2] ?? 'TM1001003';
+// 任务 id 由参数决定，默认取「当前可接列表里的第一个」——避免第二次跑时任务已完成被拒
+const taskId = process.argv[2] ?? (() => {
+  const r = JSON.parse(readFileSync('server/data/world.json', 'utf8')).players[0];
+  return (r.acceptable ?? [])[0] ?? 'TM1001003';
+})();
 const root = protobuf.loadSync(new URL('../proto/gamepb.proto', import.meta.url).pathname);
 const msgmap = JSON.parse(readFileSync(new URL('../proto/msgmap.json', import.meta.url)));
 const T = (id) => root.lookupType(msgmap.req[String(id)]);
