@@ -34,6 +34,8 @@ const ATT = {
   lv: 20000, exp: 20006, maxExp: 20007,
   money: 10001, gold: 10003,
   maxHp: 18, maxMp: 23, currHp: 24, currMp: 25,
+  // 战士的蓝球读的是「怒气上限」net_nuQi=19，分子仍是 currMp=25；不发 19 就除 0 → Infinity%
+  nuQi: 19,
   speed: 32, name: 5013, x: 5001, y: 5002,
   // net_dead：客户端靠它播死亡/复活（NetAttConst: net_dead=5011）
   dead: 5011,
@@ -55,6 +57,7 @@ interface Ctx {
   px: number;
   py: number;
   hp: number;
+  mp: number;
   maxHp: number;
   /** 玩家是否处于死亡状态（死亡时不再被怪追打） */
   dead?: boolean;
@@ -243,6 +246,15 @@ const handlers: Record<number, Handler> = {
     ctx.log(`TASK ACCEPT ${id} ${def.name}`);
     // 客户端 addTask 吃 IntStr2Msg：strValue=任务 id，intValue=状态
     ctx.send(421, { intValue: t.status, strValue: id, strValue2: '' }, 0, 0);
+    // 纯对话类任务（无击杀条件）没有可推进的计数，单机版直接置为「可提交」，
+    // 否则会永远卡在 0/0 无法交任务。客户端靠 S2C_423 切红点/可提交态。
+    if (goal.kind === 'talk') {
+      t.status = TASK_COMPLETE;
+      t.count = [1];
+      world.save();
+      ctx.send(423, { id, status: TASK_COMPLETE, list: [{ it1: 0, it2: 1 }] }, 0, 0);
+      ctx.log(`TASK READY(talk) ${id}`);
+    }
   },
 
   // C2S_422 IdMsg{str:taskId}：提交已完成的任务
@@ -639,10 +651,12 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
         const r0 = applyExp(p, 0);
         ctx.maxHp = r0.maxHp;
         ctx.hp = Math.min(p.hp ?? r0.maxHp, r0.maxHp) || r0.maxHp;
+        ctx.mp = Math.min(p.mp ?? 100, 100);
         return [
           ...attrsOf(r0),
           { key: ATT.currHp, value: String(ctx.hp) },
-          { key: ATT.currMp, value: String(r0.maxMp) },
+          { key: ATT.nuQi, value: '100' },
+          { key: ATT.currMp, value: String(ctx.mp) },
           { key: ATT.speed, value: '200' },
           { key: ATT.name, value: p.name },
         ];
@@ -738,7 +752,7 @@ wss.on('connection', (ws, req) => {
     ws, connId: nextConnId++, accountId: '', player: null, bagsAnswered: new Set(),
     monsters: new Map(),
     drops: new Map(),
-    px: 50, py: 29, hp: 100, maxHp: 100,
+    px: 50, py: 29, hp: 100, mp: 100, maxHp: 100,
     aiTimer: null,
     log: (...a) => console.log(ts(), `[#${nextConnId - 1}]`, ...a),
     send(msgId, body, code = 0, uuid = 0) {

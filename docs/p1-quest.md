@@ -157,3 +157,38 @@ $ADB shell input tap 270 1268               # 技能 1（间隔 ≥1.6 s）
 ```
 
 注意：`tools/probe-equip.mjs` 里**不能按 uuid 等回包**——服务端响应 uuid 常为 0，靠固定 sleep 推进。
+
+## 8. 任务链自动推进 + 纯对话任务（talk 型）
+
+### 问题
+主线链里 `TM1001003 伊索尔` 这类任务 `finishCondition` 为空（不是 `F_KillMonsterByTid`），客户端会把它显示在「可接任务」里，接取后没有任何击杀可以推进计数，于是永远停在 `0/0`，永远交不了，链条断在第二个任务上。
+
+### 实现
+- `handler 421`（接任务）里加：`goalOf(def).kind === 'talk'` 时立即 `t.status = TASK_COMPLETE; t.count = [1]`，并主动推 `S2C_423 Accepttask{id, status:2, list:[{it1:0,it2:1}]}`，日志 `TASK READY(talk) <id>`。这样它一被接取就是「可提交」状态，走到 relay NPC 交掉即可。
+- `handler 422`（交任务）不校验完成态（单机版信任客户端），直接发奖、进 `doneTasks`、把 `nextTask` 塞进 `acceptable` 并推 `S2C_428`。
+
+### 实测（`tools/probe-task.mjs TM1001003`，假客户端）
+```
+-> C2S_421 IdMsg {str:TM1001003}
+<- S2C_421 IntStr2Msg {"intValue":1,"strValue":"TM1001003"}     ← status=1 ACCEPTED
+<- S2C_423 Accepttask {"list":[{"it1":0,"it2":1}],"status":2,"id":"TM1001003"}  ← 立刻 COMPLETE
+-> C2S_422 IdMsg {str:TM1001003}
+<- S2C_422 IdStrs {"id":"TM1001003"}
+<- S2C_428 IdMsg {"str":"TM1001004"}                             ← 下一个任务进可接
+```
+服务端日志：`TASK ACCEPT TM1001003 伊索尔` → `TASK READY(talk) TM1001003` → `TASK SUBMIT TM1001003 伊索尔`。
+存档：`doneTasks ['TM1001002','TM1001003']`、`acceptable ['TM1001004']`。
+真机：进图后左侧主线面板直接变成「林中的群狼 / 点击前往接取新的主线任务」，伊索尔头顶出现 `!`。
+
+## 9. 战士蓝球 Infinity% 的根因
+
+`MainQuickCellUI.updateMp()` 按职业取不同的分母：
+
+```js
+S.playerData.vocation==k.WARRIOR ? t=S.playerData.getNetNumber(g.net_nuQi)   // 战士用「怒气上限」
+ : (MAGE||PRIEST) ? t=...net_maxMp : ROGUE ? t=...net_nengLiang : t=0
+const i=S.playerData.getNetNumber(g.net_currMp); const e=w.GetPreciseDecimal(i/t,2)
+```
+
+我们只发了 `currMp(25)` 与 `maxMp(23)`，没发 `net_nuQi(19)` → 分母 0 → `Infinity%`。
+修法：登录 attrs 里补 `{key:19, value:'100'}` 并把 `currMp` 发成 `ctx.mp`（`Math.min(p.mp ?? 100, 100)`）。真机验证：蓝球从 `Infinity% 70` 变成 `70% 70`。
