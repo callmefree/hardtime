@@ -66,3 +66,15 @@ const out = [
 
 writeFileSync('docs/p2-coverage.md', out);
 console.log(`handlers=${done.length} seen=${seenIds.length} seenTodo=${seenTodo.length} -> docs/p2-coverage.md`);
+
+// ---- S2C 覆盖：msgmap 里定义了响应类型、但服务端从未下发过的 id ----
+const sentS2C = new Set();
+for (const f of readdirSync('captures').filter((n) => n.startsWith('traffic-'))) {
+  for (const line of readFileSync(`captures/${f}`, 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    try { const r = JSON.parse(line); if (r.kind === 's2c') sentS2C.add(String(r.msgId)); } catch {}
+  }
+}
+const never = Object.keys(msgmap.resp).filter((k) => !sentS2C.has(k)).map(Number).sort((a, b) => a - b);
+console.log(`## S2C 未下发（${never.length} / ${Object.keys(msgmap.resp).length}）`);
+console.log(never.slice(0, 40).join(' '));
