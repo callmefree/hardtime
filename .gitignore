@@ -6,4 +6,6 @@ build/signed/
 captures/*.jsonl
 docs/.tmp/
 server/data/
-backups/
+backups/*
+!backups/*/MANIFEST.md
+!backups/*/index.tsv
