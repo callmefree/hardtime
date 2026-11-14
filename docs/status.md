@@ -120,6 +120,8 @@ S2C 未下发（198 / 303）
 14 15 16 19 21 24 25 26 27 28 31 32 33 34 36 37 39 40 42 44 56 57 58 61 62 64 65 85 86 101 112 113 114 115 116 117 153 156 181 183 …
 ```
 
+> 注：以上是**第 51 轮历史快照**（当时未下发 198/303）；当前口径见文末「第 4 项续二」——S2C 已下发 118/303、未下发 185/303。
+
 这是 P2「237 条消息全实现」目前最大的缺口——不是「客户端发了我没接」（那部分已 0），而是「原服务端会主动推、我还没推」。
 
 按系统聚类的优先顺序：
@@ -131,3 +133,56 @@ S2C 未下发（198 / 303）
 | 3 | `16 AroundPlayer` / `27 PlayersRes` | 周围玩家、玩家列表 | 多人世界无其他玩家 |
 | 4 | `181 SkillMsg` / `183 TalentMsg` | 技能与天赋面板数据 | 天赋页是空的 |
 | 5 | `61 ForgeResp` / `86 AttrStatisticsResp` / `37 MapChangeRes` | 锻造、属性统计、切图 | 对应面板无数据 |
+
+## 热更包静态取证（2026-11-14，不改变上面进度口径）
+
+官方热更包 1.0.482 的客户端脚本比 APK 包大得多（1423 vs 591 模块），消息号表也已扩容。这是**静态取证**，只说明「客户端会认哪些消息」，不等于服务端已下发，故上表与 `docs/p2-progress.md` 的 `S2C 已下发 118/303` 仍以旧表 303 为准。
+
+- 拆分/模块 diff：`client-hot/`（1423 模块）、`client-hot/_diff.json`、`docs/hot-module-diff.md`
+- 消息号表：`proto/hot/msgmap.json`（C2S 727 / S2C 1064）、`proto/hot/msgmap-diff.json`、`docs/hot-msgmap-diff.md`
+- 结论要点：req 226→727（+501、重命名 16）、resp 303→1064（+761、重命名 17），旧表严格子集；新增 1262 条里 903 条是通用消息换新号（旧 schema 可解），359 条属真·新系统（Guild/Rank/Battlefront/Battlefield/BaoShi 等）
+- 隔离：全部落在 `proto/hot/`，未改 `proto/msgmap.json` / `proto/gamepb.proto` / `proto/schema.json`；双向防呆（同口径重建旧表逐键 identical）与 8 项独立复核通过
+- 复现：`python3 tools/extract_msgmap.py`（无参数），schema 用 `GAME_BUNDLE=... node tools/gen_proto.mjs proto/hot`
+
+## 第 4 项：天赋三件套补全（2026-11-14）
+
+- `190/191/192`（C2S/S2C 同号）在 `server/src/index.ts` 加了 3 个专属 handler：合法请求值原样回显、拿不到值只回空 `ack`，修掉通用兜底给 `191` 回 `{str:''}` 触发的天赋面板 `talentGameData[''].lv` 崩溃。
+- 新增 `tools/probe-talent.mjs`（严格/兼容双模式）；`PORT=19100` 隔离服务全量 **36/0 探针通过**；`node tools/coverage.mjs` → handler **137**、S2C 已下发 **110/303**（净增 190/191/192）。取证 `captures/traffic-talent-echo-19100.jsonl`。
+- 不实现并如实标注：`16/19/21/27` 多人世界（`NetClient.ts` 无 `netFun` 注册 / 空回调 / `createByEyeUser` 崩溃风险 / 单机空集合）、`181/183`（无消费者 / 空回调）。**多人世界（其他玩家实体）仍未做**，见 `docs/final-acceptance.md`。
+
+> 注：本节为 2026-11-14 快照（当时 handlers=137 / 110/303 / 36 探针）；当前口径见下节「第 4 项续」。
+
+## 第 4 项续：58/189 回显与热更消费者测绘（2026-11-15）
+
+> 注：本节及上节为**第 56 轮历史快照**（当时 handlers=139 / S2C 已下发 112/303 / 37 探针，且只认 M1 netFun 单机制）；当前口径见文末「第 4 项续二」——handlers=145 / 118/303 / 38 探针 / 三机制模型。
+
+- 用官方热更包 `client-hot/NetClient.ts` 的 121 个 `netFun[S2C_N]` 真实消费者测绘可补 S2C，清单与复跑脚本见 `docs/hot-s2c-consumers.md` / `tools/scan-s2c-consumers.py`（锚点自检 `SELFCHECK OK`）。
+- 本轮给 `58`（IntMsg{it}）/ `189`（IntStrMsg{intValue,strValue}）加原样回显 handler：58 写 `skillPresetPlan.equipUse`、189 交 `SkillManager.skillAutoOrHandChange(t)`；generic 兜底对二者会回非空错值帧，拿不到合法值只回空 `ack`。
+- 新增 `tools/probe-s2c-echo.mjs`（9 项断言）；`PORT=19100` 隔离全量 **37/0 探针通过**；`captures/traffic-s2c-echo-19100.jsonl` 留 5 帧 s2c 真实值取证（无空值帧、无合成 c2s 帧）。
+- `node tools/coverage.mjs` → handlers **139**、S2C 未下发 **191 / 303**，即已下发 **112/303**（净增 58/189）。
+- 协议层「请求→原样回显」路线在 **M1 netFun 单机制内**到头：四表同名且非空回调候选 `[13,14,58,188,189,190,461]` 中无 handler 真待办为 `[]`；`27/181` 无消费者、`183/185/194` 空回调，硬限制如实标注。**（第 57 轮更正：本结论只基于 M1，已被下节三机制复核修正——`addEvent` 回退层又补出 6 个候选，见 `docs/hot-s2c-consumers.md` 第 2 节。）**
+
+## 第 3 项：热更补丁路线验证（✅ 真机 PASS · 已回滚，2026-11-15）
+
+- 完整方案见 `docs/hotpatch-verify-plan.md`。补丁尾部改为**双通道执行标记**（`console.log` + `jsb.reflection` → `android.util.Log.i`，共用子串 `patched index.js loaded OK`），解决「`console.log` 是否进 logcat 未定论」与「md5 存活不等于脚本执行」两个歧义。
+- 字节级：`index.js` 9827756 B / `6ade9a4b07f993932999ed00fe6f1d85` → 9828029 B / `8e287811c8d89310dcc81bd242fffa26`（官方主体不变）；`project.manifest` 仅该条目 md5/size 两处替换，`version 1.0.482` / `packageUrl` / 2049 assets 不变。
+- 一键脚本 `tools/hotpatch-verify.sh`（STEP0 断言 → push → 冷启动 → 40s 轮询 → 完整性 → 判据/回滚）与 `tools/rebuild-hotpatch.py` 已入库；`bash -n`、STEP0 干跑、独立字节复核全通过。新增 `tools/hotpatch-verify-dryrun.sh`：用 mock adb 离线跑 STEP0–5 状态机，`PASS`/`AMBIGUOUS`/`FAIL` + `abort_after_push`/`sigterm_mid_poll`/`keep_normal` 六分支与默认/兜底回滚各 6/6 通过（尾部可达性静态验证 + EXIT trap 中断兜底），并发两次互不影响（独立 `mktemp -d` 根），**不接触真机**。**第 58 轮新增** `tools/hotpatch-preflight.sh`：真实 adb 只读预检（STEP0 断言逐条 + 双通道标记/进程/残留检查），零写入、`bash -n` OK、`PREFLIGHT_EXIT=0`，设备基线 `6ade…`/`3c6f…` 干净、root 可用；审批前可随时复跑。
+- 诚实判据 `PASS` / `AMBIGUOUS` / `FAIL`：`md5_kept=YES` 单独出现不写成加载成功。
+- **真机已执行 · PASS（2026-11-15）**：三条人工授权均选「批准并恢复原状」→ `bash tools/hotpatch-verify.sh`，`RESULT marker=HIT md5_kept=YES verdict=PASS`；`console.log`(Cocos JS) 与 `jsb.reflection`(`android.util.Log`) 双通道执行标记同刻命中 `logcat-after.txt:993-994`，补丁冷启动后未被 CDN 覆盖，取证后 `RESTORE done: js=6ade… man=3c6f… app=stopped`。写设备 + 冷启动按偏好先备份 + 人工授权（自动 `goal_round` / `pending` 非授权，本次授权来自 `answer_to_pending_question`）。完整取证见 `docs/hotpatch-verify-result.md`；进度口径 `S2C 已下发 118/303` 不受影响。
+## 第 4 项续二：三机制消费者复核 + 6 个 addEvent 回显（2026-11-15，第 57 轮）
+
+第 56 轮 `tools/scan-s2c-consumers.py` 只认 `netFun[S2C_N]`，本轮复核 `client-hot/NetClient.ts` 的 `onDealMessage` 后补齐 `EventProxy.addEvent(S2C_N, cb)`（`EventCenter.emit` 回退层）与 `RECEIVE_MSG` 过滤层：M1 **121** / M2 **737** / M3 **9**，并集 **860**（落旧 303 范围 229），M1&M2 重叠 `[635]`。185 个未下发 S2C = M1 38 / M2-only 97 / M3-only 1 / 三机制全无 49。扫描器已升级、`SELFCHECK OK`，完整清单见 `docs/hot-s2c-consumers.md`。
+
+- 本轮给 `62`(Id2Msg) / `402,498,748`(IntMsg) / `500,642`(IdMsg) 加原样回显 handler：6 号均不在 `netFun` 表，响应走 `EventCenter.emit` 回退层被 `addEvent` 监听器消费（500/642/748 真用回显字段）。
+- 【设计分歧】M2 的 402/500/642/748 回调直接解引用 body 且无守卫，S2C len=0 时 `onDealMessage` 把 body 置 `null` → 空 ack 会 TypeError。故缺值路径回「零值非空帧」（`0800`/`0a00`/`0a001200`），与改前 generic 兜底一致；合法值仍原样回显。58/189 属 M1、回调有守卫，仍用空 ack。
+- 新增 `tools/probe-s2c-addevent.mjs`（13 项断言，含 6 项零值非空帧防呆）；`PORT=19100` 隔离全量 **38/0 探针通过**；`captures/traffic-s2c-addevent-19100.jsonl` 留 6 帧 s2c 真实值取证（DECODE_MATCH 6/6，不复制 c2s 帧）。
+- `node tools/coverage.mjs` → handlers **145**、S2C 未下发 **185 / 303**，即已下发 **118/303**（净增 6），C2S seen 仍 114。
+- clean-echo 全貌：M1 `[13,14,58,188,189,190,461]`、M2 `[62,272,373,402,498,500,642,748]`；无 handler 真待办 `[]`。`272` 已有 ack、`373` 已有好友删除业务 handler、`14` 历史路径已下发，均非待办。
+
+
+## 第 59 轮：S2C 证据链独立审计（只读，零设备写入，2026-11-15）
+
+- 新增 `tools/audit-evidence.py` / `docs/s2c-evidence-audit.md`，`VERDICT=EVIDENCE_CHAIN_OK`：distinct `kind=s2c`=118、`kind=c2s`=114，与本文 118/303 / seen=114 一致（按 `coverage.mjs:22-23` 的 kind+msgId 口径，与 payload 长度无关）。
+- 本 goal 净增恰 **11 个 id**（58/62/189/190/191/192/402/498/500/642/748），`107+11=118` 对账自洽；三份专项取证 12/5/6 帧全真实值、静态、`empty_hex=0`。
+- 诚实边界：全库 141 个 0 字节帧，`54/55/169` 仅空帧（真实值 distinct=115），属本任务之前 generic 兜底 era 既有基线、在原始 107/303 内，非本任务假增长，不删改。9100 老服务实时追加 `traffic-1794652353887.jsonl`，尾部全为已记录 id，distinct 稳定 118。
+- 第 3 项真机加载结论此句为第 59 轮快照（当时仍缺、待审批）；已于 2026-11-15 真机 PASS 并回滚（见 `docs/hotpatch-verify-result.md`）。本节只读、不改口径、不接触设备。

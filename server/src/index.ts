@@ -2003,6 +2003,102 @@ const handlers: Record<number, Handler> = {
     if (last && typeof last.x === 'number') { ctx.px = last.x; ctx.py = last.y; }
   },
 
+  // C2S_190/191/192：天赋三件套，请求与响应同号（IntMsg / IdMsg / IntMsg）。
+  // 客户端 VocationTalentView / VocationTalentDlgUI 带 {it} / {str} 发请求，
+  // 服务端必须原样回显，TalentManager 的 talentUse / talentUpgrade / talentReset
+  // 才会真刷新面板；此前无 handler → generic 兜底回 {it:0} / {str:''}（各 2 字节），
+  // 其中 191 的 {str:''} 会让 this.talentGameData[''].lv+=1 抛 TypeError。
+  // 另一路 MapManager.enterMap / leaveMap / onAreaChange 发的是 {strValue}/{intValue}，
+  // 被 protobufjs fromObject 丢键后载荷为 0 字节，decodeReq 返回 null；
+  // 此时只回空 ack（ack 不写 traffic log，客户端 t&& 守卫安全跳过），不误触发天赋逻辑。
+  190: (d, ctx, uuid) => {
+    const v = d ? d.it : undefined;
+    if (typeof v !== 'number') { ctx.ack(190, uuid); return; }
+    ctx.send(190, { it: v }, 0, uuid);
+  },
+  191: (d, ctx, uuid) => {
+    const v = d ? d.str : undefined;
+    if (typeof v !== 'string' || !v) { ctx.ack(191, uuid); return; }
+    ctx.send(191, { str: v }, 0, uuid);
+  },
+  192: (d, ctx, uuid) => {
+    const v = d ? d.it : undefined;
+    if (typeof v !== 'number') { ctx.ack(192, uuid); return; }
+    ctx.send(192, { it: v }, 0, uuid);
+  },
+
+  // C2S_58 / C2S_189：装备方案切换、技能自动/手动切换（1.0.482 热更客户端测绘）。
+  // 请求与响应同号且同型：58 = IntMsg{it} / 189 = IntStrMsg{intValue,strValue}；
+  // proto/msgmap.json 与 proto/hot/msgmap.json 两表对这两个号完全一致，无需适配。
+  // 此前无 handler → generic 兜底回全零包且都非空帧会真下发：58 是 {it:0}(0800,2B)、
+  // 189 是 {intValue:0,strValue:''}(08001200,4B)。客户端 netFun[S2C_58] 把 t.it 写进
+  // skillPresetPlan.equipUse（本应是 selectIndex+2>=2，收到 0 会错位）；netFun[S2C_189]
+  // 交给 SkillManager.skillAutoOrHandChange(t)，后者用 strValue 索引 skillInfo、
+  // 把 type 设为 intValue —— strValue='' 永不命中、intValue 恒 0 让「手动」按钮失效。
+  // 与 190/191/192 同构：generic 全零包会把错值喂给消费者，故必须原样回显合法请求值；
+  // 拿不到值只回空 ack（ack 不写 traffic log，客户端 0==n&&t 守卫会安全跳过），
+  // 不回空字符串帧以免 skillInfo[''] 误命中。
+  // 实测 protobufjs 的 fromObject+encode 会显式写出 0 值字段（0800），
+  // decodeReq(defaults:false) 能拿到 intValue:0；客户端 189 自动按钮发 intValue:0
+  // 也是合法值，必须原样回显（校验用 typeof==='number'，不能用 truthy 把 0 挡掉）。
+  58: (d, ctx, uuid) => {
+    const v = d ? d.it : undefined;
+    if (typeof v !== 'number') { ctx.ack(58, uuid); return; }
+    ctx.send(58, { it: v }, 0, uuid);
+  },
+  189: (d, ctx, uuid) => {
+    const iv = d ? d.intValue : undefined;
+    const sv = d ? d.strValue : undefined;
+    if (typeof iv !== 'number' || typeof sv !== 'string' || !sv) { ctx.ack(189, uuid); return; }
+    ctx.send(189, { intValue: iv, strValue: sv }, 0, uuid);
+  },
+
+  // C2S_62 / C2S_402 / C2S_498 / C2S_500 / C2S_642 / C2S_748：EventCenter.emit 回退层消费者。
+  // 1.0.482 热更客户端 NetClient.onDealMessage 分发：netFun[n] 存在则走 netFun，
+  // 否则 c.instance.emit(n, e, o, l)（c = EventCenter）；这 6 个号都不在 netFun 121 注册表，
+  // 而是 UI 经 EventProxy.addEvent(S2C_N, cb) 订阅（事件名 = 数字 msgId，与 emit(n,...) 对齐）。
+  // req/resp 四表同名（proto/msgmap.json 与 proto/hot/msgmap.json 对这 6 号完全一致）：
+  //   62 = Id2Msg{str1,str2}、402 / 498 / 748 = IntMsg{it}、500 / 642 = IdMsg{str}。
+  // → 合法请求值原样回显，让真实 UI 流程（继承 / 托管 / 副本领奖 / 礼包 / 战报回放 / 年兽）
+  //   拿到自己发出去的值（500 getGiftRewardById(e.str)、642 huifangId=n.str、748 e.it/100）。
+  // 与 58/189（netFun 层、回调有 0==n&&t 守卫、缺值回空 ack）行为不同：addEvent 层回调
+  // 402 / 500 / 642 / 748 直接解引用 body 字段且无 body 守卫，而 S2C len=0 时空 ack 会让
+  // onDealMessage 的 a=null → o=null → 回调拿到 body=null 触发 TypeError。故缺值路径回
+  // 「零值非空帧」（IntMsg{it:0}=0800、IdMsg{str:''}=0a00、Id2Msg 空=0a001200），与改前
+  // GENERIC_RESP 兜底一致、body 非 null、监听器解引用安全；合法值路径仍原样回显。
+  // 实测 protobufjs encodeResp 对零值对象编码为非空帧（见 docs/hot-s2c-consumers.md）。
+  62: (d, ctx, uuid) => {
+    const a = d ? d.str1 : undefined;
+    const b = d ? d.str2 : undefined;
+    if (typeof a !== 'string' || typeof b !== 'string') { ctx.send(62, { str1: '', str2: '' }, 0, uuid); return; }
+    ctx.send(62, { str1: a, str2: b }, 0, uuid);
+  },
+  402: (d, ctx, uuid) => {
+    const v = d ? d.it : undefined;
+    if (typeof v !== 'number') { ctx.send(402, { it: 0 }, 0, uuid); return; }
+    ctx.send(402, { it: v }, 0, uuid);
+  },
+  498: (d, ctx, uuid) => {
+    const v = d ? d.it : undefined;
+    if (typeof v !== 'number') { ctx.send(498, { it: 0 }, 0, uuid); return; }
+    ctx.send(498, { it: v }, 0, uuid);
+  },
+  748: (d, ctx, uuid) => {
+    const v = d ? d.it : undefined;
+    if (typeof v !== 'number') { ctx.send(748, { it: 0 }, 0, uuid); return; }
+    ctx.send(748, { it: v }, 0, uuid);
+  },
+  500: (d, ctx, uuid) => {
+    const v = d ? d.str : undefined;
+    if (typeof v !== 'string') { ctx.send(500, { str: '' }, 0, uuid); return; }
+    ctx.send(500, { str: v }, 0, uuid);
+  },
+  642: (d, ctx, uuid) => {
+    const v = d ? d.str : undefined;
+    if (typeof v !== 'string') { ctx.send(642, { str: '' }, 0, uuid); return; }
+    ctx.send(642, { str: v }, 0, uuid);
+  },
+
   // C2S_682 IntMsg{it}：坐骑列表（MountManager.initData 每次进游戏都发）
   682: (d, ctx, uuid) => {
     const p = ctx.player;

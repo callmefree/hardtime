@@ -44,6 +44,8 @@ const o = buf.slice(14);          // protobuf 载荷
 - 同名不代表同结构：`IntMsg`/`IdMsg` 被大量复用。
 - 客户端会发一些在 `msgmap` 里**没有 req 类型**的裸消息（如 `C2S_7/23/221/223/233/377/426/696`，载荷为空），按「动作」处理即可。
 
+> **热更包（1.0.482）消息号表**：官方热更 `client-hot/MessageProto.ts` 已扩到 C2S 727 / S2C 1064，隔离产物见 `proto/hot/msgmap.json`，逐条 diff 与新增清单见 `docs/hot-msgmap-diff.md`。旧表是严格子集（无删除、仅新增与 33 条重命名），但热更 `gamepb.proto` 有 562 消息、其中 75 个同名消息字段定义有变化，且 `proto/msgmap.json` 被 33 个文件依赖，故**不覆盖本节旧表**；本仓运行时与进度口径仍以上面的 226/303 为准，切换到热更表前需整体接入并重跑 38 探针。
+
 常用几条：
 
 | 号 | C2S | S2C |
@@ -147,3 +149,11 @@ this.netFun[cn.S2C_24] = (n, t) => { 0 == n && t && w.setPlayerAttr(t) };
 当前实现：吃持续恢复类食物（`ItemRecoveryHpBuff`，如 `I0050001` 硬肉干）→ 挂 `recoveryHpMp` 6 秒（`letfTime=6000`），到时自动推 `type=1` 移除。`tools/probe-buff.mjs` 双向验证通过。
 
 第二条 buff：怪物打玩家时挂 `combatState`（`BuffData.txt` 里「战斗状态」5 秒），`hasBuff()` 去重避免每次挨打都推一帧。`tools/probe-buff.mjs` 现在同时校验 `recoveryHpMp`（吃东西）与 `combatState`（挨打）。
+
+## 天赋三件套：C2S/S2C 同号的坑（2026-11-14）
+
+`190/191/192` 在 `proto/msgmap.json` 里 req 与 resp 都是 `IntMsg{it}` / `IdMsg{str}` / `IntMsg{it}`，即客户端发 C2S 与收 S2C 用同一个号。此前无专属 handler，全靠通用兜底回 `blankResp`：`190/192` 回 `{it:0}`、`191` 回 `{str:''}`，编码后是 2 字节非空帧（`0800` / `0a00`），真会进客户端 `TalentManager.talentUpgrade` → `this.talentGameData[''].lv+=1` TypeError。
+
+修法：`server/src/index.ts` 给 3 个号加专属 handler，`decodeReq` 拿到合法 `it` / 非空 `str` 就原样回显（`ctx.send(191, {str:v}, 0, uuid)`），拿不到（`decodeReq` 返回 `null`，如 `MapManager.enterMap/leaveMap` 发的 `{strValue}/{intValue}` 被 `fromObject` 丢键后载荷 0 字节）只回 `ctx.ack(...)` 空帧，客户端 `t&&` 守卫安全跳过，不误触发天赋逻辑。
+
+`ctx.ack` 只 `ws.send(buildS2C(...,Buffer.alloc(0)))`、不写 traffic log，不影响 coverage 口径。取证 `tools/probe-talent.mjs` 与 `captures/traffic-talent-echo-19100.jsonl`。
