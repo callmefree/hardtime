@@ -72,3 +72,30 @@ sleep 26 && $ADB shell input tap 450 1420     # 进入游戏
 ```
 
 新手引导会吞掉所有点击，`tools/repack.py` 默认给 `GuideManager.showGuideView` 加了 `globalThis.__HT_GUIDE` 开关（默认关闭）；要看引导时用 `bash tools/build.sh install --guide` 之外的方式重建（`repack.py --guide`）。
+
+## 6. 怪物 AI（索敌 + 靠近 + 还手）
+
+服务端每 2 s tick 一次（`startMonsterAI` / `aiStep`）：
+
+- **索敌**：`hypot(玩家格 - 怪格) <= 5`（`AGGRO_RANGE`）才开始行动。
+- **靠近**：够不着就发 `S2C_13 MoveReq{id: 怪id, mapId, points:[{x,y,px,py}]}`，客户端对怪物走 `addWalkPath + doWalk`，一格一跳。
+- **还手**：`dist <= 1.6` 时发 `S2C_111 ReleaseSkillResp`，**施法者是怪**（`id` = 怪 id），`actors[0].id` = 玩家 id：
+  ```js
+  { id: 怪id, skillId: '23001001', source: 0, time: Date.now(), dir: 0,
+    targetId: 玩家id, targetX: 0, targetY: 0,
+    actors: [{ id: 玩家id, curHp: 68, hurt: 4, attackResult: 1, status: 1, death: 0,
+               dispX: 0, dispY: 0, monsterExp: 0 }] }
+  ```
+  客户端 `useSkillResp` 对「自己挨打」有专门分支：扣血、飘红字、`emit(SELF_INJURY)`。
+- `skillId` 必须能在 `SkillData.txt` 里查到，否则客户端直接 `return` 不打伤害。怪物近身普攻用 `23001001`（「近身攻击（怪物近身攻击）」）。
+- 玩家坐标靠 `C2S_13/14 MoveReq.points` 最后一格回写 `ctx.px/py`（客户端权威）。
+
+## 7. 升级
+
+- 经验表不在 519 张配置表里，公式在服务端：`maxExpOf(lv) = floor(50 * lv^1.35)`（`server/src/progress.ts`）。
+- 击杀加 10 经验 → `applyExp` 循环扣减并升级 → 一次 `S2C_11` 把 `net_lv(20000)/net_exp(20006)/net_maxExp(20007)/net_maxHp(18)/net_maxMp(23)` 一起发出去；升级时额外发 `net_currHp(24)/net_currMp(25)` 回满，避免血条显示 `108/120`。
+- 客户端收到 `net_lv` 变化会播升级动画（`MainUI` 里 `spGradeAnim` 移到 `TipsLayer`）。左上角等级文字仍显示旧值，待查（可能走另一条消息）。
+
+## 8. 编码失败的兜底
+
+任何 `S2C` 编码错误（比如把 int 字段写成 string）以前会 `throw` 把整个 node 进程带走，客户端看到「网络连接已断开」。现在 `ctx.send` 里 catch 住、打 `!! encode S2C_x failed` 就跳过这一帧，AI 定时器也有 try/catch。
