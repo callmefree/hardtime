@@ -103,3 +103,17 @@ const o = buf.slice(14);          // protobuf 载荷
 - 日志只打每个 id 第一次（`genericLogged`）。
 - **黑名单 `GENERIC_SKIP = {356, 377, 401, 621, 696, 734}`**：这些响应体是「嵌套单体」（如 377 联系人 `LianxiRen`、401/621/734 的 `list`），客户端 handler 直接解引用嵌套对象，空包会抛 `Cannot read properties of null`。实测这些必须走静默或等真正实现。
 - 进图实测：自动应答 20 个 id（151/188/221/223/233/404/424/426/461/494/495/631/652/682/684/721/731/736/743/746），logcat `[PAT]dispatch` 计数 0。
+
+## 通用兜底的空载荷陷阱（2026-11-14 修）
+
+`blankResp(msgId)` 生成的全零包**编码后可能是 0 字节**（当响应体只有 `repeated` 字段时，空数组不占字节）。
+而客户端 `SocketManager.onMessage` 用 `s=getInt32(0)` 判断「有无载荷」，`s<=0` 时把载荷置空，handler 收到的就是 `null`：
+
+```
+[PAT]dispatch 326 code 0 Cannot read properties of null (reading 'list')
+```
+
+修法：通用兜底发出去之前先试编码，`length === 0` 就**整帧不发**，并打 `generic skip(empty) C2S_x -> S2C_x <Type>`（每个 id 只记一次）。
+
+当前会被跳过的一批（进图即触发）：`494 ZunxiangInfo`、`721 TeamFuBenStatus`、`221/223 SCInfoList`、`188 QuickMoveResp`、`326 QinJiaoInfo`。
+加了这个 guard 后，进图 + 打开副本大厅的 `[PAT]dispatch` 计数为 **0**。

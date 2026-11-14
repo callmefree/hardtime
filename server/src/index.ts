@@ -1090,6 +1090,19 @@ wss.on('connection', (ws, req) => {
       if (!rt) return;
       const blank = blankResp(f.msgId);
       if (!blank) return;
+      // 全零包编码后可能是 0 字节（例如只有 repeated 字段的消息）——客户端会把空载荷
+      // 当成 null，handler 里 `t.list` 之类直接抛异常（S2C_326 QinJiaoInfo 就是这么炸的）。
+      try {
+        if (encodeResp(f.msgId, blank).length === 0) {
+          if (!genericLogged.has(f.msgId)) {
+            genericLogged.add(f.msgId);
+            ctx.log(`generic skip(empty) C2S_${f.msgId} -> S2C_${f.msgId} ${rt}`);
+          }
+          return;
+        }
+      } catch {
+        return;
+      }
       if (!genericLogged.has(f.msgId)) {
         genericLogged.add(f.msgId);
         ctx.log(`generic resp C2S_${f.msgId} -> S2C_${f.msgId} ${rt}`);

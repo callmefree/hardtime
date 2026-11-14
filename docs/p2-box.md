@@ -45,3 +45,9 @@
 - `SystemOpenData.txt` 里 `so_baoku` 宝库：`openType 1`、`open F_PlayerLv`、`openPars 10`、`desc1 当角色到达10级开启`、**`cmd = show,BaoKu`**。
 - 也就是说宝库入口是**等级 10 解锁后由系统开启表动态生成的按钮**（不是固定 prefab 按钮），这解释了为什么在 5 级时全场景搜不到入口。
 - 已把角色改到 10 级重登验证：主界面右侧多出「福利 / 推荐挂机 / 托管挂机」等按钮，但**宝库按钮仍未出现**，需要继续确认 `show,BaoKu` 这个 cmd 的渲染容器（可能在「福利」或「系统」面板里的图标网格）。
+
+## 副本大厅与「查看奖励」（2026-11-14）
+底部左起第 1 个图标（≈(73,1520)）打开的是 **副本大厅 `FubenMeetingView`**（`MainBottom.viewArr[0]`，`sysOpenIds[0]='so_fuben'`）：
+- 子页签 `固本 / 副本 / 捆合石`，列表按等级排：狱火裂隙(10级)、蛇沼虫窟、无光矿坑、黑月城堡、切尔诺瑞根，每行 `推荐能力 +NNN`、`免费进入`。
+- 每行的宝箱图标「查看奖励」展开的是**该副本的 Boss 掉落预览**（萨尔兰/玛尔尼/堕落者玛拉卡尔/召唤者拉格玛 各带「查看」），不是宝库。
+- 结论：`so_baoku`（`cmd show,BaoKu`）对应的 `BaoKuDlg` 仍未在任何可达 UI 里出现；`SysOpenManager.getDatasByAreaidAndRowId()` 说明解锁项是按 `areaid/rowid` 塞进某个图标网格的，下一步要找那张网格配置。
