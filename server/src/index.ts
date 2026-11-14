@@ -15,6 +15,7 @@ import { getMonster, rollAttack } from './monsters.ts';
 import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './tasks.ts';
 import { blankCardsj } from './cang.ts';
 import { ensureFriends, friendPayload, makeFriend } from './social.ts';
+import { loadBossPoints } from './boss.ts';
 import { cardsPayload, getCard, lvCostOf } from './cards.ts';
 import { loadFundData } from './fund.ts';
 import { springGifts, passRows } from './springgift.ts';
@@ -290,6 +291,52 @@ const handlers: Record<number, Handler> = {
       }],
     }, 0, uuid);
   },
+
+  // ---- 收尾：最后几条「客户端会发」的消息 ----
+  // 401 稀有 Boss 面板 BossPanelResp{list:Int3StrMsg{intValue=状态(0 存活),intValue2=刷新秒,intValue3=次数,strValue=点位 id}}
+  401: (_d, ctx, uuid) => {
+    const list = loadBossPoints().map((b) => ({ strValue: b.id, intValue: 0, intValue2: 0, intValue3: 1 }));
+    ctx.send(401, { list }, 0, uuid);
+    ctx.log(`BOSS PANEL n=${list.length}`);
+  },
+  // 721 组队副本状态 TeamFuBenStatus{teamFubenlist:Int4StrMsg}（strValue=副本 id）
+  721: (_d, ctx, uuid) => {
+    const list = fubenIds().map((id) => ({ strValue: id }));
+    ctx.send(721, { teamFubenlist: list }, 0, uuid);
+  },
+  // 696 幻化 HuanHuaResp：没有真实幻化数据，用一条空的 rewardState 保证帧非空（避免 0 字节被当 null）
+  696: (_d, ctx, uuid) => ctx.send(696, { huanHua: [], lockNum: 0, rewardState: [{}], huanHuaSuit: [], gatherState: [] }, 0, uuid),
+  // 188 快捷技能 QuickMoveResp{skillQuick:[{index,skillId}]}
+  188: (_d, ctx, uuid) => ctx.send(188, { skillQuick: [{ index: 0, skillId: '10004' }] }, 0, uuid),
+  // 326 亲交/秘境信息 QinJiaoInfo{list:QinJiao{mapId,isFree,isSatisfy,count}} —— 每个副本一条
+  326: (_d, ctx, uuid) => {
+    const list = fubenIds().map((mapId) => ({ mapId, isFree: 1, isSatisfy: 1, count: 0 }));
+    ctx.send(326, { list }, 0, uuid);
+  },
+  // 321 副本 Boss 信息 CopyMapMonster{bossInfo:MonsterMsg[],leftime,boxCount}
+  // 用当前地图的怪实例代替 Boss；没有怪时不发（客户端读 bossInfo[0].tId 会崩）
+  321: (d, ctx, uuid) => {
+    const mapId = String(d?.str ?? ctx.player?.mapId ?? '');
+    let list = [...ctx.monsters.values()].filter((m) => !m.dead).map(monsterMsg);
+    if (!list.length) {
+      // 客户端进副本后立刻要 321，但刷怪是 1.5 s 后才做 → 没实例时按刷怪表临时造一份
+      const pts = SPAWNS[mapId] ?? [];
+      list = pts.map((s, i) => {
+        const def = getMonster(s.tId);
+        return monsterMsg({
+          id: `${s.tId}-p${i}`, tId: s.tId, lv: def?.lv ?? 1,
+          hp: def?.maxHp ?? 30, maxHp: def?.maxHp ?? 30, x: s.x, y: s.y, dead: false,
+        } as MonsterState);
+      });
+    }
+    if (!list.length) { ctx.log(`321 skip: ${mapId} 没有刷怪配置`); return; }
+    ctx.send(321, { bossInfo: list, leftime: '600', boxCount: 1 }, 0, uuid);
+    ctx.log(`COPY MAP MONSTER ${mapId} n=${list.length}`);
+  },
+  // 7 / 23 / 182：没有配对响应类型，仅记录（客户端发了不等回包）
+  7: (_d, ctx) => ctx.log('C2S_7 (无响应类型)'),
+  23: (_d, ctx) => ctx.log('C2S_23 (无响应类型)'),
+  182: (d, ctx) => ctx.log(`C2S_182 ${JSON.stringify(d ?? {})}`),
 
   // ---- 社交：好友（client-js/SocialManager.ts）----
   // 377 好友列表 HaoYouListResp{blacklist,friendlist,LianxiRen}
@@ -2386,6 +2433,16 @@ wss.on('connection', (ws, req) => {
  * 结算走 `S2C_202 LootAllocationList`：客户端 `FubenManager` 收到后
  * `items.length>0` 就弹「恭喜获得」面板，否则弹 `FubenNotRewardDlg`/`FubenRewardDlg`。
  */
+/** 本地已配置的副本 id 列表（server/data/fuben.json 的键） */
+function fubenIds(): string[] {
+  try {
+    const raw = JSON.parse(readFileSync(new URL('../data/fuben.json', import.meta.url).pathname, 'utf8'));
+    return Object.keys(raw ?? {});
+  } catch {
+    return [];
+  }
+}
+
 function fubenRewards(mapId: string): { exp: number; money: number; rewards: { tId: string; count: number }[] } {
   try {
     const raw = JSON.parse(readFileSync(new URL('../data/fuben.json', import.meta.url).pathname, 'utf8'));
