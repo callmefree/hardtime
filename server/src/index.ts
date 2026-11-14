@@ -11,6 +11,7 @@ import { getEquip, isEquipId } from './equips.ts';
 import { getMonster, rollAttack } from './monsters.ts';
 import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './tasks.ts';
 import { blankCardsj } from './cang.ts';
+import { getItem, healOf, buffHealOf } from './items.ts';
 
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
@@ -328,6 +329,54 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.send(55, { uuid: [] }, 0, uuid);
     if (addList.length) ctx.send(10, { addList, delList: [], uptList: [], operate: 1 }, 0, 0);
+  },
+
+  // C2S_6 UseItemReq{tid, count, uuid, indexNum}：使用道具（无配对响应，
+  // 结果靠 S2C_10 改数量 + S2C_11 改属性回流）。
+  6: (d, ctx) => {
+    const p = ctx.player;
+    if (!p) return;
+    const tid = String(d?.tid ?? '');
+    const want = Math.max(1, Number(d?.count ?? 1));
+    const uuid = String(d?.uuid ?? '');
+    const it = p.items.find((x) => (uuid ? x.uuid === uuid : x.tempId === tid));
+    if (!it) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    const def = getItem(it.tempId);
+    if (!def) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    if (def.needLv > p.lv) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    const n = Math.min(want, it.count);
+    it.count -= n;
+    const slot = p.items.filter((x) => (x.bag ?? 0) === 0).indexOf(it);
+    const removed = it.count <= 0;
+    if (removed) p.items = p.items.filter((x) => x !== it);
+
+    // 效果：治疗药水立即回血，食物按持续时间折算成即时回血（暂不实现 buff 条）
+    const heal = healOf(def) + buffHealOf(def);
+    if (heal > 0) {
+      ctx.hp = Math.min(ctx.maxHp, ctx.hp + heal);
+      p.hp = ctx.hp;
+    }
+    world.save();
+    ctx.log(`ITEM USE ${it.tempId} ${def.name} x${n} heal=${heal} hp=${ctx.hp}/${ctx.maxHp}`);
+
+    if (heal > 0) {
+      const r = applyExp(p, 0);
+      ctx.send(11, { id: p.id, attrs: [
+        ...attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p) }),
+        { key: ATT.currHp, value: String(ctx.hp) },
+        { key: ATT.currMp, value: String(ctx.mp) },
+      ] }, 0, 0);
+    }
+    ctx.send(10, {
+      addList: [],
+      delList: removed
+        ? [{ uuid: it.uuid, tempId: it.tempId, count: 1, currIndexX: 0, currIndexY: slot }]
+        : [],
+      uptList: removed
+        ? []
+        : [{ uuid: it.uuid, tempId: it.tempId, count: it.count, currIndexX: 0, currIndexY: slot, tarIndexX: 0, tarIndexY: slot, isBind: 0 }],
+      operate: 1,
+    }, 0, 0);
   },
 
   // C2S_13/14 MoveReq：客户端权威移动，这里只记录坐标给怪物 AI 用
