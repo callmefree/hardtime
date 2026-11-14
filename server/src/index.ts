@@ -12,6 +12,12 @@ import { getMonster, rollAttack } from './monsters.ts';
 import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './tasks.ts';
 import { blankCardsj } from './cang.ts';
 
+const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
+const genericLogged = new Set<number>();
+// 部分响应体是「嵌套单体」而不是数组/标量（如 377 联系人、696 幻化），
+// 客户端 handler 直接解引用 nested 对象，blank 版会抛 TypeError → 这些 id 不自动应答。
+const GENERIC_SKIP = new Set([356, 377, 401, 621, 696, 734]);
+
 const PORT = Number(process.env.PORT ?? 9100);
 const ROOT = '/workspace/hardtime';
 const LOGFILE = process.env.TRAFFIC_LOG ?? join(ROOT, 'captures', `traffic-${Date.now()}.jsonl`);
@@ -804,7 +810,23 @@ wss.on('connection', (ws, req) => {
     }
 
     const h = handlers[f.msgId];
-    if (!h) return ctx.log(`no handler for C2S_${f.msgId}`);
+    if (!h) {
+      ctx.log(`no handler for C2S_${f.msgId} ${reqName(f.msgId) ?? '??'}`);
+      // 通用兜底（P2 铺开用）：只要该请求在 msgmap 里有配对响应，就用反射生成一份
+      // 「全零/空数组」的合法包回过去，uuid 原样回显。比静默不回好得多——大量
+      // sendMsgCallBack 的请求在等回调，没回调会让对应 UI 一直转圈/不刷新。
+      if (!GENERIC_RESP || GENERIC_SKIP.has(f.msgId)) return;
+      const rt = respName(f.msgId);
+      if (!rt) return;
+      const blank = blankResp(f.msgId);
+      if (!blank) return;
+      if (!genericLogged.has(f.msgId)) {
+        genericLogged.add(f.msgId);
+        ctx.log(`generic resp C2S_${f.msgId} -> S2C_${f.msgId} ${rt}`);
+      }
+      ctx.send(f.msgId, blank, 0, f.uuid);
+      return;
+    }
     try {
       h(data, ctx, f.uuid);
     } catch (e) {

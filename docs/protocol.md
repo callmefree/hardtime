@@ -91,3 +91,15 @@ const o = buf.slice(14);          // protobuf 载荷
 `net_id=0`、`net_maxHp=18`、`net_maxMp=23`、`net_currHp=24`、`net_currMp=25`、`net_speed=32`、`net_lv=20000`、`net_exp=20006`、`net_maxExp=20007`、`net_money=10001`、`net_gold=10003`、`net_zhanli=20024`、`net_x=5001`、`net_y=5002`、`net_dir=5003`、`net_template_id=5005`、`net_name=5013`、`net_dead=5011`、`net_title=5012`。
 
 服务端目前只发了 `lv / exp / maxExp / maxHp / maxMp / currHp / currMp / speed / name` 与 `money / gold` 货币段。
+
+
+## 通用兜底应答（P2 铺开阶段）
+
+`server/src/index.ts` 的分发器末尾：若某个 `C2S_x` 没有专属 handler，**但 `msgmap` 里存在同名响应**，就用 `blankResp(x)`（反射生成的全零/空数组合法包）回一帧，uuid 原样回显，日志 `generic resp C2S_x -> S2C_x <Type>`。
+
+理由：客户端大量请求走 `sendMsgCallBack`，等不到回调就一直转圈/不刷新。空包至少让回调走完。
+
+- 开关：环境变量 `GENERIC_RESP=0` 关闭。
+- 日志只打每个 id 第一次（`genericLogged`）。
+- **黑名单 `GENERIC_SKIP = {356, 377, 401, 621, 696, 734}`**：这些响应体是「嵌套单体」（如 377 联系人 `LianxiRen`、401/621/734 的 `list`），客户端 handler 直接解引用嵌套对象，空包会抛 `Cannot read properties of null`。实测这些必须走静默或等真正实现。
+- 进图实测：自动应答 20 个 id（151/188/221/223/233/404/424/426/461/494/495/631/652/682/684/721/731/736/743/746），logcat `[PAT]dispatch` 计数 0。
