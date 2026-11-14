@@ -169,6 +169,59 @@ function consumeItems(p: PlayerRecord, need: Array<{ tempId: string; count: numb
 }
 
 const handlers: Record<number, Handler> = {
+  // ---- 春节活动余项：743 NewYearInfo / 746 NianShouInfo（客户端登录即发，无请求体）----
+  743: (d, ctx, uuid) => {
+    ctx.send(743, {
+      huodongdata: [{ intValue: 1, strValue: 'newyear' }],
+      ydcount: 0,
+      ydAllcount: 0,
+    }, 0, uuid);
+  },
+  746: (d, ctx, uuid) => {
+    ctx.send(746, {
+      ranklist: { arenaRankPlayer: [], myRank: 0, myScore: 0 },
+      myRank: 0,
+      timeType: 0,
+      time: 0,
+      nianshouHp: 100,
+      donate: 0,
+      enterCount: 0,
+    }, 0, uuid);
+  },
+  // ---- 名人堂 621 MingRenTangRes（单机：只有自己一条记录）----
+  621: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(621, { list: [] }, 0, uuid);
+    const pm = {
+      lv: p.lv, race: p.race, vocation: p.vocation, sex: p.sex, id: p.id, name: p.name,
+      zhanli: 1000 + p.lv * 20, serverId: '1', group: '',
+    };
+    ctx.send(621, {
+      list: [{
+        time: Math.floor(Date.now() / 1000),
+        id: p.id,
+        playerInfo: [{ playerMsg: pm, attrs: [], equipList: [], skillList: [], cpEquipList: [], currEquipUse: 0, masterName: '' }],
+        state: 1,
+        leaderId: p.id,
+      }],
+    }, 0, uuid);
+  },
+  // ---- 竞技场排名 631 ArenaRankInfo（单机：自己 + 两名机器人陪跑）----
+  631: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const me = p
+      ? { id: p.id, name: p.name, lv: p.lv, fight: 1000 + p.lv * 20, score: 1200, isRobot: 0, rank: 1, vocation: p.vocation, serverId: '1', playerInfo: {} }
+      : null;
+    const robots = [
+      { id: 'rb-1', name: '见习骑士', lv: 6, fight: 900, score: 1100, isRobot: 1, rank: 2, vocation: 1, serverId: '1', playerInfo: {} },
+      { id: 'rb-2', name: '流浪法师', lv: 4, fight: 700, score: 1000, isRobot: 1, rank: 3, vocation: 3, serverId: '1', playerInfo: {} },
+    ];
+    ctx.send(631, {
+      arenaRankPlayer: me ? [me, ...robots] : robots,
+      myRank: me ? 1 : 0,
+      myScore: me ? 1200 : 0,
+    }, 0, uuid);
+  },
   // C2S_1 LoginAuthReq -> S2C_1 LoginAuthRes {openTime, serverTime, players[]}
   1: (d, ctx, uuid) => {
     const accountId = String(d?.accId ?? '');
