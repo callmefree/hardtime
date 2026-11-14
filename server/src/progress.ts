@@ -1,0 +1,65 @@
+/** 等级与成长曲线。
+ *
+ * 客户端只管展示：`net_lv / net_exp / net_maxExp / net_maxHp / net_maxMp`
+ * 都是服务端发的属性，所以升级完全由这里决定。官方服的经验表没有出现在
+ * 519 张配置表里（只有强化、坐骑、声望这些子系统的 lv 表），说明是服务端
+ * 内置公式，这里按手感自拟一条。
+ */
+import type { PlayerRecord } from './store.ts';
+
+/** 升到下一级需要的经验。 */
+export function maxExpOf(lv: number): number {
+  return Math.floor(50 * Math.pow(lv, 1.35));
+}
+
+/** 由等级推导基础属性（暂时线性，等拿到真实公式再换）。 */
+export function statsOf(lv: number) {
+  return {
+    maxHp: 100 + (lv - 1) * 20,
+    maxMp: 50 + (lv - 1) * 10,
+    attack: 10 + (lv - 1) * 3,
+    defense: 2 + (lv - 1),
+  };
+}
+
+export interface ExpResult {
+  leveled: boolean;
+  lv: number;
+  exp: number;
+  maxExp: number;
+  maxHp: number;
+  maxMp: number;
+}
+
+/** 加经验并处理连续升级。返回升级后的状态，调用方负责发属性变更。 */
+export function applyExp(p: PlayerRecord, gain: number): ExpResult {
+  p.exp += gain;
+  let leveled = false;
+  let guard = 0;
+  while (p.exp >= maxExpOf(p.lv) && guard++ < 200) {
+    p.exp -= maxExpOf(p.lv);
+    p.lv += 1;
+    leveled = true;
+  }
+  const s = statsOf(p.lv);
+  return { leveled, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp: s.maxHp, maxMp: s.maxMp };
+}
+
+/** 组装一条属性变更用的 Pmap 列表。 */
+export function attrsOf(r: ExpResult, extra: { hp?: number; mp?: number; money?: number; gold?: number } = {}) {
+  const a = [
+    { key: 20000, value: String(r.lv) },            // net_lv
+    { key: 20006, value: String(r.exp) },           // net_exp
+    { key: 20007, value: String(r.maxExp) },        // net_maxExp
+    { key: 18, value: String(r.maxHp) },            // net_maxHp
+    { key: 23, value: String(r.maxMp) },            // net_maxMp
+  ];
+  if (r.leveled) {
+    // 升级回满血蓝，否则血条上限涨了但当前值没动，HUD 会显示 100/120 这种
+    a.push({ key: 24, value: String(r.maxHp) } as never); // net_currHp
+    a.push({ key: 25, value: String(r.maxMp) } as never); // net_currMp
+  }
+  if (extra.money != null) a.push({ key: 10001, value: String(extra.money) } as never);
+  if (extra.gold != null) a.push({ key: 10003, value: String(extra.gold) } as never);
+  return a;
+}

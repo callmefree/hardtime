@@ -1,0 +1,8 @@
+node_modules/
+input/
+client-js/
+build/*.apk
+build/signed/
+captures/*.jsonl
+docs/.tmp/
+server/data/

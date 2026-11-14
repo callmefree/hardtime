@@ -1,0 +1,85 @@
+// Persistent world state for the local (single-player) server.
+// Everything lives in one JSON file so a save is atomic and inspectable.
+import { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+export interface PlayerRecord {
+  id: string;
+  accountId: string;
+  name: string;
+  race: number;
+  vocation: number;
+  sex: number;
+  lv: number;
+  exp: number;
+  mapId: string;
+  mapX: number;
+  mapY: number;
+  money: number;
+  gold: number;
+  createdAt: number;
+  items: ItemRecord[];
+}
+
+/** One stack in a bag. uuid is stable per stack so the client can track it. */
+export interface ItemRecord {
+  uuid: string;
+  tempId: string;
+  count: number;
+}
+
+interface WorldFile {
+  version: number;
+  players: PlayerRecord[];
+}
+
+export class World {
+  private file: string;
+  private data: WorldFile;
+
+  constructor(file: string) {
+    this.file = file;
+    mkdirSync(dirname(file), { recursive: true });
+    this.data = existsSync(file)
+      ? JSON.parse(readFileSync(file, 'utf8')) as WorldFile
+      : { version: 1, players: [] };
+  }
+
+  listByAccount(accountId: string): PlayerRecord[] {
+    return this.data.players.filter((p) => p.accountId === accountId);
+  }
+
+  byId(id: string): PlayerRecord | undefined {
+    return this.data.players.find((p) => p.id === id);
+  }
+
+  create(input: Omit<PlayerRecord, 'id' | 'createdAt' | 'lv' | 'exp' | 'mapId' | 'mapX' | 'mapY' | 'money' | 'gold' | 'items'>): PlayerRecord {
+    const p: PlayerRecord = {
+      ...input,
+      id: `p${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`,
+      lv: 1,
+      exp: 0,
+      mapId: 'm1001',
+      mapX: 50,
+      mapY: 29,
+      money: 0,
+      gold: 0,
+      createdAt: Date.now(),
+      // 起始背包内容：食物 + 药水，够验证背包/使用流程
+      items: [
+        { uuid: 'it-1', tempId: 'I0050001', count: 5 },
+        { uuid: 'it-2', tempId: 'I0060001', count: 3 },
+        { uuid: 'it-3', tempId: 'I0020133', count: 1 },
+      ],
+    };
+    this.data.players.push(p);
+    this.save();
+    return p;
+  }
+
+  save(): void {
+    const tmp = `${this.file}.tmp`;
+    writeFileSync(tmp, JSON.stringify(this.data, null, 2));
+    renameSync(tmp, this.file);
+  }
+}

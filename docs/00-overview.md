@@ -1,0 +1,75 @@
+# 英雄冒险团（com.yxmxt.hardtime.tt）本地化工程总览
+
+目标：① P1 单机闭环（自建服务端 + 本地存档）② P2 完整前后端还原。
+本文只讲**怎么跑起来**与**目录职责**，协议细节见 [protocol.md](protocol.md)，登录链路见 [p1-login-flow.md](p1-login-flow.md)。
+
+## 1. 目录
+
+| 路径 | 作用 |
+| --- | --- |
+| `input/` | 原始素材：`yxmxt-base.apk`（官方包）、`script-index.js`（从 APK 抠出的 3.3 MB 脚本） |
+| `client-js/` | `script-index.js` 拆出的 591 个具名模块（可读源码，成员名与中文日志都在） |
+| `proto/` | `gamepb.proto`（237 消息反生成）、`schema.json`、`msgmap.json`（C2S 226 / S2C 303） |
+| `server/` | Node 24 原生 TS 服务端（`server/src/*.ts`、存档 `server/data/world.json`） |
+| `tools/` | 拆包、协议反生成与校验、APK 重打包、签名、重启脚本 |
+| `build/` | 重打包产物与 keystore（不入库） |
+| `captures/` | 每次连接的全量帧记录 `traffic-<ts>.jsonl` |
+
+## 2. 一次性准备
+
+```bash
+cd /workspace/hardtime
+npm i                       # protobufjs 7.6.6 + ws
+python3 tools/extract_modules.py     # input/script-index.js -> client-js/（已生成可跳过）
+node tools/gen_proto.mjs            # -> proto/gamepb.proto + proto/schema.json
+node tools/verify_proto.mjs         # 237/237 字节一致性自检
+```
+
+`verify_proto.mjs` 是协议正确性的守门人：拿反生成的 .proto 与客户端自带的静态类对同一份样例编码做逐字节比对。
+
+## 3. 运行服务端
+
+```bash
+bash tools/restart-server.sh        # pidfile /workspace/.tmp/server.pid，日志 /workspace/.tmp/server.log
+tail -f /workspace/.tmp/server.log  # 每帧 both 方向都打印 msgId + 解码后的 JSON
+```
+
+监听 `0.0.0.0:9100`。容器在 bridge 网络（`172.27.0.2`），设备在 LAN 上无法直连，因此宿主 fn36 上常驻一个 TCP 中继：
+
+```bash
+# 宿主 /tmp/relay9100.py：LISTEN 0.0.0.0:9100 -> 172.27.0.2:9100
+setsid nohup python3 /tmp/relay9100.py > /tmp/relay9100.log 2>&1 &
+```
+
+容器 IP 变化后要改中继目标。设备侧连的是 `192.168.1.36:9100`。
+
+## 4. 打补丁客户端
+
+```bash
+bash tools/build.sh install          # repack -> uber-apk-signer -> adb install -r -> 启动
+IP=192.168.1.36:9100 CDN=<配置 CDN> RES_CDN=<资源 CDN> bash tools/build.sh install
+```
+
+签名指纹与官方包不同，首次必须 `adb uninstall com.yxmxt.hardtime.tt` 再装；之后 `install -r` 可以覆盖（数据保留）。
+
+补丁内容见 [p1-login-flow.md](p1-login-flow.md#客户端补丁)，共 5 处：绕过 SDK 登录、锁定服务器地址、自动进游戏、异常堆栈探针、CDN 双基址。
+
+## 5. 调试循环
+
+```bash
+ADB=/home/dsh/.dsh/plugins/rea-bundle/vendor/platform-tools/adb
+$ADB logcat -c && $ADB shell input tap 450 1420       # 选角界面的「进入游戏」
+$ADB logcat -d | grep -E "PAT\]|Cocos"
+$ADB exec-out screencap -p > /workspace/.tmp/shots/x.png
+```
+
+- 客户端 JS 日志 tag 统一是 `D Cocos   : HH:MM:SS [DEBUG]: JS: ...`。
+- 只要消息处理抛异常，补丁会打 `[PAT]dispatch <msgId> code <code> <message>` + `[PAT]stack`，**这是定位客户端崩溃的唯一可靠手段**（Cocos 原生默认只打模块源码不打印消息）。
+- 服务端重启会踢掉客户端，客户端弹「网络连接已断开」，需要 force-stop 后重开并重新点「进入游戏」。
+
+## 6. 已知坑
+
+- `pkill -f <pattern>` / `awk /pattern/` 会匹配到执行它的 shell 自己（命令行里含同一字符串）→ 自杀。用 pidfile 或 `ps -eo pid,args | awk '$2=="node" && $3=="server/src/index.ts"'`。
+- node 进程的 comm 显示为 `MainThread`，`pgrep -x node` 抓不到。
+- 改完 `repack.py` 后先 `python3 -c` 从产物 apk 里抠出 index.js 跑 `node --check`，否则语法错误只会表现为黑屏 + `Unable to instantiate virtual:///prerequisite-imports/script`。
+- 容器 `/home/dsh` 在 overlay（99G，余量小），工程必须留在 `/workspace/hardtime`。

@@ -1,0 +1,20 @@
+{
+  "name": "hardtime-local",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "start": "node server/src/index.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "protobufjs": "^7.6.6",
+    "ws": "^8.23.0"
+  }
+}

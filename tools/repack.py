@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Repack the APK with a patched assets/assets/script/index.js.
+
+Usage: repack.py <in.apk> <out.apk> [--ip 192.168.1.36:9100] [--cdn URL] [--res-cdn URL]
+
+Config data and runtime assets live on two different hosts, so the downloader's
+two base URLs are patched separately (--cdn = config, --res-cdn = assets).
+
+Patch: inside PlatformManager.initNative(), force local-test mode and pin the
+game server address, so the native client skips SDK login + server list and
+dials our own server directly.
+"""
+import sys, zipfile, shutil, os
+
+TARGET = "assets/assets/script/index.js"
+ANCHOR = b"static initNative(){"
+MARK = b'console.log("[PATCH] localtest->",v.ip),'
+# NativeLogin.onLoad(): skip SDK init/login entirely and jump to the loginTest scene
+SDK_ANCHOR = b"C.init()&&this.initView()"
+SDK_REPL = b"this.initView(),_.enterScene(p.loginTest)"
+# LoginTest.onLoad(): auto-fill the account and enter the game without UI input
+LT_ANCHOR = b"onLoad(){S.initNative(),f.init(),"
+# SocketManager.onMessage(): wrap the dispatch so handler exceptions print a stack
+DISPATCH_ANCHOR = b"l._dealFunCallBack&&l._dealFunCallBack.call(l._dealFunThis,c,i,a,u,n)"
+DISPATCH_REPL = (
+    b'(function(){var _f=l._dealFunCallBack;try{_f&&_f.call(l._dealFunThis,c,i,a,u,n)}'
+    b'catch(err){console.error("[PAT]dispatch",c,"code",a,err&&err.message),'
+    b'(err&&err.stack)&&console.error("[PAT]stack",err.stack)}})()'
+)
+LT_REPL = (
+    b'onLoad(){S.initNative(),f.init(),setTimeout(()=>{'
+    b'this.txtAccount.string=this.txtAccount.string||"' + b"test1" + b'",'
+    b'console.log("[PATCH] auto-enter",this.txtAccount.string),this.onEnterGame(null)},1200),'
+)
+
+
+# DownLoadManager.init(): split the config base from the resource base. The two
+# live on different hosts (config on cdn.highgame.com.cn, assets on bsy2).
+SPLIT_ANCHOR = (b'static init(){let t=o.getCdnUrl();this.configDownUrl=t+"remote_data/",'
+                b'this.resDownUrl=t+"remote_res/"')
+
+
+# GuideManager.showGuideView(): the newbie guide overlay swallows every touch.
+# Off by default so automated play-throughs are possible; --guide keeps it.
+GUIDE_ANCHOR = b"showGuideView(e,t=!0){const i=c.getData(v.GuideData2,e);"
+
+
+def patch_js(data: bytes, ip: str, cdn: str, res_cdn: str, guide: bool = False) -> bytes:
+    if data.count(ANCHOR) != 1:
+        raise SystemExit(f"initNative anchor count = {data.count(ANCHOR)} (expected 1)")
+    inject = (
+        ANCHOR
+        + b'v._isLocalTest=!0,v.isMobileGame=!0,v.ip="' + ip.encode() + b'",'
+        + b'v.cdnUrl="' + cdn.encode() + b'",'
+        + MARK
+    )
+    out = data.replace(ANCHOR, inject, 1)
+    if out.count(SDK_ANCHOR) != 1:
+        raise SystemExit(f"NativeLogin anchor count = {out.count(SDK_ANCHOR)} (expected 1)")
+    out = out.replace(SDK_ANCHOR, SDK_REPL, 1)
+    if out.count(LT_ANCHOR) != 1:
+        raise SystemExit(f"LoginTest anchor count = {out.count(LT_ANCHOR)} (expected 1)")
+    out = out.replace(LT_ANCHOR, LT_REPL, 1)
+    if out.count(DISPATCH_ANCHOR) != 1:
+        raise SystemExit(f"dispatch anchor count = {out.count(DISPATCH_ANCHOR)} (expected 1)")
+    out = out.replace(DISPATCH_ANCHOR, DISPATCH_REPL, 1)
+    if out.count(SPLIT_ANCHOR) != 1:
+        raise SystemExit(f"split anchor count = {out.count(SPLIT_ANCHOR)} (expected 1)")
+    split_repl = (b'static init(){let t=o.getCdnUrl(),_rb="' + res_cdn.encode() + b'";'
+                  b'this.configDownUrl=t+"remote_data/",this.resDownUrl=_rb+"remote_res/"')
+    out = out.replace(SPLIT_ANCHOR, split_repl, 1)
+    if not guide:
+        if out.count(GUIDE_ANCHOR) != 1:
+            raise SystemExit(f"guide anchor count = {out.count(GUIDE_ANCHOR)} (expected 1)")
+        out = out.replace(
+            GUIDE_ANCHOR,
+            b"showGuideView(e,t=!0){if(!globalThis.__HT_GUIDE)return;const i=c.getData(v.GuideData2,e);",
+            1,
+        )
+    print(f"[repack] index.js {len(data)} -> {len(out)} bytes (+{len(out)-len(data)})")
+    return out
+
+
+def main():
+    src, dst = sys.argv[1], sys.argv[2]
+    ip = "192.168.1.36:9100"
+    if "--ip" in sys.argv:
+        ip = sys.argv[sys.argv.index("--ip") + 1]
+    cdn = "https://cdn.highgame.com.cn/azeroth_res/"
+    if "--cdn" in sys.argv:
+        cdn = sys.argv[sys.argv.index("--cdn") + 1]
+    res_cdn = "https://bsy2.highgame.com.cn/azeroth_res/"
+    if "--res-cdn" in sys.argv:
+        res_cdn = sys.argv[sys.argv.index("--res-cdn") + 1]
+    guide = "--guide" in sys.argv
+
+    tmp = dst + ".part"
+    if os.path.exists(tmp):
+        os.unlink(tmp)
+    replaced = False
+    with zipfile.ZipFile(src) as zin, zipfile.ZipFile(tmp, "w") as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename == TARGET:
+                data = patch_js(data, ip, cdn, res_cdn, guide)
+                replaced = True
+                # keep original compression settings
+            zi = zipfile.ZipInfo(item.filename, date_time=item.date_time)
+            zi.compress_type = item.compress_type
+            zi.external_attr = item.external_attr
+            zi.internal_attr = item.internal_attr
+            zi.create_system = item.create_system
+            zout.writestr(zi, data)
+    if not replaced:
+        raise SystemExit(f"{TARGET} not found in {src}")
+    shutil.move(tmp, dst)
+    print(f"[repack] wrote {dst} ({os.path.getsize(dst)} bytes)")
+
+
+if __name__ == "__main__":
+    main()

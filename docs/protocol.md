@@ -1,0 +1,93 @@
+# 协议层：帧格式、消息号表、编解码
+
+所有结论都来自 `client-js/` 的原文（`SocketManager.ts` / `NetClient.ts` / `MessageProto.ts` / `gamepb`），并与真机抓包互相印证。
+
+## 1. 传输
+
+WebSocket 二进制帧，payload 结构随方向不同。
+
+### C2S（8 字节头）
+
+```ts
+// client-js/SocketManager.ts -> _sendPbMsg(msgId, socket, payload, uuid)
+const buf = new ArrayBuffer(8 + payload.length);
+dv.setInt16(0, payload.length + 6, true); // 长度（含 6 字节头）
+dv.setInt16(2, 3, true);                  // 类型：3 = protobuf
+dv.setInt16(4, msgId, true);
+dv.setInt16(6, uuid, true);
+// payload 从 offset 8 开始
+```
+
+另有 `sendBinaryMsg`（16 字节头，类型 5）走非 protobuf 通道，目前只在移动/表情一类逻辑里用过。
+
+### S2C（14 字节头）
+
+```ts
+// client-js/SocketManager.ts -> onMessage(buf)
+const s = dv.getInt32(0, true);   // 仅作「有没有载荷」标志：s>0 才 slice 载荷
+const n = dv.getUint16(4, true);  // 类型：3 = protobuf，5 = raw
+const c = dv.getUint16(6, true);  // msgId
+const i = dv.getUint16(8, true);  // uuid（回显请求的 uuid，否则客户端 ~2.5 s 后断开）
+const a = dv.getInt32(10, true);  // code：>=0 正常，<0 错误
+const o = buf.slice(14);          // protobuf 载荷
+```
+
+`code < 0` 时客户端不按 msgId 解码，而是统一用 `S2C_20 ErrorMsg{errorNum,param}` 解析并 `showErrorByCode`。
+
+**重要**：`s` 不是长度校验，服务端写 `payload.length === 0 ? 0 : payload.length + 12` 即可。
+
+## 2. 消息号表
+
+`proto/msgmap.json`：从 `client-js/MessageProto.ts` 的 `reqProtoMap.set(N, X)` / `respProtoMap.set(N, X)` 抽取。
+
+- C2S 226 条，编号 1..750；S2C 303 条，编号 1..753；142 个编号双向都有。
+- 同名不代表同结构：`IntMsg`/`IdMsg` 被大量复用。
+- 客户端会发一些在 `msgmap` 里**没有 req 类型**的裸消息（如 `C2S_7/23/221/223/233/377/426/696`，载荷为空），按「动作」处理即可。
+
+常用几条：
+
+| 号 | C2S | S2C |
+| --- | --- | --- |
+| 1 | `LoginAuthReq` | `LoginAuthRes{openTime, serverTime, players:[AuthPlayer]}` |
+| 2 | `CreatePlayerReq{race,vocation,name,sex,yqm}` | `LoginAuthRes`（回新角色列表） |
+| 3 | `IdMsg{str: roleId}` | `LoginPlayerRes`（角色主数据） |
+| 4 | — | `LoginPlayerExtendRes`（扩展数据，客户端收到才 `doEnterMap`） |
+| 5 | `IdMsg{str: 时间戳}` 心跳 | `IdMsg{str}`（必须回显 uuid） |
+| 8 | `IntMsg{it: 背包维度}` | `ItemsResp{weidu, items}` |
+| 20 | — | `ErrorMsg{errorNum, param}` |
+
+## 3. protobuf 运行时与 schema 反生成
+
+- 业务消息的静态类在 `client-js/gamepb.js`（582 KB）里，是 **protobufjs 的 CJS factory**，没有 `.fields` 元数据，只有 `create/encode/decode/fromObject/toObject`。
+- 编解码器（`tools/pb.mjs`）：把 factory 文本整段抠出来，用 `new Function('t', 'return ' + src)((k,v)=>v)` 注入 no-op 导出函数，`require("protobufjs/minimal")` 交给 npm 的 protobufjs 7.6.6 → **237 个消息类型全部可直接 encode/decode**，且与客户端字节一致。
+- schema 反生成（`tools/gen_proto.mjs`）：以 **decode 的 switch-case 表**为准（比 encode 更好解析）：
+  - `case 3: r.port = t.int32();` → 标量字段
+  - `r.players.push(p.AuthPlayer.decode(t, t.uint32()));` → `repeated AuthPlayer`
+  - 产出 `proto/gamepb.proto`（`syntax="proto3"; package hardtime;`）与 `proto/schema.json`：237 消息 / 1096 字段 / 0 空消息 / 0 未解析类型。
+- 等价性证明（`tools/verify_proto.mjs`）：对每个消息造一份含 repeated 双元素、嵌套深度 2 的样例，客户端静态类与反生成 .proto 各自编码 → **237/237 字节完全一致**。
+
+## 4. 服务端实现要点（`server/src/`）
+
+- `proto.ts`：`loadSync(proto/gamepb.proto)` + `msgmap.json`；`decodeReq` 用 `toObject(..., {longs:Number, enums:Number, defaults:false})`。
+  - `coerce()`：按字段类型把 number 收敛成 string（客户端多处 `.split()` / 字符串比较）。**repeated / map 字段必须原样放行**，否则会报 `canAcceptTasks: string expected`。
+  - `blank(typeName)` / `blankResp(msgId)`：按反射把每个字段填 `0 / "" / [] / {}`（深度 2）。**发稀疏对象必然踩客户端 undefined 解引用**，一律先 `blankResp` 再覆盖。
+- `frame.ts`：`parseC2S` / `buildS2C` / `describeC2S`。
+- `index.ts`：每个连接一个 `Ctx`；所有帧写 `captures/traffic-<ts>.jsonl`（`kind,msgId,uuid,code,name,hex,data`）。
+
+## 5. 协议层的隐性约定（踩过的坑）
+
+| 约定 | 后果 |
+| --- | --- |
+| `S2C_5` 必须回显请求的 uuid | 不回显 → 客户端 2.5 s 后判定超时断开 |
+| `LoginPlayerRes.name` 格式是 `前缀.名字`，客户端 `split(".")` 取 `[1]` | 不带点 → 头顶名字显示 `undefined` |
+| `LoginPlayerRes.mapId` 必须是 `MapConfig` 里的字符串 key（如 `m1001`） | 用数字 → `doEnterMap` 里 `getData(MapConfig, id).resId` 抛 `reading 'resId'` |
+| `LoginPlayerExtendRes.waiGuans` 必须按 type 分桶给齐（0/1/2） | 缺桶 → `getShowCfgByType` 里对 null 取 `length` 崩溃（背包初始化时触发） |
+| `LoginPlayerExtendRes.skillTalentSet` 至少一条含 `index` | 空数组 → `updateSkillPreset` 读 `[0].index` 崩溃；`[{}]` 也不行 |
+| `ItemsResp.items[].currIndexX` 是背包维度、`currIndexY` 是格子序号 | 反过来 → `initItemInfo` 里 `itemsInfo[x]` undefined 崩溃 |
+| 属性 key 见 `client-js/NetAttConst.ts` | 缺 `net_currHp/net_currMp/net_name` → 血条 0/100、名字 undefined |
+
+## 6. 属性 key 速查（`client-js/NetAttConst.ts`）
+
+`net_id=0`、`net_maxHp=18`、`net_maxMp=23`、`net_currHp=24`、`net_currMp=25`、`net_speed=32`、`net_lv=20000`、`net_exp=20006`、`net_maxExp=20007`、`net_money=10001`、`net_gold=10003`、`net_zhanli=20024`、`net_x=5001`、`net_y=5002`、`net_dir=5003`、`net_template_id=5005`、`net_name=5013`、`net_dead=5011`、`net_title=5012`。
+
+服务端目前只发了 `lv / exp / maxExp / maxHp / maxMp / currHp / currMp / speed / name` 与 `money / gold` 货币段。
