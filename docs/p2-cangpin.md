@@ -69,3 +69,9 @@
 
 ## 来源：宝箱
 `CangPinLaiYuanData` 的 `type 0` = `青铜宝箱 / 钢铁宝箱 / 瑟银宝箱` —— 藏品道具来自宝箱（宝库系统 `BaoKuDlg`），不是普通怪物掉落。宝箱协议尚未实现。
+
+## 升级消耗（C2S_82）
+`CangPinLvData.txt` 的 `(id, lv)` 行给出该级升下一级的消耗：`costItem`（`I0030001,20`）、`costCurrency`（`10002,300`）。
+- 服务端 `lvCostOf(cardId, lv)` 解析成 `{items[], currencies[], attrs[]}`；
+- handler `82` 先校验材料与货币（`10002/10001` → `money`、`10003` → `gold`），不足回 `S2C_20`，够则扣掉再 `lv+1` 并推 `S2C_84`。
+- 验证（`tools/probe-card-uplevel.mjs`）：`C2S_82 {"str":"1"}` → 材料 25→5、money 400→100 → `S2C_84 {"uuid":"1","status":2,"lv":1}`；未给材料时只回 `S2C_20`，`lv` 不变。

@@ -82,3 +82,33 @@ export function cardsPayload(
     };
   });
 }
+
+/** 藏品升级消耗：CangPinLvData 里 (id, lv) 唯一，`costItem` 形如 `I0030001,20`，`costCurrency` 形如 `10002,300`。 */
+export interface LvCost {
+  items: { tempId: string; count: number }[];
+  currencies: { id: number; count: number }[];
+  attrs: { key: string; vals: number[] }[];
+}
+let lvCache: Map<string, LvCost> | null = null;
+
+export function lvCostOf(cardId: string, lv: number): LvCost | null {
+  if (!lvCache) {
+    lvCache = new Map();
+    const { cols, rows } = splitRows('CangPinLvData.txt');
+    const at = (f: string[], k: string) => f[cols.get(k) ?? -1] ?? '';
+    for (const f of rows) {
+      const key = `${at(f, 'id')}@${Number(at(f, 'lv')) || 0}`;
+      const items = at(f, 'costItem').split(',').filter(Boolean);
+      const cur = at(f, 'costCurrency').split(',').filter(Boolean);
+      const keys = at(f, 'mainMagic').split(';').filter(Boolean);
+      const v0 = at(f, 'mainMagicVal').split(';').map(Number);
+      const v1 = at(f, 'mainMagicVal1').split(';').map(Number);
+      lvCache.set(key, {
+        items: items.length >= 2 ? [{ tempId: items[0], count: Number(items[1]) || 0 }] : [],
+        currencies: cur.length >= 2 ? [{ id: Number(cur[0]), count: Number(cur[1]) || 0 }] : [],
+        attrs: keys.map((k, i) => ({ key: k, vals: [v0[i] || 0, v1[i] || 0] })),
+      });
+    }
+  }
+  return lvCache.get(`${cardId}@${lv}`) ?? null;
+}

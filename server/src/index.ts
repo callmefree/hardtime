@@ -11,7 +11,7 @@ import { getEquip, isEquipId } from './equips.ts';
 import { getMonster, rollAttack } from './monsters.ts';
 import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './tasks.ts';
 import { blankCardsj } from './cang.ts';
-import { cardsPayload, getCard } from './cards.ts';
+import { cardsPayload, getCard, lvCostOf } from './cards.ts';
 import { getItem, healOf, buffHealOf } from './items.ts';
 
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
@@ -414,9 +414,25 @@ const handlers: Record<number, Handler> = {
     const id = String(d?.str ?? '');
     const st = p.cards?.[id];
     if (!st || st.status !== 2) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    // 消耗校验：CangPinLvData 的 (id, lv) 行给出升级材料与货币
+    const cost = lvCostOf(id, st.lv);
+    if (cost) {
+      const lackItem = cost.items.find((c) => (p.items.find((x) => x.tempId === c.tempId)?.count ?? 0) < c.count);
+      const lackCur = cost.currencies.find((c) => (c.id === 10003 ? p.gold : p.money) < c.count);
+      if (lackItem || lackCur) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+      for (const c of cost.items) {
+        const it = p.items.find((x) => x.tempId === c.tempId)!;
+        it.count -= c.count;
+        if (it.count <= 0) p.items = p.items.filter((x) => x !== it);
+      }
+      for (const c of cost.currencies) {
+        if (c.id === 10003) p.gold -= c.count;
+        else p.money -= c.count;
+      }
+    }
     st.lv += 1;
     world.save();
-    ctx.log(`CARD UPLV ${id} -> lv ${st.lv}`);
+    ctx.log(`CARD UPLV ${id} -> lv ${st.lv} cost=${cost ? JSON.stringify(cost.items) + JSON.stringify(cost.currencies) : 'none'}`);
     ctx.send(84, { uuid: id, status: st.status, lv: st.lv, star: st.star, num: String(st.num), sum: '1' }, 0, 0);
   },
   83: (d, ctx) => {
