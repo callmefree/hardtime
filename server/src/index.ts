@@ -1284,6 +1284,19 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
     }, 0, uuid);
     // 真实服在角色登录后立刻下发扩展数据；客户端收到 S2C_3 后马上发 8 次 C2S_8，
     // 若 S2C_4 排在背包之后，背包初始化路径会因外观/技能数据缺失而崩溃。
+    // 运行时属性只能靠 S2C_11 写进客户端的 playerData.netData：
+    // 登录包 S2C_3.attrs 走的是 updateAttrData（只刷新数值字段），
+    // 而 setMount()/setDead() 读的是 netData，所以进图前补一帧。
+    // 顺序很关键：必须在 S2C_4（doEnterMap → 创建角色节点 → UserModelComp.setMount）之前送达。
+    ctx.send(11, {
+      id: p.id,
+      attrs: [
+        { key: 20054, value: p.mountShowId ?? '' }, // net_mountId：坐骑外观
+        { key: 5011, value: '0' },                  // net_dead
+        { key: 24, value: String(ctx.hp) },         // net_currHp
+        { key: 25, value: String(ctx.mp) },         // net_currMp
+      ],
+    }, 0, 0);
     ctx.bagsAnswered.clear();
     pushExtend(ctx);
 }

@@ -61,6 +61,14 @@ NEWSKILL_REPL = (b"this.waitNewSkill=!1,this.newSkillsId.length>0&&"
                  b"(I.instance.showDlg(D.NewSkillDlg,this.newSkillsId),"
                  b"setTimeout(function(){try{I.instance.closeDlg(D.NewSkillDlg)}catch(e){}},600))")
 
+# 调试用（默认关闭）：把 setMount 的入参打出来
+ATTR_ANCHOR = b"initMainData(e){const t=_.playerData.netData;"
+ATTR_REPL = (b'initMainData(e){console.log("[PATCH] initMainData n=",e.attrs?e.attrs.length:-1,'
+             b'JSON.stringify((e.attrs||[]).filter(function(a){return a.key==20054}))),'
+             b'const t=_.playerData.netData;')
+MOUNT_ANCHOR = b"setMount(e,i){if(e){this.bodyNode.setPosition(-100,0);"
+MOUNT_REPL = b'setMount(e,i){console.log("[PATCH] setMount",e);if(e){this.bodyNode.setPosition(-100,0);'
+
 
 def patch_js(data: bytes, ip: str, cdn: str, res_cdn: str, guide: bool = False) -> bytes:
     if data.count(ANCHOR) != 1:
@@ -103,6 +111,13 @@ def patch_js(data: bytes, ip: str, cdn: str, res_cdn: str, guide: bool = False) 
             b"showGuideView(e,t=!0){if(!globalThis.__HT_GUIDE)return;const i=c.getData(v.GuideData2,e);",
             1,
         )
+    if os.environ.get("DBG_MOUNT"):
+        if out.count(MOUNT_ANCHOR) != 1:
+            raise SystemExit(f"mount anchor count = {out.count(MOUNT_ANCHOR)} (expected 1)")
+        out = out.replace(MOUNT_ANCHOR, MOUNT_REPL, 1)
+        if out.count(ATTR_ANCHOR) != 1:
+            raise SystemExit(f"attr anchor count = {out.count(ATTR_ANCHOR)} (expected 1)")
+        out = out.replace(ATTR_ANCHOR, ATTR_REPL, 1)
     print(f"[repack] index.js {len(data)} -> {len(out)} bytes (+{len(out)-len(data)})")
     return out
 

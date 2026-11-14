@@ -57,7 +57,30 @@ u.sendMsgCallBack(r.C2S_682, { it: 0 }, (t, e, ...) => {
 05:54:07 [#1] MOUNT SHOW 5000001 迅捷山羊
 ```
 
-**未完成**：游戏内角色骑马的外观还没验证 —— `net_mountId` 已发、`showId` 已回，但截图里角色仍是站姿。下一步查 `MountManager` 消费方（角色渲染 `roleComp.showPlayer({mountId})` 或 `ThingManager` 的坐骑节点）以及 `so_mountsystem` 面板入口。
+## 5.1 「骑马外观」为什么还是没出现（本轮到这里的结论）
+
+排查路径与证据：
+
+1. `client-js/UserModelComp.ts` 里唯一处理坐骑的地方：
+   ```js
+   setMount(e,i){ if(e){ this.bodyNode.setPosition(-100,0);
+     const i=m.getData(C.MountSystemData,e.toString());
+     if(null==i||!i.resId) return void I.error("UserModelComp --- setMount config or resId is empty");
+     this.mountRes=i.resId } else this.bodyNode.setPosition(0,0),this.mountRes="" }
+   ```
+   以及 `set mountRes(e){ e?(this.mountsSpineComp.node.active=!0,this.mountsSpineComp.play("mounts/"+e…)) : … }`。
+   也就是说**坐骑一旦设置成功，角色本体节点会被挪到 -100**（用坐骑 spine 顶替）。而截图里角色本体清晰可见 → `setMount` 拿到的是空值。
+2. 加了一次性调试补丁（`DBG_MOUNT=1 bash tools/build.sh install`，会把 `setMount` 入参打到 logcat）：
+   ```
+   11-14 14:02:03 D Cocos : JS: [PATCH] setMount undefined
+   ```
+   并且**全程只出现一次**，说明 `setMount` 只在选角/角色预览那条路径被调用，进图后的世界角色没有走它。
+3. 客户端属性链路本身是通的：`NetDataManager.initMainData(e)` 里 `this.parseData(e.attrs, t)` 会把 `S2C_3.attrs` 写进 `playerData.netData`，所以 `net_mountId` 放在登录包里是对的（`traffic` 里确认 `20054 = "5000001"`）。
+4. `ThingPlayer.ts` / `Thing.ts` 里没有任何 `mount` 相关代码 → 世界角色的坐骑不是这两个类负责的。
+
+**下一步方向**：找世界角色用的模型组件（`ThingPlayer` 的 `spineComp`/`UserModelComp` 实例化点），确认它是否也调用 `showPlayer`；若调用，取值时机在 `initMainData` 之前就需要改由 `S2C_11` 补，并给客户端加"收到 `net_mountId` 就重建模型"的补丁。
+
+**踩坑记录**：调试补丁里用 `console.log(...),const t=…` 这种逗号连接会在 `const` 前触发 `SyntaxError`（客户端直接黑屏）。注入语句一律用 `;` 分隔，改完必须 `node --check` 验证从 apk 抠出的 `index.js`。
 
 ## 6. 顺带修的两个 bug
 - `ctx.log(...)` 写成 `log(ctx, ...)` → `handler C2S_683 threw ReferenceError: log is not defined`（`server/src` 里日志助手挂在 `Ctx` 上）。
