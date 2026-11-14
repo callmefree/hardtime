@@ -14,6 +14,7 @@ import { getEquip, isEquipId } from './equips.ts';
 import { getMonster, rollAttack } from './monsters.ts';
 import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './tasks.ts';
 import { blankCardsj } from './cang.ts';
+import { ensureFriends, friendPayload, makeFriend } from './social.ts';
 import { cardsPayload, getCard, lvCostOf } from './cards.ts';
 import { loadFundData } from './fund.ts';
 import { springGifts, passRows } from './springgift.ts';
@@ -30,7 +31,7 @@ const genericLogged = new Set<number>();
 // 客户端 handler 直接解引用 nested 对象，blank 版会抛 TypeError → 这些 id 不自动应答。
 // 321：客户端要读 bossInfo[0].tId，空列表必抛 TypeError；FubenConfig 的 boss 列全空，
 //      造不出合法条目 → 直接不发。
-const GENERIC_SKIP = new Set([321, 356, 377, 401, 621, 696, 734]);
+const GENERIC_SKIP = new Set([321, 401, 621, 696, 734]);
 
 const PORT = Number(process.env.PORT ?? 9100);
 const ROOT = '/workspace/hardtime';
@@ -249,6 +250,100 @@ function auctionMine(ctx: Ctx) {
 }
 
 const handlers: Record<number, Handler> = {
+  // ---- 聊天（CHANNEL_TAG: 0 当前/1 世界/2 分组/3 公会/4 私聊/5 全部/6 市场）----
+  // C2S_351 LiaotianReq 用 sendMsgCallBack，必须回显 uuid；世界频道广播给所有在线连接。
+  351: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const type = Number(d?.type ?? 1);
+    const msg = String(d?.msg ?? '');
+    if (!msg) return ctx.send(20, { errorNum: -1, param: ['消息为空'] }, 0, uuid);
+    const body = {
+      type,
+      idx: Number(d?.idx ?? 0),
+      status: 0,
+      time: String(Date.now()),
+      msg,
+      senderGm: p.gm ?? 0,
+      senderVip: 0,
+      senderLv: p.lv,
+      senderVoc: p.vocation,
+      senderSex: p.sex,
+      senderId: p.id,
+      senderName: p.name,
+      senderSvr: '1',
+      targetId: String(d?.playerId ?? ''),
+      targetName: String(d?.name ?? ''),
+      senderTouxiang: '',
+    };
+    ctx.log(`CHAT type=${type} ${p.name}: ${msg}`);
+    for (const c of liveCtxs) c.send(352, body, 0, c === ctx ? uuid : 0);
+  },
+  // C2S_356（空包）：登录后的离线推送队列。回一条系统欢迎语，避免空列表被编码成 0 字节
+  356: (d, ctx, uuid) => {
+    const p = ctx.player;
+    ctx.send(356, {
+      pushMessage: [{
+        type: 1, idx: 0, status: 0, time: String(Date.now()),
+        msg: `欢迎回来，${p?.name ?? '冒险者'}。世界频道已开启。`,
+        senderName: '系统', senderId: 'sys', senderLv: 1, senderSvr: '1',
+      }],
+    }, 0, uuid);
+  },
+
+  // ---- 社交：好友（client-js/SocialManager.ts）----
+  // 377 好友列表 HaoYouListResp{blacklist,friendlist,LianxiRen}
+  377: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const list = ensureFriends(p).map(friendPayload);
+    ctx.send(377, { ...(blankResp(377) ?? {}), blacklist: [], friendlist: list, LianxiRen: list }, 0, uuid);
+    ctx.log(`FRIEND LIST n=${list.length}`);
+  },
+  // 371 加好友 {strs:[id], id:1} → AddHaoYouResp{id,type,info}（type 0 = 直接成为好友）
+  371: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const id = String(d?.strs?.[0] ?? '');
+    if (!id) return;
+    const list = ensureFriends(p);
+    if (!list.some((f) => f.id === id)) list.push(makeFriend(id));
+    world.save();
+    const f = list.find((x) => x.id === id)!;
+    ctx.send(371, { ...(blankResp(371) ?? {}), id, type: 0, info: friendPayload(f) }, 0, uuid);
+    ctx.log(`FRIEND ADD ${id}`);
+  },
+  // 373 删好友 {strValue:id,intValue:1} → IntStrMsg
+  373: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const id = String(d?.strValue ?? '');
+    const list = ensureFriends(p);
+    const i = list.findIndex((f) => f.id === id);
+    if (i >= 0) list.splice(i, 1);
+    world.save();
+    ctx.send(373, { intValue: Number(d?.intValue ?? 1), strValue: id }, 0, uuid);
+    ctx.log(`FRIEND DEL ${id}`);
+  },
+  // 374 移出黑名单 → IntStrMsg（单机没有黑名单，直接回成功）
+  374: (d, ctx, uuid) => ctx.send(374, { intValue: 0, strValue: String(d?.strValue ?? '') }, 0, uuid),
+  // 375 处理申请 {strs:[id], id:2 同意} → HaoYouDealResp{type:1 表示已成为好友}
+  375: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const id = String(d?.strs?.[0] ?? '');
+    const list = ensureFriends(p);
+    let f = list.find((x) => x.id === id);
+    if (!f) { f = makeFriend(id); list.push(f); }
+    world.save();
+    ctx.send(375, { ...(blankResp(375) ?? {}), id: f.id, name: f.name, sex: 1, serverId: f.serverId, lv: f.lv, type: 1, zhanli: f.zhanli }, 0, uuid);
+    ctx.log(`FRIEND DEAL ${id} type=1`);
+  },
+  // 376 对方同意（服务端推送）→ HaoYouDealResp
+  376: (_d, ctx, uuid) => ctx.send(376, { ...(blankResp(376) ?? {}), type: 1 }, 0, uuid),
+  // 380 上下线通知 → Int2StrMsg{strValue:id,intValue:FriendType,intValue2:isOnLine}
+  380: (_d, ctx, uuid) => ctx.send(380, { strValue: '', intValue: 1, intValue2: 1 }, 0, uuid),
+
   // ---- 拍卖行：163 浏览 / 171 单件 / 164 上架 / 166 我的出售 / 161 下架 / 162 购买 / 169 记录 / 170 建议价 ----
   163: (d, ctx, uuid) => ctx.send(163, auctionPage(ctx, d), 0, uuid),
   171: (d, ctx, uuid) => ctx.send(171, auctionPage(ctx, d), 0, uuid),
@@ -2183,6 +2278,9 @@ function pushExtend(ctx: Ctx) {
 
 const wss = new WebSocketServer({ port: PORT, host: '0.0.0.0' });
 
+/** 在线连接表：聊天广播要走它（单机里通常只有 1 个连接，探针会开 2 个） */
+const liveCtxs = new Set<Ctx>();
+
 wss.on('listening', () => console.log(`${ts()} listening 0.0.0.0:${PORT}  world=${WORLDFILE}`));
 
 wss.on('connection', (ws, req) => {
@@ -2208,6 +2306,9 @@ wss.on('connection', (ws, req) => {
     },
   };
   ctx.log('CONNECT', req.url, req.socket.remoteAddress);
+
+  liveCtxs.add(ctx);
+  ws.on('close', () => { liveCtxs.delete(ctx); });
 
   ws.on('message', (raw) => {
     const buf = Buffer.from(raw as Buffer);

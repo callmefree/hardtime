@@ -18,6 +18,16 @@ export interface MailRecord {
   claimed?: boolean;
 }
 
+export interface FriendRecord {
+  id: string;
+  name: string;
+  lv: number;
+  vocation: number;
+  isOnLine: number;
+  serverId: string;
+  zhanli: number;
+}
+
 export interface PlayerRecord {
   /** 拍卖行：我的挂牌 id（详情在 world.auction 的里） */
   auctions?: string[];
@@ -88,6 +98,8 @@ export interface PlayerRecord {
 
   /** 邮件（C2S_151/152/153/154/155） */
   mails?: MailRecord[];
+  /** 好友列表（单机：演示数据 + 玩家主动添加） */
+  friends?: FriendRecord[];
 }
 
 export interface TaskState {
