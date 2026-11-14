@@ -17,6 +17,7 @@ import { blankCardsj } from './cang.ts';
 import { ensureFriends, friendPayload, makeFriend } from './social.ts';
 import { loadBossPoints } from './boss.ts';
 import { allRooms, createRoom, getRoom, memberOf, removeRoom, roomPayload } from './rooms.ts';
+import { rollDrops } from './drops.ts';
 import { DEMO_APPLY, DONATE_CONTRIB, DONATE_COST, DONATE_CURRENCY, addGuildLog, guildInfoPayload, memberBuilder, newGuild } from './guild.ts';
 import { cardsPayload, getCard, lvCostOf } from './cards.ts';
 import { loadFundData } from './fund.ts';
@@ -2387,17 +2388,23 @@ function onMonsterDead(ctx: Ctx, id: string) {
     ctx.hp = r.maxHp;
     ctx.log(`LEVEL UP -> lv ${r.lv} maxHp ${r.maxHp}`);
   }
-  // 掉落：一只怪固定掉一份硬肉干
-  const dropId = `drop-${id}-${Date.now()}`;
-  ctx.drops.set(dropId, { tId: 'I0050001', count: 1, x: m.x, y: m.y });
-  ctx.send(18, {
-    mapId: String(p.mapId),
-    itemList: [{
-      uuId: dropId,
-      tId: 'I0050001', count: 1, x: m.x, y: m.y,
-      canPickup: 1, owner: p.id, protectedTime: '0',
-    }],
-  }, 0, 0);
+  // 掉落：按 server/data/drops.json 的怪物分级表掷（官方 lootId 在客户端配置里无表可查）
+  const roll = rollDrops(m.tId);
+  p.money += roll.money;
+  if (roll.items.length) {
+    const dropIds: string[] = [];
+    const itemList = roll.items.map((d, i) => {
+      const dropId = `drop-${id}-${i}-${Date.now()}`;
+      const x = m.x + (i === 0 ? 0 : i);
+      ctx.drops.set(dropId, { tId: d.tempId, count: d.count, x, y: m.y });
+      dropIds.push(dropId);
+      return { uuId: dropId, tId: d.tempId, count: d.count, x, y: m.y, canPickup: 1, owner: p.id, protectedTime: '0' };
+    });
+    ctx.send(18, { mapId: String(p.mapId), itemList }, 0, 0);
+    ctx.log(`DROP ${m.tId} money=${roll.money} items=${roll.items.map((d) => `${d.tempId}x${d.count}`).join(',')}`);
+  } else {
+    ctx.log(`DROP ${m.tId} money=${roll.money} items=(none)`);
+  }
   world.save();
   // 副本：清光当前地图所有怪就结算
   maybeFubenClear(ctx);
