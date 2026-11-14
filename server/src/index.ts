@@ -2306,6 +2306,13 @@ function pushAttrs(ctx: Ctx, id: string, attrs: { key: number; value: string }[]
 
 // ── 玩家 buff：S2C_112 BuffResp（type 0 添加 / 1 移除），客户端 BuffManager.updateBuff 直接吃
 const playerBuffs = new WeakMap<Ctx, Map<string, { tId: string; until: number }>>();
+function hasBuff(ctx: Ctx, tId: string) {
+  const m = playerBuffs.get(ctx);
+  if (!m) return false;
+  const now = Date.now();
+  for (const b of m.values()) if (b.tId === tId && b.until > now) return true;
+  return false;
+}
 function pushBuff(ctx: Ctx, tId: string, ms: number) {
   const pid = ctx.player?.id ?? '';
   const m = playerBuffs.get(ctx) ?? new Map<string, { tId: string; until: number }>();
@@ -2412,6 +2419,8 @@ function aiStep(ctx: Ctx) {
       m.nextAttackAt = now + cd;
       // 进入战斗状态：怪出手后同样续 15 秒仇恨，玩家跑开一段距离不会立刻脱战
       m.hateUntil = now + HATE_MS;
+      // 被打进战斗状态：给玩家挂 combatState（BuffData 里 5 秒），客户端会显示战斗图标
+      if (!hasBuff(ctx, 'combatState')) pushBuff(ctx, 'combatState', 5000);
       const monCrit = Math.random() < CRIT_RATE_MONSTER;
       // 伤害取 MonsterData 的 minAttack~maxAttack
       const hit = mdef ? rollAttack(mdef) : MONSTER_HIT;

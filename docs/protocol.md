@@ -145,3 +145,5 @@ this.netFun[cn.S2C_24] = (n, t) => { 0 == n && t && w.setPlayerAttr(t) };
 `S2C_112 BuffResp{id, repeated BuffMsg buffs}`，客户端 `BuffManager.updateBuff` 直接吃：`type 0` 添加、`type 1` 移除，`tId` 必须是 `BuffData.txt` 的主键（`recoveryHpMp` 定时回血回蓝 / `combatState` 战斗状态 …）。
 
 当前实现：吃持续恢复类食物（`ItemRecoveryHpBuff`，如 `I0050001` 硬肉干）→ 挂 `recoveryHpMp` 6 秒（`letfTime=6000`），到时自动推 `type=1` 移除。`tools/probe-buff.mjs` 双向验证通过。
+
+第二条 buff：怪物打玩家时挂 `combatState`（`BuffData.txt` 里「战斗状态」5 秒），`hasBuff()` 去重避免每次挨打都推一帧。`tools/probe-buff.mjs` 现在同时校验 `recoveryHpMp`（吃东西）与 `combatState`（挨打）。
