@@ -227,6 +227,19 @@ function auctionMine(ctx: Ctx) {
 }
 
 const handlers: Record<number, Handler> = {
+  // ---- 马厩（MountManager.initData 在登录时就发 684 + 682{it:0}）----
+  // 682 用 sendMsgCallBack，必须回显 uuid；684 只是刷新角标，无配对语义。
+  684: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const ids = p?.mounts ?? [];
+    ctx.send(684, { mountIds: { strs: ids }, haveCount: ids.length, stablesLv: p?.maJiuLv ?? 1 }, 0, uuid);
+  },
+  682: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const ids = p?.mounts ?? [];
+    ctx.send(682, { typeAttrs: [], mountIds: { strs: ids }, showId: String(p?.mountShowId ?? ids[0] ?? '') }, 0, uuid);
+  },
+
   // ---- 拍卖行：163 浏览 / 171 单件 / 164 上架 / 166 我的出售 / 161 下架 / 162 购买 / 169 记录 / 170 建议价 ----
   163: (d, ctx, uuid) => ctx.send(163, auctionPage(ctx, d), 0, uuid),
   171: (d, ctx, uuid) => ctx.send(171, auctionPage(ctx, d), 0, uuid),

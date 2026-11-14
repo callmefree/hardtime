@@ -90,3 +90,15 @@ u.sendMsgCallBack(r.C2S_682, { it: 0 }, (t, e, ...) => {
 ## 6. 顺带修的两个 bug
 - `ctx.log(...)` 写成 `log(ctx, ...)` → `handler C2S_683 threw ReferenceError: log is not defined`（`server/src` 里日志助手挂在 `Ctx` 上）。
 - `ErrorMsg{errorNum:0, param:[]}` 编码后 0 字节 → 整帧被服务端 try/catch 静默丢弃，表现为「点了没反应」。目前错误提示仍不可见，需要找一个真实 `errorNum` 才好在客户端弹 toast。
+
+## 6. 马厩协议 682/684（2026-11-14 补齐）
+
+`MountManager.initData()` 在登录时发两条：
+
+| C2S | 请求 | 响应 | 说明 |
+|---|---|---|---|
+| 684 | 无请求体 | `StablesResp{mountIds.strs, haveCount, stablesLv}` | `sendMsg`，只刷新角标 |
+| 682 | `IntMsg{it:0}` | `StablesInfoResp{typeAttrs, mountIds.strs, showId}` | **`sendMsgCallBack`，必须回显 uuid** |
+
+服务端直接映射存档：`mountIds.strs = p.mounts`、`stablesLv = p.maJiuLv ?? 1`、`showId = p.mountShowId`。
+探针 `tools/probe-stables.mjs`：`S2C_684 {"mountIds":{"strs":["5000001"]},"haveCount":1,"stablesLv":1}`、`S2C_682` 同 ids + `showId:"5000001"`。
