@@ -216,7 +216,29 @@ function auctionPage(ctx: Ctx, d: any) {
   const page = Math.max(0, Number(d?.currentPage ?? 0));
   const per = 6;
   const slice = list.slice(page * per, page * per + per);
-  return { pmList: slice.map(auctionInfo), totalCount: list.length, pmUnionList: [] };
+  // 163 的「购买」页读的是 pmUnionList（按物品聚合），不是 pmList：
+  //   AuctionManager.buyInfoListUpdate(t){ this.buyInfoList = t.pmUnionList }
+  // pmList 只给 171 的单件详情弹窗用。
+  const groups = new Map<string, any>();
+  for (const l of list) {
+    const g = groups.get(l.tempId);
+    if (!g) {
+      groups.set(l.tempId, {
+        id: l.tempId,
+        name: auctionItemName(l.tempId),
+        level: 1,
+        lessCost: l.price,
+        totalNum: l.count,
+        type: l.currency,
+        itemId: l.tempId,
+        item: { tempId: l.tempId, uuid: `au-${l.id}`, count: l.count, isBind: 1, itemLv: 1 },
+      });
+    } else {
+      g.lessCost = Math.min(g.lessCost, l.price);
+      g.totalNum += l.count;
+    }
+  }
+  return { pmList: slice.map(auctionInfo), totalCount: list.length, pmUnionList: [...groups.values()] };
 }
 
 /** 166/161/164：我的出售 */

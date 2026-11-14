@@ -39,6 +39,15 @@
 -> C2S_161 {"str":"au-..."}                   <- S2C_161 totalCount=0，物品退回背包
 ```
 
+## 真机验收（2026-11-14）
+
+主城「拍卖行」建筑实测入口 **≈(350,1110)**（招牌位置；点 (360,1070) 也能点到招牌上沿）。
+
+- 打开面板即发 `C2S_163 PMSearch{currencyType:0,sellType:-1,quality:-1,...,itemId:""}`（43 B）；
+- 列表按 `pmUnionList` 渲染：新兵链甲外套 1200 / 新兵大剑 900 / 黑铁残片×20 200 / 黯淡勇士之戒 50 / 团本券×3 80，`1/1` 分页，底部 `购买 / 出售 / 记录`；
+- **先前的「拍卖行暂无商品」是接口用错字段**：`AuctionManager.buyInfoListUpdate(t){ this.buyInfoList = t.pmUnionList }` —— 163 读的是**聚合列表** `pmUnionList`，`pmList` 只给 171 的单件详情弹窗用。改成按 `tempId` 聚合（`lessCost`=最低价、`totalNum`=总数量）后列表就有数据了。
+- 点某一行会发 `C2S_171 PMSearch{itemId:"F01000022"}` 并弹出**物品 Tips**（胸部（锁甲）/ 物品等级 1 / 品质 优秀），不是直接购买弹窗。
+
 ## 缺口
 
 - 成交记录（169）目前回空列表 —— `BSRecords` 只有 id/currencyType/type/bindMoney/pmDate/nobindMoney，真实成交历史没有可参照数据。
