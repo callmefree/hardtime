@@ -222,3 +222,20 @@ showEquipLv(){ this.txt_zd.string = x.GetPreciseDecimal(D.playerData.getNetValue
 
 ### 仍未打通：合成点击穿戴
 装备格 `(110,965)` / `(188,965)` 用 `input tap` 与 90ms 短滑都打不开 `EquipTips`（点不动，服务端无任何消息）。协议侧已由 `tools/probe-equip.mjs` 验证（C2S_52 → S2C_10 + S2C_11，存档 bag 4→2 正确），差的只是 UI 点击路径。
+
+
+## 11. 登录期必发的「空壳字段」（红点/收藏/冒险）
+
+客户端有一批 UI 在初始化时直接对 `playerData.*` 的 Map/数组取下标再读属性，服务端少发一项就抛 `TypeError`，而且**抛错会中断该 UI 的 init**（按钮绑定不上、面板点不动）。已修的三处：
+
+| 字段 | 消费点 | 缺了会怎样 | 现在发什么 |
+|---|---|---|---|
+| `zbStrengLvs` | `RedPointManager.checkStrengthen()` → `zbStrengLvMap.get(bodyEquip1).length` | 每次属性变更报 `undefined (reading 'length')` | `[1..7].map(weidu => ({weidu, lvs: []}))` |
+| `cardsj` | `CangManager.sortCardjItem()` → `Cardsj.get(id).status` | 进游戏报 `undefined (reading 'status')`，收藏初始化中断 | `server/data/config/CangPinShouJiData.txt` 的 313 个 id 全量下发 `{uuid, status:0, num:0}` |
+| `shouChongStatus` | `MainBtnActivityView.isShowChongTip` / `ReliveBianQiangDlg.isCheckShouChong` | 死亡时抛错 → 死亡面板按钮永不绑定 | `[{ints:[0],str:''},{ints:[0],str:''}]`（必须两项） |
+
+另有两处选择用**客户端补丁**兜底（数据结构属于 P2 的藏品/冒险系统，暂时不值得为它造一份假进度）：
+
+- 补丁 8（`CARDSJ_ANCHOR`）：`sortCardjItem` 里 `Cardsj.get(id)||{status:0}`。
+- 补丁 9（`MAOXIAN_ANCHOR`）：`MaoXianManger.isRedPoint` 改成 `t.some(t => 2 === (t && t.status))`，缺项不再抛。
+- 两处加上后进图 logcat 的 `TypeError` / `[PAT]dispatch` 计数为 **0**。

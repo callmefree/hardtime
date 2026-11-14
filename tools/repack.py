@@ -46,6 +46,15 @@ GUIDE_ANCHOR = b"showGuideView(e,t=!0){const i=c.getData(v.GuideData2,e);"
 # 补丁 7：「新技能」横幅（NewSkillDlg）是全屏模态，弹出后吞掉所有点击（死亡面板/背包都点不动）。
 # 这里是它唯一的弹出点：MainQuickCellUI.showNewSkill 里 tabIndex==2 分支。改成弹完 0.6s 自动关，
 # 既保留 NEWSKILL_ANI 的装填动画与 skillQuickMap 落盘，又不让它一直挡着 UI。
+# 补丁 8：CangManager.sortCardjItem 对「收藏册里每一行」都做 Cardsj.get(id).status，
+# 服务端没有收藏进度时必然 undefined.status。默认值兜底，避免每次进游戏刷一串 TypeError。
+# 补丁 9：MaoXianManger.isRedPoint 对 maoxianInfo 里缺失的条目直接取 .status。
+# 服务端还没做「冒险/征战」进度，缺项时给默认值，避免每次进图刷 TypeError。
+MAOXIAN_ANCHOR = (b"isRedPoint(t){return t.some((t=>2===t.status))}")
+MAOXIAN_REPL = (b"isRedPoint(t){return t.some((t=>2===(null==t?void 0:t.status)))}")
+CARDSJ_ANCHOR = (b"const a=l.playerData.Cardsj.get(t.id),s=l.playerData.Cardsj.get(e.id);")
+CARDSJ_REPL = (b"const a=l.playerData.Cardsj.get(t.id)||{status:0},"
+               b"s=l.playerData.Cardsj.get(e.id)||{status:0};")
 NEWSKILL_ANCHOR = (b"this.waitNewSkill=!1,this.newSkillsId.length>0&&"
                    b"I.instance.showDlg(D.NewSkillDlg,this.newSkillsId)")
 NEWSKILL_REPL = (b"this.waitNewSkill=!1,this.newSkillsId.length>0&&"
@@ -72,6 +81,12 @@ def patch_js(data: bytes, ip: str, cdn: str, res_cdn: str, guide: bool = False) 
     if out.count(DISPATCH_ANCHOR) != 1:
         raise SystemExit(f"dispatch anchor count = {out.count(DISPATCH_ANCHOR)} (expected 1)")
     out = out.replace(DISPATCH_ANCHOR, DISPATCH_REPL, 1)
+    if out.count(MAOXIAN_ANCHOR) != 1:
+        raise SystemExit(f"maoxian anchor count = {out.count(MAOXIAN_ANCHOR)} (expected 1)")
+    out = out.replace(MAOXIAN_ANCHOR, MAOXIAN_REPL, 1)
+    if out.count(CARDSJ_ANCHOR) != 1:
+        raise SystemExit(f"cardsj anchor count = {out.count(CARDSJ_ANCHOR)} (expected 1)")
+    out = out.replace(CARDSJ_ANCHOR, CARDSJ_REPL, 1)
     if out.count(NEWSKILL_ANCHOR) != 1:
         raise SystemExit(f"newskill anchor count = {out.count(NEWSKILL_ANCHOR)} (expected 1)")
     out = out.replace(NEWSKILL_ANCHOR, NEWSKILL_REPL, 1)
