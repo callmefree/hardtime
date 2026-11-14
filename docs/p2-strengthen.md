@@ -81,3 +81,20 @@ node tools/probe-stren.mjs 2 0 3
 - 强化带来的属性还没叠加进 `attrsOf`（只做了等级与消耗闭环），下一步可把
   `StrenLvData` 的 part 值合并到 `S2C_11` 的 attrs 里。
 - 套装加成（`StrenTaoZhuangData`）与「自动强化」循环（客户端连续发 53，已天然支持）未单独验证。
+
+## 8. 强化加成接入属性（已有）
+
+- `StrenLvData` 的 `partN` 是 **`攻击强度;法术强度`**（例如 lv5 的 part0 = `5;5`），不是属性 id 对。取值等于该部位的强化等级，所以单件 `+5` 就是攻强 +5、法强 +5。
+- **`StrenLvData` 同样有两套行**：`verNum=0`（正常线）与 `verNum=1`（needLv 1001+ 的高阶线，数值更高）。第一版没过滤 `verNum`，`+3` 的装备算成了 `+6`。
+- `strengthen.ts` 提供：
+  - `strenPairOf(weidu, lv, part)` → `{atk, mag}`
+  - `strenBonus(levels)` → 汇总 `weidu 2/3` 两套装备栏 16 个部位的加成
+- `progress.ts` 的 `attrsOf(r, { stren })` 追加 `net_attackStren(16)` / `net_magicStren(17)`；`index.ts` 五处发 `S2C_11`/`S2C_3` 属性都带上 `stren: strenBonus(p.strengLvs)`。
+- 伤害结算（`server/src/index.ts` handler 111）从写死的 `hurt = 10` 改成：
+  ```ts
+  const atk = statsOf(p2.lv).attack + strenBonus(p2.strengLvs).atk;
+  const hurt = Math.max(1, atk - 0);
+  ```
+  （怪物表暂无防御列，先只减 0。）
+- 验证：`world.json` 里 `strengLvs {"2:0":5,"2:1":1}` 时，`S2C_11` 属性带 `{16:"6",17:"6"}`；`tools/probe-damage.mjs` 打疲倦鼠人（30 血）一发 `hurt 133`、`death 1`，同帧掉落 `I0050001`。
+- 面板侧：强化页显示的是**该部位**的强化值（`攻击强度 5→6` 对应 part0 的 lv5→lv6），「全身强化 +0 (0/16)」读的是套装等级 `zbStrengSuits`，与部位等级无关。

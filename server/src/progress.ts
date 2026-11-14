@@ -46,7 +46,7 @@ export function applyExp(p: PlayerRecord, gain: number): ExpResult {
 }
 
 /** 组装一条属性变更用的 Pmap 列表。 */
-export function attrsOf(r: ExpResult, extra: { hp?: number; mp?: number; money?: number; gold?: number; zhanli?: number; equipLv?: number } = {}) {
+export function attrsOf(r: ExpResult, extra: { hp?: number; mp?: number; money?: number; gold?: number; zhanli?: number; equipLv?: number; extraAttrs?: Array<{ key: number; value: string }>; stren?: { atk: number; mag: number } } = {}) {
   const a = [
     { key: 20000, value: String(r.lv) },            // net_lv
     { key: 20006, value: String(r.exp) },           // net_exp
@@ -64,6 +64,13 @@ export function attrsOf(r: ExpResult, extra: { hp?: number; mp?: number; money?:
     a.push({ key: 24, value: String(r.maxHp) } as never); // net_currHp
     a.push({ key: 25, value: String(r.maxMp) } as never); // net_currMp
   }
+  // 装备强化的加成：net_attackStren(16) / net_magicStren(17)
+  if (extra.stren) {
+    a.push({ key: 16, value: String(extra.stren.atk) } as never);
+    a.push({ key: 17, value: String(extra.stren.mag) } as never);
+  }
+  // 其它子系统的加成
+  if (extra.extraAttrs) for (const kv of extra.extraAttrs) a.push({ key: kv.key, value: kv.value } as never);
   if (extra.money != null) a.push({ key: 10001, value: String(extra.money) } as never);
   if (extra.gold != null) a.push({ key: 10003, value: String(extra.gold) } as never);
   return a;

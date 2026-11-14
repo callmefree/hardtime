@@ -16,7 +16,7 @@ import { blankCardsj } from './cang.ts';
 import { cardsPayload, getCard, lvCostOf } from './cards.ts';
 import { getBox, rollBox } from './boxes.ts';
 import { getItem, healOf, buffHealOf } from './items.ts';
-import { costOf, STREN_PARTS } from './strengthen.ts';
+import { costOf, STREN_PARTS, strenBonus } from './strengthen.ts';
 
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
@@ -290,7 +290,7 @@ const handlers: Record<number, Handler> = {
     ctx.send(10, { addList, delList, uptList: [], operate: 1 }, 0, 0);
     // 战力/属性回流（客户端会用 S2C_11 刷新 HUD）
     const r = applyExp(p, 0);
-    ctx.send(11, { id: p.id, attrs: attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p) }) }, 0, 0);
+    ctx.send(11, { id: p.id, attrs: attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }) }, 0, 0);
   },
 
   // C2S_51 EquipTakeOffReq{uuid, currIndexX/Y}：脱装备，回到装备包维度 4
@@ -394,7 +394,7 @@ const handlers: Record<number, Handler> = {
     p.strengLvs = p.strengLvs ?? {};
     p.strengLvs[`${weidu}:${buwei}`] = cur + 1;
     world.save();
-    ctx.send(11, { id: p.id, attrs: attrsOf(applyExp(p, 0), { money: p.money, gold: p.gold, equipLv: equipLvOf(p) }) }, 0, 0);
+    ctx.send(11, { id: p.id, attrs: attrsOf(applyExp(p, 0), { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }) }, 0, 0);
     ctx.send(10, {
       addList: [],
       delList: [],
@@ -466,7 +466,7 @@ const handlers: Record<number, Handler> = {
     if (heal > 0) {
       const r = applyExp(p, 0);
       ctx.send(11, { id: p.id, attrs: [
-        ...attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p) }),
+        ...attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }),
         { key: ATT.currHp, value: String(ctx.hp) },
         { key: ATT.currMp, value: String(ctx.mp) },
       ] }, 0, 0);
@@ -762,7 +762,9 @@ const handlers: Record<number, Handler> = {
     const actors = targets.map((id) => {
       const m = ctx.monsters.get(id);
       if (!m || m.dead) return null;
-      const hurt = 10; // TODO: 按玩家攻击/目标防御算
+      const p2 = ctx.player!;
+      const atk = statsOf(p2.lv).attack + strenBonus(p2.strengLvs).atk;
+      const hurt = Math.max(1, atk - 0); // 暂无怪物防御列，先按玩家攻击力结算
       m.hp = Math.max(0, m.hp - hurt);
       const death = m.hp === 0 ? 1 : 0;
       if (death) m.dead = true;
@@ -1015,7 +1017,7 @@ function onMonsterDead(ctx: Ctx, id: string) {
   // 经验（服务端权威，等级/经验写回本地存档）——数值取 MonsterData.exp
   const def = getMonster(m.tId);
   const r = applyExp(p, def?.exp ?? 1);
-  ctx.send(11, { id: p.id, attrs: attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p) }) }, 0, 0);
+  ctx.send(11, { id: p.id, attrs: attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }) }, 0, 0);
   if (r.leveled) {
     ctx.maxHp = r.maxHp;
     ctx.hp = r.maxHp;
@@ -1186,7 +1188,7 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
         ctx.hp = Math.min(p.hp ?? r0.maxHp, r0.maxHp) || r0.maxHp;
         ctx.mp = Math.min(p.mp ?? 100, 100);
         return [
-          ...attrsOf(r0, { money: p.money, gold: p.gold, equipLv: equipLvOf(p) }),
+          ...attrsOf(r0, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }),
           { key: ATT.currHp, value: String(ctx.hp) },
           { key: ATT.nuQi, value: '100' },
           { key: ATT.currMp, value: String(ctx.mp) },

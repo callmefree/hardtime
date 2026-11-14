@@ -66,45 +66,49 @@ export function costOf(weidu: number, lv: number, ver = 0): StrenCost | undefine
   return loadStren().get(key(ver, weidu, lv));
 }
 
-/** 强化数值表：StrenLvData 的 partN 是 `attrId;value` 形式（可能有多个，逗号分隔） */
-let attrCache: Map<string, Array<{ attrId: number; value: number }> | null> | null = null;
+/** 强化数值表：StrenLvData 的 `partN` 形如 `3;3` = **攻击强度;法术强度**（该强化等级下的加成值） */
+let lvCache: Map<string, string[]> | null = null;
 
-export function attrsOfStren(
-  weidu: number,
-  lv: number,
-  part: number,
-): Array<{ attrId: number; value: number }> {
-  if (!attrCache) {
-    const text = readFileSync(
-      new URL('../data/config/StrenLvData.txt', import.meta.url).pathname,
-      'utf8',
-    );
-    const rows = text.split('\n').filter((l) => l.trim());
-    attrCache = new Map();
-    for (const line of rows.slice(2)) {
-      const r = line.split('`');
-      const l = Number(r[1]);
-      const w = Number(r[2]);
-      if (!Number.isFinite(l) || !Number.isFinite(w)) continue;
-      const parts: Array<Array<{ attrId: number; value: number }> | null> = [];
-      for (let i = 0; i < STREN_PARTS; i++) {
-        const raw = r[3 + i] ?? '';
-        if (!raw || raw === '0') {
-          parts.push(null);
-          continue;
-        }
-        const list: Array<{ attrId: number; value: number }> = [];
-        for (const pair of raw.split(',')) {
-          const [a, v] = pair.split(';');
-          if (a && a !== '0') list.push({ attrId: Number(a), value: Number(v) || 0 });
-        }
-        parts.push(list.length ? list : null);
-      }
-      attrCache.set(key(w, l), parts as never);
+function loadStrenLv(): Map<string, string[]> {
+  if (lvCache) return lvCache;
+  const text = readFileSync(
+    new URL('../data/config/StrenLvData.txt', import.meta.url).pathname,
+    'utf8',
+  );
+  const rows = text.split('\n').filter((l) => l.trim());
+  const map = new Map<string, string[]>();
+  for (const line of rows.slice(2)) {
+    const r = line.split('`');
+    const lv = Number(r[1]);
+    const weidu = Number(r[2]);
+    if (!Number.isFinite(lv) || !Number.isFinite(weidu)) continue;
+    // 同一 (Lv, weiDu) 也有两行，verNum=1 那条是 needLv 1001+ 的强化线，取值更高，跳过
+    if ((r[r.length - 2] ?? '0') !== '0') continue;
+    map.set(`${weidu}:${lv}`, r.slice(3, 3 + STREN_PARTS));
+  }
+  lvCache = map;
+  return map;
+}
+
+/** 某个部位在指定强化等级下的加成（StrenLvData.partN = 攻击强度;法术强度） */
+export function strenPairOf(weidu: number, lv: number, part: number): { atk: number; mag: number } {
+  const raw = loadStrenLv().get(`${weidu}:${lv}`)?.[part] ?? '';
+  const [a, b] = raw.split(';');
+  return { atk: Number(a) || 0, mag: Number(b) || 0 };
+}
+
+/** 已穿部位的强化总加成（只算 2 冒险 / 3 挑战 两套装备栏） */
+export function strenBonus(levels: Record<string, number> | undefined): { atk: number; mag: number } {
+  let atk = 0;
+  let mag = 0;
+  for (const weidu of [2, 3]) {
+    for (let part = 0; part < STREN_PARTS; part++) {
+      const lv = levels?.[`${weidu}:${part}`] ?? 0;
+      if (lv <= 0) continue;
+      const p = strenPairOf(weidu, lv, part);
+      atk += p.atk;
+      mag += p.mag;
     }
   }
-  const row = attrCache.get(key(weidu, lv)) as unknown as
-    | Array<Array<{ attrId: number; value: number }> | null>
-    | undefined;
-  return row?.[part] ?? [];
+  return { atk, mag };
 }
