@@ -40,3 +40,8 @@
 ## 待办
 - 真机 UI 入口未定位：`BaoKuDlg` 的 prefab 路径是 `baoku/BaoKuDlgUI`，`LayerManager.dlgInfo` 里注册了，但 `showDlg(BaoKuDlg)` 的调用点是 prefab 上的按钮（客户端 JS 里搜不到 `BaoKuDlg` 的显式调用）。下一步在主城/活动面板里逐个建筑点，或从 `RedPointManager.checkBaoxiang()` 的 `q.baoxiang` 红点 id 反查按钮。
 - `C2S_101` 宝箱积分奖励只回了空 `Boxjf`，没有真实积分累计。
+
+## 入口定位进展（2026-11-14）
+- `SystemOpenData.txt` 里 `so_baoku` 宝库：`openType 1`、`open F_PlayerLv`、`openPars 10`、`desc1 当角色到达10级开启`、**`cmd = show,BaoKu`**。
+- 也就是说宝库入口是**等级 10 解锁后由系统开启表动态生成的按钮**（不是固定 prefab 按钮），这解释了为什么在 5 级时全场景搜不到入口。
+- 已把角色改到 10 级重登验证：主界面右侧多出「福利 / 推荐挂机 / 托管挂机」等按钮，但**宝库按钮仍未出现**，需要继续确认 `show,BaoKu` 这个 cmd 的渲染容器（可能在「福利」或「系统」面板里的图标网格）。

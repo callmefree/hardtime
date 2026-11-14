@@ -3,6 +3,21 @@
 import { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
+export interface MailRecord {
+  id: string;
+  /** 1 系统邮件（客户端 MailDlg 默认 tab） */
+  type: number;
+  /** 0 未读 / 1 已读 */
+  status: number;
+  title: string;
+  msg: string;
+  items: { tempId: string; count: number }[];
+  /** 毫秒时间戳，下发时转成字符串 */
+  createdAt: number;
+  /** 附件是否已领取 */
+  claimed?: boolean;
+}
+
 export interface PlayerRecord {
   id: string;
   accountId: string;
@@ -34,6 +49,8 @@ export interface PlayerRecord {
   cards?: Record<string, { status: number; lv: number; star: number; num: number }>;
   /** 宝箱库存：boxId -> 数量（S2C_4.boxs 下发） */
   boxes?: Record<string, number>;
+  /** 邮件（C2S_151/152/153/154/155） */
+  mails?: MailRecord[];
 }
 
 export interface TaskState {

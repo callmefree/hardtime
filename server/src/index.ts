@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { blankResp, decodeReq, encodeResp, reqName, respName } from './proto.ts';
 import { parseC2S, buildS2C } from './frame.ts';
 import { applyExp, attrsOf, maxExpOf, statsOf } from './progress.ts';
-import { World, type PlayerRecord, type TaskState } from './store.ts';
+import { World, type PlayerRecord, type TaskState, type MailRecord } from './store.ts';
 import { getEquip, isEquipId } from './equips.ts';
 import { getMonster, rollAttack } from './monsters.ts';
 import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './tasks.ts';
@@ -28,6 +28,37 @@ const WORLDFILE = process.env.WORLD_FILE ?? join(ROOT, 'server', 'data', 'world.
 mkdirSync(dirname(LOGFILE), { recursive: true });
 
 let nextConnId = 1;
+/** 领取邮件附件：写入背包并返回 ItemsResp.items 用的 ItemInfo 列表。 */
+function mailClaimItems(ctx: Ctx, m: MailRecord): any[] {
+  const p = ctx.player!;
+  const out: any[] = [];
+  for (const r of m.items) {
+    const isEquip = /^[EF]/.test(r.tempId);
+    const exist = isEquip ? undefined : p.items.find((x) => x.tempId === r.tempId && (x.bag ?? 0) === 0);
+    if (exist) {
+      exist.count += r.count;
+      out.push({ tempId: r.tempId, uuid: exist.uuid, count: r.count, currIndexX: 0, currIndexY: exist.slot ?? 0, isBind: 0, itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [] });
+    } else {
+      const slot = p.items.filter((x) => (x.bag ?? 0) === 0).length;
+      const it = { uuid: `it-${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`, tempId: r.tempId, count: r.count, bag: 0, slot };
+      p.items.push(it);
+      out.push({ tempId: r.tempId, uuid: it.uuid, count: r.count, currIndexX: 0, currIndexY: slot, isBind: 0, itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [] });
+    }
+  }
+  m.claimed = true;
+  ctx.log(`MAIL CLAIM ${m.id} ${m.title} -> ${m.items.map((i) => `${i.tempId}x${i.count}`).join(',')}`);
+  world.save();
+  return out;
+}
+
+function claimMail(ctx: Ctx, id: string, uuid: number, msgId: number) {
+  const p = ctx.player;
+  if (!p) return;
+  const m = (p.mails ?? []).find((x) => x.id === id);
+  if (!m || m.claimed) return ctx.send(msgId, { weidu: 0, items: [] }, 0, uuid);
+  ctx.send(msgId, { weidu: 0, items: mailClaimItems(ctx, m) }, 0, uuid);
+}
+
 const world = new World(WORLDFILE);
 const ts = () => new Date().toISOString().slice(11, 23);
 
@@ -446,6 +477,70 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.log(`CARD UPSTAR ${id} -> star ${st.star}`);
     ctx.send(84, { uuid: id, status: st.status, lv: st.lv, star: st.star, num: String(st.num), sum: '1' }, 0, 0);
+  },
+
+  // C2S_151 邮件列表：{it: mailType} -> S2C_151 YJListInfo
+  151: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const type = Number(d?.it ?? 1);
+    const list = (p.mails ?? []).filter((m) => m.type === type);
+    ctx.send(151, {
+      count: list.length,
+      unreadCount: list.filter((m) => m.status === 0).length,
+      mailType: type,
+      list: list.map((m) => ({
+        id: m.id,
+        status: m.status,
+        isHaveAttach: m.items.length > 0 && !m.claimed ? 1 : 0,
+        type: m.type,
+        title: m.title,
+        time: String(m.createdAt),
+        residueTime: '30',
+        fuJianType: m.items.length > 0 ? 1 : 0,
+      })),
+    }, 0, uuid);
+  },
+  // C2S_155 邮件详情：{intValue: mailType, strValue: id} -> S2C_155 YJInfo2（顺带置已读）
+  155: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const id = String(d?.strValue ?? '');
+    const m = (p.mails ?? []).find((x) => x.id === id);
+    if (!m) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    m.status = 1;
+    world.save();
+    ctx.send(155, {
+      id: m.id,
+      status: m.status,
+      isHaveAttach: m.items.length > 0 && !m.claimed ? 1 : 0,
+      type: m.type,
+      title: m.title,
+      msg: m.msg,
+      resList: [],
+      itemList: m.claimed ? [] : m.items.map((i, n) => ({ tempId: i.tempId, uuid: `mail-${m.id}-${n}`, count: i.count, currIndexX: 0, currIndexY: 0, isBind: 0, itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [] })),
+    }, 0, uuid);
+  },
+  // C2S_152 领取单封附件 / C2S_154 一键领取：都回 S2C_15x ItemsResp（领到的物品）
+  152: (d, ctx, uuid) => claimMail(ctx, String(d?.strValue ?? ''), uuid, 152),
+  154: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const type = Number(d?.it ?? 1);
+    const all: any[] = [];
+    for (const m of (p.mails ?? []).filter((x) => x.type === type && !x.claimed && x.items.length > 0)) {
+      all.push(...mailClaimItems(ctx, m));
+    }
+    ctx.send(154, { weidu: 0, items: all }, 0, uuid);
+  },
+  // C2S_153 删除邮件：{intValue: mailType, strValue: id}
+  153: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const id = String(d?.strValue ?? '');
+    p.mails = (p.mails ?? []).filter((m) => m.id !== id);
+    world.save();
+    ctx.send(153, { intValue: 1 }, 0, uuid);
   },
 
   // C2S_102 开宝箱：str = boxId（baoXiangData.id），奖励池见 server/data/boxes.json
