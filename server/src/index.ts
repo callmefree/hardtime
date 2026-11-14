@@ -1294,10 +1294,13 @@ const handlers: Record<number, Handler> = {
 
     // 效果：治疗药水立即回血，食物按持续时间折算成即时回血（暂不实现 buff 条）
     const heal = healOf(def) + buffHealOf(def);
+    const isBuff = buffHealOf(def) > 0;
     if (heal > 0) {
       ctx.hp = Math.min(ctx.maxHp, ctx.hp + heal);
       p.hp = ctx.hp;
     }
+    // 持续恢复类食物（ItemRecoveryHpBuff）挂上 recoveryHpMp buff（BuffData 里「定时回血回蓝」，6 秒）
+    if (isBuff) pushBuff(ctx, 'recoveryHpMp', 6000);
     world.save();
     ctx.log(`ITEM USE ${it.tempId} ${def.name} x${n} heal=${heal} hp=${ctx.hp}/${ctx.maxHp}`);
 
@@ -2298,6 +2301,25 @@ function pushAttrs(ctx: Ctx, id: string, attrs: { key: number; value: string }[]
   const rest = attrs.filter((a) => !CURRENCY_KEYS.has(a.key));
   if (rest.length) ctx.send(11, { id, attrs: rest }, 0, 0);
   if (cur.length) ctx.send(15, { id, attrs: cur }, 0, uuid);
+}
+
+
+// ── 玩家 buff：S2C_112 BuffResp（type 0 添加 / 1 移除），客户端 BuffManager.updateBuff 直接吃
+const playerBuffs = new WeakMap<Ctx, Map<string, { tId: string; until: number }>>();
+function pushBuff(ctx: Ctx, tId: string, ms: number) {
+  const pid = ctx.player?.id ?? '';
+  const m = playerBuffs.get(ctx) ?? new Map<string, { tId: string; until: number }>();
+  playerBuffs.set(ctx, m);
+  const uuid = `b-${tId}-${Date.now().toString(36)}`;
+  m.set(uuid, { tId, until: Date.now() + ms });
+  ctx.send(112, { id: pid, buffs: [{ uuid, tId, type: 0, layer: 1, letfTime: String(ms), skillId: '', releaserId: pid }] }, 0, 0);
+  ctx.log(`BUFF ADD ${tId} ${ms}ms`);
+  setTimeout(() => {
+    if (!m.has(uuid)) return;
+    m.delete(uuid);
+    ctx.send(112, { id: pid, buffs: [{ uuid, tId, type: 1, layer: 0, letfTime: '0', skillId: '', releaserId: pid }] }, 0, 0);
+    ctx.log(`BUFF EXPIRE ${tId}`);
+  }, ms);
 }
 
 const AI_TICK = 2000;

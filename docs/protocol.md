@@ -139,3 +139,9 @@ this.netFun[cn.S2C_24] = (n, t) => { 0 == n && t && w.setPlayerAttr(t) };
 实现是 `server/src/index.ts` 的 `pushAttrs(ctx, id, attrs, uuid)`：按 key 把货币拆到 `S2C_15`、其余拆到 `S2C_11`，两个都为空则什么都不发。**因为客户端两个 handler 完全相同，拆分不会改变表现，只是回到原版通道。**
 
 `tools/probe-attr.mjs` 验证：杀一只怪后 `S2C_15 keys=[10001,10003]`、`S2C_11 keys=[20000,20006,20007,18,23,20024,3016,16,17]`，互不串台。
+
+## Buff 通道（S2C_112）
+
+`S2C_112 BuffResp{id, repeated BuffMsg buffs}`，客户端 `BuffManager.updateBuff` 直接吃：`type 0` 添加、`type 1` 移除，`tId` 必须是 `BuffData.txt` 的主键（`recoveryHpMp` 定时回血回蓝 / `combatState` 战斗状态 …）。
+
+当前实现：吃持续恢复类食物（`ItemRecoveryHpBuff`，如 `I0050001` 硬肉干）→ 挂 `recoveryHpMp` 6 秒（`letfTime=6000`），到时自动推 `type=1` 移除。`tools/probe-buff.mjs` 双向验证通过。
