@@ -1,0 +1,68 @@
+// 假客户端：帮派 233 信息 → 237 创建 → 233 复查 → 240 成员 → 250 申请 → 274 Boss
+import WebSocket from 'ws';
+import { readFileSync } from 'node:fs';
+import protobuf from 'protobufjs';
+const root = protobuf.loadSync('proto/gamepb.proto');
+const msgmap = JSON.parse(readFileSync('proto/msgmap.json', 'utf8'));
+const frame = (id, uuid, body) => {
+  const b = Buffer.alloc(8 + body.length);
+  b.writeInt16LE(body.length + 6, 0); b.writeInt16LE(3, 2); b.writeInt16LE(id, 4); b.writeInt16LE(uuid, 6);
+  Buffer.from(body).copy(b, 8); return b;
+};
+const enc = (id, o) => { const n = msgmap.req[String(id)]; if (!n) return Buffer.alloc(0); const t = root.lookupType(n); return t.encode(t.fromObject(o ?? {})).finish(); };
+const dec = (id, buf) => { const t = root.lookupType(msgmap.resp[String(id)]); return t.toObject(t.decode(buf), { longs: Number, defaults: false }); };
+const ws = new WebSocket('ws://127.0.0.1:9100');
+const inbox = [];
+ws.on('message', (raw) => {
+  const b = Buffer.from(raw); const id = b.readUInt16LE(6); const len = b.readInt32LE(0); const code = b.readInt32LE(10);
+  if (msgmap.resp[String(id)]) inbox.push([id, len > 0 ? b.subarray(14) : Buffer.alloc(0), code]);
+});
+let seq = 1000;
+const send = (id, o) => { ws.send(frame(id, seq++, enc(id, o))); return new Promise((r) => setTimeout(r, 400)); };
+const take = (id) => { const i = inbox.findIndex(([x]) => x === id); return i >= 0 ? inbox.splice(i, 1)[0] : null; };
+await new Promise((r) => ws.on('open', r));
+await send(1, { accId: 'test1' });
+await send(3, { str: 'pmwfpcy8646b' });
+await new Promise((r) => setTimeout(r, 800));
+
+let ok = true;
+inbox.length = 0;
+await send(233);
+const g0 = take(233);
+const i0 = g0 && dec(233, g0[1]);
+console.log('233 before ->', i0 ? `guildId='${i0.guildId}' info='${i0.info}'` : 'NO RESPONSE');
+if (!g0) ok = false;
+if (i0.guildId) console.log('     （存档里已有帮派，跳过创建步骤）');
+else {
+inbox.length = 0;
+await send(237, { strValue: '晨曦公会', strValue2: '欢迎加入' });
+const g1 = take(233);
+const i1 = g1 && dec(233, g1[1]);
+console.log('237 -> 233', i1 ? `name=${i1.bangpaiName} lv=${i1.lv} count=${i1.count} guildId=${i1.guildId}` : 'NO PUSH');
+if (!i1?.bangpaiName) ok = false;
+}
+
+inbox.length = 0;
+await send(240, { intValue: 0, strValue: '' });
+const m = take(240);
+const ml = m && dec(240, m[1]);
+console.log('240 ->', ml ? `members=${ml.list?.length ?? 0} first=${ml.list?.[0]?.name} rank=${ml.list?.[0]?.rank}` : 'NO RESPONSE');
+if (!ml?.list?.length) ok = false;
+
+inbox.length = 0;
+await send(250);
+const a = take(250);
+const al = a && dec(250, a[1]);
+console.log('250 ->', al ? `applies=${al.list?.length ?? 0} first=${al.list?.[0]?.name}` : 'NO RESPONSE');
+if (!al?.list?.length) ok = false;
+
+inbox.length = 0;
+await send(274);
+const bo = take(274);
+const bl = bo && dec(274, bo[1]);
+console.log('274 ->', bl ? `boss=${bl.bossInfo?.length ?? 0} map=${bl.bossInfo?.[0]?.mapId}` : 'NO RESPONSE');
+if (!bl?.bossInfo?.length) ok = false;
+
+console.log(ok ? 'PASS guild' : 'FAIL guild');
+ws.close();
+process.exit(ok ? 0 : 1);

@@ -100,6 +100,11 @@ export interface PlayerRecord {
   mails?: MailRecord[];
   /** 好友列表（单机：演示数据 + 玩家主动添加） */
   friends?: FriendRecord[];
+  /** 帮派（单机：玩家自建，成员仅自己） */
+  guild?: {
+    id: string; name: string; lv: number; money: number; notice: string;
+    members: { id: string; name: string; lv: number; vocation: number; rank: number; zhanli: number; weekCount: number; tatalContributor: number }[];
+  };
 }
 
 export interface TaskState {

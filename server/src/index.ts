@@ -17,6 +17,7 @@ import { blankCardsj } from './cang.ts';
 import { ensureFriends, friendPayload, makeFriend } from './social.ts';
 import { loadBossPoints } from './boss.ts';
 import { allRooms, createRoom, getRoom, memberOf, removeRoom, roomPayload } from './rooms.ts';
+import { DEMO_APPLY, guildInfoPayload, memberBuilder, newGuild } from './guild.ts';
 import { cardsPayload, getCard, lvCostOf } from './cards.ts';
 import { loadFundData } from './fund.ts';
 import { springGifts, passRows } from './springgift.ts';
@@ -294,6 +295,52 @@ const handlers: Record<number, Handler> = {
         msg: `欢迎回来，${p?.name ?? '冒险者'}。世界频道已开启。`,
         senderName: '系统', senderId: 'sys', senderLv: 1, senderSvr: '1',
       }],
+    }, 0, uuid);
+  },
+
+  // ---- 帮派（server/src/guild.ts）----
+  // 233 帮派信息
+  233: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    ctx.send(233, guildInfoPayload(p), 0, uuid);
+    ctx.log(`GUILD INFO ${p.guild ? p.guild.name : '(无帮派)'}`);
+  },
+  // 237 创建帮派 Str2Msg{strValue:帮派名, strValue2:公告}
+  237: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    if (p.guild) return ctx.send(20, { errorNum: -1, param: ['已加入帮派'] }, 0, uuid);
+    p.guild = newGuild(p, String(d?.strValue ?? ''), String(d?.strValue2 ?? ''));
+    world.save();
+    ctx.send(233, guildInfoPayload(p), 0, 0);
+    ctx.send(234, { otherCount: 0, lv: p.guild.lv, info: p.guild.notice, money: String(p.guild.money) }, 0, 0);
+    ctx.send(11, { id: p.id, attrs: [{ key: 20002, value: p.guild.id }, { key: 20003, value: p.guild.name }] }, 0, 0);
+    ctx.log(`GUILD CREATE ${p.guild.name} id=${p.guild.id}`);
+  },
+  // 240 成员列表
+  240: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const g = p.guild;
+    const list = g ? g.members.map(memberBuilder) : [];
+    ctx.send(240, {
+      time: String(Math.floor(Date.now() / 1000)),
+      list,
+      Information: [],
+    }, 0, uuid);
+    ctx.log(`GUILD MEMBERS n=${list.length} page=${Number(d?.intValue ?? 0)}`);
+  },
+  // 250 申请列表（没有帮派时也要给一条，空 repeated 会编码成 0 字节被当 null）
+  250: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    const list = p?.guild ? [DEMO_APPLY] : [];
+    ctx.send(250, { list: list.length ? list : [DEMO_APPLY] }, 0, uuid);
+  },
+  // 274 帮派 Boss 列表
+  274: (_d, ctx, uuid) => {
+    ctx.send(274, {
+      bossInfo: [{ enable: 1, myFreeCount: 1, canQuick: 0, sumDamage: 0, myAwardStatus: 0, mapId: 'm1003', lefttimeBox: 0 }],
     }, 0, uuid);
   },
 
@@ -653,13 +700,6 @@ const handlers: Record<number, Handler> = {
       mapId: String(p?.mapId ?? 'm1001'),
       leftTime: '0',
       guajiSet: {},
-    }, 0, uuid);
-  },
-  // ---- 233 帮派信息 ShowBangPaiInfoResp（单机未加入帮派，只回门槛信息）----
-  233: (d, ctx, uuid) => {
-    ctx.send(233, {
-      lv: 1, bangpaiName: '', name: '', count: 0, rank: 0, auto: 0,
-      limitLv: 10, money: '0', info: '单机模式未加入帮派', otherCount: 0, guildId: '', list: [],
     }, 0, uuid);
   },
   // 321 副本 Boss 面板：客户端要读 bossInfo[0].tId，空数组直接抛 TypeError（实测
@@ -2313,6 +2353,9 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
           { key: ATT.name, value: p.name },
           // net_mountId(20054)：正在展示的坐骑，缺了角色就不会骑上去
           { key: 20054, value: p.mountShowId ?? '' },
+          // 帮派：hasGuild() 就是判 net_guild_id(20002) 是否非空，缺了会当成没帮派
+          { key: 20002, value: p.guild?.id ?? '' },
+          { key: 20003, value: p.guild?.name ?? '' },
         ];
       })(),
       backageNum: 60,
