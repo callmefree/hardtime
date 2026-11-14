@@ -12,6 +12,7 @@ import { getMonster, rollAttack } from './monsters.ts';
 import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './tasks.ts';
 import { blankCardsj } from './cang.ts';
 import { cardsPayload, getCard, lvCostOf } from './cards.ts';
+import { getBox, rollBox } from './boxes.ts';
 import { getItem, healOf, buffHealOf } from './items.ts';
 
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
@@ -447,6 +448,41 @@ const handlers: Record<number, Handler> = {
     ctx.send(84, { uuid: id, status: st.status, lv: st.lv, star: st.star, num: String(st.num), sum: '1' }, 0, 0);
   },
 
+  // C2S_102 开宝箱：str = boxId（baoXiangData.id），奖励池见 server/data/boxes.json
+  102: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const id = String(d?.str ?? '');
+    const def = getBox(id);
+    if (!def) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    p.boxes = p.boxes ?? {};
+    const left = (p.boxes[id] ?? 0) - 1;
+    if (left < 0) return ctx.send(20, { errorNum: -1, param: '' }, -1, 0);
+    p.boxes[id] = left;
+    const rewards = rollBox(def);
+    // 入包：按 tempId 堆叠，装备（F/E 前缀）单独占格
+    const addList: any[] = [];
+    for (const r of rewards) {
+      const isEquip = /^[EF]/.test(r.tempId);
+      const exist = isEquip ? undefined : p.items.find((x) => x.tempId === r.tempId && (x.bag ?? 0) === 0);
+      if (exist) {
+        exist.count += r.count;
+        addList.push({ tempId: r.tempId, uuid: exist.uuid, count: exist.count, currIndexX: 0, currIndexY: exist.slot ?? 0, isBind: 0, itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [] });
+      } else {
+        const slot = p.items.filter((x) => (x.bag ?? 0) === 0).length;
+        const it = { uuid: `it-${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`, tempId: r.tempId, count: r.count, bag: 0, slot };
+        p.items.push(it);
+        addList.push({ tempId: r.tempId, uuid: it.uuid, count: r.count, currIndexX: 0, currIndexY: slot, isBind: 0, itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [] });
+      }
+    }
+    world.save();
+    ctx.log(`BOX OPEN ${id} ${def.name} -> ${rewards.map((r) => `${r.tempId}x${r.count}`).join(',')} left=${left}`);
+    ctx.send(102, { id, count: left, boxRewards: rewards.map((r) => ({ key: r.tempId, value: r.count })) }, 0, uuid);
+    ctx.send(10, { addList, delList: [], uptList: [], operate: 1 }, 0, 0);
+    if (left === 0) ctx.send(102, { id, count: 0, boxRewards: [] }, 0, uuid);
+  },
+  101: (_d, ctx, uuid) => ctx.send(101, { uuid: 0, status: 0, num: 0, index: 0 }, 0, uuid),
+
   // C2S_13/14 MoveReq：客户端权威移动，这里只记录坐标给怪物 AI 用
   13: (d, ctx) => {
     const pts = (d?.points ?? []) as any[];
@@ -868,6 +904,8 @@ function pushExtend(ctx: Ctx) {
     // 藏品收集：缺任一条 → CangManager.sortCardjItem 抛 undefined.status
     cardsj: blankCardsj(),
     cards: cardsPayload(p.cards ?? {}, new Set(p.items.map((i) => i.tempId))),
+    boxs: Object.entries(p.boxes ?? {}).map(([key, value]) => ({ key, value })),
+    boxjf: [{ uuid: 0, status: 0, num: 0, index: 0 }],
     // 自动进食：空串会让 ZiDongJinShiBtnView 调 getCfgById('') 后读 packageType 报错
     zidongjinshiId: 'I0050001',
     // 首充状态：客户端 MainBtnActivityView.isShowChongTip 直接读 shouChongStatus[0].ints，

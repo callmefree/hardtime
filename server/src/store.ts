@@ -32,6 +32,8 @@ export interface PlayerRecord {
   doneTasks: string[];
   /** 藏品图鉴状态：key = CangPinData.id */
   cards?: Record<string, { status: number; lv: number; star: number; num: number }>;
+  /** 宝箱库存：boxId -> 数量（S2C_4.boxs 下发） */
+  boxes?: Record<string, number>;
 }
 
 export interface TaskState {
