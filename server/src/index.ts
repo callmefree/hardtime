@@ -503,6 +503,8 @@ const handlers: Record<number, Handler> = {
     const id = String(d?.str ?? '');
     const def = getTask(id);
     if (!p || !def) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    // 已完成的任务不能再接一次（否则 doneTasks 会堆重复项，实测出现过 TM1001003 ×3）
+    if ((p.doneTasks ?? []).includes(id)) return ctx.send(20, { errorNum: -1, param: ['该任务已完成'] }, 0, uuid);
     p.acceptable = (p.acceptable ?? []).filter((x) => x !== id);
     if (!p.tasks) p.tasks = [];
     if (p.tasks.some((t) => t.id === id)) return;
@@ -534,7 +536,7 @@ const handlers: Record<number, Handler> = {
     if (!t) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     t.status = TASK_PASSED;
     p.tasks = p.tasks!.filter((x) => x.id !== id);
-    p.doneTasks = [...(p.doneTasks ?? []), id];
+    if (!(p.doneTasks ?? []).includes(id)) p.doneTasks = [...(p.doneTasks ?? []), id];
     grantReward(ctx, def);
     world.save();
     ctx.log(`TASK SUBMIT ${id} ${def.name}`);
@@ -542,7 +544,9 @@ const handlers: Record<number, Handler> = {
     // 下一环直接变可接
     const next = def.nextTask;
     if (next && getTask(next)) {
-      p.acceptable = [...(p.acceptable ?? []), next];
+      if (!(p.acceptable ?? []).includes(next) && !(p.doneTasks ?? []).includes(next)) {
+        p.acceptable = [...(p.acceptable ?? []), next];
+      }
       world.save();
       ctx.send(428, { str: next }, 0, 0);
     }
