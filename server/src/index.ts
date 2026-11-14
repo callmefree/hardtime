@@ -27,7 +27,9 @@ const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
 // 部分响应体是「嵌套单体」而不是数组/标量（如 377 联系人、696 幻化），
 // 客户端 handler 直接解引用 nested 对象，blank 版会抛 TypeError → 这些 id 不自动应答。
-const GENERIC_SKIP = new Set([356, 377, 401, 621, 696, 734]);
+// 321：客户端要读 bossInfo[0].tId，空列表必抛 TypeError；FubenConfig 的 boss 列全空，
+//      造不出合法条目 → 直接不发。
+const GENERIC_SKIP = new Set([321, 356, 377, 401, 621, 696, 734]);
 
 const PORT = Number(process.env.PORT ?? 9100);
 const ROOT = '/workspace/hardtime';
@@ -285,8 +287,10 @@ const handlers: Record<number, Handler> = {
       limitLv: 10, money: '0', info: '单机模式未加入帮派', otherCount: 0, guildId: '', list: [],
     }, 0, uuid);
   },
-  // ---- 321 副本 Boss 面板 CopyMapMonster（给倒计时保证编码非空）----
-  321: (d, ctx, uuid) => ctx.send(321, { bossInfo: [], leftime: '600', boxCount: 0 }, 0, uuid),
+  // 321 副本 Boss 面板：客户端要读 bossInfo[0].tId，空数组直接抛 TypeError（实测
+  // `[PAT]dispatch 321 Cannot read properties of undefined (reading 'tId')`）；而
+  // FubenConfig 里 `boss` 列全是空的、官方 Boss 表在服务端私有，造不出合法条目。
+  // 因此不给 handler，让它走通用兜底的空包跳过（客户端只是不显示 Boss 面板）。
   // ---- 494 尊享特权 ZunxiangInfo / 424 每日任务面板 / 426 战令面板 / 652 轮值活动 ----
   494: (d, ctx, uuid) => {
     // list[].intValue 必须是 zunXiangData 配置里真实存在的 id（客户端 VipManager.getCountByTypeName
