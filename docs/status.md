@@ -37,8 +37,8 @@
 | ~~已穿装备不显示在槽位~~ | **已澄清：不是 bug**。面板顶部「冒险 / 挑战」是两套装备页：`bodyEquip1(bag 2)` = 冒险、`bodyEquip2(bag 3)` = 挑战。新手套装 `pType 3` 属挑战页，默认停在冒险页所以看不到；把 `F01000001` 放到 `bag 2 slot 0` 后角色手上立刻出现新兵大剑（装等 1、主手格 `Lv.1`） | `RoleZhuangBeiView.onEquipTabEvent(t){this.weidu=t+2}` / `roleComp.showPlayer({equipList: C.getItemsInfo(weidu)})` |
 | 藏品图鉴 UI | 数据与协议已通，真机面板尚未逐项点验 | `CangPinView` 需 `so_cangpin`（5 级） |
 | 冒险系统 | 只有红点兜底补丁，没有真实数据 | `MaoXianManger`，需要 `maoxianInfo` 全量模型 |
-| 商店 / 邮件 / 排行榜 / 公会 | 通用兜底空包 | 需要各自的响应体语义 |
-| 强化（so_qianghua） | `zbStrengLvs` 发空表，UI 可开但无数据 | `EquipStrength` 系列消息 |
+| 排行榜 / 公会 / 拍卖行 / 银行 | 通用兜底空包 | 需要各自的响应体语义 |
+| ~~强化无数据~~ | **已修**：`zbStrengLvs` 按 `{weidu, lvs:[{it1,it2}]}` 全量下发，`C2S_53` 真机可强化，加成已并入 `net_attackStren(16)/net_magicStren(17)` | `docs/p2-strengthen.md` 第 8 节 |
 | 战斗数值 | 伤害固定 10、怪物伤害取 `minAtk~maxAtk`，没有防御/暴击/闪避 | 走 `ReleaseSkillResp.attackResult` 枚举即可扩 |
 | 掉落表 | 固定掉硬肉干 | 官方 `lootId`（如 `monster_1`）指向服务端私有表 |
 
