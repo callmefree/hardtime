@@ -87,3 +87,41 @@ PASS guild
 - 两个按钮：绑金捐献 500（贡献 +50 / 资金 +500）、绑钻捐献 50（贡献 +250 / 资金 +500）
 
 服务端日志：`<- C2S_250` → `<- C2S_259` → `<- C2S_263 {"it":0} ×2` → `<- C2S_258 uuid=148` → `GUILD DONATE LOG money=1 gold=0`。
+
+## 仓库 / 技能 / 列表 / 帮派 Boss（265–276）
+
+| msgId | 请求 → 响应 | 实现 |
+|---|---|---|
+| 264 | 无请求 → `PushMessageResps` | 与 356 同形状的系统欢迎语（空 repeated 会编码 0 字节） |
+| 265 | 无请求 | **客户端 `respProtoMap` 里没有 265**，任何载荷都解不出来 → 用 `ctx.ack` 回空帧 |
+| 266 | 无请求 → `IntStrMsgList{list:[{strValue:技能id, intValue:等级}]}` | 读 `guild.skills`，空时给一条 `{1,0}` 占位 |
+| 267 | 无请求 | 一键申请入会，`ctx.ack` |
+| 268 | `MoveEquipReq{Id:uuid, type:0 存入 / 1 取出}` → `MoveEquipReq` | 在 `p.items(bag 0)` 与 `guild.store(bag 8)` 之间搬；随后推 `S2C_10` + `S2C_270` |
+| 269 | `IdMsg{str:uuid}` → `IdMsg` | 摧毁（背包或仓库都认），推 `S2C_10.delList` |
+| 270 | 无请求 → `ItemsResp{weidu, items[]}` | 帮派仓库列表 |
+| 271 | `IntStrMsg{intValue, strValue:mapId}` → `IntStrMsg` | 领取帮派 Boss 奖励，原样回显 |
+| 272 | `IdMsg{str:mapId}` → `IdMsg` | 领宝箱，`ctx.ack` |
+| 273 | `IdMsg{str:mapId}` → `IdMsg` | 客户端 `respProtoMap[273] = IdMsg`（**不是 ArenaRankInfo**），回显 `str` |
+| 275 | `IdMsg{str:mapId}` → `ArenaRankInfo{arenaRankPlayer[], myRank, myScore}` | 自己 + 一个机器人 |
+| 276 | `IdMsg` → `BangPaiBossLog` | 走通用兜底（`logs` 为空时整帧不发） |
+
+注意 `msgmap` 的 `resp` 与客户端 `respProtoMap` 有两处不一致：`273 → IdMsg`、`265` 无映射。这类「服务端以为在发、客户端解不出来」的错位只能靠读 `client-js/MessageProto.ts` 的 `respProtoMap.set()` 才能发现。
+
+## 验收
+
+探针 `tools/probe-guild.mjs`（`KEEP=1` 保留帮派）：
+
+```
+264 -> push=1
+265 -> ack
+266 -> n=1
+270 -> n=0
+268 -> storeIn ok
+268 out -> ok
+271 -> echo=m1003
+273 -> echo=m1003
+275 -> rank n=2 my=1
+PASS guild
+```
+
+真机：捐献面板与成员列表已验收（见上）；**仓库/技能页签的 UI 路径未验收**（角色存档停在地图 `f1001`，从副本里进不了主城公会，协议侧已由探针证明）。

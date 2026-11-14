@@ -108,6 +108,8 @@ export interface PlayerRecord {
     limitLv?: number;
     applies?: { id: string; name: string; lv: number; zhanli: number; vocation: number; touxiang: string }[];
     donate?: { money: number; gold: number };
+    /** 帮派仓库（268 存取、270 列表） */
+    store?: ItemRecord[];
     log?: { eventId: string; eventParam: string }[];
   };
 }

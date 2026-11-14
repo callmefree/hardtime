@@ -449,6 +449,118 @@ const handlers: Record<number, Handler> = {
     ctx.send(11, { id: p.id, attrs: [{ key: 20002, value: '' }, { key: 20003, value: '' }] }, 0, 0);
     ctx.log(`GUILD QUIT ${name}`);
   },
+  // 264 推送消息（与 356 共用形状，客户端登录后拉取，空 repeated 会编码 0 字节）
+  264: (_d, ctx, uuid) => {
+    ctx.send(264, {
+      pushMessage: [{
+        type: 1, msg: '欢迎回来，帮派频道已开启。', senderName: '系统', senderId: 'sys', senderLv: 1, senderSvr: '1',
+      }],
+    }, 0, uuid);
+  },
+  // 265 入会申请/邀请列表 Str2MsgList{list:[{strValue:id, strValue2:name}]}
+  265: (_d, ctx, uuid) => {
+    const g = ctx.player?.guild;
+    const list = (g?.applies ?? []).map((a) => ({ strValue: a.id, strValue2: a.name }));
+    void list;
+    // 客户端 respProtoMap 里没有 265，任何载荷都解不出来；回 ack 让回调结束即可
+    ctx.ack(265, uuid);
+  },
+  // 266 帮派技能 IntStrMsgList{list:[{intValue:等级, strValue:技能id}]}
+  266: (_d, ctx, uuid) => {
+    const g = ctx.player?.guild;
+    const sk = g?.skills ?? {};
+    const list = Object.entries(sk).map(([id, lv]) => ({ intValue: lv, strValue: id }));
+    ctx.send(266, { list: list.length ? list : [{ intValue: 0, strValue: '1' }] }, 0, uuid);
+    ctx.log(`GUILD SKILLS n=${list.length}`);
+  },
+  // 267 一键申请入会（无响应体，GuildListView.autoGo）
+  267: (_d, ctx, uuid) => {
+    ctx.ack(267, uuid);
+    ctx.log('GUILD AUTO APPLY');
+  },
+  // 268 帮派仓库存取 MoveEquipReq{Id:装备uuid, type:0 存入 / 1 取出}
+  268: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const g = p?.guild;
+    if (!p || !g) return ctx.send(20, { errorNum: -1, param: ['未加入帮派'] }, 0, uuid);
+    g.store ??= [];
+    const id = String(d?.Id ?? '');
+    const type = Number(d?.type ?? 0);
+    if (type === 0) {
+      const it = p.items.find((x) => x.uuid === id);
+      if (!it) return ctx.send(20, { errorNum: -1, param: ['背包里没有这件装备'] }, 0, uuid);
+      p.items = p.items.filter((x) => x.uuid !== id);
+      g.store.push({ ...it, bag: 8, slot: g.store.length });
+      world.save();
+      ctx.send(268, { Id: id, type }, 0, uuid);
+      ctx.send(10, { addList: [], delList: [{ uuid: id, currIndexX: 0, currIndexY: it.slot ?? 0 }], uptList: [], operate: 1 }, 0, 0);
+      ctx.log(`GUILD STORE IN ${it.tempId} n=${g.store.length}`);
+    } else {
+      const it = g.store.find((x) => x.uuid === id);
+      if (!it) return ctx.send(20, { errorNum: -1, param: ['仓库里没有这件装备'] }, 0, uuid);
+      g.store = g.store.filter((x) => x.uuid !== id);
+      const slot = p.items.length;
+      p.items.push({ ...it, bag: 0, slot });
+      world.save();
+      ctx.send(268, { Id: id, type }, 0, uuid);
+      ctx.send(10, {
+        addList: [{ tempId: it.tempId, uuid: it.uuid, count: it.count, currIndexX: 0, currIndexY: slot, isBind: 1 }],
+        delList: [], uptList: [], operate: 1,
+      }, 0, 0);
+      ctx.log(`GUILD STORE OUT ${it.tempId} n=${g.store.length}`);
+    }
+    ctx.send(270, { weidu: 0, items: g.store.map((x, i) => ({ tempId: x.tempId, uuid: x.uuid, count: x.count, currIndexX: 0, currIndexY: i })) }, 0, 0);
+  },
+  // 269 摧毁装备 IdMsg{str:uuid}
+  269: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const id = String(d?.str ?? '');
+    if (!p) return;
+    const g = p.guild;
+    const src = g?.store?.find((x) => x.uuid === id) ? 'store' : 'bag';
+    const it = src === 'store' ? g!.store!.find((x) => x.uuid === id) : p.items.find((x) => x.uuid === id);
+    if (!it) return ctx.send(20, { errorNum: -1, param: ['物品不存在'] }, 0, uuid);
+    if (src === 'store') g!.store = g!.store!.filter((x) => x.uuid !== id);
+    else p.items = p.items.filter((x) => x.uuid !== id);
+    world.save();
+    ctx.ack(269, uuid);
+    ctx.send(10, { addList: [], delList: [{ uuid: id, currIndexX: src === 'store' ? 0 : 0, currIndexY: it.slot ?? 0 }], uptList: [], operate: 1 }, 0, 0);
+    ctx.log(`DESTROY ${it.tempId} from ${src}`);
+  },
+  // 270 帮派仓库列表 ItemsResp{weidu, items[]}
+  270: (_d, ctx, uuid) => {
+    const g = ctx.player?.guild;
+    const items = (g?.store ?? []).map((x, i) => ({ tempId: x.tempId, uuid: x.uuid, count: x.count, currIndexX: 0, currIndexY: i }));
+    ctx.send(270, { weidu: 0, items }, 0, uuid);
+    ctx.log(`GUILD STORE LIST n=${items.length}`);
+  },
+  // 271 领取帮派 Boss 奖励 IntStrMsg{intValue, strValue:mapId}
+  271: (d, ctx, uuid) => {
+    ctx.send(271, { intValue: Number(d?.intValue ?? 0), strValue: String(d?.strValue ?? '') }, 0, uuid);
+    ctx.log(`GUILD BOSS AWARD ${String(d?.strValue ?? '')}`);
+  },
+  // 272 领取帮派宝箱 IdMsg{str:mapId}
+  272: (d, ctx, uuid) => {
+    ctx.ack(272, uuid);
+    ctx.log(`GUILD BOSS BOX ${String(d?.str ?? '')}`);
+  },
+  // 273 帮派 Boss 奖励领取回调：客户端 respProtoMap[273] = IdMsg（不是 ArenaRankInfo）
+  273: (d, ctx, uuid) => {
+    const mapId = String(d?.str ?? '');
+    ctx.send(273, { str: mapId }, 0, uuid);
+    ctx.log(`GUILD BOSS AWARD2 ${mapId}`);
+  },
+  // 275 帮派 Boss 伤害排行 ArenaRankInfo{arenaRankPlayer[], myRank, myScore}
+  275: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const mapId = String(d?.str ?? '');
+    const list = [
+      p ? { id: p.id, name: p.name, lv: p.lv, fight: 1000 + p.lv * 20, score: 0, isRobot: 0, rank: 1, vocation: p.vocation, serverId: '1', playerInfo: {} } : null,
+      { id: 'g-apply-1', name: '想入会的旅人', lv: 8, fight: 1200, score: 0, isRobot: 1, rank: 2, vocation: 2, serverId: '1', playerInfo: {} },
+    ].filter(Boolean);
+    ctx.send(275, { arenaRankPlayer: list, myRank: 1, myScore: 0 }, 0, uuid);
+    ctx.log(`GUILD BOSS RANK ${mapId} n=${list.length}`);
+  },
   // 274 帮派 Boss 列表
   274: (_d, ctx, uuid) => {
     ctx.send(274, {

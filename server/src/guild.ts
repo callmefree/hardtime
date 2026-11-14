@@ -9,7 +9,7 @@
  *   250（无请求体）→ BangPaiApplyResp{list[BangPaiApplyList]}
  *   274（无请求体）→ BangPaiBossListResp{bossInfo[BangPaiBossInfo]}
  */
-import type { PlayerRecord } from './store.ts';
+import type { ItemRecord, PlayerRecord } from './store.ts';
 
 export interface GuildMember {
   id: string;
@@ -37,6 +37,10 @@ export interface GuildState {
   applies?: { id: string; name: string; lv: number; zhanli: number; vocation: number; touxiang: string }[];
   /** 本周捐献次数（绑金 / 绑钻） */
   donate?: { money: number; gold: number };
+  /** 帮派仓库 */
+  store?: ItemRecord[];
+  /** 帮派技能等级（266：strValue=技能id, intValue=已学等级） */
+  skills?: Record<string, number>;
   /** 帮派动态（263），eventParam = 13 位时间戳 + "," + 参数串 */
   log?: { eventId: string; eventParam: string }[];
 }

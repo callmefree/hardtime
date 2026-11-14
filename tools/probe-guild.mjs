@@ -103,6 +103,52 @@ const av = ap && dec(240, ap[1]);
 console.log('251 -> 240', av ? `members=${av.list?.length}` : 'NO PUSH');
 if (!av?.list?.length || av.list.length < 2) ok = false;
 
+inbox.length = 0;
+await send(264);
+const pu = take(264);
+console.log('264 ->', pu ? `push=${dec(264, pu[1]).pushMessage?.length}` : 'NO RESPONSE');
+if (!pu) ok = false;
+
+for (const id of [265, 266, 270]) {
+  inbox.length = 0;
+  await send(id);
+  const r = take(id);
+  const v = r && id !== 265 ? dec(id, r[1]) : null;
+  const n = v ? (v.list?.length ?? v.items?.length ?? 0) : 0;
+  console.log(id, '->', r ? (id === 265 ? 'ack' : `n=${n}`) : 'NO RESPONSE');
+  if (!r) ok = false;
+}
+
+inbox.length = 0;
+await send(268, { Id: 'eq-mwftdudo311', type: 0 });
+const mv = take(268);
+console.log('268 ->', mv ? `storeIn ok` : 'NO RESPONSE');
+
+inbox.length = 0;
+await send(268, { Id: 'eq-mwftdudo311', type: 1 });
+const mv2 = take(268);
+console.log('268 out ->', mv2 ? 'ok' : 'NO RESPONSE');
+
+inbox.length = 0;
+await send(271, { intValue: 0, strValue: 'm1003' });
+const aw = take(271);
+console.log('271 ->', aw ? `echo=${dec(271, aw[1]).strValue}` : 'NO RESPONSE');
+if (!aw) ok = false;
+
+inbox.length = 0;
+await send(273, { str: 'm1003' });
+const rk2 = take(273);
+const rv2 = rk2 && dec(273, rk2[1]);
+console.log('273 ->', rv2 ? `echo=${rv2.str}` : 'NO RESPONSE');
+if (!rv2?.str) ok = false;
+
+inbox.length = 0;
+await send(275, { str: 'm1003' });
+const rk3 = take(275);
+const rv3 = rk3 && dec(275, rk3[1]);
+console.log('275 ->', rv3 ? `rank n=${rv3.arenaRankPlayer?.length} my=${rv3.myRank}` : 'NO RESPONSE');
+if (!rv3?.arenaRankPlayer?.length) ok = false;
+
 if (process.env.KEEP) { console.log('（KEEP=1，跳过退出帮派）'); console.log(ok ? 'PASS guild' : 'FAIL guild'); ws.close(); process.exit(ok ? 0 : 1); }
 
 inbox.length = 0;
