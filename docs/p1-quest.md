@@ -192,3 +192,22 @@ const i=S.playerData.getNetNumber(g.net_currMp); const e=w.GetPreciseDecimal(i/t
 
 我们只发了 `currMp(25)` 与 `maxMp(23)`，没发 `net_nuQi(19)` → 分母 0 → `Infinity%`。
 修法：登录 attrs 里补 `{key:19, value:'100'}` 并把 `currMp` 发成 `ctx.mp`（`Math.min(p.mp ?? 100, 100)`）。真机验证：蓝球从 `Infinity% 70` 变成 `70% 70`。
+
+## 10. 角色/装备面板真机验收 + 战力 NaN（未解）
+
+### 能用了
+底部第一个页签是「角色」：`input tap 255 1520` 打开 `RoleInfoView`（不是背包独立入口）。面板结构：
+- 左右各 8 个装备槽（灰格），中间角色模型（自绘，装备不换模型），下方「装备: X / 详细属性」。
+- 底部三个标签页：`装备 / 共享道具 / 个人道具`，右侧 `剩余空间: 2/48`、整理/回收按钮。
+- 最下方二级页签：`装备 / 强化 / 技能 / 天赋`。
+- 装备格实测坐标：第一个格子 `(110, 965)`。
+
+实测数据正确：任务链拿到的 `F01000022 新兵链甲外套` 与 `F01000015 新兵外衣` 都在「装备」页里，显示 `Lv.1` 角标，`剩余空间: 2/48` 与存档一致（说明 S2C_8 按 bag 维度过滤正确）。
+
+### 「装备: NaN」还没修掉
+按代码推断有两个可能来源，都已在服务端补上，但真机仍然显示 NaN：
+
+1. `ItemManager.getEquipZhanLi` 走 `i.isRandomAttr ? i.zhanli : 配置.zhanli`，而 `EquipsData.txt` 里随机属性装备（`random=1`）的 `zhanli` 列本身是空字符串。→ 已在 S2C_8 / S2C_10 的 ItemInfo 里补 `isRandomAttr: 1`（`zhanli` 固定 0）。
+2. 角色面板的战力可能读 `net_zhanli(20024)`。→ 已在 `progress.ts` 的 `attrsOf` 里补 `{key:20024, value:String(extra.zhanli ?? 0)}`。
+
+两者都没让显示从 NaN 变 0，说明该标签的取值路径是第三种（打开面板时 logcat 无任何 JS 异常，属于「数据算出来是 NaN」而非「读 undefined 抛错」）。下一步可用补丁在 `RoleInfoView` 里打点定位。

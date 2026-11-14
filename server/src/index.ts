@@ -151,6 +151,8 @@ const handlers: Record<number, Handler> = {
           isLock: 0,
           itemLv: equipInfo?.needLv || 1,
           zhanli: equipInfo?.zhanli || 0,
+          // 装备配置里 zhanli 列是空的（随机属性装备由实例决定），不置 isRandomAttr=1 客户端会拿空串求和 → 战力显示 NaN
+          isRandomAttr: 1,
           mainAttr: equipInfo?.mainAttr ?? [],
         }); })
       : [];
@@ -199,6 +201,7 @@ const handlers: Record<number, Handler> = {
       isLock: 0,
       itemLv: info?.needLv || 1,
       zhanli: info?.zhanli || 0,
+      isRandomAttr: 1,
       mainAttr: info?.mainAttr ?? [],
     };
     const delList = [{ uuid: it.uuid, tempId: it.tempId, count: it.count, currIndexX: cx, currIndexY: cy }];
@@ -418,6 +421,7 @@ function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
             currIndexX: bag, currIndexY: slot, tarIndexX: bag, tarIndexY: slot,
             isBind: 0, isLock: 0,
             itemLv: info?.needLv || 1, zhanli: info?.zhanli || 0,
+      isRandomAttr: 1,
             mainAttr: info?.mainAttr ?? [],
           }],
           delList: [], uptList: [], operate: 1,
