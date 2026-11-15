@@ -66,14 +66,44 @@
 - **仍未做 / 不在本轮**：组队房 `rooms.ts`、公会 `guild.ts`、交易 / 拍卖、PvP 目前是单机内存模拟 + 已注册 handler，**尚未接入 `liveCtxs` 做实时多连接同步**；真实「多端同屏、实时组队/PvP/交易」体验须用户人工双开验收（唯一暂停门禁）。`181 SkillMsg` / `183 TalentMsg` 仍按原硬限制（无消费者 / 空回调）不实现。
 - 拟合值只保证协议合法与客户端不崩，不宣称与官方数值一致；掉落池概率 / 刷怪坐标 / 玩家经验曲线仍私有（见 `docs/config-fit-m2.md`）。
 
-## 8. 唯一暂停门禁 → 《人工验收清单》（已授权，部署产物前置中）
+## 8. 唯一暂停门禁 → 《人工验收清单》（部署已完成·环境就绪·现停门禁）
 
-> 触发条件：本联机里程碑全部自动化探针绿灯后，须真机 `--keep` 部署供用户人工双开验收时停下申请。**授权已于 m03102 到达（批准部署并保留（--keep）（推荐））**；写设备私有目录 + 冷启动先备份。当前离线产物（M4 五补丁）已全绿，待起容器 9100 多人服并预置双角色后执行已授权部署。
+> 本联机里程碑全部自动化探针绿灯（`tools/probe-multi.mjs` 7/7 + 全量 40/0），真机 `--keep` 部署已按 m03102 授权执行 PASS·补丁已保留（第 64 轮，见 `docs/hotpatch-deploy-m4.md` 第 9 节与 `docs/evidence/hotpatch-m4-deploy-20261115/`）。**以下环境已就绪，无需用户再起服务或部署；现停在唯一暂停门禁，等待用户人工双开实测。**
 
-- 测试账号：`test1`（角色 `pmwfpcy8646b`，主端）/ `test2`（角色 `pm3test2`，副端），均已预置、同地图 `f1001`。
-- 触发步骤：① 先起容器多人服（PORT=9100 绑 0.0.0.0，宿主 relay9100.py 转发到 172.27.0.2:9100）并 `seed-multiplayer.py` 预置 test1/test2；② 以 `bash tools/deploy-m4.sh --keep` 部署 **M4 五补丁产物**（含直连本地服 / 跳过 SDK / 自动进游戏，见 `docs/hotpatch-deploy-m4.md`）并冷启动；③ 双端分别登录 `test1` / `test2`（本地 loginTest 界面，账号手输）；④ 主端移动，观察副端是否出现主端角色并跟随（16/19）；⑤ 主端断线，观察副端角色消失（21）；⑥ 手动核对组队 / 公会 / 交易 / PvP 入口（本轮标注为单机模拟，未做实时同步）。
-- 预期现象：双端互见 + 位置跟随 + 离场移除；未实现项（实时组队/PvP/交易）如实记录，不伪造通过。
-- 回滚：验收后按 `bash tools/deploy-m4.sh`（无参，部署后自动回滚）或 `bash tools/deploy-m4.sh --check-only` 复核；M4 派生版 verify 保留 EXIT-trap 全路径兜底，恢复官方基线 `6ade…/3c6f…`。
+### 8.1 环境现状（可独立复核）
+
+| 项 | 现状 | 复核命令 |
+| --- | --- | --- |
+| 容器多人服 | PORT=9100 绑 0.0.0.0，job bash-6c90b4bd92f944f3 running | `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:9100/` → 426 |
+| 宿主 relay | relay9100.py pid 2080390，0.0.0.0:9100 → 172.27.0.2:9100 | `curl -s -o /dev/null -w "%{http_code}" http://192.168.1.36:9100/` → 426 |
+| relay 链路探针 | `tools/check-relay-chain.mjs` 经设备同入口握手+登录+进游戏 | `node tools/check-relay-chain.mjs` → PASS |
+| 设备补丁 | js=616309…/man=ff4fe…、进程 15231 存活、update_res_temp ABSENT | `adb shell md5sum /data/data/com.yxmxt.hardtime.tt/files/update_res/{assets/script/index.js,project.manifest}` |
+| 设备画面 | 停在 **loginTest 本地登录界面**（tap 测试1/测试2、参数、账号框、登录按钮） | 见归档 `login-screen.png` |
+| 双角色存档 | test1(pmwfpcy8646b) / test2(pm3test2) 同图 f1001 | 备份 `/workspace/.tmp/m4/world-predeploy-backup.json` |
+
+### 8.2 测试账号
+
+- 主端：`test1` → 角色 `pmwfpcy8646b`；副端：`test2` → 角色 `pm3test2`（密码 `pm3test2`），均预置、同地图 `f1001`。
+- 本地登录框当前预填 `UIFANYI000005`，**需清空后手输** `test1` / `test2`（M4 五补丁只做「直连本地服 + 跳过 SDK + 引导短路 + 双通道标记」，**不含自动进游戏**，故设备停在登录界面属预期，见 9.4 诚实边界）。
+
+### 8.3 触发步骤（用户侧）
+
+1. 在设备 loginTest 界面账号框手输 `test1` → 登录，确认能连本地服、正常进游戏、无 `[PAT]dispatch` / FATAL 异常（补 M2 契约里「单开 ADB 完整单人循环」一项）。
+2. 备好**第二客户端实例**（另一台 Android 设备 / 应用分身 / 模拟器，装同款 APK 并同样让 ws 指向 `192.168.1.36:9100`）：Agent 侧经 `adb devices` 确认仅一台真机（192.168.1.221:5555），**单实例无法真双开，第二端由用户自备**，不伪造双端真机互见。
+3. 主端 `test1`、副端 `test2` 同时在线、同图 f1001，主端移动 → 观察副端是否出现主端角色并跟随（S2C_16 进视野 / S2C_19 位置广播）。
+4. 主端断线 / 退到登录 → 观察副端主端角色消失（S2C_21 离场移除）。
+5. 手动核对组队 / 公会 / 交易 / PvP 入口：**本轮仍为单机内存模拟、未接 `liveCtxs` 实时同步**，如实记录不通过、不伪造。
+
+### 8.4 预期现象与诚实边界
+
+- 虚拟客户端已验证：`tools/probe-multi.mjs` 7/7（A/B 互收 16、27 名册含 B、A 移动→B 收 19、53 强化状态隔离、A close→B 收 21），取证 `captures/traffic-multi-m3.jsonl`。真机双端同屏须用户按 8.3 实测，Agent 不代填通过。
+- 未实现项（实时组队/公会/交易/PvP、私有掉落/刷怪/经验表、热更 727/1064 切换、长尾 S2C 清零）如实保留，见 `docs/final-acceptance.md`。
+- 验收会写 `server/data/world.json`（存档变化），属预期；如需回到验收前，从 `/workspace/.tmp/m4/world-predeploy-backup.json` 恢复。
+
+### 8.5 回滚（验收后恢复官方基线）
+
+- `bash tools/deploy-m4.sh`（无参）→ 跑一次带 restore() 的验证并恢复官方基线 `6ade9a4b07f993932999ed00fe6f1d85` / `3c6fa5c0157ad8087b32d30f48538a6b`；M4 派生版 verify 保留 EXIT-trap 全路径兜底。
+- 仅需恢复文件、不重跑部署：用 `bash tools/hotpatch-verify.sh`（默认模式自带 restore()）；复核用 `bash tools/deploy-m4.sh --check-only`（离线 6/6 dryrun、零设备写入）。
 
 ## 9. 复现命令
 

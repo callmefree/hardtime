@@ -15,7 +15,7 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
 - **核心目标（锁定）**：前后端完整复现（含多人联机）——C2S 727 / S2C 1064 全协议、多场景实例与 AOI 视野广播、组队 / 公会 / 聊天 / 排行榜 / 交易 / PvP 联机系统、基于客户端公式与协议字段拟合重建的完整配置表（掉落 / 刷怪 / 经验等）、前端依托 `update_res` 热更链路的完整界面与交互修复。
 - **Agent 自动化验证**：服务端协议探针（含多并发虚拟客户端探针验证联机广播与状态隔离）自测；真机侧仅「单开 ADB」验证热更加载、客户端主体功能、单人循环及联机入口发包无异常。
 - **人工真机验证（用户）**：多端同屏同步、实时组队 / PvP / 交易等多人交互体验由用户人工双开验收；Agent 在每个联机里程碑收尾整理精简《人工验收清单》（含测试账号与触发步骤），待授权后以 `--keep` 模式部署供实测。
-- **下一阶段路线**：M1 热更自动化构建流（`tools/build-hotpatch.py`）→ M2 配置表重建与全单人玩法闭环 → M3 多人 AOI 与社交 / PvP 联机（附多并发探针）→ M4 剩余长尾协议清零，详见 `docs/next-phase-plan.md`。**用户已确认开工（m02589，2026-11-15），M1 ✅（84fd1a8）/ M2 ✅（738c504）/ M3 ✅ 已交付**（见 `docs/hotpatch-build-m1.md`、`docs/config-fit-m2.md`、`docs/multiplayer-m3.md`）；M4 重定向补丁集 已交付（离线全绿，见 `docs/hotpatch-deploy-m4.md`）；真机 `--keep` 门禁授权已到（m03102），待起容器 9100 多人服并预置双角色后执行已授权部署。**
+- **下一阶段路线**：M1 热更自动化构建流（`tools/build-hotpatch.py`）→ M2 配置表重建与全单人玩法闭环 → M3 多人 AOI 与社交 / PvP 联机（附多并发探针）→ M4 剩余长尾协议清零，详见 `docs/next-phase-plan.md`。**用户已确认开工（m02589，2026-11-15），M1 ✅（84fd1a8）/ M2 ✅（738c504）/ M3 ✅ 已交付**（见 `docs/hotpatch-build-m1.md`、`docs/config-fit-m2.md`、`docs/multiplayer-m3.md`）；M4 重定向补丁集 已交付（离线全绿，见 `docs/hotpatch-deploy-m4.md`）；真机 `--keep` 部署第 64 轮已执行 PASS·补丁已保留（m03102 授权），停在用户人工双开验收，见 `docs/multiplayer-m3.md` 第 8 节《人工验收清单》。**
 
 ## 本轮新发现（最重要，必读）
 
@@ -36,7 +36,7 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
 
 ## 下一步（按价值排序）
 
-> **阶段切换（2026-11-15）**：下表 1–4 项为上一 goal 的交付，**全部 ✅ 完成**（见 `docs/final-acceptance.md`）。下一阶段路线为 **M1–M4**（见 `docs/next-phase-plan.md`），用户已确认开工（m02589）；**M1 ✅（84fd1a8）/ M2 ✅（738c504）/ M3 ✅ 已交付**，M4 重定向补丁集 已交付（离线全绿）；真机 `--keep` 授权已到（m03102），产物全绿待部署。
+> **阶段切换（2026-11-15）**：下表 1–4 项为上一 goal 的交付，**全部 ✅ 完成**（见 `docs/final-acceptance.md`）。下一阶段路线为 **M1–M4**（见 `docs/next-phase-plan.md`），用户已确认开工（m02589）；**M1 ✅（84fd1a8）/ M2 ✅（738c504）/ M3 ✅ 已交付**，M4 重定向补丁集 已交付（离线全绿）；真机 `--keep` 授权已到（m03102），第 64 轮已部署 PASS·已保留，停在用户人工双开验收。
 
 1. ✅ **已完成（本轮）**：改造 `tools/extract_modules.py`（新增 `--input/--outdir/--diff/--report`、逐字节 roundtrip 断言、匿名尾段登记、`bytes` 字段），把热更包 `assets/script/index.js` 拆成 `client-hot/`（1423 模块），与 `client-js/`（591）做模块级 diff，产出 `client-hot/_index.json`、`client-hot/_diff.json`、`docs/hot-module-diff.md`。复跑命令：`python3 tools/extract_modules.py --input backups/cache-20261114-after/update_res/assets/script/index.js --outdir client-hot --diff client-js/_index.json --report docs/hot-module-diff.md`（不带参数仍等价旧行为 → `client-js/` 591，兼容校验通过）。结论：新增 858 / 删除 26 / 共有 565（变化 458、全同 107）；`reqProtoMap.set` 226→727、`respProtoMap.set` 303→1064；dispatch / 双基址锚点仍在，引导补丁 6 锚点失效。
 2. ✅ **已完成（本轮）**：新增 `tools/extract_msgmap.py`，从 `client-hot/MessageProto.ts` 重抽消息号表到 `proto/hot/`（与旧运行时隔离，不覆盖 `proto/msgmap.json`），产出 `proto/hot/msgmap.json`（C2S 727 / S2C 1064）、`proto/hot/msgmap-diff.json`、`docs/hot-msgmap-diff.md`。复跑：`GAME_BUNDLE=backups/cache-20261114-after/update_res/assets/script/index.js node tools/gen_proto.mjs proto/hot` 再 `python3 tools/extract_msgmap.py`（无参数）。结论：req 226→727（新增 501 / 重命名 16）、resp 303→1064（新增 761 / 重命名 17），旧表是严格子集（removed 0）；新增 1262 条里 903 条是通用消息换新号、359 条属真·新系统（Guild/Rank/Battlefront/Battlefield/BaoShi 等）；双向防呆（同口径重建旧表逐键 identical）与 8 项独立复核通过；进度口径 `S2C 已下发 118/303` 仍以旧表 303 为准（先后补 190/191/192、58/189 与 62/402/498/500/642/748），热更 1064 是目标面。
@@ -106,4 +106,11 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
 - `tools/deploy-m4-prepare.py` + `tools/deploy-m4.sh`（零侵入：运行时从 `tools/hotpatch-verify.sh` 派生 M4 版只改 ROOT / PATCH_MD5 / PATCH_SIZE 三行）→ `bash tools/deploy-m4.sh --check-only` 得 `DRYRUN_SELFTEST_OK (6/6 branches + rollback)`；全程零设备写入。
 - 网络链已铁证：宿主 relay9100.py 0.0.0.0:9100 → 172.27.0.2:9100 双向转发，容器 node :9100 UP 时宿主/设备 curl 得 HTTP 426。部署前须在容器起多人服（PORT=9100 绑 0.0.0.0）并 `seed-multiplayer.py` 预置 test1/test2。
 - 详见 `docs/hotpatch-deploy-m4.md`；《人工验收清单》第 8 节已更正为 M4 产物口径。历史第 62 轮「待授权」为该轮快照，本轮授权状态以其后第 63 轮为准。
-- 诚实边界：本轮全部为离线产物与脚本验证，**尚未执行真机 --keep 部署**；真机加载 / 双开实测留待起服务后衔接。
+- 诚实边界：本轮全部为离线产物与脚本验证，**尚未执行真机 --keep 部署**；真机加载 / 双开实测留待起服务后衔接。（本行为第 63 轮离线交付快照；第 64 轮已执行 --keep 部署 PASS·补丁已保留，见下节。）
+
+## 第 64 轮：M4 --keep 真机部署 PASS·补丁已保留（2026-11-15）
+
+- 门禁 m03102 授权已用：起容器 9100 多人服 + 宿主 relay9100.py + test1/test2 双角色预置完成后，`bash tools/deploy-m4.sh --keep`（job bash-cb65c5f88c064201）得 `RESULT marker=HIT md5_kept=YES verdict=PASS`，KEEP 模式保留补丁不回滚。
+- 决定性证据归档 `docs/evidence/hotpatch-m4-deploy-20261115/`：双通道 logcat 同刻 13:08:04.503 命中 2 条 + `login-screen.png` 停在 loginTest 本地登录界面（P2 `isLocalTest()=!0` 绕开 SDK 生效）+ 设备 js=616309…/man=ff4fe…/进程 15231 存活/update_res_temp ABSENT。
+- 诚实边界：9100 traffic 18 帧（归档 `traffic-predeploy-relay.jsonl`，两批 Agent relay 链路探针 05:06:42–05:06:44Z 与 05:24:41–05:24:44Z 各 9 帧）全为设备冷启动前的 Agent 侧探针，非设备业务流量；设备停在登录界面未自动 connect（M4 无自动进游戏补丁，需手输账号）；真机 PASS 只证明补丁可加载，不等于官方热更内容已还原；多人 16/19/21 由 `tools/probe-multi.mjs` 7/7 虚拟客户端验证；组队/公会/交易/PvP 仍单机模拟。
+- 详见 `docs/hotpatch-deploy-m4.md` 第 9 节；**现停在唯一暂停门禁**：环境就绪、补丁保留，输出《人工验收清单》（`docs/multiplayer-m3.md` 第 8 节）供用户人工双开实测。

@@ -125,4 +125,11 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
 - `tools/deploy-m4-prepare.py` + `tools/deploy-m4.sh`（零侵入：运行时从 `tools/hotpatch-verify.sh` 派生 M4 版只改 ROOT / PATCH_MD5 / PATCH_SIZE 三行）→ `bash tools/deploy-m4.sh --check-only` 得 `DRYRUN_SELFTEST_OK (6/6 branches + rollback)`；全程零设备写入。
 - 网络链已铁证：宿主 relay9100.py 0.0.0.0:9100 → 172.27.0.2:9100 双向转发，容器 node :9100 UP 时宿主/设备 curl 得 HTTP 426。部署前须在容器起多人服（PORT=9100 绑 0.0.0.0）并 `seed-multiplayer.py` 预置 test1/test2。
 - 详见 `docs/hotpatch-deploy-m4.md`；《人工验收清单》第 8 节已更正为 M4 产物口径。历史第 62 轮「待授权」为该轮快照，本轮授权状态以其后第 63 轮为准。
-- 诚实边界：本轮全部为离线产物与脚本验证，**尚未执行真机 --keep 部署**；真机加载 / 双开实测留待起服务后衔接。
+- 诚实边界：本轮全部为离线产物与脚本验证，**尚未执行真机 --keep 部署**；真机加载 / 双开实测留待起服务后衔接。（本行为第 63 轮离线交付快照；第 64 轮已执行 --keep 部署 PASS·补丁已保留，见下节。）
+
+## 第 64 轮：M4 --keep 真机部署 PASS·补丁已保留（2026-11-15）
+
+- 门禁 m03102 授权已用：起容器 9100 多人服 + 宿主 relay9100.py + test1/test2 双角色预置完成后，`bash tools/deploy-m4.sh --keep`（job bash-cb65c5f88c064201）得 `RESULT marker=HIT md5_kept=YES verdict=PASS`，KEEP 模式保留补丁不回滚。
+- 决定性证据归档 `docs/evidence/hotpatch-m4-deploy-20261115/`：双通道 logcat 同刻 13:08:04.503 命中 2 条 + `login-screen.png` 停在 loginTest 本地登录界面（P2 `isLocalTest()=!0` 绕开 SDK 生效）+ 设备 js=616309…/man=ff4fe…/进程 15231 存活/update_res_temp ABSENT。
+- 诚实边界：9100 traffic 18 帧（归档 `traffic-predeploy-relay.jsonl`，两批 Agent relay 链路探针 05:06:42–05:06:44Z 与 05:24:41–05:24:44Z 各 9 帧）全为设备冷启动前的 Agent 侧探针，非设备业务流量；设备停在登录界面未自动 connect（M4 无自动进游戏补丁，需手输账号）；真机 PASS 只证明补丁可加载，不等于官方热更内容已还原；多人 16/19/21 由 `tools/probe-multi.mjs` 7/7 虚拟客户端验证；组队/公会/交易/PvP 仍单机模拟。
+- 详见 `docs/hotpatch-deploy-m4.md` 第 9 节；**现停在唯一暂停门禁**：环境就绪、补丁保留，输出《人工验收清单》（`docs/multiplayer-m3.md` 第 8 节）供用户人工双开实测。

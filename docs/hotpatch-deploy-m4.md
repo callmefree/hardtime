@@ -1,6 +1,6 @@
 # M4 热更重定向补丁集：让真机双开验收可直连本地多人服（离线全绿，2026-11-15）
 
-> 状态：用户 m02589 已授权 M1–M4 全量自主推进；真机 --keep 双开验收门禁授权已到（m03102，批准部署并保留（--keep）（推荐），callId chatcmpl-tool-9791c31fc3082895:ptc:1）。本交付全程离线、零设备写入；产物三层验证 + deploy dryrun 6/6 全绿，待起容器 9100 多人服并预置双角色后执行已授权部署。
+> 状态：用户 m02589 已授权 M1–M4 全量自主推进；真机 --keep 双开验收门禁授权已到（m03102，批准部署并保留（--keep）（推荐），callId chatcmpl-tool-9791c31fc3082895:ptc:1）。**第 64 轮已执行已授权部署 PASS·补丁已保留**（见第 9 节与 `docs/evidence/hotpatch-m4-deploy-20261115/`），现停在用户人工双开验收；前半为离线三层验证 + deploy dryrun 6/6 全绿。
 
 ## 1. 背景：为什么 M1/M3 产物不足以支撑双开验收（GAP FINDING）
 
@@ -52,7 +52,7 @@
 
 ## 7. 诚实边界
 
-- 本轮全部为离线产物 / 脚本 / 文档验证，**未执行真机 --keep 部署、未冷启动、未写设备**；设备只读复核仍为官方基线 js=6ade… / man=3c6f…、app pid 空、update_res_temp ABSENT。
+- 本行为第 63 轮离线交付快照（当时**未执行真机 --keep 部署、未冷启动、未写设备**，设备只读复核为官方基线）；第 64 轮已执行 PASS·补丁已保留，见第 9 节。保留原文以保可追溯。
 - P2 强制 !0 会影响全库 28 处 isLocalTest() 调用（登录/重连/改名/广告/GM/红点等调试分流），目标环境为本地联调服，非官方线上，不宣称对官方行为无副作用。
 - M4 整体目标（切热更 727/1064 + 长尾 S2C 清零 + update_res 前端交互修复）尚未完成；本轮只交付使 --keep 双开验收可直连本地多人服的重定向补丁集。
 - 真机 PASS 只证明热更补丁路线可行且本次产物可被加载，不等于官方热更内容已还原；docs/final-acceptance.md 硬限制（私有掉落/刷怪/经验表、组队/公会/交易/PvP 实时同步未做等）继续如实保留。
@@ -67,3 +67,41 @@ PORT=9100 TRAFFIC_LOG=/workspace/.tmp/m4/serve-traffic.jsonl WORLD_FILE=/workspa
 python3 tools/seed-multiplayer.py
 bash tools/deploy-m4.sh --keep
 ```
+
+## 9. 第 64 轮真机 --keep 部署结论（2026-11-15，已执行 PASS·补丁已保留）
+
+> 本节覆盖第 7 节「诚实边界」里第 63 轮离线快照；授权 m03102（id=m3-keep-deploy，批准部署并保留（--keep）（推荐））已用于本次执行。
+
+### 9.1 前置（全绿才部署）
+
+- 容器多人服：`PORT=9100 TRAFFIC_LOG=/workspace/.tmp/m4-deploy/traffic.jsonl WORLD_FILE=/workspace/hardtime/server/data/world.json node server/src/index.ts`（job bash-6c90b4bd92f944f3 running，`curl 127.0.0.1:9100` 得 HTTP 426）。
+- 宿主 relay9100.py pid 2080390（0.0.0.0:9100 → 172.27.0.2:9100），`curl 192.168.1.36:9100` 得 HTTP 426；`tools/_probe_relay.mjs` 经设备同入口 ws://192.168.1.36:9100 握手 → C2S_1 返回 test1 角色 → C2S_3 进游戏 PASS relay-ws。
+- `world.json` 已含 test1(pmwfpcy8646b)/test2(pm3test2) 同图 f1001，备份至 `/workspace/.tmp/m4/world-predeploy-backup.json`；设备基线 js=6ade…/man=3c6f…、app pid 空。
+
+### 9.2 执行与结果
+
+`bash tools/deploy-m4.sh --keep`（job bash-cb65c5f88c064201 completed），日志 `docs/evidence/hotpatch-m4-deploy-20261115/verify-20261115-130758.log`：
+
+| 步骤 | 结果 |
+| --- | --- |
+| STEP0 | preflight OK（基线/备份/relay 全绿） |
+| STEP1 | push 后 js=61630948858302b8041853cf08ac77dc / man=ff4fe57925e5358fa8808732ffdccb36 |
+| STEP2 | 冷启动 app |
+| STEP3 | `PASS marker in logcat` 13:08:04.503 15231 15292 D Cocos : JS: [HOTPATCH-20261114] patched index.js loaded OK |
+| STEP4 | md5 仍 616309…、进程 u0_a57 15231 存活 |
+| STEP5 | `RESULT marker=HIT md5_kept=YES verdict=PASS` |
+| 收尾 | KEEP 模式保留补丁版不回滚 |
+
+### 9.3 独立复核 + 决定性证据
+
+- logcat 双通道同刻 13:08:04.503 命中 2 条：原生 `I HOTPATCH-20261114: patched index.js loaded OK` + JS `D Cocos : … JS: [HOTPATCH-20261114] patched index.js loaded OK`（归档 `logcat-after.txt`）→ 顶层尾部真被加载执行，不只是文件落盘。
+- 截屏 `login-screen.png`（900x1600）：游戏停在 loginTest 本地登录界面（tap 测试1 ✓ / tap 测试2、参数 IP&token&PID&ServerID、账号框、登录按钮）→ P2 `isLocalTest()=!0` 绕开 SDK 生效，等待手输 test1/test2。
+- 设备现场：js=616309…/man=ff4fe…、进程 15231、update_res_temp ABSENT、无 FATAL/ANR/TypeError/ReferenceError；未改 APK 内 assets / jsb.sqlite / version / lastupdatever / packageUrl / 其它 2048 assets 条目。
+- 归档 `docs/evidence/hotpatch-m4-deploy-20261115/`（6 文件，逐文件 md5 见 `MANIFEST.md`）；补丁主体字节由 `tools/build-hotpatch.py --patches tools/hotpatch-patches-m4.json` 完全复现，不重复归档。
+
+### 9.4 诚实边界
+
+- 9100 traffic 18 帧（归档 `traffic-predeploy-relay.jsonl`，两批 Agent relay 链路探针 05:06:42–05:06:44Z 与 05:24:41–05:24:44Z 各 9 帧）全为设备冷启动前的 Agent 侧探针，非设备业务流量；设备 13:08:04 才冷启动、停在登录界面未自动 connect，符合设计（M4 五补丁不含自动进游戏，需手输账号登录）。
+- 真机 PASS 只证明热更补丁路线可行且本次产物可被加载，不等于官方热更内容已还原；多人 AOI 16/19/21 由 `tools/probe-multi.mjs` 7/7 虚拟客户端验证，真实多端同屏体验须用户人工双开验收。
+- M4 整体目标（切热更 727/1064 + 长尾 S2C 清零 + update_res 前端交互修复）仍未完成；本轮只交付使 --keep 双开验收可直连本地多人服的重定向补丁集。final-acceptance 硬限制（私有掉落/刷怪/经验表、组队/公会/交易/PvP 实时同步未做等）继续如实保留。
+

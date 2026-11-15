@@ -63,5 +63,5 @@ cat /workspace/.tmp/m1-build/update_res/build-report.json
 - `tools/build-hotpatch.py` **只构建**；真机部署仍由 `tools/hotpatch-verify.sh`（deploy 层，含 DIRTY/回滚/判据）在**人工授权**后执行，本轮未调用。
 - `tools/rebuild-hotpatch.py`（第 3 项专项取证）、`tools/repack.py`（APK 591 模块重打包）、`tools/hotpatch-preflight.sh`、`tools/hotpatch-verify-dryrun.sh` 全部保留，不混用、不改写。
 - 首版补丁集只含用户拍板的「双通道标记 + 引导补丁 6 重写」最小集；`tools/repack.py` 其余 7 个补丁语义（initNative ip/cdrUrl、NativeLogin、LoginTest、dispatch、maoxian、cardsj、newskill、split 双基址等）按用户授权「后续进入 M2–M4 前后端联调时根据实际缺口自主补齐，直接迭代提交」，本轮**未迁移**，不伪称已全部迁移。
-- M1 产物**尚未经真机加载验证**（第 3 项 PASS 证明的是只含双通道标记的旧补丁路线）；含引导重写的 M1 产物留待里程碑门禁的 `--keep` 部署时一并人工验收。
+- M1 产物**尚未经真机加载验证**（第 3 项 PASS 证明的是只含双通道标记的旧补丁路线）；含引导重写的 M1 产物留待里程碑门禁的 `--keep` 部署时一并人工验收。（第 64 轮 M4 五补丁已含同类引导重写并真机加载 PASS，见 `docs/hotpatch-deploy-m4.md` 第 9 节；此为 M1 模块级历史边界留痕。）
 - 官方私有掉落/刷怪/经验表不可得、多人世界未做等硬限制见 `docs/final-acceptance.md`，不因 M1 完成而销账。
