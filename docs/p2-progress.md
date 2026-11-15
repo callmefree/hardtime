@@ -433,3 +433,38 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
   - ④ 探针 193 行多写一个右括号（`'server/data/world.json')`）→ `node --check` 直接报错，属生成期笔误。
 - **诚实边界**：活动周期是固定锚点滚动的 7 天窗口（无真实开服日历）；任务进度只实现 `F_TbSign` 与 `F_CostItem`，其余条件恒 0；排行榜是确定性合成榜（自己固定第 7 名 + 9 个假玩家，`playerInfo` 复用自己）；1216 的跨服阶段字段是常量；捐献只认 `juanXianCost` 里两种道具；团本图只做开放状态，副本内波次/掉落归 `docs/copy-scene-hot.md` 那条线。
 - 复现：`node tools/check-tuanben.mjs --unit` → 97/97；`PORT=9109 PROTO_DIR=hot PROTO_DROP_AUDIT=1 WORLD_FILE=/workspace/.tmp/tb88/world.json node --experimental-strip-types server/src/index.ts` 后 `PORT=9109 node tools/check-tuanben.mjs` → 70/70；`TALENT_STRICT=1 bash tools/regress.sh` → 40/0；`bash tools/acceptance.sh` → 43/43。
+
+## 第 89 轮：TBC 前夕活动 17 号落地（签到 / 通行证 / 礼包 / 兑换 / 年兽，goal_round 16/50）
+
+- **背景**：C2S 缺口 673、S2C 缺口 642。按 id 分桶后 `1480–1499` 是第三大簇（15 号），配置表（TBCConstData / TBCSignedData / TBCSignedAwardData / TBCPassData / TBCGift1Data / TBCGift2Data / TBCExchangeData / TBCRankData）全部齐备，客户端语义自洽，且能复用 `fubenroom.ts` 的木桩队伍——比宝石头饰（1961–1977，客户端本地表 BaoShiBuWeiChaCaoData 全仓库缺失、`getData(...).stage[e]` 不判空必崩）更可验证，故本轮选 TBCEve。
+- **缺口**：`node /workspace/.tmp/c16/gap.mjs` 分桶 → 1280–1299 n=16（神秘宝藏）、1960–1979 n=16（宝石头饰，缺本地表）、1320–1339 n=15（半周年抽奖 + ReturnActivity）、1480–1499 n=15（本轮）、1900–1919 n=15（烤肉）、900–919 n=14、980–999 n=14（符文）、1680–1699 n=14（MTManager）。
+- **交付**：
+  - 新 `server/src/tbc.ts`（583 行）：8 张 TBC 配置表读取 + 固定锚点 14 天活动窗口（`TBC_ANCHOR_MS`/`TBC_WINDOW_DAYS`/`tbcWindow`）+ 6 段 `TimelineType` 映射（`tbcStageOf`）+ `TbcState` 存档（签到 / 通行证活跃度 / 礼包已购 / 兑换已购与今日计数 / 年兽捐献与进入次数）+ 13 个载荷与动作函数。
+  - `server/src/index.ts`：17 个 handler（1481–1494 + 1497/1498/1499，含 1490 空壳）；1489 无 resp 类型只回空 ack；1492 无 req/resp 只 ack；1497/1498/1499 复用 `mzTeamPayload`。
+  - `server/src/store.ts`：`PlayerRecord` 增 `tbc`（第 89 轮存档位）。
+  - 新 `tools/check-tbc.mjs`（540 行）：`--unit` 109 断言 + e2e 80 断言（A=test1 / B=test2 / C 只连不登录）。
+  - 新 `docs/tbc-hot.md`（69 行）：17 号消息表 + 5 条载荷不变量 + 阶段模型 + 客户端调用点 + 诚实边界。
+  - 门禁：`tools/check-coverage-hot.mjs` BASELINE 334/204 → **349/215**，`BODYLESS_KNOWN` 增 1492；`tools/acceptance.sh` 43 → **45 项**（+ `tbc` / `tbc_unit`）。
+- **验证（全绿）**：
+  - `node tools/check-tbc.mjs --unit` → `unit 109/109`、`PASS tbc-unit`。
+  - 隔离服 9108（`PORT=9108 PROTO_DIR=hot PROTO_DROP_AUDIT=1 WORLD_FILE=/workspace/.tmp/tbc89/world.json`）首跑 **80/80**、复跑（走已领分支）**80/80**。
+  - `node tools/check-coverage-hot.mjs` → `COVERAGE c2s=349/1007 gap=658 s2c=215/846 gap=631 handlers=366 sends=286`、`VERDICT=COVERAGE_GATE_GREEN`、`DEAD_SENDS=0`。
+  - `node tools/check-proto-compat-full.mjs` → `VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0`。
+  - 默认表 9100：`TALENT_STRICT=1 bash tools/regress.sh` → **40 passed, 0 failed**。
+  - 9100 HOT + 19100 OLD：`bash tools/acceptance.sh` → **pass=45 fail=0 / ACCEPTANCE_ALL_GREEN**。
+- **决定性数字**：C2S 334 → **349**（34.7%）、缺口 673 → **658**；S2C 204 → **215**（20.2%）、缺口 642 → **631**；handler 349 → **366**；下发号 271 → **286**；acceptance 43 → **45 项**。
+- **客户端语义定案**：
+  - `IntStrs.id` 是 **int32**：每日签到回 `0`、累计档回该档数字 id，客户端靠 `0 == e.id ? TBCSignedData : TBCSignedAwardData` 分支。
+  - `FundInfo.list[].it1` 必须是 `TBCPassData.id` 原值（客户端 `p.getData(TBCPassData, t.it1)` 取奖励串），it2 普通 / it3 高级。
+  - `NewYearInfo.ydAllcount` 是**背包里庆典币 I0120026 的实时数量**，`ydcount` 是今日已兑换次数；兑换状态由客户端自算（buyNum==-1 不限购）。
+  - `NianShouInfo.remainingTime` / `time` 是**毫秒**（`startTimer`），而 `activityOpenTimeData.txt` 的 opentime/endtime 是**秒**，两者不能混用。
+  - `donate` / `nianshouHp` 是**百分比**（0–100），`progress = donate / 100`；`timeType ∈ {2,5}` 时客户端不显示血量条。
+  - `MzTeam` 只带队伍视图，房号/地图/是否开打由客户端本地补；1497/1498/1499 必须回同一份 `mzTeamPayload(p)`，否则加/删伙伴后界面回跳。
+  - 木桩伙伴 id 必须是 `partnerCatalog()` 的 `rb-tf-1/2/3`，未知 id 客户端取不到头像与技能。
+- **踩坑与修掉的真 bug**：
+  - ① **`IntStrs.id` 是 int 不是 string**：首跑 `ctx.send(1482, { id: '0', strs })` 直接 `!! encode S2C_1482 failed: verify IntStrs: id: integer expected`，整帧丢失，表现为「点击领取无回包」；1484 同病。改为 `id: 0` / `Number(id) || 0` / `Math.max(0, Math.floor(type))`，失败帧也一并归零。
+  - ② 配置表行数按 `wc -l` 少算 2 行表头：实测 TBCSignedData **20** 行、TBCSignedAwardData **5** 行（day 3/6/10/15/20）、TBCPassData **12** 行、TBCGift1Data **8** 行、TBCGift2Data **10** 行、TBCExchangeData **38** 行、TBCRankData **6** 行。
+  - ③ 单测「1485 买 10 点」用 gold=0 的临时玩家导致恒失败，改 `fresh([], 1000, 6)`。
+  - ④ 宝石头饰方向勘察结论（本轮放弃该方向的原因）：`BaoShiBuWeiChaCaoData` / `BaoShiConstData` / `BaoShiBWXiLianLvData` / `BaoShiBWCiTiaoData` / `BaoShiDuoCaiGaiZaoData` 在仓库与 `backups/cache-20261114-after/gamecaches/*.bin` 里都只有名字引用、无数据行，客户端 `getData(BaoShiBuWeiChaCaoData, i.realId).stage[e]` 不判空 → 无法给出可验证 realId。
+- **诚实边界**：活动窗口是固定锚点滚动 14 天（不读真实开闭时间，表里 opentime/endtime 只供客户端入口倒计时）；年兽 BOSS 本体未做，`nianshouHp` 是「每次进入 -25」的确定性推演；排行榜是确定性合成榜（自己固定第 7 名 + 8 个假玩家按 score 重排）；1490 是客户端未直接调用的结算推号，只回空壳；木桩房复用 `fubenroom.ts` 的队伍，不占大秘境房间表，两个活动同时开木桩会共享同一支队伍。
+- 复现：`node tools/check-tbc.mjs --unit` → 109/109；`PORT=9108 PROTO_DIR=hot PROTO_DROP_AUDIT=1 WORLD_FILE=/workspace/.tmp/tbc89/world.json node --experimental-strip-types server/src/index.ts` 后 `PORT=9108 node tools/check-tbc.mjs` → 80/80；`TALENT_STRICT=1 bash tools/regress.sh` → 40/0；`bash tools/acceptance.sh` → 45/45。

@@ -85,6 +85,13 @@ export interface PlayerRecord {
     received?: Record<string, number>; tasks?: Record<string, number>; cost?: Record<string, number>;
     money?: Record<string, number>; recharge?: Record<string, number>; rankStatus?: number;
   };
+  /** 第 89 轮：TBC 前夕活动（tbcqianxi）的存档状态（字段语义见 server/src/tbc.ts 顶部的 TbcState） */
+  tbc?: {
+    anchor?: number; sign?: string[]; signAward?: string[]; pass?: number; passBuy?: number;
+    passNormal?: string[]; passSuper?: string[]; gift1?: Record<string, number>;
+    gift2?: Record<string, number>; ex?: Record<string, number>; exDay?: string;
+    exToday?: number; donate?: number; kills?: number; enter?: number; enterDay?: string;
+  };
   /** 第 82 轮：副本内已领取宝箱（FubenConfig.boss 列的下标），S2C_343/727 据此置 state=2 */
   fubenBoxes?: number[];
   /** 第 82 轮：本次副本死亡次数（S2C_336 回给客户端做复活提示） */

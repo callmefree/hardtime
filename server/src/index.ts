@@ -94,6 +94,11 @@ import {
   tbCostItems, tbDonate, tbGiftClaim, tbGiftPayload, tbOpenPayload, tbPanelPayload, tbRankClaim,
   tbRankPayload, tbSignAwardClaim, tbSignClaim, tbSignPayload, tbTaskClaim, tbZhanlingClaim,
 } from './tuanben.ts';
+import {
+  tbcExchangeBuy, tbcExchangePayload, tbcGiftBuy, tbcGiftPayload, tbcNianDonate, tbcNianEnter,
+  tbcNianPayload, tbcPassBuy, tbcPassClaim, tbcPassPayload, tbcRankPayload, tbcSignClaim,
+  tbcSignPayload,
+} from './tbc.ts';
 
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
@@ -2610,6 +2615,159 @@ const handlers: Record<number, Handler> = {
   1216: (_d, ctx, uuid) => {
     ctx.send(1216, tbOpenPayload(), 0, uuid);
   },
+  // ---- TBC 前夕活动（server/src/tbc.ts，第 89 轮）：签到 / 通行证 / 礼包 / 兑换 / 年兽 / 排行 ----
+  // 1481 签到面板 QDInfo：awards[].qdIndex = TBCSignedData.day，state 用 TBSignState（1/2/3）。
+  1481: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1481, -1, uuid);
+    ctx.send(1481, tbcSignPayload(p), 0, uuid);
+  },
+  // 1482 领签到：{strValue:id, intValue:0 每日档 / 1 累计档} -> IdStrs{id, strs}（id '0' = 每日档）
+  1482: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = tbcSignClaim(p, String(d?.strValue ?? ''), Number(d?.intValue ?? 0));
+    if (!p || !r.ok) {
+      ctx.send(1482, { id: 0, strs: [] }, -1, uuid);
+      ctx.log("TBC SIGN REJECT " + (p?.name ?? "-") + " id=" + String(d?.strValue ?? ''));
+      return;
+    }
+    if (r.items.length) grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(1482, { id: r.id, strs: r.strs }, 0, uuid);
+    ctx.log("TBC SIGN " + p.name + " id=" + r.id);
+  },
+  // 1483 通行证面板 FundInfo：list[].it1 = TBCPassData.id，it2 普通档 / it3 高级档（0 未达成 / 1 可领 / 2 已领）
+  1483: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1483, -1, uuid);
+    ctx.send(1483, tbcPassPayload(p), 0, uuid);
+  },
+  // 1484 领通行证奖励：{it1:-1, it2:0 普通 / 1 高级} -> IdStrs（一次领完该档所有可领档位）
+  1484: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = tbcPassClaim(p, Number(d?.it2 ?? 0));
+    if (!p || !r.ok) {
+      ctx.send(1484, { id: 0, strs: [] }, -1, uuid);
+      ctx.log("TBC PASS CLAIM REJECT " + (p?.name ?? "-"));
+      return;
+    }
+    if (r.items.length) grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(1484, { id: r.id, strs: r.strs }, 0, uuid);
+    ctx.log("TBC PASS CLAIM " + p.name + " n=" + r.strs.length + " type=" + r.id);
+  },
+  // 1485 买活跃度：{it:要补的点数} -> FundInfo（客户端只判 code 后重发 1483）
+  1485: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = tbcPassBuy(p, Number(d?.it ?? 0));
+    if (!p || !r.ok) return ackCode(ctx, 1485, -1, uuid);
+    world.save();
+    ctx.send(1485, tbcPassPayload(p), 0, uuid);
+    ctx.log("TBC PASS BUY " + p.name + " cost=" + r.cost + " count=" + r.count);
+  },
+  // 1486 礼包列表：{it:0 TBCGift1Data / 1 TBCGift2Data} -> IntStrMsgList（strValue=礼包 id、intValue=已购次数）
+  1486: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1486, -1, uuid);
+    ctx.send(1486, tbcGiftPayload(p, Number(d?.it ?? 0)), 0, uuid);
+  },
+  // 1487 领免费礼包：{intValue:type, strValue:giftId} -> IntMsg{it:已购次数}
+  1487: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = tbcGiftBuy(p, Number(d?.intValue ?? 0), String(d?.strValue ?? ''));
+    if (!p || !r.ok) {
+      ctx.send(1487, { it: 0 }, -1, uuid);
+      ctx.log("TBC GIFT REJECT " + (p?.name ?? "-") + " id=" + String(d?.strValue ?? ''));
+      return;
+    }
+    if (r.items.length) grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(1487, { it: r.count }, 0, uuid);
+    ctx.log("TBC GIFT " + p.name + " id=" + String(d?.strValue ?? '') + " n=" + r.count);
+  },
+  // 1488 兑换面板 NewYearInfo：ydAllcount = 背包庆典币数量，ydcount = 今日已兑换次数
+  1488: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1488, -1, uuid);
+    ctx.send(1488, tbcExchangePayload(p), 0, uuid);
+  },
+  // 1489 兑换：{intValue:数量, strValue:TBCExchangeData.id} ->（无 resp 类型，只回 code）
+  1489: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = tbcExchangeBuy(p, String(d?.strValue ?? ''), Number(d?.intValue ?? 0));
+    if (!p || !r.ok) {
+      ackCode(ctx, 1489, -1, uuid);
+      ctx.log("TBC EX REJECT " + (p?.name ?? "-") + " id=" + String(d?.strValue ?? '') + " why=" + (r.reason ?? ''));
+      return;
+    }
+    if (r.items.length) grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ackCode(ctx, 1489, 0, uuid);
+    ctx.log("TBC EX " + p.name + " id=" + String(d?.strValue ?? '') + " cost=" + r.cost + " today=" + r.today);
+  },
+  // 1490 年兽结算（只推号，客户端申请时给一帧空壳避免 null）
+  1490: (_d, ctx, uuid) => {
+    ctx.send(1490, { it: 0 }, 0, uuid);
+  },
+  // 1491 年兽入侵面板 NianShouInfo：donate / nianshouHp 是百分比，remainingTime 是毫秒
+  1491: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1491, -1, uuid);
+    ctx.send(1491, tbcNianPayload(p), 0, uuid);
+  },
+  // 1492 进年兽副本：无 req / 无 resp，只回空 ack（客户端判 code 后关界面）
+  1492: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (p) {
+      tbcNianEnter(p);
+      world.save();
+    }
+    ctx.ack(1492, uuid);
+  },
+  // 1493 捐献：{it:道具个数} -> IntMsg{it:新的捐献百分比}
+  1493: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = tbcNianDonate(p, Number(d?.it ?? 0));
+    if (!p || !r.ok) {
+      ctx.send(1493, { it: Math.round(p ? (p.tbc?.donate ?? 0) : 0) }, -1, uuid);
+      ctx.log("TBC DONATE REJECT " + (p?.name ?? "-") + " why=" + (r.reason ?? ''));
+      return;
+    }
+    if (r.items.length) grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(1493, { it: r.donate }, 0, uuid);
+    ctx.log("TBC DONATE " + p.name + " percent=" + r.donate + " gained=" + r.gained);
+  },
+  // 1494 年兽排行 ArenaRankInfo
+  1494: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1494, -1, uuid);
+    ctx.send(1494, tbcRankPayload(p), 0, uuid);
+  },
+  // 1497 打开年兽木桩房（MzTeam，复用 fubenroom 的木桩队伍）
+  1497: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1497, -1, uuid);
+    ctx.send(1497, mzTeamPayload(p), 0, uuid);
+    ctx.log("TBC MZ OPEN " + p.name);
+  },
+  // 1498 木桩加伙伴：Int2StrMsg{strValue:伙伴 id, intValue:3, intValue2:技能序号} -> MzTeam
+  1498: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1498, -1, uuid);
+    const ok = mzAdd(p, String(d?.strValue ?? ''));
+    ctx.send(1498, mzTeamPayload(p), ok ? 0 : -1, uuid);
+    ctx.log("TBC MZ ADD " + p.name + " hb=" + String(d?.strValue ?? ''));
+  },
+  // 1499 木桩移除伙伴：IntStrMsg{intValue:3, strValue:伙伴 id} -> MzTeam
+  1499: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1499, -1, uuid);
+    const ok = mzRemove(p, String(d?.strValue ?? ''));
+    ctx.send(1499, mzTeamPayload(p), ok ? 0 : -1, uuid);
+    ctx.log("TBC MZ DEL " + p.name + " hb=" + String(d?.strValue ?? ''));
+  },
+
   // ---- 收尾：最后几条「客户端会发」的消息 ----
   // 401 稀有 Boss 面板 BossPanelResp{list:Int3StrMsg{intValue=状态(0 存活),intValue2=刷新秒,intValue3=次数,strValue=点位 id}}
   401: (_d, ctx, uuid) => {
