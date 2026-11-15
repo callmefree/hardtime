@@ -78,11 +78,13 @@
 
 > **第 70 轮补记**：9100 验收服务已重启为 `PROTO_DIR=hot` 新代码（job `bash-97c7a1531f2847eb`），新增 `server/src/arenarank.ts` 竞技场排行榜跨连接实时榜单（聚合 `liveCtxs` 在线真人 + 登录 / 离场扇出 `S2C_631` + 逐连接 myRank/myScore + 双表 maxRank）；`TABLE=hot PORT=9100` 的 `check-arena-rank.mjs` 18/18 与全套 9 项验收 EXIT=0 全绿，切表结论与验收步骤不变。详见 `docs/arena-rank-m4.md`。
 
+> **第 71 轮补记**：9100 验收服务已重启为 `PROTO_DIR=hot` 新代码（job `bash-f9b45bae52ab44eb`），新增 `server/src/guildsync.ts` 公会全局共享与入会流转（进程内共享 GuildRegistry + 按 `guild.id` 引用重链 + `232`申请/`251`审批/`248`退出 + `253`列表发现 + `267`一键申请 + `233/240/250` 跨连接扇出）；`TABLE=hot PORT=9100` 的 `check-guild-sync.mjs` 29/29、`--unit` 19/19 与全套 11 项验收 EXIT=0 全绿，切表结论不变、验收步骤不变。**据此更正 8.3 第 5 步与 8.4 的旧口径**：组队（第 68 轮）/ 公会（第 71 轮）/ 交易（第 69 轮）/ 排行榜（第 70 轮）已接入 `liveCtxs` 跨连接同步，**仍缺实时 PvP 与多场景实例**；真机双端同屏仍须用户实测。详见 `docs/guild-sync-m4.md`。
+
 ### 8.1 环境现状（可独立复核）
 
 | 项 | 现状 | 复核命令 |
 | --- | --- | --- |
-| 容器多人服 | **PROTO_DIR=hot**（热更表 727/1064，含第 66 轮 53/54/266/621 双表适配）PORT=9100 绑 0.0.0.0，job `bash-97c7a1531f2847eb` running | `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:9100/` → 426 |
+| 容器多人服 | **PROTO_DIR=hot**（热更表 727/1064，含第 66 轮 53/54/266/621 双表适配与第 71 轮公会全局共享）PORT=9100 绑 0.0.0.0，job `bash-f9b45bae52ab44eb` running | `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:9100/` → 426 |
 | 宿主 relay | relay9100.py pid 2080390，0.0.0.0:9100 → 172.27.0.2:9100 | `curl -s -o /dev/null -w "%{http_code}" http://192.168.1.36:9100/` → 426 |
 | relay 链路探针 | `tools/check-relay-chain.mjs` 经设备同入口握手+登录+进游戏 | `node tools/check-relay-chain.mjs` → PASS |
 | 设备补丁 | js=616309…/man=ff4fe…、进程 15231 存活、update_res_temp ABSENT | `adb shell md5sum /data/data/com.yxmxt.hardtime.tt/files/update_res/{assets/script/index.js,project.manifest}` |
@@ -100,12 +102,12 @@
 2. 备好**第二客户端实例**（另一台 Android 设备 / 应用分身 / 模拟器，装同款 APK 并同样让 ws 指向 `192.168.1.36:9100`）：Agent 侧经 `adb devices` 确认仅一台真机（192.168.1.221:5555），**单实例无法真双开，第二端由用户自备**，不伪造双端真机互见。
 3. 主端 `test1`、副端 `test2` 同时在线、同图 f1001，主端移动 → 观察副端是否出现主端角色并跟随（S2C_16 进视野 / S2C_19 位置广播）。
 4. 主端断线 / 退到登录 → 观察副端主端角色消失（S2C_21 离场移除）。
-5. 手动核对组队 / 公会 / 交易 / PvP 入口：**本轮仍为单机内存模拟、未接 `liveCtxs` 实时同步**，如实记录不通过、不伪造。
+5. 手动核对组队 / 公会 / 交易 / PvP 入口：组队 / 公会 / 交易 / 排行榜已由第 68–71 轮接入 `liveCtxs` 跨连接同步（见 8 节各轮补记与对应专题文档），**PvP 仍为单机内存模拟、未接实时对战**，如实记录不通过、不伪造。
 
 ### 8.4 预期现象与诚实边界
 
 - 虚拟客户端已验证：`tools/probe-multi.mjs` 7/7（A/B 互收 16、27 名册含 B、A 移动→B 收 19、53 强化状态隔离、A close→B 收 21），取证 `captures/traffic-multi-m3.jsonl`。真机双端同屏须用户按 8.3 实测，Agent 不代填通过。
-- 未实现项（实时组队/公会/交易/PvP、私有掉落/刷怪/经验表、长尾 S2C 清零）如实保留，见 `docs/final-acceptance.md`；**热更 727/1064 切换已由第 65 轮 `PROTO_DIR=hot` 完成**（长尾 33 改类型中 17 个零重叠字段仍保留，见 `docs/hot-table-switch-m4.md` 第 7 节）。
+- 未实现项（实时 PvP、多场景实例、私有掉落/刷怪/经验表、长尾 S2C 清零）如实保留；组队 / 公会 / 交易 / 排行榜跨连接同步已于第 68–71 轮在自动化探针层销账（详见对应专题文档），见 `docs/final-acceptance.md`；**热更 727/1064 切换已由第 65 轮 `PROTO_DIR=hot` 完成**（长尾 33 改类型中 17 个零重叠字段仍保留，见 `docs/hot-table-switch-m4.md` 第 7 节）。
 - 验收会写 `server/data/world.json`（存档变化），属预期；如需回到验收前，从 `/workspace/.tmp/m4/world-predeploy-backup.json` 恢复；切表前的干净基线另存 `/workspace/.tmp/m4-hot-switch/world-r65-acceptance-baseline.json`。
 
 ### 8.5 回滚（验收后恢复官方基线）

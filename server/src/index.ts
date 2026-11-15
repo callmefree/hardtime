@@ -33,6 +33,7 @@ import { chatRecipients } from './chat.ts';
 import { roomPeers } from './roomsync.ts';
 import { auctionPeers } from './auctionsync.ts';
 import { arenaRankBody, arenaRankPeers } from './arenarank.ts';
+import { rechainGuilds, registerGuild, findGuild, allGuilds, dropGuild, guildPeers, guildListBody, applyToGuild, cancelApply, approveIntoGuild, quitGuild } from './guildsync.ts';
 
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
@@ -81,6 +82,9 @@ function claimMail(ctx: Ctx, id: string, uuid: number, msgId: number) {
 }
 
 const world = new World(WORLDFILE);
+// 第 71 轮：把各玩家存档里各自一份的 guild 对象收敛到进程内唯一 canon 引用，
+// 使跨连接看到同一份公会状态（成员/申请/资金/公告实时一致）。
+rechainGuilds(world.allPlayers());
 const ts = () => new Date().toISOString().slice(11, 23);
 
 function record(kind: string, msgId: number, uuid: number, code: number | null, payload: Buffer, data: unknown) {
@@ -288,6 +292,21 @@ function broadcastArenaRank(): void {
   if (peers.length) peers[0].log('ARENA RANK SYNC -> ' + peers.length + ' peer(s)');
 }
 
+/** 第 71 轮：公会状态变化（入会申请/审批/退出/改公告/捐献）后把 233/250/240
+ * 扇出给同 guild 的其他在线成员；触发连接自己已有 handler 响应，不重复推。
+ * 每帧 guildInfoPayload 按各自 c.player 算，共享 canon 保证内容一致。 */
+function broadcastGuildState(guildId: string, trigger: Ctx): void {
+  const g = findGuild(guildId) ?? trigger.player?.guild;
+  if (!g) return;
+  const peers = guildPeers(liveCtxs, guildId).filter((c) => c.connId !== trigger.connId);
+  for (const c of peers) {
+    c.send(233, guildInfoPayload(c.player!), 0, 0);
+    c.send(250, { list: g.applies?.length ? g.applies : [DEMO_APPLY] }, 0, 0);
+    c.send(240, { time: String(Math.floor(Date.now() / 1000)), list: g.members.map(memberBuilder), Information: [] }, 0, 0);
+  }
+  if (peers.length) trigger.log(`GUILD SYNC -> ${peers.length} peer(s) guild=${guildId}`);
+}
+
 const handlers: Record<number, Handler> = {
   // ---- 聊天（CHANNEL_TAG: 0 当前/1 世界/2 分组/3 公会/4 私聊/5 全部/6 市场）----
   // C2S_351 LiaotianReq 用 sendMsgCallBack，必须回显 uuid；世界频道广播给所有在线连接。
@@ -349,6 +368,26 @@ const handlers: Record<number, Handler> = {
   },
 
   // ---- 帮派（server/src/guild.ts）----
+  // 第 71 轮：232 申请/取消入会、253 公会列表发现（共享 registry）
+  232: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.ack(232, uuid);
+    const gid = String(d?.strValue ?? '');
+    const apply = Number(d?.intValue ?? 0) === 1;
+    const g = findGuild(gid);
+    if (!g) return ctx.ack(232, uuid);
+    if (apply) applyToGuild(g, p); else cancelApply(g, p.id);
+    world.save();
+    ctx.ack(232, uuid);
+    broadcastGuildState(gid, ctx);
+    ctx.log(`GUILD ${apply ? 'APPLY' : 'CANCEL'} ${p.name} -> ${gid}`);
+  },
+  // 253 IntStrMsg{intValue:autoOnly, strValue:名字} → BangPaiListResp{list}
+  253: (d, ctx, uuid) => {
+    const body = guildListBody(allGuilds(), String(d?.strValue ?? ''), Number(d?.intValue ?? 0) === 1);
+    ctx.send(253, body, 0, uuid);
+    ctx.log(`GUILD LIST n=${body.list.length} filter=${String(d?.strValue ?? '')}`);
+  },
   // 233 帮派信息
   233: (_d, ctx, uuid) => {
     const p = ctx.player;
@@ -370,9 +409,11 @@ const handlers: Record<number, Handler> = {
       ctx.send(233, guildInfoPayload(p), 0, uuid);
       ctx.send(234, { otherCount: 0, lv: p.guild.lv, info: p.guild.notice, money: String(p.guild.money) }, 0, 0);
       ctx.log(`GUILD NOTICE ${a}`);
+      broadcastGuildState(p.guild.id, ctx);
       return;
     }
     p.guild = newGuild(p, a, b);
+    registerGuild(p.guild);
     world.save();
     ctx.send(233, guildInfoPayload(p), 0, uuid);
     ctx.send(234, { otherCount: 0, lv: p.guild.lv, info: p.guild.notice, money: String(p.guild.money) }, 0, 0);
@@ -408,18 +449,28 @@ const handlers: Record<number, Handler> = {
     g.applies = (g.applies ?? []).filter((a) => !ids.includes(a.id));
     if (approve) {
       for (const id of ids) {
-        g.members.push({
-          id, name: id === DEMO_APPLY.id ? DEMO_APPLY.name : id, lv: 8, vocation: 2, rank: 4,
-          zhanli: 1200, weekCount: 0, tatalContributor: 0,
-        });
-        addGuildLog(g, 'bangpai_126', `想入会的旅人`);
+        const real = world.byId(id);
+        if (real && !real.guild) {
+          // 真玩家：把 world 里的 PlayerRecord.guild 指向 canon，另一条连接立即共享
+          approveIntoGuild(g, real);
+          addGuildLog(g, 'bangpai_126', real.name);
+        } else {
+          // 演示/离线申请者：保留旧占位成员（probe-guild 断言 members>=2 依赖它）
+          g.members.push({
+            id, name: id === DEMO_APPLY.id ? DEMO_APPLY.name : id, lv: 8, vocation: 2, rank: 4,
+            zhanli: 1200, weekCount: 0, tatalContributor: 0,
+          });
+          addGuildLog(g, 'bangpai_126', `想入会的旅人`);
+        }
       }
     }
     world.save();
-    ctx.send(251, { id: Number(d?.id ?? 0), strs: ids }, 0, uuid);
+    // 251 无响应类型（msgmap resp=None），旧 ctx.send 会被 encodeResp 抛错吞掉 → 改 ack 回 uuid 触发回调
+    ctx.ack(251, uuid);
     ctx.send(250, { list: g.applies.length ? g.applies : [DEMO_APPLY] }, 0, 0);
     ctx.send(240, { time: String(Math.floor(Date.now() / 1000)), list: g.members.map(memberBuilder), Information: [] }, 0, 0);
-    ctx.log(`GUILD APPLY ${approve ? 'agree' : 'refuse'} n=${ids.length}`);
+    broadcastGuildState(g.id, ctx);
+    ctx.log(`GUILD APPLY ${approve ? 'agree' : 'refuse'} n=${ids.length} members=${g.members.length}`);
   },
   // 249 Int2Msg{it1:auto, it2:limitLv} 入会设置
   249: (d, ctx, uuid) => {
@@ -454,6 +505,7 @@ const handlers: Record<number, Handler> = {
       id: p.id,
       attrs: [{ key: 20002, value: g.id }, { key: 20003, value: g.name }, { key: ATT.money, value: String(p.money) }, { key: ATT.gold, value: String(p.gold) }],
     }, 0, 0);
+    broadcastGuildState(g.id, ctx);
     ctx.log(`GUILD DONATE ${cur} cost=${cost} money=${p.money} gold=${p.gold} guildMoney=${g.money}`);
   },
   // 258 捐献日志 JuanxianResp{money, count[Int2Msg], list[Int2StrMsg]}
@@ -490,12 +542,16 @@ const handlers: Record<number, Handler> = {
   248: (_d, ctx, uuid) => {
     const p = ctx.player;
     if (!p?.guild) return ctx.send(20, { errorNum: -1, param: ['未加入帮派'] }, 0, uuid);
-    const name = p.guild.name;
-    p.guild = undefined;
+    const g = p.guild;
+    const gid = g.id;
+    const name = g.name;
+    const empty = quitGuild(g, p);
+    if (empty) dropGuild(gid);
     world.save();
+    if (!empty) broadcastGuildState(gid, ctx);
     ctx.send(233, guildInfoPayload(p), 0, 0);
     ctx.send(11, { id: p.id, attrs: [{ key: 20002, value: '' }, { key: 20003, value: '' }] }, 0, 0);
-    ctx.log(`GUILD QUIT ${name}`);
+    ctx.log(`GUILD QUIT ${name} empty=${empty}`);
   },
   // 264 推送消息（与 356 共用形状，客户端登录后拉取，空 repeated 会编码 0 字节）
   264: (_d, ctx, uuid) => {
@@ -529,6 +585,14 @@ const handlers: Record<number, Handler> = {
   },
   // 267 一键申请入会（无响应体，GuildListView.autoGo）
   267: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (p && !p.guild) {
+      const g = allGuilds().find((x) => (x.auto ?? 1) === 1 && !x.members.some((m) => m.id === p.id));
+      if (g && applyToGuild(g, p)) {
+        world.save();
+        broadcastGuildState(g.id, ctx);
+      }
+    }
     ctx.ack(267, uuid);
     ctx.log('GUILD AUTO APPLY');
   },

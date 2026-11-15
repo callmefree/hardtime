@@ -160,6 +160,11 @@ export class World {
     return this.data.players.find((p) => p.id === id);
   }
 
+  /** 第 71 轮：返回玩家数组的活引用，供 rechainGuilds 把各玩家 guild 重链到共享 canon 对象。 */
+  allPlayers(): PlayerRecord[] {
+    return this.data.players;
+  }
+
   create(input: Omit<PlayerRecord, 'id' | 'createdAt' | 'lv' | 'exp' | 'mapId' | 'mapX' | 'mapY' | 'money' | 'gold' | 'items' | 'tasks' | 'acceptable' | 'doneTasks'>): PlayerRecord {
     const p: PlayerRecord = {
       ...input,
