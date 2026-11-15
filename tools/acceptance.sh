@@ -36,6 +36,7 @@ export TABLE=hot PORT="$HOT_PORT"
 run arena_pvp         node tools/check-arena-pvp.mjs
 run arena_rank        node tools/check-arena-rank.mjs
 run auction_sync      node tools/check-auction-sync.mjs
+run bank              node tools/check-bank.mjs
 run chat_integrated   node tools/check-chat-integrated.mjs
 run chat_routing      node tools/check-chat-routing.mjs
 run guild_sync        node tools/check-guild-sync.mjs

@@ -20,7 +20,9 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 棘轮基线（随每轮推进上调；只增不减）
 // 第 77 轮：+7 个玩家菜单 handler（25/241/243/245/247/256/362）→ c2sHandled 149；
 // s2cSent 109→111：coverage-hot.mjs 新增「广播式 c.send(<id>)」扫描后补上 235(邀请数)/303(房间广播)。
-const BASELINE = { c2sHandled: 149, s2cSent: 111 };
+// 第 78 轮：银行/仓库 551/552/553/554/555 五个 handler → c2sHandled 154；
+// s2cSent 111→112：coverage-hot.mjs 扫描 needle 增加 ctx.push(<id>)，补上 554（改名成功推送）。
+const BASELINE = { c2sHandled: 154, s2cSent: 112 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 const BODYLESS_KNOWN = [7, 23, 248, 265];
 

@@ -48,7 +48,9 @@ for (let i = 0; i < srcLines.length; i++) {
 
 // ---- 服务端下发点 ----
 const sent = new Map();
-for (const needle of ['ctx.send(', 'sendAs(']) {
+// 第 78 轮：Ctx.push() 是「只推不收」的 S2C 下发口（如 554 改名成功通知，该号在热更表里
+// 只有请求类型、没有 resp 类型，走不了 encodeResp 严格的 ctx.send），同样算已下发。
+for (const needle of ['ctx.send(', 'sendAs(', 'ctx.push(']) {
   let pos = 0;
   while ((pos = src.indexOf(needle, pos)) !== -1) {
     let i = pos + needle.length;

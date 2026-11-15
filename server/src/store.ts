@@ -67,6 +67,8 @@ export interface PlayerRecord {
   shopBought?: Record<string, number>;
   /** 强化等级：key `${weidu}:${part}` -> lv（缺省 0） */
   strengLvs?: Record<string, number>;
+  /** 银行/仓库（C2S_551..555）：已解锁页数 + 每页自定义页名/图标 id */
+  bank?: { unlocked?: number; pages?: { name: string; iconId: string }[] };
   /** 已拥有的坐骑 id（MountSystemData.id） */
   mounts?: string[];
   /** 正在展示（骑乘）的坐骑 id，空串表示没有 */

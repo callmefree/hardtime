@@ -3,7 +3,7 @@
 import { WebSocketServer, WebSocket } from 'ws';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { blankResp, decodeReq, encodeResp, reqName, respName, respOnly, isHot } from './proto.ts';
+import { blankResp, decodeReq, encodePush, encodeResp, reqName, respName, respOnly, isHot } from './proto.ts';
 import { upgradeRow } from './upgrade.ts';
 import { allShop, getShop, purseOf, isVirtualItem, allSwShop, getSwShop, allSmShop, getSmShop } from './shop.ts';
 import { getMap, isDungeonMap } from './maps.ts';
@@ -12,6 +12,10 @@ import { applyExp, attrsOf, expGain, maxExpOf, statsOf } from './progress.ts';
 import { viewPlayerOf, zhanliOf } from './playerview.ts';
 import { World, type PlayerRecord, type TaskState, type MailRecord } from './store.ts';
 import { getEquip, isEquipId } from './equips.ts';
+import {
+  BANK_BAG, bankIconIds, bankPages, bankStateOf, bankTabList, clearBankPage,
+  depositToBank, moveFrame, setBankState, withdrawFromBank,
+} from './bank.ts';
 import { getMonster, rollAttack } from './monsters.ts';
 import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './tasks.ts';
 import { blankCardsj } from './cang.ts';
@@ -142,6 +146,11 @@ interface Ctx {
   /** 怪物 AI 定时器 */
   aiTimer: NodeJS.Timeout | null;
   send(msgId: number, body: Record<string, unknown> | null, code?: number, uuid?: number): void;
+  /**
+   * 服务端主动推送：msgId 在 msgmap 里只有请求类型时（如 S2C_554）回退用请求类型编码。
+   * 与 send 的唯一区别是编码调用 encodePush；有响应类型的 id 走 push 也等价。
+   */
+  push(msgId: number, body: Record<string, unknown> | null, code?: number, uuid?: number): void;
   /** 只回一个空载荷的 ack 帧（msgId 在 msgmap 里没有响应类型时用，客户端只需 code=0 触发回调） */
   ack(msgId: number, uuid?: number): void;
   log(...args: unknown[]): void;
@@ -346,6 +355,21 @@ function changeGuildRank(ctx: Ctx, msgId: number, uuid: number, targetId: string
   ctx.send(240, { time: String(Math.floor(Date.now() / 1000)), list: g.members.map(memberBuilder), Information: [] }, 0, 0);
   broadcastGuildState(g.id, ctx);
   ctx.log(`GUILD RANK ${tgt.name} ${before} -> ${pos} by ${p.name}${transfer ? ' (TRANSFER)' : ''}`);
+}
+
+/** 消耗/变动后按 S2C_10 把某 tempId 的存量同步给客户端（count<=0 的走 delList）。 */
+function pushItemStock(ctx: Ctx, p: PlayerRecord, tempId: string) {
+  const addList: Record<string, unknown>[] = [];
+  const delList: Record<string, unknown>[] = [];
+  const uptList: Record<string, unknown>[] = [];
+  for (const it of p.items) {
+    if (it.tempId !== tempId) continue;
+    const entry = { tempId, uuid: it.uuid, count: it.count, currIndexX: it.bag ?? 0, currIndexY: it.slot ?? 0 };
+    if (it.count <= 0) delList.push(entry);
+    else uptList.push(entry);
+  }
+  if (!addList.length && !delList.length && !uptList.length) return;
+  ctx.send(10, { addList, delList, uptList, operate: 2 }, 0, 0);
 }
 
 const handlers: Record<number, Handler> = {
@@ -1380,11 +1404,13 @@ const handlers: Record<number, Handler> = {
           count: it2.count,
           createTime: String(ctx.player!.createdAt),
           // initItemInfo 用 itemsInfo[currIndexX][currIndexY] 存放，
-          // 所以 currIndexX 是背包维度、currIndexY 才是格子序号
+          // 所以 currIndexX 是背包维度、currIndexY 才是格子序号。
+          // 银行（6）必须回真实 slot：BankDlg.updateBank() 把道具按全局格子序号摆好后
+          // 按 [页起点, +页容量) 切片，用稠密下标会让所有道具都挤到第 0 页。
           currIndexX: it,
-          currIndexY: i,
+          currIndexY: it === BANK_BAG ? (it2.slot ?? i) : i,
           tarIndexX: it,
-          tarIndexY: i,
+          tarIndexY: it === BANK_BAG ? (it2.slot ?? i) : i,
           // 装备一律按「已绑定」下发：ItemManager.putOnEquip 里 isBind != 1 会先弹
           // 「装备后将与你绑定…」确认框，单机环境没有交易，直接走直通发送 C2S_52。
           isBind: equipInfo ? 1 : 0,
@@ -1477,6 +1503,126 @@ const handlers: Record<number, Handler> = {
       delList: [{ uuid: it.uuid, tempId: it.tempId, count: it.count, currIndexX: cx, currIndexY: cy }],
       uptList: [], operate: 1,
     }, 0, 0);
+  },
+
+  // ── 银行/仓库（第 78 轮）──────────────────────────────────────────────
+  // 551 bankCQ{type:1 存入 / 0 取出, id:itemUuid, tabIndex:页}：银行只收装备，位移走 S2C_10。
+  551: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.ack(551, uuid);
+    const id = String(d?.id ?? '');
+    const deposit = Number(d?.type ?? 1) === 1;
+    const page = Number(d?.tabIndex ?? 0);
+    const r = deposit ? depositToBank(p, id, page) : withdrawFromBank(p, id);
+    if (!r.ok) {
+      ctx.log(`BANK 551 ${deposit ? '存入' : '取出'} 拒绝: ${r.reason}`);
+      return ctx.ack(551, uuid);
+    }
+    world.save();
+    ctx.send(10, moveFrame(r.item, r.fromBag, r.fromSlot), 0, 0);
+    ctx.log(`BANK ${deposit ? '存入' : '取出'} ${r.item.tempId} ${r.fromBag}#${r.fromSlot} -> ${r.toBag}#${r.toSlot} (页 ${page})`);
+    ctx.ack(551, uuid);
+  },
+  // 552（无载荷）→ BankTabList{list:IntStr2Msg[]}：只回已解锁页，客户端自己补「锁着的那一页」占位
+  552: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(552, { list: [] }, 0, uuid);
+    const list = bankTabList(p);
+    ctx.send(552, { list }, 0, uuid);
+    ctx.log(`BANK 页列表 ${list.length} 页: ${list.map((x) => `${x.intValue}=${x.strValue}/${x.strValue2}`).join(' ')}`);
+  },
+  // 553 IntStrMsg{intValue:页}：解锁下一页，代价取 yinHangData（type 0 绑钻 10004 / type 1 储物契约）
+  553: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.ack(553, uuid);
+    const st = bankStateOf(p);
+    const defs = bankPages();
+    const page = Number(d?.intValue ?? st.unlocked);
+    if (page !== st.unlocked || page >= defs.length) {
+      ctx.log(`BANK 553 解锁拒绝: 请求页 ${page}，下一未解锁页 ${st.unlocked}，总页数 ${defs.length}`);
+      return ctx.ack(553, uuid);
+    }
+    const def = defs[page];
+    if (def.costGold > 0) {
+      if (p.gold < def.costGold) {
+        ctx.log(`BANK 553 解锁拒绝: 绑钻不足 ${p.gold} < ${def.costGold}`);
+        ctx.send(20, { errorNum: -1, param: ['绑钻不足'] }, 0, 0);
+        return ctx.ack(553, uuid);
+      }
+      p.gold -= def.costGold;
+      pushAttrs(ctx, p.id, [{ key: ATT.gold, value: String(p.gold) }]);
+    }
+    if (def.costItemId && def.costItemCount > 0) {
+      if (!consumeItems(p, [{ tempId: def.costItemId, count: def.costItemCount }])) {
+        ctx.log(`BANK 553 解锁拒绝: 道具不足 ${def.costItemId} x${def.costItemCount}`);
+        ctx.send(20, { errorNum: -1, param: ['储物契约不足'] }, 0, 0);
+        return ctx.ack(553, uuid);
+      }
+      pushItemStock(ctx, p, def.costItemId);
+    }
+    st.unlocked = page + 1;
+    setBankState(p, st);
+    world.save();
+    ctx.log(`BANK 解锁第 ${page} 页「${def.name}」 -> 已解锁 ${st.unlocked} 页（花费 绑钻${def.costGold} / ${def.costItemId || '-'}x${def.costItemCount}）`);
+    ctx.ack(553, uuid);
+  },
+  // 554 IntStr2Msg{intValue:页, strValue:新页名, strValue2:图标id}：改名/改图标。
+  // 同一 id 也用于服务端 → 客户端的「刷新页列表」通知（S2C_554{intValue:0}），
+  // msgmap 里 554 没有响应类型，所以推送走 ctx.push（encodePush 回退请求类型）。
+  554: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.ack(554, uuid);
+    const st = bankStateOf(p);
+    const page = Number(d?.intValue ?? 0);
+    const name = String(d?.strValue ?? '').trim();
+    const iconId = String(d?.strValue2 ?? '').trim();
+    if (!Number.isFinite(page) || page < 0 || page >= st.unlocked) {
+      ctx.log(`BANK 554 改名拒绝: 页 ${page} 未解锁（已解锁 ${st.unlocked}）`);
+      ctx.send(20, { errorNum: -1, param: ['该页未解锁'] }, 0, 0);
+      return ctx.ack(554, uuid);
+    }
+    if (!name || name.length > 12) {
+      ctx.log(`BANK 554 改名拒绝: 页名长度 ${name.length}（要求 1..12）`);
+      ctx.send(20, { errorNum: -1, param: ['页名需 1-12 个字'] }, 0, 0);
+      return ctx.ack(554, uuid);
+    }
+    if (!bankIconIds().has(iconId)) {
+      ctx.log(`BANK 554 改名拒绝: 图标 id ${iconId} 不在 yinHangIconData`);
+      ctx.send(20, { errorNum: -1, param: ['图标不存在'] }, 0, 0);
+      return ctx.ack(554, uuid);
+    }
+    st.pages[page] = { name, iconId };
+    setBankState(p, st);
+    world.save();
+    ctx.log(`BANK 改名 页${page} -> 「${name}」 图标 ${iconId}`);
+    ctx.ack(554, uuid);
+    // 通知同一个 BankDlg 刷新页列表（客户端 S2C_554 处理器：0==intValue → getPageData()）
+    ctx.push(554, { intValue: 0, strValue: '', strValue2: '' });
+  },
+  // 555 Int2Msg{it1:bank(6), it2:页}：一键清空该页（全部搬回装备包/背包）
+  555: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.ack(555, uuid);
+    const page = Number(d?.it2 ?? 0);
+    const bankBag = Number(d?.it1 ?? BANK_BAG);
+    if (bankBag !== BANK_BAG) ctx.log(`BANK 555 注意: it1=${bankBag}（客户端传${BANK_BAG}）`);
+    const { moved, blocked } = clearBankPage(p, page);
+    if (!moved.length) {
+      ctx.log(`BANK 555 清空页${page}: 该页没有可搬走的道具（受阻 ${blocked.length}）`);
+      return ctx.ack(555, uuid);
+    }
+    world.save();
+    ctx.send(10, {
+      addList: moved.map(({ item: it }) => ({
+        tempId: it.tempId, uuid: it.uuid, count: it.count, createTime: String(Date.now()),
+        currIndexX: it.bag ?? 0, currIndexY: it.slot ?? 0,
+        tarIndexX: it.bag ?? 0, tarIndexY: it.slot ?? 0, isBind: 1, isLock: 0,
+      })),
+      delList: moved.map(({ item: it, fromSlot }) => ({ tempId: it.tempId, uuid: it.uuid, count: it.count, currIndexX: BANK_BAG, currIndexY: fromSlot })),
+      uptList: [], operate: 1,
+    }, 0, 0);
+    ctx.log(`BANK 555 清空页${page}: 搬回 ${moved.length} 件${blocked.length ? `，背包满留下 ${blocked.length} 件` : ''}`);
+    ctx.ack(555, uuid);
   },
 
   // C2S_421 IdMsg{str:taskId}：在 NPC 那里接任务
@@ -3353,6 +3499,18 @@ wss.on('connection', (ws, req) => {
       }
       record('s2c', msgId, uuid, code, payload, body);
       this.log(`-> S2C_${msgId} ${respName(msgId)} code=${code} uuid=${uuid} bytes=${payload.length}`);
+      ws.send(buildS2C(msgId, uuid, code, payload));
+    },
+    push(msgId, body, code = 0, uuid = 0) {
+      let payload: Buffer;
+      try {
+        payload = encodePush(msgId, body);
+      } catch (e) {
+        this.log(`!! encode push S2C_${msgId} failed:`, (e as Error).message);
+        return;
+      }
+      record('s2c', msgId, uuid, code, payload, body);
+      this.log(`-> push S2C_${msgId} ${respName(msgId) ?? reqName(msgId) ?? '??'} code=${code} uuid=${uuid} bytes=${payload.length}`);
       ws.send(buildS2C(msgId, uuid, code, payload));
     },
     ack(msgId: number, uuid = 0) {

@@ -164,6 +164,22 @@ export function encodeResp(msgId: number, body: Record<string, unknown> | null):
   return Buffer.from(t.encode(t.create(cooked)).finish());
 }
 
+/**
+ * 第 78 轮：msgmap 里只有「请求类型」、没有「响应类型」的纯推送帧（如 S2C_554 IntStr2Msg）。
+ * 与 encodeResp 同流程，只在 resp 缺失时回退到 req 类型；两者都在时仍以 resp 为准，
+ * 因此不会改变既有帧的字节。仅 `ctx.push` 使用，encodeResp 的严格性保持不变。
+ */
+export function encodePush(msgId: number, body: Record<string, unknown> | null): Buffer {
+  if (!body) return Buffer.alloc(0);
+  const t = respType(msgId) ?? reqType(msgId);
+  if (!t) throw new Error(`no message type for msgId ${msgId}`);
+  auditDrop('push', msgId, t, body);
+  const cooked = coerce(t, body);
+  const err = t.verify(cooked);
+  if (err) throw new Error(`verify push ${msgId}/${t.name}: ${err}`);
+  return Buffer.from(t.encode(t.create(cooked)).finish());
+}
+
 /** Same as encodeResp but for an arbitrary message type name. */
 export function encodeAs(typeName: string, body: Record<string, unknown> | null): Buffer {
   if (!body) return Buffer.alloc(0);
