@@ -86,7 +86,7 @@
 
 | 项 | 现状 | 复核命令 |
 | --- | --- | --- |
-| 容器多人服 | **PROTO_DIR=hot**（热更表 727/1064，含第 66 轮 53/54/266/621 双表适配、第 71 轮公会全局共享与第 72 轮竞技场实时 PvP、第 73 轮多场景实例分实例隔离）PORT=9100 绑 0.0.0.0，job `bash-0945304f52ad4b73` running | `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:9100/` → 426 |
+| 容器多人服 | **PROTO_DIR=hot**（热更表 727/1064，含第 66 轮 53/54/266/621 双表适配、第 71 轮公会全局共享与第 72 轮竞技场实时 PvP、第 73 轮多场景实例分实例隔离）PORT=9100 绑 0.0.0.0，job `bash-386043b16da94218` running | `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:9100/` → 426 |
 | 宿主 relay | relay9100.py pid 2080390，0.0.0.0:9100 → 172.27.0.2:9100 | `curl -s -o /dev/null -w "%{http_code}" http://192.168.1.36:9100/` → 426 |
 | relay 链路探针 | `tools/check-relay-chain.mjs` 经设备同入口握手+登录+进游戏 | `node tools/check-relay-chain.mjs` → PASS |
 | 设备补丁 | js=616309…/man=ff4fe…、进程 15231 存活、update_res_temp ABSENT | `adb shell md5sum /data/data/com.yxmxt.hardtime.tt/files/update_res/{assets/script/index.js,project.manifest}` |
@@ -107,6 +107,8 @@
 5. 手动核对组队 / 公会 / 交易 / PvP 入口：组队 / 公会 / 交易 / 排行榜已由第 68–71 轮接入 `liveCtxs` 跨连接同步（见 8 节各轮补记与对应专题文档），PvP 已由第 72 轮接入 `liveCtxs` 跨连接实时结算（`docs/arena-pvp-m4.md`），手输双端账号后进竞技场挑战对手，观察双方是否各收到结算界面（S2C_638 双视角 FightResult）与状态刷新（640/643/631）；**真机双端同屏对战仍须用户实测**，Agent 不代填通过，如实记录实测结果。
 
 > **第 73 轮补记（多场景实例）**：服务端 AOI 在线表已升级为 `sceneKeyOf(mapId, roomId)=mapId#roomId`（仅 f 前缀副本 + 非空 roomId 分实例），`302/304/310` 建房/加入/匹配触发 `mpJoin(ctx)` 实例迁移、`209/214` 进出副本清 `ctx.roomId`；隔离期不同队伍同 `f1001` 不互见不扇出（`S2C_16/19`），合并后双向互见。`tools/check-scene-instance.mjs` `--unit` 21/21 + 双表端到端各 13/13、全量 40/0、9100 HOT 15 项全套验收 EXIT 全 0；取证 `captures/traffic-scene-instance-m4.jsonl` 11 帧 `DECODE_MATCH 11/11`。8.4 未实现项中的「多场景实例」据此收窄，详见 `docs/scene-instance-m4.md`。
+
+> **第 74 轮补记（聊天 / 公会 / 组队三系统集成正向验证）**：`tools/check-chat-integrated.mjs` 用 A / B / C 三 ws 端到端跑通「237 建会 → 232 申请 → 251 审批 → 同公会 GUILD 聊天双向」与「302 建房 → 304 加入 → 同房间 GROUP 聊天双向」，双表各 22/22、9100 HOT 16 项全套 `ACCEPTANCE_ALL_GREEN`、取证 `captures/traffic-chat-integrated-m4.jsonl` 15 帧 `DECODE_MATCH 15/15`。据此销账 `docs/chat-routing-m4.md:57` 的「GROUP / GUILD 正向仅 --unit 验证」诚实边界（第 67 轮原文按纪律保留，见其第 11 节导航注记），详见 `docs/chat-integrated-m4.md`。本轮零 `server/src/*.ts` 改动，真机双端同屏仍须用户实测。
 
 ### 8.4 预期现象与诚实边界
 

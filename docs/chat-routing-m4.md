@@ -67,3 +67,9 @@
 ## 10 纪律
 - 改 `server/src/*.ts` 后 `node --check`；新系统固定动作链（读客户端消费者 → 定字段语义 → 实现 handler / 推送 → check / probe → regress → 补 docs）；临时 / 中间产物一律 `/workspace/.tmp/m4-r67/`；每轮合理粒度 git commit；收尾恢复 9100 HOT 验收服务；零设备写入。
 - 历次轮次快照（第 65 / 66 轮文档段）按纪律保留原文不删改，以本文件与第 67 轮追加段作导航。
+
+## 11 第 74 轮导航注记（集成正向验证销账）
+
+- 本节为导航注记，**第 1–10 节（含第 8 节诚实边界）按纪律保留原文不删改**。
+- 第 74 轮新增 `tools/check-chat-integrated.mjs`（三 ws A / B / C，22 断言）与 `docs/chat-integrated-m4.md`，用多并发虚拟客户端端到端跑通「同公会 GUILD 聊天」「同房间 GROUP 聊天」正向路径：OLD 19101 / HOT 19102 各 22/22、9100 HOT 16 项全套 `ACCEPTANCE_ALL_GREEN`、取证 `captures/traffic-chat-integrated-m4.jsonl` 15 帧 `DECODE_MATCH 15/15`。
+- 因此第 8 节「GROUP / GUILD 正向路径仅在 --unit 纯逻辑层验证（当前 test1 / test2 均无 guild / room）」这一历史快照已被集成正向探针销账：本轮探针自行 `237/232/251` 建会审批、`302/304` 建房加入使双端具备同 guild / room，再验证 `352` 分流正确（GUILD 命中 canon 共享、GROUP 命中 `ctx.roomId`）。**真机双端同屏仍须用户人工双开验收**（唯一暂停门禁，《人工验收清单》见 `docs/multiplayer-m3.md` 第 8 节），本注记不代填通过。
