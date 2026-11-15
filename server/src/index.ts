@@ -29,6 +29,7 @@ import { costOf, STREN_PARTS, strenBonus } from './strengthen.ts';
 import { getMount, loadMaJiuLv } from './mounts.ts';
 import { loadAuctionSeeds, listingInfo, type Listing } from './auction.ts';
 import { mpJoin, mpLeave, mpMove, mpRoster } from './multiplayer.ts';
+import { chatRecipients } from './chat.ts';
 
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
@@ -276,7 +277,8 @@ const handlers: Record<number, Handler> = {
     const type = Number(d?.type ?? 1);
     const msg = String(d?.msg ?? '');
     if (!msg) return ctx.send(20, { errorNum: -1, param: ['消息为空'] }, 0, uuid);
-    const body = {
+    const targetId = String(d?.playerId ?? '');
+    const body: Record<string, unknown> = {
       type,
       idx: Number(d?.idx ?? 0),
       status: 0,
@@ -290,12 +292,29 @@ const handlers: Record<number, Handler> = {
       senderId: p.id,
       senderName: p.name,
       senderSvr: '1',
-      targetId: String(d?.playerId ?? ''),
+      targetId,
       targetName: String(d?.name ?? ''),
       senderTouxiang: '',
     };
-    ctx.log(`CHAT type=${type} ${p.name}: ${msg}`);
-    for (const c of liveCtxs) c.send(352, body, 0, c === ctx ? uuid : 0);
+    // 热更表（1.0.482）LiaotianRes 新增字段：客户端 ChatManager.parsePrivate
+    // 读 senderPid / pfLv 调 P.getPlatLogoName，senderRace 供头像与种族展示。
+    // 这些都是本地拟合值，不是官方平台数据（见 docs/chat-routing-m4.md 诚实边界）。
+    // OLD 表路径不加任何字段，逐字节保持旧行为。
+    if (isHot()) {
+      Object.assign(body, {
+        senderPid: String(p.accountId || 'local'),
+        senderRace: Number(p.race ?? 0),
+        pfLv: 1,
+        senderJunXian: '',
+        targetJunXian: '',
+        senderTouXiangKuang: '',
+        gmFlag: 0,
+      });
+    }
+    ctx.log('CHAT type=' + type + ' ' + p.name + ': ' + msg);
+    for (const c of chatRecipients(ctx, liveCtxs, type, targetId)) {
+      c.send(352, body, 0, c === ctx ? uuid : 0);
+    }
   },
   // C2S_356（空包）：登录后的离线推送队列。回一条系统欢迎语，避免空列表被编码成 0 字节
   356: (d, ctx, uuid) => {
