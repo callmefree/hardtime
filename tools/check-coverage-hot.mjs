@@ -18,7 +18,9 @@ const tmpBase = fs.existsSync('/workspace/.tmp') ? '/workspace/.tmp' : os.tmpdir
 const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 
 // 棘轮基线（随每轮推进上调；只增不减）
-const BASELINE = { c2sHandled: 142, s2cSent: 109 };
+// 第 77 轮：+7 个玩家菜单 handler（25/241/243/245/247/256/362）→ c2sHandled 149；
+// s2cSent 109→111：coverage-hot.mjs 新增「广播式 c.send(<id>)」扫描后补上 235(邀请数)/303(房间广播)。
+const BASELINE = { c2sHandled: 149, s2cSent: 111 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 const BODYLESS_KNOWN = [7, 23, 248, 265];
 

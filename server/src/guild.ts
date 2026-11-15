@@ -43,6 +43,10 @@ export interface GuildState {
   skills?: Record<string, number>;
   /** 帮派动态（263），eventParam = 13 位时间戳 + "," + 参数串 */
   log?: { eventId: string; eventParam: string }[];
+  /** 第 77 轮：别人收到的入会邀请（256 写入，被邀请人在线时推 S2C_235 邀请数） */
+  invites?: { id: string; name: string; lv: number; vocation: number; zhanli: number }[];
+  /** 第 77 轮：弹劾会长投票（247 写入，votes 是发起者的 playerId） */
+  impeach?: { votes: string[]; startAt?: number };
 }
 
 /** 演示申请者：让「申请列表」界面有内容且避免空 repeated 编码成 0 字节 */

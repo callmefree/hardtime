@@ -60,6 +60,18 @@ for (const needle of ['ctx.send(', 'sendAs(']) {
     pos = i;
   }
 }
+// 第 77 轮：广播式下发（for (const c of liveCtxs) c.send(235, ...)）不是 ctx.send，
+// 上面按 needle 扫不到。这里补一条「任意接收者 .send(<数字>」的扫描：
+// ws.send(buildS2C(...)) 的首参不是字面量数字，天然不会命中；Ctx.send 才是这种形态。
+{
+  const re = /\b([A-Za-z_$][\w$]*)\s*\.\s*send\s*\(\s*(\d+)/g;
+  let m;
+  while ((m = re.exec(src)) !== null) {
+    if (m[1] === 'ws') continue;
+    const id = Number(m[2]);
+    if (!sent.has(id)) sent.set(id, src.slice(0, m.index).split(NL).length);
+  }
+}
 
 // ---- 客户端源码引用 ----
 function scanRefs(prefix) {

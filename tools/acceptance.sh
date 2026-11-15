@@ -39,6 +39,7 @@ run auction_sync      node tools/check-auction-sync.mjs
 run chat_integrated   node tools/check-chat-integrated.mjs
 run chat_routing      node tools/check-chat-routing.mjs
 run guild_sync        node tools/check-guild-sync.mjs
+run player_menu       node tools/check-player-menu.mjs
 run room_sync         node tools/check-room-sync.mjs
 run scene_instance    node tools/check-scene-instance.mjs
 run m4_tail           node tools/check-m4-tail-adapter.mjs

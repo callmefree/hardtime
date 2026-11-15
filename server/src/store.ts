@@ -111,6 +111,9 @@ export interface PlayerRecord {
     /** 帮派仓库（268 存取、270 列表） */
     store?: ItemRecord[];
     log?: { eventId: string; eventParam: string }[];
+    /** 第 77 轮：入会邀请列表（256）/ 弹劾会长投票（247） */
+    invites?: { id: string; name: string; lv: number; vocation: number; zhanli: number }[];
+    impeach?: { votes: string[]; startAt?: number };
   };
 }
 

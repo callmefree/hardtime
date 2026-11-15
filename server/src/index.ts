@@ -9,6 +9,7 @@ import { allShop, getShop, purseOf, isVirtualItem, allSwShop, getSwShop, allSmSh
 import { getMap, isDungeonMap } from './maps.ts';
 import { parseC2S, buildS2C } from './frame.ts';
 import { applyExp, attrsOf, expGain, maxExpOf, statsOf } from './progress.ts';
+import { viewPlayerOf, zhanliOf } from './playerview.ts';
 import { World, type PlayerRecord, type TaskState, type MailRecord } from './store.ts';
 import { getEquip, isEquipId } from './equips.ts';
 import { getMonster, rollAttack } from './monsters.ts';
@@ -308,6 +309,43 @@ function broadcastGuildState(guildId: string, trigger: Ctx): void {
     c.send(240, { time: String(Math.floor(Date.now() / 1000)), list: g.members.map(memberBuilder), Information: [] }, 0, 0);
   }
   if (peers.length) trigger.log(`GUILD SYNC -> ${peers.length} peer(s) guild=${guildId}`);
+}
+
+/** 第 77 轮：241/245 的公会职位调整（client-hot/PlayerMenuManager.changeGuildPos/doMenu）。
+ * 241 的 intValue 是客户端按钮映射后的真实 rank：会长项(14)→1、副会长(15)→2、长老(16)→3、成员(17)→4；
+ * 245 是「转让会长」按钮(20) 的分支——G.showPop 后调 changeGuildPos(id) 不带职位，故无 intValue。
+ * 因此 rank 1 与 245 都按转让处理（目标升会长、自己降为成员）。
+ * 只有会长（rank 1）能改，改完给自己推 240 并扇出给其他在线成员。 */
+function changeGuildRank(ctx: Ctx, msgId: number, uuid: number, targetId: string, posRaw: number): void {
+  const p = ctx.player;
+  const g = p?.guild;
+  if (!p || !g) {
+    ctx.log(`GUILD RANK ${msgId} reject no-guild`);
+    return ctx.send(msgId, null, -1, uuid);
+  }
+  const me = g.members.find((m) => m.id === p.id);
+  if (!me || me.rank !== 1) {
+    ctx.log(`GUILD RANK ${msgId} reject not-leader ${p.name} rank=${me?.rank ?? '-'}`);
+    return ctx.send(msgId, null, -1, uuid);
+  }
+  const tgt = g.members.find((m) => m.id === targetId);
+  if (!tgt || tgt.id === p.id) {
+    ctx.log(`GUILD RANK ${msgId} reject target ${targetId || '(empty)'}`);
+    return ctx.send(msgId, null, -1, uuid);
+  }
+  // 客户端 doMenu 的真实取值：会长(14)→241 pos=1、副会长(15)→2、长老(16)→3、成员(17)→4；
+  // 转让会长(20) 走 changeGuildPos(id) 无第二参 → C2S_245。所以 1 与 245 都是「转让会长」。
+  const transfer = msgId === 245 || posRaw === 1 || posRaw >= 20;
+  const pos = transfer ? 1 : posRaw >= 2 && posRaw <= 4 ? posRaw : 4;
+  const before = tgt.rank;
+  tgt.rank = pos;
+  if (transfer) me.rank = 4;
+  addGuildLog(g, 'bangpai_126', `${p.name}${transfer ? '转让会长给' : '调整职位'}${tgt.name}`);
+  world.save();
+  ctx.ack(msgId, uuid);
+  ctx.send(240, { time: String(Math.floor(Date.now() / 1000)), list: g.members.map(memberBuilder), Information: [] }, 0, 0);
+  broadcastGuildState(g.id, ctx);
+  ctx.log(`GUILD RANK ${tgt.name} ${before} -> ${pos} by ${p.name}${transfer ? ' (TRANSFER)' : ''}`);
 }
 
 const handlers: Record<number, Handler> = {
@@ -687,6 +725,106 @@ const handlers: Record<number, Handler> = {
     ctx.send(274, {
       bossInfo: [{ enable: 1, myFreeCount: 1, canQuick: 0, sumDamage: 0, myAwardStatus: 0, mapId: 'm1003', lefttimeBox: 0 }],
     }, 0, uuid);
+  },
+  // ---- 玩家菜单（第 77 轮，client-hot/PlayerMenuManager.ts）----
+  // 25 Str2Msg{strValue:serverId, strValue2:playerId} → ViewPlayer：
+  //    客户端 lookOtherPlayer 的 sendMsgCallBack 要求 code==0 且载荷非空，才弹 OtherRoleInfo。
+  25: (d, ctx, uuid) => {
+    const want = String(d?.strValue2 ?? d?.strValue ?? '');
+    const target = want ? world.byId(want) ?? world.allPlayers().find((x) => x.name === want) : undefined;
+    if (!target) {
+      // 没有对应角色：回同名 id 的 code=-1 空帧，客户端回调直接放弃（不会弹面板）
+      ctx.log(`PLAYER VIEW reject ${want || '(empty)'}`);
+      return ctx.send(25, null, -1, uuid);
+    }
+    const body = viewPlayerOf(target, { isLook: true });
+    ctx.send(25, body, 0, uuid);
+    ctx.log(`PLAYER VIEW ${target.name} lv=${target.lv} zhanli=${zhanliOf(target)} equip=${body.equipList.length} cp=${body.cpEquipList.length} skills=${body.skillList.length}`);
+  },
+  // 362 Str2Msg{strValue:对方id, strValue2:serverId} 打开私聊窗口：
+  //     msgmap 无响应体，但客户端回调要 code==0 → ack；真正的消息走 351/352 的私聊频道(4)。
+  362: (d, ctx, uuid) => {
+    const id = String(d?.strValue ?? '');
+    const target = id ? world.byId(id) : undefined;
+    ctx.ack(362, uuid);
+    ctx.log(`PRIVATE CHAT ${ctx.player?.name ?? '-'} -> ${(target?.name ?? id) || '(empty)'}`);
+  },
+  // 241 IntStr2Msg{intValue:职位, strValue:目标id, strValue2:帮派id} 调整职位 / 转让会长
+  241: (d, ctx, uuid) => changeGuildRank(ctx, 241, uuid, String(d?.strValue ?? ''), Number(d?.intValue ?? 0)),
+  // 245 Id2Msg{str1:目标id, str2:帮派id} 转让会长（doMenu 按钮 20 → changeGuildPos(id) 不带职位 → 走 245）
+  245: (d, ctx, uuid) => changeGuildRank(ctx, 245, uuid, String(d?.str1 ?? d?.strValue ?? ''), 4),
+  // 243 Str2Msg{strValue:目标id, strValue2:帮派id} 踢人（PlayerMenuManager.outGuild，会长确认后发）
+  243: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const g = p?.guild;
+    const id = String(d?.strValue ?? '');
+    if (!p || !g || !id) return ctx.ack(243, uuid);
+    const me = g.members.find((m) => m.id === p.id);
+    const tgt = g.members.find((m) => m.id === id);
+    if (!me || me.rank !== 1 || !tgt || tgt.id === p.id) {
+      ctx.log(`GUILD KICK reject ${id || '(empty)'} by ${p.name} rank=${me?.rank ?? '-'}`);
+      return ctx.ack(243, uuid);
+    }
+    const name = tgt.name;
+    g.members = g.members.filter((m) => m.id !== id);
+    g.applies = (g.applies ?? []).filter((a) => a.id !== id);
+    g.invites = (g.invites ?? []).filter((x) => x.id !== id);
+    const rec = world.byId(id);
+    if (rec) rec.guild = undefined;
+    addGuildLog(g, 'bangpai_126', `踢出成员${name}`);
+    world.save();
+    ctx.ack(243, uuid);
+    // 被踢的人若在线上：清掉他自己的帮派引用，刷一次 233（空帮派）+ 属性清空
+    for (const c of liveCtxs) {
+      if (c.player?.id !== id) continue;
+      c.player.guild = undefined;
+      c.send(233, guildInfoPayload(c.player), 0, 0);
+      c.send(11, { id: c.player.id, attrs: [{ key: 20002, value: '' }, { key: 20003, value: '' }] }, 0, 0);
+    }
+    ctx.send(240, { time: String(Math.floor(Date.now() / 1000)), list: g.members.map(memberBuilder), Information: [] }, 0, 0);
+    broadcastGuildState(g.id, ctx);
+    ctx.log(`GUILD KICK ${name} by ${p.name} members=${g.members.length}`);
+  },
+  // 256 IdMsg{str:目标玩家id} 邀请入会（PlayerMenuManager.inviteJoinGuild）
+  //     受邀人收到的是 S2C_235 IntMsg{it}＝邀请数（GuildManager.dealMsg_235 写 familyApply 亮红点）
+  256: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const g = p?.guild;
+    const id = String(d?.str ?? '');
+    if (!p || !g || !id) return ctx.ack(256, uuid);
+    const me = g.members.find((m) => m.id === p.id);
+    const tgt = world.byId(id);
+    if (!me || me.rank > 3 || !tgt || tgt.guild || tgt.id === p.id) {
+      ctx.log(`GUILD INVITE reject ${id} by ${p.name} rank=${me?.rank ?? '-'} targetGuild=${tgt?.guild?.id ?? '-'}`);
+      return ctx.ack(256, uuid);
+    }
+    g.invites ??= [];
+    if (!g.invites.some((x) => x.id === id)) {
+      g.invites.push({ id: tgt.id, name: tgt.name, lv: tgt.lv, vocation: tgt.vocation, zhanli: zhanliOf(tgt) });
+    }
+    world.save();
+    ctx.ack(256, uuid);
+    for (const c of liveCtxs) if (c.player?.id === id) c.send(235, { it: g.invites.length }, 0, 0);
+    ctx.log(`GUILD INVITE ${tgt.name} -> ${g.name} n=${g.invites.length}`);
+  },
+  // 247 弹劾会长（PlayerMenuManager.tanhe，空请求体）→ IdMsg{str:帮派id}
+  //     会长自己点会失败（code!=-1）；其他成员每人一票，记在 g.impeach.votes
+  247: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    const g = p?.guild;
+    if (!p || !g) return ctx.send(20, { errorNum: -1, param: ['未加入帮派'] }, 0, uuid);
+    const me = g.members.find((m) => m.id === p.id);
+    if (me && me.rank === 1) {
+      ctx.log(`GUILD TANHE reject self-leader ${p.name}`);
+      return ctx.send(247, null, -1, uuid);
+    }
+    g.impeach ??= { votes: [], startAt: Date.now() };
+    g.impeach.startAt ??= Date.now();
+    if (!g.impeach.votes.includes(p.id)) g.impeach.votes.push(p.id);
+    addGuildLog(g, 'bangpai_126', `${p.name}发起弹劾投票`);
+    world.save();
+    ctx.send(247, { str: g.id }, 0, uuid);
+    ctx.log(`GUILD TANHE ${g.name} votes=${g.impeach.votes.length}/${g.members.length}`);
   },
   // ---- 组队副本房间（server/src/rooms.ts）----
   // 301/701 房间列表（RoomList{mapId, room[]}；客户端用 sendMsg 发，靠 S2C 事件渲染）

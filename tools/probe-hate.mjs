@@ -11,7 +11,9 @@ const frame = (id, uuid, body) => {
 };
 const enc = (id, o) => { const n = msgmap.req[String(id)]; if (!n) return Buffer.alloc(0); const t = root.lookupType(n); return t.encode(t.fromObject(o ?? {})).finish(); };
 const dec = (id, buf) => { const t = root.lookupType(msgmap.resp[String(id)]); return t.toObject(t.decode(buf), { longs: Number, defaults: false }); };
-const ws = new WebSocket('ws://127.0.0.1:9100');
+const PORT = Number(process.env.PORT ?? 9100);
+const HOST = process.env.HOST ?? '127.0.0.1';
+const ws = new WebSocket('ws://' + HOST + ':' + PORT);
 const inbox = [];
 ws.on('message', (raw) => {
   const b = Buffer.from(raw); const id = b.readUInt16LE(6); const len = b.readInt32LE(0); const code = b.readInt32LE(10);
@@ -26,27 +28,33 @@ await send(3, { str: 'pmwfpcy8646b' });
 await new Promise((r) => setTimeout(r, 800));
 
 let ok = true;
-await new Promise((r) => setTimeout(r, 2000));
+await new Promise((r) => setTimeout(r, 1000));
 const spawn = inbox.find(([id]) => id === 17);
 const mons = spawn ? dec(17, spawn[1]).monsterMsgList ?? [] : [];
 if (!mons.length) { console.log('FAIL hate (没有刷出怪)'); process.exit(1); }
 const target = mons[0];
-const p0 = JSON.parse(readFileSync('server/data/world.json', 'utf8')).players[0];
-console.log('target =', target.tId, `@${target.x},${target.y}`, 'hp', target.maxHp);
+const p0 = JSON.parse(readFileSync(process.env.WORLD_FILE ?? 'server/data/world.json', 'utf8')).players[0];
+console.log('target =', target.tId, `@${target.x},${target.y}`, 'hp', target.maxHp, '| player', p0.id, 'hp', p0.hp, 'dead', String(p0.dead ?? false));
 
 // 1) 贴到 3 格内，等怪靠上来咬
 const near = { x: target.x + 3, y: target.y };
-await send(13, { id: p0.id, mapId: p0.mapId, points: [{ x: near.x, y: near.y, px: 0, py: 0 }] });
-inbox.length = 0;
-await new Promise((r) => setTimeout(r, 5000));
-const hitsNear = inbox.filter(([id]) => id === 111).length;
-console.log('贴身 5s 内挨打次数 =', hitsNear, '(应 > 0，说明已建立仇恨)');
+// 一次宽限重试：regress 里世界已被前序探针改动（玩家 hp/怪物位置），怪物可能要更久才走到近身格
+let hitsNear = 0;
+for (let attempt = 1; attempt <= 2 && hitsNear === 0; attempt++) {
+  await send(13, { id: p0.id, mapId: p0.mapId, points: [{ x: near.x, y: near.y, px: 0, py: 0 }] });
+  inbox.length = 0;
+  await new Promise((r) => setTimeout(r, attempt === 1 ? 5000 : 3000));
+  hitsNear = inbox.filter(([id]) => id === 111).length;
+  if (hitsNear === 0 && attempt === 1) console.log('  贴身 5s 内没挨打，重发位置再宽限 3s（世界状态被前序探针改动过）');
+}
+console.log('贴身 5s(+3s 宽限) 内挨打次数 =', hitsNear, '(应 > 0，说明已建立仇恨)');
 
 // 2) 跑到 10 格外（索敌上限 5 格），仇恨应让它继续追
 const far = { x: target.x + 10, y: target.y };
 inbox.length = 0;
 await send(13, { id: p0.id, mapId: p0.mapId, points: [{ x: far.x, y: far.y, px: 0, py: 0 }] });
-await new Promise((r) => setTimeout(r, 11000));
+// 11s → 8s：追击帧实测约 1.8s/帧，8s 仍有 4+ 帧（断言 >=3），为 25s 的 regress 超时留出宽限余量
+await new Promise((r) => setTimeout(r, 8000));
 const steps = inbox.filter(([id]) => id === 13);
 const hitsFar = inbox.filter(([id]) => id === 111).length;
 let lastX = target.x;
@@ -55,7 +63,7 @@ for (const [, b] of steps) {
   const last = pts[pts.length - 1];
   if (last) lastX = last.x;
 }
-console.log('跑远后 11s：移动帧 =', steps.length, ' 怪最后 x =', lastX, `（玩家在 ${far.x}）`, ' 再次挨打 =', hitsFar);
+console.log('跑远后 8s：移动帧 =', steps.length, ' 怪最后 x =', lastX, `（玩家在 ${far.x}）`, ' 再次挨打 =', hitsFar);
 if (hitsNear <= 0) ok = false;
 if (steps.length < 3) ok = false;
 if (lastX <= target.x) ok = false; // 必须朝玩家方向前进
