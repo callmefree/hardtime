@@ -86,7 +86,7 @@
 
 | 项 | 现状 | 复核命令 |
 | --- | --- | --- |
-| 容器多人服 | **PROTO_DIR=hot**（热更表 727/1064，含第 66 轮 53/54/266/621 双表适配、第 71 轮公会全局共享与第 72 轮竞技场实时 PvP）PORT=9100 绑 0.0.0.0，job `bash-310f091acefd4702` running | `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:9100/` → 426 |
+| 容器多人服 | **PROTO_DIR=hot**（热更表 727/1064，含第 66 轮 53/54/266/621 双表适配、第 71 轮公会全局共享与第 72 轮竞技场实时 PvP、第 73 轮多场景实例分实例隔离）PORT=9100 绑 0.0.0.0，job `bash-0945304f52ad4b73` running | `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:9100/` → 426 |
 | 宿主 relay | relay9100.py pid 2080390，0.0.0.0:9100 → 172.27.0.2:9100 | `curl -s -o /dev/null -w "%{http_code}" http://192.168.1.36:9100/` → 426 |
 | relay 链路探针 | `tools/check-relay-chain.mjs` 经设备同入口握手+登录+进游戏 | `node tools/check-relay-chain.mjs` → PASS |
 | 设备补丁 | js=616309…/man=ff4fe…、进程 15231 存活、update_res_temp ABSENT | `adb shell md5sum /data/data/com.yxmxt.hardtime.tt/files/update_res/{assets/script/index.js,project.manifest}` |
@@ -106,10 +106,12 @@
 4. 主端断线 / 退到登录 → 观察副端主端角色消失（S2C_21 离场移除）。
 5. 手动核对组队 / 公会 / 交易 / PvP 入口：组队 / 公会 / 交易 / 排行榜已由第 68–71 轮接入 `liveCtxs` 跨连接同步（见 8 节各轮补记与对应专题文档），PvP 已由第 72 轮接入 `liveCtxs` 跨连接实时结算（`docs/arena-pvp-m4.md`），手输双端账号后进竞技场挑战对手，观察双方是否各收到结算界面（S2C_638 双视角 FightResult）与状态刷新（640/643/631）；**真机双端同屏对战仍须用户实测**，Agent 不代填通过，如实记录实测结果。
 
+> **第 73 轮补记（多场景实例）**：服务端 AOI 在线表已升级为 `sceneKeyOf(mapId, roomId)=mapId#roomId`（仅 f 前缀副本 + 非空 roomId 分实例），`302/304/310` 建房/加入/匹配触发 `mpJoin(ctx)` 实例迁移、`209/214` 进出副本清 `ctx.roomId`；隔离期不同队伍同 `f1001` 不互见不扇出（`S2C_16/19`），合并后双向互见。`tools/check-scene-instance.mjs` `--unit` 21/21 + 双表端到端各 13/13、全量 40/0、9100 HOT 15 项全套验收 EXIT 全 0；取证 `captures/traffic-scene-instance-m4.jsonl` 11 帧 `DECODE_MATCH 11/11`。8.4 未实现项中的「多场景实例」据此收窄，详见 `docs/scene-instance-m4.md`。
+
 ### 8.4 预期现象与诚实边界
 
 - 虚拟客户端已验证：`tools/probe-multi.mjs` 7/7（A/B 互收 16、27 名册含 B、A 移动→B 收 19、53 强化状态隔离、A close→B 收 21），取证 `captures/traffic-multi-m3.jsonl`。真机双端同屏须用户按 8.3 实测，Agent 不代填通过。
-- 未实现项（多场景实例、私有掉落/刷怪/经验表、长尾 S2C 清零）如实保留；实时 PvP 已于第 72 轮在自动化探针层销账（详见 `docs/arena-pvp-m4.md`，仅结算双端下发、无实时战斗过程同步、无战斗回放帧）；组队 / 公会 / 交易 / 排行榜跨连接同步已于第 68–71 轮在自动化探针层销账（详见对应专题文档），见 `docs/final-acceptance.md`；**热更 727/1064 切换已由第 65 轮 `PROTO_DIR=hot` 完成**（长尾 33 改类型中 17 个零重叠字段仍保留，见 `docs/hot-table-switch-m4.md` 第 7 节）。
+- 未实现项（多场景实例〔第 73 轮已交付按队伍/副本分实例隔离，仍缺跨服/分线/副本战斗结算按实例隔离〕、私有掉落/刷怪/经验表、长尾 S2C 清零）如实保留；实时 PvP 已于第 72 轮在自动化探针层销账（详见 `docs/arena-pvp-m4.md`，仅结算双端下发、无实时战斗过程同步、无战斗回放帧）；组队 / 公会 / 交易 / 排行榜跨连接同步已于第 68–71 轮在自动化探针层销账（详见对应专题文档），见 `docs/final-acceptance.md`；**热更 727/1064 切换已由第 65 轮 `PROTO_DIR=hot` 完成**（长尾 33 改类型中 17 个零重叠字段仍保留，见 `docs/hot-table-switch-m4.md` 第 7 节）。
 - 验收会写 `server/data/world.json`（存档变化），属预期；如需回到验收前，从 `/workspace/.tmp/m4/world-predeploy-backup.json` 恢复；切表前的干净基线另存 `/workspace/.tmp/m4-hot-switch/world-r65-acceptance-baseline.json`。
 
 ### 8.5 回滚（验收后恢复官方基线）

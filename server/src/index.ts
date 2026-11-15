@@ -698,6 +698,7 @@ const handlers: Record<number, Handler> = {
       pwd: d?.pwd, allocationType: d?.allocationType, join: d?.join,
     });
     ctx.roomId = room.roomId;
+    mpJoin(ctx);
     ctx.send(302, roomPayload(room), 0, uuid);
     ctx.log(`ROOM CREATE ${room.roomId} map=${room.mapId} leader=${p.name}`);
   },
@@ -716,6 +717,7 @@ const handlers: Record<number, Handler> = {
     if (!room.members.some((m) => m.id === p.id)) room.members.push(memberOf(p));
     room.applies.set(p.id, 1);
     ctx.roomId = room.roomId;
+    mpJoin(ctx);
     broadcastRoom(room, ctx);
     ctx.log(`ROOM JOIN ${room.roomId} ${p.name}（${room.members.length}/${room.playersNum}）`);
   },
@@ -750,6 +752,7 @@ const handlers: Record<number, Handler> = {
     const mapId = String(d?.mapId ?? p.mapId);
     const room = createRoom(mapId, memberOf(p), { join: 0 });
     ctx.roomId = room.roomId;
+    mpJoin(ctx);
     ctx.send(310, roomPayload(room), 0, uuid);
     ctx.log(`ROOM MATCH ${mapId} -> ${room.roomId}`);
   },
@@ -1682,13 +1685,14 @@ const handlers: Record<number, Handler> = {
   101: (_d, ctx, uuid) => ctx.send(101, { uuid: 0, status: 0, num: 0, index: 0 }, 0, uuid),
 
   // C2S_209 IdMsg{str:dungeonId}：副本大厅「免费进入」
-  209: (d, ctx, uuid) => enterMapAt(ctx, String(d?.str ?? ''), NaN, NaN, uuid),
+  209: (d, ctx, uuid) => { ctx.roomId = undefined; enterMapAt(ctx, String(d?.str ?? ''), NaN, NaN, uuid); },
   // C2S_214 IdMsg{str:mapId}：副本「退出」（无配对响应，靠服务端推 S2C_201 换图）
   214: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return;
     const back = p.returnMapId ?? 'm1001';
     ctx.log(`FUBEN LEAVE ${String(d?.str ?? '')} -> ${back}`);
+    ctx.roomId = undefined;
     enterMapAt(ctx, back, NaN, NaN, uuid);
   },
   // C2S_323 IdMsg{str:mapId}：副本首领信息 -> S2C_323 MapBossInfo

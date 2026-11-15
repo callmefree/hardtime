@@ -11,6 +11,7 @@ export interface MpPeer {
   player: PlayerRecord | null;
   px: number;
   py: number;
+  roomId?: string;
   send(msgId: number, body: Record<string, unknown> | null, code?: number, uuid?: number): void;
   log(...args: unknown[]): void;
 }
@@ -18,8 +19,17 @@ export interface MpPeer {
 const byMap = new Map<string, Set<MpPeer>>();
 const loc = new Map<number, string>();
 
+/** Scene-instance key: dungeon maps (f-prefixed) split by roomId so different
+ *  parties never see each other; cities/fields and solo dungeons keep the plain
+ *  mapId, byte-for-byte compatible with the pre-instance behavior. */
+export function sceneKeyOf(mapId: string, roomId: string): string {
+  const m = String(mapId ?? 'm1001');
+  const r = String(roomId ?? '').trim();
+  return r && /^f[0-9]+/.test(m) ? m + '#' + r : m;
+}
+
 function mapOf(peer: MpPeer): string {
-  return String(peer.player?.mapId ?? 'm1001');
+  return sceneKeyOf(String(peer.player?.mapId ?? 'm1001'), peer.roomId ?? '');
 }
 
 function clamp(n: number): number {
@@ -146,6 +156,13 @@ export function mpRoster(peer: MpPeer): Record<string, unknown>[] {
   }));
 }
 
-/** 诊断：某场景在线数 / 总在线数。 */
-export function mpPeers(mapId: string): number { return byMap.get(String(mapId))?.size ?? 0; }
+/** 诊断：某场景在线数（同一 mapId 下按 roomId 拆分的所有副本实例合并计数）。 */
+export function mpPeers(mapId: string): number {
+  const k = String(mapId);
+  let n = byMap.get(k)?.size ?? 0;
+  for (const [key, set] of byMap) if (key.startsWith(k + '#')) n += set.size;
+  return n;
+}
 export function mpOnlineCount(): number { return loc.size; }
+/** Diagnostics: current scene-instance keys (for multi-instance isolation checks). */
+export function mpInstanceKeys(): string[] { return [...byMap.keys()]; }
