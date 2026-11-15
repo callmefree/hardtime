@@ -103,7 +103,10 @@ import {
   smbzCoinId, smbzExchangeBuy, smbzExchangePayload, smbzGiftClaim, smbzGiftPayload,
   smbzOpenPayload, smbzSignClaim, smbzSignPayload, smbzVerListPayload, smbzVerPayload,
 } from './smbz.ts';
-
+import {
+  mbActivate, mbAttrsPayload, mbCuiShengItem, mbCuiShengPayload, mbFangAnPayload, mbRename, mbSchemePayload,
+  mbSetSlot, mbSetUse, mbSlotOf, mbUpgrade,
+} from './magicbox.ts';
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
 // 部分响应体是「嵌套单体」而不是数组/标量（如 377 联系人、696 幻化），
@@ -2854,6 +2857,110 @@ const handlers: Record<number, Handler> = {
     ctx.send(1287, { it: r.it }, 0, uuid);
     ctx.push(1286, smbzGiftPayload(p));
     ctx.log("SMBZ GIFT " + p.name + " id=" + id + " items=" + r.items.length);
+  },
+
+  // ---- 魔盒（MagicBox，server/src/magicbox.ts）第 91 轮：1293–1302 九号 ----
+  // 1293 淬升列表 -> MoHeCuiShengInfo{list:[CuiShengItemInfo]}（客户端进界面就发，无请求体）
+  1293: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1293, -1, uuid);
+    ctx.send(1293, mbCuiShengPayload(p), 0, uuid);
+  },
+  // 1294 升级 IntStrMsg{intValue:1 升一级 / 2 一键升满, strValue:monengId} -> CuiShengItemInfo
+  1294: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1294, -1, uuid);
+    const id = String(d?.strValue ?? '');
+    const all = Number(d?.intValue ?? 1) === 2;
+    const r = mbUpgrade(p, id, all);
+    if (!r.ok || !r.item) {
+      // 失败也回**真值**（客户端拿回包重绘详情，回 lv=1 会让界面把已升级的魔能显示成 1 级）
+      ctx.send(1294, mbCuiShengItem(p, id) ?? { monengId: id, lv: 1, status: 1, enable: 0, list: [], suitlist: [] }, -1, uuid);
+      ctx.log("MAGICBOX UP REJECT " + p.name + " id=" + id + " reason=" + String(r.msg ?? ''));
+      return;
+    }
+    world.save();
+    ctx.send(1294, r.item, 0, uuid);
+    ctx.log("MAGICBOX UP " + p.name + " id=" + id + " lv=" + String(r.lv ?? 0) + " all=" + String(all));
+  },
+  // 1295 激活 Id2Msg{str1:monengId, str2:套装部件 id（仅 monengType 4）} -> CuiShengItemInfo
+  1295: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1295, -1, uuid);
+    const id = String(d?.str1 ?? '');
+    const r = mbActivate(p, id, String(d?.str2 ?? ''));
+    if (!r.ok || !r.item) {
+      ctx.send(1295, mbCuiShengItem(p, id) ?? { monengId: id, lv: 1, status: 1, enable: 0, list: [], suitlist: [] }, -1, uuid);
+      ctx.log("MAGICBOX ACT REJECT " + p.name + " id=" + id + " reason=" + String(r.msg ?? ''));
+      return;
+    }
+    world.save();
+    ctx.send(1295, r.item, 0, uuid);
+    ctx.log("MAGICBOX ACT " + p.name + " id=" + id + " suit=" + String(d?.str2 ?? ''));
+  },
+  // 1296 取方案 IntMsg{it:方案序号} -> MoHeMoNengInfo{id:使用中序号, list:该方案 4 槽, name}
+  1296: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1296, -1, uuid);
+    ctx.send(1296, mbSchemePayload(p, Number(d?.it ?? 0)), 0, uuid);
+  },
+  // 1297 属性总览 -> AttrStatisticsResp{attrs:[{attrName,attrNum}], verNum}（使用中方案 4 槽累加）
+  1297: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1297, -1, uuid);
+    ctx.send(1297, mbAttrsPayload(p), 0, uuid);
+  },
+  // 1298 切换使用方案 IntMsg{it} -> IntMsg{it}（客户端 code==0 时用回包的 it 当 useIndex）
+  1298: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1298, -1, uuid);
+    const page = Number(d?.it ?? 0);
+    if (!mbSetUse(p, page)) {
+      ctx.send(1298, { it: Number(mbFangAnPayload(p).curFangAn ?? 0) }, -1, uuid);
+      ctx.log("MAGICBOX USE REJECT " + p.name + " page=" + String(page));
+      return;
+    }
+    world.save();
+    ctx.send(1298, { it: page }, 0, uuid);
+    ctx.log("MAGICBOX USE " + p.name + " page=" + String(page));
+  },
+  // 1299 设置方案槽位 Int2StrMsg{intValue:方案, intValue2:monengType, strValue:monengId|空串清空} -> IdMsg{str}
+  // 回包必须回显该槽当前值（客户端直接 setId = e.str）；失败也回显，避免界面停在非法值
+  1299: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1299, -1, uuid);
+    const page = Number(d?.intValue ?? 0);
+    const type = Number(d?.intValue2 ?? 0);
+    const r = mbSetSlot(p, page, type, String(d?.strValue ?? ''));
+    if (!r.ok) {
+      ctx.send(1299, { str: mbSlotOf(p, page, type) }, -1, uuid);
+      ctx.log("MAGICBOX SLOT REJECT " + p.name + " page=" + String(page) + " type=" + String(type) + " reason=" + String(r.msg ?? ''));
+      return;
+    }
+    world.save();
+    ctx.send(1299, { str: String(r.slot ?? '') }, 0, uuid);
+    ctx.log("MAGICBOX SLOT " + p.name + " page=" + String(page) + " type=" + String(type) + " id=" + String(r.slot ?? ''));
+  },
+  // 1301 方案改名 IntStrMsg{intValue:方案, strValue:名字} -> IntStrMsg{intValue, strValue}
+  1301: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1301, -1, uuid);
+    const r = mbRename(p, Number(d?.intValue ?? 0), String(d?.strValue ?? ''));
+    if (!r.ok) {
+      ctx.send(1301, { intValue: Number(d?.intValue ?? 0), strValue: '' }, -1, uuid);
+      ctx.log("MAGICBOX RENAME REJECT " + p.name + " reason=" + String(r.msg ?? ''));
+      return;
+    }
+    world.save();
+    ctx.send(1301, { intValue: Number(r.page ?? 0), strValue: String(r.name ?? '') }, 0, uuid);
+    ctx.log("MAGICBOX RENAME " + p.name + " page=" + String(r.page ?? 0) + " name=" + String(r.name ?? ''));
+  },
+  // 1302 方案列表 -> MoHeFangAnInfo{curFangAn, fangAnList:[{intValue:序号, strValue:名字}]}
+  // 客户端 dealMsg_1302 直接 e.fangAnList.forEach，必须回真载荷
+  1302: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1302, -1, uuid);
+    ctx.send(1302, mbFangAnPayload(p), 0, uuid);
   },
 
   // ---- 收尾：最后几条「客户端会发」的消息 ----
