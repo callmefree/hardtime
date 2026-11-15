@@ -72,11 +72,13 @@
 
 > **第 65 轮切表前置修复（必读）**：第 64 轮部署后 9100 曾跑旧表 226/303，而设备是 1.0.482 热更客户端（727/1064），登录进游戏 `S2C_4` 用新表解码必崩（`index out of range: 9 + 1 > 9`）。本轮已将 9100 验收服务切到 `PROTO_DIR=hot`，经 loopback 与宿主 relay（设备同入口）的 `tools/check-hot-client.mjs` 均 7/7、`VERDICT=HOT_TABLE_SWITCH_FIXES_HOT_CLIENT`，`tools/check-talent-echo.mjs`（hot）5/5；详见 `docs/hot-table-switch-m4.md`。**现才具备按下列步骤人工双开验收的前提。**
 
+> **第 66 轮补记**：9100 验收服务已重启为 `PROTO_DIR=hot` 新代码（job `bash-010594caab604260`），补齐 `resp:53/54/266/621` 四处 `isHot()` 双表适配（详见 `docs/hot-table-switch-m4.md` 第 10 节）；loopback 与 relay 的 `check-hot-client.mjs` 各 7/7、`check-m4-tail-adapter.mjs` 4/4、`check-talent-echo.mjs` 5/5、`check-relay-chain.mjs` PASS 全绿，切表结论不变、验收步骤不变。
+
 ### 8.1 环境现状（可独立复核）
 
 | 项 | 现状 | 复核命令 |
 | --- | --- | --- |
-| 容器多人服 | **PROTO_DIR=hot**（热更表 727/1064）PORT=9100 绑 0.0.0.0，job `bash-9037e095bc9b45e1` running | `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:9100/` → 426 |
+| 容器多人服 | **PROTO_DIR=hot**（热更表 727/1064，含第 66 轮 53/54/266/621 双表适配）PORT=9100 绑 0.0.0.0，job `bash-010594caab604260` running | `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:9100/` → 426 |
 | 宿主 relay | relay9100.py pid 2080390，0.0.0.0:9100 → 172.27.0.2:9100 | `curl -s -o /dev/null -w "%{http_code}" http://192.168.1.36:9100/` → 426 |
 | relay 链路探针 | `tools/check-relay-chain.mjs` 经设备同入口握手+登录+进游戏 | `node tools/check-relay-chain.mjs` → PASS |
 | 设备补丁 | js=616309…/man=ff4fe…、进程 15231 存活、update_res_temp ABSENT | `adb shell md5sum /data/data/com.yxmxt.hardtime.tt/files/update_res/{assets/script/index.js,project.manifest}` |

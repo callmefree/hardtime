@@ -57,8 +57,8 @@
 ## 7. 长尾风险与诚实边界（不伪造完成）
 
 - **40 探针 hot 预研**（`tools/_hottrial/` 临时副本，已清理）：34/40 通过；6 个失败中 auction / drops / multi / single-loop / stables 是**假失败**（24 个探针硬编码读 `server/data/world.json`，而隔离 hot 服务写独立 world，存档断言读错文件），唯一真实不兼容 = talent 的 191/192（本轮已修）。
-- **33 改类型里 17 个字段名零重叠**，其中 8 个有 handler：`resp:53/54/191/192/266`、`req:54/191/192`。`191/192` 已双表兼容；其余（强化 53/54、战场 266）在 HOT 表下会被 `coerce` 丢成空包 —— 登录 / 联机主流程未触发，但**尚未逐项真机验证**，如实保留为 M4 长尾，不宣称清零。
-- `resp:493 GiftList{list,str}`、`resp:621 MingRenTangData{list}` 与旧表同名字段，切 HOT 表后正常；`resp:4` / `resp:352` 字段重排是真实 wire 冲突，但 `resp:4` 已由字段名重映射自动修好，`resp:352`（聊天）尚未有服务端推送，长尾保留。
+- **33 改类型里 17 个字段名零重叠**，其中 8 个有 handler：`resp:53/54/191/192/266`、`req:54/191/192`。`191/192` 第 65 轮已双表兼容；**第 66 轮（本轮）补齐 4 处 `isHot()` 双表适配**（详见第 10 节与 `tools/check-m4-tail-adapter.mjs`）：`resp:53`→`StrengthResps{list:StrengthRespVer[]}`、`resp:54`→`StrengSuitInfo{type,verNum,playerId,level}`、`resp:266`→`BattlefrontTeam{partnerIds:Int2StrMsg[]}`、`resp:621`→`MingRenTangData{list:[{list,verNum}]}`，复用真实 state 不伪造官方数值；`resp:493 GiftList` 与旧表同名字段且服务端恒发空 `list`，无需适配。HOT 表下 53/54/266/621 的空包 / 丢字段问题已在自动化探针层销账（`TABLE=old/hot` 各 4/4、19101 端到端），登录 / 联机主流程仍未逐项真机验证，不宣称官方内容还原。
+- **更正第 65 轮误判**：`resp:621 MingRenTangData{list}` 并非「与旧表同名字段、切表后正常」——HOT 表把顶层元素从 `MingRenTangInfo` 升级为 `MingRenTangRes{list,verNum}` 嵌套结构，旧 handler 的扁平 `list[info]` 会被 `coerce` 丢成空壳；第 66 轮已按客户端 `HofManager.ts` 读 `s.list` + `s.verNum` 的语义改为双层嵌套。`resp:4` 字段重排由字段名重映射自动修好；`resp:352`（聊天）字段重排仍无服务端推送，长尾保留。
 - 切表只解决「服务端用哪张表编解码」，**不等于**热更官方内容已还原：C2S 727 / S2C 1064 全协议覆盖、多场景实例、实时组队/公会/交易/PvP、拟合配置表真值仍受 `docs/final-acceptance.md` 硬限制约束。
 - `--keep` 部署 PASS（第 64 轮）只证明补丁可加载；本轮切表后 9100 才具备让热更客户端进游戏的前提，但**真机双端同屏、多端交互体验仍须用户人工双开验收**，Agent 不代填通过。
 
@@ -87,3 +87,45 @@ node tools/check-relay-chain.mjs
 - 默认 `PROTO_DIR` 空 → 旧表路径逐字节不变，护住 APK 旧表客户端与 40 探针历史回归证据；HOT 表路径由 4 个专用 `check-*` 探针验证，两套证据口径分明、互不冒充。
 - 临时 / 构建产物一律 `/workspace/.tmp/`；40 个 hot 预研副本 `tools/trialhot-probe-*.mjs` 与 `tools/_hottrial/` 已清理，`git status` 干净后提交。
 - 历次覆盖度 / 探针数 / 轮次快照一律保留原文 + 导航注记，不删改旧数据。
+## 10. 第 66 轮：带 handler 的改类型双表适配（53/54/266/621）
+
+> 本节承接第 7 节长尾：第 65 轮只修了 191/192，第 66 轮把 `PROTO_DIR=hot` 下会因字段名零重叠被 `coerce` 丢成空包 / 空壳的 4 个带 handler 响应全部改用 `isHot()` 双表兼容，复用真实 state，不伪造官方数值。默认旧表路径逐字节不变。
+
+### 10.1 字段语义（来自 client-hot 消费者，非臆测）
+
+| id | OLD resp | HOT resp | 客户端消费者读法 | 适配后 HOT 下发 |
+| --- | --- | --- | --- | --- |
+| 53 | `StrengthResp{weidu,buwei,lv}` | `StrengthResps{list:StrengthRespVer[]}` | `RoleQiangHuaView.ts` 遍历 `t.list[].buwei/.lv` | `list:[{weidu,buwei,lv:cur+1,verNum,playerId,type}]` |
+| 54 | `Int2Msg{it1,it2}` | `StrengSuitInfo{type,verNum,playerId,level}` | `QiangHuaLianSuoDlg.ts` 读 `t.level/.type/.verNum/.playerId` | `{type,verNum,playerId,level}`，level 取该维度 10 部位最小真实等级 |
+| 266 | `IntStrMsgList{list:IntStrMsg[]}` | `BattlefrontTeam{partnerIds:Int2StrMsg[]}` | `GuildSkillsViewUI.ts` / `GuildManager.ts` 读 `partnerIds[].strValue/.intValue/.intValue2` | `partnerIds` 由原 list 映射，`intValue2:0` |
+| 621 | `MingRenTangRes{list:MingRenTangInfo[]}`（扁平） | `MingRenTangData{list:MingRenTangRes[]}`（嵌套） | `HofManager.ts` 遍历 `t.list` 取 `s.list` + `s.verNum` | `list:[{list:[info],verNum:0}]` 双层嵌套 |
+| 493 | `IntStrList{list,str}` | `GiftList{list,str}` | 读 `t.list[].strValue/.intValue` + `t.str` | 服务端恒发空 `list` 且字段名共享，**无需适配** |
+
+### 10.2 实现位置（`/workspace/hardtime/server/src/index.ts`）
+
+- 4 处 `ctx.send(...)` 改为 `isHot() ? {HOT 形状} : {OLD 形状}`，照第 65 轮 191/192 模板；`node --check` 通过。
+- 关键行：`266` `ctx.send(266, isHot() ? { partnerIds: rows.map((r) => ({ strValue: r.strValue, intValue: r.intValue, intValue2: 0 })) } : { list: rows }, 0, uuid);`；`54` `let level = Infinity; for (let i = 0; i < 10; i++) level = Math.min(level, p.strengLvs[`${weidu}:${i}`] ?? 0);` + `ctx.send(54, { type: ..., verNum: ..., playerId: ..., level }, 0, uuid)`；`621` `ctx.send(621, isHot() ? { list: [{ list: [info], verNum: 0 }] } : { list: [info] }, 0, uuid);`；`53` `ctx.send(53, isHot() ? { list: [{ weidu, buwei, lv: cur + 1, verNum: ..., playerId: ..., type: ... }] } : { weidu, buwei, lv: cur + 1 }, 0, uuid);`。
+- OLD/默认分支对象与改动前逐字节一致（266/621 仅把字面量抽成 `rows`/`info` 变量），`isHot()=false` 走原对象。
+
+### 10.3 可复跑检测工具与验证结论
+
+- `tools/check-m4-tail-adapter.mjs`（`check-*` 前缀，不被 `regress.sh` 收录）：`--audit` 静态跨表字段矩阵（两份 proto + msgmap + handler `isHot()` 检测）→ 53/54/191/192/266/621 `ADAPTED`、493 `OLD_ONLY`；端到端 `TABLE=old|hot PORT=<port>` 对 4 个 id 发请求断言 HOT 字段名 / OLD 逐字节不变，末行 `PASS|FAIL m4-tail-adapter`。
+- 双隔离服务：`PROTO_DIR=hot PORT=19101`（新 HOT 新代码）→ `TABLE=hot PORT=19101 node tools/check-m4-tail-adapter.mjs` **4/4 PASS**（53 list[].weidu/buwei/lv/verNum/playerId/type、54 type/verNum/playerId/level、266 partnerIds[]、621 嵌套 list[].list[].id + verNum=0），`TABLE=hot PORT=19101 node tools/check-talent-echo.mjs` **5/5 PASS**。
+- 默认旧表：`TABLE=old PORT=9100 node tools/check-m4-tail-adapter.mjs` **4/4 PASS**（OLD 逐字节不变：53 weidu/buwei/lv、54 it1/it2、266 list[]、621 扁平 list[].id）；全量 `regress.sh` 40/0（见收尾补记）。
+
+### 10.4 复现命令
+
+```bash
+cd /workspace/hardtime
+node tools/check-m4-tail-adapter.mjs --audit
+PROTO_DIR=hot PORT=19101 TRAFFIC_LOG=/workspace/.tmp/m4-r66/traffic-hot.jsonl WORLD_FILE=/workspace/.tmp/m4-r66/world-hot.json node server/src/index.ts &
+TABLE=hot PORT=19101 node tools/check-m4-tail-adapter.mjs
+TABLE=hot PORT=19101 node tools/check-talent-echo.mjs
+TABLE=old PORT=9100 node tools/check-m4-tail-adapter.mjs
+TALENT_STRICT=1 bash tools/regress.sh
+```
+
+### 10.5 诚实边界
+
+- 适配只解决「HOT 表下这 4 个响应不再丢字段 / 空包」，字段值来自服务端真实 state 与请求回显，不宣称与官方数值一致；登录 / 联机主流程 53/54/266/621 仍未逐项真机验证。
+- C2S 727 / S2C 1064 全协议、多场景实例、实时组队/公会/交易/PvP、`resp:352` 聊天推送、`update_res` 前端交互修复仍属 M4 长尾与 `docs/final-acceptance.md` 硬限制；真机双端同屏仍须用户人工双开验收，Agent 不代填通过。

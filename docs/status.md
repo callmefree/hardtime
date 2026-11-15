@@ -230,3 +230,14 @@ S2C 未下发（198 / 303）
 - **切表执行（本轮）**：备份 `world.json` → `/workspace/.tmp/m4-hot-switch/world-r65-acceptance-baseline.json`；停旧 9100、恢复干净 world，起 `PROTO_DIR=hot PORT=9100` 验收服务（job `bash-9037e095bc9b45e1`）。端到端复核 4/4 通过：`curl` loopback 与 relay 均 426；`check-hot-client.mjs`（`HOT_PORT=9100` 及 `HOT_HOST=192.168.1.36` 设备同入口）均 7/7、`VERDICT=HOT_TABLE_SWITCH_FIXES_HOT_CLIENT`；`TABLE=hot PORT=9100 check-talent-echo.mjs` 5/5；`check-relay-chain.mjs` PASS。
 - **诚实边界**：切表只解决服务端用哪张表编解码，不等于官方热更内容还原；33 改类型中 17 个字段名零重叠（8 个有 handler，除 191/192 外强化 53/54、战场 266 在 HOT 表下会下空包）与 `resp:352` 保留为 M4 长尾；C2S 727 / S2C 1064 全协议、多场景实例、实时组队/公会/交易/PvP、配置表真值仍受 `docs/final-acceptance.md` 硬限制约束。**真机双端同屏仍须用户人工双开验收**，Agent 不代填通过。
 - 详见 `docs/hot-table-switch-m4.md`；《人工验收清单》见 `docs/multiplayer-m3.md` 第 8 节（已补切表前置注记）。
+
+## 第 66 轮（M4 长尾 · 改类型双表适配 53/54/266/621，2026-11-15）
+
+- **背景**：自动 goal_round 3/50（goal-03baa055… active armed），用户 m02589 已授权 M1–M4 全量自主推进；上一轮停在真机双端人工验收门禁，本轮按「日常联调全走多并发虚拟客户端探针、不频繁操作真机」纪律离线推进 M4 长尾，全程零设备写入。
+- **决定性发现**：第 65 轮切表只修了 191/192；`PROTO_DIR=hot` 下 33 改类型里带 handler 且字段名零重叠者仍被 `coerce` 静默丢成空包 / 空壳：`resp:53 StrengthResp→StrengthResps`、`resp:54 Int2Msg→StrengSuitInfo`、`resp:266 IntStrMsgList→BattlefrontTeam` 三者字段名零重叠；`resp:621 MingRenTangRes→MingRenTangData` 顶层元素由 `MingRenTangInfo` 升级为 `MingRenTangRes{list,verNum}` 嵌套结构 —— 更正第 65 轮「同名字段、切表后正常」的误判。`resp:493 GiftList` 字段名共享且服务端恒发空 `list`，无需适配。
+- **实现**：`server/src/index.ts` 4 处 `ctx.send(...)` 改用 `isHot() ? {HOT 形状} : {OLD 形状}`（照第 65 轮 191/192 模板），字段值来自真实 state 与请求回显（53 `list[].lv=cur+1`、54 `level` 取该维度 10 部位最小真实等级、621 双层嵌套 `verNum:0`），不伪造官方数值；默认旧表分支对象逐字节不变；`node --check` 通过。
+- **工具**：`tools/check-m4-tail-adapter.mjs`（`check-*` 前缀不被 `regress.sh` 收录）：`--audit` 静态跨表字段矩阵（53/54/191/192/266/621 `ADAPTED`、493 `OLD_ONLY`）+ 端到端 `TABLE=old|hot PORT` 对 4 个 id 的字段断言，末行 `PASS|FAIL m4-tail-adapter`。
+- **验证（全绿）**：隔离 HOT 19101 新代码 `check-m4-tail-adapter` 4/4 + `check-talent-echo` 5/5；默认 OLD 9100 新代码 4/4（OLD 逐字节不变）+ 全量 `regress.sh`：`40 passed, 0 failed`（默认路径不回退）；world 从 `/workspace/.tmp/m4-r66/world-prebackup.json` 恢复双角色干净基线后重启 9100 `PROTO_DIR=hot` 新代码（job `bash-010594caab604260`），复核 4/4 适配 + `check-hot-client.mjs` loopback 与经 relay 各 7/7 `VERDICT=HOT_TABLE_SWITCH_FIXES_HOT_CLIENT` + `check-talent-echo.mjs` 5/5 + `check-relay-chain.mjs` PASS + curl loopback/relay 均 426。
+- **设备零写入复核**：`js=616309…` / `man=ff4fe…` / 进程 15231 存活 / `update_res_temp ABSENT`，M4 `--keep` 补丁保持原状；本轮未做任何 adb 写入 / 冷启动 / 改 APK 内 assets。
+- **诚实边界**：适配只解决「HOT 表下这 4 个响应不再丢字段」，不宣称官方内容还原；C2S 727 / S2C 1064 全协议、长尾 S2C 清零、`resp:352` 聊天推送、`update_res` 前端交互修复、多场景实例与实时组队/公会/交易/PvP 仍受 `docs/final-acceptance.md` 硬限制约束；**真机双端同屏仍须用户人工双开验收**，Agent 不代填通过。第 65 轮「53/54/266 会下空包」是当时快照，本轮已在自动化探针层销账（按纪律保留第 65 轮原文不删改）。
+- 详见 `docs/hot-table-switch-m4.md` 第 10 节（字段语义表 / 实现位置 / 复现命令）；《人工验收清单》见 `docs/multiplayer-m3.md` 第 8 节。

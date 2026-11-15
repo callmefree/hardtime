@@ -474,12 +474,18 @@ const handlers: Record<number, Handler> = {
     // 客户端 respProtoMap 里没有 265，任何载荷都解不出来；回 ack 让回调结束即可
     ctx.ack(265, uuid);
   },
-  // 266 帮派技能 IntStrMsgList{list:[{intValue:等级, strValue:技能id}]}
+  // 266 帮派技能：OLD IntStrMsgList{list:[IntStrMsg{intValue,strValue}]}；
+  // HOT 1.0.482 BattlefrontTeam{partnerIds:[Int2StrMsg{strValue,intValue,intValue2}]}。
+  // GuildSkillsViewUI.onShowSkillInfo / GuildManager.onGetSkillRed 都读 t.partnerIds，
+  // 以 strValue 作技能 id、intValue 作等级、intValue2 作品阶；默认 OLD 路径逐字节不变。
   266: (_d, ctx, uuid) => {
     const g = ctx.player?.guild;
     const sk = g?.skills ?? {};
     const list = Object.entries(sk).map(([id, lv]) => ({ intValue: lv, strValue: id }));
-    ctx.send(266, { list: list.length ? list : [{ intValue: 0, strValue: '1' }] }, 0, uuid);
+    const rows = list.length ? list : [{ intValue: 0, strValue: '1' }];
+    ctx.send(266, isHot()
+      ? { partnerIds: rows.map((r) => ({ strValue: r.strValue, intValue: r.intValue, intValue2: 0 })) }
+      : { list: rows }, 0, uuid);
     ctx.log(`GUILD SKILLS n=${list.length}`);
   },
   // 267 一键申请入会（无响应体，GuildListView.autoGo）
@@ -875,6 +881,10 @@ const handlers: Record<number, Handler> = {
       enterCount: 0,
     }, 0, uuid);
   },
+  // 54 强化连锁升阶：OLD C2S IntMsg{it} → S2C Int2Msg{it1,it2}；
+  // HOT 1.0.482 C2S/S2C 均为 StrengSuitInfo{type,verNum,playerId,level}。
+  // QiangHuaLianSuoDlg.onUpJie 回调用 t.level 作阶数，并原样带 t.type/verNum/playerId
+  // 回查 strengthenMap；level 取服务端真实 state（该维度 10 部位最小等级），不伪造官方数值。
   54: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return;
@@ -890,7 +900,19 @@ const handlers: Record<number, Handler> = {
     }
     world.save();
     ctx.log(`STRENGTH LINK weidu=${weidu} changed=${changed}`);
-    ctx.send(54, { it1: weidu, it2: changed }, 0, uuid);
+    if (isHot()) {
+      let level = Infinity;
+      for (let i = 0; i < 10; i++) level = Math.min(level, p.strengLvs[`${weidu}:${i}`] ?? 0);
+      if (!Number.isFinite(level)) level = 0;
+      ctx.send(54, {
+        type: Number(d?.type ?? 0),
+        verNum: Number(d?.verNum ?? 0),
+        playerId: String(d?.playerId ?? ''),
+        level,
+      }, 0, uuid);
+    } else {
+      ctx.send(54, { it1: weidu, it2: changed }, 0, uuid);
+    }
   },
   // ---- 63 装备升级 / 64 装备洗练（铁匠铺 EquipUpgradeDlg）----
   63: (d, ctx, uuid) => {
@@ -962,7 +984,10 @@ const handlers: Record<number, Handler> = {
       todayLaobingbi: 0,
     }, 0, uuid);
   },
-  // ---- 名人堂 621 MingRenTangRes（单机：只有自己一条记录）----
+  // ---- 名人堂 621：OLD MingRenTangRes{list:[MingRenTangInfo]}；
+  // HOT 1.0.482 MingRenTangData{list:[MingRenTangRes{list:[MingRenTangInfo],verNum}]}。
+  // HofManager.onGetHofMsg 遍历 t.list 后取 s.list / s.verNum，故 HOT 需把 info 再包一层；
+  // verNum=0 对应客户端 m.currentVersion=0（C2S_621 无请求体，无版本字段可回显）。
   621: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ctx.send(621, { list: [] }, 0, uuid);
@@ -970,15 +995,16 @@ const handlers: Record<number, Handler> = {
       lv: p.lv, race: p.race, vocation: p.vocation, sex: p.sex, id: p.id, name: p.name,
       zhanli: 1000 + p.lv * 20, serverId: '1', group: '',
     };
-    ctx.send(621, {
-      list: [{
-        time: Math.floor(Date.now() / 1000),
-        id: p.id,
-        playerInfo: [{ playerMsg: pm, attrs: [], equipList: [], skillList: [], cpEquipList: [], currEquipUse: 0, masterName: '' }],
-        state: 1,
-        leaderId: p.id,
-      }],
-    }, 0, uuid);
+    const info = {
+      time: Math.floor(Date.now() / 1000),
+      id: p.id,
+      playerInfo: [{ playerMsg: pm, attrs: [], equipList: [], skillList: [], cpEquipList: [], currEquipUse: 0, masterName: '' }],
+      state: 1,
+      leaderId: p.id,
+    };
+    ctx.send(621, isHot()
+      ? { list: [{ list: [info], verNum: 0 }] }
+      : { list: [info] }, 0, uuid);
   },
   // ---- 竞技场排名 631 ArenaRankInfo（单机：自己 + 两名机器人陪跑）----
   631: (d, ctx, uuid) => {
@@ -1240,7 +1266,11 @@ const handlers: Record<number, Handler> = {
       uptList: [],
       operate: 1,
     }, 0, 0);
-    ctx.send(53, { weidu, buwei, lv: cur + 1 }, 0, uuid);
+    // OLD StrengthResp{weidu,buwei,lv}；HOT 1.0.482 StrengthResps{list:[StrengthRespVer]}，
+    // RoleQiangHuaView.onClickQianghua 回调遍历 t.list 读 i.buwei/i.lv，verNum/playerId/type 原样回显请求。
+    ctx.send(53, isHot()
+      ? { list: [{ weidu, buwei, lv: cur + 1, verNum: Number(d?.verNum ?? 0), playerId: String(d?.playerId ?? ''), type: Number(d?.type ?? 0) }] }
+      : { weidu, buwei, lv: cur + 1 }, 0, uuid);
     console.log(`${ts()} [#${ctx.connId}] STREN ${weidu}:${buwei} ${cur} -> ${cur + 1} cost=${row.gold}money + ${part ? part.tempId + 'x' + part.count : 'none'}`);
   },
 
