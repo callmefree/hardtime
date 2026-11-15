@@ -32,6 +32,7 @@ import { mpJoin, mpLeave, mpMove, mpRoster } from './multiplayer.ts';
 import { chatRecipients } from './chat.ts';
 import { roomPeers } from './roomsync.ts';
 import { auctionPeers } from './auctionsync.ts';
+import { arenaRankBody, arenaRankPeers } from './arenarank.ts';
 
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
@@ -277,6 +278,14 @@ function broadcastAuction(trigger: Ctx): void {
   const peers = auctionPeers(trigger, liveCtxs);
   for (const c of peers) c.send(163, auctionPage(c, {}), 0, 0);
   trigger.log(`AUCTION SYNC -> ${peers.length} peer(s)`);
+}
+
+/** roster（进游戏 / 离场）变化后，把最新 631 榜单扇出给所有在线已进游戏的连接。
+ * 每个收件人视角的 myRank/myScore 不同，必须逐连接单独算，不能共用一份。 */
+function broadcastArenaRank(): void {
+  const peers = arenaRankPeers(liveCtxs);
+  for (const c of peers) c.send(631, arenaRankBody(c, liveCtxs, isHot()), 0, 0);
+  if (peers.length) peers[0].log('ARENA RANK SYNC -> ' + peers.length + ' peer(s)');
 }
 
 const handlers: Record<number, Handler> = {
@@ -1039,21 +1048,11 @@ const handlers: Record<number, Handler> = {
       ? { list: [{ list: [info], verNum: 0 }] }
       : { list: [info] }, 0, uuid);
   },
-  // ---- 竞技场排名 631 ArenaRankInfo（单机：自己 + 两名机器人陪跑）----
-  631: (d, ctx, uuid) => {
-    const p = ctx.player;
-    const me = p
-      ? { id: p.id, name: p.name, lv: p.lv, fight: 1000 + p.lv * 20, score: 1200, isRobot: 0, rank: 1, vocation: p.vocation, serverId: '1', playerInfo: {} }
-      : null;
-    const robots = [
-      { id: 'rb-1', name: '见习骑士', lv: 6, fight: 900, score: 1100, isRobot: 1, rank: 2, vocation: 1, serverId: '1', playerInfo: {} },
-      { id: 'rb-2', name: '流浪法师', lv: 4, fight: 700, score: 1000, isRobot: 1, rank: 3, vocation: 3, serverId: '1', playerInfo: {} },
-    ];
-    ctx.send(631, {
-      arenaRankPlayer: me ? [me, ...robots] : robots,
-      myRank: me ? 1 : 0,
-      myScore: me ? 1200 : 0,
-    }, 0, uuid);
+  // ---- 竞技场排名 631 ArenaRankInfo（M3 排行榜：聚合在线真人 + roster 变化扇出）----
+  // 旧实现写死「自己 + 2 机器人」、myRank 恒 1；改为按 liveCtxs 在线真实玩家聚合榜单，
+  // 每个连接视角的 myRank/myScore 单独算（见 server/src/arenarank.ts）。
+  631: (_d, ctx, uuid) => {
+    ctx.send(631, arenaRankBody(ctx, liveCtxs, isHot()), 0, uuid);
   },
   // C2S_1 LoginAuthReq -> S2C_1 LoginAuthRes {openTime, serverTime, players[]}
   1: (d, ctx, uuid) => {
@@ -2910,6 +2909,7 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
     ctx.bagsAnswered.clear();
     pushExtend(ctx);
     mpJoin(ctx);
+    broadcastArenaRank();
 }
 
 /** 复活：回满血蓝 + net_dead=0。客户端 ReliveBianQiangDlg 靠 S2C_22 回调关面板，
@@ -3039,7 +3039,12 @@ wss.on('connection', (ws, req) => {
   ctx.log('CONNECT', req.url, req.socket.remoteAddress);
 
   liveCtxs.add(ctx);
-  ws.on('close', () => { liveCtxs.delete(ctx); mpLeave(ctx); });
+  ws.on('close', () => {
+    const wasPlayer = !!ctx.player;
+    liveCtxs.delete(ctx);
+    mpLeave(ctx);
+    if (wasPlayer) broadcastArenaRank();
+  });
 
   ws.on('message', (raw) => {
     const buf = Buffer.from(raw as Buffer);
