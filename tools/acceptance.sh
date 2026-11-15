@@ -35,6 +35,7 @@ run proto_compat_full  node tools/check-proto-compat-full.mjs
 export TABLE=hot PORT="$HOT_PORT"
 run arena_pvp         node tools/check-arena-pvp.mjs
 run arena_rank        node tools/check-arena-rank.mjs
+run activities        node tools/check-activities.mjs
 run auction_sync      node tools/check-auction-sync.mjs
 run bank              node tools/check-bank.mjs
 run chat_integrated   node tools/check-chat-integrated.mjs
@@ -57,6 +58,7 @@ run mota_unit         node tools/check-mota.mjs --unit
 run fuben_room_unit   node tools/check-fuben-room.mjs --unit
 run copy_scene_unit   node tools/check-copy-scene.mjs --unit
 run guild_long_unit   node tools/check-guild-long.mjs --unit
+run activities_unit   node tools/check-activities.mjs --unit
 
 # 2) 双表对比（HOT + OLD 都要在）
 export HOT_PORT OLD_PORT

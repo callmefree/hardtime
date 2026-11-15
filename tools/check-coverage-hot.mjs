@@ -24,7 +24,7 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // s2cSent 111→112：coverage-hot.mjs 扫描 needle 增加 ctx.push(<id>)，补上 554（改名成功推送）。
 // 第 80 轮：公会战 20 个号（279/1101–1122 中的 20 个）→ c2sHandled 189；
 // s2cSent 115→127：1101 广播（broadcastGuildWar）+ 1103/1105/1108/1110/1111/1114/1115/1116/1118/1120/1121/1122。
-const BASELINE = { c2sHandled: 269, s2cSent: 156 };
+const BASELINE = { c2sHandled: 290, s2cSent: 174 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 const BODYLESS_KNOWN = [7, 23, 248, 265, 1107];

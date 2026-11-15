@@ -69,6 +69,7 @@ import {
   glAddPartner, glBuffPayload, glCfg, glEmptyRoom, glEnsureRoom, glKick, glKickPartner, glJoin,
   glQuit, glRoomOf, glRoomPayload, glStart, glTeamPlayers, type GlScene,
 } from './guildlong.ts';
+import { actPayload } from './activities.ts';
 
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
@@ -2220,6 +2221,30 @@ const handlers: Record<number, Handler> = {
   1813: (d, ctx, uuid) => glRoomReq('ult', 1813, d, ctx, uuid),
   1814: (d, ctx, uuid) => glAroundReq('ult', 1814, d, ctx, uuid),
   1817: (_d, ctx, uuid) => ctx.send(1817, glBuffPayload('ult'), 0, uuid),
+  // ==== 第 85 轮：活动中心（愚人节 901/903/905/907/1851/1856/1861、半周年 1311–1330/1883/1887、十一活动 1431–1450）====
+  // 三套活动在客户端是换皮镜像（消息骨架一致，只有寻宝/探宝各一号专属），载荷与四条不变量
+  // 见 server/src/activities.ts 顶部。全部只读：所有领取状态回「未领取/未购买」，不写玩家存档。
+  901: (_d, ctx, uuid) => ctx.send(901, actPayload('apr', 'qd'), 0, uuid),
+  903: (_d, ctx, uuid) => ctx.send(903, actPayload('apr', 'fund'), 0, uuid),
+  905: (d, ctx, uuid) => ctx.send(905, actPayload('apr', 'gift', d), 0, uuid),
+  907: (_d, ctx, uuid) => ctx.send(907, actPayload('apr', 'newyear'), 0, uuid),
+  1851: (_d, ctx, uuid) => ctx.send(1851, actPayload('apr', 'xunbao'), 0, uuid),
+  1856: (_d, ctx, uuid) => ctx.send(1856, actPayload('apr', 'robot'), 0, uuid),
+  1861: (_d, ctx, uuid) => ctx.send(1861, actPayload('apr', 'int'), 0, uuid),
+  1311: (_d, ctx, uuid) => ctx.send(1311, actPayload('hy', 'qd'), 0, uuid),
+  1313: (_d, ctx, uuid) => ctx.send(1313, actPayload('hy', 'fund'), 0, uuid),
+  1315: (d, ctx, uuid) => ctx.send(1315, actPayload('hy', 'gift', d), 0, uuid),
+  1317: (_d, ctx, uuid) => ctx.send(1317, actPayload('hy', 'newyear'), 0, uuid),
+  1327: (_d, ctx, uuid) => ctx.send(1327, actPayload('hy', 'robot'), 0, uuid),
+  1330: (_d, ctx, uuid) => ctx.send(1330, actPayload('hy', 'int'), 0, uuid),
+  1883: (_d, ctx, uuid) => ctx.send(1883, actPayload('hy', 'tanbao'), 0, uuid),
+  1887: (_d, ctx, uuid) => ctx.send(1887, actPayload('hy', 'robot'), 0, uuid),
+  1431: (_d, ctx, uuid) => ctx.send(1431, actPayload('eve', 'qd'), 0, uuid),
+  1433: (_d, ctx, uuid) => ctx.send(1433, actPayload('eve', 'fund'), 0, uuid),
+  1436: (d, ctx, uuid) => ctx.send(1436, actPayload('eve', 'gift', d), 0, uuid),
+  1438: (_d, ctx, uuid) => ctx.send(1438, actPayload('eve', 'newyear'), 0, uuid),
+  1448: (_d, ctx, uuid) => ctx.send(1448, actPayload('eve', 'robot'), 0, uuid),
+  1450: (_d, ctx, uuid) => ctx.send(1450, actPayload('eve', 'int'), 0, uuid),
   // ---- 收尾：最后几条「客户端会发」的消息 ----
   // 401 稀有 Boss 面板 BossPanelResp{list:Int3StrMsg{intValue=状态(0 存活),intValue2=刷新秒,intValue3=次数,strValue=点位 id}}
   401: (_d, ctx, uuid) => {
