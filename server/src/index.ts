@@ -34,6 +34,7 @@ import { roomPeers } from './roomsync.ts';
 import { auctionPeers } from './auctionsync.ts';
 import { arenaRankBody, arenaRankPeers } from './arenarank.ts';
 import { rechainGuilds, registerGuild, findGuild, allGuilds, dropGuild, guildPeers, guildListBody, applyToGuild, cancelApply, approveIntoGuild, quitGuild } from './guildsync.ts';
+import { setChallenge, takeChallenge, resolveDuel, challengeLogFor, arenaStatusFor, shengyaFor } from './arenapvp.ts';
 
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
@@ -1117,6 +1118,69 @@ const handlers: Record<number, Handler> = {
   // 每个连接视角的 myRank/myScore 单独算（见 server/src/arenarank.ts）。
   631: (_d, ctx, uuid) => {
     ctx.send(631, arenaRankBody(ctx, liveCtxs, isHot()), 0, uuid);
+  },
+  // ---- 第 72 轮：竞技场实时 PvP 长尾（632-643）----
+  // client-hot 闭环：ArenaFightDlg C2S_635{str1:对手id} 挑战 -> netFun[S2C_635] onTZSuccess 开战斗界面；
+  // ArenaBattleView.finish 发 C2S_638{str:huifangId} -> 双端收 S2C_638 FightResult（ArenaResultDlg）；
+  // ArenaRiZhiDlg 发 C2S_636 取 S2C_636 ChallengeLog、C2S_642 回放触发 S2C_637 CombatLogList；
+  // ArenaManager 监听 S2C_640 ArenaRankStatus / S2C_643 ArenaShengYaStatus。
+  //  GAP（修复前）：632/634/635/636/637/638/640/643 无 handler，blankResp 编码 0 字节被
+  //  GENERIC 兜底 skip 不发，客户端 sendMsgCallBack 一直转圈，且无任何跨连接对战结算。
+  //  纯逻辑见 server/src/arenapvp.ts；OLD/默认路径逐字节不变（HOT 追加字段靠 coerce 静默丢）。
+  // 632 ArenaRankInfo：报名/刷新榜单（ArenaSignUpDlg.onRefreshView 要求 >=3 行）。
+  632: (_d, ctx, uuid) => {
+    ctx.send(632, arenaRankBody(ctx, liveCtxs, isHot()), 0, uuid);
+  },
+  // 634 ArenaRankInfo：ArenaFightDlg 刷新对手 / ArenaBattleView 战后刷新。
+  634: (_d, ctx, uuid) => {
+    ctx.send(634, arenaRankBody(ctx, liveCtxs, isHot()), 0, uuid);
+  },
+  // 635 ArenaRankInfo：记录挑战关系，回合法非空帧触发 netFun onTZSuccess -> 战斗界面。
+  635: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (p) setChallenge(p.id, String(d?.str1 ?? ''));
+    ctx.send(635, arenaRankBody(ctx, liveCtxs, isHot()), 0, uuid);
+  },
+  // 636 ChallengeLog：共享战报（无战报下发系统占位保非空帧）。
+  636: (_d, ctx, uuid) => {
+    ctx.send(636, challengeLogFor(ctx.player?.id), 0, uuid);
+  },
+  // 637 CombatLogList：netFun initCombatLit(e) 读 e.list，必须非空。
+  637: (_d, ctx, uuid) => {
+    ctx.send(637, { list: [ { playerId: ctx.player?.id ?? '', list: [] } ] }, 0, uuid);
+  },
+  // 638 FightResult：核心——结算一次挑战，攻击方 + 被挑战方（在线）各收一份双视角结果。
+  638: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) { ctx.ack(638, uuid); return; }
+    const targetId = takeChallenge(p.id);
+    let defenderCtx: Ctx | undefined;
+    let defenderRec: { id: string; name: string; lv: number; vocation: number } | null = null;
+    if (targetId) {
+      for (const c of liveCtxs) {
+        if (c !== ctx && c.player && c.player.id === targetId) { defenderCtx = c; break; }
+      }
+      defenderRec = defenderCtx?.player ?? world.allPlayers().find((x) => x.id === targetId) ?? null;
+    }
+    const r = resolveDuel(p, defenderRec, isHot());
+    ctx.send(638, r.attackerBody, 0, uuid);
+    if (defenderCtx) {
+      defenderCtx.send(638, r.defenderBody, 0, 0);
+      defenderCtx.send(640, arenaStatusFor(defenderCtx.player?.id, isHot()), 0, 0);
+      defenderCtx.send(643, shengyaFor(defenderCtx.player?.id), 0, 0);
+    }
+    ctx.send(640, arenaStatusFor(p.id, isHot()), 0, 0);
+    ctx.send(643, shengyaFor(p.id), 0, 0);
+    broadcastArenaRank();
+    ctx.log('ARENA PVP duel ' + p.id + ' vs ' + r.defenderId + ' winner=' + r.winnerId);
+  },
+  // 640 ArenaRankStatus：挑战次数/胜场读共享 pvpState。
+  640: (_d, ctx, uuid) => {
+    ctx.send(640, arenaStatusFor(ctx.player?.id, isHot()), 0, uuid);
+  },
+  // 643 ArenaShengYaStatus：生涯分/胜场读共享 pvpState。
+  643: (_d, ctx, uuid) => {
+    ctx.send(643, shengyaFor(ctx.player?.id), 0, uuid);
   },
   // C2S_1 LoginAuthReq -> S2C_1 LoginAuthRes {openTime, serverTime, players[]}
   1: (d, ctx, uuid) => {

@@ -189,3 +189,14 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
 - **设备零写入复核**：`JS=61630948858302b8041853cf08ac77dc` / `MAN=ff4fe57925e5358fa8808732ffdccb36` / `PID=15231` / `update_res_temp ABSENT`，M4 `--keep` 补丁保持原状；本轮未做任何 adb 写入 / 冷启动 / 改 APK 内 assets。
 - **诚实边界**：只销账「进程内共享 GuildRegistry + 引用重链 + 232/251/248 流转 + 253 列表 + 267 一键申请 + 233/240/250 扇出」这一块，**不等于完整公会还原**（registry 单进程内 Map、无跨服/持久化 guilds 表、无帮派 Boss 真实战斗/公会战/离线申请、审批权限 rank 拟合、275 帮派 Boss 榜仍单机）；C2S 727 / S2C 1064 全协议、长尾清零、`update_res` 前端交互修复、实时 PvP、多场景实例仍受 `docs/final-acceptance.md` 硬限制约束；拟合配置值不宣称与官方一致。扇出正确性由多并发虚拟客户端探针验证，**真机双端同屏仍须用户人工双开验收**，Agent 不代填通过。第 70 轮把「公会放弃」列为结论是当时快照，本轮已在自动化探针层就公会共享状态部分销账（按纪律保留原文不删改）。
 - 详见 `docs/guild-sync-m4.md`（更正第70轮判断 / 消费者语义 / 表交叉 / GAP / 实现 / 探针 / 验证 / 取证 / 诚实边界 / 复现）；《人工验收清单》见 `docs/multiplayer-m3.md` 第 8 节。
+
+## 第 72 轮（M4 长尾 · 竞技场实时 PvP 跨连接对战，2026-11-15）
+
+- **背景**：自动 goal_round 9/50（goal-03baa055… active armed），用户 m02589 已授权 M1–M4 全量自主推进；按「日常联调全走多并发虚拟客户端探针、不频繁操作真机」纪律离线推进 M4 长尾，全程零设备写入，收尾恢复 9100 `PROTO_DIR=hot` 新代码验收服务。
+- **缺口**：前八轮已交付 AOI / 聊天 / 组队房间 / 拍卖 / 竞技榜 / 公会六类跨连接同步，但 `632 / 634 / 635 / 636 / 637 / 638 / 640 / 643` 无 handler 走 GENERIC 兜底，其 `blankResp` 编码均为 0 字节被 `encodeResp(...).length===0` skip 不发，客户端一直转圈且无任何跨连接对战结算。
+- **交付**：新建 `server/src/arenapvp.ts`（139 行纯逻辑：模块级共享 `pending`/`states` + `resolveDuel` 一次产出攻守双视角 `FightResult` 并各写共享日志 + `challengeLogFor` 非空占位 + `arenaStatusFor`/`shengyaFor`）；`server/src/index.ts` 累积式编辑（import + 631 后插 8 个 handler `632/634/635/636/637/638/640/643`，`638` 结算时双连接各收一份 `FightResult`、双方 push `640/643/631`，OLD / 默认路径逐字节语义不变）。新建 `tools/check-arena-pvp.mjs`（`--unit` 18 断言 + A/B/C 三 ws 26 断言，`check-*` 前缀不被 `regress.sh` 收录）、`docs/arena-pvp-m4.md`（9 节）。
+- **验证（全绿）**：`--unit` 18/18；隔离 `TABLE=old PORT=19101` 26/26、`TABLE=hot PORT=19102` 26/26；默认 OLD 表全量 `TALENT_STRICT=1 bash tools/regress.sh` → **40 passed, 0 failed**；`node tools/coverage.mjs` → **handlers=156 / seen=114 / seenTodo=0 / S2C 已下发 127/303**（未下发 176/303）；`node --check` 三文件全过。
+- **决定性取证**：`captures/traffic-arena-pvp-m4.jsonl` 8 帧（`636`×2 / `638`×2 同 `duelId` 攻守双视角 / `640`×2 / `643`×2，按 `(msgId,hex)` 去重自 HOT 19102），独立 `tools/check-arena-pvp-evidence.mjs` `DECODE_MATCH 8/8`（roundtrip hex + 递归键序规范化后字段对等）。受 `.gitignore:7` 的 `**captures/*.jsonl` 忽略、由隔离 HOT 服务复现。
+- **设备零写入复核**：`JS=61630948858302b8041853cf08ac77dc` / `MAN=ff4fe57925e5358fa8808732ffdccb36` / `PID=15231` / `update_res_temp ABSENT`，M4 `--keep` 补丁保持原状；本轮未做任何 adb 写入 / 冷启动 / 改 APK 内 assets。
+- **诚实边界**：只销账「竞技场 632–643 跨连接 PvP 结算闭环」；胜负/积分/名次为本地拟合（按 `fitScore` 比较）、无实时战斗过程同步（只有结算双端下发）、无战斗回放帧、无跨服/持久化、631 榜单仍等级拟合分未接 PvP 积分；C2S 727 / S2C 1064 全协议、长尾清零、`update_res` 前端交互修复、多场景实例仍受 `docs/final-acceptance.md` 硬限制约束；拟合配置值不宣称与官方一致。扇出正确性由多并发虚拟客户端探针验证，**真机双端同屏仍须用户人工双开验收**，Agent 不代填通过。
+- 详见 `docs/arena-pvp-m4.md`；《人工验收清单》见 `docs/multiplayer-m3.md` 第 8 节。

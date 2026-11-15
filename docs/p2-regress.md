@@ -11,11 +11,11 @@
 | `probe-auction.mjs` | ✅ 通过 | `PASS auction` |
 | `probe-box.mjs` | ✅ 通过 | `存档 boxes = {"1":0,"4":2,"7":1} items = 39` |
 | `probe-buff.mjs` | ✅ 通过 | `PASS buff` |
-| `probe-card-uplevel.mjs` | ✅ 通过 | `存档 cards[1] = {"status":2,"lv":6,"star":0,"num":0} money 70419` |
+| `probe-card-uplevel.mjs` | ✅ 通过 | `存档 cards[1] = {"status":2,"lv":6,"star":0,"num":0} money 70421` |
 | `probe-card.mjs` | ✅ 通过 | `存档 cards[1] = {"status":2,"lv":6,"star":0,"num":0}` |
 | `probe-chat.mjs` | ✅ 通过 | `PASS chat` |
 | `probe-crit.mjs` | ✅ 通过 | `PASS crit` |
-| `probe-damage.mjs` | ✅ 通过 | `<- S2C_18 drop [{"uuId":"drop-Mb1001003-s0-0-1794745696601","tId":"I0110507","count":1,"x"` |
+| `probe-damage.mjs` | ✅ 通过 | `<- S2C_18 drop [{"uuId":"drop-Mb1001003-s0-0-1794748329772","tId":"I0110507","count":1,"x"` |
 | `probe-drops.mjs` | ✅ 通过 | `PASS drops` |
 | `probe-equip.mjs` | ✅ 通过 | `脱后 bag = 4` |
 | `probe-friend.mjs` | ✅ 通过 | `PASS friend` |
@@ -25,7 +25,7 @@
 | `probe-hate.mjs` | ✅ 通过 | `PASS hate` |
 | `probe-item.mjs` | ✅ 通过 | `存档: hp = 946 该道具 = undefined` |
 | `probe-mail.mjs` | ✅ 通过 | `存档 mails = [["m-welcome",1,true],["m-box",0,true]]` |
-| `probe-misc.mjs` | ✅ 通过 | `652 bytes=23 {"hdView":0,"zhuHdId":"","lzhdEndTime":"1795350554585","laobingbi":0,"todayLa` |
+| `probe-misc.mjs` | ✅ 通过 | `652 bytes=23 {"hdView":0,"zhuHdId":"","lzhdEndTime":"1795353187811","laobingbi":0,"todayLa` |
 | `probe-misc2.mjs` | ✅ 通过 | `PASS misc2` |
 | `probe-mount.mjs` | ✅ 通过 | `<- S2C_682 {"mountIds":{"strs":["5000001"]},"showId":"5000001"}` |
 | `probe-multi.mjs` | ✅ 通过 | `PASS multi` |
