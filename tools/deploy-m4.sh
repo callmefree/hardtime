@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# M4 重定向补丁 —— 部署编排（离线准备 + 状态机 dryrun 回归 + 真机 --keep/回滚）。
+# 不改动已定稿的第 3 项取证工具链；运行时从模板派生 M4 版 verify（只替换 3 行）。
+# 用法: bash tools/deploy-m4.sh --check-only   # 仅离线准备 + dryrun 6/6，零设备交互
+#       bash tools/deploy-m4.sh --dryrun       # 同 --check-only
+#       bash tools/deploy-m4.sh --keep         # 真机 --keep 部署（需显式授权）
+#       bash tools/deploy-m4.sh                # 真机部署后自动回滚到官方基线
+set -Eeuo pipefail
+TOOLS=$(cd $(dirname $0) && pwd)
+DEPLOY=/workspace/.tmp/hotpatch-m4-deploy
+TOOLS_M4=/workspace/.tmp/hotpatch-m4-tools
+MODE=
+if [ $# -gt 0 ]; then MODE=$1; fi
+python3 $TOOLS/deploy-m4-prepare.py
+bash -n $DEPLOY/verify-m4.sh
+bash -n $TOOLS_M4/hotpatch-verify.sh
+echo DEPLOY_SYNTAX_OK
+echo RUN_dryrun_6_branch_M4
+TOOLS=$TOOLS_M4 HOTPATCH_ROOT=$DEPLOY bash $TOOLS/hotpatch-verify-dryrun.sh
+if [ $MODE = --check-only ] || [ $MODE = --dryrun ]; then
+  echo DEPLOY_OFFLINE_OK_zero_device_writes
+  exit 0
+fi
+ADB=/home/dsh/.dsh/plugins/rea-bundle/vendor/platform-tools/adb
+DEV=192.168.1.221:5555
+D=/data/data/com.yxmxt.hardtime.tt/files/update_res
+$ADB connect $DEV >/dev/null 2>&1 || true
+J0=$($ADB shell md5sum $D/assets/script/index.js 2>/dev/null | awk '{print $1}')
+M0=$($ADB shell md5sum $D/project.manifest 2>/dev/null | awk '{print $1}')
+echo DEVICE_PRECHECK_js=$J0 man=$M0
+[ $J0 = 6ade9a4b07f993932999ed00fe6f1d85 ] || { echo ABORT_device_not_on_official_baseline; exit 2; }
+[ $M0 = 3c6fa5c0157ad8087b32d30f48538a6b ] || { echo ABORT_manifest_not_on_official_baseline; exit 2; }
+echo DEPLOY_device_mode=$MODE ROOT=$DEPLOY
+if [ -n $MODE ]; then
+  exec bash $DEPLOY/verify-m4.sh $MODE
+else
+  exec bash $DEPLOY/verify-m4.sh
+fi

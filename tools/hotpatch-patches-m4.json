@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "note": "M4 本地服重定向补丁集：M1 双通道标记 + 引导短路，加 P2 强制本地登录界面 / P3 钉死登录 ip / P4 钉死底层 WebSocket 地址。append 补丁必须最后。基线为官方 1.0.482 热更 1423 模块包。",
+  "src_expect": {
+    "assets/script/index.js": {
+      "size": 9827756,
+      "md5": "6ade9a4b07f993932999ed00fe6f1d85"
+    },
+    "project.manifest": {
+      "size": 409063,
+      "md5": "3c6fa5c0157ad8087b32d30f48538a6b",
+      "version": "1.0.482"
+    }
+  },
+  "patches": [
+    {
+      "id": "guide-6-rewrite",
+      "file": "assets/script/index.js",
+      "mode": "replace",
+      "anchor": "showGuideView(e,t=!0,i=null){const s=c.getData(v.GuideData2,e);",
+      "replacement": "showGuideView(e,t=!0,i=null){if(!globalThis.__HT_GUIDE)return;const s=c.getData(v.GuideData2,e);",
+      "expect": [
+        {
+          "literal": "showGuideView(\"zhiyinfirstboss\")",
+          "count": 1
+        }
+      ],
+      "absent": [
+        "showGuideView(e,t=!0){const i=c.getData(v.GuideData2,e);"
+      ],
+      "note": "沿用 M1：旧 repack.py GUIDE_ANCHOR 在热更包命中 0 次，按新签名注入 globalThis.__HT_GUIDE 短路，默认关闭引导遮罩。"
+    },
+    {
+      "id": "islocaltest-pin",
+      "file": "assets/script/index.js",
+      "mode": "replace",
+      "anchor": "static isLocalTest(){return o.isNative||O.isMiniGame()?O._isLocalTest:O._isLocalTest||s}",
+      "replacement": "static isLocalTest(){return!0}",
+      "expect": [],
+      "note": "强制 isLocalTest 返回真：客户端分流 C.isLocalTest()?enterScene(loginTest):enterScene(zoneServer) 走可手输账号的本地登录界面，绕开 SDK 登录与官方选服。"
+    },
+    {
+      "id": "login-ip-pin",
+      "file": "assets/script/index.js",
+      "mode": "replace",
+      "anchor": "h.localStorage.setItem(\"lastAccount\",I.accountId);let e=\"\";if(S.isEmpty(I.ip)){",
+      "replacement": "h.localStorage.setItem(\"lastAccount\",I.accountId);I.ip=\"192.168.1.36:9100\";let e=\"\";if(S.isEmpty(I.ip)){",
+      "expect": [
+        {
+          "literal": "onEnterGame(t){",
+          "count": 1
+        }
+      ],
+      "note": "onEnterGame 里在账号写入后立刻钉死 I.ip，使 S.isEmpty(I.ip) 为假走 else e=I.ip，结尾 I.ip=e 且 e.includes 192.168 进主场景；覆盖 txtPar 手输值与 resetData 清空风险。"
+    },
+    {
+      "id": "ws-pin",
+      "file": "assets/script/index.js",
+      "mode": "replace",
+      "anchor": "this._callBack=e,this._url=t,this.isCorrectIp(t.split(\":\")[0])",
+      "replacement": "this._callBack=e,this._url=t=\"192.168.1.36:9100\",this.isCorrectIp(t.split(\":\")[0])",
+      "expect": [
+        {
+          "literal": "new WebSocket",
+          "count": 2
+        }
+      ],
+      "note": "底层 MySocket.connect 把参数 t 重新赋值为本地 relay 地址，赋值表达式同时作用于 this._url / isCorrectIp(t.split) / new WebSocket(ws://+t)，双保险且重连走 this._url 仍命中。"
+    },
+    {
+      "id": "dual-channel-marker",
+      "file": "assets/script/index.js",
+      "mode": "append",
+      "payload": ";try{if(typeof jsb!==\"undefined\"&&jsb.reflection){jsb.reflection.callStaticMethod(\"android/util/Log\",\"i\",\"(Ljava/lang/String;Ljava/lang/String;)I\",\"HOTPATCH-20261114\",\"patched index.js loaded OK\");}}catch(e){};console.log(\"[HOTPATCH-20261114] patched index.js loaded OK\");\n",
+      "note": "与第 3 项真机 PASS 归档尾部 273B 字节完全一致：console.log + jsb.reflection 双通道，共有子串 patched index.js loaded OK。必须最后追加，保证顶层立即执行。"
+    }
+  ]
+}

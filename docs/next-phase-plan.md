@@ -1,6 +1,6 @@
 # 下一阶段执行方案（M1–M4，2026-11-15 已开工）
 
-> 状态：**用户已确认开工（m02589，2026-11-15）**，按 M1 → M2 → M3 → M4 全量自主推进；中间子任务自主拆解排期、无需逐项请示。**M1 ✅ 84fd1a8 / M2 ✅ 738c504 / M3 ✅ 已交付**（`docs/hotpatch-build-m1.md` / `docs/config-fit-m2.md` / `docs/multiplayer-m3.md`），M4 待推进。本轮只构建、不操作真机设备，已抵达真机 `--keep` 人工双开验收门禁、待授权。
+> 状态：**用户已确认开工（m02589，2026-11-15）**，按 M1 → M2 → M3 → M4 全量自主推进；中间子任务自主拆解排期、无需逐项请示。**M1 ✅ 84fd1a8 / M2 ✅ 738c504 / M3 ✅ 已交付**（`docs/hotpatch-build-m1.md` / `docs/config-fit-m2.md` / `docs/multiplayer-m3.md`），M4 重定向补丁集 已交付（离线全绿，见 `docs/hotpatch-deploy-m4.md`）。真机 `--keep` 人工双开验收门禁授权已到（m03102），离线产物 BUILD_OK / 语义 / 执行级三层验证 + deploy dryrun 6/6 全绿，待起容器 9100 多人服并预置双角色后执行已授权部署。
 > 权威总目标与人机验收分工见 `docs/final-acceptance.md` 的「总目标（正式锁定）」「人机验收分工」两节；阶段路线摘要见 `docs/HANDOVER-next.md`。
 > 唯一暂停门禁：联机里程碑全部自动化探针绿灯后、须真机 `--keep` 供用户人工双开验收时，输出《人工验收清单》并申请设备写入+冷启动授权。
 
@@ -132,3 +132,14 @@ M1 只产出文件；真机部署仍须人工授权后由 deploy 层执行。为
 3. **测试账号与真机窗口**：双开账号自主命名并预置两套可用角色存档（如 `test1` / `test2`）；真机 `--keep` 部署窗口统一放在**每个联机里程碑全部自动化探针绿灯之后**再申请。
 
 自主持续推进纪律：只要当前里程碑的编码/配置表拟合/补丁构建/多并发虚拟客户端探针回归/文档更新/Git 提交未全部完成，每轮收尾必须自主判断下一步并持续调用 goal_round 推进；报错自主闭环重跑全量回归直到绿灯；唯一暂停门禁见文首。
+
+## 第 63 轮：M4 热更重定向补丁集（离线全绿，2026-11-15）
+
+- 真机 `--keep` 双开验收门禁授权已到（m03102：批准部署并保留（--keep）（推荐））；发现 M1/M3 构建产物只含引导重写 + 双通道标记，**不含直连本地服 / 跳过 SDK / 自动进游戏**，部署后客户端仍连官方服、看不到多人世界。按用户预授权自主补齐 M4 五补丁集使授权真正有效。
+- `tools/hotpatch-patches-m4.json`（5 补丁：引导短路 / `isLocalTest()` 强制 !0 / `onEnterGame` 钉死 I.ip=192.168.1.36:9100 / 底层 connect 钉死 t / 双通道标记 append 273B 最后）+ `tools/build-hotpatch.py` 七步流水线 → 产物 `61630948858302b8041853cf08ac77dc` / 9828049 B。
+- 三层验证全绿：`BUILD_OK`（幂等两连跑 byte-identical / no_cdn / node --check）、`SEMANTIC_ASSERT_OK`（4 锚点各 1 命中、替换串各 1、BODY_EQUALS_OFFICIAL、manifest 窗口 roundtrip）、`EXEC_SEMANTIC_OK`（new Function 实跑 connect：任意输入均 → ws://192.168.1.36:9100）。
+- `tools/deploy-m4-prepare.py` + `tools/deploy-m4.sh`（零侵入：运行时从 `tools/hotpatch-verify.sh` 派生 M4 版只改 ROOT / PATCH_MD5 / PATCH_SIZE 三行）→ `bash tools/deploy-m4.sh --check-only` 得 `DRYRUN_SELFTEST_OK (6/6 branches + rollback)`；全程零设备写入。
+- 网络链已铁证：宿主 relay9100.py 0.0.0.0:9100 → 172.27.0.2:9100 双向转发，容器 node :9100 UP 时宿主/设备 curl 得 HTTP 426。部署前须在容器起多人服（PORT=9100 绑 0.0.0.0）并 `seed-multiplayer.py` 预置 test1/test2。
+- 详见 `docs/hotpatch-deploy-m4.md`；《人工验收清单》第 8 节已更正为 M4 产物口径。历史第 62 轮「待授权」为该轮快照，本轮授权状态以其后第 63 轮为准。
+- 诚实边界：本轮全部为离线产物与脚本验证，**尚未执行真机 --keep 部署**；真机加载 / 双开实测留待起服务后衔接。
+

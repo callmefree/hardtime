@@ -116,3 +116,13 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
 - 回归 **40/0**（`docs/p2-regress.md`）；`node tools/coverage.mjs` → `handlers=146 / seen=114 / seenTodo=0 / S2C 已下发 122/303`（净增 16/19/21/27），不回退。
 - 全程零设备写入；**本联机里程碑已 100% 通过全部自动化探针**，抵达唯一暂停门禁：须真机 `--keep` 部署供用户人工双开验收。精简《人工验收清单》见 `docs/multiplayer-m3.md` 第 8 节，待授权后执行。
 - 详见 `docs/multiplayer-m3.md`；授权并验收后继续 M4（切热更 727/1064 + 长尾清零 + 前端交互修复）。
+
+## 第 63 轮：M4 热更重定向补丁集（离线全绿，2026-11-15）
+
+- 真机 `--keep` 双开验收门禁授权已到（m03102：批准部署并保留（--keep）（推荐））；发现 M1/M3 构建产物只含引导重写 + 双通道标记，**不含直连本地服 / 跳过 SDK / 自动进游戏**，部署后客户端仍连官方服、看不到多人世界。按用户预授权自主补齐 M4 五补丁集使授权真正有效。
+- `tools/hotpatch-patches-m4.json`（5 补丁：引导短路 / `isLocalTest()` 强制 !0 / `onEnterGame` 钉死 I.ip=192.168.1.36:9100 / 底层 connect 钉死 t / 双通道标记 append 273B 最后）+ `tools/build-hotpatch.py` 七步流水线 → 产物 `61630948858302b8041853cf08ac77dc` / 9828049 B。
+- 三层验证全绿：`BUILD_OK`（幂等两连跑 byte-identical / no_cdn / node --check）、`SEMANTIC_ASSERT_OK`（4 锚点各 1 命中、替换串各 1、BODY_EQUALS_OFFICIAL、manifest 窗口 roundtrip）、`EXEC_SEMANTIC_OK`（new Function 实跑 connect：任意输入均 → ws://192.168.1.36:9100）。
+- `tools/deploy-m4-prepare.py` + `tools/deploy-m4.sh`（零侵入：运行时从 `tools/hotpatch-verify.sh` 派生 M4 版只改 ROOT / PATCH_MD5 / PATCH_SIZE 三行）→ `bash tools/deploy-m4.sh --check-only` 得 `DRYRUN_SELFTEST_OK (6/6 branches + rollback)`；全程零设备写入。
+- 网络链已铁证：宿主 relay9100.py 0.0.0.0:9100 → 172.27.0.2:9100 双向转发，容器 node :9100 UP 时宿主/设备 curl 得 HTTP 426。部署前须在容器起多人服（PORT=9100 绑 0.0.0.0）并 `seed-multiplayer.py` 预置 test1/test2。
+- 详见 `docs/hotpatch-deploy-m4.md`；《人工验收清单》第 8 节已更正为 M4 产物口径。历史第 62 轮「待授权」为该轮快照，本轮授权状态以其后第 63 轮为准。
+- 诚实边界：本轮全部为离线产物与脚本验证，**尚未执行真机 --keep 部署**；真机加载 / 双开实测留待起服务后衔接。
