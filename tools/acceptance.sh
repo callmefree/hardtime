@@ -39,6 +39,7 @@ run auction_sync      node tools/check-auction-sync.mjs
 run bank              node tools/check-bank.mjs
 run chat_integrated   node tools/check-chat-integrated.mjs
 run chat_routing      node tools/check-chat-routing.mjs
+run fuben_room        node tools/check-fuben-room.mjs
 run guild_sync        node tools/check-guild-sync.mjs
 run guild_war         node tools/check-guild-war.mjs
 run player_menu       node tools/check-player-menu.mjs
@@ -49,6 +50,7 @@ run m4_tail           node tools/check-m4-tail-adapter.mjs
 run talent_echo       node tools/check-talent-echo.mjs
 run team_fuben_unit   node tools/check-team-fuben.mjs --unit
 run guild_war_unit    node tools/check-guild-war.mjs --unit
+run fuben_room_unit   node tools/check-fuben-room.mjs --unit
 
 # 2) 双表对比（HOT + OLD 都要在）
 export HOT_PORT OLD_PORT

@@ -89,6 +89,16 @@ export interface RoomState {
   rejects: string[];
   /** 开始时间戳（0 = 未开始；非 0 后拒绝新申请） */
   startedAt: number;
+  /** 第 81 轮：大秘境层数（Room.ceng；FubenConfig.maxCeng>0 的图才用） */
+  ceng?: number;
+  /** 第 81 轮：大秘境挑战模式（Room.isChallenge，0 普通 / 1 挑战；客户端 title 文案二选一） */
+  isChallenge?: number;
+  /** 第 81 轮：大秘境赛季号（Room.miJingSeason；客户端只展示当天赛季名，缺省 0） */
+  miJingSeason?: number;
+  /** 第 81 轮：房态推送号（缺省走 roomPushId()：HOT 703 / OLD 303）。
+   * 大秘境/普通副本房由 782 创建，客户端 FubenRoomDlg 只监听 S2C_303（不管协议表），
+   * 所以 782 建房时写死 303，不能跟着组队副本的 703 走。 */
+  pushId?: number;
 }
 
 const rooms = new Map<string, RoomState>();
@@ -106,7 +116,18 @@ export function getRoom(id: string): RoomState | undefined {
 export function createRoom(
   mapId: string,
   leader: RoomMember,
-  opts: { pwd?: string; allocationType?: number; join?: number; teamMode?: number; magnificationCount?: number } = {},
+  opts: {
+    pwd?: string;
+    allocationType?: number;
+    join?: number;
+    teamMode?: number;
+    magnificationCount?: number;
+    /** 大秘境层数/挑战模式（CreateMjRoom.ceng / .isChallenge） */
+    ceng?: number;
+    isChallenge?: number;
+    miJingSeason?: number;
+    pushId?: number;
+  } = {},
 ): RoomState {
   const roomId = `r${(seq++).toString(36)}${Date.now().toString(36).slice(-4)}`;
   const room: RoomState = {
@@ -128,6 +149,10 @@ export function createRoom(
     invites: [],
     rejects: [],
     startedAt: 0,
+    ceng: Number(opts.ceng ?? 0),
+    isChallenge: Number(opts.isChallenge ?? 0),
+    miJingSeason: Number(opts.miJingSeason ?? 0),
+    pushId: opts.pushId === undefined ? undefined : Number(opts.pushId),
   };
   rooms.set(roomId, room);
   return room;
@@ -242,14 +267,14 @@ export function roomPayload(room: RoomState, viewerId?: string) {
     canReady: room.startedAt ? 0 : 1,
     myApplyStatus: me && room.applies.get(me) === 0 ? 1 : 0,
     ginfoList,
-    ceng: 0,
+    ceng: Number(room.ceng ?? 0),
     zzIds: room.members.filter((m) => Number(m.isZhuzhan ?? 0) === 1).map((m) => m.id),
     teamMode: room.teamMode,
     reject: [...room.rejects],
     daoshi: [],
-    isChallenge: 0,
+    isChallenge: Number(room.isChallenge ?? 0),
     magnificationCount: room.magnificationCount,
-    miJingSeason: 0,
+    miJingSeason: Number(room.miJingSeason ?? 0),
   };
 }
 

@@ -26,6 +26,10 @@ import {
   kickFromRoom, leaveRoom, memberOf, partnerCatalog, partnerPlayers, removeRoom, removeRobotFromRoom,
   addRobotToRoom, roomPayload, setFollow, setReadyOf, type RoomState,
 } from './rooms.ts';
+import {
+  mjMaxCeng, mzAdd, mzRemove, mzStart, mzTeamPayload, partnersPayload, setProgramIndex,
+  skillYuShePayload,
+} from './fubenroom.ts';
 import { rollDrops } from './drops.ts';
 import { DEMO_APPLY, DONATE_CONTRIB, DONATE_COST, DONATE_CURRENCY, addGuildLog, guildInfoPayload, memberBuilder, newGuild } from './guild.ts';
 import { cardsPayload, getCard, lvCostOf } from './cards.ts';
@@ -382,6 +386,98 @@ function changeGuildRank(ctx: Ctx, msgId: number, uuid: number, targetId: string
   ctx.send(240, { time: String(Math.floor(Date.now() / 1000)), list: g.members.map(memberBuilder), Information: [] }, 0, 0);
   broadcastGuildState(g.id, ctx);
   ctx.log(`GUILD RANK ${tgt.name} ${before} -> ${pos} by ${p.name}${transfer ? ' (TRANSFER)' : ''}`);
+}
+
+/** 第 81 轮：副本房间家族的共用动作（784/791/797 在 msgmap 里都没有响应类型，客户端只看 code）。
+ * FubenRoomDlg 监听 S2C_308/309/797 的 0==code 关界面，所以当事人一律补推 S2C_308。 */
+function fubenDissolve(ctx: Ctx, room: RoomState, msgId: number, uuid: number): void {
+  const meId = String(ctx.player?.id ?? '');
+  if (ctx.player && room.leaderId !== meId) return ackCode(ctx, msgId, -1, uuid);
+  ackCode(ctx, msgId, 0, uuid);
+  const peers = roomPeers(liveCtxs, room.roomId, [ctx]);
+  for (const c of peers) {
+    c.roomId = '';
+    c.push(308, { mapId: room.mapId, roomId: room.roomId, playerId: '' }, 0, 0);
+  }
+  removeRoom(room.roomId);
+  ctx.roomId = '';
+  mpLeave(ctx);
+  ctx.log("FUBEN ROOM DISSOLVE " + room.roomId + " by " + (ctx.player?.name ?? '?') + " peers=" + peers.length);
+}
+
+/** 退出房间（自己）或踢人（房主）：离开者收 S2C_308 关界面，房主离队则整房解散。 */
+function fubenExit(ctx: Ctx, room: RoomState, targetId: string, msgId: number, uuid: number): void {
+  const meId = String(ctx.player?.id ?? '');
+  const target = String(targetId || meId);
+  if (!target) return ackCode(ctx, msgId, -1, uuid);
+  if (target !== meId && ctx.player && room.leaderId !== meId) return ackCode(ctx, msgId, -1, uuid);
+  ackCode(ctx, msgId, 0, uuid);
+  const peers = roomPeers(liveCtxs, room.roomId, [ctx]);
+  const { dissolved } = leaveRoom(room, target);
+  for (const c of ctxsOfPlayer(target)) {
+    c.roomId = '';
+    c.push(308, { mapId: room.mapId, roomId: room.roomId, playerId: target }, 0, 0);
+  }
+  if (dissolved) {
+    for (const c of peers) {
+      c.roomId = '';
+      c.push(308, { mapId: room.mapId, roomId: room.roomId, playerId: '' }, 0, 0);
+    }
+    removeRoom(room.roomId);
+    ctx.roomId = '';
+    mpLeave(ctx);
+    ctx.log("FUBEN ROOM DISSOLVE " + room.roomId + " (leader left) peers=" + peers.length);
+    return;
+  }
+  if (target === meId) {
+    ctx.roomId = '';
+    mpLeave(ctx);
+  }
+  broadcastRoom(room, ctx);
+  ctx.log("FUBEN ROOM " + msgId + " LEAVE " + room.roomId + " " + target + " (" + room.members.length + "/" + room.playersNum + ")");
+}
+
+/** 开始副本（797 StartGame）：置 startedAt + join=1，扇 S2C_797 后刷一次房态。 */
+function fubenStart(ctx: Ctx, room: RoomState, msgId: number, uuid: number): void {
+  const meId = String(ctx.player?.id ?? '');
+  if (ctx.player && room.leaderId !== meId) return ackCode(ctx, msgId, -1, uuid);
+  room.startedAt = Date.now();
+  room.join = 1;
+  ackCode(ctx, msgId, 0, uuid);
+  const peers = roomPeers(liveCtxs, room.roomId, [ctx]);
+  for (const c of peers) c.push(797, { mapId: room.mapId, roomId: room.roomId }, 0, 0);
+  broadcastRoom(room, ctx);
+  ctx.log("FUBEN ROOM START " + room.roomId + " map=" + room.mapId + " ceng=" + Number(room.ceng ?? 0) + " peers=" + peers.length);
+}
+
+/** 申请/加入（783 带密码加入、785 大秘境申请、322 普通房申请共用）：走 applyToRoom 的统一校验链。
+ * 客户端这三个号都不带响应类型，只判 code；成功后再靠 S2C_303（myApplyStatus）刷按钮态。 */
+function fubenJoin(ctx: Ctx, room: RoomState, d: Record<string, unknown> | null, msgId: number, uuid: number): void {
+  const p = ctx.player;
+  if (!p) return ackCode(ctx, msgId, -1, uuid);
+  const res = applyToRoom(room, p, {
+    pwd: String(d?.pwd ?? ''),
+    iszhuzhan: Number(d?.iszhuzhan ?? 0),
+    magnificationCount: Number(d?.magnificationCount ?? 0),
+  });
+  if (res.code !== 0) {
+    ctx.log("FUBEN ROOM " + msgId + " DENY " + room.roomId + " " + p.name + " reason=" + res.reason);
+    return ackCode(ctx, msgId, res.code, uuid);
+  }
+  if (res.joined) {
+    ctx.roomId = room.roomId;
+    mpJoin(ctx);
+  }
+  ackCode(ctx, msgId, 0, uuid);
+  broadcastRoom(room, ctx);
+  if (!res.joined) pushFubenApply(room);
+  ctx.log("FUBEN ROOM " + msgId + " " + room.roomId + " " + p.name + " -> " + res.reason);
+}
+
+/** 大秘境/普通副本的申请红点走 S2C_786（FubenApplyDlg 只听 786；713 是组队副本那条线）。 */
+function pushFubenApply(room: RoomState): void {
+  const body = { playerInfo: applicantsOf(room) };
+  for (const c of ctxsOfPlayer(room.leaderId)) c.push(786, body, 0, 0);
 }
 
 /** 消耗/变动后按 S2C_10 把某 tempId 的存量同步给客户端（count<=0 的走 delList）。 */
@@ -1223,6 +1319,232 @@ const handlers: Record<number, Handler> = {
     ackCode(ctx, 1013, ok ? 0 : -1, uuid);
     if (ok) broadcastRoom(room, ctx);
     ctx.log(`TEAM ROOM FOLLOW ${room.roomId} ${gid} -> ${followGid || '-'} ok=${ok}`);
+  },
+  // ---- 副本房间（第 81 轮，HOT 表大秘境/木桩/伙伴家族：782–797 / 200 / 322–341 / 1071–1081）----
+  // 契约见 docs/fuben-room-hot.md。三条客户端硬约束：
+  //  ①782 回包必须是完整 Room 且带 ceng/isChallenge（FubenRoomDlg title 按 isChallenge 二选一文案）；
+  //  ②1071 的 MzTeam 就是木桩「房间」（XunlianDlg 拿它当 roomData，本地写 mapId='fxlc1001' 后再开 FubenRoomDlg）；
+  //  ③327/1072 的 Partners.skillPrograms 与 players 同长、按下标对应，每项是 IntStrMsgList（客户端读 .list）。
+  // 782 建房（CreateMjRoom → Room）：ceng 上限取 FubenConfig.maxCeng，非大秘境图强制 0。
+  782: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const mapId = String(d?.mapId ?? p.mapId ?? '');
+    const maxCeng = mjMaxCeng(mapId);
+    const want = Number(d?.ceng ?? 0);
+    const ceng = maxCeng > 0 ? Math.min(Math.max(1, want || 1), maxCeng) : 0;
+    const room = createRoom(mapId, memberOf(p), {
+      pwd: String(d?.pwd ?? ''),
+      allocationType: Number(d?.allocationType ?? 0),
+      join: Number(d?.join ?? 0),
+      teamMode: Number(d?.teamMode ?? 0),
+      ceng,
+      isChallenge: Number(d?.isChallenge ?? 0),
+      // FubenRoomDlg（大秘境/普通副本）只监听 S2C_303，与组队副本的 703 分开
+      pushId: 303,
+    });
+    ctx.roomId = room.roomId;
+    mpJoin(ctx);
+    ctx.send(782, roomPayload(room, p.id), 0, uuid);
+    ctx.log("FUBEN MJ CREATE " + room.roomId + " map=" + mapId + " ceng=" + ceng + "/" + maxCeng + " challenge=" + Number(room.isChallenge ?? 0) + " join=" + room.join);
+  },
+  // 783 加入房间（JoinRoom{mapId,roomId,pwd}）：带密码房必须 pwd 相符，无响应类型只判 code。
+  783: (d, ctx, uuid) => {
+    const room = getRoom(String(d?.roomId ?? ''));
+    if (!room) return ackCode(ctx, 783, -1, uuid);
+    fubenJoin(ctx, room, d, 783, uuid);
+  },
+  // 784 退出房间（KickRoom{playerId=selfId}）：回调 0 后客户端 onDissRoom 自己关界面。
+  784: (d, ctx, uuid) => {
+    const room = getRoom(String(d?.roomId ?? ctx.roomId ?? ''));
+    if (!room) return ackCode(ctx, 784, -1, uuid);
+    fubenExit(ctx, room, String(d?.playerId ?? ''), 784, uuid);
+  },
+  // 785 申请加入大秘境房（IdMsg{str roomId}）：成功进申请列表，房主收 S2C_786 红点。
+  785: (d, ctx, uuid) => {
+    const room = getRoom(String(d?.str ?? ''));
+    if (!room) return ackCode(ctx, 785, -1, uuid);
+    fubenJoin(ctx, room, d, 785, uuid);
+  },
+  // 786 申请列表（IdMsg{str roomId} → ApplyRoom）：FubenApplyDlg 用 playerInfo.length 决定红点与按钮。
+  786: (d, ctx, uuid) => {
+    const room = getRoom(String(d?.str ?? ctx.roomId ?? ''));
+    if (!room) return ctx.send(786, { playerInfo: [] }, -1, uuid);
+    ctx.send(786, { playerInfo: applicantsOf(room) }, 0, uuid);
+    ctx.log("FUBEN APPLY LIST " + room.roomId + " n=" + applicantsOf(room).length);
+  },
+  // 787 集结列表（RoomConditions{mapId} → RoomList）：FubenMeetingView tab3 与 301/701 同时发。
+  787: (d, ctx, uuid) => {
+    const mapId = String(d?.mapId ?? '');
+    const room = allRooms().filter((r) => !mapId || r.mapId === mapId).map((r) => roomPayload(r));
+    ctx.send(787, { mapId, room }, 0, uuid);
+    ctx.log("FUBEN MEETING LIST 787 map=" + (mapId || '*') + " n=" + room.length);
+  },
+  // 791 解散（无 playerId）/ 退出 / 踢人（KickRoom{playerId}）：三个按钮共用这一个号。
+  791: (d, ctx, uuid) => {
+    const room = getRoom(String(d?.roomId ?? ctx.roomId ?? ''));
+    if (!room) return ackCode(ctx, 791, -1, uuid);
+    const target = String(d?.playerId ?? '');
+    if (!target) fubenDissolve(ctx, room, 791, uuid);
+    else fubenExit(ctx, room, target, 791, uuid);
+  },
+  // 797 开始副本（StartGame）：S2C_797 扇全房，客户端 0==code 关界面并进战斗加载。
+  797: (d, ctx, uuid) => {
+    const room = getRoom(String(d?.roomId ?? ctx.roomId ?? ''));
+    if (!room) return ackCode(ctx, 797, -1, uuid);
+    fubenStart(ctx, room, 797, uuid);
+  },
+  // 322 普通副本房申请加入（IdMsg{str roomId}）：与 785 同一条申请链，只是客户端走 else 分支。
+  322: (d, ctx, uuid) => {
+    const room = getRoom(String(d?.str ?? ''));
+    if (!room) return ackCode(ctx, 322, -1, uuid);
+    fubenJoin(ctx, room, d, 322, uuid);
+  },
+  // 794 大秘境房 同意/拒绝申请（IntStrMsg{strValue playerId, intValue 0 同意/1 拒绝}）：无 resp → 空 ack。
+  // 客户端 FubenApplyDlg.onCheckApply/onCheckAllApply 走 794（普通房走 312），回包后自己再发 786 刷新列表。
+  794: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const room = getRoom(String(ctx.roomId ?? ''));
+    if (!room) return ackCode(ctx, 794, -1, uuid);
+    if (p && room.leaderId !== p.id) return ackCode(ctx, 794, -1, uuid);
+    const agree = Number(d?.intValue ?? 0) === 0;
+    const targetId = String(d?.strValue ?? '');
+    const n = dealApplies(room, targetId, agree);
+    ackCode(ctx, 794, 0, uuid);
+    if (agree) {
+      for (const [id, st] of room.applies) {
+        if (st !== 1) continue;
+        if (isMember(room, id)) for (const c of ctxsOfPlayer(id)) { c.roomId = room.roomId; mpJoin(c); }
+      }
+    } else {
+      for (const c of ctxsOfPlayer(targetId)) c.roomId = '';
+    }
+    broadcastRoom(room, ctx);
+    pushFubenApply(room);
+    ctx.log("FUBEN APPLY DEAL " + room.roomId + " " + (agree ? "agree" : "reject") + " " + (targetId || "*") + " n=" + n);
+  },
+  // 796 大秘境房 切换加入方式（IntStrMsg{strValue roomId, intValue 0 自由加入/1 申请加入} → IntStrMsg{strValue, intValue}）。
+  // 客户端 onToggleEvent 用回包 intValue 写 roomData.join，所以必须回显。
+  796: (d, ctx, uuid) => {
+    const room = getRoom(String(d?.strValue ?? ctx.roomId ?? ''));
+    if (!room) return ctx.send(796, { strValue: '', intValue: 0 }, -1, uuid);
+    const v = Number(d?.intValue ?? 0) === 1 ? 1 : 0;
+    room.join = v;
+    room.autoAgree = v === 1 ? 0 : 1;
+    ctx.send(796, { strValue: room.roomId, intValue: room.join }, 0, uuid);
+    broadcastRoom(room, ctx);
+    ctx.log("FUBEN JOIN MODE " + room.roomId + " join=" + room.join);
+  },
+  // 327 / 1072 伙伴列表（无 req → Partners）：普通房与木桩房各用一号，载荷完全一样。
+  // 1072 是木桩（XunlianDlg 打开的木桩房间），客户端 FubenRoomDlg.refresh 里按 roomData.mapId 选号。
+  327: (d, ctx, uuid) => {
+    ctx.send(327, partnersPayload(), 0, uuid);
+    ctx.log("FUBEN PARTNERS 327 " + (ctx.player?.name ?? '?') + " n=" + partnerCatalog().length);
+  },
+  1072: (d, ctx, uuid) => {
+    ctx.send(1072, partnersPayload(), 0, uuid);
+    ctx.log("FUBEN PARTNERS 1072 " + (ctx.player?.name ?? '?') + " n=" + partnerCatalog().length);
+  },
+  // 200 伙伴技能预设（IntMsg{it scene} → SkillYuSheList）：id = 伙伴 playerId，客户端按 id 反查列表项。
+  200: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(200, { skillSetInfo: [] }, -1, uuid);
+    const scene = Number(d?.it ?? 1);
+    const room = getRoom(String(ctx.roomId ?? ''));
+    const ids = room && room.robots.length ? room.robots.map((g) => g.gid) : partnerCatalog().map((r) => r.gid);
+    ctx.send(200, skillYuShePayload(p.id, ids, scene || 1), 0, uuid);
+    ctx.log("FUBEN SKILL PRESET " + p.name + " scene=" + scene + " n=" + ids.length);
+  },
+  // 328 伙伴入队（IntStrMsg{strValue 伙伴id, intValue 方案序号}）：回调 0 后客户端 onJoinedSucc 刷房态。
+  328: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const room = getRoom(String(ctx.roomId ?? ''));
+    const gid = String(d?.strValue ?? '');
+    const prog = Number(d?.intValue ?? 0);
+    if (!p || !room || !gid) return ackCode(ctx, 328, -1, uuid);
+    if (!addRobotToRoom(room, gid)) {
+      ctx.log("FUBEN HUOBAN JOIN MISS " + room.roomId + " " + gid);
+      return ackCode(ctx, 328, -1, uuid);
+    }
+    if (prog) setProgramIndex(p.id, gid, prog);
+    ackCode(ctx, 328, 0, uuid);
+    broadcastRoom(room, ctx);
+    ctx.log("FUBEN HUOBAN JOIN " + room.roomId + " " + gid + " prog=" + prog + " (" + room.members.length + "+" + room.robots.length + "/" + room.playersNum + ")");
+  },
+  // 329 伙伴离队（IdMsg{str 伙伴id}）：FubenRoomDlg 移除按钮。
+  329: (d, ctx, uuid) => {
+    const room = getRoom(String(ctx.roomId ?? ''));
+    const gid = String(d?.str ?? '');
+    if (!room || !gid) return ackCode(ctx, 329, -1, uuid);
+    const ok = removeRobotFromRoom(room, gid);
+    ackCode(ctx, 329, ok ? 0 : -1, uuid);
+    if (ok) broadcastRoom(room, ctx);
+    ctx.log("FUBEN HUOBAN LEAVE " + room.roomId + " " + gid + " ok=" + ok);
+  },
+  // 334 / 1081 切换伙伴技能方案（IntStrMsg{strValue 伙伴id, intValue 方案}）：普通房 / 木桩各一号。
+  334: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const gid = String(d?.strValue ?? '');
+    if (!p || !gid) return ackCode(ctx, 334, -1, uuid);
+    const idx = setProgramIndex(p.id, gid, Number(d?.intValue ?? 1));
+    ackCode(ctx, 334, 0, uuid);
+    ctx.log("FUBEN SKILL SWITCH 334 " + p.name + " " + gid + " -> " + idx);
+  },
+  1081: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const gid = String(d?.strValue ?? '');
+    if (!p || !gid) return ackCode(ctx, 1081, -1, uuid);
+    const idx = setProgramIndex(p.id, gid, Number(d?.intValue ?? 1));
+    ackCode(ctx, 1081, 0, uuid);
+    ctx.log("FUBEN SKILL SWITCH 1081 " + p.name + " " + gid + " -> " + idx);
+  },
+  // 341 组队入口开关（IdMsg{str mapId} → Int2Msg{it1}）：it1 = 该图我房当前人数。
+  // 客户端 FubenCreateRoom2Dlg 里 btnNotChoose.active = it1 < 5，且 label 显示「还需 5-it1 人」；
+  // 单机满不了 5 人，回 5 会让「去组队」按钮常亮提示缺人 → 这里按真实人数回。
+  341: (d, ctx, uuid) => {
+    const mapId = String(d?.str ?? '');
+    const room = allRooms().find((r) => r.leaderId === String(ctx.player?.id ?? '') && (!mapId || r.mapId === mapId));
+    const it1 = room ? room.members.length + room.robots.length : 0;
+    ctx.send(341, { it1, it2: 0 }, 0, uuid);
+    ctx.log("FUBEN TEAM MODE 341 map=" + (mapId || '*') + " players=" + it1);
+  },
+  // 1071 木桩队伍（IntMsg{it 5} → MzTeam）：木桩没有独立房态，这条 MzTeam 就是客户端眼里的「房间」。
+  1071: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(1071, { playerInfo: [], leaderId: '', time: '0', mzId: '' }, -1, uuid);
+    const body = mzTeamPayload(p);
+    ctx.send(1071, body, 0, uuid);
+    ctx.log("FUBEN MUZHUANG TEAM " + p.name + " n=" + body.playerInfo.length + " mzId=" + (body.mzId || '-') + " it=" + Number(d?.it ?? 0));
+  },
+  // 1073 木桩加伙伴（Int2StrMsg{strValue 伙伴id, intValue2 方案} → MzTeam）：入队成功后回最新队伍。
+  1073: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const gid = String(d?.strValue ?? '');
+    if (!p || !gid) return ctx.send(1073, { playerInfo: [], leaderId: '', time: '0', mzId: '' }, -1, uuid);
+    const ok = mzAdd(p, gid);
+    if (ok && Number(d?.intValue2 ?? 0)) setProgramIndex(p.id, gid, Number(d.intValue2));
+    ctx.send(1073, mzTeamPayload(p), ok ? 0 : -1, uuid);
+    ctx.log("FUBEN MUZHUANG JOIN " + p.name + " " + gid + " ok=" + ok);
+  },
+  // 1074 木桩移除伙伴（IntStrMsg{strValue 伙伴id} → MzTeam）。
+  1074: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const gid = String(d?.strValue ?? '');
+    if (!p || !gid) return ctx.send(1074, { playerInfo: [], leaderId: '', time: '0', mzId: '' }, -1, uuid);
+    const ok = mzRemove(p, gid);
+    ctx.send(1074, mzTeamPayload(p), ok ? 0 : -1, uuid);
+    ctx.log("FUBEN MUZHUANG LEAVE " + p.name + " " + gid + " ok=" + ok);
+  },
+  // 1075 木桩开打（IdMsg{str mapId}）：置 startedAt 后推 S2C_1075（客户端 0==code 关界面进战斗）。
+  1075: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1075, -1, uuid);
+    const mapId = String(d?.str ?? 'fxlc1001');
+    mzStart(p, mapId);
+    ackCode(ctx, 1075, 0, uuid);
+    // S2C_1075 是 IdMsg（客户端只读 code，回包即关界面进战斗），正文按 IdMsg 结构给 str
+    for (const c of ctxsOfPlayer(p.id)) c.push(1075, { str: mapId }, 0, 0);
+    ctx.log("FUBEN MUZHUANG START " + p.name + " map=" + mapId);
   },
   // ---- 公会战（第 80 轮，HOT 表 GuildWar 家族 1101–1122；契约见 docs/guild-war-hot.md）----
   // 三处客户端硬约束：①1101.guildRank 必须是 GongHuiZhanData 的行号（GuildBattleItem.setData
@@ -4161,7 +4483,8 @@ function pushApplyList(room: RoomState): void {
  * 每个连接拿到的载荷是「按自己算的」——myApplyStatus 只有申请者本人是 1。 */
 function broadcastRoom(room: RoomState, trigger: Ctx): void {
   const peers = roomPeers(liveCtxs, room.roomId, [trigger]);
-  const msgId = roomPushId();
+  // 房态推送号：大秘境/普通副本房（782 建的）写死 303，其余按协议表选（HOT 703 / OLD 303）
+  const msgId = room.pushId ?? roomPushId();
   for (const c of peers) c.push(msgId, roomPayload(room, String(c.player?.id ?? '')), 0, 0);
   trigger.log(`ROOM SYNC ${room.roomId} -> ${peers.length} peer(s) via S2C_${msgId}`);
 }
