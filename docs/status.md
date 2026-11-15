@@ -98,7 +98,7 @@ sleep 28 && $ADB shell input tap 450 1420   # 进入游戏
 
 ## 覆盖度（2026-11-14 最后一轮快照）
 
-> ⚠️ 以下 3 条是 **71/72-handler 时代历史快照**（「未实现 9 条全部空包跳过」）。M2（2026-11-15）复核：9 条 repeated + `321` 全有专属 handler，当前 `handlers=145 / S2C 118/303`；原文保留不删改，见 `docs/config-fit-m2.md` 第 6 节。
+> ⚠️ 以下 3 条是 **71/72-handler 时代历史快照**（「未实现 9 条全部空包跳过」）。M2（2026-11-15）复核：9 条 repeated + `321` 全有专属 handler，当时 `handlers=145 / S2C 118/303`；**M3（2026-11-15）再补 16/19/21/27 后当前 `handlers=146 / S2C 122/303`**（见文末第 62 轮）。原文保留不删改，见 `docs/config-fit-m2.md` 第 6 节、`docs/multiplayer-m3.md`。
 
 - handler **72** 条；客户端实测发过 **76** 条，已实现 **67**、未实现 **9**（清单见 `docs/p2-backlog.md`）。
 - 未实现的 9 条全部是「响应只有 repeated 字段」的消息：空列表编码 0 字节会被客户端当 `null`，假数据又会让 UI 渲染空行，所以保持「通用兜底 → 空包跳过」，不计入已实现。
@@ -122,7 +122,7 @@ S2C 未下发（198 / 303）
 14 15 16 19 21 24 25 26 27 28 31 32 33 34 36 37 39 40 42 44 56 57 58 61 62 64 65 85 86 101 112 113 114 115 116 117 153 156 181 183 …
 ```
 
-> 注：以上是**第 51 轮历史快照**（当时未下发 198/303）；当前口径见文末「第 4 项续二」——S2C 已下发 118/303、未下发 185/303。
+> 注：以上是**第 51 轮历史快照**（当时未下发 198/303）；M2 口径见文末「第 4 项续二」——S2C 已下发 118/303、未下发 185/303；**M3（第 62 轮）当前 S2C 已下发 122/303、未下发 181/303**（净增 16/19/21/27）。
 
 这是 P2「237 条消息全实现」目前最大的缺口——不是「客户端发了我没接」（那部分已 0），而是「原服务端会主动推、我还没推」。
 
@@ -195,3 +195,12 @@ S2C 未下发（198 / 303）
 - 用户已授权开工 M1–M4；新增 `tools/build-hotpatch.py` 七步流水线 + `tools/hotpatch-patches.json` 最小补丁集（引导补丁 6 重写 + 双通道标记）+ `docs/hotpatch-build-m1.md` 交付清单。
 - 产物 `index.js` 9827756 B / `6ade…` → 9828062 B / `8c2fca73ec0d594e341da5944998a3de`；manifest 仅 index.js 条目 md5/size 两处变化。两连跑幂等、18 项字节级验证、6/6 负向防呆、`GUIDE_SEMANTICS_OK` 全绿；零设备操作。
 - 旧 `GUIDE_ANCHOR` 在热更包命中 0 次，按新代码 `showGuideView(e,t=!0,i=null){const s=…` 重写；M1 产物未经真机加载验证，留待里程碑门禁。复跑：`python3 tools/build-hotpatch.py --check-only`。
+
+## 第 62 轮：M3 多人 AOI 视野广播与状态隔离（✅ 已交付，2026-11-15）
+
+- 新增 `server/src/multiplayer.ts`（在线表 `byMap` 分场景 / AOI 扇出 / `kickSameRole` 防同角色双连接共享存档引用）；`server/src/index.ts` 6 处挂接（进角色 / 切场景 / 移动 / 离场）+ `C2S_27` 名册 handler。
+- 客户端消费者级复核更正契约笔误：`S2C_27` 无 `netFun` 注册，真实移除语义是 `S2C_21 removeThings`；本轮按 `21` 实现移除、`27` 作名册保留（客户端无消费者，如实标注）。`16` 的 `createByEyeUser` 在 1423 模块热更版已用可选链兜底空装备槽。
+- `tools/seed-multiplayer.py` 幂等预置 `test2` / `pm3test2`；`tools/probe-multi.mjs` 双 ws 连接 7/7 `PASS multi`（16 互见 / 19 扇出 / 21 移除 / 27 名册 / 状态隔离）；`captures/traffic-multi-m3.jsonl` 7 帧 `EVIDENCE_OK`。
+- 回归 **40/0**（`docs/p2-regress.md`）；`node tools/coverage.mjs` → `handlers=146 / seen=114 / seenTodo=0 / S2C 已下发 122/303`（未下发 181/303），不回退；`node --check` × 3 / `py_compile` / `bash -n` 全 OK。
+- 硬限制 #7 部分销账：`16/19/21` 的 AOI 视野广播骨架已实现并经多并发探针验证；**组队/公会/交易/PvP 仍为单机内存模拟，未接 `liveCtxs` 实时同步**；`27` 无客户端消费者、`181/183` 仍不实现（如实标注）。
+- 全程零设备写入；**本联机里程碑已 100% 通过全部自动化探针**，抵达唯一暂停门禁：须真机 `--keep` 部署供用户人工双开验收。精简《人工验收清单》见 `docs/multiplayer-m3.md` 第 8 节，自动 `goal_round` / pending 非授权、待用户显式批准。

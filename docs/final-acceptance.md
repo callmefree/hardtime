@@ -6,7 +6,7 @@
 
 ## 总目标（正式锁定 · 2026-11-15）
 
-> 本节是本项目**终极目标与验收分工的权威口径**，取代此前以「P0/P1/P2 里程碑」为终点的旧范围。上方「结论先行」及 P0/P1/P2 各节是**已达成基线的历史快照**，不等于新总目标已完成。阶段路线见 `docs/next-phase-plan.md`（M1–M4，用户已确认开工 m02589；M1 ✅ 84fd1a8 / M2 ✅ 已交付）。
+> 本节是本项目**终极目标与验收分工的权威口径**，取代此前以「P0/P1/P2 里程碑」为终点的旧范围。上方「结论先行」及 P0/P1/P2 各节是**已达成基线的历史快照**，不等于新总目标已完成。阶段路线见 `docs/next-phase-plan.md`（M1–M4，用户已确认开工 m02589；M1 ✅ 84fd1a8 / M2 ✅ 738c504 / M3 ✅ 已交付，见 `docs/multiplayer-m3.md`）。
 
 **核心目标：前后端完整复现（含多人联机）**，覆盖范围：
 
@@ -63,7 +63,7 @@
 4. **商城购买走离线替代**：`boughtFund()` 按等级视为已购买（真实流程需平台支付）。
 5. **队伍/公会/好友/拍卖行等社交系统未做**（协议已知，属 backlog 的 1–4 优先级）。
 6. **强化属性只在服务端结算生效**，客户端面板数值来自本地配置，两边不保证一致。
-7. **多人世界与技能/天赋若干 S2C 未实现**：`16/19/21/27`（周围玩家/移除/位置纠正）、`181 SkillMsg`、`183 TalentMsg` 经客户端三机制消费者核对后判定不实现（`27/181` 三机制全无消费者、`183` 空回调、`16` 的 `createByEyeUser` 无条件索引主/副手装备槽有崩溃风险、`16/19/21` 单机空集合等同没发）。先后补了天赋三件套 `190/191/192`、`58/189` 与 `62/402/498/500/642/748`（专属 handler 原样回显，修通用兜底 `{str:''}` 崩溃；第 57 轮三机制消费者测绘见 `docs/hot-s2c-consumers.md`），进度 `S2C 已下发 118/303`（见 `docs/p2-progress.md`）；**多人世界（其他玩家实体）仍未做**。
+7. **多人世界与技能/天赋若干 S2C**：`16/19/21/27`（周围玩家/移除/位置纠正）、`181 SkillMsg`、`183 TalentMsg` 曾按硬限制判定不实现。**M3（2026-11-15，第 62 轮）已部分销账**：`16/19/21` 的 AOI 视野广播骨架（其他玩家互见 / 位置扇出 / 离场移除）已在 `server/src/multiplayer.ts` 实现并经 `tools/probe-multi.mjs` 7/7 多并发探针验证；`27` 名册已下发但客户端 `S2C_27` 无消费者（如实标注）；`181/183` 仍不实现。先后补了天赋三件套 `190/191/192`、`58/189` 与 `62/402/498/500/642/748`（专属 handler 原样回显，修通用兜底 `{str:''}` 崩溃；第 57 轮三机制消费者测绘见 `docs/hot-s2c-consumers.md`）。**仍未做**：组队/公会/交易/PvP 是单机内存模拟，未接 `liveCtxs` 做实时多连接同步，真实多端同屏体验须用户人工双开验收（唯一暂停门禁）。进度 `S2C 已下发 122/303`（见 `docs/p2-progress.md`、`docs/multiplayer-m3.md`）。
 
 ## 第 3 项：热更补丁路线（✅ 真机 PASS · 已回滚，2026-11-15）
 
@@ -87,7 +87,9 @@
 | `docs/hot-s2c-consumers.md` | 热更客户端 S2C 三机制消费者测绘与第 4 项补发清单 |
 | `docs/hotpatch-verify-result.md` | 第 3 项热更补丁真机 PASS 结论 / 双通道 logcat 取证 / 回滚确认 |
 | `docs/evidence/hotpatch-20261114/` | 第 3 项真机取证字节级归档（logcat / 运行日志 / patch / backup，含 MANIFEST.md） |
-| `docs/next-phase-plan.md` | M1–M4 执行方案（用户已确认开工 m02589；M1 ✅ 84fd1a8、M2 ✅ 已交付） |
+| `docs/next-phase-plan.md` | M1–M4 执行方案（用户已确认开工 m02589；M1 ✅ 84fd1a8、M2 ✅ 738c504、M3 ✅ 已交付） |
+| `docs/multiplayer-m3.md` | M3 多人 AOI 视野广播 / 状态隔离 / 7/7 多并发探针 / 《人工验收清单》 |
+| `server/src/multiplayer.ts` / `tools/probe-multi.mjs` / `tools/seed-multiplayer.py` | M3 在线表与 AOI 扇出 / 双连接探针 / test2 预置 |
 | `docs/config-fit-m2.md` | M2 配置表拟合重建依据 / 519 官方表 / 5 json / 单人闭环 11-11 / 硬限制 #2 收窄 |
 | `tools/probe-s2c-addevent.mjs` / `captures/traffic-s2c-addevent-19100.jsonl` | 6 个 addEvent 回显探针与 6 帧真实值取证 |
 
@@ -110,3 +112,12 @@
 - 回归 `TALENT_STRICT=1 bash tools/regress.sh` → **39 passed, 0 failed**（38 + 新增探针）；`node tools/coverage.mjs` → `handlers=145 / S2C 118/303 / seen=114 / seenTodo=0`，不回退。
 - 硬限制 #2 已收窄（见上「未达成项」第 2 条 + `docs/config-fit-m2.md` 第 2/8 节）：掉落池概率 / 刷怪坐标 / 玩家经验曲线仍私有、保留自拟；拟合值不宣称与官方数值一致。M2 契约里「单开 ADB 完整单人循环 + logcat 无 `[PAT]dispatch`」留待真机 `--keep` 门禁补验，本轮不伪称已做。
 - 下一步 M3 多人 AOI 与社交/PvP 联机（多并发虚拟客户端探针 `tools/probe-multi.mjs`）。
+
+## 第 62 轮：M3 多人 AOI 视野广播与状态隔离（✅ 已交付，2026-11-15）
+
+- `server/src/multiplayer.ts` + `server/src/index.ts` 6 处挂接 + `C2S_27` 名册 handler；进角色/切场景推 `16`、移动扇出 `19`、离场推 `21`；`kickSameRole` 防同角色双连接共享存档引用。
+- 契约笔误更正：客户端 `S2C_27` 无 `netFun` 注册，真实移除语义是 `S2C_21 removeThings`；按客户端真实消费实现 `21`、`27` 作名册保留（无消费者，如实标注）。
+- `tools/seed-multiplayer.py`（幂等预置 test2/pm3test2）+ `tools/probe-multi.mjs`（7/7 `PASS multi`：16 互见 / 19 扇出 / 21 移除 / 27 名册 / 状态隔离）+ `captures/traffic-multi-m3.jsonl`（7 帧 `EVIDENCE_OK`）。
+- 回归 **40/0**、coverage `handlers=146 / 122/303 / seen=114 / seenTodo=0` 不回退；`node --check` × 3 / `py_compile` / `bash -n` 全 OK；全程零设备写入。
+- **抵达唯一暂停门禁**：本联机里程碑全部自动化探针绿灯，须真机 `--keep` 部署供用户人工双开验收。精简《人工验收清单》（test1/test2 账号与触发步骤）见 `docs/multiplayer-m3.md` 第 8 节；写设备私有目录 + 冷启动须先备份 + 显式人工授权，自动 `goal_round` 与 pending 均非授权。
+- 授权并验收后继续 M4：切热更 727/1064 + 长尾 S2C 清零 + `update_res` 前端交互修复。

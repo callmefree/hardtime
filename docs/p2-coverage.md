@@ -3,7 +3,7 @@
 > 由 `node tools/coverage.mjs` 生成（扫 handler 表 / `captures/traffic-*.jsonl` / `proto/msgmap.json`）。
 
 - `proto/msgmap.json` 里带请求体的 C2S 编号：**226** 条（另有 38 条无请求体的 C2S，客户端直接发空包）
-- 服务端已写 handler：**145** 条
+- 服务端已写 handler：**146** 条
 - 客户端实测发过：**114** 条，其中已实现 114 条、未实现 0 条
 
 ## 已实现（按实测次数排序）
@@ -127,6 +127,7 @@
 
 ### 已实现但客户端本次没发过
 
+- 27 `IdMsg` → `PlayersRes`
 - 38 `IdMsg` → `—`
 - 58 `IntMsg` → `IntMsg`
 - 62 `Id2Msg` → `Id2Msg`
@@ -166,4 +167,4 @@
 
 ## 完全没实现也没见过的
 
-共 119 条，见 `proto/msgmap.json` 的 `req` 键。
+共 118 条，见 `proto/msgmap.json` 的 `req` 键。

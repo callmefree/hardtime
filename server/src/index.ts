@@ -28,6 +28,7 @@ import { getItem, healOf, buffHealOf } from './items.ts';
 import { costOf, STREN_PARTS, strenBonus } from './strengthen.ts';
 import { getMount, loadMaJiuLv } from './mounts.ts';
 import { loadAuctionSeeds, listingInfo, type Listing } from './auction.ts';
+import { mpJoin, mpLeave, mpMove, mpRoster } from './multiplayer.ts';
 
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
@@ -1996,11 +1997,20 @@ const handlers: Record<number, Handler> = {
     const pts = (d?.points ?? []) as any[];
     const last = pts[pts.length - 1];
     if (last && typeof last.x === 'number') { ctx.px = last.x; ctx.py = last.y; }
+    mpMove(ctx);
   },
   14: (d, ctx) => {
     const pts = (d?.points ?? []) as any[];
     const last = pts[pts.length - 1];
     if (last && typeof last.x === 'number') { ctx.px = last.x; ctx.py = last.y; }
+    mpMove(ctx);
+  },
+
+  // C2S_27 IdMsg -> S2C_27 PlayersRes：同场景在线玩家名册（M3 AOI 视野）
+  27: (_d, ctx, uuid) => {
+    const r = mpRoster(ctx);
+    if (!r.length) return ctx.ack(27, uuid);
+    ctx.send(27, { players: r }, 0, uuid);
   },
 
   // C2S_190/191/192：天赋三件套，请求与响应同号（IntMsg / IdMsg / IntMsg）。
@@ -2723,6 +2733,7 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
   ctx.py = py;
   ctx.monsters.clear();
   ctx.send(201, { mapId, x: px, y: py }, 0, uuid);
+  mpJoin(ctx);
   ctx.log(`ENTER MAP ${mapId} ${def.name} res=${def.resId} at ${px},${py}`);
   setTimeout(() => spawnForMap(ctx), 1600);
 }
@@ -2830,6 +2841,7 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
     }, 0, 0);
     ctx.bagsAnswered.clear();
     pushExtend(ctx);
+    mpJoin(ctx);
 }
 
 /** 复活：回满血蓝 + net_dead=0。客户端 ReliveBianQiangDlg 靠 S2C_22 回调关面板，
@@ -2959,7 +2971,7 @@ wss.on('connection', (ws, req) => {
   ctx.log('CONNECT', req.url, req.socket.remoteAddress);
 
   liveCtxs.add(ctx);
-  ws.on('close', () => { liveCtxs.delete(ctx); });
+  ws.on('close', () => { liveCtxs.delete(ctx); mpLeave(ctx); });
 
   ws.on('message', (raw) => {
     const buf = Buffer.from(raw as Buffer);
