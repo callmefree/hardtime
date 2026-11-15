@@ -488,3 +488,37 @@ S2C 未下发（198 / 303）
 - **踩坑与修掉的真 bug（两处服务端 + 五处探针）**：①`difday` 首版写成 `rows.length - (day-1)` 恒得 7，改成 `rows.length - day`（客户端全文不读 difday，但语义应是「还剩几天」）；②`fateReset` 首版置 `p.fate = {}`，探针断言 `!p.fate` 假红 → 改 `delete p.fate`；③**protobufjs `{defaults:false}` 下空 repeated 字段不落键**（`mibaoZixuanId`/`boxOpenIndex`/`boxOpenItemId`/`list`/`awards`/`robotTask` 为空时是 undefined），探针 6 处断言假红甚至 `TypeError: Cannot read properties of undefined (reading 'length')` at `tools/check-fate.mjs:457` → 一律写 `(x ?? [])`；④1536「成功」断言原读 `raw(A,1536).code`，但成功路径本就不 ack → 改成「有推 1536 且无失败帧」；⑤配置表行数断言按 `wc -l` 少算 2 行表头（exchange 21→22、gift1 5→6、gift2 8→9）。
 - **诚实边界**：棋盘只推进位置与踩格次数，**不发格子奖励**（FateChessboardData.awards 不结算），惊喜格只加步数；任务条件（每日通关/战力/累计充值）**不真实校验**——只有任务 1「每日签到」跟着签到置为可领，其余按阈值 0 判可领、充值类恒未达成；礼包付费档只置已购、不扣钱不发奖（付费走客户端充值回调）；秘宝开箱按已选自选 `sel[(idx-1)%4]` 发一件，不按权重抽、不跨轮次累积；活动结束时间是进程内 `now+14 天`，重启重新计时；存档是**单档**的（同账号多连接共享同一份 `PlayerRecord.fate`）；真机双开验收仍是唯一暂停门禁。
 - 复现：`node tools/check-fate.mjs --unit`、`PORT=9100 PROTO_DIR=hot WORLD_FILE=server/data/world.json node --experimental-strip-types server/src/index.ts` 后 `PORT=9100 WORLD_FILE=server/data/world.json node tools/check-fate.mjs`、`node tools/coverage-hot.mjs --md docs/proto-coverage-hot.md`、`node tools/check-coverage-hot.mjs`、默认表 9100 下 `TALENT_STRICT=1 bash tools/regress.sh`、`HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh`。
+
+## 第 88 轮：团本活动 TuanBen 十四号落地（1201–1216）
+
+- **背景**（goal_round 15/50）：缺口榜里 TB 家族（TBActivityManager / TBSignView / TBJiaKeView / TBJieJingView / TBLiBaoView / TBMingLuoView）命中 14 个 C2S 号，是当前最大的一块**同主题聚合**；且它决定「团本」这条线能不能真正开起来（1216 是客户端的活动总开关）。
+- **缺口**：开工时 C2S 320/1007（gap 687）、S2C 193/846（gap 653）。TB 家族 1201/1202/1203/1205/1206/1207/1208/1209/1210/1211/1212/1213/1215/1216 全部未实现（1204/1214/1217 已有 handler）。
+- **交付**：
+  - 新 `server/src/tuanben.ts`（550 行）：配置表读取（TbConstData / TbSignData / TbSignRewardData / TbJuanxianData / TbTaskData / TbRankData / TbMoneyGiftData / TbRechargeGiftData / FubenConfig）、7 天滚动活动窗口、`TbState` 存档（签到 / 捐献值 / 战令已领 / 任务 / 礼包 / 排行状态）、16 个载荷与动作函数。
+  - `server/src/index.ts`：14 个 handler（1201 签到面板、1202/1203 两个领取、1205 捐献、1206 面板、1207 任务、1208 战令、1209/1215 排行、1210 排行领奖、1211/1212/1213 礼包、1216 开放状态），1205 成功后补推 1206、1208 成功只 ack 靠 1206 推送刷新。
+  - `server/src/store.ts`：`PlayerRecord.tuanben` 存档位。
+  - 新 `tools/check-tuanben.mjs`（515 行）：`--unit` 97 断言 + e2e 70 断言（A=test1 / B=test2 / C 只连不登录，两遍幂等）。
+  - 新 `docs/tuanben-hot.md`（80 行）：14 号消息表 + 6 条载荷不变量 + 客户端调用点 + 诚实边界。
+  - 门禁：`tools/check-coverage-hot.mjs` BASELINE 320/193 → **334/204**；`tools/acceptance.sh` 41 → **43 项**。
+- **验证（全绿）**：
+  - `node tools/check-tuanben.mjs --unit` → **97/97 PASS**。
+  - 隔离服 9109（`PORT=9109 PROTO_DIR=hot WORLD_FILE=/workspace/.tmp/tb88/world.json`）→ **70/70**，连跑第二遍仍 **70/70**（成功分支与「已领过」分支都覆盖）。
+  - `node tools/check-coverage-hot.mjs` → `COVERAGE c2s=334/1007 gap=673 s2c=204/846 gap=642 handlers=349 sends=271`、`VERDICT=COVERAGE_GATE_GREEN`、`DEAD_SENDS=0`。
+  - `node tools/check-proto-compat-full.mjs` → `VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0`、`READ_KEY_MISSING_HOT=0`。
+  - 默认表 9100：`TALENT_STRICT=1 bash tools/regress.sh` → `regress: 40 passed, 0 failed`。
+  - 9100 HOT + 19100 OLD：`bash tools/acceptance.sh` → `pass=43 fail=0 / ACCEPTANCE_ALL_GREEN`。
+- **决定性数字**：C2S 320 → **334**（33.2%）、缺口 687 → **673**；S2C 193 → **204**（19.2%）、缺口 653 → **642**；handler 335 → **349**；下发号 258 → **271**；acceptance 41 → **43 项**。
+- **客户端语义定案**：
+  - `QDInfo.awards[].qdIndex` 是 `TbSignData.day`（不是 id）；`leiJiAwards[].id` 是 `TbSignRewardData.id`。
+  - `JuanXianPanel.infos[].status` 用 `RewardState`（0/1/2），**不是** `TBSignState`；战令档位状态由客户端的 `level/jinduValue/conditionPara` 自己算。
+  - `endTime` 一律绝对秒；`TbCopyMapStatus` 的 `huodongTime/leftTime/tbcLeftTime/zhanqianTime` 是字符串秒。
+  - `TbCopyMapStatus.status[].strValue` 必须是 `FubenConfig.mapId`，且 `huodongTime` 必须晚于当前时间，否则客户端不自动 `initActivityMsg()`。
+  - 1202/1203 的 `strs` 必须回「签到表 id」，客户端拿它查配置拼奖励面板，回错 id 面板就是空的。
+  - 1205 回调只读 `it1`（新等级），进度靠服务端补推 1206，所以 1205 必须同时推面板。
+- **踩坑与修掉的真 bug**：
+  - ① `tbLevelOf` 初版把「已满足档的最大 conditionPara」当顶级条件，捐献值一超过当前最高已满足档就跳到 `maxLevel+1`（250 点直接算出 30 级）。改成「只有顶级档本身满足后才按 `juanXianValue` 越界加级」。
+  - ② `tbCopyMaps` 一开始按错列索引统计出「35 张团本图」，实际 `isTuanBenSy == 1` 的只有 **18 张**（T_f1002 那批 col31 是别的字段）。探针与文档统一按 18 断言。
+  - ③ 单测「1207 签到任务可领」首跑假红：`pd` 没有先签到，`F_TbSign` 进度恒 0。补 `F.tbSignClaim(pd, todayRow.id)` 前置。
+  - ④ 探针 193 行多写一个右括号（`'server/data/world.json')`）→ `node --check` 直接报错，属生成期笔误。
+- **诚实边界**：活动周期是固定锚点滚动的 7 天窗口（无真实开服日历）；任务进度只实现 `F_TbSign` 与 `F_CostItem`，其余条件恒 0；排行榜是确定性合成榜（自己固定第 7 名 + 9 个假玩家，`playerInfo` 复用自己）；1216 的跨服阶段字段是常量；捐献只认 `juanXianCost` 里两种道具；团本图只做开放状态，副本内波次/掉落归 `docs/copy-scene-hot.md` 那条线。
+- 复现：`node tools/check-tuanben.mjs --unit` → 97/97；`PORT=9109 PROTO_DIR=hot PROTO_DROP_AUDIT=1 WORLD_FILE=/workspace/.tmp/tb88/world.json node --experimental-strip-types server/src/index.ts` 后 `PORT=9109 node tools/check-tuanben.mjs` → 70/70；`TALENT_STRICT=1 bash tools/regress.sh` → 40/0；`bash tools/acceptance.sh` → 43/43。

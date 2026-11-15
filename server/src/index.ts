@@ -90,6 +90,10 @@ import {
   fateMibaoReset, fateQipanDice, fateQipanMove, fateQipanPayload, fateQipanSurprise, fateShopBuy,
   fateShopPayload, fateSigninClaim, fateSigninPayload, fateTaskClaim, fateTaskPayload, fateTaskPush,
 } from './fate.ts';
+import {
+  tbCostItems, tbDonate, tbGiftClaim, tbGiftPayload, tbOpenPayload, tbPanelPayload, tbRankClaim,
+  tbRankPayload, tbSignAwardClaim, tbSignClaim, tbSignPayload, tbTaskClaim, tbZhanlingClaim,
+} from './tuanben.ts';
 
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
@@ -2453,6 +2457,158 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.send(1538, { str: r.itemId }, 0, uuid);
     ctx.log("FATE MIBAO OPEN " + p.name + " box=" + Number(d?.it2 ?? 0) + " item=" + r.itemId);
+  },
+  // ---- 团本活动 TuanBen（第 88 轮：TBActivity 家族 1201–1216，服务端语义见 server/src/tuanben.ts）----
+  // 1201 签到面板 QDInfo：awards[].qdIndex 是 TbSignData.day，leiJiAwards[].id 是 TbSignRewardData.id。
+  1201: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    ctx.send(1201, tbSignPayload(p), 0, uuid);
+    ctx.log("TB SIGN PANEL " + (p?.name ?? "-"));
+  },
+  // 1202 领每日签到：{strValue:TbSignData.id, intValue:1 普通 / 2 补签} -> IdsMsg{strs}
+  // 客户端拿 strs 的每个 id 回查 TbSignData.item 拼奖励面板，回包后自己重发 1201。
+  1202: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = tbSignClaim(p, String(d?.strValue ?? ''));
+    if (!p || !r.ok) {
+      ctx.send(1202, { strs: [] }, -1, uuid);
+      ctx.log("TB SIGN CLAIM REJECT " + (p?.name ?? "-") + " id=" + String(d?.strValue ?? ''));
+      return;
+    }
+    if (r.grants.length) grantSignItems(ctx, p, { items: r.grants });
+    world.save();
+    ctx.send(1202, { strs: r.strs }, 0, uuid);
+    ctx.log("TB SIGN CLAIM " + p.name + " id=" + r.id);
+  },
+  // 1203 领累计签到：{str:TbSignRewardData.id} -> IdsMsg{strs}（同样回 id，客户端查 TbSignRewardData.item）
+  1203: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = tbSignAwardClaim(p, String(d?.str ?? ''));
+    if (!p || !r.ok) {
+      ctx.send(1203, { strs: [] }, -1, uuid);
+      ctx.log("TB SIGN AWARD REJECT " + (p?.name ?? "-") + " id=" + String(d?.str ?? ''));
+      return;
+    }
+    if (r.grants.length) grantSignItems(ctx, p, { items: r.grants });
+    world.save();
+    ctx.send(1203, { strs: r.strs }, 0, uuid);
+    ctx.log("TB SIGN AWARD " + p.name + " id=" + r.id);
+  },
+  // 1205 捐献：{strValue:道具 id, intValue:客户端持有的总数} -> Int2Msg{it1:新等级, it2:捐献值}
+  // 客户端只读 it1 播升级动画，进度条用本地值，所以必须同时推 1206 刷新 juanxianMap。
+  1205: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const itemId = String(d?.strValue ?? '');
+    if (!p) { ctx.send(1205, { it1: 1, it2: 0 }, -1, uuid); return; }
+    const want = Math.max(0, Math.floor(Number(d?.intValue ?? 0) || 0));
+    const have = countItem(p, itemId);
+    const n = Math.min(want || have, have);
+    const r = tbDonate(p, itemId, n);
+    if (!r.ok) {
+      ctx.send(1205, { it1: tbPanelPayload(p, 1).level, it2: tbPanelPayload(p, 1).jinduValue }, -1, uuid);
+      ctx.log("TB DONATE REJECT " + p.name + " item=" + itemId + " want=" + want + " have=" + have);
+      return;
+    }
+    if (n > 0 && consumeItems(p, [{ tempId: itemId, count: n }])) pushItemStock(ctx, p, itemId);
+    world.save();
+    ctx.send(1205, { it1: r.it1, it2: r.it2 }, 0, uuid);
+    ctx.push(1206, tbPanelPayload(p, 1), 0, 0);
+    ctx.log("TB DONATE " + p.name + " item=" + itemId + " n=" + n + " jindu=" + r.it2 + " lv=" + r.it1);
+  },
+  // 1206 嘉奖 / 劫境面板：{it:1 嘉奖(Jiake) / 2 劫境(JieJing)} -> JuanXianPanel
+  // infos[].status 用 RewardState（0 未完成 / 1 可领 / 2 已领），不是 TBSignState。
+  1206: (d, ctx, uuid) => {
+    const p = ctx.player;
+    ctx.send(1206, tbPanelPayload(p, d?.it), 0, uuid);
+  },
+  // 1207 领任务奖励：{it1:面板 type, it2:TbTaskData.ID} -> JuanXianPanel（同 1206 载荷）
+  1207: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = tbTaskClaim(p, d?.it1, d?.it2);
+    if (!p || !r.ok) {
+      ctx.send(1207, tbPanelPayload(p, d?.it1), -1, uuid);
+      ctx.log("TB TASK CLAIM REJECT " + (p?.name ?? "-") + " type=" + Number(d?.it1 ?? 0) + " id=" + Number(d?.it2 ?? 0));
+      return;
+    }
+    if (r.grants.length) grantSignItems(ctx, p, { items: r.grants });
+    world.save();
+    ctx.send(1207, tbPanelPayload(p, d?.it1), 0, uuid);
+    ctx.log("TB TASK CLAIM " + p.name + " id=" + r.id);
+  },
+  // 1208 领战令等级奖励：{it:面板 type}，没有响应类型 -> 空 ack + 推 1206 刷新
+  1208: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const type = Number(d?.it ?? 1) === 2 ? 2 : 1;
+    const r = tbZhanlingClaim(p, type);
+    if (!p || !r.ok) {
+      ackCode(ctx, 1208, -1, uuid);
+      ctx.log("TB ZHANLING REJECT " + (p?.name ?? "-") + " type=" + type);
+      return;
+    }
+    if (r.grants.length) grantSignItems(ctx, p, { items: r.grants });
+    world.save();
+    ackCode(ctx, 1208, 0, uuid);
+    ctx.push(1206, tbPanelPayload(p, type), 0, 0);
+    ctx.log("TB ZHANLING CLAIM " + p.name + " type=" + type + " lv=" + r.level);
+  },
+  // 1209 / 1215 排行榜 TuanBenRankResp（同参）。count 是百分比，endTime 是绝对秒。
+  1209: (_d, ctx, uuid) => {
+    ctx.send(1209, tbRankPayload(ctx.player), 0, uuid);
+  },
+  // 1210 领排行奖励（无载荷）-> IntMsg{it:领取后的状态，3 = 已领}，客户端随后自己发 1215。
+  1210: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = tbRankClaim(p);
+    if (!p || !r.ok) {
+      ctx.send(1210, { it: r.it }, -1, uuid);
+      ctx.log("TB RANK CLAIM REJECT " + (p?.name ?? "-") + " it=" + r.it);
+      return;
+    }
+    if (r.grants.length) grantSignItems(ctx, p, { items: r.grants });
+    world.save();
+    ctx.send(1210, { it: r.it }, 0, uuid);
+    ctx.log("TB RANK CLAIM " + p.name);
+  },
+  // 1211 礼包列表：{it:1 充值档 / 2 货币档} -> TuanBenGiftResp{type, gift[{it1:id,it2:状态,it3:已购}], endTime}
+  1211: (d, ctx, uuid) => {
+    ctx.send(1211, tbGiftPayload(ctx.player, d?.it), 0, uuid);
+  },
+  // 1212 领货币免费礼包 {str:id} -> TuanBenGiftResp（回刷新后的列表）
+  1212: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = tbGiftClaim(p, 2, d?.str);
+    if (!p || !r.ok) {
+      ctx.send(1212, tbGiftPayload(p, 2), -1, uuid);
+      ctx.log("TB GIFT MONEY REJECT " + (p?.name ?? "-") + " id=" + String(d?.str ?? ''));
+      return;
+    }
+    if (r.grants.length) grantSignItems(ctx, p, { items: r.grants });
+    world.save();
+    ctx.send(1212, tbGiftPayload(p, 2), 0, uuid);
+    ctx.log("TB GIFT MONEY " + p.name + " id=" + String(d?.str ?? ''));
+  },
+  // 1213 领充值免费礼包 {str:id} -> TuanBenGiftResp（付费档客户端走 sendRechargeById，服务端不碰）
+  1213: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = tbGiftClaim(p, 1, d?.str);
+    if (!p || !r.ok) {
+      ctx.send(1213, tbGiftPayload(p, 1), -1, uuid);
+      ctx.log("TB GIFT RECHARGE REJECT " + (p?.name ?? "-") + " id=" + String(d?.str ?? ''));
+      return;
+    }
+    if (r.grants.length) grantSignItems(ctx, p, { items: r.grants });
+    world.save();
+    ctx.send(1213, tbGiftPayload(p, 1), 0, uuid);
+    ctx.log("TB GIFT RECHARGE " + p.name + " id=" + String(d?.str ?? ''));
+  },
+  // 1215 排行榜刷新（与 1209 完全同参，客户端从 TBMingLuoView 单独发）
+  1215: (_d, ctx, uuid) => {
+    ctx.send(1215, tbRankPayload(ctx.player), 0, uuid);
+  },
+  // 1216 团本开放状态 TbCopyMapStatus：status[].strValue 必须是 FubenConfig.mapId，
+  // 且 huodongTime（字符串秒）必须晚于服务器当前时间 —— 客户端只有活动未结束才会自动 initActivityMsg。
+  1216: (_d, ctx, uuid) => {
+    ctx.send(1216, tbOpenPayload(), 0, uuid);
   },
   // ---- 收尾：最后几条「客户端会发」的消息 ----
   // 401 稀有 Boss 面板 BossPanelResp{list:Int3StrMsg{intValue=状态(0 存活),intValue2=刷新秒,intValue3=次数,strValue=点位 id}}

@@ -79,6 +79,12 @@ export interface PlayerRecord {
     mibaoStatus?: number; mibaoLunci?: number; mibaoSel?: string[]; mibaoOpenIndex?: number[];
     mibaoOpenItems?: string[]; mibaoPick?: Record<string, number>; actOpen?: number; exOpen?: number;
   };
+  /** 第 88 轮：团本活动 TuanBen 的存档状态（字段语义见 server/src/tuanben.ts 顶部的 TbState） */
+  tuanben?: {
+    anchor?: number; sign?: string[]; signAward?: string[]; jindu?: Record<string, number>;
+    received?: Record<string, number>; tasks?: Record<string, number>; cost?: Record<string, number>;
+    money?: Record<string, number>; recharge?: Record<string, number>; rankStatus?: number;
+  };
   /** 第 82 轮：副本内已领取宝箱（FubenConfig.boss 列的下标），S2C_343/727 据此置 state=2 */
   fubenBoxes?: number[];
   /** 第 82 轮：本次副本死亡次数（S2C_336 回给客户端做复活提示） */
