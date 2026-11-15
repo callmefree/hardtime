@@ -30,6 +30,11 @@ import {
   mjMaxCeng, mzAdd, mzRemove, mzStart, mzTeamPayload, partnersPayload, setProgramIndex,
   skillYuShePayload,
 } from './fubenroom.ts';
+import {
+  boxListBody, copyViewBody, curSeason, daMiJingBody, fubenRowOf, guildBossMapBody, isBigMiJingMap,
+  miJingFubenIds, nianShouBody, seasonBody, teamFubenBody,
+  type CopyViewBody, type CopyViewOpts, type ScenePeer,
+} from './copyscene.ts';
 import { rollDrops } from './drops.ts';
 import { DEMO_APPLY, DONATE_CONTRIB, DONATE_COST, DONATE_CURRENCY, addGuildLog, guildInfoPayload, memberBuilder, newGuild } from './guild.ts';
 import { cardsPayload, getCard, lvCostOf } from './cards.ts';
@@ -41,7 +46,7 @@ import { getItem, healOf, buffHealOf } from './items.ts';
 import { costOf, STREN_PARTS, strenBonus } from './strengthen.ts';
 import { getMount, loadMaJiuLv } from './mounts.ts';
 import { loadAuctionSeeds, listingInfo, type Listing } from './auction.ts';
-import { mpJoin, mpLeave, mpMove, mpRoster } from './multiplayer.ts';
+import { mpJoin, mpLeave, mpMove, mpRoster, sceneKeyOf } from './multiplayer.ts';
 import { chatRecipients } from './chat.ts';
 import { roomPeers } from './roomsync.ts';
 import { auctionPeers } from './auctionsync.ts';
@@ -1787,6 +1792,145 @@ const handlers: Record<number, Handler> = {
     const body = gwResultPayload(p, st);
     ctx.send(1122, body, 0, uuid);
     ctx.log("GUILD WAR RESULT " + st.guildId + " settled=" + st.settled + " star=" + st.star + " score=" + st.rankScore);
+  },
+  // ---- 第 82 轮：副本内视野与宝箱（server/src/copyscene.ts）----
+  // 319 寻路坐标（IdMsg{str: 怪/采集点 tId} → Int2Msg{it1,it2}）：先查本连接活怪，再查刷怪表
+  319: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const tId = String(d?.str ?? '');
+    const mapId = String(p?.mapId ?? '');
+    const live = [...ctx.monsters.values()].find((m) => String(m.tId) === tId);
+    const pt = live ?? (SPAWNS[mapId] ?? []).find((s) => String(s.tId) === tId);
+    const m = getMap(mapId);
+    const x = Math.round(Number(pt?.x ?? m?.x ?? 0)) || 0;
+    const y = Math.round(Number(pt?.y ?? m?.y ?? 0)) || 0;
+    ctx.send(319, { it1: x, it2: y }, 0, uuid);
+    ctx.log("COPY GOTO " + (tId || "-") + " -> " + x + "," + y);
+  },
+  // 320 / 789 副本内视野（IdMsg{str: mapId} → CopyMapViewPlayer）：789 是大秘境版，额外带楼层与挑战标记
+  320: (d, ctx, uuid) => {
+    const body = copyViewPayloadFor(ctx);
+    ctx.send(320, body, 0, uuid);
+    ctx.log("COPY VIEW 320 req=" + String(d?.str ?? "") + " n=" + body.players.length);
+  },
+  789: (d, ctx, uuid) => {
+    const body = copyViewPayloadFor(ctx);
+    ctx.send(789, body, 0, uuid);
+    ctx.log("COPY VIEW 789 req=" + String(d?.str ?? "") + " n=" + body.players.length + " challenge=" + Number(body.ischallenge ?? 0));
+  },
+  // 330 团本分车（IdMsg{str: mapId} → TeamFuBenPlayer）：一车 5 人、iszhuzhan 标主战
+  330: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const peers = scenePeersOf(ctx);
+    const room = ctx.roomId ? getRoom(ctx.roomId) : null;
+    const body = teamFubenBody(ctx as unknown as ScenePeer, peers as unknown as ScenePeer[], String(room?.leaderId ?? p?.id ?? ""));
+    ctx.send(330, body, 0, uuid);
+    ctx.log("TEAM FUBEN PLAYERS req=" + String(d?.str ?? "") + " n=" + body.players.length);
+  },
+  // 336 自己的死亡次数（无请求体 → IntMsg{it}）：客户端 selfDeadCount 用它决定复活弹窗
+  336: (_d, ctx, uuid) => {
+    const n = Number(ctx.player?.fubenDeaths ?? 0) || 0;
+    ctx.send(336, { it: n }, 0, uuid);
+    ctx.log("FUBEN SELF DEAD n=" + n);
+  },
+  // 337 一键亲交（IntMsg{it: verNumTab} → YiJianQinJiaoResult）：本地没有可交任务，回空列表
+  337: (d, ctx, uuid) => {
+    ctx.send(337, { state: 0, qinjiaoResult: [] }, 0, uuid);
+    ctx.log("QINJIAO ALL ver=" + Number(d?.it ?? 0) + " n=0");
+  },
+  // 338 一键亲交红点（IntMsg{it} → IntMsg{it}）：0 = 没有可交
+  338: (d, ctx, uuid) => {
+    ctx.send(338, { it: 0 }, 0, uuid);
+    ctx.log("QINJIAO RED ver=" + Number(d?.it ?? 0));
+  },
+  // 343 英雄副本宝箱（无请求体 → CopyBoxList）
+  343: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(343, { boxes: [], playerId: "", magnificationCount: 0, teamMode: 0, allocationType: 4 }, -1, uuid);
+    const body = boxListBody(String(p.mapId ?? ""), p.fubenBoxes ?? [], {
+      playerId: String(p.id), teamMode: 0, allocationType: 4,
+    });
+    ctx.send(343, body, 0, uuid);
+    ctx.log("COPY BOX 343 " + String(p.mapId ?? "") + " n=" + body.boxes.length + " opened=" + (p.fubenBoxes ?? []).length);
+  },
+  // 727 团本宝箱（无请求体 → CopyBoxList）：teamMode=1 走团队红点，分配方式沿用房间
+  727: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(727, { boxes: [], playerId: "", magnificationCount: 0, teamMode: 1, allocationType: 0 }, -1, uuid);
+    const room = ctx.roomId ? getRoom(ctx.roomId) : null;
+    const body = boxListBody(String(p.mapId ?? ""), p.fubenBoxes ?? [], {
+      playerId: String(p.id),
+      teamMode: 1,
+      allocationType: Number(room?.allocationType ?? 0) || 0,
+      magnification: Number(room?.magnificationCount ?? 0) || 0,
+    });
+    ctx.send(727, body, 0, uuid);
+    ctx.log("COPY BOX 727 " + String(p.mapId ?? "") + " n=" + body.boxes.length);
+  },
+  // 346 再来一次 / 战斗回放（无请求体 → Room）：有房回房态，单刷回最小可用 Room
+  346: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    const room = ctx.roomId ? getRoom(ctx.roomId) : null;
+    if (room) return ctx.send(346, roomPayload(room, String(p?.id ?? "")), 0, uuid);
+    ctx.send(346, {
+      roomId: "", leaderId: String(p?.id ?? ""), allocationType: 4, teamMode: 0,
+      reject: [], daoshi: [], ceng: 0, isChallenge: 0, miJingSeason: 0,
+    }, 0, uuid);
+    ctx.log("FUBEN REPLAY solo " + String(p?.id ?? "-"));
+  },
+  // 541 采集（IdMsg{str: menId} → IntStrMsg{intValue: 成功, strValue: menId}）
+  541: (d, ctx, uuid) => {
+    const menId = String(d?.str ?? "");
+    ctx.send(541, { intValue: menId ? 1 : 0, strValue: menId }, 0, uuid);
+    ctx.log("COPY COLLECT " + (menId || "-"));
+  },
+  // 752/1417/1496/1642/1786/1822/1843 特殊副本倒计时（NianShouMapMsg{hpRate, closeTime 秒}）
+  752: (_d, ctx, uuid) => replyNianShou(ctx, 752, uuid),
+  1417: (_d, ctx, uuid) => replyNianShou(ctx, 1417, uuid),
+  1496: (_d, ctx, uuid) => replyNianShou(ctx, 1496, uuid),
+  1642: (_d, ctx, uuid) => replyNianShou(ctx, 1642, uuid),
+  1786: (_d, ctx, uuid) => replyNianShou(ctx, 1786, uuid),
+  1822: (_d, ctx, uuid) => replyNianShou(ctx, 1822, uuid),
+  1843: (_d, ctx, uuid) => replyNianShou(ctx, 1843, uuid),
+  // 277 帮派 Boss 地图页（无请求体 → BangPaiBossMap）：currHp 按公会等级取 GuildBossData 行
+  277: (_d, ctx, uuid) => {
+    const lv = Number(ctx.player?.guild?.lv ?? 0) || 0;
+    const body = guildBossMapBody(lv);
+    ctx.send(277, body, 0, uuid);
+    ctx.log("GUILD BOSS MAP lv=" + lv + " box=" + body.boxNum + " left=" + body.lefttime);
+  },
+  // 781 大秘境面板（IntMsg{it: verNumTab} → DaMiJingInfo）
+  781: (d, ctx, uuid) => {
+    const body = daMiJingBody(Number(d?.it ?? 0));
+    ctx.send(781, body, 0, uuid);
+    ctx.log("DAMIJING INFO ver=" + Number(d?.it ?? 0) + " season=" + curSeason() + " maps=" + body.damijinglist.length);
+  },
+  // 803 赛季号（IntMsg{it: 客户端版本号} → IntStrMsg{intValue: 赛季}）
+  803: (d, ctx, uuid) => {
+    const body = seasonBody();
+    ctx.send(803, body, 0, uuid);
+    ctx.log("DAMIJING SEASON ver=" + Number(d?.it ?? 0) + " -> " + body.intValue);
+  },
+  // 1063 团本在场刷新（无请求体 → Int2Msg）：客户端收到 330 后必发，回当前人数
+  1063: (_d, ctx, uuid) => {
+    const n = scenePeersOf(ctx).length;
+    ctx.send(1063, { it1: n, it2: 0 }, 0, uuid);
+    ctx.log("TEAM FUBEN REFRESH n=" + n);
+  },
+  // 124 激活开关（IntMsg{it: 当前值} → IntMsg{it}）：客户端把回包取反存成新状态（1==it?0:1）
+  124: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const sent = Number(d?.it ?? 0) ? 1 : 0;
+    if (p) { p.fubenJiHuo = sent ? 0 : 1; world.save(); }
+    ctx.send(124, { it: sent ? 1 : 0 }, 0, uuid);
+    ctx.log("FUBEN JIHUO sent=" + sent + " -> " + (sent ? 0 : 1));
+  },
+  // 1512 团本援战按钮（无请求体 → IdMsg）：客户端只判 code，str 恒空
+  1512: (_d, ctx, uuid) => ctx.send(1512, { str: "" }, 0, uuid),
+  // 2053 投掷道具（IdMsg{str: tempId}，无响应类型）：只回空 ack
+  2053: (d, ctx, uuid) => {
+    ctx.ack(2053, uuid);
+    ctx.log("COPY THROW " + String(d?.str ?? "-"));
   },
   // ---- 收尾：最后几条「客户端会发」的消息 ----
   // 401 稀有 Boss 面板 BossPanelResp{list:Int3StrMsg{intValue=状态(0 存活),intValue2=刷新秒,intValue3=次数,strValue=点位 id}}
@@ -4047,8 +4191,11 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
     ctx.log(`MAP NOT FOUND ${mapId}`);
     return ctx.send(20, { errorNum: -1, param: [] }, -1, uuid);
   }
-  if (isDungeonMap(mapId)) {
-    if (!isDungeonMap(String(p.mapId ?? ''))) p.returnMapId = String(p.mapId ?? 'm1001');
+  // 旧场景（换图前）记下来：换图后要通知原副本里剩下的人刷新在场名单
+  const prevMap = String(p.mapId ?? '');
+  const prevRoom = String(ctx.roomId ?? '');
+  if (isCopyMap(mapId)) {
+    if (!isCopyMap(prevMap)) p.returnMapId = prevMap || 'm1001';
     ctx.fubenCleared = false;
     ctx.fubenEnterAt = Date.now();
   }
@@ -4064,6 +4211,10 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
   ctx.send(201, { mapId, x: px, y: py }, 0, uuid);
   mpJoin(ctx);
   ctx.log(`ENTER MAP ${mapId} ${def.name} res=${def.resId} at ${px},${py}`);
+  // 第 82 轮：进副本立刻把在场名单扇给同实例的伙伴（普通图 320 / 大秘境 789）；
+  // 若上一张图也是副本，再扇一次旧场景，让留下的人看到自己离开
+  if (isCopyMap(mapId)) broadcastCopyView(ctx);
+  if (prevMap && prevMap !== mapId) broadcastCopyViewAt(prevMap, prevRoom);
   setTimeout(() => spawnForMap(ctx), 1600);
 }
 
@@ -4072,7 +4223,7 @@ function spawnForMap(ctx: Ctx) {
   if (!p) return;
   ctx.monsters.clear();
   let pts = SPAWNS[String(p.mapId)] ?? [];
-  if (!pts.length && isDungeonMap(String(p.mapId))) {
+  if (!pts.length && isCopyMap(String(p.mapId))) {
     // 副本没手工配刷怪点时，用 FubenConfig 的首领列表按行列自动摆位
     const def = getMap(String(p.mapId));
     const bosses = bossListOf(String(p.mapId));
@@ -4363,6 +4514,8 @@ wss.on('connection', (ws, req) => {
     const wasPlayer = !!ctx.player;
     liveCtxs.delete(ctx);
     mpLeave(ctx);
+    // 第 82 轮：退出副本后让留下的伙伴刷新在场名单（ctx 已出 liveCtxs，不会算进 peers）
+    broadcastCopyView(ctx);
     if (wasPlayer) broadcastArenaRank();
   });
 
@@ -4460,6 +4613,66 @@ function roomPushId(): number {
 }
 
 /** 某个玩家 id 当前在线的所有连接（同一账号可能多开，全部要通知） */
+/** 第 82 轮：同场景在线连接。副本（f 前缀图）按 roomId 拆实例，与 AOI 广播同口径。 */
+function scenePeersOf(ctx: Ctx): Ctx[] {
+  const key = sceneKeyOf(String(ctx.player?.mapId ?? ''), String(ctx.roomId ?? ''));
+  return [...liveCtxs].filter((c) => {
+    if (!c.player) return false;
+    return sceneKeyOf(String(c.player.mapId ?? ''), String(c.roomId ?? '')) === key;
+  });
+}
+
+/** 视野载荷的上下文参数：楼层/队长/挑战标记来自房间态，击杀数取自本连接活怪表。 */
+function copyViewOptsOf(ctx: Ctx): CopyViewOpts {
+  const room = ctx.roomId ? getRoom(ctx.roomId) : null;
+  const dead = [...ctx.monsters.values()].filter((m) => m.dead);
+  return {
+    floor: Number(room?.ceng ?? 0) || 0,
+    leaderId: String(room?.leaderId ?? ctx.player?.id ?? ''),
+    isChallenge: Number(room?.isChallenge ?? 0) || 0,
+    bossKill: dead.filter((m) => /^Bs/.test(String(m.tId ?? ''))).length,
+    monsterKill: dead.length,
+  };
+}
+
+function copyViewPayloadFor(ctx: Ctx): CopyViewBody {
+  return copyViewBody(ctx as unknown as ScenePeer, scenePeersOf(ctx) as unknown as ScenePeer[], copyViewOptsOf(ctx));
+}
+
+/** 副本图判定：普通副本（f1001）或大秘境（fmj1001，MapConfig.special=8）。
+ * 注意 maps.isDungeonMap 只认 /^f\d+/，fmj 前缀的秘境图不在其中。 */
+function isCopyMap(mapId: string): boolean {
+  const id = String(mapId ?? '');
+  return isDungeonMap(id) || isBigMiJingMap(id);
+}
+
+/** 按场景键扇出副本视野：普通图推 S2C_320，大秘境图推 S2C_789（客户端两号都挂同一个 updatePlayers）。 */
+function broadcastCopyViewAt(mapId: string, roomId: string): void {
+  if (!isCopyMap(mapId)) return;
+  const key = sceneKeyOf(String(mapId ?? ''), String(roomId ?? ''));
+  const peers = [...liveCtxs].filter((c) => {
+    if (!c.player) return false;
+    return sceneKeyOf(String(c.player.mapId ?? ''), String(c.roomId ?? '')) === key;
+  });
+  if (!peers.length) return;
+  const msgId = isBigMiJingMap(mapId) ? 789 : 320;
+  for (const c of peers) c.push(msgId, copyViewBody(c as unknown as ScenePeer, peers as unknown as ScenePeer[], copyViewOptsOf(c)), 0, 0);
+  peers[0].log("COPY VIEW SYNC " + msgId + " map=" + mapId + " peers=" + peers.length);
+}
+
+function broadcastCopyView(trigger: Ctx): void {
+  const p = trigger.player;
+  if (!p) return;
+  broadcastCopyViewAt(String(p.mapId ?? ''), String(trigger.roomId ?? ''));
+}
+
+/** 年兽/特殊副本倒计时族（752/1417/1496/1642/1786/1822/1843）：载荷同构，只是 msgId 不同。 */
+function replyNianShou(ctx: Ctx, msgId: number, uuid: number): void {
+  const mapId = String(ctx.player?.mapId ?? '');
+  ctx.send(msgId, nianShouBody(mapId), 0, uuid);
+  ctx.log("NIANSHOU " + msgId + " map=" + mapId);
+}
+
 function ctxsOfPlayer(playerId: string): Ctx[] {
   const pid = String(playerId ?? '');
   if (!pid) return [];

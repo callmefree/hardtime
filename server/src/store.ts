@@ -71,6 +71,12 @@ export interface PlayerRecord {
   bank?: { unlocked?: number; pages?: { name: string; iconId: string }[] };
   /** 第 80 轮：公会战我方队伍（3 lane × 3 slot 的 playerId，'' = 空槽） */
   guildWar?: { teams?: (string | null)[][] };
+  /** 第 82 轮：副本内已领取宝箱（FubenConfig.boss 列的下标），S2C_343/727 据此置 state=2 */
+  fubenBoxes?: number[];
+  /** 第 82 轮：本次副本死亡次数（S2C_336 回给客户端做复活提示） */
+  fubenDeaths?: number;
+  /** 第 82 轮：C2S_124 的激活开关（客户端收到回包后取反） */
+  fubenJiHuo?: number;
   /** 已拥有的坐骑 id（MountSystemData.id） */
   mounts?: string[];
   /** 正在展示（骑乘）的坐骑 id，空串表示没有 */

@@ -106,6 +106,10 @@ if (A.netError() || B.netError()) { console.log('FAIL scene-instance (ws connect
 await login(A, 'test1', p1.id);
 await login(B, 'test2', p2.id);
 await sleep(700);
+// 前置归位：其他探针可能把两个角色留在别的图（例如大秘境 fmj1001），而基线要求两人都在普通副本 f1001
+await A.send(209, { str: 'f1001' });
+await B.send(209, { str: 'f1001' });
+await sleep(900);
 
 const checks = []; const ck = (n, c) => checks.push([n, !!c]);
 const sees = (c, id) => c.hits(16).some((f) => (f.d?.players ?? []).some((v) => v.playerMsg?.id === id));
