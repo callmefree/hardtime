@@ -99,6 +99,10 @@ import {
   tbcNianPayload, tbcPassBuy, tbcPassClaim, tbcPassPayload, tbcRankPayload, tbcSignClaim,
   tbcSignPayload,
 } from './tbc.ts';
+import {
+  smbzCoinId, smbzExchangeBuy, smbzExchangePayload, smbzGiftClaim, smbzGiftPayload,
+  smbzOpenPayload, smbzSignClaim, smbzSignPayload, smbzVerListPayload, smbzVerPayload,
+} from './smbz.ts';
 
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
@@ -2766,6 +2770,90 @@ const handlers: Record<number, Handler> = {
     const ok = mzRemove(p, String(d?.strValue ?? ''));
     ctx.send(1499, mzTeamPayload(p), ok ? 0 : -1, uuid);
     ctx.log("TBC MZ DEL " + p.name + " hb=" + String(d?.strValue ?? ''));
+  },
+
+  // ---- 神秘宝藏（shenmibaozang，server/src/smbz.ts）----
+  // 1288 取活动内容版本号 IdMsg{str} -> IntMsg{it}（客户端 ShenMiBaoZangManager 首次进界面就发）
+  1288: (d, ctx, uuid) => {
+    ctx.send(1288, smbzVerPayload(), 0, uuid);
+    ctx.log("SMBZ VER " + String(d?.str ?? ''));
+  },
+  // 1289 批量版本号 HuodongVerNumRes{verNums:[{strValue:key,intValue:verNum}]}（客户端无消费者，只保证非空）
+  1289: (_d, ctx, uuid) => ctx.send(1289, smbzVerListPayload(), 0, uuid),
+  // 1281 签到面板 QDInfo，同时补推 1285（活动/兑换开关，客户端只监听这个号）
+  1281: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1281, -1, uuid);
+    ctx.send(1281, smbzSignPayload(p), 0, uuid);
+    ctx.push(1285, smbzOpenPayload());
+  },
+  // 1282 领签到 IntStrMsg{strValue:SMBZSignedData.id} -> IntStrs{strs:[id]}（客户端拿 strs 反查 item）
+  1282: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1282, -1, uuid);
+    const id = String(d?.strValue ?? '');
+    const r = smbzSignClaim(p, id);
+    if (!r.ok) {
+      ctx.send(1282, { id: 0, strs: [] }, -1, uuid);
+      ctx.log("SMBZ SIGN REJECT " + p.name + " id=" + id);
+      return;
+    }
+    grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(1282, { id: r.id, strs: r.strs }, 0, uuid);
+    ctx.push(1281, smbzSignPayload(p));
+    ctx.log("SMBZ SIGN " + p.name + " id=" + id + " items=" + r.items.length);
+  },
+  // 1283 兑换面板 NewYearInfo（ydAllcount = 背包里兑换币的实时数量）
+  1283: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1283, -1, uuid);
+    ctx.send(1283, smbzExchangePayload(p, countItem(p, smbzCoinId())), 0, uuid);
+  },
+  // 1284 兑换 IntStrMsg{intValue:数量,strValue:SMBZExchangeData.id}；HOT 表没有 resp 类型 → 只回空 ack
+  1284: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1284, -1, uuid);
+    const coin = smbzCoinId();
+    const has = countItem(p, coin);
+    const id = String(d?.strValue ?? '');
+    const r = smbzExchangeBuy(p, id, Number(d?.intValue ?? 0), has);
+    if (!r.ok) {
+      ackCode(ctx, 1284, -1, uuid);
+      ctx.log("SMBZ EX REJECT " + p.name + " id=" + id + " reason=" + String(r.reason ?? '') + " coin=" + has);
+      return;
+    }
+    if (r.cost > 0) consumeItems(p, [{ tempId: coin, count: r.cost }]);
+    grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ackCode(ctx, 1284, 0, uuid);
+    ctx.push(1283, smbzExchangePayload(p, countItem(p, coin)));
+    ctx.log("SMBZ EX " + p.name + " id=" + id + " cost=" + r.cost + " count=" + r.count);
+  },
+  // 1285 活动/兑换开关 Int2Msg{it1:活动, it2:兑换}
+  1285: (_d, ctx, uuid) => ctx.send(1285, smbzOpenPayload(), 0, uuid),
+  // 1286 礼包列表 Accepttask{list:[{it1:SMBZGiftData.id,it2:状态}]}
+  1286: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1286, -1, uuid);
+    ctx.send(1286, smbzGiftPayload(p), 0, uuid);
+  },
+  // 1287 领免费礼包 IntMsg{it:SMBZGiftData.id} -> IntMsg{it}（付费档客户端走充值，不发这个号）
+  1287: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1287, -1, uuid);
+    const id = Number(d?.it ?? 0);
+    const r = smbzGiftClaim(p, id);
+    if (!r.ok) {
+      ctx.send(1287, { it: id }, -1, uuid);
+      ctx.log("SMBZ GIFT REJECT " + p.name + " id=" + id);
+      return;
+    }
+    grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(1287, { it: r.it }, 0, uuid);
+    ctx.push(1286, smbzGiftPayload(p));
+    ctx.log("SMBZ GIFT " + p.name + " id=" + id + " items=" + r.items.length);
   },
 
   // ---- 收尾：最后几条「客户端会发」的消息 ----
