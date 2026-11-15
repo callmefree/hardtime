@@ -1,8 +1,8 @@
-# 下一阶段执行方案（M1–M4，待用户确认后开工）
+# 下一阶段执行方案（M1–M4，2026-11-15 已开工）
 
-> 状态：**方案输出，未开工**。本轮（2026-11-15）只做收尾固化、目标锁定与方案设计；不实现 M1–M4、不操作真机设备。
+> 状态：**用户已确认开工（m02589，2026-11-15）**，按 M1 → M2 → M3 → M4 全量自主推进；中间子任务自主拆解排期、无需逐项请示。**M1 ✅ 已交付**（`docs/hotpatch-build-m1.md`），M2–M4 持续推进中。本轮只构建、不操作真机设备。
 > 权威总目标与人机验收分工见 `docs/final-acceptance.md` 的「总目标（正式锁定）」「人机验收分工」两节；阶段路线摘要见 `docs/HANDOVER-next.md`。
-> 用户确认本方案后，按 M1 → M2 → M3 → M4 顺序开工；每个联机里程碑收尾按验收分工产出《人工验收清单》并走审批门禁。
+> 唯一暂停门禁：联机里程碑全部自动化探针绿灯后、须真机 `--keep` 供用户人工双开验收时，输出《人工验收清单》并申请设备写入+冷启动授权。
 
 ## 0. 起点事实（已取证，不重猜）
 
@@ -32,7 +32,7 @@ python3 tools/build-hotpatch.py --check-only     # 只校验锚点命中数，�
 - `--patches`：补丁集描述文件（JSON，见 1.2）。
 - 附加 `--emit-constants`：打印 `PATCH_MD5` / `PATCH_SIZE` 等，供 `tools/hotpatch-verify.sh` 常量校验。
 
-### 1.2 补丁集格式（`tools/hotpatch-patches.json`，M1 开工时新建）
+### 1.2 补丁集格式（`tools/hotpatch-patches.json`，M1 ✅ 已交付）
 
 | 字段 | 含义 | 防呆 |
 |---|---|---|
@@ -42,7 +42,13 @@ python3 tools/build-hotpatch.py --check-only     # 只校验锚点命中数，�
 | `replacement` | 替换字节串 | 与 anchor 同文件内做一次 replace |
 | `note` | 该补丁为什么改、影响面 | 写进构建报告 |
 
-首版需按**热更 1423 模块包**重写 `tools/repack.py` 的 9 个锚点，尤其是引导补丁 6：旧锚点在新包命中 0 次，须改为定位 `showGuideView("zhiyinfirstboss")` 字面量后再重写；任何锚点命中数 ≠1 都让整次构建失败，绝不静默跳过（防呆与 `tools/extract_modules.py` 的 roundtrip 断言同口径）。
+按用户拍板（m02589），M1 首版只做**「双通道标记 + 引导补丁 6 重写」最小集**（2 条补丁），已交付于 `tools/hotpatch-patches.json`：
+
+- 旧 `tools/repack.py` 的 `GUIDE_ANCHOR` 在热更包命中 **0 次**，新包方法签名变为 `showGuideView(e,t=!0,i=null){const s=…`；用 `showGuideView("zhiyinfirstboss")` 字面量 `expect` 断言确认是新 1423 模块包，再在方法入口注入 `if(!globalThis.__HT_GUIDE)return;`。
+- 双通道标记尾部 273B 必须与第 3 项真机 PASS 归档逐字节一致，且作为**最后一条 append**。
+- 任何 `replace` 锚点命中数 ≠1 即整次构建 ABORT，绝不静默跳过（防呆与 `tools/extract_modules.py` 的 roundtrip 断言同口径）。
+
+`tools/repack.py` 其余补丁语义（initNative / NativeLogin / LoginTest / dispatch / maoxian / cardsj / newskill / split 双基址）由用户授权「M2–M4 前后端联调按实际缺口自主补齐、直接迭代提交」，M1 未迁移、不伪称已迁移。
 
 ### 1.3 主流程（7 步，任一步失败即 ABORT，不产出半成品）
 
@@ -69,10 +75,10 @@ M1 只产出文件；真机部署仍须人工授权后由 deploy 层执行。为
 ### 1.5 产物布局
 
 ```
-/workspace/.tmp/hotpatch-build/
-  update_res/assets/script/index.js      # 补丁版脚本
-  update_res/project.manifest            # 仅 1 条目 md5/size 变化
-  build-report.json                      # 可复核清单
+/workspace/.tmp/m1-build/update_res/        # --out 指向本目录
+  assets/script/index.js                 # 补丁版脚本（9828062 B / 8c2fca73…）
+  project.manifest                       # 仅 1 条目 md5/size 变化
+  build-report.json                      # 可复核清单（7 步状态 + 常量 + no_cdn 断言）
 ```
 
 ## 2. M2 配置表重建与全单人玩法闭环
@@ -115,9 +121,10 @@ M1 只产出文件；真机部署仍须人工授权后由 deploy 层执行。为
 5. `docs/final-acceptance.md` 硬限制（官方私有数据不可得、真机 UI 入口不可达、多人世界未做）如实标注，不伪造完成。
 6. 临时/构建产物一律 `/workspace/.tmp/` 或 vol2，不进 overlay 根盘；收尾清理自造临时目录。
 
-## 6. 待用户确认事项（开工前）
+## 6. 三项前置确认（用户已一次性拍板，m02589 / 2026-11-15）
 
-- 确认本 M1–M4 顺序与范围；若优先某项（如先 M3 联机）请指明。
-- 确认 M1 补丁集首版是否直接迁移 `tools/repack.py` 的 9 个补丁语义到热更 1423 模块包，还是只先做「双通道标记 + 引导补丁 6 重写」最小集。
-- 确认人工双开验收所用的测试账号命名与部署窗口（里程碑收尾再逐次授权，本轮不需要给账号）。
-- 本方案确认前，不实现 `tools/build-hotpatch.py`、不改服务端、不碰真机设备。
+1. **顺序与范围**：批准 M1 → M2 → M3 → M4 全量推进，严格围绕「前后端完整复现（含多人联机）」总目标；中间子任务自主拆解排期，无需逐项请示。
+2. **M1 首版补丁集**：先做「双通道标记 + 引导补丁 6 重写」最小集把七步流水线与幂等校验跑通；M2–M4 按实际缺口自主补齐 `repack.py` 其余补丁语义，直接迭代提交。
+3. **测试账号与真机窗口**：双开账号自主命名并预置两套可用角色存档（如 `test1` / `test2`）；真机 `--keep` 部署窗口统一放在**每个联机里程碑全部自动化探针绿灯之后**再申请。
+
+自主持续推进纪律：只要当前里程碑的编码/配置表拟合/补丁构建/多并发虚拟客户端探针回归/文档更新/Git 提交未全部完成，每轮收尾必须自主判断下一步并持续调用 goal_round 推进；报错自主闭环重跑全量回归直到绿灯；唯一暂停门禁见文首。

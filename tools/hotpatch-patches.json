@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "note": "M1 最小补丁集：双通道执行标记（append，须为最后一条）+ 引导补丁 6 重写（replace，按热更 1423 模块包新代码定位）。",
+  "src_expect": {
+    "assets/script/index.js": {
+      "size": 9827756,
+      "md5": "6ade9a4b07f993932999ed00fe6f1d85"
+    },
+    "project.manifest": {
+      "size": 409063,
+      "md5": "3c6fa5c0157ad8087b32d30f48538a6b",
+      "version": "1.0.482"
+    }
+  },
+  "patches": [
+    {
+      "id": "guide-6-rewrite",
+      "file": "assets/script/index.js",
+      "mode": "replace",
+      "anchor": "showGuideView(e,t=!0,i=null){const s=c.getData(v.GuideData2,e);",
+      "replacement": "showGuideView(e,t=!0,i=null){if(!globalThis.__HT_GUIDE)return;const s=c.getData(v.GuideData2,e);",
+      "expect": [
+        {
+          "literal": "showGuideView(\"zhiyinfirstboss\")",
+          "count": 1
+        }
+      ],
+      "absent": [
+        "showGuideView(e,t=!0){const i=c.getData(v.GuideData2,e);"
+      ],
+      "note": "旧 repack.py GUIDE_ANCHOR 在热更包命中 0 次；新包 showGuideView 方法签名变为 (e,t=!0,i=null) 且局部变量改名 s。先用新包字面量调用（expect 字段）确认是新包，再在方法入口注入 if(!globalThis.__HT_GUIDE)return; 默认关闭引导遮罩（与 repack.py 补丁 6 同语义），可由 globalThis.__HT_GUIDE=true 打开。"
+    },
+    {
+      "id": "dual-channel-marker",
+      "file": "assets/script/index.js",
+      "mode": "append",
+      "payload": ";try{if(typeof jsb!==\"undefined\"&&jsb.reflection){jsb.reflection.callStaticMethod(\"android/util/Log\",\"i\",\"(Ljava/lang/String;Ljava/lang/String;)I\",\"HOTPATCH-20261114\",\"patched index.js loaded OK\");}}catch(e){};console.log(\"[HOTPATCH-20261114] patched index.js loaded OK\");\n",
+      "note": "从 docs/evidence/hotpatch-20261114/patch/index.js 尾部 273B 提取，与第 3 项真机 PASS 的双通道标记字节完全一致；console.log(Cocos JS) + jsb.reflection(android.util.Log) 双通道，共有子串 patched index.js loaded OK。必须最后追加，保证是顶层立即执行尾部。"
+    }
+  ]
+}

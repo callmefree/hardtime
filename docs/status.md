@@ -186,3 +186,10 @@ S2C 未下发（198 / 303）
 - 本 goal 净增恰 **11 个 id**（58/62/189/190/191/192/402/498/500/642/748），`107+11=118` 对账自洽；三份专项取证 12/5/6 帧全真实值、静态、`empty_hex=0`。
 - 诚实边界：全库 141 个 0 字节帧，`54/55/169` 仅空帧（真实值 distinct=115），属本任务之前 generic 兜底 era 既有基线、在原始 107/303 内，非本任务假增长，不删改。9100 老服务实时追加 `traffic-1794652353887.jsonl`，尾部全为已记录 id，distinct 稳定 118。
 - 第 3 项真机加载结论此句为第 59 轮快照（当时仍缺、待审批）；已于 2026-11-15 真机 PASS 并回滚（见 `docs/hotpatch-verify-result.md`）。本节只读、不改口径、不接触设备。
+
+
+## 第 60 轮：M1 热更自动化构建流（✅ 已交付，2026-11-15）
+
+- 用户已授权开工 M1–M4；新增 `tools/build-hotpatch.py` 七步流水线 + `tools/hotpatch-patches.json` 最小补丁集（引导补丁 6 重写 + 双通道标记）+ `docs/hotpatch-build-m1.md` 交付清单。
+- 产物 `index.js` 9827756 B / `6ade…` → 9828062 B / `8c2fca73ec0d594e341da5944998a3de`；manifest 仅 index.js 条目 md5/size 两处变化。两连跑幂等、18 项字节级验证、6/6 负向防呆、`GUIDE_SEMANTICS_OK` 全绿；零设备操作。
+- 旧 `GUIDE_ANCHOR` 在热更包命中 0 次，按新代码 `showGuideView(e,t=!0,i=null){const s=…` 重写；M1 产物未经真机加载验证，留待里程碑门禁。复跑：`python3 tools/build-hotpatch.py --check-only`。
