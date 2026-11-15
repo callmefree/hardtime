@@ -37,6 +37,7 @@ run arena_pvp         node tools/check-arena-pvp.mjs
 run arena_rank        node tools/check-arena-rank.mjs
 run activities        node tools/check-activities.mjs
 run herojiyuan        node tools/check-herojiyuan.mjs
+run fate              node tools/check-fate.mjs
 run auction_sync      node tools/check-auction-sync.mjs
 run bank              node tools/check-bank.mjs
 run chat_integrated   node tools/check-chat-integrated.mjs
@@ -61,6 +62,7 @@ run copy_scene_unit   node tools/check-copy-scene.mjs --unit
 run guild_long_unit   node tools/check-guild-long.mjs --unit
 run activities_unit   node tools/check-activities.mjs --unit
 run herojiyuan_unit   node tools/check-herojiyuan.mjs --unit
+run fate_unit         node tools/check-fate.mjs --unit
 
 # 2) 双表对比（HOT + OLD 都要在）
 export HOT_PORT OLD_PORT

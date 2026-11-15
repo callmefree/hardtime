@@ -85,6 +85,11 @@ import {
   hjySignedRewardPayload,
   hjyTaskClaimPayload,
 } from './herojiyuan.ts';
+import {
+  fateActStatePayload, fateGiftBuy, fateGiftPayload, fateMibaoOpen, fateMibaoPayload, fateMibaoPick,
+  fateMibaoReset, fateQipanDice, fateQipanMove, fateQipanPayload, fateQipanSurprise, fateShopBuy,
+  fateShopPayload, fateSigninClaim, fateSigninPayload, fateTaskClaim, fateTaskPayload, fateTaskPush,
+} from './fate.ts';
 
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
@@ -2310,6 +2315,144 @@ const handlers: Record<number, Handler> = {
     const body = hjyTaskClaimPayload(d?.str);
     ctx.push(1555, body, 0, 0);
     ctx.log("HJY TASK CLAIM " + (ctx.player?.name ?? "-") + " task=" + body.id);
+  },
+  // ==== 第 14 轮：命运序章 Fate（16 号 C2S + 1531 / 1532 两条只推号）====
+  // 语义、七条载荷不变量与诚实边界见 server/src/fate.ts 顶部。本家族**写存档**：
+  // 签到 / 棋盘落点 / 兑换 / 礼包 / 任务 / 秘宝都落 p.fate，奖励真发货（grantSignItems → S2C_10 帧）。
+  1521: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    ctx.send(1521, fateSigninPayload(p), 0, uuid);
+    // 1531 是「活动页 / 兑换页开关」，客户端只在推送里收（FateActManager 监听 S2C_1531）
+    ctx.push(1531, fateActStatePayload(p), 0, 0);
+  },
+  // 1522 IntStrMsg{strValue:签到表 id, intValue:0 = 看广告补签} -> IntStrs{id, strs}
+  // 客户端 getPanelReward 先判 0==code，再用 strs 里每个 id 查 FateSingInData.item 拼奖励面板，
+  // 所以 strs 必须是**签到表 id**；失败回 code=-1（不会弹空奖励面板）。
+  1522: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = fateSigninClaim(p, d?.strValue, Number(d?.intValue ?? -1) === 0);
+    if (!p || !r.ok) {
+      ctx.send(1522, { id: r.id, strs: [] }, -1, uuid);
+      return;
+    }
+    grantSignItems(ctx, p, { items: r.grants });
+    world.save();
+    ctx.send(1522, { id: r.id, strs: r.strs }, 0, uuid);
+    ctx.log("FATE SIGNIN " + p.name + " id=" + r.id + " nextDay=" + (p.fate?.signinDay ?? 0));
+  },
+  1523: (_d, ctx, uuid) => ctx.send(1523, fateQipanPayload(ctx.player), 0, uuid),
+  // 1524 IntMsg{it:1 普通骰 / 2 定制骰} -> IntMsg{it}
+  // 客户端 onDiceBackBtn 只在 0==code 时把 it 存成 diceType 并播动画，落点由客户端算完走 1525 上报，
+  // 所以这里**永远回 code 0**：材料够就扣（扣完推 S2C_10），不够也放行，不卡单机进度。
+  1524: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = fateQipanDice(p, d?.it);
+    if (p && r.ok && r.cost.length && consumeItems(p, r.cost)) {
+      for (const c of r.cost) pushItemStock(ctx, p, c.tempId);
+      world.save();
+    }
+    ctx.send(1524, { it: r.it }, 0, uuid);
+  },
+  // 1525 Int3Msg{it1:diceType, it2:落点(1 基), it3:是否绕圈}：只有 req 类型，落点记账后推 1525。
+  // （FateActManager 的 dealMsg_1523 不带参数，只重算棋盘红点，所以推什么载荷都安全。）
+  1525: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = fateQipanMove(p, d?.it1, d?.it2, d?.it3);
+    if (p) {
+      if (r.grants.length) grantSignItems(ctx, p, { items: r.grants });
+      world.save();
+    }
+    ctx.push(1525, { it1: r.dice, it2: r.pos + 1, it3: r.loops > 0 ? 1 : 0 }, 0, 0);
+    ctx.log("FATE QIPAN MOVE " + (p?.name ?? "-") + " -> " + (r.pos + 1) + " loops=" + r.loops
+      + " got=" + r.grants.map((g) => g[0] + "x" + g[1]).join(","));
+  },
+  // 1526 Int2Msg{it1:惊喜格(1 基), it2:额外步数}：同样只有 req 类型，只回空 ack。
+  1526: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = fateQipanSurprise(p, d?.it1, d?.it2);
+    if (p) {
+      if (r.grants.length) grantSignItems(ctx, p, { items: r.grants });
+      world.save();
+    }
+    ctx.ack(1526, uuid);
+    ctx.log("FATE QIPAN SURPRISE " + (p?.name ?? "-") + " -> " + (r.pos + 1) + " +" + r.steps);
+  },
+  1527: (_d, ctx, uuid) => ctx.send(1527, fateShopPayload(ctx.player), 0, uuid),
+  // 1528 IntStrMsg{intValue:数量, strValue:兑换 id}：只有 req 类型 → 空 ack 当成功、带 code=-1 当失败。
+  1528: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = fateShopBuy(p, d?.strValue, d?.intValue);
+    if (!p || !r.ok) {
+      ackCode(ctx, 1528, -1, uuid);
+      return;
+    }
+    if (r.cost.length && consumeItems(p, r.cost)) for (const c of r.cost) pushItemStock(ctx, p, c.tempId);
+    if (r.grants.length) grantSignItems(ctx, p, { items: r.grants });
+    world.save();
+    ackCode(ctx, 1528, 0, uuid);
+    ctx.log("FATE SHOP BUY " + p.name + " id=" + String(d?.strValue ?? "") + " n=" + r.grants.length);
+  },
+  1529: (d, ctx, uuid) => ctx.send(1529, fateGiftPayload(ctx.player, d?.it), 0, uuid),
+  // 1530 IntStrMsg{intValue:type, strValue:礼包 id} -> IntMsg{it:1 买到}：只结算 currPrice == 0 的免费档。
+  1530: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = fateGiftBuy(p, d?.intValue, d?.strValue);
+    if (p && r.ok) {
+      if (r.grants.length) grantSignItems(ctx, p, { items: r.grants });
+      world.save();
+      ctx.log("FATE GIFT BUY " + p.name + " type=" + Number(d?.intValue ?? 0) + " id=" + String(d?.strValue ?? ""));
+    }
+    ctx.send(1530, { it: r.it }, r.ok ? 0 : -1, uuid);
+  },
+  1533: (_d, ctx, uuid) => ctx.send(1533, fateTaskPayload(ctx.player), 0, uuid),
+  // 1534 IntStrMsg{strValue:任务 id} -> IntStrMsg{strValue, intValue:status}；成功推 1532（3 = 已领取）。
+  1534: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = fateTaskClaim(p, d?.strValue);
+    if (p && r.ok) {
+      if (r.grants.length) grantSignItems(ctx, p, { items: r.grants });
+      world.save();
+      ctx.push(1532, fateTaskPush(r.id, r.status), 0, 0);
+      ctx.log("FATE TASK CLAIM " + p.name + " task=" + r.id);
+    }
+    ctx.send(1534, { strValue: r.id, intValue: r.status }, r.ok ? 0 : -1, uuid);
+  },
+  1535: (_d, ctx, uuid) => ctx.send(1535, fateMibaoPayload(ctx.player), 0, uuid),
+  // 1536 IntsStrsMsg{strValue1..4, intValue1:轮次}：只有 req 类型。**成功必须推 1536**
+  // （客户端监听 S2C_1536：0==code 时清空 selectIdArr 并重发 1535 切到开箱界面）。
+  1536: (d, ctx, uuid) => {
+    const ids = [d?.strValue1, d?.strValue2, d?.strValue3, d?.strValue4].map((x) => String(x ?? ''));
+    const lunci = Number(d?.intValue1 ?? 1);
+    const r = fateMibaoPick(ctx.player, ids, lunci);
+    if (!r.ok) {
+      ackCode(ctx, 1536, -1, uuid);
+      ctx.log("FATE MIBAO PICK REJECT " + (ctx.player?.name ?? "-") + " code=" + r.code + " ids=" + ids.join(","));
+      return;
+    }
+    world.save();
+    ctx.push(1536, { strValue1: '', strValue2: '', strValue3: '', strValue4: '', intValue1: lunci }, 0, 0);
+    ctx.log("FATE MIBAO PICK " + (ctx.player?.name ?? "-") + " sel=" + r.sel.join(","));
+  },
+  1537: (d, ctx, uuid) => {
+    const r = fateMibaoReset(ctx.player, d?.it);
+    if (r.ok) world.save();
+    ackCode(ctx, 1537, r.ok ? 0 : -1, uuid);
+  },
+  // 1538 Int2Msg{it1:轮次, it2:箱号} -> IdMsg{str:奖励道具 id}
+  // 客户端回调签名是 (t, e)：t = 正文（读 t.str）、e = code，所以正文必须带 str。
+  1538: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = fateMibaoOpen(p, d?.it1, d?.it2);
+    if (!p || !r.ok) {
+      ctx.send(1538, { str: '' }, -1, uuid);
+      ctx.log("FATE MIBAO OPEN REJECT " + (p?.name ?? "-") + " code=" + r.code);
+      return;
+    }
+    if (r.cost.length && consumeItems(p, r.cost)) for (const c of r.cost) pushItemStock(ctx, p, c.tempId);
+    if (r.grants.length) grantSignItems(ctx, p, { items: r.grants });
+    world.save();
+    ctx.send(1538, { str: r.itemId }, 0, uuid);
+    ctx.log("FATE MIBAO OPEN " + p.name + " box=" + Number(d?.it2 ?? 0) + " item=" + r.itemId);
   },
   // ---- 收尾：最后几条「客户端会发」的消息 ----
   // 401 稀有 Boss 面板 BossPanelResp{list:Int3StrMsg{intValue=状态(0 存活),intValue2=刷新秒,intValue3=次数,strValue=点位 id}}

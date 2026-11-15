@@ -71,6 +71,14 @@ export interface PlayerRecord {
   bank?: { unlocked?: number; pages?: { name: string; iconId: string }[] };
   /** 第 80 轮：公会战我方队伍（3 lane × 3 slot 的 playerId，'' = 空槽） */
   guildWar?: { teams?: (string | null)[][] };
+  /** 第 14 轮：命运序章 Fate 的存档状态（字段语义见 server/src/fate.ts 顶部） */
+  fate?: {
+    signinDay?: number; signinClaimed?: string[]; qipanPos?: number; qipanLoops?: number;
+    qipanLand?: Record<string, number>; gift1?: Record<string, number>; gift2?: Record<string, number>;
+    exchange?: Record<string, number>; exchangeTotal?: number; tasks?: Record<string, number>;
+    mibaoStatus?: number; mibaoLunci?: number; mibaoSel?: string[]; mibaoOpenIndex?: number[];
+    mibaoOpenItems?: string[]; mibaoPick?: Record<string, number>; actOpen?: number; exOpen?: number;
+  };
   /** 第 82 轮：副本内已领取宝箱（FubenConfig.boss 列的下标），S2C_343/727 据此置 state=2 */
   fubenBoxes?: number[];
   /** 第 82 轮：本次副本死亡次数（S2C_336 回给客户端做复活提示） */
