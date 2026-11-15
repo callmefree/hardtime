@@ -31,6 +31,7 @@ import { loadAuctionSeeds, listingInfo, type Listing } from './auction.ts';
 import { mpJoin, mpLeave, mpMove, mpRoster } from './multiplayer.ts';
 import { chatRecipients } from './chat.ts';
 import { roomPeers } from './roomsync.ts';
+import { auctionPeers } from './auctionsync.ts';
 
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
@@ -267,6 +268,15 @@ function auctionMine(ctx: Ctx) {
   const me = ctx.player?.id ?? '';
   const list = auctionAll().filter((l) => l.sellerId === me);
   return { pmList: list.map(auctionInfo), totalCount: list.length, pmUnionList: [] };
+}
+
+/** 把一次市场状态变更（164 上架 / 161 下架 / 162 购买）扇出 S2C_163 给其他在线连接。
+ * 旧实现只把结果回给触发动作的单连接，其他玩家的市场页（163 buyInfoListUpdate）不刷新。
+ * 每个收件人的载荷按各自 player.id 单独算（auctionPage 会过滤自己挂牌），不能共用一个。 */
+function broadcastAuction(trigger: Ctx): void {
+  const peers = auctionPeers(trigger, liveCtxs);
+  for (const c of peers) c.send(163, auctionPage(c, {}), 0, 0);
+  trigger.log(`AUCTION SYNC -> ${peers.length} peer(s)`);
 }
 
 const handlers: Record<number, Handler> = {
@@ -843,6 +853,7 @@ const handlers: Record<number, Handler> = {
     if (delList.length) ctx.send(10, { addList: [], delList, uptList: [], operate: 1 }, 0, 0);
     ctx.log(`AUCTION SHELF ${rec.tempId} x${count} price=${price} currency=${listing.currency}`);
     ctx.send(164, auctionMine(ctx), 0, uuid);
+    broadcastAuction(ctx);
   },
   161: (d, ctx, uuid) => {
     const p = ctx.player;
@@ -856,6 +867,8 @@ const handlers: Record<number, Handler> = {
       addItemToBag(ctx, l.tempId, l.count);
       world.save();
       ctx.log(`AUCTION DOWN ${l.tempId} x${l.count}`);
+      // 只在状态真的变了才扇出：无效下架（id 不存在）不应误推给其他连接
+      broadcastAuction(ctx);
     }
     ctx.send(161, auctionMine(ctx), 0, uuid);
   },
@@ -878,8 +891,8 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.log(`AUCTION BUY ${l.tempId} x${l.count} cost=${cost}${purse}`);
     pushAttrs(ctx, p.id, attrsOf(applyExp(p, 0), { money: p.money, gold: p.gold, equipLv: 0 }));
-    const page = auctionPage(ctx, {});
-    ctx.send(163, page, 0, 0);
+    ctx.send(163, auctionPage(ctx, {}), 0, 0);
+    broadcastAuction(ctx);
   },
 
   // ---- 春节活动余项：743 NewYearInfo / 746 NianShouInfo（客户端登录即发，无请求体）----
