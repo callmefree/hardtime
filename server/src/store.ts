@@ -103,6 +103,24 @@ export interface PlayerRecord {
     schemes?: { name?: string; slots?: string[] }[];
     owned?: Record<string, { lv?: number; suit?: string[] }>;
   };
+  /** 第 92 轮：魔塔联动（MT）存档——签到/战令/礼包/兑换/活跃度/抽奖/累充（语义见 server/src/mt.ts 顶部的 MtState） */
+  mt?: {
+    ver?: number;
+    sign?: string[];
+    signTotal?: string[];
+    gift1?: Record<string, number>;
+    gift2?: Record<string, number>;
+    gift3?: Record<string, number>;
+    ex?: Record<string, number>;
+    taskClaimed?: string[];
+    passBought?: boolean;
+    passFree?: string[];
+    passSuper?: string[];
+    hyd?: number;
+    draws?: Record<string, number>;
+    drawGot?: string[];
+    prize?: Record<string, number>;
+  };
   /** 第 82 轮：副本内已领取宝箱（FubenConfig.boss 列的下标），S2C_343/727 据此置 state=2 */
   fubenBoxes?: number[];
   /** 第 82 轮：本次副本死亡次数（S2C_336 回给客户端做复活提示） */

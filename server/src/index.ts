@@ -104,6 +104,12 @@ import {
   smbzOpenPayload, smbzSignClaim, smbzSignPayload, smbzVerListPayload, smbzVerPayload,
 } from './smbz.ts';
 import {
+  mtCoinId, mtDraw, mtDrawAwardClaim, mtDrawCost, mtDrawPayload, mtExchangeBuy, mtExchangePayload,
+  mtGift3Claim, mtGift3Payload, mtGiftBuy, mtGiftPayload, mtHgdPayload, mtOpenPayload, mtPassClaim,
+  mtPassPayload, mtRoles, mtSearchPayload, mtSignClaim, mtSignPayload, mtTaskClaim, mtTaskOne,
+  mtTaskPayload, mtVerPayload, mtVitalityBuy, mtVitalityCost,
+} from './mt.ts';
+import {
   mbActivate, mbAttrsPayload, mbCuiShengItem, mbCuiShengPayload, mbFangAnPayload, mbRename, mbSchemePayload,
   mbSetSlot, mbSetUse, mbSlotOf, mbUpgrade,
 } from './magicbox.ts';
@@ -2857,6 +2863,224 @@ const handlers: Record<number, Handler> = {
     ctx.send(1287, { it: r.it }, 0, uuid);
     ctx.push(1286, smbzGiftPayload(p));
     ctx.log("SMBZ GIFT " + p.name + " id=" + id + " items=" + r.items.length);
+  },
+
+  // ---- 魔塔联动（MT，server/src/mt.ts）第 92 轮：1681–1725 二十一号 ----
+  // 1681 签到面板 QDInfo（无请求体，客户端 MTManager 进界面就发）
+  1681: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1681, -1, uuid);
+    ctx.send(1681, mtSignPayload(p), 0, uuid);
+  },
+  // 1682 领签到 IntStrMsg{intValue:0 每日/1 累计, strValue:表 id} -> IntStrs{id, strs}（客户端拿 strs 反查 item）
+  1682: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1682, -1, uuid);
+    const id = String(d?.strValue ?? '');
+    const total = Number(d?.intValue ?? 0) === 1;
+    const r = mtSignClaim(p, id, total);
+    if (!r.ok) {
+      ctx.send(1682, { id: total ? 1 : 0, strs: [] }, -1, uuid);
+      ctx.log("MT SIGN REJECT " + p.name + " id=" + id + " total=" + (total ? 1 : 0));
+      return;
+    }
+    grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(1682, { id: total ? 1 : 0, strs: r.strs }, 0, uuid);
+    ctx.push(1681, mtSignPayload(p));
+    ctx.log("MT SIGN " + p.name + " id=" + id + " total=" + (total ? 1 : 0) + " n=" + r.strs.length);
+  },
+  // 1683 战令面板 ZhanLingPanel（无请求体）
+  1683: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1683, -1, uuid);
+    ctx.send(1683, mtPassPayload(p), 0, uuid);
+  },
+  // 1684 领战令 Int2Msg{it1:-1, it2:0 免费档/1 超级档} -> IntStrs（客户端不传档位 id，服务端自选第一个可领档）
+  1684: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1684, -1, uuid);
+    const lane = Number(d?.it2 ?? 0) === 1 ? 1 : 0;
+    const r = mtPassClaim(p, lane);
+    if (!r.ok) {
+      ctx.send(1684, { id: 0, strs: [] }, -1, uuid);
+      ctx.log("MT PASS REJECT " + p.name + " lane=" + lane);
+      return;
+    }
+    grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(1684, { id: r.id, strs: r.strs }, 0, uuid);
+    ctx.push(1683, mtPassPayload(p));
+    ctx.log("MT PASS " + p.name + " lane=" + lane + " id=" + r.id);
+  },
+  // 1685 礼包红点 IntMsg{it:0 礼包1/1 礼包2} -> IntStrMsgList{list:[{strValue:id,intValue:已购次数}]}
+  1685: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1685, -1, uuid);
+    ctx.send(1685, mtGiftPayload(p, Number(d?.it ?? 0) === 1 ? 1 : 0), 0, uuid);
+  },
+  // 1686 领免费礼包 IntStrMsg{intValue:组 0/1, strValue:礼包 id} -> IntMsg{it}
+  1686: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1686, -1, uuid);
+    const type = Number(d?.intValue ?? 0) === 1 ? 1 : 0;
+    const id = String(d?.strValue ?? '');
+    const r = mtGiftBuy(p, type, id);
+    if (!r.ok) {
+      ctx.send(1686, { it: r.it }, -1, uuid);
+      ctx.log("MT GIFT REJECT " + p.name + " type=" + type + " id=" + id);
+      return;
+    }
+    grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(1686, { it: r.it }, 0, uuid);
+    ctx.push(1685, mtGiftPayload(p, type));
+    ctx.log("MT GIFT " + p.name + " type=" + type + " id=" + id);
+  },
+  // 1687 兑换面板 MtGayDuiHuanInfo（ydAllcount = 背包兑换币实时数量，客户端 MTBuyCountDlg 用它算上限）
+  1687: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1687, -1, uuid);
+    ctx.send(1687, mtExchangePayload(p, countItem(p, mtCoinId())), 0, uuid);
+  },
+  // 1688 兑换 IntStrMsg{intValue:数量, strValue:兑换 id}；HOT 表没有 resp 类型 → 只回空 ack
+  1688: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1688, -1, uuid);
+    const coin = mtCoinId();
+    const has = countItem(p, coin);
+    const id = String(d?.strValue ?? '');
+    const r = mtExchangeBuy(p, id, Number(d?.intValue ?? 0), has);
+    if (!r.ok) {
+      ackCode(ctx, 1688, -1, uuid);
+      ctx.log("MT EX REJECT " + p.name + " id=" + id + " coin=" + has);
+      return;
+    }
+    if (r.cost > 0) consumeItems(p, [{ tempId: coin, count: r.cost }]);
+    grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ackCode(ctx, 1688, 0, uuid);
+    ctx.push(1687, mtExchangePayload(p, countItem(p, coin)));
+    ctx.log("MT EX " + p.name + " id=" + id + " cost=" + r.cost);
+  },
+  // 1689 客户端无消费者（空转刷新信号）
+  1689: (_d, ctx, uuid) => ctx.send(1689, { it: 0 }, 0, uuid),
+  // 1690 买活跃度 IntMsg{it:缺口} -> ZhanLingPanel（单价取 MTConstData.buyHuoYueDu 第一段）
+  1690: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1690, -1, uuid);
+    const gap = Number(d?.it ?? 0);
+    const cost = mtVitalityCost(gap);
+    // 10004 是绑钻（虚拟货币，存 p.gold），不是背包里的一格
+    const virtual = cost.itemId === '10004';
+    const has = virtual ? p.gold : countItem(p, cost.itemId);
+    const r = mtVitalityBuy(p, gap, has);
+    if (r.ok && r.cost > 0) {
+      if (virtual) p.gold = Math.max(0, p.gold - r.cost);
+      else consumeItems(p, [{ tempId: cost.itemId, count: r.cost }]);
+    }
+    if (r.ok) world.save();
+    ctx.send(1690, mtPassPayload(p), r.ok ? 0 : -1, uuid);
+    if (r.ok) ctx.push(1683, mtPassPayload(p));
+    ctx.log("MT VIT " + p.name + " gap=" + gap + " ok=" + (r.ok ? 1 : 0) + " cost=" + r.cost);
+  },
+  // 1692 任务列表 RobotAccepttask（无请求体）
+  1692: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1692, -1, uuid);
+    ctx.send(1692, mtTaskPayload(p), 0, uuid);
+  },
+  // 1694 领任务奖 IdMsg{str:任务 id}；HOT 表没有 resp 类型 → 只回空 ack
+  1694: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1694, -1, uuid);
+    const id = String(d?.str ?? '');
+    const r = mtTaskClaim(p, id);
+    if (!r.ok) {
+      ackCode(ctx, 1694, -1, uuid);
+      ctx.log("MT TASK REJECT " + p.name + " id=" + id);
+      return;
+    }
+    grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ackCode(ctx, 1694, 0, uuid);
+    ctx.push(1693, mtTaskOne(p, id));
+    ctx.log("MT TASK " + p.name + " id=" + id);
+  },
+  // 1695 抽奖面板 IdMsg{str:池 id} -> MtDayChouJiangInfo
+  1695: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1695, -1, uuid);
+    const pool = String(d?.str ?? '') || "1";
+    ctx.send(1695, mtDrawPayload(p, pool), 0, uuid);
+  },
+  // 1696 抽奖 Int2StrMsg{strValue:池, intValue:0 单抽/1 十连, intValue2:1} -> FuWenChouJiangRes
+  1696: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1696, -1, uuid);
+    const pool = String(d?.strValue ?? '') || "1";
+    const ten = Number(d?.intValue ?? 0) === 1;
+    const cost = mtDrawCost(ten);
+    const need = cost.reduce((a, [, n]) => a + n, 0);
+    const has = cost.length ? countItem(p, cost[0][0]) : 0;
+    const r = mtDraw(p, pool, ten, has);
+    if (!r.ok || has < need) {
+      ctx.send(1696, { prizeId: "", itemList: [], totalCount: 0, todayCount: 0 }, -1, uuid);
+      ctx.log("MT DRAW REJECT " + p.name + " pool=" + pool + " ten=" + (ten ? 1 : 0) + " has=" + has + " need=" + need);
+      return;
+    }
+    for (const [tid, n] of r.need) consumeItems(p, [{ tempId: tid, count: n }]);
+    grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    const itemList = r.items.map(([tid, n]) => ({ fuwenId: tid, fuwenCount: n, spId: "", spCount: 0 }));
+    const draws = mtDrawPayload(p, pool).drawNum;
+    ctx.send(1696, { prizeId: r.prizeId, itemList, totalCount: draws, todayCount: r.prizes.length }, 0, uuid);
+    ctx.push(1695, mtDrawPayload(p, pool));
+    ctx.log("MT DRAW " + p.name + " pool=" + pool + " ten=" + (ten ? 1 : 0) + " prize=" + r.prizeId + " n=" + r.prizes.length);
+  },
+  // 1699 领累抽大奖（drawCount 门槛）；HOT 表没有 resp 类型 → 只回空 ack
+  1699: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1699, -1, uuid);
+    const pool = String(d?.str ?? '') || "1";
+    const r = mtDrawAwardClaim(p, pool);
+    if (!r.ok) {
+      ackCode(ctx, 1699, -1, uuid);
+      ctx.log("MT DRAW AWARD REJECT " + p.name + " pool=" + pool + " draws=" + r.draws + " need=" + r.drawCount);
+      return;
+    }
+    grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ackCode(ctx, 1699, 0, uuid);
+    ctx.push(1695, mtDrawPayload(p, pool));
+    ctx.log("MT DRAW AWARD " + p.name + " pool=" + pool);
+  },
+  // 1700 活动版本号 IntMsg{it:openVerNum}（客户端从不请求，服务端主动推；这里同时留一个可直接取的入口）
+  1700: (_d, ctx, uuid) => ctx.send(1700, mtVerPayload(), 0, uuid),
+  // 1702 活动开启 IntMsg{it:1}（回 1 客户端才会批量拉 1681/1683/1687/1692/1721/1695/1685）
+  1702: (_d, ctx, uuid) => {
+    ctx.send(1702, mtOpenPayload(), 0, uuid);
+    ctx.push(1700, mtVerPayload());
+    ctx.log("MT OPEN -> " + (ctx.player ? ctx.player.name : "-"));
+  },
+  // 1704 累充礼包领取 IntStrMsg{intValue:whetherCirculate, strValue:id} -> IntStrMsg（无充值系统，恒失败但回真值）
+  1704: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1704, -1, uuid);
+    const id = String(d?.strValue ?? '');
+    const r = mtGift3Claim(p, id);
+    ctx.send(1704, { intValue: Number(d?.intValue ?? 0), strValue: id }, r.ok ? 0 : -1, uuid);
+    ctx.log("MT GIFT3 " + p.name + " id=" + id + " ok=" + (r.ok ? 1 : 0));
+  },
+  // 1705 累充礼包列表 RobotAccepttask（无请求体）
+  1705: (_d, ctx, uuid) => ctx.send(1705, mtGift3Payload(), 0, uuid),
+  // 1721 机缘角色列表 MTSearchForData{mTRoleData:[3 条]}（MTFubenView 会直接读 payload，不能空回）
+  1721: (_d, ctx, uuid) => ctx.send(1721, mtSearchPayload(), 0, uuid),
+  // 1725 机缘面板 IdMsg{str:roleID} -> MTHgdInfo{haogandu, xiansuoId, awards}
+  1725: (d, ctx, uuid) => {
+    const roleID = String(d?.str ?? '');
+    const hit = mtRoles().find((r) => r.roleID === roleID);
+    ctx.send(1725, mtHgdPayload(hit ? hit.sta : "1"), 0, uuid);
   },
 
   // ---- 魔盒（MagicBox，server/src/magicbox.ts）第 91 轮：1293–1302 九号 ----

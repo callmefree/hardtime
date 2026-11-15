@@ -476,3 +476,45 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
 - **踩坑与修掉的真 bug**：①最初按 `lv+1` 行读 `upgradeCost`，1→2 级扣了 40 而非 20，被单测抓到后改成「先判满级、再取当前行」；②`moNengData.roleLv` 全表都是 60，而默认世界 test1/test2 是 lv 50 —— 一度以为激活链路写错，实为世界等级不够（隔离服抬到 80 才跑通成功路径）；③探针把套装重复激活断言成 -1（实际合法，改为按类型分支）；④探针首次跑通后重跑，第二个目标 id 换成了材料不齐的另一件魔能导致假红，改为「优先锁 10001、否则取第一个非套装」；⑤分支跳过激活时漏了 1295 覆盖，补「未知魔能 code=-1」分支。
 - **诚实边界**：1291/1292（转化）与 1303/1304（腐化/洗练）**未实现** —— 客户端 `MagicZhuanHuaView.updateNextBaseAttrs` 读 `itemInfo.mainAttr[s].strValue2`/`specificAttr`，而服务端 ItemInfo 恒发 `isRandomAttr: 1, mainAttr: []` 且从不发 `specificAttr/appAttr`（`server/src/playerview.ts:49-60`），`ItemRecord` 也无随机属性字段（`server/src/store.ts:163`），要先补「随机属性装备模型」才能做；1300（伙伴方案）未接；1297 只聚合使用中方案 4 槽的属性、不参与战斗结算；魔能状态随 `PlayerRecord.magicbox` 落 world.json，属会话级持久化。
 - 复现：`node tools/check-magicbox.mjs --unit`；`PORT=9108 WORLD_FILE=/workspace/.tmp/mb91/world.json node tools/check-magicbox.mjs`；`TALENT_STRICT=1 bash tools/regress.sh`；`bash tools/acceptance.sh`。
+
+## 第 92 轮：魔塔联动 MT（21 个 C2S + 3 个推送号，goal_round 19/50）
+
+- **背景**：C2S 缺口仍有 642 个号。本轮挑 1670–1728 这一整段「魔塔联动 MT」——客户端 MTManager 在 1702 回 1 后会一次性拉起 8 个面板接口，是当前**单模块缺口最集中**（MTManager 9 个号）且零 handler 的一族。
+- **缺口**：缺口分布（node /workspace/.tmp/cov-json/gapmod.mjs）MTManager 9（1681/1683/1685/1687/1692/1695/1702/1705/1721）、HuanJingHuobanItem 6、KaoRouFormationDlg 6、SpringBuyVitDlg 6；495 个模块有缺口、总 642。核对 proto/hot/msgmap.json 后确认 1670–1728 整段服务端一条 handler 都没有，可一次落地。
+- **交付**：
+  - 新建 `server/src/mt.ts`（603 行）：13 张 MT 配置表解析（MTSignedData / MTSignedAwardData / MTPassData / MTTaskData / MTExchangeData / MTGift1Data / MTGift2Data / MTPoolData / MTPoolConstData / MTAwardData / MTConstData / MTJiJieConstantData / MTJiJieClueData + LeiChongData）+ `MtState` 存档 + 26 个载荷/动作函数。
+  - `server/src/index.ts`：21 个 handler（1681/1682/1683/1684/1685/1686/1687/1688/1689/1690/1692/1694/1695/1696/1699/1700/1702/1704/1705/1721/1725）+ 3 个推送号（1693 任务单条、1697 广播、1703 累充单条为纯 S2C 未注册 handler）；1702 回 1 后主动推 1700 版本号。
+  - `server/src/store.ts`：PlayerRecord 增 `mt?` 存档字段（签到/战令/礼包/兑换/活跃度/抽奖/累充）。
+  - 新探针 `tools/check-mt.mjs`（473 行，`--unit` 120 断言 + 端到端 54/53 断言两分支）。新文档 `docs/mt-hot.md`（61 行：24 号消息表 + 三条载荷不变量 + 存档状态机 + 诚实边界）。
+  - 门禁：`tools/check-coverage-hot.mjs` BASELINE `{c2sHandled:365, s2cSent:229}` → `{383, 243}`，`BODYLESS_KNOWN` 增 1699；`tools/acceptance.sh` 49 → **51 项**。
+- **验证（全绿）**：
+  - `node tools/check-mt.mjs --unit` → **unit 120/120**。
+  - 隔离服（9106，`WORLD_FILE=/workspace/.tmp/mt19/world.json`）→ **e2e 54/54**，复跑 **53/53**、再跑 **52/52**（签到 21 天用尽/礼包买满/任务领完进入失败分支，证明探针幂等）。
+  - `node tools/check-coverage-hot.mjs` → `COVERAGE c2s=383/1007 gap=624 s2c=243/846 gap=603 handlers=405 sends=322`、**VERDICT=COVERAGE_GATE_GREEN**、DEAD_SENDS=0。
+  - `node tools/check-proto-compat-full.mjs` → **VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0**（该工具本轮抓出 1684 的读键错误）。
+  - 默认表 9100：`TALENT_STRICT=1 bash tools/regress.sh` → **40 passed, 0 failed**。
+  - 9100 HOT + 19100 OLD：`bash tools/acceptance.sh` → **pass=51 fail=0 / ACCEPTANCE_ALL_GREEN**。
+- **决定性数字**：C2S 365 → **383**（38.0%）、缺口 642 → **624**；S2C 229 → **243**（28.7%）、缺口 617 → **603**；handler 384 → **405**；下发号 303 → **322**。
+- **客户端语义定案**：
+  - **1702 必须回 `it:1`**：MTManager.dealMsg_1702 只有回 1 才批量拉 1681/1683/1687/1692/1721/1695{str:'1'}/1685{it:0}/1685{it:1}，回 0 时整个活动停摆。
+  - **1684 走 Int2Msg 的 `it2`**（it1 恒 -1 只是占位），客户端不传档位 id，服务端自选第一个可领档；回包内容被忽略，只判 errcode。
+  - **1687 的 `ydAllcount` 必须是背包兑换币实时数量**：MTBuyCountDlg 拿它算最大可买量，写死配置值会让玩家输入超上限。
+  - **1695 的 `zhongJiangCount` 必须覆盖该池每一行**：客户端 `awardNumList.filter(t=>t.strValue==e.id)[0].intValue` 不判空，缺行即 TypeError；本轮下发该池全部 28 行（ver0）。
+  - **1688 / 1694 / 1699 在 HOT 表没有 resp 类型**：客户端 decode 必得 null，只读 errcode，所以服务端只回空 ack 帧（探针用原始帧读 code）。
+  - `hdEndTime` 是秒级时间戳字符串（activityOpenTimeData 的 mtliandong_all endtime，1778169600 量级），MT 各面板不读它（倒计时走 SystemOpenData）。
+- **踩坑与修掉的真 bug**：
+  - **1690 把绑钻当背包道具**：10004 在本仓库是虚拟货币（存 `p.gold`，见 grantSignItems 的分支），原实现用 `countItem(p,'10004')` 判钱 → 恒为 0，买活跃度永远失败。改成「虚拟货币走 p.gold，实体道具走 consumeItems」两分支。
+  - **1684 读错键**：写 `d.intValue2`，而 HOT 的 Int2Msg 只有 it1/it2 → `check-proto-compat-full.mjs` 直接报 `READ_KEY_MISSING_HOT=1 [C2S_1684@2900/Int2Msg:-intValue2]`，改 `d.it2` 后 blocked_signals=0。
+  - **mtHydAdd 的负数被夹成 0**：原来 `Math.max(0, hyd + Math.max(0, Math.floor(n)))` 让「减活跃度」变成 no-op；改成对合计夹零 `Math.max(0, hyd + Math.floor(n))`。
+  - **探针口径三处**：mtEndTime 是秒不是毫秒（断言 `>1e9`）；MTExchangeData ver0 是 35 行（全表 45 行含 ver1）；MTAwardData pool1 ver0 是 28 行。首跑 6 红全在这里。
+  - **探针幂等要两分支**：签到 21 天、礼包限购、任务领奖都是**一次性消耗**，直接断言「成功」会让第二次运行假红。改成先挑「当前可领的签到档 / 未买满的免费礼包 / 已达成的任务」，全领完则断言 `code=-1` 分支并同样核准回包字段——e2e 连跑三遍 54/53/52 全绿。
+  - **1699 是 bodyless 号**（msgmap 无 req 类型），必须进 `BODYLESS_KNOWN`，否则 `BODYLESS_HANDLERS` 门禁判红。
+- **诚实边界**：抽奖只实现 weight + changeCount 的确定性加权（不实现保底/罗马盘规则）；累充礼包 1703/1704/1705 没有充值流水支撑，status 恒 1、领取恒 -1、1703 不推；机缘段 1721/1725 只是**结构性桩**（3 条 isSearchFor=1、haogandu=0、4 档 state=0），1722/1724/1726/1727/1728 与 1711–1713 未接，1727 还缺 `MTConstData.jieBangShiJian` 配置行；1689 恒空转；活动时间窗口本地已过期，与神秘宝藏一致照常服务面板（不做时间闸）。
+- 复现：
+
+  ```bash
+  node tools/check-mt.mjs --unit
+  PORT=9106 PROTO_DIR=hot PROTO_DROP_AUDIT=1 WORLD_FILE=/workspace/.tmp/mt19/world.json node --experimental-strip-types server/src/index.ts &
+  PORT=9106 WORLD_FILE=/workspace/.tmp/mt19/world.json node tools/check-mt.mjs
+  node tools/check-coverage-hot.mjs && node tools/check-proto-compat-full.mjs
+  ```
