@@ -933,10 +933,10 @@ const handlers: Record<number, Handler> = {
       guajiSet: {},
     }, 0, uuid);
   },
-  // 321 副本 Boss 面板：客户端要读 bossInfo[0].tId，空数组直接抛 TypeError（实测
-  // `[PAT]dispatch 321 Cannot read properties of undefined (reading 'tId')`）；而
-  // FubenConfig 里 `boss` 列全是空的、官方 Boss 表在服务端私有，造不出合法条目。
-  // 因此不给 handler，让它走通用兜底的空包跳过（客户端只是不显示 Boss 面板）。
+  // 321 副本 Boss 面板：客户端要读 bossInfo[0].tId，空数组会抛 TypeError
+  // ([PAT]dispatch 321 Cannot read properties of undefined (reading 'tId'))。
+  // 现已由 C2S_321 handler（本文件 :707）用 ctx.monsters 活怪或 SPAWNS[mapId] 临时造
+  // bossInfo 下发，不再走通用兜底空包跳过；M2 拟合刷怪表已覆盖全部副本图。
   // ---- 494 尊享特权 ZunxiangInfo / 424 每日任务面板 / 426 战令面板 / 652 轮值活动 ----
   494: (d, ctx, uuid) => {
     // list[].intValue 必须是 zunXiangData 配置里真实存在的 id（客户端 VipManager.getCountByTypeName
@@ -1154,7 +1154,7 @@ const handlers: Record<number, Handler> = {
     const def = getTask(id);
     if (!p || !def) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     // 已完成的任务不能再接一次（否则 doneTasks 会堆重复项，实测出现过 TM1001003 ×3）
-    if ((p.doneTasks ?? []).includes(id)) return ctx.send(20, { errorNum: -1, param: ['该任务已完成'] }, 0, uuid);
+    if ((p.doneTasks ?? []).includes(id)) return ctx.send(20, { errorNum: -1, param: ['该任务已完成'] }, 0, 0);
     p.acceptable = (p.acceptable ?? []).filter((x) => x !== id);
     if (!p.tasks) p.tasks = [];
     if (p.tasks.some((t) => t.id === id)) return;

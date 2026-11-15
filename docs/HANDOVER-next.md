@@ -15,7 +15,7 @@ P0 完成、P1 完成（真机可玩 + 38 探针）、P2 进行中：客户端�
 - **核心目标（锁定）**：前后端完整复现（含多人联机）——C2S 727 / S2C 1064 全协议、多场景实例与 AOI 视野广播、组队 / 公会 / 聊天 / 排行榜 / 交易 / PvP 联机系统、基于客户端公式与协议字段拟合重建的完整配置表（掉落 / 刷怪 / 经验等）、前端依托 `update_res` 热更链路的完整界面与交互修复。
 - **Agent 自动化验证**：服务端协议探针（含多并发虚拟客户端探针验证联机广播与状态隔离）自测；真机侧仅「单开 ADB」验证热更加载、客户端主体功能、单人循环及联机入口发包无异常。
 - **人工真机验证（用户）**：多端同屏同步、实时组队 / PvP / 交易等多人交互体验由用户人工双开验收；Agent 在每个联机里程碑收尾整理精简《人工验收清单》（含测试账号与触发步骤），待授权后以 `--keep` 模式部署供实测。
-- **下一阶段路线**：M1 热更自动化构建流（`tools/build-hotpatch.py`）→ M2 配置表重建与全单人玩法闭环 → M3 多人 AOI 与社交 / PvP 联机（附多并发探针）→ M4 剩余长尾协议清零，详见 `docs/next-phase-plan.md`。**用户已确认开工（m02589，2026-11-15），M1 ✅ 已交付**（见 `docs/hotpatch-build-m1.md`），M2–M4 持续自主推进中；本轮不碰真机设备。**
+- **下一阶段路线**：M1 热更自动化构建流（`tools/build-hotpatch.py`）→ M2 配置表重建与全单人玩法闭环 → M3 多人 AOI 与社交 / PvP 联机（附多并发探针）→ M4 剩余长尾协议清零，详见 `docs/next-phase-plan.md`。**用户已确认开工（m02589，2026-11-15），M1 ✅（84fd1a8）/ M2 ✅ 已交付**（见 `docs/hotpatch-build-m1.md`、`docs/config-fit-m2.md`），M3–M4 持续自主推进中；本轮不碰真机设备。**
 
 ## 本轮新发现（最重要，必读）
 
@@ -36,7 +36,7 @@ P0 完成、P1 完成（真机可玩 + 38 探针）、P2 进行中：客户端�
 
 ## 下一步（按价值排序）
 
-> **阶段切换（2026-11-15）**：下表 1–4 项为上一 goal 的交付，**全部 ✅ 完成**（见 `docs/final-acceptance.md`）。下一阶段路线为 **M1–M4**（见 `docs/next-phase-plan.md`），用户已确认开工（m02589）；**M1 ✅ 已交付**，M2–M4 持续自主推进中。
+> **阶段切换（2026-11-15）**：下表 1–4 项为上一 goal 的交付，**全部 ✅ 完成**（见 `docs/final-acceptance.md`）。下一阶段路线为 **M1–M4**（见 `docs/next-phase-plan.md`），用户已确认开工（m02589）；**M1 ✅（84fd1a8）/ M2 ✅ 已交付**，M3–M4 持续自主推进中。
 
 1. ✅ **已完成（本轮）**：改造 `tools/extract_modules.py`（新增 `--input/--outdir/--diff/--report`、逐字节 roundtrip 断言、匿名尾段登记、`bytes` 字段），把热更包 `assets/script/index.js` 拆成 `client-hot/`（1423 模块），与 `client-js/`（591）做模块级 diff，产出 `client-hot/_index.json`、`client-hot/_diff.json`、`docs/hot-module-diff.md`。复跑命令：`python3 tools/extract_modules.py --input backups/cache-20261114-after/update_res/assets/script/index.js --outdir client-hot --diff client-js/_index.json --report docs/hot-module-diff.md`（不带参数仍等价旧行为 → `client-js/` 591，兼容校验通过）。结论：新增 858 / 删除 26 / 共有 565（变化 458、全同 107）；`reqProtoMap.set` 226→727、`respProtoMap.set` 303→1064；dispatch / 双基址锚点仍在，引导补丁 6 锚点失效。
 2. ✅ **已完成（本轮）**：新增 `tools/extract_msgmap.py`，从 `client-hot/MessageProto.ts` 重抽消息号表到 `proto/hot/`（与旧运行时隔离，不覆盖 `proto/msgmap.json`），产出 `proto/hot/msgmap.json`（C2S 727 / S2C 1064）、`proto/hot/msgmap-diff.json`、`docs/hot-msgmap-diff.md`。复跑：`GAME_BUNDLE=backups/cache-20261114-after/update_res/assets/script/index.js node tools/gen_proto.mjs proto/hot` 再 `python3 tools/extract_msgmap.py`（无参数）。结论：req 226→727（新增 501 / 重命名 16）、resp 303→1064（新增 761 / 重命名 17），旧表是严格子集（removed 0）；新增 1262 条里 903 条是通用消息换新号、359 条属真·新系统（Guild/Rank/Battlefront/Battlefield/BaoShi 等）；双向防呆（同口径重建旧表逐键 identical）与 8 项独立复核通过；进度口径 `S2C 已下发 118/303` 仍以旧表 303 为准（先后补 190/191/192、58/189 与 62/402/498/500/642/748），热更 1064 是目标面。
@@ -49,7 +49,7 @@ P0 完成、P1 完成（真机可玩 + 38 探针）、P2 进行中：客户端�
 - 设备：MuMu 模拟器 `192.168.1.221:5555`，**现已装官方包**（我们的补丁包在同目录 `build/signed/`，重装用 `bash tools/build.sh install`）
 - adb：`/home/dsh/.dsh/plugins/rea-bundle/vendor/platform-tools/adb`，`adb root` 可用（MuMu userdebug）
 - 服务端：`bash tools/restart-server.sh <n>`（pidfile `/workspace/.tmp/server.pid`，日志 `/workspace/.tmp/server.log`）；宿主中继 `/tmp/relay9100.py`
-- 回归：`bash tools/regress.sh`（38 探针，约 5 分钟）；覆盖度：`node tools/coverage.mjs`
+- 回归：`bash tools/regress.sh`（39 探针，约 5 分钟；M2 新增 `probe-single-loop.mjs`）；覆盖度：`node tools/coverage.mjs`
 
 ## 纪律（踩过的坑）
 
@@ -62,7 +62,7 @@ P0 完成、P1 完成（真机可玩 + 38 探针）、P2 进行中：客户端�
 
 ## 关键文档索引
 
-`docs/status.md`（能力矩阵+缺口）· `docs/p2-progress.md`（P2 总览）· `docs/protocol.md`（帧格式+隐性约定+三通道+buff）· `docs/p1-*.md`（登录/战斗/任务/道具）· `docs/p2-*.md`（各系统实现）· `docs/final-acceptance.md`（验收取证） · `docs/hot-module-diff.md`（热更 vs APK 模块级 diff 与结论）· `docs/hot-msgmap-diff.md`（热更 vs APK 消息号表 diff 与新增清单）· `proto/hot/`（热更隔离产物）· `tools/extract_msgmap.py`（消息号表重抽脚本） · `tools/probe-talent.mjs`（天赋三件套探针）· `docs/p2-regress-talent-19100.md`（第 4 项 19100 隔离 36/0 回归取证）· `docs/hotpatch-verify-result.md`（第 3 项真机 PASS 结论/双通道取证/回滚确认，2026-11-15）· `docs/hotpatch-verify-plan.md`（第 3 项热更补丁验证方案/静态证据/回滚/判据）· `tools/hotpatch-verify.sh` + `tools/rebuild-hotpatch.py`（第 3 项一键验证与补丁重建）· `tools/hotpatch-verify-dryrun.sh`（第 3 项离线状态机自检 6/6 分支 + 回滚，不碰真机）· `tools/hotpatch-preflight.sh`（第 3 项真实 adb 只读预检，零写入，审批前可复跑）· `docs/hot-s2c-consumers.md`（热更 S2C 消费者测绘与第 4 项补发清单）· `tools/scan-s2c-consumers.py`（只读可复跑测绘）· `tools/probe-s2c-echo.mjs`（58/189 回显探针）· `tools/probe-s2c-addevent.mjs`（62/402/498/500/642/748 回显探针）· `captures/traffic-s2c-addevent-19100.jsonl`（6 帧取证）· `docs/hot-s2c-consumers.md`（第 57 轮三机制更正） · `docs/next-phase-plan.md`（下一阶段 M1–M4 方案）· `docs/evidence/hotpatch-20261114/`（第 3 项真机取证归档）· `docs/hotpatch-build-m1.md`（M1 七步流水线交付清单/常量/防呆/诚实边界）· `tools/build-hotpatch.py` + `tools/hotpatch-patches.json`（M1 构建流与补丁集）
+`docs/status.md`（能力矩阵+缺口）· `docs/p2-progress.md`（P2 总览）· `docs/protocol.md`（帧格式+隐性约定+三通道+buff）· `docs/p1-*.md`（登录/战斗/任务/道具）· `docs/p2-*.md`（各系统实现）· `docs/final-acceptance.md`（验收取证） · `docs/hot-module-diff.md`（热更 vs APK 模块级 diff 与结论）· `docs/hot-msgmap-diff.md`（热更 vs APK 消息号表 diff 与新增清单）· `proto/hot/`（热更隔离产物）· `tools/extract_msgmap.py`（消息号表重抽脚本） · `tools/probe-talent.mjs`（天赋三件套探针）· `docs/p2-regress-talent-19100.md`（第 4 项 19100 隔离 36/0 回归取证）· `docs/hotpatch-verify-result.md`（第 3 项真机 PASS 结论/双通道取证/回滚确认，2026-11-15）· `docs/hotpatch-verify-plan.md`（第 3 项热更补丁验证方案/静态证据/回滚/判据）· `tools/hotpatch-verify.sh` + `tools/rebuild-hotpatch.py`（第 3 项一键验证与补丁重建）· `tools/hotpatch-verify-dryrun.sh`（第 3 项离线状态机自检 6/6 分支 + 回滚，不碰真机）· `tools/hotpatch-preflight.sh`（第 3 项真实 adb 只读预检，零写入，审批前可复跑）· `docs/hot-s2c-consumers.md`（热更 S2C 消费者测绘与第 4 项补发清单）· `tools/scan-s2c-consumers.py`（只读可复跑测绘）· `tools/probe-s2c-echo.mjs`（58/189 回显探针）· `tools/probe-s2c-addevent.mjs`（62/402/498/500/642/748 回显探针）· `captures/traffic-s2c-addevent-19100.jsonl`（6 帧取证）· `docs/hot-s2c-consumers.md`（第 57 轮三机制更正） · `docs/next-phase-plan.md`（下一阶段 M1–M4 方案）· `docs/evidence/hotpatch-20261114/`（第 3 项真机取证归档）· `docs/hotpatch-build-m1.md`（M1 七步流水线交付清单/常量/防呆/诚实边界）· `tools/build-hotpatch.py` + `tools/hotpatch-patches.json`（M1 构建流与补丁集）· `docs/config-fit-m2.md`（M2 拟合依据/519 官方表/单人闭环 11-11/硬限制 #2 收窄）· `tools/fit-config.py` + `tools/config-fit-baseline.json`（M2 幂等拟合工具与基线）· `tools/probe-single-loop.mjs`（单人闭环探针）
 
 
 ## 第 59 轮补记：S2C 证据链独立审计（只读，零设备写入）
@@ -81,3 +81,10 @@ P0 完成、P1 完成（真机可玩 + 38 探针）、P2 进行中：客户端�
 - 产物：`index.js` 9827756 B / `6ade…` → **9828062 B** / `8c2fca73ec0d594e341da5944998a3de`；`project.manifest` 409063 B / `3c6f…` → `c8dfba5b752ac724e8017abbd8238905`（仅 index.js 条目 md5/size 两处变化）。M1 产物 md5 与第 3 项真机 PASS 归档 `8e2878…` 不同，因新增引导重写 +33 B，为预期差异。
 - 验收：`VERDICT=BUILD_OK` 七步全 OK；两连跑 index.js/manifest/report 逐文件 cmp identical；独立字节级验证 18 项 `VERIFY_ALL_OK`；六项负向防呆 `NEGATIVE_GUARDS_OK 6/6`；`py_compile` + 产物 `node --check` OK。**全程零设备操作**（只构建，不 push/冷启动/写设备）；M1 产物尚未经真机加载验证，留待里程碑门禁 --keep 部署时一并人工验收。
 - `tools/repack.py` 其余补丁语义按用户授权留待 M2–M4 按实际缺口自主补齐、直接迭代提交，本轮未迁移。
+
+## 第 61 轮：M2 配置表拟合重建（✅ 已交付，2026-11-15）
+
+- `tools/fit-config.py`（幂等、只读 `tools/config-fit-baseline.json`）+ 基线快照 + `tools/fit-report.json`；从 519 张官方表字段拟合 5 个 `server/data/*.json`（`.gitignore:9` 忽略、由工具复现）。硬限制 #2 收窄为掉落池概率/刷怪坐标/玩家经验曲线 3 类。
+- `tools/probe-single-loop.mjs` 11/11 `PASS single-loop`；首跑 10/11 定位并修复 `server/src/index.ts:1157` `C2S_421` 裸 `uuid` 真 bug（2 参签名）+ 改 `:936-939` 过时 321 注释。
+- 销账 9 条 repeated + 321 历史快照（全有专属 handler，当前 `handlers=145 / S2C 118/303`）；回归 **39/0**、coverage 不回退。全程零设备写入；单开 ADB 项留待真机 `--keep` 门禁。
+- 详见 `docs/config-fit-m2.md`；下一步 M3 多人 AOI 与社交/PvP 联机。

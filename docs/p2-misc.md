@@ -2,6 +2,8 @@
 
 覆盖度从「实测 89 条里实现 80」推进到 **89/89**（handler 97 条）。这 9 条里有 5 条是「响应只有 repeated 字段」，空列表会编码成 0 字节 → 客户端收到 `null` 崩，所以每条都塞了最小非空内容。
 
+> ⚠️ 本节为 97-handler 时代历史快照；M2（2026-11-15）当前 `handlers=145 / S2C 118/303`，见 `docs/config-fit-m2.md`。
+
 | msgId | 请求 → 响应 | 实现要点 |
 |---|---|---|
 | 401 | `IntMsg{it:1}` → `BossPanelResp{repeated Int3StrMsg list}` | 数据源 `server/data/config/MonsterPointData.txt`（17 行稀有 Boss 点位）；`strValue`=点位 id（`Xy1003101`…），`intValue`=0 表示存活，`intValue2`=刷新秒，`intValue3`=次数。新建 `server/src/boss.ts` 的 `loadBossPoints()` |

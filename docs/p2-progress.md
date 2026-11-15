@@ -25,12 +25,12 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
 
 - 查缺口：`node tools/coverage.mjs`（同时输出「客户端发过但没实现」与「定义了但没下发」两列）
 - 查优先级：`docs/p2-backlog.md`（按客户端模块分组的 245 条，含「客户端从不发」的 115 条）
-- 回归：`bash tools/regress.sh`（38 个探针，约 5 分钟）
+- 回归：`bash tools/regress.sh`（39 个探针，约 5 分钟；M2 新增 `probe-single-loop.mjs`）
 - 每个新系统固定动作：读客户端消费者函数 → 定字段语义 → 实现 handler/推送 → 写 `tools/probe-*.mjs` → 进回归 → 补 `docs/`
 
 ## 已知未达成项（写在 final-acceptance.md 里）
 
-1. 掉落表、刷怪点、玩家经验曲线是自拟（原版在服务端私有）
+1. 掉落池概率、刷怪坐标、玩家经验曲线仍自拟（服务端私有）；掉落/副本/宝箱/刷怪其余字段已由 M2 从 519 张官方表拟合重建（见 `docs/config-fit-m2.md`）
 2. 强化/升级不校验材料与金币（客户端自己置灰）
 3. 骑马外观未还原（`net_mountId` 不驱动世界模型）
 4. 商城购买走「等级替代支付」的离线替代
@@ -98,3 +98,11 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
 - 阶段切换：上一 goal（下一步 1–4 项）已全部 ✅ 完成并提交；用户 (m02589) 授权启动 M1–M4 全量自主推进，新 goal `goal-03baa055-8e3e-4180-911f-c5d0344cd493`（armed，max 50 轮）。
 - M1 ✅ 交付 `tools/build-hotpatch.py`（七步流水线）+ `tools/hotpatch-patches.json`（双通道标记 + 引导补丁 6 重写）+ `docs/hotpatch-build-m1.md`。产物 `index.js` 9828062 B / `8c2fca73…`、manifest `c8dfba5b…`；两连跑幂等、18 项字节级验证、6/6 负向防呆、引导短路语义全绿；零设备操作、产物未经真机加载验证。
 - 本轮不改 `server/src/`、不动 9100 老服务、不写设备；第 4 项口径（handler 145 / S2C 118/303 / 38 探针 38-0）不受影响。下一步 M2 配置表拟合重建。
+
+## 第 61 轮：M2 配置表拟合重建（✅ 已交付，2026-11-15）
+
+- `tools/fit-config.py`（幂等，只读 `tools/config-fit-baseline.json`）+ 基线快照 + `tools/fit-report.json`；从 519 张官方表字段拟合 5 个 `server/data/*.json`（`.gitignore:9` 忽略、由工具复现）。
+- `tools/probe-single-loop.mjs` 11/11 `PASS single-loop`（虚拟客户端完整单人循环）；首跑 10/11 定位并修复 `server/src/index.ts:1157` `C2S_421` 裸 `uuid` 真 bug，另改 `:936-939` 过时 321 注释。
+- 销账「未实现 10 条 / 9 条空包跳过」历史快照：9 条 + 321 全有专属 handler，当前 `handlers=145 / S2C 118/303`。
+- 回归 **39/0**（38 + 新增探针）、coverage `145 / 118/303 / seen=114 / seenTodo=0` 不回退；硬限制 #2 收窄见 `docs/config-fit-m2.md`。零设备写入，单开 ADB 项留待真机 `--keep` 门禁。
+- 下一步 M3 多人 AOI 与社交/PvP 联机。
