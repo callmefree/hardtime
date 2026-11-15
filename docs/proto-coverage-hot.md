@@ -8,12 +8,12 @@
 | 维度 | 数值 | 口径 |
 |---|---|---|
 | 热更表消息号 | req 727 / resp 1064 / 并集 1298 | `proto/hot/msgmap.json` |
-| 服务端 handler | **262** | `server/src/index.ts` handler 表 |
-| 服务端字面量下发号 | **205** | `ctx.send(<id>)` / `sendAs(<id>)` |
+| 服务端 handler | **284** | `server/src/index.ts` handler 表 |
+| 服务端字面量下发号 | **209** | `ctx.send(<id>)` / `sendAs(<id>)` |
 | C2S 客户端可达 | **1007**（有请求体 696 + 无请求体 311） | client-hot 源码引用 ∩ 热更表 |
-| C2S 已实现 / 缺口 | **247 / 760**（24.5%） | 可达 ∩ handler |
+| C2S 已实现 / 缺口 | **269 / 738**（26.7%） | 可达 ∩ handler |
 | S2C 客户端有消费者 | **846** | client-hot 源码引用 ∩ 热更表 |
-| S2C 已下发 / 缺口 | **154 / 692**（18.2%） | 消费者 ∩ 字面量下发 |
+| S2C 已下发 / 缺口 | **156 / 690**（18.4%） | 消费者 ∩ 字面量下发 |
 | 表外死号 | handler 5 / send 0 | 号不在 req ∪ resp |
 
 ## 1. 为什么不是「727 条全写 handler」
@@ -36,9 +36,6 @@
 | `BattlefrontMainView.ts` | 5 | 1141, 1146, 1152, 1153, 1191 |
 | `XinShouActManager.ts` | 5 | 1171, 1173, 1175, 1184, 1187 |
 | `TBActivityManager.ts` | 5 | 1201, 1206, 1209, 1211, 1215 |
-| `GuildManager.ts` | 5 | 1622, 1802, 1817, 1951, 1954 |
-| `GuildLongTeamInfoDlg.ts` | 5 | 1623, 1625, 1628, 1629, 1631 |
-| `GuildUltBossTeamInfoDlg.ts` | 5 | 1803, 1805, 1808, 1809, 1811 |
 | `KaoRouFormationDlg.ts` | 5 | 1902, 1903, 1907, 1909, 1915 |
 | `HJZCRoomDlg.ts` | 5 | 2094, 2096, 2098, 2099, 2104 |
 | `ChenYiUpDlg.ts` | 4 | 561, 562, 564, 565 |
@@ -51,6 +48,9 @@
 | `HalfYearManager.ts` | 4 | 1311, 1330, 1883, 1887 |
 | `HalfYearGiftDlg.ts` | 4 | 1315, 1316, 1326, 1327 |
 | `HalfYearPrizeDrawDlg.ts` | 4 | 1320, 1322, 1323, 1324 |
+| `ElevenXunBaoView.ts` | 4 | 1441, 1442, 1443, 1445 |
+| `FateActManager.ts` | 4 | 1521, 1523, 1529, 1533 |
+| `FateTreasureView.ts` | 4 | 1535, 1536, 1537, 1538 |
 
 ## 3. S2C 缺口按响应类型归组（前 20）
 

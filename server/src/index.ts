@@ -65,6 +65,10 @@ import {
   motaPlayerInfoPayload, motaPosPayload, motaSettlePayload, motaSign, motaStateOf, motaTargetPayload,
   motaTeamPayload, motaTick, type MotaPeer,
 } from './mota.ts';
+import {
+  glAddPartner, glBuffPayload, glCfg, glEmptyRoom, glEnsureRoom, glKick, glKickPartner, glJoin,
+  glQuit, glRoomOf, glRoomPayload, glStart, glTeamPlayers, type GlScene,
+} from './guildlong.ts';
 
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
@@ -375,8 +379,9 @@ function motaPeerList(ctx: Ctx): MotaPeer[] {
   return out;
 }
 
-/** 第 83 轮：魔塔名册的 ViewPlayer 列表（1403 申请列表 / 1422 队伍 / 1424 公会榜） */
-function motaViews(ctx: Ctx): Record<string, unknown>[] {
+/** 同公会在线成员的 ViewPlayer 列表（含自己）。第 83 轮魔塔名册（1403/1422/1424）与
+ * 第 84 轮公会长队（1622/1633/1634/1802/1813/1814）共用。 */
+function guildViews(ctx: Ctx): Record<string, unknown>[] {
   const gid = ctx.player?.guild?.id ?? '';
   const peers = gid ? guildPeers(liveCtxs, gid, [ctx]) : [ctx];
   const out: Record<string, unknown>[] = [];
@@ -399,6 +404,100 @@ function broadcastMota(guildId: string, trigger: Ctx): void {
     n++;
   }
   if (n) trigger.log('MOTA SYNC -> ' + n + ' peer(s) guild=' + guildId);
+}
+
+/** 第 84 轮：公会长队/公会长队终极 Boss 房态变化后按公会扇出 S2C_1633 / S2C_1813。
+ * 面板（GuildLongTeamInfoDlg / GuildUltBossTeamInfoDlg）initEvent 只监听这一条，且只在
+ * viewType==1（自己已在房内）时才处理——所以对全公会推，由客户端自己决定要不要用。 */
+function broadcastGuildLong(guildId: string, scene: GlScene, trigger: Ctx): void {
+  if (!guildId) return;
+  const pushId = scene === 'ult' ? 1813 : 1633;
+  const peers = guildPeers(liveCtxs, guildId);
+  const views = guildViews(trigger);
+  let n = 0;
+  for (const c of peers) {
+    const q = c.player;
+    if (!q) continue;
+    c.push(pushId, glRoomPayload(q, glRoomOf(scene, q), views), 0, 0);
+    n++;
+  }
+  if (n) trigger.log('GUILD LONG SYNC -> ' + n + ' peer(s) scene=' + scene + ' guild=' + guildId);
+}
+
+type ReqBody = Record<string, unknown> | null;
+
+/** 1622/1802（以及同号的 1633/1813 拉取）打开组队面板：把公会房间物化出来并回当前房态。 */
+function glRoomReq(scene: GlScene, msgId: number, d: ReqBody, ctx: Ctx, uuid: number): void {
+  const p = ctx.player;
+  if (!p?.guild) {
+    ctx.send(msgId, glEmptyRoom(String(d?.str ?? '')), 0, uuid);
+    ctx.log('GUILD LONG ROOM no-guild scene=' + scene + ' msg=' + msgId + ' map=' + String(d?.str ?? '-'));
+    return;
+  }
+  const room = glEnsureRoom(scene, p);
+  ctx.send(msgId, glRoomPayload(p, room, guildViews(ctx)), 0, uuid);
+  ctx.log('GUILD LONG ROOM ' + p.name + ' scene=' + scene + ' room=' + (room?.roomId ?? '-') + ' teams=' + (room?.teams.length ?? 0));
+}
+
+/** 1627/1807 加入房间（无 resp 类型 → 只回空 ack；成功后扇 1633/1813）。 */
+function glJoinReq(scene: GlScene, msgId: number, _d: ReqBody, ctx: Ctx, uuid: number): void {
+  const p = ctx.player;
+  if (!p) return ackCode(ctx, msgId, -1, uuid);
+  const r = glJoin(scene, p);
+  ackCode(ctx, msgId, r.ok ? 0 : -1, uuid);
+  if (r.ok) broadcastGuildLong(String(p.guild?.id ?? ''), scene, ctx);
+  ctx.log('GUILD LONG JOIN ' + p.name + ' scene=' + scene + ' ok=' + r.ok + ' reason=' + r.reason + ' teams=' + (r.room?.teams.length ?? 0));
+}
+
+/** 1628/1808 退出自己的队位（KickRoom{playerId=selfId}）：队长退出 = 整队消失。 */
+function glQuitReq(scene: GlScene, msgId: number, _d: ReqBody, ctx: Ctx, uuid: number): void {
+  const p = ctx.player;
+  if (!p) return ackCode(ctx, msgId, -1, uuid);
+  const ok = glQuit(scene, p);
+  ackCode(ctx, msgId, ok ? 0 : -1, uuid);
+  if (ok) broadcastGuildLong(String(p.guild?.id ?? ''), scene, ctx);
+  ctx.log('GUILD LONG QUIT ' + p.name + ' scene=' + scene + ' ok=' + ok);
+}
+
+/** 1629/1809 踢人（带 playerId）或解散（playerId 为空串）。 */
+function glKickReq(scene: GlScene, msgId: number, d: ReqBody, ctx: Ctx, uuid: number): void {
+  const p = ctx.player;
+  if (!p) return ackCode(ctx, msgId, -1, uuid);
+  const target = String(d?.playerId ?? '');
+  const r = glKick(scene, p, target);
+  ackCode(ctx, msgId, r.ok ? 0 : -1, uuid);
+  if (r.ok) broadcastGuildLong(String(p.guild?.id ?? ''), scene, ctx);
+  ctx.log('GUILD LONG ' + (r.disbanded ? 'DISBAND' : 'KICK ' + (target || '-')) + ' by=' + p.name + ' scene=' + scene + ' ok=' + r.ok);
+}
+
+/** 1631/1811 开始（StartGame）：只有 leaderId（公会会长）能开，非会长回 -1。 */
+function glStartReq(scene: GlScene, msgId: number, _d: ReqBody, ctx: Ctx, uuid: number): void {
+  const p = ctx.player;
+  if (!p) return ackCode(ctx, msgId, -1, uuid);
+  const r = glStart(scene, p);
+  ackCode(ctx, msgId, r.ok ? 0 : -1, uuid);
+  if (r.ok) broadcastGuildLong(String(p.guild?.id ?? ''), scene, ctx);
+  ctx.log('GUILD LONG START ' + p.name + ' scene=' + scene + ' ok=' + r.ok + ' reason=' + r.reason);
+}
+
+/** 1624/1804 把伙伴放进自己队位；1625/1805 踢出（两条都没有 resp 类型）。 */
+function glPartnerReq(scene: GlScene, msgId: number, d: ReqBody, ctx: Ctx, uuid: number, add: boolean): void {
+  const p = ctx.player;
+  // 1624/1804 是 IntStrMsg（伙伴 id 在 strValue），1625/1805 是 IdMsg（在 str）
+  const partnerId = String(add ? d?.strValue ?? '' : d?.str ?? '');
+  const ok = p ? (add ? glAddPartner(scene, p, partnerId) : glKickPartner(scene, p, partnerId)) : false;
+  ackCode(ctx, msgId, ok ? 0 : -1, uuid);
+  if (ok) broadcastGuildLong(String(p?.guild?.id ?? ''), scene, ctx);
+  ctx.log('GUILD LONG PARTNER ' + (add ? 'ADD ' : 'KICK ') + partnerId + ' by=' + (p?.name ?? '-') + ' scene=' + scene + ' ok=' + ok);
+}
+
+/** 1634/1814 AroundPlayer：某队（str1 = 队长 playerId）的 5 个队位。 */
+function glAroundReq(scene: GlScene, msgId: number, d: ReqBody, ctx: Ctx, uuid: number): void {
+  const p = ctx.player;
+  const gid = String(d?.str1 ?? '');
+  const body = glTeamPlayers(scene, p, guildViews(ctx), gid);
+  ctx.send(msgId, body, 0, uuid);
+  ctx.log('GUILD LONG AROUND ' + (p?.name ?? '-') + ' scene=' + scene + ' gid=' + (gid || '-') + ' n=' + body.players.length);
 }
 
 /** 第 77 轮：241/245 的公会职位调整（client-hot/PlayerMenuManager.changeGuildPos/doMenu）。
@@ -2026,7 +2125,7 @@ const handlers: Record<number, Handler> = {
     const infoType = Number(d?.it ?? 1);
     if (!p || !st) return ctx.send(1403, motaPlayerInfoPayload(null, motaEmptyState(), [], infoType), 0, uuid);
     if (motaTick(st)) world.save();
-    const views = infoType === 1 ? motaViews(ctx) : [];
+    const views = infoType === 1 ? guildViews(ctx) : [];
     ctx.send(1403, motaPlayerInfoPayload(p, st, views, infoType), 0, uuid);
     ctx.log('MOTA PLAYER INFO ' + p.name + ' type=' + infoType + ' n=' + views.length);
   },
@@ -2054,7 +2153,7 @@ const handlers: Record<number, Handler> = {
   1422: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ctx.send(1422, { players: [], leaderId: '', daoshi: [] }, -1, uuid);
-    const views = motaViews(ctx);
+    const views = guildViews(ctx);
     ctx.send(1422, motaTeamPayload(p, views), 0, uuid);
     ctx.log('MOTA TEAM LOOK ' + p.name + ' map=' + String(d?.str ?? '-') + ' n=' + views.length);
   },
@@ -2064,7 +2163,7 @@ const handlers: Record<number, Handler> = {
     const st = p ? motaStateOf(p) : null;
     if (!p || !st) return ctx.send(1424, { guildHramRank: [], playerScoreThird: 0, curCeng: 1, awards: [], playerScoreFirst: 0, playerScoreSecond: 0 }, 0, uuid);
     if (motaTick(st)) world.save();
-    const views = motaViews(ctx);
+    const views = guildViews(ctx);
     ctx.send(1424, motaSettlePayload(p, st, views), 0, uuid);
     ctx.log('MOTA SETTLE ' + p.name + ' ceng=' + st.ceng + ' rows=' + views.length);
   },
@@ -2096,6 +2195,31 @@ const handlers: Record<number, Handler> = {
     ctx.send(1164, motaKillRankPayload(st, peers), 0, uuid);
     ctx.log('MOTA KILL RANK ' + p.name + ' rows=' + peers.length);
   },
+  // ==== 第 84 轮：公会长队（1622–1638）与公会终极 Boss（1802–1818，编号 +800 同构）====
+  // 语义与客户端硬约束见 server/src/guildlong.ts 顶部；房态变化统一由 glXxxReq 里的
+  // broadcastGuildLong(guildId, scene, ctx) 扇出 S2C_1633 / S2C_1813。
+  1622: (d, ctx, uuid) => glRoomReq('long', 1622, d, ctx, uuid),
+  1623: (_d, ctx, uuid) => ctx.send(1623, partnersPayload(), 0, uuid),
+  1624: (d, ctx, uuid) => glPartnerReq('long', 1624, d, ctx, uuid, true),
+  1625: (d, ctx, uuid) => glPartnerReq('long', 1625, d, ctx, uuid, false),
+  1627: (d, ctx, uuid) => glJoinReq('long', 1627, d, ctx, uuid),
+  1628: (d, ctx, uuid) => glQuitReq('long', 1628, d, ctx, uuid),
+  1629: (d, ctx, uuid) => glKickReq('long', 1629, d, ctx, uuid),
+  1631: (d, ctx, uuid) => glStartReq('long', 1631, d, ctx, uuid),
+  1633: (d, ctx, uuid) => glRoomReq('long', 1633, d, ctx, uuid),
+  1634: (d, ctx, uuid) => glAroundReq('long', 1634, d, ctx, uuid),
+  1637: (_d, ctx, uuid) => ctx.send(1637, glBuffPayload('long'), 0, uuid),
+  1802: (d, ctx, uuid) => glRoomReq('ult', 1802, d, ctx, uuid),
+  1803: (_d, ctx, uuid) => ctx.send(1803, partnersPayload(), 0, uuid),
+  1804: (d, ctx, uuid) => glPartnerReq('ult', 1804, d, ctx, uuid, true),
+  1805: (d, ctx, uuid) => glPartnerReq('ult', 1805, d, ctx, uuid, false),
+  1807: (d, ctx, uuid) => glJoinReq('ult', 1807, d, ctx, uuid),
+  1808: (d, ctx, uuid) => glQuitReq('ult', 1808, d, ctx, uuid),
+  1809: (d, ctx, uuid) => glKickReq('ult', 1809, d, ctx, uuid),
+  1811: (d, ctx, uuid) => glStartReq('ult', 1811, d, ctx, uuid),
+  1813: (d, ctx, uuid) => glRoomReq('ult', 1813, d, ctx, uuid),
+  1814: (d, ctx, uuid) => glAroundReq('ult', 1814, d, ctx, uuid),
+  1817: (_d, ctx, uuid) => ctx.send(1817, glBuffPayload('ult'), 0, uuid),
   // ---- 收尾：最后几条「客户端会发」的消息 ----
   // 401 稀有 Boss 面板 BossPanelResp{list:Int3StrMsg{intValue=状态(0 存活),intValue2=刷新秒,intValue3=次数,strValue=点位 id}}
   401: (_d, ctx, uuid) => {

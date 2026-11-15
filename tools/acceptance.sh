@@ -41,6 +41,7 @@ run chat_integrated   node tools/check-chat-integrated.mjs
 run chat_routing      node tools/check-chat-routing.mjs
 run copy_scene        node tools/check-copy-scene.mjs
 run fuben_room        node tools/check-fuben-room.mjs
+run guild_long        node tools/check-guild-long.mjs
 run guild_sync        node tools/check-guild-sync.mjs
 run guild_war         node tools/check-guild-war.mjs
 run mota              node tools/check-mota.mjs
@@ -55,6 +56,7 @@ run guild_war_unit    node tools/check-guild-war.mjs --unit
 run mota_unit         node tools/check-mota.mjs --unit
 run fuben_room_unit   node tools/check-fuben-room.mjs --unit
 run copy_scene_unit   node tools/check-copy-scene.mjs --unit
+run guild_long_unit   node tools/check-guild-long.mjs --unit
 
 # 2) 双表对比（HOT + OLD 都要在）
 export HOT_PORT OLD_PORT
