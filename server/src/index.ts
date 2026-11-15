@@ -16,7 +16,7 @@ import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './ta
 import { blankCardsj } from './cang.ts';
 import { ensureFriends, friendPayload, makeFriend } from './social.ts';
 import { loadBossPoints } from './boss.ts';
-import { allRooms, createRoom, getRoom, memberOf, removeRoom, roomPayload } from './rooms.ts';
+import { allRooms, createRoom, getRoom, memberOf, removeRoom, roomPayload, type RoomState } from './rooms.ts';
 import { rollDrops } from './drops.ts';
 import { DEMO_APPLY, DONATE_CONTRIB, DONATE_COST, DONATE_CURRENCY, addGuildLog, guildInfoPayload, memberBuilder, newGuild } from './guild.ts';
 import { cardsPayload, getCard, lvCostOf } from './cards.ts';
@@ -30,6 +30,7 @@ import { getMount, loadMaJiuLv } from './mounts.ts';
 import { loadAuctionSeeds, listingInfo, type Listing } from './auction.ts';
 import { mpJoin, mpLeave, mpMove, mpRoster } from './multiplayer.ts';
 import { chatRecipients } from './chat.ts';
+import { roomPeers } from './roomsync.ts';
 
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
@@ -124,7 +125,7 @@ interface Ctx {
   fubenCleared?: boolean;
   /** 本次进副本的时间戳（用于结算展示耗时） */
   fubenEnterAt?: number;
-  /** 当前所在组队房间 id（单机：仅自己用） */
+  /** 当前所在组队房间 id（多连接广播按它筛选同房间成员） */
   roomId?: string;
   /** 最近一条收到的 msgId（少数共享结构的响应要据此决定回哪个 id） */
   lastMsgId?: number;
@@ -631,7 +632,7 @@ const handlers: Record<number, Handler> = {
     if (!room.members.some((m) => m.id === p.id)) room.members.push(memberOf(p));
     room.applies.set(p.id, 1);
     ctx.roomId = room.roomId;
-    ctx.send(303, roomPayload(room), 0, 0);
+    broadcastRoom(room, ctx);
     ctx.log(`ROOM JOIN ${room.roomId} ${p.name}（${room.members.length}/${room.playersNum}）`);
   },
   // 305 准备/取消准备（客户端 {str:roomId?, it:0/1}）——按 ready 列表记录
@@ -642,7 +643,7 @@ const handlers: Record<number, Handler> = {
     if (!room) return;
     const i = room.ready.indexOf(p.id);
     if (i >= 0) room.ready.splice(i, 1); else room.ready.push(p.id);
-    ctx.send(303, roomPayload(room), 0, 0);
+    broadcastRoom(room, ctx);
     ctx.log(`ROOM READY ${room.roomId} ${p.name} -> ${room.ready.includes(p.id)}`);
   },
   // 306/307 踢人
@@ -655,7 +656,7 @@ const handlers: Record<number, Handler> = {
     const room = getRoom(String(d?.roomId ?? ctx.roomId ?? ''));
     if (!room) return;
     room.join = 1;
-    ctx.send(303, roomPayload(room), 0, 0);
+    broadcastRoom(room, ctx);
     ctx.log(`ROOM START ${room.roomId} map=${room.mapId}`);
   },
   // 310 匹配（单机：直接建一个房间当成匹配成功）
@@ -3114,6 +3115,15 @@ function fubenIds(): string[] {
   }
 }
 
+/** 把一次房间状态变更（S2C_303 Room）扇出给同房间的所有在线连接。
+ * 旧实现只推给触发动作的单连接，导致其他成员界面不刷新；roomPeers 按 roomId 筛选并去重。 */
+function broadcastRoom(room: RoomState, trigger: Ctx): void {
+  const payload = roomPayload(room);
+  const peers = roomPeers(liveCtxs, room.roomId, [trigger]);
+  for (const c of peers) c.send(303, payload, 0, 0);
+  trigger.log(`ROOM SYNC ${room.roomId} -> ${peers.length} peer(s)`);
+}
+
 function sendRoomList(ctx: Ctx, uuid: number, mapId: string): void {
   const list = allRooms()
     .filter((r) => !mapId || r.mapId === mapId)
@@ -3130,7 +3140,7 @@ function kickRoom(d: Record<string, unknown> | null, ctx: Ctx): void {
   const target = String((d as any)?.playerId ?? '');
   room.members = room.members.filter((m) => m.id !== target);
   ctx.send(308, { mapId: room.mapId, roomId: room.roomId, playerId: target }, 0, 0);
-  ctx.send(303, roomPayload(room), 0, 0);
+  broadcastRoom(room, ctx);
   if (!room.members.length) removeRoom(room.roomId);
   ctx.log(`ROOM KICK ${room.roomId} ${target}`);
 }
