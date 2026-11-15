@@ -72,13 +72,23 @@ console.log('== 热更客户端(HOT表)连 hot 表服务 @' + HOT_PORT + ' ==');
 console.log(ah.details.join('\n'));
 console.log('  小计 decodeOK=' + ah.ok + ' decodeERR=' + ah.bad);
 
-// S2C_4 必须存在且可解码且含关键字段
+// S2C_4 必须存在、可解码、关键字段可用。
+// 判据拆成两半（第 76 轮修正）：标量字段看**载荷里有没有**，repeated 字段看**热更表类型里声明没声明**。
+// 原因：protobuf 编码会跳过空 repeated 与默认值 0，`defaults:false` 的 toObject 也不会补；
+// 所以 canAcceptTasks 在「世界里没有可接任务」时天然不出现（旧世界副本有 1 条、新世界有 0 条），
+// 用它当失败判据会让本检查随时序数据翻红（第 75 轮收尾时就是 39/1 的那类假红）。
 const f4 = hotSess.frames.find((f) => f.id === 4);
 const d4 = f4 ? decS2C(4, f4.payload) : null;
 const keys4 = d4 && d4.ok ? Object.keys(d4.o) : [];
-const hasCore = ['bagNum', 'storeNum', 'canAcceptTasks'].every((k) => keys4.includes(k));
+const core = ['bagNum', 'storeNum', 'canAcceptTasks'];
+const hotType4 = hotMap.resp['4'] ? hotRoot.lookupType(hotMap.resp['4']) : null;
+const declared = !!hotType4 && core.every((k) => k in hotType4.fields);
+const coreScalars = keys4.includes('bagNum') && keys4.includes('storeNum');
+const hasCore = declared && coreScalars;
 console.log('');
-console.log('S2C_4 on hot-svc: present=' + !!f4 + ' decodeOK=' + (d4 ? d4.ok : false) + ' fields=' + keys4.length + ' coreFields(bagNum/storeNum/canAcceptTasks)=' + hasCore);
+console.log('S2C_4 on hot-svc: present=' + !!f4 + ' decodeOK=' + (d4 ? d4.ok : false) + ' fields=' + keys4.length +
+  ' type=' + hotMap.resp['4'] + ' declaredHotFields=' + declared + ' coreScalars=' + coreScalars +
+  ' canAcceptTasksInPayload=' + keys4.includes('canAcceptTasks'));
 
 let verdict;
 if (ah.bad === 0 && f4 && d4.ok && hasCore && ao.bad > 0) verdict = 'HOT_TABLE_SWITCH_FIXES_HOT_CLIENT';

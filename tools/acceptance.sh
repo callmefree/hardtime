@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# 全量验收（联机 + 协议 + 覆盖度门禁），一条命令复跑第 75/76 轮以来的全套。
+#
+# 前置（两个服务都要在跑）：
+#   HOT 服：PORT=9100 PROTO_DIR=hot PROTO_DROP_AUDIT=1 WORLD_FILE=server/data/world.json
+#   OLD 服：PORT=19100（默认表）WORLD_FILE=<独立副本>
+# 用法：
+#   bash tools/acceptance.sh                 # 默认 HOT=9100 OLD=19100
+#   HOT_PORT=9200 OLD_PORT=19200 bash tools/acceptance.sh
+# 退出码：0 = 全绿（打印 ACCEPTANCE_ALL_GREEN），1 = 有失败项。
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 1
+
+HOT_PORT="${HOT_PORT:-9100}"
+OLD_PORT="${OLD_PORT:-19100}"
+LOG_DIR="${LOG_DIR:-/workspace/.tmp/acceptance-$(date +%Y%m%d-%H%M%S)}"
+mkdir -p "$LOG_DIR" || exit 1
+
+pass=0; fail=0; failed=""
+run() {
+  local name="$1"; shift
+  local t0=$(date +%s)
+  if "$@" >"$LOG_DIR/$name.log" 2>&1; then
+    echo "OK   $name ($(($(date +%s)-t0))s)"; pass=$((pass+1))
+  else
+    echo "FAIL $name ($(($(date +%s)-t0))s)  log=$LOG_DIR/$name.log"; fail=$((fail+1)); failed="$failed $name"
+  fi
+}
+
+# 0) 离线门禁：覆盖度棘轮 / 协议差分合规（不需要服务）
+run coverage_gate      node tools/check-coverage-hot.mjs
+run proto_compat_full  node tools/check-proto-compat-full.mjs
+
+# 1) 联机系统（打 HOT 服）
+export TABLE=hot PORT="$HOT_PORT"
+run arena_pvp         node tools/check-arena-pvp.mjs
+run arena_rank        node tools/check-arena-rank.mjs
+run auction_sync      node tools/check-auction-sync.mjs
+run chat_integrated   node tools/check-chat-integrated.mjs
+run chat_routing      node tools/check-chat-routing.mjs
+run guild_sync        node tools/check-guild-sync.mjs
+run room_sync         node tools/check-room-sync.mjs
+run scene_instance    node tools/check-scene-instance.mjs
+run m4_tail           node tools/check-m4-tail-adapter.mjs
+run talent_echo       node tools/check-talent-echo.mjs
+
+# 2) 双表对比（HOT + OLD 都要在）
+export HOT_PORT OLD_PORT
+run hot_client        node tools/check-hot-client.mjs
+run hot_table         node tools/check-hot-table.mjs
+run hot_login_extend  node tools/check-hot-login-extend.mjs
+run proto_compat      node tools/check-proto-compat.mjs
+
+# 3) 取证自检（读 captures/）
+run relay_chain       node tools/check-relay-chain.mjs
+run arena_evidence    node tools/check-arena-pvp-evidence.mjs
+run chat_evidence     node tools/check-chat-integrated-evidence.mjs
+run guild_evidence    node tools/check-guild-evidence.mjs
+run versioninfo_ev    node tools/check-versioninfo-evidence.mjs
+
+echo "SUMMARY pass=$pass fail=$fail failed:$failed  logs=$LOG_DIR"
+if [ "$fail" -eq 0 ]; then echo ACCEPTANCE_ALL_GREEN; exit 0; fi
+echo ACCEPTANCE_RED; exit 1

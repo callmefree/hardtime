@@ -50,10 +50,16 @@ const w0 = world();
 const p1 = w0.players.find((x) => x.accountId === 'test1');
 const p2 = w0.players.find((x) => x.accountId === 'test2');
 if (!p1 || !p2) { console.log('FAIL auction-sync (missing test1/test2 in ' + WORLD + ')'); process.exit(1); }
-const UUID_X = 'it-1', UUID_Y = 'it-3';
-const X_TID = (p1.items.find((x) => x.uuid === UUID_X) || {}).tempId;
-const Y_TID = (p2.items.find((x) => x.uuid === UUID_Y) || {}).tempId;
-if (!X_TID || !Y_TID) { console.log('FAIL auction-sync (missing it-1/it-3 items)'); process.exit(1); }
+// 第 76 轮：原来硬编码 it-1 / it-3 两个 uuid，跑一次拍卖就把它们消耗掉，第二次跑必红
+// （world.json 是可变的测试数据，第 76 轮复跑验收时实测 FAIL "missing it-1/it-3 items"）。
+// 改成「各取双方第一件可售物品」，并确保两条 tempId 不同（断言里按 tempId 区分归属）。
+const pickItem = (p) => (p.items || []).find((x) => x && x.uuid && x.tempId) || null;
+const itemX = pickItem(p1);
+if (!itemX) { console.log('FAIL auction-sync (test1 背包里没有可售物品)'); process.exit(1); }
+const itemY = (p2.items || []).find((x) => x && x.uuid && x.tempId && x.tempId !== itemX.tempId) || null;
+if (!itemY) { console.log('FAIL auction-sync (test2 背包里没有与 test1 不同 tempId 的可售物品)'); process.exit(1); }
+const UUID_X = itemX.uuid, UUID_Y = itemY.uuid;
+const X_TID = itemX.tempId, Y_TID = itemY.tempId;
 const frame = (id, uuid, body) => {
   const b = Buffer.alloc(8 + body.length);
   b.writeInt16LE(body.length + 6, 0); b.writeInt16LE(3, 2); b.writeInt16LE(id, 4); b.writeInt16LE(uuid, 6);

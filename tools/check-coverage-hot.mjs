@@ -1,0 +1,85 @@
+#!/usr/bin/env node
+// 全协议覆盖度门禁：把「覆盖度测绘」变成可红可绿的健康检查，防止后续轮次把已实现面改回去。
+// 断言（任一失败即 exit 1）：
+//   1. 热更表规模自检 727 / 1064（表被误改会立刻暴露）
+//   2. DEAD_SENDS = 0：所有 ctx.send(<id>) 的号必须在热更表 req ∪ resp 里（防拼错号）
+//   3. captures 里真机发过的 C2S 号必须全部有 handler（真实回归闸门）
+//   4. 棘轮：C2S 已实现 / S2C 已下发不得低于基线（只能涨不能跌）
+//   5. handler 表里的「表外号」必须仍是我们已知的无请求体号（7/23/248/265），出现新号要人工确认
+// 只读：不启动服务、不写仓库。
+import { execFileSync } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+// 中间产物写持久卷 /workspace/.tmp（容器 /tmp 在 overlay 根层，AGENTS.md 磁盘边界要求），没有则退回系统临时目录
+const tmpBase = fs.existsSync('/workspace/.tmp') ? '/workspace/.tmp' : os.tmpdir();
+const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
+
+// 棘轮基线（随每轮推进上调；只增不减）
+const BASELINE = { c2sHandled: 142, s2cSent: 109 };
+// 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
+const BODYLESS_KNOWN = [7, 23, 248, 265];
+
+const fails = [];
+const ok = (cond, label, detail) => {
+  if (cond) console.log('PASS ' + label + (detail ? ' :: ' + detail : ''));
+  else { console.log('FAIL ' + label + (detail ? ' :: ' + detail : '')); fails.push(label); }
+};
+
+execFileSync(process.execPath, [path.join(ROOT, 'tools/coverage-hot.mjs'), '--json', tmp], { cwd: ROOT, stdio: 'pipe' });
+const cov = JSON.parse(fs.readFileSync(tmp, 'utf8'));
+fs.unlinkSync(tmp);
+
+ok(cov.hotReqTotal === 727 && cov.hotRespTotal === 1064, 'TABLE_SIZE',
+  'req=' + cov.hotReqTotal + ' resp=' + cov.hotRespTotal);
+ok(cov.deadSends.length === 0, 'DEAD_SENDS', cov.deadSends.join(',') || '0');
+ok(cov.c2s.handled >= BASELINE.c2sHandled, 'C2S_RATCHET',
+  cov.c2s.handled + ' >= ' + BASELINE.c2sHandled);
+ok(cov.s2c.sent >= BASELINE.s2cSent, 'S2C_RATCHET',
+  cov.s2c.sent + ' >= ' + BASELINE.s2cSent);
+
+const unexpected = cov.deadHandlers.filter((id) => !BODYLESS_KNOWN.includes(id));
+ok(unexpected.length === 0, 'BODYLESS_HANDLERS', unexpected.join(',') || 'only ' + BODYLESS_KNOWN.join('/'));
+
+// 真机抓包里出现过的 C2S 号必须有 handler
+const handledIds = new Set();
+{
+  const src = fs.readFileSync(path.join(ROOT, 'server/src/index.ts'), 'utf8');
+  for (const line of src.split(String.fromCharCode(10))) {
+    let p = 0;
+    while (p < line.length && line[p] === ' ') p++;
+    if (p !== 2) continue;
+    const st = p;
+    while (p < line.length && line[p] >= '0' && line[p] <= '9') p++;
+    if (p === st) continue;
+    if (line.slice(p, p + 3) !== ': (') continue;
+    handledIds.add(Number(line.slice(st, p)));
+  }
+}
+const capDir = path.join(ROOT, 'captures');
+const seen = new Set();
+let files = 0;
+if (fs.existsSync(capDir)) {
+  for (const f of fs.readdirSync(capDir)) {
+    if (!f.endsWith('.jsonl')) continue;
+    files++;
+    for (const ln of fs.readFileSync(path.join(capDir, f), 'utf8').split(String.fromCharCode(10))) {
+      if (ln.indexOf('"c2s"') < 0) continue;
+      let o;
+      try { o = JSON.parse(ln); } catch { continue; }
+      if (o.kind === 'c2s') seen.add(Number(o.msgId));
+    }
+  }
+}
+const capUnhandled = [...seen].filter((id) => !handledIds.has(id)).sort((a, b) => a - b);
+ok(capUnhandled.length === 0, 'CAPTURED_C2S_HANDLED',
+  'files=' + files + ' distinct=' + seen.size + ' unhandled=' + (capUnhandled.join(',') || '0'));
+
+console.log('');
+console.log('COVERAGE c2s=' + cov.c2s.handled + '/' + cov.c2s.reachable + ' gap=' + cov.c2s.gap +
+  ' s2c=' + cov.s2c.sent + '/' + cov.s2c.consumed + ' gap=' + cov.s2c.gap +
+  ' handlers=' + cov.handlers + ' sends=' + cov.sentLiteralTotal);
+console.log('VERDICT=' + (fails.length ? 'COVERAGE_GATE_RED fails=' + fails.join('/') : 'COVERAGE_GATE_GREEN'));
+process.exit(fails.length ? 1 : 0);

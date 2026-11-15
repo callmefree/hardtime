@@ -1,5 +1,15 @@
 #!/usr/bin/env bash
 # 全量探针回归：逐个跑 tools/probe-*.mjs，汇总成 docs/p2-regress.md
+#
+# 运行契约（重要）：40 个 probe-*.mjs 里只有 3 个读 PORT 环境变量，其余硬编码 ws://127.0.0.1:9100
+# 并且一律用 proto/msgmap.json（默认表）编解码。因此本脚本必须在「9100 = 默认表服务」时跑：
+#   - 正确：9100 由 `node server/src/index.ts`（无 PROTO_DIR=hot）启动 → 40/0
+#   - 错误：9100 是 PROTO_DIR=hot 热更服务 → 两表同名号类型可能不同（例：S2C_266
+#     OLD=IntStrMsgList / HOT=BattlefrontTeam），probe-guild 会在 decode 时抛
+#     RangeError: index out of range（不是服务端缺陷，是查表口径不一致）
+# 另外 probe-drops.mjs / probe-multi.mjs 会直接 readFileSync('server/data/world.json') 做前后对比，
+# 所以 WORLD_FILE 也必须保持默认（不要指向副本），否则它们读到旧值 → 假红（第 76 轮实测：用副本导致 38/2）。
+# 热更表的联机验证走 tools/acceptance.sh（HOT_PORT / OLD_PORT 双表）与 tools/check-*.mjs。
 set -u
 cd "$(dirname "$0")/.."
 out=docs/p2-regress.md
