@@ -70,6 +70,21 @@ import {
   glQuit, glRoomOf, glRoomPayload, glStart, glTeamPlayers, type GlScene,
 } from './guildlong.ts';
 import { actPayload } from './activities.ts';
+import {
+  hjyActStatePayload,
+  hjyEggCollectPayload,
+  hjyEggDrawPayload,
+  hjyExchangePayload,
+  hjyGiftBuyPayload,
+  hjyGiftPayload,
+  hjyGoldPayload,
+  hjyRankPayload,
+  hjyShopBuyPayload,
+  hjyShopPayload,
+  hjySignedPayload,
+  hjySignedRewardPayload,
+  hjyTaskClaimPayload,
+} from './herojiyuan.ts';
 
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
@@ -2245,6 +2260,57 @@ const handlers: Record<number, Handler> = {
   1438: (_d, ctx, uuid) => ctx.send(1438, actPayload('eve', 'newyear'), 0, uuid),
   1448: (_d, ctx, uuid) => ctx.send(1448, actPayload('eve', 'robot'), 0, uuid),
   1450: (_d, ctx, uuid) => ctx.send(1450, actPayload('eve', 'int'), 0, uuid),
+  // ==== 第 86 轮：英雄纪元 heroJiYuan（14 号 C2S + 1554/1555 两条只推号）====
+  // 语义、六条载荷不变量与诚实边界见 server/src/herojiyuan.ts 顶部。全部只读：
+  // 领取/购买类（1542/1544/1546/1551/1553/1556）只回 code 0，不写玩家存档。
+  1541: (_d, ctx, uuid) => {
+    ctx.send(1541, hjySignedPayload(), 0, uuid);
+    ctx.log("HJY SIGNED " + (ctx.player?.name ?? "-"));
+  },
+  // 1542 IntStrMsg{strValue:签到表 id} -> IntStrs{id, strs}；strs 必须是签到表 id 字符串，
+  // 客户端拿每个 s 去 getData(HeroJiYuanSignedData, s) 再取 item 拼奖励面板。
+  1542: (d, ctx, uuid) => ctx.send(1542, hjySignedRewardPayload(d?.strValue), 0, uuid),
+  // 1543 IntMsg{it:0 每日礼包 / 1 充值礼包} -> IntStrMsgList
+  1543: (d, ctx, uuid) => ctx.send(1543, hjyGiftPayload(d?.it), 0, uuid),
+  // 1544 的**响应类型是 IntMsg（只有 it），不是 IntStrMsg** —— msgmap.resp["1544"] = IntMsg，
+  // 回 strValue/intValue 会被编码期丢掉（PROTO_DROP resp msgId=1544 keys=...）。客户端只判 0==code
+  // 后重发 1543，所以正文用 it=1 表示「这一件买到了」。
+  1544: (d, ctx, uuid) => {
+    const body = hjyGiftBuyPayload(d?.intValue, d?.strValue);
+    ctx.send(1544, { it: body.intValue }, 0, uuid);
+    ctx.log("HJY GIFT BUY " + (ctx.player?.name ?? "-") + " type=" + Number(d?.intValue ?? 0) + " id=" + body.strValue + " num=" + body.intValue);
+  },
+  1545: (_d, ctx, uuid) => ctx.send(1545, hjyShopPayload(), 0, uuid),
+  1546: (d, ctx, uuid) => {
+    const body = hjyShopBuyPayload(d?.strValue, d?.intValue);
+    ctx.send(1546, body, 0, uuid);
+    ctx.log("HJY SHOP BUY " + (ctx.player?.name ?? "-") + " shop=" + body.strValue + " n=" + body.intValue);
+  },
+  // 1547 奖池/任务面板：同时补推 1554（活动/兑换页签开关），客户端 dealMsg_1554 才把兑换页放开。
+  1547: (_d, ctx, uuid) => {
+    ctx.send(1547, hjyGoldPayload(), 0, uuid);
+    ctx.push(1554, hjyActStatePayload(), 0, 0);
+  },
+  1548: (_d, ctx, uuid) => ctx.send(1548, hjyRankPayload(ctx.player), 0, uuid),
+  // 1549 IntMsg{it:1 牛蛋 / 2 龙蛋} -> IdsMsg{strs:抽到的蛋 id}
+  1549: (d, ctx, uuid) => {
+    const body = hjyEggDrawPayload(d?.it);
+    ctx.send(1549, body, 0, uuid);
+    ctx.log("HJY EGG DRAW " + (ctx.player?.name ?? "-") + " box=" + Number(d?.it ?? 0) + " got=" + body.strs.join(","));
+  },
+  1550: (d, ctx, uuid) => ctx.send(1550, hjyEggCollectPayload(d?.it), 0, uuid),
+  // 1551 IdMsg{str:组 id}：msgmap 里没有 resp 类型，只回空 ack 帧。
+  1551: (_d, ctx, uuid) => ctx.ack(1551, uuid),
+  1552: (_d, ctx, uuid) => ctx.send(1552, hjyExchangePayload(), 0, uuid),
+  // 1553 IntStrMsg{intValue:数量, strValue:兑换 id}：同样只有 req 类型。
+  1553: (_d, ctx, uuid) => ctx.ack(1553, uuid),
+  // 1556 IdMsg{str:任务 id} -> 空 ack；顺手推 1555（status 3 = 已领取，客户端只在 2 时亮红点）。
+  1556: (d, ctx, uuid) => {
+    ctx.ack(1556, uuid);
+    const body = hjyTaskClaimPayload(d?.str);
+    ctx.push(1555, body, 0, 0);
+    ctx.log("HJY TASK CLAIM " + (ctx.player?.name ?? "-") + " task=" + body.id);
+  },
   // ---- 收尾：最后几条「客户端会发」的消息 ----
   // 401 稀有 Boss 面板 BossPanelResp{list:Int3StrMsg{intValue=状态(0 存活),intValue2=刷新秒,intValue3=次数,strValue=点位 id}}
   401: (_d, ctx, uuid) => {

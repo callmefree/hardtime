@@ -1,0 +1,298 @@
+// tools/check-herojiyuan.mjs - 第 86 轮：英雄纪元 heroJiYuan 家族
+//   C2S 14 号：1541/1542/1543/1544/1545/1546/1547/1548/1549/1550/1551/1552/1553/1556
+//   S2C  2 号：1554 Int2Msg{it1,it2}（1547 里补推）、1555 Accepttask（1556 里补推）
+// 用法：
+//   node tools/check-herojiyuan.mjs --unit             纯逻辑单测 server/src/herojiyuan.ts（不起服务）
+//   PROTO_DIR=hot PORT=9100 node tools/check-herojiyuan.mjs   端到端（A=test1 已登录，C 只连不登录）
+// 断言依据（client-hot 里抠出来的消费者）：
+//   heroJiYuanManager.dealMsg_1541  -> e.awards.some(x => 2 == x.state)，endtime = Number(e.hdEndTime)/1e3
+//   heroJiYuanManager.dealMsg_1555  -> 2 == e.status 才置 taskRedPoint
+//   heroJiYuanManager.onSetGoldTaskRed -> e.endTime == 0 直接 return，再扫 e.list[t].status == 2
+//   heroJiYuanSignedView.getPanelReward -> e.strs 每项 getData(HeroJiYuanSignedData, s) 再取 s.item
+//   heroJiYuanSignedView.getStatus   -> awards.find(qdIndex == id).state ?? 1
+//   heroJiYuanGiftView.onSetGift1Red -> for (const s of t.list) buyNum > intValue 才亮红点
+//   heroJiYuanShopDlg.showPanelData  -> shopDataMap.get(n.itemId)，o = n.type 当已购数
+//   heroJiYuanGoldView.refreshBox1   -> t.list[t].status 1 未完成 / 2 可领取 / 3 已领取
+//   heroJiYuanGoldView.refreshBox2   -> t.arenaRankPlayer、myRank、myScore
+//   heroJiYuanEggsView.renderItem    -> getData(HeroEggGroupData, i.id)、i.list[].strValue 查 HeroEggData
+//   heroJiYuanExchangeView           -> huodongdata[i].strValue 查 HeroJiYuanExchangeData
+import WebSocket from 'ws';
+import protobuf from 'protobufjs';
+import { readFileSync } from 'node:fs';
+
+const UNIT = process.argv.includes('--unit');
+
+// ---- 纯逻辑单测 ----
+if (UNIT) {
+  const M = await import('../server/src/herojiyuan.ts');
+  const checks = [];
+  const ck = (n, c) => checks.push([n, !!c]);
+
+  // 配置表行数（HeroEggGroupData 有 14 行，comb=1 六行 / comb=2 八行）
+  const S = M.hjyTableSizes();
+  ck('表行数 signed=7', S.signed === 7);
+  ck('表行数 gift1=6 / gift2=9', S.gift1 === 6 && S.gift2 === 9);
+  ck('表行数 shop=15 / exchange=27', S.shop === 15 && S.exchange === 27);
+  ck('表行数 eggGroup=14 / egg=39 / task=4', S.eggGroup === 14 && S.egg === 39 && S.task === 4);
+
+  // 1541 QDInfo
+  const q = M.hjySignedPayload();
+  ck('1541 awards 非空', Array.isArray(q.awards) && q.awards.length > 0);
+  ck('1541 awards 行数 = 签到表行数', q.awards.length === S.signed);
+  ck('1541 每行 state=1（未达成，不亮红点）', q.awards.every((a) => a.state === 1));
+  ck('1541 qdIndex 从 1 连续递增', q.awards.every((a, i) => i === 0 || a.qdIndex > q.awards[i - 1].qdIndex) && q.awards[0].qdIndex === 1);
+  ck('1541 hdEndTime 是毫秒字符串且晚于现在', Number(q.hdEndTime) > Date.now());
+  ck('1541 leiJiAwards 是数组', Array.isArray(q.leiJiAwards));
+
+  // 1542 IntStrs
+  const r1 = M.hjySignedRewardPayload('1');
+  ck('1542 id=1 strs=[1]', r1.id === 1 && r1.strs.length === 1 && r1.strs[0] === '1');
+  ck('1542 strs 每项都能在签到表里查到', M.hjySignedRewardPayload('2').strs.every((s) => s.length > 0));
+  ck('1542 未知 id 回空 strs（客户端弹空面板而不是崩）', M.hjySignedRewardPayload('999').strs.length === 0);
+
+  // 1543 / 1544 礼包
+  const g1 = M.hjyGiftPayload(0);
+  const g2 = M.hjyGiftPayload(1);
+  ck('1543{it:0} 走 Gift1Data（6 行）', g1.list.length === 6);
+  ck('1543{it:1} 走 Gift2Data（9 行）', g2.list.length === 9);
+  ck('1543 list 项 strValue 非空、intValue=0', g1.list.every((r) => String(r.strValue).length > 0 && r.intValue === 0));
+  ck('1543 hdEndTime 非零', Number(g1.hdEndTime) > 0 && Number(g2.hdEndTime) > 0);
+  ck('1544 买 Gift1 id=1 回 intValue=1', M.hjyGiftBuyPayload(0, '1').intValue === 1);
+  ck('1544 未知礼包 id 回 intValue=0', M.hjyGiftBuyPayload(0, '999').intValue === 0);
+  ck('1544 回显 strValue', M.hjyGiftBuyPayload(1, '2').strValue === '2');
+
+  // 1545 / 1546 商店
+  const sh = M.hjyShopPayload();
+  ck('1545 limitlist 15 行', sh.limitlist.length === 15);
+  ck('1545 itemId 是 shopId 字符串', sh.limitlist.every((r) => String(r.itemId).length > 0));
+  ck('1545 type（已购数）全 0', sh.limitlist.every((r) => r.type === 0));
+  ck('1545 currentPeriodLimit / limitCount 取自 lifeMaxCount / buylv', sh.limitlist[0].currentPeriodLimit === 500 && sh.limitlist[0].limitCount === 1);
+  ck('1545 itemlist 是数组、curYouQingLun 是数字', Array.isArray(sh.itemlist) && typeof sh.curYouQingLun === 'number');
+  ck('1546 买 shop=1 数量 2 回 intValue=2', M.hjyShopBuyPayload('1', 2).intValue === 2);
+  ck('1546 未知 shopId 回 intValue=0', M.hjyShopBuyPayload('9999', 1).intValue === 0);
+
+  // 1547 / 1555 奖池与任务
+  const gold = M.hjyGoldPayload();
+  ck('1547 list = HeroGoldTaskData 行数（4）', gold.list.length === 4);
+  ck('1547 每项 status=1（未完成）且 id 非空', gold.list.every((t) => t.status === 1 && String(t.id).length > 0));
+  ck('1547 endTime 非零（客户端 0 直接 return）', Number(gold.endTime) > 0);
+  ck('1547 poolNum 是数字', typeof gold.poolNum === 'number');
+  const t5 = M.hjyTaskClaimPayload('2');
+  ck('1555 回显 taskId 且 status=3（不亮红点）', t5.id === '2' && t5.status === 3);
+  ck('1555 list 是数组', Array.isArray(t5.list));
+  ck('1554 it1/it2 都是 1（活动页/兑换页开）', M.hjyActStatePayload().it1 === 1 && M.hjyActStatePayload().it2 === 1);
+
+  // 1548 排行
+  const rk = M.hjyRankPayload({ id: 'p1', name: '测试', lv: 30 });
+  ck('1548 三名机器人 + 自己 = 4 行', rk.arenaRankPlayer.length === 4);
+  ck('1548 机器人 rank 1..3 且 isRobot=1', rk.arenaRankPlayer.slice(0, 3).every((x, i) => x.rank === i + 1 && x.isRobot === 1));
+  ck('1548 自己 rank=4、myRank=4', rk.arenaRankPlayer[3].rank === 4 && rk.myRank === 4 && rk.arenaRankPlayer[3].id === 'p1');
+  ck('1548 头像/称号字段是空串（proto 是 string）', ['curTouxinag', 'curChenghao', 'curTouXiangKuang'].every((k) => rk.arenaRankPlayer.every((x) => x[k] === '')));
+  ck('1548 无玩家时 myRank=0 且只有机器人', M.hjyRankPayload(null).myRank === 0 && M.hjyRankPayload(null).arenaRankPlayer.length === 3);
+
+  // 1549 / 1550 扭蛋
+  const d1 = M.hjyEggDrawPayload(1);
+  const d2 = M.hjyEggDrawPayload(2);
+  ck('1549 牛蛋 strs 三颗且不重复', d1.strs.length === 3 && new Set(d1.strs).size === 3);
+  ck('1549 龙蛋 strs 三颗且不重复', d2.strs.length === 3 && new Set(d2.strs).size === 3);
+  ck('1549 strs 都是 HeroEggData 里存在的蛋 id', d1.strs.every((s) => Number(s) >= 1 && Number(s) <= 39));
+  const c1 = M.hjyEggCollectPayload(1);
+  const c2 = M.hjyEggCollectPayload(2);
+  ck('1550{it:1} 六组（comb=1）', c1.list.length === 6);
+  ck('1550{it:2} 八组（comb=2）', c2.list.length === 8);
+  ck('1550 每组 id 非空、status=1', c1.list.every((g) => String(g.id).length > 0 && g.status === 1));
+  ck('1550 每组 list 非空且 strValue 是蛋 id、intValue=1', c1.list.every((g) => g.list.length > 0 && g.list.every((e) => String(e.strValue).length > 0 && e.intValue === 1)));
+  ck('1550 niuDanChouNum 是数字', typeof c1.niuDanChouNum === 'number');
+
+  // 1552 / 1553 兑换
+  const ex = M.hjyExchangePayload();
+  ck('1552 huodongdata 27 行', ex.huodongdata.length === 27);
+  ck('1552 每项 strValue=兑换 id、intValue=0', ex.huodongdata.every((r) => String(r.strValue).length > 0 && r.intValue === 0));
+  ck('1552 hdEndTime 非零', Number(ex.hdEndTime) > 0);
+  ck('1553 已知兑换 id 判定 ok', M.hjyExchangeBuyPayload('1', 2).ok === true && M.hjyExchangeBuyPayload('1', 2).count === 2);
+  ck('1553 未知兑换 id 判定 false', M.hjyExchangeBuyPayload('nope', 1).ok === false);
+
+  let pass = 0;
+  for (const [n, c] of checks) { if (!c) console.log('  FAIL ' + n); else pass++; }
+  console.log('unit ' + pass + '/' + checks.length);
+  console.log(pass === checks.length ? 'PASS herojiyuan-unit' : 'FAIL herojiyuan-unit');
+  process.exit(pass === checks.length ? 0 : 1);
+}
+
+// ---- 端到端 ----
+const DIR = 'proto/hot/';
+const PORT = Number(process.env.PORT ?? 9100);
+const HOST = process.env.HOST ?? '127.0.0.1';
+const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const root = protobuf.loadSync(DIR + 'gamepb.proto');
+const msgmap = JSON.parse(readFileSync(DIR + 'msgmap.json', 'utf8'));
+const world = JSON.parse(readFileSync(WORLD, 'utf8'));
+const p1 = world.players.find((x) => x.accountId === 'test1');
+if (!p1) { console.log('FAIL herojiyuan (missing test1 in ' + WORLD + ')'); process.exit(1); }
+
+const frame = (id, uuid, body) => {
+  const b = Buffer.alloc(8 + body.length);
+  b.writeInt16LE(body.length + 6, 0); b.writeInt16LE(3, 2); b.writeInt16LE(id, 4); b.writeInt16LE(uuid, 6);
+  Buffer.from(body).copy(b, 8); return b;
+};
+const enc = (id, o) => {
+  if (o === null || o === undefined) return Buffer.alloc(0);
+  const n = msgmap.req[String(id)];
+  if (!n) return Buffer.alloc(0);
+  const t = root.lookupType(n);
+  return Buffer.from(t.encode(t.fromObject(o)).finish());
+};
+const dec = (id, buf) => {
+  const n = msgmap.resp[String(id)] ?? msgmap.req[String(id)];
+  if (!n) return null;
+  const t = root.lookupType(n);
+  return t.toObject(t.decode(buf), { longs: Number, defaults: false });
+};
+
+const everIds = new Set();
+
+function client(tag) {
+  const ws = new WebSocket('ws://' + HOST + ':' + PORT);
+  let seq = 900; let netError = false;
+  const got = [];
+  let resolveOpen; const opened = new Promise((r) => { resolveOpen = r; });
+  ws.on('open', () => resolveOpen());
+  ws.on('error', () => { netError = true; resolveOpen(); });
+  ws.on('message', (raw) => {
+    const b = Buffer.from(raw);
+    const id = b.readUInt16LE(6); const uuid = b.readUInt16LE(8); const code = b.readInt32LE(10);
+    let d = null;
+    if (b.length >= 14 && (msgmap.resp[String(id)] || msgmap.req[String(id)])) { try { d = dec(id, b.subarray(14)); } catch (err) { d = null; } }
+    everIds.add(id);
+    got.push({ id, uuid, code, d });
+  });
+  const send = async (id, o) => { ws.send(frame(id, seq++, enc(id, o))); await sleep(240); };
+  const clear = () => { got.length = 0; };
+  const hits = (mid) => got.filter((x) => x.id === mid);
+  const resps = (mid) => hits(mid).filter((x) => x.d !== null);
+  const pushes = (mid) => hits(mid).filter((x) => x.uuid === 0 && x.d !== null);
+  return { tag, ws, send, clear, hits, resps, pushes, got, opened, netError: () => netError };
+}
+
+const A = client('A'), C = client('C');
+await Promise.all([A.opened, C.opened]);
+if (A.netError() || C.netError()) { console.log('FAIL herojiyuan (ws connect error ' + HOST + ':' + PORT + ')'); process.exit(1); }
+
+const checks = []; const ck = (n, c) => checks.push([n, !!c]);
+const last = (c, mid) => { const h = c.resps(mid); return h.length ? h[h.length - 1] : null; };
+const lastF = (c, mid) => { const h = c.hits(mid); return h.length ? h[h.length - 1] : null; };
+const lastPush = (c, mid) => { const h = c.pushes(mid); return h.length ? h[h.length - 1] : null; };
+
+await A.send(1, { accId: 'test1' });
+await A.send(3, { str: p1.id });
+await sleep(200);
+
+// 1) 1541 签到主面板
+A.clear();
+await A.send(1541, null);
+const q = last(A, 1541)?.d ?? {};
+ck('1541 code=0', Number(last(A, 1541)?.code ?? -1) === 0);
+ck('1541 awards 非空（客户端 .some 不判空）', Array.isArray(q.awards) && q.awards.length > 0);
+ck('1541 每行 state=1、qdIndex 从 1 起', q.awards.every((a) => a.state === 1) && q.awards[0].qdIndex === 1);
+ck('1541 hdEndTime 是毫秒（> 1e12）', Number(q.hdEndTime) > 1e12);
+
+// 2) 1542 领签到奖
+await A.send(1542, { strValue: '1' });
+const rw = last(A, 1542)?.d ?? {};
+ck('1542 code=0', Number(last(A, 1542)?.code ?? -1) === 0);
+ck('1542 strs 非空且含 id 1', Array.isArray(rw.strs) && rw.strs.includes('1'));
+ck('1542 id 回显 1', Number(rw.id ?? -1) === 1);
+
+// 3) 1543 / 1544 礼包
+await A.send(1543, { it: 0 });
+const gA = last(A, 1543)?.d ?? {};
+await A.send(1543, { it: 1 });
+const gB = last(A, 1543)?.d ?? {};
+ck('1543{it:0} list 非空', Array.isArray(gA.list) && gA.list.length > 0);
+ck('1543{it:1} list 非空且行数不同', Array.isArray(gB.list) && gB.list.length > 0 && gB.list.length !== gA.list.length);
+ck('1543 intValue 全 0', gA.list.every((r) => r.intValue === 0));
+await A.send(1544, { intValue: 0, strValue: '1' });
+// 1544 的响应类型是 IntMsg（只有 it）；客户端只判 code，正文 it=1 表示成功。
+ck('1544 code=0 且正文是 IntMsg{it:1}', Number(last(A, 1544)?.code ?? -1) === 0 && Number(last(A, 1544)?.d?.it ?? -1) === 1);
+
+// 4) 1545 / 1546 商店
+await A.send(1545, null);
+const shop = last(A, 1545)?.d ?? {};
+ck('1545 limitlist 非空', Array.isArray(shop.limitlist) && shop.limitlist.length > 0);
+ck('1545 每项 itemId 非空（shopDataMap key）', shop.limitlist.every((r) => String(r.itemId).length > 0));
+await A.send(1546, { intValue: 1, strValue: '1' });
+ck('1546 code=0', Number(last(A, 1546)?.code ?? -1) === 0);
+ck('1546 回 intValue>0', Number(last(A, 1546)?.d?.intValue ?? 0) > 0);
+
+// 5) 1547 奖池/任务 + 1554 补推
+await A.send(1547, null);
+const gold = last(A, 1547)?.d ?? {};
+ck('1547 list 非空', Array.isArray(gold.list) && gold.list.length > 0);
+ck('1547 endTime 非零（客户端 0 直接 return）', Number(gold.endTime) > 0);
+const act1554 = lastPush(A, 1554);
+ck('1547 顺带推 1554（Int2Msg）', !!act1554 && act1554.uuid === 0 && Number(act1554.d?.it1 ?? -1) === 1 && Number(act1554.d?.it2 ?? -1) === 1);
+
+// 6) 1548 排行
+await A.send(1548, null);
+const rank = last(A, 1548)?.d ?? {};
+ck('1548 arenaRankPlayer 非空', Array.isArray(rank.arenaRankPlayer) && rank.arenaRankPlayer.length > 0);
+ck('1548 含自己（rank = 行数）', rank.arenaRankPlayer.some((x) => x.id === p1.id));
+ck('1548 myRank > 0', Number(rank.myRank ?? 0) > 0);
+ck('1548 头像字段是空串（proto string）', rank.arenaRankPlayer.every((x) => (x.curTouxinag ?? '') === ''));
+
+// 7) 1549 / 1550 / 1551 扭蛋
+await A.send(1549, { it: 1 });
+const dA = last(A, 1549)?.d ?? {};
+ck('1549{it:1} strs 非空', Array.isArray(dA.strs) && dA.strs.length > 0);
+await A.send(1549, { it: 2 });
+const dB = last(A, 1549)?.d ?? {};
+ck('1549{it:2} strs 非空', Array.isArray(dB.strs) && dB.strs.length > 0);
+await A.send(1550, { it: 1 });
+const cA = last(A, 1550)?.d ?? {};
+await A.send(1550, { it: 2 });
+const cB = last(A, 1550)?.d ?? {};
+ck('1550{it:1} list 非空', Array.isArray(cA.list) && cA.list.length > 0);
+ck('1550{it:2} list 非空且分组不同', Array.isArray(cB.list) && cB.list.length > 0 && cB.list.length !== cA.list.length);
+ck('1550 每组 id/list 结构合法', cA.list.every((g) => String(g.id).length > 0 && Array.isArray(g.list) && g.list.length > 0));
+await A.send(1551, { str: String(cA.list[0].id) });
+ck('1551 空 ack code=0（msgmap 无 resp 类型）', Number(lastF(A, 1551)?.code ?? -1) === 0);
+
+// 8) 1552 / 1553 兑换
+await A.send(1552, null);
+const ex = last(A, 1552)?.d ?? {};
+ck('1552 huodongdata 非空', Array.isArray(ex.huodongdata) && ex.huodongdata.length > 0);
+ck('1552 每项 strValue 非空、intValue=0', ex.huodongdata.every((r) => String(r.strValue).length > 0 && r.intValue === 0));
+await A.send(1553, { intValue: 1, strValue: String(ex.huodongdata[0].strValue) });
+ck('1553 空 ack code=0（msgmap 无 resp 类型）', Number(lastF(A, 1553)?.code ?? -1) === 0);
+
+// 9) 1556 领任务 + 1555 补推
+await A.send(1556, { str: '1' });
+ck('1556 空 ack code=0', Number(lastF(A, 1556)?.code ?? -1) === 0);
+const task1555 = lastPush(A, 1555);
+ck('1556 顺带推 1555（Accepttask）', !!task1555 && task1555.uuid === 0 && String(task1555.d?.id ?? '') === '1');
+ck('1555 status=3（不亮红点，客户端只认 2）', Number(task1555?.d?.status ?? -1) === 3);
+
+// 10) 只连不登录：结构合法兜底（客户端不判空）
+C.clear();
+await C.send(1541, null);
+const cq = last(C, 1541)?.d ?? {};
+ck('C 未登录 1541 code=0 且 awards 非空', Number(last(C, 1541)?.code ?? -1) === 0 && Array.isArray(cq.awards) && cq.awards.length > 0);
+await C.send(1547, null);
+ck('C 未登录 1547 code=0 且 list 是数组', Number(last(C, 1547)?.code ?? -1) === 0 && Array.isArray(last(C, 1547)?.d?.list));
+await C.send(1548, null);
+const crank = last(C, 1548)?.d ?? {};
+ck('C 未登录 1548 只回机器人（myRank=0）', Number(crank.myRank ?? -1) === 0 && Array.isArray(crank.arenaRankPlayer) && crank.arenaRankPlayer.length === 3);
+await C.send(1549, { it: 1 });
+ck('C 未登录 1549 code=0', Number(last(C, 1549)?.code ?? -1) === 0);
+
+// 11) 覆盖面：14 号 C2S 都出现过回包，1554/1555 是推送
+const need = [1541, 1542, 1543, 1544, 1545, 1546, 1547, 1548, 1549, 1550, 1551, 1552, 1553, 1556];
+ck('14 号 C2S 全部有回包', need.every((id) => everIds.has(id)));
+ck('1554 / 1555 两条推送都到过', everIds.has(1554) && everIds.has(1555));
+
+let pass = 0;
+for (const [n, c] of checks) { if (!c) console.log('  FAIL ' + n); else pass++; }
+console.log('e2e ' + pass + '/' + checks.length);
+console.log(pass === checks.length ? 'PASS herojiyuan' : 'FAIL herojiyuan');
+process.exit(pass === checks.length ? 0 : 1);

@@ -36,25 +36,33 @@ const target = mons[0];
 const p0 = JSON.parse(readFileSync(process.env.WORLD_FILE ?? 'server/data/world.json', 'utf8')).players[0];
 console.log('target =', target.tId, `@${target.x},${target.y}`, 'hp', target.maxHp, '| player', p0.id, 'hp', p0.hp, 'dead', String(p0.dead ?? false));
 
-// 1) 贴到 3 格内，等怪靠上来咬
+// 1) 贴到 3 格内，等怪靠上来咬（怪物 1.8s/帧，从 3 格外走过来约 5.4s，首轮预算 7s）
 const near = { x: target.x + 3, y: target.y };
+// 自适应等待：一挨打就提前退出（第 86 轮实测：固定 5s+3s+8s 累计 20s 会贴着 regress 的 25s 超时线，偶发假红）
+const waitUntil = async (ms, done) => {
+  const until = Date.now() + ms;
+  while (Date.now() < until && !done()) await new Promise((r) => setTimeout(r, 250));
+};
 // 一次宽限重试：regress 里世界已被前序探针改动（玩家 hp/怪物位置），怪物可能要更久才走到近身格
 let hitsNear = 0;
+const nearHits = () => inbox.filter(([id]) => id === 111).length;
 for (let attempt = 1; attempt <= 2 && hitsNear === 0; attempt++) {
   await send(13, { id: p0.id, mapId: p0.mapId, points: [{ x: near.x, y: near.y, px: 0, py: 0 }] });
   inbox.length = 0;
-  await new Promise((r) => setTimeout(r, attempt === 1 ? 5000 : 3000));
-  hitsNear = inbox.filter(([id]) => id === 111).length;
-  if (hitsNear === 0 && attempt === 1) console.log('  贴身 5s 内没挨打，重发位置再宽限 3s（世界状态被前序探针改动过）');
+  // 实测怪从 3 格外走过来要 ~5.4s（1.8s/帧）+ 出手节拍，5s 经常差一口气 → 首轮给 7s，宽限 3s
+  await waitUntil(attempt === 1 ? 7000 : 3000, () => nearHits() > 0);
+  hitsNear = nearHits();
+  if (hitsNear === 0 && attempt === 1) console.log('  贴身 7s 内没挨打，重发位置再宽限 3s（世界状态被前序探针改动过）');
 }
-console.log('贴身 5s(+3s 宽限) 内挨打次数 =', hitsNear, '(应 > 0，说明已建立仇恨)');
+console.log('贴身 7s(+3s 宽限) 内挨打次数 =', hitsNear, '(应 > 0，说明已建立仇恨)');
 
 // 2) 跑到 10 格外（索敌上限 5 格），仇恨应让它继续追
 const far = { x: target.x + 10, y: target.y };
 inbox.length = 0;
 await send(13, { id: p0.id, mapId: p0.mapId, points: [{ x: far.x, y: far.y, px: 0, py: 0 }] });
-// 11s → 8s：追击帧实测约 1.8s/帧，8s 仍有 4+ 帧（断言 >=3），为 25s 的 regress 超时留出宽限余量
-await new Promise((r) => setTimeout(r, 8000));
+// 11s → 8s：追击帧实测约 1.8s/帧，8s 仍有 4+ 帧（断言 >=3），为 25s 的 regress 超时留出宽限余量；
+// 收满 4 帧即提前退出，避免整轮 regress 贴着超时线跑
+await waitUntil(8000, () => inbox.filter(([id]) => id === 13).length >= 4);
 const steps = inbox.filter(([id]) => id === 13);
 const hitsFar = inbox.filter(([id]) => id === 111).length;
 let lastX = target.x;
