@@ -114,3 +114,12 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
 - 决定性证据归档 `docs/evidence/hotpatch-m4-deploy-20261115/`：双通道 logcat 同刻 13:08:04.503 命中 2 条 + `login-screen.png` 停在 loginTest 本地登录界面（P2 `isLocalTest()=!0` 绕开 SDK 生效）+ 设备 js=616309…/man=ff4fe…/进程 15231 存活/update_res_temp ABSENT。
 - 诚实边界：9100 traffic 18 帧（归档 `traffic-predeploy-relay.jsonl`，两批 Agent relay 链路探针 05:06:42–05:06:44Z 与 05:24:41–05:24:44Z 各 9 帧）全为设备冷启动前的 Agent 侧探针，非设备业务流量；设备停在登录界面未自动 connect（M4 无自动进游戏补丁，需手输账号）；真机 PASS 只证明补丁可加载，不等于官方热更内容已还原；多人 16/19/21 由 `tools/probe-multi.mjs` 7/7 虚拟客户端验证；组队/公会/交易/PvP 仍单机模拟。
 - 详见 `docs/hotpatch-deploy-m4.md` 第 9 节；**现停在唯一暂停门禁**：环境就绪、补丁保留，输出《人工验收清单》（`docs/multiplayer-m3.md` 第 8 节）供用户人工双开实测。
+
+## 第 65 轮（M4 切热更表 727/1064 · 门禁前置修复）
+
+- **决定性发现**（`docs/hot-table-switch-m4.md`）：设备 `update_res` 是 1.0.482 热更客户端（新表 727/1064），而第 64 轮 `--keep` 部署后 9100 服务仍跑旧表 226/303 → 玩家一进游戏 `S2C_4 LoginPlayerExtendRes` 用 HOT 表解码必崩（`index out of range: 9 + 1 > 9`）。第 64 轮「部署 PASS」只证明补丁可加载，不等于联机可玩；原《人工验收清单》登录即崩 = 门禁环境前置缺陷。
+- **修复**：`server/src/proto.ts` 加 `PROTO_DIR` 开关（默认旧表逐字节不变、`PROTO_DIR=hot` → `proto/hot/`）与 `isHot()`；`server/src/index.ts` 的 191/192 handler 改双表兼容（HOT 表 `IntStrMsg` / `Int2Msg`）。`coerce` 按字段名匹配，故 `S2C_4` 的 44 个同名字段自动用 HOT 字段号编码，无需双向适配层。
+- **验证（全绿）**：双隔离服务 19100(OLD)/19101(HOT) 下 `check-hot-table.mjs` → `OLD_SVC_BREAKS_HOT_CLIENT`、`check-hot-client.mjs` → `HOT_TABLE_SWITCH_FIXES_HOT_CLIENT`；`TABLE=old PORT=19100` 与 `TABLE=hot PORT=19101` 的 `check-talent-echo.mjs` 各 5/5；`check-proto-compat.mjs` 33 改类型全表。新代码默认旧表在 9100 跑全量 `regress: 40 passed, 0 failed`（默认路径逐字节不变）。
+- **切表执行（本轮）**：备份 `world.json` → `/workspace/.tmp/m4-hot-switch/world-r65-acceptance-baseline.json`；停旧 9100、恢复干净 world，起 `PROTO_DIR=hot PORT=9100` 验收服务（job `bash-9037e095bc9b45e1`）。端到端复核 4/4 通过：`curl` loopback 与 relay 均 426；`check-hot-client.mjs`（`HOT_PORT=9100` 及 `HOT_HOST=192.168.1.36` 设备同入口）均 7/7、`VERDICT=HOT_TABLE_SWITCH_FIXES_HOT_CLIENT`；`TABLE=hot PORT=9100 check-talent-echo.mjs` 5/5；`check-relay-chain.mjs` PASS。
+- **诚实边界**：切表只解决服务端用哪张表编解码，不等于官方热更内容还原；33 改类型中 17 个字段名零重叠（8 个有 handler，除 191/192 外强化 53/54、战场 266 在 HOT 表下会下空包）与 `resp:352` 保留为 M4 长尾；C2S 727 / S2C 1064 全协议、多场景实例、实时组队/公会/交易/PvP、配置表真值仍受 `docs/final-acceptance.md` 硬限制约束。**真机双端同屏仍须用户人工双开验收**，Agent 不代填通过。
+- 详见 `docs/hot-table-switch-m4.md`；《人工验收清单》见 `docs/multiplayer-m3.md` 第 8 节（已补切表前置注记）。

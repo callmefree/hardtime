@@ -6,7 +6,17 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
-export const protoRoot = join(here, '..', '..', 'proto');
+// M4 protocol switch: PROTO_DIR=hot makes the server speak the 1.0.482 hot-update
+// table (proto/hot/, C2S 727 / S2C 1064); empty (default) keeps the APK table
+// (proto/, 226/303) byte-identical to the pre-switch behaviour, protecting the
+// old-table client and the 40-probe regression baseline. The 9100 acceptance
+// service for the hot-update client must be started with PROTO_DIR=hot.
+const PROTO_DIR = process.env.PROTO_DIR ?? '';
+/** True when the server speaks the 1.0.482 hot-update table (proto/hot/, 727/1064). */
+export function isHot(): boolean { return PROTO_DIR === 'hot'; }
+export const protoRoot = PROTO_DIR
+  ? join(here, '..', '..', 'proto', PROTO_DIR)
+  : join(here, '..', '..', 'proto');
 
 const root = protobuf.loadSync(join(protoRoot, 'gamepb.proto'));
 const msgmap = JSON.parse(readFileSync(join(protoRoot, 'msgmap.json'), 'utf8')) as {

@@ -70,11 +70,13 @@
 
 > 本联机里程碑全部自动化探针绿灯（`tools/probe-multi.mjs` 7/7 + 全量 40/0），真机 `--keep` 部署已按 m03102 授权执行 PASS·补丁已保留（第 64 轮，见 `docs/hotpatch-deploy-m4.md` 第 9 节与 `docs/evidence/hotpatch-m4-deploy-20261115/`）。**以下环境已就绪，无需用户再起服务或部署；现停在唯一暂停门禁，等待用户人工双开实测。**
 
+> **第 65 轮切表前置修复（必读）**：第 64 轮部署后 9100 曾跑旧表 226/303，而设备是 1.0.482 热更客户端（727/1064），登录进游戏 `S2C_4` 用新表解码必崩（`index out of range: 9 + 1 > 9`）。本轮已将 9100 验收服务切到 `PROTO_DIR=hot`，经 loopback 与宿主 relay（设备同入口）的 `tools/check-hot-client.mjs` 均 7/7、`VERDICT=HOT_TABLE_SWITCH_FIXES_HOT_CLIENT`，`tools/check-talent-echo.mjs`（hot）5/5；详见 `docs/hot-table-switch-m4.md`。**现才具备按下列步骤人工双开验收的前提。**
+
 ### 8.1 环境现状（可独立复核）
 
 | 项 | 现状 | 复核命令 |
 | --- | --- | --- |
-| 容器多人服 | PORT=9100 绑 0.0.0.0，job bash-6c90b4bd92f944f3 running | `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:9100/` → 426 |
+| 容器多人服 | **PROTO_DIR=hot**（热更表 727/1064）PORT=9100 绑 0.0.0.0，job `bash-9037e095bc9b45e1` running | `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:9100/` → 426 |
 | 宿主 relay | relay9100.py pid 2080390，0.0.0.0:9100 → 172.27.0.2:9100 | `curl -s -o /dev/null -w "%{http_code}" http://192.168.1.36:9100/` → 426 |
 | relay 链路探针 | `tools/check-relay-chain.mjs` 经设备同入口握手+登录+进游戏 | `node tools/check-relay-chain.mjs` → PASS |
 | 设备补丁 | js=616309…/man=ff4fe…、进程 15231 存活、update_res_temp ABSENT | `adb shell md5sum /data/data/com.yxmxt.hardtime.tt/files/update_res/{assets/script/index.js,project.manifest}` |
@@ -97,8 +99,8 @@
 ### 8.4 预期现象与诚实边界
 
 - 虚拟客户端已验证：`tools/probe-multi.mjs` 7/7（A/B 互收 16、27 名册含 B、A 移动→B 收 19、53 强化状态隔离、A close→B 收 21），取证 `captures/traffic-multi-m3.jsonl`。真机双端同屏须用户按 8.3 实测，Agent 不代填通过。
-- 未实现项（实时组队/公会/交易/PvP、私有掉落/刷怪/经验表、热更 727/1064 切换、长尾 S2C 清零）如实保留，见 `docs/final-acceptance.md`。
-- 验收会写 `server/data/world.json`（存档变化），属预期；如需回到验收前，从 `/workspace/.tmp/m4/world-predeploy-backup.json` 恢复。
+- 未实现项（实时组队/公会/交易/PvP、私有掉落/刷怪/经验表、长尾 S2C 清零）如实保留，见 `docs/final-acceptance.md`；**热更 727/1064 切换已由第 65 轮 `PROTO_DIR=hot` 完成**（长尾 33 改类型中 17 个零重叠字段仍保留，见 `docs/hot-table-switch-m4.md` 第 7 节）。
+- 验收会写 `server/data/world.json`（存档变化），属预期；如需回到验收前，从 `/workspace/.tmp/m4/world-predeploy-backup.json` 恢复；切表前的干净基线另存 `/workspace/.tmp/m4-hot-switch/world-r65-acceptance-baseline.json`。
 
 ### 8.5 回滚（验收后恢复官方基线）
 

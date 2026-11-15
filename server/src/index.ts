@@ -3,7 +3,7 @@
 import { WebSocketServer, WebSocket } from 'ws';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { blankResp, decodeReq, encodeResp, reqName, respName } from './proto.ts';
+import { blankResp, decodeReq, encodeResp, reqName, respName, isHot } from './proto.ts';
 import { upgradeRow } from './upgrade.ts';
 import { allShop, getShop, purseOf, isVirtualItem, allSwShop, getSwShop, allSmShop, getSmShop } from './shop.ts';
 import { getMap, isDungeonMap } from './maps.ts';
@@ -2026,15 +2026,20 @@ const handlers: Record<number, Handler> = {
     if (typeof v !== 'number') { ctx.ack(190, uuid); return; }
     ctx.send(190, { it: v }, 0, uuid);
   },
+  // M4 hot table: S2C_191 is IdMsg{str} in the APK table but IntStrMsg
+  // {intValue,strValue} in 1.0.482; S2C_192 is IntMsg{it} vs Int2Msg{it1,it2}.
+  // Under PROTO_DIR=hot decodeReq yields the new field names, so read both and
+  // build the reply with the names the active table expects. Default (APK) path
+  // is byte-identical to the pre-M4 behaviour (isHot() false, same objects).
   191: (d, ctx, uuid) => {
-    const v = d ? d.str : undefined;
+    const v = d ? (d.str ?? d.strValue) : undefined;
     if (typeof v !== 'string' || !v) { ctx.ack(191, uuid); return; }
-    ctx.send(191, { str: v }, 0, uuid);
+    ctx.send(191, isHot() ? { intValue: 0, strValue: v } : { str: v }, 0, uuid);
   },
   192: (d, ctx, uuid) => {
-    const v = d ? d.it : undefined;
+    const v = d ? (d.it ?? d.it1) : undefined;
     if (typeof v !== 'number') { ctx.ack(192, uuid); return; }
-    ctx.send(192, { it: v }, 0, uuid);
+    ctx.send(192, isHot() ? { it1: v, it2: 0 } : { it: v }, 0, uuid);
   },
 
   // C2S_58 / C2S_189：装备方案切换、技能自动/手动切换（1.0.482 热更客户端测绘）。
