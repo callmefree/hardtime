@@ -3,7 +3,7 @@
 import { WebSocketServer, WebSocket } from 'ws';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { blankResp, decodeReq, encodeResp, reqName, respName, isHot } from './proto.ts';
+import { blankResp, decodeReq, encodeResp, reqName, respName, respOnly, isHot } from './proto.ts';
 import { upgradeRow } from './upgrade.ts';
 import { allShop, getShop, purseOf, isVirtualItem, allSwShop, getSwShop, allSmShop, getSmShop } from './shop.ts';
 import { getMap, isDungeonMap } from './maps.ts';
@@ -118,6 +118,8 @@ interface Ctx {
   player: PlayerRecord | null;
   bagsAnswered: Set<number>;
   extPushed: boolean;
+  /** 第 75 轮：S2C_49 VersionInfo 是否已推（HOT 表专用，pushVersionInfo 幂等用） */
+  versionInfoPushed?: boolean;
   monsters: Map<string, MonsterState>;
   drops: Map<string, { tId: string; count: number; x: number; y: number }>;
   /** 玩家当前位置（逻辑格），由 C2S_13 MoveReq 更新 */
@@ -998,7 +1000,9 @@ const handlers: Record<number, Handler> = {
   54: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return;
-    const weidu = Number(d?.it ?? 2);
+    // C2S 54：OLD 表是 IntMsg{it}，HOT 表 1.0.482 换成 StrengSuitInfo{type,verNum,playerId,level}，
+    // 维度在 type 里（此前只读 it，热更客户端点任何维度都回落成 2）。
+    const weidu = Number(d?.it ?? d?.type ?? 2);
     p.strengLvs = p.strengLvs ?? {};
     let changed = 0;
     for (let i = 0; i < 10; i++) {
@@ -1646,7 +1650,9 @@ const handlers: Record<number, Handler> = {
     const id = String(d?.strValue ?? '');
     p.mails = (p.mails ?? []).filter((m) => m.id !== id);
     world.save();
-    ctx.send(153, { intValue: 1 }, 0, uuid);
+    // 响应类型是 IntMsg{it}（两表一致），此前写的 intValue 每次都被 coerce 静默丢掉，
+    // 等于一直发空帧（客户端两侧都没有 S2C_153 处理器，纯属把废键改对）。
+    ctx.send(153, { it: 1 }, 0, uuid);
   },
 
   // C2S_102 开宝箱：str = boxId（baoXiangData.id），奖励池见 server/data/boxes.json
@@ -2416,7 +2422,9 @@ const handlers: Record<number, Handler> = {
     }).filter(Boolean);
     ctx.send(111, {
       ...(blankResp(111) ?? {}),
-      ...d,
+      // 请求体里只有响应类型拥有的字段才回显（HOT 请求独有的 mapId/targetList/attackSpeed
+      // 在 ReleaseSkillResp 里不存在），避免被 coerce 静默丢弃污染 PROTO_DROP 审计。
+      ...respOnly(111, d),
       id: ctx.player.id,
       source: 0,
       time: Date.now(),
@@ -3083,6 +3091,44 @@ function equipLvOf(p: PlayerRecord): number {
   return Math.floor(sum / worn.length);
 }
 
+/**
+ * HOT 1.0.482 的 S2C_49 VersionInfo：热更表把强化/藏品/篝火/天赋数据从 S2C_4 挪到了
+ * VersionInfo{versionDataList:[{verDataInfo, verNum}]}，本服下发的等价内容为强化等级
+ * （zbStrengLvs / zbStrengSuits）、藏品（cards / cardsj）与空天赋表。
+ * 语义要点：客户端 netFun[S2C_49] 尾部是全库唯一的 ENTER_GAME 触发点
+ * （LoadingUI.enterGameCallBack 关加载界面 + showDlg("MainUI")），所以必须在 S2C_4 之后
+ * 才发 —— 早了会在 doEnterMap 之前把加载界面拆掉，晚了/不发则热更客户端一直停在加载页。
+ * 与 OLD 通道对齐：gouHuoInfo(篝火) / xunLianYingInfo 旧表也从未下发，这里同样留默认。
+ */
+function pushVersionInfo(ctx: Ctx) {
+  const p = ctx.player;
+  if (!p || !isHot() || ctx.versionInfoPushed) return;
+  ctx.versionInfoPushed = true;
+  ctx.send(49, {
+    versionDataList: [{
+      verNum: 0,
+      verDataInfo: {
+        zbStrengLvs: STREN_WEIDUS.map((w) => ({
+          weidu: w,
+          lvs: Array.from({ length: STREN_PARTS }, (_, i) => ({ it1: i, it2: strengthLvOf(p, w, i) })),
+        })),
+        zbStrengSuits: STREN_WEIDUS.map((w) => ({ it1: w, it2: 0 })),
+        cards: cardsPayload(p.cards ?? {}, new Set(p.items.map((i) => i.tempId))),
+        cardsj: blankCardsj(),
+        // 篝火（GouHuoMsg）：客户端 XunlianItem.checkActiveRed 直接
+        // playerData.bonfireData.get(verNum).gouhuoLv，缺条目就是 undefined.gouhuoLv。
+        // 我们还没有篝火业务，发一个空壳（0 级 / 无技能 / 无成员）让读取路径安全返回假值。
+        // gouhuoSkill 必须留一个空条目：空 repeated 字段不上线（解码即 undefined），而客户端
+        // BonFireDlg.refreshList / BonfireManager.getBonfireChenYiData 都无守卫读 gouhuoSkill.length；
+        // 空条目 {} 的 skillId/skillLv 为 undefined，config 查表必然落空 → UI 列表为空，零可见副作用。
+        gouHuoInfo: { players: [], gouhuoLv: 0, gouhuoSkill: [{}], gouHuoExp: 0, verNum: 0 },
+        currOneTalents: [],
+      },
+    }],
+  }, 0, 0);
+  ctx.log('PUSH S2C_49 VersionInfo verNum=0');
+}
+
 function pushExtend(ctx: Ctx) {
   const p = ctx.player;
   if (!p || ctx.extPushed) return;
@@ -3093,17 +3139,22 @@ function pushExtend(ctx: Ctx) {
     storeNum: 60,
     day: 1,
     crossStatus: 0,
-    // 强化红点：RedPointManager.checkStrengthen 直接 zbStrengLvMap.get(bodyEquip1).length，
-    // 缺 weidu 条目就是 undefined.length → 每次属性变更都报一次 TypeError。
-    // 强化等级：客户端 getEquipStrengthLv 依赖 lvs 数组存在，且每个部位都要有条目
-    zbStrengLvs: STREN_WEIDUS.map((w) => ({
-      weidu: w,
-      lvs: Array.from({ length: STREN_PARTS }, (_, i) => ({ it1: i, it2: strengthLvOf(p, w, i) })),
-    })),
-    zbStrengSuits: STREN_WEIDUS.map((w) => ({ it1: w, it2: 0 })),
-    // 藏品收集：缺任一条 → CangManager.sortCardjItem 抛 undefined.status
-    cardsj: blankCardsj(),
-    cards: cardsPayload(p.cards ?? {}, new Set(p.items.map((i) => i.tempId))),
+    // 第 75 轮：热更表（proto/hot）的 LoginPlayerExtendRes 已删掉这四个字段，
+    // 数据改由 S2C_49 VersionInfo 下发（见 pushVersionInfo）。按表分支既保住
+    // OLD 表 S2C_4 的字节不变，也让 HOT 表下没有「算了却被 coerce 静默丢掉」的字段。
+    ...(isHot() ? {} : {
+      // 强化红点：RedPointManager.checkStrengthen 直接 zbStrengLvMap.get(bodyEquip1).length，
+      // 缺 weidu 条目就是 undefined.length → 每次属性变更都报一次 TypeError。
+      // 强化等级：客户端 getEquipStrengthLv 依赖 lvs 数组存在，且每个部位都要有条目
+      zbStrengLvs: STREN_WEIDUS.map((w) => ({
+        weidu: w,
+        lvs: Array.from({ length: STREN_PARTS }, (_, i) => ({ it1: i, it2: strengthLvOf(p, w, i) })),
+      })),
+      zbStrengSuits: STREN_WEIDUS.map((w) => ({ it1: w, it2: 0 })),
+      // 藏品收集：缺任一条 → CangManager.sortCardjItem 抛 undefined.status
+      cardsj: blankCardsj(),
+      cards: cardsPayload(p.cards ?? {}, new Set(p.items.map((i) => i.tempId))),
+    }),
     boxs: Object.entries(p.boxes ?? {}).map(([key, value]) => ({ key, value })),
     boxjf: [{ uuid: 0, status: 0, num: 0, index: 0 }],
     // 自动进食：空串会让 ZiDongJinShiBtnView 调 getCfgById('') 后读 packageType 报错
@@ -3133,6 +3184,9 @@ function pushExtend(ctx: Ctx) {
   setTimeout(() => pushSkills(ctx), 800);
   setTimeout(() => spawnForMap(ctx), 1500);
   setTimeout(() => startMonsterAI(ctx), 2000);
+  // 热更表：S2C_49 必须在 S2C_4 之后（客户端要靠它的尾部 emit 关加载界面/开 MainUI），
+  // 但又要在 pushSkills(800) 之前，避免 MainUI 起来时技能数据还没到。
+  if (isHot()) setTimeout(() => pushVersionInfo(ctx), 700);
 }
 
 const wss = new WebSocketServer({ port: PORT, host: '0.0.0.0' });

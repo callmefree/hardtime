@@ -10,7 +10,8 @@ const frame = (id, uuid, body) => {
   Buffer.from(body).copy(b, 8); return b;
 };
 const enc = (id, o) => { const n = msgmap.req[String(id)]; if (!n) return Buffer.alloc(0); const t = root.lookupType(n); return t.encode(t.fromObject(o ?? {})).finish(); };
-const dec = (id, buf) => { const t = root.lookupType(msgmap.resp[String(id)]); return t.toObject(t.decode(buf), { longs: Number, defaults: false }); };
+// 未知响应 id（热更表新增的 49 等）不查类型，返回空对象；调用点用可选链/长度判断，不会因 undefined 崩
+const dec = (id, buf) => { const n = msgmap.resp[String(id)]; if (!n) return {}; const t = root.lookupType(n); return t.toObject(t.decode(buf), { longs: Number, defaults: false }); };
 const ws = new WebSocket('ws://127.0.0.1:9100');
 const inbox = [];
 ws.on('message', (raw) => {

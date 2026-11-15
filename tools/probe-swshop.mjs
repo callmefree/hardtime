@@ -9,7 +9,8 @@ import protobuf from 'protobufjs';
 const root = await protobuf.load('proto/gamepb.proto');
 const msgmap = JSON.parse(readFileSync('proto/msgmap.json', 'utf8'));
 const reqType = (id) => root.lookupType(msgmap.req[String(id)]);
-const respType = (id) => root.lookupType(msgmap.resp[String(id)]);
+// 未知响应 id（热更表新增的 49 等）不查类型；调用点已有 if (!t) return，仿真实客户端 netFun[id] 为空即忽略
+const respType = (id) => { const n = msgmap.resp[String(id)]; return n ? root.lookupType(n) : null; };
 const shopId = process.argv[2] ?? 'R10011_I0020004';
 const count = Number(process.argv[3] ?? 1);
 
