@@ -1,0 +1,560 @@
+// 第 83 轮：纷争魔塔（GuildMoTa）—— 报名 / 战场信息 / 广播 / 队伍 / 结算 / 目标追踪 / 击杀榜
+//
+// 客户端硬约束（读 client-hot 源码定下来的）：
+//  ① GuildMoTaStage 枚举 sign=0 / preMatch=1 / mainMatch=2 / rest=3 / mainReady=4，
+//     GuildMoTaItem.setData 按它 switch，onShowDate 用 30 - closeTime/1e3/60 画进度条
+//     → 1401.closeTime 是「剩余毫秒」的字符串，且必须 < 30 分钟才不会让进度变负。
+//  ② GuildMoTaMainView.showBossInfo 读 moTaCeng / playerScore / guildScore / leftime(秒) /
+//     addScore / playerInfo[] / bossInfo[] / ResInfo[]；leftime 交给 Timer.startTimer(秒)。
+//  ③ GuildMoTaMainView.showBroadcast 直接取 e.guildMoTaBroadcast.length（不判空）
+//     → 1420 必须发数组，空也要发 []。
+//  ④ GuildMoTaManager.updatePlayerPos（1426 Str2Msg）读 strValue=x / strValue2=y；
+//     onUpdateTargetPos（1427 Int2StrMsg）读 intValue=x / intValue2=y。
+//  ⑤ GuildMoTaApplyDlg 把 1403.players 按 3 个一组切页，每项当 ViewPlayer 用；
+//     GuildMoTaDataDlg 读 1424.guildHramRank。
+//  ⑥ 1164 PVPKillRankList 给 PVPKillMostView 显示击杀榜（playerId / name / killCount）。
+import { readFileSync } from 'node:fs';
+import { playerMsgOf, viewPlayerOf, zhanliOf } from './playerview.ts';
+
+const SEP = String.fromCharCode(96);
+
+interface Table {
+  head: string[];
+  rows: string[][];
+}
+
+const tableCache = new Map<string, Table>();
+
+function table(name: string): Table {
+  const hit = tableCache.get(name);
+  if (hit) return hit;
+  const url = new URL('../data/config/' + name, import.meta.url);
+  const raw = readFileSync(url, 'utf8').replace(/\r\n/g, '\n');
+  const lines = raw.split('\n').filter((l) => l.length > 0);
+  const head = (lines[0] ?? '').split(SEP);
+  const rows = lines.slice(2).map((l) => l.split(SEP));
+  const t = { head, rows };
+  tableCache.set(name, t);
+  return t;
+}
+
+function col(head: string[], row: string[], name: string, fallback = ''): string {
+  const i = head.indexOf(name);
+  if (i < 0) return fallback;
+  const v = row[i];
+  return v === undefined || v === null || v === '' ? fallback : String(v);
+}
+
+function int(v: string, fallback = 0): number {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function num(v: unknown, fallback = 0): number {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+// ---- 配置表 ----
+
+/** MoTaData 的唯一一行（id = mota）：mapId 是预选赛图，first/second/threeFloorMap 是一二三层的战场图 */
+export interface MotaRow {
+  id: string;
+  openWeek: string;
+  mapId: string;
+  firstFloorMap: string;
+  secondFloorMap: string;
+  threeFloorMap: string;
+  guildNum: number;
+  peopleNumber: string;
+  guildCombatCount: number;
+  guildTierCount: number;
+}
+
+let motaRowCache: MotaRow | null = null;
+
+export function motaRow(): MotaRow {
+  if (motaRowCache) return motaRowCache;
+  const t = table('MoTaData.txt');
+  const head = t.head;
+  const row = t.rows.find((r) => col(head, r, 'id') === 'mota') ?? t.rows[0] ?? [];
+  motaRowCache = {
+    id: col(head, row, 'id', 'mota'),
+    openWeek: col(head, row, 'openWeek'),
+    mapId: col(head, row, 'mapId', 'fzmt001'),
+    firstFloorMap: col(head, row, 'firstFloorMap', 'fzmtzs_001'),
+    secondFloorMap: col(head, row, 'secondFloorMap', 'fzmtzs_002'),
+    threeFloorMap: col(head, row, 'threeFloorMap', 'fzmtzs_003'),
+    guildNum: int(col(head, row, 'guildNum'), 4),
+    peopleNumber: col(head, row, 'peopleNumber', '5;25'),
+    guildCombatCount: int(col(head, row, 'guildCombatCount'), 10),
+    guildTierCount: int(col(head, row, 'guildTierCount'), 8),
+  };
+  return motaRowCache;
+}
+
+let constCache: Map<string, string> | null = null;
+
+function constTable(): Map<string, string> {
+  if (constCache) return constCache;
+  const t = table('MoTaConstData.txt');
+  const m = new Map<string, string>();
+  for (const r of t.rows) {
+    const k = col(t.head, r, 'key');
+    if (k) m.set(k, col(t.head, r, 'value'));
+  }
+  constCache = m;
+  return m;
+}
+
+export function motaConstStr(key: string, fallback = ''): string {
+  const v = constTable().get(key);
+  return v === undefined || v === '' ? fallback : v;
+}
+
+export function motaConstInt(key: string, fallback = 0): number {
+  const v = constTable().get(key);
+  return v === undefined ? fallback : int(v, fallback);
+}
+
+/** x,y 坐标串（"62,42;160,45;..." 取第 index 个） */
+export function motaPoint(key: string, index: number, fallback: [number, number] = [62, 42]): [number, number] {
+  const raw = motaConstStr(key);
+  const parts = raw.split(';').map((s) => s.trim()).filter(Boolean);
+  const pick = parts[index % Math.max(1, parts.length)] ?? '';
+  const xy = pick.split(',');
+  if (xy.length < 2) return fallback;
+  return [int(xy[0], fallback[0]), int(xy[1], fallback[1])];
+}
+
+export interface MotaBossRow {
+  bossTid: string;
+  name: string;
+  mapId: string;
+  bossRid: string;
+  bossHp: number;
+  bossRefresh: number;
+  produceScore: number;
+}
+
+let bossRowsCache: MotaBossRow[] | null = null;
+
+export function motaBossRows(): MotaBossRow[] {
+  if (bossRowsCache) return bossRowsCache;
+  const t = table('MoTaBossData.txt');
+  bossRowsCache = t.rows
+    .map((r) => ({
+      bossTid: col(t.head, r, 'bossTid'),
+      name: col(t.head, r, 'name'),
+      mapId: col(t.head, r, 'mapId'),
+      bossRid: col(t.head, r, 'bossRid'),
+      bossHp: int(col(t.head, r, 'bossHp')),
+      bossRefresh: int(col(t.head, r, 'bossRefresh')),
+      produceScore: int(col(t.head, r, 'produceScore')),
+    }))
+    .filter((b) => b.bossTid.length > 0);
+  return bossRowsCache;
+}
+
+export function motaBossRowsOf(mapId: string): MotaBossRow[] {
+  return motaBossRows().filter((b) => b.mapId === mapId);
+}
+
+export interface MotaCollectRow {
+  id: string;
+  layer: number;
+  x: number;
+  y: number;
+  name: string;
+  icon: string;
+  showType: number;
+}
+
+let collectCache: MotaCollectRow[] | null = null;
+
+export function motaCollectRows(): MotaCollectRow[] {
+  if (collectCache) return collectCache;
+  const t = table('MoTaCollectData.txt');
+  collectCache = t.rows
+    .map((r) => {
+      const xy = col(t.head, r, 'coordinate').split(',');
+      return {
+        id: col(t.head, r, 'id'),
+        layer: int(col(t.head, r, 'layer'), 1),
+        x: int(xy[0], 0),
+        y: int(xy[1], 0),
+        name: col(t.head, r, 'name'),
+        icon: col(t.head, r, 'icon'),
+        showType: int(col(t.head, r, 'showType'), 0),
+      };
+    })
+    .filter((c) => c.id.length > 0);
+  return collectCache;
+}
+
+/** 魔塔战场图（fzmt001 预选赛 + fzmtzs_00N 三层战场） */
+export function isMoTaMap(mapId: string): boolean {
+  return /^fzmt/i.test(String(mapId ?? ''));
+}
+
+/** 层号 1..3 对应的战场图 */
+export function motaFloorMap(ceng: number): string {
+  const row = motaRow();
+  const n = Math.min(3, Math.max(1, Math.trunc(ceng) || 1));
+  if (n === 1) return row.firstFloorMap;
+  if (n === 2) return row.secondFloorMap;
+  return row.threeFloorMap;
+}
+
+/** 层号 1..3 对应的出生点配置键 */
+function motaBirthKey(ceng: number): string {
+  const n = Math.min(3, Math.max(1, Math.trunc(ceng) || 1));
+  if (n === 1) return 'firstFloorRandomBirth';
+  if (n === 2) return 'secondFloorRandomBirth';
+  return 'threeFloorRandomBirth';
+}
+
+// ---- 阶段机 ----
+// 跟公会战一样用「压缩周期」而不是真实每周六的时间窗：真实时间窗会让面板在绝大多数时刻
+// 都是 rest，本地单机永远走不到预选赛/正赛。周期顺序对齐客户端枚举：
+// sign(0) → preMatch(1) → mainReady(4) → mainMatch(2) → rest(3) → sign(0)
+export const MOTA_SIGN = 0;
+export const MOTA_PRE = 1;
+export const MOTA_MATCH = 2;
+export const MOTA_REST = 3;
+export const MOTA_READY = 4;
+
+const SIGN_MS = Number(process.env.MOTA_SIGN_MS ?? 10 * 60 * 1000);
+const PRE_MS = Number(process.env.MOTA_PRE_MS ?? 10 * 60 * 1000);
+const READY_MS = Number(process.env.MOTA_READY_MS ?? 3 * 60 * 1000);
+const MATCH_MS = Number(process.env.MOTA_MATCH_MS ?? 20 * 60 * 1000);
+const REST_MS = Number(process.env.MOTA_REST_MS ?? 5 * 60 * 1000);
+
+function phaseLen(phase: number): number {
+  if (phase === MOTA_SIGN) return SIGN_MS;
+  if (phase === MOTA_PRE) return PRE_MS;
+  if (phase === MOTA_READY) return READY_MS;
+  if (phase === MOTA_MATCH) return MATCH_MS;
+  return REST_MS;
+}
+
+function nextPhase(phase: number): number {
+  if (phase === MOTA_SIGN) return MOTA_PRE;
+  if (phase === MOTA_PRE) return MOTA_READY;
+  if (phase === MOTA_READY) return MOTA_MATCH;
+  if (phase === MOTA_MATCH) return MOTA_REST;
+  return MOTA_SIGN;
+}
+
+export interface MotaState {
+  guildId: string;
+  phase: number;
+  phaseEndsAt: number;
+  guildSign: boolean;
+  signPlayers: string[];
+  ceng: number;
+  guildScore: number;
+  kills: Map<string, number>;
+  collected: string[];
+  matchCount: number;
+}
+
+function defaultState(guildId: string): MotaState {
+  const now = Date.now();
+  return {
+    guildId,
+    phase: MOTA_SIGN,
+    phaseEndsAt: now + SIGN_MS,
+    guildSign: false,
+    signPlayers: [],
+    ceng: 1,
+    guildScore: 0,
+    kills: new Map<string, number>(),
+    collected: [],
+    matchCount: 0,
+  };
+}
+
+export function motaEmptyState(): MotaState {
+  return defaultState('');
+}
+
+const states = new Map<string, MotaState>();
+
+export function motaStateOf(p: { guild?: { id?: string } } | null | undefined): MotaState | null {
+  const gid = p?.guild?.id ? String(p.guild.id) : '';
+  if (!gid) return null;
+  let st = states.get(gid);
+  if (!st) {
+    st = defaultState(gid);
+    states.set(gid, st);
+  }
+  return st;
+}
+
+export function motaReset(): void {
+  states.clear();
+}
+
+/** 推进阶段；返回是否发生变化（变了就要 world.save()） */
+export function motaTick(st: MotaState, now = Date.now()): boolean {
+  let changed = false;
+  let guard = 0;
+  while (now >= st.phaseEndsAt && guard < 8) {
+    guard += 1;
+    const next = nextPhase(st.phase);
+    if (st.phase === MOTA_MATCH) {
+      st.matchCount += 1;
+      st.ceng = st.ceng >= 3 ? 1 : st.ceng + 1;
+      st.collected = [];
+    }
+    if (next === MOTA_SIGN) {
+      // 新赛季：报名清空，积分按层保留（名次逻辑下一轮做）
+      st.guildSign = false;
+      st.signPlayers = [];
+    }
+    st.phase = next;
+    st.phaseEndsAt += phaseLen(next);
+    changed = true;
+  }
+  if (st.phaseEndsAt < now) st.phaseEndsAt = now + phaseLen(st.phase);
+  return changed;
+}
+
+/** 报名：isGuildSign 时是公会报名（会长/副会长），否则玩家报名（需公会已报名） */
+export function motaSign(p: { id: string }, st: MotaState, isGuildSign: boolean): boolean {
+  if (st.phase !== MOTA_SIGN && st.phase !== MOTA_PRE) return false;
+  if (isGuildSign) {
+    if (st.guildSign) return false;
+    st.guildSign = true;
+    if (!st.signPlayers.includes(p.id)) st.signPlayers.push(p.id);
+    st.guildScore += 100;
+    return true;
+  }
+  if (!st.guildSign) return false;
+  if (st.signPlayers.includes(p.id)) return false;
+  st.signPlayers.push(p.id);
+  st.guildScore += 100;
+  return true;
+}
+
+export function motaIsInGame(st: MotaState, playerId: string): boolean {
+  return st.phase === MOTA_MATCH && st.signPlayers.includes(playerId);
+}
+
+// ---- 载荷构造 ----
+
+export interface MotaPeer {
+  player: { id: string; name: string; lv: number; vocation?: number; sex?: number };
+  x: number;
+  y: number;
+  itemFlag?: number;
+}
+
+function serverTag(v: unknown): string {
+  const s = String(v ?? '').trim();
+  if (!s) return 's1';
+  return /^s\d+$/.test(s) ? s : 's' + s;
+}
+
+function normView(p: any): any {
+  const v = viewPlayerOf(p);
+  v.playerMsg = { ...(v.playerMsg ?? {}), serverId: serverTag(v.playerMsg?.serverId) };
+  return v;
+}
+
+/** 1401 GuildActivityInfo 的魔塔版本 */
+export function motaActivityPayload(p: any, st: MotaState, activeMembers: number, now = Date.now()) {
+  const signed = p?.id ? st.signPlayers.includes(String(p.id)) : false;
+  const inSign = st.phase === MOTA_SIGN || st.phase === MOTA_PRE;
+  return {
+    phase: st.phase,
+    closeTime: String(Math.max(0, st.phaseEndsAt - now)),
+    activeMembers,
+    motaStartTime: String(now),
+    isGuildSignUp: st.guildSign ? 1 : 0,
+    isPlayerSignUp: signed ? 1 : 0,
+    signUpCount: st.signPlayers.length,
+    guildRank: String(Math.min(8, Math.max(1, 1 + st.matchCount))),
+    isJinJi: 1,
+    isJoinPreMatch: signed && (st.phase === MOTA_PRE || st.phase === MOTA_READY) ? 1 : 0,
+    isJoinGame: signed && st.phase === MOTA_MATCH ? 1 : 0,
+    isCanJu: signed && inSign ? 1 : 0,
+  };
+}
+
+/** 1403 GuildMoTaPlayerInfo：players 是 ViewPlayer 列表（客户端 3 个一组切页） */
+export function motaPlayerInfoPayload(p: any, st: MotaState, views: any[], infoType: number) {
+  const bonusAttr = motaConstStr('bonusAttribute', 'attackStrenBuffAppVal;magicStrenBuffAppVal;hpBuffAppVal').split(';');
+  const bonusVal = motaConstStr('battlePowerBonus', '40;40;200').split(';');
+  return {
+    players: views,
+    rankInfo: st.signPlayers.map((id, i) => ({ intValue: 100 + i * 10, strValue: String(id) })),
+    infoType,
+    isAutoAgree: 0,
+    bonusBeilv: bonusAttr.map((name, i) => ({ intValue: int(bonusVal[i], 0), strValue: name })),
+  };
+}
+
+/** 1418 GuildMoTaBossInfo：战场信息（Boss / 资源点 / 在场玩家 / 计时 / 积分） */
+export function motaBossPayload(p: any, st: MotaState, peers: MotaPeer[], now = Date.now()) {
+  const floorMap = motaFloorMap(st.ceng);
+  const bosses = motaBossRowsOf(floorMap);
+  const [bx, by] = motaPoint(motaBirthKey(st.ceng), 0);
+  const bossInfo = bosses.map((b, i) => {
+    const [x, y] = motaPoint(motaBirthKey(st.ceng), i);
+    return {
+      id: b.bossTid,
+      tId: b.bossRid || b.bossTid,
+      x: bosses.length > 1 ? x : bx,
+      y: bosses.length > 1 ? y : by,
+      monsterName: b.name,
+      death: 0,
+      updateTime: String(now),
+    };
+  });
+  const ResInfo = motaCollectRows()
+    .filter((c) => c.layer === st.ceng && c.showType !== 1)
+    .map((c) => ({ resourceId: c.id, x: c.x, y: c.y, status: st.collected.includes(c.id) ? 1 : 0 }));
+  const playerInfo = peers.map((q) => ({
+    playerId: String(q.player.id),
+    playerName: String(q.player.name),
+    x: Math.trunc(q.x),
+    y: Math.trunc(q.y),
+    killFlag: st.kills.get(String(q.player.id)) ?? 0,
+    itemFlag: q.itemFlag ?? 0,
+  }));
+  const myScore = 200 + st.signPlayers.indexOf(String(p?.id ?? '')) * 50;
+  const leftime = Math.max(0, Math.ceil((st.phaseEndsAt - now) / 1000));
+  const guildMoTaHarmList = bossInfo.map((b) => ({
+    bossId: b.id,
+    guildHarmInfo: [
+      {
+        guildId: st.guildId,
+        guildName: String(p?.guild?.name ?? '魔塔公会'),
+        guildHarm: st.guildScore,
+        guildPlayerHarmInfo: st.signPlayers.map((id, i) => {
+          const peer = peers.find((q) => String(q.player.id) === String(id));
+          return {
+            playerId: String(id),
+            playerName: String(peer?.player.name ?? id),
+            vocation: num(peer?.player.vocation, 0),
+            playerHarm: 100 + i * 10,
+          };
+        }),
+      },
+    ],
+  }));
+  return {
+    bossInfo,
+    ResInfo,
+    playerInfo,
+    leftime: String(leftime),
+    guildScore: st.guildScore,
+    playerScore: myScore,
+    moTaCeng: st.ceng,
+    addScore: 0,
+    guildMoTaHarmList,
+  };
+}
+
+/** 1420 GuildMoTaBroadcastInfo：showBroadcast 直接读 .length → 必须发数组 */
+export function motaBroadcastPayload(p: any, st: MotaState, peers: MotaPeer[], now = Date.now()) {
+  const list: any[] = [];
+  // type 1 = 准备阶段倒计时（客户端只在自己刚进场时处理，isNormalEnter=false）
+  if (st.phase === MOTA_READY) {
+    list.push({ type: 1, leftime: String(motaConstInt('moTaReadyTime', 180000)), playerName: '', playerId: '', killCount: 0 });
+  }
+  // type 2 = 战局开始 / 进行中（切换 isFzmtOpen）
+  if (st.phase === MOTA_MATCH) {
+    list.push({ type: 2, leftime: String(Math.max(0, Math.ceil((st.phaseEndsAt - now) / 1000))), playerName: '', playerId: '', killCount: 0 });
+  }
+  // type 3 = 有玩家进入战场（公会内可见）
+  for (const q of peers.slice(0, 3)) {
+    list.push({
+      type: 3,
+      leftime: '0',
+      playerName: String(q.player.name),
+      playerId: String(q.player.id),
+      guildName: String(p?.guild?.name ?? ''),
+      killCount: 0,
+    });
+  }
+  return { guildMoTaBroadcast: list };
+}
+
+/** 1422 TeamFuBenPlayer：客户端队伍查看框（一车最多 5 人） */
+export function motaTeamPayload(p: any, views: any[]) {
+  const cars: any[][] = [];
+  const all = views.slice(0, 20);
+  for (let i = 0; i < all.length; i += 5) cars.push(all.slice(i, i + 5));
+  const players = cars.map((car) => ({
+    teamGroup: car.map((v, i) => {
+      const msg = v?.playerMsg ?? {};
+      return {
+        dis: i + 1,
+        name: String(msg.name ?? ''),
+        id: String(msg.id ?? ''),
+        vocation: num(msg.vocation, 0),
+        lv: num(msg.lv, 1),
+        touxiangId: String(msg.touxiangId ?? ''),
+        death: 0,
+        isHaveTeamWish: 0,
+        wishReviveCount: 0,
+        tbcLv: 0,
+        touxiangKuangId: String(msg.touxiangKuangId ?? ''),
+      };
+    }),
+    iszhuzhan: car.length > 0 && String(car[0]?.playerMsg?.id ?? '') === String(p?.id ?? '') ? 1 : 0,
+  }));
+  return { players, leaderId: String(p?.id ?? ''), daoshi: [] };
+}
+
+/** 1424 GuildMoTaSettleInfo：公会内排名（客户端 GuildMoTaDataDlg 读 guildHramRank） */
+export function motaSettlePayload(p: any, st: MotaState, views: any[]) {
+  const rows = views.map((v, i) => {
+    const msg = v?.playerMsg ?? {};
+    return {
+      id: String(msg.id ?? ''),
+      name: String(msg.name ?? ''),
+      serverId: serverTag(msg.serverId),
+      score: Math.max(0, 200 + (st.signPlayers.indexOf(String(msg.id ?? '')) >= 0 ? 50 : 0) - i * 10),
+      rank: i + 1,
+      ceng: st.ceng,
+    };
+  });
+  rows.sort((a, b) => b.score - a.score);
+  rows.forEach((r, i) => {
+    r.rank = i + 1;
+  });
+  const scores = rows.map((r) => r.score);
+  return {
+    guildHramRank: rows,
+    playerScoreThird: scores[2] ?? 0,
+    curCeng: st.ceng,
+    awards: [],
+    playerScoreFirst: scores[0] ?? 0,
+    playerScoreSecond: scores[1] ?? 0,
+  };
+}
+
+/** 1426 Str2Msg：客户端 updatePlayerPos 读 strValue=x / strValue2=y */
+export function motaPosPayload(x: number, y: number) {
+  return { strValue: String(Math.trunc(x)), strValue2: String(Math.trunc(y)) };
+}
+
+/** 1427 Int2StrMsg：客户端 onUpdateTargetPos 读 intValue=x / intValue2=y */
+export function motaTargetPayload(x: number, y: number, targetId: string) {
+  return { intValue: Math.trunc(x), intValue2: Math.trunc(y), strValue: String(targetId ?? '') };
+}
+
+/** 1164 PVPKillRankList：击杀榜（同一场内） */
+export function motaKillRankPayload(st: MotaState, peers: MotaPeer[]) {
+  const rows = peers.map((q) => ({
+    playerId: String(q.player.id),
+    name: String(q.player.name),
+    killCount: st.kills.get(String(q.player.id)) ?? 0,
+  }));
+  rows.sort((a, b) => b.killCount - a.killCount);
+  return { rankInfo: rows };
+}

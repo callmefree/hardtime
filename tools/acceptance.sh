@@ -43,6 +43,7 @@ run copy_scene        node tools/check-copy-scene.mjs
 run fuben_room        node tools/check-fuben-room.mjs
 run guild_sync        node tools/check-guild-sync.mjs
 run guild_war         node tools/check-guild-war.mjs
+run mota              node tools/check-mota.mjs
 run player_menu       node tools/check-player-menu.mjs
 run room_sync         node tools/check-room-sync.mjs
 run team_fuben        node tools/check-team-fuben.mjs
@@ -51,6 +52,7 @@ run m4_tail           node tools/check-m4-tail-adapter.mjs
 run talent_echo       node tools/check-talent-echo.mjs
 run team_fuben_unit   node tools/check-team-fuben.mjs --unit
 run guild_war_unit    node tools/check-guild-war.mjs --unit
+run mota_unit         node tools/check-mota.mjs --unit
 run fuben_room_unit   node tools/check-fuben-room.mjs --unit
 run copy_scene_unit   node tools/check-copy-scene.mjs --unit
 

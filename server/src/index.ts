@@ -60,6 +60,11 @@ import {
   gwPartnersPayload, gwPlayerArrayPayload, gwRankOfScore, gwRankPayload, gwRemoveFromTeam, gwResultPayload,
   gwRoster, gwServerPayload, gwSetTeamSlot, gwSign, gwStateOf, gwTeamsOf, gwTick, gwUnassignLane,
 } from './guildwar.ts';
+import {
+  motaActivityPayload, motaBossPayload, motaBroadcastPayload, motaEmptyState, motaKillRankPayload,
+  motaPlayerInfoPayload, motaPosPayload, motaSettlePayload, motaSign, motaStateOf, motaTargetPayload,
+  motaTeamPayload, motaTick, type MotaPeer,
+} from './mota.ts';
 
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
@@ -354,6 +359,46 @@ function broadcastGuildWar(guildId: string, trigger: Ctx): void {
     n++;
   }
   if (n) trigger.log('GUILD WAR SYNC -> ' + n + ' peer(s) guild=' + guildId);
+}
+
+
+/** 第 83 轮：魔塔同会在线成员（含自己）——1403/1418/1422/1424/1164 的名册与位置来源 */
+function motaPeerList(ctx: Ctx): MotaPeer[] {
+  const gid = ctx.player?.guild?.id ?? '';
+  const peers = gid ? guildPeers(liveCtxs, gid, [ctx]) : [ctx];
+  const out: MotaPeer[] = [];
+  for (const c of peers) {
+    const q = c.player;
+    if (!q) continue;
+    out.push({ player: q as unknown as MotaPeer['player'], x: Number(c.px ?? 0), y: Number(c.py ?? 0), itemFlag: 0 });
+  }
+  return out;
+}
+
+/** 第 83 轮：魔塔名册的 ViewPlayer 列表（1403 申请列表 / 1422 队伍 / 1424 公会榜） */
+function motaViews(ctx: Ctx): Record<string, unknown>[] {
+  const gid = ctx.player?.guild?.id ?? '';
+  const peers = gid ? guildPeers(liveCtxs, gid, [ctx]) : [ctx];
+  const out: Record<string, unknown>[] = [];
+  for (const c of peers) {
+    if (c.player) out.push(viewPlayerOf(c.player) as unknown as Record<string, unknown>);
+  }
+  return out;
+}
+
+/** 第 83 轮：魔塔报名/阶段变化后按公会扇出 1401（GuildMoTaManager.dealMsg_1401 只吃 code=0） */
+function broadcastMota(guildId: string, trigger: Ctx): void {
+  const peers = guildPeers(liveCtxs, guildId);
+  let n = 0;
+  for (const c of peers) {
+    const q = c.player;
+    if (!q) continue;
+    const st = motaStateOf(q);
+    if (!st) continue;
+    c.send(1401, motaActivityPayload(q, st, q.guild?.members.length ?? 1), 0, 0);
+    n++;
+  }
+  if (n) trigger.log('MOTA SYNC -> ' + n + ' peer(s) guild=' + guildId);
 }
 
 /** 第 77 轮：241/245 的公会职位调整（client-hot/PlayerMenuManager.changeGuildPos/doMenu）。
@@ -1931,6 +1976,125 @@ const handlers: Record<number, Handler> = {
   2053: (d, ctx, uuid) => {
     ctx.ack(2053, uuid);
     ctx.log("COPY THROW " + String(d?.str ?? "-"));
+  },
+  // ==== 第 83 轮：纷争魔塔（GuildMoTa 1401/1402/1403/1418/1420/1422/1424/1426/1427/1164）====
+  // 客户端语义与硬约束全部写在 server/src/mota.ts 顶部注释里。阶段机与公会战一致是「压缩周期」，
+  // 由 MOTA_SIGN_MS / MOTA_PRE_MS / MOTA_READY_MS / MOTA_MATCH_MS / MOTA_REST_MS 控制（默认 10/10/3/20/5 分钟）。
+  // 1401 活动信息（IdMsg{str guildId} → GuildMoTaInfo）：顺带推进阶段
+  1401: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const st = p ? motaStateOf(p) : null;
+    if (!p || !st) {
+      ctx.send(1401, motaActivityPayload(null, motaEmptyState(), 0), 0, uuid);
+      return ctx.log('MOTA ACTIVITY no-guild id=' + String(d?.str ?? '-'));
+    }
+    if (motaTick(st)) world.save();
+    ctx.send(1401, motaActivityPayload(p, st, p.guild?.members.length ?? 1), 0, uuid);
+    ctx.log('MOTA ACTIVITY ' + st.guildId + ' phase=' + st.phase + ' sign=' + st.signPlayers.length + ' ceng=' + st.ceng + ' score=' + st.guildScore);
+  },
+  // 1402 报名（IntMsg{it}：it=1 玩家报名 / it=0 公会报名 → SignUpGuildMoTaInfo）
+  1402: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const st = p ? motaStateOf(p) : null;
+    const body = (q: typeof p, s: typeof st) => ({
+      isGuildSignUp: s?.guildSign ? 1 : 0,
+      isPlayerSignUp: q && s && s.signPlayers.includes(String(q.id)) ? 1 : 0,
+      signUpCount: s ? s.signPlayers.length : 0,
+      closeTime: s ? String(Math.max(0, s.phaseEndsAt - Date.now())) : '0',
+    });
+    if (!p || !st) return ctx.send(1402, body(null, null), -1, uuid);
+    const isGuildSign = Number(d?.it ?? 0) === 0;
+    const me = p.guild?.members.find((m) => m.id === p.id);
+    const isLeader = me?.rank === 1 || me?.rank === 2;
+    if (isGuildSign && !isLeader) {
+      ctx.send(1402, body(p, st), -1, uuid);
+      return ctx.log('MOTA SIGN reject guild-sign not-leader ' + p.name + ' rank=' + (me?.rank ?? '-'));
+    }
+    if (!motaSign(p, st, isGuildSign)) {
+      ctx.send(1402, body(p, st), -1, uuid);
+      return ctx.log('MOTA SIGN reject ' + p.name + ' guildSign=' + isGuildSign + ' phase=' + st.phase + ' n=' + st.signPlayers.length);
+    }
+    world.save();
+    ctx.send(1402, body(p, st), 0, uuid);
+    broadcastMota(st.guildId, ctx);
+    ctx.log('MOTA SIGN ' + p.name + ' guildSign=' + isGuildSign + ' n=' + st.signPlayers.length + ' phase=' + st.phase);
+  },
+  // 1403 名册/申请列表（IntMsg{it}：it=1 申请列表 / it=0 关闭面板 → GuildMoTaPlayerInfo）
+  1403: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const st = p ? motaStateOf(p) : null;
+    const infoType = Number(d?.it ?? 1);
+    if (!p || !st) return ctx.send(1403, motaPlayerInfoPayload(null, motaEmptyState(), [], infoType), 0, uuid);
+    if (motaTick(st)) world.save();
+    const views = infoType === 1 ? motaViews(ctx) : [];
+    ctx.send(1403, motaPlayerInfoPayload(p, st, views, infoType), 0, uuid);
+    ctx.log('MOTA PLAYER INFO ' + p.name + ' type=' + infoType + ' n=' + views.length);
+  },
+  // 1418 战场信息（无 req → GuildMoTaBossInfo）：Boss / 资源点 / 在场玩家 / 剩余秒数 / 积分
+  1418: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    const st = p ? motaStateOf(p) : null;
+    if (!p || !st) return ctx.send(1418, motaBossPayload(null, motaEmptyState(), []), 0, uuid);
+    if (motaTick(st)) world.save();
+    const peers = motaPeerList(ctx);
+    ctx.send(1418, motaBossPayload(p, st, peers), 0, uuid);
+    ctx.log('MOTA BOSS INFO ' + p.name + ' ceng=' + st.ceng + ' peers=' + peers.length);
+  },
+  // 1420 战场广播（无 req → GuildMoTaBroadcastInfo）：客户端直接读 .length，空也必须发数组
+  1420: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    const st = p ? motaStateOf(p) : null;
+    if (!p || !st) return ctx.send(1420, { guildMoTaBroadcast: [] }, 0, uuid);
+    if (motaTick(st)) world.save();
+    const peers = motaPeerList(ctx);
+    ctx.send(1420, motaBroadcastPayload(p, st, peers), 0, uuid);
+    ctx.log('MOTA BROADCAST ' + p.name + ' phase=' + st.phase + ' peers=' + peers.length);
+  },
+  // 1422 队伍查看（IdMsg{str mapId} → TeamFuBenPlayer）：GuildMoTaTeamLookDlg
+  1422: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(1422, { players: [], leaderId: '', daoshi: [] }, -1, uuid);
+    const views = motaViews(ctx);
+    ctx.send(1422, motaTeamPayload(p, views), 0, uuid);
+    ctx.log('MOTA TEAM LOOK ' + p.name + ' map=' + String(d?.str ?? '-') + ' n=' + views.length);
+  },
+  // 1424 公会榜（无 req → GuildMoTaSettleInfo）：GuildMoTaDataDlg 读 guildHramRank
+  1424: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    const st = p ? motaStateOf(p) : null;
+    if (!p || !st) return ctx.send(1424, { guildHramRank: [], playerScoreThird: 0, curCeng: 1, awards: [], playerScoreFirst: 0, playerScoreSecond: 0 }, 0, uuid);
+    if (motaTick(st)) world.save();
+    const views = motaViews(ctx);
+    ctx.send(1424, motaSettlePayload(p, st, views), 0, uuid);
+    ctx.log('MOTA SETTLE ' + p.name + ' ceng=' + st.ceng + ' rows=' + views.length);
+  },
+  // 1426 我的坐标（无 req → Str2Msg{strValue=x, strValue2=y}）：GuildMoTaManager.updatePlayerPos
+  1426: (_d, ctx, uuid) => {
+    ctx.send(1426, motaPosPayload(ctx.px, ctx.py), 0, uuid);
+    ctx.log('MOTA POS ' + (ctx.player?.name ?? '-') + ' ' + ctx.px + ',' + ctx.py);
+  },
+  // 1427 目标追踪（IntStrMsg{intValue 1 开始/2 结束, strValue playerId} → Int2StrMsg{intValue=x, intValue2=y}）
+  1427: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const targetId = String(d?.strValue ?? '');
+    const mode = Number(d?.intValue ?? 1);
+    let x = ctx.px;
+    let y = ctx.py;
+    if (mode === 1 && targetId) {
+      const hit = guildPeers(liveCtxs, p?.guild?.id ?? '', [ctx]).find((c) => String(c.player?.id ?? '') === targetId);
+      if (hit) { x = hit.px; y = hit.py; }
+    }
+    ctx.send(1427, motaTargetPayload(x, y, targetId), 0, uuid);
+    ctx.log('MOTA TARGET ' + (p?.name ?? '-') + ' mode=' + mode + ' target=' + (targetId || '-') + ' -> ' + x + ',' + y);
+  },
+  // 1164 击杀榜（无 req → PVPKillRankList）：PVPKillMostView 显示同场击杀数
+  1164: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    const st = p ? motaStateOf(p) : null;
+    if (!p || !st) return ctx.send(1164, { rankInfo: [] }, 0, uuid);
+    const peers = motaPeerList(ctx);
+    ctx.send(1164, motaKillRankPayload(st, peers), 0, uuid);
+    ctx.log('MOTA KILL RANK ' + p.name + ' rows=' + peers.length);
   },
   // ---- 收尾：最后几条「客户端会发」的消息 ----
   // 401 稀有 Boss 面板 BossPanelResp{list:Int3StrMsg{intValue=状态(0 存活),intValue2=刷新秒,intValue3=次数,strValue=点位 id}}
