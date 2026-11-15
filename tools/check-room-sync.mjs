@@ -1,8 +1,9 @@
 // tools/check-room-sync.mjs - M4 长尾：组队房间跨连接实时同步验证（只读、可复跑、不被 regress.sh 收录）
 // 用法：
 //   node tools/check-room-sync.mjs --unit                纯逻辑单测 roomPeers（无需服务）
-//   TABLE=old PORT=9100 node tools/check-room-sync.mjs
-//   TABLE=hot PORT=19101 node tools/check-room-sync.mjs
+//   TABLE=old PORT=19100 node tools/check-room-sync.mjs
+//   TABLE=hot PORT=9100 node tools/check-room-sync.mjs
+// 房间全量推送号按表选：HOT → S2C_703（TeamFubenManager）/ OLD → S2C_303（FubenRoomDlg）。
 // 客户端消费者：client-hot/FubenRoomDlg.ts / FubenManager.ts / FubenEnterDlg.ts 监听 S2C_303 刷新房间。
 // GAP：旧实现 304/305/309/kickRoom 状态变更后只把 303 推给触发动作的单连接，同房间其他成员收不到。
 import WebSocket from 'ws';
@@ -86,9 +87,11 @@ await sleep(700);
 
 const checks = []; const ck = (n, c) => checks.push([n, !!c]);
 const clearAll = () => { A.clear(); B.clear(); C.clear(); };
-const roomHits = (c) => c.hits(303);
+// 房间全量推送号按表选：HOT 表 = 703（TeamFubenManager 只认 703）/ OLD 表 = 303（FubenRoomDlg 认 303）
+const PUSH = TABLE === 'hot' ? 703 : 303;
+const roomHits = (c) => c.hits(PUSH);
 let allPush = [];
-const collect = () => { allPush = allPush.concat(A.hits(303), B.hits(303), C.hits(303)); };
+const collect = () => { allPush = allPush.concat(A.hits(PUSH), B.hits(PUSH), C.hits(PUSH)); };
 
 // 1 A 建房 302：请求-响应带 uuid 回显，拿 roomId
 clearAll();
@@ -96,32 +99,32 @@ await A.send(302, { mapId: 'f1001', zhanli: 5000, pwd: '', allocationType: 0, jo
 const create = A.hits(302)[0];
 const roomId = create && create.d ? String(create.d.roomId ?? '') : '';
 ck('302 create -> A gets Room with roomId', !!roomId);
-ck('302 create -> B silent (no room yet)', B.hits(303).length === 0);
-ck('302 create -> C silent', C.hits(303).length === 0);
+ck('302 create -> B silent (no room yet)', B.hits(PUSH).length === 0);
+ck('302 create -> C silent', C.hits(PUSH).length === 0);
 
 // 2 B 加入 304：304 已接 broadcastRoom，房主 A 与申请者 B 都应收到 303，C 不该收到
 clearAll();
 await B.send(304, { mapId: 'f1001', roomId, pwd: '', type: 0 });
 const joinA = roomHits(A), joinB = roomHits(B), joinC = roomHits(C);
-ck('304 join -> A (leader) receives 303 fanout', joinA.length >= 1);
-ck('304 join -> B (joiner) receives 303 fanout', joinB.length >= 1);
+ck('304 join -> A (leader) receives ' + PUSH + ' fanout', joinA.length >= 1);
+ck('304 join -> B (joiner) receives ' + PUSH + ' fanout', joinB.length >= 1);
 ck('304 join -> C (outsider) silent', joinC.length === 0);
 const pi = joinA[0] && joinA[0].d ? joinA[0].d.playerInfo ?? [] : [];
-ck('304 join -> 303 playerInfo has 2 members', pi.length === 2);
+ck('304 join -> ' + PUSH + ' playerInfo has 2 members', pi.length === 2);
 collect();
 
 // 3 A 准备 305 -> B 跨连接收到 303
 clearAll();
 await A.send(305, { roomId });
-ck('305 A ready -> B receives 303 fanout', roomHits(B).length >= 1);
-ck('305 A ready -> A receives 303', roomHits(A).length >= 1);
+ck('305 A ready -> B receives ' + PUSH + ' fanout', roomHits(B).length >= 1);
+ck('305 A ready -> A receives ' + PUSH, roomHits(A).length >= 1);
 ck('305 A ready -> C silent', roomHits(C).length === 0);
 collect();
 
 // 4 B 准备 305 -> A 反向跨连接收到 303
 clearAll();
 await B.send(305, { roomId });
-ck('305 B ready -> A receives 303 fanout', roomHits(A).length >= 1);
+ck('305 B ready -> A receives ' + PUSH + ' fanout', roomHits(A).length >= 1);
 ck('305 B ready -> C silent', roomHits(C).length === 0);
 collect();
 
@@ -129,14 +132,14 @@ collect();
 clearAll();
 await A.send(309, { mapId: 'f1001', roomId });
 const startB = roomHits(B);
-ck('309 start -> B receives 303 fanout', startB.length >= 1);
-ck('309 start -> 303 join=1 on B', startB.some((x) => Number(x.d?.join ?? -1) === 1));
+ck('309 start -> B receives ' + PUSH + ' fanout', startB.length >= 1);
+ck('309 start -> ' + PUSH + ' join=1 on B', startB.some((x) => Number(x.d?.join ?? -1) === 1));
 ck('309 start -> C silent', roomHits(C).length === 0);
 collect();
 
 // 6 所有扇出 303 都是推送特征：uuid=0 且 code=0（区别于带 uuid 的请求-响应）
-ck('fanout 303 frames all uuid=0', allPush.length > 0 && allPush.every((x) => x.uuid === 0));
-ck('fanout 303 frames all code=0', allPush.every((x) => x.code === 0));
+ck('fanout ' + PUSH + ' frames all uuid=0', allPush.length > 0 && allPush.every((x) => x.uuid === 0));
+ck('fanout ' + PUSH + ' frames all code=0', allPush.every((x) => x.code === 0));
 
 const pass = checks.filter(([, v]) => v).length;
 for (const [n, v] of checks) console.log((v ? '  ok ' : 'FAIL ') + n);

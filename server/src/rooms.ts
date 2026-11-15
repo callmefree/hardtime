@@ -1,18 +1,43 @@
 /**
  * 组队副本房间（内存态）。
  *
- * 协议来源（client-js/TeamFubenManager.ts、FubenRoomDlg.ts、FubenApplyDlg.ts）：
- *   301/701 RoomConditions{mapId} → RoomList{mapId, room[]}
- *   302 CreateRoom → Room（sendMsgCallBack，回显 uuid）
- *   303 IdMsg{str:roomId} → Room
- *   304 JoinRoom / 305 JoinRoom / 306 KickRoom → 无配对响应，改推 S2C_303 Room
- *   309 StartGame → 无响应，推 S2C_303（join=1 表示已开始）
- *   310 RoomMatch → 无响应，回调只判 code
- *   311 → Room（当前房间）
- *   312 IntStrMsg（申请/取消申请）→ 无响应
- *   313 IdMsg → ApplyRoom{playerInfo[]}（房主看申请列表）
- *   316 IntStrMsg → IntStrMsg（同意/拒绝，intValue 回写 join）
+ * 协议来源（client-js/FubenRoomDlg.ts = OLD 表；client-hot/TeamFubenRoomDlg.ts =
+ * TeamFubenRoomDlg / TeamFubenApplyDlg / TeamFubenCreateRoomDlg / FubenHuobanView = HOT 表）：
+ *
+ * OLD 表（301-316）
+ *   301/701 RoomConditions → RoomList；302 CreateRoom → Room；303 IdMsg → Room；
+ *   304/305 加入/准备；306/307 踢人；308 KickRoom（推送）；309 开始；310 匹配；
+ *   311 当前房；312 申请/取消；313 → ApplyRoom；316 处理申请
+ *
+ * HOT 表（TeamFuben 家族，本轮补齐）
+ *   702 CreateRoom → Room（TeamFubenCreateRoomDlg 建房后写 myRoomData 并开 TeamFubenRoomDlg）
+ *   703 IdMsg → Room（TeamFubenManager.openFBRoom 查房；同 id 也是房间全量推送 S2C_703）
+ *   704 JoinRoom 申请/直接加入（join==0 直接入队，join==1 进申请列表，等 712 处理）
+ *   705 JoinRoom{type 0/1} 取消准备/准备
+ *   706 KickRoom 退出房间（回包 706，S2C_708 通知被踢/房员变动）
+ *   707 KickRoom 解散（无 playerId）或踢人（带 playerId），S2C_708 通知当事人
+ *   709 StartGame 开始副本 → S2C_709 通知全房
+ *   712 IntStrMsg{strValue? playerId, intValue 0 同意/1 拒绝} 处理申请（无 strValue = 全部）
+ *   713 IdMsg{str roomId} → ApplyRoom{playerInfo[]}（申请列表；S2C_713 非空 = 红点）
+ *   714 IntStrMsg{strValue roomId, intValue} 切换加入方式 → IntStrMsg{intValue}
+ *   716 IdMsg 取消申请（客户端只判 code）
+ *   717 Partners{players[]} 伙伴/佣兵列表（FubenHuobanView.refresh 用 players）
+ *   719 IdMsg{str playerId} 邀请玩家
+ *   720 Str2Msg{strValue gid, strValue2 roomId} → AroundPlayer{players[]}（组内成员）
+ *   1012 IntStr3Msg{strValue gid, intValue 1 离队/0 入队} → IdMsg
+ *   1013 Str2Msg{strValue gid, strValue2 followGid} 设置跟随（无响应）
+ *
+ * 关键客户端约束（读 bundle 得出，改动前务必复核）：
+ *   · TeamFubenManager 收到 S2C_703 后先扫 ginfoList：必须存在 gid==selfId 且 isrobot==0 的组，
+ *     或 zzIds 含 selfId，否则整帧丢弃——所以 ginfoList 必须一个玩家一组、gid 就是玩家 id。
+ *   · ginfoList.length 被直接当「队伍人数」显示（右上角 n/5），佣兵组也计入。
+ *   · Room.playersNum 是「当前人数」（客户端拼成 `${playersNum}/5` 并把 5==playersNum 染绿），
+ *     不是人数上限；上限固定 5 在客户端硬编码。
+ *   · Room.pwd 是密码位数（0 表示无密码），明文密码走 realPwd。
+ *   · Room.myApplyStatus：0 = 未申请（显示 申请/加入 按钮），非 0 = 已申请（显示 取消申请）。
+ *   · Room.join：0 = 自由加入（显示 加入 按钮），1 = 申请加入（显示 申请 按钮）。
  */
+
 export interface RoomMember {
   id: string;
   name: string;
@@ -21,6 +46,18 @@ export interface RoomMember {
   sex: number;
   zhanli: number;
   serverId: string;
+  /** 1 = 助战（704 iszhuzhan）；助战也进 zzIds，客户端据此把房间认成「我的房间」 */
+  isZhuzhan?: number;
+}
+
+/** 佣兵/伙伴分组（isrobot=1）：没有连接，只能由房主用 1012 拉进/移出 */
+export interface RoomRobot {
+  gid: string;
+  name: string;
+  lv: number;
+  vocation: number;
+  zhanli: number;
+  followGid: string;
 }
 
 export interface RoomState {
@@ -29,13 +66,29 @@ export interface RoomState {
   mapId: string;
   leaderId: string;
   pwd: string;
+  /** 0 = 自由加入，1 = 申请加入（客户端按钮切换依据） */
   join: number;
   allocationType: number;
+  /** 人数上限（客户端硬编码 5；下发字段 playersNum 用的是当前人数） */
   playersNum: number;
   members: RoomMember[];
   ready: string[];
   /** 申请者 id → 状态（0 申请中 / 1 已同意 / 2 已拒绝） */
   applies: Map<string, number>;
+  /** 组队副本分组模式（Room.teamMode：0 普通 / 1 队伍分组） */
+  teamMode: number;
+  /** 副本倍率（Room.magnificationCount，客户端 704 会回传） */
+  magnificationCount: number;
+  /** 自动同意申请（1 = 来者不拒，跳过申请列表） */
+  autoAgree: number;
+  /** 佣兵/伙伴分组（isrobot=1） */
+  robots: RoomRobot[];
+  /** 房主邀请过、还没进队的玩家 id */
+  invites: string[];
+  /** 被房主拒绝过的玩家 id（再次申请直接拒，避免刷申请） */
+  rejects: string[];
+  /** 开始时间戳（0 = 未开始；非 0 后拒绝新申请） */
+  startedAt: number;
 }
 
 const rooms = new Map<string, RoomState>();
@@ -46,10 +99,15 @@ export function allRooms(): RoomState[] {
 }
 
 export function getRoom(id: string): RoomState | undefined {
-  return rooms.get(id);
+  const rid = String(id ?? '').trim();
+  return rid ? rooms.get(rid) : undefined;
 }
 
-export function createRoom(mapId: string, leader: RoomMember, opts: { pwd?: string; allocationType?: number; join?: number } = {}): RoomState {
+export function createRoom(
+  mapId: string,
+  leader: RoomMember,
+  opts: { pwd?: string; allocationType?: number; join?: number; teamMode?: number; magnificationCount?: number } = {},
+): RoomState {
   const roomId = `r${(seq++).toString(36)}${Date.now().toString(36).slice(-4)}`;
   const room: RoomState = {
     roomId,
@@ -63,41 +121,269 @@ export function createRoom(mapId: string, leader: RoomMember, opts: { pwd?: stri
     members: [leader],
     ready: [],
     applies: new Map(),
+    teamMode: Number(opts.teamMode ?? 0),
+    magnificationCount: Number(opts.magnificationCount ?? 0),
+    autoAgree: 0,
+    robots: [],
+    invites: [],
+    rejects: [],
+    startedAt: 0,
   };
   rooms.set(roomId, room);
   return room;
 }
 
 export function removeRoom(id: string): void {
-  rooms.delete(id);
-}
-
-/** ViewPlayer 列表：客户端 room.playerInfo 用 `playerMsg` 渲染头像/名字/等级 */
-export function roomPayload(room: RoomState) {
-  return {
-    roomId: room.roomId,
-    roomName: room.roomName,
-    zhanli: room.members.reduce((s, m) => s + m.zhanli, 0),
-    mapId: room.mapId,
-    allocationType: room.allocationType,
-    join: room.join,
-    playerInfo: room.members.map((m) => ({
-      playerMsg: {
-        lv: m.lv, race: 1, vocation: m.vocation, sex: m.sex, id: m.id, name: m.name,
-        zhanli: m.zhanli, serverId: m.serverId, group: '',
-      },
-      attrs: [], equipList: [], skillList: [], cpEquipList: [], currEquipUse: 0, masterName: '',
-    })),
-    leaderId: room.leaderId,
-    playersNum: room.playersNum,
-    ready: room.ready,
-    pwd: room.pwd.length,
-    canReady: 1,
-    myApplyStatus: 1,
-    ginfoList: [],
-  };
+  rooms.delete(String(id ?? '').trim());
 }
 
 export function memberOf(p: { id: string; name: string; lv: number; vocation: number; sex: number }): RoomMember {
   return { id: p.id, name: p.name, lv: p.lv, vocation: p.vocation, sex: p.sex, zhanli: 1000 + p.lv * 20, serverId: '1' };
+}
+
+/** 当前可入队的佣兵/伙伴（717 Partners 的数据源；1012 按 gid 入队/离队） */
+export function partnerCatalog(): RoomRobot[] {
+  return [
+    { gid: 'rb-tf-1', name: '佣兵·铁卫', lv: 8, vocation: 1, zhanli: 300, followGid: '' },
+    { gid: 'rb-tf-2', name: '佣兵·游侠', lv: 8, vocation: 2, zhanli: 280, followGid: '' },
+    { gid: 'rb-tf-3', name: '佣兵·术士', lv: 8, vocation: 3, zhanli: 260, followGid: '' },
+  ];
+}
+
+/** 717 Partners.players：可入队的佣兵/伙伴（ViewPlayer 结构，FubenHuobanView 直接用 $players） */
+export function partnerPlayers() {
+  return partnerCatalog().map((r) => viewPlayerOf(r, true));
+}
+
+export function isMember(room: RoomState, playerId: string): boolean {
+  return room.members.some((m) => m.id === playerId);
+}
+
+export function isFull(room: RoomState): boolean {
+  return room.members.length + room.robots.length >= room.playersNum;
+}
+
+/** ViewPlayer：客户端 playerInfo / AroundPlayer / ApplyRoom 都吃这个结构 */
+function viewPlayerOf(who: { id?: string; gid?: string; name: string; lv: number; vocation: number; sex?: number; zhanli: number; serverId?: string }, isRobot = false, isZhuzhan = 0) {
+  return {
+    playerMsg: {
+      lv: who.lv, race: 1, vocation: who.vocation, sex: who.sex ?? 1,
+      id: who.id ?? who.gid ?? '', name: who.name, zhanli: who.zhanli,
+      serverId: who.serverId ?? '1', group: '',
+    },
+    attrs: [], equipList: [], skillList: [], cpEquipList: [], currEquipUse: 0,
+    masterName: isRobot ? '佣兵' : '',
+    iszhuzhan: isZhuzhan,
+  };
+}
+
+/** GroupInfo：一个玩家（或一个佣兵）一组 */
+export function groupInfoOf(m: RoomMember): Record<string, unknown> {
+  return {
+    gid: m.id,
+    vocations: [String(m.vocation)],
+    zhanli: m.zhanli,
+    iszhuzhan: Number(m.isZhuzhan ?? 0),
+    isrobot: 0,
+    followGid: '',
+    zhanliMax: m.zhanli,
+    index: 0,
+    daoshiZhanliMax: 0,
+    daoshiLv: 0,
+    addZhanli: 0,
+    equipLv: 0,
+  };
+}
+
+export function robotGroupOf(r: RoomRobot): Record<string, unknown> {
+  return {
+    gid: r.gid,
+    vocations: [String(r.vocation)],
+    zhanli: r.zhanli,
+    iszhuzhan: 0,
+    isrobot: 1,
+    followGid: r.followGid,
+    zhanliMax: r.zhanli,
+    index: 0,
+    daoshiZhanliMax: 0,
+    daoshiLv: 0,
+    addZhanli: 0,
+    equipLv: 0,
+  };
+}
+
+/** 房间全量状态（S2C_703 / 302 / 702 / 703 都发它）。
+ * viewerId 用于算 myApplyStatus（同一条房间对不同人显示不同按钮）。 */
+export function roomPayload(room: RoomState, viewerId?: string) {
+  const ginfoList = [
+    ...room.members.map(groupInfoOf),
+    ...room.robots.map(robotGroupOf),
+  ];
+  const playerInfo = [
+    ...room.members.map((m) => viewPlayerOf(m, false, Number(m.isZhuzhan ?? 0))),
+    ...room.robots.map((r) => viewPlayerOf(r, true)),
+  ];
+  const me = String(viewerId ?? '');
+  return {
+    roomId: room.roomId,
+    roomName: room.roomName,
+    zhanli: room.members.reduce((s, m) => s + m.zhanli, 0) + room.robots.reduce((s, r) => s + r.zhanli, 0),
+    mapId: room.mapId,
+    allocationType: room.allocationType,
+    join: room.join,
+    playerInfo,
+    leaderId: room.leaderId,
+    // 当前人数（不是上限）：客户端拼成 `${playersNum}/5`
+    playersNum: playerInfo.length,
+    ready: [...room.ready],
+    // pwd 是密码位数，明文走 realPwd（客户端拿 pwd 判断 0/非 0）
+    pwd: room.pwd.length,
+    realPwd: room.pwd,
+    canReady: room.startedAt ? 0 : 1,
+    myApplyStatus: me && room.applies.get(me) === 0 ? 1 : 0,
+    ginfoList,
+    ceng: 0,
+    zzIds: room.members.filter((m) => Number(m.isZhuzhan ?? 0) === 1).map((m) => m.id),
+    teamMode: room.teamMode,
+    reject: [...room.rejects],
+    daoshi: [],
+    isChallenge: 0,
+    magnificationCount: room.magnificationCount,
+    miJingSeason: 0,
+  };
+}
+
+/** 申请列表（713 ApplyRoom）：只回「还没处理」的申请人 */
+export function applicantsOf(room: RoomState) {
+  const out: Record<string, unknown>[] = [];
+  for (const [id, status] of room.applies) {
+    if (status !== 0) continue;
+    const m = room.members.find((x) => x.id === id);
+    if (m) out.push(viewPlayerOf(m));
+    else out.push(viewPlayerOf({ id, name: id === 'rb-tf' ? id : `玩家${id.slice(-4)}`, lv: 1, vocation: 1, zhanli: 1000 }));
+  }
+  return out;
+}
+
+export interface ApplyResult {
+  code: number;
+  /** true = 已经进入 members（自由加入 / 自动同意 / 重复申请） */
+  joined: boolean;
+  reason: string;
+}
+
+/** 704：申请/直接加入。join==0 或 autoAgree 时直接入队，否则进申请列表。 */
+export function applyToRoom(
+  room: RoomState,
+  player: { id: string; name: string; lv: number; vocation: number; sex: number },
+  opts: { pwd?: string; iszhuzhan?: number; magnificationCount?: number } = {},
+): ApplyResult {
+  const pid = player.id;
+  if (isMember(room, pid)) {
+    const m = room.members.find((x) => x.id === pid)!;
+    if (opts.iszhuzhan) m.isZhuzhan = 1;
+    return { code: 0, joined: true, reason: 'already-member' };
+  }
+  if (room.startedAt) return { code: -1, joined: false, reason: 'started' };
+  if (room.rejects.includes(pid)) return { code: -1, joined: false, reason: 'rejected' };
+  if (room.pwd && String(opts.pwd ?? '') !== room.pwd) return { code: -1, joined: false, reason: 'bad-pwd' };
+  if (isFull(room)) return { code: -1, joined: false, reason: 'full' };
+
+  room.magnificationCount = Number(opts.magnificationCount ?? room.magnificationCount);
+  const free = room.join === 0 || room.autoAgree === 1;
+  if (!free) {
+    room.applies.set(pid, 0);
+    return { code: 0, joined: false, reason: 'applied' };
+  }
+  const m = memberOf(player);
+  if (opts.iszhuzhan) m.isZhuzhan = 1;
+  room.members.push(m);
+  room.applies.delete(pid);
+  room.invites = room.invites.filter((x) => x !== pid);
+  return { code: 0, joined: true, reason: 'joined' };
+}
+
+/** 712：处理申请（strValue 为空 = 全部）。agree 会真的把人拉进房间。 */
+export function dealApplies(room: RoomState, targetId: string, agree: boolean): number {
+  const ids = targetId ? [targetId] : [...room.applies.entries()].filter(([, st]) => st === 0).map(([id]) => id);
+  let n = 0;
+  for (const id of ids) {
+    if (room.applies.get(id) !== 0) continue;
+    if (!agree) {
+      room.applies.set(id, 2);
+      if (!room.rejects.includes(id)) room.rejects.push(id);
+      n++;
+      continue;
+    }
+    const m = room.members.find((x) => x.id === id);
+    if (m) { room.applies.set(id, 1); n++; continue; }
+    if (isFull(room)) continue;
+    // 申请人不在 members 里时按最小信息补一个成员（名字等由 703 回填给本人）
+    room.members.push({ id, name: `玩家${id.slice(-4)}`, lv: 1, vocation: 1, sex: 1, zhanli: 1020, serverId: '1' });
+    room.applies.set(id, 1);
+    n++;
+  }
+  return n;
+}
+
+/** 705：准备/取消准备。type 缺省时按取反处理（OLD 305 的老语义）。 */
+export function setReadyOf(room: RoomState, playerId: string, type?: number): boolean {
+  const idx = room.ready.indexOf(playerId);
+  const want = type === undefined ? idx < 0 : Number(type) === 1;
+  if (want && idx < 0) room.ready.push(playerId);
+  if (!want && idx >= 0) room.ready.splice(idx, 1);
+  return want;
+}
+
+/** 706/707：离队；房主离队 = 解散（dissolved=true）。 */
+export function leaveRoom(room: RoomState, playerId: string): { dissolved: boolean } {
+  const pid = String(playerId ?? '');
+  if (!pid || room.leaderId === pid) return { dissolved: true };
+  room.members = room.members.filter((m) => m.id !== pid);
+  room.ready = room.ready.filter((x) => x !== pid);
+  room.applies.delete(pid);
+  return { dissolved: room.members.length === 0 };
+}
+
+/** 707：房主踢人（踢申请者 = 从申请列表移除）。 */
+export function kickFromRoom(room: RoomState, playerId: string): boolean {
+  const pid = String(playerId ?? '');
+  if (!pid) return false;
+  const before = room.members.length + room.applies.size;
+  room.members = room.members.filter((m) => m.id !== pid);
+  room.ready = room.ready.filter((x) => x !== pid);
+  room.applies.delete(pid);
+  room.invites = room.invites.filter((x) => x !== pid);
+  if (!room.rejects.includes(pid)) room.rejects.push(pid);
+  return room.members.length + room.applies.size < before;
+}
+
+export function addRobotToRoom(room: RoomState, gid: string): boolean {
+  if (room.robots.some((r) => r.gid === gid)) return false;
+  const cat = partnerCatalog().find((r) => r.gid === gid);
+  if (!cat || isFull(room)) return false;
+  room.robots.push({ ...cat });
+  return true;
+}
+
+export function removeRobotFromRoom(room: RoomState, gid: string): boolean {
+  const before = room.robots.length;
+  room.robots = room.robots.filter((r) => r.gid !== gid);
+  return room.robots.length < before;
+}
+
+export function setFollow(room: RoomState, gid: string, followGid: string): boolean {
+  const r = room.robots.find((x) => x.gid === gid);
+  if (!r) return false;
+  r.followGid = String(followGid ?? '');
+  return true;
+}
+
+/** 720：某个组的成员（佣兵组只回佣兵自己） */
+export function groupPlayers(room: RoomState, gid: string) {
+  const m = room.members.find((x) => x.id === gid);
+  if (m) return [viewPlayerOf(m, false, Number(m.isZhuzhan ?? 0))];
+  const r = room.robots.find((x) => x.gid === gid);
+  if (r) return [viewPlayerOf(r, true)];
+  return [];
 }

@@ -21,7 +21,11 @@ import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './ta
 import { blankCardsj } from './cang.ts';
 import { ensureFriends, friendPayload, makeFriend } from './social.ts';
 import { loadBossPoints } from './boss.ts';
-import { allRooms, createRoom, getRoom, memberOf, removeRoom, roomPayload, type RoomState } from './rooms.ts';
+import {
+  allRooms, applicantsOf, applyToRoom, createRoom, dealApplies, getRoom, groupPlayers, isMember,
+  kickFromRoom, leaveRoom, memberOf, partnerCatalog, partnerPlayers, removeRoom, removeRobotFromRoom,
+  addRobotToRoom, roomPayload, setFollow, setReadyOf, type RoomState,
+} from './rooms.ts';
 import { rollDrops } from './drops.ts';
 import { DEMO_APPLY, DONATE_CONTRIB, DONATE_COST, DONATE_CURRENCY, addGuildLog, guildInfoPayload, memberBuilder, newGuild } from './guild.ts';
 import { cardsPayload, getCard, lvCostOf } from './cards.ts';
@@ -959,6 +963,244 @@ const handlers: Record<number, Handler> = {
     ctx.send(316, { intValue: Number(d?.intValue ?? 0), strValue: String(d?.strValue ?? '') }, 0, uuid);
   },
 
+  // ---- 组队副本（HOT 表 TeamFuben 家族：702/703/704/705/706/707/709/712/713/714/716/717/719/720/1012/1013）----
+  // 客户端消费者：client-hot/TeamFubenCreateRoomDlg.ts（702）、TeamFubenManager.ts（703/721 与 S2C_703 事件）、
+  // TeamFubenRoomDlg.ts（704/705/706/707/709/716/717/719/720/1012/1013）、TeamFubenApplyDlg.ts（712/713/714）。
+  // 702 建房（CreateRoom → Room）：客户端拿回包写 myRoomData 并开 TeamFubenRoomDlg（viewType=1）
+  702: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const room = createRoom(String(d?.mapId ?? p.mapId), memberOf(p), {
+      pwd: String(d?.pwd ?? ''),
+      allocationType: Number(d?.allocationType ?? 0),
+      join: Number(d?.join ?? 0),
+      teamMode: Number(d?.teamMode ?? 0),
+      magnificationCount: Number(d?.Magnification ?? 0), // HOT CreateRoom 的字段名就是 Magnification（大写）
+    });
+    ctx.roomId = room.roomId;
+    mpJoin(ctx);
+    ctx.send(702, roomPayload(room, p.id), 0, uuid);
+    ctx.log(`TEAM ROOM CREATE ${room.roomId} map=${room.mapId} teamMode=${room.teamMode} join=${room.join} pwd=${room.pwd.length}`);
+  },
+  // 703 查房（IdMsg → Room）：TeamFubenManager.openFBRoom 用它决定 viewType（自己房=1 / 观战=0）
+  703: (d, ctx, uuid) => {
+    const room = getRoom(String(d?.str ?? ctx.roomId ?? ''));
+    if (!room) return ctx.send(703, { roomId: '', mapId: '', playerInfo: [], leaderId: '', ready: [], ginfoList: [] }, -1, uuid);
+    ctx.send(703, roomPayload(room, String(ctx.player?.id ?? '')), 0, uuid);
+  },
+  // 704 申请/加入（JoinRoom）：join==0 或自动同意 → 直接入队；否则进申请列表等房主 712
+  704: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const room = getRoom(String(d?.roomId ?? ''));
+    if (!room) return ackCode(ctx, 704, -1, uuid);
+    const res = applyToRoom(room, p, {
+      pwd: String(d?.pwd ?? ''),
+      iszhuzhan: Number(d?.iszhuzhan ?? 0),
+      magnificationCount: Number(d?.magnificationCount ?? 0),
+    });
+    if (res.code !== 0) {
+      ctx.log(`TEAM ROOM APPLY DENY ${room.roomId} ${p.name} reason=${res.reason}`);
+      return ackCode(ctx, 704, res.code, uuid);
+    }
+    ctx.roomId = room.roomId;
+    if (res.joined) mpJoin(ctx);
+    ackCode(ctx, 704, 0, uuid);
+    // 申请者本人也要收 703（myApplyStatus=1 才显示「取消申请」）
+    broadcastRoom(room, ctx);
+    if (!res.joined) pushApplyList(room);
+    ctx.log(`TEAM ROOM APPLY ${room.roomId} ${p.name} -> ${res.reason}（${room.members.length}/${room.playersNum}）`);
+  },
+  // 705 准备/取消准备（JoinRoom{type 0 取消 / 1 准备}）
+  705: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const room = getRoom(String(d?.roomId ?? ctx.roomId ?? ''));
+    if (!room || !isMember(room, p.id)) return ackCode(ctx, 705, -1, uuid);
+    const ready = setReadyOf(room, p.id, d?.type === undefined ? undefined : Number(d.type));
+    ackCode(ctx, 705, 0, uuid);
+    broadcastRoom(room, ctx);
+    ctx.log(`TEAM ROOM READY ${room.roomId} ${p.name} -> ${ready}`);
+  },
+  // 706 退出房间（KickRoom{playerId}）：当事人收 S2C_708 关界面
+  706: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const room = getRoom(String(d?.roomId ?? ctx.roomId ?? ''));
+    if (!room) return ackCode(ctx, 706, -1, uuid);
+    const target = String(d?.playerId ?? p?.id ?? '');
+    ackCode(ctx, 706, 0, uuid);
+    const { dissolved } = leaveRoom(room, target);
+    for (const c of ctxsOfPlayer(target)) {
+      c.roomId = '';
+      c.push(708, { mapId: room.mapId, roomId: room.roomId, playerId: target }, 0, 0);
+    }
+    if (dissolved) {
+      const peers = roomPeers(liveCtxs, room.roomId, [ctx]);
+      for (const c of peers) {
+        c.roomId = '';
+        c.push(708, { mapId: room.mapId, roomId: room.roomId, playerId: '' }, 0, 0);
+      }
+      removeRoom(room.roomId);
+      ctx.log(`TEAM ROOM DISSOLVE ${room.roomId}（房主离队）peers=${peers.length}`);
+    } else {
+      broadcastRoom(room, ctx);
+      ctx.log(`TEAM ROOM LEAVE ${room.roomId} ${target}（${room.members.length}/${room.playersNum}）`);
+    }
+  },
+  // 707 解散（无 playerId）或踢人（带 playerId，仅房主）
+  707: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const room = getRoom(String(d?.roomId ?? ctx.roomId ?? ''));
+    if (!room) return ackCode(ctx, 707, -1, uuid);
+    const meId = String(p?.id ?? '');
+    if (meId && room.leaderId !== meId) {
+      ctx.log(`TEAM ROOM 707 DENY ${room.roomId} ${meId}（非房主）`);
+      return ackCode(ctx, 707, -1, uuid);
+    }
+    const targetId = String(d?.playerId ?? '');
+    ackCode(ctx, 707, 0, uuid);
+    if (!targetId) {
+      const peers = roomPeers(liveCtxs, room.roomId, [ctx]);
+      for (const c of peers) {
+        c.roomId = '';
+        c.push(708, { mapId: room.mapId, roomId: room.roomId, playerId: '' }, 0, 0);
+      }
+      ctx.roomId = '';
+      mpLeave(ctx);
+      removeRoom(room.roomId);
+      ctx.log(`TEAM ROOM DISSOLVE ${room.roomId} by ${p?.name ?? '?'} peers=${peers.length}`);
+      return;
+    }
+    const ok = kickFromRoom(room, targetId);
+    for (const c of ctxsOfPlayer(targetId)) {
+      c.roomId = '';
+      c.push(708, { mapId: room.mapId, roomId: room.roomId, playerId: targetId }, 0, 0);
+    }
+    broadcastRoom(room, ctx);
+    ctx.log(`TEAM ROOM KICK ${room.roomId} ${targetId} ok=${ok}`);
+  },
+  // 709 开始副本（StartGame → 无响应类型，S2C_709 通知全房，客户端 0==code 关界面）
+  709: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const room = getRoom(String(d?.roomId ?? ctx.roomId ?? ''));
+    if (!room) return ackCode(ctx, 709, -1, uuid);
+    if (p && room.leaderId !== p.id) {
+      ctx.log(`TEAM ROOM 709 DENY ${room.roomId} ${p.name}（非房主）`);
+      return ackCode(ctx, 709, -1, uuid);
+    }
+    room.startedAt = Date.now();
+    room.join = 1; // 开始后不再自由加入
+    const peers = roomPeers(liveCtxs, room.roomId, [ctx]);
+    for (const c of peers) c.push(709, { mapId: room.mapId, roomId: room.roomId }, 0, 0);
+    // 同步一次房间状态：客户端靠 canReady=0 把「准备/开始」按钮置灰
+    broadcastRoom(room, ctx);
+    ctx.log(`TEAM ROOM START ${room.roomId} map=${room.mapId} peers=${peers.length} ready=${room.ready.length}`);
+  },
+  // 712 处理申请（IntStrMsg{strValue playerId?, intValue 0 同意 / 1 拒绝}；无 strValue = 全部）
+  712: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const room = getRoom(String(ctx.roomId ?? ''));
+    if (!room) return ackCode(ctx, 712, -1, uuid);
+    if (p && room.leaderId !== p.id) return ackCode(ctx, 712, -1, uuid);
+    const agree = Number(d?.intValue ?? 0) === 0;
+    const targetId = String(d?.strValue ?? '');
+    const n = dealApplies(room, targetId, agree);
+    ackCode(ctx, 712, 0, uuid);
+    if (agree) {
+      for (const [id, st] of room.applies) {
+        if (st !== 1) continue;
+        if (isMember(room, id)) for (const c of ctxsOfPlayer(id)) { c.roomId = room.roomId; mpJoin(c); }
+      }
+    } else {
+      for (const c of ctxsOfPlayer(targetId)) c.roomId = '';
+    }
+    broadcastRoom(room, ctx);
+    pushApplyList(room);
+    ctx.log(`TEAM ROOM APPLY DEAL ${room.roomId} ${agree ? 'agree' : 'reject'} ${targetId || '*'} n=${n}`);
+  },
+  // 713 申请列表（IdMsg → ApplyRoom{playerInfo}）：TeamFubenApplyDlg 每次刷新都发
+  713: (d, ctx, uuid) => {
+    const room = getRoom(String(d?.str ?? ctx.roomId ?? ''));
+    if (!room) return ctx.send(713, { playerInfo: [] }, -1, uuid);
+    ctx.send(713, { playerInfo: applicantsOf(room) }, 0, uuid);
+    ctx.log(`TEAM ROOM APPLY LIST ${room.roomId} n=${applicantsOf(room).length}`);
+  },
+  // 714 切换加入方式（IntStrMsg{strValue roomId, intValue 0 自由加入/1 申请加入} → IntStrMsg{intValue}）
+  714: (d, ctx, uuid) => {
+    const room = getRoom(String(d?.strValue ?? ctx.roomId ?? ''));
+    if (!room) return ctx.send(714, { strValue: '', intValue: 0 }, -1, uuid);
+    const v = Number(d?.intValue ?? 0) === 1 ? 1 : 0;
+    room.join = v;
+    room.autoAgree = v === 1 ? 0 : 1;
+    ctx.send(714, { strValue: room.roomId, intValue: room.join }, 0, uuid);
+    broadcastRoom(room, ctx);
+    ctx.log(`TEAM ROOM JOIN MODE ${room.roomId} join=${room.join} autoAgree=${room.autoAgree}`);
+  },
+  // 716 取消申请（IdMsg）：客户端只判 code，随后本地恢复「申请」按钮
+  716: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 716, -1, uuid);
+    const room = getRoom(String(d?.str ?? ctx.roomId ?? ''));
+    if (!room) return ackCode(ctx, 716, -1, uuid);
+    const had = room.applies.delete(p.id);
+    ackCode(ctx, 716, 0, uuid);
+    ctx.roomId = '';
+    broadcastRoom(room, ctx);
+    pushApplyList(room);
+    ctx.log(`TEAM ROOM APPLY CANCEL ${room.roomId} ${p.name} had=${had}`);
+  },
+  // 717 伙伴/佣兵列表（无请求载荷 → Partners{players[]}）：FubenHuobanView 用 players 渲染可入队佣兵
+  717: (_d, ctx, uuid) => {
+    ctx.send(717, { players: partnerPlayers(), skillPrograms: [], skillDefPrograms: [], moNengDefPrograms: [] }, 0, uuid);
+    ctx.log(`TEAM ROOM PARTNERS n=${partnerCatalog().length}`);
+  },
+  // 719 邀请玩家（IdMsg{str playerId}）：记录邀请并把房间推给对方（客户端只判 code）
+  719: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const target = String(d?.str ?? '');
+    const room = getRoom(String(ctx.roomId ?? ''));
+    if (!room || !target) return ackCode(ctx, 719, -1, uuid);
+    if (!room.invites.includes(target)) room.invites.push(target);
+    ackCode(ctx, 719, 0, uuid);
+    for (const c of ctxsOfPlayer(target)) c.push(roomPushId(), roomPayload(room, target), 0, 0);
+    ctx.log(`TEAM ROOM INVITE ${room.roomId} ${target} by ${p?.name ?? '?'}`);
+  },
+  // 720 组内玩家（Str2Msg{strValue gid, strValue2 roomId} → AroundPlayer{players}）
+  720: (d, ctx, uuid) => {
+    const room = getRoom(String(d?.strValue2 ?? ctx.roomId ?? ''));
+    const gid = String(d?.strValue ?? '');
+    if (!room) return ctx.send(720, { players: [] }, -1, uuid);
+    const players = groupPlayers(room, gid);
+    ctx.send(720, { players }, 0, uuid);
+    ctx.log(`TEAM ROOM GROUP ${room.roomId} gid=${gid} n=${players.length}`);
+  },
+  // 1012 佣兵入队/离队（IntStr3Msg{strValue gid, intValue 1 离队 / 0 入队} → IdMsg{str gid}）
+  1012: (d, ctx, uuid) => {
+    const gid = String(d?.strValue ?? '');
+    const leave = Number(d?.intValue ?? 0) === 1;
+    const room = getRoom(String(ctx.roomId ?? ''));
+    if (!room || !gid) return ctx.send(1012, { str: gid }, -1, uuid);
+    if (ctx.player && room.leaderId !== ctx.player.id) return ctx.send(1012, { str: gid }, -1, uuid);
+    const ok = leave ? removeRobotFromRoom(room, gid) : addRobotToRoom(room, gid);
+    if (!ok) {
+      ctx.log(`TEAM ROOM ROBOT ${leave ? 'LEAVE' : 'JOIN'} MISS ${room.roomId} ${gid}`);
+      return ctx.send(1012, { str: gid }, -1, uuid);
+    }
+    ctx.send(1012, { str: gid }, 0, uuid);
+    broadcastRoom(room, ctx);
+    ctx.log(`TEAM ROOM ROBOT ${leave ? 'LEAVE' : 'JOIN'} ${room.roomId} ${gid}（${room.members.length}+${room.robots.length}/${room.playersNum}）`);
+  },
+  // 1013 设置跟随（Str2Msg{strValue gid, strValue2 followGid}）：客户端只判 code
+  1013: (d, ctx, uuid) => {
+    const room = getRoom(String(ctx.roomId ?? ''));
+    const gid = String(d?.strValue ?? '');
+    const followGid = String(d?.strValue2 ?? '');
+    if (!room || !gid) return ackCode(ctx, 1013, -1, uuid);
+    const ok = setFollow(room, gid, followGid);
+    ackCode(ctx, 1013, ok ? 0 : -1, uuid);
+    if (ok) broadcastRoom(room, ctx);
+    ctx.log(`TEAM ROOM FOLLOW ${room.roomId} ${gid} -> ${followGid || '-'} ok=${ok}`);
+  },
   // ---- 收尾：最后几条「客户端会发」的消息 ----
   // 401 稀有 Boss 面板 BossPanelResp{list:Int3StrMsg{intValue=状态(0 存活),intValue2=刷新秒,intValue3=次数,strValue=点位 id}}
   401: (_d, ctx, uuid) => {
@@ -3615,13 +3857,39 @@ function fubenIds(): string[] {
   }
 }
 
-/** 把一次房间状态变更（S2C_303 Room）扇出给同房间的所有在线连接。
- * 旧实现只推给触发动作的单连接，导致其他成员界面不刷新；roomPeers 按 roomId 筛选并去重。 */
+/** 房间状态推送用的 msgId：OLD 表是 S2C_303，HOT 表（TeamFuben 家族）是 S2C_703。
+ * 客户端两套监听不同（TeamFubenManager 只听 703），所以不能混发。 */
+function roomPushId(): number {
+  return isHot() ? 703 : 303;
+}
+
+/** 某个玩家 id 当前在线的所有连接（同一账号可能多开，全部要通知） */
+function ctxsOfPlayer(playerId: string): Ctx[] {
+  const pid = String(playerId ?? '');
+  if (!pid) return [];
+  return [...liveCtxs].filter((c) => String(c.player?.id ?? '') === pid);
+}
+
+/** 没有响应类型的 id（704/705/706/707/709/712/716/1013）：只回 code，不带载荷。
+ * 客户端这些回调只看 code，ack 帧（空载荷）就够；失败时推同 id 带 code=-1。 */
+function ackCode(ctx: Ctx, msgId: number, code: number, uuid = 0): void {
+  if (code === 0) return ctx.ack(msgId, uuid);
+  ctx.push(msgId, null, code, uuid);
+}
+
+/** 申请列表红点：S2C_713 ApplyRoom 的 playerInfo 非空 → 客户端亮 fubenApply 红点 */
+function pushApplyList(room: RoomState): void {
+  const body = { playerInfo: applicantsOf(room) };
+  for (const c of ctxsOfPlayer(room.leaderId)) c.push(713, body, 0, 0);
+}
+
+/** 把一次房间状态变更扇出给同房间的所有在线连接（外加触发者，例如还没入队的申请人）。
+ * 每个连接拿到的载荷是「按自己算的」——myApplyStatus 只有申请者本人是 1。 */
 function broadcastRoom(room: RoomState, trigger: Ctx): void {
-  const payload = roomPayload(room);
   const peers = roomPeers(liveCtxs, room.roomId, [trigger]);
-  for (const c of peers) c.send(303, payload, 0, 0);
-  trigger.log(`ROOM SYNC ${room.roomId} -> ${peers.length} peer(s)`);
+  const msgId = roomPushId();
+  for (const c of peers) c.push(msgId, roomPayload(room, String(c.player?.id ?? '')), 0, 0);
+  trigger.log(`ROOM SYNC ${room.roomId} -> ${peers.length} peer(s) via S2C_${msgId}`);
 }
 
 function sendRoomList(ctx: Ctx, uuid: number, mapId: string): void {

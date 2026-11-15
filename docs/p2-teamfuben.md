@@ -1,5 +1,7 @@
 # 组队副本：房间协议（301–316 / 701）
 
+> 热更表（`PROTO_DIR=hot`）下组队副本走的是 **702–720 / 1012–1013 这一族**，与本文件的 301–316 是两套消息号、共用同一份 `server/src/rooms.ts` 房间内存态。热更表侧的完整说明见 `docs/team-fuben-hot.md`。
+
 ## 消息表（`client-js/TeamFubenManager.ts`、`FubenRoomDlg.ts`、`FubenApplyDlg.ts`、`FubenMeetingView.ts`）
 
 | msgId | 请求 → 响应 | 发送方式 | 说明 |
