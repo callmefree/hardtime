@@ -69,6 +69,8 @@ export interface PlayerRecord {
   strengLvs?: Record<string, number>;
   /** 银行/仓库（C2S_551..555）：已解锁页数 + 每页自定义页名/图标 id */
   bank?: { unlocked?: number; pages?: { name: string; iconId: string }[] };
+  /** 第 80 轮：公会战我方队伍（3 lane × 3 slot 的 playerId，'' = 空槽） */
+  guildWar?: { teams?: (string | null)[][] };
   /** 已拥有的坐骑 id（MountSystemData.id） */
   mounts?: string[];
   /** 正在展示（骑乘）的坐骑 id，空串表示没有 */

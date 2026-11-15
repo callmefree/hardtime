@@ -75,6 +75,11 @@ await a.send(233, null);
 const pre = resps(a, 233);
 if (pre.length && pre[0].d?.guildId) { await a.send(248, null); await sleep(300); }
 await login(b, 'test2', p2.id);
+// 前置：B 也必须从「无帮派」起步 —— 上一个 probe（如 check-guild-war）可能把 B 留在某个公会里，
+// 那样 256 邀请/232 申请都会被服务端按「已在会」拒绝，后面整条 232/251/241/243 链会连锁失败。
+await b.send(233, null);
+const preB = resps(b, 233);
+if (preB.length && preB[0].d?.guildId) { await b.send(248, null); await sleep(300); }
 await sleep(300);
 a.clear(); b.clear(); c.clear();
 

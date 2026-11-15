@@ -44,6 +44,13 @@ import { auctionPeers } from './auctionsync.ts';
 import { arenaRankBody, arenaRankPeers } from './arenarank.ts';
 import { rechainGuilds, registerGuild, findGuild, allGuilds, dropGuild, guildPeers, guildListBody, applyToGuild, cancelApply, approveIntoGuild, quitGuild } from './guildsync.ts';
 import { setChallenge, takeChallenge, resolveDuel, challengeLogFor, arenaStatusFor, shengyaFor } from './arenapvp.ts';
+import {
+  gwAccPayload, gwActivityPayload, gwAssignLane, gwAutoAllocate, gwBattleFieldPayload, gwBattleLogPayload,
+  gwBoxPayload, gwChallenge, gwCrossRankPayload, gwDatePayload, gwEmptyState, gwFightResultPayload,
+  gwGuildRankPayload, gwJoinPayload, gwLaneSlots, gwLeaderArrayPayload, gwMaybeStartBattle, gwOpenBox,
+  gwPartnersPayload, gwPlayerArrayPayload, gwRankOfScore, gwRankPayload, gwRemoveFromTeam, gwResultPayload,
+  gwRoster, gwServerPayload, gwSetTeamSlot, gwSign, gwStateOf, gwTeamsOf, gwTick, gwUnassignLane,
+} from './guildwar.ts';
 
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
@@ -322,6 +329,22 @@ function broadcastGuildState(guildId: string, trigger: Ctx): void {
     c.send(240, { time: String(Math.floor(Date.now() / 1000)), list: g.members.map(memberBuilder), Information: [] }, 0, 0);
   }
   if (peers.length) trigger.log(`GUILD SYNC -> ${peers.length} peer(s) guild=${guildId}`);
+}
+
+/** 第 80 轮：公会战状态变化（报名/布阵/结算）后把 1101 扇出给同公会其他在线成员。
+ * 每个收件人各自算一份载荷（客户端按连接缓存 phase/star），触发连接自己已有 handler 响应。 */
+function broadcastGuildWar(guildId: string, trigger: Ctx): void {
+  const peers = guildPeers(liveCtxs, guildId);
+  let n = 0;
+  for (const c of peers) {
+    const q = c.player;
+    if (!q) continue;
+    const st = gwStateOf(q);
+    if (!st) continue;
+    c.send(1101, gwActivityPayload(q, st, q.guild?.members.length ?? 1), 0, 0);
+    n++;
+  }
+  if (n) trigger.log('GUILD WAR SYNC -> ' + n + ' peer(s) guild=' + guildId);
 }
 
 /** 第 77 轮：241/245 的公会职位调整（client-hot/PlayerMenuManager.changeGuildPos/doMenu）。
@@ -1201,6 +1224,248 @@ const handlers: Record<number, Handler> = {
     if (ok) broadcastRoom(room, ctx);
     ctx.log(`TEAM ROOM FOLLOW ${room.roomId} ${gid} -> ${followGid || '-'} ok=${ok}`);
   },
+  // ---- 公会战（第 80 轮，HOT 表 GuildWar 家族 1101–1122；契约见 docs/guild-war-hot.md）----
+  // 三处客户端硬约束：①1101.guildRank 必须是 GongHuiZhanData 的行号（GuildBattleItem.setData
+  // 立刻 getData(GongHuiZhanData, guildRank).rankName，不判空）；②1108/1111 的 myServerId 必须形如
+  // s1（GuildDuiJueDlg.onShowGuildInfo 走 match(/s(\d+)/)[1]）；③1103 槽位里的玩家必须在 279
+  // 名册内（GuildPlayerBuZhenDlg → GuildManager.getPlayerInfo 只查 roleInfo，唯一写入点是 279）。
+  279: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const reqId = String(d?.str ?? "");
+    if (!p) return ctx.send(279, { playerInfo: [], id: reqId, longValue: [] }, -1, uuid);
+    ctx.send(279, gwAccPayload(p, reqId), 0, uuid);
+    ctx.log("GUILD WAR ROSTER " + p.name + " req=" + (reqId || "-") + " n=" + gwRoster(p).length);
+  },
+  // 1101 活动信息（IdMsg{str guildId} → GuildActivityInfo）：顺带推进阶段（报名够人转战斗、超时/次数用尽结算）
+  1101: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const st = p ? gwStateOf(p) : null;
+    if (!p || !st) {
+      ctx.send(1101, gwActivityPayload(null, gwEmptyState(), 0), 0, uuid);
+      return ctx.log("GUILD WAR ACTIVITY no-guild id=" + String(d?.str ?? "-"));
+    }
+    let changed = gwTick(p, st);
+    if (gwMaybeStartBattle(st, p.guild?.members.length ?? 0)) changed = true;
+    if (changed) world.save();
+    ctx.send(1101, gwActivityPayload(p, st, p.guild?.members.length ?? 1), 0, uuid);
+    ctx.log("GUILD WAR ACTIVITY " + st.guildId + " phase=" + st.phase + " sign=" + st.signPlayers.length + " star=" + st.star + " score=" + st.rankScore);
+  },
+  // 1102 报名（IntMsg{it} → JoinGuildWarInfo）：it=0 公会报名（会长/副会长，自己同时入列）、it=1 玩家报名
+  1102: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const st = p ? gwStateOf(p) : null;
+    if (!p || !st) return ctx.send(1102, gwJoinPayload(null, gwEmptyState()), -1, uuid);
+    const isGuildSign = Number(d?.it ?? 0) === 0;
+    const me = p.guild?.members.find((m) => m.id === p.id);
+    const isLeader = me?.rank === 1 || me?.rank === 2;
+    if (isGuildSign && !isLeader) {
+      ctx.send(1102, gwJoinPayload(p, st), -1, uuid);
+      return ctx.log("GUILD WAR SIGN reject guild-sign not-leader " + p.name + " rank=" + (me?.rank ?? "-"));
+    }
+    if (!gwSign(p, st, isGuildSign)) {
+      ctx.send(1102, gwJoinPayload(p, st), -1, uuid);
+      return ctx.log("GUILD WAR SIGN reject " + p.name + " guildSign=" + isGuildSign + " phase=" + st.phase + " settled=" + st.settled);
+    }
+    const started = gwMaybeStartBattle(st, p.guild?.members.length ?? 0);
+    world.save();
+    ctx.send(1102, gwJoinPayload(p, st), 0, uuid);
+    broadcastGuildWar(st.guildId, ctx);
+    ctx.log("GUILD WAR SIGN " + p.name + " guildSign=" + isGuildSign + " n=" + st.signPlayers.length + " phase=" + st.phase + (started ? " BATTLE-STARTED" : ""));
+  },
+  // 1103 我的队伍（IdMsg{str playerId} → GuildPlayerArray）：3 lane × 3 slot，空槽必须发 playerId:""
+  1103: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(1103, { guildPlayerArrayList: [] }, -1, uuid);
+    const teams = gwTeamsOf(p);
+    ctx.send(1103, gwPlayerArrayPayload(p, teams), 0, uuid);
+    ctx.log("GUILD WAR MY TEAM " + p.name + " req=" + String(d?.str ?? "-") + " filled=" + teams.flat().filter(Boolean).length);
+  },
+  // 1104 我方队伍增删（Int3StrMsg{intValue 1 放/0 删, intValue2 lane, intValue3 slot, strValue playerId}；无 resp → 空 ack）
+  1104: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.ack(1104, uuid);
+    const add = Number(d?.intValue ?? 0) === 1;
+    const pid = String(d?.strValue ?? "");
+    const lane = Math.min(2, Math.max(0, Number(d?.intValue2 ?? 0)));
+    const slot = Math.min(2, Math.max(0, Number(d?.intValue3 ?? 0)));
+    const ok = add ? gwSetTeamSlot(p, lane, slot, pid) : gwRemoveFromTeam(p, pid);
+    if (ok) world.save();
+    ackCode(ctx, 1104, ok ? 0 : -1, uuid);
+    ctx.send(1103, gwPlayerArrayPayload(p, gwTeamsOf(p)), 0, 0);
+    ctx.log("GUILD WAR TEAM " + (add ? "SET" : "DEL") + " " + p.name + " pid=" + (pid || "-") + " lane=" + lane + " slot=" + slot + " ok=" + ok);
+  },
+  // 1105 会长布阵（无 req → GuildLeaderArray）：4 条 lane 的槽位数来自 GongHuiZhanData.guildPKJobCount
+  1105: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    const st = p ? gwStateOf(p) : null;
+    if (!p || !st) return ctx.send(1105, { guildLeaderArrayList: [], guildActivityTeamInfo: [] }, -1, uuid);
+    ctx.send(1105, gwLeaderArrayPayload(p, st), 0, uuid);
+    ctx.log("GUILD WAR LEADER ARRAY " + st.guildId + " lanes=" + gwLaneSlots(gwRankOfScore(st.rankScore)).join(",") + " sign=" + st.signPlayers.length);
+  },
+  // 1106 会长布阵增删（Int3StrMsg；无 resp → 空 ack + 1105 刷新）
+  1106: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const st = p ? gwStateOf(p) : null;
+    if (!p || !st) return ctx.ack(1106, uuid);
+    const me = p.guild?.members.find((m) => m.id === p.id);
+    if (!(me?.rank === 1 || me?.rank === 2)) {
+      ackCode(ctx, 1106, -1, uuid);
+      return ctx.log("GUILD WAR LANE reject not-leader " + p.name + " rank=" + (me?.rank ?? "-"));
+    }
+    const add = Number(d?.intValue ?? 0) === 1;
+    const pid = String(d?.strValue ?? "");
+    const teamId = Number(d?.intValue2 ?? 0);
+    const slot = Number(d?.intValue3 ?? 0);
+    const ok = add ? gwAssignLane(p, st, teamId, slot, pid) : gwUnassignLane(st, pid);
+    if (ok) world.save();
+    ackCode(ctx, 1106, ok ? 0 : -1, uuid);
+    ctx.send(1105, gwLeaderArrayPayload(p, st), 0, 0);
+    broadcastGuildWar(st.guildId, ctx);
+    ctx.log("GUILD WAR LANE " + (add ? "SET" : "DEL") + " " + p.name + " pid=" + (pid || "-") + " lane=" + teamId + " slot=" + slot + " ok=" + ok);
+  },
+  // 1107 一键布阵（req/resp 都没有 → 空 ack + 1105 刷新）
+  1107: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    const st = p ? gwStateOf(p) : null;
+    if (!p || !st) return ackCode(ctx, 1107, -1, uuid);
+    if (p && st) {
+      const me = p.guild?.members.find((m) => m.id === p.id);
+      if (me?.rank === 1 || me?.rank === 2) {
+        const n = gwAutoAllocate(p, st);
+        world.save();
+        ctx.send(1105, gwLeaderArrayPayload(p, st), 0, 0);
+        ctx.log("GUILD WAR AUTO-ALLOCATE " + p.name + " placed=" + n);
+      } else {
+        ctx.log("GUILD WAR AUTO-ALLOCATE reject not-leader " + p.name + " rank=" + (me?.rank ?? "-"));
+      }
+    }
+    ctx.ack(1107, uuid);
+  },
+  // 1108 进入战场（无 req → EnterBattleFieldInfo）：只读视图，结算由 1109 挑战次数/超时驱动
+  1108: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    const st = p ? gwStateOf(p) : null;
+    if (!p || !st) {
+      return ctx.send(1108, {
+        guildId: "", guildName: "", serverId: "s2", lv: 1, memberNum: 0, tarGuildStarScore: 0,
+        teamInfoList: [], closeTime: 60, myServerId: "s1", count: 0, myTeamZhanli: 0, myTeamVocation: 0, myGuildStarScore: 0,
+      }, -1, uuid);
+    }
+    if (gwTick(p, st)) world.save();
+    ctx.send(1108, gwBattleFieldPayload(p, st), 0, uuid);
+    ctx.log("GUILD WAR BATTLEFIELD " + st.guildId + " phase=" + st.phase + " teams=" + st.signPlayers.length + " myStar=" + st.star);
+  },
+  // 1109 发起挑战（Int3Str3Msg → GuildCrossRankList）：战斗期计一次挑战，次数用尽立即结算整轮
+  1109: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const st = p ? gwStateOf(p) : null;
+    if (!p || !st) return ctx.send(1109, { guildCrossRankInfo: [] }, -1, uuid);
+    const target = String(d?.strValue ?? "");
+    const r = gwChallenge(p, st);
+    if (r.ok) world.save();
+    ctx.send(1109, gwCrossRankPayload(p, st), r.ok ? 0 : -1, uuid);
+    if (r.settled) broadcastGuildWar(st.guildId, ctx);
+    ctx.log("GUILD WAR CHALLENGE " + p.name + " target=" + (target || "-") + " ok=" + r.ok + " n=" + st.challenges + " settled=" + st.settled + " star=" + st.star);
+  },
+  // 1110 单场战果详情（IdMsg{str logId} → GuildWarFightResult）
+  1110: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const st = p ? gwStateOf(p) : null;
+    const logId = String(d?.str ?? "");
+    if (!p || !st) {
+      return ctx.send(1110, { battleType: 0, resultType: 0, itemList: [], id: logId, pkTime: 0, detail: [] }, -1, uuid);
+    }
+    ctx.send(1110, gwFightResultPayload(p, st, logId), 0, uuid);
+    ctx.log("GUILD WAR FIGHT RESULT " + (logId || "-") + " logs=" + st.logs.length);
+  },
+  // 1111 战报（IntMsg{it} 0 进攻 / 1 防守 → GuildWarBattleLog）
+  1111: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const st = p ? gwStateOf(p) : null;
+    const tab = Number(d?.it ?? 0) === 1 ? 1 : 0;
+    if (!p || !st) return ctx.send(1111, { logInfoList: [] }, -1, uuid);
+    ctx.send(1111, gwBattleLogPayload(p, st, tab), 0, uuid);
+    ctx.log("GUILD WAR BATTLE LOG " + st.guildId + " tab=" + tab + " n=" + st.logs.filter((l) => l.battleType === tab).length);
+  },
+  // 1114 个人战功榜（无 req → GuildWarPlayerRankInfo）
+  1114: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    const st = p ? gwStateOf(p) : null;
+    if (!p || !st) {
+      return ctx.send(1114, { guildWarRankPlayer: [], myRank: 0, myScore: 0, myTeamZhanLi: 0, myIntVlRank: "0" }, -1, uuid);
+    }
+    const body = gwRankPayload(p, st);
+    ctx.send(1114, body, 0, uuid);
+    ctx.log("GUILD WAR PLAYER RANK " + st.guildId + " n=" + body.guildWarRankPlayer.length + " myRank=" + body.myRank);
+  },
+  // 1115 公会段位榜（无 req → GuildWarRankInfo）
+  1115: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    const st = p ? gwStateOf(p) : null;
+    if (!p || !st) return ctx.send(1115, { guildWarRank: [] }, -1, uuid);
+    const body = gwGuildRankPayload(p, st);
+    ctx.send(1115, body, 0, uuid);
+    ctx.log("GUILD WAR GUILD RANK " + st.guildId + " myRank=" + body.myRank + " star=" + st.star);
+  },
+  // 1116 宝库（无 req → GuildWarBoxList）：休战期（已结算）才 isBoxOpen=1
+  1116: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    const st = p ? gwStateOf(p) : null;
+    if (!p || !st) {
+      return ctx.send(1116, { openTime: 86400, surplusOpenTime: 0, allOpenTime: 0, boxList: [], isBoxOpen: 0 }, -1, uuid);
+    }
+    if (gwTick(p, st)) world.save();
+    ctx.send(1116, gwBoxPayload(p, st), 0, uuid);
+    ctx.log("GUILD WAR BOX " + st.guildId + " opened=" + st.boxesOpened + " isBoxOpen=" + (st.settled ? 1 : 0));
+  },
+  // 1117 开宝库（IntMsg{it 格子下标}；无 resp → 空 ack + 1116 刷新）
+  1117: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const st = p ? gwStateOf(p) : null;
+    if (p && st) {
+      const got = gwOpenBox(p, st, Number(d?.it ?? 0));
+      if (got) {
+        world.save();
+        ctx.send(1116, gwBoxPayload(p, st), 0, 0);
+        ctx.log("GUILD WAR BOX OPEN " + p.name + " idx=" + got.index + " tempId=" + got.itemInfo.tempId + " x" + got.itemInfo.count);
+      } else {
+        ctx.log("GUILD WAR BOX OPEN reject " + p.name + " idx=" + Number(d?.it ?? 0) + " opened=" + st.boxesOpened + " settled=" + st.settled);
+      }
+    }
+    ctx.ack(1117, uuid);
+  },
+  // 1118 伙伴选择（无 req → GuildWarPartners）：与 279 同源，选中即可塞进 1104 的槽位
+  1118: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(1118, { players: [], skillPrograms: [] }, -1, uuid);
+    const body = gwPartnersPayload(p);
+    ctx.send(1118, body, 0, uuid);
+    ctx.log("GUILD WAR PARTNERS " + p.name + " n=" + body.players.length);
+  },
+  // 1120 活动日历（无 req → GuildWarDateList）：3 条，保证 findPhaseIndex 恒落在 0/1
+  1120: (_d, ctx, uuid) => {
+    const body = gwDatePayload();
+    ctx.send(1120, body, 0, uuid);
+    ctx.log("GUILD WAR DATE phase=" + body.currentPhase + " n=" + body.guildWarDateInfo.length);
+  },
+  // 1121 跨服列表（无 req → GuildServerList）
+  1121: (_d, ctx, uuid) => {
+    const body = gwServerPayload();
+    ctx.send(1121, body, 0, uuid);
+    ctx.log("GUILD WAR SERVER n=" + body.serverInfo.length);
+  },
+  // 1122 上届战果（无 req → GuildPKResultInfo）：本服不跨服 → serverId 恒空，客户端据此不弹结算框
+  1122: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    const st = p ? gwStateOf(p) : null;
+    if (!p || !st) {
+      return ctx.send(1122, { resultType: 0, guildStar: 0, serverId: "", oldRankScore: 0, newRankScore: 0, oldguildRank: 1, newguildRank: 1 }, -1, uuid);
+    }
+    if (gwTick(p, st)) world.save();
+    const body = gwResultPayload(p, st);
+    ctx.send(1122, body, 0, uuid);
+    ctx.log("GUILD WAR RESULT " + st.guildId + " settled=" + st.settled + " star=" + st.star + " score=" + st.rankScore);
+  },
   // ---- 收尾：最后几条「客户端会发」的消息 ----
   // 401 稀有 Boss 面板 BossPanelResp{list:Int3StrMsg{intValue=状态(0 存活),intValue2=刷新秒,intValue3=次数,strValue=点位 id}}
   401: (_d, ctx, uuid) => {
@@ -1929,25 +2194,36 @@ const handlers: Record<number, Handler> = {
     const weidu = Number(d?.weidu) || 2;
     const buwei = Number(d?.buwei) || 0;
     const cur = strengthLvOf(p, weidu, buwei);
+    // 53 是「刷新」号，不只是「成功」号：客户端 RoleQiangHuaView.onClickQianghua 的回包里遍历
+    // t.list 读 buwei/lv，只有回包才会把界面刷成服务端真实等级。所以失败分支也必须回 53（带当前 lv），
+    // 否则材料/等级/金币不足时该号整族无回包 —— 界面上强化等级停在旧值，探针也只能看到一条错误帧。
+    const replyLv = (lv: number) =>
+      ctx.send(
+        53,
+        isHot()
+          ? {
+              list: [{
+                weidu, buwei, lv,
+                verNum: Number(d?.verNum ?? 0),
+                playerId: String(d?.playerId ?? ''),
+                type: Number(d?.type ?? 0),
+              }],
+            }
+          : { weidu, buwei, lv },
+        0,
+        uuid,
+      );
+    const fail = (msg: string) => {
+      ctx.send(20, { errorNum: -1, param: [msg] }, 0, uuid);
+      replyLv(cur);
+    };
     const row = costOf(weidu, cur);
-    if (!row) {
-      ctx.send(20, { errorNum: -1, param: ['强化已满级'] }, 0, uuid);
-      return;
-    }
-    if (row.needLv > p.lv) {
-      ctx.send(20, { errorNum: -1, param: [`需要等级 ${row.needLv}`] }, 0, uuid);
-      return;
-    }
-    if (row.gold > p.money) {
-      ctx.send(20, { errorNum: -1, param: ['绑金不足'] }, 0, uuid);
-      return;
-    }
+    if (!row) return fail('强化已满级');
+    if (row.needLv > p.lv) return fail(`需要等级 ${row.needLv}`);
+    if (row.gold > p.money) return fail('绑金不足');
     const part = row.parts[buwei];
     const need = part ? [{ tempId: part.tempId, count: part.count }] : [];
-    if (!consumeItems(p, need)) {
-      ctx.send(20, { errorNum: -1, param: [`材料不足（需要 ${part?.tempId} x${part?.count}）`] }, 0, uuid);
-      return;
-    }
+    if (!consumeItems(p, need)) return fail(`材料不足（需要 ${part?.tempId} x${part?.count}）`);
     p.money -= row.gold;
     p.strengLvs = p.strengLvs ?? {};
     p.strengLvs[`${weidu}:${buwei}`] = cur + 1;
@@ -1961,9 +2237,7 @@ const handlers: Record<number, Handler> = {
     }, 0, 0);
     // OLD StrengthResp{weidu,buwei,lv}；HOT 1.0.482 StrengthResps{list:[StrengthRespVer]}，
     // RoleQiangHuaView.onClickQianghua 回调遍历 t.list 读 i.buwei/i.lv，verNum/playerId/type 原样回显请求。
-    ctx.send(53, isHot()
-      ? { list: [{ weidu, buwei, lv: cur + 1, verNum: Number(d?.verNum ?? 0), playerId: String(d?.playerId ?? ''), type: Number(d?.type ?? 0) }] }
-      : { weidu, buwei, lv: cur + 1 }, 0, uuid);
+    replyLv(cur + 1);
     console.log(`${ts()} [#${ctx.connId}] STREN ${weidu}:${buwei} ${cur} -> ${cur + 1} cost=${row.gold}money + ${part ? part.tempId + 'x' + part.count : 'none'}`);
   },
 

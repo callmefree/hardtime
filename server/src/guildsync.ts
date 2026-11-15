@@ -76,7 +76,9 @@ export function cancelApply(g: PGuild, id: string): void {
 /** 审批真玩家：移出申请、以真实属性加入成员、把 applicant.guild 指向 canon（跨连接共享的关键）。 */
 export function approveIntoGuild(g: PGuild, applicant: PlayerRecord): boolean {
   g.applies = (g.applies ?? []).filter((a: Apply) => a.id !== applicant.id);
-  if (!g.members.some((m: GuildMember) => m.id === applicant.id)) g.members.push(memberOfPlayer(applicant));
+  // 新入会的是普通成员（rank 4）；rank 1/2 = 会长/副会长，才拥有报名、布阵、审批等管理权
+  if (!g.members.some((m: GuildMember) => m.id === applicant.id))
+    g.members.push({ ...memberOfPlayer(applicant), rank: 4 });
   applicant.guild = g;
   return true;
 }
