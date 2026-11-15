@@ -1,0 +1,17 @@
+[verify] STEP 0 preflight
+[verify] adb root OK
+[verify] device baseline: js=6ade9a4b07f993932999ed00fe6f1d85 man=3c6fa5c0157ad8087b32d30f48538a6b
+[verify] preflight OK
+[verify] STEP 1 push patch
+[verify] device after push: js=61630948858302b8041853cf08ac77dc man=ff4fe57925e5358fa8808732ffdccb36
+[verify] STEP 2 cold start
+[verify] STEP 3 poll logcat for marker (dual channel)
+[verify] PASS marker in logcat: 11-15 13:08:04.503 15231 15292 D Cocos   : 13:08:04 [DEBUG]: JS: [HOTPATCH-20261114] patched index.js loaded OK
+[verify] STEP 4 integrity
+[verify] device index.js md5 after restart: 61630948858302b8041853cf08ac77dc
+[verify] PASS 补丁版未被 CDN 覆盖
+[verify] process: u0_a57       15231   658   23239780 457860 do_epoll_wait       0 S com.yxmxt.hardtime.tt
+[verify] RESULT marker=HIT md5_kept=YES verdict=PASS
+[verify] VERDICT PASS=脚本已执行且补丁未被覆盖 / AMBIGUOUS=文件存活但无执行标记 / FAIL=补丁被 CDN 覆盖
+[verify] KEEP mode: 保留补丁版，不回滚
+[verify] log file: /workspace/.tmp/hotpatch-m4-deploy/verify-20261115-130758.log

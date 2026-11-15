@@ -1,0 +1,2 @@
+11-15 13:08:04.503 15231 15292 I HOTPATCH-20261114: patched index.js loaded OK
+11-15 13:08:04.503 15231 15292 D Cocos   : 13:08:04 [DEBUG]: JS: [HOTPATCH-20261114] patched index.js loaded OK

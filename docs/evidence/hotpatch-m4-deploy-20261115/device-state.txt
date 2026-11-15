@@ -1,0 +1,10 @@
+capture_time = 2026-11-15 13:09 CST (Asia/Shanghai)
+deploy_mode  = --keep (user authorized m03102, id=m3-keep-deploy)
+device_js    = 61630948858302b8041853cf08ac77dc  (9828049 B, M4 五补丁产物)
+device_man   = ff4fe57925e5358fa8808732ffdccb36  (409063 B, 1.0.482, packageUrl 不变)
+baseline_js  = 6ade9a4b07f993932999ed00fe6f1d85 (回滚基线)
+baseline_man = 3c6fa5c0157ad8087b32d30f48538a6b (回滚基线)
+app_pid      = 15231 (u0_a57, do_epoll_wait, 存活)
+update_res_temp = ABSENT
+marker_lines = 2 (same instant 13:08:04.503, native + JS)
+rollback     = NOT performed (KEEP mode, patch retained for user double-open acceptance)
