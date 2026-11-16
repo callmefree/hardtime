@@ -76,6 +76,10 @@ export interface HexSave {
   team?: { id?: string; points?: { x: number; y: number }[]; moveSpeed?: number; startBuildId?: string; speedUpCD?: number };
   /** 第 134 轮：布阵台账（1996 保存的伙伴 + 技能/魔能方案序号），1994.buzhenList 由它派生 */
   buzhenTeam?: { playerId: string; skillIdx: number; nomengIdx: number }[];
+  /** 第 135 轮：建筑血量台账（buildingId -> curHp），1988/2003 下发前先读它 */
+  buildHp?: Record<string, number>;
+  /** 第 135 轮：建筑归属台账（buildingId -> guildId），攻破后易主写这里 */
+  buildOwner?: Record<string, string>;
 }
 
 // ---------------- 配置 ----------------

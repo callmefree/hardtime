@@ -117,17 +117,27 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 1995 Partners、1997 TeamMsg 是正式回包；1996 在热更表没有 resp 类型（客户端 sendMsgCallBack 只判 code），
 // 2006 的 MineWarCombatLog 虽在表里，但 client-hot 里没有 S2C_2006 字面量（HexRiZhiManager 走回调），
 // 两者都不进 s2cSent ratchet。同段 1985–2030 在旧表 proto/msgmap.json 不存在，五个 handler 都先判 isHot()。
-const BASELINE = { c2sHandled: 664, s2cSent: 451 };
+// 第 135 轮：跨服矿场 Hex 进场与推送族（C2S_1992 进场 → 1988 建筑 / 1991 队伍 / 1998 到达 /
+// 1999 横幅 / 2003 建筑变化 / 2004 战报通知 / 2008 离场 / 2011 单人刷新 / 2022 调试日志 /
+// 2023 炸弹特效 / 2024 技能次数）→ C2S 棘轮不动（仍 664）：1992 在两张 msgmap 里都没有 req/resp
+// 类型，客户端 HexGameManager.initMsg 发的是空包，只算 bodyless handler（进 BODYLESS_KNOWN 与
+// OFF_TABLE_SENDS 白名单放行），按既有口径不计入 c2sHandled（同第 130 轮 1348）。
+// S2C +6（451→457）：1988 GuildmineBuilding、1991 GuildMinePlayers、1999 IntStrs、2004
+// GuildMineBattleNoticeList、2008 IdMsg、2011 GuildminePlayerInfo 在 client-hot 有 S2C_<号> 字面量；
+// 1992 是表外空帧、1998 的 TeamMsg 走 HexPlayerDataManager 回调、2003 的 reuse 帧只在 onChangeBuildingMsg
+// 内部订阅、2022/2023 都是 D.error / 特效通道（无字面量），五个号不进 s2cSent ratchet。
+const BASELINE = { c2sHandled: 664, s2cSent: 457 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
 // 两个号在 HOT 表里 req/resp 都没有类型，客户端用 sendMsg 发、服务端只回 code 帧（空 ack / 失败 code=-1）。
 // 1348 = ReturnActivitySelectSeverDlg pub_btn_11（关闭/返回）：sendMsgCallBack(C2S_1348,null) 只判 0==e 后关面板，
 // HOT/OLD 表都没有注册类型，服务端只回 code 帧。
-const BODYLESS_KNOWN = [7, 23, 248, 265, 1107, 1154, 1161, 1348, 1492, 1699, 1836, 1913];
+const BODYLESS_KNOWN = [7, 23, 248, 265, 1107, 1154, 1161, 1348, 1492, 1699, 1836, 1913, 1992];
 // 表外下发号：这些 id 在 req ∪ resp 里都没有类型，但必须回 code 帧（客户端按 msgId 派发），
 // 所以 ctx.push(<id>) 的字面量是合法的 —— 白名单要人工确认后才加。
-const OFF_TABLE_SENDS = [1154, 1161];
+// 1992 = HexGameManager.initMsg 的进场空包：客户端发它、服务端只能回 code 帧（req/resp 都没有类型）。
+const OFF_TABLE_SENDS = [1154, 1161, 1992];
 
 const fails = [];
 const ok = (cond, label, detail) => {

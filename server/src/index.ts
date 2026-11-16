@@ -139,6 +139,17 @@ import {
   hexSpeedUp,
 } from './hexmove.ts';
 import {
+  hexArrivalPayload,
+  hexBombPayload,
+  hexBuildingPayload,
+  hexDamagedBuildingPayload,
+  hexEnterFrames,
+  hexLeavePayload,
+  hexLogPayload,
+  hexMarqueePayload,
+  hexPlayerInfoPayload,
+} from './hexpush.ts';
+import {
   WG_TYPES, wgAllPayloads, wgPayload, wgStateOf, wgUnlockPlan, wgUnlockApply,
   wgWear, wgUpgradePlan, wgUpgradeApply, wgUnequip,
 } from './waiguan.ts';
@@ -4412,6 +4423,11 @@ const handlers: Record<number, Handler> = {
     }
     world.save();
     ctx.send(2000, r.payload, 0, uuid);
+    if (r.payload.intValue === 0) {
+      // 攻城：建筑掉血（2003，客户端按 belongTo 与 ownerId 比较后重刷边界）+ 炸弹特效（2023，HexMarquee.showHexBomb）
+      ctx.push(2003, hexDamagedBuildingPayload(p, r.payload.strValue), 0, 0);
+      ctx.push(2023, hexBombPayload(1), 0, 0);
+    }
     ctx.log('HEX 2000 battle type=' + String(r.payload.intValue) + ' build=' + r.payload.strValue + ' end=' + r.payload.strValue2);
   },
   // 2009 IntMsg{it:0 撤退 / 1 复活}：无 resp 类型，只回 code；成功后推 1994 刷新个人通用信息。
@@ -4428,6 +4444,8 @@ const handlers: Record<number, Handler> = {
     world.save();
     ackCode(ctx, 2009, 0, uuid);
     ctx.push(1994, hexCommonInfoPayload(p), 0, 0);
+    // 撤退 = 离开战场：2008 让客户端把本单位从行军表里摘掉（removeUnit 的键是玩家 id，不是队伍 id）
+    if (r.reason === 'retreat') ctx.push(2008, hexLeavePayload(p.id), 0, 0);
     ctx.log('HEX 2009 ' + p.name + ' ' + r.reason + ' exit=' + String(p.hexfield?.exitCount ?? 0));
   },
   // 2010 GuildMineMapInfo：HexTopTxt 每 60 秒拉一次阶段与剩余时间。
@@ -4503,6 +4521,8 @@ const handlers: Record<number, Handler> = {
     ctx.push(2026, null, 0, uuid);
     const marks = hexMarkListPayload(p).marks;
     if (marks.length) ctx.push(2025, hexMarkListPayload(p), 0, 0);
+    // 2022 调试日志通道：标记操作留痕（客户端 D.error 逐条打印，不影响 UI）
+    ctx.push(2022, hexLogPayload(['hex mark ' + r.reason + ' by ' + p.name + ' marks=' + String(marks.length)]), 0, 0);
     ctx.log('HEX 2026 ' + p.name + ' ' + r.reason + ' marks=' + String(marks.length));
   },
   // ---- 第 134 轮：Hex 战场行军 / 布阵 / 战报族（1993 / 1995 / 1996 / 1997 / 2006）----
@@ -4524,6 +4544,24 @@ const handlers: Record<number, Handler> = {
     const pts = r.payload.points;
     const lastPt = pts[pts.length - 1];
     ctx.log('HEX 1993 move ' + p.name + ' team=' + r.payload.id + ' to=' + String(lastPt.x) + ',' + String(lastPt.y) + ' pts=' + String(pts.length));
+    // 到达推送（1998 TeamMsg + 2011 单人刷新）：按「格子数 / 速度」估一个 600ms~8s 的本地延时，
+    // 没有服务端时钟同步（诚实边界见 server/src/hexpush.ts）；连接已经关掉就跳过这次推送。
+    const prev = pts[pts.length - 2] ?? lastPt;
+    const dist = Math.max(1, Math.abs(lastPt.x - prev.x) + Math.abs(lastPt.y - prev.y));
+    const delay = Math.min(8000, Math.max(600, Math.round((dist * 1000) / Math.max(1, r.payload.speed))));
+    const ws = ctx.ws;
+    setTimeout(() => {
+      if (ws.readyState !== 1) return;
+      try {
+        const team = hexArrivalPayload(p);
+        if (team) ctx.push(1998, team, 0, 0);
+        const one = hexPlayerInfoPayload(p);
+        if (one) ctx.push(2011, one, 0, 0);
+        ctx.log('HEX 1998 arrived ' + p.name + ' delay=' + String(delay) + 'ms');
+      } catch (e) {
+        ctx.log('!! HEX 1998 push failed:', (e as Error).message);
+      }
+    }, delay);
   },
   // 1995 无 body -> Partners：HexBuzhenDlg 的 huobanView.refresh(players, skillPrograms) 直接吃这个包
   1995: (_d, ctx, uuid) => {
@@ -4576,6 +4614,19 @@ const handlers: Record<number, Handler> = {
     if (!body) return ctx.send(2006, null, -1, uuid);
     ctx.send(2006, body, 0, uuid);
     ctx.log('HEX 2006 log=' + body.battleLogs.id + ' teams=' + String(body.battleLogs.teamData.length));
+  },
+  // ---- 第 135 轮：Hex 进场与推送族（C2S_1992 → 1988/1991/1994/2010/2025/2024/1999/2004）----
+  // 1992 在两张 msgmap 里都没有 req/resp 类型（客户端 HexGameManager.initMsg 发的三个空包里第一个），
+  // 所以只能回一个 code=0 的空帧，再把整套战场状态推下去；帧顺序见 server/src/hexpush.ts:hexEnterFrames。
+  1992: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!isHot()) return ackCode(ctx, 1992, 0, uuid);
+    if (!p) return ackCode(ctx, 1992, -1, uuid);
+    const frames = hexEnterFrames(p, world.allPlayers());
+    ctx.push(1992, null, 0, uuid);
+    for (const f of frames) ctx.push(f.id, f.body, 0, 0);
+    world.save();
+    ctx.log('HEX 1992 enter ' + p.name + ' frames=' + frames.map((f) => String(f.id)).join(','));
   },
   // C2S_566 英雄圣痕列表（无 body）-> S2C_566 ShengHenList{list[ShengHenInfo]}。
   // typeLv 必须 >= ConstantData.heroShengHenOpen 的第二列（180），否则 ChenyiDlg 不显示圣痕页签。
