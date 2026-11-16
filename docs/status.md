@@ -976,6 +976,18 @@ S2C 未下发（198 / 303）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 121 轮：跨服公会战日志/结算/个人数据 GuildMoTa 后续族（1410 / 1425 / 1423，goal_round 16/30）
+
+- **背景**：第 120 轮 GuildMoTa 伤害榜（1405/1406/1407/1408）收口后继续消费同族剩余 bodyless 纯读缺口。HOT msgmap 1410→GuildMoTaLog、1425→GuildMoTaHarmPlayerRankInfo、1423→GuildMoTaSettleInfo 三个 req 全是 undefined（bodyless），但客户端 GuildMoTaRiZhiDlg / GuildMoTaDataDlg / GuildMoTaSettlementDlg 均已 addEvent 消费。HANDOVER §6 阻塞（宝石头饰/魔盒转化/真机双开）不碰。
+- **缺口**：server/src 无对应 handler，GENERIC_RESP 空包会让 1410 客户端 `.find(...)`+renderItem 在 myGuildData 空值时对 .rank/.serverId/.name 抛 TypeError；1425 showPersonRank 直接 `personList.setData(i.guildMoTaHarmRankPlayer)`，空 repeated → undefined 崩溃；1423 refresh 读 guildHramRank/curCeng/awards.length，serverId.match(/s(\d+)/) 无守卫。
+- **交付**：新增 server/src/guildmotamore.ts（导出 guildMoTaLogPayload；复用第 120 轮 motaHarmGuildRankPayload；serverTag 归一化 serverId；singleLog[0] 内含 guildHramRank 自会一行 id 等于 guild.id 或占位、guildMoTaHarmRankPlayer 三行、timestamp String(Date.now())）；server/src/index.ts 注册 3 个 bodyless handler（1410 ctx.send 日志；1425 ctx.send 个人伤害榜复用 motaHarmPlayerRankPayload；1423 ctx.send 结算信息复用 motaSettlePayload 并补 awards 一项）；BASELINE 抬到 586/392；新增 tools/check-guildmotamore.mjs（--unit 10 + 9106 隔离服 e2e 15）；重生成 docs/proto-coverage-hot.md。
+- **验证（全绿）**：node --check（.ts 带 --experimental-strip-types、两个 .mjs）全通过；单测 10/10 PASS guildmotamore-unit；隔离服 PORT=9106 e2e 15/15 连跑两次均 PASS（server log 无 error/warn/drop）；coverage COVERAGE_GATE_GREEN（c2s=586/1007、s2c=392/846、deadSends 0）；proto-compat VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
+- **决定性数字**：handler 621→624、字面量下发 509→512；C2S 584→586（58.0%→58.2%，缺口 423→421）；S2C 389→392（46.0%→46.3%，缺口 457→454）。1410/1425 是真 C2S+S2C，1423 无 C2S ref（ctx.push 语义）但补了 S2C。
+- **客户端语义定案**：① 1410 自会行 id 必须等于客户端 guildId（RiZhiDlg 对 find 结果无 null guard），否则 renderItem 读 undefined.rank 崩溃；② 1425 personList.setData 要求 guildMoTaHarmRankPlayer 非空（defaults:false）；③ 1423 awards 至少 1 项、serverId 一律 sN（SettlementDlg renderItem 对 match(/s(\d+)/)[1] 无守卫）；④ 1423 用 motaSettlePayload(p,st,views) 复用第 119 轮结算体，st 为 null 时给确定性 fallback；⑤ 三帧 req undefined 不得走 req decode，直接 _d + ctx.send。
+- **踩坑与修掉的真 bug**：① tools.edit 用 old_string="" 会报 "old_string must be a non-empty string"，追加文件末行要用 tail 行做 old_string 或用 write 全量；② test1 默认 world.json 无 guild，1410 自会行走占位 id，客户端空 guildInfo.guildId 也能 find 到，coverage/e2e 无碍，真实公会成员未模拟；③ 并发跑 regress.sh 会导致共享 fixture 漂移与重复残留进程，必须单实例串行。
+- **诚实边界**：1410/1425/1423 均为确定性合成占位数据（日志/个人榜/结算），无真实跨服公会战战绩、无存档、无发奖；真机双开验收（HANDOVER §6 阻塞 3）未做。
+- **复现**：`node tools/check-guildmotamore.mjs --unit`（10/10）→ 隔离服 PORT=9106 e2e（15/15 ×2）→ `node tools/check-coverage-hot.mjs`
+
 ## 第 120 轮：跨服公会战伤害榜 GuildMoTa 族（1405 / 1406 / 1407 / 1408，goal_round 15/30）
 
 - **背景**：第 119 轮 TBC 轮制排行榜收口后继续消费 HOT 缺口。本轮选跨服公会战伤害榜四帧：1405/1407 个人伤害榜、1406/1408 公会伤害榜（分别对应晋级赛面板 GuildMoTaJinJiDlg 与正式榜 GuildMoTaRankDlg），全部 bodyless 纯读；HANDOVER-next.md R83 honest boundary 明确把 1405–1410 列为仍空包，是自然下一目标。HANDOVER §6 阻塞（宝石头饰/魔盒转化/真机双开）不碰。

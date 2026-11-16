@@ -66,6 +66,7 @@ import {
   motaTeamPayload, motaTick, type MotaPeer,
 } from './mota.ts';
 import { motaHarmGuildRankPayload, motaHarmPlayerRankPayload } from './guildmotarank.ts';
+import { guildMoTaLogPayload } from './guildmotamore.ts';
 import {
   glAddPartner, glBuffPayload, glCfg, glEmptyRoom, glEnsureRoom, glKick, glKickPartner, glJoin,
   glQuit, glRoomOf, glRoomPayload, glStart, glTeamPlayers, type GlScene,
@@ -2327,6 +2328,19 @@ const handlers: Record<number, Handler> = {
   // 第 120 轮：1406/1408 公会伤害榜 — onShowGuildRank（players 必须真 ViewPlayer）
   1406: (_d, ctx, uuid) => { const views = guildViews(ctx); ctx.send(1406, motaHarmGuildRankPayload(ctx.player, views), 0, uuid); },
   1408: (_d, ctx, uuid) => { const views = guildViews(ctx); ctx.send(1408, motaHarmGuildRankPayload(ctx.player, views), 0, uuid); },
+  // 第 121 轮：1410 公会战日志（RiZhiDlg，本公会行 id 必须等于客户端 guildInfo.guildId）
+  1410: (_d, ctx, uuid) => { const views = guildViews(ctx); ctx.send(1410, guildMoTaLogPayload(ctx.player, views), 0, uuid); },
+  // 第 121 轮：1425 个人伤害详情（GuildMoTaDataDlg，复用 R120 个人榜 builder）
+  1425: (_d, ctx, uuid) => { const views = guildViews(ctx); ctx.send(1425, motaHarmPlayerRankPayload(ctx.player, views), 0, uuid); },
+  // 第 121 轮：1423 结算推送（Manager→SettlementDlg，复用 R120 结算 builder；带非空 awards 供 ItemCell 初始化）
+  1423: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    const st = p ? motaStateOf(p) : null;
+    const views = guildViews(ctx);
+    const payload = st ? motaSettlePayload(p, st, views) : { guildHramRank: [{ id: String(p?.guild?.id ?? 'g1'), name: String(p?.guild?.name ?? '魔塔公会'), serverId: 's1', score: 8000, rank: 1, ceng: 1 }], playerScoreThird: 0, curCeng: 1, awards: [], playerScoreFirst: 8000, playerScoreSecond: 0 };
+    payload.awards = [{ tempId: 'I0010007', uuid: 'mota-award-1', count: 30, createTime: String(Date.now()), itemLv: 1 }];
+    ctx.send(1423, payload, 0, uuid);
+  },
   // 1426 我的坐标（无 req → Str2Msg{strValue=x, strValue2=y}）：GuildMoTaManager.updatePlayerPos
   1426: (_d, ctx, uuid) => {
     ctx.send(1426, motaPosPayload(ctx.px, ctx.py), 0, uuid);
