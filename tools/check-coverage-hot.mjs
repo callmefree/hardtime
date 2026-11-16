@@ -133,7 +133,15 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // S2C_<号> 字面量。1806 / 1818 在热更表里没有 resp 类型（客户端 sendMsgCallBack 只判 code），
 // 只能走 ackCode 回空 code 帧，因此不进 s2cSent ratchet。1801.status 只允许 1/2/3（客户端拿它当
 // preRewards 下标），本仓库默认回 2、1824 领取后置 3，属有意为之。
-const BASELINE = { c2sHandled: 673, s2cSent: 464 };
+// 第 137 轮：ZhanLu「圣主」整族 10 号（1261 属性 / 1262 圣器升级 / 1263 战魂升级 / 1264 战魂升星 /
+// 1265 纪念列表 / 1267 圣技升级 / 1268 圣技装配 / 1269 圣技信息 / 1271 纪念领取 / 1272 升华）→
+// C2S +9（673→682）：1261/1262/1269/1272 是热更表里的无包体请求，1263/1264/1265/1267 是 IdMsg，
+// 1268 是 IntStrMsg，1271 是 Int2Msg，九个号都在 proto/hot/msgmap.json 的 req 侧。
+// S2C +10（464→474）：ZhanLuInfo / IntMsg / Int2StrMsg / ZhanHunSjList / ZhanHunSkillPush /
+// ZhanHunSkillRes / ZhanLuDataPush 在 client-hot 都有 S2C_<号> 字面量；1265 与 1271 同回
+// ZhanHunSjList，1270 是 1262/1263/1264/1271/1272 变更后的状态推送。整段 1259–1273 在旧表
+// proto/msgmap.json 完全不存在，十个 handler 都先判 isHot()，旧表只回空 ack。
+const BASELINE = { c2sHandled: 682, s2cSent: 474 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

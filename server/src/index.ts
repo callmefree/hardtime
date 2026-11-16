@@ -76,6 +76,11 @@ import {
   ultBossInfoPayload, ultBuffPayload, ultBuffRecordPayload, ultBuffUp, ultClaim, ultLeftMs,
   ultRankPayload, ultReady, ultRoomListPayload, ultSkillProgram,
 } from './guildult.ts';
+import {
+  zlClaim, zlHunStarUp, zlHunUp, zlInfoPayload, zlLoginCardsj, zlPayload, zlRewards,
+  zlShengHua, zlSjListPayload, zlSkillInfoPayload, zlSkillSlotsPayload, zlSkillUp, zlSkillWear,
+  zlWuHunUp,
+} from './zhanlu.ts';
 import { actIntPayload, actPayload } from './activities.ts';
 import {
   hgCJDrawPayload,
@@ -2666,6 +2671,103 @@ const handlers: Record<number, Handler> = {
     const it = ultClaim(ctx.player);
     ctx.send(1824, { it }, 0, uuid);
     ctx.log('GUILD ULT CLAIM ' + (ctx.player?.name ?? '-') + ' it=' + it);
+  },
+  // ==== 第 137 轮：ZhanLu「圣主」整族（1261 / 1262 / 1263 / 1264 / 1265 / 1267 / 1268 / 1269 / 1271 / 1272）====
+  // 整族 hot-only（旧表 req 侧没有这些号）→ 每个 handler 先判 isHot()，默认表只回空 ack。
+  // 载荷不变量、客户端硬约束与本轮诚实边界见 server/src/zhanlu.ts 文件头（①-⑩）。
+  // 1263/1264 的 resp 是 Int2StrMsg，必须同时给 intValue(等级) 与 intValue2(星级)，否则客户端图标崩。
+  1261: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1261, 0, uuid);
+    const body = zlInfoPayload(ctx.player);
+    ctx.send(1261, body, 0, uuid);
+    world.save();
+    ctx.log('ZHANLU INFO ' + (ctx.player?.name ?? '-') + ' groups=' + body.attrs.length + ' base=' + (body.attrs[0]?.attrs.length ?? 0) + ' adv=' + (body.attrs[1]?.attrs.length ?? 0));
+  },
+  1262: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1262, 0, uuid);
+    const r = zlWuHunUp(ctx.player);
+    if (!r.ok) return ackCode(ctx, 1262, -1, uuid);
+    ctx.send(1262, { it: r.it }, 0, uuid);
+    if (ctx.player) ctx.push(1270, zlPayload(ctx.player), 0, 0);
+    world.save();
+    ctx.log('ZHANLU WUHUN UP ' + (ctx.player?.name ?? '-') + ' lv=' + r.it + ' ' + r.reason);
+  },
+  1263: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1263, 0, uuid);
+    const r = zlHunUp(ctx.player, String(d?.str ?? ''));
+    if (!r.ok) return ackCode(ctx, 1263, -1, uuid);
+    ctx.send(1263, { strValue: String(d?.str ?? ''), intValue2: r.star, intValue: r.lv }, 0, uuid);
+    if (ctx.player) ctx.push(1270, zlPayload(ctx.player), 0, 0);
+    world.save();
+    ctx.log('ZHANLU HUN UP ' + (ctx.player?.name ?? '-') + ' id=' + String(d?.str ?? '-') + ' lv=' + r.lv + ' star=' + r.star + ' ' + r.reason);
+  },
+  1264: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1264, 0, uuid);
+    const r = zlHunStarUp(ctx.player, String(d?.str ?? ''));
+    if (!r.ok) return ackCode(ctx, 1264, -1, uuid);
+    ctx.send(1264, { strValue: String(d?.str ?? ''), intValue2: r.star, intValue: r.lv }, 0, uuid);
+    if (ctx.player) ctx.push(1270, zlPayload(ctx.player), 0, 0);
+    world.save();
+    ctx.log('ZHANLU HUN STAR ' + (ctx.player?.name ?? '-') + ' id=' + String(d?.str ?? '-') + ' lv=' + r.lv + ' star=' + r.star + ' ' + r.reason);
+  },
+  1265: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1265, 0, uuid);
+    const body = zlSjListPayload(ctx.player);
+    ctx.send(1265, body, 0, uuid);
+    ctx.log('ZHANLU SJ LIST ' + (ctx.player?.name ?? '-') + ' rows=' + body.list.length);
+  },
+  1267: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1267, 0, uuid);
+    const r = zlSkillUp(ctx.player, String(d?.str ?? ''));
+    if (!r.ok) return ackCode(ctx, 1267, -1, uuid);
+    ctx.send(1267, { it: r.it }, 0, uuid);
+    world.save();
+    ctx.log('ZHANLU SKILL UP ' + (ctx.player?.name ?? '-') + ' tid=' + String(d?.str ?? '-') + ' lv=' + r.it + ' ' + r.reason);
+  },
+  1268: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1268, 0, uuid);
+    const str = String(d?.strValue ?? '');
+    const r = zlSkillWear(ctx.player, str, Number(d?.intValue ?? -1));
+    if (!r.ok) return ackCode(ctx, 1268, -1, uuid);
+    ctx.send(1268, zlSkillSlotsPayload(ctx.player), 0, uuid);
+    world.save();
+    ctx.log('ZHANLU SKILL WEAR ' + (ctx.player?.name ?? '-') + ' tid=' + str + ' idx=' + String(d?.intValue ?? '-'));
+  },
+  1269: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1269, 0, uuid);
+    const body = zlSkillInfoPayload(ctx.player);
+    ctx.send(1269, body, 0, uuid);
+    ctx.log('ZHANLU SKILL INFO ' + (ctx.player?.name ?? '-') + ' rows=' + body.skillList.length);
+  },
+  1271: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1271, 0, uuid);
+    const r = zlClaim(ctx.player, Number(d?.it1 ?? 0), Number(d?.it2 ?? 0));
+    if (!r.ok) {
+      // 失败也带列表（客户端回调直接读 t.list，空体易踩 undefined），只把 code 置 -1。
+      ctx.send(1271, zlSjListPayload(ctx.player), -1, uuid);
+      ctx.log('ZHANLU SJ CLAIM ' + (ctx.player?.name ?? '-') + ' type=' + String(d?.it1 ?? '-') + '/' + String(d?.it2 ?? '-') + ' ok=false reason=' + r.reason);
+      return;
+    }
+    if (r.ok && ctx.player) {
+      for (const rw of zlRewards(r.rowId)) {
+        if (rw.id === '10004') ctx.player.gold = (ctx.player.gold ?? 0) + rw.n;
+        else if (rw.id === '10002') ctx.player.money = (ctx.player.money ?? 0) + rw.n;
+        else { addItemToBag(ctx, rw.id, rw.n); pushItemStock(ctx, ctx.player, rw.id); }
+      }
+    }
+    ctx.send(1271, zlSjListPayload(ctx.player), 0, uuid);
+    if (ctx.player) ctx.push(1270, zlPayload(ctx.player), 0, 0);
+    world.save();
+    ctx.log('ZHANLU SJ CLAIM ' + (ctx.player?.name ?? '-') + ' type=' + String(d?.it1 ?? '-') + '/' + String(d?.it2 ?? '-') + ' ok=' + r.ok + ' row=' + r.rowId + ' reason=' + r.reason);
+  },
+  1272: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1272, 0, uuid);
+    const r = zlShengHua(ctx.player);
+    if (!r.ok) return ackCode(ctx, 1272, -1, uuid);
+    ctx.send(1272, { it: r.it }, 0, uuid);
+    if (ctx.player) ctx.push(1270, zlPayload(ctx.player), 0, 0);
+    world.save();
+    ctx.log('ZHANLU SHENGHUA ' + (ctx.player?.name ?? '-') + ' lv=' + r.it);
   },
   // ==== 第 85 轮：活动中心（愚人节 901/903/905/907/1851/1856/1861、半周年 1311–1330/1883/1887、十一活动 1431–1450）====
   // 三套活动在客户端是换皮镜像（消息骨架一致，只有寻宝/探宝各一号专属），载荷与四条不变量
@@ -8988,6 +9090,10 @@ function pushExtend(ctx: Ctx) {
       cardsj: blankCardsj(),
       cards: cardsPayload(p.cards ?? {}, new Set(p.items.map((i) => i.tempId))),
     }),
+    // 第 137 轮：ZhanLu 圣主初始状态走登录载荷（HOT 表 LoginPlayerExtendRes tag56 zhanluData /
+    // tag57 sjList）：client-hot 的 NetClient[S2C_4] 里 initData(t.zhanluData)，PlayerData.initOther
+    // 按 CardSj.uuid 建 zhCardsj 索引 —— 两个字段缺任一个，圣主面板与纪念红点都起不来。
+    ...(isHot() ? { zhanluData: zlPayload(p), sjList: zlLoginCardsj(p) } : {}),
     boxs: Object.entries(p.boxes ?? {}).map(([key, value]) => ({ key, value })),
     boxjf: [{ uuid: 0, status: 0, num: 0, index: 0 }],
     // 自动进食：空串会让 ZiDongJinShiBtnView 调 getCfgById('') 后读 packageType 报错

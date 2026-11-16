@@ -75,6 +75,17 @@ export interface PlayerRecord {
   /** 第 133 轮：跨服矿场 Hex 战场台账（1994/2000/2009/2010/2019/2020/2021/2025/2026），语义见 server/src/hexfield.ts */
   hexfield?: HexSave;
   /**
+   * 第 137 轮：ZhanLu「圣主」台账（C2S_1261..1272，登录载荷 tag56/57 下发），
+   * 字段语义与表访问见 server/src/zhanlu.ts。
+   */
+  zhanlu?: {
+    huns?: Record<string, { lv: number; star: number; state?: number }>;
+    wuHun?: { lv: number; shenghuaLv: number; state?: number };
+    skills?: Record<string, number>;
+    slots?: (string | null)[];
+    jiNian?: Record<string, { num: number; status: number }>;
+  };
+  /**
    * 第 132 轮：私聊台账（C2S_359 列表 / C2S_360 历史 / C2S_363 删除 / S2C_361 推送），
    * key = 对方玩家 id；语义与拼接规则见 server/src/liaotian.ts。
    */
