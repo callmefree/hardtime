@@ -887,6 +887,21 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 112 轮：愚人节寻宝 AprilFoolsXunBaoView 族（909 / 910 / 912 / 913 / 914，goal_round 7/30）
+
+- **背景**：第 111 轮 QQ 大厅·坐骑族收口后继续消费 HOT 缺口。本轮选愚人节寻宝 AprilFoolsXunBaoView 族：5 个号共用 XunBaoInfo 回包，结构与服务端既有先例 1851 actXunBaoPayload 同构，配置表齐全（AprilFoolsXunBaoData / AprilFoolsConstData / AprilFoolsBoxAwardData / activityOpenTimeData），纯只读占位、无存档，可行性 LOW（难度低）；宝石头饰、魔盒转化与真机双开仍在 HANDOVER §6 阻塞，不碰。
+- **缺口**：client-hot/AprilFoolsXunBaoView.ts 的 initEvent 监听 S2C_909/910/913→updateView、S2C_912/914→onShowDrawBaoView；updateView 读 xunBaoSumCount/leijiReward/xunBaoState，onShowAward 用 leijiReward.slice(0,5).every(x=>2==x.intValue) 判满档、renderItem 用 find(x=>x.strValue==cfg.id) 匹配配置档；AprilFoolsDrawAwardView.ts 另消费 S2C_913 读 xunBaoNineGridInfo（filter/find/setData）。server/src 无对应 handler，GENERIC_RESP 空 payload 会让 .slice/.find 在 undefined 上抛 TypeError。HOT msgmap：909/914 无请求→XunBaoInfo；910 IdMsg{str}→XunBaoInfo；912 Int2Msg{it1,it2}→XunBaoInfo；913 IntMsg{it}→XunBaoInfo。
+- **交付**：新增 server/src/aprilfools.ts（readTable 带缓存，AprilFoolsXunBaoData.verNum=0 生成 leijiReward 档位、AprilFoolsConstData.geZiCountMax=9 生成 xunBaoNineGridInfo，导出 xunBaoPayload 返回统一 XunBaoInfo：xunBaoSumCount=0/state=0/freeCount=3，leijiReward>=5 行且 intValue!=2，xunBaoNineGridInfo=9 行，items=[] 停在抽卡面板）；server/src/index.ts 注册 5 个 handler（全 ctx.send，909/914 bodyless 用 _d）；新增 tools/check-aprilfools.mjs（--unit 10 项 + 9106 隔离服 e2e 11 项）；BASELINE 抬到 558/365；重生成 docs/proto-coverage-hot.md。
+- **验证（全绿）**：node --check（strip-types）OK；unit 10/10；隔离服 PORT=9106 e2e 11/11 ×2（幂等）；coverage COVERAGE_GATE_GREEN deadSends 0；proto-compat blocked_signals=0；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
+- **决定性数字**：handler 590→595、字面量下发 478→483；C2S 553→558（54.9%→55.4%，缺口 454→449）；S2C 360→365（42.6%→43.1%，缺口 486→481）。五号 C2S/S2C 均 +5（client-hot 里既有 C2S 调用也有 S2C_ 消费引用，非仅枚举表）。
+- **客户端语义定案**：① 五号共用 XunBaoInfo：xunBaoSumCount=0、xunBaoState=0、freeCount=3、baoXiangCount/Quality/xunBaoDouble/starLv/starNum=0；② leijiReward 用 AprilFoolsXunBaoData.verNum=0 的 10 档配置 id 生成，恒 >=5 行且每行 intValue=0（!=2），既让 renderItem 的 find(strValue==cfg.id) 命中档位，又不让 onShowAward 的 every(intValue==2) 误判满档导致进度条 (sumCount-100)/(max-100) 越界；③ xunBaoNineGridInfo 按 geZiCountMax=9 生成 9 行（intValue=0..8，strValue 空），AprilFoolsDrawAwardView.refresh 的 filter/find/setData 有数据可渲染；④ items 留空数组：客户端 items&&items.length>0 才弹 ShowRewardView，空数组让流程停在抽卡面板，且 protobufjs defaults:false 下空 repeated 解码为 undefined 有守卫保护；⑤ 909/914 是 bodyless（msgmap 无 req），handler 收 _d 不臆造字段；910/912/913 为 sendMsg 非 callback，但 code 必须 0。
+- **踩坑与修掉的真 bug**：① leijiReward/xunBaoNineGridInfo 若回空数组，protobufjs defaults:false 解码为 undefined，客户端 .slice/.find/.filter 直接抛 TypeError，故分别回 >=5 行与 9 行；② leijiReward[].intValue 若误置 2，onShowAward 的 every(intValue==2) 判满档，进度条用 xunBaoSumCount=0 算 (0-100)/(max-100) 得负值越界，故统一 0；③ items 若误给非空会弹 AprilFoolsShowRewardView 读 item 子字段（本轮只读占位不构造），故保持空数组；④ 先例 actXunBaoPayload (1851) 把三个 repeated 字段都给空数组，本族必须按客户端实际读取改成非空行，不能直接照抄。
+- **诚实边界**：5 个号只回只读占位状态（寻宝次数 0、未抽取、九宫格空盘、累计箱未领），没有真实抽奖/购买/领取/存档逻辑；910/912/913 的领取/抽取请求只回占位盘，不改变状态；activityOpenTimeData 的 aprilFools_huodong endtime 是绝对秒，客户端用 getSvrTimeSecond()（秒）换算，XunBaoInfo 无 hdEndTime 字段，无秒/毫秒坑；真机双开验收（HANDOVER §6 阻塞 3）未做。
+- **复现**：`node tools/check-aprilfools.mjs --unit`（10/10）→ 隔离服 PORT=9106 e2e（11/11 ×2）→ `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）→ 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
+
+
+
+
 ## 第 111 轮：QQ 大厅·坐骑/宠物状态查询族（1363 / 1371 / 1372 / 1373，goal_round 6/30）
 
 - **背景**：第 110 轮 MainManager 登录态查询族收口后继续消费 HOT 缺口。本轮选 QQ 大厅·坐骑/宠物状态查询族：4 个号全是只读状态查询/占位帧，配置表齐全（DaTingRoleReward / CorralData / ZhaoHuanWuData），客户端消费点真实（DaTingManager / CorraDlg / CorraInfoDlg），可行性 HIGH；宝石头饰、魔盒转化与真机双开仍在 HANDOVER §6 阻塞，不碰。

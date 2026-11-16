@@ -75,6 +75,7 @@ import { teamFbFundPayload, teamFbGiftPayload, teamFbSignPayload, teamFbTaskPayl
 import { alipayActivitiesPayload, alipayPcRewardPayload, dxActivitiesPayload, wxActivitiesPayload } from './platformactivities.ts';
 import { dreamPanelPayload, qsHuanHuaPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } from './mainmanager.ts';
 import { corraActivatePayload, corraCarryPayload, corraListPayload, daTingRolePayload } from './qqhall.ts';
+import { xunBaoPayload } from './aprilfools.ts';
 import {
   gmBuildCtx, gmCancelSign, gmClaimHof, gmHofPayload, gmInfoPayload, gmMonthActive, gmMonthMapId,
   gmPlayerRankPayload, gmRankPayload, gmSchedulePayload, gmSeasons, gmSeasonListPayload, gmSign,
@@ -2443,6 +2444,13 @@ const handlers: Record<number, Handler> = {
   1371: (_d, ctx, uuid) => ctx.send(1371, corraListPayload(), 0, uuid),
   1372: (d, ctx, uuid) => ctx.send(1372, corraActivatePayload(d?.str), 0, uuid),
   1373: (d, ctx, uuid) => ctx.send(1373, corraCarryPayload(d?.str), 0, uuid),
+  // ---- 第 112 轮：愚人节寻宝 AprilFoolsXunBaoView 族 909/910/912/913/914（只读，见 server/src/aprilfools.ts）----
+  // 五号共用 XunBaoInfo 只读占位回包，结构与 1851 actXunBaoPayload 同构；909/914 bodyless。
+  909: (_d, ctx, uuid) => ctx.send(909, xunBaoPayload(), 0, uuid),
+  910: (_d, ctx, uuid) => ctx.send(910, xunBaoPayload(), 0, uuid),
+  912: (_d, ctx, uuid) => ctx.send(912, xunBaoPayload(), 0, uuid),
+  913: (_d, ctx, uuid) => ctx.send(913, xunBaoPayload(), 0, uuid),
+  914: (_d, ctx, uuid) => ctx.send(914, xunBaoPayload(), 0, uuid),
   // ---- 半周年活动（HalfYear，server/src/halfyear.ts）第 101 轮：1311–1330 二十号 ----
   // 三套换皮活动里只有半周年带真实领取：签到/累计签到/战令/礼包/兑换/翻牌全部落 p.halfyear。
   // 1319/1325/1326/1328/1329 是结构桩（客户端没有 1319/1325/1326 的调用点，1328 只借它刷新 1313）。
