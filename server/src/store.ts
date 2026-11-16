@@ -183,6 +183,18 @@ export interface PlayerRecord {
     bigPrize?: string;
     won?: Record<string, number>;
     flips?: number;
+    /** 第 125 轮：集卡（藏品）抽奖 1881/1882/1886——日切免费/广告次数、累计抽数、已领档位
+     *  （语义见 server/src/halfyearcangpin.ts 的 HcState） */
+    cangpin?: {
+      day?: string;
+      free?: number;
+      ad?: number;
+      gold?: number;
+      drill?: number;
+      total?: number;
+      today?: number;
+      claimed?: string[];
+    };
   };
   /** 第 95 轮：公会矿场（GuildMine）存档——报名周期 / 取消次数 / 报名奖励周期 / 名人堂已领赛季（语义见 server/src/guildmine.ts 的 GmSave） */
   guildMine?: {

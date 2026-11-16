@@ -1,61 +1,11 @@
 # P2 待办清单（未实现的 C2S，按客户端模块归类）
 
 > 由 `node tools/backlog.mjs` 生成。`seen` = 抓包里该消息出现次数；`空包` = 响应只有 repeated 字段，全空编码为 0 字节（客户端会当 null，所以要么给至少一条真实数据，要么干脆不回）。
->
-> ⚠️ **本表为 71-handler 时代历史快照**（未实现 245 条）。M2（2026-11-15）复核当前 `handlers=145 / 客户端实测 C2S 114 全实现 / seenTodo=0`；表中「空包」9 条 + `321` 均已有专属 handler。原文保留供溯源，见 `docs/config-fit-m2.md` 第 6 节。
 
-- 未实现：**245** 条（其中客户端实测发过 **7** 条）
-- 涉及客户端模块：**82** 个
+- 未实现：**153** 条（其中客户端实测发过 **0** 条）
+- 涉及客户端模块：**41** 个
 
-## ChatManager（4 条，seen 108）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 356 | `（无请求体）` | `PushMessageResps` | 108 | 是 |  |
-| 264 | `（无请求体）` | `PushMessageResps` | 0 | 是 |  |
-| 351 | `LiaotianReq` | `IntStrs` | 0 |  |  |
-| 379 | `IdMsg` | `HaoYouLiaoTianLog` | 0 |  |  |
-
-## BossManager（1 条，seen 108）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 401 | `IntMsg` | `BossPanelResp` | 108 | 是 |  |
-
-## TeamFubenManager（2 条，seen 108）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 721 | `（无请求体）` | `TeamFuBenStatus` | 108 | 是 |  |
-| 703 | `IdMsg` | `Room` | 0 |  |  |
-
-## SocialManager（1 条，seen 101）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 377 | `（无请求体）` | `HaoYouListResp` | 101 | 是 |  |
-
-## HuanhuaManager（1 条，seen 101）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 696 | `（无请求体）` | `HuanHuaResp` | 101 |  | MainManager |
-
-## QuickBarManager（1 条，seen 46）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 188 | `QuickMoveResp` | `QuickMoveResp` | 46 | 是 |  |
-
-## FubenMeetingView（3 条，seen 3）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 326 | `（无请求体）` | `QinJiaoInfo` | 3 | 是 | FubenQingJiaoDlg |
-| 301 | `RoomConditions` | `RoomList` | 0 |  |  |
-| 701 | `RoomConditions` | `RoomList` | 0 |  |  |
-
-## （客户端未引用）（115 条，seen 0）
+## （客户端未引用）（107 条，seen 0）
 
 | msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
 |---|---|---|---|---|---|
@@ -113,8 +63,6 @@
 | 255 | `（无请求体）` | `BangPaiListResp` | 0 | 是 |  |
 | 278 | `（无请求体）` | `IntStrMsg` | 0 |  |  |
 | 280 | `（无请求体）` | `GuildBossMapEndMsg` | 0 |  |  |
-| 308 | `（无请求体）` | `KickRoom` | 0 |  |  |
-| 311 | `（无请求体）` | `Room` | 0 |  |  |
 | 315 | `（无请求体）` | `SImap` | 0 |  |  |
 | 318 | `（无请求体）` | `CopyMapResultResp` | 0 |  |  |
 | 331 | `（无请求体）` | `TeamOtherReward` | 0 |  |  |
@@ -122,9 +70,6 @@
 | 353 | `（无请求体）` | `IntStrs` | 0 |  |  |
 | 354 | `（无请求体）` | `IdMsg` | 0 |  |  |
 | 372 | `（无请求体）` | `NoticeHaoYouResp` | 0 |  |  |
-| 374 | `（无请求体）` | `IntStrMsg` | 0 |  |  |
-| 376 | `（无请求体）` | `HaoYouDealResp` | 0 |  |  |
-| 380 | `（无请求体）` | `Int2StrMsg` | 0 |  |  |
 | 405 | `（无请求体）` | `Int2StrMsg` | 0 |  |  |
 | 406 | `（无请求体）` | `GuaJiLog` | 0 |  |  |
 | 407 | `（无请求体）` | `GuJiStatistics` | 0 |  |  |
@@ -152,9 +97,6 @@
 | 602 | `（无请求体）` | `TimeGiftInfo` | 0 | 是 |  |
 | 612 | `（无请求体）` | `Accepttask` | 0 |  |  |
 | 623 | `（无请求体）` | `MingRenTangInfo` | 0 |  |  |
-| 637 | `（无请求体）` | `CombatLogList` | 0 | 是 |  |
-| 640 | `（无请求体）` | `ArenaRankStatus` | 0 |  |  |
-| 643 | `（无请求体）` | `ArenaShengYaStatus` | 0 |  |  |
 | 653 | `（无请求体）` | `Accepttask` | 0 |  |  |
 | 654 | `（无请求体）` | `Accepttask` | 0 |  |  |
 | 655 | `（无请求体）` | `IntStrMsg` | 0 |  |  |
@@ -175,39 +117,17 @@
 | 751 | `（无请求体）` | `NianShouSettleMsg` | 0 |  |  |
 | 753 | `（无请求体）` | `IntMsg` | 0 |  |  |
 
-## PlayerMenuManager（3 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 25 | `Str2Msg` | `ViewPlayer` | 0 |  |  |
-| 247 | `（无请求体）` | `IdMsg` | 0 |  |  |
-| 373 | `IntStrMsg` | `IntStrMsg` | 0 |  | SocialManager |
-
-## HomeEnterDlg（1 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 27 | `IdMsg` | `PlayersRes` | 0 | 是 |  |
-
 ## BugDlg（1 条，seen 0）
 
 | msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
 |---|---|---|---|---|---|
 | 40 | `IntStrMsg` | `IntStrMsg` | 0 |  |  |
 
-## QiangHuaLianSuoDlg（1 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 54 | `IntMsg` | `Int2Msg` | 0 |  |  |
-
-## EquipTipsBodyBigView（3 条，seen 0）
+## EquipTipsBodyBigView（1 条，seen 0）
 
 | msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
 |---|---|---|---|---|---|
 | 56 | `Int2StrMsg` | `IntMsg` | 0 |  | EquipTipsBodyView |
-| 268 | `MoveEquipReq` | `MoveEquipReq` | 0 |  | EquipTipsBodyView, GuildEquipDlg |
-| 269 | `IdMsg` | `IdMsg` | 0 |  | EquipTipsBodyView, GuildEquipDlg |
 
 ## ItemManager（1 条，seen 0）
 
@@ -215,57 +135,17 @@
 |---|---|---|---|---|---|
 | 57 | `MoveItemReq` | `MoveItemReq` | 0 |  |  |
 
-## RoleZhuangBeiView（1 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 58 | `IntMsg` | `IntMsg` | 0 |  |  |
-
-## JingzaoDlg（2 条，seen 0）
+## JingzaoDlg（1 条，seen 0）
 
 | msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
 |---|---|---|---|---|---|
 | 61 | `ForgeReq` | `ForgeResp` | 0 |  | JingzaoView |
-| 62 | `Id2Msg` | `Id2Msg` | 0 |  | JingzaoView |
-
-## EquipUpgradeDlg（2 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 63 | `IntStrMsg` | `UpgradeResp` | 0 |  | EquipUpgradeView |
-| 64 | `IntStrMsg` | `RefineResp` | 0 |  | EquipUpgradeView |
 
 ## CangPingShouJiView（1 条，seen 0）
 
 | msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
 |---|---|---|---|---|---|
 | 85 | `IdMsg` | `CardSjResp` | 0 |  |  |
-
-## AuctionManager（7 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 161 | `IdMsg` | `PaiMaiList` | 0 |  |  |
-| 163 | `PMSearch` | `PaiMaiList` | 0 |  |  |
-| 164 | `AuctionShelvesReq` | `PaiMaiList` | 0 |  |  |
-| 166 | `IntMsg` | `PaiMaiList` | 0 |  |  |
-| 169 | `（无请求体）` | `RecordsList` | 0 | 是 |  |
-| 170 | `IdMsg` | `SJShowReq` | 0 |  |  |
-| 171 | `PMSearch` | `PaiMaiList` | 0 |  |  |
-
-## SkillInfoDlgUI（1 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 189 | `IntStrMsg` | `IntStrMsg` | 0 |  |  |
-
-## MapManager（3 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 190 | `IntMsg` | `IntMsg` | 0 |  | VocationTalentView |
-| 191 | `IdMsg` | `IdMsg` | 0 |  | VocationTalentDlgUI |
-| 192 | `IntMsg` | `IntMsg` | 0 |  | VocationTalentView |
 
 ## SkillPreSetItem（2 条，seen 0）
 
@@ -286,61 +166,11 @@
 |---|---|---|---|---|---|
 | 238 | `（无请求体）` | `IntStrMsg` | 0 |  |  |
 
-## GuildInfoView（3 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 240 | `IntStrMsg` | `MemberListResp` | 0 |  | GuildJuanXianUI, GuildOtherInfoDlg |
-| 259 | `（无请求体）` | `Str2MsgList` | 0 | 是 | GuildJuanXianUI |
-| 279 | `IdMsg` | `AccPlayerInfo` | 0 |  | GuildOtherInfoDlg, SpringHarmDlg |
-
-## GuildApplyListDlg（2 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 249 | `Int2Msg` | `Int2Msg` | 0 |  |  |
-| 250 | `（无请求体）` | `BangPaiApplyResp` | 0 | 是 | GuildInfoView, GuildManager |
-
-## GuildListView（1 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 253 | `IntStrMsg` | `BangPaiListResp` | 0 | 是 |  |
-
-## GuildJuanXianUI（1 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 258 | `（无请求体）` | `JuanxianResp` | 0 |  |  |
-
-## GuildSkillsViewUI（2 条，seen 0）
+## GuildSkillsViewUI（1 条，seen 0）
 
 | msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
 |---|---|---|---|---|---|
 | 262 | `IdMsg` | `IntStrMsg` | 0 |  |  |
-| 266 | `IdMsg` | `IntStrMsgList` | 0 | 是 |  |
-
-## GuildDongTaiDlg（1 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 263 | `IntMsg` | `GuildLogInfo` | 0 | 是 | GuildInfoView |
-
-## GuildCangKuView（1 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 270 | `（无请求体）` | `ItemsResp` | 0 |  |  |
-
-## GuildBossDlg（5 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 271 | `IntStrMsg` | `IntStrMsg` | 0 |  |  |
-| 272 | `IdMsg` | `IdMsg` | 0 |  |  |
-| 273 | `IdMsg` | `IdMsg` | 0 |  |  |
-| 274 | `（无请求体）` | `BangPaiBossListResp` | 0 | 是 | GuildManager |
-| 275 | `IdMsg` | `ArenaRankInfo` | 0 |  |  |
 
 ## GuildBossHarmDlg（2 条，seen 0）
 
@@ -349,51 +179,11 @@
 | 276 | `IdMsg` | `BangPaiBossLog` | 0 | 是 |  |
 | 281 | `Id2Msg` | `AccPlayerInfo` | 0 |  |  |
 
-## FubenView（4 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 277 | `（无请求体）` | `BangPaiBossMap` | 0 |  |  |
-| 319 | `IdMsg` | `Int2Msg` | 0 |  | TeamMapFubenView |
-| 320 | `IdMsg` | `CopyMapViewPlayer` | 0 |  |  |
-| 752 | `（无请求体）` | `NianShouMapMsg` | 0 |  |  |
-
-## FubenCreateRoom2Dlg（1 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 302 | `CreateRoom` | `Room` | 0 |  | FubenCreateRoomDlg |
-
-## FubenManager（1 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 303 | `IdMsg` | `Room` | 0 |  |  |
-
-## FubenApplyDlg（2 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 313 | `IdMsg` | `ApplyRoom` | 0 | 是 | FubenRoomDlg |
-| 316 | `IntStrMsg` | `IntStrMsg` | 0 |  |  |
-
 ## FubenEnterDlg（1 条，seen 0）
 
 | msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
 |---|---|---|---|---|---|
 | 317 | `（无请求体）` | `IntMsg` | 0 |  |  |
-
-## FubenRoomDlg（1 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 327 | `（无请求体）` | `AroundPlayer` | 0 | 是 |  |
-
-## TeamFuBenLookPlayer（1 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 330 | `IdMsg` | `TeamFuBenPlayer` | 0 |  | TeamMapFubenView |
 
 ## ChatTargetDlg（1 条，seen 0）
 
@@ -401,18 +191,17 @@
 |---|---|---|---|---|---|
 | 355 | `IdMsg` | `Str2Msg` | 0 |  |  |
 
-## FriendItem（2 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 371 | `IntStrs` | `AddHaoYouResp` | 0 |  | PlayerMenuManager, SocialManager |
-| 375 | `IntStrs` | `HaoYouDealResp` | 0 |  | FriendView, SocialManager |
-
 ## FriendView（1 条，seen 0）
 
 | msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
 |---|---|---|---|---|---|
 | 378 | `IntStrMsg` | `SearchHaoYouResp` | 0 |  |  |
+
+## ChatManager（1 条，seen 0）
+
+| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
+|---|---|---|---|---|---|
+| 379 | `IdMsg` | `HaoYouLiaoTianLog` | 0 |  |  |
 
 ## RankManager（1 条，seen 0）
 
@@ -420,11 +209,10 @@
 |---|---|---|---|---|---|
 | 391 | `IntMsg` | `RankResp` | 0 |  |  |
 
-## TuoGuanGuaJiDlg（2 条，seen 0）
+## TuoGuanGuaJiDlg（1 条，seen 0）
 
 | msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
 |---|---|---|---|---|---|
-| 402 | `IntMsg` | `IntMsg` | 0 |  | TuoGuanInfoDlg |
 | 403 | `GuaJiSet` | `GuaJiSet` | 0 |  |  |
 
 ## TuoGuanBagDlg（1 条，seen 0）
@@ -469,32 +257,6 @@
 |---|---|---|---|---|---|
 | 481 | `Embassy` | `DomateReturn` | 0 |  | EquipTipsBodyBigView, EquipTipsBodyView |
 
-## ZunXiangView（1 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 498 | `IntMsg` | `IntMsg` | 0 |  |  |
-
-## LiBaoView（1 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 500 | `IdMsg` | `IdMsg` | 0 |  |  |
-
-## HuozhanDlg（3 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 501 | `Int2Msg` | `Str2Msg` | 0 |  |  |
-| 502 | `IntStr2Msg` | `Str2Msg` | 0 |  |  |
-| 504 | `（无请求体）` | `HuoZhanInfo` | 0 | 是 |  |
-
-## FubenBossTreasureDlg（1 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 541 | `IdMsg` | `IntStrMsg` | 0 |  | SkillControl |
-
 ## SkillControl（2 条，seen 0）
 
 | msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
@@ -534,32 +296,6 @@
 | msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
 |---|---|---|---|---|---|
 | 611 | `IdMsg` | `IdMsg` | 0 |  |  |
-
-## ArenaSignUpDlg（1 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 632 | `（无请求体）` | `ArenaRankInfo` | 0 |  |  |
-
-## ArenaBattleView（2 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 634 | `Int2Msg` | `ArenaRankInfo` | 0 |  | ArenaFightDlg |
-| 638 | `IdMsg` | `FightResult` | 0 |  |  |
-
-## ArenaFightDlg（1 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 635 | `Id2Msg` | `ArenaRankInfo` | 0 |  |  |
-
-## ArenaRiZhiDlg（2 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 636 | `（无请求体）` | `ChallengeLog` | 0 | 是 |  |
-| 642 | `IdMsg` | `IdMsg` | 0 |  |  |
 
 ## XunHuanDlg（1 条，seen 0）
 
@@ -609,52 +345,17 @@
 |---|---|---|---|---|---|
 | 694 | `IntStrList` | `IdMsg` | 0 |  |  |
 
-## TeamFubenCreateRoomDlg（1 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 702 | `CreateRoom` | `Room` | 0 |  |  |
-
-## TeamFubenApplyDlg（2 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 713 | `IdMsg` | `ApplyRoom` | 0 | 是 | TeamFubenRoomDlg |
-| 714 | `IntStrMsg` | `IntStrMsg` | 0 |  |  |
-
-## TeamFubenEnterDlg（2 条，seen 0）
+## TeamFubenEnterDlg（1 条，seen 0）
 
 | msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
 |---|---|---|---|---|---|
 | 715 | `（无请求体）` | `IntMsg` | 0 |  |  |
-| 720 | `Str2Msg` | `AroundPlayer` | 0 | 是 | TeamFubenRoomDlg |
-
-## TeamFubenRoomDlg（1 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 717 | `（无请求体）` | `AroundPlayer` | 0 | 是 |  |
-
-## SpringPrizeDrawDlg（4 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 738 | `（无请求体）` | `ZhuanPanInfo` | 0 |  |  |
-| 740 | `IdMsg` | `IdMsg` | 0 |  |  |
-| 741 | `（无请求体）` | `IntMsg` | 0 |  |  |
-| 742 | `IntMsg` | `IdMsg` | 0 |  |  |
 
 ## SpringSelBigPrizeDlg（1 条，seen 0）
 
 | msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
 |---|---|---|---|---|---|
 | 739 | `（无请求体）` | `IntStrMsgList` | 0 | 是 |  |
-
-## SpringNianShouDlg（1 条，seen 0）
-
-| msgId | 请求 | 响应 | seen | 空包 | 其它调用方 |
-|---|---|---|---|---|---|
-| 748 | `IntMsg` | `IntMsg` | 0 |  |  |
 
 ## SpringHarmDlg（1 条，seen 0）
 

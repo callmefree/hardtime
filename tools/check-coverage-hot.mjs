@@ -80,7 +80,10 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 第 124 轮：火战/货栈 Huozhan 族 501/502/503/504（+ S2C_505 奖励推送）。501/502/503/504 都是带 body 的 C2S；
 // S2C 侧 501/502/503/504 都下发（旧表 503 无 resp 走 ack），505 为纯推送（NetClient 直接 showDlg），
 // 覆盖度计数只认 ctx.send/push 里的字面 msgId：c2sHandled 594→598、s2cSent 399→402。
-const BASELINE = { c2sHandled: 598, s2cSent: 402 };
+// 第 125 轮：半周年集卡（藏品）抽奖 1881/1882/1886。三号请求都带结构（1881 空包体），
+// 回包 1881/1882 被 HalfYearCollectionDlg + HalfYearManager 消费；1886 在 client-hot 里零消费点
+// （只在 SpriteSplash 的回调里出现），因此 c2sHandled 598→601、s2cSent 402→404。
+const BASELINE = { c2sHandled: 601, s2cSent: 404 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

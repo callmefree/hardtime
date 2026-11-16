@@ -181,6 +181,9 @@ import {
   hyQdPayload, hyResetRound, hySign, hyZhuanPayload,
 } from './halfyear.ts';
 import {
+  hcBlankInfo, hcClaim, hcDraw, hcInfoPayload,
+} from './halfyearcangpin.ts';
+import {
   mbActivate, mbAttrsPayload, mbCuiShengItem, mbCuiShengPayload, mbFangAnPayload, mbRename, mbSchemePayload,
   mbSetSlot, mbSetUse, mbSlotOf, mbUpgrade,
 } from './magicbox.ts';
@@ -2701,6 +2704,60 @@ const handlers: Record<number, Handler> = {
   },
   // 1329 活动开关 IntMsg{it:1}
   1329: (_d, ctx, uuid) => ctx.send(1329, hyOpenPayload(), 0, uuid),
+  // ==== 第 125 轮：半周年集卡（藏品）抽奖 1881 / 1882 / 1886 ====
+  // 语义、权重归一化与诚实边界见 server/src/halfyearcangpin.ts 顶部。
+  // 1881 面板（HalfYearManager.initData 主动拉取，请求无包体）-> FuWenChouJiangInfo
+  //   prizeList 至少一条：客户端 setSplash 直接读 prizeList[0].totalCount，无判空。
+  1881: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(1881, hcBlankInfo(), -1, uuid);
+    ctx.send(1881, hcInfoPayload(p), 0, uuid);
+    ctx.log('HYCANP 1881 ' + p.name);
+  },
+  // 1882 抽奖 Int2StrMsg{strValue:奖池 id, intValue:1=十连, intValue2:0 免费/1 广告/2 绑金/3 绑钻}
+  //   -> FuWenChouJiangRes；成功时 itemList 必须非空，否则客户端动画不播且按钮停在禁用态。
+  1882: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const poolId = String(d?.strValue ?? '1');
+    const ten = Number(d?.intValue ?? 0) === 1;
+    const kind = Number(d?.intValue2 ?? 0);
+    if (!p) {
+      return ctx.send(1882, {
+        zhjCount: 0, zhaoHuanCount: 0, freeCount: 0, adCount: 0, prizeId: poolId,
+        itemList: [], bindGoldCount: 0, csCount: 0, totalCount: 0, todayCount: 0,
+      }, -1, uuid);
+    }
+    const r = hcDraw(p, poolId, ten, kind);
+    if (!r.ok) {
+      ctx.send(1882, r.body, -1, uuid);
+      ctx.log('HYCANP 1882 REJECT ' + p.name + ' kind=' + kind + ' ten=' + (ten ? 1 : 0) + ' why=' + r.reason);
+      return;
+    }
+    for (const [tid, n] of r.awards) addCangPinItem(ctx, tid, n);
+    world.save();
+    ctx.send(1882, r.body, 0, uuid);
+    ctx.log('HYCANP 1882 ' + p.name + ' kind=' + kind + ' times=' + r.times
+      + ' total=' + Number((r.body as any).totalCount ?? 0) + ' money=' + r.costMoney + ' gold=' + r.costGold);
+  },
+  // 1886 领取累计档位 IdMsg{str:HalfYearCangPinRewardData.id} -> FuWenChouJiangInfo。
+  //   已领视为成功（幂等，不再发奖）；未达标/非法 id 回 -1，客户端只判 code。
+  1886: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const id = String(d?.str ?? '');
+    if (!p) return ctx.send(1886, hcBlankInfo(), -1, uuid);
+    const r = hcClaim(p, id);
+    if (!r.ok) {
+      ctx.send(1886, hcInfoPayload(p), -1, uuid);
+      ctx.log('HYCANP 1886 REJECT ' + p.name + ' id=' + id + ' why=' + r.reason);
+      return;
+    }
+    if (!r.already) {
+      for (const [tid, n] of r.items) addCangPinItem(ctx, tid, n);
+      world.save();
+    }
+    ctx.send(1886, hcInfoPayload(p), 0, uuid);
+    ctx.log('HYCANP 1886 ' + p.name + ' id=' + id + (r.already ? ' already' : ' ok'));
+  },
   // ==== 第 86 轮：英雄纪元 heroJiYuan（14 号 C2S + 1554/1555 两条只推号）====
   // 语义、六条载荷不变量与诚实边界见 server/src/herojiyuan.ts 顶部。全部只读：
   // 领取/购买类（1542/1544/1546/1551/1553/1556）只回 code 0，不写玩家存档。
@@ -7342,20 +7399,27 @@ function fundRows(type: number) {
   }));
 }
 
+/** 0 号背包入包 + S2C_10 回执（I 前缀物品与 SC 前缀藏品共用） */
+function pushBag0(ctx: Ctx, tempId: string, count: number): void {
+  const p = ctx.player;
+  if (!p) return;
+  const rec = p.items.find((it) => it.tempId === tempId && (it.bag ?? 0) === 0);
+  if (rec) {
+    rec.count += count;
+    ctx.send(10, { uptList: [{ tempId, uuid: rec.uuid, count: rec.count, currIndexX: 0, currIndexY: rec.slot ?? 0 }], addList: [], delList: [], operate: 1 }, 0, 0);
+  } else {
+    const slot = p.items.filter((x) => (x.bag ?? 0) === 0).length;
+    const uuid = `it-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+    p.items.push({ uuid, tempId, count, bag: 0, slot });
+    ctx.send(10, { addList: [{ tempId, uuid, count, createTime: String(Date.now()), currIndexX: 0, currIndexY: slot, isBind: 1, isLock: 0 }], delList: [], uptList: [], operate: 1 }, 0, 0);
+  }
+}
+
 function addItemToBag(ctx: Ctx, tempId: string, count: number): boolean {
   const p = ctx.player;
   if (!p) return false;
   if (tempId.startsWith('I')) {
-    const rec = p.items.find((it) => it.tempId === tempId && (it.bag ?? 0) === 0);
-    if (rec) {
-      rec.count += count;
-      ctx.send(10, { uptList: [{ tempId, uuid: rec.uuid, count: rec.count, currIndexX: 0, currIndexY: rec.slot ?? 0 }], addList: [], delList: [], operate: 1 }, 0, 0);
-    } else {
-      const slot = p.items.filter((x) => (x.bag ?? 0) === 0).length;
-      const uuid = `it-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
-      p.items.push({ uuid, tempId, count, bag: 0, slot });
-      ctx.send(10, { addList: [{ tempId, uuid, count, createTime: String(Date.now()), currIndexX: 0, currIndexY: slot, isBind: 1, isLock: 0 }], delList: [], uptList: [], operate: 1 }, 0, 0);
-    }
+    pushBag0(ctx, tempId, count);
     return true;
   }
   if (isEquipId(tempId)) {
@@ -7378,6 +7442,17 @@ function addItemToBag(ctx: Ctx, tempId: string, count: number): boolean {
     return true;
   }
   return false;
+}
+
+/**
+ * 藏品（SC 前缀）入包：SC0000069 之类既不是 I 物品也不是装备，addItemToBag 会返回 false。
+ * 第 125 轮集卡抽奖的档位奖励只用 SC 前缀，因此单独走 0 号包。
+ */
+function addCangPinItem(ctx: Ctx, tempId: string, count: number): boolean {
+  if (addItemToBag(ctx, tempId, count)) return true;
+  if (!tempId.startsWith('SC')) return false;
+  pushBag0(ctx, tempId, count);
+  return true;
 }
 
 function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {

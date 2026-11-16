@@ -976,6 +976,18 @@ S2C 未下发（198 / 303）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 125 轮：半周年集卡（藏品）抽奖 1881 / 1882 / 1886（goal_round 20/30）
+
+- 覆盖进展：C2S 598→601/1007（59.7%），S2C 402→404/846（47.8%），handler 636→639，下发点 525→528；`tools/check-coverage-hot.mjs` 基线抬到 601/404，`docs/proto-coverage-hot.md` 已重生成。
+- 新增 `server/src/halfyearcangpin.ts`（348 行）：读 `HalfYearCangPinData.txt`（182 行，奖池 1 有 181 条、池 2 仅 1 条）、`HalfYearCangPinRewardData.txt`（3 个累计门槛档位 200/400/600）与 `HalfYearConstData.txt`（cangPinMian=1 每日免费、cangPinGuang=2 每日广告、cangPinJing=3000 绑金单价、cangPinZuan=80 绑钻单价、cangPinJingCi=20、cangPinJingCi1=50）。
+- 抽奖状态落在 `PlayerRecord.halfyear.cangpin`（`server/src/store.ts`）：按服务器本地日期日切免费/广告次数与今日抽数，跨天累计 total 与已领档位 claimed 保留。
+- 三个 handler（`server/src/index.ts`）：`1881` 无包体下发 `FuWenChouJiangInfo`（`prizeList` 恰好 1 条、`leiJiAwards.list` 3 条）；`1882` 按 intValue2 分四态（0 免费 / 1 广告 / 2 绑金 3000×n 扣 money / 3 绑钻 80×n 扣 gold），单抽与十连统一走同一校验，免费与广告只允许单抽；`1886` 领取累计档位（幂等，已领再发 code 0 不重复发奖，未达标回 -1）。
+- 客户端契约（逐条对齐 `client-hot/HalfYearCollectionDlg.ts`）：`setSplash` 直接读 `prizeList[0].totalCount`（无判空）；`getRewardId` 取首个 `intValue<=1` 的 `strValue` 作为 `HalfYearCangPinRewardData` 的 id（2=已领 / 1=达标未领 / 0=未达标）；`dealMsg_1882` 成功必须返回非空 `itemList`（空数组不播动画且按钮停在禁用态）；`intValue=1` 表示十连，绑金/绑钻按 `cangPinJingCi`/`cangPinJingCi1` 双闸；1886 在 client-hot 零消费点（只在 SpriteSplash 回调里判 code）。
+- 奖励入包：`SC` 前缀藏品既不是 `I` 物品也不是装备，`addItemToBag` 会返回 false，因此抽出共享的 `pushBag0` 并新增 `addCangPinItem`（`server/src/index.ts`），I 前缀行为保持不变。
+- 诚实边界：官方 `drawProb` 列合计 9950/10000（含 0.5% 空门），空 `itemList` 会卡死客户端，故权重归一化后必出一件；`changeCount`（15/100/-1）疑似重复奖励转积分，语义未知本轮不做；广告次数只按配置封顶，没有广告平台校验通道；藏品不写入独立藏品容器。
+- 验证：`tools/check-halfyearcangpin.mjs` unit 41/41（表规模、权重、门槛、单价与上限、面板三态、四态抽奖与上限/余额拒绝、十连件数、幂等领取）；隔离服 9106 HOT e2e 23/23 连跑三次（免费/广告/绑金三条成功路径 + 免费十连拒绝 + 非法 kind + 绑金超限 + 未达标/非法档位拒绝 + 已领幂等 + 1881 与抽奖结果 cross-check），服务端日志只出现 HYCANP 轨迹，无 error/warn。
+- 门禁：`node --check` / `--experimental-strip-types --check` 全绿；回归 40/0（默认表 9100）；验收 77/77 ACCEPTANCE_ALL_GREEN（9100 热更表 + 19100 旧表）；`check-proto-compat-full` VERDICT=PROTO_COMPAT_FULL_OK。
+
 ## 第 124 轮：火战/货栈 Huozhan 族（501 / 502 / 503 / 504 + S2C_505 奖励推送，goal_round 19/30）
 
 - 覆盖进展：C2S 594→598/1007（59.4%），S2C 399→402/846（47.5%），handler 632→636，下发点 520→525；`tools/check-coverage-hot.mjs` 基线抬到 598/402，`docs/proto-coverage-hot.md` 已重生成。
