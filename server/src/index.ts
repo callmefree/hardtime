@@ -71,6 +71,11 @@ import {
 } from './guildlong.ts';
 import { actPayload } from './activities.ts';
 import {
+  gmBuildCtx, gmCancelSign, gmClaimHof, gmHofPayload, gmInfoPayload, gmMonthActive, gmMonthMapId,
+  gmPlayerRankPayload, gmRankPayload, gmSchedulePayload, gmSeasons, gmSeasonListPayload, gmSign,
+  gmSignupPlayersPayload, gmSkillsPayload, gmWeekMapId,
+} from './guildmine.ts';
+import {
   hjyActStatePayload,
   hjyEggCollectPayload,
   hjyEggDrawPayload,
@@ -471,6 +476,22 @@ function broadcastGuildLong(guildId: string, scene: GlScene, trigger: Ctx): void
     n++;
   }
   if (n) trigger.log('GUILD LONG SYNC -> ' + n + ' peer(s) scene=' + scene + ' guild=' + guildId);
+}
+
+/** 第 95 轮：公会矿场报名状态变化后按公会扇出 S2C_1981。
+ * GuildMineContDlg.refreshData 只在 code=0 且载荷为真时刷新，故每条连接各自算载荷。 */
+function broadcastGuildMine(guildId: string, trigger: Ctx): void {
+  if (!guildId) return;
+  const all = world.allPlayers();
+  const peers = guildPeers(liveCtxs, guildId);
+  let n = 0;
+  for (const c of peers) {
+    const q = c.player;
+    if (!q) continue;
+    c.send(1981, gmInfoPayload(gmBuildCtx(q, all)), 0, 0);
+    n++;
+  }
+  if (n) trigger.log('GUILDMINE SYNC -> ' + n + ' peer(s) guild=' + guildId);
 }
 
 type ReqBody = Record<string, unknown> | null;
@@ -3443,6 +3464,102 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1302, -1, uuid);
     ctx.send(1302, mbFangAnPayload(p), 0, uuid);
+  },
+
+  // ---- 公会矿场（GuildMine，server/src/guildmine.ts）第 95 轮：1981–1987 / 2015–2018 十一号 ----
+  // 契约见 docs/guildmine-hot.md。三条载荷不变量：
+  //   ①timeList[].time 与 closeTime 都是「秒」（客户端 new Date(1e3*t) 与 startTimer(1e3*x)）；
+  //   ②guildList[].serverId 必须 sN 形态（GuildMineContDlg 走 match(/s(\d+)/)[1] 不判空）；
+  //   ③1985 的名次表必须包含自己（GuildMineRecordDlg 对 rankList.find(selfId) 不判空）。
+  // 1981 GuildMineInfo：主面板，无请求体。phase 1 报名 / 2 待开战 / 3 战斗中 / 4 已结束。
+  1981: (_d, ctx, uuid) => {
+    const c = gmBuildCtx(ctx.player ?? null, world.allPlayers());
+    ctx.send(1981, gmInfoPayload(c), 0, uuid);
+  },
+  // 1982 IntMsg{it:0 报名 / it:1 取消报名} -> 无 resp 类型，只回 code；成功后扇出 1981。
+  // 报名奖励（KuangChangConst.weekSignupReward）每周只发一次，用存档 awardWeek 去重。
+  1982: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1982, -1, uuid);
+    const it = Number(d?.it ?? 0);
+    const r = it === 1 ? gmCancelSign(p) : gmSign(p);
+    if (!r.ok) {
+      ackCode(ctx, 1982, -1, uuid);
+      ctx.log('GUILDMINE SIGN REJECT ' + p.name + ' it=' + String(it) + ' reason=' + r.reason);
+      return;
+    }
+    if (r.items.length) grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ackCode(ctx, 1982, 0, uuid);
+    broadcastGuildMine(p.guild?.id ?? '', ctx);
+    ctx.log('GUILDMINE SIGN ' + p.name + ' it=' + String(it) + ' items=' + String(r.items.length));
+  },
+  // 1983 GuildMineScheduleInfo{list:[{week, list:GuildMineRankInfo}]}：4 个周赛各一份公会榜
+  1983: (_d, ctx, uuid) => {
+    const c = gmBuildCtx(ctx.player ?? null, world.allPlayers());
+    ctx.send(1983, gmSchedulePayload(c), 0, uuid);
+  },
+  // 1984 GuildMineRankList：str 是日期槽毫秒串（客户端 time+'000'），只做回显，榜按当前周期算
+  1984: (d, ctx, uuid) => {
+    const c = gmBuildCtx(ctx.player ?? null, world.allPlayers());
+    ctx.send(1984, gmRankPayload(c), 0, uuid);
+    ctx.log('GUILDMINE GUILD RANK slot=' + String(d?.str ?? ''));
+  },
+  // 1985 GuildMinePlayerRankList：带 myRank，且自己必在 rankList 内
+  1985: (_d, ctx, uuid) => {
+    const c = gmBuildCtx(ctx.player ?? null, world.allPlayers());
+    const body = gmPlayerRankPayload(c);
+    ctx.send(1985, body, 0, uuid);
+    ctx.log('GUILDMINE PLAYER RANK my=' + String(body.myRank) + ' n=' + String(body.rankList.length));
+  },
+  // 1986 GuildmineSignUpPlayerInfo{playersList[ViewPlayer]}：本周已报名成员
+  1986: (_d, ctx, uuid) => {
+    const c = gmBuildCtx(ctx.player ?? null, world.allPlayers());
+    const body = gmSignupPlayersPayload(c);
+    ctx.send(1986, body, 0, uuid);
+    ctx.log('GUILDMINE SIGNUP PLAYERS n=' + String(body.playersList.length));
+  },
+  // 1987 IdMsg{str:mapUuid} -> IdMsg{str:地图 id}：code 0 后客户端 HexGameManager.showDlg(str) 进战场。
+  // 本轮 Hex 战场（1988–1990 / 2012–2014 / 2019–2022 + 六边形地图数据）未实现，这里只做入口回显。
+  1987: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1987, -1, uuid);
+    const mapId = gmMonthActive() ? gmMonthMapId() : gmWeekMapId();
+    ctx.send(1987, { str: mapId }, 0, uuid);
+    ctx.log('GUILDMINE ENTER ' + p.name + ' map=' + mapId + ' req=' + String(d?.str ?? ''));
+  },
+  // 2015 GuildMineHofInfo{eventName, awardStatus, guildList}：赛季名人堂，无请求体；
+  // awardStatus 0 未达成 / 1 可领 / 2 已领（客户端据此决定按钮态）。
+  2015: (d, ctx, uuid) => {
+    const c = gmBuildCtx(ctx.player ?? null, world.allPlayers());
+    const season = String(d?.str ?? '') || gmSeasons(c.now)[0];
+    const body = gmHofPayload(c, season);
+    ctx.send(2015, body, 0, uuid);
+    ctx.log('GUILDMINE HOF ' + season + ' status=' + String(body.awardStatus));
+  },
+  // 2016 IdMsg{str:赛季} -> 无 resp 类型，只回 code；客户端收到 code 0 后自己重发 2015 刷新
+  2016: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2016, -1, uuid);
+    const season = String(d?.str ?? '') || gmSeasons()[0];
+    const r = gmClaimHof(p, season);
+    if (!r.ok) {
+      ackCode(ctx, 2016, -1, uuid);
+      ctx.log('GUILDMINE HOF REJECT ' + p.name + ' season=' + season + ' reason=' + r.reason);
+      return;
+    }
+    grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ackCode(ctx, 2016, 0, uuid);
+    ctx.log('GUILDMINE HOF CLAIM ' + p.name + ' season=' + season);
+  },
+  // 2017 IdsMsg{strs:赛季列表}：GuildManager 存 kuangSeasonList，getKuangSeasonList() 再 reverse
+  2017: (_d, ctx, uuid) => {
+    ctx.send(2017, gmSeasonListPayload(), 0, uuid);
+  },
+  // 2018 IdsListMsg{ids:[{strs}]}：与 1981.timeList 同长同序，第 i 项 = 第 i 个日期槽可选技能
+  2018: (_d, ctx, uuid) => {
+    ctx.send(2018, gmSkillsPayload(), 0, uuid);
   },
 
   // ---- 收尾：最后几条「客户端会发」的消息 ----

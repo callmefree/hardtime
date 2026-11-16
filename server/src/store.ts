@@ -135,6 +135,14 @@ export interface PlayerRecord {
     day?: string;
     xb?: { round?: number; count?: number; sum?: number; got?: Record<string, number> };
   };
+  /** 第 95 轮：公会矿场（GuildMine）存档——报名周期 / 取消次数 / 报名奖励周期 / 名人堂已领赛季（语义见 server/src/guildmine.ts 的 GmSave） */
+  guildMine?: {
+    week?: string;
+    cancelWeek?: string;
+    cancelNum?: number;
+    awardWeek?: string;
+    hof?: string[];
+  };
   /** 第 82 轮：副本内已领取宝箱（FubenConfig.boss 列的下标），S2C_343/727 据此置 state=2 */
   fubenBoxes?: number[];
   /** 第 82 轮：本次副本死亡次数（S2C_336 回给客户端做复活提示） */

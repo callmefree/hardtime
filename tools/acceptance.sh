@@ -45,6 +45,7 @@ run magicbox          node tools/check-magicbox.mjs
 run mt                node tools/check-mt.mjs
 run mt_favor          node tools/check-mt-favor.mjs
 run labourday         node tools/check-labourday.mjs
+run guild_mine        node tools/check-guildmine.mjs
 run auction_sync      node tools/check-auction-sync.mjs
 run bank              node tools/check-bank.mjs
 run chat_integrated   node tools/check-chat-integrated.mjs
@@ -77,6 +78,7 @@ run magicbox_unit     node tools/check-magicbox.mjs --unit
 run mt_unit           node tools/check-mt.mjs --unit
 run mt_favor_unit     node tools/check-mt-favor.mjs --unit
 run labourday_unit    node tools/check-labourday.mjs --unit
+run guild_mine_unit   node tools/check-guildmine.mjs --unit
 
 # 2) 双表对比（HOT + OLD 都要在）
 export HOT_PORT OLD_PORT
