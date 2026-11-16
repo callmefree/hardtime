@@ -111,6 +111,11 @@ import {
   mtUnlockRole, mtVerPayload, mtVitalityBuy, mtVitalityCost,
 } from './mt.ts';
 import {
+  labourEndMs, labourExchangeBuy, labourExchangePayload, labourFuId, labourGift3Claim, labourGift3Payload,
+  labourGiftBuy, labourGiftPayload, labourHydBuy, labourPassClaim, labourPassPayload, labourSign,
+  labourSignedPayload, labourXunBaoCost, labourXunBaoDraw, labourXunBaoPayload,
+} from './labourday.ts';
+import {
   mbActivate, mbAttrsPayload, mbCuiShengItem, mbCuiShengPayload, mbFangAnPayload, mbRename, mbSchemePayload,
   mbSetSlot, mbSetUse, mbSlotOf, mbUpgrade,
 } from './magicbox.ts';
@@ -3184,6 +3189,158 @@ const handlers: Record<number, Handler> = {
     ctx.log("MT FAVOR CLAIM " + p.name + " role=" + roleID + " tier=" + String(tier) + " items=" + String(r.items.length));
   },
 
+  // ---- 五一活动（LabourDay，server/src/labourday.ts）第 94 轮：916–927 / 1762 / 1763 十三号 ----
+  // 916 签到面板 QDInfo（LabourDaySignedData 14 天，无累计档 → leiJiAwards 恒空）
+  916: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 916, -1, uuid);
+    ctx.send(916, labourSignedPayload(p), 0, uuid);
+  },
+  // 917 领签到 IntStrMsg{strValue:id} -> IntStrs{id, strs}（客户端拿 strs 反查 LabourDaySignedData.item）
+  917: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 917, -1, uuid);
+    const id = String(d?.strValue ?? '');
+    const r = labourSign(p, id);
+    if (!r.ok) {
+      ctx.send(917, { id: 0, strs: [] }, -1, uuid);
+      ctx.log("LABOUR SIGN REJECT " + p.name + " id=" + id);
+      return;
+    }
+    grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(917, { id: 1, strs: r.strs }, 0, uuid);
+    ctx.push(916, labourSignedPayload(p));
+    ctx.log("LABOUR SIGN " + p.name + " id=" + id);
+  },
+  // 918 战令面板 FundInfo（status 0 未购 / 1 已购；count 是当前活跃度）
+  918: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 918, -1, uuid);
+    ctx.send(918, labourPassPayload(p), 0, uuid);
+  },
+  // 919 领战令 Int2Msg{it1:-1, it2:0 普通档 / 1 超级档} -> IntStrs（客户端不传档位 id，服务端自选第一个可领档）
+  919: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 919, -1, uuid);
+    const lane = Number(d?.it2 ?? 0) === 1 ? 1 : 0;
+    const r = labourPassClaim(p, lane);
+    if (!r.ok) {
+      ctx.send(919, { id: 0, strs: [] }, -1, uuid);
+      ctx.log("LABOUR PASS REJECT " + p.name + " lane=" + lane);
+      return;
+    }
+    grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(919, { id: r.id, strs: r.strs }, 0, uuid);
+    ctx.push(918, labourPassPayload(p));
+    ctx.log("LABOUR PASS " + p.name + " lane=" + lane + " id=" + r.id);
+  },
+  // 920 买活跃度 IntMsg{it:缺口点数} -> FundInfo（客户端 1 点 = 1 绑钻，p.gold 就是 10004）
+  920: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 920, -1, uuid);
+    const gap = Number(d?.it ?? 0);
+    const r = labourHydBuy(p, gap, p.gold ?? 0);
+    if (r.ok && r.cost > 0) p.gold = Math.max(0, (p.gold ?? 0) - r.cost);
+    if (r.ok) world.save();
+    ctx.send(920, labourPassPayload(p), r.ok ? 0 : -1, uuid);
+    if (r.ok) ctx.push(918, labourPassPayload(p));
+    ctx.log("LABOUR VIT " + p.name + " gap=" + gap + " ok=" + (r.ok ? 1 : 0) + " cost=" + r.cost);
+  },
+  // 921 礼包已购次数 IntMsg{it:0 LabourDayGiftData / 1 LabourDayHonorGiftData} -> IntStrMsgList
+  921: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 921, -1, uuid);
+    ctx.send(921, labourGiftPayload(p, Number(d?.it ?? 0) === 1 ? 1 : 0), 0, uuid);
+  },
+  // 922 买礼包 IntStrMsg{intValue:组, strValue:礼包 id} -> IntMsg{it:已购次数}（免费档 / 10004 绑钻档）
+  922: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 922, -1, uuid);
+    const type = Number(d?.intValue ?? 0) === 1 ? 1 : 0;
+    const id = String(d?.strValue ?? '');
+    const r = labourGiftBuy(p, type, id, p.gold ?? 0);
+    if (!r.ok) {
+      ctx.send(922, { it: r.it }, -1, uuid);
+      ctx.log("LABOUR GIFT REJECT " + p.name + " type=" + type + " id=" + id);
+      return;
+    }
+    if (r.price > 0) p.gold = Math.max(0, (p.gold ?? 0) - r.price);
+    grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(922, { it: r.it }, 0, uuid);
+    ctx.push(921, labourGiftPayload(p, type));
+    ctx.log("LABOUR GIFT " + p.name + " type=" + type + " id=" + id + " price=" + r.price);
+  },
+  // 923 兑换面板 NewYearInfo（ydAllcount = 背包福字实时数量，LabourDayBuyView 用它算最大可买数）
+  923: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 923, -1, uuid);
+    ctx.send(923, labourExchangePayload(p, countItem(p, labourFuId())), 0, uuid);
+  },
+  // 924 兑换 IntStrMsg{intValue:数量, strValue:兑换 id}；HOT 表没有 resp 类型 → 只回空 ack
+  924: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 924, -1, uuid);
+    const fu = labourFuId();
+    const has = countItem(p, fu);
+    const id = String(d?.strValue ?? '');
+    const r = labourExchangeBuy(p, id, Number(d?.intValue ?? 0), has);
+    if (!r.ok) {
+      ackCode(ctx, 924, -1, uuid);
+      ctx.log("LABOUR EX REJECT " + p.name + " id=" + id + " fu=" + has);
+      return;
+    }
+    if (r.cost > 0) consumeItems(p, [{ tempId: fu, count: r.cost }]);
+    grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ackCode(ctx, 924, 0, uuid);
+    ctx.push(923, labourExchangePayload(p, countItem(p, fu)));
+    ctx.log("LABOUR EX " + p.name + " id=" + id + " cost=" + r.cost);
+  },
+  // 926 寻宝面板 TanBaoInfo（tanBaoJiangChi 覆盖当前轮 treasureType 的每一行奖池）
+  926: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 926, -1, uuid);
+    ctx.send(926, labourXunBaoPayload(p), 0, uuid);
+  },
+  // 927 寻宝 IntMsg{it:1 单抽 / 10 十连} -> TanBaoInfo（items 回本次奖励，客户端 showRewadr 直接弹）
+  927: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 927, -1, uuid);
+    const times = Number(d?.it ?? 0) >= 10 ? 10 : 1;
+    const cost = labourXunBaoCost(times >= 10);
+    const need = cost.reduce((a, [, n]) => a + n, 0);
+    const has = cost.length ? countItem(p, cost[0][0]) : 0;
+    const r = labourXunBaoDraw(p, times, has);
+    if (!r.ok || has < need) {
+      ctx.send(927, labourXunBaoPayload(p), -1, uuid);
+      ctx.log("LABOUR XB REJECT " + p.name + " times=" + times + " has=" + has + " need=" + need);
+      return;
+    }
+    for (const [tid, n] of r.need) consumeItems(p, [{ tempId: tid, count: n }]);
+    grantSignItems(ctx, p, { items: r.items.map((i) => [i.tempId, i.count] as [string, number]) });
+    world.save();
+    ctx.send(927, r.payload, 0, uuid);
+    ctx.push(926, r.payload);
+    ctx.log("LABOUR XB " + p.name + " times=" + times + " items=" + r.items.length);
+  },
+  // 1762 循环礼包领取 IntStrMsg{intValue:0/1, strValue:LabourDayGift3Data.id} -> IntStrMsg（累计充值条件，本地恒不达成）
+  1762: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1762, -1, uuid);
+    const id = String(d?.strValue ?? '');
+    const r = labourGift3Claim(p, id);
+    ctx.send(1762, { intValue: 0, strValue: '' }, r.ok ? 0 : -1, uuid);
+    ctx.log("LABOUR GIFT3 REJECT " + p.name + " id=" + id + " ok=" + (r.ok ? 1 : 0));
+  },
+  // 1763 循环礼包列表 RobotAccepttask（LabourDayGift3Data，status 恒 1 = 未达成）
+  1763: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1763, -1, uuid);
+    ctx.send(1763, labourGift3Payload(), 0, uuid);
+  },
   // ---- 魔盒（MagicBox，server/src/magicbox.ts）第 91 轮：1293–1302 九号 ----
   // 1293 淬升列表 -> MoHeCuiShengInfo{list:[CuiShengItemInfo]}（客户端进界面就发，无请求体）
   1293: (_d, ctx, uuid) => {

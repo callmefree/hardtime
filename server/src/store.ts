@@ -125,6 +125,16 @@ export interface PlayerRecord {
     /** 第 93 轮：机缘好感度（roleID -> 状态 / 好感度 / 已领档位 id） */
     favor?: Record<string, { state?: number; hgd?: number; got?: number[] }>;
   };
+  /** 第 94 轮：五一活动（LabourDay）存档——签到/战令/礼包/兑换/寻宝（语义见 server/src/labourday.ts 顶部的 LabourState） */
+  labour?: {
+    sign?: string[];
+    pass?: { bought?: boolean; hyd?: number; free?: string[]; super?: string[] };
+    gift1?: Record<string, number>;
+    gift2?: Record<string, number>;
+    ex?: Record<string, number>;
+    day?: string;
+    xb?: { round?: number; count?: number; sum?: number; got?: Record<string, number> };
+  };
   /** 第 82 轮：副本内已领取宝箱（FubenConfig.boss 列的下标），S2C_343/727 据此置 state=2 */
   fubenBoxes?: number[];
   /** 第 82 轮：本次副本死亡次数（S2C_336 回给客户端做复活提示） */
