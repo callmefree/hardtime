@@ -91,6 +91,7 @@ import {
   gmSignupPlayersPayload, gmSkillsPayload, gmWeekMapId,
 } from './guildmine.ts';
 import { gmBattleLogPayload, gmEndPayload } from './guildminehex.ts';
+import { acRankPayload, acStatusPayload, acBattleStartPayload, acResultPayload, acQuickChallenge, acLogPayload, acReplayPayload, acClaimReward, acParseRewards } from './arenacross.ts';
 import {
   shengHenInfo,
   shengHenLevelOf,
@@ -5993,13 +5994,95 @@ const handlers: Record<number, Handler> = {
     ];
     const ok = asSignUp(p.id, 1, entries);
     ackCode(ctx, 963, ok ? 0 : -1, uuid);
-    if (ok) for (const c of ctxsOfPlayer(p.id)) c.push(962, arenaRankBody(c, liveCtxs, isHot()), 0, 0);
+    if (ok) for (const c of ctxsOfPlayer(p.id)) {
+      c.push(962, arenaRankBody(c, liveCtxs, isHot()), 0, 0);
+      // 报名态变化必须立刻同步 970：跨服面板的 button_challenge 依赖 isBaoMing/baomingCount，
+      // 停在旧值会让玩家反复被弹回报名面板或报「未满 3 人」。
+      c.send(970, acStatusPayload(p.id, isHot()), 0, 0);
+    }
     ctx.log("ARENASIGNUP 963 " + p.name + " ids=" + entries.map((e) => e.id).join(',') + " ok=" + ok);
   },
   // 962 ArenaRankInfo：跨服榜单刷新（ArenaSignUpDlg.onRefreshView 监听 632/962 同一回调）；
   // 该号只有响应类型（bodyless），直接回一份与 632 同构的榜单即可。
   962: (_d, ctx, uuid) => {
     ctx.send(962, arenaRankBody(ctx, liveCtxs, isHot()), 0, uuid);
+  },
+  // ---- 第 127 轮：跨服三人竞技场 ArenaCrossServerView 族 961 / 964 / 965 / 966 / 968 / 969 / 972 + 推送 970 ----
+  // 框架在 server/src/arenacross.ts；客户端逐条契约见该文件头注释。
+  // 961 无包体：跨服榜首刷（>=3 行、每行 3 人），同时补推 970（报名/次数/奖励态）。
+  961: (_d, ctx, uuid) => {
+    const body = acRankPayload(ctx, liveCtxs);
+    ctx.send(961, body, 0, uuid);
+    const p = ctx.player;
+    if (p) for (const c of ctxsOfPlayer(p.id)) c.send(970, acStatusPayload(p.id, isHot()), 0, 0);
+    ctx.log("ACROSS 961 " + String(p?.name ?? "?") + " myRank=" + String(body.myRank) + " rows=" + String((body.crossArenaRankPlayer as unknown[]).length));
+  },
+  // 964 Int2Msg{it1:0 初始化 / 1 刷新}：同一份榜单，刷新只换对手列表。
+  964: (d, ctx, uuid) => {
+    const body = acRankPayload(ctx, liveCtxs);
+    ctx.send(964, body, 0, uuid);
+    ctx.log("ACROSS 964 " + String(ctx.player?.name ?? "?") + " it1=" + String(d?.it1 ?? 0) + " zhanliSum=" + String(body.zhanliSum));
+  },
+  // 965 Str3Msg{accountId, serverId, ascriptSerId} -> CrossArenaRankInfo（语义=开战双方）：
+  // group 1 我方 / group 2 对手，各恰 3 人；同时结算并补推 968（967 CombatLogList 未实现，
+  // BattleView 见 CombatList 为空会立刻关界面、onFinish 永不触发，不补 968 玩家拿不到结算）。
+  965: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const target = String(d?.strValue1 ?? "");
+    const out = acBattleStartPayload(ctx, target, liveCtxs);
+    ctx.send(965, out.body, 0, uuid);
+    if (p) {
+      for (const c of ctxsOfPlayer(p.id)) {
+        c.send(968, acResultPayload(p.id, out.log.id) ?? out.log, 0, 0);
+        c.send(970, acStatusPayload(p.id, isHot()), 0, 0);
+      }
+    }
+    ctx.log("ACROSS 965 " + String(p?.name ?? "?") + " target=" + target + " log=" + out.log.id + " res=" + String(out.log.res) + " score=" + String(out.log.score));
+  },
+  // 966 无包体 -> CrossChallengeLog：最近 5 场倒序，每行 playerInfo/playerInfotarget 各 3 人。
+  966: (_d, ctx, uuid) => {
+    ctx.send(966, acLogPayload(String(ctx.player?.id ?? "")), 0, uuid);
+    ctx.log("ACROSS 966 " + String(ctx.player?.name ?? "?"));
+  },
+  // 968 IdMsg{str}：str 非空且命中已存结算 -> 幂等回放该场；str 空（快速挑战）/未命中 -> 重新结算一场。
+  968: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const id = String(d?.str ?? "");
+    const stored = p && id ? acResultPayload(p.id, id) : null;
+    const body = stored ?? acQuickChallenge(ctx, liveCtxs);
+    ctx.send(968, body, 0, uuid);
+    if (p) for (const c of ctxsOfPlayer(p.id)) {
+      c.send(970, acStatusPayload(p.id, isHot()), 0, 0);
+      c.push(961, acRankPayload(c, liveCtxs), 0, 0);
+    }
+    ctx.log("ACROSS 968 " + String(p?.name ?? "?") + " id=" + id + (stored ? " replay" : " quick") + " score=" + String(body.score));
+  },
+  // 969 IntMsg{it:count} 领取胜场里程碑奖励（回调式、无 resp 类型 -> 只回 code）。
+  969: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) { ackCode(ctx, 969, -1, uuid); return; }
+    const count = Number(d?.it ?? 0);
+    const r = acClaimReward(p.id, count);
+    ackCode(ctx, 969, r.ok ? 0 : -1, uuid);
+    if (r.ok) {
+      for (const e of acParseRewards(r.rewards)) {
+        // 货币按既有口径：10002=money、10003/10004=gold；I 前缀走背包。
+        // 11001 / 11004 这类数字 id 的货币道具没有建模（全库无对应入包通道），只在日志里留痕。
+        if (e.id.startsWith("I")) addItemToBag(ctx, e.id, e.count);
+        else if (e.id === "10002") { p.money += e.count; pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }], uuid); }
+        else if (e.id === "10003" || e.id === "10004") { p.gold += e.count; pushAttrs(ctx, p.id, [{ key: 10004, value: String(p.gold) }], uuid); }
+      }
+      world.save();
+      for (const c of ctxsOfPlayer(p.id)) c.send(970, acStatusPayload(p.id, isHot()), 0, 0);
+    }
+    ctx.log("ACROSS 969 " + p.name + " count=" + count + " ok=" + r.ok + " rewards=" + r.rewards);
+  },
+  // 972 IdMsg{str:logId} -> IdMsg{str:回放 id}：必须非空（空串会清掉客户端 huifangId，与 968{str:""} 撞车）。
+  // 诚实边界：回放重演依赖 967 CombatLogList（未实现），本轮只回传 id。
+  972: (d, ctx, uuid) => {
+    const id = String(d?.str ?? "");
+    ctx.send(972, acReplayPayload(id), 0, uuid);
+    ctx.log("ACROSS 972 " + String(ctx.player?.name ?? "?") + " huifang=" + id);
   },
   // 634 ArenaRankInfo：ArenaFightDlg 刷新对手 / ArenaBattleView 战后刷新。
   634: (_d, ctx, uuid) => {
@@ -8066,6 +8149,11 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
       const cs = csInfo(p);
       ctx.send(563, { it1: cs.it1, it2: cs.it2 });
     }
+    // 跨服三人竞技场（第 127 轮）：登录补 961 榜 + 970 报名/次数/奖励态。
+    // ArenaCrossServerManager.isBaoMing 初值是 -1，ArenaCrossServerView 的 challenge 按钮据此判定
+    // 「未报名」，不推 970 会让已报名玩家永远被弹回报名面板。
+    ctx.send(961, acRankPayload(ctx, liveCtxs), 0, 0);
+    ctx.send(970, acStatusPayload(p.id, isHot()), 0, 0);
     // 真实服在角色登录后立刻下发扩展数据；客户端收到 S2C_3 后马上发 8 次 C2S_8，
     // 若 S2C_4 排在背包之后，背包初始化路径会因外观/技能数据缺失而崩溃。
     // 运行时属性只能靠 S2C_11 写进客户端的 playerData.netData：

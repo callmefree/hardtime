@@ -887,6 +887,17 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 127 轮：跨服三人竞技场 ArenaCrossServerView 族（961 / 964 / 965 / 966 / 968 / 969 / 972 + 推送 970，goal_round 11/30）
+
+- 覆盖进展：C2S 605→612/1007（60.1%→60.8%），S2C 407→414/846（48.1%→48.9%），handler 643→650，下发点 533→540；`tools/check-coverage-hot.mjs` 基线抬到 612/414，`docs/proto-coverage-hot.md` 已重生成。
+- 新增 `server/src/arenacross.ts`（约 450 行）：`acConst` 读 `arenaConstData.txt`（`tiaoZhanMax`=5、`TzrefreshTime`=120、`crossTiaoZhanBuy`=1,20）、`acMilestones` 读 `arenaChallengeData.txt`（胜场里程碑 5/12/22/34）、`acTeamOf` 复用 `rooms.partnerCatalog()` 与报名表 `arenasignup.asStateOf`（自己＋选中的佣兵＋替补补齐，永远恰好 3 人）、`acScoreOf` 复用 `arenarank.fitScore`（1000+lv*20，胜 +10 / 负 -5，下限 600）。
+- 七个 handler（`server/src/index.ts`）：`961` 无包体跨服榜（C2S 侧回 `CrossArenaRankInfo`，同时给同角色所有连接补推 `970`）、`964` `Int2Msg{it1}` 初始化/刷新同一份榜、`965` `Str3Msg{accountId,serverId,ascriptSerId}` 开战（回 `CrossArenaRankInfo` 但语义是双方阵容：`group` 1 我方 / 2 对手，各恰 3 人，并立即结算补推 `968`）、`966` 无包体战报列表、`968` `IdMsg{str}`（非空且命中已存结算＝幂等回放，空串＝快速挑战重新结算）、`969` `IntMsg{it:count}` 领胜场里程碑奖励（回调式，只回 code）、`972` `IdMsg{str}` 回放（必须回非空 str）。
+- 客户端契约（逐条对齐 `client-hot/ArenaCrossServerView.ts`／`ArenaThreeFightDlg.ts`／`ArenaThreeBattleView.ts`／`ArenaThreeResultDlg.ts`／`ArenaThreeRiZhiDlg.ts`／`ArenaCrossServerManager.ts`）：`initializePage` 直接取 `crossRankListData[0..2]`，榜单必须 ≥3 行且每行 `arenaPlayerInfo` 恰 3 人（`_initInfo` 用 `reduce` 求战力后 `forEach` 填 3 个坑位）；`968` 的 `playerInfo`/`playerInfotarget` 无守卫，必须各 3 行；`972` 回空串会清掉 `huifangId` 并与 `968{str:""}` 快速挑战撞车，故做非空兜底；`970` 的 `isBaoMing` 初值 -1 会让挑战按钮永远弹报名面板，所以 961/965/968/969 之后都补推 970，`leftTime` 用毫秒时间戳（客户端 `Number(t.leftTime)` 直接做倒计时）。
+- 登录同步：`enterRole` 在 `S2C_3` 之后补推 `961` 与 `970`，保证首帧界面就有榜单与报名/奖励态，不依赖客户端主动请求。
+- 诚实边界：`967 CombatLogList` 未实现，`ArenaThreeBattleView.playBattle` 见 CombatList 为空会立刻关界面、`onFinish` 永不触发，因此 `965` 必须自己补推 `968`，本轮按此边界实现（不伪造战斗日志）；`972` 只回传回放 id，重演仍依赖 967；官方跨服赛季积分/分组表未建模，积分由 `fitScore` 与胜负增量派生，排名只在服务端派生榜内自洽，不宣称与官方数值一致。
+- 验证：`tools/check-arenacross.mjs` unit 44/44（表规模、里程碑、报名态派生、小队 3 人、榜单排序与真人优先、961/970 载荷、结算镜像、965 双 group、战报占位、972 兜底、领奖达标/重复/状态、奖励串容错）；隔离服 9106 HOT e2e 31/31 连跑两次（登录 961/970 推送、961/964 榜单、963 报名、969 未达标拒绝、965 双方阵容＋补推 968、968 幂等回放与快速挑战、966 战报 3v3、972 回放），服务端日志只有 ACROSS 轨迹，无 error/warn。
+- 门禁：`node --check` / `--experimental-strip-types --check` 全绿；回归 40/0（默认表 9100）；验收 77/77 ACCEPTANCE_ALL_GREEN（9100 热更表 + 19100 旧表）；`check-proto-compat-full` VERDICT=PROTO_COMPAT_FULL_OK。
+
 ## 第 126 轮：沉山·衬衣 ChenShan 族（561 / 562 / 565 / 564 + S2C_563 同步，goal_round 21/30）
 
 - 覆盖进展：C2S 601→605/1007（60.1%），S2C 404→407/846（48.1%），handler 639→643，下发点 528→533；`tools/check-coverage-hot.mjs` 基线抬到 605/407，`docs/proto-coverage-hot.md` 已重生成。

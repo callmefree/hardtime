@@ -85,7 +85,9 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // （只在 SpriteSplash 的回调里出现），因此 c2sHandled 598→601、s2cSent 402→404。
 // 第 126 轮：沉山·衬衣 ChenShan 五号（561/562/563/564/565 加登录补推 563）→ c2sHandled 601→605；
 // s2cSent 404→407：只计 561/562/563（564/565 是 sendMsgCallBack 的回调式响应，客户端没有 netFun/addEvent 消费者，扫描不计）。
-const BASELINE = { c2sHandled: 605, s2cSent: 407 };
+// 第 127 轮：跨服三人竞技场 ArenaCrossServerView 族 961/964/965/966/968/969/972 七个 handler → c2sHandled 605→612；
+// s2cSent 407→414：961/964/965/966/968/972 的回包与推送（970 早已在 640 族计入；969 是回调式领奖无 resp 类型，不计）。
+const BASELINE = { c2sHandled: 612, s2cSent: 414 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
