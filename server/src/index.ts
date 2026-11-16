@@ -73,6 +73,7 @@ import { actIntPayload, actPayload } from './activities.ts';
 import { hgGiftPayload, hgInvitePayload, hgNewYearPayload, hgStartType, hgStatePayload } from './returnactivity.ts';
 import { teamFbFundPayload, teamFbGiftPayload, teamFbSignPayload, teamFbTaskPayload } from './teamfbactivity.ts';
 import { alipayActivitiesPayload, alipayPcRewardPayload, dxActivitiesPayload, wxActivitiesPayload } from './platformactivities.ts';
+import { prizeIdPayload, zhuanPanPayload, zhuanPanResetPayload } from './springprize.ts';
 import { dreamPanelPayload, qsHuanHuaPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } from './mainmanager.ts';
 import { corraActivatePayload, corraCarryPayload, corraListPayload, daTingRolePayload } from './qqhall.ts';
 import { xunBaoPayload } from './aprilfools.ts';
@@ -2451,6 +2452,13 @@ const handlers: Record<number, Handler> = {
   912: (_d, ctx, uuid) => ctx.send(912, xunBaoPayload(), 0, uuid),
   913: (_d, ctx, uuid) => ctx.send(913, xunBaoPayload(), 0, uuid),
   914: (_d, ctx, uuid) => ctx.send(914, xunBaoPayload(), 0, uuid),
+  // ---- 第 113 轮：春节转盘 SpringPrizeDrawDlg 族 738/740/741/742（只读，见 server/src/springprize.ts）----
+  // 738/741 是 bodyless；742 回调读 IdMsg.str；740 换大奖无回调。740/742 的 resp 仅在
+  // MessageProto 枚举出现、client-hot 无 S2C_740/S2C_742 业务引用，不计入「已下发」口径。
+  738: (_d, ctx, uuid) => ctx.send(738, zhuanPanPayload(), 0, uuid),
+  740: (d, ctx, uuid) => ctx.send(740, prizeIdPayload(d), 0, uuid),
+  741: (_d, ctx, uuid) => ctx.send(741, zhuanPanResetPayload(), 0, uuid),
+  742: (d, ctx, uuid) => ctx.send(742, prizeIdPayload(d), 0, uuid),
   // ---- 半周年活动（HalfYear，server/src/halfyear.ts）第 101 轮：1311–1330 二十号 ----
   // 三套换皮活动里只有半周年带真实领取：签到/累计签到/战令/礼包/兑换/翻牌全部落 p.halfyear。
   // 1319/1325/1326/1328/1329 是结构桩（客户端没有 1319/1325/1326 的调用点，1328 只借它刷新 1313）。

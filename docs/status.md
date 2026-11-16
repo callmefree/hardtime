@@ -976,6 +976,21 @@ S2C 未下发（198 / 303）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 113 轮：春节转盘 SpringPrizeDrawDlg 族（738 / 740 / 741 / 742，goal_round 8/30）
+
+- **背景**：第 112 轮愚人节寻宝收口后继续消费 HOT 缺口。本轮选春节转盘 SpringPrizeDrawDlg 族：4 个号同属 client-hot/SpringPrizeDrawDlg.ts 单点，配置表齐全（SpringZhuanPanData / SpringZhuanPanPrizeData / activityOpenTimeData），全部只读占位、无存档，难度 LOW-MED；738/741 为无体查询、740/742 为动作帧，宝石头饰、魔盒转化与真机双开仍在 HANDOVER §6 阻塞，不碰。
+- **缺口**：SpringPrizeDrawDlg.refresh 发无体 C2S_738 并注册 S2C_738→onShowZhuanPan（读 curLun/bigRewardId/prize.list 渲染 35 格盘面）、S2C_741→onResetZhuanPan（清本地态后重发 738）；点击格子发 C2S_742{it:pos}（sendMsgCallBack 回调读 IdMsg.str 作奖励 id），换大奖发 C2S_740{str:大奖id}（无回调）。server/src 无对应 handler，GENERIC_RESP 空 payload 会让 onSetPrizeInfo 的 for(const e of t) 在 undefined 上抛 TypeError。
+- **交付**：新增 server/src/springprize.ts（readTable 带缓存；prizeRows 取 SpringZhuanPanData.verNum=0 的 pos 集合、strValue 留空；导出 zhuanPanPayload→ZhuanPanInfo、prizeIdPayload→IdMsg{str:""}、zhuanPanResetPayload→IntMsg{it:0}；hdEndTime 从 activityOpenTimeData.chunjie_huodong 取秒级字符串）；server/src/index.ts 注册 4 个 handler（738/741 bodyless 用 _d，740/742 用 d）；BASELINE 抬到 562/367；新增 tools/check-springprize.mjs（--unit 12 项 + 9106 隔离服 e2e 9 项）；重生成 docs/proto-coverage-hot.md。
+- **验证（全绿）**：node --check（strip-types）OK；unit 12/12；隔离服 PORT=9106 e2e 9/9 ×2（幂等）；coverage COVERAGE_GATE_GREEN deadSends 0；proto-compat blocked_signals=0；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
+- **决定性数字**：handler 595→599、字面量下发 483→487；C2S 558→562（55.4%→55.8%，缺口 449→445）；S2C 365→367（43.1%→43.4%，缺口 481→479）。仅 738/741 计入 S2C +2（addEvent 消费）；740/742 的 resp 只在 MessageProto 枚举出现、client-hot 无业务 S2C_ 引用，不计入已下发（同第 107 轮 1344、第 108 轮 2145）。
+- **客户端语义定案**：① 738 的 prize.list 必须 >=1 行（onSetPrizeInfo 直接 for(const e of t) 建 Map，defaults:false 空数组解码 undefined 会崩），用 verNum=0 盘面 pos 生成、strValue 全空使 isAllDraw=every(awardId!="") 恒 false；② bigRewardId="" 有 if 守卫走加奖项态，不拿空 id 查 SpringZhuanPanPrizeData；③ 742 必须回带 str 字段的 IdMsg（回调 code==0 读 t.str），回空串时 getData("") 返回 null 有 t&&i.init 守卫；④ 741 回 IntMsg{it:0}，onResetZhuanPan 忽略 it 只重置 UI；⑤ 738/741 bodyless，740/742 动作帧占位不存档。
+- **踩坑与修掉的真 bug**：① prize.list 若回空数组，protobufjs defaults:false 下 onSetPrizeInfo 的 for(const e of t) 在 undefined 上抛 TypeError，故用配置盘面生成 >=1 行；② bigRewardId 若乱给非空 id，onShowZhuanPan 会查 SpringZhuanPanPrizeData 后直接取 award[0] 渲染，配置缺失时崩，故留空串；③ 742/740 若只回空 code 帧，sendMsgCallBack 回调读 t.str 得到 undefined，onShowPrize 里 prizeCfg.every((t)=>""!=t.awardId) 逻辑异常，故必须回 IdMsg.str；④ 覆盖率口径：740/742 的 S2C 引用仅存于 MessageProto.ts（被 scanner 排除），BASELINE 只抬 +2 而非 +4，避免 S2C_RATCHET 失败。
+- **诚实边界**：4 个号只回只读占位（空盘面、未选大奖、轮次 1、抽奖回空奖励 id），没有真实抽奖权重/票据消耗/存档逻辑；740 换大奖、742 抽奖不改变玩家状态；activityOpenTimeData.chunjie_huodong.endtime 为绝对秒，客户端 getSvrTimeSecond() 比较，无秒/毫秒陷阱；真机双开验收（HANDOVER §6 阻塞 3）未做。
+- **复现**：`node tools/check-springprize.mjs --unit`（12/12）→ 隔离服 PORT=9106 e2e（9/9 ×2）→ `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）→ 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
+
+
+
+
 ## 第 112 轮：愚人节寻宝 AprilFoolsXunBaoView 族（909 / 910 / 912 / 913 / 914，goal_round 7/30）
 
 - **背景**：第 111 轮 QQ 大厅·坐骑族收口后继续消费 HOT 缺口。本轮选愚人节寻宝 AprilFoolsXunBaoView 族：5 个号共用 XunBaoInfo 回包，结构与服务端既有先例 1851 actXunBaoPayload 同构，配置表齐全（AprilFoolsXunBaoData / AprilFoolsConstData / AprilFoolsBoxAwardData / activityOpenTimeData），纯只读占位、无存档，可行性 LOW（难度低）；宝石头饰、魔盒转化与真机双开仍在 HANDOVER §6 阻塞，不碰。

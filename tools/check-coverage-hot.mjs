@@ -55,7 +55,12 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 五号均由 client-hot/NetClient.ts / HuanjingManager.ts / RedPointManager.ts 真实消费 S2C，
 // 故 C2S +5、S2C +5。
 // c2sHandled 544→549、s2cSent 351→356。
-const BASELINE = { c2sHandled: 558, s2cSent: 365 };
+// 第 113 轮：春节转盘 SpringPrizeDrawDlg 族 738/740/741/742 四个只读 handler。
+// S2C 侧 +2（738 ZhuanPanInfo / 741 IntMsg 由 SpringPrizeDrawDlg.ts addEvent 消费）；
+// 740/742 的 resp 只在 MessageProto 枚举出现，client-hot 无业务 S2C_ 引用，不计入「已下发」，
+// 与第 107 轮 1344、第 108 轮 2145 同理。
+// c2sHandled 558→562、s2cSent 365→367。
+const BASELINE = { c2sHandled: 562, s2cSent: 367 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
