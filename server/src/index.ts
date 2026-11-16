@@ -77,6 +77,7 @@ import { prizeIdPayload, zhuanPanPayload, zhuanPanResetPayload } from './springp
 import { dreamPanelPayload, qsHuanHuaPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } from './mainmanager.ts';
 import { corraActivatePayload, corraCarryPayload, corraListPayload, daTingRolePayload } from './qqhall.ts';
 import { xunBaoPayload } from './aprilfools.ts';
+import { xunBaoPayload as elevenXunBaoPayload } from './elevenxunbao.ts';
 import {
   gmBuildCtx, gmCancelSign, gmClaimHof, gmHofPayload, gmInfoPayload, gmMonthActive, gmMonthMapId,
   gmPlayerRankPayload, gmRankPayload, gmSchedulePayload, gmSeasons, gmSeasonListPayload, gmSign,
@@ -2459,6 +2460,14 @@ const handlers: Record<number, Handler> = {
   740: (d, ctx, uuid) => ctx.send(740, prizeIdPayload(d), 0, uuid),
   741: (_d, ctx, uuid) => ctx.send(741, zhuanPanResetPayload(), 0, uuid),
   742: (d, ctx, uuid) => ctx.send(742, prizeIdPayload(d), 0, uuid),
+  // ---- 第 114 轮：国庆寻宝 ElevenXunBaoView 族 1441/1442/1443/1444/1445（只读，见 server/src/elevenxunbao.ts）----
+  // 1441/1445 bodyless；1442/1443/1444 带请求体但回包 XunBaoInfo 有标量字段，
+  // 统一 ctx.send(id,payload,0,uuid)，不用 ackCode（ackCode 会丢回包体）。
+  1441: (_d, ctx, uuid) => ctx.send(1441, elevenXunBaoPayload(), 0, uuid),
+  1442: (_d, ctx, uuid) => ctx.send(1442, elevenXunBaoPayload(), 0, uuid),
+  1443: (_d, ctx, uuid) => ctx.send(1443, elevenXunBaoPayload(), 0, uuid),
+  1444: (_d, ctx, uuid) => ctx.send(1444, elevenXunBaoPayload(), 0, uuid),
+  1445: (_d, ctx, uuid) => ctx.send(1445, elevenXunBaoPayload(), 0, uuid),
   // ---- 半周年活动（HalfYear，server/src/halfyear.ts）第 101 轮：1311–1330 二十号 ----
   // 三套换皮活动里只有半周年带真实领取：签到/累计签到/战令/礼包/兑换/翻牌全部落 p.halfyear。
   // 1319/1325/1326/1328/1329 是结构桩（客户端没有 1319/1325/1326 的调用点，1328 只借它刷新 1313）。

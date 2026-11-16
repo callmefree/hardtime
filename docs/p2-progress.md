@@ -887,6 +887,22 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 114 轮：国庆寻宝 ElevenXunBaoView 族（1441 / 1442 / 1443 / 1444 / 1445，goal_round 9/30）
+
+- **背景**：第 113 轮春节转盘收口后继续消费 HOT 缺口。本轮选国庆寻宝 ElevenXunBaoView 族：5 个号共用 XunBaoInfo 回包，与第 112 轮 AprilFools 寻宝 909/910/912/913/914 完全同构，配置表齐全（ElevenConstData / ElevenZhuanPanData / ElevenZhuanPanPrizeData / activityOpenTimeData），纯只读占位、无存档，可行性 HIGH；宝石头饰、魔盒转化与真机双开仍在 HANDOVER §6 阻塞，不碰。
+- **缺口**：client-hot/ElevenXunBaoView.ts 的 initEvent 监听 S2C_1441/1442/1443/1445→updateView/onShowDrawBaoView，ElevenDrawAwardView.ts 另消费 S2C_1444；updateView 读 xunBaoSumCount/leijiReward/xunBaoState，onShowAward 用 leijiReward.slice(0,5).every(x=>2==x.intValue) 判满档、renderItem 用 find(x=>x.strValue==cfg.id) 匹配配置档；九宫格 filter/find/setData。server/src 无对应 handler，GENERIC_RESP 空 payload 会让 .slice/.filter 在 undefined 上抛 TypeError。HOT msgmap：1441/1445 无请求→XunBaoInfo；1442 IdMsg{str}→XunBaoInfo；1443 Int2Msg{it1,it2}→XunBaoInfo；1444 IntMsg{it}→XunBaoInfo。
+- **交付**：新增 server/src/elevenxunbao.ts（readTable 带缓存，ElevenZhuanPanData.id 生成 leijiReward 档位、ElevenConstData.geZiCountMax=9 生成 xunBaoNineGridInfo，导出 xunBaoPayload 返回统一 XunBaoInfo：xunBaoSumCount=0/state=0/freeCount=3，leijiReward>=5 行且 intValue!=2，xunBaoNineGridInfo=9 行，items=[] 停在抽卡面板）；server/src/index.ts 注册 5 个 handler（全 ctx.send(id,payload,0,uuid)，1441/1445 bodyless 用 _d）；BASELINE 抬到 567/372；新增 tools/check-elevenxunbao.mjs（--unit 10 项 + 9106 隔离服 e2e 25 项）；重生成 docs/proto-coverage-hot.md。
+- **验证（全绿）**：node --check（strip-types）OK；unit 10/10；隔离服 PORT=9106 e2e 25/25 ×2（幂等）；coverage COVERAGE_GATE_GREEN deadSends 0；proto-compat blocked_signals=0；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
+- **决定性数字**：handler 599→604、字面量下发 487→492；C2S 562→567（55.8%→56.3%，缺口 445→440）；S2C 367→372（43.4%→44.0%，缺口 479→474）。五号 C2S/S2C 均 +5（client-hot 里既有 C2S 调用也有 S2C_ addEvent 消费引用，非 callback-only）。
+- **客户端语义定案**：① 五号共用 XunBaoInfo：xunBaoSumCount=0、xunBaoState=0、freeCount=3、baoXiangCount/Quality/xunBaoDouble/starLv/starNum=0；② leijiReward 用 ElevenZhuanPanData.id（12 档）生成，恒 >=5 行且每行 intValue=0（!=2），既让 renderItem 的 find(strValue==cfg.id) 命中档位，又不让 onShowAward 的 every(intValue==2) 误判满档；③ xunBaoNineGridInfo 按 geZiCountMax=9 生成 9 行（intValue=0..8，strValue 空），ElevenDrawAwardView.refresh 的 filter/find/setData 有数据可渲染；④ items 留空数组：客户端 items&&items.length>0 才弹 ShowRewardView，空数组让流程停在抽卡面板；⑤ 1441/1445 是 bodyless（msgmap 无 req），handler 收 _d 不臆造字段；1442/1443/1444 带请求体但回包有标量字段，统一 ctx.send(code 0) 不用 ackCode。
+- **踩坑与修掉的真 bug**：① leijiReward/xunBaoNineGridInfo 若回空数组，protobufjs defaults:false 解码为 undefined，客户端 .slice/.filter/.find 直接抛 TypeError，故分别回 >=5 行与 9 行；② 探针 items 断言最初写死 Array.isArray(d?.items)&&length===0，但 defaults:false 下空 repeated 解码为 undefined（正是客户端守卫的场景），改为 (d?.items??[]).length===0 后 25/25 全绿——后端回包本就正确，是探针断言错；③ leijiReward[].intValue 若误置 2，onShowAward 的 every(intValue==2) 判满档，进度条用 xunBaoSumCount=0 算负值越界，故统一 0；④ ElevenXunBaoData.txt 缺失但不需，累计箱档位直接取 ElevenZhuanPanData.id，与 AprilFools 轮用 verNum=0 过滤不同（该表无 verNum 列）。
+- **诚实边界**：5 个号只回只读占位状态（寻宝次数 0、未抽取、九宫格空盘、累计箱未领），没有真实抽奖/购买/领取/存档逻辑；1442/1443/1444 的领取/抽取/格子请求只回占位盘，不改变状态；activityOpenTimeData.guoqing_huodong.endtime 为绝对秒，客户端 getSvrTimeSecond()（秒）比较，XunBaoInfo 无 hdEndTime 字段，无秒/毫秒坑；真机双开验收（HANDOVER §6 阻塞 3）未做。
+- **复现**：`node tools/check-elevenxunbao.mjs --unit`（10/10）→ 隔离服 PORT=9106 e2e（25/25 ×2）→ `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）→ 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
+
+
+
+
+
 ## 第 113 轮：春节转盘 SpringPrizeDrawDlg 族（738 / 740 / 741 / 742，goal_round 8/30）
 
 - **背景**：第 112 轮愚人节寻宝收口后继续消费 HOT 缺口。本轮选春节转盘 SpringPrizeDrawDlg 族：4 个号同属 client-hot/SpringPrizeDrawDlg.ts 单点，配置表齐全（SpringZhuanPanData / SpringZhuanPanPrizeData / activityOpenTimeData），全部只读占位、无存档，难度 LOW-MED；738/741 为无体查询、740/742 为动作帧，宝石头饰、魔盒转化与真机双开仍在 HANDOVER §6 阻塞，不碰。
