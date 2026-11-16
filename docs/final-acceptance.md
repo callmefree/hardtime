@@ -798,3 +798,54 @@
 - **踩坑与修掉的真 bug**：①`hjStateOf` 跨日把 `guildAtt` 默认成 1，导致「首次切换」返回 0；②`hjInfoPayload` 的冷却取 min 时把未采过的节点（`takenAt=0`）算进去，恒得 0；改为只统计 `takenAt>0` 且剩余 `>0` 的节点；③取整用 `round` 时剩 0.4 秒变 0，客户端误判「已刷新」→ 改 `ceil`；④`2094/2099` 的 ViewPlayer `serverId` 是裸 `'1'`，客户端 `match(/s(\d+)/)` 崩 → 加 `hjViewPlayer` 归一；⑤`2098` 重复进场原本回 `-1`，单机反复进场会把自己锁死 → 同图重复进场回 0（只计次）；⑥**最贵的一条**：`2098` 原本直接写 `p.mapId = fhjzc10001`，而 `fhjzc*` 三张图不在 `MapConfig.txt`（`grep -c fhjzc` = 0）→ `enterMapAt` 记录的 `returnMapId` 指向幽灵地图，`C2S_214` 退出副本时 `MAP NOT FOUND` + `S2C_20 code=-1`，A 实际没退出 → `copy-scene` 的「B 收到 A 离开的 S2C_789」假红，且默认 world 被写脏。改为只登记场景标记（`hjSetScene`，存档 `hjzc.map`），`p.mapId` 不动；采集场景改取 `C2S_13/14` 载荷里的 `mapId`；`214` 对未知 `returnMapId` 回主城 `m1001` 兜底；⑦全量验收里 `auction_sync` / `labourday` / `mt_favor` 三项出现「固定 320ms 等待 vs 实际 343–820ms 回包」的偶发假红（同一晚 `161` 458ms、`924` 820ms、`1712` 343ms）→ 三个探针都改成有界等待（`waitHit` / `waitF` / `waitP`，30–40ms 轮询、2.5s 上限），三项单跑 22/22、45/45、69/69。
 - **诚实边界**：场景、节点冷却、队伍是进程内内存态，重启归零（只有 `day/enter/counts/guildAtt` 落存档）；112 个节点是固定坐标，无走位/伤害/Boss 战；`2092` 只推本连接，不做跨连接任务广播；2093/2095/2097/2103/2105 未实现；`fhjzc*` 不在 `MapConfig.txt`，服务端不做真实换图（进战场靠 `2098` 登记标记），没有出生点与副本进出流程。
 - 复现：`node tools/check-hjzc.mjs --unit`；隔离服 `PORT=9106 PROTO_DIR=hot PROTO_DROP_AUDIT=1 HJ_NODE_CD_MS=2000 WORLD_FILE=/workspace/.tmp/r42/world.json node --experimental-strip-types server/src/index.ts` 后 `PORT=9106 WORLD_FILE=/workspace/.tmp/r42/world.json node tools/check-hjzc.mjs`；默认冷却口径直接 `PORT=9100 WORLD_FILE=server/data/world.json node tools/check-hjzc.mjs`。
+
+## 第 105 轮：伙伴（助战）名单 8 号落地（944–948 / 1839–1841，goal_round 48/50）
+
+- **背景**：第 104 轮收尾时 C2S 缺口 489 / S2C 缺口 510。缺口头部是「幻境伙伴 / 世界 Boss 战灵」这一族——
+  客户端 HuanJingHuobanItem 一套 UI 用 `isWorldBoss` 分流到两组号（幻境 946/947/948、战灵 1840/1841/1839），
+  服务端此前**一条 handler 都没有**，导致幻境助战面板点「加入」无响应、世界 Boss 助战列表永远是自动配的三个人。
+- **缺口**：本轮消费 8 号 —— 944 / 945 / 946 / 947 / 948（幻境）+ 1839 / 1840 / 1841（世界 Boss 战灵）。
+- **交付**：
+  - 新建 `server/src/partner.ts`（136 行）：`PK_MAX_HJ=2` / `PK_MAX_WB=2` / `PK_SCENE_HJ=3` / `PK_SCENE_WB=4` /
+    `PK_WB_KEY='wb:0'`、`pkHjKey` / `pkTeam` / `pkTeamPayload` / `pkTeamViewPlayers` / `pkRosterPayload` /
+    `pkJoin`（幂等 + 上限）/ `pkRemove` / `pkUseProgram`（1 基校验）/ `pkUsedPayload` / `pkProgramOf`。
+  - `server/src/store.ts`：PlayerRecord 增 `partnerTeams?: Record<string, string[]>`（键 `hj:<类型>` 或 `wb:0`）。
+  - `server/src/index.ts`：8 个 handler（944–948 / 1839–1841），948 与 1839 成功后按 `ctxsOfPlayer` 推 199。
+  - `server/src/worldboss.ts`：`wbTeamPayload` 在 `all=false`（1837 参战队伍）时改用真实战灵队伍，
+    队伍为空才退回按难度自动配人；`all=true`（1838 候选名单）保持全量佣兵。
+  - 新探针 `tools/check-partner.mjs`（unit 43 + e2e 51）、新文档 `docs/partner-hot.md`（64 行）。
+  - 门禁：coverage BASELINE 518/336 → **526/337**；acceptance 75 → **77 项**。
+- **验证（全绿）**：
+  - `node tools/check-partner.mjs --unit` → 43/43。
+  - 隔离服 9106（`PORT=9106 PROTO_DIR=hot PROTO_DROP_AUDIT=1 WORLD_FILE=/workspace/.tmp/r48/world.json`）
+    e2e 51/51，连跑三遍幂等；服务端日志 `PROTO_DROP` 0 条、`handler ... threw` 0 条。
+  - `node tools/check-coverage-hot.mjs` → `COVERAGE c2s=526/1007 gap=481 s2c=337/846 gap=509 handlers=563 sends=452`、
+    `VERDICT=COVERAGE_GATE_GREEN`、`PASS CAPTURED_C2S_HANDLED :: distinct=541 unhandled=0`。
+  - - 默认表 9100：`TALENT_STRICT=1 bash tools/regress.sh` → **regress: 40 passed, 0 failed**（日志 /workspace/.tmp/r48/regress2.log，docs/p2-regress.md 已重生成）。
+  - - 9100 HOT + 19100 OLD：`LOG_DIR=/workspace/.tmp/r48/logs2 bash tools/acceptance.sh` → **pass=77 fail=0 / ACCEPTANCE_ALL_GREEN**（日志 /workspace/.tmp/r48/acc2.log）。
+- **决定性数字**：C2S 518 → **526**（52.2%），缺口 489 → **481**；S2C 336 → **337**，缺口 510 → **509**；
+  handler 555 → **563**；下发号 448 → **452**。
+- **客户端语义定案**：
+  ① `skillPrograms` 与 `players` **同长同序**，客户端 `renderListItem` 按同一下标取，长度不一致就崩；
+  ② 伙伴 id 只认 `rooms.partnerCatalog()` 的三个（rb-tf-1 铁卫 / rb-tf-2 游侠 / rb-tf-3 术士），非法 id 必须 -1；
+  ③ 方案序号 1 基（方案一 / 方案二），0 或 >9 一律 -1；
+  ④ 幻境按 `intValue2`（幻境类型）**分键存队**，类型 1 的队伍不会出现在类型 2 的面板；
+  ⑤ 948 / 1839 / 1840 / 1841 在 HOT 表里**没有 resp 类型**，只能回 code 帧；方案变更靠推 199 通知面板；
+  ⑥ 199 的 `intValue2` 是 `PARTNER_SCENE`（幻境 3 / 试炼 4），两个面板按它分流；
+  ⑦ 1837 是「参战队伍」（可含玩家自己 + 战灵），1838 是「候选名单」（全量佣兵，含自己共 4 条）。
+- **踩坑与修掉的真 bug**：
+  ① **伙伴 ViewPlayer 不能走 playerview**：`playerview.viewPlayerOf(partnerCatalog()[i], true)` 会崩在
+     `server/src/playerview.ts:67` 的 `p.items.filter(...)`（TypeError: Cannot read properties of undefined），
+     因为 partnerCatalog 的行没有 items / skills；改走 `rooms.partnerPlayers()`（它补齐了空壳）；
+  ② **945 未登录回 code=0 的空名单**：客户端 code=0 就弹面板，结果是空白助战面板；改成 code=-1；
+  ③ 探针初版断言 1838 只有三条——实际是「自己 + 三名佣兵」共 4 条（第 99 轮的实现口径），改断言；
+  ④ 幻境与世界 Boss 共用 UI 但**队伍键不同**，若只按一个键存，1840 入队会让幻境面板也出现战灵——本轮按 `hj:<类型>` / `wb:0` 分键。
+  ⑤ **夹具漂移（验收阶段踩到）**：`test1.strengLvs['2:0']` 被历轮探针一路累加到 **180**，强化表 180 级的 `needLv=51`
+     已超过角色等级 50 → `probe-multi` 的「A 强化改变了 test1 存档」假红（服务端行为正确）。停服后把 `2:0` 重置为 20；
+     注意**改 world 必须先停服**，否则服务端内存态下一次 save 会覆盖；
+  ⑥ **夹具漂移**：`guild_mine` 的报名上限按周计，B 在上一轮 acceptance 已经报过名 → 本轮 1982 回 `code=-1 reason=limit`，
+     连带「A 收不到 1981 推送」「signUpCount>=2」三连假红；探针改为按「B 是否已报名」分两支断言（并加有界等待）。
+- **诚实边界**：伙伴是三个固定合成佣兵（战力 300/280/260），方案只存序号、没有真实技能预设；
+  队伍不参与战斗结算（世界 Boss 伤害仍算玩家自己的）；幻境每队上限 2 是本地取值（HuanjingConst 无该字段）。
+- **复现**：`node tools/check-partner.mjs --unit`（43/43）→ 隔离服 `PORT=9106 WORLD_FILE=/workspace/.tmp/r48/world.json node tools/check-partner.mjs`（51/51，三遍幂等）
+  → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ 默认表 regress → 9100 HOT + 19100 OLD acceptance。

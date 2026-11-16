@@ -223,6 +223,18 @@ if (A.netError() || B.netError() || C.netError()) { console.log('FAIL guildmine 
 const checks = []; const ck = (n, c) => checks.push([n, !!c]);
 // 1982/2016 在 msgmap 里没有 resp 类型 → 解码恒 null，只能从原始帧读 code
 const lastF = (c, mid) => { const h = c.hits(mid); return h.length ? h[h.length - 1] : null; };
+// 有界等待：服务端回包偶发拖到 800ms（本轮 acceptance 就因 B 报名回包晚到 1 帧而假红），
+// 固定 sleep 不足时只能靠轮询，条件满足即退出。
+const waitF = async (c, mid, ms = 2500) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { const h = lastF(c, mid); if (h) return h; await sleep(40); }
+  return null;
+};
+const waitPushes = async (c, mid, ms = 2500) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { const h = c.pushes(mid); if (h.length) return h; await sleep(40); }
+  return [];
+};
 const last = (c, mid) => { const h = c.resps(mid); return h.length ? h[h.length - 1] : null; };
 const clearAll = () => { A.clear(); B.clear(); C.clear(); };
 const info = async (c) => { await c.send(1981, null); return last(c, 1981)?.d ?? {}; };
@@ -282,13 +294,22 @@ if (inSignWindow) {
   ck('1982 后 1981 signUpAward = 0（已领）', Number(afterSign.signUpAward) === 0);
 
   // 4) B 报名 → 跨连接：A 收到 1981 推送，B 自己看到 signUpCount >= 2
+  //    B 在本周可能已经报过名（world 是跨轮复用的夹具，报名上限按周计），此时服务端按设计回
+  //    code=-1 reason=limit，且不会再次广播 —— 探针改按「B 是否已报名」分两支断言，避免依赖跑测次数。
+  clearAll();
+  const baseB = await info(B);
+  const bAlready = Number(baseB.isPlayerSignUp) === 1;
   clearAll();
   await B.send(1982, { it: 0 });
-  ck('报名窗口内 1982 B 报名 code=0', Number(lastF(B, 1982)?.code ?? -1) === 0);
-  await sleep(300);
-  const pushA = A.pushes(1981);
-  ck('B 报名后 A 收到 1981 推送（跨连接）', pushA.length >= 1);
-  ck('推送的 1981 signUpCount >= 2', pushA.some((f) => Number(f.d?.signUpCount ?? 0) >= 2));
+  const bSign = await waitF(B, 1982, 2500);
+  const bCode = Number(bSign?.code ?? -1);
+  ck('报名窗口内 1982 B 报名 code=0（或本周已报名）', bCode === 0 || bAlready);
+  const pushA = bAlready ? A.pushes(1981) : await waitPushes(A, 1981, 2500);
+  ck('B 报名后 A 收到 1981 推送（跨连接）', bAlready || pushA.length >= 1);
+  const bPushCount = bAlready
+    ? Number((await info(A)).signUpCount)
+    : Number(pushA.map((f) => f.d?.signUpCount ?? 0).sort((x, y) => y - x)[0] ?? 0);
+  ck('推送的 1981 signUpCount >= 2', bPushCount >= 2);
   const bAfter = await info(B);
   ck('B 侧 1981 signUpCount >= 2 / isPlayerSignUp = 1', Number(bAfter.signUpCount) >= 2 && Number(bAfter.isPlayerSignUp) === 1);
 

@@ -34,6 +34,7 @@ import fs from 'node:fs';
 import type { PlayerRecord } from './store.ts';
 import { viewPlayerOf, zhanliOf } from './playerview.ts';
 import { partnerPlayers } from './rooms.ts';
+import { PK_WB_KEY, pkTeamViewPlayers } from './partner.ts';
 
 const SEP = '\u0060';
 const WEEK = 7 * 86400000;
@@ -373,7 +374,12 @@ export function wbTeamPayload(p: PlayerRecord, key: string, all = true) {
   const row = wbRowByKey(key) ?? wbRows()[0];
   const want = Math.max(1, Math.min(5, wbRoleNum(wbStageOf(p, row))));
   const mates = partnerPlayers();
-  const picked = all ? mates.slice(0, Math.max(1, mates.length)) : mates.slice(0, Math.max(0, want - 1));
+  // 1837（code = 参战队伍）：玩家用 1840 配过战灵队伍就用真实队伍，否则退回按难度自动配人；
+  // 1838（all = 候选名单）始终回全量佣兵表，不能受队伍影响。
+  const team = all ? [] : pkTeamViewPlayers(p, PK_WB_KEY);
+  const picked = team.length > 0
+    ? team
+    : (all ? mates.slice(0, Math.max(1, mates.length)) : mates.slice(0, Math.max(0, want - 1)));
   const players = [viewPlayerOf(p), ...picked];
   return {
     players,

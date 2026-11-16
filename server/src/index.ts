@@ -175,6 +175,10 @@ import {
   hjSceneLeft, hjSetScene, hjTaskOnePayload, hjTaskPayload, hjTasks, hjTeamDrop, hjTeamJoin, hjTeamOf,
   hjToggleGuildAtt,
 } from './hjzc.ts';
+import {
+  PK_MAX_HJ, PK_MAX_WB, PK_SCENE_HJ, PK_SCENE_WB, PK_WB_KEY,
+  pkHjKey, pkJoin, pkRemove, pkRosterPayload, pkTeamPayload, pkUseProgram, pkUsedPayload,
+} from './partner.ts';
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
 // 部分响应体是「嵌套单体」而不是数组/标量（如 377 联系人、696 幻化），
@@ -4971,6 +4975,91 @@ const handlers: Record<number, Handler> = {
     const next = hjToggleGuildAtt(p);
     ackCode(ctx, 2104, 0, uuid);
     ctx.log('HJZC 2104 ' + p.name + ' guildAtt=' + next);
+  },
+  // ==== 第 105 轮：伙伴（助战）名单 —— 幻境 944/945/946/947/948 + 世界 Boss 战灵 1839/1840/1841 ====
+  // 三条不变量见 server/src/partner.ts 顶部：skillPrograms 与 players 同长同序、伙伴 id 必须在
+  // partnerCatalog() 里（否则客户端反查不到会崩）、方案序号 1 基。948/1839 成功后推 199 让两个面板
+  // （HuanJingTiaoZhanDlg / WorldBossSubView）各自刷新标签，不依赖 ack 的正文。
+  // 944 幻境当前队伍（Int2Msg{it1:类型,it2:层} → Partners）
+  944: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) { ctx.send(944, { players: [] }, -1, uuid); return; }
+    const type = Number(d?.it1 ?? 1);
+    ctx.send(944, pkTeamPayload(p, pkHjKey(type)), 0, uuid);
+    ctx.log("PARTNER 944 " + p.name + " type=" + type);
+  },
+  // 945 幻境候选名单（IdMsg{str:mapId} → Partners）：任何 mapId 都回同一份佣兵表
+  945: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) { ctx.send(945, { players: [] }, -1, uuid); return; }
+    ctx.send(945, pkRosterPayload(), 0, uuid);
+    ctx.log("PARTNER 945 " + (p ? p.name : "-") + " map=" + String(d?.str ?? ""));
+  },
+  // 946 幻境伙伴入队（Int2Str2Msg{strValue:伙伴id,intValue:方案,intValue2:类型,strValue2:mapId} → Partners）
+  946: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) { ctx.send(946, { players: [] }, -1, uuid); return; }
+    const type = Number(d?.intValue2 ?? 1);
+    const id = String(d?.strValue ?? "");
+    const idx = Number(d?.intValue ?? 1);
+    const r = pkJoin(p, pkHjKey(type), id, idx, PK_MAX_HJ);
+    ctx.send(946, pkTeamPayload(p, pkHjKey(type)), r.ok ? 0 : -1, uuid);
+    if (r.ok) world.save();
+    ctx.log("PARTNER 946 " + p.name + " type=" + type + " id=" + id + " idx=" + idx + " ok=" + r.ok + (r.full ? " full" : ""));
+  },
+  // 947 幻境伙伴移出（IntStrMsg{strValue:伙伴id,intValue:类型} → Partners）
+  947: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) { ctx.send(947, { players: [] }, -1, uuid); return; }
+    const type = Number(d?.intValue ?? 1);
+    const id = String(d?.strValue ?? "");
+    const ok = pkRemove(p, pkHjKey(type), id);
+    ctx.send(947, pkTeamPayload(p, pkHjKey(type)), ok ? 0 : -1, uuid);
+    if (ok) world.save();
+    ctx.log("PARTNER 947 " + p.name + " type=" + type + " id=" + id + " ok=" + ok);
+  },
+  // 948 幻境伙伴技能方案（IntStrMsg{strValue:伙伴id,intValue2:方案,intValue:类型}，无 resp → 只回 code + 推 199）
+  948: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) { ackCode(ctx, 948, -1, uuid); return; }
+    const id = String(d?.strValue ?? "");
+    const idx = Number(d?.intValue2 ?? 0);
+    const ok = pkUseProgram(p, id, idx);
+    ackCode(ctx, 948, ok ? 0 : -1, uuid);
+    if (ok) for (const c of ctxsOfPlayer(p.id)) c.push(199, pkUsedPayload(id, idx, PK_SCENE_HJ), 0, 0);
+    ctx.log("PARTNER 948 " + p.name + " id=" + id + " idx=" + idx + " ok=" + ok);
+  },
+  // 1839 战灵技能方案（IntStrMsg{strValue:伙伴id,intValue:方案}，无 resp → 只回 code + 推 199）
+  1839: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) { ackCode(ctx, 1839, -1, uuid); return; }
+    const id = String(d?.strValue ?? "");
+    const idx = Number(d?.intValue ?? 0);
+    const ok = pkUseProgram(p, id, idx);
+    ackCode(ctx, 1839, ok ? 0 : -1, uuid);
+    if (ok) for (const c of ctxsOfPlayer(p.id)) c.push(199, pkUsedPayload(id, idx, PK_SCENE_WB), 0, 0);
+    ctx.log("PARTNER 1839 " + p.name + " id=" + id + " idx=" + idx + " ok=" + ok);
+  },
+  // 1840 战灵入队（IntStrMsg{strValue:伙伴id,intValue:方案}，无 resp）
+  1840: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) { ackCode(ctx, 1840, -1, uuid); return; }
+    const id = String(d?.strValue ?? "");
+    const idx = Number(d?.intValue ?? 1);
+    const r = pkJoin(p, PK_WB_KEY, id, idx, PK_MAX_WB);
+    ackCode(ctx, 1840, r.ok ? 0 : -1, uuid);
+    if (r.ok) world.save();
+    ctx.log("PARTNER 1840 " + p.name + " id=" + id + " idx=" + idx + " ok=" + r.ok + (r.full ? " full" : ""));
+  },
+  // 1841 战灵移出（IdMsg{str:伙伴id}，无 resp）
+  1841: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) { ackCode(ctx, 1841, -1, uuid); return; }
+    const id = String(d?.str ?? "");
+    const ok = pkRemove(p, PK_WB_KEY, id);
+    ackCode(ctx, 1841, ok ? 0 : -1, uuid);
+    if (ok) world.save();
+    ctx.log("PARTNER 1841 " + p.name + " id=" + id + " ok=" + ok);
   },
   // ---- 收尾：最后几条「客户端会发」的消息 ----
   // 401 稀有 Boss 面板 BossPanelResp{list:Int3StrMsg{intValue=状态(0 存活),intValue2=刷新秒,intValue3=次数,strValue=点位 id}}
