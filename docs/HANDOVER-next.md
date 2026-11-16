@@ -871,6 +871,16 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 123 轮：英雄圣痕 ShengHen 族（566 / 567 / 568 / 569，goal_round 18/30）
+
+- 新增 `server/src/shenghen.ts`：读 `ShengHenData.txt`（125 行 lv 1..125 单阶梯，含 costItem/costCurrency/chenshanLv）与 `ConstantData.txt`（heroShengHenOpen = "40,180"、chenyi_chongzhi = "I0020125,1"、chenyi_chongzhi2 = 45），提供 `shengHenRows / shengHenLevelOf / shengHenInfo / shengHenListPayload / shengHenUpCost / shengHenResetRefund / shengHenResetCost / shengHenResetUnlockLv`。
+- `server/src/index.ts` 新增 4 个 handler：566 列表（bodyless→ShengHenList）、567 升阶（IdMsg→ShengHenInfo，扣当前等级行的材料+货币，10 万级封顶 125）、568 重置预览（IdMsg→ChenyiResetItems，退还 1..level-1 材料）、569 重置确认（IdMsg→ShengHenInfo，扣 1x I0020125 后等级回 1 级并退材料入包）。
+- 关键约束：`ShengHenInfo.typeLv` 必须 >= 180（客户端 `isCheckHeroOpen("heroShengHenOpen", lv, typeLv)` 读 ConstantData 第二列），否则沉山面板不显示圣痕页签；`ShengHenInfo.id` 用玩家 id（客户端 `getShengHenInfo(id, vocation)` 双键匹配）；568 是**回调式响应**（S2C_568 只在 MessageProto 出现，ShengHenUpDlg 用 await 取 body），覆盖度只计 566/567/569。
+- 新增 `tools/check-shenghen.mjs`：--unit 20 项（配置解析、门槛 40/180、退还累加 60/42、满级无消耗、钳制），e2e 18 项（566/567/568/569 全链路 + 非法 id 拒绝 + 重置后持久化），隔离服 9106 连跑两次 18/18。
+- 覆盖度：handler 628→632，send 516→520，C2S 590→594（58.6%→59.0%），S2C 396→399（46.8%→47.2%）；棘轮基线 `check-coverage-hot.mjs` 同步到 594/399。
+- 前端契约：ChenyiDlg 圣痕页签 → ShengHenUpDlg（refresh 读 info、btnReset 仅在 player.level > 45 且 id 本人时亮起、btnLvUp 在 level < maxLv 时亮）。
+- 诚实边界：圣痕只做等级与材料结算，属性加成（ShengHenData.attr/attrPars）尚未并入战斗计算；沉山本体 72/482 与 561/562/564/565（ChenYiUpDlg）仍空缺（缺 ChenShanData/MingWang 配置表）。
+
 ## 第 122 轮：跨服矿场 Hex 战报/排行/结算族（2002 / 2012 / 2013 / 2014，goal_round 17/30）
 
 - 协议：2002/2012/2013/2014 四个 bodyless 纯读查询，resp 分别为 GuildMineBattleList / GuildMineRankList / GuildMinePlayerRankList / GuildMineEndInfo。

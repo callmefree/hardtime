@@ -92,6 +92,15 @@ import {
 } from './guildmine.ts';
 import { gmBattleLogPayload, gmEndPayload } from './guildminehex.ts';
 import {
+  shengHenInfo,
+  shengHenLevelOf,
+  shengHenListPayload,
+  shengHenResetCost,
+  shengHenResetRefund,
+  shengHenResetUnlockLv,
+  shengHenUpCost,
+} from './shenghen.ts';
+import {
   fwActivate, fwBreak, fwDraw, fwEnable, fwInfoPayload, fwListPayload, fwRankUp, fwUpgrade,
 } from './fuwen.ts';
 import {
@@ -4092,6 +4101,79 @@ const handlers: Record<number, Handler> = {
     const body = gmEndPayload(c);
     ctx.send(2014, body, 0, uuid);
     ctx.log('GUILDMINE HEX END guild=' + String(body.guildInfo.name));
+  },
+  // C2S_566 英雄圣痕列表（无 body）-> S2C_566 ShengHenList{list[ShengHenInfo]}。
+  // typeLv 必须 >= ConstantData.heroShengHenOpen 的第二列（180），否则 ChenyiDlg 不显示圣痕页签。
+  566: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) {
+      ctx.send(566, { list: [] }, -1, uuid);
+      return;
+    }
+    ctx.send(566, shengHenListPayload(p), 0, uuid);
+    ctx.log('SHENGHEN 566 list lv=' + String(shengHenLevelOf(p)));
+  },
+  // C2S_567 IdMsg{str:playerId} -> S2C_567 ShengHenInfo：升 1 级，扣「当前等级那一行」的 costItem/costCurrency。
+  567: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const id = String(d?.str ?? '');
+    if (id && id !== p.id) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const cur = shengHenLevelOf(p);
+    const cost = shengHenUpCost(p);
+    if (!cost) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const lackItem = cost.costItems.find((c) => countItem(p, c.tempId) < c.count);
+    const lackCur = cost.currencies.find((c) => (c.id === 10003 ? p.gold : p.money) < c.count);
+    if (lackItem || lackCur) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    if (cost.costItems.length) consumeItems(p, cost.costItems);
+    for (const c of cost.currencies) {
+      if (c.id === 10003) p.gold -= c.count;
+      else p.money -= c.count;
+    }
+    p.shenghen = { level: cur + 1 };
+    world.save();
+    const body = shengHenInfo(p);
+    ctx.send(567, body, 0, uuid);
+    ctx.log('SHENGHEN 567 uplv ' + p.name + ' ' + cur + '->' + String(body.level) + ' cost=' + JSON.stringify(cost.costItems) + JSON.stringify(cost.currencies));
+  },
+  // C2S_568 IdMsg{str:playerId} -> S2C_568 ChenyiResetItems：重置预览，退还 1..(level-1) 的升阶材料。
+  // 客户端只有在 playerData.level > chenyi_chongzhi2(45) 时才显示重置按钮，服务端同口径校验。
+  568: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) {
+      ctx.send(568, { items: [] }, -1, uuid);
+      return;
+    }
+    const id = String(d?.str ?? '');
+    if ((id && id !== p.id) || p.lv <= shengHenResetUnlockLv()) {
+      ctx.send(568, { items: [] }, -1, uuid);
+      return;
+    }
+    const items = shengHenResetRefund(p).map((it, i) => ({
+      tempId: it.tempId,
+      uuid: 'shenghen-reset-' + String(i + 1),
+      count: it.count,
+      createTime: String(Date.now()),
+    }));
+    ctx.send(568, { items }, 0, uuid);
+    ctx.log('SHENGHEN 568 reset preview ' + p.name + ' items=' + String(items.length));
+  },
+  // C2S_569 IdMsg{str:playerId} -> S2C_569 ShengHenInfo：重置确认，扣 ConstantData.chenyi_chongzhi 后等级回 1 级并退材料。
+  569: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const id = String(d?.str ?? '');
+    if ((id && id !== p.id) || p.lv <= shengHenResetUnlockLv()) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const fee = shengHenResetCost();
+    if (!fee.length || !consumeItems(p, fee)) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const refund = shengHenResetRefund(p);
+    for (const it of refund) addItemToBag(ctx, it.tempId, it.count);
+    const before = shengHenLevelOf(p);
+    p.shenghen = { level: 1 };
+    world.save();
+    const body = shengHenInfo(p);
+    ctx.send(569, body, 0, uuid);
+    ctx.log('SHENGHEN 569 reset ' + p.name + ' ' + before + '->1 refund=' + JSON.stringify(refund) + ' fee=' + JSON.stringify(fee));
   },
   // 1986 GuildmineSignUpPlayerInfo{playersList[ViewPlayer]}：本周已报名成员
   1986: (_d, ctx, uuid) => {

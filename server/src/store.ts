@@ -67,6 +67,8 @@ export interface PlayerRecord {
   shopBought?: Record<string, number>;
   /** 强化等级：key `${weidu}:${part}` -> lv（缺省 0） */
   strengLvs?: Record<string, number>;
+  /** 英雄圣痕等级（C2S_566/567/568/569，缺省 1 级） */
+  shenghen?: { level: number };
   /** 银行/仓库（C2S_551..555）：已解锁页数 + 每页自定义页名/图标 id */
   bank?: { unlocked?: number; pages?: { name: string; iconId: string }[] };
   /** 第 80 轮：公会战我方队伍（3 lane × 3 slot 的 playerId，'' = 空槽） */

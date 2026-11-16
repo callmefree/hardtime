@@ -74,7 +74,10 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // c2sHandled 584→586、s2cSent 389→392。
 // 第 122 轮：GuildMine Hex 后半族 2002/2012/2013/2014 四个 bodyless 查询，S2C 由 HexRiZhiDlg / HexRankDlg / HexJieSuanDlg addEvent 消费，
 // c2sHandled 586→590、s2cSent 392→396。
-const BASELINE = { c2sHandled: 590, s2cSent: 396 };
+// 第 123 轮：英雄圣痕 ShengHen 族 566/567/568/569 四个带 body 的 C2S，S2C 由 ChenyiManager（566/567/569）消费；
+// 568 ChenyiResetItems 是回调式响应（S2C_568 只在 MessageProto 里出现，ShengHenUpDlg 用 await 取 body），
+// 覆盖度只计 566/567/569，故 c2sHandled 590→594、s2cSent 396→399。
+const BASELINE = { c2sHandled: 594, s2cSent: 399 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
