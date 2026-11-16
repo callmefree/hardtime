@@ -78,6 +78,7 @@ import { dreamPanelPayload, qsHuanHuaPayload, qqAwardPayload, qqWanKaPayload, sa
 import { corraActivatePayload, corraCarryPayload, corraListPayload, daTingRolePayload } from './qqhall.ts';
 import { xunBaoPayload } from './aprilfools.ts';
 import { xunBaoPayload as elevenXunBaoPayload } from './elevenxunbao.ts';
+import { springRankPayload } from './springpeak.ts';
 import {
   gmBuildCtx, gmCancelSign, gmClaimHof, gmHofPayload, gmInfoPayload, gmMonthActive, gmMonthMapId,
   gmPlayerRankPayload, gmRankPayload, gmSchedulePayload, gmSeasons, gmSeasonListPayload, gmSign,
@@ -2468,6 +2469,12 @@ const handlers: Record<number, Handler> = {
   1443: (_d, ctx, uuid) => ctx.send(1443, elevenXunBaoPayload(), 0, uuid),
   1444: (_d, ctx, uuid) => ctx.send(1444, elevenXunBaoPayload(), 0, uuid),
   1445: (_d, ctx, uuid) => ctx.send(1445, elevenXunBaoPayload(), 0, uuid),
+  // ---- 第 115 轮：春节巅峰榜 SpringPeakRankSubView 族 2042/2044/2047（只读，见 server/src/springpeak.ts）----
+  // 2044/2047 的 HOT 表只有 req(IdMsg) 没有 resp，用 ctx.push(id,null) 给客户端 code=0 空帧，
+  // coverage 扫描器认 ctx.push 为下发；ctx.ack 不计。2042 用 ctx.send 带 DianFengRankInfo。
+  2042: (d, ctx, uuid) => ctx.send(2042, springRankPayload(d?.str), 0, uuid),
+  2044: (_d, ctx, uuid) => ctx.push(2044, null, 0, uuid),
+  2047: (_d, ctx, uuid) => ctx.push(2047, null, 0, uuid),
   // ---- 半周年活动（HalfYear，server/src/halfyear.ts）第 101 轮：1311–1330 二十号 ----
   // 三套换皮活动里只有半周年带真实领取：签到/累计签到/战令/礼包/兑换/翻牌全部落 p.halfyear。
   // 1319/1325/1326/1328/1329 是结构桩（客户端没有 1319/1325/1326 的调用点，1328 只借它刷新 1313）。
