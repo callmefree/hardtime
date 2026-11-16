@@ -8,12 +8,12 @@
 | 维度 | 数值 | 口径 |
 |---|---|---|
 | 热更表消息号 | req 727 / resp 1064 / 并集 1298 | `proto/hot/msgmap.json` |
-| 服务端 handler | **615** | `server/src/index.ts` handler 表 |
-| 服务端字面量下发号 | **503** | `ctx.send(<id>)` / `sendAs(<id>)` |
+| 服务端 handler | **617** | `server/src/index.ts` handler 表 |
+| 服务端字面量下发号 | **505** | `ctx.send(<id>)` / `sendAs(<id>)` |
 | C2S 客户端可达 | **1007**（有请求体 696 + 无请求体 311） | client-hot 源码引用 ∩ 热更表 |
-| C2S 已实现 / 缺口 | **578 / 429**（57.4%） | 可达 ∩ handler |
+| C2S 已实现 / 缺口 | **580 / 427**（57.6%） | 可达 ∩ handler |
 | S2C 客户端有消费者 | **846** | client-hot 源码引用 ∩ 热更表 |
-| S2C 已下发 / 缺口 | **383 / 463**（45.3%） | 消费者 ∩ 字面量下发 |
+| S2C 已下发 / 缺口 | **385 / 461**（45.5%） | 消费者 ∩ 字面量下发 |
 | 表外死号 | handler 11 / send 2 | 号不在 req ∪ resp |
 
 ## 1. 为什么不是「727 条全写 handler」
@@ -70,12 +70,12 @@
 | `Str2Msg` | 5 | 360, 1473, 2078, 2085, 2086 |
 | `RoomConditions` | 4 | 301, 701, 1632, 1812 |
 | `RobotAccepttask` | 4 | 410, 757, 1051, 2138 |
-| `GuiNaRankInfo` | 4 | 662, 665, 1662, 1665 |
 | `Id2Msg` | 4 | 730, 1962, 1964, 2021 |
 | `Int3Msg` | 3 | 197, 932, 1350 |
 | `HeroDWLootList` | 3 | 216, 799, 1511 |
 | `CopyMapResultResp` | 3 | 318, 349, 728 |
 | `IntStrMsgList` | 3 | 431, 726, 739 |
+| `KickRoom` | 3 | 708, 1636, 1816 |
 
 ## 4. 复现与门禁
 

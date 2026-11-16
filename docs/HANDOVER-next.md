@@ -871,6 +871,19 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 119 轮：TBC 轮制排行榜 1662 / 1665（TbcGuiNaRankDlg / TbcFishRankDlg，goal_round 14/30）
+
+- **背景**：第 118 轮公会津贴 GuildJinTie 收口后继续消费 HOT 缺口。本轮选 TBC 轮制排行榜两号：1662 归纳榜面板刷新、1665 钓鱼榜 tab 拉取，均 bodyless 纯读，共用响应 GuiNaRankInfo，可行性 HIGH；宝石头饰、魔盒转化与真机双开仍在 HANDOVER §6 阻塞，不碰。
+- **缺口**：client-hot/TbcGuiNaRankDlg.ts initView addEvent S2C_1662→onRefreshView，showListData 对 rankplayer 直接 .setData()/.length（不判空）；TbcFishRankDlg.ts addEvent S2C_1665→onRefreshView，读 rankplayer + diaoyuRank（0 视为未上榜）+ diaoyuSorce。server/src 无对应 handler，GENERIC_RESP 空 payload 会让 .setData/.length 在 undefined 上抛 TypeError。HOT msgmap：1662/1665 均无请求体（bodyless）→GuiNaRankInfo。
+- **交付**：新增 server/src/tbcrank.ts（薄封装，复用 server/src/mt.ts:753 现成 builder mtFavorRank——self + 4 名确定性合成对手，rankplayer 5 行、diaoyuRank>=1；仅未登录时给一条同构占位避免客户端崩溃；导出 tbcGuiNaRankPayload；注意 index.ts 已存在同名 tbcRankPayload from ./tbc.ts，故新函数特意改名避开冲突）；server/src/index.ts 注册 2 个 handler（1662/1665 均 bodyless 用 _d，ctx.send(id,tbcGuiNaRankPayload(ctx.player),0,uuid)，不用 ackCode）；BASELINE 抬到 580/385；新增 tools/check-tbcrank.mjs（--unit 10 项 + 9106 隔离服 e2e 10 项）；重生成 docs/proto-coverage-hot.md。
+- **验证（全绿）**：node --check（tbcrank.ts/index.ts 带 --experimental-strip-types、两个 .mjs）全通过；单测 10/10 PASS tbcrank-unit；隔离服 PORT=9106 e2e 10/10 连跑两次均 PASS（server log 无 error/warn/drop）；coverage COVERAGE_GATE_GREEN（c2s=580/1007、s2c=385/846、deadSends 0）；proto-compat VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
+- **决定性数字**：handler 615→617、字面量下发 503→505；C2S 578→580（57.4%→57.6%，缺口 429→427）；S2C 383→385（45.3%→45.5%，缺口 463→461）。两个号 C2S/S2C 均 +1，全部是真 S2C 消费（TbcGuiNaRankDlg / TbcFishRankDlg addEvent）。
+- **客户端语义定案**：① rankplayer 必须非空（两面板 showListData 对 .setData()/.length 无判空，defaults:false 下空 repeated 解码为 undefined 会崩），mtFavorRank 天然返回 self+4 对手共 5 行；② diaoyuRank 必须 >=1，1665 用它判「未上榜」（0=文案002247），mtFavorRank 的 selfRank>=1 满足；③ 每行 name 非空（getRealName 展示）、time 为字符串（1662 用 formatLeftTime(Number(time),"MM:SS:MS") 当毫秒时长、1665 直接拼文本，mtFavorRank 给好感度计数值仅观感不崩）、curTouxiang 空串走默认头像；④ 两号无 getSvrTime 倒计时、无 startTimer，无秒/毫秒混算风险；⑤ 复用现成 mtFavorRank 无需新建配置读取或写档。
+- **踩坑与修掉的真 bug**：① 新模块最初把导出函数命名为 tbcRankPayload，与 index.ts 既有 import tbcRankPayload from ./tbc.ts 冲突，隔离服启动直接 SyntaxError "Identifier 'tbcRankPayload' has already been declared"；改名为 tbcGuiNaRankPayload 并同步 import/handler/探针后修复（node --check 单文件不会发现这个跨 import 冲突，必须真启动服务才暴露）；② 1662/1665 bodyless 用 _d + ctx.send 带 payload（不用 ackCode），确保 coverage 扫描器计入 S2C；③ 探针解码按 GuiNaRankInfo 字段，断言 rankplayer/diaoyuRank/name 全非空。
+- **诚实边界**：两个号只回只读占位（复用机缘好感度的合成排行榜，非真实 TBC 跨服归纳/钓鱼榜数据），无存档、无发物、无排名结算；真机双开验收（HANDOVER §6 阻塞 3）未做。
+- **复现**：`node tools/check-tbcrank.mjs --unit`（10/10）→ 隔离服 PORT=9106 e2e（10/10 ×2）→ `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）→ 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
+
+
 ## 第 118 轮：公会津贴 GuildJinTie 族（1951 / 1952，goal_round 13/30）
 
 - **背景**：第 117 轮遗失的宝藏 Treasure 族收口后继续消费 HOT 缺口。本轮选公会津贴 GuildJinTie 族两个号：1951 公会津贴面板列表、1952 我的津贴赠送列表，都是纯读占位、无存档无发物，可行性 HIGH；宝石头饰、魔盒转化与真机双开仍在 HANDOVER §6 阻塞，不碰。

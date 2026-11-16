@@ -82,6 +82,7 @@ import { springRankPayload } from './springpeak.ts';
 import { dailyPayload, passPayload, signPayload, zunxiangPayload } from './wyhd.ts';
 import { missRewardsPayload, updateTreasurePayload } from './treasure.ts';
 import { jinTieListPayload, myJinTieListPayload } from './guildjintie.ts';
+import { tbcGuiNaRankPayload } from './tbcrank.ts';
 import {
   gmBuildCtx, gmCancelSign, gmClaimHof, gmHofPayload, gmInfoPayload, gmMonthActive, gmMonthMapId,
   gmPlayerRankPayload, gmRankPayload, gmSchedulePayload, gmSeasons, gmSeasonListPayload, gmSign,
@@ -2495,6 +2496,9 @@ const handlers: Record<number, Handler> = {
   // 1953/1954/1955 是赠送写操作，不纳入本轮。
   1951: (_d, ctx, uuid) => ctx.send(1951, jinTieListPayload(), 0, uuid),
   1952: (_d, ctx, uuid) => ctx.send(1952, myJinTieListPayload(), 0, uuid),
+  // ---- 第 119 轮：TBC 轮制排行榜 1662/1665（bodyless，共用 GuiNaRankInfo，复用 mtFavorRank）----
+  1662: (_d, ctx, uuid) => ctx.send(1662, tbcGuiNaRankPayload(ctx.player), 0, uuid),
+  1665: (_d, ctx, uuid) => ctx.send(1665, tbcGuiNaRankPayload(ctx.player), 0, uuid),
   // ---- 半周年活动（HalfYear，server/src/halfyear.ts）第 101 轮：1311–1330 二十号 ----
   // 三套换皮活动里只有半周年带真实领取：签到/累计签到/战令/礼包/兑换/翻牌全部落 p.halfyear。
   // 1319/1325/1326/1328/1329 是结构桩（客户端没有 1319/1325/1326 的调用点，1328 只借它刷新 1313）。
