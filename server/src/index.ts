@@ -73,6 +73,7 @@ import { actIntPayload, actPayload } from './activities.ts';
 import { hgGiftPayload, hgInvitePayload, hgNewYearPayload, hgStartType, hgStatePayload } from './returnactivity.ts';
 import { teamFbFundPayload, teamFbGiftPayload, teamFbSignPayload, teamFbTaskPayload } from './teamfbactivity.ts';
 import { alipayActivitiesPayload, alipayPcRewardPayload, dxActivitiesPayload, wxActivitiesPayload } from './platformactivities.ts';
+import { dreamPanelPayload, qsHuanHuaPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } from './mainmanager.ts';
 import {
   gmBuildCtx, gmCancelSign, gmClaimHof, gmHofPayload, gmInfoPayload, gmMonthActive, gmMonthMapId,
   gmPlayerRankPayload, gmRankPayload, gmSchedulePayload, gmSeasons, gmSeasonListPayload, gmSign,
@@ -2427,6 +2428,13 @@ const handlers: Record<number, Handler> = {
   777: (_d, ctx, uuid) => ctx.send(777, dxActivitiesPayload(), 0, uuid),
   824: (_d, ctx, uuid) => ctx.send(824, alipayActivitiesPayload(), 0, uuid),
   828: (_d, ctx, uuid) => ctx.send(828, alipayPcRewardPayload(), 0, uuid),
+  // ---- 第 110 轮：MainManager 登录态查询族 699/941/1364/1366/1368（只读，见 server/src/mainmanager.ts）----
+  // EnterGameSuc 登录帧拉起；699/941 全渠道，1364/1366/1368 仅 QQ 渠道。五号全无请求体（1368 带 IntMsg.it 回显）。
+  699: (_d, ctx, uuid) => ctx.send(699, qsHuanHuaPayload(), 0, uuid),
+  941: (_d, ctx, uuid) => ctx.send(941, dreamPanelPayload(), 0, uuid),
+  1364: (_d, ctx, uuid) => ctx.send(1364, qqAwardPayload(), 0, uuid),
+  1366: (_d, ctx, uuid) => ctx.send(1366, qqWanKaPayload(), 0, uuid),
+  1368: (d, ctx, uuid) => ctx.send(1368, sanduanPayload(d?.it), 0, uuid),
   // ---- 半周年活动（HalfYear，server/src/halfyear.ts）第 101 轮：1311–1330 二十号 ----
   // 三套换皮活动里只有半周年带真实领取：签到/累计签到/战令/礼包/兑换/翻牌全部落 p.halfyear。
   // 1319/1325/1326/1328/1329 是结构桩（客户端没有 1319/1325/1326 的调用点，1328 只借它刷新 1313）。

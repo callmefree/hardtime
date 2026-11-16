@@ -887,6 +887,20 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 110 轮：MainManager 登录态查询族（699 / 941 / 1364 / 1366 / 1368，goal_round 5/30）
+
+- **背景**：第 109 轮 ActManager 平台活动族收口后继续消费 HOT 缺口。本轮选 MainManager 登录态查询族：5 个号全是 HOT-only 的只读登录/渠道状态查询帧，由 client-hot/MainManager.ts 的 EnterGameSuc 登录帧拉起（699/941 全渠道，1364/1366/1368 仅 QQ 渠道 pid==yxmxtpc），有真实 S2C 消费者（NetClient.ts / HuanjingManager.ts / RedPointManager.ts）与现成配置表（SpecialHuanhuaData / HuanjingPassRewardData），可行性 HIGH；宝石头饰、魔盒转化与真机双开仍在 HANDOVER §6 阻塞，不碰。
+- **缺口**：client-hot/NetClient.ts 在登录回调里读 699 幻化态、1364 特权奖励、1366 万卡奖励、1368 三端状态；HuanjingManager.ts/RedPointManager.ts 读 941 幻境面板与宝箱红点；server/src 无对应 handler，GENERIC_RESP 空 payload 会让 .length/.some() 在 undefined 上抛 TypeError。HOT msgmap：699 无请求→WholeHuanHuaResp；941 无请求→DreamPanelInfo；1364 无请求→QQgameAward；1366 无请求→IntStrMsgList；1368 IntMsg{it}→IntMsg{it}。
+- **交付**：新增 server/src/mainmanager.ts（readTable 带缓存读 SpecialHuanhuaData，导出 qsHuanHuaPayload / dreamPanelPayload / qqAwardPayload / qqWanKaPayload / sanduanPayload，全部只读、repeated 字段恒非空、红点恒灭）；server/src/index.ts 注册 5 个 handler（全 ctx.send，1368 用 d?.it 回显）；新增 tools/check-mainmanager.mjs（--unit 15 项 + 9106 隔离服 e2e 16 项）；BASELINE 抬到 549/356；重生成 docs/proto-coverage-hot.md。
+- **验证（全绿）**：node --check（strip-types）OK；unit 15/15；隔离服 PORT=9106 e2e 16/16 ×2（幂等）；coverage COVERAGE_GATE_GREEN deadSends 0；proto-compat blocked_signals=0；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
+- **决定性数字**：handler 581→586、字面量下发 469→474；C2S 544→549（54.0%→54.5%，缺口 463→458）；S2C 351→356（41.5%→42.1%，缺口 495→490）。五号 C2S/S2C 均 +5（client-hot 里既有 C2S 调用也有 S2C_ 消费引用，非仅枚举表）。
+- **客户端语义定案**：① 699 WholeHuanHuaResp.huanHua[].state 用 HuanHuaStatus Locked=0（枚举 Locked0/UnLocked1/CanUnlock2/NoUse3/Using4），避免假解锁/假穿戴；id 取 SpecialHuanhuaData 首行 1000100；② 941 DreamPanelInfo 的 one/three/five 给存在配置（HuanjingPassRewardData type=1/3/5 各 ceng 1..120）的低层 1，避免 updateHuanJingModel 空指针；boxTime/offlineTime 是绝对毫秒（客户端 boxTime - svrCurTime，svrCurTime 为 ms），boxTime 给未来毫秒让宝箱红点恒灭；items/profitPreview 非空（HuanJingBoxDlg 读 items.length 与 profitPreview[].strValue2*60）；③ 1364 QQgameAward xinshou/everyday=0 未领、lvAwards 非空；④ 1366 IntStrMsgList.list 非空、hdEndTime 非空；⑤ 1368 IntMsg 字段名是 it（非 intValue），直接回显请求 it（isMobileGame?1:0），不是 ackCode。
+- **踩坑与修掉的真 bug**：① 所有 repeated 字段（huanHua/items/profitPreview/lvAwards/list）回空数组时 protobufjs defaults:false 解码为 undefined，客户端 .length 直接抛 TypeError，故每个都回 >=1 占位行；② 941 的 boxTime 若误填配置秒数（而非绝对毫秒），宝箱倒计时会错 1000 倍且红点误判，统一给 Date.now()+86400000；③ 1368 若误用 intValue 字段名或 ackCode，解码 it 恒 0，三端状态被假重置；④ 699 state 若给 CanUnlock=2/Using=4 会造成假解锁/假穿戴，固定 Locked=0。
+- **诚实边界**：5 个号只回只读占位状态（幻化全锁、幻境低层、奖励全未领、红点恒灭），没有真实 QQ/渠道登录数据、没有幻化解锁/幻境存档/奖励领取逻辑；items/profitPreview 是占位道具串，未接真实配置；真机双开验收（HANDOVER §6 阻塞 3）未做。
+- **复现**：`node tools/check-mainmanager.mjs --unit`（15/15）→ 隔离服 PORT=9106 e2e（16/16 ×2）→ `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）→ 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
+
+
+
 ## 第 109 轮：平台活动 ActManager 族（773 / 777 / 824 / 828，goal_round 4/30）
 
 - **背景**：第 108 轮 TeamFbActivityManager 收口后继续消费 HOT 缺口。本轮选 ActManager（平台活动）族：4 个号均为无请求体的只读平台活动状态查询，配置表齐全（WXInviteReward / WXLevelReward / WXClubTask / AlipayActivitiesData1/2），纯只读占位、无存档，可行性 HIGH；宝石头饰、魔盒转化与真机双开仍在 HANDOVER §6 阻塞，不碰。

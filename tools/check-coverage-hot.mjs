@@ -51,7 +51,11 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 四号均由 client-hot/ActManager.ts addEvent 消费（S2C_773/777/824/828 都在 ActManager.ts），
 // 故 C2S +4、S2C +4。
 // c2sHandled 540→544、s2cSent 347→351。
-const BASELINE = { c2sHandled: 544, s2cSent: 351 };
+// 第 110 轮：MainManager 登录态查询族 699/941/1364/1366/1368 五个只读查询 handler。
+// 五号均由 client-hot/NetClient.ts / HuanjingManager.ts / RedPointManager.ts 真实消费 S2C，
+// 故 C2S +5、S2C +5。
+// c2sHandled 544→549、s2cSent 351→356。
+const BASELINE = { c2sHandled: 549, s2cSent: 356 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
