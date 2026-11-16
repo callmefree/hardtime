@@ -72,6 +72,10 @@ import {
   glAddPartner, glBuffPayload, glCfg, glEmptyRoom, glEnsureRoom, glKick, glKickPartner, glJoin,
   glQuit, glRoomOf, glRoomPayload, glStart, glTeamPlayers, type GlScene,
 } from './guildlong.ts';
+import {
+  ultBossInfoPayload, ultBuffPayload, ultBuffRecordPayload, ultBuffUp, ultClaim, ultLeftMs,
+  ultRankPayload, ultReady, ultRoomListPayload, ultSkillProgram,
+} from './guildult.ts';
 import { actIntPayload, actPayload } from './activities.ts';
 import {
   hgCJDrawPayload,
@@ -715,7 +719,20 @@ function glStartReq(scene: GlScene, msgId: number, _d: ReqBody, ctx: Ctx, uuid: 
   if (!p) return ackCode(ctx, msgId, -1, uuid);
   const r = glStart(scene, p);
   ackCode(ctx, msgId, r.ok ? 0 : -1, uuid);
-  if (r.ok) broadcastGuildLong(String(p.guild?.id ?? ''), scene, ctx);
+  if (r.ok) {
+    const gid = String(p.guild?.id ?? '');
+    broadcastGuildLong(gid, scene, ctx);
+    // 第 136 轮：终极 Boss 开始后向全公会推 S2C_1821（GuildUltBossEnterDlg 靠它进倒计时条）
+    if (scene === 'ult' && gid) {
+      const it = ultLeftMs(p);
+      let n = 0;
+      for (const c of guildPeers(liveCtxs, gid)) {
+        c.push(1821, { it }, 0, 0);
+        n++;
+      }
+      if (n) ctx.log('GUILD ULT COUNTDOWN PUSH -> ' + n + ' peer(s) it=' + it);
+    }
+  }
   ctx.log('GUILD LONG START ' + p.name + ' scene=' + scene + ' ok=' + r.ok + ' reason=' + r.reason);
 }
 
@@ -2588,7 +2605,68 @@ const handlers: Record<number, Handler> = {
   1811: (d, ctx, uuid) => glStartReq('ult', 1811, d, ctx, uuid),
   1813: (d, ctx, uuid) => glRoomReq('ult', 1813, d, ctx, uuid),
   1814: (d, ctx, uuid) => glAroundReq('ult', 1814, d, ctx, uuid),
-  1817: (_d, ctx, uuid) => ctx.send(1817, glBuffPayload('ult'), 0, uuid),
+  1817: (_d, ctx, uuid) => ctx.send(1817, ultBuffPayload(ctx.player), 0, uuid),
+  // ==== 第 136 轮：公会终极 Boss 剩余 9 号（1801 / 1806 / 1810 / 1812 / 1818 / 1819 / 1821 / 1823 / 1824）====
+  // 整段 hot-only（旧表 proto/msgmap.json 无这 9 个号）→ 每个 handler 先判 isHot()，旧表只回空 ack。
+  // 载荷不变量与客户端硬约束见 server/src/guildult.ts 文件头（尤其 1801.status 默认 2 的理由）。
+  // 1806/1818 在 hot 表没有 resp 类型 → 只能用 ackCode（写字面量 ctx.send 会让 deadSends 门禁红）；
+  // 1810 相反必须 ctx.send(1810, null, …)（空载荷不查类型且能计 s2cSent）。
+  1801: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1801, 0, uuid);
+    const body = ultBossInfoPayload(ctx.player);
+    ctx.send(1801, body, 0, uuid);
+    ctx.log('GUILD ULT BOSS INFO ' + (ctx.player?.name ?? '-') + ' status=' + body.status + ' free=' + body.freeCount + ' boss=' + body.bossId);
+  },
+  1806: (d, ctx, uuid) => {
+    const ok = ultSkillProgram(ctx.player, d);
+    ackCode(ctx, 1806, ok ? 0 : -1, uuid);
+    ctx.log('GUILD ULT SKILL PROGRAM ' + (ctx.player?.name ?? '-') + ' partner=' + String(d?.strValue ?? '-') + ' idx=' + String(d?.intValue ?? '-') + ' ok=' + ok);
+  },
+  1810: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1810, -1, uuid);
+    const r = ultReady(ctx.player, d);
+    if (!r.ok) return ackCode(ctx, 1810, -1, uuid);
+    ctx.send(1810, null, 0, uuid);
+    broadcastGuildLong(String(ctx.player?.guild?.id ?? ''), 'ult', ctx);
+    ctx.log('GUILD ULT READY ' + (ctx.player?.name ?? '-') + ' ready=' + (r.room?.ready.length ?? 0));
+  },
+  1812: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1812, 0, uuid);
+    const body = ultRoomListPayload(ctx.player, guildViews(ctx));
+    ctx.send(1812, body, 0, uuid);
+    ctx.log('GUILD ULT ROOM LIST ' + (ctx.player?.name ?? '-') + ' map=' + body.mapId + ' players=' + (body.room[0]?.playersNum ?? 0));
+  },
+  1818: (d, ctx, uuid) => {
+    const r = ultBuffUp(ctx.player, String(d?.str ?? ''));
+    ackCode(ctx, 1818, r.ok ? 0 : -1, uuid);
+    if (r.ok && ctx.player) ctx.push(1817, ultBuffPayload(ctx.player), 0, 0);
+    ctx.log('GUILD ULT BUFF UP ' + (ctx.player?.name ?? '-') + ' target=' + String(d?.str ?? '-') + ' ok=' + r.ok + ' reason=' + r.reason + (r.ok ? ' lv=' + r.lv : ''));
+  },
+  1819: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1819, 0, uuid);
+    const body = ultRankPayload(ctx.player, guildViews(ctx));
+    ctx.send(1819, body, 0, uuid);
+    ctx.log('GUILD ULT RANK ' + (ctx.player?.name ?? '-') + ' guildRows=' + body.guildRank.rankList.length + ' personRows=' + body.personRank.arenaRankPlayer.length);
+  },
+  1821: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1821, 0, uuid);
+    const it = ultLeftMs(ctx.player);
+    // 未开始不发帧：it=0 会让客户端立刻关面板并弹 SCRIPTFANYI000936（见 guildult.ts 文件头 ⑤）
+    if (it > 0) ctx.send(1821, { it }, 0, uuid);
+    ctx.log('GUILD ULT COUNTDOWN ' + (ctx.player?.name ?? '-') + ' it=' + it);
+  },
+  1823: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1823, 0, uuid);
+    const body = ultBuffRecordPayload(ctx.player);
+    ctx.send(1823, body, 0, uuid);
+    ctx.log('GUILD ULT BUFF RECORD ' + (ctx.player?.name ?? '-') + ' rows=' + body.bosslist.length);
+  },
+  1824: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1824, 0, uuid);
+    const it = ultClaim(ctx.player);
+    ctx.send(1824, { it }, 0, uuid);
+    ctx.log('GUILD ULT CLAIM ' + (ctx.player?.name ?? '-') + ' it=' + it);
+  },
   // ==== 第 85 轮：活动中心（愚人节 901/903/905/907/1851/1856/1861、半周年 1311–1330/1883/1887、十一活动 1431–1450）====
   // 三套活动在客户端是换皮镜像（消息骨架一致，只有寻宝/探宝各一号专属），载荷与四条不变量
   // 见 server/src/activities.ts 顶部。全部只读：所有领取状态回「未领取/未购买」，不写玩家存档。

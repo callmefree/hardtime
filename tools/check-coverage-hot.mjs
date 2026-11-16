@@ -126,7 +126,14 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // GuildMineBattleNoticeList、2008 IdMsg、2011 GuildminePlayerInfo 在 client-hot 有 S2C_<号> 字面量；
 // 1992 是表外空帧、1998 的 TeamMsg 走 HexPlayerDataManager 回调、2003 的 reuse 帧只在 onChangeBuildingMsg
 // 内部订阅、2022/2023 都是 D.error / 特效通道（无字面量），五个号不进 s2cSent ratchet。
-const BASELINE = { c2sHandled: 664, s2cSent: 457 };
+// 第 136 轮：跨服公会战终极 Boss GuildUltBoss 剩余 9 号（1801 信息 / 1806 日志 / 1810 开始 /
+// 1812 房间 / 1818 buff 升级 / 1819 排行 / 1821 倒计时 / 1823 战报 / 1824 领奖）→ C2S +9（664→673）。
+// S2C +7（457→464）：1801 GuildUltBossInfo、1810 空帧、1812 GuildLongRoomList、1817 GuildUltBuffInfo
+// （1818 升级成功后补推）、1819 GuildLongRank、1821 倒计时、1823 GuildUltBuffRecord 在 client-hot 都有
+// S2C_<号> 字面量。1806 / 1818 在热更表里没有 resp 类型（客户端 sendMsgCallBack 只判 code），
+// 只能走 ackCode 回空 code 帧，因此不进 s2cSent ratchet。1801.status 只允许 1/2/3（客户端拿它当
+// preRewards 下标），本仓库默认回 2、1824 领取后置 3，属有意为之。
+const BASELINE = { c2sHandled: 673, s2cSent: 464 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
