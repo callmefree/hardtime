@@ -887,6 +887,19 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 118 轮：公会津贴 GuildJinTie 族（1951 / 1952，goal_round 13/30）
+
+- **背景**：第 117 轮遗失的宝藏 Treasure 族收口后继续消费 HOT 缺口。本轮选公会津贴 GuildJinTie 族两个号：1951 公会津贴面板列表、1952 我的津贴赠送列表，都是纯读占位、无存档无发物，可行性 HIGH；宝石头饰、魔盒转化与真机双开仍在 HANDOVER §6 阻塞，不碰。
+- **缺口**：client-hot/GuildShangHuiDlg.ts 的 initEvent 里 addEvent S2C_1951，showGuildJinTieList 对 e.items 直接 .sort().setData() 并读 reCount；GuildMyJinTieListDlg.ts 的 refresh 发 C2S_1952 null，showMyJinTieData 对 e.items 走 for.length 并按 strValue 查 GuildJinTieAttData 分组。server/src 无对应 handler，GENERIC_RESP 空 payload 会让 .sort/.length 在 undefined 上抛 TypeError。HOT msgmap：1951/1952 均无请求体→GuildJinTieList / MyGuildJinTieList。
+- **交付**：新增 server/src/guildjintie.ts（readTable 带缓存，从 GuildJinTieAttData 取真实配置行 JinTie011 reward=10004,100 icon=10004，导出 jinTieListPayload 返回 items>=1 行含毫秒 time、myJinTieListPayload 返回 IntStrMsg items>=1 行，字段名 intValue/strValue）；server/src/index.ts 注册 2 个 handler（1951/1952 均 bodyless 用 _d，ctx.send(id,payload,0,uuid)，不用 ackCode）；BASELINE 抬到 578/383；新增 tools/check-guildjintie.mjs（--unit 11 项 + 9106 隔离服 e2e 10 项）；重生成 docs/proto-coverage-hot.md。
+- **验证（全绿）**：node --check（guildjintie.ts/index.ts 带 --experimental-strip-types、两个 .mjs）全通过；单测 11/11 PASS guildjintie-unit；隔离服 PORT=9106 e2e 10/10 连跑两次均 PASS（server log 无 error/warn/drop）；coverage COVERAGE_GATE_GREEN（c2s=578/1007、s2c=383/846、deadSends 0）；proto-compat VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
+- **决定性数字**：handler 613→615、字面量下发 501→503；C2S 576→578（57.2%→57.4%，缺口 431→429）；S2C 381→383（45.0%→45.3%，缺口 465→463）。两个号 C2S/S2C 均 +1，全部是真 S2C 消费（GuildShangHuiDlg / GuildMyJinTieListDlg addEvent）。
+- **客户端语义定案**：① 两条 items repeated 都必须 >=1 行（1951 client .sort()+setData，1952 client for.length），protobufjs defaults:false 下空会解码为 undefined 崩溃；② 1951 jinTieId 必须命中 GuildJinTieAttData（占位 JinTie011，reward=10004,100、icon=10004→ItemData 可解析），renderJinTieItem 对 getData 与 getCfgById(d.icon) 无 null 保护；③ time 必须是毫秒字符串 String(Date.now())（formatTime2Date 内部 new Date(t)，DISPLAY_7 HH:MM），按秒会得到 1970 年；④ reCount 给正整数走绿色文案分支，num/intValue 正整数，isGet 0/1，playerName 非空；⑤ 1952 的 IntStrMsg 字段为 intValue/strValue（不是 it），strValue=配置 id；⑥ 1953/1954/1955 是赠送写操作，不纳入本轮。
+- **踩坑与修掉的真 bug**：① 隔离服 start.sh 初版用相对路径 server/src/index.ts，从 /home/dsh/英雄冒险团 启动时 MODULE_NOT_FOUND；加 cd /workspace/hardtime 后正常；② 1951/1952 bodyless 若误用 ackCode 则 S2C 不计入 coverage，坚持 ctx.send 带 payload；③ 探针解码字段严格按 schema（intValue/strValue、time 毫秒），单测断言 time>1e12 防秒/毫秒混算。
+- **诚实边界**：两个号只回只读占位（JinTie011 一行、time=当前毫秒、reCount=2），无真实津贴领取/赠送记录、无玩家状态写入、不发物品；1953 赠送写与 1954/1955 未实现；真机双开验收（HANDOVER §6 阻塞 3）未做。
+- **复现**：`node tools/check-guildjintie.mjs --unit`（11/11）→ 隔离服 PORT=9106 e2e（10/10 ×2）→ `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）→ 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
+
+
 ## 第 117 轮：遗失的宝藏 Treasure 族（1381 / 1382，goal_round 12/30）
 
 - **背景**：第 116 轮外域活动 WYHD 收口后继续消费 HOT 缺口。本轮选遗失的宝藏 Treasure 族两个号：1381 面板初始化拉遗漏奖励、1382 伪领取/看广告回执，都是纯读占位、无存档无发物，可行性 HIGH；宝石头饰、魔盒转化与真机双开仍在 HANDOVER §6 阻塞，不碰。

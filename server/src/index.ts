@@ -81,6 +81,7 @@ import { xunBaoPayload as elevenXunBaoPayload } from './elevenxunbao.ts';
 import { springRankPayload } from './springpeak.ts';
 import { dailyPayload, passPayload, signPayload, zunxiangPayload } from './wyhd.ts';
 import { missRewardsPayload, updateTreasurePayload } from './treasure.ts';
+import { jinTieListPayload, myJinTieListPayload } from './guildjintie.ts';
 import {
   gmBuildCtx, gmCancelSign, gmClaimHof, gmHofPayload, gmInfoPayload, gmMonthActive, gmMonthMapId,
   gmPlayerRankPayload, gmRankPayload, gmSchedulePayload, gmSeasons, gmSeasonListPayload, gmSign,
@@ -2489,6 +2490,11 @@ const handlers: Record<number, Handler> = {
   // 客户端收到 code 0 只重发 1381，无存档无发物。
   1381: (_d, ctx, uuid) => ctx.send(1381, missRewardsPayload(), 0, uuid),
   1382: (d, ctx, uuid) => ctx.send(1382, updateTreasurePayload(d), 0, uuid),
+  // ---- 第 118 轮：公会津贴 GuildJinTie 族 1951/1952（纯读占位，见 server/src/guildjintie.ts）----
+  // 1951/1952 均 bodyless，回 guildjintie payload；items 各 >=1 行，time 毫秒，reCount>0。
+  // 1953/1954/1955 是赠送写操作，不纳入本轮。
+  1951: (_d, ctx, uuid) => ctx.send(1951, jinTieListPayload(), 0, uuid),
+  1952: (_d, ctx, uuid) => ctx.send(1952, myJinTieListPayload(), 0, uuid),
   // ---- 半周年活动（HalfYear，server/src/halfyear.ts）第 101 轮：1311–1330 二十号 ----
   // 三套换皮活动里只有半周年带真实领取：签到/累计签到/战令/礼包/兑换/翻牌全部落 p.halfyear。
   // 1319/1325/1326/1328/1329 是结构桩（客户端没有 1319/1325/1326 的调用点，1328 只借它刷新 1313）。
