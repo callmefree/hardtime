@@ -76,6 +76,9 @@ import {
   gmSignupPlayersPayload, gmSkillsPayload, gmWeekMapId,
 } from './guildmine.ts';
 import {
+  fwActivate, fwBreak, fwDraw, fwEnable, fwInfoPayload, fwListPayload, fwRankUp, fwUpgrade,
+} from './fuwen.ts';
+import {
   hjyActStatePayload,
   hjyEggCollectPayload,
   hjyEggDrawPayload,
@@ -3560,6 +3563,152 @@ const handlers: Record<number, Handler> = {
   // 2018 IdsListMsg{ids:[{strs}]}：与 1981.timeList 同长同序，第 i 项 = 第 i 个日期槽可选技能
   2018: (_d, ctx, uuid) => {
     ctx.send(2018, gmSkillsPayload(), 0, uuid);
+  },
+
+  // ---- 符文（FuWen，server/src/fuwen.ts）第 96 轮：981–988 八号 ----
+  // 981 -> FuWenChouJiangInfo：免费/广告次数 + 每个奖池的累计/今日计数（FuwenCallDlg.refresh 一进来就发）
+  981: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) {
+      ctx.send(981, { freeCount: 0, adCount: 0, prizeList: [], bindGoldCount: 0, leiJiAwards: { list: [], str: '' }, bindDrillCount: 0 }, -1, uuid);
+      return;
+    }
+    ctx.send(981, fwInfoPayload(p, (id) => countItem(p, id)), 0, uuid);
+    ctx.log('Fuwen 981 ' + p.name);
+  },
+  // 982 Int2StrMsg{strValue:奖池id, intValue:十连?, intValue2:0免费/1道具/2广告/3绑金} -> FuWenChouJiangRes
+  982: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) {
+      ctx.send(982, { zhjCount: 0, zhaoHuanCount: 0, freeCount: 0, adCount: 0, prizeId: '1', itemList: [], bindGoldCount: 0, csCount: 0, totalCount: 0, todayCount: 0 }, -1, uuid);
+      return;
+    }
+    const ten = Number(d?.intValue ?? 0) === 1;
+    const kind = Number(d?.intValue2 ?? 1);
+    const r = fwDraw(p, String(d?.strValue ?? '1'), ten, kind, (id) => countItem(p, id));
+    if (!r.ok) {
+      ctx.send(982, r.body, -1, uuid);
+      ctx.log('Fuwen 982 REJECT ' + p.name + ' prize=' + r.body.prizeId + ' kind=' + kind + ' ten=' + (ten ? 1 : 0));
+      return;
+    }
+    if (r.scroll) {
+      consumeItems(p, [{ tempId: r.scroll.id, count: r.scroll.n }]);
+      pushItemStock(ctx, p, r.scroll.id);
+    }
+    for (const g of r.gained) addItemToBag(ctx, g, 1);
+    world.save();
+    ctx.send(982, r.body, 0, uuid);
+    ctx.log('Fuwen 982 ' + p.name + ' prize=' + r.body.prizeId + ' n=' + r.body.itemList.length + ' total=' + r.body.totalCount);
+  },
+  // 983 IdMsg{str:skillId} -> FuWenInfoList（skillId = FuWenData.skill 列，如 10008；空 list 让客户端隐藏整块）
+  983: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const skillId = String(d?.str ?? '');
+    if (!p) {
+      ctx.send(983, { list: [] }, -1, uuid);
+      return;
+    }
+    const body = fwListPayload(p, skillId, (id) => countItem(p, id));
+    ctx.send(983, body, 0, uuid);
+    ctx.log('Fuwen 983 ' + p.name + ' skill=' + skillId + ' n=' + body.list.length);
+  },
+  // 984 IdMsg{str:fuwenId} -> FuWenInfo：激活吃掉背包里 1 个该符文本体
+  984: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const id = String(d?.str ?? '');
+    if (!p) return ackCode(ctx, 984, -1, uuid);
+    const r = fwActivate(p, id, (x) => countItem(p, x));
+    if (!r.ok || !r.info) {
+      if (r.info) ctx.send(984, r.info, -1, uuid);
+      else ackCode(ctx, 984, -1, uuid);
+      ctx.log('Fuwen 984 REJECT ' + p.name + ' id=' + id);
+      return;
+    }
+    if (r.cost) {
+      consumeItems(p, [{ tempId: r.cost.id, count: r.cost.n }]);
+      pushItemStock(ctx, p, r.cost.id);
+    }
+    world.save();
+    ctx.send(984, r.info, 0, uuid);
+    ctx.log('Fuwen 984 ACTIVATE ' + p.name + ' id=' + id);
+  },
+  // 985 IntStrMsg{intValue:0 单件(strValue=fuwenId) / 1 一键(strValue=skillId)} -> FuWenInfo
+  985: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const str = String(d?.strValue ?? '');
+    const all = Number(d?.intValue ?? 0) === 1;
+    if (!p) return ackCode(ctx, 985, -1, uuid);
+    const r = fwUpgrade(p, str, all, (x) => countItem(p, x));
+    if (!r.ok || !r.info) {
+      if (r.info) ctx.send(985, r.info, -1, uuid);
+      else ackCode(ctx, 985, -1, uuid);
+      ctx.log('Fuwen 985 REJECT ' + p.name + ' key=' + str + ' all=' + (all ? 1 : 0));
+      return;
+    }
+    for (const c of r.costs ?? (r.cost ? [r.cost] : [])) {
+      consumeItems(p, [{ tempId: c.id, count: c.n }]);
+      pushItemStock(ctx, p, c.id);
+    }
+    world.save();
+    ctx.send(985, r.info, 0, uuid);
+    ctx.log('Fuwen 985 UPGRADE ' + p.name + ' id=' + r.info.id + ' lv=' + r.info.lv);
+  },
+  // 986 IdMsg{str:fuwenId} -> FuWenInfo：升阶（jieji+1）
+  986: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const id = String(d?.str ?? '');
+    if (!p) return ackCode(ctx, 986, -1, uuid);
+    const r = fwRankUp(p, id, (x) => countItem(p, x));
+    if (!r.ok || !r.info) {
+      if (r.info) ctx.send(986, r.info, -1, uuid);
+      else ackCode(ctx, 986, -1, uuid);
+      ctx.log('Fuwen 986 REJECT ' + p.name + ' id=' + id);
+      return;
+    }
+    if (r.cost) {
+      consumeItems(p, [{ tempId: r.cost.id, count: r.cost.n }]);
+      pushItemStock(ctx, p, r.cost.id);
+    }
+    world.save();
+    ctx.send(986, r.info, 0, uuid);
+    ctx.log('Fuwen 986 RANKUP ' + p.name + ' id=' + id + ' jieji=' + r.info.jieji);
+  },
+  // 987 IntStrMsg{strValue:fuwenId, intValue:0 启用 / 1 卸下} -> FuWenInfo
+  987: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const id = String(d?.strValue ?? '');
+    const off = Number(d?.intValue ?? 0) === 1;
+    if (!p) return ackCode(ctx, 987, -1, uuid);
+    const r = fwEnable(p, id, off, (x) => countItem(p, x));
+    if (!r.ok || !r.info) {
+      if (r.info) ctx.send(987, r.info, -1, uuid);
+      else ackCode(ctx, 987, -1, uuid);
+      ctx.log('Fuwen 987 REJECT ' + p.name + ' id=' + id);
+      return;
+    }
+    world.save();
+    ctx.send(987, r.info, 0, uuid);
+    ctx.log('Fuwen 987 ENABLE ' + p.name + ' id=' + id + ' off=' + (off ? 1 : 0));
+  },
+  // 988 IdMsg{str:fuwenId} -> FuWenInfo：突破（吃同 type quality+1 的符文本体）
+  988: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const id = String(d?.str ?? '');
+    if (!p) return ackCode(ctx, 988, -1, uuid);
+    const r = fwBreak(p, id, (x) => countItem(p, x));
+    if (!r.ok || !r.info) {
+      if (r.info) ctx.send(988, r.info, -1, uuid);
+      else ackCode(ctx, 988, -1, uuid);
+      ctx.log('Fuwen 988 REJECT ' + p.name + ' id=' + id);
+      return;
+    }
+    if (r.cost) {
+      consumeItems(p, [{ tempId: r.cost.id, count: r.cost.n }]);
+      pushItemStock(ctx, p, r.cost.id);
+    }
+    world.save();
+    ctx.send(988, r.info, 0, uuid);
+    ctx.log('Fuwen 988 BREAK ' + p.name + ' id=' + id + ' -> ' + r.info.id);
   },
 
   // ---- 收尾：最后几条「客户端会发」的消息 ----

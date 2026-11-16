@@ -143,6 +143,15 @@ export interface PlayerRecord {
     awardWeek?: string;
     hof?: string[];
   };
+  /** 第 96 轮：符文（FuWen）存档——已激活符文等级/阶数/启用、每日免费与广告次数（语义见 server/src/fuwen.ts 的 FwSave） */
+  fuwen?: {
+    runes?: Record<string, { lv?: number; jieji?: number; qi?: number }>;
+    day?: string;
+    free?: number;
+    ad?: number;
+    total?: number;
+    today?: number;
+  };
   /** 第 82 轮：副本内已领取宝箱（FubenConfig.boss 列的下标），S2C_343/727 据此置 state=2 */
   fubenBoxes?: number[];
   /** 第 82 轮：本次副本死亡次数（S2C_336 回给客户端做复活提示） */
