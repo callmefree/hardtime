@@ -94,12 +94,19 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 第 129 轮：外观 WaiGuan 族 521/523/525/526 四个 handler + 登录/S2C_524 整桶推送 → c2sHandled 621→625；
 // s2cSent 422→423：只有 524（WaiGuanManager 有 S2C_524 消费者）计入，521/523/525/526 在 msgmap 里 resp=null，
 // 客户端也走 ackCode 式回码，没有独立响应类型可按。
-const BASELINE = { c2sHandled: 625, s2cSent: 423 };
+// 第 130 轮：回归活动 ReturnActivity 补 13 号（1332/1333/1335/1337/1338/1339/1341/1343/1345/1346/1347/1348/1350）
+// 十三个 handler → c2sHandled 625→637（1348 在 hot 表 req/resp 都没有类型，只回 code 帧，按 bodyless 计一遍，
+// 由 BODYLESS_KNOWN 白名单放行，不进 c2s 计数）；s2cSent 423→431：1332/1333/1335/1337/1338/1339/1343/1346/1350
+// 的回包在 client-hot 有 netFun/addEvent 消费者，1341/1347 是 sendMsgCallBack 的空 ack（回调式响应），
+// 1348 表外号只回 code 帧，按既有口径不计入「已下发」（同 1344/2145/740/742）。
+const BASELINE = { c2sHandled: 637, s2cSent: 431 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
 // 两个号在 HOT 表里 req/resp 都没有类型，客户端用 sendMsg 发、服务端只回 code 帧（空 ack / 失败 code=-1）。
-const BODYLESS_KNOWN = [7, 23, 248, 265, 1107, 1154, 1161, 1492, 1699, 1836, 1913];
+// 1348 = ReturnActivitySelectSeverDlg pub_btn_11（关闭/返回）：sendMsgCallBack(C2S_1348,null) 只判 0==e 后关面板，
+// HOT/OLD 表都没有注册类型，服务端只回 code 帧。
+const BODYLESS_KNOWN = [7, 23, 248, 265, 1107, 1154, 1161, 1348, 1492, 1699, 1836, 1913];
 // 表外下发号：这些 id 在 req ∪ resp 里都没有类型，但必须回 code 帧（客户端按 msgId 派发），
 // 所以 ctx.push(<id>) 的字面量是合法的 —— 白名单要人工确认后才加。
 const OFF_TABLE_SENDS = [1154, 1161];

@@ -871,6 +871,41 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 130 轮：回归活动 ReturnActivity 补 13 号（1332 / 1333 / 1335 / 1337 / 1338 / 1339 / 1341 / 1343 / 1345 / 1346 / 1347 / 1348 / 1350，goal_round 13/30）
+
+第 107 轮只做了回归活动族的 5 个骨架号（1331/1336/1340/1344/1349）。本轮补齐面板真正会走的 13 个号，全部只读：
+签到（1332 QDInfo / 1333 IdsMsg 领奖回显）、抽奖（1339 HgHuoDongDrawing，it=1 十连 / it=2 单抽预览 + 同步 S2C_44 奖励清单）、
+兑换（1335 IdMsg 兑换窗 / 1345 Str2Msg 绝对毫秒窗口）、礼包（1337 货币档 / 1338 充值档 整包回传）、
+充值返利（1346 OldSerRechargeList）、引流（1350 Int3Msg）。
+
+实现要点：
+- 新增 `server/src/returnactivity.ts` 的第 130 轮段：`hgQDInfoPayload`（HuiGuiActQDData 7 行 awards，首日 state=2 其余 3；hdEndTime 毫秒串）、
+  `hgQDAwardIds`（IdsMsg，回显天数）、`hgDrawPayload`（HuiGuiActCJData 抽奖计数四连 0）、
+  `hgCJDrawPayload`（it=1 取 10 条 / 否则 1 条，id 命中 1001..1037）、`hgCJRewardItemsPayload`（S2C_44 ItemsResp，tempId=exChangeItemId I0120020）、
+  `hgCJExchangeWindow`（Str2Msg，注意字段序号倒置：strValue=结束毫秒、strValue2=结束毫秒+exChangeDay 天）、
+  `hgSeverListPayload`（OldSerRechargeList，两服共 3 条旧号数据，战力递减）。
+- `server/src/index.ts`：import 改为多行块，13 个 handler 紧跟第 107 轮的 1349 之后。1339 是块体：先 ctx.send(1339, 抽奖结果) 再 ctx.push(44, 奖励清单)；
+  1341/1347/1348 在 hot 表里没有响应类型，用 ctx.ack 只回 code 帧。
+- 客户端契约按 client-hot 实读落地：ReturnActivityManager.msg1332 直接 `e.awards.filter`（awards 不能为空）；1337/1338 的回包会被 LBView 再喂回 showPanelData（必须整包）；
+  1345 两个值都必须是 13 位绝对毫秒串；1346 的 oldPlayerInfo 不能为空；1350 复用既有 hgInvitePayload。
+
+本轮唯一一处行为修正（回归侧顺带做掉）：`windowMs` 增加「过期顺延」。配置快照的活动窗口是 2025-09-29 ~ 2025-10-11，在当前时钟下早已过期，
+而客户端的用法是硬判定——ReturnActivityDlg.refresh 在 `ACT_endTimer - getSvrTime() <= 0` 时把四个页签全 `setTabShowOrHide(false)`，
+ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）。若按配置原样下发过去时间，整块回归面板变死板，本轮 13 个号即使通了也没有界面可用。
+因此改成：结束时间已过 -> now + 7 天；开始时间在未来 -> now - 1 天；窗口有效时仍返回配置原值（第 107 轮的 1331 单元断言因此完全不变）。
+
+诚实边界：
+- 1339 抽奖只做展示，不扣材料、不写库、不影响 bigRecard/curLuckly（配置的保底与幸运值模型未拟合）。
+- 1343 HgHuoDongDrawing 的四个计数（drawCount/todayCountDraw/curLuckly/bigRecard）恒 0。
+- 1333 / 1335 / 1341 / 1347 / 1348 只回 code 帧，领取与兑换不落库（真实领取链路仍属未实现）。
+
+门禁：
+- `node --experimental-strip-types --check` 通过；新探针 `tools/check-returnactivity2.mjs` 单元 24/24、隔离服 9106 e2e 28/28 连跑两次，日志无 error/warn、PROTO_DROP 0。
+- 覆盖度 BASELINE 625/423 → 637/431（1348 在 hot 表 req/resp 都没有类型，按 bodyless 走 BODYLESS_KNOWN 白名单，不进 c2s 计数）→ `COVERAGE_GATE_GREEN`：
+  c2s=637/1007 gap=370、s2c=431/846 gap=415、handlers=676、sends=560、DEAD_SENDS=0、captured unhandled=0。
+- `check-proto-compat-full` → `VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0`（READ_KEY_MISSING_HOT=0、SEND_KEY_DROP_HOT=0）。
+- 第 107 轮旧探针回归：`check-returnactivity.mjs --unit` 15/15、e2e 16/16 仍全绿（窗口顺延不影响窗口内断言）。
+- 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 ## 第 129 轮：外观 WaiGuan 族（521 / 523 / 525 / 526 + S2C_524 整桶推送，goal_round 12/30）
 
 - 覆盖进展：C2S 621→625/1007（61.7%→62.1%），S2C 422→423/846（49.9%→50.0%），handler 659→663，下发点 549→550；`tools/check-coverage-hot.mjs` 基线抬到 625/423，`docs/proto-coverage-hot.md` 已重生成。

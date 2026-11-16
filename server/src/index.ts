@@ -72,7 +72,20 @@ import {
   glQuit, glRoomOf, glRoomPayload, glStart, glTeamPlayers, type GlScene,
 } from './guildlong.ts';
 import { actIntPayload, actPayload } from './activities.ts';
-import { hgGiftPayload, hgInvitePayload, hgNewYearPayload, hgStartType, hgStatePayload } from './returnactivity.ts';
+import {
+  hgCJDrawPayload,
+  hgCJExchangeWindow,
+  hgCJRewardItemsPayload,
+  hgDrawPayload,
+  hgGiftPayload,
+  hgInvitePayload,
+  hgNewYearPayload,
+  hgQDAwardIds,
+  hgQDInfoPayload,
+  hgSeverListPayload,
+  hgStartType,
+  hgStatePayload,
+} from './returnactivity.ts';
 import { teamFbFundPayload, teamFbGiftPayload, teamFbSignPayload, teamFbTaskPayload } from './teamfbactivity.ts';
 import { alipayActivitiesPayload, alipayPcRewardPayload, dxActivitiesPayload, wxActivitiesPayload } from './platformactivities.ts';
 import { prizeIdPayload, zhuanPanPayload, zhuanPanResetPayload } from './springprize.ts';
@@ -2486,6 +2499,26 @@ const handlers: Record<number, Handler> = {
   1340: (_d, ctx, uuid) => ctx.send(1340, hgNewYearPayload(), 0, uuid),
   1344: (_d, ctx, uuid) => ctx.send(1344, { it: hgStartType() }, 0, uuid),
   1349: (_d, ctx, uuid) => ctx.send(1349, hgInvitePayload(), 0, uuid),
+  // ---- 第 130 轮：回归活动 ReturnActivity 剩余 13 号（1332/1333/1335/1337/1338/1339/1341/1343/1345/1346/1347/1348/1350，只读）----
+  // 1337/1338 复用 hgGiftPayload（2=充值档 HuiGuiActRYData / 1=货币档 HuiGuiActCQData），1350 复用 hgInvitePayload；
+  // 1339 同时 push 一份 S2C_44（客户端预览分支读 this.reward.items）；1341/1347/1348 在 msgmap 里没有 resp
+  // 类型（1348 连 req 都没登记），只能 ctx.ack —— 用 ctx.send 会 encode 失败丢帧，客户端回调面板卡死。
+  1332: (_d, ctx, uuid) => ctx.send(1332, hgQDInfoPayload(), 0, uuid),
+  1333: (d, ctx, uuid) => ctx.send(1333, hgQDAwardIds(d?.strValue), 0, uuid),
+  1335: (d, ctx, uuid) => ctx.send(1335, { str: String(d?.str ?? "") }, 0, uuid),
+  1337: (_d, ctx, uuid) => ctx.send(1337, hgGiftPayload(2), 0, uuid),
+  1338: (_d, ctx, uuid) => ctx.send(1338, hgGiftPayload(1), 0, uuid),
+  1339: (d, ctx, uuid) => {
+    ctx.send(1339, hgCJDrawPayload(d?.it), 0, uuid);
+    ctx.push(44, hgCJRewardItemsPayload(), 0, 0);
+  },
+  1341: (_d, ctx, uuid) => ctx.ack(1341, uuid),
+  1343: (_d, ctx, uuid) => ctx.send(1343, hgDrawPayload(), 0, uuid),
+  1345: (_d, ctx, uuid) => ctx.send(1345, hgCJExchangeWindow(), 0, uuid),
+  1346: (_d, ctx, uuid) => ctx.send(1346, hgSeverListPayload(), 0, uuid),
+  1347: (_d, ctx, uuid) => ctx.ack(1347, uuid),
+  1348: (_d, ctx, uuid) => ctx.ack(1348, uuid),
+  1350: (_d, ctx, uuid) => ctx.send(1350, hgInvitePayload(), 0, uuid),
   // ---- 第 108 轮：跨服活动/战前红点 TeamFbActivityManager 族 2141/2143/2145/2147（只读红点，见 server/src/teamfbactivity.ts）----
   // 由 S2C_1216（tbOpenPayload，已有 handler）getActivityOpen() 门槛拉起，四个号只推导布尔红点、不写存档。
   2141: (_d, ctx, uuid) => ctx.send(2141, teamFbSignPayload(), 0, uuid),
