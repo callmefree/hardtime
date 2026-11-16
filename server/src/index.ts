@@ -184,6 +184,20 @@ import {
   hcBlankInfo, hcClaim, hcDraw, hcInfoPayload,
 } from './halfyearcangpin.ts';
 import {
+  csApplyReset,
+  csCanAfford,
+  csInfo,
+  csLvUpPlan,
+  csOpenLv,
+  csPay,
+  csRefundMoney,
+  csResetCost,
+  csResetPreview,
+  csResetUnlockLv,
+  csStarUpPlan,
+  csState,
+} from './chenshan.ts';
+import {
   mbActivate, mbAttrsPayload, mbCuiShengItem, mbCuiShengPayload, mbFangAnPayload, mbRename, mbSchemePayload,
   mbSetSlot, mbSetUse, mbSlotOf, mbUpgrade,
 } from './magicbox.ts';
@@ -4236,6 +4250,104 @@ const handlers: Record<number, Handler> = {
     ctx.send(569, body, 0, uuid);
     ctx.log('SHENGHEN 569 reset ' + p.name + ' ' + before + '->1 refund=' + JSON.stringify(refund) + ' fee=' + JSON.stringify(fee));
   },
+  // 第 126 轮：沉山·衬衣（ChenYiDlg「衬衣」页 / ChenYiUpDlg）四号族 561/562/565/564。
+  // 客户端口径：升级与升星只发裸请求，数值全靠 S2C_561/562 的 IntMsg.it（NetClient 直接 emit CHENYI_LV_UP/STARLV_UP）；
+  // 重置分两步——C2S_565 拿返还清单（ChenyiResetItems.items 里出现 count<=0 客户端会弹 chenyi_fanhuan_tip 并中断），
+  // 确认弹窗后 C2S_564 扣 ConstantData.chenyi_chongzhi(I0020125,1)，回 Int2Msg{it1:新等级,it2:新星级}。
+  // C2S_561（无包体）-> S2C_561 IntMsg{it:升级后的等级}
+  561: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 561, -1, uuid);
+    if (Number(p.lv ?? 0) < csOpenLv()) {
+      ctx.log('CHENSHAN 561 REJECT ' + p.name + ' why=not-open lv=' + String(p.lv));
+      return ackCode(ctx, 561, -1, uuid);
+    }
+    const plan = csLvUpPlan(p);
+    if (!plan.ok || !csCanAfford(p, plan, countItem)) {
+      ctx.log('CHENSHAN 561 REJECT ' + p.name + ' why=' + String(plan.reason ?? 'poor') + ' cost=' + JSON.stringify(plan.items) + JSON.stringify(plan.currencies));
+      return ackCode(ctx, 561, -1, uuid);
+    }
+    if (plan.items.length) consumeItems(p, plan.items);
+    csPay(p, plan);
+    const st = csState(p);
+    st.lv = Number(plan.next ?? st.lv);
+    world.save();
+    ctx.send(561, { it: st.lv }, 0, uuid);
+    ctx.send(563, { it1: st.lv, it2: st.star });
+    ctx.log('CHENSHAN 561 LV ' + p.name + ' ->' + String(st.lv) + ' cost=' + JSON.stringify(plan.items) + JSON.stringify(plan.currencies));
+  },
+  // C2S_562（无包体）-> S2C_562 IntMsg{it:升星后的星级}（ChenShanStarData：star 1..25，star25 的 cost 为空=满星）
+  562: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 562, -1, uuid);
+    if (Number(p.lv ?? 0) < csOpenLv()) {
+      ctx.log('CHENSHAN 562 REJECT ' + p.name + ' why=not-open lv=' + String(p.lv));
+      return ackCode(ctx, 562, -1, uuid);
+    }
+    const plan = csStarUpPlan(p);
+    if (!plan.ok || !csCanAfford(p, plan, countItem)) {
+      ctx.log('CHENSHAN 562 REJECT ' + p.name + ' why=' + String(plan.reason ?? 'poor') + ' cost=' + JSON.stringify(plan.items) + JSON.stringify(plan.currencies));
+      return ackCode(ctx, 562, -1, uuid);
+    }
+    if (plan.items.length) consumeItems(p, plan.items);
+    csPay(p, plan);
+    const st = csState(p);
+    st.star = Number(plan.next ?? st.star);
+    world.save();
+    ctx.send(562, { it: st.star }, 0, uuid);
+    ctx.send(563, { it1: st.lv, it2: st.star });
+    ctx.log('CHENSHAN 562 STAR ' + p.name + ' ->' + String(st.star) + ' cost=' + JSON.stringify(plan.items) + JSON.stringify(plan.currencies));
+  },
+  // C2S_565（无包体）-> S2C_565 ChenyiResetItems{items}：重置预览（旧表没有该 resp 类型，只能 ack）
+  565: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    const hot = isHot();
+    const fail = (why: string) => {
+      ctx.log('CHENSHAN 565 REJECT ' + (p ? p.name : '?') + ' why=' + why);
+      if (hot) ctx.send(565, { items: [] }, -1, uuid);
+      else ackCode(ctx, 565, -1, uuid);
+    };
+    if (!p) return fail('no-player');
+    const pre = csResetPreview(p);
+    if (!pre.ok) return fail(String(pre.reason ?? 'blocked'));
+    const items = pre.items.map((it, i) => ({
+      tempId: it.tempId,
+      uuid: 'chenshan-reset-' + String(i + 1),
+      count: it.count,
+      createTime: String(Date.now()),
+    }));
+    if (hot) ctx.send(565, { items }, 0, uuid);
+    else ackCode(ctx, 565, 0, uuid);
+    ctx.log('CHENSHAN 565 PREVIEW ' + p.name + ' lv=' + String(csState(p).lv) + ' star=' + String(csState(p).star) + ' items=' + JSON.stringify(pre.items));
+  },
+  // C2S_564（无包体）-> S2C_564 Int2Msg{it1:1,it2:1}：重置确认（扣 chenyi_chongzhi，材料回包、货币返账）
+  564: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 564, -1, uuid);
+    if (Number(p.lv ?? 0) <= csResetUnlockLv()) {
+      ctx.log('CHENSHAN 564 REJECT ' + p.name + ' why=level-gate lv=' + String(p.lv));
+      return ackCode(ctx, 564, -1, uuid);
+    }
+    const fee = csResetCost();
+    if (!fee.length || !consumeItems(p, fee)) {
+      ctx.log('CHENSHAN 564 REJECT ' + p.name + ' why=no-fee need=' + JSON.stringify(fee));
+      return ackCode(ctx, 564, -1, uuid);
+    }
+    const r = csApplyReset(p);
+    if (!r.ok) {
+      // 前置条件不满足：把刚扣的重置券退回，保持存档一致
+      for (const it of fee) addItemToBag(ctx, it.tempId, it.count);
+      ctx.log('CHENSHAN 564 REJECT ' + p.name + ' why=' + String(r.reason ?? 'blocked'));
+      return ackCode(ctx, 564, -1, uuid);
+    }
+    for (const it of r.items) addItemToBag(ctx, it.tempId, it.count);
+    csRefundMoney(p, r.money, r.gold);
+    world.save();
+    const st = csState(p);
+    ctx.send(564, { it1: st.lv, it2: st.star }, 0, uuid);
+    ctx.send(563, { it1: st.lv, it2: st.star });
+    ctx.log('CHENSHAN 564 RESET ' + p.name + ' ->lv1/star1 refund=' + JSON.stringify(r.items) + ' money=' + String(r.money) + ' gold=' + String(r.gold) + ' fee=' + JSON.stringify(fee));
+  },
   // C2S_504（无请求体）-> S2C_504 HuoZhanInfo：三页签 × 三格的货栈订单板快照。
   // HuozhanDlg.onShowHuoZhanInfo 与 HuoZhanManager.dealMsg_504 都监听；leftRefreshCount 必须恒定 3 条
   // （HuozhanDlg.renderListItem 直接 leftRefreshCount[tab.selectIndex].it1，无判空）。
@@ -7947,6 +8059,13 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
       group: 0, gm: 0, buffs: [],
       roleCreateTime: String(p.createdAt), serverId: 1,
     }, 0, uuid);
+    // 沉山·衬衣等级/星级：S2C_3 的类型是 LoginPlayerRes，里面没有 chenyiLvStar 字段（客户端 initChenyi(t.chenyiLvStar)
+    // 在登录这一步恒为 undefined），真正生效的是 S2C_563 —— NetClient netFun[563] 调 ChenyiManager.updateChenyi(t)
+    // 并 emit CHENYI_ACTIVE，面板与红点都靠它。所以登录后补一帧 563。
+    {
+      const cs = csInfo(p);
+      ctx.send(563, { it1: cs.it1, it2: cs.it2 });
+    }
     // 真实服在角色登录后立刻下发扩展数据；客户端收到 S2C_3 后马上发 8 次 C2S_8，
     // 若 S2C_4 排在背包之后，背包初始化路径会因外观/技能数据缺失而崩溃。
     // 运行时属性只能靠 S2C_11 写进客户端的 playerData.netData：

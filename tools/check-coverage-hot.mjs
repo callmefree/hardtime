@@ -83,7 +83,9 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 第 125 轮：半周年集卡（藏品）抽奖 1881/1882/1886。三号请求都带结构（1881 空包体），
 // 回包 1881/1882 被 HalfYearCollectionDlg + HalfYearManager 消费；1886 在 client-hot 里零消费点
 // （只在 SpriteSplash 的回调里出现），因此 c2sHandled 598→601、s2cSent 402→404。
-const BASELINE = { c2sHandled: 601, s2cSent: 404 };
+// 第 126 轮：沉山·衬衣 ChenShan 五号（561/562/563/564/565 加登录补推 563）→ c2sHandled 601→605；
+// s2cSent 404→407：只计 561/562/563（564/565 是 sendMsgCallBack 的回调式响应，客户端没有 netFun/addEvent 消费者，扫描不计）。
+const BASELINE = { c2sHandled: 605, s2cSent: 407 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

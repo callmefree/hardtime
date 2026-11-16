@@ -69,6 +69,8 @@ export interface PlayerRecord {
   strengLvs?: Record<string, number>;
   /** 英雄圣痕等级（C2S_566/567/568/569，缺省 1 级） */
   shenghen?: { level: number };
+  /** 沉山·衬衣等级/星级（C2S_561/562/564/565，变动后由 S2C_563 同步） */
+  chenshan?: { lv: number; star: number };
   /** 火战/货栈订单板（C2S_501..504）：按日重置，字段语义见 server/src/huozhan.ts 顶部 */
   huozhan?: {
     day: string;

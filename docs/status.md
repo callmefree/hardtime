@@ -976,6 +976,18 @@ S2C 未下发（198 / 303）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 126 轮：沉山·衬衣 ChenShan 族（561 / 562 / 565 / 564 + S2C_563 同步，goal_round 21/30）
+
+- 覆盖进展：C2S 601→605/1007（60.1%），S2C 404→407/846（48.1%），handler 639→643，下发点 528→533；`tools/check-coverage-hot.mjs` 基线抬到 605/407，`docs/proto-coverage-hot.md` 已重生成。
+- 新增 `server/src/chenshan.ts`（约 330 行）：读 `ChenShanData.txt`（lv 1..300 一级一行，`needLv` 15/16/30/60 分段，lv300 的消耗为空＝满级）、`ChenShanStarData.txt`（star 1..25，材料 `I0030011` 50→2500、货币 `10002` 5000→350000）、`ConstantData.txt`（`chenyi_chongzhi=I0020125,1` 重置券、`chenyi_chongzhi2=45` 重置等级门槛）与 `SystemOpenData` 的 `so_chenshan`（F_PlayerLv=18 开放等级）。
+- 状态落在 `PlayerRecord.chenshan{lv,star}`（`server/src/store.ts`）：没有独立激活协议，按开放等级在首次访问时自动激活为 1/1，低于 18 级保持 0/0（与客户端 `checkSysIsOpen(so_chenshan)` 同口径）。
+- 三个 handler（`server/src/index.ts`）：`561` 无包体升等级（扣当前等级行的 `costItem` 与 `costCurrency`，10003 走 gold、其余走 money）、`562` 无包体升星（扣当前星级行）、`565` 下发重置预览 `ChenyiResetItems.items`（旧表无该 resp 类型，只能 ack）、`564` 扣重置券后等级/星级回 1 并退还 1..(lv-1) 与 1..(star-1) 的材料和货币；564 在材料校验失败时把刚扣的重置券退回，保证存档一致。
+- 客户端契约（逐条对齐 `client-hot/ChenYiUpDlg.ts`／`NetClient.ts`／`ChenyiManager.ts`）：`561`/`562` 只发裸请求，数值全靠回包 `IntMsg.it`（NetClient 直接 emit `CHENYI_LV_UP`/`CHENYI_STARLV_UP`）；`565` 的 `items` 里出现 `count<=0` 客户端会弹 `chenyi_fanhuan_tip` 并中断，故返还清单数量必须全为正；`564` 回 `Int2Msg{it1:等级,it2:星级}`。
+- 登录下发修正：`S2C_3` 的类型是 `LoginPlayerRes`，里面**没有** `chenyiLvStar` 字段（客户端 `initChenyi(t.chenyiLvStar)` 在登录这一步恒为 undefined），真正生效的是 `S2C_563` → `NetClient.netFun[563]` 的 `updateChenyi(t)` 加 `emit(CHENYI_ACTIVE)`；因此登录后补推一帧 `563`，且 561/562/564 成功后再补推一次保持客户端状态与服务端一致。
+- 诚实边界：`net_chenyizhekou`（衬衣折扣属性）未建模，服务端按表价全额扣费；升星与升级都按「当前等级/星级那一行」计价（与客户端 `getChenyiDataByLv(cur)`／`getChenyiStarDataByStarLv(cur)` 一致）；没有做「一键升级到上限」的批量协议。
+- 验证：`tools/check-chenshan.mjs` unit 36/36（表规模、首末行消耗、满级满星、开放等级、自动激活、升级/升星计划与拒绝原因、材料判定、重置门槛与返还金额、货币返还、解析容错）；隔离服 9106 HOT e2e 23/23 连跑两次（登录 563 同步、561/562 递增与补推 563、565 预览、564 重置回 1/1、最低等级时 565 被拒、重登持久化），服务端日志只出现 CHENSHAN 轨迹，无 error/warn。
+- 门禁：`node --check` / `--experimental-strip-types --check` 全绿；回归 40/0（默认表 9100）；验收 77/77 ACCEPTANCE_ALL_GREEN（9100 热更表 + 19100 旧表）；`check-proto-compat-full` VERDICT=PROTO_COMPAT_FULL_OK。
+
 ## 第 125 轮：半周年集卡（藏品）抽奖 1881 / 1882 / 1886（goal_round 20/30）
 
 - 覆盖进展：C2S 598→601/1007（59.7%），S2C 402→404/846（47.8%），handler 636→639，下发点 525→528；`tools/check-coverage-hot.mjs` 基线抬到 601/404，`docs/proto-coverage-hot.md` 已重生成。
