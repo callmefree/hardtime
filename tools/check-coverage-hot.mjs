@@ -103,7 +103,10 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // S2C 只 +6：1574 / 1583 / 1585 / 1588 在 client-hot 里没有 S2C_<号> 字面量（走 sendMsgCallBack 的
 // 回调 uuid），s2cSent 是「客户端字面量 ∩ 已下发」，因此这四个号不进 S2C ratchet；1581 的 HOT 表
 // 没有 resp 类型，用 ctx.push 回空帧（客户端监听器只判 code）。
-const BASELINE = { c2sHandled: 647, s2cSent: 437 };
+// 第 132 轮：私聊 Liaotian 族（C2S_359 列表 / C2S_360 历史 / C2S_363 删除会话）→ C2S +3。
+// S2C +3：359 LiaotianPlayerListRes、360 PlayerLiaotianRes、361 私聊增量推送（c.send(361) 字面量）。
+// 363 在热更表没有 resp 类型，只能回空 ack，不计入 s2cSent。
+const BASELINE = { c2sHandled: 650, s2cSent: 440 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

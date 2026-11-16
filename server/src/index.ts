@@ -47,7 +47,8 @@ import { costOf, STREN_PARTS, strenBonus } from './strengthen.ts';
 import { getMount, loadMaJiuLv } from './mounts.ts';
 import { loadAuctionSeeds, listingInfo, type Listing } from './auction.ts';
 import { mpJoin, mpLeave, mpMove, mpRoster, sceneKeyOf } from './multiplayer.ts';
-import { chatRecipients } from './chat.ts';
+import { chatRecipients, CHAT } from './chat.ts';
+import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from './liaotian.ts';
 import { roomPeers } from './roomsync.ts';
 import { auctionPeers } from './auctionsync.ts';
 import { arenaRankBody, arenaRankPeers } from './arenarank.ts';
@@ -914,6 +915,79 @@ const handlers: Record<number, Handler> = {
     for (const c of chatRecipients(ctx, liveCtxs, type, targetId)) {
       c.send(352, body, 0, c === ctx ? uuid : 0);
     }
+    // 第 132 轮：私聊还要落「双向台账」，并给在线的收件人推 S2C_361（私聊会话增量）。
+    // 客户端 ChatManager._handlePrivateChatData 只读单条 liaotianInfo + playerInfo（发件人快照），
+    // 收到后把消息塞进 privateChatMap 并亮红点；历史靠 C2S_360 回放。
+    if (type === CHAT.PRIVATE && targetId) {
+      const target = world.byId(targetId);
+      if (target && target.id !== p.id) {
+        const m = { from: p.id, msg, time: ltNowSec(), status: 0 };
+        ltAppend(p, target, m, false);
+        ltAppend(target, p, m, true);
+        world.save();
+        // 361 只在热更表存在（旧表没有 357-363），旧表下只记账不推送。
+        if (isHot()) {
+          const senderView = viewPlayerOf(p);
+          for (const c of liveCtxs) {
+            if (!c.player || c.player.id !== target.id) continue;
+            c.send(361, ltPushPayload(senderView, m), 0, 0);
+          }
+          ctx.log(`LIAOTIAN 361 push to ${target.name} from ${p.name}`);
+        }
+      }
+    }
+  },
+  // ---- 第 132 轮：私聊 Liaotian 族（server/src/liaotian.ts）----
+  // C2S_359（空包）→ LiaotianPlayerListRes：私聊可选人列表。
+  // 客户端 ChatManager 初始化时用 sendMsgCallBack 拉一次，所以必须回显 uuid；
+  // read=0 表示有未读（聊天下方私聊页签的红点），onLine=0 只是把名字画灰（离线也能翻历史）。
+  359: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.ack(359, uuid);
+    const online = new Set<string>();
+    for (const c of liveCtxs) if (c.player) online.add(c.player.id);
+    const body = ltListPayload(p, world.allPlayers(), online);
+    // OLD 表（proto/msgmap.json）里 357-363 整段都不存在，下发 359 会因为「没有 resp 类型」编码失败，
+    // 所以旧表只回空 ack（旧客户端本来也没有私聊列表的消费者）。
+    if (!isHot()) return ctx.ack(359, uuid);
+    ctx.send(359, body, 0, uuid);
+    ctx.log(`LIAOTIAN 359 list n=${body.LiaotianPlayerList.length} online=${online.size}`);
+  },
+  // C2S_360 Str2Msg{strValue:对方 id, strValue2:对方 serverId} → PlayerLiaotianRes 历史。
+  // 客户端 _storePrivateMsg 只读 liaotianInfoList（逐条 Int3Str3Msg）+ playerInfo，
+  // 时间单位是**秒**（formatChatTime 里是 new Date(1e3*e)）。
+  360: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.ack(360, uuid);
+    const peerId = String(d?.strValue ?? '').trim();
+    if (!peerId) return ctx.send(20, { errorNum: -1, param: ['缺少对方 id'] }, 0, uuid);
+    const peer = world.byId(peerId);
+    if (!peer && !ltThreadOf(p, peerId)) return ctx.send(20, { errorNum: -1, param: ['对方不存在'] }, 0, uuid);
+    const body = ltResPayload(p, peer, peerId);
+    ltMarkRead(p, peerId);
+    world.save();
+    if (!isHot()) return ctx.ack(360, uuid);
+    if (!body.liaotianInfoList.length) {
+      // 客户端 ChatManager._storePrivateMsg 里是 `const t=e.liaotianInfoList; t.length`，
+      // 没有空值保护：空 repeated 在 protobufjs defaults:false 下解成 undefined，会直接 TypeError。
+      // 所以「还没有历史」时回 code=-1 空包——客户端 _handlePlayerChatData 的 if(0!=e)return 正好跳过，
+      // 用户看到的就是空会话（符合预期），也不会崩。
+      ctx.log(`LIAOTIAN 360 history peer=${peerId} empty -> code -1`);
+      return ctx.send(360, null, -1, uuid);
+    }
+    ctx.send(360, body, 0, uuid);
+    ctx.log(`LIAOTIAN 360 history peer=${peerId} n=${body.liaotianInfoList.length}`);
+  },
+  // C2S_363 Str2Msg{strValue:对方 id}：删除与某人的私聊会话。
+  // 热更表里 363 没有 resp 类型，只能回空 ack；客户端 sendMsgCallBack 只判 code，成功后自己重发 359。
+  363: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.ack(363, uuid);
+    const peerId = String(d?.strValue ?? '').trim();
+    const ok = ltDelete(p, peerId);
+    if (ok) world.save();
+    ctx.ack(363, uuid);
+    ctx.log(`LIAOTIAN 363 delete peer=${peerId} ok=${ok}`);
   },
   // C2S_356（空包）：登录后的离线推送队列。回一条系统欢迎语，避免空列表被编码成 0 字节
   356: (d, ctx, uuid) => {

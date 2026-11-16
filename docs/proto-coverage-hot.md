@@ -8,12 +8,12 @@
 | 维度 | 数值 | 口径 |
 |---|---|---|
 | 热更表消息号 | req 727 / resp 1064 / 并集 1298 | `proto/hot/msgmap.json` |
-| 服务端 handler | **686** | `server/src/index.ts` handler 表 |
-| 服务端字面量下发号 | **570** | `ctx.send(<id>)` / `sendAs(<id>)` |
+| 服务端 handler | **689** | `server/src/index.ts` handler 表 |
+| 服务端字面量下发号 | **573** | `ctx.send(<id>)` / `sendAs(<id>)` |
 | C2S 客户端可达 | **1007**（有请求体 696 + 无请求体 311） | client-hot 源码引用 ∩ 热更表 |
-| C2S 已实现 / 缺口 | **647 / 360**（64.3%） | 可达 ∩ handler |
+| C2S 已实现 / 缺口 | **650 / 357**（64.5%） | 可达 ∩ handler |
 | S2C 客户端有消费者 | **846** | client-hot 源码引用 ∩ 热更表 |
-| S2C 已下发 / 缺口 | **437 / 409**（51.7%） | 消费者 ∩ 字面量下发 |
+| S2C 已下发 / 缺口 | **440 / 406**（52.0%） | 消费者 ∩ 字面量下发 |
 | 表外死号 | handler 12 / send 2 | 号不在 req ∪ resp |
 
 ## 1. 为什么不是「727 条全写 handler」
@@ -30,7 +30,6 @@
 | `LikeDaoYingMapManager.ts` | 4 | 1500, 1788, 1789, 1790 |
 | `DecomposeGoodsPreDlg.ts` | 3 | 59, 66, 89 |
 | `FubenEnterDlg.ts` | 3 | 317, 793, 795 |
-| `ChatDlg.ts` | 3 | 359, 360, 363 |
 | `MountTipDlg.ts` | 3 | 685, 686, 688 |
 | `TeamFubenWishDlg.ts` | 3 | 724, 725, 726 |
 | `FubenManager.ts` | 3 | 790, 792, 798 |
@@ -51,6 +50,7 @@
 | `DaShiGuanUpLvDlg.ts` | 2 | 481, 483 |
 | `AdManager.ts` | 2 | 496, 497 |
 | `XunlianUpDlg.ts` | 2 | 581, 582 |
+| `HofDlg.ts` | 2 | 622, 624 |
 
 ## 3. S2C 缺口按响应类型归组（前 20）
 
@@ -67,10 +67,10 @@
 | `StartGame` | 6 | 309, 347, 709, 797, 1631, 1811 |
 | `Int4StrMsg` | 6 | 661, 671, 674, 722, 1661, 2087 |
 | `IntStrList` | 5 | 90, 801, 1362, 1771, 2046 |
-| `Str2Msg` | 5 | 360, 1473, 2078, 2085, 2086 |
 | `RoomConditions` | 4 | 301, 701, 1632, 1812 |
 | `RobotAccepttask` | 4 | 410, 757, 1051, 2138 |
 | `Id2Msg` | 4 | 730, 1962, 1964, 2021 |
+| `Str2Msg` | 4 | 1473, 2078, 2085, 2086 |
 | `HeroDWLootList` | 3 | 216, 799, 1511 |
 | `CopyMapResultResp` | 3 | 318, 349, 728 |
 | `IntStrMsgList` | 3 | 431, 726, 739 |

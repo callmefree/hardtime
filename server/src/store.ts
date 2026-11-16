@@ -71,6 +71,18 @@ export interface PlayerRecord {
   shenghen?: { level: number };
   /** 沉山·衬衣等级/星级（C2S_561/562/564/565，变动后由 S2C_563 同步） */
   chenshan?: { lv: number; star: number };
+  /**
+   * 第 132 轮：私聊台账（C2S_359 列表 / C2S_360 历史 / C2S_363 删除 / S2C_361 推送），
+   * key = 对方玩家 id；语义与拼接规则见 server/src/liaotian.ts。
+   */
+  liaotian?: Record<string, {
+    peerId: string;
+    peerName: string;
+    peerSvr: string;
+    peerLv: number;
+    unread: number;
+    msgs: { from: string; msg: string; time: number; status: number }[];
+  }>;
   /** 第 131 轮：外域活动 WYHD 领取台账（签到/礼包次数/战令档位/日常/冒险/尊享），语义见 server/src/wyhd.ts */
   wyhd?: {
     sign?: string[];

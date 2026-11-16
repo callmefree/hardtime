@@ -976,6 +976,16 @@ S2C 未下发（198 / 303）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 132 轮：聊天私聊 Liaotian 族（359 / 360 / 363 + S2C_361 跨连接推送，goal_round 13/30）
+
+- 新增 `server/src/liaotian.ts` 私聊台账层：`p.liaotian` 按对方角色 id 记会话（`peerId/peerName/peerSvr/peerLv/unread/msgs`，单会话封顶 60 条，未读封顶 99），`store.ts` 补字段；`index.ts` 在 C2S_351 广播后对 `type===PRIVATE` 做**双向记账**（本人会话 + 对方会话各写一条并自增未读），再按在线连接集合推 S2C_361。
+- 协议语义：359 bodyless → `LiaotianPlayerListRes`（列本服全部角色，含离线；`read` 由未读决定，`onLine` 由在线连接集合决定，排除自己）；360 `Str2Msg{对方 id, 对方 serverId}` → `PlayerLiaotianRes`（`liaotianInfoList` 是整段历史 + 对方 ViewPlayer 快照，读后清未读）；361 推送 `PlayerLiaotianRes`（`liaotianInfo` 单条 + **发件人** ViewPlayer 快照，客户端靠 `strValue==selfId` 区分左右）；363 `Str2Msg` 删会话，只回 ack（客户端收到 code 0 后自己重发 359 刷新列表）。
+- 客户端契约（逐条比对 `client-hot/ChatManager.ts`、`ChatDlg.ts`）：`_storePrivateMsg` 直接读 `e.liaotianInfoList.length` 且无空值保护，protobufjs `defaults:false` 下空 repeated 解成 `undefined` 会抛 TypeError，所以「无历史」时回空帧 `ctx.send(360,null,-1,uuid)` 而不是 code 0 空列表；私聊时间戳是**秒**（客户端 `new Date(1e3*e)`），不是毫秒；`read==0` 亮红点、`onLine!=1` 画灰（离线图标）。
+- 旧表兼容：`proto/msgmap.json`（旧表）**整段没有 357–363**（只到 356），因此 359/360 在旧表只回空 ack、旧表不推 361，否则日志会刷 `!! encode S2C_359 failed: no response type for msgId 359`。这点用 9107 旧表隔离服单独冒烟验证（352 正常回显、无 359/361 帧、日志无 359/361 编码报错）。
+- 探针：新增 `tools/check-liaotian.mjs`（unit 31/31 + 隔离服 9106 双连接 e2e 27/27，连跑两次可重复）。
+- 数字：handlers 686→689，sends 570→573，C2S 647→650（64.3%→64.5%），S2C 437→440（51.7%→52.0%）；363 在 HOT 表没有 resp 类型（回调式，不计 `s2cSent`）。
+- 诚实边界：私聊只在本服角色之间记账（跨服私聊依赖的平台级路由未建模）；离线消息随角色存档持久化，但没有「上线补推」的主动推送（客户端只在打开会话时拉 360）；对方角色被删档时用手搓的最小 ViewPlayer 占位；旧表登录时既有的 `!! encode S2C_961/970/1001/1003/1007 failed: no response type` 噪声属 R127/R128 遗留（旧客户端无消费者），本轮未改。
+- 门禁：`node --check` / `--experimental-strip-types --check` 全绿 → 覆盖度 `COVERAGE_GATE_GREEN` → `PROTO_COMPAT_FULL_OK` → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 ## 第 131 轮：外域活动 WYHD 剩余 10 号（1572 / 1573 / 1574 / 1577 / 1578 / 1581 / 1582 / 1583 / 1585 / 1588，goal_round 12/30）
 
 - 新增 `server/src/wyhd.ts` 台账层：`p.wyhd` 记 `sign`（已领每日签到）、`signLei`（已领累计补签）、`gift`（礼包已买次数，键为 `类型:id`）、`pass`（已领战令档，键为 `档位:配置id`）、`passFund`、`daily`、`dailyWeek`、`adv`、`zunId`；`store.ts` 补字段，`index.ts` 加 10 个 handler，第 116 轮的 1571/1576/1579 改为按 `ctx.player` 算状态。
