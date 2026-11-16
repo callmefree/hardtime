@@ -8,12 +8,12 @@
 | 维度 | 数值 | 口径 |
 |---|---|---|
 | 热更表消息号 | req 727 / resp 1064 / 并集 1298 | `proto/hot/msgmap.json` |
-| 服务端 handler | **573** | `server/src/index.ts` handler 表 |
-| 服务端字面量下发号 | **461** | `ctx.send(<id>)` / `sendAs(<id>)` |
+| 服务端 handler | **577** | `server/src/index.ts` handler 表 |
+| 服务端字面量下发号 | **465** | `ctx.send(<id>)` / `sendAs(<id>)` |
 | C2S 客户端可达 | **1007**（有请求体 696 + 无请求体 311） | client-hot 源码引用 ∩ 热更表 |
-| C2S 已实现 / 缺口 | **536 / 471**（53.2%） | 可达 ∩ handler |
+| C2S 已实现 / 缺口 | **540 / 467**（53.6%） | 可达 ∩ handler |
 | S2C 客户端有消费者 | **846** | client-hot 源码引用 ∩ 热更表 |
-| S2C 已下发 / 缺口 | **344 / 502**（40.7%） | 消费者 ∩ 字面量下发 |
+| S2C 已下发 / 缺口 | **347 / 499**（41.0%） | 消费者 ∩ 字面量下发 |
 | 表外死号 | handler 11 / send 2 | 号不在 req ∪ resp |
 
 ## 1. 为什么不是「727 条全写 handler」
@@ -34,7 +34,6 @@
 | `SpringBuyVitDlg.ts` | 4 | 911, 1435, 1578, 2149 |
 | `ElevenXunBaoView.ts` | 4 | 1441, 1442, 1443, 1445 |
 | `LikeDaoYingMapManager.ts` | 4 | 1500, 1788, 1789, 1790 |
-| `TeamFbActivityManager.ts` | 4 | 2141, 2143, 2145, 2147 |
 | `DecomposeGoodsPreDlg.ts` | 3 | 59, 66, 89 |
 | `FubenEnterDlg.ts` | 3 | 317, 793, 795 |
 | `ChatDlg.ts` | 3 | 359, 360, 363 |
@@ -51,6 +50,7 @@
 | `WYHDSignDlg.ts` | 3 | 1571, 1572, 1585 |
 | `AprilFoolsZhuanPanView.ts` | 3 | 1857, 1858, 1859 |
 | `HalfYearCollectionDlg.ts` | 3 | 1881, 1882, 1886 |
+| `ChongZhiManager.ts` | 3 | 2131, 2133, 2138 |
 
 ## 3. S2C 缺口按响应类型归组（前 20）
 
@@ -69,13 +69,13 @@
 | `XunBaoInfo` | 6 | 909, 914, 1441, 1445, 1857, 1858 |
 | `IntStrList` | 5 | 90, 801, 1362, 1771, 2046 |
 | `Str2Msg` | 5 | 360, 1473, 2078, 2085, 2086 |
-| `RobotAccepttask` | 5 | 410, 757, 1051, 2138, 2143 |
-| `QDInfo` | 5 | 1332, 1571, 1941, 2131, 2141 |
 | `Int3Msg` | 4 | 197, 777, 932, 1350 |
 | `RoomConditions` | 4 | 301, 701, 1632, 1812 |
+| `RobotAccepttask` | 4 | 410, 757, 1051, 2138 |
 | `IntStrMsgList` | 4 | 431, 726, 739, 1366 |
 | `GuiNaRankInfo` | 4 | 662, 665, 1662, 1665 |
 | `Id2Msg` | 4 | 730, 1962, 1964, 2021 |
+| `QDInfo` | 4 | 1332, 1571, 1941, 2131 |
 
 ## 4. 复现与门禁
 

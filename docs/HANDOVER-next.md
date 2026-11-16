@@ -871,6 +871,20 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 108 轮：跨服活动 / 战前红点 TeamFbActivityManager 族（2141 / 2143 / 2145 / 2147，goal_round 3/30）
+
+- **背景**：第 107 轮 ReturnActivity 收口后继续消费 HOT 缺口。本轮选 TeamFbActivityManager（跨服活动/战前红点）族：4 个号由已有 S2C_1216（tbOpenPayload，getActivityOpen 门槛）拉起，全是只读红点查询、无服务端配置依赖、无秒/毫秒换算，可行性 HIGH；宝石头饰、魔盒转化与真机双开仍在 HANDOVER §6 阻塞，不碰。
+- **缺口**：client-hot/TeamFbActivityManager.ts 的 dealMsg_1216 依次发 C2S_2141/2143/2147 与两次 C2S_2145{it:0|1}，回包推导 4 个布尔红点（签到/任务/礼包/通行证）；server/src 无对应 handler，GENERIC_RESP 空 payload 会让 .some()/for...of 在 undefined 上抛 TypeError。HOT msgmap：2141 无请求→QDInfo；2143 无请求→RobotAccepttask；2145 IntMsg{it}→IntStrMsgList；2147 无请求→FundInfo。
+- **交付**：新增 server/src/teamfbactivity.ts（teamFbSignPayload / teamFbTaskPayload / teamFbGiftPayload / teamFbFundPayload，全部只读占位、repeated 字段恒非空、红点判据恒灭）；server/src/index.ts 注册 4 个 handler（全 ctx.send，2145 用 d?.it）；新增 tools/check-teamfbactivity.mjs（--unit 13 项 + 9106 隔离服 e2e 12 项）；BASELINE 抬到 540/347；重生成 docs/proto-coverage-hot.md。
+- **验证（全绿）**：node --check（strip-types）OK；unit 13/13；隔离服 PORT=9106 e2e 12/12 ×2（幂等）；coverage COVERAGE_GATE_GREEN deadSends 0；proto-compat blocked_signals=0；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
+- **决定性数字**：handler 573→577、字面量下发 461→465；C2S 536→540（53.2%→53.6%，缺口 471→467）；S2C 344→347（40.7%→41.0%，缺口 502→499）。2145 是回调-only（客户端仅 sendMsgCallBack 消费，client-hot 里无 S2C_2145 字符串，只有枚举表 MessageProto.ts 提到），故只贡献 handler +1、不贡献 S2C +1，与第 107 轮 1344 同理。
+- **客户端语义定案**：2141 awards[].state==2 才点亮签到红点，回包统一 state=0；2143 robotTask[].status==2 才点亮任务红点，统一 status=0；2145 要求 code==0 后把 t.list 按 strValue→intValue 建 Map，礼包红点由 giftCfgFree.buyNum>已购推导，回占位 strValue='0'（配置里查不到→恒灭）；2147 list[].it2==1 才点亮通行证红点，统一 it2=0。IntMsg 字段名是 it（非 intValue），Int2Msg 是 it1/it2。
+- **踩坑与修掉的真 bug**：① 初版 BASELINE 写 540/348 会触发 S2C_RATCHET FAIL——复制 scanner 逐号比对（排除 MessageProto.ts）确认 2145 不在 s2cConsumed，修正为 540/347；② repeated 字段（awards/robotTask/list）若回空数组，protobufjs defaults:false 下解码为 undefined，客户端 .some()/for...of 直接抛 TypeError，故每个都回 >=1 占位行；③ 红点判据必须取「未点亮」值，占位行随便给 0/1 若恰好命中点亮条件会造成假红点。
+- **诚实边界**：4 个族只回只读占位状态（红点恒灭、进度 0、无真实跨服登录数据），没有领取/购买/存档逻辑；hdEndTime 客户端不读，仅给未来毫秒串保持口径一致；真机双开验收（HANDOVER §6 阻塞 3）未做。
+- **复现**：`node tools/check-teamfbactivity.mjs --unit`（13/13）→ 隔离服 PORT=9106 e2e（12/12 ×2）→ `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）→ 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
+
+
+
 ## 第 107 轮：回归活动 ReturnActivity / HuiGui 族（1331 / 1336 / 1340 / 1344 / 1349，goal_round 2/30）
 
 - **背景**：第 106 轮 ArenaSignUpDlg 收口后，按 next-phase-plan 继续消费 HOT 缺口。本轮选 ReturnActivity／HuiGui（回归活动）族：5 个号均为 HOT-only、纯只读查询面板，有现成 HuiGuiAct* 配置表与 tuanben/rank 可复用 builder，可行性 HIGH；宝石头饰（1961–1977）、魔盒转化（1291/1292/1303/1304）与真机双开仍在 HANDOVER §6 阻塞，不碰。

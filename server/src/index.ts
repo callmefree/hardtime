@@ -71,6 +71,7 @@ import {
 } from './guildlong.ts';
 import { actIntPayload, actPayload } from './activities.ts';
 import { hgGiftPayload, hgInvitePayload, hgNewYearPayload, hgStartType, hgStatePayload } from './returnactivity.ts';
+import { teamFbFundPayload, teamFbGiftPayload, teamFbSignPayload, teamFbTaskPayload } from './teamfbactivity.ts';
 import {
   gmBuildCtx, gmCancelSign, gmClaimHof, gmHofPayload, gmInfoPayload, gmMonthActive, gmMonthMapId,
   gmPlayerRankPayload, gmRankPayload, gmSchedulePayload, gmSeasons, gmSeasonListPayload, gmSign,
@@ -2413,6 +2414,12 @@ const handlers: Record<number, Handler> = {
   1340: (_d, ctx, uuid) => ctx.send(1340, hgNewYearPayload(), 0, uuid),
   1344: (_d, ctx, uuid) => ctx.send(1344, { it: hgStartType() }, 0, uuid),
   1349: (_d, ctx, uuid) => ctx.send(1349, hgInvitePayload(), 0, uuid),
+  // ---- 第 108 轮：跨服活动/战前红点 TeamFbActivityManager 族 2141/2143/2145/2147（只读红点，见 server/src/teamfbactivity.ts）----
+  // 由 S2C_1216（tbOpenPayload，已有 handler）getActivityOpen() 门槛拉起，四个号只推导布尔红点、不写存档。
+  2141: (_d, ctx, uuid) => ctx.send(2141, teamFbSignPayload(), 0, uuid),
+  2143: (_d, ctx, uuid) => ctx.send(2143, teamFbTaskPayload(), 0, uuid),
+  2145: (d, ctx, uuid) => ctx.send(2145, teamFbGiftPayload(d?.it), 0, uuid),
+  2147: (_d, ctx, uuid) => ctx.send(2147, teamFbFundPayload(), 0, uuid),
   // ---- 半周年活动（HalfYear，server/src/halfyear.ts）第 101 轮：1311–1330 二十号 ----
   // 三套换皮活动里只有半周年带真实领取：签到/累计签到/战令/礼包/兑换/翻牌全部落 p.halfyear。
   // 1319/1325/1326/1328/1329 是结构桩（客户端没有 1319/1325/1326 的调用点，1328 只借它刷新 1313）。

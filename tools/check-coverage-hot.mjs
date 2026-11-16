@@ -42,7 +42,12 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 四个 S2C 回包（IntStr2Msg/TuanBenGiftResp/NewYearInfo/Int3Msg）+ 1344 IntMsg 是 C2S-only
 // 查询帧（客户端回调读响应，无 S2C_1344 引用，故不计入「已下发」口径）。
 // c2sHandled 531→536、s2cSent 340→344。
-const BASELINE = { c2sHandled: 536, s2cSent: 344 };
+// 第 108 轮：TeamFbActivityManager 族 2141/2143/2145/2147 四个只读红点查询 handler。
+// S2C 侧 +3（2141 QDInfo / 2143 RobotAccepttask / 2147 FundInfo 走 addEvent 消费）；
+// 2145 IntStrMsgList 只走 sendMsgCallBack 回调，client-hot 里仅 MessageProto.ts 有 S2C_2145
+// 引用（scanner 排除该枚举表），故不计入「已下发」口径，与第 107 轮 1344 同理。
+// c2sHandled 536→540、s2cSent 344→347。
+const BASELINE = { c2sHandled: 540, s2cSent: 347 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
