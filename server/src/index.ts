@@ -74,6 +74,7 @@ import { hgGiftPayload, hgInvitePayload, hgNewYearPayload, hgStartType, hgStateP
 import { teamFbFundPayload, teamFbGiftPayload, teamFbSignPayload, teamFbTaskPayload } from './teamfbactivity.ts';
 import { alipayActivitiesPayload, alipayPcRewardPayload, dxActivitiesPayload, wxActivitiesPayload } from './platformactivities.ts';
 import { dreamPanelPayload, qsHuanHuaPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } from './mainmanager.ts';
+import { corraActivatePayload, corraCarryPayload, corraListPayload, daTingRolePayload } from './qqhall.ts';
 import {
   gmBuildCtx, gmCancelSign, gmClaimHof, gmHofPayload, gmInfoPayload, gmMonthActive, gmMonthMapId,
   gmPlayerRankPayload, gmRankPayload, gmSchedulePayload, gmSeasons, gmSeasonListPayload, gmSign,
@@ -2435,6 +2436,13 @@ const handlers: Record<number, Handler> = {
   1364: (_d, ctx, uuid) => ctx.send(1364, qqAwardPayload(), 0, uuid),
   1366: (_d, ctx, uuid) => ctx.send(1366, qqWanKaPayload(), 0, uuid),
   1368: (d, ctx, uuid) => ctx.send(1368, sanduanPayload(d?.it), 0, uuid),
+  // ---- 第 111 轮：QQ 大厅·坐骑/宠物状态查询族 1363/1371/1372/1373（只读，见 server/src/qqhall.ts）----
+  // 1363 由大厅角色奖励面板拉起；1371 坐骑面板 refresh（bodyless）；1372/1373 激活/骑乘按钮。
+  // 四号全为只读占位帧：列表取真实配置表，carry 三态在回包里推导，不写存档。
+  1363: (d, ctx, uuid) => ctx.send(1363, daTingRolePayload(), 0, uuid),
+  1371: (_d, ctx, uuid) => ctx.send(1371, corraListPayload(), 0, uuid),
+  1372: (d, ctx, uuid) => ctx.send(1372, corraActivatePayload(d?.str), 0, uuid),
+  1373: (d, ctx, uuid) => ctx.send(1373, corraCarryPayload(d?.str), 0, uuid),
   // ---- 半周年活动（HalfYear，server/src/halfyear.ts）第 101 轮：1311–1330 二十号 ----
   // 三套换皮活动里只有半周年带真实领取：签到/累计签到/战令/礼包/兑换/翻牌全部落 p.halfyear。
   // 1319/1325/1326/1328/1329 是结构桩（客户端没有 1319/1325/1326 的调用点，1328 只借它刷新 1313）。

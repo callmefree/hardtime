@@ -894,6 +894,21 @@
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 111 轮：QQ 大厅·坐骑/宠物状态查询族（1363 / 1371 / 1372 / 1373，goal_round 6/30）
+
+- **背景**：第 110 轮 MainManager 登录态查询族收口后继续消费 HOT 缺口。本轮选 QQ 大厅·坐骑/宠物状态查询族：4 个号全是只读状态查询/占位帧，配置表齐全（DaTingRoleReward / CorralData / ZhaoHuanWuData），客户端消费点真实（DaTingManager / CorraDlg / CorraInfoDlg），可行性 HIGH；宝石头饰、魔盒转化与真机双开仍在 HANDOVER §6 阻塞，不碰。
+- **缺口**：client-hot/DaTingManager.ts 读 S2C_1363 的 list[].intValue 判大厅角色奖励红点、list.find(strValue) 取单档状态；client-hot/CorraDlg.ts + CorraInfoDlg.ts 读 S2C_1371/1372/1373 的 corraInfoList[].petId/carry 渲染坐骑三态（0 未获得/1 已激活/2 骑乘中）并驱动 1372/1373 激活/骑乘按钮；server/src 无对应 handler，GENERIC_RESP 空 payload 会让 .some()/.find() 在 undefined 上抛 TypeError。HOT msgmap：1363 IdMsg{str}→IntStrList；1371 无请求（bodyless）→CorraInfoList；1372/1373 IdMsg{str:petId}→CorraInfoList。
+- **交付**：新增 server/src/qqhall.ts（readTable 带缓存，DaTingRoleReward 生成 list，CorralData 生成 corraInfoList，导出 daTingRolePayload / corraListPayload / corraActivatePayload / corraCarryPayload，全部只读占位、repeated 字段恒非空、红点恒灭、carry 三态在回包里推导、不写存档）；server/src/index.ts 注册 4 个 handler（全 ctx.send，1372/1373 用 d?.str）；新增 tools/check-qqhall.mjs（--unit 14 项 + 9106 隔离服 e2e 11 项）；BASELINE 抬到 553/360；重生成 docs/proto-coverage-hot.md。
+- **验证（全绿）**：node --check（strip-types）OK；unit 14/14；隔离服 PORT=9106 e2e 11/11 ×2（幂等）；coverage COVERAGE_GATE_GREEN deadSends 0；proto-compat blocked_signals=0；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
+- **决定性数字**：handler 586→590、字面量下发 474→478；C2S 549→553（54.5%→54.9%，缺口 458→454）；S2C 356→360（42.1%→42.6%，缺口 490→486）。四号 C2S/S2C 均 +4（client-hot 里既有 C2S 调用也有 S2C_ 消费引用，非仅枚举表）。
+- **客户端语义定案**：① 1363 IntStrList.list[].strValue=DaTingRoleReward.type 字符串、intValue=状态（1 可领点亮红点/0 已领），本轮统一 intValue=0 让 getIsShowRed 的 list.some(intValue==1) 恒为假、getSingDataStatus 取档恒 0；② 1371 是 bodyless（msgmap 无 req），handler 收 _d 不臆造字段，corraInfoList[].petId=CorralData.id（客户端 find(petId==config.id) 匹配），carry=0；③ 1372/1373 客户端 onBtnClick 按 carry==0 发 1372、carry==1 发 1373，回包把对应 petId 行 carry 置 1/2 并让 activationPet/carryPet 刷新 UI；④ CorraDlg.showListBuyType 只展示 corraInfoList 中存在的 config.id 行，故 corraInfoList 必须用真实 CorralData 配置 id（huoQuType=3 的 1000001..1000004/1000012），恒非空。
+- **踩坑与修掉的真 bug**：① 所有 repeated 字段（list/corraInfoList）回空数组时 protobufjs defaults:false 解码为 undefined，客户端 .some()/.find()/for...of 直接抛 TypeError，故每个都回 >=1 占位行；② 1371 是 bodyless，若误在 handler 里读 d.str 会拿到 undefined，统一用 _d 并只回列表；③ corraInfoList[].petId 必须是 CorralData.id 字符串而非 tempId 或 model，否则 CorraDlg.showListBuyType 的 find(petId==config.id) 全部落空、坐骑列表空白；④ 1372/1373 若回 carry=0 会让客户端 activationPet 判定失败、点激活/骑乘后 UI 不刷新，故目标行分别置 1/2。
+- **诚实边界**：4 个号只回只读占位状态（奖励红点恒灭、坐骑全按配置展示、carry 三态按按钮推导），没有真实 QQ 大厅登录数据、坐骑获得/激活/骑乘存档、奖励领取逻辑；carry 回包是按请求 petId 的即时推导，不跨请求持久化；真机双开验收（HANDOVER §6 阻塞 3）未做。
+- **复现**：`node tools/check-qqhall.mjs --unit`（14/14）→ 隔离服 PORT=9106 e2e（11/11 ×2）→ `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）→ 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
+
+
+
+
 ## 第 110 轮：MainManager 登录态查询族（699 / 941 / 1364 / 1366 / 1368，goal_round 5/30）
 
 - **背景**：第 109 轮 ActManager 平台活动族收口后继续消费 HOT 缺口。本轮选 MainManager 登录态查询族：5 个号全是 HOT-only 的只读登录/渠道状态查询帧，由 client-hot/MainManager.ts 的 EnterGameSuc 登录帧拉起（699/941 全渠道，1364/1366/1368 仅 QQ 渠道 pid==yxmxtpc），有真实 S2C 消费者（NetClient.ts / HuanjingManager.ts / RedPointManager.ts）与现成配置表（SpecialHuanhuaData / HuanjingPassRewardData），可行性 HIGH；宝石头饰、魔盒转化与真机双开仍在 HANDOVER §6 阻塞，不碰。
