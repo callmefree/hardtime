@@ -28,10 +28,18 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // s2cSent 182→193：1521/1522/1523/1524/1525/1526/1527/1529/1530/1531/1532/1533/1534/1535/1536/1537/1538 的回包与推送。
 // 第 101 轮：半周年 HalfYear 20 个号（1311–1330）→ c2sHandled 495；
 // s2cSent 311→319：1311/1312/1313/1314/1315/1316/1317/1320/1321/1322/1323/1324/1325/1326/1328/1329 的回包。
-const BASELINE = { c2sHandled: 495, s2cSent: 319 };
+// 第 102 轮：前线战场 Battlefront 21 个号（1141/1142/1143/1144/1145/1146/1147/1148/1149/1150/1151/1152/1153/1154/
+// 1158/1160/1161/1162/1191/1192/1193）→ c2sHandled 495→506；
+// s2cSent 319→326：1146/1141/1143/1147/1149/1152/1153/1191/1192/1193 的回包 + 1142/1145/1150/1154/1158/1160/1162 的推送。
+const BASELINE = { c2sHandled: 506, s2cSent: 326 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
-const BODYLESS_KNOWN = [7, 23, 248, 265, 1107, 1492, 1699, 1836, 1913];
+// 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
+// 两个号在 HOT 表里 req/resp 都没有类型，客户端用 sendMsg 发、服务端只回 code 帧（空 ack / 失败 code=-1）。
+const BODYLESS_KNOWN = [7, 23, 248, 265, 1107, 1154, 1161, 1492, 1699, 1836, 1913];
+// 表外下发号：这些 id 在 req ∪ resp 里都没有类型，但必须回 code 帧（客户端按 msgId 派发），
+// 所以 ctx.push(<id>) 的字面量是合法的 —— 白名单要人工确认后才加。
+const OFF_TABLE_SENDS = [1154, 1161];
 
 const fails = [];
 const ok = (cond, label, detail) => {
@@ -45,7 +53,8 @@ fs.unlinkSync(tmp);
 
 ok(cov.hotReqTotal === 727 && cov.hotRespTotal === 1064, 'TABLE_SIZE',
   'req=' + cov.hotReqTotal + ' resp=' + cov.hotRespTotal);
-ok(cov.deadSends.length === 0, 'DEAD_SENDS', cov.deadSends.join(',') || '0');
+const deadSends = cov.deadSends.filter((id) => !OFF_TABLE_SENDS.includes(id));
+ok(deadSends.length === 0, 'DEAD_SENDS', deadSends.join(',') || '0');
 ok(cov.c2s.handled >= BASELINE.c2sHandled, 'C2S_RATCHET',
   cov.c2s.handled + ' >= ' + BASELINE.c2sHandled);
 ok(cov.s2c.sent >= BASELINE.s2cSent, 'S2C_RATCHET',

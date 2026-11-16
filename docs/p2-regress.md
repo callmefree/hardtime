@@ -9,27 +9,27 @@
 | `probe-ai.mjs` | ✅ 通过 | `PASS ai` |
 | `probe-attr.mjs` | ✅ 通过 | `PASS attr` |
 | `probe-auction.mjs` | ✅ 通过 | `FAIL auction` |
-| `probe-box.mjs` | ✅ 通过 | `存档 boxes = {"1":0,"4":2,"7":1} items = 326` |
+| `probe-box.mjs` | ✅ 通过 | `存档 boxes = {"1":0,"4":2,"7":1} items = 342` |
 | `probe-buff.mjs` | ✅ 通过 | `PASS buff` |
-| `probe-card-uplevel.mjs` | ✅ 通过 | `存档 cards[1] = {"status":2,"lv":8,"star":0,"num":0} money 302762` |
-| `probe-card.mjs` | ✅ 通过 | `存档 cards[1] = {"status":2,"lv":8,"star":0,"num":0}` |
+| `probe-card-uplevel.mjs` | ✅ 通过 | `存档 cards[1] = {"status":2,"lv":9,"star":0,"num":0} money 297654` |
+| `probe-card.mjs` | ✅ 通过 | `存档 cards[1] = {"status":2,"lv":9,"star":0,"num":0}` |
 | `probe-chat.mjs` | ✅ 通过 | `PASS chat` |
 | `probe-crit.mjs` | ✅ 通过 | `PASS crit` |
-| `probe-damage.mjs` | ✅ 通过 | `<- S2C_18 drop [{"uuId":"drop-Mb1001003-s0-0-1794802251436","tId":"I0110507","count":2,"x"` |
+| `probe-damage.mjs` | ✅ 通过 | `<- S2C_18 drop [{"uuId":"drop-Mb1001003-s0-0-1794804531731","tId":"I0110507","count":2,"x"` |
 | `probe-drops.mjs` | ✅ 通过 | `PASS drops` |
 | `probe-equip.mjs` | ✅ 通过 | `脱后 bag = 4` |
 | `probe-friend.mjs` | ✅ 通过 | `PASS friend` |
 | `probe-fuben.mjs` | ✅ 通过 | `<- S2C_202 CLEAR [{"tempId":"E02010001","uuid":"fb-f1001-E02010001","count":1,"isBind":1,"` |
-| `probe-fund.mjs` | ✅ 通过 | `saved {"lv":50,"claimed":["1:1","1:1:1"],"gold":197275,"money":303413}` |
+| `probe-fund.mjs` | ✅ 通过 | `saved {"lv":50,"claimed":["1:1","1:1:1"],"gold":196500,"money":298309}` |
 | `probe-guild.mjs` | ✅ 通过 | `PASS guild` |
 | `probe-hate.mjs` | ✅ 通过 | `PASS hate` |
-| `probe-item.mjs` | ✅ 通过 | `存档: hp = 945 该道具 = undefined` |
+| `probe-item.mjs` | ✅ 通过 | `存档: hp = 944 该道具 = undefined` |
 | `probe-mail.mjs` | ✅ 通过 | `存档 mails = [["m-welcome",1,true],["m-box",0,true]]` |
-| `probe-misc.mjs` | ✅ 通过 | `652 bytes=23 {"hdView":0,"zhuHdId":"","lzhdEndTime":"1795407105811","laobingbi":0,"todayLa` |
+| `probe-misc.mjs` | ✅ 通过 | `652 bytes=23 {"hdView":0,"zhuHdId":"","lzhdEndTime":"1795409383056","laobingbi":0,"todayLa` |
 | `probe-misc2.mjs` | ✅ 通过 | `PASS misc2` |
 | `probe-mount.mjs` | ✅ 通过 | `<- S2C_11 net_mountId = "5000001"` |
 | `probe-multi.mjs` | ✅ 通过 | `PASS multi` |
-| `probe-qd.mjs` | ✅ 通过 | `saved {"days":6,"qd":["meiri_reward_1"],"qdT":["1"],"money":298536}` |
+| `probe-qd.mjs` | ✅ 通过 | `saved {"days":6,"qd":["meiri_reward_1"],"qdT":["1"],"money":292924}` |
 | `probe-rank.mjs` | ✅ 通过 | `631 uuid=5 {"arenaRankPlayer":[{"id":"pmwfpcy8646b","name":"定心丸千雁","lv":50,"figh` |
 | `probe-relive.mjs` | ✅ 通过 | `<- S2C_17 AroundMonster uuid=0 code=0 {"monsterMsgList":[{"id":"Mb1001003-s0","tId":"Mb100` |
 | `probe-room.mjs` | ✅ 通过 | `PASS room` |
@@ -42,7 +42,7 @@
 | `probe-sm.mjs` | ✅ 通过 | `<- S2C_20 ERR {"errorNum":-1}` |
 | `probe-spring.mjs` | ✅ 通过 | `saved {"gifts":{"0:1":1},"pass":true,"claimed":["1","1:1"]}` |
 | `probe-stables.mjs` | ✅ 通过 | `PASS stables` |
-| `probe-stren.mjs` | ✅ 通过 | `<- S2C_53 uuid=50 code=0 {"weidu":2,"buwei":0,"lv":157}` |
+| `probe-stren.mjs` | ✅ 通过 | `<- S2C_53 uuid=50 code=0 {"weidu":2,"buwei":0,"lv":161}` |
 | `probe-swshop.mjs` | ✅ 通过 | `-> C2S_224 R10011_I0020004 x 1` |
 | `probe-talent.mjs` | ✅ 通过 | `PASS talent` |
 | `probe-task.mjs` | ✅ 通过 | `<- S2C_20 ErrorMsg uuid=0 code=-1 {"errorNum":-1}` |

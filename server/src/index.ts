@@ -160,6 +160,12 @@ import {
   wbBuyApply, wbBuyCost, wbChallenge, wbInfoPayload, wbListPayload, wbLogPayload,
   wbOpenRow, wbRankPayload, wbRedPayload, wbTeamPayload, wbTicketId,
 } from './worldboss.ts';
+import {
+  bfCancel, bfClaimTask, bfCloseMatch, bfHonorPayload, bfInfoPayload, bfJunXianPayload,
+  bfJunXianRewardPayload, bfKillFlagPayload, bfLogPayload, bfMatchPayload, bfPartnersPayload,
+  bfRankPayload, bfReady, bfSetTeam, bfSettleOne, bfSign, bfSignedIds, bfStatePayload,
+  bfTaskPayload, bfTeamPayload,
+} from './battlefront.ts';
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
 // 部分响应体是「嵌套单体」而不是数组/标量（如 377 联系人、696 幻化），
@@ -4589,6 +4595,196 @@ const handlers: Record<number, Handler> = {
     ctx.log("SJBOSS 1794 gift " + p.name + " gift=" + r.giftId + " price=" + r.price + " ok=" + (r.ok ? 1 : 0) + " " + r.reason);
   },
 
+  // ---- 前线战场（魔墟战场 Battlefront 1141–1193）第 102 轮 ----
+  // 1141 -> RobotAccepttask：战场任务列表（3 条：参战 3 场 / 击杀 1 人 / 胜利 1 场）
+  1141: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) {
+      ctx.send(1141, { robotTask: [] }, 0, uuid);
+      return;
+    }
+    ctx.send(1141, bfTaskPayload(p), 0, uuid);
+    ctx.log("BATTLEFRONT 1141 " + p.name);
+  },
+  // 1143 IdMsg{str:任务 id} -> IdMsg：领任务奖励（status 必须为 2 才可领；成功后补推 1142 status=3）
+  1143: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const id = String(d?.str ?? "");
+    if (!p) {
+      ctx.send(1143, { str: id }, -1, uuid);
+      return;
+    }
+    const r = bfClaimTask(p, id);
+    if (!r.ok) {
+      ctx.send(1143, { str: id }, -1, uuid);
+      ctx.log("BATTLEFRONT 1143 fail " + p.name + " id=" + id);
+      return;
+    }
+    if (r.awards && r.awards.length) grantSignItems(ctx, p, { items: r.awards });
+    ctx.send(1143, { str: id }, 0, uuid);
+    ctx.push(1142, { id, status: 3, list: [] }, 0, 0);
+    world.save();
+    ctx.log("BATTLEFRONT 1143 " + p.name + " id=" + id + " awards=" + (r.awards ? r.awards.length : 0));
+  },
+  // 1146 -> BattlefrontInfo：大厅信息（currJunXian 必须是 junXianCfgData 行 id）
+  1146: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) {
+      ctx.send(1146, { currJunXian: "junxian_lb", honorValue: 0, match: 0, weekHonor: 0, score: 0, lastWeekHonor: 0 }, 0, uuid);
+      return;
+    }
+    const body = bfInfoPayload(p);
+    ctx.send(1146, body, 0, uuid);
+    ctx.log("BATTLEFRONT 1146 " + p.name + " junxian=" + String(body.currJunXian) + " honor=" + String(body.honorValue) + " match=" + String(body.match));
+  },
+  // 1147 BattlefrontTeam -> 无 resp：设置出战伙伴（客户端靠 S2C_1147 关报名弹窗并发 SIGN_UP）
+  1147: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1147, -1, uuid);
+    const list = Array.isArray(d?.partnerIds) ? d.partnerIds : [];
+    bfSetTeam(p, list);
+    world.save();
+    ackCode(ctx, 1147, 0, uuid);
+    ctx.push(1147, bfTeamPayload(p), 0, 0);
+    ctx.log("BATTLEFRONT 1147 " + p.name + " partners=" + JSON.stringify(list));
+  },
+  // 1148 -> BattlefrontPartners：出战伙伴候选（players[0] 是自己，其余是佣兵；skillPrograms 与 players 同长同序）
+  1148: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) {
+      ctx.send(1148, { players: [], skillPrograms: [] }, 0, uuid);
+      return;
+    }
+    ctx.send(1148, bfPartnersPayload(p), 0, uuid);
+  },
+  // 1149 -> BattlefrontTeam：我的出战伙伴（无 req 类型，客户端只看响应体）
+  1149: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) {
+      ctx.send(1149, { partnerIds: [] }, 0, uuid);
+      return;
+    }
+    ctx.send(1149, bfTeamPayload(p), 0, uuid);
+  },
+  // 1151 JoinRoom -> IdsMsg：战场准备（strs = 已准备玩家 id；全员准备即结算并推 1152/1162/1160/1145）
+  1151: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1151, -1, uuid);
+    const roomId = String(d?.roomId ?? "");
+    const r = bfReady(p, roomId);
+    if (!r.ok) {
+      ackCode(ctx, 1151, -1, uuid);
+      ctx.log("BATTLEFRONT 1151 fail " + p.name + " room=" + roomId);
+      return;
+    }
+    ctx.send(1151, { strs: r.ready }, 0, uuid);
+    ctx.log("BATTLEFRONT 1151 " + p.name + " ready=" + r.ready.join(",") + " all=" + (r.allReady ? 1 : 0));
+    if (!r.allReady) return;
+    const ids = bfSignedIds();
+    let top = "";
+    for (let i = 0; i < ids.length; i++) {
+      const c = ctxsOfPlayer(ids[i])[0];
+      if (!c || !c.player) continue;
+      const win = i === 0;
+      const s = bfSettleOne(c.player, win);
+      if (win) top = ids[i];
+      c.push(1152, bfLogPayload(c.player), 0, 0);
+      c.push(1162, bfHonorPayload(s.honor), 0, 0);
+      c.push(1160, bfKillFlagPayload(top, 1), 0, 0);
+      c.push(1145, bfStatePayload(), 0, 0);
+      c.log("BATTLEFRONT settle " + c.player.name + " win=" + (win ? 1 : 0) + " honor=+" + s.honor + " score=" + s.points);
+    }
+    bfCloseMatch();
+    world.save();
+  },
+  // 1152 -> BattlefrontLog：战报（logInfoList 至少 1 条，空 repeated 不落键会让客户端读到 undefined）
+  1152: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) {
+      ctx.send(1152, { logInfoList: [] }, 0, uuid);
+      return;
+    }
+    ctx.send(1152, bfLogPayload(p), 0, uuid);
+  },
+  // 1153 -> BattlefrontRankInfo：战场榜（rankPlayerInfo >= 3 条，plane 必须是可 replace 的字符串）
+  1153: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) {
+      ctx.send(1153, { rankPlayerInfo: [], myRank: 0, myScore: 0, myRankPercent: "0", plane: "1" }, 0, uuid);
+      return;
+    }
+    const body = bfRankPayload(p);
+    ctx.send(1153, body, 0, uuid);
+    ctx.log("BATTLEFRONT 1153 " + p.name + " rank=" + String(body.myRank) + " score=" + String(body.myScore));
+  },
+  // 1154 -> 无 resp：取消报名（空 ack + 推 1154 code0 让大厅恢复报名按钮，并推 1146 刷新 match 标记）
+  1154: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) {
+      ctx.push(1154, null, -1, uuid);
+      return;
+    }
+    const r = bfCancel(p);
+    world.save();
+    ctx.push(1154, null, 0, uuid);
+    ctx.push(1146, bfInfoPayload(p), 0, 0);
+    ctx.log("BATTLEFRONT 1154 " + p.name + " cancelled=" + (r.cancelled ? 1 : 0));
+  },
+  // 1161 -> 无 resp：报名（空 ack + 推 1146；两人以上报名即开房，向所有报名者推 1150 匹配成功）
+  1161: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) {
+      ctx.push(1161, null, -1, uuid);
+      return;
+    }
+    const r = bfSign(p, String(d?.mapId ?? ""));
+    world.save();
+    ctx.push(1161, null, 0, uuid);
+    ctx.push(1146, bfInfoPayload(p), 0, 0);
+    if (r.started) {
+      for (const id of bfSignedIds()) {
+        for (const c of ctxsOfPlayer(id)) {
+          if (!c.player) continue;
+          c.push(1150, bfMatchPayload(c.player), 0, 0);
+        }
+      }
+    }
+    ctx.log("BATTLEFRONT 1161 " + p.name + " signed started=" + (r.started ? 1 : 0));
+  },
+  // 1191 -> JunXianReq：军衔详情（currJunXian/maxJunXian 都是 junXianCfgData 行 id；endTime 是毫秒时间戳）
+  1191: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) {
+      ctx.send(1191, { playerInfo: null, currJunXian: "junxian_lb", currKillCount: 0, currRank: "", sqKillCount: 0, sqJunXian: "junxian_lb", totalKillCount: 0, maxJunXian: "junxian_lb", buluoOrLianmeng: 1, endTime: Date.now() + 86400000 }, 0, uuid);
+      return;
+    }
+    ctx.send(1191, bfJunXianPayload(p), 0, uuid);
+  },
+  // 1192 -> Int2StrMsg：军衔升变（strValue = 新军衔行 id、intValue = 升/平/降 0/1/2、intValue2 = 阵营 1 联盟 0 部落）
+  1192: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) {
+      ctx.send(1192, { strValue: "junxian_lb", intValue: 1, intValue2: 1 }, 0, uuid);
+      return;
+    }
+    ctx.send(1192, bfJunXianRewardPayload(p), 0, uuid);
+    ctx.log("BATTLEFRONT 1192 " + p.name);
+  },
+  // 1193 IdMsg{str:玩家 id} -> AccPlayerInfo：查看玩家（军衔弹窗点自己头像）
+  1193: (d, ctx, uuid) => {
+    const targetId = String(d?.str ?? "");
+    const peer = ctxsOfPlayer(targetId)[0];
+    if (peer && peer.player) {
+      ctx.send(1193, { playerInfo: [viewPlayerOf(peer.player)], id: targetId, longValue: [] }, 0, uuid);
+      return;
+    }
+    const p = ctx.player;
+    if (p) {
+      ctx.send(1193, { playerInfo: [viewPlayerOf(p)], id: targetId || p.id, longValue: [] }, 0, uuid);
+      return;
+    }
+    ctx.send(1193, { playerInfo: [], id: targetId, longValue: [] }, 0, uuid);
+  },
   // ---- 收尾：最后几条「客户端会发」的消息 ----
   // 401 稀有 Boss 面板 BossPanelResp{list:Int3StrMsg{intValue=状态(0 存活),intValue2=刷新秒,intValue3=次数,strValue=点位 id}}
   401: (_d, ctx, uuid) => {

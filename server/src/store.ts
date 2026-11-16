@@ -216,6 +216,19 @@ export interface PlayerRecord {
     tbcKills?: number;
     gift?: Record<string, number>;
   };
+  /** 第 102 轮：前线战场（魔墟战场 Battlefront）存档——荣誉/积分/周荣誉/击杀/场次/胜场/已领任务/出战伙伴（语义见 server/src/battlefront.ts 的 BfState） */
+  battlefront?: {
+    honor?: number;
+    score?: number;
+    weekHonor?: number;
+    lastWeekHonor?: number;
+    kills?: number;
+    battles?: number;
+    wins?: number;
+    claimed?: Record<string, number>;
+    team?: { id: string; idx: number }[];
+    signed?: number;
+  };
   /** 第 82 轮：副本内已领取宝箱（FubenConfig.boss 列的下标），S2C_343/727 据此置 state=2 */
   fubenBoxes?: number[];
   /** 第 82 轮：本次副本死亡次数（S2C_336 回给客户端做复活提示） */
