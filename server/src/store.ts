@@ -135,6 +135,23 @@ export interface PlayerRecord {
     day?: string;
     xb?: { round?: number; count?: number; sum?: number; got?: Record<string, number> };
   };
+  /** 第 100 轮：新手活动（XinShou）存档——签到/任务/礼包/兑换/翻牌（语义见 server/src/xinshou.ts 的 XsState） */
+  xinshou?: {
+    startAt?: number;
+    signed?: string[];
+    task1?: Record<string, number>;
+    task2?: Record<string, number>;
+    gift1?: Record<string, number>;
+    gift2?: Record<string, number>;
+    ex?: Record<string, number>;
+    exDay?: string;
+    exToday?: number;
+    lun?: number;
+    flipped?: Record<string, string>;
+    bigPrize?: string;
+    bigCount?: Record<string, number>;
+    flips?: number;
+  };
   /** 第 95 轮：公会矿场（GuildMine）存档——报名周期 / 取消次数 / 报名奖励周期 / 名人堂已领赛季（语义见 server/src/guildmine.ts 的 GmSave） */
   guildMine?: {
     week?: string;

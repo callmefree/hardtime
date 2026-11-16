@@ -45,6 +45,7 @@ run magicbox          node tools/check-magicbox.mjs
 run mt                node tools/check-mt.mjs
 run mt_favor          node tools/check-mt-favor.mjs
 run labourday         node tools/check-labourday.mjs
+run xinshou           node tools/check-xinshou.mjs
 run guild_mine        node tools/check-guildmine.mjs
 run fuwen             node tools/check-fuwen.mjs
 run kaorou            node tools/check-kaorou.mjs
@@ -82,6 +83,7 @@ run magicbox_unit     node tools/check-magicbox.mjs --unit
 run mt_unit           node tools/check-mt.mjs --unit
 run mt_favor_unit     node tools/check-mt-favor.mjs --unit
 run labourday_unit    node tools/check-labourday.mjs --unit
+run xinshou_unit      node tools/check-xinshou.mjs --unit
 run guild_mine_unit   node tools/check-guildmine.mjs --unit
 run fuwen_unit        node tools/check-fuwen.mjs --unit
 run kaorou_unit       node tools/check-kaorou.mjs --unit

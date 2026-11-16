@@ -142,6 +142,11 @@ import {
   labourSignedPayload, labourXunBaoCost, labourXunBaoDraw, labourXunBaoPayload,
 } from './labourday.ts';
 import {
+  xsBigPrizePayload, xsChooseBigPrize, xsClaimTask, xsEndMs, xsExchangeBuy, xsExchangePayload,
+  xsFlip, xsFlipCost, xsGiftClaim, xsGiftPayload, xsOpenPayload, xsPrizePayload, xsResetRound,
+  xsSign, xsSignedPayload, xsTaskPayload, xsTaskRedPayload,
+} from './xinshou.ts';
+import {
   mbActivate, mbAttrsPayload, mbCuiShengItem, mbCuiShengPayload, mbFangAnPayload, mbRename, mbSchemePayload,
   mbSetSlot, mbSetUse, mbSlotOf, mbUpgrade,
 } from './magicbox.ts';
@@ -3401,6 +3406,187 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1763, -1, uuid);
     ctx.send(1763, labourGift3Payload(), 0, uuid);
+  },
+  // ---- 新手活动（XinShou，server/src/xinshou.ts）第 100 轮：1171–1188 十八号 ----
+  // 1171 签到面板 QDInfo（XinShouSignedData 5 天；客户端进界面就发，无请求体）
+  1171: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1171, -1, uuid);
+    ctx.send(1171, xsSignedPayload(p), 0, uuid);
+  },
+  // 1172 领签到 {strValue:XinShouSignedData.id, intValue:0 走广告档} -> IntStrs{id, strs:已领 id}
+  1172: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1172, -1, uuid);
+    const id = String(d?.strValue ?? '');
+    const r = xsSign(p, id);
+    if (!r.ok) {
+      ctx.send(1172, { id: 0, strs: r.strs }, -1, uuid);
+      ctx.log("XINSHOU SIGN REJECT " + p.name + " id=" + id);
+      return;
+    }
+    grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(1172, { id: 1, strs: r.strs }, 0, uuid);
+    ctx.log("XINSHOU SIGN " + p.name + " id=" + id);
+  },
+  // 1173 礼包已购次数 IntStrMsgList（it:0 XinShouGift1Data / 1 XinShouGift2Data）
+  1173: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1173, -1, uuid);
+    ctx.send(1173, xsGiftPayload(Number(d?.it) === 1 ? 1 : 0, p), 0, uuid);
+  },
+  // 1174 领免费礼包 {intValue:组, strValue:礼包 id} -> IntMsg{it:领取后已购次数}
+  1174: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1174, -1, uuid);
+    const lane = Number(d?.intValue) === 1 ? 1 : 0;
+    const id = String(d?.strValue ?? '');
+    const r = xsGiftClaim(lane, p, id);
+    if (!r.ok) {
+      ctx.send(1174, { it: r.bought }, -1, uuid);
+      ctx.log("XINSHOU GIFT REJECT " + p.name + " lane=" + lane + " id=" + id);
+      return;
+    }
+    grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(1174, { it: r.bought }, 0, uuid);
+    ctx.log("XINSHOU GIFT " + p.name + " lane=" + lane + " id=" + id);
+  },
+  // 1175 兑换面板 NewYearInfo（XinShouExchangeData + 兑换币 exChangeItemId）
+  1175: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1175, -1, uuid);
+    ctx.send(1175, xsExchangePayload(p), 0, uuid);
+  },
+  // 1176 兑换 {intValue:数量, strValue:兑换 id}（无 resp 类型，只回空 ack）
+  1176: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1176, -1, uuid);
+    const id = String(d?.strValue ?? '');
+    const qty = Number(d?.intValue) || 1;
+    const r = xsExchangeBuy(p, id, qty);
+    if (!r.ok) {
+      ackCode(ctx, 1176, -1, uuid);
+      ctx.log("XINSHOU EXCHANGE REJECT " + p.name + " id=" + id + " qty=" + qty);
+      return;
+    }
+    if (r.cost.length) consumeItems(p, r.cost);
+    grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ackCode(ctx, 1176, 0, uuid);
+    ctx.log("XINSHOU EXCHANGE " + p.name + " id=" + id + " qty=" + qty);
+  },
+  // 1177 活动开关 Int2Msg{it1:签到活动 1 开, it2:兑换 1 开}
+  1177: (_d, ctx, uuid) => {
+    if (!ctx.player) return ackCode(ctx, 1177, -1, uuid);
+    ctx.send(1177, xsOpenPayload(), 0, uuid);
+  },
+  // 1178 翻牌面板 ZhuanPanInfo（35 位 + 大奖；本轮已翻的牌回 pos -> 奖励 id）
+  1178: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1178, -1, uuid);
+    ctx.send(1178, xsPrizePayload(p), 0, uuid);
+  },
+  // 1179 大奖列表 IntStrMsgList（XinShouBigPrizeData 10 档 + 累计翻牌进度）
+  1179: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1179, -1, uuid);
+    ctx.send(1179, xsBigPrizePayload(p), 0, uuid);
+  },
+  // 1180 选大奖 {str:大奖 id} -> IdMsg{str}（回选中的大奖 id）
+  1180: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1180, -1, uuid);
+    const id = String(d?.str ?? '');
+    const r = xsChooseBigPrize(p, id);
+    if (r.ok) world.save();
+    ctx.send(1180, { str: r.ok ? id : '' }, r.ok ? 0 : -1, uuid);
+    ctx.log("XINSHOU BIG PRIZE " + p.name + " id=" + id + " ok=" + (r.ok ? 1 : 0));
+  },
+  // 1181 重置一轮（35 位翻完 / 换大奖后）-> IntMsg{it:新一轮轮次}
+  1181: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1181, -1, uuid);
+    const r = xsResetRound(p);
+    world.save();
+    ctx.send(1181, { it: r.lun }, 0, uuid);
+    ctx.log("XINSHOU RESET ROUND " + p.name + " lun=" + r.lun);
+  },
+  // 1182 翻一张牌 {it:pos} -> IdMsg{str:XinShouPrizeData.id}（'18' = 大奖格）
+  1182: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1182, -1, uuid);
+    const pos = Number(d?.it) || 0;
+    if (pos <= 0) return ctx.send(1182, { str: '' }, -1, uuid);
+    const r = xsFlip(p, pos);
+    if (!r.ok) return ctx.send(1182, { str: '' }, -1, uuid);
+    if (!r.already) {
+      const cost = xsFlipCost();
+      if (!consumeItems(p, [cost])) {
+        // 没有票就不该翻：把刚记下的牌面回滚
+        const st = p.xinshou ?? {};
+        if (st.flipped) delete st.flipped[String(pos)];
+        world.save();
+        ctx.send(1182, { str: '' }, -1, uuid);
+        ctx.log("XINSHOU FLIP REJECT " + p.name + " pos=" + pos + " cost=" + cost.tempId);
+        return;
+      }
+      grantSignItems(ctx, p, { items: r.items });
+      if (r.items.length) ctx.push(44, { weidu: 0, items: r.items.map(([tempId, count]) => ({ tempId, uuid: '', count })) });
+      world.save();
+    }
+    ctx.send(1182, { str: r.awardId }, 0, uuid);
+    ctx.log("XINSHOU FLIP " + p.name + " pos=" + pos + " award=" + r.awardId);
+  },
+  // 1183 / 1186 任务红点 Accepttask{status:2 有可领}
+  1183: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1183, -1, uuid);
+    ctx.send(1183, xsTaskRedPayload(1, p, world.listByAccount(p.accountId)), 0, uuid);
+  },
+  // 1184 任务 1 列表 RobotAccepttask（XinShouTask1Data）
+  1184: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1184, -1, uuid);
+    ctx.send(1184, xsTaskPayload(1, p, world.listByAccount(p.accountId)), 0, uuid);
+  },
+  // 1185 领任务 1 奖励 {strValue:任务 id} -> IntStrMsg{intValue:1 成功, strValue:id}
+  1185: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1185, -1, uuid);
+    const id = String(d?.strValue ?? '');
+    const r = xsClaimTask(1, p, world.listByAccount(p.accountId), id);
+    if (r.ok) {
+      grantSignItems(ctx, p, { items: r.items });
+      world.save();
+    }
+    ctx.send(1185, { intValue: r.ok ? 1 : 0, strValue: id }, r.ok ? 0 : -1, uuid);
+    ctx.log("XINSHOU TASK1 CLAIM " + p.name + " id=" + id + " ok=" + (r.ok ? 1 : 0));
+  },
+  1186: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1186, -1, uuid);
+    ctx.send(1186, xsTaskRedPayload(2, p, world.listByAccount(p.accountId)), 0, uuid);
+  },
+  // 1187 任务 2 列表 RobotAccepttask（XinShouTask2Data）
+  1187: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1187, -1, uuid);
+    ctx.send(1187, xsTaskPayload(2, p, world.listByAccount(p.accountId)), 0, uuid);
+  },
+  // 1188 领任务 2 奖励
+  1188: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1188, -1, uuid);
+    const id = String(d?.strValue ?? '');
+    const r = xsClaimTask(2, p, world.listByAccount(p.accountId), id);
+    if (r.ok) {
+      grantSignItems(ctx, p, { items: r.items });
+      world.save();
+    }
+    ctx.send(1188, { intValue: r.ok ? 1 : 0, strValue: id }, r.ok ? 0 : -1, uuid);
+    ctx.log("XINSHOU TASK2 CLAIM " + p.name + " id=" + id + " ok=" + (r.ok ? 1 : 0));
   },
   // ---- 魔盒（MagicBox，server/src/magicbox.ts）第 91 轮：1293–1302 九号 ----
   // 1293 淬升列表 -> MoHeCuiShengInfo{list:[CuiShengItemInfo]}（客户端进界面就发，无请求体）
