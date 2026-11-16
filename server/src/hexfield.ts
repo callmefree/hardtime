@@ -72,6 +72,10 @@ export interface HexSave {
   marks?: HexMark[];
   markSeq?: number;
   battle?: { type?: number; buildingId?: string; teamId?: string; endTime?: number };
+  /** 第 134 轮：行军队伍台账（1993 路径点 / 1997 加速 CD），语义见 server/src/hexmove.ts */
+  team?: { id?: string; points?: { x: number; y: number }[]; moveSpeed?: number; startBuildId?: string; speedUpCD?: number };
+  /** 第 134 轮：布阵台账（1996 保存的伙伴 + 技能/魔能方案序号），1994.buzhenList 由它派生 */
+  buzhenTeam?: { playerId: string; skillIdx: number; nomengIdx: number }[];
 }
 
 // ---------------- 配置 ----------------

@@ -112,7 +112,12 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // （客户端 HexGameManager 不监听 2009、HexSkillSelectDlg 收到 2021 只重发 2019），不计入 s2cSent；
 // 2026 的 S2C 是 HexMarkDlg 关窗用的空帧，同样不计。整段 1985–2030 在旧表 proto/msgmap.json 完全不存在，
 // 所以九个 handler 都先判 isHot()，旧表只回空 ack。
-const BASELINE = { c2sHandled: 659, s2cSent: 448 };
+// 第 134 轮：跨服矿场 Hex 行军 / 布阵 / 战报族 5 号（1993 行军 / 1995 布阵伙伴 / 1996 保存布阵 /
+// 1997 加速 / 2006 战报详情）→ C2S +5（659→664）。S2C 只 +3（448→451）：1993 MineTeamMoveReq、
+// 1995 Partners、1997 TeamMsg 是正式回包；1996 在热更表没有 resp 类型（客户端 sendMsgCallBack 只判 code），
+// 2006 的 MineWarCombatLog 虽在表里，但 client-hot 里没有 S2C_2006 字面量（HexRiZhiManager 走回调），
+// 两者都不进 s2cSent ratchet。同段 1985–2030 在旧表 proto/msgmap.json 不存在，五个 handler 都先判 isHot()。
+const BASELINE = { c2sHandled: 664, s2cSent: 451 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

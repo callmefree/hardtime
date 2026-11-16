@@ -894,6 +894,19 @@
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 134 轮：跨服矿场 Hex 行军 / 布阵 / 战报族 5 号（1993 / 1995 / 1996 / 1997 / 2006，goal_round 15/30）
+
+- 新增 `server/src/hexmove.ts` 行军台账层：`p.hexfield.team` 记 `{id, points, moveSpeed, startBuildId, speedUpCD}`、`p.hexfield.buzhenTeam` 记 `{playerId, skillIdx, nomengIdx}[]`（`server/src/hexfield.ts` 的 `HexSave` 补两个可选字段，不改旧字段）；速度默认取 `KuangChangConst.txt` 的 `defaultTeamSpeed=30`，加速倍率 2、CD 60 秒、坐标 clamp 到 0..15、路径最多 8 点（少于 2 点补重复首点，客户端必须能读首末两点）。
+- 五个 handler 全部 HOT-only（`proto/msgmap.json` 旧表整段没有 1985–2030，先判 `isHot()`，旧表只回空 ack，避免旧服刷 `no response type for msgId`）：1993 行军、1995 布阵伙伴、1996 保存布阵、1997 加速、2006 战报详情。
+- 1993 的字段号是热更表 `Int2StrMsg{string strValue=1; int32 intValue2=2; int32 intValue=3}`（`proto/hot/gamepb.proto:2687`，与 `client-hot/gamepb.js` 静态编码器一致）：客户端 `HexMovementManager.requestStartMove` 发 `{intValue: q, intValue2: r, strValue: teamId}`，服务端回 `S2C_1993 MineTeamMoveReq{id, points, speed}`；`HexGameManager.playerMoveNotification` 先判 `msg.id` 真值再用 `points[0]` 与 `points[length-1]` 做位移动画，所以 `points` 必须 ≥2 个点。1991（队伍同步）尚未实现，正规客户端拿不到 teamId 会发空串，服务端按「自己的队伍」处理并把队伍 id 回灌。
+- 1997 的 `speedUpCD` 是毫秒绝对时刻（`HexSpeedView` 用 `speedUpCD - SvrTimeUtils.svrCurTime` 算按钮倒计时），回包 `TeamMsg{id, points, moveSpeed, totalZhanLi, currentTili, startBuildId, speedUpCD}`；CD 未到期回 code=-1 且不刷新 CD，CD 跨登录保留（真实语义），因此探针按状态机断言行。
+- 1995 回 `Partners{players, skillPrograms}`：`FubenHuobanItem.updateData` 逐行读 `playerMsg.{id,name,vocation,zhanli,equiplv}` 并做 `playerMsg.id.includes('TJRobot-')` 判空，所以伙伴行的 `playerMsg.id` 必须是 `partnerCatalog()` 的 gid（`rb-tf-1/2/3`），不能是 undefined。1996 是 `Int2StrList{partnerIds:[Int2StrMsg]}`，热更表没有 resp 类型 → 只回 code；保存同时写 `1994.buzhenList`（同一份 Int2StrMsg：strValue 伙伴 id / intValue 技能方案 / intValue2 魔能方案）与 `buzhenTeam` 台账，空数组/未知伙伴/超过 5 槽都拒绝。
+- 2006 回 `MineWarCombatLog`：`battleLogs` 是**单条** `GuildMineBattleLog`（不是 repeated），`combatLogs` 是 `CombatLogList`，`HexRiZhiManager.onCrossTZSuccess` 先 `initCombatLit(t.combatLogs)`（`ArenaPkManager` 直接取 `.list`）再用 `battleLogs.teamData` 拼回放双方；`getResultData` 里 `teamData.find(t => t.roleInfo.accountId == accountId && t.roleInfo.serverId == preName).win` 没有判空，登录名是 `"." + 真名` 所以 `preName` 是空串 → 自己那一行的 `roleInfo.serverId` 必须是空字符串（与第 122 轮 Hex 战报同口径），且 `battleTime` 必须是整数毫秒（字符串会被 protobuf verify 拒）。
+- 两个实测坑：①`MinePlayerMsg.guildFlagId` 是 string，写 0 会让整帧编码失败（`!! encode S2C_2006 failed: verify MineWarCombatLog: battleLogs.teamData.roleInfo.guildFlagId: string expected`）；②`hexTeamOf` 早先回的是浅拷贝，`hexSpeedUp` 写的 `speedUpCD/moveSpeed` 只留在拷贝上导致 CD 永不生效，改成回传落档对象本体后才过。
+- 探针：新增 `tools/check-hexmove.mjs`（unit 47/47 + 隔离服 9106 e2e：fresh CD 31/31、CD 未到期分支 29/29，连跑两次可重复且服务端日志零 error/warn）。
+- 数字：handlers 698→703，sends 581→585，C2S 659→664（65.4%→65.9%），S2C 448→451（53.0%→53.3%）；1996 在热更表没有 resp 类型（客户端 `sendMsgCallBack` 只判 code），2006 的 `MineWarCombatLog` 虽在表里但 `client-hot` 没有 `S2C_2006` 字面量（`HexRiZhiManager` 走回调），两者都不计 `s2cSent`。
+- 诚实边界：①1991/2011 队伍同步、1998 到达通知仍未实现，行军状态只有本地台账；②加速按 `KuangChangConst.speedUpNeed=10004,10` 记录但**不扣道具**，CD 固定 60 秒；③2006 的战报是按 logId 现场合成的单场日志（我方 + 佣兵），`combatLogs` 只有占位帧，不做真实战斗回放；④布阵只落档并回读，不参与 2000 开战的战力计算。
+- 门禁：`node --check` / `--experimental-strip-types --check` 全绿 → 覆盖度 `COVERAGE_GATE_GREEN` → `PROTO_COMPAT_FULL_OK` → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 ## 第 133 轮：跨服矿场 Hex 战场本体 9 号（1994 / 2000 / 2009 / 2010 / 2019 / 2020 / 2021 / 2025 / 2026，goal_round 14/30）
 
 - 新增 `server/src/hexfield.ts` 战场台账层：`p.hexfield` 记 `deathCount / reliveEndTime / curTili / tiliAt / order / exitCount / buzhen / mySkills / skillInfos / skillRefTime / marks / markSeq / battle`，`store.ts` 补字段；阶段模型取 `KuangChangConst.txt`（preview 35 / safe 8 / chaos 22 分钟），锚点 `HEX_EPOCH=Date.UTC(2026,0,5,5,0,0)` 与 `server/src/guildmine.ts` 同源，`hexStageAt(now)` 给出 `{stage,start,end}`。

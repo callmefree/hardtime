@@ -132,6 +132,13 @@ import {
   hexSkillPayload,
 } from './hexfield.ts';
 import {
+  hexBattleLogPayload,
+  hexBuzhenSave,
+  hexMoveStart,
+  hexPartnersPayload,
+  hexSpeedUp,
+} from './hexmove.ts';
+import {
   WG_TYPES, wgAllPayloads, wgPayload, wgStateOf, wgUnlockPlan, wgUnlockApply,
   wgWear, wgUpgradePlan, wgUpgradeApply, wgUnequip,
 } from './waiguan.ts';
@@ -4497,6 +4504,78 @@ const handlers: Record<number, Handler> = {
     const marks = hexMarkListPayload(p).marks;
     if (marks.length) ctx.push(2025, hexMarkListPayload(p), 0, 0);
     ctx.log('HEX 2026 ' + p.name + ' ' + r.reason + ' marks=' + String(marks.length));
+  },
+  // ---- 第 134 轮：Hex 战场行军 / 布阵 / 战报族（1993 / 1995 / 1996 / 1997 / 2006）----
+  // 1991 GuildMinePlayers（队伍同步）仍未实现（诚实边界见 server/src/hexmove.ts 文件头），所以 1993/1997
+  // 的 teamId 允许是空串：客户端拿不到 team.id 时会原样发空，服务端按「自己的队伍」处理并把 id 回灌。
+  // 1993 Int2StrMsg{strValue teamId, intValue2 r, intValue q} -> S2C_1993 MineTeamMoveReq{id,points,speed}
+  1993: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!isHot()) return ackCode(ctx, 1993, 0, uuid);
+    if (!p) return ctx.send(1993, null, -1, uuid);
+    const r = hexMoveStart(p, d?.strValue ?? '', d?.intValue ?? 0, d?.intValue2 ?? 0);
+    if (!r.ok || !r.payload) {
+      ctx.send(1993, null, -1, uuid);
+      ctx.log('HEX 1993 REJECT ' + p.name + ' reason=' + r.reason);
+      return;
+    }
+    world.save();
+    ctx.send(1993, r.payload, 0, uuid);
+    const pts = r.payload.points;
+    const lastPt = pts[pts.length - 1];
+    ctx.log('HEX 1993 move ' + p.name + ' team=' + r.payload.id + ' to=' + String(lastPt.x) + ',' + String(lastPt.y) + ' pts=' + String(pts.length));
+  },
+  // 1995 无 body -> Partners：HexBuzhenDlg 的 huobanView.refresh(players, skillPrograms) 直接吃这个包
+  1995: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1995, 0, uuid);
+    const body = hexPartnersPayload();
+    ctx.send(1995, body, 0, uuid);
+    ctx.log('HEX 1995 partners=' + String(body.players.length));
+  },
+  // 1996 Int2StrList{partnerIds:[{strValue 伙伴id, intValue 技能序号, intValue2 魔能序号}]}
+  // 热更表 1996 没有 resp 类型 -> 只回 code，成功后推 1994 让客户端刷新布阵列表。
+  1996: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!isHot()) return ackCode(ctx, 1996, 0, uuid);
+    if (!p) return ackCode(ctx, 1996, -1, uuid);
+    const rows = ((d?.partnerIds ?? []) as { strValue?: unknown; intValue?: unknown; intValue2?: unknown }[]).map((x) => ({
+      playerId: x?.strValue ?? '',
+      skillIdx: x?.intValue ?? 0,
+      nomengIdx: x?.intValue2 ?? 0,
+    }));
+    const r = hexBuzhenSave(p, rows);
+    if (!r.ok) {
+      ackCode(ctx, 1996, -1, uuid);
+      ctx.log('HEX 1996 REJECT ' + p.name + ' reason=' + r.reason);
+      return;
+    }
+    world.save();
+    ackCode(ctx, 1996, 0, uuid);
+    ctx.push(1994, hexCommonInfoPayload(p), 0, 0);
+    ctx.log('HEX 1996 buzhen ' + p.name + ' n=' + String(r.count));
+  },
+  // 1997 IntStrMsg{strValue teamId} -> S2C_1997 TeamMsg：speedUpCD 是毫秒时间戳（HexSpeedView 减 svrCurTime）
+  1997: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!isHot()) return ackCode(ctx, 1997, 0, uuid);
+    if (!p) return ctx.send(1997, null, -1, uuid);
+    const r = hexSpeedUp(p, d?.strValue ?? '');
+    if (!r.ok || !r.payload) {
+      ctx.send(1997, null, -1, uuid);
+      ctx.log('HEX 1997 REJECT ' + p.name + ' reason=' + r.reason);
+      return;
+    }
+    world.save();
+    ctx.send(1997, r.payload, 0, uuid);
+    ctx.log('HEX 1997 speedup ' + p.name + ' cd=' + String(r.payload.speedUpCD) + ' speed=' + String(r.payload.moveSpeed));
+  },
+  // 2006 IdMsg{str logId} -> MineWarCombatLog：HexRiZhiXiangQingDlg 的 btn_hf（回放）
+  2006: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2006, 0, uuid);
+    const body = hexBattleLogPayload(ctx.player ?? null, d?.str ?? '');
+    if (!body) return ctx.send(2006, null, -1, uuid);
+    ctx.send(2006, body, 0, uuid);
+    ctx.log('HEX 2006 log=' + body.battleLogs.id + ' teams=' + String(body.battleLogs.teamData.length));
   },
   // C2S_566 英雄圣痕列表（无 body）-> S2C_566 ShengHenList{list[ShengHenInfo]}。
   // typeLv 必须 >= ConstantData.heroShengHenOpen 的第二列（180），否则 ChenyiDlg 不显示圣痕页签。
