@@ -152,6 +152,27 @@ export interface PlayerRecord {
     bigCount?: Record<string, number>;
     flips?: number;
   };
+  /** 第 101 轮：半周年活动（HalfYear）存档——签到/战阶/礼包/兑换/翻牌（语义见 server/src/halfyear.ts 的 HyState） */
+  halfyear?: {
+    startAt?: number;
+    signed?: string[];
+    days?: number;
+    leiji?: string[];
+    passBought?: boolean;
+    passFree?: string[];
+    passPaid?: string[];
+    passCount?: number;
+    gift1?: Record<string, number>;
+    gift2?: Record<string, number>;
+    ex?: Record<string, number>;
+    exDay?: string;
+    exToday?: number;
+    lun?: number;
+    flipped?: Record<string, string>;
+    bigPrize?: string;
+    won?: Record<string, number>;
+    flips?: number;
+  };
   /** 第 95 轮：公会矿场（GuildMine）存档——报名周期 / 取消次数 / 报名奖励周期 / 名人堂已领赛季（语义见 server/src/guildmine.ts 的 GmSave） */
   guildMine?: {
     week?: string;

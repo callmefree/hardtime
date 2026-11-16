@@ -810,3 +810,33 @@ S2C 未下发（198 / 303）
 - **踩坑与修掉的真 bug**：①`world.listByAccount()` 是 World 的取角色 API，`world.players` 不存在——1183/1184/1185/1186/1187/1188 六个 handler 首次全抛 `TypeError: Cannot read properties of undefined (reading 'filter')`，探针侧表现为「1184 robotTask 0 条」；②探针末尾误发 `B.send(1166)` 被服务端抓包机写进 `captures/traffic-*.jsonl`，让覆盖门禁 `CAPTURED_C2S_HANDLED` 判 1166 无 handler 而整门变红（删断言 + 清理该行 capture 才绿）；③探针首版三条断言不幂等（首档已领 / 免费礼包已购 / 进度=2 张），改成「首档 state ∈ {2,3}」「按 buyNum 限购」「进度等于已翻张数」。
 - **诚实边界**：无计费（礼包 2 的 20039–20046 人民币档与所有付费档恒 code=-1，不产生订单）；任务进度是本地近似（F_CreatePlayerCount = 同账号角色数，F_EquipSuitAllPlayer = 装备 upLv 之和）；翻牌按本地 weight 加权、大奖格固定 id/pos 18、奖励直进背包不发邮件；广告档不发广告直接发奖；新手活动全 per-player，无跨连接共享态。
 - **复现**：`node tools/check-xinshou.mjs --unit`；隔离服 `PORT=9106 PROTO_DIR=hot PROTO_DROP_AUDIT=1 WORLD_FILE=/workspace/.tmp/xs100/world.json node --experimental-strip-types server/src/index.ts` + `PORT=9106 PROTO_DIR=hot WORLD_FILE=/workspace/.tmp/xs100/world.json node tools/check-xinshou.mjs`；全量 `bash tools/acceptance.sh`。
+
+## 第 101 轮：半周年活动 HalfYear 二十号落地（1311–1330，goal_round 33/50）
+
+- **背景**：第 85 轮的活动中心三套换皮（愚人节 apr / 半周年 hy / 十一活动 eve）当时只给了 `server/src/activities.ts` 的只读结构桩：所有签到 / 战令 / 礼包 / 兑换状态恒为「未领取」，不落存档。本轮把**半周年这一套**换成真实实现，apr / eve 仍是桩。
+- **缺口**：`C2S_GAP=523 / S2C_GAP=535`（回合开始）。选它的理由：20 个号同属一个面板族，命中 `HalfYearManager` / `HalfYearPrizeDrawDlg` / `HalfYearExchangeDlg` / `HalfYearPassDlg` / `HalfYearSignedDlg` 五个高缺口模块，且已有 17 张官方配置表与既有翻牌范式（第 100 轮 xinshou）。
+- **交付**：
+  - 新建 `server/src/halfyear.ts`（498 行）：11 张表解析（SignedData 14 / SignedAwardData 4 / PassData 12 / ExchangeData 36 / Gift1Data 7 / Gift2Data 9 / ZhuanPanData 35 / ZhuanPanPrizeData 15 / ConstData / CangPinRewardData 3 / ConstantData.banzhounianTodayMax=200）+ `HyState` 存档 + 20 个载荷/动作函数（`hyQdPayload` / `hySign` / `hyPassPayload` / `hyPassClaim` / `hyGiftPayload` / `hyGiftClaim` / `hyExchangePayload` / `hyExchangeBuy` / `hyZhuanPayload` / `hyFlip` / `hyPrizeListPayload` / `hyChooseBig` / `hyResetRound` / `hyCangPinTaskPayload` / `hyOpenPayload`）。
+  - `server/src/store.ts`：`PlayerRecord` 增 `halfyear?: {...}`（19 字段，与 HyState 同步）。
+  - `server/src/index.ts`：删掉第 85 轮的 1311/1313/1315/1317 四个只读桩，新增 20 个 handler（1311–1330 各一次），1324 命中大奖格时额外 `ctx.push(44)` 弹奖励帧。
+  - 新探针 `tools/check-halfyear.mjs`（unit 86 断言 + e2e 68 断言）；新文档 `docs/halfyear-hot.md`（69 行）。
+  - 门禁：`tools/check-coverage-hot.mjs` BASELINE `{c2sHandled:484, s2cSent:311}` → `{c2sHandled:495, s2cSent:319}`；`tools/acceptance.sh` 67 → **69 项**。
+- **验证（全绿）**：
+  - `node tools/check-halfyear.mjs --unit` → **86/86 / PASS halfyear-unit**。
+  - 隔离服 9106（`PORT=9106 PROTO_DIR=hot PROTO_DROP_AUDIT=1 WORLD_FILE=/workspace/.tmp/hy101/world.json`）→ e2e **68/68**，连跑两遍幂等；服务端日志 `PROTO_DROP=0`。
+  - `node tools/check-coverage-hot.mjs` → `COVERAGE c2s=495/1007 gap=512 s2c=319/846 gap=527 handlers=528 sends=423` + `VERDICT=COVERAGE_GATE_GREEN` + `DEAD_SENDS=0`。
+  - `node tools/check-proto-compat-full.mjs` → `VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0`（`SEND_KEY_DROP_HOT=0`）。
+  - 默认表 9100：`TALENT_STRICT=1 bash tools/regress.sh` → ``REGRESS``。
+  - 9100 HOT + 19100 OLD：`bash tools/acceptance.sh` → ``ACCEPT``。
+- **决定性数字**：C2S 484→**495**（49.2%），缺口 523→**512**；S2C 311→**319**（37.7%），缺口 535→**527**；handler 514→**528**；下发号 410→**423**。
+- **客户端语义定案**：
+  - 三套换皮共用 QDInfo / FundInfo / NewYearInfo / IntStrMsgList / ZhuanPanInfo 五套响应类型，**只能用 1312 的 `IntStrs.id` 区分档位**（0 每日签到 / 1 累计签到），客户端据此选 `HalfYearSignedData` 还是 `HalfYearSignedAwardData`。
+  - 1314 的请求里**没有档位 id**（客户端只发 `{it1:-1,it2:lane}`），服务端必须按 `conditionPara` 升序自己找第一条达标未领的档。
+  - 1324 回 `IdMsg.str`：`'18'` 表示大奖格，客户端用 `bigRewardId` 去 ZhuanPanPrizeData 查奖励；普通格回 ZhuanPanData.id。
+  - 所有 `hdEndTime` 都是**毫秒字符串**；`1318` 在热更表里没有 resp 类型，只能回空 ack 帧让客户端判 code。
+- **踩坑与修掉的真 bug**：
+  - ①`actIntPayload` 没进 import 列表：1319 handler 抛 `ReferenceError: actIntPayload is not defined`，服务端**不回包也不报错给客户端**（只在日志里留 handler threw），探针表现为「1319 无回包」。修法是把它加进 `import { actIntPayload, actPayload } from './activities.ts'`。教训：改 handler 块后必须看服务端日志的 `handler C2S_xxx threw`，不能只看探针对端表现。
+  - ②`HalfYearCangPinRewardData` 实际 3 行（勘察时记成 2 行），单测断言 88/86 时被抓出。
+  - ③给 9100 换表跑 regress 前必须先 `kill -9` 旧实例（job_kill 只杀 shell），否则新实例撞端口静默失败，探针连到旧代码。
+- **诚实边界**：礼包人民币档一律 code=-1（无计费）；战令进阶档只能靠存档置位；1325/1326 是结构桩（客户端全仓没有这两个号的调用点）；翻牌按本地 weight 抽、奖品直进背包不发邮件；签到 / 战令 / 礼包 / 兑换 / 翻牌全是 per-player 无跨连接共享态；广告档不播广告。
+- **复现**：`node tools/check-halfyear.mjs --unit`（86 断言）｜隔离服 `PORT=9106 PROTO_DIR=hot PROTO_DROP_AUDIT=1 WORLD_FILE=/workspace/.tmp/hy101/world.json node --experimental-strip-types server/src/index.ts` + `PORT=9106 WORLD_FILE=/workspace/.tmp/hy101/world.json node tools/check-halfyear.mjs`（68 断言）｜`bash tools/acceptance.sh`（69 项）。

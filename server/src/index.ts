@@ -69,7 +69,7 @@ import {
   glAddPartner, glBuffPayload, glCfg, glEmptyRoom, glEnsureRoom, glKick, glKickPartner, glJoin,
   glQuit, glRoomOf, glRoomPayload, glStart, glTeamPlayers, type GlScene,
 } from './guildlong.ts';
-import { actPayload } from './activities.ts';
+import { actIntPayload, actPayload } from './activities.ts';
 import {
   gmBuildCtx, gmCancelSign, gmClaimHof, gmHofPayload, gmInfoPayload, gmMonthActive, gmMonthMapId,
   gmPlayerRankPayload, gmRankPayload, gmSchedulePayload, gmSeasons, gmSeasonListPayload, gmSign,
@@ -146,6 +146,11 @@ import {
   xsFlip, xsFlipCost, xsGiftClaim, xsGiftPayload, xsOpenPayload, xsPrizePayload, xsResetRound,
   xsSign, xsSignedPayload, xsTaskPayload, xsTaskRedPayload,
 } from './xinshou.ts';
+import {
+  hyCangPinTaskPayload, hyChooseBig, hyExchangeBuy, hyExchangePayload, hyFlip, hyFlipCost,
+  hyGiftClaim, hyGiftPayload, hyOpenPayload, hyPassClaim, hyPassPayload, hyPrizeListPayload,
+  hyQdPayload, hyResetRound, hySign, hyZhuanPayload,
+} from './halfyear.ts';
 import {
   mbActivate, mbAttrsPayload, mbCuiShengItem, mbCuiShengPayload, mbFangAnPayload, mbRename, mbSchemePayload,
   mbSetSlot, mbSetUse, mbSlotOf, mbUpgrade,
@@ -2345,10 +2350,8 @@ const handlers: Record<number, Handler> = {
   1851: (_d, ctx, uuid) => ctx.send(1851, actPayload('apr', 'xunbao'), 0, uuid),
   1856: (_d, ctx, uuid) => ctx.send(1856, actPayload('apr', 'robot'), 0, uuid),
   1861: (_d, ctx, uuid) => ctx.send(1861, actPayload('apr', 'int'), 0, uuid),
-  1311: (_d, ctx, uuid) => ctx.send(1311, actPayload('hy', 'qd'), 0, uuid),
-  1313: (_d, ctx, uuid) => ctx.send(1313, actPayload('hy', 'fund'), 0, uuid),
-  1315: (d, ctx, uuid) => ctx.send(1315, actPayload('hy', 'gift', d), 0, uuid),
-  1317: (_d, ctx, uuid) => ctx.send(1317, actPayload('hy', 'newyear'), 0, uuid),
+  // 1311/1313/1315/1317 与 1312/1314/1316/1318/1319/1320–1326/1328/1329 已由第 101 轮的真实实现接管
+  // （见下方「半周年活动（HalfYear…）」段），这里只保留 1327/1330/1883/1887 的只读结构桩。
   1327: (_d, ctx, uuid) => ctx.send(1327, actPayload('hy', 'robot'), 0, uuid),
   1330: (_d, ctx, uuid) => ctx.send(1330, actPayload('hy', 'int'), 0, uuid),
   1883: (_d, ctx, uuid) => ctx.send(1883, actPayload('hy', 'tanbao'), 0, uuid),
@@ -2359,6 +2362,173 @@ const handlers: Record<number, Handler> = {
   1438: (_d, ctx, uuid) => ctx.send(1438, actPayload('eve', 'newyear'), 0, uuid),
   1448: (_d, ctx, uuid) => ctx.send(1448, actPayload('eve', 'robot'), 0, uuid),
   1450: (_d, ctx, uuid) => ctx.send(1450, actPayload('eve', 'int'), 0, uuid),
+  // ---- 半周年活动（HalfYear，server/src/halfyear.ts）第 101 轮：1311–1330 二十号 ----
+  // 三套换皮活动里只有半周年带真实领取：签到/累计签到/战令/礼包/兑换/翻牌全部落 p.halfyear。
+  // 1319/1325/1326/1328/1329 是结构桩（客户端没有 1319/1325/1326 的调用点，1328 只借它刷新 1313）。
+  1311: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1311, -1, uuid);
+    ctx.send(1311, hyQdPayload(p), 0, uuid);
+  },
+  // 1312 领签到 {strValue:HalfYearSignedData.id, intValue:0 每日档 / 1 累计档}
+  //      -> IntStrs{id:档位(0/1), strs:已领 id}；客户端用 id 决定去哪个表查奖励
+  1312: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1312, -1, uuid);
+    const lane = Number(d?.intValue) === 1 ? 1 : 0;
+    const id = String(d?.strValue ?? '');
+    const r = hySign(p, id, lane);
+    if (!r.ok) {
+      ctx.send(1312, { id: r.lane, strs: r.strs }, -1, uuid);
+      ctx.log("HALFYEAR SIGN REJECT " + p.name + " lane=" + lane + " id=" + id);
+      return;
+    }
+    grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(1312, { id: r.lane, strs: r.strs }, 0, uuid);
+    ctx.log("HALFYEAR SIGN " + p.name + " lane=" + lane + " id=" + id);
+  },
+  // 1313 战令面板 FundInfo（HalfYearPassData 12 档；it2 免费档 / it3 付费档：0 未达 1 可领 2 已领）
+  1313: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1313, -1, uuid);
+    ctx.send(1313, hyPassPayload(p), 0, uuid);
+  },
+  // 1314 领战令 {it1:-1（客户端不传档位）, it2:0 免费档 / 1 付费档} -> IntStrs{id:lane, strs:[档位 id]}
+  1314: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1314, -1, uuid);
+    const lane = Number(d?.it2) === 1 ? 1 : 0;
+    const r = hyPassClaim(p, lane);
+    if (!r.ok) {
+      ctx.send(1314, { id: lane, strs: [] }, -1, uuid);
+      ctx.log("HALFYEAR PASS REJECT " + p.name + " lane=" + lane);
+      return;
+    }
+    grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(1314, { id: lane, strs: [r.rowId] }, 0, uuid);
+    ctx.log("HALFYEAR PASS " + p.name + " lane=" + lane + " row=" + r.rowId);
+  },
+  // 1315 礼包已购次数 IntStrMsgList（it:0 Gift1Data / 1 Gift2Data）
+  1315: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1315, -1, uuid);
+    ctx.send(1315, hyGiftPayload(Number(d?.it) === 1 ? 1 : 0, p), 0, uuid);
+  },
+  // 1316 领免费礼包 {intValue:组, strValue:礼包 id} -> IntMsg{it:领取后已购次数}
+  1316: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1316, -1, uuid);
+    const lane = Number(d?.intValue) === 1 ? 1 : 0;
+    const id = String(d?.strValue ?? '');
+    const r = hyGiftClaim(lane, p, id);
+    if (!r.ok) {
+      ctx.send(1316, { it: r.bought }, -1, uuid);
+      ctx.log("HALFYEAR GIFT REJECT " + p.name + " lane=" + lane + " id=" + id);
+      return;
+    }
+    grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(1316, { it: r.bought }, 0, uuid);
+    ctx.log("HALFYEAR GIFT " + p.name + " lane=" + lane + " id=" + id);
+  },
+  // 1317 兑换面板 NewYearInfo（HalfYearExchangeData + 庆典币 exChangeItemId）
+  1317: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1317, -1, uuid);
+    ctx.send(1317, hyExchangePayload(p), 0, uuid);
+  },
+  // 1318 兑换 {intValue:数量, strValue:兑换 id}（msgmap 没有 resp 类型，只回空 ack 帧）
+  1318: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1318, -1, uuid);
+    const id = String(d?.strValue ?? '');
+    const qty = Number(d?.intValue) || 1;
+    const r = hyExchangeBuy(p, id, qty);
+    if (!r.ok) {
+      ackCode(ctx, 1318, -1, uuid);
+      ctx.log("HALFYEAR EXCHANGE REJECT " + p.name + " id=" + id + " qty=" + qty);
+      return;
+    }
+    if (r.cost.length && !consumeItems(p, r.cost)) {
+      ackCode(ctx, 1318, -1, uuid);
+      return;
+    }
+    grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ackCode(ctx, 1318, 0, uuid);
+    ctx.log("HALFYEAR EXCHANGE " + p.name + " id=" + id + " qty=" + qty);
+  },
+  // 1319 版本号兜底（客户端没有调用点，与 1330 同口径回 999）
+  1319: (_d, ctx, uuid) => ctx.send(1319, actIntPayload(), 0, uuid),
+  // 1320 翻牌面板 ZhuanPanInfo（35 格 + 大奖格 18）
+  1320: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1320, -1, uuid);
+    ctx.send(1320, hyZhuanPayload(p), 0, uuid);
+  },
+  // 1321 大奖列表 IntStrMsgList（HalfYearZhuanPanPrizeData 15 档 + 已获得次数）
+  1321: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1321, -1, uuid);
+    ctx.send(1321, hyPrizeListPayload(p), 0, uuid);
+  },
+  // 1322 选大奖 {str:大奖 id} -> IdMsg{str}
+  1322: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1322, -1, uuid);
+    const id = String(d?.str ?? '');
+    const r = hyChooseBig(p, id);
+    if (r.ok) world.save();
+    ctx.send(1322, { str: r.ok ? id : '' }, r.ok ? 0 : -1, uuid);
+    ctx.log("HALFYEAR BIG PRIZE " + p.name + " id=" + id + " ok=" + (r.ok ? 1 : 0));
+  },
+  // 1323 重置一轮 -> IntMsg{it:新一轮轮次}
+  1323: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1323, -1, uuid);
+    const r = hyResetRound(p);
+    world.save();
+    ctx.send(1323, { it: r.lun }, 0, uuid);
+    ctx.log("HALFYEAR RESET ROUND " + p.name + " lun=" + r.lun);
+  },
+  // 1324 翻一格 {it:pos} -> IdMsg{str:奖励 id}（'18' = 大奖格）；命中时同时推 S2C_44 奖励弹窗
+  1324: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1324, -1, uuid);
+    const pos = Number(d?.it) || 0;
+    if (pos <= 0) return ctx.send(1324, { str: '' }, -1, uuid);
+    const cost = hyFlipCost();
+    const drawn = p.halfyear?.flipped?.[String(pos)];
+    if (!drawn && countItem(p, cost.tempId) < cost.count) {
+      ctx.send(1324, { str: '' }, -1, uuid);
+      ctx.log("HALFYEAR FLIP REJECT " + p.name + " pos=" + pos + " cost=" + cost.tempId);
+      return;
+    }
+    const r = hyFlip(p, pos);
+    if (!r.ok) return ctx.send(1324, { str: '' }, -1, uuid);
+    if (!r.already) {
+      consumeItems(p, [cost]);
+      grantSignItems(ctx, p, { items: r.items });
+      if (r.items.length) ctx.push(44, { weidu: 0, items: r.items.map(([tempId, count]) => ({ tempId, uuid: '', count })) });
+      world.save();
+    }
+    ctx.send(1324, { str: r.awardId }, 0, uuid);
+    ctx.log("HALFYEAR FLIP " + p.name + " pos=" + pos + " award=" + r.awardId);
+  },
+  // 1325 藏品任务 Accepttask（结构桩：客户端没有调用点）
+  1325: (_d, ctx, uuid) => ctx.send(1325, hyCangPinTaskPayload(), 0, uuid),
+  // 1326 任务奖励回显 IntStrMsg（结构桩）
+  1326: (d, ctx, uuid) => ctx.send(1326, { intValue: Number(d?.intValue) || 0, strValue: String(d?.strValue ?? '') }, 0, uuid),
+  // 1328 战令刷新 FundInfo（客户端只用它触发 1313 重取）
+  1328: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1328, -1, uuid);
+    ctx.send(1328, hyPassPayload(p), 0, uuid);
+  },
+  // 1329 活动开关 IntMsg{it:1}
+  1329: (_d, ctx, uuid) => ctx.send(1329, hyOpenPayload(), 0, uuid),
   // ==== 第 86 轮：英雄纪元 heroJiYuan（14 号 C2S + 1554/1555 两条只推号）====
   // 语义、六条载荷不变量与诚实边界见 server/src/herojiyuan.ts 顶部。全部只读：
   // 领取/购买类（1542/1544/1546/1551/1553/1556）只回 code 0，不写玩家存档。

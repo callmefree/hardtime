@@ -205,7 +205,10 @@ await A.send(1315, { it: 1 });
 const g1315b = last(A, 1315)?.d ?? {};
 ck('1315 两档礼包都非空', (g1315a.list ?? []).length > 0 && (g1315b.list ?? []).length > 0);
 await A.send(1317, null);
-ck('1317 ydAllcount=0', Number(last(A, 1317)?.d?.ydAllcount ?? -1) === 0);
+const y1317 = last(A, 1317)?.d ?? {};
+// 第 101 轮起 1317 是真实兑换面板：ydAllcount = 背包庆典币（I0120047）实时数量，不再是恒 0 的只读桩
+ck('1317 ydAllcount 是数字（真实庆典币）', typeof y1317.ydAllcount === 'number' && y1317.ydAllcount >= 0);
+ck('1317 huodongdata 36 档', (y1317.huodongdata ?? []).length === 36);
 await A.send(1327, null);
 ck('1327 robotTask 非空', (last(A, 1327)?.d?.robotTask ?? []).length > 0);
 await A.send(1330, null);
