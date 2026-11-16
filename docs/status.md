@@ -975,3 +975,16 @@ S2C 未下发（198 / 303）
 - **复现**：`node tools/check-arena-signup.mjs --unit`（13/13）→ 隔离服 PORT=9106 e2e（12/12 ×2）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
+
+## 第 107 轮：回归活动 ReturnActivity / HuiGui 族（1331 / 1336 / 1340 / 1344 / 1349，goal_round 2/30）
+
+- **背景**：第 106 轮 ArenaSignUpDlg 收口后，按 next-phase-plan 继续消费 HOT 缺口。本轮选 ReturnActivity／HuiGui（回归活动）族：5 个号均为 HOT-only、纯只读查询面板，有现成 HuiGuiAct* 配置表与 tuanben/rank 可复用 builder，可行性 HIGH；宝石头饰（1961–1977）、魔盒转化（1291/1292/1303/1304）与真机双开仍在 HANDOVER §6 阻塞，不碰。
+- **缺口**：client-hot/ReturnActivityLBView.ts 等回调显示 1331 活动开关时间、1336 礼包列表、1340 兑换进度、1344 入口开关、1349 邀请红点；server/src 无对应 handler，GENERIC_RESP 的空 payload 会让客户端回调拿到 undefined。HOT msgmap：1331 无请求→IntStr2Msg；1336 IntMsg{it}→TuanBenGiftResp；1340 无请求→NewYearInfo；1344 无请求→IntMsg{it}；1349 无请求→Int3Msg{it1,it2,it3}。
+- **交付**：新增 server/src/returnactivity.ts（readTable 读 HuiGuiActCL/RY/CQ/DH/JD 表，windowMs 秒→毫秒，导出 hgStatePayload / hgGiftPayload / hgNewYearPayload / hgStartType / hgInvitePayload，全部只读不落档）；server/src/index.ts 注册 5 个 handler（全部 ctx.send，1344 用 {it:0} 而不是 ackCode）；新增 tools/check-returnactivity.mjs（--unit 15 项 + 9106 隔离服 e2e 16 项）；BASELINE 抬到 536/344；重生成 docs/proto-coverage-hot.md。
+- **验证（全绿）**：node --check（strip-types）OK；unit 15/15；隔离服 PORT=9106 e2e 16/16 ×2（幂等）；coverage COVERAGE_GATE_GREEN deadSends 0；proto-compat blocked_signals=0；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
+- **决定性数字**：handler 568→573、字面量下发 456→461；C2S 531→536（52.7%→53.2%，缺口 476→471）；S2C 340→344（40.2%→40.7%，缺口 506→502）。1344 是 C2S-only（客户端只读回调 payload，client-hot 里无 S2C_1344 字符串），所以只贡献 handler +1、不贡献 S2C +1。
+- **客户端语义定案**：1331 intValue=startActType(1/2)、strValue/strValue2=绝对毫秒（SvrTimeUtils.getSvrTime() 是 ms；config 里 huiguiStart/EndDate 是秒，需 ×1000）；1336 gift[].it1=配置 id、it2=状态（0 未就绪/1 可领/2 免费可买/3 已满）、it3=已购次数；1340 huodongdata[].strValue=配置 id/intValue=已购，ydAllcount=兑换天数；1344 it==0 才进主面板（GuideManager 只在 0 时移除引导），故 hgStartType() 返回 0 而非 activities.ts actIntPayload 的 999；1349 it3>0 点亮红点。
+- **踩坑与修掉的真 bug**：① 初版 BASELINE 写 536/345 导致 S2C_RATCHET FAIL——复制 scanner 逐号比对确认 1344 不在 s2cConsumed，修正为 536/344；② 1331 毫秒/秒单位陷阱：直接回填配置秒数会让客户端倒计时错 1000 倍；③ 1344 若误用 ackCode 则 payload 为空，客户端会误判非 0 弹选服框；④ regress 会消耗翻牌券，acceptance 前需停服把 seed-acceptance-I0120015/I0120046 补回足量（本轮观测 I0120015=478/I0120046=474，仍足用）。
+- **诚实边界**：5 个族只回只读/占位状态（未领取/未购买/进度 0），没有真实登录跨服数据、领取购买与存档；真机双开验收（HANDOVER §6 阻塞 3）未做。
+- **复现**：`node tools/check-returnactivity.mjs --unit`（15/15）→ 隔离服 PORT=9106 e2e（16/16 ×2）→ `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）→ 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
+

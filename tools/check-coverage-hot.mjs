@@ -38,7 +38,11 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 第 105 轮：伙伴（助战）名单 8 号（944/945/946/947/948 + 1839/1840/1841）
 // 第 106 轮：ArenaSignUpDlg 族 645/962/963/973/974 五个 C2S handler + 199/1300/962 三个 S2C 下发。
 // c2sHandled 526→531、s2cSent 337→340。
-const BASELINE = { c2sHandled: 531, s2cSent: 340 };
+// 第 107 轮：ReturnActivity/HuiGui 族 1331/1336/1340/1344/1349 五个只读 C2S handler +
+// 四个 S2C 回包（IntStr2Msg/TuanBenGiftResp/NewYearInfo/Int3Msg）+ 1344 IntMsg 是 C2S-only
+// 查询帧（客户端回调读响应，无 S2C_1344 引用，故不计入「已下发」口径）。
+// c2sHandled 531→536、s2cSent 340→344。
+const BASELINE = { c2sHandled: 536, s2cSent: 344 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
