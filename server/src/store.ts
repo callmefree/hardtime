@@ -120,6 +120,10 @@ export interface PlayerRecord {
     draws?: Record<string, number>;
     drawGot?: string[];
     prize?: Record<string, number>;
+    /** 第 93 轮：小游戏已通关关数（MTGameMainData.id -> 已过关数） */
+    game?: Record<string, number>;
+    /** 第 93 轮：机缘好感度（roleID -> 状态 / 好感度 / 已领档位 id） */
+    favor?: Record<string, { state?: number; hgd?: number; got?: number[] }>;
   };
   /** 第 82 轮：副本内已领取宝箱（FubenConfig.boss 列的下标），S2C_343/727 据此置 state=2 */
   fubenBoxes?: number[];

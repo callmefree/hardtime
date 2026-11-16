@@ -623,3 +623,26 @@ S2C 未下发（198 / 303）
   PORT=9106 WORLD_FILE=/workspace/.tmp/mt19/world.json node tools/check-mt.mjs
   node tools/check-coverage-hot.mjs && node tools/check-proto-compat-full.mjs
   ```
+
+## 第 93 轮：魔塔联动小游戏 + 机缘好感度（10 号落地，goal_round 20/50）
+
+- **背景**：第 19 轮落地魔塔联动（MT）二十一号时，机缘段 1721/1725 只是**结构性桩**（`isSearchFor` 恒 1、`haogandu` 恒 0、`awards` state 恒 0），小游戏 1711/1712/1713 整族一条 handler 都没有。客户端表现：塔内小游戏页空列表、点进去没反应；机缘面板看不到自己的好感度进度；排行/送礼全落到 `GENERIC_RESP` 反射空包。
+- **缺口**：本轮开工时 C2S 缺口 624（`node /workspace/.tmp/cov-json/gapmod.mjs` 输出 19 个模块，头部 HuanJingHuobanItem 6 / KaoRouFormationDlg 6 / SpringBuyVitDlg 6）。选型理由：1711–1728 是**同一子系统的连续号段**（塔内小游戏 + 塔内机缘），能一次把「MT 面板里点不动的那几处」全部打通，且全部只需读已有配置表，不需要新协议类型。
+- **交付**：
+  - `server/src/mt.ts` 601 → **777** 行：小游戏段（`arrCol/mtGameRows/mtGameRow/mtGameCleared/mtSmallGamePayload/mtEnterGame/mtFinishGame`，`server/src/mt.ts:579-639`）与机缘段（`mtRoles/mtRoleOf/mtFavorRows/mtFavorOf/mtSearchPayload/mtUnlockRole/mtFindClue/mtHgdPayload/mtGiveFavor/mtClaimFavor/mtFavorRank`，`server/src/mt.ts:641-777`）整体替换旧桩。
+  - `server/src/store.ts`：`PlayerRecord.mt` 增 `game`（主玩法 id → 已通关关数）与 `favor`（roleID → `{state,hgd,got[]}`），本轮第一次把活动族状态真正落盘。
+  - `server/src/index.ts:3079-3180`：10 个 handler（1711/1712/1713/1721/1722/1724/1725/1726/1727/1728），1721/1725 由桩升级为读存档；1712/1722/1724 无 resp 类型，只回 `ackCode` 空载荷帧 + 补推（1712 推 1713、1722/1724/1728 推 1721）。
+  - 新探针 `tools/check-mt-favor.mjs`（426 行）：`--unit` 78 断言（配置表口径 / 小游戏推进与幂等 / 1→2→3 状态机 / 赠送换算 / 领奖 / 排行连续性）+ e2e 61–63 断言（A=test1 / B=test2 / C 只连不登录，两分支幂等）。
+  - 新文档 `docs/mt-favor-hot.md`（51 行）：10 号消息表 + 三条载荷不变量 + 诚实边界。
+- **验证（全绿）**：
+  - `node tools/check-mt-favor.mjs --unit` → **unit 78/78 PASS**。
+  - 隔离服 9106（`PORT=9106 PROTO_DIR=hot WORLD_FILE=/workspace/.tmp/mtf93/world.json`）→ e2e **63/63**（首次运行，`cleared` 未满）与 **61/61**（满关分支），连跑 5 遍稳定。
+  - `node tools/check-coverage-hot.mjs` → `VERDICT=COVERAGE_GATE_GREEN`、`DEAD_SENDS=0`、`BODYLESS_HANDLERS` 仍只有 7/23/248/265/1107/1492/1699。
+  - `node tools/check-proto-compat-full.mjs` → `VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0`。
+  - 默认表 9100 + 默认 world：`TALENT_STRICT=1 bash tools/regress.sh` → **regress: 40 passed, 0 failed**。
+  - 9100 HOT + 19100 OLD（均用本轮代码重启）：`bash tools/acceptance.sh` → **pass=53 fail=0 / ACCEPTANCE_ALL_GREEN**（53 项）。
+- **决定性数字**：C2S 383 → **391**（38.8%），缺口 624 → **616**；S2C 243 → **247**（29.2%），缺口 603 → **599**；handler 405 → **413**；下发号 322 → **327**；acceptance 51 → **53 项**（+`mt_favor` / +`mt_favor_unit`）。
+- **客户端语义定案**：①`MTSamllGameDlg` 只发 1713，1711 只在点击时发且必须 `code==0` 才 `showDlg(gameDialog[strValue])`；②`intValue2` 是「今日是否解锁」（按 `gameOpenTime[已通关数]` 的秒级时间戳），`intValue3` 是已通关关数，`intValue` 恒 1；③1721 的 `isSearchFor` 是 1→2→3 单调状态机（1 只能看气泡、2 才能开机缘面板、3 是线索找齐的地图态），客户端三态头像用 `<=1 / <=2 / ==2` 切；④1725 的 `awards` 与 `MTJiJieFavorabilityData` 过滤 `sta` 后**同序同长**，客户端纯按下标取（state 0 未达成 / 1 可领 / 2 已领）；⑤1726 每件好感度由 `MTJiJieConstantData.haogandu` 决定（I0120037=1 / I0120038=5 / I0120039=10）；⑥1727 `diaoyuRank<=0` 才显示「未上榜」、`time` 字段是**好感度字符串**不是时间；⑦1712/1722/1724 在 msgmap 里**没有 resp 类型**，成功只能靠 `code` 判断。
+- **踩坑与修掉的真 bug**：①探针 `rolesOf` 用 `resps()`（`uuid!==0`）读 1721，而 1722/1724/1728 之后服务端只**推** 1721（`uuid=0`），断言恒 `-1` → 改为按 id 取最后一帧（不论 uuid）；②好感度基线 `hgd0` 复用了上一段的旧帧，二次运行恒差 1（幂等破功）→ 每次送礼前重新拉 1725；③「跳关上报」语义先按「拒绝」写断言，实测服务端是「接受但不推进」→ 定案**幂等优先**（网络重发不能打乱进度），文档与单测同步改口径；④B 的机缘状态跨轮持久，原断言「B 全 1」第二次运行必红 → 改成「B 的 R 仍是 1（A 的解锁不串号）」；⑤默认世界没有好感度道具，1726 只能走 `-1` 分支 → 给 test1 种入 `I0120037` 5000 件（`server/data/` 被 `.gitignore:9` 忽略，不进提交）。
+- **诚实边界**：1723 客户端零调用点不做；小游戏只做「进度」不做玩法判定（分数/单局成绩不校验）；1727 的 4 名对手是确定性合成而非真实跨服榜；`MTConstData.jieBangShiJian` 在本地配置表里缺失，`MTPhaseOneFavorRankDlg.initView` 打开好友排行仍会抛 `TypeError`（上游配置数据缺陷，代码无法绕过，已记入 `docs/status.md`）。
+- 复现：`node tools/check-mt-favor.mjs --unit`；`PORT=9106 WORLD_FILE=/workspace/.tmp/mtf93/world.json node tools/check-mt-favor.mjs`；`TALENT_STRICT=1 bash tools/regress.sh`；`bash tools/acceptance.sh`。

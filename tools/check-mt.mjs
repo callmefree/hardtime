@@ -208,9 +208,11 @@ if (UNIT) {
   const sI = F.mtSearchPayload();
   ck('1721 mTRoleData 3 条', sI.mTRoleData.length === 3);
   ck('1721 isSearchFor 全 1', sI.mTRoleData.every((r) => r.isSearchFor === 1));
-  const hg = F.mtHgdPayload('1');
+  // 第 93 轮：机缘段从结构性桩升级为真存档，mtHgdPayload 签名改为 (玩家, roleID)
+  const hgp = fresh();
+  const hg = F.mtHgdPayload(hgp, roles[0].roleID);
   ck('1725 haogandu 是数字', typeof hg.haogandu === 'number');
-  ck('1725 xiansuoId 命中 MTJiJieClueData', ['1', '2', '3'].includes(hg.xiansuoId));
+  ck('1725 xiansuoId 命中 MTJiJieClueData', ['1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(hg.xiansuoId));
   ck('1725 awards 4 档', hg.awards.length === 4);
   ck('1725 awards state 全 0（未达成）', hg.awards.every((a) => a.state === 0));
 

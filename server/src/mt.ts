@@ -204,6 +204,10 @@ export interface MtState {
     drawGot?: string[];
     /** 各奖品行中奖次数（MTAwardData.id） */
     prize?: Record<string, number>;
+    /** 小游戏已通关关数（MTGameMainData.id -> 0..gameId.length），1711/1712/1713 用 */
+    game?: Record<string, number>;
+    /** 机缘好感度（roleID -> state 1 未解锁 / 2 可交互 / 3 线索找齐；hgd 好感度；got 已领档位 id） */
+    favor?: Record<string, { state?: number; hgd?: number; got?: number[] }>;
 }
 
 export function mtStateOf(p: PlayerRecord | null | undefined): MtState {
@@ -572,7 +576,69 @@ export function mtVerPayload() {
     return { it: mtVerNum() };
 }
 
-// ---- 机缘（1721 / 1725 结构性桩，完整语义留给下一轮）----
+// ---- 小游戏（1711 / 1712 / 1713，MTGameMainData / MTGame1..3Data）----
+
+/** 逗号数组列（表里 type 行为 array, 的列，如 MTGameMainData.gameId / gameOpenTime）。 */
+function arrCol(v: unknown): string[] {
+    return String(v ?? '').split(',').map((s) => s.trim()).filter((s) => s.length > 0);
+}
+
+export function mtGameRows(): Row[] {
+    return readTable('MTGameMainData');
+}
+
+export function mtGameRow(id: string): Row | undefined {
+    return mtGameRows().find((r) => String(r.id) === String(id));
+}
+
+/** 已通关关数（0..gameId.length）。 */
+function mtGameCleared(p: PlayerRecord, id: string): number {
+    const st = mtStateOf(p);
+    const row = mtGameRow(id);
+    const max = row ? arrCol(row.gameId).length : 0;
+    const n = Math.floor(Number(st.game?.[String(id)] ?? 0)) || 0;
+    return Math.max(0, Math.min(max, n));
+}
+
+/** 小游戏列表（1713）：Int3StrMsg 三行 —— intValue 是否开放、intValue2 今日是否解锁、intValue3 已通关关数。 */
+export function mtSmallGamePayload(p: PlayerRecord) {
+    const now = Math.floor(Date.now() / 1000);
+    const gameInfo = mtGameRows().map((r) => {
+        const id = String(r.id);
+        const levels = arrCol(r.gameId);
+        const opens = arrCol(r.gameOpenTime).map((s) => Number(s) || 0);
+        const cleared = mtGameCleared(p, id);
+        const nextOpen = opens[cleared] ?? 0;
+        const unlocked = cleared >= levels.length || nextOpen <= 0 || now >= nextOpen;
+        return { strValue: id, intValue: 1, intValue2: unlocked ? 1 : 0, intValue3: cleared };
+    });
+    return { gameInfo };
+}
+
+/** 进入小游戏（1711）：回主玩法 id + 当前该打的子关 id（MTGame1/2/3Data.id）。 */
+export function mtEnterGame(p: PlayerRecord, mainId: string): { ok: boolean; mainId: string; subId: string } {
+    const row = mtGameRow(mainId);
+    const levels = row ? arrCol(row.gameId) : [];
+    if (!row || levels.length === 0) return { ok: false, mainId: String(mainId), subId: '' };
+    const cleared = mtGameCleared(p, String(row.id));
+    return { ok: true, mainId: String(row.id), subId: levels[Math.min(cleared, levels.length - 1)] };
+}
+
+/** 通关上报（1712）：只有「当前该打的子关」才推进，重复上报幂等。 */
+export function mtFinishGame(p: PlayerRecord, mainId: string, subId: string): { ok: boolean; cleared: number } {
+    const row = mtGameRow(mainId);
+    if (!row) return { ok: false, cleared: 0 };
+    const levels = arrCol(row.gameId);
+    const id = String(row.id);
+    const cleared = mtGameCleared(p, id);
+    const idx = levels.indexOf(String(subId));
+    if (idx < 0) return { ok: false, cleared };
+    const st = mtStateOf(p);
+    if (idx === cleared) st.game = { ...(st.game ?? {}), [id]: Math.min(levels.length, idx + 1) };
+    return { ok: true, cleared: mtGameCleared(p, id) };
+}
+
+// ---- 机缘（1721 / 1722 / 1724 / 1725 / 1726 / 1727 / 1728）----
 
 /** 三名联动角色（MTJiJieConstantData.liandongjuese）+ 好感度类型（haoganleixing）。 */
 export function mtRoles(): { roleID: string; sta: string }[] {
@@ -587,15 +653,125 @@ export function mtRoles(): { roleID: string; sta: string }[] {
     return out;
 }
 
-export function mtSearchPayload() {
-    return { mTRoleData: mtRoles().map((r) => ({ roleID: r.roleID, isSearchFor: 1 })) };
+export function mtRoleOf(roleID: string): { roleID: string; sta: string } | undefined {
+    return mtRoles().find((r) => r.roleID === String(roleID));
 }
 
-/** 机缘面板（1725）：线索 id 取该角色类型对应的 MTJiJieClueData.id，奖励 4 档 state 恒 0。 */
-export function mtHgdPayload(sta: string) {
+/** 该好感度类型的档位行（MTJiJieFavorabilityData，按 id 升序 = 客户端 awards 的下标序）。 */
+export function mtFavorRows(sta: string): Row[] {
+    return readTable('MTJiJieFavorabilityData')
+        .filter((r) => String(r.sta) === String(sta))
+        .sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0));
+}
+
+/** 机缘存档条目（懒建，默认 state=1 未解锁 / hgd=0 / got 为空）。 */
+export function mtFavorOf(p: PlayerRecord, roleID: string): { state: number; hgd: number; got: number[] } {
+    const st = mtStateOf(p);
+    if (!st.favor) st.favor = {};
+    const key = String(roleID);
+    const rec = st.favor[key] ?? {};
+    const out = {
+        state: Math.max(1, Math.min(3, Math.floor(Number(rec.state ?? 1)) || 1)),
+        hgd: Math.max(0, Math.floor(Number(rec.hgd ?? 0)) || 0),
+        got: Array.isArray(rec.got) ? rec.got.map((v) => Number(v) || 0) : [],
+    };
+    st.favor[key] = out;
+    return out;
+}
+
+/** 机缘列表（1721）：isSearchFor = 存档 state（1 未解锁 / 2 可交互 / 3 线索找齐）。 */
+export function mtSearchPayload(p?: PlayerRecord | null) {
+    const mTRoleData = mtRoles().map((r) => ({ roleID: r.roleID, isSearchFor: p ? mtFavorOf(p, r.roleID).state : 1 }));
+    return { mTRoleData };
+}
+
+/** 解锁角色（1722）：1 -> 2；已经是 2/3 时幂等成功。 */
+export function mtUnlockRole(p: PlayerRecord, roleID: string): { ok: boolean; state: number } {
+    const role = mtRoleOf(roleID);
+    if (!role) return { ok: false, state: 1 };
+    const rec = mtFavorOf(p, role.roleID);
+    if (rec.state < 2) rec.state = 2;
+    return { ok: true, state: rec.state };
+}
+
+/** 找线索（1724）：必须已解锁（state>=2），2 -> 3。 */
+export function mtFindClue(p: PlayerRecord, roleID: string): { ok: boolean; state: number } {
+    const role = mtRoleOf(roleID);
+    if (!role) return { ok: false, state: 1 };
+    const rec = mtFavorOf(p, role.roleID);
+    if (rec.state < 2) return { ok: false, state: rec.state };
+    rec.state = 3;
+    return { ok: true, state: rec.state };
+}
+
+/** 机缘面板（1725 / 1726 / 1728 回包）：好感度 + 线索图 id + 三档领奖状态（0 未达成 / 1 可领 / 2 已领）。 */
+export function mtHgdPayload(p: PlayerRecord | null | undefined, roleID: string) {
+    const role = mtRoleOf(roleID);
+    const sta = role ? role.sta : '1';
+    const rec = p ? mtFavorOf(p, String(roleID)) : { state: 1, hgd: 0, got: [] as number[] };
+    const got = new Set(rec.got);
+    const awards = mtFavorRows(sta).map((r) => {
+        const need = Number(r.haogandu) || 0;
+        const state = got.has(Number(r.id) || 0) ? 2 : (rec.hgd >= need ? 1 : 0);
+        return { qdIndex: Number(r.id) || 0, state };
+    });
+    const idx = Math.max(0, mtRoles().findIndex((r) => r.roleID === String(roleID)));
     const clues = readTable('MTJiJieClueData');
-    const xiansuoId = String(clues[0]?.id ?? '1');
-    const favors = readTable('MTJiJieFavorabilityData').filter((r) => String(r.sta) === String(sta));
-    const awards = favors.map((r) => ({ qdIndex: Number(r.id) || 0, state: 0 }));
-    return { haogandu: 0, xiansuoId, awards };
+    const xiansuoId = String(clues[idx]?.id ?? clues[0]?.id ?? '1');
+    return { haogandu: rec.hgd, xiansuoId, awards };
+}
+
+/** 赠送好感度道具（1726）：每件加多少由 MTJiJieConstantData.haogandu 决定（I0120037,1 / I0120038,5 / I0120039,10）。 */
+export function mtGiveFavor(p: PlayerRecord, roleID: string, itemId: string, qty: number, has: number): { ok: boolean; need: number; add: number } {
+    const role = mtRoleOf(roleID);
+    if (!role) return { ok: false, need: 0, add: 0 };
+    const spec = mtConst2('MTJiJieConstantData', 'haogandu').split(';').map((s) => s.split(','));
+    const unit = Number((spec.find((x) => String(x[0] ?? '').trim() === String(itemId))?.[1] ?? '0').trim()) || 0;
+    const n = Math.max(1, Math.floor(Number(qty) || 1));
+    if (unit <= 0) return { ok: false, need: 0, add: 0 };
+    if (has < n) return { ok: false, need: n, add: 0 };
+    const rec = mtFavorOf(p, role.roleID);
+    rec.hgd += n * unit;
+    return { ok: true, need: n, add: n * unit };
+}
+
+/** 领取好感度档位奖励（1728）：好感度到门槛且没领过。 */
+export function mtClaimFavor(p: PlayerRecord, roleID: string, sta: string, tierId: number): { ok: boolean; items: [string, number][] } {
+    const role = mtRoleOf(roleID);
+    const useSta = role ? role.sta : String(sta || '1');
+    const rec = mtFavorOf(p, String(roleID));
+    const row = mtFavorRows(useSta).find((r) => (Number(r.id) || 0) === (Number(tierId) || 0));
+    if (!row) return { ok: false, items: [] };
+    const id = Number(row.id) || 0;
+    if (rec.got.indexOf(id) >= 0) return { ok: false, items: [] };
+    if (rec.hgd < (Number(row.haogandu) || 0)) return { ok: false, items: [] };
+    rec.got = [...rec.got, id];
+    return { ok: true, items: pairs(row.awards) };
+}
+
+/** 好感度排行（1727）：自己 + 4 名确定性合成对手，按好感度降序（本地没有跨服榜）。 */
+export function mtFavorRank(p: PlayerRecord, roleID: string, sta: string) {
+    const role = mtRoleOf(roleID);
+    const useSta = role ? role.sta : String(sta || '1');
+    const mine = mtFavorOf(p, String(roleID)).hgd;
+    const seed = Number(String(roleID).replace(/[^0-9]/g, '')) || 1;
+    const names = ['联盟守夜人', '远征老兵', '酒馆诗人', '见习牧师'];
+    const self = {
+        id: String(p.id ?? ''), name: String(p.name ?? ''), lv: Number(p.lv ?? 1) || 1,
+        time: String(mine), curTouxiang: '', touXiangKuang: '', vocation: Number(p.vocation ?? 1) || 1,
+    };
+    const rivals = names.map((name, i) => ({
+        id: 'mt-favor-' + useSta + '-' + (i + 1), name, lv: 20 + i * 5,
+        time: String(Math.max(0, Math.round(mine * (0.9 - i * 0.18)) + ((seed * (i + 3)) % 97))),
+        curTouxiang: '', touXiangKuang: '', vocation: 1,
+    }));
+    const all = [self, ...rivals]
+        .sort((a, b) => (Number(b.time) || 0) - (Number(a.time) || 0))
+        .map((e, i) => ({ ...e, rank: i + 1 }));
+    const rankplayer = all.map((e) => ({
+        id: e.id, rank: e.rank, name: e.name, lv: e.lv, curTouxiang: e.curTouxiang,
+        vocation: e.vocation, time: e.time, touXiangKuang: e.touXiangKuang,
+    }));
+    const selfRank = all.findIndex((e) => e.id === self.id) + 1;
+    return { rankplayer, diaoyuRank: selfRank, diaoyuSorce: mine };
 }

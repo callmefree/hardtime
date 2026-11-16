@@ -104,10 +104,11 @@ import {
   smbzOpenPayload, smbzSignClaim, smbzSignPayload, smbzVerListPayload, smbzVerPayload,
 } from './smbz.ts';
 import {
-  mtCoinId, mtDraw, mtDrawAwardClaim, mtDrawCost, mtDrawPayload, mtExchangeBuy, mtExchangePayload,
-  mtGift3Claim, mtGift3Payload, mtGiftBuy, mtGiftPayload, mtHgdPayload, mtOpenPayload, mtPassClaim,
-  mtPassPayload, mtRoles, mtSearchPayload, mtSignClaim, mtSignPayload, mtTaskClaim, mtTaskOne,
-  mtTaskPayload, mtVerPayload, mtVitalityBuy, mtVitalityCost,
+  mtClaimFavor, mtCoinId, mtDraw, mtDrawAwardClaim, mtDrawCost, mtDrawPayload, mtEnterGame,
+  mtExchangeBuy, mtExchangePayload, mtFavorRank, mtFindClue, mtFinishGame, mtGift3Claim, mtGift3Payload,
+  mtGiftBuy, mtGiftPayload, mtGiveFavor, mtHgdPayload, mtOpenPayload, mtPassClaim, mtPassPayload,
+  mtSearchPayload, mtSignClaim, mtSignPayload, mtSmallGamePayload, mtTaskClaim, mtTaskOne, mtTaskPayload,
+  mtUnlockRole, mtVerPayload, mtVitalityBuy, mtVitalityCost,
 } from './mt.ts';
 import {
   mbActivate, mbAttrsPayload, mbCuiShengItem, mbCuiShengPayload, mbFangAnPayload, mbRename, mbSchemePayload,
@@ -3074,13 +3075,113 @@ const handlers: Record<number, Handler> = {
   },
   // 1705 累充礼包列表 RobotAccepttask（无请求体）
   1705: (_d, ctx, uuid) => ctx.send(1705, mtGift3Payload(), 0, uuid),
-  // 1721 机缘角色列表 MTSearchForData{mTRoleData:[3 条]}（MTFubenView 会直接读 payload，不能空回）
-  1721: (_d, ctx, uuid) => ctx.send(1721, mtSearchPayload(), 0, uuid),
-  // 1725 机缘面板 IdMsg{str:roleID} -> MTHgdInfo{haogandu, xiansuoId, awards}
-  1725: (d, ctx, uuid) => {
+  // 1711 进入小游戏 IdMsg{str:MTGameMainData.id} -> Str2Msg{strValue:主玩法 id, strValue2:当前该打的子关 id}
+  1711: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1711, -1, uuid);
+    const r = mtEnterGame(p, String(d?.str ?? ''));
+    ctx.send(1711, { strValue: r.mainId, strValue2: r.subId }, r.ok ? 0 : -1, uuid);
+    ctx.log("MT GAME ENTER " + p.name + " main=" + r.mainId + " sub=" + r.subId + " ok=" + (r.ok ? 1 : 0));
+  },
+  // 1712 小游戏通关 Str2Msg{strValue:主玩法 id, strValue2:子关 id}（无 resp 类型，只回空 ack；重复上报幂等）
+  1712: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1712, -1, uuid);
+    const mainId = String(d?.strValue ?? '');
+    const subId = String(d?.strValue2 ?? '');
+    const r = mtFinishGame(p, mainId, subId);
+    if (!r.ok) return ackCode(ctx, 1712, -1, uuid);
+    world.save();
+    ackCode(ctx, 1712, 0, uuid);
+    ctx.push(1713, mtSmallGamePayload(p));
+    ctx.log("MT GAME CLEAR " + p.name + " main=" + mainId + " sub=" + subId + " cleared=" + String(r.cleared));
+  },
+  // 1713 小游戏列表（无请求体）-> MTSmallGameInfo{gameInfo:[3 条 Int3StrMsg]}
+  1713: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1713, -1, uuid);
+    ctx.send(1713, mtSmallGamePayload(p), 0, uuid);
+  },
+  // 1721 机缘角色列表 MTSearchForData{mTRoleData:[3 条]}（isSearchFor 直接来自存档，MTFubenView 会读 payload）
+  1721: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    ctx.send(1721, mtSearchPayload(p), 0, uuid);
+  },
+  // 1722 解锁机缘角色 IdMsg{str:roleID}（无 resp 类型，code 0 客户端才弹机缘面板）
+  1722: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1722, -1, uuid);
     const roleID = String(d?.str ?? '');
-    const hit = mtRoles().find((r) => r.roleID === roleID);
-    ctx.send(1725, mtHgdPayload(hit ? hit.sta : "1"), 0, uuid);
+    const r = mtUnlockRole(p, roleID);
+    if (!r.ok) return ackCode(ctx, 1722, -1, uuid);
+    world.save();
+    ackCode(ctx, 1722, 0, uuid);
+    ctx.push(1721, mtSearchPayload(p));
+    ctx.log("MT FAVOR UNLOCK " + p.name + " role=" + roleID + " state=" + String(r.state));
+  },
+  // 1724 找线索 Id2Msg{str1:roleID, str2:sta}（无 resp 类型，code 0 客户端关窗；2 -> 3）
+  1724: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1724, -1, uuid);
+    const roleID = String(d?.str1 ?? '');
+    const r = mtFindClue(p, roleID);
+    if (!r.ok) return ackCode(ctx, 1724, -1, uuid);
+    world.save();
+    ackCode(ctx, 1724, 0, uuid);
+    ctx.push(1721, mtSearchPayload(p));
+    ctx.log("MT FAVOR CLUE " + p.name + " role=" + roleID + " state=" + String(r.state));
+  },
+  // 1725 机缘面板 IdMsg{str:roleID} -> MTHgdInfo{haogandu, xiansuoId, awards[3 档 state]}
+  1725: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const roleID = String(d?.str ?? '');
+    ctx.send(1725, mtHgdPayload(p, roleID), 0, uuid);
+  },
+  // 1726 赠送好感度道具 IntStr3Msg{strValue:roleID, strValue2:sta, strValue3:道具 id, intValue:数量} -> MTHgdInfo
+  1726: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1726, -1, uuid);
+    const roleID = String(d?.strValue ?? '');
+    const itemId = String(d?.strValue3 ?? '');
+    const qty = Math.max(1, Math.floor(Number(d?.intValue ?? 1) || 1));
+    const r = mtGiveFavor(p, roleID, itemId, qty, countItem(p, itemId));
+    if (!r.ok) {
+      ctx.send(1726, mtHgdPayload(p, roleID), -1, uuid);
+      ctx.log("MT FAVOR GIVE REJECT " + p.name + " role=" + roleID + " item=" + itemId + " qty=" + String(qty) + " need=" + String(r.need));
+      return;
+    }
+    consumeItems(p, [{ tempId: itemId, count: r.need }]);
+    pushItemStock(ctx, p, itemId);
+    world.save();
+    ctx.send(1726, mtHgdPayload(p, roleID), 0, uuid);
+    ctx.log("MT FAVOR GIVE " + p.name + " role=" + roleID + " item=" + itemId + " qty=" + String(r.need) + " add=" + String(r.add));
+  },
+  // 1727 好感度排行 Id2Msg{str1:roleID, str2:sta} -> GuiNaRankInfo{rankplayer[], diaoyuRank, diaoyuSorce}
+  1727: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const roleID = String(d?.str1 ?? '');
+    const sta = String(d?.str2 ?? '');
+    if (!p) return ctx.send(1727, { rankplayer: [], diaoyuRank: 0, diaoyuSorce: 0 }, 0, uuid);
+    ctx.send(1727, mtFavorRank(p, roleID, sta), 0, uuid);
+  },
+  // 1728 领取好感度档位 IntStr2Msg{strValue:roleID, strValue2:sta, intValue:档位 id} -> MTHgdInfo
+  1728: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1728, -1, uuid);
+    const roleID = String(d?.strValue ?? '');
+    const sta = String(d?.strValue2 ?? '');
+    const tier = Number(d?.intValue ?? 0) || 0;
+    const r = mtClaimFavor(p, roleID, sta, tier);
+    if (!r.ok) {
+      ctx.send(1728, mtHgdPayload(p, roleID), -1, uuid);
+      ctx.log("MT FAVOR CLAIM REJECT " + p.name + " role=" + roleID + " tier=" + String(tier));
+      return;
+    }
+    grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(1728, mtHgdPayload(p, roleID), 0, uuid);
+    ctx.push(1721, mtSearchPayload(p));
+    ctx.log("MT FAVOR CLAIM " + p.name + " role=" + roleID + " tier=" + String(tier) + " items=" + String(r.items.length));
   },
 
   // ---- 魔盒（MagicBox，server/src/magicbox.ts）第 91 轮：1293–1302 九号 ----

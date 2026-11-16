@@ -26,7 +26,7 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // s2cSent 115→127：1101 广播（broadcastGuildWar）+ 1103/1105/1108/1110/1111/1114/1115/1116/1118/1120/1121/1122。
 // 第 14 轮：命运序章 Fate 16 个号（1521/1522/1523/1524/1525/1526/1527/1528/1529/1530/1531/1532/1533/1534/1535/1536/1537/1538）→ c2sHandled 320；
 // s2cSent 182→193：1521/1522/1523/1524/1525/1526/1527/1529/1530/1531/1532/1533/1534/1535/1536/1537/1538 的回包与推送。
-const BASELINE = { c2sHandled: 383, s2cSent: 243 };
+const BASELINE = { c2sHandled: 391, s2cSent: 247 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 const BODYLESS_KNOWN = [7, 23, 248, 265, 1107, 1492, 1699];
