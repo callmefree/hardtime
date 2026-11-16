@@ -85,6 +85,18 @@ import {
   krStamina, krTakeItems, krTeamOf,
 } from './kaorou.ts';
 import {
+  rkCurrentId,
+  rkGiftClaim,
+  rkGiftPayload,
+  rkHdClosePayload,
+  rkHdState,
+  rkInfoPayload,
+  rkNoticePayload,
+  rkPeakState,
+  rkTabList,
+  rkTaskClaim,
+} from './rank.ts';
+import {
   hjyActStatePayload,
   hjyEggCollectPayload,
   hjyEggDrawPayload,
@@ -3942,6 +3954,113 @@ const handlers: Record<number, Handler> = {
     const body = pick ? krInfoPayload(p, pick.id, world.allPlayers()) : krInfoPayload(p, p.id, world.allPlayers());
     ctx.send(1924, body, 0, uuid);
     ctx.log("KAOROU 1924 switch " + p.name + " page=" + page + " pick=" + (pick ? pick.id : '-'));
+  },
+
+  // ---- 排行榜（PeakRank / HuoDongRank，server/src/rank.ts）第 98 轮：1866–1873 + 2121–2128 十六号 ----
+  // 两族共用 DianFeng* 载荷：1866–1873 是「巅峰排行」，2121–2128 是「活动排行」。
+  // 唯一的口径差异：1866 的 intValue 1=开启，2121 的 intValue 0=开启（客户端 isOpen 判断相反）。
+  // 1866 -> IntStr2Msg{intValue:1=开启, strValue:当前榜, strValue2:本期结束毫秒}
+  1866: (_d, ctx, uuid) => {
+    ctx.send(1866, rkPeakState(), 0, uuid);
+  },
+  // 1867 -> DianFengRankList：页签（intValue=1 表示该榜有可领任务，页面红点）
+  1867: (_d, ctx, uuid) => {
+    ctx.send(1867, rkTabList(ctx.player, world.allPlayers()), 0, uuid);
+  },
+  // 1868 IdMsg{str:榜单 id} -> DianFengRankInfo
+  1868: (d, ctx, uuid) => {
+    const id = String(d?.str ?? '').trim() || rkCurrentId();
+    ctx.send(1868, rkInfoPayload(ctx.player, id, world.allPlayers()), 0, uuid);
+    ctx.log("RANK 1868 peak " + id + " me=" + (ctx.player ? ctx.player.name : "-"));
+  },
+  // 1869 IdMsg{str:榜单 id} -> 无 resp：刷新（客户端收到 code=0 弹「已刷新」提示）
+  1869: (_d, ctx, uuid) => {
+    ackCode(ctx, 1869, 0, uuid);
+  },
+  // 1870 IdMsg{str:任务 id} -> 领任务奖励（无 resp，只回空 ack）
+  1870: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const taskId = String(d?.str ?? '').trim();
+    if (!p || !taskId) return ackCode(ctx, 1870, -1, uuid);
+    const r = rkTaskClaim(p, taskId);
+    if (r.ok) {
+      grantSignItems(ctx, p, { items: r.awards });
+      world.save();
+    }
+    ackCode(ctx, 1870, r.ok ? 0 : -1, uuid);
+    ctx.log("RANK 1870 task " + p.name + " " + taskId + " ok=" + (r.ok ? 1 : 0) + " " + r.reason);
+  },
+  // 1871 -> DianFengRankNoticeInfo：上榜公告（每期前三名）
+  1871: (_d, ctx, uuid) => {
+    ctx.send(1871, rkNoticePayload(ctx.player, world.allPlayers()), 0, uuid);
+  },
+  // 1872 -> IntStrList：礼包领取状态（intValue 0=可领 1=已领）
+  1872: (_d, ctx, uuid) => {
+    ctx.send(1872, rkGiftPayload(ctx.player), 0, uuid);
+  },
+  // 1873 IdMsg{str:榜单 id} -> 领礼包（配置 newServerHuodongData.dailyGift）
+  1873: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const rankId = String(d?.str ?? '').trim();
+    if (!p || !rankId) return ackCode(ctx, 1873, -1, uuid);
+    const r = rkGiftClaim(p, rankId);
+    if (r.ok) {
+      grantSignItems(ctx, p, { items: r.awards });
+      world.save();
+    }
+    ackCode(ctx, 1873, r.ok ? 0 : -1, uuid);
+    ctx.log("RANK 1873 gift " + p.name + " " + rankId + " ok=" + (r.ok ? 1 : 0));
+  },
+  // 2121 -> IntStrMsg：活动排行状态（intValue **0=开启**，与 1866 相反）
+  2121: (_d, ctx, uuid) => {
+    ctx.send(2121, rkHdState(), 0, uuid);
+  },
+  // 2122 -> DianFengRankList：本期（strValue2 是**剩余秒数**，客户端直接 1000*它 当倒计时长度）
+  2122: (_d, ctx, uuid) => {
+    ctx.send(2122, rkHdClosePayload(), 0, uuid);
+  },
+  // 2123 IdMsg{str:榜单 id} -> DianFengRankInfo
+  2123: (d, ctx, uuid) => {
+    const id = String(d?.str ?? '').trim() || rkCurrentId();
+    ctx.send(2123, rkInfoPayload(ctx.player, id, world.allPlayers()), 0, uuid);
+  },
+  // 2124 IdMsg{str:榜单 id} -> 无 resp：刷新（客户端 code=0 后重发 2121）
+  2124: (_d, ctx, uuid) => {
+    ackCode(ctx, 2124, 0, uuid);
+  },
+  // 2125 IdMsg{str:任务 id} -> 领任务奖励
+  2125: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const taskId = String(d?.str ?? '').trim();
+    if (!p || !taskId) return ackCode(ctx, 2125, -1, uuid);
+    const r = rkTaskClaim(p, taskId);
+    if (r.ok) {
+      grantSignItems(ctx, p, { items: r.awards });
+      world.save();
+    }
+    ackCode(ctx, 2125, r.ok ? 0 : -1, uuid);
+    ctx.log("RANK 2125 task " + p.name + " " + taskId + " ok=" + (r.ok ? 1 : 0) + " " + r.reason);
+  },
+  // 2126 -> DianFengRankNoticeInfo
+  2126: (_d, ctx, uuid) => {
+    ctx.send(2126, rkNoticePayload(ctx.player, world.allPlayers()), 0, uuid);
+  },
+  // 2127 -> IntStrList：礼包状态
+  2127: (_d, ctx, uuid) => {
+    ctx.send(2127, rkGiftPayload(ctx.player), 0, uuid);
+  },
+  // 2128 IdMsg{str:榜单 id} -> 领礼包
+  2128: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const rankId = String(d?.str ?? '').trim();
+    if (!p || !rankId) return ackCode(ctx, 2128, -1, uuid);
+    const r = rkGiftClaim(p, rankId);
+    if (r.ok) {
+      grantSignItems(ctx, p, { items: r.awards });
+      world.save();
+    }
+    ackCode(ctx, 2128, r.ok ? 0 : -1, uuid);
+    ctx.log("RANK 2128 gift " + p.name + " " + rankId + " ok=" + (r.ok ? 1 : 0));
   },
 
   // ---- 收尾：最后几条「客户端会发」的消息 ----

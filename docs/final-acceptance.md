@@ -647,3 +647,41 @@
   `PORT=9106 PROTO_DIR=hot PROTO_DROP_AUDIT=1 WORLD_FILE=/workspace/.tmp/r29/world.json node tools/check-kaorou.mjs`（64，连跑三遍幂等）；
   `node /workspace/.tmp/r29/seed.mjs` 给 test1 种 `10201` 200 个；默认表 `TALENT_STRICT=1 bash tools/regress.sh`；
   9100 HOT + 19100 OLD `LOG_DIR=/workspace/.tmp/r29/logs bash tools/acceptance.sh`。
+
+## 第 98 轮：排行榜 PeakRank / HuoDongRank 十六号（goal_round 30/50）
+
+- **背景**：第 98 轮在 C2S 缺口 564 / S2C 缺口 558 里挑「同一个模块服务两族」的一块：巅峰排行 1866–1873 与活动排行 2121–2128 共用 `DianFeng*` 载荷，一个 `rank.ts` 可同时接两端，16 号一次落地。
+- **缺口**：本轮开始时 `COVERAGE c2s=443/1007 gap=564 s2c=278/846 gap=568 handlers=466 sends=370`。
+- **交付**：
+  - 新建 `server/src/rank.ts`（456 行）：`newServerHuodongData/ConstData/RankData/TaskData` 四表解析、周期模型（`rkCycleDay/rkOpenIds/rkCurrentId/rkEndMs`）、确定性积分（`rkScoreOf` = 钱包/等级基数 + `hash32(id:榜)` 抖动）、名次池（5 个合成对手 + 全服真实玩家）、九个载荷构造器（`rkInfoPayload/rkTabList/rkPeakState/rkHdState/rkHdClosePayload/rkNoticePayload/rkGiftPayload`）与领奖（`rkTaskClaim/rkGiftClaim`）；`msgOf` 对真实玩家复用 `playerview.playerMsgOf`，杜绝手写 PlayerMsg 键名漂移。
+  - `server/src/index.ts`：16 个 handler（1866/1867/1868/1869/1870/1871/1872/1873/2121/2122/2123/2124/2125/2126/2127/2128），段注释「排行榜（PeakRank / HuoDongRank…）第 98 轮」；领奖走 `grantSignItems` + `world.save()`。
+  - `server/src/store.ts`：`PlayerRecord.rank = { claimed?: string[]; gifts?: string[] }`。
+  - 新探针 `tools/check-rank.mjs`：`--unit` 76 断言（周期回卷/开启窗口/名次段/任务表/积分确定性/详情载荷/领奖幂等/多人排序）+ e2e 48 断言（C 未登录 + A=test1 + B=test2，跨连接同榜校验）。
+  - 新文档 `docs/rank-hot.md`（74 行）；`tools/check-coverage-hot.mjs` BASELINE 443/278 → **457/288**；`tools/acceptance.sh` 61 → **63 项**。
+- **验证（全绿）**：
+  - `node tools/check-rank.mjs --unit` → **76/76**。
+  - 隔离服 9108（`PORT=9108 PROTO_DIR=hot WORLD_FILE=/workspace/.tmp/r30/world.json`）`node tools/check-rank.mjs` → **e2e 48/48**，连跑三遍幂等（46/46、44/44）。
+  - `node tools/check-coverage-hot.mjs` → `COVERAGE c2s=457/1007 gap=550 s2c=288/846 gap=558 handlers=482 sends=380` + `VERDICT=COVERAGE_GATE_GREEN` + `DEAD_SENDS=0` + `DEAD_HANDLERS=8`。
+  - `node tools/check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK blocked_signals=0`。
+  - 默认表 9100：`TALENT_STRICT=1 bash tools/regress.sh` → regress: 40 passed, 0 failed。
+  - 9100 HOT + 19100 OLD：`bash tools/acceptance.sh` → pass=63 fail=0 / ACCEPTANCE_ALL_GREEN。
+- **决定性数字**：C2S 443 → **457**（45.4%），缺口 564 → **550**；S2C 278 → **288**（34.0%），缺口 568 → **558**；handler 466 → **482**；下发号 370 → **380**。1871/2126 只推不收（client-hot 零 `C2S_` 引用），故覆盖率棘轮 +14 而非 +16。
+- **客户端语义定案**：
+  - 1866 与 2121 的 `intValue` 语义**相反**：1866 `1=开启`，2121 `0=开启`（`HuoDongRankManager.dealMsg_2121` 写的是 `0==intValue`）。
+  - `DianFengRankInfo.closeTime` 是毫秒时间戳字符串；`2122.list[0].strValue2` 是**剩余秒数**。
+  - 礼包状态 `1872/2127` 的 `intValue` 0=可领 / 1=已领；任务 `taskStatus` 0=去完成 / 1=可领 / 2=已领。
+  - `HuoDongRankSubView` 会对 `myUpRankName` 做 `split('.')`，因此服务端下发**裸名字**（取不到就是空串，不会 TypeError）。
+- **踩坑与修掉的真 bug**：
+  1. `rkInfoPayload` 初版留了 `topResolved` 变量名与重复的 topData 计算 → 运行时 `ReferenceError: topResolved is not defined`（`node --check` 查不出，只有跑起来才炸）。
+  2. 手写 `PlayerMsg` 有与 `playerview.playerMsgOf` 漂移的风险 → 改成直接复用后者，`botMsg` 也补齐同一套键名。
+  3. 单元测试把 `taskScore` 的阈值写死成 10（那是 nshd_01 首任务的阈值，nshd_03 不是）→ 改成按 `rkTasks('nshd_03')[0].pars[0]` 取。
+  4. **工具误伤**：一次本想「no-op」的 `perl -0pi -e 's/copy//'` 把 `index.ts` 里所有 `copy` 子串删掉（`copyViewBody -> ViewBody` 等）→ 立刻 `git checkout -- server/src/index.ts` 回滚并重新施加本轮改动（最终 diff 只有 +119 新增、零删除）。教训：**不要用 perl 正则做「看起来无害」的全文件替换**。
+- **诚实边界**：榜单是**每进程内存名次池 + 存档只记已领**（`p.rank.claimed/gifts`），重启后名次按同一公式重算但对手池随在线玩家变化；无真实充值流水（type 1/2 用现有钱包字段近似）、无跨服（`serverId` 恒 `'1'`）；客户端 `HuoDongPaiHangData` 在服务端配置里不存在（客户端自带）；未做按名次段结算发奖、未做延迟快照的「上一名」。
+- 复现：
+  ```
+  node tools/check-rank.mjs --unit
+  PORT=9108 PROTO_DIR=hot WORLD_FILE=/workspace/.tmp/r30/world.json node tools/check-rank.mjs
+  node tools/check-coverage-hot.mjs
+  TALENT_STRICT=1 bash tools/regress.sh
+  bash tools/acceptance.sh
+  ```
