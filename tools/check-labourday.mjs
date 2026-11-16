@@ -271,6 +271,10 @@ const login = async (c, accId, roleId) => { await c.send(1, { accId }); await c.
 const checks = []; const ck = (n, c) => checks.push([n, !!c]);
 const last = (c, mid) => { const h = c.resps(mid); return h.length ? h[h.length - 1] : null; };
 const lastPush = (c, mid) => { const h = c.pushes(mid); return h.length ? h[h.length - 1] : null; };
+// 兑换/寻宝会写存档，负载下回包可能晚于固定的 320ms 睡眠（实测 924 曾 820ms 才 ack）
+// → 关键步骤改成「有界等待该号出现」，避免整项偶发假红。
+const waitF = async (c, mid, ms = 2500) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (c.hits(mid).some((x) => x.uuid !== 0)) return true; await sleep(30); } return false; };
+const waitP = async (c, mid, ms = 1500) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (c.pushes(mid).length) return true; await sleep(30); } return false; };
 
 // 0) 未登录不许崩
 const C = client('C');
@@ -385,6 +389,7 @@ const fu0 = Number((a923 && a923.d && a923.d.ydAllcount) ?? 0);
 if (fu0 >= 5) {
   A.clear();
   await A.send(924, { intValue: 1, strValue: '1' });
+  await waitF(A, 924); await waitP(A, 923);
   const a924 = last(A, 924);
   ck('A 924 兑换 code=0', a924 !== null && a924.code === 0);
   ck('A 924 之后推 923', lastPush(A, 923) !== null);
@@ -394,6 +399,7 @@ if (fu0 >= 5) {
 // 5) 926 / 927 寻宝
 A.clear();
 await A.send(926, null);
+await waitF(A, 926);
 const a926 = last(A, 926);
 ck('A 926 code=0', a926 !== null && a926.code === 0);
 ck('A 926 tanBaoLunCi>=1', a926 && a926.d && Number(a926.d.tanBaoLunCi) >= 1);
@@ -404,6 +410,7 @@ const hasXb = (p1.items ?? []).filter((i) => String(i.tempId).toUpperCase() === 
 if (hasXb >= 1) {
   A.clear();
   await A.send(927, { it: 1 });
+  await waitF(A, 927); await waitP(A, 926);
   const a927 = last(A, 927);
   ck('A 927 单抽 code=0', a927 !== null && a927.code === 0);
   ck('A 927 单抽给奖励', a927 && a927.d && (a927.d.items ?? []).length >= 1);
@@ -413,6 +420,7 @@ if (hasXb >= 1) {
 if (hasXb >= 11) {
   A.clear();
   await A.send(927, { it: 10 });
+  await waitF(A, 927);
   const a927b = last(A, 927);
   ck('A 927 十连 code=0', a927b !== null && a927b.code === 0);
   ck('A 927 十连给奖励', a927b && a927b.d && (a927b.d.items ?? []).length >= 1);

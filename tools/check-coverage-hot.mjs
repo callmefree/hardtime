@@ -33,7 +33,9 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // s2cSent 319→326：1146/1141/1143/1147/1149/1152/1153/1191/1192/1193 的回包 + 1142/1145/1150/1154/1158/1160/1162 的推送。
 // 第 103 轮：前线战场「场景内」6 个号（1155/1156/1159/1163/1164 + 1157 结算推送）→ c2sHandled 506→509；
 // s2cSent 326→330：1155/1156/1159/1163 的回包 + 1157/1163 的推送（1164 沿用既有下发号）。
-const BASELINE = { c2sHandled: 509, s2cSent: 330 };
+// 第 104 轮：幻境战场 HJZC 9 个号（2091/2094/2096/2098/2099/2100/2101/2102/2104）→
+// c2sHandled 509→518、s2cSent 330→336
+const BASELINE = { c2sHandled: 518, s2cSent: 336 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

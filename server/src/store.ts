@@ -229,6 +229,10 @@ export interface PlayerRecord {
     team?: { id: string; idx: number }[];
     signed?: number;
   };
+  /** 第 104 轮：幻境战场（HJZC fhjzc10001–10003）每日进度——day=自然日、enter=今日进场次数、
+   * counts 按 HJZCTaskData.finishConditionPars[0] 归类（boss/ore/box/pk/jy 的完成次数）、guildAtt=公会属性开关（0/1）、
+   * map=登记的战场场景标记（fhjzc* 不在 MapConfig，所以不写 p.mapId，避免污染 returnMapId） */
+  hjzc?: { day?: string; enter?: number; counts?: Record<string, number>; guildAtt?: number; map?: string };
   /** 第 82 轮：副本内已领取宝箱（FubenConfig.boss 列的下标），S2C_343/727 据此置 state=2 */
   fubenBoxes?: number[];
   /** 第 82 轮：本次副本死亡次数（S2C_336 回给客户端做复活提示） */

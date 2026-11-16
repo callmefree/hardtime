@@ -231,6 +231,9 @@ const checks = []; const ck = (n, c) => checks.push([n, !!c]);
 const last = (c, mid) => { const h = c.resps(mid); return h.length ? h[h.length - 1] : null; };
 const lastF = (c, mid) => { const h = c.hits(mid).filter((x) => x.uuid !== 0); return h.length ? h[h.length - 1] : null; };
 const lastPush = (c, mid) => { const h = c.pushes(mid); return h.length ? h[h.length - 1] : null; };
+// 1712 会写存档，负载下 ack 可能晚于固定的 320ms 睡眠（实测 343ms）→ 有界等待，避免偶发假红。
+const waitF = async (c, mid, ms = 2500) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (c.hits(mid).some((x) => x.uuid !== 0)) return true; await sleep(30); } return false; };
+const waitP = async (c, mid, ms = 1500) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (c.pushes(mid).length) return true; await sleep(30); } return false; };
 const latest1721 = (c) => { const h = c.hits(1721); return h.length ? h[h.length - 1] : null; };
 const rolesOf = (c) => { const r = latest1721(c); return (r && r.d && r.d.mTRoleData) || []; };
 const roleState = (c, roleID) => { const hit = rolesOf(c).find((x) => String(x.roleID) === String(roleID)); return hit ? Number(hit.isSearchFor) : -1; };
@@ -288,15 +291,18 @@ ck('A 1711 未知主玩法 code=-1', lastF(A, 1711) !== null && lastF(A, 1711).c
 const wrong = SUBS[(cleared0 + 1) % SUBS.length];
 A.clear();
 await A.send(1712, { strValue: '1001', strValue2: wrong });
+await waitF(A, 1712);
 ck('A 1712 跳关被接受但不推进', lastF(A, 1712) !== null && lastF(A, 1712).code === 0);
 const pw = lastPush(A, 1713);
 ck('A 1712 跳关后 1713 仍是 cleared0', pw === null || Number(pw.d.gameInfo[0].intValue3) === cleared0);
 A.clear();
 await A.send(1712, { strValue: '1001', strValue2: '99999' });
+await waitF(A, 1712);
 ck('A 1712 未知子关 code=-1', lastF(A, 1712) !== null && lastF(A, 1712).code === -1);
 
 A.clear();
 await A.send(1712, { strValue: '1001', strValue2: sub });
+await waitF(A, 1712);
 if (cleared0 < 3) {
   ck('A 1712 通关 code=0', lastF(A, 1712) !== null && lastF(A, 1712).code === 0);
   const p1713 = lastPush(A, 1713);
@@ -304,6 +310,7 @@ if (cleared0 < 3) {
   ck('A 1712 推的 intValue3 = cleared+1', p1713 && p1713.d && Number(p1713.d.gameInfo[0].intValue3) === cleared0 + 1);
   A.clear();
   await A.send(1712, { strValue: '1001', strValue2: sub });
+  await waitF(A, 1712);
   ck('A 1712 重复上报幂等（code=0 但不再推进）', lastF(A, 1712) !== null && lastF(A, 1712).code === 0);
   A.clear();
   await A.send(1713, null);

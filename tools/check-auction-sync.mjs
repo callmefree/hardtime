@@ -85,7 +85,14 @@ function client(tag) {
   const send = async (id, o) => { ws.send(frame(id, seq++, enc(id, o))); await sleep(320); };
   const clear = () => { got.length = 0; };
   const hits = (mid) => got.filter((x) => x.id === mid);
-  return { tag, ws, send, clear, hits, got, opened, netError: () => netError };
+  // 下架/购买会触发 world.save()，负载下回包可能晚于固定的 320ms 睡眠（实测 161 曾 458ms 才回）
+  // → 给每个关键步骤一个「等到该号出现」的有界等待，避免整项偶发假红。
+  const waitHit = async (mid, ms = 2500) => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < ms) { if (got.some((x) => x.id === mid)) return true; await sleep(40); }
+    return false;
+  };
+  return { tag, ws, send, clear, hits, got, opened, waitHit, netError: () => netError };
 }
 const login = async (c, accId, roleId) => { await c.send(1, { accId }); await c.send(3, { str: roleId }); };
 
@@ -106,6 +113,7 @@ const unionIds = (frame) => (frame && frame.d && Array.isArray(frame.d.pmUnionLi
 // Step1 A 上架 X（164）：A 拿 164 回显，B 收 163 扇出且列表含 A 新挂牌，C 静默
 clearAll();
 await A.send(164, { id: UUID_X, count: 1, type: 0, ykPrice: 100, itemName: X_TID, itemX: 0, itemY: 0, sellType: 0 });
+await A.waitHit(164); await B.waitHit(163);
 const a164 = A.hits(164);
 const xId = a164.length && a164[0].d && a164[0].d.pmList && a164[0].d.pmList.length ? String(a164[0].d.pmList[0].id) : '';
 const b163a = B.hits(163);
@@ -118,6 +126,7 @@ collect();
 // Step2 B 上架 Y（164）：A 收 163 扇出且含 B 挂牌、不含 A 自己挂牌（个性化过滤证据）
 clearAll();
 await B.send(164, { id: UUID_Y, count: 1, type: 0, ykPrice: 100, itemName: Y_TID, itemX: 0, itemY: 0, sellType: 0 });
+await B.waitHit(164); await A.waitHit(163);
 const b164 = B.hits(164);
 const yId = b164.length && b164[0].d && b164[0].d.pmList && b164[0].d.pmList.length ? String(b164[0].d.pmList[0].id) : '';
 const a163b = A.hits(163);
@@ -130,6 +139,7 @@ collect();
 // Step3 无效下架（ghost id）：状态未变，不应误扇出
 clearAll();
 await A.send(161, { str: 'ghost-no-such-listing' });
+await A.waitHit(161);
 ck('161 invalid down -> A still gets 161 response', A.hits(161).length >= 1);
 ck('161 invalid down -> NO 163 fanout to B', B.hits(163).length === 0);
 ck('161 invalid down -> C silent', C.hits(163).length === 0);
@@ -138,7 +148,7 @@ collect();
 // Step4 B 购买 A 的挂牌 X（162）：A 收 163 扇出（售出后市场变化）
 clearAll();
 let buyOk = false;
-if (xId) { await B.send(162, { str: xId, price: 100, ly: 0 }); buyOk = true; }
+if (xId) { await B.send(162, { str: xId, price: 100, ly: 0 }); await A.waitHit(163); await B.waitHit(163); buyOk = true; }
 ck('162 buy -> request sent with a real listing id', buyOk);
 ck('162 buy -> A gets 163 fanout', A.hits(163).length >= 1);
 ck('162 buy -> B gets its own 163 refresh', B.hits(163).length >= 1);
@@ -148,7 +158,7 @@ collect();
 // Step5 B 下架自己的挂牌 Y（161）：成功分支扇出给 A
 clearAll();
 let downOk = false;
-if (yId) { await B.send(161, { str: yId }); downOk = true; }
+if (yId) { await B.send(161, { str: yId }); await B.waitHit(161); await A.waitHit(163); downOk = true; }
 ck('161 down -> request sent with a real listing id', downOk);
 ck('161 down -> B gets 161 response', B.hits(161).length >= 1);
 ck('161 down -> A gets 163 fanout', A.hits(163).length >= 1);

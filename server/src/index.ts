@@ -170,6 +170,11 @@ import {
   bfBattleDataPayload, bfEnterScene, bfKillPayload, bfPosEntry, bfPosPayload,
   bfSceneActorOf, bfSceneKeyOf, bfSceneMove, bfSceneSa, bfStrongholdPayload,
 } from './bfscene.ts';
+import {
+  hjEnter, hjHarvest, hjInfoPayload, hjIsSceneMap, hjPlayerMap, hjPosPayload, hjPowerPayload,
+  hjSceneLeft, hjSetScene, hjTaskOnePayload, hjTaskPayload, hjTasks, hjTeamDrop, hjTeamJoin, hjTeamOf,
+  hjToggleGuildAtt,
+} from './hjzc.ts';
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
 // 部分响应体是「嵌套单体」而不是数组/标量（如 377 联系人、696 幻化），
@@ -4876,6 +4881,97 @@ const handlers: Record<number, Handler> = {
     for (const c of bfScenePeers(sceneMapId, ctx)) c.push(1163, r.body, 0, 0);
     ctx.log("BFSCENE 1163 " + p.name + " pts=" + ((r.body.points as unknown[]) ?? []).length);
   },
+  // ==== 第 104 轮：幻境战场 HJZC（fhjzc10001–10003 的据点 / 采集 / 队伍 / 战场能量）====
+  // 客户端调用点见 server/src/hjzc.ts 顶部；三条硬约束：
+  // ① 2100 只发 CollectData 里存在的 Cj* 节点（MonsterData 没有 Hjzc* 行，发 boss 会让 MapShowDlg 的
+  //    getData(MonsterData,tid).quality 取空崩），据点用 Cj50050105 段、矿石 503 段、宝箱 501 段；
+  // ② 2101 的 leftime/boxRefTime/jyRefTime/oreRefTime 与 2099 的 time 都是剩余秒数（客户端 startTimer 直接吃）；
+  // ③ 2091 的 status=2 表示「已达标」（HuiJinBattleManager.dealMsg_2091 用它点亮 taskRed）。
+  // 2091 任务进度（无 req → RobotAccepttask{robotTask[{id,status,list[{it1,it2}]}]}）
+  2091: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) { ctx.send(2091, { robotTask: [] }, 0, uuid); return; }
+    ctx.send(2091, hjTaskPayload(p), 0, uuid);
+    ctx.log('HJZC 2091 ' + p.name + ' tasks=' + hjTasks().length);
+  },
+  // 2094 同场景玩家（IdMsg{str:mapId} → Partners）：players 不含自己，skillPrograms 与 players 同长
+  2094: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const mapId = String(d?.str ?? (p ? hjPlayerMap(p) : ''));
+    const others = [...liveCtxs].filter((c) => c !== ctx && c.player && hjPlayerMap(c.player) === mapId);
+    const players = others.map((c) => hjViewPlayer(c.player as PlayerRecord));
+    ctx.send(2094, {
+      players,
+      skillPrograms: players.map(() => ({ list: [] })),
+      skillDefPrograms: [],
+      moNengDefPrograms: [],
+    }, 0, uuid);
+    ctx.log('HJZC 2094 ' + (p ? p.name : '-') + ' map=' + mapId + ' others=' + players.length);
+  },
+  // 2096 队主踢人（Id2Msg{str1:mapId,str2:targetId}，无 resp → 只回 code）
+  2096: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const mapId = String(d?.str1 ?? (p ? hjPlayerMap(p) : ''));
+    const targetId = String(d?.str2 ?? '');
+    if (!p || !targetId || targetId === p.id || hjTeamOf(mapId)[0] !== p.id) { ackCode(ctx, 2096, -1, uuid); return; }
+    const r = hjTeamDrop(mapId, targetId);
+    ackCode(ctx, 2096, r.ok ? 0 : -1, uuid);
+    if (r.ok) for (const c of ctxsOfPlayer(targetId)) c.push(2099, hjTeamBody(mapId, c.player), 0, 0);
+    ctx.log('HJZC 2096 kick ' + targetId + ' by ' + p.name + ' ok=' + r.ok);
+  },
+  // 2098 进入战场（IntStrMsg{intValue:战场序号,strValue:mapId}，无 resp）：登记队伍 + 计当日进场次数
+  2098: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const mapId = String(d?.strValue ?? (p ? hjPlayerMap(p) : ''));
+    if (!p || !hjIsSceneMap(mapId)) { ackCode(ctx, 2098, -1, uuid); return; }
+    // 已在本场 → 恒回 0（每日进场次数只做计数，本地不拦重复进场，否则反复进场会把自己锁死）
+    const sameMap = hjPlayerMap(p) === mapId;
+    const enter = hjEnter(p);
+    // 只记战场场景标记，不改 p.mapId：fhjzc* 不在 MapConfig，改了会污染 returnMapId（见 hjzc.hjPlayerMap 注释）
+    hjSetScene(p, mapId);
+    hjTeamJoin(p, mapId);
+    ackCode(ctx, 2098, enter.ok || sameMap ? 0 : -1, uuid);
+    for (const c of ctxsOfPlayer(p.id)) c.push(2102, hjPowerPayload(p), 0, 0);
+    ctx.log('HJZC 2098 ' + p.name + ' map=' + mapId + ' enter=' + enter.used + '/' + enter.max + ' ok=' + enter.ok);
+  },
+  // 2099 队伍（IdMsg{str:mapId} → MzTeam）
+  2099: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const mapId = String(d?.str ?? (p ? hjPlayerMap(p) : ''));
+    if (p && hjIsSceneMap(mapId)) hjTeamJoin(p, mapId);
+    ctx.send(2099, hjTeamBody(mapId, p), 0, uuid);
+    ctx.log('HJZC 2099 ' + (p ? p.name : '-') + ' map=' + mapId + ' team=' + hjTeamOf(mapId).length);
+  },
+  // 2100 战场节点（无 req → MapObjPositionInfo）：回全部节点（MapShowDlg.showHuiJinZCInfo 画采集物/据点）
+  2100: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const raw = d && typeof d === 'object' ? (d as Record<string, unknown>).str : undefined;
+    const mapId = String(raw ?? (p ? hjPlayerMap(p) : ''));
+    ctx.send(2100, hjPosPayload(mapId), 0, uuid);
+    ctx.log('HJZC 2100 ' + (p ? p.name : '-') + ' map=' + mapId);
+  },
+  // 2101 战场信息（无 req → HuiJinInfo）：剩余秒 + 三类节点冷却 + 五个任务当前计数
+  2101: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) { ctx.send(2101, { targetData: [], leftime: 0, boxRefTime: 0, jyRefTime: 0, oreRefTime: 0 }, 0, uuid); return; }
+    ctx.send(2101, hjInfoPayload(p, Date.now(), hjPlayerMap(p)), 0, uuid);
+    ctx.log('HJZC 2101 ' + p.name + ' map=' + p.mapId);
+  },
+  // 2102 战场能量（无 req → Int3Msg{it1:能量,it2:今日进场次数,it3:单场人数上限}）
+  2102: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) { ctx.send(2102, { it1: 0, it2: 0, it3: 20 }, 0, uuid); return; }
+    ctx.send(2102, hjPowerPayload(p), 0, uuid);
+  },
+  // 2104 公会属性开关（IntMsg{it}，无 resp → 只回 code；it 是「取反指令」）
+  2104: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const v = d ? d.it : undefined;
+    if (!p || typeof v !== 'number') { ackCode(ctx, 2104, -1, uuid); return; }
+    const next = hjToggleGuildAtt(p);
+    ackCode(ctx, 2104, 0, uuid);
+    ctx.log('HJZC 2104 ' + p.name + ' guildAtt=' + next);
+  },
   // ---- 收尾：最后几条「客户端会发」的消息 ----
   // 401 稀有 Boss 面板 BossPanelResp{list:Int3StrMsg{intValue=状态(0 存活),intValue2=刷新秒,intValue3=次数,strValue=点位 id}}
   401: (_d, ctx, uuid) => {
@@ -5906,7 +6002,8 @@ const handlers: Record<number, Handler> = {
   214: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return;
-    const back = p.returnMapId ?? 'm1001';
+    // returnMapId 可能是历史遗留的未知地图（例如活动图未登记进 MapConfig）→ 回主城兜底
+    const back = getMap(String(p.returnMapId ?? '')) ? String(p.returnMapId) : 'm1001';
     ctx.log(`FUBEN LEAVE ${String(d?.str ?? '')} -> ${back}`);
     ctx.roomId = undefined;
     enterMapAt(ctx, back, NaN, NaN, uuid);
@@ -6409,12 +6506,15 @@ const handlers: Record<number, Handler> = {
     const last = pts[pts.length - 1];
     if (last && typeof last.x === 'number') { ctx.px = last.x; ctx.py = last.y; if (ctx.player) { ctx.player.mapX = last.x; ctx.player.mapY = last.y; } }
     mpMove(ctx);
+    // 第 104 轮：幻境战场走到宝箱/矿石旁即采集（节点 60 秒冷却）
+    hjHarvestTick(ctx, String(d?.mapId ?? ''));
   },
   14: (d, ctx) => {
     const pts = (d?.points ?? []) as any[];
     const last = pts[pts.length - 1];
     if (last && typeof last.x === 'number') { ctx.px = last.x; ctx.py = last.y; if (ctx.player) { ctx.player.mapX = last.x; ctx.player.mapY = last.y; } }
     mpMove(ctx);
+    hjHarvestTick(ctx, String(d?.mapId ?? ''));
   },
 
   // C2S_27 IdMsg -> S2C_27 PlayersRes：同场景在线玩家名册（M3 AOI 视野）
@@ -7634,6 +7734,56 @@ function bfScenePeers(mapId: string, except?: Ctx): Ctx[] {
     out.push(c);
   }
   return out;
+}
+
+/** 跨服展示用 ViewPlayer：serverId 统一成 sN（playerview.playerMsgOf 给的是裸 '1'，
+ * 而客户端多处写 serverId.match(/s?(\d+)/) 的形态判断，幻境战场与公会战统一走 sN）。 */
+function hjViewPlayer(p: PlayerRecord) {
+  const v = viewPlayerOf(p);
+  const raw = String(v.playerMsg?.serverId ?? '1').replace(/^s/, '');
+  return { ...v, playerMsg: { ...v.playerMsg, serverId: 's' + raw } };
+}
+
+/** 幻境战场队伍载荷（S2C_2099 MzTeam）：playerInfo 按队伍顺序取在线成员的 ViewPlayer，
+ * leaderId 恒为队首，time 是本场剩余秒数（客户端 showTeam 直接 setTeamPlayer(e.playerInfo)），mzId = 战场 mapId。 */
+function hjTeamBody(mapId: string, self: PlayerRecord | null | undefined): Record<string, unknown> {
+  const team = hjTeamOf(mapId);
+  const info: unknown[] = [];
+  for (const id of team) {
+    const c = ctxsOfPlayer(id)[0];
+    if (c && c.player) info.push(hjViewPlayer(c.player));
+  }
+  if (!info.length && self) info.push(hjViewPlayer(self));
+  return {
+    playerInfo: info,
+    leaderId: String(team[0] ?? (self ? self.id : '')),
+    time: String(hjSceneLeft(mapId)),
+    mzId: mapId,
+  };
+}
+
+/** 幻境战场采集钩子（C2S_13/14 写入新坐标后调用）：走到宝箱/矿石节点 2 格内即采集（每节点 60 秒冷却），
+ * 命中则推进当日任务进度并补推 2092（单条任务，客户端 updateTaskData 按 id 覆盖）、
+ * 2102（能量）、2100（节点刷新，MapShowDlg 的采集物消失/倒计时重来）。 */
+function hjHarvestTick(ctx: Ctx, reqMapId = ''): void {
+  const p = ctx.player;
+  if (!p) return;
+  // 场景图以「请求里的 mapId」为准（C2S_13/14 的载荷带 mapId），其次取登记的场景标记；
+  // 不用 p.mapId：客户端在幻境战场里走动时服务端并未做真实换图（fhjzc* 不在 MapConfig）。
+  const mapId = hjIsSceneMap(reqMapId) ? reqMapId : hjPlayerMap(p);
+  if (!hjIsSceneMap(mapId)) return;
+  const hs = hjHarvest(p, Date.now(), mapId);
+  if (!hs.ok) return;
+  const one = hjTaskOnePayload(p, String(hs.taskId ?? ''));
+  for (const c of ctxsOfPlayer(p.id)) {
+    if (one) c.push(2092, one, 0, 0);
+    c.push(2102, hjPowerPayload(p), 0, 0);
+  }
+  for (const c of [...liveCtxs]) {
+    if (c === ctx || !c.player || hjPlayerMap(c.player) !== mapId) continue;
+    c.push(2100, hjPosPayload(mapId), 0, 0);
+  }
+  ctx.log('HJZC harvest ' + p.name + ' ' + String(hs.tid) + ' ' + String(hs.cond) + '=' + String(hs.count));
 }
 
 function ctxsOfPlayer(playerId: string): Ctx[] {

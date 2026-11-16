@@ -54,6 +54,7 @@ run rank              node tools/check-rank.mjs
 run worldboss         node tools/check-worldboss.mjs
 run battlefront       node tools/check-battlefront.mjs
 run bfscene           node tools/check-bfscene.mjs
+run hjzc              node tools/check-hjzc.mjs
 run auction_sync      node tools/check-auction-sync.mjs
 run bank              node tools/check-bank.mjs
 run chat_integrated   node tools/check-chat-integrated.mjs
@@ -95,6 +96,7 @@ run rank_unit         node tools/check-rank.mjs --unit
 run worldboss_unit    node tools/check-worldboss.mjs --unit
 run battlefront_unit  node tools/check-battlefront.mjs --unit
 run bfscene_unit      node tools/check-bfscene.mjs --unit
+run hjzc_unit         node tools/check-hjzc.mjs --unit
 
 # 2) 双表对比（HOT + OLD 都要在）
 export HOT_PORT OLD_PORT
