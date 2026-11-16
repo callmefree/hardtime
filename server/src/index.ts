@@ -101,6 +101,10 @@ import {
   shengHenUpCost,
 } from './shenghen.ts';
 import {
+  hzAdCap, hzCheckSubmit, hzCostOf, hzFinishLimit, hzFindSlot, hzInfoPayload, hzItemInfos,
+  hzNeedOf, hzRegen, hzRewardOf, hzState, hzStr3Of,
+} from './huozhan.ts';
+import {
   fwActivate, fwBreak, fwDraw, fwEnable, fwInfoPayload, fwListPayload, fwRankUp, fwUpgrade,
 } from './fuwen.ts';
 import {
@@ -4174,6 +4178,148 @@ const handlers: Record<number, Handler> = {
     const body = shengHenInfo(p);
     ctx.send(569, body, 0, uuid);
     ctx.log('SHENGHEN 569 reset ' + p.name + ' ' + before + '->1 refund=' + JSON.stringify(refund) + ' fee=' + JSON.stringify(fee));
+  },
+  // C2S_504（无请求体）-> S2C_504 HuoZhanInfo：三页签 × 三格的货栈订单板快照。
+  // HuozhanDlg.onShowHuoZhanInfo 与 HuoZhanManager.dealMsg_504 都监听；leftRefreshCount 必须恒定 3 条
+  // （HuozhanDlg.renderListItem 直接 leftRefreshCount[tab.selectIndex].it1，无判空）。
+  504: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) {
+      ctx.send(504, { goodOrders: [], orderInfos: [], leftRefreshCount: [] }, -1, uuid);
+      return;
+    }
+    const body = hzInfoPayload(p);
+    ctx.send(504, body, 0, uuid);
+    const st = hzState(p);
+    ctx.log('HUOZHAN 504 board ' + p.name + ' finish=' + JSON.stringify(st.finish));
+  },
+  // C2S_501 Int2Msg{it1:页签1..3, it2:槽位0..2} -> S2C_501 Str3Msg：换单。
+  // 扣次数顺序与客户端 searchOrder 一致：先 it1（免费/广告），再 it2（付费）。
+  501: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const empty = { strValue1: '', strValue2: '', strValue3: '' };
+    if (!p) return ctx.send(501, empty, -1, uuid);
+    const tab = Number(d?.it1 ?? 0);
+    const slot = Number(d?.it2 ?? -1);
+    if (!(tab >= 1 && tab <= 3) || !(slot >= 0 && slot < 3)) return ctx.send(501, empty, -1, uuid);
+    const st = hzState(p);
+    const r = st.refresh[tab - 1];
+    if (r.free > 0) r.free -= 1;
+    else if (r.paid > 0) r.paid -= 1;
+    else return ctx.send(501, empty, -1, uuid);
+    const next = hzRegen(p, st, tab, slot);
+    world.save();
+    ctx.send(501, hzStr3Of(next), 0, uuid);
+    ctx.log('HUOZHAN 501 search tab=' + String(tab) + ' slot=' + String(slot) + ' -> ' + String(next?.cfgId ?? '-')
+      + ' free=' + String(r.free) + ' paid=' + String(r.paid));
+  },
+  // C2S_502 IntStr2Msg{intValue:0 广告刷新 / 1 付费刷新 / 2 放弃订单, strValue:订单实例 id, strValue2:广告标记}
+  //   -> S2C_502 Str3Msg（新订单；放弃订单只回 code=0）。消耗口径见 hzCostOf（与客户端展示同源）。
+  502: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const empty = { strValue1: '', strValue2: '', strValue3: '' };
+    if (!p) return ctx.send(502, empty, -1, uuid);
+    const mode = Number(d?.intValue ?? -1);
+    const uidS = String(d?.strValue ?? '');
+    const st = hzState(p);
+    const hit = hzFindSlot(st, uidS);
+    if (!hit) return ctx.send(502, empty, -1, uuid);
+    const { tab, slot } = hit;
+    // 2 = 放弃订单：清空该格，不扣次数、不退款（客户端 onGiveUpOrder 只判 code）
+    if (mode === 2) {
+      st.slots[tab - 1][slot] = null;
+      st.ads[tab - 1][slot] = 0;
+      world.save();
+      ctx.send(502, empty, 0, uuid);
+      ctx.log('HUOZHAN 502 giveup tab=' + String(tab) + ' slot=' + String(slot) + ' ' + uidS);
+      return;
+    }
+    const r = st.refresh[tab - 1];
+    if (mode === 0) {
+      // 广告刷新：服务端只能信任客户端 SDK 回调，按 advertData.times 封顶
+      if ((st.ads[tab - 1][slot] ?? 0) >= hzAdCap(tab)) return ctx.send(502, empty, -1, uuid);
+      if (r.free <= 0) return ctx.send(502, empty, -1, uuid);
+      r.free -= 1;
+      st.ads[tab - 1][slot] = (st.ads[tab - 1][slot] ?? 0) + 1;
+      const next = hzRegen(p, st, tab, slot);
+      world.save();
+      ctx.send(502, hzStr3Of(next), 0, uuid);
+      ctx.log('HUOZHAN 502 ad tab=' + String(tab) + ' slot=' + String(slot) + ' -> ' + String(next?.cfgId ?? '-')
+        + ' ads=' + String(st.ads[tab - 1][slot]) + ' free=' + String(r.free));
+      return;
+    }
+    if (mode === 1) {
+      const cost = hzCostOf(tab, r.paid);
+      const have = cost.currency === 'gold' ? p.gold : p.money;
+      if (have < cost.amount) return ctx.send(502, empty, -1, uuid);
+      if (cost.currency === 'gold') p.gold -= cost.amount;
+      else p.money -= cost.amount;
+      if (r.paid > 0) r.paid -= 1;
+      st.ads[tab - 1][slot] = 0;
+      const next = hzRegen(p, st, tab, slot);
+      world.save();
+      ctx.send(502, hzStr3Of(next), 0, uuid);
+      ctx.log('HUOZHAN 502 paid tab=' + String(tab) + ' slot=' + String(slot) + ' -> ' + String(next?.cfgId ?? '-')
+        + ' cost=' + cost.currency + 'x' + String(cost.amount) + ' paid=' + String(r.paid));
+      return;
+    }
+    return ctx.send(502, empty, -1, uuid);
+  },
+  // C2S_503 IdStrs{id:订单实例 id, strs:物品 uuid[]} -> S2C_503 Int2Msg{it1:页签, it2:成交后累计数}。
+  // 旧表（proto/msgmap.json）里 503 没有响应类型，encodeResp 会抛「no response type for msgId 503」，
+  // 所以旧表只回 ack 帧（客户端回调只看 code）。
+  503: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const empty = { it1: 0, it2: 0 };
+    const fail = (why: string) => {
+      ctx.log('HUOZHAN 503 reject ' + (p?.name ?? '?') + ' why=' + why);
+      return ctx.send(503, empty, -1, uuid);
+    };
+    if (!p) return fail('no-player');
+    const uidS = String(d?.id ?? '');
+    const raw = (d as { strs?: unknown } | null)?.strs;
+    const uuids = Array.isArray(raw) ? raw.map((x) => String(x)) : [];
+    const st = hzState(p);
+    const hit = hzFindSlot(st, uidS);
+    if (!hit) return fail('order-not-found');
+    const { tab, slot, def } = hit;
+    if ((st.finish[tab - 1] ?? 0) >= hzFinishLimit(tab)) return fail('finish-limit ' + String(st.finish[tab - 1]));
+    const recs: Array<{ uuid: string; tempId: string; count: number }> = [];
+    for (const u of uuids) {
+      const rec = (p.items ?? []).find((it) => it.uuid === u);
+      if (!rec || recs.some((x) => x.uuid === u)) return fail('item ' + u);
+      recs.push(rec as { uuid: string; tempId: string; count: number });
+    }
+    const why = hzCheckSubmit(def, recs);
+    if (why) return fail('check ' + why);
+    const need = hzNeedOf(def);
+    let left = need.count;
+    for (const rec of recs) {
+      if (left <= 0) break;
+      const take = Math.min(rec.count ?? 0, left);
+      rec.count -= take;
+      left -= take;
+    }
+    p.items = (p.items ?? []).filter((it) => (it.count ?? 0) > 0);
+    const reward = hzRewardOf(def);
+    for (const it of reward.items) addItemToBag(ctx, it.tempId, it.count);
+    for (const it of reward.surpriseItems) addItemToBag(ctx, it.tempId, it.count);
+    st.finish[tab - 1] = (st.finish[tab - 1] ?? 0) + 1;
+    st.slots[tab - 1][slot] = null;
+    st.ads[tab - 1][slot] = 0;
+    world.save();
+    const body = { it1: tab, it2: st.finish[tab - 1] };
+    if (isHot()) ctx.send(503, body, 0, uuid);
+    else ctx.ack(503, uuid);
+    // S2C_505 HuoZhanReward：纯推送（NetClient.netFun 直接 showDlg(HuozhanRewardDlg)），旧表无此类型
+    if (isHot()) {
+      ctx.push(505, {
+        items: hzItemInfos(reward.items, 'order' + String(tab)),
+        surpriseItems: hzItemInfos(reward.surpriseItems, 'star' + String(tab)),
+      }, 0, 0);
+    }
+    ctx.log('HUOZHAN 503 finish ' + p.name + ' tab=' + String(tab) + ' cfg=' + def.id + ' order=' + uidS
+      + ' reward=' + JSON.stringify(reward.items) + ' count=' + String(st.finish[tab - 1]));
   },
   // 1986 GuildmineSignUpPlayerInfo{playersList[ViewPlayer]}：本周已报名成员
   1986: (_d, ctx, uuid) => {

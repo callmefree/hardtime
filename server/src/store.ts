@@ -69,6 +69,15 @@ export interface PlayerRecord {
   strengLvs?: Record<string, number>;
   /** 英雄圣痕等级（C2S_566/567/568/569，缺省 1 级） */
   shenghen?: { level: number };
+  /** 火战/货栈订单板（C2S_501..504）：按日重置，字段语义见 server/src/huozhan.ts 顶部 */
+  huozhan?: {
+    day: string;
+    serial: number;
+    refresh: Array<{ free: number; paid: number }>;
+    slots: Array<Array<{ uid: string; cfgId: string } | null>>;
+    ads: number[][];
+    finish: number[];
+  };
   /** 银行/仓库（C2S_551..555）：已解锁页数 + 每页自定义页名/图标 id */
   bank?: { unlocked?: number; pages?: { name: string; iconId: string }[] };
   /** 第 80 轮：公会战我方队伍（3 lane × 3 slot 的 playerId，'' = 空槽） */

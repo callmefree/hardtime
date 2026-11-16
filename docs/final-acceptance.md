@@ -894,6 +894,17 @@
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 124 轮：火战/货栈 Huozhan 族（501 / 502 / 503 / 504 + S2C_505 奖励推送，goal_round 19/30）
+
+- 覆盖进展：C2S 594→598/1007（59.4%），S2C 399→402/846（47.5%），handler 632→636，下发点 520→525；`tools/check-coverage-hot.mjs` 基线抬到 598/402，`docs/proto-coverage-hot.md` 已重生成。
+- 新增 `server/src/huozhan.ts`（411 行）：读 `HuozhanData.txt`（720 行，classify 1/2/3 = 139/296/285，type 1/2/3 = 667/15/38）、`HuozhanConstData.txt`（finishLimit=10、finishLimit2=20、superStarReward）与 `ConstantData.txt`（XSCostMoney/RSCostMoney/FTCostMoney=25/50/100、XSCostBGold/RSCostBGold/FTCostBGold=2/5/10），并按 `advertData.txt` 的 GGFL10008/10011/10014.times 封顶广告刷新次数。
+- 订单板状态落在 `PlayerRecord.huozhan`（`server/src/store.ts`）：按服务器本地日期每日 0 点重置换板，含三页签 × 三格订单、每格广告计数、三页签免费/付费刷新次数与当日成交数。
+- 四个 handler（`server/src/index.ts`）：`504` 无包体下发整块订单板；`501` 按 (页签, 槽位) 换单（先扣免费、再扣付费）；`502` 三态（0 广告刷新 / 1 付费刷新 / 2 放弃订单）；`503` 校验材料（type1 精确 tempId + 数量、type3 白名单、type2 装备类近似）→ 扣材料 → 发奖 → 当日成交数 +1 → 清格，热更表回 `S2C_503` 并另推 `S2C_505`（HuoZhanRewardDlg），旧表 503 无响应类型只回纯 ack。
+- 客户端契约（逐条对齐 `client-hot/HuozhanDlg.ts`）：`leftRefreshCount` 恒定 3 条（`renderListItem` 直接下标取 `.it1` 无判空）；`goodOrders[].key` 与 `orderInfos[].type` 只能 1/2/3（客户端只预分配这三个键）；`orderInfos[].infos[i]` 的 `strValue` 必须是表内 id（否则 `getData` 得 undefined 再取 `.classify` 抛错）、`strValue2` 为订单实例 id、`strValue3` 仅 classify==2 的格子给次日 0 点毫秒时间戳；`S2C_503.it2` 为成交后累计数；消耗展示与 `it2>0` 分支同口径（页签 2 扣绑钻，其余扣金币）。
+- 诚实边界：订单板「抽哪条配置」无官方算法，用 `hash32(玩家 id + 日期 + 序列号 + 页签 + 槽位)` 稳定抽取（合成数据，同一页签三格不重复）；广告刷新只能信任客户端 SDK 回调后按 `advertData.times` 封顶；type2 订单只校验「装备类 tempId + 数量」，等级/品质/部位区间未校验。
+- 验证：`tools/check-huozhan.mjs` unit 35/35（表规模、分类/类型分布、消耗口径、状态初始化、载荷形状、成交校验三态、奖励解析）；隔离服 9106 HOT e2e 34/34 连跑两次（504 快照结构、503 材料不符拒绝 + 成交成功 + 505 推送 + 成交后清格与计数、501 换单与非法页签拒绝、502 广告/付费/放弃三态与未知订单拒绝、重登后仍可下发），服务端日志无 error/warn。为让 503 成交路径在隔离服可复用，测试 fixture 预置了订单需求的装备样例（仅 `/workspace/.tmp/r124/world.json`，不进仓库）。
+- 门禁：`node --check` / `--experimental-strip-types --check` 全绿；回归 40/0（默认表 9100）；验收 77/77 ACCEPTANCE_ALL_GREEN（9100 热更表 + 19100 旧表）；`check-proto-compat-full` VERDICT=PROTO_COMPAT_FULL_OK。
+
 ## 第 123 轮：英雄圣痕 ShengHen 族（566 / 567 / 568 / 569，goal_round 18/30）
 
 - 新增 `server/src/shenghen.ts`：读 `ShengHenData.txt`（125 行 lv 1..125 单阶梯，含 costItem/costCurrency/chenshanLv）与 `ConstantData.txt`（heroShengHenOpen = "40,180"、chenyi_chongzhi = "I0020125,1"、chenyi_chongzhi2 = 45），提供 `shengHenRows / shengHenLevelOf / shengHenInfo / shengHenListPayload / shengHenUpCost / shengHenResetRefund / shengHenResetCost / shengHenResetUnlockLv`。
