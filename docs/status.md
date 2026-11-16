@@ -976,6 +976,19 @@ S2C 未下发（198 / 303）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 109 轮：平台活动 ActManager 族（773 / 777 / 824 / 828，goal_round 4/30）
+
+- **背景**：第 108 轮 TeamFbActivityManager 收口后继续消费 HOT 缺口。本轮选 ActManager（平台活动）族：4 个号均为无请求体的只读平台活动状态查询，配置表齐全（WXInviteReward / WXLevelReward / WXClubTask / AlipayActivitiesData1/2），纯只读占位、无存档，可行性 HIGH；宝石头饰、魔盒转化与真机双开仍在 HANDOVER §6 阻塞，不碰。
+- **缺口**：client-hot/ActManager.ts 的 _init 按平台把回包分派到 wxActivitiesData / dxActivitiesData / alipayActivitiesData / apipayPcRewardStatus 并派发 UPDATE 事件；server/src 无对应 handler，GENERIC_RESP 空 payload 会让红点判定 .some()/for...of 在 undefined 上抛 TypeError。HOT msgmap：773 无请求→WXActivitiesResp；777 无请求→Int3Msg；824 无请求→ZFBActivitiesResp；828 无请求→IntMsg。
+- **交付**：新增 server/src/platformactivities.ts（readTable 带缓存，taskOf/tasksOf 由配置行生成 Accepttask，导出 wxActivitiesPayload / dxActivitiesPayload / alipayActivitiesPayload / alipayPcRewardPayload，全部只读占位、repeated 字段恒非空、红点恒灭）；server/src/index.ts 注册 4 个 handler（全 ctx.send）；新增 tools/check-platformactivities.mjs（--unit 13 项 + 9106 隔离服 e2e 12 项）；BASELINE 抬到 544/351；重生成 docs/proto-coverage-hot.md。
+- **验证（全绿）**：node --check（strip-types）OK；unit 13/13；隔离服 PORT=9106 e2e 12/12 ×2（幂等）；coverage COVERAGE_GATE_GREEN deadSends 0；proto-compat blocked_signals=0；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
+- **决定性数字**：handler 577→581、字面量下发 465→469；C2S 540→544（53.6%→54.0%，缺口 467→463）；S2C 347→351（41.0%→41.5%，缺口 499→495）。4 个号 C2S/S2C 均 +4（客户端 ActManager.ts 内既有 C2S 调用也有 S2C_ 消费引用）。
+- **客户端语义定案**：① 773 WXActivitiesResp：joinClubRewardStatus==1 或 clubReward[].status==2 点亮微信群红点，回包统一置 0；inviteCode 非空（给 10001）；clubReward/inviteReward/invitePlayerLevelReward 三条 repeated 恒非空（protobufjs defaults:false，客户端 .some()/getTaskInfo(id) 无空值保护）；② 777 Int3Msg{it1,it2,it3} 抖音平台占位全 0；③ 824 ZFBActivitiesResp：joinClubRewardStatus.it1==1 或 clubReward[].status==2 点亮支付宝红点，systemOpen=1，sheshou/fufang/joinClub 三个状态字段齐（Int2Msg.it1/it2）；④ 828 IntMsg 字段名是 it（非 intValue），it==0 表示有未领奖励点亮 PC 红点，故回 it=1 恒灭。
+- **踩坑与修掉的真 bug**：① Accepttask.list[0].it2 被下游当进度读，占位行必须带 list 非空，否则 getTaskInfo 后读 list[0] 抛错；② 支付宝 clubRewardStatus 是 Int2Msg 结构，不能当 int 置 0，要回 {it1:0,it2:0}；③ 828 若误用 intValue 字段名，protobufjs 解码 it 恒 0 → 假红点；④ repeated 字段（clubReward/inviteReward/list）回空数组时 defaults:false 解码为 undefined，客户端 .some()/for...of 直接抛 TypeError，故每个都回 >=1 占位行。
+- **诚实边界**：4 个族只回只读占位状态（红点恒灭、进度 0、无真实平台登录/邀请数据），没有领取/购买/存档逻辑；inviteCode 是占位串，未接真实微信/支付宝 openid；真机双开验收（HANDOVER §6 阻塞 3）未做。
+- **复现**：`node tools/check-platformactivities.mjs --unit`（13/13）→ 隔离服 PORT=9106 e2e（12/12 ×2）→ `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）→ 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
+
+
 ## 第 108 轮：跨服活动 / 战前红点 TeamFbActivityManager 族（2141 / 2143 / 2145 / 2147，goal_round 3/30）
 
 - **背景**：第 107 轮 ReturnActivity 收口后继续消费 HOT 缺口。本轮选 TeamFbActivityManager（跨服活动/战前红点）族：4 个号由已有 S2C_1216（tbOpenPayload，getActivityOpen 门槛）拉起，全是只读红点查询、无服务端配置依赖、无秒/毫秒换算，可行性 HIGH；宝石头饰、魔盒转化与真机双开仍在 HANDOVER §6 阻塞，不碰。

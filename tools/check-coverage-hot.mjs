@@ -47,7 +47,11 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 2145 IntStrMsgList 只走 sendMsgCallBack 回调，client-hot 里仅 MessageProto.ts 有 S2C_2145
 // 引用（scanner 排除该枚举表），故不计入「已下发」口径，与第 107 轮 1344 同理。
 // c2sHandled 536→540、s2cSent 344→347。
-const BASELINE = { c2sHandled: 540, s2cSent: 347 };
+// 第 109 轮：ActManager 平台活动族 773/777/824/828 四个只读查询 handler。
+// 四号均由 client-hot/ActManager.ts addEvent 消费（S2C_773/777/824/828 都在 ActManager.ts），
+// 故 C2S +4、S2C +4。
+// c2sHandled 540→544、s2cSent 347→351。
+const BASELINE = { c2sHandled: 544, s2cSent: 351 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
