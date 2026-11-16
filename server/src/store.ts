@@ -81,6 +81,12 @@ export interface PlayerRecord {
     hires: Array<{ mapId: string; endAt: number; partners: string[] }>;
     logs: Array<{ mapId: string; name: string; touxiangId: string; touxiangKuangId: string; logTime: string }>;
   };
+  /** 外观 WaiGuan（C2S_521/523/525/526）：items 以 id 为键，using 按 type 记当前穿戴 id */
+  waiGuan?: {
+    seeded?: boolean;
+    items: Record<string, { type: number; status: number; lv: number; time?: number }>;
+    using: Record<string, string>;
+  };
   /** 火战/货栈订单板（C2S_501..504）：按日重置，字段语义见 server/src/huozhan.ts 顶部 */
   huozhan?: {
     day: string;

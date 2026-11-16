@@ -190,7 +190,9 @@ ck('320.dis 与 players 同长', (v320?.dis ?? []).length === (v320?.players ?? 
 ck('320.players[0] 是自己', v320?.players?.[0]?.playerMsg?.id === p1.id);
 ck('320.dis[0] === 1', v320?.dis?.[0] === 1);
 ck('320 每个 ViewPlayer 有 playerMsg', (v320?.players ?? []).every((v) => v.playerMsg && typeof v.playerMsg.lv === 'number'));
-ck('320 头像字段是字符串', (v320?.players ?? []).every((v) => v.playerMsg.touxiangId === ''));
+// 第 129 轮起外观上线：登录会按 wgDefault 种出默认头像（TXID0022），playerMsg.touxiangId 不再是空串，
+// 这里只断言字段类型是字符串（空串或真实头像 id 都合法）。
+ck('320 头像字段是字符串', (v320?.players ?? []).every((v) => typeof v.playerMsg.touxiangId === 'string'));
 ck('320.leaderId 非空', !!v320?.leaderId);
 ck('320.monsterNum 结构在', typeof v320?.monsterNum?.it1 === 'number' && typeof v320?.monsterNum?.it2 === 'number');
 

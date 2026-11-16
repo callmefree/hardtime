@@ -43,6 +43,12 @@ export function playerMsgOf(p: PlayerRecord) {
     mountId: p.mountShowId ?? '',
     mountLevel: p.maJiuLv ?? 0,
     equiplv: 0,
+    // 第 129 轮：外观穿戴 id，别人看我时头像/称号/皮肤/头像框/气泡才对得上
+    touxiangId: p.waiGuan?.using?.['0'] ?? '',
+    chenghaoId: p.waiGuan?.using?.['1'] ?? '',
+    pifuId: p.waiGuan?.using?.['2'] ?? '',
+    touxiangKuangId: p.waiGuan?.using?.['3'] ?? '',
+    chatQiPaoId: p.waiGuan?.using?.['4'] ?? '',
   };
 }
 

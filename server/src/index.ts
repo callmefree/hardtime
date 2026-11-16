@@ -91,6 +91,10 @@ import {
   gmSignupPlayersPayload, gmSkillsPayload, gmWeekMapId,
 } from './guildmine.ts';
 import { gmBattleLogPayload, gmEndPayload } from './guildminehex.ts';
+import {
+  WG_TYPES, wgAllPayloads, wgPayload, wgStateOf, wgUnlockPlan, wgUnlockApply,
+  wgWear, wgUpgradePlan, wgUpgradeApply, wgUnequip,
+} from './waiguan.ts';
 import { acRankPayload, acStatusPayload, acBattleStartPayload, acResultPayload, acQuickChallenge, acLogPayload, acReplayPayload, acClaimReward, acParseRewards } from './arenacross.ts';
 import {
   ybApply, ybInfoPayload, ybListPayload, ybPartnersPayload, ybRankPayload,
@@ -6088,6 +6092,85 @@ const handlers: Record<number, Handler> = {
     ctx.send(972, acReplayPayload(id), 0, uuid);
     ctx.log("ACROSS 972 " + String(ctx.player?.name ?? "?") + " huifang=" + id);
   },
+  // ---- 第 129 轮：外观 WaiGuan 族 521 解锁 / 523 穿戴 / 525 升级 / 526 卸下 + 推送 524 ----
+  // 框架在 server/src/waiguan.ts；客户端逐条契约（S2C_524 与登录扩展都是整桶替换、头像必须常穿、
+  // 面板可见行 = 配置行 与 下发条目 的交集）见该文件头注释。
+  // 三个改状态号在 msgmap 里都没有 resp 类型，成功失败都只回 code，随后按 type 推一份 S2C_524。
+  521: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const type = Number(d?.intValue ?? -1);
+    const id = String(d?.strValue ?? "");
+    if (!p) { ackCode(ctx, 521, -1, uuid); return; }
+    const plan = wgUnlockPlan(p, type, id);
+    if (!plan.ok || (plan.cost && !consumeItems(p, [plan.cost]))) {
+      ackCode(ctx, 521, -1, uuid);
+      ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+      ctx.log("WG 521 " + String(p.name) + " type=" + String(type) + " id=" + id + " reject=" + (plan.ok ? "no-item:" + String(plan.cost?.tempId) : plan.reason));
+      pushWaiGuan(p, type);
+      return;
+    }
+    wgUnlockApply(p, type, id);
+    world.save();
+    ackCode(ctx, 521, 0, uuid);
+    pushWaiGuan(p, type);
+    ctx.log("WG 521 " + String(p.name) + " unlock type=" + String(type) + " id=" + id + " cost=" + (plan.cost ? plan.cost.tempId + "x" + String(plan.cost.count) : "-"));
+  },
+  523: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const type = Number(d?.intValue ?? -1);
+    const id = String(d?.strValue ?? "");
+    if (!p) { ackCode(ctx, 523, -1, uuid); return; }
+    const plan = wgWear(p, type, id);
+    if (!plan.ok) {
+      ackCode(ctx, 523, -1, uuid);
+      ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+      ctx.log("WG 523 " + String(p.name) + " type=" + String(type) + " id=" + id + " reject=" + plan.reason);
+      pushWaiGuan(p, type);
+      return;
+    }
+    world.save();
+    ackCode(ctx, 523, 0, uuid);
+    pushWaiGuan(p, type);
+    ctx.log("WG 523 " + String(p.name) + " wear type=" + String(type) + " id=" + id);
+  },
+  525: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const type = Number(d?.intValue ?? -1);
+    const id = String(d?.strValue ?? "");
+    if (!p) { ackCode(ctx, 525, -1, uuid); return; }
+    const plan = wgUpgradePlan(p, type, id);
+    if (!plan.ok || !plan.cost || !consumeItems(p, [plan.cost])) {
+      ackCode(ctx, 525, -1, uuid);
+      ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+      ctx.log("WG 525 " + String(p.name) + " type=" + String(type) + " id=" + id + " reject=" + (plan.ok ? "no-item:" + String(plan.cost?.tempId) : plan.reason));
+      pushWaiGuan(p, type);
+      return;
+    }
+    wgUpgradeApply(p, type, id);
+    world.save();
+    ackCode(ctx, 525, 0, uuid);
+    pushWaiGuan(p, type);
+    ctx.log("WG 525 " + String(p.name) + " up type=" + String(type) + " id=" + id + " cost=" + plan.cost.tempId + "x" + String(plan.cost.count) + " lv=" + String(wgStateOf(p).items[id]?.lv ?? -1));
+  },
+  // 526 IdMsg{str:id} 卸下：头像拒绝（ChatManager 与 MTClueDialogueDlg 对 getUseingCfgByType(0) 无守卫）。
+  526: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const id = String(d?.str ?? "");
+    if (!p) { ackCode(ctx, 526, -1, uuid); return; }
+    const type = wgStateOf(p).items[id]?.type ?? -1;
+    const plan = wgUnequip(p, id);
+    if (!plan.ok) {
+      ackCode(ctx, 526, -1, uuid);
+      ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+      ctx.log("WG 526 " + String(p.name) + " id=" + id + " reject=" + plan.reason);
+      pushWaiGuan(p, type);
+      return;
+    }
+    world.save();
+    ackCode(ctx, 526, 0, uuid);
+    pushWaiGuan(p, type);
+    ctx.log("WG 526 " + String(p.name) + " unequip type=" + String(type) + " id=" + id);
+  },
   // ---- 第 128 轮：佣兵 Yongbing 族 1001 / 1002 / 1003 / 1004 / 1005 / 1006 / 1007 / 1009 / 1010 ----
   // 框架在 server/src/yongbing.ts；客户端逐条契约见该文件头注释。
   // 1001 无包体 -> SoldierInfo：好友币/招募次数/队伍名（面板顶部、cacheRecruitNum 都吃这一帧）。
@@ -8393,12 +8476,9 @@ function pushExtend(ctx: Ctx) {
     // 空数组会让玩家死亡时抛 TypeError 并中断死亡面板的初始化（按钮点不动）。
     shouChongStatus: [{ ints: [0], str: '' }, { ints: [0], str: '' }],
     // 外观管理器按 type 分桶，缺桶会让 getWaiGuanInfoByType 返回 null 并在
-    // getShowCfgByType 里对 null 取 length 崩掉
-    waiGuans: [
-      { type: 0, waiGuan: [] },
-      { type: 1, waiGuan: [] },
-      { type: 2, waiGuan: [] },
-    ],
+    // getShowCfgByType 里对 null 取 length 崩掉；第 129 轮起六个 type 全下发，
+    // 面板可见行 = 配置行 与 下发条目 的交集，所以这里必须是该 type 的全部条目（未拥有 status=0）。
+    waiGuans: wgAllPayloads(p),
     // updateSkillPreset 直接取 [0].index，缺元素会 undefined.index
     skillTalentSet: [{ index: 0, skillTalent: [] }],
     // 任务三件套：可接 / 进行中 / 已完成
@@ -8698,6 +8778,13 @@ function ctxsOfPlayer(playerId: string): Ctx[] {
   const pid = String(playerId ?? '');
   if (!pid) return [];
   return [...liveCtxs].filter((c) => String(c.player?.id ?? '') === pid);
+}
+
+/** 第 129 轮：外观状态变更后按 type 推 S2C_524 WaiGuans（客户端 waiGuanChange 是整桶替换）。 */
+function pushWaiGuan(p: PlayerRecord, type: number): void {
+  if (!WG_TYPES.includes(type)) return;
+  const body = wgPayload(p, type);
+  for (const c of ctxsOfPlayer(p.id)) c.send(524, body, 0, 0);
 }
 
 /** 没有响应类型的 id（704/705/706/707/709/712/716/1013）：只回 code，不带载荷。

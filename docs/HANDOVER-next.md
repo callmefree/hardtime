@@ -871,6 +871,17 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 129 轮：外观 WaiGuan 族（521 / 523 / 525 / 526 + S2C_524 整桶推送，goal_round 12/30）
+
+- 覆盖进展：C2S 621→625/1007（61.7%→62.1%），S2C 422→423/846（49.9%→50.0%），handler 659→663，下发点 549→550；`tools/check-coverage-hot.mjs` 基线抬到 625/423，`docs/proto-coverage-hot.md` 已重生成。
+- 新增 `server/src/waiguan.ts`（约 330 行）：六张主表列映射（`TouXiangData` 90 行 / `ChengHaoData` 122 / `PiFuData` 81 / `TouXiangKuangData` 6 / `ChatQiPaoData` 5 / `SkillEffectData` 11 行）与四张升级表（`TouXiangUplvData`、`ChengHaoUplvData`、`TouXiangKuangUplvData`、`ChatQiPaoUplvData`，键是 id+"_"+lv，消耗列 `ConsMate`），皮肤走 `PiFuAdvenData` 的 (id, lv) 行、lv 从 0 起、`maxStar` 是上限；导出 `wgRows/wgRow/wgUpgradeCost/wgUpgradeMax/wgStateOf/wgEnsure/wgPayload/wgAllPayloads/wgUnlockPlan/wgUnlockApply/wgWear/wgUpgradePlan/wgUpgradeApply/wgUnequip`。
+- 四个 handler（`server/src/index.ts`）：`521 IntStrMsg{intValue:type, strValue:id}` 解锁（校验未知条目/已拥有/可解锁/职业/种族，扣 `itemid` 列材料）、`523 IntStrMsg` 穿戴（未拥有/职业/种族校验，同 type 内旧件转 Unlocked）、`525 IntStrMsg` 升级（材料取「当前等级」那一行，满级或无升级行拒绝）、`526 IdMsg{str:id}` 卸下（头像拒绝）。三者成功失败都只回 code（msgmap 里 resp 均为 null），随后按 type 推一份 `S2C_524`。
+- 客户端契约（逐条对齐 `client-hot/WaiGuanManager.ts`／`SkinView.ts`／`TouXiangView.ts`／`ChatManager.ts`／`MTClueDialogueDlg.ts`）：`initWaiGuans` 是整表替换、`waiGuanChange` 只替换已存在的桶，所以登录 `S2C_4.waiGuans` 必须是 0..5 六个桶；`getShowCfgByType` 是「配置行 与 下发条目 的交集」，面板可见行由下发条目决定，故按 type 全量下发（未拥有发 status=0）；`getUseingCfgByType(0)` 在 `ChatManager` 与 `MTClueDialogueDlg` 两处未判空，因此头像必须常穿、`526` 拒绝卸头像；皮肤客户端的 `getSkinIsUp` 与头像的 `isMaxLv` 都用「下一行是否存在」判满级，服务端升级消耗与它同源。
+- 登录同步：`enterRole` 的 `S2C_4.waiGuans` 由原来手写的 3 个空桶改为 `wgAllPayloads(p)`；`playerview.playerMsgOf` 补齐 `touxiangId/chenghaoId/pifuId/touxiangKuangId/chatQiPaoId`，别人看我的头像/称号/皮肤/头像框/气泡与本人穿戴一致。
+- 诚实边界：外观的 `mainAttr/mainAttrPars`（头像/皮肤属性加成）只被客户端用于面板文案，本轮没有接进战斗属性管道；`522`（IntStrMsg）在 `client-hot` 只有 `MessageProto` 枚举、`cov.json` 的 c2sGap 里没有它，属不可达号，不做（写了会进 DEAD_HANDLERS）；`SkillEffectData`（type=5）没有任何拥有通道（wgDefault 列为 -1、无升级表），本轮只做只读展示。
+- 验证：`tools/check-waiguan.mjs` unit 34/34（六表规模、默认拥有与初始穿戴、整桶下发与唯一 Using、解锁/穿戴/升级/卸下的正负路径、皮肤与头像升级表口径、头像不可卸、头像框可卸可重穿）；隔离服 9106 HOT e2e 24/24 连跑两次（S2C_4 六桶与行数、521 解锁后 524 转 Unlocked、523 穿戴后唯一 Using、525 升级后 lv=2、526 卸头像与未穿戴被拒、重复解锁与未知条目被拒、头像框卸下重穿、I0070001 实扣 2 个且外观落档），服务端日志只有 WG 轨迹，PROTO_DROP_AUDIT=1 无丢字段。
+- 回归侧顺带修正：`tools/check-copy-scene.mjs:193` 原断言 `playerMsg.touxiangId === ''`，本轮登录开始按 wgDefault 种出默认头像（TXID0022）后失效，改为断言该字段是字符串（空串或真实头像 id 都合法）；验收 reseed 补入 `tools/check-fuwen.mjs` 需要的符文抽奖卷与本体（`I0120014` 200、`IFW010101011/012/014` 各 200、`IFW010101015` 3000），避免多轮验收后 fixture 耗尽造成假红。
+- 门禁：`node --check` / `--experimental-strip-types --check` 全绿；回归 40/0（默认表 9100）；验收 77/77 ACCEPTANCE_ALL_GREEN（9100 热更表 + 19100 旧表）；`check-proto-compat-full` VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0。
 ## 第 128 轮：佣兵 Yongbing 族（1001 / 1002 / 1003 / 1004 / 1005 / 1006 / 1007 / 1009 / 1010，goal_round 11/30）
 
 - 覆盖进展：C2S 612→621/1007（60.8%→61.7%），S2C 414→422/846（48.9%→49.9%），handler 650→659，下发点 540→549；`tools/check-coverage-hot.mjs` 基线抬到 621/422，`docs/proto-coverage-hot.md` 已重生成。
