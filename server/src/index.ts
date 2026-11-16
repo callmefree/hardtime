@@ -166,6 +166,10 @@ import {
   bfRankPayload, bfReady, bfSetTeam, bfSettleOne, bfSign, bfSignedIds, bfStatePayload,
   bfTaskPayload, bfTeamPayload,
 } from './battlefront.ts';
+import {
+  bfBattleDataPayload, bfEnterScene, bfKillPayload, bfPosEntry, bfPosPayload,
+  bfSceneActorOf, bfSceneKeyOf, bfSceneMove, bfSceneSa, bfStrongholdPayload,
+} from './bfscene.ts';
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
 // 部分响应体是「嵌套单体」而不是数组/标量（如 377 联系人、696 幻化），
@@ -2305,21 +2309,45 @@ const handlers: Record<number, Handler> = {
     const mode = Number(d?.intValue ?? 1);
     let x = ctx.px;
     let y = ctx.py;
+    let fromScene = false;
     if (mode === 1 && targetId) {
-      const hit = guildPeers(liveCtxs, p?.guild?.id ?? '', [ctx]).find((c) => String(c.player?.id ?? '') === targetId);
-      if (hit) { x = hit.px; y = hit.py; }
+      // 第 103 轮：先认「有活连接的同一目标」（魔塔 / 公会队友，坐标以连接上的实时位置为准），
+      // 没有活连接（例如战场里的合成佣兵）才落到前线战场场景坐标。
+      // 反过来写会让魔塔队友被战场里的同名残留 actor 抢走坐标（第 103 轮验收 mota 就是这样红的）。
+      const live = guildPeers(liveCtxs, p?.guild?.id ?? '', [ctx]).find((c) => String(c.player?.id ?? '') === targetId);
+      if (live) {
+        // 用存档坐标（mapX/mapY）而不是连接上的 px/py：战场里 1163 只更新 mapX/mapY 与场景 actor，
+        // 连接上的 px/py 会停留在登录时的位置（第 103 轮全量验收 bfscene 的「1427 坐标与 1159 一致」就是这样红的）。
+        const lp = (live.player ?? {}) as { mapX?: number; mapY?: number };
+        x = Number.isFinite(lp.mapX) ? Number(lp.mapX) : live.px;
+        y = Number.isFinite(lp.mapY) ? Number(lp.mapY) : live.py;
+      } else {
+        const sceneHit = p ? bfSceneActorOf(p, targetId) : null;
+        if (sceneHit) {
+          x = sceneHit.x;
+          y = sceneHit.y;
+          fromScene = true;
+        }
+      }
     }
     ctx.send(1427, motaTargetPayload(x, y, targetId), 0, uuid);
-    ctx.log('MOTA TARGET ' + (p?.name ?? '-') + ' mode=' + mode + ' target=' + (targetId || '-') + ' -> ' + x + ',' + y);
+    ctx.log('MOTA TARGET ' + (p?.name ?? '-') + ' mode=' + mode + ' target=' + (targetId || '-') + ' -> ' + x + ',' + y + (fromScene ? ' bf' : ''));
   },
   // 1164 击杀榜（无 req → PVPKillRankList）：PVPKillMostView 显示同场击杀数
   1164: (_d, ctx, uuid) => {
     const p = ctx.player;
     const st = p ? motaStateOf(p) : null;
-    if (!p || !st) return ctx.send(1164, { rankInfo: [] }, 0, uuid);
-    const peers = motaPeerList(ctx);
-    ctx.send(1164, motaKillRankPayload(st, peers), 0, uuid);
-    ctx.log('MOTA KILL RANK ' + p.name + ' rows=' + peers.length);
+    if (!p) return ctx.send(1164, { rankInfo: [] }, 0, uuid);
+    if (st) {
+      const peers = motaPeerList(ctx);
+      ctx.send(1164, motaKillRankPayload(st, peers), 0, uuid);
+      ctx.log('MOTA KILL RANK ' + p.name + ' rows=' + peers.length);
+      return;
+    }
+    // 第 103 轮：不在魔塔房间里时同一个号被前线战场复用（BattlefrontView.showKillPlayerInfo）
+    const sc = bfEnterScene(p);
+    ctx.send(1164, bfKillPayload(sc), 0, uuid);
+    ctx.log('BFSCENE 1164 ' + p.name + ' actors=' + sc.actors.size);
   },
   // ==== 第 84 轮：公会长队（1622–1638）与公会终极 Boss（1802–1818，编号 +800 同构）====
   // 语义与客户端硬约束见 server/src/guildlong.ts 顶部；房态变化统一由 glXxxReq 里的
@@ -4689,6 +4717,8 @@ const handlers: Record<number, Handler> = {
       const s = bfSettleOne(c.player, win);
       if (win) top = ids[i];
       c.push(1152, bfLogPayload(c.player), 0, 0);
+      // 第 103 轮：结算同时下发战场内结算单 S2C_1157（BattlefieldSA），客户端弹 BattlefrontRiZhiInfoDlg
+      c.push(1157, bfSceneSa(c.player, win), 0, 0);
       c.push(1162, bfHonorPayload(s.honor), 0, 0);
       c.push(1160, bfKillFlagPayload(top, 1), 0, 0);
       c.push(1145, bfStatePayload(), 0, 0);
@@ -4742,11 +4772,15 @@ const handlers: Record<number, Handler> = {
     ctx.push(1161, null, 0, uuid);
     ctx.push(1146, bfInfoPayload(p), 0, 0);
     if (r.started) {
-      for (const id of bfSignedIds()) {
-        for (const c of ctxsOfPlayer(id)) {
-          if (!c.player) continue;
-          c.push(1150, bfMatchPayload(c.player), 0, 0);
-        }
+      // 每个报名者的每个活连接各推一份匹配成功；按 connId 去重，且把请求本体 ctx 放进目标集合 ——
+      // 验收在同一 world 上反复跑时会留下同一玩家的多条连接，重复推会让客户端连弹两次匹配框。
+      const sent = new Set<number>();
+      const targets: Ctx[] = [ctx];
+      for (const id of bfSignedIds()) targets.push(...ctxsOfPlayer(id));
+      for (const c of targets) {
+        if (!c.player || sent.has(c.connId)) continue;
+        sent.add(c.connId);
+        c.push(1150, bfMatchPayload(c.player), 0, 0);
       }
     }
     ctx.log("BATTLEFRONT 1161 " + p.name + " signed started=" + (r.started ? 1 : 0));
@@ -4784,6 +4818,63 @@ const handlers: Record<number, Handler> = {
       return;
     }
     ctx.send(1193, { playerInfo: [], id: targetId, longValue: [] }, 0, uuid);
+  },
+  // ==== 第 103 轮：前线战场「场景内」（fmxzc10001 的 AOI 视野 / 强据点 / 击杀播报 / 结算 SA）====
+  // 场景语义与客户端硬约束见 server/src/bfscene.ts 顶部；同场景的其它连接在每一次进场 / 移动时都会收到
+  // uuid=0 的推送，这就是真实的跨连接 AOI：两个客户端在 fmxzc10001 里互见并互收移动广播。
+  // 1155 战场数据（无 req → BattlefieldData）：BattlefrontRiZhiInfoDlg 的「战场数据」tab
+  1155: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) {
+      ctx.send(1155, { battlefieldInfoList: [] }, 0, uuid);
+      return;
+    }
+    const sc = bfEnterScene(p);
+    ctx.send(1155, bfBattleDataPayload(sc, p), 0, uuid);
+    ctx.log("BFSCENE 1155 " + p.name + " map=" + sc.mapId);
+  },
+  // 1156 强据点 + 双方资源（无 req → BattlefieldStrongholdInfo，leftime 是剩余秒数字符串）
+  1156: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) {
+      ctx.send(1156, { redFarm: 0, blueFarm: 0, logging: 0, smithy: 0, mine: 0, score: { it1: 0, it2: 0 }, leftime: "0" }, 0, uuid);
+      return;
+    }
+    const sc = bfEnterScene(p);
+    ctx.send(1156, bfStrongholdPayload(sc), 0, uuid);
+    ctx.log("BFSCENE 1156 " + p.name + " holds=" + sc.holds.join(",") + " score=" + sc.scoreRed + "/" + sc.scoreBlue);
+  },
+  // 1159 场景位置（无 req → BattlefieldPosInfo）：进场注册 + 回全场位置 + 向同场景其它连接广播自己进场
+  1159: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) {
+      ctx.send(1159, { battlefieldPosInfoList: [] }, 0, uuid);
+      return;
+    }
+    const sc = bfEnterScene(p);
+    ctx.send(1159, bfPosPayload(sc, p), 0, uuid);
+    const self = sc.actors.get(p.id);
+    if (self) {
+      for (const c of bfScenePeers(sc.mapId, ctx)) c.push(1159, { battlefieldPosInfoList: [bfPosEntry(sc, self)] }, 0, 0);
+    }
+    ctx.log("BFSCENE 1159 " + p.name + " map=" + sc.mapId + " actors=" + sc.actors.size);
+  },
+  // 1163 移动（MoveReq → MoveReq）：记录坐标并广播给同场景其它连接（客户端对 id==selfId 的推送直接 return）
+  1163: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const body = d && typeof d === "object" ? (d as Record<string, unknown>) : null;
+    if (!p) {
+      ctx.send(1163, { id: "", mapId: "", points: [] }, 0, uuid);
+      return;
+    }
+    const r = bfSceneMove(p, body);
+    // 第 103 轮：bfSceneMove 写的是存档坐标（mapX/mapY），连接坐标要同步，不然 1426 与 1427 会不一致。
+    ctx.px = Number(p.mapX ?? ctx.px);
+    ctx.py = Number(p.mapY ?? ctx.py);
+    ctx.send(1163, r.body, 0, uuid);
+    const sceneMapId = String(r.body.mapId ?? bfSceneKeyOf(p));
+    for (const c of bfScenePeers(sceneMapId, ctx)) c.push(1163, r.body, 0, 0);
+    ctx.log("BFSCENE 1163 " + p.name + " pts=" + ((r.body.points as unknown[]) ?? []).length);
   },
   // ---- 收尾：最后几条「客户端会发」的消息 ----
   // 401 稀有 Boss 面板 BossPanelResp{list:Int3StrMsg{intValue=状态(0 存活),intValue2=刷新秒,intValue3=次数,strValue=点位 id}}
@@ -6312,16 +6403,17 @@ const handlers: Record<number, Handler> = {
   },
 
   // C2S_13/14 MoveReq：客户端权威移动，这里只记录坐标给怪物 AI 用
+  // 第 103 轮：同时写存档坐标（mapX/mapY），否则 1426（连接坐标）与 1427（目标坐标）会漂成两套值。
   13: (d, ctx) => {
     const pts = (d?.points ?? []) as any[];
     const last = pts[pts.length - 1];
-    if (last && typeof last.x === 'number') { ctx.px = last.x; ctx.py = last.y; }
+    if (last && typeof last.x === 'number') { ctx.px = last.x; ctx.py = last.y; if (ctx.player) { ctx.player.mapX = last.x; ctx.player.mapY = last.y; } }
     mpMove(ctx);
   },
   14: (d, ctx) => {
     const pts = (d?.points ?? []) as any[];
     const last = pts[pts.length - 1];
-    if (last && typeof last.x === 'number') { ctx.px = last.x; ctx.py = last.y; }
+    if (last && typeof last.x === 'number') { ctx.px = last.x; ctx.py = last.y; if (ctx.player) { ctx.player.mapX = last.x; ctx.player.mapY = last.y; } }
     mpMove(ctx);
   },
 
@@ -7113,6 +7205,10 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
       return ctx.send(3, null, -4, uuid);
     }
     ctx.player = p;
+    // 第 103 轮：连接坐标从存档坐标起算，保证 1426（我的位置）与 1427（目标坐标）同源；
+    // 客户端正常流程登录后立刻发 209 进图，此后以 201 下发的坐标为准。
+    if (Number.isFinite(p.mapX) && Number(p.mapX) > 0) ctx.px = Number(p.mapX);
+    if (Number.isFinite(p.mapY) && Number(p.mapY) > 0) ctx.py = Number(p.mapY);
     ctx.bagsAnswered.clear();
     ctx.log(`enter role ${p.id} ${p.name}`);
     // 签到：每天第一次登录 +1 天（同一天重连不重复计）
@@ -7524,6 +7620,20 @@ function replyNianShou(ctx: Ctx, msgId: number, uuid: number): void {
   const mapId = String(ctx.player?.mapId ?? '');
   ctx.send(msgId, nianShouBody(mapId), 0, uuid);
   ctx.log("NIANSHOU " + msgId + " map=" + mapId);
+}
+
+/** 同一个战场场景里的其它连接（AOI 广播用；不含触发者自己）。 */
+function bfScenePeers(mapId: string, except?: Ctx): Ctx[] {
+  const key = String(mapId ?? "");
+  const out: Ctx[] = [];
+  for (const c of liveCtxs) {
+    if (c === except) continue;
+    const p = c.player;
+    if (!p) continue;
+    if (bfSceneKeyOf(p) !== key) continue;
+    out.push(c);
+  }
+  return out;
 }
 
 function ctxsOfPlayer(playerId: string): Ctx[] {

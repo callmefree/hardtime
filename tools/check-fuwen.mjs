@@ -252,7 +252,20 @@ function client(tag) {
     if (b.length >= 14 && (msgmap.resp[String(id)] || msgmap.req[String(id)])) { try { d = dec(id, b.subarray(14)); } catch (err) { d = null; } }
     got.push({ id, uuid, code, d });
   });
-  const send = async (id, o) => { ws.send(frame(id, seq++, enc(id, o))); await sleep(300); };
+  // 自适应等待：固定 300ms 在机器负载高时不够（第 103 轮验收 fuwen 的 982 单抽回包晚了 519ms → 假红），
+  // 改成「等到本号的响应帧到达为止」，无响应类型的号只退避 400ms。
+  const send = async (id, o) => {
+    const want = !!msgmap.resp[String(id)];
+    const before = got.filter((x) => x.id === id && x.uuid !== 0).length;
+    ws.send(frame(id, seq++, enc(id, o)));
+    if (!want) { await sleep(400); return; }
+    const t0 = Date.now();
+    await sleep(60);
+    while (Date.now() - t0 < 2500) {
+      if (got.filter((x) => x.id === id && x.uuid !== 0).length > before) return;
+      await sleep(40);
+    }
+  };
   const clear = () => { got.length = 0; };
   const hits = (mid) => got.filter((x) => x.id === mid);
   const resps = (mid) => hits(mid).filter((x) => x.d !== null);

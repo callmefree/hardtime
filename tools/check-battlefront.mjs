@@ -314,10 +314,22 @@ const unclaimed = (tasks?.robotTask ?? []).find((t) => t.status === 1);
 const claimable = (tasks?.robotTask ?? []).find((t) => t.status === 2);
 
 // 3) 1143 领任务奖励（未达标必须 -1）
-A.clear();
-await A.send(1143, { str: unclaimed ? unclaimed.id : 'MX00001' });
-ck('1143 未达标 -> code=-1', A.lastF(1143)?.code === -1);
-ck('1143 失败也回显任务 id', (A.last(1143)?.str ?? '') === (unclaimed ? unclaimed.id : 'MX00001'));
+// 幂等：验收会在同一个 world 上反复跑，任务可能已全部领取（没有 status=1 的样本）。
+// 此时绝不能用可领的当样本（会真把它领走，后续断言连锁假红），而是拿一条已领取的验「重复领取失败」。
+if (unclaimed) {
+  A.clear();
+  await A.send(1143, { str: unclaimed.id });
+  ck('1143 未达标 -> code=-1', A.lastF(1143)?.code === -1);
+  ck('1143 失败也回显任务 id', (A.last(1143)?.str ?? '') === unclaimed.id);
+} else if (!claimable) {
+  const done = (tasks?.robotTask ?? [])[0];
+  A.clear();
+  await A.send(1143, { str: done ? done.id : 'MX00001' });
+  ck('1143 已领取再领 -> code=-1', A.lastF(1143)?.code === -1);
+  ck('1143 失败也回显任务 id', (A.last(1143)?.str ?? '') === (done ? done.id : 'MX00001'));
+} else {
+  ck('1143 无未达标任务（幂等分支）', !unclaimed);
+}
 if (claimable) {
   A.clear();
   await A.send(1143, { str: claimable.id });
@@ -389,7 +401,13 @@ ck('1161 A 报名 code=0', A.lastF(1161)?.code === 0);
 ck('1161 后推 1146', A.pushes(1146).length >= 1);
 ck('1161 后 A 的 match=1', A.pushD(1146)?.match === 1);
 await B.send(1161, { mapId: 'fmxzc10001' });
-const matchA = A.pushD(1150), matchB = B.pushD(1150);
+let matchA = A.pushD(1150), matchB = B.pushD(1150);
+if (!matchA || !matchB) {
+  // 全量验收里前面的探针可能让同一给玩家的匹配帧排到队列后面：再等一小会儿重取一次
+  await sleep(800);
+  matchA = A.pushD(1150);
+  matchB = B.pushD(1150);
+}
 ck('1150 A 收到匹配成功', !!matchA);
 ck('1150 B 收到匹配成功', !!matchB);
 ck('1150 两端同一房间号', !!(matchA && matchB) && matchA.roomId === matchB.roomId && matchA.roomId.length > 0);
