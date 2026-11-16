@@ -49,6 +49,7 @@ run guild_mine        node tools/check-guildmine.mjs
 run fuwen             node tools/check-fuwen.mjs
 run kaorou            node tools/check-kaorou.mjs
 run rank              node tools/check-rank.mjs
+run worldboss         node tools/check-worldboss.mjs
 run auction_sync      node tools/check-auction-sync.mjs
 run bank              node tools/check-bank.mjs
 run chat_integrated   node tools/check-chat-integrated.mjs
@@ -85,6 +86,7 @@ run guild_mine_unit   node tools/check-guildmine.mjs --unit
 run fuwen_unit        node tools/check-fuwen.mjs --unit
 run kaorou_unit       node tools/check-kaorou.mjs --unit
 run rank_unit         node tools/check-rank.mjs --unit
+run worldboss_unit    node tools/check-worldboss.mjs --unit
 
 # 2) 双表对比（HOT + OLD 都要在）
 export HOT_PORT OLD_PORT

@@ -678,3 +678,34 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
   TALENT_STRICT=1 bash tools/regress.sh
   bash tools/acceptance.sh
   ```
+
+## 第 99 轮：世界 Boss 双族 15 号落地（试炼 1831–1844 / TBC 1782–1794，goal_round 31/50）
+
+- **背景**：第 98 轮把排行榜两族做完后，C2S 缺口 550、S2C 缺口 548。本轮继续在缺口里挑「配置齐、语义闭合、且能带出跨连接共享态」的一块，
+  最终选世界 Boss 双族：试炼 WorldBoss（1831/1832/1833/1834/1835/1836/1837/1838/1842/1844）+ TBC 世界 Boss（1782/1784/1787/1793/1794）共 15 号。
+  两族在客户端分属 `WorldBoss*` 与 `TBCWorldBoss*` 两簇，但共用「首领 → 难度 → 伤害 → 排行 → 奖励」同一条数据链，一次做透最省。
+- **缺口**：此前 Hex 矿战 1993–2026（六边形实时 RTS，格子坐标只在客户端 prefab 里，`HexCellData` 无坐标列）与神器 2071–2088（`ShenQi*` 配置表完全缺失）
+  已勘察并判定「当前不可实现」，本轮绕开，改取配置完整的 `worldBossData` / `worldBossConstData` / `worldBossDamageAward` / `shiJieBoss*` 四张表。
+- **交付**：新建 `server/src/worldboss.ts`（796 行）：试炼侧阶段窗口 `wbWindowOf`（一周一换、`weeks%5` 选行）、难度 `wbStageOf`（clear+1，10 关全清 → 999 无尽）、
+  确定性伤害 `rollHurt`、10 个载荷构造器（1834/1835/1837/1838/1831/1832/1833/1844/1842/1836）；TBC 侧 `sjPhase`（0/1 未开、2 开启、3 结束）、
+  进程内**跨连接共享血量** `sjState()`、5 个载荷（1782/1784/1787/1793/1794）。
+  `server/src/index.ts` 接 15 个 handler（段注释「世界 Boss 双族…第 99 轮」），`server/src/store.ts` 增 `PlayerRecord.worldBoss` 存档（按日重置的次数/伤害 + 跨日保留的通关进度）。
+  新增 `tools/check-worldboss.mjs`（`--unit` 127 断言 + e2e 56 断言，含双连接验证「A 参加 1787 → B 的 1782 看到 HP 下降、1784 看到 A 上榜」）。
+  新增 `docs/worldboss-hot.md`（15 号消息表 + 三条载荷不变量 + `SJBOSS_FORCE_OPEN` 测试钩子 + 诚实边界）。
+  门禁：`tools/check-coverage-hot.mjs` BASELINE 457/288 → **469/298**，`BODYLESS_KNOWN` 增 1836（无 resp 类型，只回空 ack）；`tools/acceptance.sh` 63 → **65 项**。
+- **验证（全绿）**：`node tools/check-worldboss.mjs --unit` → **127/127**；隔离服 9106（`PORT=9106 PROTO_DIR=hot PROTO_DROP_AUDIT=1 SJBOSS_FORCE_OPEN=1`）e2e **56/56，连跑三遍幂等**；
+  默认表 9100（`PORT=9100 WORLD_FILE=server/data/world.json`）`TALENT_STRICT=1 bash tools/regress.sh` → **40 passed, 0 failed**（日志 /workspace/.tmp/r31/regress.log，docs/p2-regress.md 已重生成）；9100 HOT（`PROTO_DIR=hot PROTO_DROP_AUDIT=1 SJBOSS_FORCE_OPEN=1`）+ 19100 OLD 下 `LOG_DIR=/workspace/.tmp/r31/logs bash tools/acceptance.sh` → **pass=65 fail=0 / ACCEPTANCE_ALL_GREEN**（worldboss 9s、worldboss_unit 0s）；`node tools/check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK blocked_signals=0`。
+- **决定性数字**：C2S 457 → **469**（46.6%），缺口 550 → **538**；S2C 288 → **298**（35.2%），缺口 558 → **548**；handler 482 → **496**；下发号 380 → **392**；`DEAD_SENDS=0`。
+- **客户端语义定案**：①1834 的 `strValue` 必须是**完整怪 id**（`SL_BS<N>0000<stage>`），客户端用 `worldBossData.bossId[0].indexOf(strValue)` 反查行，给行 id 会一行都匹配不上；
+  ②1835 的 `bossId` 必须能在 `MonsterData` 查到（客户端拼 `monster/<resId>` spine），`nandu` 决定队伍人数（`worldBossRoleNum`：1→1、5→4、10→5、999→5）；
+  ③`awardStatus` 只有 0/2 两态（`it2` 是档位序号从 1 递增，`it1:2`=已领），伤害达标即发奖，没有中间态；④1833 与 1844 是**纯推送**（客户端只监听，请求 1833 也回推）；
+  ⑤1832 的 `timestamp` 是毫秒字符串；⑥1782 的 `intValue` 是 HP 百分比、`intValue4` 是状态（2 才有倒计时）、`intValue3` 是今日剩余次数；⑦1787 回包就是 `MzTeam` 房间载荷，客户端拿它直接开 `FubenRoomDlg`。
+- **踩坑与修掉的真 bug**：①`ArenaRankPlayer.ascriptionSerId` 在 HOT proto 是 **string**，我写成 `0` → 整帧 `!! encode S2C_1784 failed: verify ArenaRankInfo: arenaRankPlayer.ascriptionSerId: string expected`，
+  客户端一条 1784 都收不到（服务端日志里 handler 明明跑过了）→ 改 `'s1'`；②`shiJieBossAward.rewardRange` 是 `array;` 约定（`1;1` / `2;5` / `6;10`），用通用的 `pairs()` 解析会得 `[['1',0],['1',0]]`，
+  新增专用 `rangeCol()` 解析成名次区间；③探针的绝对断言被「同一份 world 连跑」污染：`1835 buyNum`/`challengeNum`/`rank` 都是相对量（第一次跑买 1 次、第二次基线就是 1），改成先取基线再断言增量；
+  ④单测三处口径错：日重置用例把 `clear[1]=2` 留在同一玩家上污染后续难度断言、`awardStatus` 必须在**通关前**取（通关后 stage+1 换成另一个怪的奖励行）、战报条数应等于成功挑战次数 4 而非 5；
+  ⑤1836 没有 resp 类型，请求只回空 ack → 必须加进 `BODYLESS_KNOWN`，否则 coverage gate 的 `BODYLESS_HANDLERS` 直接判红；⑥调试脚本放在 `/workspace/.tmp/` 下会报 `ERR_MODULE_NOT_FOUND: Cannot find package 'ws'`，必须放在仓库内（`tools/`）才能解析 `node_modules`。
+- **诚实边界**：试炼 1836 只做数值结算，**不创建真实战斗场景**；TBC 1787 返回的只是房间载荷，真实世界 Boss 战斗（`fns005` / `Hd_tbc00002`）仍是后续轮；
+  排行榜的对手行是「真实玩家 + 合成数据」混合，没有独立机器人池；宝箱/名次奖励只走 `grantSignItems` 直接进背包，无邮件与流水；`worldBossRankAward` 的名次奖励未接（客户端这两族走伤害档位发奖）。
+- **复现**：`node tools/check-worldboss.mjs --unit`；`PORT=9106 PROTO_DIR=hot PROTO_DROP_AUDIT=1 SJBOSS_FORCE_OPEN=1 WORLD_FILE=/workspace/.tmp/r31/world.json node tools/check-worldboss.mjs`；
+  `node tools/check-coverage-hot.mjs`；`TALENT_STRICT=1 bash tools/regress.sh`；`bash tools/acceptance.sh`。

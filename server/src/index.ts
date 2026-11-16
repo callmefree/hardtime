@@ -145,6 +145,11 @@ import {
   mbActivate, mbAttrsPayload, mbCuiShengItem, mbCuiShengPayload, mbFangAnPayload, mbRename, mbSchemePayload,
   mbSetSlot, mbSetUse, mbSlotOf, mbUpgrade,
 } from './magicbox.ts';
+import {
+  sjGiftBuy, sjGiftPayload, sjInfoPayload, sjJoin, sjRankPayload,
+  wbBuyApply, wbBuyCost, wbChallenge, wbInfoPayload, wbListPayload, wbLogPayload,
+  wbOpenRow, wbRankPayload, wbRedPayload, wbTeamPayload, wbTicketId,
+} from './worldboss.ts';
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
 // 部分响应体是「嵌套单体」而不是数组/标量（如 377 联系人、696 幻化），
@@ -4061,6 +4066,171 @@ const handlers: Record<number, Handler> = {
     }
     ackCode(ctx, 2128, r.ok ? 0 : -1, uuid);
     ctx.log("RANK 2128 gift " + p.name + " " + rankId + " ok=" + (r.ok ? 1 : 0));
+  },
+
+  // ---- 世界 Boss 双族（试炼 WorldBoss 1831–1844 / TBC 世界 Boss 1782–1794）第 99 轮 ----
+  // 1834 -> TrialFieldListInfo{bosslist}：试炼首领列表（strValue=行首怪 id、strValue3=倒计时秒、intValue=是否开放）
+  1834: (_d, ctx, uuid) => {
+    ctx.send(1834, wbListPayload(), 0, uuid);
+    ctx.log("WORLDBOSS 1834 list");
+  },
+  // 1835 IdMsg{str:首领 key 或怪 id} -> TrialFieldInfo（难度/排行/伤害/奖励状态）
+  1835: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const key = String(d?.str ?? '').trim();
+    if (!p) {
+      ctx.send(1835, { bossId: "SL_BS1000001", isOpen: 0, time: "0", rank: 0, range: "100%", maxHurt: 0, maxHurtRange: "0.0000", awardStatus: [], nandu: 1, challengeNum: 0, buyNum: 0, listValue: [] }, 0, uuid);
+      return;
+    }
+    const body = wbInfoPayload(p, key, world.allPlayers());
+    ctx.send(1835, body, 0, uuid);
+    ctx.log("WORLDBOSS 1835 " + p.name + " boss=" + body.bossId + " nandu=" + body.nandu + " rank=" + body.rank + " hurt=" + body.maxHurt);
+  },
+  // 1836 -> 无 resp：挑战本周开放的首领（空 ack；成功后补推 1844 战果与 1833 红点）
+  1836: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1836, -1, uuid);
+    const row = wbOpenRow();
+    const r = wbChallenge(p, row.id, countItem(p, wbTicketId()));
+    if (!r.ok) {
+      ackCode(ctx, 1836, -1, uuid);
+      ctx.log("WORLDBOSS 1836 fail " + p.name + " " + r.reason);
+      return;
+    }
+    if (r.useTicket) consumeItems(p, [{ tempId: wbTicketId(), count: 1 }]);
+    if (r.awards.length) grantSignItems(ctx, p, { items: r.awards });
+    ackCode(ctx, 1836, 0, uuid);
+    ctx.push(1844, { intValue: r.hurt, strValue: String(r.hurt) });
+    ctx.push(1833, wbRedPayload(p));
+    world.save();
+    ctx.log("WORLDBOSS 1836 " + p.name + " boss=" + r.monsterId + " stage=" + r.stage + " hurt=" + r.hurt + " clear=" + (r.cleared ? 1 : 0) + " award=" + r.awards.length);
+  },
+  // 1837 IdMsg{str:怪 id} -> Partners：助战队伍（人数取 worldBossRoleNum[难度]）
+  1837: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(1837, { players: [] }, 0, uuid);
+    ctx.send(1837, wbTeamPayload(p, String(d?.str ?? ''), false), 0, uuid);
+  },
+  // 1838 -> Partners：助战候选列表（客户端 code=0 后刷新助战面板）
+  1838: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(1838, { players: [] }, 0, uuid);
+    ctx.send(1838, wbTeamPayload(p, "", true), 0, uuid);
+    ctx.log("WORLDBOSS 1838 partner " + p.name);
+  },
+  // 1832 -> TrialFieldChallengeLog：我的挑战日志
+  1832: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(1832, { singleLog: [] }, 0, uuid);
+    const body = wbLogPayload(p);
+    ctx.send(1832, body, 0, uuid);
+    ctx.log("WORLDBOSS 1832 log " + p.name + " n=" + body.singleLog.length);
+  },
+  // 1833 -> Int3Msg 红点三元组（客户端只负责刷新，服务端推 S2C_1833）
+  1833: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.push(1833, { it1: 1, it2: 0, it3: 0 });
+    ctx.push(1833, wbRedPayload(p));
+    ctx.log("WORLDBOSS 1833 red " + p.name);
+  },
+  // 1831 IdMsg{str:怪 id} -> DreamRankResp：试炼单日伤害榜
+  1831: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) {
+      ctx.send(1831, { rankType: 1, myRank: 0, DreamRankPlayer: [], bossId: "", sllyRank: "0", sllyNanDu: "1", sllyHurt: "0" }, 0, uuid);
+      return;
+    }
+    const body = wbRankPayload(p, world.allPlayers(), String(d?.str ?? ''));
+    ctx.send(1831, body, 0, uuid);
+    ctx.log("WORLDBOSS 1831 rank " + p.name + " my=" + body.myRank + " n=" + body.DreamRankPlayer.length);
+  },
+  // 1842 IntMsg{it:步数} -> 无 resp：买挑战次数（扣 costItem）
+  1842: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1842, -1, uuid);
+    const step = Math.max(1, Math.floor(Number(d?.it ?? 1) || 1));
+    const q = wbBuyCost(p, step);
+    if (!q.ok) {
+      ackCode(ctx, 1842, -1, uuid);
+      ctx.log("WORLDBOSS 1842 fail " + p.name + " " + q.reason);
+      return;
+    }
+    const virtual = q.item === "10004" || q.item === "10003";
+    if (virtual) {
+      if (p.gold < q.cost) {
+        ackCode(ctx, 1842, -1, uuid);
+        ctx.log("WORLDBOSS 1842 poor " + p.name + " need=" + q.cost + " gold=" + p.gold);
+        return;
+      }
+      p.gold -= q.cost;
+    } else if (!consumeItems(p, [{ tempId: q.item, count: q.cost }])) {
+      ackCode(ctx, 1842, -1, uuid);
+      ctx.log("WORLDBOSS 1842 noitem " + p.name + " need=" + q.cost + " " + q.item);
+      return;
+    }
+    wbBuyApply(p, step);
+    ackCode(ctx, 1842, 0, uuid);
+    pushAttrs(ctx, p.id, [{ key: 10004, value: String(p.gold) }], uuid);
+    world.save();
+    ctx.log("WORLDBOSS 1842 buy " + p.name + " step=" + step + " cost=" + q.cost);
+  },
+
+  // 1782 -> Int4StrMsg：TBC 世界 Boss 面板（HP 百分比 / 状态 / 剩余次数）
+  1782: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) {
+      ctx.send(1782, { intValue: 100, intValue2: 0, intValue3: 5, intValue4: 0, strValue: "Hd_tbc00002" }, 0, uuid);
+      return;
+    }
+    const body = sjInfoPayload(p);
+    ctx.send(1782, body, 0, uuid);
+    ctx.log("SJBOSS 1782 " + p.name + " hp=" + body.intValue + "% state=" + body.intValue4 + " left=" + body.intValue3);
+  },
+  // 1784 -> ArenaRankInfo：世界 Boss 伤害排行
+  1784: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) {
+      ctx.send(1784, { arenaRankPlayer: [], myRank: 0, myScore: 0, maxRank: 0 }, 0, uuid);
+      return;
+    }
+    const body = sjRankPayload(p, world.allPlayers());
+    ctx.send(1784, body, 0, uuid);
+    ctx.log("SJBOSS 1784 rank " + p.name + " my=" + body.myRank + " score=" + body.myScore);
+  },
+  // 1787 IntMsg{it:3} -> MzTeam：参加世界 Boss（扣入场名额 + 对共享血量造成伤害）
+  1787: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1787, -1, uuid);
+    const r = sjJoin(p);
+    if (!r.ok) {
+      ackCode(ctx, 1787, -1, uuid);
+      ctx.log("SJBOSS 1787 fail " + p.name + " " + r.reason);
+      return;
+    }
+    if (r.awards.length) grantSignItems(ctx, p, { items: r.awards });
+    ctx.send(1787, { playerInfo: r.players, leaderId: p.id, time: "300", mzId: "sb-" + p.id }, 0, uuid);
+    world.save();
+    ctx.log("SJBOSS 1787 join " + p.name + " it=" + Number(d?.it ?? 0) + " hurt=" + r.hurt + " map=" + r.mapId);
+  },
+  // 1793 -> IntStrMsgList：世界 Boss 商店（strValue=giftId、intValue=剩余可买）
+  1793: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(1793, { list: [] }, 0, uuid);
+    const body = sjGiftPayload(p);
+    ctx.send(1793, body, 0, uuid);
+    ctx.log("SJBOSS 1793 shop " + p.name + " n=" + body.list.length);
+  },
+  // 1794 IdMsg{str:giftId} -> 无 resp：买礼包（客户端收到后重发 1793）
+  1794: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1794, -1, uuid);
+    const r = sjGiftBuy(p, String(d?.str ?? ''));
+    if (r.ok) {
+      if (r.awards.length) grantSignItems(ctx, p, { items: r.awards });
+      world.save();
+    }
+    ackCode(ctx, 1794, r.ok ? 0 : -1, uuid);
+    ctx.log("SJBOSS 1794 gift " + p.name + " gift=" + r.giftId + " price=" + r.price + " ok=" + (r.ok ? 1 : 0) + " " + r.reason);
   },
 
   // ---- 收尾：最后几条「客户端会发」的消息 ----

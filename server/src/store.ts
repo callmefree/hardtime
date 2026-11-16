@@ -165,6 +165,19 @@ export interface PlayerRecord {
     claimed?: string[];
     logs?: string[];
   };
+  /** 第 99 轮：世界 Boss 双族存档（试炼 WorldBoss / TBC 世界 Boss，语义见 server/src/worldboss.ts 的 WbSave） */
+  worldBoss?: {
+    day?: string;
+    tries?: number;
+    bought?: number;
+    clear?: Record<string, number>;
+    dmg?: Record<string, number>;
+    claimed?: string[];
+    logs?: { ts?: number; nandu?: number; bossName?: string; hurt?: number }[];
+    tbcHurt?: number;
+    tbcKills?: number;
+    gift?: Record<string, number>;
+  };
   /** 第 82 轮：副本内已领取宝箱（FubenConfig.boss 列的下标），S2C_343/727 据此置 state=2 */
   fubenBoxes?: number[];
   /** 第 82 轮：本次副本死亡次数（S2C_336 回给客户端做复活提示） */
