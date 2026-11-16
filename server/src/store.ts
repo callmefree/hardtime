@@ -2,6 +2,7 @@
 // Everything lives in one JSON file so a save is atomic and inspectable.
 import { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import type { HexSave } from './hexfield.ts';
 
 export interface MailRecord {
   id: string;
@@ -71,6 +72,8 @@ export interface PlayerRecord {
   shenghen?: { level: number };
   /** 沉山·衬衣等级/星级（C2S_561/562/564/565，变动后由 S2C_563 同步） */
   chenshan?: { lv: number; star: number };
+  /** 第 133 轮：跨服矿场 Hex 战场台账（1994/2000/2009/2010/2019/2020/2021/2025/2026），语义见 server/src/hexfield.ts */
+  hexfield?: HexSave;
   /**
    * 第 132 轮：私聊台账（C2S_359 列表 / C2S_360 历史 / C2S_363 删除 / S2C_361 推送），
    * key = 对方玩家 id；语义与拼接规则见 server/src/liaotian.ts。

@@ -1,7 +1,9 @@
 // server/src/guildminehex.ts — 第 122 轮 GuildMine Hex 后半族 2002/2014 payload
 // 战报 / 结算面板只读查询：服务端没有 Hex 战场本体（1988–1990 / 2019–2022），
 // 这里按当前矿场周期与玩家公会态合成稳定的只读数据，保证客户端四个面板能打开、渲染、无空数组崩溃。
-import type { PlayerRecord } from './types.ts';
+// 第 133 轮起 Hex 战场本体的核心号（1994/2000/2009/2010/2019/2020/2021/2025/2026）由 server/src/hexfield.ts 承担，
+// 1988–1990 建筑同步 / 1991 队伍同步 / 1993·1997·1998 行军仍未实现。
+import type { PlayerRecord } from './store.ts';
 import { gmGuildRows, type GmCtxView } from './guildmine.ts';
 
 const hash32 = (s: string): number => {

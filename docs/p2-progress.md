@@ -887,6 +887,17 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 133 轮：跨服矿场 Hex 战场本体 9 号（1994 / 2000 / 2009 / 2010 / 2019 / 2020 / 2021 / 2025 / 2026，goal_round 14/30）
+
+- 新增 `server/src/hexfield.ts` 战场台账层：`p.hexfield` 记 `deathCount / reliveEndTime / curTili / tiliAt / order / exitCount / buzhen / mySkills / skillInfos / skillRefTime / marks / markSeq / battle`，`store.ts` 补字段；阶段模型取 `KuangChangConst.txt`（preview 35 / safe 8 / chaos 22 分钟），锚点 `HEX_EPOCH=Date.UTC(2026,0,5,5,0,0)` 与 `server/src/guildmine.ts` 同源，`hexStageAt(now)` 给出 `{stage,start,end}`。
+- 九个 handler 全部 HOT-only（`proto/msgmap.json` 旧表整段没有 1985–2030，先判 `isHot()`，旧表只回空 ack，避免旧服刷 `no response type for msgId`）：1994 个人通用信息、2010 地图阶段、2019/2020 技能、2025 标记列表、2026 标记增删改、2000 开战、2009 撤退/复活、2021 选技能。
+- 时间单位统一毫秒绝对时刻（客户端 `SvrTimeUtils.svrCurTime`）：`1994.reliveEndTime`、`2010.stageRemainTime`、`2000.strValue2` 结束时刻；`stage` 取 `HexGameStage{Preview:1,Safe:2,Battle:3,End:4}`，`stage==End` 客户端自动弹 `HexJieSuanDlg` 并发 2014（已实现）。官方 `KuangChangConst.txt` 缺 End 段，本地补 5 分钟。
+- 客户端契约（逐条比对 `client-hot/HexGameManager.ts`、`HexPlayerDataManager.ts`、`HexSpeedView.ts`、`HexButtonView.ts`、`HexComponent.ts`、`HexMainNode.ts`、`HexSkillSelectDlg.ts`）：`buzhenList` 四处直接读 `.length`（空 repeated 被 protobuf 省略成 `undefined` 会 TypeError，且空布阵在 `HexPlayerDataManager` 里等价「观战中」、行军按钮被 `SCRIPTFANYI000785` 挡住）→ 空档时补 1 行本人占位；`2019.mySkills.strs` 无判空 → 新角色默认带池内第一个技能；`2025.marks` 为空时**不下发任何帧**（`onUpdateMarkInfo` 的 for 循环没有判空）；`2009` 无 resp 类型必须 ack，否则确认弹窗永不关闭；`2026` 是 `IntStr4Msg`（`intValue` 在 5 号字段），`HexMarkDlg` 收到任何 code 都关窗。
+- 2020 语义修正（子代理 hex-b 实证）：`intValue` 是「重掷第 i 个候选」，客户端 `button_change` 会把当前三个技能 id 放进 `strValue2..4` 一起发上来；服务端从 6 个合成技能池里挑一个不在避让集合里的新 id 写回 `skillInfos[i]`，并把该槽 `isChange` 归 0（`isChange` 是 `button_change.active`，换过一次按钮就消失）。
+- 探针：新增 `tools/check-hexfield.mjs`（unit 58/58 + 隔离服 9106 e2e 48/48，连跑两次可重复，e2e 开头先按 2025/2026 清场残留标记）。旧表兼容用 9107 隔离服单独冒烟：九个号全部 code=0 空体、日志无编码报错。
+- 数字：handlers 689→698，sends 573→581，C2S 650→659（64.5%→65.4%），S2C 440→448（52.0%→53.0%）；2009/2021 在 HOT 表没有 resp 类型、2026 的 S2C 是关窗空帧，三者不计 `s2cSent`。
+- 诚实边界：①1988/2003 建筑同步、1991/2011 队伍同步、1993/1997/1998 行军与 1995/1996/1997/2006 布阵战报留第 134 轮，所以标记行 `buildX/buildY` 是按 `buildId` 哈希合成的坐标（`HexMarkListDlg.rendlistItem` 依赖 `1988` 注册的建筑，正规客户端只会拿到 0 行）；②`KuangChangSkillData` 本地缺表，技能 id 沿用 R95 的 `kc_week_1..6` 合成 id（`HexButtonView` 拿不到 type 3/4 技能 → 皮肤按钮不出现，技能面板在真机不可达）；③无战斗结算 `CombatLog`，`deathCount` 恒 0、`order` 恒 0（未淘汰），`2009 it:1` 只清复活冷却；④体力恢复 6 秒 1 点是本地模型（`aliveMaxHp=100` 来自配置，恢复速率官方未给）。
+- 门禁：`node --check` / `--experimental-strip-types --check` 全绿 → 覆盖度 `COVERAGE_GATE_GREEN` → `PROTO_COMPAT_FULL_OK` → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 ## 第 132 轮：聊天私聊 Liaotian 族（359 / 360 / 363 + S2C_361 跨连接推送，goal_round 13/30）
 
 - 新增 `server/src/liaotian.ts` 私聊台账层：`p.liaotian` 按对方角色 id 记会话（`peerId/peerName/peerSvr/peerLv/unread/msgs`，单会话封顶 60 条，未读封顶 99），`store.ts` 补字段；`index.ts` 在 C2S_351 广播后对 `type===PRIVATE` 做**双向记账**（本人会话 + 对方会话各写一条并自增未读），再按在线连接集合推 S2C_361。

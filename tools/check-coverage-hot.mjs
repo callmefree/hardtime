@@ -106,7 +106,13 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 第 132 轮：私聊 Liaotian 族（C2S_359 列表 / C2S_360 历史 / C2S_363 删除会话）→ C2S +3。
 // S2C +3：359 LiaotianPlayerListRes、360 PlayerLiaotianRes、361 私聊增量推送（c.send(361) 字面量）。
 // 363 在热更表没有 resp 类型，只能回空 ack，不计入 s2cSent。
-const BASELINE = { c2sHandled: 650, s2cSent: 440 };
+// 第 133 轮：跨服矿场 Hex 战场本体 9 号（1994 / 2000 / 2009 / 2010 / 2019 / 2020 / 2021 / 2025 / 2026）→ C2S +9。
+// S2C +8：1994 GuildMinePlayerCommonInfo、2000 同号双向、2010 GuildMineMapInfo、2019/2020 GuildMineSkill、
+// 2025 MineWarMarkList 都是正式回包；2009 与 2021 在热更表里没有 resp 类型，用 ctx.push 回空帧
+// （客户端 HexGameManager 不监听 2009、HexSkillSelectDlg 收到 2021 只重发 2019），不计入 s2cSent；
+// 2026 的 S2C 是 HexMarkDlg 关窗用的空帧，同样不计。整段 1985–2030 在旧表 proto/msgmap.json 完全不存在，
+// 所以九个 handler 都先判 isHot()，旧表只回空 ack。
+const BASELINE = { c2sHandled: 659, s2cSent: 448 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

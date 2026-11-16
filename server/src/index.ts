@@ -121,6 +121,17 @@ import {
 } from './guildmine.ts';
 import { gmBattleLogPayload, gmEndPayload } from './guildminehex.ts';
 import {
+  hexAction,
+  hexBattleStart,
+  hexChangeSkill,
+  hexCommonInfoPayload,
+  hexMapInfoPayload,
+  hexMarkListPayload,
+  hexMarkOp,
+  hexSelectSkill,
+  hexSkillPayload,
+} from './hexfield.ts';
+import {
   WG_TYPES, wgAllPayloads, wgPayload, wgStateOf, wgUnlockPlan, wgUnlockApply,
   wgWear, wgUpgradePlan, wgUpgradeApply, wgUnequip,
 } from './waiguan.ts';
@@ -4366,6 +4377,126 @@ const handlers: Record<number, Handler> = {
     const body = gmEndPayload(c);
     ctx.send(2014, body, 0, uuid);
     ctx.log('GUILDMINE HEX END guild=' + String(body.guildInfo.name));
+  },
+  // ---- 第 133 轮：Hex 战场核心族（1994 / 2000 / 2009 / 2010 / 2019 / 2020 / 2021 / 2025 / 2026）----
+  // 1985–2030 整段只存在于热更表（旧表 proto/msgmap.json 完全没有这些号），所以每个 handler 先判 isHot()，
+  // 旧表只回 code，不给旧客户端塞未知帧。九条载荷不变量（详见 server/src/hexfield.ts 顶部注释）：
+  //   ①1994.reliveEndTime 与 2010.stageRemainTime 都是「毫秒时间戳」（客户端 SvrTimeUtils.svrCurTime 同单位）；
+  //   ②2010.stage 取 1 Preview / 2 Safe / 3 Battle / 4 End，只有 End 客户端才弹结算（2014 已实现）；
+  //   ③2019.mySkills.strs 与 2025.marks 都必须存在（客户端无条件取 .length）；
+  //   ④2026/2021/2009 没有 resp 类型 → 只回 code，联动帧用 push。
+  // 1994 GuildMinePlayerCommonInfo：order 非 0 时客户端弹淘汰台，reliveEndTime>0 时弹复活倒计时。
+  1994: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1994, 0, uuid);
+    const body = hexCommonInfoPayload(ctx.player ?? null);
+    ctx.send(1994, body, 0, uuid);
+    ctx.log('HEX 1994 tili=' + String(body.curTili) + ' order=' + String(body.order) + ' relive=' + String(body.reliveEndTime));
+  },
+  // 2000 IntStr2Msg 双向：intValue 0 攻城 / 1 打队伍，成功回 {intValue,strValue,strValue2=endTime 毫秒串}
+  2000: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!isHot()) return ackCode(ctx, 2000, 0, uuid);
+    if (!p) return ctx.send(2000, null, -1, uuid);
+    const r = hexBattleStart(p, d?.intValue ?? 0, d?.strValue ?? '', d?.strValue2 ?? '');
+    if (!r.ok || !r.payload) {
+      ctx.send(2000, null, -1, uuid);
+      ctx.log('HEX 2000 REJECT ' + p.name + ' reason=' + r.reason);
+      return;
+    }
+    world.save();
+    ctx.send(2000, r.payload, 0, uuid);
+    ctx.log('HEX 2000 battle type=' + String(r.payload.intValue) + ' build=' + r.payload.strValue + ' end=' + r.payload.strValue2);
+  },
+  // 2009 IntMsg{it:0 撤退 / 1 复活}：无 resp 类型，只回 code；成功后推 1994 刷新个人通用信息。
+  2009: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!isHot()) return ackCode(ctx, 2009, 0, uuid);
+    if (!p) return ackCode(ctx, 2009, -1, uuid);
+    const r = hexAction(p, d?.it ?? 0);
+    if (!r.ok) {
+      ackCode(ctx, 2009, -1, uuid);
+      ctx.log('HEX 2009 REJECT ' + p.name + ' reason=' + r.reason);
+      return;
+    }
+    world.save();
+    ackCode(ctx, 2009, 0, uuid);
+    ctx.push(1994, hexCommonInfoPayload(p), 0, 0);
+    ctx.log('HEX 2009 ' + p.name + ' ' + r.reason + ' exit=' + String(p.hexfield?.exitCount ?? 0));
+  },
+  // 2010 GuildMineMapInfo：HexTopTxt 每 60 秒拉一次阶段与剩余时间。
+  2010: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2010, 0, uuid);
+    const body = hexMapInfoPayload(ctx.player ?? null);
+    ctx.send(2010, body, 0, uuid);
+    ctx.log('HEX 2010 stage=' + String(body.stage) + ' remainTo=' + body.stageRemainTime);
+  },
+  // 2019 IdMsg{str:specialSkillId} -> GuildMineSkill（客户端 refresh 读 mySkills.strs 不判空）
+  2019: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2019, 0, uuid);
+    const body = hexSkillPayload(ctx.player ?? null);
+    ctx.send(2019, body, 0, uuid);
+    ctx.log('HEX 2019 skill=' + String(d?.str ?? '') + ' mine=' + String(body.mySkills.strs.length));
+  },
+  // 2020 IntStr4Msg{intValue 槽位, strValue2..4 当前三个技能} 换（重掷）技能 -> 回同样的 GuildMineSkill
+  2020: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!isHot()) return ackCode(ctx, 2020, 0, uuid);
+    if (!p) return ctx.send(2020, null, -1, uuid);
+    const r = hexChangeSkill(p, d?.intValue ?? -1, [d?.strValue2 ?? '', d?.strValue3 ?? '', d?.strValue4 ?? '']);
+    if (!r.ok) {
+      ctx.send(2020, null, -1, uuid);
+      ctx.log('HEX 2020 REJECT ' + p.name + ' reason=' + r.reason);
+      return;
+    }
+    world.save();
+    ctx.send(2020, hexSkillPayload(p), 0, uuid);
+    ctx.log('HEX 2020 change idx=' + String(d?.intValue ?? -1) + ' -> ' + String(r.skillId ?? '') + ' ' + r.reason);
+  },
+  // 2021 Id2Msg{str1 specialSkillId, str2 skillId}：无 resp 类型，只回 code + 空帧；客户端收到后自己重发 2019。
+  2021: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!isHot()) return ackCode(ctx, 2021, 0, uuid);
+    if (!p) return ackCode(ctx, 2021, -1, uuid);
+    const r = hexSelectSkill(p, d?.str2 ?? d?.str1 ?? '');
+    if (!r.ok) {
+      ackCode(ctx, 2021, -1, uuid);
+      ctx.log('HEX 2021 REJECT ' + p.name + ' reason=' + r.reason);
+      return;
+    }
+    world.save();
+    ctx.push(2021, null, 0, uuid);
+    ctx.log('HEX 2021 select=' + String(d?.str2 ?? '') + ' mine=' + String(p.hexfield?.mySkills?.length ?? 0) + ' ' + r.reason);
+  },
+  // 2025 MineWarMarkList：marks 必须 >=1 行才下发。
+  // 客户端 HexGameManager.onUpdateMarkInfo 在 code 0 分支里无条件 for 循环 i.marks.length
+  // （markCount 那行虽有判空，循环没有），空 repeated 会被 protobuf 省略成 undefined 直接抛 TypeError，
+  // 所以没有标记时不下发任何帧（HexMarkListDlg 收到的是空的既有列表，不崩）。
+  2025: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2025, 0, uuid);
+    const body = hexMarkListPayload(ctx.player ?? null);
+    if (!body.marks.length) {
+      ctx.log('HEX 2025 marks=0 (skip empty frame)');
+      return;
+    }
+    ctx.send(2025, body, 0, uuid);
+    ctx.log('HEX 2025 marks=' + String(body.marks.length));
+  },
+  // 2026 IntStr4Msg 标记操作：无 resp 类型 → 只回 code，随后推 2026（HexMarkDlg 收到即关窗）与 2025 刷新标记列表。
+  2026: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!isHot()) return ackCode(ctx, 2026, 0, uuid);
+    if (!p) return ackCode(ctx, 2026, -1, uuid);
+    const r = hexMarkOp(p, d?.intValue ?? 0, d?.strValue ?? '', d?.strValue2 ?? '', d?.strValue3 ?? '', d?.strValue4 ?? '');
+    if (!r.ok) {
+      ackCode(ctx, 2026, -1, uuid);
+      ctx.log('HEX 2026 REJECT ' + p.name + ' reason=' + r.reason);
+      return;
+    }
+    world.save();
+    ctx.push(2026, null, 0, uuid);
+    const marks = hexMarkListPayload(p).marks;
+    if (marks.length) ctx.push(2025, hexMarkListPayload(p), 0, 0);
+    ctx.log('HEX 2026 ' + p.name + ' ' + r.reason + ' marks=' + String(marks.length));
   },
   // C2S_566 英雄圣痕列表（无 body）-> S2C_566 ShengHenList{list[ShengHenInfo]}。
   // typeLv 必须 >= ConstantData.heroShengHenOpen 的第二列（180），否则 ChenyiDlg 不显示圣痕页签。
