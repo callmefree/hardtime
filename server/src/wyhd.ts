@@ -57,53 +57,37 @@ function endMs(now = Date.now()): number {
   return now + 7 * 86400e3;
 }
 
-/** 1571 签到面板 QDInfo。 */
-export function signPayload() {
+/** 表内整数列读取（空串/undefined 走默认值）。 */
+function intOf(v: unknown, def: number): number {
+  if (v === undefined || v === null || v === '') return def;
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.trunc(n) : def;
+}
+
+/** 1571 签到面板 QDInfo（第 131 轮起按玩家台账算 state：1 未达成 / 2 可领 / 3 已领）。 */
+export function signPayload(p?: WyhdPlayer) {
   const days = readTable('WYHDSignData');
   const ids = days.map((r) => String(r.id ?? '')).filter((x) => x !== '');
   const difday = ids.includes('1') ? '1' : (ids[0] ?? '1');
-  const awards = days.slice(0, 30).map((r, i) => ({ qdIndex: Number(r.day ?? r.id ?? i + 1) || i + 1, state: 1 }));
-  const leiji = readTable('WYHDSignDayData').map((r, i) => ({ id: String(r.id ?? '') || String(i + 1), state: 1 }));
+  const st = p ? wyhdStateOf(p) : null;
+  const login = signLoginDays();
+  const awards = days.slice(0, 30).map((r, i) => {
+    const day = intOf(r.day, i + 1) || i + 1;
+    if (!st) return { qdIndex: day, state: 1 };
+    const claimed = st.sign.includes(String(r.id ?? ''));
+    return { qdIndex: day, state: claimed ? 3 : day <= login ? 2 : 1 };
+  });
+  const leiji = readTable('WYHDSignDayData').map((r, i) => {
+    const id = String(r.id ?? '') || String(i + 1);
+    const claimed = st ? st.signLei.includes(id) : false;
+    return { id, state: claimed ? 3 : 1 };
+  });
   return {
-    loginDays: 1,
+    loginDays: login,
     difday: Number(difday) || 1,
     awards: awards.length ? awards : [{ qdIndex: 1, state: 1 }],
     leiJiAwards: leiji.length ? leiji : [{ id: '1', state: 1 }],
     hdEndTime: String(endMs()),
-  };
-}
-
-/** 1576 战令通行证 ZhanLingPanel。 */
-export function passPayload() {
-  const rows = readTable('WYHDPassData').filter((r) => Number(r.type ?? 1) === 1);
-  const list = (rows.length ? rows : readTable('WYHDPassData')).map((r, i) => ({
-    it1: Number(r.id) || i + 1,
-    it2: 0,
-    it3: 0,
-  }));
-  return {
-    status: 0,
-    time: String(endMs()),
-    zlHyd: 0,
-    list: list.length ? list : [{ it1: 1, it2: 0, it3: 0 }],
-    period: 1,
-  };
-}
-
-/** 1579 每日试炼 YzwyDayShiLianInfo。 */
-export function dailyPayload() {
-  const rows = readTable('WYHDDailyDayData');
-  const list = rows.map((r, i) => ({
-    id: String(r.id ?? '') || 'WY' + (i + 1),
-    status: 0,
-    list: [{ it1: 1, it2: 0 }],
-  }));
-  return {
-    poolNum: 0,
-    endTime: endMs(),
-    list: list.length ? list : [{ id: 'WY001', status: 0, list: [{ it1: 1, it2: 0 }] }],
-    weekIndex: 0,
-    shareWeekReward: 0,
   };
 }
 
@@ -114,4 +98,263 @@ export function zunxiangPayload(raw: unknown) {
   const v = Number(raw);
   const id = Number.isFinite(v) && v > 0 ? v : fallback;
   return { list: [{ strValue: '', intValue2: -1, intValue: id }] };
+}
+/* ------------------------------------------------------------------ *
+ * 第 131 轮：WYHD 剩余 10 号（1572 / 1573 / 1574 / 1577 / 1578 /
+ * 1581 / 1582 / 1583 / 1585 / 1588）—— 轻状态领取台账
+ *
+ * 客户端契约（client-hot 实读）：
+ *  - 1572 IntStrMsg{intValue:0 每日签到 / 1 累计补签, strValue:天数或累计 id}
+ *        -> IntStrs{id, strs:[奖励配置 id]}: WYHDSignDlg.getPanelReward 拿 strs 去
+ *        WYHDSignData(或 WYHDSignDayData) 反查 item 弹奖励面板，然后重发 1571 刷新。
+ *        注意 addEvent 监听器签名是 (code, body)，sendMsgCallBack 是 (body, code)。
+ *  - 1573 IntMsg{it:0 每日礼包(WYHDGiftDayData) / 1 每周礼包(WYHDGiftWeekData)}
+ *        -> GiftList{list[{intValue:已买次数, strValue:礼包配置 id}], str:活动结束毫秒}
+ *        客户端按 intValue 与配置 buyNum/currPrice 算 status，再 setData；str 交给 startTimer。
+ *  - 1574 IntStrMsg{intValue:礼包类型, strValue:礼包配置 id} -> IntMsg{it}
+ *  - 1576 bodyless -> ZhanLingPanel（本轮开始按玩家台账算 it2/it3）
+ *  - 1577 Int2Msg{it1:-1, it2:0 免费档 / 1 基金档} -> IntStrs{strs}
+ *  - 1578 IntMsg{it:购买基金花费} -> ZhanLingPanel（买完基金立刻回最新面板）
+ *  - 1581 IdMsg{str:任务 id} -> IdsMsg{strs}；1582 bodyless -> IdsMsg{strs}（周奖励）
+ *  - 1583 IdMsg{str:冒险任务 id} -> IdMsg{str}
+ *  - 1585 bodyless -> IntMsg{it:1 有可签 / 0 已签完}
+ *  - 1588 IntMsg{it:尊享配置 id} -> IntMsg{it}
+ *
+ * 诚实边界（写进 docs）：本轮只做「协议 + 领取台账」，奖励**不发包**（不写背包、
+ * 不加货币）；面板状态、已领标记、次数因此自洽，真正的发奖链路留待后续轮。
+ * 战令等级 zlHyd 暂以玩家等级近似（真实战令经验曲线未拟合）。
+ * ------------------------------------------------------------------ */
+
+/** 玩家台账（store.ts 的 wyhd 字段），全部按需惰性初始化。 */
+export interface WyhdState {
+  sign: string[];
+  signLei: string[];
+  gift: Record<string, number>;
+  pass: string[];
+  passFund: boolean;
+  daily: string[];
+  dailyWeek: boolean;
+  adv: string[];
+  zunId: string;
+}
+
+export interface WyhdPlayer {
+  lv?: number;
+  money?: number;
+  wyhd?: Partial<WyhdState>;
+}
+
+/** 取/建玩家台账（原地挂到玩家对象上，调用方负责 world.save()）。 */
+export function wyhdStateOf(p: WyhdPlayer): WyhdState {
+  const cur = (p.wyhd ?? {}) as Partial<WyhdState>;
+  const st: WyhdState = {
+    sign: Array.isArray(cur.sign) ? cur.sign : [],
+    signLei: Array.isArray(cur.signLei) ? cur.signLei : [],
+    gift: cur.gift && typeof cur.gift === 'object' ? cur.gift : {},
+    pass: Array.isArray(cur.pass) ? cur.pass : [],
+    passFund: cur.passFund === true,
+    daily: Array.isArray(cur.daily) ? cur.daily : [],
+    dailyWeek: cur.dailyWeek === true,
+    adv: Array.isArray(cur.adv) ? cur.adv : [],
+    zunId: typeof cur.zunId === 'string' ? cur.zunId : '',
+  };
+  p.wyhd = st;
+  return st;
+}
+
+/** 签到每天可领（登录天数口径：本轮固定第 1 天起，loginDays 见 signPayload）。 */
+function signLoginDays(): number {
+  return 1;
+}
+
+/** WYHDSignData 行（id 字符串，day 数字，item 'tempId,count;...'）。 */
+function signRows(): Row[] {
+  return readTable('WYHDSignData');
+}
+
+function rowOfDay(day: number): Row | undefined {
+  const rows = signRows();
+  return rows.find((r) => intOf(r.day, -1) === day) ?? rows.find((r) => intOf(r.id, -1) === day);
+}
+
+/** 1572：领取（intValue 0 每日签到 / 1 累计补签）。返回 { id, strs } 与是否真的新领。 */
+export function signClaimPayload(p: WyhdPlayer, dayRaw: unknown, isLeiRaw: unknown) {
+  const st = wyhdStateOf(p);
+  // 客户端 IntStrMsg{strValue: 天数或累计 id, intValue: 0 每日签到 / 1 累计补签}
+  const day = intOf(dayRaw, 0);
+  const isLei = intOf(isLeiRaw, 0) === 1;
+  if (isLei) {
+    const row = readTable('WYHDSignDayData').find((r) => intOf(r.id, -1) === day);
+    const id = row ? String(row.id ?? '') : String(day);
+    const first = !st.signLei.includes(id);
+    if (first) st.signLei.push(id);
+    return { id: day, strs: [id], first };
+  }
+  const row = rowOfDay(day);
+  const id = row ? String(row.id ?? '') : String(day);
+  const first = !st.sign.includes(id);
+  if (first && day > 0 && day <= signLoginDays() + 30) st.sign.push(id);
+  return { id: day, strs: [id], first };
+}
+
+/** 1585：一键领取全部可领签到日（登录天数内、未领过）。 */
+export function signAllPayload(p: WyhdPlayer) {
+  const st = wyhdStateOf(p);
+  const days = signLoginDays();
+  let n = 0;
+  for (const row of signRows().slice(0, Math.max(1, days))) {
+    const id = String(row.id ?? '');
+    if (!id || st.sign.includes(id)) continue;
+    st.sign.push(id);
+    n++;
+  }
+  return { it: n > 0 ? 1 : 0, count: n };
+}
+
+/** 1573：礼包列表。type 0=每日(WYHDGiftDayData) / 1=每周(WYHDGiftWeekData)。 */
+export function giftListPayload(p: WyhdPlayer, typeRaw: unknown) {
+  const st = wyhdStateOf(p);
+  const type = intOf(typeRaw as string | undefined, 0) === 1 ? 1 : 0;
+  const rows = readTable(type === 1 ? 'WYHDGiftWeekData' : 'WYHDGiftDayData');
+  const list = rows.map((r, i) => {
+    const id = String(r.id ?? '') || String(i + 1);
+    return { intValue: st.gift[type + ':' + id] ?? 0, strValue: id };
+  });
+  return {
+    list: list.length ? list : [{ intValue: 0, strValue: '1' }],
+    str: String(endMs()),
+  };
+}
+
+/** 1574：领取/购买礼包（免费档记账；付费档客户端走充值，这里只记次数）。 */
+export function giftBuyPayload(p: WyhdPlayer, typeRaw: unknown, giftIdRaw: unknown) {
+  const st = wyhdStateOf(p);
+  const type = intOf(typeRaw as string | undefined, 0) === 1 ? 1 : 0;
+  const key = type + ':' + String(giftIdRaw ?? '');
+  const rows = readTable(type === 1 ? 'WYHDGiftWeekData' : 'WYHDGiftDayData');
+  const row = rows.find((r) => String(r.id ?? '') === String(giftIdRaw ?? ''));
+  if (!row) return { it: 0, ok: false };
+  const buyNum = intOf(row.buyNum, 1);
+  const got = st.gift[key] ?? 0;
+  if (buyNum >= 0 && got >= buyNum) return { it: got, ok: false };
+  st.gift[key] = got + 1;
+  return { it: st.gift[key], ok: true };
+}
+
+/** 战令等级近似：以玩家等级为进度（真实战令经验曲线未拟合）。 */
+export function passLvOf(p: WyhdPlayer): number {
+  const rows = passRows();
+  const maxCond = rows.reduce((m, r) => Math.max(m, intOf(r.conditionPara, 0)), 0);
+  return Math.min(maxCond, Math.max(0, intOf(String(p.lv ?? 0), 0)));
+}
+
+function passRows(): Row[] {
+  return readTable('WYHDPassData').filter((r) => intOf(r.type, 1) === 1);
+}
+
+/** 1576 / 1578：战令面板。it2=免费档状态、it3=基金档状态（0 未达成 / 1 可领 / 2 已领）。 */
+export function passPayload(p?: WyhdPlayer) {
+  const rows = passRows();
+  const lv = p ? passLvOf(p) : 0;
+  const st = p ? wyhdStateOf(p) : null;
+  const fund = st ? st.passFund : false;
+  const list = rows.map((r, i) => {
+    const id = intOf(r.id, i + 1);
+    const cond = intOf(r.conditionPara, 0);
+    const claimedFree = st ? st.pass.includes('0:' + id) : false;
+    const claimedSuper = st ? st.pass.includes('1:' + id) : false;
+    const it2 = claimedFree ? 2 : lv >= cond ? 1 : 0;
+    const it3 = claimedSuper ? 2 : fund && lv >= cond ? 1 : 0;
+    return { it1: id, it2, it3 };
+  });
+  return {
+    status: fund ? 1 : 0,
+    time: String(endMs()),
+    zlHyd: lv,
+    list: list.length ? list : [{ it1: 1, it2: 0, it3: 0 }],
+    period: 1,
+  };
+}
+
+/** 1577：领取战令奖励（it1 保留 -1 语义，it2 0 免费档 / 1 基金档）。返回新领的配置 id。 */
+export function passClaimPayload(p: WyhdPlayer, it2Raw: unknown) {
+  const st = wyhdStateOf(p);
+  const track = intOf(it2Raw as string | undefined, 0) === 1 ? 1 : 0;
+  if (track === 1 && !st.passFund) return { strs: [] as string[] };
+  const lv = passLvOf(p);
+  const got: string[] = [];
+  for (const r of passRows()) {
+    const id = intOf(r.id, 0);
+    const cond = intOf(r.conditionPara, 0);
+    const key = track + ':' + id;
+    if (lv < cond || st.pass.includes(key)) continue;
+    st.pass.push(key);
+    got.push(String(id));
+  }
+  return { strs: got };
+}
+
+/** 1578：购买战令基金（花费 it；成功后 status=1，基金档解锁）。 */
+export function passBuyPayload(p: WyhdPlayer, costRaw: unknown) {
+  const st = wyhdStateOf(p);
+  if (st.passFund) return { ok: false, reason: 'bought', cost: 0, body: passPayload(p) };
+  const cost = Math.max(0, intOf(costRaw as string | undefined, 0));
+  const have = Math.max(0, intOf(String(p.money ?? 0), 0));
+  if (cost > have) return { ok: false, reason: 'money', cost, body: passPayload(p) };
+  p.money = have - cost;
+  st.passFund = true;
+  return { ok: true, reason: '', cost, body: passPayload(p) };
+}
+
+/** 1579：每日试炼（本轮按台账给 status：0 未完成 / 2 已领）。 */
+export function dailyPayload(p?: WyhdPlayer) {
+  const st = p ? wyhdStateOf(p) : null;
+  const rows = readTable('WYHDDailyDayData');
+  const list = rows.map((r, i) => {
+    const id = String(r.id ?? '') || 'WY' + (i + 1);
+    const claimed = st ? st.daily.includes(id) : false;
+    return { id, status: claimed ? 2 : 0, list: [{ it1: 1, it2: 0 }] };
+  });
+  return {
+    poolNum: 0,
+    endTime: endMs(),
+    list: list.length ? list : [{ id: 'WY001', status: 0, list: [{ it1: 1, it2: 0 }] }],
+    weekIndex: st && st.dailyWeek ? 1 : 0,
+    shareWeekReward: 0,
+  };
+}
+
+/** 1581：领取日常任务奖励。 */
+export function dailyClaimPayload(p: WyhdPlayer, taskIdRaw: unknown) {
+  const st = wyhdStateOf(p);
+  const id = String(taskIdRaw ?? '');
+  const known = readTable('WYHDDailyDayData').some((r) => String(r.id ?? '') === id);
+  if (!known) return { strs: [] as string[] };
+  if (!st.daily.includes(id)) st.daily.push(id);
+  return { strs: [id] };
+}
+
+/** 1582：一键领取本周奖励。 */
+export function dailyWeekPayload(p: WyhdPlayer) {
+  const st = wyhdStateOf(p);
+  const ids = readTable('WYHDDailyDayData').map((r) => String(r.id ?? '')).filter((x) => x !== '');
+  st.dailyWeek = true;
+  return { strs: ids.length ? ids : ['WY001'] };
+}
+
+/** 1583：冒险任务领取（回 IdMsg，客户端只看 code）。 */
+export function advClaimPayload(p: WyhdPlayer, idRaw: unknown) {
+  const st = wyhdStateOf(p);
+  const id = String(idRaw ?? '');
+  const known = readTable('WYHDAdventureData').some((r) => String(r.id ?? '') === id);
+  if (known && !st.adv.includes(id)) st.adv.push(id);
+  return { str: id };
+}
+
+/** 1588：购买尊享（回 IntMsg；面板随后自己重发 1587 刷新）。 */
+export function zunBuyPayload(p: WyhdPlayer, idRaw: unknown) {
+  const st = wyhdStateOf(p);
+  const id = String(idRaw ?? '') || String(readTable('WYHDZunXiangData')[0]?.id ?? '1');
+  st.zunId = id;
+  return { it: intOf(id, 1) };
 }

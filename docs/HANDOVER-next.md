@@ -871,6 +871,15 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 131 轮：外域活动 WYHD 剩余 10 号（1572 / 1573 / 1574 / 1577 / 1578 / 1581 / 1582 / 1583 / 1585 / 1588，goal_round 12/30）
+
+- 新增 `server/src/wyhd.ts` 台账层：`p.wyhd` 记 `sign`（已领每日签到）、`signLei`（已领累计补签）、`gift`（礼包已买次数，键为 `类型:id`）、`pass`（已领战令档，键为 `档位:配置id`）、`passFund`、`daily`、`dailyWeek`、`adv`、`zunId`；`store.ts` 补字段，`index.ts` 加 10 个 handler，第 116 轮的 1571/1576/1579 改为按 `ctx.player` 算状态。
+- 协议语义：1572 `IntStrMsg{strValue 天数或累计 id, intValue 0 每日 / 1 累计}` → `IntStrs{id, strs}`（strs 是配置 id，客户端拿去反查 `WYHDSignData`/`WYHDSignDayData` 的 item 弹奖励面板）；1573 `IntMsg{it 0 每日 / 1 每周}` → `GiftList{list[{intValue 已买次数, strValue 真实礼包 id}], str 活动结束绝对毫秒}`；1574 → `IntMsg{it}`（买满/未知礼包也无条件 code 0，可买状态由 1573 的 list 推，回 -1 只会弹无意义错误提示）；1577 `Int2Msg{it1:-1, it2 0 免费档 / 1 基金档}` → `IntStrs`；1578 `IntMsg{花费}` → `ZhanLingPanel`（钱不足回 `S2C_20` 货币不足）；1581 的 HOT 表没有 resp 类型，用 `ctx.push` 回空帧（客户端监听器只判 code）；1582 → `IdsMsg`；1583 → `IdMsg`；1585 bodyless → `IntMsg{it}`（0 = 已签完，客户端直接读 `t.it`，不恒回会抛错）；1588 → `IntMsg{it}`。
+- 诚实边界：本轮只落协议与领取台账，**奖励不发包**（不写背包、不加货币），面板的已领标记/次数/档位因此自洽；战令等级 `zlHyd` 以玩家等级近似（真实战令经验曲线未拟合）；`WYHDZunXiangData` 在本配置快照里没有数据行，`WYHDZunXiangDlg.initView` 读 `getAllData()[0].rechargeId` 会抛错，尊享面板仍不可达；签到天数固定为登录第 1 天（没有跨天/跨周结算）。
+- 探针：新增 `tools/check-wyhd2.mjs`（unit 40/40 + 隔离服 9106 e2e 32/32 连跑两次，可重复跑）；第 116 轮 `tools/check-wyhd.mjs` 保持 20/20 与 e2e 13/13（无 player 参数的旧调用口径继续沿用 state=1 / status=0）。
+- 数字：handlers 676→686，sends 560→570，C2S 637→647（63.3%→64.3%），S2C 431→437（50.9%→51.7%）。S2C 只 +6 是因为 1574/1583/1585/1588 在 client-hot 里没有 `S2C_<号>` 字面量（走 `sendMsgCallBack` 的回调 uuid，不计入 `s2cSent`），1581 的 HOT 表没有 resp 类型。
+- 门禁：`node --check` / `--experimental-strip-types --check` 全绿 → 覆盖度 `COVERAGE_GATE_GREEN` → `PROTO_COMPAT_FULL_OK` → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
+
 ## 第 130 轮：回归活动 ReturnActivity 补 13 号（1332 / 1333 / 1335 / 1337 / 1338 / 1339 / 1341 / 1343 / 1345 / 1346 / 1347 / 1348 / 1350，goal_round 13/30）
 
 第 107 轮只做了回归活动族的 5 个骨架号（1331/1336/1340/1344/1349）。本轮补齐面板真正会走的 13 个号，全部只读：

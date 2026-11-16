@@ -71,6 +71,18 @@ export interface PlayerRecord {
   shenghen?: { level: number };
   /** 沉山·衬衣等级/星级（C2S_561/562/564/565，变动后由 S2C_563 同步） */
   chenshan?: { lv: number; star: number };
+  /** 第 131 轮：外域活动 WYHD 领取台账（签到/礼包次数/战令档位/日常/冒险/尊享），语义见 server/src/wyhd.ts */
+  wyhd?: {
+    sign?: string[];
+    signLei?: string[];
+    gift?: Record<string, number>;
+    pass?: string[];
+    passFund?: boolean;
+    daily?: string[];
+    dailyWeek?: boolean;
+    adv?: string[];
+    zunId?: string;
+  };
   /** 佣兵 Yongbing（C2S_1001..1010）：字段语义见 server/src/yongbing.ts 顶部 */
   yongbing?: {
     teamId: string;

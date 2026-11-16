@@ -94,7 +94,22 @@ import { corraActivatePayload, corraCarryPayload, corraListPayload, daTingRolePa
 import { xunBaoPayload } from './aprilfools.ts';
 import { xunBaoPayload as elevenXunBaoPayload } from './elevenxunbao.ts';
 import { springRankPayload } from './springpeak.ts';
-import { dailyPayload, passPayload, signPayload, zunxiangPayload } from './wyhd.ts';
+import {
+  advClaimPayload,
+  dailyClaimPayload,
+  dailyPayload,
+  dailyWeekPayload,
+  giftBuyPayload,
+  giftListPayload,
+  passBuyPayload,
+  passClaimPayload,
+  passPayload,
+  signAllPayload,
+  signClaimPayload,
+  signPayload,
+  zunBuyPayload,
+  zunxiangPayload,
+} from './wyhd.ts';
 import { missRewardsPayload, updateTreasurePayload } from './treasure.ts';
 import { jinTieListPayload, myJinTieListPayload } from './guildjintie.ts';
 import { tbcGuiNaRankPayload } from './tbcrank.ts';
@@ -2576,10 +2591,69 @@ const handlers: Record<number, Handler> = {
   // ---- 第 116 轮：外域活动 WYHD 族 1571/1576/1579/1587（纯读状态查询，见 server/src/wyhd.ts）----
   // 1571/1576/1579 无请求体；1587 带 IntMsg{it:配置id}（客户端传 1）。四个都回完整 payload，
   // 用 ctx.send（不是 ackCode）。time/endTime/hdEndTime 一律绝对毫秒（登录 serverTime=Date.now()）。
-  1571: (_d, ctx, uuid) => ctx.send(1571, signPayload(), 0, uuid),
-  1576: (_d, ctx, uuid) => ctx.send(1576, passPayload(), 0, uuid),
-  1579: (_d, ctx, uuid) => ctx.send(1579, dailyPayload(), 0, uuid),
+  1571: (_d, ctx, uuid) => ctx.send(1571, signPayload(ctx.player), 0, uuid),
+  1576: (_d, ctx, uuid) => ctx.send(1576, passPayload(ctx.player), 0, uuid),
+  1579: (_d, ctx, uuid) => ctx.send(1579, dailyPayload(ctx.player), 0, uuid),
   1587: (d, ctx, uuid) => ctx.send(1587, zunxiangPayload(d?.it), 0, uuid),
+  // ---- 第 131 轮：外域活动 WYHD 剩余 10 号（1572/1573/1574/1577/1578/1581/1582/1583/1585/1588）----
+  // 语义：只做协议 + 领取台账（p.wyhd），奖励不发包；面板的已领标记/次数/战令档位因此自洽。
+  // 回调式接口（客户端 sendMsgCallBack）：1572/1573/1574/1581/1582/1583/1585 必须带请求 uuid 回。
+  // 1577/1588 走 sendMsg + addEvent，但也照常带 uuid（sendMsgCallBack 兼容）。
+  1572: (d, ctx, uuid) => {
+    const r = signClaimPayload(ctx.player, d?.strValue, d?.intValue);
+    world.save();
+    ctx.send(1572, { id: r.id, strs: r.strs }, 0, uuid);
+  },
+  1573: (_d, ctx, uuid) => ctx.send(1573, giftListPayload(ctx.player, _d?.it), 0, uuid),
+  // 1574 买满/未知礼包也回 code 0：客户端回调只判 code，真正的可买状态由 1573 的 list 推，
+  // 回 -1 只会弹一条无意义的错误提示。
+  1574: (d, ctx, uuid) => {
+    const r = giftBuyPayload(ctx.player, d?.intValue, d?.strValue);
+    if (r.ok) world.save();
+    ctx.send(1574, { it: r.it }, 0, uuid);
+  },
+  1577: (d, ctx, uuid) => {
+    const r = passClaimPayload(ctx.player, d?.it2);
+    if (r.strs.length) world.save();
+    ctx.send(1577, { strs: r.strs }, 0, uuid);
+  },
+  1578: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = passBuyPayload(p, d?.it);
+    if (!r.ok && r.reason === 'money') return ctx.send(20, { errorNum: -1, param: ['货币不足'] }, 0, uuid);
+    if (r.ok) {
+      pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }], uuid);
+      world.save();
+    }
+    ctx.send(1578, r.body, 0, uuid);
+  },
+  // 1581 的 HOT 表没有 resp 类型（msgmap.resp 为 undefined），带包体会 encode 失败：
+  // 客户端 S2C_1581 监听器只判 code、不读 body，因此用 ctx.push 回空帧。
+  1581: (d, ctx, uuid) => {
+    const r = dailyClaimPayload(ctx.player, d?.str);
+    if (r.strs.length) world.save();
+    ctx.push(1581, null, 0, uuid);
+  },
+  1582: (_d, ctx, uuid) => {
+    const r = dailyWeekPayload(ctx.player);
+    world.save();
+    ctx.send(1582, { strs: r.strs }, 0, uuid);
+  },
+  1583: (d, ctx, uuid) => {
+    const r = advClaimPayload(ctx.player, d?.str);
+    world.save();
+    ctx.send(1583, { str: r.str }, 0, uuid);
+  },
+  1585: (_d, ctx, uuid) => {
+    const r = signAllPayload(ctx.player);
+    if (r.count > 0) world.save();
+    ctx.send(1585, { it: r.it }, 0, uuid);
+  },
+  1588: (d, ctx, uuid) => {
+    const r = zunBuyPayload(ctx.player, d?.it);
+    world.save();
+    ctx.send(1588, { it: r.it }, 0, uuid);
+  },
   // ---- 第 117 轮：遗失的宝藏 Treasure 族 1381/1382（纯读占位，见 server/src/treasure.ts）----
   // 1381 bodyless 回 MissRewardsList（day/week 各 1 行有效占位）；1382 伪领取回空 IdMsg，
   // 客户端收到 code 0 只重发 1381，无存档无发物。

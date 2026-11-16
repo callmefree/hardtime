@@ -99,7 +99,11 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 由 BODYLESS_KNOWN 白名单放行，不进 c2s 计数）；s2cSent 423→431：1332/1333/1335/1337/1338/1339/1343/1346/1350
 // 的回包在 client-hot 有 netFun/addEvent 消费者，1341/1347 是 sendMsgCallBack 的空 ack（回调式响应），
 // 1348 表外号只回 code 帧，按既有口径不计入「已下发」（同 1344/2145/740/742）。
-const BASELINE = { c2sHandled: 637, s2cSent: 431 };
+// 第 131 轮：外域活动 WYHD 剩余 10 号（1572/1573/1574/1577/1578/1581/1582/1583/1585/1588）→ C2S +10。
+// S2C 只 +6：1574 / 1583 / 1585 / 1588 在 client-hot 里没有 S2C_<号> 字面量（走 sendMsgCallBack 的
+// 回调 uuid），s2cSent 是「客户端字面量 ∩ 已下发」，因此这四个号不进 S2C ratchet；1581 的 HOT 表
+// 没有 resp 类型，用 ctx.push 回空帧（客户端监听器只判 code）。
+const BASELINE = { c2sHandled: 647, s2cSent: 437 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
