@@ -93,6 +93,10 @@ import {
 import { gmBattleLogPayload, gmEndPayload } from './guildminehex.ts';
 import { acRankPayload, acStatusPayload, acBattleStartPayload, acResultPayload, acQuickChallenge, acLogPayload, acReplayPayload, acClaimReward, acParseRewards } from './arenacross.ts';
 import {
+  ybApply, ybInfoPayload, ybListPayload, ybPartnersPayload, ybRankPayload,
+  ybRecruitPayload, ybReRegAll, ybRewardPayload, ybStateOf,
+} from './yongbing.ts';
+import {
   shengHenInfo,
   shengHenLevelOf,
   shengHenListPayload,
@@ -6084,6 +6088,103 @@ const handlers: Record<number, Handler> = {
     ctx.send(972, acReplayPayload(id), 0, uuid);
     ctx.log("ACROSS 972 " + String(ctx.player?.name ?? "?") + " huifang=" + id);
   },
+  // ---- 第 128 轮：佣兵 Yongbing 族 1001 / 1002 / 1003 / 1004 / 1005 / 1006 / 1007 / 1009 / 1010 ----
+  // 框架在 server/src/yongbing.ts；客户端逐条契约见该文件头注释。
+  // 1001 无包体 -> SoldierInfo：好友币/招募次数/队伍名（面板顶部、cacheRecruitNum 都吃这一帧）。
+  1001: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const info = ybInfoPayload(p);
+    ctx.send(1001, info, 0, uuid);
+    ctx.log("YB 1001 " + String(p.name) + " coin=" + String(info.friendCoin) + "/" + String(info.friendCoinMax) + " num=" + String(info.recruitNum));
+  },
+  // 1002 IdMsg{str:队名} -> SoldierInfo：建队/改名（客户端 S2C_1002 code=0 时关建队面板回主面板）。
+  1002: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const name = String(d?.str ?? "").trim();
+    const st = ybStateOf(p);
+    if (!name || name.length > 12) {
+      ctx.send(1002, ybInfoPayload(p), 1, uuid);
+      ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+      ctx.log("YB 1002 " + String(p.name) + " bad-name=" + name);
+      return;
+    }
+    st.name = name;
+    world.save();
+    ctx.send(1002, ybInfoPayload(p), 0, uuid);
+    ctx.log("YB 1002 " + String(p.name) + " team=" + name);
+  },
+  // 1003 无包体 -> TeamDungeonMercenaryInfoList：出战列表（id = 地图 id）+ 6 个分组解锁态。
+  1003: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const body = ybListPayload(p);
+    ctx.send(1003, body, 0, uuid);
+    ctx.log("YB 1003 " + String(p.name) + " teams=" + String(body.list.length));
+  },
+  // 1004 ApplyMercenary{mapId, partnerIds[5]} -> 列表：扣该图 loginGold（10002=money）并开出战窗口。
+  1004: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const mapId = String(d?.mapId ?? "");
+    const ids = Array.isArray(d?.partnerIds) ? d.partnerIds : [];
+    const r = ybApply(p, mapId, ids);
+    ctx.send(1004, r.body, r.ok ? 0 : 1, uuid);
+    if (r.ok) {
+      world.save();
+      pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }], uuid);
+      ctx.send(1001, ybInfoPayload(p), 0, 0);
+    } else {
+      ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    }
+    ctx.log("YB 1004 " + String(p.name) + " map=" + mapId + " n=" + String(ids.length) + " ok=" + String(r.ok) + (r.ok ? " cost=" + String(r.cost) : " reason=" + r.reason));
+  },
+  // 1005 无包体（客户端发空包）-> 列表：把「已配阵容且当前不出战」的地图一键重新出战。
+  1005: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const r = ybReRegAll(p);
+    ctx.send(1005, r.body, r.ok ? 0 : 1, uuid);
+    if (r.ok) {
+      world.save();
+      pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }], uuid);
+      ctx.send(1001, ybInfoPayload(p), 0, 0);
+    } else {
+      ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    }
+    ctx.log("YB 1005 " + String(p.name) + " ok=" + String(r.ok) + " count=" + String(r.count) + " cost=" + String(r.cost) + (r.ok ? "" : " reason=" + r.reason));
+  },
+  // 1006 IdMsg{str:地图 id} -> Partners：5 个伙伴 + 等长的技能方案（不足 5 人客户端无法出战）。
+  1006: (d, ctx, uuid) => {
+    const mapId = String(d?.str ?? "");
+    const body = ybPartnersPayload(mapId);
+    ctx.send(1006, body, 0, uuid);
+    ctx.log("YB 1006 " + String(ctx.player?.name ?? "?") + " map=" + mapId + " partners=" + String(body.players.length));
+  },
+  // 1007 无包体 -> SoldierRewardInfoList：出战日志（logTime 毫秒字符串），canReceive* 恒 0（1008 死号）。
+  1007: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const body = ybRewardPayload(p);
+    ctx.send(1007, body, 0, uuid);
+    ctx.log("YB 1007 " + String(p.name) + " logs=" + String(body.logCount));
+  },
+  // 1009 无包体 -> SoldierTeamRankInfoList：佣兵榜（>=1 行，rank 连续）。
+  1009: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    const body = ybRankPayload(p as NonNullable<typeof p>);
+    ctx.send(1009, body, 0, uuid);
+    ctx.log("YB 1009 " + String(ctx.player?.name ?? "?") + " rows=" + String(body.list.length));
+  },
+  // 1010 Int3StrMsg{strValue:地图 id, intValue:页码, intValue2:min, intValue3:max} -> SoldierRecruitInfoList。
+  1010: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const body = ybRecruitPayload(p, String(d?.strValue ?? ""), Number(d?.intValue ?? 0), Number(d?.intValue2 ?? 0), Number(d?.intValue3 ?? 0));
+    ctx.send(1010, body, 0, uuid);
+    ctx.log("YB 1010 " + String(p.name) + " map=" + String(d?.strValue ?? "") + " page=" + String(d?.intValue ?? 0) + " total=" + String(body.totalNum));
+  },
   // 634 ArenaRankInfo：ArenaFightDlg 刷新对手 / ArenaBattleView 战后刷新。
   634: (_d, ctx, uuid) => {
     ctx.send(634, arenaRankBody(ctx, liveCtxs, isHot()), 0, uuid);
@@ -8154,6 +8255,12 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
     // 「未报名」，不推 970 会让已报名玩家永远被弹回报名面板。
     ctx.send(961, acRankPayload(ctx, liveCtxs), 0, 0);
     ctx.send(970, acStatusPayload(p.id, isHot()), 0, 0);
+    // 佣兵（第 128 轮）：面板顶部好友币/招募次数只由 S2C_1001 写入（ybFriendCoinMax 初值 0），
+    // 且 YongbingManager 的 _initMsg 闩要靠首帧 1001 触发客户端补发 1003/1007；
+    // 服务端登录就推 1001 + 1003 + 1007，进面板时数据已就位。
+    ctx.send(1001, ybInfoPayload(p), 0, 0);
+    ctx.send(1003, ybListPayload(p), 0, 0);
+    ctx.send(1007, ybRewardPayload(p), 0, 0);
     // 真实服在角色登录后立刻下发扩展数据；客户端收到 S2C_3 后马上发 8 次 C2S_8，
     // 若 S2C_4 排在背包之后，背包初始化路径会因外观/技能数据缺失而崩溃。
     // 运行时属性只能靠 S2C_11 写进客户端的 playerData.netData：

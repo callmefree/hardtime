@@ -887,6 +887,17 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 128 轮：佣兵 Yongbing 族（1001 / 1002 / 1003 / 1004 / 1005 / 1006 / 1007 / 1009 / 1010，goal_round 11/30）
+
+- 覆盖进展：C2S 612→621/1007（60.8%→61.7%），S2C 414→422/846（48.9%→49.9%），handler 650→659，下发点 540→549；`tools/check-coverage-hot.mjs` 基线抬到 621/422，`docs/proto-coverage-hot.md` 已重生成。
+- 新增 `server/src/yongbing.ts`（约 480 行）：`ybConst/` `ybConstNum` 读 `GuyongbingCfgData.txt`（`friendWeekGold`=400、`weekRecruitTimes`=20、`massageLeaveTime`=259200000、`zhanliqujian` 十段战力区间）、`ybMapRows` 读 `GuyongbingData.txt`（18 张图 `T_f1001..T_f1023`、`teamNumRequire`=5、`loginGold` 形如 `10002,1000` 按既有口径记绑金、`FuWuQiJieDuan` 六个分组）、`ybPartnerRoster` 五个佣兵伙伴（前三个与 `rooms.partnerCatalog` 一致，补齐到 `teamNumRequire`=5）、`ybStateOf` 存档（跨周重置好友币与出战次数）、`sweep` 到期结算（Coefficient 0.2 → 每次 +20 好友币，上限 `friendWeekGold`，同时写一条出战日志并置 `endAt=0`）。
+- 九个 handler（`server/src/index.ts`）：`1001` 无包体回 `SoldierInfo`、`1002` `IdMsg{str:队名}` 建队改名（空名或超 12 字回 code 1）、`1003` 无包体回 `TeamDungeonMercenaryInfoList`（`id` = 地图 id，`hireTime` 单位是秒）、`1004` `ApplyMercenary{mapId,partnerIds[5]}` 扣该图 `loginGold` 并开出战窗口（人数/等级/重复/绑金/周次数五道校验，成功推 `S2C_15` 绑金变化与 `1001`）、`1005` 无包体（客户端发空包）把「已配阵容且当前不出战」的图一键重新出战、`1006` `IdMsg{str:地图 id}` 回 `Partners`（5 人 + 等长 `skillPrograms`）、`1007` 无包体回 `SoldierRewardInfoList`、`1009` 无包体回 `SoldierTeamRankInfoList`、`1010` `Int3StrMsg` 回 `SoldierRecruitInfoList`（`countList` 十段按 `strValue` 区间下界匹配）。
+- 客户端契约（逐条对齐 `client-hot/YongbingManager.ts`／`YongbingTeamFubenDlg.ts`／`YongbingGroupItem.ts`／`YongbingMapItem.ts`／`YongbingRegDlg.ts`／`YongbingRegisterDlg.ts`／`YongbingRewardDlg.ts`／`YongbingRankDlg.ts`／`YongbingRecruitDlg.ts`／`YongbingTeamFilterDlg.ts`）：`tuanbenGroupStatus` 必须覆盖六个 `FuWuQiJieDuan`（`getGroupStatusInfo` 未判空，缺一条就 TypeError），且 `intValue2!=0` 才算解锁；`1006` 的 `players` 必须是完整 `ViewPlayer`（`YongbingHuobanItem` 直接读 `playerMsg.touxiangId` 等字段）；`hireTime` 用秒（`TimerComp.startTimer` 按秒格式化），`logTime` 用毫秒数值字符串（`new Date(Number(v))`）；跨周 `cacheRecruitNum = weekRecruitTimes - recruitNum` 由 `1001` 驱动。
+- 登录同步：`enterRole` 在 `S2C_3` 之后补推 `1001/1003/1007`，否则面板首帧全空（客户端只在离开组队房间或手动刷新时发 1001，`_initMsg` 闩不触发）。
+- 诚实边界：`1008`（领好友币）在热更表里 req/resp 皆无，是死号，本轮不写 handler，所以 `1007` 的 `canReceive*` 恒 0（不伪造到账通道）；`1011/1012`（招募申请与加入）属批次 2，本轮未做；官方跨服佣兵市场没有数据源，`1010` 的招募池是本地 12 队机器人候选（power 1180→5360 递增），不宣称与官方数值一致。
+- 验证：`tools/check-yongbing.mjs` unit 46/46（配置键与地图表规模、伙伴表、分组态、1001 初值、1006 方案等长、1004 五道拒绝路径、扣费与出战窗口、到期结算与日志、1005 重出战、1009 榜排序、1010 分页与战力区间、跨周重置）；隔离服 9106 HOT e2e 34/34 连跑两次（登录 1001/1003/1007 推送、1002 改名与空名拒绝、1003/1006/1010/1009 载荷逐字段、1004 人数不足与成功扣费推 `S2C_15`、重复出战拒绝、1005 空跑拒绝、1007 canReceive*=0），服务端日志只有 YB 轨迹与负向用例有意触发的 S2C_20，无服务端 error/warn，`PROTO_DROP_AUDIT` 无丢字段（1004 的 `recruitNum` 与 1010 的 proto 表外键已在本轮清掉）。
+- 门禁：`node --check` / `--experimental-strip-types --check` 全绿；回归 40/0（默认表 9100）；验收 77/77 ACCEPTANCE_ALL_GREEN（9100 热更表 + 19100 旧表）；`check-proto-compat-full` VERDICT=PROTO_COMPAT_FULL_OK（修掉 1006 读 `strValue` 的 `READ_KEY_MISSING_HOT` 信号）。
+
 ## 第 127 轮：跨服三人竞技场 ArenaCrossServerView 族（961 / 964 / 965 / 966 / 968 / 969 / 972 + 推送 970，goal_round 11/30）
 
 - 覆盖进展：C2S 605→612/1007（60.1%→60.8%），S2C 407→414/846（48.1%→48.9%），handler 643→650，下发点 533→540；`tools/check-coverage-hot.mjs` 基线抬到 612/414，`docs/proto-coverage-hot.md` 已重生成。

@@ -87,7 +87,11 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // s2cSent 404→407：只计 561/562/563（564/565 是 sendMsgCallBack 的回调式响应，客户端没有 netFun/addEvent 消费者，扫描不计）。
 // 第 127 轮：跨服三人竞技场 ArenaCrossServerView 族 961/964/965/966/968/969/972 七个 handler → c2sHandled 605→612；
 // s2cSent 407→414：961/964/965/966/968/972 的回包与推送（970 早已在 640 族计入；969 是回调式领奖无 resp 类型，不计）。
-const BASELINE = { c2sHandled: 612, s2cSent: 414 };
+// 第 128 轮：佣兵 Yongbing 族 1001/1002/1003/1004/1005/1006/1007/1009/1010 九个 handler → c2sHandled 612→621；
+// s2cSent 414→422：1001/1002/1003/1005/1006/1007/1009/1010 的 S2C 均有 netFun/addEvent 消费者，至于 1004
+// （ApplyMercenary 的回包）在 client-hot 只出现在 MessageProto.ts 枚举里，客户端走 sendMsgCallBack 读回调，
+// 属回调式响应，按既有口径不计入「已下发」（同 1344/2145/740/742）。1008 是死号（req/resp 皆无），不写 handler。
+const BASELINE = { c2sHandled: 621, s2cSent: 422 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

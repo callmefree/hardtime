@@ -8,12 +8,12 @@
 | 维度 | 数值 | 口径 |
 |---|---|---|
 | 热更表消息号 | req 727 / resp 1064 / 并集 1298 | `proto/hot/msgmap.json` |
-| 服务端 handler | **650** | `server/src/index.ts` handler 表 |
-| 服务端字面量下发号 | **540** | `ctx.send(<id>)` / `sendAs(<id>)` |
+| 服务端 handler | **659** | `server/src/index.ts` handler 表 |
+| 服务端字面量下发号 | **549** | `ctx.send(<id>)` / `sendAs(<id>)` |
 | C2S 客户端可达 | **1007**（有请求体 696 + 无请求体 311） | client-hot 源码引用 ∩ 热更表 |
-| C2S 已实现 / 缺口 | **612 / 395**（60.8%） | 可达 ∩ handler |
+| C2S 已实现 / 缺口 | **621 / 386**（61.7%） | 可达 ∩ handler |
 | S2C 客户端有消费者 | **846** | client-hot 源码引用 ∩ 热更表 |
-| S2C 已下发 / 缺口 | **414 / 432**（48.9%） | 消费者 ∩ 字面量下发 |
+| S2C 已下发 / 缺口 | **422 / 424**（49.9%） | 消费者 ∩ 字面量下发 |
 | 表外死号 | handler 11 / send 2 | 号不在 req ∪ resp |
 
 ## 1. 为什么不是「727 条全写 handler」
@@ -32,7 +32,6 @@
 | `DecomposeGoodsPreDlg.ts` | 3 | 59, 66, 89 |
 | `FubenEnterDlg.ts` | 3 | 317, 793, 795 |
 | `ChatDlg.ts` | 3 | 359, 360, 363 |
-| `TeamFubenManager.ts` | 3 | 431, 1001, 1513 |
 | `ChatQiPaoView.ts` | 3 | 521, 523, 525 |
 | `MountTipDlg.ts` | 3 | 685, 686, 688 |
 | `TeamFubenWishDlg.ts` | 3 | 724, 725, 726 |
@@ -49,6 +48,7 @@
 | `MapManager.ts` | 2 | 210, 211 |
 | `GuildBossHarmDlg.ts` | 2 | 276, 281 |
 | `GuildFlagEditDlg.ts` | 2 | 284, 285 |
+| `TeamFubenManager.ts` | 2 | 431, 1513 |
 | `DaShiGuanUpLvDlg.ts` | 2 | 481, 483 |
 | `AdManager.ts` | 2 | 496, 497 |
 
@@ -56,7 +56,7 @@
 
 | 响应类型 | 缺口号数 | 号列表（前 10） |
 |---|---|---|
-| `IdMsg` | 75 | 28, 50, 69, 183, 185, 194, 272, 276, 284, 331 … |
+| `IdMsg` | 72 | 28, 50, 69, 183, 185, 194, 272, 276, 284, 331 … |
 | `IntStrMsg` | 56 | 71, 116, 119, 120, 122, 238, 252, 317, 332, 378 … |
 | `IntMsg` | 49 | 36, 86, 228, 239, 242, 391, 413, 425, 480, 571 … |
 | `Accepttask` | 27 | 411, 592, 595, 596, 612, 653, 654, 657, 658, 755 … |

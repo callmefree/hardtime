@@ -71,6 +71,16 @@ export interface PlayerRecord {
   shenghen?: { level: number };
   /** 沉山·衬衣等级/星级（C2S_561/562/564/565，变动后由 S2C_563 同步） */
   chenshan?: { lv: number; star: number };
+  /** 佣兵 Yongbing（C2S_1001..1010）：字段语义见 server/src/yongbing.ts 顶部 */
+  yongbing?: {
+    teamId: string;
+    name: string;
+    friendCoin: number;
+    recruitNum: number;
+    week: number;
+    hires: Array<{ mapId: string; endAt: number; partners: string[] }>;
+    logs: Array<{ mapId: string; name: string; touxiangId: string; touxiangKuangId: string; logTime: string }>;
+  };
   /** 火战/货栈订单板（C2S_501..504）：按日重置，字段语义见 server/src/huozhan.ts 顶部 */
   huozhan?: {
     day: string;
