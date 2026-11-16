@@ -62,7 +62,9 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // c2sHandled 562→567、s2cSent 367→372（第 114 轮 Eleven 寻宝 1441/1445 bodyless 但 S2C 五号均有 addEvent 消费）。
 // 第 116 轮：WYHD 1571/1576/1579/1587 四个纯读查询，四个都是真 S2C 消费，
 // c2sHandled 570→574、s2cSent 375→379。
-const BASELINE = { c2sHandled: 574, s2cSent: 379 };
+// 第 117 轮：Treasure 1381/1382 两个纯读查询，S2C 均由 TreasureManager.ts addEvent 消费，
+// c2sHandled 574→576、s2cSent 379→381。
+const BASELINE = { c2sHandled: 576, s2cSent: 381 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

@@ -887,6 +887,19 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 117 轮：遗失的宝藏 Treasure 族（1381 / 1382，goal_round 12/30）
+
+- **背景**：第 116 轮外域活动 WYHD 收口后继续消费 HOT 缺口。本轮选遗失的宝藏 Treasure 族两个号：1381 面板初始化拉遗漏奖励、1382 伪领取/看广告回执，都是纯读占位、无存档无发物，可行性 HIGH；宝石头饰、魔盒转化与真机双开仍在 HANDOVER §6 阻塞，不碰。
+- **缺口**：client-hot/TreasureManager.ts 的 _init 里 addEvent S2C_1381/1382，onTreasureData 读 missRewardsList.dayReward/weekReward 并直接 .length（不判空），onUpdateTreasureData 只按 code==0 重发 1381；TreasureDlg.renderItem 用 MissRewardInfo.id 查 TreasureData，并读 contentsRewards/paidRewards。server/src 无对应 handler，GENERIC_RESP 空 payload 会让 .length 在 undefined 上抛 TypeError。HOT msgmap：1381 无请求体→MissRewardsList；1382 IntStrMsg{intValue,strValue}→IdMsg。
+- **交付**：新增 server/src/treasure.ts（readTable 带缓存，从 TreasureData 取真实 id 1000/1001、从 TreasureConstantData.guajiItemIds 取 tempId，导出 missRewardsPayload 返回 day/week 各 1 行有效占位 MissRewardInfo、updateTreasurePayload 回空 IdMsg）；server/src/index.ts 注册 2 个 handler（1381 bodyless 用 _d，1382 用 d，均 ctx.send(id,payload,0,uuid)，不用 ackCode）；BASELINE 抬到 576/381；新增 tools/check-treasure.mjs（--unit 14 项 + 9106 隔离服 e2e 8 项）；重生成 docs/proto-coverage-hot.md。
+- **验证（全绿）**：node --check（treasure.ts/index.ts 带 --experimental-strip-types、两个 .mjs）全通过；单测 14/14 PASS treasure-unit；隔离服 PORT=9106 e2e 8/8 连跑两次均 PASS（server log 无 error/warn/drop）；coverage COVERAGE_GATE_GREEN（c2s=576/1007、s2c=381/846、deadSends 0）；proto-compat VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
+- **决定性数字**：handler 611→613、字面量下发 499→501；C2S 574→576（57.0%→57.2%，缺口 433→431）；S2C 379→381（44.8%→45.0%，缺口 467→465）。两个号 C2S/S2C 均 +1，全部是真 S2C 消费（TreasureManager.ts addEvent）。
+- **客户端语义定案**：① MissRewardsList.dayReward/weekReward 必须各 >=1 行且该行 contentsRewards 或 paidRewards 非空，否则 getDayRewardList()/getWeekRewardList() 返回 null，onTreasureData 的 .length 直接崩；② MissRewardInfo.id 必须是 TreasureData 真实 id，占位取 day=1000（挂机）、week=1001（1V1）绕开 1008 特例（该行需 paidRewards.find(tempId=10035).count 否则解引用崩），renderItem 的 C.getData(TreasureData,id) 才能命中；③ 每条占位行 contentsRewards 给 1 个来自 TreasureConstantData.guajiItemIds 的真实 tempId（I0020004）、count=1；④ 1382 是伪领取帧，客户端钻石 intValue=2 / 看广告 intValue=1，回包只看 code==0 后重发 1381，不需真实发物/落库，回空 str 即可。
+- **踩坑与修掉的真 bug**：① 客户端 onTreasureData 的 getGList(0).length 对 null 无保护（TreasureDlg.setGList 才有保护），探针单测/e2e 都专门断言 day/week 非空且有奖励，避免 defaults:false 下空 repeated 解码为 undefined 的坑；② 1008 特例若误选会解引用 paidRewards.find(10035).count 崩溃，构建器显式过滤 id=1008 并优先 1000/1001；③ 1382 用 ctx.send 回空 IdMsg（不是 ackCode），既让客户端 code==0 重拉 1381，也让 coverage 扫描器计入 S2C。
+- **诚实边界**：两个号只回只读占位（day/week 各一行 from TreasureData 1000/1001、单个 I0020004 占位道具），无真实遗漏计算、领取记录、广告计数或存档；1382 回包不改变任何玩家状态，纯触发 1381 刷新；真机双开验收（HANDOVER §6 阻塞 3）未做。
+- **复现**：`node tools/check-treasure.mjs --unit`（14/14）→ 隔离服 PORT=9106 e2e（8/8 ×2）→ `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）→ 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
+
+
 ## 第 116 轮：外域活动 WYHD 族（1571 / 1576 / 1579 / 1587，goal_round 11/30）
 
 - **背景**：第 115 轮春节巅峰榜收口后继续消费 HOT 缺口。本轮选外域活动 WYHD 族四个纯读状态查询：1571 签到面板、1576 战令通行证、1579 每日试炼、1587 尊享状态，都是客户端打开界面主动发 C2S、服务端只读配置回包，无领取/购买副作用，可行性 HIGH；宝石头饰、魔盒转化与真机双开仍在 HANDOVER §6 阻塞，不碰。
