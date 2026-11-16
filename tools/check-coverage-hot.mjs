@@ -68,7 +68,9 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // c2sHandled 576→578、s2cSent 381→383。
 // 第 119 轮：TBC 轮制排行榜 1662/1665 两个 bodyless 查询，S2C 由 TbcGuiNaRankDlg / TbcFishRankDlg addEvent 消费，
 // c2sHandled 578→580、s2cSent 383→385。
-const BASELINE = { c2sHandled: 580, s2cSent: 385 };
+// 第 120 轮：跨服公会战伤害榜 1405/1406/1407/1408 四个 bodyless 查询，S2C 由 GuildMoTaJinJiDlg / GuildMoTaRankDlg addEvent 消费，
+// c2sHandled 580→584、s2cSent 385→389。
+const BASELINE = { c2sHandled: 584, s2cSent: 389 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

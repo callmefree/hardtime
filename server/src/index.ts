@@ -65,6 +65,7 @@ import {
   motaPlayerInfoPayload, motaPosPayload, motaSettlePayload, motaSign, motaStateOf, motaTargetPayload,
   motaTeamPayload, motaTick, type MotaPeer,
 } from './mota.ts';
+import { motaHarmGuildRankPayload, motaHarmPlayerRankPayload } from './guildmotarank.ts';
 import {
   glAddPartner, glBuffPayload, glCfg, glEmptyRoom, glEnsureRoom, glKick, glKickPartner, glJoin,
   glQuit, glRoomOf, glRoomPayload, glStart, glTeamPlayers, type GlScene,
@@ -2320,6 +2321,12 @@ const handlers: Record<number, Handler> = {
     ctx.send(1424, motaSettlePayload(p, st, views), 0, uuid);
     ctx.log('MOTA SETTLE ' + p.name + ' ceng=' + st.ceng + ' rows=' + views.length);
   },
+  // 第 120 轮：1405/1407 个人伤害榜 — GuildMoTaJinJiDlg / GuildMoTaRankDlg onShowPersonRank
+  1405: (_d, ctx, uuid) => { const views = guildViews(ctx); ctx.send(1405, motaHarmPlayerRankPayload(ctx.player, views), 0, uuid); },
+  1407: (_d, ctx, uuid) => { const views = guildViews(ctx); ctx.send(1407, motaHarmPlayerRankPayload(ctx.player, views), 0, uuid); },
+  // 第 120 轮：1406/1408 公会伤害榜 — onShowGuildRank（players 必须真 ViewPlayer）
+  1406: (_d, ctx, uuid) => { const views = guildViews(ctx); ctx.send(1406, motaHarmGuildRankPayload(ctx.player, views), 0, uuid); },
+  1408: (_d, ctx, uuid) => { const views = guildViews(ctx); ctx.send(1408, motaHarmGuildRankPayload(ctx.player, views), 0, uuid); },
   // 1426 我的坐标（无 req → Str2Msg{strValue=x, strValue2=y}）：GuildMoTaManager.updatePlayerPos
   1426: (_d, ctx, uuid) => {
     ctx.send(1426, motaPosPayload(ctx.px, ctx.py), 0, uuid);

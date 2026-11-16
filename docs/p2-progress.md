@@ -887,6 +887,18 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 120 轮：跨服公会战伤害榜 GuildMoTa 族（1405 / 1406 / 1407 / 1408，goal_round 15/30）
+
+- **背景**：第 119 轮 TBC 轮制排行榜收口后继续消费 HOT 缺口。本轮选跨服公会战伤害榜四帧：1405/1407 个人伤害榜、1406/1408 公会伤害榜（分别对应晋级赛面板 GuildMoTaJinJiDlg 与正式榜 GuildMoTaRankDlg），全部 bodyless 纯读；HANDOVER-next.md R83 honest boundary 明确把 1405–1410 列为仍空包，是自然下一目标。HANDOVER §6 阻塞（宝石头饰/魔盒转化/真机双开）不碰。
+- **缺口**：client-hot/GuildMoTaJinJiDlg.ts 与 GuildMoTaRankDlg.ts 均 addEvent S2C_1405/1406/1407/1408 → onShowPersonRank/onShowGuildRank，直接对 guildMoTaHarmRankPlayer / guildHramRank 做 .sort()/.setData()，并读 players（真 ViewPlayer）、myGuilName、myServerId 等；server/src 无对应 handler，GENERIC_RESP 空 payload 会让 .sort()/.setData 在 undefined 上抛 TypeError。HOT msgmap：四号 req=undefined（bodyless）；1405/1407→GuildMoTaHarmPlayerRankInfo，1406/1408→GuildMoTaHarmRankInfo。
+- **交付**：新增 server/src/guildmotarank.ts（导出 motaHarmPlayerRankPayload/motaHarmGuildRankPayload；复用 playerview.viewPlayerOf 产真 ViewPlayer；serverTag 归一化 serverId 为 sN；个人榜行字段 curTouxinag/curTouXiangKuang/ascriptionSerId 照抄客户端拼写；公会榜 myGuilName/myServerId/myCeng + players 真 ViewPlayer；未登录/无在线成员时给同构占位，repeated 字段恒非空）；server/src/index.ts 注册 4 个 bodyless handler（1405/1407 个人榜、1406/1408 公会榜，均 ctx.send 带 payload，不用 ackCode）；BASELINE 抬到 584/389；新增 tools/check-guildmotarank.mjs（--unit 19 项 + 9106 隔离服 e2e 18 项）；重生成 docs/proto-coverage-hot.md。
+- **验证（全绿）**：node --check（guildmotarank.ts/index.ts 带 --experimental-strip-types、两个 .mjs）全通过；单测 19/19 PASS guildmotarank-unit；隔离服 PORT=9106 e2e 18/18 连跑两次均 PASS（server log 无 error/warn/drop）；coverage COVERAGE_GATE_GREEN（c2s=584/1007、s2c=389/846、deadSends 0）；proto-compat VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
+- **决定性数字**：handler 617→621、字面量下发 505→509；C2S 580→584（57.6%→58.0%，缺口 427→423）；S2C 385→389（45.5%→46.0%，缺口 461→457）。四号 C2S/S2C 均 +1，全部是真 S2C 消费（GuildMoTaJinJiDlg / GuildMoTaRankDlg addEvent）。
+- **客户端语义定案**：① repeated 必须非空（defaults:false，空 repeated 解码为 undefined，.sort()/.setData() 会崩），个人榜 guildMoTaHarmRankPlayer、公会榜 guildHramRank 恒 >=1 行；② serverId 必须 sN（JinJi 版 renderGuildItem 对 i.serverId.match(/s(\d+)/)[1] 无守卫，空串会抛），个人/公会/myServerId 全部走 serverTag 归一化；③ 公会榜 players 必须真 ViewPlayer（RankDlg.showGuildTop3 → userModels[i].showPlayer(viewPlayer)），复用 playerview.viewPlayerOf；④ 字段拼写照抄：curTouxinag（非 curTouxiang）/curTouXiangKuang/myGuilName，错一个客户端读 undefined；⑤ 四号响应无 leftTime/endTime 等时间字段，无 ms/s 换算风险；⑥ bodyless 用 _d + ctx.send，计入 coverage。
+- **踩坑与修掉的真 bug**：① 单测最初用简写假 ViewPlayer，真 ViewPlayer 断言失败；改用真实 viewPlayerOf(fake)（fake.skills 用数组，否则 skillListOf 的 .map 报错）后 19/19 通过；② 未登录 fallback 时 viewPlayerOf(null) 会读 p.lv 抛错 → 加 p 判空 + 手写占位 ViewPlayer（含 equipList/skillList/attrs/currEquipUse 等字段），保证无登录态探针也不崩；③ 新模块名/函数名避开 index.ts 既有 mota 符号冲突（Round 119 曾因 tbcRankPayload 撞名踩坑），命名 motaHarmPlayerRankPayload/motaHarmGuildRankPayload 与既有 motaSettlePayload/motaKillRankPayload 不冲突。
+- **诚实边界**：四个号回的是只读占位伤害榜（确定性合成排名，非真实跨服公会战结算数据），无存档、无发奖、无跨服真实战绩；真机双开验收（HANDOVER §6 阻塞 3）未做。
+- **复现**：`node tools/check-guildmotarank.mjs --unit`（19/19）→ 隔离服 PORT=9106 e2e（18/18 ×2）→ `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）→ 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
+
 ## 第 119 轮：TBC 轮制排行榜 1662 / 1665（TbcGuiNaRankDlg / TbcFishRankDlg，goal_round 14/30）
 
 - **背景**：第 118 轮公会津贴 GuildJinTie 收口后继续消费 HOT 缺口。本轮选 TBC 轮制排行榜两号：1662 归纳榜面板刷新、1665 钓鱼榜 tab 拉取，均 bodyless 纯读，共用响应 GuiNaRankInfo，可行性 HIGH；宝石头饰、魔盒转化与真机双开仍在 HANDOVER §6 阻塞，不碰。
