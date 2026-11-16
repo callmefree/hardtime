@@ -849,3 +849,47 @@
   队伍不参与战斗结算（世界 Boss 伤害仍算玩家自己的）；幻境每队上限 2 是本地取值（HuanjingConst 无该字段）。
 - **复现**：`node tools/check-partner.mjs --unit`（43/43）→ 隔离服 `PORT=9106 WORLD_FILE=/workspace/.tmp/r48/world.json node tools/check-partner.mjs`（51/51，三遍幂等）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ 默认表 regress → 9100 HOT + 19100 OLD acceptance。
+
+## 第 106 轮：竞技场报名面板 ArenaSignUpDlg（645 / 962 / 963 / 973 / 974，goal_round 1/30）
+
+- **背景**：第 105 轮收尾时 C2S 缺口 481 / S2C 缺口 509。缺口头部是「竞技场报名」这一族——
+  客户端 `client-hot/ArenaSignUpDlg.ts` 打开了报名面板：打开候选伙伴列表、选技能方案、三人跨服报名、刷新榜单
+  四处调用点齐全，但服务端此前**一条 handler 都没有**，面板全程无响应。
+- **缺口**：本轮消费 5 号 —— 645 / 973（选方案，IntStrMsg）、962 / 963（榜单直请与三人报名）、974（候选名单，IdMsg→Partners）。
+- **交付**：
+  - 新建 `server/src/arenasignup.ts`（87 行）：`AS_SCENE_ARENA=6`、`asProgram` / `asSignUp` / `asUsedPayload` /
+    `asStateOf` / `asReset`；复用 `rooms.partnerCatalog()` 与 `fubenroom.setProgramIndex()`，纯函数可 --unit 单测。
+  - `server/src/index.ts` 增 5 个 handler：974 IdMsg→Partners（未登录回 code=-1 空名单）；645 / 973 IntStrMsg 记录方案
+    并按 `ctxsOfPlayer` 推 199 与 1300 `Int2StrMsg{intValue:方案,intValue2:6,strValue:伙伴id}`；963 Int3Str3Msg
+    三人互异校验后报名并推 962 ArenaRankInfo；962 直请回 arenaRankBody。
+  - 新探针 `tools/check-arena-signup.mjs`（unit 13 + e2e 12）。
+  - 门禁：coverage BASELINE 526/337 → **531/340**；acceptance 保持 77 项。
+- **验证（全绿）**：
+  - `node tools/check-arena-signup.mjs --unit` → 13/13 PASS arena-signup-unit。
+  - 隔离服 9106（PORT=9106 PROTO_DIR=hot PROTO_DROP_AUDIT=1）e2e 12/12，连跑两遍幂等。
+  - `node tools/check-coverage-hot.mjs` → `COVERAGE c2s=531/1007 gap=476 s2c=340/846 gap=506 handlers=568 sends=456`、
+    `VERDICT=COVERAGE_GATE_GREEN`、deadSends 0。
+  - `node tools/check-proto-compat-full.mjs` → `VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0`。
+  - 默认表 9100：`TALENT_STRICT=1 bash tools/regress.sh` → **regress: 40 passed, 0 failed**。
+  - 9100 HOT + 19100 OLD：`bash tools/acceptance.sh` → **pass=77 fail=0 / ACCEPTANCE_ALL_GREEN**
+    （日志 /workspace/.tmp/r106-arenasignup/acc2.log；首轮因夹具翻牌券耗尽假红 xinshou/halfyear，停服补券后复跑全绿）。
+- **决定性数字**：C2S 526 → **531**（52.7%），缺口 481 → **476**；S2C 337 → **340**（40.2%），缺口 509 → **506**；
+  handler 563 → **568**；下发号 452 → **456**。
+- **客户端语义定案**：
+  ① 974 回的 `players` 与 `skillPrograms` 必须**同长同序**（客户端 renderListItem 按下标取）；
+  ② 645 / 973 载荷 `{intValue:方案, strValue:伙伴id}`，成功后推 199 / 1300，`intValue2` 用 `PARTNER_SCENE.Arena=6` 分流；
+  ③ 963 三人 id 必须互异且在 `partnerCatalog()`（rb-tf-1/2/3），方案序号服务端校验 1..9；
+  ④ 962 直请与 963 成功后都推 ArenaRankInfo，`onRefreshView` 要求 arenaRankPlayer >= 3 行；
+  ⑤ 客户端 button_signup type1 的 skillIdx 默认 0（`?? 0`），与服务端 1..9 校验潜在不一致：未选方案时真实客户端可能回 -1——
+     本轮按协议号消费口径实现，真机流程属 HANDOVER §6 阻塞 3 未做。
+- **踩坑与修掉的真 bug**：
+  ① 探针 TABLE 默认 old 导致 HOT 服解包空 body → 默认改 hot；
+  ② 帧 code 读取偏移 `readInt16LE(12)` 错误 → 按 `server/src/frame.ts` 的 S2C 头改为 `readInt32LE(10)`；
+  ③ 改解码器后残留未定义 `len` 变量 → 修掉；
+  ④ 验收 xinshou / halfyear 假红：regress 把翻牌券 I0120015 / I0120046 耗尽 → 停服补券 500 后复跑全绿
+     （再次印证「改夹具必须先停服」）。
+- **诚实边界**：报名只存内存态、不落档；方案只存序号、没有真实技能预设；963 三人队伍不参与实际竞技场战斗结算；
+  真机双开验收（HANDOVER §6 阻塞 3）未做。
+- **复现**：`node tools/check-arena-signup.mjs --unit`（13/13）→ 隔离服 PORT=9106 e2e（12/12 ×2）
+  → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
+  → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。

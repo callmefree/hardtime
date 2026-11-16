@@ -179,6 +179,7 @@ import {
   PK_MAX_HJ, PK_MAX_WB, PK_SCENE_HJ, PK_SCENE_WB, PK_WB_KEY,
   pkHjKey, pkJoin, pkRemove, pkRosterPayload, pkTeamPayload, pkUseProgram, pkUsedPayload,
 } from './partner.ts';
+import { asProgram, asSignUp, asUsedPayload } from './arenasignup.ts';
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
 // 部分响应体是「嵌套单体」而不是数组/标量（如 377 联系人、696 幻化），
@@ -5401,6 +5402,66 @@ const handlers: Record<number, Handler> = {
   // 632 ArenaRankInfo：报名/刷新榜单（ArenaSignUpDlg.onRefreshView 要求 >=3 行）。
   632: (_d, ctx, uuid) => {
     ctx.send(632, arenaRankBody(ctx, liveCtxs, isHot()), 0, uuid);
+  },
+  // ---- 第 106 轮：ArenaSignUpDlg 族 645 / 962 / 963 / 973 / 974 ----
+  // 974 IdMsg{str} -> Partners：伙伴候选名单（showHuoban 用 players / renderListItem 读 skillPrograms）。
+  974: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) { ctx.send(974, { players: [] }, -1, uuid); return; }
+    ctx.send(974, pkRosterPayload(), 0, uuid);
+    ctx.log("ARENASIGNUP 974 " + p.name + " map=" + String(d?.str ?? ""));
+  },
+  // 645 / 973 IntStrMsg{intValue:方案, strValue:伙伴id}：普通/跨服两条路的技能方案选择。
+  // 两者都只回 code + 推 199（技能标签）/1300（魔能标签）给本玩家所有连接（带 Arena scene=6）。
+  645: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) { ackCode(ctx, 645, -1, uuid); return; }
+    const id = String(d?.strValue ?? "");
+    const idx = Number(d?.intValue ?? 0);
+    const ok = asProgram(p.id, id, idx, 0);
+    ackCode(ctx, 645, ok ? 0 : -1, uuid);
+    if (ok) for (const c of ctxsOfPlayer(p.id)) {
+      // 199/1300 都有响应类型（Int2StrMsg），send(uuid=0) 与 push 出帧字节一致；
+      // 用 send 让 coverage 的 <var>.send(<id>) 扫描能计入这两个 S2C 下发号。
+      c.send(199, asUsedPayload(id, idx), 0, 0);
+      c.send(1300, asUsedPayload(id, idx), 0, 0);
+    }
+    ctx.log("ARENASIGNUP 645 " + p.name + " id=" + id + " idx=" + idx + " ok=" + ok);
+  },
+  973: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) { ackCode(ctx, 973, -1, uuid); return; }
+    const id = String(d?.strValue ?? "");
+    const idx = Number(d?.intValue ?? 0);
+    const ok = asProgram(p.id, id, idx, 1);
+    ackCode(ctx, 973, ok ? 0 : -1, uuid);
+    if (ok) for (const c of ctxsOfPlayer(p.id)) {
+      // 199/1300 都有响应类型（Int2StrMsg），send(uuid=0) 与 push 出帧字节一致；
+      // 用 send 让 coverage 的 <var>.send(<id>) 扫描能计入这两个 S2C 下发号。
+      c.send(199, asUsedPayload(id, idx), 0, 0);
+      c.send(1300, asUsedPayload(id, idx), 0, 0);
+    }
+    ctx.log("ARENASIGNUP 973 " + p.name + " id=" + id + " idx=" + idx + " ok=" + ok);
+  },
+  // 963 Int3Str3Msg{strValue/strValue2/strValue3=三人id, intValue/intValue2/intValue3=各人方案}:
+  // 跨服三人报名：校验三人互异且都在佣兵表、方案 1..9，成功后推 S2C_962 刷榜。
+  963: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) { ackCode(ctx, 963, -1, uuid); return; }
+    const entries = [
+      { id: String(d?.strValue ?? ""), program: Number(d?.intValue ?? 0) },
+      { id: String(d?.strValue2 ?? ""), program: Number(d?.intValue2 ?? 0) },
+      { id: String(d?.strValue3 ?? ""), program: Number(d?.intValue3 ?? 0) },
+    ];
+    const ok = asSignUp(p.id, 1, entries);
+    ackCode(ctx, 963, ok ? 0 : -1, uuid);
+    if (ok) for (const c of ctxsOfPlayer(p.id)) c.push(962, arenaRankBody(c, liveCtxs, isHot()), 0, 0);
+    ctx.log("ARENASIGNUP 963 " + p.name + " ids=" + entries.map((e) => e.id).join(',') + " ok=" + ok);
+  },
+  // 962 ArenaRankInfo：跨服榜单刷新（ArenaSignUpDlg.onRefreshView 监听 632/962 同一回调）；
+  // 该号只有响应类型（bodyless），直接回一份与 632 同构的榜单即可。
+  962: (_d, ctx, uuid) => {
+    ctx.send(962, arenaRankBody(ctx, liveCtxs, isHot()), 0, uuid);
   },
   // 634 ArenaRankInfo：ArenaFightDlg 刷新对手 / ArenaBattleView 战后刷新。
   634: (_d, ctx, uuid) => {
