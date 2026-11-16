@@ -60,9 +60,9 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 740/742 的 resp 只在 MessageProto 枚举出现，client-hot 无业务 S2C_ 引用，不计入「已下发」，
 // 与第 107 轮 1344、第 108 轮 2145 同理。
 // c2sHandled 562→567、s2cSent 367→372（第 114 轮 Eleven 寻宝 1441/1445 bodyless 但 S2C 五号均有 addEvent 消费）。
-// 第 115 轮：2042/2044/2047 三个 handler，2044/2047 走 ctx.push(id,null)（scanner 认 ctx.push），
-// c2sHandled 567→570、s2cSent 372→375。
-const BASELINE = { c2sHandled: 570, s2cSent: 375 };
+// 第 116 轮：WYHD 1571/1576/1579/1587 四个纯读查询，四个都是真 S2C 消费，
+// c2sHandled 570→574、s2cSent 375→379。
+const BASELINE = { c2sHandled: 574, s2cSent: 379 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

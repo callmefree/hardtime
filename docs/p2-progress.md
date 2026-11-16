@@ -887,6 +887,19 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 116 轮：外域活动 WYHD 族（1571 / 1576 / 1579 / 1587，goal_round 11/30）
+
+- **背景**：第 115 轮春节巅峰榜收口后继续消费 HOT 缺口。本轮选外域活动 WYHD 族四个纯读状态查询：1571 签到面板、1576 战令通行证、1579 每日试炼、1587 尊享状态，都是客户端打开界面主动发 C2S、服务端只读配置回包，无领取/购买副作用，可行性 HIGH；宝石头饰、魔盒转化与真机双开仍在 HANDOVER §6 阻塞，不碰。
+- **缺口**：client-hot/WYHDSignDlg.ts / WYHDPassDlg.ts / WYHDDailyDlg.ts / WYHDZunXiangDlg.ts 分别 addEvent/netFun 消费 S2C_1571/1576/1579/1587，另有 WaiYuHuoDongManager 同族多消费者；sign 读 loginDays/difday/leiJiAwards（.some 不判空），pass 对 list.sort 且按 type 过滤配置、time 做倒计时，daily 对 list.sort/filter 且 endTime 做倒计时，zunxiang 遍历 list 按 intValue 找按钮状态。server/src 无对应 handler，GENERIC_RESP 空 payload 会让 .some/.sort/.setData 在 undefined 上抛 TypeError。HOT msgmap：1571/1576/1579 无请求体→QDInfo/ZhanLingPanel/YzwyDayShiLianInfo；1587 IntMsg{it}→ZunxiangInfo。
+- **交付**：新增 server/src/wyhd.ts（readTable 带缓存，读 WYHDSignData/WYHDSignDayData/WYHDPassData/WYHDDailyDayData/WYHDZunXiangData/activityOpenTimeData，导出 signPayload/passPayload/dailyPayload/zunxiangPayload，四个都只读无存档；重复字段恒非空且状态值不亮红点）；server/src/index.ts 注册 4 个 handler（全 ctx.send(id,payload,0,uuid)，1571/1576/1579 bodyless 用 _d，1587 用 d?.it 回显配置 id）；BASELINE 抬到 574/379；新增 tools/check-wyhd.mjs（--unit 20 项 + 9106 隔离服 e2e 13 项）；重生成 docs/proto-coverage-hot.md。
+- **验证（全绿）**：node --check（wyhd.ts/index.ts 带 --experimental-strip-types、两个 .mjs）全通过；单测 20/20 PASS wyhd-unit；隔离服 PORT=9106 e2e 13/13 连跑两次均 PASS（server log 无 error/warn/drop）；coverage COVERAGE_GATE_GREEN（c2s=574/1007、s2c=379/846、deadSends 0）；proto-compat VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
+- **决定性数字**：handler 607→611、字面量下发 495→499；C2S 570→574（56.6%→57.0%，缺口 437→433）；S2C 375→379（44.3%→44.8%，缺口 471→467）。四个号 C2S/S2C 均 +1，全部是真 S2C 消费（非 callback-only）。
+- **客户端语义定案**：① 时间单位是绝对毫秒——登录帧 S2C_1 的 serverTime=Date.now()，SvrTimeUtils.svrCurTime/getSvrTime() 为毫秒，WYHDPassDlg 用 Number(time)-getSvrTime()、WYHDDailyDlg 用 Number(endTime)-svrCurTime 并把差值交给 startTimer(毫秒)；activityOpenTimeData 的 yuanzhengwaiyu_huodong.endtime 是秒，×1000 得 1781539199000，调研简报写「绝对秒」是错的，已按源码纠正；② 1571 difday 必须配 WYHDSignData.id（取 1），awards/leiJiAwards state=1 !=2 保持红点不亮， leiJiAwards.id 取 WYHDSignDayData.id（3/7/12）；③ 1576 period=1 配 WYHDPassData.type，list 26 行 it1=档位 id、it2/it3=0 不亮红点，status=0 显示购买按钮；④ 1579 list 14 行 id 用 WYHDDailyDayData 真实任务 id（WY001..），status=0、poolNum/weekIndex=0 不亮红点；⑤ 1587 list 至少一行、intValue 回显配置 id=1、intValue2=-1 未购让 WaiYuHuoDongManager 红点不亮。
+- **踩坑与修掉的真 bug**：① 时间单位陷阱：调研简报与 MT 族模板说 time/endTime 下发绝对秒，但 WYHDPassDlg/WYHDDailyDlg 源码用毫秒口径的 getSvrTime()/svrCurTime 直接相减且 startTimer 收毫秒，若按秒下发会瞬间过期，已全部改毫秒；② 探针初版若把 uuid 写死会错位，沿用 send 返回实际 uuid 再按 uuid 过滤回包；③ 临时验证脚本放在 /workspace/.tmp 时相对 import 解析到 .tmp 导致 ERR_MODULE_NOT_FOUND，改放仓库根临时文件（测完删除）解决；④ 重复字段空数组在 defaults:false 下会变 undefined，构建器统一回兜底行。
+- **诚实边界**：四个号只回只读占位（签到天数/通行证进度/任务进度/尊享状态全部初始态，无真实领取、购买、存档），红点恒不亮；time/endTime/hdEndTime 为固定活动结束毫秒而非真实倒计时起点；真机双开验收（HANDOVER §6 阻塞 3）未做。
+- **复现**：`node tools/check-wyhd.mjs --unit`（20/20）→ 隔离服 PORT=9106 e2e（13/13 ×2）→ `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）→ 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
+
+
 ## 第 115 轮：春节巅峰榜 SpringPeakRankSubView 族（2042 / 2044 / 2047，goal_round 10/30）
 
 - **背景**：第 114 轮国庆寻宝收口后继续消费 HOT 缺口。本轮选春节活动巅峰榜 SpringPeakRankSubView 族：3 个号同属 client-hot/SpringPeakRankSubView.ts + SpringManager.ts，配置表齐全（SpringLiBaoData / SpringHuodongRankData / SpringHuodongTaskData / activityOpenTimeData），纯只读占位、无存档；2042 有真实 DianFengRankInfo 消费者，2044/2047 只有 S2C_ addEvent 消费（无 resp 类型，走 ctx.push）。宝石头饰、魔盒转化与真机双开仍在 HANDOVER §6 阻塞，不碰。

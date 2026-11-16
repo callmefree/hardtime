@@ -79,6 +79,7 @@ import { corraActivatePayload, corraCarryPayload, corraListPayload, daTingRolePa
 import { xunBaoPayload } from './aprilfools.ts';
 import { xunBaoPayload as elevenXunBaoPayload } from './elevenxunbao.ts';
 import { springRankPayload } from './springpeak.ts';
+import { dailyPayload, passPayload, signPayload, zunxiangPayload } from './wyhd.ts';
 import {
   gmBuildCtx, gmCancelSign, gmClaimHof, gmHofPayload, gmInfoPayload, gmMonthActive, gmMonthMapId,
   gmPlayerRankPayload, gmRankPayload, gmSchedulePayload, gmSeasons, gmSeasonListPayload, gmSign,
@@ -2475,6 +2476,13 @@ const handlers: Record<number, Handler> = {
   2042: (d, ctx, uuid) => ctx.send(2042, springRankPayload(d?.str), 0, uuid),
   2044: (_d, ctx, uuid) => ctx.push(2044, null, 0, uuid),
   2047: (_d, ctx, uuid) => ctx.push(2047, null, 0, uuid),
+  // ---- 第 116 轮：外域活动 WYHD 族 1571/1576/1579/1587（纯读状态查询，见 server/src/wyhd.ts）----
+  // 1571/1576/1579 无请求体；1587 带 IntMsg{it:配置id}（客户端传 1）。四个都回完整 payload，
+  // 用 ctx.send（不是 ackCode）。time/endTime/hdEndTime 一律绝对毫秒（登录 serverTime=Date.now()）。
+  1571: (_d, ctx, uuid) => ctx.send(1571, signPayload(), 0, uuid),
+  1576: (_d, ctx, uuid) => ctx.send(1576, passPayload(), 0, uuid),
+  1579: (_d, ctx, uuid) => ctx.send(1579, dailyPayload(), 0, uuid),
+  1587: (d, ctx, uuid) => ctx.send(1587, zunxiangPayload(d?.it), 0, uuid),
   // ---- 半周年活动（HalfYear，server/src/halfyear.ts）第 101 轮：1311–1330 二十号 ----
   // 三套换皮活动里只有半周年带真实领取：签到/累计签到/战令/礼包/兑换/翻牌全部落 p.halfyear。
   // 1319/1325/1326/1328/1329 是结构桩（客户端没有 1319/1325/1326 的调用点，1328 只借它刷新 1313）。
