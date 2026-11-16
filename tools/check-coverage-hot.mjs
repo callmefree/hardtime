@@ -72,7 +72,9 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // c2sHandled 580→584、s2cSent 385→389。
 // 第 121 轮：GuildMoTa 后续族 1410/1425 两个 bodyless 查询 + 1423 结算 S2C，S2C 由 GuildMoTaRiZhiDlg / GuildMoTaDataDlg / GuildMoTaManager addEvent 消费，
 // c2sHandled 584→586、s2cSent 389→392。
-const BASELINE = { c2sHandled: 586, s2cSent: 392 };
+// 第 122 轮：GuildMine Hex 后半族 2002/2012/2013/2014 四个 bodyless 查询，S2C 由 HexRiZhiDlg / HexRankDlg / HexJieSuanDlg addEvent 消费，
+// c2sHandled 586→590、s2cSent 392→396。
+const BASELINE = { c2sHandled: 590, s2cSent: 396 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

@@ -90,6 +90,7 @@ import {
   gmPlayerRankPayload, gmRankPayload, gmSchedulePayload, gmSeasons, gmSeasonListPayload, gmSign,
   gmSignupPlayersPayload, gmSkillsPayload, gmWeekMapId,
 } from './guildmine.ts';
+import { gmBattleLogPayload, gmEndPayload } from './guildminehex.ts';
 import {
   fwActivate, fwBreak, fwDraw, fwEnable, fwInfoPayload, fwListPayload, fwRankUp, fwUpgrade,
 } from './fuwen.ts';
@@ -4065,6 +4066,32 @@ const handlers: Record<number, Handler> = {
     const body = gmPlayerRankPayload(c);
     ctx.send(1985, body, 0, uuid);
     ctx.log('GUILDMINE PLAYER RANK my=' + String(body.myRank) + ' n=' + String(body.rankList.length));
+  },
+  // 第 122 轮：Hex 战报/公会榜/个人榜/结算四个只读面板（2002/2012/2013/2014）。
+  // 2002 GuildMineBattleList：战报按 battleTime 倒序，teamData 首行对齐当前角色。
+  2002: (_d, ctx, uuid) => {
+    const c = gmBuildCtx(ctx.player ?? null, world.allPlayers());
+    const body = gmBattleLogPayload(c);
+    ctx.send(2002, body, 0, uuid);
+    ctx.log('GUILDMINE HEX BATTLE LOG n=' + String(body.battleLogs.length));
+  },
+  // 2012 GuildMineRankList / 2013 GuildMinePlayerRankList 复用 1984/1985 的榜体，客户端面板单独订阅这两个号。
+  2012: (_d, ctx, uuid) => {
+    const c = gmBuildCtx(ctx.player ?? null, world.allPlayers());
+    ctx.send(2012, gmRankPayload(c), 0, uuid);
+  },
+  2013: (_d, ctx, uuid) => {
+    const c = gmBuildCtx(ctx.player ?? null, world.allPlayers());
+    const body = gmPlayerRankPayload(c);
+    ctx.send(2013, body, 0, uuid);
+    ctx.log('GUILDMINE HEX PLAYER RANK my=' + String(body.myRank));
+  },
+  // 2014 GuildMineEndInfo：结算 guildInfo.serverId 必须 sN（客户端 match(/s(\d+)/) 无判空）。
+  2014: (_d, ctx, uuid) => {
+    const c = gmBuildCtx(ctx.player ?? null, world.allPlayers());
+    const body = gmEndPayload(c);
+    ctx.send(2014, body, 0, uuid);
+    ctx.log('GUILDMINE HEX END guild=' + String(body.guildInfo.name));
   },
   // 1986 GuildmineSignUpPlayerInfo{playersList[ViewPlayer]}：本周已报名成员
   1986: (_d, ctx, uuid) => {

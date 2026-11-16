@@ -887,6 +887,15 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 122 轮：跨服矿场 Hex 战报/排行/结算族（2002 / 2012 / 2013 / 2014，goal_round 17/30）
+
+- 协议：2002/2012/2013/2014 四个 bodyless 纯读查询，resp 分别为 GuildMineBattleList / GuildMineRankList / GuildMinePlayerRankList / GuildMineEndInfo。
+- 实现：server/src/guildminehex.ts 新增 gmBattleLogPayload / gmEndPayload；复用 gmRankPayload / gmPlayerRankPayload；server/src/index.ts 新增 4 个 handler（ctx.send + log）。
+- 客户端消费：HexRiZhiDlg（战报，按 battleTime 倒序 + teamData）、HexRankDlg（公会/个人榜，myRank 对齐）、HexJieSuanDlg（结算 guildInfo.serverId.match(/s(\d+)/) 必须匹配）。
+- 校验：node --check；--unit 17/17；9106 HOT 隔离服 e2e 17/17 ×2；coverage c2s 586→590 / s2c 392→396、handler 624→628 / sends 512→516；proto-compat OK。
+- 真机/联机：回归 40/0（默认表 9100）、验收 77/77（9100 HOT + 19100 OLD），四份 docs 同步。
+- 边界：Hex 战场本体（1988–1990 / 2019–2022）仍未实现；战报 buildingId 由服务端稳定虚构，客户端 BuildingMgr 未注册时 properties.name 为空，不影响面板开合与协议覆盖。
+
 ## 第 121 轮：跨服公会战日志/结算/个人数据 GuildMoTa 后续族（1410 / 1425 / 1423，goal_round 16/30）
 
 - **背景**：第 120 轮 GuildMoTa 伤害榜（1405/1406/1407/1408）收口后继续消费同族剩余 bodyless 纯读缺口。HOT msgmap 1410→GuildMoTaLog、1425→GuildMoTaHarmPlayerRankInfo、1423→GuildMoTaSettleInfo 三个 req 全是 undefined（bodyless），但客户端 GuildMoTaRiZhiDlg / GuildMoTaDataDlg / GuildMoTaSettlementDlg 均已 addEvent 消费。HANDOVER §6 阻塞（宝石头饰/魔盒转化/真机双开）不碰。
