@@ -152,6 +152,17 @@ export interface PlayerRecord {
     total?: number;
     today?: number;
   };
+  /** 第 97 轮：烤肉（KaoRou）存档——队伍/驻战阵容、体力与购买次数、待领烤肉、已领记录、战报（语义见 server/src/kaorou.ts 的 KrSave） */
+  kaorou?: {
+    team?: { playerId: string; skillIdx?: number }[];
+    defense?: { playerId: string; skillIdx?: number }[];
+    stamina?: number;
+    stamAt?: number;
+    buys?: number;
+    items?: { tempId: string; count: number }[];
+    claimed?: string[];
+    logs?: string[];
+  };
   /** 第 82 轮：副本内已领取宝箱（FubenConfig.boss 列的下标），S2C_343/727 据此置 state=2 */
   fubenBoxes?: number[];
   /** 第 82 轮：本次副本死亡次数（S2C_336 回给客户端做复活提示） */

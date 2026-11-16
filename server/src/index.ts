@@ -79,6 +79,12 @@ import {
   fwActivate, fwBreak, fwDraw, fwEnable, fwInfoPayload, fwListPayload, fwRankUp, fwUpgrade,
 } from './fuwen.ts';
 import {
+  KR_MAP, krBagPayload, krBuy, krBuyInfo, krChallenge, krClaim, krDefenseOf, krFightPayload,
+  krHarvestIds, krHarvestPayload, krInfoPayload, krKick, krLogPayload, krNeighbors,
+  krPartnerPayload, krPreviewPayload, krSetDefense, krSetTeam, krSpotOfPlayer, krSpots,
+  krStamina, krTakeItems, krTeamOf,
+} from './kaorou.ts';
+import {
   hjyActStatePayload,
   hjyEggCollectPayload,
   hjyEggDrawPayload,
@@ -715,6 +721,20 @@ function pushItemStock(ctx: Ctx, p: PlayerRecord, tempId: string) {
   }
   if (!addList.length && !delList.length && !uptList.length) return;
   ctx.send(10, { addList, delList, uptList, operate: 2 }, 0, 0);
+}
+
+/** 第 97 轮：1907/1909/1915 共用 —— 把 GrillTiaoZhanTeam 的 teamInfo 拆成布阵成员（intValue=技能方案序号，strValue=玩家/佣兵 id） */
+function krChallengeReqOf(d: any) {
+  const list = (d?.teamInfo ?? []) as Array<{ intValue?: number; strValue?: string }>;
+  return {
+    team: list
+      .map((x) => ({ playerId: String(x.strValue ?? ''), skillIdx: Number(x.intValue ?? 0) }))
+      .filter((x) => x.playerId.length > 0),
+    id: String(d?.id ?? ''),
+    type: Number(d?.type ?? 0),
+    // HOT proto 里是大写 D（string yingDiId = 4），写成 yingdiId 会被 protobufjs 静默丢掉
+    yingdiId: String(d?.yingDiId ?? d?.yingdiId ?? ''),
+  };
 }
 
 const handlers: Record<number, Handler> = {
@@ -3709,6 +3729,219 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.send(988, r.info, 0, uuid);
     ctx.log('Fuwen 988 BREAK ' + p.name + ' id=' + id + ' -> ' + r.info.id);
+  },
+
+  // ---- 烤肉（KaoRou，server/src/kaorou.ts）第 97 轮：1901–1924 二十号 ----
+  // 1901 IdMsg{str:目标玩家id} -> GrillMeatInfo（主界面/布阵/详情三处都会发，回的是「该玩家所在烤位」）
+  1901: (d, ctx, uuid) => {
+    const all = world.allPlayers();
+    const p = ctx.player;
+    const target = String(d?.str ?? '').trim() || (p ? p.id : '');
+    if (!p) return ctx.send(1901, krInfoPayload(null, target, all), 0, uuid);
+    ctx.send(1901, krInfoPayload(p, target, all), 0, uuid);
+    ctx.log("KAOROU 1901 info " + p.name + " target=" + target);
+  },
+  // 1902 GrillTeam{teamInfo:[{intValue:技能方案序号, strValue:玩家id}]} -> 布阵保存（无 resp，只回空 ack）
+  1902: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1902, -1, uuid);
+    const list = (d?.teamInfo ?? []) as Array<{ intValue?: number; strValue?: string }>;
+    const ok = krSetTeam(p, list.map((x) => ({ playerId: String(x.strValue ?? ''), skillIdx: Number(x.intValue ?? 0) })));
+    world.save();
+    ackCode(ctx, 1902, ok ? 0 : -1, uuid);
+    ctx.log("KAOROU 1902 team " + p.name + " n=" + list.length + " ok=" + (ok ? 1 : 0));
+  },
+  // 1903 -> Partners：可入队的佣兵/伙伴（KaoRouFormationDlg 用 players + skillPrograms 渲染伙伴列表）
+  1903: (_d, ctx, uuid) => {
+    ctx.send(1903, krPartnerPayload(), 0, uuid);
+  },
+  // 1905 Int3Str2Msg{intValue:页签, intValue2:页码, intValue3:列表类型, strValue:方向('0'/'1'/'-1')} -> LinJuList
+  1905: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const page = Number(d?.intValue2 ?? 1);
+    const listType = Number(d?.intValue3 ?? 1);
+    const tab = Number(d?.intValue ?? 0);
+    if (!p) return ctx.send(1905, { linJuInfo: [], isLeftPage: 0, isRightPage: 0, maxPage: 1 }, -1, uuid);
+    const body = krNeighbors(p, tab, page, listType, world.allPlayers());
+    ctx.send(1905, body, 0, uuid);
+    ctx.log("KAOROU 1905 neighbor " + p.name + " page=" + page + "/" + body.maxPage + " n=" + body.linJuInfo.length);
+  },
+  // 1906 IdMsg{str:logId} -> CrossFightResult（KaoRouBattleView.onFinish 打完发，推 0 才关战场开结算）
+  1906: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const logId = String(d?.str ?? '');
+    if (!p) return ctx.send(1906, { id: logId, res: 0, itemList: [], playerInfo: [], playerInfotarget: [] }, -1, uuid);
+    const body = krFightPayload(p, logId);
+    if (!body) return ctx.send(1906, { id: logId, res: 0, itemList: [], playerInfo: [], playerInfotarget: [] }, -1, uuid);
+    world.save();
+    ctx.send(1906, body, 0, uuid);
+    ctx.log("KAOROU 1906 replay " + p.name + " log=" + logId + " res=" + body.res);
+  },
+  // 1907 GrillTiaoZhanTeam{teamInfo, id, type, yingdiId} -> CrossArenaRankInfo（跨服出征，回排名 + 推 1906 战报）
+  1907: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(1907, { crossArenaRankPlayer: [], myRank: 0, myScore: 0 }, -1, uuid);
+    const req = krChallengeReqOf(d);
+    const r = krChallenge(p, req, world.allPlayers(), false);
+    if (!r.ok) {
+      ctx.send(1907, { crossArenaRankPlayer: [], myRank: 0, myScore: 0, isHuiFang: 0, zhanliSum: 0, logId: '', teamId: 0 }, -1, uuid);
+      ctx.log("KAOROU 1907 REJECT " + p.name + " reason=" + r.reason);
+      return;
+    }
+    world.save();
+    ctx.send(1907, r.rankPayload, 0, uuid);
+    const fight = krFightPayload(p, r.logId);
+    if (fight) ctx.push(1906, fight);
+    ctx.log("KAOROU 1907 fight " + p.name + " spot=" + r.spotId + " win=" + (r.won ? 1 : 0) + " log=" + r.logId);
+  },
+  // 1909 GrillTiaoZhanTeam -> 本服擂台出征（无 resp 类型：回空 ack + 推 1906）
+  1909: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1909, -1, uuid);
+    const r = krChallenge(p, krChallengeReqOf(d), world.allPlayers(), true);
+    if (!r.ok) {
+      ackCode(ctx, 1909, -1, uuid);
+      ctx.log("KAOROU 1909 REJECT " + p.name + " reason=" + r.reason);
+      return;
+    }
+    world.save();
+    ackCode(ctx, 1909, 0, uuid);
+    const fight = krFightPayload(p, r.logId);
+    if (fight) ctx.push(1906, fight);
+    ctx.log("KAOROU 1909 fight " + p.name + " spot=" + r.spotId + " win=" + (r.won ? 1 : 0));
+  },
+  // 1910 -> CrossChallengeLog{singleLog:CrossFightResult[]}（战报页，按时间倒序最多 40 条）
+  1910: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(1910, { singleLog: [] }, -1, uuid);
+    const body = krLogPayload(p);
+    ctx.send(1910, body, 0, uuid);
+    ctx.log("KAOROU 1910 logs " + p.name + " n=" + body.singleLog.length);
+  },
+  // 1911 -> GrillSuiCongTeam（随从队伍：行渲染依赖 guishuPlayer.pifuId，本轮恒空，见 docs/kaorou-hot.md）
+  1911: (_d, ctx, uuid) => {
+    ctx.send(1911, krHarvestPayload(), 0, uuid);
+  },
+  // 1912 -> GrillMeatItemInfo{items}（烤肉背包）
+  1912: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(1912, { items: [] }, -1, uuid);
+    ctx.send(1912, krBagPayload(p), 0, uuid);
+  },
+  // 1913（msgmap 无 req/resp 类型）-> 领取烤肉背包：全部入包后只回空 ack 帧
+  1913: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1913, -1, uuid);
+    const items = krTakeItems(p);
+    let moved = 0;
+    for (const it of items) {
+      if (addItemToBag(ctx, it.tempId, it.count)) moved += 1;
+      pushItemStock(ctx, p, it.tempId);
+    }
+    world.save();
+    ackCode(ctx, 1913, items.length > 0 ? 0 : -1, uuid);
+    ctx.log("KAOROU 1913 take-bag " + p.name + " n=" + moved);
+  },
+  // 1914 IdMsg{str:playerId} -> 踢出队员（无 resp：只回空 ack）
+  1914: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1914, -1, uuid);
+    const ok = krKick(p, String(d?.str ?? ''));
+    world.save();
+    ackCode(ctx, 1914, ok ? 0 : -1, uuid);
+    ctx.log("KAOROU 1914 kick " + p.name + " id=" + String(d?.str ?? '') + " ok=" + (ok ? 1 : 0));
+  },
+  // 1915 GrillTiaoZhanTeam -> 保存驻战（保护）阵容（无 resp：只回空 ack）
+  1915: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1915, -1, uuid);
+    const req = krChallengeReqOf(d);
+    const ok = krSetDefense(p, req.team);
+    world.save();
+    ackCode(ctx, 1915, ok ? 0 : -1, uuid);
+    ctx.log("KAOROU 1915 defense " + p.name + " n=" + req.team.length);
+  },
+  // 1916 IdMsg{str:playerId} -> 领取该队员在「我的烤位」上的收益，推 1912 + 1920 刷新背包与红点
+  1916: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1916, -1, uuid);
+    const r = krClaim(p, String(d?.str ?? ''), world.allPlayers());
+    world.save();
+    ackCode(ctx, 1916, r.ok ? 0 : -1, uuid);
+    if (r.ok) {
+      ctx.push(1912, krBagPayload(p));
+      ctx.push(1920, { strs: krHarvestIds(p) });
+    }
+    ctx.log("KAOROU 1916 claim " + p.name + " id=" + String(d?.str ?? '') + " ok=" + (r.ok ? 1 : 0));
+  },
+  // 1917 IdMsg{str:playerId} -> GrillMeatItemInfo 预览（行内点奖励图标）
+  1917: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(1917, { items: [] }, -1, uuid);
+    ctx.send(1917, krPreviewPayload(p, String(d?.str ?? ''), world.allPlayers()), 0, uuid);
+  },
+  // 1918 IdMsg{str:logId} -> IdMsg{str:logId}（战报回放：客户端只拿它当「可以播了」的开关）
+  1918: (d, ctx, uuid) => {
+    const logId = String(d?.str ?? '');
+    const p = ctx.player;
+    if (!p) return ctx.send(1918, { str: '' }, -1, uuid);
+    const body = krFightPayload(p, logId);
+    world.save();
+    ctx.send(1918, { str: body ? logId : '' }, body ? 0 : -1, uuid);
+  },
+  // 1920 -> IdsMsg{strs}：我队伍里还有收益可领的 playerId（客户端 filter 非空后判红点）
+  1920: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(1920, { strs: [] }, -1, uuid);
+    ctx.send(1920, { strs: krHarvestIds(p) }, 0, uuid);
+  },
+  // 1921 IdMsg{str:占领者} -> GrillMeatInfo（KaoRouDlg 用 zhuZhanPlayer 画驻战阵容）
+  1921: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const target = String(d?.str ?? '').trim();
+    if (!p) return ctx.send(1921, krInfoPayload(null, target, world.allPlayers()), 0, uuid);
+    ctx.send(1921, krInfoPayload(p, target, world.allPlayers()), 0, uuid);
+  },
+  // 1922 -> IntMsg{it:今日已买体力次数}
+  1922: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(1922, { it: 0 }, -1, uuid);
+    ctx.send(1922, krBuyInfo(p), 0, uuid);
+  },
+  // 1923 IdMsg{str:货币道具id} -> 买体力（无 resp：ack + 推 1922 刷新次数）
+  1923: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1923, -1, uuid);
+    const r = krBuy(p, String(d?.str ?? ''), (id) => countItem(p, id));
+    if (!r.ok) {
+      ackCode(ctx, 1923, -1, uuid);
+      ctx.log("KAOROU 1923 REJECT " + p.name + " pay=" + r.cost.tempId + " cost=" + r.cost.count + " it=" + r.it);
+      return;
+    }
+    consumeItems(p, [{ tempId: r.cost.tempId, count: r.cost.count }]);
+    pushItemStock(ctx, p, r.cost.tempId);
+    world.save();
+    ackCode(ctx, 1923, 0, uuid);
+    ctx.push(1922, krBuyInfo(p));
+    ctx.log("KAOROU 1923 buy-stamina " + p.name + " add=" + r.add + " it=" + r.it);
+  },
+  // 1924 Int2StrMsg{intValue:列表类型, intValue2:页码, strValue:目标玩家id} -> GrillMeatInfo（邻居左右翻页）
+  1924: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const target = String(d?.strValue ?? '').trim();
+    if (!p) return ctx.send(1924, krInfoPayload(null, target, world.allPlayers()), -1, uuid);
+    const page = Number(d?.intValue2 ?? 1);
+    const listType = Number(d?.intValue ?? 1);
+    if (!target || page <= 0) {
+      ctx.send(1924, krInfoPayload(p, p.id, world.allPlayers()), -1, uuid);
+      ctx.log("KAOROU 1924 REJECT " + p.name + " page=" + page + " target=" + target);
+      return;
+    }
+    const nb = krNeighbors(p, 0, page, listType, world.allPlayers());
+    const pick = nb.linJuInfo.find((x) => x.id !== p.id) ?? nb.linJuInfo[0] ?? null;
+    const body = pick ? krInfoPayload(p, pick.id, world.allPlayers()) : krInfoPayload(p, p.id, world.allPlayers());
+    ctx.send(1924, body, 0, uuid);
+    ctx.log("KAOROU 1924 switch " + p.name + " page=" + page + " pick=" + (pick ? pick.id : '-'));
   },
 
   // ---- 收尾：最后几条「客户端会发」的消息 ----

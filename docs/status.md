@@ -682,3 +682,50 @@ S2C 未下发（198 / 303）
 - **踩坑与修掉的真 bug**：①`FuWenChouQuData` 第 4 行（chouType/open 都为空）是福利池，按 `open==='1'` 过滤后 `prizeList` 是 **9 条**而不是 10 条（多回一条会让客户端用空 `chouType` 走错分支）；②`fwRowsOfSkill('10008')` 实测 **8 行**（zhanshi1/zhanshi2 各 4 品质），按技能过滤必须只认 `skill` 列不能叠 `type`；③单测里改 `free/ad` 次数必须先调 `fwStateOf` 再赋值，否则跨天重置会把测试值覆盖回常量；④未拥有且碎片也不足时 `status` 是 0（不是 1），激活失败回包的 status 必须按真实材料算。
 - **诚实边界**：抽奖无官方保底/轮巡，只做两级加权；`bindDrillCount` 恒 0、奖池 `startTime/endTime` 恒 0（不做开服时间窗）；`S2C_989`（登录批量下发）尚未接，登录后要客户端自己发 983；`skillEffect` 战斗加成未接入属性系统。
 - 复现：regress: 40 passed, 0 failed -> docs/p2-regress.md / pass=59 fail=0 / ACCEPTANCE_ALL_GREEN；`node tools/check-fuwen.mjs --unit`；`PORT=9106 WORLD_FILE=/workspace/.tmp/fw96/world.json node tools/check-fuwen.mjs`（种子 `node /workspace/.tmp/fw96/seed.mjs <world.json>`）。
+
+## 第 97 轮：烤肉 KaoRou 二十号（goal_round 29/50）
+
+- **背景**：C2S 缺口 592 / S2C 缺口 584 时，家族级大块已消费完，缺口头部只剩每模块 5–6 条。用自写聚簇脚本
+  （读 `proto/hot/msgmap.json` + `server/src/index.ts` 的 2 空格 handler 键 + `client-hot/*.ts` 的 C2S 引用）
+  把剩余号按「连续区间 + 客户端引用」聚类，得到 12 个候选簇，其中 **1901–1924 烤肉**是唯一 20 号全落在同主题九个
+  `KaoRou*.ts` 模块里的最内聚块，一轮可完整落地。
+- **缺口**：本批新增 20 个 handler（1901/1902/1903/1905/1906/1907/1909/1910/1911/1912/1913/1914/1915/1916/1917/1918/1920/1921/1922/1923/1924），
+  1904 判定不实现（msgmap 有 `IntStrMsg` 请求类型，但 client-hot 零引用）；1908/1919 是纯推送号，无生产者。
+- **交付**：
+  - `server/src/kaorou.ts`（新，809 行）：三烤位状态机（`kr4001-1..3`）、`KrSave` 存档（队伍/驻战/体力/背包/已领/战报）、
+    战力判胜 + 30 分钟采集 + 队员收益 `shouYiRate` 折算、邻居分页、体力购买、战报日志与回放，共 23 个导出。
+  - `server/src/index.ts`：新增 `krChallengeReqOf(d)` helper 与 20 个 handler；1907/1909 成功推 S2C_1906、1916 成功推 1912+1920、1923 成功推 1922。
+  - `server/src/store.ts`：`PlayerRecord.kaorou` 存档字段。
+  - `tools/check-kaorou.mjs`（新，387 行）：`--unit` 84 断言 + e2e 64 断言（A=test1 / B=test2 / C 未登录，双连接互攻与踢人）。
+  - `docs/kaorou-hot.md`（新，77 行）：20 号消息表 + 三条载荷不变量 + 配置表 + 状态机 + 诚实边界。
+  - 门禁：`tools/check-coverage-hot.mjs` BASELINE 423/267 → **443/278**、`BODYLESS_KNOWN` 增 1913；
+    `tools/acceptance.sh` 59 → **61 项**（+ `kaorou` / `kaorou_unit`）。
+- **验证（全绿）**：`--unit` 84/84；隔离服 9106 e2e 64/64（连跑三遍幂等）；coverage
+  `c2s=443/1007 gap=564 s2c=278/846 gap=568 handlers=466 sends=370` + `VERDICT=COVERAGE_GATE_GREEN` + `DEAD_SENDS=0`；
+  proto-compat `blocked_signals=0`（`READ_KEY_MISSING_HOT=0`）；默认表 regress regress: 40 passed, 0 failed；9100 HOT + 19100 OLD acceptance pass=61 fail=0 / ACCEPTANCE_ALL_GREEN。
+- **决定性数字**：C2S 423→**443**（44.0%）、缺口 592→**564**；S2C 267→**278**（32.9%）、缺口 584→**568**；handler 446→**466**；下发号 358→**370**。
+- **客户端语义定案**：
+  - `GrillMeatInfo.playerName` 必须形如 `kr.<名字>` —— `KaoRouMainDlg` 与 `KaoRouHarvestDlg` 直接 `split(".")[1]`。
+  - `collectEndTime` / `refMeatTime` 都是**秒字符串**，`'-1'` 表示隐藏刷新倒计时。
+  - `state` 恰好三条，`intValue2` 取 1/2/3（空闲/采集/可领），`strValue` 是点击后要发给 1901 的目标 playerId。
+  - 1905 的 `strValue` 是翻页方向（`'-1'`/`'1'`），只有回包 `isLeftPage`/`isRightPage==1` 时客户端才真的翻页。
+  - 1901 的 `viewPlayer` / `leaderPlayer` / `guishuPlayer` 与 1911 的 `SuiCongTeamInfo` **必须为空**（见诚实边界）。
+- **踩坑与修掉的真 bug**：
+  1. `krConstInt` 回退失效：`Number('') === 0` 是有限值，缺键时返回 0 而不是 fallback → 先 `trim()` 判空再 `Number`。
+  2. `krKick` 把团长一起删掉（过滤条件同时排除了 `occupyId`）→ 踢完队伍变「无团长」，改为只删目标 id。
+  3. **HOT proto 字段大小写**：`GrillTiaoZhanTeam` 是 `string yingDiId = 4`（大写 D），服务端原读 `d.yingdiId`
+     且探针也发小写 → protobufjs `fromObject` 静默丢弃未知键，出征永远打到「第一个空烤位」而不是指定对手；
+     修成 `d.yingDiId ?? d.yingdiId` 双读 + 探针改大写。`check-proto-compat-full.mjs` 的 `READ_KEY_MISSING_HOT` 只查已登记键，兜不住新字段。
+  4. 一个玩家能同时占多个烤位（换位成功后旧烤位不释放）→ `krSpotOfPlayer` 命中旧烤位，1901 显示错位、1914 踢人踢空、
+     探针重跑非幂等；修成占位前清掉同玩家的其它烤位。
+- **诚实边界**：
+  - 客户端 `KaoRouMainDlg.setPlayerNode` 与 `KaoRouHarvestDlg.renderItem` 会执行
+    `getWaiGuanInfoByType(Skin).find(...).lv`（对 `find` 不判空），而登录包 `S2C_4` 的 `waiGuans` 三个桶目前都是空数组
+    → 任何 `viewPlayer` 行都会 `TypeError`。因此烤肉视图的玩家头像类字段一律不下发；要恢复需先给登录包补一条 Skin 外观行。
+  - 烤位状态与战报日志在**进程内**（重启即清空）；队伍/驻战/体力/背包/已领记录走玩家存档。
+  - 体力购买只按背包材料结算（`tiLiBuywupin`），不掺 `p.gold`；钻石直购通道未接。
+  - 采集时长固定 30 分钟，不消费 `grillMeatRefreshHours` 的时间窗配置；1908/1919 无生产者。
+- **复现**：`node tools/check-kaorou.mjs --unit`（84）；
+  `PORT=9106 PROTO_DIR=hot PROTO_DROP_AUDIT=1 WORLD_FILE=/workspace/.tmp/r29/world.json node tools/check-kaorou.mjs`（64，连跑三遍幂等）；
+  `node /workspace/.tmp/r29/seed.mjs` 给 test1 种 `10201` 200 个；默认表 `TALENT_STRICT=1 bash tools/regress.sh`；
+  9100 HOT + 19100 OLD `LOG_DIR=/workspace/.tmp/r29/logs bash tools/acceptance.sh`。
