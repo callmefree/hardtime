@@ -140,6 +140,13 @@ import {
   elevenPassRewardPayload,
   elevenSignedRewardPayload,
 } from './elevenactivity.ts';
+// 第 148 轮：元旦/新春活动族 672/673/675/676/666/1666/995（面板 + 领取 + 购买回执，见 server/src/newyearactivity.ts）
+import {
+  nyClaim,
+  nyFishValid,
+  nyFuwenPayload,
+  nyPanelPayload,
+} from './newyearactivity.ts';
 import { springRankPayload } from './springpeak.ts';
 import {
   advClaimPayload,
@@ -3257,6 +3264,42 @@ const handlers: Record<number, Handler> = {
     // 无 resp 类型：push 空帧（code=0），客户端 sendMsgCallBack 只读 code
     ctx.push(1439, null, 0, uuid);
     ctx.log('ELEVEN 1439 exchange count=' + String(d?.intValue ?? '-') + ' id=' + String(d?.strValue ?? '-'));
+  },
+  // ---- 第 148 轮：元旦/新春活动族 672/673（元旦）+ 675/676（新春）+ 666/1666（鱼店）+ 995（符文福利）----
+  672: (d, ctx, uuid) => ctx.send(672, nyPanelPayload(ctx.player, Number(d?.it ?? 1), false), 0, uuid),
+  673: (d, ctx, uuid) => {
+    const r = nyClaim(ctx.player, Number(d?.intValue ?? 1), false, d?.strValue, d?.intValue2);
+    if (!r.ok) return ackCode(ctx, 673, -1, uuid);
+    ctx.send(673, { it: r.used }, 0, uuid);
+    ctx.log('NEWYEAR 673 claim type=' + String(d?.intValue ?? '-') + ' id=' + String(d?.strValue ?? '-') + ' used=' + r.used);
+  },
+  675: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 675, 0, uuid);
+    ctx.send(675, nyPanelPayload(ctx.player, Number(d?.it ?? 1), true), 0, uuid);
+  },
+  676: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 676, 0, uuid);
+    const r = nyClaim(ctx.player, Number(d?.intValue ?? 1), true, d?.strValue, d?.intValue2);
+    if (!r.ok) return ackCode(ctx, 676, -1, uuid);
+    ctx.send(676, { it: r.used }, 0, uuid);
+    ctx.log('NEWYEAR 676 claim type=' + String(d?.intValue ?? '-') + ' id=' + String(d?.strValue ?? '-') + ' used=' + r.used);
+  },
+  666: (d, ctx, uuid) => {
+    if (!nyFishValid(d?.strValue, false)) return ackCode(ctx, 666, -1, uuid);
+    // 666/1666 两表都没有 resp 类型：只回 code 帧（客户端 sendMsgCallBack 只读 code）
+    ackCode(ctx, 666, 0, uuid);
+    ctx.log('NEWYEAR 666 fish id=' + String(d?.strValue ?? '-'));
+  },
+  1666: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1666, 0, uuid);
+    if (!nyFishValid(d?.strValue, true)) return ackCode(ctx, 1666, -1, uuid);
+    ackCode(ctx, 1666, 0, uuid);
+    ctx.log('NEWYEAR 1666 tbc fish id=' + String(d?.strValue ?? '-'));
+  },
+  995: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 995, 0, uuid);
+    ctx.send(995, nyFuwenPayload(d), 0, uuid);
+    ctx.log('NEWYEAR 995 fuwen key=' + String(d?.key ?? '-'));
   },
   // ---- 第 107 轮：回归活动 ReturnActivity / HuiGui 族 1331/1336/1340/1344/1349（只读查询，见 server/src/returnactivity.ts）----
   1331: (_d, ctx, uuid) => ctx.send(1331, hgStatePayload(), 0, uuid),

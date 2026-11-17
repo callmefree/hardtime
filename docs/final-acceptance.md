@@ -894,6 +894,13 @@
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 148 轮：元旦 / 新春活动 NewYear + Special 镜像族 7 号（672 / 673 / 675 / 676 / 666 / 1666 / 995，goal_round 20/30）
+
+- 实现：新增 server/src/newyearactivity.ts（~200 行）：NewYearQianDaoData / NewYearDuiHuanData / NewYearZhuFuData / NewYearJingXiData 与 QingRen* 镜像表统一读取（反引号分隔、缓存），导出 nyPanelPayload（按 type 组装 huodongdata 行 + ydcount/ydAllcount/hdEndTime）、nyClaim（按 buyNum 限购、currPrice 按 moneyType 10003→gold / 10002|10004→money / 其余→活动币扣减，成功写 p.newyear 台账）、nyFishValid（LbFishShopData / LbFishShopTbcData 白名单）、nyFuwenPayload（Int4StrMsg 回显）与 nyEndMs（SystemOpenData.opentime 秒→毫秒，窗口已过期则顺延 7 天，避免客户端四个页签全隐藏）。store.ts 增 newyear 台账；index.ts 追加 7 个 handler，675/1666/995 先判 isHot()，666/1666 两表都无 resp 类型走 ackCode 空帧。
+- 客户端契约：NewYearDuiHuanView / NewYearQianDaoView / NewYearLiBaoView 的 showPanelData 直接读 t.ydcount / t.ydAllcount / t.huodongdata 并 sort()/setData()，空 repeated 解码为 undefined 会 TypeError，故 huodongdata 强制 >=1 行且 id 取真实配置行；Special 三面板复用同一套载荷但读 QingRen*Data 表；NewYearBuyCount 的 fish / tbcfish 只判 code，995 的 fuwenfuli 组装 SImap{key,value}。
+- 探针：tools/check-newyear-activity.mjs（unit 30/30、隔离服 9106 热更 e2e 25/25×2、旧表 9107 e2e 18/18），覆盖面板载荷非空与 hdEndTime 未来毫秒、签到/兑换领取与限购二次拒绝、未知 id 失败、Special 镜像、无 resp 的 fish / tbcfish 空帧、995 回显与全程无 S2C_20 错误帧。
+- 门禁：coverage c2s=745/1007（74.0%）s2c=503/846（59.5%）handlers=786 sends=661 VERDICT=COVERAGE_GATE_GREEN；PROTO_COMPAT_FULL_OK blocked_signals=0；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
+- 诚实边界：这 7 个号的 S2C（NewYearInfo / IntMsg / Int4StrMsg 回包）在 client-hot 只出现在 MessageProto.ts，属 sendMsgCallBack 回调式响应、无 netFun 消费者，故 s2cSent 不增；675/676 在旧表 msgmap 无条目、666/1666 两表无 resp 类型，旧链路只回 code=0 空帧；奖励发放仅回执与列表，入包由既有通用发奖链路负责；ydcount 为已领计数、ydAllcount 取当前 type 配置行总数，未建跨活动累计模型；活动窗口按「过期顺延 7 天」处理，不是真实运营排期。
 ## 第 147 轮：国庆活动 Eleven 族 1432 / 1434 / 1435 / 1437 / 1439（goal_round 21/30）
 
 - 实现：新增 server/src/elevenactivity.ts（~70 行）：反引号分隔表读取缓存 + 签到/通行证奖励行白名单、elevenSignedRewardPayload(d)（请求 id 落在 ElevenSignedAwardData 而非 ElevenSignedData 时选 id=1，否则 id=0，strs 命中真实配置行）、elevenPassRewardPayload()（id=0/strs 非空）、elevenFundPayload()（复用 actFundPayload('eve')，list 12 行、it2 恒 0 避免误点红点）、elevenGiftAckPayload()（it=0）；index.ts 追加五个 handler，全部 HOT-only：旧表无 req/resp 类型统一 ackCode(ctx,id,0,uuid) 空帧，热更表 1432/1434/1435/1437 走 ctx.send 真实 payload、1439 无 resp 类型走 ctx.push 空帧。

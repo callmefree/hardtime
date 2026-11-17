@@ -8,10 +8,10 @@
 | 维度 | 数值 | 口径 |
 |---|---|---|
 | 热更表消息号 | req 727 / resp 1064 / 并集 1298 | `proto/hot/msgmap.json` |
-| 服务端 handler | **779** | `server/src/index.ts` handler 表 |
-| 服务端字面量下发号 | **656** | `ctx.send(<id>)` / `sendAs(<id>)` |
+| 服务端 handler | **786** | `server/src/index.ts` handler 表 |
+| 服务端字面量下发号 | **661** | `ctx.send(<id>)` / `sendAs(<id>)` |
 | C2S 客户端可达 | **1007**（有请求体 696 + 无请求体 311） | client-hot 源码引用 ∩ 热更表 |
-| C2S 已实现 / 缺口 | **738 / 269**（73.3%） | 可达 ∩ handler |
+| C2S 已实现 / 缺口 | **745 / 262**（74.0%） | 可达 ∩ handler |
 | S2C 客户端有消费者 | **846** | client-hot 源码引用 ∩ 热更表 |
 | S2C 已下发 / 缺口 | **503 / 343**（59.5%） | 消费者 ∩ 字面量下发 |
 | 表外死号 | handler 13 / send 3 | 号不在 req ∪ resp |
@@ -26,7 +26,6 @@
 
 | 模块 | 缺口号数 | 号列表（前 12） |
 |---|---|---|
-| `NewYearBuyCount.ts` | 4 | 673, 676, 995, 1666 |
 | `LikeDaoYingMapManager.ts` | 4 | 1500, 1788, 1789, 1790 |
 | `DecomposeGoodsPreDlg.ts` | 3 | 59, 66, 89 |
 | `TeamFubenWishDlg.ts` | 3 | 724, 725, 726 |
@@ -51,6 +50,7 @@
 | `SpringBuyVitDlg.ts` | 2 | 911, 2149 |
 | `CareerStationOrderDlg.ts` | 2 | 931, 932 |
 | `HuanJingFubenView.ts` | 2 | 950, 951 |
+| `FuWenFuliDlg.ts` | 2 | 992, 994 |
 
 ## 3. S2C 缺口按响应类型归组（前 20）
 
