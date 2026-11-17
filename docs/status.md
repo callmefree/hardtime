@@ -976,6 +976,13 @@ S2C 未下发（198 / 303）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 157 轮：海外首通/首杀 ShouTongJingZhu 1471 / 1472 / 1473（goal_round 26/30）
+
+- 实现：新增 server/src/haiwaiactive.ts，读 server/data/config/ShouTongJingZhu.txt（25 行：17× type3 本服副本首通 + 8× type2 本服稀有首杀），合成 ShoutongRes.list；store.ts 增 PlayerRecord.haiWaiActive（view/endTime/claimed）；index.ts 三 handler（纯 HOT，旧表空 ack）：1473 bodyless 登录查询→Str2Msg{strValue:view,strValue2:结束时间毫秒}，1471 bodyless→ShoutongRes 全量列表，1472 IdMsg{str:配置 id}→标记已领并回同步列表。
+- 客户端契约：client-hot/HaiWaiActive.addEvent 消费 1471/1472/1473，JingzhuDlg 发 1471/1472；updateData 直接读 t.list.length，protobuf defaults:false 下空 repeated 会崩，故 list 恒 >=1 行、每行 playerInfos/xiyouPlayerInfo 各 1 个真实 ViewPlayer；1473 的 strValue2 为绝对毫秒，客户端用它减 svrCurTime 做倒计时。
+- 门禁：unit 18/18；隔离服 9106 HOT e2e 13/13 ×2（日志零 error）、9107 OLD 空 ack 5/5；覆盖度 BASELINE 783/542→786/545，COVERAGE c2s=786/1007（78.1%）s2c=545/846（64.4%）handlers=839 sends=708，PROTO_COMPAT_FULL_OK；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77；真实 fixture 复跑 13/13。
+- 诚实边界：单人本地拟合，无真实跨服队伍聚合、首通/首杀记录；奖励不写背包不加货币；活动窗口为登录起 7 天的本地拟合值；旧表三号无行为（空 ack）。
+
 ## 第 156 轮：神器 ShenQi 族 2071 / 2072 / 2077 / 2078 / 2079 / 2085 / 2086（goal_round 25/30）
 
 本轮补齐**神器 ShenQi** 七个 HOT-only 号（旧表 proto 整段无定义，服务端统一空 ack）：2071 bodyless→ShenQiInfoList（神器列表）、2072 IntStrMsg{intValue:op,strValue:id}→ShenQiInfoList（op 1 激活 / 2 升级 / 3 升星）、2077 IdMsg→IdMsg（天赋重置回显）、2078 Str2Msg→Str2Msg（天赋升级回显）、2079 bodyless→DaoLingQiList（器灵核心）、2085/2086 Str2Msg→ShenQiPiFuList（皮肤切换/查询）。新增 server/src/shenqi.ts（表加载器 + 状态机 + 载荷合成，反引号分隔配置表），store.ts 落档 shenqi/shenqiCore/shenqiTalent/shenqiPifu，index.ts 在 2131 之后挂 7 个 handler。配置 shengZhuSQUpLv (101 行 lv0..100) / shengZhuAllType (hl_001..hl_008) / PiFuData (81 行 PFID0001..) / shengZhuSkillData (85 行) 全部接入。

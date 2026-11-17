@@ -431,6 +431,8 @@ export interface PlayerRecord {
   fundClaimed?: string[];
   /** 第 155 轮累充 1091/1092/1093 独立状态（与 MT 累充礼包 gift3 隔离） */
   leiChong109?: { claimedDays?: number[]; claimedSum?: number[]; recharge?: number };
+  /** 第 157 轮：海外首通/首杀 ShouTongJingZhu 1471/1472/1473（本地拟合窗口与领取状态） */
+  haiWaiActive?: { view: number; endTime: number; claimed?: Record<string, number> };
   /** 春节礼包购买次数（`type:giftId` → 次数） */
   springGift?: Record<string, number>;
   /** 是否已购买春节战令 */

@@ -166,6 +166,8 @@ import { cfInfoPayload, cfClaim } from './careerfund.ts';
 import { lcInfoPayload, lcClaimDay, lcClaimSum } from './leichong.ts';
 // 第 156 轮：神器 ShenQi 族 2071/2072/2077/2078/2079/2085/2086（纯 HOT）
 import { sqInfoPayload, sqOperate, sqTalentReset, sqTalentUpgrade, sqCorePayload, sqPifuPayload } from './shenqi.ts';
+// 第 157 轮：海外首通/首杀 ShouTongJingZhu 1471/1472/1473（纯 HOT）
+import { shoutongPayload, haiWaiStatusOf, haiWaiEnsure, haiWaiClaim } from './haiwaiactive.ts';
 import {
   lzAcceptRows, lzCoinPayload, lzFishCountPayload, lzFishShopPayload,
   lzGuiNaPayload, lzInfoPayload, lzIntStrRows, lzShopRows,
@@ -3387,6 +3389,31 @@ const handlers: Record<number, Handler> = {
     ctx.send(2086, sqPifuPayload(p, d?.strValue, d?.strValue2), 0, uuid);
     world.save();
     ctx.log('SHENQI 2086 pifu ' + String(d?.strValue ?? '-') + '/' + String(d?.strValue2 ?? '-'));
+  },
+  // ---- 第 157 轮：海外首通/首杀 ShouTongJingZhu 1471/1472/1473（纯 HOT）----
+  1473: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1473, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1473, -1, uuid);
+    haiWaiEnsure(p);
+    ctx.send(1473, haiWaiStatusOf(p), 0, uuid);
+    ctx.log('HAIWAI 1473 status');
+  },
+  1471: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1471, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1471, -1, uuid);
+    ctx.send(1471, shoutongPayload(p), 0, uuid);
+    ctx.log('HAIWAI 1471 list');
+  },
+  1472: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1472, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1472, -1, uuid);
+    if (!haiWaiClaim(p, d?.str)) return ackCode(ctx, 1472, -1, uuid);
+    world.save();
+    ctx.send(1472, shoutongPayload(p), 0, uuid);
+    ctx.log('HAIWAI 1472 claim ' + String(d?.str ?? '-'));
   },
   // ---- 第 151 轮：TbcLunZhiManager 轮制活动族 1652 + 推送 1653-1661/1667/1668（纯 HOT）----
   1652: (_d, ctx, uuid) => {

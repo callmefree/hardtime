@@ -238,7 +238,10 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 2079 DaoLingQiList 在 dealMsg_2079 真消费（S2C +1）；2085/2086 ShenQiPiFuList 在 dealMsg_2085/2086
 // 真消费（S2C +2）；2077/2078 是 sendMsgCallBack 回显只判 code 不计 S2C → C2S +7 / S2C +5。
 // 实际 s2c 扫描 +7（多次回包/推送的 send 字面量）。
-const BASELINE = { c2sHandled: 783, s2cSent: 542 };
+// 第 157 轮：海外首通/首杀 ShouTongJingZhu 1471/1472/1473（三个纯 HOT-only mirror）。
+// 1473 Str2Msg 在 client-hot/HaiWaiActive.addEvent 真消费；1471/1472 的 ShoutongRes 在
+// HaiWaiActive.addEvent + JingzhuDlg 真消费 → C2S +3 / S2C +3。
+const BASELINE = { c2sHandled: 786, s2cSent: 545 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
