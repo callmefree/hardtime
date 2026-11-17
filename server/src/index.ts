@@ -163,6 +163,9 @@ import {
   lzAcceptRows, lzCoinPayload, lzFishCountPayload, lzFishShopPayload,
   lzGuiNaPayload, lzInfoPayload, lzIntStrRows, lzShopRows,
 } from './tbclunzhi.ts';
+import {
+  zhBind, zhBindPayload, zhClaim, zhInfoPayload, zhReward,
+} from './zhaohui.ts';
 import { springRankPayload } from './springpeak.ts';
 import {
   advClaimPayload,
@@ -3347,6 +3350,59 @@ const handlers: Record<number, Handler> = {
   1668: (_d, ctx, uuid) => {
     if (!isHot()) return ackCode(ctx, 1668, 0, uuid);
     ctx.send(1668, lzFishCountPayload(), 0, uuid);
+  },
+  // ---- 第 152 轮：回流/召回活动 ZhaoHui 族 1751-1755（HOT-only；1752/1754/1755 无 resp 走 ack）----
+  1751: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1751, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ctx.send(1751, { recallID: '', isRecall: 0, rewardData: [{ it1: 0, it2: 0, it3: 0 }] }, 0, uuid);
+    ctx.send(1751, zhInfoPayload(p), 0, uuid);
+    ctx.log('ZHAOHUI 1751 info');
+  },
+  1752: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1752, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1752, -1, uuid);
+    const r = zhClaim(p, d?.it);
+    if (!r.ok) return ackCode(ctx, 1752, -1, uuid);
+    for (const [tid, n] of r.items) {
+      if (tid === '10004') p.gold = (p.gold ?? 0) + n;
+      else addItemToBag(ctx, tid, n);
+    }
+    world.save();
+    ackCode(ctx, 1752, 0, uuid);
+    ctx.log('ZHAOHUI 1752 claim id=' + r.id);
+  },
+  1753: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1753, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ctx.send(1753, { isBindPlayer: 0, isReward: 0 }, 0, uuid);
+    ctx.send(1753, zhBindPayload(p), 0, uuid);
+    ctx.log('ZHAOHUI 1753 bind info');
+  },
+  1754: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1754, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1754, -1, uuid);
+    const r = zhBind(p, d?.str);
+    if (!r.ok) return ackCode(ctx, 1754, -1, uuid);
+    world.save();
+    ackCode(ctx, 1754, 0, uuid);
+    ctx.log('ZHAOHUI 1754 bind code=' + String(d?.str ?? ''));
+  },
+  1755: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1755, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1755, -1, uuid);
+    const r = zhReward(p);
+    if (!r.ok) return ackCode(ctx, 1755, -1, uuid);
+    for (const [tid, n] of r.items) {
+      if (tid === '10004') p.gold = (p.gold ?? 0) + n;
+      else addItemToBag(ctx, tid, n);
+    }
+    world.save();
+    ackCode(ctx, 1755, 0, uuid);
+    ctx.log('ZHAOHUI 1755 reward');
   },
   903: (_d, ctx, uuid) => ctx.send(903, actPayload('apr', 'fund'), 0, uuid),
   905: (d, ctx, uuid) => ctx.send(905, actPayload('apr', 'gift', d), 0, uuid),

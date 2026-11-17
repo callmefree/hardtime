@@ -223,14 +223,15 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 第 150 轮：大使馆 DaShiGuan 481/482/483（C2S +3、S2C +3：三个 S2C 都有 netFun/addEvent 消费者）→ 753/507 抬到 756/510。
 // 第 151 轮：七日签到 1941/1942 + TbcLunZhi 轮制活动 1652 + 12 推送号 → C2S +3（756→759）、S2C +14（510→524）。
 // 1942 为 sendMsgCallBack 回调只判 code，无 netFun 消费者不计 S2C；TbcLunZhi 的 1653-1661/1667/1668 均在 client-hot/TbcLunZhiManager.addEvent 真消费。
-const BASELINE = { c2sHandled: 759, s2cSent: 524 };
+// 第 152 轮回流/召回 ZhaoHui：C2S 1751/1752/1753/1754（1755 callback-only 不计）+ S2C 1751/1753 真消费。
+const BASELINE = { c2sHandled: 763, s2cSent: 526 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
 // 两个号在 HOT 表里 req/resp 都没有类型，客户端用 sendMsg 发、服务端只回 code 帧（空 ack / 失败 code=-1）。
 // 1348 = ReturnActivitySelectSeverDlg pub_btn_11（关闭/返回）：sendMsgCallBack(C2S_1348,null) 只判 0==e 后关面板，
 // HOT/OLD 表都没有注册类型，服务端只回 code 帧。
-const BODYLESS_KNOWN = [7, 23, 248, 265, 1107, 1154, 1161, 1348, 1492, 1699, 1836, 1913, 1992];
+const BODYLESS_KNOWN = [7, 23, 248, 265, 1107, 1154, 1161, 1348, 1492, 1699, 1755, 1836, 1913, 1992];
 // 表外下发号：这些 id 在 req ∪ resp 里都没有类型，但必须回 code 帧（客户端按 msgId 派发），
 // 所以 ctx.push(<id>) 的字面量是合法的 —— 白名单要人工确认后才加。
 // 1992 = HexGameManager.initMsg 的进场空包：客户端发它、服务端只能回 code 帧（req/resp 都没有类型）。

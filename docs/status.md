@@ -976,6 +976,14 @@ S2C 未下发（198 / 303）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 152 轮：回流/召回活动 ZhaoHui 族 1751 / 1752 / 1753 / 1754 / 1755（goal_round 22/30）
+
+- 回流/召回活动（纯 HOT，旧表整段无协议）：1751 bodyless → MTRecallData（recallID/isRecall/rewardData 三行任务进度），1753 bodyless → MTRecallInfo（isBindPlayer/playerMsg/isReward）；1752 IntMsg{it:配置 id} 领任务奖、1754 IdMsg{str:召回码} 绑定、1755 bodyless 领绑定奖，三号无 resp 类型走 ack/失败 code 帧（1755 callback-only 不计覆盖度但仍是 client 回调依赖）。配置 MTRecallData.txt（10001-10003）/ MTRecallConstData.txt（activityTime/bindReward/accountBind）。
+- 台账 PlayerRecord.zhaohui{progress,claimed,bindCode,isBindPlayer,isReward}：任务进度/已领/绑定/领奖全部幂等；首次 S2C_1751 即给首行满进度并落档，保证客户端 it3=1 可领态点 1752 能真领到；rewardData 保底哨兵行避免空 repeated → undefined 客户端 .some()/.setData() TypeError；playerMsg.name 带 's1.' 前缀满足 split('.')[1]，头像框等字段走 playerview.playerMsgOf。
+- 覆盖度：C2S 759→763、S2C 524→526、handlers 816、sends 687；C2S 75.8% / S2C 62.2%。1755 在 HOT/OLD 均无 resp 映射、仅 sendMsgCallBack 判 code，已加入 BODYLESS_KNOWN 白名单。
+- 门禁：unit 28/28；隔离服 9106 HOT e2e 14/14 连跑两次幂等、旧表 9107 冒烟 7/7 全空 ack，日志无 error/warn/encode/verify；coverage GREEN；proto-compat OK blocked_signals=0；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
+- 诚实边界：activityTime 秒窗口已过期（2026-04/05），客户端活动时间显示会归零但面板仍可用；奖励发到背包/虚拟货币由现有 addItemToBag 与 p.gold 记账完成，召回关系链（跨账号邀请）为本地单账号模拟，未接入真实账号绑定后端。
+
 ## 第 151 轮：七日签到 1941/1942 + TbcLunZhi 轮制活动族 1652 + 12 推送号（goal_round 21/30）
 
 - 七日签到（纯 HOT）：1941 bodyless → QDInfo（红点源 + 面板），1942 IdMsg{str:配置 id} → IntStrs。配置 sevenDaySignedData（7 行）/ LeiJiRewardData（5 行）。台账 PlayerRecord.qiriqiandao{loginDays,claimed}，领取幂等、未知 id 报错；hdEndTime 下发 now+7d 避免面板过期死板。

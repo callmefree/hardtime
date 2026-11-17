@@ -80,6 +80,14 @@ export interface PlayerRecord {
   dashiguan?: Record<string, { lv: number; domate: number }>;
   /** 第 151 轮：七日签到台账，loginDays 当前签到天数、claimed 已领取配置 id */
   qiriqiandao?: { loginDays: number; claimed: string[] };
+  /** 第 152 轮：回流/召回活动台账（任务进度/已领、绑定码与领取标记） */
+  zhaohui?: {
+    progress: Record<string, number>;
+    claimed: string[];
+    bindCode: string;
+    isBindPlayer: number;
+    isReward: number;
+  };
   /**
    * 第 141 轮：幻化台账（691 解锁 / 692 应用外观 / 693 宝箱 / 694 保存方案 / 695 方案改名），
    * 语义与表访问见 server/src/huanhua.ts。
