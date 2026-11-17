@@ -243,7 +243,10 @@ function collectReadGroups(bodyStr) {
   }
   return groups;
 }
-const section3 = { checked: 0, missing: [], noHotReq: 0 };
+// 第 144 轮：handler 内出现 isHot() 时把「读了 HOT 请求类型里没有的键」记为已适配，
+// 与 SECTION 4 的 isHot 适配判定同口径（典型例子 C2S_718：HOT 是 IntStrMsg{intValue,strValue}、
+// 旧表是 IdMsg{str}，handler 用 isHot() 分流取字段，旧字段名不属于 HOT 类型但不构成阻塞）。
+const section3 = { checked: 0, missing: [], missingAdapted: [], noHotReq: 0 };
 for (const h of handlers) {
   const hn = hotMap.req[String(h.id)];
   if (!hn) { section3.noHotReq++; continue; }
@@ -253,7 +256,9 @@ for (const h of handlers) {
   if (!groups.length) continue;
   section3.checked++;
   const miss = groups.filter((g) => g.every((k) => !ht.fields[k])).map((g) => g.join('|'));
-  if (miss.length) section3.missing.push('C2S_' + h.id + '@' + h.line + '/' + hn + ':-' + miss.join(','));
+  if (!miss.length) continue;
+  const rec = 'C2S_' + h.id + '@' + h.line + '/' + hn + ':-' + miss.join(',');
+  if (/isHot\(\)/.test(h.body)) section3.missingAdapted.push(rec); else section3.missing.push(rec);
 }
 
 // ---------- SECTION 4：send 写键 ----------
@@ -326,7 +331,8 @@ out('SAME_NAME_FIELD_RETYPED=' + section2.retyped.length + ' ' + show(section2.r
 
 out('=== SECTION 3 handler 读键 vs HOT 请求类型 ===');
 out('HANDLERS=' + handlers.length + ' 带读键且有HOT请求类型的=' + section3.checked + ' 无HOT请求类型=' + section3.noHotReq);
-out('READ_KEY_MISSING_HOT=' + section3.missing.length + ' ' + show(section3.missing));
+out('READ_KEY_MISSING_HOT=' + section3.missing.length + ' (未适配) / ' + section3.missingAdapted.length +
+    ' (isHot 分支内) ' + show(section3.missing.concat(section3.missingAdapted)));
 
 out('=== SECTION 4 ctx.send 字面量写键 vs 响应类型 ===');
 out('SEND_SITES=' + sites.length + ' LITERAL_SITES=' + section4.literal + ' UNPARSED=' + section4.unparsed +

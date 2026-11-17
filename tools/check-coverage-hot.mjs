@@ -193,7 +193,16 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 700（同）在 client-hot 都有 S2C_ 字面量故计入；697 没有 netFun 消费者（面板发完即关），
 // 列表刷新靠服务端补推 699（ctx.push，原本不计入 sends；699 在旧表连 resp 类型都没有，
 // 服务端只在热更表推），按既有口径不计入 sends。
-const BASELINE = { c2sHandled: 718, s2cSent: 495 };
+// 第 144 轮：组队副本 TeamFuben 族 710 / 715 / 718 / 723 / 730 →
+// C2S +5（718→723）：710 RoomMatch{mapId,types[],type}（匹配/取消，msgmap 无 resp ⇒ ack）、
+// 715 空包（准备倒计时毫秒）、718 IntStrMsg{strValue 队员id, intValue 方案序号}（旧表是 IdMsg{str}，handler 内分流）、
+// 723 IntStrMsg（方案切换，旧表无此号 ⇒ ack 早退）、730 空包（副本状态 Id2Msg）。
+// S2C +2（495→497）：715（IntMsg{it 毫秒}，TeamFubenEnterDlg 的 addEvent 读 e.it）、
+// 730（Id2Msg{str1,str2}，TeamFuBenView 的 sendMsgCallBack 与 TeamFubenManager 的 addEvent 都读）；
+// 710 / 718 / 723 在两表都没有 resp 类型（客户端只判 code），按既有口径不计入 sends。
+// 顺带修掉旧表登录噪声：enterRole 里 961/970/1001/1003/1007 五帧热更专属推送原先无条件发，
+// 旧表没有对应 resp 类型会打「!! encode S2C_xxx failed」，现按 isHot() 分流（不影响热更表行为）。
+const BASELINE = { c2sHandled: 723, s2cSent: 497 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

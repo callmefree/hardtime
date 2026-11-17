@@ -871,6 +871,21 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 144 轮：组队副本 TeamFuben 族 710 / 715 / 718 / 723 / 730（goal_round 20/30）
+
+**范围**：新增 `server/src/teamfb.ts`（约 200 行：`fubenRowOf` 复用副本配置解析 + `tfbConst` 常量读取 + `tfbIsTeamMap` 与客户端 `TeamFubenManager.isTeamFuBenMap` 同口径（`mainType > 0`）+ `tfbReadyMs` 读 `ConstantData.FubenReadyTime` + `tfbSetProgram` / `tfbProgramOf` 方案落档 + `tfbStatusPayload` 压阵时间载荷 + `tfbMatchStart` / `tfbMatchCancel` / `tfbMatchState` 撮合态），`server/src/store.ts` 的 `PlayerRecord` 增 `tfbMatch?: { mapId, types, at }` 与 `tfbPrograms?: Record<string, number>`，`server/src/index.ts` 新增 710 / 715 / 718 / 723 / 730 五个 handler，新增探针 `tools/check-teamfb.mjs`（unit 33 项 + e2e 22 项）。
+
+**客户端契约（逐条实测 client-hot）**：`FubenMatchDlg` 的 `sendMatch` 发 `C2S_710{mapId, types:[勾选档位], type:0}`、`sendCancel` 发 `{mapId, type:1}`，两者都走 `sendMsgCallBack` 只判 `code`，因此服务端不需要推任何 S2C；`TeamFubenEnterDlg.onLoad` 注册 `S2C_715` 并把 `e.it` 当**准备倒计时毫秒**（`progBar = it / ConstantData.FubenReadyTime`，`it<=0` 立刻 `onClose`），进房时发 `sendMsg(C2S_715, null)`；`TeamFubenHuobanItem` 发 `C2S_718{strValue: 队员 id, intValue: 方案序号}` 与 `C2S_723{strValue: 队员 id, intValue: 索引}` 用于保存队友技能方案；`TeamFuBenView` 与 `TeamFubenManager` 都用 `sendMsgCallBack(C2S_730, null)` 读 `t.str1 / t.str2` 写进 `YZ_TIME` / `TBC_YZ_TIME` 再拼进建房包，字段必须是非空字符串。
+
+**配置与两表差异**：`fubenZhuFuData.txt` 与 `TeamYaZhiData.txt` **只有表头没有数据行**，`TeamFubenWishPreDlg.refresh` 直接读 `getTeamWishCfg(t).maxRevive` 无 null 守卫 ⇒ 祝福面板不可达，`yrSkill` 列表恒空 ⇒ 724 / 725 / 726 三个号零可验证效果，本轮不做（724 在客户端 `updateLevels` 里有 `if (!t || 0 === t.length) return`，空 list 安全）。两表类型不同：718 在热更表是 `IntStrMsg{intValue,strValue}`、旧表是 `IdMsg{str}`，handler 用 `isHot()` 分流；723 / 730 旧表整段不存在，一律 `if (!isHot()) return ctx.ack(...)` 早退。
+
+**撮合语义（诚实实现）**：服务端没有跨玩家撮合引擎，710 `type=0` 只做「校验团本图 + 记录撮合态 + 把玩家拉进单人临时大厅并推房态」，`type=1` 清撮合态并在独占大厅时走 `fubenDissolve` 推 `S2C_308`，因此面板会立刻显示「匹配成功」而不会真的等对手。
+
+**顺带修掉的真实缺陷**：`enterRole` 里 961 / 970 / 1001 / 1003 / 1007 五帧热更专属推送原先无条件发送，旧表没有对应响应类型 ⇒ 旧表每次登录都打 `!! encode S2C_961 failed: no response type for msgId 961`（970 / 1001 / 1003 / 1007 同）。已用 `if (isHot())` 包住，旧表登录日志 `error|warn|fail|drop|invalid` 计数归零，热更表行为不变。
+
+**门禁**：`node --check` / `--experimental-strip-types --check` 全绿；unit 33/33；隔离服 9106 e2e 22/22 连跑两次；旧表 9107 冒烟 19/19；覆盖度 BASELINE 718/495 → 723/497，`COVERAGE c2s=723/1007 gap=284 s2c=497/846 gap=349 handlers=764 sends=647`（C2S 71.8% / S2C 58.7%）；`check-proto-compat-full.mjs` 的 SECTION 3 补上 `isHot()` 适配判定（与 SECTION 4 同口径）后 `PROTO_COMPAT_FULL_OK blocked_signals=0`；默认表 regress（40/0）→ 9100 热更表 + 19100 旧表 acceptance 77/77 ACCEPTANCE_ALL_GREEN。
+
+**诚实边界**：① 无跨玩家撮合，710 匹配即进单人房；② 715 的准备倒计时取 `ConstantData.FubenReadyTime`（20000 ms）固定值，不做真人准备确认；③ 730 的压阵时间来自空表 `TeamYaZhiData` ⇒ 固定空字符串；④ 718 / 723 只把方案序号落档到 `p.tfbPrograms` 并对齐 `fubenroom` 的方案索引，队友战斗 AI 仍按服务端既有逻辑跑，不读玩家方案内容；⑤ 724 / 725 / 726 因 `fubenZhuFuData` / `TeamYaZhiData` 空表不做，祝福与压阵面板在客户端仍不可达。
 ## 第 143 轮：全身幻化 WholeHuanHua 族 697 / 698 / 700 + 699 列表实化（goal_round 19/30）
 
 **范围**：新增 `server/src/qshuanhua.ts`（约 300 行：`SpecialHuanhuaData` 全身幻化表解析 + 四态状态机 `qsState` + 面板构造器 `qsPayload` + 三个业务动作 `qsUnlock` / `qsUse` / `qsCancel`，使用费 `qsUseCost(lv) = max(0, lv-25) × HuanhuaCostData[99].huanHuaCostBase`），`server/src/store.ts` 的 `PlayerRecord` 增 `qsHuanHua?: { unlocked, using }`，`server/src/playerview.ts` 的 `playerMsgOf` 透传 `qsHuanHuaId`（`PlayerMsg` 37 号字段），`server/src/index.ts` 新增 697 / 698 / 700 三个 handler、把 699 从占位载荷换成真实列表并在登录时补推，新增探针 `tools/check-qshuanhua.mjs`（unit 36 项 + e2e 22 项）。

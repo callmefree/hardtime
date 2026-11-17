@@ -81,6 +81,11 @@ export interface PlayerRecord {
     plans?: Record<string, { name: string; suit: Array<{ part: number; equipId: string }> }>;
     boxes?: Record<string, number>;
   };
+  /**
+   * 第 144 轮：组队副本 TeamFuben 台账（710 匹配态 / 718·723 伙伴方案序号），语义见 server/src/teamfb.ts。
+   */
+  tfbMatch?: { mapId: string; types: number[]; at: number };
+  tfbPrograms?: Record<string, number>;
   /** 第 143 轮：全身幻化（WholeHuanHua）解锁表与当前穿戴 id */
   qsHuanHua?: {
     unlocked?: Record<string, number>;

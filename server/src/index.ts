@@ -31,6 +31,9 @@ import {
   skillYuShePayload,
 } from './fubenroom.ts';
 import {
+  tfbMatchCancel, tfbMatchStart, tfbProgramOf, tfbReadyMs, tfbSetProgram, tfbStatusPayload,
+} from './teamfb.ts';
+import {
   boxListBody, copyViewBody, curSeason, daMiJingBody, fubenRowOf, guildBossMapBody, isBigMiJingMap,
   miJingFubenIds, nianShouBody, seasonBody, teamFubenBody,
   type CopyViewBody, type CopyViewOpts, type ScenePeer,
@@ -1749,6 +1752,43 @@ const handlers: Record<number, Handler> = {
     broadcastRoom(room, ctx);
     ctx.log(`TEAM ROOM START ${room.roomId} map=${room.mapId} peers=${peers.length} ready=${room.ready.length}`);
   },
+  // 710 组队副本匹配 / 取消（RoomMatch{mapId, types[], type}；msgmap 无 resp 类型 ⇒ ack）
+  //   type 0 开始：登记匹配态 + 本地建单人大厅（本服无跨玩家撮合引擎，与已实现的 C2S_310 同口径）
+  //   type 1 取消：清匹配态；若自己独占临时大厅则解散并推 S2C_308 关面板
+  710: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 710, -1, uuid);
+    if (Number(d?.type ?? 0) === 1) {
+      const had = tfbMatchCancel(p);
+      const room = getRoom(String(ctx.roomId ?? ''));
+      const solo = !!room && room.leaderId === p.id && room.members.length <= 1 && room.robots.length === 0;
+      ctx.log(`TEAM FUBEN CANCEL ${p.name} had=${had} solo=${solo}`);
+      if (solo && room) return fubenDissolve(ctx, room, 710, uuid);
+      return ackCode(ctx, 710, 0, uuid);
+    }
+    const res = tfbMatchStart(p, String(d?.mapId ?? ''), Array.isArray(d?.types) ? (d?.types as number[]) : []);
+    if (!res.ok || !res.state) {
+      ctx.log(`TEAM FUBEN MATCH DENY ${p.name} map=${String(d?.mapId ?? '')} reason=${res.reason}`);
+      return ackCode(ctx, 710, -1, uuid);
+    }
+    ackCode(ctx, 710, 0, uuid);
+    const cur = getRoom(String(ctx.roomId ?? ''));
+    if (!cur || cur.leaderId !== p.id) {
+      const room = createRoom(res.state.mapId, memberOf(p), { join: 0 });
+      ctx.roomId = room.roomId;
+      mpJoin(ctx);
+      ctx.push(roomPushId(), roomPayload(room, p.id), 0, 0);
+      ctx.log(`TEAM FUBEN MATCH ${res.state.mapId} types=[${res.state.types.join(',')}] -> ${room.roomId}`);
+    } else {
+      ctx.log(`TEAM FUBEN MATCH ${res.state.mapId} types=[${res.state.types.join(',')}] keep ${cur.roomId}`);
+    }
+  },
+  // 715 组队副本准备倒计时（空包 → IntMsg{it 毫秒}；客户端 progBar = it / FubenReadyTime，it<=0 立刻关面板）
+  715: (_d, ctx, uuid) => {
+    const ms = tfbReadyMs();
+    ctx.send(715, { it: ms }, 0, uuid);
+    ctx.log(`TEAM FUBEN READY ${ms}ms`);
+  },
   // 712 处理申请（IntStrMsg{strValue playerId?, intValue 0 同意 / 1 拒绝}；无 strValue = 全部）
   712: (d, ctx, uuid) => {
     const p = ctx.player;
@@ -1807,6 +1847,16 @@ const handlers: Record<number, Handler> = {
     ctx.send(717, { players: partnerPlayers(), skillPrograms: [], skillDefPrograms: [], moNengDefPrograms: [] }, 0, uuid);
     ctx.log(`TEAM ROOM PARTNERS n=${partnerCatalog().length}`);
   },
+  // 718 队员伙伴方案设定（HOT IntStrMsg{strValue 队员id, intValue 方案序号}；旧表是 IdMsg{str} ⇒ 必须分流）
+  718: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 718, -1, uuid);
+    const target = String((isHot() ? d?.strValue : d?.str) ?? '');
+    const idx = Number(isHot() ? (d?.intValue ?? 0) : 0) || 0;
+    const r = tfbSetProgram(p, target, idx);
+    ackCode(ctx, 718, r.ok ? 0 : -1, uuid);
+    ctx.log(`TEAM FUBEN PROGRAM SET ${p.name} target=${target} idx=${idx} ok=${r.ok} reason=${r.reason}`);
+  },
   // 719 邀请玩家（IdMsg{str playerId}）：记录邀请并把房间推给对方（客户端只判 code）
   719: (d, ctx, uuid) => {
     const p = ctx.player;
@@ -1826,6 +1876,26 @@ const handlers: Record<number, Handler> = {
     const players = groupPlayers(room, gid);
     ctx.send(720, { players }, 0, uuid);
     ctx.log(`TEAM ROOM GROUP ${room.roomId} gid=${gid} n=${players.length}`);
+  },
+  // 723 队员伙伴方案切换（IntStrMsg{strValue 队员id, intValue 方案序号}；旧表无此号 ⇒ ack 早退）
+  //   客户端回调是三元签名但 NetClient 只传 (payload, code)，第三参恒 undefined ⇒ 只判 code，不设计载荷
+  723: (d, ctx, uuid) => {
+    if (!isHot()) return ctx.ack(723, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 723, -1, uuid);
+    const target = String(d?.strValue ?? '');
+    const idx = Number(d?.intValue ?? 0) || 0;
+    const r = tfbSetProgram(p, target, idx);
+    ackCode(ctx, 723, r.ok ? 0 : -1, uuid);
+    ctx.log(`TEAM FUBEN PROGRAM SWITCH ${p.name} target=${target} idx=${idx} ok=${r.ok} reason=${r.reason} was=${tfbProgramOf(p, target)}`);
+  },
+  // 730 组队副本状态（空包 → Id2Msg{str1, str2} 两个时间串；旧表无此号 ⇒ ack 早退）
+  //   诚实边界：TeamYaZhiData.txt 本仓 0 数据行（压阵未开放）⇒ 两个字段为空串，客户端只做字符串拼接
+  730: (_d, ctx, uuid) => {
+    if (!isHot()) return ctx.ack(730, uuid);
+    const body = tfbStatusPayload();
+    ctx.send(730, body, 0, uuid);
+    ctx.log(`TEAM FUBEN STATUS str1='${body.str1}' str2='${body.str2}'`);
   },
   // 1012 佣兵入队/离队（IntStr3Msg{strValue gid, intValue 1 离队 / 0 入队} → IdMsg{str gid}）
   1012: (d, ctx, uuid) => {
@@ -9526,17 +9596,21 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
       const cs = csInfo(p);
       ctx.send(563, { it1: cs.it1, it2: cs.it2 });
     }
-    // 跨服三人竞技场（第 127 轮）：登录补 961 榜 + 970 报名/次数/奖励态。
-    // ArenaCrossServerManager.isBaoMing 初值是 -1，ArenaCrossServerView 的 challenge 按钮据此判定
-    // 「未报名」，不推 970 会让已报名玩家永远被弹回报名面板。
-    ctx.send(961, acRankPayload(ctx, liveCtxs), 0, 0);
-    ctx.send(970, acStatusPayload(p.id, isHot()), 0, 0);
-    // 佣兵（第 128 轮）：面板顶部好友币/招募次数只由 S2C_1001 写入（ybFriendCoinMax 初值 0），
-    // 且 YongbingManager 的 _initMsg 闩要靠首帧 1001 触发客户端补发 1003/1007；
-    // 服务端登录就推 1001 + 1003 + 1007，进面板时数据已就位。
-    ctx.send(1001, ybInfoPayload(p), 0, 0);
-    ctx.send(1003, ybListPayload(p), 0, 0);
-    ctx.send(1007, ybRewardPayload(p), 0, 0);
+      // 跨服三人竞技场（第 127 轮）：登录补 961 榜 + 970 报名/次数/奖励态。
+      // ArenaCrossServerManager.isBaoMing 初值是 -1，ArenaCrossServerView 的 challenge 按钮据此判定
+      // 「未报名」，不推 970 会让已报名玩家永远被弹回报名面板。
+      // 旧表 proto/msgmap.json 里 961 / 970 / 1001 / 1003 / 1007 连 resp 类型都没有，
+      // 无条件推送会打 「!! encode S2C_xxx failed: no response type」（第 144 轮旧表冒烟抓到的噪声），故按表分流。
+    if (isHot()) {
+      ctx.send(961, acRankPayload(ctx, liveCtxs), 0, 0);
+      ctx.send(970, acStatusPayload(p.id, isHot()), 0, 0);
+      // 佣兵（第 128 轮）：面板顶部好友币/招募次数只由 S2C_1001 写入（ybFriendCoinMax 初值 0），
+      // 且 YongbingManager 的 _initMsg 闩要靠首帧 1001 触发客户端补发 1003/1007；
+      // 服务端登录就推 1001 + 1003 + 1007，进面板时数据已就位。
+      ctx.send(1001, ybInfoPayload(p), 0, 0);
+      ctx.send(1003, ybListPayload(p), 0, 0);
+      ctx.send(1007, ybRewardPayload(p), 0, 0);
+    }
     // 全身幻化（第 143 轮）：客户端只在 ITEM_CHANGE 时发 C2S_699，打开面板本身不发请求，
     // 所以登录必须补推一帧列表，否则 QuanShenHuanhua 的 qsHuanhuaInfos 是空 Map、面板全空。
     // 旧表没有 WholeHuanHuaResp 类型（热更专属），只有热更表才推。
