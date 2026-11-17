@@ -159,6 +159,8 @@ import {
 } from './aprilremain.ts';
 import { dgDomate, dgMaxLv, dgMingWangList, dgState, dgUpgrade } from './dashiguan.ts';
 import { qdClaim, qdInfoPayload } from './qiriqiandao.ts';
+// 第 154 轮：SMshopInfo 商店信息族 228/994/2031 + QDInfo 2131
+import { payload228, payload994, payload2031 } from './smshopinfo.ts';
 import {
   lzAcceptRows, lzCoinPayload, lzFishCountPayload, lzFishShopPayload,
   lzGuiNaPayload, lzInfoPayload, lzIntStrRows, lzShopRows,
@@ -3298,6 +3300,29 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.send(1942, r.payload, 0, uuid);
     ctx.log('QIRIQIANDao 1942 claim id=' + String(d?.str ?? '-'));
+  },
+  // ---- 第 154 轮：SMshopInfo 商店信息族 228/994/2031 + QDInfo 2131（纯 HOT）----
+  228: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 228, 0, uuid);
+    ctx.send(228, payload228(d?.it), 0, uuid);
+    ctx.log('SMSHOP 228 zhanling ver=' + String(d?.it ?? '-'));
+  },
+  994: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 994, 0, uuid);
+    ctx.send(994, payload994(d?.intValue), 0, uuid);
+    ctx.log('SMSHOP 994 fuwen job=' + String(d?.intValue ?? '-'));
+  },
+  2031: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2031, 0, uuid);
+    ctx.send(2031, payload2031(), 0, uuid);
+    ctx.log('SMSHOP 2031 dijing');
+  },
+  2131: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2131, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2131, -1, uuid);
+    ctx.send(2131, qdInfoPayload(p), 0, uuid);
+    ctx.log('RECHARGEQD 2131 info');
   },
   // ---- 第 151 轮：TbcLunZhiManager 轮制活动族 1652 + 推送 1653-1661/1667/1668（纯 HOT）----
   1652: (_d, ctx, uuid) => {

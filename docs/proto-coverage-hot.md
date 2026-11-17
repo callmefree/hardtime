@@ -8,12 +8,12 @@
 | 维度 | 数值 | 口径 |
 |---|---|---|
 | 热更表消息号 | req 727 / resp 1064 / 并集 1298 | `proto/hot/msgmap.json` |
-| 服务端 handler | **820** | `server/src/index.ts` handler 表 |
-| 服务端字面量下发号 | **689** | `ctx.send(<id>)` / `sendAs(<id>)` |
+| 服务端 handler | **824** | `server/src/index.ts` handler 表 |
+| 服务端字面量下发号 | **693** | `ctx.send(<id>)` / `sendAs(<id>)` |
 | C2S 客户端可达 | **1007**（有请求体 696 + 无请求体 311） | client-hot 源码引用 ∩ 热更表 |
-| C2S 已实现 / 缺口 | **767 / 240**（76.2%） | 可达 ∩ handler |
+| C2S 已实现 / 缺口 | **771 / 236**（76.6%） | 可达 ∩ handler |
 | S2C 客户端有消费者 | **846** | client-hot 源码引用 ∩ 热更表 |
-| S2C 已下发 / 缺口 | **528 / 318**（62.4%） | 消费者 ∩ 字面量下发 |
+| S2C 已下发 / 缺口 | **532 / 314**（62.9%） | 消费者 ∩ 字面量下发 |
 | 表外死号 | handler 14 / send 3 | 号不在 req ∪ resp |
 
 ## 1. 为什么不是「727 条全写 handler」
@@ -31,7 +31,6 @@
 | `TeamFubenMuZhuangView.ts` | 3 | 1076, 1077, 1078 |
 | `LeiChongDlg.ts` | 3 | 1091, 1092, 1093 |
 | `AprilFoolsZhuanPanView.ts` | 3 | 1857, 1858, 1859 |
-| `ChongZhiManager.ts` | 3 | 2131, 2133, 2138 |
 | `RoleZhuangBeiView.ts` | 2 | 12, 103 |
 | `EquipTipsBodyBigView.ts` | 2 | 56, 70 |
 | `SkillPreSetItem.ts` | 2 | 196, 198 |
@@ -45,20 +44,21 @@
 | `WXManager.ts` | 2 | 775, 821 |
 | `CareerStationOrderDlg.ts` | 2 | 931, 932 |
 | `HuanJingFubenView.ts` | 2 | 950, 951 |
-| `FuWenFuliDlg.ts` | 2 | 992, 994 |
 | `GongnengPreDlg.ts` | 2 | 1051, 1052 |
 | `MainDaTing.ts` | 2 | 1145, 1428 |
 | `MagicCorruptionView.ts` | 2 | 1303, 1304 |
 | `GuildMoTaApplyDlg.ts` | 2 | 1404, 1413 |
 | `HaiWaiActive.ts` | 2 | 1471, 1473 |
+| `ZhanTuanRewardView.ts` | 2 | 1564, 1565 |
+| `TbcGuiNaActiveView.ts` | 2 | 1663, 1664 |
 
 ## 3. S2C 缺口按响应类型归组（前 20）
 
 | 响应类型 | 缺口号数 | 号列表（前 10） |
 |---|---|---|
 | `IdMsg` | 50 | 28, 50, 69, 183, 185, 194, 272, 284, 331, 354 … |
-| `IntStrMsg` | 42 | 71, 116, 119, 120, 122, 238, 252, 332, 378, 429 … |
-| `IntMsg` | 34 | 36, 86, 228, 239, 242, 391, 413, 425, 480, 571 … |
+| `IntStrMsg` | 41 | 71, 116, 119, 120, 122, 238, 252, 332, 378, 429 … |
+| `IntMsg` | 33 | 36, 86, 239, 242, 391, 413, 425, 480, 571, 753 … |
 | `Accepttask` | 22 | 411, 592, 595, 596, 612, 653, 654, 657, 658, 755 … |
 | `Int2StrMsg` | 12 | 68, 117, 405, 478, 572, 683, 953, 1612, 1640, 1781 … |
 | `Int2Msg` | 10 | 33, 103, 225, 427, 573, 660, 1575, 1859, 2089, 2148 |

@@ -871,6 +871,13 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 154 轮：商店信息 SMshopInfo 族 228 / 994 / 2031 + 充值签到 QDInfo 2131（goal_round 23/30）
+
+- 新增 4 个纯 HOT-only mirror handler：C2S_228（战灵商店 verNumTab）→ SMshopInfo、C2S_994（符文兑换 jobs）→ SMshopInfo、C2S_2031（钻石回馈，无包体）→ SMshopInfo、C2S_2131（充值签到信息，无包体）→ QDInfo。四号在旧表 proto/msgmap.json 的 req/resp 全无，OLD 侧统一空 ack。
+- 新增 server/src/smshopinfo.ts：读 ZhanlingShopData / FuWenDuihuanData / DiJingShopData 三张配置表，按列 verNum / jobs / shopId 过滤，输出 SCInfo limitlist（itemId 为表主键、type 非 0、limitlist 恒 >=1 行，避免客户端 .filter/.sort 对 undefined 崩）。endTime 为秒级 now+7d。2131 直接复用 server/src/qiriqiandao.ts 的 qdInfoPayload。
+- 门禁：node --check / --experimental-strip-types --check 全绿；unit 15/15 PASS smshopinfo-unit；隔离服 9106 HOT e2e 21/21 ×2、9107 OLD e2e 9/9，两侧日志零 error/warn；coverage c2s=771/1007（76.6%）s2c=532/846（62.9%）handlers=824 sends=693，VERDICT=COVERAGE_GATE_GREEN；PROTO_COMPAT_FULL_OK blocked_signals=0；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77 ACCEPTANCE_ALL_GREEN。
+- 诚实边界：三处商店只返回静态商品列表，不建模真实购买/限购扣减；2131 的签到天数按玩家登录天数近似。
+
 ## 第 153 轮：LikeDaoYing 世界 Boss 伙伴钩子 1788 / 1789 / 1790 / 1500（goal_round 22/30）
 
 - 覆盖收益：C2S 763→767（75.8%→76.2%，gap 244→240）、S2C 526→528（62.2%→62.4%，gap 320→318）、handlers 816→820、sends 687→689。
