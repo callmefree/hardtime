@@ -1,0 +1,89 @@
+// 第 155 轮：职业基金 CareerStationOrder 931/932 载荷构造（HOT-only，OLD 表无 req/resp）。
+// 协议形状与已实现的 491/492 逐字段同构，配置同为 fundData.txt（fund.ts loadFundData）。
+// 客户端 CareerStationOrderDlg：931->{it: fundType} -> FundInfo；932->{it1: fundType, it2:-1, it3:tier} -> Int2Strs。
+// 注意客户端 it2 恒为 -1（不传档位 id），故 932 领取时按「第一个可领档」自动推进。
+import { loadFundData } from './fund.ts';
+
+export interface CfPlayer { lv: number; funds?: Record<string, boolean>; fundClaimed?: string[]; }
+
+export interface CfRow {
+  id: number; cfgId: string; conditionPara: number;
+  items: [string, number][]; superItems: [string, number][];
+}
+
+export function cfRows(type: number): CfRow[] {
+  return loadFundData()
+    .filter((r) => r.type === type)
+    .sort((a, b) => a.id - b.id)
+    .map((r) => ({
+      id: r.id, cfgId: String(r.id), conditionPara: r.conditionPara,
+      items: r.rewards, superItems: r.superRewards,
+    }));
+}
+
+function claimedKey(type: number, id: number, tier: number): string {
+  return tier === 1 ? type + ':' + id + ':1' : type + ':' + id;
+}
+
+function isBought(p: CfPlayer, rows: CfRow[]): boolean {
+  if (p.funds && p.funds[String(rows.length ? rows[0].type : 0)]) return true;
+  const minLv = rows.length ? Math.min(...rows.map((r) => r.conditionPara)) : 0;
+  return p.lv >= minLv;
+}
+
+/** 931 FundInfo：list 至少 1 行（type 17 空表时给兜底行，客户端 getStatus 有 length 守卫但 setData 仍需数组）。 */
+export function cfInfoPayload(p: CfPlayer, typeRaw: unknown) {
+  const type = Number(typeRaw ?? 0) || 0;
+  const rows = cfRows(type);
+  const bought = isBought(p, rows);
+  const claimed = p.fundClaimed ?? [];
+  const list = rows.map((r) => {
+    const open = p.lv >= r.conditionPara ? 1 : 0;
+    return {
+      it1: r.id,
+      it2: claimed.includes(claimedKey(type, r.id, 0)) ? 2 : open,
+      it3: bought ? (claimed.includes(claimedKey(type, r.id, 1)) ? 2 : open) : 0,
+    };
+  });
+  return {
+    type,
+    status: bought ? 1 : 0,
+    count: rows.filter((r) => p.lv >= r.conditionPara && !claimed.includes(claimedKey(type, r.id, 0))).length,
+    list: list.length ? list : [{ it1: 0, it2: 0, it3: 0 }],
+  };
+}
+
+export interface CfClaim { ok: boolean; cfgId: string; items: [string, number][]; tier: number; }
+
+/**
+ * 932 领奖。client it2=-1 表示「自动领取第一个可领档」；若给出具体档 id 则按 id 领取。
+ * 无充值通道，沿用 boughtFund 口径：玩家等级达到该基金最低档即视为已购买。
+ */
+export function cfClaim(p: CfPlayer, typeRaw: unknown, rowRaw: unknown, tierRaw: unknown): CfClaim {
+  const type = Number(typeRaw ?? 0) || 0;
+  const tier = Number(tierRaw ?? 0) === 1 ? 1 : 0;
+  const rowId = Number(rowRaw ?? -1);
+  const rows = cfRows(type);
+  const bought = isBought(p, rows);
+  const claimed = p.fundClaimed ?? [];
+  let row: CfRow | undefined;
+  if (Number.isFinite(rowId) && rowId > 0) {
+    row = rows.find((r) => r.id === rowId);
+  } else {
+    row = rows.find((r) => {
+      if (p.lv < r.conditionPara) return false;
+      const k = claimedKey(type, r.id, tier);
+      if (claimed.includes(k)) return false;
+      if (tier === 1 && !bought) return false;
+      return true;
+    });
+  }
+  if (!row || p.lv < row.conditionPara || (tier === 1 && !bought)) {
+    return { ok: false, cfgId: String(Math.max(0, rowId)), items: [], tier };
+  }
+  const key = claimedKey(type, row.id, tier);
+  if (claimed.includes(key)) return { ok: false, cfgId: row.cfgId, items: [], tier };
+  const items = tier === 1 ? row.superItems : row.items;
+  p.fundClaimed = [...claimed, key];
+  return { ok: true, cfgId: row.cfgId, items, tier };
+}

@@ -229,7 +229,11 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 第 154 轮：SMshopInfo 商店信息族 228/994/2031 + QDInfo 2131（四个纯 HOT-only mirror）。
 // 228 的 SMshopInfo 在 ZhanlingShopView.addEvent、994 在 FuWenFuliDlg.addEvent、2031 在 ZuanShiHuiKuiView.addEvent、
 // 2131 的 QDInfo 在 RechargeQianDaoView/ChongZhiManager.addEvent 真消费 → C2S +4 / S2C +4。
-const BASELINE = { c2sHandled: 771, s2cSent: 532 };
+// 第 155 轮：职业基金 CareerStation 931/932 + 累充 LeiChong 1091/1092/1093（五个纯 HOT-only mirror）。
+// 931 FundInfo 在 CareerStationOrderDlg.stationInfo、1091 LeichongInfoMsg 在 LeiChongDlg/LeiChongManager
+// addEvent/updateData 真消费 → S2C +2；932/1092/1093 是 callback-only（客户端 sendMsgCallBack 只判 code 后重拉）
+// 不计 S2C，但其 C2S sent 注册给客户端 → C2S +5 / S2C +2。实际 s2c 扫描 +3（多一帧 931 重拉制造的 send 字面量）。
+const BASELINE = { c2sHandled: 776, s2cSent: 535 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

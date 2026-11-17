@@ -421,6 +421,8 @@ export interface PlayerRecord {
   funds?: Record<string, boolean>;
   /** 已领取的基金档位（`type:cfgId[:1]`） */
   fundClaimed?: string[];
+  /** 第 155 轮累充 1091/1092/1093 独立状态（与 MT 累充礼包 gift3 隔离） */
+  leiChong109?: { claimedDays?: number[]; claimedSum?: number[]; recharge?: number };
   /** 春节礼包购买次数（`type:giftId` → 次数） */
   springGift?: Record<string, number>;
   /** 是否已购买春节战令 */

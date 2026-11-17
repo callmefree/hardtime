@@ -161,6 +161,9 @@ import { dgDomate, dgMaxLv, dgMingWangList, dgState, dgUpgrade } from './dashigu
 import { qdClaim, qdInfoPayload } from './qiriqiandao.ts';
 // 第 154 轮：SMshopInfo 商店信息族 228/994/2031 + QDInfo 2131
 import { payload228, payload994, payload2031 } from './smshopinfo.ts';
+// 第 155 轮：职业基金 CareerStation 931/932 + 累充 LeiChong 1091/1092/1093
+import { cfInfoPayload, cfClaim } from './careerfund.ts';
+import { lcInfoPayload, lcClaimDay, lcClaimSum } from './leichong.ts';
 import {
   lzAcceptRows, lzCoinPayload, lzFishCountPayload, lzFishShopPayload,
   lzGuiNaPayload, lzInfoPayload, lzIntStrRows, lzShopRows,
@@ -8839,6 +8842,65 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.send(492, { id: tier, type, strs: [row.cfgId] }, 0, uuid);
     ctx.log(`FUND CLAIM type=${type} id=${cfgId} tier=${tier} items=${items.map(([t, n]) => `${t}x${n}`).join(',')}`);
+  },
+
+  // 第 155 轮：职业基金 CareerStationOrder 931/932（HOT-only，old 表 -/- 空 ack）
+  931: (d, ctx, uuid) => {
+    if (!isHot()) return ctx.ack(931, uuid);
+    const p = ctx.player;
+    if (!p) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const type = Number(d?.it ?? 0);
+    const info = cfInfoPayload(p, type);
+    ctx.send(931, { ...(blankResp(931) ?? {}), ...info }, 0, uuid);
+    ctx.log(`CAREER FUND INFO type=${type} status=${info.status} rows=${info.list.length}`);
+  },
+
+  932: (d, ctx, uuid) => {
+    if (!isHot()) return ctx.ack(932, uuid);
+    const p = ctx.player;
+    if (!p) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const type = Number(d?.it1 ?? 0);
+    const rowRaw = d?.it2;
+    const tier = Number(d?.it3 ?? 0) === 1 ? 1 : 0;
+    const res = cfClaim(p, type, rowRaw, tier);
+    if (!res.ok) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    for (const [tid, n] of res.items) grantSignItems(ctx, p, { items: [[tid, n]] });
+    world.save();
+    ctx.send(932, { id: res.tier, type, strs: [res.cfgId] }, 0, uuid);
+    ctx.log(`CAREER FUND CLAIM type=${type} tier=${tier} id=${res.cfgId} items=${res.items.map(([t, n]) => t + 'x' + n).join(',')}`);
+  },
+
+  // 第 155 轮：累充 LeiChong 1091/1092/1093（HOT-only，old 表 -/- 空 ack）
+  1091: (_d, ctx, uuid) => {
+    if (!isHot()) return ctx.ack(1091, uuid);
+    const p = ctx.player;
+    if (!p) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    ctx.send(1091, lcInfoPayload(p), 0, uuid);
+    ctx.log('LEICHONG INFO ' + p.name);
+  },
+
+  1092: (d, ctx, uuid) => {
+    if (!isHot()) return ctx.ack(1092, uuid);
+    const p = ctx.player;
+    if (!p) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const day = Number(d?.it ?? 0);
+    const res = lcClaimDay(p, day);
+    if (!res.ok) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    world.save();
+    ctx.send(1092, { it: day }, 0, uuid);
+    ctx.log('LEICHONG CLAIM DAY ' + p.name + ' day=' + day);
+  },
+
+  1093: (d, ctx, uuid) => {
+    if (!isHot()) return ctx.ack(1093, uuid);
+    const p = ctx.player;
+    if (!p) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const it = Number(d?.it ?? 0);
+    const res = lcClaimSum(p, it);
+    if (!res.ok) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    world.save();
+    ctx.send(1093, { it }, 0, uuid);
+    ctx.log('LEICHONG CLAIM SUM ' + p.name + ' it=' + it);
   },
 
   451: (_d, ctx, uuid) => {

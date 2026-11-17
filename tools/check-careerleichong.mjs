@@ -1,0 +1,172 @@
+// 第 155 轮探针：CareerStation 931/932 + LeiChong 1091/1092/1093。
+// unit: node --experimental-strip-types tools/check-careerleichong.mjs --unit
+// e2e:  TABLE=hot PORT=9106 WORLD_FILE=<fixture> node tools/check-careerleichong.mjs
+import WebSocket from 'ws';
+import protobuf from 'protobufjs';
+import { readFileSync } from 'node:fs';
+
+const UNIT = process.argv.includes('--unit');
+if (UNIT) {
+  const cf = await import('../server/src/careerfund.ts');
+  const lc = await import('../server/src/leichong.ts');
+  const checks = [];
+  const ck = (n, c) => checks.push([n, !!c]);
+  const p = { lv: 51, fundClaimed: [], leiChong109: {} };
+  ck('cfRows(type=8)>0', cf.cfRows(8).length > 0);
+  const info8 = cf.cfInfoPayload(p, 8);
+  ck('931 list >=1', info8.list.length >= 1);
+  ck('931 status 0/1', info8.status === 0 || info8.status === 1);
+  ck('931 list 行字段', info8.list.every((r) => Number.isInteger(r.it1) && [0,1,2].includes(r.it2) && [0,1,2].includes(r.it3)));
+  const info17 = cf.cfInfoPayload({ lv: 51 }, 17);
+  ck('931 type17 兜底行', info17.list.length >= 1);
+  const rp = { lv: 51, fundClaimed: [] };
+  const claim = cf.cfClaim(rp, 8, -1, 0);
+  ck('932 自动领取 ok', claim.ok && claim.cfgId && claim.items.length > 0);
+  ck('932 领取落档', (rp.fundClaimed || []).length === 1);
+  const claim2 = cf.cfClaim(rp, 8, -1, 0);
+  ck('932 自动领取下一档', claim2.ok); // it2=-1 自动推进到下一个可领档
+  ck('932 已领档按 id 不能再领', !cf.cfClaim(rp, 8, claim.cfgId === '' ? -1 : Number(claim.cfgId), 0).ok);
+  ck('932 指定档 id', cf.cfClaim({ lv: 51, fundClaimed: [] }, 8, cf.cfRows(8)[0].id, 0).ok);
+  ck('lcCfgRows>0', lc.lcCfgRows().length > 0);
+  ck('lcSumRows>0', lc.lcSumRows().length > 0);
+  const lp = { leiChong109: {} };
+  const li = lc.lcInfoPayload(lp, 1000000000000);
+  ck('1091 statusArray 长5', li.statusArray.length === 5);
+  ck('1091 sumStatusArray 长2', li.sumStatusArray.length === 2);
+  ck('1091 leftTime 毫秒 number', li.leftTime === 1000000000000 + 7 * 86400 * 1000);
+  ck('1091 huodongId', li.huodongId === lc.LC_HUODONG);
+  ck('1092 领 day1 ok', lc.lcClaimDay(lp, 1).ok);
+  ck('1092 重复失败', !lc.lcClaimDay(lp, 1).ok);
+  ck('1092 无效 day 失败', !lc.lcClaimDay(lp, 99).ok);
+  ck('1093 领日箱 it=0 ok', lc.lcClaimSum(lp, 0).ok);
+  ck('1093 领累计箱 it=1 ok', lc.lcClaimSum(lp, 1).ok);
+  ck('1093 重复失败', !lc.lcClaimSum(lp, 1).ok);
+  let n = 0;
+  for (const [k, v] of checks) { n += v ? 1 : 0; console.log((v ? '  ok ' : 'FAIL ') + k); }
+  console.log('unit ' + n + '/' + checks.length);
+  console.log(n === checks.length ? 'PASS careerleichong-unit' : 'FAIL careerleichong-unit');
+  process.exit(n === checks.length ? 0 : 1);
+}
+
+const TABLE = process.env.TABLE === 'old' ? 'old' : 'hot';
+const DIR = TABLE === 'hot' ? 'proto/hot/' : 'proto/';
+const PORT = Number(process.env.PORT ?? 9106);
+const HOST = process.env.HOST ?? '127.0.0.1';
+const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const root = protobuf.loadSync(DIR + 'gamepb.proto');
+const msgmap = JSON.parse(readFileSync(DIR + 'msgmap.json', 'utf8'));
+const world = JSON.parse(readFileSync(WORLD, 'utf8'));
+const hero = world.players.find((p) => p.accountId === 'test1');
+const lcSaved = hero.leiChong109 || {};
+const alreadyDay1 = !!(lcSaved.claimedDays || []).includes(1);
+const alreadySum0 = !!(lcSaved.claimedSum || []).includes(0);
+const frame = (id, uuid, body) => {
+  const b = Buffer.alloc(8 + body.length);
+  b.writeInt16LE(body.length + 6, 0); b.writeInt16LE(3, 2); b.writeInt16LE(id, 4); b.writeInt16LE(uuid, 6);
+  Buffer.from(body).copy(b, 8); return b;
+};
+const enc = (id, o) => { const n = msgmap.req[String(id)]; if (!n || o === null) return Buffer.alloc(0); const t = root.lookupType(n); return Buffer.from(t.encode(t.fromObject(o)).finish()); };
+const dec = (id, buf) => { const n = msgmap.resp[String(id)]; if (!n) return null; const t = root.lookupType(n); return t.toObject(t.decode(buf), { longs: Number, defaults: false }); };
+const WATCH = new Set([3, 20, 931, 932, 1091, 1092, 1093]);
+const c = { ws: new WebSocket('ws://' + HOST + ':' + PORT), seq: 15500, got: [], netError: false };
+await new Promise((resolve) => { c.ws.on('open', resolve); c.ws.on('error', () => { c.netError = true; resolve(); }); });
+if (c.netError) { console.log('FAIL careerleichong (ws connect ' + HOST + ':' + PORT + ')'); process.exit(1); }
+c.ws.on('message', (raw) => {
+  const b = Buffer.from(raw); const id = b.readUInt16LE(6);
+  if (!WATCH.has(id)) return;
+  let d = null; try { d = b.length > 14 ? dec(id, b.subarray(14)) : null; } catch { d = null; }
+  c.got.push({ id, uuid: b.readUInt16LE(8), code: b.readInt32LE(10), bodyLen: b.length - 14, d });
+});
+const send = async (id, o) => { const u = c.seq++; c.ws.send(frame(id, u, enc(id, o))); return u; };
+const waitF = async (fn, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const r = fn(); if (r) return r; await sleep(40); } return null; };
+const resp = (id, u) => c.got.find((f) => f.id === id && f.uuid === u);
+const checks = [];
+const ck = (n, v) => checks.push([n, !!v]);
+
+await send(1, { accId: 'test1' });
+const ul = await send(3, { str: hero.id });
+await waitF(() => c.got.some((f) => f.id === 3 && f.uuid === ul));
+ck('登录成功', !!c.got.find((f) => f.id === 3 && f.uuid === ul && f.code === 0));
+c.got.length = 0;
+
+// 931 面板
+const u931 = await send(931, { it: 8 });
+const r931 = await waitF(() => resp(931, u931));
+ck('931 有回帧', !!r931);
+if (r931 && TABLE === 'hot') {
+  ck('931 code=0', r931.code === 0);
+  ck('931 list >=1', Array.isArray(r931.d?.list) && r931.d.list.length >= 1);
+  ck('931 status 0/1', r931.d?.status === 0 || r931.d?.status === 1);
+  ck('931 it1 数字', r931.d.list.every((r) => Number.isInteger(r.it1)));
+} else if (r931) {
+  ck('931 OLD 空 ack', r931.code === 0 && r931.bodyLen === 0);
+}
+
+// 932 领奖（it2=-1 自动领取）→ 客户端回调只判 code，随后重拉 931
+const u932 = await send(932, { it1: 8, it2: -1, it3: 0 });
+const r932 = await waitF(() => resp(932, u932));
+ck('932 有回帧', !!r932);
+if (r932 && TABLE === 'hot') {
+  ck('932 code=0', r932.code === 0);
+  ck('932 strs >=1', Array.isArray(r932.d?.strs) && r932.d.strs.length >= 1);
+  const u931b = await send(931, { it: 8 });
+  const r931b = await waitF(() => resp(931, u931b));
+  ck('931 重拉 code=0', !!r931b && r931b.code === 0);
+} else if (r932) {
+  ck('932 OLD 空 ack', r932.code === 0 && r932.bodyLen === 0);
+}
+
+// 1091 累充面板
+const u1091 = await send(1091, null);
+const r1091 = await waitF(() => resp(1091, u1091));
+ck('1091 有回帧', !!r1091);
+if (r1091 && TABLE === 'hot') {
+  ck('1091 code=0', r1091.code === 0);
+  ck('1091 statusArray 长5', Array.isArray(r1091.d?.statusArray) && r1091.d.statusArray.length === 5);
+  ck('1091 sumStatusArray 长2', Array.isArray(r1091.d?.sumStatusArray) && r1091.d.sumStatusArray.length === 2);
+  ck('1091 leftTime 毫秒', Number(r1091.d?.leftTime) > 1700000000000);
+  ck('1091 huodongId', r1091.d?.huodongId === 'leichong1');
+} else if (r1091) {
+  ck('1091 OLD 空 ack', r1091.code === 0 && r1091.bodyLen === 0);
+}
+
+// 1092/1093 领奖：按 fixture 已领状态挑一个未领档，保证跨次运行幂等
+const daysClaimed = lcSaved.claimedDays || [];
+const sumClaimed = lcSaved.claimedSum || [];
+const freeDay = [1, 2, 3, 4, 5].find((d) => !daysClaimed.includes(d));
+const freeSum = [0, 1].find((x) => !sumClaimed.includes(x));
+for (const [id, it] of [[1092, freeDay], [1093, freeSum]]) {
+  if (TABLE === 'old') {
+    const u = await send(id, { it: it ?? 0 });
+    const r = await waitF(() => resp(id, u));
+    ck(id + ' 有回帧', !!r);
+    ck(id + ' OLD 空 ack', !!r && r.code === 0 && r.bodyLen === 0);
+    continue;
+  }
+  if (it !== undefined) {
+    const u = await send(id, { it });
+    const r = await waitF(() => resp(id, u));
+    ck(id + ' 有回帧', !!r);
+    ck(id + ' code=0', !!r && r.code === 0);
+    ck(id + ' it 回显', !!r && Number(r.d?.it) === it);
+    // 重复领取同一档应失败（S2C_20 code=-1）
+    c.got.length = 0;
+    await send(id, { it });
+    const errFrame = await waitF(() => c.got.find((f) => f.id === 20 && f.code === -1));
+    ck(id + ' 重复领取失败', !!errFrame);
+  } else {
+    // 该族所有档都已领过：断言再领仍失败（幂等分支）
+    const u = await send(id, { it: 1 });
+    await waitF(() => resp(id, u) || c.got.some((f) => f.id === 20));
+    const errFrame = c.got.find((f) => f.id === 20 && f.code === -1);
+    ck(id + ' 全领完再领失败(幂等)', !!errFrame);
+  }
+}
+
+c.ws.close();
+let n = 0;
+for (const [k, v] of checks) { n += v ? 1 : 0; console.log((v ? '  ok ' : 'FAIL ') + k); }
+console.log('checks ' + n + '/' + checks.length);
+console.log(n === checks.length ? 'PASS careerleichong-' + TABLE : 'FAIL careerleichong-' + TABLE);
+process.exit(n === checks.length ? 0 : 1);

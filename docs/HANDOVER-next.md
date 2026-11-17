@@ -871,6 +871,18 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 155 轮：职业基金 CareerStation 931/932 + 累充 LeiChong 1091/1092/1093（goal_round 24/30）
+
+按 docs/next-phase-plan.md M1–M4 协议覆盖继续推进。本轮在 HEAD dac129f（R154）之上补齐两个纯 HOT-only mirror 族：
+
+- 职业基金 CareerStationOrder（C2S 931/932）：931 空体 / IntMsg{it:fundType} → FundInfo{status,type,count,list:Int3Msg[]}，932 Int3Msg{it1:fundType,it2:-1,it3:tier} → Int2Strs。协议形状与既有 491/492 基金逐字段同构，配置同为 fundData.txt，复用 fund.ts loadFundData。客户端 CareerStationOrderDlg 发送 it2=-1 表示自动领取第一个可领档；服务端据此按当前等级自动推进档位、发放奖励并落档 p.fundClaimed。type 17 在 fundData 无行，返回兜底行（客户端 getStatus 有 length 守卫不崩）。
+- 累充 LeiChong（C2S 1091/1092/1093）：1091 空体 → LeichongInfoMsg{leftTime(ms),day,statusArray[5],sumStatusArray[2],huodongId:'leichong1'}；1092 IntMsg{it:day} 领当日奖、1093 IntMsg{it:0日箱/1累计箱} 领累计箱（callback-only，客户端判 code 后重拉 1091）。配置 LeiChongCfgData + LeiChongData 全在。状态落在独立键 p.leiChong109（与 MT 累充礼包 p.mt.gift3 隔离）。leftTime 为 int64 直接传 number（毫秒绝对时间）。
+- 三个 callback-only 响应号（932/1092/1093）不计入 S2C 覆盖扫描，但服务端仍发 ctx.send 供客户端判 code；931/1091 由客户端 addEvent 真消费计入 S2C。
+
+诚实边界：无充值通道，基金/累充「是否已购买/充值额」按玩家等级近似（沿用 boughtFund 口径）；奖励只构造载荷并发背包回执，不建模真实限购/累计充值额。旧表（19100）此两族 req/resp 全无，走 isHot gate 空 ack。
+
+门禁：syntax 全绿；unit 22/22；隔离服 9106 HOT e2e 24/24（首跑）×21/21（幂等二跑）、9107 OLD 11/11；coverage c2s=776/1007(77.1%) s2c=535/846(63.2%) handlers=829 sends=698，COVERAGE_GATE_GREEN；PROTO_COMPAT_FULL_OK blocked_signals=0；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。四文档同步，覆盖度文档重生成。
+
 ## 第 154 轮：商店信息 SMshopInfo 族 228 / 994 / 2031 + 充值签到 QDInfo 2131（goal_round 23/30）
 
 - 新增 4 个纯 HOT-only mirror handler：C2S_228（战灵商店 verNumTab）→ SMshopInfo、C2S_994（符文兑换 jobs）→ SMshopInfo、C2S_2031（钻石回馈，无包体）→ SMshopInfo、C2S_2131（充值签到信息，无包体）→ QDInfo。四号在旧表 proto/msgmap.json 的 req/resp 全无，OLD 侧统一空 ack。
