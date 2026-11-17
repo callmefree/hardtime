@@ -233,7 +233,12 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 931 FundInfo 在 CareerStationOrderDlg.stationInfo、1091 LeichongInfoMsg 在 LeiChongDlg/LeiChongManager
 // addEvent/updateData 真消费 → S2C +2；932/1092/1093 是 callback-only（客户端 sendMsgCallBack 只判 code 后重拉）
 // 不计 S2C，但其 C2S sent 注册给客户端 → C2S +5 / S2C +2。实际 s2c 扫描 +3（多一帧 931 重拉制造的 send 字面量）。
-const BASELINE = { c2sHandled: 776, s2cSent: 535 };
+// 第 156 轮：神器 ShenQi 族 2071/2072/2077/2078/2079/2085/2086（七个纯 HOT-only mirror）。
+// 2071/2072 的 ShenQiInfoList 在 client-hot/ShenQiManager.dealMsg_2071/2072 真消费（S2C +2）；
+// 2079 DaoLingQiList 在 dealMsg_2079 真消费（S2C +1）；2085/2086 ShenQiPiFuList 在 dealMsg_2085/2086
+// 真消费（S2C +2）；2077/2078 是 sendMsgCallBack 回显只判 code 不计 S2C → C2S +7 / S2C +5。
+// 实际 s2c 扫描 +7（多次回包/推送的 send 字面量）。
+const BASELINE = { c2sHandled: 783, s2cSent: 542 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

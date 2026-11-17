@@ -164,6 +164,8 @@ import { payload228, payload994, payload2031 } from './smshopinfo.ts';
 // 第 155 轮：职业基金 CareerStation 931/932 + 累充 LeiChong 1091/1092/1093
 import { cfInfoPayload, cfClaim } from './careerfund.ts';
 import { lcInfoPayload, lcClaimDay, lcClaimSum } from './leichong.ts';
+// 第 156 轮：神器 ShenQi 族 2071/2072/2077/2078/2079/2085/2086（纯 HOT）
+import { sqInfoPayload, sqOperate, sqTalentReset, sqTalentUpgrade, sqCorePayload, sqPifuPayload } from './shenqi.ts';
 import {
   lzAcceptRows, lzCoinPayload, lzFishCountPayload, lzFishShopPayload,
   lzGuiNaPayload, lzInfoPayload, lzIntStrRows, lzShopRows,
@@ -3326,6 +3328,65 @@ const handlers: Record<number, Handler> = {
     if (!p) return ackCode(ctx, 2131, -1, uuid);
     ctx.send(2131, qdInfoPayload(p), 0, uuid);
     ctx.log('RECHARGEQD 2131 info');
+  },
+  // ---- 第 156 轮：神器 ShenQi 族 2071/2072/2077/2078/2079/2085/2086（纯 HOT）----
+  2071: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2071, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2071, -1, uuid);
+    ctx.send(2071, sqInfoPayload(p), 0, uuid);
+    ctx.log('SHENQI 2071 info');
+  },
+  2072: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2072, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2072, -1, uuid);
+    const r = sqOperate(p, d?.strValue, d?.intValue);
+    if (!r.ok) return ackCode(ctx, 2072, -1, uuid);
+    world.save();
+    ctx.send(2072, r.payload, 0, uuid);
+    ctx.log('SHENQI 2072 op=' + String(d?.intValue ?? '-') + ' id=' + String(d?.strValue ?? '-'));
+  },
+  2077: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2077, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2077, -1, uuid);
+    const r = sqTalentReset(p, d?.str);
+    world.save();
+    ctx.send(2077, r, 0, uuid);
+    ctx.log('SHENQI 2077 reset type=' + String(d?.str ?? '-'));
+  },
+  2078: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2078, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2078, -1, uuid);
+    const r = sqTalentUpgrade(p, d?.strValue, d?.strValue2);
+    world.save();
+    ctx.send(2078, r, 0, uuid);
+    ctx.log('SHENQI 2078 talent ' + String(d?.strValue ?? '-') + '/' + String(d?.strValue2 ?? '-'));
+  },
+  2079: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2079, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2079, -1, uuid);
+    ctx.send(2079, sqCorePayload(p), 0, uuid);
+    ctx.log('SHENQI 2079 cores');
+  },
+  2085: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2085, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2085, -1, uuid);
+    ctx.send(2085, sqPifuPayload(p, d?.strValue, d?.strValue2), 0, uuid);
+    world.save();
+    ctx.log('SHENQI 2085 pifu ' + String(d?.strValue ?? '-') + '/' + String(d?.strValue2 ?? '-'));
+  },
+  2086: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2086, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2086, -1, uuid);
+    ctx.send(2086, sqPifuPayload(p, d?.strValue, d?.strValue2), 0, uuid);
+    world.save();
+    ctx.log('SHENQI 2086 pifu ' + String(d?.strValue ?? '-') + '/' + String(d?.strValue2 ?? '-'));
   },
   // ---- 第 151 轮：TbcLunZhiManager 轮制活动族 1652 + 推送 1653-1661/1667/1668（纯 HOT）----
   1652: (_d, ctx, uuid) => {

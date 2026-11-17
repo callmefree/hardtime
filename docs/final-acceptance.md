@@ -894,6 +894,16 @@
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 156 轮：神器 ShenQi 族 2071 / 2072 / 2077 / 2078 / 2079 / 2085 / 2086（goal_round 25/30）
+
+本轮补齐**神器 ShenQi** 七个 HOT-only 号（旧表 proto 整段无定义，服务端统一空 ack）：2071 bodyless→ShenQiInfoList（神器列表）、2072 IntStrMsg{intValue:op,strValue:id}→ShenQiInfoList（op 1 激活 / 2 升级 / 3 升星）、2077 IdMsg→IdMsg（天赋重置回显）、2078 Str2Msg→Str2Msg（天赋升级回显）、2079 bodyless→DaoLingQiList（器灵核心）、2085/2086 Str2Msg→ShenQiPiFuList（皮肤切换/查询）。新增 server/src/shenqi.ts（表加载器 + 状态机 + 载荷合成，反引号分隔配置表），store.ts 落档 shenqi/shenqiCore/shenqiTalent/shenqiPifu，index.ts 在 2131 之后挂 7 个 handler。配置 shengZhuSQUpLv (101 行 lv0..100) / shengZhuAllType (hl_001..hl_008) / PiFuData (81 行 PFID0001..) / shengZhuSkillData (85 行) 全部接入。
+
+客户端契约要点：ShenQiManager.dealMsg_2079 读 _shenqiCoreData=e.list 后直接 .map(t=>t.uuid)，protobufjs defaults:false 下空 repeated 会省略成 0 字节包、客户端得到 undefined 崩溃 → 无真实核心时补一行占位 core（tempId/uuid/count 齐全）；2071/2072 每行 pifuInfo 必须至少有一行 enable，2085 getShenQiInfo(e.id) 必须命中、且 e.pifuInfo.find(t=>t.enable).id 可读；真实 id 形如 hl_001001（type + 3 位等级），数字 strValue 类型序号显式映射。真 bug 两处均在 fast gate 抓出并修复：sqCorePayload 空 list、sqBaseType('0') 未走类型索引。
+
+门禁：node --check + --experimental-strip-types --check 全绿；unit 21/21 PASS shenqi-unit；隔离服 9106 HOT e2e 18/18 连跑两次、旧表 9107 冒烟 7/7（全部空 ack），两侧日志 error/warn/fail/encode/verify 计数 0；BASELINE 抬到 {c2sHandled:783, s2cSent:542} → COVERAGE c2s=783/1007 gap=224（77.8%）s2c=542/846 gap=304（64.1%）handlers=836 sends=705 VERDICT=COVERAGE_GATE_GREEN；check-proto-compat-full → PROTO_COMPAT_FULL_OK blocked_signals=0；默认表 9100 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77；docs/proto-coverage-hot.md 重生成。
+
+诚实边界：神器升级/突破仅维护本地等级/星级状态，不建模真实消耗与属性加成；器灵核心为占位行（无真实背包核心实例）；皮肤切换只落档开关、不生成外观资源ID；天赋升级/重置仅回显客户端请求，不改真实天赋树。
+
 ## 第 155 轮：职业基金 CareerStation 931/932 + 累充 LeiChong 1091/1092/1093（goal_round 24/30）
 
 按 docs/next-phase-plan.md M1–M4 协议覆盖继续推进。本轮在 HEAD dac129f（R154）之上补齐两个纯 HOT-only mirror 族：

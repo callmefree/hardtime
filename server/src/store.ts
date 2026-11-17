@@ -110,6 +110,14 @@ export interface PlayerRecord {
   /** 第 141 轮：幻化币余额（客户端 net_huanCoin=10023，经 S2C_15 属性通道同步） */
   huanCoin?: number;
   /**
+   * 第 156 轮：神器 ShenQi 台账（2071/2072 信息/操作、2077/2078 天赋、2079 器灵核心、2085/2086 皮肤），
+   * key = realId（type + 三位 lv），字段语义与表访问见 server/src/shenqi.ts。
+   */
+  shenqi?: Record<string, { status: number; level: number; starLv: number; gongMingLv: number; gongMingVal: number; enable: number; skin: string }>;
+  shenqiCore?: Record<string, number>;
+  shenqiTalent?: Record<string, number>;
+  shenqiPifu?: Record<string, string>;
+  /**
    * 第 145 轮：活动小游戏与广告回执台账（663/664 归纳、669/670 钓鱼、496/497 广告），
    * 三组在两表都没有响应类型，服务端只受理 + 记账 + 回 code 0，字段语义见 server/src/actplay.ts。
    */
