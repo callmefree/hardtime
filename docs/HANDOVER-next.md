@@ -871,6 +871,19 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 145 轮：帮派 Boss 伤害榜/战报/详情 276 / 281 + 活动小游戏与广告回执 663 / 664 / 669 / 670 / 496 / 497（goal_round 21/30）
+
+**范围**：新增 `server/src/guildbossharm.ts`（约 150 行：`gbMapIdOf` 空值兜底 `m1003` + `gbHarmFor` 确定性伤害合成 + `gbRows` 榜单 + `gbMyRank` + `gbRankBody`（275）+ `gbLogBody`（276）+ `gbAccBody`（281））与 `server/src/actplay.ts`（约 110 行：`guiNaStart` / `guiNaFinish` / `fishStart` / `fishFinish` / `adPlayStatus` / `adFinished`），`server/src/store.ts` 的 `PlayerRecord` 增 `actPlay?: { guiNa?, fish? }` 与 `ad?: { plays, lastId, at, status? }`，`server/src/index.ts` 新增 276 / 281 / 663 / 664 / 669 / 670 / 496 / 497 八个 handler，并把 275 从「静态两行占位」改为复用 `gbRankBody`，新增探针 `tools/check-guildbossharm.mjs`（unit 61 项 + e2e 35 项）。
+
+**客户端契约（逐条实测 client-hot）**：`GuildBossDlg` 点伤害榜发 `C2S_275{str:mapId}`，回调 `code==0` 才 `showDlg(GuildBossHarmDlgUI,{msg:t,mapId})`；`GuildBossHarmDlg.refresh` 读 `t.msg.arenaRankPlayer`（每行 `name/lv/fight/score/vocation/rank/curTouxinag/curTouXiangKuang`）后立刻发 `C2S_276{str:mapId}`，S2C_276 回调里 `logs.reverse()` **无空数组守卫**（`defaults:false` 下空 repeated 是 `undefined`，`reverse()` 直接抛），行内 `int2Value!=0` 走 `guild_tips_3`、`==0` 走 `guild_tips_4`；点榜行「信息」发 `C2S_281{str1:mapId,str2:playerId}` → `showDlg(GuildRoleDlgUI,{msg:t,isShowHurt:true})`，`GuildRoleDlg.refresh` 读 `t.msg.playerInfo / t.msg.id / t.msg.longValue`，`addRoleHurt` 用 `longValue[i]` 覆盖 `playerInfo[i].hurt`，`isShowHurt` 时 `renderItem` **无条件** `i.hurt.toString()` ⇒ `longValue` 必须与 `playerInfo` 等长且为数字。`GuiNaActiveView` 与 `FishActiveView` 都不监听任何 S2C（纯客户端小游戏）：归纳发 `C2S_663{it:0|1}`（1=快速分支，回调体是空函数）与 `C2S_664{str:ceil(用时秒)}`，钓鱼发 `C2S_669{strValue:鱼id, strValue2:是否随机, intValue:0|1}` 与 `C2S_670{strValue,strValue2}`；`AdManager` 看广告前发 `C2S_496{it:当前播放状态}`，回调 `code==0` 才发 `C2S_497{str:广告位id}`，第二次 `code==0` 才 `requestAdData()`。
+
+**两表差异与分流**：276（`BangPaiBossLog`）与 281（`AccPlayerInfo`）在热更表与旧表**都有**响应类型，直接 `ctx.send`；663 / 664 / 669 / 670 / 496 / 497 六号在两表**都没有**响应类型（客户端只判 `code`），统一 `ctx.ack`。275 的 `ArenaRankInfo` 在旧表只有 `arenaRankPlayer/myRank/myScore`（`maxRank` 是热更表新增的 field 4）⇒ handler 与未登录兜底都用 `isHot()` 分流，否则 `check-proto-compat-full.mjs` 会把 `maxRank` 记成 `SEND_KEY_DROP_OLD`（本轮实测把它从 2 条降到 1 条，仅剩既有的 S2C_717）。
+
+**伤害模型（诚实实现）**：服务端没有跨玩家帮派 Boss 战，伤害由「玩家战力 + 公会等级 + 按 `mapId|playerId` 的确定性抖动」合成（`gbHarmFor`），275 榜单、276 战报、281 详情三处共用同一合成器，所以三处数值一致且可重复验证；榜与战报的名册与 279 同源（`gwRoster`：自己 + 两个伙伴），行内带完整 `ViewPlayer`，客户端点行能按 `id` 反查。
+
+**门禁**：`node --check` / `--experimental-strip-types --check` 全绿；unit 61/61；隔离服 9106 热更表 e2e 35/35 连跑两次、日志 `error|warn|fail|drop|invalid|verify` 计数 0；旧表 9107 e2e 35/35；覆盖度 BASELINE 723/497 → 731/498，`COVERAGE c2s=731/1007 gap=276 s2c=498/846 gap=348 handlers=772 sends=649`（C2S 72.6% / S2C 58.9%）；`check-proto-compat-full` = `PROTO_COMPAT_FULL_OK blocked_signals=0`；默认表 regress（40/0）→ 9100 热更表 + 19100 旧表 acceptance 77/77 `ACCEPTANCE_ALL_GREEN`。
+
+**诚实边界**：① 无跨玩家帮派 Boss 战，伤害、名次、战报全部由服务端合成；② 663 / 664 / 669 / 670 / 496 / 497 只做「受理 + 记账 + 回 code 0」，不发奖励、不改活动积分（产出自 `LbFishData` / `lunzhiData` 驱动的其它协议负责）；③ 桌面端看广告还需要 net 属性 `20085`（`net_pcAdTeQan`），服务端未实现，因此 496 / 497 打通后广告仍不可播；④ 榜首 / 战报名册只有自己 + 两个伙伴，不是真实帮派成员。
 ## 第 144 轮：组队副本 TeamFuben 族 710 / 715 / 718 / 723 / 730（goal_round 20/30）
 
 **范围**：新增 `server/src/teamfb.ts`（约 200 行：`fubenRowOf` 复用副本配置解析 + `tfbConst` 常量读取 + `tfbIsTeamMap` 与客户端 `TeamFubenManager.isTeamFuBenMap` 同口径（`mainType > 0`）+ `tfbReadyMs` 读 `ConstantData.FubenReadyTime` + `tfbSetProgram` / `tfbProgramOf` 方案落档 + `tfbStatusPayload` 压阵时间载荷 + `tfbMatchStart` / `tfbMatchCancel` / `tfbMatchState` 撮合态），`server/src/store.ts` 的 `PlayerRecord` 增 `tfbMatch?: { mapId, types, at }` 与 `tfbPrograms?: Record<string, number>`，`server/src/index.ts` 新增 710 / 715 / 718 / 723 / 730 五个 handler，新增探针 `tools/check-teamfb.mjs`（unit 33 项 + e2e 22 项）。

@@ -93,6 +93,15 @@ export interface PlayerRecord {
   };
   /** 第 141 轮：幻化币余额（客户端 net_huanCoin=10023，经 S2C_15 属性通道同步） */
   huanCoin?: number;
+  /**
+   * 第 145 轮：活动小游戏与广告回执台账（663/664 归纳、669/670 钓鱼、496/497 广告），
+   * 三组在两表都没有响应类型，服务端只受理 + 记账 + 回 code 0，字段语义见 server/src/actplay.ts。
+   */
+  actPlay?: {
+    guiNa?: { plays: number; bestS: number; lastAt: number };
+    fish?: { casts: number; lastFishId: string };
+  };
+  ad?: { plays: number; lastId: string; at: number; status?: number };
   /** 第 133 轮：跨服矿场 Hex 战场台账（1994/2000/2009/2010/2019/2020/2021/2025/2026），语义见 server/src/hexfield.ts */
   hexfield?: HexSave;
   /**

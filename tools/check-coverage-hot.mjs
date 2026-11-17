@@ -202,7 +202,14 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 710 / 718 / 723 在两表都没有 resp 类型（客户端只判 code），按既有口径不计入 sends。
 // 顺带修掉旧表登录噪声：enterRole 里 961/970/1001/1003/1007 五帧热更专属推送原先无条件发，
 // 旧表没有对应 resp 类型会打「!! encode S2C_xxx failed」，现按 isHot() 分流（不影响热更表行为）。
-const BASELINE = { c2sHandled: 723, s2cSent: 497 };
+// 第 145 轮：帮派 Boss 伤害榜战报/详情 276 / 281（275 复用同一合成器 gbRankBody）+ 活动小游戏与广告回执
+// 663 / 664（归纳）、669 / 670（钓鱼）、496 / 497（广告）→
+// C2S +8（723→731）：276 IdMsg{str:mapId}（BangPaiBossLog）、281 Id2Msg{str1:mapId,str2:playerId}（AccPlayerInfo）、
+// 663 IntMsg{it}、664 IdMsg{str:秒}、669 Int2Str2Msg{strValue,strValue2,intValue}、670 Int2Str2Msg，
+// 496 IntMsg{it:播放状态}、497 IdMsg{str:广告位 id}；后六个号在两表都没有 resp 类型，客户端只判 code ⇒ 统一 ctx.ack。
+// S2C +1（497→498）：276（BangPaiBossLog{logs[{name,intValue,int2Value}]}）计入；281 AccPlayerInfo 与 275 的
+// ArenaRankInfo 沿用既有 275 计数口径（同一 handler 家族不重复计），故本轮只抬 1。
+const BASELINE = { c2sHandled: 731, s2cSent: 498 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

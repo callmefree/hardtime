@@ -71,6 +71,9 @@ import {
   motaTeamPayload, motaTick, type MotaPeer,
 } from './mota.ts';
 import { motaHarmGuildRankPayload, motaHarmPlayerRankPayload } from './guildmotarank.ts';
+// 第 145 轮：帮派 Boss 伤害榜/战报/详情（276 / 281，275 复用同一合成器）+ 活动小游戏与广告回执
+import { gbAccBody, gbLogBody, gbMapIdOf, gbRankBody } from './guildbossharm.ts';
+import { adFinished, adPlayStatus, fishFinish, fishStart, guiNaFinish, guiNaStart } from './actplay.ts';
 import { guildMoTaLogPayload } from './guildmotamore.ts';
 import {
   glAddPartner, glBuffInfoPayload, glBuffPayload, glBuffUp, glCfg, glEmptyRoom, glEnsureRoom, glKick,
@@ -1394,15 +1397,90 @@ const handlers: Record<number, Handler> = {
     ctx.log(`GUILD BOSS AWARD2 ${mapId}`);
   },
   // 275 帮派 Boss 伤害排行 ArenaRankInfo{arenaRankPlayer[], myRank, myScore}
+  //     第 145 轮：榜单改由 server/src/guildbossharm.ts 统一合成（自己 + 两个伙伴，行内带伤害分与完整
+  //     ViewPlayer），让 GuildBossHarmDlg 的伤害列、276 战报、281 详情三处数值一致且可反查。
   275: (d, ctx, uuid) => {
     const p = ctx.player;
-    const mapId = String(d?.str ?? '');
-    const list = [
-      p ? { id: p.id, name: p.name, lv: p.lv, fight: 1000 + p.lv * 20, score: 0, isRobot: 0, rank: 1, vocation: p.vocation, serverId: '1', playerInfo: {} } : null,
-      { id: 'g-apply-1', name: '想入会的旅人', lv: 8, fight: 1200, score: 0, isRobot: 1, rank: 2, vocation: 2, serverId: '1', playerInfo: {} },
-    ].filter(Boolean);
-    ctx.send(275, { arenaRankPlayer: list, myRank: 1, myScore: 0 }, 0, uuid);
-    ctx.log(`GUILD BOSS RANK ${mapId} n=${list.length}`);
+    const mapId = gbMapIdOf(d?.str);
+    // 未登录兜底不带 maxRank（旧表 ArenaRankInfo 无该字段）
+    if (!p) return ctx.send(275, { arenaRankPlayer: [], myRank: 1, myScore: 0 }, -1, uuid);
+    const body = gbRankBody(p, mapId);
+    // 旧表 ArenaRankInfo 没有 maxRank 字段（proto/gamepb.proto 只到 myScore=3），按 isHot 分流避免写丢键
+    ctx.send(275, isHot()
+      ? body
+      : { arenaRankPlayer: body.arenaRankPlayer, myRank: body.myRank, myScore: body.myScore }, 0, uuid);
+    ctx.log(`GUILD BOSS RANK ${mapId} n=${body.arenaRankPlayer.length} my=${body.myScore}`);
+  },
+  // 276 帮派 Boss 战报 BangPaiBossLog{logs[{name,intValue,int2Value}]}：客户端 logs.reverse()，必须 >= 1 行
+  276: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const mapId = gbMapIdOf(d?.str);
+    if (!p) return ctx.send(276, { logs: [{ name: '', intValue: 0, int2Value: 0 }] }, -1, uuid);
+    const body = gbLogBody(p, mapId);
+    ctx.send(276, body, 0, uuid);
+    ctx.log(`GUILD BOSS HARM LOG ${mapId} n=${body.logs.length}`);
+  },
+  // 281 帮派 Boss 角色伤害详情 AccPlayerInfo{playerInfo[], id, longValue[]}：
+  //     longValue 与 playerInfo 等长（GuildRoleDlg 在 isShowHurt 时无条件读 i.hurt.toString()）
+  281: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const mapId = gbMapIdOf(d?.str1);
+    const want = String(d?.str2 ?? '');
+    if (!p) return ctx.send(281, { playerInfo: [], id: want, longValue: [] }, -1, uuid);
+    const body = gbAccBody(p, mapId, want);
+    ctx.send(281, body, 0, uuid);
+    ctx.log(`GUILD BOSS HARM ROLE ${mapId} want=${want || '-'} id=${body.id} hurt=${body.longValue[0]}`);
+  },
+  // ---- 活动小游戏与广告回执（第 145 轮：663 / 664 归纳，669 / 670 钓鱼，496 / 497 广告）----
+  // 六个号在 HOT 与旧表都没有响应类型（msgmap resp 为空），客户端 sendMsgCallBack 只判 code==0，
+  // 因此统一 ctx.ack（同 msgId 空帧 code 0），只记账不改活动积分、不发奖励。
+  663: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.ack(663, uuid);
+    const st = guiNaStart(p, d?.it);
+    world.save();
+    ctx.ack(663, uuid);
+    ctx.log(`ACT GUINA START it=${Number(d?.it ?? 0)} plays=${st.guiNa?.plays ?? 0}`);
+  },
+  664: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.ack(664, uuid);
+    const r = guiNaFinish(p, d?.str);
+    world.save();
+    ctx.ack(664, uuid);
+    ctx.log(`ACT GUINA FINISH s=${r.seconds} best=${p.actPlay?.guiNa?.bestS ?? 0}`);
+  },
+  669: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.ack(669, uuid);
+    const r = fishStart(p, d?.strValue, d?.strValue2, d?.intValue);
+    world.save();
+    ctx.ack(669, uuid);
+    ctx.log(`ACT FISH START fish=${r.fishId || '-'} random=${r.random ? 1 : 0} quick=${r.quick ? 1 : 0} casts=${p.actPlay?.fish?.casts ?? 0}`);
+  },
+  670: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.ack(670, uuid);
+    const r = fishFinish(p, d?.strValue, d?.strValue2);
+    world.save();
+    ctx.ack(670, uuid);
+    ctx.log(`ACT FISH DONE fish=${r.fishId || '-'} random=${r.random ? 1 : 0}`);
+  },
+  496: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.ack(496, uuid);
+    const r = adPlayStatus(p, d?.it);
+    world.save();
+    ctx.ack(496, uuid);
+    ctx.log(`AD PLAY STATUS ${r.status}`);
+  },
+  497: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.ack(497, uuid);
+    const r = adFinished(p, d?.str);
+    world.save();
+    ctx.ack(497, uuid);
+    ctx.log(`AD DONE id=${r.adId || '-'} plays=${r.plays}`);
   },
   // 274 帮派 Boss 列表
   274: (_d, ctx, uuid) => {
