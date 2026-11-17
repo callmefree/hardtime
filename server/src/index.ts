@@ -69,8 +69,9 @@ import {
 import { motaHarmGuildRankPayload, motaHarmPlayerRankPayload } from './guildmotarank.ts';
 import { guildMoTaLogPayload } from './guildmotamore.ts';
 import {
-  glAddPartner, glBuffPayload, glCfg, glEmptyRoom, glEnsureRoom, glKick, glKickPartner, glJoin,
-  glQuit, glRoomOf, glRoomPayload, glStart, glTeamPlayers, type GlScene,
+  glAddPartner, glBuffInfoPayload, glBuffPayload, glBuffUp, glCfg, glEmptyRoom, glEnsureRoom, glKick,
+  glKickPartner, glJoin, glQuit, glRankPayload, glReady, glRoomListPayload, glRoomOf, glRoomPayload,
+  glSetPartnerProgram, glStart, glTeamPlayers, type GlScene,
 } from './guildlong.ts';
 import {
   ultBossInfoPayload, ultBuffPayload, ultBuffRecordPayload, ultBuffUp, ultClaim, ultLeftMs,
@@ -2607,7 +2608,52 @@ const handlers: Record<number, Handler> = {
   1631: (d, ctx, uuid) => glStartReq('long', 1631, d, ctx, uuid),
   1633: (d, ctx, uuid) => glRoomReq('long', 1633, d, ctx, uuid),
   1634: (d, ctx, uuid) => glAroundReq('long', 1634, d, ctx, uuid),
-  1637: (_d, ctx, uuid) => ctx.send(1637, glBuffPayload('long'), 0, uuid),
+  1637: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1637, -1, uuid);
+    const p = ctx.player;
+    // 未登录连接没有 player → count 必须兜底 0，否则 countItem 读 null.items 抛错、整帧发不出去
+    ctx.send(1637, glBuffInfoPayload('long', p, (t) => (p ? countItem(p, t) : 0)), 0, uuid);
+  },
+  // ==== 第 139 轮：长队剩余 5 号（1626 伙伴方案 / 1630 准备 / 1632 房间列表 / 1638 Buff 升级 / 1639 排行榜）====
+  // 五个号在旧表 proto/msgmap.json 里整段不存在 → 一律先判 isHot() 走 ackCode。
+  1626: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1626, -1, uuid);
+    const pid = String(d?.strValue ?? '');
+    const idx = Number(d?.intValue ?? 0);
+    const ok = glSetPartnerProgram('long', ctx.player, pid, idx);
+    ackCode(ctx, 1626, ok ? 0 : -1, uuid);
+    ctx.log('GUILD LONG PARTNER PROGRAM ' + (ctx.player?.name ?? '-') + ' partner=' + (pid || '-') + ' idx=' + idx + ' ok=' + ok);
+  },
+  1630: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1630, -1, uuid);
+    const p = ctx.player;
+    const r = glReady('long', p);
+    ackCode(ctx, 1630, r.ok ? 0 : -1, uuid);
+    if (r.ok) broadcastGuildLong(String(p?.guild?.id ?? ''), 'long', ctx);
+    ctx.log('GUILD LONG READY ' + (p?.name ?? '-') + ' room=' + String(d?.roomId ?? '-') + ' ok=' + r.ok + ' reason=' + r.reason + ' ready=' + (r.room?.ready.length ?? 0));
+  },
+  1632: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1632, -1, uuid);
+    const p = ctx.player;
+    const room = p ? glRoomOf('long', p) ?? glEnsureRoom('long', p) : null;
+    const body = glRoomListPayload(p, room, guildViews(ctx));
+    ctx.send(1632, body, 0, uuid);
+    ctx.log('GUILD LONG ROOM LIST ' + (p?.name ?? '-') + ' rooms=' + body.room.length + ' map=' + String(d?.mapId ?? '-'));
+  },
+  1638: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1638, -1, uuid);
+    const p = ctx.player;
+    const r = glBuffUp('long', p, String(d?.str ?? ''), (t) => countItem(p as PlayerRecord, t), (need) => consumeItems(p as PlayerRecord, need));
+    ackCode(ctx, 1638, r.ok ? 0 : -1, uuid);
+    if (r.ok) ctx.push(1637, glBuffInfoPayload('long', p, (t) => countItem(p as PlayerRecord, t)), 0, 0);
+    ctx.log('GUILD LONG BUFF ' + (p?.name ?? '-') + ' ' + (r.from || '-') + '->' + (r.to || '-') + ' ok=' + r.ok + ' reason=' + r.reason + ' cost=' + (r.cost ? r.cost.tempId + 'x' + r.cost.count : '-'));
+  },
+  1639: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1639, -1, uuid);
+    const p = ctx.player;
+    ctx.send(1639, glRankPayload(p, guildViews(ctx)), 0, uuid);
+    ctx.log('GUILD LONG RANK ' + (p?.name ?? '-') + ' guild=' + (p?.guild?.name ?? '-') + ' lv=' + (p?.guild?.lv ?? 0));
+  },
   1802: (d, ctx, uuid) => glRoomReq('ult', 1802, d, ctx, uuid),
   1803: (_d, ctx, uuid) => ctx.send(1803, partnersPayload(), 0, uuid),
   1804: (d, ctx, uuid) => glPartnerReq('ult', 1804, d, ctx, uuid, true),

@@ -56,7 +56,8 @@
 - 房间是**进程内内存态**（Map），重启即清空；跨进程 / 跨公会不可见。
 - **上阵伙伴只有 `rb-tf-*` 三名写死佣兵**（第 79 轮组队副本那套），玩家真实伙伴未接。
 - **start 只置标记，不驱动真正的长队 / Boss 战**：1631/1811 之后没有进出图、Boss 血量、伤害榜、掉落（`fns004` / `fbp006` 的场景实体未生成）。
-- **长队 Buff 升级仍未做**：`C2S_1638` 未注册，endTime 恒 0，count / reCount 恒 0（终极 Boss 侧的 `1818` buff 升级与 `1823` 战报已在第 136 轮实现，见下）。
-- **1621 GuildLongInfo / 1632 GuildLongRoomList 仍无 handler**：客户端没有发送点，仍走 `GENERIC_RESP` 空包（终极 Boss 侧的 `1801 GuildUltBossInfo` / `1812 GuildLongRoomList` 已在第 136 轮实现）。
+- **长队 Buff 升级已在第 139 轮实现**：`C2S_1638` 收的是「当前档行 id」，服务端沿 `MTLongBuffData.nextId` 前进一档并扣 10059（全表唯一材料），成功后补推 S2C_1637；`endTime` 仍恒 0（没有限时 Buff 模型）、`reCount` 恒 0。
+- **1621 GuildLongInfo 仍无 handler**（客户端没有发送点，走 `GENERIC_RESP` 空包）；**1632 GuildLongRoomList 已在第 139 轮实现**（`GuildLongRommListDlg.refresh` 确实发 `C2S_1632{mapId}`，当年「无发送点」的判断是错的），房间行按 `playersNum == playerInfo.length`、`currSkillIndex` 0..2 下发。
+- 第 139 轮另外补了 `1626`（伙伴技能方案台账）、`1630`（准备 + 扇 1633）、`1639`（公会/伤害/会内三榜）。
 - `ready` 字段恒空数组（客户端 `btnReady` 只有属性声明、无发送点）。
 - 不校验客户端传的 mapId 与房间 mapId 是否一致（只在日志里记）。

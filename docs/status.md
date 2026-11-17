@@ -976,6 +976,19 @@ S2C 未下发（198 / 303）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 139 轮：公队长队 GuildLong 剩余 5 号（1626 / 1630 / 1632 / 1638 / 1639，goal_round 20/30）
+
+**范围**：`server/src/guildlong.ts` 扩到 656 行（新增 Buff 台账、房间列表、准备、伙伴方案、三榜构造器），`server/src/index.ts` 新增 5 个 handler 并把 1637 改成玩家视角载荷（`count` 取背包里 10059 的持有量），新增探针 `tools/check-guildlong2.mjs`（unit 57 项 + e2e 32 项）。五个号在旧表 `proto/msgmap.json` 里 1626–1641 整段不存在，全部先判 `isHot()`、旧表只回空 ack。
+
+**客户端契约（逐条实测 client-hot）**：1632 `GuildLongRommListDlg` 的 `renderListItem` 里 `playerInfo[t]`（t < playersNum）与 `playerMsg.currSkillIndex` 决定头像图集，`MapConfig.getData(mapId).name` 必须命中 → `playersNum == playerInfo.length` 且 `currSkillIndex` 落在 0..2；1639 `onShowRankInfo` 一次解引用 `guildRank.rankList` / `personRank.arenaRankPlayer` / `innerRank.arenaRankPlayer` 与三个 `myRank`，`renderGuildItem` 还要把 `GuildLongRankInfo.lv` 当 FamilyData 行号（`maxCount` 无判空）→ 本仓库把公会等级夹在 1..10；1638 客户端发的是**当前档行 id**（`i.nextId ? sendMsg(C2S_1638,{str:i.id})`），服务端沿 `nextId` 前进一档、材料全表统一为 10059；1630 是 `JoinRoom{mapId,roomId,type}` 的「准备」语义，成功后扇 1633；1626 只是把「某伙伴用了第几套技能方案」记进进程内台账。
+
+**本轮修掉的三个真问题**：① `Room.zhanli` 是 `uint64`，写成字符串会让整帧 `verify ... room.zhanli: integer|Long expected` 编码失败（客户端收不到 1632），改为数值；② 探针最初按 1818 的「发目标档」口径发 1638，而客户端口径是「发当前档」，会一次跳两档 —— 探针已按客户端语义改写并加了「buffLv 前进一档」的相对断言（可复跑）；③ 1637 在未登录连接（ctx.player 为 null）上会 countItem(null) 抛错、整帧发不出去 —— acceptance 的 guild_long 探针从 68/68 掉到 67/68 抓出，改成 p ? countItem(p, t) : 0 兜底后恢复 68/68。
+
+**诚实边界**：房间与 Buff 台账都是进程内内存态（重启归零）；1637 的 `count` 只统计 10059 这一种材料；1639 的伤害列用战力拟合（`hurtString` = 战力），榜面不足 3 行时用同一玩家克隆出的占位行补足；1626 只记账，不改任何战斗属性。
+
+**门禁**：`node --check` / `--experimental-strip-types --check` 全绿；unit 57/57；隔离服 9106 e2e 32/32 连跑三次、日志 `error|warn|!!` 计数 0；覆盖度 BASELINE 691/476 → 696/478，`COVERAGE c2s=696/1007 gap=311 s2c=478/846 gap=368 handlers=737 sends=622`（C2S 69.1% / S2C 56.5%），`PROTO_COMPAT_FULL_OK blocked_signals=0`；默认表 regress（40/0）→ 9100 热更表 + 19100 旧表 acceptance（77/77）。
+
+**文档**：`docs/guild-long-hot.md` 里「1638 长队 Buff 升级未做」「1632 GuildLongRoomList 无 handler」两句已过期判断同步更正。
 ## 第 138 轮：星图 XingTu + 时空沙漏 SandClock 整族 10 号（1591 / 1592 / 1593 / 1594 / 1601 / 1602 / 1603 / 1604 / 1605 / 1606，goal_round 19/30）
 
 - 新增 server/src/xingtu.ts（约 345 行）：XingTuData.txt（48 节点，id 5 位 10000..，type 1:7 / 2:18 / 3:23，precondition 形如 "父id,等级"，无 type 4）、XingTuJiaChengData.txt（1008 行，realid = id + 两位等级，全表 cost 只有 I0030077，lv0 为 10、lv20 行 cost 为空即满级）、XingTuResetData.txt（仅 1 行 key=xingtu_reset_1，id="10004,50"）三表按既有「反引号分隔 + 第 1 行列名 + 第 2 行类型」解析并缓存。导出 xtNodes/xtNodeOf/xtRealId(nodeId,lv)/xtRowOf/xtMaxLv/xtCost/xtStateOf/xtLvOf/xtLitCount/xtInitPayload/xtResetPayload/xtCanReset/xtResetCost/xtUnlocked/xtPlanUp/xtApplyUp/xtUpPayload/xtAttrsPayload。

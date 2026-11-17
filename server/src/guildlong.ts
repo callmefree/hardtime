@@ -418,3 +418,239 @@ export function glStart(scene: GlScene, p: PlayerRecord): { ok: boolean; reason:
 export function glReset(): void {
   rooms.clear();
 }
+
+// ---- 第 139 轮：Buff 升级台账 + 房间列表 / 准备 / 伙伴方案 / 排行榜 ----
+
+/**
+ * 1638 长队 Buff 升级（IdMsg{str = 当前档行 id}）。
+ * MTLongBuffData 每系 21 级（buffLv 0..20），行的 nextId 指向下一档，末档 nextId 为空 = 满级。
+ * 客户端 GuildLongBuffDlg 的绑定：i.nextId 存在才发包，否则本地弹「已满级」文本；
+ * 所以服务端也必须用 nextId 判满级（不能只看 buffLv）。
+ */
+const buffState = new Map<string, Record<string, string>>();
+
+export function glBuffLedger(gid: string): Record<string, string> {
+  const k = 'long:' + gid;
+  let m = buffState.get(k);
+  if (!m) { m = {}; buffState.set(k, m); }
+  return m;
+}
+
+/** 某系当前所在行：台账里有就用台账，否则用 buffLv==0 的首档行。 */
+function glBuffCurRow(gid: string, fromId: string): GlBuffRow | null {
+  const rows = glBuffRows('long');
+  const cur = glBuffLedger(gid)[fromId];
+  if (cur) {
+    const hit = rows.find((r) => r.id === cur);
+    if (hit) return hit;
+  }
+  return rows.find((r) => r.fromId === fromId && r.buffLv === 0) ?? null;
+}
+
+/** 1637 的真实载荷：buffList 每项 buffId = 当前档行 id（客户端 getData(MTLongBuffData, buffId) 反查）。
+ *  count = 玩家当前持有的升级材料数量（客户端拿它和 levelUpCost[0][1] 比大小决定红/绿）。 */
+export function glBuffInfoPayload(scene: GlScene, p: PlayerRecord | null, countOf: (tempId: string) => number) {
+  const gid = guildIdOf(p);
+  const base = glBuffRows(scene).filter((r) => r.buffLv === 0);
+  const buffList = base.map((r, i) => {
+    const cur = scene === 'long' && gid ? glBuffCurRow(gid, r.fromId) : r;
+    const row = cur ?? r;
+    return { buffId: row.id || String(i + 1), buffLv: row.buffLv };
+  });
+  const first = base.length ? base[0].levelUpCost.split(',').map((x) => Number(x) || 0) : [0, 0];
+  const tempId = String(first[0] ?? 0);
+  return {
+    buffList,
+    attrs: [] as { attrName: string; attrNum: string }[],
+    endTime: '0',
+    count: tempId ? countOf(tempId) : 0,
+    reCount: 0,
+  };
+}
+
+export interface GlBuffUpResult {
+  ok: boolean;
+  reason: string;
+  from: string;
+  to: string;
+  cost: { tempId: string; count: number } | null;
+}
+
+/** 1638：升级某一系 Buff。cost 取「当前档那一行」的 levelUpCost（列 1 = 材料 tempId，列 2 = 数量）。 */
+export function glBuffUp(
+  scene: GlScene,
+  p: PlayerRecord | null,
+  buffIdRaw: string,
+  countOf: (tempId: string) => number,
+  consume: (need: { tempId: string; count: number }[]) => boolean,
+): GlBuffUpResult {
+  const fail = (reason: string, from = '', to = ''): GlBuffUpResult => ({ ok: false, reason, from, to, cost: null });
+  if (!p) return fail('no-player');
+  const gid = guildIdOf(p);
+  if (!gid) return fail('no-guild');
+  const rows = glBuffRows(scene);
+  const row = rows.find((r) => r.id === buffIdRaw);
+  if (!row) return fail('bad-buff');
+  if (!row.nextId) return fail('max-lv', row.id, row.id);
+  const next = rows.find((r) => r.id === row.nextId);
+  if (!next) return fail('no-next', row.id, row.nextId);
+  const parts = row.levelUpCost.split(',');
+  const tempId = String(parts[0] ?? '');
+  const count = Number(parts[1] ?? 0) || 0;
+  const need = tempId && count > 0 ? { tempId, count } : null;
+  if (need && countOf(need.tempId) < need.count) return { ok: false, reason: 'no-item', from: row.id, to: row.id, cost: need };
+  if (need) consume([need]);
+  glBuffLedger(gid)[row.fromId] = next.id;
+  return { ok: true, reason: 'ok', from: row.id, to: next.id, cost: need };
+}
+
+/** 第 139 轮：1632 GuildLongRoomList 的房间行。
+ *  客户端 renderListItem 只用 playerInfo[t]（t < playersNum），所以 playersNum 必须等于 playerInfo 长度；
+ *  playerMsg.currSkillIndex 必须是 0..2（客户端拿它查头像图集）。 */
+export function glRoomListPayload(p: PlayerRecord | null, room: GlRoom | null, views: GlView[]) {
+  const cfg = glCfg(room?.scene ?? 'long');
+  if (!room) return { mapId: cfg.mapId, room: [] as GlView[] };
+  const byId = viewsById(views);
+  const pv = partnerViewMap();
+  const playerInfo: GlView[] = [];
+  let zhanli = 0;
+  for (const t of room.teams) {
+    for (const id of t.members) {
+      if (!id) continue;
+      const real = byId.get(id);
+      const view = real ?? pv.get(id);
+      if (!view) continue;
+      const pm = pmOf(view);
+      zhanli += Number(pm['zhanli'] ?? 0) || 0;
+      if (real && !playerInfo.some((x) => idOf(x) === id)) {
+        const pmCopy = { ...pm, currSkillIndex: playerInfo.length % 3 };
+        playerInfo.push({ ...view, playerMsg: pmCopy });
+      }
+    }
+  }
+  const row: GlView = {
+    roomId: room.roomId,
+    roomName: '公会队伍',
+    zhanli,
+    mapId: room.mapId || cfg.mapId,
+    allocationType: 0,
+    join: room.startedAt ? 0 : 1,
+    playerInfo,
+    leaderId: room.leaderId,
+    playersNum: playerInfo.length,
+    ready: room.ready,
+    pwd: 0,
+    canReady: room.startedAt ? 0 : 1,
+  };
+  return { mapId: room.mapId || cfg.mapId, room: [row] };
+}
+
+/** 1630 JoinRoom{mapId,roomId,type}：客户端 btnReady 的唯一发包点，语义是「我准备好了」。 */
+export function glReady(scene: GlScene, p: PlayerRecord | null): { ok: boolean; reason: string; room: GlRoom | null } {
+  if (!p) return { ok: false, reason: 'no-player', room: null };
+  const room = glRoomOf(scene, p) ?? glEnsureRoom(scene, p);
+  if (!room) return { ok: false, reason: 'no-guild', room: null };
+  if (room.startedAt) return { ok: false, reason: 'started', room };
+  if (!room.ready.includes(p.id)) room.ready.push(p.id);
+  return { ok: true, reason: 'ready', room };
+}
+
+/** 1626 IntStrMsg{strValue 伙伴 id, intValue 方案下标}：只记「某伙伴用了第几套技能方案」。 */
+const partnerPrograms = new Map<string, number>();
+
+export function glSetPartnerProgram(scene: GlScene, p: PlayerRecord | null, partnerId: string, idxRaw: number): boolean {
+  if (!p || !partnerId) return false;
+  const room = glRoomOf(scene, p);
+  if (!room) return false;
+  const inRoom = room.teams.some((t) => t.members.indexOf(partnerId) >= 0);
+  if (!inRoom) return false;
+  const idx = Number.isFinite(idxRaw) ? Math.max(0, Math.trunc(idxRaw)) : 0;
+  partnerPrograms.set(guildIdOf(p) + ':' + partnerId, idx);
+  return true;
+}
+
+export function glPartnerProgramOf(gid: string, partnerId: string): number {
+  return partnerPrograms.get(gid + ':' + partnerId) ?? 0;
+}
+
+/** 1639 GuildLongRank：三个子榜（公会榜 / 伤害榜 / 会内榜）都必须存在，行内 playerInfo.playerMsg 必需。
+ *  公会行 lv 会进 FamilyData 查 maxCount（客户端无判空）→ 夹在 1..10。 */
+export function glRankPayload(p: PlayerRecord | null, views: GlView[]) {
+  const g = p?.guild;
+  const gid = g?.id ?? '';
+  const rows: Record<string, unknown>[] = [];
+  const seen = new Set<string>();
+  for (const v of views) {
+    const id = idOf(v);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    rows.push(rankRowOf(v, 0));
+  }
+  if (!rows.length && p) rows.push(rankRowOf(partnerViewMap().get('') ?? ({} as GlView), 0));
+  // 榜面至少 3 行：不足时用同一份 ViewPlayer 造占位行（playerMsg 完整，客户端不会崩）
+  const baseView = views[0] ?? null;
+  let i = 0;
+  while (rows.length < 3) {
+    const v = baseView ?? ({} as GlView);
+    const pm = pmOf(v);
+    const clone: GlView = {
+      ...v,
+      playerMsg: {
+        ...pm,
+        id: String(pm['id'] ?? 'gl-rank') + '-r' + (++i),
+        name: String(pm['name'] ?? 'gl-rank'),
+      },
+      hurtString: '0',
+    };
+    rows.push(rankRowOf(clone, 0));
+  }
+  rows.sort((a, b) => Number(b['score'] ?? 0) - Number(a['score'] ?? 0));
+  rows.forEach((r, idx) => { r['rank'] = idx + 1; });
+  const myRank = rows.findIndex((r) => String((r['id'] as string) ?? '') === String(p?.id ?? '')) + 1;
+  const guildLv = Math.min(10, Math.max(1, Number(g?.lv ?? 1) || 1));
+  const members = g?.members ?? [];
+  const guildRow = {
+    rank: 1,
+    name: g?.name ?? '未入会',
+    lv: guildLv,
+    personNumber: members.length,
+    harm: members.reduce((n, m) => n + (Number(m.zhanli) || 0), 0),
+  };
+  return {
+    guildRank: { rankList: [guildRow], myRank: g ? 1 : 0 },
+    personRank: { arenaRankPlayer: rows, myRank: myRank > 0 ? myRank : 0 },
+    innerRank: { arenaRankPlayer: rows, myRank: myRank > 0 ? myRank : 0 },
+    guildMaxHurt: guildRow.harm,
+    guildMaxHurtTime: '0',
+    guildName: g?.name ?? '',
+    playerGuild: g?.name ?? '',
+    playerHurt: 0,
+    playerHurtTime: '0',
+    verNum: 1,
+  };
+}
+
+/** ArenaRankPlayer 行：playerInfo 必须是完整 ViewPlayer（客户端解引用 playerInfo.playerMsg）。 */
+function rankRowOf(v: GlView, extra: number): Record<string, unknown> {
+  const pm = pmOf(v);
+  const score = Number(pm['zhanli'] ?? 0) || 0;
+  return {
+    id: String(pm['id'] ?? ''),
+    name: String(pm['name'] ?? ''),
+    lv: Number(pm['lv'] ?? 0) || 0,
+    fight: score,
+    score: score + extra,
+    isRobot: 0,
+    rank: 0,
+    vocation: Number(pm['vocation'] ?? 0) || 0,
+    serverId: '1',
+    playerInfo: v,
+    hurtString: String(score),
+  };
+}
+
+/** 测试用：清空 Buff 台账与伙伴方案。 */
+export function glBuffReset(): void {
+  buffState.clear();
+  partnerPrograms.clear();
+}

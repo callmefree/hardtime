@@ -150,7 +150,14 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 客户端全走 sendMsgCallBack 回调（XingTuDlg / SandClockDlg / SandClockTaskView / SandClockTianFuView），
 // 没有 netFun 消费者，按既有口径不进 s2cSent ratchet（帧照发，只是不计数）。
 // 整段 1591–1606 在旧表 proto/msgmap.json 完全不存在，十个 handler 都先判 isHot()，旧表只回空 ack。
-const BASELINE = { c2sHandled: 691, s2cSent: 476 };
+// 第 139 轮：公会长队 GuildLong 剩余 5 号（1626 伙伴方案 / 1630 准备 / 1632 房间列表 / 1638 Buff 升级 /
+// 1639 三榜）→ C2S +5（691→696）：1626 IntStrMsg、1630 JoinRoom、1632 RoomConditions、1638 IdMsg、
+// 1639 IdMsg 全在 proto/hot/msgmap.json 的 req 侧，且旧表 proto/msgmap.json 里 1626–1641 整段不存在，
+// 五个 handler 都先判 isHot()、旧表只回空 ack。
+// S2C +2（476→478）：只有 S2C_1632（GuildLongRommListDlg.onShowRoomList）与 S2C_1639
+// （GuildLongRankDlg.onShowRankInfo）在 client-hot 有字面量。1638 成功后补推的是 S2C_1637（早已计入），
+// 1626/1630 在热更表里没有 resp 类型（客户端 sendMsgCallBack 只判 code），只能走 ackCode → 不进 ratchet。
+const BASELINE = { c2sHandled: 696, s2cSent: 478 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
