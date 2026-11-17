@@ -78,6 +78,8 @@ export interface PlayerRecord {
   newyear?: Record<string, number>;
   /** 第 150 轮：大使馆名望台账，key = verNum（'0' 冒险 / '1' 英雄）→ {lv 名望等级, domate 名望值} */
   dashiguan?: Record<string, { lv: number; domate: number }>;
+  /** 第 151 轮：七日签到台账，loginDays 当前签到天数、claimed 已领取配置 id */
+  qiriqiandao?: { loginDays: number; claimed: string[] };
   /**
    * 第 141 轮：幻化台账（691 解锁 / 692 应用外观 / 693 宝箱 / 694 保存方案 / 695 方案改名），
    * 语义与表访问见 server/src/huanhua.ts。

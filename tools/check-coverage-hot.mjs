@@ -221,7 +221,9 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 666/1666 两侧表都没有 resp 类型，走 ackCode 空帧。
 // 第 149 轮：愚人节剩余族 902/904/906/908/911/1862/1863/1865（C2S +8、S2C +4：906/908/1865 回调式不计，902/904/911/1862 有 netFun 消费者）→ 745/503 抬到 753/507。
 // 第 150 轮：大使馆 DaShiGuan 481/482/483（C2S +3、S2C +3：三个 S2C 都有 netFun/addEvent 消费者）→ 753/507 抬到 756/510。
-const BASELINE = { c2sHandled: 756, s2cSent: 510 };
+// 第 151 轮：七日签到 1941/1942 + TbcLunZhi 轮制活动 1652 + 12 推送号 → C2S +3（756→759）、S2C +14（510→524）。
+// 1942 为 sendMsgCallBack 回调只判 code，无 netFun 消费者不计 S2C；TbcLunZhi 的 1653-1661/1667/1668 均在 client-hot/TbcLunZhiManager.addEvent 真消费。
+const BASELINE = { c2sHandled: 759, s2cSent: 524 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

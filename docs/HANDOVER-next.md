@@ -871,6 +871,14 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 151 轮：七日签到 1941/1942 + TbcLunZhi 轮制活动族 1652 + 12 推送号（goal_round 21/30）
+
+- 七日签到（纯 HOT）：1941 bodyless → QDInfo（红点源 + 面板），1942 IdMsg{str:配置 id} → IntStrs。配置 sevenDaySignedData（7 行）/ LeiJiRewardData（5 行）。台账 PlayerRecord.qiriqiandao{loginDays,claimed}，领取幂等、未知 id 报错；hdEndTime 下发 now+7d 避免面板过期死板。
+- TbcLunZhi 轮制活动（纯 HOT）：C2S_1652 bodyless → LunZhiHuoDongInfo 主面板（hdView=1），并接 1653/1654 目标榜、1655/1656 补给礼包、1657 消费、1658 累充、1659 老带新商城、1660 老兵币、1661 整理面板、1667 钓场刷新、1668 钓鱼状态共 12 个 S2C 推送号，全部在 client-hot/TbcLunZhiManager.addEvent 真消费。配置读 10 张 lunzhiTbc/Lb*Tbc 表。旧表整段无 1652-1668，handler 层 isHot gate 只回空 ack。
+- 覆盖度：C2S 756→759、S2C 510→524、handlers 811、sends 685；C2S 75.4% / S2C 61.9%。1942 为 sendMsgCallBack 回调、无 netFun 消费者不计 S2C；TbcLunZhi 十二号确有 addEvent 消费。
+- 门禁：unit qiriqiandao 19/19 + tbclunzhi 22/22；隔离服 9106 HOT e2e 13/13 + 41/41 连跑两次幂等，旧表 9107 冒烟 5/5 + 26/26 全空 ack，日志无 error/warn；proto-compat OK blocked_signals=0；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
+- 诚实边界：礼包/奖励只构造结构载荷，不写背包不加货币（活动领取的实物发货属既有背包协议，本轮不重复建模）；Tbc 各任务 status 用「首行可领、其余进行中」的静态近似，未接入充值/消费实时累计；钓鱼状态为初始 0。
+
 ## 第 150 轮：大使馆 DaShiGuan 481 / 482 / 483（goal_round 22/30）
 
 - 范围：大使馆名望族 3 号（481 冒险名望升级双表、482 名望榜 HOT-only、483 英雄名望升级 HOT-only），补齐客户端 DaShiGuanUpLvDlg / ChenyiManager / NetClient 的 addEvent 消费链。

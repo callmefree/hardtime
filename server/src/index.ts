@@ -158,6 +158,11 @@ import {
   afYuanJingGift,
 } from './aprilremain.ts';
 import { dgDomate, dgMaxLv, dgMingWangList, dgState, dgUpgrade } from './dashiguan.ts';
+import { qdClaim, qdInfoPayload } from './qiriqiandao.ts';
+import {
+  lzAcceptRows, lzCoinPayload, lzFishCountPayload, lzFishShopPayload,
+  lzGuiNaPayload, lzInfoPayload, lzIntStrRows, lzShopRows,
+} from './tbclunzhi.ts';
 import { springRankPayload } from './springpeak.ts';
 import {
   advClaimPayload,
@@ -3272,6 +3277,76 @@ const handlers: Record<number, Handler> = {
     if (!isHot()) return ackCode(ctx, 1865, 0, uuid);
     ctx.send(1865, afYuanJingGift(d?.strValue, d?.intValue), 0, uuid);
     ctx.log('APRIL 1865 yuanjing gift id=' + String(d?.strValue ?? '-'));
+  },
+  // ---- 第 151 轮：七日签到 1941/1942（HOT-only，载荷见 server/src/qiriqiandao.ts）----
+  1941: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1941, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1941, -1, uuid);
+    ctx.send(1941, qdInfoPayload(p), 0, uuid);
+    ctx.log('QIRIQIANDao 1941 info');
+  },
+  1942: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1942, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1942, -1, uuid);
+    const r = qdClaim(p, d?.str);
+    if (!r.ok) return ackCode(ctx, 1942, -1, uuid);
+    world.save();
+    ctx.send(1942, r.payload, 0, uuid);
+    ctx.log('QIRIQIANDao 1942 claim id=' + String(d?.str ?? '-'));
+  },
+  // ---- 第 151 轮：TbcLunZhiManager 轮制活动族 1652 + 推送 1653-1661/1667/1668（纯 HOT）----
+  1652: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1652, 0, uuid);
+    ctx.send(1652, lzInfoPayload(), 0, uuid);
+    ctx.log('TBCLZ 1652 info');
+  },
+  1653: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1653, 0, uuid);
+    const r = lzAcceptRows('LbMbZeroTbcData');
+    ctx.send(1653, r[0], 0, uuid);
+  },
+  1654: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1654, 0, uuid);
+    const r = lzAcceptRows('LbMbSecondTbcData');
+    ctx.send(1654, r[0], 0, uuid);
+  },
+  1655: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1655, 0, uuid);
+    ctx.send(1655, lzIntStrRows('LbBuJiTbcData')[0], 0, uuid);
+  },
+  1656: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1656, 0, uuid);
+    ctx.send(1656, lzIntStrRows('LbTeHuiTbcData')[0], 0, uuid);
+  },
+  1657: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1657, 0, uuid);
+    ctx.send(1657, lzAcceptRows('LbXiaoFeiTbcData')[0], 0, uuid);
+  },
+  1658: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1658, 0, uuid);
+    ctx.send(1658, lzAcceptRows('LbLeijiTbcData')[0], 0, uuid);
+  },
+  1659: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1659, 0, uuid);
+    ctx.send(1659, lzShopRows()[0], 0, uuid);
+  },
+  1660: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1660, 0, uuid);
+    ctx.send(1660, lzCoinPayload(), 0, uuid);
+  },
+  1661: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1661, 0, uuid);
+    ctx.send(1661, lzGuiNaPayload(), 0, uuid);
+  },
+  1667: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1667, 0, uuid);
+    ctx.send(1667, lzFishShopPayload(String(d?.strValue ?? '1')), 0, uuid);
+  },
+  1668: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1668, 0, uuid);
+    ctx.send(1668, lzFishCountPayload(), 0, uuid);
   },
   903: (_d, ctx, uuid) => ctx.send(903, actPayload('apr', 'fund'), 0, uuid),
   905: (d, ctx, uuid) => ctx.send(905, actPayload('apr', 'gift', d), 0, uuid),
