@@ -8,12 +8,12 @@
 | 维度 | 数值 | 口径 |
 |---|---|---|
 | 热更表消息号 | req 727 / resp 1064 / 并集 1298 | `proto/hot/msgmap.json` |
-| 服务端 handler | **842** | `server/src/index.ts` handler 表 |
-| 服务端字面量下发号 | **709** | `ctx.send(<id>)` / `sendAs(<id>)` |
+| 服务端 handler | **844** | `server/src/index.ts` handler 表 |
+| 服务端字面量下发号 | **711** | `ctx.send(<id>)` / `sendAs(<id>)` |
 | C2S 客户端可达 | **1007**（有请求体 696 + 无请求体 311） | client-hot 源码引用 ∩ 热更表 |
-| C2S 已实现 / 缺口 | **789 / 218**（78.4%） | 可达 ∩ handler |
+| C2S 已实现 / 缺口 | **791 / 216**（78.6%） | 可达 ∩ handler |
 | S2C 客户端有消费者 | **846** | client-hot 源码引用 ∩ 热更表 |
-| S2C 已下发 / 缺口 | **546 / 300**（64.5%） | 消费者 ∩ 字面量下发 |
+| S2C 已下发 / 缺口 | **548 / 298**（64.8%） | 消费者 ∩ 字面量下发 |
 | 表外死号 | handler 14 / send 3 | 号不在 req ∪ resp |
 
 ## 1. 为什么不是「727 条全写 handler」
@@ -40,7 +40,6 @@
 | `ArenaBuyCountDlg.ts` | 2 | 641, 971 |
 | `SpringManager.ts` | 2 | 757, 2046 |
 | `WXManager.ts` | 2 | 775, 821 |
-| `HuanJingFubenView.ts` | 2 | 950, 951 |
 | `GongnengPreDlg.ts` | 2 | 1051, 1052 |
 | `MainDaTing.ts` | 2 | 1145, 1428 |
 | `MagicCorruptionView.ts` | 2 | 1303, 1304 |
@@ -51,6 +50,7 @@
 | `TanTanView.ts` | 2 | 1852, 1853 |
 | `BaoShiXiangQianDlg.ts` | 2 | 1962, 1964 |
 | `BaoShiXiLianDlg.ts` | 2 | 1965, 1968 |
+| `BaoShiChaCaoView.ts` | 2 | 1966, 1972 |
 
 ## 3. S2C 缺口按响应类型归组（前 20）
 

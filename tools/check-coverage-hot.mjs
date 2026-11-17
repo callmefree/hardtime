@@ -242,7 +242,10 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 1473 Str2Msg 在 client-hot/HaiWaiActive.addEvent 真消费；1471/1472 的 ShoutongRes 在
 // HaiWaiActive.addEvent + JingzhuDlg 真消费 → C2S +3 / S2C +3。
 // 第 158 轮：TeamFubenMuZhuang 1076/1077/1078 接入（1076/1077 纯 ack，1078 MzTeam 回包）。
-const BASELINE = { c2sHandled: 789, s2cSent: 546 };
+// 第 159 轮：幻境副本 HuanJingFubenView 950 / 951（无包体请求，HOT resp=CopyMapViewPlayer / CopyMapMonster）→ C2S +2 (789→791)、S2C +2 (546→548)。
+// 两个号在 HOT 表都有响应类型且在 client-hot/HuanJingFubenView.ts 有 addEvent 消费者（非表外号），不进 BODYLESS_KNOWN / OFF_TABLE_SENDS；
+// 旧表 proto/msgmap.json 950/951 全无注册，handler 用 isHot() 三元空 ack。
+const BASELINE = { c2sHandled: 791, s2cSent: 548 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

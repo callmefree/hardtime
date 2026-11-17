@@ -101,6 +101,8 @@ import {
   dmjAchClaim, dmjAchPayload, dmjAddClear, dmjBossInfoPayload, dmjBossRows, dmjKillPayload,
   dmjLootPayload, dmjParseRewards, dmjPassPayload, dmjRankPayload, dmjReadyMs, dmjWeekPayload,
 } from './damijing.ts';
+// 第 159 轮：幻境副本 HuanJingFubenView 950 / 951 面板
+import { hjFloorOf, hjMonsterPayload } from './huanjing.ts';
 import {
   hhApply,
   hhClaimBox,
@@ -7755,6 +7757,30 @@ const handlers: Record<number, Handler> = {
       c.send(970, acStatusPayload(p.id, isHot()), 0, 0);
     }
     ctx.log("ARENASIGNUP 963 " + p.name + " ids=" + entries.map((e) => e.id).join(',') + " ok=" + ok);
+  },
+  // ---- 第 159 轮：幻境副本 HuanJingFubenView 950 / 951（无包体，旧表无 resp 类型只回空 ack）----
+  // 950 与 320/789 同构：copyViewBody 保证 players/dis 非空同长同序、头像字段为字符串；
+  // floor 优先取房间 ceng，房间没有 ceng 时按地图配置给最小层。
+  950: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 950, 0, uuid);
+    const p = ctx.player;
+    if (!p) { ackCode(ctx, 950, -1, uuid); return; }
+    const opts = copyViewOptsOf(ctx);
+    const floor = Number(opts.floor) >= 1 ? Number(opts.floor) : hjFloorOf(String(p.mapId ?? ''));
+    const body = copyViewBody(ctx as unknown as ScenePeer, scenePeersOf(ctx) as unknown as ScenePeer[], { ...opts, floor });
+    ctx.send(950, body, 0, uuid);
+    ctx.log("HUANJING VIEW 950 map=" + String(p.mapId ?? '') + " floor=" + floor + " n=" + body.players.length);
+  },
+  // 951 boss 面板：leftime 必须 Number-able、boxCount 必须存在、bossInfo 至少 1 行。
+  951: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 951, 0, uuid);
+    const p = ctx.player;
+    if (!p) { ackCode(ctx, 951, -1, uuid); return; }
+    const room = ctx.roomId ? getRoom(ctx.roomId) : null;
+    const ceng = Number(room?.ceng ?? 0) >= 1 ? Number(room.ceng) : hjFloorOf(String(p.mapId ?? ''));
+    const body = hjMonsterPayload(String(p.mapId ?? ''), ceng, String(room?.leaderId ?? p.id));
+    ctx.send(951, body, 0, uuid);
+    ctx.log("HUANJING VIEW 951 map=" + String(p.mapId ?? '') + " ceng=" + ceng + " boss=" + (Array.isArray(body.bossInfo) ? body.bossInfo.length : 0));
   },
   // 962 ArenaRankInfo：跨服榜单刷新（ArenaSignUpDlg.onRefreshView 监听 632/962 同一回调）；
   // 该号只有响应类型（bodyless），直接回一份与 632 同构的榜单即可。

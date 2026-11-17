@@ -894,6 +894,13 @@
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 159 轮：幻境副本 HuanJingFubenView 面板 950 / 951（goal_round 28/30）
+
+- 实现：新增 `server/src/huanjing.ts`——按 HuanjingPassRewardData.txt 的 type=1 行（120 行、mapId/ceng/monsterArr）解析幻境层表，用 monsterArr 里的真实怪物 id 经 `getMonster` 取等级/血量合成 `DmjMonsterView`，再交给 `dmjBossInfoPayload` 出 `CopyMapMonster`。950 复用 `copyViewBody`（players/dis 非空同长同序、头像字段字符串、self 首行 dis=1），floor 优先取房间 ceng，房间无 ceng 时回落到 `hjFloorOf(mapId)`。
+- 客户端契约：HuanJingFubenView.updatePlayers 并行遍历 `t.players[n]`/`t.dis[n]` 并读 `t.floor` 写 `huanjingFloor`；S2C_951 用 `Number(i.leftime)` 起倒计时并直接拼 `i.boxCount`，bossInfo 至少 1 行。950/951 在旧表 proto/msgmap.json 完全没注册，handler 先判 `isHot()`，旧表只回空 ack。
+- 门禁：unit 27/27；隔离服 9106 HOT e2e 15/15×2、9107 OLD 3/3；coverage BASELINE 789/546→791/548，COVERAGE c2s=791/1007（78.6%）s2c=548/846（64.8%）handlers=844 sends=711；PROTO_COMPAT_FULL_OK；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
+- 诚实边界：bossInfo 取自配置表 monsterArr 的静态快照（不建真实幻境战斗实例、无伤害/击杀同步）；leftime 固定 300 秒、boxCount 固定 1，宝箱与结算仍由未实现的 952 承担。
+
 ## 第 158 轮：组队副本木桩 TeamFubenMuZhuang 1076 / 1077 / 1078（goal_round 27/30）
 
 - 实现：1076 开始、1077 结束（IdMsg{str muzhuangID}，客户端只判 code，纯 ack）；1078 队伍面板（IntMsg{it:5} → MzTeam），复用 fubenroom.ts 的 mzTeamPayload / mzStart，并新增导出 mzEnd 供 1077 复位队态。旧表无 1078 resp 类型，走 isHot 三元空 ack。
