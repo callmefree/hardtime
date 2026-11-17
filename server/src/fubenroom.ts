@@ -184,12 +184,15 @@ export function mzRemove(p: PlayerRecord, huobanId: string): boolean {
   const i = t.members.indexOf(huobanId);
   if (i < 0) return false;
   t.members.splice(i, 1);
-  // 队伍清空 = 这一轮木桩结束，计时与 mzId 一起归零（下一次 1071 回到 time=300）
-  if (!t.members.length) {
-    t.startedAt = 0;
-    t.mzId = '';
-  }
+  if (!t.members.length) mzEnd(p);
   return true;
+}
+
+/** 1077：结束本轮木桩（startNode / endNode 切换只判 code，队态仍需复位供 1078 读回）。 */
+export function mzEnd(p: PlayerRecord): void {
+  const t = mzOf(p.id);
+  t.startedAt = 0;
+  t.mzId = '';
 }
 
 /** 1075：木桩开打（mzId 记成地图 id，客户端只判 code 关界面）。 */

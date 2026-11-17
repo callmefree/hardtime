@@ -27,7 +27,7 @@ import {
   addRobotToRoom, roomPayload, setFollow, setReadyOf, type RoomState,
 } from './rooms.ts';
 import {
-  mjMaxCeng, mzAdd, mzRemove, mzStart, mzTeamPayload, partnersPayload, setProgramIndex,
+  mjMaxCeng, mzAdd, mzEnd, mzRemove, mzStart, mzTeamPayload, partnersPayload, setProgramIndex,
   skillYuShePayload,
 } from './fubenroom.ts';
 import {
@@ -2278,6 +2278,32 @@ const handlers: Record<number, Handler> = {
     // S2C_1075 是 IdMsg（客户端只读 code，回包即关界面进战斗），正文按 IdMsg 结构给 str
     for (const c of ctxsOfPlayer(p.id)) c.push(1075, { str: mapId }, 0, 0);
     ctx.log("FUBEN MUZHUANG START " + p.name + " map=" + mapId);
+  },
+  // 1076/1077 木桩选关开始/结束（IdMsg{str muzhuangID}，客户端只判 code，无 resp 类型 → 纯 ack）。
+  // 1078 木桩队伍面板（IntMsg{it:5} → MzTeam）：与 1071 同一队态，热更表专用通道。
+  1076: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1076, -1, uuid);
+    const mapId = String(d?.str ?? '');
+    mzStart(p, mapId);
+    ackCode(ctx, 1076, 0, uuid);
+    ctx.log("FUBEN MUZHUANG START 1076 " + p.name + " map=" + mapId);
+  },
+  1077: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1077, -1, uuid);
+    mzEnd(p);
+    ackCode(ctx, 1077, 0, uuid);
+    ctx.log("FUBEN MUZHUANG END 1077 " + p.name);
+  },
+  1078: (d, ctx, uuid) => {
+    // 老表没有 1078 的 resp 类型（连 msgmap 项都不存在），只回空 ack，避免 encode 失败。
+    if (!isHot()) return ackCode(ctx, 1078, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ctx.send(1078, { playerInfo: [], leaderId: '', time: '0', mzId: '' }, -1, uuid);
+    const body = mzTeamPayload(p);
+    ctx.send(1078, body, 0, uuid);
+    ctx.log("FUBEN MUZHUANG TEAM 1078 " + p.name + " n=" + body.playerInfo.length + " mzId=" + (body.mzId || '-'));
   },
   // ---- 公会战（第 80 轮，HOT 表 GuildWar 家族 1101–1122；契约见 docs/guild-war-hot.md）----
   // 三处客户端硬约束：①1101.guildRank 必须是 GongHuiZhanData 的行号（GuildBattleItem.setData

@@ -887,6 +887,11 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 158 轮：组队副本木桩 TeamFubenMuZhuang 1076 / 1077 / 1078（goal_round 27/30）
+
+- 实现：1076 开始、1077 结束（IdMsg{str muzhuangID}，客户端只判 code，纯 ack）；1078 队伍面板（IntMsg{it:5} → MzTeam），复用 fubenroom.ts 的 mzTeamPayload / mzStart，并新增导出 mzEnd 供 1077 复位队态。旧表无 1078 resp 类型，走 isHot 三元空 ack。
+- 门禁：unit 19/19；隔离服 9106 HOT e2e 13/13×2、9107 OLD 4/4；coverage BASELINE 786/545→789/546，COVERAGE c2s=789/1007（78.4%）s2c=546/846（64.5%）handlers=842 sends=709；PROTO_COMPAT_FULL_OK；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
+- 诚实边界：木桩开打只置本地 mzId / startedAt 供 1078 面板读回，不建真实副本战斗实例；结束仅复位本地队态；无伤害/奖励结算建模。
 ## 第 157 轮：海外首通/首杀 ShouTongJingZhu 1471 / 1472 / 1473（goal_round 26/30）
 
 - 实现：新增 server/src/haiwaiactive.ts，读 server/data/config/ShouTongJingZhu.txt（25 行：17× type3 本服副本首通 + 8× type2 本服稀有首杀），合成 ShoutongRes.list；store.ts 增 PlayerRecord.haiWaiActive（view/endTime/claimed）；index.ts 三 handler（纯 HOT，旧表空 ack）：1473 bodyless 登录查询→Str2Msg{strValue:view,strValue2:结束时间毫秒}，1471 bodyless→ShoutongRes 全量列表，1472 IdMsg{str:配置 id}→标记已领并回同步列表。
