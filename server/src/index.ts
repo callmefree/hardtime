@@ -6538,6 +6538,50 @@ const handlers: Record<number, Handler> = {
     ctx.log("SJBOSS 1794 gift " + p.name + " gift=" + r.giftId + " price=" + r.price + " ok=" + (r.ok ? 1 : 0) + " " + r.reason);
   },
 
+  // ---- 世界 Boss / 年兽伙伴钩子（LikeDaoYing 1788/1789/1790 + tbceve 1500）第 153 轮 ----
+  // 四个号在 OLD 表 req/resp 全无（纯 HOT-only）：OLD 统一回 -1 空帧，避免 encodeResp 找不到类型。
+  // 1788 世界 Boss 加伙伴：Int2StrMsg{strValue:伙伴 id, intValue:3, intValue2:方案} -> MzTeam
+  1788: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1788, -1, uuid);
+    const p = ctx.player;
+    const gid = String(d?.strValue ?? '');
+    if (!p || !gid) return ctx.send(1788, { playerInfo: [], leaderId: '', time: '0', mzId: '' }, -1, uuid);
+    const ok = mzAdd(p, gid);
+    if (ok && Number(d?.intValue2 ?? 0)) setProgramIndex(p.id, gid, Number(d.intValue2));
+    ctx.send(1788, mzTeamPayload(p), ok ? 0 : -1, uuid);
+    ctx.log("LIKEDAO 1788 add " + p.name + " hb=" + gid + " ok=" + (ok ? 1 : 0));
+  },
+  // 1789 世界 Boss 移除伙伴：IntStrMsg{intValue:5, strValue:伙伴 id} -> MzTeam
+  1789: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1789, -1, uuid);
+    const p = ctx.player;
+    const gid = String(d?.strValue ?? '');
+    if (!p || !gid) return ctx.send(1789, { playerInfo: [], leaderId: '', time: '0', mzId: '' }, -1, uuid);
+    const ok = mzRemove(p, gid);
+    ctx.send(1789, mzTeamPayload(p), ok ? 0 : -1, uuid);
+    ctx.log("LIKEDAO 1789 del " + p.name + " hb=" + gid + " ok=" + (ok ? 1 : 0));
+  },
+  // 1790 世界 Boss 切伙伴方案：IntStrMsg{strValue:伙伴 id, intValue:方案} -> 无 resp（ack-only）
+  1790: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1790, -1, uuid);
+    const p = ctx.player;
+    const gid = String(d?.strValue ?? '');
+    if (!p || !gid) return ackCode(ctx, 1790, -1, uuid);
+    setProgramIndex(p.id, gid, Number(d?.intValue ?? 1));
+    ackCode(ctx, 1790, 0, uuid);
+    ctx.log("LIKEDAO 1790 skill " + p.name + " " + gid);
+  },
+  // 1500 年兽/tbceve 切伙伴方案：IntStrMsg{strValue:伙伴 id, intValue:方案} -> 无 resp（ack-only）
+  1500: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1500, -1, uuid);
+    const p = ctx.player;
+    const gid = String(d?.strValue ?? '');
+    if (!p || !gid) return ackCode(ctx, 1500, -1, uuid);
+    setProgramIndex(p.id, gid, Number(d?.intValue ?? 1));
+    ackCode(ctx, 1500, 0, uuid);
+    ctx.log("LIKEDAO 1500 skill " + p.name + " " + gid);
+  },
+
   // ---- 前线战场（魔墟战场 Battlefront 1141–1193）第 102 轮 ----
   // 1141 -> RobotAccepttask：战场任务列表（3 条：参战 3 场 / 击杀 1 人 / 胜利 1 场）
   1141: (_d, ctx, uuid) => {

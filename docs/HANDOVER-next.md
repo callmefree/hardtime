@@ -871,6 +871,14 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 153 轮：LikeDaoYing 世界 Boss 伙伴钩子 1788 / 1789 / 1790 / 1500（goal_round 22/30）
+
+- 覆盖收益：C2S 763→767（75.8%→76.2%，gap 244→240）、S2C 526→528（62.2%→62.4%，gap 320→318）、handlers 816→820、sends 687→689。
+- 实现：server/src/index.ts 新增 4 个 handler，全部纯 HOT-only（OLD 表 four ids req/resp 全 null，统一回 code=-1 空帧）；1788/1789 复用 fubenroom.mzAdd/mzRemove/mzTeamPayload 回 MzTeam（playerInfo >=1 行，客户端 FubenRoomDlg.addEvent 真消费）；1790/1500 复用 setProgramIndex 只回 ack。
+- 探针：tools/check-likedao.mjs unit 12/12、隔离服 9106 HOT e2e 19/19×2、9107 OLD 8/8；失败回包仍为完整 MzTeam 保证客户端解引用安全。
+- 门禁：coverage COVERAGE_GATE_GREEN、proto-compat OK、默认表 regress 40/0、9100 HOT + 19100 OLD acceptance 77/77。
+- 诚实边界： mzTeamPayload 的 time 为本地合成秒串，伙伴视图复用 3 个固定佣兵（rb-tf-1/2/3），未接入真实世界 Boss 房间同步。
+
 ## 第 152 轮：回流/召回活动 ZhaoHui 族 1751 / 1752 / 1753 / 1754 / 1755（goal_round 22/30）
 
 - 回流/召回活动（纯 HOT，旧表整段无协议）：1751 bodyless → MTRecallData（recallID/isRecall/rewardData 三行任务进度），1753 bodyless → MTRecallInfo（isBindPlayer/playerMsg/isReward）；1752 IntMsg{it:配置 id} 领任务奖、1754 IdMsg{str:召回码} 绑定、1755 bodyless 领绑定奖，三号无 resp 类型走 ack/失败 code 帧（1755 callback-only 不计覆盖度但仍是 client 回调依赖）。配置 MTRecallData.txt（10001-10003）/ MTRecallConstData.txt（activityTime/bindReward/accountBind）。

@@ -224,7 +224,9 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 第 151 轮：七日签到 1941/1942 + TbcLunZhi 轮制活动 1652 + 12 推送号 → C2S +3（756→759）、S2C +14（510→524）。
 // 1942 为 sendMsgCallBack 回调只判 code，无 netFun 消费者不计 S2C；TbcLunZhi 的 1653-1661/1667/1668 均在 client-hot/TbcLunZhiManager.addEvent 真消费。
 // 第 152 轮回流/召回 ZhaoHui：C2S 1751/1752/1753/1754（1755 callback-only 不计）+ S2C 1751/1753 真消费。
-const BASELINE = { c2sHandled: 763, s2cSent: 526 };
+// 第 153 轮 LikeDaoYing 世界 Boss 伙伴钩子：1788/1789/1790/1500 四个纯 HOT-only mirror（C2S +4），
+// 1788/1789 的 MzTeam 回包在 client-hot/FubenRoomDlg.addEvent 真消费（S2C +2）；1790/1500 无 resp 仅 ack。
+const BASELINE = { c2sHandled: 767, s2cSent: 528 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
