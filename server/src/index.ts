@@ -157,6 +157,7 @@ import {
   afEggsRecord,
   afYuanJingGift,
 } from './aprilremain.ts';
+import { dgDomate, dgMaxLv, dgMingWangList, dgState, dgUpgrade } from './dashiguan.ts';
 import { springRankPayload } from './springpeak.ts';
 import {
   advClaimPayload,
@@ -7268,6 +7269,33 @@ const handlers: Record<number, Handler> = {
   // ---- 461/39 IdMsg 回显：客户端用它查某个 id（461 实测是物品 id）----
   461: (d, ctx, uuid) => ctx.send(461, { str: String(d?.str ?? '') }, 0, uuid),
   39: (d, ctx, uuid) => ctx.send(39, { str: String(d?.str ?? '') }, 0, uuid),
+  // ---- 第 150 轮：大使馆 DaShiGuan 481/482/483（481 双表、482/483 仅 HOT）----
+  481: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 481, -1, uuid);
+    const r = dgUpgrade(p, d);
+    if (r.ok) world.save();
+    // 旧表 DomateReturn 只有 id/lv/domate 三字段，多余键会被 check-proto-compat-full 记 SEND_KEY_DROP_OLD。
+    const body = isHot() ? r.payload : { id: r.payload.id, lv: r.payload.lv, domate: r.payload.domate };
+    ctx.send(481, body, r.ok ? 0 : -1, uuid);
+    ctx.log('DASHIGUAN 481 upgrade id=' + String(d?.id ?? '-') + ' ok=' + (r.ok ? 1 : 0));
+  },
+  482: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 482, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 482, -1, uuid);
+    ctx.send(482, dgMingWangList(p), 0, uuid);
+    ctx.log('DASHIGUAN 482 mingwang list');
+  },
+  483: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 483, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 483, -1, uuid);
+    const r = dgUpgrade(p, d);
+    if (r.ok) world.save();
+    ctx.send(483, r.payload, r.ok ? 0 : -1, uuid);
+    ctx.log('DASHIGUAN 483 hero upgrade playerId=' + String(d?.playerId ?? '-') + ' ok=' + (r.ok ? 1 : 0));
+  },
   // ---- 493/495 IntStrList：特权限购类列表（给出空列表 + 非空 str 保证编码非空）----
   493: (d, ctx, uuid) => ctx.send(493, { list: [], str: String(d?.it ?? 0) }, 0, uuid),
   495: (d, ctx, uuid) => ctx.send(495, { list: [], str: '0' }, 0, uuid),

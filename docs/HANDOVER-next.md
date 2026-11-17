@@ -871,6 +871,14 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 150 轮：大使馆 DaShiGuan 481 / 482 / 483（goal_round 22/30）
+
+- 范围：大使馆名望族 3 号（481 冒险名望升级双表、482 名望榜 HOT-only、483 英雄名望升级 HOT-only），补齐客户端 DaShiGuanUpLvDlg / ChenyiManager / NetClient 的 addEvent 消费链。
+- 落地：新增 server/src/dashiguan.ts 读 4 张真实配置表（DaShiGuanUpLvData 602 / ItemData 8 / OpenData 3 / ShengWangData 61），ver0 id='1' / ver1 id='2' 各 lv0..300；升级推进本地台账 p.dashiguan[ver]，domate 按 need 增长保证多轮可重复升级，typeLv>=80 点亮 heroShengWangOpen 页签。store.ts 加 dashiguan 字段。index.ts 三 handler：481 双表分流（OLD DomateReturn 仅 id/lv/domate 三字段），482/483 isHot gate，483 回显请求 playerId。
+- 探针 tools/check-dashiguan.mjs：unit 27/27、9106 HOT e2e 17/17 ×2（幂等，按登录时当前等级断言相对 +1/+2）、9107 OLD e2e 11/11。修掉探针两处断言：登录帧 uuid 用消息 3 而非消息 1；满级/等级断言改为相对当前台账，避免 world.save() 落档导致二次运行假红。
+- 覆盖度：C2S 753 → 756 / 1007（75.1%），S2C 507 → 510 / 846（60.3%），handlers 794 → 797，sends 668 → 671；三个 S2C 都有 netFun/addEvent 消费者计 +3。
+- 门禁：node --check + --experimental-strip-types --check OK；COVERAGE_GATE_GREEN；PROTO_COMPAT_FULL_OK（blocked_signals=0）；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
+- 诚实边界：本地服无独立名望/声望资源，domate 以玩家等级近似并在升级时按 need 增长；MingWangList 仅含自身冒险/英雄两行（无跨玩家真实榜单）；奖励不写背包不加货币，仅推进本地等级台账。
 ## 第 149 轮：愚人节剩余族 902 / 904 / 906 / 908 / 911 / 1862 / 1863 / 1865（goal_round 21/30）
 
 - 范围：愚人节活动剩余 8 号（全 HOT-only，旧表 proto/msgmap.json 无对应条目），补齐签到 / 战令 / 礼包 / 兑换 / 资金刷新 / 彩蛋抽取 / 彩蛋记录 / 元晶礼包回执。严格不纳入 1857 / 1858 / 1859 —— AprilFoolsXingYaoData / XingYaoYLData 缺表，与 HANDOVER §6 BaoShi 同风险。

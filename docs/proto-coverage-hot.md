@@ -8,12 +8,12 @@
 | 维度 | 数值 | 口径 |
 |---|---|---|
 | 热更表消息号 | req 727 / resp 1064 / 并集 1298 | `proto/hot/msgmap.json` |
-| 服务端 handler | **794** | `server/src/index.ts` handler 表 |
-| 服务端字面量下发号 | **668** | `ctx.send(<id>)` / `sendAs(<id>)` |
+| 服务端 handler | **797** | `server/src/index.ts` handler 表 |
+| 服务端字面量下发号 | **671** | `ctx.send(<id>)` / `sendAs(<id>)` |
 | C2S 客户端可达 | **1007**（有请求体 696 + 无请求体 311） | client-hot 源码引用 ∩ 热更表 |
-| C2S 已实现 / 缺口 | **753 / 254**（74.8%） | 可达 ∩ handler |
+| C2S 已实现 / 缺口 | **756 / 251**（75.1%） | 可达 ∩ handler |
 | S2C 客户端有消费者 | **846** | client-hot 源码引用 ∩ 热更表 |
-| S2C 已下发 / 缺口 | **507 / 339**（59.9%） | 消费者 ∩ 字面量下发 |
+| S2C 已下发 / 缺口 | **510 / 336**（60.3%） | 消费者 ∩ 字面量下发 |
 | 表外死号 | handler 13 / send 3 | 号不在 req ∪ resp |
 
 ## 1. 为什么不是「727 条全写 handler」
@@ -35,13 +35,11 @@
 | `ChongZhiManager.ts` | 3 | 2131, 2133, 2138 |
 | `RoleZhuangBeiView.ts` | 2 | 12, 103 |
 | `EquipTipsBodyBigView.ts` | 2 | 56, 70 |
-| `ChenyiManager.ts` | 2 | 72, 482 |
 | `SkillPreSetItem.ts` | 2 | 196, 198 |
 | `FubenReward1Dlg.ts` | 2 | 203, 331 |
 | `MapManager.ts` | 2 | 210, 211 |
 | `GuildFlagEditDlg.ts` | 2 | 284, 285 |
 | `TeamFubenManager.ts` | 2 | 431, 1513 |
-| `DaShiGuanUpLvDlg.ts` | 2 | 481, 483 |
 | `HofDlg.ts` | 2 | 622, 624 |
 | `ArenaBuyCountDlg.ts` | 2 | 641, 971 |
 | `SpringManager.ts` | 2 | 757, 2046 |
@@ -51,6 +49,8 @@
 | `FuWenFuliDlg.ts` | 2 | 992, 994 |
 | `GongnengPreDlg.ts` | 2 | 1051, 1052 |
 | `MainDaTing.ts` | 2 | 1145, 1428 |
+| `MagicCorruptionView.ts` | 2 | 1303, 1304 |
+| `GuildMoTaApplyDlg.ts` | 2 | 1404, 1413 |
 
 ## 3. S2C 缺口按响应类型归组（前 20）
 
