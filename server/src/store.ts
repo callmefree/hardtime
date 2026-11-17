@@ -72,6 +72,17 @@ export interface PlayerRecord {
   shenghen?: { level: number };
   /** 沉山·衬衣等级/星级（C2S_561/562/564/565，变动后由 S2C_563 同步） */
   chenshan?: { lv: number; star: number };
+  /**
+   * 第 141 轮：幻化台账（691 解锁 / 692 应用外观 / 693 宝箱 / 694 保存方案 / 695 方案改名），
+   * 语义与表访问见 server/src/huanhua.ts。
+   */
+  huanhua?: {
+    unlocked?: Record<string, number>;
+    plans?: Record<string, { name: string; suit: Array<{ part: number; equipId: string }> }>;
+    boxes?: Record<string, number>;
+  };
+  /** 第 141 轮：幻化币余额（客户端 net_huanCoin=10023，经 S2C_15 属性通道同步） */
+  huanCoin?: number;
   /** 第 133 轮：跨服矿场 Hex 战场台账（1994/2000/2009/2010/2019/2020/2021/2025/2026），语义见 server/src/hexfield.ts */
   hexfield?: HexSave;
   /**
@@ -407,6 +418,8 @@ export interface TaskState {
 export interface ItemRecord {
   /** 强化等级（铁匠铺 C2S_63 升的，0 = 未强化） */
   upLv?: number;
+  /** 第 141 轮：这件装备当前应用的幻化外观（ItemInfo.huanHEquipId，C2S_692 写入） */
+  huanHEquipId?: string;
   uuid: string;
   tempId: string;
   count: number;

@@ -976,6 +976,20 @@ S2C 未下发（198 / 303）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 141 轮：幻化 HuanHua 族（691 / 692 / 693 / 694 / 695 + 696 面板载荷实化，goal_round 22/30）
+
+**范围**：新增 `server/src/huanhua.ts`（363 行：HuanhuaData / HuanhuaCostData / HuanhuaBoxData / HuanHuaPlanData 四表解析 + 解锁状态机 + 面板构造器 + 五个业务动作），`server/src/store.ts` 增 `huanhua` / `huanCoin` 台账与 `ItemRecord.huanHEquipId`，`server/src/playerview.ts` 的 `itemInfoOf` 补发 `huanHEquipId`，`server/src/index.ts` 把 696 从空壳改成实载荷、新增 691 / 692 / 693 / 694 / 695 五个 handler（691 / 693 成功后 `pushAttrs` 10023 并补推 696；692 成功后发 S2C_10 `uptList` 回写外观再 `ctx.ack`），新增探针 `tools/check-huanhua.mjs`（unit 54 项 + e2e 28 项）。
+
+**客户端契约（逐条实测 client-hot）**：`HuanhuaManager.initHuanhuaInfos` 读 `huanHua[{id,state}]`（0 未解锁 / 1 已解锁 / 2 可解锁）、`lockNum`、`rewardState[{strValue:boxId,intValue:0|1|2}]`、`huanHuaSuit[{id,name,suit[]}]`，其中 `initHuanSuitSelf` 直接读 `e.suit.length`，空 repeated 被 protobuf 省略成 `undefined` 会抛 TypeError，所以方案至少 1 行；692 的费用是 `Σ max(0, lv-25) * HuanhuaCostData.equipMainType.huanHuaCostBase`（1→400、2→200，51 级 = 10400），重复下发同一次外观不收费；693 成功后由客户端本地把宝箱状态置 2，服务端只回 code 0 即可；695 走 `sendPbMsgCallBack`，回调直接取回包 `strValue2` 当新名字写回 `huanHPlanSelf`，必须原样回显。
+
+**本轮修掉的真问题**：① `hhApply` 首版先写 `huanHEquipId` 再判钱，钱不够会留下半套外观 —— 改成两阶段（先算差量与费用，够钱才落档）；② 696 原来回 `huanHua:[]` 空壳，客户端幻化面板整块死板（tab 与宝箱全空）—— 实化成全表 1430 行状态 + 44 个宝箱 + 8 个自定义方案；③ `ItemInfo` 只有 `huanHEquipId`（没有 `huanhuaId`），而 `playerview.itemInfoOf` 之前不透传该字段，装备面板看不到已应用外观 —— 补上且与 S2C_10 `uptList` 口径一致。
+
+**诚实边界**：① 幻化币按属性通道 10023 建模（`p.huanCoin` 顶替），登录 `S2C_3.attrs` 与变动时 `pushAttrs` 同步，没有任何充值来源；② 691 只扣 1 件材料（`itemId` 优先、否则 `tempIds` 命中一件），官方是否要多件未公开；③ 幻化加成属性（`HuanhuaData.attr`）本轮不进战斗计算；④ 系统套装（`HuanHuaPlanData.type=1`，9 号起）只作为方案名与部位数据提供，694 仅允许写自定义方案；⑤ 698 / 699 的全身与 QS 幻化（`SpecialHuanhuaData`）是独立体系，仍沿用既有占位。
+
+**文档勘误**：第 140 轮段里写的「单文件 128MB 上限」已在同一轮收尾替换成 4MB 分块 + `StringDecoder` 流式读取（全量扫完、内存有界、不跳过任何文件）。
+
+**门禁**：`node --check` / `--experimental-strip-types --check` 全绿；unit 54/54；隔离服 9106 e2e 28/28（扣费分支）与 27/27（重复下发不扣费分支）各跑一次、日志 `error|warn|verify|drop|invalid` 计数 0；覆盖度 BASELINE 706/488 → 711/490，`COVERAGE c2s=711/1007 gap=296 s2c=490/846 gap=356 handlers=752 sends=639`（C2S 70.6% / S2C 57.9%），`PROTO_COMPAT_FULL_OK blocked_signals=0`；默认表 regress（40/0）→ 9100 热更表 + 19100 旧表 acceptance（77/77）。
+
 ## 第 140 轮：大秘境 DamiJing 十三号族（317 / 790 / 792 / 793 / 795 / 798 / 799 / 800 / 801 / 802 / 804 / 805 / 806，goal_round 21/30）
 
 **范围**：新增 `server/src/damijing.ts`（512 行：成就表/排行榜/周榜/通关信息/奖励待领/击杀进度构造器 + 玩家台账），`server/src/index.ts` 新增 10 个 handler（317 / 790 / 792 / 793 / 795 / 798 / 801 / 802 / 804 / 805）与 3 处推送（799 / 800 / 806），新增探针 `tools/check-damijing.mjs`（unit 56 项 + e2e 28 项）。整段在旧表 `proto/msgmap.json` 里不存在，十个 handler 一律先判 `isHot()`、旧表只回空 ack。

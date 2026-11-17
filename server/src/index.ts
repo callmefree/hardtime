@@ -94,6 +94,14 @@ import {
   dmjAchClaim, dmjAchPayload, dmjAddClear, dmjBossInfoPayload, dmjBossRows, dmjKillPayload,
   dmjLootPayload, dmjParseRewards, dmjPassPayload, dmjRankPayload, dmjReadyMs, dmjWeekPayload,
 } from './damijing.ts';
+import {
+  hhApply,
+  hhClaimBox,
+  hhInfoPayload,
+  hhRenamePlan,
+  hhSavePlan,
+  hhUnlock,
+} from './huanhua.ts';
 import { actIntPayload, actPayload } from './activities.ts';
 import {
   hgCJDrawPayload,
@@ -6499,8 +6507,129 @@ const handlers: Record<number, Handler> = {
     const list = fubenIds().map((id) => ({ strValue: id }));
     ctx.send(721, { teamFubenlist: list }, 0, uuid);
   },
-  // 696 幻化 HuanHuaResp：没有真实幻化数据，用一条空的 rewardState 保证帧非空（避免 0 字节被当 null）
-  696: (_d, ctx, uuid) => ctx.send(696, { huanHua: [], lockNum: 0, rewardState: [{}], huanHuaSuit: [], gatherState: [] }, 0, uuid),
+  // ---- 第 141 轮：幻化 HuanHua 族 691/692/693/694/695 + 696 面板同步（语义见 server/src/huanhua.ts）----
+  // 幻化币走属性通道 10023（CURRENCY_KEYS 已收录 → S2C_15），面板与按钮状态都读它。
+  // 696 面板同步：huanHua 全表 1430 行（state 0 未解锁 / 1 已解锁 / 2 可解锁）+ 44 个宝箱状态 + 8 个自定义方案。
+  696: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) {
+      return ctx.send(696, {
+        huanHua: [],
+        lockNum: 0,
+        rewardState: [{ strValue: '1', intValue: 0 }],
+        huanHuaSuit: [{ id: '1', name: '方案1', suit: [{ intValue: 0, strValue: '' }] }],
+        gatherState: [],
+      }, 0, uuid);
+    }
+    ctx.send(696, hhInfoPayload(p), 0, uuid);
+  },
+  // 691 解锁：扣 1 件解锁材料（HuanhuaData.itemId 或 tempIds 之一）+ unlockCost 幻化币 -> S2C_691 IdMsg{str}
+  691: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.ack(691, uuid);
+    const want = String(d?.huanHuaId ?? '');
+    const r = hhUnlock(p, want);
+    if (!r.ok) {
+      ctx.log(`HUANHUA 691 fail ${want} reason=${r.reason} need=${r.cost ?? 0} coin=${p.huanCoin ?? 0}`);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    }
+    world.save();
+    pushAttrs(ctx, p.id, [{ key: 10023, value: String(p.huanCoin ?? 0) }], uuid);
+    ctx.push(696, hhInfoPayload(p), 0, 0);
+    ctx.log(`HUANHUA 691 unlock ${want} cost=${r.cost ?? 0} item=${r.consumed?.tempId ?? '-'} coin=${p.huanCoin ?? 0}`);
+    ctx.send(691, { str: want }, 0, uuid);
+  },
+  // 692 应用外观：equipList[{uuid,huanhuaId,huanHEquipId}] 写到装备记录上（ItemInfo.huanHEquipId），
+  // 只在映射变化时按 max(0,lv-25)*huanHuaCostBase 收费（重复下发同一次外观不扣费）
+  692: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.ack(692, uuid);
+    const raw = Array.isArray(d?.equipList) ? (d?.equipList as Array<Record<string, unknown>>) : [];
+    const list = raw.map((x) => ({
+      uuid: String(x?.uuid ?? ''),
+      huanhuaId: String(x?.huanhuaId ?? ''),
+      huanHEquipId: String(x?.huanHEquipId ?? ''),
+    }));
+    const r = hhApply(p, list);
+    if (!r.ok) {
+      ctx.log(`HUANHUA 692 fail cost=${r.cost ?? 0} coin=${p.huanCoin ?? 0}`);
+      return ctx.send(20, { errorNum: -1, param: ['幻化币不足'] }, -1, 0);
+    }
+    if (r.changed) {
+      world.save();
+      const upt = list
+        .map((x) => p.items.find((it) => it.uuid === x.uuid))
+        .filter((it): it is NonNullable<typeof it> => !!it)
+        .map((it) => ({
+          tempId: it.tempId, uuid: it.uuid, count: it.count, isBind: 0, isLock: 0,
+          itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [],
+          huanHEquipId: it.huanHEquipId ?? '',
+        }));
+      if (upt.length) ctx.send(10, { addList: [], delList: [], uptList: upt, operate: 1 }, 0, 0);
+      pushAttrs(ctx, p.id, [{ key: 10023, value: String(p.huanCoin ?? 0) }], uuid);
+    }
+    ctx.log(`HUANHUA 692 apply parts=${list.length} changed=${r.changed ?? 0} cost=${r.cost ?? 0} coin=${p.huanCoin ?? 0}`);
+    ctx.ack(692, uuid);
+  },
+  // 693 领宝箱：门槛 = 已解锁幻化数量 >= HuanhuaBoxData.unlockNum -> 发奖（10004 绑钻 / 10023 幻化币 / 其余入包）
+  693: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.ack(693, uuid);
+    const boxId = String(d?.str ?? '');
+    const r = hhClaimBox(p, boxId);
+    if (!r.ok) {
+      ctx.log(`HUANHUA 693 fail box=${boxId} reason=${r.reason} unlocked=${Object.keys(p.huanhua?.unlocked ?? {}).length}`);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    }
+    const got: string[] = [];
+    for (const rw of r.rewards ?? []) {
+      if (rw.tempId === '10023') p.huanCoin = (p.huanCoin ?? 0) + rw.count;
+      else if (rw.tempId === '10004') p.gold = (p.gold ?? 0) + rw.count;
+      else if (rw.tempId === '10002') p.money = (p.money ?? 0) + rw.count;
+      else addCangPinItem(ctx, rw.tempId, rw.count);
+      got.push(`${rw.tempId}x${rw.count}`);
+    }
+    world.save();
+    pushAttrs(ctx, p.id, [
+      { key: 10001, value: String(p.money ?? 0) },
+      { key: 10003, value: String(p.gold ?? 0) },
+      { key: 10023, value: String(p.huanCoin ?? 0) },
+    ], uuid);
+    ctx.push(696, hhInfoPayload(p), 0, 0);
+    ctx.log(`HUANHUA 693 claim box=${boxId} rewards=${got.join(',') || '-'} coin=${p.huanCoin ?? 0}`);
+    ctx.send(693, { str: boxId }, 0, uuid);
+  },
+  // 694 保存方案：IntStrList{str:planId, list:[{intValue:部位,strValue:幻化装备id}]} -> S2C_694 IdMsg{str:planId}
+  694: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.ack(694, uuid);
+    const planId = String(d?.str ?? '');
+    const raw = Array.isArray(d?.list) ? (d?.list as Array<Record<string, unknown>>) : [];
+    const list = raw.map((x) => ({ intValue: Number(x?.intValue ?? 0) || 0, strValue: String(x?.strValue ?? '') }));
+    const r = hhSavePlan(p, planId, list);
+    if (!r.ok) {
+      ctx.log(`HUANHUA 694 fail plan=${planId} reason=${r.reason}`);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    }
+    world.save();
+    ctx.push(696, hhInfoPayload(p), 0, 0);
+    ctx.log(`HUANHUA 694 save plan=${planId} parts=${list.length}`);
+    ctx.send(694, { str: planId }, 0, uuid);
+  },
+  // 695 方案改名：Str2Msg{strValue:planId, strValue2:新名字} -> 回显 Str2Msg（客户端 sendPbMsgCallBack 直接取 strValue2）
+  695: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.ack(695, uuid);
+    const planId = String(d?.strValue ?? '');
+    const r = hhRenamePlan(p, planId, String(d?.strValue2 ?? ''));
+    if (!r.ok) {
+      ctx.log(`HUANHUA 695 fail plan=${planId} reason=${r.reason}`);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    }
+    world.save();
+    ctx.log(`HUANHUA 695 rename plan=${planId} name=${r.name ?? ''}`);
+    ctx.send(695, { strValue: planId, strValue2: r.name ?? '' }, 0, uuid);
+  },
   // 188 快捷技能 QuickMoveResp{skillQuick:[{index,skillId}]}
   188: (_d, ctx, uuid) => ctx.send(188, { skillQuick: [{ index: 0, skillId: '10004' }] }, 0, uuid),
   // 326 亲交/秘境信息 QinJiaoInfo{list:QinJiao{mapId,isFree,isSatisfy,count}} —— 每个副本一条
@@ -8770,7 +8899,7 @@ function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
 /** 怪物 AI：索敌（3 格内）→ 靠近（一格一跳）→ 相邻就砍。客户端只管播动作。 */
 
 /** 属性变化按原版通道分发：货币走 S2C_15，其余走 S2C_11（客户端两者都是 setPlayerAttr） */
-const CURRENCY_KEYS = new Set([10001, 10002, 10003, 10004]);
+const CURRENCY_KEYS = new Set([10001, 10002, 10003, 10004, 10023]);
 function pushAttrs(ctx: Ctx, id: string, attrs: { key: number; value: string }[], uuid = 0) {
   const cur = attrs.filter((a) => CURRENCY_KEYS.has(a.key));
   const rest = attrs.filter((a) => !CURRENCY_KEYS.has(a.key));
@@ -9207,12 +9336,15 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
           // 帮派：hasGuild() 就是判 net_guild_id(20002) 是否非空，缺了会当成没帮派
           { key: 20002, value: p.guild?.id ?? '' },
           { key: 20003, value: p.guild?.name ?? '' },
+          // 第 141 轮：幻化币（NetAttConst net_huanCoin=10023），HuanhuaView 的解锁/幻化消耗读它
+          { key: 10023, value: String(p.huanCoin ?? 0) },
         ];
       })(),
       backageNum: 60,
       currencies: [
         { key: ATT.money, value: String(p.money) },
         { key: ATT.gold, value: String(p.gold) },
+        { key: 10023, value: String(p.huanCoin ?? 0) },
       ],
       mapId: String(p.mapId), mapX: p.mapX, mapY: p.mapY,
       group: 0, gm: 0, buffs: [],

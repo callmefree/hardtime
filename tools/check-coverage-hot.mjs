@@ -168,7 +168,15 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 806（FubenView.onUpdateMiJingKillCOunt）在 client-hot 都有字面量；792 在热更表没有 resp 类型，
 // 服务端只能 ctx.push 空帧，但客户端有 S2C_792 字面量，按口径计入 sends。793 的成功分支同理只回空帧，
 // 因为客户端 sendMsgCallBack 只判 code、没有 netFun 消费者，故不进 ratchet。
-const BASELINE = { c2sHandled: 706, s2cSent: 488 };
+// 第 141 轮：幻化 HuanHua 族（691 解锁 / 692 应用外观 / 693 领宝箱 / 694 存方案 / 695 方案改名 +
+// 696 面板载荷实化：原来 696 只回空壳 huanHua:[]，客户端 HuanhuaManager.initHuanhuaInfos 只能渲染空面板）→
+// C2S +5（706→711）：691 HuanHuaUnlock{huanHuaId,isEquip,itemId}、692 HViewPlayer{weidu,equipList}、
+// 693 IdMsg、694 IntStrList、695 Str2Msg。这五个号在旧表 proto/msgmap.json 里同样存在（不是热更专属），
+// 所以不判 isHot()；697/698/699 仍是纯热更（WholeHuanHuaResp），不在本轮范围。
+// S2C +2（488→490）：691（IdMsg）与 693（IdMsg）在 client-hot 有 S2C_691 / S2C_693 字面量故计入；
+// 692 在热更表没有 resp 类型（服务端 ctx.ack 空帧）、694/695 是 sendMsgCallBack 回调式且无 netFun 消费者，
+// 按既有口径不计入。696 面板推送走 ctx.push，原本就已计入。
+const BASELINE = { c2sHandled: 711, s2cSent: 490 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

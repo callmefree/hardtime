@@ -234,6 +234,13 @@ if (A.netError() || B.netError() || C.netError()) { console.log('FAIL kaorou (ws
 
 const checks = []; const ck = (n, c) => checks.push([n, !!c]);
 const lastF = (c, mid) => { const h = c.hits(mid); return h.length ? h[h.length - 1] : null; };
+// 有界轮询：1902/1915 是空 ack，服务端 ack 与客户端 send 之间没有固定时序（send 里只等 300ms，
+// 实测 ack 偶尔 333ms 才到），固定 sleep 会让断言假红 —— 改成有界等待。
+const waitAck = async (c, mid, ms = 3000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { const f = lastF(c, mid); if (f) return f; await sleep(40); }
+  return null;
+};
 const last = (c, mid) => { const h = c.resps(mid); return h.length ? h[h.length - 1] : null; };
 
 // 0) 未登录分支（客户端只会在登录后发，但服务端不许崩）
@@ -261,9 +268,9 @@ ck('1903 每个伙伴都有 playerMsg.id', mateIds.length === plist.length);
 
 // 2) 1902 存队伍 / 1915 存驻战
 await A.send(1902, { teamInfo: [{ intValue: 0, strValue: p1.id }, { intValue: 1, strValue: mateIds[0] ?? '' }] });
-ck('1902 布阵 code=0', Number(lastF(A, 1902)?.code ?? -1) === 0);
+ck('1902 布阵 code=0', Number((await waitAck(A, 1902))?.code ?? -1) === 0);
 await A.send(1915, { teamInfo: [{ intValue: 0, strValue: p1.id }, { intValue: 0, strValue: mateIds[0] ?? '' }], id: p1.id, type: 1, yingDiId: p1.id });
-ck('1915 驻战 code=0', Number(lastF(A, 1915)?.code ?? -1) === 0);
+ck('1915 驻战 code=0', Number((await waitAck(A, 1915))?.code ?? -1) === 0);
 
 // 3) 1907 跨服出征（三个成员 vs 自己的两员驻战 -> 必胜）
 A.clear();

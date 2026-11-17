@@ -53,7 +53,7 @@ export function playerMsgOf(p: PlayerRecord) {
 }
 
 /** ItemInfo：客户端只认 tempId/uuid/count/currIndexX/currIndexY/isBind/itemLv/zhanli/isRandomAttr/mainAttr。 */
-function itemInfoOf(it: { uuid: string; tempId: string; count: number; slot?: number }) {
+function itemInfoOf(it: { uuid: string; tempId: string; count: number; slot?: number; huanHEquipId?: string }) {
   return {
     tempId: it.tempId,
     uuid: it.uuid,
@@ -65,6 +65,8 @@ function itemInfoOf(it: { uuid: string; tempId: string; count: number; slot?: nu
     zhanli: 0,
     isRandomAttr: 1,
     mainAttr: [],
+    // 第 141 轮：幻化外观（客户端 HuanhuaManager._playCurrentHuanHuaEffects 读装备上的 huanHEquipId）
+    huanHEquipId: it.huanHEquipId ?? '',
   };
 }
 
