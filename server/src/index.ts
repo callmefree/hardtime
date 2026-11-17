@@ -81,6 +81,14 @@ import {
   zlShengHua, zlSjListPayload, zlSkillInfoPayload, zlSkillSlotsPayload, zlSkillUp, zlSkillWear,
   zlWuHunUp,
 } from './zhanlu.ts';
+import {
+  xtApplyUp, xtAttrsPayload, xtCanReset, xtInitPayload, xtLitCount, xtMaxLv, xtPlanUp,
+  xtResetCost, xtResetPayload, xtUpPayload,
+} from './xingtu.ts';
+import {
+  scClaim, scGrant, scLoginRows, scMenuVersion, scRewards, scStarLvOf, scStatsPayload,
+  scTalentPayload, scTaskPayload, scUpgradeStar,
+} from './sandclock.ts';
 import { actIntPayload, actPayload } from './activities.ts';
 import {
   hgCJDrawPayload,
@@ -2768,6 +2776,103 @@ const handlers: Record<number, Handler> = {
     if (ctx.player) ctx.push(1270, zlPayload(ctx.player), 0, 0);
     world.save();
     ctx.log('ZHANLU SHENGHUA ' + (ctx.player?.name ?? '-') + ' lv=' + r.it);
+  },
+  // ==== 第 138 轮：星图 XingTu（1591 / 1592 / 1593 / 1594）+ 时空沙漏 SandClock（1601 / 1602 / 1603 / 1604 / 1605 / 1606）====
+  // 两组都是 hot-only（旧表 proto/msgmap.json 里 1591-1606 整段不存在）→ 每个 handler 先判 isHot()。
+  // 载荷不变量、客户端硬约束与诚实边界见 server/src/xingtu.ts / server/src/sandclock.ts 文件头。
+  1591: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1591, 0, uuid);
+    const p = ctx.player;
+    const nodeId = String(d?.strValue ?? '');
+    const quick = Number(d?.intValue ?? 0) === 1;
+    const plan = xtPlanUp(p, nodeId, quick, (id) => (p ? countItem(p, id) : 0));
+    if (!p || !plan.ok) {
+      ctx.log('XINGTU UP ' + (p?.name ?? '-') + ' node=' + (nodeId || '-') + ' ok=false reason=' + plan.reason + ' lv=' + plan.from + '/' + plan.maxLv);
+      return ackCode(ctx, 1591, -1, uuid);
+    }
+    if (plan.costs.length > 0 && !consumeItems(p, plan.costs)) return ackCode(ctx, 1591, -1, uuid);
+    const lv = xtApplyUp(p, plan);
+    ctx.send(1591, xtUpPayload(plan.nodeId, lv), 0, uuid);
+    world.save();
+    ctx.log('XINGTU UP ' + p.name + ' node=' + plan.nodeId + ' ' + plan.from + '->' + lv + '/' + plan.maxLv + ' quick=' + quick + ' cost=' + plan.costs.map((c) => c.tempId + 'x' + c.count).join(','));
+  },
+  1592: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1592, 0, uuid);
+    const p = ctx.player;
+    if (!p || !xtCanReset(p)) return ackCode(ctx, 1592, -1, uuid);
+    const cost = xtResetCost();
+    const body = xtResetPayload(p);
+    if (cost.tempId === '10004' || cost.tempId === '10002') {
+      const key = cost.tempId === '10004' ? 'gold' : 'money';
+      if ((p[key] ?? 0) < cost.count) return ackCode(ctx, 1592, -1, uuid);
+      p[key] = (p[key] ?? 0) - cost.count;
+    } else if (cost.count > 0 && !consumeItems(p, [cost])) {
+      return ackCode(ctx, 1592, -1, uuid);
+    }
+    for (const k of Object.keys(p.xingTu?.lv ?? {})) (p.xingTu as { lv: Record<string, number> }).lv[k] = 0;
+    ctx.send(1592, body, 0, uuid);
+    world.save();
+    ctx.log('XINGTU RESET ' + p.name + ' nodes=' + body.strs.length + ' cost=' + cost.tempId + 'x' + cost.count);
+  },
+  1593: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1593, 0, uuid);
+    const body = xtAttrsPayload(ctx.player);
+    ctx.send(1593, body, 0, uuid);
+    ctx.log('XINGTU ATTRS ' + (ctx.player?.name ?? '-') + ' lit=' + body.dianLiangCount + ' groups=' + body.attrs.length + ' base=' + body.attrs[0].attrs.length);
+  },
+  1594: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1594, 0, uuid);
+    const body = xtInitPayload(ctx.player);
+    ctx.send(1594, body, 0, uuid);
+    ctx.log('XINGTU INIT ' + (ctx.player?.name ?? '-') + ' nodes=' + body.strs.length + ' lit=' + xtLitCount(ctx.player));
+  },
+  1601: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1601, 0, uuid);
+    const p = ctx.player;
+    const menuId = String(d?.intValue2 ?? '');
+    const r = scClaim(p, menuId);
+    if (!p || !r.ok) {
+      ctx.log('SANDCLOCK CLAIM ' + (p?.name ?? '-') + ' menu=' + (menuId || '-') + ' ok=false reason=' + r.reason);
+      return ackCode(ctx, 1601, -1, uuid);
+    }
+    const granted = scGrant(p, scRewards(r.taskId), scMenuVersion(menuId));
+    ctx.send(1601, { strValue: r.taskId, intValue: 0 }, 0, uuid);
+    if (r.row) ctx.push(1602, r.row, 0, 0);
+    world.save();
+    ctx.log('SANDCLOCK CLAIM ' + p.name + ' menu=' + menuId + ' task=' + r.taskId + ' grant=' + granted.map((g) => g.id + 'x' + g.n + '@' + g.via).join(','));
+  },
+  1603: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1603, 0, uuid);
+    const body = scStatsPayload(ctx.player);
+    ctx.send(1603, body, 0, uuid);
+    ctx.log('SANDCLOCK STATS ' + (ctx.player?.name ?? '-') + ' star=' + body.str + ' buckets=' + body.list.length + ' points=' + body.list.map((l) => l.intValue).join('/'));
+  },
+  1604: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1604, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1604, -1, uuid);
+    const body = scTalentPayload(hjViewPlayer(p));
+    ctx.send(1604, body, 0, uuid);
+    ctx.log('SANDCLOCK TALENT ' + p.name + ' ver=' + String(d?.str ?? '-') + ' rows=' + body.viewPlayer.length);
+  },
+  1605: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1605, 0, uuid);
+    const body = scTaskPayload(ctx.player, String(d?.intValue2 ?? ''));
+    ctx.send(1605, body, 0, uuid);
+    ctx.log('SANDCLOCK TASKS ' + (ctx.player?.name ?? '-') + ' menu=' + String(d?.intValue2 ?? '-') + ' rows=' + body.taskData.length);
+  },
+  1606: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1606, 0, uuid);
+    const p = ctx.player;
+    const r = scUpgradeStar(p);
+    if (!p || !r.ok) {
+      ctx.log('SANDCLOCK STAR ' + (p?.name ?? '-') + ' ok=false reason=' + r.reason + ' lv=' + r.from + ' need=' + r.need);
+      return ackCode(ctx, 1606, -1, uuid);
+    }
+    ctx.send(1606, { it1: r.from, it2: r.to }, 0, uuid);
+    ctx.push(1603, scStatsPayload(p), 0, 0);
+    world.save();
+    ctx.log('SANDCLOCK STAR ' + p.name + ' ' + r.from + '->' + r.to + ' need=' + r.need + ' left=' + (scStarLvOf(p)));
   },
   // ==== 第 85 轮：活动中心（愚人节 901/903/905/907/1851/1856/1861、半周年 1311–1330/1883/1887、十一活动 1431–1450）====
   // 三套活动在客户端是换皮镜像（消息骨架一致，只有寻宝/探宝各一号专属），载荷与四条不变量
@@ -9094,6 +9199,10 @@ function pushExtend(ctx: Ctx) {
     // tag57 sjList）：client-hot 的 NetClient[S2C_4] 里 initData(t.zhanluData)，PlayerData.initOther
     // 按 CardSj.uuid 建 zhCardsj 索引 —— 两个字段缺任一个，圣主面板与纪念红点都起不来。
     ...(isHot() ? { zhanluData: zlPayload(p), sjList: zlLoginCardsj(p) } : {}),
+    // 第 138 轮：星图 + 时空沙漏初始状态（HOT 表 LoginPlayerExtendRes tag5 IdsMsg xingTuInfo /
+    // tag6 repeated Accepttask shiKongShaLouInfo）：NetClient 里 initXingTuInfo(t.xingTuInfo) 建星图节点图
+    // （缺 strs 则整张星图空白），xn.initData(t.shiKongShaLouInfo) 建任务进度表后自己再发 C2S_1603。
+    ...(isHot() ? { xingTuInfo: xtInitPayload(p), shiKongShaLouInfo: scLoginRows(p) } : {}),
     boxs: Object.entries(p.boxes ?? {}).map(([key, value]) => ({ key, value })),
     boxjf: [{ uuid: 0, status: 0, num: 0, index: 0 }],
     // 自动进食：空串会让 ZiDongJinShiBtnView 调 getCfgById('') 后读 packageType 报错

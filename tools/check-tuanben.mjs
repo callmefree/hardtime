@@ -85,7 +85,11 @@ if (UNIT) {
   const todayRow = F.tbSignRows().find((r) => Number(r.day) === win.day);
   const sc = F.tbSignClaim(p0, todayRow.id);
   ck('1202 领今天的签到成功', sc.ok === true && sc.strs[0] === todayRow.id);
-  ck('1202 奖励非空（含捐献道具 11006）', sc.grants.length > 0 && sc.grants.some((g) => g[0] === '11006'));
+  // 奖励按「今天那一档」的 item 列实配断言（第 7 档没有 11006，硬写 11006 会在 day 7 假红）
+  const todayItems = F.tbItems(todayRow.item);
+  ck('1202 奖励非空且与 TbSignData.item 一致', sc.grants.length > 0 && todayItems.length > 0
+    && sc.grants.length === todayItems.length
+    && todayItems.every((it, i) => sc.grants[i][0] === it[0] && Number(sc.grants[i][1]) === Number(it[1])));
   ck('1202 领完 sign 记一条', p0.tuanben.sign.length === 1);
   const sp2 = F.tbSignPayload(p0);
   ck('1201 领完该档变 state=3', sp2.awards[win.day - 1].state === 3);

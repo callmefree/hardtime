@@ -141,7 +141,16 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // ZhanHunSkillRes / ZhanLuDataPush 在 client-hot 都有 S2C_<号> 字面量；1265 与 1271 同回
 // ZhanHunSjList，1270 是 1262/1263/1264/1271/1272 变更后的状态推送。整段 1259–1273 在旧表
 // proto/msgmap.json 完全不存在，十个 handler 都先判 isHot()，旧表只回空 ack。
-const BASELINE = { c2sHandled: 682, s2cSent: 474 };
+// 第 138 轮：星图 XingTu（1591 升级 / 1592 重置 / 1593 属性 / 1594 初始化）+ 时空沙漏 SandClock
+// （1601 领奖 / 1602 任务推送 / 1603 星级点数 / 1604 天赋总览 / 1605 任务进度 / 1606 升星）→
+// C2S +9（682→691）：1591 IntStrMsg、1601 Int2StrMsg、1604 IdMsg、1605 Int2StrMsg 在 req 侧，
+// 1592/1593/1594/1603/1606 是热更表里的无包体请求；1602 是纯推送，没有 C2S。
+// S2C +2（474→476）：只有 S2C_1591（XingTuUpgradeDlg.onXingTuUpgrade）与 S2C_1602
+// （SandClockManager.dealMsg_1602）在 client-hot 里有 S2C_<号> 字面量。1592/1594/1601/1603/1604/1605/1606
+// 客户端全走 sendMsgCallBack 回调（XingTuDlg / SandClockDlg / SandClockTaskView / SandClockTianFuView），
+// 没有 netFun 消费者，按既有口径不进 s2cSent ratchet（帧照发，只是不计数）。
+// 整段 1591–1606 在旧表 proto/msgmap.json 完全不存在，十个 handler 都先判 isHot()，旧表只回空 ack。
+const BASELINE = { c2sHandled: 691, s2cSent: 476 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

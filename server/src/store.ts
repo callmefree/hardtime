@@ -86,6 +86,22 @@ export interface PlayerRecord {
     jiNian?: Record<string, { num: number; status: number }>;
   };
   /**
+   * 第 138 轮：星图 XingTu 台账（C2S_1591/1592/1593/1594，登录载荷 tag5 xingTuInfo），
+   * lv 键 = 5 位 nodeId，缺省 0（未点亮）；字段语义见 server/src/xingtu.ts。
+   */
+  xingTu?: {
+    lv?: Record<string, number>;
+  };
+  /**
+   * 第 138 轮：时空沙漏 SandClock 台账（C2S_1601..1606，登录载荷 tag6 shiKongShaLouInfo），
+   * points 键 = 时间线 version（"0"/"1"），tasks 键 = SandClockTaskData.id；语义见 server/src/sandclock.ts。
+   */
+  shaLou?: {
+    points?: Record<string, number>;
+    starLv?: number;
+    tasks?: Record<string, { status?: number; it1?: number; it2?: number }>;
+  };
+  /**
    * 第 132 轮：私聊台账（C2S_359 列表 / C2S_360 历史 / C2S_363 删除 / S2C_361 推送），
    * key = 对方玩家 id；语义与拼接规则见 server/src/liaotian.ts。
    */
