@@ -212,7 +212,10 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 第 146 轮：训练营 XunlianYing 581/582（C2S +2、S2C +2）→ 731/498 抬到 733/500。
 // 说明：581/582 的 S2C 载荷在热更表是 Int2Msg{it1,it2}、旧表是 IntMsg{it}（旧表连 req 类型都没有，bodyless 按 ver=0）。
 // S2C_49 追加 verNum=1 的 TBC 占位条目（xunLianYingInfo + 空壳强化/藏品/篝火），属既有下发的载荷扩充，不新增 msgId。
-const BASELINE = { c2sHandled: 733, s2cSent: 500 };
+// 第 147 轮：国庆活动 Eleven 族 1432/1434/1435/1437/1439（C2S +5、S2C +3）→ 733/500 抬到 738/503。
+// 说明：1432/1434/1435 有 resp 类型走 ctx.send 计入 S2C；1437 的 IntMsg 与 1439 的无 resp 空帧 push
+// 属于既有下发号（IntMsg 已在他号计过、1439 无 resp 不在 s2cConsumed 集合），故 S2C 只 +3。
+const BASELINE = { c2sHandled: 738, s2cSent: 503 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

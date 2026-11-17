@@ -133,6 +133,13 @@ import { dreamPanelPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } fro
 import { corraActivatePayload, corraCarryPayload, corraListPayload, daTingRolePayload } from './qqhall.ts';
 import { xunBaoPayload } from './aprilfools.ts';
 import { xunBaoPayload as elevenXunBaoPayload } from './elevenxunbao.ts';
+// 第 147 轮：国庆活动 Eleven 族 1432 / 1434 / 1435 / 1437 / 1439（HOT-only 动作帧 + payload）
+import {
+  elevenFundPayload,
+  elevenGiftAckPayload,
+  elevenPassRewardPayload,
+  elevenSignedRewardPayload,
+} from './elevenactivity.ts';
 import { springRankPayload } from './springpeak.ts';
 import {
   advClaimPayload,
@@ -3224,6 +3231,33 @@ const handlers: Record<number, Handler> = {
   1438: (_d, ctx, uuid) => ctx.send(1438, actPayload('eve', 'newyear'), 0, uuid),
   1448: (_d, ctx, uuid) => ctx.send(1448, actPayload('eve', 'robot'), 0, uuid),
   1450: (_d, ctx, uuid) => ctx.send(1450, actPayload('eve', 'int'), 0, uuid),
+  // ---- 第 147 轮：国庆活动 Eleven 签到/通行证/礼包/兑换 1432/1434/1435/1437/1439（HOT-only）----
+  1432: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1432, 0, uuid);
+    ctx.send(1432, elevenSignedRewardPayload(d), 0, uuid);
+    ctx.log('ELEVEN 1432 signed reward id=' + String(d?.strValue ?? '-'));
+  },
+  1434: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1434, 0, uuid);
+    ctx.send(1434, elevenPassRewardPayload(), 0, uuid);
+    ctx.log('ELEVEN 1434 pass reward');
+  },
+  1435: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1435, 0, uuid);
+    ctx.send(1435, elevenFundPayload(), 0, uuid);
+    ctx.log('ELEVEN 1435 buy vit it=' + String(d?.it ?? '-'));
+  },
+  1437: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1437, 0, uuid);
+    ctx.send(1437, elevenGiftAckPayload(), 0, uuid);
+    ctx.log('ELEVEN 1437 gift type=' + String(d?.intValue ?? '-') + ' id=' + String(d?.strValue ?? '-'));
+  },
+  1439: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1439, 0, uuid);
+    // 无 resp 类型：push 空帧（code=0），客户端 sendMsgCallBack 只读 code
+    ctx.push(1439, null, 0, uuid);
+    ctx.log('ELEVEN 1439 exchange count=' + String(d?.intValue ?? '-') + ' id=' + String(d?.strValue ?? '-'));
+  },
   // ---- 第 107 轮：回归活动 ReturnActivity / HuiGui 族 1331/1336/1340/1344/1349（只读查询，见 server/src/returnactivity.ts）----
   1331: (_d, ctx, uuid) => ctx.send(1331, hgStatePayload(), 0, uuid),
   1336: (d, ctx, uuid) => ctx.send(1336, hgGiftPayload(d?.it), 0, uuid),

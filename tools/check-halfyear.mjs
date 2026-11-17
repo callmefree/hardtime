@@ -255,6 +255,16 @@ const lastF = (c, mid) => { const h = c.hits(mid); return h.length ? h[h.length 
 
 const checks = []; const ck = (n, c) => checks.push([n, !!c]);
 const last = (c, mid) => { const h = c.resps(mid); return h.length ? h[h.length - 1] : null; };
+/** 1323 等含 world.save() 落盘的响应实测可达 460ms > send 固定 320ms，按 uuid 有界等待避免读旧帧。 */
+const waitResp = async (c, mid, ms = 3000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const f = last(c, mid);
+    if (f && f.code === 0) return f;
+    await sleep(40);
+  }
+  return last(c, mid);
+};
 
 // 0) 未登录不许崩
 const C = client('C');
@@ -442,6 +452,7 @@ ck('1322 未知大奖 code=-1', last(A, 1322)?.code === -1);
 
 // 9) 重置一轮
 await A.send(1323, null);
+await waitResp(A, 1323);
 const lunBefore = Number(z1?.curLun ?? 1);
 ck('1323 code=0', last(A, 1323)?.code === 0);
 ck('1323 轮次 +1', Number(last(A, 1323)?.d?.it ?? 0) >= lunBefore + 1);

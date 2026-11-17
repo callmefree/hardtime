@@ -263,6 +263,16 @@ const checks = []; const ck = (n, c) => checks.push([n, !!c]);
 const last = (c, mid) => { const h = c.resps(mid); return h.length ? h[h.length - 1] : null; };
 const lastPush = (c, mid) => { const h = c.pushes(mid); return h.length ? h[h.length - 1] : null; };
 const raw = (c, mid) => { const h = c.hits(mid).filter((x) => x.uuid !== 0); return h.length ? h[h.length - 1] : null; };
+/** 1536 自选成功只推 uuid=0 的 S2C_1536（无 resp 类型），落盘后推送可能晚于 send 的固定 320ms；有界等待避免读旧帧。 */
+const waitPush = async (c, mid, ms = 3000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const f = lastPush(c, mid);
+    if (f && f.code === 0) return f;
+    await sleep(40);
+  }
+  return lastPush(c, mid);
+};
 
 await login(A, 'test1', p1.id);
 await login(B, 'test2', p2.id);
@@ -430,6 +440,7 @@ const sel = ['1005', '1009', '1013', '1014'];
 A.clear();
 await A.send(1536, { strValue1: sel[0], strValue2: sel[1], strValue3: sel[2], strValue4: sel[3], intValue1: 1 });
 // 1536 只有 req 类型、客户端用 sendMsg 不等回包，所以成功与否只看「有没有推 S2C_1536」+「没有失败帧」
+await waitPush(A, 1536);
 const p1536 = lastPush(A, 1536);
 ck('A 1536 自选四件成功（推 S2C_1536 且无失败帧）', !!p1536 && p1536.code === 0 && !raw(A, 1536));
 A.clear();

@@ -894,6 +894,13 @@
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 147 轮：国庆活动 Eleven 族 1432 / 1434 / 1435 / 1437 / 1439（goal_round 21/30）
+
+- 实现：新增 server/src/elevenactivity.ts（~70 行）：反引号分隔表读取缓存 + 签到/通行证奖励行白名单、elevenSignedRewardPayload(d)（请求 id 落在 ElevenSignedAwardData 而非 ElevenSignedData 时选 id=1，否则 id=0，strs 命中真实配置行）、elevenPassRewardPayload()（id=0/strs 非空）、elevenFundPayload()（复用 actFundPayload('eve')，list 12 行、it2 恒 0 避免误点红点）、elevenGiftAckPayload()（it=0）；index.ts 追加五个 handler，全部 HOT-only：旧表无 req/resp 类型统一 ackCode(ctx,id,0,uuid) 空帧，热更表 1432/1434/1435/1437 走 ctx.send 真实 payload、1439 无 resp 类型走 ctx.push 空帧。
+- 客户端契约：ElevenSignDlg / ElevenPassDlg / ElevenFundDlg 等消费 IntStrs{id,strs} 与 FundInfo{list,it2} 均有 repeats 非空要求（空 repeated 解码为 undefined 会 TypeError），故所有 strs/list 强制 >=1 行；strs 值取自 ElevenSignedData / ElevenSignedAwardData 真配置行，不是自造 id。
+- 探针：tools/check-eleven-activity.mjs（unit 12/12、隔离服 9106 热更 e2e 20/20×2、旧表 9107 e2e 17/17），覆盖签到奖励白名单/通行证奖励/活跃基金红点/礼包回执/无 resp 兑换 push，以及五号幂等与全程无 S2C_20 错误帧。
+- 门禁：coverage c2s=738/1007（73.3%）s2c=503/846（59.5%）handlers=779 sends=656 VERDICT=COVERAGE_GATE_GREEN；PROTO_COMPAT_FULL_OK blocked_signals=0；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
+- 诚实边界：五个号在 OLD 表 msgmap 完全无条目（旧客户端不触发这些面板），旧链路只回 code=0 空帧；奖励发放仅回执/列表，奖励入包由已有通用发奖链路负责，未在新增 handler 内直接改背包；活跃基金 it2 恒 0 表示无可领红点（本轮不建跨天累计模型）。
 ## 第 146 轮：训练营 XunlianYing 族 581 / 582 + S2C_49 xunLianYingInfo（goal_round 20/30）
 
 - 实现：新增 server/src/xunlianying.ts（XunlianData1/2 双表 0 经典 / 1 TBC 两版；消耗 I0030012/I0030013 与 I0020019/I0020020；阶级训练等级门槛 trainingLevel；等级/阶级台账落档 p.xunlian），index.ts 接 C2S_581（升营地等级）/582（升阶级），热更回 Int2Msg{it1,it2}、旧表回 IntMsg{it}。
