@@ -871,6 +871,19 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 142 轮：坐骑骑乘族 685 / 686 / 687 / 688 + 682 载荷修正（goal_round 18/30）
+
+**范围**：新增 `server/src/mountride.ts`（182 行：`MountSystemData` 坐骑台账 `mountLvs` / `mountTerms` / `ridingMount` 的状态机 + 面板构造器 `mountInfoPayload` + 四个业务动作 `mountActivate` / `mountSetRiding` / `mountUpgrade` / `mountUpgradeCost`），`server/src/mounts.ts` 的 `MountDef` 补 `isRide` / `term` / `repGet` 三列，`server/src/store.ts` 的 `PlayerRecord` 增 `mountLvs` / `mountTerms` / `ridingMount`，`server/src/index.ts` 新增 685 / 686 / 687 / 688 四个 handler 与 `pushMountInfo` helper、并按表分流重写 682 载荷，新增探针 `tools/check-mountride.mjs`（unit 36 项 + e2e 20 项，双连接验同图广播）。
+
+**客户端契约（逐条实测 client-hot）**：`MountTipDlg.initEvent` 注册 `S2C_683` / `S2C_685` / `S2C_688`；`button_sure` 发 `C2S_685{str: 坐骑道具 tempId}`，`button_upGrade` 发 `C2S_688{str: 坐骑 id}`；`onUpGradeMount(t,e)` 用 `e.intValue` 当新等级、`e.strValue` 与 `net_mountId` 相等时再发一次 `C2S_686`（常驻骑乘）；`Thing` 上骑 / 下骑发 `C2S_686` / `C2S_687`（无包体）；`NetClient.netFun[686/687]` 遍历回调 `IdsMsg{strs}` 里每个实体 id 调 `getThing(id).onRideMount()` / `onUnRideMount()`，所以 686 / 687 的 `strs` 是「实体（玩家）id 列表」，必须广播给同图其它连接；`MountSystemDlg.onMountInfoMsg` 读 `e.mountIds`（数组元素 `{strValue: 坐骑 id, intValue: 等级}`）、`e.canjihuoMountIds.strs`（无空守卫）、`e.timeMount`（有 `length>0` 守卫，空可省）。
+
+**本轮修掉的真问题**：① 682 原来两张表都发 `mountIds: IdsMsg{strs}` 对象，而热更表 `proto/hot/gamepb.proto:2368` 的 `StablesInfoResp.mountIds` 是 `repeated IntStrMsg`（旧表 `proto/gamepb.proto:1609` 才是 `IdsMsg`）—— protobufjs 对 repeated 字段拿到对象会循环 0 次，热更客户端 `for (const e of t)` 拿到空数组，坐骑面板永远一匹马都没有；改成按表分流后热更发 `[{strValue,intValue}]`、旧表仍发 `{strs}`。② 685 / 688 在旧表 `proto/msgmap.json` 里连请求类型都没有（服务端日志 `<- C2S_685 ?? bytes=0`），旧表客户端也发不出这两个号 —— handler 一律先判 `isHot()`，旧表只回空 ack、不做任何状态变更（原先会走到 `mountActivate('')` 报 `no-cfg` 并回 -1）。
+
+**诚实边界**：① 官方 `MountPiFuData`（坐骑进阶阶梯）没随配置导出（`server/data/config` 只有皮肤表 `MTPiFuData.txt`，全仓 find 无 `MountPiFu` 命中），客户端 `MountManager.onMountTabJie` 因此本来就隐藏进阶页签，688 的真实成本不可考 —— 本轮用本行 `zuoQiRepGet`（10004 绑钻，本仓库以 `p.gold` 顶替，先例 `server/src/guildult.ts:288`）× 当前等级，等级上限取 10；② 686 / 687 的广播按 `mapId` 全量扇出，没有 AOI 精算（与既有战斗广播同口径）；③ 骑乘只改状态与广播，速度 `speedBonus`、坐骑属性本轮不进战斗与移动计算；④ 体验坐骑 `5000065`（`term=30` 天）用 `mountTerms` 记到期时间，但 `timeMount` 只在背包里有 `I0130065` 时才出现（fixture 未持有道具）；⑤ 旧表 686 / 687 仍会改状态（无包体、可解析），只是不发广播。
+
+**顺带修掉的探针假红**：`tools/check-kaorou.mjs` 的 1914 两条断言与 `tools/check-labourday.mjs` 的 920 三条断言都只靠 `send` 里的固定 300ms 等回包，负载下服务端 ack / 推送实测 322ms 才到（`03:22:17.044 <- C2S_920` → `03:22:17.366 -> S2C_920`），验收里分别出现「非团长踢人被拒」与「活跃度按缺口增加 / 之后推 918」假红；改成与第 141 轮 1902 / 1915 相同的 `waitAck` / `waitF` / `waitP` 有界轮询后连跑均绿。
+
+**门禁**：`node --check` / `--experimental-strip-types --check` 全绿；unit 36/36；隔离服 9106 e2e 20/20 连跑两次（首次激活分支 / 重复返还分支），日志 `error|warn|verify|TypeError` 计数 0；旧表 9107 冒烟 `682_OLD_IDSMSG=yes`、`OLD_EXTRA_BODIES=0`；覆盖度 BASELINE 711/490 → 715/493，`COVERAGE c2s=715/1007 gap=292 s2c=493/846 gap=353 handlers=756 sends=642`（C2S 71.0% / S2C 58.3%），`PROTO_COMPAT_FULL_OK blocked_signals=0`；默认表 regress（40/0）→ 9100 热更表 + 19100 旧表 acceptance：第 1 次 75/2（labourday + copy_scene 假红）、第 2 次 76/1（kaorou 假红）、按上面两条探针时序硬化后第 3 次 **77/77 ACCEPTANCE_ALL_GREEN**；两个假红探针在硬化前后单跑均 68/68、40/40、64/64。
 ## 第 141 轮：幻化 HuanHua 族（691 / 692 / 693 / 694 / 695 + 696 面板载荷实化，goal_round 22/30）
 
 **范围**：新增 `server/src/huanhua.ts`（363 行：HuanhuaData / HuanhuaCostData / HuanhuaBoxData / HuanHuaPlanData 四表解析 + 解锁状态机 + 面板构造器 + 五个业务动作），`server/src/store.ts` 增 `huanhua` / `huanCoin` 台账与 `ItemRecord.huanHEquipId`，`server/src/playerview.ts` 的 `itemInfoOf` 补发 `huanHEquipId`，`server/src/index.ts` 把 696 从空壳改成实载荷、新增 691 / 692 / 693 / 694 / 695 五个 handler（691 / 693 成功后 `pushAttrs` 10023 并补推 696；692 成功后发 S2C_10 `uptList` 回写外观再 `ctx.ack`），新增探针 `tools/check-huanhua.mjs`（unit 54 项 + e2e 28 项）。

@@ -45,6 +45,7 @@ import { getBox, rollBox } from './boxes.ts';
 import { getItem, healOf, buffHealOf } from './items.ts';
 import { costOf, STREN_PARTS, strenBonus } from './strengthen.ts';
 import { getMount, loadMaJiuLv } from './mounts.ts';
+import { mountActivate, mountInfoPayload, mountSetRiding, mountUpgrade } from './mountride.ts';
 import { loadAuctionSeeds, listingInfo, type Listing } from './auction.ts';
 import { mpJoin, mpLeave, mpMove, mpRoster, sceneKeyOf } from './multiplayer.ts';
 import { chatRecipients, CHAT } from './chat.ts';
@@ -496,6 +497,15 @@ function consumeItems(p: PlayerRecord, need: Array<{ tempId: string; count: numb
     p.items = (p.items ?? []).filter((i) => i.count > 0);
   }
   return true;
+}
+
+/** 第 142 轮：682 坐骑面板推送（热更表 mountIds 是 repeated IntStrMsg，旧表是 IdsMsg） */
+function pushMountInfo(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
+  if (isHot()) {
+    ctx.send(682, mountInfoPayload(p), 0, uuid);
+    return;
+  }
+  ctx.send(682, { typeAttrs: [], mountIds: { strs: p.mounts ?? [] }, showId: p.mountShowId ?? '' }, 0, uuid);
 }
 
 let _zunXiangIds: string[] | null = null;
@@ -8591,6 +8601,9 @@ const handlers: Record<number, Handler> = {
   682: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return;
+    // 第 142 轮：热更表 StablesInfoResp.mountIds 是 repeated IntStrMsg{strValue,intValue}，
+    // 旧表（proto/gamepb.proto:1609）还是 IdsMsg{strs}，所以按表分流。
+    if (isHot()) return ctx.send(682, mountInfoPayload(p), 0, uuid);
     ctx.send(682, {
       typeAttrs: [],
       mountIds: { strs: p.mounts ?? [] },
@@ -8630,7 +8643,7 @@ const handlers: Record<number, Handler> = {
         extraAttrs: [{ key: 20054, value: p.mountShowId ?? '' }],
       }),
     }, 0, 0);
-    ctx.send(682, { typeAttrs: [], mountIds: { strs: p.mounts }, showId: p.mountShowId ?? '' }, 0, 0);
+    pushMountInfo(ctx, p);
   },
 
   // C2S_681（无载荷）：坐骑升级，消耗 maJiuLvData 的绑金 + 材料
@@ -8651,6 +8664,102 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.log(`MOUNT LEVEL ${cur} -> ${p.maJiuLv} cost=${def.bindMoney}money + ${def.cost.map((c) => c.tempId + 'x' + c.count).join(',')}`);
     ctx.send(681, { it: p.maJiuLv }, 0, uuid);
+    ctx.send(11, {
+      id: p.id,
+      attrs: attrsOf(applyExp(p, 0), {
+        money: p.money, gold: p.gold, equipLv: equipLvOf(p),
+        stren: strenBonus(p.strengLvs),
+        extraAttrs: [{ key: 20054, value: p.mountShowId ?? '' }],
+      }),
+    }, 0, 0);
+  },
+
+  // ---- 第 142 轮：坐骑骑乘族（server/src/mountride.ts）----
+  // C2S_685 IdMsg{str: 坐骑道具的 tempId}：用道具激活坐骑。热更表没有 resp 类型 → 空 ack 只回 code，
+  // 客户端 MountTipDlg.onActiveMount 只判 code，成功后 emit MOUNT_NEW_UPDATE 刷面板。
+  685: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    // 旧表（proto/msgmap.json）没有 685 的请求类型，包体会被丢弃（日志 <- C2S_685 ?? bytes=0），
+    // 因此旧表只回空 ack，不做任何状态变更。
+    if (!isHot()) return ctx.ack(685, uuid);
+    const tempId = String(d?.str ?? '');
+    const r = mountActivate(p, tempId);
+    if (!r.ok) {
+      ctx.log(`MOUNT 685 activate fail ${r.reason} temp=${tempId}`);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, uuid);
+    }
+    world.save();
+    ctx.log(`MOUNT 685 activate ${r.def?.id} ${r.def?.name} term=${r.def?.term} refund=${r.refund ?? 0}`);
+    ctx.ack(685, uuid);
+    if (r.refund) {
+      ctx.send(11, {
+        id: p.id,
+        attrs: attrsOf(applyExp(p, 0), {
+          money: p.money, gold: p.gold, equipLv: equipLvOf(p),
+          stren: strenBonus(p.strengLvs),
+          extraAttrs: [{ key: 20054, value: p.mountShowId ?? '' }],
+        }),
+      }, 0, 0);
+    }
+    pushMountInfo(ctx, p);
+  },
+
+  // C2S_686（无包体）：上骑。S2C_686 IdsMsg{strs:[实体 id]}，NetClient 遍历 strs 让对应 Thing 播上骑。
+  686: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const r = mountSetRiding(p, true);
+    if (!r.ok) {
+      ctx.log(`MOUNT 686 ride fail ${r.reason}`);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, uuid);
+    }
+    world.save();
+    ctx.log(`MOUNT 686 ride ${r.id} ${getMount(r.id)?.name ?? ''}`);
+    if (!isHot()) return ctx.ack(686, uuid);
+    const body = { strs: [p.id] };
+    ctx.send(686, body, 0, uuid);
+    // 同图其它连接也要看到这匹马（无 AOI 精算，按 mapId 全量广播，见 mountride.ts 诚实边界 ③）
+    for (const c of liveCtxs) {
+      if (c.connId === ctx.connId) continue;
+      if (!c.player || c.player.mapId !== p.mapId) continue;
+      c.send(686, body, 0, 0);
+    }
+  },
+
+  // C2S_687（无包体）：下骑，回包同 686。
+  687: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    const r = mountSetRiding(p, false);
+    world.save();
+    ctx.log(`MOUNT 687 unride was=${r.id}`);
+    if (!isHot()) return ctx.ack(687, uuid);
+    const body = { strs: [p.id] };
+    ctx.send(687, body, 0, uuid);
+    for (const c of liveCtxs) {
+      if (c.connId === ctx.connId) continue;
+      if (!c.player || c.player.mapId !== p.mapId) continue;
+      c.send(687, body, 0, 0);
+    }
+  },
+
+  // C2S_688 IdMsg{str: 坐骑 id}：坐骑进阶。回 IntStrMsg{strValue: 坐骑 id, intValue: 新等级}
+  // （客户端 onUpGradeMount 读 e.intValue 写 mountItem.level，e.strValue 与 net_mountId 相等时再发 686 常驻骑乘）。
+  688: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return;
+    // 旧表没有 688 的请求类型（包体同样被丢弃），只回空 ack。
+    if (!isHot()) return ctx.ack(688, uuid);
+    const id = String(d?.str ?? '');
+    const r = mountUpgrade(p, id);
+    if (!r.ok) {
+      ctx.log(`MOUNT 688 upgrade fail ${r.reason} id=${id} lv=${r.level}`);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, uuid);
+    }
+    world.save();
+    ctx.log(`MOUNT 688 upgrade ${id} ${getMount(id)?.name ?? ''} -> ${r.level} cost=${r.cost?.gold ?? 0}gold`);
+    ctx.send(688, { strValue: id, intValue: r.level }, 0, uuid);
     ctx.send(11, {
       id: p.id,
       attrs: attrsOf(applyExp(p, 0), {

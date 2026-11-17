@@ -20,6 +20,12 @@ export interface MountDef {
   acquireDesc: string;
   /** zuoQiAttrs / zuoQiAttrsPars 对齐后的属性对（key 是客户端的 attr 短名，如 hpVal） */
   attrs: Array<{ key: string; value: string }>;
+  /** 第 142 轮：能否骑乘（MountSystemData.isRide，1 = 可骑） */
+  isRide: number;
+  /** 第 142 轮：有效期限（天），-1 = 永久拥有；>0 = 体验坐骑（685 激活时记到期时间戳） */
+  term: number;
+  /** 第 142 轮：重复获得返还（zuoQiRepGet，形如 "10004,300"；10004 = 绑钻，本仓库用 p.gold 顶替） */
+  repGet: { tempId: string; count: number } | null;
 }
 
 function readTable(name: string): string[][] {
@@ -38,6 +44,9 @@ export function loadMounts(): Map<string, MountDef> {
     if (!id) continue;
     const keys = (r[3] ?? '').split(';').filter(Boolean);
     const vals = (r[4] ?? '').split(';').filter(Boolean);
+    // 列序尾段：25 speedBonus 26 isRide 27 sectionRes 28 term（表头 28 列，term 实际落在 27）
+    const repRaw = (r[20] ?? '').split(',').filter(Boolean);
+    const termRaw = Number(r[27]);
     map.set(id, {
       id,
       tempId: r[1] ?? '',
@@ -52,6 +61,9 @@ export function loadMounts(): Map<string, MountDef> {
       acquireType: Number(r[12]) || 0,
       acquireDesc: r[13] ?? '',
       attrs: keys.map((k, i) => ({ key: k, value: vals[i] ?? '0' })),
+      isRide: Number(r[25]) || 0,
+      term: Number.isFinite(termRaw) && String(r[27] ?? '') !== '' ? termRaw : -1,
+      repGet: repRaw.length >= 2 ? { tempId: repRaw[0], count: Number(repRaw[1]) || 0 } : null,
     });
   }
   cache = map;

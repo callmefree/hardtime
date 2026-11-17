@@ -326,6 +326,10 @@ const buyGap = Number(p1.gold ?? 0) >= 5 ? 5 : 0;
 if (buyGap) {
   A.clear();
   await A.send(920, { it: buyGap });
+  // send 只等 300ms：920 有响应帧 + 一条 918 推送，负载下两者都可能晚到（实测 322ms），
+  // 固定 sleep 会让「按缺口增加」「之后推 918」两条断言假红，改成有界轮询。
+  await waitF(A, 920);
+  await waitP(A, 918);
   const a920 = last(A, 920);
   ck('A 920 买活跃度 code=0', a920 !== null && a920.code === 0);
   ck('A 920 活跃度按缺口增加', a920 && a920.d && Number(a920.d.count) === hyd0 + buyGap);

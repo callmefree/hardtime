@@ -364,6 +364,12 @@ export interface PlayerRecord {
   mountShowId?: string;
   /** 坐骑等级（maJiuLvData.lv） */
   maJiuLv?: number;
+  /** 第 142 轮：每匹坐骑的等级（MountSystemData.id → 等级；缺省视为 1 级） */
+  mountLvs?: Record<string, number>;
+  /** 第 142 轮：体验坐骑（MountSystemData.term > 0）的到期时间戳（ms） */
+  mountTerms?: Record<string, number>;
+  /** 第 142 轮：当前骑乘的坐骑 id，空串 = 未骑乘（C2S_686 / C2S_687 维护） */
+  ridingMount?: string;
   /** 累计登录天数（签到用），每次登录 +1（同一天多次登录只算一次） */
   loginDays?: number;
   /** 最近一次记 loginDays 的日期 YYYY-MM-DD */

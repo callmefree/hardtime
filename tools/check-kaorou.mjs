@@ -382,9 +382,12 @@ ck('B 挑战失败后 A 仍在采集', Number(last(A, 1901)?.d?.grillMeatState ?
 
 // 12) 1914 踢人（团长才能踢）
 await A.send(1914, { str: mateIds[0] ?? '' });
-ck('1914 团长踢队员 code=0', Number(lastF(A, 1914)?.code ?? -1) === 0);
+const kickA = await waitAck(A, 1914);
+ck('1914 团长踢队员 code=0', Number(kickA?.code ?? -1) === 0);
 await B.send(1914, { str: mateIds[0] ?? '' });
-ck('1914 非团长踢人被拒 code=-1', Number(lastF(B, 1914)?.code ?? 0) === -1);
+// send 只等 300ms，负载下 -1 的 ack 偶尔更晚到（同 1902/1915 的假红），这里同样有界轮询。
+const kickB = await waitAck(B, 1914);
+ck('1914 非团长踢人被拒 code=-1', Number(kickB?.code ?? 0) === -1);
 
 const pass = checks.filter((x) => x[1]).length;
 for (const [n, v] of checks) console.log((v ? '  ok ' : 'FAIL ') + n);

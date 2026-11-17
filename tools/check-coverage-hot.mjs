@@ -176,7 +176,16 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // S2C +2（488→490）：691（IdMsg）与 693（IdMsg）在 client-hot 有 S2C_691 / S2C_693 字面量故计入；
 // 692 在热更表没有 resp 类型（服务端 ctx.ack 空帧）、694/695 是 sendMsgCallBack 回调式且无 netFun 消费者，
 // 按既有口径不计入。696 面板推送走 ctx.push，原本就已计入。
-const BASELINE = { c2sHandled: 711, s2cSent: 490 };
+// 第 142 轮：坐骑骑乘族 685 / 686 / 687 / 688 + 682 载荷修正 →
+// C2S +4（711→715）：685 IdMsg{str:坐骑道具 tempId}、686 无包体、687 无包体、688 IdMsg{str:坐骑 id}。
+// 这四个号在旧表 proto/msgmap.json 里都不存在（连请求类型都没有，旧表送来的 685/688 包体会被丢弃），
+// 所以 handler 一律先判 isHot()：旧表只回空 ack、不改状态。
+// S2C +3（490→493）：686（IdsMsg，NetClient netFun[686] 遍历 strs 让 Thing 上骑）、687（同）、
+// 688（IntStrMsg，MountTipDlg.onUpGradeMount 读 intValue）在 client-hot 都有 S2C_ 字面量故计入；
+// 685 在热更表没有 resp 类型，客户端 onActiveMount 只判 code，按既有口径不计入 sends。
+// 682 原来两表都发 mountIds 的 IdsMsg 对象，但热更表 proto/hot/gamepb.proto:2368 的 mountIds 是
+// repeated IntStrMsg（编码 repeated 对象 = 循环 0 次 → 客户端拿到空数组），本轮改为按表分流。
+const BASELINE = { c2sHandled: 715, s2cSent: 493 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
