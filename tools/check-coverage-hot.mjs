@@ -219,7 +219,8 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 说明：这 7 个号的 S2C（NewYearInfo / IntMsg / Int4StrMsg 回包）在 client-hot 只出现在 MessageProto.ts，
 // 属于 sendMsgCallBack 回调式响应、无 netFun/addEvent/RECEIVE_MSG 消费者，按既有口径不进 s2cConsumed；
 // 666/1666 两侧表都没有 resp 类型，走 ackCode 空帧。
-const BASELINE = { c2sHandled: 745, s2cSent: 503 };
+// 第 149 轮：愚人节剩余族 902/904/906/908/911/1862/1863/1865（C2S +8、S2C +4：906/908/1865 回调式不计，902/904/911/1862 有 netFun 消费者）→ 745/503 抬到 753/507。
+const BASELINE = { c2sHandled: 753, s2cSent: 507 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

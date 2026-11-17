@@ -111,7 +111,7 @@ import {
 } from './huanhua.ts';
 // 第 143 轮：全身幻化 WholeHuanHua 族（697 / 698 / 700 + 699 实化）
 import { qsPayload, qsRowById, qsUnlock, qsUse, qsCancel, qsUseCost } from './qshuanhua.ts';
-import { actIntPayload, actPayload } from './activities.ts';
+import { actFundPayload, actIntPayload, actPayload } from './activities.ts';
 import {
   hgCJDrawPayload,
   hgCJExchangeWindow,
@@ -147,6 +147,16 @@ import {
   nyFuwenPayload,
   nyPanelPayload,
 } from './newyearactivity.ts';
+// 第 149 轮：愚人节活动剩余族 902/904/906/908/911/1862/1863/1865（只读回执，见 server/src/aprilremain.ts）
+import {
+  afSignedStrs,
+  afPassStrs,
+  afGiftAck,
+  afExchangeValid,
+  afEggsDraw,
+  afEggsRecord,
+  afYuanJingGift,
+} from './aprilremain.ts';
 import { springRankPayload } from './springpeak.ts';
 import {
   advClaimPayload,
@@ -3220,6 +3230,48 @@ const handlers: Record<number, Handler> = {
   // 三套活动在客户端是换皮镜像（消息骨架一致，只有寻宝/探宝各一号专属），载荷与四条不变量
   // 见 server/src/activities.ts 顶部。全部只读：所有领取状态回「未领取/未购买」，不写玩家存档。
   901: (_d, ctx, uuid) => ctx.send(901, actPayload('apr', 'qd'), 0, uuid),
+  // ---- 第 149 轮：愚人节签到/战令/礼包/兑换/砸蛋剩余族 902/904/906/908/911/1862/1863/1865 ----
+  // 全部 HOT-only；载荷按真实配置表组装，重复字段 >=1 行；不写存档、不直接发奖。
+  902: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 902, 0, uuid);
+    ctx.send(902, afSignedStrs(d?.strValue), 0, uuid);
+    ctx.log('APRIL 902 sign id=' + String(d?.strValue ?? '-'));
+  },
+  904: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 904, 0, uuid);
+    ctx.send(904, afPassStrs(d?.it1, d?.it2), 0, uuid);
+    ctx.log('APRIL 904 pass it1=' + String(d?.it1 ?? '-') + ' it2=' + String(d?.it2 ?? '-'));
+  },
+  906: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 906, 0, uuid);
+    ctx.send(906, afGiftAck(d?.intValue, d?.strValue), 0, uuid);
+    ctx.log('APRIL 906 gift type=' + String(d?.intValue ?? '-') + ' id=' + String(d?.strValue ?? '-'));
+  },
+  908: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 908, 0, uuid);
+    ackCode(ctx, 908, afExchangeValid(d?.strValue) ? 0 : -1, uuid);
+    ctx.log('APRIL 908 exchange id=' + String(d?.strValue ?? '-'));
+  },
+  911: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 911, 0, uuid);
+    ctx.send(911, actFundPayload('apr'), 0, uuid);
+    ctx.log('APRIL 911 fund refresh');
+  },
+  1862: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1862, 0, uuid);
+    ctx.send(1862, afEggsDraw(d?.it), 0, uuid);
+    ctx.log('APRIL 1862 eggs it=' + String(d?.it ?? '-'));
+  },
+  1863: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1863, 0, uuid);
+    ctx.send(1863, afEggsRecord(), 0, uuid);
+    ctx.log('APRIL 1863 eggs record');
+  },
+  1865: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1865, 0, uuid);
+    ctx.send(1865, afYuanJingGift(d?.strValue, d?.intValue), 0, uuid);
+    ctx.log('APRIL 1865 yuanjing gift id=' + String(d?.strValue ?? '-'));
+  },
   903: (_d, ctx, uuid) => ctx.send(903, actPayload('apr', 'fund'), 0, uuid),
   905: (d, ctx, uuid) => ctx.send(905, actPayload('apr', 'gift', d), 0, uuid),
   907: (_d, ctx, uuid) => ctx.send(907, actPayload('apr', 'newyear'), 0, uuid),

@@ -887,6 +887,14 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 149 轮：愚人节剩余族 902 / 904 / 906 / 908 / 911 / 1862 / 1863 / 1865（goal_round 21/30）
+
+- 范围：愚人节活动剩余 8 号（全 HOT-only，旧表 proto/msgmap.json 无对应条目），补齐签到 / 战令 / 礼包 / 兑换 / 资金刷新 / 彩蛋抽取 / 彩蛋记录 / 元晶礼包回执。严格不纳入 1857 / 1858 / 1859 —— AprilFoolsXingYaoData / XingYaoYLData 缺表，与 HANDOVER §6 BaoShi 同风险。
+- 落地：新增 server/src/aprilremain.ts 读 8 张真实配置表（AprilFoolsSignedData 15 / PassData 31 / Gift1 13 / Gift2 19 / Exchange 45 / Eggs 26 / YuanJing 17），确定性 hash 抽取彩蛋，重复字段恒 >=1 行（protobufjs defaults:false 下空 repeated = undefined，客户端直接 .sort()/.filter() 会 TypeError）。index.ts 8 个 handler 先判 isHot()：OLD 一律空 ack；HOT 902/904/906/911/1862/1863/1865 ctx.send 真载荷，908 无 resp 走 ackCode 空帧。
+- 探针 tools/check-april-remain.mjs：unit 23/23、9106 HOT e2e 28/28 ×2、9107 OLD e2e 26/26。修掉真 bug：911 用 actFundPayload 但 index.ts 未导入该函数导致 handler 抛 ReferenceError（补 import 后恢复正常）。
+- 覆盖度：C2S 745 → 753 / 1007（74.8%），S2C 503 → 507 / 846（59.9%），handlers 786 → 794，sends 661 → 668；906/908/1865 只在 MessageProto.ts 回调式出现不计 s2cSent，902/904/911/1862 有 netFun 消费者计 +4。
+- 门禁：node --check + --experimental-strip-types --check OK；COVERAGE_GATE_GREEN；PROTO_COMPAT_FULL_OK（blocked_signals=0）；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
+- 诚实边界：签到 / 战令 / 礼包奖励仅回执 id 列表，不写背包不加货币（与历轮活动族一致）；彩蛋抽取为确定性Hash模型而非服务端随机；FundInfo 复用 AprilFoolsPassData 档位，it2 恒 0 不点亮红点。
 ## 第 148 轮：元旦 / 新春活动 NewYear + Special 镜像族 7 号（672 / 673 / 675 / 676 / 666 / 1666 / 995，goal_round 20/30）
 
 - 实现：新增 server/src/newyearactivity.ts（~200 行）：NewYearQianDaoData / NewYearDuiHuanData / NewYearZhuFuData / NewYearJingXiData 与 QingRen* 镜像表统一读取（反引号分隔、缓存），导出 nyPanelPayload（按 type 组装 huodongdata 行 + ydcount/ydAllcount/hdEndTime）、nyClaim（按 buyNum 限购、currPrice 按 moneyType 10003→gold / 10002|10004→money / 其余→活动币扣减，成功写 p.newyear 台账）、nyFishValid（LbFishShopData / LbFishShopTbcData 白名单）、nyFuwenPayload（Int4StrMsg 回显）与 nyEndMs（SystemOpenData.opentime 秒→毫秒，窗口已过期则顺延 7 天，避免客户端四个页签全隐藏）。store.ts 增 newyear 台账；index.ts 追加 7 个 handler，675/1666/995 先判 isHot()，666/1666 两表都无 resp 类型走 ackCode 空帧。
