@@ -72,6 +72,8 @@ export interface PlayerRecord {
   shenghen?: { level: number };
   /** 沉山·衬衣等级/星级（C2S_561/562/564/565，变动后由 S2C_563 同步） */
   chenshan?: { lv: number; star: number };
+  /** 第 146 轮：训练营（XunlianYing）台账，key = verNum（'0' 经典 / '1' TBC），{lv 营地等级, rankLv 阶级} */
+  xunlian?: Record<string, { lv: number; rankLv: number }>;
   /**
    * 第 141 轮：幻化台账（691 解锁 / 692 应用外观 / 693 宝箱 / 694 保存方案 / 695 方案改名），
    * 语义与表访问见 server/src/huanhua.ts。

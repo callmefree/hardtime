@@ -303,6 +303,7 @@ import {
   csStarUpPlan,
   csState,
 } from './chenshan.ts';
+import { xyCanAfford, xyInfo, xyLvPlan, xyRankPlan, xyState } from './xunlianying.ts';
 import {
   mbActivate, mbAttrsPayload, mbCuiShengItem, mbCuiShengPayload, mbFangAnPayload, mbRename, mbSchemePayload,
   mbSetSlot, mbSetUse, mbSlotOf, mbUpgrade,
@@ -539,10 +540,18 @@ function auctionItemName(tid: string): string {
 
 function auctionAll(): Listing[] {
   const list = world.auction() as Listing[];
-  if (!list.length) {
+  // NPC 寄售是「市场补货」而不是真实卖家：任一 NPC 挂牌被买走后，按 auction.json 把缺失的种子补回来。
+  // 旧规则只在列表整体为空时补货，长期运行的存档会累积大量玩家挂牌、买空 NPC 种子却永不补，
+  // probe-auction 买 au-seed-3 就会恒失败（第 146 轮 regress 实测触发）。
+  if (!list.some((l) => (l as any).sellerId === 'npc')) {
     const seeds = loadAuctionSeeds();
-    for (const s of seeds) list.push({ ...s });
-    if (seeds.length) world.save();
+    let added = 0;
+    for (const s of seeds) {
+      if (list.some((l) => (l as any).id === s.id)) continue;
+      list.push({ ...s });
+      added += 1;
+    }
+    if (added) world.save();
   }
   return list;
 }
@@ -5309,6 +5318,44 @@ const handlers: Record<number, Handler> = {
     ctx.send(569, body, 0, uuid);
     ctx.log('SHENGHEN 569 reset ' + p.name + ' ' + before + '->1 refund=' + JSON.stringify(refund) + ' fee=' + JSON.stringify(fee));
   },
+  // 第 146 轮：训练营（XunlianDlg / XunlianItem / XunlianUpDlg）两号族。
+  // 客户端口径（client-hot/XunlianUpDlg.ts sendActive）：组 {it: verNum} 发 581（等级页）或 582（阶级页），
+  // 回调里一律读响应的 it1 写回 xunliandata.it1 / .it2 —— 所以 582 也必须把「新阶级」放在 it1。
+  // 旧表（proto/msgmap.json）581/582 的响应只有 IntMsg{it}，故按 isHot() 分支。
+  // C2S_581 IntMsg{it:verNum} -> S2C_581 it1=新营地等级、it2=当前阶级（成本取 XunlianData1 下一等级行）
+  581: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const ver = Number(d?.it ?? 0) || 0;
+    const plan = xyLvPlan(p, ver);
+    if (!plan.ok || !xyCanAfford(p, plan.items, countItem) || !consumeItems(p, plan.items)) {
+      ctx.log('XUNLIAN 581 REJECT ' + p.name + ' ver=' + String(ver) + ' why=' + String(plan.reason ?? 'poor') + ' cost=' + JSON.stringify(plan.items));
+      return ackCode(ctx, 581, -1, uuid);
+    }
+    const st = xyState(p, ver);
+    st.lv = plan.next;
+    world.save();
+    if (isHot()) ctx.send(581, xyInfo(p, ver), 0, uuid);
+    else ctx.send(581, { it: st.lv }, 0, uuid);
+    ctx.log('XUNLIAN 581 LV ' + p.name + ' ver=' + String(ver) + ' ->' + String(st.lv) + ' cost=' + JSON.stringify(plan.items));
+  },
+  // C2S_582 IntMsg{it:verNum} -> S2C_582 it1=新阶级、it2=当前营地等级（成本取 XunlianData2 下一阶级行）
+  582: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const ver = Number(d?.it ?? 0) || 0;
+    const plan = xyRankPlan(p, ver);
+    if (!plan.ok || !xyCanAfford(p, plan.items, countItem) || !consumeItems(p, plan.items)) {
+      ctx.log('XUNLIAN 582 REJECT ' + p.name + ' ver=' + String(ver) + ' why=' + String(plan.reason ?? 'poor') + ' cost=' + JSON.stringify(plan.items));
+      return ackCode(ctx, 582, -1, uuid);
+    }
+    const st = xyState(p, ver);
+    st.rankLv = plan.next;
+    world.save();
+    if (isHot()) ctx.send(582, { it1: st.rankLv, it2: st.lv }, 0, uuid);
+    else ctx.send(582, { it: st.rankLv }, 0, uuid);
+    ctx.log('XUNLIAN 582 RANK ' + p.name + ' ver=' + String(ver) + ' ->' + String(st.rankLv) + ' lv=' + String(st.lv) + ' cost=' + JSON.stringify(plan.items));
+  },
   // 第 126 轮：沉山·衬衣（ChenYiDlg「衬衣」页 / ChenYiUpDlg）四号族 561/562/565/564。
   // 客户端口径：升级与升星只发裸请求，数值全靠 S2C_561/562 的 IntMsg.it（NetClient 直接 emit CHENYI_LV_UP/STARLV_UP）；
   // 重置分两步——C2S_565 拿返还清单（ChenyiResetItems.items 里出现 count<=0 客户端会弹 chenyi_fanhuan_tip 并中断），
@@ -9766,29 +9813,38 @@ function pushVersionInfo(ctx: Ctx) {
   const p = ctx.player;
   if (!p || !isHot() || ctx.versionInfoPushed) return;
   ctx.versionInfoPushed = true;
-  ctx.send(49, {
-    versionDataList: [{
-      verNum: 0,
-      verDataInfo: {
-        zbStrengLvs: STREN_WEIDUS.map((w) => ({
-          weidu: w,
-          lvs: Array.from({ length: STREN_PARTS }, (_, i) => ({ it1: i, it2: strengthLvOf(p, w, i) })),
-        })),
-        zbStrengSuits: STREN_WEIDUS.map((w) => ({ it1: w, it2: 0 })),
-        cards: cardsPayload(p.cards ?? {}, new Set(p.items.map((i) => i.tempId))),
-        cardsj: blankCardsj(),
-        // 篝火（GouHuoMsg）：客户端 XunlianItem.checkActiveRed 直接
-        // playerData.bonfireData.get(verNum).gouhuoLv，缺条目就是 undefined.gouhuoLv。
-        // 我们还没有篝火业务，发一个空壳（0 级 / 无技能 / 无成员）让读取路径安全返回假值。
-        // gouhuoSkill 必须留一个空条目：空 repeated 字段不上线（解码即 undefined），而客户端
-        // BonFireDlg.refreshList / BonfireManager.getBonfireChenYiData 都无守卫读 gouhuoSkill.length；
-        // 空条目 {} 的 skillId/skillLv 为 undefined，config 查表必然落空 → UI 列表为空，零可见副作用。
-        gouHuoInfo: { players: [], gouhuoLv: 0, gouhuoSkill: [{}], gouHuoExp: 0, verNum: 0 },
-        currOneTalents: [],
-      },
-    }],
-  }, 0, 0);
-  ctx.log('PUSH S2C_49 VersionInfo verNum=0');
+  // verNum 0 = 经典服，verNum 1 = TBC 页（客户端 XunlianDlg.tabVer 的两个页签，tabVer 自己按角色等级上锁）。
+  // 两个条目都是必须的：NetClient 的 S2C_49 handler 对每个条目都依次跑
+  // initVersionInfo / initBurnZheng / initBonfireData / initTalentData，而 initVersionInfo 里的
+  // a(t) 解引用 cards.length、initBurnZheng 解引用 zbStrengLvs.length —— 空 repeated 解码即 undefined，
+  // TBC 页（xunlianYingMap.get(1)）就绪却缺这些字段时面板会 TypeError。
+  // 故 ver1 条目是「全 0 占位壳」：强化 7x16 全 0、藏品 status/lv/star 全 0、篝火空壳，
+  // 只有 xunLianYingInfo 取真实台账（第 146 轮训练营）。
+  const verEntry = (verNum: number, shell: boolean) => ({
+    verNum,
+    verDataInfo: {
+      zbStrengLvs: STREN_WEIDUS.map((w) => ({
+        weidu: w,
+        lvs: Array.from({ length: STREN_PARTS }, (_, i) => ({ it1: i, it2: shell ? 0 : strengthLvOf(p, w, i) })),
+      })),
+      zbStrengSuits: STREN_WEIDUS.map((w) => ({ it1: w, it2: 0 })),
+      cards: shell ? cardsPayload({}, new Set<string>()) : cardsPayload(p.cards ?? {}, new Set(p.items.map((i) => i.tempId))),
+      cardsj: blankCardsj(),
+      // 篝火（GouHuoMsg）：客户端 XunlianItem.checkActiveRed 直接
+      // playerData.bonfireData.get(verNum).gouhuoLv，缺条目就是 undefined.gouhuoLv。
+      // 我们还没有篝火业务，发一个空壳（0 级 / 无技能 / 无成员）让读取路径安全返回假值。
+      // gouhuoSkill 必须留一个空条目：空 repeated 字段不上线（解码即 undefined），而客户端
+      // BonFireDlg.refreshList / BonfireManager.getBonfireChenYiData 都无守卫读 gouhuoSkill.length；
+      // 空条目 {} 的 skillId/skillLv 为 undefined，config 查表必然落空 → UI 列表为空，零可见副作用。
+      gouHuoInfo: { players: [], gouhuoLv: 0, gouhuoSkill: [{}], gouHuoExp: 0, verNum },
+      currOneTalents: [],
+      // 训练营台账：客户端 PlayerData.initVersionInfo 里 n && xunlianYingMap.set(verNum, n)，按版本分键。
+      xunLianYingInfo: xyInfo(p, verNum),
+    },
+  });
+  ctx.send(49, { versionDataList: [verEntry(0, false), verEntry(1, true)] }, 0, 0);
+  ctx.log('PUSH S2C_49 VersionInfo verNum=0 xunlian=' + JSON.stringify(xyInfo(p, 0)) + ' verNum=1 shell');
+
 }
 
 function pushExtend(ctx: Ctx) {

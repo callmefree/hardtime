@@ -129,7 +129,13 @@ chkHot = chk('HOT_S2C_49_PRESENT', hotIdx49 >= 0, 'idx=' + hotIdx49) && chkHot;
 chkHot = chk('HOT_S2C_49_AFTER_S2C_4', hotIdx49 > hotIdx4, 'idx4=' + hotIdx4 + ' idx49=' + hotIdx49) && chkHot;
 chkHot = chk('HOT_S2C_49_ONCE', hotIds.filter((i) => i === 49).length === 1, 'count=' + hotIds.filter((i) => i === 49).length) && chkHot;
 chkHot = chk('HOT_S2C_49_DECODE', !!(d49 && d49.ok), d49 ? (d49.ok ? d49.name : d49.err) : 'absent') && chkHot;
-chkHot = chk('HOT_VERSIONDATALIST_1', !!vdl && vdl.length === 1, 'len=' + (vdl ? vdl.length : 'null')) && chkHot;
+// 第 146 轮：versionDataList 从 1 条扩为 2 条（verNum 0 经典真实数据 + verNum 1 TBC 占位壳，
+// 两者都携带 xunLianYingInfo / cards / 强化 / 篝火，避免客户端逐条目初始化时解引用 undefined）。
+chkHot = chk('HOT_VERSIONDATALIST_2', !!vdl && vdl.length === 2, 'len=' + (vdl ? vdl.length : 'null')) && chkHot;
+const vd1 = vdl && vdl[1];
+const vdi1 = vd1 ? vd1.verDataInfo : null;
+chkHot = chk('HOT_VERSIONDATALIST_VER1', !!vd && Number(vd.verNum) === 0 && !!vd1 && Number(vd1.verNum) === 1, 'ver=' + (vd ? vd.verNum : 'null') + ',' + (vd1 ? vd1.verNum : 'null')) && chkHot;
+chkHot = chk('HOT_VER1_SHELL_SAFE', !!vdi1 && Array.isArray(vdi1.cards) && vdi1.cards.length > 0 && Array.isArray(vdi1.cardsj) && vdi1.cardsj.length > 0 && (vdi1.zbStrengLvs || []).length === STREN_WEIDUS && (vdi1.gouHuoInfo?.gouhuoSkill || []).length >= 1 && vdi1.xunLianYingInfo !== undefined, 'cards=' + (vdi1?.cards?.length) + ' lvs=' + (vdi1?.zbStrengLvs?.length) + ' gouhuo=' + (vdi1?.gouHuoInfo?.gouhuoSkill?.length)) && chkHot;
 chkHot = chk('HOT_VERNUM_ZERO', !!vd && Number(vd.verNum) === 0, 'verNum=' + (vd ? vd.verNum : 'null')) && chkHot;
 chkHot = chk('HOT_ZBSTRENGLVS_7x16', lvs.length === STREN_WEIDUS && lvs.every((x) => (x.lvs || []).length === STREN_PARTS),
   'outer=' + lvs.length + ' inner=' + lvs.map((x) => (x.lvs || []).length).join(',') + ' weidu=' + lvs.map((x) => x.weidu).join(',')) && chkHot;

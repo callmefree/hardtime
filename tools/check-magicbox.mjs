@@ -207,6 +207,17 @@ const PORT = Number(process.env.PORT ?? 9108);
 const HOST = process.env.HOST ?? '127.0.0.1';
 const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// 有界等待：只等到目标 uuid 的回包真正到达（多数请求 320ms 内到，但 1301/跨库存档偶发 400ms+）。
+// 原来的固定 sleep(320) 会在慢响应时读到上一条同号帧，产生假红；这里按 uuid 精确等待。
+const waitAck = (c, mid, uuid, ms = 3000) => new Promise((resolve) => {
+  const t0 = Date.now();
+  const poll = () => {
+    const hit = c.got.find((x) => x.id === mid && x.uuid === uuid);
+    if (hit || Date.now() - t0 >= ms) return resolve(hit ?? null);
+    setTimeout(poll, 20);
+  };
+  poll();
+});
 const root = protobuf.loadSync(DIR + 'gamepb.proto');
 const msgmap = JSON.parse(readFileSync(DIR + 'msgmap.json', 'utf8'));
 const world = JSON.parse(readFileSync(WORLD, 'utf8'));
@@ -261,7 +272,7 @@ function client(tag) {
     if (len > 0 && (msgmap.resp[String(id)] || msgmap.req[String(id)])) { try { d = dec(id, b.subarray(14)); } catch { d = null; } }
     got.push({ id, uuid, code, len, d });
   });
-  const send = async (id, o) => { ws.send(frame(id, seq++, enc(id, o))); await sleep(320); };
+  const send = async (id, o) => { const uuid = seq++; ws.send(frame(id, uuid, enc(id, o))); await sleep(320); return uuid; };
   const clear = () => { got.length = 0; };
   const hits = (mid) => got.filter((x) => x.id === mid);
   const resps = (mid) => hits(mid).filter((x) => x.uuid !== 0);
@@ -514,9 +525,10 @@ if (ownedNow.length > 0) {
   ck('A 1297 verNum 是数字', at && at.d && typeof Number(at.d.verNum) === 'number');
 }
 
-// 9) 1301 改名
+// 9) 1301 改名（慢响应时按 uuid 有界等待，避免读到上一条同号帧）
 A.clear();
-await A.send(1301, { intValue: 0, strValue: '考核方案' });
+const u01 = await A.send(1301, { intValue: 0, strValue: '考核方案' });
+await waitAck(A, 1301, u01);
 mark(1301);
 const a01 = last(A, 1301);
 ck('A 1301 改名 code=0', a01 !== null && a01.code === 0);

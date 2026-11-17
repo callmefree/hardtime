@@ -209,7 +209,10 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 496 IntMsg{it:播放状态}、497 IdMsg{str:广告位 id}；后六个号在两表都没有 resp 类型，客户端只判 code ⇒ 统一 ctx.ack。
 // S2C +1（497→498）：276（BangPaiBossLog{logs[{name,intValue,int2Value}]}）计入；281 AccPlayerInfo 与 275 的
 // ArenaRankInfo 沿用既有 275 计数口径（同一 handler 家族不重复计），故本轮只抬 1。
-const BASELINE = { c2sHandled: 731, s2cSent: 498 };
+// 第 146 轮：训练营 XunlianYing 581/582（C2S +2、S2C +2）→ 731/498 抬到 733/500。
+// 说明：581/582 的 S2C 载荷在热更表是 Int2Msg{it1,it2}、旧表是 IntMsg{it}（旧表连 req 类型都没有，bodyless 按 ver=0）。
+// S2C_49 追加 verNum=1 的 TBC 占位条目（xunLianYingInfo + 空壳强化/藏品/篝火），属既有下发的载荷扩充，不新增 msgId。
+const BASELINE = { c2sHandled: 733, s2cSent: 500 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

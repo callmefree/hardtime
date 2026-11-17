@@ -871,6 +871,14 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 146 轮：训练营 XunlianYing 族 581 / 582 + S2C_49 xunLianYingInfo（goal_round 20/30）
+
+- 实现：新增 server/src/xunlianying.ts（XunlianData1/2 双表 0 经典 / 1 TBC 两版；消耗 I0030012/I0030013 与 I0020019/I0020020；阶级训练等级门槛 trainingLevel；等级/阶级台账落档 p.xunlian），index.ts 接 C2S_581（升营地等级）/582（升阶级），热更回 Int2Msg{it1,it2}、旧表回 IntMsg{it}。
+- 登录链：pushVersionInfo 发两条 versionDataList（verNum 0 真实强化/藏品/篝火 + xunLianYingInfo；verNum 1 TBC 全 0 占位壳 + xunLianYingInfo），保证客户端 NetClient 对每个条目跑 initVersionInfo/initBurnZheng/initBonfireData 时不会因空 repeated=undefined 触发 TypeError；XunlianUpDlg 的 S2C_581/582 刷新监听、S2C_49 的 xunlianYingMap 注入均已核实。
+- 探针：tools/check-xunlianying.mjs（unit 34/34、隔离服 9106 热更 e2e 35/35×2、旧表 9107 e2e 16/16），覆盖表结构/解析/台账/门槛、两版升级与拒绝、幂等与旧表 bodyless 兼容。
+- 门禁：coverage c2s=733/1007（72.8%）s2c=500/846（59.1%）handlers=774 sends=651 VERDICT=COVERAGE_GATE_GREEN；PROTO_COMPAT_FULL_OK blocked_signals=0；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
+- 顺带硬化（回归稳定性）：auctionAll() 在 NPC 种子被买空时按 auction.json 补货（旧规则仅在列表整体为空时补，长期存档会让 probe-auction 的 au-seed-3 恒失败）；tools/check-magicbox.mjs 的 1301 改名断言改为按 uuid 有界等待（原固定 sleep 320ms 在慢响应时读到上一条同号帧假红）；tools/check-hot-login-extend.mjs 断言 versionDataList 由 1 条改 2 条并新增 verNum=1 占位壳安全性检查。
+- 诚实边界：营地等级上限 375（经典）/300（TBC）、阶级上限 70/45 由配置表行数决定；S2C_49 的 verNum=1 条目除 xunLianYingInfo 外是占位壳（强化/藏品/篝火全 0），因为 CangManager 等面板按静态 verNum=0 过滤；旧表无 581/582 req 类型，实际按 ver=0 处理。
 ## 第 145 轮：帮派 Boss 伤害榜/战报/详情 276 / 281 + 活动小游戏与广告回执 663 / 664 / 669 / 670 / 496 / 497（goal_round 21/30）
 
 **范围**：新增 `server/src/guildbossharm.ts`（约 150 行：`gbMapIdOf` 空值兜底 `m1003` + `gbHarmFor` 确定性伤害合成 + `gbRows` 榜单 + `gbMyRank` + `gbRankBody`（275）+ `gbLogBody`（276）+ `gbAccBody`（281））与 `server/src/actplay.ts`（约 110 行：`guiNaStart` / `guiNaFinish` / `fishStart` / `fishFinish` / `adPlayStatus` / `adFinished`），`server/src/store.ts` 的 `PlayerRecord` 增 `actPlay?: { guiNa?, fish? }` 与 `ad?: { plays, lastId, at, status? }`，`server/src/index.ts` 新增 276 / 281 / 663 / 664 / 669 / 670 / 496 / 497 八个 handler，并把 275 从「静态两行占位」改为复用 `gbRankBody`，新增探针 `tools/check-guildbossharm.mjs`（unit 61 项 + e2e 35 项）。
