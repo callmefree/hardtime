@@ -22,6 +22,7 @@
  *  4. 1368 回显请求 d?.it（IntMsg.it），不是 ackCode；客户端直接读 t.it。
  */
 import { readFileSync } from 'node:fs';
+import { qsPayload } from './qshuanhua.ts';
 
 const SEP = '\u0060';
 type Row = Record<string, string>;
@@ -49,11 +50,13 @@ function readTable(name: string): Row[] {
   return rows;
 }
 
-/** 699 QQ 幻化锁态：取 SpecialHuanhuaData 第一个配置号，state=Locked(0) 不点假解锁。 */
+/**
+ * 699 全身幻化列表的**无玩家兜底**（第 143 轮起 699 handler 直接用 qshuanhua.ts 的 qsPayload(p)，
+ * 会按真实解锁表算 Locked/UnLocked/CanUnlock/Using 四态）。这里保留导出给第 110 轮单测与
+ * 「没有 player 上下文」的路径：整表 12 行一律 Locked(0)，绝不假解锁。
+ */
 export function qsHuanHuaPayload() {
-  const first = readTable('SpecialHuanhuaData')[0];
-  const id = first?.huanHuaId || '1000100';
-  return { huanHua: [{ id, state: 0 }] };
+  return qsPayload(undefined);
 }
 
 /** 941 幻境面板：三层低层存在配置；宝箱/离线时间为未来毫秒，items/profitPreview 非空。 */

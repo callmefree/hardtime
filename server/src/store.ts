@@ -81,6 +81,11 @@ export interface PlayerRecord {
     plans?: Record<string, { name: string; suit: Array<{ part: number; equipId: string }> }>;
     boxes?: Record<string, number>;
   };
+  /** 第 143 轮：全身幻化（WholeHuanHua）解锁表与当前穿戴 id */
+  qsHuanHua?: {
+    unlocked?: Record<string, number>;
+    using?: string;
+  };
   /** 第 141 轮：幻化币余额（客户端 net_huanCoin=10023，经 S2C_15 属性通道同步） */
   huanCoin?: number;
   /** 第 133 轮：跨服矿场 Hex 战场台账（1994/2000/2009/2010/2019/2020/2021/2025/2026），语义见 server/src/hexfield.ts */

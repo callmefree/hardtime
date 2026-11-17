@@ -185,7 +185,15 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 685 在热更表没有 resp 类型，客户端 onActiveMount 只判 code，按既有口径不计入 sends。
 // 682 原来两表都发 mountIds 的 IdsMsg 对象，但热更表 proto/hot/gamepb.proto:2368 的 mountIds 是
 // repeated IntStrMsg（编码 repeated 对象 = 循环 0 次 → 客户端拿到空数组），本轮改为按表分流。
-const BASELINE = { c2sHandled: 715, s2cSent: 493 };
+// 第 143 轮：全身幻化 WholeHuanHua 族 697 / 698 / 700 + 699 列表实化 →
+// C2S +3（715→718）：697 IdMsg{str: huanHuaId}（解锁）、698 IdMsg{str: 全身幻化 id}（使用）、
+// 700 IdMsg{str: id}（取消）。这三个号在旧表 proto/msgmap.json 里连请求类型都没有，
+// 所以 handler 一律先判 isHot()：旧表只回空 ack、不改状态。
+// S2C +2（493→495）：698（WholeHuanHuaResp，HuanhuaManager 的 EventProxy 回调里刷新全表）、
+// 700（同）在 client-hot 都有 S2C_ 字面量故计入；697 没有 netFun 消费者（面板发完即关），
+// 列表刷新靠服务端补推 699（ctx.push，原本不计入 sends；699 在旧表连 resp 类型都没有，
+// 服务端只在热更表推），按既有口径不计入 sends。
+const BASELINE = { c2sHandled: 718, s2cSent: 495 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

@@ -103,6 +103,8 @@ import {
   hhSavePlan,
   hhUnlock,
 } from './huanhua.ts';
+// 第 143 轮：全身幻化 WholeHuanHua 族（697 / 698 / 700 + 699 实化）
+import { qsPayload, qsRowById, qsUnlock, qsUse, qsCancel, qsUseCost } from './qshuanhua.ts';
 import { actIntPayload, actPayload } from './activities.ts';
 import {
   hgCJDrawPayload,
@@ -121,7 +123,7 @@ import {
 import { teamFbFundPayload, teamFbGiftPayload, teamFbSignPayload, teamFbTaskPayload } from './teamfbactivity.ts';
 import { alipayActivitiesPayload, alipayPcRewardPayload, dxActivitiesPayload, wxActivitiesPayload } from './platformactivities.ts';
 import { prizeIdPayload, zhuanPanPayload, zhuanPanResetPayload } from './springprize.ts';
-import { dreamPanelPayload, qsHuanHuaPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } from './mainmanager.ts';
+import { dreamPanelPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } from './mainmanager.ts';
 import { corraActivatePayload, corraCarryPayload, corraListPayload, daTingRolePayload } from './qqhall.ts';
 import { xunBaoPayload } from './aprilfools.ts';
 import { xunBaoPayload as elevenXunBaoPayload } from './elevenxunbao.ts';
@@ -3105,7 +3107,11 @@ const handlers: Record<number, Handler> = {
   828: (_d, ctx, uuid) => ctx.send(828, alipayPcRewardPayload(), 0, uuid),
   // ---- 第 110 轮：MainManager 登录态查询族 699/941/1364/1366/1368（只读，见 server/src/mainmanager.ts）----
   // EnterGameSuc 登录帧拉起；699/941 全渠道，1364/1366/1368 仅 QQ 渠道。五号全无请求体（1368 带 IntMsg.it 回显）。
-  699: (_d, ctx, uuid) => ctx.send(699, qsHuanHuaPayload(), 0, uuid),
+  // 699 全身幻化列表（第 143 轮实化）：bodyless -> WholeHuanHuaResp{huanHua:[{id,state}]}
+  // 客户端 HuanhuaManager 在 ITEM_CHANGE 命中 qs 锁道具时补发，面板靠它初始化 qsHuanhuaInfos。
+  // 旧表 msgmap 连 699 的 resp 类型都没有（proto/gamepb.proto 里没有 WholeHuanHuaResp），
+  // 带包体会撞 "no response type for msgId 699"，所以旧表只回空 ack。
+  699: (_d, ctx, uuid) => (isHot() ? ctx.send(699, qsPayload(ctx.player), 0, uuid) : ctx.ack(699, uuid)),
   941: (_d, ctx, uuid) => ctx.send(941, dreamPanelPayload(), 0, uuid),
   1364: (_d, ctx, uuid) => ctx.send(1364, qqAwardPayload(), 0, uuid),
   1366: (_d, ctx, uuid) => ctx.send(1366, qqWanKaPayload(), 0, uuid),
@@ -6640,6 +6646,60 @@ const handlers: Record<number, Handler> = {
     ctx.log(`HUANHUA 695 rename plan=${planId} name=${r.name ?? ''}`);
     ctx.send(695, { strValue: planId, strValue2: r.name ?? '' }, 0, uuid);
   },
+  // ---- 第 143 轮：全身幻化 WholeHuanHua 族 697 / 698 / 700（hot-only；旧表 msgmap 连请求类型都没有，只回空 ack）----
+  // 697 解锁：IdMsg{str: huanHuaId}。扣 1 件 SpecialHuanhuaData.itemId 材料 + unlockCost 点幻化币(10023)。
+  //   客户端 UnlockQSHuanDlg.onClick 上报后立刻关窗，且 client-hot/NetClient.ts **没有 netFun[697]**，
+  //   列表刷新只能靠服务端补推 S2C_699（netFun[699] => initQSHuanhuaInfos），否则解锁后条目还是 Locked。
+  697: (d, ctx, uuid) => {
+    if (!isHot()) return ctx.ack(697, uuid);
+    const p = ctx.player;
+    if (!p) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const want = String(d?.str ?? '').trim();
+    const r = qsUnlock(p, want);
+    if (!r.ok) {
+      ctx.log(`QSHUANHUA 697 fail id=${want} reason=${r.reason} need=${r.cost ?? 0} coin=${p.huanCoin ?? 0}`);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    }
+    if (r.changed) {
+      world.save();
+      if (r.consumed) pushItemStock(ctx, p, r.consumed.tempId);
+      pushAttrs(ctx, p.id, [{ key: 10023, value: String(p.huanCoin ?? 0) }], uuid);
+    }
+    ctx.push(699, qsPayload(p), 0, 0);
+    ctx.log(`QSHUANHUA 697 unlock id=${want} cost=${r.cost ?? 0} item=${r.consumed?.tempId ?? '-'} coin=${p.huanCoin ?? 0} changed=${r.changed ? 1 : 0}`);
+    ctx.send(697, qsPayload(p), 0, uuid);
+  },
+  // 698 使用全身幻化：IdMsg{str: id}。要求已解锁 + 职业/种族匹配，扣 max(0, lv-25)*huanHuaCostBase(99) 幻化币。
+  //   客户端 EventProxy.addEvent(S2C_698) => HuanhuaManager.initQSHuanhuaInfos(resp)，所以回包就是全量列表。
+  698: (d, ctx, uuid) => {
+    if (!isHot()) return ctx.ack(698, uuid);
+    const p = ctx.player;
+    if (!p) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const want = String(d?.str ?? '').trim();
+    const r = qsUse(p, want);
+    if (!r.ok) {
+      ctx.log(`QSHUANHUA 698 fail id=${want} reason=${r.reason} need=${r.cost ?? 0} coin=${p.huanCoin ?? 0} lv=${p.lv}`);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    }
+    if (r.changed) {
+      world.save();
+      pushAttrs(ctx, p.id, [{ key: 10023, value: String(p.huanCoin ?? 0) }], uuid);
+    }
+    const row = qsRowById(want);
+    ctx.log(`QSHUANHUA 698 use id=${want} model=${row?.modelId ?? '-'} cost=${r.cost ?? 0} coin=${p.huanCoin ?? 0} changed=${r.changed ? 1 : 0}`);
+    ctx.send(698, qsPayload(p), 0, uuid);
+  },
+  // 700 取消使用：IdMsg{str: id}。客户端 showPop(qsHuanhua_cancel_tip) 确认后上报，回包同样全量列表。
+  700: (d, ctx, uuid) => {
+    if (!isHot()) return ctx.ack(700, uuid);
+    const p = ctx.player;
+    if (!p) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const want = String(d?.str ?? '').trim();
+    const r = qsCancel(p, want);
+    if (r.changed) world.save();
+    ctx.log(`QSHUANHUA 700 cancel id=${want} changed=${r.changed ? 1 : 0}`);
+    ctx.send(700, qsPayload(p), 0, uuid);
+  },
   // 188 快捷技能 QuickMoveResp{skillQuick:[{index,skillId}]}
   188: (_d, ctx, uuid) => ctx.send(188, { skillQuick: [{ index: 0, skillId: '10004' }] }, 0, uuid),
   // 326 亲交/秘境信息 QinJiaoInfo{list:QinJiao{mapId,isFree,isSatisfy,count}} —— 每个副本一条
@@ -9477,6 +9537,10 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
     ctx.send(1001, ybInfoPayload(p), 0, 0);
     ctx.send(1003, ybListPayload(p), 0, 0);
     ctx.send(1007, ybRewardPayload(p), 0, 0);
+    // 全身幻化（第 143 轮）：客户端只在 ITEM_CHANGE 时发 C2S_699，打开面板本身不发请求，
+    // 所以登录必须补推一帧列表，否则 QuanShenHuanhua 的 qsHuanhuaInfos 是空 Map、面板全空。
+    // 旧表没有 WholeHuanHuaResp 类型（热更专属），只有热更表才推。
+    if (isHot()) ctx.send(699, qsPayload(p), 0, 0);
     // 真实服在角色登录后立刻下发扩展数据；客户端收到 S2C_3 后马上发 8 次 C2S_8，
     // 若 S2C_4 排在背包之后，背包初始化路径会因外观/技能数据缺失而崩溃。
     // 运行时属性只能靠 S2C_11 写进客户端的 playerData.netData：

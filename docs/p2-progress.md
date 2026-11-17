@@ -887,6 +887,18 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 143 轮：全身幻化 WholeHuanHua 族 697 / 698 / 700 + 699 列表实化（goal_round 19/30）
+
+**范围**：新增 `server/src/qshuanhua.ts`（约 300 行：`SpecialHuanhuaData` 全身幻化表解析 + 四态状态机 `qsState` + 面板构造器 `qsPayload` + 三个业务动作 `qsUnlock` / `qsUse` / `qsCancel`，使用费 `qsUseCost(lv) = max(0, lv-25) × HuanhuaCostData[99].huanHuaCostBase`），`server/src/store.ts` 的 `PlayerRecord` 增 `qsHuanHua?: { unlocked, using }`，`server/src/playerview.ts` 的 `playerMsgOf` 透传 `qsHuanHuaId`（`PlayerMsg` 37 号字段），`server/src/index.ts` 新增 697 / 698 / 700 三个 handler、把 699 从占位载荷换成真实列表并在登录时补推，新增探针 `tools/check-qshuanhua.mjs`（unit 36 项 + e2e 22 项）。
+
+**客户端契约（逐条实测 client-hot）**：`UnlockQSHuanDlg` 的 `btnUnlock` 发 `C2S_697{str: huanHuaId}`，发完立刻关窗且 `NetClient` 没有 `netFun[697]` —— 列表刷新只能靠服务端补推 `S2C_699`（`HuanhuaManager._init` 里 `EventProxy.addEvent(S2C_698 / S2C_700)` 只在 `code===0` 时调 `initQSHuanhuaInfos(resp)`，`netFun[S2C_699]` 走同一条路）；`QuanShenHuanhua` 的 `btnHuanhua` 发 `C2S_698{str: id}`（前置校验：`vocation` 含玩家职业或为 0，`isRaceSkin==1` 时 `race` 必须相等）、`btnCancel` 二次确认后发 `C2S_700{str: id}`；客户端只在 `ITEM_CHANGE` 命中全身幻化锁道具时才发 `C2S_699`，**打开面板本身不发请求**，所以登录不补推 699 面板就是全空的。状态枚举 `HuanHuaStatus`：Locked=0 / UnLocked=1 / CanUnlock=2 / NoUse=3 / Using=4，`WholeBodyIdx=99`；`btnHuanhua` 只在 1 显示、`btnCancel` 只在 4 显示、`btnUnlock` 只在 0/2 显示、遮罩只在 0、红点只在 2。幻化币 `COST_MONEY_TYPE.HUAN = 10023`（`net_huanCoin`）。
+
+**配置**：`server/data/config/SpecialHuanhuaData.txt` 13 列 12 行，`place` 全 99（`WholeBodyIdx`），列序 `huanHuaId / modelId / vocation(,) / place(,) / tempIds / itemId / unlockCost / getWayDesc / showEquipId / suitName / canShow2 / isRaceSkin / race`；样本 `1000100 / MT01000001 / vocation=[1] / itemId=I0140140 / unlockCost=15 / 裂地蛮牛`、`1000111 / MN01000012 / vocation=[1,5,7] / itemId=I0140155 / isRaceSkin=1 / race=7`；`HuanhuaCostData.txt` 的 99 号 `huanHuaCostBase=200` —— 51 级玩家使用一次 = 5200 幻化币。
+
+**门禁**：`node --check` / `--experimental-strip-types --check` 全绿；unit 36/36；隔离服 9106 e2e 22/22 连跑三次（首次解锁扣费 / 重复解锁幂等不扣费 / 重复使用幂等三种分支），日志 `!!|verify|TypeError|Unhandled` 计数 0；旧表 9107 冒烟 11/11（697 / 698 / 700 在旧表 `proto/msgmap.json` 里连请求类型都没有，三个 handler 一律先判 `isHot()`，旧表只回 code=0 的空 ack、不改存档；699 在旧表连 `WholeHuanHuaResp` 类型都没有，服务端只在热更表推列表，旧表只回空 ack，`9107.log` 里 `encode S2C_699 failed` 计数 0）；覆盖度 BASELINE 715/493 → 718/495，`COVERAGE c2s=718/1007 gap=289 s2c=495/846 gap=351 handlers=759 sends=645`（C2S 71.3% / S2C 58.5%），`PROTO_COMPAT_FULL_OK blocked_signals=0`；默认表 regress（40/0）→ 9100 热更表 + 19100 旧表 acceptance 77/77 ACCEPTANCE_ALL_GREEN。
+
+**诚实边界**：① `unlockCost` 扣的是幻化币 10023，`tempIds` / `itemId` 材料按「背包里有就扣 1 件、没有就只扣币」处理（配置里 12 行都带 itemId，实际等价于必扣 1 件）；② 使用费只按等级线性计算，配置里的折扣（`net_chenyizhekou` 那套）未建模；③ 全身幻化只改 `qsHuanHua.using` 与 `PlayerMsg.qsHuanHuaId`，外观模型 `modelId` / `showEquipId` 不进战斗与 AOI 广播（与第 141 轮幻化同口径）；④ 取消不退款（客户端确认文案也只说取消，不承诺返还）。
+
 ## 第 142 轮：坐骑骑乘族 685 / 686 / 687 / 688 + 682 载荷修正（goal_round 18/30）
 
 **范围**：新增 `server/src/mountride.ts`（182 行：`MountSystemData` 坐骑台账 `mountLvs` / `mountTerms` / `ridingMount` 的状态机 + 面板构造器 `mountInfoPayload` + 四个业务动作 `mountActivate` / `mountSetRiding` / `mountUpgrade` / `mountUpgradeCost`），`server/src/mounts.ts` 的 `MountDef` 补 `isRide` / `term` / `repGet` 三列，`server/src/store.ts` 的 `PlayerRecord` 增 `mountLvs` / `mountTerms` / `ridingMount`，`server/src/index.ts` 新增 685 / 686 / 687 / 688 四个 handler 与 `pushMountInfo` helper、并按表分流重写 682 载荷，新增探针 `tools/check-mountride.mjs`（unit 36 项 + e2e 20 项，双连接验同图广播）。

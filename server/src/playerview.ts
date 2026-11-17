@@ -49,6 +49,8 @@ export function playerMsgOf(p: PlayerRecord) {
     pifuId: p.waiGuan?.using?.['2'] ?? '',
     touxiangKuangId: p.waiGuan?.using?.['3'] ?? '',
     chatQiPaoId: p.waiGuan?.using?.['4'] ?? '',
+    // 第 143 轮：全身幻化外观（PlayerMsg.qsHuanHuaId = 37），别人看我要能对上幻化模型
+    qsHuanHuaId: p.qsHuanHua?.using ?? '',
   };
 }
 
