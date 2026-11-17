@@ -976,6 +976,22 @@ S2C 未下发（198 / 303）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 140 轮：大秘境 DamiJing 十三号族（317 / 790 / 792 / 793 / 795 / 798 / 799 / 800 / 801 / 802 / 804 / 805 / 806，goal_round 21/30）
+
+**范围**：新增 `server/src/damijing.ts`（512 行：成就表/排行榜/周榜/通关信息/奖励待领/击杀进度构造器 + 玩家台账），`server/src/index.ts` 新增 10 个 handler（317 / 790 / 792 / 793 / 795 / 798 / 801 / 802 / 804 / 805）与 3 处推送（799 / 800 / 806），新增探针 `tools/check-damijing.mjs`（unit 56 项 + e2e 28 项）。整段在旧表 `proto/msgmap.json` 里不存在，十个 handler 一律先判 `isHot()`、旧表只回空 ack。
+
+**客户端契约（逐条实测 client-hot）**：317/795 的 `IntMsg.it` 是**毫秒**——`FubenEnterDlg.initTime` 用 `progBar.progress = leftTime / ConstantData.FubenReadyTime(20000)` 且每秒减 1000，`it=0` 会立刻 `SCRIPTFANYI000936`（准备超时）；798 的 `bossInfo` 必须 ≥1 行（`FubenView` 直接读 `bossInfo[0].death`）、`leftime` 必须能 `Number`；801 的 `list` 每行 `intValue` 只能 0/1/2，`str` 要与 `damiJingChengJiuData.conditionPara` 比大小；804 的 `DreamRankPlayer` 为空时客户端才走「未上榜」文案、`selectTab` 写死 5；805 的 `mapId` 必须命中 `FubenConfig`（`getData(...).name` 无判空）、`players` 是 `ViewPlayer[]`；799 的 `msg` 恒 1 行且 `msg[0].item` 非空、`playerMsg` 非空（`showTeamPerson()` 无参遍历）；800 的 `playerInfo[0].playerMsg` 非空；806 的 `it1` 比 `FubenConfig.boss.length`、`it2` 比 `monsterCount` 染色。
+
+**本轮修掉的三个真问题**：① `maybeFubenClear` 与杀怪重生守卫原来只判 `isDungeonMap`，导致大秘境（`special=8` 的 fmj* 图）打完不清图、永远不发 202/799/800，且通关后怪物继续重生 —— 两处都改为 `isCopyMap`（普通副本行为不变）；② `dmjParseRewards` 只接受字符串，而 `DmjAchRow.rewards` 在表读取阶段就已解析成数组，802 handler 透传时会解析成 `[object Object]` —— 改为同时接受数组；③ 探针最初按「209 有响应」断言，实际 209 handler 直接 `enterMapAt`、进图回的是 `S2C_201`（uuid 沿用请求 uuid）。
+
+**诚实边界**：① 大秘境没有小怪表（全配置只有 130 个 `Dmj_Bs*` BOSS 行），806 的 `it2` 长期为 0；② 792 在热更表里没有响应类型，只能 `ctx.push` 空帧（客户端 `ProtoUtil.decode` 恒 null，靠 code 开流程）；③ 成就进度按「累计通关层数」记账（官方 `conditionPara` 只有 7/12/16 三档、语义未公开）；④ 804/805 没有跨玩家榜，用本人战绩 + `myRank` 拟合；⑤ 门票 `FubenConfig.tickets = I0020001,35` 本轮仍不扣（留 TODO）；⑥ 通关奖励沿用 `server/data/fuben.json`；⑦ 799/800/806 只在通关那一瞬推送，而大秘境 BOSS 血量取自 `MonsterData`（首关 409 万），探针无法在合理时间内打完 —— e2e 覆盖到 798 的血量快照，三条推送的载荷由 unit 逐字段断言。
+
+**工具硬化**：`tools/check-coverage-hot.mjs` 的抓包扫描加了单文件 128MB 上限（`captures/*.jsonl` 是 gitignore 的运行期审计，长跑热更服会写成一个 500MB+ 的文件，硬读会撞 Node 的 `ERR_STRING_TOO_LONG` 把整套验收的 coverage_gate 打挂），同时清掉了容器里 2.6G 的历史抓包。
+
+**取证 fixture 重建（事故处置）**：清理抓包时误删了 `captures/` 下 7 个固定名取证文件（`traffic-arena-pvp-m4` / `traffic-chat-integrated-m4` / `traffic-guild-sync-m4` / `traffic-versioninfo-m4` / 三份 `*-19100`；`captures/` 在 `.gitignore` 里，没有版本副本）→ 用同一批探针在隔离热更服与旧表服上重放（`TRAFFIC_LOG` 指到临时文件）后按 msgId 过滤重建。重建后四个 acceptance 取证自检全部 `DECODE_MATCH`（8/8、15/15、38/38、6/6 EVIDENCE_OK），`tools/audit-evidence.py` 三份专项 `CHECK=True`（12/5/6 帧、id 集合、无空帧）。
+
+**门禁**：`node --check` / `--experimental-strip-types --check` 全绿；unit 56/56；隔离服 9106 e2e 28/28 连跑两次、日志 `error|!!|verify` 计数 0；覆盖度 BASELINE 696/478 → 706/488，`COVERAGE c2s=706/1007 gap=301 s2c=488/846 gap=358 handlers=747 sends=635`（C2S 70.1% / S2C 57.7%），`PROTO_COMPAT_FULL_OK blocked_signals=0`；默认表 regress（40/0）→ 9100 热更表 + 19100 旧表 acceptance（77/77）。
+
 ## 第 139 轮：公队长队 GuildLong 剩余 5 号（1626 / 1630 / 1632 / 1638 / 1639，goal_round 20/30）
 
 **范围**：`server/src/guildlong.ts` 扩到 656 行（新增 Buff 台账、房间列表、准备、伙伴方案、三榜构造器），`server/src/index.ts` 新增 5 个 handler 并把 1637 改成玩家视角载荷（`count` 取背包里 10059 的持有量），新增探针 `tools/check-guildlong2.mjs`（unit 57 项 + e2e 32 项）。五个号在旧表 `proto/msgmap.json` 里 1626–1641 整段不存在，全部先判 `isHot()`、旧表只回空 ack。

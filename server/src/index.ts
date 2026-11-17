@@ -90,6 +90,10 @@ import {
   scClaim, scGrant, scLoginRows, scMenuVersion, scRewards, scStarLvOf, scStatsPayload,
   scTalentPayload, scTaskPayload, scUpgradeStar,
 } from './sandclock.ts';
+import {
+  dmjAchClaim, dmjAchPayload, dmjAddClear, dmjBossInfoPayload, dmjBossRows, dmjKillPayload,
+  dmjLootPayload, dmjParseRewards, dmjPassPayload, dmjRankPayload, dmjReadyMs, dmjWeekPayload,
+} from './damijing.ts';
 import { actIntPayload, actPayload } from './activities.ts';
 import {
   hgCJDrawPayload,
@@ -409,6 +413,10 @@ interface Ctx {
   fubenCleared?: boolean;
   /** 本次进副本的时间戳（用于结算展示耗时） */
   fubenEnterAt?: number;
+  /** 第 140 轮：大秘境本次进图后的击杀计数（806 用；BOSS 由 FubenConfig.boss 判定） */
+  dmjKills?: { boss: number; mob: number };
+  /** 第 140 轮：大秘境当前层数（进图时取自房间 ceng，单人无房间记 1） */
+  dmjCeng?: number;
   /** 当前所在组队房间 id（多连接广播按它筛选同房间成员） */
   roomId?: string;
   /** 最近一条收到的 msgId（少数共享结构的响应要据此决定回哪个 id） */
@@ -2411,6 +2419,103 @@ const handlers: Record<number, Handler> = {
     const body = seasonBody();
     ctx.send(803, body, 0, uuid);
     ctx.log("DAMIJING SEASON ver=" + Number(d?.it ?? 0) + " -> " + body.intValue);
+  },
+  // ── 第 140 轮：大秘境 DamiJing 十三号族 ─────────────────────────────────
+  // 317/795 开局准备倒计时（无请求体 → IntMsg{it: 毫秒}）：FubenEnterDlg.initTime 用
+  // progBar.progress = leftTime / ConstLeftTime（ConstantData FubenReadyTime = 20000）并每秒减 1000；
+  // it 为 0 会立刻 onClickCloseBtn + SCRIPTFANYI000936（准备超时）→ 必须给正毫秒。
+  317: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 317, 0, uuid);
+    ctx.send(317, { it: dmjReadyMs() }, 0, uuid);
+    ctx.log("DAMIJING READY 317 ms=" + dmjReadyMs());
+  },
+  795: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 795, 0, uuid);
+    ctx.send(795, { it: dmjReadyMs() }, 0, uuid);
+    ctx.log("DAMIJING READY 795 ms=" + dmjReadyMs());
+  },
+  // 790 打开大秘境房间（IdMsg{str: roomId} → Room）：客户端 0==code 才开 FubenRoomDlg，
+  // 回包必须是完整 Room（playersNum 与 playerInfo 长度一致）
+  790: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 790, 0, uuid);
+    const room = getRoom(String(d?.str ?? ctx.roomId ?? ""));
+    if (!room) return ackCode(ctx, 790, -1, uuid);
+    ctx.send(790, roomPayload(room, String(ctx.player?.id ?? "")), 0, uuid);
+    ctx.log("DAMIJING ROOM 790 " + room.roomId + " map=" + room.mapId + " n=" + room.members.length);
+  },
+  // 792 BOSS 信息（IdMsg{str: mapId}）：hot 表没有响应类型 → 空帧推送（ProtoUtil.decode 恒 null）
+  792: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 792, 0, uuid);
+    ctx.push(792, null, 0, uuid);
+    ctx.log("DAMIJING BOSS 792 ack");
+  },
+  // 793 准备/取消准备（JoinRoom{mapId,roomId,type}）：无响应类型 → 空帧 + 全房广播
+  793: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 793, 0, uuid);
+    const pl = ctx.player;
+    if (!pl) return ackCode(ctx, 793, -1, uuid);
+    const room = getRoom(String(d?.roomId ?? ctx.roomId ?? ""));
+    if (!room) return ackCode(ctx, 793, -1, uuid);
+    const i = room.ready.indexOf(pl.id);
+    if (i >= 0) room.ready.splice(i, 1); else room.ready.push(pl.id);
+    ctx.push(793, null, 0, uuid);
+    broadcastRoom(room, ctx);
+    ctx.log("DAMIJING READY 793 " + room.roomId + " " + pl.name + " -> " + room.ready.includes(pl.id));
+  },
+  // 798 BOSS 实时血量（IdMsg{str: mapId} → DmjCopyMapMonster）：bossInfo 必须 >= 1 行
+  // （FubenView 直接读 bossInfo[0].death），leftime 必须是能 Number 的字符串
+  798: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 798, 0, uuid);
+    const pl = ctx.player;
+    if (!pl) return ackCode(ctx, 798, -1, uuid);
+    const mapId = String(d?.str ?? pl.mapId ?? "");
+    const body = dmjBossInfoPayload(mapId, [...ctx.monsters.values()], { allocationType: 4, teamMode: 0 });
+    ctx.send(798, body, 0, uuid);
+    ctx.log("DAMIJING BOSS 798 " + mapId + " n=" + body.bossInfo.length + " box=" + body.boxCount);
+  },
+  // 801 成就面板（无请求体 → IntStrList{str: 进度, list: [{strValue: 成就id, intValue: 0/1/2}]}）
+  801: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 801, 0, uuid);
+    const pl = ctx.player;
+    if (!pl) return ackCode(ctx, 801, -1, uuid);
+    const body = dmjAchPayload(pl, String(pl.mapId ?? ""));
+    ctx.send(801, body, 0, uuid);
+    ctx.log("DAMIJING ACH 801 points=" + body.str + " n=" + body.list.length);
+  },
+  // 802 领成就奖励（IdMsg{str: 成就id}）：无响应类型 → 空帧；领完客户端会重发 801
+  802: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 802, 0, uuid);
+    const pl = ctx.player;
+    if (!pl) return ackCode(ctx, 802, -1, uuid);
+    const res = dmjAchClaim(pl, String(d?.str ?? ""), String(pl.mapId ?? ""));
+    if (res.ok && res.row) {
+      for (const rw of dmjParseRewards(res.row.rewards)) {
+        if (rw.tempId === "10004") pl.gold += rw.count;
+        else if (rw.tempId === "10002") pl.money += rw.count;
+        else { addItemToBag(ctx, rw.tempId, rw.count); pushItemStock(ctx, pl, rw.tempId); }
+      }
+      world.save();
+    }
+    ctx.push(802, null, res.ok ? 0 : -1, uuid);
+    ctx.log("DAMIJING ACH CLAIM " + String(d?.str ?? "-") + " -> " + res.reason);
+  },
+  // 804 排行榜（无请求体 → DreamRankResp）：DreamRankPlayer 为空时客户端显示未上榜
+  804: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 804, 0, uuid);
+    const pl = ctx.player;
+    if (!pl) return ackCode(ctx, 804, -1, uuid);
+    const body = dmjRankPayload(pl, String(pl.mapId ?? ""));
+    ctx.send(804, body, 0, uuid);
+    ctx.log("DAMIJING RANK 804 rows=" + body.DreamRankPlayer.length + " my=" + body.myRank);
+  },
+  // 805 周榜（IntMsg{it: 赛季 verNum} → DmjWeekRank）：mapId 必须命中 FubenConfig
+  805: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 805, 0, uuid);
+    const pl = ctx.player;
+    if (!pl) return ackCode(ctx, 805, -1, uuid);
+    const body = dmjWeekPayload(pl, Number(d?.it ?? 0));
+    ctx.send(805, body, 0, uuid);
+    ctx.log("DAMIJING WEEK 805 " + body.mapId + " ceng=" + body.curWeekCeng);
   },
   // 1063 团本在场刷新（无请求体 → Int2Msg）：客户端收到 330 后必发，回当前人数
   1063: (_d, ctx, uuid) => {
@@ -8844,6 +8949,15 @@ function onMonsterDead(ctx: Ctx, id: string) {
   const m = ctx.monsters.get(id);
   const p = ctx.player;
   if (!m || !p) return;
+  // 第 140 轮：大秘境击杀进度（806，Int2Msg{it1: 已杀 BOSS, it2: 已杀小怪}）。
+  // BOSS 用 FubenConfig.boss 列判定（客户端拿它比 bossInfo.length 染色），其余一律算小怪。
+  const dmjMap = String(p.mapId ?? '');
+  if (isBigMiJingMap(dmjMap)) {
+    if (!ctx.dmjKills) ctx.dmjKills = { boss: 0, mob: 0 };
+    if (fubenRowOf(dmjMap).boss.includes(m.tId)) ctx.dmjKills.boss += 1;
+    else ctx.dmjKills.mob += 1;
+    ctx.push(806, dmjKillPayload(ctx.dmjKills.boss, ctx.dmjKills.mob), 0, 0);
+  }
   // 任务进度：同 tid 的击杀任务累加
   for (const t of p.tasks ?? []) {
     const def = getTask(t.id);
@@ -8897,7 +9011,7 @@ function onMonsterDead(ctx: Ctx, id: string) {
   setTimeout(() => {
     if (!ctx.monsters.has(id)) return;
     // 副本已结算就不再重生，避免通关后场上又冒出怪
-    if (ctx.fubenCleared && isDungeonMap(String(ctx.player?.mapId ?? ''))) return;
+    if (ctx.fubenCleared && isCopyMap(String(ctx.player?.mapId ?? ''))) return;
     const nid = `${m.tId}-r${(Date.now() % 1000000).toString(36)}`;
     ctx.monsters.delete(id);
     m.id = nid;
@@ -8989,6 +9103,11 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
     if (!isCopyMap(prevMap)) p.returnMapId = prevMap || 'm1001';
     ctx.fubenCleared = false;
     ctx.fubenEnterAt = Date.now();
+    // 第 140 轮：大秘境进图复位本轮击杀计数与层数（806 击杀进度 / 800 结算层数用）
+    if (isBigMiJingMap(mapId)) {
+      ctx.dmjKills = { boss: 0, mob: 0 };
+      ctx.dmjCeng = Number(getRoom(String(ctx.roomId ?? ''))?.ceng ?? 0) || 1;
+    }
   }
   const px = Number.isFinite(x) && x > 0 ? x : def.x;
   const py = Number.isFinite(y) && y > 0 ? y : def.y;
@@ -9625,10 +9744,16 @@ function maybeFubenClear(ctx: Ctx): void {
   const p = ctx.player;
   if (!p || ctx.fubenCleared) return;
   const mapId = String(p.mapId ?? '');
-  if (!isDungeonMap(mapId)) return;
+  // 第 140 轮：大秘境（isBigMiJingMap）也走同一套通关结算 —— 原来只判 isDungeonMap，
+  // 导致 fmj* 打完不清图、也永远不发 202/799/800。
+  if (!isCopyMap(mapId)) return;
   for (const m of ctx.monsters.values()) if (!m.dead) return;
 
   ctx.fubenCleared = true;
+  const bigMj = isBigMiJingMap(mapId);
+  const clearSecs = ctx.fubenEnterAt ? Math.round((Date.now() - ctx.fubenEnterAt) / 1000) : 0;
+  // 大秘境：层数取自进图时记的 dmjCeng（房间 ceng 或单人 1），击杀数落成成就进度
+  if (bigMj) dmjAddClear(p, mapId, Number(ctx.dmjCeng ?? 1) || 1, clearSecs, 0);
   const cfg = fubenRewards(mapId);
   const items: Record<string, unknown>[] = [];
 
@@ -9650,4 +9775,13 @@ function maybeFubenClear(ctx: Ctx): void {
   const cost = ctx.fubenEnterAt ? Math.round((Date.now() - ctx.fubenEnterAt) / 1000) : 0;
   ctx.log(`FUBEN CLEAR ${mapId} exp=${cfg.exp} money=${cfg.money} items=${cfg.rewards.map((x) => `${x.tId}x${x.count}`).join(',')} time=${cost}s`);
   ctx.send(202, { items, type: 1, curIndex: 0, monsterId: '', msg: [], playerMsg: [] }, 0, 0);
+  // 第 140 轮：大秘境结算三连 —— 800 通关信息（MjPassInfo）/ 799 奖励待领（HeroDWLootList）/
+  // 806 击杀进度末帧。客户端 FubenMJPassInfoDlg、FubenReward1Dlg 分别监听 800/799。
+  if (bigMj) {
+    const kills = ctx.dmjKills ?? { boss: 0, mob: 0 };
+    ctx.push(800, dmjPassPayload(p, { mapId, ceng: Number(ctx.dmjCeng ?? 1) || 1, timeMs: clearSecs * 1000, deaths: 0, isChallenge: 0 }), 0, 0);
+    ctx.push(799, dmjLootPayload(p, cfg.rewards), 0, 0);
+    ctx.push(806, dmjKillPayload(kills.boss, kills.mob), 0, 0);
+    ctx.log('DAMIJING CLEAR ' + mapId + ' ceng=' + (Number(ctx.dmjCeng ?? 1) || 1) + ' kills=' + kills.boss + '/' + kills.mob + ' time=' + clearSecs + 's');
+  }
 }

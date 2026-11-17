@@ -9,6 +9,7 @@
 // 只读：不启动服务、不写仓库。
 import { execFileSync } from 'child_process';
 import fs from 'fs';
+import { StringDecoder } from 'string_decoder';
 import os from 'os';
 import path from 'path';
 
@@ -157,7 +158,17 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // S2C +2（476→478）：只有 S2C_1632（GuildLongRommListDlg.onShowRoomList）与 S2C_1639
 // （GuildLongRankDlg.onShowRankInfo）在 client-hot 有字面量。1638 成功后补推的是 S2C_1637（早已计入），
 // 1626/1630 在热更表里没有 resp 类型（客户端 sendMsgCallBack 只判 code），只能走 ackCode → 不进 ratchet。
-const BASELINE = { c2sHandled: 696, s2cSent: 478 };
+// 第 140 轮：大秘境 DamiJing 十三号族（317/795 准备倒计时、790 房间、792/793 空帧、798 BOSS 血量、
+// 801 成就面板 / 802 领奖、804 排行榜、805 周榜，外加 799/800/806 三个纯推送）→
+// C2S +10（696→706）：317/792/795/801/804 在热更表是无包体请求，790 IdMsg、793 JoinRoom、
+// 798 IdMsg、802 IdMsg、805 IntMsg 都有 req 类型；整段在旧表 proto/msgmap.json 里都不存在，
+// 十个 handler 一律先判 isHot()、旧表只回空 ack。
+// S2C +10（478→488）：317/795（FubenEnterDlg）、798（FubenView bossInfo）、799（FubenReward1Dlg）、
+// 800（FubenMJPassInfoDlg）、801（MiJingChengJiuView）、804（FubenRankDlg）、805（FubenWeekRankDlg）、
+// 806（FubenView.onUpdateMiJingKillCOunt）在 client-hot 都有字面量；792 在热更表没有 resp 类型，
+// 服务端只能 ctx.push 空帧，但客户端有 S2C_792 字面量，按口径计入 sends。793 的成功分支同理只回空帧，
+// 因为客户端 sendMsgCallBack 只判 code、没有 netFun 消费者，故不进 ratchet。
+const BASELINE = { c2sHandled: 706, s2cSent: 488 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
@@ -210,16 +221,40 @@ const handledIds = new Set();
 const capDir = path.join(ROOT, 'captures');
 const seen = new Set();
 let files = 0;
+// captures/ 是运行期审计产物（gitignore），长时间热更服会把它写成几百 MB。
+// 以前整文件 readFileSync 会撞 Node 的 0x1fffffe8 字符串上限把整个门禁打挂；现在按 4MB 分块、
+// 用 StringDecoder 处理跨块的多字节字符，全量扫完且内存有界（不跳过任何文件，审计不降级）。
+function scanCapture(file) {
+  const fd = fs.openSync(file, 'r');
+  const CH = 4 * 1024 * 1024;
+  const buf = Buffer.allocUnsafe(CH);
+  const dec = new StringDecoder('utf8');
+  let rest = '';
+  const eat = (ln) => {
+    if (ln.indexOf('"c2s"') < 0) return;
+    let o;
+    try { o = JSON.parse(ln); } catch { return; }
+    if (o.kind === 'c2s') seen.add(Number(o.msgId));
+  };
+  try {
+    for (;;) {
+      const n = fs.readSync(fd, buf, 0, CH, null);
+      if (n <= 0) break;
+      const parts = (rest + dec.write(buf.subarray(0, n))).split(String.fromCharCode(10));
+      rest = parts.pop() ?? '';
+      for (const ln of parts) eat(ln);
+    }
+    const tail = rest + dec.end();
+    if (tail) eat(tail);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
 if (fs.existsSync(capDir)) {
   for (const f of fs.readdirSync(capDir)) {
     if (!f.endsWith('.jsonl')) continue;
     files++;
-    for (const ln of fs.readFileSync(path.join(capDir, f), 'utf8').split(String.fromCharCode(10))) {
-      if (ln.indexOf('"c2s"') < 0) continue;
-      let o;
-      try { o = JSON.parse(ln); } catch { continue; }
-      if (o.kind === 'c2s') seen.add(Number(o.msgId));
-    }
+    scanCapture(path.join(capDir, f));
   }
 }
 const capUnhandled = [...seen].filter((id) => !handledIds.has(id)).sort((a, b) => a - b);

@@ -102,6 +102,17 @@ export interface PlayerRecord {
     tasks?: Record<string, { status?: number; it1?: number; it2?: number }>;
   };
   /**
+   * 第 140 轮：大秘境 DamiJing 台账（C2S_317/790/792/793/795/798/801/802/804/805 + S2C_799/800/806），
+   * points=累计通关层数（成就进度口径）、ach 键=成就 id、clears 键=mapId、week 键=verNum；
+   * 语义见 server/src/damijing.ts（DmjSave）。
+   */
+  dmj?: {
+    points?: number;
+    ach?: Record<string, number>;
+    clears?: Record<string, { best?: number; ceng?: number; time?: number; deaths?: number; times?: number }>;
+    week?: Record<string, { ceng?: number; time?: number }>;
+  };
+  /**
    * 第 132 轮：私聊台账（C2S_359 列表 / C2S_360 历史 / C2S_363 删除 / S2C_361 推送），
    * key = 对方玩家 id；语义与拼接规则见 server/src/liaotian.ts。
    */
