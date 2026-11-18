@@ -894,6 +894,17 @@
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 171 轮：伙伴方案上场 199（技能）/ 1300（魔核）（goal_round 40/200）
+
+- 族谱：好友 / 副本侧伙伴方案面板——client-hot/SkillPartnerOptionsView.ts（技能方案）、client-hot/MagicPartnerOptionsView.ts（魔核方案）；队友侧消费者 client-hot/FubenHuobanView.ts 的 onHuobanSkillUse、client-hot/WorldBossSubView.ts 的 onSkillSetUsed。
+- 客户端契约（逐条读 client-hot 确认）：发包为 `{intValue: 方案序号, intValue2: 场景, strValue: 伙伴 id}`；`onSkillSetUsed(code, body)` 只在 `code==0 && body.intValue2==this._scene && body.strValue==this._roleId` 时把 `_usedIdx` 改成 `body.intValue` 并刷新面板。**`strValue` 是伙伴 id（rb-tf-1/2/3），不是玩家 id**；`intValue2` 是场景（Const.ts：FuBen=1、ShiLian=4、AnYingBattle=8），队友侧按场景过滤后再用 strValue 反查 `HuoBanSetInfoMap` 写 `skillIdx`。
+- 新增 server/src/partnerslot.ts：`psPartnerIds()`（复用 rooms.ts 的 partnerCatalog）、`psIsPartnerId()`、`psValidIdx()`（整数 0..PS_MAX_IDX=9）、`psPayload(idx,scene,partnerId)`、`psGet()/psSet()/psListOf()`；台账键为 `p.partnerSlot['<kind>:<scene>:<伙伴id>']`，kind 分 skill / moneng，场景与伙伴互不干扰。kind==='skill' 时同时 `setProgramIndex()` 写穿 fubenroom 的 programIndex，让既有的 S2C_200（SkillYuSheList）立刻读到新方案，避免面板与上场状态不一致。
+- 新增 handler 199 / 1300（server/src/index.ts，插在 328 注释块之前，日志前缀 PARTNER SLOT）：成功 `world.save()` + 按请求 uuid 回显，再对 `scenePeersOf(ctx)` 里同场景的其他连接 `c.send(199/1300, body, 0, 0)` 扇出（队友面板靠这条推送更新 skillIdx）；未知伙伴 id / 越界序号 / 无 player 回 code=-1。两个号在旧表 proto/msgmap.json 的 req、resp 都不存在（HOT-only），旧表分支只回空 ack。
+- 新增 tools/check-partnerslot.mjs：unit 23 项（目录、序号校验、载荷字段、台账读写与 kind/scene 隔离、失败路径、写穿 programIndexOf、psListOf 过滤）+ HOT e2e 16 项 + OLD 冒烟 5 项；HOT 侧断言包含「回显字段三件套」「同场景队友收到 uuid=0 的扇出帧」「200 查询里该伙伴 skillIdx 已变成 2（写穿）」「重复提交同一方案仍 code=0 且状态不变」。
+- 门禁：syntax 全绿（node --check / --experimental-strip-types --check）；unit 23/23；隔离服 9106 HOT e2e 16/16 连跑两次，服务端日志 error/verify/encode/throw 过滤后 0 行；9107 OLD 5/5（199/1300 空 ack、无 S2C_20）；coverage BASELINE 835/578 → 837/578，实测 c2s=837/1007（83.1%）、s2c=578/846（68.3%）、handlers=892、sends=750、DEAD_SENDS=0、VERDICT=COVERAGE_GATE_GREEN；check-proto-compat-full → PROTO_COMPAT_FULL_OK blocked_signals=0；`node tools/coverage-hot.mjs --md docs/proto-coverage-hot.md` 重生成。
+- 诚实边界：方案内容（技能/魔核的具体组合）没有服务端建模，只落地「哪个方案上场」这一个状态；场景校验只做透传与扇出，不校验玩家是否真的在该场景；199/1300 的 S2C 已分别在第 106 轮 645 / 973 的发送点计入覆盖度，本轮只补载荷与扇出，不改覆盖度口径。
+- 下一轮候选（本轮调研已产出简报）：春节 Spring 族 425 活跃度领奖 / 749 年兽伤害榜 / 2046 充值返利榜，契约见 /workspace/.tmp/r171-scout/brief-spring.md（425 需要 HuoYueDuData 与 424 一致性、749 的 rank 必须 ≤100 且 playerInfo 不能被机器人 `{}` 占位、2046 旧表无 resp 必须 isHot 分流）。
+
 ## 第 170 轮：魔塔入队审批 1404 / 自动同意 1413 + 名册修正 1403 + 木桩伤害统计 1080（goal_round 39/45）
 
 - 族谱：GuildMoTa 入队审批链（client-hot/GuildMoTaApplyDlg.ts、GuildMoTaTeamInfoDlg.ts）+ 木桩战报（client-hot/HurtTongMuZhuangJi.ts、HurtMuZhuangDetailedDlg.ts、HurtMuZhuangRecordDlg.ts）。

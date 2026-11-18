@@ -32,6 +32,8 @@ import {
   mjMaxCeng, mzAdd, mzEnd, mzRemove, mzStart, mzTeamPayload, partnersPayload, setProgramIndex,
   skillYuShePayload,
 } from './fubenroom.ts';
+// 第 171 轮：伙伴技能/魔核方案上场（199 / 1300）
+import { psPayload, psSet } from './partnerslot.ts';
 import {
   tfbMatchCancel, tfbMatchStart, tfbProgramOf, tfbReadyMs, tfbSetProgram, tfbStatusPayload,
 } from './teamfb.ts';
@@ -2242,6 +2244,44 @@ const handlers: Record<number, Handler> = {
     const ids = room && room.robots.length ? room.robots.map((g) => g.gid) : partnerCatalog().map((r) => r.gid);
     ctx.send(200, skillYuShePayload(p.id, ids, scene || 1), 0, uuid);
     ctx.log("FUBEN SKILL PRESET " + p.name + " scene=" + scene + " n=" + ids.length);
+  },
+  // 199 / 1300 伙伴方案上场（Int2StrMsg{intValue 方案序号, intValue2 scene, strValue 伙伴id}）。
+  // 客户端 SkillPartnerOptionsView / MagicPartnerOptionsView 选方案后发；S2C_199/1300 回显同 scene+伙伴id
+  // 即被 onSkillSetUsed / onMoNengUsed 认作成功，队友视图（FubenHuobanView / ArenaSignUpDlg / WorldBossSubView）
+  // 也靠这条推送更新 skillIdx。旧表没有 199/1300 类型 → 空 ack。
+  199: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 199, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ctx.send(199, null, -1, uuid);
+    const id = String(d?.strValue ?? '');
+    const idx = Number(d?.intValue ?? 0);
+    const scene = Number(d?.intValue2 ?? 0);
+    if (!psSet(p, 'skill', scene, id, idx)) {
+      ctx.log('PARTNER SLOT 199 miss ' + p.name + ' id=' + (id || '-') + ' idx=' + idx + ' scene=' + scene);
+      return ctx.send(199, null, -1, uuid);
+    }
+    world.save();
+    const body = psPayload(idx, scene, id);
+    ctx.send(199, body, 0, uuid);
+    for (const c of scenePeersOf(ctx)) if (c !== ctx) c.send(199, body, 0, 0);
+    ctx.log('PARTNER SLOT 199 ' + p.name + ' id=' + id + ' idx=' + idx + ' scene=' + scene);
+  },
+  1300: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1300, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ctx.send(1300, null, -1, uuid);
+    const id = String(d?.strValue ?? '');
+    const idx = Number(d?.intValue ?? 0);
+    const scene = Number(d?.intValue2 ?? 0);
+    if (!psSet(p, 'moneng', scene, id, idx)) {
+      ctx.log('PARTNER SLOT 1300 miss ' + p.name + ' id=' + (id || '-') + ' idx=' + idx + ' scene=' + scene);
+      return ctx.send(1300, null, -1, uuid);
+    }
+    world.save();
+    const body = psPayload(idx, scene, id);
+    ctx.send(1300, body, 0, uuid);
+    for (const c of scenePeersOf(ctx)) if (c !== ctx) c.send(1300, body, 0, 0);
+    ctx.log('PARTNER SLOT 1300 ' + p.name + ' id=' + id + ' idx=' + idx + ' scene=' + scene);
   },
   // 328 伙伴入队（IntStrMsg{strValue 伙伴id, intValue 方案序号}）：回调 0 后客户端 onJoinedSucc 刷房态。
   328: (d, ctx, uuid) => {

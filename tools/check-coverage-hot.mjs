@@ -300,7 +300,12 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 但客户端 GuildMoTaApplyDlg/GuildMoTaTeamInfoDlg 有 addEvent(S2C_1404) 真消费，按口径计入；
 // 1080 MzHarmInfo 被 HurtMuZhuangDetailedDlg / HurtTongMuZhuangJi / HurtMuZhuangRecordDlg 三处消费。
 // 1413 在 client-hot 里没有 S2C_1413 消费点，回显走 1403.isAutoAgree，故不计入 s2cSent。
-const BASELINE = { c2sHandled: 835, s2cSent: 578 };
+// 第 171 轮：伙伴方案上场 199（技能）/ 1300（魔核），两号在热更表都是 Int2StrMsg{strValue2 未用}，
+// 旧表 proto/msgmap.json 的 req/resp 都没有它们（HOT-only），handler 用 isHot 分流空 ack。
+// C2S +2（835→837 实测）：199 SkillPartnerOptionsView 的按钮、1300 MagicPartnerOptionsView 的按钮。
+// S2C 不增：199 / 1300 的响应分别已在第 106 轮 645 / 973 的发送点里计过（同一 msgId 不重复计数），
+// 本轮只把回显载荷补齐（intValue 方案号 / intValue2 场景 / strValue 伙伴 id）并扇出给同场景连接。
+const BASELINE = { c2sHandled: 837, s2cSent: 578 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

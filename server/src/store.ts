@@ -411,6 +411,8 @@ export interface PlayerRecord {
   hjzc?: { day?: string; enter?: number; counts?: Record<string, number>; guildAtt?: number; map?: string };
   /** 第 105 轮：幻境 / 世界 Boss 的伙伴（助战）队伍——键 = 'hj:<幻境类型>' 或 'wb:0'，值 = 伙伴 id 数组 */
   partnerTeams?: Record<string, string[]>;
+  /** 第 171 轮：伙伴方案上场台账——键 'skill:<scene>:<伙伴id>' / 'moneng:<scene>:<伙伴id>'，值 = 方案序号 */
+  partnerSlot?: Record<string, number>;
   /** 第 82 轮：副本内已领取宝箱（FubenConfig.boss 列的下标），S2C_343/727 据此置 state=2 */
   fubenBoxes?: number[];
   /** 第 82 轮：本次副本死亡次数（S2C_336 回给客户端做复活提示） */
