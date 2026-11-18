@@ -61,7 +61,7 @@ import { roomPeers } from './roomsync.ts';
 import { auctionPeers } from './auctionsync.ts';
 import { arenaRankBody, arenaRankPeers } from './arenarank.ts';
 import { rechainGuilds, registerGuild, findGuild, allGuilds, dropGuild, guildPeers, guildListBody, applyToGuild, cancelApply, approveIntoGuild, quitGuild } from './guildsync.ts';
-import { setChallenge, takeChallenge, resolveDuel, challengeLogFor, arenaStatusFor, shengyaFor } from './arenapvp.ts';
+import { setChallenge, takeChallenge, resolveDuel, challengeLogFor, arenaStatusFor, shengyaFor, claimMilestone, claimShengya, buyChallenge, arenaRewardList } from './arenapvp.ts';
 import {
   gwAccPayload, gwActivityPayload, gwAssignLane, gwAutoAllocate, gwBattleFieldPayload, gwBattleLogPayload,
   gwBoxPayload, gwChallenge, gwCrossRankPayload, gwDatePayload, gwEmptyState, gwFightResultPayload,
@@ -9196,6 +9196,69 @@ const handlers: Record<number, Handler> = {
   // 643 ArenaShengYaStatus：生涯分/胜场读共享 pvpState。
   643: (_d, ctx, uuid) => {
     ctx.send(643, shengyaFor(ctx.player?.id), 0, uuid);
+  },
+  // 第 185 轮：本服竞技场里程碑领奖 639 / 购买挑战次数 641 / 生涯奖励领奖 644 / 跨服购买次数 971。
+  // 三者都是回调式（无 resp 类型），只回 code；成功后按需补推 640 / 643 让客户端状态即时刷新。
+  // 639 IntMsg{it:count}：winCount 达到 arenaChallengeData.count 才可领，奖励按表发放。
+  639: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const count = Number(d?.it ?? 0);
+    const r = claimMilestone(p?.id, count);
+    if (r.ok && p) {
+      for (const rw of arenaRewardList(r.rewards)) grantFwItem(ctx, rw.id, rw.count);
+      world.save();
+      ctx.send(640, arenaStatusFor(p.id, isHot()), 0, 0);
+    }
+    ackCode(ctx, 639, r.ok ? 0 : -1, uuid);
+    ctx.log('ARENA 639 milestone=' + String(count) + ' ok=' + String(r.ok) + ' reason=' + String(r.reason ?? ''));
+  },
+  // 641 IntMsg{it:购买次数}：本服补买挑战次数，价格取 arenaConstData.tiaoZhanBuy（货币 10004 绑钻）。
+  641: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const k = Number(d?.it ?? 0);
+    const r = buyChallenge(p?.id, false, k, Number(p?.gold ?? 0));
+    if (!r.ok || !p) {
+      ackCode(ctx, 641, -1, uuid);
+      ctx.log('ARENA 641 buy k=' + String(k) + ' reject=' + String(r.reason ?? '') + ' cost=' + String(r.cost));
+    } else {
+      p.gold = Math.max(0, Number(p.gold ?? 0) - r.cost);
+      pushAttrs(ctx, p.id, [{ key: 10004, value: String(p.gold) }], 0);
+      world.save();
+      ctx.send(640, arenaStatusFor(p.id, isHot()), 0, 0);
+      ackCode(ctx, 641, 0, uuid);
+      ctx.log('ARENA 641 buy k=' + String(r.count) + ' cost=' + String(r.cost) + ' canBuy=' + String(r.canBuyCount) + ' left=' + String(r.tiaozhanCount));
+    }
+  },
+  // 644 IdMsg{str:arenaShengYaData.id}：生涯分达标才可领（客户端 tab4 的领取按钮）。
+  644: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const id = String(d?.str ?? '');
+    const r = claimShengya(p?.id, id);
+    if (r.ok && p) {
+      for (const rw of arenaRewardList(r.rewards)) grantFwItem(ctx, rw.id, rw.count);
+      world.save();
+      ctx.send(643, shengyaFor(p.id), 0, 0);
+    }
+    ackCode(ctx, 644, r.ok ? 0 : -1, uuid);
+    ctx.log('ARENA 644 shengya=' + id + ' ok=' + String(r.ok) + ' reason=' + String(r.reason ?? ''));
+  },
+  // 971 IntMsg{it:购买次数}：跨服补买挑战次数，价格取 crossTiaoZhanBuy；旧表无此号，空 ack。
+  971: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 971, 0, uuid);
+    const p = ctx.player;
+    const k = Number(d?.it ?? 0);
+    const r = buyChallenge(p?.id, true, k, Number(p?.gold ?? 0));
+    if (!r.ok || !p) {
+      ackCode(ctx, 971, -1, uuid);
+      ctx.log('ARENA 971 buy k=' + String(k) + ' reject=' + String(r.reason ?? '') + ' cost=' + String(r.cost));
+    } else {
+      p.gold = Math.max(0, Number(p.gold ?? 0) - r.cost);
+      pushAttrs(ctx, p.id, [{ key: 10004, value: String(p.gold) }], 0);
+      world.save();
+      ctx.send(640, arenaStatusFor(p.id, isHot()), 0, 0);
+      ackCode(ctx, 971, 0, uuid);
+      ctx.log('ARENA 971 buy k=' + String(r.count) + ' cost=' + String(r.cost) + ' canBuy=' + String(r.canBuyCount) + ' left=' + String(r.tiaozhanCount));
+    }
   },
   // C2S_1 LoginAuthReq -> S2C_1 LoginAuthRes {openTime, serverTime, players[]}
   1: (d, ctx, uuid) => {

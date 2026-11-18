@@ -372,7 +372,12 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 752/1417/1496/1642/1786/1822/1843（年兽共用 body）、653-660（轮制活动 pushes）、
 // 1988/1991/1999/2004/2024（矿战进场帧）、301/701（房间列表）、1633/1813（公会长队房态）。
 // C2S 不变（864）；S2C 616→640。
-const BASELINE = { c2sHandled: 864, s2cSent: 640 };
+// 第 185 轮：竞技场里程碑领奖 639 / 购买挑战次数 641·971 / 生涯奖励 644（server/src/arenapvp.ts 台账）。
+// C2S +4（864→868 实测）：639 IntMsg{it:count}、641 IntMsg{it:k}、644 IdMsg{str:生涯档 id} 双表都有 req，
+// 971 IntMsg{it:k} 仅热更表有 req（旧表 isHot 门控空 ack）；四号都无 resp 类型，回调式只回 code。
+// S2C 不变（640）：成功后补推的 640 / 643 发送点早已存在；arenaReward 由 arenaChallengeData 里程碑真实驱动，
+// 643.shengyaList 改为 arenaShengYaData 奖励档（客户端 renderSyItem 直接 getData 该表，旧载荷会导致解引用崩溃）。
+const BASELINE = { c2sHandled: 868, s2cSent: 640 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

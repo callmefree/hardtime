@@ -12,7 +12,78 @@
 //   631 榜单仍用 arenarank.ts 的等级拟合分（保护第 70 轮验收断言 myScore==fitScore），
 //   PvP 战斗积分独立维护，尚未回写榜单；不含实时战斗过程同步（只有结算双端下发）。
 
+import { readFileSync } from 'node:fs';
 import { fitScore } from './arenarank.ts';
+
+// 第 185 轮：竞技场奖励台账（里程碑 639 / 生涯奖励 644）与购买挑战次数（641 本服 / 971 跨服）。
+// 配置：arenaChallengeData（count`rewards 里程碑）、arenaShengYaData（id`jifen`rewards 生涯档）、
+// arenaConstData（tiaoZhanMax=5、tiaoZhanBuy / crossTiaoZhanBuy = "序号,价格;..." 共 10 档）。
+// 诚实边界：购买价按客户端同口径（价格表末尾 window 求和，货币 10004 绑钻）；
+//   台账与 pvp 状态一样是进程内内存，重启后回到初始（与既有 tiaozhanCount 口径一致）。
+const SEP = String.fromCharCode(96);
+const ARENA_TOP = 5;
+const BUY_SLOTS = 10;
+
+function cfgRows(name: string): string[][] {
+  try {
+    const lines = readFileSync(new URL('../data/config/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n').split('\n');
+    const out: string[][] = [];
+    for (let i = 2; i < lines.length; i++) {
+      const f = lines[i].split(SEP);
+      if (f[0] && String(f[0]).trim()) out.push(f);
+    }
+    return out;
+  } catch { return []; }
+}
+
+let constCache: Map<string, string> | null = null;
+/** arenaConstData 的 key`value 取值（缺键回空串）。 */
+export function arenaConstVal(key: string): string {
+  if (!constCache) {
+    constCache = new Map();
+    for (const r of cfgRows('arenaConstData.txt')) constCache.set(String(r[0]).trim(), String(r[1] ?? '').trim());
+  }
+  return constCache.get(key) ?? '';
+}
+
+/** 里程碑（arenaChallengeData）：按 count 升序，未配置时回空数组。 */
+export function arenaMilestones(): Array<{ count: number; rewards: string }> {
+  return cfgRows('arenaChallengeData.txt')
+    .map((r) => ({ count: Number(r[0] ?? 0), rewards: String(r[1] ?? '').trim() }))
+    .filter((x) => Number.isFinite(x.count) && x.count > 0)
+    .sort((a, b) => a.count - b.count);
+}
+
+/** 生涯奖励档（arenaShengYaData）：id / jifen / rewards。 */
+export function arenaShengyaRows(): Array<{ id: string; jifen: number; rewards: string }> {
+  return cfgRows('arenaShengYaData.txt')
+    .map((r) => ({ id: String(r[0] ?? '').trim(), jifen: Number(r[1] ?? 0), rewards: String(r[2] ?? '').trim() }))
+    .filter((x) => x.id && Number.isFinite(x.jifen) && x.jifen > 0)
+    .sort((a, b) => a.jifen - b.jifen);
+}
+
+/** 购买价序列（10 档），cross=true 取 crossTiaoZhanBuy，否则 tiaoZhanBuy。 */
+export function arenaBuyPrices(cross: boolean): number[] {
+  const raw = arenaConstVal(cross ? 'crossTiaoZhanBuy' : 'tiaoZhanBuy');
+  return raw.split(';')
+    .map((s) => s.trim()).filter(Boolean)
+    .map((s) => Number(String(s.split(',')[1] ?? '0').trim()))
+    .filter((n) => Number.isFinite(n) && n >= 0);
+}
+
+/** 解析奖励串 "10004,20;I0030023,20"。 */
+export function arenaRewardList(s: string): Array<{ id: string; count: number }> {
+  const out: Array<{ id: string; count: number }> = [];
+  for (const part of String(s ?? '').split(';')) {
+    const t = part.trim();
+    if (!t) continue;
+    const f = t.split(',');
+    const id = String(f[0] ?? '').trim();
+    const count = Number(f[1] ?? 0);
+    if (id && Number.isFinite(count) && count > 0) out.push({ id, count });
+  }
+  return out;
+}
 
 export interface PvpPlayer {
   id: string;
@@ -26,6 +97,12 @@ export interface PvpRecord {
   winCount: number;
   score: number;
   logs: Record<string, unknown>[];
+  /** 第 185 轮：已购买挑战次数（0..10，canBuyCount = 10 - bought）。 */
+  bought: number;
+  /** 第 185 轮：已领里程碑 count 列表（arenaChallengeData.count）。 */
+  claimedMilestones: number[];
+  /** 第 185 轮：已领生涯奖励档 id 列表（arenaShengYaData.id）。 */
+  claimedShengya: string[];
 }
 
 const states = new Map<string, PvpRecord>();
@@ -34,7 +111,13 @@ let duelSeq = 0;
 
 function stateOf(pid: string): PvpRecord {
   let r = states.get(pid);
-  if (!r) { r = { challengeCount: 0, winCount: 0, score: 0, logs: [] }; states.set(pid, r); }
+  if (!r) {
+    r = { challengeCount: 0, winCount: 0, score: 0, logs: [], bought: 0, claimedMilestones: [], claimedShengya: [] };
+    states.set(pid, r);
+  }
+  if (!Array.isArray(r.claimedMilestones)) r.claimedMilestones = [];
+  if (!Array.isArray(r.claimedShengya)) r.claimedShengya = [];
+  if (!Number.isFinite(r.bought)) r.bought = 0;
   return r;
 }
 
@@ -121,20 +204,114 @@ export function challengeLogFor(pid: string | null | undefined): Record<string, 
   return { singleLog: logs.map((x) => ({ ...x })) };
 }
 
-/** 640 ArenaRankStatus：挑战次数/胜场读共享 pvpState；leftTime/reward 为本地拟合值。 */
+/** 已购买次数可买上限：10 - bought（客户端 buyPrices 也是 10 档）。 */
+export function canBuyCountOf(pid: string): number {
+  const s = stateOf(pid);
+  return Math.max(0, Math.min(BUY_SLOTS, BUY_SLOTS - Number(s.bought || 0)));
+}
+
+/**
+ * 640 ArenaRankStatus：挑战次数/胜场读共享 pvpState。
+ * 第 185 轮起 arenaReward 由 arenaChallengeData 里程碑真实驱动（state 2 已领 / 1 可领 / 0 未达），
+ * canBuyCount 由购买台账驱动（购买后递减），不再写死 0。
+ */
 export function arenaStatusFor(pid: string | null | undefined, hot: boolean): Record<string, unknown> {
-  const s = pid ? stateOf(pid) : { challengeCount: 0, winCount: 0, score: 0, logs: [] };
+  const s = pid ? stateOf(pid) : null;
+  const claimed = s?.claimedMilestones ?? [];
+  const win = Number(s?.winCount ?? 0);
   const body: Record<string, unknown> = {
-    tiaozhanCount: Math.max(0, 5 - s.challengeCount),
-    arenaReward: [ { count: 1, rewardstate: 0 }, { count: 3, rewardstate: 0 } ],
-    winCount: s.winCount, isBaoMing: 0, baomingCount: 0, leftTime: '0', canBuyCount: 0,
+    tiaozhanCount: Math.max(0, ARENA_TOP - Number(s?.challengeCount ?? 0)),
+    arenaReward: arenaMilestones().map((m) => ({
+      count: m.count,
+      rewardstate: claimed.includes(m.count) ? 2 : win >= m.count ? 1 : 0,
+    })),
+    winCount: win, isBaoMing: 0, baomingCount: 0, leftTime: '0',
+    canBuyCount: pid ? canBuyCountOf(pid) : 0,
   };
   if (hot) body.type = 0;
   return body;
 }
 
-/** 643 ArenaShengYaStatus：生涯分/胜场读共享 pvpState。 */
+/**
+ * 643 ArenaShengYaStatus：shengyaList 的每一行必须是 arenaShengYaData 的奖励档
+ * （intValue = 状态 2 已领 / 1 可领 / 0 未达，strValue = 档 id），客户端 renderSyItem 用它
+ * 直接 getData(arenaShengYaData, strValue) 并读 jifen/rewards；historyScore 是生涯分。
+ */
 export function shengyaFor(pid: string | null | undefined): Record<string, unknown> {
-  const s = pid ? stateOf(pid) : { winCount: 0, score: 0 };
-  return { shengyaList: [ { intValue: s.score, strValue: String(s.winCount) } ], historyScore: s.score };
+  const s = pid ? stateOf(pid) : null;
+  const score = Number(s?.score ?? 0);
+  const claimed = s?.claimedShengya ?? [];
+  const rows = arenaShengyaRows().map((r) => ({
+    intValue: claimed.includes(r.id) ? 2 : score >= r.jifen ? 1 : 0,
+    strValue: r.id,
+  }));
+  return { shengyaList: rows, historyScore: score };
+}
+
+export interface ArenaClaimResult { ok: boolean; reason?: 'unmet' | 'claimed' | 'unknown' | 'no-player'; rewards: string }
+
+/** 639 里程碑领奖：winCount 达标且未领才成功。 */
+export function claimMilestone(pid: string | null | undefined, countRaw: number): ArenaClaimResult {
+  if (!pid) return { ok: false, reason: 'no-player', rewards: '' };
+  const count = Number(countRaw);
+  const m = arenaMilestones().find((x) => x.count === count);
+  if (!m) return { ok: false, reason: 'unknown', rewards: '' };
+  const s = stateOf(pid);
+  if (s.claimedMilestones.includes(count)) return { ok: false, reason: 'claimed', rewards: '' };
+  if (Number(s.winCount) < count) return { ok: false, reason: 'unmet', rewards: '' };
+  s.claimedMilestones.push(count);
+  return { ok: true, rewards: m.rewards };
+}
+
+/** 644 生涯奖励领奖：historyScore >= jifen 且未领才成功。 */
+export function claimShengya(pid: string | null | undefined, idRaw: string): ArenaClaimResult {
+  if (!pid) return { ok: false, reason: 'no-player', rewards: '' };
+  const id = String(idRaw ?? '').trim();
+  const r = arenaShengyaRows().find((x) => x.id === id);
+  if (!r) return { ok: false, reason: 'unknown', rewards: '' };
+  const s = stateOf(pid);
+  if (s.claimedShengya.includes(id)) return { ok: false, reason: 'claimed', rewards: '' };
+  if (Number(s.score) < r.jifen) return { ok: false, reason: 'unmet', rewards: '' };
+  s.claimedShengya.push(id);
+  return { ok: true, rewards: r.rewards };
+}
+
+export interface ArenaBuyResult { ok: boolean; reason?: 'bad-count' | 'no-slot' | 'no-player' | 'no-money'; cost: number; count: number; tiaozhanCount: number; canBuyCount: number }
+
+/**
+ * 641 / 971 购买挑战次数。价格口径对齐客户端 ArenaBuyCountDlg.changeInput：
+ * 价格表共 10 档，可买 canBuy 次，买 k 次 = 末尾 10 档里倒数第 canBuy .. canBuy-k+1 档求和。
+ * cross 只影响取 tiaoZhanBuy 还是 crossTiaoZhanBuy（本服/跨服），两者共用同一 pvpState。
+ */
+export function buyChallenge(pid: string | null | undefined, cross: boolean, countRaw: number, gold = Number.POSITIVE_INFINITY): ArenaBuyResult {
+  const fail = (reason: ArenaBuyResult['reason'], cost = 0): ArenaBuyResult => ({
+    ok: false, reason, cost,
+    count: 0,
+    tiaozhanCount: pid ? Math.max(0, ARENA_TOP - Number(stateOf(pid).challengeCount)) : 0,
+    canBuyCount: pid ? canBuyCountOf(pid) : 0,
+  });
+  if (!pid) return fail('no-player');
+  const k = Math.floor(Number(countRaw));
+  if (!Number.isFinite(k) || k <= 0) return fail('bad-count');
+  const s = stateOf(pid);
+  const canBuy = canBuyCountOf(pid);
+  // challengeCount 是「已用次数」，可补买上限 = 已用次数（补满到 5 次），再受购买配额限制。
+  const used = Math.max(0, Math.min(ARENA_TOP, Number(s.challengeCount)));
+  const max = Math.min(used, canBuy);
+  if (k > max) return fail('no-slot');
+  const prices = arenaBuyPrices(cross);
+  const n = prices.length;
+  let cost = 0;
+  for (let i = 0; i < k; i++) {
+    const idx = n - canBuy + i;
+    if (idx >= 0 && idx < n) cost += Number(prices[idx] || 0);
+  }
+  if (Number(gold) < cost) return fail('no-money', cost);
+  s.bought = Number(s.bought || 0) + k;
+  s.challengeCount = Math.max(0, Number(s.challengeCount) - k);
+  return {
+    ok: true, cost, count: k,
+    tiaozhanCount: Math.max(0, ARENA_TOP - Number(s.challengeCount)),
+    canBuyCount: canBuyCountOf(pid),
+  };
 }

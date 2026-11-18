@@ -871,6 +871,17 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 185 轮：竞技场里程碑 639 / 购买挑战次数 641·971 / 生涯奖励 644（goal_round 49/200）
+
+- 选族理由：第 184 轮后剩余多号 C2S 族几乎全是 HANDOVER §6 阻塞或面板不可达，竞技场奖励族（ArenaRankRewardDlg / ArenaBuyCountDlg / ArenaThisSeverView）面板可达、双表都有 req 类型，且顺带修掉两个真实载荷缺陷。
+- 实现（server/src/arenapvp.ts）：新增配置读取层 `cfgRows` / `arenaConstVal(key)` / `arenaMilestones()`（arenaChallengeData 5 档：5 / 12 / 22 / 34 / 40）/ `arenaShengyaRows()`（arenaShengYaData 30 档，jifen 60..1800 按分升序）/ `arenaBuyPrices(cross)`（tiaoZhanBuy 与 crossTiaoZhanBuy 各 10 档）/ `arenaRewardList(spec)`。`PvpRecord` 新增 `bought` / `claimedMilestones` / `claimedShengya` 台账并在 `stateOf` 初始化与自愈；新增 `canBuyCountOf(pid)` 与 `claimMilestone(pid,count)` / `claimShengya(pid,id)` / `buyChallenge(pid,cross,count,gold)`（reason：`unmet` / `claimed` / `unknown` / `no-player` / `bad-count` / `no-slot` / `no-money`）。
+- 载荷修正（两个真实缺陷）：① `arenaStatusFor` 的 `arenaReward` 原为 {intValue:winCount, strValue:段id}，客户端 `ArenaRankRewardDlg.renderSyItem` 用 `getData(arenaShengYaData, i.strValue)` 取不到行再解引用 `y.jifen` 会崩 —— 现改为 {intValue: 已领 2 / 达标 1 / 未达 0, strValue: 档 id}，与客户端 state 语义一致；② `shengyaFor` 的 `shengyaList` 原为 {intValue: score, strValue: winCount}，改为 {intValue: 状态, strValue: arenaShengYaData.id} 并新增 `historyScore`。
+- 购买次数：`buyChallenge` 按客户端同窗口口径计价（`prices[prices.length - canBuy + i]`），上限 `min(min(5, 已用次数), canBuy)`，货币 10004 绑钻，先在扣状态前判 `no-money`；成功后 `bought += k`、`challengeCount -= k`，并补推 S2C_640。
+- 接线（server/src/index.ts）：639（领里程碑→发奖→`world.save()`→推 640→ackCode）、641（本服买次数→扣 p.gold + `pushAttrs` key 10004→推 640→ackCode）、644（生涯领奖→推 643→ackCode）、971（跨服买次数，先 `if (!isHot())` 空 ack，旧表整段无此号）。`server/src/arenacross.ts` 的 `acStatusPayload.canBuyCount` 由硬编码 1 改为 `canBuyCountOf(ownerId)`。
+- 新探针 tools/check-arena-buy.mjs：unit 38/38（配置档位 / 价格表 / 台账六种 reason / 满次数购买被拒 / 跨服窗口计价）；隔离服 9106 HOT e2e 14/14 与 13/13（打满 5 场→641 买 1→再打一场→639 领里程碑→644 领生涯首档→重复领被拒→971 跨服买 1），9107 OLD e2e 16/16 与 13/13（971 空 ack）。
+- 门禁：默认表 regress 40/0（REGRESS_EXIT=0，随后 `git checkout -- docs/p2-regress.md`）；全量 acceptance 77/77 ACCEPTANCE_ALL_GREEN（9100 HOT + 19100 OLD，日志 /workspace/.tmp/r185/logs）；真实 fixture 复跑 TABLE=hot PORT=9100 探针 16/16。coverage BASELINE 864/640→868/640（C2S +4：639/641/644/971），实测 COVERAGE c2s=868/1007 gap=139（86.2%）s2c=640/846 gap=206（75.7%）handlers=924 sends=819 DEAD_SENDS=0 VERDICT=COVERAGE_GATE_GREEN；check-proto-compat-full → PROTO_COMPAT_FULL_OK blocked_signals=0（SEND_NO_OLD_RESP=232，唯一 SEND_KEY_DROP_OLD 仍为既有 S2C_717）。
+- 诚实边界：竞技场台账（已用次数 / 胜场 / 生涯分 / 已领档）与既有 `tiaozhanCount` 一样是进程内内存，服务重启回初始；购买价按客户端窗口求和口径，货币 10004 绑钻；本服与跨服用同一 `pvpState` 与同一购买配额；里程碑与生涯档只按 winCount / historyScore 判定，不建模赛季重置与排名档差异；`975`（伙伴技能方案切换）留待后续轮次。
+
 ## 第 184 轮：S2C 门禁字面量化（24 个既有推送号，goal_round 48/200）
 
 - 范围与定位：本轮不新增玩家可见玩法，只把 24 个**已在真实链路下发**、但因变量 msgId 被覆盖率扫描器漏计的 S2C 号改成 index.ts 内的字面量发送点。运行行为、载荷、配置、客户端代码都不变；改动仅让门禁如实记账。

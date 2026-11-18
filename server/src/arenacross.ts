@@ -26,7 +26,7 @@ import { readFileSync } from 'node:fs';
 import { partnerCatalog } from './rooms.ts';
 import { asStateOf } from './arenasignup.ts';
 import { fitScore } from './arenarank.ts';
-import { arenaStatusFor } from './arenapvp.ts';
+import { arenaStatusFor, canBuyCountOf } from './arenapvp.ts';
 
 const SEP = String.fromCharCode(96);
 const cfgUrl = (name: string) => new URL('../data/config/' + name, import.meta.url).pathname;
@@ -272,7 +272,7 @@ export function acStatusPayload(ownerId: string, hot: boolean): Record<string, u
     isBaoMing: sign.isBaoMing,
     baomingCount: sign.baomingCount,
     leftTime: String(Date.now() + tz * 1000),
-    canBuyCount: 1,
+    canBuyCount: ownerId ? canBuyCountOf(ownerId) : 0,
     type: 1,
   };
   return body;
