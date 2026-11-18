@@ -1,6 +1,7 @@
 // M3 多人世界：按 mapId 分场景实例的在线表 + AOI 视野广播 + 连接间状态隔离。
 // 只依赖 Ctx 的结构子集，避免与 index.ts 循环 import（运行时零耦合）。
 import type { PlayerRecord } from './store.ts';
+import { wvAroundPlayer, wvIdsMsg, wvViewPlayer } from './worldview.ts';
 
 /** 视野半径（逻辑格）。可用 AOI_RADIUS 环境变量覆盖；探针把两客户端放在近处。 */
 export const AOI_RADIUS = Number(process.env.AOI_RADIUS ?? 400);
@@ -36,32 +37,6 @@ function clamp(n: number): number {
   return Math.max(0, Math.round(Number.isFinite(n) ? n : 0));
 }
 
-/** 构造 S2C_16 AroundPlayer 用的 ViewPlayer。
- *  字段按客户端 addUsers / createByEyeUser 的必读项给全：playerMsg.id/name/x/y/speed/currHp
- *  与 attrs 数组必带，其余可选字段留空数组，避免热更版解引用空槽崩溃。 */
-function viewOf(peer: MpPeer): Record<string, unknown> {
-  const p = peer.player!;
-  const hp = 100 + (p.lv - 1) * 20;
-  const mp = 50 + (p.lv - 1) * 10;
-  const x = clamp(peer.px);
-  const y = clamp(peer.py);
-  return {
-    playerMsg: {
-      lv: p.lv, race: p.race, vocation: p.vocation, sex: p.sex,
-      id: p.id, name: p.name,
-      x, y, px: x, py: y, speed: 200,
-      currHp: hp, maxHp: hp, currMp: mp, maxMp: mp,
-      death: 0, group: '', serverId: '1',
-    },
-    attrs: [
-      { key: 20000, value: String(p.lv) },
-      { key: 20024, value: '0' },
-    ],
-    equipList: [], skillList: [], cpEquipList: [],
-    currEquipUse: 0, masterName: '',
-  };
-}
-
 function inRange(a: MpPeer, b: MpPeer): boolean {
   const dx = a.px - b.px;
   const dy = a.py - b.py;
@@ -81,7 +56,7 @@ function announceLeave(peer: MpPeer, mapId: string | undefined): void {
   if (!mapId || !peer.player) return;
   const set = byMap.get(mapId);
   if (!set) return;
-  const body = { strs: [peer.player.id] };
+  const body = wvIdsMsg([peer.player.id]);
   for (const q of set) if (q !== peer) q.send(21, body, 0, 0);
 }
 
@@ -116,8 +91,8 @@ export function mpJoin(peer: MpPeer): void {
   loc.set(peer.connId, mapId);
   for (const q of set) {
     if (q === peer || !q.player) continue;
-    peer.send(16, { players: [viewOf(q)] }, 0, 0);
-    q.send(16, { players: [viewOf(peer)] }, 0, 0);
+    peer.send(16, wvAroundPlayer([wvViewPlayer(q.player!, { x: q.px, y: q.py })]), 0, 0);
+    q.send(16, wvAroundPlayer([wvViewPlayer(peer.player!, { x: peer.px, y: peer.py })]), 0, 0);
   }
   peer.log('M3 join map=' + mapId + ' peers=' + set.size);
 }
@@ -131,20 +106,39 @@ export function mpLeave(peer: MpPeer): void {
   loc.delete(peer.connId);
 }
 
-/** C2S_13/14 移动后向同场景视野内的其他人扇出 S2C_19 PositionResp。 */
-export function mpMove(peer: MpPeer): void {
-  const p = peer.player;
-  if (!p) return;
+/** 坐标落格：客户端发来的 x/y 可能是小数或 NaN。 */
+export function mpClamp(n: number): number { return clamp(n); }
+
+/**
+ * 第 189 轮：本模块只维护「谁和谁同场景且在视野内」，帧的构造与下发全部交回 index.ts
+ * （tools/coverage-hot.mjs 只认 index.ts 里的字面量 ctx.send，协议号集中在一处也更好审计）。
+ * 返回同场景、AOI 内、且不是自己的其他连接。
+ */
+export function mpTargets(peer: MpPeer): MpPeer[] {
   const set = byMap.get(mapOf(peer));
-  if (!set) return;
-  const x = clamp(peer.px);
-  const y = clamp(peer.py);
+  if (!set) return [];
+  const out: MpPeer[] = [];
   for (const q of set) {
     if (q === peer || !inRange(peer, q)) continue;
-    q.send(19, { id: p.id, x, y, dir: 0 }, 0, 0);
+    out.push(q);
   }
+  return out;
 }
 
+/** 按角色 id 找同场景连接，再取它的视野目标（外观 34 / 属性 24 这类没有连接上下文的调用点用）。 */
+export function mpTargetsOf(playerId: string): MpPeer[] {
+  const pid = String(playerId ?? '');
+  if (!pid) return [];
+  for (const set of byMap.values()) {
+    for (const q of set) {
+      if (q.player?.id !== pid) continue;
+      return mpTargets(q);
+    }
+  }
+  return [];
+}
+
+/** C2S_13/14 移动后向同场景视野内的其他人扇出 S2C_19 PositionResp。 */
 /** C2S_27 -> S2C_27 PlayersRes：同场景其他在线玩家的 AuthPlayer 列表。 */
 export function mpRoster(peer: MpPeer): Record<string, unknown>[] {
   const set = byMap.get(mapOf(peer));

@@ -55,7 +55,9 @@ import { costOf, STREN_PARTS, strenBonus } from './strengthen.ts';
 import { getMount, loadMaJiuLv } from './mounts.ts';
 import { mountActivate, mountInfoPayload, mountSetRiding, mountUpgrade } from './mountride.ts';
 import { loadAuctionSeeds, listingInfo, type Listing } from './auction.ts';
-import { mpJoin, mpLeave, mpMove, mpRoster, sceneKeyOf } from './multiplayer.ts';
+import { mpClamp, mpJoin, mpLeave, mpRoster, mpTargets, mpTargetsOf, sceneKeyOf } from './multiplayer.ts';
+// 第 189 轮 Batch-A1：世界视图与角色状态推送载荷（14/16/19/21/24/28/31/32/33/34/37）
+import { wvIdMsg, wvInt2Msg, wvItemsResp, wvMapChangeRes, wvMoveReq, wvParamChangeResp, wvPlayerStyle, wvPositionResp } from './worldview.ts';
 import { chatRecipients, CHAT } from './chat.ts';
 import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from './liaotian.ts';
 import { roomPeers } from './roomsync.ts';
@@ -9466,7 +9468,13 @@ const handlers: Record<number, Handler> = {
 
   // C2S_3 IdMsg{str: roleId} -> S2C_3 LoginPlayerRes, then the 8 bag replies + S2C_4
   // C2S_3 IdMsg{str: roleId} -> S2C_3 LoginPlayerRes, then the 8 bag replies + S2C_4
-  3: (d, ctx, uuid) => enterRole(ctx, String(d?.str ?? ''), uuid),
+  3: (d, ctx, uuid) => {
+    const rid = String(d?.str ?? '');
+    // 第 189 轮：同一角色还有别的在线连接 → 先发 S2C_37（重连握手，客户端回 C2S_38 全量回放）。
+    // 只在登录这条路上发；38 再发 37 会 37→38→37 死循环。
+    if (rid && ctxsOfPlayer(rid).some((c) => c !== ctx)) ctx.send(37, wvMapChangeRes(), 0, 0);
+    return enterRole(ctx, rid, uuid);
+  },
   // C2S_35 / C2S_38：重连（服务端重启后客户端会自动发），按登录重放让会话恢复
   35: (d, ctx, uuid) => enterRole(ctx, String(d?.reconnetUseId ?? d?.str ?? ''), uuid),
   38: (d, ctx, uuid) => enterRole(ctx, String(d?.str ?? ''), uuid),
@@ -10780,7 +10788,18 @@ const handlers: Record<number, Handler> = {
     const pts = (d?.points ?? []) as any[];
     const last = pts[pts.length - 1];
     if (last && typeof last.x === 'number') { ctx.px = last.x; ctx.py = last.y; if (ctx.player) { ctx.player.mapX = last.x; ctx.player.mapY = last.y; } }
-    mpMove(ctx);
+    // 第 189 轮：先 S2C_14（客户端只读 points[0] 落地）再 S2C_19（校正到批次终点）。
+    // 顺序不能反，否则对手会被拽回本批路点起点；客户端 S2C_14 自带 selfId 跳过，扇出必须排除自己。
+    if (ctx.player) {
+      const mx = mpClamp(ctx.px);
+      const my = mpClamp(ctx.py);
+      const b14 = wvMoveReq(ctx.player.id, String(ctx.player.mapId ?? ''), pts, { x: mx, y: my });
+      const b19 = wvPositionResp(ctx.player.id, mx, my, 0);
+      for (const q of mpTargets(ctx)) {
+        q.send(14, b14, 0, 0);
+        q.send(19, b19, 0, 0);
+      }
+    }
     // 第 104 轮：幻境战场走到宝箱/矿石旁即采集（节点 60 秒冷却）
     hjHarvestTick(ctx, String(d?.mapId ?? ''));
   },
@@ -10788,7 +10807,16 @@ const handlers: Record<number, Handler> = {
     const pts = (d?.points ?? []) as any[];
     const last = pts[pts.length - 1];
     if (last && typeof last.x === 'number') { ctx.px = last.x; ctx.py = last.y; if (ctx.player) { ctx.player.mapX = last.x; ctx.player.mapY = last.y; } }
-    mpMove(ctx);
+    if (ctx.player) {
+      const mx = mpClamp(ctx.px);
+      const my = mpClamp(ctx.py);
+      const b14 = wvMoveReq(ctx.player.id, String(ctx.player.mapId ?? ''), pts, { x: mx, y: my });
+      const b19 = wvPositionResp(ctx.player.id, mx, my, 0);
+      for (const q of mpTargets(ctx)) {
+        q.send(14, b14, 0, 0);
+        q.send(19, b19, 0, 0);
+      }
+    }
     hjHarvestTick(ctx, String(d?.mapId ?? ''));
   },
 
@@ -11219,6 +11247,8 @@ function pushBag0(ctx: Ctx, tempId: string, count: number): void {
     p.items.push({ uuid, tempId, count, bag: 0, slot });
     ctx.send(10, { addList: [{ tempId, uuid, count, createTime: String(Date.now()), currIndexX: 0, currIndexY: slot, isBind: 1, isLock: 0 }], delList: [], uptList: [], operate: 1 }, 0, 0);
   }
+  // 第 189 轮：获得道具提示 S2C_33（客户端只判 it2 > 0 并拼文案，it1 不读）。
+  ctx.send(33, wvInt2Msg(0, count), 0, 0);
 }
 
 /** 第 168 轮：团本奖励发货。10002 → 钱、10004 → 金（与 943 幻境宝箱同口径），其余数字 id 跳过，
@@ -11286,6 +11316,8 @@ function addCangPinItem(ctx: Ctx, tempId: string, count: number): boolean {
 function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
   const p = ctx.player;
   if (!p || !def) return;
+  // 第 189 轮：真正入库的行收进 S2C_32 奖励面板（10010/10011/10002/10003 是伪 tempId，不进面板）。
+  const granted: Array<{ tempId: string; count: number }> = [];
   const kinds = (def.finishResult || '').split(';');
   const pars = (def.finishResultPars || '').split(';');
   for (let i = 0; i < kinds.length; i++) {
@@ -11301,9 +11333,10 @@ function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
       }
       const count = Number(cols[1] || 1) || 1;
       if (tempId.startsWith('I')) {
-        const rec = p.items.find((it) => it.tempId === tempId && (it.bag ?? 0) === 0);
-        if (rec) rec.count += count;
-        else p.items.push({ uuid: `it-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`, tempId, count, bag: 0 });
+        // 第 189 轮：统一走 pushBag0 入包（它会推 S2C_10 增量 + S2C_33 获得提示）。
+        // 原先这里手工改档不推帧，客户端要等下一次背包刷新才看得到任务奖励。
+        pushBag0(ctx, tempId, count);
+        granted.push({ tempId, count });
       } else if (isEquipId(tempId)) {
         // 装备进「装备包」（维度 4），带 mainAttr 让客户端能算属性
         const bag = 4;
@@ -11322,6 +11355,7 @@ function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
           }],
           delList: [], uptList: [], operate: 1,
         }, 0, 0);
+        granted.push({ tempId, count });
         ctx.log(`GRANT EQUIP ${tempId} ${info?.name ?? '?'} -> bag4#${slot}`);
       } else if (tempId === '10010') {
         p.exp += count; // 经验
@@ -11336,6 +11370,9 @@ function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
       p.money += Number(cols[0] || 0);
     }
   }
+  // 第 189 轮：奖励面板 S2C_32（只含真正入包/入装备包的行）。
+  const panel = wvItemsResp(granted);
+  if (panel.items.length) ctx.send(32, panel, 0, 0);
 }
 
 /** 怪物 AI：索敌（3 格内）→ 靠近（一格一跳）→ 相邻就砍。客户端只管播动作。 */
@@ -11345,7 +11382,14 @@ const CURRENCY_KEYS = new Set([10001, 10002, 10003, 10004, 10023]);
 function pushAttrs(ctx: Ctx, id: string, attrs: { key: number; value: string }[], uuid = 0) {
   const cur = attrs.filter((a) => CURRENCY_KEYS.has(a.key));
   const rest = attrs.filter((a) => !CURRENCY_KEYS.has(a.key));
-  if (rest.length) ctx.send(11, { id, attrs: rest }, 0, 0);
+  if (rest.length) {
+    ctx.send(11, { id, attrs: rest }, 0, 0);
+    // 第 189 轮：11/15 只刷自己的 HUD；同场景别人要看到这次属性变化得走 S2C_24（可带他人 id）。
+    if (ctx.player && id === ctx.player.id) {
+      const b24 = wvParamChangeResp(id, rest);
+      for (const q of mpTargetsOf(id)) q.send(24, b24, 0, 0);
+    }
+  }
   if (cur.length) ctx.send(15, { id, attrs: cur }, 0, uuid);
 }
 
@@ -11826,6 +11870,9 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
       group: 0, gm: 0, buffs: [],
       roleCreateTime: String(p.createdAt), serverId: 1,
     }, 0, uuid);
+    // 第 189 轮：服务器时间同步 S2C_28（毫秒串）。客户端收到即 triggerByOpenDay/triggerByTimeQuJian，
+    // 开服天数、时段活动、限时商店都靠它，缺帧就得等别的推送才刷新。
+    ctx.send(28, wvIdMsg(), 0, 0);
     // 沉山·衬衣等级/星级：S2C_3 的类型是 LoginPlayerRes，里面没有 chenyiLvStar 字段（客户端 initChenyi(t.chenyiLvStar)
     // 在登录这一步恒为 undefined），真正生效的是 S2C_563 —— NetClient netFun[563] 调 ChenyiManager.updateChenyi(t)
     // 并 emit CHENYI_ACTIVE，面板与红点都靠它。所以登录后补一帧 563。
@@ -12364,6 +12411,11 @@ function pushWaiGuan(p: PlayerRecord, type: number): void {
   if (!WG_TYPES.includes(type)) return;
   const body = wgPayload(p, type);
   for (const c of ctxsOfPlayer(p.id)) c.send(524, body, 0, 0);
+  // 第 189 轮：524 只刷新自己面板；别人眼里的模型要 S2C_34 PlayerStyle 扇出（武器/宠物 id 已按真表校验）。
+  if (p.mapId) {
+    const b34 = wvPlayerStyle(p);
+    for (const q of mpTargetsOf(p.id)) q.send(34, b34, 0, 0);
+  }
 }
 
 /** 没有响应类型的 id（704/705/706/707/709/712/716/1013）：只回 code，不带载荷。

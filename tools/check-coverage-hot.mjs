@@ -397,7 +397,13 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // C2S +1（879→880 实测）：229 SImap{key=shopId,value=count,verNum}（ZhanlingShopBuyDlg.onBuy），HOT-only，OLD 表 req/resp 全无 -> isHot 空 ack。
 // S2C 不涨（仍 647）：客户端 229 只认回调 code（无 addEvent(S2C_229) 消费者），回包体是 Int4StrMsg 占位；
 // 228 的 SMshopInfo 字面量原本就在，只把 payload 改成带玩家余量（type=终身剩余、currentPeriodLimit=本期剩余），不涨计数。
-const BASELINE = { c2sHandled: 880, s2cSent: 647 };
+// 第 189 轮 Batch-A1：世界视野族 11 号接线（server/src/worldview.ts + index.ts 字面量下发）。
+// S2C +8（647→655 实测）：14 MoveReq / 19 PositionResp（mpTargets 扇出）、24 ParamChangeResp（pushAttrs 旁路）、
+// 28 IdMsg（登录毫秒串）、32 ItemsResp（grantReward 奖励面板）、33 Int2Msg（pushBag0 入包提示）、
+// 34 PlayerStyle（pushWaiGuan 外貌扇出）、37 MapChangeRes（同角色二次登录顶号提示）。
+// 16/21 的帧在 multiplayer.ts 里下发（mpJoin/announceLeave），工具只扫 index.ts 故不计入；31 未接（TrapData 无 mapId/skillid 列）。
+// 另修 grantReward 的 I 前缀分支：原来手改存档不推帧，客户端要等下次背包刷新才看得到任务奖励，现改走 pushBag0。
+const BASELINE = { c2sHandled: 880, s2cSent: 655 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

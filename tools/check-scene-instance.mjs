@@ -29,7 +29,8 @@ if (UNIT) {
   ck('non-f-prefixed stays plain', sceneKeyOf('x1001', 'r1') === 'x1001');
 
   const mk = (connId, id, roomId) => ({
-    connId, player: { id, name: id, lv: 10, race: 1, vocation: 1, sex: 1, mapId: 'f1001' },
+    // 第 189 轮：mpJoin 走 wvViewPlayer → playerview.ts equipListOf 要读 p.items，假 player 必须带该字段。
+    connId, player: { id, name: id, lv: 10, race: 1, vocation: 1, sex: 1, mapId: 'f1001', items: [] },
     px: 0, py: 0, roomId, sent: [],
     send(mid, body) { this.sent.push({ mid, body }); },
     log() {},
