@@ -352,7 +352,11 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // e.strs 发公会弹幕）、1956 是同一批 strs 的广播推送（GuildManager.dealMsg_1956 打开 GuildJinTieRewardDlg）；
 // 1954 回的 GuildJinTieInfo 属于 request/response 且客户端只有 sendMsgCallBack 回调、无 S2C_1954 字面量消费者，
 // 1955 在热更表里没有 resp 类型，两者都不计入 s2cSent。
-const BASELINE = { c2sHandled: 853, s2cSent: 605 };
+// 第 180 轮：职业皮肤引导 934/935/936（server/src/jobskin.ts，HOT-only）。
+// C2S +3（853→856 实测）：934 DemonHunterDlg/DemonHunterPiFuDlg 勾选（it1/it2）、935 DruidPiFuDlg、936 WarlockPiFuDlg。
+// S2C +3（605→608 实测）：934 回 Int3Msg 零帧（MainDaTing/MainUI showDemonHunterDlg 会再次消费同一个 934 帧，
+// 必须回 {it1:0,it2:0,it3:0} 防抖窗；真正弹面板靠登录后主动 push）、935/936 回 IntMsg{it:0}（NetClient.netFun 只在 it=1 时 showDlg）。
+const BASELINE = { c2sHandled: 856, s2cSent: 608 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

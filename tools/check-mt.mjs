@@ -367,7 +367,7 @@ ck('A 1684 与面板状态一致', a1684 !== null && a1684.code === (passOpen ? 
 if (passOpen) ck('A 1684 回包 strs 非空', last(A, 1684) && (last(A, 1684).d.strs ?? []).length === 1);
 A.clear();
 await A.send(1690, { it: 5 });
-const a1690 = last(A, 1690);
+const a1690 = await waitLastF(A, 1690);
 ck('A 1690 code=0（绑钻够）', a1690 !== null && a1690.code === 0);
 ck('A 1690 回的是战令面板', a1690 && a1690.d && (a1690.d.list ?? []).length === 12);
 

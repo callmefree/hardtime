@@ -226,6 +226,7 @@ import {
 } from './wyhd.ts';
 import { missRewardsPayload, updateTreasurePayload } from './treasure.ts';
 import { jinTieListPayload, myJinTieListPayload, jtInfoPayload, jtRowOf, jtSend } from './guildjintie.ts';
+import { introPayload, loginPushes, markConfirm, panelPush } from './jobskin.ts';
 import { tbcGuiNaRankPayload } from './tbcrank.ts';
 // 第 160 轮：轮制活动 XunHuan 非 TBC 族（651/652/662/665 + 653-661/667/668 推送）。
 // 注意：lzInfoPayload / lzGuiNaPayload / lzFishCountPayload 在 tbclunzhi.ts（第 151 轮 TBC 换皮）里已有同名导出，这里必须用别名避免重复声明（node 语法检查查不出，只有真启动才报 SyntaxError）。
@@ -4044,6 +4045,29 @@ const handlers: Record<number, Handler> = {
   1955: (_d, ctx, uuid) => {
     if (!isHot()) return ackCode(ctx, 1955, 0, uuid);
     return ackCode(ctx, 1955, 0, uuid);
+  },
+  // ---- 第 180 轮：职业皮肤引导 934/935/936（热更表独有；回包零帧防二次弹窗）----
+  // 934 it=1 恶魔猎手职业引导 / it=2 皮肤引导；935/936 it=0 勾选、1 取消。
+  // 展示只在登录后按职业 push；客户端回包也进同一处理器，所以响应一律 it*(全 0)。
+  934: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 934, 0, uuid);
+    const it = Number(d?.it ?? 0);
+    if (it !== 1 && it !== 2) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    if (markConfirm(ctx.player, it === 1 ? '934:1' : '934:2')) world.save();
+    ctx.send(934, introPayload(0), 0, uuid);
+    console.log('JOBSKIN 934 confirm it=' + String(it));
+  },
+  935: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 935, 0, uuid);
+    if (Number(d?.it ?? -1) === 0 && markConfirm(ctx.player, '935')) world.save();
+    ctx.send(935, panelPush(false), 0, uuid);
+    console.log('JOBSKIN 935 it=' + String(d?.it ?? -1));
+  },
+  936: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 936, 0, uuid);
+    if (Number(d?.it ?? -1) === 0 && markConfirm(ctx.player, '936')) world.save();
+    ctx.send(936, panelPush(false), 0, uuid);
+    console.log('JOBSKIN 936 it=' + String(d?.it ?? -1));
   },
   // ---- 第 119 轮：TBC 轮制排行榜 1662/1665（bodyless，共用 GuiNaRankInfo，复用 mtFavorRank）----
   1662: (_d, ctx, uuid) => ctx.send(1662, tbcGuiNaRankPayload(ctx.player), 0, uuid),
@@ -11596,6 +11620,9 @@ function pushExtend(ctx: Ctx) {
   // 第 178 轮：集结远征开放态（客户端 MainUI.updateJiheyuanzheng 靠 S2C_1461 的 intValue 决定入口显示，
   // 不推就得等玩家自己打开一次弹窗；1461 只在热更表存在，旧表推送会 encode 失败）。
   setTimeout(() => { if (isHot()) ctx.send(1461, jhzPayload(), 0, 0); }, 1000);
+  if (isHot()) {
+    for (const pu of loginPushes(p)) ctx.send(pu.id, pu.body, 0, 0);
+  }
   setTimeout(() => spawnForMap(ctx), 1500);
   setTimeout(() => startMonsterAI(ctx), 2000);
   // 热更表：S2C_49 必须在 S2C_4 之后（客户端要靠它的尾部 emit 关加载界面/开 MainUI），

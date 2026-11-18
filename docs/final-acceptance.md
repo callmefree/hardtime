@@ -894,6 +894,19 @@
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 180 轮：职业皮肤引导 934 / 935 / 936（goal_round 44/200）
+
+- 族谱：职业皮肤引导（DemonHunterDlg 恶魔猎手引导 / DemonHunterPiFuDlg 恶魔猎手皮肤 / DruidPiFuDlg 德鲁伊皮肤 / WarlockPiFuDlg 术士皮肤）。三个号在热更表与旧表里都是 handler 与 sent 双缺口，且客户端同时存在发送点与消费点。
+- 服务端：新增 server/src/jobskin.ts——skinRows(job) 读 ChuanShuoPFData.txt（实测 17 数据行，job 1–8 各 2 行；job8 = pifu_015 军团指挥官 giftId 512 / pifu_016 受难者 giftId 513，spine 非空）、introPayload(which)（934 的 it1/it2/it3 零帧构造）、panelPush(show)（935/936 的 {it:0|1}）、markConfirm(p,key)（写 p.jobSkinSel，幂等）、loginPushes(p)（按 vocation 8/9/10 与确认台账生成登录推送）。server/src/store.ts 增 jobSkinSel?: Record<string, boolean>。
+- 接线：server/src/index.ts 在 1955 handler 之后新增 934 / 935 / 936 三个 handler（旧表统一 if (!isHot()) return ackCode(...) 空 ack）；enterRole 的 S2C_1461 定时推送之后按 loginPushes(p) 主动 ctx.send 对应帧。
+- 关键契约（探针实测）：① 934 的 S2C 消费者挂在 MainDaTing / MainUI 的 EventCenter 上，服务端回包会再次进入 showDemonHunterDlg，因此 C2S_934 的响应必须是 {it1:0,it2:0,it3:0} 零帧，否则勾选后当场再弹一次面板；真正弹面板靠登录后主动 push。② 935/936 的约定与 934 相反：it=0 是勾选、it=1 是取消，且 NetClient.netFun 只在 it=1 时 showDlg，所以响应必须回 {it:0}。③ it3 对应客户端的 isShowDemonHunterGuide，本轮恒 0。④ 旧表 934/935/936 的 req/resp 全无类型，必须 isHot 门控，否则 encode 会打 no response type for msgId。
+- 探针：新增 tools/check-jobskin.mjs——unit 23 项（job8 两行与 id/giftId/spine、job9/job10 空表不抛、三种载荷、markConfirm 幂等、loginPushes 的 8/9/10 分支与确认后不再推、无 player 兜底）；HOT e2e 15 项（test1 职业 8：首登推 934 it1、C2S 零帧、二次登录推 it2、三次不再推、非法 it 回 S2C_20；jobskin9 推 935、jobskin10 推 936，各自确认后不再推）；OLD e2e 5 项（登录不推、三号空 ack、无 S2C_20）；真实 fixture 额外走 smoke 分支（934 非法 it 错误帧、935/936 回零帧，避免改动线上存档）。
+- 门禁：node --check / --experimental-strip-types --check 全 OK；unit 23/23；隔离服 9106 HOT e2e 15/15 连跑两次（每次重生成 fixture）、9107 OLD 5/5 连跑两次，两侧日志 error|verify|encode|throw 计数 0。
+- 覆盖度：BASELINE 由 {c2sHandled:853,s2cSent:605} 抬到 {856,608}。实测 C2S 856/1007（85.0%）、S2C 608/846（71.9%）、handlers 911、sends 785，COVERAGE_GATE_GREEN；check-proto-compat-full → PROTO_COMPAT_FULL_OK blocked_signals=0（SEND_NO_OLD_RESP 231，SEND_KEY_DROP_OLD 仅既有 S2C_717）。
+- 回归与验收：默认表 regress 40 passed / 0 failed；9100 HOT + 19100 OLD 全量 acceptance pass=77 fail=0、ACCEPTANCE_ALL_GREEN；真实 fixture smoke 复跑通过。
+- 诚实边界：本仓库没有选角流程（DemonHunterDlg 的 isCreateRole / RECHARGE_SUCCESS 从未被驱动），台账只记录玩家确认过引导，不改角色职业、不发 giftId 皮肤道具、不切换外观；ChuanShuoPFData 的 job 列只有 1–8，job9/job10 面板没有任何条目（客户端有 if(o) 守卫，不崩但为空），本轮只保证协议闭环与面板可被拉起；it3 引导标记恒 0。
+
+- 探针稳健性：tools/check-mt.mjs 的 1690（战令买次数）原来在 send 后立即读回包，服务端实测回包在 456ms 才到，导致 acceptance 偶发假红；改为 waitLastF 有界轮询（≤3s）后单跑 49/49、全量 acceptance 77/77。真实 fixture 的 check-jobskin 也放宽为只需 test1 存在（jobskin9/10 只用于隔离服分支），避免对线上存档做任何改动。
 ## 第 179 轮：公会津贴赠送 GuildJinTie 1953 / 1954 / 1955 / 1956（goal_round 43/200）
 
 - 族谱：公会津贴（`GuildMyJinTieListDlg` 赠送 / `GuildJinTieInfoDlg` 详情 / `GuildJinTieRewardDlg` 领取弹窗 / `ChatItem` 聊天链接）。第 118 轮只落了 1951 / 1952 两条纯读占位，本轮补齐台账与三号真实业务。
