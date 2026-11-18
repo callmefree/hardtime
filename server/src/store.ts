@@ -413,6 +413,8 @@ export interface PlayerRecord {
   partnerTeams?: Record<string, string[]>;
   /** 第 171 轮：伙伴方案上场台账——键 'skill:<scene>:<伙伴id>' / 'moneng:<scene>:<伙伴id>'，值 = 方案序号 */
   partnerSlot?: Record<string, number>;
+  /** 第 173 轮：巅峰榜礼包领取台账（key=hd_chongqian/hd_costgold，1=已领；2047 仅空 ack 不发货）。 */
+  springPeakGift?: Record<string, number>;
   /** 第 82 轮：副本内已领取宝箱（FubenConfig.boss 列的下标），S2C_343/727 据此置 state=2 */
   fubenBoxes?: number[];
   /** 第 82 轮：本次副本死亡次数（S2C_336 回给客户端做复活提示） */

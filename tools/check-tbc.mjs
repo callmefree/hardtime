@@ -269,6 +269,12 @@ if (A.netError() || B.netError() || C.netError()) { console.log('FAIL tbc (ws co
 const checks = []; const ck = (n, c) => checks.push([n, !!c]);
 const last = (c, mid) => { const h = c.resps(mid); return h.length ? h[h.length - 1] : null; };
 const raw = (c, mid) => { const h = c.hits(mid).filter((x) => x.uuid !== 0); return h.length ? h[h.length - 1] : null; };
+// 有界等待同一个 msgId 的响应帧：多连接 + 落盘场景下固定 320ms sleep 不够（实测 1485 ack 457ms）。
+const waitRaw = async (c, mid, ms = 3000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { const r = raw(c, mid); if (r) return r; await sleep(40); }
+  return null;
+};
 
 // 0) C 未登录：服务端不许崩，回 code=-1（客户端不会在未登录时请求，这里只验证不抛异常）
 C.clear();
@@ -341,7 +347,7 @@ if (cum) {
 // 4) 1483 通行证面板
 A.clear();
 await A.send(1483, null);
-const a1483 = last(A, 1483);
+const a1483 = await waitRaw(A, 1483);
 ck('A 1483 code=0', a1483 !== null && a1483.code === 0);
 ck('A 1483 list 12 档', a1483 && a1483.d && (a1483.d.list ?? []).length === 12);
 ck('A 1483 it1 从 1 开始', a1483 && a1483.d && a1483.d.list[0].it1 === 1);
@@ -350,9 +356,11 @@ ck('A 1483 count 是数字', a1483 && a1483.d && typeof a1483.d.count === 'numbe
 const beforeCount = a1483 && a1483.d ? a1483.d.count : 0;
 
 // 5) 1485 买活跃度
+// 服务端在这里要做金币/档案落盘，实测 ack 可能 >320ms；固定 sleep 会让 raw() 取到 null
+// 从而误走「金币不足」分支（2026-11-18 第 173 轮全量验收实测 457ms）。改为有界轮询。
 A.clear();
 await A.send(1485, { it: 100 });
-const a1485 = raw(A, 1485);
+const a1485 = await waitRaw(A, 1485);
 if (a1485 && a1485.code === 0) {
   ck('A 1485 买活跃度 code=0', true);
   ck('A 1485 回 FundInfo（count = 旧 + 100）', a1485.d && a1485.d.count === beforeCount + 100);

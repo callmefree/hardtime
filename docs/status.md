@@ -976,6 +976,19 @@ S2C 未下发（198 / 303）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 173 轮：春节伤害榜 749 + 巅峰榜礼包态 2046（goal_round 42/200）
+
+- 族谱：春节活动伤害榜 / 年兽面板（client-hot/SpringHarmDlg.ts + SpringNianShouDlg.ts）与巅峰榜礼包态（client-hot/SpringManager.ts）。749 在 HOT 与 OLD 双表都有 resp=ArenaRankInfo（HOT 多 maxRank=4）；2046 只有 HOT 有 resp=IntStrList，OLD 的 req/resp 全缺且旧客户端无监听。
+- 新增 server/src/springharm.ts：springHarmRows 聚合在线真人（按 player.id 去重）+ 机器人陪跑，恒 >=3 行，按 score 降序后 rank 夹紧 1..100；每行 hurtString 为数字串、serverId 为 sN 形、外观三字段为字符串；真人行 playerInfo 走完整 viewPlayerOf，机器人行整字段省略（发 {} 会让 UserModelComp.showPlayer 解 playerMsg.race 崩溃）。springHarmBody 计算 myRank/myScore，HOT 追加 maxRank。
+- 新增 749 handler（双表）：ctx.send(749, springHarmBody(ctx, liveCtxs, isHot()))。旧表 maxRank 由 proto.ts coerce 按字段名静默丢弃，hurtString 同样被丢弃，旧客户端改读 score，行为与旧表逐字节兼容。
+- 新增 2046 handler（纯 HOT）：list 固定两行 hd_chongqian / hd_costgold，strValue 为榜单 id 原样、intValue 0=未购 / 1=已购，来自存档 p.springPeakGift；旧表直接 return，不发空帧。
+- 新增 server/src/store.ts 字段 springPeakGift?: Record<string, number>（key=榜单 id）；springPeakGiftClaim 提供确定性领取台账（首次成功、重复/未知榜拒绝），本轮暂未接到 2047 的购买回调上。
+- 新增 tools/check-springharm.mjs：unit 23 项（去重、rank 区间、hurtString 数字串、真人 playerInfo 完整、机器人无 playerInfo 键、HOT/OLD maxRank 分流、2046 两行与领取台账）+ HOT e2e 11 项 + OLD e2e 8 项。HOT 连跑两次 11/11、OLD 连跑两次 8/8；服务端日志 error/verify/encode/throw 计数 0。
+- 门禁：syntax 全绿；unit 23/23；隔离服 9106 HOT 11/11 ×2、9107 OLD 8/8 ×2；coverage BASELINE 838/579 → 840/581，实测 c2s=840/1007（83.4%）、s2c=581/846（68.7%）、handlers=895、sends=753、DEAD_SENDS=0、VERDICT=COVERAGE_GATE_GREEN；check-proto-compat-full → VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0；docs/proto-coverage-hot.md 重生成。
+- 诚实边界：全库没有官方春节伤害榜记录表，749 的 score/fight 是按等级拟合（1000+lv*20）、rank 由在线聚合决定，不宣称与官方一致；机器人陪跑只为满足客户端 >=3 行与 top3 展示；2046 只回读态，2047 购买转发仍是空 ack 不发货（死链，已在探针与本节标注），springPeakGift 台账留给后续接购买；SpringRankData 名次档奖励只用于客户端展示，服务端不发奖。
+- 验收探针稳健性：749 的 hurtString 断言按表分流（HOT 断言存在且为数字串，OLD 断言 score 数字），2046 在 OLD 断言完全无帧，避免沿用 HOT 口径造成假红。
+- 验收探针稳健性（本轮实测）：tools/check-tbc.mjs 的 1483 / 1485 与 tools/check-xinshou.mjs 的 1181 原来只靠 send 里的固定 320ms 等待，在多连接 + 落盘场景下 ack 实测到 457ms，导致 A 走「金币不足」与「1181 未回包」两个假红；两处改为 waitRaw / waitLast 有界轮询（≤3s）后单跑 tbc 79/79、xinshou 50/50，全量 acceptance 77/77。
+
 ## 第 172 轮：每日活跃度领奖 425 + 任务面板 424 实化（goal_round 41/200）
 
 - 族谱：每日任务 / 活跃度面板（client-hot/MeiRiRenWuDlg.ts + client-hot/SpringManager.ts）。425 在 HOT 与 OLD 双表均有 req(IntMsg)/resp(IdsMsg) 类型；424 同样双表存在。

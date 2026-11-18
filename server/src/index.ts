@@ -198,6 +198,7 @@ import {
 } from './zhaohui.ts';
 import { springRankPayload } from './springpeak.ts';
 import { hyAddTask, hyClaim, hyPanel } from './springdaily.ts';
+import { springHarmBody, springPeakGiftPayload } from './springharm.ts';
 import {
   advClaimPayload,
   dailyClaimPayload,
@@ -3906,6 +3907,17 @@ const handlers: Record<number, Handler> = {
   2042: (d, ctx, uuid) => ctx.send(2042, springRankPayload(d?.str), 0, uuid),
   2044: (_d, ctx, uuid) => ctx.push(2044, null, 0, uuid),
   2047: (_d, ctx, uuid) => ctx.push(2047, null, 0, uuid),
+  // ---- 第 173 轮：春节伤害榜 749 + 巅峰榜礼包态 2046（见 server/src/springharm.ts）----
+  // 749 双表都要回真榜：SpringHarmDlg 裸 .sort() 且 rank>100 点奖会崩，helper 保证非空、rank 1..100，
+  // 真人 playerInfo 走 viewPlayerOf，机器人整字段省略（{} 会让 UserModelComp.showPlayer 解 playerMsg.race 崩）。
+  749: (_d, ctx, uuid) => {
+    ctx.send(749, springHarmBody(ctx, liveCtxs, isHot()), 0, uuid);
+  },
+  // 2046 只存在于 HOT 响应表且旧表客户端无监听：OLD 直接 return，不回空包也不记覆盖。
+  2046: (_d, ctx, uuid) => {
+    if (!isHot()) return;
+    ctx.send(2046, springPeakGiftPayload(ctx.player), 0, uuid);
+  },
   // ---- 第 116 轮：外域活动 WYHD 族 1571/1576/1579/1587（纯读状态查询，见 server/src/wyhd.ts）----
   // 1571/1576/1579 无请求体；1587 带 IntMsg{it:配置id}（客户端传 1）。四个都回完整 payload，
   // 用 ctx.send（不是 ackCode）。time/endTime/hdEndTime 一律绝对毫秒（登录 serverTime=Date.now()）。

@@ -224,6 +224,12 @@ const login = async (c, accId, roleId) => { await c.send(1, { accId }); await c.
 
 const checks = []; const ck = (n, c) => checks.push([n, !!c]);
 const last = (c, mid) => { const h = c.resps(mid); return h.length ? h[h.length - 1] : null; };
+// 有界等待同号响应：send 里的固定 320ms 在多连接 / 落盘场景下偶尔不够（第 173 轮验收实测 1181 抖动）。
+const waitLast = async (c, mid, ms = 3000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { const r = last(c, mid); if (r) return r; await sleep(40); }
+  return null;
+};
 
 // 0) 未登录不许崩
 const C = client('C');
@@ -350,7 +356,7 @@ ck('1180 选大奖 code=0', last(A, 1180)?.code === 0);
 await A.send(1178, null);
 ck('1178 回显大奖 id=1', last(A, 1178)?.d?.bigRewardId === '1');
 await A.send(1181, null);
-ck('1181 重置一轮 code=0', last(A, 1181)?.code === 0);
+ck('1181 重置一轮 code=0', (await waitLast(A, 1181))?.code === 0);
 await A.send(1178, null);
 ck('1181 后牌面清空', (last(A, 1178)?.d?.prize?.list ?? []).length === 0);
 

@@ -309,7 +309,13 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // C2S +1（837→838 实测）：425 MeiRiRenWuDlg 日/周领奖按钮（{it:1}/{it:2}），两表都有 req/resp 类型。
 // S2C +1（578→579 实测）：425 IdsMsg 消费点（MeiRiRenWuDlg.getPanelReward + SpringManager.onTaskComplete），
 // 424 原本已有发送点与 S2C 消费者，本轮只把载荷从全 0 换成真实台账，不重复计数。
-const BASELINE = { c2sHandled: 838, s2cSent: 579 };
+// 第 173 轮：春节伤害榜 749（SpringHarmDlg / SpringNianShouDlg）与春节巅峰榜礼包态 2046（SpringManager）。
+// 749 req/resp 两表都有 resp=ArenaRankInfo（HOT 多 maxRank），客户端在 client-hot/SpringHarmDlg.ts 与
+// SpringNianShouDlg.ts 有真实 addEvent 消费者 → C2S +1 / S2C +1。helper 在 server/src/springharm.ts，
+// 每行 playerInfo 必须完整 viewPlayerOf 或省略（发 {} 会让 UserModelComp.showPlayer 解 playerMsg.race 崩），
+// rank 夹紧 1..100（SpringHarmDlg.onGetAward 查 SpringRankData rank>100 返回 null 后 .length 崩）。
+// 2046 只有 HOT 表 resp=IntStrList，OLD resp undefined 且无客户端监听、handler isHot() 空返回 → C2S +1 / S2C +1。
+const BASELINE = { c2sHandled: 840, s2cSent: 581 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
