@@ -83,7 +83,7 @@ import { adFinished, adPlayStatus, fishFinish, fishStart, guiNaFinish, guiNaStar
 import { guildMoTaLogPayload } from './guildmotamore.ts';
 import {
   glAddPartner, glBuffInfoPayload, glBuffPayload, glBuffUp, glCfg, glEmptyRoom, glEnsureRoom, glKick,
-  glKickPartner, glJoin, glQuit, glRankPayload, glReady, glRoomListPayload, glRoomOf, glRoomPayload,
+  glKickPartner, glJoin, glQuit, glRankPayload, glReady, glRoomId, glRoomListPayload, glRoomOf, glRoomPayload,
   glSetPartnerProgram, glStart, glTeamPlayers, type GlScene,
 } from './guildlong.ts';
 import {
@@ -816,6 +816,41 @@ function broadcastGuildLong(guildId: string, scene: GlScene, trigger: Ctx): void
   if (n) trigger.log('GUILD LONG SYNC -> ' + n + ' peer(s) scene=' + scene + ' guild=' + guildId);
 }
 
+
+/** 第 181 轮：公会房间详情 / 踢人推送（热更表独有 S2C_1635·1636 / S2C_1815·1816）。
+ * GuildManager.dealMsg_1635 会直接 showDlg(GuildLongTeamInfoDlg) 并置 longRoomData，所以只推给
+ * 当前在房内的成员；dealMsg_1636 在 e.playerId == selfId 时收起面板并弹 000951，故只推给当事人。
+ * 1640/1820（GuildLongPopDlg 把 strValue 当伤害数字）没有真实战斗结算，留到有结算的轮次。 */
+function broadcastGuildRoomDetail(guildId: string, scene: GlScene, kind: 'room' | 'kick', trigger: Ctx, kickedId = ''): void {
+  if (!guildId || !isHot()) return;
+  const peers = guildPeers(liveCtxs, guildId);
+  const views = guildViews(trigger);
+  const cfgMap = glCfg(scene).mapId;
+  const cfgRoom = glRoomId(scene, guildId);
+  let n = 0;
+  for (const c of peers) {
+    const q = c.player;
+    if (!q) continue;
+    const room = glRoomOf(scene, q);
+    if (kind === 'room') {
+      if (!room) continue;
+      // 只给队位里有自己的成员：面板会直接弹出来
+      if (!room.teams.some((t) => t.members.includes(q.id))) continue;
+      // 消息号写字面量：tools/check-coverage-hot.mjs 只统计 send/push 后的数字字面量
+      if (scene === 'ult') c.push(1815, glRoomPayload(q, room, views), 0, 0);
+      else c.push(1635, glRoomPayload(q, room, views), 0, 0);
+      n++;
+    } else {
+      if (!kickedId || q.id !== kickedId) continue;
+      const kickBody = { mapId: room?.mapId ?? cfgMap, roomId: room?.roomId ?? cfgRoom, playerId: kickedId };
+      if (scene === 'ult') c.push(1816, kickBody, 0, 0);
+      else c.push(1636, kickBody, 0, 0);
+      n++;
+    }
+  }
+  if (n) trigger.log('GUILD ROOM DETAIL -> ' + n + ' peer(s) kind=' + kind + ' scene=' + scene + ' target=' + (kickedId || '-'));
+}
+
 /** 第 95 轮：公会矿场报名状态变化后按公会扇出 S2C_1981。
  * GuildMineContDlg.refreshData 只在 code=0 且载荷为真时刷新，故每条连接各自算载荷。 */
 function broadcastGuildMine(guildId: string, trigger: Ctx): void {
@@ -836,6 +871,10 @@ type ReqBody = Record<string, unknown> | null;
 
 /** 1622/1802（以及同号的 1633/1813 拉取）打开组队面板：把公会房间物化出来并回当前房态。 */
 function glRoomReq(scene: GlScene, msgId: number, d: ReqBody, ctx: Ctx, uuid: number): void {
+  // 第 181 轮：旧表 proto/msgmap.json 里 1622/1802/1633/1813 连 resp 类型都没有，
+  // 原实现直接 ctx.send 会打 "encode S2C_1622 failed: no response type for msgId 1622"（客户端永远等不到回包），
+  // 故旧表只回空 ack。
+  if (!isHot()) return ackCode(ctx, msgId, 0, uuid);
   const p = ctx.player;
   if (!p?.guild) {
     ctx.send(msgId, glEmptyRoom(String(d?.str ?? '')), 0, uuid);
@@ -853,7 +892,10 @@ function glJoinReq(scene: GlScene, msgId: number, _d: ReqBody, ctx: Ctx, uuid: n
   if (!p) return ackCode(ctx, msgId, -1, uuid);
   const r = glJoin(scene, p);
   ackCode(ctx, msgId, r.ok ? 0 : -1, uuid);
-  if (r.ok) broadcastGuildLong(String(p.guild?.id ?? ''), scene, ctx);
+  if (r.ok) {
+    broadcastGuildLong(String(p.guild?.id ?? ''), scene, ctx);
+    broadcastGuildRoomDetail(String(p.guild?.id ?? ''), scene, 'room', ctx);
+  }
   ctx.log('GUILD LONG JOIN ' + p.name + ' scene=' + scene + ' ok=' + r.ok + ' reason=' + r.reason + ' teams=' + (r.room?.teams.length ?? 0));
 }
 
@@ -863,7 +905,13 @@ function glQuitReq(scene: GlScene, msgId: number, _d: ReqBody, ctx: Ctx, uuid: n
   if (!p) return ackCode(ctx, msgId, -1, uuid);
   const ok = glQuit(scene, p);
   ackCode(ctx, msgId, ok ? 0 : -1, uuid);
-  if (ok) broadcastGuildLong(String(p.guild?.id ?? ''), scene, ctx);
+  if (ok) {
+    const gid = String(p.guild?.id ?? '');
+    broadcastGuildLong(gid, scene, ctx);
+    broadcastGuildRoomDetail(gid, scene, 'room', ctx);
+    // 退出者自己的队伍面板要收起来（playerId==selfId 时客户端 closeDlg）
+    broadcastGuildRoomDetail(gid, scene, 'kick', ctx, String(p.id));
+  }
   ctx.log('GUILD LONG QUIT ' + p.name + ' scene=' + scene + ' ok=' + ok);
 }
 
@@ -874,7 +922,13 @@ function glKickReq(scene: GlScene, msgId: number, d: ReqBody, ctx: Ctx, uuid: nu
   const target = String(d?.playerId ?? '');
   const r = glKick(scene, p, target);
   ackCode(ctx, msgId, r.ok ? 0 : -1, uuid);
-  if (r.ok) broadcastGuildLong(String(p.guild?.id ?? ''), scene, ctx);
+  if (r.ok) {
+    const gid = String(p.guild?.id ?? '');
+    broadcastGuildLong(gid, scene, ctx);
+    broadcastGuildRoomDetail(gid, scene, 'room', ctx);
+    // 解散（target 为空）没有具体当事人，客户端靠下次拉取刷新
+    if (target && !r.disbanded) broadcastGuildRoomDetail(gid, scene, 'kick', ctx, target);
+  }
   ctx.log('GUILD LONG ' + (r.disbanded ? 'DISBAND' : 'KICK ' + (target || '-')) + ' by=' + p.name + ' scene=' + scene + ' ok=' + r.ok);
 }
 
@@ -887,6 +941,7 @@ function glStartReq(scene: GlScene, msgId: number, _d: ReqBody, ctx: Ctx, uuid: 
   if (r.ok) {
     const gid = String(p.guild?.id ?? '');
     broadcastGuildLong(gid, scene, ctx);
+    broadcastGuildRoomDetail(gid, scene, 'room', ctx);
     // 第 136 轮：终极 Boss 开始后向全公会推 S2C_1821（GuildUltBossEnterDlg 靠它进倒计时条）
     if (scene === 'ult' && gid) {
       const it = ultLeftMs(p);
@@ -908,7 +963,11 @@ function glPartnerReq(scene: GlScene, msgId: number, d: ReqBody, ctx: Ctx, uuid:
   const partnerId = String(add ? d?.strValue ?? '' : d?.str ?? '');
   const ok = p ? (add ? glAddPartner(scene, p, partnerId) : glKickPartner(scene, p, partnerId)) : false;
   ackCode(ctx, msgId, ok ? 0 : -1, uuid);
-  if (ok) broadcastGuildLong(String(p?.guild?.id ?? ''), scene, ctx);
+  if (ok) {
+    const gid = String(p?.guild?.id ?? '');
+    broadcastGuildLong(gid, scene, ctx);
+    broadcastGuildRoomDetail(gid, scene, 'room', ctx);
+  }
   ctx.log('GUILD LONG PARTNER ' + (add ? 'ADD ' : 'KICK ') + partnerId + ' by=' + (p?.name ?? '-') + ' scene=' + scene + ' ok=' + ok);
 }
 
@@ -3139,7 +3198,10 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     const r = glReady('long', p);
     ackCode(ctx, 1630, r.ok ? 0 : -1, uuid);
-    if (r.ok) broadcastGuildLong(String(p?.guild?.id ?? ''), 'long', ctx);
+    if (r.ok) {
+      broadcastGuildLong(String(p?.guild?.id ?? ''), 'long', ctx);
+      broadcastGuildRoomDetail(String(p?.guild?.id ?? ''), 'long', 'room', ctx);
+    }
     ctx.log('GUILD LONG READY ' + (p?.name ?? '-') + ' room=' + String(d?.roomId ?? '-') + ' ok=' + r.ok + ' reason=' + r.reason + ' ready=' + (r.room?.ready.length ?? 0));
   },
   1632: (d, ctx, uuid) => {

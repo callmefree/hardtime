@@ -356,7 +356,12 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // C2S +3（853→856 实测）：934 DemonHunterDlg/DemonHunterPiFuDlg 勾选（it1/it2）、935 DruidPiFuDlg、936 WarlockPiFuDlg。
 // S2C +3（605→608 实测）：934 回 Int3Msg 零帧（MainDaTing/MainUI showDemonHunterDlg 会再次消费同一个 934 帧，
 // 必须回 {it1:0,it2:0,it3:0} 防抖窗；真正弹面板靠登录后主动 push）、935/936 回 IntMsg{it:0}（NetClient.netFun 只在 it=1 时 showDlg）。
-const BASELINE = { c2sHandled: 856, s2cSent: 608 };
+// 第 181 轮：公会房间详情 / 踢人推送（server/src/index.ts 的 broadcastGuildRoomDetail，纯 S2C）。
+// S2C +4（608→612 实测）：1635/1815 GuildManager.dealMsg_1635 / dealMsg_1815（在房成员才推，避免全公会弹面板）、
+// 1636/1816 dealMsg_1636 / dealMsg_1816（只推给被踢/退出者，playerId==selfId 时客户端 closeDlg）。
+// C2S 不变：1627/1628/1629/1630/1631/1624 等发送点第 84/139 轮已计入。
+// 1640/1820（GuildLongPopDlg 把 strValue 当伤害数字）本轮不推，等有真实战斗结算的轮次。
+const BASELINE = { c2sHandled: 856, s2cSent: 612 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

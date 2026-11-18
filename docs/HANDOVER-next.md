@@ -871,6 +871,16 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 181 轮：公会房间详情 / 踢人推送 S2C 1635·1636 / S2C 1815·1816（goal_round 45/200）
+
+- 族谱：公会长队（GuildLong 1622–1638）与公会终极 Boss（1802–1818，编号 +800 同构）的**房态推送**四号。S2C 从 608 抬到 612（72.3%），C2S 不变（发送点第 84/139 轮已计入）。
+- 实现：server/src/index.ts:824 新增 broadcastGuildRoomDetail(guildId, scene, kind, trigger, kickedId)；挂接在已有的 broadcastGuildLong 之后——glJoinReq（入房）、glQuitReq（退出）、glKickReq（踢人/解散）、glStartReq（开始）、glPartnerReq（放人/踢人）与 1630 准备处理器。
+- 收件人规则来自客户端消费方式：GuildManager.dealMsg_1635 / dealMsg_1815 会直接 longRoomData=body + addFloating() + showDlg(GuildLongTeamInfoDlg / GuildUltBossTeamInfoDlg)，所以 1635/1815 **只推给当前在房内的成员**（room.teams.some(t => t.members.includes(selfId))），推给全公会会让没参战的人被弹面板；dealMsg_1636 / dealMsg_1816 在 body.playerId == selfId 时 showPop 000951/000954 + closeDlg + 清 longRoomData，所以 1636/1816 **只推给被踢者本人或退出者自己**（退出时服务端给当事人补一条 playerId=self）。
+- 顺手修掉的真 bug：旧表 proto/msgmap.json 里 1622/1802/1633/1813 连 resp 类型都没有，原 glRoomReq 直接 ctx.send 会打「encode S2C_1622 failed: no response type for msgId 1622」，旧表客户端永远等不到回包；现在 glRoomReq 首行 isHot() 守卫，旧表只回空 ack。
+- 消息号字面量：tools/check-coverage-hot.mjs 只统计 send/push 后的数字字面量，所以推送写成 if (scene === 'ult') c.push(1815, ...) else c.push(1635, ...) 的分支形式（一个变量名会被漏计，第 174 轮同类教训）。
+- 新增探针 tools/check-guildroompush.mjs：unit 17/17（房间号前缀、配置 mapId、入房/退出后的收件人判据、GuildLongRoomInfo 与 KickRoom 字段形状）；HOT e2e 26/26 连跑两次（A=会长入房收 1635、同公会未入房的 B 与未登录的 C 收不到、B 入房后双方都收 1635、A 踢 B 时 B 收 1636{playerId=B} 且 A 收更新后的 1635、A 退出自己收 1636{playerId=A}、终极 Boss 镜像 1815/1816、本轮不推 1640/1820）；OLD e2e 4/4 连跑两次（四号全部无帧，1622 空 ack code=0），两侧日志 error|verify|encode|throw 计数 0。
+- 门禁：syntax node --check / --experimental-strip-types --check 全绿；coverage BASELINE {856,608} → {856,612}，COVERAGE c2s=856/1007 gap=151（85.0%）、s2c=612/846 gap=234（72.3%）、handlers=911、sends=789、DEAD_SENDS=0、VERDICT=COVERAGE_GATE_GREEN；check-proto-compat-full → VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0；regress 40/0（默认表 9100）、acceptance 77/77 ACCEPTANCE_ALL_GREEN（9100 HOT + 19100 OLD，日志 /workspace/.tmp/r181/logs）、真实 fixture（TABLE=hot PORT=9100）复跑 26/26。
+- 诚实边界：1640/1820（GuildLongPopDlg / GuildUltBossPopDlg 把 body.strValue 当本场伤害数字 formatNum 展示）**本轮不推**——服务端没有真实战斗结算，发 0 或合成值都会误导，留给有战斗结算的轮次；解散房间（1629 playerId 空串）没有具体当事人，不补 1636，客户端靠下次拉取 1622 刷新；踢人只对在线连接生效（离线成员没有连接可推）。
 ## 第 180 轮：职业皮肤引导 934 / 935 / 936（goal_round 44/200）
 
 - 族谱：职业皮肤引导（DemonHunterDlg 恶魔猎手引导 / DemonHunterPiFuDlg 恶魔猎手皮肤 / DruidPiFuDlg 德鲁伊皮肤 / WarlockPiFuDlg 术士皮肤）。三个号在热更表与旧表里都是 handler 与 sent 双缺口，且客户端同时存在发送点与消费点。
