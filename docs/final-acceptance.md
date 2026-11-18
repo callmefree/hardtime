@@ -894,6 +894,18 @@
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 179 轮：公会津贴赠送 GuildJinTie 1953 / 1954 / 1955 / 1956（goal_round 43/200）
+
+- 族谱：公会津贴（`GuildMyJinTieListDlg` 赠送 / `GuildJinTieInfoDlg` 详情 / `GuildJinTieRewardDlg` 领取弹窗 / `ChatItem` 聊天链接）。第 118 轮只落了 1951 / 1952 两条纯读占位，本轮补齐台账与三号真实业务。
+- 服务端：`server/src/guildjintie.ts` 重写为 295 行台账实现——`jtRows/jtRowOf`（GuildJinTieAttData 实测 104 行）、`jtStateOf(p,now)`（`p.jinTie{day,sent,records}`，跨天只清 sent、records 保留上限 200 条）、`jtOwnedOf/jtRemainOf`、`myJinTieListPayload`（按实际持有 `wuPinId` 出行 + `reCount` 剩余可送总数）、`jinTieListPayload`（有赠送记录按记录渲染）、`jtSend(p,mode,type,counter,consume,now,nameOf)`、`jtInfoPayload`（GuildJinTieInfo，`getInfo` 至少 1 行、`getTime` 毫秒字符串）。模式 1 = 单类型赠送，模式 2 = 一键把所有持有类型各送一件；每送一件消耗 1 个 `wuPinId` 道具，超过 `GuildJinTieAttData.times` 的每日类型次数则拒绝。
+- 接线：`server/src/index.ts` 的 1951 / 1952 改为传 `ctx.player` 与 `countItem` 的真实台账渲染；新增 1953（成功 `world.save()` + `ctx.send(1953,{strs})` + `ctx.push(1956,{strs})` + `pushItemStock`；失败 `ctx.send(1953,{strs:[typeId]},-1)` 仍保持 ≥1 行）、1954（`jtInfoPayload`）、1955（热更表无 resp 类型，只回 code 帧）。`server/src/store.ts` 增 `jinTie` 台账字段。
+- 修掉的两个真问题：① 1953 首次实跑 `handler C2S_1953 threw TypeError: p.items is not iterable`——`pushItemStock(ctx,p,tempId)` 是三参签名，漏传 `p` 会把 tempId 当玩家；② 旧表冒烟暴露 1951–1956 **六号在 `proto/msgmap.json` 里 req/resp 全无类型**，原 1951/1952 直接 `ctx.send` 会打 `!! encode S2C_1951 failed: no response type for msgId 1951`，已把五号统一改成 `if (!isHot()) return ackCode(...)` 空 ack。
+- 探针：新增 `tools/check-jintie.mjs`——unit 36 项（表结构 104 行、跨天重置、持有/剩余、模式 1 成功扣 1 件且记录落地、未持有 no-item、次数上限 limit-reached、模式 2 一键全送与各类型扣 1 件、1951/1952/1954 载荷不变量、未知类型回退首选行）；HOT e2e 20 项（按 fixture 持有量分支：有道具走成功链路并校验 1956 推送 strs 与 1953 一致，无道具走 `-1` 分支）；OLD e2e 10 项（1951/1952/1953/1954/1955 全空 ack、无 1956 帧）。
+- 门禁：`node --check` / `--experimental-strip-types --check` 全 OK；unit 36/36；隔离服 9106 HOT e2e 20/20 连跑两次、9107 OLD 10/10 连跑两次，两侧日志 `error|verify|encode|throw` 计数 0。
+- 覆盖度：BASELINE 由 `{c2sHandled:850,s2cSent:603}` 抬到 `{853,605}`。实测 C2S 853/1007（84.7%）、S2C 605/846（71.5%）、handlers 908、sends 782，`COVERAGE_GATE_GREEN`；`check-proto-compat-full` → `PROTO_COMPAT_FULL_OK blocked_signals=0`。
+- 回归与验收：默认表 regress `40 passed, 0 failed`；`9100 HOT + 19100 OLD` 全量 acceptance `pass=77 fail=0`、`ACCEPTANCE_ALL_GREEN`；真实 fixture 复跑 `check-jintie.mjs` 20/20。
+- 诚实边界：津贴道具的来源条件（`GuildJinTieSourceData` 的 `F_TodayRechargeLimit` 等 fromWho 条件）未建模，可送数量直接等于背包 `wuPinId` 计数；`GuildConstData` 本地缺表，`dayLimtSe` 全局日限无法读取，只按 `GuildJinTieAttData.times` 的类型次数限制；records 挂在玩家台账（fixture `test1` 的 `guild` 为 null），1951 面板仍是本人台账视角而非全公会视角；`GuildJinTieRewardDlg` 弹窗只按 `AttData.reward` 展示，不额外发放 10004/10005 货币；1955 仅回 code 帧不落档。
+
 ## 第 178 轮：铁匠铺升星 71 + 符文属性统计 990 + 集结远征开放态 1461（goal_round 42/200）
 
 - 族谱：三个热更表独有的号（旧表 `proto/msgmap.json` 的 req/resp 全无，handler 先 `isHot()` 分流空 ack）：71 装备升星（`EquipUpgradeView`）、990 符文属性统计（`RoleSkillView` / `RoleSkillWxmjView`）、1461 集结远征开放态（`JiheyuanzhengDlg` / `MainUI.updateJiheyuanzheng`）。

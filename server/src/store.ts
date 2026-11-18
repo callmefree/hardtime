@@ -417,6 +417,12 @@ export interface PlayerRecord {
   springPeakGift?: Record<string, number>;
   /** 第 175 轮：名人堂一键领取台账（key=mingRenTangData.id，1=已领；621 据此回 state=3）。 */
   hofClaimed?: Record<string, number>;
+  /** 第 179 轮：公会津贴赠送台账——day=自然日、sent=当日各类型已送次数、records=赠送记录（上限 200 条）。 */
+  jinTie?: {
+    day?: string;
+    sent?: Record<string, number>;
+    records?: Array<{ typeId?: string; playerId?: string; playerName?: string; getTime?: string; getCount?: number; isGet?: number }>;
+  };
   /** 第 177 轮：新兵训练营台账（已领任务 / 补给与礼包已购次数）。 */
   xbTrain?: {
     claimed?: Record<string, number>;

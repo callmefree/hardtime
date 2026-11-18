@@ -344,7 +344,15 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 990 回 AttrStatisticsResp{attrs[],verNum}（RoleSkillWxmjView.showFuwenAdd 读 body.attrs.length）、
 // 1461 回 IntStrMsg{intValue:是否开启, strValue:结束时间秒}（MainUI.updateJiheyuanzheng 用它决定按钮与倒计时，
 // 必须按绝对秒时间戳下发，否则 timer.startTimer(Number(strValue)-svrCurTime) 会算出负数）。
-const BASELINE = { c2sHandled: 850, s2cSent: 603 };
+// 第 179 轮：公会津贴赠送 GuildJinTie 1953/1954/1955/1956（server/src/guildjintie.ts 台账重写）。
+// C2S +3（850→853 实测）：1953 GuildMyJinTieListDlg 单个/一键赠送、1954 ChatItem 与 GuildManager.onGetJinTieInfo
+// 的详情请求、1955 ChatItem 点击聊天津贴链接。五号（1951–1956）在旧表 proto/msgmap.json 的 req/resp 全无类型，
+// 所以 handler 一律先 isHot() 分流空 ack（否则 encode 打 no response type for msgId）。
+// S2C +2（603→605 实测）：1953 回 IdsMsg{strs:本次送出的类型 id}（GuildMyJinTieListDlg.onSendSuccess 遍历
+// e.strs 发公会弹幕）、1956 是同一批 strs 的广播推送（GuildManager.dealMsg_1956 打开 GuildJinTieRewardDlg）；
+// 1954 回的 GuildJinTieInfo 属于 request/response 且客户端只有 sendMsgCallBack 回调、无 S2C_1954 字面量消费者，
+// 1955 在热更表里没有 resp 类型，两者都不计入 s2cSent。
+const BASELINE = { c2sHandled: 853, s2cSent: 605 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

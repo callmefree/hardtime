@@ -225,7 +225,7 @@ import {
   zunxiangPayload,
 } from './wyhd.ts';
 import { missRewardsPayload, updateTreasurePayload } from './treasure.ts';
-import { jinTieListPayload, myJinTieListPayload } from './guildjintie.ts';
+import { jinTieListPayload, myJinTieListPayload, jtInfoPayload, jtRowOf, jtSend } from './guildjintie.ts';
 import { tbcGuiNaRankPayload } from './tbcrank.ts';
 // 第 160 轮：轮制活动 XunHuan 非 TBC 族（651/652/662/665 + 653-661/667/668 推送）。
 // 注意：lzInfoPayload / lzGuiNaPayload / lzFishCountPayload 在 tbclunzhi.ts（第 151 轮 TBC 换皮）里已有同名导出，这里必须用别名避免重复声明（node 语法检查查不出，只有真启动才报 SyntaxError）。
@@ -3999,11 +3999,52 @@ const handlers: Record<number, Handler> = {
   // 客户端收到 code 0 只重发 1381，无存档无发物。
   1381: (_d, ctx, uuid) => ctx.send(1381, missRewardsPayload(), 0, uuid),
   1382: (d, ctx, uuid) => ctx.send(1382, updateTreasurePayload(d), 0, uuid),
-  // ---- 第 118 轮：公会津贴 GuildJinTie 族 1951/1952（纯读占位，见 server/src/guildjintie.ts）----
-  // 1951/1952 均 bodyless，回 guildjintie payload；items 各 >=1 行，time 毫秒，reCount>0。
-  // 1953/1954/1955 是赠送写操作，不纳入本轮。
-  1951: (_d, ctx, uuid) => ctx.send(1951, jinTieListPayload(), 0, uuid),
-  1952: (_d, ctx, uuid) => ctx.send(1952, myJinTieListPayload(), 0, uuid),
+  // ---- 第 118 轮：公会津贴 GuildJinTie 族（1951/1952 列表 + 第 179 轮 1953/1954/1955 赠送，见 server/src/guildjintie.ts）----
+  // 1951/1952 均 bodyless，回真实台账渲染的 payload；items 各 >=1 行，time 毫秒，reCount=剩余可送总数。
+  // 1953 赠送（模式 1 单类型 / 模式 2 一键全送），消耗 1 个 wuPinId 道具并发 S2C_1956 推送；
+  // 1954 津贴详情（GuildJinTieInfo，getInfo >=1 行）；1955 HOT 表无 resp 类型只回 code 帧。
+  // 五号均为热更表独有（旧表 proto/msgmap.json 的 1951–1956 req/resp 全无类型，encode 会打
+  // "no response type for msgId"），旧表一律走空 ack。
+  1951: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1951, 0, uuid);
+    return ctx.send(1951, jinTieListPayload(Date.now(), ctx.player), 0, uuid);
+  },
+  1952: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1952, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ctx.send(1952, myJinTieListPayload(), 0, uuid);
+    return ctx.send(1952, myJinTieListPayload(p, (t) => countItem(p, t)), 0, uuid);
+  },
+  1953: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1953, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ctx.send(1953, { strs: [String(d?.strValue ?? '')] }, -1, uuid);
+    const mode = d?.intValue;
+    const typeId = String(d?.strValue ?? '');
+    const r = jtSend(p, mode, typeId, (t) => countItem(p, t), (need) => consumeItems(p, need), Date.now(), (pp) => ({ id: String(pp.id ?? ''), name: String(pp.name ?? '') }));
+    if (!r.ok) {
+      console.log('GUILDJINTIE 1953 reject mode=' + String(mode) + ' type=' + typeId + ' reason=' + r.reason);
+      return ctx.send(1953, { strs: [typeId || 'JinTie011'] }, -1, uuid);
+    }
+    world.save();
+    for (const id of r.strs) {
+      const row = jtRowOf(id);
+      if (row?.wuPinId) pushItemStock(ctx, p, row.wuPinId);
+    }
+    ctx.send(1953, { strs: r.strs }, 0, uuid);
+    ctx.push(1956, { strs: r.strs }, 0, 0);
+    console.log('GUILDJINTIE 1953 send mode=' + String(mode) + ' strs=' + r.strs.join(','));
+  },
+  1954: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1954, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ctx.send(1954, jtInfoPayload(p, d?.str, Date.now()), 0, uuid);
+    return ctx.send(1954, jtInfoPayload(p, d?.str, Date.now(), (pp) => ({ id: String(pp.id ?? ''), name: String(pp.name ?? '') })), 0, uuid);
+  },
+  1955: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1955, 0, uuid);
+    return ackCode(ctx, 1955, 0, uuid);
+  },
   // ---- 第 119 轮：TBC 轮制排行榜 1662/1665（bodyless，共用 GuiNaRankInfo，复用 mtFavorRank）----
   1662: (_d, ctx, uuid) => ctx.send(1662, tbcGuiNaRankPayload(ctx.player), 0, uuid),
   1665: (_d, ctx, uuid) => ctx.send(1665, tbcGuiNaRankPayload(ctx.player), 0, uuid),
