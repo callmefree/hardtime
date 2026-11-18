@@ -273,6 +273,16 @@ const waitPush = async (c, mid, ms = 3000) => {
   }
   return lastPush(c, mid);
 };
+/** 同号 ack/失败帧（uuid != 0）也可能晚于 send 的固定 320ms 才到（验收并发下实测 333ms+），有界等待后再判 code。 */
+const waitAck = async (c, mid, ms = 3000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const f = raw(c, mid);
+    if (f) return f;
+    await sleep(40);
+  }
+  return raw(c, mid);
+};
 
 await login(A, 'test1', p1.id);
 await login(B, 'test2', p2.id);
@@ -305,7 +315,7 @@ const claimable = a1521 && a1521.d ? a1521.d.awards.find((x) => x.state === 2) :
 A.clear();
 if (claimable) {
   await A.send(1522, { strValue: String(claimable.qdIndex) });
-  const r = raw(A, 1522);
+  const r = await waitAck(A, 1522);
   ck('A 1522 领取成功 code=0', r && r.code === 0);
   ck('A 1522 strs 回签到表 id', r && r.d && r.d.strs.length === 1 && r.d.strs[0] === String(claimable.qdIndex));
   ck('A 1522 id 回签到表 id', r && r.d && r.d.id === claimable.qdIndex);
@@ -319,10 +329,12 @@ if (claimable) {
 }
 A.clear();
 await A.send(1522, { strValue: String(claimable ? claimable.qdIndex : 1) });
-ck('A 1522 重复领取 code=-1', raw(A, 1522) !== null && raw(A, 1522).code === -1);
+const d1522 = await waitAck(A, 1522);
+ck('A 1522 重复领取 code=-1', d1522 !== null && d1522.code === -1);
 A.clear();
 await A.send(1522, { strValue: '999' });
-ck('A 1522 未知天 code=-1', raw(A, 1522) !== null && raw(A, 1522).code === -1);
+const d1522x = await waitAck(A, 1522);
+ck('A 1522 未知天 code=-1', d1522x !== null && d1522x.code === -1);
 
 // 3) 1523 / 1524 / 1525 / 1526 棋盘
 A.clear();
@@ -358,7 +370,8 @@ ck('A 1523 list 记到该格次数', q1 && (q1.d.list ?? []).some((x) => x.id ==
 
 A.clear();
 await A.send(1526, { it1: cell, it2: 2 });
-ck('A 1526 惊喜格 code=0', raw(A, 1526) !== null && raw(A, 1526).code === 0);
+const b1526 = await waitAck(A, 1526);
+ck('A 1526 惊喜格 code=0', b1526 !== null && b1526.code === 0);
 A.clear();
 await A.send(1523, null);
 const q2 = last(A, 1523);
@@ -375,7 +388,7 @@ ck('A 1527 ydAllcount 是数字（代币）', s1527 && typeof s1527.d.ydAllcount
 const tokens = s1527 ? s1527.d.ydAllcount : 0;
 A.clear();
 await A.send(1528, { strValue: '1', intValue: 1 });
-const b1528 = raw(A, 1528);
+const b1528 = await waitAck(A, 1528);
 ck('A 1528 回 ack（0 或 -1，没有 resp 类型）', b1528 && (b1528.code === 0 || b1528.code === -1));
 ck('A 1528 代币足够时应当成功', tokens >= 1 ? b1528.code === 0 : b1528.code === -1);
 if (tokens >= 1) {
@@ -451,12 +464,14 @@ ck('A 1536 后 mibaoZixuanId 回显 4 件', m1 && (m1.d.mibaoZixuanId ?? []).len
 ck('A 1536 后 mibaoZixuanIdNum 记已选次数', m1 && m1.d.mibaoZixuanIdNum.find((x) => x.strValue === '1005').intValue >= 1);
 A.clear();
 await A.send(1536, { strValue1: '1005', strValue2: '1006', strValue3: '1007', strValue4: '1009', intValue1: 1 });
-ck('A 1536 稀有度超限 code=-1', raw(A, 1536) !== null && raw(A, 1536).code === -1);
+const b1536bad = await waitAck(A, 1536);
+ck('A 1536 稀有度超限 code=-1', b1536bad !== null && b1536bad.code === -1);
 
 // 1537 重置后再选，保持可重复
 A.clear();
 await A.send(1537, { it: 1 });
-ck('A 1537 重置 code=0', raw(A, 1537) !== null && raw(A, 1537).code === 0);
+const b1537 = await waitAck(A, 1537);
+ck('A 1537 重置 code=0', b1537 !== null && b1537.code === 0);
 A.clear();
 await A.send(1535, null);
 const m2 = last(A, 1535);

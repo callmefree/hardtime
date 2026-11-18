@@ -12,6 +12,7 @@ import { applyExp, attrsOf, expGain, maxExpOf, statsOf } from './progress.ts';
 import { viewPlayerOf, zhanliOf } from './playerview.ts';
 import { World, type PlayerRecord, type TaskState, type MailRecord } from './store.ts';
 import { getEquip, isEquipId } from './equips.ts';
+import { decAggregate, decCommit } from './decompose.ts';
 import {
   BANK_BAG, bankIconIds, bankPages, bankStateOf, bankTabList, clearBankPage,
   depositToBank, moveFrame, setBankState, withdrawFromBank,
@@ -7626,6 +7627,55 @@ const handlers: Record<number, Handler> = {
       ctx.send(54, { it1: weidu, it2: changed }, 0, uuid);
     }
   },
+  // ---- 第 164 轮：装备分解 Decompose 族 59 / 60 / 66（铁匠铺 DecomposeDlg / DecomposeGoodsPreDlg）----
+  // 59 确认分解（两表都有 req 类型、都无 resp）：删装备 + 入材料，回执走 ack。
+  59: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 59, -1, uuid);
+    const raw = d && Array.isArray(d.items) ? d.items : [];
+    const uuids = raw.map((x) => String(x));
+    const r = decCommit(p.items, uuids);
+    if (!r.ok) return ackCode(ctx, 59, -1, uuid);
+    p.items = p.items.filter((x) => !r.removed.includes(x.uuid));
+    for (const m of r.materials) {
+      if (m.strValue.startsWith('I')) pushBag0(ctx, m.strValue, m.intValue);
+    }
+    world.save();
+    ctx.log(`DECOMPOSE 59 items=${r.removed.length} mats=${r.materials.length}`);
+    ackCode(ctx, 59, 0, uuid);
+  },
+  // 60 自动分解设置（DecomposeSet 原样落档，无 resp）：客户端拿 0 码后把同一对象写回 playerData.decomposeSetData。
+  60: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 60, -1, uuid);
+    const q = d && Array.isArray(d.qualityInfo) ? d.qualityInfo : [];
+    p.decomposeSet = {
+      qualityInfo: q.map((x) => ({ it1: Number(x?.it1 ?? 0) || 0, it2: Number(x?.it2 ?? 0) || 0, it3: Number(x?.it3 ?? 0) || 0 })),
+      isHigtScore: Number(d?.isHigtScore ?? 0) || 0,
+      isBind: Number(d?.isBind ?? 0) || 0,
+      isUnlockedHuanhuaEquip: Number(d?.isUnlockedHuanhuaEquip ?? 0) || 0,
+      isMonengEquip: Number(d?.isMonengEquip ?? 0) || 0,
+    };
+    world.save();
+    ctx.log(`DECOMPOSE 60 set quality=${p.decomposeSet.qualityInfo.length}`);
+    ackCode(ctx, 60, 0, uuid);
+  },
+  // 66 分解材料预览（仅热更表有 resp=IntStrMsgList；旧表无 req/resp，客户端不发）：list 至少 1 行，空则 -1。
+  66: (d, ctx, uuid) => {
+    if (!isHot()) return ctx.ack(66, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 66, -1, uuid);
+    const raw = d && Array.isArray(d.items) ? d.items : [];
+    const tempIds: string[] = [];
+    for (const x of raw) {
+      const it = p.items.find((y) => y.uuid === String(x));
+      if (it) tempIds.push(it.tempId);
+    }
+    const list = decAggregate(tempIds);
+    if (list.length === 0) return ackCode(ctx, 66, -1, uuid);
+    ctx.send(66, { list, hdEndTime: '' }, 0, uuid);
+    ctx.log(`DECOMPOSE 66 preview items=${tempIds.length} mats=${list.length}`);
+  },
   // ---- 63 装备升级 / 64 装备洗练（铁匠铺 EquipUpgradeDlg）----
   63: (d, ctx, uuid) => {
     const p = ctx.player;
@@ -8936,6 +8986,31 @@ const handlers: Record<number, Handler> = {
     const it = Number(p.showViewInfo ?? 0) ? 1 : 0;
     ctx.send(103, { it }, 0, uuid);
     ctx.log(`VIEW INFO it1=${it1} it2=${it2} -> ${it}`);
+  },
+
+  // C2S_70 IdMsg{str:装备 tempId}：装备对比（热更表独有，返回"谁穿着/穿过这件装备"的候选角色）
+  70: (d, ctx, uuid) => {
+    if (!isHot()) return ctx.ack(70, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 70, -1, uuid);
+    const tempId = String(d?.str ?? '');
+    const seen = new Set<string>();
+    const viewPlayer: ReturnType<typeof viewPlayerOf>[] = [];
+    const add = (pp: typeof p | null | undefined) => {
+      if (!pp || seen.has(pp.id)) return;
+      seen.add(pp.id);
+      const v = viewPlayerOf(pp);
+      // 客户端 EquipCompareManager.getRoleItemInfo 直接读 equipList/cpEquipList 的 .length，
+      // defaults:false 下空 repeated 会被编码成 undefined —— 两个列表都必须至少 1 行。
+      if (!v.equipList.length) v.equipList = [EQUIP_COMPARE_PLACEHOLDER] as unknown as typeof v.equipList;
+      if (!v.cpEquipList.length) v.cpEquipList = [EQUIP_COMPARE_PLACEHOLDER] as unknown as typeof v.cpEquipList;
+      viewPlayer.push(v);
+    };
+    // 本人必须在列表里（roleSelector 会给本人职业补一条 roleId=自己，找不到就直接空白）
+    add(p);
+    for (const c of liveCtxs) add(c.player);
+    ctx.send(70, { viewPlayer }, 0, uuid);
+    ctx.log(`EQUIP COMPARE ${tempId} candidates=${viewPlayer.length}`);
   },
 
   // C2S_221（空包）：商店限购刷新 -> S2C_221 SCInfoList.limitlist（key 是 shopId）
@@ -10695,6 +10770,12 @@ function pushExtend(ctx: Ctx) {
 }
 
 const wss = new WebSocketServer({ port: PORT, host: '0.0.0.0' });
+
+/** 第 164 轮：装备对比的占位 ItemInfo —— 只为让 equipList/cpEquipList 不是 undefined，tempId 空字符串时客户端 getRoleItemInfo 返回 null。 */
+const EQUIP_COMPARE_PLACEHOLDER = {
+  tempId: '', uuid: '', count: 0, currIndexX: 0, currIndexY: 0,
+  isBind: 0, itemLv: 0, zhanli: 0, isRandomAttr: 0, mainAttr: [],
+};
 
 /** 在线连接表：聊天广播要走它（单机里通常只有 1 个连接，探针会开 2 个） */
 const liveCtxs = new Set<Ctx>();

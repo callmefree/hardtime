@@ -976,6 +976,16 @@ S2C 未下发（198 / 303）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 164 轮：装备对比 70 + 装备分解 59 / 60 / 66（goal_round 34/45）
+
+- 新增 C2S_70 装备对比（热更表独有）：IdMsg{str:tempId} → EquipCompareRole{viewPlayer[]}，候选人 = 本人 + liveCtxs 在线玩家（按 accountId 去重）；每人的 equipList / cpEquipList 强制至少 1 行占位（tempId 空串时客户端 getRoleItemInfo 返回 null，只渲染头像与姓名），避免 defaults:false 下空 repeated 变 undefined 让 EquipCompareManager.initViewPlayer 读 .length 崩溃。旧表空 ack。
+- 新增 server/src/decompose.ts：解析 EquipsData.txt 的 decompose 列（形如 I0100001,1，多段以分号分隔），导出 decOf(tempId) / decAggregate(tempIds) / decPreviewPayload(tempIds) / decCommit(items,uuids)；decCommit 过滤本人拥有且表内有分解行的装备、重复 uuid 只算一次，返回 removed 与聚合材料供调用方入包。
+- C2S_59 DecomposeReq{repeated string items}：按 uuid 校验后删装备、每个 I 前缀材料走 pushBag0 入包、world.save()，成功同 uuid ack；失败 ackCode -1。C2S_60 DecomposeSet{qualityInfo[],isHigtScore,isBind,isUnlockedHuanhuaEquip,isMonengEquip}：归一化后落 PlayerRecord.decomposeSet，幂等保存。C2S_66 DecomposeReq：热更表独有的分解预览，返回 IntStrMsgList{list,hdEndTime}；已知无结果时回 code=-1（客户端 0==code 守卫），旧表连 req 类型都没有故 isHot() 空 ack。
+- 探针 tools/check-decompose.mjs：unit 17/17（decOf/decAggregate/decPreviewPayload/decCommit 的成功与失败分支），隔离 9106 热更表 e2e 14/14 连跑两次，9107 旧表 e2e 5/5；两侧日志无 error/verify/encode。
+- 覆盖度 BASELINE 808/559 → 812/559：handler 862 → 866，sends 725 → 727，C2S 808→812（80.6%），S2C 仍 559（70 与 66 都是 sendMsgCallBack 回调式且无 netFun 消费者，59/60 两表都没有 resp 类型）；check-proto-compat-full VERDICT=PROTO_COMPAT_FULL_OK。
+- 默认表 regress 40/0，9100 HOT + 19100 OLD acceptance 77/77。
+- 诚实边界：分解产出完全由 EquipsData 的 decompose 列静态决定，不建模幸运暴击与品质加成；不校验背包容量上限；70 的候选人只含本服在线玩家，占位行的战力/属性为 0，客户端对比面板对占位行只显示头像与姓名。
+- 验收探针稳健性：tools/check-fate.mjs 的 1522 / 1526 / 1528 / 1536 / 1537 断言原来依赖 send 的固定 320ms 等待，并发下同号 ack 实测 333ms+ 才到，会偶发假红；改为 waitAck 有界等待（≤3s）后单跑 69/69，全量 acceptance 77/77。
 ## 第 163 轮：地图传送 210 / 211 + 装备信息显隐 103（goal_round 33/45）
 
 - 新增 server/src/maps.ts 的 MapTransferData 解析（46 行，键 = mapId + "|" + id，避免全局 id 串图），getTransfer(mapId,id) 供两个传送号共用；所有目标图都能在 MapConfig 中找到。

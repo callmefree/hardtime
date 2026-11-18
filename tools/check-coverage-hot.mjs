@@ -258,7 +258,12 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // S2C 只 +1（557→558：284 有 GuildFlagEditDlg.msg_284 消费者）；1661/1668 早有发送点，1663/1664/1669/1670/285 无 resp 类型不进 s2cSent。
 // 第 163 轮：210 界面传送 / 211 踩点传送（均无 resp 类型，只 ack）与 103 装备信息显隐（IntMsg 响应）。
 // C2S +3（805→808 实测）；S2C +1（558→559：103 有 RoleZhuangBeiView 的 addEvent 消费者，201 早已有发送点，210/211 无 resp 类型不进 s2cSent）。
-const BASELINE = { c2sHandled: 808, s2cSent: 559 };
+// 第 164 轮：C2S_70 装备对比（EquipTipsBodyView 的 sendMsgCallBack 回调式，无 netFun 消费者）+ 装备分解 59 / 60 / 66。
+// C2S +4（808→812 实测）：70 IdMsg{str:tempId}、59 DecomposeReq{repeated string items}、
+// 60 DecomposeSet{qualityInfo[],四个 flag}、66 DecomposeReq（旧表 66 连 req 类型都没有，isHot() 空 ack）。
+// S2C 不增（仍 559）：70 与 66 都走 sendMsgCallBack 回调式且没有 netFun 消费者，59/60 两表都没有 resp 类型，
+// 成功走 ctx.ack、失败走 ackCode 的同号 code=-1，不入 s2cSent 口径。
+const BASELINE = { c2sHandled: 812, s2cSent: 559 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

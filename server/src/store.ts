@@ -461,6 +461,14 @@ export interface PlayerRecord {
     day: string; guiNaUsed: number; guiNaFreeUsed: number; guiNaStartAt: number; guiNaWins: number;
     fish: Record<string, { startAt: number; freeUsed: number; caught: number }>;
   };
+  /** 第 164 轮：装备自动分解设置（C2S_60 DecomposeSet 原样落档，客户端 playerData.decomposeSetData 同构） */
+  decomposeSet?: {
+    qualityInfo: { it1: number; it2: number; it3: number }[];
+    isHigtScore: number;
+    isBind: number;
+    isUnlockedHuanhuaEquip: number;
+    isMonengEquip: number;
+  };
   /** 邮件（C2S_151/152/153/154/155） */
   mails?: MailRecord[];
   /** 好友列表（单机：演示数据 + 玩家主动添加） */

@@ -8,10 +8,10 @@
 | 维度 | 数值 | 口径 |
 |---|---|---|
 | 热更表消息号 | req 727 / resp 1064 / 并集 1298 | `proto/hot/msgmap.json` |
-| 服务端 handler | **862** | `server/src/index.ts` handler 表 |
-| 服务端字面量下发号 | **725** | `ctx.send(<id>)` / `sendAs(<id>)` |
+| 服务端 handler | **866** | `server/src/index.ts` handler 表 |
+| 服务端字面量下发号 | **727** | `ctx.send(<id>)` / `sendAs(<id>)` |
 | C2S 客户端可达 | **1007**（有请求体 696 + 无请求体 311） | client-hot 源码引用 ∩ 热更表 |
-| C2S 已实现 / 缺口 | **808 / 199**（80.2%） | 可达 ∩ handler |
+| C2S 已实现 / 缺口 | **812 / 195**（80.6%） | 可达 ∩ handler |
 | S2C 客户端有消费者 | **846** | client-hot 源码引用 ∩ 热更表 |
 | S2C 已下发 / 缺口 | **559 / 287**（66.1%） | 消费者 ∩ 字面量下发 |
 | 表外死号 | handler 14 / send 3 | 号不在 req ∪ resp |
@@ -26,10 +26,8 @@
 
 | 模块 | 缺口号数 | 号列表（前 12） |
 |---|---|---|
-| `DecomposeGoodsPreDlg.ts` | 3 | 59, 66, 89 |
 | `TeamFubenWishDlg.ts` | 3 | 724, 725, 726 |
 | `AprilFoolsZhuanPanView.ts` | 3 | 1857, 1858, 1859 |
-| `EquipTipsBodyBigView.ts` | 2 | 56, 70 |
 | `SkillPreSetItem.ts` | 2 | 196, 198 |
 | `FubenReward1Dlg.ts` | 2 | 203, 331 |
 | `TeamFubenManager.ts` | 2 | 431, 1513 |
@@ -51,6 +49,8 @@
 | `ZhuLiZhuiGanDlg.ts` | 2 | 2063, 2064 |
 | `ShenQiTipView.ts` | 2 | 2073, 2088 |
 | `ShenQiDecDlg.ts` | 2 | 2081, 2087 |
+| `HJZCHuoBanItem.ts` | 2 | 2095, 2097 |
+| `ChongZhiManager.ts` | 2 | 2133, 2138 |
 
 ## 3. S2C 缺口按响应类型归组（前 20）
 
