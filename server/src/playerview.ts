@@ -73,6 +73,8 @@ interface ItemLike {
   refineJieji?: number;
   star?: number;
   starProgress?: number;
+  /** 第 189 轮 Batch-B1：装备锁（C2S_56） */
+  lock?: number;
   forgeAttr?: Array<{ attrName: string; attrParam: string; quality: number }>;
   forgeScore?: number[];
   appAttr?: Array<{ strValue: string; strValue2: string }>;
@@ -98,6 +100,8 @@ function itemInfoOf(it: ItemLike) {
     currIndexX: 0,
     currIndexY: it.slot ?? 0,
     isBind: 0,
+    // 第 189 轮 Batch-B1：装备锁状态（EquipTipsBodyView 的锁图标读这个字段）
+    isLock: it.lock ?? 0,
     itemLv: it.itemLv ?? cfg?.itemLv ?? 1,
     zhanli: cfg?.zhanli ?? 0,
     isRandomAttr: 1,

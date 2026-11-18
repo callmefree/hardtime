@@ -49,6 +49,14 @@ export interface PlayerRecord {
   /** 当前血量/蓝量（死亡时存 0，登录按上限恢复） */
   hp?: number;
   mp?: number;
+  /** 第 189 轮 Batch-B1：最后一次死亡快照（C2S_123 复活变强面板的数据源） */
+  lastDeath?: {
+    totalDamage?: number;
+    overDamage?: number;
+    skillId?: string;
+    skillName?: string;
+    damageInfo?: Array<{ time?: string; targetId?: string; hurtHPNum?: number; targetName?: string; curHp?: number; type?: number; attackResult?: number; skillId?: string }>;
+  };
   /** 已学技能（id/lv）——为空才下发 S2C_193，避免每次登录都弹「新技能」 */
   skills?: { id: string; lv: number }[];
   items: ItemRecord[];
@@ -561,6 +569,8 @@ export interface TaskState {
 
 /** One stack in a bag. uuid is stable per stack so the client can track it. */
 export interface ItemRecord {
+  /** 第 189 轮 Batch-B1：装备锁（C2S_56 切换，ItemInfo.isLock 下发；1 = 已锁） */
+  lock?: number;
   /** 强化等级（铁匠铺 C2S_63 升的，0 = 未强化） */
   upLv?: number;
   /** 第 141 轮：这件装备当前应用的幻化外观（ItemInfo.huanHEquipId，C2S_692 写入） */

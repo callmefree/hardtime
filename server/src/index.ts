@@ -439,6 +439,10 @@ import {
   pkHjKey, pkJoin, pkRemove, pkRosterPayload, pkTeamPayload, pkUseProgram, pkUsedPayload,
 } from './partner.ts';
 import { asProgram, asSignUp, asUsedPayload } from './arenasignup.ts';
+// 第 189 轮 Batch-B1：13 个 C2S 缺口号的纯逻辑（归一化 / 校验 / 载荷形状 / 表访问）
+import { gmParseCommand, gmCommandAllow, gmKnownCommands, gmEquipTabValid, gmNameCheck, gmNameTypeValid, gmGiftCodeCheck, gmFeedbackCheck, gmFeedbackTypeValid, gmLockToggleReq, gmMoveParse, gmMoveApply, gmCardCollectState, gmDecomposeItems, gmDeathSnapshot, gmAuctionServerIds, gmBossStatus, gmSweepCheck } from './gmisc.ts';
+// 第 189 轮 Batch-A2：15 个角色状态 / 技能状态构造器（本轮接 46/72/86/90/113）
+import { csAttrStatistics, csCardAttrEntries, csCardItemList, csEyePets, csReleaseCondSkill, csStrengthVerList } from './charstate.ts';
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
 // 部分响应体是「嵌套单体」而不是数组/标量（如 377 联系人、696 幻化），
@@ -486,6 +490,8 @@ function claimMail(ctx: Ctx, id: string, uuid: number, msgId: number) {
 }
 
 const world = new World(WORLDFILE);
+/** 第 189 轮 Batch-B1：C2S_89（无 req 类型）从原始帧捞出的 uuid 列表，供 89 handler 消费。 */
+let lastRawIds: string[] = [];
 // 第 71 轮：把各玩家存档里各自一份的 guild 对象收敛到进程内唯一 canon 引用，
 // 使跨连接看到同一份公会状态（成员/申请/资金/公告实时一致）。
 rechainGuilds(world.allPlayers());
@@ -11156,6 +11162,177 @@ const handlers: Record<number, Handler> = {
       onMonsterDead(ctx, a.id);
     }
   },
+
+  // ══ 第 189 轮 Batch-B1：13 个 C2S 缺口号 ══════════════════════════════
+  // 9/12/29/30/40/56/57/87/89/123/172/215/314；72/86 是 Batch-A2 的两个读请求，一并挂在这里。
+  // 纯逻辑在 server/src/gmisc.ts（校验/归一化/载荷形状），本块只做取字段 + 回执 + 落库。
+  9: (d, ctx, uuid) => {
+    // 客户端 GmDlg 只上行、不读回执 ⇒ 恒 ack；本项目没有 GM 权限模型与命令执行器，只记日志。
+    const cmd = gmParseCommand(d?.str);
+    ctx.log('GM ' + (ctx.player?.name ?? '-') + ' level=' + gmCommandAllow(cmd.cmd) + ' known=' + (gmKnownCommands().includes(cmd.cmd) ? 1 : 0) + ' cmd=' + cmd.cmd + ' args=' + cmd.args.join('|'));
+    ctx.ack(9, uuid);
+  },
+  12: (d, ctx, uuid) => {
+    // 装备页签（0 背包 / 4 宠物装备）：只做页签合法性门禁，不做整理排序。
+    if (!gmEquipTabValid(Number(d?.it))) return ackCode(ctx, 12, -1, uuid);
+    ctx.ack(12, uuid);
+  },
+  29: (d, ctx, uuid) => {
+    // 改名：客户端 0==e 才关窗并提示成功 ⇒ 校验失败必须走 ackCode(-1)，否则玩家看到「成功」但名字没变。
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 29, -1, uuid);
+    const strValue = String(d?.strValue ?? '');
+    const intValue = Number(d?.intValue);
+    if (!gmNameTypeValid(intValue)) return ackCode(ctx, 29, -1, uuid);
+    // 第 189 轮 Batch-B1：重名快照直接扫 world.players（store 没有按名索引，角色量级很小）。
+    const others = world.allPlayers().filter((x) => x.id !== p.id).map((x) => String(x.name ?? ''));
+    const chk = gmNameCheck(strValue, others);
+    if (!chk.ok) return ackCode(ctx, 29, -1, uuid);
+    p.name = strValue;
+    world.save();
+    ctx.ack(29, uuid);
+  },
+  30: (d, ctx, uuid) => {
+    // 礼包兑换码：GiftData.txt 432 行没有任何码列 ⇒ gmGiftCodeCheck 恒 no_code_table，绝不回假成功。
+    const r = gmGiftCodeCheck(d?.str);
+    if (!r.ok) return ackCode(ctx, 30, -1, uuid);
+    ctx.ack(30, uuid);
+  },
+  40: (d, ctx, uuid) => {
+    // BUG(0)/建议(1) 反馈：响应类型就是 IntStrMsg，回显类型位 + trim 后的正文。
+    const intValue = Number(d?.intValue);
+    if (!gmFeedbackTypeValid(intValue)) return ackCode(ctx, 40, -1, uuid);
+    const f = gmFeedbackCheck(d?.strValue);
+    if (!f.ok) return ackCode(ctx, 40, -1, uuid);
+    ctx.send(40, { intValue, strValue: f.text }, 0, uuid);
+  },
+  56: (d, ctx, uuid) => {
+    // 装备锁切换：响应 IntMsg{it} = 切换后的 0/1。
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 56, -1, uuid);
+    const req = gmLockToggleReq(d);
+    if (!req.ok) return ackCode(ctx, 56, -1, uuid);
+    const it = p.items.find((x) => x.uuid === req.uuid);
+    if (!it) return ackCode(ctx, 56, -1, uuid);
+    const next = (it.lock ?? 0) === 1 ? 0 : 1;
+    it.lock = next;
+    world.save();
+    ctx.log('ITEM LOCK ' + it.tempId + ' -> ' + next);
+    ctx.send(56, { it: next }, 0, uuid);
+  },
+  57: (d, ctx, uuid) => {
+    // 背包两格交换：MoveItemReq → MoveItemReq + S2C_10 位移帧（客户端靠 10 号刷新格子）。
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 57, -1, uuid);
+    const parsed = gmMoveParse(d);
+    if (!parsed.ok || !parsed.req) return ackCode(ctx, 57, -1, uuid);
+    const req = parsed.req;
+    const before: Array<{ uuid: string; tempId: string; count: number; bag: number; slot: number }> = [];
+    for (const c of req.uuid ? [req.uuid] : []) {
+      const x = p.items.find((v) => v.uuid === c);
+      if (x) before.push({ uuid: x.uuid, tempId: x.tempId, count: x.count, bag: x.bag ?? 0, slot: x.slot ?? -1 });
+    }
+    const occupantProbe = p.items.find((x) => x.uuid !== req.uuid && (x.bag ?? 0) === req.to.x && (x.slot ?? -1) === req.to.y);
+    if (occupantProbe) before.push({ uuid: occupantProbe.uuid, tempId: occupantProbe.tempId, count: occupantProbe.count, bag: occupantProbe.bag ?? 0, slot: occupantProbe.slot ?? -1 });
+    const res = gmMoveApply(p.items, req);
+    if (!res.moved) return ackCode(ctx, 57, -1, uuid);
+    // gmMoveApply 返回的是浅拷贝（...it），落库必须按 changed 把 bag/slot 写回真实记录。
+    for (const c of res.changed) {
+      const live = p.items.find((x) => x.uuid === c.uuid);
+      const next = res.items.find((x) => x.uuid === c.uuid);
+      if (!live || !next) continue;
+      live.bag = next.bag;
+      live.slot = next.slot;
+    }
+    world.save();
+    const mover = p.items.find((x) => x.uuid === req.uuid);
+    if (mover) ctx.send(57, { Id: mover.uuid, currIndexX: mover.bag ?? 0, currIndexY: mover.slot ?? -1, tarIndexX: req.to.x, tarIndexY: req.to.y }, 0, uuid);
+    const addList = res.changed.map((c) => {
+      const live = p.items.find((x) => x.uuid === c.uuid)!;
+      const b = before.find((x) => x.uuid === c.uuid);
+      return { tempId: live.tempId, uuid: live.uuid, count: live.count, createTime: String(p.createdAt), currIndexX: live.bag ?? 0, currIndexY: live.slot ?? -1, tarIndexX: live.bag ?? 0, tarIndexY: live.slot ?? -1, isBind: 1, isLock: live.lock ?? 0, mainAttr: [], fromIndexX: b ? b.bag : 0, fromIndexY: b ? b.slot : -1 };
+    });
+    const delList = before.map((b) => ({ uuid: b.uuid, tempId: b.tempId, count: b.count, currIndexX: b.bag, currIndexY: b.slot }));
+    ctx.send(10, { addList, delList, uptList: [], operate: 1 }, 0, 0);
+  },
+  72: (_d, ctx, uuid) => {
+    // Batch-A2：强化等级总表（StrengthVerList）；OLD 表连 message 都没有 ⇒ 必须 isHot 拦。
+    const p = ctx.player;
+    if (!p) return;
+    if (!isHot()) return ackCode(ctx, 72, 0, uuid);
+    ctx.send(72, csStrengthVerList({ playerId: p.id, strengLvs: p.strengLvs }), 0, uuid);
+  },
+  86: (d, ctx, uuid) => {
+    // Batch-A2：藏品属性汇总（AttrStatisticsResp），只算已激活卡（status=2）的等级成长。
+    const p = ctx.player;
+    if (!p) return;
+    const verNum = Number(d?.it ?? 0);
+    const cards = Object.entries(p.cards ?? {})
+      .filter(([, v]) => (v?.status ?? 0) === 2)
+      .map(([id, v]) => ({ id, lv: v?.lv ?? 0 }));
+    ctx.send(86, csAttrStatistics(csCardAttrEntries(cards), verNum), 0, uuid);
+  },
+  87: (d, ctx, uuid) => {
+    // 藏品卡片状态：只有 hot 表有这个号的 req/resp（旧表两栏都没有）。
+    if (!isHot()) return ackCode(ctx, 87, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 87, -1, uuid);
+    const typeStr = String(d?.str ?? '').trim();
+    if (!/^-?\d+$/.test(typeStr)) return ackCode(ctx, 87, -1, uuid);
+    const st = gmCardCollectState(undefined, typeStr);
+    if (!st) return ackCode(ctx, 87, -1, uuid);
+    const verNum = Number(d?.verNum ?? 0);
+    const has = p.cards?.[String(st.id)];
+    ctx.send(87, { id: String(st.id), num: has ? has.num : st.num, status: has ? has.status : st.status, verNum }, 0, uuid);
+    // Batch-A2：S2C_90 卡数量增量（cardItemInfo），id 必须是 CangPinData 的卡 id（p.cards 的 key 就是）。
+    const rows = Object.entries(p.cards ?? {}).map(([id, v]) => ({ id, count: v?.num ?? 0 }));
+    const cl = csCardItemList(rows);
+    if (cl.list.length) ctx.send(90, cl, 0, 0);
+  },
+  89: (d, ctx, uuid) => {
+    // 分解预览：客户端列表空就关窗 ⇒ 空输入直接 -1；只预览，不扣不加。
+    if (!isHot()) return ackCode(ctx, 89, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 89, -1, uuid);
+    // HOT/OLD 表里 89 都没有 req 类型 ⇒ decodeReq(89) 恒 null，客户端实际把 uuid 列表塞在
+    // 一个通用 IdMsg{str} 里上行（check-batch189b 探针照此模拟）；这里从 raw C2S 帧兜底取值。
+    const rawIds = lastRawIds;
+    lastRawIds = [];
+    const rows: Array<{ tempId: string; count: number }> = [];
+    for (const u of rawIds) {
+      const x = p.items.find((v) => v.uuid === String(u));
+      if (x) rows.push({ tempId: x.tempId, count: x.count });
+    }
+    const out = gmDecomposeItems({ items: rows });
+    if (out.empty) return ackCode(ctx, 89, -1, uuid);
+    ctx.send(89, { list: out.rows, hdEndTime: '' }, 0, uuid);
+  },
+  123: (d, ctx, uuid) => {
+    // 复活变强面板：数据源是 p.lastDeath（死亡分支写入），damageInfo 至少 1 行否则客户端裸读崩溃。
+    if (!isHot()) return ackCode(ctx, 123, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 123, -1, uuid);
+    const snap = gmDeathSnapshot(p.lastDeath);
+    if (!snap) return ackCode(ctx, 123, -1, uuid);
+    ctx.send(123, snap, 0, uuid);
+  },
+  172: (_d, ctx, uuid) => {
+    // 拍卖服务器类型：空 strs 会让客户端 canBuyReq 抛错 ⇒ 必须有兜底行。
+    if (!isHot()) return ackCode(ctx, 172, 0, uuid);
+    ctx.send(172, { strs: gmAuctionServerIds(['s1']) }, 0, uuid);
+  },
+  215: (d, ctx, uuid) => {
+    // 西游 BOSS 挑战状态：响应只有 IntMsg，用 it 承载 BOSS 数字 id。
+    const st = gmBossStatus(undefined, d?.str);
+    if (!st.found) return ackCode(ctx, 215, -1, uuid);
+    ctx.send(215, { it: st.id }, 0, uuid);
+  },
+  314: (d, ctx, uuid) => {
+    // 副本扫荡：只做合法性门禁（f 开头 + FubenConfig 命中），扫荡结算未实现故不扣次数不发奖。
+    const chk = gmSweepCheck(d?.str);
+    if (!chk.ok) return ackCode(ctx, 314, -1, uuid);
+    ctx.ack(314, uuid);
+  },
 };
 
 /** 学会 1 级技能并把技能放进快捷栏。必须在 S2C_4 建好主界面之后推，否则 UI 读到的是空表。 */
@@ -11175,6 +11352,9 @@ function pushSkills(ctx: Ctx) {
     talentList: [],
     skillQuick: [{ index: 0, skillId: '10004' }],
   }, 0, 0);
+  // 第 189 轮 Batch-A2：可释放条件技能池 S2C_113（IdsMsg，两表同形）。服务端没有「条件释放」判定，
+  // 所以池子 = 当前已学技能；客户端 onReleaseCondSkill 是「只增不减」的补池语义。
+  ctx.send(113, csReleaseCondSkill((p?.skills ?? []).map((s) => s.id)), 0, 0);
 }
 
 /** 发任务奖励：finishResult 是类型串，finishResultPars 是对应参数，两者用 ; 对齐。 */
@@ -11519,6 +11699,15 @@ function aiStep(ctx: Ctx) {
         // 进入死亡：血量归零 + net_dead=1，客户端会弹复活面板（ReliveBianQiangDlg）
         ctx.dead = true;
         p.hp = 0;
+        // 第 189 轮 Batch-B1：落下最后一次死亡快照，C2S_123（复活变强面板）从这里取值。
+        // damageInfo 必须至少 1 行（客户端 showDieInfo 裸读 [length-1].targetId）。
+        p.lastDeath = {
+          totalDamage: hit,
+          overDamage: 0,
+          skillId: MONSTER_SKILL,
+          skillName: String(mdef?.name ?? ''),
+          damageInfo: [{ time: String(Date.now()), targetId: m.id, hurtHPNum: hit, targetName: String(mdef?.name ?? m.id), curHp: 0, type: 0, attackResult: monCrit ? 2 : 1, skillId: MONSTER_SKILL }],
+        };
         world.save();
         ctx.log('PLAYER DEAD');
         ctx.send(11, {
@@ -11873,6 +12062,9 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
     // 第 189 轮：服务器时间同步 S2C_28（毫秒串）。客户端收到即 triggerByOpenDay/triggerByTimeQuJian，
     // 开服天数、时段活动、限时商店都靠它，缺帧就得等别的推送才刷新。
     ctx.send(28, wvIdMsg(), 0, 0);
+    // 第 189 轮 Batch-A2：召唤物（眼位宠物）视野 S2C_46。服务端目前没有召唤物实体，如实推一帧空列表
+    // （客户端 addEyePets 对 monsterMsgList for 0 次，是合法空态）。OLD 表连映射都没有，必须 isHot 拦。
+    if (isHot()) ctx.push(46, csEyePets([]), 0, 0);
     // 沉山·衬衣等级/星级：S2C_3 的类型是 LoginPlayerRes，里面没有 chenyiLvStar 字段（客户端 initChenyi(t.chenyiLvStar)
     // 在登录这一步恒为 undefined），真正生效的是 S2C_563 —— NetClient netFun[563] 调 ChenyiManager.updateChenyi(t)
     // 并 emit CHENYI_ACTIVE，面板与红点都靠它。所以登录后补一帧 563。
@@ -12192,6 +12384,18 @@ wss.on('connection', (ws, req) => {
     }
 
     ctx.lastMsgId = f.msgId;
+    // 第 189 轮 Batch-B1：C2S_89 两表都没有 req 类型，decodeReq 恒 null；从原始帧的 protobuf wire
+    // 里捞 string 字段（field 1, wire type 2），让分解预览能拿到真实 uuid 列表。
+    if (f.msgId === 89) {
+      lastRawIds = [];
+      for (let o = 0; o + 1 < f.payload.length;) {
+        const tag = f.payload.readUInt8(o++);
+        if (tag !== 0x0a) { o += 1; continue; }
+        let n = 0; let sh = 0; let b = 0;
+        do { b = f.payload.readUInt8(o++); n |= (b & 0x7f) << sh; sh += 7; } while (b & 0x80 && o < f.payload.length);
+        if (n > 0 && o + n <= f.payload.length) { lastRawIds.push(f.payload.toString('utf8', o, o + n)); o += n; }
+      }
+    }
     const h = handlers[f.msgId];
     if (!h) {
       ctx.log(`no handler for C2S_${f.msgId} ${reqName(f.msgId) ?? '??'}`);

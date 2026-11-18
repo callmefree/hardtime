@@ -359,7 +359,9 @@ ck('A 1524 定制骰 code=0 且 it=2', d2 && d2.code === 0 && d2.d && d2.d.it ==
 const cell = 12;
 A.clear();
 await A.send(1525, { it1: 1, it2: cell, it3: 0 });
-await sleep(150);
+// 第 189 轮：原来固定 sleep(150) 会漏帧（实测 push 在 C2S 之后 493ms 才到，300ms 窗口内偶发假红），
+// 改成有界轮询等 1525 推送或 3s 超时。
+for (let i = 0; i < 75 && !lastPush(A, 1525); i++) await sleep(40);
 ck('A 1525 落点被接受（推 1525，uuid=0）', !!lastPush(A, 1525) && lastPush(A, 1525).code === 0);
 ck('A 1525 推送回显 1 基落点', lastPush(A, 1525) && lastPush(A, 1525).d && lastPush(A, 1525).d.it2 === cell);
 A.clear();
