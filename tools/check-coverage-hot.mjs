@@ -322,7 +322,12 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // ② 同轮修正扫描口径 —— 708/1150/1157/1160/1162/2092 这六条真实下发只以 `c.push(<字面量 id>)` 形式出现
 // （广播扇出），旧扫描只匹配 <x>.send( 于是被误算成缺口；现在 <x>.push(<热更表存在的协议号>) 同样计入。
 // 2091 的推送（2093 成功后补推）原本已由 2091 的 send 点计过，不重复计数。
-const BASELINE = { c2sHandled: 842, s2cSent: 591 };
+// 第 175 轮：名人堂 Hof 端口 —— 621 载荷修正（info.id 必须回配置表 mingRenTangData.id，
+// 否则客户端 initHofMsg 的所有行都匹配不到 info、永远停在 state=1）、622 一键领取真实落库、
+// 624 查看名人堂玩家。C2S +2（842→844 实测）：622 HofDlg 的领取按钮、624 的行点击。
+// S2C 不增（591→591）：624 是 sendMsgCallBack 回调式响应，client-hot 没有 S2C_624 字面量消费者；
+// 622 在 msgmap 里 resp 为空；621 早已有发送点。
+const BASELINE = { c2sHandled: 844, s2cSent: 591 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

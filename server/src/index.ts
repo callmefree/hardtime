@@ -199,6 +199,8 @@ import {
 import { springRankPayload } from './springpeak.ts';
 import { hyAddTask, hyClaim, hyPanel } from './springdaily.ts';
 import { springHarmBody, springPeakGiftPayload } from './springharm.ts';
+// 第 175 轮：名人堂 Hof 621 / 622 / 624
+import { hofClaim, hofPayload, hofViewPayload } from './hof.ts';
 import {
   advClaimPayload,
   dailyClaimPayload,
@@ -8137,27 +8139,39 @@ const handlers: Record<number, Handler> = {
   665: (_d, ctx, uuid) => {
     ctx.send(665, tbcGuiNaRankPayload(ctx.player), 0, uuid);
   },
-  // ---- 名人堂 621：OLD MingRenTangRes{list:[MingRenTangInfo]}；
-  // HOT 1.0.482 MingRenTangData{list:[MingRenTangRes{list:[MingRenTangInfo],verNum}]}。
-  // HofManager.onGetHofMsg 遍历 t.list 后取 s.list / s.verNum，故 HOT 需把 info 再包一层；
-  // verNum=0 对应客户端 m.currentVersion=0（C2S_621 无请求体，无版本字段可回显）。
-  621: (d, ctx, uuid) => {
+  // ---- 第 175 轮：名人堂 Hof 621 / 622 / 624（见 server/src/hof.ts）----
+  // OLD MingRenTangRes{list:[MingRenTangInfo]}；HOT MingRenTangData{list:[MingRenTangRes{list,verNum}]}。
+  // info.id 必须是配置表 mingRenTangData.id（MRT0001...），客户端 initHofMsg 以此建 Map；
+  // 旧实现用玩家 id 冒充，导致名人堂每一行都匹配不到 info、永远 state=1。
+  621: (_d, ctx, uuid) => {
+    ctx.send(621, hofPayload(ctx.player, isHot()), 0, uuid);
+  },
+  // 622 一键领取：客户端 {intValue:1,strValue:页签序号}；服务端按 type1 扫可领行、发货并落台账。
+  // 622 无响应体类型，成功/失败都走 ackCode（code=0/-1），客户端回调只看 code 后本地改 state。
+  622: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (!p) return ctx.send(621, { list: [] }, 0, uuid);
-    const pm = {
-      lv: p.lv, race: p.race, vocation: p.vocation, sex: p.sex, id: p.id, name: p.name,
-      zhanli: 1000 + p.lv * 20, serverId: '1', group: '',
-    };
-    const info = {
-      time: Math.floor(Date.now() / 1000),
-      id: p.id,
-      playerInfo: [{ playerMsg: pm, attrs: [], equipList: [], skillList: [], cpEquipList: [], currEquipUse: 0, masterName: '' }],
-      state: 1,
-      leaderId: p.id,
-    };
-    ctx.send(621, isHot()
-      ? { list: [{ list: [info], verNum: 0 }] }
-      : { list: [info] }, 0, uuid);
+    if (!p) return ackCode(ctx, 622, -1, uuid);
+    const tab = String(d?.strValue ?? d?.str ?? d?.intValue ?? '');
+    const r = hofClaim(p, tab);
+    if (r.rows.length > 0) {
+      for (const [id, n] of r.awards) grantFwItem(ctx, id, n);
+      world.save();
+    }
+    ctx.log('HOF 622 tab=' + tab + ' rows=' + r.rows.length + ' awards=' + r.awards.length + ' reason=' + (r.reason ?? ''));
+    return ackCode(ctx, 622, r.ok ? 0 : -1, uuid);
+  },
+  // 624 查看名人堂玩家：HOT Id2MsgVer{str1:页签, str2:玩家 id} -> AccPlayerInfo；
+  // OLD 没有 624 的 req/resp，必须空 ack。离线/未知 id 回退到请求者自己，保证 playerInfo 非空。
+  624: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 624, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ctx.send(624, null, -1, uuid);
+    const targetId = String(d?.str2 ?? d?.str ?? '');
+    const target = targetId ? [...liveCtxs].map((c) => c.player).find((x) => x && x.id === targetId) ?? p : p;
+    const body = hofViewPayload(p, target);
+    if (!body) return ctx.send(624, null, -1, uuid);
+    ctx.log('HOF 624 target=' + targetId + ' resolved=' + target.id);
+    ctx.send(624, body, 0, uuid);
   },
   // ---- 竞技场排名 631 ArenaRankInfo（M3 排行榜：聚合在线真人 + roster 变化扇出）----
   // 旧实现写死「自己 + 2 机器人」、myRank 恒 1；改为按 liveCtxs 在线真实玩家聚合榜单，

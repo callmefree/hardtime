@@ -415,6 +415,8 @@ export interface PlayerRecord {
   partnerSlot?: Record<string, number>;
   /** 第 173 轮：巅峰榜礼包领取台账（key=hd_chongqian/hd_costgold，1=已领；2047 仅空 ack 不发货）。 */
   springPeakGift?: Record<string, number>;
+  /** 第 175 轮：名人堂一键领取台账（key=mingRenTangData.id，1=已领；621 据此回 state=3）。 */
+  hofClaimed?: Record<string, number>;
   /** 第 82 轮：副本内已领取宝箱（FubenConfig.boss 列的下标），S2C_343/727 据此置 state=2 */
   fubenBoxes?: number[];
   /** 第 82 轮：本次副本死亡次数（S2C_336 回给客户端做复活提示） */

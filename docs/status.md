@@ -976,6 +976,29 @@ S2C 未下发（198 / 303）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 175 轮：名人堂 Hof 621 / 622 / 624（goal_round 39/200）
+
+### 1. 落地内容
+- 新增 `server/src/hof.ts`：读取 `mingRenTangData.txt` 的 255 行配置，导出 `hofRows` / `hofRowById` / `hofQualified` / `hofStateOf` / `hofPayload` / `hofClaim` / `hofViewPayload`。只拟合 `F_PlayerVocLevel`（等级 + 职业，`jobLimit` 兜底），`F_CopyMapSucc` / `F_CopyMapSuccVoc` 没有官方通关日志，一律按未达成处理。
+- 修正 621 载荷：`info.id` 改为配置表 `mingRenTangData.id`（MRT0001…）。客户端 `HofManager.initHofMsg` 以 `info.id` 建 Map，旧实现用玩家 id 冒充会让名人堂每一行都匹配不到 info、永远停在 state=1。HOT 保持 `{list:[{list,verNum:0}]}`，OLD 保持 `{list}`。
+- 新增 C2S_622 一键领取：按 `type1` 扫描 state=2 的行，写 `p.hofClaimed[row.id]` 并汇总 `awards` 发货（10002→money、10003/10004→gold、I/F 前缀入包），`world.save()` 后 `ackCode`。下一次 621 回 state=3。
+- 新增 C2S_624 查看名人堂玩家：HOT `Id2MsgVer{str1:页签,str2:玩家 id} -> AccPlayerInfo{playerInfo,id,longValue}`；离线/未知 id 回退请求者本人，保证 `playerInfo` 非空（空对象会让 `GuildRoleDlgUI` 解引用崩溃）。OLD 表没有 624 的 req/resp，`isHot()` 分流空 ack。
+- `server/src/store.ts` 新增 `hofClaimed?: Record<string, number>` 台账。
+
+### 2. 门禁
+- 语法：`node --check tools/check-hof.mjs`、`node --experimental-strip-types --check server/src/hof.ts server/src/index.ts server/src/store.ts` 全绿。
+- 单测：`node tools/check-hof.mjs --unit` → 27/27 PASS（配置行数、MRT0001、50/60 级边界、职业过滤、副本条件未达成、state 1/2/3、HOT 嵌套 / OLD 扁平、info.id 配置 id、622 领取与重复领取、624 playerInfo/longValue）。
+- 隔离服：9106 HOT e2e 16/16 连跑两次；9107 OLD e2e 12/12 连跑两次（624 只回空 ack，不断言无帧）。两侧日志 error/verify/encode/throw 计数 0。
+- 覆盖度：BASELINE `{c2sHandled:842,s2cSent:591}` → `{844,591}` → `COVERAGE c2s=844/1007 gap=163（83.8%） s2c=591/846 gap=255（69.9%） handlers=899 sends=765`，DEAD_SENDS 0，VERDICT=COVERAGE_GATE_GREEN；`node tools/check-proto-compat-full.mjs` → VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0。
+- 回归：默认表 9100（无 PROTO_DIR）`bash tools/regress.sh` → 40/0。
+- 验收：9100 HOT + 19100 OLD 全量 `tools/acceptance.sh` → OK=77 / FAIL=0，SUMMARY pass=77 fail=0，ACCEPTANCE_ALL_GREEN。
+- 真实 fixture 复跑：`TABLE=hot PORT=9100 WORLD_FILE=server/data/world.json node tools/check-hof.mjs` → 16/16 PASS。
+
+### 3. 诚实边界
+- 名人堂只拟合等级/职业类条件，副本通关类条件恒未达成（服务端没有官方通关日志）。
+- 622 只发配置 awards 里的货币与物品，不模拟购买/充值，也不校验背包上限。
+- 624 只能查在线玩家，离线或未知 id 回退请求者本人；621 的 `verNum` 固定 0，不建模多版本名人堂。
+
 ## 第 174 轮：幻境战场 HJZC 收口 2093 / 2105 + 2102 it3 语义修正 + 覆盖率 push 口径修正（goal_round 43/200）
 
 ### 1. 落地内容
