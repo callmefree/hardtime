@@ -197,6 +197,7 @@ import {
   zhBind, zhBindPayload, zhClaim, zhInfoPayload, zhReward,
 } from './zhaohui.ts';
 import { springRankPayload } from './springpeak.ts';
+import { hyAddTask, hyClaim, hyPanel } from './springdaily.ts';
 import {
   advClaimPayload,
   dailyClaimPayload,
@@ -8043,11 +8044,22 @@ const handlers: Record<number, Handler> = {
     const ids = zunXiangIds();
     ctx.send(494, { list: ids.map((id) => ({ intValue: Number(id), intValue2: 0 })) }, 0, uuid);
   },
+  // 第 172 轮：424 的 dayHyd / weekHyd / dayIndex / weekIndex 改由活跃度台账（server/src/springdaily.ts）
+  // 推导——客户端只认 424 的 index 判「已领」，若仍恒 0 则 425 发过的档位无法回显、可被无限重复领取。
   424: (d, ctx, uuid) => {
-    ctx.send(424, {
-      dayHyd: 0, weekHyd: 0, dayIndex: 0, weekIndex: 0,
-      listMeiri: [], time: String(Date.now()), shareDayReward: 0, shareWeekReward: 0,
-    }, 0, uuid);
+    ctx.send(424, hyPanel(ctx.player, Date.now()), 0, uuid);
+  },
+  // 425 IdsMsg：领取日档（it=1）/ 周档（it=2）中已达标且本周期未领的档位，
+  // 回包 strs 必须是 HuoYueDuData 第一列原文（客户端用 getData(HuoYueDuData, strs[i]) 查 rewards）。
+  425: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(425, { strs: [] }, 0, uuid);
+    const r = hyClaim(p, d?.it, Date.now());
+    if (!r.ok) return ctx.send(20, { errorNum: -1, param: ['参数错误'] }, -1, 0);
+    for (const rw of r.rewards) grantFwItem(ctx, rw.id, rw.count);
+    if (r.granted.length > 0) world.save();
+    ctx.send(425, { strs: r.granted }, 0, uuid);
+    ctx.log('SPRING DAILY 425 it=' + r.type + ' granted=[' + r.granted.join(',') + '] rewards=' + r.rewards.length);
   },
   426: (d, ctx, uuid) => {
     ctx.send(426, { status: 0, time: String(Date.now()), zlHyd: 0, list: [] }, 0, uuid);
@@ -9066,6 +9078,8 @@ const handlers: Record<number, Handler> = {
     t.status = TASK_PASSED;
     p.tasks = p.tasks!.filter((x) => x.id !== id);
     if (!(p.doneTasks ?? []).includes(id)) p.doneTasks = [...(p.doneTasks ?? []), id];
+    // 第 172 轮：完成任务给每日 / 每周活跃度（425 的数据来源之一，封顶见 springdaily.ts）
+    hyAddTask(p, Date.now());
     grantReward(ctx, def);
     world.save();
     ctx.log(`TASK SUBMIT ${id} ${def.name}`);

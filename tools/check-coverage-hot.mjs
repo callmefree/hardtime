@@ -305,7 +305,11 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // C2S +2（835→837 实测）：199 SkillPartnerOptionsView 的按钮、1300 MagicPartnerOptionsView 的按钮。
 // S2C 不增：199 / 1300 的响应分别已在第 106 轮 645 / 973 的发送点里计过（同一 msgId 不重复计数），
 // 本轮只把回显载荷补齐（intValue 方案号 / intValue2 场景 / strValue 伙伴 id）并扇出给同场景连接。
-const BASELINE = { c2sHandled: 837, s2cSent: 578 };
+// 第 172 轮：每日 / 每周活跃度奖励 425 + 424 面板活跃度实化。
+// C2S +1（837→838 实测）：425 MeiRiRenWuDlg 日/周领奖按钮（{it:1}/{it:2}），两表都有 req/resp 类型。
+// S2C +1（578→579 实测）：425 IdsMsg 消费点（MeiRiRenWuDlg.getPanelReward + SpringManager.onTaskComplete），
+// 424 原本已有发送点与 S2C 消费者，本轮只把载荷从全 0 换成真实台账，不重复计数。
+const BASELINE = { c2sHandled: 838, s2cSent: 579 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

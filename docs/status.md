@@ -976,6 +976,16 @@ S2C 未下发（198 / 303）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 172 轮：每日活跃度领奖 425 + 任务面板 424 实化（goal_round 41/200）
+
+- 族谱：每日任务 / 活跃度面板（client-hot/MeiRiRenWuDlg.ts + client-hot/SpringManager.ts）。425 在 HOT 与 OLD 双表均有 req(IntMsg)/resp(IdsMsg) 类型；424 同样双表存在。
+- 新增 server/src/springdaily.ts：解析 HuoYueDuData.txt（36 数据行，type=1 日档 id=1..5 hyd=20/40/60/80/100，type=2 周档 id=6..10 hyd=120..600）；导出 hyRows/hyTiers/hyStateOf/hyAddTask/hyClaim/hyPanel。活跃度按 UTC 自然日 / ISO 周分桶，首次访问以 doneTasks.length*20 种子化并在 100/600 封顶；完成任务（C2S_422）时 hyAddTask 加 20 点。
+- 修正 424 handler：原来 dayHyd/weekHyd/dayIndex/weekIndex 四个字段恒 0，导致面板永远显示 0 档已领、无可领；现在改读 hyPanel(p,now)。领取状态只以 424 的 dayIndex/weekIndex 为准（客户端不读 425 判状态），必须与 425 的发放自洽。
+- 新增 425 handler：领取日档（it=1）/ 周档（it=2）中 hyd 已达标且本周期未领的档位，回包 strs 为 HuoYueDuData 第一列原文（客户端 `getData(HuoYueDuData, strs[i])` 查 rewards）；奖励按 grantFwItem 入包 / 加钱（10002/10004 → 货币，I 前缀 → 背包）；已领档位写入 p.huoYue.claimedDay/claimedWeek 并 world.save()，重复请求回空 strs（幂等、不重复发奖）。
+- 新增 tools/check-springdaily.mjs：unit 34 项（表解析、跨日/跨周重置、上下限、发放与幂等、424 与 425 状态自洽）+ HOT e2e 13 项 + OLD e2e 13 项（旧表 handler 同样实现）。HOT 探针按存档现状分支断言，连跑两次 13/13（首次领取分支）与 12/12（幂等分支）均通过；服务端日志 error/verify/encode/throw 计数 0。
+- 门禁：syntax 全绿；unit 34/34；隔离服 9106 HOT 13/13 + 12/12、9107 OLD 13/13；coverage BASELINE 837/578 → 838/579，实测 c2s=838/1007（83.2%）、s2c=579/846（68.4%）、handlers=893、sends=751、DEAD_SENDS=0、VERDICT=COVERAGE_GATE_GREEN；check-proto-compat-full → VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0；docs/proto-coverage-hot.md 重生成。
+- 诚实边界：活跃度来源是本地近似（doneTasks 历史 + 任务提交 +20），不接入官方每日任务重置/活跃度日志；HuoYueDuData 的 superRewards/teamRewards 列未建模；无真实跨日任务状态，dayIndex/weekIndex 只代表本进程发过的档位，不跨存档历史。
+
 ## 第 171 轮：伙伴方案上场 199（技能）/ 1300（魔核）（goal_round 40/200）
 
 - 族谱：好友 / 副本侧伙伴方案面板——client-hot/SkillPartnerOptionsView.ts（技能方案）、client-hot/MagicPartnerOptionsView.ts（魔核方案）；队友侧消费者 client-hot/FubenHuobanView.ts 的 onHuobanSkillUse、client-hot/WorldBossSubView.ts 的 onSkillSetUsed。
