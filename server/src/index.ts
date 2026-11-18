@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { blankResp, decodeReq, encodePush, encodeResp, reqName, respName, respOnly, isHot } from './proto.ts';
 import { upgradeRow } from './upgrade.ts';
 import { allShop, getShop, purseOf, isVirtualItem, allSwShop, getSwShop, allSmShop, getSmShop } from './shop.ts';
-import { getMap, isDungeonMap } from './maps.ts';
+import { getMap, getTransfer, isDungeonMap } from './maps.ts';
 import { parseC2S, buildS2C } from './frame.ts';
 import { applyExp, attrsOf, expGain, maxExpOf, statsOf } from './progress.ts';
 import { viewPlayerOf, zhanliOf } from './playerview.ts';
@@ -8916,6 +8916,28 @@ const handlers: Record<number, Handler> = {
   201: (d, ctx, uuid) =>
     enterMapAt(ctx, String(d?.strValue ?? ''), Number(d?.intValue ?? 0), Number(d?.intValue2 ?? 0), uuid),
 
+  // C2S_211 Str2Msg{strValue:当前图, strValue2:transferId}：踩点传送（无 resp 类型 → 只 ack）
+  211: (d, ctx, uuid) =>
+    doTransfer(ctx, 211, d?.strValue, d?.strValue2, '', uuid),
+  // C2S_210 TransferResp{currMapId, transferId, bossId}：界面/NPC 传送（无 resp 类型 → 只 ack）
+  210: (d, ctx, uuid) =>
+    doTransfer(ctx, 210, d?.currMapId, d?.transferId, d?.bossId, uuid),
+  // C2S_103 Int2Msg{it1,it2}：装备信息显隐开关（热更表独有；it2=-1 是读，it1=1 是写）
+  103: (d, ctx, uuid) => {
+    if (!isHot()) return ctx.ack(103, uuid);
+    const p = ctx.player;
+    if (!p) return;
+    const it1 = Number(d?.it1 ?? 0);
+    const it2 = Number(d?.it2 ?? -1);
+    if (it1 === 1 && (it2 === 0 || it2 === 1)) {
+      p.showViewInfo = it2;
+      world.save();
+    }
+    const it = Number(p.showViewInfo ?? 0) ? 1 : 0;
+    ctx.send(103, { it }, 0, uuid);
+    ctx.log(`VIEW INFO it1=${it1} it2=${it2} -> ${it}`);
+  },
+
   // C2S_221（空包）：商店限购刷新 -> S2C_221 SCInfoList.limitlist（key 是 shopId）
   221: (_d, ctx, uuid) => {
     const p = ctx.player;
@@ -10345,6 +10367,40 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
   if (isCopyMap(mapId)) broadcastCopyView(ctx);
   if (prevMap && prevMap !== mapId) broadcastCopyViewAt(prevMap, prevRoom);
   setTimeout(() => spawnForMap(ctx), 1600);
+}
+
+
+/** 第 163 轮：210（界面/飞行传送）与 211（踩点传送）共用。MapTransferData 以 (mapId,id) 为键，
+ *  换图效果只能靠 S2C_201 推（两个号都没有 resp 类型，ctx.send(210/211) 会 encode 失败）。 */
+function doTransfer(ctx: Ctx, msgId: number, mapIdRaw: unknown, transferIdRaw: unknown, bossIdRaw: unknown, uuid: number): void {
+  const p = ctx.player;
+  if (!p) return;
+  const mapId = String(mapIdRaw ?? '');
+  const transferId = String(transferIdRaw ?? '');
+  const bossId = String(bossIdRaw ?? '');
+  if (!transferId) {
+    ctx.log(`TRANSFER ${msgId} skip empty transferId map=${mapId} boss=${bossId}`);
+    return ctx.ack(msgId, uuid);
+  }
+  const row = getTransfer(mapId, transferId);
+  if (!row) {
+    ctx.log(`TRANSFER ${msgId} unknown map=${mapId} id=${transferId}`);
+    return ctx.ack(msgId, uuid);
+  }
+  const target = getMap(row.targetId);
+  if (!target) {
+    ctx.log(`TRANSFER ${msgId} target map missing ${row.targetId}`);
+    return ctx.ack(msgId, uuid);
+  }
+  if (bossId && !getMonster(bossId)) ctx.log(`TRANSFER ${msgId} unknown bossId=${bossId} (仅记录，不建房间)`);
+  // 防回环：已在目标格上就不要再发 201，否则 PlayerControl 每步都会重复触发
+  if (String(p.mapId) === row.targetId && Number(p.mapX) === row.targetX && Number(p.mapY) === row.targetY) {
+    ctx.log(`TRANSFER ${msgId} skip already at ${row.targetId} ${row.targetX},${row.targetY}`);
+    return ctx.ack(msgId, uuid);
+  }
+  ctx.log(`TRANSFER ${msgId} ${mapId}#${transferId} -> ${row.targetId} ${row.targetX},${row.targetY}${bossId ? ' boss=' + bossId : ''}`);
+  enterMapAt(ctx, row.targetId, row.targetX, row.targetY, uuid);
+  ctx.ack(msgId, uuid);
 }
 
 function spawnForMap(ctx: Ctx) {

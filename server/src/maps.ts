@@ -48,6 +48,55 @@ export function getMap(id: string): MapDef | undefined {
   return loadMaps().get(id);
 }
 
+export interface MapTransfer {
+  mapId: string;
+  id: string;
+  currX: number;
+  currY: number;
+  targetId: string;
+  targetX: number;
+  targetY: number;
+  type: number;
+}
+
+let transferCache: Map<string, MapTransfer> | null = null;
+
+/** MapTransferData.txt：踩点（211）/界面传送（210）共用的 46 行表，键 = mapId + "|" + id。 */
+export function loadMapTransfers(): Map<string, MapTransfer> {
+  if (transferCache) return transferCache;
+  const out = new Map<string, MapTransfer>();
+  try {
+    const lines = readFileSync(new URL('../data/config/MapTransferData.txt', import.meta.url).pathname, 'utf8').split('\n');
+    const header = lines[0].split(String.fromCharCode(96));
+    const col = (n: string) => header.indexOf(n);
+    for (let i = 2; i < lines.length; i++) {
+      const line = lines[i];
+      if (!line.trim()) continue;
+      const c = line.split(String.fromCharCode(96));
+      const mapId = c[col('mapId')] ?? '';
+      const id = c[col('id')] ?? '';
+      if (!mapId || !id) continue;
+      out.set(mapId + '|' + id, {
+        mapId,
+        id,
+        currX: Number(c[col('currX')]) || 0,
+        currY: Number(c[col('currY')]) || 0,
+        targetId: c[col('targetId')] ?? '',
+        targetX: Number(c[col('targetX')]) || 0,
+        targetY: Number(c[col('targetY')]) || 0,
+        type: Number(c[col('type')]) || 0,
+      });
+    }
+  } catch { /* 缺表时返回空表，handler 会静默 ack */ }
+  transferCache = out;
+  return out;
+}
+
+export function getTransfer(mapId: string, id: string): MapTransfer | undefined {
+  return loadMapTransfers().get(String(mapId) + '|' + String(id));
+}
+
+
 /** 副本 id 形如 f1001；主城/野外 m1001；跨服/活动另有前缀 */
 export function isDungeonMap(id: string): boolean {
   return /^f\d+/.test(id);

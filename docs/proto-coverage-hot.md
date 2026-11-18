@@ -8,12 +8,12 @@
 | 维度 | 数值 | 口径 |
 |---|---|---|
 | 热更表消息号 | req 727 / resp 1064 / 并集 1298 | `proto/hot/msgmap.json` |
-| 服务端 handler | **859** | `server/src/index.ts` handler 表 |
-| 服务端字面量下发号 | **723** | `ctx.send(<id>)` / `sendAs(<id>)` |
+| 服务端 handler | **862** | `server/src/index.ts` handler 表 |
+| 服务端字面量下发号 | **725** | `ctx.send(<id>)` / `sendAs(<id>)` |
 | C2S 客户端可达 | **1007**（有请求体 696 + 无请求体 311） | client-hot 源码引用 ∩ 热更表 |
-| C2S 已实现 / 缺口 | **805 / 202**（79.9%） | 可达 ∩ handler |
+| C2S 已实现 / 缺口 | **808 / 199**（80.2%） | 可达 ∩ handler |
 | S2C 客户端有消费者 | **846** | client-hot 源码引用 ∩ 热更表 |
-| S2C 已下发 / 缺口 | **558 / 288**（66.0%） | 消费者 ∩ 字面量下发 |
+| S2C 已下发 / 缺口 | **559 / 287**（66.1%） | 消费者 ∩ 字面量下发 |
 | 表外死号 | handler 14 / send 3 | 号不在 req ∪ resp |
 
 ## 1. 为什么不是「727 条全写 handler」
@@ -29,11 +29,9 @@
 | `DecomposeGoodsPreDlg.ts` | 3 | 59, 66, 89 |
 | `TeamFubenWishDlg.ts` | 3 | 724, 725, 726 |
 | `AprilFoolsZhuanPanView.ts` | 3 | 1857, 1858, 1859 |
-| `RoleZhuangBeiView.ts` | 2 | 12, 103 |
 | `EquipTipsBodyBigView.ts` | 2 | 56, 70 |
 | `SkillPreSetItem.ts` | 2 | 196, 198 |
 | `FubenReward1Dlg.ts` | 2 | 203, 331 |
-| `MapManager.ts` | 2 | 210, 211 |
 | `TeamFubenManager.ts` | 2 | 431, 1513 |
 | `HofDlg.ts` | 2 | 622, 624 |
 | `ArenaBuyCountDlg.ts` | 2 | 641, 971 |
@@ -51,6 +49,8 @@
 | `BaoShiGaiZaoDlg.ts` | 2 | 1975, 1976 |
 | `FubenNpcDlg.ts` | 2 | 2051, 2052 |
 | `ZhuLiZhuiGanDlg.ts` | 2 | 2063, 2064 |
+| `ShenQiTipView.ts` | 2 | 2073, 2088 |
+| `ShenQiDecDlg.ts` | 2 | 2081, 2087 |
 
 ## 3. S2C 缺口按响应类型归组（前 20）
 
@@ -61,7 +61,7 @@
 | `IntMsg` | 30 | 36, 86, 239, 242, 391, 413, 425, 480, 571, 753 … |
 | `Accepttask` | 21 | 411, 592, 595, 596, 612, 653, 654, 657, 658, 755 … |
 | `Int2StrMsg` | 12 | 68, 117, 405, 478, 572, 683, 953, 1612, 1640, 1781 … |
-| `Int2Msg` | 10 | 33, 103, 225, 427, 573, 660, 1575, 1859, 2089, 2148 |
+| `Int2Msg` | 9 | 33, 225, 427, 573, 660, 1575, 1859, 2089, 2148 |
 | `IdsMsg` | 7 | 21, 113, 115, 479, 532, 1956, 1961 |
 | `NianShouMapMsg` | 7 | 752, 1417, 1496, 1642, 1786, 1822, 1843 |
 | `StartGame` | 6 | 309, 347, 709, 797, 1631, 1811 |

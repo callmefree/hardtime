@@ -72,6 +72,8 @@ export interface PlayerRecord {
   shenghen?: { level: number };
   /** 沉山·衬衣等级/星级（C2S_561/562/564/565，变动后由 S2C_563 同步） */
   chenshan?: { lv: number; star: number };
+  /** 第 163 轮：装备面板是否显示属性详情（C2S_103 写入，S2C_103 回读） */
+  showViewInfo?: number;
   /** 第 146 轮：训练营（XunlianYing）台账，key = verNum（'0' 经典 / '1' TBC），{lv 营地等级, rankLv 阶级} */
   xunlian?: Record<string, { lv: number; rankLv: number }>;
   /** 第 148 轮：元旦/新春活动领取台账，key = `ny|qr:<type>:<配置id>` → 已领次数 */

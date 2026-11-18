@@ -976,6 +976,15 @@ S2C 未下发（198 / 303）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 163 轮：地图传送 210 / 211 + 装备信息显隐 103（goal_round 33/45）
+
+- 新增 server/src/maps.ts 的 MapTransferData 解析（46 行，键 = mapId + "|" + id，避免全局 id 串图），getTransfer(mapId,id) 供两个传送号共用；所有目标图都能在 MapConfig 中找到。
+- C2S_211 Str2Msg{strValue:当前地图, strValue2:传送点 id} 与 C2S_210 TransferResp{currMapId,transferId,bossId} 共用 doTransfer(): 校验表行/目标图、防回环（已在目标格只 ack 不再推 201），换图效果由 S2C_201 MapChangeRes 下发；两个号在两表均无 resp 类型，只能同 uuid ack，不能 ctx.send。
+- C2S_103 Int2Msg{it1,it2}（热更表独有）读写装备面板属性详情开关：it2=-1 为读、it1=1 且 it2∈{0,1} 为写；状态落 PlayerRecord.showViewInfo，响应 IntMsg{it} 恒为最终状态，避免 it2=-1 回显把按钮关掉；旧表仍空 ack。
+- 探针 tools/check-transferinfo.mjs：unit 9/9，隔离 9106 热更表 e2e 21/21（含重复踩点防回环、空/未知 transferId 不换图、103 读写持久化）连跑两次，9107 旧表 e2e 4/4；两侧日志无 error/verify/encode。
+- 覆盖度 BASELINE 805/558 → 808/559：handler 859 → 862，sends 722 → 725，C2S 805→808（80.2%），S2C 558→559（66.1%）；check-proto-compat-full VERDICT=PROTO_COMPAT_FULL_OK。
+- 默认表 regress 40/0，9100 HOT + 19100 OLD acceptance 77/77。
+- 诚实边界：210 的 bossId 只记日志、不创建 Boss 房间；不校验踩点距离/传送门槛/会员权限（表里 46 行 type 全为 0，transferIdLimit 未建模）；103 只存本地开关，登录不额外推送，靠客户端打开装备面板时的查询同步。
 ## 第 162 轮：轮制小游戏 1663 / 1664 / 1669 / 1670 + 公会旗帜 284 / 285（goal_round 32/45）
 
 - 新增 `server/src/tbcminigame.ts`：按日台账 `p.lunzhiMini`（整理开场/免费次数/胜利数 + 每个钓场开场/免费/渔获），配置读 `LbFishTbcData`（3 个钓场、饵料与渔获池、freeTimes）与 `LbConstTbcData`（`speedReward1` / `tieJiangRewards` / `costSpeed`）；`lmFishStatus` / `lmGuiNaStatus` 让 1668 / 1661 从静态载荷升级为真实台账，空状态仍与旧默认值完全一致（兼容既有探针）。
