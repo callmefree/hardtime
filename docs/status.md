@@ -976,6 +976,18 @@ S2C 未下发（198 / 303）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 182 轮：技能方案 SkillPreset 196 / 198 + 登录 skillTalentSet（goal_round 46/200）
+
+- 族谱：角色技能方案（SkillOrderData 的 typeValue=2「自定义」6 行，方案一..方案六）——196 选用/翻页、198 改名，并把登录扩展包里的 skillTalentSet 从占位实化。C2S 从 856 抬到 858（85.2%），S2C 保持 612（72.3%）。
+- 实现：新增 server/src/skillpreset.ts（SpRow/SpState/SpUseRow、spRows/spRowByIndex/spIndexByOrderId/spStateOf/spNameOf/spLearned/spSkillQuick/spUseRow/spSelect/spSanitizeName/spRename/spTalentSet）；server/src/store.ts 增 skillPreset?:{idx,names}；server/src/index.ts 新增 196（spSelect：it1=1 按页签序号、it1=0 按 SkillOrderData.id）与 198（spRename）两个 handler，并把登录扩展包 index.ts:11688 的 skillTalentSet: [{index:0,skillTalent:[],}] 换成 spTalentSet(p)。
+- 客户端契约（决定实现形状）：client-hot/SkillPresetView.ts onItemClick → C2S_196{it1:1,it2:页签序号}；client-hot/SkillPreSetItem.ts onBtnUseClick → C2S_196{it1:0,it2:data.id}，onEditEndCb → sendMsgCallBack(C2S_198{intValue:idx,strValue:名称}) 且只取回调参数的 strValue 当最终名；client-hot/SkillManager.ts skillOrderUseResp 读 talentList.length / skillQuick / currSkillIndex / indexName / equipUse，并把 skillInfo[skillQuick[i].skillId].type 写成 auto；updateSkillPreset 直接取 skillTalentSet[0].index 与 skillTalent[e]，缺元素会在登录时就崩，所以两者都必须有内容。
+- 空 repeated 兜底：配置里 6 个 Custom 行的 skillIds 全空（快捷栏留给玩家排），而协议没有「保存快捷栏」的 C2S —— 服务端拿不到玩家排布，因此 spSkillQuick 在配置为空时按已学技能（p.skills）兜底、仍为空再给 1 行占位；talentList 恒给 1 行 {currIndex:-1,talents:[]}。protobufjs defaults:false 下空 repeated 会被省略成 undefined，客户端 .length 会直接 TypeError。
+- 表实测：server/data/config/SkillOrderData.txt 前两行表头，typeValue=2 共 6 行 id=7/8/9/10/21/22、txt=方案一..方案六、unclock=0/10/20/30/40/50、skillIds 全空；服务端不校验 unclock（解锁判定在客户端）。
+- 双表差异：HOT SkillUseRes 有 field 6 equipUse（proto/hot/gamepb.proto:1750-1757），旧表 proto/gamepb.proto:1398-1404 没有该字段，proto.ts 的 coerce 会静默丢键 —— 探针按表分流断言（HOT equipUse=0 / OLD undefined）。196/198 两张表都注册了 req+resp，所以不需要 isHot 守卫。
+- 新增探针 tools/check-skillpreset.mjs：unit 33/33（表行/顺序/unclock/typeValue、越界、id→序号、默认名与台账覆盖、控制字符过滤与 12 字截断、快捷栏兜底、spUseRow 形状、spSelect 四种分支、spRename 三种失败、spTalentSet 形状）；HOT e2e 21/21 连跑两次、OLD e2e 21/21 连跑两次，两侧日志 error|verify|encode|throw 计数 0。
+- 探针踩的两个坑（已修）：① pushSkills 在登录后会广播一条 uuid=0 的稀疏 S2C_196（bytes=17，没有 index/indexName），按 msgId 取「最后一条」会取到它 —— 所有断言改成按请求 uuid 配对；② pushExtend 有 ctx.extPushed 每连接只发一次的守卫，所以「重新登录后改名是否落档」必须新开一条连接，否则永远拿不到第二个 S2C_4。
+- 门禁：syntax node --check / --experimental-strip-types --check 全绿；coverage BASELINE {856,612} → {858,612}，COVERAGE c2s=858/1007 gap=149（85.2%）、s2c=612/846 gap=234（72.3%）、handlers=913、sends=790、DEAD_SENDS=0、VERDICT=COVERAGE_GATE_GREEN；check-proto-compat-full → VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0；默认表 regress（bash-801f5524d32b4714）REGRESS_EXIT=0「regress: 40 passed, 0 failed -> docs/p2-regress.md」，随后 git checkout -- docs/p2-regress.md；全量 acceptance（/workspace/.tmp/r182/acc.sh，job bash-ca16c49a30914973）SUMMARY pass=77 fail=0 ACCEPTANCE_ALL_GREEN ACC_EXIT=0；无 FAIL 项；真实 fixture 复跑 TABLE=hot PORT=9100 WORLD_FILE=server/data/world.json node tools/check-skillpreset.mjs → e2e 21/21 PASS skillpreset hot。
+- 诚实边界：快捷栏内容不落库（协议没有保存 C2S），按已学技能兜底且 auto 一律 0（与 S2C_193 的 type:0 同口径）；天赋 talentList 恒为占位（currIndex=-1 表示不用天赋），不建模天赋方案；方案解锁等级只在客户端读 unclock，服务端不校验；198 改名只落台账（world.json 的 skillPreset.names），不改配置表；servers 不推送 skillTalentSet 变更（客户端靠重新登录或 196 回包同步）。
 ## 第 181 轮：公会房间详情 / 踢人推送 S2C 1635·1636 / S2C 1815·1816（goal_round 45/200）
 
 - 族谱：公会长队（GuildLong 1622–1638）与公会终极 Boss（1802–1818，编号 +800 同构）的**房态推送**四号。S2C 从 608 抬到 612（72.3%），C2S 不变（发送点第 84/139 轮已计入）。

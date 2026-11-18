@@ -417,6 +417,8 @@ export interface PlayerRecord {
   springPeakGift?: Record<string, number>;
   /** 第 175 轮：名人堂一键领取台账（key=mingRenTangData.id，1=已领；621 据此回 state=3）。 */
   hofClaimed?: Record<string, number>;
+  /** 第 182 轮：技能方案状态——idx=当前使用的 SkillOrderData Custom 行序号（0 起）、names=改名台账。 */
+  skillPreset?: { idx: number; names: Record<string, string> };
   /** 第 180 轮：职业皮肤引导确认台账——键 '934:1'|'934:2'|'935'|'936'，true=已确认（服务端主动 push 只发一次）。 */
   jobSkinSel?: Record<string, boolean>;
   /** 第 179 轮：公会津贴赠送台账——day=自然日、sent=当日各类型已送次数、records=赠送记录（上限 200 条）。 */

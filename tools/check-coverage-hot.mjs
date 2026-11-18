@@ -361,7 +361,12 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 1636/1816 dealMsg_1636 / dealMsg_1816（只推给被踢/退出者，playerId==selfId 时客户端 closeDlg）。
 // C2S 不变：1627/1628/1629/1630/1631/1624 等发送点第 84/139 轮已计入。
 // 1640/1820（GuildLongPopDlg 把 strValue 当伤害数字）本轮不推，等有真实战斗结算的轮次。
-const BASELINE = { c2sHandled: 856, s2cSent: 612 };
+// 第 182 轮：技能方案 SkillPreset 196 / 198 + 登录 skillTalentSet（server/src/skillpreset.ts）。
+// C2S +2（856→858 实测）：196 Int2Msg{it1:1 按页签序号 / it1:0 按 SkillOrderData.id}（SkillPresetView.onItemClick /
+// SkillPreSetItem.onBtnUseClick）、198 IntStrMsg{intValue:idx,strValue:新名}（SkillPreSetItem.onEditEndCb 的 sendMsgCallBack）。
+// S2C 不变（612）：SkillUseRes 的发送点早就被 pushSkills 的 S2C_196 稀疏帧计入（客户端 netFun[S2C_196] 同一个消费者），
+// 198 是回调式响应（客户端只读回调参数，无 S2C_198 字面量消费者）。
+const BASELINE = { c2sHandled: 858, s2cSent: 612 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

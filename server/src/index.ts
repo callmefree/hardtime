@@ -201,6 +201,8 @@ import { hyAddTask, hyClaim, hyPanel } from './springdaily.ts';
 import { springHarmBody, springPeakGiftPayload } from './springharm.ts';
 // 第 175 轮：名人堂 Hof 621 / 622 / 624
 import { hofClaim, hofPayload, hofViewPayload } from './hof.ts';
+// 第 182 轮：技能方案（SkillOrderData typeValue=2 / Custom）切换 196 + 改名 198 + 登录 skillTalentSet
+import { spRename, spSelect, spTalentSet } from './skillpreset.ts';
 // 第 176 轮：限时礼包 TimeGift 601 / 602 / 603 / 604
 import { tgLoginPayloads, tgNormalPayload, tgSpecialPayload, tgVotClaim, tgVotInfo, tgVotRowFor } from './timegift.ts';
 import { xbAction, xbInfoPayload, xbLoginPayloads } from './xbtrain.ts';
@@ -8380,6 +8382,28 @@ const handlers: Record<number, Handler> = {
       default: return;
     }
   },
+  // ---- 第 182 轮：技能方案 196 切换 / 198 改名（见 server/src/skillpreset.ts）----
+  // 196 两表都有 req=Int2Msg / resp=SkillUseRes：it1=1 走页签序号、it1=0 走 SkillOrderData.id；
+  // 回包直接喂 SkillManager.skillOrderUseResp（读 index/talentList/skillQuick/currSkillIndex/indexName/equipUse）。
+  196: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = spSelect(p, d?.it1, d?.it2);
+    if (!r.ok || !r.body) {
+      ctx.send(196, null, -1, uuid);
+      ctx.log('SKILL PRESET 196 reject ' + (p?.name ?? '-') + ' it1=' + Number(d?.it1 ?? -1) + ' it2=' + String(d?.it2 ?? '-') + ' reason=' + (r.reason ?? '-'));
+      return;
+    }
+    ctx.send(196, r.body, 0, uuid);
+    if (p) world.save();
+    ctx.log('SKILL PRESET 196 use ' + (p?.name ?? '-') + ' idx=' + r.body.index + ' name=' + r.body.indexName + ' quick=' + r.body.skillQuick.length);
+  },
+  // 198 两表都有 req/resp=IntStrMsg：intValue=页签序号、strValue=新名；客户端只取回包 strValue 作为最终名
+  198: (d, ctx, uuid) => {
+    const r = spRename(ctx.player, d?.intValue, d?.strValue);
+    ctx.send(198, { strValue: r.name || String(d?.strValue ?? '') }, r.ok ? 0 : -1, uuid);
+    if (r.ok) world.save();
+    ctx.log('SKILL PRESET 198 rename ' + (ctx.player?.name ?? '-') + ' idx=' + r.idx + ' name=' + (r.name || '-') + ' ok=' + r.ok + ' reason=' + (r.reason ?? '-'));
+  },
   // ---- 第 175 轮：名人堂 Hof 621 / 622 / 624（见 server/src/hof.ts）----
   // OLD MingRenTangRes{list:[MingRenTangInfo]}；HOT MingRenTangData{list:[MingRenTangRes{list,verNum}]}。
   // info.id 必须是配置表 mingRenTangData.id（MRT0001...），客户端 initHofMsg 以此建 Map；
@@ -11659,7 +11683,9 @@ function pushExtend(ctx: Ctx) {
     // 面板可见行 = 配置行 与 下发条目 的交集，所以这里必须是该 type 的全部条目（未拥有 status=0）。
     waiGuans: wgAllPayloads(p),
     // updateSkillPreset 直接取 [0].index，缺元素会 undefined.index
-    skillTalentSet: [{ index: 0, skillTalent: [] }],
+    // 第 182 轮：按 SkillOrderData 的 Custom 行生成（skillTalentSet[0].index=当前方案，
+    // skillTalent[i]=第 i 个方案的 talentList/skillQuick/indexName/equipUse，客户端据此建 skillPresetPlan）
+    skillTalentSet: spTalentSet(p),
     // 任务三件套：可接 / 进行中 / 已完成
     canAcceptTasks: p.acceptable ?? [],
     acceptTasks: (p.tasks ?? []).map((t) => ({

@@ -8,10 +8,10 @@
 | 维度 | 数值 | 口径 |
 |---|---|---|
 | 热更表消息号 | req 727 / resp 1064 / 并集 1298 | `proto/hot/msgmap.json` |
-| 服务端 handler | **911** | `server/src/index.ts` handler 表 |
-| 服务端字面量下发号 | **789** | `ctx.send(<id>)` / `sendAs(<id>)` |
+| 服务端 handler | **913** | `server/src/index.ts` handler 表 |
+| 服务端字面量下发号 | **790** | `ctx.send(<id>)` / `sendAs(<id>)` |
 | C2S 客户端可达 | **1007**（有请求体 696 + 无请求体 311） | client-hot 源码引用 ∩ 热更表 |
-| C2S 已实现 / 缺口 | **856 / 151**（85.0%） | 可达 ∩ handler |
+| C2S 已实现 / 缺口 | **858 / 149**（85.2%） | 可达 ∩ handler |
 | S2C 客户端有消费者 | **846** | client-hot 源码引用 ∩ 热更表 |
 | S2C 已下发 / 缺口 | **612 / 234**（72.3%） | 消费者 ∩ 字面量下发 |
 | 表外死号 | handler 14 / send 3 | 号不在 req ∪ resp |
@@ -28,7 +28,6 @@
 |---|---|---|
 | `TeamFubenWishDlg.ts` | 3 | 724, 725, 726 |
 | `AprilFoolsZhuanPanView.ts` | 3 | 1857, 1858, 1859 |
-| `SkillPreSetItem.ts` | 2 | 196, 198 |
 | `ArenaBuyCountDlg.ts` | 2 | 641, 971 |
 | `WXManager.ts` | 2 | 775, 821 |
 | `MagicCorruptionView.ts` | 2 | 1303, 1304 |
@@ -51,6 +50,7 @@
 | `ExchangeGiftCodeDlg.ts` | 1 | 30 |
 | `BugDlg.ts` | 1 | 40 |
 | `NetClient.ts` | 1 | 41 |
+| `EquipTipsBodyBigView.ts` | 1 | 56 |
 
 ## 3. S2C 缺口按响应类型归组（前 20）
 
