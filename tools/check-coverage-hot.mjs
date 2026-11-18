@@ -393,7 +393,11 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
   // 买活跃度（HOT-only，ackCode 字面量）；426 的 ctx.send 字面量本来就在（原空桩），只把载荷实化，不涨计数。
   // S2C +1（646→647 实测）：427 IntStrs 回包是新增字面量；426 ZhanLingPanel 回包字面量早已存在。
   // OLD 表 ZhanLingPanel 没有 period 字段（1.0.482 才加），故 426 回包体按 isHot 裁 period，避免 SEND_KEY_DROP_OLD。
-const BASELINE = { c2sHandled: 879, s2cSent: 647 };
+// 第 189 轮：战令商店 228 面板余量 / 229 购买（server/src/zhanlingshop.ts，台账 p.zhanlingShop）。
+// C2S +1（879→880 实测）：229 SImap{key=shopId,value=count,verNum}（ZhanlingShopBuyDlg.onBuy），HOT-only，OLD 表 req/resp 全无 -> isHot 空 ack。
+// S2C 不涨（仍 647）：客户端 229 只认回调 code（无 addEvent(S2C_229) 消费者），回包体是 Int4StrMsg 占位；
+// 228 的 SMshopInfo 字面量原本就在，只把 payload 改成带玩家余量（type=终身剩余、currentPeriodLimit=本期剩余），不涨计数。
+const BASELINE = { c2sHandled: 880, s2cSent: 647 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

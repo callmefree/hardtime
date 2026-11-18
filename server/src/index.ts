@@ -178,6 +178,7 @@ import { dgDomate, dgMaxLv, dgMingWangList, dgState, dgUpgrade } from './dashigu
 import { qdClaim, qdInfoPayload } from './qiriqiandao.ts';
 // 第 154 轮：SMshopInfo 商店信息族 228/994/2031 + QDInfo 2131
 import { payload228, payload994, payload2031, fuwenRedPayload } from './smshopinfo.ts';
+import { zlShopApply } from './zhanlingshop.ts';
 import { npcStatusPayload } from './fubennpc.ts';
 // 第 155 轮：职业基金 CareerStation 931/932 + 累充 LeiChong 1091/1092/1093
 import { cfInfoPayload, cfClaim } from './careerfund.ts';
@@ -3641,8 +3642,31 @@ const handlers: Record<number, Handler> = {
   // ---- 第 154 轮：SMshopInfo 商店信息族 228/994/2031 + QDInfo 2131（纯 HOT）----
   228: (d, ctx, uuid) => {
     if (!isHot()) return ackCode(ctx, 228, 0, uuid);
-    ctx.send(228, payload228(d?.it), 0, uuid);
+    ctx.send(228, payload228(d?.it, Date.now(), ctx.player), 0, uuid);
     ctx.log('SMSHOP 228 zhanling ver=' + String(d?.it ?? '-'));
+  },
+  /** 第 189 轮：战令商店购买 229（SImap{key=shopId,value=count,verNum} → Int4StrMsg）。
+   * 客户端只认回调 code==0；扣款走背包账（战令币 I0030041），发货 addItemToBag + pushItemStock。
+   * OLD 表 req/resp 全无 → isHot gate 走空 ack，绝不 literal send。 */
+  229: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 229, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 229, -1, uuid);
+    const r = zlShopApply(p, d?.key, d?.value, Date.now());
+    if (!r.ok || !r.row || !r.grantItem) return ackCode(ctx, 229, -1, uuid);
+    if (r.spendItem) pushItemStock(ctx, p, r.spendItem);
+    // 奖励可能是 I 道具 / SC 藏品 / IE 装备，addCangPinItem 逐类分流（装备分支自己推 S2C_10 addList）。
+    addCangPinItem(ctx, r.grantItem, r.grantCount ?? 1);
+    pushItemStock(ctx, p, r.grantItem);
+    world.save();
+    ctx.send(229, {
+      intValue: r.count ?? 1,
+      intValue2: 0,
+      intValue3: r.remain?.period ?? -1,
+      intValue4: 0,
+      strValue: r.row.shopId,
+    }, 0, uuid);
+    ctx.log('ZLSHOP 229 buy ' + r.row.shopId + ' x' + r.count + ' cost ' + r.spendCount + ' ' + r.spendItem);
   },
   994: (d, ctx, uuid) => {
     if (!isHot()) return ackCode(ctx, 994, 0, uuid);

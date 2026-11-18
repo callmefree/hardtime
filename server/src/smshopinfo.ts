@@ -7,6 +7,7 @@
 // 空 repeated = undefined 会 TypeError，因此 limitlist 恒 >=1 行。
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from './store.ts';
+import { zlShopRowsOf, zlShopScRow } from './zhanlingshop.ts';
 
 const SEP = String.fromCharCode(96);
 const NL = String.fromCharCode(10);
@@ -67,14 +68,14 @@ export function zhanlingRows(): string[][] { return table('ZhanlingShopData').ro
 export function fuwenRows(): string[][] { return table('FuWenDuihuanData').rows; }
 export function dijingRows(): string[][] { return table('DiJingShopData').rows; }
 
-/** 228：verNumTab -> ZhanlingShopData（列 verNum）。 */
-export function payload228(verNumRaw: unknown, now = Date.now()) {
-  const all = zhanlingRows();
-  const ver = intOf(verNumRaw, -1);
-  let rows = ver < 0 ? all : all.filter((r) => intOf(at(table('ZhanlingShopData'), r, 'verNum'), -1) === ver);
-  if (!rows.length) rows = all;
-  const t = table('ZhanlingShopData');
-  const list = rows.map((r) => scRow(at(t, r, 'shopId'), intOf(at(t, r, 'itemCount'), 1), intOf(at(t, r, 'maxBuyCount'), 1)));
+/** 228：verNumTab -> ZhanlingShopData（列 verNum）。
+ * 第 189 轮：带玩家时用 zlShopScRow 回显剩余（type=终身剩余、currentPeriodLimit=本期剩余），
+ * 否则回落到静态 maxBuyCount —— 商店列表要能反映 229 购买后的余量，否则买完仍显示可买。 */
+export function payload228(verNumRaw: unknown, now = Date.now(), p?: any) {
+  const rows = zlShopRowsOf(intOf(verNumRaw, -1));
+  const list = rows.length
+    ? rows.map((r) => (p ? zlShopScRow(p, r, now) : scRow(r.shopId, r.itemCount, r.maxBuyCount)))
+    : [scRow('ZL_1', 0, 0)]; // 兜底：type=0 会被客户端过滤掉，仅保证 repeated 非空
   return shopInfo(list, now);
 }
 

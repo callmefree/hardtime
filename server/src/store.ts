@@ -302,6 +302,11 @@ export interface PlayerRecord {
     day?: string;
     xb?: { round?: number; count?: number; sum?: number; got?: Record<string, number> };
   };
+  /** 第 189 轮：战令商店 229 购买台账——period 为 30 天窗口序号，counts 记每 shopId 终身/本期已购（server/src/zhanlingshop.ts） */
+  zhanlingShop?: {
+    period?: number;
+    counts?: Record<string, { total?: number; period?: number }>;
+  };
   /** 第 100 轮：新手活动（XinShou）存档——签到/任务/礼包/兑换/翻牌（语义见 server/src/xinshou.ts 的 XsState） */
   xinshou?: {
     startAt?: number;
