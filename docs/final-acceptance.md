@@ -894,6 +894,18 @@
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 178 轮：铁匠铺升星 71 + 符文属性统计 990 + 集结远征开放态 1461（goal_round 42/200）
+
+- 族谱：三个热更表独有的号（旧表 `proto/msgmap.json` 的 req/resp 全无，handler 先 `isHot()` 分流空 ack）：71 装备升星（`EquipUpgradeView`）、990 符文属性统计（`RoleSkillView` / `RoleSkillWxmjView`）、1461 集结远征开放态（`JiheyuanzhengDlg` / `MainUI.updateJiheyuanzheng`）。
+- 新增 `server/src/starup.ts`：解析 `EquipsStarUpData.txt`（51 行 = 0..4 星各 10 档 + 1 行 5 星 0 进度终局哨兵，成本 0/0），导出 `STAR_MAX=5` / `PROGRESS_MAX=9` / `STAR_ITEM=I0030082` / `starRow` / `starRowCount` / `starCostOf`（武器 mainType==1 时金钱与道具双倍）/ `starNext`（进度满 9 进下一星）。终局行按「无此行」返回 null，避免 0 成本无限升星。
+- 新增 `server/src/attrstat.ts`：按 `FuWenData.mainMagic` 的键序列与 `FuWenUpgradeData.mainMagicVal` 的数值序列按下标对齐，累加玩家 `fuwen.runes` 里每件符文的等级加成，返回 `AttrStatisticsResp{attrs:[{attrName,attrNum}],verNum:0}`；无符文时仍给 1 行 `{attrName:"hp",attrNum:"0"}`（defaults:false 下空 repeated 会被省略，客户端 `showFuwenAdd` 直接读 `body.attrs.length`）。
+- 新增 `server/src/jiheyuanzheng.ts`：本地时间 12:00~14:00 / 20:00~22:00 两个窗口（左闭右开），返回 `IntStrMsg{intValue: 是否开启, strValue: 结束时间秒}`；关闭时 `strValue` 指向下一个窗口的结束时刻，客户端 `timer.startTimer(Number(strValue)-svrCurTime)` 不会算出负数。
+- `server/src/store.ts` 的 `ItemRecord` 增 `star?` / `starProgress?`；`server/src/playerview.ts` 的 `ItemLike` 同步增字段，并在 `itemInfoOf` 的 `isHot()` 分支下发 `start:{it1: 星, it2: 进度}`（旧表 `ItemInfo` 没有 `start` 字段，只能走 isHot 分支）。
+- `server/src/index.ts`：71 handler（校验 uuid / 满星 / 配置行 / 金钱 / 道具数量，成功扣 `p.money` + `consumeItems(I0030082)` + 推 `pushItemStock` + `pushAttrs` key 10001，失败回 `S2C_71 code=-1` 且带当前 it1/it2）；990 handler；1461 handler + 登录后 1000ms 补推（`MainUI` 只有收到 S2C_1461 才渲染集结远征按钮，而该面板是唯一发送方）。
+- 探针 `tools/check-starstat.mjs`：unit 33/33（表行数/上限/成本双倍/越界与终局行、两个时间窗与四个边界时刻、符文单件与归并、空符文兜底、`verNum`）；隔离服 9106 HOT e2e 19/19 连跑两次（第二次走「星级/进度已推进」分支仍绿）；9107 旧表 6/6 连跑两次（三号均为 `code=0` 空 body，且无 1461 登录补推）。
+- 覆盖度：BASELINE `{c2sHandled:847, s2cSent:600}` → `{850, 603}`（注释块写明三个号的客户端消费点）；实测 `COVERAGE c2s=850/1007 gap=157 s2c=603/846 gap=243 handlers=905 sends=779`，`VERDICT=COVERAGE_GATE_GREEN`；`check-proto-compat-full` → `PROTO_COMPAT_FULL_OK blocked_signals=0`；`docs/proto-coverage-hot.md` 重生成（C2S 84.4%，S2C 71.3%）。
+- 慢门禁：默认表 9100（无 `PROTO_DIR`）`tools/regress.sh` → `REGRESS_EXIT=0`，`regress: 40 passed, 0 failed`（随后单独 `git checkout -- docs/p2-regress.md`）；`tools/acceptance.sh` 全量 77/77 `ACCEPTANCE_ALL_GREEN`；真实 fixture 9100 HOT 复跑探针 19/19。
+- 诚实边界：71 只推进 `star/starProgress`，不按 `starUpgrade_type1..28` 列重算属性（该表未建模属性加成）；990 只统计符文来源的 `mainMagic`，不含装备/天赋/宝石等其它属性来源，`verNum` 恒 0；1461 的开启时段来自 `RuleData.txt` 的说明文本硬拟合，没有真实活动调度、阵容与进入校验，只提供按钮可见性与倒计时所需的开关与结束时刻。
 ## 第 177 轮：新兵训练营 XbTrain 591 / 592 / 593 / 594 / 595 / 596 / 597（goal_round 41/200）
 
 ### 1. 落地内容

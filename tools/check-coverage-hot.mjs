@@ -336,7 +336,15 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // C2S +1（846→847 实测）：591 是 XbTrainDlgUI 唯一的写操作入口（类型 1..5 同号分流）。
 // S2C +6（594→600 实测）：592-596 是五类行的写回推（必须是字面量 ctx.send，不能转发 r.pushId），
 // 597 是登录后 1200ms 的全量补推；两表都定义了这六个 resp，客户端 XbTrainManager 全部有 addEvent。
-const BASELINE = { c2sHandled: 847, s2cSent: 600 };
+// 第 178 轮：铁匠铺升星 71 + 符文属性统计 990 + 集结远征开放态 1461（三个 HOT-only 号，
+// 旧表 proto/msgmap.json 的 req/resp 全无，handler 一律先 isHot() 分流空 ack）。
+// C2S +3（847→850 实测）：71 EquipUpgradeView.onEquipStartUp 的升星按钮、
+// 990 RoleSkillView（so_fuwen 页签打开 / FUWEN_STATUS_UPDATE）、1461 JiheyuanzhengDlg 唯一的请求。
+// S2C +3（600→603 实测）：71 回 {it1:星, it2:进度}（EquipUpgradeView.onStartUpdate）、
+// 990 回 AttrStatisticsResp{attrs[],verNum}（RoleSkillWxmjView.showFuwenAdd 读 body.attrs.length）、
+// 1461 回 IntStrMsg{intValue:是否开启, strValue:结束时间秒}（MainUI.updateJiheyuanzheng 用它决定按钮与倒计时，
+// 必须按绝对秒时间戳下发，否则 timer.startTimer(Number(strValue)-svrCurTime) 会算出负数）。
+const BASELINE = { c2sHandled: 850, s2cSent: 603 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

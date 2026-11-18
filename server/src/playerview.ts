@@ -71,6 +71,8 @@ interface ItemLike {
   stone?: number;
   reForgeCount?: number;
   refineJieji?: number;
+  star?: number;
+  starProgress?: number;
   forgeAttr?: Array<{ attrName: string; attrParam: string; quality: number }>;
   forgeScore?: number[];
   appAttr?: Array<{ strValue: string; strValue2: string }>;
@@ -110,7 +112,14 @@ function itemInfoOf(it: ItemLike) {
     huanHEquipId: it.huanHEquipId ?? '',
   };
   if (!isHot()) return base;
-  return { ...base, reForgeCount: it.reForgeCount ?? 0, leapEquipLv: it.leapEquipLv ?? 0 };
+  return {
+    ...base,
+    reForgeCount: it.reForgeCount ?? 0,
+    leapEquipLv: it.leapEquipLv ?? 0,
+    // 第 178 轮：升星状态（ItemInfo.start = Int2Msg，旧表没有这个字段，所以只走热更表分支）。
+    // 客户端 EquipUpgradeView.onShowNextStarUp 裸读 itemInfo.start.it1 / .it2，缺了直接 TypeError。
+    start: { it1: it.star ?? 0, it2: it.starProgress ?? 0 },
+  };
 }
 
 /** 指定背包里的装备（bag 2 = bodyEquip1，bag 3 = bodyEquip2，见 store.ts ItemRecord）。 */

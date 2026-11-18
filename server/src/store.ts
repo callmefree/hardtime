@@ -562,6 +562,10 @@ export interface ItemRecord {
   pendingAppAttr?: Array<{ strValue: string; strValue2: string }>;
   /** 第 165 轮：突魄等级（ItemInfo.leapEquipLv，仅热更表有该字段） */
   leapEquipLv?: number;
+  /** 第 178 轮：装备星级（ItemInfo.start.it1，C2S_71 升星写入，0..5） */
+  star?: number;
+  /** 第 178 轮：星内进度（ItemInfo.start.it2，0..9，满 9 进下一星） */
+  starProgress?: number;
   uuid: string;
   tempId: string;
   count: number;

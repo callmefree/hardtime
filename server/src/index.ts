@@ -204,6 +204,10 @@ import { hofClaim, hofPayload, hofViewPayload } from './hof.ts';
 // 第 176 轮：限时礼包 TimeGift 601 / 602 / 603 / 604
 import { tgLoginPayloads, tgNormalPayload, tgSpecialPayload, tgVotClaim, tgVotInfo, tgVotRowFor } from './timegift.ts';
 import { xbAction, xbInfoPayload, xbLoginPayloads } from './xbtrain.ts';
+// 第 178 轮：装备升星 71 / 符文属性统计 990 / 集结远征开放态 1461（三个号都只在热更表里）
+import { attrStatPayload } from './attrstat.ts';
+import { jhzPayload } from './jiheyuanzheng.ts';
+import { STAR_MAX, starCostOf, starNext } from './starup.ts';
 import {
   advClaimPayload,
   dailyClaimPayload,
@@ -8043,6 +8047,50 @@ const handlers: Record<number, Handler> = {
     if (!target) return;
     ctx.send(64, { appAttr: [], jieji: 1, equipUUID: target.uuid, refine: [] }, 0, uuid);
   },
+  // ---- 第 178 轮：装备升星 71 / 符文属性统计 990 / 集结远征开放态 1461（三个号旧表都没有）----
+  // 71：IntStrMsg{strValue:uuid} -> Int2Msg{it1:星, it2:进度}；成本取 EquipsStarUpData 当前 (星,进度) 行。
+  71: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 71, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 71, -1, uuid);
+    const target = p.items.find((it) => it.uuid === String(d?.strValue ?? ''));
+    if (!target) return ctx.send(71, { it1: 0, it2: 0 }, -1, uuid);
+    const cur = { star: target.star ?? 0, progress: target.starProgress ?? 0 };
+    if (cur.star >= STAR_MAX) return ctx.send(71, { it1: cur.star, it2: cur.progress }, -1, uuid);
+    const weapon = getEquip(target.tempId)?.mainType === 1;
+    const cost = starCostOf(cur.star, cur.progress, weapon);
+    if (!cost) return ctx.send(71, { it1: cur.star, it2: cur.progress }, -1, uuid);
+    if (p.money < cost.money) return ctx.send(71, { it1: cur.star, it2: cur.progress }, -1, uuid);
+    if (cost.count > 0 && countItem(p, cost.item) < cost.count) return ctx.send(71, { it1: cur.star, it2: cur.progress }, -1, uuid);
+    p.money -= cost.money;
+    if (cost.count > 0) {
+      consumeItems(p, [{ tempId: cost.item, count: cost.count }]);
+      pushItemStock(ctx, p, cost.item);
+    }
+    const nx = starNext(cur.star, cur.progress);
+    target.star = Math.min(nx.star, STAR_MAX);
+    target.starProgress = nx.progress;
+    world.save();
+    ctx.send(71, { it1: target.star, it2: target.starProgress }, 0, uuid);
+    pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }], uuid);
+    ctx.log('EQUIP STAR ' + target.tempId + ' -> ' + target.star + '-' + target.starProgress + ' money=' + cost.money + ' item=' + cost.item + 'x' + cost.count);
+  },
+  // 990：无包体 -> AttrStatisticsResp（符文页打开的属性统计）
+  990: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 990, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 990, -1, uuid);
+    const body = attrStatPayload(p);
+    ctx.send(990, body, 0, uuid);
+    ctx.log('ATTRSTAT 990 attrs=' + body.attrs.length);
+  },
+  // 1461：无包体 -> IntStrMsg{intValue:1 开启/0 关闭, strValue:结束时间戳秒}
+  1461: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1461, 0, uuid);
+    const body = jhzPayload();
+    ctx.send(1461, body, 0, uuid);
+    ctx.log('JIHZ 1461 open=' + body.intValue + ' end=' + body.strValue);
+  },
   // ---- 461/39 IdMsg 回显：客户端用它查某个 id（461 实测是物品 id）----
   461: (d, ctx, uuid) => ctx.send(461, { str: String(d?.str ?? '') }, 0, uuid),
   39: (d, ctx, uuid) => ctx.send(39, { str: String(d?.str ?? '') }, 0, uuid),
@@ -11504,6 +11552,9 @@ function pushExtend(ctx: Ctx) {
   // 登录载荷只覆盖首次 init；补推保证热更/重连后面板还有倒计时）。
   setTimeout(() => pushTimeGift(ctx), 900);
   setTimeout(() => pushXbTrain(ctx), 1200);
+  // 第 178 轮：集结远征开放态（客户端 MainUI.updateJiheyuanzheng 靠 S2C_1461 的 intValue 决定入口显示，
+  // 不推就得等玩家自己打开一次弹窗；1461 只在热更表存在，旧表推送会 encode 失败）。
+  setTimeout(() => { if (isHot()) ctx.send(1461, jhzPayload(), 0, 0); }, 1000);
   setTimeout(() => spawnForMap(ctx), 1500);
   setTimeout(() => startMonsterAI(ctx), 2000);
   // 热更表：S2C_49 必须在 S2C_4 之后（客户端要靠它的尾部 emit 关加载界面/开 MainUI），
