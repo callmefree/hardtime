@@ -368,7 +368,11 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 198 是回调式响应（客户端只读回调参数，无 S2C_198 字面量消费者）。
 // 第 183 轮：神器器灵续族 2073/2074/2075/2081/2087/2088 增加 6 个 C2S handler；
 // 2074/2075/2087 用 ctx.push(字面量) 回 code-only，加 3 个 S2C；2089 为新增字面量 send 加 1 个 S2C。
-const BASELINE = { c2sHandled: 864, s2cSent: 616 };
+// 第 184 轮：24 个已实现但门禁不可见的 S2C 推送号字面量化（行为不变，仅让门禁如实记账）。
+// 752/1417/1496/1642/1786/1822/1843（年兽共用 body）、653-660（轮制活动 pushes）、
+// 1988/1991/1999/2004/2024（矿战进场帧）、301/701（房间列表）、1633/1813（公会长队房态）。
+// C2S 不变（864）；S2C 616→640。
+const BASELINE = { c2sHandled: 864, s2cSent: 640 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

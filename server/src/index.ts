@@ -806,14 +806,16 @@ function broadcastMota(guildId: string, trigger: Ctx): void {
  * viewType==1（自己已在房内）时才处理——所以对全公会推，由客户端自己决定要不要用。 */
 function broadcastGuildLong(guildId: string, scene: GlScene, trigger: Ctx): void {
   if (!guildId) return;
-  const pushId = scene === 'ult' ? 1813 : 1633;
   const peers = guildPeers(liveCtxs, guildId);
   const views = guildViews(trigger);
   let n = 0;
   for (const c of peers) {
     const q = c.player;
     if (!q) continue;
-    c.push(pushId, glRoomPayload(q, glRoomOf(scene, q), views), 0, 0);
+    const body = glRoomPayload(q, glRoomOf(scene, q), views);
+    // 第 184 轮：房态推送号字面量化，避免变量 msgId 被覆盖率门禁漏计。
+    if (scene === 'ult') c.push(1813, body, 0, 0);
+    else c.push(1633, body, 0, 0);
     n++;
   }
   if (n) trigger.log('GUILD LONG SYNC -> ' + n + ' peer(s) scene=' + scene + ' guild=' + guildId);
@@ -6069,7 +6071,17 @@ const handlers: Record<number, Handler> = {
     if (!p) return ackCode(ctx, 1992, -1, uuid);
     const frames = hexEnterFrames(p, world.allPlayers());
     ctx.push(1992, null, 0, uuid);
-    for (const f of frames) ctx.push(f.id, f.body, 0, 0);
+    // 第 184 轮：矿战进场帧按号字面量化（1994/2010/2025 已在别处计过，走 default）。
+    for (const f of frames) {
+      switch (f.id) {
+        case 1988: ctx.push(1988, f.body, 0, 0); break;
+        case 1991: ctx.push(1991, f.body, 0, 0); break;
+        case 1999: ctx.push(1999, f.body, 0, 0); break;
+        case 2004: ctx.push(2004, f.body, 0, 0); break;
+        case 2024: ctx.push(2024, f.body, 0, 0); break;
+        default: ctx.push(f.id, f.body, 0, 0); break;
+      }
+    }
     world.save();
     ctx.log('HEX 1992 enter ' + p.name + ' frames=' + frames.map((f) => String(f.id)).join(','));
   },
@@ -8383,7 +8395,20 @@ const handlers: Record<number, Handler> = {
     const r = lzClaim(p, kind, id);
     if (!r.ok) return ctx.send(651, { intValue: r.kind, strValue: r.id }, -1, uuid);
     world.save();
-    for (const pu of r.pushes) ctx.send(pu.id, pu.body, 0, 0);
+    // 第 184 轮：轮制活动八条推送按号字面量化（lunzhi.ts 只产出这八个号）。
+    for (const pu of r.pushes) {
+      switch (pu.id) {
+        case 653: ctx.send(653, pu.body, 0, 0); break;
+        case 654: ctx.send(654, pu.body, 0, 0); break;
+        case 655: ctx.send(655, pu.body, 0, 0); break;
+        case 656: ctx.send(656, pu.body, 0, 0); break;
+        case 657: ctx.send(657, pu.body, 0, 0); break;
+        case 658: ctx.send(658, pu.body, 0, 0); break;
+        case 659: ctx.send(659, pu.body, 0, 0); break;
+        case 660: ctx.send(660, pu.body, 0, 0); break;
+        default: ctx.send(pu.id, pu.body, 0, 0); break;
+      }
+    }
     ctx.send(651, { intValue: r.kind, strValue: r.id }, 0, uuid);
     ctx.log('LUNZHI 651 kind=' + r.kind + ' id=' + r.id + ' pushes=' + r.pushes.length);
   },
@@ -12010,7 +12035,19 @@ function broadcastCopyView(trigger: Ctx): void {
 /** 年兽/特殊副本倒计时族（752/1417/1496/1642/1786/1822/1843）：载荷同构，只是 msgId 不同。 */
 function replyNianShou(ctx: Ctx, msgId: number, uuid: number): void {
   const mapId = String(ctx.player?.mapId ?? '');
-  ctx.send(msgId, nianShouBody(mapId), 0, uuid);
+  const body = nianShouBody(mapId);
+  // 第 184 轮：七个年兽/特殊副本号共用同一 body，但必须写字面量发送点，
+  // 否则覆盖率门禁看不到（变量 msgId 不计入 s2cSent）。
+  switch (msgId) {
+    case 752: ctx.send(752, body, 0, uuid); break;
+    case 1417: ctx.send(1417, body, 0, uuid); break;
+    case 1496: ctx.send(1496, body, 0, uuid); break;
+    case 1642: ctx.send(1642, body, 0, uuid); break;
+    case 1786: ctx.send(1786, body, 0, uuid); break;
+    case 1822: ctx.send(1822, body, 0, uuid); break;
+    case 1843: ctx.send(1843, body, 0, uuid); break;
+    default: ctx.send(msgId, body, 0, uuid); break;
+  }
   ctx.log("NIANSHOU " + msgId + " map=" + mapId);
 }
 
@@ -12118,9 +12155,11 @@ function sendRoomList(ctx: Ctx, uuid: number, mapId: string): void {
   const list = allRooms()
     .filter((r) => !mapId || r.mapId === mapId)
     .map((r) => roomPayload(r));
-  // 301 与 701 共用 RoomList 结构，按调用方传进来的 msgId 回
+  // 301 与 701 共用 RoomList 结构，按调用方 msgId 字面量回（第 184 轮门禁字面量化）。
+  const body = { mapId, room: list };
   const msgId = ctx.lastMsgId === 701 ? 701 : 301;
-  ctx.send(msgId, { mapId, room: list }, 0, uuid);
+  if (msgId === 701) ctx.send(701, body, 0, uuid);
+  else ctx.send(301, body, 0, uuid);
   ctx.log(`ROOM LIST ${msgId} map=${mapId || '*'} n=${list.length}`);
 }
 

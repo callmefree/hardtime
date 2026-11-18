@@ -976,6 +976,15 @@ S2C 未下发（198 / 303）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 184 轮：S2C 门禁字面量化（24 个既有推送号，goal_round 48/200）
+
+- 范围与定位：本轮不新增玩家可见玩法，只把 24 个**已在真实链路下发**、但因变量 msgId 被覆盖率扫描器漏计的 S2C 号改成 index.ts 内的字面量发送点。运行行为、载荷、配置、客户端代码都不变；改动仅让门禁如实记账。
+- 覆盖号：752 / 1417 / 1496 / 1642 / 1786 / 1822 / 1843（年兽与特殊副本倒计时，共用 `nianShouBody`）；653-660（轮制活动 XunHuan 的八条 pushes）；1988 / 1991 / 1999 / 2004 / 2024（矿战 Hex 进场帧）；301 / 701（副本房间列表 RoomList）；1633 / 1813（公会长队 / 终极 Boss 房态）。
+- 实现：`replyNianShou` 按 msgId switch 出七个字面量；651 的 pushes 循环按 pu.id switch 653-660，default 保持原变量分支；1992 的 frames 循环按 f.id switch 1988/1991/1999/2004/2024（1994/2010/2025 走 default，不重复发送）；`sendRoomList` 用 `if (msgId === 701)` 双分支；`broadcastGuildLong` 用 `scene === "ult"` 双分支。每号在 index.ts 中恰好 1 处字面量发送，探针静态断言防重复帧。
+- 新探针 tools/check-r184-literals.mjs：unit 31/31（24 个号各恰好 1 处字面量 + 旧变量形态消失 + 双分支存在）；HOT e2e 31/31 两次（七个年兽号各恰好 1 帧且 closeTime 为数字；301/701 各恰好 1 帧、mapId 回显、不串号）；OLD e2e 13/13（752 + 301 + 701）。既有探针复跑：check-lunzhi 29/29 HOT 与 32/32 OLD、check-hexpush 31/31、check-guildroompush 26/26、check-fuben-room 84/84。
+- 门禁：node --check 全部 OK；coverage BASELINE 864/616→864/640，COVERAGE c2s=864/1007 gap=143（85.8%）s2c=640/846 gap=206（75.7%）handlers=920 sends=819 VERDICT=COVERAGE_GATE_GREEN；check-proto-compat-full → PROTO_COMPAT_FULL_OK blocked_signals=0；默认表 regress 40/0；全量 acceptance 77/77 ACCEPTANCE_ALL_GREEN；真实 fixture 复跑 31/31。
+- 诚实边界：这 24 个号本轮之前就已经在运行，只是门禁看不见；本轮不改变任何客户端可见行为，也不改变 OLD 表分流（OLD 无 resp 类型的 HOT-only 号仍不下发）。空房间列表在 protobufjs defaults:false 下省略 repeated，探针按可选数组断言。
+
 ## 第 183 轮：神器器灵续族 2073 / 2074 / 2075 / 2081 / 2087 / 2088 + S2C 2089（goal_round 47/200）
 
 - 族谱与范围：补齐 HOT-only 神器器灵续族，C2S_2073 穿戴、2074 合成、2075 继承、2081 分解、2087 四种开关分解、2088 锁定/解锁；S2C_2074 / 2075 / 2087 为无响应类型的 code-only 推送，S2C_2089 为额外天赋点数回包。
