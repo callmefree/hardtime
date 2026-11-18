@@ -128,6 +128,12 @@ export interface PlayerRecord {
   shenqiCore?: Record<string, number>;
   shenqiTalent?: Record<string, number>;
   shenqiPifu?: Record<string, string>;
+  /** 第 183 轮：器灵穿戴槽（slot -> core uuid），不移动背包道具。 */
+  shenqiCoreEquip?: Record<string, string>;
+  /** 第 183 轮：器灵锁定（uuid -> 0/1）。 */
+  shenqiCoreLock?: Record<string, number>;
+  /** 第 183 轮：器灵 tempId 反查（uuid -> ShenqiCoreData.ID）。 */
+  shenqiCoreTemp?: Record<string, string>;
   /**
    * 第 145 轮：活动小游戏与广告回执台账（663/664 归纳、669/670 钓鱼、496/497 广告），
    * 三组在两表都没有响应类型，服务端只受理 + 记账 + 回 code 0，字段语义见 server/src/actplay.ts。

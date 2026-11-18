@@ -8,12 +8,12 @@
 | 维度 | 数值 | 口径 |
 |---|---|---|
 | 热更表消息号 | req 727 / resp 1064 / 并集 1298 | `proto/hot/msgmap.json` |
-| 服务端 handler | **913** | `server/src/index.ts` handler 表 |
-| 服务端字面量下发号 | **790** | `ctx.send(<id>)` / `sendAs(<id>)` |
+| 服务端 handler | **920** | `server/src/index.ts` handler 表 |
+| 服务端字面量下发号 | **795** | `ctx.send(<id>)` / `sendAs(<id>)` |
 | C2S 客户端可达 | **1007**（有请求体 696 + 无请求体 311） | client-hot 源码引用 ∩ 热更表 |
-| C2S 已实现 / 缺口 | **858 / 149**（85.2%） | 可达 ∩ handler |
+| C2S 已实现 / 缺口 | **864 / 143**（85.8%） | 可达 ∩ handler |
 | S2C 客户端有消费者 | **846** | client-hot 源码引用 ∩ 热更表 |
-| S2C 已下发 / 缺口 | **612 / 234**（72.3%） | 消费者 ∩ 字面量下发 |
+| S2C 已下发 / 缺口 | **616 / 230**（72.8%） | 消费者 ∩ 字面量下发 |
 | 表外死号 | handler 14 / send 3 | 号不在 req ∪ resp |
 
 ## 1. 为什么不是「727 条全写 handler」
@@ -40,8 +40,6 @@
 | `BaoShiGaiZaoDlg.ts` | 2 | 1975, 1976 |
 | `FubenNpcDlg.ts` | 2 | 2051, 2052 |
 | `ZhuLiZhuiGanDlg.ts` | 2 | 2063, 2064 |
-| `ShenQiTipView.ts` | 2 | 2073, 2088 |
-| `ShenQiDecDlg.ts` | 2 | 2081, 2087 |
 | `HJZCHuoBanItem.ts` | 2 | 2095, 2097 |
 | `ChongZhiManager.ts` | 2 | 2133, 2138 |
 | `GmDlg.ts` | 1 | 9 |
@@ -51,31 +49,33 @@
 | `BugDlg.ts` | 1 | 40 |
 | `NetClient.ts` | 1 | 41 |
 | `EquipTipsBodyBigView.ts` | 1 | 56 |
+| `ItemManager.ts` | 1 | 57 |
+| `ChenyiManager.ts` | 1 | 72 |
 
 ## 3. S2C 缺口按响应类型归组（前 20）
 
 | 响应类型 | 缺口号数 | 号列表（前 10） |
 |---|---|---|
 | `IdMsg` | 41 | 28, 50, 183, 185, 194, 272, 354, 379, 685, 724 … |
-| `IntStrMsg` | 28 | 116, 119, 120, 122, 238, 252, 332, 378, 429, 475 … |
+| `IntStrMsg` | 27 | 116, 119, 120, 122, 238, 252, 332, 378, 429, 475 … |
 | `IntMsg` | 23 | 36, 86, 239, 242, 391, 480, 571, 753, 754, 915 … |
 | `Accepttask` | 16 | 612, 653, 654, 657, 658, 755, 1062, 1342, 1446, 1580 … |
 | `Int2StrMsg` | 11 | 117, 405, 478, 572, 683, 953, 1612, 1640, 1781, 1820 … |
-| `Int2Msg` | 9 | 33, 225, 427, 573, 660, 1575, 1859, 2089, 2148 |
+| `Int2Msg` | 8 | 33, 225, 427, 573, 660, 1575, 1859, 2148 |
 | `NianShouMapMsg` | 7 | 752, 1417, 1496, 1642, 1786, 1822, 1843 |
 | `IdsMsg` | 6 | 21, 113, 115, 479, 532, 1961 |
 | `StartGame` | 4 | 309, 347, 1631, 1811 |
-| `Int4StrMsg` | 4 | 671, 674, 722, 2087 |
 | `IntStrMsgList` | 3 | 431, 726, 739 |
+| `Int4StrMsg` | 3 | 671, 674, 722 |
 | `IntStrList` | 2 | 90, 1362 |
 | `HeroDWLootList` | 2 | 216, 1511 |
 | `RoomConditions` | 2 | 301, 701 |
 | `CopyMapResultResp` | 2 | 349, 728 |
 | `IntStrs` | 2 | 353, 1999 |
-| `Int3Str2Msg` | 2 | 476, 2075 |
 | `RobotAccepttask` | 2 | 757, 2138 |
 | `TanBaoInfo` | 2 | 928, 1885 |
 | `CombatLogList` | 2 | 967, 1908 |
+| `Str3Msg` | 2 | 1501, 1791 |
 
 ## 4. 复现与门禁
 

@@ -180,8 +180,9 @@ import { payload228, payload994, payload2031 } from './smshopinfo.ts';
 // 第 155 轮：职业基金 CareerStation 931/932 + 累充 LeiChong 1091/1092/1093
 import { cfInfoPayload, cfClaim } from './careerfund.ts';
 import { lcInfoPayload, lcClaimDay, lcClaimSum } from './leichong.ts';
-// 第 156 轮：神器 ShenQi 族 2071/2072/2077/2078/2079/2085/2086（纯 HOT）
-import { sqInfoPayload, sqOperate, sqTalentReset, sqTalentUpgrade, sqCorePayload, sqPifuPayload } from './shenqi.ts';
+// 第 156/183 轮：神器 ShenQi 族（纯 HOT）。第 183 轮补器灵穿戴/合成/继承/分解/锁定/天赋点。
+import { sqInfoPayload, sqOperate, sqTalentReset, sqTalentUpgrade, sqCorePayload, sqPifuPayload,
+  sqCoreEquip, sqCoreLock, sqCoreDecompose, sqHeCheng, sqJiCheng, sqTalentPointPayload } from './shenqi.ts';
 // 第 157 轮：海外首通/首杀 ShouTongJingZhu 1471/1472/1473（纯 HOT）
 import { shoutongPayload, haiWaiStatusOf, haiWaiEnsure, haiWaiClaim } from './haiwaiactive.ts';
 import {
@@ -3639,6 +3640,84 @@ const handlers: Record<number, Handler> = {
     ctx.send(2086, sqPifuPayload(p, d?.strValue, d?.strValue2), 0, uuid);
     world.save();
     ctx.log('SHENQI 2086 pifu ' + String(d?.strValue ?? '-') + '/' + String(d?.strValue2 ?? '-'));
+  },
+  // ---- 第 183 轮：神器 ShenQi 器灵续族 2073/2074/2075/2081/2087/2088 + S2C 2089（纯 HOT）----
+  // 2074/2075/2087 的 HOT msgmap 无 resp 类型：只能 ctx.push(字面量 id,null,0,uuid) 回 code-only，
+  // 不能用 ackCode（其 msgId 是变量，覆盖率扫描器看不见），也不能 ctx.send（会触发 no response type）。
+  2073: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2073, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2073, -1, uuid);
+    const r = sqCoreEquip(p, d?.intValue, d?.strValue);
+    if (!r.ok) return ackCode(ctx, 2073, -1, uuid);
+    world.save();
+    ctx.send(2079, sqCorePayload(p), 0, uuid);
+    ctx.log('SHENQI 2073 equip slot=' + String(d?.intValue ?? '-') + ' uuid=' + String(d?.strValue ?? '-'));
+  },
+  2074: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2074, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2074, -1, uuid);
+    const r = sqHeCheng(p, d?.intValue, d?.strValue);
+    if (!r.ok) return ackCode(ctx, 2074, -1, uuid);
+    const ok = consumeItems(p, r.materials);
+    if (!ok) return ackCode(ctx, 2074, -1, uuid);
+    for (const m of r.materials) pushItemStock(ctx, p, m.tempId);
+    world.save();
+    ctx.push(2074, null, 0, uuid);
+    ctx.send(2079, sqCorePayload(p), 0, uuid);
+    ctx.log('SHENQI 2074 hecheng recipe=' + String(d?.strValue ?? '-') + ' n=' + String(d?.intValue ?? '-'));
+  },
+  2075: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2075, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2075, -1, uuid);
+    const r = sqJiCheng(p, d?.strValue, d?.strValue2);
+    if (!r.ok) return ackCode(ctx, 2075, -1, uuid);
+    world.save();
+    ctx.push(2075, null, 0, uuid);
+    ctx.send(2079, sqCorePayload(p), 0, uuid);
+    ctx.log('SHENQI 2075 jicheng a=' + String(d?.strValue ?? '-') + ' b=' + String(d?.strValue2 ?? '-'));
+  },
+  2081: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2081, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2081, -1, uuid);
+    const r = sqCoreDecompose(p, d?.str);
+    if (!r.ok) return ackCode(ctx, 2081, -1, uuid);
+    for (const it of r.items) grantFwItem(ctx, it.tempId, it.count);
+    world.save();
+    ctx.send(2079, sqCorePayload(p), 0, uuid);
+    ctx.log('SHENQI 2081 dec uuid=' + String(d?.str ?? '-'));
+  },
+  2087: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2087, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2087, -1, uuid);
+    const toggles = [d?.intValue, d?.intValue2, d?.intValue3, d?.intValue4].map((x) => Number(x ?? 0));
+    const r = sqCoreDecompose(p, d?.strValue, toggles);
+    if (!r.ok) return ackCode(ctx, 2087, -1, uuid);
+    for (const it of r.items) grantFwItem(ctx, it.tempId, it.count);
+    world.save();
+    ctx.push(2087, null, 0, uuid);
+    ctx.send(2079, sqCorePayload(p), 0, uuid);
+    ctx.log('SHENQI 2087 dec uuid=' + String(d?.strValue ?? '-'));
+  },
+  2088: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2088, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2088, -1, uuid);
+    const r = sqCoreLock(p, d?.strValue, d?.intValue);
+    ctx.send(2088, { intValue: r.val, strValue: r.uuid }, r.ok ? 0 : -1, uuid);
+    if (r.ok) world.save();
+    ctx.log('SHENQI 2088 lock uuid=' + String(d?.strValue ?? '-') + ' val=' + String(r.val));
+  },
+  2089: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2089, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2089, -1, uuid);
+    ctx.send(2089, sqTalentPointPayload(p, d?.str), 0, uuid);
+    ctx.log('SHENQI 2089 talent point');
   },
   // ---- 第 157 轮：海外首通/首杀 ShouTongJingZhu 1471/1472/1473（纯 HOT）----
   1473: (_d, ctx, uuid) => {

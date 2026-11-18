@@ -871,6 +871,15 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 183 轮：神器器灵续族 2073 / 2074 / 2075 / 2081 / 2087 / 2088 + S2C 2089（goal_round 47/200）
+
+- 族谱与范围：补齐 HOT-only 神器器灵续族，C2S_2073 穿戴、2074 合成、2075 继承、2081 分解、2087 四种开关分解、2088 锁定/解锁；S2C_2074 / 2075 / 2087 为无响应类型的 code-only 推送，S2C_2089 为额外天赋点数回包。
+- 配置拟合：新增 ShenqiConstantData / ShenqiCoreData / ShenqiCoreAttrData / ShenqiCoreDecData / ShenqiHeChengData / ShenqiSlotData / ShenqiTypeData 七张官方表（实测 240 / 540 / 4 / 180 / 20 行）。2074 按 ShenqiHeChengData.synthesisWupin 扣材料（例配方 1001 消耗 I0030118x100，产出 1000121/1000131），2075 合并两个现有 core，2081/2087 按 ShenqiCoreDecData.quality 产出材料。
+- server/src/shenqi.ts：sqCorePayload 从单占位行升级为真实 p.shenqiCore 行（保留至少一行占位，避免 defaults:false 空 repeated 让客户端 .map 崩）；新增 sqCoreEquip / sqCoreLock / sqCoreDecompose / sqHeCheng / sqJiCheng / sqTalentPointPayload / sqCoreConfigCounts。store.ts 增 shenqiCoreEquip / shenqiCoreLock / shenqiCoreTemp。index.ts 七号 handler 全部 isHot 门控；2074/2075/2087 使用 ctx.push(字面量,null,0,uuid) 编码零体 code-only。
+- 探针 tools/check-shenqicore.mjs：unit 31/31；隔离服 9106 HOT e2e 26/26 两次；9107 OLD e2e 8/8（七号均空 ack）。隔离服前必须给 test1 备好 I0030118（合成材料），否则 2074 失败并非业务 bug。
+- 门禁：node --check 全部 OK；coverage BASELINE 858/612→864/616，COVERAGE c2s=864/1007 gap=143（85.8%）s2c=616/846 gap=230（72.8%）handlers=920 sends=795 VERDICT=COVERAGE_GATE_GREEN；check-proto-compat-full → PROTO_COMPAT_FULL_OK blocked_signals=0；默认表 regress 40/0；全量 acceptance 77/77 ACCEPTANCE_ALL_GREEN；真实 fixture 复跑 26/26。
+- 诚实边界：2073 只落槽位映射、不移动背包核；合成材料只校验并扣 I0030118 等表内 material，不实现官方商城/付费捷径；分解按品质固定配方，不建模随机词条损坏保护之外的细节；2089 的 it1 来自 ShenqiTypeData.ascription、it2 目前按已激活天赋点数近似，未接官方神器天赋系统；七号在旧表均无协议，统一空 ack。
+
 ## 第 182 轮：技能方案 SkillPreset 196 / 198 + 登录 skillTalentSet（goal_round 46/200）
 
 - 族谱：角色技能方案（SkillOrderData 的 typeValue=2「自定义」6 行，方案一..方案六）——196 选用/翻页、198 改名，并把登录扩展包里的 skillTalentSet 从占位实化。C2S 从 856 抬到 858（85.2%），S2C 保持 612（72.3%）。

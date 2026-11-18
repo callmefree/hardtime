@@ -366,7 +366,9 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // SkillPreSetItem.onBtnUseClick）、198 IntStrMsg{intValue:idx,strValue:新名}（SkillPreSetItem.onEditEndCb 的 sendMsgCallBack）。
 // S2C 不变（612）：SkillUseRes 的发送点早就被 pushSkills 的 S2C_196 稀疏帧计入（客户端 netFun[S2C_196] 同一个消费者），
 // 198 是回调式响应（客户端只读回调参数，无 S2C_198 字面量消费者）。
-const BASELINE = { c2sHandled: 858, s2cSent: 612 };
+// 第 183 轮：神器器灵续族 2073/2074/2075/2081/2087/2088 增加 6 个 C2S handler；
+// 2074/2075/2087 用 ctx.push(字面量) 回 code-only，加 3 个 S2C；2089 为新增字面量 send 加 1 个 S2C。
+const BASELINE = { c2sHandled: 864, s2cSent: 616 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
