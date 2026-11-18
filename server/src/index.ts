@@ -44,6 +44,7 @@ import {
 } from './copyscene.ts';
 import { rollDrops } from './drops.ts';
 import { DEMO_APPLY, DONATE_CONTRIB, DONATE_COST, DONATE_CURRENCY, addGuildLog, guildInfoPayload, guildUpLv, memberBuilder, newGuild } from './guild.ts';
+import { guildLogPayload, guildLongInfoPayload, guildLongReadyPayload, guildWarDetailPayload } from './guildinfo.ts';
 import { cardsPayload, getCard, lvCostOf } from './cards.ts';
 import { loadFundData } from './fund.ts';
 import { springGifts, passRows } from './springgift.ts';
@@ -2717,6 +2718,17 @@ const handlers: Record<number, Handler> = {
     }
     ctx.ack(1117, uuid);
   },
+  // 第 187 轮：1112 公会战战报详情（IdMsg{str:战报 id} → GuildWarFightDetailList）
+  // 数据源是 gwState.logs（1104 挑战结算时写入的 attacker/defender/Zhanli/pkTime），不是凭空造行；
+  // 旧表 resp=undefined，故 isHot 门控空 ack。
+  1112: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1112, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1112, -1, uuid);
+    const body = guildWarDetailPayload(p, d?.str);
+    ctx.send(1112, body, 0, uuid);
+    ctx.log("GUILD WAR 1112 detail " + p.name + " req=" + String(d?.str ?? "-") + " n=" + body.detail.length);
+  },
   // 1118 伙伴选择（无 req → GuildWarPartners）：与 279 同源，选中即可塞进 1104 的槽位
   1118: (_d, ctx, uuid) => {
     const p = ctx.player;
@@ -3248,6 +3260,40 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     ctx.send(1639, glRankPayload(p, guildViews(ctx)), 0, uuid);
     ctx.log('GUILD LONG RANK ' + (p?.name ?? '-') + ' guild=' + (p?.guild?.name ?? '-') + ' lv=' + (p?.guild?.lv ?? 0));
+  },
+  // 第 187 轮：公会信息三号 1621 长队信息 / 1641 准备倒计时 / 1773 助守日志（server/src/guildinfo.ts）
+  // 1621 GuildLongInfo{status,endTime,rank[]}：GuildBossDlg.onShowGuildLong → GuildLongItem.setData，
+  // endTime 必须毫秒时间戳、rank[] 不能为空（客户端 rankPage.setData 直接遍历）。
+  1621: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1621, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1621, -1, uuid);
+    const views = guildViews(ctx);
+    // guildViews 不含请求者自身（内部排除 [ctx]），榜单要能看到自己，这里补一条。
+    if (!views.some((v) => String((v.playerMsg as Record<string, unknown> | undefined)?.id ?? '') === String(p.id))) {
+      views.push(viewPlayerOf(p) as unknown as Record<string, unknown>);
+    }
+    const body = guildLongInfoPayload(p, views);
+    ctx.send(1621, body, 0, uuid);
+    ctx.log("GUILD 1621 long-info " + p.name + " status=" + body.status + " rank=" + body.rank.length);
+  },
+  // 1641 IntMsg{it 毫秒倒计时}：it<=0 时客户端立刻关房并清 ready，准备期必须回正数。
+  1641: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1641, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1641, -1, uuid);
+    const body = guildLongReadyPayload(p);
+    ctx.send(1641, body, 0, uuid);
+    ctx.log("GUILD 1641 long-ready " + p.name + " it=" + body.it);
+  },
+  // 1773 GuildLogInfo：如实透出公会日志（客户端按 zhushou_diarys 白名单自行过滤）。
+  1773: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1773, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1773, -1, uuid);
+    const body = guildLogPayload(p);
+    ctx.send(1773, body, 0, uuid);
+    ctx.log("GUILD 1773 zhu-shou-log " + p.name + " n=" + body.list.length);
   },
   1802: (d, ctx, uuid) => glRoomReq('ult', 1802, d, ctx, uuid),
   1803: (_d, ctx, uuid) => ctx.send(1803, partnersPayload(), 0, uuid),

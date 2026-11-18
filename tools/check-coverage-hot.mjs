@@ -382,7 +382,13 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
   // 975 伙伴技能方案切换（HOT-only，回调式无 resp）、2051/2052 副本 NPC 面板（HOT-only）。
   // S2C +2（640→642 实测）：238 IntStrMsg 升级回包有 GuildUpLvUI/GuildInfoView 消费者；2051 IntStrMsg 有 FubenNpcDlg 消费者；
   // 996 的 S2C_996 字面量只在 RedPointManager.addEvent 出现（netFun 走监听器而非业务消费者），975/2052 无 resp 类型，不计入。
-const BASELINE = { c2sHandled: 873, s2cSent: 642 };
+  // 第 187 轮：公会信息四面板 1621 / 1641 / 1773 / 1112（server/src/guildinfo.ts）。
+  // C2S +4（873→877 实测）：1621 GuildBossDlg.onShowGuildLong、1641 GuildLongEnterDlg、1773 zhuShouRiZhiDlg、
+  // 1112 GuildBattleRiZhiDlg 详情按钮，四号都有真实发送点；双表里只有热更表注册了 resp，旧表 isHot 空 ack。
+  // S2C +4（642→646 实测）：1621 GuildLongInfo 有 GuildLongItem/GuildBossDlg 消费者；1641 IntMsg 有 GuildLongEnterDlg；
+  // 1773 GuildLogInfo 有 zhuShouRiZhiDlg.refreshDiary；1112 GuildWarFightDetailList 有 GuildPKResultInfoDlg.renderItem。
+  // 四号载荷都必须非空行（客户端直接遍历），空数据时补占位行而不是空数组。
+const BASELINE = { c2sHandled: 877, s2cSent: 646 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

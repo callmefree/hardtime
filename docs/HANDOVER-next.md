@@ -871,6 +871,15 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 187 轮：公会信息四面板 1621 / 1641 / 1773 / 1112（goal_round 51/200）
+
+- 选族理由：scout187 首推 TeamFb 领奖族 2142/2144/2146/2148/2149，但这五个号在团队里全是回调式空桩、没有服务端状态可建模；改取公会信息四面板——四个号都有真实发送点与真实消费者，数据源是公会长期活动房间、公会战战报与助守日志的真实台账。
+- 族谱与协议（双表只有热更表注册了 resp）：1621 GuildLongInfo{status,endTime,rank[GuildLongMaxRank{harm,type,playerInfo}]} ← GuildBossDlg.onShowGuildLong → GuildLongItem.setData（lbEndTime.startTimer(Number(endTime)) 要毫秒、status==1 显示进行中、rankPage.setData(rank,3) 直接遍历不能空）；1641 IntMsg{it} ← GuildLongEnterDlg.onDealMsg_1641（it 是毫秒倒计时，<=0 客户端立刻关房清 ready）；1773 GuildLogInfo{list[GuildLog{rank,eventId,eventParam}]} ← zhuShouRiZhiDlg.refreshDiary（按 zhushou_diarys 白名单过滤，再把 eventParam.substring(0,13) 当 13 位毫秒时间戳、substring(5) 当 CSV）；1112 IdMsg{str:战报 id} → GuildWarFightDetailList{detail[GuildWarFightDetailResult]} ← GuildBattleRiZhiDlg 详情按钮 → GuildPKResultInfoDlg.renderItem（outcome 1 胜 / 2 负，attackPlayerIds / defensePlayerIds 必须 ≥1 行否则不渲染）。
+- 实现：新增 server/src/guildinfo.ts——guildLongInfoPayload（status 由房间与 startedAt 决定、endTime=(started?startedAt:now)+86400000、rank 取公会成员与在线视图交集后按 harm 降序取 10 行、空则补一行占位）、guildLongReadyPayload（无房间/未开始/已开始 → 0/180000/0）、guildLogPayload（guild.log 末 20 条倒序、rank 为序号串、空补一行）、guildWarDetailPayload（gwStateOf 战报日志按 id 精确命中或取最近 5 条，outcome 由 resultType 映射，pkTime 传字符串数组，空补一行占位）；index.ts 接 1621/1641/1773/1112 四个 handler，resp 均为热更专属 → 一律先 isHot 门控空 ack；1621 因 guildViews(ctx) 会排除请求者自身，额外补一条 self 视图保证榜单里有自己。
+- 探针：tools/check-r187.mjs —— unit 22/22 PASS r187-unit；9106 HOT e2e 12/12 ×2；9107 OLD e2e 4/4 ×2（旧表四号都是空 ack，断言分支不要求解包）；WATCH [1,3,20,1112,1621,1641,1773]，按 fixture 已有公会状态分支，可重复跑。两个日志 error|verify|encode|throw 计数 0。
+- 门禁：COVERAGE c2s=877/1007 gap=130（87.1%）s2c=646/846 gap=200（76.4%）handlers=933 sends=826，BASELINE 抬到 {c2sHandled:877,s2cSent:646}，COVERAGE_GATE_GREEN；check-proto-compat-full → PROTO_COMPAT_FULL_OK blocked_signals=0；默认表 9100 regress 40/0（regress 后单独 git checkout -- docs/p2-regress.md）；9100 HOT + 19100 OLD 全量 acceptance 77/77 ACCEPTANCE_ALL_GREEN；真实 fixture 9100 HOT 复跑 PASS r187 hot。
+- 诚实边界：1621 榜单只统计“当前在线且同公会”的成员（公会成员表与在线视图取交集），离线成员不进榜单，战力直接取成员 zhanli 而不是活动内累计伤害；1641 倒计时的 180000 是准备阶段的固定毫秒数，不模拟客户端本地计时器抵消；1773 原样透传 eventParam（不解析其业务语义），只维护 rank/eventId 两条检索键；1112 从 gwStateOf 进程内战报日志取数（重启即清空），未命中或空日志时补一行占位战报以满足客户端渲染。
+
 ## 第 186 轮：帮派升级 238 / 符文福利红点 996 / 三人竞技伙伴方案 975 / 副本 NPC 2051·2052（goal_round 50/200）
 
 - 族谱与协议：238 帮派升级（双表都有 req=undefined/resp=IntStrMsg，客户端 GuildUpLvUI / GuildInfoView 的 refreshLv 只认 code=0 且 intValue=1，strValue 是新帮派资金字符串）；996 符文福利红点（HOT-only，req=undefined/resp=IntMsg{it}）；975 三人竞技伙伴技能方案（HOT-only，Int2StrMsg，回调式无 resp）；2051/2052 副本 NPC（HOT-only，2051 IdMsg→IntStrMsg{strValue:npcId,intValue:功能组}，2052 IdMsg 无 resp）。
