@@ -203,6 +203,7 @@ import { springHarmBody, springPeakGiftPayload } from './springharm.ts';
 import { hofClaim, hofPayload, hofViewPayload } from './hof.ts';
 // 第 176 轮：限时礼包 TimeGift 601 / 602 / 603 / 604
 import { tgLoginPayloads, tgNormalPayload, tgSpecialPayload, tgVotClaim, tgVotInfo, tgVotRowFor } from './timegift.ts';
+import { xbAction, xbInfoPayload, xbLoginPayloads } from './xbtrain.ts';
 import {
   advClaimPayload,
   dailyClaimPayload,
@@ -8177,6 +8178,33 @@ const handlers: Record<number, Handler> = {
     if (!p) return ackCode(ctx, 604, -1, uuid);
     return ctx.send(604, tgVotInfo(p), 0, uuid);
   },
+  // ---- 第 177 轮：新兵训练营 XbTrain 591 -> 592/593/594/595/596/597（见 server/src/xbtrain.ts）----
+  // 591 IntStrMsg{intValue:1..5, strValue:行 id}：1 目标 / 2 补给 / 3 免费礼包 / 4 赞助 / 5 消耗。
+  // 客户端是 fire-and-forget（无回调），所有刷新都靠 592-596 的推送；失败也要回 code 帧。
+  591: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 591, -1, uuid);
+    const type = Number(d?.intValue ?? 0);
+    const id = String(d?.strValue ?? '');
+    const r = xbAction(p, type, id, (key) => purseOf(Number(key)));
+    if (!r.ok) {
+      ctx.log('XBTRAIN 591 reject type=' + type + ' id=' + id + ' reason=' + (r.reason ?? ''));
+      return ackCode(ctx, 591, -1, uuid);
+    }
+    for (const [tid, n] of r.awards) grantFwItem(ctx, tid, n);
+    world.save();
+    ctx.send(591, { intValue: type, strValue: id }, 0, uuid);
+    ctx.log('XBTRAIN 591 ok type=' + type + ' id=' + id + ' push=' + r.pushId + ' awards=' + r.awards.length);
+    // 覆盖率扫描器只认字面量号，这里按 pushId 分流写死，别改成 ctx.send(r.pushId, ...)。
+    switch (r.pushId) {
+      case 592: return ctx.send(592, r.payload, 0, 0);
+      case 593: return ctx.send(593, r.payload, 0, 0);
+      case 594: return ctx.send(594, r.payload, 0, 0);
+      case 595: return ctx.send(595, r.payload, 0, 0);
+      case 596: return ctx.send(596, r.payload, 0, 0);
+      default: return;
+    }
+  },
   // ---- 第 175 轮：名人堂 Hof 621 / 622 / 624（见 server/src/hof.ts）----
   // OLD MingRenTangRes{list:[MingRenTangInfo]}；HOT MingRenTangData{list:[MingRenTangRes{list,verNum}]}。
   // info.id 必须是配置表 mingRenTangData.id（MRT0001...），客户端 initHofMsg 以此建 Map；
@@ -11402,6 +11430,14 @@ function pushTimeGift(ctx: Ctx) {
   ctx.log('PUSH S2C_601/602 TimeGift normal=' + tgNormalPayload(p).gift.length + ' special=' + tgSpecialPayload(p).gift.length);
 }
 
+/** 第 177 轮：新兵训练营 597 全量补推（S2C_4 之后 1200ms，让面板拿到 day 与五张表）。 */
+function pushXbTrain(ctx: Ctx) {
+  const p = ctx.player;
+  if (!p) return;
+  ctx.send(597, xbInfoPayload(p), 0, 0);
+  ctx.log('PUSH S2C_597 XbTrain day=' + xbInfoPayload(p).day);
+}
+
 function pushExtend(ctx: Ctx) {
   const p = ctx.player;
   if (!p || ctx.extPushed) return;
@@ -11459,12 +11495,15 @@ function pushExtend(ctx: Ctx) {
     finishTasks: p.doneTasks ?? [],
     // 第 176 轮：限时礼包登录载荷（客户端 LimitTimeGiftManager.initLimitTimeGiftData 直接读这两个字段）。
     ...tgLoginPayloads(p),
+    // 第 177 轮：新兵训练营登录载荷（LoginPlayerExtendRes tag39-43，两表都定义；day 由上面的 day:1 提供）。
+    ...xbLoginPayloads(p),
   }, 0, 0);
   // 客户端要等 S2C_4 处理完才建场景，怪物必须晚一点推
   setTimeout(() => pushSkills(ctx), 800);
   // 第 176 轮：限时礼包 601/602 在 S2C_4 之后补推一次（客户端 LimitTimeGiftManager 监听 601/602，
   // 登录载荷只覆盖首次 init；补推保证热更/重连后面板还有倒计时）。
   setTimeout(() => pushTimeGift(ctx), 900);
+  setTimeout(() => pushXbTrain(ctx), 1200);
   setTimeout(() => spawnForMap(ctx), 1500);
   setTimeout(() => startMonsterAI(ctx), 2000);
   // 热更表：S2C_49 必须在 S2C_4 之后（客户端要靠它的尾部 emit 关加载界面/开 MainUI），

@@ -871,6 +871,30 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 177 轮：新兵训练营 XbTrain 591 / 592 / 593 / 594 / 595 / 596 / 597（goal_round 41/200）
+
+### 1. 落地内容
+- 新增 `server/src/xbtrain.ts`：读 `xinBingTargetData.txt`（70 行）、`xinBingSupplyData.txt`（20 行）、`xinBingGiftData.txt`（20 行）、`xinBingCostData.txt`（12 行）、`xinBingSponsorData.txt`（12 行），导出 `xbAwards` / `xbRowCounts` / `xbCurDay` / `xbTargetPayload` / `xbSupplyPayload` / `xbGiftPayload` / `xbSponsorPayload` / `xbConsumePayload` / `xbInfoPayload` / `xbLoginPayloads` / `xbAction`。
+- C2S_591 `IntStrMsg{intValue:1..5, strValue:行 id}`：1 目标、2 补给、3 免费礼包、4 赞助、5 消耗（客户端 `XbTrainDlgUI` 的枚举 0..4 发送前 +1，Consume/Sponsor 是硬编码 5/4）。
+- S2C_592 / 595 / 596 回 `Accepttask{id,status,list}`（写回那一行，status=3）；S2C_593 / 594 回 `IntStrMsg{strValue:行 id,intValue:已购次数}`；S2C_597 是 `XinBingInfo` 全量（day + 五个数组），登录 `S2C_4` 也带同一组五个数组（`LoginPlayerExtendRes` tag39-43，两表都定义），并在 `S2C_4` 后 1200ms 补推 597。
+- `server/src/store.ts` 增加 `xbTrain?: { claimed?, supply?, gift? }`；`server/src/index.ts` 增加 591 handler 与 `pushXbTrain`，`pushExtend` 注入登录载荷。
+- 两个实现期真 bug：① 领取台账最初用裸 id 做键，赞助 id=1 与消耗 id=1 互相污染（消耗领取被判已领），改为 `target:` / `sponsor:` / `consume:` 命名空间；② handler 最初用 `ctx.send(r.pushId, ...)` 转发，覆盖率扫描器只认字面量号，S2C 只涨到 595，改成按 `pushId` 的 switch 字面量分流后到 600。
+
+### 2. 门禁
+- 语法：`node --check tools/check-xbtrain.mjs`、`node --experimental-strip-types --check server/src/xbtrain.ts server/src/index.ts server/src/store.ts` 全绿。
+- 单测：`node tools/check-xbtrain.mjs --unit` → 31/31 PASS（70/20/20/12/12 行、curDay=1、五数组、奖励串解析、领取/购买/售罄/货币不足/付费礼包走充值/非法 type/未知行）。
+- 隔离服：9106 HOT e2e 21/21 连跑两次（第二次走已领分支 19/19）；9107 OLD e2e 21/21（两表都定义了 591-597，无 isHot 门）；两侧日志 error/verify/encode/throw 计数 0。
+- 覆盖度：BASELINE `{c2sHandled:846,s2cSent:594}` → `{847,600}` → `COVERAGE c2s=847/1007 gap=160（84.1%） s2c=600/846 gap=246（70.9%） handlers=902 sends=776`，DEAD_SENDS 0，VERDICT=COVERAGE_GATE_GREEN；`node tools/check-proto-compat-full.mjs` → VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0。
+- 回归：默认表 9100（无 PROTO_DIR）`bash tools/regress.sh` → REGRESS_EXIT=0，regress: 40 passed, 0 failed（随后 `git checkout -- docs/p2-regress.md`）。
+- 验收：9100 HOT + 19100 OLD 全量 `tools/acceptance.sh` → OK=77 FAIL=0，SUMMARY pass=77 fail=0，ACCEPTANCE_ALL_GREEN。
+- 真实 fixture 复跑：`TABLE=hot PORT=9100 WORLD_FILE=server/data/world.json node tools/check-xbtrain.mjs` → e2e 21/21 PASS xbtrain hot。
+
+### 3. 诚实边界
+- `finishCondition`（`F_KillMonsterByQuality` / `F_CostGold` / `F_RechargeLimit` 等）没有通用求值器，本轮只按「day<=curDay 且未领」推进状态，条件串仅做展示，不统计真实击杀质量、钻石消耗或充值。
+- 付费礼包（`xinBingGiftData.currPrice>0`）客户端走充值通道（`sendRechargeById`），不经过 591；服务端对这类行直接拒绝，不模拟支付。
+- 开服天数与登录 `S2C_4` 的 `day:1` 自洽，所以 `xbCurDay()` 恒为 1，本轮只开放 day<=1 的行；后续天的行只展示（status=1）。
+- 补给/礼包的 `buyNum` 上限按配置行计，不做跨天重置。
+
 ## 第 176 轮：限时礼包 TimeGift 601 / 602 / 603 / 604（goal_round 40/200）
 
 ### 1. 落地内容

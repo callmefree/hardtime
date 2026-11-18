@@ -417,6 +417,12 @@ export interface PlayerRecord {
   springPeakGift?: Record<string, number>;
   /** 第 175 轮：名人堂一键领取台账（key=mingRenTangData.id，1=已领；621 据此回 state=3）。 */
   hofClaimed?: Record<string, number>;
+  /** 第 177 轮：新兵训练营台账（已领任务 / 补给与礼包已购次数）。 */
+  xbTrain?: {
+    claimed?: Record<string, number>;
+    supply?: Record<string, number>;
+    gift?: Record<string, number>;
+  };
   /** 第 82 轮：副本内已领取宝箱（FubenConfig.boss 列的下标），S2C_343/727 据此置 state=2 */
   fubenBoxes?: number[];
   /** 第 82 轮：本次副本死亡次数（S2C_336 回给客户端做复活提示） */
