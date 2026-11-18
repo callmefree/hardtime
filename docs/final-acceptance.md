@@ -894,6 +894,15 @@
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 169 轮：战团 ZhanTuan 族 1561 / 1562 / 1563 / 1564 / 1565（goal_round 37/45）
+
+- 目标族：战团面板 `client-hot/ZhanTuanDlg.ts` 五号。1561 空包拉角色列表（S2C_1561 `ZhanTuanRoleList`）、1562 空包拉卡片加成（S2C_1562 `ZhanTuanJiachengInfo`）、1563 `IdMsg{str:卡片 uuid}` 领卡、1564 `IntMsg{it:职业}` 拉机器人任务（S2C_1564 `ZhanTuanRewardInfo`）、1565 `IdMsg{str:任务 id}` 领任务（S2C_1565 `IdMsg{str}` 回发任务 id）。
+- 新模块 `server/src/zhantuan.ts`（约 300 行）：`ztRows()` 解析 `server/data/config/ZhanTuanData.txt`（实测 69 数据行，列 id/map/name/resId/monster/tem/ext/verNum）、`ztMapFor(vocation)` 按职业取挂机图（缺行回落首图）、`ztStateOf/ztElapsed/ztStatus` 维护 12 小时挂机窗口（`ZT_GUAJI_MS=43200000`，超窗钳到窗口并置 status 2 已结束）、`ztStatistics` 按挂机分钟线性折算寂静统计、`ztRoleListPayload/ztJiachengPayload/ztClaimCard/ztRewardPayload/ztClaimTask/ztSummary` 六个载荷与状态机。`server/src/store.ts` 新增 `zhantuan?` 台账（mapId / startMs / cards / tasks）。
+- 客户端最小契约（逐条读 client-hot 得到，已写进探针断言）：`ZhanTuanListView.handleRoleDataSuccess` 直接 `[...t.roleInfos, s]` → roleInfos 必须 >= 1 行；`ZhanTuanListView.viewGuajiInfo` 直接 `Object.keys(e.guaJiStatistics)` → 寂静统计必须至少一个字段非零（money 恒 > 0）；`ZhanTuanItem` 需要 mapId/elapsedTime/totalTime/status/playerInfo；`ZhanTuanRewardView.renderProgress` 直接读 `e.list[0].it2` → `Accepttask.list` 必须 >= 1 行；`ZhanTuanManager` 的 updateData/updateAttrList/updateReward 均有 `0==t&&e` 守卫。
+- 五个号在旧表 `proto/msgmap.json` 里 req/resp 全缺 → handler 一律先 `if (!isHot()) return ackCode(...)` 空 ack，旧表实测 1561–1565 全部 code=0 空帧、无 S2C_20、日志无 encode 报错。
+- 覆盖率口径变化：C2S 828 → **832**（1561 / 1563 / 1564 / 1565 四个号在 client-hot 有真实发送点；1562 只有 MessageProto 枚举引用，按口径不计入）、S2C 573 → **576**（1562 / 1564 / 1565 由 `ZhanTuanManager` 三处 addEvent 真消费；1561 只在 sendMsgCallBack 回调里，不计入）。`tools/check-coverage-hot.mjs` 的 BASELINE 抬到 `{c2sHandled:832,s2cSent:576}` 并加第 169 轮注释块。
+- 新增探针 `tools/check-zhantuan.mjs`：unit 52/52（解析 69 行、职业取图、12 小时窗口钳制、roleInfos/jiacheng/robotTask 空 repeated 防护、卡片与任务状态机、重复领取拒绝）。隔离热更服 9106 e2e 36/36（首跑走「领取成功」分支）与 34/34（二跑走「已领 / code=-1」分支，幂等）；旧表 9107 e2e 7/7（五号空 ack、无 S2C_20）。
+- 诚实边界：`ZhanTuanAttrData.txt` / `ZhanTuanRewardData.txt` 本地缺失，卡片加成数值与机器人任务奖励的文字/奖励格都由客户端 `getData` 返回 null 后早退，服务端只维护「未解锁 / 可领 / 已领」状态机，不发明数值、不入包；挂机只按窗口比例给寂静统计，不模拟打怪掉落；角色列表恒只有本职业一个真实角色（建号槽由客户端自己补）。
 ## 第 168 轮：副本奖励 FubenReward 半族 331 / 332 + S2C_318 结算（goal_round 36/45）
 
 - **新增**：`server/src/fubenewai.ts`（210 行）—— 读 `FubenBossConfig.txt` 的 bossId / mapId / drops / firstDrops，提供 `fwIsTeamMap`（复用 `tfbIsTeamMap`，与客户端 `isTeamFuBenMap` 同口径）、`fwPickBoss`、`fwDropsOf`、`fwOtherRewardPayload`（331）、`fwRewardItems`（firstDrops 聚合或 drops 前 3 条回退）、`fwClaimKey`/fwClaimed/fwMarkClaimed（按 mapId|itemId 记一次性台账）、`fwDay` 与 `fwSettlePayload`（318）。

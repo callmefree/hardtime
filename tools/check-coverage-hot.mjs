@@ -285,7 +285,14 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 两号旧表 req 缺失，handler 先做团本图判定，旧表回空 ack。
 // S2C +2（571→573）：331 TeamOtherReward、318 CopyMapResultResp（214 退出团本时推）。
 // 332 无 resp 类型只回 code，不占 s2c 增量。
-const BASELINE = { c2sHandled: 828, s2cSent: 573 };
+// 第 169 轮：战团 ZhanTuan 1561 / 1562 / 1563 / 1564 / 1565（纯热更表号，旧表 req/resp 全缺 -> isHot 空 ack）。
+// C2S +4（828→832 实测）：1561 空包（ZhanTuanListView.initEvents 的 sendMsgCallBack）、1563 IdMsg{str:卡片 uuid}
+// （ZhanTuanAttrsView 领取）、1564 IntMsg{it:职业} 与 1565 IdMsg{str:任务 id}（ZhanTuanRewardView）；
+// 1562 在 client-hot 里只有 MessageProto.ts 的枚举引用、没有 sendMsg 调用点，按口径不计入 c2sHandled
+// （handler 仍实装：面板打开时 1562 可用于刷新卡片加成）。
+// S2C +3（573→576 实测）：1562 ZhanTuanJiachengInfo / 1564 ZhanTuanRewardInfo / 1565 IdMsg（ZhanTuanManager 三处 addEvent 真消费）；
+// 1561 ZhanTuanRoleList 只出现在 sendMsgCallBack 回调里，按口径不计入。
+const BASELINE = { c2sHandled: 832, s2cSent: 576 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

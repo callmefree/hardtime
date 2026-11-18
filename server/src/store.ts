@@ -488,6 +488,13 @@ export interface PlayerRecord {
   fubenEwai?: Record<string, number>;
   /** 第 168 轮：团本结算台账（318 每次退出团本图推结算面板，同一张图同一自然日只发一次物品） */
   fubenSettle?: Record<string, string>;
+  /** 第 169 轮：战团 ZhanTuan 台账（mapId 挂机图 / startMs 挂机起点 / cards 卡片加成状态 / tasks 任务领取态） */
+  zhantuan?: {
+    mapId?: string;
+    startMs?: number;
+    cards?: { uuid: string; status: number }[];
+    tasks?: Record<string, number>;
+  };
   /** 邮件（C2S_151/152/153/154/155） */
   mails?: MailRecord[];
   /** 好友列表（单机：演示数据 + 玩家主动添加） */

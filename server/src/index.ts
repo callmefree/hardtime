@@ -111,6 +111,8 @@ import { tgClaim, tgKillNote, tgPayload, tgTaskBody } from './tuoguan.ts';
 import { zsClaim, zsPayload, zsPreviewPayload } from './zhushou.ts';
 // 第 168 轮：副本奖励 FubenReward 半族（331 团本额外奖励面板 / 332 领取 / 318 结算面板）
 import { fwClaimKey, fwClaimed, fwDay, fwIsTeamMap, fwMarkClaimed, fwOtherRewardPayload, fwRewardItems, fwSettlePayload } from './fubenewai.ts';
+// 第 169 轮：战团 ZhanTuan 族（1561 角色列表 / 1562 卡片加成 / 1563 领卡 / 1564 机器人任务 / 1565 领任务）
+import { ztClaimCard, ztClaimTask, ztJiachengPayload, ztRewardPayload, ztRoleListPayload, ztSummary } from './zhantuan.ts';
 import {
   hhApply,
   hhClaimBox,
@@ -9324,6 +9326,56 @@ const handlers: Record<number, Handler> = {
     }
     ackCode(ctx, 332, 0, uuid);
     ctx.log(`FUBEN EWAI 332 ${mapId} take=${take ? 1 : 0} granted=${granted.join(',')}`);
+  },
+  // ---- 第 169 轮：战团 ZhanTuan 族 1561 / 1562 / 1563 / 1564 / 1565（热更表独有，旧表整段缺失 -> 空 ack）
+  // C2S_1561 无包体：战团角色列表 -> S2C_1561 ZhanTuanRoleList（客户端 sendMsgCallBack，roleInfos 必须 >= 1 行）
+  1561: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1561, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1561, -1, uuid);
+    const sum = ztSummary(p);
+    ctx.send(1561, ztRoleListPayload(p), 0, uuid);
+    ctx.log(`ZHANTUAN 1561 map=${sum.mapId} status=${sum.status} elapsed=${sum.elapsedMs}`);
+  },
+  // C2S_1562 无包体：卡片加成 -> S2C_1562 ZhanTuanJiachengInfo（jiacheng 恒 >= 1 行，可领卡片置 status 1 出红点）
+  1562: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1562, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1562, -1, uuid);
+    const sum = ztSummary(p);
+    ctx.send(1562, ztJiachengPayload(p), 0, uuid);
+    ctx.log(`ZHANTUAN 1562 claimable=${sum.cardClaimable} claimed=${sum.cardClaimed}`);
+  },
+  // C2S_1563 IdMsg{str:卡片 uuid}：领取卡片加成（无 resp 类型，ack 空帧；成功后推一次 1562 刷新红点）
+  1563: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1563, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1563, -1, uuid);
+    const cardId = String(d?.str ?? '');
+    if (!ztClaimCard(p, cardId)) return ackCode(ctx, 1563, -1, uuid);
+    world.save();
+    ackCode(ctx, 1563, 0, uuid);
+    ctx.push(1562, ztJiachengPayload(p), 0, 0);
+    ctx.log(`ZHANTUAN 1563 claim ${cardId}`);
+  },
+  // C2S_1564 IntMsg{it:职业}：机器人任务 -> S2C_1564 ZhanTuanRewardInfo（robotTask.list 必须 >= 1 行）
+  1564: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1564, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1564, -1, uuid);
+    ctx.send(1564, ztRewardPayload(p), 0, uuid);
+    ctx.log(`ZHANTUAN 1564 vocation=${Number(d?.it ?? 0)} claimed=${ztSummary(p).taskClaimed}`);
+  },
+  // C2S_1565 IdMsg{str:任务 id}：领取机器人任务（resp IdMsg，回发任务 id 让 Manager 置 CLAIMED）
+  1565: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1565, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1565, -1, uuid);
+    const taskId = String(d?.str ?? '');
+    if (!ztClaimTask(p, taskId)) return ackCode(ctx, 1565, -1, uuid);
+    world.save();
+    ctx.send(1565, { str: taskId }, 0, uuid);
+    ctx.log(`ZHANTUAN 1565 claim ${taskId}`);
   },
   // C2S_323 IdMsg{str:mapId}：副本首领信息 -> S2C_323 MapBossInfo
   323: (d, ctx, uuid) => {
