@@ -69,10 +69,12 @@ import {
 } from './guildwar.ts';
 import {
   motaActivityPayload, motaBossPayload, motaBroadcastPayload, motaEmptyState, motaKillRankPayload,
-  motaPlayerInfoPayload, motaPosPayload, motaSettlePayload, motaSign, motaStateOf, motaTargetPayload,
-  motaTeamPayload, motaTick, type MotaPeer,
+  motaApply, motaApplyIds, motaMemberView, motaPlayerInfoPayload, motaPosPayload, motaSettlePayload,
+  motaSign, motaStateOf, motaTargetPayload, motaTeamPayload, motaTick, type MotaPeer,
 } from './mota.ts';
 import { motaHarmGuildRankPayload, motaHarmPlayerRankPayload } from './guildmotarank.ts';
+// 第 170 轮：木桩伤害统计 1080（MzHarmInfo，复用 fubenroom 的木桩队态）
+import { mzStatPayload } from './mzstat.ts';
 // 第 145 轮：帮派 Boss 伤害榜/战报/详情（276 / 281，275 复用同一合成器）+ 活动小游戏与广告回执
 import { gbAccBody, gbLogBody, gbMapIdOf, gbRankBody } from './guildbossharm.ts';
 import { adFinished, adPlayStatus, fishFinish, fishStart, guiNaFinish, guiNaStart } from './actplay.ts';
@@ -741,6 +743,27 @@ function guildViews(ctx: Ctx): Record<string, unknown>[] {
   const out: Record<string, unknown>[] = [];
   for (const c of peers) {
     if (c.player) out.push(viewPlayerOf(c.player) as unknown as Record<string, unknown>);
+  }
+  return out;
+}
+
+/** 第 170 轮：按 id 取 ViewPlayer——在线用真实视图，离线名册成员用公会成员记录拼最小视图。
+ *  1403{it:1} 只发待审申请人、{it:0} 只发名册，不再把整个在线公会成员都当申请列表
+ *  （旧实现在 >=2 人同时在线时申请红点恒亮）。 */
+function motaViewsByIds(ctx: Ctx, ids: string[]): Record<string, unknown>[] {
+  const want = ids.map(String).filter((x) => x !== '');
+  if (!want.length) return [];
+  const online = guildViews(ctx);
+  const members = ctx.player?.guild?.members ?? [];
+  const out: Record<string, unknown>[] = [];
+  for (const id of want) {
+    const v = online.find((x) => String((x as any)?.playerMsg?.id ?? '') === id);
+    if (v) {
+      out.push(v);
+      continue;
+    }
+    const m = members.find((x) => x.id === id);
+    if (m) out.push(motaMemberView(m) as unknown as Record<string, unknown>);
   }
   return out;
 }
@@ -2337,6 +2360,18 @@ const handlers: Record<number, Handler> = {
     ctx.send(1078, body, 0, uuid);
     ctx.log("FUBEN MUZHUANG TEAM 1078 " + p.name + " n=" + body.playerInfo.length + " mzId=" + (body.mzId || '-'));
   },
+  // 1080 木桩伤害统计（无 req → MzHarmInfo）。客户端 HurtTongMuZhuangJi.btnClick 发无包体 C2S_1080，
+  // HurtMuZhuangDetailedDlg 用 _listIndex 选行、HurtMuZhuangRecordDlg 直接铺 mzHarmList；
+  // 老表没有 1080 的 resp 类型，isHot 关门回空 ack。
+  1080: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1080, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1080, -1, uuid);
+    const body = mzStatPayload(p);
+    ctx.send(1080, body, 0, uuid);
+    const rows = (body.mzHarmList as unknown[]) ?? [];
+    ctx.log("MUZHUANG STAT 1080 " + p.name + " rows=" + rows.length);
+  },
   // ---- 公会战（第 80 轮，HOT 表 GuildWar 家族 1101–1122；契约见 docs/guild-war-hot.md）----
   // 三处客户端硬约束：①1101.guildRank 必须是 GongHuiZhanData 的行号（GuildBattleItem.setData
   // 立刻 getData(GongHuiZhanData, guildRank).rankName，不判空）；②1108/1111 的 myServerId 必须形如
@@ -2864,9 +2899,49 @@ const handlers: Record<number, Handler> = {
     const infoType = Number(d?.it ?? 1);
     if (!p || !st) return ctx.send(1403, motaPlayerInfoPayload(null, motaEmptyState(), [], infoType), 0, uuid);
     if (motaTick(st)) world.save();
-    const views = infoType === 1 ? guildViews(ctx) : [];
+    const views = motaViewsByIds(ctx, infoType === 1 ? motaApplyIds(st) : st.roster);
     ctx.send(1403, motaPlayerInfoPayload(p, st, views, infoType), 0, uuid);
-    ctx.log('MOTA PLAYER INFO ' + p.name + ' type=' + infoType + ' n=' + views.length);
+    ctx.log('MOTA PLAYER INFO ' + p.name + ' type=' + infoType + ' n=' + views.length
+      + ' apply=' + motaApplyIds(st).length + ' roster=' + st.roster.length + ' auto=' + st.autoAgree);
+  },
+  // 1404 入队审批（IntStrMsg{intValue:kind, strValue:playerId}，两表都没有 resp 类型）
+  // 客户端 GuildMoTaApplyDlg / GuildMoTaTeamInfoDlg 的 addEvent(S2C_1404) 只判 code==0，然后重发 1403；
+  // 所以成功路径必须 push 空帧（ctx.send 会抛 "no response type for msgId 1404"）。
+  1404: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1404, 0, uuid);
+    const p = ctx.player;
+    const st = p ? motaStateOf(p) : null;
+    if (!p || !st) return ctx.push(1404, null, -1, uuid);
+    const me = p.guild?.members.find((m) => m.id === p.id);
+    if (!(me?.rank === 1 || me?.rank === 2)) {
+      ctx.push(1404, null, -1, uuid);
+      return ctx.log('MOTA APPLY reject not-leader ' + p.name + ' rank=' + (me?.rank ?? '-'));
+    }
+    if (motaTick(st)) world.save();
+    const kind = Number(d?.intValue ?? 0);
+    const target = String(d?.strValue ?? '');
+    const members = (p.guild?.members ?? []).map((m) => m.id);
+    const changed = motaApply(st, kind, target, members);
+    if (changed) world.save();
+    ctx.push(1404, null, changed || kind === 4 || kind === 5 ? 0 : -1, uuid);
+    ctx.log('MOTA APPLY ' + p.name + ' kind=' + kind + ' target=' + (target || '-')
+      + ' changed=' + (changed ? 1 : 0) + ' apply=' + motaApplyIds(st).length + ' roster=' + st.roster.length);
+    if (changed) broadcastMota(st.guildId, ctx);
+  },
+  // 1413 自动同意开关（IntMsg{it:0|1}；无 resp 类型 → 空 ack，回显走 1403.isAutoAgree）
+  1413: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1413, 0, uuid);
+    const p = ctx.player;
+    const st = p ? motaStateOf(p) : null;
+    if (!p || !st) return ctx.ack(1413, uuid);
+    const me = p.guild?.members.find((m) => m.id === p.id);
+    if (me?.rank === 1 || me?.rank === 2) {
+      if (motaTick(st)) world.save();
+      st.autoAgree = Number(d?.it ?? 0) === 1 ? 1 : 0;
+      world.save();
+      ctx.log('MOTA AUTO ' + p.name + ' auto=' + st.autoAgree);
+    }
+    ctx.ack(1413, uuid);
   },
   // 1418 战场信息（无 req → GuildMoTaBossInfo）：Boss / 资源点 / 在场玩家 / 剩余秒数 / 积分
   1418: (_d, ctx, uuid) => {

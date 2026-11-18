@@ -871,6 +871,17 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 170 轮：魔塔入队审批 1404 / 自动同意 1413 + 名册修正 1403 + 木桩伤害统计 1080（goal_round 39/45）
+
+- 族谱：GuildMoTa 入队审批链（client-hot/GuildMoTaApplyDlg.ts、GuildMoTaTeamInfoDlg.ts）+ 木桩战报（client-hot/HurtTongMuZhuangJi.ts、HurtMuZhuangDetailedDlg.ts、HurtMuZhuangRecordDlg.ts）。
+- 新增 server/src/mzstat.ts：C2S_1080（无包体）→ MzHarmInfo。mzHarmList 恒 3 行（客户端 `_listIndex` 选行、记录面板直接铺列表），每行 mzPlayerHarmList ≥ 1 行且 playerHarmBili 合计 100%；bossInfo.tId 取 MonsterData 真实「首领木桩」S_CSMZ001（记录面板按 tId 查表取头像，查不到会解引用 undefined）；zhandouTime 为「YYYY-MM-DD HH:mm:ss」（客户端按空格切第二段显示）；技能 id 取 SkillData 该职业前三条（客户端会再拼 "001" 查 realId）。
+- 修正 server/src/mota.ts：MotaState 增 roster / autoAgree；新增 motaMaxTeam()（MoTaData.peopleNumber "5;25" → 5）、motaApplyIds()、motaApply(kind 1 同意/2 拒绝/3 拉队员/4 全同意/5 全拒绝)、motaMemberView()（离线名册成员的最小 ViewPlayer）。
+- 修正 1403 的两处真 bug：① `rankInfo` 原来发 `intValue: 100+i*10`，而客户端 checkPost 只认 1（置顶）/2（次顶）/其余（队尾），导致名册顺序全落队尾 → 改为按名册顺序 1/2/0，空名册兜底 1 行；② `isAutoAgree` 原来硬编码 0，1413 开关永不回显 → 改读 st.autoAgree。③ 1403{it:1} 不再把「整个在线公会成员」当申请列表，只发待审申请人（旧实现在 ≥2 人同时在线时申请红点恒亮）；{it:0} 只发名册，离线成员用公会成员记录拼最小 ViewPlayer。
+- 新增 handler 1404（会长/副会长限定，成功 `ctx.push(1404,null,0,uuid)` 空帧——两表都没有 resp 类型，客户端 addEvent(S2C_1404) 只判 code 再重发 1403；无变化回 -1）与 1413（落档 autoAgree，空 ack；1413 无 S2C 消费者，回显走 1403.isAutoAgree）。旧表两号整段缺失 → isHot 关门回空 ack。
+- 新增 tools/check-motapply.mjs：unit 34 项（名册上限/五种 kind/岗位语义/1080 载荷不变量）+ HOT e2e 28 项 + OLD 冒烟 6 项；探针按存档状态归一化（B 已在名册则先拒绝再报名），连跑两次 28/28 幂等。
+- 门禁：syntax 全绿；unit 34/34；隔离服 9106 HOT e2e 28/28 连跑两次；9107 OLD 6/6（1404/1413/1080 全空 ack、无 S2C_20）；既有 tools/check-mota.mjs 49/49 未回归；coverage BASELINE 832/576 → 835/578，实测 c2s=835/1007（82.9%）、s2c=578/846（68.3%）、handlers=890、sends=750、DEAD_SENDS=0、VERDICT=COVERAGE_GATE_GREEN；check-proto-compat-full → PROTO_COMPAT_FULL_OK blocked_signals=0；`node tools/coverage-hot.mjs --md docs/proto-coverage-hot.md` 重生成。
+- 诚实边界：1080 的伤害/占比是由战力与 id 哈希推导的确定性合成值（本地服务端没有真实木桩战斗结算），不发奖、不写背包；技能明细点击依赖 SkillData 真实 id，未建模技能触发统计的品类拆分；1404 只维护「报名→名册」两态，不校验报名期之外（客户端也只在 curGuildPhase==0 发 kind=3）；1403 名册面板的岗位只是展示顺序，没有真正的队长/副队长权限模型。
+
 ## 第 169 轮：战团 ZhanTuan 族 1561 / 1562 / 1563 / 1564 / 1565（goal_round 37/45）
 
 - 目标族：战团面板 `client-hot/ZhanTuanDlg.ts` 五号。1561 空包拉角色列表（S2C_1561 `ZhanTuanRoleList`）、1562 空包拉卡片加成（S2C_1562 `ZhanTuanJiachengInfo`）、1563 `IdMsg{str:卡片 uuid}` 领卡、1564 `IntMsg{it:职业}` 拉机器人任务（S2C_1564 `ZhanTuanRewardInfo`）、1565 `IdMsg{str:任务 id}` 领任务（S2C_1565 `IdMsg{str}` 回发任务 id）。

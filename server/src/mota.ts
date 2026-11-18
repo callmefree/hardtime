@@ -257,6 +257,10 @@ export interface MotaState {
   kills: Map<string, number>;
   collected: string[];
   matchCount: number;
+  /** 第 170 轮：已批准入队的名册（上限 motaMaxTeam()，客户端按 5 人一车切页） */
+  roster: string[];
+  /** 第 170 轮：申请自动同意开关（C2S_1413 落档，1403.isAutoAgree 回显） */
+  autoAgree: number;
 }
 
 function defaultState(guildId: string): MotaState {
@@ -272,6 +276,8 @@ function defaultState(guildId: string): MotaState {
     kills: new Map<string, number>(),
     collected: [],
     matchCount: 0,
+    roster: [],
+    autoAgree: 0,
   };
 }
 
@@ -342,6 +348,85 @@ export function motaIsInGame(st: MotaState, playerId: string): boolean {
   return st.phase === MOTA_MATCH && st.signPlayers.includes(playerId);
 }
 
+// ---- 第 170 轮：入队申请 / 名册 / 自动同意（1404 / 1413） ----
+//
+// 客户端契约（client-hot/GuildMoTaApplyDlg.ts / GuildMoTaTeamInfoDlg.ts）：
+//   1403{it:1} 申请列表：players 按 3 个一页切，checkRedPoint 用 players.length>0 点红点。
+//   1403{it:0} 名册面板：getPlayerTb 读 players + rankInfo（intValue 1 置顶 / 2 次顶 / 0 尾巴）。
+//   1404{intValue:1|2, strValue:playerId} 同意/拒绝单人；{intValue:4|5, str:''} 全部同意/拒绝；
+//           {intValue:3, strValue:playerId} 名册面板「拉队员」，客户端只在 curGuildPhase==0 发。
+//   1413{it:0|1} 自动同意开关；回显走 1403.isAutoAgree，客户端没有 S2C_1413 消费者。
+//   1404 两表都没有 resp 类型 → 成功只能 push 空帧（addEvent(S2C_1404) 只判 code 再重发 1403）。
+export function motaMaxTeam(): number {
+  const parts = String(motaRow().peopleNumber || '5;25').split(';');
+  const n = Number(parts[1] ?? parts[0]);
+  return Number.isFinite(n) && n > 0 ? Math.trunc(n / 5) : 5;
+}
+
+/** 待审申请 = 已报名但还没进名册的人 */
+export function motaApplyIds(st: MotaState): string[] {
+  return st.signPlayers.filter((id) => !st.roster.includes(id));
+}
+
+/** 名册成员的最小 ViewPlayer（离线成员没有 liveCtx，用公会成员记录拼） */
+export function motaMemberView(m: { id: string; name: string; lv: number; vocation: number; zhanli: number }) {
+  return {
+    playerMsg: {
+      lv: m.lv, race: 0, vocation: m.vocation, sex: 0, id: m.id, name: m.name,
+      x: 0, y: 0, px: 0, py: 0, speed: 0, currHp: 1, maxHp: 1, currMp: 1, maxMp: 1,
+      death: 0, serverId: 's1', zhanli: m.zhanli, touxiangId: '', touxiangKuangId: '',
+    },
+    addZhanli: 0,
+    currSkillIndex: 0,
+    isLook: 0,
+    equipList: [],
+    cpEquipList: [],
+    currEquipUse: 0,
+    weidu: 0,
+  };
+}
+
+/**
+ * 1404 入队审批。kind：1 同意单人 / 2 拒绝单人 / 3 拉队员 / 4 全部同意 / 5 全部拒绝。
+ * 返回 true 表示有落档变化（调用方负责 world.save()）。
+ */
+export function motaApply(st: MotaState, kind: number, targetId: string, members: string[]): boolean {
+  const max = motaMaxTeam();
+  const add = (id: string): boolean => {
+    const sid = String(id ?? '');
+    if (!sid || st.roster.includes(sid) || st.roster.length >= max) return false;
+    st.roster.push(sid);
+    return true;
+  };
+  const target = String(targetId ?? '');
+  if (kind === 1) {
+    if (!st.signPlayers.includes(target)) return false;
+    return add(target);
+  }
+  if (kind === 3) {
+    if (!members.includes(target)) return false;
+    if (!st.signPlayers.includes(target)) st.signPlayers.push(target);
+    return add(target);
+  }
+  if (kind === 2) {
+    if (!st.signPlayers.includes(target)) return false;
+    st.signPlayers = st.signPlayers.filter((x) => x !== target);
+    st.roster = st.roster.filter((x) => x !== target);
+    return true;
+  }
+  if (kind === 4) {
+    let changed = false;
+    for (const id of motaApplyIds(st).slice()) changed = add(id) || changed;
+    return changed;
+  }
+  if (kind === 5) {
+    const before = st.signPlayers.length;
+    st.signPlayers = st.signPlayers.filter((id) => st.roster.includes(id));
+    return st.signPlayers.length !== before;
+  }
+  return false;
+}
+
 // ---- 载荷构造 ----
 
 export interface MotaPeer {
@@ -387,11 +472,21 @@ export function motaActivityPayload(p: any, st: MotaState, activeMembers: number
 export function motaPlayerInfoPayload(p: any, st: MotaState, views: any[], infoType: number) {
   const bonusAttr = motaConstStr('bonusAttribute', 'attackStrenBuffAppVal;magicStrenBuffAppVal;hpBuffAppVal').split(';');
   const bonusVal = motaConstStr('battlePowerBonus', '40;40;200').split(';');
+  // 第 170 轮：rankInfo 的 intValue 是「岗位」而不是序号——客户端 GuildMoTaTeamInfoDlg.checkPost
+  // 把 1 解成「置顶」、2 解成「次顶」、其余都塞到队尾；旧实现发 100+i*10 让所有人落进队尾，
+  // 名册顺序与真实队伍顺序脱节。现在按名册顺序给 1/2/0。空 repeated 在 defaults:false 下会被
+  // 省略成 undefined，客户端 checkPost 直接 for..of 会崩，故恒发至少 1 行。
+  const postIds = infoType === 1
+    ? motaApplyIds(st)
+    : st.roster.filter((id) => views.some((v: any) => String(v?.playerMsg?.id ?? '') === String(id)));
+  const posts = postIds.length
+    ? postIds.map((id, i) => ({ intValue: i === 0 ? 1 : i === 1 ? 2 : 0, strValue: String(id) }))
+    : [{ intValue: 0, strValue: '' }];
   return {
     players: views,
-    rankInfo: st.signPlayers.map((id, i) => ({ intValue: 100 + i * 10, strValue: String(id) })),
+    rankInfo: posts,
     infoType,
-    isAutoAgree: 0,
+    isAutoAgree: st.autoAgree,
     bonusBeilv: bonusAttr.map((name, i) => ({ intValue: int(bonusVal[i], 0), strValue: name })),
   };
 }

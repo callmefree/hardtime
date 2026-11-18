@@ -292,7 +292,15 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // （handler 仍实装：面板打开时 1562 可用于刷新卡片加成）。
 // S2C +3（573→576 实测）：1562 ZhanTuanJiachengInfo / 1564 ZhanTuanRewardInfo / 1565 IdMsg（ZhanTuanManager 三处 addEvent 真消费）；
 // 1561 ZhanTuanRoleList 只出现在 sendMsgCallBack 回调里，按口径不计入。
-const BASELINE = { c2sHandled: 832, s2cSent: 576 };
+// 第 170 轮：魔塔入队审批 1404 / 自动同意 1413 + 名册修正 1403 + 木桩伤害统计 1080。
+// C2S +3（832→835 实测）：1404 IntStrMsg{intValue:kind,strValue:playerId}（GuildMoTaApplyDlg 同意/拒绝、
+// GuildMoTaTeamInfoDlg 拉队员）、1413 IntMsg{it:开关}（GuildMoTaApplyDlg.onBtnEvent）、
+// 1080 无包体（HurtTongMuZhuangJi.btnClick / HurtMuZhuangDetailedDlg.refresh）。
+// S2C +2（576→578 实测）：1404 MzHarmInfo 之外的 GuildMoTaPlayerInfo? 不——1404 无 resp 类型只 push 空帧，
+// 但客户端 GuildMoTaApplyDlg/GuildMoTaTeamInfoDlg 有 addEvent(S2C_1404) 真消费，按口径计入；
+// 1080 MzHarmInfo 被 HurtMuZhuangDetailedDlg / HurtTongMuZhuangJi / HurtMuZhuangRecordDlg 三处消费。
+// 1413 在 client-hot 里没有 S2C_1413 消费点，回显走 1403.isAutoAgree，故不计入 s2cSent。
+const BASELINE = { c2sHandled: 835, s2cSent: 578 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
