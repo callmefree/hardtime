@@ -201,6 +201,19 @@ import {
 } from './zhaohui.ts';
 import { springRankPayload } from './springpeak.ts';
 import { hyAddTask, hyClaim, hyPanel } from './springdaily.ts';
+// 第 188 轮：战令（活跃度战令）426 面板 / 427 领取 / 430 买活跃度
+import {
+  zlAddPoints as zhanLingAddPoints, zlApplyBuy as zhanLingApplyBuy, zlBuyCheck as zhanLingBuyCheck,
+  zlClaim as zhanLingClaim, zlPanel as zhanLingPanel,
+} from './zhanling.ts';
+
+/** 第 188 轮：426 回包体。period 是热更表新增字段（APK 表 ZhanLingPanel 只有 status/time/zlHyd/list），
+ *  老表按 isHot 裁掉，避免 SEND_KEY_DROP_OLD 静默丢键。 */
+function zhanLingBody(p: any) {
+  const body = zhanLingPanel(p, Date.now()) as Record<string, unknown>;
+  if (!isHot()) delete body.period;
+  return body;
+}
 import { springHarmBody, springPeakGiftPayload } from './springharm.ts';
 // 第 175 轮：名人堂 Hof 621 / 622 / 624
 import { hofClaim, hofPayload, hofViewPayload } from './hof.ts';
@@ -8457,8 +8470,45 @@ const handlers: Record<number, Handler> = {
     ctx.send(425, { strs: r.granted }, 0, uuid);
     ctx.log('SPRING DAILY 425 it=' + r.type + ' granted=[' + r.granted.join(',') + '] rewards=' + r.rewards.length);
   },
+  // 第 188 轮：426 面板实化（原来的空桩 status:0/time:now/list:[] 会让面板恒按「未购买 + 全未达成」渲染）。
+  // ZhanLingPanel{status,time,zlHyd,list[],period} 语义见 server/src/zhanling.ts 顶部。
   426: (d, ctx, uuid) => {
-    ctx.send(426, { status: 0, time: String(Date.now()), zlHyd: 0, list: [] }, 0, uuid);
+    ctx.send(426, zhanLingBody(ctx.player), 0, uuid);
+  },
+  // 427 Int2Msg{it1:-1,it2:track}：客户端只传轨，一次领完该轨全部可领档；回包 IntStrs{id:track,strs:[档位 id]}。
+  427: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const r = zhanLingClaim(p, d?.it2, Date.now());
+    if (!r.ok) {
+      ctx.log('ZHANLING 427 reject reason=' + r.reason + ' track=' + String(r.track));
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    }
+    for (const g of r.granted) grantFwItem(ctx, g[0], g[1]);
+    world.save();
+    ctx.send(427, { id: r.track, strs: r.ids }, 0, uuid);
+    // 领完立刻刷新面板，让 426 的 it2/it3 从 1（可领）变 2（已领）。
+    ctx.send(426, zhanLingBody(p), 0, 0);
+    ctx.log('ZHANLING 427 track=' + String(r.track) + ' claimed=[' + r.ids.join(',') + '] items=' + String(r.granted.length));
+  },
+  // 430 仅热更表：IntMsg{it:缺多少活跃度}，价格 = it × ZhanLingCLData.buyHuoYueDu(3)，货币 COST_MONEY_TYPE.GOLD_B=10004（=p.gold）。
+  430: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 430, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 430, -1, uuid);
+    const chk = zhanLingBuyCheck(p, d?.it, Date.now());
+    if (!chk.ok || Number(p.gold ?? 0) < chk.cost) {
+      ackCode(ctx, 430, -1, uuid);
+      ctx.log('ZHANLING 430 reject reason=' + chk.reason + ' cost=' + String(chk.cost) + ' gold=' + String(p.gold ?? 0));
+      return;
+    }
+    p.gold = Math.max(0, Number(p.gold ?? 0) - chk.cost);
+    zhanLingApplyBuy(p, chk.points, Date.now());
+    pushAttrs(ctx, p.id, [{ key: 10004, value: String(p.gold) }], 0);
+    world.save();
+    ackCode(ctx, 430, 0, uuid);
+    ctx.send(426, zhanLingBody(p), 0, 0);
+    ctx.log('ZHANLING 430 buy=' + String(chk.points) + ' cost=' + String(chk.cost) + ' gold=' + String(p.gold));
   },
   // ---- 第 160 轮：轮制活动 XunHuan 非 TBC 族（651 领取/购买 + 652 主面板 + 662/665 排行榜）----
   651: (d, ctx, uuid) => {
@@ -9675,6 +9725,8 @@ const handlers: Record<number, Handler> = {
     if (!(p.doneTasks ?? []).includes(id)) p.doneTasks = [...(p.doneTasks ?? []), id];
     // 第 172 轮：完成任务给每日 / 每周活跃度（425 的数据来源之一，封顶见 springdaily.ts）
     hyAddTask(p, Date.now());
+    // 第 188 轮：同一任务也给战令活跃度（426 zlHyd 的来源）
+    zhanLingAddPoints(p, Date.now());
     grantReward(ctx, def);
     world.save();
     ctx.log(`TASK SUBMIT ${id} ${def.name}`);

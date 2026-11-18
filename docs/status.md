@@ -976,6 +976,39 @@ S2C 未下发（198 / 303）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 188 轮：战令 426 面板实化 / 427 领取 / 430 买活跃度（goal_round 52/200）
+
+**范围**：`server/src/zhanling.ts`（新增）、`server/src/index.ts`（426 空桩换实装 + 427/430 新 handler + 422 提交任务加活跃度钩子 + `zhanLingBody` 老表裁字段）、`tools/check-zhanling.mjs`（新增探针）、`tools/check-coverage-hot.mjs`（BASELINE 抬到 879/647）、`docs/proto-coverage-hot.md`（重生成）。
+
+**为什么选这一族**：剩余 C2S 缺口按模块归组后可选面很窄——TeamFubenWish 724/725/726 按钮恒隐藏、AprilFools/ZhuLiZhuiGan/TanTan/充值等族的配置表缺失、BaoShi 与 MagicBox 属 HANDOVER §6 阻塞、TeamFb 2142/2144/2146/2148/2149 全是回调式空桩。战令四张表（ZhanLingData 182 行、ZhanLingCLData、ZhanLingInfoData 9 行、ZhanlingShopData 29 行）齐全，面板经 `sysopen so_zhanling` 可达，且 426 原先是 `{status:0,time:now,zlHyd:0,list:[]}` 的空桩，实化后是真玩家功能。
+
+**协议契约**（client-hot 实测，逐条落到代码注释）：
+- 426 `ZhanLingPanel{status,time,zlHyd,list[Int3Msg],period}` ← `MainManager` 空包请求，`ZhanLingDlg.updatePanel` 消费；`Number(time)<=0` 会直接 `zhanlingOver=1` 并关面板，所以 time 必须是未来毫秒；`period` 决定取 ZhanLingData 哪一期（1..7），`list` 必须覆盖整期 26 档（长度不等会亮 richgoto），`it1` = 档位 id、`it2`/`it3` = 免费轨/付费轨状态（2 已领 / 1 可领 / 0 未达成）。
+- 427 `Int2Msg{it1:-1,it2:track}` → `IntStrs{id:track,strs:[档位 id]}`：客户端按钮只传轨不传档，故语义是「一次领完该轨当前全部可领档」；免费轨发 `rewards`、付费轨发 `superRewards`（每档都非空，客户端 `renderRewardItem` 直接取 `e.rewards[0]`）。
+- 430 `IntMsg{it:缺多少活跃度}`（仅热更表）：`ZhanLingBuyCountDlg` 取「下一档 hyd − 当前 zlHyd」当 it，价格 = it × `ZhanLingCLData.buyHuoYueDu`(=3)，货币 `COST_MONEY_TYPE.GOLD_B`=10004（服务端即 `p.gold`，扣款后 `pushAttrs` 同步货币）。
+
+**实现要点**：
+- 活跃度台账 `player.zhanling = {seasonEnd, points, claimedFree[], claimedPaid[], passBought}`；首次访问按 `doneTasks` 完成数 ×20 种子化（与 425 每日/周活跃度同口径），并在 422 提交任务处与 `hyAddTask` 并列 `+20`。
+- 期号算法：一期容纳 2400 点（= 末档 hyd），第 2400 点仍算本期末档（否则末档永远不可达），第 2401 点进第 2 期；最多第 7 期。
+- 领取台账按 `期:档位id` 记，重复领取回 `reason=none`；未购付费轨回 `no-pass`；两种失败都回错误帧（S2C_20 code=-1），成功回 427 并补推 426 让状态从 1 变 2。
+- 430 把缺口夹到「本期剩余空间」，满档回 `reason=full`；`it<=0` 回 `bad-need`。
+- **老表兼容**：APK 表的 `ZhanLingPanel` 只有 status/time/zlHyd/list（`period` 是 1.0.482 新增），故 426 回包体统一走 `zhanLingBody()`，`!isHot()` 时删掉 period——否则每次回包都会打 `PROTO_DROP resp msgId=426 keys=period`。430 本身的 req 类型只在热更表，`!isHot()` 直接空 ack。
+
+**诚实边界**：
+- 付费轨解锁走真实充值 `activty_zhanling`，仓库没有充值发货链路，故 `passBought` 只作为存档位保留、默认 false：面板恒显示「未购买」并给出充值按钮，付费轨领取恒回 `no-pass`（客户端本来也只能在充值成功后点付费轨）。
+- 430 的按钮在客户端还要求「已购买且赛季剩余天数 < lastDays(5)」，服务端不重复校验这两条（超集接受），只校验缺口与绑钻。
+- 赛季结束时间是本地 30 天窗口滚动，不是官方赛季表（仓库内没有该表）；到期清零活跃度与领取台账。
+
+**门禁**：
+- 单测 `node --experimental-strip-types tools/check-zhanling.mjs --unit` → **31/31 PASS r188-unit**（表结构 182 行 / 7×26 / hyd 严格递增 / 末档 2400 / rewards 与 superRewards 非空 / buyHuoYueDu=3 / 种子化 / 三态 / 免费轨领 / 重复领拒绝 / 付费轨 no-pass→购后成功 / 430 价格与夹取 / 满档拒绝 / 期号边界 2400 与 2401 / 赛季滚动）。
+- 隔离服 9106（HOT）：**15/15**（首次，走 claim-first 路径）、随后三次 **17/17**（走 430 买活跃度 → 427 领取路径），均 PASS。
+- 隔离服 9107（OLD）：**5/5 ×2**（426 带 ZhanLingPanel 且 26 档、427 免费轨成功或错误帧、430 空 ack）。
+- `PROTO_DROP` = 0（裁剪 period 前 OLD 每次回包都丢键，已修）。
+- 覆盖：C2S 877→**879**/1007（87.3%）、S2C 646→**647**/846（76.5%）、handlers 935、sends 827；`tools/check-coverage-hot.mjs` BASELINE 抬到 `{c2sHandled:879,s2cSent:647}`，`COVERAGE_GATE_GREEN`。
+- `node tools/check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK blocked_signals=0`。
+- 默认表 9100 regress 40/0（结果文档按流程 `git checkout -- docs/p2-regress.md` 单独还原）；9100 HOT + 19100 OLD 全量 acceptance **77/77 ACCEPTANCE_ALL_GREEN**；真实 fixture（9100 HOT + `server/data/world.json`）复跑本探针全绿（15/15）。
+  **注**：首轮 acceptance 曾因 guild_war 的 1106 布阵在 300ms 定长等待下抖动报 2 红，单独复跑该探针 81/81 通过后整轮重跑 77/77 全绿——属既有的定长等待类抖动，不是本轮改动引入。
+
 ## 第 187 轮：公会信息四面板 1621 / 1641 / 1773 / 1112（goal_round 51/200）
 
 - 选族理由：scout187 首推 TeamFb 领奖族 2142/2144/2146/2148/2149，但这五个号在团队里全是回调式空桩、没有服务端状态可建模；改取公会信息四面板——四个号都有真实发送点与真实消费者，数据源是公会长期活动房间、公会战战报与助守日志的真实台账。
