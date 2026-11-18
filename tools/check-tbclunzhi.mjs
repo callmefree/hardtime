@@ -10,10 +10,13 @@ if (UNIT) {
   const ck = (n, c) => checks.push([n, !!c]);
   const a = m.lzActive();
   ck('zhuHdId 非空', a.zhuHdId.length > 0);
+  // 第 160 轮修正：zhuHdId 必须取配置第 0 列 onlyId（客户端 ConfigManager 缓存键是 e[0]），取第 2 列会让 1652 面板打不开。
+  ck('zhuHdId 是 onlyId（第 0 列）', a.zhuHdId.startsWith('lzhdTbc_'));
   ck('endMs 是毫秒', a.endMs > Date.now());
   const p = m.lzInfoPayload();
   ck('hdView=1', p.hdView === 1);
   ck('zhuHdId', p.zhuHdId.length > 0);
+  ck('zhuHdId 是 onlyId', p.zhuHdId.startsWith('lzhdTbc_'));
   ck('lzhdEndTime 字符串', typeof p.lzhdEndTime === 'string');
   ck('lzhdreward1Info >=1', p.lzhdreward1Info.length >= 1);
   ck('lzhdreward2Info >=1', p.lzhdreward2Info.length >= 1);

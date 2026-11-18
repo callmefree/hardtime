@@ -871,6 +871,13 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 160 轮：轮制活动 XunHuan 非 TBC 族 651 / 652 / 662 / 665 + 推送 653–661 / 667 / 668（goal_round 31/45）
+
+- 实现：新增 `server/src/lunzhi.ts`（约 210 行）——按 `lunzhiData` 第 0 列 onlyId 定位活动 `lzhd_laobing_001`（id `laobing_01`、duration 1 天），把 `LbBuJiData` / `LbTeHuiData` / `LbMbZeroData` / `LbMbSecondData` / `LbXiaoFeiData` / `LbLeijiData` / `LbLaoDaiXinData` / `LbFishData` / `LbFishShopData` 全部按 `huoDongType == lunzhiData.id` 过滤后出 `LunZhiHuoDongInfo`（七个 repeated 恒 ≥1 行、`lzGuiNaData` 四展示位、`lzfishInfo.lzhdDyShop` / `lzhdDyCost`）；台账落 `PlayerRecord.lunzhi`（act/claims/buys/coins/today/day，按 UTC 日切重置 today）。`lzClaim` 覆盖 651 的七种 kind：1 补给（按 moneyType 扣 10001/10002→money、10003/10004→gold，产出老兵币 10021 并按 `LbConstData.maxLbCoins=30` 每日封顶）、2 礼包（currPrice≠0 直接拒绝，客户端付费行走充值）、3–6 目标/累计领取、7 老带新商城（扣老兵币）。
+- 客户端契约：`XunHuanDlg.refresh` 首行用 `getMainId(lzHuodongZhuId)` 查配置，而 ConfigManager 缓存键是第 0 列 ⇒ `zhuHdId` 必须下发 onlyId `lzhd_laobing_001`，否则整面板 `SCRIPTFANYI002250` 打不开；`updateLunZhiData` 只在 `hdView==1` 时装载字段（否则 `sysClose`）；`sortGift` 反查配置派生 status（buyNum==-1→1、intValue<buyNum→1、currPrice==0→2、否则 3），故 IntStr 行的 strValue 必须是子表真实 id。S2C_667 的消费者直接读 `lzhdFishShopInfo`（无判空），只能在 652 之后发。
+- 顺带修掉第 151 轮既有缺陷：`server/src/tbclunzhi.ts` 的 `zhuHdId` 原取配置第 2 列（`laobing_03`），而客户端同样按第 0 列查表（`lzhdTbc_laobing_003`），1652 面板实际打不开；改为第 0 列并在 `tools/check-tbclunzhi.mjs` 加了 onlyId 前缀断言（unit 22→24）。
+- 门禁：unit 51/51；隔离服 9106 HOT e2e 32/32（新档）与 29/29（二次，幂等分支）、9107 OLD e2e 32/32；`check-tbclunzhi` unit 24/24 + e2e 41/41；coverage BASELINE 791/548→794/553，COVERAGE c2s=794/1007（78.8%）s2c=553/846（65.4%）handlers=847 sends=717；PROTO_COMPAT_FULL_OK；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
+- 诚实边界：奖励（I0020001/I0030001 等）只做领取记账与状态回写，不入背包不结算真实货币；`LbFishShopData` 只配 `caifeng_0*` 三套采风商店，`laobing_01` 无自有钓场商店行，故 667 用采风商店按活动序号对齐展示；归纳榜/钓鱼榜（662/665）复用 `tbcrank.tbcGuiNaRankPayload` 的静态名次，不建真实榜单。
 ## 第 159 轮：幻境副本 HuanJingFubenView 面板 950 / 951（goal_round 28/30）
 
 - 实现：新增 `server/src/huanjing.ts`——按 HuanjingPassRewardData.txt 的 type=1 行（120 行、mapId/ceng/monsterArr）解析幻境层表，用 monsterArr 里的真实怪物 id 经 `getMonster` 取等级/血量合成 `DmjMonsterView`，再交给 `dmjBossInfoPayload` 出 `CopyMapMonster`。950 复用 `copyViewBody`（players/dis 非空同长同序、头像字段字符串、self 首行 dis=1），floor 优先取房间 ceng，房间无 ceng 时回落到 `hjFloorOf(mapId)`。

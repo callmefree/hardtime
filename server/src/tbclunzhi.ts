@@ -28,7 +28,8 @@ const firstOf = (v: string | undefined, d = 1) => { const n = Number(String(v ??
 export function lzActive(): { zhuHdId: string; endMs: number } {
   const r = rows('lunzhiTbcData');
   const row = r[0] ?? [];
-  const zhuHdId = String(row[2] ?? row[0] ?? 'laobing_03');
+  // 客户端 getMainId 用配置缓存键（第 0 列 onlyId）查表，取第 2 列会导致 mainCfg 为 null、弹 SCRIPTFANYI002250。
+  const zhuHdId = String(row[0] ?? row[2] ?? 'lzhdTbc_laobing_003');
   const days = Math.max(1, intOf(row[6], 1));
   return { zhuHdId, endMs: Date.now() + days * 86400e3 };
 }

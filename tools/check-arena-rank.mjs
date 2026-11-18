@@ -91,7 +91,8 @@ function client(tag) {
 }
 const login = async (c, accId, roleId) => { await c.send(1, { accId }); await c.send(3, { str: roleId }); };
 const has = (frames, pid) => frames.some((f) => f.d && (f.d.arenaRankPlayer ?? []).some((r) => r.id === pid));
-const pushes = (c) => c.got.filter((f) => f.uuid === 0 && f.d);
+// 只看最后一条推送：多连接场景下旧推送可能延迟到达，聚合断言必须针对最新榜单快照。
+const pushes = (c) => { const f = c.got.filter((x) => x.uuid === 0 && x.d); return f.length ? [f[f.length - 1]] : []; };
 const resps = (c) => c.got.filter((f) => f.uuid !== 0 && f.d);
 const rankOf = (d, pid) => (d.arenaRankPlayer ?? []).find((r) => r.id === pid)?.rank;
 

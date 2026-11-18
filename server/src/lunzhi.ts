@@ -1,0 +1,280 @@
+// 第 160 轮：轮制活动 XunHuan（Lunzhi）非 TBC 族实现。
+// C2S_651 领取/购买（IntStrMsg{intValue:类型, strValue:配置id}）→ IntStrMsg 回包；
+// C2S_652 bodyless → LunZhiHuoDongInfo 主面板；C2S_662/665 bodyless → GuiNaRankInfo 排行榜。
+// 其余 653-661 / 667 / 668 全部是 651/652 流程后的推送号。
+// 配置：lunzhiData / LbConstData / LbBuJiData / LbTeHuiData / LbMbZeroData / LbMbSecondData /
+// LbXiaoFeiData / LbLeijiData / LbLaoDaiXinData / LbFishData / LbFishShopData。
+// 与第 151 轮 TBC 版的差异：表名无 Tbc 后缀，且子表必须按 huoDongType 过滤（同一张表跨多个活动）。
+import { readFileSync } from 'node:fs';
+import type { PlayerRecord } from './store.ts';
+
+const SEP = String.fromCharCode(96);
+const NL = String.fromCharCode(10);
+const CR = String.fromCharCode(13);
+const CACHE = new Map<string, string[][]>();
+
+function rows(name: string): string[][] {
+  const hit = CACHE.get(name);
+  if (hit) return hit;
+  let r: string[][] = [];
+  try {
+    r = readFileSync(new URL('../data/config/' + name + '.txt', import.meta.url), 'utf8')
+      .split(NL).slice(2).filter((l) => l.trim().length > 0)
+      .map((l) => l.replace(CR, '').split(SEP));
+  } catch { r = []; }
+  CACHE.set(name, r);
+  return r;
+}
+
+const intOf = (v: unknown, d = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.trunc(n) : d; };
+/** 只认纯数字（配置的 finishConditionPars 可能是 I0030001,100 这种道具串）。 */
+const numOf = (v: unknown) => { const s = String(v === undefined || v === null ? '' : v).trim(); return /^[0-9]+$/.test(s) ? Number(s) : 0; };
+
+/** 老兵币（LbConstData.laobingbiId = 10021）与每日上限（maxLbCoins）。 */
+export const LZ_COIN_ID = '10021';
+const CONST = new Map<string, string>();
+function constVal(key: string, d = '0'): string {
+  if (CONST.size === 0) for (const r of rows('LbConstData')) CONST.set(String(r[0] ?? ''), String(r[1] ?? ''));
+  return CONST.get(key) ?? d;
+}
+export function lzMaxCoins(): number { return Math.max(1, intOf(constVal('maxLbCoins', '30'), 30)); }
+
+export interface LzAct { onlyId: string; id: string; days: number }
+/** lunzhiData 首行。zhuHdId 必须取第 0 列 onlyId：客户端 getMainId 用配置缓存键（第 0 列）查表。 */
+export function lzAct(): LzAct {
+  const r = rows('lunzhiData')[0] ?? [];
+  return {
+    onlyId: String(r[0] ?? 'lzhd_laobing_001'),
+    id: String(r[2] ?? 'laobing_01'),
+    days: Math.max(1, intOf(r[6], 1)),
+  };
+}
+
+/** 按 huoDongType 过滤子表（第 2 列）。 */
+function sub(table: string): string[][] {
+  const a = lzAct();
+  return rows(table).filter((r) => String(r[2] ?? '') === a.id);
+}
+
+export interface LzState {
+  act: string;
+  claims: Record<string, number>;
+  buys: Record<string, number>;
+  coins: number;
+  today: number;
+  day: string;
+}
+
+function todayKey(): string { return new Date().toISOString().slice(0, 10); }
+
+/** 台账：活动切换清账，跨天重置当日老兵币上限。 */
+export function lzStateOf(p: PlayerRecord | null | undefined): LzState {
+  const blank: LzState = { act: '', claims: {}, buys: {}, coins: 0, today: 0, day: '' };
+  if (!p) return blank;
+  const a = lzAct();
+  if (!p.lunzhi) p.lunzhi = {};
+  const raw = p.lunzhi;
+  if (raw.act !== a.id) {
+    raw.act = a.id;
+    raw.claims = {};
+    raw.buys = {};
+    raw.coins = 0;
+    raw.today = 0;
+    raw.day = '';
+  }
+  if (!raw.claims) raw.claims = {};
+  if (!raw.buys) raw.buys = {};
+  const d = todayKey();
+  if (raw.day !== d) { raw.day = d; raw.today = 0; }
+  raw.coins = Math.max(0, intOf(raw.coins, 0));
+  raw.today = Math.max(0, intOf(raw.today, 0));
+  return raw as LzState;
+}
+
+export interface LzAccept { list: { it1: number; it2: number }[]; status: number; id: string }
+/** 目标/累计型单行：status 3=已领 / 2=可领（首行）/ 1=进行中（静态近似，无真实计数源）。 */
+function acceptRow(r: string[], st: LzState, table: string, idx: number): LzAccept {
+  const id = String(r[0] ?? '');
+  const pars = String(r[4] ?? '').split(',');
+  const claimed = (st.claims[table + '|' + id] ?? 0) > 0;
+  return {
+    list: [{ it1: numOf(pars[0]) || 1, it2: numOf(pars[1]) || 1 }],
+    status: claimed ? 3 : (idx === 0 ? 2 : 1),
+    id,
+  };
+}
+
+function acceptRows(table: string, st: LzState): LzAccept[] {
+  const rs = sub(table);
+  const out = rs.map((r, i) => acceptRow(r, st, table, i));
+  return out.length > 0 ? out : [{ list: [{ it1: 1, it2: 1 }], status: 2, id: '0' }];
+}
+
+export interface LzIntStr { intValue: number; strValue: string }
+function intStrRows(rs: string[][], table: string, st: LzState): LzIntStr[] {
+  const out = rs.map((r) => {
+    const id = String(r[0] ?? '');
+    return { intValue: st.buys[table + '|' + id] ?? 0, strValue: id };
+  });
+  return out.length > 0 ? out : [{ intValue: 0, strValue: '0' }];
+}
+
+/** 钓场商店属于采风族（LbFishShopData.huoDongType = caifeng_NN），按活动序号对齐。 */
+export function lzFishShopTable(): string[][] {
+  const a = lzAct();
+  const idx = a.id.slice(a.id.lastIndexOf('_') + 1);
+  const want = 'caifeng_' + idx;
+  const hit = rows('LbFishShopData').filter((r) => String(r[2] ?? '') === want);
+  if (hit.length > 0) return hit;
+  return rows('LbFishShopData').filter((r) => String(r[2] ?? '') === 'caifeng_01');
+}
+
+export function lzFishShopRows(st: LzState): LzIntStr[] {
+  return intStrRows(lzFishShopTable(), 'LbFishShopData', st);
+}
+
+/** 667 推送用的钓场商店行（必须在 652 之后发：客户端 667 消费者直接读 lzhdFishShopInfo，无判空）。 */
+export function lzFishShopList(p: PlayerRecord | null | undefined): LzIntStr[] {
+  return lzFishShopRows(lzStateOf(p));
+}
+
+/** 661 整理/归纳面板（战场数据无配置来源，按 1/0/1/5 静态下发，与第 151 轮口径一致）。 */
+export function lzGuiNaPayload() {
+  return { intValue: 1, intValue2: 0, intValue3: 1, intValue4: Math.max(1, intOf(constVal('freeChance', '5'), 5)), strValue: '' };
+}
+
+/** 668 钓鱼状态/计数。 */
+export function lzFishCountPayload() {
+  const fishes = rows('LbFishData');
+  const status = fishes.map((r, i) => ({ strValue: String(r[0] ?? String(i + 1)), intValue: 0, intValue2: 0 }));
+  const items = fishes.map((r) => ({ intValue: 0, strValue: String(r[0] ?? '1') }));
+  return {
+    lzhdDyStatus: status.length > 0 ? status : [{ strValue: '1', intValue: 0, intValue2: 0 }],
+    lzhdDyItemCount: items.length > 0 ? items : [{ intValue: 0, strValue: '1' }],
+  };
+}
+
+/** 667 单个钓场刷新（客户端按 strValue 匹配 lzhdFishShopInfo 后覆盖 intValue）。 */
+export function lzFishShopPayload(fishId = '1', count = 0) { return { intValue: count, strValue: fishId }; }
+
+/** 660 老兵币变动。 */
+export function lzCoinPayload(st: LzState) { return { it1: st.coins, it2: st.today }; }
+
+/** 652 主面板。hdView 必须为 1，否则客户端 sysClose(so_lunzhihuodong) 直接关面板。 */
+export function lzInfoPayload(p: PlayerRecord | null | undefined) {
+  const a = lzAct();
+  const st = lzStateOf(p);
+  return {
+    hdView: 1,
+    zhuHdId: a.onlyId,
+    lzhdEndTime: String(Date.now() + a.days * 86400e3),
+    lzhdreward1Info: acceptRows('LbMbZeroData', st),
+    lzhdreward2Info: acceptRows('LbMbSecondData', st),
+    lzhdSupplyInfo: intStrRows(sub('LbBuJiData'), 'LbBuJiData', st),
+    lzhdGiftInfo: intStrRows(sub('LbTeHuiData'), 'LbTeHuiData', st),
+    lzhdConsumeInfo: acceptRows('LbXiaoFeiData', st),
+    lzhdSponsorInfo: acceptRows('LbLeijiData', st),
+    laobingbi: st.coins,
+    lzhdShopInfo: intStrRows(sub('LbLaoDaiXinData'), 'LbLaoDaiXinData', st),
+    todayLaobingbi: st.today,
+    lzGuiNaData: lzGuiNaPayload(),
+    lzfishInfo: { lzdy: 1, lzhdDyShop: lzFishShopRows(st), lzhdDyCost: lzFishCountPayload() },
+  };
+}
+
+/** 扣货币：10001/10002 记 sp.money（银币/金币），10003/10004 记 p.gold（绑钻）。与既有号段映射一致。 */
+function payCurrency(p: PlayerRecord, key: string, amount: number): 'ok' | 'no-money' | 'bad-currency' {
+  if (amount <= 0) return 'ok';
+  if (key === '10001' || key === '10002') {
+    if (intOf(p.money, 0) < amount) return 'no-money';
+    p.money = intOf(p.money, 0) - amount;
+    return 'ok';
+  }
+  if (key === '10003' || key === '10004') {
+    if (intOf(p.gold, 0) < amount) return 'no-money';
+    p.gold = intOf(p.gold, 0) - amount;
+    return 'ok';
+  }
+  return 'bad-currency';
+}
+
+export interface LzPush { id: number; body: unknown }
+export interface LzResult { ok: boolean; kind: number; id: string; reason?: string; pushes: LzPush[] }
+
+/** 从 awards 串（I0020001,10;10021,1）里抽老兵币，受每日上限约束。 */
+function grantCoins(st: LzState, awards: unknown): number {
+  let want = 0;
+  for (const part of String(awards === undefined || awards === null ? '' : awards).split(';')) {
+    const f = part.split(',');
+    if (f.length < 2) continue;
+    if (String(f[0]).trim() !== LZ_COIN_ID) continue;
+    want += Math.max(0, intOf(f[1], 0));
+  }
+  if (want <= 0) return 0;
+  const room = Math.max(0, lzMaxCoins() - st.today);
+  const gained = Math.min(want, room);
+  st.coins += gained;
+  st.today += gained;
+  return gained;
+}
+
+/**
+ * C2S_651：kind 1 福利补给(FULI_BUJI) / 2 福利礼包(FULI_LIBAO) / 3 目标一 / 4 目标二 /
+ * 5 累计消费 / 6 累计赞助 / 7 老带新商城。成功后就地推送对应 65x，客户端只靠推送刷新。
+ */
+export function lzClaim(p: PlayerRecord | null | undefined, kindRaw: unknown, idRaw: unknown): LzResult {
+  const kind = intOf(kindRaw, 0);
+  const id = String(idRaw === undefined || idRaw === null ? '' : idRaw);
+  const st = lzStateOf(p);
+  const fail = (reason: string): LzResult => ({ ok: false, kind, id, reason, pushes: [] });
+  if (!p) return fail('no-player');
+  const pushes: LzPush[] = [];
+
+  if (kind === 1 || kind === 2) {
+    const table = kind === 1 ? 'LbBuJiData' : 'LbTeHuiData';
+    const row = sub(table).find((r) => String(r[0] ?? '') === id);
+    if (!row) return fail('no-row');
+    const price = intOf(row[5], 0);
+    const buyNum = intOf(row[6], 0);
+    const key = table + '|' + id;
+    const bought = st.buys[key] ?? 0;
+    if (buyNum > 0 && bought >= buyNum) return fail('sold-out');
+    if (kind === 2 && price !== 0) return fail('not-free');
+    if (kind === 1 && price > 0) {
+      const moneyType = String(row[3] ?? '').trim();
+      if (moneyType === '') return fail('no-currency');
+      const paid = payCurrency(p, moneyType, price);
+      if (paid !== 'ok') return fail(paid);
+    }
+    st.buys[key] = bought + 1;
+    grantCoins(st, row[7]);
+    pushes.push({ id: kind === 1 ? 655 : 656, body: { intValue: bought + 1, strValue: id } });
+  } else if (kind >= 3 && kind <= 6) {
+    const table = ['', '', '', 'LbMbZeroData', 'LbMbSecondData', 'LbXiaoFeiData', 'LbLeijiData'][kind];
+    const pushId = [0, 0, 0, 653, 654, 657, 658][kind];
+    const list = sub(table);
+    const idx = list.findIndex((r) => String(r[0] ?? '') === id);
+    if (idx < 0) return fail('no-row');
+    const key = table + '|' + id;
+    if ((st.claims[key] ?? 0) > 0) return fail('claimed');
+    st.claims[key] = 1;
+    pushes.push({ id: pushId, body: acceptRow(list[idx], st, table, idx) });
+  } else if (kind === 7) {
+    const row = sub('LbLaoDaiXinData').find((r) => String(r[0] ?? '') === id);
+    if (!row) return fail('no-row');
+    const cost = Math.max(0, intOf(row[3], 0));
+    const buyNum = intOf(row[4], 0);
+    const key = 'LbLaoDaiXinData|' + id;
+    const bought = st.buys[key] ?? 0;
+    if (buyNum > 0 && bought >= buyNum) return fail('sold-out');
+    if (st.coins < cost) return fail('no-coin');
+    st.coins -= cost;
+    st.buys[key] = bought + 1;
+    pushes.push({ id: 659, body: { intValue: bought + 1, strValue: id } });
+  } else {
+    return fail('bad-kind');
+  }
+
+  pushes.push({ id: 660, body: lzCoinPayload(st) });
+  return { ok: true, kind, id, pushes };
+}

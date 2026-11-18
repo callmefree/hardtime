@@ -80,6 +80,15 @@ export interface PlayerRecord {
   dashiguan?: Record<string, { lv: number; domate: number }>;
   /** 第 151 轮：七日签到台账，loginDays 当前签到天数、claimed 已领取配置 id */
   qiriqiandao?: { loginDays: number; claimed: string[] };
+  /** 第 160 轮：轮制活动 XunHuan 台账（651 领取/购买），语义见 server/src/lunzhi.ts */
+  lunzhi?: {
+    act?: string;
+    claims?: Record<string, number>;
+    buys?: Record<string, number>;
+    coins?: number;
+    today?: number;
+    day?: string;
+  };
   /** 第 152 轮：回流/召回活动台账（任务进度/已领、绑定码与领取标记） */
   zhaohui?: {
     progress: Record<string, number>;

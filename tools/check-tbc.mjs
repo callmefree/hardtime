@@ -175,7 +175,9 @@ if (UNIT) {
   ck('1491 donate 0', n0.donate === 0);
   ck('1491 nianshouHp = 100', n0.nianshouHp === 100);
   ck('1491 timeType ∈ 0..5', n0.timeType >= 0 && n0.timeType <= 5);
-  ck('1491 remainingTime 是毫秒', n0.remainingTime > 1e6);
+  // 活动窗口是 14 天滚动窗口（TBC_ANCHOR 2025-01-01 起），临近窗口末尾 left 会掉到几百秒，
+  // 所以不能断言 > 1e6；用「毫秒粒度（必为 1000 的整数倍）+ 正数 + 不超过 14 天」判定单位是毫秒。
+  ck('1491 remainingTime 是毫秒', n0.remainingTime > 0 && n0.remainingTime % 1000 === 0 && n0.remainingTime <= 14 * 86400e3);
   ck('1491 ranklist 9 条', n0.ranklist.arenaRankPlayer.length === 9);
   ck('1491 myRank = 7', n0.myRank === 7);
   const dn = F.tbcNianDonate(np, 3);
@@ -452,7 +454,7 @@ ck('A 1491 code=0', a1491 !== null && a1491.code === 0);
 ck('A 1491 timeType ∈ 0..5', a1491 && a1491.d && a1491.d.timeType >= 0 && a1491.d.timeType <= 5);
 ck('A 1491 donate ∈ 0..100', a1491 && a1491.d && a1491.d.donate >= 0 && a1491.d.donate <= 100);
 ck('A 1491 nianshouHp ∈ 0..100', a1491 && a1491.d && a1491.d.nianshouHp >= 0 && a1491.d.nianshouHp <= 100);
-ck('A 1491 remainingTime 是毫秒', a1491 && a1491.d && a1491.d.remainingTime > 1e6);
+ck('A 1491 remainingTime 是毫秒', a1491 && a1491.d && a1491.d.remainingTime > 0 && a1491.d.remainingTime % 1000 === 0 && a1491.d.remainingTime <= 14 * 86400e3);
 ck('A 1491 ranklist 9 条', a1491 && a1491.d && (a1491.d.ranklist.arenaRankPlayer ?? []).length === 9);
 ck('A 1491 myRank 是数字', a1491 && a1491.d && typeof a1491.d.myRank === 'number');
 ck('A 1491 enterCount 是数字', a1491 && a1491.d && typeof a1491.d.enterCount === 'number');

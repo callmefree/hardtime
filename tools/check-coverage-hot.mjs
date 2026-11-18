@@ -245,7 +245,11 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 第 159 轮：幻境副本 HuanJingFubenView 950 / 951（无包体请求，HOT resp=CopyMapViewPlayer / CopyMapMonster）→ C2S +2 (789→791)、S2C +2 (546→548)。
 // 两个号在 HOT 表都有响应类型且在 client-hot/HuanJingFubenView.ts 有 addEvent 消费者（非表外号），不进 BODYLESS_KNOWN / OFF_TABLE_SENDS；
 // 旧表 proto/msgmap.json 950/951 全无注册，handler 用 isHot() 三元空 ack。
-const BASELINE = { c2sHandled: 791, s2cSent: 548 };
+// 第 160 轮：轮制活动 XunHuan 非 TBC 族 651 / 652 / 662 / 665 + 推送 653-661 / 667 / 668（旧表同号段已注册，无需 isHot 分流）。
+// 651 IntStrMsg → IntStrMsg、662/665 无包体 → GuiNaRankInfo（复用 tbcrank.tbcGuiNaRankPayload）、652 原空壳改为真面板载荷。
+// C2S +3（791→794）；S2C 实测 +5（548→553）：653-660 走 lzClaim 返回的 pushes 循环 ctx.send(pu.id, ...)，属动态 id 不下发字面量，
+// 只有 651/661/667/668 以字面量出现并计入「客户端字面量 ∩ 已下发」口径；这些推送本身都在 e2e 里逐帧断言过。
+const BASELINE = { c2sHandled: 794, s2cSent: 553 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

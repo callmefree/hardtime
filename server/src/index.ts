@@ -197,6 +197,12 @@ import {
 import { missRewardsPayload, updateTreasurePayload } from './treasure.ts';
 import { jinTieListPayload, myJinTieListPayload } from './guildjintie.ts';
 import { tbcGuiNaRankPayload } from './tbcrank.ts';
+// 第 160 轮：轮制活动 XunHuan 非 TBC 族（651/652/662/665 + 653-661/667/668 推送）。
+// 注意：lzInfoPayload / lzGuiNaPayload / lzFishCountPayload 在 tbclunzhi.ts（第 151 轮 TBC 换皮）里已有同名导出，这里必须用别名避免重复声明（node 语法检查查不出，只有真启动才报 SyntaxError）。
+import {
+  lzClaim, lzFishCountPayload as lzXhFishCount, lzFishShopList,
+  lzGuiNaPayload as lzXhGuiNa, lzInfoPayload as lzhPanelPayload,
+} from './lunzhi.ts';
 import {
   gmBuildCtx, gmCancelSign, gmClaimHof, gmHofPayload, gmInfoPayload, gmMonthActive, gmMonthMapId,
   gmPlayerRankPayload, gmRankPayload, gmSchedulePayload, gmSeasons, gmSeasonListPayload, gmSign,
@@ -1493,6 +1499,7 @@ const handlers: Record<number, Handler> = {
     const st = guiNaStart(p, d?.it);
     world.save();
     ctx.ack(663, uuid);
+    ctx.send(661, lzXhGuiNa(), 0, 0);
     ctx.log(`ACT GUINA START it=${Number(d?.it ?? 0)} plays=${st.guiNa?.plays ?? 0}`);
   },
   664: (d, ctx, uuid) => {
@@ -1501,6 +1508,7 @@ const handlers: Record<number, Handler> = {
     const r = guiNaFinish(p, d?.str);
     world.save();
     ctx.ack(664, uuid);
+    ctx.send(661, lzXhGuiNa(), 0, 0);
     ctx.log(`ACT GUINA FINISH s=${r.seconds} best=${p.actPlay?.guiNa?.bestS ?? 0}`);
   },
   669: (d, ctx, uuid) => {
@@ -1509,6 +1517,7 @@ const handlers: Record<number, Handler> = {
     const r = fishStart(p, d?.strValue, d?.strValue2, d?.intValue);
     world.save();
     ctx.ack(669, uuid);
+    ctx.send(668, lzXhFishCount(), 0, 0);
     ctx.log(`ACT FISH START fish=${r.fishId || '-'} random=${r.random ? 1 : 0} quick=${r.quick ? 1 : 0} casts=${p.actPlay?.fish?.casts ?? 0}`);
   },
   670: (d, ctx, uuid) => {
@@ -1517,6 +1526,7 @@ const handlers: Record<number, Handler> = {
     const r = fishFinish(p, d?.strValue, d?.strValue2);
     world.save();
     ctx.ack(670, uuid);
+    ctx.send(668, lzXhFishCount(), 0, 0);
     ctx.log(`ACT FISH DONE fish=${r.fishId || '-'} random=${r.random ? 1 : 0}`);
   },
   496: (d, ctx, uuid) => {
@@ -7650,13 +7660,28 @@ const handlers: Record<number, Handler> = {
   426: (d, ctx, uuid) => {
     ctx.send(426, { status: 0, time: String(Date.now()), zlHyd: 0, list: [] }, 0, uuid);
   },
-  652: (d, ctx, uuid) => {
-    ctx.send(652, {
-      hdView: 0, zhuHdId: '', lzhdEndTime: String(Date.now() + 7 * 86400000),
-      lzhdreward1Info: [], lzhdreward2Info: [], lzhdSupplyInfo: [], lzhdGiftInfo: [],
-      lzhdConsumeInfo: [], lzhdSponsorInfo: [], laobingbi: 0, lzhdShopInfo: [],
-      todayLaobingbi: 0,
-    }, 0, uuid);
+  // ---- 第 160 轮：轮制活动 XunHuan 非 TBC 族（651 领取/购买 + 652 主面板 + 662/665 排行榜）----
+  651: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const kind = d?.intValue ?? 0;
+    const id = String(d?.strValue ?? '');
+    const r = lzClaim(p, kind, id);
+    if (!r.ok) return ctx.send(651, { intValue: r.kind, strValue: r.id }, -1, uuid);
+    world.save();
+    for (const pu of r.pushes) ctx.send(pu.id, pu.body, 0, 0);
+    ctx.send(651, { intValue: r.kind, strValue: r.id }, 0, uuid);
+    ctx.log('LUNZHI 651 kind=' + r.kind + ' id=' + r.id + ' pushes=' + r.pushes.length);
+  },
+  652: (_d, ctx, uuid) => {
+    ctx.send(652, lzhPanelPayload(ctx.player), 0, uuid);
+    // 667 是 S2C 单行刷新：客户端处理器直接读 lzhdFishShopInfo（无判空），必须在 652 之后发。
+    for (const row of lzFishShopList(ctx.player).slice(0, 3)) ctx.send(667, row, 0, 0);
+  },
+  662: (_d, ctx, uuid) => {
+    ctx.send(662, tbcGuiNaRankPayload(ctx.player), 0, uuid);
+  },
+  665: (_d, ctx, uuid) => {
+    ctx.send(665, tbcGuiNaRankPayload(ctx.player), 0, uuid);
   },
   // ---- 名人堂 621：OLD MingRenTangRes{list:[MingRenTangInfo]}；
   // HOT 1.0.482 MingRenTangData{list:[MingRenTangRes{list:[MingRenTangInfo],verNum}]}。
