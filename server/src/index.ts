@@ -171,9 +171,14 @@ import { sqInfoPayload, sqOperate, sqTalentReset, sqTalentUpgrade, sqCorePayload
 // 第 157 轮：海外首通/首杀 ShouTongJingZhu 1471/1472/1473（纯 HOT）
 import { shoutongPayload, haiWaiStatusOf, haiWaiEnsure, haiWaiClaim } from './haiwaiactive.ts';
 import {
-  lzAcceptRows, lzCoinPayload, lzFishCountPayload, lzFishShopPayload,
-  lzGuiNaPayload, lzInfoPayload, lzIntStrRows, lzShopRows,
+  lzAcceptRows, lzCoinPayload, lzFishShopPayload,
+  lzInfoPayload, lzIntStrRows, lzShopRows,
 } from './tbclunzhi.ts';
+// 第 162 轮：轮制小游戏（1663/1664/1669/1670 无 resp 类型）+ 公会旗帜（284/285）
+import {
+  lmFishStatus, lmFishStart, lmFishFinish, lmGuiNaStatus, lmGuiNaStart,
+  lmGuiNaFinish, lmFlagValidate,
+} from './tbcminigame.ts';
 import {
   zhBind, zhBindPayload, zhClaim, zhInfoPayload, zhReward,
 } from './zhaohui.ts';
@@ -3498,7 +3503,23 @@ const handlers: Record<number, Handler> = {
   },
   1661: (_d, ctx, uuid) => {
     if (!isHot()) return ackCode(ctx, 1661, 0, uuid);
-    ctx.send(1661, lzGuiNaPayload(), 0, uuid);
+    ctx.send(1661, lmGuiNaStatus(ctx.player), 0, uuid);
+  },
+  1663: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1663, 0, uuid);
+    const r = lmGuiNaStart(ctx.player, Number(d?.it ?? 0));
+    if (!r.ok) return ackCode(ctx, 1663, -1, uuid);
+    ctx.push(1661, lmGuiNaStatus(ctx.player), 0, 0);
+    return ackCode(ctx, 1663, 0, uuid);
+  },
+  1664: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1664, 0, uuid);
+    const r = lmGuiNaFinish(ctx.player, d?.str);
+    if (!r.ok) return ackCode(ctx, 1664, -1, uuid);
+    for (const [tid, n] of r.rewards) { if (/^\d+$/.test(tid)) pushBag0(ctx, tid, n); else addItemToBag(ctx, tid, n); }
+    world.save();
+    ctx.push(1661, lmGuiNaStatus(ctx.player), 0, 0);
+    return ackCode(ctx, 1664, 0, uuid);
   },
   1667: (d, ctx, uuid) => {
     if (!isHot()) return ackCode(ctx, 1667, 0, uuid);
@@ -3506,7 +3527,38 @@ const handlers: Record<number, Handler> = {
   },
   1668: (_d, ctx, uuid) => {
     if (!isHot()) return ackCode(ctx, 1668, 0, uuid);
-    ctx.send(1668, lzFishCountPayload(), 0, uuid);
+    ctx.send(1668, lmFishStatus(ctx.player), 0, uuid);
+  },
+  1669: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1669, 0, uuid);
+    const r = lmFishStart(ctx.player, d?.strValue);
+    if (!r.ok) return ackCode(ctx, 1669, -1, uuid);
+    ctx.push(1668, lmFishStatus(ctx.player), 0, 0);
+    return ackCode(ctx, 1669, 0, uuid);
+  },
+  1670: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1670, 0, uuid);
+    const r = lmFishFinish(ctx.player, d?.strValue);
+    if (!r.ok) return ackCode(ctx, 1670, -1, uuid);
+    for (const [tid, n] of r.rewards) { if (/^\d+$/.test(tid)) pushBag0(ctx, tid, n); else addItemToBag(ctx, tid, n); }
+    world.save();
+    ctx.push(1668, lmFishStatus(ctx.player), 0, 0);
+    return ackCode(ctx, 1670, 0, uuid);
+  },
+  // ---- 第 162 轮：公会旗帜 284/285（285 无 resp 类型，只 ack）----
+  284: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 284, 0, uuid);
+    ctx.send(284, { str: String(ctx.player?.guild?.flag ?? '') }, 0, uuid);
+  },
+  285: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 285, 0, uuid);
+    const p = ctx.player;
+    if (!p?.guild) return ackCode(ctx, 285, -1, uuid);
+    const flag = lmFlagValidate(d?.str);
+    if (!flag) return ackCode(ctx, 285, -1, uuid);
+    p.guild.flag = flag;
+    world.save();
+    return ackCode(ctx, 285, 0, uuid);
   },
   // ---- 第 152 轮：回流/召回活动 ZhaoHui 族 1751-1755（HOT-only；1752/1754/1755 无 resp 走 ack）----
   1751: (_d, ctx, uuid) => {

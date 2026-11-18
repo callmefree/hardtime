@@ -8,12 +8,12 @@
 | 维度 | 数值 | 口径 |
 |---|---|---|
 | 热更表消息号 | req 727 / resp 1064 / 并集 1298 | `proto/hot/msgmap.json` |
-| 服务端 handler | **853** | `server/src/index.ts` handler 表 |
-| 服务端字面量下发号 | **722** | `ctx.send(<id>)` / `sendAs(<id>)` |
+| 服务端 handler | **859** | `server/src/index.ts` handler 表 |
+| 服务端字面量下发号 | **723** | `ctx.send(<id>)` / `sendAs(<id>)` |
 | C2S 客户端可达 | **1007**（有请求体 696 + 无请求体 311） | client-hot 源码引用 ∩ 热更表 |
-| C2S 已实现 / 缺口 | **799 / 208**（79.3%） | 可达 ∩ handler |
+| C2S 已实现 / 缺口 | **805 / 202**（79.9%） | 可达 ∩ handler |
 | S2C 客户端有消费者 | **846** | client-hot 源码引用 ∩ 热更表 |
-| S2C 已下发 / 缺口 | **557 / 289**（65.8%） | 消费者 ∩ 字面量下发 |
+| S2C 已下发 / 缺口 | **558 / 288**（66.0%） | 消费者 ∩ 字面量下发 |
 | 表外死号 | handler 14 / send 3 | 号不在 req ∪ resp |
 
 ## 1. 为什么不是「727 条全写 handler」
@@ -34,7 +34,6 @@
 | `SkillPreSetItem.ts` | 2 | 196, 198 |
 | `FubenReward1Dlg.ts` | 2 | 203, 331 |
 | `MapManager.ts` | 2 | 210, 211 |
-| `GuildFlagEditDlg.ts` | 2 | 284, 285 |
 | `TeamFubenManager.ts` | 2 | 431, 1513 |
 | `HofDlg.ts` | 2 | 622, 624 |
 | `ArenaBuyCountDlg.ts` | 2 | 641, 971 |
@@ -43,20 +42,21 @@
 | `MagicCorruptionView.ts` | 2 | 1303, 1304 |
 | `GuildMoTaApplyDlg.ts` | 2 | 1404, 1413 |
 | `ZhanTuanRewardView.ts` | 2 | 1564, 1565 |
-| `TbcGuiNaActiveView.ts` | 2 | 1663, 1664 |
-| `TbcFishActiveView.ts` | 2 | 1669, 1670 |
 | `TanTanView.ts` | 2 | 1852, 1853 |
 | `BaoShiXiangQianDlg.ts` | 2 | 1962, 1964 |
 | `BaoShiXiLianDlg.ts` | 2 | 1965, 1968 |
 | `BaoShiChaCaoView.ts` | 2 | 1966, 1972 |
 | `BaoShiChaCaoXiLianDlg.ts` | 2 | 1970, 1971 |
 | `BaoShiDuoCaiInlayDlg.ts` | 2 | 1974, 1977 |
+| `BaoShiGaiZaoDlg.ts` | 2 | 1975, 1976 |
+| `FubenNpcDlg.ts` | 2 | 2051, 2052 |
+| `ZhuLiZhuiGanDlg.ts` | 2 | 2063, 2064 |
 
 ## 3. S2C 缺口按响应类型归组（前 20）
 
 | 响应类型 | 缺口号数 | 号列表（前 10） |
 |---|---|---|
-| `IdMsg` | 48 | 28, 50, 69, 183, 185, 194, 272, 284, 331, 354 … |
+| `IdMsg` | 47 | 28, 50, 69, 183, 185, 194, 272, 331, 354, 379 … |
 | `IntStrMsg` | 38 | 71, 116, 119, 120, 122, 238, 252, 332, 378, 429 … |
 | `IntMsg` | 30 | 36, 86, 239, 242, 391, 413, 425, 480, 571, 753 … |
 | `Accepttask` | 21 | 411, 592, 595, 596, 612, 653, 654, 657, 658, 755 … |

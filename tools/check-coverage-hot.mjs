@@ -253,7 +253,10 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // C2S +8（794→799 实测）：338 副本清扫红点、1051 功能预告列表、1052 领奖、1053 单条状态、1054 合成（只 ack，HOT 表无响应类型）、
 // 1145 战场状态、1428 跨服矿场图标、1833 世界 Boss 红点。S2C 实测只 +4（553→557：338/1051/1428/1833）——
 // 1145 早在前几轮已有 push 字面量、1053 也已有发送点，故本轮不重复计入；1052 是 sendMsgCallBack 回调式、1054 无响应类型，都不进 s2cSent。
-const BASELINE = { c2sHandled: 799, s2cSent: 557 };
+// 第 162 轮：轮制小游戏 1663/1664/1669/1670（resp=None，全部同 uuid ack）+ 公会旗帜 284/285。
+// C2S +6（799→805 实测）：1663 整理开局、1664 整理收工、1669 钓鱼开局、1670 钓鱼收杆、284 读旗帜、285 存旗帜。
+// S2C 只 +1（557→558：284 有 GuildFlagEditDlg.msg_284 消费者）；1661/1668 早有发送点，1663/1664/1669/1670/285 无 resp 类型不进 s2cSent。
+const BASELINE = { c2sHandled: 805, s2cSent: 558 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

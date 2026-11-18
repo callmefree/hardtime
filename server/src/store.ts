@@ -454,6 +454,11 @@ export interface PlayerRecord {
   /** 已领取的战令档位（`id` / `id:1`） */
   springPassClaimed?: string[];
 
+  /** 第 162 轮：轮制活动精造整理/钓鱼小游戏台账（按日重置） */
+  lunzhiMini?: {
+    day: string; guiNaUsed: number; guiNaFreeUsed: number; guiNaStartAt: number; guiNaWins: number;
+    fish: Record<string, { startAt: number; freeUsed: number; caught: number }>;
+  };
   /** 邮件（C2S_151/152/153/154/155） */
   mails?: MailRecord[];
   /** 好友列表（单机：演示数据 + 玩家主动添加） */
@@ -472,6 +477,8 @@ export interface PlayerRecord {
     /** 第 77 轮：入会邀请列表（256）/ 弹劾会长投票（247） */
     invites?: { id: string; name: string; lv: number; vocation: number; zhanli: number }[];
     impeach?: { votes: string[]; startAt?: number };
+    /** 第 162 轮：公会旗帜 bg,bgColor,icon,iconColor */
+    flag?: string;
   };
 }
 

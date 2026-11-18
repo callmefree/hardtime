@@ -871,6 +871,16 @@ P0 完成、P1 完成（真机可玩 + 40 探针）、P2 进行中：客户端�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 162 轮：轮制小游戏 1663 / 1664 / 1669 / 1670 + 公会旗帜 284 / 285（goal_round 32/45）
+
+- 新增 `server/src/tbcminigame.ts`：按日台账 `p.lunzhiMini`（整理开场/免费次数/胜利数 + 每个钓场开场/免费/渔获），配置读 `LbFishTbcData`（3 个钓场、饵料与渔获池、freeTimes）与 `LbConstTbcData`（`speedReward1` / `tieJiangRewards` / `costSpeed`）；`lmFishStatus` / `lmGuiNaStatus` 让 1668 / 1661 从静态载荷升级为真实台账，空状态仍与旧默认值完全一致（兼容既有探针）。
+- 1663（整理开局，`IntMsg`）/ 1664（收工，`IdMsg`，≤30 秒走快速奖）/ 1669（钓鱼开局，`Int2Str2Msg`）/ 1670（收杆，按渔获池权重发奖）在 HOT 表 resp=None，全部同 uuid `ack` + 推 1661 / 1668 刷新；失败走 `ctx.push(msgId,null,-1,uuid)`（不是 S2C_20）。
+- 284（读旗帜，resp=`IdMsg`）/ 285（存旗帜，resp=None）：`server/src/tbcminigame.ts` 的 `lmFlagCfgs/lmFlagDefault/lmFlagValidate` 严格校验 `bg,bgColor,icon,iconColor`（背景 fromWho=1、图标 fromWho=2、颜色 6 位十六进制），写入 `p.guild.flag`；无公会或非法组合回 -1。
+- 旧表 `proto/msgmap.json` 整段没有 284/285/1661/1663/1664/1668/1669/1670，全部 `isHot()` 空 ack（9107 冒烟 9/9）。
+- 门禁：`node --check` / `--experimental-strip-types --check` 全绿；unit 36/36；隔离服 9106 HOT e2e 15/15 连跑两次、9107 OLD 9/9，两侧日志零 error/verify/encode；覆盖度 BASELINE 799/557→805/558（C2S 79.9%、S2C 66.0%、handlers 859、sends 723）；`check-proto-compat-full` → `PROTO_COMPAT_FULL_OK blocked_signals=0`；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77 `ACCEPTANCE_ALL_GREEN`；真实 fixture 复跑同 uuid 口径 15/15。
+- **诚实边界**：整理/钓鱼只维护开局与渔获台账，不真实扣饵料/免费次数道具，也不发 1660 老兵币；整理棋盘与胜负判定仍纯客户端（服务端只按客户端上报的用时给奖，奖励按配置入包）；旗帜只落 `bg,bgColor,icon,iconColor` 字符串，不广播给公会其他成员（284 只回本人）。
+- 新增探针 `tools/check-tbcminigame.mjs`（unit 35 + HOT e2e 15 + OLD 9）。
+
 ## 第 161 轮：主界面初始化握手族 338 / 1051 / 1052 / 1053 / 1054 / 1145 / 1428 / 1833（goal_round 31/45）
 
 **范围**：MainUI.start() / MainDaTing.start() 每次进主城都会连发的 8 个号，本轮之前一个 handler 都没有（旧表 proto/msgmap.json 整段缺失，必须 isHot 分流为空 ack）。
@@ -1296,7 +1306,7 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
 - 四个 handler（`server/src/index.ts`）：`504` 无包体下发整块订单板；`501` 按 (页签, 槽位) 换单（先扣免费、再扣付费）；`502` 三态（0 广告刷新 / 1 付费刷新 / 2 放弃订单）；`503` 校验材料（type1 精确 tempId + 数量、type3 白名单、type2 装备类近似）→ 扣材料 → 发奖 → 当日成交数 +1 → 清格，热更表回 `S2C_503` 并另推 `S2C_505`（HuoZhanRewardDlg），旧表 503 无响应类型只回纯 ack。
 - 客户端契约（逐条对齐 `client-hot/HuozhanDlg.ts`）：`leftRefreshCount` 恒定 3 条（`renderListItem` 直接下标取 `.it1` 无判空）；`goodOrders[].key` 与 `orderInfos[].type` 只能 1/2/3（客户端只预分配这三个键）；`orderInfos[].infos[i]` 的 `strValue` 必须是表内 id（否则 `getData` 得 undefined 再取 `.classify` 抛错）、`strValue2` 为订单实例 id、`strValue3` 仅 classify==2 的格子给次日 0 点毫秒时间戳；`S2C_503.it2` 为成交后累计数；消耗展示与 `it2>0` 分支同口径（页签 2 扣绑钻，其余扣金币）。
 - 诚实边界：订单板「抽哪条配置」无官方算法，用 `hash32(玩家 id + 日期 + 序列号 + 页签 + 槽位)` 稳定抽取（合成数据，同一页签三格不重复）；广告刷新只能信任客户端 SDK 回调后按 `advertData.times` 封顶；type2 订单只校验「装备类 tempId + 数量」，等级/品质/部位区间未校验。
-- 验证：`tools/check-huozhan.mjs` unit 35/35（表规模、分类/类型分布、消耗口径、状态初始化、载荷形状、成交校验三态、奖励解析）；隔离服 9106 HOT e2e 34/34 连跑两次（504 快照结构、503 材料不符拒绝 + 成交成功 + 505 推送 + 成交后清格与计数、501 换单与非法页签拒绝、502 广告/付费/放弃三态与未知订单拒绝、重登后仍可下发），服务端日志无 error/warn。为让 503 成交路径在隔离服可复用，测试 fixture 预置了订单需求的装备样例（仅 `/workspace/.tmp/r124/world.json`，不进仓库）。
+- 验证：`tools/check-huozhan.mjs` unit 36/36（表规模、分类/类型分布、消耗口径、状态初始化、载荷形状、成交校验三态、奖励解析）；隔离服 9106 HOT e2e 34/34 连跑两次（504 快照结构、503 材料不符拒绝 + 成交成功 + 505 推送 + 成交后清格与计数、501 换单与非法页签拒绝、502 广告/付费/放弃三态与未知订单拒绝、重登后仍可下发），服务端日志无 error/warn。为让 503 成交路径在隔离服可复用，测试 fixture 预置了订单需求的装备样例（仅 `/workspace/.tmp/r124/world.json`，不进仓库）。
 - 门禁：`node --check` / `--experimental-strip-types --check` 全绿；回归 40/0（默认表 9100）；验收 77/77 ACCEPTANCE_ALL_GREEN（9100 热更表 + 19100 旧表）；`check-proto-compat-full` VERDICT=PROTO_COMPAT_FULL_OK。
 
 ## 第 123 轮：英雄圣痕 ShengHen 族（566 / 567 / 568 / 569，goal_round 18/30）
