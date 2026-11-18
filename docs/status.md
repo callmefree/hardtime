@@ -976,6 +976,29 @@ S2C 未下发（198 / 303）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 176 轮：限时礼包 TimeGift 601 / 602 / 603 / 604（goal_round 40/200）
+
+### 1. 落地内容
+- 新增 `server/src/timegift.ts`：读 `limitNormalGifData.txt`（4 行）、`limitSpecialGifData.txt`（12 行）、`VotLimitGiftData.txt`（6 行），导出 `tgNormalRows` / `tgSpecialRows` / `tgVotRows` / `tgStateOf` / `tgNormalPayload` / `tgSpecialPayload` / `tgLoginPayloads` / `tgVotRowFor` / `tgVotInfo` / `tgVotClaim`。
+- 601 / 602：`TimeGiftInfo{repeated Gift gift}`，`Gift{id,leftTime,status}`。首次访问按配置 `maxTime` 起算，`leftTime` 为剩余秒数，`status` 0 生效 / 1 结束（客户端 `getShortTimeGift` 只收 `leftTime>0 && status==0`）。登录载荷 `S2C_4` 增加 `normalGiftInfo` / `specialGiftInfo`（客户端 `initLimitTimeGiftData` 直接读），并在 `S2C_4` 后 900ms 补推 601 / 602（`LimitTimeGiftManager` 的 addEvent）。
+- 603：HOT `IdMsg{str:配置 id} -> IntStrMsg{intValue,strValue}`，`intValue` 0 可买 / 1 可领 / 2 无按钮，`strValue` 是到期时间戳（秒）。领取成功后按 `awards` 发货（10002→money、10003/10004→gold、I/F 前缀入包），`world.save()` 并回 `intValue=2`；重复领取回 -1。
+- 604：HOT 无请求体 -> 同 `votLimitGiftInfo`。603/604 在旧表都没有 req/resp，`isHot()` 分流空 ack。
+- `VotLimitGiftData` 的职业筛选与客户端 `LimitGiftDlg.onLoad` 完全一致：`F_PlayerLv` + `triggerConditionPars[0]==1` + `zhiye` 包含玩家职业。
+
+### 2. 门禁
+- 语法：`node --check tools/check-timegift.mjs`、`node --experimental-strip-types --check server/src/timegift.ts server/src/index.ts` 全绿。
+- 单测：`node tools/check-timegift.mjs --unit` → 22/22 PASS（4/12/6 行配置、leftTime 与过期、职业筛选、领取幂等、登录载荷两字段）。
+- 隔离服：9106 HOT e2e 17/17 连跑两次；9107 OLD e2e 11/11 连跑两次（603/604 空 ack、无 S2C_20）。两侧日志 error/verify/encode/throw 计数 0。
+- 覆盖度：BASELINE `{c2sHandled:844,s2cSent:591}` → `{846,594}` → `COVERAGE c2s=846/1007 gap=161（84.0%） s2c=594/846 gap=252（70.2%） handlers=901 sends=769`，DEAD_SENDS 0，VERDICT=COVERAGE_GATE_GREEN；`node tools/check-proto-compat-full.mjs` → VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0。
+- 回归：默认表 9100（无 PROTO_DIR）`bash tools/regress.sh` → REGRESS_EXIT=0，regress: 40 passed, 0 failed（随后 git checkout -- docs/p2-regress.md）。
+- 验收：9100 HOT + 19100 OLD 全量 `tools/acceptance.sh` → OK=77 FAIL=0，SUMMARY pass=77 fail=0，ACCEPTANCE_ALL_GREEN。首轮 76/77 仅 mt 探针固定等待假红（1688 回包晚到），探针改有界等待后单跑 49/49，全量重跑通过。
+- 真实 fixture 复跑：`TABLE=hot PORT=9100 WORLD_FILE=server/data/world.json node tools/check-timegift.mjs` → e2e 17/17 PASS timegift hot。
+
+### 3. 诚实边界
+- 没有充值/购买链路：普通/特殊礼包只下发倒计时，`status` 一直到过期都是 0；不会真的扣款或发奖。
+- 603 的 1 元特惠礼包按「可直接领取」建模（`intValue=1`），领取后置 2；不校验真实支付，也不发 604 以外的小游戏渠道差异。
+- 601/602 的 `leftTime` 以进程内首次访问时间为起点，重启后按新起点重新计时；没有跨进程持久化的开服时间。
+
 ## 第 175 轮：名人堂 Hof 621 / 622 / 624（goal_round 39/200）
 
 ### 1. 落地内容

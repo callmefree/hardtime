@@ -327,7 +327,12 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 624 查看名人堂玩家。C2S +2（842→844 实测）：622 HofDlg 的领取按钮、624 的行点击。
 // S2C 不增（591→591）：624 是 sendMsgCallBack 回调式响应，client-hot 没有 S2C_624 字面量消费者；
 // 622 在 msgmap 里 resp 为空；621 早已有发送点。
-const BASELINE = { c2sHandled: 844, s2cSent: 591 };
+// 第 176 轮：限时礼包 TimeGift 601/602/603/604。
+// C2S +2（844→846 实测）：603 LimitGiftDlg 的领取按钮、604 部分小游戏平台的初始化请求；
+// 两号在旧表 proto/msgmap.json 都没有 req/resp，handler 先 isHot() 分流空 ack。
+// S2C +3（591→594 实测）：601 / 602 的登录补推（LimitTimeGiftManager 监听）与 604 的回包；
+// 603 是 sendMsgCallBack 回调式响应，client-hot 没有 S2C_603 字面量消费者，按既有口径不计。
+const BASELINE = { c2sHandled: 846, s2cSent: 594 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

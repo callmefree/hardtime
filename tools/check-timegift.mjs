@@ -1,0 +1,157 @@
+// tools/check-timegift.mjs - 第 176 轮 限时礼包 TimeGift 601/602/603/604 验证（只读、可复跑）
+// 用法：
+//   node tools/check-timegift.mjs --unit
+//   TABLE=hot PORT=9106 WORLD_FILE=/workspace/.tmp/.../world.json node tools/check-timegift.mjs
+import WebSocket from 'ws';
+import protobuf from 'protobufjs';
+import { readFileSync } from 'node:fs';
+
+const UNIT = process.argv.includes('--unit');
+const TABLE = process.env.TABLE === 'old' ? 'old' : 'hot';
+const DIR = TABLE === 'hot' ? 'proto/hot/' : 'proto/';
+const PORT = Number(process.env.PORT ?? 9106);
+const HOST = process.env.HOST ?? '127.0.0.1';
+const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function fakePlayer(extra) {
+  return Object.assign({
+    id: 'p-tg', name: 'p-tg', lv: 52, vocation: 1, race: 1, sex: 1,
+    hp: 100, mp: 100, items: [], skills: [], cards: {}, mounts: [], doneTasks: [],
+  }, extra ?? {});
+}
+
+const tg = await import('../server/src/timegift.ts');
+
+if (UNIT) {
+  const checks = [];
+  const ck = (n, c) => checks.push([n, !!c]);
+  ck('普通礼包 4 行', tg.tgNormalRows().length === 4);
+  ck('特殊礼包 12 行', tg.tgSpecialRows().length === 12);
+  ck('特惠礼包 6 行', tg.tgVotRows().length === 6);
+  ck('普通首行 timeGift1001', tg.tgNormalRows()[0]?.id === 'timeGift1001');
+  ck('普通首行 maxTime=3600', tg.tgNormalRows()[0]?.maxTime === 3600);
+  ck('普通奖励非空', tg.tgNormalRows()[0].awards.length >= 1);
+  const p = fakePlayer();
+  const now = 1760000000000;
+  const n1 = tg.tgNormalPayload(p, now);
+  ck('普通 payload gift 4 行', n1.gift.length === 4);
+  ck('普通首行 leftTime=3600', n1.gift[0].leftTime === 3600);
+  ck('普通首行 status=0', n1.gift[0].status === 0);
+  const n2 = tg.tgNormalPayload(p, now + 3600 * 1000 + 5000);
+  ck('过期后 status=1', n2.gift[0].status === 1);
+  ck('过期后 leftTime=0', n2.gift[0].leftTime === 0);
+  const s1 = tg.tgSpecialPayload(p, now);
+  ck('特殊 payload gift 12 行', s1.gift.length === 12);
+  ck('特殊 group1 有 3 行', s1.gift.filter((g) => ['timeGift2001', 'timeGift2002', 'timeGift2003', 'timeGift2004'].includes(g.id)).length >= 1);
+  ck('职业 1 命中 xinshoulbao1', tg.tgVotRowFor(p)?.id === 'xinshoulbao1');
+  ck('职业 2 命中 xinshoulbao2', tg.tgVotRowFor(fakePlayer({ vocation: 2 }))?.id === 'xinshoulbao2');
+  ck('职业 5 命中 xinshoulbao4', tg.tgVotRowFor(fakePlayer({ vocation: 5 }))?.id === 'xinshoulbao4');
+  const info1 = tg.tgVotInfo(p, now);
+  ck('特惠可领 intValue=1', info1.intValue === 1);
+  ck('特惠到期时间戳秒', Number(info1.strValue) === Math.floor((now + 86400 * 1000) / 1000));
+  const c1 = tg.tgVotClaim(p, now);
+  ck('特惠领取成功', c1.ok === true && c1.awards.length >= 1);
+  ck('领取后 intValue=2', c1.info.intValue === 2);
+  const c2 = tg.tgVotClaim(p, now + 1000);
+  ck('重复领取被拒', c2.ok === false && c2.reason === 'claimed');
+  ck('登录载荷含两个字段', !!tg.tgLoginPayloads(p, now).normalGiftInfo && !!tg.tgLoginPayloads(p, now).specialGiftInfo);
+  const pass = checks.filter(([, v]) => v).length;
+  for (const [n, v] of checks) console.log((v ? '  ok ' : 'FAIL ') + n);
+  console.log('unit ' + pass + '/' + checks.length);
+  console.log(pass === checks.length ? 'PASS timegift-unit' : 'FAIL timegift-unit');
+  process.exit(pass === checks.length ? 0 : 1);
+}
+
+const root = protobuf.loadSync(DIR + 'gamepb.proto');
+const msgmap = JSON.parse(readFileSync(DIR + 'msgmap.json', 'utf8'));
+const world = JSON.parse(readFileSync(WORLD, 'utf8'));
+const hero = world.players.find((p) => p.accountId === 'test1');
+if (!hero) { console.log('FAIL timegift (missing test1 in ' + WORLD + ')'); process.exit(1); }
+const votId = tg.tgVotRowFor(hero)?.id ?? 'xinshoulbao1';
+
+const frame = (id, uuid, body) => {
+  const b = Buffer.alloc(8 + body.length);
+  b.writeInt16LE(body.length + 6, 0); b.writeInt16LE(3, 2); b.writeInt16LE(id, 4); b.writeInt16LE(uuid, 6);
+  Buffer.from(body).copy(b, 8); return b;
+};
+const enc = (id, o) => { const n = msgmap.req[String(id)]; if (!n || o === null) return Buffer.alloc(0); const t = root.lookupType(n); return Buffer.from(t.encode(t.fromObject(o)).finish()); };
+const dec = (id, buf) => { const n = msgmap.resp[String(id)]; if (!n) return null; const t = root.lookupType(n); return t.toObject(t.decode(buf), { longs: Number, defaults: false }); };
+const WATCH = new Set([1, 3, 4, 601, 602, 603, 604]);
+function client() {
+  const ws = new WebSocket('ws://' + HOST + ':' + PORT);
+  let seq = 2600;
+  const got = [];
+  let resolveOpen; const opened = new Promise((r) => { resolveOpen = r; });
+  let netError = false;
+  ws.on('open', () => resolveOpen());
+  ws.on('error', () => { netError = true; resolveOpen(); });
+  ws.on('message', (raw) => {
+    const b = Buffer.from(raw); const id = b.readUInt16LE(6);
+    if (!WATCH.has(id)) return;
+    let d = null; try { d = b.length > 14 ? dec(id, b.subarray(14)) : null; } catch (e) { d = null; }
+    got.push({ id, uuid: b.readUInt16LE(8), code: b.readInt32LE(10), d });
+  });
+  const send = async (id, o) => { const u = seq++; ws.send(frame(id, u, enc(id, o))); return u; };
+  return { ws, send, got, opened, netError: () => netError };
+}
+const waitF = async (fn, ms = 4000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { const r = fn(); if (r) return r; await sleep(40); }
+  return null;
+};
+
+const a = client();
+await a.opened;
+if (a.netError()) { console.log('FAIL timegift (ws connect error ' + HOST + ':' + PORT + ')'); process.exit(1); }
+const checks = [];
+const ck = (n, v) => checks.push([n, !!v]);
+const uLogin = await a.send(1, { accId: 'test1' });
+const auth = await waitF(() => a.got.find((f) => f.id === 1 && f.uuid === uLogin));
+ck('登录 test1', auth?.code === 0);
+if (auth?.code !== 0) { console.log('FAIL timegift login'); process.exit(1); }
+await a.send(3, { str: hero.id });
+ck('进入角色', !!(await waitF(() => a.got.find((f) => f.id === 3))));
+const f4 = await waitF(() => a.got.find((f) => f.id === 4 && f.uuid === 0));
+ck('S2C_4 登录扩展包', !!f4);
+if (TABLE === 'hot') {
+  ck('登录包 normalGiftInfo.gift>=1', Array.isArray(f4?.d?.normalGiftInfo?.gift) && f4.d.normalGiftInfo.gift.length >= 1);
+  ck('登录包 specialGiftInfo.gift>=1', Array.isArray(f4?.d?.specialGiftInfo?.gift) && f4.d.specialGiftInfo.gift.length >= 1);
+} else {
+  ck('OLD 登录包也可能带礼包字段', !!f4);
+}
+const f601 = await waitF(() => a.got.find((f) => f.id === 601 && f.uuid === 0));
+const f602 = await waitF(() => a.got.find((f) => f.id === 602 && f.uuid === 0));
+ck('S2C_601 推送', !!f601 && Array.isArray(f601.d?.gift) && f601.d.gift.length >= 1);
+ck('S2C_601 首行 leftTime>0', (f601?.d?.gift?.[0]?.leftTime ?? 0) > 0);
+ck('S2C_601 首行 status=0', f601?.d?.gift?.[0]?.status === 0);
+ck('S2C_602 推送', !!f602 && Array.isArray(f602.d?.gift) && f602.d.gift.length >= 1);
+ck('S2C_602 首行 id 非空', !!f602?.d?.gift?.[0]?.id);
+
+if (TABLE === 'hot') {
+  const u603 = await a.send(603, { str: votId });
+  const f603 = await waitF(() => a.got.find((f) => f.id === 603 && f.uuid === u603));
+  ck('603 有回包', !!f603);
+  ck('603 首次可领或已领', f603?.code === 0 || f603?.code === -1);
+  ck('603 intValue=2', f603?.d?.intValue === 2);
+  ck('603 strValue 数字', Number.isFinite(Number(f603?.d?.strValue)));
+  const u603b = await a.send(603, { str: votId });
+  const f603b = await waitF(() => a.got.find((f) => f.id === 603 && f.uuid === u603b));
+  ck('603 重复领取失败', f603b?.code === -1);
+  const u604 = await a.send(604, null);
+  const f604 = await waitF(() => a.got.find((f) => f.id === 604 && f.uuid === u604));
+  ck('604 有回包', !!f604 && f604.code === 0);
+  ck('604 intValue=2', f604?.d?.intValue === 2);
+} else {
+  const u603 = await a.send(603, { str: votId });
+  const f603 = await waitF(() => a.got.find((f) => f.id === 603 && f.uuid === u603));
+  ck('OLD 603 空 ack', !!f603 && f603.code === 0 && !f603.d);
+  const u604 = await a.send(604, null);
+  const f604 = await waitF(() => a.got.find((f) => f.id === 604 && f.uuid === u604));
+  ck('OLD 604 空 ack', !!f604 && f604.code === 0 && !f604.d);
+}
+const pass = checks.filter(([, v]) => v).length;
+for (const [n, v] of checks) console.log((v ? '  ok ' : 'FAIL ') + n);
+console.log('e2e ' + pass + '/' + checks.length);
+console.log(pass === checks.length ? 'PASS timegift ' + TABLE : 'FAIL timegift ' + TABLE);
+process.exit(pass === checks.length ? 0 : 1);

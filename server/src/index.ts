@@ -201,6 +201,8 @@ import { hyAddTask, hyClaim, hyPanel } from './springdaily.ts';
 import { springHarmBody, springPeakGiftPayload } from './springharm.ts';
 // 第 175 轮：名人堂 Hof 621 / 622 / 624
 import { hofClaim, hofPayload, hofViewPayload } from './hof.ts';
+// 第 176 轮：限时礼包 TimeGift 601 / 602 / 603 / 604
+import { tgLoginPayloads, tgNormalPayload, tgSpecialPayload, tgVotClaim, tgVotInfo, tgVotRowFor } from './timegift.ts';
 import {
   advClaimPayload,
   dailyClaimPayload,
@@ -8139,6 +8141,42 @@ const handlers: Record<number, Handler> = {
   665: (_d, ctx, uuid) => {
     ctx.send(665, tbcGuiNaRankPayload(ctx.player), 0, uuid);
   },
+  // ---- 第 176 轮：限时礼包 TimeGift 603 领取 / 604 查询（601/602 是登录与补推的 S2C）----
+  // 603：HOT IdMsg{str:配置 id} -> IntStrMsg{intValue:0 可买/1 可领/2 无按钮, strValue:到期时间戳秒}；
+  // 客户端 LimitGiftDlg.btnGet 用 sendMsgCallBack，只判 code==0 后把回包赋给 votLimitGiftInfo。
+  // 604：HOT 无请求体 -> IntStrMsg，同 votLimitGiftInfo；两号在旧表都没有 req/resp，isHot() 空 ack。
+  603: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 603, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 603, -1, uuid);
+    const id = String(d?.str ?? d?.strValue ?? '');
+    const row = tgVotRowFor(p);
+    const now = Date.now();
+    if (!row || id !== row.id) {
+      ctx.log('TIMEGIFT 603 reject id=' + id + ' expect=' + (row?.id ?? 'none'));
+      return ctx.send(603, tgVotInfo(p, now), -1, uuid);
+    }
+    const r = tgVotClaim(p, now);
+    if (r.ok) {
+      for (const [tid, n] of r.awards) {
+        if (tid === '10003' || tid === '10004') {
+          p.gold += n;
+          pushAttrs(ctx, p.id, [{ key: Number(tid), value: String(p.gold) }], 0);
+        } else {
+          grantFwItem(ctx, tid, n);
+        }
+      }
+      world.save();
+    }
+    ctx.log('TIMEGIFT 603 id=' + id + ' ok=' + r.ok + ' reason=' + (r.reason ?? '') + ' int=' + r.info.intValue);
+    return ctx.send(603, r.info, r.ok ? 0 : -1, uuid);
+  },
+  604: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 604, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 604, -1, uuid);
+    return ctx.send(604, tgVotInfo(p), 0, uuid);
+  },
   // ---- 第 175 轮：名人堂 Hof 621 / 622 / 624（见 server/src/hof.ts）----
   // OLD MingRenTangRes{list:[MingRenTangInfo]}；HOT MingRenTangData{list:[MingRenTangRes{list,verNum}]}。
   // info.id 必须是配置表 mingRenTangData.id（MRT0001...），客户端 initHofMsg 以此建 Map；
@@ -11355,6 +11393,15 @@ function pushVersionInfo(ctx: Ctx) {
 
 }
 
+/** 第 176 轮：限时礼包 601/602 补推（S2C_4 之后 900ms）。两表都有 resp 类型。 */
+function pushTimeGift(ctx: Ctx) {
+  const p = ctx.player;
+  if (!p) return;
+  ctx.send(601, tgNormalPayload(p), 0, 0);
+  ctx.send(602, tgSpecialPayload(p), 0, 0);
+  ctx.log('PUSH S2C_601/602 TimeGift normal=' + tgNormalPayload(p).gift.length + ' special=' + tgSpecialPayload(p).gift.length);
+}
+
 function pushExtend(ctx: Ctx) {
   const p = ctx.player;
   if (!p || ctx.extPushed) return;
@@ -11410,9 +11457,14 @@ function pushExtend(ctx: Ctx) {
       list: t.count.map((v, i) => ({ it1: i, it2: v })),
     })),
     finishTasks: p.doneTasks ?? [],
+    // 第 176 轮：限时礼包登录载荷（客户端 LimitTimeGiftManager.initLimitTimeGiftData 直接读这两个字段）。
+    ...tgLoginPayloads(p),
   }, 0, 0);
   // 客户端要等 S2C_4 处理完才建场景，怪物必须晚一点推
   setTimeout(() => pushSkills(ctx), 800);
+  // 第 176 轮：限时礼包 601/602 在 S2C_4 之后补推一次（客户端 LimitTimeGiftManager 监听 601/602，
+  // 登录载荷只覆盖首次 init；补推保证热更/重连后面板还有倒计时）。
+  setTimeout(() => pushTimeGift(ctx), 900);
   setTimeout(() => spawnForMap(ctx), 1500);
   setTimeout(() => startMonsterAI(ctx), 2000);
   // 热更表：S2C_49 必须在 S2C_4 之后（客户端要靠它的尾部 emit 关加载界面/开 MainUI），

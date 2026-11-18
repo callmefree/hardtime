@@ -298,6 +298,12 @@ if (A.netError()) { console.log('FAIL mt (ws connect error ' + HOST + ':' + PORT
 const checks = []; const ck = (n, c) => checks.push([n, !!c]);
 const last = (c, mid) => { const h = c.resps(mid); return h.length ? h[h.length - 1] : null; };
 const lastF = (c, mid) => { const h = c.hits(mid).filter((x) => x.uuid !== 0); return h.length ? h[h.length - 1] : null; };
+// 第 176 轮：1688 的回包要等 grantSignItems 的多帧发完才到，固定 sleep 在并发下会读到 null。
+const waitLastF = async (c, mid, ms = 3000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { const r = lastF(c, mid); if (r) return r; await sleep(40); }
+  return null;
+};
 const lastPush = (c, mid) => { const h = c.pushes(mid); return h.length ? h[h.length - 1] : null; };
 
 // 0) 未登录不许崩
@@ -395,9 +401,13 @@ ck('A 1687 ydAllcount 是数字', a1687 && a1687.d && typeof a1687.d.ydAllcount 
 const hasCoin = ((a1687 && a1687.d && a1687.d.ydAllcount) ?? 0) > 0;
 A.clear();
 await A.send(1688, { intValue: 1, strValue: '1' });
-const a1688 = lastF(A, 1688);
+const a1688 = await waitLastF(A, 1688);
 ck('A 1688 结果与币量一致', a1688 !== null && a1688.code === (hasCoin ? 0 : -1));
-if (hasCoin) ck('A 1688 之后补推 1687', A.pushes(1687).length >= 1);
+if (hasCoin) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < 2000 && A.pushes(1687).length < 1) await sleep(40);
+  ck('A 1688 之后补推 1687', A.pushes(1687).length >= 1);
+}
 
 // 6) 任务：挑一个已达成的（status=2）
 A.clear();
