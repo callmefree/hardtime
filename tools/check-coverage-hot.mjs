@@ -249,7 +249,11 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 651 IntStrMsg → IntStrMsg、662/665 无包体 → GuiNaRankInfo（复用 tbcrank.tbcGuiNaRankPayload）、652 原空壳改为真面板载荷。
 // C2S +3（791→794）；S2C 实测 +5（548→553）：653-660 走 lzClaim 返回的 pushes 循环 ctx.send(pu.id, ...)，属动态 id 不下发字面量，
 // 只有 651/661/667/668 以字面量出现并计入「客户端字面量 ∩ 已下发」口径；这些推送本身都在 e2e 里逐帧断言过。
-const BASELINE = { c2sHandled: 794, s2cSent: 553 };
+// 第 161 轮：主界面初始化握手族 338 / 1051 / 1052 / 1053 / 1054 / 1145 / 1428 / 1833（旧表 proto/msgmap.json 整段缺失 → 全部 isHot() 空 ack）。
+// C2S +8（794→799 实测）：338 副本清扫红点、1051 功能预告列表、1052 领奖、1053 单条状态、1054 合成（只 ack，HOT 表无响应类型）、
+// 1145 战场状态、1428 跨服矿场图标、1833 世界 Boss 红点。S2C 实测只 +4（553→557：338/1051/1428/1833）——
+// 1145 早在前几轮已有 push 字面量、1053 也已有发送点，故本轮不重复计入；1052 是 sendMsgCallBack 回调式、1054 无响应类型，都不进 s2cSent。
+const BASELINE = { c2sHandled: 799, s2cSent: 557 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

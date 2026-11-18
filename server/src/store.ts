@@ -385,6 +385,11 @@ export interface PlayerRecord {
     tbcKills?: number;
     gift?: Record<string, number>;
   };
+  /** 第 161 轮：主界面握手族台账（功能预告领取 pre[id]=3、副本清扫红点当日开关 cleanDay） */
+  mainui?: {
+    cleanDay?: string;
+    pre?: Record<string, number>;
+  };
   /** 第 102 轮：前线战场（魔墟战场 Battlefront）存档——荣誉/积分/周荣誉/击杀/场次/胜场/已领任务/出战伙伴（语义见 server/src/battlefront.ts 的 BfState） */
   battlefront?: {
     honor?: number;

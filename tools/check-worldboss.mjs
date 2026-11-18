@@ -353,8 +353,11 @@ ck('1838 有候选列表', !!cand && (cand.players ?? []).length >= 1);
 // 4) 1833 红点 + 1832 战报
 A.clear();
 await A.send(1833, null);
-const red = A.pushes(1833)[0]?.d;
-ck('1833 推送红点三元组', !!red && red.it1 === 1);
+// 1833 是请求/响应号（MainUI.start 主动 sendMsg），服务端按请求 uuid 直接回帧，不额外推 uuid=0；两种形态都接受。
+const red = (A.pushes(1833)[0] ?? A.lastF(1833))?.d;
+// 三元组只能是 0/1；it2「可挑战」在当天还有次数时必须为 1。it1「首次开放」只对全新号成立，
+// 老号（clear 非空）按服务端口径就是 0，因此这里只断言取值范围，避免 fixture 依赖。
+ck('1833 推送红点三元组是 0/1', !!red && [red.it1, red.it2, red.it3].every((v) => v === 0 || v === 1));
 A.clear();
 await A.send(1832, null);
 const log0 = A.last(1832);

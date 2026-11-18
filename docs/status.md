@@ -976,6 +976,31 @@ S2C 未下发（198 / 303）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 161 轮：主界面初始化握手族 338 / 1051 / 1052 / 1053 / 1054 / 1145 / 1428 / 1833（goal_round 31/45）
+
+**范围**：MainUI.start() / MainDaTing.start() 每次进主城都会连发的 8 个号，本轮之前一个 handler 都没有（旧表 proto/msgmap.json 整段缺失，必须 isHot 分流为空 ack）。
+
+| 号 | 请求 | 响应 | 语义 | 数据来源 |
+| --- | --- | --- | --- | --- |
+| 338 | IntMsg{it:mapVerNumType} | IntMsg{it:0/1} | 副本清扫红点 | SystemOpenData.so_fuben 等级门槛 + 当日台账 |
+| 1051 | 无包体 | RobotAccepttask{robotTask} | 功能预告列表 | SystemOpenData isForetell=1 共 24 行 |
+| 1052 | IdMsg{str:id} | IdMsg{str:id} | 领取预告奖励（成功推 1053 status=3） | 台账 p.mainui.pre[id]=3 + 真实奖励入账 |
+| 1053 | 无包体 | Accepttask | 单条预告状态（RedPointManager.deal1053） | 同上 |
+| 1054 | IntStrMsg | 无响应类型 | 装备合成（本轮只 ack） | — |
+| 1145 | 无包体 | BattlefrontStateInfo | 前线战场阶段/剩余 | 复用 battlefront.ts bfStatePayload |
+| 1428 | 无包体 | IntStrMsg | 跨服矿场图标（阶段 + 结束秒） | 复用 mota.ts motaStateOf |
+| 1833 | 无包体 | Int3Msg{it1,it2,it3} | 世界 Boss 三处红点 | 复用 worldboss.ts wbSaveOf + 每日次数上限 |
+
+**新增** `server/src/mainuihand.ts`（约 240 行）：SystemOpenData 表解析（反引号分列 + 列名索引）、`mhPreDefs()`（24 行按 foretellSort 升序）、`mhPreStatus()`（1 未达成 / 2 可领 / 3 已领）、`mhPrePayload()` / `mhPreOnePayload()`、`mhParseReward()`、`mhClaimPre()`（只改台账并回传奖励明细）、`mhCleanPayload()` / `mhMarkClean()`、`mhMotaPayload()`、`mhWordBossPayload()`。`server/src/store.ts` 增 `mainui?: { cleanDay?, pre? }` 台账；`server/src/index.ts` 加 import 与 8 个 handler（插在第 159 轮 HuanJing 950/951 之前）。
+
+**客户端硬约束（逐条读 client-hot 得到）**：GongnengPreDlg.renderItem 与 RedPointManager.deal1051 都直接 `getData(SystemOpenData, id).verNum/.foretellSort`（无判空）→ 下发 id 必须是真实表主键；renderItem 读 `foretellReward[0][0]`/`[0][1]`（无判空）→ 行必须 isForetell=1 且奖励非空；status 语义 1 置灰 / 2 可领（红点）/ 3 已领（显「前往」）。
+
+**门禁实测**：`node --check` + `--experimental-strip-types --check` 全绿；unit 31/31 PASS mainuihand-unit；隔离服 9106 HOT e2e 24/24 连跑两次（日志 encode/verify/threw 计数 0）、9107 旧表 17/17（八号全空 ack 且无 S2C_20）；COVERAGE_GATE_GREEN `c2s=799/1007 gap=208`、`s2c=557/846 gap=289`、handlers=853、sends=722（BASELINE 794/553 → 799/557）；check-proto-compat-full → PROTO_COMPAT_FULL_OK blocked_signals=0。
+
+**探针适配**：① `tools/check-worldboss.mjs` 的 1833 断言原先只接受 uuid=0 推帧且写死 it1=1；1833 是 MainUI.start 主动 sendMsg 的请求/响应号，服务端按请求 uuid 直接回帧，且老号 clear 非空时 it1 按口径为 0，故改为「推帧优先、退回本次响应（`A.lastF(1833)`）+ 三元组是 0/1」。② `tools/check-copy-scene.mjs` 旧断言「338 回显 it=0」失效，改为「it 是 0/1 当日清剿红点状态」。
+
+**诚实边界**：1054 装备合成只回空 ack（HOT 表连响应类型都没有，HeChengData 消耗/产出模型留待后续轮次）；1052 奖励只按 `foretellReward` 的 tempId 入包/入货币（数字 10001/10002 → money、10003/10004 → gold、I/E 前缀 → 背包），不代表官方完整发放链；338 的清扫红点按当日台账（首次请求给 1、清扫后清零），不是真实副本进度；1428 阶段取 mota 现有状态机（无公会则隐藏）；1833 三个红点按 `wbSaveOf` 的 tries/clear/claimed 近似，不是官方红点全量规则。
+
 ## 第 160 轮：轮制活动 XunHuan 非 TBC 族 651 / 652 / 662 / 665 + 推送 653–661 / 667 / 668（goal_round 31/45）
 
 - 实现：新增 `server/src/lunzhi.ts`（约 210 行）——按 `lunzhiData` 第 0 列 onlyId 定位活动 `lzhd_laobing_001`（id `laobing_01`、duration 1 天），把 `LbBuJiData` / `LbTeHuiData` / `LbMbZeroData` / `LbMbSecondData` / `LbXiaoFeiData` / `LbLeijiData` / `LbLaoDaiXinData` / `LbFishData` / `LbFishShopData` 全部按 `huoDongType == lunzhiData.id` 过滤后出 `LunZhiHuoDongInfo`（七个 repeated 恒 ≥1 行、`lzGuiNaData` 四展示位、`lzfishInfo.lzhdDyShop` / `lzhdDyCost`）；台账落 `PlayerRecord.lunzhi`（act/claims/buys/coins/today/day，按 UTC 日切重置 today）。`lzClaim` 覆盖 651 的七种 kind：1 补给（按 moneyType 扣 10001/10002→money、10003/10004→gold，产出老兵币 10021 并按 `LbConstData.maxLbCoins=30` 每日封顶）、2 礼包（currPrice≠0 直接拒绝，客户端付费行走充值）、3–6 目标/累计领取、7 老带新商城（扣老兵币）。

@@ -370,6 +370,9 @@ import {
   bfTaskPayload, bfTeamPayload,
 } from './battlefront.ts';
 import {
+  mhClaimPre, mhCleanPayload, mhMotaPayload, mhPreOnePayload, mhPrePayload, mhWordBossPayload,
+} from './mainuihand.ts';
+import {
   bfBattleDataPayload, bfEnterScene, bfKillPayload, bfPosEntry, bfPosPayload,
   bfSceneActorOf, bfSceneKeyOf, bfSceneMove, bfSceneSa, bfStrongholdPayload,
 } from './bfscene.ts';
@@ -7782,6 +7785,93 @@ const handlers: Record<number, Handler> = {
       c.send(970, acStatusPayload(p.id, isHot()), 0, 0);
     }
     ctx.log("ARENASIGNUP 963 " + p.name + " ids=" + entries.map((e) => e.id).join(',') + " ok=" + ok);
+  },
+  // ---- 第 161 轮：主界面初始化握手族 338 / 1051 / 1052 / 1053 / 1054 / 1145 / 1428 / 1833 ----
+  // MainUI.start() / MainDaTing.start() 每次进主城都会连发这 8 个号；旧表 proto/msgmap.json 里整段缺失，
+  // 因此一律 isHot() 分流为空 ack（否则旧表 encode 会打 no response type）。
+  338: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 338, 0, uuid);
+    const p = ctx.player;
+    if (!p) { ackCode(ctx, 338, -1, uuid); return; }
+    const body = mhCleanPayload(p);
+    ctx.send(338, body, 0, uuid);
+    ctx.log("MAINUI 338 mapVer=" + String(d?.it ?? -1) + " cleanRed=" + body.it);
+  },
+  1051: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1051, 0, uuid);
+    const p = ctx.player;
+    if (!p) { ackCode(ctx, 1051, -1, uuid); return; }
+    const body = mhPrePayload(p);
+    ctx.send(1051, body, 0, uuid);
+    ctx.log("MAINUI 1051 preRows=" + body.robotTask.length + " claimable=" + body.robotTask.filter((r) => r.status === 2).length);
+  },
+  1052: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1052, 0, uuid);
+    const p = ctx.player;
+    if (!p) { ackCode(ctx, 1052, -1, uuid); return; }
+    const res = mhClaimPre(p, String(d?.str ?? ''));
+    if (!res.ok) {
+      ctx.log("MAINUI 1052 claim " + String(d?.str ?? '') + " rejected=" + String(res.reason));
+      ctx.send(20, { errorNum: -1, param: [] }, -1, uuid);
+      return;
+    }
+    // 奖励：数字 id 进货币（10001/10002 绑金、10003/10004 绑钻），I/E 前缀进背包
+    for (const rw of res.rewards ?? []) {
+      if (/^[0-9]+$/.test(rw.tempId)) {
+        if (rw.tempId === '10001' || rw.tempId === '10002') {
+          p.money += rw.count;
+          pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }], uuid);
+        } else {
+          p.gold = (p.gold ?? 0) + rw.count;
+          pushAttrs(ctx, p.id, [{ key: 10003, value: String(p.gold) }], uuid);
+        }
+      } else {
+        addItemToBag(ctx, rw.tempId, rw.count);
+      }
+    }
+    world.save();
+    ctx.send(1052, { str: res.id ?? '' }, 0, uuid);
+    const one = mhPreOnePayload(p, String(res.id ?? ''));
+    if (one) ctx.push(1053, one, 0, 0);
+    ctx.log("MAINUI 1052 claim " + String(res.id ?? '') + " rewards=" + (res.rewards ?? []).map((r) => r.tempId + 'x' + r.count).join(','));
+  },
+  1053: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1053, 0, uuid);
+    const p = ctx.player;
+    if (!p) { ackCode(ctx, 1053, -1, uuid); return; }
+    // 单条状态：优先还没领的那条（status 2），没有就退回第一条（面板必须拿到真实 SystemOpenData id）
+    const rows = mhPrePayload(p).robotTask;
+    const one = rows.find((r) => r.status === 2) ?? rows[0];
+    ctx.send(1053, one, 0, uuid);
+    ctx.log("MAINUI 1053 preOne=" + String(one?.id ?? '-') + " status=" + String(one?.status ?? -1));
+  },
+  // 1054 装备合成：HOT 表连响应类型都没有（只有 IntStrMsg 请求），本轮只回空 ack，
+  // 合成表（HeChengData）与消耗/产出建模留待后续轮次，docs 已记诚实边界。
+  1054: (d, ctx, uuid) => {
+    ackCode(ctx, 1054, 0, uuid);
+    ctx.log("MAINUI 1054 hecheng count=" + String(d?.intValue ?? -1) + " id=" + String(d?.strValue ?? ''));
+  },
+  1145: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1145, 0, uuid);
+    const body = bfStatePayload();
+    ctx.send(1145, body, 0, uuid);
+    ctx.log("MAINUI 1145 bf phase=" + String(body.phase) + " left=" + String(body.leftTime));
+  },
+  1428: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1428, 0, uuid);
+    const p = ctx.player;
+    if (!p) { ackCode(ctx, 1428, -1, uuid); return; }
+    const body = mhMotaPayload(p);
+    ctx.send(1428, body, 0, uuid);
+    ctx.log("MAINUI 1428 mota stage=" + body.intValue + " end=" + body.strValue);
+  },
+  1833: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1833, 0, uuid);
+    const p = ctx.player;
+    if (!p) { ackCode(ctx, 1833, -1, uuid); return; }
+    const body = mhWordBossPayload(p);
+    ctx.send(1833, body, 0, uuid);
+    ctx.log("MAINUI 1833 wbRed=" + body.it1 + "/" + body.it2 + "/" + body.it3);
   },
   // ---- 第 159 轮：幻境副本 HuanJingFubenView 950 / 951（无包体，旧表无 resp 类型只回空 ack）----
   // 950 与 320/789 同构：copyViewBody 保证 players/dis 非空同长同序、头像字段为字符串；

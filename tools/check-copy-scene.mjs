@@ -288,7 +288,8 @@ await A.send(337, { it: 0 });
 ck('S2C_337 state=0 且空列表', A.last(337)?.d?.state === 0 && (A.last(337)?.d?.qinjiaoResult ?? []).length === 0);
 A.clear();
 await A.send(338, { it: 0 });
-ck('S2C_338 it=0（无红点）', A.last(338)?.d?.it === 0);
+// 第 161 轮起 338 不再回显请求值，而是返回当日清剿红点状态（0/1）。
+ck('S2C_338 it 是 0/1 红点状态', [0, 1].includes(Number(A.last(338)?.d?.it)));
 
 // 124 激活开关（客户端取反）/ 1512 / 2053
 A.clear();
