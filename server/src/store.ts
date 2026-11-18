@@ -504,6 +504,26 @@ export interface ItemRecord {
   upLv?: number;
   /** 第 141 轮：这件装备当前应用的幻化外观（ItemInfo.huanHEquipId，C2S_692 写入） */
   huanHEquipId?: string;
+  /** 第 165 轮：已落库的精造属性（ForgeResp.forgeAttr，C2S_61 type=1 写入） */
+  forgeAttr?: Array<{ attrName: string; attrParam: string; quality: number }>;
+  /** 第 165 轮：精造战力 8 职业（ItemInfo.forgeScore） */
+  forgeScore?: number[];
+  /** 第 165 轮：精造幸运值（累计到 EquipsStageData.jingZaoLucky 时必出品质 5） */
+  lucky?: number;
+  /** 第 165 轮：已投入的精造石总数（C2S_69 重置的入口门槛） */
+  stone?: number;
+  /** 第 165 轮：精造 type=0 的预览属性（客户端不回传属性，保存时用这份） */
+  pendingForge?: Array<{ attrName: string; attrParam: string; quality: number }>;
+  /** 第 165 轮：重铸后的附加属性（ItemInfo.appAttr，Str2Msg：strValue 键 / strValue2 数值） */
+  appAttr?: Array<{ strValue: string; strValue2: string }>;
+  /** 第 165 轮：洗练阶数占位（重铸门槛 refineJieji<=0 用） */
+  refineJieji?: number;
+  /** 第 165 轮：重铸次数（ItemInfo.reForgeCount，仅热更表有该字段） */
+  reForgeCount?: number;
+  /** 第 165 轮：重铸 type=0 的预览属性 */
+  pendingAppAttr?: Array<{ strValue: string; strValue2: string }>;
+  /** 第 165 轮：突魄等级（ItemInfo.leapEquipLv，仅热更表有该字段） */
+  leapEquipLv?: number;
   uuid: string;
   tempId: string;
   count: number;

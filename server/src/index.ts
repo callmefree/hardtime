@@ -13,6 +13,7 @@ import { viewPlayerOf, zhanliOf } from './playerview.ts';
 import { World, type PlayerRecord, type TaskState, type MailRecord } from './store.ts';
 import { getEquip, isEquipId } from './equips.ts';
 import { decAggregate, decCommit } from './decompose.ts';
+import { fgChongZhuCost, fgDefaultForge, fgItemLv, fgLeapCost, fgLeapMax, fgPlan, fgReforgeRoll, fgResetCost, fgRoll, fgScoreOf, fgZeroScore } from './forge.ts';
 import {
   BANK_BAG, bankIconIds, bankPages, bankStateOf, bankTabList, clearBankPage,
   depositToBank, moveFrame, setBankState, withdrawFromBank,
@@ -7656,8 +7657,19 @@ const handlers: Record<number, Handler> = {
       isUnlockedHuanhuaEquip: Number(d?.isUnlockedHuanhuaEquip ?? 0) || 0,
       isMonengEquip: Number(d?.isMonengEquip ?? 0) || 0,
     };
+    // 第 165 轮：保存后按协议回推 S2C_65 DecomposeSet（客户端 NetClient 会写入 playerData.decomposeSetData）；
+    // DecomposeDlg.initAutoSet 对 qualityInfo 裸下标 [0..3]，所以必须恰好 4 行。旧表无 isMonengEquip 字段。
+    while (p.decomposeSet.qualityInfo.length < 4) p.decomposeSet.qualityInfo.push({ it1: 0, it2: 0, it3: 0 });
+    p.decomposeSet.qualityInfo.length = 4;
     world.save();
-    ctx.log(`DECOMPOSE 60 set quality=${p.decomposeSet.qualityInfo.length}`);
+    const ds = p.decomposeSet;
+    const body65: Record<string, unknown> = {
+      qualityInfo: ds.qualityInfo.map((x) => ({ it1: x.it1, it2: x.it2, it3: x.it3 })),
+      isHigtScore: ds.isHigtScore, isBind: ds.isBind, isUnlockedHuanhuaEquip: ds.isUnlockedHuanhuaEquip,
+    };
+    if (isHot()) body65.isMonengEquip = ds.isMonengEquip;
+    ctx.push(65, body65, 0, 0);
+    ctx.log(`DECOMPOSE 60 set quality=${ds.qualityInfo.length}`);
     ackCode(ctx, 60, 0, uuid);
   },
   // 66 分解材料预览（仅热更表有 resp=IntStrMsgList；旧表无 req/resp，客户端不发）：list 至少 1 行，空则 -1。
@@ -7675,6 +7687,156 @@ const handlers: Record<number, Handler> = {
     if (list.length === 0) return ackCode(ctx, 66, -1, uuid);
     ctx.send(66, { list, hdEndTime: '' }, 0, uuid);
     ctx.log(`DECOMPOSE 66 preview items=${tempIds.length} mats=${list.length}`);
+  },
+  // ---- 第 165 轮：铁匠铺 精造 61 / 精造重置 69 / 重铸 67 / 突魄 68 ----
+  // 61 精造：type=0 扣费并重掷（结果存 pendingForge），type=1 才算落库（客户端不发属性，只能靠服务端缓存）。
+  // 两表都有 ForgeReq/ForgeResp，所以不 gate isHot。
+  61: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 61, -1, uuid);
+    const it = p.items.find((x) => x.uuid === String(d?.equipUUID ?? ''));
+    if (!it) return ackCode(ctx, 61, -1, uuid);
+    const cfg = getEquip(it.tempId);
+    if (!cfg) return ackCode(ctx, 61, -1, uuid);
+    const type = Number(d?.type ?? 0) || 0;
+    const locks = Array.isArray(d?.lockIndex)
+      ? (d!.lockIndex as unknown[]).map((x) => Number(x)).filter((n) => Number.isInteger(n) && n >= 0)
+      : [];
+    const stored = it.forgeAttr && it.forgeAttr.length ? it.forgeAttr : fgDefaultForge(it.tempId, it.uuid);
+    if (type === 1) {
+      const committed = it.pendingForge && it.pendingForge.length ? it.pendingForge : stored;
+      it.forgeAttr = committed.map((a) => ({ attrName: a.attrName, attrParam: a.attrParam, quality: a.quality }));
+      it.forgeScore = fgScoreOf(it.forgeAttr, it.tempId);
+      delete it.pendingForge;
+      world.save();
+      ctx.send(61, { type: 1, forgeAttr: it.forgeAttr, lucky: it.lucky ?? 0, stone: it.stone ?? 0, equipUUID: it.uuid, score: it.forgeScore }, 0, uuid);
+      ctx.log('FORGE 61 save ' + it.tempId + ' attrs=' + it.forgeAttr.length + ' lucky=' + (it.lucky ?? 0));
+      return;
+    }
+    const plan = fgPlan(cfg, it, locks.length, stored.length);
+    if (p.money < plan.moneyNeed) return ackCode(ctx, 61, -1, uuid);
+    if (plan.stoneNeed > 0 && countItem(p, plan.stoneItem) < plan.stoneNeed) return ackCode(ctx, 61, -1, uuid);
+    p.money -= plan.moneyNeed;
+    if (plan.stoneNeed > 0) {
+      consumeItems(p, [{ tempId: plan.stoneItem, count: plan.stoneNeed }]);
+      pushItemStock(ctx, p, plan.stoneItem);
+    }
+    const roll = fgRoll(it, cfg, locks, stored);
+    it.pendingForge = roll.attrs;
+    it.lucky = roll.lucky;
+    it.stone = (it.stone ?? 0) + plan.stoneNeed;
+    world.save();
+    ctx.send(61, { type: 0, forgeAttr: roll.attrs, lucky: roll.lucky, stone: it.stone, equipUUID: it.uuid, score: roll.score }, 0, uuid);
+    pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }], uuid);
+    ctx.log('FORGE 61 roll ' + it.tempId + ' locks=' + locks.length + ' money=' + plan.moneyNeed + ' stone=' + plan.stoneNeed + ' lucky=' + roll.lucky + (roll.hitLucky ? ' HIT' : ''));
+  },
+  // 69 精造重置：清空精造并回初始 4 条，消耗档位对应的重塑之锤（品质 3/4/5）。仅热更表有该号。
+  69: (d, ctx, uuid) => {
+    if (!isHot()) return ctx.ack(69, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 69, -1, uuid);
+    const it = p.items.find((x) => x.uuid === String(d?.str ?? ''));
+    if (!it) return ackCode(ctx, 69, -1, uuid);
+    const cfg = getEquip(it.tempId);
+    if (!cfg) return ackCode(ctx, 69, -1, uuid);
+    if ((it.stone ?? 0) <= 0 || cfg.quality <= 2) return ackCode(ctx, 69, -1, uuid);
+    const cost = fgResetCost(cfg.quality, fgItemLv(it, cfg));
+    if (!cost) return ackCode(ctx, 69, -1, uuid);
+    if (countItem(p, cost.tempId) < cost.count) return ackCode(ctx, 69, -1, uuid);
+    consumeItems(p, [{ tempId: cost.tempId, count: cost.count }]);
+    pushItemStock(ctx, p, cost.tempId);
+    it.forgeAttr = fgDefaultForge(it.tempId, it.uuid);
+    it.forgeScore = fgScoreOf(it.forgeAttr, it.tempId);
+    it.lucky = 0;
+    it.stone = 0;
+    delete it.pendingForge;
+    world.save();
+    ctx.send(69, { type: 0, forgeAttr: it.forgeAttr, score: it.forgeScore, lucky: 0, stone: 0, equipUUID: it.uuid }, 0, uuid);
+    ctx.log('FORGE 69 reset ' + it.tempId + ' cost=' + cost.tempId + 'x' + cost.count);
+  },
+  // 67 重铸：type=0 扣费重掷（存 pendingAppAttr 并回次数），type=1 落库。仅热更表有 ReforgeReq/ReforgeResp。
+  67: (d, ctx, uuid) => {
+    if (!isHot()) return ctx.ack(67, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 67, -1, uuid);
+    const it = p.items.find((x) => x.uuid === String(d?.equipUUID ?? ''));
+    if (!it) return ackCode(ctx, 67, -1, uuid);
+    const cfg = getEquip(it.tempId);
+    if (!cfg) return ackCode(ctx, 67, -1, uuid);
+    // 客户端门槛是 quality>=3 && random==1 && refineJieji<=0，但 EquipsData 里 random=1 的行 appAttr 全空，
+    // 固定属性装备反而带 appAttr_0..2；重铸本来就是重掷附加属性，所以按「有可重掷的 appAttr 行」放行。
+    if (cfg.quality < 3 || (it.refineJieji ?? 0) > 0) return ackCode(ctx, 67, -1, uuid);
+    const prev = it.appAttr && it.appAttr.length ? it.appAttr : cfg.appAttr;
+    if (!prev.length) return ackCode(ctx, 67, -1, uuid);
+    const type = Number(d?.type ?? 0) || 0;
+    if (type === 1) {
+      const committed = it.pendingAppAttr && it.pendingAppAttr.length ? it.pendingAppAttr : prev;
+      it.appAttr = committed.map((a) => ({ strValue: a.strValue, strValue2: a.strValue2 }));
+      delete it.pendingAppAttr;
+      world.save();
+      ctx.send(67, { type: 1, appAttr: it.appAttr, count: it.reForgeCount ?? 0, equipUUID: it.uuid }, 0, uuid);
+      ctx.log('REFORGE 67 save ' + it.tempId + ' count=' + (it.reForgeCount ?? 0));
+      return;
+    }
+    const count = it.reForgeCount ?? 0;
+    const row = fgChongZhuCost(cfg.quality, count);
+    if (!row) return ackCode(ctx, 67, -1, uuid);
+    if (count >= row.max) return ackCode(ctx, 67, -1, uuid);
+    const multiples = cfg.mainType === 1 || cfg.mainType === 5 ? 2 : 1;
+    const moneyNeed = row.money * multiples;
+    const itemNeed = row.item.count * multiples;
+    if (p.money < moneyNeed) return ackCode(ctx, 67, -1, uuid);
+    if (itemNeed > 0 && row.item.tempId && countItem(p, row.item.tempId) < itemNeed) return ackCode(ctx, 67, -1, uuid);
+    p.money -= moneyNeed;
+    if (itemNeed > 0 && row.item.tempId) {
+      consumeItems(p, [{ tempId: row.item.tempId, count: itemNeed }]);
+      pushItemStock(ctx, p, row.item.tempId);
+    }
+    const rolled = fgReforgeRoll(prev);
+    it.pendingAppAttr = rolled;
+    it.reForgeCount = count + 1;
+    world.save();
+    ctx.send(67, { type: 0, appAttr: rolled, count: it.reForgeCount, equipUUID: it.uuid }, 0, uuid);
+    pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }], uuid);
+    ctx.log('REFORGE 67 roll ' + it.tempId + ' count=' + it.reForgeCount + ' money=' + moneyNeed + ' item=' + row.item.tempId + 'x' + itemNeed);
+  },
+  // 68 突魄：0 预览 / 1 真突魄。客户端 updateNextBaseAttrs 是裸下标读 itemInfo.mainAttr，
+  // 而 itemInfoOf 的 mainAttr 来自 EquipsData 配置，故这里只回空数组（安全版），只把等级推上去。
+  68: (d, ctx, uuid) => {
+    if (!isHot()) return ctx.ack(68, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 68, -1, uuid);
+    const it = p.items.find((x) => x.uuid === String(d?.strValue ?? ''));
+    if (!it) return ackCode(ctx, 68, -1, uuid);
+    const cfg = getEquip(it.tempId);
+    if (!cfg) return ackCode(ctx, 68, -1, uuid);
+    const cur = it.leapEquipLv ?? 0;
+    const max = fgLeapMax(cfg);
+    const type = Number(d?.intValue ?? 0) || 0;
+    if (max <= 0 || cur >= max) {
+      ctx.send(68, { mainAttr: [], appAttr: [], specificAttr: [], leapEquipLv: cur, isMaxLv: 1 }, 0, uuid);
+      ctx.log('LEAP 68 max ' + it.tempId + ' cur=' + cur + ' max=' + max);
+      return;
+    }
+    if (type === 0) {
+      ctx.send(68, { mainAttr: [], appAttr: [], specificAttr: [], leapEquipLv: cur + 1, isMaxLv: 0 }, 0, uuid);
+      ctx.log('LEAP 68 preview ' + it.tempId + ' -> ' + (cur + 1));
+      return;
+    }
+    const cost = fgLeapCost(fgItemLv(it, cfg));
+    if (!cost) return ackCode(ctx, 68, -1, uuid);
+    if (p.money < cost.money) return ackCode(ctx, 68, -1, uuid);
+    if (cost.item.count > 0 && countItem(p, cost.item.tempId) < cost.item.count) return ackCode(ctx, 68, -1, uuid);
+    p.money -= cost.money;
+    if (cost.item.count > 0) {
+      consumeItems(p, [{ tempId: cost.item.tempId, count: cost.item.count }]);
+      pushItemStock(ctx, p, cost.item.tempId);
+    }
+    it.leapEquipLv = cur + 1;
+    world.save();
+    ctx.send(68, { mainAttr: [], appAttr: [], specificAttr: [], leapEquipLv: it.leapEquipLv, isMaxLv: it.leapEquipLv >= max ? 1 : 0 }, 0, uuid);
+    pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }], uuid);
+    ctx.log('LEAP 68 up ' + it.tempId + ' -> ' + it.leapEquipLv + ' money=' + cost.money + ' item=' + cost.item.tempId + 'x' + cost.item.count);
   },
   // ---- 63 装备升级 / 64 装备洗练（铁匠铺 EquipUpgradeDlg）----
   63: (d, ctx, uuid) => {

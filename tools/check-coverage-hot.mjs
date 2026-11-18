@@ -263,7 +263,13 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 60 DecomposeSet{qualityInfo[],四个 flag}、66 DecomposeReq（旧表 66 连 req 类型都没有，isHot() 空 ack）。
 // S2C 不增（仍 559）：70 与 66 都走 sendMsgCallBack 回调式且没有 netFun 消费者，59/60 两表都没有 resp 类型，
 // 成功走 ctx.ack、失败走 ackCode 的同号 code=-1，不入 s2cSent 口径。
-const BASELINE = { c2sHandled: 812, s2cSent: 559 };
+// 第 165 轮：铁匠铺 61 精造 / 69 精造重置 / 67 重铸 / 68 突魄 + 60 保存后推 S2C_65。
+// C2S +4（812→816 实测）：61 ForgeReq{type,lockIndex[],equipUUID}（两表通用）、
+// 69 IdMsg{str:uuid}、67 ReforgeReq{type,equipUUID}、68 Int2StrMsg{strValue:uuid,intValue:动作}（后三号纯热更表，旧表空 ack）。
+// S2C +4（559→563 实测）：65 DecomposeSet（NetClient + DecomposeDlg 真消费）、67 ReforgeResp（EquipChonZhuView/JingzaoDlg/EquipUpgradeDlg）、
+// 68 LeapResp（EquipTuPoView）、69 ForgeResp（JingzaoResetDlg）；61 的 ForgeResp 在 client-hot 只出现在 MessageProto.ts，
+// 属 sendMsgCallBack 回调式、无 netFun 消费者，按既有口径不计入。
+const BASELINE = { c2sHandled: 816, s2cSent: 563 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

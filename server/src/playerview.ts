@@ -8,6 +8,9 @@
 //   （OtherRoleEquipInfoUI 用 currEquipUse/weidu 在 equipList 与 cpEquipList 之间切换）。
 // 其余字段按「有值就发、没有就 0」补齐，避免客户端解引用 undefined。
 import { attrsOf, maxExpOf, statsOf } from './progress.ts';
+import { getEquip } from './equips.ts';
+import { fgDefaultForge, fgScoreOf } from './forge.ts';
+import { isHot } from './proto.ts';
 import type { PlayerRecord } from './store.ts';
 
 /** 战力：与 621 名人堂/好友列表保持同一条曲线（index.ts:1110 处的 1000 + lv*20）。 */
@@ -54,22 +57,60 @@ export function playerMsgOf(p: PlayerRecord) {
   };
 }
 
-/** ItemInfo：客户端只认 tempId/uuid/count/currIndexX/currIndexY/isBind/itemLv/zhanli/isRandomAttr/mainAttr。 */
-function itemInfoOf(it: { uuid: string; tempId: string; count: number; slot?: number; huanHEquipId?: string }) {
-  return {
+/** 传给 itemInfoOf 的装备记录（PlayerRecord.items 的元素） */
+interface ItemLike {
+  uuid: string;
+  tempId: string;
+  count: number;
+  slot?: number;
+  huanHEquipId?: string;
+  itemLv?: number;
+  upLv?: number;
+  leapEquipLv?: number;
+  lucky?: number;
+  stone?: number;
+  reForgeCount?: number;
+  refineJieji?: number;
+  forgeAttr?: Array<{ attrName: string; attrParam: string; quality: number }>;
+  forgeScore?: number[];
+  appAttr?: Array<{ strValue: string; strValue2: string }>;
+}
+
+/**
+ * ItemInfo：客户端读 tempId/uuid/count/currIndexX/currIndexY/isBind/itemLv/zhanli/isRandomAttr/mainAttr，
+ * 铁匠铺还要 forgeAttr / forgeScore / lucky / stone / appAttr（第 165 轮），
+ * 其中 reForgeCount / leapEquipLv 只有热更表有字段，旧表发出去会被 coerce 丢掉（记 SEND_KEY_DROP_OLD），故按 isHot() 拆分。
+ *
+ * 注意：forgeAttr 与 appAttr 不能为空 —— protobufjs defaults:false 下空 repeated 直接省略，
+ * 客户端 JingzaoDlg.updateCurAttrs / updateNextAddAttrs 是裸下标读长度，undefined 会 TypeError。
+ */
+function itemInfoOf(it: ItemLike) {
+  const cfg = it.tempId ? getEquip(it.tempId) : null;
+  const forgeAttr = it.forgeAttr && it.forgeAttr.length ? it.forgeAttr : fgDefaultForge(it.tempId, it.uuid);
+  const forgeScore = it.forgeScore && it.forgeScore.length ? it.forgeScore : fgScoreOf(forgeAttr, it.tempId);
+  const appAttr = it.appAttr && it.appAttr.length ? it.appAttr : (cfg?.appAttr ?? []);
+  const base = {
     tempId: it.tempId,
     uuid: it.uuid,
     count: it.count,
     currIndexX: 0,
     currIndexY: it.slot ?? 0,
     isBind: 0,
-    itemLv: 1,
-    zhanli: 0,
+    itemLv: it.itemLv ?? cfg?.itemLv ?? 1,
+    zhanli: cfg?.zhanli ?? 0,
     isRandomAttr: 1,
-    mainAttr: [],
+    mainAttr: cfg?.mainAttr ?? [],
+    specificAttr: cfg?.specificAttr ?? [],
+    appAttr,
+    forgeAttr,
+    forgeScore,
+    lucky: it.lucky ?? 0,
+    stone: it.stone ?? 0,
     // 第 141 轮：幻化外观（客户端 HuanhuaManager._playCurrentHuanHuaEffects 读装备上的 huanHEquipId）
     huanHEquipId: it.huanHEquipId ?? '',
   };
+  if (!isHot()) return base;
+  return { ...base, reForgeCount: it.reForgeCount ?? 0, leapEquipLv: it.leapEquipLv ?? 0 };
 }
 
 /** 指定背包里的装备（bag 2 = bodyEquip1，bag 3 = bodyEquip2，见 store.ts ItemRecord）。 */

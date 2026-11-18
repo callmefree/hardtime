@@ -887,6 +887,19 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 165 轮：铁匠铺 61 精造 / 67 重铸 / 68 突魄 / 69 精造重置（goal_round 35/45）
+
+- 底座扩写 server/src/equips.ts：EquipDef 新增 subType / random / otherPlace / jingZao / jingZaoCost / jingZaoLucky / maxUpgradeJieji / maxRefineJieji / maxTzUpgrade / specificAttr / appAttr；mainAttr 由 3 条扩到 4 条并修正字段名（Str2Msg 的值列是 strValue2，旧实现错用 intValue）。
+- 新增 server/src/forge.ts（纯计算层，约 410 行）：fgStageOf 读 EquipsStageData 19 档（lv 分段 + jingZaoCost / jingZaoLucky / 重置锤），fgCandidates 读 JingzaoData 4515 行按 place + 等级段 + 职业过滤并缓存 8 职业 x 5 品质的战力表，fgPlan 计算「money = 30*floor(lv/10+1)*quality*ratio、stone = jingZaoCost*(quality-1)*ratio*2^锁数」（otherPlace=1 的 ratio=2），fgRoll 保留锁定槽并按 [50,28,14,6,2] 权重掷品质、满幸运必出 5 且归零，另有 fgChongZhuCost / fgReforgeRoll / fgLeapCost / fgResetCost / fgZeroScore。表读取统一按反引号分列并去掉 CRLF 的尾随 \r（否则最后一列表头带 \r 会让 fgLeapCost 恒 null、fgChongZhuCost().max 恒 0）。
+- C2S_61 ForgeReq{type,lockIndex[],equipUUID}（两表通用）：type=0 扣钱扣精造石并只回预览（属性落 pendingForge，客户端自己缓存不回传），type=1 用 pendingForge 落库成 it.forgeAttr + it.forgeScore；ForgeResp 恒带 8 行 score（客户端按 score[vocation-1] 裸下标）与至少 1 行 forgeAttr（attrName 取 ItemAttData 的 id，attrParam 是字符串）。
+- C2S_67 ReforgeReq{type,equipUUID}（热更表独有）：门槛是 quality>=3 且有可重掷的 appAttr 行（实测 EquipsData 里 random=1 的行 appAttr 全空，固定属性装备反而带 appAttr_0..2，因此不按 random 拦），count 上限取 chongZhuCostData 的 chongzhuCountMax（q3=6 / q4=5 / q5=5），双手与远程（mainType 1 / 5）花费翻倍；type=0 扣费重掷并回新 count，type=1 只落库。
+- C2S_68 Int2StrMsg{strValue:uuid,intValue:动作}（热更表独有）：安全版只回三个空数组 + leapEquipLv（预览 = 当前+1）+ isMaxLv，因为客户端 updateNextBaseAttrs / updateNextAddAttrs 是裸下标读 itemInfo.mainAttr[e] / appAttr[e]；到达 maxTzUpgrade 时回 isMaxLv=1 且三数组全空。真突魄扣 EquipsTuPoCostData（lv 60 起，形如 money 500 + I0030027 x10）。
+- C2S_69 IdMsg{str:uuid}（热更表独有）：精造重置，门槛是 stone>0 且 quality>2，按 quality 3/4/5 扣 EquipsStageData 的 chongzhi_zi / chongzhi_cheng / chongzhi_hong 各 1 个，清零 forgeAttr / lucky / stone 并回 8 行 0 分。
+- S2C_65 DecomposeSet：60 保存自动分解设置后补推一帧（qualityInfo 补齐并截断到恰好 4 行，客户端 DecomposeDlg.initAutoSet 裸下标 [0..3]），isMonengEquip 只在热更表下发，避免旧表 SEND_KEY_DROP_OLD。
+- 探针 tools/check-forge.mjs：unit 30/30（含 fgStageOf(42).stage===4、42 级 q3 otherPlace=2 的 moneyNeed=900、锁定 1 槽使石头翻倍、满幸运必出 5 且锁定槽保持原品质、fgChongZhuCost(3,0)=500、fgReforgeRoll 键不变），隔离 9106 热更表 e2e 30/30 连跑两次，9107 旧表 e2e 9/9（67/68/69 全空 ack）；两侧日志无 error/verify/encode。
+- 覆盖度 BASELINE 812/559 → 816/563：handler 866 → 870，sends 727 → 732，C2S 812→816（81.0%），S2C 559→563（66.5%：65/67/68/69 有 netFun/addEvent 消费者，61 的 ForgeResp 只在 MessageProto.ts 属回调式不计）；check-proto-compat-full VERDICT=PROTO_COMPAT_FULL_OK。
+- 默认表 regress 40/0，9100 HOT + 19100 OLD acceptance 77/77。
+- 诚实边界：精造属性只是按 JingzaoData 的区间加权随机，不建模洗练保底与幸运值的跨装备共享；突魄不做属性预览（客户端裸下标读现有 itemInfo 的两个属性数组，服务端一律回空数组，界面只显示等级变化）；重置不返还已投入的精造石与金币；重铸只重掷数值不换属性键；装备耐久/绑定状态未建模。
 ## 第 164 轮：装备对比 70 + 装备分解 59 / 60 / 66（goal_round 34/45）
 
 - 新增 C2S_70 装备对比（热更表独有）：IdMsg{str:tempId} → EquipCompareRole{viewPlayer[]}，候选人 = 本人 + liveCtxs 在线玩家（按 accountId 去重）；每人的 equipList / cpEquipList 强制至少 1 行占位（tempId 空串时客户端 getRoleItemInfo 返回 null，只渲染头像与姓名），避免 defaults:false 下空 repeated 变 undefined 让 EquipCompareManager.initViewPlayer 读 .length 崩溃。旧表空 ack。
