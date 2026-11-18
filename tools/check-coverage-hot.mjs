@@ -377,7 +377,12 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 971 IntMsg{it:k} 仅热更表有 req（旧表 isHot 门控空 ack）；四号都无 resp 类型，回调式只回 code。
 // S2C 不变（640）：成功后补推的 640 / 643 发送点早已存在；arenaReward 由 arenaChallengeData 里程碑真实驱动，
 // 643.shengyaList 改为 arenaShengYaData 奖励档（客户端 renderSyItem 直接 getData 该表，旧载荷会导致解引用崩溃）。
-const BASELINE = { c2sHandled: 868, s2cSent: 640 };
+  // 第 186 轮：帮派升级 238 / 符文福利红点 996 / 三人竞技伙伴方案 975 / 副本 NPC 2051·2052。
+  // C2S +5（868→873 实测）：238 FamilyUpLv 扣公会资金升等级（双表）、996 红点查询（HOT-only）、
+  // 975 伙伴技能方案切换（HOT-only，回调式无 resp）、2051/2052 副本 NPC 面板（HOT-only）。
+  // S2C +2（640→642 实测）：238 IntStrMsg 升级回包有 GuildUpLvUI/GuildInfoView 消费者；2051 IntStrMsg 有 FubenNpcDlg 消费者；
+  // 996 的 S2C_996 字面量只在 RedPointManager.addEvent 出现（netFun 走监听器而非业务消费者），975/2052 无 resp 类型，不计入。
+const BASELINE = { c2sHandled: 873, s2cSent: 642 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

@@ -9,6 +9,7 @@
  *   250（无请求体）→ BangPaiApplyResp{list[BangPaiApplyList]}
  *   274（无请求体）→ BangPaiBossListResp{bossInfo[BangPaiBossInfo]}
  */
+import { readFileSync } from 'node:fs';
 import type { ItemRecord, PlayerRecord } from './store.ts';
 
 export interface GuildMember {
@@ -123,4 +124,39 @@ export function addGuildLog(g: GuildState, eventId: string, params: string) {
   g.log ??= [];
   g.log.unshift({ eventId, eventParam: `${Date.now()}${''}`.slice(0, 13) + ',' + params });
   if (g.log.length > 50) g.log.length = 50;
+}
+
+/** 第 186 轮：帮派升级配置 FamilyUpLv.txt（lv / cost / magicAttrs ...；cost 为空 = 满级）。 */
+export interface FamilyUpLvRow { lv: number; cost: number }
+let FUL_ROWS: FamilyUpLvRow[] | null = null;
+export function familyUpRows(): FamilyUpLvRow[] {
+  if (FUL_ROWS) return FUL_ROWS;
+  const SEP = String.fromCharCode(96);
+  let txt = '';
+  try { txt = readFileSync(new URL('../data/config/FamilyUpLv.txt', import.meta.url), 'utf8'); } catch { FUL_ROWS = []; return FUL_ROWS; }
+  FUL_ROWS = txt.split(/\r?\n/)
+    .filter((x) => x.length)
+    .slice(2)
+    .map((line) => { const c = line.split(SEP); return { lv: Number(c[0] ?? 0) || 0, cost: Number(c[1] ?? '') || 0 }; })
+    .filter((r) => r.lv > 0);
+  return FUL_ROWS;
+}
+export function familyUpMaxLv(): number {
+  const rows = familyUpRows();
+  return rows.length ? Math.max(...rows.map((r) => r.lv)) : 1;
+}
+/** C2S_238（无包体）：帮派升级，扣 guild.money（FamilyUpLv.cost），成功后 lv+1。 */
+export function guildUpLv(p: PlayerRecord): { ok: boolean; reason?: string; lv?: number; money?: number } {
+  const g = p.guild;
+  if (!g) return { ok: false, reason: 'no-guild' };
+  const maxLv = familyUpMaxLv();
+  if (g.lv >= maxLv) return { ok: false, reason: 'max-lv' };
+  const row = familyUpRows().find((r) => r.lv === g.lv);
+  const cost = row?.cost ?? 0;
+  if (cost <= 0) return { ok: false, reason: 'max-lv' };
+  if (g.money < cost) return { ok: false, reason: 'no-money', lv: g.lv, money: g.money };
+  g.money -= cost;
+  g.lv += 1;
+  addGuildLog(g, 'bangpai_e171', `${g.lv},${cost}`);
+  return { ok: true, lv: g.lv, money: g.money };
 }

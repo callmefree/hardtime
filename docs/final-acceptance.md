@@ -894,6 +894,14 @@
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 186 轮：帮派升级 238 / 符文福利红点 996 / 三人竞技伙伴方案 975 / 副本 NPC 2051·2052（goal_round 50/200）
+
+- 族谱与协议：238 帮派升级（双表都有 req=undefined/resp=IntStrMsg，客户端 GuildUpLvUI / GuildInfoView 的 refreshLv 只认 code=0 且 intValue=1，strValue 是新帮派资金字符串）；996 符文福利红点（HOT-only，req=undefined/resp=IntMsg{it}）；975 三人竞技伙伴技能方案（HOT-only，Int2StrMsg，回调式无 resp）；2051/2052 副本 NPC（HOT-only，2051 IdMsg→IntStrMsg{strValue:npcId,intValue:功能组}，2052 IdMsg 无 resp）。
+- 实现：server/src/guild.ts 新增 FamilyUpLv 配置读取、familyUpMaxLv 与 guildUpLv（按当前档 cost 扣帮派资金、lv+1、写帮派日志，reason=no-guild / max-lv / no-money）；server/src/smshopinfo.ts 新增 fuwenRedPayload（按 FuWenDuihuanData 的 itemType/currPrice 与玩家钱包/背包判断红点）；新增 server/src/fubennpc.ts 的 npcStatusPayload；store.ts 新增 arenaPartnerProgram。index.ts 接 238（成功后推本会在线成员 S2C_238）、996、975、2051、2052 五个 handler；旧表专属号一律 isHot 门控空 ack。
+- 探针：tools/check-r186.mjs unit 16/16；9106 HOT e2e 15/15 ×2；9107 OLD e2e 12/12 ×2；WATCH 含 233/234/237/238/239/975/996/2051/2052，按当前档 cost 动态捐到足量，两个表都能重复跑。日志 error|verify|encode|throw 计数 0。
+- 门禁：COVERAGE c2s=873/1007 gap=134（86.7%）s2c=642/846 gap=204（75.9%）handlers=929 sends=822，BASELINE 抬到 {c2sHandled:873,s2cSent:642}，COVERAGE_GATE_GREEN；check-proto-compat-full → PROTO_COMPAT_FULL_OK blocked_signals=0；默认表 9100 regress 40/0；9100 HOT + 19100 OLD 全量 acceptance 77/77 ACCEPTANCE_ALL_GREEN；真实 fixture 复跑 PASS。
+- 诚实边界：FamilyUpLv 只建模资金与等级，不模拟 magicAttrs 加成 / 成员上限；996 红点按当前钱包和背包估算，不建模每周/终身限购的重置；975 只落伙伴方案序号台账，不改技能快捷栏内容；2051 因 NpcFunData.txt 只有 openName 两列、无法按 npcId 校验功能组，统一返回 intValue=1 且由客户端自行展开 NpcFunParData，2052 只作为 requestBoss 点击的空回执。
+
 ## 第 185 轮：竞技场里程碑 639 / 购买挑战次数 641·971 / 生涯奖励 644（goal_round 49/200）
 
 - 选族理由：第 184 轮后剩余多号 C2S 族几乎全是 HANDOVER §6 阻塞或面板不可达，竞技场奖励族（ArenaRankRewardDlg / ArenaBuyCountDlg / ArenaThisSeverView）面板可达、双表都有 req 类型，且顺带修掉两个真实载荷缺陷。

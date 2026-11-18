@@ -43,7 +43,7 @@ import {
   type CopyViewBody, type CopyViewOpts, type ScenePeer,
 } from './copyscene.ts';
 import { rollDrops } from './drops.ts';
-import { DEMO_APPLY, DONATE_CONTRIB, DONATE_COST, DONATE_CURRENCY, addGuildLog, guildInfoPayload, memberBuilder, newGuild } from './guild.ts';
+import { DEMO_APPLY, DONATE_CONTRIB, DONATE_COST, DONATE_CURRENCY, addGuildLog, guildInfoPayload, guildUpLv, memberBuilder, newGuild } from './guild.ts';
 import { cardsPayload, getCard, lvCostOf } from './cards.ts';
 import { loadFundData } from './fund.ts';
 import { springGifts, passRows } from './springgift.ts';
@@ -176,7 +176,8 @@ import {
 import { dgDomate, dgMaxLv, dgMingWangList, dgState, dgUpgrade } from './dashiguan.ts';
 import { qdClaim, qdInfoPayload } from './qiriqiandao.ts';
 // 第 154 轮：SMshopInfo 商店信息族 228/994/2031 + QDInfo 2131
-import { payload228, payload994, payload2031 } from './smshopinfo.ts';
+import { payload228, payload994, payload2031, fuwenRedPayload } from './smshopinfo.ts';
+import { npcStatusPayload } from './fubennpc.ts';
 // 第 155 轮：职业基金 CareerStation 931/932 + 累充 LeiChong 1091/1092/1093
 import { cfInfoPayload, cfClaim } from './careerfund.ts';
 import { lcInfoPayload, lcClaimDay, lcClaimSum } from './leichong.ts';
@@ -1416,6 +1417,23 @@ const handlers: Record<number, Handler> = {
     }, 0, 0);
     broadcastGuildState(g.id, ctx);
     ctx.log(`GUILD DONATE ${cur} cost=${cost} money=${p.money} gold=${p.gold} guildMoney=${g.money}`);
+  },
+  // 第 186 轮：238（无包体）帮派升级 —— 扣帮派资金（FamilyUpLv.cost）、lv+1，成功后回 IntStrMsg{intValue:1, strValue:新资金}
+  // 并给同帮在线成员各推一帧 238（客户端 GuildInfoView / GuildUpLvUI 的 refreshLv 只认 code=0 且 intValue==1）。
+  238: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p || !p.guild) return ackCode(ctx, 238, -1, uuid);
+    const r = guildUpLv(p);
+    if (!r.ok) {
+      ackCode(ctx, 238, -1, uuid);
+      ctx.log('GUILD 238 up-lv reject reason=' + String(r.reason ?? '') + ' lv=' + String(p.guild.lv) + ' money=' + String(p.guild.money));
+      return;
+    }
+    world.save();
+    const body = { intValue: 1, strValue: String(r.money ?? 0) };
+    ctx.send(238, body, 0, uuid);
+    for (const c of guildPeers(liveCtxs, p.guild.id, [ctx])) c.push(238, body, 0, 0);
+    ctx.log('GUILD 238 up-lv lv=' + String(r.lv) + ' money=' + String(r.money));
   },
   // 258 捐献日志 JuanxianResp{money, count[Int2Msg], list[Int2StrMsg]}
   258: (_d, ctx, uuid) => {
@@ -3978,6 +3996,15 @@ const handlers: Record<number, Handler> = {
     if (!isHot()) return ackCode(ctx, 995, 0, uuid);
     ctx.send(995, nyFuwenPayload(d), 0, uuid);
     ctx.log('NEWYEAR 995 fuwen key=' + String(d?.key ?? '-'));
+  },
+  // 第 186 轮：996（无包体）符文福利红点 -> IntMsg{it:1 有买得起的兑换行 / 0 无}（RedPointManager.deal996 只读 it）
+  996: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 996, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 996, -1, uuid);
+    const body = fuwenRedPayload(p);
+    ctx.send(996, body, 0, uuid);
+    ctx.log('FUWEN 996 red=' + String(body.it));
   },
   // ---- 第 107 轮：回归活动 ReturnActivity / HuiGui 族 1331/1336/1340/1344/1349（只读查询，见 server/src/returnactivity.ts）----
   1331: (_d, ctx, uuid) => ctx.send(1331, hgStatePayload(), 0, uuid),
@@ -9259,6 +9286,32 @@ const handlers: Record<number, Handler> = {
       ackCode(ctx, 971, 0, uuid);
       ctx.log('ARENA 971 buy k=' + String(r.count) + ' cost=' + String(r.cost) + ' canBuy=' + String(r.canBuyCount) + ' left=' + String(r.tiaozhanCount));
     }
+  },
+  // 第 186 轮：975 Int2StrMsg{strValue:伙伴 playerMsg.id, intValue2:方案序号, intValue:0} 三人竞技伙伴技能方案（HOT-only，无 resp）
+  975: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 975, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 975, -1, uuid);
+    const partnerId = String(d?.strValue ?? '');
+    const idx = Number(d?.intValue2 ?? 0) || 0;
+    if (!partnerId) return ackCode(ctx, 975, -1, uuid);
+    p.arenaPartnerProgram = { ...(p.arenaPartnerProgram ?? {}), [partnerId]: idx };
+    world.save();
+    ackCode(ctx, 975, 0, uuid);
+    ctx.log('ARENA 975 program partner=' + partnerId + ' idx=' + String(idx));
+  },
+  // 第 186 轮：2051 IdMsg{str:npcId} -> IntStrMsg{strValue:npcId, intValue:功能组}（HOT-only）
+  2051: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2051, 0, uuid);
+    const body = npcStatusPayload(d?.str);
+    ctx.send(2051, body, 0, uuid);
+    ctx.log('FUBENNPC 2051 ' + body.strValue + ' status=' + String(body.intValue));
+  },
+  // 第 186 轮：2052 IdMsg{str:npcId} 「requestBoss」，无 resp（客户端点完直接关闭面板）
+  2052: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2052, 0, uuid);
+    ackCode(ctx, 2052, 0, uuid);
+    ctx.log('FUBENNPC 2052 requestBoss ' + String(d?.str ?? ''));
   },
   // C2S_1 LoginAuthReq -> S2C_1 LoginAuthRes {openTime, serverTime, players[]}
   1: (d, ctx, uuid) => {

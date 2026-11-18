@@ -128,6 +128,8 @@ export interface PlayerRecord {
   shenqiCore?: Record<string, number>;
   shenqiTalent?: Record<string, number>;
   shenqiPifu?: Record<string, string>;
+  /** 第 186 轮：三人竞技伙伴技能方案选择（C2S_975，partnerId -> 方案序号） */
+  arenaPartnerProgram?: Record<string, number>;
   /** 第 183 轮：器灵穿戴槽（slot -> core uuid），不移动背包道具。 */
   shenqiCoreEquip?: Record<string, string>;
   /** 第 183 轮：器灵锁定（uuid -> 0/1）。 */

@@ -6,6 +6,7 @@
 // 三处客户端都对 limitlist 直接 .filter/.sort/.setData，protobufjs defaults:false 下
 // 空 repeated = undefined 会 TypeError，因此 limitlist 恒 >=1 行。
 import { readFileSync } from 'node:fs';
+import type { PlayerRecord } from './store.ts';
 
 const SEP = String.fromCharCode(96);
 const NL = String.fromCharCode(10);
@@ -93,4 +94,20 @@ export function payload2031(now = Date.now()) {
   const t = table('DiJingShopData');
   const list = dijingRows().map((r) => scRow(at(t, r, 'shopId'), intOf(at(t, r, 'itemCount'), 1), intOf(at(t, r, 'maxBuyCount'), 1)));
   return shopInfo(list, now);
+}
+
+/** 第 186 轮：C2S_996（无包体）-> IntMsg{it} 符文福利红点（1 = 兑换表里有买得起的行）。 */
+export function fuwenRedPayload(p: PlayerRecord) {
+  const t = table('FuWenDuihuanData');
+  const have = (tempId: string): number => {
+    const n = Number(tempId);
+    if (Number.isFinite(n) && n >= 10000) return n === 10002 ? (p?.money ?? 0) : n === 10004 ? (p?.gold ?? 0) : 0;
+    return (p?.items ?? []).filter((i) => i.tempId === tempId).reduce((s, i) => s + (i.count ?? 0), 0);
+  };
+  const ok = fuwenRows().some((r) => {
+    const price = intOf(at(t, r, 'currPrice'), 0);
+    if (price <= 0) return true;
+    return have(at(t, r, 'itemType')) >= price;
+  });
+  return { it: ok ? 1 : 0 };
 }
