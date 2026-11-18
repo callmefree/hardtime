@@ -276,14 +276,17 @@ ck('1915 驻战 code=0', Number((await waitAck(A, 1915))?.code ?? -1) === 0);
 A.clear();
 const atkTeam = [{ intValue: 0, strValue: p1.id }, { intValue: 0, strValue: mateIds[0] ?? '' }, { intValue: 0, strValue: mateIds[1] ?? '' }];
 await A.send(1907, { teamInfo: atkTeam, id: '', type: 1, yingDiId: '' });
-const rk = last(A, 1907)?.d ?? {};
-ck('1907 code=0', Number(last(A, 1907)?.code ?? -1) === 0);
+// 全量 acceptance 里机器繁忙时 1907 的回包会晚于 send 的 300ms 固定等待（实测假红），改有界轮询
+const rkF = await waitAck(A, 1907, 3000);
+const rk = rkF?.d ?? {};
+ck('1907 code=0', Number(rkF?.code ?? -1) === 0);
 ck('1907 回 logId 非空', String(rk.logId ?? '').length > 0);
 ck('1907 myRank = 1（赢）', Number(rk.myRank ?? 0) === 1);
 ck('1907 myScore 是战力（>0）', Number(rk.myScore ?? 0) > 0);
 ck('1907 crossArenaRankPlayer 非空', (rk.crossArenaRankPlayer ?? []).length >= 1);
 ck('1907 排名项 serverId = s1', (rk.crossArenaRankPlayer ?? []).every((x) => String(x.serverId ?? '') === 's1'));
-const fight0 = last(A, 1906);
+let fight0 = last(A, 1906);
+for (let i = 0; i < 75 && String(fight0?.d?.id ?? '') !== String(rk.logId ?? 'x'); i++) { await sleep(40); fight0 = last(A, 1906); }
 ck('1907 会推 S2C_1906 战报', !!fight0 && String(fight0.d?.id ?? '') === String(rk.logId ?? 'x'));
 ck('S2C_1906 res = 1（赢）', Number(fight0?.d?.res ?? -1) === 1);
 ck('S2C_1906 playerInfo/playerInfotarget 是数组', Array.isArray(fight0?.d?.playerInfo ?? []) && Array.isArray(fight0?.d?.playerInfotarget ?? []));
