@@ -1,4 +1,5 @@
 // tools/check-hjzc.mjs - 第 104 轮：幻境战场 HJZC（2091/2094/2096/2098/2099/2100/2101/2102/2104）
+// 第 174 轮补：2093 任务领奖、2105 选服列表、2102 的 it3 改为「关闭标记」语义
 //   node tools/check-hjzc.mjs --unit      纯逻辑单测 server/src/hjzc.ts（不起服务）
 //   PORT=9100 WORLD_FILE=... node tools/check-hjzc.mjs
 // 断言依据（client-hot 抠出来的消费者）：
@@ -97,7 +98,7 @@ if (UNIT) {
   const pw = M.hjPowerPayload(p, t0);
   ck('2102 it1 = min(100, 总数*10)', pw.it1 === Math.min(100, 3 * 10));
   ck('2102 it2 初始 0', pw.it2 === 0);
-  ck('2102 it3 = playerMaxNum', pw.it3 === 20);
+  ck('2102 it3 = 关闭标记（0 开放 / 1 已结束）', pw.it3 === 0 || pw.it3 === 1);
   const e1 = M.hjEnter(p, t0);
   ck('首次进场 ok', e1.ok === true && e1.used === 1);
   for (let i = 0; i < 4; i++) M.hjEnter(p, t0);
@@ -108,6 +109,40 @@ if (UNIT) {
   const st2 = M.hjStateOf(p, nextDay);
   ck('跨日 enter 归零', Number(st2.enter ?? -1) === 0);
   ck('跨日任务进度归零', M.hjCountOf(p, 'box', nextDay) === 0);
+
+  // 4b) 2093 任务领奖状态机 + 2105 选服载荷（第 174 轮）
+  const pz = mk('pf', 'fhjzc10001', nodeX(0), nodeY(0));
+  ck('2093 未达标回 code=-2', M.hjTaskClaim(pz, 'HJ0003', t0).ok === false && M.hjTaskClaim(pz, 'HJ0003', t0).code === -2);
+  ck('2093 未知任务回 code=-1', M.hjTaskClaim(pz, 'HJ9999', t0).code === -1);
+  ck('未达标 status=0', M.hjTaskStatusOf(pz, M.hjTasks()[2], t0) === 0);
+  // 场景节点冷却是对节点（不是对玩家）的，前面 pa 在 t0 之后采过 node0，
+  // 所以这里从一个更晚的基准时间开始，避开残留冷却（否则第 1 次必失败）。
+  const tz = t0 + 30 * 60 * 1000;
+  const pwz = mk('pg', 'fhjzc10001', nodeX(0), nodeY(0));
+  let harvestOk = 0;
+  for (let round = 0; round < 3; round++) {
+    for (let i = 0; i < 4; i++) {
+      const tt = tz + (round * 4 + i) * (M.HJ_NODE_COOLDOWN_MS + 1);
+      pwz.mapX = nodeX(i); pwz.mapY = nodeY(i);
+      if (M.hjHarvest(pwz, tt).ok) harvestOk++;
+    }
+  }
+  ck('轮采 12 次全成功', harvestOk === 12);
+  const boxTask = M.hjTasks()[2];
+  ck('箱子计数达到 10', M.hjCountOf(pwz, 'box', tz + 200000) >= 10);
+  ck('达标 status=2', M.hjTaskStatusOf(pwz, boxTask, tz + 200000) === 2);
+  const cl = M.hjTaskClaim(pwz, 'HJ0003', tz + 200000);
+  ck('2093 领奖成功 code=0', cl.ok === true && cl.code === 0);
+  ck('2093 awards 与配置一致', cl.awards.length === boxTask.awards.length && cl.awards[0][0] === boxTask.awards[0][0]);
+  ck('领奖后 status=3', M.hjTaskStatusOf(pwz, boxTask, tz + 200000) === 3);
+  ck('重复领奖 code=-3', M.hjTaskClaim(pwz, 'HJ0003', tz + 200000).code === -3);
+  ck('跨日 claimed 与进度一起清空', M.hjTaskStatusOf(pwz, boxTask, tz + 200000 + 24 * 3600 * 1000) === 0);
+  const xp = M.hjXianPayload('fhjzc10001', 3);
+  ck('2105 list 恰 1 行', Array.isArray(xp.list) && xp.list.length === 1);
+  ck('2105 intValue = 在线人数', xp.list[0].intValue === 3 && xp.list[0].strValue === '1');
+  ck('2105 str = mapId', xp.str === 'fhjzc10001');
+  ck('2105 负数人数夹到 0', M.hjXianPayload('m1001', -5).list[0].intValue === 0);
+  ck('hjOpenNow 回布尔', typeof M.hjOpenNow() === 'boolean');
 
   // 5) 2101 / 2100
   M.hjResetScenes();
@@ -229,7 +264,7 @@ await A.send(2098, { intValue: 0, strValue: MAP });
 ck('2098 A code=0', A.lastF(2098)?.code === 0);
 const pwJ = A.pushD(2102);
 ck('2098 后补推 2102', !!pwJ);
-ck('2102 it3 = 单场人数上限 20', pwJ?.it3 === 20);
+ck('2102 it3 = 关闭标记（0/1）', pwJ?.it3 === 0 || pwJ?.it3 === 1);
 B.clear();
 await B.send(2098, { intValue: 0, strValue: MAP });
 ck('2098 B code=0', B.lastF(2098)?.code === 0);
@@ -300,8 +335,12 @@ await A.send(2091, null);
 const tasksA = A.last(2091)?.robotTask ?? [];
 ck('2091 五条任务', tasksA.length === 5);
 ck('2091 箱子进度已同步（基线 + 3）', Number(tasksA.find((r) => r.id === 'HJ0003')?.list?.[0]?.it2 ?? -1) === boxBase + 3);
-ck('2091 status 只 0/2', tasksA.every((r) => r.status === 0 || r.status === 2));
-ck('2091 status 与进度一致', tasksA.every((r) => (Number(r.list?.[0]?.it2 ?? 0) >= TARGET[r.id] ? r.status === 2 : r.status === 0)));
+ck('2091 status ∈ 0/2/3（3 = 今日已领）', tasksA.every((r) => r.status === 0 || r.status === 2 || r.status === 3));
+ck('2091 status 与进度一致', tasksA.every((r) => {
+  const c = Number(r.list?.[0]?.it2 ?? 0);
+  if (r.status === 3) return c >= TARGET[r.id];
+  return c >= TARGET[r.id] ? r.status === 2 : r.status === 0;
+}));
 // 隔离服的 HJ_NODE_CD_MS=2000：先就近再踩一个箱子 + 一个矿石，随后立刻查 2101，
 // 否则 2 秒冷却会在断言前过期，boxRefTime/oreRefTime 退化成 0（不是服务端缺陷）。
 A.clear();
@@ -348,6 +387,48 @@ A.clear();
 await A.send(2104, { it: 1 });
 ck('2104 再切换 code=0', A.lastF(2104)?.code === 0);
 
+// 6b) 2105 选服列表（第 174 轮）：list 必须恒 >=1 行，否则客户端 getXianData 直接崩
+A.clear();
+await A.send(2105, { str: MAP });
+const xA = A.last(2105);
+ck('2105 有回包', !!xA);
+ck('2105 list >= 1 行', (xA?.list ?? []).length >= 1);
+ck('2105 str = mapId', xA?.str === MAP);
+ck('2105 intValue = 该场在线人数 >= 1', Number(xA?.list?.[0]?.intValue ?? 0) >= 1);
+ck('2105 strValue 是分线号 1', String(xA?.list?.[0]?.strValue ?? '') === '1');
+A.clear();
+await A.send(2105, { str: 'm1001' });
+const xB = A.last(2105);
+ck('2105 非战场图仍回 1 行 0 人', (xB?.list ?? []).length === 1 && Number(xB?.list?.[0]?.intValue ?? -1) === 0);
+
+// 6c) 2093 任务领奖：pk 任务没人打，稳定走「未达标」；未知任务走 -1
+A.clear();
+await A.send(2093, { str: 'HJ0004' });
+ck('2093 未达标 code=-2', A.lastF(2093)?.code === -2);
+ck('2093 失败也回带 taskId 的 IdMsg', A.last(2093)?.str === 'HJ0004');
+A.clear();
+await A.send(2093, { str: 'HJ9999' });
+ck('2093 未知任务 code=-1', A.lastF(2093)?.code === -1);
+
+// 6d) 隔离服 2 秒冷却时才跑「踩满 → 领奖成功」分支（acceptance 的 9100 是 60 秒冷却，不适合刷 10 次）
+if (FAST) {
+  for (let i = 0; i < 12; i++) {
+    await moveTo(A, p1.id, nodeX(i % 4), nodeY(i % 4));
+    await sleep(2200);
+  }
+  A.clear();
+  await A.send(2091, null);
+  const tFast = (A.last(2091)?.robotTask ?? []).find((r) => r.id === 'HJ0003');
+  const stFast = Number(tFast?.status ?? 0);
+  ck('FAST 箱子任务已达标或已领', stFast === 2 || stFast === 3);
+  A.clear();
+  await A.send(2093, { str: 'HJ0003' });
+  ck('FAST 2093 领奖（新领 0 / 已领 -3）', stFast === 3 ? A.lastF(2093)?.code === -3 : A.lastF(2093)?.code === 0);
+  A.clear();
+  await A.send(2093, { str: 'HJ0003' });
+  ck('FAST 2093 重复领奖 code=-3', A.lastF(2093)?.code === -3);
+}
+
 // 7) 未登录连接的兜底
 C.clear();
 await C.send(2091, null);
@@ -359,7 +440,7 @@ ck('C 未登录 2101 leftime=0', C.last(2101)?.leftime === 0);
 ck('C 未登录 2101 空 targetData', (C.last(2101)?.targetData ?? []).length === 0);
 C.clear();
 await C.send(2102, null);
-ck('C 未登录 2102 it3=20', C.last(2102)?.it3 === 20);
+ck('C 未登录 2102 it3 是关闭标记', C.last(2102)?.it3 === 0 || C.last(2102)?.it3 === 1);
 C.clear();
 await C.send(2098, { intValue: 0, strValue: 'm1001' });
 ck('C 未登录 2098 code=-1', C.lastF(2098)?.code === -1);

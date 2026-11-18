@@ -74,6 +74,18 @@ for (const needle of ['ctx.send(', 'sendAs(', 'ctx.push(']) {
     if (!sent.has(id)) sent.set(id, src.slice(0, m.index).split(NL).length);
   }
 }
+// 第 174 轮：<x>.push(<字面量 id>) 同样是真实 S2C 下发口。708/1150/1157/1160/1162/2092 六条
+// 只以 c.push(...) 形式发出（广播扇出），此前全被算成 S2C 缺口。只认热更表里存在的协议号，
+// 避免把数组 push(数字) 误判成下发。
+{
+  const re = /\b([A-Za-z_$][\w$]*)\s*\.\s*push\s*\(\s*(\d+)/g;
+  let m;
+  while ((m = re.exec(src)) !== null) {
+    const id = Number(m[2]);
+    if (m[1] === 'ws' || !allIds.has(id)) continue;
+    if (!sent.has(id)) sent.set(id, src.slice(0, m.index).split(NL).length);
+  }
+}
 
 // ---- 客户端源码引用 ----
 function scanRefs(prefix) {

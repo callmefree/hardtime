@@ -976,7 +976,28 @@ S2C 未下发（198 / 303）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
-## 第 173 轮：春节伤害榜 749 + 巅峰榜礼包态 2046（goal_round 42/200）
+## 第 174 轮：幻境战场 HJZC 收口 2093 / 2105 + 2102 it3 语义修正 + 覆盖率 push 口径修正（goal_round 43/200）
+
+### 1. 落地内容
+- 新增 `server/src/hjzc.ts` 导出：`hjTaskStatusOf`（claimed 命中当天→3、达标→2、否则 0）、`hjTaskClaim`（-1 任务不存在 / -2 未达标 / -3 今日已领，成功写 `claimed[taskId]=hjDayKey(now)` 并回 `awards`）、`hjXianPayload(mapId, online)`（`list[0]={intValue,strValue:'1'}` 恒 1 行）、`hjOpenNow(now)`（解析 HJZCConstData.openTime=9:00~23:00）。`HjPlayerState` 增 `claimed`，`hjStateOf` 跨日清空。
+- `server/src/index.ts` 新增 C2S_2093（任务领奖，成功按 HJZCTaskData.awards 逐条 `isVirtualItem → pushBag0 / addItemToBag`、`world.save()`，回 `S2C_2093` 后再推 `S2C_2091`）与 C2S_2105（选服列表，按 `[...liveCtxs]` 内同图连接数报人数）。两号在旧表 `proto/msgmap.json` 里 req/resp 都没有类型，handler 一律 `if (!isHot()) return ackCode(...)` 空 ack。
+- 修正 2102 的 `it3` 语义：原实现回 `playerMaxNum=20`，但客户端 `HuiJinZhanChangDlg` 判的是 `isOpen = (0 == e.it3)`，20 会被当成「已关闭」。改为 `hjOpenNow(now) ? 0 : 1`（开放时段 0、结束后 1），人数上限由客户端自己读 `HJZCConstData.playerMaxNum`。
+- 覆盖率统计口径修正：`tools/coverage-hot.mjs` 与 `/workspace/.tmp/r153-research/regen-gaps.mjs` 原来只认 `<x>.send(<id>)`，把 `c.push(<字面量协议号>)` 的广播扇出（708/1150/1157/1160/1162/2092 六条）误算成 S2C 缺口。现在 `<x>.push(<热更表存在的协议号>)` 同样计入，避免继续对着「假缺口」写代码。
+
+### 2. 门禁
+- 语法：`node --check tools/check-hjzc.mjs`、`node --experimental-strip-types --check server/src/hjzc.ts server/src/index.ts` 全绿。
+- 单测：`node tools/check-hjzc.mjs --unit` → 88/88 PASS（新增 2093 四分支、2105 不变量、hjOpenNow 类型；坑：场景节点冷却是**对节点**的，前面用例采过 node0，新用例必须从一个更晚的基准时间起采，否则首次必失败）。
+- 隔离服：9106（`HJ_NODE_CD_MS=2000`）HOT e2e 67/67 连跑三次（含 2 秒冷却下踩满 10 次箱子 → 2093 领奖成功 → 重复领奖 -3 的 FAST 分支）；9107 OLD 冒烟 3/3（2093/2105 只回空 ack、无 S2C_20、无 `encode S2C_2093/2105 failed`）。两侧日志 error/verify/encode 计数 0。
+- 覆盖度：BASELINE `{c2sHandled:840,s2cSent:581}` → `{842,591}` → `COVERAGE c2s=842/1007 gap=165（83.6%） s2c=591/846 gap=255（69.9%） handlers=897 sends=764`，DEAD_SENDS 0，VERDICT=COVERAGE_GATE_GREEN；`node tools/check-proto-compat-full.mjs` → VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0。
+- 回归：默认表 9100（无 PROTO_DIR）`bash tools/regress.sh` → 40/0。
+- 验收：9100 HOT + 19100 OLD 全量 `tools/acceptance.sh` → OK=77 / FAIL=0，SUMMARY pass=77 fail=0，ACCEPTANCE_ALL_GREEN。
+- 真实 fixture 复跑：`TABLE=hot PORT=9100 WORLD_FILE=server/data/world.json node tools/check-hjzc.mjs` → e2e 64/64 PASS（9100 是 60 秒冷却，自动走「换节点继续累加」分支；9100-hot.log 的 encode/verify 计数 0）。
+
+### 3. 诚实边界
+- 2105 的人数只是**进程内连接数**，分线恒 1 条，没有真正的分线/排队模型。
+- 2093 只建模「当天可领一次」，不发跨天补偿；奖励入包沿用通用 `addItemToBag/pushBag0`，不校验背包上限。
+- 2103（HJZCBossYLDlg 的 boss 列表）仍未实现，且它不在协议缺口里（只被 MessageProto 引用、无 netFun 消费者）；选完服进 BossYL 面板仍为空，不能声称战场全通。
+- 2095 / 2097 两表都没有类型，也不在缺口内，未实现。## 第 173 轮：春节伤害榜 749 + 巅峰榜礼包态 2046（goal_round 42/200）
 
 - 族谱：春节活动伤害榜 / 年兽面板（client-hot/SpringHarmDlg.ts + SpringNianShouDlg.ts）与巅峰榜礼包态（client-hot/SpringManager.ts）。749 在 HOT 与 OLD 双表都有 resp=ArenaRankInfo（HOT 多 maxRank=4）；2046 只有 HOT 有 resp=IntStrList，OLD 的 req/resp 全缺且旧客户端无监听。
 - 新增 server/src/springharm.ts：springHarmRows 聚合在线真人（按 player.id 去重）+ 机器人陪跑，恒 >=3 行，按 score 降序后 rank 夹紧 1..100；每行 hurtString 为数字串、serverId 为 sN 形、外观三字段为字符串；真人行 playerInfo 走完整 viewPlayerOf，机器人行整字段省略（发 {} 会让 UserModelComp.showPlayer 解 playerMsg.race 崩溃）。springHarmBody 计算 myRank/myScore，HOT 追加 maxRank。

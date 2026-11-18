@@ -399,7 +399,8 @@ import {
 } from './bfscene.ts';
 import {
   hjEnter, hjHarvest, hjInfoPayload, hjIsSceneMap, hjPlayerMap, hjPosPayload, hjPowerPayload,
-  hjSceneLeft, hjSetScene, hjTaskOnePayload, hjTaskPayload, hjTasks, hjTeamDrop, hjTeamJoin, hjTeamOf,
+  hjOpenNow, hjSceneLeft, hjSetScene, hjTaskClaim, hjTaskOnePayload, hjTaskPayload, hjTasks, hjTeamDrop,
+  hjTeamJoin, hjTeamOf, hjXianPayload,
   hjToggleGuildAtt,
 } from './hjzc.ts';
 import {
@@ -7260,10 +7261,11 @@ const handlers: Record<number, Handler> = {
     ctx.send(2101, hjInfoPayload(p, Date.now(), hjPlayerMap(p)), 0, uuid);
     ctx.log('HJZC 2101 ' + p.name + ' map=' + p.mapId);
   },
-  // 2102 战场能量（无 req → Int3Msg{it1:能量,it2:今日进场次数,it3:单场人数上限}）
+  // 2102 战场能量（无 req → Int3Msg{it1:能量,it2:今日进场次数,it3:关闭标记 0 开放 / 1 已结束}）
+  // 客户端 HuiJinZhanChangDlg 用 isOpen = (0 == e.it3) 决定开始按钮，所以这里不是人数上限。
   2102: (_d, ctx, uuid) => {
     const p = ctx.player;
-    if (!p) { ctx.send(2102, { it1: 0, it2: 0, it3: 20 }, 0, uuid); return; }
+    if (!p) { ctx.send(2102, { it1: 0, it2: 0, it3: hjOpenNow() ? 0 : 1 }, 0, uuid); return; }
     ctx.send(2102, hjPowerPayload(p), 0, uuid);
   },
   // 2104 公会属性开关（IntMsg{it}，无 resp → 只回 code；it 是「取反指令」）
@@ -7274,6 +7276,42 @@ const handlers: Record<number, Handler> = {
     const next = hjToggleGuildAtt(p);
     ackCode(ctx, 2104, 0, uuid);
     ctx.log('HJZC 2104 ' + p.name + ' guildAtt=' + next);
+  },
+  // 2093 任务领奖（IdMsg{str:taskId} → IdMsg{str:taskId}）。客户端 HJZCMuBiaoDlg 收到 S2C_2093
+  // 只做一次「重新拉 2091」，所以必须用 ctx.send 发（ackCode 既不计数也不会触发刷新）；
+  // 奖励按 HJZCTaskData.awards 真实入包（数字 id 走 pushBag0，I 前缀走 addItemToBag）。
+  2093: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2093, 0, uuid);
+    const p = ctx.player;
+    const taskId = String(d?.str ?? '');
+    if (!p) { ctx.send(2093, { str: taskId }, -1, uuid); return; }
+    const r = hjTaskClaim(p, taskId);
+    if (!r.ok) {
+      ctx.send(2093, { str: taskId }, r.code, uuid);
+      ctx.log('HJZC 2093 reject ' + p.name + ' ' + taskId + ' code=' + r.code);
+      return;
+    }
+    for (const [tempId, count] of r.awards) {
+      if (isVirtualItem(tempId)) pushBag0(ctx, tempId, count);
+      else addItemToBag(ctx, tempId, count);
+    }
+    world.save();
+    ctx.send(2093, { str: taskId }, 0, uuid);
+    // 客户端会自己再拉一次 2091，这里顺手推一份，让「已领」状态立刻可见（多一帧无害）
+    ctx.send(2091, hjTaskPayload(p), 0, uuid);
+    ctx.log('HJZC 2093 claim ' + p.name + ' ' + taskId + ' awards=' + r.awards.map((a) => a[0] + 'x' + a[1]).join(','));
+  },
+  // 2105 选服列表（IdMsg{str:mapId} → IntStrList{list:[{intValue:该场在线人数,strValue:分线号}], str:mapId}）。
+  // 客户端 getXianData 直接对 t.list 做 unshift，空 repeated 在 defaults:false 下会被省略成 undefined
+  // → TypeError，所以这里恒给 1 行（未知图给 intValue 0，面板显示 0 人在线而不是崩）。
+  2105: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2105, 0, uuid);
+    const p = ctx.player;
+    const mapId = String(d?.str ?? (p ? hjPlayerMap(p) : ''));
+    if (!hjIsSceneMap(mapId)) { ctx.send(2105, hjXianPayload(mapId, 0), 0, uuid); ctx.log('HJZC 2105 unknown map=' + mapId); return; }
+    const online = [...liveCtxs].filter((c) => c.player && hjPlayerMap(c.player) === mapId).length;
+    ctx.send(2105, hjXianPayload(mapId, online), 0, uuid);
+    ctx.log('HJZC 2105 ' + (p ? p.name : '-') + ' map=' + mapId + ' online=' + online);
   },
   // ==== 第 105 轮：伙伴（助战）名单 —— 幻境 944/945/946/947/948 + 世界 Boss 战灵 1839/1840/1841 ====
   // 三条不变量见 server/src/partner.ts 顶部：skillPrograms 与 players 同长同序、伙伴 id 必须在

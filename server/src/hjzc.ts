@@ -163,7 +163,7 @@ export function hjResetScenes(): void {
   scenes.clear();
 }
 
-export interface HjPlayerState { day?: string; enter?: number; counts?: Record<string, number>; guildAtt?: number; map?: string }
+export interface HjPlayerState { day?: string; enter?: number; counts?: Record<string, number>; guildAtt?: number; map?: string; claimed?: Record<string, number> }
 
 /** 自然日键（本地时区 YYYY-MM-DD）；跨日时把当日进度清空 */
 export function hjDayKey(now = Date.now()): string {
@@ -181,6 +181,7 @@ export function hjStateOf(p: PlayerRecord, now = Date.now()): HjPlayerState {
     st.day = day;
     st.enter = 0;
     st.counts = {};
+    st.claimed = {};
   }
   if (!st.counts) st.counts = {};
   return st;
@@ -260,12 +261,20 @@ export function hjHarvest(
   };
 }
 
-/** 2091：RobotAccepttask（list[0].it2 = 当前进度；status 2 = 已达标，客户端据此点红点） */
+/** 任务面板状态：3 = 今天已领（HJZCMuBiaoDlg 隐藏领奖按钮）、2 = 已达标可领、
+ * 0 = 未达标。第 174 轮起领奖走 2093，所以状态必须能表达「已领」。 */
+export function hjTaskStatusOf(p: PlayerRecord, task: HjTask, now = Date.now()): number {
+  const st = hjStateOf(p, now);
+  if (st.claimed?.[task.id] === hjDayKey(now)) return 3;
+  return hjCountOf(p, task.cond, now) >= task.target ? 2 : 0;
+}
+
+/** 2091：RobotAccepttask（list[0].it2 = 当前进度；status 2 = 已达标、3 = 已领，客户端据此点红点） */
 export function hjTaskPayload(p: PlayerRecord, now = Date.now()) {
   return {
     robotTask: hjTasks().map((t) => {
       const c = hjCountOf(p, t.cond, now);
-      return { id: t.id, status: c >= t.target ? 2 : 0, list: [{ it1: 0, it2: c }] };
+      return { id: t.id, status: hjTaskStatusOf(p, t, now), list: [{ it1: 0, it2: c }] };
     }),
   };
 }
@@ -275,7 +284,33 @@ export function hjTaskOnePayload(p: PlayerRecord, taskId: string, now = Date.now
   const t = hjTasks().find((x) => x.id === taskId);
   if (!t) return null;
   const c = hjCountOf(p, t.cond, now);
-  return { id: t.id, status: c >= t.target ? 2 : 0, list: [{ it1: 0, it2: c }] };
+  return { id: t.id, status: hjTaskStatusOf(p, t, now), list: [{ it1: 0, it2: c }] };
+}
+
+/** 2093 任务领奖（IdMsg{str:taskId} → IdMsg{str:taskId}）。
+ * code：-1 任务不存在、-2 未达标、-3 今日已领；成功后把当天领奖记录写进 claimed（跨日自动清空）。
+ * 注意：客户端收到 S2C_2093 只做「重新拉 2091」，所以正文不承载奖励，奖励由调用方按 awards 发货。 */
+export function hjTaskClaim(
+  p: PlayerRecord,
+  taskId: string,
+  now = Date.now(),
+): { ok: boolean; code: number; awards: [string, number][] } {
+  const t = hjTasks().find((x) => x.id === taskId);
+  if (!t) return { ok: false, code: -1, awards: [] };
+  const st = hjStateOf(p, now);
+  const day = hjDayKey(now);
+  if (st.claimed?.[taskId] === day) return { ok: false, code: -3, awards: [] };
+  const c = hjCountOf(p, t.cond, now);
+  if (c < t.target) return { ok: false, code: -2, awards: [] };
+  if (!st.claimed) st.claimed = {};
+  st.claimed[taskId] = day;
+  return { ok: true, code: 0, awards: t.awards };
+}
+
+/** 2105 选服列表（IntStrList{list, str}）。intValue = 该场在线人数，strValue = 分线号。
+ * 客户端 getXianData 直接对 t.list 做 unshift，所以必须恒给 >=1 行（人数 0 也要给行）。 */
+export function hjXianPayload(mapId: string, online: number) {
+  return { list: [{ intValue: Math.max(0, Math.floor(online)), strValue: '1' }], str: mapId };
 }
 
 /** 2101：HuiJinInfo（leftime / boxRefTime / jyRefTime / oreRefTime 都是剩余秒数） */
@@ -317,13 +352,27 @@ export function hjPosPayload(mapId: string) {
   };
 }
 
-/** 2102：Int3Msg（it1 = 能量、it2 = 今日已进场次数、it3 = 单场人数上限） */
+/** 战场是否在开放时段（HJZCConstData.openTime = 9:00~23:00）。
+ * 客户端 HuiJinZhanChangDlg 判的是 isOpen = (0 == e.it3)，所以 it3 是「关闭标记」，
+ * 不是人数上限（人数上限客户端自己从 HJZCConstData.playerMaxNum 读，见 renderFuItem）。 */
+export function hjOpenNow(now = Date.now()): boolean {
+  const raw = hjzcConst('openTime', '');
+  const m = /^(\d{1,2}):(\d{2})\s*~\s*(\d{1,2}):(\d{2})$/.exec(raw.trim());
+  if (!m) return true;
+  const d = new Date(now);
+  const mins = d.getHours() * 60 + d.getMinutes();
+  const from = Number(m[1]) * 60 + Number(m[2]);
+  const to = Number(m[3]) * 60 + Number(m[4]);
+  return from <= to ? mins >= from && mins < to : mins >= from || mins < to;
+}
+
+/** 2102：Int3Msg（it1 = 能量、it2 = 今日已进场次数、it3 = 关闭标记：0 开放 / 1 已结束） */
 export function hjPowerPayload(p: PlayerRecord, now = Date.now()) {
   const st = hjStateOf(p, now);
   return {
     it1: hjPowerOf(p, now),
     it2: Number(st.enter ?? 0),
-    it3: hjzcConstInt('playerMaxNum', 20),
+    it3: hjOpenNow(now) ? 0 : 1,
   };
 }
 

@@ -1,7 +1,8 @@
-# 幻境战场（HJZC）——HOT 表 2091 / 2094 / 2096 / 2098 / 2099 / 2100 / 2101 / 2102 / 2104
+# 幻境战场（HJZC）——HOT 表 2091 / 2093 / 2094 / 2096 / 2098 / 2099 / 2100 / 2101 / 2102 / 2104 / 2105
 
-> 第 104 轮落地。服务端实现见 `server/src/hjzc.ts`，接入点见 `server/src/index.ts` 的「幻境战场」段；
-> 探针 `tools/check-hjzc.mjs`（`--unit` 72 断言 + e2e 55 断言）。
+> 第 104 轮落地，第 174 轮补 2093 任务领奖与 2105 选服列表（并把 2102 的 it3 改成「关闭标记」语义）。
+> 服务端实现见 `server/src/hjzc.ts`，接入点见 `server/src/index.ts` 的「幻境战场」段；
+> 探针 `tools/check-hjzc.mjs`（`--unit` 88 断言 + e2e 67 断言，隔离服 2 秒冷却时另跑领奖成功分支）。
 
 ## 1. 消息一览
 
@@ -14,7 +15,9 @@
 | 2099 | IdMsg{str=mapId} | MzTeam | 场景队伍（playerInfo / leaderId / time / mzId） | HJZCRoomDlg.refresh |
 | 2100 | 无 req | MapObjPositionInfo | 12 个 Cj* 节点：4 宝箱 + 3 矿石 + 5 据点 | HJZCView.refresh / HuiJinBattleManager.initData |
 | 2101 | 无 req | HuiJinInfo | 五个任务计数 + 场景剩余秒 + 三类节点下次刷新秒 | HJZCView.refresh |
-| 2102 | 无 req | Int3Msg | it1=能量（10×已完成采集数，上限 100）、it2=今日进场次数、it3=单场上限 20 | HJZCView.refresh / 2098 补推 / 采集补推 |
+| 2102 | 无 req | Int3Msg | it1=能量（10×已完成采集数，上限 100）、it2=今日进场次数、it3=**关闭标记**（0 开放 / 1 已结束，按 HJZCConstData.openTime 判定；人数上限由客户端自己读 playerMaxNum） | HJZCView.refresh / 2098 补推 / 采集补推 |
+| 2093 | IdMsg{str=taskId} | IdMsg{str=taskId} | 任务领奖：-1 任务不存在 / -2 未达标 / -3 今日已领；成功按 HJZCTaskData.awards 真实入包并回推 2091 | HJZCMuBiaoDlg 领奖按钮（收到 S2C_2093 只重拉 2091） |
+| 2105 | IdMsg{str=mapId} | IntStrList{list,str} | 选服列表：`list[0]={intValue:该场在线人数,strValue:分线号 1}`，恒给 1 行（空 repeated 在 defaults:false 下会被省略成 undefined 让客户端 unshift 崩） | HuiJinZhanChangDlg.getXianData |
 | 2104 | IntMsg{it} | 无 resp | 公会属性开关（it 是取反指令，服务端 toggle 并存 guildAtt） | HJZCRoomDlg.refresh |
 
 ## 2. 三条载荷不变量
@@ -57,7 +60,10 @@
 - 节点只覆盖 12 个固定位置，没有走位/仇恨/伤害计算；Boss 战（2103/2105 相关）未实现。
 - `2092` 只在本连接采集成功时推送，没有跨连接任务广播（他人采集不会推进你的任务）。
 - `2096` 踢人只从场景队伍里移除，不影响地图位置；`2099` 的 `time` 是本场**剩余**秒数（`hjSceneLeft`）。
-- 2093（任务领奖）/ 2095 / 2097 / 2103 / 2105 仍未实现，客户端点领奖会走通用兜底。
+- 2095 / 2097 / 2103 仍未实现（2095/2097 在两表都没有类型、也不在协议缺口里；2103 是 HJZCBossYLDlg 的 boss 列表，
+  目前只被 MessageProto 引用、无 netFun 消费者，所以不在覆盖率缺口里）。
+- 2105 只按**进程内连接数**报人数、分线恒 1 条；2093 领奖后不做跨天补偿（跨日 claimed 与进度一起清空）。
+- 选完服进 BossYL 面板仍为空（2103 未实现），不能声称「战场全通」。
 - `fhjzc*` 不在 `MapConfig.txt`，服务端**不做真实换图**：进战场靠 2098 登记场景标记，因此没有
   地图资源、没有出生点、也没有副本进出流程；`C2S_214` 对未知 `returnMapId` 回主城 `m1001` 兜底。
 

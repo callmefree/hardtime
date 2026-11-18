@@ -315,7 +315,14 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 每行 playerInfo 必须完整 viewPlayerOf 或省略（发 {} 会让 UserModelComp.showPlayer 解 playerMsg.race 崩），
 // rank 夹紧 1..100（SpringHarmDlg.onGetAward 查 SpringRankData rank>100 返回 null 后 .length 崩）。
 // 2046 只有 HOT 表 resp=IntStrList，OLD resp undefined 且无客户端监听、handler isHot() 空返回 → C2S +1 / S2C +1。
-const BASELINE = { c2sHandled: 840, s2cSent: 581 };
+// 第 174 轮：幻境战场 HJZC 收口 —— 2093 任务领奖 + 2105 选服列表，另外修正「只认 send 不认 push」的统计口径。
+// C2S +2（840→842 实测）：2093 HJZCMuBiaoDlg 领奖按钮、2105 HuiJinZhanChangDlg 选服（两号在两表都有 req 类型，
+// 但 OLD resp 缺失 → handler 用 isHot() 分流空 ack）。
+// S2C +10（581→591 实测）分两块：① 2093 必须 ctx.send（客户端收到只重拉 2091，ackCode 不触发刷新）→ +1；
+// ② 同轮修正扫描口径 —— 708/1150/1157/1160/1162/2092 这六条真实下发只以 `c.push(<字面量 id>)` 形式出现
+// （广播扇出），旧扫描只匹配 <x>.send( 于是被误算成缺口；现在 <x>.push(<热更表存在的协议号>) 同样计入。
+// 2091 的推送（2093 成功后补推）原本已由 2091 的 send 点计过，不重复计数。
+const BASELINE = { c2sHandled: 842, s2cSent: 591 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
