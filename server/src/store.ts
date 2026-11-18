@@ -473,6 +473,17 @@ export interface PlayerRecord {
   huanjingBox?: { lastMs: number };
   /** 第 166 轮：团本分层首通领取台账（"mapId_层数" → 2 已领；缺省视为未领） */
   tfShouTong?: Record<string, number>;
+  /** 第 167 轮：托管加时间 TuoGuan 台账（claimed[id]=3 已领；addMs 累计加时长毫秒；kills 按怪物 tid 计击杀） */
+  tuoguan?: {
+    claimed?: Record<string, number>;
+    addMs?: number;
+    kills?: Record<string, number>;
+  };
+  /** 第 167 轮：一键助手 yiJianZhuShou 台账（day 自然日，跨日清空 claimed；claimed[id]=2 已领） */
+  zhushou?: {
+    day?: string;
+    claimed?: Record<string, number>;
+  };
   /** 邮件（C2S_151/152/153/154/155） */
   mails?: MailRecord[];
   /** 好友列表（单机：演示数据 + 玩家主动添加） */

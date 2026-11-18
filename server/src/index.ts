@@ -106,6 +106,9 @@ import {
 // 第 159 轮：幻境副本 HuanJingFubenView 950 / 951 面板
 import { hjFloorOf, hjMonsterPayload } from './huanjing.ts';
 import { hjBoxClaim, hjChallengeRow, hjRankPayload, tfClaim, tfShouTongRows } from './hjx.ts';
+// 第 167 轮：托管加时间 TuoGuan 410/412 + 一键助手 yiJianZhuShou 1771/1772/413
+import { tgClaim, tgKillNote, tgPayload, tgTaskBody } from './tuoguan.ts';
+import { zsClaim, zsPayload, zsPreviewPayload } from './zhushou.ts';
 import {
   hhApply,
   hhClaimBox,
@@ -8257,6 +8260,70 @@ const handlers: Record<number, Handler> = {
     ctx.send(1514, { list }, r.ok ? 0 : -1, uuid);
     ctx.log("TF SHOUTONG 1514 " + p.name + " " + String(d?.strValue ?? "-") + "#" + String(d?.intValue ?? "-") + " -> " + r.reason + (gain.length ? " gain=" + gain.join(",") : "") + " open=" + list.filter((x) => x.intValue2 === 1).length);
   },
+  // ---- 第 167 轮：托管加时间 TuoGuan 410 / 411 / 412 + 一键助手 yiJianZhuShou 1771 / 1772 / 413 ----
+  // 六号只存在于热更表（proto/hot/msgmap.json）：410 resp=RobotAccepttask、411 resp=Accepttask（服务端推送）、
+  // 412 IdMsg→IdMsg、413 IntMsg→ItemsResp、1771 无 req/resp=IntStrList、1772 IntStrMsg→IntMsg。
+  // 旧表（proto/msgmap.json）这六号的 req/resp 全缺 ⇒ 每个 handler 先 isHot() 判空 ack，
+  // 绝不 ctx.send（否则撞 "no response type for msgId"，编码只打日志、帧发不出去）。
+  410: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 410, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 410, -1, uuid);
+    const body = tgPayload(p);
+    ctx.send(410, body, 0, uuid);
+    ctx.log("TUOGUAN 410 tasks=" + body.robotTask.length + " claimable=" + body.robotTask.filter((t) => t.status === 2).length);
+  },
+  // 412 领取加时间档：先落档再回 IdMsg{str:id}（客户端 onUpdateTask 用 i.str 回定位并置 status=3），
+  // 随后推 411 Accepttask 让 MainGuaJiBtnView 刷新单条。条件未满时只回 code=-1，不改状态。
+  412: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 412, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 412, -1, uuid);
+    const r = tgClaim(p, d?.str);
+    if (!r.ok || !r.row) {
+      ackCode(ctx, 412, -1, uuid);
+      ctx.log("TUOGUAN 412 reject " + String(d?.str ?? "-") + " -> " + r.reason);
+      return;
+    }
+    world.save();
+    ctx.send(412, { str: r.row.id }, 0, uuid);
+    ctx.push(411, tgTaskBody(p, r.row), 0, 0);
+    ctx.log("TUOGUAN 412 claim " + p.name + " id=" + r.row.id + " +" + r.addMs + "ms total=" + String(p.tuoguan?.addMs ?? 0));
+  },
+  // 1771 一键助手列表：intValue 是状态码（客户端按 [1,3,4,6,5,2] 排序），strValue 是 ziDongRiChang 行 id。
+  1771: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1771, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1771, -1, uuid);
+    const body = zsPayload(p);
+    ctx.send(1771, body, 0, uuid);
+    ctx.log("ZHUSHOU 1771 rows=" + body.list.length + " ready=" + body.list.filter((x) => x.intValue === 1).length);
+  },
+  // 1772 领取：0 = 成功（客户端 getNewData 刷新），非 0 = 未开启（客户端 doCmdOption(notOpenCmd)）。
+  // 成功一律回推 1771（RedPointManager.deal1771 靠它刷红点），清剿(id1) 再推 413 收益面板。
+  1772: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1772, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1772, -1, uuid);
+    const r = zsClaim(p, d?.strValue);
+    world.save();
+    ctx.send(1772, { it: r.it }, 0, uuid);
+    if (r.ok) {
+      ctx.push(1771, zsPayload(p), 0, 0);
+      if (r.items.length) {
+        ctx.push(413, { weidu: 1, items: r.items.map((it) => ({ tempId: it.tempId, uuid: '', count: it.count })) }, 0, 0);
+      }
+    }
+    ctx.log("ZHUSHOU 1772 " + String(d?.strValue ?? "-") + " -> " + r.reason + (r.items.length ? " items=" + r.items.length : ""));
+  },
+  // 413 清剿收益预览（FubenQingJiaoBagDlg.getAllItems / yiJianZhuShouDlg 共用）：
+  // it=1 时只回可分解装备，否则回 fuben.json 全部副本 reward 的聚合。
+  413: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 413, 0, uuid);
+    const body = zsPreviewPayload(d?.it);
+    ctx.send(413, body, 0, uuid);
+    ctx.log("ZHUSHOU 413 preview filter=" + String(d?.it ?? 0) + " items=" + body.items.length);
+  },
   // 962 ArenaRankInfo：跨服榜单刷新（ArenaSignUpDlg.onRefreshView 监听 632/962 同一回调）；
   // 该号只有响应类型（bodyless），直接回一份与 632 同构的榜单即可。
   962: (_d, ctx, uuid) => {
@@ -10125,7 +10192,15 @@ const handlers: Record<number, Handler> = {
       m.hateUntil = Date.now() + HATE_MS;
       if (process.env.AI_DEBUG) ctx.log(`HIT ${m.id} hp=${m.hp} hate=${m.hateUntil}`);
       const death = m.hp === 0 ? 1 : 0;
-      if (death) m.dead = true;
+      if (death) {
+        m.dead = true;
+        // 第 167 轮：杀怪台账（TuoGuan 410 的 F_KillMonsterByTid 条件），5 秒节流落档
+        tgKillNote(ctx.player!, m.tId);
+        if (Date.now() - tgKillSaveAt >= 5000) {
+          tgKillSaveAt = Date.now();
+          world.save();
+        }
+      }
       return {
         id: m.id,
         death,
@@ -10906,6 +10981,9 @@ function revivePlayer(ctx: Ctx, reason: string, uuid?: number) {
 }
 
 /** Server-initiated S2C_4 LoginPlayerExtendRes: the client enters the map on this. */
+/** 第 167 轮：杀怪台账（TuoGuan 的 F_KillMonsterByTid）落档节流时间戳，避免每只怪都写 world.json。 */
+let tgKillSaveAt = 0;
+
 /** 装等(3016)：角色面板「装等: X」。按已穿装备（bag 2/3）的 itemLv 取平均，无装备为 0。 */
 function equipLvOf(p: PlayerRecord): number {
   const worn = p.items.filter((it) => (it.bag ?? 0) === 2 || (it.bag ?? 0) === 3);

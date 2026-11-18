@@ -976,6 +976,15 @@ S2C 未下发（198 / 303）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 167 轮：托管加时间 TuoGuan 410 / 411 / 412 + 一键助手 1771 / 1772 / 413（goal_round 35/45）
+
+- 六号（410 托管任务列表 / 411 单条推送 / 412 领取加时 / 1771 助手列表 / 1772 助手领取 / 413 清剿收益预览）只存在于热更表，旧表 proto/msgmap.json 的 req/resp 全缺，handler 一律先 isHot() 判空 ack，避免 ctx.send 撞 no response type。
+- 新增 server/src/tuoguan.ts：读 TuoGuanTimeLimitData（6 行）合成 410 的 RobotAccepttask，按 5 类 finishCondition（账号等级/加入公会/按 tid 杀怪/装等/获得装备）求进度，status 1 未完成 / 2 可领 / 3 已领；每条 list 至少 1 行（客户端裸读 e.list[0].it2）；412 领取按 addTimeLimit 小时累加到 p.tuoguan.addMs 并落档，接着推 411 让 MainGuaJiBtnView 刷新单条。C2S_111 击杀分支记 p.tuoguan.kills[tid]（5 秒节流落档）。
+- 新增 server/src/zhushou.ts：读 ziDongRiChang（8 行 id 1/3/4/5/6/7/8/9）合成 1771 的 IntStrList，intValue 落在该行已配置的状态文案列（未开启取 5 加入公会 / 6 购买特权，已领取 2，可执行取 1），按自然日重置台账；1772 成功回 IntMsg.it=0 并推 1771 刷红点，清剿(id1) 附带推 413 收益面板；413 聚合 server/data/fuben.json 的副本 reward（it=1 时只留可分解装备）。
+- 探针 tools/check-tuoguanzhushou.mjs：unit 57/57，隔离服 9106 HOT e2e 27/27（首次）/26/26（部分档已领）/22/22（全已领，均 PASS，按夹具状态分支），9107 OLD e2e 11/11 全空 ack，两侧日志零 error/verify/encode。
+- 覆盖度 BASELINE 821/566 → 826/571（C2S +5：410/412/1771/1772/413；S2C +5：410/412/1771/1772/413；411 为推送不占 C2S 增量），handler 875→880，sends 736→742，C2S 82.0%、S2C 67.5%，COVERAGE_GATE_GREEN、PROTO_COMPAT_FULL_OK blocked_signals=0。
+- 默认表 regress 40/0，9100 HOT + 19100 OLD acceptance 77/77。
+- 诚实边界：托管等级/装等/杀怪条件是本地台账近似，杀怪计数只在 C2S_111 死亡分支记；托管时长只落 addMs，客户端显示增量自己算；助手奖励只记账不真实发货（ziDongRiChang 没有奖励列），清剿收益由 S2C_413 弹预览面板但不写背包/钱包；助手状态按自然日重置，与真实跨系统任务的完成事件未打通。
 ## 第 166 轮：幻境 / 团本分层延续族 942 / 943 / 949 / 1513 / 1514（goal_round 36/45）
 
 - 五号（942 幻境排行 / 943 幻境宝箱 / 949 下一层挑战 / 1513 团本首通列表 / 1514 首通领取）只存在于热更表，旧表 proto/msgmap.json 的 req/resp 全缺，handler 一律先 isHot() 判空 ack，避免 ctx.send 撞 no response type。

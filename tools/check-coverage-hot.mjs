@@ -274,7 +274,13 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 1513 空包拉首通列表、1514 IntStrMsg 领首通；五个号客户端都有真实 sendMsg/sendMsgCallBack 调用点。
 // S2C +3（563→566 实测）：942 DreamRankResp、943 IntStrMsgList、1513/1514 共用的 DaMiJingList；
 // 949 无 resp 类型只回 code，故不计入 s2cSent。
-const BASELINE = { c2sHandled: 821, s2cSent: 566 };
+// 第 167 轮：托管加时间 TuoGuan 410/412 + 一键助手 1771/1772/413 实装。
+// 六号只存在于热更表，旧表 req/resp 全缺（handler 先 isHot() 空 ack）。
+// C2S +5（821→826）：410 MainGuaJiBtnView/TuoGuanAddTimeDlg.refresh、412 TuoGuanAddTimeDlg 领取按钮、
+// 1771 MainBottom/DaTingMainBottom/yiJianZhuShouDlg、1772 yiJianZhuShouDlg.onGetArward、413 FubenQingJiaoBagDlg。
+// S2C +5（566→571）：410 RobotAccepttask、412 IdMsg、1771 IntStrList、1772 IntMsg、413 ItemsResp；
+// 411 Accepttask 是 412 成功后的服务端推送（客户端 NetClient.ts 注册了 S2C_411），不占 C2S 增量。
+const BASELINE = { c2sHandled: 826, s2cSent: 571 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
