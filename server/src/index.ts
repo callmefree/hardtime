@@ -443,6 +443,8 @@ import { asProgram, asSignUp, asUsedPayload } from './arenasignup.ts';
 import { gmParseCommand, gmCommandAllow, gmKnownCommands, gmEquipTabValid, gmNameCheck, gmNameTypeValid, gmGiftCodeCheck, gmFeedbackCheck, gmFeedbackTypeValid, gmLockToggleReq, gmMoveParse, gmMoveApply, gmCardCollectState, gmDecomposeItems, gmDeathSnapshot, gmAuctionServerIds, gmBossStatus, gmSweepCheck } from './gmisc.ts';
 // 第 189 轮 Batch-A2：15 个角色状态 / 技能状态构造器（本轮接 46/72/86/90/113）
 import { csAttrStatistics, csCardAttrEntries, csCardItemList, csEyePets, csReleaseCondSkill, csStrengthVerList } from './charstate.ts';
+// 第 189 轮 Batch-A3：13 个「客户端有消费者但服务端不发」的 S2C 缺口载荷构造器
+import { ssBossRefresh, ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildBossRefresh, ssGuildInvitesOf, ssGuildJoinResult, ssGuildPostSignal, ssGuaJiLog, ssGuaJiStatistics, ssMailList, ssMemberRankChange, ssTvBroadcast } from './socialstate.ts';
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
 // 部分响应体是「嵌套单体」而不是数组/标量（如 377 联系人、696 幻化），
@@ -1275,6 +1277,14 @@ const handlers: Record<number, Handler> = {
       return ctx.send(360, null, -1, uuid);
     }
     ctx.send(360, body, 0, uuid);
+    // 第 189 轮 Batch-A3：S2C_379 HaoYouLiaoTianLog —— 好友会话的同一份历史。
+    // ChatManager._handleFriendChatHistroy 用 getFriendById(t.playerId) 查好友，非好友会直接
+    // 读 undefined.name 崩，所以只在好友关系下补发；time 必须是秒（客户端 new Date(1e3*t)）。
+    if (ensureFriends(p).some((f) => f.id === peerId)) {
+      const th = ltThreadOf(p, peerId);
+      const rows = (th?.msgs ?? []).filter((m) => m.from && m.msg && Number(m.time) > 0);
+      if (rows.length) ctx.send(379, ssFriendChatHistory(peerId, rows), 0, 0);
+    }
     ctx.log(`LIAOTIAN 360 history peer=${peerId} n=${body.liaotianInfoList.length}`);
   },
   // C2S_363 Str2Msg{strValue:对方 id}：删除与某人的私聊会话。
@@ -1400,6 +1410,19 @@ const handlers: Record<number, Handler> = {
     world.save();
     // 251 无响应类型（msgmap resp=None），旧 ctx.send 会被 encodeResp 抛错吞掉 → 改 ack 回 uuid 触发回调
     ctx.ack(251, uuid);
+    // 第 189 轮 Batch-A3：审批结果三帧。242 = 公会岗位/申请信号（GuildManager 收到后重拉 250），
+    // 252 = 入会结果弹窗（IntStrMsg：intValue=1 通过 / 0 拒绝，strValue=拒绝理由），
+    // 236 = 被通过者的职位变更（MemberInfoChangeResp，rank 4 = 普通成员，客户端 >3 判普通）。
+    ctx.send(242, ssGuildPostSignal(1), 0, 0);
+    ctx.send(252, ssGuildJoinResult(approve, approve ? '' : '会长拒绝了你的申请'), 0, 0);
+    if (approve) {
+      const nmOf = (id: string) => String(world.byId(id)?.name ?? id);
+      for (const id of ids) {
+        ctx.send(236, ssMemberRankChange(id, 4), 0, 0);
+        // 353 电视广播：MsgData 29 =「<player{p0}>通过了<player{p1}>的入会申请」，两个参数正好是审批人与申请人
+        ctx.send(353, ssTvBroadcast(29, [p.name, nmOf(id)]), 0, 0);
+      }
+    }
     ctx.send(250, { list: g.applies.length ? g.applies : [DEMO_APPLY] }, 0, 0);
     ctx.send(240, { time: String(Math.floor(Date.now() / 1000)), list: g.members.map(memberBuilder), Information: [] }, 0, 0);
     broadcastGuildState(g.id, ctx);
@@ -1513,9 +1536,19 @@ const handlers: Record<number, Handler> = {
   },
   // 265 入会申请/邀请列表 Str2MsgList{list:[{strValue:id, strValue2:name}]}
   265: (_d, ctx, uuid) => {
-    const g = ctx.player?.guild;
-    const list = (g?.applies ?? []).map((a) => ({ strValue: a.id, strValue2: a.name }));
-    void list;
+    const p = ctx.player;
+    // 第 189 轮 Batch-A3：S2C_255 BangPaiListResp「邀请我入会的帮派列表」。
+    // GuildInviteListDlg 只从这里取数据（同意时回 C2S_254{intValue:1,strValue:id}），
+    // 而邀请记录挂在公会对象上（guild.ts:48 的 g.invites 存被邀请人 id），故扫全量公会。
+    // 没有邀请时不发：空 repeated 在 defaults:false 下解成 undefined，客户端遍历直接崩。
+    if (p) {
+      try {
+        const inv = ssGuildInvitesOf(p.id, allGuilds());
+        if (inv.list.length) ctx.send(255, inv, 0, uuid);
+      } catch (e) {
+        ctx.log('GUILD 255 fail ' + String(e));
+      }
+    }
     // 客户端 respProtoMap 里没有 265，任何载荷都解不出来；回 ack 让回调结束即可
     ctx.ack(265, uuid);
   },
@@ -1609,8 +1642,18 @@ const handlers: Record<number, Handler> = {
   },
   // 272 领取帮派宝箱 IdMsg{str:mapId}
   272: (d, ctx, uuid) => {
-    ctx.ack(272, uuid);
-    ctx.log(`GUILD BOSS BOX ${String(d?.str ?? '')}`);
+    // 第 189 轮 Batch-A3：S2C_272 IdMsg 回显刷新的地图（GuildBossDlg 收到即重画该图 BOSS 状态）。
+    // mapId 必须命中 MonsterPointData 的 mapId 集合，否则客户端的 index 查不到；查不到就只回 ack。
+    const mapId = String(d?.str ?? '');
+    if (mapId) {
+      try {
+        ctx.send(272, ssGuildBossRefresh(mapId), 0, uuid);
+      } catch (e) {
+        ctx.ack(272, uuid);
+        ctx.log('GUILD BOSS 272 skip ' + mapId + ' ' + String(e));
+      }
+    } else ctx.ack(272, uuid);
+    ctx.log(`GUILD BOSS BOX ${mapId}`);
   },
   // 273 帮派 Boss 奖励领取回调：客户端 respProtoMap[273] = IdMsg（不是 ArenaRankInfo）
   273: (d, ctx, uuid) => {
@@ -7750,6 +7793,13 @@ const handlers: Record<number, Handler> = {
   401: (_d, ctx, uuid) => {
     const list = loadBossPoints().map((b) => ({ strValue: b.id, intValue: 0, intValue2: 0, intValue3: 1 }));
     ctx.send(401, { list }, 0, uuid);
+    // 第 189 轮 Batch-A3：S2C_405 稀有精英刷新（Int2StrMsg）。客户端 BossManager.refreshBoss
+    // 按 strValue=MonsterPointData.id 更新存活状态（intValue 0=存活）、intValue2 是**秒**（自己 ×1000）。
+    // 服务端没有 BOSS 重生计时器，就按面板同一份事实（全部存活、剩余 0 秒）逐点同步一帧；
+    // 只在 it=0 的那次请求发（客户端初始化会连发 it=0 / it=1 两次，避免重复 16 帧）。
+    if (Number((_d as { it?: number } | undefined)?.it ?? 0) === 0) {
+      for (const b of loadBossPoints()) ctx.send(405, ssBossRefresh(b.id, true, 0), 0, 0);
+    }
     ctx.log(`BOSS PANEL n=${list.length}`);
   },
   // 721 组队副本状态 TeamFuBenStatus{teamFubenlist:Int4StrMsg}（strValue=副本 id）
@@ -7986,6 +8036,12 @@ const handlers: Record<number, Handler> = {
     world.save();
     const f = list.find((x) => x.id === id)!;
     ctx.send(371, { ...(blankResp(371) ?? {}), id, type: 0, info: friendPayload(f) }, 0, uuid);
+    // 第 189 轮 Batch-A3：S2C_372 好友申请通知——被加的一方如果在线，收到申请人的资料
+    // （SocialManager.handleNoticeAddFriend 建待处理条目 + RedPointManager 点亮 friendApply 红点）。
+    for (const c of liveCtxs) {
+      if (c === ctx || c.player?.id !== id) continue;
+      c.send(372, ssFriendApplyOf(p), 0, 0);
+    }
     ctx.log(`FRIEND ADD ${id}`);
   },
   // 373 删好友 {strValue:id,intValue:1} → IntStrMsg
@@ -7998,6 +8054,9 @@ const handlers: Record<number, Handler> = {
     if (i >= 0) list.splice(i, 1);
     world.save();
     ctx.send(373, { intValue: Number(d?.intValue ?? 1), strValue: id }, 0, uuid);
+    // 第 189 轮 Batch-A3：S2C_354 让客户端清掉该好友的全部聊天行（按 senderId 过滤），
+    // 否则删完好友后私聊历史仍留在聊天面板里、点进去查不到好友（ChatManager 会走 recentContactsIds 分支）。
+    if (id) ctx.send(354, ssChatDelete(id), 0, 0);
     ctx.log(`FRIEND DEL ${id}`);
   },
   // 374 移出黑名单 → IntStrMsg（单机没有黑名单，直接回成功）
@@ -8465,6 +8524,11 @@ const handlers: Record<number, Handler> = {
   // ---- 404 挂机面板 GuaJiInfoResp ----
   404: (d, ctx, uuid) => {
     const p = ctx.player;
+    // 第 189 轮 Batch-A3：406 挂机日志 + 407 挂机统计，随面板一起下发。
+    // 406 的 des 首个 %s 被时间吃掉，type=1（开始托管）文案只剩 0 个参数，正好与空 parts 对齐。
+    // 407 没有挂机会话，全部字段如实给 0（客户端 MyUtils.formatNum2 只要求可转数字的字符串）。
+    ctx.send(406, ssGuaJiLog(1, []), 0, 0);
+    ctx.send(407, ssGuaJiStatistics({}), 0, 0);
     ctx.send(404, {
       status: 0, items: [], logs: [],
       startTime: String(Date.now()),
@@ -12065,6 +12129,11 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
     // 第 189 轮 Batch-A2：召唤物（眼位宠物）视野 S2C_46。服务端目前没有召唤物实体，如实推一帧空列表
     // （客户端 addEyePets 对 monsterMsgList for 0 次，是合法空态）。OLD 表连映射都没有，必须 isHot 拦。
     if (isHot()) ctx.push(46, csEyePets([]), 0, 0);
+    // 第 189 轮 Batch-A3：邮件列表 S2C_156 YJListInfo。客户端 SocialManager.handleNewMailData 按 mailType
+    // 存 mailInfoMap（MailDlg 只从这里取数），登录补一帧，否则「新邮件」红点要等玩家手动打开邮件面板才出现。
+    // 两表同形；空箱不发（空 repeated 被 defaults:false 解成 undefined，客户端 concat 会崩）。
+    // 156：空邮箱不发（空 repeated 被 defaults:false 解成 undefined，客户端 concat 会崩）
+    if ((p.mails ?? []).length) ctx.send(156, ssMailList(1, p.mails ?? []), 0, 0);
     // 沉山·衬衣等级/星级：S2C_3 的类型是 LoginPlayerRes，里面没有 chenyiLvStar 字段（客户端 initChenyi(t.chenyiLvStar)
     // 在登录这一步恒为 undefined），真正生效的是 S2C_563 —— NetClient netFun[563] 调 ChenyiManager.updateChenyi(t)
     // 并 emit CHENYI_ACTIVE，面板与红点都靠它。所以登录后补一帧 563。

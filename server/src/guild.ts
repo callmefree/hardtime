@@ -80,12 +80,16 @@ export function guildInfoPayload(p: PlayerRecord) {
       list: [], moneyJXNum: 0, goldJXNum: 0, weekJXNum: 0,
     };
   }
+  // 第 189 轮 Batch-A3：rank 原来硬编码 1（会长），新成员入会拿到 S2C_236 rank=4 后，
+  // 紧随其后的 S2C_233 广播又把人刷回会长视图（见 251 审批后 broadcastGuildState）。
+  // 按成员表真实 rank 取值，查不到（离线/占位成员）才退回 1 保持旧行为。
+  const me = (g.members ?? []).find((m) => m.id === p.id);
   return {
     lv: g.lv,
     bangpaiName: g.name,
     name: g.name,
     count: g.members.length,
-    rank: 1,
+    rank: me?.rank ?? 1,
     auto: 1,
     limitLv: 10,
     money: String(g.money),
