@@ -24,6 +24,15 @@ import { blankCardsj } from './cang.ts';
 import { ensureFriends, friendPayload, makeFriend } from './social.ts';
 import { loadBossPoints } from './boss.ts';
 import {
+  fcClaimFirstClear, fcQingJiaoClaim, fcQingJiaoClaimAll, fcQingJiaoList, fcYiJianQingJiaoPayload,
+} from './fubenclaim.ts';
+import { lkChatTarget, lkRank, lkSearchFriends } from './lookup.ts';
+import type { LookupPlayer } from './lookup.ts';
+import {
+  teApplySet, teBagItems, teBZuanExchange, teClueEcho, teClueKnown, teConstantNum, teCostRows,
+  teDianJinFree, teDianJinReq, teGuaJiInfoResp, teShouChongReq,
+} from './tuoguanex.ts';
+import {
   allRooms, applicantsOf, applyToRoom, createRoom, dealApplies, getRoom, groupPlayers, isMember,
   kickFromRoom, leaveRoom, memberOf, partnerCatalog, partnerPlayers, removeRoom, removeRobotFromRoom,
   addRobotToRoom, roomPayload, setFollow, setReadyOf, type RoomState,
@@ -2866,16 +2875,40 @@ const handlers: Record<number, Handler> = {
     ctx.send(336, { it: n }, 0, uuid);
     ctx.log("FUBEN SELF DEAD n=" + n);
   },
-  // 337 一键亲交（IntMsg{it: verNumTab} → YiJianQinJiaoResult）：本地没有可交任务，回空列表
+  // 189 一键亲交：C2S_339 IntMsg{it: verNum} —— HOT 才有 req；OLD 两表 resp 均为 null。
+  // 客户端按钮只在 337 列表非空时可点；点完自己回灌 326/337/338，这里只负责发奖 + ack。
+  339: (d, ctx, uuid) => {
+    if (!isHot()) { ctx.ack(339, uuid); return; }
+    const p = ctx.player;
+    if (!p) { ctx.ack(339, uuid); return; }
+    const ver = Number(d?.it ?? 0) || 0;
+    const r = fcQingJiaoClaimAll(claimStateOf(p), String(p.id), fubenIds());
+    if (r.ok) {
+      p.fubenClaim = r.state;
+      for (const row of r.rows) for (const b of row.resultList) grantDropRows(ctx, b.items);
+      world.save();
+    }
+    ctx.ack(339, uuid);
+    ctx.log(`QINJIAO ALL 339 ver=${ver} ok=${r.ok ? 1 : 0} reason=${r.reason ?? '-'} maps=${r.rows.length}`);
+  },
+  // 337 一键亲交（IntMsg{it: verNumTab} → YiJianQinJiaoResult）：189 起按账本出真实结果行
+  // OLD 表 resp=null（send 会抛 no response type）→ 必须 ack；HOT 才回 YiJianQinJiaoResult。
   337: (d, ctx, uuid) => {
-    ctx.send(337, { state: 0, qinjiaoResult: [] }, 0, uuid);
-    ctx.log("QINJIAO ALL ver=" + Number(d?.it ?? 0) + " n=0");
+    if (!isHot()) { ctx.ack(337, uuid); return; }
+    const p = ctx.player;
+    const body = fcYiJianQingJiaoPayload(p ? claimStateOf(p) : {}, p ? String(p.id) : '', fubenIds());
+    ctx.send(337, body, 0, uuid);
+    ctx.log(`QINJIAO ALL 337 ver=${Number(d?.it ?? 0)} rows=${body.qinjiaoResult.length}`);
   },
-  // 338 一键亲交红点（IntMsg{it} → IntMsg{it}）：0 = 没有可交
-  338: (d, ctx, uuid) => {
-    ctx.send(338, { it: 0 }, 0, uuid);
-    ctx.log("QINJIAO RED ver=" + Number(d?.it ?? 0));
-  },
+  // ⚠ 338 在本 handler 表里重复定义：index.ts 后段的主界面握手版（MAINUI 338 mhCleanPayload）覆盖了本处，
+  //   所以这里的亲交红点语义**当前不可达**（JS 对象字面量同键后写生效）。要让 338 回亲交红点必须合并进
+  //   主界面那个块（会把可清理红点与亲交可交数取大者，改变主界面语义），本轮按「不猜产品意图」保留原样。
+  //   亲交入口的可见性本来就由 326 的 isSatisfy 控制，不缺 338。
+  // // 338 一键亲交红点（IntMsg{it} → IntMsg{it}）：0 = 没有可交
+  // 338: (d, ctx, uuid) => {
+  //   ctx.send(338, { it: 0 }, 0, uuid);
+  //   ctx.log("QINJIAO RED ver=" + Number(d?.it ?? 0));
+  // },
   // 343 英雄副本宝箱（无请求体 → CopyBoxList）
   343: (_d, ctx, uuid) => {
     const p = ctx.player;
@@ -7986,9 +8019,43 @@ const handlers: Record<number, Handler> = {
   },
   // 188 快捷技能 QuickMoveResp{skillQuick:[{index,skillId}]}
   188: (_d, ctx, uuid) => ctx.send(188, { skillQuick: [{ index: 0, skillId: '10004' }] }, 0, uuid),
+  // 189 副本 BOSS 首杀奖励：C2S_324 Id2Msg{str1:mapId, str2:bossId}
+  // 两套表 resp 都是 null（OLD/HOT 同）→ 只能 ack；发奖在服务端内部按 FubenBossConfig.firstDrops 完成。
+  // 客户端 FubenDropsDlg 只关心 code==0，重复领取也回 ack，避免点了没反应。
+  324: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const bossId = String(d?.str2 ?? '').trim();
+    const mapId = String(d?.str1 ?? '').trim();
+    if (!p) { ctx.ack(324, uuid); return; }
+    const r = fcClaimFirstClear(claimStateOf(p), String(p.id), bossId);
+    if (r.ok) {
+      p.fubenClaim = r.state;
+      grantDropRows(ctx, r.rows);
+      world.save();
+    }
+    ctx.ack(324, uuid);
+    ctx.log(`FUBEN FIRSTCLEAR 324 map=${mapId} boss=${bossId} ok=${r.ok ? 1 : 0} reason=${r.reason ?? '-'} drops=${r.rows.length}`);
+  },
+  // 189 副本亲交：C2S_325 IdMsg{str: mapId}。两套表 resp 都是 null → 只 ack。
+  // 真实效果靠 326 的账本体现（客户端 FubenQingJiaoDlg 点完立刻再发 326 刷新按钮）。
+  325: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const mapId = String(d?.str ?? '').trim();
+    if (!p) { ctx.ack(325, uuid); return; }
+    const r = fcQingJiaoClaim(claimStateOf(p), String(p.id), mapId);
+    if (r.ok) {
+      p.fubenClaim = r.state;
+      grantDropRows(ctx, r.rows);
+      world.save();
+    }
+    ctx.ack(325, uuid);
+    ctx.log(`QINJIAO 325 map=${mapId} ok=${r.ok ? 1 : 0} reason=${r.reason ?? '-'} boss=${r.bossId || '-'} drops=${r.rows.length}`);
+  },
   // 326 亲交/秘境信息 QinJiaoInfo{list:QinJiao{mapId,isFree,isSatisfy,count}} —— 每个副本一条
+  // 189：不再回固定值，按玩家账本出 count/isFree/isSatisfy。OLD req=null、HOT req=IntMsg → 用 _d 通吃。
   326: (_d, ctx, uuid) => {
-    const list = fubenIds().map((mapId) => ({ mapId, isFree: 1, isSatisfy: 1, count: 0 }));
+    const p = ctx.player;
+    const list = fcQingJiaoList(p ? claimStateOf(p) : {}, p ? String(p.id) : '', fubenIds());
     ctx.send(326, { list }, 0, uuid);
   },
   // 321 副本 Boss 信息 CopyMapMonster{bossInfo:MonsterMsg[],leftime,boxCount}
@@ -8077,6 +8144,26 @@ const handlers: Record<number, Handler> = {
   376: (_d, ctx, uuid) => ctx.send(376, { ...(blankResp(376) ?? {}), type: 1 }, 0, uuid),
   // 380 上下线通知 → Int2StrMsg{strValue:id,intValue:FriendType,intValue2:isOnLine}
   380: (_d, ctx, uuid) => ctx.send(380, { strValue: '', intValue: 1, intValue2: 1 }, 0, uuid),
+  // ---- 189 Batch-B2：查找/排行三号（客户端真实发送点 + 真实消费者，见 server/src/lookup.ts 头注释）----
+  // 355 私聊对象定位 ChatTargetDlg → Str2Msg{strValue:玩家 id, strValue2:serverId}；找不到回 code=-1（客户端不 emit 目标）
+  355: (d, ctx, uuid) => {
+    const r = lkChatTarget(lookupRows(), String(d?.str ?? ''));
+    if (!r.ok) return ackCode(ctx, 355, -1, uuid);
+    ctx.send(355, r.body, 0, uuid);
+  },
+  // 378 查找好友 FriendView → SearchHaoYouResp{list,type:1}；空结果不报错（客户端 setData([]) + emptyTips）
+  378: (d, ctx, uuid) => {
+    ctx.send(378, lkSearchFriends(lookupRows(), String(d?.strValue ?? '')), 0, uuid);
+  },
+  // 391 排行榜 RankManager → RankResp{vocation,myRank,rankPlayer}
+  // 客户端 RankDlgUI.refreshView 直接读 e.rankPlayer.length（不判空），空 repeated 会被 defaults:false 解成
+  // undefined → 崩。所以没有可比行时只回空 ack，让客户端停在上一次的榜单。
+  391: (d, ctx, uuid) => {
+    const me = String(ctx.player?.id ?? '');
+    const body = lkRank(Number(d?.it ?? 1) || 1, lookupRows().map((r) => ({ ...r, isSelf: String(r.id) === me })));
+    if (!body.rankPlayer.length) return ctx.ack(391, uuid);
+    ctx.send(391, body, 0, uuid);
+  },
 
   // ---- 拍卖行：163 浏览 / 171 单件 / 164 上架 / 166 我的出售 / 161 下架 / 162 购买 / 169 记录 / 170 建议价 ----
   163: (d, ctx, uuid) => ctx.send(163, auctionPage(ctx, d), 0, uuid),
@@ -8529,14 +8616,9 @@ const handlers: Record<number, Handler> = {
     // 407 没有挂机会话，全部字段如实给 0（客户端 MyUtils.formatNum2 只要求可转数字的字符串）。
     ctx.send(406, ssGuaJiLog(1, []), 0, 0);
     ctx.send(407, ssGuaJiStatistics({}), 0, 0);
-    ctx.send(404, {
-      status: 0, items: [], logs: [],
-      startTime: String(Date.now()),
-      logtj: {},
-      mapId: String(p?.mapId ?? 'm1001'),
-      leftTime: '0',
-      guajiSet: {},
-    }, 0, uuid);
+    // 第 189 轮 Batch-B2：guajiSet 必须是完整 6 字段 GuaJiSet（原 {} 会让客户端 AIManager 的
+    // .sort()/.indexOf/.push 直接崩），统一由 tuoguanex.ts 的 teGuaJiInfoResp 兜默认值。
+    ctx.send(404, teGuaJiInfoResp(p?.tuoGuanSet, { player: p, now: Date.now() }), 0, uuid);
   },
   // 321 副本 Boss 面板：客户端要读 bossInfo[0].tId，空数组会抛 TypeError
   // ([PAT]dispatch 321 Cannot read properties of undefined (reading 'tId'))。
@@ -9106,6 +9188,109 @@ const handlers: Record<number, Handler> = {
     const body = zsPreviewPayload(d?.it);
     ctx.send(413, body, 0, uuid);
     ctx.log("ZHUSHOU 413 preview filter=" + String(d?.it ?? 0) + " items=" + body.items.length);
+  },
+  // ---- 第 189 轮 Batch-B2：托管/兑换/点金/首充/线索 六号（403 / 409 / 471 / 472 / 477 / 542）----
+  // 构造器与客户端契约见 server/src/tuoguanex.ts 头注释；404 的 guajiSet 修正在上面 404 handler 里。
+  // 403 保存挂机设置：响应必须是完整 6 字段 GuaJiSet（客户端整包覆盖 playerData.tuoGuanSet）。
+  403: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 403, -1, uuid);
+    const r = teApplySet(p, d);
+    if (!r.ok) {
+      ackCode(ctx, 403, -1, uuid);
+      ctx.log("TUOGUAN 403 reject " + r.reason + " player=" + p.name);
+      return;
+    }
+    p.tuoGuanSet = r.set;
+    world.save();
+    ctx.send(403, r.set, 0, uuid);
+    ctx.log("TUOGUAN 403 save " + p.name + " map=" + r.set.mapId + " mons=" + r.set.monsterId.length + " jump=" + r.set.jumpBossId.length);
+  },
+  // 409 托管背包列表：只取 bag=7，空包回 {weidu:0, items:[]}（客户端只判 items.length，安全）。
+  409: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 409, -1, uuid);
+    const it = Math.trunc(Number(d?.it ?? 0)) || 0;
+    const body = teBagItems(p, p, it);
+    ctx.send(409, body, 0, uuid);
+    ctx.log("TUOGUAN 409 bag it=" + it + " weidu=" + body.weidu + " n=" + body.items.length);
+  },
+  // 471 匕钻兑换：HOT req=Int2Msg{it1=tab,it2=数量}；OLD req=IntMsg 只有一位、无法表达 tab+数量 ⇒ 如实拒绝。
+  // 两侧都没有 resp 类型，成功失败都只用 ackCode；客户端只判 code，余额靠 pushAttrs 刷新。
+  471: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 471, -1, uuid);
+    if (!isHot()) {
+      ackCode(ctx, 471, -1, uuid);
+      ctx.log("BZUAN 471 OLD req=IntMsg 无法表达 tab+数量，如实拒绝 player=" + p.name);
+      return;
+    }
+    const r = teBZuanExchange(p, Number(d?.it1 ?? -1), Number(d?.it2 ?? 0));
+    if (!r.ok) {
+      ackCode(ctx, 471, -1, uuid);
+      ctx.log("BZUAN 471 reject " + r.reason + " player=" + p.name + " tab=" + String(d?.it1 ?? "-") + " amt=" + String(d?.it2 ?? "-"));
+      return;
+    }
+    p.money = r.state.money;
+    p.gold = r.state.gold;
+    p.wallets = r.state.wallets;
+    world.save();
+    for (const a of r.attrs) pushAttrs(ctx, p.id, [a], uuid);
+    ackCode(ctx, 471, 0, uuid);
+    ctx.log("BZUAN 471 ok " + p.name + " tab=" + r.tab + " " + r.from + "->" + r.to + " amt=" + r.amount + " fromLeft=" + r.fromLeft + " toLeft=" + r.toLeft + " collapsed=" + (r.collapsed ? 1 : 0));
+  },
+  // 472 点金：只做 tab0（免费优先、其次按 DianjinCostData 扣金币）。HOT resp=BindMoneyInfo 7 字段，OLD 只有 1..5。
+  // 广告分支（intValue=0 + adToken）服务端无签名链路校验 ⇒ 拒绝；tab2/tab3 依赖六个缺失的 ConstantData 键 ⇒ 不做。
+  472: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 472, -1, uuid);
+    const req = teDianJinReq(d);
+    if (!req.ok) {
+      ackCode(ctx, 472, -1, uuid);
+      ctx.log("DIANJIN 472 reject " + req.reason + " player=" + p.name);
+      return;
+    }
+    const dayKey = new Date().toISOString().slice(0, 10);
+    const r = teDianJinFree(p, dayKey, teCostRows(), teConstantNum("DJFreeNum", 0), teConstantNum("DJMaxNum", 0), {
+      daySpiritCount: 0,
+      dayMoneyCount: 0,
+    });
+    if (!r.ok) {
+      ackCode(ctx, 472, -1, uuid);
+      ctx.log("DIANJIN 472 reject " + r.reason + " player=" + p.name + " free=" + r.freeUsed + " paid=" + r.paidUsed);
+      return;
+    }
+    p.money = r.state.money;
+    p.gold = r.state.gold;
+    p.dianjin = r.state.dianjin;
+    world.save();
+    const m = r.bindMoneyInfo;
+    if (isHot()) ctx.send(472, m, 0, uuid);
+    else ctx.send(472, { count: m.count, beiLv: m.beiLv, djAdCount: m.djAdCount, djCount: m.djCount, smDjCount: m.smDjCount }, 0, uuid);
+    pushAttrs(ctx, p.id, [{ key: 10002, value: String(p.money) }, { key: 10003, value: String(p.gold) }], uuid);
+    ctx.log("DIANJIN 472 " + (r.free ? "free" : "paid") + " " + p.name + " count=" + r.count + " cost=" + r.cost + " level=" + r.level + " freeUsed=" + r.freeUsed + " paidUsed=" + r.paidUsed);
+  },
+  // 477 首充回调：两侧都无 resp 类型 ⇒ 只能 ackCode；奖励来自客户端本地 GiftData 预览，
+  // 服务端没有支付通道/订单校验，所以只让它 UI 前进一格，不写首充状态、不发物品。
+  477: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 477, -1, uuid);
+    const r = teShouChongReq(d);
+    ackCode(ctx, 477, r.code, uuid);
+    ctx.log("SHOUCHONG 477 " + r.reason + " player=" + p.name + " intValue=" + r.intValue + " str=" + r.str);
+  },
+  // 542 线索对话：req/resp 同形 IdMsg{str}，只 echo，不推进剧情（客户端没有 S2C_542 消费者）。
+  542: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 542, -1, uuid);
+    const r = teClueEcho(d);
+    if (!r.ok) {
+      ackCode(ctx, 542, r.code, uuid);
+      ctx.log("CLUE 542 reject " + r.reason + " player=" + p.name + " str=" + r.str);
+      return;
+    }
+    ctx.send(542, { str: r.str }, 0, uuid);
+    ctx.log("CLUE 542 echo " + p.name + " id=" + r.str + " known=" + (teClueKnown(r.str) ? 1 : 0));
   },
   // 962 ArenaRankInfo：跨服榜单刷新（ArenaSignUpDlg.onRefreshView 监听 632/962 同一回调）；
   // 该号只有响应类型（bodyless），直接回一份与 632 同构的榜单即可。
@@ -12520,6 +12705,42 @@ wss.on('connection', (ws, req) => {
  * 结算走 `S2C_202 LootAllocationList`：客户端 `FubenManager` 收到后
  * `items.length>0` 就弹「恭喜获得」面板，否则弹 `FubenNotRewardDlg`/`FubenRewardDlg`。
  */
+/** 189：把存档玩家转成 lookup.ts 需要的行，并带上真实在线标记（liveCtxs 里存在连接即在线）。 */
+function lookupRows(): LookupPlayer[] {
+  const online = new Set<string>();
+  for (const c of liveCtxs) { const id = String(c.player?.id ?? ''); if (id) online.add(id); }
+  return world.allPlayers().map((p) => ({
+    ...(p as unknown as Record<string, unknown>),
+    isOnLine: online.has(String(p.id)) ? 1 : 0,
+  }) as unknown as LookupPlayer);
+}
+
+/** 189：玩家级副本领取账本（324 首杀 + 325/339 亲交）。老档没有该字段 → 惰性建空对象。 */
+function claimStateOf(p: PlayerRecord): {
+  claimed?: Record<string, true>;
+  qingjiao?: Record<string, { count: number; done: boolean }>;
+} {
+  if (!p.fubenClaim) p.fubenClaim = {};
+  return p.fubenClaim;
+}
+
+/** 189：把 fc* 得到的 {tempId,count} 行真正入库。口径与 grantReward 一致：
+ *  I 前缀 / 装备 → addItemToBag（自动推 S2C_10 增量，I 还带 S2C_33 获得提示）；
+ *  10010 → 经验；10011/10002 → 钱；10003 → 金；其余数字 id 跳过（10009 之类是伪 id，塞进背包会变砖）。 */
+function grantDropRows(ctx: Ctx, rows: Array<{ tempId: string; count: number }>): void {
+  const p = ctx.player;
+  if (!p) return;
+  for (const row of rows) {
+    const tempId = String(row.tempId ?? '');
+    const count = Math.max(1, Math.floor(Number(row.count) || 0));
+    if (!tempId) continue;
+    if (addItemToBag(ctx, tempId, count)) continue;
+    if (tempId === '10010') p.exp += count;
+    else if (tempId === '10011' || tempId === '10002') p.money += count;
+    else if (tempId === '10003') p.gold += count;
+  }
+}
+
 /** 本地已配置的副本 id 列表（server/data/fuben.json 的键） */
 function fubenIds(): string[] {
   try {

@@ -415,7 +415,13 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 354 IdMsg（删好友）/ 372 NoticeHaoYouResp（好友申请）/ 379 HaoYouLiaoTianLog（好友聊天历史）/
 // 405 Int2StrMsg（Boss 刷新）/ 406 GuaJiLog（挂机日志）/ 407 GuJiStatistics（挂机统计）。
 // 197 天赋点变更与 225 声望等级无真实台账/事件源，如实不接。
-const BASELINE = { c2sHandled: 895, s2cSent: 674 };
+// 第 189 轮 Batch-B2：18 号接线（fubenclaim.ts 324/325/326/337/339、lookup.ts 355/378/391、tuoguanex.ts 403/404/409/471/472/477/542）。
+// C2S +12（895→907 实测）：324 首杀 / 325 亲交 / 326 亲交列表 / 337 一键结果 / 339 一键领取 /
+// 355 私聊对象 / 378 查找好友 / 391 排行榜 / 403 挂机设置 / 409 托管背包 / 471 匕钻兑换 / 472 点金 / 477 首充 / 542 线索。
+// S2C +3（674→677 实测）：403 GuaJiSet（保存回显）/ 409 ItemsResp（托管背包）/ 542 IdMsg（线索 echo）；
+// 404 GuaJiInfoResp 原本就有字面量发送，只把 guajiSet 从 {} 换成 teGuaJiInfoResp 的完整 6 字段（原写法让客户端 AIManager .sort() 崩）。
+// 471/477 两侧都没有 resp 类型，只走 ackCode；472 HOT resp=BindMoneyInfo 7 字段、OLD 只有 1..5，按 isHot 分支。
+const BASELINE = { c2sHandled: 907, s2cSent: 677 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

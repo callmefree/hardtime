@@ -458,6 +458,11 @@ export interface PlayerRecord {
   fubenBoxes?: number[];
   /** 第 82 轮：本次副本死亡次数（S2C_336 回给客户端做复活提示） */
   fubenDeaths?: number;
+  /** 189：副本 BOSS 首杀 / 亲交领取账本（fubenclaim.ts 的 FcState；老档缺失 → 运行时惰性建 {}） */
+  fubenClaim?: {
+    claimed?: Record<string, true>;
+    qingjiao?: Record<string, { count: number; done: boolean }>;
+  };
   /** 第 82 轮：C2S_124 的激活开关（客户端收到回包后取反） */
   fubenJiHuo?: number;
   /** 已拥有的坐骑 id（MountSystemData.id） */
@@ -522,6 +527,26 @@ export interface PlayerRecord {
     addMs?: number;
     kills?: Record<string, number>;
   };
+  /** 第 189 轮 Batch-B2：托管挂机设置（GuaJiSet 的 1:1 落库形态；404 回带，403 整体覆盖） */
+  tuoGuanSet?: {
+    autoTransfer: number;
+    autoBuyDrug: number;
+    monsterId: string[];
+    mapId: string;
+    gjPoint: { it1: number; it2: number };
+    jumpBossId: string[];
+  };
+  /** 第 189 轮 Batch-B2：点金 DianJin 每日状态（dayKey 不符即视为已重置） */
+  dianjin?: {
+    dayKey: string;
+    freeUsed: number;
+    paidUsed: number;
+    adUsed: number;
+  };
+  /** 第 189 轮 Batch-B2：无钱包字段的数字代币（10201/10202 …）→ 余额；键是货币 id 字符串 */
+  wallets?: Record<string, number>;
+  /** 第 189 轮 Batch-B2：匕钻兑换台账（仅审计，正确性依赖 money/gold/wallets） */
+  bzEx?: { day?: string; used?: Record<string, number> };
   /** 第 167 轮：一键助手 yiJianZhuShou 台账（day 自然日，跨日清空 claimed；claimed[id]=2 已领） */
   zhushou?: {
     day?: string;
