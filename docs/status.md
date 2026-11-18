@@ -976,6 +976,15 @@ S2C 未下发（198 / 303）
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 166 轮：幻境 / 团本分层延续族 942 / 943 / 949 / 1513 / 1514（goal_round 36/45）
+
+- 五号（942 幻境排行 / 943 幻境宝箱 / 949 下一层挑战 / 1513 团本首通列表 / 1514 首通领取）只存在于热更表，旧表 proto/msgmap.json 的 req/resp 全缺，handler 一律先 isHot() 判空 ack，避免 ctx.send 撞 no response type。
+- 新增 server/src/hjx.ts：HuanjingPassRewardData 360 行（单人/三人/五人各 120 层）合成 942 榜单（rankType 原样回显、每行 playerInfo 与 playerOtherInfo 各 >=1、用时榜给 times、难度榜给 floor=999 + hurtStr），HuanjingConst 离线收益折算 943 宝箱（offlineTime=7200000 毫秒、首次按整窗计、不足 1 分钟拒绝、真实入包/入钱包并落档 lastMs），TuanBenCengData 270 行/18 图生成 1513/1514 首通列表（intValue2 0/1/2 状态、逐层链式解锁、5/10/15 层 reward 真实发放）。
+- 949 无 resp 类型只回 code：校验 (mapId,type,ceng) 命中配置且地图存在后写 ctx.hjCeng 并 enterMapAt 真的换图，950/951 改为优先读 ctx.hjCeng，面板层数与所选层一致；未知层回 -1 且不换图。
+- 探针 tools/check-hjx.mjs 的两处幂等口径：943 失败帧在 defaults:false 下 list 被省略成 undefined，按「无可领条目」断言；1514 锁层样例取另一张图（刚领过的图下一层已开放）。unit 52/52、9106 HOT e2e 42/42 连跑两次、9107 OLD e2e 6/6，两侧日志零 error/verify/encode。
+- 覆盖度 BASELINE 816/563 → 821/566（C2S +5 实测、S2C +3：949 无 resp 不计），handler 870→875，sends 732→736，C2S 81.5%、S2C 66.9%，COVERAGE_GATE_GREEN、PROTO_COMPAT_FULL_OK blocked_signals=0。
+- 默认表 regress 40/0，9100 HOT + 19100 OLD acceptance 77/77。
+- 诚实边界：942 为合成榜（本地无跨玩家幻境成绩，玩家名次固定第 3）；943 离线收益按固定时间窗折算，不建模跨天累积上限与宝箱等级；949 层数来自客户端请求而服务端无幻境进度落库；1513/1514 首通按同图低层已领的单调链近似，与真实团队副本通关事件未打通；跨族遗留：721 handler 仍是 f1001 口径且只发 strValue，客户端按 T_f10xx 查并读 intValue/intValue4，秘境层数面板未随本轮修正，留后续 TeamFubenStatus 族处理。
 ## 第 165 轮：铁匠铺 61 精造 / 67 重铸 / 68 突魄 / 69 精造重置（goal_round 35/45）
 
 - 底座扩写 server/src/equips.ts：EquipDef 新增 subType / random / otherPlace / jingZao / jingZaoCost / jingZaoLucky / maxUpgradeJieji / maxRefineJieji / maxTzUpgrade / specificAttr / appAttr；mainAttr 由 3 条扩到 4 条并修正字段名（Str2Msg 的值列是 strValue2，旧实现错用 intValue）。

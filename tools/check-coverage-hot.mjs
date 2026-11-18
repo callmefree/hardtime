@@ -269,7 +269,12 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // S2C +4（559→563 实测）：65 DecomposeSet（NetClient + DecomposeDlg 真消费）、67 ReforgeResp（EquipChonZhuView/JingzaoDlg/EquipUpgradeDlg）、
 // 68 LeapResp（EquipTuPoView）、69 ForgeResp（JingzaoResetDlg）；61 的 ForgeResp 在 client-hot 只出现在 MessageProto.ts，
 // 属 sendMsgCallBack 回调式、无 netFun 消费者，按既有口径不计入。
-const BASELINE = { c2sHandled: 816, s2cSent: 563 };
+// 第 166 轮：幻境 / 团本分层延续族 942 / 943 / 949 / 1513 / 1514（纯热更表号，旧表空 ack）。
+// C2S +5（816→821 实测）：942 IntMsg{rankType}、943 空包领宝箱、949 Int2StrMsg 下一层挑战、
+// 1513 空包拉首通列表、1514 IntStrMsg 领首通；五个号客户端都有真实 sendMsg/sendMsgCallBack 调用点。
+// S2C +3（563→566 实测）：942 DreamRankResp、943 IntStrMsgList、1513/1514 共用的 DaMiJingList；
+// 949 无 resp 类型只回 code，故不计入 s2cSent。
+const BASELINE = { c2sHandled: 821, s2cSent: 566 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

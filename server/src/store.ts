@@ -469,6 +469,10 @@ export interface PlayerRecord {
     isUnlockedHuanhuaEquip: number;
     isMonengEquip: number;
   };
+  /** 第 166 轮：幻境宝箱（943）最近一次领取时间（毫秒），离线收益按 HuanjingConst.offlineTime 窗口折算 */
+  huanjingBox?: { lastMs: number };
+  /** 第 166 轮：团本分层首通领取台账（"mapId_层数" → 2 已领；缺省视为未领） */
+  tfShouTong?: Record<string, number>;
   /** 邮件（C2S_151/152/153/154/155） */
   mails?: MailRecord[];
   /** 好友列表（单机：演示数据 + 玩家主动添加） */

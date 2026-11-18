@@ -105,6 +105,7 @@ import {
 } from './damijing.ts';
 // 第 159 轮：幻境副本 HuanJingFubenView 950 / 951 面板
 import { hjFloorOf, hjMonsterPayload } from './huanjing.ts';
+import { hjBoxClaim, hjChallengeRow, hjRankPayload, tfClaim, tfShouTongRows } from './hjx.ts';
 import {
   hhApply,
   hhClaimBox,
@@ -495,6 +496,8 @@ interface Ctx {
   dmjKills?: { boss: number; mob: number };
   /** 第 140 轮：大秘境当前层数（进图时取自房间 ceng，单人无房间记 1） */
   dmjCeng?: number;
+  /** 第 166 轮：幻境当前挑战层数（949 选层后写入，950/951 面板读取） */
+  hjCeng?: number;
   /** 当前所在组队房间 id（多连接广播按它筛选同房间成员） */
   roomId?: string;
   /** 最近一条收到的 msgId（少数共享结构的响应要据此决定回哪个 id） */
@@ -8145,7 +8148,10 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) { ackCode(ctx, 950, -1, uuid); return; }
     const opts = copyViewOptsOf(ctx);
-    const floor = Number(opts.floor) >= 1 ? Number(opts.floor) : hjFloorOf(String(p.mapId ?? ''));
+    // 第 166 轮：949 选层后写 ctx.hjCeng，面板层数以它为准（房间 ceng / 地图最小层依次兜底）
+    const floor = Number(ctx.hjCeng ?? 0) >= 1
+      ? Number(ctx.hjCeng)
+      : Number(opts.floor) >= 1 ? Number(opts.floor) : hjFloorOf(String(p.mapId ?? ''));
     const body = copyViewBody(ctx as unknown as ScenePeer, scenePeersOf(ctx) as unknown as ScenePeer[], { ...opts, floor });
     ctx.send(950, body, 0, uuid);
     ctx.log("HUANJING VIEW 950 map=" + String(p.mapId ?? '') + " floor=" + floor + " n=" + body.players.length);
@@ -8156,10 +8162,100 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) { ackCode(ctx, 951, -1, uuid); return; }
     const room = ctx.roomId ? getRoom(ctx.roomId) : null;
-    const ceng = Number(room?.ceng ?? 0) >= 1 ? Number(room.ceng) : hjFloorOf(String(p.mapId ?? ''));
+    const ceng = Number(ctx.hjCeng ?? 0) >= 1
+      ? Number(ctx.hjCeng)
+      : Number(room?.ceng ?? 0) >= 1 ? Number(room.ceng) : hjFloorOf(String(p.mapId ?? ''));
     const body = hjMonsterPayload(String(p.mapId ?? ''), ceng, String(room?.leaderId ?? p.id));
     ctx.send(951, body, 0, uuid);
     ctx.log("HUANJING VIEW 951 map=" + String(p.mapId ?? '') + " ceng=" + ceng + " boss=" + (Array.isArray(body.bossInfo) ? body.bossInfo.length : 0));
+  },
+  // ---- 第 166 轮：幻境 / 团本分层延续族 —— 942 幻境排行 / 943 幻境宝箱 / 949 下一层挑战 ----
+  // 五号（942/943/949/1513/1514）只存在于热更表，旧表 req/resp 全缺：先 isHot() 判空 ack，
+  // 绝不 ctx.send（否则撞 "no response type for msgId"，帧发不出去）。
+  // 942 的 rankType 必须原样回显请求值 —— 客户端 rankMap 以 rankType 为键，三个页签各取一份。
+  942: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 942, 0, uuid);
+    const body = hjRankPayload(ctx.player, d?.it);
+    ctx.send(942, body, 0, uuid);
+    ctx.log("HUANJING RANK 942 type=" + String(body.rankType) + " rows=" + (body.DreamRankPlayer as unknown[]).length + " my=" + String(body.myRank));
+  },
+  // 943 幻境宝箱：领离线收益（HuanjingConst.offlineItem × 累积时长 / offlineTime），真实入包并落档
+  943: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 943, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 943, -1, uuid);
+    const res = hjBoxClaim(p, Date.now());
+    if (!res.ok) {
+      ctx.send(943, { list: [], hdEndTime: res.hdEndTime }, -1, uuid);
+      ctx.log("HUANJING BOX 943 -> " + res.reason);
+      return;
+    }
+    for (const it of res.items) {
+      if (it.tempId === "10004") p.gold += it.count;
+      else if (it.tempId === "10002") p.money += it.count;
+      else { addItemToBag(ctx, it.tempId, it.count); pushItemStock(ctx, p, it.tempId); }
+    }
+    world.save();
+    ctx.send(943, { list: res.items.map((it) => ({ intValue: it.count, strValue: it.tempId })), hdEndTime: res.hdEndTime }, 0, uuid);
+    pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }, { key: 10004, value: String(p.gold ?? 0) }], uuid);
+    ctx.log("HUANJING BOX 943 claim " + res.items.map((it) => it.tempId + "x" + it.count).join(","));
+  },
+  // 949 幻境下一层挑战：Int2StrMsg{intValue:type,intValue2:层,strValue:mapId}，无 resp → 只回 code；
+  // 校验命中 HuanjingPassRewardData 且地图存在后真的换图（否则面板停在旧层），层数写 ctx.hjCeng 给 950/951。
+  949: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 949, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 949, -1, uuid);
+    const mapId = String(d?.strValue ?? "").trim();
+    const type = Number(d?.intValue ?? 0) || 0;
+    const ceng = Number(d?.intValue2 ?? 0) || 0;
+    const row = hjChallengeRow(mapId, type, ceng);
+    if (!row || !getMap(row.mapId)) {
+      ackCode(ctx, 949, -1, uuid);
+      ctx.log("HUANJING CHALLENGE 949 reject map=" + mapId + " type=" + type + " ceng=" + ceng);
+      return;
+    }
+    ctx.hjCeng = row.ceng;
+    enterMapAt(ctx, row.mapId, 0, 0);
+    ackCode(ctx, 949, 0, uuid);
+    ctx.log("HUANJING CHALLENGE 949 " + p.name + " map=" + row.mapId + " type=" + row.type + " ceng=" + row.ceng);
+  },
+  // ---- 第 166 轮：团本分层首通 1513（列表）/ 1514（领取），载荷 DaMiJingList{list[Int2Str2Msg]} ----
+  // 行语义：strValue=mapId、intValue=层数、intValue2 0 未开放 / 1 可领 / 2 已领、strValue2=层名。
+  // 首通进度按「同图低层已领才开放本层」单调链近似（TuanBenCengData.needPreLayer 同语义）。
+  1513: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1513, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1513, -1, uuid);
+    const list = tfShouTongRows(p);
+    ctx.send(1513, { list }, 0, uuid);
+    ctx.log("TF SHOUTONG 1513 rows=" + list.length + " open=" + list.filter((r) => r.intValue2 === 1).length);
+  },
+  1514: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1514, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1514, -1, uuid);
+    const r = tfClaim(p, d?.strValue, d?.intValue);
+    const gain: string[] = [];
+    if (r.ok) {
+      for (const it of r.items) {
+        // 首通奖励 TuanBenCengData.reward 形如 "10203,400"：数字 id 落钱包（无对应钱包时按惯例落 money），
+        // I 前缀走背包 + pushItemStock（同 802 领奖的既有发货惯例）。
+        if (isVirtualItem(it.tempId)) {
+          const purse = purseOf(Number(it.tempId)) ?? 'money';
+          p[purse] = (p[purse] ?? 0) + it.count;
+        } else {
+          addItemToBag(ctx, it.tempId, it.count);
+          pushItemStock(ctx, p, it.tempId);
+        }
+        gain.push(it.tempId + 'x' + it.count);
+      }
+      world.save();
+      if (gain.length) pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }, { key: 10004, value: String(p.gold ?? 0) }], uuid);
+    }
+    const list = tfShouTongRows(p);
+    ctx.send(1514, { list }, r.ok ? 0 : -1, uuid);
+    ctx.log("TF SHOUTONG 1514 " + p.name + " " + String(d?.strValue ?? "-") + "#" + String(d?.intValue ?? "-") + " -> " + r.reason + (gain.length ? " gain=" + gain.join(",") : "") + " open=" + list.filter((x) => x.intValue2 === 1).length);
   },
   // 962 ArenaRankInfo：跨服榜单刷新（ArenaSignUpDlg.onRefreshView 监听 632/962 同一回调）；
   // 该号只有响应类型（bodyless），直接回一份与 632 同构的榜单即可。
