@@ -484,6 +484,10 @@ export interface PlayerRecord {
     day?: string;
     claimed?: Record<string, number>;
   };
+  /** 第 168 轮：团本额外奖励台账（331 面板回发 332 领取；key = "mapId|itemId" → 1 已领） */
+  fubenEwai?: Record<string, number>;
+  /** 第 168 轮：团本结算台账（318 每次退出团本图推结算面板，同一张图同一自然日只发一次物品） */
+  fubenSettle?: Record<string, string>;
   /** 邮件（C2S_151/152/153/154/155） */
   mails?: MailRecord[];
   /** 好友列表（单机：演示数据 + 玩家主动添加） */

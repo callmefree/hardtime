@@ -478,8 +478,11 @@ const m2 = last(A, 1535);
 ck('A 1537 重置后回到自选界面（status 0）', m2 && (m2.d.mibaoGameStatus ?? 0) === 0 && (m2.d.mibaoZixuanId ?? []).length === 0);
 A.clear();
 await A.send(1536, { strValue1: sel[0], strValue2: sel[1], strValue3: sel[2], strValue4: sel[3], intValue1: 1 });
+await waitPush(A, 1536);
 await A.send(1535, null);
-const m3 = last(A, 1535);
+// 1535 回包在并发下可能晚于固定 320ms；有界等待新帧再断言，避免假红。
+let m3 = last(A, 1535);
+for (let i = 0; i < 75 && !(m3 && m3.d && m3.d.mibaoGameStatus === 1); i++) { await sleep(40); m3 = last(A, 1535); }
 const keys = m3 ? m3.d.mibaoZixuanIdNum : [];
 ck('A 1536 重置后可再次自选', m3 && m3.d.mibaoGameStatus === 1);
 
@@ -528,4 +531,3 @@ console.log('e2e ' + pass + '/' + checks.length);
 console.log(pass === checks.length ? 'PASS fate' : 'FAIL fate');
 A.ws.close(); B.ws.close(); C.ws.close();
 process.exit(pass === checks.length ? 0 : 1);
-

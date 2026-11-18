@@ -8,12 +8,12 @@
 | 维度 | 数值 | 口径 |
 |---|---|---|
 | 热更表消息号 | req 727 / resp 1064 / 并集 1298 | `proto/hot/msgmap.json` |
-| 服务端 handler | **880** | `server/src/index.ts` handler 表 |
-| 服务端字面量下发号 | **742** | `ctx.send(<id>)` / `sendAs(<id>)` |
+| 服务端 handler | **882** | `server/src/index.ts` handler 表 |
+| 服务端字面量下发号 | **744** | `ctx.send(<id>)` / `sendAs(<id>)` |
 | C2S 客户端可达 | **1007**（有请求体 696 + 无请求体 311） | client-hot 源码引用 ∩ 热更表 |
-| C2S 已实现 / 缺口 | **826 / 181**（82.0%） | 可达 ∩ handler |
+| C2S 已实现 / 缺口 | **828 / 179**（82.2%） | 可达 ∩ handler |
 | S2C 客户端有消费者 | **846** | client-hot 源码引用 ∩ 热更表 |
-| S2C 已下发 / 缺口 | **571 / 275**（67.5%） | 消费者 ∩ 字面量下发 |
+| S2C 已下发 / 缺口 | **573 / 273**（67.7%） | 消费者 ∩ 字面量下发 |
 | 表外死号 | handler 14 / send 3 | 号不在 req ∪ resp |
 
 ## 1. 为什么不是「727 条全写 handler」
@@ -29,7 +29,6 @@
 | `TeamFubenWishDlg.ts` | 3 | 724, 725, 726 |
 | `AprilFoolsZhuanPanView.ts` | 3 | 1857, 1858, 1859 |
 | `SkillPreSetItem.ts` | 2 | 196, 198 |
-| `FubenReward1Dlg.ts` | 2 | 203, 331 |
 | `HofDlg.ts` | 2 | 622, 624 |
 | `ArenaBuyCountDlg.ts` | 2 | 641, 971 |
 | `SpringManager.ts` | 2 | 757, 2046 |
@@ -51,12 +50,13 @@
 | `HJZCHuoBanItem.ts` | 2 | 2095, 2097 |
 | `ChongZhiManager.ts` | 2 | 2133, 2138 |
 | `GmDlg.ts` | 1 | 9 |
+| `RoleZhuangBeiView.ts` | 1 | 12 |
 
 ## 3. S2C 缺口按响应类型归组（前 20）
 
 | 响应类型 | 缺口号数 | 号列表（前 10） |
 |---|---|---|
-| `IdMsg` | 45 | 28, 50, 183, 185, 194, 272, 331, 354, 379, 685 … |
+| `IdMsg` | 44 | 28, 50, 183, 185, 194, 272, 354, 379, 685, 724 … |
 | `IntStrMsg` | 37 | 71, 116, 119, 120, 122, 238, 252, 332, 378, 429 … |
 | `IntMsg` | 28 | 36, 86, 239, 242, 391, 425, 480, 571, 753, 754 … |
 | `Accepttask` | 20 | 592, 595, 596, 612, 653, 654, 657, 658, 755, 1062 … |
@@ -67,11 +67,11 @@
 | `StartGame` | 6 | 309, 347, 709, 797, 1631, 1811 |
 | `Int4StrMsg` | 4 | 671, 674, 722, 2087 |
 | `IntStrList` | 3 | 90, 1362, 2046 |
-| `CopyMapResultResp` | 3 | 318, 349, 728 |
 | `IntStrMsgList` | 3 | 431, 726, 739 |
 | `KickRoom` | 3 | 708, 1636, 1816 |
 | `HeroDWLootList` | 2 | 216, 1511 |
 | `RoomConditions` | 2 | 301, 701 |
+| `CopyMapResultResp` | 2 | 349, 728 |
 | `IntStrs` | 2 | 353, 1999 |
 | `Int3Str2Msg` | 2 | 476, 2075 |
 | `TimeGiftInfo` | 2 | 601, 602 |

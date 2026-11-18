@@ -894,6 +894,14 @@
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+## 第 168 轮：副本奖励 FubenReward 半族 331 / 332 + S2C_318 结算（goal_round 36/45）
+
+- **新增**：`server/src/fubenewai.ts`（210 行）—— 读 `FubenBossConfig.txt` 的 bossId / mapId / drops / firstDrops，提供 `fwIsTeamMap`（复用 `tfbIsTeamMap`，与客户端 `isTeamFuBenMap` 同口径）、`fwPickBoss`、`fwDropsOf`、`fwOtherRewardPayload`（331）、`fwRewardItems`（firstDrops 聚合或 drops 前 3 条回退）、`fwClaimKey`/fwClaimed/fwMarkClaimed（按 mapId|itemId 记一次性台账）、`fwDay` 与 `fwSettlePayload`（318）。
+- **接线**：`server/src/store.ts` 增 `fubenEwai` / `fubenSettle` 台账；`server/src/index.ts` 新增 331 / 332 handler，并在 C2S_214「退出副本」中给团本图补推 S2C_318（同图同日只发一次物品）；`grantFwItem` 将 10002/10004 记入钱包并推 S2C_15，其余 I 前缀入包。
+- **契约与坑**：①331 面板的 `endTime` 必须是未来毫秒，否则客户端打开即关；②`bossId` 必须命中 FubenBossConfig，否则 `list.setData(undefined)` 崩；③handler **绝不回推** 202/216/799，否则客户端再次发 331 成无限回环；④332 无 resp 类型，只 ack 空帧；⑤S2C_318 的 FubenManager 监听无 `e` 守卫，body 不能是 0 字节（四个 int32 明写 0 即 8 字节）；⑥`leftTime` 按毫秒给 0，不起倒计时。
+- **验证**：unit 35/35；隔离服 9106 HOT e2e 25/25 ×2、9107 OLD e2e 23/23，日志零 error/verify/encode；覆盖度 C2S 826→828（82.2%）、S2C 571→573（67.7%）、handlers 882、sends 744，`COVERAGE_GATE_GREEN`；`PROTO_COMPAT_FULL_OK`；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77；真实 fixture 复跑 25/25。
+- **诚实边界**：`FubenConfig.reward/clearanceReward/vipReward/lootId` 是掉落组 id，全库无定义表，故通关物品改由 `FubenBossConfig.firstDrops` 聚合；318 挂在「退出副本」而非 Boss 全灭实时事件；`rlt` / `retry` / `retryStatus` 恒 0；331 的 drops 直透官方配置，未做随机掉落。
+- 验收探针稳健性：`tools/check-fate.mjs` 的 1536 重置后自选断言补上 S2C_1536 推送有界等待 + 1535 回包 3 秒轮询（并发下固定 320ms 会偶发假红），单跑 69/69 后第三轮全量 77/77。
 ## 第 167 轮：托管加时间 TuoGuan 410 / 411 / 412 + 一键助手 1771 / 1772 / 413（goal_round 35/45）
 
 - 六号（410 托管任务列表 / 411 单条推送 / 412 领取加时 / 1771 助手列表 / 1772 助手领取 / 413 清剿收益预览）只存在于热更表，旧表 proto/msgmap.json 的 req/resp 全缺，handler 一律先 isHot() 判空 ack，避免 ctx.send 撞 no response type。

@@ -109,6 +109,8 @@ import { hjBoxClaim, hjChallengeRow, hjRankPayload, tfClaim, tfShouTongRows } fr
 // 第 167 轮：托管加时间 TuoGuan 410/412 + 一键助手 yiJianZhuShou 1771/1772/413
 import { tgClaim, tgKillNote, tgPayload, tgTaskBody } from './tuoguan.ts';
 import { zsClaim, zsPayload, zsPreviewPayload } from './zhushou.ts';
+// 第 168 轮：副本奖励 FubenReward 半族（331 团本额外奖励面板 / 332 领取 / 318 结算面板）
+import { fwClaimKey, fwClaimed, fwDay, fwIsTeamMap, fwMarkClaimed, fwOtherRewardPayload, fwRewardItems, fwSettlePayload } from './fubenewai.ts';
 import {
   hhApply,
   hhClaimBox,
@@ -9271,11 +9273,57 @@ const handlers: Record<number, Handler> = {
   214: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return;
+    // 第 168 轮：团本图（FubenConfig.mainType 非 0）不是 isCopyMap，maybeFubenClear 永远到不了，
+    // 因此在「退出副本」这条唯一出口上补一次 S2C_318 结算面板；同一张图同一自然日只发一次物品。
+    const from = String(p.mapId ?? '');
+    if (fwIsTeamMap(from)) {
+      const day = fwDay();
+      const st = (p.fubenSettle ??= {});
+      const fresh = String(st[from] ?? '') !== day;
+      const granted: string[] = [];
+      if (fresh) {
+        for (const it of fwRewardItems(from)) if (grantFwItem(ctx, it.tempId, it.count)) granted.push(it.tempId + 'x' + it.count);
+        st[from] = day;
+        world.save();
+      }
+      const settle = fwSettlePayload(from, isHot(), fresh);
+      ctx.send(318, settle, 0, 0);
+      ctx.log(`FUBEN SETTLE 318 ${from} fresh=${fresh ? 1 : 0} items=${granted.join(',')}`);
+    }
     // returnMapId 可能是历史遗留的未知地图（例如活动图未登记进 MapConfig）→ 回主城兜底
     const back = getMap(String(p.returnMapId ?? '')) ? String(p.returnMapId) : 'm1001';
     ctx.log(`FUBEN LEAVE ${String(d?.str ?? '')} -> ${back}`);
     ctx.roomId = undefined;
     enterMapAt(ctx, back, NaN, NaN, uuid);
+  },
+  // C2S_331 IdMsg{str:itemid}：团本额外奖励面板（客户端收到 202/216/799 且当前图是团本时自动发一次）
+  // 注意：绝不能在这里回推 202/216/799 —— 客户端会再发 331，形成无限回环。
+  331: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 331, -1, uuid);
+    const mapId = String(p.mapId ?? '');
+    if (!fwIsTeamMap(mapId)) return ackCode(ctx, 331, 0, uuid);
+    const itemId = String(d?.str ?? '');
+    ctx.send(331, fwOtherRewardPayload(mapId, itemId, isHot()), 0, uuid);
+    ctx.log(`FUBEN EWAI 331 ${mapId} itemid=${itemId}`);
+  },
+  // C2S_332 IntStrMsg{intValue 1 领取 / 0 放弃, strValue itemId}：无 resp 类型，ack 空帧即关面板
+  332: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 332, -1, uuid);
+    const mapId = String(p.mapId ?? '');
+    if (!fwIsTeamMap(mapId)) return ackCode(ctx, 332, 0, uuid);
+    const take = Number(d?.intValue ?? 0) === 1;
+    const itemId = String(d?.strValue ?? '');
+    const key = fwClaimKey(mapId, itemId);
+    const granted: string[] = [];
+    if (take && !fwClaimed(p, key)) {
+      for (const it of fwRewardItems(mapId)) if (grantFwItem(ctx, it.tempId, it.count)) granted.push(it.tempId + 'x' + it.count);
+      fwMarkClaimed(p, key);
+      world.save();
+    }
+    ackCode(ctx, 332, 0, uuid);
+    ctx.log(`FUBEN EWAI 332 ${mapId} take=${take ? 1 : 0} granted=${granted.join(',')}`);
   },
   // C2S_323 IdMsg{str:mapId}：副本首领信息 -> S2C_323 MapBossInfo
   323: (d, ctx, uuid) => {
@@ -10319,6 +10367,28 @@ function pushBag0(ctx: Ctx, tempId: string, count: number): void {
     p.items.push({ uuid, tempId, count, bag: 0, slot });
     ctx.send(10, { addList: [{ tempId, uuid, count, createTime: String(Date.now()), currIndexX: 0, currIndexY: slot, isBind: 1, isLock: 0 }], delList: [], uptList: [], operate: 1 }, 0, 0);
   }
+}
+
+/** 第 168 轮：团本奖励发货。10002 → 钱、10004 → 金（与 943 幻境宝箱同口径），其余数字 id 跳过，
+ *  I 前缀入 0 号包、装备入 4 号包（addItemToBag 自己分流）。 */
+function grantFwItem(ctx: Ctx, tempId: string, count: number): boolean {
+  const p = ctx.player;
+  if (!p) return false;
+  const id = String(tempId ?? '');
+  const n = Math.max(0, Math.floor(Number(count) || 0));
+  if (!id || n <= 0) return false;
+  if (id === '10002') {
+    p.money += n;
+    pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }], 0);
+    return true;
+  }
+  if (id === '10004') {
+    p.gold += n;
+    pushAttrs(ctx, p.id, [{ key: 10004, value: String(p.gold) }], 0);
+    return true;
+  }
+  if (/^[0-9]+$/.test(id)) return false;
+  return addItemToBag(ctx, id, n);
 }
 
 function addItemToBag(ctx: Ctx, tempId: string, count: number): boolean {

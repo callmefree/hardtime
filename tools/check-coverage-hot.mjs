@@ -280,7 +280,12 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 1771 MainBottom/DaTingMainBottom/yiJianZhuShouDlg、1772 yiJianZhuShouDlg.onGetArward、413 FubenQingJiaoBagDlg。
 // S2C +5（566→571）：410 RobotAccepttask、412 IdMsg、1771 IntStrList、1772 IntMsg、413 ItemsResp；
 // 411 Accepttask 是 412 成功后的服务端推送（客户端 NetClient.ts 注册了 S2C_411），不占 C2S 增量。
-const BASELINE = { c2sHandled: 826, s2cSent: 571 };
+// 第 168 轮：副本奖励 FubenReward 半族 331 / 332 + S2C_318 结算。
+// C2S +2（826→828）：331 IdMsg{itemid}（TeamOtherRewardDlg 面板触发）、332 IntStrMsg（领取/放弃回调）；
+// 两号旧表 req 缺失，handler 先做团本图判定，旧表回空 ack。
+// S2C +2（571→573）：331 TeamOtherReward、318 CopyMapResultResp（214 退出团本时推）。
+// 332 无 resp 类型只回 code，不占 s2c 增量。
+const BASELINE = { c2sHandled: 828, s2cSent: 573 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
