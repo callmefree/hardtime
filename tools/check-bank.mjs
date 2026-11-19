@@ -72,6 +72,14 @@ const login = async (c, accId, roleId) => { await c.send(1, { accId }); await c.
 const of = (c, id) => c.got.filter((f) => f.id === id);
 const resps = (c, id) => of(c, id).filter((f) => f.uuid !== 0);
 const pushes = (c, id) => of(c, id).filter((f) => f.uuid === 0);
+// 40ms 步进有界轮询：固定 sleep 在验收负载下会丢帧（第 205 轮假红修复）
+const waitF = async (c, id, pred = () => true, ms = 2500) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { const hit = of(c, id).find(pred); if (hit) return hit; await sleep(40); }
+  return null;
+};
+const waitAck = (c, id, ms = 2500) => waitF(c, id, (f) => f.uuid !== 0, ms);
+const waitPush = (c, id, ms = 2500) => waitF(c, id, (f) => f.uuid === 0, ms);
 // S2C_10 的 add/del/upt 展开成 {kind,tempId,uuid,bag,slot}
 const moves = (c) => {
   const out = [];
@@ -210,9 +218,10 @@ const newName = '第78轮金库';
 const newIcon = [...iconIds][Math.min(2, iconIds.size - 1)];
 a.clear();
 await a.send(554, { intValue: 0, strValue: newName, strValue2: newIcon });
-const ack554 = resps(a, 554);
+const ack554 = await waitAck(a, 554);
+await waitPush(a, 554);
 const push554 = pushes(a, 554);
-ck('554 改名 -> ack code=0', ack554.length === 1 && ack554[0].code === 0);
+ck('554 改名 -> ack code=0', !!ack554 && ack554.code === 0);
 ck('554 改名 -> 收到推送 S2C_554{intValue:0}', push554.length >= 1 && Number(push554[push554.length - 1].d?.intValue) === 0);
 const list4 = await pageListOf(a);
 ck('554 改名 -> 552 第 0 页页名 = ' + newName, !!list4[0] && list4[0].strValue === newName);

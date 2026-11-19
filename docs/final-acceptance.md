@@ -971,6 +971,64 @@
 - 192：`FubenConfig.freeTimes` 现网全 0，普通玩家看到「0 次」是真实状态，正数只能由内网 GM 授予；315 不拦进图，只影响建房界面的免费提示/门票显隐；没有做「每日自动发次数」的玩法入口。
 - 193：声望点数只有「击杀 `MonsterData.shengWang` 命中的怪」一个来源，没有 NPC 引导任务/商店兑换；现网 448 只怪全是 type=10011，其它 11 个类型要靠 GM `swAdd` 才有数据；e2e 没有真杀怪（用 GM 加点），掉落判定由 unit 的 `swRollKill` 固定随机边界覆盖。
 
+## 第 194–204 轮（2026-11-19）：M1 模型补齐 + 魔塔/团本/愚人节三族 + 覆盖口径修正
+
+> 本章覆盖第 194–204 共 11 轮。每轮按轻量门禁（语法 + unit + 隔离服 HOT/OLD e2e ×2 + 默认表 regress 40/0
+> + `COVERAGE_GATE_GREEN` + `PROTO_COMPAT_FULL_OK` + `node tools/roadmap.mjs --check`）后即提交；
+> 第 193 轮已走过一次完整八步，本轮末尾再走一次（见末节）。
+
+### 总账（截至第 204 轮）
+- 覆盖：C2S **976/1007（96.9%，gap 31）**、S2C **756/846（89.4%，gap 90）**、handlers **1033**、字面量下发 **980**；
+  相对第 193 轮的 967 / 740 / 1024 / 962，本轮 **+9 C2S / +16 S2C / +9 handlers / +18 sends**。
+- S2C 另有 **21 个号属协议不可下发**（两表都没有 resp 类型，`encodeResp` 抛 `no response type for msgId`），
+  单列后**可下发口径 756/825 = 91.6%**（缺口 69）。
+- ROADMAP 去重缺口 114 → **96**（硬阻塞 60→61、B 类 43→25、C 类 11→10，批次仍 3）。
+
+### 逐轮
+- **第 194 轮 M1-a（`ab84d82`）**：31 陷阱（`TrapData` 的 `trap<realId>` 模板 + `C2S_111` 施法投放 + 进图快照）、
+  120 技能 CD（`SkillData.cd` 毫秒 + `PlayerRecord.skillCd` 台账 + 登录 `S2C_193.cdTime`）、429 猎人补给（`lieRenConfigData` 窗口横幅）。
+  新增 `trappush.ts` / `skillcd.ts` / `hunter.ts`，GM 加 `cdReset` / `cdSet`。S2C 740→743、sends 962→965。
+- **第 195 轮（`eb787f0`）**：追赶助力 2061–2064，`TbJiaSuTaskData` 35 任务 × 7 Stage + `TbMeiRiGiftData` 7 档每日奖励（`zgzl.ts`），
+  签到 / 击杀 / 活跃度三钩子。C2S 967→970、S2C 743→747、handlers 1024→1027、sends 965→969。
+- **第 196 轮（`de313b4`）**：战前签到 2141/2142，`ZhanQianSignData` 14 天 + `ZhanQianConstData.openTimeDay=14` 滚动窗口，
+  补签只校验 `day<=今天`（与团本 1202 同口径）；`zhanqian.ts`。C2S 970→971、S2C 747→748、handlers 1027→1028、sends 969→970。
+- **第 197 轮（`730d8c2`）**：340 副本伤害榜，`fubenstat.ts` 从 `C2S_111` 真实扣血 + AI 致死事件累计，`C2S_214` 退出时下发；
+  客户端硬约束：每组恰好一行 `isZhujiao=1`、`name` 必须 `1.<名字>`。S2C 748→749、sends 970→971。
+- **第 198 轮（`04983fc`）**：1416 纷争魔塔跑马灯，五类事件来自真实阶段跃迁（`motaTick`）与审批结果（`motaApply` kind 1–5）；
+  **修掉一处真 bug**：kind=4 分支缺花括号使 `else if (kind===5)` 绑到内层 if，kind=5 永久不可达。S2C 749→750、sends 971→972。
+- **第 199 轮（`90dd36d`）**：1421 晋级弹窗，`MATCH→REST` 且 `ceng>=2`（真晋级）时推同层名次（`motaRankOf` 按 `guildScore` 降序、
+  同分 guildId 稳定），3→1 回绕不算晋级。S2C 750→751、sends 972→973。
+- **第 200 轮（`ea29de6`）**：531 活动红点聚合，`redpoint.ts` 发 18 格**全量快照**（客户端 `deal531` 先清后写），
+  只点亮 5 个有真实台账的格（签到 / 广告 / 战令 / 猎人补给 / 职业基金），其余 13 格恒 0 并写明理由。S2C 751→752、sends 973→974。
+- **第 201 轮（`378fa1f`）**：团本战备 2143–2146，`ZhanQianTaskData` 13 条（F_HdSign / F_KillMonsterByTid / F_KillMonsterMType / F_Hyd
+  四族真实进度，其余五族恒 0）+ `ZhanQianGift1Data` 7 档 / `ZhanQianGift2Data` 5 档礼包，货币档扣 `p.wallets`。
+  C2S 971→973、handlers 1028→1030、sends 974→976、C 类 11→9（2144/2146 由纯 C2S 占位转真 handler）。
+- **第 202 轮（`f2ea4c6`）**：覆盖口径修正——把 21 个「两表都没有 resp」的号从 S2C 缺口分母里单列（协议层不可下发），
+  `tools/coverage-hot.mjs` 与 `tools/roadmap.mjs` 同步，可下发口径 91.2%。产品代码零改动。
+- **第 203 轮（`37729d9`）**：愚人节星耀寻宝 1857/1858/1859，`aprilfools.ts` 由占位改真台账（`AprilFoolsXingYaoData` 抽取 +
+  `AprilFoolsXingYaoYLData` 7 级星耀 + `AprilFoolsXunBaoData` 10 档累计奖励），909/910/912/913/914 同源实化。
+  C2S 973→976、S2C 752→755、handlers 1030→1033、sends 976→979、B 类 31→28。
+- **第 204 轮（`0cce64e`）**：1412 魔塔预伤害弹窗，伤害取层图内 `C2S_111` 真实扣血、倒计时取 `MotaState.phaseEndsAt`；
+  **顺带修掉魔塔层图不刷怪的真缺陷**（`isDungeonMap` 的 `/^f\d+/` 不匹配 `fzmtzs_`，改按 `FubenConfig.boss` 补 `SPAWNS`）。
+  S2C 755→756、sends 979→980。
+
+### 重分类（不伪造）
+- **967 → 硬阻塞（跨服 3v3 战斗日志）**：客户端收到即发 `C2S_968`/`C2S_964` 并拉跨服排名，本服无 3v3 匹配与对局结算；
+  新增硬阻塞族 `quick3v3` 与 issue 草稿 `docs/github-issues/10-quick3v3.md`（device 草稿顺延为 `11-device-dual-login.md`）。
+- ~~1113 → C 类~~（**第 206 轮更正**）：`NetClient` 的分发是 `this.netFun[n] ? this.netFun[n].call(...) : c.instance.emit(n,e,o,l)`，**没有 netFun 条目的 S2C 也会以消息号作为事件广播**，面板用 `addEvent(S2C_x, cb)` 就能收到；`GuildManager.dealMsg_1113` 是真消费者（`guildPKComList` + `initCombatLit`）⇒ 1113 仍属 B 类（缺战斗日志模型），已移回 B 并并入 `combat-replay` 族。
+
+### 本轮如实不接（缺来源，不编造）
+- 114/115/116：免吟唱/免消耗需天赋或 buff 效果发放源，585 张配置表扫 `singChange`/`expendChange` 零命中（`aiWaitRelease` 只在 `SkillData` 表头出现一次）。
+- 117/119/122 缺 cd/ignoreCon/ignoreHp 配置；118 无 `path_guide` 几何；197 缺天赋点发放公式（`talentPoint` 恒 0）。
+- 933 无职业战令赛季窗口（`ZhanLingCLData` 只有 `buyHuoYueDu=3` / `lastDays=5`）；1501/1791 世界 Boss 场景无入场链路。
+- 1795 的 `MapConfig.allTime` 客户端不读（全仓零命中），无停留阈值；1503/1697 的 `CollectData.mapId` 整列为空。
+- 1852/1853 缺 `tanXianCost`（`updateBallCount()` 会 TypeError）；724 的 `fubenZhuFuData.txt` 0 数据行（`maxRevive` 读到 undefined）。
+- 779 是纯远程客服二维码图无事件语义；1351 的 `HuiGuiActRWData.serProgress` 162 行全空；1395 对白由客户端按血量比例取，无服务端表。
+- 1446/1504/1781/1864/1889 缺对应玩法模型（十一活动 / TBC 基础副本开关 / 世界 Boss 入口 / 半周年任务进度）。
+
+### 完整八步（第 204 轮收尾）
+全量验收 `bash tools/acceptance.sh`（91 项）→ **91/91 全绿**（`ACCEPTANCE_ALL_GREEN`、`ACCEPT_RC=0`，日志 `/workspace/.tmp/acceptance-20261119-220928`）；此前 77 项版本漏收了第 190–204 轮的 14 个模块单测，本轮补齐。
+
 ## 第 188 轮：战令 426 面板实化 / 427 领取 / 430 买活跃度（goal_round 52/200）
 
 **范围**：`server/src/zhanling.ts`（新增）、`server/src/index.ts`（426 空桩换实装 + 427/430 新 handler + 422 提交任务加活跃度钩子 + `zhanLingBody` 老表裁字段）、`tools/check-zhanling.mjs`（新增探针）、`tools/check-coverage-hot.mjs`（BASELINE 抬到 879/647）、`docs/proto-coverage-hot.md`（重生成）。

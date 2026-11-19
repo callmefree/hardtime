@@ -99,6 +99,21 @@ run battlefront_unit  node tools/check-battlefront.mjs --unit
 run bfscene_unit      node tools/check-bfscene.mjs --unit
 run hjzc_unit         node tools/check-hjzc.mjs --unit
 run partner_unit      node tools/check-partner.mjs --unit
+# 第 190–204 轮新增模块的离线单测（不占端口，纯逻辑/配置真读）
+run adlw_unit         node tools/check-adlw.mjs --unit
+run fbfree_unit       node tools/check-fbfree.mjs --unit
+run shengwang_unit    node tools/check-shengwang.mjs --unit
+run zgzl_unit         node tools/check-zgzl.mjs --unit
+run zhanqian_unit     node tools/check-zhanqian.mjs --unit
+run zqt_unit          node tools/check-zqt.mjs
+run mota_notice_unit  node tools/check-mota-notice.mjs
+run mota_promote_unit node tools/check-mota-promote.mjs --unit
+run mota_prehurt_unit node tools/check-motaprehurt.mjs --unit
+run fubenstat_unit    node tools/check-fubenstat.mjs --unit
+run redpoint_unit     node tools/check-redpoint.mjs --unit
+run aprilfools_unit   node tools/check-aprilfools.mjs --unit
+run m1a_unit          node tools/check-m1a.mjs --unit
+run gmisc_unit        node tools/check-gmisc.mjs --unit
 
 # 2) 双表对比（HOT + OLD 都要在）
 export HOT_PORT OLD_PORT

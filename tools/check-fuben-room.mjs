@@ -131,6 +131,12 @@ const checks = []; const ck = (n, c) => checks.push([n, !!c]);
 const clearAll = () => { A.clear(); B.clear(); C.clear(); };
 const last = (c, id) => { const h = c.hits(id); return h.length ? h[h.length - 1] : null; };
 const code = (c, id) => { const x = last(c, id); return x ? Number(x.code) : NaN; };
+// 40ms 步进有界轮询：等指定 code 的回包，避免固定 sleep 在验收负载下读旧帧（第 205 轮假红修复）
+const waitCode = async (c, id, want, ms = 2500) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { const x = last(c, id); if (x && Number(x.code) === want) return x; await sleep(40); }
+  return last(c, id);
+};
 
 
 // ---- 前置：把上一轮跑剩的房间与木桩队伍清干净（同一服务进程多跑几次必须幂等） ----
@@ -288,7 +294,8 @@ const mz2 = last(A, 1074);
 ck('1074 移出伙伴 code=0', Number(mz2?.code ?? -1) === 0);
 ck('1074 队伍回 1 人', (mz2?.d?.playerInfo ?? []).length === 1);
 await A.send(1074, { strValue: 'rb-tf-3' });
-ck('1074 重复移出 code=-1', code(A, 1074) === -1);
+const dup1074 = await waitCode(A, 1074, -1);
+ck('1074 重复移出 code=-1', Number(dup1074?.code ?? NaN) === -1);
 await A.send(1073, { strValue: 'rb-tf-2', intValue: 5 });
 clearAll();
 await A.send(1075, { str: 'fxlc1001' });

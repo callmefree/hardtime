@@ -151,7 +151,17 @@ function client(tag) {
   const hits = (mid) => got.filter((x) => x.id === mid);
   const pushes = (mid) => got.filter((x) => x.id === mid && x.uuid === 0 && x.d);
   const last = (mid) => { const h = hits(mid); return h.length ? h[h.length - 1] : null; };
-  return { tag, ws, send, clear, hits, pushes, last, got, opened, isErr: () => netError };
+  // 固定 sleep 在验收负载下必假红（实测 124 首帧延迟 580ms）⇒ 40ms 步进有界轮询。
+  const waitF = async (mid, pred = () => true, ms = 2500) => {
+    const end = Date.now() + ms;
+    for (;;) {
+      const f = last(mid);
+      if (f && pred(f)) return f;
+      if (Date.now() >= end) return f;
+      await sleep(40);
+    }
+  };
+  return { tag, ws, send, clear, hits, pushes, last, waitF, got, opened, isErr: () => netError };
 }
 
 const checks = [];
@@ -302,10 +312,12 @@ ck('S2C_338 it 是 0/1 红点状态', [0, 1].includes(Number(A.last(338)?.d?.it)
 // 124 激活开关（客户端取反）/ 1512 / 2053
 A.clear();
 await A.send(124, { it: 1 });
-ck('S2C_124 回 1 时客户端存 0', A.last(124)?.d?.it === 1);
+const f124a = await A.waitF(124, (f) => f?.d?.it === 1);
+ck('S2C_124 回 1 时客户端存 0', f124a?.d?.it === 1);
 A.clear();
 await A.send(124, { it: 0 });
-ck('S2C_124 回 0 时客户端存 1', A.last(124)?.d?.it === 0);
+const f124b = await A.waitF(124, (f) => f?.d?.it === 0);
+ck('S2C_124 回 0 时客户端存 1', f124b?.d?.it === 0);
 A.clear();
 await A.send(1512, null);
 ck('S2C_1512 code=0 且 str 为空串', A.last(1512)?.code === 0 && A.last(1512)?.d?.str === '');

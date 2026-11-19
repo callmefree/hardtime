@@ -2252,3 +2252,15 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
 1. 1412 只在**进入魔塔层图**时推一次，不周期重推（客户端面板本来就靠这一次打开）；
 2. 伤害只在 `p.preHurt` 存在期间累加，即「本轮进过层图之后」的扣血；阶段推进（`MotaState.phaseEndsAt` 变化）会整份重置，旧阶段伤害不带到新阶段；
 3. 层图刷怪用的是 `FubenConfig.boss` 列（`fzmtzs_003` 该列为空 ⇒ 三层仍然无怪，进去只会看到伤害 0）。
+
+## 第 205 轮：完整八步收尾——验收脚本补齐 + 两处探针时序加固
+
+- **背景**：goal 第 5 轮（第 194–204 轮收口后走一次完整八步）。核对发现 `tools/acceptance.sh` 完全没有收录第 190–204 轮新增的 14 个探针（只有 `check-mota` 在列），意味着「全量验收」并没有覆盖这些交付，属**门禁盲区**而不是探针本身有问题。
+- **交付**：
+  ① `tools/acceptance.sh` 新增 14 项离线单测（不占端口、纯逻辑/配置真读）：`adlw_unit` / `fbfree_unit` / `shengwang_unit` / `zgzl_unit` / `zhanqian_unit` / `zqt_unit` / `mota_notice_unit` / `mota_promote_unit` / `mota_prehurt_unit` / `fubenstat_unit` / `redpoint_unit` / `aprilfools_unit` / `m1a_unit` / `gmisc_unit`，验收项 **77 → 91**；
+  ② `tools/check-bank.mjs`：新增 `waitF` / `waitAck` / `waitPush`（40ms 步进有界轮询），554 改名改图标一步不再用固定 340ms 读回包；
+  ③ `tools/check-fuben-room.mjs`：新增 `waitCode`，1074「重复移出必须被拒」改为等指定 code 的回包再断言。
+- **两处假红的根因（都不是产品缺陷）**：`bank.log` 里 `FAIL 554 改名 -> ack code=0`，但 `/workspace/.tmp/r189/acc-hot-server.log` 有 `BANK 改名 页0 -> 「第78轮金库」 图标 3`；`fuben_room.log` 里 `FAIL 1074 重复移出 code=-1`，实际是读到了上一次 `code=0` 的旧帧。两者都是**固定 sleep 在验收负载下丢帧**，与本项目此前 guildmine / hjzc / battlefront / kaorou 同类。
+- **验证**：`bash /workspace/.tmp/r189/gate-accept.sh` → 91 项，`SUMMARY pass=91 fail=0`，日志 `/workspace/.tmp/acceptance-20261119-220928`；14 个新单元逐条实跑退出码 0（`adlw 35/35`、`fbfree 21/21`、`shengwang 46/46`、`zgzl 66/66`、`zhanqian 45/45`、`zqt 75/75`、`mota_notice 29/29`、`mota_promote 18/18`、`motaprehurt 34/34`、`fubenstat 57/57`、`redpoint 20/20`、`aprilfools 51/51`、`m1a 44/44`、`gmisc 72/72`）。
+- **决定性数字**：覆盖率维持 `c2s=976/1007 gap=31`、`s2c=756/846 gap=90`（可下发口径 91.6%）、handlers 1033、sends 980——本轮只补门禁与探针，不改产品代码。
+- **诚实边界**：新增的 14 项只覆盖**离线单测**；各模块的 HOT/OLD 双表 e2e 仍跑在各自的隔离服 gate 脚本（`/workspace/.tmp/r19x|r20x/gate-*.sh`），未并入 `acceptance.sh`——它们需要独立端口与独立夹具，混进 9100/19100 的验收会互相污染。
