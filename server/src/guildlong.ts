@@ -654,3 +654,58 @@ export function glBuffReset(): void {
   buffState.clear();
   partnerPrograms.clear();
 }
+
+// ---- 第 207 轮：公会龙 / 终极 Boss 的真实战斗场景与伤害台账（1640/1820 的唯一数据源） ----
+
+/**
+ * 场景 → 战斗地图。`MTLongConstData` 有两行 mapId（`fns004` 时光之墓 / `fns003` 外域时光之墓），
+ * 客户端 `GuildLongManager.longMapId` 取首行（`fns004`），两行属同一场景所以都认；终极 Boss 取 `GuildUltConstantData.mapId`（`fbp006`）。
+ * 这三张图在 `FubenBossConfig` 里都有真实 boss 行（fns003/fns004 → `Mt_Bs5003001`，fbp006 → `G_bp002001..004`），
+ * 但 `FubenConfig.boss` 列全空 ⇒ 必须按 `FubenBossConfig` 刷怪，否则一只怪都不会出现（1640/1820 也就永远没有伤害可发）。
+ */
+export function glSceneOfMap(mapId: string): GlScene | null {
+  const m = String(mapId ?? '').trim();
+  if (!m) return null;
+  if (m === glCfg('ult').mapId) return 'ult';
+  return m === 'fns003' || m === 'fns004' || m === glCfg('long').mapId ? 'long' : null;
+}
+
+/** 伤害台账：key = `scene:guildId`，value = {playerId: 本场累计真实扣血}。进程内内存态，进图复位。 */
+const dmgLedger = new Map<string, Record<string, number>>();
+
+function dmgOf(scene: GlScene, gid: string): Record<string, number> {
+  const k = scene + ':' + gid;
+  let m = dmgLedger.get(k);
+  if (!m) {
+    m = {};
+    dmgLedger.set(k, m);
+  }
+  return m;
+}
+
+/** 进 Boss 图时复位本场伤害（客户端 GuildLongPopDlg 的「本次造成伤害」口径）。 */
+export function glDmgReset(scene: GlScene, p: PlayerRecord | null | undefined): void {
+  if (!p) return;
+  dmgOf(scene, guildIdOf(p))[p.id] = 0;
+}
+
+/** C2S_111 真实扣血入账；返回累计值（非法/非正伤害不计）。 */
+export function glDmgAdd(scene: GlScene, p: PlayerRecord | null | undefined, hurt: unknown): number {
+  if (!p) return 0;
+  const n = Number(hurt);
+  const rec = dmgOf(scene, guildIdOf(p));
+  if (!Number.isFinite(n) || n <= 0) return rec[p.id] ?? 0;
+  rec[p.id] = Math.min(1e15, (rec[p.id] ?? 0) + Math.trunc(n));
+  return rec[p.id];
+}
+
+/** 读本场累计伤害（不发帧时也用来判断是否有真实数据）。 */
+export function glDmgOf(scene: GlScene, p: PlayerRecord | null | undefined): number {
+  if (!p) return 0;
+  return dmgOf(scene, guildIdOf(p))[p.id] ?? 0;
+}
+
+/** 测试用：清空伤害台账。 */
+export function glDmgResetAll(): void {
+  dmgLedger.clear();
+}

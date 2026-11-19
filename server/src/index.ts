@@ -110,6 +110,7 @@ import {
   glAddPartner, glBuffInfoPayload, glBuffPayload, glBuffUp, glCfg, glEmptyRoom, glEnsureRoom, glKick,
   glKickPartner, glJoin, glQuit, glRankPayload, glReady, glRoomId, glRoomListPayload, glRoomOf, glRoomPayload,
   glSetPartnerProgram, glStart, glTeamPlayers, type GlScene,
+  glDmgAdd, glDmgOf, glDmgReset, glSceneOfMap,
 } from './guildlong.ts';
 import {
   ultBossInfoPayload, ultBuffPayload, ultBuffRecordPayload, ultBuffUp, ultClaim, ultLeftMs,
@@ -150,7 +151,7 @@ import {
 import {
   a7GouLootPayload, a7GouExpPayload, a7MotaKickPayload, a7BfNoticePayload, a7BfMatchEndPayload,
   a7HjSettleRowPayload, a7ActivityClosedPayload, a7ActivityClosedGate, a7FubenEndTimePayload,
-  a7HgTaskPayloads, a7ActivityWindow,
+  a7HgTaskPayloads, a7ActivityWindow, a7GuildLongPopPayload,
 } from './actpush7.ts';
 // 第 192 轮：副本次数（FubenConfig.freeTimes + GM 授予；登录 fbFreeEnterCount / S2C_315 / C2S_209 消费）
 import { fbFreeConsume, fbFreeGrant, fbFreeRows } from './fbfree.ts';
@@ -1094,7 +1095,7 @@ function glKickReq(scene: GlScene, msgId: number, d: ReqBody, ctx: Ctx, uuid: nu
 }
 
 /** 1631/1811 开始（StartGame）：只有 leaderId（公会会长）能开，非会长回 -1。 */
-function glStartReq(scene: GlScene, msgId: number, _d: ReqBody, ctx: Ctx, uuid: number): void {
+function glStartReq(scene: GlScene, msgId: number, d: ReqBody, ctx: Ctx, uuid: number): void {
   const p = ctx.player;
   if (!p) return ackCode(ctx, msgId, -1, uuid);
   const r = glStart(scene, p);
@@ -1103,6 +1104,14 @@ function glStartReq(scene: GlScene, msgId: number, _d: ReqBody, ctx: Ctx, uuid: 
     const gid = String(p.guild?.id ?? '');
     broadcastGuildLong(gid, scene, ctx);
     broadcastGuildRoomDetail(gid, scene, 'room', ctx);
+    // 第 207 轮：客户端 btnEnter 发的就是 1631/1811（自带宽 mapId），开始成功后把发起者送进 Boss 图，
+    //   并复位本场伤害台账 —— 1640/1820 的「本次造成伤害」从这里起算，数值只来自 C2S_111 的真实扣血。
+    const glMid = String((d as any)?.mapId ?? '').trim() || String(glRoomOf(scene, p)?.mapId ?? '');
+    if (glSceneOfMap(glMid)) {
+      glDmgReset(scene, p);
+      enterMapAt(ctx, glMid, NaN, NaN, 0);
+      ctx.log('GUILD LONG ENTER ' + glMid + ' scene=' + scene + ' by=' + p.name);
+    }
     // 第 136 轮：终极 Boss 开始后向全公会推 S2C_1821（GuildUltBossEnterDlg 靠它进倒计时条）
     if (scene === 'ult' && gid) {
       const it = ultLeftMs(p);
@@ -11603,7 +11612,8 @@ const handlers: Record<number, Handler> = {
       if (cs.ok && cs.body) ctx.push(349, cs.body, 0, 0);
     }
     // 第 197 轮：副本离开 → 340 伤害统计（HurtTongjiResp，HOT-only；无有效行时不发空帧）。
-    if (isHot() && fubenRowOf(from)) {
+    // 第 207 轮：公会龙 / 终极 Boss 图不算「副本伤害榜」（它们有自己的 1640/1820 飘字），避免两个弹窗互抢。
+    if (isHot() && fubenRowOf(from) && !glSceneOfMap(from)) {
       const fbStat = fsBody(from, world.allPlayers());
       if (fbStat) {
         ctx.push(340, fbStat, 0, 0);
@@ -11616,6 +11626,27 @@ const handlers: Record<number, Handler> = {
       if (gb.ok && gb.body) {
         ctx.push(280, gb.body, 0, 0);
         ctx.log("GUILD BOSS END 280 " + from + " harm=" + Number(gb.body.longValue ?? 0));
+      }
+    }
+    // 第 207 轮：公会龙 / 终极 Boss 图离开 → 1640 / 1820 伤害飘字（HOT-only：旧表没有这两个号的 resp 类型）。
+    //   strValue = 该玩家在本图累计的真实扣血（C2S_111 的实际 hurt，进图时复位）；没打过就不飘字，避免空图也弹窗。
+    //   不能靠 Boss 死亡触发：Mt_Bs5003001 的 maxHP 是 6000 万，20 分钟场次打不死。
+    {
+      const gsc = glSceneOfMap(from);
+      if (gsc && isHot()) {
+        let n = 0;
+        for (const c of liveCtxs) {
+          const cp = c.player;
+          if (!cp || String(cp.mapId ?? '') !== from) continue;
+          const dmg = glDmgOf(gsc, cp);
+          if (dmg <= 0) continue;
+          const pop = a7GuildLongPopPayload(dmg);
+          if (!pop.ok) continue;
+          if (gsc === 'long') c.push(1640, pop.body, 0, 0);
+          else c.push(1820, pop.body, 0, 0);
+          n += 1;
+        }
+        if (n) ctx.log('GUILD LONG POP ' + gsc + ' map=' + from + ' -> ' + n);
       }
     }
     // returnMapId 可能是历史遗留的未知地图（例如活动图未登记进 MapConfig）→ 回主城兜底
@@ -12648,6 +12679,11 @@ const handlers: Record<number, Handler> = {
       fsHit(p2, String(p2.mapId ?? ''), hurt, fubenRowOf(String(p2.mapId ?? ''))?.boss.includes(m.tId) === true);
       // 第 204 轮：魔塔层图内的真实扣血进 1412 预伤害台账（离开层图后不再累加，阶段推进时整份重置）
       if (isMoTaMap(String(p2.mapId ?? '')) && p2.preHurt) motaPreHurtAdd(p2, hurt);
+      // 第 207 轮：公会龙 / 终极 Boss 图内的真实扣血进 1640/1820 台账（进图复位，C2S_214 离图时发帧）
+      {
+        const glm = glSceneOfMap(String(p2.mapId ?? ''));
+        if (glm) glDmgAdd(glm, p2, hurt);
+      }
       // 被打就记仇恨：15 秒内即使跑出索敌半径也会继续追
       m.hateUntil = Date.now() + HATE_MS;
       if (process.env.AI_DEBUG) ctx.log(`HIT ${m.id} hp=${m.hp} hate=${m.hateUntil}`);
@@ -13878,6 +13914,34 @@ function bossListOf(mapId: string): string[] {
   return fubenCache.get(mapId) ?? [];
 }
 
+/**
+ * 第 207 轮：`FubenBossConfig.txt` 里某张图的真实 boss id（按 mapId 列聚合，保持表内顺序）。
+ * 公会龙（fns003/fns004）与终极 Boss（fbp006）在 `FubenConfig.boss` 列全空，只能走这张表刷怪；
+ * 客户端 `GuildLongManager` / `GuildUltBossManager` 也按 `FubenBossConfig.mapId` 查 boss，属同一份官方配置。
+ */
+let fubenBossCache: Map<string, string[]> | null = null;
+function bossListFromBossTable(mapId: string): string[] {
+  if (!fubenBossCache) {
+    fubenBossCache = new Map();
+    const lines = readFileSync(new URL('../data/config/FubenBossConfig.txt', import.meta.url).pathname, 'utf8').split('\n');
+    const header = lines[0].split('`');
+    const iId = header.indexOf('id');
+    const iMap = header.indexOf('mapId');
+    for (let i = 2; i < lines.length; i++) {
+      const line = lines[i];
+      if (!line.trim()) continue;
+      const c = line.split('`');
+      const id = (c[iId] ?? '').trim();
+      const mp = (c[iMap] ?? '').trim();
+      if (!id || !mp) continue;
+      const arr = fubenBossCache.get(mp) ?? [];
+      arr.push(id);
+      fubenBossCache.set(mp, arr);
+    }
+  }
+  return fubenBossCache.get(mapId) ?? [];
+}
+
 function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): void {
   const p = ctx.player;
   if (!p) return;
@@ -13891,6 +13955,8 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
   const prevRoom = String(ctx.roomId ?? '');
   // 第 197 轮：进 FubenConfig 登记图（含团本 T_ 图）复位本轮伤害统计（S2C_340）。
   if (fubenRowOf(mapId)) fsReset(p, mapId);
+  // 第 207 轮：公会龙 / 终极 Boss 图同样要记住回城图（它们不是 isCopyMap）
+  if (glSceneOfMap(mapId) && !glSceneOfMap(prevMap)) p.returnMapId = prevMap || 'm1001';
   if (isCopyMap(mapId)) {
     if (!isCopyMap(prevMap)) p.returnMapId = prevMap || 'm1001';
     ctx.fubenCleared = false;
@@ -13994,6 +14060,17 @@ function spawnForMap(ctx: Ctx) {
   if (!p) return;
   ctx.monsters.clear();
   let pts = SPAWNS[String(p.mapId)] ?? [];
+  // 第 207 轮：公会龙 / 终极 Boss 图（fns003/fns004/fbp006，`/^f\d+/` 不匹配 ⇒ 不是 isCopyMap）
+  //   用 `FubenBossConfig.mapId` 的真实 boss 行刷怪；`FubenConfig.boss` 这三行全空，走原来的分支只会刷出 0 只。
+  const glMapScene = glSceneOfMap(String(p.mapId ?? ''));
+  if (!pts.length && glMapScene) {
+    const def = getMap(String(p.mapId));
+    const bosses = bossListFromBossTable(String(p.mapId));
+    pts = bosses.map((tId, i) => ({
+      tId, x: (def?.x ?? 20) + (i % 2) * 4, y: (def?.y ?? 20) - 4 - Math.floor(i / 2) * 4, respawnSec: 0,
+    }));
+    if (pts.length) ctx.log('GUILD LONG SPAWN ' + String(p.mapId) + ' scene=' + glMapScene + ' tids=' + bosses.join(','));
+  }
   if (!pts.length && isCopyMap(String(p.mapId))) {
     // 副本没手工配刷怪点时，用 FubenConfig 的首领列表按行列自动摆位
     const def = getMap(String(p.mapId));

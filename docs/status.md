@@ -2280,3 +2280,23 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
 - **新增 `docs/manual-acceptance.md`（人工验收清单，82 行）**：把离线探针覆盖不到的部分交给人——环境自检（含 GM 非内网必须被拒）、双人联机基线、公会与魔塔、活动福利、战斗内、异常边界、记录模板、以及明确「不属于人工验收」的阻塞项。README 文档地图与 HANDOVER 首部已加指针。
 - **决定性数字**：去重缺口总数不变（96），但分布变了——硬阻塞 **61 → 64**、B 类 25（不变）、C 类 **10 → 7**；issue 草稿 **11 → 12** 份（10 族 + device → 11 族 + device，`12-device-dual-login.md`，旧 `11-device-dual-login.md` 已删）。`node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE`。
 - **诚实边界**：本轮**不动产品代码**，覆盖率（C2S 976/1007、S2C 756/846、handlers 1033、sends 980）全部维持第 205 轮数值；`zhanqian-pass` 的积分来源只是「找不到配置依据」，不等于官方没有该数值——等拿到更全的表或客户端计算路径再解锁。
+
+## 第 207 轮：公会龙 / 终极 Boss 伤害飘字 1640/1820（真实扣血 + 真实刷怪）
+
+- **为什么做**：`guildlong-dmg` 族一直以「GlRoom 无 dmg 台账」列为硬阻塞；第 197 轮 340、第 204 轮 1412 已验证「缺台账就用真实 C2S_111 扣血补」是可接受路线，本轮据此核实并落地。
+- **真实数据源**：`FubenBossConfig.txt` 的 fns004/fns003 → `Mt_Bs5003001`、fbp006 → `G_bp002001..004` 是官方 Boss 映射；`FubenConfig.boss` 列全空、`spawns.json` 无 fns/fbp、`isDungeonMap` 正则不匹配 `fns/fbp`，所以本轮补了按 `FubenBossConfig` 自动摆位（否则这两张图一只怪都不刷）；伤害取 C2S_111 实际扣血（Boss maxHP=6000 万，测试里打不死，故发起出口选 C2S_214 离图）。
+- **交付**：
+  - `server/src/guildlong.ts` 新增 `glSceneOfMap`、`glDmgReset/glDmgAdd/glDmgOf/glDmgResetAll`（key=scene:guildId，进程内内存台账；进图复位、只记正有限伤害、上限 1e15）。
+  - `server/src/index.ts` 六处接线：Boss 表摆位、returnMapId 记录、1631/1811 在 leader 成功分支送进场、111 扣血入账、214 离开推 1640/1820、340 排除公会龙图（避免两个弹窗互抢）。
+  - 两个新探针：`tools/check-guildlongdmg.mjs`（37 条单测）、`tools/check-guildlongpop-e2e.mjs`（HOT 20 条 / OLD 10 条）。
+- **协议口径**：1640/1820 两表 req/resp 全缺 ⇒ HOT-only push；OLD 侧一帧都不发，GuildLongPopDlg.refresh 只读 strValue（formatNum），5 秒后自动退出并补发 C2S_214。
+- **验证**：
+  - 单测 `node --experimental-strip-types tools/check-guildlongdmg.mjs --unit` → PASS 37/37 guildlongdmg-unit。
+  - 隔离服 `/workspace/.tmp/r207/gate-glpop.sh` → HOT 20/20 ×2、OLD 10/10 ×2、服务端错误扫描 0（OLD 侧 `1633 no message type` 是既有房态推送，非本轮新增）、GATE_GLPOP_RC=0。
+  - `check-coverage-hot.mjs` → COVERAGE c2s=976/1007 gap=31、s2c=758/846 gap=88、handlers=1033、sends=982，DEAD_SENDS=0，COVERAGE_GATE_GREEN。
+  - `check-proto-compat-full.mjs` → SEND_SITES=1338、LITERAL_SITES=609、UNPARSED=16、KEYS_CHECKED=1344、SEND_NO_HOT_RESP=1、SEND_NO_OLD_RESP=248，PROTO_COMPAT_FULL_OK blocked_signals=0。
+  - `node tools/roadmap.mjs --check` → ROADMAP_UP_TO_DATE（union=94、hard=62、B=25、C=7）。
+  - 默认表回归 `bash tools/regress.sh` → `regress: 40 passed, 0 failed`（REGRESS_RC=0，docs/p2-regress.md 已重生成）。
+- **决定性数字**：C2S 976 不变；S2C 756→**758**；sends 980→**982**；handlers 1033 不变；ROADMAP 去重缺口 96→**94**；硬阻塞 64→**62**（guildlong-dmg 族解除）。
+- **诚实边界**：台账是进程内内存态、未在 PlayerRecord 落档（重启即清，与「本场伤害」语义一致）；strValue 只有正数才飘字，没打过不发；不接受 C2S_111 客户端自报伤害；1631/1811 的既有 leader-only 语义未改（非会长仍回 -1），所以只有发起者被送进场，队员需各自进场；长队图的 fns003（外域）也认，但客户端当前用 fns004。
+- **踩坑**：① S2C_17 AroundMonster 的 monsterMsgList 里 `id` 是实例 id、`tId` 才是模板 id，C2S_111 的 targetId 必须传实例 id；② 探针守卫里引用的辅助函数改名后两处 waitF 谓词残留 `monsOf`，ReferenceError 让四轮全红，改回 `tIdsOf` 才绿；③ Boss 6000 万血打不死，死亡触发路径 e2e 不可达，改为 214 离图出口。
