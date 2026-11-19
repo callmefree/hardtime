@@ -590,13 +590,16 @@ export interface PlayerRecord {
   /** 帮派（单机：玩家自建，成员仅自己） */
   guild?: {
     id: string; name: string; lv: number; money: number; notice: string;
-    members: { id: string; name: string; lv: number; vocation: number; rank: number; zhanli: number; weekCount: number; tatalContributor: number }[];
+    members: { id: string; name: string; lv: number; vocation: number; rank: number; zhanli: number; weekCount: number; tatalContributor: number; gongXian?: number }[];
     auto?: number;
     limitLv?: number;
     applies?: { id: string; name: string; lv: number; zhanli: number; vocation: number; touxiang: string }[];
     donate?: { money: number; gold: number };
     /** 帮派仓库（268 存取、270 列表） */
     store?: ItemRecord[];
+    /** 第 189 轮 Batch-B5：帮派技能（262 学等级 / 283 升品阶），键是 FamilySkillCfg.id */
+    skills?: Record<string, number>;
+    skillGrades?: Record<string, number>;
     log?: { eventId: string; eventParam: string }[];
     /** 第 77 轮：入会邀请列表（256）/ 弹劾会长投票（247） */
     invites?: { id: string; name: string; lv: number; vocation: number; zhanli: number }[];

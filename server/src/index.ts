@@ -73,6 +73,7 @@ import { roomPeers } from './roomsync.ts';
 import { auctionPeers } from './auctionsync.ts';
 import { arenaRankBody, arenaRankPeers } from './arenarank.ts';
 import { rechainGuilds, registerGuild, findGuild, allGuilds, dropGuild, guildPeers, guildListBody, applyToGuild, cancelApply, approveIntoGuild, quitGuild } from './guildsync.ts';
+import { gsCreateGate, gsGradePayload, gsGradePlan, gsInviteAnswer, gsOneKeyPick, gsOneKeyThresholdOf, gsNameCheck, gsSkillKnown, gsSkillUpPayload, gsSkillUpgradePlan } from './guildskill.ts';
 import { setChallenge, takeChallenge, resolveDuel, challengeLogFor, arenaStatusFor, shengyaFor, claimMilestone, claimShengya, buyChallenge, arenaRewardList } from './arenapvp.ts';
 import {
   gwAccPayload, gwActivityPayload, gwAssignLane, gwAutoAllocate, gwBattleFieldPayload, gwBattleLogPayload,
@@ -1560,14 +1561,20 @@ const handlers: Record<number, Handler> = {
     g.donate ??= { money: 0, gold: 0 };
     if (key === 'money') g.donate.money += 1; else g.donate.gold += 1;
     const me = g.members.find((m) => m.id === p.id);
-    if (me) { me.weekCount += DONATE_CONTRIB[cur] ?? 100; me.tatalContributor += DONATE_CONTRIB[cur] ?? 100; }
+    if (me) {
+      const gain = DONATE_CONTRIB[cur] ?? 100;
+      me.weekCount += gain;
+      me.tatalContributor += gain;
+      // 第 189 轮 Batch-B5：可用贡献（net_guild_gongxian=20001）从这里进，262 学技能从这里扣。
+      me.gongXian = (me.gongXian ?? 0) + gain;
+    }
     addGuildLog(g, 'bangpai_e170', `${p.name},${cost},${cur},${g.money}`);
     world.save();
     ctx.ack(239, uuid);
     ctx.send(234, { otherCount: 0, lv: g.lv, info: g.notice, money: String(g.money) }, 0, 0);
     ctx.send(11, {
       id: p.id,
-      attrs: [{ key: 20002, value: g.id }, { key: 20003, value: g.name }, { key: ATT.money, value: String(p.money) }, { key: ATT.gold, value: String(p.gold) }],
+      attrs: [{ key: 20002, value: g.id }, { key: 20003, value: g.name }, { key: 20001, value: String(me?.gongXian ?? 0) }, { key: ATT.money, value: String(p.money) }, { key: ATT.gold, value: String(p.gold) }],
     }, 0, 0);
     broadcastGuildState(g.id, ctx);
     ctx.log(`GUILD DONATE ${cur} cost=${cost} money=${p.money} gold=${p.gold} guildMoney=${g.money}`);
@@ -1667,10 +1674,13 @@ const handlers: Record<number, Handler> = {
   266: (_d, ctx, uuid) => {
     const g = ctx.player?.guild;
     const sk = g?.skills ?? {};
+    const gr = g?.skillGrades ?? {};
     const list = Object.entries(sk).map(([id, lv]) => ({ intValue: lv, strValue: id }));
     const rows = list.length ? list : [{ intValue: 0, strValue: '1' }];
+    // 第 189 轮 Batch-B5：intValue2 是技能品阶（283 升阶写 g.skillGrades），客户端存进 listGrade；
+    // 恒发 0 会让升阶后重开面板又显示 0 阶。
     ctx.send(266, isHot()
-      ? { partnerIds: rows.map((r) => ({ strValue: r.strValue, intValue: r.intValue, intValue2: 0 })) }
+      ? { partnerIds: rows.map((r) => ({ strValue: r.strValue, intValue: r.intValue, intValue2: Number(gr[r.strValue] ?? 0) || 0 })) }
       : { list: rows }, 0, uuid);
     ctx.log(`GUILD SKILLS n=${list.length}`);
   },
@@ -1763,7 +1773,151 @@ const handlers: Record<number, Handler> = {
     } else ctx.ack(272, uuid);
     ctx.log(`GUILD BOSS BOX ${mapId}`);
   },
-  // 273 帮派 Boss 奖励领取回调：客户端 respProtoMap[273] = IdMsg（不是 ArenaRankInfo）
+  // ===== 第 189 轮 Batch-B5：建会 / 接受邀请 / 技能升级 / 仓库一键取回 / 技能升阶 =====
+  // 231 IdMsg{str:帮派名}：建会。两表 req 都有、resp 都没有 → 只 ack（客户端 code==0 后自己再发 233）。
+  // 门槛取 FamilyConstData：createLv(等级) / createCost(非绑钻石，走 p.gold=10003) / rollFreeCount(名字字数)。
+  231: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 231, -1, uuid);
+    if (p.guild) return ackCode(ctx, 231, -1, uuid);
+    const gate = gsCreateGate(p.lv, p.gold ?? 0);
+    const nm = gsNameCheck(String(d?.str ?? ''), gate.maxChars);
+    if (!nm.ok) { ctx.log('GUILD CREATE reject name ' + nm.reason); return ackCode(ctx, 231, -1, uuid); }
+    if (!gate.ok) { ctx.log('GUILD CREATE reject gate ' + gate.reason + ' lv=' + p.lv + ' gold=' + (p.gold ?? 0)); return ackCode(ctx, 231, -1, uuid); }
+    if (allGuilds().some((g) => g.name === nm.name)) { ctx.log('GUILD CREATE reject dup ' + nm.name); return ackCode(ctx, 231, -1, uuid); }
+    p.gold = Math.max(0, (p.gold ?? 0) - gate.cost);
+    p.guild = newGuild(p, nm.name, '');
+    p.guild.skills = {};
+    p.guild.skillGrades = {};
+    const me0 = p.guild.members.find((m) => m.id === p.id);
+    if (me0) me0.gongXian = 0;
+    registerGuild(p.guild);
+    world.save();
+    ackCode(ctx, 231, 0, uuid);
+    pushAttrs(ctx, p.id, [{ key: 10003, value: String(p.gold) }], 0);
+    ctx.send(11, { id: p.id, attrs: [{ key: 20002, value: p.guild.id }, { key: 20003, value: p.guild.name }, { key: 20001, value: '0' }] }, 0, 0);
+    addGuildLog(p.guild, 'bangpai_126', p.name);
+    ctx.log('GUILD CREATE ' + p.guild.name + ' id=' + p.guild.id + ' cost=' + gate.cost);
+  },
+  // 254 IntStrMsg{intValue:1 同意 / 0 拒绝, strValue:帮派 id}：两表 resp 都没有 → 只 ack。
+  254: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 254, -1, uuid);
+    const gid = String(d?.strValue ?? '');
+    const act = gsInviteAnswer(d?.intValue);
+    if (!act || !gid) return ackCode(ctx, 254, -1, uuid);
+    const g = allGuilds().find((x) => x.id === gid);
+    if (!g || !(g.invites ?? []).some((iv) => iv.id === p.id)) {
+      ctx.log('GUILD INVITE ANSWER reject ' + gid + ' ' + String(act) + ' (无邀请)');
+      return ackCode(ctx, 254, -1, uuid);
+    }
+    g.invites = (g.invites ?? []).filter((iv) => iv.id !== p.id);
+    if (act === 'reject') {
+      world.save();
+      ctx.log('GUILD INVITE ANSWER reject ' + g.name);
+      return ackCode(ctx, 254, 0, uuid);
+    }
+    if (p.guild) return ackCode(ctx, 254, -1, uuid);
+    approveIntoGuild(g, p);
+    p.guild.skills ??= {};
+    p.guild.skillGrades ??= {};
+    const me1 = p.guild.members.find((m) => m.id === p.id);
+    if (me1 && me1.gongXian === undefined) me1.gongXian = 0;
+    world.save();
+    ackCode(ctx, 254, 0, uuid);
+    ctx.send(11, { id: p.id, attrs: [{ key: 20002, value: p.guild.id }, { key: 20003, value: p.guild.name }, { key: 20001, value: String(me1?.gongXian ?? 0) }] }, 0, 0);
+    ctx.send(233, guildInfoPayload(p), 0, 0);
+    ctx.send(240, { time: String(Math.floor(Date.now() / 1000)), list: p.guild.members.map(memberBuilder), Information: [] }, 0, 0);
+    addGuildLog(p.guild, 'bangpai_e169', p.name);
+    broadcastGuildState(p.guild.id, ctx);
+    ctx.log('GUILD INVITE ANSWER accept ' + p.guild.name + ' by ' + p.name);
+  },
+  // 262 IdMsg{str:技能 id} → IntStrMsg{strValue:技能 id, intValue:新等级}。
+  // 花费取 FamilySkillCfg「当前等级那一行」：costContribute 扣可用贡献（20001），costItem 扣道具。
+  262: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const g = p?.guild;
+    if (!p || !g) return ackCode(ctx, 262, -1, uuid);
+    const sid = String(d?.str ?? '');
+    if (!gsSkillKnown(sid)) return ackCode(ctx, 262, -1, uuid);
+    g.skills ??= {};
+    const cur = Number(g.skills[sid] ?? 0) || 0;
+    const plan = gsSkillUpgradePlan(sid, cur, g.lv);
+    const me2 = g.members.find((m) => m.id === p.id);
+    if (me2 && me2.gongXian === undefined) me2.gongXian = 0;
+    if (!plan.ok) { ctx.log('GUILD SKILL 262 reject ' + sid + ' ' + String(plan.reason) + ' lv=' + cur + ' guildLv=' + g.lv); return ackCode(ctx, 262, -1, uuid); }
+    const have = Number(me2?.gongXian ?? 0) || 0;
+    if (plan.contribute > 0 && have < plan.contribute) { ctx.log('GUILD SKILL 262 reject contrib have=' + have + ' need=' + plan.contribute); return ackCode(ctx, 262, -1, uuid); }
+    if (plan.items.length && !consumeItems(p, plan.items)) { ctx.log('GUILD SKILL 262 reject items'); return ackCode(ctx, 262, -1, uuid); }
+    if (plan.contribute > 0 && me2) me2.gongXian = have - plan.contribute;
+    g.skills[sid] = plan.nextLv;
+    world.save();
+    ctx.send(262, gsSkillUpPayload(sid, plan.nextLv), 0, uuid);
+    if (me2) pushAttrs(ctx, p.id, [{ key: 20001, value: String(me2.gongXian ?? 0) }], 0);
+    if (plan.items.length) ctx.send(10, { addList: [], delList: [], uptList: [], operate: 1 }, 0, 0);
+    ctx.log('GUILD SKILL UP ' + sid + ' ' + cur + '->' + plan.nextLv + ' contrib=' + plan.contribute + ' gongXian=' + String(me2?.gongXian ?? '-'));
+  },
+  // 282 IntMsg{it:筛选下标}：帮派仓库一键取回（HOT-only，旧表连映射都没有 → 空 ack）。
+  // 下标按 ConstantData.oneKeyGuildFliter=20,40,60,80,100,120,140,-1，-1 表示不限。
+  282: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 282, 0, uuid);
+    const p = ctx.player;
+    const g = p?.guild;
+    if (!p || !g) return ackCode(ctx, 282, -1, uuid);
+    g.store ??= [];
+    const threshold = gsOneKeyThresholdOf(Number(d?.it ?? 0));
+    const r = gsOneKeyPick(g.store, threshold);
+    if (!r.pick.length) { ctx.log('GUILD STORE 282 nothing threshold=' + threshold); return ackCode(ctx, 282, 0, uuid); }
+    const addList: Array<Record<string, unknown>> = [];
+    for (const it of r.pick) {
+      const slot = p.items.filter((x) => (x.bag ?? 0) === 0).length;
+      p.items.push({ ...it, bag: 0, slot } as never);
+      addList.push({ tempId: it.tempId, uuid: it.uuid, count: it.count ?? 1, currIndexX: 0, currIndexY: slot, isBind: 1 });
+    }
+    g.store = r.keep;
+    world.save();
+    ackCode(ctx, 282, 0, uuid);
+    ctx.send(10, { addList, delList: [], uptList: [], operate: 1 }, 0, 0);
+    ctx.send(270, { weidu: 0, items: g.store.map((x, i) => ({ tempId: x.tempId, uuid: x.uuid, count: x.count, currIndexX: 0, currIndexY: i })) }, 0, 0);
+    ctx.log('GUILD STORE 282 take=' + r.pick.length + ' keep=' + r.keep.length + ' threshold=' + threshold);
+  },
+  // 283 IdMsg{str:技能 id} → IntStrMsg{strValue:技能 id, intValue:新品阶}（HOT-only）。
+  // 门槛与花费取 GuildSkillUpGradeData[grade+1]：skillLv 是当前技能等级下限，cost=I0030097,100;10002,1000。
+  283: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 283, 0, uuid);
+    const p = ctx.player;
+    const g = p?.guild;
+    if (!p || !g) return ackCode(ctx, 283, -1, uuid);
+    const sid = String(d?.str ?? '');
+    if (!gsSkillKnown(sid)) return ackCode(ctx, 283, -1, uuid);
+    g.skills ??= {};
+    g.skillGrades ??= {};
+    const curLv = Number(g.skills[sid] ?? 0) || 0;
+    const curGrade = Number(g.skillGrades[sid] ?? 0) || 0;
+    const plan = gsGradePlan(curGrade, curLv);
+    if (!plan.ok) { ctx.log('GUILD GRADE 283 reject ' + sid + ' ' + String(plan.reason) + ' grade=' + curGrade + ' lv=' + curLv); return ackCode(ctx, 283, -1, uuid); }
+    const items = plan.items.filter((x) => /^[A-Za-z]/.test(x.tempId));
+    let needMoney = 0;
+    let needGold = 0;
+    for (const x of plan.items) {
+      if (/^[A-Za-z]/.test(x.tempId)) continue;
+      if (x.tempId === '10001' || x.tempId === '10002') needMoney += x.count;
+      else if (x.tempId === '10003' || x.tempId === '10004') needGold += x.count;
+    }
+    if (needMoney > (p.money ?? 0)) { ctx.log('GUILD GRADE 283 reject money need=' + needMoney + ' have=' + p.money); return ackCode(ctx, 283, -1, uuid); }
+    if (needGold > (p.gold ?? 0)) { ctx.log('GUILD GRADE 283 reject gold need=' + needGold + ' have=' + p.gold); return ackCode(ctx, 283, -1, uuid); }
+    if (items.length && !consumeItems(p, items)) { ctx.log('GUILD GRADE 283 reject items'); return ackCode(ctx, 283, -1, uuid); }
+    if (needMoney > 0) p.money -= needMoney;
+    if (needGold > 0) p.gold -= needGold;
+    g.skillGrades[sid] = plan.nextGrade;
+    world.save();
+    ctx.send(283, gsGradePayload(sid, plan.nextGrade), 0, uuid);
+    const attrs: Array<{ key: number; value: string }> = [];
+    if (needMoney > 0) attrs.push({ key: 10001, value: String(p.money) });
+    if (needGold > 0) attrs.push({ key: 10003, value: String(p.gold) });
+    if (attrs.length) pushAttrs(ctx, p.id, attrs, 0);
+    ctx.log('GUILD GRADE UP ' + sid + ' ' + curGrade + '->' + plan.nextGrade + ' money=' + needMoney + ' gold=' + needGold);
+  },  // 273 帮派 Boss 奖励领取回调：客户端 respProtoMap[273] = IdMsg（不是 ArenaRankInfo）
   273: (d, ctx, uuid) => {
     const mapId = String(d?.str ?? '');
     ctx.send(273, { str: mapId }, 0, uuid);
@@ -12769,6 +12923,8 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
           // 帮派：hasGuild() 就是判 net_guild_id(20002) 是否非空，缺了会当成没帮派
           { key: 20002, value: p.guild?.id ?? '' },
           { key: 20003, value: p.guild?.name ?? '' },
+          // 第 189 轮 Batch-B5：可用帮派贡献（262 学技能的花费判定读 net_guild_gongxian）。
+          { key: 20001, value: String(p.guild?.members?.find((m) => m.id === p.id)?.gongXian ?? 0) },
           // 第 141 轮：幻化币（NetAttConst net_huanCoin=10023），HuanhuaView 的解锁/幻化消耗读它
           { key: 10023, value: String(p.huanCoin ?? 0) },
         ];

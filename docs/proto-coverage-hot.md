@@ -8,10 +8,10 @@
 | 维度 | 数值 | 口径 |
 |---|---|---|
 | 热更表消息号 | req 727 / resp 1064 / 并集 1298 | `proto/hot/msgmap.json` |
-| 服务端 handler | **994** | `server/src/index.ts` handler 表 |
-| 服务端字面量下发号 | **894** | `ctx.send(<id>)` / `sendAs(<id>)` |
+| 服务端 handler | **999** | `server/src/index.ts` handler 表 |
+| 服务端字面量下发号 | **896** | `ctx.send(<id>)` / `sendAs(<id>)` |
 | C2S 客户端可达 | **1007**（有请求体 696 + 无请求体 311） | client-hot 源码引用 ∩ 热更表 |
-| C2S 已实现 / 缺口 | **937 / 70**（93.0%） | 可达 ∩ handler |
+| C2S 已实现 / 缺口 | **942 / 65**（93.5%） | 可达 ∩ handler |
 | S2C 客户端有消费者 | **846** | client-hot 源码引用 ∩ 热更表 |
 | S2C 已下发 / 缺口 | **684 / 162**（80.9%） | 消费者 ∩ 字面量下发 |
 | 表外死号 | handler 15 / send 3 | 号不在 req ∪ resp |
@@ -45,12 +45,12 @@
 | `FubenReward1Dlg.ts` | 1 | 203 |
 | `MainMiniMap.ts` | 1 | 217 |
 | `FubenRewardDlg.ts` | 1 | 218 |
-| `GuildCreateDlg.ts` | 1 | 231 |
-| `GuildInviteListDlg.ts` | 1 | 254 |
-| `GuildSkillsViewUI.ts` | 1 | 262 |
-| `GuildCangKuView.ts` | 1 | 282 |
-| `GuildSkillUpGradeDlg.ts` | 1 | 283 |
 | `FuBenAutoAI.ts` | 1 | 342 |
+| `FubenReplayDlg.ts` | 1 | 347 |
+| `FubenReadyDlg.ts` | 1 | 348 |
+| `TeamFubenManager.ts` | 1 | 431 |
+| `RechargeManager.ts` | 1 | 474 |
+| `RechargePopDlg.ts` | 1 | 476 |
 
 ## 3. S2C 缺口按响应类型归组（前 20）
 

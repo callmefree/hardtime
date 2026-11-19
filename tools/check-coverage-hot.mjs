@@ -430,7 +430,14 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // S2C +7（677→684 实测）：772/829 IntMsg 回执（绝不能空 ack，客户端读 t.it）/ 811 ZunxiangInfo 列表 /
 // 812 IntStrList / 1062 IdMsg（道士任务按 id 覆盖行）/ 1194 IntStrMsg 跨服 id 串 / 1884 TanBaoInfo（TanBao 探宝面板）。
 // 744/778/991/1131/1132/1361/1365/1367/1369/1391/1415/1447/1611/1611/1651/1698/1888/2032 等两表无 resp 或不发字面量包的号只走 ackCode。
-const BASELINE = { c2sHandled: 937, s2cSent: 684 };
+// 第 189 轮 Batch-B5：帮派 231 建会 / 254 接受邀请 / 262 技能升级 / 282 仓库一键取回 / 283 技能升阶（server/src/guildskill.ts）。
+// C2S +5（937→942 实测）：231 GuildCreateDlg.createGuild、254 GuildInviteListDlg 同意/拒绝、262 GuildSkillsViewUI.onUpLvBtn、
+// 282 GuildCangKuView 一键取回、283 GuildSkillUpGradeDlg.onUpJie。231/254 两表 resp 都没有 → 只 ack；
+// 282/283 是热更新增号（OLD 表 req/resp 全无）→ isHot 空 ack。
+// S2C 不涨（仍 684）：262/283 的回包是 IntStrMsg，客户端只走 sendMsgCallBack 回调、无 addEvent 消费者，故不计入 s2c.sent。
+// 另修两处真实缺陷：gsCreateGate 原来读 ConstantData 的 createLv/createCost（实际在 FamilyConstData）→ 门槛恒 0；
+// 239 捐献原来只累加 weekCount/tatalContributor，现在同时写 member.gongXian 并推 net_guild_gongxian(20001)，262 才有贡献可扣。
+const BASELINE = { c2sHandled: 942, s2cSent: 684 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

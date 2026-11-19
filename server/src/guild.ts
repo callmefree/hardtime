@@ -21,6 +21,9 @@ export interface GuildMember {
   zhanli: number;
   weekCount: number;
   tatalContributor: number;
+  /** 第 189 轮 Batch-B5：可用帮派贡献（net_guild_gongxian=20001）。捐献累加，262 学技能扣减；
+   *  与 tatalContributor（历史总量，240 列表里的 allCount）分开记，扣减不会让成员贡献总量倒退。 */
+  gongXian?: number;
 }
 
 export interface GuildState {
@@ -42,6 +45,8 @@ export interface GuildState {
   store?: ItemRecord[];
   /** 帮派技能等级（266：strValue=技能id, intValue=已学等级） */
   skills?: Record<string, number>;
+  /** 第 189 轮 Batch-B5：技能品阶（266 的 intValue2 / 283 的 intValue），按技能 id 记 */
+  skillGrades?: Record<string, number>;
   /** 帮派动态（263），eventParam = 13 位时间戳 + "," + 参数串 */
   log?: { eventId: string; eventParam: string }[];
   /** 第 77 轮：别人收到的入会邀请（256 写入，被邀请人在线时推 S2C_235 邀请数） */
@@ -66,7 +71,7 @@ export function memberBuilder(m: GuildMember) {
 export function memberOfPlayer(p: PlayerRecord): GuildMember {
   return {
     id: p.id, name: p.name, lv: p.lv, vocation: p.vocation, rank: 1,
-    zhanli: 1000 + p.lv * 20, weekCount: 0, tatalContributor: 0,
+    zhanli: 1000 + p.lv * 20, weekCount: 0, tatalContributor: 0, gongXian: 0,
   };
 }
 
