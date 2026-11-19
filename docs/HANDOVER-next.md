@@ -2,6 +2,8 @@
 
 ## 最新状态（2026-11-19 第 189 轮收尾，接手从这里读）
 
+- **第一站**：`docs/ROADMAP.md`（由 `node tools/roadmap.mjs` 从覆盖率实测生成：现状、剩余 124 号缺口、6 个建议批次、9 个硬阻塞族）。本文件只记交接上下文，数字以 ROADMAP 为准。
+
 - **一句话**：热更表全协议复现已到 **C2S 967/1007（96.0%，gap 40）**、**S2C 730/846（86.3%，gap 116）**、handlers 1024、字面量下发 952；默认表（APK）与热更表（HOT）双表并存，服务端用 `isHot()` 分叉。
 - **第 189 轮交付**：15 批（B0–C2 十二批 + 续批 B6 / A5 / A6 / A7），逐批明细见本文件下方「## 第 189 轮（2026-11-19）批量推进」小节与 `docs/final-acceptance.md` 同名小节。
 - **最近一次完整八步（2026-11-19）**：9100 HOT + 19100 OLD `tools/acceptance.sh` **77/77**（`ACCEPT_RC=0`）、默认表 regress **40/0**、`node tools/check-coverage-hot.mjs` **COVERAGE_GATE_GREEN**、`node tools/check-proto-compat-full.mjs` **PROTO_COMPAT_FULL_OK**（blocked_signals=0）。

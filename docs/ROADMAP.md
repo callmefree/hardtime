@@ -1,0 +1,166 @@
+# 项目路线图与现状（ROADMAP）
+
+> 本文件由 `node tools/roadmap.mjs` 生成，**请勿手改**；数字全部来自 `tools/coverage-hot.mjs` 实测。
+> 生成时间：2026-11-19 07:13:44 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
+
+## 一句话现状
+
+C2S 已实现 **967/1007**（96.0%），S2C 已下发 **730/846**（86.3%）；去重后仍有 **124** 个协议号未实现，其中 **60** 个是缺外部条件的硬阻塞，**64** 个可直接做。
+
+## 覆盖快照（实测）
+
+| 指标 | 数值 |
+| --- | --- |
+| C2S 可达 / 已实现 / 缺口 | 1007 / **967**（96.0%） / 40 |
+| S2C 有消费者 / 已下发 / 缺口 | 846 / **730**（86.3%） / 116 |
+| keyed handler 数 | 1024 |
+| 字面量下发点数 | 952 |
+| 未实现唯一号（去重） | 124 |
+| 硬阻塞 / 可直接做 | 60 / 64 |
+
+> 口径：C2S 可达 = client-hot 源码真实引用（排除 MessageProto.ts）；S2C 有消费者 = 有 netFun/addEvent 注册；已下发 = index.ts 里 `ctx.send(<字面量>)`。明细见 `docs/proto-coverage-hot.md`。
+
+## 硬阻塞族（9 族 / 60 个唯一号）
+
+| 族 | 唯一号 | C2S 命中 | S2C 命中 | 缺什么 |
+| --- | --- | --- | --- | --- |
+| [宝石系统（BaoShi 族）无服务端存储模型](github-issues/01-baoshi.md) | 16 | 16 | 14 | 先定宝石数据模型（玩家宝石背包、镶嵌槽位、洗练词条、改造结果）与掉落/产出入口，再按 背包-镶嵌-升级-洗练-改造 顺序实现，最后才谈协议号。 |
+| [魔盒转化/腐化（MagicBox 族）无存储模型](github-issues/02-magicbox.md) | 4 | 4 | 4 | 确认转化/腐化的产物规则表是否在配置表内；建立玩家转化记录字段（一次性产出与冷却）。 |
+| [充值到账链路缺平台回调](github-issues/03-pay-callback.md) | 11 | 5 | 8 | 一个可信订单来源：接平台服务端回调（需商户号与回调地址），或做仅测试环境的「模拟到账」开关（必须标注非生产）。 |
+| [热更表缺 resp 类型，这些 S2C 帧物理上发不出去](github-issues/04-no-resp-type.md) | 21 | 1 | 21 | 新版热更表补齐这些号的 S2C 类型定义，或从客户端 bundle 反解字段结构后本地补 proto/hot/msgmap.json。 |
+| [公会龙（GuildLong）缺伤害台账](github-issues/05-guildlong-dmg.md) | 2 | 0 | 2 | GlRoom 增加 dmg?: Record<string, number>，在战斗结算处累加，并提供 glRoomDmgOf(scene, playerId) 只读访问器。 |
+| [缺战斗回放存储（1908）](github-issues/06-combat-replay.md) | 1 | 0 | 1 | 一个最小回放存储：每场战斗记录（帧序列或摘要）+ 玩家维度最近 N 场索引。 |
+| [年兽结算缺事件源（751）](github-issues/07-nianshou.md) | 1 | 0 | 1 | 年兽玩法本体（刷怪/伤害累计/结算触发点），或明确放弃该玩法。 |
+| [两个领取函数恒失败（1703 / 1761）](github-issues/08-dead-functions.md) | 2 | 0 | 2 | 实现两个领取函数（校验档位-扣条件-发物品-落状态），或明确该礼包不开放。 |
+| [三个号按纪律不可做（36 / 42 / 45）](github-issues/09-forbidden.md) | 3 | 0 | 3 | 若将来做跨服/多进程架构再评估；否则长期保持沉默。 |
+
+### 宝石系统（BaoShi 族）无服务端存储模型
+
+- 缺口号：`1961 1962 1963 1964 1965 1966 1967 1968 1970 1971 1972 1973 1974 1975 1976 1977`（C2S 16 个 / S2C 14 个）
+- 为什么现在做不了：服务端没有宝石背包/镶嵌/洗练/查草/改造/多彩的存储与结算模型。1961-1977 是整套系统（获取、镶嵌、升级、洗练、查草、改造、多彩），不是孤立协议号；§6 既定阻塞项。
+- 解锁条件：先定宝石数据模型（玩家宝石背包、镶嵌槽位、洗练词条、改造结果）与掉落/产出入口，再按 背包-镶嵌-升级-洗练-改造 顺序实现，最后才谈协议号。
+- 解锁后：解锁 16 个 C2S handler 与 14 个 S2C 下发点；必须一次性完整设计，不能按号拆批。
+
+### 魔盒转化/腐化（MagicBox 族）无存储模型
+
+- 缺口号：`1291 1292 1303 1304`（C2S 4 个 / S2C 4 个）
+- 为什么现在做不了：1291/1292 是装备转化、1303/1304 是腐化，都需要「转化产物表 + 玩家转化记录」；服务端两者都没有，§6 既定阻塞项。
+- 解锁条件：确认转化/腐化的产物规则表是否在配置表内；建立玩家转化记录字段（一次性产出与冷却）。
+- 解锁后：解锁 4 个 C2S + 3 个可编码 S2C（1304 无 resp 类型，仍需热更表补类型）。
+
+### 充值到账链路缺平台回调
+
+- 缺口号：`475 478 479 1612 2132 2133 2134 2135 2136 2137 2138`（C2S 5 个 / S2C 8 个）
+- 为什么现在做不了：充值成功由客户端平台 SDK（微信/支付宝/AppStore）回调，本服收不到任何「订单已支付」事件；没有该事件，充值面板的已领取/已到账状态无法真实迁移。
+- 解锁条件：一个可信订单来源：接平台服务端回调（需商户号与回调地址），或做仅测试环境的「模拟到账」开关（必须标注非生产）。
+- 解锁后：解锁 475/478/479/1612 首充与累充面板、2132-2138 充值签到/礼包/累计的 S2C；C2S 侧领取动作才有真实状态可改。
+
+### 热更表缺 resp 类型，这些 S2C 帧物理上发不出去
+
+- 缺口号：`239 309 332 683 685 1054 1117 1304 1630 1631 1794 1811 1869 1870 1873 1955 1982 2016 2124 2125 2128`（C2S 1 个 / S2C 21 个）
+- 为什么现在做不了：server/src/proto.ts 的 encodeResp 在 resp 缺失时抛 no response type for msgId，丢帧且客户端回调永远等不到。不是「还没写」，是「写了也发不出去」。
+- 解锁条件：新版热更表补齐这些号的 S2C 类型定义，或从客户端 bundle 反解字段结构后本地补 proto/hot/msgmap.json。
+- 解锁后：解锁后可按客户端消费者的字段需求实现下发；在此之前只能 ack（无 body）或保持沉默。
+
+### 公会龙（GuildLong）缺伤害台账
+
+- 缺口号：`1640 1820`（C2S 0 个 / S2C 2 个）
+- 为什么现在做不了：server/src/guildlong.ts 的 GlRoom 只有 teams/ready/starts/startedAt，没有伤害记录；1640/1820 要下发本场伤害与排行，没有台账只能用战力合成假数据（已明令禁止）。
+- 解锁条件：GlRoom 增加 dmg?: Record<string, number>，在战斗结算处累加，并提供 glRoomDmgOf(scene, playerId) 只读访问器。
+- 解锁后：解锁 1640/1820 的真实伤害与排行下发；可顺带清理 index.ts 里「无伤害台账」的旧注释。
+
+### 缺战斗回放存储（1908）
+
+- 缺口号：`1908`（C2S 0 个 / S2C 1 个）
+- 为什么现在做不了：1908 下发战斗回放/战报列表。推空数组会覆盖客户端 combatList（等于删数据），不推则缺口恒在。
+- 解锁条件：一个最小回放存储：每场战斗记录（帧序列或摘要）+ 玩家维度最近 N 场索引。
+- 解锁后：解锁 1908，并为战报分享/复盘打底。
+
+### 年兽结算缺事件源（751）
+
+- 缺口号：`751`（C2S 0 个 / S2C 1 个）
+- 为什么现在做不了：751 是年兽结算帧，需要本场年兽伤害、掉落、关闭时间三个真实量；服务端既无 NianShouData 配置表也无年兽战斗实体。
+- 解锁条件：年兽玩法本体（刷怪/伤害累计/结算触发点），或明确放弃该玩法。
+- 解锁后：解锁 751；构造器 fpNianShouSettle 已就绪，只差事件源。
+
+### 两个领取函数恒失败（1703 / 1761）
+
+- 缺口号：`1703 1761`（C2S 0 个 / S2C 2 个）
+- 为什么现在做不了：server/src/mt.ts 的 mtGift3Claim 与 server/src/labourday.ts 的 labourGift3Claim 恒 return ok:false, items:[]，状态永不迁移，S2C 1703/1761 没有可下发的真实状态。
+- 解锁条件：实现两个领取函数（校验档位-扣条件-发物品-落状态），或明确该礼包不开放。
+- 解锁后：解锁 1703/1761 的下发与对应 C2S 领取动作。
+
+### 三个号按纪律不可做（36 / 42 / 45）
+
+- 缺口号：`36 42 45`（C2S 0 个 / S2C 3 个）
+- 为什么现在做不了：36 是踢下线（需跨连接强制断线语义，与单机验证冲突）；42 是跨服请求（本服无跨服链路）；45 只在 isLocalTest 下有效。三者不是「没写」，是设计上不该在本服实现。
+- 解锁条件：若将来做跨服/多进程架构再评估；否则长期保持沉默。
+- 解锁后：无（保持现状即正确）。
+
+## 可直接做（64 号）
+
+| 客户端族 | 号数 | 号 |
+| --- | --- | --- |
+| NetClient.ts | 29 | `31 85 114 115 116 117 118 119 120 122 183 185 194 197 225 315 429 480 532 733 933 953 967 989 1079 1501 1791 1795 2061` |
+| TeamFubenManager.ts | 3 | `50 726 1511` |
+| FubenView.ts | 3 | `340 1503 1697` |
+| GuildMoTaManager.ts | 3 | `1412 1416 1421` |
+| AprilFoolsZhuanPanView.ts | 3 | `1857 1858 1859` |
+| RedPointManager.ts | 2 | `531 779` |
+| TeamFubenWishDlg.ts | 2 | `724 725` |
+| TBCEveManager.ts | 2 | `1504 1505` |
+| TanTanView.ts | 2 | `1852 1853` |
+| ZhuLiZhuiGanDlg.ts | 2 | `2063 2064` |
+| GuildManager.ts | 1 | `1113` |
+| ReturnActivityManager.ts | 1 | `1351` |
+| PlotMainUI.ts | 1 | `1395` |
+| ElevenActManager.ts | 1 | `1446` |
+| ActManager.ts | 1 | `1781` |
+| AprilFoolsManager.ts | 1 | `1864` |
+| HalfYearManager.ts | 1 | `1889` |
+| ZGZLManager.ts | 1 | `2062` |
+| TeamFbSignItem.ts | 1 | `2142` |
+| TeamFbTaskItem.ts | 1 | `2144` |
+| TeamFbLiBaoView.ts | 1 | `2146` |
+| TeamFbPassView.ts | 1 | `2148` |
+| SpringBuyVitDlg.ts | 1 | `2149` |
+
+## 建议分批（每批 <=12 号，整族优先）
+
+| 批 | 号数 | 族 | 号 |
+| --- | --- | --- | --- |
+| B1 | 11 | NetClient.ts | `31 85 114 115 116 117 118 119 120 122 183` |
+| B2 | 11 | NetClient.ts | `185 194 197 225 315 429 480 532 733 933 953` |
+| B3 | 11 | NetClient.ts、TeamFubenManager.ts、FubenView.ts | `967 989 1079 1501 1791 1795 2061 50 726 1511 340` |
+| B4 | 11 | FubenView.ts、GuildMoTaManager.ts、AprilFoolsZhuanPanView.ts、RedPointManager.ts、TeamFubenWishDlg.ts | `1503 1697 1412 1416 1421 1857 1858 1859 531 779 724` |
+| B5 | 11 | TeamFubenWishDlg.ts、TBCEveManager.ts、TanTanView.ts、ZhuLiZhuiGanDlg.ts、GuildManager.ts、ReturnActivityManager.ts、PlotMainUI.ts、ElevenActManager.ts | `725 1504 1505 1852 1853 2063 2064 1113 1351 1395 1446` |
+| B6 | 9 | ActManager.ts、AprilFoolsManager.ts、HalfYearManager.ts、ZGZLManager.ts、TeamFbSignItem.ts、TeamFbTaskItem.ts、TeamFbLiBaoView.ts、TeamFbPassView.ts、SpringBuyVitDlg.ts | `1781 1864 1889 2062 2142 2144 2146 2148 2149` |
+
+节奏：每批走**轻量门禁**（语法 + unit + 隔离服 e2e + 默认表 regress + coverage + proto-compat）即提交；每 3 批走一次**完整八步**（加 9100/19100 全量 acceptance 77 项 + 四份长文档同步 + 覆盖率文档再生）。
+
+## 非协议未完成（不靠加 handler 解决）
+
+| 事项 | 现状 | 谁来做 |
+| --- | --- | --- |
+| [真机双开人工验收](github-issues/10-device-dual-login.md)（HANDOVER §6 阻塞 3） | 热更补丁已部署 PASS 并保留，等人工双开 | **用户** |
+| 只读占位转真实现 | 大量历史号只回只读占位（无存档、无发物、无结算），逐条诚实边界见 `docs/final-acceptance.md` | agent（工程量大） |
+| 官方私有数据 3 类 | 掉落池概率 / 刷怪坐标 / 玩家经验曲线，只能拟合 | agent |
+
+## 门禁命令速查
+
+```bash
+node tools/check-coverage-hot.mjs                            # 期望 COVERAGE_GATE_GREEN
+node tools/check-proto-compat-full.mjs                        # 期望 PROTO_COMPAT_FULL_OK
+bash tools/regress.sh                                         # 默认表全量回归 40/0（需先起 9100）
+HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh          # 完整八步 77 项
+node tools/coverage-hot.mjs --md docs/proto-coverage-hot.md    # 再生覆盖率文档
+node tools/roadmap.mjs                                        # 再生本文件与 issue 草稿
+```
+
+## 历史在哪里看
+
+- 逐轮决定与数字：`docs/final-acceptance.md`（每轮一节，含决定性数字与诚实边界）
+- 交接：`docs/HANDOVER-next.md`（接手先读首部最新状态）
+- 进度表：`docs/p2-progress.md`、`docs/status.md`
+- 协议覆盖明细：`docs/proto-coverage-hot.md`（生成物）
+

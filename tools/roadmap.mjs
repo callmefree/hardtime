@@ -1,0 +1,364 @@
+#!/usr/bin/env node
+// 生成 docs/ROADMAP.md（项目现状单页）与 docs/github-issues/*.md（阻塞族 issue 草稿）。
+//
+// 设计原则：
+//  - 所有覆盖率数字从 tools/coverage-hot.mjs --json 实时取，绝不手写，避免与门禁失同步。
+//  - 「硬阻塞族」的 id 清单是项目知识（每族缺什么外部条件），写在本文件 FAMILIES 里；
+//    族内命中了哪些号（C2S/S2C 各几个）由实测缺口求交集得出。
+//  - 生成物带"勿手改"标识；改内容请改本脚本。本文件刻意不使用反引号字面量（BT = 字符 96），
+//    以免与文档里的代码围栏冲突。
+//
+// 用法：
+//   node tools/roadmap.mjs          # 生成 docs/ROADMAP.md + docs/github-issues/*.md
+//   node tools/roadmap.mjs --check  # 只校验是否与生成物一致（过期退出码 1）
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { execFileSync } from 'child_process';
+
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const NL = String.fromCharCode(10);
+const BT = String.fromCharCode(96);
+const FENCE = BT + BT + BT;
+const argv = process.argv.slice(2);
+const CHECK = argv.includes('--check');
+
+const q = (s) => BT + s + BT;
+const pad2 = (n) => String(n).padStart(2, '0');
+const pct = (n, d) => (d ? ((n / d) * 100).toFixed(1) : '0.0');
+
+// ---------- 取实测覆盖率 ----------
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'roadmap-'));
+const jsonPath = path.join(tmpDir, 'cov.json');
+execFileSync(process.execPath, [path.join(ROOT, 'tools/coverage-hot.mjs'), '--json', jsonPath], { cwd: ROOT, stdio: 'pipe' });
+const cov = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+fs.rmSync(tmpDir, { recursive: true, force: true });
+
+const c2sGap = cov.c2sGap.map((g) => g.id);
+const s2cGap = cov.s2cGap.map((g) => g.id);
+const hot = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto/hot/msgmap.json'), 'utf8'));
+const hasResp = (id) => !!(hot.resp && hot.resp[String(id)]);
+
+// ---------- 硬阻塞族（项目知识） ----------
+const BAOSHI = [1961, 1962, 1963, 1964, 1965, 1966, 1967, 1968, 1970, 1971, 1972, 1973, 1974, 1975, 1976, 1977];
+const FAMILIES = [
+  {
+    slug: 'baoshi',
+    title: '宝石系统（BaoShi 族）无服务端存储模型',
+    ids: BAOSHI,
+    why: '服务端没有宝石背包/镶嵌/洗练/查草/改造/多彩的存储与结算模型。1961-1977 是整套系统（获取、镶嵌、升级、洗练、查草、改造、多彩），不是孤立协议号；§6 既定阻塞项。',
+    need: '先定宝石数据模型（玩家宝石背包、镶嵌槽位、洗练词条、改造结果）与掉落/产出入口，再按 背包-镶嵌-升级-洗练-改造 顺序实现，最后才谈协议号。',
+    after: '解锁 16 个 C2S handler 与 14 个 S2C 下发点；必须一次性完整设计，不能按号拆批。'
+  },
+  {
+    slug: 'magicbox',
+    title: '魔盒转化/腐化（MagicBox 族）无存储模型',
+    ids: [1291, 1292, 1303, 1304],
+    why: '1291/1292 是装备转化、1303/1304 是腐化，都需要「转化产物表 + 玩家转化记录」；服务端两者都没有，§6 既定阻塞项。',
+    need: '确认转化/腐化的产物规则表是否在配置表内；建立玩家转化记录字段（一次性产出与冷却）。',
+    after: '解锁 4 个 C2S + 3 个可编码 S2C（1304 无 resp 类型，仍需热更表补类型）。'
+  },
+  {
+    slug: 'pay-callback',
+    title: '充值到账链路缺平台回调',
+    ids: [475, 478, 479, 1612, 2132, 2133, 2134, 2135, 2136, 2137, 2138],
+    why: '充值成功由客户端平台 SDK（微信/支付宝/AppStore）回调，本服收不到任何「订单已支付」事件；没有该事件，充值面板的已领取/已到账状态无法真实迁移。',
+    need: '一个可信订单来源：接平台服务端回调（需商户号与回调地址），或做仅测试环境的「模拟到账」开关（必须标注非生产）。',
+    after: '解锁 475/478/479/1612 首充与累充面板、2132-2138 充值签到/礼包/累计的 S2C；C2S 侧领取动作才有真实状态可改。'
+  },
+  {
+    slug: 'no-resp-type',
+    title: '热更表缺 resp 类型，这些 S2C 帧物理上发不出去',
+    ids: [],
+    dynamic: 'noresp',
+    why: 'server/src/proto.ts 的 encodeResp 在 resp 缺失时抛 no response type for msgId，丢帧且客户端回调永远等不到。不是「还没写」，是「写了也发不出去」。',
+    need: '新版热更表补齐这些号的 S2C 类型定义，或从客户端 bundle 反解字段结构后本地补 proto/hot/msgmap.json。',
+    after: '解锁后可按客户端消费者的字段需求实现下发；在此之前只能 ack（无 body）或保持沉默。'
+  },
+  {
+    slug: 'guildlong-dmg',
+    title: '公会龙（GuildLong）缺伤害台账',
+    ids: [1640, 1820],
+    why: 'server/src/guildlong.ts 的 GlRoom 只有 teams/ready/starts/startedAt，没有伤害记录；1640/1820 要下发本场伤害与排行，没有台账只能用战力合成假数据（已明令禁止）。',
+    need: 'GlRoom 增加 dmg?: Record<string, number>，在战斗结算处累加，并提供 glRoomDmgOf(scene, playerId) 只读访问器。',
+    after: '解锁 1640/1820 的真实伤害与排行下发；可顺带清理 index.ts 里「无伤害台账」的旧注释。'
+  },
+  {
+    slug: 'combat-replay',
+    title: '缺战斗回放存储（1908）',
+    ids: [1908],
+    why: '1908 下发战斗回放/战报列表。推空数组会覆盖客户端 combatList（等于删数据），不推则缺口恒在。',
+    need: '一个最小回放存储：每场战斗记录（帧序列或摘要）+ 玩家维度最近 N 场索引。',
+    after: '解锁 1908，并为战报分享/复盘打底。'
+  },
+  {
+    slug: 'nianshou',
+    title: '年兽结算缺事件源（751）',
+    ids: [751],
+    why: '751 是年兽结算帧，需要本场年兽伤害、掉落、关闭时间三个真实量；服务端既无 NianShouData 配置表也无年兽战斗实体。',
+    need: '年兽玩法本体（刷怪/伤害累计/结算触发点），或明确放弃该玩法。',
+    after: '解锁 751；构造器 fpNianShouSettle 已就绪，只差事件源。'
+  },
+  {
+    slug: 'dead-functions',
+    title: '两个领取函数恒失败（1703 / 1761）',
+    ids: [1703, 1761],
+    why: 'server/src/mt.ts 的 mtGift3Claim 与 server/src/labourday.ts 的 labourGift3Claim 恒 return ok:false, items:[]，状态永不迁移，S2C 1703/1761 没有可下发的真实状态。',
+    need: '实现两个领取函数（校验档位-扣条件-发物品-落状态），或明确该礼包不开放。',
+    after: '解锁 1703/1761 的下发与对应 C2S 领取动作。'
+  },
+  {
+    slug: 'forbidden',
+    title: '三个号按纪律不可做（36 / 42 / 45）',
+    ids: [36, 42, 45],
+    why: '36 是踢下线（需跨连接强制断线语义，与单机验证冲突）；42 是跨服请求（本服无跨服链路）；45 只在 isLocalTest 下有效。三者不是「没写」，是设计上不该在本服实现。',
+    need: '若将来做跨服/多进程架构再评估；否则长期保持沉默。',
+    after: '无（保持现状即正确）。'
+  }
+];
+
+for (const f of FAMILIES) {
+  if (f.dynamic === 'noresp') f.ids = s2cGap.filter((id) => !hasResp(id));
+}
+
+const familyIds = new Set(FAMILIES.flatMap((f) => f.ids));
+const union = new Set([...c2sGap, ...s2cGap]);
+const hardIds = [...union].filter((id) => familyIds.has(id)).sort((a, b) => a - b);
+const softIds = [...union].filter((id) => !familyIds.has(id)).sort((a, b) => a - b);
+const c2sIn = (list) => list.filter((id) => c2sGap.indexOf(id) >= 0);
+const s2cIn = (list) => list.filter((id) => s2cGap.indexOf(id) >= 0);
+
+// ---------- 可做号的族归并（按 mods[0]） ----------
+const modOf = new Map();
+for (const g of cov.c2sGap.concat(cov.s2cGap)) {
+  if (!modOf.has(g.id)) modOf.set(g.id, (g.mods && g.mods[0]) || '?');
+}
+const softGroups = new Map();
+for (const id of softIds) {
+  const k = modOf.get(id) || '?';
+  if (!softGroups.has(k)) softGroups.set(k, []);
+  softGroups.get(k).push(id);
+}
+const softGroupList = [...softGroups.entries()]
+  .map((e) => [e[0], e[1].slice().sort((a, b) => a - b)])
+  .sort((a, b) => b[1].length - a[1].length);
+
+// ---------- 分批建议：按族连续排列后每批 <= 12 号，凑整不留碎批 ----------
+const BATCH = 12;
+const flat = [];        // [{ id, fam }]，族内连续
+const famOfId = new Map();
+for (const entry of softGroupList) {
+  for (const id of entry[1]) { flat.push({ id, fam: entry[0] }); famOfId.set(id, entry[0]); }
+}
+const batchCount = Math.max(1, Math.ceil(flat.length / BATCH));
+const perBatch = Math.ceil(flat.length / batchCount);
+const batchList = [];
+for (let i = 0; i < flat.length; i += perBatch) {
+  const chunk = flat.slice(i, i + perBatch);
+  const fams = [];
+  for (const it of chunk) if (fams.indexOf(it.fam) < 0) fams.push(it.fam);
+  batchList.push({ ids: chunk.map((it) => it.id), fams });
+}
+batchList.forEach((b, i) => { b.n = i + 1; });
+
+const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
+
+// ---------- docs/ROADMAP.md ----------
+const L = [];
+L.push('# 项目路线图与现状（ROADMAP）');
+L.push('');
+L.push('> 本文件由 ' + q('node tools/roadmap.mjs') + ' 生成，**请勿手改**；数字全部来自 ' + q('tools/coverage-hot.mjs') + ' 实测。');
+L.push('> 生成时间：' + now + ' UTC · 生成器：' + q('tools/roadmap.mjs') + '（' + q('--check') + ' 可校验是否过期）');
+L.push('');
+L.push('## 一句话现状');
+L.push('');
+L.push('C2S 已实现 **' + cov.c2s.handled + '/' + cov.c2s.reachable + '**（' + pct(cov.c2s.handled, cov.c2s.reachable) + '%），S2C 已下发 **' + cov.s2c.sent + '/' + cov.s2c.consumed + '**（' + pct(cov.s2c.sent, cov.s2c.consumed) + '%）；去重后仍有 **' + union.size + '** 个协议号未实现，其中 **' + hardIds.length + '** 个是缺外部条件的硬阻塞，**' + softIds.length + '** 个可直接做。');
+L.push('');
+L.push('## 覆盖快照（实测）');
+L.push('');
+L.push('| 指标 | 数值 |');
+L.push('| --- | --- |');
+L.push('| C2S 可达 / 已实现 / 缺口 | ' + cov.c2s.reachable + ' / **' + cov.c2s.handled + '**（' + pct(cov.c2s.handled, cov.c2s.reachable) + '%） / ' + c2sGap.length + ' |');
+L.push('| S2C 有消费者 / 已下发 / 缺口 | ' + cov.s2c.consumed + ' / **' + cov.s2c.sent + '**（' + pct(cov.s2c.sent, cov.s2c.consumed) + '%） / ' + s2cGap.length + ' |');
+L.push('| keyed handler 数 | ' + cov.handlers + ' |');
+L.push('| 字面量下发点数 | ' + cov.sentLiteralTotal + ' |');
+L.push('| 未实现唯一号（去重） | ' + union.size + ' |');
+L.push('| 硬阻塞 / 可直接做 | ' + hardIds.length + ' / ' + softIds.length + ' |');
+L.push('');
+L.push('> 口径：C2S 可达 = client-hot 源码真实引用（排除 MessageProto.ts）；S2C 有消费者 = 有 netFun/addEvent 注册；已下发 = index.ts 里 ' + q('ctx.send(<字面量>)') + '。明细见 ' + q('docs/proto-coverage-hot.md') + '。');
+L.push('');
+L.push('## 硬阻塞族（' + FAMILIES.length + ' 族 / ' + hardIds.length + ' 个唯一号）');
+L.push('');
+L.push('| 族 | 唯一号 | C2S 命中 | S2C 命中 | 缺什么 |');
+L.push('| --- | --- | --- | --- | --- |');
+FAMILIES.forEach((f, i) => {
+  const c = c2sIn(f.ids).length;
+  const s = s2cIn(f.ids).length;
+  L.push('| [' + f.title + '](github-issues/' + pad2(i + 1) + '-' + f.slug + '.md) | ' + f.ids.length + ' | ' + c + ' | ' + s + ' | ' + f.need.replace(/\|/g, '/') + ' |');
+});
+L.push('');
+for (const f of FAMILIES) {
+  L.push('### ' + f.title);
+  L.push('');
+  L.push('- 缺口号：' + q(f.ids.join(' ')) + '（C2S ' + c2sIn(f.ids).length + ' 个 / S2C ' + s2cIn(f.ids).length + ' 个）');
+  L.push('- 为什么现在做不了：' + f.why);
+  L.push('- 解锁条件：' + f.need);
+  L.push('- 解锁后：' + f.after);
+  L.push('');
+}
+L.push('## 可直接做（' + softIds.length + ' 号）');
+L.push('');
+L.push('| 客户端族 | 号数 | 号 |');
+L.push('| --- | --- | --- |');
+for (const entry of softGroupList) {
+  L.push('| ' + entry[0] + ' | ' + entry[1].length + ' | ' + q(entry[1].join(' ')) + ' |');
+}
+L.push('');
+L.push('## 建议分批（每批 <=' + BATCH + ' 号，整族优先）');
+L.push('');
+L.push('| 批 | 号数 | 族 | 号 |');
+L.push('| --- | --- | --- | --- |');
+for (const b of batchList) {
+  L.push('| B' + b.n + ' | ' + b.ids.length + ' | ' + b.fams.join('、') + ' | ' + q(b.ids.join(' ')) + ' |');
+}
+L.push('');
+L.push('节奏：每批走**轻量门禁**（语法 + unit + 隔离服 e2e + 默认表 regress + coverage + proto-compat）即提交；每 3 批走一次**完整八步**（加 9100/19100 全量 acceptance 77 项 + 四份长文档同步 + 覆盖率文档再生）。');
+L.push('');
+L.push('## 非协议未完成（不靠加 handler 解决）');
+L.push('');
+L.push('| 事项 | 现状 | 谁来做 |');
+L.push('| --- | --- | --- |');
+L.push('| [真机双开人工验收](github-issues/' + pad2(FAMILIES.length + 1) + '-device-dual-login.md)（HANDOVER §6 阻塞 3） | 热更补丁已部署 PASS 并保留，等人工双开 | **用户** |');
+L.push('| 只读占位转真实现 | 大量历史号只回只读占位（无存档、无发物、无结算），逐条诚实边界见 ' + q('docs/final-acceptance.md') + ' | agent（工程量大） |');
+L.push('| 官方私有数据 3 类 | 掉落池概率 / 刷怪坐标 / 玩家经验曲线，只能拟合 | agent |');
+L.push('');
+L.push('## 门禁命令速查');
+L.push('');
+L.push(FENCE + 'bash');
+L.push('node tools/check-coverage-hot.mjs                            # 期望 COVERAGE_GATE_GREEN');
+L.push('node tools/check-proto-compat-full.mjs                        # 期望 PROTO_COMPAT_FULL_OK');
+L.push('bash tools/regress.sh                                         # 默认表全量回归 40/0（需先起 9100）');
+L.push('HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh          # 完整八步 77 项');
+L.push('node tools/coverage-hot.mjs --md docs/proto-coverage-hot.md    # 再生覆盖率文档');
+L.push('node tools/roadmap.mjs                                        # 再生本文件与 issue 草稿');
+L.push(FENCE);
+L.push('');
+L.push('## 历史在哪里看');
+L.push('');
+L.push('- 逐轮决定与数字：' + q('docs/final-acceptance.md') + '（每轮一节，含决定性数字与诚实边界）');
+L.push('- 交接：' + q('docs/HANDOVER-next.md') + '（接手先读首部最新状态）');
+L.push('- 进度表：' + q('docs/p2-progress.md') + '、' + q('docs/status.md'));
+L.push('- 协议覆盖明细：' + q('docs/proto-coverage-hot.md') + '（生成物）');
+L.push('');
+const roadmap = L.join(NL) + NL;
+
+// ---------- docs/github-issues/*.md ----------
+const issueFiles = [];
+FAMILIES.forEach((f, i) => {
+  const c = c2sIn(f.ids).length;
+  const s = s2cIn(f.ids).length;
+  const I = [];
+  I.push('<!-- GitHub Issue 草稿（由 tools/roadmap.mjs 生成，勿手改）。');
+  I.push('     标题：' + f.title + '（' + f.ids.length + ' 号）');
+  I.push('     建议标签：blocked, protocol, family:' + f.slug);
+  I.push('-->');
+  I.push('');
+  I.push('# ' + f.title + '（' + f.ids.length + ' 号）');
+  I.push('');
+  I.push('## 缺的号（' + f.ids.length + ' = C2S ' + c + ' + S2C ' + s + '）');
+  I.push('');
+  I.push(FENCE);
+  I.push(f.ids.join(' '));
+  I.push(FENCE);
+  I.push('');
+  I.push('## 为什么现在做不了');
+  I.push('');
+  I.push(f.why);
+  I.push('');
+  I.push('## 解锁条件');
+  I.push('');
+  I.push(f.need);
+  I.push('');
+  I.push('## 解锁后要做什么');
+  I.push('');
+  I.push(f.after);
+  I.push('');
+  I.push('## 验收');
+  I.push('');
+  I.push('- ' + f.ids.length + ' 号全部从 ' + q('node tools/coverage-hot.mjs') + ' 的缺口清单消失（C2S 进 handlers、S2C 进字面量下发点）。');
+  I.push('- ' + q('node tools/check-proto-compat-full.mjs') + ' 保持 PROTO_COMPAT_FULL_OK。');
+  I.push('- 该族有独立 e2e 探针，HOT/OLD 双表各跑 2 轮全绿。');
+  I.push('- ' + q('docs/ROADMAP.md') + ' 再生后该族应自动从硬阻塞表消失。');
+  I.push('');
+  I.push('## 关闭条件');
+  I.push('');
+  I.push('上面四条全部满足，且 ROADMAP 的硬阻塞族表里不再出现本族。');
+  I.push('');
+  issueFiles.push({ name: pad2(i + 1) + '-' + f.slug + '.md', body: I.join(NL) + NL });
+});
+
+const dev = [
+  '<!-- GitHub Issue 草稿（由 tools/roadmap.mjs 生成，勿手改）。',
+  '     标题：真机双开人工验收（HANDOVER §6 阻塞 3）',
+  '     建议标签：blocked, device, acceptance',
+  '-->',
+  '',
+  '# 真机双开人工验收（HANDOVER §6 阻塞 3）',
+  '',
+  '## 现状',
+  '',
+  '- 热更补丁集已构建并部署 PASS，补丁已保留（见 ' + q('docs/hotpatch-deploy-m4.md') + ' 与 ' + q('docs/evidence/hotpatch-m4-deploy-20261115/') + '）。',
+  '- 容器侧已就绪：9100 多人服 + relay、双角色预置。',
+  '- 停在这一步：需要**人工双开**两台设备/两个模拟器登录并核对联机可见性。',
+  '',
+  '## 为什么 agent 做不了',
+  '',
+  '按项目纪律，真机写入/冷启动属破坏性操作，需人工在场确认；且双开核对的是「两个真实客户端互相可见」这一现象，agent 侧没有第二台设备。',
+  '',
+  '## 验收清单',
+  '',
+  '1. 两台设备各登录一个号，同屏可见（S2C_16/19/21 广播生效）。',
+  '2. 一屏移动，另一屏看到位移（S2C_27 位置纠正）。',
+  '3. 组队/公会/聊天至少各验一条链路。',
+  '4. 断开一台，另一台看到离场（S2C_21 removeThings）。',
+  '',
+  '## 关闭条件',
+  '',
+  '四条全绿，并把结果补进当轮 ' + q('docs/final-acceptance.md') + ' 小节。',
+  ''
+].join(NL) + NL;
+issueFiles.push({ name: pad2(FAMILIES.length + 1) + '-device-dual-login.md', body: dev });
+
+const idxLines = [
+  '# GitHub Issue 草稿索引',
+  '',
+  '> 由 ' + q('node tools/roadmap.mjs') + ' 生成，勿手改。在 GitHub 建 issue 时逐条复制标题与正文。',
+  '',
+  '| # | 文件 | 号数 |',
+  '| --- | --- | --- |'
+];
+FAMILIES.forEach((f, i) => { idxLines.push('| ' + (i + 1) + ' | ' + q(pad2(i + 1) + '-' + f.slug + '.md') + ' | ' + f.ids.length + ' |'); });
+idxLines.push('| ' + (FAMILIES.length + 1) + ' | ' + q(pad2(FAMILIES.length + 1) + '-device-dual-login.md') + ' | 人工验收 |');
+idxLines.push('');
+
+const outs = [{ file: path.join(ROOT, 'docs/ROADMAP.md'), body: roadmap }];
+for (const it of issueFiles) outs.push({ file: path.join(ROOT, 'docs/github-issues', it.name), body: it.body });
+outs.push({ file: path.join(ROOT, 'docs/github-issues', 'README.md'), body: idxLines.join(NL) + NL });
+
+let drift = 0;
+// --check 时忽略生成时间戳（否则每次都算过期）
+const norm = (s) => (CHECK && s ? s.replace(/生成时间：[^\n]*/g, '') : s);
+fs.mkdirSync(path.join(ROOT, 'docs/github-issues'), { recursive: true });
+for (const o of outs) {
+  const prev = fs.existsSync(o.file) ? fs.readFileSync(o.file, 'utf8') : null;
+  if (norm(prev) === norm(o.body)) continue;
+  drift++;
+  if (!CHECK) fs.writeFileSync(o.file, o.body);
+}
+if (CHECK) {
+  console.log(drift === 0 ? 'ROADMAP_UP_TO_DATE' : 'ROADMAP_STALE files=' + drift);
+  process.exit(drift === 0 ? 0 : 1);
+}
+console.log('ROADMAP_WRITTEN docs/ROADMAP.md');
+console.log('ISSUE_DRAFTS=' + issueFiles.length + ' dir=docs/github-issues');
+console.log('GAPS union=' + union.size + ' hard=' + hardIds.length + ' soft=' + softIds.length + ' batches=' + batchList.length);
