@@ -187,8 +187,8 @@ import {
   hgStartType,
   hgStatePayload,
 } from './returnactivity.ts';
-import { teamFbFundPayload, teamFbGiftPayload, teamFbTaskPayload } from './teamfbactivity.ts';
-import { zqClaim, zqReset, zqSignPayload } from './zhanqian.ts';
+import { teamFbFundPayload } from './teamfbactivity.ts';
+import { zqClaim, zqReset, zqSignPayload, zqtClaim, zqtGiftBuy, zqtGiftList, zqtHydTick, zqtOnKill, zqtPanel, zqtReset } from './zhanqian.ts';
 import { fsBody, fsDie, fsHit, fsReset } from './fubenstat.ts';
 import { alipayActivitiesPayload, alipayPcRewardPayload, dxActivitiesPayload, wxActivitiesPayload } from './platformactivities.ts';
 import { adReceiptPayload, alipayClaim, alipayPcClaim, dxDesktopClaim, wxClubClaim, wxInviteBind, zunxiangPayload as zunxiangListPayload } from './platad.ts';
@@ -4900,8 +4900,52 @@ const handlers: Record<number, Handler> = {
     ctx.send(2142, { strs: r.strs }, 0, uuid);
     ctx.log('ZHANQIAN 2142 claim id=' + r.id + ' grants=' + r.grants.length);
   },
-  2143: (_d, ctx, uuid) => ctx.send(2143, teamFbTaskPayload(), 0, uuid),
-  2145: (d, ctx, uuid) => ctx.send(2145, teamFbGiftPayload(d?.it), 0, uuid),
+  // 第 201 轮：2143/2145 由占位红点改成真表实现（ZhanQianTaskData 13 条 / Gift2 5 条 + Gift1 7 条）。
+  2143: (_d, ctx, uuid) => {
+    // HOT resp=RobotAccepttask；旧表全缺 ⇒ 14 字节空 ack（不能 send，会抛 no response type）。
+    if (!isHot()) return ackCode(ctx, 2143, 0, uuid);
+    const panel = zqtPanel(ctx.player);
+    ctx.send(2143, panel, 0, uuid);
+    ctx.log('ZHANQIAN 2143 tasks=' + panel.robotTask.length);
+  },
+  2144: (d, ctx, uuid) => {
+    // HOT req=IntStrMsg{intValue:type,strValue:id} resp=RobotAccepttask（全量面板）。
+    if (!isHot()) return ackCode(ctx, 2144, 0, uuid);
+    const r = zqtClaim(ctx.player, d?.strValue, d?.intValue);
+    if (!r.ok || !r.panel) return ackCode(ctx, 2144, -1, uuid);
+    let granted = 0;
+    for (const [tid, n] of r.awards) if (grantFwItem(ctx, tid, n)) granted++;
+    world.save();
+    ctx.send(2144, r.panel, 0, uuid);
+    ctx.log('ZHANQIAN 2144 claim id=' + r.id + ' grants=' + granted + '/' + r.awards.length);
+  },
+  2145: (d, ctx, uuid) => {
+    // HOT req=IntMsg{it:tab} resp=IntStrMsgList；tab0=军备礼包(Gift2)/tab1=战备礼包(Gift1)/其它回空列表。
+    if (!isHot()) return ackCode(ctx, 2145, 0, uuid);
+    const list = zqtGiftList(ctx.player, d?.it);
+    ctx.send(2145, { ...list, hdEndTime: '' }, 0, uuid);
+    ctx.log('ZHANQIAN 2145 gifts tab=' + String(d?.it ?? '-') + ' rows=' + list.list.length);
+  },
+  2146: (d, ctx, uuid) => {
+    // HOT req=IntStrMsg{intValue:tab,strValue:giftId} resp=IntMsg{it:已购次数}。
+    if (!isHot()) return ackCode(ctx, 2146, 0, uuid);
+    const b = zqtGiftBuy(ctx.player, d?.intValue, d?.strValue);
+    if (!b.ok) {
+      ctx.log('ZHANQIAN 2146 reject ' + String(d?.strValue ?? '-') + ' ' + String(b.reason ?? 'unknown'));
+      return ackCode(ctx, 2146, -1, uuid);
+    }
+    let granted = 0;
+    for (const [tid, n] of b.awards) if (grantFwItem(ctx, tid, n)) granted++;
+    world.save();
+    // 货币礼包（tab0 的 10202）扣款后必须回读余额，否则客户端商店余额不动。
+    if (b.cost > 0 && b.costCur.length > 0) {
+      const left = Math.max(0, Number((ctx.player?.wallets ?? {})[b.costCur] ?? 0) || 0);
+      // key 必须是整数（AttributeChangeResp.attrs.key 是 int32，传字符串会 verify 失败丢帧）。
+      pushAttrs(ctx, String(ctx.player?.id ?? ''), [{ key: Number(b.costCur) || 0, value: String(left) }], 0);
+    }
+    ctx.send(2146, { it: b.count }, 0, uuid);
+    ctx.log('ZHANQIAN 2146 buy ' + b.id + ' tab=' + String(d?.intValue ?? '-') + ' cost=' + b.cost + ' grants=' + granted + '/' + b.awards.length + ' count=' + b.count);
+  },
   2147: (_d, ctx, uuid) => ctx.send(2147, teamFbFundPayload(), 0, uuid),
   // ---- 第 109 轮：平台活动数据 ActManager / WX-Alipay-DX 族 773/777/824/828（只读，见 server/src/platformactivities.ts）----
   // ActManager._init 按 platform/pcPlatform 互斥分支拉起；四号均无请求体，只读状态不写存档。
@@ -12674,6 +12718,30 @@ const handlers: Record<number, Handler> = {
         zqReset(p);
         world.save();
         act = 'zq-reset';
+      } else if (cmd.cmd === 'zqtReset') {
+        // zqtReset：只清团本战备任务/礼包台账（保留战前签到，重测 2143–2146 用）。
+        zqtReset(p);
+        world.save();
+        act = 'zqt-reset';
+      } else if (cmd.cmd === 'zqtKill') {
+        // zqtKill,<tid>,<n>：给团本战备击杀台账加 n 次（mainType 按 MonsterData 现查，缺失记空串）。
+        const tid = String(cmd.args[0] ?? '').trim();
+        const n = Math.max(1, Math.min(100000, Math.trunc(Number(cmd.args[1]) || 1)));
+        const mdef = tid ? getMonster(tid) : undefined;
+        const add = zqtOnKill(p, tid, mdef?.mainType ?? '', Date.now());
+        if (add > 0) {
+          world.save();
+          act = 'zqt-kill ' + tid + ' mainType=' + (mdef?.mainType ?? '-') + ' n=' + n;
+        } else {
+          act = 'fail zqt-kill ' + (tid || '-');
+        }
+      } else if (cmd.cmd === 'zqtHyd') {
+        // zqtHyd,<n>：给当日活跃度加 n 并同步团本战备累计（F_Hyd 用）。
+        const n = Math.max(0, Math.min(100, Math.trunc(Number(cmd.args[0]) || 0)));
+        const hy = hyAddTask(p, Date.now(), n);
+        zqtHydTick(p, Date.now());
+        world.save();
+        act = 'zqt-hyd day=' + hy.day;
       } else if (cmd.cmd === 'motaNext') {
         // motaNext：把当前魔塔阶段立刻推进一格（仅内网；用于本地验证 1416 的两类阶段事件）。
         const mst = motaStateOf(p);
@@ -13582,6 +13650,8 @@ function onMonsterDead(ctx: Ctx, id: string) {
   // 第 195 轮：追赶助力击杀进度（F_KillMonsterByTid）。只记当日 tid 次数，不重复发奖；
   // 进度在 C2S_2062 时按 TbJiaSuTaskData 的 finishConditionPars 汇总。
   zgOnKill(p, m.tId);
+  // 第 201 轮：团本战备击杀台账（F_KillMonsterByTid 按 tid、F_KillMonsterMType 按 MonsterData.mainType）。
+  zqtOnKill(p, m.tId, m.mainType);
   if (r.leveled) {
     ctx.maxHp = r.maxHp;
     ctx.hp = r.maxHp;

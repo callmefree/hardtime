@@ -122,6 +122,25 @@ export interface ZqState {
     anchor?: number;
     /** 已领 ZhanQianSignData.id */
     sign?: string[];
+    /** 第 201 轮：团本战备任务/礼包的日切键（UTC+8 日期） */
+    day?: string;
+    /** 第 201 轮：当日已领的每日任务 id（type=1） */
+    dayClaim?: string[];
+    /** 第 201 轮：本轮已领的战备任务 id（type=2，day=0 累计型） */
+    seasonClaim?: string[];
+    /** 第 201 轮：当日 / 本轮击杀次数（tId -> 次数），多 tid 任务按 # 汇总 */
+    kills?: Record<string, number>;
+    killsAll?: Record<string, number>;
+    /** 第 201 轮：当日 / 本轮按 mainType 的击杀次数（F_KillMonsterMType） */
+    mtype?: Record<string, number>;
+    mtypeAll?: Record<string, number>;
+    /** 第 201 轮：累计活跃度（按「当日值创新高」累加，见 zqtHydTick） */
+    hydSum?: number;
+    /** 第 201 轮：活跃度累计用到的当日高水位 */
+    hydDay?: string;
+    hydHigh?: number;
+    /** 第 201 轮：礼包已购次数，键是 tab（'0' 军备礼包 / '1' 战备礼包）-> giftId -> 次数 */
+    gift?: Record<string, Record<string, number>>;
 }
 
 function emptyState(anchor?: number): ZqState {
@@ -192,4 +211,330 @@ export function zqReset(p: PlayerRecord | null | undefined): number {
     const old = p.zhanQian?.sign?.length ?? 0;
     p.zhanQian = { anchor: zqWindow().start, sign: [] };
     return old;
+}
+
+/* ============================================================================
+ * 第 201 轮：团本战备（ZhanQian 任务与礼包，2143 / 2144 / 2145 / 2146）
+ *
+ *  2143  -                            -> RobotAccepttask  任务面板（按 ZhanQianTaskData 全 13 条）
+ *  2144  IntStrMsg{intValue:type,strValue:id} -> RobotAccepttask  领任务奖励
+ *  2145  IntMsg{it:tab}               -> IntStrMsgList    礼包列表（tab0=ZhanQianGift2Data / tab1=ZhanQianGift1Data）
+ *  2146  IntStrMsg{intValue:type,strValue:id} -> IntMsg   买礼包
+ *
+ * 客户端契约（client-hot/TeamFbTaskView.ts / TeamFbTaskItem.ts / TeamFbLiBaoView.ts）：
+ *  - 2143 的 robotTask 行是 Accepttask{id,status,list}；TeamFbTaskView.updateInfo 用
+ *    ZhanQianTaskData[ id ].type 过滤当前页签，按 status 排序（2 可领 > 1 进行中 > 3 已领）。
+ *  - 2144 成功后客户端弹奖励面板，再自己发一次 2143 刷新，所以 2144 的 body 必须是新的
+ *    全量 RobotAccepttask（不是单行）。
+ *  - 2145 的 list 行是 IntStrMsg{strValue:礼包 id, intValue:已购次数}；客户端
+ *    showPanelData 用 buyNum 与 intValue 算 status（0 已售罄 / 1 可买 / 2 免费领 / 3 已售罄）。
+ *  - 2146 的 tab0 走货币购买，tab1 只在 currPrice==0（免费礼包）时才由客户端发帧，
+ *    付费档走 sendRechargeById 的充值链路，服务端收不到（见诚实边界）。
+ *
+ * 诚实边界：
+ *  - 只实现有真实台账的条件族：F_HdSign（本活动签到）、F_KillMonsterByTid（击杀台账）、
+ *    F_KillMonsterMType（按 MonsterData.mainType 计次）、F_Hyd（当日活跃度 / 累计活跃度）。
+ *    F_ArtifactCore / F_BaoShiRefine / F_ArtifactLv / F_EquipYsPut / F_EquipOneOf 这五族
+ *    本服没有对应模型，进度恒 0（不编造进度，也不给「可领」状态）。
+ *  - 累计活跃度（F_Hyd 且 day=0）用「当日值创新高即累加」估算：每次读面板或领奖时
+ *    比较 hyStateOf(p).day 与记录的高水位，高出部分计入 hydSum。跨日会重置高水位，
+ *    因此只统计「被读到过的增量」，属于真实事件的下界而不是精确总量。
+ *  - tab1 付费礼包（currPrice>0）服务端一律拒绝（reason=paid）：没有支付回调就无法
+ *    证明购买，宁可让玩家充值链路走不通，也不凭空发奖。
+ * ==========================================================================*/
+
+import { hyStateOf } from './springdaily.ts';
+
+export interface ZqTaskRow {
+    id: string;
+    dec: string;
+    cond: string;
+    pars: string;
+    awards: [string, number][];
+    type: number;
+    day: number;
+    blink: string;
+}
+
+export interface ZqGiftRow {
+    /** tab：0 = 军备礼包（ZhanQianGift2Data，货币购买）/ 1 = 战备礼包（ZhanQianGift1Data，充值） */
+    tab: number;
+    id: string;
+    moneyType: string;
+    giftId: string;
+    oldPrice: number;
+    currPrice: number;
+    buyNum: number;
+    awards: [string, number][];
+    describe: string;
+}
+
+/** UTC+8 日切键，与 zgzl / 客户端每日倒计时同口径。 */
+export function zqtDayKey(now = Date.now()): string {
+    return new Date(now + 8 * 3600e3).toISOString().slice(0, 10);
+}
+
+export function zqtTasks(): ZqTaskRow[] {
+    return readTable('ZhanQianTaskData')
+        .filter((r) => strOf(r.ID).length > 0)
+        .map((r) => ({
+            id: strOf(r.ID).trim(),
+            dec: strOf(r.dec),
+            cond: strOf(r.finishCondition).trim(),
+            pars: strOf(r.finishConditionPars).trim(),
+            awards: zqItems(r.awards),
+            type: intOf(r.type, 1),
+            day: intOf(r.day, 1),
+            blink: strOf(r.blink),
+        }));
+}
+
+export function zqtTaskOf(idRaw: unknown): ZqTaskRow | null {
+    const id = strOf(idRaw).trim();
+    return zqtTasks().find((t) => t.id === id) ?? null;
+}
+
+function zqtGiftTable(tab: number): string {
+    return tab === 0 ? 'ZhanQianGift2Data' : 'ZhanQianGift1Data';
+}
+
+export function zqtGiftRows(tabRaw: unknown): ZqGiftRow[] {
+    const tab = intOf(tabRaw, -1);
+    if (tab !== 0 && tab !== 1) return [];
+    const name = zqtGiftTable(tab);
+    return readTable(name)
+        .filter((r) => strOf(r.id).trim().length > 0)
+        .map((r) => ({
+            tab,
+            id: strOf(r.id).trim(),
+            moneyType: strOf(r.moneyType).trim(),
+            giftId: strOf(r.giftId).trim(),
+            oldPrice: intOf(r.oldPrice, 0),
+            currPrice: intOf(r.currPrice, 0),
+            buyNum: intOf(r.buyNum, 0),
+            awards: zqItems(r.awards),
+            describe: strOf(r.describe),
+        }));
+}
+
+export function zqtGiftOf(tabRaw: unknown, idRaw: unknown): ZqGiftRow | null {
+    const id = strOf(idRaw).trim();
+    return zqtGiftRows(tabRaw).find((g) => g.id === id) ?? null;
+}
+
+/** 取（并按日 / 按窗口）初始化任务台账。 */
+function zqtEnsure(p: PlayerRecord, now = Date.now()): ZqState {
+    const st = zqStateOf(p, now);
+    const dk = zqtDayKey(now);
+    if (st.day !== dk) {
+        st.day = dk;
+        st.dayClaim = [];
+        st.kills = {};
+        st.mtype = {};
+        st.hydHigh = 0;
+    }
+    st.dayClaim = st.dayClaim ?? [];
+    st.seasonClaim = st.seasonClaim ?? [];
+    st.kills = st.kills ?? {};
+    st.killsAll = st.killsAll ?? {};
+    st.mtype = st.mtype ?? {};
+    st.mtypeAll = st.mtypeAll ?? {};
+    st.gift = st.gift ?? {};
+    return st;
+}
+
+/** 累计活跃度：当日值创新高即把增量计入 hydSum（真实事件的下界）。 */
+export function zqtHydTick(p: PlayerRecord | null | undefined, now = Date.now()): number {
+    if (!p) return 0;
+    const st = zqtEnsure(p, now);
+    const today = Math.max(0, intOf(hyStateOf(p, now).day, 0));
+    const high = Math.max(0, intOf(st.hydHigh, 0));
+    if (today > high) {
+        st.hydSum = Math.max(0, intOf(st.hydSum, 0)) + (today - high);
+        st.hydHigh = today;
+    }
+    st.hydSum = Math.max(0, intOf(st.hydSum, 0));
+    return st.hydSum;
+}
+
+function zqtTodaySignId(p: PlayerRecord, now: number): string {
+    const win = zqWindow(now);
+    const row = zqRows().find((r) => intOf(r.day, 0) === win.day);
+    return row ? strOf(row.id).trim() : '';
+}
+
+/** 任务进度：只对有台账的条件族返回真实值，其余恒 0。 */
+export function zqtProgress(p: PlayerRecord, row: ZqTaskRow, now = Date.now()): { cur: number; target: number } {
+    const st = zqtEnsure(p, now);
+    const daily = row.day === 1;
+    const pars = row.pars;
+    const tail = (() => {
+        const i = pars.lastIndexOf(',');
+        return i >= 0 ? intOf(pars.slice(i + 1).trim(), 0) : intOf(pars, 0);
+    })();
+    if (row.cond === 'F_HdSign') {
+        const target = Math.max(1, tail || 1);
+        const todayId = zqtTodaySignId(p, now);
+        const signed = todayId.length > 0 && (st.sign ?? []).includes(todayId);
+        return { cur: signed ? 1 : 0, target };
+    }
+    if (row.cond === 'F_KillMonsterByTid') {
+        const target = Math.max(1, tail || 1);
+        const tids = (() => {
+            const i = pars.lastIndexOf(',');
+            return (i >= 0 ? pars.slice(0, i) : pars).split('#').map((s) => s.trim()).filter((s) => s.length > 0);
+        })();
+        const src = daily ? st.kills ?? {} : st.killsAll ?? {};
+        const cur = tids.reduce((n, t) => n + Math.max(0, intOf(src[t], 0)), 0);
+        return { cur, target };
+    }
+    if (row.cond === 'F_KillMonsterMType') {
+        const parts = pars.split(',');
+        const mt = strOf(parts[0]).trim();
+        const target = Math.max(1, intOf(parts[1], 0) || 1);
+        const src = daily ? st.mtype ?? {} : st.mtypeAll ?? {};
+        return { cur: Math.max(0, intOf(src[mt], 0)), target };
+    }
+    if (row.cond === 'F_Hyd') {
+        const target = Math.max(1, intOf(pars, 0) || 1);
+        if (daily) return { cur: Math.max(0, intOf(hyStateOf(p, now).day, 0)), target };
+        return { cur: zqtHydTick(p, now), target };
+    }
+    // 无模型的五族（神器核心 / 宝石洗练 / 神器等级 / 深渊套装 / 埃辛诺斯套装）
+    return { cur: 0, target: Math.max(1, tail || 1) };
+}
+
+export function zqtStatus(p: PlayerRecord, row: ZqTaskRow, now = Date.now()): number {
+    const st = zqtEnsure(p, now);
+    const claimed = row.day === 1 ? st.dayClaim ?? [] : st.seasonClaim ?? [];
+    if (claimed.includes(row.id)) return 3;
+    const pr = zqtProgress(p, row, now);
+    return pr.cur >= pr.target ? 2 : 1;
+}
+
+/** 2143：全量 RobotAccepttask（客户端按 ZhanQianTaskData.type 自己过滤页签）。 */
+export function zqtPanel(p: PlayerRecord | null | undefined, now = Date.now()) {
+    if (!p) return { robotTask: [] as { id: string; status: number; list: { it1: number; it2: number }[] }[] };
+    zqtHydTick(p, now);
+    const rows = zqtTasks().map((row) => {
+        const pr = zqtProgress(p, row, now);
+        return { id: row.id, status: zqtStatus(p, row, now), list: [{ it1: pr.cur, it2: pr.target }] };
+    });
+    return { robotTask: rows };
+}
+
+export interface ZqtClaimResult {
+    ok: boolean;
+    reason?: string;
+    id: string;
+    awards: [string, number][];
+    panel?: { robotTask: { id: string; status: number; list: { it1: number; it2: number }[] }[] };
+}
+
+export function zqtClaim(p: PlayerRecord | null | undefined, idRaw: unknown, typeRaw?: unknown, now = Date.now()): ZqtClaimResult {
+    const id = strOf(idRaw).trim();
+    const empty: ZqtClaimResult = { ok: false, reason: 'no-player', id, awards: [] };
+    if (!p) return empty;
+    const row = zqtTaskOf(id);
+    if (!row) return { ...empty, reason: 'unknown-id' };
+    if (typeRaw !== undefined && typeRaw !== null && strOf(typeRaw).trim().length > 0 && intOf(typeRaw, -1) !== row.type) {
+        return { ...empty, reason: 'bad-type' };
+    }
+    const st = zqtEnsure(p, now);
+    const claimed = row.day === 1 ? st.dayClaim ?? [] : st.seasonClaim ?? [];
+    if (claimed.includes(id)) return { ...empty, reason: 'already' };
+    const pr = zqtProgress(p, row, now);
+    if (pr.cur < pr.target) return { ...empty, reason: 'not-ready' };
+    if (row.day === 1) st.dayClaim = [...claimed, id];
+    else st.seasonClaim = [...claimed, id];
+    return { ok: true, id, awards: row.awards, panel: zqtPanel(p, now) };
+}
+
+export function zqtGiftBought(p: PlayerRecord | null | undefined, tab: number, idRaw: unknown): number {
+    if (!p) return 0;
+    const id = strOf(idRaw).trim();
+    const g = p.zhanQian?.gift?.[String(tab)];
+    return Math.max(0, intOf(g?.[id], 0));
+}
+
+/** 2145：礼包列表（tab0 军备礼包 / tab1 战备礼包；其它 tab 回空列表）。 */
+export function zqtGiftList(p: PlayerRecord | null | undefined, tabRaw: unknown): { list: { strValue: string; intValue: number }[] } {
+    const tab = intOf(tabRaw, -1);
+    const rows = zqtGiftRows(tab);
+    return { list: rows.map((g) => ({ strValue: g.id, intValue: zqtGiftBought(p, tab, g.id) })) };
+}
+
+export interface ZqtGiftResult {
+    ok: boolean;
+    reason?: string;
+    id: string;
+    awards: [string, number][];
+    costCur: string;
+    cost: number;
+    count: number;
+}
+
+export function zqtGiftBuy(p: PlayerRecord | null | undefined, tabRaw: unknown, idRaw: unknown, now = Date.now()): ZqtGiftResult {
+    const id = strOf(idRaw).trim();
+    const empty: ZqtGiftResult = { ok: false, reason: 'no-player', id, awards: [], costCur: '', cost: 0, count: 0 };
+    if (!p) return empty;
+    const tab = intOf(tabRaw, -1);
+    const g = zqtGiftOf(tab, id);
+    if (!g) return { ...empty, reason: 'unknown-id' };
+    const st = zqtEnsure(p, now);
+    const bucket = { ...(st.gift?.[String(tab)] ?? {}) };
+    const bought = Math.max(0, intOf(bucket[g.id], 0));
+    if (g.buyNum >= 0 && bought >= g.buyNum) return { ...empty, reason: 'sold-out' };
+    // tab1（充值礼包）：只有 currPrice==0 的免费档能由服务端直接发；付费档没有支付回调，拒绝。
+    if (tab === 1 && g.currPrice > 0) return { ...empty, reason: 'paid' };
+    const costCur = g.moneyType;
+    const cost = Math.max(0, g.currPrice);
+    if (cost > 0 && costCur.length > 0) {
+        const wallets = { ...(p.wallets ?? {}) };
+        const has = Math.max(0, intOf(wallets[costCur], 0));
+        if (has < cost) return { ...empty, reason: 'no-money' };
+        wallets[costCur] = has - cost;
+        p.wallets = wallets;
+    }
+    bucket[g.id] = bought + 1;
+    st.gift = { ...(st.gift ?? {}), [String(tab)]: bucket };
+    return { ok: true, id: g.id, awards: g.awards, costCur, cost, count: bought + 1 };
+}
+
+/** 击杀钩子：同时记 tid 与 mainType 的「当日 / 本轮」次数（供 4 个条件族取数）。 */
+export function zqtOnKill(p: PlayerRecord | null | undefined, tIdRaw: unknown, mainTypeRaw: unknown, now = Date.now()): number {
+    if (!p) return 0;
+    const tid = strOf(tIdRaw).trim();
+    if (tid.length === 0) return 0;
+    const mt = strOf(mainTypeRaw).trim();
+    const st = zqtEnsure(p, now);
+    const add = (m: Record<string, number> | undefined, key: string) => {
+        const o = m ?? {};
+        o[key] = Math.max(0, intOf(o[key], 0)) + 1;
+        return o;
+    };
+    st.kills = add(st.kills, tid);
+    st.killsAll = add(st.killsAll, tid);
+    if (mt.length > 0) {
+        st.mtype = add(st.mtype, mt);
+        st.mtypeAll = add(st.mtypeAll, mt);
+    }
+    return st.kills[tid];
+}
+
+/** GM 测试钩子：只清任务/礼包台账，保留签到记录。 */
+export function zqtReset(p: PlayerRecord | null | undefined): number {
+    if (!p) return 0;
+    const st = zqStateOf(p);
+    const n = (st.dayClaim?.length ?? 0) + (st.seasonClaim?.length ?? 0) + Object.keys(st.gift ?? {}).length;
+    st.dayClaim = [];
+    st.seasonClaim = [];
+    st.kills = {};
+    st.killsAll = {};
+    st.mtype = {};
+    st.mtypeAll = {};
+    st.gift = {};
+    st.hydSum = 0;
+    st.hydHigh = 0;
+    return n;
 }

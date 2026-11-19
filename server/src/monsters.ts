@@ -19,6 +19,8 @@ export interface MonsterDef {
   dropCreateRule: number;
   /** 官方声望掉落列 shengWang：`type,amount,chance`（分号分隔多条），空串表示不掉声望 */
   shengWang: string;
+  /** 第 201 轮：官方怪物大类 mainType（10001..10005）——团本战备 F_KillMonsterMType 的计数口径 */
+  mainType: string;
 }
 
 let cache: Map<string, MonsterDef> | null = null;
@@ -30,6 +32,7 @@ export function loadMonsters(): Map<string, MonsterDef> {
   const col = (n: string) => header.indexOf(n);
   const iId = col('id');
   const iName = col('name');
+  const iMainType = col('mainType');
   const iLv = col('lv');
   const iHp = col('maxHP');
   const iExp = col('exp');
@@ -63,6 +66,7 @@ export function loadMonsters(): Map<string, MonsterDef> {
       lootId: c[iLoot] ?? '',
       dropCreateRule: Number(c[iDropRule]) || 0,
       shengWang: String(c[iSw] ?? '').replace(/\r$/, '').trim(),
+      mainType: String(c[iMainType] ?? '').replace(/\r$/, '').trim(),
     });
   }
   cache = map;

@@ -474,7 +474,22 @@ export interface PlayerRecord {
    *  day=UTC+8 自然日；gift=当日已领每日奖励 id；kills=当日击杀 tid 次数；signin=当日签到领取次数）。 */
   zgzl?: { stage?: number; claimed?: string[]; day?: string; gift?: string[]; kills?: Record<string, number>; signin?: number };
   /** 第 196 轮：战前签到 2141/2142 台账（anchor=14 天窗口起点；sign=已领 ZhanQianSignData.id）。 */
-  zhanQian?: { anchor?: number; sign?: string[] };
+  zhanQian?: {
+    anchor?: number;
+    sign?: string[];
+    /** 第 201 轮：团本战备任务/礼包台账（zhanqian.ts 的 ZqState，日切 UTC+8） */
+    day?: string;
+    dayClaim?: string[];
+    seasonClaim?: string[];
+    kills?: Record<string, number>;
+    killsAll?: Record<string, number>;
+    mtype?: Record<string, number>;
+    mtypeAll?: Record<string, number>;
+    hydSum?: number;
+    hydDay?: string;
+    hydHigh?: number;
+    gift?: Record<string, Record<string, number>>;
+  };
   /** 第 197 轮：副本伤害统计（S2C_340 的玩家级台账，仅统计当前副本图，进图复位） */
   fubenStat?: { mapId?: string; hurt?: number; cure?: number; boss?: number; die?: number; at?: number };
   /** 189：副本 BOSS 首杀 / 亲交领取账本（fubenclaim.ts 的 FcState；老档缺失 → 运行时惰性建 {}） */
