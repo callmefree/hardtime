@@ -92,7 +92,9 @@ import {
 import {
   motaActivityPayload, motaBossPayload, motaBroadcastPayload, motaEmptyState, motaKillRankPayload,
   motaApply, motaApplyIds, motaMemberView, motaPlayerInfoPayload, motaPosPayload, motaSettlePayload,
-  motaSign, motaStateOf, motaTargetPayload, motaTeamPayload, motaTick, type MotaPeer,
+  motaSign, motaStateOf, motaTargetPayload, motaTeamPayload, motaTick, motaNoticePayload,
+  MOTA_NOTICE_JOIN_OK, MOTA_NOTICE_JOIN_REJECT, MOTA_NOTICE_JOIN_REMOVE, MOTA_NOTICE_REMIND, MOTA_NOTICE_SIGN_OPEN,
+  MOTA_REST, MOTA_SIGN, type MotaPeer, type MotaState,
 } from './mota.ts';
 import { motaHarmGuildRankPayload, motaHarmPlayerRankPayload } from './guildmotarank.ts';
 // 第 170 轮：木桩伤害统计 1080（MzHarmInfo，复用 fubenroom 的木桩队态）
@@ -909,6 +911,41 @@ function broadcastMota(guildId: string, trigger: Ctx): void {
     n++;
   }
   if (n) trigger.log('MOTA SYNC -> ' + n + ' peer(s) guild=' + guildId);
+}
+
+/** 第 198 轮：1416 纷争魔塔跑马灯（五类事件全部来自真实阶段跃迁与审批结果）。
+ *  type=1 的 strValue 必须是毫秒串（客户端 /1e3/60 取整成分钟），空串会变 NaN 分钟。 */
+function motaNoticeAll(guildId: string, kind: number, leftMs: number, trigger: Ctx): void {
+  if (!isHot() || !guildId) return;
+  const body = motaNoticePayload(kind, leftMs);
+  let n = 0;
+  for (const c of guildPeers(liveCtxs, guildId)) {
+    if (!c.player) continue;
+    c.push(1416, body, 0, 0);
+    n++;
+  }
+  if (n) trigger.log('MOTA NOTICE 1416 kind=' + kind + ' left=' + leftMs + ' -> ' + n);
+}
+
+/** 1416 只发给当事人（入队成功 / 被拒 / 被移出三类走这里）。 */
+function motaNoticeOne(playerId: string, kind: number, trigger?: Ctx): void {
+  const sid = String(playerId ?? '');
+  if (!isHot() || !sid) return;
+  const body = motaNoticePayload(kind, 0);
+  let n = 0;
+  for (const c of ctxsOfPlayer(sid)) if (c.player) { c.push(1416, body, 0, 0); n++; }
+  if (trigger) trigger.log('MOTA NOTICE 1416 one kind=' + kind + ' pid=' + sid + ' -> ' + n);
+}
+
+/** 推进魔塔阶段，并按真实跃迁发 1416：进 SIGN 发「报名开启」，进 REST 发「X 分钟后开启报名」。 */
+function motaTickNotice(st: MotaState, trigger: Ctx): boolean {
+  const before = st.phase;
+  const changed = motaTick(st);
+  if (!changed) return false;
+  if (st.phase === MOTA_SIGN) motaNoticeAll(st.guildId, MOTA_NOTICE_SIGN_OPEN, 0, trigger);
+  else if (st.phase === MOTA_REST) motaNoticeAll(st.guildId, MOTA_NOTICE_REMIND, Math.max(0, st.phaseEndsAt - Date.now()), trigger);
+  trigger.log('MOTA PHASE ' + st.guildId + ' ' + before + '->' + st.phase);
+  return true;
 }
 
 /** 第 84 轮：公会长队/公会长队终极 Boss 房态变化后按公会扇出 S2C_1633 / S2C_1813。
@@ -3699,7 +3736,7 @@ const handlers: Record<number, Handler> = {
       ctx.send(1401, motaActivityPayload(null, motaEmptyState(), 0), 0, uuid);
       return ctx.log('MOTA ACTIVITY no-guild id=' + String(d?.str ?? '-'));
     }
-    if (motaTick(st)) world.save();
+    if (motaTickNotice(st, ctx)) world.save();
     ctx.send(1401, motaActivityPayload(p, st, p.guild?.members.length ?? 1), 0, uuid);
     ctx.log('MOTA ACTIVITY ' + st.guildId + ' phase=' + st.phase + ' sign=' + st.signPlayers.length + ' ceng=' + st.ceng + ' score=' + st.guildScore);
   },
@@ -3736,7 +3773,7 @@ const handlers: Record<number, Handler> = {
     const st = p ? motaStateOf(p) : null;
     const infoType = Number(d?.it ?? 1);
     if (!p || !st) return ctx.send(1403, motaPlayerInfoPayload(null, motaEmptyState(), [], infoType), 0, uuid);
-    if (motaTick(st)) world.save();
+    if (motaTickNotice(st, ctx)) world.save();
     const views = motaViewsByIds(ctx, infoType === 1 ? motaApplyIds(st) : st.roster);
     ctx.send(1403, motaPlayerInfoPayload(p, st, views, infoType), 0, uuid);
     ctx.log('MOTA PLAYER INFO ' + p.name + ' type=' + infoType + ' n=' + views.length
@@ -3755,18 +3792,31 @@ const handlers: Record<number, Handler> = {
       ctx.push(1404, null, -1, uuid);
       return ctx.log('MOTA APPLY reject not-leader ' + p.name + ' rank=' + (me?.rank ?? '-'));
     }
-    if (motaTick(st)) world.save();
+    if (motaTickNotice(st, ctx)) world.save();
     const kind = Number(d?.intValue ?? 0);
     const target = String(d?.strValue ?? '');
     const members = (p.guild?.members ?? []).map((m) => m.id);
     // 第 189 轮 Batch-A7：kind=5 的剔除集 = 调用前的「已报名但不在名册」= motaApplyIds（调用后这些人已消失）
     const drop5 = kind === 5 ? motaApplyIds(st).slice() : [];
+    // 第 198 轮：kind=4「全部同意」只通知本次真正新增进名册的人
+    const rosterBefore = st.roster.slice();
     const changed = motaApply(st, kind, target, members);
     if (changed) world.save();
     ctx.push(1404, null, changed || kind === 4 || kind === 5 ? 0 : -1, uuid);
     ctx.log('MOTA APPLY ' + p.name + ' kind=' + kind + ' target=' + (target || '-')
       + ' changed=' + (changed ? 1 : 0) + ' apply=' + motaApplyIds(st).length + ' roster=' + st.roster.length);
     if (changed) broadcastMota(st.guildId, ctx);
+    // 第 198 轮：1416 三/四/五类 = 审批结果本身（入队成功 / 报名被拒 / 被移出）
+    if (changed && isHot()) {
+      if (kind === 1 || kind === 3) motaNoticeOne(target, MOTA_NOTICE_JOIN_OK, ctx);
+      else if (kind === 2) motaNoticeOne(target, MOTA_NOTICE_JOIN_REJECT, ctx);
+      else if (kind === 4) {
+        for (const id of st.roster) if (!rosterBefore.includes(id)) motaNoticeOne(id, MOTA_NOTICE_JOIN_OK, ctx);
+      } else if (kind === 5) {
+        for (const id of drop5) motaNoticeOne(id, MOTA_NOTICE_JOIN_REMOVE, ctx);
+      }
+      ctx.log('MOTA NOTICE 1416 apply kind=' + kind + ' target=' + (target || '-'));
+    }
     // 第 189 轮 Batch-A7：1419 只推当事人（客户端判 e.str==selfId 才弹「您已被移出纷争魔塔参赛队伍」）
     if (isHot() && changed) {
       const kicked = kind === 2 ? [target] : kind === 5 ? drop5 : [];
@@ -3786,7 +3836,7 @@ const handlers: Record<number, Handler> = {
     if (!p || !st) return ctx.ack(1413, uuid);
     const me = p.guild?.members.find((m) => m.id === p.id);
     if (me?.rank === 1 || me?.rank === 2) {
-      if (motaTick(st)) world.save();
+      if (motaTickNotice(st, ctx)) world.save();
       st.autoAgree = Number(d?.it ?? 0) === 1 ? 1 : 0;
       world.save();
       ctx.log('MOTA AUTO ' + p.name + ' auto=' + st.autoAgree);
@@ -3798,7 +3848,7 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     const st = p ? motaStateOf(p) : null;
     if (!p || !st) return ctx.send(1418, motaBossPayload(null, motaEmptyState(), []), 0, uuid);
-    if (motaTick(st)) world.save();
+    if (motaTickNotice(st, ctx)) world.save();
     const peers = motaPeerList(ctx);
     ctx.send(1418, motaBossPayload(p, st, peers), 0, uuid);
     ctx.log('MOTA BOSS INFO ' + p.name + ' ceng=' + st.ceng + ' peers=' + peers.length);
@@ -3808,7 +3858,7 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     const st = p ? motaStateOf(p) : null;
     if (!p || !st) return ctx.send(1420, { guildMoTaBroadcast: [] }, 0, uuid);
-    if (motaTick(st)) world.save();
+    if (motaTickNotice(st, ctx)) world.save();
     const peers = motaPeerList(ctx);
     ctx.send(1420, motaBroadcastPayload(p, st, peers), 0, uuid);
     ctx.log('MOTA BROADCAST ' + p.name + ' phase=' + st.phase + ' peers=' + peers.length);
@@ -3826,7 +3876,7 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     const st = p ? motaStateOf(p) : null;
     if (!p || !st) return ctx.send(1424, { guildHramRank: [], playerScoreThird: 0, curCeng: 1, awards: [], playerScoreFirst: 0, playerScoreSecond: 0 }, 0, uuid);
-    if (motaTick(st)) world.save();
+    if (motaTickNotice(st, ctx)) world.save();
     const views = guildViews(ctx);
     ctx.send(1424, motaSettlePayload(p, st, views), 0, uuid);
     ctx.log('MOTA SETTLE ' + p.name + ' ceng=' + st.ceng + ' rows=' + views.length);
@@ -12611,6 +12661,17 @@ const handlers: Record<number, Handler> = {
         zqReset(p);
         world.save();
         act = 'zq-reset';
+      } else if (cmd.cmd === 'motaNext') {
+        // motaNext：把当前魔塔阶段立刻推进一格（仅内网；用于本地验证 1416 的两类阶段事件）。
+        const mst = motaStateOf(p);
+        if (mst) {
+          mst.phaseEndsAt = Date.now() - 1;
+          const moved = motaTickNotice(mst, ctx);
+          if (moved) world.save();
+          act = 'mota-next phase=' + mst.phase + ' left=' + Math.max(0, mst.phaseEndsAt - Date.now());
+        } else {
+          act = 'mota-next no-guild';
+        }
       }
     }
     ctx.log('GM ' + (p?.name ?? '-') + ' level=' + gmCommandAllow(cmd.cmd) + ' known=' + known + ' cmd=' + cmd.cmd + ' args=' + cmd.args.join('|') + ' act=' + act);

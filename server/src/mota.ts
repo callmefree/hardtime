@@ -224,6 +224,23 @@ export const MOTA_MATCH = 2;
 export const MOTA_REST = 3;
 export const MOTA_READY = 4;
 
+/** 第 198 轮：1416 跑马灯五类（客户端 GuildMoTaManager.dealMsg_1416 按 intValue 分支） */
+export const MOTA_NOTICE_REMIND = 1;
+export const MOTA_NOTICE_SIGN_OPEN = 2;
+export const MOTA_NOTICE_JOIN_OK = 3;
+export const MOTA_NOTICE_JOIN_REJECT = 4;
+export const MOTA_NOTICE_JOIN_REMOVE = 5;
+
+/**
+ * 1416 IntStrMsg：只有 type=1 读 strValue 当毫秒数（客户端 /1e3/60 取整成「N 分钟后开启报名」），
+ * 其余四类只读 intValue —— strValue 必须发空串，发 '0' 会让别的文案带上无意义数字。
+ */
+export function motaNoticePayload(kind: number, leftMs = 0) {
+  const k = Math.trunc(Number(kind) || 0);
+  const s = k === MOTA_NOTICE_REMIND ? String(Math.max(0, Math.trunc(Number(leftMs) || 0))) : '';
+  return { intValue: k, strValue: s };
+}
+
 const SIGN_MS = Number(process.env.MOTA_SIGN_MS ?? 10 * 60 * 1000);
 const PRE_MS = Number(process.env.MOTA_PRE_MS ?? 10 * 60 * 1000);
 const READY_MS = Number(process.env.MOTA_READY_MS ?? 3 * 60 * 1000);
