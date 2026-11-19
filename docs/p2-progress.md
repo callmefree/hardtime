@@ -887,46 +887,47 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
-## 第 189 轮（2026-11-19）批量推进：B0 战令商店 → A1 世界视野 → A2/B1 角色状态+C2S 缺口 → A3 社交/公会/挂机推送
+## 第 189 轮（2026-11-19）批量推进：B0 → C2 共 12 批
 
-> 本轮改为**高吞吐批量模式**：一次性把全部离线缺口编成批次计划（/workspace/.tmp/batch-plan.md），
-> 每批轻量门禁后提交，每 3 批（或缺口清零）跑完整八步 + 批量同步四份文档。
-> 起点 HEAD=3def216（第 188 轮），本轮 4 批：B0 / A1 / A2+B1 / A3。
+> 本轮按用户 m27036/m27037 的**高吞吐批量模式**推进：一次性把全部离线缺口编成批次计划
+> （/workspace/.tmp/batch-plan.md），每批轻量门禁（语法 + unit + 隔离服 HOT/OLD e2e ×2 +
+> 默认表 regress 40/0 + COVERAGE_GATE_GREEN + PROTO_COMPAT_FULL_OK）后即提交；
+> 每累计 3 批跑完整八步（全量 acceptance 77/77 + 真实 fixture + 四份长文档 + coverage 文档同步）。
+> 起点 HEAD=3def216（第 188 轮），本轮已完成 12 个批次。
 
-### 总账
-- 覆盖：C2S **895/1007（88.9%，gap 112）**、S2C **674/846（79.7%，gap 172）**、handlers 951、sends 862。
-  起点（R188）C2S 879 / S2C 647 → 本轮 **+16 C2S / +27 S2C**。
-- 提交：`3046f6e` B0、`858a893` A1、`9672cb4` A2+B1、`9f74c14` A3（每批独立轻量门禁：语法 + unit + 隔离服 HOT/OLD e2e ×2 + 默认表 regress 40/0 + COVERAGE_GATE_GREEN + PROTO_COMPAT_FULL_OK）。
-- 如实不接（不伪造进度）：A1 的 31（TrapData 无 mapId/skillid 列、无陷阱生成路径）、A2 的 85（p.cards 键是 CangPinData.id 与 85 要的 CangPinShouJiData.id 不同套，发出去必抛）、A3 的 197/225（无天赋点/声望台账与事件源）、B1 的礼包码真实码表（GiftData.txt 432 行无码列，恒回 no_code_table）。
+### 总账（截至 Batch-C2）
+- 覆盖：C2S **958/1007（95.1%，gap 49）**、S2C **691/846（81.7%，gap 155）**、handlers 1015、sends 908。
+  起点（R188）C2S 879 / S2C 647 → 本轮 **+79 C2S / +44 S2C**。
+- 本轮提交：`3046f6e` B0、`858a893` A1、`9672cb4` A2+B1、`9f74c14` A3、`4f6d670` B2、
+  `33c08df` B3+B4、`28d5d96` 探针加固、`ad958dc` B5、`f96996f` C1+C3、`e75149b` C2。
+- 完整门禁：`33c08df` 后 acc r3 77/77；`e75149b` 后再跑一次完整八步（本文件即为文档同步）。
+- 如实不接（不伪造进度）：A1 的 31（TrapData 无 mapId/skillid）、A2 的 85（藏品 id 不同套）、
+  A3 的 197/225（无天赋/声望台账）、B1 礼包码（GiftData.txt 无码列）、
+  B3/B4 的 472 tab2（ConstantData 缺 6 键）、B5 的 282/283 OLD 双表无 resp。
 
-### B0 战令商店 228/229（3046f6e）
-- `server/src/zhanlingshop.ts`；台账 `p.zhanlingShop{period,counts:{shopId:{total,period}}}`，30 天跨期清零本期保留终身。
-- `SMshopInfo.limitlist` 的 `type`=终身剩余、`currentPeriodLimit`=本期剩余，任一为 0 客户端即显示售罄禁用；货币全 `I0030041`，价格 5/400，`maxBuyCount` 1/20。
-- 229 只认回调 code（无 S2C_229 消费者，故 S2C 覆盖不涨）；OLD 表 228/229 类型全缺 → `isHot()` 空 ack。
+### 批次明细
+- **B0 战令商店 228/229**（`3046f6e`）：`zhanlingshop.ts`；30 天跨期清零本期保留终身；229 只认回调 code。
+- **A1 世界视野 11 号**（`858a893`）：`worldview.ts`；计入覆盖 8 号（14/19/24/28/32/33/34/37），
+  16/21 的帧仍在 multiplayer.ts（覆盖工具只扫 index.ts）；修 grantReward 手改存档不推帧缺陷。
+- **A2 角色状态 + B1 15 个 C2S**（`9672cb4`）：`charstate.ts` / `gmisc.ts`；89 用 raw wire 解析 DecomposeReq。
+- **A3 邮件/好友/公会/挂机推送 13 号**（`9f74c14`）：`socialstate.ts`；修 guildInfoPayload 硬编码 rank=1 缺陷。
+- **B2 副本/查找/托管 18 号**（`4f6d670`）：`fubenclaim.ts` / `lookup.ts` / `tuoguanex.ts`；
+  404 不能用空 guajiSet（客户端 .sort() 崩）。
+- **B3+B4 春季/平台/符文/杂项 31 号**（`33c08df`）：`springfest.ts` / `platad.ts` / `fwdsp.ts` / `b4misc.ts`；
+  修 b4TanBaoInfo intValue 字符串导致 verify 失败；772/829 必须发 {it} 不能空 ack。
+- **B5 帮派 5 号**（`ad958dc`）：`guildskill.ts`；231 建会扣 200 非绑钻石；262 用 member.gongXian（20001 属性）；
+  262/283 回包只走回调，S2C 覆盖不涨。
+- **C1+C3 帮派召集/伙伴方案/篝火/冒险/佣兵**（`f96996f`）：`guildact.ts` / `miscact.ts`；
+  修 2095 任意 mapId 被接受缺陷；gouHuoInfo 在 S2C_49 而非 S2C_4。
+- **C2 副本流程 7 号**（`e75149b`）：`fubenflow.ts`；203 只记账不扣钱；217 strValue 必须字符串数字；
+  348 准备必须 setReadyOf(...,1)；347 单人房拒绝=解散，旧 roomId 重建 code=0。
 
-### A1 世界视野族 11 号（858a893）
-- `server/src/worldview.ts`；计入覆盖 8 号：14/19/24/28/32/33/34/37；16/21 的帧仍在 multiplayer.ts 内部下发（覆盖工具只扫 index.ts）。
-- 架构调整：multiplayer.ts 只留在线表/AOI/顶号，新增 `mpClamp/mpTargets/mpTargetsOf`，帧构造与下发收回 index.ts（理由：覆盖工具只读 `server/src/index.ts`）。
-- 顺序约束：14 必须先于 19（客户端 S2C_14 只读 points[0] 落地，19 做终点校正）；37 只在登录路发，38 绝不主动发（否则 37→38→37 死循环）。
-- 修缺陷：`grantReward` 的 I 前缀奖励原来手改存档不推帧，改走 `pushBag0`（自带 S2C_10 + S2C_33）。
-
-### A2 角色状态 5 号 + B1 15 个 C2S 缺口（9672cb4）
-- `server/src/charstate.ts`（15 构造器）/ `server/src/gmisc.ts`（18 导出）。
-- A2 接入：46 登录推 AroundMonster（服务端无召唤物，如实推空）、72 StrengVerList（每个 verNum 必须同时给 type=2/3，客户端 findSuitNum 不判空）、86 藏品属性（只算 status=2）、87 CardSjResp + 顺带 90、113 可释放技能池。
-- B1 15 号：9 GM 命令白名单、12 装备页签、29 改名（重名用 `world.allPlayers()`）、30 兑换码、40 反馈、56 装备锁（`ItemRecord.lock` → `isLock`）、57 背包交换（`gmMoveApply` 浅拷贝必须写回真实记录）、89 分解预览、123 死亡快照（`PlayerRecord.lastDeath`，damageInfo ≥1 行）、172 拍卖服、215 稀有 BOSS、314 扫荡（只认 f 开头的普通副本）。
-- **89 特殊处理**：两表 msgmap.req 都没有 89（decodeReq 恒 null），改为在分发前从原始帧 wire 捞 field1（tag 0x0a）的 length-delimited 字符串进 `lastRawIds`，handler 消费后清空。
-
-### A3 邮件/好友/公会/挂机/BOSS 推送 13 号（9f74c14）
-- `server/src/socialstate.ts`；156/236/242/252/255/272/353/354/372/379/405/406/407。
-- 客户端契约：156 仅非空邮箱发；353 **必须回填 id**（`showTvMsg(e)` 用 `e.id` 查 MsgData，id=0 直接 return）；255 `id` 是帮派 id（客户端同意邀请回发 C2S_254）；379 仅好友关系下发且 time 必须秒；405 只在 401 的 `it=0` 那次发 16 个点位；406/407 随 404 下发。
-- 旧表差异：13 号两表 resp 同名同形；但 OLD `msgmap.req` **没有 360**，故 360/379 链路只在热更表可达（探针按表分支跳过）。
-- 修缺陷：`guild.ts` 的 `guildInfoPayload` 硬编码 `rank: 1`，新成员收到 S2C_236 rank=4 后紧随的 S2C_233 广播又刷回会长视图 → 改按成员表取真实 rank。
-
-### 环境与踩坑（本轮新增）
-- 覆盖工具只读 `server/src/index.ts`；其它模块里的 `send(<id>)` 不计入 → 要计入必须落字面量。
-- 隔离服端口被上一轮遗留进程占住时 `ss -ltn` 可能看不到，直接 `bash /workspace/.tmp/gm95/killport.sh 9106 9107` 清。
-- 固定 sleep 的探针在机器繁忙时必假红（fate 1525 实测 493ms）：一律改有界轮询 `for (let i=0;i<75 && !lastPush(A,1525);i++) await sleep(40);`。
-- 旧表缺 req 类型时服务端日志出 `C2S_xxx ?? bytes=0`，说明连请求都解不出来（不只是不能回包）。
+### 探针加固（本轮反复出现的假红根因）
+- 固定 sleep 在机器繁忙时必假红：fate 1525 实测 493ms、guild_war 1107 实测 408ms、probe-misc2 696 实测 414ms →
+  一律改 40ms 步进有界轮询（≤3~4s）。
+- 双表差异：OLD 缺 req 类型时日志出 `C2S_xxx ?? bytes=0`；空 ack 是 14 字节头、解码 d=null；
+  defaults:false 会把 0/空数组省掉，断言用 `Number(d?.it ?? 0)`。
+- 探针必须按 live 状态分支（B5）：服务端 world 常驻内存，跑一次就改状态，重跑不能再假设初始 fixture。
 
 ## 第 188 轮：战令 426 面板实化 / 427 领取 / 430 买活跃度（goal_round 52/200）
 
