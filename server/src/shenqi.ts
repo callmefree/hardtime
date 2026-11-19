@@ -309,6 +309,36 @@ export function sqCorePayload(p: SqPlayer) {
   }));
   return { list };
 }
+/**
+ * 2082 NewSQCoreResult：新获得器灵时的展示帧。
+ * coreData.list 与 items 都必须非空——客户端 ShenQiCoreRewardDlg.updateItemList 直接读
+ * e.items.length，空/缺字段就是 undefined.length（TypeError）。
+ */
+export function sqCoreNewPayload(p: SqPlayer, uuidRaw: unknown) {
+  const uuid = String(uuidRaw ?? '');
+  const rows = sqCorePayload(p).list;
+  const row = rows.find((r) => r.uuid === uuid) ?? rows[0] ?? { tempId: 'kc_week_1', uuid: uuid || 'sq-core-placeholder', count: 1 };
+  return {
+    coreData: { list: [row] },
+    items: [{ tempId: String((row as { tempId?: string }).tempId ?? 'kc_week_1'), uuid: String((row as { uuid?: string }).uuid ?? uuid), count: 1 }],
+  };
+}
+
+/** 2083 SQSlotList：某个神器 type 的 3 个插槽（客户端按 id 建 _shenqiSlotData，id = realId）。 */
+export function sqSlotPayload(p: SqPlayer, idRaw: unknown) {
+  const id = sqRealId(sqBaseType(idRaw), 1);
+  return { id, slots: slotRows(stateOf(p, id)) };
+}
+
+/**
+ * 2083 批量：返回「已激活 type」的插槽帧；一个都没激活时退回第一个 type。
+ * 客户端 updateSlotData(t,e) 直接写 _shenqiSlotData，2069/2071 面板按 type 取插槽。
+ */
+export function sqSlotList(p: SqPlayer) {
+  const on = types().filter((t) => stateOf(p, sqRealId(t, 1)).status);
+  const list = (on.length ? on : [types()[0] ?? 'hl_001']).map((t) => sqSlotPayload(p, t));
+  return list;
+}
 export interface SqSimpleResult { ok: boolean; reason?: string }
 /** C2S_2073：slot 1..3，uuid 必须存在；只写映射不移动背包道具。 */
 export function sqCoreEquip(p: SqPlayer, slotRaw: unknown, uuidRaw: unknown): SqSimpleResult {

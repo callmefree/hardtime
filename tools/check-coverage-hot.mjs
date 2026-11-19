@@ -451,7 +451,14 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 双表差异：203/348 两表无 resp → 只 ackCode；217/218/342/347/431 HOT-only → isHot() 守卫 + OLD 空 ack。
 // S2C +3（688→691 实测）：217/218/342/347/431 五号中 literal send 的 217/218/342/347/431 均计入；
 // （实际本批新增 3 个独立 S2C 号 217/218/347，342/431 此前已由其它路径计入）。
-const BASELINE = { c2sHandled: 958, s2cSent: 691 };
+// 第 189 轮 Batch-A4：纯 S2C 推送批 1362/1885/2082/2083/570/623/671/674/754（server/src/a4push.ts + shenqi/hof 补构造器）。
+// 这批全部「客户端有真实消费者、但没有 C2S 请求」→ C2S 计数不变（958），S2C +9（691→700 实测）：
+// 1362 大厅奖励态（DaTingManager 与 1363 共用 handler）、1885 十连寻宝面板（HalfYearXunBaoDlg.showTenReward）、
+// 2082 新器灵展示、2083 插槽表、570 圣痕列表（与 566 共用 dealMsg）、623 名人堂单行状态、
+// 671/674 春节·情人四红点（Int4StrMsg）、754 春节内容版本号。
+// 双表差异：671/623 两表都有 resp（671 无条件推、623 领取后逐行推）；其余 7 号 HOT-only → isHot() 守卫，
+// 旧表收到同一 C2S 只回空 ack。671/674 的四个红点严格由 NewYear/QingRen 台账（buyNum 与已用次数）推出，不伪造。
+const BASELINE = { c2sHandled: 958, s2cSent: 700 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

@@ -138,6 +138,14 @@ export function hofPayload(p: PlayerRecord | null | undefined, hot: boolean): Re
   return { list: raw };
 }
 
+/** 623：单行名人堂状态推送。客户端 HofManager.updateHofData(e) 用 e.id 找配置行，必须给真 id。 */
+export function hofInfoPayload(p: PlayerRecord | null | undefined, idRaw: unknown) {
+  if (!p) return null;
+  const row = hofRowById(String(idRaw ?? ''));
+  if (!row) return null;
+  return infoOf(p, row, hofStateOf(p, row));
+}
+
 export interface HofClaimResult {
   ok: boolean;
   type1: number;

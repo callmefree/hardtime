@@ -206,7 +206,8 @@ import { cfInfoPayload, cfClaim } from './careerfund.ts';
 import { lcInfoPayload, lcClaimDay, lcClaimSum } from './leichong.ts';
 // 第 156/183 轮：神器 ShenQi 族（纯 HOT）。第 183 轮补器灵穿戴/合成/继承/分解/锁定/天赋点。
 import { sqInfoPayload, sqOperate, sqTalentReset, sqTalentUpgrade, sqCorePayload, sqPifuPayload,
-  sqCoreEquip, sqCoreLock, sqCoreDecompose, sqHeCheng, sqJiCheng, sqTalentPointPayload } from './shenqi.ts';
+  sqCoreEquip, sqCoreLock, sqCoreDecompose, sqHeCheng, sqJiCheng, sqTalentPointPayload,
+  sqCoreNewPayload, sqSlotList } from './shenqi.ts';
 // 第 157 轮：海外首通/首杀 ShouTongJingZhu 1471/1472/1473（纯 HOT）
 import { shoutongPayload, haiWaiStatusOf, haiWaiEnsure, haiWaiClaim } from './haiwaiactive.ts';
 import {
@@ -239,7 +240,7 @@ function zhanLingBody(p: any) {
 }
 import { springHarmBody, springPeakGiftPayload } from './springharm.ts';
 // 第 175 轮：名人堂 Hof 621 / 622 / 624
-import { hofClaim, hofPayload, hofViewPayload } from './hof.ts';
+import { hofClaim, hofInfoPayload, hofPayload, hofViewPayload } from './hof.ts';
 // 第 182 轮：技能方案（SkillOrderData typeValue=2 / Custom）切换 196 + 改名 198 + 登录 skillTalentSet
 import { spRename, spSelect, spTalentSet } from './skillpreset.ts';
 // 第 176 轮：限时礼包 TimeGift 601 / 602 / 603 / 604
@@ -459,6 +460,8 @@ import {
   pkHjKey, pkJoin, pkRemove, pkRosterPayload, pkTeamPayload, pkUseProgram, pkUsedPayload,
 } from './partner.ts';
 import { asProgram, asSignUp, asUsedPayload } from './arenasignup.ts';
+// 第 189 轮 Batch-A4：纯 S2C 推送批（红点/器灵/大厅/圣痕/名人堂/春节版本号）
+import { a4RedInt4, a4SpringVer } from './a4push.ts';
 // 第 189 轮 Batch-C3：组队招募收藏 / HJZC 伙伴方案 / 篝火 / 冒险任务 / 打断采集 纯逻辑
 import { bcParse, gouExpPayload, gouLootPayload, gouParseUpgrade, gouPayload, gouSkillPayload, gouUpgrade, hjParseJoin, hjParseProgram, hjValidMap, mxAwardList, mxClaim, mxConfigRows, mxBuLuoConfigRows, mxSnapshotPayload, mxStateOf, mxTaskPayload, trIsCollected, trParse, trPayload, trRosterSize, trSetCollect } from './miscact.ts';
 // 第 189 轮 Batch-B1：13 个 C2S 缺口号的纯逻辑（归一化 / 校验 / 载荷形状 / 表访问）
@@ -4289,6 +4292,8 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2079, -1, uuid);
     ctx.send(2079, sqCorePayload(p), 0, uuid);
+    // 2083 插槽表：客户端 updateSlotData(t,e) 按 id 写 _shenqiSlotData，2071/2069 面板从这里取插槽。
+    for (const s of sqSlotList(p)) ctx.send(2083, s, 0, 0);
     ctx.log('SHENQI 2079 cores');
   },
   2085: (d, ctx, uuid) => {
@@ -4332,6 +4337,8 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.push(2074, null, 0, uuid);
     ctx.send(2079, sqCorePayload(p), 0, uuid);
+    // 2082 新器灵展示：客户端 ShenQiCoreRewardDlg 读 coreData.list 与 items（两者都必须非空）。
+    if (r.uuid) ctx.send(2082, sqCoreNewPayload(p, r.uuid), 0, 0);
     ctx.log('SHENQI 2074 hecheng recipe=' + String(d?.strValue ?? '-') + ' n=' + String(d?.intValue ?? '-'));
   },
   2075: (d, ctx, uuid) => {
@@ -4343,6 +4350,7 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.push(2075, null, 0, uuid);
     ctx.send(2079, sqCorePayload(p), 0, uuid);
+    if (r.uuid) ctx.send(2082, sqCoreNewPayload(p, r.uuid), 0, 0);
     ctx.log('SHENQI 2075 jicheng a=' + String(d?.strValue ?? '-') + ' b=' + String(d?.strValue2 ?? '-'));
   },
   2081: (d, ctx, uuid) => {
@@ -9529,6 +9537,12 @@ const handlers: Record<number, Handler> = {
       for (const [id, n] of r.awards) grantFwItem(ctx, id, n);
       world.save();
     }
+    // 623 单行名人堂状态：客户端 HofManager.updateHofData(e) 用 e.id 找配置行改 state，
+    // 领取后逐行补推，否则面板要等重新拉 621 才变灰。
+    for (const id of r.rows) {
+      const info = hofInfoPayload(p, id);
+      if (info) ctx.send(623, info, 0, 0);
+    }
     ctx.log('HOF 622 tab=' + tab + ' rows=' + r.rows.length + ' awards=' + r.awards.length + ' reason=' + (r.reason ?? ''));
     return ackCode(ctx, 622, r.ok ? 0 : -1, uuid);
   },
@@ -12474,6 +12488,9 @@ const handlers: Record<number, Handler> = {
     b4Commit(ctx, p, r);
     world.save();
     ctx.send(1884, r.payload, 0, uuid);
+    // 1885 十连寻宝结果面板：客户端 HalfYearXunBaoDlg.showTenReward(e) 读 e.items 弹 LabourDayShowRewardView，
+    // 只在十连时补一帧 TanBaoInfo（与 1884 同一份真实抽取结果，不重复发奖）。
+    if (r.flags?.ten) ctx.send(1885, r.payload, 0, uuid);
     ctx.log('B4 1884 tanbao draws=' + String(d?.it ?? 1) + ' sum=' + (p.tanbao ? p.tanbao.sumCount : 0));
   },
   // ---- 第 189 轮 Batch-B4：1888 半周年任务领取（降级：HalfYearTaskData.txt 缺表，只校验形状 + 台账） ----
@@ -13252,6 +13269,18 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
       const cs = csInfo(p);
       ctx.send(563, { it1: cs.it1, it2: cs.it2 });
     }
+    // ---- 第 189 轮 Batch-A4：登录补推的纯状态帧（红点/大厅/圣痕/春节版本号）----
+    // 1362 大厅角色奖励态：客户端 DaTingManager 对 S2C_1362 与 S2C_1363 共用同一 handler，
+    // getIsShowRed/getSingDataStatus 都靠 rewardData.list（空表会让 .find 返回 undefined 后取 .intValue 崩）。
+    if (isHot()) ctx.send(1362, daTingRolePayload(), 0, 0);
+    // 570 圣痕列表：客户端 ChenyiManager S2C_570 与 S2C_566 共用 dealMsg_566（e.list 必须有）。
+    if (isHot()) ctx.send(570, shengHenListPayload(p), 0, 0);
+    // 671/674 春节·情人签到红点：Int4StrMsg 四位分别对应签到/惊喜/祝福/兑换，数值取自真实台账
+    // （NewYearQianDao/NewYearDuiHuan 等的 buyNum 与已领次数），不造假红点。674 旧表无 resp，仅热更推。
+    ctx.send(671, a4RedInt4(p, false), 0, 0);
+    if (isHot()) ctx.send(674, a4RedInt4(p, true), 0, 0);
+    // 754 春节内容版本号：客户端 SpringManager.dealMsg_754 写 openVerNum=N.it，未推则活动面板全锁。
+    if (isHot()) ctx.send(754, a4SpringVer(), 0, 0);
       // 跨服三人竞技场（第 127 轮）：登录补 961 榜 + 970 报名/次数/奖励态。
       // ArenaCrossServerManager.isBaoMing 初值是 -1，ArenaCrossServerView 的 challenge 按钮据此判定
       // 「未报名」，不推 970 会让已报名玩家永远被弹回报名面板。
