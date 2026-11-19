@@ -2040,3 +2040,12 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
 - **已知边界**：客户端点广告仍要过原生 SDK 回调（NativeManager.playAd → SDK_CB_AD → 496/497），私服包里若没有广告 SDK，按钮点了没反应，此时只能靠 GM 发钱；客户端补丁方案（AdManager.showAd 直接回调 / 走白银 VIP 分支）待用户定。
 - **GM 用法**：游戏内聊天框输入 addItem,10002,1000（钻石）、addItem,10004,1000（绑钻）、addItem,I0020001,5（道具）、addDiamond,1000、addGold,1000、adReset。
 - **GM 权限（按用户口径：只允许内网/本机连接发令）**：Ctx 新增 peer（连接建立时取 req.socket.remoteAddress），server/src/gmisc.ts 新增 gmIsLocalAddr（127/8、::1、10/8、172.16/12、192.168/16、169.254/16、fe80::/10、fc00::/7，兼容 ::ffff: 映射；空值不放行）；9 号 handler 只有 gmIsLocalAddr(ctx.peer) 为真才执行发放，否则只记一行 `act=deny#<peer>` 日志并照常 ack（GmDlg 只上行不读回执）。单元覆盖 tools/check-gmisc.mjs 新增 peer 组 6/6（含公网 8.8.8.8 / 2001:db8::1 / 空值拒绝），e2e 从 127.0.0.1 发令仍走通发放（money 逐次 +500/+300）。客户端广告按钮按用户决定保持不动，服务端 497 一到就发奖。
+
+## 第 191 轮：B1 批次（8 个有真实数据源的协议号）
+
+- **背景**：按 docs/auto-plan.md 的 B1 批次推进。审计把 64 个「可直接做」号逐号核了一遍：只有 85/480/532/733/953/989/1079/1511 这 8 个能找到真实配置或运行期台账，其余多数缺玩法模型（陷阱投放、技能 CD 台账、声望等级、副本免费次数等），不编造数据，改判为需先补模型。
+- **交付**：① 85 藏品收集：登录按 CangPinShouJiData 的 313 个真实条目全量下发未收集态（num=0/status=0，HOT 的 verNum 由 csCardSj 从表补），服务端没有收藏玩法但客户端 cangPinSJMap 缺行会判空；② 480 点金面板金币：472 成功后下发 p.gold（ATT 10003），与 pushAttrs 同源；③ 532 跑马灯：2098 进战场后向全服广播 MarqueeData 10002（strs=[10002, s1.s1, mapId, 0]）；④ 733 春节大红包：新增 actpush7.a7ActivityWindow(actId, now) 通用窗口构造器，chunjie_bigHongBao 窗口内才推；⑤ 953 复活变强弹窗：玩家死亡分支下发（HOT-only），真正死亡快照仍走 C2S_123；⑥ 989 符文信息：登录按 p.fuwen.runes 逐行下发，984 激活/985 升级后再推单行（pushFw989，HOT-only）；⑦ 1079 木桩队伍：与 1071 同源 mzTeamPayload，1071 处理后补一帧；⑧ 1511 英雄副本独狼战利品：203 分配落定后，房间满足 leaderId===p.id && members<=1 && robots===0 时补发同源 HeroDWLootList（HOT-only）。
+- **顺带修掉的真缺陷**：1071 在 OLD 表没有 resp 类型，原 handler 的 ctx.send 会抛 `no response type for msgId 1071` 并丢帧；改成 OLD 走 ackCode(1071,0)，HOT 维持原逻辑。服务端日志已实测无 encode 错误。
+- **验证（全绿）**：node --experimental-strip-types --check（index/actpush7）OK；tools/check-actpush7.mjs --unit 124/124（新增 a7ActivityWindow 7 项）；charstate 15/15；fuwen 80/80；隔离服 9106(HOT)/9107(OLD) e2e 各跑两遍，HOT 24/24（1 skip）、OLD 13/13（2 skip），两表服务端 Error/throw/no response type 行 0；coverage COVERAGE_GATE_GREEN；proto-compat PROTO_COMPAT_FULL_OK；默认表 regress 40/0。
+- **决定性数字**：S2C 730→738/846（86.3%→87.2%，缺口 116→108），字面量下发 952→960；C2S 967/1007（缺口 40）与 handlers 1024 不变（这批全是服务端主动推送）。
+- **诚实边界**：953 的 e2e 仍是 SKIP（服务端没有 GM 改血通道，需要真实战斗死亡）；733 当前 chunjie_bigHongBao 窗口已过期，线上真实不推（窗口内逻辑由单测覆盖）；OLD 侧 989/1511 没有 resp 类型，只发 ack/不发帧；85 只是「未收集态」全量镜像，没有收藏玩法本体；532 本服单线恒为 1 线、区服名统一 s1。

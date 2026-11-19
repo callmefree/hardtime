@@ -439,6 +439,25 @@ export function a7ActivityClosedGate(msgId: number, now = Date.now()): A7Result<
   return ok({ closed: now >= endSec * 1000, openMs: openSec * 1000, endMs: endSec * 1000 });
 }
 
+/**
+ * 通用活动窗口（733 春节大红包等「窗口开着才推」的号复用）。
+ * 与 a7ActivityClosedGate 同源（activityOpenTimeData），但按活动 id 直接查、不绑 msgId。
+ * 返回 openMs / endMs 毫秒边界；closed 只表示「已结束」，是否在窗口内由接线方 judge：
+ * openMs <= now < endMs。
+ */
+export function a7ActivityWindow(actIdRaw: unknown, now = Date.now()): A7Result<A7ActivityGate> {
+  const actId = String(actIdRaw ?? '').trim();
+  if (!actId) return bad('unknown-id');
+  const rows = readTable('activityOpenTimeData');
+  if (!rows) return bad('no-table');
+  const row = rows.find((r) => cell(r, 'id').trim() === actId);
+  if (!row) return bad('no-table');
+  const openSec = intCell(row, 'opentime', 0);
+  const endSec = intCell(row, 'endtime', 0);
+  if (endSec <= 0) return bad('no-data');
+  return ok({ closed: now >= endSec * 1000, openMs: openSec * 1000, endMs: endSec * 1000 });
+}
+
 // ===========================================================================
 // 1796 —— 副本活动结束时间（FubenView 的结束计时器）
 // ===========================================================================

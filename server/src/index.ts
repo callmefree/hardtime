@@ -20,7 +20,7 @@ import {
 } from './bank.ts';
 import { getMonster, rollAttack } from './monsters.ts';
 import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './tasks.ts';
-import { blankCardsj } from './cang.ts';
+import { blankCardsj, sjIds } from './cang.ts';
 import { ensureFriends, friendPayload, makeFriend } from './social.ts';
 import { loadBossPoints } from './boss.ts';
 import {
@@ -147,7 +147,7 @@ import {
 import {
   a7GouLootPayload, a7GouExpPayload, a7MotaKickPayload, a7BfNoticePayload, a7BfMatchEndPayload,
   a7HjSettleRowPayload, a7ActivityClosedPayload, a7ActivityClosedGate, a7FubenEndTimePayload,
-  a7HgTaskPayloads,
+  a7HgTaskPayloads, a7ActivityWindow,
 } from './actpush7.ts';
 // 第 169 轮：战团 ZhanTuan 族（1561 角色列表 / 1562 卡片加成 / 1563 领卡 / 1564 机器人任务 / 1565 领任务）
 import { ztClaimCard, ztClaimTask, ztJiachengPayload, ztRewardPayload, ztRoleListPayload, ztSummary } from './zhantuan.ts';
@@ -356,7 +356,7 @@ import {
   hzNeedOf, hzRegen, hzRewardOf, hzState, hzStr3Of,
 } from './huozhan.ts';
 import {
-  fwActivate, fwBreak, fwDraw, fwEnable, fwInfoPayload, fwListPayload, fwRankUp, fwUpgrade,
+  fwActivate, fwBreak, fwDraw, fwEnable, fwInfoOf, fwInfoPayload, fwListPayload, fwRankUp, fwRow, fwStateOf, fwUpgrade,
 } from './fuwen.ts';
 import {
   KR_MAP, krBagPayload, krBuy, krBuyInfo, krChallenge, krClaim, krDefenseOf, krFightPayload,
@@ -489,7 +489,7 @@ import { bcParse, gouExpPayload, gouLootPayload, gouParseUpgrade, gouPayload, go
 // 第 189 轮 Batch-B1：13 个 C2S 缺口号的纯逻辑（归一化 / 校验 / 载荷形状 / 表访问）
 import { gmParseCommand, gmCommandAllow, gmKnownCommands, gmIsLocalAddr, gmEquipTabValid, gmNameCheck, gmNameTypeValid, gmGiftCodeCheck, gmFeedbackCheck, gmFeedbackTypeValid, gmLockToggleReq, gmMoveParse, gmMoveApply, gmCardCollectState, gmDecomposeItems, gmDeathSnapshot, gmAuctionServerIds, gmBossStatus, gmSweepCheck } from './gmisc.ts';
 // 第 189 轮 Batch-A2：15 个角色状态 / 技能状态构造器（本轮接 46/72/86/90/113）
-import { csAttrStatistics, csCardAttrEntries, csCardItemList, csEyePets, csReleaseCondSkill, csStrengthVerList } from './charstate.ts';
+import { csAttrStatistics, csCardAttrEntries, csCardItemList, csCardSj, csEyePets, csReleaseCondSkill, csStrengthVerList } from './charstate.ts';
 // 第 189 轮 Batch-A3：13 个「客户端有消费者但服务端不发」的 S2C 缺口载荷构造器
 import { ssBossRefresh, ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildBossRefresh, ssGuildInvitesOf, ssGuildJoinResult, ssGuildPostSignal, ssGuaJiLog, ssGuaJiStatistics, ssMailList, ssMemberRankChange, ssTvBroadcast } from './socialstate.ts';
 // 第 189 轮 Batch-B4：14 个 HOT-only 号的纯逻辑（校验 / 回包形状 / 台账键 / 花费与发放计划），见 server/src/b4misc.ts
@@ -669,6 +669,14 @@ function strengthLvOf(p: PlayerRecord, weidu: number, part: number): number {
 /** 背包里某 tempId 的总数量（跨所有背包维度） */
 function countItem(p: PlayerRecord, tempId: string): number {
   return (p.items ?? []).filter((i) => i.tempId === tempId).reduce((n, i) => n + (i.count ?? 0), 0);
+}
+
+/** 第 191 轮：989 FuWenInfo 单行推送（HOT only）。激活/升级/登录后按 skillId 分桶同步客户端。 */
+function pushFw989(ctx: Ctx, p: PlayerRecord, runeId: string): void {
+  if (!isHot()) return;
+  const row = fwRow(runeId);
+  if (!row) return;
+  ctx.send(989, fwInfoOf(p, row, (id) => countItem(p, id)), 0, 0);
 }
 
 /** 扣掉若干道具，返回是否成功（成功时才真的扣） */
@@ -2871,10 +2879,19 @@ const handlers: Record<number, Handler> = {
   },
   // 1071 木桩队伍（IntMsg{it 5} → MzTeam）：木桩没有独立房态，这条 MzTeam 就是客户端眼里的「房间」。
   1071: (d, ctx, uuid) => {
+    // 第 191 轮：OLD 表 msgmap resp[1071]=undefined ⇒ ctx.send 会抛「no response type for msgId 1071」
+    // 并丢帧（服务端实测 2 次 encode 失败）。旧表客户端只能收到 14 字节空 ack，如实返回 code=0。
+    if (!isHot()) {
+      ctx.log('FUBEN MUZHUANG TEAM OLD 表无 1071 resp 类型，仅 ack');
+      return ackCode(ctx, 1071, 0, uuid);
+    }
     const p = ctx.player;
     if (!p) return ctx.send(1071, { playerInfo: [], leaderId: '', time: '0', mzId: '' }, -1, uuid);
     const body = mzTeamPayload(p);
     ctx.send(1071, body, 0, uuid);
+    // 第 191 轮：1079 木桩队伍成员（MzTeam）。客户端 TeamFubenManager.teamFubenMuZhuangPlayerArr(t)
+    // 直接吃 MzTeam 载荷，与 1071 同源；OLD 无 1079 resp ⇒ 仅 HOT 下发。
+    if (isHot()) ctx.push(1079, body, 0, 0);
     ctx.log("FUBEN MUZHUANG TEAM " + p.name + " n=" + body.playerInfo.length + " mzId=" + (body.mzId || '-') + " it=" + Number(d?.it ?? 0));
   },
   // 1073 木桩加伙伴（Int2StrMsg{strValue 伙伴id, intValue2 方案} → MzTeam）：入队成功后回最新队伍。
@@ -3339,6 +3356,13 @@ const handlers: Record<number, Handler> = {
       const at = Math.min(2, Math.max(0, Number(room?.allocationType ?? 0) || 0));
       const dw = fpHeroDWLoot(view, 0, at, fbPlayerOf, true);
       if (dw.ok && dw.body) ctx.push(216, dw.body, 0, 0);
+      // 第 191 轮：1511 英雄副本「独狼模式」战利品分配（客户端 TeamFubenManager 收到后开
+      // TeamFuBenSoloRewardDlg 并关掉 TeamOtherRewardDlg）。同一份 HeroDWLootList 台账，
+      // 仅在房间确实独占时补一帧；216 照旧发，双通道互不覆盖。OLD 表无 1511 resp ⇒ 仅 HOT。
+      if (dw.ok && dw.body && room) {
+        const solo = room.leaderId === p.id && room.members.length <= 1 && room.robots.length === 0;
+        if (solo) ctx.push(1511, dw.body, 0, 0);
+      }
     }
   },
   // 218 分配行已落定名单（无请求体 → GrillTeam{teamInfo}，HOT-only）
@@ -7393,6 +7417,7 @@ const handlers: Record<number, Handler> = {
     }
     world.save();
     ctx.send(984, r.info, 0, uuid);
+    pushFw989(ctx, p, id);
     ctx.log('Fuwen 984 ACTIVATE ' + p.name + ' id=' + id);
   },
   // 985 IntStrMsg{intValue:0 单件(strValue=fuwenId) / 1 一键(strValue=skillId)} -> FuWenInfo
@@ -7414,6 +7439,7 @@ const handlers: Record<number, Handler> = {
     }
     world.save();
     ctx.send(985, r.info, 0, uuid);
+    pushFw989(ctx, p, String(r.info.id ?? ''));
     ctx.log('Fuwen 985 UPGRADE ' + p.name + ' id=' + r.info.id + ' lv=' + r.info.lv);
   },
   // 986 IdMsg{str:fuwenId} -> FuWenInfo：升阶（jieji+1）
@@ -8356,6 +8382,14 @@ const handlers: Record<number, Handler> = {
     hjTeamJoin(p, mapId);
     ackCode(ctx, 2098, enter.ok || sameMap ? 0 : -1, uuid);
     for (const c of ctxsOfPlayer(p.id)) c.push(2102, hjPowerPayload(p), 0, 0);
+    // 第 191 轮：532 跑马灯（MarqueeData 10002「%s进入了%s(%s线)战场」）。客户端取
+    // strs[1].split('.')[1] 当区服名、strs[2] 查 HJZCMapData.mapname、strs[3]+1 当线号；
+    // 区服名沿用仓库统一 serverId 's1'，本服单线 ⇒ 线号恒 1（strs[3]='0'）。OLD 无 532 resp ⇒ 仅 HOT。
+    if (isHot()) {
+      for (const other of world.allPlayers()) {
+        for (const c of ctxsOfPlayer(other.id)) c.push(532, { strs: ['10002', 's1.s1', mapId, '0'] }, 0, 0);
+      }
+    }
     ctx.log('HJZC 2098 ' + p.name + ' map=' + mapId + ' enter=' + enter.used + '/' + enter.max + ' ok=' + enter.ok);
   },
   // 2099 队伍（IdMsg{str:mapId} → MzTeam）
@@ -10126,6 +10160,9 @@ const handlers: Record<number, Handler> = {
     if (isHot()) ctx.send(472, m, 0, uuid);
     else ctx.send(472, { count: m.count, beiLv: m.beiLv, djAdCount: m.djAdCount, djCount: m.djCount, smDjCount: m.smDjCount }, 0, uuid);
     pushAttrs(ctx, p.id, [{ key: 10002, value: String(p.money) }, { key: 10003, value: String(p.gold) }], uuid);
+    // 第 191 轮：480 点金面板顶部金币数（客户端 DianJinDlg.updateTotalJB 读 playerData.dianJinMin），
+    // 真实来源就是 p.gold（ATT 10003）；两侧都有 IntMsg resp，不需要 isHot 守卫。
+    ctx.push(480, { it: p.gold }, 0, 0);
     ctx.log("DIANJIN 472 " + (r.free ? "free" : "paid") + " " + p.name + " count=" + r.count + " cost=" + r.cost + " level=" + r.level + " freeUsed=" + r.freeUsed + " paidUsed=" + r.paidUsed);
   },
   // 477 首充回调：两侧都无 resp 类型 ⇒ 只能 ackCode；奖励来自客户端本地 GiftData 预览，
@@ -13166,6 +13203,9 @@ function aiStep(ctx: Ctx) {
           id: p.id,
           attrs: [{ key: ATT.currHp, value: '0' }, { key: ATT.dead, value: '1' }],
         }, 0, 0);
+        // 第 191 轮：953 复活变强弹窗（通用）。客户端 showDlg(ReliveBianQiangDlg, t) 只把 t 当 data 透传，
+        // 真正的死亡快照走已在实现的 C2S_123；OLD 表没有 953 resp ⇒ 仅 HOT 下发。
+        if (isHot()) ctx.push(953, { intValue: 0, intValue2: 0, strValue: String(p.mapId ?? '') }, 0, 0);
         // 兜底：12 秒没收到 C2S_22 就自动原地复活，避免卡在死亡面板
         setTimeout(() => { if (ctx.dead) revivePlayer(ctx, 'auto-timeout'); }, 12000);
       } else {
@@ -13797,6 +13837,32 @@ function pushExtend(ctx: Ctx) {
   setTimeout(() => { if (isHot()) ctx.send(1461, jhzPayload(), 0, 0); }, 1000);
   if (isHot()) {
     for (const pu of loginPushes(p)) ctx.send(pu.id, pu.body, 0, 0);
+  }
+  // 第 191 轮：85 藏品收集全量。服务端没有收藏玩法，按 CangPinShouJiData 的真实条目下发「未收集」态
+  // （num=0/status=0，与登录 cardsj（cang.ts 的 blankCardsj）同口径）；客户端 CangManager 对
+  // cangPinSJMap 缺条目不判空，所以每个 id 都要有行。HOT 的 CardSjResp 才带 verNum
+  // （proto/hot/gamepb.proto:523-528），csCardSj 缺省时自动从表里补。
+  for (const sjId of sjIds()) {
+    ctx.send(85, csCardSj(sjId, 0, 0), 0, 0);
+  }
+  // 第 191 轮：989 符文（HOT only：OLD 表没有 FuWenInfo resp）。客户端 netFun[S2C_989] →
+  // SkillManager.updateSkillFuWenInfo(t.skillId, t) 按 skillId 分桶，所以每帧只带一个符文行；
+  // 只推玩家真正拥有过的符文（p.fuwen.runes 台账），不虚构未获得的符文。
+  if (isHot()) {
+    const fwSt = fwStateOf(p);
+    for (const runeId of Object.keys(fwSt.runes ?? {})) {
+      const fwOwned = fwRow(runeId);
+      if (fwOwned) ctx.send(989, fwInfoOf(p, fwOwned, (id) => countItem(p, id)), 0, 0);
+    }
+  }
+  // 第 191 轮：733 春节大红包弹窗。客户端只判 code（showDlg(SpringRedDlg)），不读 payload；
+  // 开不开由 activityOpenTimeData 的 chunjie_bigHongBao 真实窗口决定（当前 2026-11 已过期 ⇒ 不推）。
+  {
+    const hbWin = a7ActivityWindow('chunjie_bigHongBao');
+    if (hbWin.ok) {
+      const nowMs = Date.now();
+      if (nowMs >= hbWin.body.openMs && nowMs < hbWin.body.endMs) ctx.send(733, { intValue: 0, strValue: '' }, 0, 0);
+    }
   }
   // 第 189 轮 Batch-A6：外域活动登录补推（1575 入口 → 1586 探险全量 → 1580 每日红点，顺序敏感）。
   // 1575 的 it1 由 activityOpenTimeData 的 yuanzhengwaiyu_huodong 窗口真实推出（opentime/endtime 是 Unix 秒）；

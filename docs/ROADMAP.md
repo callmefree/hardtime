@@ -1,22 +1,22 @@
 # 项目路线图与现状（ROADMAP）
 
 > 本文件由 `node tools/roadmap.mjs` 生成，**请勿手改**；数字全部来自 `tools/coverage-hot.mjs` 实测。
-> 生成时间：2026-11-19 07:13:44 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
+> 生成时间：2026-11-19 08:42:02 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
 
 ## 一句话现状
 
-C2S 已实现 **967/1007**（96.0%），S2C 已下发 **730/846**（86.3%）；去重后仍有 **124** 个协议号未实现，其中 **60** 个是缺外部条件的硬阻塞，**64** 个可直接做。
+C2S 已实现 **967/1007**（96.0%），S2C 已下发 **738/846**（87.2%）；去重后仍有 **116** 个协议号未实现，其中 **60** 个是缺外部条件的硬阻塞，**56** 个可直接做。
 
 ## 覆盖快照（实测）
 
 | 指标 | 数值 |
 | --- | --- |
 | C2S 可达 / 已实现 / 缺口 | 1007 / **967**（96.0%） / 40 |
-| S2C 有消费者 / 已下发 / 缺口 | 846 / **730**（86.3%） / 116 |
+| S2C 有消费者 / 已下发 / 缺口 | 846 / **738**（87.2%） / 108 |
 | keyed handler 数 | 1024 |
-| 字面量下发点数 | 952 |
-| 未实现唯一号（去重） | 124 |
-| 硬阻塞 / 可直接做 | 60 / 64 |
+| 字面量下发点数 | 960 |
+| 未实现唯一号（去重） | 116 |
+| 硬阻塞 / 可直接做 | 60 / 56 |
 
 > 口径：C2S 可达 = client-hot 源码真实引用（排除 MessageProto.ts）；S2C 有消费者 = 有 netFun/addEvent 注册；已下发 = index.ts 里 `ctx.send(<字面量>)`。明细见 `docs/proto-coverage-hot.md`。
 
@@ -97,15 +97,15 @@ C2S 已实现 **967/1007**（96.0%），S2C 已下发 **730/846**（86.3%）；�
 - 解锁条件：若将来做跨服/多进程架构再评估；否则长期保持沉默。
 - 解锁后：无（保持现状即正确）。
 
-## 可直接做（64 号）
+## 可直接做（56 号）
 
 | 客户端族 | 号数 | 号 |
 | --- | --- | --- |
-| NetClient.ts | 29 | `31 85 114 115 116 117 118 119 120 122 183 185 194 197 225 315 429 480 532 733 933 953 967 989 1079 1501 1791 1795 2061` |
-| TeamFubenManager.ts | 3 | `50 726 1511` |
+| NetClient.ts | 22 | `31 114 115 116 117 118 119 120 122 183 185 194 197 225 315 429 933 967 1501 1791 1795 2061` |
 | FubenView.ts | 3 | `340 1503 1697` |
 | GuildMoTaManager.ts | 3 | `1412 1416 1421` |
 | AprilFoolsZhuanPanView.ts | 3 | `1857 1858 1859` |
+| TeamFubenManager.ts | 2 | `50 726` |
 | RedPointManager.ts | 2 | `531 779` |
 | TeamFubenWishDlg.ts | 2 | `724 725` |
 | TBCEveManager.ts | 2 | `1504 1505` |
@@ -129,12 +129,11 @@ C2S 已实现 **967/1007**（96.0%），S2C 已下发 **730/846**（86.3%）；�
 
 | 批 | 号数 | 族 | 号 |
 | --- | --- | --- | --- |
-| B1 | 11 | NetClient.ts | `31 85 114 115 116 117 118 119 120 122 183` |
-| B2 | 11 | NetClient.ts | `185 194 197 225 315 429 480 532 733 933 953` |
-| B3 | 11 | NetClient.ts、TeamFubenManager.ts、FubenView.ts | `967 989 1079 1501 1791 1795 2061 50 726 1511 340` |
-| B4 | 11 | FubenView.ts、GuildMoTaManager.ts、AprilFoolsZhuanPanView.ts、RedPointManager.ts、TeamFubenWishDlg.ts | `1503 1697 1412 1416 1421 1857 1858 1859 531 779 724` |
-| B5 | 11 | TeamFubenWishDlg.ts、TBCEveManager.ts、TanTanView.ts、ZhuLiZhuiGanDlg.ts、GuildManager.ts、ReturnActivityManager.ts、PlotMainUI.ts、ElevenActManager.ts | `725 1504 1505 1852 1853 2063 2064 1113 1351 1395 1446` |
-| B6 | 9 | ActManager.ts、AprilFoolsManager.ts、HalfYearManager.ts、ZGZLManager.ts、TeamFbSignItem.ts、TeamFbTaskItem.ts、TeamFbLiBaoView.ts、TeamFbPassView.ts、SpringBuyVitDlg.ts | `1781 1864 1889 2062 2142 2144 2146 2148 2149` |
+| B1 | 12 | NetClient.ts | `31 114 115 116 117 118 119 120 122 183 185 194` |
+| B2 | 12 | NetClient.ts、FubenView.ts | `197 225 315 429 933 967 1501 1791 1795 2061 340 1503` |
+| B3 | 12 | FubenView.ts、GuildMoTaManager.ts、AprilFoolsZhuanPanView.ts、TeamFubenManager.ts、RedPointManager.ts、TeamFubenWishDlg.ts | `1697 1412 1416 1421 1857 1858 1859 50 726 531 779 724` |
+| B4 | 12 | TeamFubenWishDlg.ts、TBCEveManager.ts、TanTanView.ts、ZhuLiZhuiGanDlg.ts、GuildManager.ts、ReturnActivityManager.ts、PlotMainUI.ts、ElevenActManager.ts、ActManager.ts | `725 1504 1505 1852 1853 2063 2064 1113 1351 1395 1446 1781` |
+| B5 | 8 | AprilFoolsManager.ts、HalfYearManager.ts、ZGZLManager.ts、TeamFbSignItem.ts、TeamFbTaskItem.ts、TeamFbLiBaoView.ts、TeamFbPassView.ts、SpringBuyVitDlg.ts | `1864 1889 2062 2142 2144 2146 2148 2149` |
 
 节奏：每批走**轻量门禁**（语法 + unit + 隔离服 e2e + 默认表 regress + coverage + proto-compat）即提交；每 3 批走一次**完整八步**（加 9100/19100 全量 acceptance 77 项 + 四份长文档同步 + 覆盖率文档再生）。
 

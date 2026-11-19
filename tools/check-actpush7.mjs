@@ -216,6 +216,22 @@ ck('活动关闭号段映射到 3 个活动窗口 id', G.A7_ACTIVITY_CLOSED_IDS[
   ck('缺省 now 走 Date.now()（不抛异常）', typeof G.a7ActivityClosedGate(753).body.closed === 'boolean');
 }
 
+// ---- 9b. 733 春节大红包通用窗口（a7ActivityWindow，不绑 msgId） ----
+{
+  const hbActs = readTable('activityOpenTimeData');
+  const hb = hbActs.filter((r) => r.id.trim() === 'chunjie_bigHongBao')[0];
+  ck('activityOpenTimeData 有春节大红包窗口行', !!hb);
+  const hbEnd = Number(hb.endtime) * 1000;
+  const hbOpen = Number(hb.opentime) * 1000;
+  const win = G.a7ActivityWindow('chunjie_bigHongBao');
+  ck('733 窗口能定位并给出毫秒区间', good(win) && win.body.openMs === hbOpen && win.body.endMs === hbEnd);
+  ck('733 窗口结束前 1 秒 -> closed:false', G.a7ActivityWindow('chunjie_bigHongBao', hbEnd - 1000).body.closed === false);
+  ck('733 窗口结束时刻 -> closed:true', G.a7ActivityWindow('chunjie_bigHongBao', hbEnd).body.closed === true);
+  ck('733 活动 id 前后空白被 trim', good(G.a7ActivityWindow(' chunjie_bigHongBao ')));
+  ck('733 空 id 拒绝 unknown-id', reasonOf(G.a7ActivityWindow('')) === 'unknown-id');
+  ck('733 未登记的活动拒绝 no-table', reasonOf(G.a7ActivityWindow('nope')) === 'no-table');
+}
+
 // ---- 10. 1796 副本结束时间（必须是 13 位毫秒） ----
 {
   const r = G.a7FubenEndTimePayload(1795000000000);
