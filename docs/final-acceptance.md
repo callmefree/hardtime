@@ -1019,6 +1019,39 @@
 - 207 的伤害台账是进程内内存态、重启即清；不接受客户端自报伤害；Boss 6000 万血打不死，e2e 出口选 `C2S_214` 离图。
 - 205/206 不动产品代码，覆盖率数字原样维持；206 的「缺战备积分来源」只是找不到配置依据，不等于官方没有该数值。
 
+## 第 211 轮（2026-11-20）：933 职业战令开启通知 + 1781 TBC 世界 Boss 开闭播报
+
+> 本轮只做两个「handler 已有、客户端入口没有」的推送号，属产品功能不可达缺陷，不是新玩法建模。
+
+- **933 职业战令开启通知**（`IntStrMsg`，HOT-only）：客户端 `NetClient.netFun[S2C_933]` 的语义是 **`intValue==1` 表示「已结束」**（置 `zhiyeZhanlingOver=false` 并 `sysClose("so_zhiyezhanling")`），**`intValue!=1` 才是开启中**（置 true + 写 `endTime` + 按 `openPars=10` 触发系统开启）。`SysOpenManager.checkCfgCondition` 对 `so_zhiyezhanling` 要求该字段为真，而它默认 false 且只由 933 写入 ⇒ 此前 931/932（职业基金面板/领取）有 handler 却永远没有入口。服务端在 `pushExtend` 的 `isHot()` 分支发 `cfEndNotice()` = `{intValue:0,strValue:''}`。
+- **1781 TBC 世界 Boss 开闭播报**（`Int2StrMsg`，HOT-only）：客户端 `ActManager` 收到后按 `intValue==1 && (intValue2==1||intValue2==2) && isOpenById("so_anyingzhizhan")` 置 `tbcWorldBossIsOpen=true` 并自拉 `C2S_1793` 商店，否则置 false；`DaTingTopBtnView/MainUI` 也监听它刷新大厅按钮。服务端复用 `worldboss.ts` 的 `sjPhase()`（真实 openWeek/openTime/endTime 当日窗口）新增 `wb1781Notice()` = `{strValue: remain 秒, intValue: open?1:0, intValue2: state}`，登录下发。
+- **探针去抖**：`tools/check-worldboss.mjs` 的 `send()` 由固定 `sleep(300)` 改为「等本号新帧」有界轮询（`msgmap.resp` 有类型才等，最多 8s），修掉 1835/1836/1838 在串行验收负载下的连锁假红。
+- **验收项**：`tools/acceptance.sh` 94 → **96 项**（新增 `careerleichong_unit` 与 `careerleichong`，931/932/933/1091–1093 整族首次进验收）。
+
+### 决定性数字
+
+| 指标 | 第 210 轮 | 第 211 轮 |
+| --- | --- | --- |
+| S2C 已下发 | 774/846 | **776/846（91.7%，可下发口径 94.1%）** |
+| 字面量下发 sends | 999 | **1001** |
+| ROADMAP 去重缺口 | 76（硬 46 / B 23 / C 7） | **74（硬 46 / B 21 / C 7）** |
+| 全量验收项 | 94 | **96** |
+
+### 轻量门禁与完整八步
+
+- 语法：`careerfund.ts` / `worldboss.ts` / `index.ts` / `tools/check-worldboss.mjs` / `tools/check-careerleichong.mjs` → SYNTAX_OK。
+- 离线单测：`node tools/check-worldboss.mjs --unit` → **unit 127/127**；`node tools/check-careerleichong.mjs --unit` → **unit 24/24**。
+- 隔离服双表（`/workspace/.tmp/r211/gate-211.sh`，HOT 9130 带 `SJBOSS_FORCE_OPEN=1` / OLD 9131，串行两轮）：`careerleichong` HOT **27/27 ×2**、OLD **12/12 ×2**；`worldboss` e2e **60/60 ×2**；`no server errors`；`GATE_211_RC=0`。
+- 默认表回归：`bash /workspace/.tmp/r189/gate-regress.sh` → `regress: 40 passed, 0 failed`、`REGRESS_RC=0`（生成的 `docs/p2-regress.md` 已还原）。
+- 静态门禁：`COVERAGE c2s=992/1007 gap=15 s2c=776/846 gap=70 handlers=1050 sends=1001`、`COVERAGE_GATE_GREEN`；`PROTO_COMPAT_FULL_OK blocked_signals=0`；`node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE`。
+- 全量八步：96 项验收 **/workspace/.tmp/acceptance-20261120-043249**（HOT 9100 + OLD 19100，重跑前先把 `server/data/world.json` 恢复成 `/workspace/.tmp/r189/world.json` 基线）。
+
+### 如实边界
+
+- 933 的 `strValue`（赛季结束时间）留空：`activityOpenTimeData` 没有职业战令行、职业基金配置也没有日期列，仓库没有赛季窗口数据源；客户端只把它写进 `zhiyeZhanlingEndTime`，不参与开启判定，因此不编造倒计时；「已结束」分支本轮不触发。
+- 1781 只随登录推一次，不做窗口切换瞬间广播（仓库没有世界 tick 广播通道）；客户端打开面板用 1782 拿实时 `intValue4`（同源 `sjPhase`），两者不会矛盾。
+- 剩余 21 个 B 类号经逐一核查仍缺配置或内容源，不编造；清单见 `docs/status.md` 第 211 轮「诚实边界」。
+
 ## 第 210 轮（2026-11-20）：宝石系统 1961–1977 整族真模型
 
 > 本章覆盖第 210 轮：用户 (m09258) 选择「开工宝石系统 1961–1977（推荐）」，把 ROADMAP 原硬阻塞族「无服务端存储模型」一次性建成完整子系统；代码先过轻量门禁（语法 + unit + 隔离服 HOT/OLD e2e ×2 + 默认表 regress 40/0 + COVERAGE_GATE_GREEN + PROTO_COMPAT_FULL_OK + ROADMAP_UP_TO_DATE），末节再走完整八步。

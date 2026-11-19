@@ -2386,3 +2386,34 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
   - 1961–1977 在旧表 `proto/msgmap.json` 全部无 req/resp，OLD 侧一律空 ack、一帧不推；1967/1969 两表都无 resp，HOT 也只能 ack + 补推 1966。
   - 1975 的锁属性最多 1 条（`gaiZaoMaxLock=1`），`remoldLucky>=gaiZaoMinCount(30)` 才强制最好一档并清零；未达保底按 `attrWeight` 随机，不承诺最优。
 
+## 第 211 轮：933 职业战令开启通知 + 1781 TBC 世界 Boss 开闭播报（两个「handler 有、入口没」的真缺口）
+
+- **为什么做**：第 210 轮收口后剩余 B 类 22 号，逐个只读核查后发现两个号有真实状态源、且属于**产品功能不可达**而非「缺内容」——933 决定职业战令/职业基金系统是否显示入口，1781 决定暗影之战（TBC 世界 Boss）是否被客户端认为开放。
+
+- **真实数据源与客户端契约**：
+  - **933**（`IntStrMsg`，HOT-only）：`client-hot/NetClient.ts` 的 `netFun[S2C_933]` 是 `if(t){ if(1==t.intValue) return playerData.zhiyeZhanlingOver=!1, void sysClose("so_zhiyezhanling"); playerData.zhiyeZhanlingOver=!0, playerData.zhiyeZhanlingEndTime=t.strValue, triggerByLv(Number(SystemOpenData["so_zhiyezhanling"].openPars)); }` ⇒ **`intValue==1` 是「已结束」**（隐藏系统 + 关面板），**`intValue!=1` 才是「开启中」**。而 `client-hot/SysOpenManager.ts` 的 `checkCfgCondition` 对 `so_zhiyezhanling` 要求 `playerData.zhiyeZhanlingOver` 为真才显示，该字段在 `PlayerData.ts` 默认 `false`、**只由 S2C_933 写入** ⇒ 不发 933 时 931/932（职业基金面板/领取）有 handler 也永远没有入口。`SystemOpenData` 里 `so_zhiyezhanling` 的 openPars=10。
+  - **1781**（`Int2StrMsg`，HOT-only）：`client-hot/ActManager.ts` 收到 1781 后按 `intValue==1 && (intValue2==1||intValue2==2) && isOpenById("so_anyingzhizhan")` 置 `tbcWorldBossIsOpen=true` 并自拉 `C2S_1793` 商店，否则置 false；`intValue==1 && intValue2==2` 还触发一次 TOP_BROADCAST。`DaTingTopBtnView/MainUI` 同样监听它做 `updateTbcWorldBoss()`。状态源直接复用 `server/src/worldboss.ts` 已有的 `sjPhase()`（真实开闭窗口：openWeek/openTime/endTime，state 0 未开 / 1 准备 / 2 进行中 / 3 已结束）。
+
+- **交付**：
+  - `server/src/careerfund.ts` 新增 `cfEndNotice(): { intValue: number; strValue: string }`，返回 `{intValue:0, strValue:''}`（开启态、不给倒计时）。
+  - `server/src/worldboss.ts` 新增 `wb1781Notice()`：`{strValue: String(ph.remain), intValue: open ? 1 : 0, intValue2: ph.state}`，`open = state===2 || state===1`。
+  - `server/src/index.ts`：`pushExtend` 里紧跟 429 猎人体力之后发 `ctx.send(933, cfEndNotice(), 0, 0)`，紧跟其后发 `ctx.send(1781, wb1781Notice(), 0, 0)`（都在 `isHot()` 分支内；OLD 两表无 resp 类型，一帧不推）。
+  - 测试：`tools/check-careerleichong.mjs` 加 2 条 933 单测（`intValue!=1`、`strValue===''`）与 e2e 的 933 登录推送断言（hot 三态 / old 不推）；`tools/check-worldboss.mjs` 加 1781 登录推送断言 4 条（存在 / intValue2 合法 / intValue 与状态一致 / strValue 是秒串），并把探针的固定 `sleep(300)` 改成「等本号新帧」的有界轮询。
+  - `tools/acceptance.sh` 从 94 项扩到 **96 项**：新增 `careerleichong_unit`（离线）与 `careerleichong`（HOT e2e，931/932/933/1091–1093 整族首次进入验收）。
+  - `tools/roadmap.mjs`：`MODEL_DONE` 追加 `933`、`1781`，「已完成 B 类补模型」表加两行；重生成后 `union=74`、`hard=46`、`B=21`、`C=7`。
+
+- **验证**：
+  - 语法 `node --experimental-strip-types --check`：`careerfund.ts` / `worldboss.ts` / `index.ts` / `tools/check-worldboss.mjs` / `tools/check-careerleichong.mjs` → SYNTAX_OK。
+  - 离线单测：`node tools/check-worldboss.mjs --unit` → **unit 127/127**；`node tools/check-careerleichong.mjs --unit` → **unit 24/24**。
+  - 隔离双表门禁 `/workspace/.tmp/r211/gate-211.sh`（HOT 9130 带 `SJBOSS_FORCE_OPEN=1` / OLD 9131，串行两轮）：`careerleichong` HOT **27/27 ×2**、OLD **12/12 ×2**；`worldboss` e2e **60/60 ×2**；`no server errors`；`GATE_211_RC=0`。
+  - `node tools/check-coverage-hot.mjs` → C2S **992/1007**（gap 15）、S2C **776/846**（91.7%，gap 70；可下发口径 776/825 = 94.1%）、handlers **1050**、sends **1001**，`COVERAGE_GATE_GREEN`；`node tools/check-proto-compat-full.mjs` → `SEND_SITES=1355`、`SEND_NO_HOT_RESP=1`、`PROTO_COMPAT_FULL_OK blocked_signals=0`。
+  - 默认表回归 `bash tools/regress.sh`（9100 默认表服）→ `REGRESS 40/40`；全量验收 96 项见 `docs/final-acceptance.md` 第 211 轮章。
+
+- **决定性数字**：S2C 774→**776**（+2）、sends 999→**1001**（+2）；ROADMAP union 76→**74**、B 23→**21**；验收项 94→**96**。
+
+- **诚实边界**：
+  - 933 的 `strValue`（赛季结束时间）留空：`activityOpenTimeData` 里没有职业战令行，职业基金配置也没有日期列，本仓库**没有赛季窗口数据源**；客户端只是把它写进 `zhiyeZhanlingEndTime`，不参与开启判定，所以不编造倒计时。
+  - 933 的「已结束」分支（`intValue=1`）本轮不触发：没有赛季表就无法判定窗口结束，等引入赛季窗口后再用。
+  - 1781 的 `strValue` 是 `sjPhase().remain`（秒），不是公示文案；客户端只把它存进 `tbcWorldBossData`，公告正文取自客户端本地 `tbc_worldBoss` 文案，服务端不参与。
+  - 1781 只在**登录时**推一次，不在窗口切换瞬间广播：仓库没有世界 tick 广播通道，客户端打开面板时用 1782 拿实时状态（`intValue4` 就是 `sjPhase` 的 state），两者同源不矛盾。
+  - 剩余 21 个 B 类号（`114 115 116 117 118 119 122 197 724 779 1395 1446 1501 1503 1504 1697 1791 1795 1852 1853 1864`）逐一核查均缺配置或内容源（技能改造无发放源、天赋无台账、TBC 复活依赖内容、充值族无流水），本轮**不编造**，留待硬阻塞族登记。
