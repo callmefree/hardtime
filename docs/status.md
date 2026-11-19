@@ -2160,3 +2160,15 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
 - **诚实边界**：① 五族无模型条件恒 0，玩家看到的进度是真的 0，不是伪造可领；② `F_Hyd` 的「本轮累计」是「被读到过的当日增量之和」，跨日会重置高水位，比真实总量小；③ tab1 付费档一律 `paid` 拒绝——没有支付回调就无法证明购买，宁可让充值链路走不通也不凭空发奖（与 475/478/479 的阻塞同源）；④ 2147/2148/2149（战备通行证 FundInfo）仍缺「真实战备积分来源」，本轮不动；⑤ 2143 每行只给一行 `list`（客户端只读 `list[0].it1/it2`），多行没有意义；⑥ `zqtClaim`/礼包台账只写存档，进程内存里没有第二份，重启不影响。
 - **踩坑**：① **真缺陷**：2146 扣款回读写成了 `pushAttrs(..., { key: b.costCur })`，而 `costCur` 是字符串 `'10202'`，protobuf 校验直接报 `!! encode S2C_11 failed: verify AttributeChangeResp: attrs.key: integer expected` 并丢帧（客户端余额不动）——改成 `Number(b.costCur) || 0` 后两轮门禁都出现正确余额；② 探针的钱包基准漏算了「签到本身也发 10202,30」，第一次跑出 `base=0 got=130`，改成先从 2142 的 S2C_11 读签到后余额再算期望；③ `HY_DAY_MAX=100`（`server/src/springdaily.ts`），F_Hyd 的「累计 1000」不可能一天做到，单测必须跨 10 天累加，否则会得到「实现有 bug」的错误结论；④ 单测里跨天读面板会把当日台账清空，因此「`zqtReset` 清理条数」必须换一个干净玩家验证。
 - **默认表回归**：bash tools/regress.sh → regress: 40 passed, 0 failed（REGRESS_RC=0），docs/p2-regress.md 已由脚本重生成。
+
+## 第 202 轮（覆盖口径修正）：S2C 缺口分列「协议不可下发」
+
+**背景**：此前 `S2C_SENT/CONSUMED` 只用「客户端有消费者 ∩ 热更表」做分母，把 21 个**两表都没有 resp 类型**的号也算成待实现缺口。这些号 `proto.ts` 的 `encodeResp` 会直接抛 `no response type for msgId`，帧物理发不出去，客户端写了消费者也永远收不到。
+
+**交付**：`tools/coverage-hot.mjs` 新增旧表 resp 类型判定，输出 `S2C_UNSENDABLE` / `S2C_SENDABLE_GAP` / `S2C_SENDABLE`；`--json` 每个 S2C 缺口带 `unsendable` 布尔；`--md` 文档新增速览行与 §3.1 不可下发清单，§3 响应类型分组只统计可下发缺口；`tools/roadmap.mjs` 的一句话现状与覆盖快照同步分列。
+
+**决定性数字**：C2S 973/1007（96.6%，gap 34）不变；S2C 已下发 **752/846**（88.9%）口径不变，新增分列 **协议不可下发 21 / 可下发缺口 73**，可下发口径已下发 **91.2%**；handlers 1030、sends 976 不变；ROADMAP union 100（hard 60 / B 31 / C 9）不变——21 个不可下发号本来就归在硬阻塞族 `no-resp-type`。
+
+**不可下发清单（自动生成）**：239 309 332 683 685 1054 1117 1304 1630 1631 1794 1811 1869 1870 1873 1955 1982 2016 2124 2125 2128。
+
+**验证**：`node tools/check-coverage-hot.mjs` → COVERAGE_GATE_GREEN（DEAD_SENDS 0、C2S_RATCHET 973>=958、S2C_RATCHET 752>=700）；`node tools/roadmap.mjs --check` → ROADMAP_UP_TO_DATE；`node tools/check-proto-compat-full.mjs` → PROTO_COMPAT_FULL_OK。产品代码零改动，不跑隔离服 e2e。

@@ -196,7 +196,7 @@ L.push('> 生成时间：' + now + ' UTC · 生成器：' + q('tools/roadmap.mjs
 L.push('');
 L.push('## 一句话现状');
 L.push('');
-L.push('C2S 已实现 **' + cov.c2s.handled + '/' + cov.c2s.reachable + '**（' + pct(cov.c2s.handled, cov.c2s.reachable) + '%），S2C 已下发 **' + cov.s2c.sent + '/' + cov.s2c.consumed + '**（' + pct(cov.s2c.sent, cov.s2c.consumed) + '%）；去重后仍有 **' + union.size + '** 个协议号未实现，其中 **' + hardIds.length + '** 个是缺外部条件的硬阻塞；其余 **' + softIds.length + '** 个经逐号审计为 **B 类 ' + bIds.length + ' 个（需先补数据模型）** 与 **C 类 ' + cIds.length + ' 个（客户端无行为，只能 ack）**。此前审计出的 **A 类 ' + AUDIT_A_DONE.length + ' 个有真实数据源，已在第 191 轮 B1 全部接线**；第 192–201 轮又补完 **' + MODEL_DONE.length + ' 个 B 类模型**（' + q(MODEL_DONE.join(' ')) + '）。');
+L.push('C2S 已实现 **' + cov.c2s.handled + '/' + cov.c2s.reachable + '**（' + pct(cov.c2s.handled, cov.c2s.reachable) + '%），S2C 已下发 **' + cov.s2c.sent + '/' + cov.s2c.consumed + '**（' + pct(cov.s2c.sent, cov.s2c.consumed) + '%）；去重后仍有 **' + union.size + '** 个协议号未实现，其中 **' + hardIds.length + '** 个是缺外部条件的硬阻塞；其余 **' + softIds.length + '** 个经逐号审计为 **B 类 ' + bIds.length + ' 个（需先补数据模型）** 与 **C 类 ' + cIds.length + ' 个（客户端无行为，只能 ack）**。此前审计出的 **A 类 ' + AUDIT_A_DONE.length + ' 个有真实数据源，已在第 191 轮 B1 全部接线**；第 192–201 轮又补完 **' + MODEL_DONE.length + ' 个 B 类模型**（' + q(MODEL_DONE.join(' ')) + '）。其中 S2C 缺口里有 **' + cov.s2c.unsendable + ' 个号属协议不可下发**（两表都没有 resp 类型，encodeResp 直接抛错），剔除后真正的待实现缺口是 **' + cov.s2c.sendableGap + '** 个，可下发口径已下发 **' + pct(cov.s2c.sent, cov.s2c.sendable) + '%**。');
 L.push('');
 L.push('## 覆盖快照（实测）');
 L.push('');
@@ -204,6 +204,7 @@ L.push('| 指标 | 数值 |');
 L.push('| --- | --- |');
 L.push('| C2S 可达 / 已实现 / 缺口 | ' + cov.c2s.reachable + ' / **' + cov.c2s.handled + '**（' + pct(cov.c2s.handled, cov.c2s.reachable) + '%） / ' + c2sGap.length + ' |');
 L.push('| S2C 有消费者 / 已下发 / 缺口 | ' + cov.s2c.consumed + ' / **' + cov.s2c.sent + '**（' + pct(cov.s2c.sent, cov.s2c.consumed) + '%） / ' + s2cGap.length + ' |');
+  L.push('| S2C 协议不可下发 / 可下发缺口 | ' + cov.s2c.unsendable + ' / **' + cov.s2c.sendableGap + '**（可下发口径已下发 ' + pct(cov.s2c.sent, cov.s2c.sendable) + '%） |');
 L.push('| keyed handler 数 | ' + cov.handlers + ' |');
 L.push('| 字面量下发点数 | ' + cov.sentLiteralTotal + ' |');
 L.push('| 未实现唯一号（去重） | ' + union.size + ' |');

@@ -29,6 +29,13 @@ const reqIds = new Set(Object.keys(reqMap).map(Number));
 const respIds = new Set(Object.keys(respMap).map(Number));
 const allIds = new Set([...reqIds, ...respIds]);
 
+// 旧表（默认表）只用来判定「结构上能否下发」：两表都没有 resp 类型时 encodeResp 直接抛
+// no response type for msgId，客户端即便写了消费者也永远收不到，属协议不可下发而非待实现。
+const oldMap = (() => {
+  try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'proto/msgmap.json'), 'utf8')); } catch { return { req: {}, resp: {} }; }
+})();
+const oldRespMap = oldMap.resp || {};
+
 const src = fs.readFileSync(path.join(ROOT, 'server/src/index.ts'), 'utf8');
 const srcLines = src.split(NL);
 
@@ -118,6 +125,9 @@ const bodyless = c2sReachable.filter((id) => !reqIds.has(id));
 const s2cConsumed = [...s2cRefs.keys()].filter((id) => allIds.has(id)).sort((a, b) => a - b);
 const s2cSent = s2cConsumed.filter((id) => sent.has(id));
 const s2cGap = s2cConsumed.filter((id) => !sent.has(id));
+const s2cUnsendable = s2cGap.filter((id) => !respMap[String(id)] && !oldRespMap[String(id)]);
+const s2cSendableGapList = s2cGap.filter((id) => respMap[String(id)] || oldRespMap[String(id)]);
+const s2cSendable = s2cConsumed.length - s2cUnsendable.length;
 
 // 合法性：handler / send 的号必须存在于热更表（req ∪ resp）
 const deadHandlers = [...handled.keys()].filter((id) => !allIds.has(id)).sort((a, b) => a - b);
@@ -144,7 +154,14 @@ const summary = {
   handlers: handled.size,
   sentLiteralTotal: sent.size,
   c2s: { reachable: c2sReachable.length, handled: c2sHandled.length, gap: c2sGap.length, bodyless: bodyless.length },
-  s2c: { consumed: s2cConsumed.length, sent: s2cSent.length, gap: s2cGap.length },
+  s2c: {
+    consumed: s2cConsumed.length,
+    sent: s2cSent.length,
+    gap: s2cGap.length,
+    unsendable: s2cUnsendable.length,
+    sendable: s2cSendable,
+    sendableGap: s2cSendableGapList.length,
+  },
   deadHandlers,
   deadSends,
 };
@@ -154,13 +171,15 @@ console.log('HANDLERS=' + handled.size + ' SEND_LITERAL_IDS=' + sent.size);
 console.log('C2S_REACHABLE=' + c2sReachable.length + ' (有请求体 ' + (c2sReachable.length - bodyless.length) + ' / 无请求体 ' + bodyless.length + ')');
 console.log('C2S_HANDLED=' + c2sHandled.length + ' (' + pct(c2sHandled.length, c2sReachable.length) + '%) C2S_GAP=' + c2sGap.length);
 console.log('S2C_CONSUMED=' + s2cConsumed.length + ' S2C_SENT=' + s2cSent.length + ' (' + pct(s2cSent.length, s2cConsumed.length) + '%) S2C_GAP=' + s2cGap.length);
+console.log('S2C_UNSENDABLE=' + s2cUnsendable.length + ' (两表均无 resp 类型，协议层不可下发) S2C_SENDABLE_GAP=' + s2cSendableGapList.length + ' S2C_SENDABLE=' + s2cSendable + ' (' + pct(s2cSent.length, s2cSendable) + '% 可下发口径)');
+if (s2cUnsendable.length) console.log('S2C_UNSENDABLE_IDS=' + s2cUnsendable.join(','));
 console.log('DEAD_HANDLERS=' + deadHandlers.length + ' DEAD_SENDS=' + deadSends.length);
 
 if (jsonOut) {
   fs.writeFileSync(jsonOut, JSON.stringify({
     ...summary,
     c2sGap: c2sGap.map((id) => ({ id, name: nameOf(id), bodyless: !reqIds.has(id), mods: [...(c2sRefs.get(id) || [])].slice(0, 3) })),
-    s2cGap: s2cGap.map((id) => ({ id, name: nameOf(id), mods: [...(s2cRefs.get(id) || [])].slice(0, 3) })),
+    s2cGap: s2cGap.map((id) => ({ id, name: nameOf(id), unsendable: s2cUnsendable.includes(id), mods: [...(s2cRefs.get(id) || [])].slice(0, 3) })),
   }, null, 2) + NL);
   console.log('JSON_WRITTEN=' + jsonOut);
 }
@@ -183,6 +202,7 @@ if (mdOut) {
   L.push('| C2S 已实现 / 缺口 | **' + c2sHandled.length + ' / ' + c2sGap.length + '**（' + pct(c2sHandled.length, c2sReachable.length) + '%） | 可达 ∩ handler |');
   L.push('| S2C 客户端有消费者 | **' + s2cConsumed.length + '** | client-hot 源码引用 ∩ 热更表 |');
   L.push('| S2C 已下发 / 缺口 | **' + s2cSent.length + ' / ' + s2cGap.length + '**（' + pct(s2cSent.length, s2cConsumed.length) + '%） | 消费者 ∩ 字面量下发 |');
+  L.push('| S2C 协议不可下发 / 可下发缺口 | **' + s2cUnsendable.length + ' / ' + s2cSendableGapList.length + '**（可下发口径 ' + pct(s2cSent.length, s2cSendable) + '%） | 两表均无 resp 类型者单列，不计入待实现 |');
   L.push('| 表外死号 | handler ' + deadHandlers.length + ' / send ' + deadSends.length + ' | 号不在 req ∪ resp |');
   L.push('');
   L.push('## 1. 为什么不是「727 条全写 handler」');
@@ -202,15 +222,23 @@ if (mdOut) {
   L.push('## 3. S2C 缺口按响应类型归组（前 20）');
   L.push('');
   const byType = new Map();
-  for (const id of s2cGap) {
+  for (const id of s2cSendableGapList) {
     const t = nameOf(id);
     if (!byType.has(t)) byType.set(t, []);
     byType.get(t).push(id);
   }
   const typeRows = [...byType.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 20);
+  L.push('> 只统计**可下发**缺口（' + s2cSendableGapList.length + ' 个）；另有 ' + s2cUnsendable.length + ' 个号在两表都没有 resp 类型（encodeResp 会抛 no response type），协议层不可下发，见 §3.1。');
+  L.push('');
   L.push('| 响应类型 | 缺口号数 | 号列表（前 10） |');
   L.push('|---|---|---|');
   for (const [t, ids] of typeRows) L.push('| `' + t + '` | ' + ids.length + ' | ' + ids.slice(0, 10).join(', ') + (ids.length > 10 ? ' …' : '') + ' |');
+  L.push('');
+  L.push('### 3.1 协议不可下发（' + s2cUnsendable.length + ' 号）');
+  L.push('');
+  L.push('两表（`proto/hot/msgmap.json` 与 `proto/msgmap.json`）都**没有 resp 类型**：`proto.ts` 的 encodeResp 会抛 `no response type for msgId`，帧发不出去，客户端写了消费者也收不到。这些号只能走 C2S 的 `ack`（14 字节空体），不应算作待实现缺口。');
+  L.push('');
+  L.push('`' + s2cUnsendable.join(' ') + '`');
   L.push('');
   L.push('## 4. 复现与门禁');
   L.push('');
