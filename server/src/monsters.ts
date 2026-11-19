@@ -17,6 +17,8 @@ export interface MonsterDef {
   maxAttack: number;
   lootId: string;
   dropCreateRule: number;
+  /** 官方声望掉落列 shengWang：`type,amount,chance`（分号分隔多条），空串表示不掉声望 */
+  shengWang: string;
 }
 
 let cache: Map<string, MonsterDef> | null = null;
@@ -38,6 +40,7 @@ export function loadMonsters(): Map<string, MonsterDef> {
   const iMaxAtk = col('maxAttack');
   const iLoot = col('lootId');
   const iDropRule = col('dropCreateRule');
+  const iSw = col('shengWang');
   const map = new Map<string, MonsterDef>();
   // 前两行是列名与类型声明
   for (let i = 2; i < lines.length; i++) {
@@ -59,6 +62,7 @@ export function loadMonsters(): Map<string, MonsterDef> {
       maxAttack: Number(c[iMaxAtk]) || 1,
       lootId: c[iLoot] ?? '',
       dropCreateRule: Number(c[iDropRule]) || 0,
+      shengWang: String(c[iSw] ?? '').replace(/\r$/, '').trim(),
     });
   }
   cache = map;

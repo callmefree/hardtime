@@ -151,6 +151,8 @@ import {
 } from './actpush7.ts';
 // 第 192 轮：副本次数（FubenConfig.freeTimes + GM 授予；登录 fbFreeEnterCount / S2C_315 / C2S_209 消费）
 import { fbFreeConsume, fbFreeGrant, fbFreeRows } from './fbfree.ts';
+// 第 193 轮：声望（MonsterData.shengWang 击杀掉落 + ShengWangData 等级阈值；登录 shengWangLv / S2C_225）
+import { swAdd, swApplyKill, swAttrs, swReset, swRows } from './shengwang.ts';
 // 第 169 轮：战团 ZhanTuan 族（1561 角色列表 / 1562 卡片加成 / 1563 领卡 / 1564 机器人任务 / 1565 领任务）
 import { ztClaimCard, ztClaimTask, ztJiachengPayload, ztRewardPayload, ztRoleListPayload, ztSummary } from './zhantuan.ts';
 import {
@@ -12434,6 +12436,24 @@ const handlers: Record<number, Handler> = {
         } else {
           act = `fail fbFree ${mapId} ${g.reason ?? 'unknown'}`;
         }
+      } else if (cmd.cmd === 'swAdd') {
+        // swAdd,<type>,<n>：给某个声望类型加 n 点（仅内网；用于 225 联调）。
+        // 回包只推被改的那一行属性 + 等级，避免把 12 行全刷一遍。
+        const type = Number(cmd.args[0]);
+        const n = Math.max(0, Math.min(1_000_000_000, Math.trunc(Number(cmd.args[1]) || 0)));
+        const sw = swAdd(p, type, n);
+        if (sw.ok) {
+          world.save();
+          pushAttrs(ctx, p.id, [{ key: Number(sw.type), value: String(sw.points) }], 0);
+          ctx.push(225, { it1: sw.type, it2: sw.level }, 0, 0);
+          act = `swAdd ${sw.type}+${n} points=${sw.points} lv=${sw.level}`;
+        } else {
+          act = `fail swAdd ${cmd.args[0] ?? '-'} ${sw.reason ?? 'unknown'}`;
+        }
+      } else if (cmd.cmd === 'swReset') {
+        // swReset：清空声望点数（重测用）。客户端要等下次登录或收到 225 才看到回到 lv1。
+        act = swReset(p) ? 'sw-reset' : 'fail sw-reset';
+        if (act === 'sw-reset') world.save();
       }
     }
     ctx.log('GM ' + (p?.name ?? '-') + ' level=' + gmCommandAllow(cmd.cmd) + ' known=' + known + ' cmd=' + cmd.cmd + ' args=' + cmd.args.join('|') + ' act=' + act);
@@ -13306,6 +13326,16 @@ function onMonsterDead(ctx: Ctx, id: string) {
   const gain = expGain(p.lv, def?.lv ?? p.lv, def?.exp ?? 1);
   const r = applyExp(p, gain);
   pushAttrs(ctx, p.id, attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }));
+  // 第 193 轮：声望。MonsterData.shengWang 是官方列（`type,amount,chance`），chance 为百分比；
+  // 只有真的掉了点才推 S2C_11（10011.. 不在 pushAttrs 的货币白名单里，会走通用属性通道），
+  // 升级时再补 S2C_225 单行（客户端 netFun[S2C_225] 按 it1 替换行并触发 SHENGWANG_LV_CHANGE）。
+  const swKill = swApplyKill(p, m.tId);
+  if (swKill.ok) {
+    if (swKill.attrs.length) pushAttrs(ctx, p.id, swKill.attrs, 0);
+    for (const row of swKill.levelUps) ctx.push(225, row, 0, 0);
+    ctx.log(`SHENGWANG ${m.tId} ` + swKill.gains.map((g) => `${g.type}+${g.amount}`).join(',') +
+      (swKill.levelUps.length ? ` levelup=${swKill.levelUps.map((u) => `${u.it1}->${u.it2}`).join(',')}` : ''));
+  }
   if (r.leveled) {
     ctx.maxHp = r.maxHp;
     ctx.hp = r.maxHp;
@@ -13555,6 +13585,9 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
         ctx.mp = Math.min(p.mp ?? 100, 100);
         return [
           ...attrsOf(r0, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }),
+          // 第 193 轮：12 个声望点数（net key 10011..10057）。登录 S2C_3 是客户端建 NetData 的
+          // 唯一入口，缺这组 key 时 ShengWangShopDlg 的进度条会一直显示 0，直到打怪掉声望才被 S2C_11 补上。
+          ...swAttrs(p),
           { key: ATT.currHp, value: String(ctx.hp) },
           { key: ATT.nuQi, value: '100' },
           { key: ATT.currMp, value: String(ctx.mp) },
@@ -13792,6 +13825,10 @@ function pushExtend(ctx: Ctx) {
     // 第 192 轮：副本免费次数（repeated SImap，两表 tag 16）。当前 FubenConfig.freeTimes 全 0，
     // 普通玩家拿到空数组就是真实状态；GM fbFree 授予后这里会带 {key:mapId,value:left}。
     fbFreeEnterCount: fbFreeRows(p),
+    // 第 193 轮：12 个声望类型的当前等级（repeated Int2Msg，OLD tag31 / HOT tag30）。
+    // 客户端 PlayerData.initOther 只做 `t.shengWangLv && (...)`，缺字段会让 ShengWangShopDlg
+    // 的 getShengWangLvByType 永远走默认 1；这里按 ShengWangData 的 12 类全量下发，未获得也是 lv1。
+    shengWangLv: swRows(p),
     bagNum: 60,
     storeNum: 60,
     day: 1,

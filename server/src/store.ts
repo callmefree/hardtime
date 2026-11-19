@@ -466,6 +466,8 @@ export interface PlayerRecord {
   fubenDeaths?: number;
   /** 第 192 轮：副本次数台账（FubenConfig.freeTimes + GM 当日授予 - 当日已用；day=自然日）。 */
   fbFree?: { day?: string; used?: Record<string, number>; granted?: Record<string, number> };
+  /** 第 193 轮：声望累计点数（key=ShengWangData.type，如 10011）。等级由 shengwang.ts 按 need 阈值换算。 */
+  shengWang?: { points?: Record<string, number> };
   /** 189：副本 BOSS 首杀 / 亲交领取账本（fubenclaim.ts 的 FcState；老档缺失 → 运行时惰性建 {}） */
   /** 第 189 轮 Batch-C1：公会伙伴方案(1119) 与对决不难度选择(1123) 留痕 */
   ga?: { huoBanPrograms?: Record<string, number>; duelPick?: { level: number; targetId: string; serverId: string; at: number } };
