@@ -8,12 +8,12 @@
 | 维度 | 数值 | 口径 |
 |---|---|---|
 | 热更表消息号 | req 727 / resp 1064 / 并集 1298 | `proto/hot/msgmap.json` |
-| 服务端 handler | **1015** | `server/src/index.ts` handler 表 |
-| 服务端字面量下发号 | **917** | `ctx.send(<id>)` / `sendAs(<id>)` |
+| 服务端 handler | **1024** | `server/src/index.ts` handler 表 |
+| 服务端字面量下发号 | **952** | `ctx.send(<id>)` / `sendAs(<id>)` |
 | C2S 客户端可达 | **1007**（有请求体 696 + 无请求体 311） | client-hot 源码引用 ∩ 热更表 |
-| C2S 已实现 / 缺口 | **958 / 49**（95.1%） | 可达 ∩ handler |
+| C2S 已实现 / 缺口 | **967 / 40**（96.0%） | 可达 ∩ handler |
 | S2C 客户端有消费者 | **846** | client-hot 源码引用 ∩ 热更表 |
-| S2C 已下发 / 缺口 | **700 / 146**（82.7%） | 消费者 ∩ 字面量下发 |
+| S2C 已下发 / 缺口 | **730 / 116**（86.3%） | 消费者 ∩ 字面量下发 |
 | 表外死号 | handler 15 / send 3 | 号不在 req ∪ resp |
 
 ## 1. 为什么不是「727 条全写 handler」
@@ -26,9 +26,8 @@
 
 | 模块 | 缺口号数 | 号列表（前 12） |
 |---|---|---|
-| `TeamFubenWishDlg.ts` | 3 | 724, 725, 726 |
 | `AprilFoolsZhuanPanView.ts` | 3 | 1857, 1858, 1859 |
-| `WXManager.ts` | 2 | 775, 821 |
+| `TeamFubenWishDlg.ts` | 2 | 724, 725 |
 | `MagicCorruptionView.ts` | 2 | 1303, 1304 |
 | `TanTanView.ts` | 2 | 1852, 1853 |
 | `BaoShiXiangQianDlg.ts` | 2 | 1962, 1964 |
@@ -39,43 +38,44 @@
 | `BaoShiGaiZaoDlg.ts` | 2 | 1975, 1976 |
 | `ZhuLiZhuiGanDlg.ts` | 2 | 2063, 2064 |
 | `ChongZhiManager.ts` | 2 | 2133, 2138 |
-| `NetClient.ts` | 1 | 41 |
-| `RechargeManager.ts` | 1 | 474 |
-| `RechargePopDlg.ts` | 1 | 476 |
-| `SpringSelBigPrizeDlg.ts` | 1 | 739 |
-| `PlatformManager.ts` | 1 | 822 |
-| `AlipayManager.ts` | 1 | 825 |
 | `SelExtendEquipDlg.ts` | 1 | 1291 |
 | `MagicZhuanHuaView.ts` | 1 | 1292 |
 | `BaoShiGIDlg.ts` | 1 | 1961 |
 | `BaoShiShengJiDlg.ts` | 1 | 1963 |
 | `ChaCaoItem.ts` | 1 | 1967 |
 | `BaoShiDuoCaiView.ts` | 1 | 1973 |
+| `ZGZLManager.ts` | 1 | 2062 |
+| `RechargeQianDaoView.ts` | 1 | 2132 |
+| `RechargeLiBaoView.ts` | 1 | 2134 |
+| `RechargeTotalView.ts` | 1 | 2137 |
+| `TeamFbSignItem.ts` | 1 | 2142 |
+| `TeamFbTaskItem.ts` | 1 | 2144 |
+| `TeamFbLiBaoView.ts` | 1 | 2146 |
 
 ## 3. S2C 缺口按响应类型归组（前 20）
 
 | 响应类型 | 缺口号数 | 号列表（前 10） |
 |---|---|---|
-| `IdMsg` | 32 | 50, 183, 185, 194, 685, 724, 779, 1291, 1292, 1303 … |
+| `IdMsg` | 30 | 50, 183, 185, 194, 685, 724, 779, 1291, 1292, 1303 … |
 | `IntStrMsg` | 20 | 116, 119, 120, 122, 332, 429, 475, 733, 933, 1054 … |
-| `IntMsg` | 15 | 36, 239, 480, 753, 915, 925, 1117, 1158, 1504, 1505 … |
-| `Int2StrMsg` | 10 | 117, 478, 572, 683, 953, 1612, 1640, 1781, 1820, 1970 |
-| `Accepttask` | 9 | 1342, 1446, 1580, 1584, 1703, 1761, 1864, 1889, 2136 |
-| `IdsMsg` | 5 | 21, 115, 479, 532, 1961 |
-| `Int2Msg` | 5 | 225, 573, 1575, 1859, 2148 |
+| `IntMsg` | 11 | 36, 239, 480, 1117, 1504, 1505, 1852, 1982, 2061, 2135 … |
+| `Int2StrMsg` | 9 | 117, 478, 683, 953, 1612, 1640, 1781, 1820, 1970 |
+| `Accepttask` | 6 | 1446, 1703, 1761, 1864, 1889, 2136 |
+| `IdsMsg` | 4 | 115, 479, 532, 1961 |
+| `Int2Msg` | 3 | 225, 1859, 2148 |
 | `StartGame` | 3 | 309, 1631, 1811 |
-| `HeroDWLootList` | 2 | 216, 1511 |
-| `CopyMapResultResp` | 2 | 349, 728 |
-| `IntStrMsgList` | 2 | 726, 739 |
 | `CombatLogList` | 2 | 967, 1908 |
 | `Str3Msg` | 2 | 1501, 1791 |
 | `XunBaoInfo` | 2 | 1857, 1858 |
 | `Id2Msg` | 2 | 1962, 1964 |
-| `AroundPlayer` | 1 | 16 |
 | `AroundTrap` | 1 | 31 |
 | `CrossRequest` | 1 | 42 |
 | `HaredInfo` | 1 | 45 |
 | `IdMsgVer` | 1 | 85 |
+| `Int2Str2Msg` | 1 | 114 |
+| `PathReq` | 1 | 118 |
+| `Int3Msg` | 1 | 197 |
+| `SImap` | 1 | 315 |
 
 ## 4. 复现与门禁
 

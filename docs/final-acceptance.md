@@ -894,20 +894,20 @@
   → `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）
   → 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
-## 第 189 轮（2026-11-19）批量推进：B0 → C2 共 12 批
+## 第 189 轮（2026-11-19）批量推进：B0 → A7 共 15 批
 
 > 本轮按用户 m27036/m27037 的**高吞吐批量模式**推进：一次性把全部离线缺口编成批次计划
 > （/workspace/.tmp/batch-plan.md），每批轻量门禁（语法 + unit + 隔离服 HOT/OLD e2e ×2 +
 > 默认表 regress 40/0 + COVERAGE_GATE_GREEN + PROTO_COMPAT_FULL_OK）后即提交；
 > 每累计 3 批跑完整八步（全量 acceptance 77/77 + 真实 fixture + 四份长文档 + coverage 文档同步）。
-> 起点 HEAD=3def216（第 188 轮），本轮已完成 12 个批次。
+> 起点 HEAD=3def216（第 188 轮），本轮已完成 15 个批次（B0–C2 十二批 + 续批 B6 / A5 / A6 / A7 三批）。
 
-### 总账（截至 Batch-C2）
-- 覆盖：C2S **958/1007（95.1%，gap 49）**、S2C **691/846（81.7%，gap 155）**、handlers 1015、sends 908。
-  起点（R188）C2S 879 / S2C 647 → 本轮 **+79 C2S / +44 S2C**。
+### 总账（截至续批 A7，全量验收后）
+- 覆盖：C2S **967/1007（96.0%，gap 40）**、S2C **730/846（86.3%，gap 116）**、handlers 1024、sends 952。
+  起点（R188）C2S 879 / S2C 647 → 本轮 **+88 C2S / +83 S2C**（B0–C2 十二批 +79/+44；续批 B6 +8 C2S/+13 S2C、A5 +1/+10、A6 +0/+4、A7 +0/+12）。
 - 本轮提交：`3046f6e` B0、`858a893` A1、`9672cb4` A2+B1、`9f74c14` A3、`4f6d670` B2、
-  `33c08df` B3+B4、`28d5d96` 探针加固、`ad958dc` B5、`f96996f` C1+C3、`e75149b` C2。
-- 完整门禁：`33c08df` 后 acc r3 77/77；`e75149b` 后再跑一次完整八步（本文件即为文档同步）。
+  `33c08df` B3+B4、`28d5d96` 探针加固、`ad958dc` B5、`f96996f` C1+C3、`e75149b` C2、`4a045eb` B6；续批 A5/A6/A7 合并为收尾提交。
+- 完整门禁：`33c08df` 后 acc r3 77/77；`e75149b` 后跑一次完整八步；**续批收尾再跑一次完整八步：9100 HOT + 19100 OLD acceptance 77/77（pass=77 fail=0，ACCEPT_RC=0）+ 默认表 regress 40/0 + COVERAGE_GATE_GREEN + PROTO_COMPAT_FULL_OK**。
 - 如实不接（不伪造进度）：A1 的 31（TrapData 无 mapId/skillid）、A2 的 85（藏品 id 不同套）、
   A3 的 197/225（无天赋/声望台账）、B1 礼包码（GiftData.txt 无码列）、
   B3/B4 的 472 tab2（ConstantData 缺 6 键）、B5 的 282/283 OLD 双表无 resp。
@@ -928,6 +928,14 @@
   修 2095 任意 mapId 被接受缺陷；gouHuoInfo 在 S2C_49 而非 S2C_4。
 - **C2 副本流程 7 号**（`e75149b`）：`fubenflow.ts`；203 只记账不扣钱；217 strValue 必须字符串数字；
   348 准备必须 setReadyOf(...,1)；347 单人房拒绝=解散，旧 roomId 重建 code=0。
+
+### 续批明细（第 13–15 批：B6 / A5+A6 / A7）
+- **B6 跨服握手 / 充值下单 / 春节大奖 / 微信支付宝 8 号**（`4a045eb`）：`paymisc.ts` 新增，handler 41 / 474 / 476 / 739 / 775 / 821 / 822 / 825；`multiplayer.ts` 新增 `MpEmit` + `mpSetEmit`，把 16/21 的发送上收到 `index.ts` 字面量（长期假缺口消失，DEAD_SENDS 仍 0）；`store.ts` 的 `PlayerRecord` 新增 `crossLogin?: {accId,svrId,pid,playerId,hot,at}`。隔离服 e2e：HOT 13/13 ×2、OLD 11/11 ×2（`/workspace/.tmp/r189/gate-b6.sh`）。
+- **A5 副本/团队副本纯 S2C 14 号**（`server/src/fubenpush.ts`）：203 落定后推 205/206/208（HOT 再推 216）、`maybeFubenClear` 的 202 后推 213、214 出口推 280 / 349 / 728（团队分支与 `isCopyMap` 分支共用 `fpCopyMapSettle`）、710 建房后推 711、721 逐行推 722、新增 726 空 ack、309 无房回 `code=-1` 成功回 ack。关键事实：205/206/208/213/216 两表 req 均为「-」，注册 keyed handler 是死代码，只能由服务端在真实事件主动推；751 不接线（无年兽结算事件源与 `NianShouData.txt`）；280 的伤害仍是既有模型合成值。e2e：`tools/check-fubenpush-e2e.mjs` 17/17 ×4（HOT/OLD 各 ×2）。
+- **A6 活动推送 4 号 + 修 1 处死值**（`server/src/actpush.ts`）：1575（`yuanzhengwaiyu_huodong` 窗口，2026-11 在窗口外 ⇒ `it1=0` 是真实关闭态）→ 1586 → 1580 顺序链锁死（客户端 `initMaoXian` 先 clear 后重灌）；1581 领取后补推 1580；1583 领取后推 1584（顺序敏感）。另修死值 `shouChongStatus`：原 `[{ints:[0],str:''},{ints:[0],str:''}]` 让 `ShouChongDlg.onShowGift` 的 `getData(GiftData,'').price` 抛 TypeError，且行数 2≠3 页签、`ints` 长度 1≠3 槽 ⇒ 换成 `apShouChongLogin()`（201/202/203 + 303000/303001/303002，未购买时 ints 全 -1），HOT 另补 `tbcShouChongStatus`。不接 9 号及理由：475/478/479/1612 无支付/订单回调；1703/1761 的 claim 函数恒 `return {ok:false,items:[]}`；1864/1889 无任务进度台账；1908 无战斗回放存储。e2e：`tools/check-actpush-e2e.mjs` HOT 19/19 ×2、OLD 12/12 ×2。
+- **A7 活动推送 12 号**（`server/src/actpush7.ts`）：572/573（571 升级掉率与经验按绝对值下发，客户端是覆盖赋值，给增量会错）、1419（1404 剔除成员通知，剔除集必须在 `motaApply` 之前抓 `drop5 = motaApplyIds(st).slice()`，kind=2 只剔 target）、1144/1158（1151 结算循环内红蓝提示 + 静默收匹配窗 it=3）、952（`maybeFubenClear` 推 `HuanjingPassRewardData` 行，`(type,ceng)` 不命中就不推，否则客户端 `curData=null` 会崩）、753/915/925（`pushVersionInfo` 后按 `now >= endtime*1000` 闸门，三窗口 2026-11 全过期 ⇒ 推 `{it:0}`）、1796（`replyNianShou` 的 `closeTime` 是剩余秒 ⇒ 换毫秒，`<1e12` 一律 not-ms 拒发）、1342（1331 后全量 162 帧，逐行对齐 `HuiGuiActRWData` 的 ID 全集——该表 ID 不是 1..162 连号）、928（927 十连分支复用真实 `TanBaoInfo`）。未接 2 号：1640/1820 需 `GlRoom.dmg` 伤害台账（`index.ts:895` 原注释已写明没有），拒绝用战力合成伤害；`bfMatchCloseAt()` 也不存在，1158 只走 it=3。e2e：`tools/check-actpush7-e2e.mjs` HOT 15/15（2 skip）×2、OLD 7/7（2 skip）×2。skip 如实记录：`miscact.ts` 的 `gouUpgrade` 要求 `st.exp >= cur.exper`，而 `gouHuoData.txt` lv1 需 80 经验、`gouStateOf` 初始 exp=0，全仓**没有任何加经验路径** ⇒ 真实服 C2S_571 恒 reject，572/573 的升级成功分支只有 unit 117/117 覆盖，e2e 只验「reject 时不留半套帧」。
+- **续批修掉两处旧表真缺陷**：OLD `proto/msgmap.json` 里 1331 与 1583 的 req/resp 全部缺失，原 handler 直接 `ctx.send` ⇒ `!! encode S2C_1331 failed: no response type for msgId 1331` 丢帧。修法：两处都加 `if (!isHot()) return ackCode(ctx, <id>, 0, uuid)`（1583 的台账与 `world.save()` 保留在前面照常落盘）。
+- **续批全量门禁（完整八步）**：9100 HOT + 19100 OLD `tools/acceptance.sh` **77/77（pass=77 fail=0）**，日志 `/workspace/.tmp/acceptance-20261119-144204`，`ACCEPT_RC=0`；默认表 regress **40/0**；`check-coverage-hot.mjs` **COVERAGE_GATE_GREEN**（C2S 967 / S2C 730 / DEAD_SENDS 0）；`check-proto-compat-full.mjs` **PROTO_COMPAT_FULL_OK**（blocked_signals=0）；两表服务端日志 `no response type` / `encode S2C failed` **0 行**。
 
 ### 探针加固（本轮反复出现的假红根因）
 - 固定 sleep 在机器繁忙时必假红：fate 1525 实测 493ms、guild_war 1107 实测 408ms、probe-misc2 696 实测 414ms →
