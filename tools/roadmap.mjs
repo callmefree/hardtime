@@ -41,6 +41,17 @@ const hasResp = (id) => !!(hot.resp && hot.resp[String(id)]);
 
 // ---------- 硬阻塞族（项目知识） ----------
 const BAOSHI = [1961, 1962, 1963, 1964, 1965, 1966, 1967, 1968, 1970, 1971, 1972, 1973, 1974, 1975, 1976, 1977];
+// 第 191 轮逐号审计结论（见 /workspace/.tmp/r190/audit-netclient.md 与 audit-other.md）：
+// A = 有真实配置/台账，可直接接线（8 个，已在 B1 全部完成）；
+// B = 缺数据模型，必须先补模型才能真实下发（45 个）；
+// C = 客户端空实现/无消费者，接了对玩家零收益，只能 ack 或保持沉默（11 个）。
+const AUDIT_A_DONE = [85, 480, 532, 733, 953, 989, 1079, 1511];
+const AUDIT_B = [
+  31, 114, 115, 116, 117, 118, 119, 120, 122, 197, 225, 315, 429, 933, 967, 1501, 1791, 1795, 2061,
+  340, 1503, 1697, 1412, 1416, 1421, 1857, 1858, 1859, 531, 779, 724, 1504, 1852, 1853, 2063, 2064,
+  1113, 1351, 1395, 1446, 1781, 1864, 1889, 2062, 2142,
+];
+const AUDIT_C = [183, 185, 194, 50, 726, 725, 1505, 2144, 2146, 2148, 2149];
 const FAMILIES = [
   {
     slug: 'baoshi',
@@ -128,26 +139,37 @@ const softIds = [...union].filter((id) => !familyIds.has(id)).sort((a, b) => a -
 const c2sIn = (list) => list.filter((id) => c2sGap.indexOf(id) >= 0);
 const s2cIn = (list) => list.filter((id) => s2cGap.indexOf(id) >= 0);
 
+// ---------- 审计分类：B 类需补模型，C 类无客户端行为 ----------
+const bSet = new Set(AUDIT_B);
+const cSet = new Set(AUDIT_C);
+const bIds = softIds.filter((id) => bSet.has(id));
+const cIds = softIds.filter((id) => cSet.has(id));
+const unclassified = softIds.filter((id) => !bSet.has(id) && !cSet.has(id));
+
 // ---------- 可做号的族归并（按 mods[0]） ----------
 const modOf = new Map();
 for (const g of cov.c2sGap.concat(cov.s2cGap)) {
   if (!modOf.has(g.id)) modOf.set(g.id, (g.mods && g.mods[0]) || '?');
 }
-const softGroups = new Map();
-for (const id of softIds) {
-  const k = modOf.get(id) || '?';
-  if (!softGroups.has(k)) softGroups.set(k, []);
-  softGroups.get(k).push(id);
-}
-const softGroupList = [...softGroups.entries()]
-  .map((e) => [e[0], e[1].slice().sort((a, b) => a - b)])
-  .sort((a, b) => b[1].length - a[1].length);
+const groupByMod = (ids) => {
+  const m = new Map();
+  for (const id of ids) {
+    const k = modOf.get(id) || '?';
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push(id);
+  }
+  return [...m.entries()]
+    .map((e) => [e[0], e[1].slice().sort((a, b) => a - b)])
+    .sort((a, b) => b[1].length - a[1].length);
+};
+const bGroupList = groupByMod(bIds);
+const cGroupList = groupByMod(cIds);
 
-// ---------- 分批建议：按族连续排列后每批 <= 12 号，凑整不留碎批 ----------
+// ---------- 分批建议：只对 B 类按族连续排列，每批 <= 12 号，凑整不留碎批 ----------
 const BATCH = 12;
 const flat = [];        // [{ id, fam }]，族内连续
 const famOfId = new Map();
-for (const entry of softGroupList) {
+for (const entry of bGroupList) {
   for (const id of entry[1]) { flat.push({ id, fam: entry[0] }); famOfId.set(id, entry[0]); }
 }
 const batchCount = Math.max(1, Math.ceil(flat.length / BATCH));
@@ -172,7 +194,7 @@ L.push('> 生成时间：' + now + ' UTC · 生成器：' + q('tools/roadmap.mjs
 L.push('');
 L.push('## 一句话现状');
 L.push('');
-L.push('C2S 已实现 **' + cov.c2s.handled + '/' + cov.c2s.reachable + '**（' + pct(cov.c2s.handled, cov.c2s.reachable) + '%），S2C 已下发 **' + cov.s2c.sent + '/' + cov.s2c.consumed + '**（' + pct(cov.s2c.sent, cov.s2c.consumed) + '%）；去重后仍有 **' + union.size + '** 个协议号未实现，其中 **' + hardIds.length + '** 个是缺外部条件的硬阻塞，**' + softIds.length + '** 个可直接做。');
+L.push('C2S 已实现 **' + cov.c2s.handled + '/' + cov.c2s.reachable + '**（' + pct(cov.c2s.handled, cov.c2s.reachable) + '%），S2C 已下发 **' + cov.s2c.sent + '/' + cov.s2c.consumed + '**（' + pct(cov.s2c.sent, cov.s2c.consumed) + '%）；去重后仍有 **' + union.size + '** 个协议号未实现，其中 **' + hardIds.length + '** 个是缺外部条件的硬阻塞；其余 **' + softIds.length + '** 个经逐号审计为 **B 类 ' + bIds.length + ' 个（需先补数据模型）** 与 **C 类 ' + cIds.length + ' 个（客户端无行为，只能 ack）**。此前审计出的 **A 类 ' + AUDIT_A_DONE.length + ' 个有真实数据源，已在第 191 轮 B1 全部接线**。');
 L.push('');
 L.push('## 覆盖快照（实测）');
 L.push('');
@@ -183,7 +205,8 @@ L.push('| S2C 有消费者 / 已下发 / 缺口 | ' + cov.s2c.consumed + ' / **'
 L.push('| keyed handler 数 | ' + cov.handlers + ' |');
 L.push('| 字面量下发点数 | ' + cov.sentLiteralTotal + ' |');
 L.push('| 未实现唯一号（去重） | ' + union.size + ' |');
-L.push('| 硬阻塞 / 可直接做 | ' + hardIds.length + ' / ' + softIds.length + ' |');
+L.push('| 已完成 A 类（第 191 轮 B1） | ' + AUDIT_A_DONE.length + ' |');
+L.push('| 硬阻塞 / B 类需补模型 / C 类无行为 | ' + hardIds.length + ' / ' + bIds.length + ' / ' + cIds.length + (unclassified.length ? ' / 未分类 ' + unclassified.length : '') + ' |');
 L.push('');
 L.push('> 口径：C2S 可达 = client-hot 源码真实引用（排除 MessageProto.ts）；S2C 有消费者 = 有 netFun/addEvent 注册；已下发 = index.ts 里 ' + q('ctx.send(<字面量>)') + '。明细见 ' + q('docs/proto-coverage-hot.md') + '。');
 L.push('');
@@ -206,20 +229,46 @@ for (const f of FAMILIES) {
   L.push('- 解锁后：' + f.after);
   L.push('');
 }
-L.push('## 可直接做（' + softIds.length + ' 号）');
+L.push('## 已完成 A 类（' + AUDIT_A_DONE.length + ' 号，第 191 轮 B1）');
+L.push('');
+L.push('| 号 | 结论 |');
+L.push('| --- | --- |');
+L.push('| ' + q(AUDIT_A_DONE.join(' ')) + ' | 有真实配置/台账，已在第 191 轮 B1 接线并通过双表 e2e；明细见 ' + q('docs/status.md') + ' 第 191 轮小节。 |');
+L.push('');
+L.push('## 待补模型（B 类，' + bIds.length + ' 号）');
 L.push('');
 L.push('| 客户端族 | 号数 | 号 |');
 L.push('| --- | --- | --- |');
-for (const entry of softGroupList) {
+for (const entry of bGroupList) {
   L.push('| ' + entry[0] + ' | ' + entry[1].length + ' | ' + q(entry[1].join(' ')) + ' |');
 }
 L.push('');
-L.push('## 建议分批（每批 <=' + BATCH + ' 号，整族优先）');
+L.push('这些号不是缺 handler，而是缺数据模型：直接编一个状态下发就是假实现。逐号缺什么见审计报告与对应 issue。');
+L.push('');
+L.push('## 无客户端行为（C 类，' + cIds.length + ' 号）');
+L.push('');
+L.push('| 客户端族 | 号数 | 号 |');
+L.push('| --- | --- | --- |');
+for (const entry of cGroupList) {
+  L.push('| ' + entry[0] + ' | ' + entry[1].length + ' | ' + q(entry[1].join(' ')) + ' |');
+}
+L.push('');
+L.push('C 类客户端 ' + q('netFun') + ' 是空函数或只 log，接了对玩家零收益；若要清覆盖率，只能按号回空 ack 并标记 ack-only，不计入功能实现。');
+L.push('');
+if (unclassified.length) {
+  L.push('## 未分类（' + unclassified.length + ' 号）');
+  L.push('');
+  L.push(q(unclassified.join(' ')));
+  L.push('');
+}
+L.push('## 建议分批（只覆盖 B 类，每批 <=' + BATCH + ' 号，整族优先）');
+L.push('');
+L.push('> 下表 M1–M4 是按审计重排的「模型批次」，与 ' + q('docs/auto-plan.md') + ' 里的历史 B1–B6 编号不是同一套；历史 B1 已完成，见 ' + q('docs/status.md') + ' 第 191 轮。');
 L.push('');
 L.push('| 批 | 号数 | 族 | 号 |');
 L.push('| --- | --- | --- | --- |');
 for (const b of batchList) {
-  L.push('| B' + b.n + ' | ' + b.ids.length + ' | ' + b.fams.join('、') + ' | ' + q(b.ids.join(' ')) + ' |');
+  L.push('| M' + b.n + ' | ' + b.ids.length + ' | ' + b.fams.join('、') + ' | ' + q(b.ids.join(' ')) + ' |');
 }
 L.push('');
 L.push('节奏：每批走**轻量门禁**（语法 + unit + 隔离服 e2e + 默认表 regress + coverage + proto-compat）即提交；每 3 批走一次**完整八步**（加 9100/19100 全量 acceptance 77 项 + 四份长文档同步 + 覆盖率文档再生）。');
@@ -361,4 +410,4 @@ if (CHECK) {
 }
 console.log('ROADMAP_WRITTEN docs/ROADMAP.md');
 console.log('ISSUE_DRAFTS=' + issueFiles.length + ' dir=docs/github-issues');
-console.log('GAPS union=' + union.size + ' hard=' + hardIds.length + ' soft=' + softIds.length + ' batches=' + batchList.length);
+console.log('GAPS union=' + union.size + ' hard=' + hardIds.length + ' b=' + bIds.length + ' c=' + cIds.length + ' unclassified=' + unclassified.length + ' batches=' + batchList.length);

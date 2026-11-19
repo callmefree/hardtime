@@ -1,11 +1,11 @@
 # 项目路线图与现状（ROADMAP）
 
 > 本文件由 `node tools/roadmap.mjs` 生成，**请勿手改**；数字全部来自 `tools/coverage-hot.mjs` 实测。
-> 生成时间：2026-11-19 08:42:02 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
+> 生成时间：2026-11-19 08:47:28 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
 
 ## 一句话现状
 
-C2S 已实现 **967/1007**（96.0%），S2C 已下发 **738/846**（87.2%）；去重后仍有 **116** 个协议号未实现，其中 **60** 个是缺外部条件的硬阻塞，**56** 个可直接做。
+C2S 已实现 **967/1007**（96.0%），S2C 已下发 **738/846**（87.2%）；去重后仍有 **116** 个协议号未实现，其中 **60** 个是缺外部条件的硬阻塞；其余 **56** 个经逐号审计为 **B 类 45 个（需先补数据模型）** 与 **C 类 11 个（客户端无行为，只能 ack）**。此前审计出的 **A 类 8 个有真实数据源，已在第 191 轮 B1 全部接线**。
 
 ## 覆盖快照（实测）
 
@@ -16,7 +16,8 @@ C2S 已实现 **967/1007**（96.0%），S2C 已下发 **738/846**（87.2%）；�
 | keyed handler 数 | 1024 |
 | 字面量下发点数 | 960 |
 | 未实现唯一号（去重） | 116 |
-| 硬阻塞 / 可直接做 | 60 / 56 |
+| 已完成 A 类（第 191 轮 B1） | 8 |
+| 硬阻塞 / B 类需补模型 / C 类无行为 | 60 / 45 / 11 |
 
 > 口径：C2S 可达 = client-hot 源码真实引用（排除 MessageProto.ts）；S2C 有消费者 = 有 netFun/addEvent 注册；已下发 = index.ts 里 `ctx.send(<字面量>)`。明细见 `docs/proto-coverage-hot.md`。
 
@@ -97,43 +98,62 @@ C2S 已实现 **967/1007**（96.0%），S2C 已下发 **738/846**（87.2%）；�
 - 解锁条件：若将来做跨服/多进程架构再评估；否则长期保持沉默。
 - 解锁后：无（保持现状即正确）。
 
-## 可直接做（56 号）
+## 已完成 A 类（8 号，第 191 轮 B1）
+
+| 号 | 结论 |
+| --- | --- |
+| `85 480 532 733 953 989 1079 1511` | 有真实配置/台账，已在第 191 轮 B1 接线并通过双表 e2e；明细见 `docs/status.md` 第 191 轮小节。 |
+
+## 待补模型（B 类，45 号）
 
 | 客户端族 | 号数 | 号 |
 | --- | --- | --- |
-| NetClient.ts | 22 | `31 114 115 116 117 118 119 120 122 183 185 194 197 225 315 429 933 967 1501 1791 1795 2061` |
+| NetClient.ts | 19 | `31 114 115 116 117 118 119 120 122 197 225 315 429 933 967 1501 1791 1795 2061` |
 | FubenView.ts | 3 | `340 1503 1697` |
 | GuildMoTaManager.ts | 3 | `1412 1416 1421` |
 | AprilFoolsZhuanPanView.ts | 3 | `1857 1858 1859` |
-| TeamFubenManager.ts | 2 | `50 726` |
 | RedPointManager.ts | 2 | `531 779` |
-| TeamFubenWishDlg.ts | 2 | `724 725` |
-| TBCEveManager.ts | 2 | `1504 1505` |
 | TanTanView.ts | 2 | `1852 1853` |
 | ZhuLiZhuiGanDlg.ts | 2 | `2063 2064` |
+| TeamFubenWishDlg.ts | 1 | `724` |
 | GuildManager.ts | 1 | `1113` |
 | ReturnActivityManager.ts | 1 | `1351` |
 | PlotMainUI.ts | 1 | `1395` |
 | ElevenActManager.ts | 1 | `1446` |
+| TBCEveManager.ts | 1 | `1504` |
 | ActManager.ts | 1 | `1781` |
 | AprilFoolsManager.ts | 1 | `1864` |
 | HalfYearManager.ts | 1 | `1889` |
 | ZGZLManager.ts | 1 | `2062` |
 | TeamFbSignItem.ts | 1 | `2142` |
+
+这些号不是缺 handler，而是缺数据模型：直接编一个状态下发就是假实现。逐号缺什么见审计报告与对应 issue。
+
+## 无客户端行为（C 类，11 号）
+
+| 客户端族 | 号数 | 号 |
+| --- | --- | --- |
+| NetClient.ts | 3 | `183 185 194` |
+| TeamFubenManager.ts | 2 | `50 726` |
+| TeamFubenWishDlg.ts | 1 | `725` |
+| TBCEveManager.ts | 1 | `1505` |
 | TeamFbTaskItem.ts | 1 | `2144` |
 | TeamFbLiBaoView.ts | 1 | `2146` |
 | TeamFbPassView.ts | 1 | `2148` |
 | SpringBuyVitDlg.ts | 1 | `2149` |
 
-## 建议分批（每批 <=12 号，整族优先）
+C 类客户端 `netFun` 是空函数或只 log，接了对玩家零收益；若要清覆盖率，只能按号回空 ack 并标记 ack-only，不计入功能实现。
+
+## 建议分批（只覆盖 B 类，每批 <=12 号，整族优先）
+
+> 下表 M1–M4 是按审计重排的「模型批次」，与 `docs/auto-plan.md` 里的历史 B1–B6 编号不是同一套；历史 B1 已完成，见 `docs/status.md` 第 191 轮。
 
 | 批 | 号数 | 族 | 号 |
 | --- | --- | --- | --- |
-| B1 | 12 | NetClient.ts | `31 114 115 116 117 118 119 120 122 183 185 194` |
-| B2 | 12 | NetClient.ts、FubenView.ts | `197 225 315 429 933 967 1501 1791 1795 2061 340 1503` |
-| B3 | 12 | FubenView.ts、GuildMoTaManager.ts、AprilFoolsZhuanPanView.ts、TeamFubenManager.ts、RedPointManager.ts、TeamFubenWishDlg.ts | `1697 1412 1416 1421 1857 1858 1859 50 726 531 779 724` |
-| B4 | 12 | TeamFubenWishDlg.ts、TBCEveManager.ts、TanTanView.ts、ZhuLiZhuiGanDlg.ts、GuildManager.ts、ReturnActivityManager.ts、PlotMainUI.ts、ElevenActManager.ts、ActManager.ts | `725 1504 1505 1852 1853 2063 2064 1113 1351 1395 1446 1781` |
-| B5 | 8 | AprilFoolsManager.ts、HalfYearManager.ts、ZGZLManager.ts、TeamFbSignItem.ts、TeamFbTaskItem.ts、TeamFbLiBaoView.ts、TeamFbPassView.ts、SpringBuyVitDlg.ts | `1864 1889 2062 2142 2144 2146 2148 2149` |
+| M1 | 12 | NetClient.ts | `31 114 115 116 117 118 119 120 122 197 225 315` |
+| M2 | 12 | NetClient.ts、FubenView.ts、GuildMoTaManager.ts | `429 933 967 1501 1791 1795 2061 340 1503 1697 1412 1416` |
+| M3 | 12 | GuildMoTaManager.ts、AprilFoolsZhuanPanView.ts、RedPointManager.ts、TanTanView.ts、ZhuLiZhuiGanDlg.ts、TeamFubenWishDlg.ts、GuildManager.ts | `1421 1857 1858 1859 531 779 1852 1853 2063 2064 724 1113` |
+| M4 | 9 | ReturnActivityManager.ts、PlotMainUI.ts、ElevenActManager.ts、TBCEveManager.ts、ActManager.ts、AprilFoolsManager.ts、HalfYearManager.ts、ZGZLManager.ts、TeamFbSignItem.ts | `1351 1395 1446 1504 1781 1864 1889 2062 2142` |
 
 节奏：每批走**轻量门禁**（语法 + unit + 隔离服 e2e + 默认表 regress + coverage + proto-compat）即提交；每 3 批走一次**完整八步**（加 9100/19100 全量 acceptance 77 项 + 四份长文档同步 + 覆盖率文档再生）。
 
