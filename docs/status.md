@@ -2300,3 +2300,30 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
 - **决定性数字**：C2S 976 不变；S2C 756→**758**；sends 980→**982**；handlers 1033 不变；ROADMAP 去重缺口 96→**94**；硬阻塞 64→**62**（guildlong-dmg 族解除）。
 - **诚实边界**：台账是进程内内存态、未在 PlayerRecord 落档（重启即清，与「本场伤害」语义一致）；strValue 只有正数才飘字，没打过不发；不接受 C2S_111 客户端自报伤害；1631/1811 的既有 leader-only 语义未改（非会长仍回 -1），所以只有发起者被送进场，队员需各自进场；长队图的 fns003（外域）也认，但客户端当前用 fns004。
 - **踩坑**：① S2C_17 AroundMonster 的 monsterMsgList 里 `id` 是实例 id、`tId` 才是模板 id，C2S_111 的 targetId 必须传实例 id；② 探针守卫里引用的辅助函数改名后两处 waitF 谓词残留 `monsOf`，ReferenceError 让四轮全红，改回 `tIdsOf` 才绿；③ Boss 6000 万血打不死，死亡触发路径 e2e 不可达，改为 214 离图出口。
+
+## 第 208 轮：半周年任务 1887/1888/1889 真模型（27 条真实任务 + 日/累计双桶）
+
+- **为什么做**：半周年面板此前是假桩——1327/1887 走 `actRobotPayload` 的 `hy-task-1..3`，1888 走 `b4HalfYearTaskClaim` 只校验 id 存在、不校验进度（实际可白领），1889 没有发送点。而 `HalfYearTaskData.txt` 有 54 行真配置（27 个任务 × verNum 0/1）。
+- **真实数据源与客户端契约**：
+  - `HalfYearTaskData` 54 行 = 27 个任务（id 1..27 / verNum=0，1001..1027 / verNum=1），两套条件、奖励完全相同，awards 全是来源晶 `I0120068`。本服没有 TBC 版本模型 ⇒ 只发 **verNum=0 的 27 条**；客户端 `HalfYearTaskView.updateInfo` 按 `type` 分页签且**不按 verNum 过滤**，发 54 条会在两个页签各出现一套重复任务。
+  - `HalfYearTaskItem.init` 取 `t.list[0].it2` 当**当前进度**，目标由客户端 `TaskManager.getTaskConditions` 从配置反解（F_KillMonsterByQuality/F_KillMonsterMType/F_CostItem/F_GetItem/F_CopyMapSucc 取 pars[1]，F_Advert/F_ShopItem/F_GuildJXCount/F_ActivateCard 取 pars[0]，其余走默认）。故服务端 `list` 必须是 `{it1:目标, it2:进度}`。
+  - 状态语义：1 未完成 / 2 可领 / 3 已领；点领取发 `C2S_1888{intValue:type, strValue:id}`，成功后客户端拉奖励面板并重发 `C2S_1887`。
+- **交付**：
+  - 新增 `server/src/hytask.ts`：`hytTasks/hytTaskOf/hytEnsure/hytHydTick/hytProgress/hytStatus/hytRow/hytPanel/hytClaim/hytReadyRows/hytOnSign/hytOnGet/hytOnCost/hytOnCopy/hytOnAdvert/hytOnKill/hytAdd/hytReset`。day=1 为每日任务（UTC+8 日切清当日桶与当日领取）、day=0 为累计任务（累计桶与领取永久保留）；`hytEnsure` 日切时把 `hydHigh` 对齐到当前 `passCount`，`hytHydTick` 用高水位把增量同时计入当日/累计。
+  - 只接 **7 个有真实事件源**的条件族：F_HdSign（半周年签到次数）、F_Hyd（通行证积分增量）、F_GetItem / F_CostItem（入包/扣道具中心钩子，按 tempId 与数量）、F_CopyMapSucc（`maybeFubenClear` 真首通）、F_Advert（497 广告发奖成功）、F_KillMonsterMType（`onMonsterDead` 的 `mainType`）。其余 13 族没有活动期台账，进度恒 0，不编造。
+  - `server/src/index.ts`：1327/1887 改发 27 行真面板（两表 1887/1327 无 resp 的旧表侧先 `ackCode`）；1888 改 `hytClaim`（no-player / unknown-id / bad-type / already / not-ready 回 -1）+ `grantFwItem` + `world.save` + 重发全量面板 + 推 1889 单行；6 处事件钩子在「进度跨过目标」时 push `S2C_1889` 单行；GM 新增 `hytReset` 与 `hytAdd,<id>,<n>`。
+  - 顺带修 `zqtPanel` 的 `it1/it2` 反向：`TeamFbTaskItem` 与 `HalfYearTaskItem` 用同一套 `list[0].it2` 读法，此前团本战备进度条恒满；同步修 `tools/check-zqt.mjs` / `tools/check-zqt-e2e.mjs` 断言。
+- **验证**：
+  - 单测 `node --experimental-strip-types tools/check-hytask.mjs` → `HYTASK_UNIT OK pass=72 fail=0`（27 行 / verNum 过滤 / it1=目标 it2=进度 / 七族进度 / claim 各拒绝分支 / UTC+8 日切 / hytAdd / hytReset）。
+  - 隔离服 `/workspace/.tmp/r208/gate-hyt.sh`（HOT 9108 / OLD 9109）→ HOT 27/27 ×2、OLD 4/4 ×2、服务端错误 0，`GATE_HYT_RC=0`。
+  - `check-coverage-hot.mjs` → `c2s=976/1007 gap=31`、`s2c=759/846 gap=87`、handlers 1033、sends 983，DEAD_SENDS=0，`COVERAGE_GATE_GREEN`。
+  - `check-proto-compat-full.mjs` → SEND_SITES=1338、LITERAL_SITES=609、KEYS_CHECKED=1344、SEND_NO_HOT_RESP=1、SEND_NO_OLD_RESP=248，`PROTO_COMPAT_FULL_OK blocked_signals=0`。
+  - 默认表 regress → `40 passed, 0 failed`，服务端 `no server errors`；`node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE`。
+- **决定性数字**：C2S 976 不变；S2C 758→**759**；sends 982→**983**；handlers 1033 不变；ROADMAP 去重缺口 94→**93**，硬阻塞 62 不变，B 类 25→**24**，C 类 7 不变。覆盖增量只来自新接的 1889（1887/1888 旧实现已有 send 站点）。
+- **诚实边界**：
+  - 13 族无活动期台账、进度恒 0：F_CostCoin / F_CostBindGold / F_Finish_Huozhan / F_ShopItem / F_GuildJXCount / F_EquipForgeNum / F_Upgrade_XunLianY / F_ArtifactCore / F_BaoShiRefine / F_KillMonsterByQuality / F_ArenaChallengeNum / F_CqTianfuCount / F_ActivateCard（其中 ArtifactCore/BaoShiRefine 属未开的宝石系统，见 question-23）。
+  - verNum=1 的 27 条（id 1001..1027）未建模：本服没有 TBC 版本切换入口，只发默认桶。
+  - 旧表（`proto/msgmap.json`）1887/1888/1889 三个号都没有 req/resp 类型，OLD 侧只能空 ack；单行推送 1889 仅热更表可用。
+  - `hytAdd` 是内网 GM 验收通道（一次调用按「真实事件发生 n 次」同时写当日与累计桶），线上玩家进度只由真实事件驱动。
+  - 领取奖励 `I0120068` 直接入包，未建模背包上限；防重复发奖靠 `dayClaim/allClaim` 台账。
+
