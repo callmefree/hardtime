@@ -421,14 +421,25 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // S2C +3（674→677 实测）：403 GuaJiSet（保存回显）/ 409 ItemsResp（托管背包）/ 542 IdMsg（线索 echo）；
 // 404 GuaJiInfoResp 原本就有字面量发送，只把 guajiSet 从 {} 换成 teGuaJiInfoResp 的完整 6 字段（原写法让客户端 AIManager .sort() 崩）。
 // 471/477 两侧都没有 resp 类型，只走 ackCode；472 HOT resp=BindMoneyInfo 7 字段、OLD 只有 1..5，按 isHot 分支。
-const BASELINE = { c2sHandled: 907, s2cSent: 677 };
+// 第 189 轮 Batch-B3+B4：春季余项/平台回执/符文道士邀请码/杂项 30 号接线。
+// C2S +30（907→937 实测）：744 春节兑换 / 756 礼物三页 / 757 礼物清单 / 761 传家宝 / 771 微信俱乐部 /
+// 772 微信邀请绑定 / 778 端游礼包 / 811 尊享 / 812 广告回执 / 823 支付宝 / 829 支付宝PC / 991 符文福利 /
+// 992 符文抽奖 / 997 符文福利领取 / 1061 道士任务 / 1131 邀请码 / 1132 创角邀请码 / 1194 跨服大厅 /
+// 1361 转职提示 / 1365 QQ 大厅 / 1367 QQ 万卡 / 1369 平台回执 / 1391 剧情 / 1415 秘境前置伤害退出 /
+// 1447 十一礼包 / 1611 TBC 首充 / 1651 TBC 轮值 / 1698 秘境乱入 / 1884 半周年探查 / 1888 半周年任务 / 2032 地晶购买。
+// S2C +7（677→684 实测）：772/829 IntMsg 回执（绝不能空 ack，客户端读 t.it）/ 811 ZunxiangInfo 列表 /
+// 812 IntStrList / 1062 IdMsg（道士任务按 id 覆盖行）/ 1194 IntStrMsg 跨服 id 串 / 1884 TanBaoInfo（TanBao 探宝面板）。
+// 744/778/991/1131/1132/1361/1365/1367/1369/1391/1415/1447/1611/1611/1651/1698/1888/2032 等两表无 resp 或不发字面量包的号只走 ackCode。
+const BASELINE = { c2sHandled: 937, s2cSent: 684 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
 // 两个号在 HOT 表里 req/resp 都没有类型，客户端用 sendMsg 发、服务端只回 code 帧（空 ack / 失败 code=-1）。
 // 1348 = ReturnActivitySelectSeverDlg pub_btn_11（关闭/返回）：sendMsgCallBack(C2S_1348,null) 只判 0==e 后关面板，
 // HOT/OLD 表都没有注册类型，服务端只回 code 帧。
-const BODYLESS_KNOWN = [7, 23, 248, 265, 1107, 1154, 1161, 1348, 1492, 1699, 1755, 1836, 1913, 1992];
+// 997 = FuwenCallDlg 的符文福利领取：两表都没有 req 类型，客户端发 `repeated string` 的自定义包，
+// 服务端与 89 同一套 raw wire 解析（index.ts 的 lastRawIds）后消费，故按无包体白名单放行。
+const BODYLESS_KNOWN = [7, 23, 248, 265, 997, 1107, 1154, 1161, 1348, 1492, 1699, 1755, 1836, 1913, 1992];
 // 表外下发号：这些 id 在 req ∪ resp 里都没有类型，但必须回 code 帧（客户端按 msgId 派发），
 // 所以 ctx.push(<id>) 的字面量是合法的 —— 白名单要人工确认后才加。
 // 1992 = HexGameManager.initMsg 的进场空包：客户端发它、服务端只能回 code 帧（req/resp 都没有类型）。

@@ -547,6 +547,26 @@ export interface PlayerRecord {
   wallets?: Record<string, number>;
   /** 第 189 轮 Batch-B2：匕钻兑换台账（仅审计，正确性依赖 money/gold/wallets） */
   bzEx?: { day?: string; used?: Record<string, number> };
+  /** 第 189 轮 Batch-B3a：春节余项台账（744 兑换限购/日上限、756 礼物三页已领、761 传家宝等级）。
+   *  recharge 是「累计充值源晶（chunjie_huodong）」的唯一挂点：本仓库没有任何充值流水，
+   *  没人写它时保持 undefined，756/757 就按未接处理（与 labourday.ts:484 的 1763 同口径）。
+   *  day 是 UTC+8 自然日，跨日只清 dayCount；行限购（exchange/gift3/cjb）永久累计。 */
+  spring?: {
+    day?: string;
+    dayCount?: number;
+    exchange?: Record<string, number>;
+    gift3?: Record<string, number>;
+    cjb?: Record<string, number>;
+    recharge?: number;
+  };
+  /** 第 189 轮 Batch-B3c：符文职业选择 / 福利领取 / 道士任务 / 邀请码（结构同 fwdsp.ts 的 DspSave） */
+  dsp?: {
+    poolJob?: Record<string, number>;
+    fuliClaimed?: string[];
+    dsClaimed?: string[];
+    dsMentor?: Record<string, number>;
+    invite?: { code?: string; invitedBy?: string; invited?: number; until?: number };
+  };
   /** 第 167 轮：一键助手 yiJianZhuShou 台账（day 自然日，跨日清空 claimed；claimed[id]=2 已领） */
   zhushou?: {
     day?: string;
@@ -584,6 +604,14 @@ export interface PlayerRecord {
     /** 第 162 轮：公会旗帜 bg,bgColor,icon,iconColor */
     flag?: string;
   };
+  /** 第 189 轮 Batch-B4：14 个 HOT-only 号统一台账（键自带协议号前缀） */
+  b4Ledger?: Record<string, number>;
+  /** 第 189 轮 Batch-B4：半周年寻宝抽奖进度（C2S_1884 → TanBaoInfo） */
+  tanbao?: { lunCi?: number; count?: number; sumCount?: number; nowCount?: Record<string, number> };
+  /** 第 189 轮 Batch-B4：TBC 首充领取标记（C2S_1611） */
+  tbcFirstCharge?: { key: string; at: number };
+  /** 第 189 轮 Batch-B4：魔塔预伤害面板标记（C2S_1415 清；当前无 1412 生产者） */
+  preHurt?: { mapId: string; at: number; damage?: number; left?: number };
 }
 
 export interface TaskState {
