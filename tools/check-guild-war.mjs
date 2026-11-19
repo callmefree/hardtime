@@ -205,7 +205,18 @@ function client(tag) {
     if (len > 0 && msgmap.resp[String(id)]) { try { d = dec(id, b.subarray(14)); } catch (e) { d = null; } }
     got.push({ id, uuid, code, len, d });
   });
-  const send = async (id, o) => { ws.send(frame(id, seq++, enc(id, o))); await sleep(300); };
+  // 自适应等待：定长 300ms 在机器繁忙时会漏掉 400ms+ 的 ack（实测 1107 ack 408ms），
+  // 改成「等到本号任意帧到达」，无响应号最多退避 1200ms。
+  const send = async (id, o) => {
+    const before = got.length;
+    ws.send(frame(id, seq++, enc(id, o)));
+    const t0 = Date.now();
+    await sleep(30);
+    while (Date.now() - t0 < 1200) {
+      if (got.slice(before).some((x) => x.id === id)) return;
+      await sleep(40);
+    }
+  };
   const clear = () => { got.length = 0; };
   const hits = (mid) => got.filter((x) => x.id === mid);
   const resps = (mid) => hits(mid).filter((x) => x.d !== null);

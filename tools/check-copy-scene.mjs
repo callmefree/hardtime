@@ -285,7 +285,15 @@ await A.send(803, { it: 3 });
 ck('S2C_803 intValue = 赛季号', Number(A.last(803)?.d?.intValue) >= 1);
 A.clear();
 await A.send(337, { it: 0 });
-ck('S2C_337 state=0 且空列表', A.last(337)?.d?.state === 0 && (A.last(337)?.d?.qinjiaoResult ?? []).length === 0);
+// 第 189 轮 B2 起 337 由账本驱动：无数据时 1 行占位，有亲交记录时回真实行。
+// 旧断言要求空列表已不适用（客户端 FubenMeetingView.onShowQingJiaoResult 只判 code==0 就弹结果面板）。
+ck('S2C_337 state=0 且结果列表结构合法（占位或真实行）', (() => {
+  const d = A.last(337)?.d;
+  if (!d || Number(d.state) !== 0) return false;
+  const rows = d.qinjiaoResult ?? [];
+  if (!Array.isArray(rows) || rows.length < 1) return false;
+  return rows.every((r) => Array.isArray(r.resultList ?? []));
+})());
 A.clear();
 await A.send(338, { it: 0 });
 // 第 161 轮起 338 不再回显请求值，而是返回当日清剿红点状态（0/1）。
