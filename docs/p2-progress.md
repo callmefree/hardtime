@@ -964,23 +964,26 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
 - 192：`FubenConfig.freeTimes` 现网全 0，普通玩家看到「0 次」是真实状态，正数只能由内网 GM 授予；315 不拦进图，只影响建房界面的免费提示/门票显隐；没有做「每日自动发次数」的玩法入口。
 - 193：声望点数只有「击杀 `MonsterData.shengWang` 命中的怪」一个来源，没有 NPC 引导任务/商店兑换；现网 448 只怪全是 type=10011，其它 11 个类型要靠 GM `swAdd` 才有数据；e2e 没有真杀怪（用 GM 加点），掉落判定由 unit 的 `swRollKill` 固定随机边界覆盖。
 
-## 第 205–208 轮（2026-11-19）：门禁盲区修补 + 分类更正 + 公会龙飘字 + 半周年任务真模型
+## 第 205–209 轮（2026-11-19）：门禁盲区修补 + 分类更正 + 公会龙飘字 + 半周年任务 + 回归活动真模型
 
-> 本章覆盖第 205–208 共四轮：205 把第 190–204 轮的 14 个模块单测补进全量验收（77→91 项）；206 更正 A/B/C 判据（1113 回 B、2148/2149 新建硬阻塞族、C 收敛到 7 号）；207 公会龙/终极 Boss 伤害飘字 1640/1820；208 半周年任务 1887/1888/1889 由假桩改真模型。四轮均按轻量门禁（语法 + unit + 隔离服双表 e2e ×2 + 默认表 regress 40/0 + `COVERAGE_GATE_GREEN` + `PROTO_COMPAT_FULL_OK` + `roadmap --check`）后提交，205 另走完整验收（91/91）。
+> 本章覆盖第 205–209 共五轮：205 把第 190–204 轮的 14 个模块单测补进全量验收（77→91 项）；206 更正 A/B/C 判据（1113 回 B、2148/2149 新建硬阻塞族、C 收敛到 7 号）；207 公会龙/终极 Boss 伤害飘字 1640/1820；208 半周年任务 1887/1888/1889 由假桩改真模型；209 回归活动 1351/1332/1333/1335 由只读桩改真模型。五轮均按轻量门禁（语法 + unit + 隔离服双表 e2e ×2 + 默认表 regress 40/0 + `COVERAGE_GATE_GREEN` + `PROTO_COMPAT_FULL_OK` + `roadmap --check`）后提交，205 走完整验收（91/91）、209 再走完整验收（93/93）。
 
-### 总账（截至第 208 轮）
-- 覆盖：C2S **976/1007（96.9%，gap 31）**、S2C **759/846（89.7%，gap 87）**、handlers **1033**、字面量下发 **983**；
-  可下发口径 **759/825 = 92.0%**（21 个号两表都没有 resp 类型，协议层不可下发）。
-- ROADMAP 去重缺口 **93**（硬阻塞 62 / B 类 24 / C 类 7），issue 草稿 12 份（11 族 + device）。
-- 提交：205 `972b628`、206 `568c126`、207 `ee5ab2a`、208 `fabb0e0`。
+### 总账（截至第 209 轮）
+- 覆盖：C2S **976/1007（96.9%，gap 31）**、S2C **760/846（89.8%，gap 86）**、handlers **1033**、字面量下发 **984**；
+  可下发口径 **760/825 = 92.1%**（21 个号两表都没有 resp 类型，协议层不可下发）。
+- ROADMAP 去重缺口 **92**（硬阻塞 62 / B 类 23 / C 类 7），issue 草稿 12 份（11 族 + device）。
+- 全量验收 **93 项**（205 补到 91，209 再加 hytask/hgact 两项 unit）。
+- 提交：205 `972b628`、206 `568c126`、207 `ee5ab2a`、208 `fabb0e0`、209 `2a4afcd`。
 
 ### 逐轮
 - **第 205 轮（`972b628`）**：`tools/acceptance.sh` 补入 14 个离线 unit（adlw / fbfree / shengwang / zgzl / zhanqian / zqt / mota-notice / mota-promote / motaprehurt / fubenstat / redpoint / aprilfools / m1a / gmisc），验收 77→**91 项**；修 bank / check-fuben-room / copy-scene 三处固定 sleep 假红；91/91 全绿（`ACCEPTANCE_ALL_GREEN`，日志 `/workspace/.tmp/acceptance-20261119-220928`），四份长文档同步。
 - **第 206 轮（`568c126`）**：客户端分发语句 `this.netFun[n]?this.netFun[n].call(this,e,o):c.instance.emit(n,e,o,l)` ⇒ 无 netFun 的 S2C 也按消息号 emit，旧判据「grep 不到 netFun ⇒ C 类」作废；1113 移回 B（公会 PK 战报，并入 `combat-replay`），2148/2149 新建硬阻塞族 `zhanqian-pass`（6 张 `ZhanQian*.txt` 无战备积分列）；C 类收敛到 183/185/194/50/726/725/1505 共 7 号；新增 `docs/manual-acceptance.md`（82 行人工验收清单）。产品代码零改动，union 96 不变、硬 61→64、C 10→7。
 - **第 207 轮（`ee5ab2a`）**：公会龙/终极 Boss 伤害飘字 1640/1820，`guildlong.ts` 新增 `glSceneOfMap/glDmgReset/glDmgAdd/glDmgOf/glDmgResetAll`（key=`scene:guildId` 进程内台账）；`index.ts` 用 `FubenBossConfig` 给 fns003/fns004/fbp006 补 SPAWNS、1631/1811 leader 成功送进场并 `glDmgReset`、C2S_111 扣血 `glDmgAdd`、C2S_214 离图对同图在线玩家 push 1640/1820。S2C 756→758、sends 980→982、B 25 不变、硬 64→62（`guildlong-dmg` 族解除）。
 - **第 208 轮（`fabb0e0`）**：半周年任务 1887/1888/1889 去假桩。`HalfYearTaskData` 54 行 = 27 任务 × verNum 0/1（条件与奖励相同），本服无 TBC 版本模型 ⇒ 只发 verNum=0 的 27 条（客户端不按 verNum 过滤，发 54 条会两页签各重复一套）；客户端 `HalfYearTaskItem` 把 `list[0].it2` 当进度、目标由 `getTaskConditions` 从配置反解，故 `list={it1:目标,it2:进度}`。新增 `server/src/hytask.ts`（日/累计双桶、UTC+8 日切、`hydHigh` 高水位增量），只接 7 个有真实事件源的族（F_HdSign / F_Hyd / F_GetItem / F_CostItem / F_CopyMapSucc / F_Advert / F_KillMonsterMType），其余 13 族恒 0；1888 改 `hytClaim` 真校验（unknown-id/bad-type/already/not-ready）+ `grantFwItem` + 重发面板 + 1889 单行；6 处事件钩子跨目标时 push 1889；GM 加 `hytReset`/`hytAdd,<id>,<n>`。顺带修 `zqtPanel` 的 it1/it2 反向（团本战备进度条此前恒满）。S2C 758→759、sends 982→983、union 94→93、B 25→24。
+- **第 209 轮（`2a4afcd`）**：回归活动 1351/1332/1333/1335 去只读桩。`HuiGuiActRWData` 162 行 = 6 阶段 × 27 条（type1 签到 7 / type2 副本 10 / type3 活跃度或指定图 10），条件族只有 `F_HgSign` / `F_CopyMapSuccType` / `F_CopyMapSucc` / `F_HydCount`；客户端读 `list[0].it2` 当进度、按 `serProgress==severType` 过滤，故 1351 发 162 行全量 `{it1:目标,it2:进度}`。新增 `server/src/hgact.ts`（`hgEnsure` 写 `PlayerRecord.hgAct`、`hgStage/hgLoginDay` 按 UTC+8 自然日推进、`hgSign` 普通/翻倍两态、`hgClaim` 四类拒绝、`hgOnCopy` 按 `FubenConfig.mainType` 双记账、`hgHydTick` 当日高水位增量）；1331 回窗口后 push 1351 并删掉旧的 162 帧零进度 1342 刷屏，1333 发奖后重推 1332，1335 发奖后推已领行 1342 + ready 行；1332/1333/1335/1351 旧表全无 resp ⇒ HOT-only。登录 S2C_4 补 `hgHuoDongTask`/`hgSerProgress`（HOT tag3/tag4，无台账时空数组+阶段 1，不写 `startAt`），否则客户端 `taskData=undefined` 后收到 1342 会崩。顺带修 `probe-friend.mjs` 幂等（按基线+1 断言）与 `check-mota.mjs`/`check-guild-war.mjs`/`check-mt-favor.mjs`/`check-guild-sync.mjs`/`check-mt.mjs`/`check-tuanben.mjs`/`check-tbc.mjs`/`check-halfyear.mjs` 的固定 sleep 假红（改有界轮询），以及 237 建会族的 `check-guildmine.mjs`/`check-guild-long.mjs`/`check-chat-integrated.mjs`/`check-player-menu.mjs`/`check-guild-war.mjs` 补等待。S2C 759→760、sends 983→984、union 93→92、B 24→23；全量验收 91→93 项。
 
 ### 本轮如实不接（缺来源，不编造）
+- 209：回归阶段与签到日按「首次进入起的 UTC+8 自然日」推进是推断规则（仓库无回归玩家标记/阶段推进台账）；1332 翻倍只按 1333 的 mode 记账、不接真实广告回调；1351 只发本服 162 行、无 verNum/TBC 维度；1332/1333/1335/1351 旧表全无 resp，OLD 只能空 ack；`hgAdd` 只是内网 GM 验收通道。
 - 208：13 个条件族没有半周年活动期台账（F_CostCoin / F_CostBindGold / F_Finish_Huozhan / F_ShopItem / F_GuildJXCount / F_EquipForgeNum / F_Upgrade_XunLianY / F_ArtifactCore / F_BaoShiRefine / F_KillMonsterByQuality / F_ArenaChallengeNum / F_CqTianfuCount / F_ActivateCard），面板照发但进度恒 0；verNum=1 的 27 条未建模（无版本切换入口）；1887/1888/1889 旧表全无 resp，OLD 只能空 ack。
 - 207：伤害台账是进程内内存态、不落 PlayerRecord（重启即清，与「本场伤害」语义一致）；Boss 6000 万血打不死，死亡触发不可达，出口改用 C2S_214 离图。
 - 206：`zhanqian-pass` 的「找不到积分列」不等于官方没有该数值，等更全的表或客户端计算路径再解锁。

@@ -2327,3 +2327,34 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
   - `hytAdd` 是内网 GM 验收通道（一次调用按「真实事件发生 n 次」同时写当日与累计桶），线上玩家进度只由真实事件驱动。
   - 领取奖励 `I0120068` 直接入包，未建模背包上限；防重复发奖靠 `dayClaim/allClaim` 台账。
 
+## 第 209 轮：回归活动 1351 全量面板 + 1332/1333 签到 + 1335 领取真模型
+
+- **为什么做**：回归活动此前全是只读桩——1331 只回一个起止窗口、1332 首档硬编码 state=2 其余 3、1333 只回显 id、1335 只回显 str，1351 根本没有 handler；同时 1331 会把 `a7HgTaskPayloads()` 的 162 行零进度逐条 push 1342（面板永远不可领）。而 `HuiGuiActRWData.txt` 有 162 行真配置、`HuiGuiActQDData.txt` 有 7 天真签到奖励、`HuiGuiActSeverJDData.txt` 有 6 档阶段奖励。
+- **真实数据源与客户端契约**：
+  - `HuiGuiActRWData` 162 行 = 6 个回归阶段 × 27 条（type1 签到 7 / type2 副本 10 / type3 活跃度或指定图 10），条件族只有 4 种：`F_HgSign`（已签档数）、`F_CopyMapSuccType`（`mainType,N`，2=英雄副本 / 4=大秘境）、`F_CopyMapSucc`（`T_f1004,N` 指定图）、`F_HydCount`（累计日常活跃度）；奖励全是 `I0120020,N`。
+  - 客户端 `ReturnActivityRWView.setPassByTabIndex` 用配置 `serProgress==severType` 与 `type==tabIndex+1` 过滤，按 `status` 排序，读 `taskData.find(id).list[0].it2` 当**当前进度**；`status==2` 点击发 `C2S_1335{str:id}`。故 1351 的 `taskData` 必须是 162 行全量、每行 `list=[{it1:目标,it2:进度}]`。
+  - 1332 `QDInfo` 的 `awards[{qdIndex,state}]`：0 未解锁 / 2 可领 / 6 已领可看广告翻倍 / 3 已领完；1333 `IntStrMsg{intValue:0普通/1广告/2双倍, strValue:id}` 成功后客户端重发 1332 刷新。
+  - 1335 `IdMsg{str}`；1351 `TaskDataAndSerProgress{repeated Accepttask taskData, int32 serProgress}`。
+- **交付**：
+  - 新增 `server/src/hgact.ts`：`hgDayKey/hgWindow/hgEnsure/hgStage/hgLoginDay/hgSignRows/hgSignState/hgSignPanel/hgSign` 与 `hgRows/hgRowOf/hgTarget/hgProgress/hgRowBody/hgPanel/hgClaim/hgReadyIds`，以及事件钩子 `hgOnCopy/hgHydTick/hgAdd`。台账落 `PlayerRecord.hgAct`（startAt / sign / claim / mtype / maps / hyd / hydHigh / hydDay）。
+  - `server/src/index.ts`：1331 改为回窗口后 `hgHydTick` 并 push 1351 全量面板（删掉旧的 162 帧零进度 1342 刷屏）；1332/1333/1335 全部 HOT-only（旧表三号均无 req/resp，只能 ack），1333 真实校验并 `parseAwards` 发放、回 `IdsMsg` 后重推 1332；1335 `hgClaim` 校验（unknown-id / wrong-stage / already / not-ready）→ 发奖 → 回 `IdMsg` → 推本次已领行的 1342 + 其余 ready 行；`maybeFubenClear` 接 `hgOnCopy`；GM 新增 `hgReset` 与 `hgAdd,<kind>,<key>,<n>`。
+  - 登录 S2C_4 补 `hgHuoDongTask` / `hgSerProgress`（HOT 表 tag3/tag4）：客户端 `ReturnActivityManager.initReturnActivityTask(t)` 直接读这两个字段，缺字段时 `taskData=undefined`，之后任何 1342 单行推送的 `updateTask` 都会取 `.length` 抛 TypeError；`hgLoginPanel` 在没有台账时只回空数组 + 阶段 1，**不写 `startAt`**，活动窗口仍由玩家真正打开 1331 时才开始计 7 天。
+  - `server/src/returnactivity.ts`：删除已无引用的 `hgQDInfoPayload`/`hgQDAwardIds`，注释标注 1332/1333/1335 由 hgact 接管。
+  - 测试：新增 `tools/check-hgact.mjs`（单测 61 项，含 UTC+8 跨零点与登录载荷断言）与 `tools/check-hgact-e2e.mjs`（HOT 41 项 / OLD 7 项）；改造 `tools/check-returnactivity2.mjs` 与 `tools/check-actpush7-e2e.mjs` 适配新契约；`tools/acceptance.sh` 补入 hytask/hgact 两项 unit（91→**93 项**）。
+  - 顺带修 `tools/probe-friend.mjs` 的幂等性：旧断言「删除后好友恰好 3 人」会被同一份 `world.json` 里上一轮残留的 `f-demo-y` 打红，改为先清理探针好友、再按「基线 + 1」断言。
+- **验证**：
+  - 单测 `node --experimental-strip-types tools/check-hgact.mjs` → `HGACT_UNIT OK pass=61 fail=0`（162 行 / 6×27 / 四族计数 / it1=目标 it2=进度 / 签到状态机与日解锁 / claim 各拒绝分支 / 阶段推进 / mainType 2 与 4 / 指定图 / 活跃度高水位 / hgAdd / 跨零点 / 登录载荷空态与 162 行态）。
+  - 隔离服 `/workspace/.tmp/r209/gate-hg.sh`（HOT 9113 / OLD 9114）→ HOT 39/39 ×2、OLD 7/7 ×2、`no server errors`、`GATE_HG_RC=0`。
+  - `check-actpush7-e2e` → HOT 17/17 PASS（2 skip）、OLD 8/8 PASS（2 skip），确认 1331 不再刷 1342、1351 全量 162 行、OLD 侧 1351/1342 均不推。
+  - 默认表回归 `bash tools/regress.sh` → `regress: 40 passed, 0 failed`（`REGRESS_RC=0`）。
+  - `check-coverage-hot.mjs` → `c2s=976/1007 gap=31`、`s2c=760/846 gap=86`、handlers 1033、sends 984，DEAD_SENDS=0，`COVERAGE_GATE_GREEN`；`check-proto-compat-full.mjs` → SEND_SITES=1338、LITERAL_SITES=610、KEYS_CHECKED=1345、SEND_NO_HOT_RESP=1、SEND_NO_OLD_RESP=249，`PROTO_COMPAT_FULL_OK blocked_signals=0`。
+  - `node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE`（union=92、hard=62、B=23、C=7）。
+- **决定性数字**：C2S 976 不变；S2C 759→**760**；sends 983→**984**；handlers 1033 不变；ROADMAP 去重缺口 93→**92**；硬阻塞 62 不变；B 类 24→**23**；C 类 7 不变；全量验收 91→**93 项**。
+- **诚实边界**：
+  - 回归阶段 `serProgress`（1..6）与签到第 N 天（1..7）都按玩家**首次进入活动起的 UTC+8 自然日**推进，这是推断规则——仓库里没有「回归玩家标记 / 阶段推进」的原始台账，文档与注释均标注。
+  - 1332 的奖励可看广告翻倍：普通领取发一次、翻倍再发一次，合计 2 倍；不接真实广告回调，只按客户端 1333 的 mode 记账。
+  - 1351 只发 `HuiGuiActRWData` 全量 162 行（本服只有一套 serProgress，无 verNum/TBC 维度）。
+  - 登录载荷的 `hgHuoDongTask` 在玩家从未打开回归活动时是空数组、`hgSerProgress=1`；这不是「162 行零进度」的替代面板，客户端必须先发 1331 才会拿到 1351 全量。
+  - 1332/1333/1335/1351 在旧表（`proto/msgmap.json`）全部没有 req/resp 类型，OLD 侧只能空 ack，一帧都不推。
+  - `hgAdd` 是内网 GM 验收通道（`sign/copytype/map/hyd` 四种 kind），线上玩家进度只由真实事件（签到、通关、活跃度）驱动。
+

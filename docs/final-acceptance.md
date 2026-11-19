@@ -971,6 +971,53 @@
 - 192：`FubenConfig.freeTimes` 现网全 0，普通玩家看到「0 次」是真实状态，正数只能由内网 GM 授予；315 不拦进图，只影响建房界面的免费提示/门票显隐；没有做「每日自动发次数」的玩法入口。
 - 193：声望点数只有「击杀 `MonsterData.shengWang` 命中的怪」一个来源，没有 NPC 引导任务/商店兑换；现网 448 只怪全是 type=10011，其它 11 个类型要靠 GM `swAdd` 才有数据；e2e 没有真杀怪（用 GM 加点），掉落判定由 unit 的 `swRollKill` 固定随机边界覆盖。
 
+## 第 205–209 轮（2026-11-19）：门禁盲区、分类更正、公会龙飘字、半周年与回归活动真模型
+
+> 本章覆盖第 205–209 共 5 轮。205/206 只动门禁、审计与文档，207–209 各交付一组真实模型；
+> 每轮先过轻量门禁（语法 + unit + 隔离服 HOT/OLD e2e ×2 + 默认表 regress 40/0 + COVERAGE_GATE_GREEN
+> + PROTO_COMPAT_FULL_OK + ROADMAP_UP_TO_DATE），章节末尾再走一次完整八步。
+
+### 总账（截至第 209 轮）
+- 覆盖：C2S **976/1007（96.9%，gap 31）**、S2C **760/846（89.8%，gap 86）**、handlers **1033**、字面量下发 **984**。
+  相对第 204 轮的 756 / 980，本轮 **+4 S2C / +4 sends**（207 的 1640/1820、208 的 1889、209 的 1351/1342/1332/1335 净增）。
+- 21 个「两表都没有 resp」的号仍属协议不可下发；**可下发口径 760/825 = 92.1%**（缺口 65）。
+- ROADMAP 去重缺口 96 → **92**（硬阻塞 62 不变、B 类 25 → **23**、C 类 7 不变、批次 2）；
+  `docs/github-issues/` 12 份（11 族 + device）。
+- 全量验收项 **77 → 91 → 93**：205 补齐 14 个离线单测，209 再补 `hytask_unit` / `hgact_unit`。
+
+### 逐轮
+- **第 205 轮（`972b628`）门禁盲区修补**：`tools/acceptance.sh` 收录第 190–204 轮新增的 14 个离线 unit（adlw/fbfree/shengwang/zgzl/zhanqian/zqt/mota-notice/mota-promote/motaprehurt/fubenstat/redpoint/aprilfools/m1a/gmisc），验收 77 → **91 项**；`check-bank` / `check-fuben-room` 两处固定 sleep 改有界轮询。产品代码零改动，C2S 976 / S2C 756 / sends 980 维持。
+- **第 206 轮（`568c126`）分类更正**：`client-hot/NetClient.ts` 的分发是 `this.netFun[n]?this.netFun[n].call(...):c.instance.emit(n,e,o,l)`——没有 `netFun` 条目的 S2C 也会按消息号 emit，旧判据「grep 不到 netFun ⇒ C 类」作废。1113 移回 B（公会 PK 战报），2148/2149 移回 B 后并入新硬阻塞族 `zhanqian-pass`（6 张 `ZhanQian*.txt` 无战备积分列）；C 类收敛到 7 号（183/185/194/50/726/725/1505）。新增 `docs/manual-acceptance.md`（82 行人工验收清单）。硬阻塞 61 → **64**、issue 草稿 12 份。
+- **第 207 轮（`ee5ab2a`）公会龙 / 终极 Boss 伤害飘字 1640/1820**：`guildlong.ts` 新增 `glSceneOfMap/glDmgReset/glDmgAdd/glDmgOf/glDmgResetAll`（进程内 `scene:guildId` 台账）；`index.ts` 用 `FubenBossConfig` 给 fns003/fns004/fbp006 补 SPAWNS（`FubenConfig.boss` 全空、`isDungeonMap` 不匹配 fns/fbp，不补一只怪都不刷），1631/1811 leader 成功后送进场并复位，`C2S_111` 真实扣血入账，`C2S_214` 离图向同图在线玩家推 1640（long）或 1820（ult）。S2C 756 → **758**、sends 980 → **982**、union 94、硬阻塞 **62**。
+- **第 208 轮（`fabb0e0`）半周年任务 1887/1888/1889 真模型**：`hytask.ts` 读 `HalfYearTaskData` 54 行（27 任务 × verNum 0/1），只发本服 verNum=0 的 **27 条**；`list=[{it1:目标,it2:进度}]`（客户端 `HalfYearTaskItem` 读 it2）；day=1 为每日任务（UTC+8 日切）、day=0 为累计任务；只接 7 个有真实事件源的族（F_HdSign/F_Hyd/F_GetItem/F_CostItem/F_CopyMapSucc/F_Advert/F_KillMonsterMType），其余 13 族恒 0。1888 由白领桩改为真校验 + `grantFwItem` + 重发面板 + 推 1889；GM 增 `hytReset` / `hytAdd`。顺带修 `zqtPanel` 的 it1/it2 反向（团本战备进度条此前恒满）。S2C 758 → **759**、sends 982 → **983**、union 93、B 24。
+- **第 209 轮（`2a4afcd`）回归活动 1351 全量面板 + 1332/1333 签到 + 1335 领取真模型**：`hgact.ts` 读 `HuiGuiActRWData` **162 行**（6 阶段 × 27 条：type1 签到 7 / type2 副本 10 / type3 活跃度或指定图 10）、`HuiGuiActQDData` 7 天签到、`HuiGuiActSeverJDData` 6 档阶段奖励；条件族只有 `F_HgSign` / `F_CopyMapSuccType`（mainType 2 英雄副本、4 大秘境）/ `F_CopyMapSucc`（指定图）/ `F_HydCount`。1331 回窗口后 `hgHydTick` 并 push 1351 全量面板（删掉旧的 162 帧零进度 1342 刷屏）；1332/1333 真签到（普通/广告/双倍三态与 2=可领/6=已领可翻倍/3=已领完）、1335 真领取（unknown-id / wrong-stage / already / not-ready 四类拒绝）→ `parseAwards` 发放 → 回 `IdMsg` → 推 1342 单行与其余可领行；`maybeFubenClear` 接 `hgOnCopy`；GM 增 `hgReset` / `hgAdd,<kind>,<key>,<n>`。登录 S2C_4 补 `hgHuoDongTask` / `hgSerProgress`（HOT tag3/tag4；无台账时空数组 + 阶段 1，不写 `startAt`），否则客户端 `ReturnActivityManager.initReturnActivityTask` 得到 `taskData=undefined`，后续 1342 的 `updateTask` 会取 `.length` 崩。S2C 759 → **760**、sends 983 → **984**、union **92**、B **23**。
+
+### 本轮多处探针假红（都不是产品缺陷）
+- `tools/probe-friend.mjs`：旧断言「删除后好友恰好 3 人」会被同一份 `world.json` 里上一轮残留的 `f-demo-y` 打红；改为开场先清 `f-demo-x`/`f-demo-y`，再按 `b1.friendlist.length` 基线断言「+1 且含 y 不含 x」，连跑两轮 PASS。
+- `tools/check-mt-favor.mjs`：1726 成功分支要 `consumeItems` + `pushItemStock` + `world.save()`，实测 350ms 才回包，而 `send()` 只固定 sleep 320ms，`last(A,1726)` 读到 null，连带 1727 `diaoyuSorce` 基线错，4 条连锁 FAIL。三处 1726 发送后改 `await waitF(A,1726)`（40ms 步进、≤2.5s），服务端日志 `-> push S2C_1726 code=0` 证明帧本身是对的。
+- `tools/check-mt-favor.mjs` 的 1722 解锁同样是 323ms 的边界（ack 先于 `world.save` 落盘），固定 320ms 下 `code=0`、补推 1721、`isSearchFor` 三条假红；1722 两次发送后也改 `waitF` 并等 1721 补推。
+- `tools/check-mota.mjs`：1402 成功分支要 `world.save()` + 1401 扇出，实测 510ms 才回包；首条 `1402{it:0}` 的 4 条断言因固定 300ms 读不到帧而全红，B 的后续 1402 反而能过。1402 发送后改 `waitNew`（50ms 步进、≤3s）。
+- `tools/check-guild-war.mjs`：1106 先回空 ack、再扇出 1105；固定 300ms 时 ack 已到而 1105 未到，`lane1 slot0=B` 单条假红。1106 发送后改 `waitNew(A,1105)`。
+- `tools/check-guild-sync.mjs`：237 建会要 `world.save()` + 竞技场榜同步，实测 421ms 才回 233，`send()` 固定 340ms，`gid` 读成空串后直接 `FAIL guild-sync (no gid)`（服务端日志 `GUILD CREATE 晨曦公会 id=gnrz3xu` 证明建会成功）。237 后改按 `resps(a,233).length` 轮询（40ms 步进、≤3s）。
+- `tools/check-mt.mjs`：1696 单抽成功分支要扣道具 + 发奖 + `world.save()`，实测 330ms 回包，`send()` 固定 320ms，4 条断言连锁失败（`1699` 还会读到 null）；服务端 `S2C_1696 code=0 bytes=31`、`MT DRAW prize=10024` 证明业务成功。1696/1699 改 `waitLastF` 并等 1695 补推。
+- `tools/check-tuanben.mjs`：1203 累计签到领取要发奖 + `world.save()`，实测 382ms 回包；固定 320ms 下 `code=0` 与 `strs` 两条假红。1203 与 1201 面板改 `waitResp`（40ms 步进、≤3s）。
+- `tools/check-tbc.mjs`：1482 累计档领取 437ms、1489 兑换 462ms，均超过固定 320ms；改为 `waitRaw(A,1482/1489)`。
+- `tools/check-halfyear.mjs`：1322 选大奖服务端 187ms 就回了 `IdMsg`，但客户端事件循环被同连接的大帧挤住，320ms 时仍未读到；改为 `A.clear()` + `waitResp(A,1322)`，两次 1322 都走有界等待。
+- 建会 237 家族：`guild-sync`/`mota` 已各加 `waitNew(A,233)`；`guildmine`/`guild-long` 的 send sleep 只有 **280ms**，`chat-integrated`/`player-menu` 340ms，`guild-war` 320ms，都可能在世界存档 + 竞技场榜同步完成前读到空 `guildId`，统一补 `sleep(800)` 或 `waitNew(A,233)`。
+
+### 完整八步（第 209 轮收尾）
+- 9100 HOT + 19100 OLD `tools/acceptance.sh` → **93/93（pass=93 fail=0）**，日志 `/workspace/.tmp/acceptance-20261120-010950`，`ACCEPTANCE_ALL_GREEN`、`ACCEPT_RC=0`。
+- 重跑纪律：acceptance 会消耗 test1 的兑换/领取/方案/采集状态；第二次直接在上一轮 `world.json` 上跑会让 activities/smbz/magicbox/halfyear/kaorou 五项假红（本轮实测 `pass=88 fail=5`），必须先恢复到活动前基线副本再跑。六项在基线副本上单项复验全绿：activities 36/36、smbz 40/40、magicbox 59/59、halfyear 68/68、kaorou 64/64、mt_favor 61/61。
+- 默认表 regress **40/0**（`REGRESS_RC=0`）；`check-coverage-hot.mjs` → C2S 976/1007、S2C 760/846、handlers 1033、sends 984、DEAD_SENDS=0，`COVERAGE_GATE_GREEN`；`check-proto-compat-full.mjs` → SEND_SITES=1338、LITERAL_SITES=610、KEYS_CHECKED=1345、SEND_NO_HOT_RESP=1、SEND_NO_OLD_RESP=249，`PROTO_COMPAT_FULL_OK blocked_signals=0`；`node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE`。
+- 两表服务端日志 `no response type` / `encode S2C failed` 0 行。
+
+### 如实边界
+- 209 的回归 `serProgress`（1..6）与签到第 N 天（1..7）按玩家首次进入活动起的 UTC+8 自然日推进，是**推断规则**：仓库没有回归玩家标记/阶段推进的原始台账，代码注释与文档均已标注。
+- 1332 的广告翻倍不接真实广告回调，只按客户端 1333 的 mode 记账（普通一次、翻倍再一次，合计 2 倍）。
+- 1332/1333/1335/1351 在旧表（`proto/msgmap.json`）全部没有 req/resp，OLD 侧只能空 ack、一帧不推。
+- 208 的 13 族无活动期台账恒 0（CostCoin/CostBindGold/Finish_Huozhan/ShopItem/GuildJXCount/EquipForgeNum/Upgrade_XunLianY/ArtifactCore/BaoShiRefine/KillMonsterByQuality/ArenaChallengeNum/CqTianfuCount/ActivateCard），verNum=1 的 27 条未建模。
+- 207 的伤害台账是进程内内存态、重启即清；不接受客户端自报伤害；Boss 6000 万血打不死，e2e 出口选 `C2S_214` 离图。
+- 205/206 不动产品代码，覆盖率数字原样维持；206 的「缺战备积分来源」只是找不到配置依据，不等于官方没有该数值。
 ## 第 194–204 轮（2026-11-19）：M1 模型补齐 + 魔塔/团本/愚人节三族 + 覆盖口径修正
 
 > 本章覆盖第 194–204 共 11 轮。每轮按轻量门禁（语法 + unit + 隔离服 HOT/OLD e2e ×2 + 默认表 regress 40/0
