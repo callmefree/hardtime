@@ -9,11 +9,11 @@
 |---|---|---|
 | 热更表消息号 | req 727 / resp 1064 / 并集 1298 | `proto/hot/msgmap.json` |
 | 服务端 handler | **1024** | `server/src/index.ts` handler 表 |
-| 服务端字面量下发号 | **960** | `ctx.send(<id>)` / `sendAs(<id>)` |
+| 服务端字面量下发号 | **961** | `ctx.send(<id>)` / `sendAs(<id>)` |
 | C2S 客户端可达 | **1007**（有请求体 696 + 无请求体 311） | client-hot 源码引用 ∩ 热更表 |
 | C2S 已实现 / 缺口 | **967 / 40**（96.0%） | 可达 ∩ handler |
 | S2C 客户端有消费者 | **846** | client-hot 源码引用 ∩ 热更表 |
-| S2C 已下发 / 缺口 | **738 / 108**（87.2%） | 消费者 ∩ 字面量下发 |
+| S2C 已下发 / 缺口 | **739 / 107**（87.4%） | 消费者 ∩ 字面量下发 |
 | 表外死号 | handler 15 / send 3 | 号不在 req ∪ resp |
 
 ## 1. 为什么不是「727 条全写 handler」
@@ -74,8 +74,8 @@
 | `Int2Str2Msg` | 1 | 114 |
 | `PathReq` | 1 | 118 |
 | `Int3Msg` | 1 | 197 |
-| `SImap` | 1 | 315 |
 | `HurtTongjiResp` | 1 | 340 |
+| `RedPoint` | 1 | 531 |
 
 ## 4. 复现与门禁
 

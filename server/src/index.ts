@@ -149,6 +149,8 @@ import {
   a7HjSettleRowPayload, a7ActivityClosedPayload, a7ActivityClosedGate, a7FubenEndTimePayload,
   a7HgTaskPayloads, a7ActivityWindow,
 } from './actpush7.ts';
+// 第 192 轮：副本次数（FubenConfig.freeTimes + GM 授予；登录 fbFreeEnterCount / S2C_315 / C2S_209 消费）
+import { fbFreeConsume, fbFreeGrant, fbFreeRows } from './fbfree.ts';
 // 第 169 轮：战团 ZhanTuan 族（1561 角色列表 / 1562 卡片加成 / 1563 领卡 / 1564 机器人任务 / 1565 领任务）
 import { ztClaimCard, ztClaimTask, ztJiachengPayload, ztRewardPayload, ztRoleListPayload, ztSummary } from './zhantuan.ts';
 import {
@@ -11278,7 +11280,21 @@ const handlers: Record<number, Handler> = {
   101: (_d, ctx, uuid) => ctx.send(101, { uuid: 0, status: 0, num: 0, index: 0 }, 0, uuid),
 
   // C2S_209 IdMsg{str:dungeonId}：副本大厅「免费进入」
-  209: (d, ctx, uuid) => { ctx.roomId = undefined; enterMapAt(ctx, String(d?.str ?? ''), NaN, NaN, uuid); },
+  209: (d, ctx, uuid) => {
+    ctx.roomId = undefined;
+    const p = ctx.player;
+    const mapId = String(d?.str ?? '');
+    // 第 192 轮：只对 getMap 认识的图扣免费次数；无效地图仍交给 enterMapAt 回 S2C_20，不白扣。
+    if (p && mapId && getMap(mapId)) {
+      const left = fbFreeConsume(p, mapId);
+      if (left >= 0) {
+        world.save();
+        ctx.push(315, { key: mapId, value: left }, 0, uuid);
+        ctx.log(`FUBEN FREE ${mapId} left=${left}`);
+      }
+    }
+    enterMapAt(ctx, mapId, NaN, NaN, uuid);
+  },
   // C2S_214 IdMsg{str:mapId}：副本「退出」（无配对响应，靠服务端推 S2C_201 换图）
   214: (d, ctx, uuid) => {
     const p = ctx.player;
@@ -12406,6 +12422,18 @@ const handlers: Record<number, Handler> = {
         p.adWelfare = { used: {}, total: 0, at: Date.now() };
         world.save();
         act = 'ad-reset';
+      } else if (cmd.cmd === 'fbFree') {
+        // fbFree,<mapId>,<n>：给当日副本免费次数加 n（仅内网；用于 315 联调）
+        const mapId = String(cmd.args[0] ?? '').trim();
+        const cnt = Math.max(0, Math.min(1_000_000, Math.trunc(Number(cmd.args[1]) || 0)));
+        const g = fbFreeGrant(p, mapId, cnt);
+        if (g.ok) {
+          world.save();
+          ctx.push(315, { key: mapId, value: g.left }, 0, 0);
+          act = `fbFree ${mapId}+${cnt} left=${g.left}`;
+        } else {
+          act = `fail fbFree ${mapId} ${g.reason ?? 'unknown'}`;
+        }
       }
     }
     ctx.log('GM ' + (p?.name ?? '-') + ' level=' + gmCommandAllow(cmd.cmd) + ' known=' + known + ' cmd=' + cmd.cmd + ' args=' + cmd.args.join('|') + ' act=' + act);
@@ -13761,6 +13789,9 @@ function pushExtend(ctx: Ctx) {
   const apShouChong = apShouChongLogin();
   ctx.send(4, {
     ...(blankResp(4) ?? {}),
+    // 第 192 轮：副本免费次数（repeated SImap，两表 tag 16）。当前 FubenConfig.freeTimes 全 0，
+    // 普通玩家拿到空数组就是真实状态；GM fbFree 授予后这里会带 {key:mapId,value:left}。
+    fbFreeEnterCount: fbFreeRows(p),
     bagNum: 60,
     storeNum: 60,
     day: 1,
