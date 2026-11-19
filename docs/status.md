@@ -2209,3 +2209,46 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
 2. `afDrawApply` / `afStarApply` 只写台账、不扣道具，扣款放在 handler 的 `consumeItems` 里；handler 必须先扣款再落账，否则可以白嫖。
 3. `afBody(p)` 对 `p=null` 走只读默认值（`afStateOf(null)`），避免旧占位路径与 unit 传空玩家时崩。
 - **默认表回归**：`bash tools/regress.sh` → `regress: 40 passed, 0 failed`（REGRESS_RC=0，docs/p2-regress.md 已重生成）。
+
+## 第 204 轮：魔塔预伤害弹窗 1412（真实扣血 + 真实阶段倒计时）
+
+**为什么做**：1412 一直被判 B（`GuildMoTaPreHurtDlg` 需要「本阶段伤害 + 剩余秒」），`PlayerRecord.preHurt` 字段和 1415 的清理逻辑早在第 189 轮就落地，但**没有任何 1412 生产者**。复查后发现两项服务端自有事实足以支撑它，不需要自拟阈值：
+
+1. **伤害**：`C2S_111` 在魔塔层图里是真实扣血；
+2. **倒计时**：`MotaState.phaseEndsAt` 是真实的阶段计时器。
+
+**先修的前置缺口**：魔塔层图 `fzmtzs_001/002/003` 此前**一只怪都刷不出来** —— `spawnForMap` 的自动摆位只对 `isCopyMap` 生效，而 `isDungeonMap` 的正则是 `/^f\d+/`，`fzmtzs_` 不匹配；`server/data/spawns.json` 里也只有 `f1001`。本轮按 `FubenConfig.boss` 的真实配置（`fzmtzs_001` = `Mt_Bs5001001`，`fzmtzs_002` = 4 只）给层图填刷怪点，**不按战力合成任何怪**。
+
+**实现**：
+
+| 位置 | 改动 |
+| --- | --- |
+| `server/src/mota.ts` | 新增 `motaPreHurtPayload(damage,leftSec)`（IntStrMsg，两值夹非负、截断）、`motaPreHurtTouch(p,mapId,nowMs,key)`（按阶段结束时间戳做键，键变即整份重置，返回剩余秒）、`motaPreHurtAdd(p,hurt)`（累计真实扣血） |
+| `server/src/store.ts` | `PlayerRecord.preHurt` 增加 `key?: number`（阶段键） |
+| `server/src/index.ts` `enterMapAt` | 进 `fzmtzs_00N` 且玩家有公会（`MotaState` 可解析）时：按阶段键初始化/续用台账 → `world.save()` → `ctx.push(1412,{strValue:伤害,intValue:剩余秒})`；旧表无 resp 类型，整块 `isHot()` 门控 |
+| `server/src/index.ts` `C2S_111` | 在 `fsHit(...)` 之后：`isMoTaMap(mapId) && p.preHurt` 时 `motaPreHurtAdd(p2,hurt)`（只累加真实扣血） |
+| 1415 | 沿用既有清理（`b4MotaPreHurtQuit` 删 `p.preHurt`），本轮不动语义 |
+
+**协议口径**：1412 只有 HOT 有 `IntStrMsg` resp，旧表 `proto/msgmap.json` 缺 `resp[1412]` ⇒ OLD 侧一帧都不发（e2e 断言 `hits(1412).length === 0`）。
+
+**验证**：
+
+- 单元 `node --experimental-strip-types tools/check-motaprehurt.mjs --unit` → **PASS 34/34 motaprehurt-unit**（载荷归一化 8 + `motaPreHurtTouch` 14 + `motaPreHurtAdd` 7 + `isMoTaMap` 3 + 边界）；
+- 双表门禁 `/workspace/.tmp/r204/gate-mp.sh` → **HOT 16/16 ×2、OLD 5/5 ×2、服务端错误行 0、GATE_MP_RC=0**；e2e 覆盖：进层图即收 1412（伤害 0、倒计时 >0 且 ≤600s）→ `C2S_111` 真实打怪（层图刷出 `Mt_Bs5001001`）→ 离开再回层图 1412 带累计伤害 >0 → `C2S_1415` ack code=0 → 重进伤害归零；
+- 覆盖率 `node tools/check-coverage-hot.mjs` → `COVERAGE c2s=976/1007 gap=31 s2c=756/846 gap=90 handlers=1033 sends=980`，`DEAD_SENDS=0`，`VERDICT=COVERAGE_GATE_GREEN`；
+- 协议一致性 `node tools/check-proto-compat-full.mjs` → `SEND_SITES=1338 LITERAL_SITES=609 UNPARSED=16 KEYS_CHECKED=1344`，`VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0`；
+- ROADMAP 再生 → `GAPS union=96 hard=61 b=25 c=10 unclassified=0 batches=3`，`--check` = `ROADMAP_UP_TO_DATE`；
+- **默认表回归**：`bash tools/regress.sh` → `regress: 40 passed, 0 failed`（REGRESS_RC=0，docs/p2-regress.md 已重生成）。
+
+**决定性数字**：C2S 976/1007 不变；S2C 755→**756**/846（89.2%→**89.4%**，缺口 91→90）；handlers 1033 不变；sends 979→**980**；可下发口径 91.5%→**91.6%**；ROADMAP 去重缺口 97→**96**。
+
+**同时修正了两处分类（只改文档与生成器，不动产品代码）**：
+
+- **1113 → C 类**：`client-hot/NetClient.ts` 里按 `S2C_1113]=` 检索 **NOT_FOUND**，客户端没有任何消费者，接了对玩家零收益；
+- **967 → 硬阻塞族 `quick3v3`**：`S2C_967` 的处理是 `ArenaPkManager.initCombatLit(t)` + `onQuick3V3Challenge()`，后者立刻发 `C2S_968`/`C2S_964` 并拉跨服排名 —— 它属于**跨服 3v3 快速挑战对局日志**，本服没有匹配与对局，`CombatLogList` 没有真实产生地，不做。
+
+**诚实边界**：
+
+1. 1412 只在**进入魔塔层图**时推一次，不周期重推（客户端面板本来就靠这一次打开）；
+2. 伤害只在 `p.preHurt` 存在期间累加，即「本轮进过层图之后」的扣血；阶段推进（`MotaState.phaseEndsAt` 变化）会整份重置，旧阶段伤害不带到新阶段；
+3. 层图刷怪用的是 `FubenConfig.boss` 列（`fzmtzs_003` 该列为空 ⇒ 三层仍然无怪，进去只会看到伤害 0）。

@@ -13,5 +13,6 @@
 | 7 | `07-nianshou.md` | 1 |
 | 8 | `08-dead-functions.md` | 2 |
 | 9 | `09-forbidden.md` | 3 |
-| 10 | `10-device-dual-login.md` | 人工验收 |
+| 10 | `10-quick3v3.md` | 1 |
+| 11 | `11-device-dual-login.md` | 人工验收 |
 

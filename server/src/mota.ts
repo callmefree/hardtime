@@ -682,6 +682,42 @@ export function motaTargetPayload(x: number, y: number, targetId: string) {
   return { intValue: Math.trunc(x), intValue2: Math.trunc(y), strValue: String(targetId ?? '') };
 }
 
+/** 第 204 轮：1412 魔塔预伤害弹窗（IntStrMsg）——strValue=本阶段累计真实伤害，intValue=阶段剩余秒数
+ *  客户端 GuildMoTaPreHurtDlg.refresh：lbHurt=strValue；intValue>0 才启动倒计时，到点 onQuit 发 C2S_1415。 */
+export function motaPreHurtPayload(damage: unknown, leftSec: unknown) {
+  const dmg = Math.max(0, Math.trunc(Number(damage) || 0));
+  const left = Math.max(0, Math.trunc(Number(leftSec) || 0));
+  return { strValue: String(dmg), intValue: left };
+}
+
+/** 第 204 轮：进魔塔层图时初始化/续用预伤害标记。
+ *  key = 本阶段结束时间戳；阶段一旦推进就整份重置（旧阶段伤害不带到新阶段）。
+ *  返回本次应有的剩余秒数（>=0）。 */
+export function motaPreHurtTouch(p: any, mapId: string, nowMs: number, key: number): number {
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const k = Math.trunc(Number(key) || 0);
+  const cur = p?.preHurt;
+  if (!cur || Math.trunc(Number(cur.key) || 0) !== k) {
+    p.preHurt = { mapId: String(mapId ?? ''), at: now, damage: 0, left: 0, key: k };
+  } else {
+    cur.mapId = String(mapId ?? '');
+    cur.at = now;
+    cur.damage = Math.max(0, Math.trunc(Number(cur.damage) || 0));
+  }
+  const leftSec = k > 0 ? Math.max(0, Math.round((k - now) / 1000)) : 0;
+  p.preHurt.left = leftSec;
+  return leftSec;
+}
+
+/** 第 204 轮：把一次真实扣血记进预伤害台账（只在魔塔层图内生效），返回累计伤害。 */
+export function motaPreHurtAdd(p: any, hurt: unknown): number {
+  const cur = p?.preHurt;
+  if (!cur) return 0;
+  const add = Math.max(0, Math.trunc(Number(hurt) || 0));
+  cur.damage = Math.max(0, Math.trunc(Number(cur.damage) || 0)) + add;
+  return cur.damage;
+}
+
 /** 1164 PVPKillRankList：击杀榜（同一场内） */
 export function motaKillRankPayload(st: MotaState, peers: MotaPeer[]) {
   const rows = peers.map((q) => ({

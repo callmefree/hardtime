@@ -1,29 +1,29 @@
 # 项目路线图与现状（ROADMAP）
 
 > 本文件由 `node tools/roadmap.mjs` 生成，**请勿手改**；数字全部来自 `tools/coverage-hot.mjs` 实测。
-> 生成时间：2026-11-19 13:31:03 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
+> 生成时间：2026-11-19 13:46:50 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
 
 ## 一句话现状
 
-C2S 已实现 **976/1007**（96.9%），S2C 已下发 **755/846**（89.2%）；去重后仍有 **97** 个协议号未实现，其中 **60** 个是缺外部条件的硬阻塞；其余 **37** 个经逐号审计为 **B 类 28 个（需先补数据模型）** 与 **C 类 9 个（客户端无行为，只能 ack）**。此前审计出的 **A 类 8 个有真实数据源，已在第 191 轮 B1 全部接线**；第 192–203 轮又补完 **21 个 B 类模型**（`315 225 31 120 429 2061 2062 2063 2064 2142 340 1416 1421 531 2143 2144 2145 2146 1857 1858 1859`）。其中 S2C 缺口里有 **21 个号属协议不可下发**（两表都没有 resp 类型，encodeResp 直接抛错），剔除后真正的待实现缺口是 **70** 个，可下发口径已下发 **91.5%**。
+C2S 已实现 **976/1007**（96.9%），S2C 已下发 **756/846**（89.4%）；去重后仍有 **96** 个协议号未实现，其中 **61** 个是缺外部条件的硬阻塞；其余 **35** 个经逐号审计为 **B 类 25 个（需先补数据模型）** 与 **C 类 10 个（客户端无行为，只能 ack）**。此前审计出的 **A 类 8 个有真实数据源，已在第 191 轮 B1 全部接线**；第 192–204 轮又补完 **22 个 B 类模型**（`315 225 31 120 429 2061 2062 2063 2064 2142 340 1416 1421 531 2143 2144 2145 2146 1857 1858 1859 1412`）。其中 S2C 缺口里有 **21 个号属协议不可下发**（两表都没有 resp 类型，encodeResp 直接抛错），剔除后真正的待实现缺口是 **69** 个，可下发口径已下发 **91.6%**。
 
 ## 覆盖快照（实测）
 
 | 指标 | 数值 |
 | --- | --- |
 | C2S 可达 / 已实现 / 缺口 | 1007 / **976**（96.9%） / 31 |
-| S2C 有消费者 / 已下发 / 缺口 | 846 / **755**（89.2%） / 91 |
-| S2C 协议不可下发 / 可下发缺口 | 21 / **70**（可下发口径已下发 91.5%） |
+| S2C 有消费者 / 已下发 / 缺口 | 846 / **756**（89.4%） / 90 |
+| S2C 协议不可下发 / 可下发缺口 | 21 / **69**（可下发口径已下发 91.6%） |
 | keyed handler 数 | 1033 |
-| 字面量下发点数 | 979 |
-| 未实现唯一号（去重） | 97 |
+| 字面量下发点数 | 980 |
+| 未实现唯一号（去重） | 96 |
 | 已完成 A 类（第 191 轮 B1） | 8 |
-| 后续补模型已完成（第 192–203 轮） | 21 |
-| 硬阻塞 / B 类需补模型 / C 类无行为 | 60 / 28 / 9 |
+| 后续补模型已完成（第 192–204 轮） | 22 |
+| 硬阻塞 / B 类需补模型 / C 类无行为 | 61 / 25 / 10 |
 
 > 口径：C2S 可达 = client-hot 源码真实引用（排除 MessageProto.ts）；S2C 有消费者 = 有 netFun/addEvent 注册；已下发 = index.ts 里 `ctx.send(<字面量>)`。明细见 `docs/proto-coverage-hot.md`。
 
-## 硬阻塞族（9 族 / 60 个唯一号）
+## 硬阻塞族（10 族 / 61 个唯一号）
 
 | 族 | 唯一号 | C2S 命中 | S2C 命中 | 缺什么 |
 | --- | --- | --- | --- | --- |
@@ -36,6 +36,7 @@ C2S 已实现 **976/1007**（96.9%），S2C 已下发 **755/846**（89.2%）；�
 | [年兽结算缺事件源（751）](github-issues/07-nianshou.md) | 1 | 0 | 1 | 年兽玩法本体（刷怪/伤害累计/结算触发点），或明确放弃该玩法。 |
 | [两个领取函数恒失败（1703 / 1761）](github-issues/08-dead-functions.md) | 2 | 0 | 2 | 实现两个领取函数（校验档位-扣条件-发物品-落状态），或明确该礼包不开放。 |
 | [三个号按纪律不可做（36 / 42 / 45）](github-issues/09-forbidden.md) | 3 | 0 | 3 | 若将来做跨服/多进程架构再评估；否则长期保持沉默。 |
+| [跨服 3v3 快速挑战战斗日志（967）](github-issues/10-quick3v3.md) | 1 | 0 | 1 | 实现（跨服或本服）3v3 快速挑战匹配与对局结算，才有真实 CombatLog 可下发。 |
 
 ### 宝石系统（BaoShi 族）无服务端存储模型
 
@@ -100,13 +101,20 @@ C2S 已实现 **976/1007**（96.9%），S2C 已下发 **755/846**（89.2%）；�
 - 解锁条件：若将来做跨服/多进程架构再评估；否则长期保持沉默。
 - 解锁后：无（保持现状即正确）。
 
+### 跨服 3v3 快速挑战战斗日志（967）
+
+- 缺口号：`967`（C2S 0 个 / S2C 1 个）
+- 为什么现在做不了：client-hot/NetClient.ts 的 S2C_967 处理是 P.initCombatLit(t) + P.onQuick3V3Challenge()，后者立刻发 C2S_968/C2S_964 并拉跨服排名；本服没有跨服 3v3 匹配与对局，CombatLogList 里的对局没有任何真实产生地。
+- 解锁条件：实现（跨服或本服）3v3 快速挑战匹配与对局结算，才有真实 CombatLog 可下发。
+- 解锁后：解锁 967 与同族 968/964 的对局日志链路。
+
 ## 已完成 A 类（8 号，第 191 轮 B1）
 
 | 号 | 结论 |
 | --- | --- |
 | `85 480 532 733 953 989 1079 1511` | 有真实配置/台账，已在第 191 轮 B1 接线并通过双表 e2e；明细见 `docs/status.md` 第 191 轮小节。 |
 
-## 已完成 B 类补模型（21 号，第 192–203 轮）
+## 已完成 B 类补模型（22 号，第 192–204 轮）
 
 | 号 | 模型 | 数据源与结论 |
 | --- | --- | --- |
@@ -122,21 +130,20 @@ C2S 已实现 **976/1007**（96.9%），S2C 已下发 **755/846**（89.2%）；�
 | 1421 | 纷争魔塔晋级 | 真实晋升 = 同一跃迁里 `MotaState.ceng` 递增（3→1 回绕不算）；名次取同层所有公会按积分降序（同分按 guildId 稳定），推 S2C_1421 {intValue:名次, strValue:层数}，客户端填 `guild_mota_txt1`（SCRIPTFANYI000540）。见 `docs/status.md` 第 199 轮。 |
 | 2143–2146 | 团本战备任务与礼包 | `ZhanQianTaskData` 13 条（4 族有真实台账：F_HdSign / F_KillMonsterByTid / F_KillMonsterMType 取 `MonsterData.mainType` / F_Hyd）、`ZhanQianGift2Data` 5 档货币礼包与 `ZhanQianGift1Data` 7 档充值礼包；2143 全量面板、2144 领任务、2145 列表、2146 购买，五族无模型条件恒 0、付费档无支付回调一律拒绝。见 `docs/status.md` 第 201 轮。 |
 | 1857–1859 | 愚人节星耀寻宝（+ 909 族实化） | `AprilFoolsXingYaoYLData` 7 级星耀（needNum 20/40/60/100/150/200/200、addNum `1~3`、升级消耗 I0120059×1）、`AprilFoolsConstData` 的 xunBaoCost/xunBaoCost10（I0120055）、`AprilFoolsXunBaoData` 10 档累计次数奖励；1858 拉状态、1859 抽 1/10（扣券）、1857 升星（扣 I0120059、扣本级 needNum、余量保留）。909/910/912/913/914 五个旧占位改接同一台账（910 领累计档按次数门槛）。九宫格逐格进度与宝箱质量仍占位（客户端语义未确认），items 恒空。见 `docs/status.md` 第 203 轮。 |
+| 1412 | 魔塔预伤害弹窗 | 客户端 `GuildMoTaPreHurtDlg.refresh` 读 strValue=累计伤害、intValue=秒级倒计时，到点发 C2S_1415；服务端伤害取魔塔层图（`fzmtzs_00N`，此前无自动刷怪，本轮按 `FubenConfig.boss` 真实刷怪）内 C2S_111 的实际扣血，倒计时取 `MotaState.phaseEndsAt` 剩余秒，阶段推进整份重置。见 `docs/status.md` 第 204 轮。 |
 | 1416 | 纷争魔塔跑马灯 | 事件源是 `MotaState` 的真实阶段跃迁（进 SIGN / 进 REST）与 1404 审批结果，零新增台账；`MOTA_NOTICE_*` 1 必播报开报名（strValue 毫秒）/ 2 报名开启 / 3 入队 / 4 被拒 / 5 被移出，只推当事人。见 `docs/status.md` 第 198 轮。 |
 
-## 待补模型（B 类，28 号）
+## 待补模型（B 类，25 号）
 
 | 客户端族 | 号数 | 号 |
 | --- | --- | --- |
-| NetClient.ts | 13 | `114 115 116 117 118 119 122 197 933 967 1501 1791 1795` |
+| NetClient.ts | 12 | `114 115 116 117 118 119 122 197 933 1501 1791 1795` |
 | FubenView.ts | 2 | `1503 1697` |
 | TanTanView.ts | 2 | `1852 1853` |
 | TeamFubenWishDlg.ts | 1 | `724` |
 | RedPointManager.ts | 1 | `779` |
-| GuildManager.ts | 1 | `1113` |
 | ReturnActivityManager.ts | 1 | `1351` |
 | PlotMainUI.ts | 1 | `1395` |
-| GuildMoTaManager.ts | 1 | `1412` |
 | ElevenActManager.ts | 1 | `1446` |
 | TBCEveManager.ts | 1 | `1504` |
 | ActManager.ts | 1 | `1781` |
@@ -145,13 +152,14 @@ C2S 已实现 **976/1007**（96.9%），S2C 已下发 **755/846**（89.2%）；�
 
 这些号不是缺 handler，而是缺数据模型：直接编一个状态下发就是假实现。逐号缺什么见审计报告与对应 issue。
 
-## 无客户端行为（C 类，9 号）
+## 无客户端行为（C 类，10 号）
 
 | 客户端族 | 号数 | 号 |
 | --- | --- | --- |
 | NetClient.ts | 3 | `183 185 194` |
 | TeamFubenManager.ts | 2 | `50 726` |
 | TeamFubenWishDlg.ts | 1 | `725` |
+| GuildManager.ts | 1 | `1113` |
 | TBCEveManager.ts | 1 | `1505` |
 | TeamFbPassView.ts | 1 | `2148` |
 | SpringBuyVitDlg.ts | 1 | `2149` |
@@ -164,9 +172,9 @@ C 类客户端 `netFun` 是空函数或只 log，接了对玩家零收益；若�
 
 | 批 | 号数 | 族 | 号 |
 | --- | --- | --- | --- |
-| M1 | 10 | NetClient.ts | `114 115 116 117 118 119 122 197 933 967` |
-| M2 | 10 | NetClient.ts、FubenView.ts、TanTanView.ts、TeamFubenWishDlg.ts、RedPointManager.ts、GuildManager.ts | `1501 1791 1795 1503 1697 1852 1853 724 779 1113` |
-| M3 | 8 | ReturnActivityManager.ts、PlotMainUI.ts、GuildMoTaManager.ts、ElevenActManager.ts、TBCEveManager.ts、ActManager.ts、AprilFoolsManager.ts、HalfYearManager.ts | `1351 1395 1412 1446 1504 1781 1864 1889` |
+| M1 | 9 | NetClient.ts | `114 115 116 117 118 119 122 197 933` |
+| M2 | 9 | NetClient.ts、FubenView.ts、TanTanView.ts、TeamFubenWishDlg.ts、RedPointManager.ts | `1501 1791 1795 1503 1697 1852 1853 724 779` |
+| M3 | 7 | ReturnActivityManager.ts、PlotMainUI.ts、ElevenActManager.ts、TBCEveManager.ts、ActManager.ts、AprilFoolsManager.ts、HalfYearManager.ts | `1351 1395 1446 1504 1781 1864 1889` |
 
 节奏：每批走**轻量门禁**（语法 + unit + 隔离服 e2e + 默认表 regress + coverage + proto-compat）即提交；每 3 批走一次**完整八步**（加 9100/19100 全量 acceptance 77 项 + 四份长文档同步 + 覆盖率文档再生）。
 
@@ -174,7 +182,7 @@ C 类客户端 `netFun` 是空函数或只 log，接了对玩家零收益；若�
 
 | 事项 | 现状 | 谁来做 |
 | --- | --- | --- |
-| [真机双开人工验收](github-issues/10-device-dual-login.md)（HANDOVER §6 阻塞 3） | 热更补丁已部署 PASS 并保留，等人工双开 | **用户** |
+| [真机双开人工验收](github-issues/11-device-dual-login.md)（HANDOVER §6 阻塞 3） | 热更补丁已部署 PASS 并保留，等人工双开 | **用户** |
 | 只读占位转真实现 | 大量历史号只回只读占位（无存档、无发物、无结算），逐条诚实边界见 `docs/final-acceptance.md` | agent（工程量大） |
 | 官方私有数据 3 类 | 掉落池概率 / 刷怪坐标 / 玩家经验曲线，只能拟合 | agent |
 

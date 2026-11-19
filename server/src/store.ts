@@ -654,7 +654,7 @@ export interface PlayerRecord {
   /** 第 189 轮 Batch-B4：TBC 首充领取标记（C2S_1611） */
   tbcFirstCharge?: { key: string; at: number };
   /** 第 189 轮 Batch-B4：魔塔预伤害面板标记（C2S_1415 清；当前无 1412 生产者） */
-  preHurt?: { mapId: string; at: number; damage?: number; left?: number };
+  preHurt?: { mapId: string; at: number; damage?: number; left?: number; key?: number };
 }
 
 export interface TaskState {

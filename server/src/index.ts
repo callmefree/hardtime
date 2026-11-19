@@ -95,6 +95,7 @@ import {
   motaSign, motaStateOf, motaTargetPayload, motaTeamPayload, motaTick, motaNoticePayload,
   MOTA_NOTICE_JOIN_OK, MOTA_NOTICE_JOIN_REJECT, MOTA_NOTICE_JOIN_REMOVE, MOTA_NOTICE_REMIND, MOTA_NOTICE_SIGN_OPEN,
   MOTA_REST, MOTA_SIGN, MOTA_MATCH, motaRankOf, motaPromotePayload, type MotaPeer, type MotaState,
+  isMoTaMap, motaPreHurtAdd, motaPreHurtPayload, motaPreHurtTouch,
 } from './mota.ts';
 import { motaHarmGuildRankPayload, motaHarmPlayerRankPayload } from './guildmotarank.ts';
 // 第 170 轮：木桩伤害统计 1080（MzHarmInfo，复用 fubenroom 的木桩队态）
@@ -12645,6 +12646,8 @@ const handlers: Record<number, Handler> = {
       m.hp = Math.max(0, m.hp - hurt);
       // 第 197 轮：S2C_340 副本伤害统计。只记 FubenConfig 登记副本图，值为服务端真实扣血。
       fsHit(p2, String(p2.mapId ?? ''), hurt, fubenRowOf(String(p2.mapId ?? ''))?.boss.includes(m.tId) === true);
+      // 第 204 轮：魔塔层图内的真实扣血进 1412 预伤害台账（离开层图后不再累加，阶段推进时整份重置）
+      if (isMoTaMap(String(p2.mapId ?? '')) && p2.preHurt) motaPreHurtAdd(p2, hurt);
       // 被打就记仇恨：15 秒内即使跑出索敌半径也会继续追
       m.hateUntil = Date.now() + HATE_MS;
       if (process.env.AI_DEBUG) ctx.log(`HIT ${m.id} hp=${m.hp} hate=${m.hateUntil}`);
@@ -13908,6 +13911,33 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
   ctx.py = py;
   ctx.monsters.clear();
   ctx.send(201, { mapId, x: px, y: py }, 0, uuid);
+  // 第 204 轮：魔塔层图（fzmtzs_00N，regex /^f\d+/ 不匹配，故 spawnForMap 无自动刷怪）由 FubenConfig.boss 真实配置刷怪，
+  //   C2S_111 对这里的怪实际扣血才能累计 1412 伤害；不凭战力合成。
+  if (/^fzmtzs_/i.test(mapId) && !Object.prototype.hasOwnProperty.call(SPAWNS, mapId)) {
+    const bosses = bossListOf(mapId);
+    if (bosses.length) {
+      const def0 = getMap(mapId);
+      SPAWNS[mapId] = bosses.map((tId, i) => ({
+        tId, x: (def0?.x ?? 24) + (i % 3) * 3, y: (def0?.y ?? 53) - 3 - Math.floor(i / 3) * 3, respawnSec: 30,
+      }));
+      ctx.log('MOTA SPAWN ' + mapId + ' tids=' + bosses.join(','));
+    }
+  }
+  // 第 204 轮：1412 魔塔预伤害弹窗（HOT-only，resp=IntStrMsg）。
+  //   strValue = 本阶段在魔塔层图里累计的真实扣血（C2S_111 实际 hurt），intValue = 当前魔塔阶段剩余秒数。
+  //   两者都是服务端自有事实：伤害来自真实战斗事件，倒计时来自 MotaState.phaseEndsAt，不引入任何自拟阈值。
+  if (isHot() && isMoTaMap(mapId) && /^fzmtzs/i.test(mapId)) {
+    const mst = motaStateOf(p);
+    if (mst) {
+      const nowMs = Date.now();
+      if (mst.phaseEndsAt <= nowMs && motaTickNotice(mst, ctx)) world.save();
+      const leftSec = motaPreHurtTouch(p, mapId, nowMs, mst.phaseEndsAt);
+      world.save();
+      const body = motaPreHurtPayload(p.preHurt?.damage, leftSec);
+      ctx.push(1412, body, 0, 0);
+      ctx.log('MOTA 1412 pre-hurt map=' + mapId + ' dmg=' + body.strValue + ' left=' + body.intValue);
+    }
+  }
   // 第 194 轮 M1-a：进图补发该图还活着的陷阱（31 是纯 S2C，两表都有 AroundTrap）。
   {
     const trapsNow = tpList(mapId);
