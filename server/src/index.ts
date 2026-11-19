@@ -153,6 +153,7 @@ import {
 } from './actpush7.ts';
 // 第 192 轮：副本次数（FubenConfig.freeTimes + GM 授予；登录 fbFreeEnterCount / S2C_315 / C2S_209 消费）
 import { fbFreeConsume, fbFreeGrant, fbFreeRows } from './fbfree.ts';
+import { rpBody } from './redpoint.ts';
 // 第 193 轮：声望（MonsterData.shengWang 击杀掉落 + ShengWangData 等级阈值；登录 shengWangLv / S2C_225）
 import { swAdd, swApplyKill, swAttrs, swReset, swRows } from './shengwang.ts';
 // 第 194 轮 M1-a：31 陷阱台账 / 120 技能 CD 台账 / 429 猎人补给横幅
@@ -2126,6 +2127,7 @@ const handlers: Record<number, Handler> = {
     world.save();
     if (c.ok) ctx.ack(497, uuid);
     else ackCode(ctx, 497, -1, uuid);
+    if (c.ok) pushRedPoint(ctx);
     ctx.log(`AD DONE id=${r.adId || '-'} plays=${r.plays} grant=${c.ok ? 'ok' : c.reason} items=${granted} used=${c.used}/${c.times} left=${c.remaining}`);
   },
   // 274 帮派 Boss 列表
@@ -9667,6 +9669,7 @@ const handlers: Record<number, Handler> = {
     if (r.granted.length > 0) world.save();
     ctx.send(425, { strs: r.granted }, 0, uuid);
     ctx.log('SPRING DAILY 425 it=' + r.type + ' granted=[' + r.granted.join(',') + '] rewards=' + r.rewards.length);
+    pushRedPoint(ctx);
   },
   // 第 188 轮：426 面板实化（原来的空桩 status:0/time:now/list:[] 会让面板恒按「未购买 + 全未达成」渲染）。
   // ZhanLingPanel{status,time,zlHyd,list[],period} 语义见 server/src/zhanling.ts 顶部。
@@ -9688,6 +9691,7 @@ const handlers: Record<number, Handler> = {
     // 领完立刻刷新面板，让 426 的 it2/it3 从 1（可领）变 2（已领）。
     ctx.send(426, zhanLingBody(p), 0, 0);
     ctx.log('ZHANLING 427 track=' + String(r.track) + ' claimed=[' + r.ids.join(',') + '] items=' + String(r.granted.length));
+    pushRedPoint(ctx);
   },
   // 430 仅热更表：IntMsg{it:缺多少活跃度}，价格 = it × ZhanLingCLData.buyHuoYueDu(3)，货币 COST_MONEY_TYPE.GOLD_B=10004（=p.gold）。
   430: (d, ctx, uuid) => {
@@ -11878,6 +11882,7 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.send(932, { id: res.tier, type, strs: [res.cfgId] }, 0, uuid);
     ctx.log(`CAREER FUND CLAIM type=${type} tier=${tier} id=${res.cfgId} items=${res.items.map(([t, n]) => t + 'x' + n).join(',')}`);
+    pushRedPoint(ctx);
   },
 
   // 第 155 轮：累充 LeiChong 1091/1092/1093（HOT-only，old 表 -/- 空 ack）
@@ -11954,6 +11959,7 @@ const handlers: Record<number, Handler> = {
     ctx.send(452, { strs: [id] }, 0, uuid);
     ctx.log(`QD CLAIM ${makeup ? '(makeup) ' : ''}id=${id} day=${row.day} items=${row.items.map(([t, n]) => `${t}x${n}`).join(',')}`);
     pushQdInfo(ctx);
+    pushRedPoint(ctx);
   },
 
   453: (d, ctx, uuid) => {
@@ -13930,6 +13936,7 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
     }, 0, 0);
     ctx.bagsAnswered.clear();
     pushExtend(ctx);
+    pushRedPoint(ctx);
     mpJoin(ctx);
     broadcastArenaRank();
 }
@@ -14062,6 +14069,14 @@ function pushXbTrain(ctx: Ctx) {
   if (!p) return;
   ctx.send(597, xbInfoPayload(p), 0, 0);
   ctx.log('PUSH S2C_597 XbTrain day=' + xbInfoPayload(p).day);
+}
+
+/** 第 200 轮：531 活动红点聚合。客户端 deal531 的 type==1 是「全量 18 格快照」，
+ *  收到就先把 activityStatus 清 0 再逐格写，所以每次都必须给全 18 格（不能只发亮的格子）。 */
+function pushRedPoint(ctx: Ctx): void {
+  const p = ctx.player;
+  if (!p) return;
+  ctx.push(531, rpBody(p), 0, 0);
 }
 
 function pushExtend(ctx: Ctx) {
