@@ -376,8 +376,9 @@ ck('B 的邻居列表里 A 显示已占位', Number(rowA?.grillMeatState ?? 0) =
 // 11) 1909 本服擂台：B 单挑 A 的驻战（2 人 + battleDrop 10）必输
 B.clear();
 await B.send(1909, { teamInfo: [{ intValue: 0, strValue: p2.id }], id: '', type: 1, yingDiId: p1.id });
-ck('1909 code=0（本服出征）', Number(lastF(B, 1909)?.code ?? -1) === 0);
-const fightB = last(B, 1906);
+const ack1909 = await waitAck(B, 1909);
+ck('1909 code=0（本服出征）', Number(ack1909?.code ?? -1) === 0);
+const fightB = await waitAck(B, 1906, 3000);
 ck('1909 会推 S2C_1906 战报', !!fightB && String(fightB.d?.id ?? '').length > 0);
 ck('B 单挑输给 A 的驻战（res = 0）', Number(fightB?.d?.res ?? -1) === 0);
 await A.send(1901, { str: p1.id });

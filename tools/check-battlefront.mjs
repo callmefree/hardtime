@@ -270,6 +270,8 @@ function client(tag) {
     got.push({ id, uuid, code, d });
   });
   const send = async (id, o) => { ws.send(frame(id, seq++, enc(id, o))); await sleep(300); };
+  const waitF = async (mid, ms = 1500) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const h = hits(mid); if (h.length) return h[h.length - 1]; await sleep(40); } return null; };
+  const sendWait = async (id, o) => { await send(id, o); await waitF(id, 1500); };
   const clear = () => { got.length = 0; };
   const hits = (mid) => got.filter((x) => x.id === mid);
   const resps = (mid) => hits(mid).filter((x) => x.d !== null);
@@ -277,7 +279,7 @@ function client(tag) {
   const lastF = (mid) => { const h = hits(mid); return h.length ? h[h.length - 1] : null; };
   const pushes = (mid) => hits(mid).filter((x) => x.uuid === 0);
   const pushD = (mid) => { const h = pushes(mid).filter((x) => x.d !== null); return h.length ? h[h.length - 1].d : null; };
-  return { tag, ws, send, clear, hits, resps, last, lastF, pushes, pushD, got, opened, netError: () => netError };
+  return { tag, ws, send, sendWait, waitF, clear, hits, resps, last, lastF, pushes, pushD, got, opened, netError: () => netError };
 }
 const login = async (c, accId, roleId) => { await c.send(1, { accId }); await c.send(3, { str: roleId }); };
 
@@ -288,12 +290,12 @@ await login(A, 'test1', p1.id);
 await login(B, 'test2', p2.id);
 
 // 0) 幂等前置：先把两人的报名都取消掉（上一轮残留的匹配会干扰 1150 的触发）
-A.clear(); await A.send(1154, null);
-B.clear(); await B.send(1154, null);
+A.clear(); await A.sendWait(1154, null);
+B.clear(); await B.sendWait(1154, null);
 
 // 1) 1146 大厅信息
 A.clear();
-await A.send(1146, null);
+await A.sendWait(1146, null);
 const info = A.last(1146);
 ck('1146 有回包', !!info);
 ck('1146 currJunXian 是军衔行 id', typeof info?.currJunXian === 'string' && info.currJunXian.startsWith('junxian_'));
@@ -303,7 +305,7 @@ ck('1146 四个数值字段齐全', ['weekHonor', 'score', 'lastWeekHonor'].ever
 
 // 2) 1141 任务列表
 A.clear();
-await A.send(1141, null);
+await A.sendWait(1141, null);
 const tasks = A.last(1141);
 ck('1141 有回包', !!tasks);
 ck('1141 三条任务', (tasks?.robotTask ?? []).length === 3);
@@ -318,13 +320,13 @@ const claimable = (tasks?.robotTask ?? []).find((t) => t.status === 2);
 // 此时绝不能用可领的当样本（会真把它领走，后续断言连锁假红），而是拿一条已领取的验「重复领取失败」。
 if (unclaimed) {
   A.clear();
-  await A.send(1143, { str: unclaimed.id });
+  await A.sendWait(1143, { str: unclaimed.id });
   ck('1143 未达标 -> code=-1', A.lastF(1143)?.code === -1);
   ck('1143 失败也回显任务 id', (A.last(1143)?.str ?? '') === unclaimed.id);
 } else if (!claimable) {
   const done = (tasks?.robotTask ?? [])[0];
   A.clear();
-  await A.send(1143, { str: done ? done.id : 'MX00001' });
+  await A.sendWait(1143, { str: done ? done.id : 'MX00001' });
   ck('1143 已领取再领 -> code=-1', A.lastF(1143)?.code === -1);
   ck('1143 失败也回显任务 id', (A.last(1143)?.str ?? '') === (done ? done.id : 'MX00001'));
 } else {
@@ -332,12 +334,12 @@ if (unclaimed) {
 }
 if (claimable) {
   A.clear();
-  await A.send(1143, { str: claimable.id });
+  await A.sendWait(1143, { str: claimable.id });
   ck('1143 达标 -> code=0', A.lastF(1143)?.code === 0);
   ck('1143 成功后补推 1142', A.pushes(1142).length >= 1);
   ck('1142 status=3', A.pushD(1142)?.status === 3);
   A.clear();
-  await A.send(1143, { str: claimable.id });
+  await A.sendWait(1143, { str: claimable.id });
   ck('1143 重复领取 -> code=-1', A.lastF(1143)?.code === -1);
 } else {
   ck('1143 无可领取任务（首跑/幂等两分支均可）', !claimable);
@@ -345,7 +347,7 @@ if (claimable) {
 
 // 4) 1148 / 1147 / 1149 出战伙伴
 A.clear();
-await A.send(1148, null);
+await A.sendWait(1148, null);
 const partners = A.last(1148);
 ck('1148 有候选', !!partners && (partners.players ?? []).length >= 2);
 ck('1148 首位是自己', !!partners && String(partners.players[0].playerMsg.id) === p1.id);
@@ -353,41 +355,41 @@ ck('1148 skillPrograms 与 players 同长', !!partners && (partners.skillProgram
 const pickId = String(partners?.players?.[1]?.playerMsg?.id ?? '');
 ck('1148 第二位是佣兵', pickId.length > 0);
 A.clear();
-await A.send(1147, { partnerIds: [{ intValue: 1, intValue2: -1, strValue: pickId }] });
+await A.sendWait(1147, { partnerIds: [{ intValue: 1, intValue2: -1, strValue: pickId }] });
 ck('1147 code=0', A.lastF(1147)?.code === 0);
 ck('1147 回推 1147 载荷', A.pushes(1147).length >= 1);
 ck('1147 partnerIds 含所选伙伴', (A.pushD(1147)?.partnerIds ?? []).some((x) => String(x.strValue) === pickId));
 A.clear();
-await A.send(1149, null);
+await A.sendWait(1149, null);
 const myTeam = A.last(1149);
 ck('1149 我的队伍与设置一致', (myTeam?.partnerIds ?? []).some((x) => String(x.strValue) === pickId));
 
 // 5) 1152 战报 / 1153 排行 / 1191 军衔 / 1192 升变 / 1193 看玩家
 A.clear();
-await A.send(1152, null);
+await A.sendWait(1152, null);
 const log0 = A.last(1152);
 ck('1152 logInfoList 至少 1 条', (log0?.logInfoList ?? []).length >= 1);
 ck('1152 SA 有 pvpStartTime 与 battlefieldData', !!log0 && log0.logInfoList[0].pvpStartTime !== undefined && !!log0.logInfoList[0].battlefieldData);
 A.clear();
-await A.send(1153, null);
+await A.sendWait(1153, null);
 const rk = A.last(1153);
 ck('1153 榜 >= 3 条', (rk?.rankPlayerInfo ?? []).length >= 3);
 ck('1153 myRank >= 1', (rk?.myRank ?? 0) >= 1);
 ck('1153 plane 是数字串', /^\d+$/.test(String(rk?.plane ?? '')));
 ck('1153 myRankPercent 可解析', Number(rk?.myRankPercent ?? 0) > 0);
 A.clear();
-await A.send(1191, null);
+await A.sendWait(1191, null);
 const jx = A.last(1191);
 ck('1191 currJunXian 是军衔行 id', typeof jx?.currJunXian === 'string' && jx.currJunXian.startsWith('junxian_'));
 ck('1191 endTime 是未来毫秒时间戳', (jx?.endTime ?? 0) > Date.now());
 ck('1191 playerInfo 带 playerMsg', !!jx?.playerInfo?.playerMsg);
 A.clear();
-await A.send(1192, null);
+await A.sendWait(1192, null);
 const up = A.last(1192);
 ck('1192 strValue 是军衔行 id', typeof up?.strValue === 'string' && up.strValue.startsWith('junxian_'));
 ck('1192 intValue 在 0..2', (up?.intValue ?? -1) >= 0 && (up?.intValue ?? 9) <= 2);
 A.clear();
-await A.send(1193, { str: p1.id });
+await A.sendWait(1193, { str: p1.id });
 const acc = A.last(1193);
 ck('1193 playerInfo 1 条', (acc?.playerInfo ?? []).length === 1);
 ck('1193 回的玩家是自己', String(acc?.playerInfo?.[0]?.playerMsg?.id ?? '') === p1.id);
@@ -396,11 +398,11 @@ ck('1193 id 字段回显', String(acc?.id ?? '') === p1.id);
 // 6) 1161 报名 -> 两人报名即开房 -> 1150 匹配成功（跨连接）
 const honor0 = Number(info?.honorValue ?? 0);
 A.clear(); B.clear();
-await A.send(1161, { mapId: 'fmxzc10001' });
+await A.sendWait(1161, { mapId: 'fmxzc10001' });
 ck('1161 A 报名 code=0', A.lastF(1161)?.code === 0);
 ck('1161 后推 1146', A.pushes(1146).length >= 1);
 ck('1161 后 A 的 match=1', A.pushD(1146)?.match === 1);
-await B.send(1161, { mapId: 'fmxzc10001' });
+await B.sendWait(1161, { mapId: 'fmxzc10001' });
 let matchA = A.pushD(1150), matchB = B.pushD(1150);
 if (!matchA || !matchB) {
   // 全量验收里前面的探针可能让同一给玩家的匹配帧排到队列后面：再等一小会儿重取一次
@@ -417,12 +419,12 @@ const room = matchA?.roomId ?? '';
 
 // 7) 1151 准备（B 先准备，A 后准备 -> 全员准备即结算）
 B.clear();
-await B.send(1151, { mapId: 'fmxzc10001', roomId: room, type: 0 });
+await B.sendWait(1151, { mapId: 'fmxzc10001', roomId: room, type: 0 });
 ck('1151 B 准备 code=0', B.lastF(1151)?.code === 0);
 ck('1151 回 strs 含 B', (B.last(1151)?.strs ?? []).includes(p2.id));
 ck('1151 单人准备未结算', B.pushes(1152).length === 0);
 A.clear(); B.clear();
-await A.send(1151, { mapId: 'fmxzc10001', roomId: room, type: 0 });
+await A.sendWait(1151, { mapId: 'fmxzc10001', roomId: room, type: 0 });
 ck('1151 A 准备 code=0', A.lastF(1151)?.code === 0);
 ck('1151 全员准备 -> A 收到 1152 战报', A.pushes(1152).length >= 1);
 ck('1151 全员准备 -> B 收到 1152 战报', B.pushes(1152).length >= 1);
@@ -434,18 +436,18 @@ ck('战报新增 1 条', (A.pushD(1152)?.logInfoList ?? []).length >= 1);
 
 // 8) 结算后状态推进（荣誉增长 / 任务可领）
 A.clear();
-await A.send(1146, null);
+await A.sendWait(1146, null);
 const info2 = A.last(1146);
 ck('结算后 honorValue 增长', Number(info2?.honorValue ?? 0) > honor0);
 ck('结算后 match 归 0', info2?.match === 0);
 A.clear();
-await A.send(1141, null);
+await A.sendWait(1141, null);
 const tasks2 = A.last(1141);
 ck('结算后有任务变成可领取/已领取', (tasks2?.robotTask ?? []).some((t) => t.status >= 2));
 const claim2 = (tasks2?.robotTask ?? []).find((t) => t.status === 2);
 if (claim2) {
   A.clear();
-  await A.send(1143, { str: claim2.id });
+  await A.sendWait(1143, { str: claim2.id });
   ck('结算后可领任务领取成功', A.lastF(1143)?.code === 0);
 } else {
   ck('结算后无待领取任务（幂等分支）', (tasks2?.robotTask ?? []).every((t) => t.status !== 2));
@@ -453,29 +455,29 @@ if (claim2) {
 
 // 9) 1154 取消报名（再开一次房后取消）
 A.clear(); B.clear();
-await A.send(1161, { mapId: 'fmxzc10001' });
-await B.send(1161, { mapId: 'fmxzc10001' });
+await A.sendWait(1161, { mapId: 'fmxzc10001' });
+await B.sendWait(1161, { mapId: 'fmxzc10001' });
 ck('二次报名又开房', B.pushD(1150)?.roomId !== undefined);
 B.clear();
-await B.send(1154, null);
+await B.sendWait(1154, null);
 ck('1154 取消 code=0', B.lastF(1154)?.code === 0);
 ck('1154 回包 code=0 且推 1146', B.pushes(1146).length >= 1);
 ck('1154 后推 1146 match=0', B.pushD(1146)?.match === 0);
 A.clear();
-await A.send(1154, null);
+await A.sendWait(1154, null);
 ck('A 也取消报名', A.lastF(1154)?.code === 0);
 
 // 10) C 未登录：结构合法、不崩、无推送
 C.clear();
-await C.send(1146, null);
+await C.sendWait(1146, null);
 ck('C 未登录 1146 结构合法', (C.last(1146)?.currJunXian ?? '').startsWith('junxian_'));
-await C.send(1141, null);
+await C.sendWait(1141, null);
 ck('C 未登录 1141 回空列表', (C.last(1141)?.robotTask ?? []).length === 0);
-await C.send(1151, { roomId: 'x', type: 0 });
+await C.sendWait(1151, { roomId: 'x', type: 0 });
 ck('C 未登录 1151 -> code=-1', C.lastF(1151)?.code === -1);
-await C.send(1161, { mapId: 'fmxzc10001' });
+await C.sendWait(1161, { mapId: 'fmxzc10001' });
 ck('C 未登录 1161 -> code=-1', C.lastF(1161)?.code === -1);
-await C.send(1193, { str: 'nobody' });
+await C.sendWait(1193, { str: 'nobody' });
 ck('C 未登录 1193 不崩', (C.last(1193)?.playerInfo ?? []).length === 0);
 ck('C 未收到 1150 推送', C.pushes(1150).length === 0);
 

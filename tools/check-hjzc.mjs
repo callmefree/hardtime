@@ -240,9 +240,10 @@ function client(tag) {
   const resps = (mid) => hits(mid).filter((x) => x.d !== null);
   const last = (mid) => { const h = resps(mid); return h.length ? h[h.length - 1].d : null; };
   const lastF = (mid) => { const h = hits(mid); return h.length ? h[h.length - 1] : null; };
+  const waitF = async (mid, ms = 2500) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const h = hits(mid); if (h.length) return h[h.length - 1]; await sleep(40); } return null; };
   const pushes = (mid) => hits(mid).filter((x) => x.uuid === 0);
   const pushD = (mid) => { const h = pushes(mid).filter((x) => x.d !== null); return h.length ? h[h.length - 1].d : null; };
-  return { tag, ws, send, clear, hits, resps, last, lastF, pushes, pushD, got, opened, netError: () => netError };
+  return { tag, ws, send, clear, hits, resps, last, lastF, waitF, pushes, pushD, got, opened, netError: () => netError };
 }
 const login = async (c, accId, roleId) => { await c.send(1, { accId }); await c.send(3, { str: roleId }); };
 const moveToMap = (c, pid, mapId, x, y) => c.send(13, { id: pid, mapId, points: [{ x, y, px: x, py: y }] });
@@ -404,10 +405,12 @@ ck('2105 非战场图仍回 1 行 0 人', (xB?.list ?? []).length === 1 && Numbe
 // 6c) 2093 任务领奖：pk 任务没人打，稳定走「未达标」；未知任务走 -1
 A.clear();
 await A.send(2093, { str: 'HJ0004' });
+await A.waitF(2093, 2500);
 ck('2093 未达标 code=-2', A.lastF(2093)?.code === -2);
 ck('2093 失败也回带 taskId 的 IdMsg', A.last(2093)?.str === 'HJ0004');
 A.clear();
 await A.send(2093, { str: 'HJ9999' });
+await A.waitF(2093, 2500);
 ck('2093 未知任务 code=-1', A.lastF(2093)?.code === -1);
 
 // 6d) 隔离服 2 秒冷却时才跑「踩满 → 领奖成功」分支（acceptance 的 9100 是 60 秒冷却，不适合刷 10 次）
@@ -423,9 +426,11 @@ if (FAST) {
   ck('FAST 箱子任务已达标或已领', stFast === 2 || stFast === 3);
   A.clear();
   await A.send(2093, { str: 'HJ0003' });
+  await A.waitF(2093, 2500);
   ck('FAST 2093 领奖（新领 0 / 已领 -3）', stFast === 3 ? A.lastF(2093)?.code === -3 : A.lastF(2093)?.code === 0);
   A.clear();
   await A.send(2093, { str: 'HJ0003' });
+  await A.waitF(2093, 2500);
   ck('FAST 2093 重复领奖 code=-3', A.lastF(2093)?.code === -3);
 }
 

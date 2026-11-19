@@ -1,14 +1,14 @@
-# 下一会话交接（2026-11-19 第 189 轮收尾；下文 2026-11-14 段落为历史归档）
+# 下一会话交接（2026-11-19 第 193 轮收尾；下文 2026-11-14 段落为历史归档）
 
-## 最新状态（2026-11-19 第 189 轮收尾，接手从这里读）
+## 最新状态（2026-11-19 第 193 轮收尾，接手从这里读）
 
-- **第一站**：`docs/ROADMAP.md`（由 `node tools/roadmap.mjs` 从覆盖率实测生成：现状、剩余 124 号缺口、6 个建议批次、9 个硬阻塞族）。本文件只记交接上下文，数字以 ROADMAP 为准。
+- **第一站**：`docs/ROADMAP.md`（由 `node tools/roadmap.mjs` 从覆盖率实测生成：现状、审计后的 B 类 45 / C 类 11、M1–M4 批次、9 个硬阻塞族）。本文件只记交接上下文，数字以 ROADMAP 为准。
 
-- **一句话**：热更表全协议复现已到 **C2S 967/1007（96.0%，gap 40）**、**S2C 730/846（86.3%，gap 116）**、handlers 1024、字面量下发 952；默认表（APK）与热更表（HOT）双表并存，服务端用 `isHot()` 分叉。
-- **第 189 轮交付**：15 批（B0–C2 十二批 + 续批 B6 / A5 / A6 / A7），逐批明细见本文件下方「## 第 189 轮（2026-11-19）批量推进」小节与 `docs/final-acceptance.md` 同名小节。
-- **最近一次完整八步（2026-11-19）**：9100 HOT + 19100 OLD `tools/acceptance.sh` **77/77**（`ACCEPT_RC=0`）、默认表 regress **40/0**、`node tools/check-coverage-hot.mjs` **COVERAGE_GATE_GREEN**、`node tools/check-proto-compat-full.mjs` **PROTO_COMPAT_FULL_OK**（blocked_signals=0）。
-- **下一步（按价值排序）**：① 按第 189 轮的批次规则继续消费剩余 **116 个 S2C 缺口**与 40 个 C2S 缺口（规则见 `docs/final-acceptance.md` 第 189 轮小节；原计划文件 `/workspace/.tmp/batch-plan.md` 属临时目录，可能被清理）；② 每批轻量门禁后即提交，每 3 批跑完整八步；③ 缺口收窄到阻塞族后再评估 §6 三项。
-- **已知阻塞（勿伪造进度）**：宝石头饰 1961–1977、魔盒转化 1291/1292/1303/1304、真机双开验收（§6 三项）；1640/1820 需 `server/src/guildlong.ts` 的 `GlRoom.dmg` 伤害台账；篝火升级（572/573）全仓没有加经验路径，真实服 C2S_571 恒 reject。
+- **一句话**：热更表全协议复现已到 **C2S 967/1007（96.0%，gap 40）**、**S2C 740/846（87.4%，gap 106）**、handlers 1024、字面量下发 962；默认表（APK）与热更表（HOT）双表并存，服务端用 `isHot()` 分叉。
+- **第 190–193 轮交付**：190 广告福利白送 + GM 发钱（`832de8f` / `37e7fc2` / `06003e5`）；191 B1 八号 + 1071 OLD ack（`5bddd1`）；审计回收/ROADMAP 重分类（`8d1af49`）；192 315 免费副本次数（`04588b6`）；193 225 声望模型（`2eb25d6`）。逐轮明细见 `docs/final-acceptance.md`「第 190–193 轮」小节与 `docs/status.md` 同名小节。
+- **最近一次完整八步（2026-11-19）**：9100 HOT + 19100 OLD `tools/acceptance.sh` **77/77**（日志 `/workspace/.tmp/acceptance-20261119-180418`，`ACCEPT_RC=0`）、默认表 regress **40/0**、`node tools/check-coverage-hot.mjs` **COVERAGE_GATE_GREEN**、`node tools/check-proto-compat-full.mjs` **PROTO_COMPAT_FULL_OK**（blocked_signals=0）。
+- **下一步（按价值排序）**：① 按 `docs/ROADMAP.md` 的 **M1–M4** 继续补 B 类模型（M1 剩 31/114/115/116/117/118/119/120/122/197/429），每批轻量门禁后提交；② M2/M4 后各跑一次完整八步；③ C 类 11 号（客户端空实现/纯 C2S/只 log）不投入；④ §6 三项与 1640/1820 等硬阻塞保持不伪造。
+- **已知阻塞（勿伪造进度）**：宝石头饰 1961–1977、魔盒转化 1291/1292/1303/1304、真机双开验收（§6 三项）；1640/1820 需 `server/src/guildlong.ts` 的 `GlRoom.dmg` 伤害台账；篝火升级（572/573）全仓没有加经验路径，真实服 C2S_571 恒 reject；315 的 `FubenConfig.freeTimes` 现网全 0（只能内网 GM 授予）；225 只有击杀 `MonsterData.shengWang` 一个来源。
 
 > **⚠️ 暂停交接导航（2026-11-15）**：用户 (m06294)「准备暂停做交接md」→ 停止第 75 轮实现，改为固化交接。第 75 轮（goal_round 12/50）暂停点只完成只读审计与根因定位；⚠️ 暂停点之后并行流实现了 S2C_49 通道但全量回归 35/5 红、未提交，**最新权威状态见 `docs/HANDOVER-20261115.md` 第 12 节**；完整自包含交接见 `docs/HANDOVER-20261115.md`（第 3 节现场快照、第 5 节第 75 轮审计结论、第 6 节待续计划＝接手起点、第 9 节如何恢复）。goal 已 `pause` 停止自动续轮，用户说「继续 / 恢复」时用 `update_goal(action=resume)` 重新 armed。
 > 下方「下一步」1–4 项属上一 goal 已 ✅ 完成，不再是当前目标；当前总目标与路线见 `docs/next-phase-plan.md`（M1–M4）与 `docs/final-acceptance.md`（总目标正式锁定）。

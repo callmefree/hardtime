@@ -316,6 +316,7 @@ if (inSignWindow) {
   // 5) 1986 报名成员（含 A/B）
   clearAll();
   await A.send(1986, null);
+  await waitF(A, 1986, 2500);
   const players = last(A, 1986)?.d?.playersList ?? [];
   ck('1986 code=0', Number(last(A, 1986)?.code ?? -1) === 0);
   ck('1986 playersList >= 2', players.length >= 2);
@@ -331,6 +332,7 @@ if (inSignWindow) {
   ck('报名窗口外 1981 signUpAward = 1（未领）', Number(outInfo.signUpAward) === 1);
   clearAll();
   await A.send(1986, null);
+  await waitF(A, 1986, 2500);
   ck('报名窗口外 1986 code=0 且 playersList 为空', Number(last(A, 1986)?.code ?? -1) === 0 && (last(A, 1986)?.d?.playersList ?? []).length === 0);
 }
 

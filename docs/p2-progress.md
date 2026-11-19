@@ -937,6 +937,33 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
   defaults:false 会把 0/空数组省掉，断言用 `Number(d?.it ?? 0)`。
 - 探针必须按 live 状态分支（B5）：服务端 world 常驻内存，跑一次就改状态，重跑不能再假设初始 fixture。
 
+## 第 190–193 轮（2026-11-19）：广告福利/GM 发钱、B1 八号、315 副本次数、225 声望
+
+> 第 189 轮之后，按真实数据源把「可直接做」的 64 个缺口重审为 A 类 8 / B 类 45 / C 类 11（`docs/ROADMAP.md`），执行口径改为 M1–M4，不再按审计前的 B1–B6 号段。本轮四轮都走轻量门禁后提交，最后跑一次完整八步。
+
+### 总账（截至第 193 轮）
+- 覆盖：C2S **967/1007（96.0%，gap 40）**、S2C **740/846（87.4%，gap 106）**、handlers 1024、sends 962。相对第 189 轮（S2C 730、sends 952）净增 **S2C +10 / sends +10**；C2S 与 handlers 不变（四轮均为纯 S2C 或只补既有 C2S 的回包）。
+- 提交：`832de8f` 190 广告福利、`37e7fc2` GM 内网闸门、`06003e5` 回归夹具自愈、`5bddd1` 191 B1 八号、`8d1af49` 审计回收/ROADMAP 重分类、`04588b6` 192 315、`2eb25d6` 193 225。
+- 完整门禁：9100 HOT + 19100 OLD `tools/acceptance.sh` **77/77（pass=77 fail=0）**，日志 `/workspace/.tmp/acceptance-20261119-180418`，`ACCEPT_RC=0`；默认表 regress **40/0**；`check-coverage-hot.mjs` **COVERAGE_GATE_GREEN**（C2S 967 / S2C 740 / DEAD_SENDS 0）；`check-proto-compat-full.mjs` **PROTO_COMPAT_FULL_OK**（blocked_signals=0）；两表服务端日志 `no response type` / `encode S2C failed` **0 行**。
+
+### 逐轮明细
+- **190 广告福利白送 + GM 发货币**（`832de8f` / `37e7fc2` / `06003e5`）：`advertData.txt` 17 行里 6 行 `award=addItem`（GGFL10001 绑钻 10004×20 每天 1 次；GGFL10002–10006 副本券/魔力碎片/精造石/丝线/升星石各 3 次），1 行 dianJin、9 行 refHuoZhan、1 行 qianDao（times=0）。新增 `server/src/adlw.ts`（`adRows` / `adRowsForLevel` / `adRemaining` / `adClaim`，只对 addItem 档记账发奖），`PlayerRecord.adWelfare` 按 id 终身计数；495 返回真实剩余次数（`IntStrList`），497 领取后走既有 `grantFwItem` 发奖并回 code，超上限/未登记/等级不符回 -1。9 号 GM 增加 `addItem,<tempId>,<count>`、`addDiamond,N`、`addGold,N`、`adReset`；GM 发令口只对 `gmIsLocalAddr(ctx.peer)` 放行（127/8、::1、10/8、172.16/12、192.168/16、169.254/16、fe80::/10、fc00::/7），非内网只记 `act=deny#<peer>` 并照常 ack。另新增 `tools/regress-topup.mjs` 幂等补回 `I0050001`，修掉 `probe-buff` 反复吃空夹具造成的假红。unit `check-adlw` 35/35、`check-gmisc` 72/72（peer 组 6/6）。
+- **191 B1 批次 8 号**（`5bddd1`）：85 按 `CangPinShouJiData` 313 个真实条目全量下发未收集态（HOT 的 verNum 由 `csCardSj` 补，实测该列 313 行全为 0，0 是合法默认桶）；480 点金成功（472）后推 `p.gold`（ATT 10003）；532 跑马灯在 2098 进战场后向全服推 `["10002","s1.s1",mapId,"0"]`；733 春节大红包用新增 `a7ActivityWindow(actId,now)` 按 `activityOpenTimeData` 窗口闸门；953 玩家死亡分支推（HOT-only）；989 登录按 `p.fuwen.runes` 逐行推、984 激活/985 升级后再推单行；1079 与 1071 同源 `mzTeamPayload`；1511 在 203 分配落定后，房间满足 `leaderId===p.id && members<=1 && robots===0` 时补发同源 `HeroDWLootList`（HOT-only，216 照旧发，双通道互不覆盖）。顺带修 1071：OLD 表没有 resp 类型，原 handler 的 `ctx.send` 抛 `no response type for msgId 1071` 丢帧，改为 OLD 走 `ackCode(1071,0)`。隔离服 e2e HOT **24/24（1 skip）×2**、OLD **13/13（2 skip）×2**，两表错误行 0；unit `actpush7` 124/124、`charstate` 15/15、`fuwen` 80/80。
+- **192 315 免费副本次数**（`04588b6`）：`FubenConfig.freeTimes`（48 列，索引 18）134 行全为 0/空（82 行 0、52 行空），全 585 张表没有其它正数来源；`FubenBossConfig.freeTimes=1` 是「每个 BOSS 首箱免费」，语义不同，不能挪用。新增 `server/src/fbfree.ts`：`left = freeTimes + 当日 GM 授予 - 当日已用`，日切同时清空 used/granted，left=0 时不拦进图也不扣；`PlayerRecord.fbFree` 存 `{day,used,granted}`；S2C_4 加 `fbFreeEnterCount: fbFreeRows(p)`；209 在 `getMap` 通过后消费一次并推 S2C_315（`SImap`，两表都有 resp），无效图在消费前 return；GM 新增 `fbFree,<mapId>,<n>`。unit `check-fbfree` **21/21**；e2e HOT/OLD **各 14/14 ×2**（排空存量→GM 授予 2→重登带 2→209 消费得 1→再消费得 0→第三次不再推→无效图回 S2C_20 且不扣）。
+- **193 225 声望模型**（`2eb25d6`）：`MonsterData.txt` 第 41 列 `shengWang` 是官方声望掉落列，2412 只怪中 448 只非空，格式 `type,amount,chance`（百分比），实测只有 `10011,100,10`（24 只）与 `10011,100,1`（368 只）；`ShengWangData.txt` 12 个 type × 5 级（need 累计阈值 lv1=100 / lv2=1000 / lv3=5000 / lv4=20000 / lv5 空）。新增 `server/src/shengwang.ts`（`swTypes`/`swLevelOf`/`swPointsOf`/`swRows`/`swAttrs`/`swAdd`/`swReset`/`swRollKill`/`swApplyKill`）；`MonsterDef.shengWang` 读真实列，`PlayerRecord.shengWang` 存点数；S2C_3 登录 attrs 追加 12 个 net key 10011..10057、S2C_4 加 `shengWangLv: swRows(p)`（OLD tag31 / HOT tag30）；唯一怪物死亡出口 `onMonsterDead` 在经验之后调 `swApplyKill`（有掉落才推 S2C_11，升级才推 S2C_225）；GM 新增 `swAdd,<type>,<n>` / `swReset`。unit **46/46**；e2e HOT/OLD **各 16/16 ×2**。
+
+### 探针加固（本轮四处假红）
+- `tools/check-guildmine.mjs`：1986 报名列表原固定 `sleep(280)`，负载下服务端 2758B 两行回包晚于 280ms，`last(A,1986)` 读到 null；两处 `send(1986)` 后改 `waitF(A,1986,2500)`（40ms 步进有界轮询）。
+- `tools/check-hjzc.mjs`：2093 的 `HJ0004`/`HJ9999`/FAST 两次 `HJ0003` 同样在固定 300ms 边界丢回包；client 新增 `waitF` 并在每次 2093 send 后等待。复验：guild_mine 56/56 ×2；hjzc 首轮 64/64（第二轮 54/64 是 60 秒节点冷却的有状态预期，acceptance 只跑一轮）。
+- `tools/check-battlefront.mjs`：全量 acceptance 唯一失败是「A 也取消报名」（1154 回包晚于固定 300ms；服务端日志确有 `-> push S2C_1154 code=0 uuid=919`）。把该探针 32 处 `X.send(...)` 统一改为 `X.sendWait(...)`（发送后按 40ms 步进等待同号回包，最多 1.5s，命中即返回），单项复验 **69/69 PASS**。
+- `tools/check-kaorou.mjs`：1909 的 ack 实测 769ms 才到（服务端日志 `ack S2C_1909` 与 `KAOROU 1909 fight ... win=0` 都在），固定 300ms 让「1909 code=0 / 推 1906 / B 输 / A 仍采集」四项连锁假红。改为 `await waitAck(B,1909)` 后再 `await waitAck(B,1906,3000)` 取战报，单项复验 **64/64 PASS**。
+
+### 如实边界
+- 190：客户端点广告仍要过原生 SDK 回调（`NativeManager.playAd` → `SDK_CB_AD` → 496/497），私服包没接广告 SDK 时按钮无反应，只能靠 GM 发钱；用户已决定广告按钮暂不改。
+- 191：953 的 e2e 仍 SKIP（服务端没有 GM 改血通道，需要真实战斗死亡）；733 当前 `chunjie_bigHongBao` 窗口已过期，线上真实不推（窗口内逻辑由单测覆盖）；OLD 侧 989/1511 没有 resp 类型，只 ack/不发帧；85 只是未收集态全量镜像，没有收藏玩法本体。
+- 192：`FubenConfig.freeTimes` 现网全 0，普通玩家看到「0 次」是真实状态，正数只能由内网 GM 授予；315 不拦进图，只影响建房界面的免费提示/门票显隐；没有做「每日自动发次数」的玩法入口。
+- 193：声望点数只有「击杀 `MonsterData.shengWang` 命中的怪」一个来源，没有 NPC 引导任务/商店兑换；现网 448 只怪全是 type=10011，其它 11 个类型要靠 GM `swAdd` 才有数据；e2e 没有真杀怪（用 GM 加点），掉落判定由 unit 的 `swRollKill` 固定随机边界覆盖。
+
 ## 第 188 轮：战令 426 面板实化 / 427 领取 / 430 买活跃度（goal_round 52/200）
 
 **范围**：`server/src/zhanling.ts`（新增）、`server/src/index.ts`（426 空桩换实装 + 427/430 新 handler + 422 提交任务加活跃度钩子 + `zhanLingBody` 老表裁字段）、`tools/check-zhanling.mjs`（新增探针）、`tools/check-coverage-hot.mjs`（BASELINE 抬到 879/647）、`docs/proto-coverage-hot.md`（重生成）。
