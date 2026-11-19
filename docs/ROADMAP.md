@@ -1,24 +1,24 @@
 # 项目路线图与现状（ROADMAP）
 
 > 本文件由 `node tools/roadmap.mjs` 生成，**请勿手改**；数字全部来自 `tools/coverage-hot.mjs` 实测。
-> 生成时间：2026-11-19 11:24:48 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
+> 生成时间：2026-11-19 11:45:47 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
 
 ## 一句话现状
 
-C2S 已实现 **971/1007**（96.4%），S2C 已下发 **748/846**（88.4%）；去重后仍有 **106** 个协议号未实现，其中 **60** 个是缺外部条件的硬阻塞；其余 **46** 个经逐号审计为 **B 类 35 个（需先补数据模型）** 与 **C 类 11 个（客户端无行为，只能 ack）**。此前审计出的 **A 类 8 个有真实数据源，已在第 191 轮 B1 全部接线**；第 192–196 轮又补完 **10 个 B 类模型**（`315 225 31 120 429 2061 2062 2063 2064 2142`）。
+C2S 已实现 **971/1007**（96.4%），S2C 已下发 **749/846**（88.5%）；去重后仍有 **105** 个协议号未实现，其中 **60** 个是缺外部条件的硬阻塞；其余 **45** 个经逐号审计为 **B 类 34 个（需先补数据模型）** 与 **C 类 11 个（客户端无行为，只能 ack）**。此前审计出的 **A 类 8 个有真实数据源，已在第 191 轮 B1 全部接线**；第 192–197 轮又补完 **11 个 B 类模型**（`315 225 31 120 429 2061 2062 2063 2064 2142 340`）。
 
 ## 覆盖快照（实测）
 
 | 指标 | 数值 |
 | --- | --- |
 | C2S 可达 / 已实现 / 缺口 | 1007 / **971**（96.4%） / 36 |
-| S2C 有消费者 / 已下发 / 缺口 | 846 / **748**（88.4%） / 98 |
+| S2C 有消费者 / 已下发 / 缺口 | 846 / **749**（88.5%） / 97 |
 | keyed handler 数 | 1028 |
-| 字面量下发点数 | 970 |
-| 未实现唯一号（去重） | 106 |
+| 字面量下发点数 | 971 |
+| 未实现唯一号（去重） | 105 |
 | 已完成 A 类（第 191 轮 B1） | 8 |
-| 后续补模型已完成（第 192–196 轮） | 10 |
-| 硬阻塞 / B 类需补模型 / C 类无行为 | 60 / 35 / 11 |
+| 后续补模型已完成（第 192–197 轮） | 11 |
+| 硬阻塞 / B 类需补模型 / C 类无行为 | 60 / 34 / 11 |
 
 > 口径：C2S 可达 = client-hot 源码真实引用（排除 MessageProto.ts）；S2C 有消费者 = 有 netFun/addEvent 注册；已下发 = index.ts 里 `ctx.send(<字面量>)`。明细见 `docs/proto-coverage-hot.md`。
 
@@ -105,7 +105,7 @@ C2S 已实现 **971/1007**（96.4%），S2C 已下发 **748/846**（88.4%）；�
 | --- | --- |
 | `85 480 532 733 953 989 1079 1511` | 有真实配置/台账，已在第 191 轮 B1 接线并通过双表 e2e；明细见 `docs/status.md` 第 191 轮小节。 |
 
-## 已完成 B 类补模型（10 号，第 192–196 轮）
+## 已完成 B 类补模型（11 号，第 192–197 轮）
 
 | 号 | 模型 | 数据源与结论 |
 | --- | --- | --- |
@@ -116,16 +116,17 @@ C2S 已实现 **971/1007**（96.4%），S2C 已下发 **748/846**（88.4%）；�
 | 429 | 猎人补给 | `lieRenConfigData` 的 beginTime/endTime（Unix 秒）与 levelRequset；窗口内且等级达标推 S2C_429（intValue=0，strValue=结束毫秒）。见 `docs/status.md` 第 194 轮。 |
 | 2142 | 战前签到 | `ZhanQianSignData` 14 天与 `ZhanQianConstData.openTimeDay`；2141 QDInfo（今天可领/过去可补签/已签=3）、2142 领取与补签，奖励含 10202 数字货币走 p.wallets + S2C_11。见 `docs/status.md` 第 196 轮。 |
 | 2061–2064 | 追赶助力（ZGZL） | `TbJiaSuTaskData` 35 条任务（7 Stage × 5）与 `TbMeiRiGiftData` 7 档每日奖励；登录 2061 入口、2062 面板、2063 领任务、2064 领每日奖励，签到与击杀真实计数。见 `docs/status.md` 第 195 轮。 |
+| 340 | 副本伤害统计 | 服务端 C2S_111 的真实扣血 + 玩家死亡事件落 `PlayerRecord.fubenStat`（进副本复位，只统计 FubenConfig 登记图）；214 退出时推 S2C_340 HurtTongjiResp，一个玩家一组、isZhujiao=1。见 `docs/status.md` 第 197 轮。 |
 
-## 待补模型（B 类，35 号）
+## 待补模型（B 类，34 号）
 
 | 客户端族 | 号数 | 号 |
 | --- | --- | --- |
 | NetClient.ts | 13 | `114 115 116 117 118 119 122 197 933 967 1501 1791 1795` |
-| FubenView.ts | 3 | `340 1503 1697` |
 | GuildMoTaManager.ts | 3 | `1412 1416 1421` |
 | AprilFoolsZhuanPanView.ts | 3 | `1857 1858 1859` |
 | RedPointManager.ts | 2 | `531 779` |
+| FubenView.ts | 2 | `1503 1697` |
 | TanTanView.ts | 2 | `1852 1853` |
 | TeamFubenWishDlg.ts | 1 | `724` |
 | GuildManager.ts | 1 | `1113` |
@@ -161,8 +162,8 @@ C 类客户端 `netFun` 是空函数或只 log，接了对玩家零收益；若�
 | 批 | 号数 | 族 | 号 |
 | --- | --- | --- | --- |
 | M1 | 12 | NetClient.ts | `114 115 116 117 118 119 122 197 933 967 1501 1791` |
-| M2 | 12 | NetClient.ts、FubenView.ts、GuildMoTaManager.ts、AprilFoolsZhuanPanView.ts、RedPointManager.ts | `1795 340 1503 1697 1412 1416 1421 1857 1858 1859 531 779` |
-| M3 | 11 | TanTanView.ts、TeamFubenWishDlg.ts、GuildManager.ts、ReturnActivityManager.ts、PlotMainUI.ts、ElevenActManager.ts、TBCEveManager.ts、ActManager.ts、AprilFoolsManager.ts、HalfYearManager.ts | `1852 1853 724 1113 1351 1395 1446 1504 1781 1864 1889` |
+| M2 | 12 | NetClient.ts、GuildMoTaManager.ts、AprilFoolsZhuanPanView.ts、RedPointManager.ts、FubenView.ts、TanTanView.ts | `1795 1412 1416 1421 1857 1858 1859 531 779 1503 1697 1852` |
+| M3 | 10 | TanTanView.ts、TeamFubenWishDlg.ts、GuildManager.ts、ReturnActivityManager.ts、PlotMainUI.ts、ElevenActManager.ts、TBCEveManager.ts、ActManager.ts、AprilFoolsManager.ts、HalfYearManager.ts | `1853 724 1113 1351 1395 1446 1504 1781 1864 1889` |
 
 节奏：每批走**轻量门禁**（语法 + unit + 隔离服 e2e + 默认表 regress + coverage + proto-compat）即提交；每 3 批走一次**完整八步**（加 9100/19100 全量 acceptance 77 项 + 四份长文档同步 + 覆盖率文档再生）。
 

@@ -186,6 +186,7 @@ import {
 } from './returnactivity.ts';
 import { teamFbFundPayload, teamFbGiftPayload, teamFbTaskPayload } from './teamfbactivity.ts';
 import { zqClaim, zqReset, zqSignPayload } from './zhanqian.ts';
+import { fsBody, fsDie, fsHit, fsReset } from './fubenstat.ts';
 import { alipayActivitiesPayload, alipayPcRewardPayload, dxActivitiesPayload, wxActivitiesPayload } from './platformactivities.ts';
 import { adReceiptPayload, alipayClaim, alipayPcClaim, dxDesktopClaim, wxClubClaim, wxInviteBind, zunxiangPayload as zunxiangListPayload } from './platad.ts';
 import { dspAwardsOf, dspBindInvite, dspChooseVocation, dspDaoshiClaim, dspDaoshiPayload, dspDaoshiRowPayload, dspFuliClaim, dspFuliPayload, dspInviteCode, dspInviteCodeValid, dspInvitePayload, dspInvitedCountOf, dspResolveCode } from './fwdsp.ts';
@@ -11399,6 +11400,14 @@ const handlers: Record<number, Handler> = {
       const cs = fpCopyMapSettle(from, true);
       if (cs.ok && cs.body) ctx.push(349, cs.body, 0, 0);
     }
+    // 第 197 轮：副本离开 → 340 伤害统计（HurtTongjiResp，HOT-only；无有效行时不发空帧）。
+    if (isHot() && fubenRowOf(from)) {
+      const fbStat = fsBody(from, world.allPlayers());
+      if (fbStat) {
+        ctx.push(340, fbStat, 0, 0);
+        ctx.log("FUBEN STAT 340 " + from + " rows=" + fbStat.hurt.length);
+      }
+    }
     // 帮派 Boss 图离开（唯一真实出口；客户端没有「结算」请求）→ 280 GuildBossMapEndMsg。
     if (fpIsGuildBossMap(from)) {
       const gb = fpGuildBossEnd(p, from, 0, 0, 0);
@@ -12431,6 +12440,8 @@ const handlers: Record<number, Handler> = {
       const crit = Math.random() < CRIT_RATE;
       const hurt = Math.max(1, Math.round(atk * (crit ? CRIT_MUL : 1))); // 暂无怪物防御列
       m.hp = Math.max(0, m.hp - hurt);
+      // 第 197 轮：S2C_340 副本伤害统计。只记 FubenConfig 登记副本图，值为服务端真实扣血。
+      fsHit(p2, String(p2.mapId ?? ''), hurt, fubenRowOf(String(p2.mapId ?? ''))?.boss.includes(m.tId) === true);
       // 被打就记仇恨：15 秒内即使跑出索敌半径也会继续追
       m.hateUntil = Date.now() + HATE_MS;
       if (process.env.AI_DEBUG) ctx.log(`HIT ${m.id} hp=${m.hp} hate=${m.hateUntil}`);
@@ -13392,6 +13403,8 @@ function aiStep(ctx: Ctx) {
         // 进入死亡：血量归零 + net_dead=1，客户端会弹复活面板（ReliveBianQiangDlg）
         ctx.dead = true;
         p.hp = 0;
+        // 第 197 轮：S2C_340 死亡次数（只统计当前副本图）。
+        fsDie(p, String(p.mapId ?? ''));
         // 第 189 轮 Batch-B1：落下最后一次死亡快照，C2S_123（复活变强面板）从这里取值。
         // damageInfo 必须至少 1 行（客户端 showDieInfo 裸读 [length-1].targetId）。
         p.lastDeath = {
@@ -13612,6 +13625,8 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
   // 旧场景（换图前）记下来：换图后要通知原副本里剩下的人刷新在场名单
   const prevMap = String(p.mapId ?? '');
   const prevRoom = String(ctx.roomId ?? '');
+  // 第 197 轮：进 FubenConfig 登记图（含团本 T_ 图）复位本轮伤害统计（S2C_340）。
+  if (fubenRowOf(mapId)) fsReset(p, mapId);
   if (isCopyMap(mapId)) {
     if (!isCopyMap(prevMap)) p.returnMapId = prevMap || 'm1001';
     ctx.fubenCleared = false;

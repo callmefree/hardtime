@@ -475,6 +475,8 @@ export interface PlayerRecord {
   zgzl?: { stage?: number; claimed?: string[]; day?: string; gift?: string[]; kills?: Record<string, number>; signin?: number };
   /** 第 196 轮：战前签到 2141/2142 台账（anchor=14 天窗口起点；sign=已领 ZhanQianSignData.id）。 */
   zhanQian?: { anchor?: number; sign?: string[] };
+  /** 第 197 轮：副本伤害统计（S2C_340 的玩家级台账，仅统计当前副本图，进图复位） */
+  fubenStat?: { mapId?: string; hurt?: number; cure?: number; boss?: number; die?: number; at?: number };
   /** 189：副本 BOSS 首杀 / 亲交领取账本（fubenclaim.ts 的 FcState；老档缺失 → 运行时惰性建 {}） */
   /** 第 189 轮 Batch-C1：公会伙伴方案(1119) 与对决不难度选择(1123) 留痕 */
   ga?: { huoBanPrograms?: Record<string, number>; duelPick?: { level: number; targetId: string; serverId: string; at: number } };
