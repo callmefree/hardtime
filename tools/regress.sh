@@ -12,6 +12,10 @@
 # 热更表的联机验证走 tools/acceptance.sh（HOT_PORT / OLD_PORT 双表）与 tools/check-*.mjs。
 set -u
 cd "$(dirname "$0")/.."
+# 夹具自愈（第 190 轮）：probe-buff 每次吃掉 1 个 I0050001，重复回归会把存档吃空 → 假红 39/1。
+# 开头幂等补回（已有就跳过），保证这份脚本可以反复运行。
+node tools/regress-topup.mjs || true
+
 out=docs/p2-regress.md
 rows=()
 pass=0; fail=0
