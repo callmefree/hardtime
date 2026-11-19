@@ -319,6 +319,28 @@ export function motaReset(): void {
   states.clear();
 }
 
+/**
+ * 第 199 轮：1421 晋级弹窗（客户端 GuildMoTaJinJiPopDlg.refresh 用 guild_mota_txt1 =
+ * SCRIPTFANYI000540「恭喜您的公会积分位于第 %s 名，成功晋级即将前往第 %s 层」，
+ * 第一个参数是名次、第二个是层数）。名次按「同层已存在的公会状态」实时排名：
+ * 本服只有真实在场的公会参与排名，不虚构其它公会。
+ */
+export function motaRankOf(st: MotaState): number {
+  const peers = [...states.values()].filter((s) => s.ceng === st.ceng);
+  peers.sort((a, b) => (Number(b.guildScore) || 0) - (Number(a.guildScore) || 0)
+    || String(a.guildId).localeCompare(String(b.guildId)));
+  const i = peers.findIndex((s) => s.guildId === st.guildId);
+  return i < 0 ? 1 : i + 1;
+}
+
+/** 1421 IntStrMsg：intValue=名次，strValue=层数（客户端两个 %s 依序取这两个字段）。 */
+export function motaPromotePayload(rank: number, ceng: number) {
+  return {
+    intValue: Math.max(1, Math.trunc(Number(rank) || 1)),
+    strValue: String(Math.max(1, Math.trunc(Number(ceng) || 1))),
+  };
+}
+
 /** 推进阶段；返回是否发生变化（变了就要 world.save()） */
 export function motaTick(st: MotaState, now = Date.now()): boolean {
   let changed = false;

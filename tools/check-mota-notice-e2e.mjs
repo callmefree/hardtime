@@ -137,6 +137,13 @@ ck('type=1 的剩余毫秒 ≈ 5 分钟（MOTA_REST_MS）', Math.round(restLeft 
 ck('type=1 的剩余毫秒 < 30 分钟（面板进度条不变负）', restLeft < 30 * 60000);
 ck('B（同会在线）也收到 type=1', !!B.waitF(1416, (x) => Number(x.d?.intValue ?? 0) === 1, 500));
 
+// 第 199 轮：1421 晋级弹窗与 1416 同一跃迁（一场打完、层数 1→2），文案 guild_mota_txt1 = SCRIPTFANYI000540
+const promote1 = await A.waitF(1421, (x) => String(x.d?.strValue ?? '') === '2', 2500);
+ck('④b 一场结束且层数递增 → 收 1421 晋级弹窗', !!promote1);
+ck('1421 的 intValue 是名次（>=1）', Number(promote1?.d?.intValue ?? 0) >= 1);
+ck('1421 的 strValue 是层数 2', String(promote1?.d?.strValue ?? '') === '2');
+ck('B（同会在线）也收到 1421', !!B.waitF(1421, (x) => String(x.d?.strValue ?? '') === '2', 800));
+
 await A.send(9, { str: 'motaNext' });
 const signNotice = await A.waitF(1416, (x) => Number(x.d?.intValue ?? 0) === 2, 2500);
 ck('⑤ 进 SIGN 后收到 type=2 报名开启', !!signNotice);
@@ -196,6 +203,16 @@ const pullNotice = await B.waitF(1416, (x) => Number(x.d?.intValue ?? 0) === 3, 
 ck('⑦ kind=3 拉队员 → 被拉者收 type=3', !!pullNotice);
 ck('⑦ A 全程只收到阶段事件（无 3/4/5 私发）',
   A.hits(1416).every((x) => [1, 2].includes(Number(x.d?.intValue ?? 0))));
+
+// 第 199 轮：第二场（2→3）照推 1421；层数 3→1 是新周期回绕，不算晋级，不弹
+clearAll();
+for (let i = 0; i < 4; i++) { await A.send(9, { str: 'motaNext' }); await sleep(120); }
+const promote2 = await A.waitF(1421, (x) => String(x.d?.strValue ?? '') === '3', 2500);
+ck('⑧ 第二场结束层级 2→3 → 1421 层数 3', !!promote2);
+clearAll();
+for (let i = 0; i < 5; i++) { await A.send(9, { str: 'motaNext' }); await sleep(120); }
+await sleep(400);
+ck('⑨ 层级 3→1 回绕不算晋级，不推 1421', A.hits(1421).length === 0);
 
 ck('全程无 S2C_20 错误帧', A.hits(20).length === 0 && B.hits(20).length === 0);
 

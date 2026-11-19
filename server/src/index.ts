@@ -94,7 +94,7 @@ import {
   motaApply, motaApplyIds, motaMemberView, motaPlayerInfoPayload, motaPosPayload, motaSettlePayload,
   motaSign, motaStateOf, motaTargetPayload, motaTeamPayload, motaTick, motaNoticePayload,
   MOTA_NOTICE_JOIN_OK, MOTA_NOTICE_JOIN_REJECT, MOTA_NOTICE_JOIN_REMOVE, MOTA_NOTICE_REMIND, MOTA_NOTICE_SIGN_OPEN,
-  MOTA_REST, MOTA_SIGN, type MotaPeer, type MotaState,
+  MOTA_REST, MOTA_SIGN, MOTA_MATCH, motaRankOf, motaPromotePayload, type MotaPeer, type MotaState,
 } from './mota.ts';
 import { motaHarmGuildRankPayload, motaHarmPlayerRankPayload } from './guildmotarank.ts';
 // 第 170 轮：木桩伤害统计 1080（MzHarmInfo，复用 fubenroom 的木桩队态）
@@ -944,6 +944,13 @@ function motaTickNotice(st: MotaState, trigger: Ctx): boolean {
   if (!changed) return false;
   if (st.phase === MOTA_SIGN) motaNoticeAll(st.guildId, MOTA_NOTICE_SIGN_OPEN, 0, trigger);
   else if (st.phase === MOTA_REST) motaNoticeAll(st.guildId, MOTA_NOTICE_REMIND, Math.max(0, st.phaseEndsAt - Date.now()), trigger);
+  // 第 199 轮：1421 晋级弹窗 = 一场打完（MATCH→REST）且层数递增。3→1 是新周期回绕，不算晋级，不弹。
+  if (isHot() && before === MOTA_MATCH && st.phase === MOTA_REST && st.ceng >= 2) {
+    const body = motaPromotePayload(motaRankOf(st), st.ceng);
+    let n = 0;
+    for (const c of guildPeers(liveCtxs, st.guildId)) if (c.player) { c.push(1421, body, 0, 0); n++; }
+    trigger.log('MOTA 1421 promote ceng=' + body.strValue + ' rank=' + body.intValue + ' -> ' + n);
+  }
   trigger.log('MOTA PHASE ' + st.guildId + ' ' + before + '->' + st.phase);
   return true;
 }

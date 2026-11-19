@@ -47,7 +47,7 @@ const BAOSHI = [1961, 1962, 1963, 1964, 1965, 1966, 1967, 1968, 1970, 1971, 1972
 // C = 客户端空实现/无消费者，接了对玩家零收益，只能 ack 或保持沉默（11 个）。
 const AUDIT_A_DONE = [85, 480, 532, 733, 953, 989, 1079, 1511];
 // 审计判 B 类、但已补出真实模型的号（不在 A 类里，也不应再进 B 类批次）
-const MODEL_DONE = [315, 225, 31, 120, 429, 2061, 2062, 2063, 2064, 2142, 340, 1416];
+const MODEL_DONE = [315, 225, 31, 120, 429, 2061, 2062, 2063, 2064, 2142, 340, 1416, 1421];
 const AUDIT_B = [
   31, 114, 115, 116, 117, 118, 119, 120, 122, 197, 225, 315, 429, 933, 967, 1501, 1791, 1795, 2061,
   340, 1503, 1697, 1412, 1416, 1421, 1857, 1858, 1859, 531, 779, 724, 1504, 1852, 1853, 2063, 2064,
@@ -196,7 +196,7 @@ L.push('> 生成时间：' + now + ' UTC · 生成器：' + q('tools/roadmap.mjs
 L.push('');
 L.push('## 一句话现状');
 L.push('');
-L.push('C2S 已实现 **' + cov.c2s.handled + '/' + cov.c2s.reachable + '**（' + pct(cov.c2s.handled, cov.c2s.reachable) + '%），S2C 已下发 **' + cov.s2c.sent + '/' + cov.s2c.consumed + '**（' + pct(cov.s2c.sent, cov.s2c.consumed) + '%）；去重后仍有 **' + union.size + '** 个协议号未实现，其中 **' + hardIds.length + '** 个是缺外部条件的硬阻塞；其余 **' + softIds.length + '** 个经逐号审计为 **B 类 ' + bIds.length + ' 个（需先补数据模型）** 与 **C 类 ' + cIds.length + ' 个（客户端无行为，只能 ack）**。此前审计出的 **A 类 ' + AUDIT_A_DONE.length + ' 个有真实数据源，已在第 191 轮 B1 全部接线**；第 192–198 轮又补完 **' + MODEL_DONE.length + ' 个 B 类模型**（' + q(MODEL_DONE.join(' ')) + '）。');
+L.push('C2S 已实现 **' + cov.c2s.handled + '/' + cov.c2s.reachable + '**（' + pct(cov.c2s.handled, cov.c2s.reachable) + '%），S2C 已下发 **' + cov.s2c.sent + '/' + cov.s2c.consumed + '**（' + pct(cov.s2c.sent, cov.s2c.consumed) + '%）；去重后仍有 **' + union.size + '** 个协议号未实现，其中 **' + hardIds.length + '** 个是缺外部条件的硬阻塞；其余 **' + softIds.length + '** 个经逐号审计为 **B 类 ' + bIds.length + ' 个（需先补数据模型）** 与 **C 类 ' + cIds.length + ' 个（客户端无行为，只能 ack）**。此前审计出的 **A 类 ' + AUDIT_A_DONE.length + ' 个有真实数据源，已在第 191 轮 B1 全部接线**；第 192–199 轮又补完 **' + MODEL_DONE.length + ' 个 B 类模型**（' + q(MODEL_DONE.join(' ')) + '）。');
 L.push('');
 L.push('## 覆盖快照（实测）');
 L.push('');
@@ -208,7 +208,7 @@ L.push('| keyed handler 数 | ' + cov.handlers + ' |');
 L.push('| 字面量下发点数 | ' + cov.sentLiteralTotal + ' |');
 L.push('| 未实现唯一号（去重） | ' + union.size + ' |');
 L.push('| 已完成 A 类（第 191 轮 B1） | ' + AUDIT_A_DONE.length + ' |');
-L.push('| 后续补模型已完成（第 192–198 轮） | ' + MODEL_DONE.length + ' |');
+L.push('| 后续补模型已完成（第 192–199 轮） | ' + MODEL_DONE.length + ' |');
 L.push('| 硬阻塞 / B 类需补模型 / C 类无行为 | ' + hardIds.length + ' / ' + bIds.length + ' / ' + cIds.length + (unclassified.length ? ' / 未分类 ' + unclassified.length : '') + ' |');
 L.push('');
 L.push('> 口径：C2S 可达 = client-hot 源码真实引用（排除 MessageProto.ts）；S2C 有消费者 = 有 netFun/addEvent 注册；已下发 = index.ts 里 ' + q('ctx.send(<字面量>)') + '。明细见 ' + q('docs/proto-coverage-hot.md') + '。');
@@ -238,7 +238,7 @@ L.push('| 号 | 结论 |');
 L.push('| --- | --- |');
 L.push('| ' + q(AUDIT_A_DONE.join(' ')) + ' | 有真实配置/台账，已在第 191 轮 B1 接线并通过双表 e2e；明细见 ' + q('docs/status.md') + ' 第 191 轮小节。 |');
 L.push('');
-L.push('## 已完成 B 类补模型（' + MODEL_DONE.length + ' 号，第 192–198 轮）');
+L.push('## 已完成 B 类补模型（' + MODEL_DONE.length + ' 号，第 192–199 轮）');
 L.push('');
 L.push('| 号 | 模型 | 数据源与结论 |');
 L.push('| --- | --- | --- |');
@@ -250,6 +250,7 @@ L.push('| 429 | 猎人补给 | ' + q('lieRenConfigData') + ' 的 beginTime/endTi
 L.push('| 2142 | 战前签到 | ' + q('ZhanQianSignData') + ' 14 天与 ' + q('ZhanQianConstData.openTimeDay') + '；2141 QDInfo（今天可领/过去可补签/已签=3）、2142 领取与补签，奖励含 10202 数字货币走 p.wallets + S2C_11。见 ' + q('docs/status.md') + ' 第 196 轮。 |');
 L.push('| 2061–2064 | 追赶助力（ZGZL） | ' + q('TbJiaSuTaskData') + ' 35 条任务（7 Stage × 5）与 ' + q('TbMeiRiGiftData') + ' 7 档每日奖励；登录 2061 入口、2062 面板、2063 领任务、2064 领每日奖励，签到与击杀真实计数。见 ' + q('docs/status.md') + ' 第 195 轮。 |');
 L.push('| 340 | 副本伤害统计 | 服务端 C2S_111 的真实扣血 + 玩家死亡事件落 ' + q('PlayerRecord.fubenStat') + '（进副本复位，只统计 FubenConfig 登记图）；214 退出时推 S2C_340 HurtTongjiResp，一个玩家一组、isZhujiao=1。见 ' + q('docs/status.md') + ' 第 197 轮。 |');
+L.push('| 1421 | 纷争魔塔晋级 | 真实晋升 = 同一跃迁里 ' + q('MotaState.ceng') + ' 递增（3→1 回绕不算）；名次取同层所有公会按积分降序（同分按 guildId 稳定），推 S2C_1421 {intValue:名次, strValue:层数}，客户端填 ' + q('guild_mota_txt1') + '（SCRIPTFANYI000540）。见 ' + q('docs/status.md') + ' 第 199 轮。 |');
 L.push('| 1416 | 纷争魔塔跑马灯 | 事件源是 ' + q('MotaState') + ' 的真实阶段跃迁（进 SIGN / 进 REST）与 1404 审批结果，零新增台账；' + q('MOTA_NOTICE_*') + ' 1 必播报开报名（strValue 毫秒）/ 2 报名开启 / 3 入队 / 4 被拒 / 5 被移出，只推当事人。见 ' + q('docs/status.md') + ' 第 198 轮。 |');
 L.push('');
 L.push('## 待补模型（B 类，' + bIds.length + ' 号）');
