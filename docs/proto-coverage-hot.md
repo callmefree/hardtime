@@ -8,12 +8,12 @@
 | 维度 | 数值 | 口径 |
 |---|---|---|
 | 热更表消息号 | req 727 / resp 1064 / 并集 1298 | `proto/hot/msgmap.json` |
-| 服务端 handler | **1008** | `server/src/index.ts` handler 表 |
-| 服务端字面量下发号 | **903** | `ctx.send(<id>)` / `sendAs(<id>)` |
+| 服务端 handler | **1015** | `server/src/index.ts` handler 表 |
+| 服务端字面量下发号 | **908** | `ctx.send(<id>)` / `sendAs(<id>)` |
 | C2S 客户端可达 | **1007**（有请求体 696 + 无请求体 311） | client-hot 源码引用 ∩ 热更表 |
-| C2S 已实现 / 缺口 | **951 / 56**（94.4%） | 可达 ∩ handler |
+| C2S 已实现 / 缺口 | **958 / 49**（95.1%） | 可达 ∩ handler |
 | S2C 客户端有消费者 | **846** | client-hot 源码引用 ∩ 热更表 |
-| S2C 已下发 / 缺口 | **688 / 158**（81.3%） | 消费者 ∩ 字面量下发 |
+| S2C 已下发 / 缺口 | **691 / 155**（81.7%） | 消费者 ∩ 字面量下发 |
 | 表外死号 | handler 15 / send 3 | 号不在 req ∪ resp |
 
 ## 1. 为什么不是「727 条全写 handler」
@@ -40,17 +40,17 @@
 | `ZhuLiZhuiGanDlg.ts` | 2 | 2063, 2064 |
 | `ChongZhiManager.ts` | 2 | 2133, 2138 |
 | `NetClient.ts` | 1 | 41 |
-| `FubenReward1Dlg.ts` | 1 | 203 |
-| `MainMiniMap.ts` | 1 | 217 |
-| `FubenRewardDlg.ts` | 1 | 218 |
-| `FuBenAutoAI.ts` | 1 | 342 |
-| `FubenReplayDlg.ts` | 1 | 347 |
-| `FubenReadyDlg.ts` | 1 | 348 |
-| `TeamFubenManager.ts` | 1 | 431 |
 | `RechargeManager.ts` | 1 | 474 |
 | `RechargePopDlg.ts` | 1 | 476 |
 | `SpringSelBigPrizeDlg.ts` | 1 | 739 |
 | `PlatformManager.ts` | 1 | 822 |
+| `AlipayManager.ts` | 1 | 825 |
+| `SelExtendEquipDlg.ts` | 1 | 1291 |
+| `MagicZhuanHuaView.ts` | 1 | 1292 |
+| `BaoShiGIDlg.ts` | 1 | 1961 |
+| `BaoShiShengJiDlg.ts` | 1 | 1963 |
+| `ChaCaoItem.ts` | 1 | 1967 |
+| `BaoShiDuoCaiView.ts` | 1 | 1973 |
 
 ## 3. S2C 缺口按响应类型归组（前 20）
 
@@ -63,11 +63,11 @@
 | `Accepttask` | 9 | 1342, 1446, 1580, 1584, 1703, 1761, 1864, 1889, 2136 |
 | `IdsMsg` | 5 | 21, 115, 479, 532, 1961 |
 | `Int2Msg` | 5 | 225, 573, 1575, 1859, 2148 |
-| `StartGame` | 4 | 309, 347, 1631, 1811 |
-| `IntStrMsgList` | 3 | 431, 726, 739 |
+| `StartGame` | 3 | 309, 1631, 1811 |
 | `Int4StrMsg` | 3 | 671, 674, 722 |
 | `HeroDWLootList` | 2 | 216, 1511 |
 | `CopyMapResultResp` | 2 | 349, 728 |
+| `IntStrMsgList` | 2 | 726, 739 |
 | `TanBaoInfo` | 2 | 928, 1885 |
 | `CombatLogList` | 2 | 967, 1908 |
 | `Str3Msg` | 2 | 1501, 1791 |

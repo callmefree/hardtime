@@ -38,6 +38,10 @@ import {
   addRobotToRoom, roomPayload, setFollow, setReadyOf, type RoomState,
 } from './rooms.ts';
 import {
+  ff203Kind, ffAllocApply, ffKuafuExpPayload, ffAllocStateOf, ffFollowTarget, ffMapVerNum, ffMinRoom, ffParse342,
+  ff348Plan, ffParse347, ffParse348, ffReadyTeamPayload, ffStartRoomCheck, ffZhanlingRedList, type FfAllocState,
+} from './fubenflow.ts';
+import {
   mjMaxCeng, mzAdd, mzEnd, mzRemove, mzStart, mzTeamPayload, partnersPayload, setProgramIndex,
   skillYuShePayload,
 } from './fubenroom.ts';
@@ -2540,6 +2544,29 @@ const handlers: Record<number, Handler> = {
     broadcastRoom(room, ctx);
     ctx.log(`TEAM ROOM ROBOT ${leave ? 'LEAVE' : 'JOIN'} ${room.roomId} ${gid}（${room.members.length}+${room.robots.length}/${room.playersNum}）`);
   },
+  // 342 跟随队长寻路（Id2Msg{str1=mapId, str2=队长 id} → Int3Msg{it1,it2,it3}，HOT-only）
+  // 客户端 it3==0 → 弹 team_follow_err_tip + stopFollowing()；it3!=0 → startAutoMove(mapId, it1, it2)。
+  // 全仓库没有可走格/碰撞体系，只能三级回退：队长当前格 → MapConfig.inPoints 出生点 → 失败。
+  342: (d, ctx, uuid) => {
+    if (!isHot()) return ctx.ack(342, uuid);
+    const p = ctx.player;
+    if (!p) return ctx.send(342, { it1: 0, it2: 0, it3: 0 }, -1, uuid);
+    const req = ffParse342(d, String(p.id));
+    if (!req.ok) {
+      ctx.send(342, { it1: 0, it2: 0, it3: 0 }, -1, uuid);
+      ctx.log("FUBEN FOLLOW 342 " + p.name + " reject=" + (req.reason ?? "-") + " map=" + req.mapId + " lead=" + req.leaderId);
+      return;
+    }
+    const lead = world.byId(req.leaderId);
+    const res = ffFollowTarget({
+      selfMapId: req.mapId,
+      leader: lead
+        ? { id: String(lead.id), mapId: String(lead.mapId ?? ""), x: Number(lead.mapX ?? 0), y: Number(lead.mapY ?? 0) }
+        : null,
+    });
+    ctx.send(342, { it1: res.it1, it2: res.it2, it3: res.it3 }, 0, uuid);
+    ctx.log("FUBEN FOLLOW 342 " + p.name + " -> lead=" + req.leaderId + " src=" + res.source + " (" + res.it1 + "," + res.it2 + ") err=" + (res.reason ?? "-"));
+  },
   // 1013 设置跟随（Str2Msg{strValue gid, strValue2 followGid}）：客户端只判 code
   1013: (d, ctx, uuid) => {
     const room = getRoom(String(ctx.roomId ?? ''));
@@ -3231,6 +3258,34 @@ const handlers: Record<number, Handler> = {
   //   ctx.send(338, { it: 0 }, 0, uuid);
   //   ctx.log("QINJIAO RED ver=" + Number(d?.it ?? 0));
   // },
+  // 203 战利品分配选择（AllocationChoose{currIndex,itemIndex,num}，两表均无 resp → 只能 ack）
+  // 客户端三语义：num∈{10,100,1000,10000} 竞价；num==-1 放弃；num∈{0,1,2} 掷点。
+  // 这里只落「谁在哪一行选了什么」，真发奖仍走既有 202（maybeFubenClear），218 从这本台账取「已落定的人」。
+  203: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 203, -1, uuid);
+    const key = fbAllocBattleKey(ctx, p);
+    const r = ffAllocApply(fbAllocStateFresh(key), d, { playerId: String(p.id) });
+    if (!r.ok) {
+      ctx.log("FUBEN ALLOC 203 reject " + p.name + " reason=" + (r.reason ?? "-") + " cur=" + r.key);
+      return ackCode(ctx, 203, -1, uuid);
+    }
+    fbAllocLedger.set(key, r.state);
+    ctx.ack(203, uuid);
+    ctx.log("FUBEN ALLOC 203 " + p.name + " kind=" + r.kind + " key=" + r.key + " cost=" + r.cost + " n=" + r.state.picks.length);
+  },
+  // 218 分配行已落定名单（无请求体 → GrillTeam{teamInfo}，HOT-only）
+  // 客户端 refreshPersonReward 只读 teamInfo[i].strValue（== 玩家 id），且 teamInfo.length 无守卫
+  // ⇒ 空数组在 defaults:false 下被整段省略 → 客户端收到 undefined 直接抛，必须至少 1 行（ffReadyTeamPayload 已兜底）。
+  218: (_d, ctx, uuid) => {
+    if (!isHot()) { ctx.ack(218, uuid); return; }
+    const p = ctx.player;
+    if (!p) { ctx.ack(218, uuid); return; }
+    const st = fbAllocStateFresh(fbAllocBattleKey(ctx, p));
+    const ids = Array.from(new Set(st.picks.map((x) => x.playerId)));
+    ctx.send(218, ffReadyTeamPayload(ids), 0, uuid);
+    ctx.log("FUBEN ALLOC 218 " + p.name + " ready=" + ids.length);
+  },
   // 343 英雄副本宝箱（无请求体 → CopyBoxList）
   343: (_d, ctx, uuid) => {
     const p = ctx.player;
@@ -3254,6 +3309,60 @@ const handlers: Record<number, Handler> = {
     });
     ctx.send(727, body, 0, uuid);
     ctx.log("COPY BOX 727 " + String(p.mapId ?? "") + " n=" + body.boxes.length);
+  },
+  // 347 回放 / 再来一次 → 打开准备房（StartGame{mapId,roomId} → Room，HOT-only）
+  // 客户端只发 {roomId}（无 mapId、无回调）⇒ mapId 只能从房间 / 当前所在图兜底。
+  347: (d, ctx, uuid) => {
+    if (!isHot()) return ctx.ack(347, uuid);
+    const p = ctx.player;
+    if (!p) return ctx.ack(347, uuid);
+    const req = ffParse347(d);
+    let room = getRoom(req.roomId || String(ctx.roomId ?? ""));
+    const mapId = String(room?.mapId || req.mapId || p.mapId || "");
+    if (!mapId) return ctx.send(347, ffMinRoom({ mapId: "", leaderId: String(p.id) }), -1, uuid);
+    if (!room) {
+      room = createRoom(mapId, memberOf(p), {
+        allocationType: 3,
+        teamMode: ffMapVerNum(mapId) ? 1 : 0,
+        join: 1,
+        pushId: roomPushId(),
+      });
+      ctx.roomId = room.roomId;
+      mpJoin(ctx);
+      ctx.log("FUBEN REPLAY 347 create " + room.roomId + " map=" + mapId);
+    }
+    const chk = ffStartRoomCheck(fbRoomSlim(room), String(p.id));
+    if (!chk.ok) {
+      ctx.send(347, ffMinRoom({ roomId: room.roomId, mapId, leaderId: String(p.id) }), -1, uuid);
+      ctx.log("FUBEN REPLAY 347 " + p.name + " reject=" + (chk.reason ?? "-") + " room=" + room.roomId);
+      return;
+    }
+    ctx.send(347, roomPayload(room, String(p.id)), 0, uuid);
+    ctx.log("FUBEN REPLAY 347 " + p.name + " room=" + room.roomId + " action=" + chk.action + " alloc=" + room.allocationType);
+  },
+  // 348 准备 / 拒绝（JoinRoom{type 0 准备 / 1 拒绝, roomId}，两表均无 resp → 只能 ack）
+  348: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 348, -1, uuid);
+    const req = ffParse348(d);
+    const room = getRoom(req.roomId || String(ctx.roomId ?? ""));
+    const plan = ff348Plan(req, fbRoomSlim(room), String(p.id));
+    if (!room || plan.code !== 0) return ackCode(ctx, 348, -1, uuid);
+    let dissolved = false;
+    if (plan.action === "ready") {
+      // ⚠ 348 的 type 与 705 语义相反：705 是 0=取消/1=准备，348 是 0=准备/1=拒绝。
+      //   必须硬写 1（置为已准备），不能把 348 的 type 直接透传给 setReadyOf。
+      setReadyOf(room, String(p.id), 1);
+    } else if (plan.leave) {
+      if (!room.rejects.includes(String(p.id))) room.rejects.push(String(p.id));
+      dissolved = leaveRoom(room, String(p.id)).dissolved;
+      ctx.roomId = "";
+      mpLeave(ctx);
+      if (dissolved) removeRoom(room.roomId);
+    }
+    ackCode(ctx, 348, 0, uuid);
+    if (plan.broadcast && !dissolved) broadcastRoom(room, ctx);
+    ctx.log("FUBEN READY 348 " + p.name + " " + (plan.action ?? "-") + " room=" + room.roomId + " ready=" + room.ready.length + " dissolved=" + (dissolved ? 1 : 0));
   },
   // 346 再来一次 / 战斗回放（无请求体 → Room）：有房回房态，单刷回最小可用 Room
   346: (_d, ctx, uuid) => {
@@ -8316,10 +8425,37 @@ const handlers: Record<number, Handler> = {
     }
     ctx.log(`BOSS PANEL n=${list.length}`);
   },
+  // 217 跨服经验加成提示（无请求体 → Int2Str2Msg，HOT-only）
+  // 客户端 MainMiniMap.btnexpkf：默认区读 intValue/strValue，TBC 区读 intValue2/strValue2；
+  // strValue<=0 → 显示「无加成」，否则把两个数格式化成「加成 xx%」。strValue 必须是字符串数字。
+  217: (_d, ctx, uuid) => {
+    if (!isHot()) { ctx.ack(217, uuid); return; }
+    const p = ctx.player;
+    if (!p) { ctx.ack(217, uuid); return; }
+    const mapId = String(p.mapId ?? "");
+    const body = ffKuafuExpPayload({ mapId, level: Number(p.lv ?? 0), tbcLv: 0 });
+    ctx.send(217, body, 0, uuid);
+    ctx.log("KUAFU EXP 217 " + p.name + " map=" + mapId + " lv=" + p.lv + " -> " + body.intValue + "/" + body.strValue + " " + body.intValue2 + "/" + body.strValue2);
+  },
   // 721 组队副本状态 TeamFuBenStatus{teamFubenlist:Int4StrMsg}（strValue=副本 id）
   721: (_d, ctx, uuid) => {
     const list = fubenIds().map((id) => ({ strValue: id }));
     ctx.send(721, { teamFubenlist: list }, 0, uuid);
+  },
+  // 431 团本战令红点（无请求体 → IntStrMsgList{list,hdEndTime}，HOT-only）
+  // 客户端 redCheckObject 同时登记 mainType 与 teamZhanling[0] 两种键 ⇒ 每组发两行（ffZhanlingRedList 已处理）。
+  // 口径与 491/492 共用一本账（p.funds 已购 / p.fundClaimed 已领），领完自动消失；claim key 必须与 492 逐字一致。
+  431: (_d, ctx, uuid) => {
+    if (!isHot()) { ctx.ack(431, uuid); return; }
+    const p = ctx.player;
+    const claimedSet = new Set(p?.fundClaimed ?? []);
+    const res = ffZhanlingRedList({
+      level: Number(p?.lv ?? 0),
+      bought: (g) => (p ? boughtFund(p, Number(g)) : false),
+      claimed: (k) => claimedSet.has(k),
+    });
+    ctx.send(431, { list: res.list, hdEndTime: res.hdEndTime }, 0, uuid);
+    ctx.log("TEAM ZHANLING 431 " + (p?.name ?? "-") + " red=" + (res.detail.filter((x) => x.red).map((x) => x.group).join(",") || "-") + " n=" + res.list.length);
   },
   // ---- 第 141 轮：幻化 HuanHua 族 691/692/693/694/695 + 696 面板同步（语义见 server/src/huanhua.ts）----
   // 幻化币走属性通道 10023（CURRENCY_KEYS 已收录 → S2C_15），面板与按钮状态都读它。
@@ -13365,6 +13501,42 @@ const EQUIP_COMPARE_PLACEHOLDER = {
 
 /** 在线连接表：聊天广播要走它（单机里通常只有 1 个连接，探针会开 2 个） */
 const liveCtxs = new Set<Ctx>();
+/** 203 战利品分配台账（第 189 轮 Batch-C2）：一次副本战斗一个 key。
+ *  团队 → room:<roomId>；单刷 → solo:<playerId>:<mapId>。
+ *  只服务 218 的「谁已落定」；真发奖走既有 202，不持久化、重启即清。 */
+const fbAllocLedger = new Map<string, FfAllocState>();
+const FB_ALLOC_TTL_MS = 30 * 60 * 1000;
+
+/** RoomState.members 是 RoomMember[]，而 fubenflow 的 FfRoomSlim 要 string[]（成员 id）—— 必须适配，
+ *  否则 includes(playerId) 恒 false，347 永远回 not_member、348 永远 code=-1。 */
+function fbRoomSlim(room: RoomState | null | undefined) {
+  if (!room) return null;
+  return {
+    roomId: room.roomId,
+    mapId: room.mapId,
+    leaderId: room.leaderId,
+    members: room.members.map((m) => String(m.id)),
+    rejects: room.rejects,
+    startedAt: room.startedAt,
+  };
+}
+
+function fbAllocBattleKey(ctx: Ctx, p: PlayerRecord): string {
+  const roomId = String(ctx.roomId ?? "");
+  return roomId ? "room:" + roomId : "solo:" + String(p.id) + ":" + String(p.mapId ?? "");
+}
+
+/** 最后一次选择超过 30 分钟就当新战斗（避免上一局残留把 218 点亮）。 */
+function fbAllocStateFresh(key: string): FfAllocState {
+  const st = ffAllocStateOf(fbAllocLedger.get(key));
+  const last = st.picks.reduce((m, x) => (x.at > m ? x.at : m), 0);
+  if (last && Date.now() - last > FB_ALLOC_TTL_MS) {
+    fbAllocLedger.delete(key);
+    return { picks: [] };
+  }
+  return st;
+}
+
 
 wss.on('listening', () => console.log(`${ts()} listening 0.0.0.0:${PORT}  world=${WORLDFILE}`));
 

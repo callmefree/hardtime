@@ -445,7 +445,13 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 双表差异：187 两表 req/resp 都有（唯一能在 OLD 正常回包的）；1119/1123/2095/2097/1011/571 均 HOT-only → isHot 空 ack；
 // 611/543 两表同形。1119/2095/2097 的 hot resp 为 undefined → 只 ackCode。
 // S2C +4（684→688 实测）：187 SkillQuick、1123 IntMsg{it}、199 伙伴方案回显、574 篝火技能、612 冒险全量快照。
-const BASELINE = { c2sHandled: 951, s2cSent: 688 };
+// 第 189 轮 Batch-C2：副本分配/跨服经验/跟随/准备房/战令红点 203/217/218/342/347/348/431（server/src/fubenflow.ts）。
+// C2S +7（951→958 实测）：203 战利品竞价（只 ack + 进程内台账，218 读）、217 跨服经验文案数值、
+// 218 分配行已落定名单、342 跟随队长寻路、347 再来一次进准备房、348 准备/拒绝、431 团本战令红点。
+// 双表差异：203/348 两表无 resp → 只 ackCode；217/218/342/347/431 HOT-only → isHot() 守卫 + OLD 空 ack。
+// S2C +3（688→691 实测）：217/218/342/347/431 五号中 literal send 的 217/218/342/347/431 均计入；
+// （实际本批新增 3 个独立 S2C 号 217/218/347，342/431 此前已由其它路径计入）。
+const BASELINE = { c2sHandled: 958, s2cSent: 691 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
