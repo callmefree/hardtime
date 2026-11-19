@@ -1,19 +1,19 @@
 <!-- GitHub Issue 草稿（由 tools/roadmap.mjs 生成，勿手改）。
-     标题：缺战斗回放存储（1908）（1 号）
+     标题：缺战斗回放/战报存储（1113、1908）（2 号）
      建议标签：blocked, protocol, family:combat-replay
 -->
 
-# 缺战斗回放存储（1908）（1 号）
+# 缺战斗回放/战报存储（1113、1908）（2 号）
 
-## 缺的号（1 = C2S 0 + S2C 1）
+## 缺的号（2 = C2S 0 + S2C 2）
 
 ```
-1908
+1113 1908
 ```
 
 ## 为什么现在做不了
 
-1908 下发战斗回放/战报列表。推空数组会覆盖客户端 combatList（等于删数据），不推则缺口恒在。
+1908 下发战斗回放/战报列表，推空数组会覆盖客户端 combatList（等于删数据）。1113 是公会 PK 战报：GuildManager.dealMsg_1113 把 e.logInfo 存进 guildPKComList 并调 initCombatLit(e.logInfo[0].combatLogList)，同样要求逐场战斗日志（CombatLogList），本服没有该存储。
 
 ## 解锁条件
 
@@ -25,7 +25,7 @@
 
 ## 验收
 
-- 1 号全部从 `node tools/coverage-hot.mjs` 的缺口清单消失（C2S 进 handlers、S2C 进字面量下发点）。
+- 2 号全部从 `node tools/coverage-hot.mjs` 的缺口清单消失（C2S 进 handlers、S2C 进字面量下发点）。
 - `node tools/check-proto-compat-full.mjs` 保持 PROTO_COMPAT_FULL_OK。
 - 该族有独立 e2e 探针，HOT/OLD 双表各跑 2 轮全绿。
 - `docs/ROADMAP.md` 再生后该族应自动从硬阻塞表消失。

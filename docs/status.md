@@ -2264,3 +2264,19 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
 - **验证**：`bash /workspace/.tmp/r189/gate-accept.sh` → 91 项，`SUMMARY pass=91 fail=0`，日志 `/workspace/.tmp/acceptance-20261119-220928`；14 个新单元逐条实跑退出码 0（`adlw 35/35`、`fbfree 21/21`、`shengwang 46/46`、`zgzl 66/66`、`zhanqian 45/45`、`zqt 75/75`、`mota_notice 29/29`、`mota_promote 18/18`、`motaprehurt 34/34`、`fubenstat 57/57`、`redpoint 20/20`、`aprilfools 51/51`、`m1a 44/44`、`gmisc 72/72`）。
 - **决定性数字**：覆盖率维持 `c2s=976/1007 gap=31`、`s2c=756/846 gap=90`（可下发口径 91.6%）、handlers 1033、sends 980——本轮只补门禁与探针，不改产品代码。
 - **诚实边界**：新增的 14 项只覆盖**离线单测**；各模块的 HOT/OLD 双表 e2e 仍跑在各自的隔离服 gate 脚本（`/workspace/.tmp/r19x|r20x/gate-*.sh`），未并入 `acceptance.sh`——它们需要独立端口与独立夹具，混进 9100/19100 的验收会互相污染。
+
+## 第 206 轮：A/B/C 分类更正（客户端分发机制）+ 团本通行证族 + 人工验收清单
+
+- **为什么有这一轮**：第 205 轮补完验收脚本后发现 `docs/github-issues/` 与 ROADMAP 的 A/B/C 分类里有一批判错。根因是一条被反复使用的判据错了。
+- **判据更正（本轮最重要的一条）**：`client-hot/NetClient.ts` 的分发原文是
+  `this.netFun[n]?this.netFun[n].call(this,e,o):c.instance.emit(n,e,o,l),c.instance.emit(u.RECEIVE_MSG,n)`
+  ⇒ **没有 `netFun` 条目的 S2C 也会以消息号作为事件广播**，任何面板用 `addEvent(S2C_x, cb)` 都能收到。
+  所以「在 `NetClient.ts` 里 grep 不到 `netFun[S2C_x]` ⇒ 客户端无消费者 ⇒ 判 C 类」是**无效判据**。正确做法是扫全客户端（`client-hot/**/*.ts`，排除 `MessageProto.ts`）里的 `S2C_<id>` 引用。
+- **据此移回硬阻塞族的三个号**：
+  - **1113**（原第 204 轮改判 C）：`client-hot/GuildManager.ts` 的 `dealMsg_1113` 把 `e.logInfo` 存进 `guildPKComList` 并调 `initCombatLit(e.logInfo[0].combatLogList)`，是公会 PK 战报，要求逐场 `CombatLogList` ⇒ 归入 `combat-replay` 族（与 1908 同族）。
+  - **2148/2149**（团本通行证）：`client-hot/TeamFbPassView.ts` 真收 `S2C_2148`/`S2C_2149`；但 6 张 `ZhanQian*.txt` 里没有任何战备积分列（脚本扫 point/Point/exp/jifen/score 全 0 命中），`FundInfo.count` 无真实来源 ⇒ 新建硬阻塞族 `zhanqian-pass`。
+- **C 类收敛到 7 号**：183/185/194（`netFun` 是空函数体）、50/726（`TeamFubenManager` 只 log）、725 与 2144/2146（全客户端 0 引用）。
+- **新增硬阻塞族 `zhanqian-pass`**（`docs/github-issues/11-zhanqian-pass.md`）：写明 `ZhanQianPassData` 20 档门槛与双轨奖励齐全、`TeamFbPassView` 的消费路径、缺的正是「战备积分」这一数值及其来源绑定；解锁条件与解锁后动作按既有四问格式写全。
+- **新增 `docs/manual-acceptance.md`（人工验收清单，82 行）**：把离线探针覆盖不到的部分交给人——环境自检（含 GM 非内网必须被拒）、双人联机基线、公会与魔塔、活动福利、战斗内、异常边界、记录模板、以及明确「不属于人工验收」的阻塞项。README 文档地图与 HANDOVER 首部已加指针。
+- **决定性数字**：去重缺口总数不变（96），但分布变了——硬阻塞 **61 → 64**、B 类 25（不变）、C 类 **10 → 7**；issue 草稿 **11 → 12** 份（10 族 + device → 11 族 + device，`12-device-dual-login.md`，旧 `11-device-dual-login.md` 已删）。`node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE`。
+- **诚实边界**：本轮**不动产品代码**，覆盖率（C2S 976/1007、S2C 756/846、handlers 1033、sends 980）全部维持第 205 轮数值；`zhanqian-pass` 的积分来源只是「找不到配置依据」，不等于官方没有该数值——等拿到更全的表或客户端计算路径再解锁。

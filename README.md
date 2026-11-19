@@ -13,7 +13,7 @@
 
 > 数字由 `node tools/roadmap.mjs` 从覆盖率工具实时生成，**以 [docs/ROADMAP.md](docs/ROADMAP.md) 为准**；本表可能落后于最新提交。
 
-**接手第一站 → [docs/ROADMAP.md](docs/ROADMAP.md)**：一页看完现状、剩余缺口、6 个建议批次与 9 个硬阻塞族（每族的解锁条件见 [docs/github-issues/](docs/github-issues/)）。
+**接手第一站 → [docs/ROADMAP.md](docs/ROADMAP.md)**：一页看完现状、剩余缺口、6 个建议批次与 11 个硬阻塞族（每族的解锁条件见 [docs/github-issues/](docs/github-issues/)）。
 
 ## 快速开始
 
@@ -46,6 +46,7 @@ HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh   # 完整八步 77 项
 - [docs/00-overview.md](docs/00-overview.md) —— 怎么跑起来、目录职责
 - [docs/final-acceptance.md](docs/final-acceptance.md) —— 逐轮决定、决定性数字与每条「诚实边界」
 - [docs/HANDOVER-next.md](docs/HANDOVER-next.md) —— 交接（首部「最新状态」）
+- [docs/manual-acceptance.md](docs/manual-acceptance.md) —— 人工真机/双开验收清单（离线探针覆盖不到的部分）
 - [docs/proto-coverage-hot.md](docs/proto-coverage-hot.md) —— 协议覆盖明细（生成物）
 - [docs/next-phase-plan.md](docs/next-phase-plan.md) —— 里程碑 M1–M4 计划与交付状态
 

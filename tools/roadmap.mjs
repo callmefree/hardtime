@@ -52,9 +52,13 @@ const AUDIT_B = [
   31, 114, 115, 116, 117, 118, 119, 120, 122, 197, 225, 315, 429, 933, 1501, 1791, 1795, 2061,
   340, 1503, 1697, 1416, 1421, 1857, 1858, 1859, 531, 779, 724, 1504, 1852, 1853, 2063, 2064,
   1351, 1395, 1446, 1781, 1864, 1889, 2062, 2142,
+  1113, 2148, 2149,
 ];
-// 1113 原判 B，第 204 轮复查 client-hot/NetClient.ts 里没有 S2C_1113 消费者 ⇒ 改判 C（无行为）。
-const AUDIT_C = [183, 185, 194, 50, 726, 725, 1505, 2144, 2146, 2148, 2149, 1113];
+// 第 206 轮更正：client-hot/NetClient.ts 的分发是 `this.netFun[n] ? this.netFun[n].call(...) : c.instance.emit(n,e,o,l)`，
+// **没有 netFun 条目的 S2C 也会以消息号作为事件广播**，面板用 `addEvent(S2C_x, cb)` 即可收到。
+// ⇒ 第 204 轮「NetClient 里找不到 S2C_1113 ⇒ 改判 C」的判据作废：GuildManager.dealMsg_1113 是真消费者（guildPKComList + initCombatLit），
+//    TeamFbPassView 也真收 S2C_2148/2149 ⇒ 1113/2148/2149 移回 B（缺模型），不进 C 类。
+const AUDIT_C = [183, 185, 194, 50, 726, 725, 1505];
 const FAMILIES = [
   {
     slug: 'baoshi',
@@ -99,9 +103,9 @@ const FAMILIES = [
   },
   {
     slug: 'combat-replay',
-    title: '缺战斗回放存储（1908）',
-    ids: [1908],
-    why: '1908 下发战斗回放/战报列表。推空数组会覆盖客户端 combatList（等于删数据），不推则缺口恒在。',
+    title: '缺战斗回放/战报存储（1113、1908）',
+    ids: [1113, 1908],
+    why: '1908 下发战斗回放/战报列表，推空数组会覆盖客户端 combatList（等于删数据）。1113 是公会 PK 战报：GuildManager.dealMsg_1113 把 e.logInfo 存进 guildPKComList 并调 initCombatLit(e.logInfo[0].combatLogList)，同样要求逐场战斗日志（CombatLogList），本服没有该存储。',
     need: '一个最小回放存储：每场战斗记录（帧序列或摘要）+ 玩家维度最近 N 场索引。',
     after: '解锁 1908，并为战报分享/复盘打底。'
   },
@@ -136,6 +140,14 @@ const FAMILIES = [
     why: 'client-hot/NetClient.ts 的 S2C_967 处理是 P.initCombatLit(t) + P.onQuick3V3Challenge()，后者立刻发 C2S_968/C2S_964 并拉跨服排名；本服没有跨服 3v3 匹配与对局，CombatLogList 里的对局没有任何真实产生地。',
     need: '实现（跨服或本服）3v3 快速挑战匹配与对局结算，才有真实 CombatLog 可下发。',
     after: '解锁 967 与同族 968/964 的对局日志链路。'
+  },
+  {
+    slug: 'zhanqian-pass',
+    title: '团本通行证缺战备积分来源（2148、2149）',
+    ids: [2148, 2149],
+    why: 'client-hot/TeamFbPassView.ts 用 S2C_2147/2148/2149 驱动通行证面板：`updatePanel` 读 FundInfo.count 作为当前战备积分、与 conditionPara 比较切「买等级」按钮，2148 领奖走 Int2Msg{it1,it2}、2149 走 SpringBuyVitDlg 的 `zhanqianActivity`。server/data/config/ZhanQianPassData.txt 20 档门槛（50→1500）与双轨奖励齐全，但 6 张 ZhanQian*.txt 里没有任何积分列（ZhanQianTaskData 只有 finishCondition/awards，ZhanQianConstData 13 行 key/value 只有 openCondition/openTimeDay/buyHuoYueDu 等），官方积分从哪来没有配置依据；2147 现有实现只是占位回包（teamFbFundPayload）。',
+    need: '确定战备积分的真实来源（最可能是战备任务 10202 战备币的累计值，或团本通关/战前签到次数），并在配置或客户端消费路径上找到显式绑定；在此之前不发 FundInfo 面板正文、不实现 2148/2149。',
+    after: '解锁 2147 真面板 + 2148 领奖 + 2149 购买（三号都是 HOT-only，OLD 无 resp 类型）。'
   }
 ];
 
