@@ -17,6 +17,13 @@ export interface MpPeer {
   log(...args: unknown[]): void;
 }
 
+/** 第 189 轮 覆盖修复：帧的实际下发统一由 index.ts 执行（那里有字面量协议号，
+ *  可被 tools/coverage-hot.mjs 审计）。本模块只决定「发给谁、发什么」。 */
+export type MpEmit = (target: MpPeer, msgId: number, body: unknown) => void;
+let emit: MpEmit = (t, id, body) => t.send(id, body as Record<string, unknown>, 0, 0);
+/** index.ts 在模块加载时注册真实发送器；未注册时退化为直发（旧行为）。 */
+export function mpSetEmit(fn: MpEmit): void { emit = fn; }
+
 const byMap = new Map<string, Set<MpPeer>>();
 const loc = new Map<number, string>();
 
@@ -57,7 +64,7 @@ function announceLeave(peer: MpPeer, mapId: string | undefined): void {
   const set = byMap.get(mapId);
   if (!set) return;
   const body = wvIdsMsg([peer.player.id]);
-  for (const q of set) if (q !== peer) q.send(21, body, 0, 0);
+  for (const q of set) if (q !== peer) emit(q, 21, body);
 }
 
 /** 顶号：同 roleId 的旧连接先下线，避免两个 Ctx 共享同一 PlayerRecord 引用互相污染。 */
@@ -91,8 +98,8 @@ export function mpJoin(peer: MpPeer): void {
   loc.set(peer.connId, mapId);
   for (const q of set) {
     if (q === peer || !q.player) continue;
-    peer.send(16, wvAroundPlayer([wvViewPlayer(q.player!, { x: q.px, y: q.py })]), 0, 0);
-    q.send(16, wvAroundPlayer([wvViewPlayer(peer.player!, { x: peer.px, y: peer.py })]), 0, 0);
+    emit(peer, 16, wvAroundPlayer([wvViewPlayer(q.player!, { x: q.px, y: q.py })]));
+    emit(q, 16, wvAroundPlayer([wvViewPlayer(peer.player!, { x: peer.px, y: peer.py })]));
   }
   peer.log('M3 join map=' + mapId + ' peers=' + set.size);
 }

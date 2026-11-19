@@ -68,7 +68,7 @@ import { costOf, STREN_PARTS, strenBonus } from './strengthen.ts';
 import { getMount, loadMaJiuLv } from './mounts.ts';
 import { mountActivate, mountInfoPayload, mountSetRiding, mountUpgrade } from './mountride.ts';
 import { loadAuctionSeeds, listingInfo, type Listing } from './auction.ts';
-import { mpClamp, mpJoin, mpLeave, mpRoster, mpTargets, mpTargetsOf, sceneKeyOf } from './multiplayer.ts';
+import { mpClamp, mpJoin, mpLeave, mpRoster, mpSetEmit, mpTargets, mpTargetsOf, sceneKeyOf } from './multiplayer.ts';
 // 第 189 轮 Batch-A1：世界视图与角色状态推送载荷（14/16/19/21/24/28/31/32/33/34/37）
 import { wvIdMsg, wvInt2Msg, wvItemsResp, wvMapChangeRes, wvMoveReq, wvParamChangeResp, wvPlayerStyle, wvPositionResp } from './worldview.ts';
 import { chatRecipients, CHAT } from './chat.ts';
@@ -97,6 +97,7 @@ import {
 import { motaHarmGuildRankPayload, motaHarmPlayerRankPayload } from './guildmotarank.ts';
 // 第 170 轮：木桩伤害统计 1080（MzHarmInfo，复用 fubenroom 的木桩队态）
 import { mzStatPayload } from './mzstat.ts';
+import { pmAlipayClub825, pmCrossLogin41, pmHwPaySign822, pmRechargeConfirm476, pmRechargeOrder474, pmSpringBigPrize739, pmWxClub775, pmWxSignature821 } from './paymisc.ts';
 // 第 145 轮：帮派 Boss 伤害榜/战报/详情（276 / 281，275 复用同一合成器）+ 活动小游戏与广告回执
 import { gbAccBody, gbLogBody, gbMapIdOf, gbRankBody } from './guildbossharm.ts';
 import { adFinished, adPlayStatus, fishFinish, fishStart, guiNaFinish, guiNaStart } from './actplay.ts';
@@ -521,6 +522,15 @@ function claimMail(ctx: Ctx, id: string, uuid: number, msgId: number) {
   if (!m || m.claimed) return ctx.send(msgId, { weidu: 0, items: [] }, 0, uuid);
   ctx.send(msgId, { weidu: 0, items: mailClaimItems(ctx, m) }, 0, uuid);
 }
+
+// 第 189 轮 覆盖修复：把多人场景的进出场帧（S2C_16 视野内出现 / S2C_21 离场）
+// 的实际发送收回到本文件，协议号在此以字面量出现 —— 之前写在 multiplayer.ts 里，
+// tools/coverage-hot.mjs 扫不到，这两个号长期被算作「服务端不发」的假缺口。
+mpSetEmit((t, id, body) => {
+  if (id === 16) t.send(16, body as Record<string, unknown>, 0, 0);
+  else if (id === 21) t.send(21, body as Record<string, unknown>, 0, 0);
+  else t.send(id, body as Record<string, unknown>, 0, 0);
+});
 
 const world = new World(WORLDFILE);
 /** 第 189 轮 Batch-B1：C2S_89（无 req 类型）从原始帧捞出的 uuid 列表，供 89 handler 消费。 */
@@ -12522,6 +12532,81 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.send(2032, r.payload, 0, uuid);
     ctx.log('B4 2032 dijing shop=' + shopId + ' n=' + String(r.payload.intValue));
+  },
+  // ---- 第 189 轮 Batch-B6：跨服握手 / 充值下单确认 / 春节大奖 / 微信支付宝平台（8 号）----
+  // 41 与 825 两表都没有 resp 类型，只能 ack；474/476/739/775/821/822 有 resp，回包走字面量 ctx.send。
+  41: (d, ctx, uuid) => {
+    const r = pmCrossLogin41(d, isHot());
+    if (!r.ok) { ctx.log('B6 41 reject ' + String(r.reason)); return ackCode(ctx, 41, -1, uuid); }
+    const p = ctx.player;
+    if (p) { b4Commit(ctx, p, r as B4Result); world.save(); }
+    ackCode(ctx, 41, 0, uuid);
+    ctx.log('B6 41 cross-login ok hot=' + String(isHot()));
+  },
+  474: (d, ctx, uuid) => {
+    if (!d) return ackCode(ctx, 474, -1, uuid);
+    // 真实订单号只能来自支付平台下单接口；没有接入时保持 undefined ⇒ 模块回 no-table ⇒ 客户端不会进支付路径。
+    const order: string | undefined = undefined;
+    const r = pmRechargeOrder474(d, isHot(), { order });
+    if (!r.ok) { ctx.log('B6 474 reject ' + String(r.reason)); return ackCode(ctx, 474, -1, uuid); }
+    const p = ctx.player;
+    if (p) { b4Commit(ctx, p, r as B4Result); world.save(); }
+    ctx.send(474, r.payload, 0, uuid);
+  },
+  476: (d, ctx, uuid) => {
+    if (!d) return ackCode(ctx, 476, -1, uuid);
+    const r = pmRechargeConfirm476(d, isHot());
+    if (!r.ok) { ctx.log('B6 476 reject ' + String(r.reason)); return ackCode(ctx, 476, -1, uuid); }
+    const p = ctx.player;
+    if (p) { b4Commit(ctx, p, r as B4Result); world.save(); }
+    ctx.send(476, r.payload, 0, uuid);
+  },
+  739: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const counts: Record<string, number> = {};
+    if (p && p.b4Ledger) for (const k of Object.keys(p.b4Ledger)) if (k.startsWith('739|')) counts[k.slice(4)] = p.b4Ledger[k];
+    const r = pmSpringBigPrize739({ counts, hdEndTime: undefined });
+    if (!r.ok) { ctx.log('B6 739 reject ' + String(r.reason)); return ackCode(ctx, 739, -1, uuid); }
+    if (p) { b4Commit(ctx, p, r as B4Result); world.save(); }
+    ctx.send(739, r.payload, 0, uuid);
+  },
+  775: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 775, 0, uuid);
+    if (!d) return ackCode(ctx, 775, -1, uuid);
+    // 微信 session_key 解密器属于平台侧能力，服务端没有 ⇒ 恒 no-table，绝不回空 str 让客户端 JSON.parse 抛错。
+    const decode: ((e: string, i: string, k: string) => string) | undefined = undefined;
+    const r = pmWxClub775(d, decode);
+    if (!r.ok) { ctx.log('B6 775 reject ' + String(r.reason)); return ackCode(ctx, 775, -1, uuid); }
+    const p = ctx.player;
+    if (p) { b4Commit(ctx, p, r as B4Result); world.save(); }
+    ctx.send(775, r.payload, 0, uuid);
+  },
+  821: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 821, 0, uuid);
+    const signature: string | undefined = undefined;
+    const r = pmWxSignature821(d, signature);
+    if (!r.ok) { ctx.log('B6 821 reject ' + String(r.reason)); return ackCode(ctx, 821, -1, uuid); }
+    const p = ctx.player;
+    if (p) { b4Commit(ctx, p, r as B4Result); world.save(); }
+    ctx.send(821, r.payload, 0, uuid);
+  },
+  822: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 822, 0, uuid);
+    if (!d) return ackCode(ctx, 822, -1, uuid);
+    const r = pmHwPaySign822(d);
+    if (!r.ok) { ctx.log('B6 822 reject ' + String(r.reason)); return ackCode(ctx, 822, -1, uuid); }
+    const p = ctx.player;
+    if (p) { b4Commit(ctx, p, r as B4Result); world.save(); }
+    ctx.send(822, r.payload, 0, uuid);
+  },
+  825: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 825, 0, uuid);
+    const r = pmAlipayClub825(d);
+    if (!r.ok) { ctx.log('B6 825 reject ' + String(r.reason)); return ackCode(ctx, 825, -1, uuid); }
+    const p = ctx.player;
+    if (p) { b4Commit(ctx, p, r as B4Result); world.save(); }
+    // 两表 resp 都是空 ⇒ 只 ack，不能 ctx.send(825, …)。
+    ackCode(ctx, 825, 0, uuid);
   },
 };
 

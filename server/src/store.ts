@@ -611,6 +611,8 @@ export interface PlayerRecord {
   };
   /** 第 189 轮 Batch-B4：14 个 HOT-only 号统一台账（键自带协议号前缀） */
   b4Ledger?: Record<string, number>;
+  /** 第 189 轮 Batch-B6：跨服登录握手快照（只记来源，绝不落 token）。 */
+  crossLogin?: { accId?: string; svrId?: string; pid?: string; playerId?: string; hot?: boolean; at?: number };
   /** 第 189 轮 Batch-B4：半周年寻宝抽奖进度（C2S_1884 → TanBaoInfo） */
   tanbao?: { lunCi?: number; count?: number; sumCount?: number; nowCount?: Record<string, number> };
   /** 第 189 轮 Batch-B4：TBC 首充领取标记（C2S_1611） */
