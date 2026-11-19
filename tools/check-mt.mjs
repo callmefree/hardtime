@@ -443,7 +443,9 @@ ck('A 1695 zhongJiangCount 覆盖全池', a1695 && a1695.d && (a1695.d.zhongJian
 ck('A 1695 drawNum 是数字', a1695 && a1695.d && typeof a1695.d.drawNum === 'number');
 A.clear();
 await A.send(1696, { strValue: '1', intValue: 0, intValue2: 1 });
-const a1696 = last(A, 1696);
+// 成功分支要扣道具 + 发奖 + world.save()，实测 330ms 才回包；固定 320ms 会读到 null。
+const a1696 = await waitLastF(A, 1696);
+for (let i = 0; i < 40 && A.pushes(1695).length < 1; i++) await sleep(40);
 ck('A 1696 单抽 code=0', a1696 !== null && a1696.code === 0);
 ck('A 1696 prizeId 非空', a1696 && a1696.d && String(a1696.d.prizeId ?? '').length > 0);
 ck('A 1696 itemList 非空', a1696 && a1696.d && (a1696.d.itemList ?? []).length > 0);
@@ -451,7 +453,8 @@ ck('A 1696 之后补推 1695', A.pushes(1695).length >= 1);
 const drawsNow = Number((last(A, 1695) && last(A, 1695).d && last(A, 1695).d.drawNum) ?? 0);
 A.clear();
 await A.send(1699, null);
-ck('A 1699 与 drawCount 门槛一致', lastF(A, 1699).code === (drawsNow >= 500 ? 0 : -1));
+const a1699 = await waitLastF(A, 1699);
+ck('A 1699 与 drawCount 门槛一致', a1699 !== null && a1699.code === (drawsNow >= 500 ? 0 : -1));
 
 // 8) 累充礼包 / 开关 / 机缘
 A.clear();

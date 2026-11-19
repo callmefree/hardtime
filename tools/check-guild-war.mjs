@@ -231,6 +231,12 @@ if (A.netError() || B.netError() || C.netError()) { console.log('FAIL guild-war 
 
 const checks = []; const ck = (n, c) => checks.push([n, !!c]);
 const last = (c, mid) => { const h = c.resps(mid); return h.length ? h[h.length - 1] : null; };
+// 1106 先回 ack、再扇出 1105；负载下扇出会晚于固定 sleep，必须等到新的 1105 帧。
+const waitNew = async (c, mid, ms = 2500) => {
+  const n = c.hits(mid).length; const t0 = Date.now();
+  while (Date.now() - t0 < ms) { if (c.hits(mid).length > n) return true; await sleep(50); }
+  return false;
+};
 // 空 ack 帧（无 resp 类型）只能从原始帧读 code，resps() 会把它们过滤掉
 const lastF = (c, mid) => { const h = c.hits(mid); return h.length ? h[h.length - 1] : null; };
 const clearAll = () => { A.clear(); B.clear(); C.clear(); };
@@ -247,6 +253,7 @@ await sleep(300);
 // 1) A 建会（237）+ B 申请（232）+ A 审批（251）
 clearAll();
 await A.send(237, { strValue: '战旗公会', strValue2: '公会战测试' });
+await waitNew(A, 233); // 建会要 world.save + 竞技场榜同步
 const gid = String(last(A, 233)?.d?.guildId ?? '');
 ck('前置：A 建会成功（gid 非空）', !!gid);
 await B.send(232, { strValue: gid, intValue: 1 });
@@ -340,6 +347,7 @@ ck('1105 报名玩家列表 2 人', (la.guildActivityTeamInfo ?? []).length === 
 clearAll();
 await A.send(1106, { intValue: 1, intValue2: 1, intValue3: 0, strValue: p2.id });
 ck('1106 布阵 -> code=0（空 ack）', Number(lastF(A, 1106)?.code ?? -1) === 0);
+await waitNew(A, 1105);
 const la2 = last(A, 1105)?.d?.guildLeaderArrayList ?? [];
 ck('1106 后 1105 里 lane1 slot0 = B', String(la2[1]?.guildLeaderArrayInfo?.[0]?.playerId ?? '') === p2.id);
 clearAll();

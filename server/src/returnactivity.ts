@@ -138,32 +138,13 @@ export function hgInvitePayload() {
 //  1. 1332 QDInfo.awards 必须存在且非空（ReturnActivityManager.msg1332 直接 .filter，
 //     ReturnActivityQDView.isQD 直接 awards[i].state）；state 只发 2(可领)/3(已领)/6(广告位)，
 //     客户端 switch 每个 case 都有 break（已核 client-hot/ReturnActivityQDView.ts 的 initQDItem）。
-//  2. 1332 的 qdIndex 取 HuiGuiActQDData.day，1333 回显的 strValue 取 HuiGuiActQDData.id。
+//  2. 1332 / 1333 / 1335 已由 server/src/hgact.ts 接管（真签到台账 + 广告翻倍 + 任务领取），本文件不再提供 QD 桩。
 //  3. 1337/1338 必须回完整 TuanBenGiftResp（LBView 把响应体再喂回 showPanelData），gift 非空。
 //  4. 1339 的 strs 必须命中 HuiGuiActCJData（客户端 playSelectionAnimation 拿 strs[0] 查表后直接
 //     读 rewardType）；预览分支读 this.reward.items，所以 1339 同时 push 一份 S2C_44 ItemsResp。
 //  5. 1341 / 1347 / 1348 在 msgmap 里没有 resp 类型，只能用 ctx.ack（ctx.send 会 encode 失败丢帧）。
 //  6. 1345 Str2Msg 字段序号倒置（strValue2 = 1、strValue = 2），两个值都是绝对毫秒串。
 // ============================================================================================
-
-/** 1332 QDInfo：签到面板。awards 取 HuiGuiActQDData 全量行，首日 state=2（可领），其余 3（已领）。 */
-export function hgQDInfoPayload(now = Date.now()) {
-  const rows = readTable('HuiGuiActQDData');
-  const awards = rows.map((r, i) => ({ qdIndex: intOf(r.day, i + 1), state: i === 0 ? 2 : 3 }));
-  return {
-    loginDays: awards.length,
-    difday: 0,
-    awards: awards.length ? awards : [{ qdIndex: 1, state: 2 }],
-    leiJiAwards: [{ id: '1', state: 3 }],
-    hdEndTime: String(windowMs(now).endMs),
-  };
-}
-
-/** 1333 IdsMsg：领取确认，回显本次领取的签到档 id（客户端只判 code 后重发 1332）。 */
-export function hgQDAwardIds(dayIndexRaw: unknown) {
-  const id = String(dayIndexRaw ?? '').trim();
-  return { strs: [id.length ? id : '1'] };
-}
 
 /** 1343 HgHuoDongDrawing：抽奖面板计数（只读 -> 0 次，保底/幸运值进度都 0）。 */
 export function hgDrawPayload() {

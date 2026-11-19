@@ -248,6 +248,7 @@ await leaveAny(B);
 await sleep(300);
 clearAll();
 await A.send(237, { strValue: '矿场公会', strValue2: '公会矿场测试' });
+await sleep(800); // 建会要 world.save + 竞技场榜同步，280ms 的 send sleep 不够
 const gid = String(last(A, 233)?.d?.guildId ?? '');
 ck('前置：A 建会成功（gid 非空）', !!gid);
 await B.send(232, { strValue: gid, intValue: 1 });

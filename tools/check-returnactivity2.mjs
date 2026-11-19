@@ -1,9 +1,9 @@
 // tools/check-returnactivity2.mjs — 第 130 轮 回归活动 ReturnActivity 剩余 13 号验证（只读、可复跑）
-// 覆盖 1332 / 1333 / 1335 / 1337 / 1338 / 1339（含 S2C_44 推送）/ 1341 / 1343 / 1345 / 1346 / 1347 / 1348 / 1350
+// 覆盖 1332 / 1333 / 1335（第209轮起由 hgact.ts 真模型接管）/ 1337 / 1338 / 1339（含 S2C_44 推送）/ 1341 / 1343 / 1345 / 1346 / 1347 / 1348 / 1350
 // 用法：
 //   node --experimental-strip-types tools/check-returnactivity2.mjs --unit
 //   TABLE=hot PORT=9106 node tools/check-returnactivity2.mjs
-// 本轮全部只读：13 个号都不写玩家存档，因此探针可反复跑，无需重建 fixture。
+// 1332/1333/1335 会写回归签到/领取台账；其余号只读。重复跑时签到与领取状态会保留。
 // WORLD_FILE 只用来取 test1 的 id 做登录，不读材料数。
 import WebSocket from 'ws';
 import protobuf from 'protobufjs';
@@ -26,15 +26,19 @@ if (UNIT) {
   // 取活动窗口内的时间（HuiGuiActCLData: 1759075200 ~ 1760198399 秒），windowMs 不做「未来钳制」，与第 107 轮同口径
   const now = 1759500000000;
 
-  const qd = m.hgQDInfoPayload(now);
-  ck('1332 awards 7 条（HuiGuiActQDData 行数）', qd.awards.length === 7 && qd.loginDays === 7);
+  const HG = await import('../server/src/hgact.ts');
+  const hp = { id: 'ra-unit', lv: 60 };
+  const qd = HG.hgSignPanel(hp, now);
+  ck('1332 awards 7 条（HuiGuiActQDData 行数）', qd.awards.length === 7 && qd.loginDays === 1);
   ck('1332 qdIndex 用配置 day 列 1..7', qd.awards.map((a) => a.qdIndex).join(',') === '1,2,3,4,5,6,7');
-  ck('1332 state 只发 2/3（首日可领、其余已领）', qd.awards[0].state === 2 && qd.awards.slice(1).every((a) => a.state === 3));
+  ck('1332 首日 state=2、其余 state=0', qd.awards[0].state === 2 && qd.awards.slice(1).every((a) => a.state === 0));
   ck('1332 hdEndTime 是毫秒串且在未来', typeof qd.hdEndTime === 'string' && Number(qd.hdEndTime) > now);
   ck('1332 leiJiAwards 非空（客户端可能遍历）', Array.isArray(qd.leiJiAwards) && qd.leiJiAwards.length >= 1);
 
-  ck('1333 回显 dayIndex', m.hgQDAwardIds('3').strs.join(',') === '3');
-  ck('1333 空 dayIndex 回落 1', m.hgQDAwardIds(undefined).strs.join(',') === '1');
+  const sg = HG.hgSign(hp, '1', 0, now);
+  ck('1333 普通领取成功且 state=6', sg.ok && sg.state === 6);
+  ck('1333 重复领取被拒', HG.hgSign(hp, '1', 0, now).reason === 'signed');
+  ck('1333 领取后 1332 首日 state=6', HG.hgSignPanel(hp, now).awards[0].state === 6);
 
   const dr = m.hgDrawPayload();
   ck('1343 四字段全 number 且为 0', dr.drawCount === 0 && dr.todayCountDraw === 0 && dr.curLuckly === 0 && dr.bigRecard === 0);
@@ -162,20 +166,20 @@ const u1332 = c.send(1332, null);
 const r1332 = await waitF(c, 1332, u1332, 8000);
 ck('1332 code=0', r1332 && r1332.code === 0);
 const qd = (r1332 && r1332.obj) || {};
-ck('1332 awards 7 条且 state ∈ {2,3,6}', (qd.awards || []).length === 7 && qd.awards.every((a) => [2, 3, 6].includes(a.state)));
-ck('1332 首日 state=2（可领）', qd.awards && qd.awards[0] && qd.awards[0].state === 2);
+ck('1332 awards 7 条且 state ∈ {0,2,3,6}', (qd.awards || []).length === 7 && qd.awards.every((a) => [0, 2, 3, 6].includes(a.state)));
+ck('1332 首日已解锁（state 2/3/6）', qd.awards && qd.awards[0] && [2, 3, 6].includes(qd.awards[0].state));
 ck('1332 hdEndTime 毫秒 > now', Number(qd.hdEndTime) > now);
 ck('1332 leiJiAwards 非空', (qd.leiJiAwards || []).length >= 1);
 
 // 2) 1333 领取确认
-const u1333 = c.send(1333, { intValue: 0, strValue: '1' });
+const u1333 = c.send(1333, { intValue: 0, strValue: '99' });
 const r1333 = await waitF(c, 1333, u1333, 8000);
-ck('1333 code=0 且 strs 回显 1', r1333 && r1333.code === 0 && (r1333.obj?.strs || []).join(',') === '1');
+ck('1333 未知签到档 code=-1', r1333 && r1333.code === -1);
 
 // 3) 1335 任务领奖（IdMsg 字段名是 str）
-const u1335 = c.send(1335, { str: '1234' });
+const u1335 = c.send(1335, { str: '9999' });
 const r1335 = await waitF(c, 1335, u1335, 8000);
-ck('1335 code=0 且 id 回显 1234', r1335 && r1335.code === 0 && r1335.obj?.str === '1234');
+ck('1335 未知任务 code=-1', r1335 && r1335.code === -1);
 
 // 4) 1337 充值档礼包 / 1338 货币档礼包（整包 TuanBenGiftResp）
 const u1337 = c.send(1337, { str: '1' });

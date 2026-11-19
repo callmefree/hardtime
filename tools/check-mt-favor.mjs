@@ -335,11 +335,14 @@ const R = String(roleList[0].roleID);
 
 A.clear();
 await A.send(1722, { str: R });
+await waitF(A, 1722); // 成功分支先 world.save 再 ack，实测 323ms
+for (let i = 0; i < 60 && !lastPush(A, 1721); i++) await sleep(40);
 ck('A 1722 code=0', lastF(A, 1722) !== null && lastF(A, 1722).code === 0);
 ck('A 1722 之后补推 1721', lastPush(A, 1721) !== null);
 ck('A 1722 之后 isSearchFor>=2', roleState(A, R) >= 2);
 A.clear();
 await A.send(1722, { str: 'N9999999' });
+await waitF(A, 1722);
 ck('A 1722 未知角色 code=-1', lastF(A, 1722) !== null && lastF(A, 1722).code === -1);
 
 A.clear();
@@ -368,9 +371,11 @@ await A.send(1725, { str: R });
 let hgd0 = Number((((last(A, 1725) || {}).d || {}).haogandu) ?? 0);
 A.clear();
 await A.send(1726, { strValue: R, strValue2: '1', strValue3: 'I0120036', intValue: 1 });
+await waitF(A, 1726); // 1726 成功分支要 world.save，实测可超 320ms
 ck('A 1726 非好感度道具 code=-1', lastF(A, 1726) !== null && lastF(A, 1726).code === -1);
 A.clear();
 await A.send(1726, { strValue: R, strValue2: '1', strValue3: 'I0120037', intValue: 1 });
+await waitF(A, 1726);
 const g1726 = last(A, 1726);
 ck('A 1726 回完整 MTHgdInfo', g1726 !== null && (g1726.d.awards ?? []).length === 4);
 const gave = g1726 !== null && g1726.code === 0;
@@ -398,6 +403,7 @@ if (hgd0 < tier1Need && gave) {
   const need = tier1Need - hgd0;
   A.clear();
   await A.send(1726, { strValue: R, strValue2: '1', strValue3: 'I0120037', intValue: need });
+  await waitF(A, 1726);
   const top = last(A, 1726);
   if (top !== null && top.code === 0) hgd0 = Number(top.d.haogandu);
 }

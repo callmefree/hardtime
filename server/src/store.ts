@@ -392,6 +392,8 @@ export interface PlayerRecord {
     hydToday?: number;
     hydSum?: number;
   };
+  /** 第209轮：回归活动 HuiGui 任务/签到台账（阶段与签到日从 startAt 起算，语义见 server/src/hgact.ts） */
+  hgAct?: any;
   /** 第 95 轮：公会矿场（GuildMine）存档——报名周期 / 取消次数 / 报名奖励周期 / 名人堂已领赛季（语义见 server/src/guildmine.ts 的 GmSave） */
   guildMine?: {
     week?: string;

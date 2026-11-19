@@ -253,6 +253,12 @@ await Promise.all([A.opened, B.opened, C.opened]);
 if (A.netError() || B.netError() || C.netError()) { console.log('FAIL tuanben (ws connect error ' + HOST + ':' + PORT + ')'); process.exit(1); }
 
 const checks = []; const ck = (n, c) => checks.push([n, !!c]);
+// 1202/1203 要走发奖 + world.save()，实测 382ms 才回包；固定 320ms 会读到 null。
+const waitResp = async (c, mid, ms = 3000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms && c.resps(mid).length < 1) await sleep(40);
+  return c.resps(mid);
+};
 const last = (c, mid) => { const h = c.resps(mid); return h.length ? h[h.length - 1] : null; };
 const lastPush = (c, mid) => { const h = c.pushes(mid); return h.length ? h[h.length - 1] : null; };
 const raw = (c, mid) => { const h = c.hits(mid).filter((x) => x.uuid !== 0); return h.length ? h[h.length - 1] : null; };
@@ -313,16 +319,19 @@ ck('A 1202 未知档 code=-1', raw(A, 1202) !== null && raw(A, 1202).code === -1
 // 3) 1203 领累计签到
 A.clear();
 await A.send(1201, null);
+await waitResp(A, 1201);
 const a1201b = last(A, 1201);
 const awardClaimable = a1201b && a1201b.d ? (a1201b.d.leiJiAwards ?? []).find((x) => x.state === 2) : null;
 if (awardClaimable) {
   A.clear();
   await A.send(1203, { str: String(awardClaimable.id) });
+  await waitResp(A, 1203);
   const r3 = raw(A, 1203);
   ck('A 1203 领取成功 code=0', r3 && r3.code === 0);
   ck('A 1203 strs 回 TbSignRewardData.id', r3 && r3.d && (r3.d.strs ?? []).length === 1 && String(r3.d.strs[0]) === String(awardClaimable.id));
   A.clear();
   await A.send(1203, { str: String(awardClaimable.id) });
+  await waitResp(A, 1203);
   ck('A 1203 重复领取 code=-1', raw(A, 1203) !== null && raw(A, 1203).code === -1);
 } else {
   ck('A 1203 累计档已全领（重跑）', true);

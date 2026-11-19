@@ -1,6 +1,6 @@
 // tools/check-actpush7-e2e.mjs — 第 189 轮 Batch-A7 的端到端探针（真服、真帧、真解码）。
 // 用法：TABLE=hot PORT=9106 WORLD_FILE=/workspace/.tmp/r189/w-a7-hot.json node tools/check-actpush7-e2e.mjs
-// 口径：真实 C2S 触发（571 升级 / 752 副本倒计时 / 1331 回归面板）+ 登录纯推（753/915/925），
+// 口径：真实 C2S 触发（571 升级 / 752 副本倒计时 / 1331 回归面板->1351）+ 登录纯推（753/915/925），
 // 旧表通道断言这些 HOT-only 帧绝不出现（发了会抛 no response type）。
 import WebSocket from 'ws';
 import protobuf from 'protobufjs';
@@ -18,7 +18,7 @@ const world = JSON.parse(readFileSync(WORLD, 'utf8'));
 const ME = world.players.find((p) => p.accountId === 'test1');
 if (!ME) { console.log('FAIL a7 (missing test1 in ' + WORLD + ')'); process.exit(1); }
 
-const WATCH = new Set([571, 572, 573, 574, 752, 1796, 753, 915, 925, 1331, 1342]);
+const WATCH = new Set([571, 572, 573, 574, 752, 1796, 753, 915, 925, 1331, 1342, 1351]);
 const frame = (id, uuid, body) => {
   const b = Buffer.alloc(8 + body.length);
   b.writeInt16LE(body.length + 6, 0); b.writeInt16LE(3, 2); b.writeInt16LE(id, 4); b.writeInt16LE(uuid, 6);
@@ -124,23 +124,27 @@ if (TABLE === 'hot') {
   ck('OLD: 1796 不推（旧表无 resp）', frames(1796).length === 0);
 }
 
-/* ---------------------------------------------------------------- ④ 1331 → 1342 回归任务全量 */
+/* ---------------------------------------------------------------- ④ 1331 → 1351 回归任务全量 */
 clear();
 await send(1331, {}, 500);
 const f1331 = await waitFrame(1331, 2000);
 ck('C2S_1331 回包到达（回归面板）', !!f1331 && f1331.code === 0);
 if (TABLE === 'hot') {
-  const f1342 = frames(1342);
-  ck('HOT: 1342 按 HuiGuiActRWData 全量推送（162 帧）', f1342.length === 162);
-  ck('HOT: 1342 每行 id / status / list[0].it2 均可读（客户端按行 find + list[0].it2 显示进度）',
-    f1342.length > 0 && f1342.every((f) => !!f.d && String(f.d.id ?? '') !== '' && [1, 2, 3].includes(Number(f.d.status)) && Array.isArray(f.d.list) && f.d.list.length > 0 && Number(f.d.list[0].it2) >= 0));
+  const f1351 = await waitFrame(1351, 2500);
+  const rows = (f1351 && f1351.d && f1351.d.taskData) || [];
+  ck('HOT: 1331 后推 1351 全量面板（162 行）', !!f1351 && f1351.code === 0 && rows.length === 162);
+  ck('HOT: 1351 serProgress=1（新玩家首阶段）', !!f1351 && Number(f1351.d?.serProgress) === 1);
+  ck('HOT: 1351 每行 id / status / list[0].it2 均可读（客户端按行 find + list[0].it2 显示进度）',
+    rows.length > 0 && rows.every((r) => String(r.id ?? '') !== '' && [1, 2, 3].includes(Number(r.status)) && Array.isArray(r.list) && r.list.length > 0 && Number(r.list[0].it2) >= 0));
   // 逐行对齐配置 ID 全集（HuiGuiActRWData 的 ID 不是 1..162 连号：末行是 550）
   const cfgIds = readFileSync('server/data/config/HuiGuiActRWData.txt', 'utf8')
     .split(/\r?\n/).slice(2).filter((l) => l.trim() !== '').map((l) => l.split(String.fromCharCode(96))[0].trim());
-  const gotIds = f1342.map((f) => String(f.d?.id ?? ''));
-  ck('HOT: 1342 的 id 逐个命中 HuiGuiActRWData 配置行（' + cfgIds.length + ' 行，顺序一致）',
+  const gotIds = rows.map((r) => String(r.id ?? ''));
+  ck('HOT: 1351 的 id 逐个命中 HuiGuiActRWData 配置行（' + cfgIds.length + ' 行，顺序一致）',
     cfgIds.length === 162 && gotIds.length === cfgIds.length && gotIds.every((id, i) => id === cfgIds[i]));
+  ck('HOT: 1331 不再刷 162 帧 1342（改用 1351 全量）', frames(1342).length === 0);
 } else {
+  ck('OLD: 1351 一帧都不推（旧表无 resp）', frames(1351).length === 0);
   ck('OLD: 1342 一帧都不推（旧表无 resp）', frames(1342).length === 0);
 }
 

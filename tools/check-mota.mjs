@@ -202,6 +202,12 @@ if (A.netError() || B.netError() || C.netError()) { console.log('FAIL mota (ws c
 
 const checks = []; const ck = (n, c) => checks.push([n, !!c]);
 const last = (c, mid) => { const h = c.resps(mid); return h.length ? h[h.length - 1] : null; };
+// 负载下 1402 的成功分支要 consume/广播/save 后才回包（实测 510ms），固定 300ms 会读不到首帧。
+const waitNew = async (c, mid, ms = 3000) => {
+  const n = c.hits(mid).length; const t0 = Date.now();
+  while (Date.now() - t0 < ms) { if (c.hits(mid).length > n) return true; await sleep(50); }
+  return false;
+};
 const clearAll = () => { A.clear(); B.clear(); C.clear(); };
 
 // 0) 前置：清掉 world 里可能残留的公会（保证从「无公会」起步）
@@ -215,6 +221,7 @@ await sleep(300);
 // 1) A 建会（237）+ B 申请（232）+ A 审批（251）
 clearAll();
 await A.send(237, { strValue: '魔塔公会', strValue2: '纷争魔塔测试' });
+await waitNew(A, 233); // 建会要 world.save + 竞技场榜同步，实测可超 320ms
 const gid = String(last(A, 233)?.d?.guildId ?? '');
 ck('前置：A 建会成功（gid 非空）', !!gid);
 await B.send(232, { strValue: gid, intValue: 1 });
@@ -237,6 +244,7 @@ ck('1401 activeMembers >= 2', Number(act0.activeMembers ?? 0) >= 2);
 // 3) 1402{it:0} 公会报名 → B 收 1401 扇出（跨连接）
 clearAll();
 await A.send(1402, { it: 0 });
+await waitNew(A, 1402);
 const sign0 = last(A, 1402)?.d ?? {};
 ck('1402{it:0} code=0', Number(last(A, 1402)?.code ?? -1) === 0);
 ck('1402 公会报名后 isGuildSignUp=1 / signUpCount=1', Number(sign0.isGuildSignUp ?? -1) === 1 && Number(sign0.signUpCount ?? -1) === 1);
@@ -250,12 +258,15 @@ ck('扇出的 1401 里 isGuildSignUp=1', bAct.some((f) => Number(f.d?.isGuildSig
 // 4) B 玩家报名 + B 不能代替会长做公会报名
 clearAll();
 await B.send(1402, { it: 1 });
+await waitNew(B, 1402);
 ck('1402{it:1} B 报名 code=0 且 signUpCount=2', Number(last(B, 1402)?.code ?? -1) === 0 && Number(last(B, 1402)?.d?.signUpCount ?? -1) === 2);
 clearAll();
 await B.send(1402, { it: 0 });
+await waitNew(B, 1402);
 ck('1402{it:0} 非会长 -> code=-1', Number(last(B, 1402)?.code ?? 0) === -1);
 clearAll();
 await B.send(1402, { it: 1 });
+await waitNew(B, 1402);
 ck('1402{it:1} 重复报名 -> code=-1', Number(last(B, 1402)?.code ?? 0) === -1);
 clearAll();
 await A.send(1401, { str: gid });

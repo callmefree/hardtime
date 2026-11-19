@@ -81,6 +81,7 @@ async function trial(sender, type, targetId, tag) {
 
 // step1 建会 + 审批，先确认 canon 共享确实建立（若此步失败，后续 GUILD 失败可定位为共享问题）
 await A.send(237, { strValue: '集成公会', strValue2: 'hi' });
+await sleep(800); // 建会要 world.save + 竞技场榜同步
 const gid = (A.resps(233)[0] && A.resps(233)[0].d) ? A.resps(233)[0].d.guildId : '';
 ck('237 建会 -> 非空 guildId', !!gid);
 await B.send(232, { strValue: gid, intValue: 1 });

@@ -114,6 +114,9 @@ run redpoint_unit     node tools/check-redpoint.mjs --unit
 run aprilfools_unit   node tools/check-aprilfools.mjs --unit
 run m1a_unit          node tools/check-m1a.mjs --unit
 run gmisc_unit        node tools/check-gmisc.mjs --unit
+# 第 208–209 轮新增模块的离线单测
+run hytask_unit        node tools/check-hytask.mjs
+run hgact_unit         node tools/check-hgact.mjs
 
 # 2) 双表对比（HOT + OLD 都要在）
 export HOT_PORT OLD_PORT

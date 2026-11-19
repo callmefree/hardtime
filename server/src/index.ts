@@ -151,7 +151,7 @@ import {
 import {
   a7GouLootPayload, a7GouExpPayload, a7MotaKickPayload, a7BfNoticePayload, a7BfMatchEndPayload,
   a7HjSettleRowPayload, a7ActivityClosedPayload, a7ActivityClosedGate, a7FubenEndTimePayload,
-  a7HgTaskPayloads, a7ActivityWindow, a7GuildLongPopPayload,
+  a7ActivityWindow, a7GuildLongPopPayload,
 } from './actpush7.ts';
 // 第 192 轮：副本次数（FubenConfig.freeTimes + GM 授予；登录 fbFreeEnterCount / S2C_315 / C2S_209 消费）
 import { fbFreeConsume, fbFreeGrant, fbFreeRows } from './fbfree.ts';
@@ -183,8 +183,6 @@ import {
   hgGiftPayload,
   hgInvitePayload,
   hgNewYearPayload,
-  hgQDAwardIds,
-  hgQDInfoPayload,
   hgSeverListPayload,
   hgStartType,
   hgStatePayload,
@@ -193,6 +191,8 @@ import { teamFbFundPayload } from './teamfbactivity.ts';
 import { zqClaim, zqReset, zqSignPayload, zqtClaim, zqtGiftBuy, zqtGiftList, zqtHydTick, zqtOnKill, zqtPanel, zqtReset } from './zhanqian.ts';
 // 第208轮：半周年任务 1887/1888/1889（HalfYearTaskData 54 行真配置 + 事件台账）
 import { hytAdd, hytClaim, hytHydTick, hytOnAdvert, hytOnCopy, hytOnCost, hytOnGet, hytOnKill, hytOnSign, hytPanel, hytReadyRows, hytReset, hytRow } from './hytask.ts';
+// 第209轮：回归活动 HuiGui 任务 1351 + 签到 1332/1333 + 领取 1335（HuiGuiActRWData 162 行真配置）
+import { hgAdd, hgClaim, hgHydTick, hgLoginPanel, hgOnCopy, hgPanel, hgRowBody, hgRowOf, hgSign, hgSignPanel, parseAwards } from './hgact.ts';
 import { fsBody, fsDie, fsHit, fsReset } from './fubenstat.ts';
 import { alipayActivitiesPayload, alipayPcRewardPayload, dxActivitiesPayload, wxActivitiesPayload } from './platformactivities.ts';
 import { adReceiptPayload, alipayClaim, alipayPcClaim, dxDesktopClaim, wxClubClaim, wxInviteBind, zunxiangPayload as zunxiangListPayload } from './platad.ts';
@@ -4878,11 +4878,15 @@ const handlers: Record<number, Handler> = {
     // ctx.send 会打 "no response type for msgId 1331" 并丢帧 ⇒ 旧表只回空 ack（客户端监听器只判 code）。
     if (!isHot()) return ackCode(ctx, 1331, 0, uuid);
     ctx.send(1331, hgStatePayload(), 0, uuid);
-    // 打开回归面板时补发 1342 全量（客户端对每个配置行都 find，缺行即崩）
-    const all1342 = a7HgTaskPayloads();
-    if (!all1342.ok) { ctx.log('A7 1342 skip ' + all1342.reason); return; }
-    for (const one of all1342.body) ctx.push(1342, one, 0, 0);
-    ctx.log('A7 1342 rows=' + all1342.body.length);
+    const p = ctx.player;
+    if (!p) return;
+    const now = Date.now();
+    // 1351 全量任务快照（162 行真配置）；顺手刷一次活跃度高水位，保证 F_HydCount 进度不滞后。
+    hgHydTick(p, now);
+    const panel = hgPanel(p, now);
+    ctx.push(1351, panel, 0, 0);
+    world.save();
+    ctx.log('HG 1351 rows=' + panel.taskData.length + ' stage=' + panel.serProgress);
   },
   1336: (d, ctx, uuid) => ctx.send(1336, hgGiftPayload(d?.it), 0, uuid),
   1340: (_d, ctx, uuid) => ctx.send(1340, hgNewYearPayload(), 0, uuid),
@@ -4892,9 +4896,50 @@ const handlers: Record<number, Handler> = {
   // 1337/1338 复用 hgGiftPayload（2=充值档 HuiGuiActRYData / 1=货币档 HuiGuiActCQData），1350 复用 hgInvitePayload；
   // 1339 同时 push 一份 S2C_44（客户端预览分支读 this.reward.items）；1341/1347/1348 在 msgmap 里没有 resp
   // 类型（1348 连 req 都没登记），只能 ctx.ack —— 用 ctx.send 会 encode 失败丢帧，客户端回调面板卡死。
-  1332: (_d, ctx, uuid) => ctx.send(1332, hgQDInfoPayload(), 0, uuid),
-  1333: (d, ctx, uuid) => ctx.send(1333, hgQDAwardIds(d?.strValue), 0, uuid),
-  1335: (d, ctx, uuid) => ctx.send(1335, { str: String(d?.str ?? "") }, 0, uuid),
+  1332: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1332, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1332, -1, uuid);
+    const now = Date.now();
+    hgHydTick(p, now);
+    world.save();
+    ctx.send(1332, hgSignPanel(p, now), 0, uuid);
+  },
+  1333: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1333, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1333, -1, uuid);
+    const now = Date.now();
+    const r = hgSign(p, d?.strValue, d?.intValue, now);
+    if (!r.ok) {
+      ctx.log('HG 1333 reject id=' + String(d?.strValue ?? '') + ' mode=' + String(d?.intValue ?? '') + ' reason=' + (r.reason ?? '-'));
+      return ackCode(ctx, 1333, -1, uuid);
+    }
+    for (const a of parseAwards(r.item ?? '')) grantFwItem(ctx, a.tempId, a.count);
+    world.save();
+    ctx.send(1333, { strs: [String(r.id ?? '')] }, 0, uuid);
+    ctx.push(1332, hgSignPanel(p, now), 0, 0);
+    pushHgReady(ctx, hgHydTick(p, now), now);
+    ctx.log('HG 1333 sign id=' + r.id + ' mode=' + String(d?.intValue ?? ''));
+  },
+  1335: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1335, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1335, -1, uuid);
+    const now = Date.now();
+    const r = hgClaim(p, d?.str, now);
+    if (!r.ok) {
+      ctx.log('HG 1335 reject id=' + String(d?.str ?? '') + ' reason=' + (r.reason ?? '-'));
+      return ackCode(ctx, 1335, -1, uuid);
+    }
+    for (const a of r.awards ?? []) grantFwItem(ctx, a.tempId, a.count);
+    world.save();
+    ctx.send(1335, { str: String(r.id ?? '') }, 0, uuid);
+    // 客户端领完后不主动刷新，必须把本次已领行推 1342（status=3），否则按钮仍停在可领。
+    if (r.row) ctx.push(1342, hgRowBody(p, r.row, now), 0, 0);
+    pushHgReady(ctx, hgHydTick(p, now), now);
+    ctx.log('HG 1335 claim id=' + r.id + ' awards=' + String(r.awards?.length ?? 0));
+  },
   1337: (_d, ctx, uuid) => ctx.send(1337, hgGiftPayload(2), 0, uuid),
   1338: (_d, ctx, uuid) => ctx.send(1338, hgGiftPayload(1), 0, uuid),
   1339: (d, ctx, uuid) => {
@@ -12899,6 +12944,19 @@ const handlers: Record<number, Handler> = {
         } else {
           act = 'fail hyt-add ' + (id || '-');
         }
+      } else if (cmd.cmd === 'hgReset') {
+        // hgReset：清空回归活动台账（重测 1332/1333/1335/1351 用）。
+        p.hgAct = undefined;
+        world.save();
+        act = 'hg-reset';
+      } else if (cmd.cmd === 'hgAdd') {
+        // hgAdd,<sign|copytype|map|hyd>,<key>,<n>：给回归任务进度加 n（sign 的 key 传 - 即可）。
+        const kind = String(cmd.args[0] ?? '').trim();
+        const key = String(cmd.args[1] ?? '').trim();
+        const n = Math.max(1, Math.min(100000, Math.trunc(Number(cmd.args[2]) || 1)));
+        const ready = hgAdd(p, kind, key, n, Date.now());
+        world.save();
+        act = 'hg-add ' + kind + ',' + key + ',' + n + ' ready=' + ready.length;
       } else if (cmd.cmd === 'zqtKill') {
         // zqtKill,<tid>,<n>：给团本战备击杀台账加 n 次（mainType 按 MonsterData 现查，缺失记空串）。
         const tid = String(cmd.args[0] ?? '').trim();
@@ -14440,6 +14498,10 @@ function pushExtend(ctx: Ctx) {
   ctx.extPushed = true;
   // 第 189 轮 Batch-A6：首充三行三槽（GiftData type=4 → 201/202/203；type=38 → 303000..303002）
   const apShouChong = apShouChongLogin();
+  // 第 209 轮：回归活动登录载荷（HOT tag3 hgHuoDongTask / tag4 hgSerProgress）。
+  // 客户端 ReturnActivityManager.initReturnActivityTask 在 S2C_4 时直接读这两个字段；
+  // 缺字段会让 taskData=undefined，之后任何 1342 单行推送 updateTask 都会取 .length 崩掉。
+  const hgLogin = isHot() ? hgLoginPanel(p, Date.now()) : null;
   // 第 194 轮 M1-a：429 猎人补给横幅（旧表没有 resp ⇒ 仅 HOT；当前配置窗口 2025-02-20 已过期，
   // 所以生产表现是 intValue=1 隐藏，strValue 仍给结束毫秒供客户端复用）。
   if (isHot()) ctx.send(429, htBanner(p), 0, 0);
@@ -14515,6 +14577,7 @@ function pushExtend(ctx: Ctx) {
     ...tgLoginPayloads(p),
     // 第 177 轮：新兵训练营登录载荷（LoginPlayerExtendRes tag39-43，两表都定义；day 由上面的 day:1 提供）。
     ...xbLoginPayloads(p),
+    ...(hgLogin ? { hgHuoDongTask: hgLogin.taskData, hgSerProgress: hgLogin.serProgress } : {}),
   }, 0, 0);
   // 客户端要等 S2C_4 处理完才建场景，怪物必须晚一点推
   setTimeout(() => pushSkills(ctx), 800);
@@ -15047,6 +15110,16 @@ function fubenRewards(mapId: string): { exp: number; money: number; rewards: { t
   return { exp: 50, money: 200, rewards: [{ tId: 'I0050001', count: 3 }] };
 }
 
+/** 第209轮：把回归任务新增可领行推 1342（客户端 updateTask 只按 id 替换）。 */
+function pushHgReady(ctx: Ctx, ids: string[], now: number): void {
+  const p = ctx.player;
+  if (!p || !isHot() || !ids.length) return;
+  for (const id of ids) {
+    const row = hgRowOf(id);
+    if (row) ctx.push(1342, hgRowBody(p, row, now), 0, 0);
+  }
+}
+
 function maybeFubenClear(ctx: Ctx): void {
   const p = ctx.player;
   if (!p || ctx.fubenCleared) return;
@@ -15062,6 +15135,9 @@ function maybeFubenClear(ctx: Ctx): void {
     const body = hytRow(p, rid);
     if (body && isHot()) ctx.push(1889, body, 0, 0);
   }
+  // 第209轮：回归活动 F_CopyMapSuccType / F_CopyMapSucc（mainType 2=英雄副本、4=大秘境）。
+  const fubenCfg = fubenRowOf(mapId);
+  pushHgReady(ctx, hgOnCopy(p, mapId, fubenCfg?.mainType ?? 0, Date.now()), Date.now());
   const bigMj = isBigMiJingMap(mapId);
   const clearSecs = ctx.fubenEnterAt ? Math.round((Date.now() - ctx.fubenEnterAt) / 1000) : 0;
   // 大秘境：层数取自进图时记的 dmjCeng（房间 ceng 或单人 1），击杀数落成成就进度

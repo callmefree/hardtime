@@ -85,6 +85,7 @@ a.clear(); b.clear(); c.clear();
 
 // step1：A 237 建会 → gid
 await a.send(237, { strValue: '玩家菜单会', strValue2: '第 77 轮' });
+await sleep(800); // 建会要 world.save + 竞技场榜同步
 const aInfo = resps(a, 233);
 const gid = (aInfo.length && aInfo[0].d?.guildId) || '';
 ck('237 create -> A gets 233 with guildId', !!gid);

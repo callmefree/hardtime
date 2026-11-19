@@ -26,8 +26,8 @@ await send(1, { accId: 'test1' });
 await send(3, { str: 'pmwfpcy8646b' });
 await new Promise((r) => setTimeout(r, 700));
 
-await send(377, null);
-const a = take(377) && dec(377, take(377) ?? Buffer.alloc(0));
+// 幂等：先删掉历史残留的探针好友，保证同一份 world.json 可反复跑
+for (const id of ['f-demo-x', 'f-demo-y']) await send(373, { strValue: id, intValue: 1 });
 inbox.length = 0;
 await send(377, null);
 const first = take(377); const b1 = first && dec(377, first);
@@ -50,7 +50,8 @@ inbox.length = 0;
 await send(377, null);
 const r2 = take(377); const b2 = r2 && dec(377, r2);
 console.log('after =', b2?.friendlist?.map((f) => f.id));
-const ok = !!b1 && b2?.friendlist?.length === 3 && !b2.friendlist.some((f) => f.id === 'f-demo-x');
+const ok = !!b1 && !!b2 && b2.friendlist.length === b1.friendlist.length + 1
+  && b2.friendlist.some((f) => f.id === 'f-demo-y') && !b2.friendlist.some((f) => f.id === 'f-demo-x');
 console.log(ok ? 'PASS friend' : 'FAIL friend');
 ws.close();
 process.exit(ok ? 0 : 1);

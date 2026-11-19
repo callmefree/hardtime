@@ -433,7 +433,9 @@ for (let pos = 1; pos <= 26; pos++) {
   if (cur.some((x) => x.intValue === pos)) continue;
   await A.send(1324, { it: pos });
 }
+A.clear();
 await A.send(1322, { str: '1' });
+await waitResp(A, 1322);
 ck('1322 选大奖 code=0', last(A, 1322)?.code === 0);
 ck('1322 回显大奖 id=1', last(A, 1322)?.d?.str === '1');
 await A.send(1320, null);
@@ -447,7 +449,9 @@ if (!hasBig) {
 }
 await A.send(1321, null);
 ck('1321 已获得次数可读', typeof (last(A, 1321)?.d?.list ?? [])[0]?.intValue === 'number');
+A.clear();
 await A.send(1322, { str: '99' });
+await waitResp(A, 1322);
 ck('1322 未知大奖 code=-1', last(A, 1322)?.code === -1);
 
 // 9) 重置一轮

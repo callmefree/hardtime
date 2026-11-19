@@ -336,6 +336,7 @@ const cum = a2 && a2.d ? (a2.d.leiJiAwards ?? []).find((x) => x.state === 2) : n
 if (cum) {
   A.clear();
   await A.send(1482, { strValue: String(cum.id), intValue: 1 });
+  await waitRaw(A, 1482);
   const r = raw(A, 1482);
   ck('A 1482 累计档领取 code=0', r !== null && r.code === 0);
   ck('A 1482 累计档 id 回该档 id（数字）', r && r.d && Number(r.d.id) === Number(cum.id));
@@ -435,6 +436,7 @@ const coinBefore = a1488 && a1488.d ? a1488.d.ydAllcount : 0;
 // 9) 1489 兑换（无 resp 类型，只判 code）
 A.clear();
 await A.send(1489, { intValue: 1, strValue: '1' });
+await waitRaw(A, 1489);
 const a1489 = raw(A, 1489);
 if (coinBefore > 0) {
   ck('A 1489 兑换 code=0', a1489 !== null && a1489.code === 0);
@@ -452,6 +454,7 @@ if (coinBefore > 0) {
 }
 A.clear();
 await A.send(1489, { intValue: 1, strValue: '9999' });
+await waitRaw(A, 1489);
 ck('A 1489 未知档 code=-1', raw(A, 1489) !== null && raw(A, 1489).code === -1);
 
 // 10) 1491 年兽入侵面板

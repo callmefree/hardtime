@@ -126,6 +126,8 @@ a.clear(); b.clear(); c.clear();
 
 // step1：A 建会（237）→ 233/234 响应 + 11 attrs 带 guildId；B/C 无帧
 await a.send(237, { strValue: '晨曦公会', strValue2: '欢迎加入' });
+// 建会要走 world.save() + 竞技场榜同步，实测 421ms 才回 233；固定 340ms 会读到空帧。
+for (let i = 0; i < 75 && resps(a, 233).length < 1; i++) await sleep(40);
 const aInfo = resps(a, 233);
 const gid = aInfo.length && aInfo[0].d ? aInfo[0].d.guildId : '';
 ck('237 -> A gets 233 with non-empty guildId', !!gid);
