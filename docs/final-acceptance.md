@@ -1019,6 +1019,40 @@
 - 207 的伤害台账是进程内内存态、重启即清；不接受客户端自报伤害；Boss 6000 万血打不死，e2e 出口选 `C2S_214` 离图。
 - 205/206 不动产品代码，覆盖率数字原样维持；206 的「缺战备积分来源」只是找不到配置依据，不等于官方没有该数值。
 
+## 第 212 轮（2026-11-20）：活动内容版本号统一回 0（客户端 verNum 等值过滤）
+
+> 本轮是**正确性修复**，不新增任何协议号：1861/1330/1450/1319/754 的 `it` 从 999 改成 0。S2C 776 / sends 1001 / ROADMAP union 74 全部不变。
+
+- **缺陷**：服务端 `activities.ts` 的 `actIntPayload()` 与 `a4push.ts` 的 `a4SpringVer()` 都返回 `it: 999`，注释写「全解锁」。实测客户端全部是**等值过滤**：`AprilFoolsSignedView`（`e.verNum == t`）、`AprilFoolsXunBaoView`（过滤后立刻 `xunBaoTotalCfg[len - 1].count`）、`AprilFoolsZhuanPanView`、`HalfYearSignedDlg` / `HalfYearXunBaoDlg`（`verNum == openVerNum`）、`ActivitySignedView`（用 `AprilFoolsManager.openVerNum`）。而 `server/data/config` 里 AprilFools / HalfYear / Spring / ChongZhi / MT 各族只有 verNum **0/1** 两套（Exchange 另有 -1 行），999 匹配不到任何一行 ⇒ 签到/通行证/礼包页全空，寻宝与转盘再对空数组取 `xunBaoTotalCfg[len-1].count` 抛 TypeError，面板打不开。
+- **交付**：`server/src/activities.ts` 新增并导出 `actOpenVerNum(): number`（返回 0，docblock 记录客户端表达式、999 后果、与 `mtVerNum()` 同口径），`actIntPayload()` 改为 `{it: actOpenVerNum()}`；`server/src/a4push.ts` 的 `a4SpringVer()` 改为复用该函数（加 `import { actOpenVerNum } from './activities.ts'`，无循环依赖）。
+- **探针**：`tools/check-activities.mjs` 的 `:70`（单测）与 1861/1330/1450 三条 e2e 断言改 it=0，并新增 **10 条配置核对**（读 `AprilFoolsSignedData / AprilFoolsXunBaoData / AprilFoolsXingYaoData / AprilFoolsPassData / HalfYearSignedData / HalfYearXunBaoData / HalfYearPassData / SpringSignedData / SpringPassData / SpringZhuanPanData`，断言 `verNum==0` 行数 > 0）；`tools/check-halfyear.mjs` 的 1319、`tools/check-a4.mjs` 的 754 两条同样改 it=0。
+
+### 决定性数字
+
+| 指标 | 第 211 轮 | 第 212 轮 |
+| --- | --- | --- |
+| S2C 已下发 | 776/846 | **776/846（不变）** |
+| 字面量下发 sends | 1001 | **1001（不变）** |
+| ROADMAP 去重缺口 | 74（硬 46 / B 21 / C 7） | **74（不变）** |
+| 全量验收项 | 96 | **96** |
+
+### 轻量门禁与完整八步
+
+- 语法：`activities.ts` / `a4push.ts` / `check-activities.mjs` / `check-a4.mjs` / `check-halfyear.mjs` → SYNTAX_OK。
+- 离线单测：`check-activities.mjs --unit` → **unit 67/67**（含新增 10 条配置核对）；`check-a4.mjs --unit` → **unit 24/24**；`check-halfyear.mjs --unit` → **unit 86/86**。
+- 隔离服 HOT 两轮（`/workspace/.tmp/r212/gate-ver2.sh`，HOT 9142，world 取自 `/workspace/.tmp/r189/world.json`）：`activities e2e 36/36 ×2`、`a4 20/20 ×2`、`halfyear 68/68 + e2e PASS ×2`，`GATE_VER2_RC=0`，服务端无 error 行。
+- **旧表不要跑这两个探针**：`activities`/`halfyear` 在 OLD 表（9141）会刷 `!! encode S2C_1311/1313/.../1324 failed: no response type for msgId N`——这些号旧表本就无 resp（HOT-only 既有事实），不是本轮回归，门禁改为只跑 HOT。
+- 默认表回归：`bash /workspace/.tmp/r189/gate-regress.sh` → `regress: 40 passed, 0 failed`、`REGRESS_RC=0`（`docs/p2-regress.md` 与 `server/data/world.json` 均已还原）。
+- 静态门禁：`COVERAGE c2s=992/1007 gap=15 s2c=776/846 gap=70 handlers=1050 sends=1001`、`COVERAGE_GATE_GREEN`；`PROTO_COMPAT_FULL_OK blocked_signals=0`；`node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE`。
+- 全量八步：96 项验收 **/workspace/.tmp/acceptance-20261120-050724**（`pass=96 fail=0`、`ACCEPTANCE_ALL_GREEN`；HOT 9100 + OLD 19100，重跑前先把 `server/data/world.json` 恢复成 `/workspace/.tmp/r189/world.json` 基线）。
+
+### 如实边界
+
+- 只改服务端下发的内容版本号，不引入「切版本」能力：仓库里 0/1 两套内容没有切换入口，也没有 TBC/周年版本状态机，固定 0 与 `mtVerNum()` 一致。
+- 1450 的 `it` 在客户端被当「礼盒开启标志」（`1 == e.it` 才显示 GoldenAutumnGiftBox），改 0 前后都是 false、行为不变；该字段语义本身仍错位，属另一处配置缺口，本轮不动。
+- 1852/1853 弹珠仍阻塞：`TanTanView.updateBallCount()` 读 `AprilFoolsConstData` 的 `tanXianCost`，该键在 22 个键里不存在，客户端一开弹珠页就 `null.value` TypeError；仓库没有客户端配置 bundle，服务端补不了。
+- 未做真机验证：本轮只覆盖服务端下发值与客户端消费表达式的一致性，真机面板是否渲染完整仍需按 `docs/manual-acceptance.md` 人工过一遍。
+
 ## 第 211 轮（2026-11-20）：933 职业战令开启通知 + 1781 TBC 世界 Boss 开闭播报
 
 > 本轮只做两个「handler 已有、客户端入口没有」的推送号，属产品功能不可达缺陷，不是新玩法建模。
