@@ -83,6 +83,9 @@ import {
   gwRoster, gwServerPayload, gwSetTeamSlot, gwSign, gwStateOf, gwTeamsOf, gwTick, gwUnassignLane,
 } from './guildwar.ts';
 import {
+  ga1119Apply, ga1123Apply, ga1123Resp, ga187Check, ga187NormalizeReq, ga187Resp,
+} from './guildact.ts';
+import {
   motaActivityPayload, motaBossPayload, motaBroadcastPayload, motaEmptyState, motaKillRankPayload,
   motaApply, motaApplyIds, motaMemberView, motaPlayerInfoPayload, motaPosPayload, motaSettlePayload,
   motaSign, motaStateOf, motaTargetPayload, motaTeamPayload, motaTick, type MotaPeer,
@@ -442,7 +445,7 @@ import {
   bfSceneActorOf, bfSceneKeyOf, bfSceneMove, bfSceneSa, bfStrongholdPayload,
 } from './bfscene.ts';
 import {
-  hjEnter, hjHarvest, hjInfoPayload, hjIsSceneMap, hjPlayerMap, hjPosPayload, hjPowerPayload,
+  hjEnter, hjHarvest, hjInfoPayload, hjIsSceneMap, hjMapName, hjPlayerMap, hjPosPayload, hjPowerPayload,
   hjOpenNow, hjSceneLeft, hjSetScene, hjTaskClaim, hjTaskOnePayload, hjTaskPayload, hjTasks, hjTeamDrop,
   hjTeamJoin, hjTeamOf, hjXianPayload,
   hjToggleGuildAtt,
@@ -452,6 +455,8 @@ import {
   pkHjKey, pkJoin, pkRemove, pkRosterPayload, pkTeamPayload, pkUseProgram, pkUsedPayload,
 } from './partner.ts';
 import { asProgram, asSignUp, asUsedPayload } from './arenasignup.ts';
+// 第 189 轮 Batch-C3：组队招募收藏 / HJZC 伙伴方案 / 篝火 / 冒险任务 / 打断采集 纯逻辑
+import { bcParse, gouExpPayload, gouLootPayload, gouParseUpgrade, gouPayload, gouSkillPayload, gouUpgrade, hjParseJoin, hjParseProgram, hjValidMap, mxAwardList, mxClaim, mxConfigRows, mxBuLuoConfigRows, mxSnapshotPayload, mxStateOf, mxTaskPayload, trIsCollected, trParse, trPayload, trRosterSize, trSetCollect } from './miscact.ts';
 // 第 189 轮 Batch-B1：13 个 C2S 缺口号的纯逻辑（归一化 / 校验 / 载荷形状 / 表访问）
 import { gmParseCommand, gmCommandAllow, gmKnownCommands, gmEquipTabValid, gmNameCheck, gmNameTypeValid, gmGiftCodeCheck, gmFeedbackCheck, gmFeedbackTypeValid, gmLockToggleReq, gmMoveParse, gmMoveApply, gmCardCollectState, gmDecomposeItems, gmDeathSnapshot, gmAuctionServerIds, gmBossStatus, gmSweepCheck } from './gmisc.ts';
 // 第 189 轮 Batch-A2：15 个角色状态 / 技能状态构造器（本轮接 46/72/86/90/113）
@@ -2506,6 +2511,19 @@ const handlers: Record<number, Handler> = {
     ctx.send(730, body, 0, uuid);
     ctx.log(`TEAM FUBEN STATUS str1='${body.str1}' str2='${body.str2}'`);
   },
+  // 1011 收藏/取消收藏招募队（IntStr3Msg{intValue 1 收藏 / 0 取消, strValue teamId, strValue2 serverId, strValue3 佣兵id}
+  //   → IntStr3Msg 回写{strValue teamId, intValue isCollect}）。客户端 YongbingRecruitDlg.updateCollectData
+  //   只认 code==0，然后按 strValue 找到行改 isCollect；旧表无此号 → ack 早退。
+  1011: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1011, 0, uuid);
+    const p = ctx.player;
+    const r = trParse(d);
+    if (!p || !r.ok) { ackCode(ctx, 1011, -1, uuid); ctx.log('YB 1011 reject ' + (p ? p.name : '-') + ' ' + r.reason); return; }
+    trSetCollect(r.teamId, String(p.id), r.collect);
+    const body = trPayload(r.teamId, r.collect, r.serverId, r.yongbingId);
+    ctx.send(1011, body, 0, uuid);
+    ctx.log('YB 1011 ' + p.name + ' team=' + r.teamId + ' collect=' + r.collect + ' n=' + trRosterSize(r.teamId));
+  },
   // 1012 佣兵入队/离队（IntStr3Msg{strValue gid, intValue 1 离队 / 0 入队} → IdMsg{str gid}）
   1012: (d, ctx, uuid) => {
     const gid = String(d?.strValue ?? '');
@@ -2667,6 +2685,23 @@ const handlers: Record<number, Handler> = {
     const ids = room && room.robots.length ? room.robots.map((g) => g.gid) : partnerCatalog().map((r) => r.gid);
     ctx.send(200, skillYuShePayload(p.id, ids, scene || 1), 0, uuid);
     ctx.log("FUBEN SKILL PRESET " + p.name + " scene=" + scene + " n=" + ids.length);
+  },
+  // 2097 切换伙伴出战方案（IntStrMsg{intValue 方案序号, strValue 伙伴id}，HOT 无 resp → 只回 code）。
+  //   客户端回调判额外参数而非 code，真正生效靠随后补推的 S2C_199。
+  2097: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2097, 0, uuid);
+    const p = ctx.player;
+    const r = hjParseProgram(d);
+    if (!p || !r.ok) { ackCode(ctx, 2097, -1, uuid); ctx.log('HJZC 2097 reject ' + (p ? p.name : '-') + ' ' + r.reason); return; }
+    if (!psSet(p, 'skill', 0, r.partnerId, r.idx)) {
+      ackCode(ctx, 2097, -1, uuid);
+      ctx.log('HJZC 2097 miss ' + p.name + ' id=' + r.partnerId + ' idx=' + r.idx);
+      return;
+    }
+    world.save();
+    ackCode(ctx, 2097, 0, uuid);
+    ctx.send(199, psPayload(r.idx, 0, r.partnerId), 0, 0);
+    ctx.log('HJZC 2097 ' + p.name + ' id=' + r.partnerId + ' idx=' + r.idx);
   },
   // 199 / 1300 伙伴方案上场（Int2StrMsg{intValue 方案序号, intValue2 scene, strValue 伙伴id}）。
   // 客户端 SkillPartnerOptionsView / MagicPartnerOptionsView 选方案后发；S2C_199/1300 回显同 scene+伙伴id
@@ -3064,7 +3099,25 @@ const handlers: Record<number, Handler> = {
     ctx.send(1118, body, 0, uuid);
     ctx.log("GUILD WAR PARTNERS " + p.name + " n=" + body.players.length);
   },
-  // 1120 活动日历（无 req → GuildWarDateList）：3 条，保证 findPhaseIndex 恒落在 0/1
+    // 1119 公会伙伴技能方案（IntStrMsg{strValue:伙伴id, intValue:方案序号} → hot 表无 resp）
+  // 客户端回调是 (extra, payload, code)，只用 code==0，所以只能 ackCode。
+  // OLD 表连 req 类型都没有 → decodeReq 恒 null，必须 isHot() 门后走空回执。
+  // 伙伴 id 目录取 gwRoster(p)（1118 下发的就是自己 + 两个 '-hbN' 伙伴）。
+  1119: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1119, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1119, -1, uuid);
+    const roster = gwRoster(p).map((v) => v.playerMsg.id);
+    const r = ga1119Apply(p, d, undefined, roster);
+    if (!r.ok) {
+      ctx.log("GUILD HUOBAN 1119 reject " + r.code + " " + r.reason + " partner=" + (r.partnerId || '-') + " idx=" + r.idx);
+      return ackCode(ctx, 1119, r.code, uuid);
+    }
+    world.save();
+    ackCode(ctx, 1119, 0, uuid);
+    ctx.log("GUILD HUOBAN 1119 " + p.name + " " + r.partnerId + " -> " + r.idx);
+  },
+// 1120 活动日历（无 req → GuildWarDateList）：3 条，保证 findPhaseIndex 恒落在 0/1
   1120: (_d, ctx, uuid) => {
     const body = gwDatePayload();
     ctx.send(1120, body, 0, uuid);
@@ -3076,7 +3129,23 @@ const handlers: Record<number, Handler> = {
     ctx.send(1121, body, 0, uuid);
     ctx.log("GUILD WAR SERVER n=" + body.serverInfo.length);
   },
-  // 1122 上届战果（无 req → GuildPKResultInfo）：本服不跨服 → serverId 恒空，客户端据此不弹结算框
+    // 1123 公会对决难度（IntStr2Msg{intValue:等级, strValue:对方id, strValue2:对方serverId} → IntMsg{it}）
+  // intValue 是实际等级(80/100/120/150)，合法集由 GongHuiZhanConstData.diffPercentLv 派生。
+  // 客户端回调是空函数，回执只作留痕；OLD 表无 req/resp 类型 → isHot 门 + 空 ack。
+  1123: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1123, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1123, -1, uuid);
+    const r = ga1123Apply(p, d);
+    if (!r.ok) {
+      ctx.log("GUILD DUIJUE 1123 reject " + r.code + " " + r.reason + " lv=" + r.level + " target=" + (r.targetId || '-') + " svr=" + (r.serverId || '-'));
+      return ctx.send(1123, ga1123Resp(r), r.code, uuid);
+    }
+    world.save();
+    ctx.send(1123, ga1123Resp(r), 0, uuid);
+    ctx.log("GUILD DUIJUE 1123 " + p.name + " lv=" + r.level + " idx=" + r.levelIndex + " target=" + r.targetId + "@" + r.serverId);
+  },
+// 1122 上届战果（无 req → GuildPKResultInfo）：本服不跨服 → serverId 恒空，客户端据此不弹结算框
   1122: (_d, ctx, uuid) => {
     const p = ctx.player;
     const st = p ? gwStateOf(p) : null;
@@ -3202,6 +3271,23 @@ const handlers: Record<number, Handler> = {
     const menId = String(d?.str ?? "");
     ctx.send(541, { intValue: menId ? 1 : 0, strValue: menId }, 0, uuid);
     ctx.log("COPY COLLECT " + (menId || "-"));
+  },
+  // 571 篝火升级（IntMsg{it: verNum 0 经典 / 1 TBC} → GouHuoMsg 全量）。
+  //   客户端 BonFireDlg.onClickUpgrade 只发 {it: version}；gouhuoSkill 恒非空避免 refreshList 崩。
+  571: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 571, -1, uuid);
+    const r = gouParseUpgrade(d);
+    if (!r.ok) { ackCode(ctx, 571, -1, uuid); ctx.log('BONFIRE 571 bad-ver ' + p.name); return; }
+    const up = gouUpgrade(String(p.id), r.ver);
+    if (!up.ok) {
+      ackCode(ctx, 571, -1, uuid);
+      ctx.log('BONFIRE 571 reject ' + p.name + ' ver=' + r.ver + ' ' + up.reason);
+      return;
+    }
+    ctx.send(571, gouPayload(String(p.id), r.ver), 0, uuid);
+    for (const s of up.unlocked) ctx.send(574, gouSkillPayload(s.skillId, s.skillLv, s.loot, r.ver), 0, 0);
+    ctx.log('BONFIRE 571 ' + p.name + ' ver=' + r.ver + ' lv=' + up.state.lv + ' exp=' + up.state.exp + ' unlock=' + up.unlocked.length);
   },
   // 752/1417/1496/1642/1786/1822/1843 特殊副本倒计时（NianShouMapMsg{hpRate, closeTime 秒}）
   752: (_d, ctx, uuid) => replyNianShou(ctx, 752, uuid),
@@ -8095,6 +8181,30 @@ const handlers: Record<number, Handler> = {
     ctx.send(2091, hjTaskPayload(p), 0, uuid);
     ctx.log('HJZC 2093 claim ' + p.name + ' ' + taskId + ' awards=' + r.awards.map((a) => a[0] + 'x' + a[1]).join(','));
   },
+  // 2095 伙伴方案入队（IntStr2Msg{intValue 方案序号, strValue 伙伴id, strValue2 副本id}，HOT 无 resp → 只回 code）。
+  2095: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2095, 0, uuid);
+    const p = ctx.player;
+    const r = hjParseJoin(d);
+    if (!p || !r.ok) { ackCode(ctx, 2095, -1, uuid); ctx.log('HJZC 2095 reject ' + (p ? p.name : '-') + ' ' + r.reason); return; }
+    // 客户端 _fubenId 只会是 HJZCMapData 里的真实战场 id（HJZCRoomDlg.refresh 用
+    // getAllData(HJZCMapData)[_selectId].mapId），前缀校验不足以拦住脏值；用表名反查兜底，
+    // 否则会凭空生成一个不存在的战场场景。
+    if (!hjMapName(r.mapId)) { ackCode(ctx, 2095, -1, uuid); ctx.log('HJZC 2095 unknown-map ' + r.mapId); return; }
+    const room = getRoom(String(ctx.roomId ?? ''));
+    if (room && hjValidMap(r.mapId)) {
+      if (!addRobotToRoom(room, r.partnerId)) {
+        ackCode(ctx, 2095, -1, uuid);
+        ctx.log('HJZC 2095 join miss ' + room.roomId + ' ' + r.partnerId);
+        return;
+      }
+    }
+    psSet(p, 'skill', 0, r.partnerId, r.idx);
+    world.save();
+    ackCode(ctx, 2095, 0, uuid);
+    if (room) broadcastRoom(room, ctx);
+    ctx.log('HJZC 2095 ' + p.name + ' id=' + r.partnerId + ' map=' + r.mapId + ' idx=' + r.idx);
+  },
   // 2105 选服列表（IdMsg{str:mapId} → IntStrList{list:[{intValue:该场在线人数,strValue:分线号}], str:mapId}）。
   // 客户端 getXianData 直接对 t.list 做 unshift，空 repeated 在 defaults:false 下会被省略成 undefined
   // → TypeError，所以这里恒给 1 行（未知图给 intValue 0，面板显示 0 人在线而不是崩）。
@@ -8388,7 +8498,24 @@ const handlers: Record<number, Handler> = {
     ctx.log(`QSHUANHUA 700 cancel id=${want} changed=${r.changed ? 1 : 0}`);
     ctx.send(700, qsPayload(p), 0, uuid);
   },
-  // 188 快捷技能 QuickMoveResp{skillQuick:[{index,skillId}]}
+    // 187 公会召集（SkillQuick → SkillQuick）：客户端 onBtnClickGo 发的是
+  // {strValue:召集id,strValue2:当前地图,strValue3:坐标}，但 reqProtoMap 是 SkillQuick
+  // → 三个 str* 全被 protobufjs 丢掉，服务端恒定收到空包（d=null）。
+  // 因此这里只登记「玩家点了前往」，不伪造召集数据；回包只保证类型合法
+  // （client-hot/NetClient.ts 的 netFun 表里根本没有 S2C_187 消费者）。
+  187: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const req = ga187NormalizeReq(d);
+    const r = ga187Check(req);
+    if (!p) return ackCode(ctx, 187, -1, uuid);
+    if (!r.ok) {
+      ctx.log("GUILD ZHAOJI 187 reject " + r.code + " " + r.reason + " map=" + req.mapId);
+      return ackCode(ctx, 187, r.code, uuid);
+    }
+    ctx.send(187, ga187Resp(req, isHot()), 0, uuid);
+    ctx.log("GUILD ZHAOJI 187 " + p.name + " wire=" + (req.wireEmpty ? 'empty' : req.skillId) + " map=" + (req.mapId || '-') + " at=" + (req.xy || '-'));
+  },
+// 188 快捷技能 QuickMoveResp{skillQuick:[{index,skillId}]}
   188: (_d, ctx, uuid) => ctx.send(188, { skillQuick: [{ index: 0, skillId: '10004' }] }, 0, uuid),
   // 189 副本 BOSS 首杀奖励：C2S_324 Id2Msg{str1:mapId, str2:bossId}
   // 两套表 resp 都是 null（OLD/HOT 同）→ 只能 ack；发奖在服务端内部按 FubenBossConfig.firstDrops 完成。
@@ -9718,6 +9845,36 @@ const handlers: Record<number, Handler> = {
     ackCode(ctx, 477, r.code, uuid);
     ctx.log("SHOUCHONG 477 " + r.reason + " player=" + p.name + " intValue=" + r.intValue + " str=" + r.str);
   },
+  // 611 冒险领奖（IdMsg{str 任务配置 id} → IdMsg{str 同 id}）；客户端靠随后 S2C_612 刷新行状态。
+  611: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const taskId = String(d?.str ?? '');
+    if (!p) return ctx.send(611, { str: taskId }, -1, uuid);
+    const r = mxClaim(String(p.id), taskId);
+    if (!r.ok) {
+      ctx.send(611, { str: taskId }, r.code, uuid);
+      ctx.log('MAOXIAN 611 reject ' + p.name + ' ' + taskId + ' code=' + r.code);
+      return;
+    }
+    for (const a of r.awards) {
+      if (isVirtualItem(a.tempId)) pushBag0(ctx, a.tempId, a.count);
+      else addItemToBag(ctx, a.tempId, a.count);
+    }
+    world.save();
+    ctx.send(611, { str: taskId }, 0, uuid);
+    const st = mxStateOf(String(p.id), taskId);
+    ctx.send(612, mxTaskPayload(taskId, st.status, st.progress), 0, 0);
+    ctx.log('MAOXIAN 611 claim ' + p.name + ' ' + taskId + ' awards=' + r.awards.map((a) => a.tempId + 'x' + a.count).join(','));
+  },
+  // 543 打断采集（IdMsg{str thingId}，两表都无 resp → 只回 code）。客户端不等回调，
+  //   这里的价值是服务端感知中断；本模块不持有采集态，只做载荷校验与日志。
+  543: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = bcParse(d);
+    if (!p || !r.ok) { ackCode(ctx, 543, -1, uuid); ctx.log('COPY BREAK reject ' + (p ? p.name : '-')); return; }
+    ackCode(ctx, 543, 0, uuid);
+    ctx.log('COPY BREAK ' + p.name + ' thing=' + r.thingId);
+  },
   // 542 线索对话：req/resp 同形 IdMsg{str}，只 echo，不推进剧情（客户端没有 S2C_542 消费者）。
   542: (d, ctx, uuid) => {
     const p = ctx.player;
@@ -9986,6 +10143,8 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) return;
     const body = ybRecruitPayload(p, String(d?.strValue ?? ""), Number(d?.intValue ?? 0), Number(d?.intValue2 ?? 0), Number(d?.intValue3 ?? 0));
+    // 第 189 轮 Batch-C3：收藏态按当前玩家回填（ybRecruitPayload 里 isCollect 写死 0）。
+    for (const it of body.list) it.isCollect = trIsCollected(String(it.teamId), String(p.id)) ? 1 : 0;
     ctx.send(1010, body, 0, uuid);
     ctx.log("YB 1010 " + String(p.name) + " map=" + String(d?.strValue ?? "") + " page=" + String(d?.intValue ?? 0) + " total=" + String(body.totalNum));
   },
@@ -13075,7 +13234,8 @@ function pushVersionInfo(ctx: Ctx) {
       // gouhuoSkill 必须留一个空条目：空 repeated 字段不上线（解码即 undefined），而客户端
       // BonFireDlg.refreshList / BonfireManager.getBonfireChenYiData 都无守卫读 gouhuoSkill.length；
       // 空条目 {} 的 skillId/skillLv 为 undefined，config 查表必然落空 → UI 列表为空，零可见副作用。
-      gouHuoInfo: { players: [], gouhuoLv: 0, gouhuoSkill: [{}], gouHuoExp: 0, verNum },
+      // 第 189 轮 Batch-C3：真实篝火台账（gouPayload 保证 players/gouhuoSkill 均非空）。
+      gouHuoInfo: gouPayload(String(p.id), verNum),
       currOneTalents: [],
       // 训练营台账：客户端 PlayerData.initVersionInfo 里 n && xunlianYingMap.set(verNum, n)，按版本分键。
       xunLianYingInfo: xyInfo(p, verNum),
@@ -13086,6 +13246,16 @@ function pushVersionInfo(ctx: Ctx) {
 
 }
 
+/** 第 189 轮 Batch-C3：冒险 612 登录全量快照（两表都只有 resp → 纯推送）。
+ *  客户端 MaoXianManger.updateData 只更新已存在 id，登录必须先灌全部任务再显示。 */
+function pushMaoXian(ctx: Ctx) {
+  const p = ctx.player;
+  if (!p) return;
+  const ids = [...mxConfigRows(), ...mxBuLuoConfigRows()].map((r) => r.id);
+  if (ids.length === 0) return;
+  for (const body of mxSnapshotPayload(String(p.id), ids)) ctx.send(612, body, 0, 0);
+  ctx.log('PUSH S2C_612 MaoXian tasks=' + ids.length);
+}
 /** 第 176 轮：限时礼包 601/602 补推（S2C_4 之后 900ms）。两表都有 resp 类型。 */
 function pushTimeGift(ctx: Ctx) {
   const p = ctx.player;
@@ -13167,6 +13337,7 @@ function pushExtend(ctx: Ctx) {
   }, 0, 0);
   // 客户端要等 S2C_4 处理完才建场景，怪物必须晚一点推
   setTimeout(() => pushSkills(ctx), 800);
+  setTimeout(() => pushMaoXian(ctx), 1500);   // 第 189 轮 Batch-C3：612 全量快照
   // 第 176 轮：限时礼包 601/602 在 S2C_4 之后补推一次（客户端 LimitTimeGiftManager 监听 601/602，
   // 登录载荷只覆盖首次 init；补推保证热更/重连后面板还有倒计时）。
   setTimeout(() => pushTimeGift(ctx), 900);

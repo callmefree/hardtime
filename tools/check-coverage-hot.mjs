@@ -437,7 +437,15 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // S2C 不涨（仍 684）：262/283 的回包是 IntStrMsg，客户端只走 sendMsgCallBack 回调、无 addEvent 消费者，故不计入 s2c.sent。
 // 另修两处真实缺陷：gsCreateGate 原来读 ConstantData 的 createLv/createCost（实际在 FamilyConstData）→ 门槛恒 0；
 // 239 捐献原来只累加 weekCount/tatalContributor，现在同时写 member.gongXian 并推 net_guild_gongxian(20001)，262 才有贡献可扣。
-const BASELINE = { c2sHandled: 942, s2cSent: 684 };
+// 第 189 轮 Batch-C1+C3：C1 公会 187 召集 / 1119 伙伴方案 / 1123 对决不难度（server/src/guildact.ts），
+// C3 招募/篝火/冒险/采集 1011/2095/2097/571/611/543 + 612 登录快照（server/src/miscact.ts）。
+// C2S +9（942→951 实测）：187 GuildZhaoJiUI、1119 GuildHuobanItem.onSkillProgramsClick、
+// 1123 GuildDuiJueDlg 难度下拉、1011 TeamRecruitDlg、2095 HJZCHuoBanItem.onBtnJoinClick、
+// 2097 伙伴方案上场、571 BonFireDlg、611 MaoXainDlgUI、543 SkillControl。
+// 双表差异：187 两表 req/resp 都有（唯一能在 OLD 正常回包的）；1119/1123/2095/2097/1011/571 均 HOT-only → isHot 空 ack；
+// 611/543 两表同形。1119/2095/2097 的 hot resp 为 undefined → 只 ackCode。
+// S2C +4（684→688 实测）：187 SkillQuick、1123 IntMsg{it}、199 伙伴方案回显、574 篝火技能、612 冒险全量快照。
+const BASELINE = { c2sHandled: 951, s2cSent: 688 };
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：

@@ -459,6 +459,8 @@ export interface PlayerRecord {
   /** 第 82 轮：本次副本死亡次数（S2C_336 回给客户端做复活提示） */
   fubenDeaths?: number;
   /** 189：副本 BOSS 首杀 / 亲交领取账本（fubenclaim.ts 的 FcState；老档缺失 → 运行时惰性建 {}） */
+  /** 第 189 轮 Batch-C1：公会伙伴方案(1119) 与对决不难度选择(1123) 留痕 */
+  ga?: { huoBanPrograms?: Record<string, number>; duelPick?: { level: number; targetId: string; serverId: string; at: number } };
   fubenClaim?: {
     claimed?: Record<string, true>;
     qingjiao?: Record<string, { count: number; done: boolean }>;

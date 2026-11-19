@@ -20,6 +20,12 @@ ws.on('message', (raw) => {
 let seq = 900;
 const send = (id, o) => { ws.send(frame(id, seq++, enc(id, o))); return new Promise((r) => setTimeout(r, 350)); };
 const take = (id) => { const i = inbox.findIndex(([x]) => x === id); return i >= 0 ? inbox.splice(i, 1)[0] : null; };
+// 有界轮询：696 的 HuanHuaResp 实测 21472 字节、编码 + 发送可达 400ms 以上，
+// 固定 350ms 等待会稳定丢帧（REGRESS 假红）。按 40ms 步进最多等 4s。
+const waitTake = async (id, ms = 4000) => {
+  const t0 = Date.now();
+  for (;;) { const hit = take(id); if (hit) return hit; if (Date.now() - t0 >= ms) return null; await new Promise((r) => setTimeout(r, 40)); }
+};
 await new Promise((r) => ws.on('open', r));
 await send(1, { accId: 'test1' });
 await send(3, { str: 'pmwfpcy8646b' });
@@ -33,7 +39,7 @@ for (const [id, brief] of [[401, (d) => `list=${d.list.length} first=${d.list[0]
                             [326, (d) => `n=${d.list.length} first=${d.list[0]?.mapId}`]]) {
   inbox.length = 0;
   await send(id, id === 401 ? { it: 1 } : null);
-  const got = take(id);
+  const got = await waitTake(id);
   const d = got && dec(id, got[1]);
   const line = got ? brief(d) : 'NO RESPONSE';
   if (!got) ok = false;
@@ -42,7 +48,7 @@ for (const [id, brief] of [[401, (d) => `list=${d.list.length} first=${d.list[0]
 // 321 需要当前地图有活怪：先切到副本？这里只在主地图验证「没怪就跳过」的分支
 inbox.length = 0;
 await send(321, { str: 'm1001' });
-const b321 = take(321);
+const b321 = await waitTake(321, 1500);
 console.log(b321 ? `S2C_321 bossInfo=${dec(321, b321[1]).bossInfo.length}` : 'S2C_321 SKIP (无怪，符合预期)');
 for (const id of [7, 23, 182]) { await send(id, id === 182 ? { str: 'x' } : null); }
 console.log(ok ? 'PASS misc2' : 'FAIL misc2');
