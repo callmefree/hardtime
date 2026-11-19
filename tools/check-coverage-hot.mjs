@@ -467,7 +467,9 @@ const BASELINE = { c2sHandled: 958, s2cSent: 700 };
 // HOT/OLD 表都没有注册类型，服务端只回 code 帧。
 // 997 = FuwenCallDlg 的符文福利领取：两表都没有 req 类型，客户端发 `repeated string` 的自定义包，
 // 服务端与 89 同一套 raw wire 解析（index.ts 的 lastRawIds）后消费，故按无包体白名单放行。
-const BODYLESS_KNOWN = [7, 23, 248, 265, 997, 1107, 1154, 1161, 1348, 1492, 1699, 1755, 1836, 1913, 1992];
+// 1969 = BaoShiGIDlg.onLiHeClick 的宝石礼盒领取：两表都没有 req/resp 类型，客户端发 bodyless 包，
+// 服务端只回 code 帧（礼盒奖励配置与台账在本仓库都不存在，见 server/src/index.ts 1969 handler）。
+const BODYLESS_KNOWN = [7, 23, 248, 265, 997, 1107, 1154, 1161, 1348, 1492, 1699, 1755, 1836, 1913, 1969, 1992];
 // 表外下发号：这些 id 在 req ∪ resp 里都没有类型，但必须回 code 帧（客户端按 msgId 派发），
 // 所以 ctx.push(<id>) 的字面量是合法的 —— 白名单要人工确认后才加。
 // 1992 = HexGameManager.initMsg 的进场空包：客户端发它、服务端只能回 code 帧（req/resp 都没有类型）。

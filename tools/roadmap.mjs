@@ -47,7 +47,9 @@ const BAOSHI = [1961, 1962, 1963, 1964, 1965, 1966, 1967, 1968, 1970, 1971, 1972
 // C = 客户端空实现/无消费者，接了对玩家零收益，只能 ack 或保持沉默（11 个）。
 const AUDIT_A_DONE = [85, 480, 532, 733, 953, 989, 1079, 1511];
 // 审计判 B 类、但已补出真实模型的号（不在 A 类里，也不应再进 B 类批次）
-const MODEL_DONE = [315, 225, 31, 120, 429, 2061, 2062, 2063, 2064, 2142, 340, 1416, 1421, 531, 2143, 2144, 2145, 2146, 1857, 1858, 1859, 1412, 1640, 1820, 1351];
+const MODEL_DONE = [315, 225, 31, 120, 429, 2061, 2062, 2063, 2064, 2142, 340, 1416, 1421, 531, 2143, 2144, 2145, 2146, 1857, 1858, 1859, 1412, 1640, 1820, 1351,
+  // 第 210 轮：宝石系统整族（1961–1977 共 16 个 C2S，14 个 S2C；OLD 两表全无 req/resp，只能 ack）
+  1961, 1962, 1963, 1964, 1965, 1966, 1967, 1968, 1969, 1970, 1971, 1972, 1973, 1974, 1975, 1976, 1977];
 const AUDIT_B = [
   31, 114, 115, 116, 117, 118, 119, 120, 122, 197, 225, 315, 429, 933, 1501, 1791, 1795, 2061,
   340, 1503, 1697, 1416, 1421, 1857, 1858, 1859, 531, 779, 724, 1504, 1852, 1853, 2063, 2064,
@@ -157,6 +159,10 @@ for (const f of FAMILIES) {
 
 const familyIds = new Set(FAMILIES.flatMap((f) => f.ids));
 const union = new Set([...c2sGap, ...s2cGap]);
+// 族内号全部做完（已不在 union 里）⇒ 该族解除：不再进硬阻塞表、不再出 issue 草稿。
+// FAMILIES 里的知识条目保留，便于回溯为什么当初阻塞；解除的族改由 MODEL_DONE 表记账。
+const liveFamilies = FAMILIES.filter((f) => f.ids.some((id) => union.has(id)));
+const doneFamilies = FAMILIES.filter((f) => !liveFamilies.includes(f));
 const hardIds = [...union].filter((id) => familyIds.has(id)).sort((a, b) => a - b);
 const softIds = [...union].filter((id) => !familyIds.has(id)).sort((a, b) => a - b);
 const c2sIn = (list) => list.filter((id) => c2sGap.indexOf(id) >= 0);
@@ -217,7 +223,7 @@ L.push('> 生成时间：' + now + ' UTC · 生成器：' + q('tools/roadmap.mjs
 L.push('');
 L.push('## 一句话现状');
 L.push('');
-L.push('C2S 已实现 **' + cov.c2s.handled + '/' + cov.c2s.reachable + '**（' + pct(cov.c2s.handled, cov.c2s.reachable) + '%），S2C 已下发 **' + cov.s2c.sent + '/' + cov.s2c.consumed + '**（' + pct(cov.s2c.sent, cov.s2c.consumed) + '%）；去重后仍有 **' + union.size + '** 个协议号未实现，其中 **' + hardIds.length + '** 个是缺外部条件的硬阻塞；其余 **' + softIds.length + '** 个经逐号审计为 **B 类 ' + bIds.length + ' 个（需先补数据模型）** 与 **C 类 ' + cIds.length + ' 个（客户端无行为，只能 ack）**。此前审计出的 **A 类 ' + AUDIT_A_DONE.length + ' 个有真实数据源，已在第 191 轮 B1 全部接线**；第 192–209 轮又补完 **' + MODEL_DONE.length + ' 个 B 类模型**（' + q(MODEL_DONE.join(' ')) + '）。其中 S2C 缺口里有 **' + cov.s2c.unsendable + ' 个号属协议不可下发**（两表都没有 resp 类型，encodeResp 直接抛错），剔除后真正的待实现缺口是 **' + cov.s2c.sendableGap + '** 个，可下发口径已下发 **' + pct(cov.s2c.sent, cov.s2c.sendable) + '%**。');
+L.push('C2S 已实现 **' + cov.c2s.handled + '/' + cov.c2s.reachable + '**（' + pct(cov.c2s.handled, cov.c2s.reachable) + '%），S2C 已下发 **' + cov.s2c.sent + '/' + cov.s2c.consumed + '**（' + pct(cov.s2c.sent, cov.s2c.consumed) + '%）；去重后仍有 **' + union.size + '** 个协议号未实现，其中 **' + hardIds.length + '** 个是缺外部条件的硬阻塞；其余 **' + softIds.length + '** 个经逐号审计为 **B 类 ' + bIds.length + ' 个（需先补数据模型）** 与 **C 类 ' + cIds.length + ' 个（客户端无行为，只能 ack）**。此前审计出的 **A 类 ' + AUDIT_A_DONE.length + ' 个有真实数据源，已在第 191 轮 B1 全部接线**；第 192–210 轮又补完 **' + MODEL_DONE.length + ' 个 B 类模型**（' + q(MODEL_DONE.join(' ')) + '）。其中 S2C 缺口里有 **' + cov.s2c.unsendable + ' 个号属协议不可下发**（两表都没有 resp 类型，encodeResp 直接抛错），剔除后真正的待实现缺口是 **' + cov.s2c.sendableGap + '** 个，可下发口径已下发 **' + pct(cov.s2c.sent, cov.s2c.sendable) + '%**。');
 L.push('');
 L.push('## 覆盖快照（实测）');
 L.push('');
@@ -230,22 +236,26 @@ L.push('| keyed handler 数 | ' + cov.handlers + ' |');
 L.push('| 字面量下发点数 | ' + cov.sentLiteralTotal + ' |');
 L.push('| 未实现唯一号（去重） | ' + union.size + ' |');
 L.push('| 已完成 A 类（第 191 轮 B1） | ' + AUDIT_A_DONE.length + ' |');
-L.push('| 后续补模型已完成（第 192–209 轮） | ' + MODEL_DONE.length + ' |');
+L.push('| 后续补模型已完成（第 192–210 轮） | ' + MODEL_DONE.length + ' |');
 L.push('| 硬阻塞 / B 类需补模型 / C 类无行为 | ' + hardIds.length + ' / ' + bIds.length + ' / ' + cIds.length + (unclassified.length ? ' / 未分类 ' + unclassified.length : '') + ' |');
 L.push('');
 L.push('> 口径：C2S 可达 = client-hot 源码真实引用（排除 MessageProto.ts）；S2C 有消费者 = 有 netFun/addEvent 注册；已下发 = index.ts 里 ' + q('ctx.send(<字面量>)') + '。明细见 ' + q('docs/proto-coverage-hot.md') + '。');
 L.push('');
-L.push('## 硬阻塞族（' + FAMILIES.length + ' 族 / ' + hardIds.length + ' 个唯一号）');
+L.push('## 硬阻塞族（' + liveFamilies.length + ' 族 / ' + hardIds.length + ' 个唯一号）');
 L.push('');
 L.push('| 族 | 唯一号 | C2S 命中 | S2C 命中 | 缺什么 |');
 L.push('| --- | --- | --- | --- | --- |');
-FAMILIES.forEach((f, i) => {
+liveFamilies.forEach((f, i) => {
   const c = c2sIn(f.ids).length;
   const s = s2cIn(f.ids).length;
   L.push('| [' + f.title + '](github-issues/' + pad2(i + 1) + '-' + f.slug + '.md) | ' + f.ids.length + ' | ' + c + ' | ' + s + ' | ' + f.need.replace(/\|/g, '/') + ' |');
 });
 L.push('');
-for (const f of FAMILIES) {
+if (doneFamilies.length) {
+  L.push('已解除的族（号全部实现，不再计入上表）：' + doneFamilies.map((f) => f.title + '（' + f.ids.length + ' 号）').join('、') + '；实现记录见下文「已完成 B 类补模型」。');
+  L.push('');
+}
+for (const f of liveFamilies) {
   L.push('### ' + f.title);
   L.push('');
   L.push('- 缺口号：' + q(f.ids.join(' ')) + '（C2S ' + c2sIn(f.ids).length + ' 个 / S2C ' + s2cIn(f.ids).length + ' 个）');
@@ -260,7 +270,7 @@ L.push('| 号 | 结论 |');
 L.push('| --- | --- |');
 L.push('| ' + q(AUDIT_A_DONE.join(' ')) + ' | 有真实配置/台账，已在第 191 轮 B1 接线并通过双表 e2e；明细见 ' + q('docs/status.md') + ' 第 191 轮小节。 |');
 L.push('');
-L.push('## 已完成 B 类补模型（' + MODEL_DONE.length + ' 号，第 192–209 轮）');
+L.push('## 已完成 B 类补模型（' + MODEL_DONE.length + ' 号，第 192–210 轮）');
 L.push('');
 L.push('| 号 | 模型 | 数据源与结论 |');
 L.push('| --- | --- | --- |');
@@ -279,6 +289,7 @@ L.push('| 1857–1859 | 愚人节星耀寻宝（+ 909 族实化） | ' + q('Apri
 L.push('| 1412 | 魔塔预伤害弹窗 | 客户端 ' + q('GuildMoTaPreHurtDlg.refresh') + ' 读 strValue=累计伤害、intValue=秒级倒计时，到点发 C2S_1415；服务端伤害取魔塔层图（' + q('fzmtzs_00N') + '，此前无自动刷怪，本轮按 ' + q('FubenConfig.boss') + ' 真实刷怪）内 C2S_111 的实际扣血，倒计时取 ' + q('MotaState.phaseEndsAt') + ' 剩余秒，阶段推进整份重置。见 ' + q('docs/status.md') + ' 第 204 轮。 |');
 L.push('| 1416 | 纷争魔塔跑马灯 | 事件源是 ' + q('MotaState') + ' 的真实阶段跃迁（进 SIGN / 进 REST）与 1404 审批结果，零新增台账；' + q('MOTA_NOTICE_*') + ' 1 必播报开报名（strValue 毫秒）/ 2 报名开启 / 3 入队 / 4 被拒 / 5 被移出，只推当事人。见 ' + q('docs/status.md') + ' 第 198 轮。 |');
 L.push('| 1640/1820 | 公会龙 / 终极 Boss 伤害飘字 | ' + q('FubenBossConfig') + ' 的真实 Boss 行补刷怪（长队 ' + q('fns004/fns003') + ' → Mt_Bs5003001，终极 ' + q('fbp006') + ' → G_bp002001..004），C2S_111 的实际扣血落进程内台账，1631/1811 进图复位，214 离开时推 S2C_1640/1820 strValue=本场真实累计伤害；HOT-only，OLD 保持沉默。见 ' + q('docs/status.md') + ' 第 207 轮。 |');
+L.push('| 1961–1977 | 宝石系统（插槽 / 镶嵌 / 升级 / 洗练 / 部位洗练 / 多彩 / 改造） | ' + q('BaoShiData') + ' 60 + ' + q('BaoShiChaCaoData') + ' 43 槽 + ' + q('BaoShiBuWeiChaCaoData') + ' 63 部位 + ' + q('BaoShiXiLianData') + ' 60 + ' + q('BaoShiDuoCaiData') + '/' + q('BaoShiDuoCaiUpData') + '/' + q('BaoShiDuoCaiGaiZaoData') + ' + ' + q('BaoShiConstData') + ' 等 14 张真表 657 行；16 C2S / 14 S2C 全接（1967/1969 无 resp 走 ack + 1966 补推），OLD 表整族 ack。见 ' + q('docs/status.md') + ' 第 210 轮。 |');
 L.push('');
 L.push('## 待补模型（B 类，' + bIds.length + ' 号）');
 L.push('');
@@ -322,7 +333,7 @@ L.push('## 非协议未完成（不靠加 handler 解决）');
 L.push('');
 L.push('| 事项 | 现状 | 谁来做 |');
 L.push('| --- | --- | --- |');
-L.push('| [真机双开人工验收](github-issues/' + pad2(FAMILIES.length + 1) + '-device-dual-login.md)（HANDOVER §6 阻塞 3） | 热更补丁已部署 PASS 并保留，等人工双开 | **用户** |');
+L.push('| [真机双开人工验收](github-issues/' + pad2(liveFamilies.length + 1) + '-device-dual-login.md)（HANDOVER §6 阻塞 3） | 热更补丁已部署 PASS 并保留，等人工双开 | **用户** |');
 L.push('| 只读占位转真实现 | 大量历史号只回只读占位（无存档、无发物、无结算），逐条诚实边界见 ' + q('docs/final-acceptance.md') + ' | agent（工程量大） |');
 L.push('| 官方私有数据 3 类 | 掉落池概率 / 刷怪坐标 / 玩家经验曲线，只能拟合 | agent |');
 L.push('');
@@ -348,7 +359,7 @@ const roadmap = L.join(NL) + NL;
 
 // ---------- docs/github-issues/*.md ----------
 const issueFiles = [];
-FAMILIES.forEach((f, i) => {
+liveFamilies.forEach((f, i) => {
   const c = c2sIn(f.ids).length;
   const s = s2cIn(f.ids).length;
   const I = [];
@@ -421,7 +432,7 @@ const dev = [
   '四条全绿，并把结果补进当轮 ' + q('docs/final-acceptance.md') + ' 小节。',
   ''
 ].join(NL) + NL;
-issueFiles.push({ name: pad2(FAMILIES.length + 1) + '-device-dual-login.md', body: dev });
+issueFiles.push({ name: pad2(liveFamilies.length + 1) + '-device-dual-login.md', body: dev });
 
 const idxLines = [
   '# GitHub Issue 草稿索引',
@@ -431,8 +442,8 @@ const idxLines = [
   '| # | 文件 | 号数 |',
   '| --- | --- | --- |'
 ];
-FAMILIES.forEach((f, i) => { idxLines.push('| ' + (i + 1) + ' | ' + q(pad2(i + 1) + '-' + f.slug + '.md') + ' | ' + f.ids.length + ' |'); });
-idxLines.push('| ' + (FAMILIES.length + 1) + ' | ' + q(pad2(FAMILIES.length + 1) + '-device-dual-login.md') + ' | 人工验收 |');
+liveFamilies.forEach((f, i) => { idxLines.push('| ' + (i + 1) + ' | ' + q(pad2(i + 1) + '-' + f.slug + '.md') + ' | ' + f.ids.length + ' |'); });
+idxLines.push('| ' + (liveFamilies.length + 1) + ' | ' + q(pad2(liveFamilies.length + 1) + '-device-dual-login.md') + ' | 人工验收 |');
 idxLines.push('');
 
 const outs = [{ file: path.join(ROOT, 'docs/ROADMAP.md'), body: roadmap }];
@@ -449,10 +460,23 @@ for (const o of outs) {
   drift++;
   if (!CHECK) fs.writeFileSync(o.file, o.body);
 }
+// 族号前移时会留下旧编号的草稿（如族解除后 12-device-… 变 11-…）：
+// 写盘时删掉 docs/github-issues 下不在本次产出里的 NN-*.md，避免索引与文件对不上。
+let orphans = [];
+if (!CHECK) {
+  const keep = new Set(['README.md'].concat(issueFiles.map((it) => it.name)));
+  const dir = path.join(ROOT, 'docs/github-issues');
+  for (const name of fs.readdirSync(dir)) {
+    if (!/^\d\d-.*\.md$/.test(name)) continue;
+    if (keep.has(name)) continue;
+    fs.unlinkSync(path.join(dir, name));
+    orphans.push(name);
+  }
+}
 if (CHECK) {
   console.log(drift === 0 ? 'ROADMAP_UP_TO_DATE' : 'ROADMAP_STALE files=' + drift);
   process.exit(drift === 0 ? 0 : 1);
 }
 console.log('ROADMAP_WRITTEN docs/ROADMAP.md');
-console.log('ISSUE_DRAFTS=' + issueFiles.length + ' dir=docs/github-issues');
+console.log('ISSUE_DRAFTS=' + issueFiles.length + ' dir=docs/github-issues' + (orphans.length ? ' ORPHANS_REMOVED=' + orphans.join(',') : ''));
 console.log('GAPS union=' + union.size + ' hard=' + hardIds.length + ' b=' + bIds.length + ' c=' + cIds.length + ' unclassified=' + unclassified.length + ' batches=' + batchList.length);

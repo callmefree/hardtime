@@ -266,6 +266,29 @@ const waitResp = async (c, mid, ms = 3000) => {
   return last(c, mid);
 };
 
+/** 落盘重路径（1324/1109/1622/1983 等）实测可达 2.2s 甚至 3.4s，固定 sleep 会读空；
+ *  改为按帧数有界轮询（40ms 步进，上限 8s），只有新帧到达才继续。 */
+const waitRespNew = async (c, mid, before, ms = 8000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const h = c.resps(mid);
+    if (h.length > before) return h[h.length - 1];
+    await sleep(40);
+  }
+  return last(c, mid);
+};
+/** 无 resp 类型的号（1628/1809/2016 等）按原始帧计数等。 */
+const waitHitsNew = async (c, mid, before, ms = 8000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const h = c.hits(mid);
+    if (h.length > before) return h[h.length - 1];
+    await sleep(40);
+  }
+  const h = c.hits(mid);
+  return h.length ? h[h.length - 1] : null;
+};
+
 // 0) 未登录不许崩
 const C = client('C');
 await C.opened;
@@ -408,22 +431,33 @@ const free = [];
 for (let pos = 1; pos <= 40 && free.length < 2; pos++) {
   if (!(z1?.prize?.list ?? []).some((x) => x.intValue === pos)) free.push(pos);
 }
+const n1324a = A.resps(1324).length;
 await A.send(1324, { it: free[0] });
-const flip1 = last(A, 1324);
+const flip1 = await waitRespNew(A, 1324, n1324a);
 ck('1324 翻牌 code=0', flip1?.code === 0);
 ck('1324 回奖励 id 非空', String(flip1?.d?.str ?? '').length > 0);
 ck('1324 翻牌弹奖励帧 S2C_44', (A.pushes(44) ?? []).length >= 1);
+const n1324b = A.resps(1324).length;
 await A.send(1324, { it: free[0] });
+await waitRespNew(A, 1324, n1324b);
 ck('1324 同一格再翻 code=0 且 id 不变', last(A, 1324)?.code === 0 && last(A, 1324)?.d?.str === flip1?.d?.str);
+const n1320a = A.resps(1320).length;
 await A.send(1320, null);
+await waitRespNew(A, 1320, n1320a);
 ck('1320 已翻数 +1', (last(A, 1320)?.d?.prize?.list ?? []).length === flippedBefore + 1);
+const n1324c = A.resps(1324).length;
 await A.send(1324, { it: 99 });
+await waitRespNew(A, 1324, n1324c);
 ck('1324 越界位 code=-1', last(A, 1324)?.code === -1);
+const n1319 = A.resps(1319).length;
 await A.send(1319, null);
+await waitRespNew(A, 1319, n1319);
 ck('1319 code=0 且 it=999', last(A, 1319)?.code === 0 && last(A, 1319)?.d?.it === 999);
 
 // 8) 大奖列表 / 选大奖 / 大奖格
+const n1321a = A.resps(1321).length;
 await A.send(1321, null);
+await waitRespNew(A, 1321, n1321a);
 const bp = last(A, 1321)?.d;
 ck('1321 大奖 15 档', (bp?.list ?? []).length === 15);
 ck('1321 intValue 是数字', typeof (bp?.list ?? [])[0]?.intValue === 'number');
@@ -438,16 +472,22 @@ await A.send(1322, { str: '1' });
 await waitResp(A, 1322);
 ck('1322 选大奖 code=0', last(A, 1322)?.code === 0);
 ck('1322 回显大奖 id=1', last(A, 1322)?.d?.str === '1');
+const n1320b = A.resps(1320).length;
 await A.send(1320, null);
+await waitRespNew(A, 1320, n1320b);
 ck('1320 回显 bigRewardId=1', last(A, 1320)?.d?.bigRewardId === '1');
 const hasBig = (last(A, 1320)?.d?.prize?.list ?? []).some((x) => x.intValue === 18);
 if (!hasBig) {
+  const n1324d = A.resps(1324).length;
   await A.send(1324, { it: 18 });
+  await waitRespNew(A, 1324, n1324d, 12000);
   ck('1324 大奖格回 18', last(A, 1324)?.d?.str === '18');
 } else {
   ck('1324 大奖格已翻（跳过）', true);
 }
+const n1321b = A.resps(1321).length;
 await A.send(1321, null);
+await waitRespNew(A, 1321, n1321b, 12000);
 ck('1321 已获得次数可读', typeof (last(A, 1321)?.d?.list ?? [])[0]?.intValue === 'number');
 A.clear();
 await A.send(1322, { str: '99' });
@@ -460,7 +500,9 @@ await waitResp(A, 1323);
 const lunBefore = Number(z1?.curLun ?? 1);
 ck('1323 code=0', last(A, 1323)?.code === 0);
 ck('1323 轮次 +1', Number(last(A, 1323)?.d?.it ?? 0) >= lunBefore + 1);
+const n1320c = A.resps(1320).length;
 await A.send(1320, null);
+await waitRespNew(A, 1320, n1320c);
 ck('1323 后牌面清空', (last(A, 1320)?.d?.prize?.list ?? []).length === 0);
 ck('1323 保留大奖选择', last(A, 1320)?.d?.bigRewardId === '1');
 

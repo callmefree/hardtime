@@ -83,7 +83,11 @@ const chk = (label, ok, detail) => results.push([label, !!ok, String(detail)]);
 async function probe(label, id, uuid, body, assertFn) {
   frames.length = 0;
   await send(id, uuid, body);
-  await wait(260);
+  // 有界轮询：满负载下 53 的强化结算（扣钱/扣道具 + 多帧推送）实测 691ms > 旧固定 580ms 窗口。
+  for (let i = 0; i < 75; i++) {
+    if (frames.find((x) => x.id === id && x.uuid === uuid)) break;
+    await wait(40);
+  }
   const f = frames.find((x) => x.id === id && x.uuid === uuid);
   if (!f) { chk(label, false, 'no S2C_' + id + ' frame'); return; }
   if (f.len === 0) { chk(label, false, 'empty ack (coerce dropped every key)'); return; }

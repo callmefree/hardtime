@@ -193,6 +193,8 @@ import { zqClaim, zqReset, zqSignPayload, zqtClaim, zqtGiftBuy, zqtGiftList, zqt
 import { hytAdd, hytClaim, hytHydTick, hytOnAdvert, hytOnCopy, hytOnCost, hytOnGet, hytOnKill, hytOnSign, hytPanel, hytReadyRows, hytReset, hytRow } from './hytask.ts';
 // 第209轮：回归活动 HuiGui 任务 1351 + 签到 1332/1333 + 领取 1335（HuiGuiActRWData 162 行真配置）
 import { hgAdd, hgClaim, hgHydTick, hgLoginPanel, hgOnCopy, hgPanel, hgRowBody, hgRowOf, hgSign, hgSignPanel, parseAwards } from './hgact.ts';
+// 第210轮：宝石系统 1961–1977（BaoShi* 14 张表；HOT-only，旧表全部空 ack）
+import { bsActivate, bsDuoForceUnlock, bsDuoPanel, bsDuoRemold, bsDuoRemoldSave, bsDuoUnlock, bsDuoUpgrade, bsGemRefine, bsGrant, bsInlay, bsPanel, bsPartActivate, bsPartRoll, bsPartSave, bsRemove, bsSlotOfGem } from './baoshi.ts';
 import { fsBody, fsDie, fsHit, fsReset } from './fubenstat.ts';
 import { alipayActivitiesPayload, alipayPcRewardPayload, dxActivitiesPayload, wxActivitiesPayload } from './platformactivities.ts';
 import { adReceiptPayload, alipayClaim, alipayPcClaim, dxDesktopClaim, wxClubClaim, wxInviteBind, zunxiangPayload as zunxiangListPayload } from './platad.ts';
@@ -1402,6 +1404,74 @@ function b4Commit(ctx: Ctx, p: PlayerRecord, r: B4Result): void {
   for (const k of r.clear ?? []) delete (p as unknown as Record<string, unknown>)[k];
   for (const pu of r.pushes ?? []) ctx.send(pu.id, pu.body, 0, 0);
 }
+/** 第210轮：宝石支付通道。10002=绑金(p.money)、10004=金币(p.gold)，wallets 里已存在的数字 id 走钱包，
+ *  其余（50001 宝石之尘、I0000001/I0000002/I0030108/I0030109 等）按背包 tempId 扣。
+ *  不能用 grantFwItem：它对纯数字 id 只认 10002/10004/10201/10202，会把 50001 静默吞掉。 */
+function bsCurrencyOf(p: PlayerRecord, id: string): number {
+  if (id === '10002') return Number(p.money ?? 0);
+  if (id === '10004') return Number(p.gold ?? 0);
+  if (/^[0-9]+$/.test(id)) {
+    const w = (p as any).wallets?.[id];
+    if (typeof w === 'number') return w;
+  }
+  return -1;
+}
+
+function bsPushMoney(ctx: Ctx, p: PlayerRecord, id: string, value: number): void {
+  if (id === '10002') pushAttrs(ctx, p.id, [{ key: 10001, value: String(value) }], 0);
+  else if (id === '10004') pushAttrs(ctx, p.id, [{ key: 10004, value: String(value) }], 0);
+  else pushAttrs(ctx, p.id, [{ key: Number(id), value: String(value) }], 0);
+}
+
+/** 先按 id 聚合全量校验，全部够才逐项扣；货币走 pushAttrs，道具走 consumeItems + pushItemStock。 */
+function bsSpend(ctx: Ctx, p: PlayerRecord, costs: Array<{ tempId: string; count: number }> = []): boolean {
+  const agg = new Map<string, number>();
+  for (const c of costs) {
+    const id = String(c?.tempId ?? '').trim();
+    const n = Math.max(0, Math.trunc(Number(c?.count) || 0));
+    if (!id || n <= 0) continue;
+    agg.set(id, (agg.get(id) ?? 0) + n);
+  }
+  for (const [id, n] of agg) {
+    const cur = bsCurrencyOf(p, id);
+    if (cur >= 0) { if (cur < n) return false; }
+    else if (countItem(p, id) < n) return false;
+  }
+  for (const [id, n] of agg) {
+    const cur = bsCurrencyOf(p, id);
+    if (cur >= 0) {
+      const left = cur - n;
+      if (id === '10002') p.money = left;
+      else if (id === '10004') p.gold = left;
+      else (p as any).wallets[id] = left;
+      bsPushMoney(ctx, p, id, left);
+    } else {
+      consumeItems(p, [{ tempId: id, count: n }]);
+      pushItemStock(ctx, p, id);
+    }
+  }
+  return true;
+}
+
+function bsRefund(ctx: Ctx, p: PlayerRecord, refunds: Array<{ tempId: string; count: number }> = []): void {
+  for (const c of refunds) {
+    const id = String(c?.tempId ?? '').trim();
+    const n = Math.max(0, Math.trunc(Number(c?.count) || 0));
+    if (!id || n <= 0) continue;
+    const cur = bsCurrencyOf(p, id);
+    if (cur >= 0) {
+      const left = cur + n;
+      if (id === '10002') p.money = left;
+      else if (id === '10004') p.gold = left;
+      else (p as any).wallets[id] = left;
+      bsPushMoney(ctx, p, id, left);
+    } else pushBag0(ctx, id, n);
+  }
+}
+
+function bsSnap(p: PlayerRecord): any { return p.baoshi ? JSON.parse(JSON.stringify(p.baoshi)) : undefined; }
+function bsRestore(p: PlayerRecord, snap: any): void { p.baoshi = snap; }
+
 const handlers: Record<number, Handler> = {
   // ---- 聊天（CHANNEL_TAG: 0 当前/1 世界/2 分组/3 公会/4 私聊/5 全部/6 市场）----
   // C2S_351 LiaotianReq 用 sendMsgCallBack，必须回显 uuid；世界频道广播给所有在线连接。
@@ -4953,6 +5023,196 @@ const handlers: Record<number, Handler> = {
   1347: (_d, ctx, uuid) => ctx.ack(1347, uuid),
   1348: (_d, ctx, uuid) => ctx.ack(1348, uuid),
   1350: (_d, ctx, uuid) => ctx.send(1350, hgInvitePayload(), 0, uuid),
+  // ---- 第 210 轮：宝石系统 1961–1977（BaoShi* 14 张表；HOT-only，旧表全部空 ack）----
+  1961: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1961, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1961, -1, uuid);
+    const snap = bsSnap(p);
+    const r = bsActivate(p, d?.strs);
+    if (!r.ok) { ctx.log('BAOSHI 1961 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1961, -1, uuid); }
+    if (!bsSpend(ctx, p, r.costs)) { bsRestore(p, snap); return ackCode(ctx, 1961, -1, uuid); }
+    world.save();
+    ctx.send(1961, r.body, 0, uuid);
+    ctx.push(1966, bsPanel(p), 0, 0);
+    ctx.log('BAOSHI 1961 slots=' + JSON.stringify(d?.strs ?? []) + ' cost=' + JSON.stringify(r.costs ?? []));
+  },
+  1962: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1962, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1962, -1, uuid);
+    const snap = bsSnap(p);
+    const r = bsInlay(p, d?.str1, d?.str2, 'inlay');
+    if (!r.ok) { ctx.log('BAOSHI 1962 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1962, -1, uuid); }
+    if (!bsSpend(ctx, p, r.costs)) { bsRestore(p, snap); return ackCode(ctx, 1962, -1, uuid); }
+    world.save();
+    ctx.send(1962, r.body, 0, uuid);
+    ctx.push(1966, bsPanel(p), 0, 0);
+    ctx.log('BAOSHI 1962 inlay slot=' + String(d?.str1 ?? '-') + ' gem=' + String(d?.str2 ?? '-'));
+  },
+  1963: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1963, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1963, -1, uuid);
+    const slot = bsSlotOfGem(p, d?.str);
+    if (!slot) { ctx.log('BAOSHI 1963 no-slot gem=' + String(d?.str ?? '-')); return ackCode(ctx, 1963, -1, uuid); }
+    const snap = bsSnap(p);
+    const r = bsInlay(p, slot, d?.str, 'upgrade');
+    if (!r.ok) { ctx.log('BAOSHI 1963 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1963, -1, uuid); }
+    if (!bsSpend(ctx, p, r.costs)) { bsRestore(p, snap); return ackCode(ctx, 1963, -1, uuid); }
+    world.save();
+    ctx.send(1963, r.body, 0, uuid);
+    ctx.push(1966, bsPanel(p), 0, 0);
+    ctx.log('BAOSHI 1963 upgrade slot=' + slot + ' gem=' + String(d?.str ?? '-'));
+  },
+  1964: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1964, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1964, -1, uuid);
+    const snap = bsSnap(p);
+    const r = bsInlay(p, d?.str1, d?.str2, 'replace');
+    if (!r.ok) { ctx.log('BAOSHI 1964 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1964, -1, uuid); }
+    if (!bsSpend(ctx, p, r.costs)) { bsRestore(p, snap); return ackCode(ctx, 1964, -1, uuid); }
+    bsRefund(ctx, p, r.refunds);
+    world.save();
+    ctx.send(1964, r.body, 0, uuid);
+    ctx.push(1966, bsPanel(p), 0, 0);
+    ctx.log('BAOSHI 1964 replace slot=' + String(d?.str1 ?? '-') + ' gem=' + String(d?.str2 ?? '-'));
+  },
+  1965: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1965, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1965, -1, uuid);
+    const snap = bsSnap(p);
+    const r = bsGemRefine(p, d?.strValue, false);
+    if (!r.ok) { ctx.log('BAOSHI 1965 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1965, -1, uuid); }
+    if (!bsSpend(ctx, p, r.costs)) { bsRestore(p, snap); return ackCode(ctx, 1965, -1, uuid); }
+    world.save();
+    ctx.send(1965, r.body, 0, uuid);
+    ctx.log('BAOSHI 1965 preview slot=' + String(d?.strValue ?? '-'));
+  },
+  1966: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1966, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1966, -1, uuid);
+    ctx.send(1966, bsPanel(p), 0, uuid);
+  },
+  1967: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1967, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1967, -1, uuid);
+    const r = bsRemove(p, d?.str);
+    if (!r.ok) { ctx.log('BAOSHI 1967 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1967, -1, uuid); }
+    world.save();
+    ctx.ack(1967, uuid);
+    ctx.push(1966, bsPanel(p), 0, 0);
+    ctx.log('BAOSHI 1967 remove slot=' + String(d?.str ?? '-'));
+  },
+  1968: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1968, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1968, -1, uuid);
+    const r = bsGemRefine(p, d?.strValue, true);
+    if (!r.ok) { ctx.log('BAOSHI 1968 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1968, -1, uuid); }
+    world.save();
+    ctx.send(1968, r.body, 0, uuid);
+    ctx.push(1966, bsPanel(p), 0, 0);
+    ctx.log('BAOSHI 1968 save slot=' + String(d?.strValue ?? '-'));
+  },
+  // 1969 礼盒：仓库没有任何宝箱奖励配置与台账，只回空 ack（客户端收到后自己重发 1966）。
+  1969: (_d, ctx, uuid) => ackCode(ctx, 1969, 0, uuid),
+  1970: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1970, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1970, -1, uuid);
+    const snap = bsSnap(p);
+    const r = bsPartRoll(p, d?.strValue);
+    if (!r.ok) { ctx.log('BAOSHI 1970 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1970, -1, uuid); }
+    if (!bsSpend(ctx, p, r.costs)) { bsRestore(p, snap); return ackCode(ctx, 1970, -1, uuid); }
+    world.save();
+    ctx.send(1970, r.body, 0, uuid);
+    ctx.log('BAOSHI 1970 roll part=' + String(d?.strValue ?? '-') + ' skip=' + String(d?.intValue2 ?? 0) + ' cost=' + JSON.stringify(r.costs ?? []));
+  },
+  1971: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1971, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1971, -1, uuid);
+    const r = bsPartSave(p, d?.strValue);
+    if (!r.ok) { ctx.log('BAOSHI 1971 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1971, -1, uuid); }
+    world.save();
+    ctx.send(1971, r.body, 0, uuid);
+    ctx.push(1966, bsPanel(p), 0, 0);
+    ctx.log('BAOSHI 1971 save part=' + String(d?.strValue ?? '-'));
+  },
+  1972: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1972, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1972, -1, uuid);
+    const snap = bsSnap(p);
+    const r = bsPartActivate(p, d?.strValue);
+    if (!r.ok) { ctx.log('BAOSHI 1972 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1972, -1, uuid); }
+    if (!bsSpend(ctx, p, r.costs)) { bsRestore(p, snap); return ackCode(ctx, 1972, -1, uuid); }
+    world.save();
+    ctx.send(1972, r.body, 0, uuid);
+    ctx.push(1966, bsPanel(p), 0, 0);
+    ctx.log('BAOSHI 1972 activate part=' + String(d?.strValue ?? '-'));
+  },
+  1973: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1973, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1973, -1, uuid);
+    const snap = bsSnap(p);
+    const r = bsDuoUnlock(p, d?.str);
+    if (!r.ok) { ctx.log('BAOSHI 1973 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1973, -1, uuid); }
+    if (!bsSpend(ctx, p, r.costs)) { bsRestore(p, snap); return ackCode(ctx, 1973, -1, uuid); }
+    world.save();
+    ctx.send(1973, r.body, 0, uuid);
+    ctx.push(1977, bsDuoPanel(p), 0, 0);
+    ctx.log('BAOSHI 1973 unlock duo=' + String(d?.str ?? '-'));
+  },
+  1974: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1974, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1974, -1, uuid);
+    const snap = bsSnap(p);
+    const r = bsDuoUpgrade(p, d?.strValue, Number(d?.intValue) === 1);
+    if (!r.ok) { ctx.log('BAOSHI 1974 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1974, -1, uuid); }
+    if (!bsSpend(ctx, p, r.costs)) { bsRestore(p, snap); return ackCode(ctx, 1974, -1, uuid); }
+    world.save();
+    ctx.send(1974, r.body, 0, uuid);
+    ctx.push(1977, bsDuoPanel(p), 0, 0);
+    ctx.log('BAOSHI 1974 upgrade duo=' + String(d?.strValue ?? '-') + ' keep=' + String(d?.intValue ?? 0));
+  },
+  1975: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1975, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1975, -1, uuid);
+    const snap = bsSnap(p);
+    const r = bsDuoRemold(p, d?.strValue, Number(d?.intValue ?? -1));
+    if (!r.ok) { ctx.log('BAOSHI 1975 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1975, -1, uuid); }
+    if (!bsSpend(ctx, p, r.costs)) { bsRestore(p, snap); return ackCode(ctx, 1975, -1, uuid); }
+    world.save();
+    ctx.send(1975, r.body, 0, uuid);
+    // 这里不能推 1977：客户端 BaoShiGaiZaoDlg 正在用 S2C_1975 的 tempAttr 做预览，全量面板会把它冲掉。
+    ctx.log('BAOSHI 1975 remold duo=' + String(d?.strValue ?? '-') + ' lock=' + String(d?.intValue ?? -1) + ' lucky=' + String(r.guaranteed ? 'hit' : '-'));
+  },
+  1976: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1976, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1976, -1, uuid);
+    const r = bsDuoRemoldSave(p, d?.str);
+    if (!r.ok) { ctx.log('BAOSHI 1976 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1976, -1, uuid); }
+    world.save();
+    ctx.send(1976, r.body, 0, uuid);
+    ctx.push(1977, bsDuoPanel(p), 0, 0);
+    ctx.log('BAOSHI 1976 save duo=' + String(d?.str ?? '-'));
+  },
+  1977: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1977, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1977, -1, uuid);
+    ctx.send(1977, bsDuoPanel(p), 0, uuid);
+  },
   // ---- 第 108 轮：跨服活动/战前红点 TeamFbActivityManager 族 2141/2143/2145/2147（只读红点，见 server/src/teamfbactivity.ts）----
   // 由 S2C_1216（tbOpenPayload，已有 handler）getActivityOpen() 门槛拉起，四个号只推导布尔红点、不写存档。
   2141: (_d, ctx, uuid) => {
@@ -12957,6 +13217,27 @@ const handlers: Record<number, Handler> = {
         const ready = hgAdd(p, kind, key, n, Date.now());
         world.save();
         act = 'hg-add ' + kind + ',' + key + ',' + n + ' ready=' + ready.length;
+      } else if (cmd.cmd === 'bsReset') {
+        // bsReset：清空宝石台账（插槽/部位洗练/多彩），重测 1961–1977 用。
+        p.baoshi = undefined;
+        world.save();
+        act = 'bs-reset';
+      } else if (cmd.cmd === 'bsAdd') {
+        // bsAdd,<tempId>,<n>：发宝石之尘 50001 / 多彩材料 I0000001 等（纯数字与 I 前缀都进 0 号包）。
+        const id = String(cmd.args[0] ?? '').trim();
+        const n = Math.max(1, Math.min(100000, Math.trunc(Number(cmd.args[1]) || 1)));
+        if (id) {
+          bsGrant(p, id, n);
+          pushBag0(ctx, id, n);
+          world.save();
+          act = 'bs-add ' + id + '=' + n;
+        } else act = 'fail bs-add';
+      } else if (cmd.cmd === 'bsUnlock') {
+        // bsUnlock,<id>：GM 测试钩子，跳过 60 级门槛直接解锁多彩槽（e2e 覆盖 1974–1976 用）。
+        const id = String(cmd.args[0] ?? '').trim();
+        if (id && bsDuoForceUnlock(p, id)) act = 'bs-unlock ' + id;
+        else act = 'fail bs-unlock';
+        world.save();
       } else if (cmd.cmd === 'zqtKill') {
         // zqtKill,<tid>,<n>：给团本战备击杀台账加 n 次（mainType 按 MonsterData 现查，缺失记空串）。
         const tid = String(cmd.args[0] ?? '').trim();

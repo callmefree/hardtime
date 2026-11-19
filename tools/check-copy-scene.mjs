@@ -295,6 +295,8 @@ await A.send(803, { it: 3 });
 ck('S2C_803 intValue = 赛季号', Number(A.last(803)?.d?.intValue) >= 1);
 A.clear();
 await A.send(337, { it: 0 });
+// 第 210 轮：337 要汇总 17 行结果（700B body），实测回包超过 send() 固定 280ms；有界轮询防假红。
+await A.waitF(337, (f) => !!f.d);
 // 第 189 轮 B2 起 337 由账本驱动：无数据时 1 行占位，有亲交记录时回真实行。
 // 旧断言要求空列表已不适用（客户端 FubenMeetingView.onShowQingJiaoResult 只判 code==0 就弹结果面板）。
 ck('S2C_337 state=0 且结果列表结构合法（占位或真实行）', (() => {

@@ -189,6 +189,29 @@ if (A.netError() || B.netError() || C.netError()) { console.log('FAIL guild-long
 
 const checks = []; const ck = (n, c) => checks.push([n, !!c]);
 const last = (c, mid) => { const h = c.resps(mid); return h.length ? h[h.length - 1] : null; };
+
+/** 落盘重路径（1324/1109/1622/1983 等）实测可达 2.2s 甚至 3.4s，固定 sleep 会读空；
+ *  改为按帧数有界轮询（40ms 步进，上限 8s），只有新帧到达才继续。 */
+const waitRespNew = async (c, mid, before, ms = 8000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const h = c.resps(mid);
+    if (h.length > before) return h[h.length - 1];
+    await sleep(40);
+  }
+  return last(c, mid);
+};
+/** 无 resp 类型的号（1628/1809/2016 等）按原始帧计数等。 */
+const waitHitsNew = async (c, mid, before, ms = 8000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const h = c.hits(mid);
+    if (h.length > before) return h[h.length - 1];
+    await sleep(40);
+  }
+  const h = c.hits(mid);
+  return h.length ? h[h.length - 1] : null;
+};
 // 无 resp 类型的号（1624/1625/1627/1628/1629/1631 及 +800 镜像）只能从原始帧读 code
 const lastF = (c, mid) => { const h = c.hits(mid); return h.length ? h[h.length - 1] : null; };
 const clearAll = () => { A.clear(); B.clear(); C.clear(); };
@@ -306,17 +329,23 @@ clearAll();
 await A.send(1631, { mapId: 'fns004', roomId: LONG_ROOM });
 ck('1631 会长开始 -> code=0', Number(lastF(A, 1631)?.code ?? -1) === 0);
 clearAll();
+const n1622a = A.resps(1622).length;
 await A.send(1622, { str: 'fns004' });
+await waitRespNew(A, 1622, n1622a);
 ck('开始后 canReady=0', Number(last(A, 1622)?.d?.canReady ?? -1) === 0);
 
 // 9) 1628 B 退出 → A 收 1633；1627 B 回归；1629 踢人/解散
 clearAll();
+const n1628 = B.hits(1628).length;
 await B.send(1628, { mapId: 'fns004', roomId: LONG_ROOM, playerId: p2.id });
+await waitHitsNew(B, 1628, n1628);
 ck('1628 B 退出 code=0', Number(lastF(B, 1628)?.code ?? -1) === 0);
-await sleep(300);
+for (let i = 0; i < 200 && A.pushes(1633).length < 1; i++) await sleep(40);
 ck('B 退出后 A 收到 1633 推送', A.pushes(1633).length >= 1);
 clearAll();
+const n1622b = A.resps(1622).length;
 await A.send(1622, { str: 'fns004' });
+await waitRespNew(A, 1622, n1622b);
 ck('B 退出后只剩 1 支队伍', (last(A, 1622)?.d?.ginfoList ?? []).length === 1);
 await B.send(1627, { str: LONG_ROOM });
 ck('1627 已开始的房间拒绝入队', Number(lastF(B, 1627)?.code ?? 0) === -1);
@@ -357,7 +386,9 @@ clearAll();
 await A.send(1814, { str1: p1.id, str2: ULT_ROOM });
 ck('1814 队位 players>=1', (last(A, 1814)?.d?.players ?? []).length >= 1);
 clearAll();
+const n1817 = A.resps(1817).length;
 await A.send(1817, null);
+await waitRespNew(A, 1817, n1817);
 ck('1817 code=0 且 buffList>=1', Number(last(A, 1817)?.code ?? -1) === 0 && (last(A, 1817)?.d?.buffList ?? []).length >= 1);
 clearAll();
 await A.send(1813, { str: ULT_ROOM });
@@ -366,13 +397,19 @@ clearAll();
 await A.send(1811, { mapId: 'fbp006', roomId: ULT_ROOM });
 ck('1811 会长开始 code=0', Number(lastF(A, 1811)?.code ?? -1) === 0);
 clearAll();
+const n1802a = A.resps(1802).length;
 await A.send(1802, { str: 'fbp006' });
+await waitRespNew(A, 1802, n1802a);
 ck('开始一次后 freeCount=2 且 canReady=0', Number(last(A, 1802)?.d?.freeCount ?? -1) === 2 && Number(last(A, 1802)?.d?.canReady ?? -1) === 0);
 clearAll();
+const n1809 = A.hits(1809).length;
 await A.send(1809, { mapId: 'fbp006', roomId: ULT_ROOM, playerId: '' });
+await waitHitsNew(A, 1809, n1809);
 ck('1809 解散 code=0', Number(lastF(A, 1809)?.code ?? -1) === 0);
 clearAll();
+const n1802b = A.resps(1802).length;
 await A.send(1802, { str: 'fbp006' });
+await waitRespNew(A, 1802, n1802b);
 ck('1809 解散后 0 支队伍', (last(A, 1802)?.d?.ginfoList ?? []).length === 0);
 await A.send(1807, { str: ULT_ROOM });
 ck('1807 重新加入 code=0', Number(lastF(A, 1807)?.code ?? -1) === 0);

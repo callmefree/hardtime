@@ -236,6 +236,29 @@ const waitPushes = async (c, mid, ms = 2500) => {
   return [];
 };
 const last = (c, mid) => { const h = c.resps(mid); return h.length ? h[h.length - 1] : null; };
+
+/** 落盘重路径（1324/1109/1622/1983 等）实测可达 2.2s 甚至 3.4s，固定 sleep 会读空；
+ *  改为按帧数有界轮询（40ms 步进，上限 8s），只有新帧到达才继续。 */
+const waitRespNew = async (c, mid, before, ms = 8000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const h = c.resps(mid);
+    if (h.length > before) return h[h.length - 1];
+    await sleep(40);
+  }
+  return last(c, mid);
+};
+/** 无 resp 类型的号（1628/1809/2016 等）按原始帧计数等。 */
+const waitHitsNew = async (c, mid, before, ms = 8000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const h = c.hits(mid);
+    if (h.length > before) return h[h.length - 1];
+    await sleep(40);
+  }
+  const h = c.hits(mid);
+  return h.length ? h[h.length - 1] : null;
+};
 const clearAll = () => { A.clear(); B.clear(); C.clear(); };
 const info = async (c) => { await c.send(1981, null); return last(c, 1981)?.d ?? {}; };
 
@@ -339,15 +362,20 @@ if (inSignWindow) {
 
 // 6) 1983 / 1984 / 1985
 clearAll();
+const n1983 = A.resps(1983).length;
 await A.send(1983, null);
-const sched = last(A, 1983)?.d?.list ?? [];
+const sched = (await waitRespNew(A, 1983, n1983))?.d?.list ?? [];
 ck('1983 code=0 且 4 个周赛槽', Number(last(A, 1983)?.code ?? -1) === 0 && sched.length === 4);
 ck('1983 week 1..4 且每槽 5 家公会', sched.every((x, i) => Number(x.week) === i + 1 && (x.list ?? []).length === 5));
 clearAll();
+const n1984 = A.resps(1984).length;
 await A.send(1984, { str: String(base.timeList?.[0]?.time ?? '0') + '000' });
+await waitRespNew(A, 1984, n1984);
 ck('1984 code=0 且 guildList 5 家', Number(last(A, 1984)?.code ?? -1) === 0 && (last(A, 1984)?.d?.guildList ?? []).length === 5);
 clearAll();
+const n1985 = A.resps(1985).length;
 await A.send(1985, null);
+await waitRespNew(A, 1985, n1985);
 const rank = last(A, 1985)?.d ?? {};
 const rankList = rank.rankList ?? [];
 ck('1985 code=0 且 rankList 非空', Number(last(A, 1985)?.code ?? -1) === 0 && rankList.length > 0);
@@ -364,18 +392,24 @@ ck('1987 地图 id 是周赛/月赛图', ['cczdz1001', 'cczdz1002'].includes(Str
 
 // 8) 2015 / 2016 名人堂
 clearAll();
+const n2015a = A.resps(2015).length;
 await A.send(2015, null);
+await waitRespNew(A, 2015, n2015a);
 const hof = last(A, 2015)?.d ?? {};
 ck('2015 code=0 且 eventName 非空', Number(last(A, 2015)?.code ?? -1) === 0 && String(hof.eventName ?? '').length > 0);
 ck('2015 awardStatus ∈ 0..2', [0, 1, 2].includes(Number(hof.awardStatus)));
 ck('2015 guildList 5 家', (hof.guildList ?? []).length === 5);
 const season0 = String(hof.eventName ?? seasons[0] ?? '');
 clearAll();
+const n2016 = A.hits(2016).length;
 await A.send(2016, { str: season0 });
+await waitHitsNew(A, 2016, n2016);
 const claimCode = Number(lastF(A, 2016)?.code ?? -1);
 ck('2016 领奖 code=0（或已领过）', claimCode === 0 || Number(hof.awardStatus) === 2);
 clearAll();
+const n2015b = A.resps(2015).length;
 await A.send(2015, null);
+await waitRespNew(A, 2015, n2015b);
 ck('2016 后 2015 awardStatus = 2', Number(last(A, 2015)?.d?.awardStatus) === 2);
 
 // 9) 2018 技能列表（与 timeList 同长同序）

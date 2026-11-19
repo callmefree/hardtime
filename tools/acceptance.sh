@@ -117,6 +117,8 @@ run gmisc_unit        node tools/check-gmisc.mjs --unit
 # 第 208–209 轮新增模块的离线单测
 run hytask_unit        node tools/check-hytask.mjs
 run hgact_unit         node tools/check-hgact.mjs
+# 第 210 轮：宝石系统 1961–1977 离线单测（60 宝石/43 槽/63 部位/4 多彩 + 成本与拒绝分支）
+run baoshi_unit        node tools/check-baoshi.mjs
 
 # 2) 双表对比（HOT + OLD 都要在）
 export HOT_PORT OLD_PORT

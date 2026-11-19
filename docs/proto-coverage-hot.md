@@ -8,19 +8,19 @@
 | 维度 | 数值 | 口径 |
 |---|---|---|
 | 热更表消息号 | req 727 / resp 1064 / 并集 1298 | `proto/hot/msgmap.json` |
-| 服务端 handler | **1033** | `server/src/index.ts` handler 表 |
-| 服务端字面量下发号 | **984** | `ctx.send(<id>)` / `sendAs(<id>)` |
+| 服务端 handler | **1050** | `server/src/index.ts` handler 表 |
+| 服务端字面量下发号 | **999** | `ctx.send(<id>)` / `sendAs(<id>)` |
 | C2S 客户端可达 | **1007**（有请求体 696 + 无请求体 311） | client-hot 源码引用 ∩ 热更表 |
-| C2S 已实现 / 缺口 | **976 / 31**（96.9%） | 可达 ∩ handler |
+| C2S 已实现 / 缺口 | **992 / 15**（98.5%） | 可达 ∩ handler |
 | S2C 客户端有消费者 | **846** | client-hot 源码引用 ∩ 热更表 |
-| S2C 已下发 / 缺口 | **760 / 86**（89.8%） | 消费者 ∩ 字面量下发 |
-| S2C 协议不可下发 / 可下发缺口 | **21 / 65**（可下发口径 92.1%） | 两表均无 resp 类型者单列，不计入待实现 |
-| 表外死号 | handler 15 / send 3 | 号不在 req ∪ resp |
+| S2C 已下发 / 缺口 | **774 / 72**（91.5%） | 消费者 ∩ 字面量下发 |
+| S2C 协议不可下发 / 可下发缺口 | **21 / 51**（可下发口径 93.8%） | 两表均无 resp 类型者单列，不计入待实现 |
+| 表外死号 | handler 16 / send 3 | 号不在 req ∪ resp |
 
 ## 1. 为什么不是「727 条全写 handler」
 
 - 727 是**热更表里注册了请求类型的 C2S 号**，不等于客户端会发的号：客户端实际可达 1007 个（含 311 个无请求体、客户端发空包的号）。
-- 727 个里有 696 个客户端真的会发（另有 311 个无请求体号同样会发）；剩下 31 个在 client-hot 里没有任何发送点，属官方保留/服务端专用；给它们写 handler 只会增加死代码，15 个表外死号已由门禁守住。
+- 727 个里有 696 个客户端真的会发（另有 311 个无请求体号同样会发）；剩下 31 个在 client-hot 里没有任何发送点，属官方保留/服务端专用；给它们写 handler 只会增加死代码，16 个表外死号已由门禁守住。
 - S2C 同理：1064 个号里客户端只有 846 个消费者（`netFun` / `addEvent` / `RECEIVE_MSG` 三机制并集），剩下的是服务端侧或弃用号。
 
 ## 2. C2S 缺口按客户端模块归组（前 25）
@@ -30,19 +30,9 @@
 | `TeamFubenWishDlg.ts` | 2 | 724, 725 |
 | `MagicCorruptionView.ts` | 2 | 1303, 1304 |
 | `TanTanView.ts` | 2 | 1852, 1853 |
-| `BaoShiXiangQianDlg.ts` | 2 | 1962, 1964 |
-| `BaoShiXiLianDlg.ts` | 2 | 1965, 1968 |
-| `BaoShiChaCaoView.ts` | 2 | 1966, 1972 |
-| `BaoShiChaCaoXiLianDlg.ts` | 2 | 1970, 1971 |
-| `BaoShiDuoCaiInlayDlg.ts` | 2 | 1974, 1977 |
-| `BaoShiGaiZaoDlg.ts` | 2 | 1975, 1976 |
 | `ChongZhiManager.ts` | 2 | 2133, 2138 |
 | `SelExtendEquipDlg.ts` | 1 | 1291 |
 | `MagicZhuanHuaView.ts` | 1 | 1292 |
-| `BaoShiGIDlg.ts` | 1 | 1961 |
-| `BaoShiShengJiDlg.ts` | 1 | 1963 |
-| `ChaCaoItem.ts` | 1 | 1967 |
-| `BaoShiDuoCaiView.ts` | 1 | 1973 |
 | `RechargeQianDaoView.ts` | 1 | 2132 |
 | `RechargeLiBaoView.ts` | 1 | 2134 |
 | `RechargeTotalView.ts` | 1 | 2137 |
@@ -51,19 +41,18 @@
 
 ## 3. S2C 缺口按响应类型归组（前 20）
 
-> 只统计**可下发**缺口（65 个）；另有 21 个号在两表都没有 resp 类型（encodeResp 会抛 no response type），协议层不可下发，见 §3.1。
+> 只统计**可下发**缺口（51 个）；另有 21 个号在两表都没有 resp 类型（encodeResp 会抛 no response type），协议层不可下发，见 §3.1。
 
 | 响应类型 | 缺口号数 | 号列表（前 10） |
 |---|---|---|
-| `IdMsg` | 17 | 50, 183, 185, 194, 724, 779, 1291, 1292, 1303, 1395 … |
-| `IntStrMsg` | 11 | 116, 119, 122, 475, 933, 1965, 1968, 1971, 1972, 1975 … |
+| `IdMsg` | 14 | 50, 183, 185, 194, 724, 779, 1291, 1292, 1303, 1395 … |
 | `IntMsg` | 6 | 36, 1504, 1505, 1852, 2135, 2149 |
-| `Int2StrMsg` | 5 | 117, 478, 1612, 1781, 1970 |
+| `IntStrMsg` | 6 | 116, 119, 122, 475, 933, 2132 |
 | `Accepttask` | 5 | 1446, 1703, 1761, 1864, 2136 |
-| `IdsMsg` | 3 | 115, 479, 1961 |
+| `Int2StrMsg` | 4 | 117, 478, 1612, 1781 |
+| `IdsMsg` | 2 | 115, 479 |
 | `CombatLogList` | 2 | 967, 1908 |
 | `Str3Msg` | 2 | 1501, 1791 |
-| `Id2Msg` | 2 | 1962, 1964 |
 | `CrossRequest` | 1 | 42 |
 | `HaredInfo` | 1 | 45 |
 | `Int2Str2Msg` | 1 | 114 |
@@ -72,9 +61,8 @@
 | `IntStrMsgList` | 1 | 726 |
 | `NianShouSettleMsg` | 1 | 751 |
 | `GuildCombatLogList` | 1 | 1113 |
-| `BaoShiChaCaoList` | 1 | 1966 |
-| `DuoCaiBaoShiList` | 1 | 1977 |
 | `RobotAccepttask` | 1 | 2138 |
+| `Int2Msg` | 1 | 2148 |
 
 ### 3.1 协议不可下发（21 号）
 

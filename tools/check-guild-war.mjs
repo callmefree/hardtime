@@ -231,6 +231,29 @@ if (A.netError() || B.netError() || C.netError()) { console.log('FAIL guild-war 
 
 const checks = []; const ck = (n, c) => checks.push([n, !!c]);
 const last = (c, mid) => { const h = c.resps(mid); return h.length ? h[h.length - 1] : null; };
+
+/** 落盘重路径（1324/1109/1622/1983 等）实测可达 2.2s 甚至 3.4s，固定 sleep 会读空；
+ *  改为按帧数有界轮询（40ms 步进，上限 8s），只有新帧到达才继续。 */
+const waitRespNew = async (c, mid, before, ms = 8000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const h = c.resps(mid);
+    if (h.length > before) return h[h.length - 1];
+    await sleep(40);
+  }
+  return last(c, mid);
+};
+/** 无 resp 类型的号（1628/1809/2016 等）按原始帧计数等。 */
+const waitHitsNew = async (c, mid, before, ms = 8000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const h = c.hits(mid);
+    if (h.length > before) return h[h.length - 1];
+    await sleep(40);
+  }
+  const h = c.hits(mid);
+  return h.length ? h[h.length - 1] : null;
+};
 // 1106 先回 ack、再扇出 1105；负载下扇出会晚于固定 sleep，必须等到新的 1105 帧。
 const waitNew = async (c, mid, ms = 2500) => {
   const n = c.hits(mid).length; const t0 = Date.now();
@@ -379,14 +402,18 @@ ck('1108 count=10', Number(field.count ?? -1) === 10);
 
 // 14) 1109 挑战 10 次 → 用尽即结算，B 收 1101 扇出
 clearAll();
+const n1109 = A.resps(1109).length;
 await A.send(1109, { strValue: p2.id, strValue2: 's2', strValue3: '', intValue: 1, intValue2: 1000, intValue3: 1 });
+await waitRespNew(A, 1109, n1109);
 const cross = last(A, 1109)?.d ?? {};
 ck('1109 code=0 且 4 条 lane 对抗榜', Number(last(A, 1109)?.code ?? -1) === 0 && (cross.guildCrossRankInfo ?? []).length === 4);
 ck('1109 crossArenaRankInfo 带 logId', ((cross.guildCrossRankInfo ?? [])[0]?.crossArenaRankInfo?.logId ?? '').length > 0);
 for (let i = 0; i < 9; i++) await A.send(1109, { strValue: p2.id, strValue2: 's2', strValue3: '', intValue: 1 });
 await sleep(400);
 clearAll();
+const n1101 = A.resps(1101).length;
 await A.send(1101, { str: gid });
+await waitRespNew(A, 1101, n1101);
 ck('10 次挑战后转休战期（phase=2 已结算）', Number(last(A, 1101)?.d?.activityPhase ?? -1) === 2);
 ck('结算后 guildStar 上涨', Number(last(A, 1101)?.d?.guildStar ?? 0) > 0);
 ck('结算后 guildRankScore 上涨', Number(last(A, 1101)?.d?.guildRankScore ?? 0) > 1000);

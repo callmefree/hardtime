@@ -230,6 +230,12 @@ const waitLast = async (c, mid, ms = 3000) => {
   while (Date.now() - t0 < ms) { const r = last(c, mid); if (r) return r; await sleep(40); }
   return null;
 };
+// 有界等待「比 before 更多」的同号响应：1176 兑换（发奖 + 落盘）与 1182 翻牌在满负载下会超过 send 的固定 320ms。
+const waitMore = async (c, mid, before, ms = 3000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { const h = c.resps(mid); if (h.length > before) return h[h.length - 1]; await sleep(40); }
+  return null;
+};
 
 // 0) 未登录不许崩
 const C = client('C');
@@ -302,8 +308,10 @@ const fuBefore = Number(ex1?.ydAllcount ?? 0);
 ck('1175 兑换币已种入（>=5）', fuBefore >= 5);
 const exId = String(exRow?.id ?? '1');
 const exOwned = Number((ex1?.huodongdata ?? []).find((x) => x.strValue === exId)?.intValue ?? 0);
+const n1176 = A.resps(1176).length;
 await A.send(1176, { intValue: 1, strValue: exId });
-ck('1176 兑换成功 code=0', last(A, 1176)?.code === 0);
+const r1176 = await waitMore(A, 1176, n1176);
+ck('1176 兑换成功 code=0', r1176?.code === 0);
 await A.send(1175, null);
 const ex2 = last(A, 1175)?.d;
 ck('1176 兑换后已换次数 +1', Number((ex2?.huodongdata ?? []).find((x) => x.strValue === exId)?.intValue ?? 0) === exOwned + 1);
@@ -325,17 +333,22 @@ const posFree = [];
 for (let pos = 1; pos <= 40 && posFree.length < 2; pos++) {
   if (!(z1?.prize?.list ?? []).some((x) => x.intValue === pos)) posFree.push(pos);
 }
+const n1182 = A.resps(1182).length;
 await A.send(1182, { it: posFree[0] });
-const flip1 = last(A, 1182);
+const flip1 = await waitMore(A, 1182, n1182);
 ck('1182 翻牌 code=0', flip1?.code === 0);
 ck('1182 回奖励 id 非空', String(flip1?.d?.str ?? '').length > 0);
 ck('1182 翻牌弹奖励帧 S2C_44', (A.pushes(44) ?? []).length >= 1);
+const n1182b = A.resps(1182).length;
 await A.send(1182, { it: posFree[0] });
-ck('1182 同一张牌再翻 code=0 且 id 不变', last(A, 1182)?.code === 0 && last(A, 1182)?.d?.str === flip1?.d?.str);
+const flip2 = await waitMore(A, 1182, n1182b);
+ck('1182 同一张牌再翻 code=0 且 id 不变', flip2?.code === 0 && flip2?.d?.str === flip1?.d?.str);
 await A.send(1178, null);
 ck('1178 已翻数 +1', (last(A, 1178)?.d?.prize?.list ?? []).length === flippedBefore + 1);
+const n1182c = A.resps(1182).length;
 await A.send(1182, { it: 99 });
-ck('1182 越界位 code=-1', last(A, 1182)?.code === -1);
+const flipBad = await waitMore(A, 1182, n1182c);
+ck('1182 越界位 code=-1', flipBad?.code === -1);
 
 // 6) 大奖列表与选择（先翻够 20 张再选）
 A.clear();
