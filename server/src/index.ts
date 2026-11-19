@@ -184,7 +184,8 @@ import {
   hgStartType,
   hgStatePayload,
 } from './returnactivity.ts';
-import { teamFbFundPayload, teamFbGiftPayload, teamFbSignPayload, teamFbTaskPayload } from './teamfbactivity.ts';
+import { teamFbFundPayload, teamFbGiftPayload, teamFbTaskPayload } from './teamfbactivity.ts';
+import { zqClaim, zqReset, zqSignPayload } from './zhanqian.ts';
 import { alipayActivitiesPayload, alipayPcRewardPayload, dxActivitiesPayload, wxActivitiesPayload } from './platformactivities.ts';
 import { adReceiptPayload, alipayClaim, alipayPcClaim, dxDesktopClaim, wxClubClaim, wxInviteBind, zunxiangPayload as zunxiangListPayload } from './platad.ts';
 import { dspAwardsOf, dspBindInvite, dspChooseVocation, dspDaoshiClaim, dspDaoshiPayload, dspDaoshiRowPayload, dspFuliClaim, dspFuliPayload, dspInviteCode, dspInviteCodeValid, dspInvitePayload, dspInvitedCountOf, dspResolveCode } from './fwdsp.ts';
@@ -4821,7 +4822,24 @@ const handlers: Record<number, Handler> = {
   1350: (_d, ctx, uuid) => ctx.send(1350, hgInvitePayload(), 0, uuid),
   // ---- 第 108 轮：跨服活动/战前红点 TeamFbActivityManager 族 2141/2143/2145/2147（只读红点，见 server/src/teamfbactivity.ts）----
   // 由 S2C_1216（tbOpenPayload，已有 handler）getActivityOpen() 门槛拉起，四个号只推导布尔红点、不写存档。
-  2141: (_d, ctx, uuid) => ctx.send(2141, teamFbSignPayload(), 0, uuid),
+  2141: (_d, ctx, uuid) => {
+    // 第 196 轮：旧表 proto/msgmap.json 连 QDInfo 都没登记（HOT 才有），ctx.send 会打
+    // "no response type for msgId 2141" 并丢帧；旧表只回 14 字节空 ack。
+    if (!isHot()) return ackCode(ctx, 2141, 0, uuid);
+    ctx.send(2141, zqSignPayload(ctx.player), 0, uuid);
+  },
+  2142: (d, ctx, uuid) => {
+    // HOT req=IntStrMsg{strValue:id,intValue:0 补签}，resp=IdsMsg{strs:[id]}；旧表全缺 ⇒ ack。
+    if (!isHot()) return ackCode(ctx, 2142, 0, uuid);
+    // 第三个参数是 now，绝不能把 intValue 传进去：普通领取的 intValue 缺省为 0 会让窗口
+    // 锚点回落到 1970 附近，2141 的 state 全错（补签也会被当作 1969 年窗口）。
+    const r = zqClaim(ctx.player, d?.strValue);
+    if (!r.ok) return ackCode(ctx, 2142, -1, uuid);
+    for (const [tid, n] of r.grants) grantFwItem(ctx, tid, n);
+    world.save();
+    ctx.send(2142, { strs: r.strs }, 0, uuid);
+    ctx.log('ZHANQIAN 2142 claim id=' + r.id + ' grants=' + r.grants.length);
+  },
   2143: (_d, ctx, uuid) => ctx.send(2143, teamFbTaskPayload(), 0, uuid),
   2145: (d, ctx, uuid) => ctx.send(2145, teamFbGiftPayload(d?.it), 0, uuid),
   2147: (_d, ctx, uuid) => ctx.send(2147, teamFbFundPayload(), 0, uuid),
@@ -12577,6 +12595,11 @@ const handlers: Record<number, Handler> = {
         // zgzlReset：清空追赶助力台账（重测用）。
         act = zgReset(p) ? 'zgzl-reset' : 'fail zgzl-reset';
         if (act === 'zgzl-reset') world.save();
+      } else if (cmd.cmd === 'zqReset') {
+        // zqReset：清空战前签到台账（重测用，仅内网闸门内）。
+        zqReset(p);
+        world.save();
+        act = 'zq-reset';
       }
     }
     ctx.log('GM ' + (p?.name ?? '-') + ' level=' + gmCommandAllow(cmd.cmd) + ' known=' + known + ' cmd=' + cmd.cmd + ' args=' + cmd.args.join('|') + ' act=' + act);
@@ -13108,6 +13131,15 @@ function grantFwItem(ctx: Ctx, tempId: string, count: number): boolean {
   if (id === '10004') {
     p.gold += n;
     pushAttrs(ctx, p.id, [{ key: 10004, value: String(p.gold) }], 0);
+    return true;
+  }
+  // 第 196 轮：10201/10202 是无独立钱包字段的数字代币（tuoguanex.ts 口径），
+  // 之前落到下面被当非法 id 丢弃；战前签到奖励含 10202,30，必须进 p.wallets 并由 S2C_11 回读。
+  if (id === '10201' || id === '10202') {
+    const key = Number(id);
+    p.wallets = p.wallets ?? {};
+    p.wallets[id] = (p.wallets[id] ?? 0) + n;
+    pushAttrs(ctx, p.id, [{ key, value: String(p.wallets[id]) }], 0);
     return true;
   }
   if (/^[0-9]+$/.test(id)) return false;

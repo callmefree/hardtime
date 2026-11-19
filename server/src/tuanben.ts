@@ -52,6 +52,7 @@
 import { readFileSync } from 'node:fs';
 import { viewPlayerOf, zhanliOf } from './playerview.ts';
 import type { PlayerRecord } from './store.ts';
+import { zqWindow } from './zhanqian.ts';
 
 const SEP = '\u0060';
 
@@ -543,6 +544,8 @@ export function tbOpenPayload() {
         otherSeverPhase: 0,
         otherSeverIndex: 1,
         tbcLeftTime: String(win.left),
-        zhanqianTime: String(win.endSec),
+        // 第 196 轮：战前签到是独立的 14 天周期（ZhanQianConstData.openTimeDay），
+        // 不能复用 TB 的 7 天窗口，否则面板倒计时会比实际早 7 天归零。
+        zhanqianTime: String(zqWindow().endSec),
     };
 }

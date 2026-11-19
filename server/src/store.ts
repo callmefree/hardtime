@@ -473,6 +473,8 @@ export interface PlayerRecord {
   /** 第 195 轮：追赶助力 2061–2064 台账（stage=当前阶段；claimed=已领任务 id；
    *  day=UTC+8 自然日；gift=当日已领每日奖励 id；kills=当日击杀 tid 次数；signin=当日签到领取次数）。 */
   zgzl?: { stage?: number; claimed?: string[]; day?: string; gift?: string[]; kills?: Record<string, number>; signin?: number };
+  /** 第 196 轮：战前签到 2141/2142 台账（anchor=14 天窗口起点；sign=已领 ZhanQianSignData.id）。 */
+  zhanQian?: { anchor?: number; sign?: string[] };
   /** 189：副本 BOSS 首杀 / 亲交领取账本（fubenclaim.ts 的 FcState；老档缺失 → 运行时惰性建 {}） */
   /** 第 189 轮 Batch-C1：公会伙伴方案(1119) 与对决不难度选择(1123) 留痕 */
   ga?: { huoBanPrograms?: Record<string, number>; duelPick?: { level: number; targetId: string; serverId: string; at: number } };
