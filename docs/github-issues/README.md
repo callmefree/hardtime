@@ -13,5 +13,15 @@
 | 7 | `07-forbidden.md` | 3 |
 | 8 | `08-quick3v3.md` | 1 |
 | 9 | `09-zhanqian-pass.md` | 2 |
-| 10 | `10-device-dual-login.md` | 人工验收 |
+| 10 | `10-skill-runtime.md` | 7 |
+| 11 | `11-talent-point.md` | 1 |
+| 12 | `12-tbc-relive.md` | 2 |
+| 13 | `13-gate-boss.md` | 2 |
+| 14 | `14-plot-content.md` | 2 |
+| 15 | `15-i18n-pop.md` | 1 |
+| 16 | `16-tantan.md` | 2 |
+| 17 | `17-team-wish.md` | 1 |
+| 18 | `18-kefu-code.md` | 1 |
+| 19 | `19-recharge-task.md` | 2 |
+| 20 | `20-device-dual-login.md` | 人工验收 |
 

@@ -1025,6 +1025,7 @@
 
 - **缺陷**：服务端 `activities.ts` 的 `actIntPayload()` 与 `a4push.ts` 的 `a4SpringVer()` 都返回 `it: 999`，注释写「全解锁」。实测客户端全部是**等值过滤**：`AprilFoolsSignedView`（`e.verNum == t`）、`AprilFoolsXunBaoView`（过滤后立刻 `xunBaoTotalCfg[len - 1].count`）、`AprilFoolsZhuanPanView`、`HalfYearSignedDlg` / `HalfYearXunBaoDlg`（`verNum == openVerNum`）、`ActivitySignedView`（用 `AprilFoolsManager.openVerNum`）。而 `server/data/config` 里 AprilFools / HalfYear / Spring / ChongZhi / MT 各族只有 verNum **0/1** 两套（Exchange 另有 -1 行），999 匹配不到任何一行 ⇒ 签到/通行证/礼包页全空，寻宝与转盘再对空数组取 `xunBaoTotalCfg[len-1].count` 抛 TypeError，面板打不开。
 - **交付**：`server/src/activities.ts` 新增并导出 `actOpenVerNum(): number`（返回 0，docblock 记录客户端表达式、999 后果、与 `mtVerNum()` 同口径），`actIntPayload()` 改为 `{it: actOpenVerNum()}`；`server/src/a4push.ts` 的 `a4SpringVer()` 改为复用该函数（加 `import { actOpenVerNum } from './activities.ts'`，无循环依赖）。
+- **台账归位**：`tools/roadmap.mjs` 的 `FAMILIES` 新增 10 个硬阻塞族，把剩余 21 个 B 类号逐一写清「为什么做不了 / 解锁条件 / 解锁后」（`skill-runtime` / `talent-point` / `tbc-relive` / `gate-boss` / `plot-content` / `i18n-pop` / `tantan` / `team-wish` / `kefu-code` / `recharge-task`）；生成器的 B 类段落改为清零口径（条件句 + 空表说明 + 分批段说明），重生成后 `hard=67`、`B=0`、`C=7`、issue 草稿 10→20 份，孤儿 `10-device-dual-login.md` 自动改为 `20-device-dual-login.md`。
 - **探针**：`tools/check-activities.mjs` 的 `:70`（单测）与 1861/1330/1450 三条 e2e 断言改 it=0，并新增 **10 条配置核对**（读 `AprilFoolsSignedData / AprilFoolsXunBaoData / AprilFoolsXingYaoData / AprilFoolsPassData / HalfYearSignedData / HalfYearXunBaoData / HalfYearPassData / SpringSignedData / SpringPassData / SpringZhuanPanData`，断言 `verNum==0` 行数 > 0）；`tools/check-halfyear.mjs` 的 1319、`tools/check-a4.mjs` 的 754 两条同样改 it=0。
 
 ### 决定性数字
@@ -1033,7 +1034,7 @@
 | --- | --- | --- |
 | S2C 已下发 | 776/846 | **776/846（不变）** |
 | 字面量下发 sends | 1001 | **1001（不变）** |
-| ROADMAP 去重缺口 | 74（硬 46 / B 21 / C 7） | **74（不变）** |
+| ROADMAP 去重缺口 | 74（硬 46 / B 21 / C 7） | **74（硬 67 / B 0 / C 7；B 类 21 号按根因登记为 10 个硬阻塞族）** |
 | 全量验收项 | 96 | **96** |
 
 ### 轻量门禁与完整八步

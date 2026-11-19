@@ -2431,6 +2431,7 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
 - **交付**：
   - `server/src/activities.ts` 新增并导出 `actOpenVerNum(): number`，返回 **0**，docblock 记录客户端等值过滤的文件与表达式、999 的后果、以及与 `mtVerNum()` 的同口径理由；`actIntPayload()` 改为 `{ it: actOpenVerNum() }`（原 `{ it: 999 }`）。
   - `server/src/a4push.ts` 的 `a4SpringVer()` 改为复用 `actOpenVerNum()`（754 春节），加 `import { actOpenVerNum } from './activities.ts'`（activities.ts 不反向 import a4push，无循环依赖）。
+  - 台账归位：`tools/roadmap.mjs` 的 `FAMILIES` 新增 10 个硬阻塞族（`skill-runtime` / `talent-point` / `tbc-relive` / `gate-boss` / `plot-content` / `i18n-pop` / `tantan` / `team-wish` / `kefu-code` / `recharge-task`），把原 B 类 21 号逐一写清「为什么做不了 / 解锁条件 / 解锁后」；并把生成器的 B 类段落改成「清零」口径（`softClause` 条件句 + 空表说明），重生成后 `union=74`、`hard=67`、`B=0`、`C=7`、issue 草稿 10→**20 份**（19 族 + device），孤儿草稿 `10-device-dual-login.md` 自动清理为 `20-device-dual-login.md`。
   - 探针：`tools/check-activities.mjs` 的 4 条断言（`:70` 单测 + 1861/1330/1450 三条 e2e）、`tools/check-halfyear.mjs` 的 1319、`tools/check-a4.mjs` 的 754 两条全部改成 it=0；并在 `check-activities.mjs` 新增 10 条配置核对——直接读 `AprilFoolsSignedData / AprilFoolsXunBaoData / AprilFoolsXingYaoData / AprilFoolsPassData / HalfYearSignedData / HalfYearXunBaoData / HalfYearPassData / SpringSignedData / SpringPassData / SpringZhuanPanData`，断言 `verNum==0` 的行数 > 0，把「回 0 是有配置依据的」变成可红可绿的断言，而不是注释里的口头承诺。
 
 - **验证**：
@@ -2441,7 +2442,7 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
   - 默认表回归：`regress: 40 passed, 0 failed`、`REGRESS_RC=0`（`docs/p2-regress.md` 已还原）。
   - 全量八步：96 项验收 `/workspace/.tmp/acceptance-20261120-050724`，`pass=96 fail=0`、`ACCEPTANCE_ALL_GREEN`。
 
-- **决定性数字**：S2C 仍是 **776/846**、sends 仍是 **1001**、ROADMAP union 仍是 **74**（硬 46 / B 21 / C 7）——这是**正确性修复**，不新增任何协议号；变化的只有这些号下发的 `it` 值从 999 变成 0。
+- **决定性数字**：S2C 仍是 **776/846**、sends 仍是 **1001**、ROADMAP union 仍是 **74**——但分布变了：硬阻塞 46→**67**、B 类 21→**0**、C 类 7 不变（本轮把剩余 21 个「缺数据模型」的号按根因登记成 10 个硬阻塞族，issue 草稿 10→20 份）。这是**正确性修复 + 台账归位**，不新增任何协议号；下发值的变化只有这些号的 `it` 从 999 变成 0。
 
 - **诚实边界**：
   - 只改服务端的内容版本号，没有引入「切版本」能力：仓库里 0/1 两套内容没有切换入口（也没有 TBC/周年版本状态机），固定 0 与 `mtVerNum()` 一致。

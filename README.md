@@ -8,12 +8,12 @@
 | --- | --- |
 | C2S 已实现 | **992 / 1007**（98.5%） |
 | S2C 已下发 | **776 / 846**（91.7%；可下发口径 776 / 825 = 94.1%） |
-| 未实现唯一协议号 | **74**（硬阻塞 46 / B 类待补模型 21 / C 类无行为 7） |
+| 未实现唯一协议号 | **74**（硬阻塞 67 / B 类待补模型 0 / C 类无行为 7） |
 | 全量验收 | 96/96 绿（9100 HOT + 19100 OLD 双表） |
 
 > 数字由 `node tools/roadmap.mjs` 从覆盖率工具实时生成，**以 [docs/ROADMAP.md](docs/ROADMAP.md) 为准**；本表可能落后于最新提交。
 
-**接手第一站 → [docs/ROADMAP.md](docs/ROADMAP.md)**：一页看完现状、剩余缺口、M1–M4 四个模型批次与 9 个硬阻塞族（每族的解锁条件见 [docs/github-issues/](docs/github-issues/)）。
+**接手第一站 → [docs/ROADMAP.md](docs/ROADMAP.md)**：一页看完现状、剩余缺口与 19 个硬阻塞族（B 类已于第 212 轮清零；每族的解锁条件见 [docs/github-issues/](docs/github-issues/)）。
 
 ## 快速开始
 

@@ -156,6 +156,101 @@ const FAMILIES = [
     why: 'client-hot/TeamFbPassView.ts 用 S2C_2147/2148/2149 驱动通行证面板：`updatePanel` 读 FundInfo.count 作为当前战备积分、与 conditionPara 比较切「买等级」按钮，2148 领奖走 Int2Msg{it1,it2}、2149 走 SpringBuyVitDlg 的 `zhanqianActivity`。server/data/config/ZhanQianPassData.txt 20 档门槛（50→1500）与双轨奖励齐全，但 6 张 ZhanQian*.txt 里没有任何积分列（ZhanQianTaskData 只有 finishCondition/awards，ZhanQianConstData 13 行 key/value 只有 openCondition/openTimeDay/buyHuoYueDu 等），官方积分从哪来没有配置依据；2147 现有实现只是占位回包（teamFbFundPayload）。',
     need: '确定战备积分的真实来源（最可能是战备任务 10202 战备币的累计值，或团本通关/战前签到次数），并在配置或客户端消费路径上找到显式绑定；在此之前不发 FundInfo 面板正文、不实现 2148/2149。',
     after: '解锁 2147 真面板 + 2148 领奖 + 2149 购买（三号都是 HOT-only，OLD 无 resp 类型）。'
+  },
+  // ---------- 第 212 轮：剩余 21 个 B 类号按根因登记为硬阻塞族 ----------
+  // 依据：docs/status.md 第 205–212 轮「如实不接」清单 + 本轮逐条复核（配置 grep / 表头列名 / 客户端消费点）。
+  // 登记后 B 类清零；这批号不再是「待补模型」，而是「缺外部条件，拿到条件即可开工」。
+  {
+    slug: 'skill-runtime',
+    title: '技能运行时改造无发放源（114–122 七号）',
+    ids: [114, 115, 116, 117, 118, 119, 122],
+    why: '客户端 NetClient 把这七号分别接到 onSingAttrChanged（114 吟唱）、resetCd（115 批量重置 CD）、onExpendChanged（116 消耗）、onCDChanged（117 冷却变更）、onDragonSkillPath（118 龙技能路径 PathReq）、onIgnoreCondition（119 无视条件）、onIgnoreHP（122 无视血量）。' +
+      '服务端与配置侧**没有任何产生这些状态的来源**：server/src/*.ts 与 server/data/config 里 singChange / expendChange / ignoreCondition / ignoreHP 全部 0 命中（grep 实测），' +
+      'skillcd.ts 的台账只有单技能剩余毫秒，没有 115 的批量重置语义；118 需要龙骑/飞行的路径几何，本服无该玩法。',
+    need: '技能改造系统本体：改造道具或天赋来源 + 改造效果表 + 玩家改造记录（吟唱缩短/消耗改变/CD 重置/无视条件/无视血量），以及龙技能的路径数据。',
+    after: '解锁 7 个 S2C 下发点；在此之前这 7 号保持沉默即正确（客户端消费处都有 t&& 守卫，不发不会崩）。'
+  },
+  {
+    slug: 'talent-point',
+    title: '职业天赋点缺台账与学习协议（197）',
+    ids: [197],
+    why: 'S2C_197 是 TalentManager.updateExtraTalent：把 {it1:职业, it2:额外点数} 写进 vocationExtraTalentPoint（it3 非 0 走 TBC 那套）。' +
+      '服务端有 C2S_190/191/192 天赋三件套 handler，但三个 handler 都是**原样回显**（index.ts:12723/12733/12738，注释写明是为了让客户端面板不崩），' +
+      'PlayerRecord 里没有天赋点字段，playerview.ts:141 的 talentPoint: 0 是 SkillMsg 里逐技能字段、与 197 无关；也没有「学习/重置天赋」的 C2S。' +
+      '配置侧 VocationTalentData（1231 行）与 TalentOpenData（7 行）齐全，缺的是点数来源与已学集合。',
+    need: '天赋点来源（升级/任务/道具）与天赋学习台账（已学节点 + 已用点数），并把 190/191/192 从回显改成真校验。',
+    after: '解锁 197，并让天赋面板的三件套具备真实状态。'
+  },
+  {
+    slug: 'tbc-relive',
+    title: 'TBC 前夕 / 世界 Boss 复活弹窗缺内容实体（1501、1791）',
+    ids: [1501, 1791],
+    why: '客户端 S2C_1501 与 S2C_1791 都弹同一个 TBCEveReliveDlg（id 分别是 tbceve / worldboss），并把玩家置 net_dead；两个号要的是「TBC 前夕副本」与「世界 Boss 场景」里的真实阵亡与复活事件。' +
+      '本服没有这两个场景实体（worldboss.ts 只建模了 sjPhase 时间窗与 1782/1784/1793/1794 商店与排行，没有场景内死亡）。',
+    need: 'TBC 前夕副本与世界 Boss 场景本体（进入/刷怪/阵亡/复活结算），或明确放弃这两个玩法。',
+    after: '解锁 1501/1791；1781 已能播报窗口，接上场景后复活链路才闭合。'
+  },
+  {
+    slug: 'gate-boss',
+    title: '传送门与世界 Boss 广播缺关卡/实体（1503、1697）',
+    ids: [1503, 1697],
+    why: 'S2C_1503 在 FubenView 里是 menId = i.str（把玩家拉进指定传送门），S2C_1697 在 MTManager 里是世界 Boss 广播；两者都需要「真实传送门实体」与「世界 Boss 关卡」。' +
+      '本服地图是 FubenConfig 静态表，没有传送门生成器，也没有世界 Boss 关卡与广播触发点。',
+    need: '传送门实体（生成/进入/冷却）与世界 Boss 关卡（刷怪/血量/广播触发）。',
+    after: '解锁 1503/1697 两个下发点。'
+  },
+  {
+    slug: 'plot-content',
+    title: '主线剧情对白与副本属性列缺失（1395、1504）',
+    ids: [1395, 1504],
+    why: 'S2C_1395 是 PlotMainUI 的 showFightDialogue2(e.str)——剧情战斗对白，仓库里只有 TBCPlotData，没有主线对白表；' +
+      'S2C_1504 让 TBCEveManager 用 0==e.it 切 isBasicsFuBen（活动图/基础图），而 FubenConfig 表头只有 mainType（第 26 列）与 mainTypeImg（第 29 列），**没有 isBasicsFuBen 列**，服务端无法判断某张图属于哪一类。',
+    need: '主线剧情对白配置（含触发点），以及 FubenConfig 补 isBasicsFuBen 之类的图属性列（或客户端给出判定依据）。',
+    after: '解锁 1395/1504；1504 之前活动图会被客户端当基础图。'
+  },
+  {
+    slug: 'i18n-pop',
+    title: '通用 i18n 弹窗无配置源（1795）',
+    ids: [1795],
+    why: 'S2C_1795 在客户端是 showPop(formatStr(getText("SCRIPTFANYI002475"), t.str))——纯文案弹窗，t.str 由服务端给。' +
+      '仓库没有任何「该弹窗何时弹」的配置或状态源（既不是活动窗口，也不是战斗事件），给字符串就等于编造运营动作。',
+    need: '该弹窗的真实触发场景（运营公告表 / 活动开启提示 / 系统维护通知等）。',
+    after: '解锁 1795；在此之前保持沉默。'
+  },
+  {
+    slug: 'tantan',
+    title: '弹珠小游戏缺客户端常量 tanXianCost（1852、1853）',
+    ids: [1852, 1853],
+    why: 'TanTanView.updateBallCount() 直接 S.getData(AprilFoolsConstData, "tanXianCost").value.split(",")，而 AprilFoolsConstData.txt 的 22 个键里**没有 tanXianCost**（只有 xunBaoCost / xunBaoCost10 / niuDanCost / niuDanCost5 / niuDanCost10 等）⇒ 客户端一开弹珠页就 null.value TypeError。' +
+      '服务端侧配置齐全（AprilFoolsDanZhuData 60 行 = verNum 0/1 各 30、AprilFoolsDanZhuLJData 10 行 60/120/180/240/300 累计档），缺的是**客户端**这份常量；仓库不含客户端配置 bundle，服务端补不了。',
+    need: '官方客户端配置里补 tanXianCost（或从新版客户端 bundle 反解该常量），客户端不再崩之后 1851/1852/1853 才能真实验收。',
+    after: '解锁 1852 抽奖与 1853 累计领奖；服务端已具备按 weight 抽取与累计档发放的数据基础。'
+  },
+  {
+    slug: 'team-wish',
+    title: '团本许愿配置表 0 数据行（724）',
+    ids: [724],
+    why: 'TeamFubenWishDlg 的 S2C_724 要下发许愿列表（e.list），但 server/data/config/fubenZhuFuData.txt 只有表头 1 行、**0 条数据**；仓库也没有其它许愿/祝福表（NewYearZhuFuData/QingRenZhuFuData 是春节/情人节的祝福语，语义不同）。',
+    need: '团本许愿的真实配置（可许愿的 Boss/掉落池与许愿次数规则），或确认该玩法不在本版本开放。',
+    after: '解锁 724 与对应 C2S 许愿动作。'
+  },
+  {
+    slug: 'kefu-code',
+    title: '客服码弹窗无触发源（779）',
+    ids: [779],
+    why: 'RedPointManager 收到 S2C_779 后 showDlg(LianXiCodeDlg, code)——这是客服联系码/工单码弹窗，码由服务端给。' +
+      '本服没有工单系统、没有客服码生成规则，也没有任何触发该弹窗的运营配置；编一个码只会让玩家看到无效信息。',
+    need: '客服码的真实来源（工单系统对接或运营下发的码表）。',
+    after: '解锁 779；在此之前保持沉默。'
+  },
+  {
+    slug: 'recharge-task',
+    title: '充值类任务缺支付流水（1446、1864）',
+    ids: [1446, 1864],
+    why: '十一活动礼包 3（ElevenGift3Data.txt 16 条）与愚人节礼包 3（1864 同构）的条件全部是 F_YuanjingRecharge / F_YuanjingLoopRecharge；' +
+      '而本仓库**没有任何充值流水**：store.ts:556 的 leiChong109.recharge 只是字段占位、springfest.ts 的 SfState.recharge 注释写明「本仓库没有任何充值流水」、labourday.ts:484 同边界；AprilFoolsGift3Data.txt 甚至不存在（只有 Gift1Data 13 行 / Gift2Data 19 行）。',
+    need: '可信的充值到账来源（与 pay-callback 族同源：平台服务端回调或仅测试环境的模拟到账开关，且必须标注非生产）。',
+    after: '解锁 1446/1864 的充值任务面板与领取；与 pay-callback 族一起解除。'
   }
 ];
 
@@ -229,7 +324,11 @@ L.push('> 生成时间：' + now + ' UTC · 生成器：' + q('tools/roadmap.mjs
 L.push('');
 L.push('## 一句话现状');
 L.push('');
-L.push('C2S 已实现 **' + cov.c2s.handled + '/' + cov.c2s.reachable + '**（' + pct(cov.c2s.handled, cov.c2s.reachable) + '%），S2C 已下发 **' + cov.s2c.sent + '/' + cov.s2c.consumed + '**（' + pct(cov.s2c.sent, cov.s2c.consumed) + '%）；去重后仍有 **' + union.size + '** 个协议号未实现，其中 **' + hardIds.length + '** 个是缺外部条件的硬阻塞；其余 **' + softIds.length + '** 个经逐号审计为 **B 类 ' + bIds.length + ' 个（需先补数据模型）** 与 **C 类 ' + cIds.length + ' 个（客户端无行为，只能 ack）**。此前审计出的 **A 类 ' + AUDIT_A_DONE.length + ' 个有真实数据源，已在第 191 轮 B1 全部接线**；第 192–211 轮又补完 **' + MODEL_DONE.length + ' 个 B 类模型**（' + q(MODEL_DONE.join(' ')) + '）。其中 S2C 缺口里有 **' + cov.s2c.unsendable + ' 个号属协议不可下发**（两表都没有 resp 类型，encodeResp 直接抛错），剔除后真正的待实现缺口是 **' + cov.s2c.sendableGap + '** 个，可下发口径已下发 **' + pct(cov.s2c.sent, cov.s2c.sendable) + '%**。');
+// B 类清零后（第 212 轮把剩余缺模型的号按根因登记成硬阻塞族），这句话要换口径，否则会写成「B 类 0 个」自相矛盾。
+const softClause = bIds.length === 0
+  ? '；其余 **' + softIds.length + '** 个已全部归位：**B 类清零**（原「缺数据模型」的号已于第 212 轮按根因登记为硬阻塞族，见下表），只剩 **C 类 ' + cIds.length + ' 个（客户端无行为，只能 ack）**。'
+  : '；其余 **' + softIds.length + '** 个经逐号审计为 **B 类 ' + bIds.length + ' 个（需先补数据模型）** 与 **C 类 ' + cIds.length + ' 个（客户端无行为，只能 ack）**。';
+L.push('C2S 已实现 **' + cov.c2s.handled + '/' + cov.c2s.reachable + '**（' + pct(cov.c2s.handled, cov.c2s.reachable) + '%），S2C 已下发 **' + cov.s2c.sent + '/' + cov.s2c.consumed + '**（' + pct(cov.s2c.sent, cov.s2c.consumed) + '%）；去重后仍有 **' + union.size + '** 个协议号未实现，其中 **' + hardIds.length + '** 个是缺外部条件的硬阻塞' + softClause + '此前审计出的 **A 类 ' + AUDIT_A_DONE.length + ' 个有真实数据源，已在第 191 轮 B1 全部接线**；第 192–211 轮又补完 **' + MODEL_DONE.length + ' 个 B 类模型**（' + q(MODEL_DONE.join(' ')) + '）。其中 S2C 缺口里有 **' + cov.s2c.unsendable + ' 个号属协议不可下发**（两表都没有 resp 类型，encodeResp 直接抛错），剔除后真正的待实现缺口是 **' + cov.s2c.sendableGap + '** 个，可下发口径已下发 **' + pct(cov.s2c.sent, cov.s2c.sendable) + '%**。');
 L.push('');
 L.push('## 覆盖快照（实测）');
 L.push('');
@@ -301,13 +400,18 @@ L.push('| 1781 | TBC 世界 Boss 开闭播报 | 客户端 ' + q('ActManager') + 
 L.push('');
 L.push('## 待补模型（B 类，' + bIds.length + ' 号）');
 L.push('');
-L.push('| 客户端族 | 号数 | 号 |');
-L.push('| --- | --- | --- |');
-for (const entry of bGroupList) {
-  L.push('| ' + entry[0] + ' | ' + entry[1].length + ' | ' + q(entry[1].join(' ')) + ' |');
+if (bIds.length === 0) {
+  // 第 212 轮：剩下的缺模型号按根因并入硬阻塞族（族条目里写清缺什么、解锁条件），B 类不再单列。
+  L.push('无。原 B 类号已按根因登记进上表硬阻塞族：技能运行时改造、天赋点、TBC 复活/传送门/剧情、i18n 弹窗、弹珠常量、团本许愿、客服码、充值流水。每族的「为什么做不了 / 解锁条件 / 解锁后」见对应小节与 ' + q('docs/github-issues/') + ' 草稿。');
+} else {
+  L.push('| 客户端族 | 号数 | 号 |');
+  L.push('| --- | --- | --- |');
+  for (const entry of bGroupList) {
+    L.push('| ' + entry[0] + ' | ' + entry[1].length + ' | ' + q(entry[1].join(' ')) + ' |');
+  }
+  L.push('');
+  L.push('这些号不是缺 handler，而是缺数据模型：直接编一个状态下发就是假实现。逐号缺什么见审计报告与对应 issue。');
 }
-L.push('');
-L.push('这些号不是缺 handler，而是缺数据模型：直接编一个状态下发就是假实现。逐号缺什么见审计报告与对应 issue。');
 L.push('');
 L.push('## 无客户端行为（C 类，' + cIds.length + ' 号）');
 L.push('');
@@ -327,16 +431,21 @@ if (unclassified.length) {
 }
 L.push('## 建议分批（只覆盖 B 类，每批 <=' + BATCH + ' 号，整族优先）');
 L.push('');
-L.push('> 下表 M1–M4 是按审计重排的「模型批次」，与 ' + q('docs/auto-plan.md') + ' 里的历史 B1–B6 编号不是同一套；历史 B1 已完成，见 ' + q('docs/status.md') + ' 第 191 轮。');
-L.push('');
-L.push('| 批 | 号数 | 族 | 号 |');
-L.push('| --- | --- | --- | --- |');
-for (const b of batchList) {
-  L.push('| M' + b.n + ' | ' + b.ids.length + ' | ' + b.fams.join('、') + ' | ' + q(b.ids.join(' ')) + ' |');
+if (batchList.length === 0) {
+  L.push('无。B 类已清零，剩余缺口全部归属硬阻塞族——它们的共同点是「缺外部条件」而不是「缺工作量」，拿到条件（充值流水、客户端常量、内容实体、配置列）后按族开工即可。');
+  L.push('');
+} else {
+  L.push('> 下表 M1–M4 是按审计重排的「模型批次」，与 ' + q('docs/auto-plan.md') + ' 里的历史 B1–B6 编号不是同一套；历史 B1 已完成，见 ' + q('docs/status.md') + ' 第 191 轮。');
+  L.push('');
+  L.push('| 批 | 号数 | 族 | 号 |');
+  L.push('| --- | --- | --- | --- |');
+  for (const b of batchList) {
+    L.push('| M' + b.n + ' | ' + b.ids.length + ' | ' + b.fams.join('、') + ' | ' + q(b.ids.join(' ')) + ' |');
+  }
+  L.push('');
+  L.push('节奏：每批走**轻量门禁**（语法 + unit + 隔离服 e2e + 默认表 regress + coverage + proto-compat）即提交；每 3 批走一次**完整八步**（加 9100/19100 全量 acceptance + 四份长文档同步 + 覆盖率文档再生）。');
+  L.push('');
 }
-L.push('');
-L.push('节奏：每批走**轻量门禁**（语法 + unit + 隔离服 e2e + 默认表 regress + coverage + proto-compat）即提交；每 3 批走一次**完整八步**（加 9100/19100 全量 acceptance 77 项 + 四份长文档同步 + 覆盖率文档再生）。');
-L.push('');
 L.push('## 非协议未完成（不靠加 handler 解决）');
 L.push('');
 L.push('| 事项 | 现状 | 谁来做 |');
