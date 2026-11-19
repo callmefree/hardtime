@@ -49,7 +49,13 @@ const AUDIT_A_DONE = [85, 480, 532, 733, 953, 989, 1079, 1511];
 // 审计判 B 类、但已补出真实模型的号（不在 A 类里，也不应再进 B 类批次）
 const MODEL_DONE = [315, 225, 31, 120, 429, 2061, 2062, 2063, 2064, 2142, 340, 1416, 1421, 531, 2143, 2144, 2145, 2146, 1857, 1858, 1859, 1412, 1640, 1820, 1351,
   // 第 210 轮：宝石系统整族（1961–1977 共 16 个 C2S，14 个 S2C；OLD 两表全无 req/resp，只能 ack）
-  1961, 1962, 1963, 1964, 1965, 1966, 1967, 1968, 1969, 1970, 1971, 1972, 1973, 1974, 1975, 1976, 1977];
+  1961, 1962, 1963, 1964, 1965, 1966, 1967, 1968, 1969, 1970, 1971, 1972, 1973, 1974, 1975, 1976, 1977,
+  // 第 211 轮：933 职业战令开启通知（IntStrMsg，HOT-only 推送；客户端 SysOpenManager 只在
+  // playerData.zhiyeZhanlingOver 为真时显示 so_zhiyezhanling，而该字段默认 false 且只由 S2C_933 写入）
+  933,
+  // 第 211 轮：1781 TBC 世界 Boss 开闭播报（Int2StrMsg，HOT-only 推送；状态源 worldboss.ts 的
+  // sjPhase 真实当日窗口，客户端 ActManager 据此置 tbcWorldBossIsOpen 并发 C2S_1793 拉商店）
+  1781];
 const AUDIT_B = [
   31, 114, 115, 116, 117, 118, 119, 120, 122, 197, 225, 315, 429, 933, 1501, 1791, 1795, 2061,
   340, 1503, 1697, 1416, 1421, 1857, 1858, 1859, 531, 779, 724, 1504, 1852, 1853, 2063, 2064,
@@ -236,7 +242,7 @@ L.push('| keyed handler 数 | ' + cov.handlers + ' |');
 L.push('| 字面量下发点数 | ' + cov.sentLiteralTotal + ' |');
 L.push('| 未实现唯一号（去重） | ' + union.size + ' |');
 L.push('| 已完成 A 类（第 191 轮 B1） | ' + AUDIT_A_DONE.length + ' |');
-L.push('| 后续补模型已完成（第 192–210 轮） | ' + MODEL_DONE.length + ' |');
+L.push('| 后续补模型已完成（第 192–211 轮） | ' + MODEL_DONE.length + ' |');
 L.push('| 硬阻塞 / B 类需补模型 / C 类无行为 | ' + hardIds.length + ' / ' + bIds.length + ' / ' + cIds.length + (unclassified.length ? ' / 未分类 ' + unclassified.length : '') + ' |');
 L.push('');
 L.push('> 口径：C2S 可达 = client-hot 源码真实引用（排除 MessageProto.ts）；S2C 有消费者 = 有 netFun/addEvent 注册；已下发 = index.ts 里 ' + q('ctx.send(<字面量>)') + '。明细见 ' + q('docs/proto-coverage-hot.md') + '。');
@@ -270,7 +276,7 @@ L.push('| 号 | 结论 |');
 L.push('| --- | --- |');
 L.push('| ' + q(AUDIT_A_DONE.join(' ')) + ' | 有真实配置/台账，已在第 191 轮 B1 接线并通过双表 e2e；明细见 ' + q('docs/status.md') + ' 第 191 轮小节。 |');
 L.push('');
-L.push('## 已完成 B 类补模型（' + MODEL_DONE.length + ' 号，第 192–210 轮）');
+L.push('## 已完成 B 类补模型（' + MODEL_DONE.length + ' 号，第 192–211 轮）');
 L.push('');
 L.push('| 号 | 模型 | 数据源与结论 |');
 L.push('| --- | --- | --- |');
@@ -290,6 +296,8 @@ L.push('| 1412 | 魔塔预伤害弹窗 | 客户端 ' + q('GuildMoTaPreHurtDlg.re
 L.push('| 1416 | 纷争魔塔跑马灯 | 事件源是 ' + q('MotaState') + ' 的真实阶段跃迁（进 SIGN / 进 REST）与 1404 审批结果，零新增台账；' + q('MOTA_NOTICE_*') + ' 1 必播报开报名（strValue 毫秒）/ 2 报名开启 / 3 入队 / 4 被拒 / 5 被移出，只推当事人。见 ' + q('docs/status.md') + ' 第 198 轮。 |');
 L.push('| 1640/1820 | 公会龙 / 终极 Boss 伤害飘字 | ' + q('FubenBossConfig') + ' 的真实 Boss 行补刷怪（长队 ' + q('fns004/fns003') + ' → Mt_Bs5003001，终极 ' + q('fbp006') + ' → G_bp002001..004），C2S_111 的实际扣血落进程内台账，1631/1811 进图复位，214 离开时推 S2C_1640/1820 strValue=本场真实累计伤害；HOT-only，OLD 保持沉默。见 ' + q('docs/status.md') + ' 第 207 轮。 |');
 L.push('| 1961–1977 | 宝石系统（插槽 / 镶嵌 / 升级 / 洗练 / 部位洗练 / 多彩 / 改造） | ' + q('BaoShiData') + ' 60 + ' + q('BaoShiChaCaoData') + ' 43 槽 + ' + q('BaoShiBuWeiChaCaoData') + ' 63 部位 + ' + q('BaoShiXiLianData') + ' 60 + ' + q('BaoShiDuoCaiData') + '/' + q('BaoShiDuoCaiUpData') + '/' + q('BaoShiDuoCaiGaiZaoData') + ' + ' + q('BaoShiConstData') + ' 等 14 张真表 657 行；16 C2S / 14 S2C 全接（1967/1969 无 resp 走 ack + 1966 补推），OLD 表整族 ack。见 ' + q('docs/status.md') + ' 第 210 轮。 |');
+L.push('| 933 | 职业战令开启通知 | 客户端 ' + q('SysOpenManager.checkCfgCondition') + ' 对 ' + q('so_zhiyezhanling') + ' 要求 ' + q('playerData.zhiyeZhanlingOver') + ' 为真才显示系统，而该字段默认 false、只由 S2C_933 写入（' + q('intValue!=1') + ' 才是开启态，=1 是结束并关面板）⇒ 此前 931/932 有 handler 但面板没有入口。服务端在登录 ' + q('pushExtend') + ' 里按真实台账推 ' + q('{intValue:0, strValue:\'\'}') + '：' + q('activityOpenTimeData') + ' 无职业战令行、' + q('fundData') + ' 无日期列 ⇒ 不编造赛季倒计时，' + q('careerfund.ts cfEndNotice') + ' 给空串。');
+L.push('| 1781 | TBC 世界 Boss 开闭播报 | 客户端 ' + q('ActManager') + ' 收到 ' + q('S2C_1781') + ' 后按 ' + q('intValue==1 && (intValue2==1||intValue2==2) && isOpenById("so_anyingzhizhan")') + ' 置 ' + q('tbcWorldBossIsOpen') + ' 并自拉 ' + q('C2S_1793') + ' 商店（' + q('SystemOpenData.so_anyingzhizhan') + ' 开放条件 F_V1PlayerLv 20）；服务端此前零 push 站点。状态源取 ' + q('worldboss.ts') + ' 的 ' + q('sjPhase()') + ' 真实当日窗口（openWeek/openTime/endTime，state 0 未开 / 1 准备 / 2 进行中 / 3 已结束），登录 pushExtend 下 ' + q('{strValue:remain 秒, intValue: 1|0, intValue2: state}') + '；' + q('SJBOSS_FORCE_OPEN=1') + ' 联调钩子仍生效。无公告文案源，不造假播报正文。 |');
 L.push('');
 L.push('## 待补模型（B 类，' + bIds.length + ' 号）');
 L.push('');

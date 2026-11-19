@@ -715,6 +715,22 @@ export function sjInfoPayload(p: PlayerRecord) {
   };
 }
 
+/** 第 211 轮：1781 TBC 世界 Boss 开闭播报。
+ *  客户端 ActManager：intValue=1 且 intValue2=2 且系统 so_anyingzhizhan 开启 ⇒ 开播报并 tbcWorldBossIsOpen=true
+ *  （随后自己发 C2S_1793 拉商店）；intValue != 1 或 intValue2 != 2/1 ⇒ 视为关闭。
+ *  intValue2=2 表示「战斗进行中」（sjPhase state=2），=1 表示「准备中」也允许开系统（客户端同样接受 1）。
+ *  本仓库没有独立的播报事件源，用 sjPhase 的真实当日窗口作为状态源，不凭空造公告。
+ */
+export function wb1781Notice() {
+  const ph = sjPhase();
+  const open = ph.state === 2 || ph.state === 1;
+  return {
+    strValue: String(ph.remain),
+    intValue: open ? 1 : 0,
+    intValue2: ph.state,
+  };
+}
+
 /** 1784：世界 Boss 伤害排行（当日累计伤害，降序）。 */
 export function sjRankPayload(p: PlayerRecord, all: PlayerRecord[]) {
   const rows = all

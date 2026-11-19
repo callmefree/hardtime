@@ -52,6 +52,8 @@ run fuwen             node tools/check-fuwen.mjs
 run kaorou            node tools/check-kaorou.mjs
 run rank              node tools/check-rank.mjs
 run worldboss         node tools/check-worldboss.mjs
+# 第 211 轮：933 职业战令开启通知（客户端 SysOpenManager 依赖它才显示 so_zhiyezhanling）
+run careerleichong    node tools/check-careerleichong.mjs
 run battlefront       node tools/check-battlefront.mjs
 run bfscene           node tools/check-bfscene.mjs
 run hjzc              node tools/check-hjzc.mjs
@@ -119,6 +121,8 @@ run hytask_unit        node tools/check-hytask.mjs
 run hgact_unit         node tools/check-hgact.mjs
 # 第 210 轮：宝石系统 1961–1977 离线单测（60 宝石/43 槽/63 部位/4 多彩 + 成本与拒绝分支）
 run baoshi_unit        node tools/check-baoshi.mjs
+# 第 211 轮：933 职业战令开启通知单测（intValue!=1 才是开启态、无赛季窗口不出倒计时）
+run careerleichong_unit node tools/check-careerleichong.mjs --unit
 
 # 2) 双表对比（HOT + OLD 都要在）
 export HOT_PORT OLD_PORT

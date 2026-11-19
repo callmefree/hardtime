@@ -291,14 +291,34 @@ function client(tag) {
     if (b.length >= 14 && (msgmap.resp[String(id)] || msgmap.req[String(id)])) { try { d = dec(id, b.subarray(14)); } catch (err) { d = null; } }
     got.push({ id, uuid, code, d });
   });
-  const send = async (id, o) => { ws.send(frame(id, seq++, enc(id, o))); await sleep(300); };
+  // 第 211 轮：把固定 sleep(300) 改成「等本号新帧」有界轮询 —— 串行验收负载下 1835/1836 等回包会晚到，
+  // 固定窗口会让紧随其后的 last() 读到空（历史上是同类假红的最大来源）。无 resp 类型的号保持原 300ms。
+  const send = async (id, o) => {
+    const before = got.length;
+    ws.send(frame(id, seq++, enc(id, o)));
+    if (!msgmap.resp[String(id)]) { await sleep(300); return; }
+    for (let i = 0; i < 200; i++) {
+      if (got.length > before && got.slice(before).some((x) => x.id === id)) break;
+      await sleep(40);
+    }
+    await sleep(120);
+  };
   const clear = () => { got.length = 0; };
   const hits = (mid) => got.filter((x) => x.id === mid);
   const resps = (mid) => hits(mid).filter((x) => x.d !== null);
   const last = (mid) => { const h = resps(mid); return h.length ? h[h.length - 1].d : null; };
   const lastF = (mid) => { const h = hits(mid); return h.length ? h[h.length - 1] : null; };
   const pushes = (mid) => hits(mid).filter((x) => x.uuid === 0 && x.d !== null);
-  return { tag, ws, send, clear, hits, resps, last, lastF, pushes, got, opened, netError: () => netError };
+  // 有界轮询等新帧（串行验收负载下固定 sleep(300) 会读到空，第 211 轮统一做法）。
+  const waitResp = async (mid, before, ms = 8000) => {
+    for (let i = 0; i < ms / 40; i++) {
+      const h = resps(mid);
+      if (h.length > before) return h[h.length - 1].d;
+      await sleep(40);
+    }
+    return last(mid);
+  };
+  return { tag, ws, send, clear, hits, resps, last, lastF, pushes, waitResp, got, opened, netError: () => netError };
 }
 const login = async (c, accId, roleId) => { await c.send(1, { accId }); await c.send(3, { str: roleId }); };
 
@@ -307,6 +327,15 @@ await Promise.all([A.opened, B.opened, C.opened]);
 if (A.netError()) { console.log('FAIL worldboss (cannot connect ' + HOST + ':' + PORT + ')'); process.exit(1); }
 await login(A, 'test1', p1.id);
 await login(B, 'test2', p2.id);
+
+// 第 211 轮：1781 TBC 世界 Boss 开闭播报（登录 pushExtend 发）。
+// 本探针只跑 HOT 表（DIR 硬编码 proto/hot/）；验收服以 SJBOSS_FORCE_OPEN=1 启动 ⇒ sjPhase.state=2。
+for (let i = 0; i < 75 && A.hits(1781).length === 0; i++) await sleep(40);
+const w1781 = A.pushes(1781)[0]?.d ?? null;
+ck('1781 登录推送存在', !!w1781);
+ck('1781 intValue2 是合法状态 0..3', [0, 1, 2, 3].includes(w1781?.intValue2));
+ck('1781 intValue 与状态一致', w1781?.intValue === (w1781?.intValue2 === 1 || w1781?.intValue2 === 2 ? 1 : 0));
+ck('1781 strValue 是秒串', /^\d+$/.test(String(w1781?.strValue ?? '')));
 
 // 1) 1834 试炼列表
 A.clear();
@@ -339,15 +368,17 @@ ck('1835 rank 与累计伤害一致', !!info && (Number(info.maxHurt ?? 0) === 0
 
 // 3) 1837 / 1838 助战
 A.clear();
+const n1837 = A.resps(1837).length;
 await A.send(1837, { str: info.bossId });
-const team = A.last(1837);
+const team = await A.waitResp(1837, n1837);
 ck('1837 有助战队伍', !!team && (team.players ?? []).length >= 1);
 ck('1837 队伍首位是自己', !!team && String(team.players[0].playerMsg.id) === p1.id);
 const wantTeam = { 1: 1, 2: 2, 3: 3, 4: 3, 5: 4, 6: 4, 7: 5, 8: 5, 9: 5, 10: 5, 999: 5 }[info.nandu] ?? 1;
 ck('1837 队伍人数 = worldBossRoleNum[nandu]', !!team && team.players.length === wantTeam);
 A.clear();
+const n1838 = A.resps(1838).length;
 await A.send(1838, null);
-const cand = A.last(1838);
+const cand = await A.waitResp(1838, n1838);
 ck('1838 有候选列表', !!cand && (cand.players ?? []).length >= 1);
 
 // 4) 1833 红点 + 1832 战报

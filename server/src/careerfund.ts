@@ -87,3 +87,16 @@ export function cfClaim(p: CfPlayer, typeRaw: unknown, rowRaw: unknown, tierRaw:
   p.fundClaimed = [...claimed, key];
   return { ok: true, cfgId: row.cfgId, items, tier };
 }
+
+/**
+ * 933 IntStrMsg：职业战令（CareerStationOrder）开启/结束通知。
+ * 客户端 NetClient 的 S2C_933：intValue==1 ⇒ zhiyeZhanlingOver=false 且 sysClose('so_zhiyezhanling')（=已结束、隐藏系统）；
+ * 其它值 ⇒ zhiyeZhanlingOver=true、zhiyeZhanlingEndTime=strValue，并 triggerByLv(SystemOpenData.openPars=10)。
+ * SysOpenManager.checkCfgCondition 中 `"so_zhiyezhanling"==h.id && !playerData.zhiyeZhanlingOver` 直接返回 false，
+ * 而 PlayerData 该字段默认 false ⇒ 不发 933 时职业基金/战令面板永远不可达（931/932 虽有 handler 但没有入口）。
+ * 本仓库没有任何职业战令赛季窗口配置（activityOpenTimeData 无对应行、fundData 无日期列），
+ * 因此 strValue 给空串：客户端 `if(endTime)` 不成立，不启动倒计时，也不编造赛季时间。
+ */
+export function cfEndNotice(): { intValue: number; strValue: string } {
+  return { intValue: 0, strValue: '' };
+}

@@ -27,6 +27,9 @@ if (UNIT) {
   ck('932 自动领取下一档', claim2.ok); // it2=-1 自动推进到下一个可领档
   ck('932 已领档按 id 不能再领', !cf.cfClaim(rp, 8, claim.cfgId === '' ? -1 : Number(claim.cfgId), 0).ok);
   ck('932 指定档 id', cf.cfClaim({ lv: 51, fundClaimed: [] }, 8, cf.cfRows(8)[0].id, 0).ok);
+  // 第 211 轮：933 职业战令开启通知（客户端 SysOpenManager 只在 zhiyeZhanlingOver 为真时显示系统）
+  ck('933 开启态 intValue!=1', cf.cfEndNotice().intValue !== 1);
+  ck('933 无赛季窗口不出倒计时', cf.cfEndNotice().strValue === '');
   ck('lcCfgRows>0', lc.lcCfgRows().length > 0);
   ck('lcSumRows>0', lc.lcSumRows().length > 0);
   const lp = { leiChong109: {} };
@@ -68,7 +71,7 @@ const frame = (id, uuid, body) => {
 };
 const enc = (id, o) => { const n = msgmap.req[String(id)]; if (!n || o === null) return Buffer.alloc(0); const t = root.lookupType(n); return Buffer.from(t.encode(t.fromObject(o)).finish()); };
 const dec = (id, buf) => { const n = msgmap.resp[String(id)]; if (!n) return null; const t = root.lookupType(n); return t.toObject(t.decode(buf), { longs: Number, defaults: false }); };
-const WATCH = new Set([3, 20, 931, 932, 1091, 1092, 1093]);
+const WATCH = new Set([3, 20, 931, 932, 933, 1091, 1092, 1093]);
 const c = { ws: new WebSocket('ws://' + HOST + ':' + PORT), seq: 15500, got: [], netError: false };
 await new Promise((resolve) => { c.ws.on('open', resolve); c.ws.on('error', () => { c.netError = true; resolve(); }); });
 if (c.netError) { console.log('FAIL careerleichong (ws connect ' + HOST + ':' + PORT + ')'); process.exit(1); }
@@ -88,6 +91,15 @@ await send(1, { accId: 'test1' });
 const ul = await send(3, { str: hero.id });
 await waitF(() => c.got.some((f) => f.id === 3 && f.uuid === ul));
 ck('登录成功', !!c.got.find((f) => f.id === 3 && f.uuid === ul && f.code === 0));
+// 第 211 轮：登录期间推送 933（pushExtend 在 S2C_4 之后发出，故有界等待）
+const p933 = await waitF(() => c.got.find((f) => f.id === 933 && f.uuid === 0), 4000);
+if (TABLE === 'hot') {
+  ck('933 登录推送存在', !!p933);
+  ck('933 intValue!=1（开启态）', !!p933 && p933.d?.intValue !== 1);
+  ck('933 strValue 空（无赛季窗口）', !!p933 && (p933.d?.strValue ?? '') === '');
+} else {
+  ck('933 OLD 不推', !p933);
+}
 c.got.length = 0;
 
 // 931 面板

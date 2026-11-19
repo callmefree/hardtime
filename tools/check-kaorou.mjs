@@ -332,7 +332,9 @@ await A.send(1911, null);
 ck('1911 code=0 且 SuiCongTeamInfo 为空（guishuPlayer 会崩）', Number(last(A, 1911)?.code ?? -1) === 0 && (last(A, 1911)?.d?.SuiCongTeamInfo ?? []).length === 0);
 await A.send(1912, null);
 ck('1912 code=0 且 items 是数组', Number(last(A, 1912)?.code ?? -1) === 0 && Array.isArray(last(A, 1912)?.d?.items ?? []));
+// 1916 走 push 回执（带请求 uuid），实测 330ms 才到，send() 固定 300ms 会读空。
 await A.send(1916, { str: p1.id });
+await waitAck(A, 1916);
 ck('1916 采集未结束 code=-1', Number(lastF(A, 1916)?.code ?? 0) === -1);
 await A.send(1917, { str: p1.id });
 ck('1917 code=0 且 items 是数组', Number(last(A, 1917)?.code ?? -1) === 0 && Array.isArray(last(A, 1917)?.d?.items ?? []));

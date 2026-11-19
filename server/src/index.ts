@@ -235,7 +235,7 @@ import { payload228, payload994, payload2031, fuwenRedPayload } from './smshopin
 import { zlShopApply } from './zhanlingshop.ts';
 import { npcStatusPayload } from './fubennpc.ts';
 // 第 155 轮：职业基金 CareerStation 931/932 + 累充 LeiChong 1091/1092/1093
-import { cfInfoPayload, cfClaim } from './careerfund.ts';
+import { cfEndNotice, cfInfoPayload, cfClaim } from './careerfund.ts';
 import { lcInfoPayload, lcClaimDay, lcClaimSum } from './leichong.ts';
 // 第 156/183 轮：神器 ShenQi 族（纯 HOT）。第 183 轮补器灵穿戴/合成/继承/分解/锁定/天赋点。
 import { sqInfoPayload, sqOperate, sqTalentReset, sqTalentUpgrade, sqCorePayload, sqPifuPayload,
@@ -475,7 +475,7 @@ import {
   mbSetSlot, mbSetUse, mbSlotOf, mbUpgrade,
 } from './magicbox.ts';
 import {
-  sjGiftBuy, sjGiftPayload, sjInfoPayload, sjJoin, sjRankPayload,
+  sjGiftBuy, sjGiftPayload, sjInfoPayload, sjJoin, sjRankPayload, wb1781Notice,
   wbBuyApply, wbBuyCost, wbChallenge, wbInfoPayload, wbListPayload, wbLogPayload,
   wbOpenRow, wbRankPayload, wbRedPayload, wbTeamPayload, wbTicketId,
 } from './worldboss.ts';
@@ -14786,6 +14786,15 @@ function pushExtend(ctx: Ctx) {
   // 第 194 轮 M1-a：429 猎人补给横幅（旧表没有 resp ⇒ 仅 HOT；当前配置窗口 2025-02-20 已过期，
   // 所以生产表现是 intValue=1 隐藏，strValue 仍给结束毫秒供客户端复用）。
   if (isHot()) ctx.send(429, htBanner(p), 0, 0);
+  // 第 211 轮：933 职业战令开启通知（IntStrMsg）。客户端 SysOpenManager 对 so_zhiyezhanling
+  // 要求 playerData.zhiyeZhanlingOver 为真才显示系统，而该字段默认 false，且只由 S2C_933 写入
+  // ⇒ 不发 933 时职业基金 931/932 面板永远没有入口。intValue!=1 表示「开启中」（=1 表示结束并关面板）；
+  // 本仓库没有职业战令赛季窗口配置，strValue 给空串（客户端 if(endTime) 不成立 ⇒ 无倒计时）。
+  if (isHot()) ctx.send(933, cfEndNotice(), 0, 0);
+  // 第 211 轮：1781 TBC 世界 Boss 开闭播报（Int2StrMsg）。服务端原本零 push 站点，
+  // 客户端 ActManager 只在收到 1781 且 intValue=1 && (intValue2=1|2) 时才把 so_anyingzhizhan
+  // 置为开放并发 C2S_1793 拉商店；状态源取 worldboss.ts 的 sjPhase（真实当日开闭窗口）。
+  if (isHot()) ctx.send(1781, wb1781Notice(), 0, 0);
   ctx.send(4, {
     ...(blankResp(4) ?? {}),
     // 第 192 轮：副本免费次数（repeated SImap，两表 tag 16）。当前 FubenConfig.freeTimes 全 0，

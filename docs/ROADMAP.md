@@ -1,25 +1,25 @@
 # 项目路线图与现状（ROADMAP）
 
 > 本文件由 `node tools/roadmap.mjs` 生成，**请勿手改**；数字全部来自 `tools/coverage-hot.mjs` 实测。
-> 生成时间：2026-11-19 19:04:10 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
+> 生成时间：2026-11-19 20:02:38 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
 
 ## 一句话现状
 
-C2S 已实现 **992/1007**（98.5%），S2C 已下发 **774/846**（91.5%）；去重后仍有 **76** 个协议号未实现，其中 **46** 个是缺外部条件的硬阻塞；其余 **30** 个经逐号审计为 **B 类 23 个（需先补数据模型）** 与 **C 类 7 个（客户端无行为，只能 ack）**。此前审计出的 **A 类 8 个有真实数据源，已在第 191 轮 B1 全部接线**；第 192–210 轮又补完 **42 个 B 类模型**（`315 225 31 120 429 2061 2062 2063 2064 2142 340 1416 1421 531 2143 2144 2145 2146 1857 1858 1859 1412 1640 1820 1351 1961 1962 1963 1964 1965 1966 1967 1968 1969 1970 1971 1972 1973 1974 1975 1976 1977`）。其中 S2C 缺口里有 **21 个号属协议不可下发**（两表都没有 resp 类型，encodeResp 直接抛错），剔除后真正的待实现缺口是 **51** 个，可下发口径已下发 **93.8%**。
+C2S 已实现 **992/1007**（98.5%），S2C 已下发 **776/846**（91.7%）；去重后仍有 **74** 个协议号未实现，其中 **46** 个是缺外部条件的硬阻塞；其余 **28** 个经逐号审计为 **B 类 21 个（需先补数据模型）** 与 **C 类 7 个（客户端无行为，只能 ack）**。此前审计出的 **A 类 8 个有真实数据源，已在第 191 轮 B1 全部接线**；第 192–210 轮又补完 **44 个 B 类模型**（`315 225 31 120 429 2061 2062 2063 2064 2142 340 1416 1421 531 2143 2144 2145 2146 1857 1858 1859 1412 1640 1820 1351 1961 1962 1963 1964 1965 1966 1967 1968 1969 1970 1971 1972 1973 1974 1975 1976 1977 933 1781`）。其中 S2C 缺口里有 **21 个号属协议不可下发**（两表都没有 resp 类型，encodeResp 直接抛错），剔除后真正的待实现缺口是 **49** 个，可下发口径已下发 **94.1%**。
 
 ## 覆盖快照（实测）
 
 | 指标 | 数值 |
 | --- | --- |
 | C2S 可达 / 已实现 / 缺口 | 1007 / **992**（98.5%） / 15 |
-| S2C 有消费者 / 已下发 / 缺口 | 846 / **774**（91.5%） / 72 |
-| S2C 协议不可下发 / 可下发缺口 | 21 / **51**（可下发口径已下发 93.8%） |
+| S2C 有消费者 / 已下发 / 缺口 | 846 / **776**（91.7%） / 70 |
+| S2C 协议不可下发 / 可下发缺口 | 21 / **49**（可下发口径已下发 94.1%） |
 | keyed handler 数 | 1050 |
-| 字面量下发点数 | 999 |
-| 未实现唯一号（去重） | 76 |
+| 字面量下发点数 | 1001 |
+| 未实现唯一号（去重） | 74 |
 | 已完成 A 类（第 191 轮 B1） | 8 |
-| 后续补模型已完成（第 192–210 轮） | 42 |
-| 硬阻塞 / B 类需补模型 / C 类无行为 | 46 / 23 / 7 |
+| 后续补模型已完成（第 192–211 轮） | 44 |
+| 硬阻塞 / B 类需补模型 / C 类无行为 | 46 / 21 / 7 |
 
 > 口径：C2S 可达 = client-hot 源码真实引用（排除 MessageProto.ts）；S2C 有消费者 = 有 netFun/addEvent 注册；已下发 = index.ts 里 `ctx.send(<字面量>)`。明细见 `docs/proto-coverage-hot.md`。
 
@@ -108,7 +108,7 @@ C2S 已实现 **992/1007**（98.5%），S2C 已下发 **774/846**（91.5%）；�
 | --- | --- |
 | `85 480 532 733 953 989 1079 1511` | 有真实配置/台账，已在第 191 轮 B1 接线并通过双表 e2e；明细见 `docs/status.md` 第 191 轮小节。 |
 
-## 已完成 B 类补模型（42 号，第 192–210 轮）
+## 已完成 B 类补模型（44 号，第 192–211 轮）
 
 | 号 | 模型 | 数据源与结论 |
 | --- | --- | --- |
@@ -128,12 +128,14 @@ C2S 已实现 **992/1007**（98.5%），S2C 已下发 **774/846**（91.5%）；�
 | 1416 | 纷争魔塔跑马灯 | 事件源是 `MotaState` 的真实阶段跃迁（进 SIGN / 进 REST）与 1404 审批结果，零新增台账；`MOTA_NOTICE_*` 1 必播报开报名（strValue 毫秒）/ 2 报名开启 / 3 入队 / 4 被拒 / 5 被移出，只推当事人。见 `docs/status.md` 第 198 轮。 |
 | 1640/1820 | 公会龙 / 终极 Boss 伤害飘字 | `FubenBossConfig` 的真实 Boss 行补刷怪（长队 `fns004/fns003` → Mt_Bs5003001，终极 `fbp006` → G_bp002001..004），C2S_111 的实际扣血落进程内台账，1631/1811 进图复位，214 离开时推 S2C_1640/1820 strValue=本场真实累计伤害；HOT-only，OLD 保持沉默。见 `docs/status.md` 第 207 轮。 |
 | 1961–1977 | 宝石系统（插槽 / 镶嵌 / 升级 / 洗练 / 部位洗练 / 多彩 / 改造） | `BaoShiData` 60 + `BaoShiChaCaoData` 43 槽 + `BaoShiBuWeiChaCaoData` 63 部位 + `BaoShiXiLianData` 60 + `BaoShiDuoCaiData`/`BaoShiDuoCaiUpData`/`BaoShiDuoCaiGaiZaoData` + `BaoShiConstData` 等 14 张真表 657 行；16 C2S / 14 S2C 全接（1967/1969 无 resp 走 ack + 1966 补推），OLD 表整族 ack。见 `docs/status.md` 第 210 轮。 |
+| 933 | 职业战令开启通知 | 客户端 `SysOpenManager.checkCfgCondition` 对 `so_zhiyezhanling` 要求 `playerData.zhiyeZhanlingOver` 为真才显示系统，而该字段默认 false、只由 S2C_933 写入（`intValue!=1` 才是开启态，=1 是结束并关面板）⇒ 此前 931/932 有 handler 但面板没有入口。服务端在登录 `pushExtend` 里按真实台账推 `{intValue:0, strValue:''}`：`activityOpenTimeData` 无职业战令行、`fundData` 无日期列 ⇒ 不编造赛季倒计时，`careerfund.ts cfEndNotice` 给空串。
+| 1781 | TBC 世界 Boss 开闭播报 | 客户端 `ActManager` 收到 `S2C_1781` 后按 `intValue==1 && (intValue2==1||intValue2==2) && isOpenById("so_anyingzhizhan")` 置 `tbcWorldBossIsOpen` 并自拉 `C2S_1793` 商店（`SystemOpenData.so_anyingzhizhan` 开放条件 F_V1PlayerLv 20）；服务端此前零 push 站点。状态源取 `worldboss.ts` 的 `sjPhase()` 真实当日窗口（openWeek/openTime/endTime，state 0 未开 / 1 准备 / 2 进行中 / 3 已结束），登录 pushExtend 下 `{strValue:remain 秒, intValue: 1|0, intValue2: state}`；`SJBOSS_FORCE_OPEN=1` 联调钩子仍生效。无公告文案源，不造假播报正文。 |
 
-## 待补模型（B 类，23 号）
+## 待补模型（B 类，21 号）
 
 | 客户端族 | 号数 | 号 |
 | --- | --- | --- |
-| NetClient.ts | 12 | `114 115 116 117 118 119 122 197 933 1501 1791 1795` |
+| NetClient.ts | 11 | `114 115 116 117 118 119 122 197 1501 1791 1795` |
 | FubenView.ts | 2 | `1503 1697` |
 | TanTanView.ts | 2 | `1852 1853` |
 | TeamFubenWishDlg.ts | 1 | `724` |
@@ -141,7 +143,6 @@ C2S 已实现 **992/1007**（98.5%），S2C 已下发 **774/846**（91.5%）；�
 | PlotMainUI.ts | 1 | `1395` |
 | ElevenActManager.ts | 1 | `1446` |
 | TBCEveManager.ts | 1 | `1504` |
-| ActManager.ts | 1 | `1781` |
 | AprilFoolsManager.ts | 1 | `1864` |
 
 这些号不是缺 handler，而是缺数据模型：直接编一个状态下发就是假实现。逐号缺什么见审计报告与对应 issue。
@@ -163,8 +164,8 @@ C 类客户端 `netFun` 是空函数或只 log，接了对玩家零收益；若�
 
 | 批 | 号数 | 族 | 号 |
 | --- | --- | --- | --- |
-| M1 | 12 | NetClient.ts | `114 115 116 117 118 119 122 197 933 1501 1791 1795` |
-| M2 | 11 | FubenView.ts、TanTanView.ts、TeamFubenWishDlg.ts、RedPointManager.ts、PlotMainUI.ts、ElevenActManager.ts、TBCEveManager.ts、ActManager.ts、AprilFoolsManager.ts | `1503 1697 1852 1853 724 779 1395 1446 1504 1781 1864` |
+| M1 | 11 | NetClient.ts | `114 115 116 117 118 119 122 197 1501 1791 1795` |
+| M2 | 10 | FubenView.ts、TanTanView.ts、TeamFubenWishDlg.ts、RedPointManager.ts、PlotMainUI.ts、ElevenActManager.ts、TBCEveManager.ts、AprilFoolsManager.ts | `1503 1697 1852 1853 724 779 1395 1446 1504 1864` |
 
 节奏：每批走**轻量门禁**（语法 + unit + 隔离服 e2e + 默认表 regress + coverage + proto-compat）即提交；每 3 批走一次**完整八步**（加 9100/19100 全量 acceptance 77 项 + 四份长文档同步 + 覆盖率文档再生）。
 

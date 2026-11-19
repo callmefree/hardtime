@@ -254,9 +254,10 @@ if (A.netError() || B.netError() || C.netError()) { console.log('FAIL tuanben (w
 
 const checks = []; const ck = (n, c) => checks.push([n, !!c]);
 // 1202/1203 要走发奖 + world.save()，实测 382ms 才回包；固定 320ms 会读到 null。
-const waitResp = async (c, mid, ms = 3000) => {
+const waitResp = async (c, mid, ms = 8000) => {
+  const before = c.resps(mid).length;
   const t0 = Date.now();
-  while (Date.now() - t0 < ms && c.resps(mid).length < 1) await sleep(40);
+  while (Date.now() - t0 < ms && c.resps(mid).length <= before) await sleep(40);
   return c.resps(mid);
 };
 const last = (c, mid) => { const h = c.resps(mid); return h.length ? h[h.length - 1] : null; };
@@ -295,6 +296,7 @@ const claimable = a1201 && a1201.d ? a1201.d.awards.find((x) => x.state === 2) |
 if (claimable) {
   A.clear();
   await A.send(1202, { strValue: String(claimable.qdIndex), intValue: 1 });
+  await waitResp(A, 1202);
   const r = raw(A, 1202);
   ck('A 1202 领取成功 code=0', r && r.code === 0);
   ck('A 1202 strs 回 TbSignData.id', r && r.d && (r.d.strs ?? []).length === 1 && String(r.d.strs[0]) === String(claimable.qdIndex));

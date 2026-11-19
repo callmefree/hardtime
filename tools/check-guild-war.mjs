@@ -346,14 +346,17 @@ ck('1103 teamId 0..2', arr.every((l, i) => Number(l.teamId) === i));
 
 // 8) 1104 放伙伴进槽 → 空 ack + 1103 刷新
 clearAll();
+// 1104 只回空 ack，1103 刷新是随后 1ms 的另一帧；负载下会晚到，必须等新帧再读。
+const n1103a = A.resps(1103).length;
 await A.send(1104, { intValue: 1, intValue2: 0, intValue3: 0, strValue: p1.id + '-hb1' });
 ck('1104 放人 -> code=0（空 ack）', Number(lastF(A, 1104)?.code ?? -1) === 0);
-const arr2 = last(A, 1103)?.d?.guildPlayerArrayList ?? [];
+const arr2 = (await waitRespNew(A, 1103, n1103a))?.d?.guildPlayerArrayList ?? [];
 ck('1104 后 1103 刷新 lane0 slot0 = 伙伴', String(arr2[0]?.guildPlayerArrayInfo?.[0]?.playerId ?? '') === p1.id + '-hb1');
 ck('1104 后 1103 槽里带 joinPlayerInfo', !!arr2[0]?.guildPlayerArrayInfo?.[0]?.joinPlayerInfo?.playerMsg);
 clearAll();
+const n1103b = A.resps(1103).length;
 await A.send(1104, { intValue: 0, intValue2: 0, intValue3: 0, strValue: p1.id + '-hb1' });
-const arr3 = last(A, 1103)?.d?.guildPlayerArrayList ?? [];
+const arr3 = (await waitRespNew(A, 1103, n1103b))?.d?.guildPlayerArrayList ?? [];
 ck('1104 删人后槽位清空', String(arr3[0]?.guildPlayerArrayInfo?.[0]?.playerId ?? 'x') === '');
 
 // 9) 1105 会长布阵（4 lane，槽位数来自配置）
