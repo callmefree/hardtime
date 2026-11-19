@@ -107,9 +107,9 @@ if (TABLE === 'hot') {
   t('2143 robotTask 13 行', rows2143.length === 13, 'n=' + rows2143.length);
   t('2143 id 与配置同序', rows2143.map((r) => String(r.id)).join(',') === tasks.map((x) => x.id).join(','), 'ids=' + rows2143.map((r) => r.id).join(','));
   t('2143 每行 status∈{1,2,3}', rows2143.every((r) => [1, 2, 3].includes(num(r.status))), 'st=' + rows2143.map((r) => r.status).join(','));
-  t('2143 每行 list 一行且 it2>=1', rows2143.every((r) => (r.list ?? []).length === 1 && num(r.list[0].it2) >= 1), 'lists=' + JSON.stringify(rows2143.map((r) => r.list)));
+  t('2143 每行 list 一行且 it2>=1', rows2143.every((r) => (r.list ?? []).length === 1 && num(r.list[0].it1) >= 1 && num(r.list[0].it2) >= 0), 'lists=' + JSON.stringify(rows2143.map((r) => r.list)));
   const r1 = rows2143.find((r) => String(r.id) === '1');
-  t('2143 任务 1 初始进行中', num(r1.status) === 1 && num(r1.list[0].it1) === 0, JSON.stringify(r1));
+  t('2143 任务 1 初始进行中', num(r1.status) === 1 && num(r1.list[0].it2) === 0, JSON.stringify(r1));
 } else {
   t('旧表 2143 回空 ack', !!f2143 && f2143.code === 0 && f2143.bytes === 14 && f2143.d === null, JSON.stringify(f2143 && { code: f2143.code, bytes: f2143.bytes }));
 }
@@ -127,7 +127,7 @@ if (TABLE === 'hot') {
   await c.send(2143, null, 0);
   const f2143b = await c.waitFor(2143, 3000);
   const r1b = (infoOf(f2143b).robotTask ?? []).find((r) => String(r.id) === '1');
-  t('签到后任务 1 可领(status=2)', num(r1b.status) === 2 && num(r1b.list[0].it1) >= 1, JSON.stringify(r1b));
+  t('签到后任务 1 可领(status=2)', num(r1b.status) === 2 && num(r1b.list[0].it2) >= 1, JSON.stringify(r1b));
 
   /* ---------- ③ 2144 领任务 1（10202 进钱包，S2C_11 回读） ---------- */
   c.clear();
@@ -161,7 +161,7 @@ if (TABLE === 'hot') {
   await c.send(2143, null, 0);
   const f2143c = await c.waitFor(2143, 3000);
   const r5 = (infoOf(f2143c).robotTask ?? []).find((r) => String(r.id) === '5');
-  t('击杀后任务 5 可领 1/1', num(r5.status) === 2 && num(r5.list[0].it1) === 1, JSON.stringify(r5));
+  t('击杀后任务 5 可领 1/1', num(r5.status) === 2 && num(r5.list[0].it2) === 1, JSON.stringify(r5));
   c.clear();
   await c.send(2144, { intValue: 1, strValue: '5' }, 0);
   const f2144b = await c.waitFor(2144, 3000);

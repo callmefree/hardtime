@@ -191,6 +191,8 @@ import {
 } from './returnactivity.ts';
 import { teamFbFundPayload } from './teamfbactivity.ts';
 import { zqClaim, zqReset, zqSignPayload, zqtClaim, zqtGiftBuy, zqtGiftList, zqtHydTick, zqtOnKill, zqtPanel, zqtReset } from './zhanqian.ts';
+// 第208轮：半周年任务 1887/1888/1889（HalfYearTaskData 54 行真配置 + 事件台账）
+import { hytAdd, hytClaim, hytHydTick, hytOnAdvert, hytOnCopy, hytOnCost, hytOnGet, hytOnKill, hytOnSign, hytPanel, hytReadyRows, hytReset, hytRow } from './hytask.ts';
 import { fsBody, fsDie, fsHit, fsReset } from './fubenstat.ts';
 import { alipayActivitiesPayload, alipayPcRewardPayload, dxActivitiesPayload, wxActivitiesPayload } from './platformactivities.ts';
 import { adReceiptPayload, alipayClaim, alipayPcClaim, dxDesktopClaim, wxClubClaim, wxInviteBind, zunxiangPayload as zunxiangListPayload } from './platad.ts';
@@ -513,7 +515,7 @@ import { ssBossRefresh, ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGu
 import {
   b4CorssServerIdsRes, b4RaceChange, b4PlatQqDaTing, b4PlatQqWanKa, b4SanDuanClaim, b4PlotBattleEnter,
   b4MotaPreHurtQuit, b4ElevenGiftClaim, b4TbcFirstCharge, b4TbcLunZhi, b4MotaLuanRuAmount,
-  b4TanBaoDraw, b4HalfYearTaskClaim, b4DiJingBuy, type B4Result,
+  b4TanBaoDraw, b4DiJingBuy, type B4Result,
 } from './b4misc.ts';
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
@@ -710,6 +712,8 @@ function consumeItems(p: PlayerRecord, need: Array<{ tempId: string; count: numb
     }
     p.items = (p.items ?? []).filter((i) => i.count > 0);
   }
+  // 第208轮：半周年 F_CostItem 台账（按 tempId 计真实消耗，失败时不记）
+  for (const n of need) hytOnCost(p, n.tempId, n.count);
   return true;
 }
 
@@ -2138,6 +2142,11 @@ const handlers: Record<number, Handler> = {
     if (c.ok) ctx.ack(497, uuid);
     else ackCode(ctx, 497, -1, uuid);
     if (c.ok) pushRedPoint(ctx);
+    // 第208轮：半周年 F_Advert 台账（只有真实发奖成功才记），新可领任务补推 1889。
+    if (c.ok) for (const rid of hytOnAdvert(p)) {
+      const body = hytRow(p, rid);
+      if (body && isHot()) ctx.push(1889, body, 0, 0);
+    }
     ctx.log(`AD DONE id=${r.adId || '-'} plays=${r.plays} grant=${c.ok ? 'ok' : c.reason} items=${granted} used=${c.used}/${c.times} left=${c.remaining}`);
   },
   // 274 帮派 Boss 列表
@@ -4771,11 +4780,20 @@ const handlers: Record<number, Handler> = {
   1856: (_d, ctx, uuid) => ctx.send(1856, actPayload('apr', 'robot'), 0, uuid),
   1861: (_d, ctx, uuid) => ctx.send(1861, actPayload('apr', 'int'), 0, uuid),
   // 1311/1313/1315/1317 与 1312/1314/1316/1318/1319/1320–1326/1328/1329 已由第 101 轮的真实实现接管
-  // （见下方「半周年活动（HalfYear…）」段），这里只保留 1327/1330/1883/1887 的只读结构桩。
-  1327: (_d, ctx, uuid) => ctx.send(1327, actPayload('hy', 'robot'), 0, uuid),
+  // （见下方「半周年活动（HalfYear…）」段）；1327/1887 已由第208轮 hytask 真面板接管，1330/1883 仍是结构桩。
+  1327: (_d, ctx, uuid) => {
+    // 第208轮：1327 与 1887 同源（HalfYearManager.yuanJingInfo=e.robotTask），改用真配置面板。
+    if (!isHot()) return ackCode(ctx, 1327, 0, uuid);
+    ctx.send(1327, hytPanel(ctx.player), 0, uuid);
+  },
   1330: (_d, ctx, uuid) => ctx.send(1330, actPayload('hy', 'int'), 0, uuid),
   1883: (_d, ctx, uuid) => ctx.send(1883, actPayload('hy', 'tanbao'), 0, uuid),
-  1887: (_d, ctx, uuid) => ctx.send(1887, actPayload('hy', 'robot'), 0, uuid),
+  1887: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1887, 0, uuid);
+    const body = hytPanel(ctx.player);
+    ctx.send(1887, body, 0, uuid);
+    ctx.log('HYT 1887 panel rows=' + body.robotTask.length);
+  },
   1431: (_d, ctx, uuid) => ctx.send(1431, actPayload('eve', 'qd'), 0, uuid),
   1433: (_d, ctx, uuid) => ctx.send(1433, actPayload('eve', 'fund'), 0, uuid),
   1436: (d, ctx, uuid) => ctx.send(1436, actPayload('eve', 'gift', d), 0, uuid),
@@ -5343,6 +5361,13 @@ const handlers: Record<number, Handler> = {
       return;
     }
     grantSignItems(ctx, p, { items: r.items });
+    // 第208轮：只有 lane 0 真实签到计入 F_HdSign；签到积分进入 F_Hyd，并补推新可领任务。
+    if (lane === 0) hytOnSign(p);
+    hytHydTick(p);
+    for (const rid of hytReadyRows(p)) {
+      const body = hytRow(p, rid);
+      if (body && isHot()) ctx.push(1889, body, 0, 0);
+    }
     world.save();
     ctx.send(1312, { id: r.lane, strs: r.strs }, 0, uuid);
     ctx.log("HALFYEAR SIGN " + p.name + " lane=" + lane + " id=" + id);
@@ -12858,6 +12883,22 @@ const handlers: Record<number, Handler> = {
         zqtReset(p);
         world.save();
         act = 'zqt-reset';
+      } else if (cmd.cmd === 'hytReset') {
+        // hytReset：清空半周年任务台账（重测 1887/1888/1889 用）。
+        const n = hytReset(p);
+        world.save();
+        act = 'hyt-reset ' + n;
+      } else if (cmd.cmd === 'hytAdd') {
+        // hytAdd,<任务id>,<n>：给半周年任务进度加 n（按该任务的进度桶；F_HdSign/F_Hyd/F_CopyMapSucc/F_Advert 也支持）。
+        const id = String(cmd.args[0] ?? '').trim();
+        const n = Math.max(1, Math.min(100000, Math.trunc(Number(cmd.args[1]) || 1)));
+        const cur = hytAdd(p, id, n);
+        if (cur > 0) {
+          world.save();
+          act = 'hyt-add ' + id + '=' + cur;
+        } else {
+          act = 'fail hyt-add ' + (id || '-');
+        }
       } else if (cmd.cmd === 'zqtKill') {
         // zqtKill,<tid>,<n>：给团本战备击杀台账加 n 次（mainType 按 MonsterData 现查，缺失记空串）。
         const tid = String(cmd.args[0] ?? '').trim();
@@ -13220,20 +13261,24 @@ const handlers: Record<number, Handler> = {
     if (r.flags?.ten) ctx.send(1885, r.payload, 0, uuid);
     ctx.log('B4 1884 tanbao draws=' + String(d?.it ?? 1) + ' sum=' + (p.tanbao ? p.tanbao.sumCount : 0));
   },
-  // ---- 第 189 轮 Batch-B4：1888 半周年任务领取（降级：HalfYearTaskData.txt 缺表，只校验形状 + 台账） ----
+  // ---- 第208轮：1888 半周年任务领取（HalfYearTaskData 54 行真配置；hytClaim 校验 id/type/进度/重复） ----
   1888: (d, ctx, uuid) => {
     if (!isHot()) return ackCode(ctx, 1888, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1888, -1, uuid);
     const id = String(d?.strValue ?? '');
     const type = Number(d?.intValue ?? 0);
-    const claimed = !!(p.b4Ledger && p.b4Ledger['1888|' + type + '|' + id]);
-    const r = b4HalfYearTaskClaim(d, undefined, claimed);
-    if (!r.ok) return ackCode(ctx, 1888, -1, uuid);
-    b4Commit(ctx, p, r);
+    const r = hytClaim(p, id, type);
+    if (!r.ok) {
+      ctx.log('HYT 1888 reject id=' + (id || '-') + ' type=' + String(type) + ' reason=' + r.reason);
+      return ackCode(ctx, 1888, -1, uuid);
+    }
+    let granted = 0;
+    for (const [tid, n] of r.awards) if (grantFwItem(ctx, tid, n)) granted++;
     world.save();
-    ctx.send(1888, r.payload, 0, uuid);
-    ctx.log('B4 1888 hy task type=' + type + ' id=' + id + ' table=' + (r.flags?.tablePresent ? 1 : 0));
+    ctx.send(1888, r.panel, 0, uuid);
+    if (r.row) ctx.push(1889, r.row, 0, 0);
+    ctx.log('HYT 1888 claim id=' + r.id + ' type=' + type + ' grants=' + granted + '/' + r.awards.length);
   },
   // ---- 第 189 轮 Batch-B4：2032 地晶商店购买（DiJingShopData 36 行真表） ----
   2032: (d, ctx, uuid) => {
@@ -13455,7 +13500,18 @@ function grantFwItem(ctx: Ctx, tempId: string, count: number): boolean {
   return addItemToBag(ctx, id, n);
 }
 
+/** 第208轮：入包成功后累加半周年 F_GetItem 台账，并把新可领任务单行推给客户端。 */
 function addItemToBag(ctx: Ctx, tempId: string, count: number): boolean {
+  const ok = addItemToBag0(ctx, tempId, count);
+  if (!ok || !ctx.player) return ok;
+  for (const rid of hytOnGet(ctx.player, tempId, count)) {
+    const body = hytRow(ctx.player, rid);
+    if (body && isHot()) ctx.push(1889, body, 0, 0);
+  }
+  return ok;
+}
+
+function addItemToBag0(ctx: Ctx, tempId: string, count: number): boolean {
   const p = ctx.player;
   if (!p) return false;
   if (tempId.startsWith('I')) {
@@ -13808,6 +13864,11 @@ function onMonsterDead(ctx: Ctx, id: string) {
   zgOnKill(p, m.tId);
   // 第 201 轮：团本战备击杀台账（F_KillMonsterByTid 按 tid、F_KillMonsterMType 按 MonsterData.mainType）。
   zqtOnKill(p, m.tId, m.mainType);
+  // 第208轮：半周年 F_KillMonsterMType 台账（按 mainType），新可领任务补推 1889。
+  for (const rid of hytOnKill(p, m.tId, m.mainType)) {
+    const body = hytRow(p, rid);
+    if (body && isHot()) ctx.push(1889, body, 0, 0);
+  }
   if (r.leveled) {
     ctx.maxHp = r.maxHp;
     ctx.hp = r.maxHp;
@@ -14996,6 +15057,11 @@ function maybeFubenClear(ctx: Ctx): void {
   for (const m of ctx.monsters.values()) if (!m.dead) return;
 
   ctx.fubenCleared = true;
+  // 第208轮：半周年 F_CopyMapSucc 台账（真实首通），新可领任务补推 1889。
+  for (const rid of hytOnCopy(p)) {
+    const body = hytRow(p, rid);
+    if (body && isHot()) ctx.push(1889, body, 0, 0);
+  }
   const bigMj = isBigMiJingMap(mapId);
   const clearSecs = ctx.fubenEnterAt ? Math.round((Date.now() - ctx.fubenEnterAt) / 1000) : 0;
   // 大秘境：层数取自进图时记的 dmjCeng（房间 ceng 或单人 1），击杀数落成成就进度

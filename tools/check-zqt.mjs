@@ -45,14 +45,14 @@ ck('日切键 UTC+8', Z.zqtDayKey(NOW) === '2026-11-19' && Z.zqtDayKey(Date.UTC(
 const p = mkPlayer();
 const panel0 = Z.zqtPanel(p, NOW);
 ck('面板 13 行', panel0.robotTask.length === 13);
-ck('面板行有 id/status/list', panel0.robotTask.every((r) => r.id && [1, 2, 3].includes(r.status) && r.list.length === 1 && r.list[0].it2 >= 1));
+ck('面板行有 id/status/list', panel0.robotTask.every((r) => r.id && [1, 2, 3].includes(r.status) && r.list.length === 1 && r.list[0].it1 >= 1 && r.list[0].it2 >= 0));
 ck('面板 id 与配置同序', panel0.robotTask.map((r) => r.id).join(',') === tasks.map((t) => t.id).join(','));
 const rowOf = (id) => panel0.robotTask.find((r) => r.id === id);
-ck('初始任务 5 进行中', rowOf('5').status === 1 && rowOf('5').list[0].it1 === 0);
-ck('初始任务 4 目标 10', rowOf('4').list[0].it2 === 10);
-ck('初始任务 8 目标 100', rowOf('8').list[0].it2 === 100);
+ck('初始任务 5 进行中', rowOf('5').status === 1 && rowOf('5').list[0].it2 === 0);
+ck('初始任务 4 目标 10', rowOf('4').list[0].it1 === 10);
+ck('初始任务 8 目标 100', rowOf('8').list[0].it1 === 100);
 const noModel = ['2', '3', '11', '12', '13'];
-ck('五族无模型恒 0', noModel.every((id) => rowOf(id).list[0].it1 === 0 && rowOf(id).status === 1));
+ck('五族无模型恒 0', noModel.every((id) => rowOf(id).list[0].it2 === 0 && rowOf(id).status === 1));
 
 // ---------- 3. 击杀族 ----------
 ck('zqtOnKill 返回当日次数', Z.zqtOnKill(p, 'T_Bs5028010', '10004', NOW) === 1);
@@ -68,12 +68,12 @@ ck('空玩家 no-player', Z.zqtClaim(null, '1', 1, NOW).reason === 'no-player');
 
 for (let i = 0; i < 10; i++) Z.zqtOnKill(p, 'Xy1003101', '10004', NOW);
 panel = Z.zqtPanel(p, NOW);
-ck('F_KillMonsterMType 10/10 可领', panel.robotTask.find((r) => r.id === '4').list[0].it1 >= 10 && panel.robotTask.find((r) => r.id === '4').status === 2);
+ck('F_KillMonsterMType 10/10 可领', panel.robotTask.find((r) => r.id === '4').list[0].it2 >= 10 && panel.robotTask.find((r) => r.id === '4').status === 2);
 ck('领任务 4 成功', Z.zqtClaim(p, '4', 1, NOW).ok);
 for (let i = 0; i < 20; i++) Z.zqtOnKill(p, 'T_Bs5029004', '', NOW);
 panel = Z.zqtPanel(p, NOW);
 ck('每日任务 6 击杀 1 次可领', panel.robotTask.find((r) => r.id === '6').status === 2);
-ck('战备任务 10 累计 20 次可领', panel.robotTask.find((r) => r.id === '10').list[0].it1 >= 20 && panel.robotTask.find((r) => r.id === '10').status === 2);
+ck('战备任务 10 累计 20 次可领', panel.robotTask.find((r) => r.id === '10').list[0].it2 >= 20 && panel.robotTask.find((r) => r.id === '10').status === 2);
 ck('领战备任务 10（type2）成功', Z.zqtClaim(p, '10', 2, NOW).ok);
 ck('战备任务 10 已领', Z.zqtPanel(p, NOW).robotTask.find((r) => r.id === '10').status === 3);
 ck('空 tid 不记账', Z.zqtOnKill(p, '', '10004', NOW) === 0);
@@ -90,7 +90,7 @@ ck('未领奖励前 status 不跳', Z.zqtPanel(p, NOW).robotTask.find((r) => r.i
 // 日活跃度上限 HY_DAY_MAX=100（springdaily.ts），累计 1000 只能跨天累加。
 hyAddTask(p, NOW, 100);
 panel = Z.zqtPanel(p, NOW);
-ck('F_Hyd 日活跃度 100 可领', panel.robotTask.find((r) => r.id === '8').list[0].it1 >= 100 && panel.robotTask.find((r) => r.id === '8').status === 2);
+ck('F_Hyd 日活跃度 100 可领', panel.robotTask.find((r) => r.id === '8').list[0].it2 >= 100 && panel.robotTask.find((r) => r.id === '8').status === 2);
 ck('F_Hyd 累计 1000 仍进行中', panel.robotTask.find((r) => r.id === '9').status === 1);
 ck('hydSum 首日 100', Z.zqtHydTick(p, NOW) === 100);
 for (let d = 1; d <= 9; d++) {
@@ -140,8 +140,8 @@ const p2 = mkPlayer();
 Z.zqtOnKill(p2, 'T_Bs5029004', '10004', NOW);
 ck('当日击杀已记', Z.zqtPanel(p2, NOW).robotTask.find((r) => r.id === '6').status === 2);
 const tomorrow = NOW + DAY;
-ck('跨日后每日任务归零', Z.zqtPanel(p2, tomorrow).robotTask.find((r) => r.id === '6').list[0].it1 === 0);
-ck('跨日后累计保留', Z.zqtPanel(p2, tomorrow).robotTask.find((r) => r.id === '10').list[0].it1 >= 1);
+ck('跨日后每日任务归零', Z.zqtPanel(p2, tomorrow).robotTask.find((r) => r.id === '6').list[0].it2 === 0);
+ck('跨日后累计保留', Z.zqtPanel(p2, tomorrow).robotTask.find((r) => r.id === '10').list[0].it2 >= 1);
 ck('跨日 day 键更新', p2.zhanQian.day === Z.zqtDayKey(tomorrow));
 ck('空玩家面板空行', Z.zqtPanel(null, NOW).robotTask.length === 0);
 ck('空玩家 hydTick 0', Z.zqtHydTick(null, NOW) === 0);

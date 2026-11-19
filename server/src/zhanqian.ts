@@ -418,7 +418,8 @@ export function zqtPanel(p: PlayerRecord | null | undefined, now = Date.now()) {
     zqtHydTick(p, now);
     const rows = zqtTasks().map((row) => {
         const pr = zqtProgress(p, row, now);
-        return { id: row.id, status: zqtStatus(p, row, now), list: [{ it1: pr.cur, it2: pr.target }] };
+        // TeamFbTaskItem 读 list[0].it2 作为当前进度（目标由 getTaskConditions 反解），旧实现把 it1/it2 写反。
+        return { id: row.id, status: zqtStatus(p, row, now), list: [{ it1: pr.target, it2: pr.cur }] };
     });
     return { robotTask: rows };
 }

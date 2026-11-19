@@ -371,6 +371,27 @@ export interface PlayerRecord {
       claimed?: string[];
     };
   };
+  /** 第208轮：半周年任务 1887/1888/1889 台账（日任务/累计任务双桶；语义见 server/src/hytask.ts 的 HyTaskState） */
+  hyTask?: {
+    day?: string;
+    dayClaim?: string[];
+    allClaim?: string[];
+    sign?: number;
+    signAll?: number;
+    get?: Record<string, number>;
+    getAll?: Record<string, number>;
+    cost?: Record<string, number>;
+    costAll?: Record<string, number>;
+    copy?: number;
+    copyAll?: number;
+    ad?: number;
+    adAll?: number;
+    mtype?: Record<string, number>;
+    mtypeAll?: Record<string, number>;
+    hydHigh?: number;
+    hydToday?: number;
+    hydSum?: number;
+  };
   /** 第 95 轮：公会矿场（GuildMine）存档——报名周期 / 取消次数 / 报名奖励周期 / 名人堂已领赛季（语义见 server/src/guildmine.ts 的 GmSave） */
   guildMine?: {
     week?: string;
