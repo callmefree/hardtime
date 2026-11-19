@@ -44,7 +44,7 @@ if (UNIT) {
   ck('已领过的签到行不再亮', A.a4RowClaimable(p0, 1, false, { id: 'x', buyNum: '' }) === false);
   ck('buyNum=3 的行可领 3 次', A.a4RowClaimable({ items: [], newyear: { 'ny:4:y': 2 } }, 4, false, { id: 'y', buyNum: '3' }) === true);
   ck('buyNum=3 领满后不再亮', A.a4RowClaimable({ items: [], newyear: { 'ny:4:y': 3 } }, 4, false, { id: 'y', buyNum: '3' }) === false);
-  ck('754 版本号是 999', A.a4SpringVer().it === 999);
+  ck('754 版本号是 0（内容版本号，客户端等值过滤）', A.a4SpringVer().it === 0);
 
   const pc = { items: [{ tempId: 'kc_week_1', uuid: 'sq-core-a', count: 1, bag: 0 }], shenqiCore: { 'sq-core-a': 1 }, shenqiCoreTemp: { 'sq-core-a': '1000121' }, shenqi: {} };
   const np = S.sqCoreNewPayload(pc, 'sq-core-a');
@@ -134,7 +134,7 @@ if (TABLE === 'hot') {
   ck('1362 每行带 intValue/strValue', (f1362?.d?.list ?? []).every((r) => r.intValue !== undefined && r.strValue !== undefined));
   ck('登录推 570（圣痕列表）', f570 !== null);
   ck('570 list 非空', Array.isArray(f570?.d?.list) && f570.d.list.length >= 1);
-  ck('登录推 754 且 it=999', Number(f754?.d?.it ?? -1) === 999);
+  ck('登录推 754 且 it=0', Number(f754?.d?.it ?? -1) === 0);
 } else {
   ck('旧表不推 1362', f1362 === null);
   ck('旧表不推 570', f570 === null);

@@ -67,7 +67,24 @@ if (UNIT) {
   const rb = M.actRobotPayload('hy');
   ck('RobotAccepttask robotTask 3 条', rb.robotTask.length === 3);
   ck('RobotAccepttask 每条 id/status/list', rb.robotTask.every((t) => String(t.id).length > 0 && t.status === 0 && Array.isArray(t.list)));
-  ck('IntMsg it=999（openVerNum 全解锁）', M.actIntPayload().it === 999);
+  ck('IntMsg it=0（内容版本号；客户端按 verNum 等值过滤）', M.actIntPayload().it === 0 && M.actOpenVerNum() === 0);
+
+  // 版本号必须能在各族主表命中行：客户端是 `verNum == openVerNum` **等值**过滤（不是 <=），
+  // 回「足够大的版本号」会把签到/寻宝/通行证/礼包全部过滤成空，寻宝与转盘还会对空数组取
+  // `[length - 1].count` 直接 TypeError（面板打不开）。这里直接拿配置文件核对。
+  const cfgDir = new URL('../server/data/config/', import.meta.url);
+  const verRowsOf = (name, ver) => {
+    const lines = readFileSync(new URL(name + '.txt', cfgDir), 'utf8').split(/\r?\n/).filter((s) => s.length > 0);
+    const head = lines[0].split('\u0060');
+    const vi = head.indexOf('verNum');
+    if (vi < 0) return -1;
+    return lines.slice(2).filter((ln) => ln.split('\u0060')[vi] === String(ver)).length;
+  };
+  for (const n of ['AprilFoolsSignedData', 'AprilFoolsXunBaoData', 'AprilFoolsXingYaoData', 'AprilFoolsPassData',
+    'HalfYearSignedData', 'HalfYearXunBaoData', 'HalfYearPassData',
+    'SpringSignedData', 'SpringPassData', 'SpringZhuanPanData']) {
+    ck('verNum=0 在 ' + n + ' 有真实行', verRowsOf(n, 0) > 0);
+  }
 
   // 寻宝 / 探宝
   ck('XunBaoInfo freeCount=3', M.actXunBaoPayload().freeCount === 3);
@@ -189,7 +206,7 @@ const r1856 = last(A, 1856)?.d ?? {};
 ck('1856 robotTask 非空（客户端直接 sort）', Array.isArray(r1856.robotTask) && r1856.robotTask.length > 0);
 ck('1856 robotTask 项 id/status', r1856.robotTask.every((t) => String(t.id).length > 0 && Number(t.status) === 0));
 await A.send(1861, null);
-ck('1861 it=999', Number(last(A, 1861)?.d?.it ?? -1) === 999);
+ck('1861 it=0（内容版本号）', Number(last(A, 1861)?.d?.it ?? -1) === 0);
 
 // 2) 半周年 1311/1313/1315/1317/1327/1330/1883/1887
 A.clear();
@@ -212,7 +229,7 @@ ck('1317 huodongdata 36 档', (y1317.huodongdata ?? []).length === 36);
 await A.send(1327, null);
 ck('1327 robotTask 非空', (last(A, 1327)?.d?.robotTask ?? []).length > 0);
 await A.send(1330, null);
-ck('1330 it=999', Number(last(A, 1330)?.d?.it ?? -1) === 999);
+ck('1330 it=0（内容版本号）', Number(last(A, 1330)?.d?.it ?? -1) === 0);
 await A.send(1883, null);
 ck('1883 TanBaoInfo 结构合法（tanBaoLunCi>=1）', Number(last(A, 1883)?.d?.tanBaoLunCi ?? 0) >= 1);
 await A.send(1887, null);
@@ -234,7 +251,7 @@ ck('1438 ydAllcount=0', Number(last(A, 1438)?.d?.ydAllcount ?? -1) === 0);
 await A.send(1448, null);
 ck('1448 robotTask 非空', (last(A, 1448)?.d?.robotTask ?? []).length > 0);
 await A.send(1450, null);
-ck('1450 it=999', Number(last(A, 1450)?.d?.it ?? -1) === 999);
+ck('1450 it=0（内容版本号）', Number(last(A, 1450)?.d?.it ?? -1) === 0);
 
 // 4) 幂等：同一号连发两次，载荷长度一致
 A.clear();

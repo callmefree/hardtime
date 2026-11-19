@@ -139,9 +139,27 @@ export function actRobotPayload(camp: ActCamp) {
     };
 }
 
-/** IntMsg（1861 / 1330 / 1450）：客户端用它存 openVerNum，回一个足够大的版本号让配置全解锁。 */
+/**
+ * 内容版本号（IntMsg.it），第 212 轮修正：**必须回 0**，不能回「足够大的版本号」。
+ *
+ * 客户端所有活动页签都是**等值**过滤，不是「小于等于」：
+ *   AprilFoolsSignedView  `e.verNum == t`
+ *   AprilFoolsXunBaoView  `i.verNum == t` 然后立刻 `xunBaoTotalCfg[len - 1].count`
+ *   AprilFoolsZhuanPanView 同上
+ *   HalfYearSignedDlg / HalfYearXunBaoDlg  `verNum == openVerNum`
+ *   ActivitySignedView    `t.verNum == openVerNum`
+ * 而 server/data/config 里这些族只有 verNum 0/1 两套内容、没有任何切换入口，
+ * 所以回 999 会让每一列都被过滤成空：签到/通行证/礼包列表全空，
+ * 寻宝与转盘还会对空数组取 `[length - 1].count` 直接 TypeError（面板打不开）。
+ * 取 0 与 server/src/mt.ts 的 mtVerNum() 同口径（那边注释已写明「表里 0/1 是两套内容，没有切换入口」）。
+ */
+export function actOpenVerNum(): number {
+    return 0;
+}
+
+/** IntMsg（1861 愚人节 / 1330 半周年 / 1450 十一活动）：客户端拿它当 openVerNum 用。 */
 export function actIntPayload() {
-    return { it: 999 };
+    return { it: actOpenVerNum() };
 }
 
 /** XunBaoInfo（1851，愚人节寻宝）：客户端只读 freeCount，其余按结构合法补齐。 */

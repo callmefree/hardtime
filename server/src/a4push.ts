@@ -6,6 +6,7 @@
  * 不伪造任何玩家进度：671/674 的四个红点严格由 NewYear/QingRen 表的「还有可领/可买行」推出。
  */
 import { nyRows, nyUsed } from './newyearactivity.ts';
+import { actOpenVerNum } from './activities.ts';
 import type { PlayerRecord } from './store.ts';
 
 type Row = Record<string, string>;
@@ -37,9 +38,9 @@ export function a4RedInt4(p: PlayerRecord | null | undefined, qingRen: boolean) 
   };
 }
 
-/** 754 IntMsg{it}：春节 openVerNum。与 activities.ts 的 actIntPayload 同口径（足够大的版本号让配置全解锁）。 */
+/** 754 IntMsg{it}：春节 openVerNum。与 activities.ts 的 actIntPayload 同口径：回内容版本 0（见 actOpenVerNum 的注释）。 */
 export function a4SpringVer() {
-  return { it: 999 };
+  return { it: actOpenVerNum() };
 }
 
 export function a4TableSizes() {

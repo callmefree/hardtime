@@ -452,7 +452,7 @@ ck('1324 越界位 code=-1', last(A, 1324)?.code === -1);
 const n1319 = A.resps(1319).length;
 await A.send(1319, null);
 await waitRespNew(A, 1319, n1319);
-ck('1319 code=0 且 it=999', last(A, 1319)?.code === 0 && last(A, 1319)?.d?.it === 999);
+ck('1319 code=0 且 it=0（内容版本号）', last(A, 1319)?.code === 0 && last(A, 1319)?.d?.it === 0);
 
 // 8) 大奖列表 / 选大奖 / 大奖格
 const n1321a = A.resps(1321).length;
