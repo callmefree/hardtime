@@ -86,6 +86,26 @@ export function gmCommandAllow(cmd: unknown): 'readonly' | 'write' | 'danger' {
 
 let _gmCommands: string[] | null = null;
 // 第 189 轮 Batch-B1：GameData.txt 的 cmd 基础名（切掉内联参数），给 handler 做「表里没这条命令就不执行」的门禁。
+/**
+ * 第 190 轮：GM 指令的发令口只对内网/本机开放（按 TCP 对端地址判定）。
+ * 判据：127.0.0.0/8、::1、10/8、172.16/12、192.168/16、169.254/16（链路本地）、fe80::/10 与 fc00::/7（IPv6 ULA）。
+ * 兼容 IPv4-mapped IPv6（::ffff:192.168.1.5）与空值（空值一律不放行）。
+ */
+export function gmIsLocalAddr(addr: unknown): boolean {
+  let a = String(addr ?? '').trim().toLowerCase();
+  if (!a) return false;
+  if (a.startsWith('::ffff:')) a = a.slice(7);
+  if (a === '::1' || a === 'localhost') return true;
+  if (/^127\./.test(a)) return true;
+  if (/^10\./.test(a)) return true;
+  if (/^192\.168\./.test(a)) return true;
+  const m = /^172\.(\d{1,3})\./.exec(a);
+  if (m) { const n = Number(m[1]); if (n >= 16 && n <= 31) return true; }
+  if (/^169\.254\./.test(a)) return true;
+  if (a.includes(':') && /^(fe80|fc|fd)/.test(a)) return true;
+  return false;
+}
+
 export function gmKnownCommands(): string[] {
   if (_gmCommands) return _gmCommands;
   const t = readTable('GameData.txt');

@@ -121,6 +121,14 @@ ck(314, 'S_f1001 不是副本 ⇒ not_fuben', m.gmSweepCheck('S_f1001').reason =
 ck(314, '表里没有的 f9999 ⇒ not_found', m.gmSweepCheck('f9999').reason === 'not_found');
 ck(314, '空 mapId ⇒ empty', m.gmSweepCheck('').reason === 'empty' && m.gmSweepCheck(null).reason === 'empty');
 
+// ── peer：GM 发令口的内网/本机判定（第 190 轮） ──
+ck('peer', '127.0.0.1 / ::1 是本机 ⇒ 放行', m.gmIsLocalAddr('127.0.0.1') === true && m.gmIsLocalAddr('::1') === true);
+ck('peer', 'IPv4-mapped ::ffff:192.168.1.36 与 192.168.x 放行', m.gmIsLocalAddr('::ffff:192.168.1.36') === true && m.gmIsLocalAddr('192.168.1.5') === true);
+ck('peer', '10/8 与 172.16-31 放行、172.32 不放行', m.gmIsLocalAddr('10.1.2.3') === true && m.gmIsLocalAddr('172.16.0.1') === true && m.gmIsLocalAddr('172.31.255.255') === true && m.gmIsLocalAddr('172.32.0.1') === false);
+ck('peer', '公网地址一律拒绝（8.8.8.8 / 2001:db8::1）', m.gmIsLocalAddr('8.8.8.8') === false && m.gmIsLocalAddr('2001:db8::1') === false);
+ck('peer', '空值/未定义/null 拒绝（拿不到对端就不放行）', m.gmIsLocalAddr('') === false && m.gmIsLocalAddr(undefined) === false && m.gmIsLocalAddr(null) === false);
+ck('peer', 'IPv6 链路本地/ULA 放行，公网 v6 拒绝', m.gmIsLocalAddr('fe80::1') === true && m.gmIsLocalAddr('fd00::abcd') === true && m.gmIsLocalAddr('2408:8000::1') === false);
+
 // ── 配置真读校验（证明没有硬编码假数据） ──
 const st = m.gmConfigStats();
 ck('cfg', 'GameData 29 行', st.gameData === 29);

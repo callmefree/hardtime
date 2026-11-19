@@ -487,7 +487,7 @@ import { a4RedInt4, a4SpringVer } from './a4push.ts';
 // 第 189 轮 Batch-C3：组队招募收藏 / HJZC 伙伴方案 / 篝火 / 冒险任务 / 打断采集 纯逻辑
 import { bcParse, gouExpPayload, gouLootPayload, gouParseUpgrade, gouPayload, gouSkillPayload, gouUpgrade, hjParseJoin, hjParseProgram, hjValidMap, mxAwardList, mxClaim, mxConfigRows, mxBuLuoConfigRows, mxSnapshotPayload, mxStateOf, mxTaskPayload, trIsCollected, trParse, trPayload, trRosterSize, trSetCollect } from './miscact.ts';
 // 第 189 轮 Batch-B1：13 个 C2S 缺口号的纯逻辑（归一化 / 校验 / 载荷形状 / 表访问）
-import { gmParseCommand, gmCommandAllow, gmKnownCommands, gmEquipTabValid, gmNameCheck, gmNameTypeValid, gmGiftCodeCheck, gmFeedbackCheck, gmFeedbackTypeValid, gmLockToggleReq, gmMoveParse, gmMoveApply, gmCardCollectState, gmDecomposeItems, gmDeathSnapshot, gmAuctionServerIds, gmBossStatus, gmSweepCheck } from './gmisc.ts';
+import { gmParseCommand, gmCommandAllow, gmKnownCommands, gmIsLocalAddr, gmEquipTabValid, gmNameCheck, gmNameTypeValid, gmGiftCodeCheck, gmFeedbackCheck, gmFeedbackTypeValid, gmLockToggleReq, gmMoveParse, gmMoveApply, gmCardCollectState, gmDecomposeItems, gmDeathSnapshot, gmAuctionServerIds, gmBossStatus, gmSweepCheck } from './gmisc.ts';
 // 第 189 轮 Batch-A2：15 个角色状态 / 技能状态构造器（本轮接 46/72/86/90/113）
 import { csAttrStatistics, csCardAttrEntries, csCardItemList, csEyePets, csReleaseCondSkill, csStrengthVerList } from './charstate.ts';
 // 第 189 轮 Batch-A3：13 个「客户端有消费者但服务端不发」的 S2C 缺口载荷构造器
@@ -587,6 +587,8 @@ const BAG_IDS = [1, 2, 3, 4, 5, 6, 7, 8];
 interface Ctx {
   ws: WebSocket;
   connId: number;
+  /** 第 190 轮：连接对端地址（GM 指令只对内网/本机开放，判定见 server/src/gmisc.ts 的 gmIsLocalAddr） */
+  peer?: string;
   accountId: string;
   player: PlayerRecord | null;
   bagsAnswered: Set<number>;
@@ -12345,8 +12347,11 @@ const handlers: Record<number, Handler> = {
     const cmd = gmParseCommand(d?.str);
     const p = ctx.player;
     const known = gmKnownCommands().includes(cmd.cmd) ? 1 : 0;
-    let act = 'log';
-    if (p) {
+    // 第 190 轮：发令口只对内网/本机开放（用户口径）。非内网连接一律只记日志、不执行、不回错帧
+    //（GmDlg 只上行不读回执，回 -1 也没有意义）。act=deny#<peer> 便于事后审计。
+    const local = gmIsLocalAddr(ctx.peer);
+    let act = local ? 'log' : 'deny#' + (ctx.peer || '-');
+    if (p && local) {
       const n = Math.max(0, Math.min(1_000_000, Math.trunc(Number(cmd.args[1] ?? cmd.args[0]) || 0)));
       if (cmd.cmd === 'addItem' || cmd.cmd === 'giveItem') {
         // addItem,<tempId>,<count>：10002=钻石、10004=绑钻、I*/装备=进背包（与 grantFwItem 同口径）
@@ -13872,6 +13877,7 @@ wss.on('listening', () => console.log(`${ts()} listening 0.0.0.0:${PORT}  world=
 wss.on('connection', (ws, req) => {
   const ctx: Ctx = {
     ws, connId: nextConnId++, accountId: '', player: null, bagsAnswered: new Set(),
+    peer: String(req.socket.remoteAddress ?? ''),
     monsters: new Map(),
     drops: new Map(),
     px: 50, py: 29, hp: 100, mp: 100, maxHp: 100,
