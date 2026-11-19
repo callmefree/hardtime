@@ -101,6 +101,7 @@ import { pmAlipayClub825, pmCrossLogin41, pmHwPaySign822, pmRechargeConfirm476, 
 // 第 145 轮：帮派 Boss 伤害榜/战报/详情（276 / 281，275 复用同一合成器）+ 活动小游戏与广告回执
 import { gbAccBody, gbLogBody, gbMapIdOf, gbRankBody } from './guildbossharm.ts';
 import { adFinished, adPlayStatus, fishFinish, fishStart, guiNaFinish, guiNaStart } from './actplay.ts';
+import { adClaim, adRemaining, adRowsForLevel } from './adlw.ts';
 import { guildMoTaLogPayload } from './guildmotamore.ts';
 import {
   glAddPartner, glBuffInfoPayload, glBuffPayload, glBuffUp, glCfg, glEmptyRoom, glEnsureRoom, glKick,
@@ -2051,9 +2052,15 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) return ctx.ack(497, uuid);
     const r = adFinished(p, d?.str);
+    // 广告福利白送（server/src/adlw.ts）：本次广告落一次 per-id 使用，未超 advertData.times 就发奖。
+    // 超上限 / 未登记广告位 / 等级不符 ⇒ code -1（客户端只判 code，不会误解为成功）。
+    const c = adClaim(p, r.adId);
+    let granted = 0;
+    if (c.ok) for (const [tid, cnt] of c.items) if (grantFwItem(ctx, tid, cnt)) granted++;
     world.save();
-    ctx.ack(497, uuid);
-    ctx.log(`AD DONE id=${r.adId || '-'} plays=${r.plays}`);
+    if (c.ok) ctx.ack(497, uuid);
+    else ackCode(ctx, 497, -1, uuid);
+    ctx.log(`AD DONE id=${r.adId || '-'} plays=${r.plays} grant=${c.ok ? 'ok' : c.reason} items=${granted} used=${c.used}/${c.times} left=${c.remaining}`);
   },
   // 274 帮派 Boss 列表
   274: (_d, ctx, uuid) => {
@@ -9440,7 +9447,17 @@ const handlers: Record<number, Handler> = {
   },
   // ---- 493/495 IntStrList：特权限购类列表（给出空列表 + 非空 str 保证编码非空）----
   493: (d, ctx, uuid) => ctx.send(493, { list: [], str: String(d?.it ?? 0) }, 0, uuid),
-  495: (d, ctx, uuid) => ctx.send(495, { list: [], str: '0' }, 0, uuid),
+  // 495 广告数据（AdManager.requestAdData）：两表都没有 req 但都有 resp=IntStrList，
+  // 客户端把 list 灌进 adDataMap（strValue=广告位 id、intValue=剩余次数），GuangGaoFuLiView 据此显示「剩余/上限」。
+  // 白送口径：剩余次数 = advertData.times − 该玩家已用（server/src/adlw.ts 的 per-id 台账），用完就显示 0。
+  495: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ctx.send(495, { list: [], str: '0' }, 0, uuid);
+    const lv = Math.trunc(Number(p.lv) || 1);
+    const list = adRowsForLevel(lv).map((r) => ({ intValue: adRemaining(p, r.id), strValue: r.id }));
+    ctx.send(495, { list, str: '0' }, 0, uuid);
+    ctx.log('AD DATA slots=' + list.length + ' left=' + list.map((x) => x.intValue).join(','));
+  },
   // ---- 404 挂机面板 GuaJiInfoResp ----
   404: (d, ctx, uuid) => {
     const p = ctx.player;
@@ -12322,9 +12339,34 @@ const handlers: Record<number, Handler> = {
   // 9/12/29/30/40/56/57/87/89/123/172/215/314；72/86 是 Batch-A2 的两个读请求，一并挂在这里。
   // 纯逻辑在 server/src/gmisc.ts（校验/归一化/载荷形状），本块只做取字段 + 回执 + 落库。
   9: (d, ctx, uuid) => {
-    // 客户端 GmDlg 只上行、不读回执 ⇒ 恒 ack；本项目没有 GM 权限模型与命令执行器，只记日志。
+    // 客户端 GmDlg 只上行、不读回执 ⇒ 恒 ack。
+    // 第 190 轮：私服给朋友玩，充值链路不可用，改成 GM 指令发货币；只实现「发放」这一小撮，
+    // 其余命令仍按原样只记日志（没有 GM 权限模型，不做危险操作）。
     const cmd = gmParseCommand(d?.str);
-    ctx.log('GM ' + (ctx.player?.name ?? '-') + ' level=' + gmCommandAllow(cmd.cmd) + ' known=' + (gmKnownCommands().includes(cmd.cmd) ? 1 : 0) + ' cmd=' + cmd.cmd + ' args=' + cmd.args.join('|'));
+    const p = ctx.player;
+    const known = gmKnownCommands().includes(cmd.cmd) ? 1 : 0;
+    let act = 'log';
+    if (p) {
+      const n = Math.max(0, Math.min(1_000_000, Math.trunc(Number(cmd.args[1] ?? cmd.args[0]) || 0)));
+      if (cmd.cmd === 'addItem' || cmd.cmd === 'giveItem') {
+        // addItem,<tempId>,<count>：10002=钻石、10004=绑钻、I*/装备=进背包（与 grantFwItem 同口径）
+        const tempId = String(cmd.args[0] ?? '').trim();
+        const cnt = Math.max(0, Math.min(1_000_000, Math.trunc(Number(cmd.args[1]) || 0)));
+        act = grantFwItem(ctx, tempId, cnt) ? `give ${tempId}x${cnt}` : `fail ${tempId}x${cnt}`;
+      } else if (cmd.cmd === 'addDiamond' || cmd.cmd === 'giveDiamond') {
+        // 快捷别名：addDiamond,<count> → 钻石（money, key 10002）
+        act = n > 0 && grantFwItem(ctx, '10002', n) ? `diamond+${n}` : 'fail diamond';
+      } else if (cmd.cmd === 'addGold' || cmd.cmd === 'giveGold') {
+        // 快捷别名：addGold,<count> → 绑钻（gold, key 10004）
+        act = n > 0 && grantFwItem(ctx, '10004', n) ? `gold+${n}` : 'fail gold';
+      } else if (cmd.cmd === 'adReset') {
+        // 清空广告白送台账（重测用）
+        p.adWelfare = { used: {}, total: 0, at: Date.now() };
+        world.save();
+        act = 'ad-reset';
+      }
+    }
+    ctx.log('GM ' + (p?.name ?? '-') + ' level=' + gmCommandAllow(cmd.cmd) + ' known=' + known + ' cmd=' + cmd.cmd + ' args=' + cmd.args.join('|') + ' act=' + act);
     ctx.ack(9, uuid);
   },
   12: (d, ctx, uuid) => {

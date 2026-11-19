@@ -153,6 +153,12 @@ export interface PlayerRecord {
     fish?: { casts: number; lastFishId: string };
   };
   ad?: { plays: number; lastId: string; at: number; status?: number };
+  /**
+   * 广告福利白送台账（server/src/adlw.ts）：advertData 的 per-id 已用次数。
+   * 495/496/497 在三处都没有响应类型，服务端只能 ack + 记账；奖励在 497 落一次使用后由
+   * grantFwItem 发放，上限取 advertData.times（一辈子 N 次，不按天重置）。
+   */
+  adWelfare?: { used: Record<string, number>; total: number; at: number };
   /** 第 133 轮：跨服矿场 Hex 战场台账（1994/2000/2009/2010/2019/2020/2021/2025/2026），语义见 server/src/hexfield.ts */
   hexfield?: HexSave;
   /**

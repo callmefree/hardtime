@@ -1,0 +1,186 @@
+// 广告福利（GuangGaoFuLiView / advertData）白送化。
+//
+// 背景（实测 client-hot + proto 两表）：
+//   ① 495 / 496 / 497 在两表都没有 req/resp 类型（proto/msgmap.json 与 proto/hot/msgmap.json 全空），
+//      因此任何 ctx.send(495, …) 都会在 encodeResp 抛「no response type for msgId」，帧根本发不出去；
+//      原 index.ts 的 495 恒返回 {list:[],str:'0'} 属于「一定抛错」的死代码。客户端 AdManager 的
+//      S2C_495 监听器只判 code，所以正确做法是只回空 ack。
+//   ② 客户端 GuangGaoFuLiView 的广告列表来自本地资源表 advertData（按角色等级过滤），
+//      剩余次数读 AdManager.getShowAdNum(id)，拿不到 495 数据时默认 0 ⇒ 显示 timstimes（满次数、可点）。
+//   ③ 奖励发放只能由服务端做：客户端看完广告只发 C2S_497{str: 广告位id}，没有第二条领取协议。
+//
+// 于是本模块负责「按 advertData.times 封顶的 per-id 台账 + 发奖」：
+//   497 落一次使用，未超上限就把 awardPars 的物品/货币发进背包；超上限回 code -1（不发奖）。
+// 本文件不 import index.ts，发奖由调用侧用既有的 grantFwItem 完成（10002=money 钻石、10004=gold 绑钻、I*=背包）。
+import { readFileSync } from 'node:fs';
+import type { PlayerRecord } from './store.ts';
+
+// 配置表分隔符是反引号 U+0060（与 gmisc.ts / decompose.ts 一致），行尾 CRLF。
+const SEP = '\u0060';
+const CONFIG_DIR = new URL('../data/config/', import.meta.url);
+
+export interface AdRow {
+  /** 广告位 id：GGFL10001 … */
+  id: string;
+  /** 次数上限（advertData.times） */
+  times: number;
+  /** 奖励类型，实测 16 行全是 addItem */
+  award: string;
+  /** 奖励明细 [tempId, count][] */
+  items: [string, number][];
+  /** 等级下限 / 上限（上限 -1 表示不限） */
+  lvMin: number;
+  lvMax: number;
+  name: string;
+}
+
+function readTable(name: string): { head: string[]; data: string[][] } {
+  const txt = readFileSync(new URL(name, CONFIG_DIR), 'utf8').replace(/\r\n/g, '\n');
+  const lines = txt.split('\n');
+  const head = (lines[0] ?? '').split(SEP).map((h) => h.trim());
+  const data: string[][] = [];
+  for (let i = 2; i < lines.length; i++) {
+    const line = lines[i] ?? '';
+    if (!line.trim()) continue;
+    data.push(line.split(SEP).map((c) => c.trim()));
+  }
+  return { head, data };
+}
+
+function col(head: string[], name: string): number {
+  return head.findIndex((h) => h.toLowerCase() === name.toLowerCase());
+}
+
+/** 奖励串 "10004,20" / "10004,20;I0020001,5" → [["10004",20],["I0020001",5]] */
+export function adParseItems(spec: string): [string, number][] {
+  const out: [string, number][] = [];
+  for (const part of String(spec ?? '').split(/[;|]/)) {
+    const c = part.split(',');
+    if (c.length < 2) continue;
+    const tempId = (c[0] ?? '').trim();
+    const count = Math.floor(Number((c[1] ?? '').trim()) || 0);
+    if (!tempId || count <= 0) continue;
+    out.push([tempId, count]);
+  }
+  return out;
+}
+
+let _rows: AdRow[] | null = null;
+
+/** advertData 全表（16 行）。首行表头、次行类型、数据从第 3 行起。 */
+export function adRows(): AdRow[] {
+  if (_rows) return _rows;
+  const t = readTable('advertData.txt');
+  const iId = col(t.head, 'id');
+  const iTimes = col(t.head, 'times');
+  const iAward = col(t.head, 'award');
+  const iPars = col(t.head, 'awardPars');
+  const iLv = col(t.head, 'roleLv');
+  const iName = col(t.head, 'name');
+  const rows: AdRow[] = [];
+  for (const r of t.data) {
+    const id = (r[iId] ?? '').trim();
+    if (!id) continue;
+    const lv = (r[iLv] ?? '').split(',').map((x) => Math.trunc(Number(x.trim())));
+    rows.push({
+      id,
+      times: Math.max(0, Math.trunc(Number(r[iTimes] ?? 0) || 0)),
+      award: (r[iAward] ?? '').trim(),
+      items: adParseItems(r[iPars] ?? ''),
+      lvMin: Number.isFinite(lv[0]) ? (lv[0] as number) : 1,
+      lvMax: Number.isFinite(lv[1]) ? (lv[1] as number) : -1,
+      name: (r[iName] ?? '').trim(),
+    });
+  }
+  _rows = rows;
+  return rows;
+}
+
+export function adRowOf(id: string): AdRow | null {
+  const key = String(id ?? '').trim();
+  if (!key) return null;
+  return adRows().find((r) => r.id === key) ?? null;
+}
+
+/** 该等级能看到的广告位（客户端 getAdvertDataByRoleLv 同口径）。 */
+export function adRowsForLevel(lv: number): AdRow[] {
+  const n = Math.trunc(Number(lv) || 1);
+  return adRows().filter((r) => n >= r.lvMin && (r.lvMax < 0 || n <= r.lvMax));
+}
+
+export interface AdWelfare {
+  /** 广告位 id → 已用次数 */
+  used: Record<string, number>;
+  /** 累计看过次数（审计用） */
+  total: number;
+  at: number;
+}
+
+export function adWelfareOf(p: PlayerRecord | null): AdWelfare {
+  const s = p?.adWelfare;
+  if (!s || typeof s !== 'object') return { used: {}, total: 0, at: 0 };
+  return {
+    used: s.used && typeof s.used === 'object' ? s.used : {},
+    total: Math.max(0, Math.trunc(Number(s.total) || 0)),
+    at: Math.max(0, Math.trunc(Number(s.at) || 0)),
+  };
+}
+
+/** 剩余次数（负值夹 0；未登记的广告位按 0）。 */
+export function adRemaining(p: PlayerRecord | null, id: string): number {
+  const row = adRowOf(id);
+  if (!row) return 0;
+  const used = Math.max(0, Math.trunc(Number(adWelfareOf(p).used[row.id]) || 0));
+  return Math.max(0, row.times - used);
+}
+
+export interface AdClaimResult {
+  ok: boolean;
+  reason?: 'no-player' | 'unknown-id' | 'level' | 'no-reward' | 'exhausted';
+  /** 本次要发的奖励（调用侧负责 grantFwItem） */
+  items: [string, number][];
+  row: AdRow | null;
+  remaining: number;
+  used: number;
+  times: number;
+}
+
+/**
+ * 497 落一次广告使用并返回应发奖励。
+ * 语义：广告是白送，但每档广告位一辈子只能领 times 次；超了就不发奖（调用侧回 code -1）。
+ * 只有 award=addItem 的广告位由这里发奖；award=dianJin / refHuoZhan / qianDao 的广告位
+ * 消耗由各自系统（点金 / 火战 502 刷新 / 签到）记账，这里不重复计数，直接回 no-reward。
+ */
+export function adClaim(p: PlayerRecord | null, idRaw: unknown, now = Date.now()): AdClaimResult {
+  const id = String(idRaw ?? '').trim();
+  const row = adRowOf(id);
+  const empty = { items: [] as [string, number][], row, remaining: 0, used: 0, times: row?.times ?? 0 };
+  if (!p) return { ok: false, reason: 'no-player', ...empty };
+  if (!row) return { ok: false, reason: 'unknown-id', ...empty };
+  const lv = Math.trunc(Number(p.lv) || 1);
+  if (lv < row.lvMin || (row.lvMax >= 0 && lv > row.lvMax)) return { ok: false, reason: 'level', ...empty };
+  const cur = adWelfareOf(p);
+  const used = Math.max(0, Math.trunc(Number(cur.used[row.id]) || 0));
+  if (used >= row.times) {
+    return { ok: false, reason: 'exhausted', items: [], row, remaining: 0, used, times: row.times };
+  }
+  if (!row.items.length || row.award !== 'addItem') {
+    return { ok: false, reason: 'no-reward', items: [], row, remaining: Math.max(0, row.times - used), used, times: row.times };
+  }
+  const nextUsed = used + 1;
+  p.adWelfare = {
+    used: { ...cur.used, [row.id]: nextUsed },
+    total: cur.total + 1,
+    at: now,
+  };
+  return { ok: true, items: row.items, row, remaining: Math.max(0, row.times - nextUsed), used: nextUsed, times: row.times };
+}
+
+/** 台账快照（日志/探针用）：[{id, times, used, remaining}] */
+export function adSnapshot(p: PlayerRecord | null): Array<{ id: string; times: number; used: number; remaining: number }> {
+  const cur = adWelfareOf(p);
+  return adRows().map((r) => {
+    const used = Math.max(0, Math.trunc(Number(cur.used[r.id]) || 0));
+    return { id: r.id, times: r.times, used, remaining: Math.max(0, r.times - used) };
+  });
+}

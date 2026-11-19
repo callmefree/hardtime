@@ -2029,3 +2029,13 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
 - **诚实边界**：5 个族只回只读/占位状态（未领取/未购买/进度 0），没有真实登录跨服数据、领取购买与存档；真机双开验收（HANDOVER §6 阻塞 3）未做。
 - **复现**：`node tools/check-returnactivity.mjs --unit`（15/15）→ 隔离服 PORT=9106 e2e（16/16 ×2）→ `node tools/check-coverage-hot.mjs`（GATE_GREEN）→ `node tools/check-proto-compat-full.mjs`（blocked_signals=0）→ 默认表 regress（40/0）→ 9100 HOT + 19100 OLD acceptance（77/77）。
 
+
+
+## 第 190 轮：广告福利白送 + GM 发货币（充值链路的替代口径）
+
+- **背景**：本项目是联机熟人对局用的私服，充值走平台 SDK（服务端收不到回调，见 docs/github-issues/03-pay-callback.md），广告要看真实广告 SDK。用户决定：广告改成白送（按 advertData 次数封顶），充值入口不隐藏但用 GM 指令发货币替代。
+- **实测口径**：495 两表都是 req 缺失 / resp=IntStrList，客户端 AdManager 把 list 灌进 adDataMap（strValue=广告位 id、intValue=剩余次数），GuangGaoFuLiView 用它显示「剩余/上限」；496 是 IntMsg、497 是 IdMsg{str=广告位 id}，两号都没有 resp，只能回 code。advertData.txt 共 17 行：6 行 award=addItem（GGFL10001 绑钻 10004×20/1 次、GGFL10002 副本券、GGFL10003 魔力碎片、GGFL10004 精造石、GGFL10005 丝线、GGFL10006 升星石，后五档 roleLv 1..60 各 3 次）、1 行 dianJin、9 行 refHuoZhan（货栈刷新，火战 502 自己的台账管）、1 行 qianDao（times=0）。
+- **交付**：新增 server/src/adlw.ts（readTable 读 advertData，导出 adRows / adRowsForLevel / adRemaining / adClaim / adSnapshot，adClaim 只对 award=addItem 的档记账发奖，dianJin/refHuoZhan/qianDao 回 no-reward 交给各自系统）；store.ts 的 PlayerRecord 新增 adWelfare{used,total,at}（per-id 一辈子计数，不按天重置）；index.ts 的 495 改成按等级返回真实剩余次数、497 落一次使用并用既有 grantFwItem 发奖（超上限/未登记/等级不符回 code -1）、9 号 GM 指令加执行器（addItem,<tempId>,<count> / addDiamond,N / addGold,N / adReset，其余命令仍只记日志）。
+- **验证（全绿）**：node --experimental-strip-types --check（index/store/adlw）OK；tools/check-adlw.mjs --unit 35/35；隔离服 9106(HOT)/9107(OLD) e2e 各 17/17 ×2（495 剩余次数、497 发绑钻 S2C_15 key=10004、超上限 code -1、GM addItem/addDiamond 让 money(attrs key 10001) 逐次 +500/+300、adReset 复位），两表服务端错误行 0；coverage COVERAGE_GATE_GREEN（c2s 967/1007、s2c 730/846、handlers 1024、sends 952 不变，495 原本就是发送点）；proto-compat PROTO_COMPAT_FULL_OK；默认表 regress 40/0；roadmap --check UP_TO_DATE。
+- **已知边界**：客户端点广告仍要过原生 SDK 回调（NativeManager.playAd → SDK_CB_AD → 496/497），私服包里若没有广告 SDK，按钮点了没反应，此时只能靠 GM 发钱；客户端补丁方案（AdManager.showAd 直接回调 / 走白银 VIP 分支）待用户定。
+- **GM 用法**：游戏内聊天框输入 addItem,10002,1000（钻石）、addItem,10004,1000（绑钻）、addItem,I0020001,5（道具）、addDiamond,1000、addGold,1000、adReset。
