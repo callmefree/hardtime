@@ -470,6 +470,9 @@ export interface PlayerRecord {
   shengWang?: { points?: Record<string, number> };
   /** 第 194 轮 M1-a：技能 CD 台账（key=技能 realId，value=可再用的绝对毫秒时间戳）。 */
   skillCd?: Record<string, number>;
+  /** 第 195 轮：追赶助力 2061–2064 台账（stage=当前阶段；claimed=已领任务 id；
+   *  day=UTC+8 自然日；gift=当日已领每日奖励 id；kills=当日击杀 tid 次数；signin=当日签到领取次数）。 */
+  zgzl?: { stage?: number; claimed?: string[]; day?: string; gift?: string[]; kills?: Record<string, number>; signin?: number };
   /** 189：副本 BOSS 首杀 / 亲交领取账本（fubenclaim.ts 的 FcState；老档缺失 → 运行时惰性建 {}） */
   /** 第 189 轮 Batch-C1：公会伙伴方案(1119) 与对决不难度选择(1123) 留痕 */
   ga?: { huoBanPrograms?: Record<string, number>; duelPick?: { level: number; targetId: string; serverId: string; at: number } };

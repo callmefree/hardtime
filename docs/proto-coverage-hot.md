@@ -8,12 +8,12 @@
 | 维度 | 数值 | 口径 |
 |---|---|---|
 | 热更表消息号 | req 727 / resp 1064 / 并集 1298 | `proto/hot/msgmap.json` |
-| 服务端 handler | **1024** | `server/src/index.ts` handler 表 |
-| 服务端字面量下发号 | **965** | `ctx.send(<id>)` / `sendAs(<id>)` |
+| 服务端 handler | **1027** | `server/src/index.ts` handler 表 |
+| 服务端字面量下发号 | **969** | `ctx.send(<id>)` / `sendAs(<id>)` |
 | C2S 客户端可达 | **1007**（有请求体 696 + 无请求体 311） | client-hot 源码引用 ∩ 热更表 |
-| C2S 已实现 / 缺口 | **967 / 40**（96.0%） | 可达 ∩ handler |
+| C2S 已实现 / 缺口 | **970 / 37**（96.3%） | 可达 ∩ handler |
 | S2C 客户端有消费者 | **846** | client-hot 源码引用 ∩ 热更表 |
-| S2C 已下发 / 缺口 | **743 / 103**（87.8%） | 消费者 ∩ 字面量下发 |
+| S2C 已下发 / 缺口 | **747 / 99**（88.3%） | 消费者 ∩ 字面量下发 |
 | 表外死号 | handler 15 / send 3 | 号不在 req ∪ resp |
 
 ## 1. 为什么不是「727 条全写 handler」
@@ -36,7 +36,6 @@
 | `BaoShiChaCaoXiLianDlg.ts` | 2 | 1970, 1971 |
 | `BaoShiDuoCaiInlayDlg.ts` | 2 | 1974, 1977 |
 | `BaoShiGaiZaoDlg.ts` | 2 | 1975, 1976 |
-| `ZhuLiZhuiGanDlg.ts` | 2 | 2063, 2064 |
 | `ChongZhiManager.ts` | 2 | 2133, 2138 |
 | `SelExtendEquipDlg.ts` | 1 | 1291 |
 | `MagicZhuanHuaView.ts` | 1 | 1292 |
@@ -44,21 +43,22 @@
 | `BaoShiShengJiDlg.ts` | 1 | 1963 |
 | `ChaCaoItem.ts` | 1 | 1967 |
 | `BaoShiDuoCaiView.ts` | 1 | 1973 |
-| `ZGZLManager.ts` | 1 | 2062 |
 | `RechargeQianDaoView.ts` | 1 | 2132 |
 | `RechargeLiBaoView.ts` | 1 | 2134 |
 | `RechargeTotalView.ts` | 1 | 2137 |
 | `TeamFbSignItem.ts` | 1 | 2142 |
 | `TeamFbTaskItem.ts` | 1 | 2144 |
 | `TeamFbLiBaoView.ts` | 1 | 2146 |
+| `TeamFbPassView.ts` | 1 | 2148 |
+| `SpringBuyVitDlg.ts` | 1 | 2149 |
 
 ## 3. S2C 缺口按响应类型归组（前 20）
 
 | 响应类型 | 缺口号数 | 号列表（前 10） |
 |---|---|---|
-| `IdMsg` | 30 | 50, 183, 185, 194, 685, 724, 779, 1291, 1292, 1303 … |
+| `IdMsg` | 28 | 50, 183, 185, 194, 685, 724, 779, 1291, 1292, 1303 … |
 | `IntStrMsg` | 17 | 116, 119, 122, 332, 475, 933, 1054, 1412, 1416, 1421 … |
-| `IntMsg` | 10 | 36, 239, 1117, 1504, 1505, 1852, 1982, 2061, 2135, 2149 |
+| `IntMsg` | 9 | 36, 239, 1117, 1504, 1505, 1852, 1982, 2135, 2149 |
 | `Int2StrMsg` | 8 | 117, 478, 683, 1612, 1640, 1781, 1820, 1970 |
 | `Accepttask` | 6 | 1446, 1703, 1761, 1864, 1889, 2136 |
 | `IdsMsg` | 3 | 115, 479, 1961 |

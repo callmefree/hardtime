@@ -247,6 +247,8 @@ import {
 import { springRankPayload } from './springpeak.ts';
 import { sfAccepttask, sfCjbCostOf, sfCjbResp, sfCjbUnlock, sfExchangeApply, sfExchangeCurrency, sfGiftClaim756, sfGrantKind, sfNewYearInfo, sfQuestList757, sfRechargeOf } from './springfest.ts';
 import { hyAddTask, hyClaim, hyPanel } from './springdaily.ts';
+// 第 195 轮：追赶助力 2061–2064（TbJiaSuTaskData 35 行 + TbMeiRiGiftData 7 档，仅 HOT 有 resp）
+import { zgClaim, zgClaimGift, zgOnKill, zgOnSignin, zgPanel, zgReset, zgVisible } from './zgzl.ts';
 // 第 188 轮：战令（活跃度战令）426 面板 / 427 领取 / 430 买活跃度
 import {
   zlAddPoints as zhanLingAddPoints, zlApplyBuy as zhanLingApplyBuy, zlBuyCheck as zhanLingBuyCheck,
@@ -4320,6 +4322,8 @@ const handlers: Record<number, Handler> = {
     if (!p) return ackCode(ctx, 1942, -1, uuid);
     const r = qdClaim(p, d?.str);
     if (!r.ok) return ackCode(ctx, 1942, -1, uuid);
+    // 第 195 轮：七日签到也计入追赶助力 F_EverydaySignin。
+    zgOnSignin(p);
     world.save();
     ctx.send(1942, r.payload, 0, uuid);
     ctx.log('QIRIQIANDao 1942 claim id=' + String(d?.str ?? '-'));
@@ -8442,6 +8446,52 @@ const handlers: Record<number, Handler> = {
   // 2093 任务领奖（IdMsg{str:taskId} → IdMsg{str:taskId}）。客户端 HJZCMuBiaoDlg 收到 S2C_2093
   // 只做一次「重新拉 2091」，所以必须用 ctx.send 发（ackCode 既不计数也不会触发刷新）；
   // 奖励按 HJZCTaskData.awards 真实入包（数字 id 走 pushBag0，I 前缀走 addItemToBag）。
+  // ---- 第 195 轮：追赶助力 2061–2064（HOT-only；2061 由登录链推送，无 handler）----
+  2062: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2062, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2062, -1, uuid);
+    const panel = zgPanel(p);
+    ctx.send(2062, panel, 0, uuid);
+    ctx.log('ZGZL 2062 stage task=' + panel.taskInfo.strValue + ' status=' + panel.taskInfo.intValue2 +
+      ' progress=' + panel.taskInfo.intValue + ' dayReward=' + panel.dayReward);
+  },
+  2063: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2063, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2063, -1, uuid);
+    const id = String(d?.str ?? '');
+    const r = zgClaim(p, id);
+    if (!r.ok || !r.panel) {
+      ackCode(ctx, 2063, -1, uuid);
+      ctx.log('ZGZL 2063 reject ' + id + ' ' + String(r.reason ?? 'unknown'));
+      return;
+    }
+    let granted = 0;
+    for (const [tid, cnt] of r.awards) if (grantFwItem(ctx, tid, cnt)) granted += 1;
+    world.save();
+    ctx.send(2063, r.panel.taskInfo, 0, uuid);
+    ctx.push(2062, r.panel, 0, 0);
+    if (r.done) ctx.push(2061, { it: 0 }, 0, 0);
+    ctx.log('ZGZL 2063 claim ' + id + ' next=' + r.panel.taskInfo.strValue + ' grants=' + granted + '/' + r.awards.length + (r.done ? ' DONE' : ''));
+  },
+  2064: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2064, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2064, -1, uuid);
+    const r = zgClaimGift(p);
+    if (!r.ok || !r.panel || !r.gift) {
+      ackCode(ctx, 2064, -1, uuid);
+      ctx.log('ZGZL 2064 reject ' + String(r.reason ?? 'unknown'));
+      return;
+    }
+    let granted = 0;
+    for (const [tid, cnt] of r.awards) if (grantFwItem(ctx, tid, cnt)) granted += 1;
+    world.save();
+    ctx.send(2064, { str: r.gift.id }, 0, uuid);
+    ctx.push(2062, r.panel, 0, 0);
+    ctx.log('ZGZL 2064 gift ' + r.gift.id + ' grants=' + granted + '/' + r.awards.length);
+  },
   2093: (d, ctx, uuid) => {
     if (!isHot()) return ackCode(ctx, 2093, 0, uuid);
     const p = ctx.player;
@@ -11814,6 +11864,8 @@ const handlers: Record<number, Handler> = {
     }
     grantSignItems(ctx, p, row);
     p.qdClaimed = [...claimed, id];
+    // 第 195 轮：任意一次签到领取计入追赶助力 F_EverydaySignin（当日只记 1 次）。
+    zgOnSignin(p);
     world.save();
     ctx.send(452, { strs: [id] }, 0, uuid);
     ctx.log(`QD CLAIM ${makeup ? '(makeup) ' : ''}id=${id} day=${row.day} items=${row.items.map(([t, n]) => `${t}x${n}`).join(',')}`);
@@ -11890,6 +11942,8 @@ const handlers: Record<number, Handler> = {
       }
     }
     p[listKey] = [...claimed, id];
+    // 第 195 轮：福利签到/累计签到都算「领取 1 次签到奖励」（F_EverydaySignin）。
+    zgOnSignin(p);
     world.save();
     ctx.send(732, { id: kind, strs: [id] }, 0, uuid);
     ctx.log(`SIGN CLAIM kind=${kind} id=${id} day=${row.day} items=${row.items.map(([t, n]) => `${t}x${n}`).join(',')}`);
@@ -12498,6 +12552,31 @@ const handlers: Record<number, Handler> = {
         } else {
           act = 'fail cd-set ' + (cmd.args.join('|') || '-');
         }
+      } else if (cmd.cmd === 'zgzlSignin') {
+        // zgzlSignin：模拟一次签到领取，把当日 F_EverydaySignin 置 1（仅内网，用于 2061–2064 联调）。
+        act = zgOnSignin(p) ? 'zgzl-signin' : 'zgzl-signin already';
+        if (act === 'zgzl-signin') world.save();
+      } else if (cmd.cmd === 'zgzlKill') {
+        // zgzlKill,<tid>,<n>：给当日击杀台账加 n 次（仅内网；F_KillMonsterByTid 用）。
+        const tid = String(cmd.args[0] ?? '').trim();
+        const n = Math.max(1, Math.min(100000, Math.trunc(Number(cmd.args[1]) || 1)));
+        const total = zgOnKill(p, tid, n);
+        if (total > 0) {
+          world.save();
+          act = 'zgzl-kill ' + tid + ' day=' + total;
+        } else {
+          act = 'fail zgzl-kill ' + (tid || '-');
+        }
+      } else if (cmd.cmd === 'zgzlHyd') {
+        // zgzlHyd,<n>：给当日活跃度加 n（仅内网；F_HydCount 用 hyStateOf(p).day）。
+        const n = Math.max(0, Math.min(100, Math.trunc(Number(cmd.args[0]) || 0)));
+        const hy = hyAddTask(p, Date.now(), n);
+        world.save();
+        act = 'zgzl-hyd day=' + hy.day;
+      } else if (cmd.cmd === 'zgzlReset') {
+        // zgzlReset：清空追赶助力台账（重测用）。
+        act = zgReset(p) ? 'zgzl-reset' : 'fail zgzl-reset';
+        if (act === 'zgzl-reset') world.save();
       }
     }
     ctx.log('GM ' + (p?.name ?? '-') + ' level=' + gmCommandAllow(cmd.cmd) + ' known=' + known + ' cmd=' + cmd.cmd + ' args=' + cmd.args.join('|') + ' act=' + act);
@@ -13381,6 +13460,9 @@ function onMonsterDead(ctx: Ctx, id: string) {
     ctx.log(`SHENGWANG ${m.tId} ` + swKill.gains.map((g) => `${g.type}+${g.amount}`).join(',') +
       (swKill.levelUps.length ? ` levelup=${swKill.levelUps.map((u) => `${u.it1}->${u.it2}`).join(',')}` : ''));
   }
+  // 第 195 轮：追赶助力击杀进度（F_KillMonsterByTid）。只记当日 tid 次数，不重复发奖；
+  // 进度在 C2S_2062 时按 TbJiaSuTaskData 的 finishConditionPars 汇总。
+  zgOnKill(p, m.tId);
   if (r.leveled) {
     ctx.maxHp = r.maxHp;
     ctx.hp = r.maxHp;
@@ -13961,6 +14043,9 @@ function pushExtend(ctx: Ctx) {
   setTimeout(() => { if (isHot()) ctx.send(1461, jhzPayload(), 0, 0); }, 1000);
   if (isHot()) {
     for (const pu of loginPushes(p)) ctx.send(pu.id, pu.body, 0, 0);
+    // 第 195 轮：追赶助力入口。客户端 S2C_2061 收到 it=1 会显示主界面 ZG 按钮并自动拉 C2S_2062；
+    // 全部 7 个 Stage 领完后推 0 隐藏入口。
+    ctx.push(2061, { it: zgVisible(p) }, 0, 0);
   }
   // 第 191 轮：85 藏品收集全量。服务端没有收藏玩法，按 CangPinShouJiData 的真实条目下发「未收集」态
   // （num=0/status=0，与登录 cardsj（cang.ts 的 blankCardsj）同口径）；客户端 CangManager 对
