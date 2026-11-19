@@ -1,6 +1,7 @@
 <!-- GitHub Issue 草稿（由 tools/roadmap.mjs 生成，勿手改）。
      标题：技能运行时改造无发放源（114–122 七号）（7 号）
      建议标签：blocked, protocol, family:skill-runtime
+     归类：缺外部条件
 -->
 
 # 技能运行时改造无发放源（114–122 七号）（7 号）
@@ -10,6 +11,10 @@
 ```
 114 115 116 117 118 119 122
 ```
+
+## 归类（第 213 轮复审）
+
+**缺外部条件**。服务端与配置无来源：singChange / expendChange / ignoreCondition / ignoreHP 在 server/src 与 server/data/config 全 0 命中（本轮复核），118 还需龙骑路径几何。
 
 ## 为什么现在做不了
 

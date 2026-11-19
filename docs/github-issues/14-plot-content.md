@@ -1,6 +1,7 @@
 <!-- GitHub Issue 草稿（由 tools/roadmap.mjs 生成，勿手改）。
      标题：主线剧情对白与副本属性列缺失（1395、1504）（2 号）
      建议标签：blocked, protocol, family:plot-content
+     归类：缺外部条件
 -->
 
 # 主线剧情对白与副本属性列缺失（1395、1504）（2 号）
@@ -10,6 +11,10 @@
 ```
 1395 1504
 ```
+
+## 归类（第 213 轮复审）
+
+**缺外部条件**。只有 TBCPlotData，无主线对白表；FubenConfig 表头无 isBasicsFuBen 列（本轮已核）。
 
 ## 为什么现在做不了
 

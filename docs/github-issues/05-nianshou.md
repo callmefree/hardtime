@@ -1,6 +1,7 @@
 <!-- GitHub Issue 草稿（由 tools/roadmap.mjs 生成，勿手改）。
      标题：年兽结算缺事件源（751）（1 号）
      建议标签：blocked, protocol, family:nianshou
+     归类：缺外部条件
 -->
 
 # 年兽结算缺事件源（751）（1 号）
@@ -10,6 +11,10 @@
 ```
 751
 ```
+
+## 归类（第 213 轮复审）
+
+**缺外部条件**。配置与场景都缺：server/data/config 无 NianShou/年兽表（只有 HalfYear*/NewYear* 活动表），也无年兽战斗实体。
 
 ## 为什么现在做不了
 

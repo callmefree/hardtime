@@ -1,6 +1,7 @@
 <!-- GitHub Issue 草稿（由 tools/roadmap.mjs 生成，勿手改）。
      标题：两个领取函数恒失败（1703 / 1761）（2 号）
-     建议标签：blocked, protocol, family:dead-functions
+     建议标签：blocked, protocol, family:dead-functions, out-of-scope
+     归类：用户明确不做
 -->
 
 # 两个领取函数恒失败（1703 / 1761）（2 号）
@@ -10,6 +11,10 @@
 ```
 1703 1761
 ```
+
+## 归类（第 213 轮复审）
+
+**用户明确不做**。用户口径①：1703/1761 的达成条件走 LeiChongData / LabourDayGift3Data 的累计充值（f_NewYuanjingRecharge），无充值流水只能恒 ok:false；不伪造状态。
 
 ## 为什么现在做不了
 
@@ -32,5 +37,5 @@ server/src/mt.ts 的 mtGift3Claim 与 server/src/labourday.ts 的 labourGift3Cla
 
 ## 关闭条件
 
-上面四条全部满足，且 ROADMAP 的硬阻塞族表里不再出现本族。
+本族按用户口径长期不做；只有口径变化（例如接入充值、跨服或拿到新协议表）才重开评估，届时按上面四条走。
 

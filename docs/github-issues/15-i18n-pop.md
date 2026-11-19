@@ -1,6 +1,7 @@
 <!-- GitHub Issue 草稿（由 tools/roadmap.mjs 生成，勿手改）。
      标题：通用 i18n 弹窗无配置源（1795）（1 号）
-     建议标签：blocked, protocol, family:i18n-pop
+     建议标签：blocked, protocol, family:i18n-pop, out-of-scope
+     归类：用户明确不做
 -->
 
 # 通用 i18n 弹窗无配置源（1795）（1 号）
@@ -10,6 +11,10 @@
 ```
 1795
 ```
+
+## 归类（第 213 轮复审）
+
+**用户明确不做**。文案 SCRIPTFANYI002475 在 ScriptFanYiData 里，但仓库没有任何触发场景配置；给字符串等于编造运营动作（口径③）。
 
 ## 为什么现在做不了
 
@@ -32,5 +37,5 @@ S2C_1795 在客户端是 showPop(formatStr(getText("SCRIPTFANYI002475"), t.str))
 
 ## 关闭条件
 
-上面四条全部满足，且 ROADMAP 的硬阻塞族表里不再出现本族。
+本族按用户口径长期不做；只有口径变化（例如接入充值、跨服或拿到新协议表）才重开评估，届时按上面四条走。
 

@@ -1,6 +1,7 @@
 <!-- GitHub Issue 草稿（由 tools/roadmap.mjs 生成，勿手改）。
      标题：弹珠小游戏缺客户端常量 tanXianCost（1852、1853）（2 号）
      建议标签：blocked, protocol, family:tantan
+     归类：缺外部条件
 -->
 
 # 弹珠小游戏缺客户端常量 tanXianCost（1852、1853）（2 号）
@@ -10,6 +11,10 @@
 ```
 1852 1853
 ```
+
+## 归类（第 213 轮复审）
+
+**缺外部条件**。AprilFoolsConstData 22 个键里没有 tanXianCost，TanTanView 直接 .value 崩溃；这是客户端配置常量，服务端补不了。
 
 ## 为什么现在做不了
 

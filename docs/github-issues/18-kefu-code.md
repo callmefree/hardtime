@@ -1,6 +1,7 @@
 <!-- GitHub Issue 草稿（由 tools/roadmap.mjs 生成，勿手改）。
      标题：客服码弹窗无触发源（779）（1 号）
-     建议标签：blocked, protocol, family:kefu-code
+     建议标签：blocked, protocol, family:kefu-code, out-of-scope
+     归类：用户明确不做
 -->
 
 # 客服码弹窗无触发源（779）（1 号）
@@ -10,6 +11,10 @@
 ```
 779
 ```
+
+## 归类（第 213 轮复审）
+
+**用户明确不做**。本服没有工单系统与客服码生成规则；编造客服码违反口径③。
 
 ## 为什么现在做不了
 
@@ -32,5 +37,5 @@ RedPointManager 收到 S2C_779 后 showDlg(LianXiCodeDlg, code)——这是客�
 
 ## 关闭条件
 
-上面四条全部满足，且 ROADMAP 的硬阻塞族表里不再出现本族。
+本族按用户口径长期不做；只有口径变化（例如接入充值、跨服或拿到新协议表）才重开评估，届时按上面四条走。
 

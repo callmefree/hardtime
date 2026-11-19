@@ -1,6 +1,7 @@
 <!-- GitHub Issue 草稿（由 tools/roadmap.mjs 生成，勿手改）。
      标题：职业天赋点缺台账与学习协议（197）（1 号）
      建议标签：blocked, protocol, family:talent-point
+     归类：缺外部条件
 -->
 
 # 职业天赋点缺台账与学习协议（197）（1 号）
@@ -10,6 +11,10 @@
 ```
 197
 ```
+
+## 归类（第 213 轮复审）
+
+**缺外部条件**。VocationTalentData 1234 行有 needPoint，但无总点数来源配置；客户端 net_talent_point 由服务端给，本服无该字段与学习台账。
 
 ## 为什么现在做不了
 

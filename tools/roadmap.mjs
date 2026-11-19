@@ -70,6 +70,8 @@ const AUDIT_C = [183, 185, 194, 50, 726, 725, 1505];
 const FAMILIES = [
   {
     slug: 'baoshi',
+    status: 'done',
+    basis: '已解除：宝石系统已按 BaoShiData/BaoShiChaCaoData 建模并接线，号已全部离开缺口清单（见 MODEL_DONE 记账）。',
     title: '宝石系统（BaoShi 族）无服务端存储模型',
     ids: BAOSHI,
     why: '服务端没有宝石背包/镶嵌/洗练/查草/改造/多彩的存储与结算模型。1961-1977 是整套系统（获取、镶嵌、升级、洗练、查草、改造、多彩），不是孤立协议号；§6 既定阻塞项。',
@@ -78,6 +80,8 @@ const FAMILIES = [
   },
   {
     slug: 'magicbox',
+    status: 'evaluate',
+    basis: '数据在仓库：EquipRandomData.txt 4089 行随机池（mainAttrName_0..3 / specificName / appAttrName）与 moHeZhuanHuaData.txt 15 行成本；阻塞点是 ItemInfo 恒发 mainAttr:[]、ItemRecord 无随机属性字段，需先建随机属性装备实例模型（ItemInfo 编码面广，属多轮工程），1304 另缺 resp 类型。',
     title: '魔盒转化/腐化（MagicBox 族）无存储模型',
     ids: [1291, 1292, 1303, 1304],
     why: '1291/1292 是装备转化、1303/1304 是腐化，都需要「转化产物表 + 玩家转化记录」；服务端两者都没有，§6 既定阻塞项。',
@@ -86,6 +90,8 @@ const FAMILIES = [
   },
   {
     slug: 'pay-callback',
+    status: 'out-of-scope',
+    basis: '用户口径①：充值相关一律不做。本服收不到平台 SDK 的已支付事件，任何到账/已领取状态都只能伪造流水。',
     title: '充值到账链路缺平台回调',
     ids: [475, 478, 479, 1612, 2132, 2133, 2134, 2135, 2136, 2137, 2138],
     why: '充值成功由客户端平台 SDK（微信/支付宝/AppStore）回调，本服收不到任何「订单已支付」事件；没有该事件，充值面板的已领取/已到账状态无法真实迁移。',
@@ -94,6 +100,8 @@ const FAMILIES = [
   },
   {
     slug: 'no-resp-type',
+    status: 'out-of-scope',
+    basis: '用户口径②：协议不可下发默认不投入。21 号在 proto/hot/msgmap.json 的 resp 侧全部无类型（本轮逐号核对），encodeResp 会抛 no response type。',
     title: '热更表缺 resp 类型，这些 S2C 帧物理上发不出去',
     ids: [],
     dynamic: 'noresp',
@@ -103,6 +111,8 @@ const FAMILIES = [
   },
   {
     slug: 'guildlong-dmg',
+    status: 'done',
+    basis: '已解除：公会龙/终极 Boss 真实伤害台账已接线，1640/1820 已离开缺口清单（见 MODEL_DONE 记账）。',
     title: '公会龙（GuildLong）缺伤害台账',
     ids: [1640, 1820],
     why: 'server/src/guildlong.ts 的 GlRoom 只有 teams/ready/starts/startedAt，没有伤害记录；1640/1820 要下发本场伤害与排行，没有台账只能用战力合成假数据（已明令禁止）。',
@@ -111,6 +121,8 @@ const FAMILIES = [
   },
   {
     slug: 'combat-replay',
+    status: 'deferred',
+    basis: '本服无逐场 CombatLogList 存储；且需先定回放由谁生成（客户端上传 vs 服务端模拟），属产品决策 + 多轮工程，本轮暂缓。',
     title: '缺战斗回放/战报存储（1113、1908）',
     ids: [1113, 1908],
     why: '1908 下发战斗回放/战报列表，推空数组会覆盖客户端 combatList（等于删数据）。1113 是公会 PK 战报：GuildManager.dealMsg_1113 把 e.logInfo 存进 guildPKComList 并调 initCombatLit(e.logInfo[0].combatLogList)，同样要求逐场战斗日志（CombatLogList），本服没有该存储。',
@@ -119,6 +131,8 @@ const FAMILIES = [
   },
   {
     slug: 'nianshou',
+    status: 'external',
+    basis: '配置与场景都缺：server/data/config 无 NianShou/年兽表（只有 HalfYear*/NewYear* 活动表），也无年兽战斗实体。',
     title: '年兽结算缺事件源（751）',
     ids: [751],
     why: '751 是年兽结算帧，需要本场年兽伤害、掉落、关闭时间三个真实量；服务端既无 NianShouData 配置表也无年兽战斗实体。',
@@ -127,6 +141,8 @@ const FAMILIES = [
   },
   {
     slug: 'dead-functions',
+    status: 'out-of-scope',
+    basis: '用户口径①：1703/1761 的达成条件走 LeiChongData / LabourDayGift3Data 的累计充值（f_NewYuanjingRecharge），无充值流水只能恒 ok:false；不伪造状态。',
     title: '两个领取函数恒失败（1703 / 1761）',
     ids: [1703, 1761],
     why: 'server/src/mt.ts 的 mtGift3Claim 与 server/src/labourday.ts 的 labourGift3Claim 恒 return ok:false, items:[]，状态永不迁移，S2C 1703/1761 没有可下发的真实状态。',
@@ -135,6 +151,8 @@ const FAMILIES = [
   },
   {
     slug: 'forbidden',
+    status: 'out-of-scope',
+    basis: '用户口径②：36 踢下线、42 跨服请求、45 仅 isLocalTest —— 设计上不在本服实现。',
     title: '三个号按纪律不可做（36 / 42 / 45）',
     ids: [36, 42, 45],
     why: '36 是踢下线（需跨连接强制断线语义，与单机验证冲突）；42 是跨服请求（本服无跨服链路）；45 只在 isLocalTest 下有效。三者不是「没写」，是设计上不该在本服实现。',
@@ -143,6 +161,8 @@ const FAMILIES = [
   },
   {
     slug: 'quick3v3',
+    status: 'out-of-scope',
+    basis: '用户口径②：967 依赖跨服 3v3 匹配与对局，本服无跨服链路。',
     title: '跨服 3v3 快速挑战战斗日志（967）',
     ids: [967],
     why: 'client-hot/NetClient.ts 的 S2C_967 处理是 P.initCombatLit(t) + P.onQuick3V3Challenge()，后者立刻发 C2S_968/C2S_964 并拉跨服排名；本服没有跨服 3v3 匹配与对局，CombatLogList 里的对局没有任何真实产生地。',
@@ -151,6 +171,8 @@ const FAMILIES = [
   },
   {
     slug: 'zhanqian-pass',
+    status: 'external',
+    basis: '六张 ZhanQian*.txt 无任何积分列（本轮已核 6 张表头），战备积分来源缺配置依据；2147 现为占位回包 teamFbFundPayload。',
     title: '团本通行证缺战备积分来源（2148、2149）',
     ids: [2148, 2149],
     why: 'client-hot/TeamFbPassView.ts 用 S2C_2147/2148/2149 驱动通行证面板：`updatePanel` 读 FundInfo.count 作为当前战备积分、与 conditionPara 比较切「买等级」按钮，2148 领奖走 Int2Msg{it1,it2}、2149 走 SpringBuyVitDlg 的 `zhanqianActivity`。server/data/config/ZhanQianPassData.txt 20 档门槛（50→1500）与双轨奖励齐全，但 6 张 ZhanQian*.txt 里没有任何积分列（ZhanQianTaskData 只有 finishCondition/awards，ZhanQianConstData 13 行 key/value 只有 openCondition/openTimeDay/buyHuoYueDu 等），官方积分从哪来没有配置依据；2147 现有实现只是占位回包（teamFbFundPayload）。',
@@ -162,6 +184,8 @@ const FAMILIES = [
   // 登记后 B 类清零；这批号不再是「待补模型」，而是「缺外部条件，拿到条件即可开工」。
   {
     slug: 'skill-runtime',
+    status: 'external',
+    basis: '服务端与配置无来源：singChange / expendChange / ignoreCondition / ignoreHP 在 server/src 与 server/data/config 全 0 命中（本轮复核），118 还需龙骑路径几何。',
     title: '技能运行时改造无发放源（114–122 七号）',
     ids: [114, 115, 116, 117, 118, 119, 122],
     why: '客户端 NetClient 把这七号分别接到 onSingAttrChanged（114 吟唱）、resetCd（115 批量重置 CD）、onExpendChanged（116 消耗）、onCDChanged（117 冷却变更）、onDragonSkillPath（118 龙技能路径 PathReq）、onIgnoreCondition（119 无视条件）、onIgnoreHP（122 无视血量）。' +
@@ -172,6 +196,8 @@ const FAMILIES = [
   },
   {
     slug: 'talent-point',
+    status: 'external',
+    basis: 'VocationTalentData 1234 行有 needPoint，但无总点数来源配置；客户端 net_talent_point 由服务端给，本服无该字段与学习台账。',
     title: '职业天赋点缺台账与学习协议（197）',
     ids: [197],
     why: 'S2C_197 是 TalentManager.updateExtraTalent：把 {it1:职业, it2:额外点数} 写进 vocationExtraTalentPoint（it3 非 0 走 TBC 那套）。' +
@@ -183,6 +209,8 @@ const FAMILIES = [
   },
   {
     slug: 'tbc-relive',
+    status: 'external',
+    basis: '无 TBC 前夕副本与世界 Boss 场景实体（worldboss.ts 只有时间窗与商店/排行，无场景内死亡）。',
     title: 'TBC 前夕 / 世界 Boss 复活弹窗缺内容实体（1501、1791）',
     ids: [1501, 1791],
     why: '客户端 S2C_1501 与 S2C_1791 都弹同一个 TBCEveReliveDlg（id 分别是 tbceve / worldboss），并把玩家置 net_dead；两个号要的是「TBC 前夕副本」与「世界 Boss 场景」里的真实阵亡与复活事件。' +
@@ -192,6 +220,8 @@ const FAMILIES = [
   },
   {
     slug: 'gate-boss',
+    status: 'external',
+    basis: '本服地图是 FubenConfig 静态表，无传送门生成器、无世界 Boss 关卡与广播触发点。',
     title: '传送门与世界 Boss 广播缺关卡/实体（1503、1697）',
     ids: [1503, 1697],
     why: 'S2C_1503 在 FubenView 里是 menId = i.str（把玩家拉进指定传送门），S2C_1697 在 MTManager 里是世界 Boss 广播；两者都需要「真实传送门实体」与「世界 Boss 关卡」。' +
@@ -201,6 +231,8 @@ const FAMILIES = [
   },
   {
     slug: 'plot-content',
+    status: 'external',
+    basis: '只有 TBCPlotData，无主线对白表；FubenConfig 表头无 isBasicsFuBen 列（本轮已核）。',
     title: '主线剧情对白与副本属性列缺失（1395、1504）',
     ids: [1395, 1504],
     why: 'S2C_1395 是 PlotMainUI 的 showFightDialogue2(e.str)——剧情战斗对白，仓库里只有 TBCPlotData，没有主线对白表；' +
@@ -210,6 +242,8 @@ const FAMILIES = [
   },
   {
     slug: 'i18n-pop',
+    status: 'out-of-scope',
+    basis: '文案 SCRIPTFANYI002475 在 ScriptFanYiData 里，但仓库没有任何触发场景配置；给字符串等于编造运营动作（口径③）。',
     title: '通用 i18n 弹窗无配置源（1795）',
     ids: [1795],
     why: 'S2C_1795 在客户端是 showPop(formatStr(getText("SCRIPTFANYI002475"), t.str))——纯文案弹窗，t.str 由服务端给。' +
@@ -219,6 +253,8 @@ const FAMILIES = [
   },
   {
     slug: 'tantan',
+    status: 'external',
+    basis: 'AprilFoolsConstData 22 个键里没有 tanXianCost，TanTanView 直接 .value 崩溃；这是客户端配置常量，服务端补不了。',
     title: '弹珠小游戏缺客户端常量 tanXianCost（1852、1853）',
     ids: [1852, 1853],
     why: 'TanTanView.updateBallCount() 直接 S.getData(AprilFoolsConstData, "tanXianCost").value.split(",")，而 AprilFoolsConstData.txt 的 22 个键里**没有 tanXianCost**（只有 xunBaoCost / xunBaoCost10 / niuDanCost / niuDanCost5 / niuDanCost10 等）⇒ 客户端一开弹珠页就 null.value TypeError。' +
@@ -228,6 +264,8 @@ const FAMILIES = [
   },
   {
     slug: 'team-wish',
+    status: 'external',
+    basis: 'fubenZhuFuData.txt 只有表头 1 行、0 条数据（本轮已核）；无其它同义许愿表。',
     title: '团本许愿配置表 0 数据行（724）',
     ids: [724],
     why: 'TeamFubenWishDlg 的 S2C_724 要下发许愿列表（e.list），但 server/data/config/fubenZhuFuData.txt 只有表头 1 行、**0 条数据**；仓库也没有其它许愿/祝福表（NewYearZhuFuData/QingRenZhuFuData 是春节/情人节的祝福语，语义不同）。',
@@ -236,6 +274,8 @@ const FAMILIES = [
   },
   {
     slug: 'kefu-code',
+    status: 'out-of-scope',
+    basis: '本服没有工单系统与客服码生成规则；编造客服码违反口径③。',
     title: '客服码弹窗无触发源（779）',
     ids: [779],
     why: 'RedPointManager 收到 S2C_779 后 showDlg(LianXiCodeDlg, code)——这是客服联系码/工单码弹窗，码由服务端给。' +
@@ -245,6 +285,8 @@ const FAMILIES = [
   },
   {
     slug: 'recharge-task',
+    status: 'out-of-scope',
+    basis: '用户口径①：1446/1864 条件为 F_YuanjingRecharge / F_YuanjingLoopRecharge 等充值口径，全仓无充值流水。',
     title: '充值类任务缺支付流水（1446、1864）',
     ids: [1446, 1864],
     why: '十一活动礼包 3（ElevenGift3Data.txt 16 条）与愚人节礼包 3（1864 同构）的条件全部是 F_YuanjingRecharge / F_YuanjingLoopRecharge；' +
@@ -257,6 +299,17 @@ const FAMILIES = [
 for (const f of FAMILIES) {
   if (f.dynamic === 'noresp') f.ids = s2cGap.filter((id) => !hasResp(id));
 }
+
+// 第 213 轮：按用户口径把每族定性（out-of-scope / external / deferred / evaluate / done）。
+// 这是文档层结论，不改变覆盖率数字；--check 会把定性文字一起纳入比对。
+const STATUS_LABEL = {
+  'out-of-scope': '用户明确不做',
+  external: '缺外部条件',
+  deferred: '暂缓',
+  evaluate: '仍值得评估',
+  done: '已解除'
+};
+const labelOf = (f) => STATUS_LABEL[f.status] || '未定性';
 
 const familyIds = new Set(FAMILIES.flatMap((f) => f.ids));
 const union = new Set([...c2sGap, ...s2cGap]);
@@ -346,14 +399,31 @@ L.push('| 硬阻塞 / B 类需补模型 / C 类无行为 | ' + hardIds.length + 
 L.push('');
 L.push('> 口径：C2S 可达 = client-hot 源码真实引用（排除 MessageProto.ts）；S2C 有消费者 = 有 netFun/addEvent 注册；已下发 = index.ts 里 ' + q('ctx.send(<字面量>)') + '。明细见 ' + q('docs/proto-coverage-hot.md') + '。');
 L.push('');
+// 第 213 轮复审：按用户口径给每族定性，先出汇总表再列细节。
+const tri = {};
+for (const f of liveFamilies) tri[f.status] = (tri[f.status] || 0) + 1;
+const triIds = {};
+for (const f of liveFamilies) triIds[f.status] = (triIds[f.status] || 0) + f.ids.length;
+L.push('## 复审归类（第 213 轮：' + liveFamilies.length + ' 族 / ' + hardIds.length + ' 个唯一号）');
+L.push('');
+L.push('| 归类 | 族数 | 号数（含跨族重复） | 含义 |');
+L.push('| --- | --- | --- | --- |');
+L.push('| 用户明确不做 | ' + (tri['out-of-scope'] || 0) + ' | ' + (triIds['out-of-scope'] || 0) + ' | 充值、跨服、踢下线、协议不可下发、无真实来源的运营文案/客服码 |');
+L.push('| 缺外部条件 | ' + (tri.external || 0) + ' | ' + (triIds.external || 0) + ' | 缺配置表/玩法实体/客户端常量，拿到条件即可开工 |');
+L.push('| 暂缓 | ' + (tri.deferred || 0) + ' | ' + (triIds.deferred || 0) + ' | 需先做产品决策或多轮工程，本轮不投入 |');
+L.push('| 仍值得评估 | ' + (tri.evaluate || 0) + ' | ' + (triIds.evaluate || 0) + ' | 有真实数据源在仓库内，但阻塞点是内部模型，需单独立项 |');
+L.push('| C 类无行为号 | — | ' + cIds.length + ' | 客户端不发该号，ack 即正确；按口径②默认不投入 |');
+L.push('');
+L.push('> 口径来历：用户 2026-11-20 指令——充值相关一律不做、跨服/踢下线/协议不可下发/C 类无行为号默认不投入、不为覆盖率编造数据。归类写进 ' + q('tools/roadmap.mjs') + ' 的 ' + q('status') + '/' + q('basis') + ' 字段，重生成后本表与各节同步。');
+L.push('');
 L.push('## 硬阻塞族（' + liveFamilies.length + ' 族 / ' + hardIds.length + ' 个唯一号）');
 L.push('');
-L.push('| 族 | 唯一号 | C2S 命中 | S2C 命中 | 缺什么 |');
-L.push('| --- | --- | --- | --- | --- |');
+L.push('| 族 | 归类 | 唯一号 | C2S 命中 | S2C 命中 | 缺什么 |');
+L.push('| --- | --- | --- | --- | --- | --- |');
 liveFamilies.forEach((f, i) => {
   const c = c2sIn(f.ids).length;
   const s = s2cIn(f.ids).length;
-  L.push('| [' + f.title + '](github-issues/' + pad2(i + 1) + '-' + f.slug + '.md) | ' + f.ids.length + ' | ' + c + ' | ' + s + ' | ' + f.need.replace(/\|/g, '/') + ' |');
+  L.push('| [' + f.title + '](github-issues/' + pad2(i + 1) + '-' + f.slug + '.md) | ' + labelOf(f) + ' | ' + f.ids.length + ' | ' + c + ' | ' + s + ' | ' + f.need.replace(/\|/g, '/') + ' |');
 });
 L.push('');
 if (doneFamilies.length) {
@@ -364,6 +434,7 @@ for (const f of liveFamilies) {
   L.push('### ' + f.title);
   L.push('');
   L.push('- 缺口号：' + q(f.ids.join(' ')) + '（C2S ' + c2sIn(f.ids).length + ' 个 / S2C ' + s2cIn(f.ids).length + ' 个）');
+  L.push('- 归类：**' + labelOf(f) + '**。' + f.basis);
   L.push('- 为什么现在做不了：' + f.why);
   L.push('- 解锁条件：' + f.need);
   L.push('- 解锁后：' + f.after);
@@ -482,7 +553,8 @@ liveFamilies.forEach((f, i) => {
   const I = [];
   I.push('<!-- GitHub Issue 草稿（由 tools/roadmap.mjs 生成，勿手改）。');
   I.push('     标题：' + f.title + '（' + f.ids.length + ' 号）');
-  I.push('     建议标签：blocked, protocol, family:' + f.slug);
+  I.push('     建议标签：blocked, protocol, family:' + f.slug + (f.status === 'out-of-scope' ? ', out-of-scope' : ''));
+  I.push('     归类：' + labelOf(f));
   I.push('-->');
   I.push('');
   I.push('# ' + f.title + '（' + f.ids.length + ' 号）');
@@ -492,6 +564,10 @@ liveFamilies.forEach((f, i) => {
   I.push(FENCE);
   I.push(f.ids.join(' '));
   I.push(FENCE);
+  I.push('');
+  I.push('## 归类（第 213 轮复审）');
+  I.push('');
+  I.push('**' + labelOf(f) + '**。' + f.basis);
   I.push('');
   I.push('## 为什么现在做不了');
   I.push('');
@@ -514,7 +590,9 @@ liveFamilies.forEach((f, i) => {
   I.push('');
   I.push('## 关闭条件');
   I.push('');
-  I.push('上面四条全部满足，且 ROADMAP 的硬阻塞族表里不再出现本族。');
+  I.push(f.status === 'out-of-scope'
+    ? '本族按用户口径长期不做；只有口径变化（例如接入充值、跨服或拿到新协议表）才重开评估，届时按上面四条走。'
+    : '上面四条全部满足，且 ROADMAP 的硬阻塞族表里不再出现本族。');
   I.push('');
   issueFiles.push({ name: pad2(i + 1) + '-' + f.slug + '.md', body: I.join(NL) + NL });
 });

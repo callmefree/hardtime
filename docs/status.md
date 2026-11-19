@@ -2450,3 +2450,29 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
   - 1450 的 `it` 在客户端被当「礼盒开启标志」用（`1 == e.it` 才显示 GoldenAutumnGiftBox），改 0 前后都是 false，行为不变——但这也说明 1450 的该字段本身语义错位，本轮不动它（属另一处配置缺口）。
   - 1852/1853 弹珠仍阻塞：`TanTanView.updateBallCount()` 读 `AprilFoolsConstData` 的 `tanXianCost`，该键在 22 个键里**不存在**，客户端一开弹珠页就 `null.value` TypeError；仓库没有客户端配置 bundle，服务端补不了。
 
+## 第 213 轮：19 个硬阻塞族与 7 个 C 类号按用户口径重新归类（文档轮）
+
+- **为什么做**：第 212 轮把 B 类清零后，ROADMAP 只剩「67 个硬阻塞 + 7 个 C 类」，但 19 个族是**同一把尺子**（缺配置/缺模型）登记的，没区分「用户根本不做」和「拿到外部条件就能做」。用户 m00002 给了四条口径：①充值相关一律不做（475 478 479 1612 2132–2138、1446、1864）②跨服/踢下线/协议不可下发/C 类无行为号默认不投入 ③不许为覆盖率编造数据/假状态/假流水/假客服码 ④只对「确有真实数据源且外部条件已在仓库内」的号提实现建议。本轮只读复审 + 文档归档，不改产品代码。
+
+- **逐族证据（只读，全部落在此条以便复核）**：
+  - 魔盒 1291/1292/1303/1304：`server/src/magicbox.ts:33-38` 文件头已写死诚实边界——客户端 `MagicZhuanHuaView.updateNextBaseAttrs` 读 `this.itemInfo.mainAttr[s].strValue2`，而服务端 `ItemInfo` 恒发 `isRandomAttr:1`/`mainAttr:[]`，`ItemRecord` 无随机属性字段（`mainAttr:[]` 硬编码点：`server/src/index.ts:546/551/9305/11329/11384/11836/11882/11887/13871/13930`、`playerview.ts:107`、`guildwar.ts:518`、`actpush7.ts:332`、`huozhan.ts:402`）。但**随机池数据其实在仓库**：`server/data/config/EquipRandomData.txt` 4089 行（`mainAttrName_0..3`/`specificName`/`specificRate`/`appAttrName`/`appAttrRate`），`moHeZhuanHuaData.txt` 15 行 `place/costBase`（mohe_0..15）。⇒ 阻塞点是「随机属性装备实例模型」这一内部工程，不是外部数据。
+  - 战斗回放 1113/1908：`server/src/actpush.ts:466-493` 明写「本仓库没有任何战斗日志持久化 ⇒ 恒空数组」，`apCombatLogListPush` 只做形状校验不接线，推空会覆盖客户端 `combatList`。1113 resp=`GuildCombatLogList`（`GuildManager.dealMsg_1113` 存 `guildPKComList` 并 `initCombatLit`），1908 resp=`CombatLogList`（`KaoRouMainDlg`）。⇒ 缺逐场存储，且要先定「回放由客户端上传还是服务端模拟」。
+  - 天赋点 197：客户端 `TalentManager.initTalentData` 用 `s.playerData.netData.getNumber(o.net_talent_point)` 读总点数（服务端给）；`VocationTalentData.txt` 1234 行有 `needPoint/maxLv/skillId/ascription/row/col`，但全仓只有 `ShenqiData/ShenqiPiFuData` 有 `talentPoint` 列（神器天赋，另一系统）⇒ 无「总点数来源」配置。
+  - 剧情/世界 Boss/传送门：`server/data/config` 只有 `TBCPlotData.txt`（无主线对白表）；`ScriptFanYiData.txt` 确有 `SCRIPTFANYI002475`（文案在、触发场景不在）；`server/src/worldboss.ts` grep `scene/Scene` 0 命中；`server/src/fuben*.ts` 无 1503/menId/portal。
+  - 配置实测：`fubenZhuFuData.txt` 1 行纯表头（724 零数据）；ZhanQian 六表表头无任何积分列；`LeiChongData.txt`/`LabourDayGift3Data.txt` 条件为累充（`f_NewYuanjingRecharge`）；无 NianShou/年兽表（只有 HalfYear*/NewYear*）；`tanXianCost` 只在 `client-hot/TanTanView.ts`；`isBasicsFuBen` 只在 `client-hot/TBCEveManager.ts` 与 `TBCEveRevelryView.ts`，FubenConfig 表头无该列。
+  - `proto/hot/msgmap.json` 逐号确认 no-resp 族 21 号 resp 全为 None：`239 309 332 683 685 1054 1117 1304 1630 1631 1794 1811 1869 1870 1873 1955 1982 2016 2124 2125 2128`。
+  - 技能改造 114–122：`singChange/expendChange/ignoreCondition/ignoreHP` 在 server/src 与 server/data/config 全 0 命中（只命中 `client-hot/SkillManager.ts`、`SkillConditionChecker.ts`、`NetClient.ts`），与 ROADMAP 原判一致。
+
+- **交付（纯文档/生成器）**：
+  - `tools/roadmap.mjs`：21 个 `FAMILIES` 条目各加 `status` 与 `basis` 两个字段（`done` ×2 已解除；`evaluate` magicbox；`out-of-scope` ×8 = pay-callback / no-resp-type / dead-functions / forbidden / quick3v3 / kefu-code / recharge-task / i18n-pop；`deferred` ×1 = combat-replay；`external` ×9 = nianshou / zhanqian-pass / skill-runtime / talent-point / tbc-relive / gate-boss / plot-content / tantan / team-wish）。新增 `STATUS_LABEL` 与 `labelOf()`；硬阻塞表加「归类」列；每族小节加 `- 归类：**label**。basis`；新增「## 复审归类（第 213 轮：19 族 / 67 个唯一号）」汇总表（4 类族数/号数 + C 类 7 号 + 口径来历）。
+  - issue 草稿同步：头部加 `归类：`（out-of-scope 族另加 `out-of-scope` 标签）、正文加「## 归类（第 213 轮复审）」段、out-of-scope 族的「## 关闭条件」改成「本族按用户口径长期不做；只有口径变化…才重开评估」。
+  - 重生成：`node tools/roadmap.mjs` → `ROADMAP_WRITTEN`、`ISSUE_DRAFTS=20`、`GAPS union=74 hard=67 b=0 c=7 unclassified=0 batches=0`；`--check` → `ROADMAP_UP_TO_DATE`（exit 0）。
+  - 归类结果：**用户明确不做 8 族 / 42 号**（含跨族重复）、**缺外部条件 9 族 / 20 号**、**暂缓 1 族 / 2 号**、**仍值得评估 1 族 / 4 号**、C 类 7 号不投入。
+
+- **诚实边界**：
+  - 本轮**零产品代码改动**，覆盖率数字原样：C2S 992/1007、S2C 776/846、handlers 1050、sends 1001、union 74。
+  - 「magicbox = 仍值得评估」不等于「已可实施」：随机属性装备实例会动 `ItemInfo` 编码面（14 处 `mainAttr:[]` 硬编码），必须单独立项 + 完整八步，本轮不出实现。
+  - 归类是**文档结论**，不改变任何号的真实性判定；将来拿到外部条件（充值回调、跨服链路、年兽玩法、主线对白表等）时按各族「解锁条件」重开评估即可。
+  - 未做真机验证：本轮无下发值变化，无真机可验项。
+
+

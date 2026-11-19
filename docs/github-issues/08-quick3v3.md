@@ -1,6 +1,7 @@
 <!-- GitHub Issue 草稿（由 tools/roadmap.mjs 生成，勿手改）。
      标题：跨服 3v3 快速挑战战斗日志（967）（1 号）
-     建议标签：blocked, protocol, family:quick3v3
+     建议标签：blocked, protocol, family:quick3v3, out-of-scope
+     归类：用户明确不做
 -->
 
 # 跨服 3v3 快速挑战战斗日志（967）（1 号）
@@ -10,6 +11,10 @@
 ```
 967
 ```
+
+## 归类（第 213 轮复审）
+
+**用户明确不做**。用户口径②：967 依赖跨服 3v3 匹配与对局，本服无跨服链路。
 
 ## 为什么现在做不了
 
@@ -32,5 +37,5 @@ client-hot/NetClient.ts 的 S2C_967 处理是 P.initCombatLit(t) + P.onQuick3V3C
 
 ## 关闭条件
 
-上面四条全部满足，且 ROADMAP 的硬阻塞族表里不再出现本族。
+本族按用户口径长期不做；只有口径变化（例如接入充值、跨服或拿到新协议表）才重开评估，届时按上面四条走。
 

@@ -1,6 +1,7 @@
 <!-- GitHub Issue 草稿（由 tools/roadmap.mjs 生成，勿手改）。
      标题：充值类任务缺支付流水（1446、1864）（2 号）
-     建议标签：blocked, protocol, family:recharge-task
+     建议标签：blocked, protocol, family:recharge-task, out-of-scope
+     归类：用户明确不做
 -->
 
 # 充值类任务缺支付流水（1446、1864）（2 号）
@@ -10,6 +11,10 @@
 ```
 1446 1864
 ```
+
+## 归类（第 213 轮复审）
+
+**用户明确不做**。用户口径①：1446/1864 条件为 F_YuanjingRecharge / F_YuanjingLoopRecharge 等充值口径，全仓无充值流水。
 
 ## 为什么现在做不了
 
@@ -32,5 +37,5 @@
 
 ## 关闭条件
 
-上面四条全部满足，且 ROADMAP 的硬阻塞族表里不再出现本族。
+本族按用户口径长期不做；只有口径变化（例如接入充值、跨服或拿到新协议表）才重开评估，届时按上面四条走。
 

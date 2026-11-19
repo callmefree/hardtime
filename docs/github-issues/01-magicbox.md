@@ -1,6 +1,7 @@
 <!-- GitHub Issue 草稿（由 tools/roadmap.mjs 生成，勿手改）。
      标题：魔盒转化/腐化（MagicBox 族）无存储模型（4 号）
      建议标签：blocked, protocol, family:magicbox
+     归类：仍值得评估
 -->
 
 # 魔盒转化/腐化（MagicBox 族）无存储模型（4 号）
@@ -10,6 +11,10 @@
 ```
 1291 1292 1303 1304
 ```
+
+## 归类（第 213 轮复审）
+
+**仍值得评估**。数据在仓库：EquipRandomData.txt 4089 行随机池（mainAttrName_0..3 / specificName / appAttrName）与 moHeZhuanHuaData.txt 15 行成本；阻塞点是 ItemInfo 恒发 mainAttr:[]、ItemRecord 无随机属性字段，需先建随机属性装备实例模型（ItemInfo 编码面广，属多轮工程），1304 另缺 resp 类型。
 
 ## 为什么现在做不了
 
