@@ -2358,3 +2358,31 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
   - 1332/1333/1335/1351 在旧表（`proto/msgmap.json`）全部没有 req/resp 类型，OLD 侧只能空 ack，一帧都不推。
   - `hgAdd` 是内网 GM 验收通道（`sign/copytype/map/hyd` 四种 kind），线上玩家进度只由真实事件（签到、通关、活跃度）驱动。
 
+## 第 210 轮：宝石系统 1961–1977 真模型（14 张真表 + 16 C2S / 14 S2C 全族）
+- **为什么做**：用户 (m09258) 从第 209 轮收尾决策卡明确选择「开工宝石系统 1961–1977（推荐）」，替代剩余 B 类先行；宝石在 ROADMAP 原属硬阻塞族「无服务端存储模型」，但 14 张 `BaoShi*` 配置表均有真数据（合计 657 数据行），客户端 1961–1977 的 16 个发包点与 14 个 S2C 消费点齐全，可以一次性建成完整子系统而不是按号拆批。
+- **真实数据源与客户端契约**：`server/data/config/` 下 `BaoShiData` 60 条（realId 1001..6010 / id=颜色基号 1000..6000 / stage1..10 / slotcolor=1,2,3 / costItem 50001+10002）、`BaoShiXiLianData` 60 条（6–17 个词条候选 + 权重 + quality + refine）、`BaoShiHeChengData` 60 条（死表，仅登记无消费）、`BaoShiChaCaoData` 43 槽（slotId 1..43 / mainType 1..15 / slotcor 即槽色 / unlock 与 cost）、`BaoShiBuWeiChaCaoData` 63 条（realId 1..63 / mainType 集合 / xlLv 0..20 / 五档词条池）、`BaoShiDuoCaiData` 4 条 + `BaoShiDuoCaiUpData` 64 条 + `BaoShiDuoCaiGaiZaoData` 64 条（多彩升级与改造词条池）、`BaoShiConstData` 13 键、`BaoShiBWXiLianLvData` 21 档经验、`BaoShiBWShiJianData` 5 事件、`BaoShiBWCiTiaoData` 160 条、`BaoShiBWCiColorData` 28 条、`BaoShiShouXingData` 12 条。配置分隔符是反引号，逗号同时用于数组与 `itemId,count` 对（`listOf` 按 `[;,]` 切）。`BaoShiInfo.id` 必须是 `BaoShiData.realId`（客户端 `getData(BaoShiData,v.id)`）；`BaoShiChaCaoInfo.id` 必须是 `slotId`；`ChaCaoAttrInfo.realId` 直连 `BaoShiBuWeiChaCaoData.realId`；`event` 必须是对象（`strValue` 读 `BaoShiBWShiJianData`，null 会 TypeError）；`DuoCaiBaoShi.attr/tempAttr` 的 `it1` 是品质档 0..4、`it2` 是档内下标。`list=[{it1:目标,it2:进度}]` 的 it2 读法与 `HalfYearTaskItem`/`TeamFbTaskItem` 同族。
+- **交付**：
+  - 新增 `server/src/baoshi.ts`（`BsSave{slots,parts,duo}` 挂在 `PlayerRecord.baoshi`）：`bsPanel` 43 槽 + 13 部位 + 属性统计 + 顶层 `chaCaoLvExp`；`bsDuoPanel` 4 颗多彩；`bsActivate`（1961）、`bsInlay`（1962 镶嵌 / 1964 替换累计差额 / 1963 升级）、`bsGemRefine`（1965 预览 / 1968 保存）、`bsRemove`（1967 卸下保留激活态）、`bsPartActivate/bsPartRoll/bsPartSave`（1972/1970/1971）、`bsDuoUnlock/bsDuoUpgrade/bsDuoRemold/bsDuoRemoldSave`（1973/1974/1975/1976）以及 `bsGrant/bsDuoForceUnlock` 等 GM 钩子（`LoginPlayerExtendRes` 无宝石字段，客户端进入系统时自拉 `C2S_1966`，故不做登录补推）。`1970` 返回 `partInfo(p,mt,ps.pending)` 而非旧 `ps.attr`，否则右侧预览栏画的是旧词条；`1975` 只回目标对象、不推 1977，避免冲掉客户端 tempAttr 预览。
+  - `server/src/index.ts` 接齐 16 个 handler（1961–1977，全部首行 `if(!isHot()) return ackCode(ctx,id,0,uuid)`；1967/1969 无 resp 只能 ack 后按需 push 1966），并新增 `bsCurrencyOf/bsPushMoney/bsSpend/bsRefund/bsSnap/bsRestore`：10002→p.money（pushAttrs key 10001）、10004→p.gold（key 10004）、纯数字钱包→key=Number(id)、其余按背包 tempId（`consumeItems` + `pushItemStock` / `pushBag0`，50001 不能走 `grantFwItem`）。先快照后改状态、再扣费、失败回滚。GM 增 `bsReset` / `bsAdd,<tempId>,<n>` / `bsUnlock,<id>`。
+  - `server/src/store.ts` 在 `hgAct?: any;` 后加 `baoshi?: any;`。`tools/check-coverage-hot.mjs` 的 `BODYLESS_KNOWN` 加 1969（两表都无 req/resp，客户端会发 bodyless 包，仓库无礼盒奖励配置/台账，服务端只回 code 帧）。
+  - 测试：新增 `tools/check-baoshi.mjs`（单测 84 项）与 `tools/check-baoshi-e2e.mjs`（HOT 61 / OLD 19）；`tools/acceptance.sh` 补入 `baoshi_unit`，全量验收 93→**94 项**。
+  - 工具链真缺陷修复（`tools/roadmap.mjs`）：原来硬阻塞表、族小节、issue 草稿与索引全部遍历 `FAMILIES`，族长做完也不消失，导致「宝石 16 号已实现却仍被列为硬阻塞」的自相矛盾。改为 `liveFamilies = FAMILIES.filter(f => f.ids.some(id => union.has(id)))`，只输出仍有缺口号的族，并新增「已解除的族」一行指向「已完成 B 类补模型」；写盘时删除 `docs/github-issues/` 下本次未产出的 `NN-*.md` 孤儿（族号前移后 12 份草稿变 10 份 + device，旧编号全部清理）。重生成后硬阻塞族 **11→9**（宝石族与公会龙族解除）。同时给 README 指标表与 `docs/manual-acceptance.md` 补上真实数字与宝石人工验收项 3.8。
+- **验证**：
+  - 语法 `node --experimental-strip-types --check`：`server/src/baoshi.ts` / `index.ts` / `store.ts` / `tools/check-baoshi-e2e.mjs` → SYNTAX_OK。
+  - 单测 `node tools/check-baoshi.mjs` → `BAOSHI_UNIT OK pass=84 fail=0`（60 宝石/43 槽/63 部位/4 多彩/64 升级/64 改造、常量、43 槽面板、激活/镶嵌/替换/升级/卸下、洗练预览保存、部位词条与事件减费、多彩解锁/升级/改造保底、支付扣回、GM）。
+  - 隔离服 `/workspace/.tmp/r210/gate-bs.sh`（HOT 9108 / OLD 9109）连跑两轮：HOT **61/61 ×2**、OLD **19/19 ×2**、`no server errors`、`GATE_BS_RC=0`。
+  - 默认表回归 `bash tools/regress.sh`（脚本 `/workspace/.tmp/r210/post-regress.sh`，9100 = 默认表服务，跑前先用 `/workspace/.tmp/r189/world.json` 恢复基线）→ `regress: 40 passed, 0 failed`、`REGRESS_RC=0`（证据 `/workspace/.tmp/r210/post1.out`；生成物 `docs/p2-regress.md` 已还原）。
+  - `check-coverage-hot.mjs` → C2S **992/1007** gap15、S2C **774/846** gap72、handlers **1050**、sends **999**，`DEAD_SENDS=0`、`COVERAGE_GATE_GREEN`；`check-proto-compat-full.mjs` → SEND_NO_HOT_RESP=1、SEND_NO_OLD_RESP=249、blocked_signals=0、`PROTO_COMPAT_FULL_OK`。
+  - `node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE`（union=76、hard=46、B=23、C=7）。
+  - 探针读帧假红修复（7 处，产品代码 0 改动）：`copy_scene`（337 的 700B 回包晚于 `sleep(280)`）、`m4_tail`（53 实测 691ms > 580ms 窗口）、`xinshou`（1176 568ms / 1182 469ms）、`halfyear`（1324 大奖格实测 3.38s，中间卡在 `world.save()`）、`guild_mine`（1983/1984/1985/2015/2016）、`guild_long`（1622/1628/1802/1809/1817 + 1633 推送）、`guild_war`（1109 实测 2.21s / 1.83s）。量化：服务端日志 1077 个「C2S→S2C 同 uuid 配对」里仅 15 个 >500ms，探针固定 sleep 全部短于这条长尾；统一改为「先记旧帧数、只认新帧」的 40ms 步进有界轮询（上限 8–12s），隔离服复验 halfyear unit 68/68 + e2e PASS、guildmine 56/56、guild-long 68/68、guild-war 81/81、SERVER_ERRORS=0。
+  - 全量验收 94 项（日志路径见 `docs/final-acceptance.md` 第 210 轮章）。
+- **决定性数字**：C2S 976→**992**（+16）、S2C 760→**774**（+14）、handlers 1033→**1050**（+17）、sends 984→**999**（+15）；ROADMAP 去重缺口 92→**76**，硬阻塞 62→**46**（宝石族解除），B 23 不变、C 7 不变；验收项 93→**94**。
+- **诚实边界**：
+  - 宝石本体没有任何掉落/奖励定义（全仓无 `B_BaoShi*` 产出），宝石之尘 50001 虽有副本/Boss 配置来源，但 `I0030108/I0030109/I0000001/I0000002/I0000003` 在 `ItemData` 里是悬空引用；e2e 的供给全靠内网 GM `bsAdd`，线上真实产出链缺失，不编造。
+  - `BaoShiHeChengData` 在客户端只是 `DataFileName` 枚举，没有消费方，本轮不建模合成。
+  - 多彩 1974 升级用 `BaoShiDuoCaiUpData.probability` + `minCount` 保底 + `retentionLevelItem`，`useRetention` 由客户端 `intValue===1` 传入；`luckyItem=I0030109,1` 只有常量、无真实消耗场景，本轮不虚构幸运消耗。
+  - 1970/1972 的 `chaCaoLvExp.it1` 是 `BaoShiBWXiLianLvData.lv`，顶层 `BaoShiChaCaoList.chaCaoLvExp` 取「已洗练等级最高的部位」——1966 不带部位参数，此为聚合推断，非官方明示规则。
+  - `bsDuoForceUnlock/bsUnlock` 是内网 GM 测试钩子（世界 test1 仅 lv52，达不到 `duoCaiOpen=60`；`GameData.txt` 登记的 `lv` 命令在服务端没有 handler），不用于线上玩家。
+  - 1961–1977 在旧表 `proto/msgmap.json` 全部无 req/resp，OLD 侧一律空 ack、一帧不推；1967/1969 两表都无 resp，HOT 也只能 ack + 补推 1966。
+  - 1975 的锁属性最多 1 条（`gaiZaoMaxLock=1`），`remoldLucky>=gaiZaoMinCount(30)` 才强制最好一档并清零；未达保底按 `attrWeight` 随机，不承诺最优。
+

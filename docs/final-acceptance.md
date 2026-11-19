@@ -1018,7 +1018,48 @@
 - 208 的 13 族无活动期台账恒 0（CostCoin/CostBindGold/Finish_Huozhan/ShopItem/GuildJXCount/EquipForgeNum/Upgrade_XunLianY/ArtifactCore/BaoShiRefine/KillMonsterByQuality/ArenaChallengeNum/CqTianfuCount/ActivateCard），verNum=1 的 27 条未建模。
 - 207 的伤害台账是进程内内存态、重启即清；不接受客户端自报伤害；Boss 6000 万血打不死，e2e 出口选 `C2S_214` 离图。
 - 205/206 不动产品代码，覆盖率数字原样维持；206 的「缺战备积分来源」只是找不到配置依据，不等于官方没有该数值。
+
+## 第 210 轮（2026-11-20）：宝石系统 1961–1977 整族真模型
+
+> 本章覆盖第 210 轮：用户 (m09258) 选择「开工宝石系统 1961–1977（推荐）」，把 ROADMAP 原硬阻塞族「无服务端存储模型」一次性建成完整子系统；代码先过轻量门禁（语法 + unit + 隔离服 HOT/OLD e2e ×2 + 默认表 regress 40/0 + COVERAGE_GATE_GREEN + PROTO_COMPAT_FULL_OK + ROADMAP_UP_TO_DATE），末节再走完整八步。
+
+### 交付要点
+- `server/src/baoshi.ts`：读 14 张 `BaoShi*` 真表（657 数据行），建 `BsSave{slots,parts,duo}` 挂在 `PlayerRecord.baoshi`；`bsPanel` 43 槽 + 13 部位 + `baoShiAttrStatistics` + 顶层 `chaCaoLvExp`，`bsDuoPanel` 4 颗多彩。镶嵌/升级/替换、宝石洗练预览保存、槽卸下、部位激活/抽词条/保存、多彩解锁/升级/改造/保存、属性统计与 GM 发放都是真台账。
+- `server/src/index.ts`：接齐 16 个 C2S（1961–1977，HOT-only，`if(!isHot()) ackCode`），新增 `bsCurrencyOf/bsPushMoney/bsSpend/bsRefund/bsSnap/bsRestore`：10002→p.money（pushAttrs key 10001）、10004→p.gold（key 10004）、纯数字钱包 key=Number(id)、纯数字道具 tempId（50001 等）走 `consumeItems + pushItemStock` / `pushBag0`（不能走 `grantFwItem`，会吞掉 50001）；先快照后改状态、再扣费、失败回滚。GM 增 `bsReset` / `bsAdd,<tempId>,<n>` / `bsUnlock,<id>`。
+- 客户端契约修正：`BaoShiChaCaoData.slotcor` 是槽色、逗号同时用于数组与 `id,count`（`listOf` 按 `[;,]` 切）、`event` 必须是对象（直接读 `.strValue`）、1970 回 `pending` 词条（客户端画 `chaCaoAttr[0]`）、1975 不推 1977（会冲掉 tempAttr）、1967 卸下保留激活态。
+- 测试：`tools/check-baoshi.mjs` 单测 84/84；`tools/check-baoshi-e2e.mjs` HOT 61/61、OLD 19/19；`tools/acceptance.sh` 加 `baoshi_unit`（93→94 项）；`tools/check-coverage-hot.mjs` 的 `BODYLESS_KNOWN` 加 1969（两表都无 req/resp，仓库无礼盒奖励配置/台账）。
+
+### 决定性数字
+- C2S 976→**992**（+16）、S2C 760→**774**（+14）、handlers 1033→**1050**、sends 984→**999**；DEAD_SENDS=0。
+- ROADMAP 去重缺口 92→**76**、硬阻塞 62→**46**（宝石族解除）、B 23 不变、C 7 不变；可下发口径 774/825 = **93.8%**。
+- 全量验收 94 项；`/workspace/.tmp/acceptance-20261120-033230`。
+
+### 轻量门禁与完整八步
+- 语法：`node --experimental-strip-types --check server/src/baoshi.ts`（及 index/store/e2e 探针）→ SYNTAX_OK。
+- 单测：`node tools/check-baoshi.mjs` → `BAOSHI_UNIT OK pass=84 fail=0`。
+- 隔离服：`/workspace/.tmp/r210/gate-bs.sh`（HOT 9108 / OLD 9109）连跑两轮 → HOT 61/61 ×2、OLD 19/19 ×2、`no server errors`、`GATE_BS_RC=0`。
+- 默认表回归：`regress: 40 passed, 0 failed`（`REGRESS_RC=0`，证据 `/workspace/.tmp/r210/post1.out`；生成物 `docs/p2-regress.md` 已 `git checkout --` 还原）。
+- 静态：`check-coverage-hot.mjs` → C2S 992/1007、S2C 774/846、handlers 1050、sends 999、COVERAGE_GATE_GREEN；`check-proto-compat-full.mjs` → SEND_NO_HOT_RESP=1、SEND_NO_OLD_RESP=249、PROTO_COMPAT_FULL_OK blocked_signals=0；`node tools/roadmap.mjs --check` → ROADMAP_UP_TO_DATE。
+- 全量验收 94 项：`/workspace/.tmp/acceptance-20261120-033230`。
+
+### 本轮探针假红（都不是产品缺陷）
+- `copy_scene`：`S2C_337` 在满负载下 700B 回包晚于探针固定 `sleep(280)`，读数早于帧到达；改为 `A.waitF(337, f => !!f.d)` 有界轮询。
+- `m4_tail`：`C2S_53` 19:00:17.982 → `S2C_53` 19:00:18.673 实测 **691ms**（强化升级要扣钱扣道具并补推多帧），探针 `send()` 固定 320ms + `probe()` 固定 260ms 共 580ms 窗口；`probe()` 改为 75 × 40ms 有界轮询。
+- `xinshou`：`1176` 实测 **568ms**（发奖 + `world.save()` 后才 ack）、`1182` 首翻实测 **469ms**，探针 `A.send()` 固定 320ms 后立即 `last()` 读空，随后「同一张再翻 / id 不变」因 `flip1 === null` 连锁红；新增 `waitMore(c, mid, before)`（等到「比发送前更多」的同号响应）并用于 1176 与三次 1182。
+- `halfyear`（第 4 轮）：`1324` 大奖格 19:20:11.786 收包 → 11.789 已发完 `S2C_10`/`S2C_33`/push 44 → **19:20:15.166** 才回包，中间 3.38s 全卡在 `world.save()`（实测单次 save 仅 21ms，属宿主磁盘瞬时抖动）；探针固定 320ms 读空后 `1321` 连锁红。改为 `waitRespNew(c, mid, 发送前帧数, 8000~12000ms)` 有界轮询。
+- `guild_mine`（第 4 轮）：1983/1984/1985/2015/2016 五处同一时刻读空（`1983 week 1..4` 因 `[].every` 对空数组恒真而假过）；全部改 `waitRespNew`/`waitHitsNew`。
+- `guild_long`（第 4 轮）：1622/1628/1802/1809/1817 与 1633 推送同时读空；同改有界轮询，1633 推送另加 40ms 步进等 8s。
+- `guild_war`（第 4 轮）：`1109` 两次实测 **2.21s / 1.83s**（跨服对抗榜全量计算），固定 sleep 读空；改有界轮询。
+- 量化：第 4 轮服务端日志里 1077 个「C2S→S2C 同 uuid 配对」请求中仅 15 个 >500ms（1 个 3.38s、4 个 1–3s、10 个 0.5–1s），其余 1062 个 <500ms —— 探针的固定 sleep 全部短于这条长尾。四次失败项产品代码 0 改动，隔离服复验 `halfyear unit 68/68 + e2e PASS`、`guildmine 56/56`、`guild-long 68/68`、`guild-war 81/81`、`SERVER_ERRORS=0`。
+
+### 如实边界
+- 宝石本体没有任何掉落/奖励定义（全仓无 `B_BaoShi*` 产出），宝石之尘 50001 虽有副本/Boss 配置来源，但 `I0030108/I0030109/I0000001/I0000002/I0000003` 在 `ItemData` 里悬空；e2e 供给全靠内网 GM `bsAdd`，线上真实产出链缺失，不编造。
+- `BaoShiHeChengData` 客户端只是 DataFileName 枚举、无消费方，不建模合成；`luckyItem=I0030109,1` 只有常量、无真实消耗场景，不虚构幸运消耗。
+- 顶层 `chaCaoLvExp` 取「已洗练等级最高的部位」——1966 不带部位参数，这是聚合推断而非官方明示规则；`bsUnlock` 是内网 GM 测试钩子（世界 test1 仅 lv52，达不到 `duoCaiOpen=60`；`GameData.txt` 登记的 `lv` 命令服务端无 handler）。
+- 1961–1977 旧表全无 req/resp，OLD 侧一律空 ack、一帧不推；1967/1969 两表都无 resp，HOT 也只能 ack + 补推 1966；1975 锁属性最多 1 条（gaiZaoMaxLock=1），未达保底按 attrWeight 随机、不承诺最优。
+
 ## 第 194–204 轮（2026-11-19）：M1 模型补齐 + 魔塔/团本/愚人节三族 + 覆盖口径修正
+
 
 > 本章覆盖第 194–204 共 11 轮。每轮按轻量门禁（语法 + unit + 隔离服 HOT/OLD e2e ×2 + 默认表 regress 40/0
 > + `COVERAGE_GATE_GREEN` + `PROTO_COMPAT_FULL_OK` + `node tools/roadmap.mjs --check`）后即提交；
