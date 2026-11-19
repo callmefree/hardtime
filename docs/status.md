@@ -2172,3 +2172,40 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
 **不可下发清单（自动生成）**：239 309 332 683 685 1054 1117 1304 1630 1631 1794 1811 1869 1870 1873 1955 1982 2016 2124 2125 2128。
 
 **验证**：`node tools/check-coverage-hot.mjs` → COVERAGE_GATE_GREEN（DEAD_SENDS 0、C2S_RATCHET 973>=958、S2C_RATCHET 752>=700）；`node tools/roadmap.mjs --check` → ROADMAP_UP_TO_DATE；`node tools/check-proto-compat-full.mjs` → PROTO_COMPAT_FULL_OK。产品代码零改动，不跑隔离服 e2e。
+
+## 第 203 轮：愚人节星耀寻宝 1857/1858/1859（+ 909 族占位转真实台账）
+
+**背景**：`client-hot/AprilFoolsZhuanPanView.ts`（星耀寻宝面板）绑定 `S2C_1857/1858/1859`，与第 112 轮只读占位的 `AprilFoolsXunBaoView` 族（909/910/912/913/914）是同一套 `XunBaoInfo` 九号。本轮把 `server/src/aprilfools.ts` 从「恒返回占位」升级为玩家真实台账，九个号共用一套状态。
+
+**数据契约（全部真表，无补造字段）**
+- `AprilFoolsXingYaoYLData` 7 级星耀：`needNum` 20/40/60/100/150/200/200，`addNum` `1~3`，升级消耗 `I0120059,1`。
+- `AprilFoolsConstData`：`xunBaoCost=I0120055,1`、`xunBaoCost10=I0120055,10`、`geZiCountMax=9`。
+- `AprilFoolsXunBaoData` 10 档累计次数奖励（`count` 15/30/50…，`item` 如 `I0140162,1`）。
+- `XunBaoInfo`（proto/hot/gamepb.proto:2840）：`xunBaoSumCount` / `leijiReward` / `starLv` / `starNum` 为真实字段；`xunBaoNineGridInfo` 固定 9 行、`items` 恒空、`baoXiang*` 与 `xunBaoDouble` 恒 0、`freeCount` 恒 3（沿用第 112 轮占位值，两个面板都不读）。
+
+**交付**
+- `server/src/aprilfools.ts`（+约 230 行）：`afLeijiRows` / `afStarRows` / `afStarRowOf` / `afDrawCost` / `afStateOf` / `afLeijiStateOf` / `afBody` / `afDrawPlan` / `afDrawApply` / `afStarPlan` / `afStarApply` / `afLeijiClaim` / `afReset`；旧导出 `xunBaoPayload(p?)` 保留为 `afBody` 的兼容壳。
+- `server/src/store.ts`：`PlayerRecord.af?: { sum?, starLv?, starNum?, leiji?: string[] }`。
+- `server/src/index.ts`：新增 `1857`（升星，扣 `I0120059`、扣本级 `needNum`、余量保留）、`1858`（拉状态）、`1859`（`Int2Msg{it1:1|10,it2:skip}` 抽取，按 `xunBaoCost*` 扣券）；`909/910/912/913/914` 五个占位改接同一台账（`910` 按 `AprilFoolsXunBaoData.count` 次数门槛领取累计档并发道具）。九个号全部 `isHot()` 门控，旧表走 14 字节空 ack。
+- GM 9 号（内网闸门内）新增 `afReset` / `afGive,<tempId>,<n>` / `afStar,<n>`。
+
+**验证（一手）**
+- `node --experimental-strip-types tools/check-aprilfools.mjs --unit` → **unit 51/51 PASS aprilfools-unit**（配置 11 条 + 空玩家回包不变量 12 条 + 抽取 8 条 + 累计档 8 条 + 升星 6 条 + 复位 3 条 + 既有兼容断言 3 条）。
+- `/workspace/.tmp/r203/gate-afstar.sh`（9106 HOT 带 `PROTO_DIR=hot PROTO_DROP_AUDIT=1 SJBOSS_FORCE_OPEN=1 BF_FORCE_OPEN=1` + 9107 OLD，TABLE=hot/old 各跑两遍）→ **HOT 30/30 ×2、OLD 16/16 ×2、no server errors、GATE_AF_RC=0**。
+- `node tools/check-coverage-hot.mjs` → `COVERAGE c2s=976/1007 gap=31 s2c=755/846 gap=91 handlers=1033 sends=979`，DEAD_SENDS=0，VERDICT=COVERAGE_GATE_GREEN。
+- `node tools/check-proto-compat-full.mjs` → SEND_SITES=1338 LITERAL_SITES=609 UNPARSED=16 KEYS_CHECKED=1344，VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0。
+- `node tools/roadmap.mjs --check` → ROADMAP_UP_TO_DATE（重新生成后 union=97、hard=60、B=28、C=9、batches=3）。
+
+**决定性数字**：C2S 973→**976**（+3 = 1857/1858/1859 三个 handler，旧表无 req 不计），S2C 752→**755**（+3），handlers 1030→**1033**，sends 976→**979**；可下发口径 91.2%→**91.5%**；ROADMAP 去重缺口 100→**97**、B 类 31→**28**。
+
+**诚实边界**
+1. 九宫格逐格进度（`AprilFoolsXingYaoData` 的 `weight` / `awardCount` 语义）与宝箱质量（`upgradeBoxCount`）**仍未建模**，`xunBaoNineGridInfo` 恒 9 行 0 值、`baoXiang*` 恒 0；抽取本身不发道具，奖励只走累计档。
+2. `starNum` 每次抽取按 `addNum` 的 `1~3` 在服务端 `Math.random` 取值求和（客户端不参与判定），升星消耗本级 `needNum`、余量保留。
+3. `freeCount` 恒 3 是第 112 轮占位常量，全仓无配置来源，本轮未改；`AprilFoolsZhuanPanView` 与 `AprilFoolsDrawAwardView` 都不读该字段（按 S2C 切片确认）。
+4. 活动窗口 `aprilFools_huodong`（1775232000–1775836799）现已过期，面板入口在现网是关闭态；e2e 直接打 C2S，不依赖入口 UI。
+
+**踩坑**
+1. 探针首跑 HOT 24/30：只发了 20 张 `I0120055`，而整条链路要 1+1+10+10=22 张，第二次十连直接 `no-item` 回 -1；改为发 40 张后全绿——**先算清整条链路的总消耗再发测试道具**。
+2. `afDrawApply` / `afStarApply` 只写台账、不扣道具，扣款放在 handler 的 `consumeItems` 里；handler 必须先扣款再落账，否则可以白嫖。
+3. `afBody(p)` 对 `p=null` 走只读默认值（`afStateOf(null)`），避免旧占位路径与 unit 传空玩家时崩。
+- **默认表回归**：`bash tools/regress.sh` → `regress: 40 passed, 0 failed`（REGRESS_RC=0，docs/p2-regress.md 已重生成）。

@@ -196,7 +196,7 @@ import { dspAwardsOf, dspBindInvite, dspChooseVocation, dspDaoshiClaim, dspDaosh
 import { prizeIdPayload, zhuanPanPayload, zhuanPanResetPayload } from './springprize.ts';
 import { dreamPanelPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } from './mainmanager.ts';
 import { corraActivatePayload, corraCarryPayload, corraListPayload, daTingRolePayload } from './qqhall.ts';
-import { xunBaoPayload } from './aprilfools.ts';
+import { afBody, afDrawApply, afDrawPlan, afLeijiClaim, afReset, afStarApply, afStarPlan, afStateOf } from './aprilfools.ts';
 import { xunBaoPayload as elevenXunBaoPayload } from './elevenxunbao.ts';
 // 第 147 轮：国庆活动 Eleven 族 1432 / 1434 / 1435 / 1437 / 1439（HOT-only 动作帧 + payload）
 import {
@@ -5018,13 +5018,109 @@ const handlers: Record<number, Handler> = {
   1371: (_d, ctx, uuid) => ctx.send(1371, corraListPayload(), 0, uuid),
   1372: (d, ctx, uuid) => ctx.send(1372, corraActivatePayload(d?.str), 0, uuid),
   1373: (d, ctx, uuid) => ctx.send(1373, corraCarryPayload(d?.str), 0, uuid),
-  // ---- 第 112 轮：愚人节寻宝 AprilFoolsXunBaoView 族 909/910/912/913/914（只读，见 server/src/aprilfools.ts）----
-  // 五号共用 XunBaoInfo 只读占位回包，结构与 1851 actXunBaoPayload 同构；909/914 bodyless。
-  909: (_d, ctx, uuid) => ctx.send(909, xunBaoPayload(), 0, uuid),
-  910: (_d, ctx, uuid) => ctx.send(910, xunBaoPayload(), 0, uuid),
-  912: (_d, ctx, uuid) => ctx.send(912, xunBaoPayload(), 0, uuid),
-  913: (_d, ctx, uuid) => ctx.send(913, xunBaoPayload(), 0, uuid),
-  914: (_d, ctx, uuid) => ctx.send(914, xunBaoPayload(), 0, uuid),
+  // ---- 第 203 轮：愚人节星耀寻宝 1857/1858/1859 + 909 族实化（真实台账 server/src/aprilfools.ts）----
+  // 九号共用 XunBaoInfo；两表 msgmap 里旧表全无 req/resp ⇒ 非 HOT 一律空 ack，绝不 ctx.send。
+  // starLv/starNum/leijiReward 来自 p.af 台账；九宫格与宝箱仍是占位（见模块头注释）。
+  909: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 909, 0, uuid);
+    ctx.send(909, afBody(ctx.player), 0, uuid);
+  },
+  910: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 910, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 910, -1, uuid);
+    const c = afLeijiClaim(p, d?.str);
+    if (!c.ok) {
+      ctx.log('APRILFOOLS 910 reject ' + String(d?.str ?? '') + ' ' + String(c.reason ?? ''));
+      return ackCode(ctx, 910, -1, uuid);
+    }
+    let granted = 0;
+    if (c.row?.item && grantFwItem(ctx, c.row.item[0], c.row.item[1])) granted++;
+    world.save();
+    ctx.send(910, afBody(p), 0, uuid);
+    ctx.log('APRILFOOLS 910 claim id=' + String(c.row?.id ?? '') + ' grants=' + granted + ' sum=' + c.state.sum);
+  },
+  912: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 912, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 912, -1, uuid);
+    const plan = afDrawPlan(d?.it1);
+    if (!plan.ok) {
+      ctx.log('APRILFOOLS 912 reject count=' + String(d?.it1 ?? '') + ' ' + String(plan.reason ?? ''));
+      return ackCode(ctx, 912, -1, uuid);
+    }
+    if (plan.pay && !consumeItems(p, [{ tempId: plan.pay[0], count: plan.pay[1] }])) {
+      ctx.log('APRILFOOLS 912 no-item ' + plan.pay[0] + 'x' + plan.pay[1]);
+      return ackCode(ctx, 912, -1, uuid);
+    }
+    const dr = afDrawApply(p, plan.count);
+    world.save();
+    ctx.send(912, afBody(p), 0, uuid);
+    ctx.log('APRILFOOLS 912 draw n=' + plan.count + ' gain=' + dr.gain + ' sum=' + dr.state.sum + ' starNum=' + dr.state.starNum);
+  },
+  913: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 913, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 913, -1, uuid);
+    const plan = afDrawPlan(d?.it);
+    if (!plan.ok) {
+      ctx.log('APRILFOOLS 913 reject count=' + String(d?.it ?? '') + ' ' + String(plan.reason ?? ''));
+      return ackCode(ctx, 913, -1, uuid);
+    }
+    if (plan.pay && !consumeItems(p, [{ tempId: plan.pay[0], count: plan.pay[1] }])) {
+      ctx.log('APRILFOOLS 913 no-item ' + plan.pay[0] + 'x' + plan.pay[1]);
+      return ackCode(ctx, 913, -1, uuid);
+    }
+    const dr = afDrawApply(p, plan.count);
+    world.save();
+    ctx.send(913, afBody(p), 0, uuid);
+    ctx.log('APRILFOOLS 913 draw n=' + plan.count + ' gain=' + dr.gain + ' sum=' + dr.state.sum);
+  },
+  914: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 914, 0, uuid);
+    ctx.send(914, afBody(ctx.player), 0, uuid);
+  },
+  // 1857 升星（星满后 confirm）；1858 拉状态；1859 星耀寻宝抽取 Int2Msg{it1:1|10,it2:skip}
+  1857: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1857, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1857, -1, uuid);
+    const plan = afStarPlan(p);
+    if (!plan.ok) {
+      ctx.log('APRILFOOLS 1857 reject lv=' + plan.lv + ' ' + String(plan.reason ?? ''));
+      return ackCode(ctx, 1857, -1, uuid);
+    }
+    if (plan.pay && !consumeItems(p, [{ tempId: plan.pay[0], count: plan.pay[1] }])) {
+      ctx.log('APRILFOOLS 1857 no-item ' + plan.pay[0] + 'x' + plan.pay[1]);
+      return ackCode(ctx, 1857, -1, uuid);
+    }
+    const up = afStarApply(p);
+    world.save();
+    ctx.send(1857, afBody(p), 0, uuid);
+    ctx.log('APRILFOOLS 1857 starup ' + plan.lv + '->' + up.state.starLv + ' left=' + up.state.starNum);
+  },
+  1858: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1858, 0, uuid);
+    ctx.send(1858, afBody(ctx.player), 0, uuid);
+  },
+  1859: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1859, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1859, -1, uuid);
+    const plan = afDrawPlan(d?.it1);
+    if (!plan.ok) {
+      ctx.log('APRILFOOLS 1859 reject count=' + String(d?.it1 ?? '') + ' ' + String(plan.reason ?? ''));
+      return ackCode(ctx, 1859, -1, uuid);
+    }
+    if (plan.pay && !consumeItems(p, [{ tempId: plan.pay[0], count: plan.pay[1] }])) {
+      ctx.log('APRILFOOLS 1859 no-item ' + plan.pay[0] + 'x' + plan.pay[1]);
+      return ackCode(ctx, 1859, -1, uuid);
+    }
+    const dr = afDrawApply(p, plan.count);
+    world.save();
+    ctx.send(1859, afBody(p), 0, uuid);
+    ctx.log('APRILFOOLS 1859 draw n=' + plan.count + ' gain=' + dr.gain + ' sum=' + dr.state.sum + ' starNum=' + dr.state.starNum);
+  },
   // ---- 第 113 轮：春节转盘 SpringPrizeDrawDlg 族 738/740/741/742（只读，见 server/src/springprize.ts）----
   // 738/741 是 bodyless；742 回调读 IdMsg.str；740 换大奖无回调。740/742 的 resp 仅在
   // MessageProto 枚举出现、client-hot 无 S2C_740/S2C_742 业务引用，不计入「已下发」口径。
@@ -12742,6 +12838,27 @@ const handlers: Record<number, Handler> = {
         zqtHydTick(p, Date.now());
         world.save();
         act = 'zqt-hyd day=' + hy.day;
+      } else if (cmd.cmd === 'afReset') {
+        // afReset：清空愚人节寻宝台账（次数/星耀/累计档），仅内网 gmIsLocalAddr 闸门内。
+        const cleared = afReset(p);
+        world.save();
+        act = 'af-reset leiji=' + cleared;
+      } else if (cmd.cmd === 'afGive') {
+        // afGive,<tempId>,<n>：发道具（默认 I0120055 寻宝券），用于本地验证 1859/912 的抽取链。
+        const tid = String(cmd.args[0] ?? '').trim() || 'I0120055';
+        const n = Math.max(1, Math.min(100000, Math.trunc(Number(cmd.args[1]) || 1)));
+        const okGive = grantFwItem(ctx, tid, n);
+        void okGive;
+        world.save();
+        act = 'af-give ' + tid + 'x' + n;
+      } else if (cmd.cmd === 'afStar') {
+        // afStar,<n>：直接设定星耀值（不动等级），用于本地验证 1857 升星。
+        const n = Math.max(0, Math.min(1000000, Math.trunc(Number(cmd.args[0]) || 0)));
+        const st = afStateOf(p);
+        st.starNum = n;
+        p.af = { sum: st.sum, starLv: st.starLv, starNum: st.starNum, leiji: st.leiji.slice() };
+        world.save();
+        act = 'af-star lv=' + st.starLv + ' num=' + n;
       } else if (cmd.cmd === 'motaNext') {
         // motaNext：把当前魔塔阶段立刻推进一格（仅内网；用于本地验证 1416 的两类阶段事件）。
         const mst = motaStateOf(p);

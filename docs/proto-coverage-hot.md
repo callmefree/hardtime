@@ -8,13 +8,13 @@
 | 维度 | 数值 | 口径 |
 |---|---|---|
 | 热更表消息号 | req 727 / resp 1064 / 并集 1298 | `proto/hot/msgmap.json` |
-| 服务端 handler | **1030** | `server/src/index.ts` handler 表 |
-| 服务端字面量下发号 | **976** | `ctx.send(<id>)` / `sendAs(<id>)` |
+| 服务端 handler | **1033** | `server/src/index.ts` handler 表 |
+| 服务端字面量下发号 | **979** | `ctx.send(<id>)` / `sendAs(<id>)` |
 | C2S 客户端可达 | **1007**（有请求体 696 + 无请求体 311） | client-hot 源码引用 ∩ 热更表 |
-| C2S 已实现 / 缺口 | **973 / 34**（96.6%） | 可达 ∩ handler |
+| C2S 已实现 / 缺口 | **976 / 31**（96.9%） | 可达 ∩ handler |
 | S2C 客户端有消费者 | **846** | client-hot 源码引用 ∩ 热更表 |
-| S2C 已下发 / 缺口 | **752 / 94**（88.9%） | 消费者 ∩ 字面量下发 |
-| S2C 协议不可下发 / 可下发缺口 | **21 / 73**（可下发口径 91.2%） | 两表均无 resp 类型者单列，不计入待实现 |
+| S2C 已下发 / 缺口 | **755 / 91**（89.2%） | 消费者 ∩ 字面量下发 |
+| S2C 协议不可下发 / 可下发缺口 | **21 / 70**（可下发口径 91.5%） | 两表均无 resp 类型者单列，不计入待实现 |
 | 表外死号 | handler 15 / send 3 | 号不在 req ∪ resp |
 
 ## 1. 为什么不是「727 条全写 handler」
@@ -27,7 +27,6 @@
 
 | 模块 | 缺口号数 | 号列表（前 12） |
 |---|---|---|
-| `AprilFoolsZhuanPanView.ts` | 3 | 1857, 1858, 1859 |
 | `TeamFubenWishDlg.ts` | 2 | 724, 725 |
 | `MagicCorruptionView.ts` | 2 | 1303, 1304 |
 | `TanTanView.ts` | 2 | 1852, 1853 |
@@ -52,7 +51,7 @@
 
 ## 3. S2C 缺口按响应类型归组（前 20）
 
-> 只统计**可下发**缺口（73 个）；另有 21 个号在两表都没有 resp 类型（encodeResp 会抛 no response type），协议层不可下发，见 §3.1。
+> 只统计**可下发**缺口（70 个）；另有 21 个号在两表都没有 resp 类型（encodeResp 会抛 no response type），协议层不可下发，见 §3.1。
 
 | 响应类型 | 缺口号数 | 号列表（前 10） |
 |---|---|---|
@@ -64,8 +63,6 @@
 | `IdsMsg` | 3 | 115, 479, 1961 |
 | `CombatLogList` | 2 | 967, 1908 |
 | `Str3Msg` | 2 | 1501, 1791 |
-| `XunBaoInfo` | 2 | 1857, 1858 |
-| `Int2Msg` | 2 | 1859, 2148 |
 | `Id2Msg` | 2 | 1962, 1964 |
 | `CrossRequest` | 1 | 42 |
 | `HaredInfo` | 1 | 45 |
@@ -76,6 +73,8 @@
 | `NianShouSettleMsg` | 1 | 751 |
 | `GuildCombatLogList` | 1 | 1113 |
 | `TaskDataAndSerProgress` | 1 | 1351 |
+| `BaoShiChaCaoList` | 1 | 1966 |
+| `DuoCaiBaoShiList` | 1 | 1977 |
 
 ### 3.1 协议不可下发（21 号）
 
