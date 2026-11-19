@@ -204,6 +204,12 @@ export function wvTrapTemplateCount(): number {
   return TRAP_DEF.size;
 }
 
+/** TrapData.id 的 delayTime 原值；模板不存在返回 null（31 的接线侧必须先过这一关）。 */
+export function wvTrapDelayOf(templateId: string): number | null {
+  const id = String(templateId ?? '').trim();
+  return id ? trapDelay(id) : null;
+}
+
 /**
  * 31 AroundTrap：在视野内布一批陷阱。
  * 客户端 addTraps 对每行先 getData(TrapData, templateId)，查不到直接 continue（静默丢弃），

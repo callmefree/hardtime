@@ -45,3 +45,5 @@ done
   printf '%s\n' "${rows[@]}"
 } > "$out"
 echo "regress: $pass passed, $fail failed -> $out"
+# 退出码必须反映失败数：否则 gate 脚本里的 REGRESS_RC 恒为 0，红会被吞掉。
+[ "$fail" -eq 0 ]

@@ -70,7 +70,7 @@ import { mountActivate, mountInfoPayload, mountSetRiding, mountUpgrade } from '.
 import { loadAuctionSeeds, listingInfo, type Listing } from './auction.ts';
 import { mpClamp, mpJoin, mpLeave, mpRoster, mpSetEmit, mpTargets, mpTargetsOf, sceneKeyOf } from './multiplayer.ts';
 // 第 189 轮 Batch-A1：世界视图与角色状态推送载荷（14/16/19/21/24/28/31/32/33/34/37）
-import { wvIdMsg, wvInt2Msg, wvItemsResp, wvMapChangeRes, wvMoveReq, wvParamChangeResp, wvPlayerStyle, wvPositionResp } from './worldview.ts';
+import { wvAroundTrap, wvIdMsg, wvInt2Msg, wvItemsResp, wvMapChangeRes, wvMoveReq, wvParamChangeResp, wvPlayerStyle, wvPositionResp } from './worldview.ts';
 import { chatRecipients, CHAT } from './chat.ts';
 import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from './liaotian.ts';
 import { roomPeers } from './roomsync.ts';
@@ -153,6 +153,10 @@ import {
 import { fbFreeConsume, fbFreeGrant, fbFreeRows } from './fbfree.ts';
 // 第 193 轮：声望（MonsterData.shengWang 击杀掉落 + ShengWangData 等级阈值；登录 shengWangLv / S2C_225）
 import { swAdd, swApplyKill, swAttrs, swReset, swRows } from './shengwang.ts';
+// 第 194 轮 M1-a：31 陷阱台账 / 120 技能 CD 台账 / 429 猎人补给横幅
+import { tpAdd, tpList } from './trappush.ts';
+import { scOnCast, scRemaining, scReset, scSet } from './skillcd.ts';
+import { htBanner } from './hunter.ts';
 // 第 169 轮：战团 ZhanTuan 族（1561 角色列表 / 1562 卡片加成 / 1563 领卡 / 1564 机器人任务 / 1565 领任务）
 import { ztClaimCard, ztClaimTask, ztJiachengPayload, ztRewardPayload, ztRoleListPayload, ztSummary } from './zhantuan.ts';
 import {
@@ -12339,6 +12343,10 @@ const handlers: Record<number, Handler> = {
   // C2S_111 ReleaseSkill -> S2C_111 ReleaseSkillResp（伤害与死亡都走 actors）
   111: (d, ctx, uuid) => {
     if (!ctx.player || !d) return;
+    // 第 194 轮 M1-a：客户端传的 skillId 就是 realId（formatStr('%s%s', id, pad3(lv))）。
+    // 先落 CD 台账，再把 120 推给同一请求；不拦截施法（服务端原本不校验 CD）。
+    const castSkillId = String((d as any).skillId ?? '').trim();
+    const castCdMs = scOnCast(ctx.player, castSkillId);
     const targets = (Array.isArray(d.targetList) && d.targetList.length
       ? d.targetList
       : d.targetId ? [d.targetId] : []) as string[];
@@ -12386,6 +12394,28 @@ const handlers: Record<number, Handler> = {
       time: Date.now(),
       actors,
     }, 0, uuid);
+    // 第 194 轮 M1-a：120 当前剩余 CD（旧表没有 resp，只能 HOT 下发）
+    if (isHot() && castCdMs > 0) {
+      ctx.push(120, { strValue: castSkillId, intValue: castCdMs }, 0, uuid);
+    }
+    // 第 194 轮 M1-a：31 陷阱实体。模板 = 'trap'+realId，命中 TrapData 才发；
+    // 台账按地图保存，同一张图的其他在线玩家也收一帧（客户端 addTraps 按 id 去重）。
+    {
+      const mapId = String(ctx.player.mapId ?? '');
+      const tx = Number((d as any).releaseX ?? (d as any).selfX ?? 0);
+      const ty = Number((d as any).releaseY ?? (d as any).selfY ?? 0);
+      const trap = tpAdd(mapId, ctx.player.id, castSkillId, tx, ty, Number((d as any).dir ?? 0));
+      if (trap) {
+        const trapBody = wvAroundTrap([trap]);
+        ctx.send(31, trapBody, 0, uuid);
+        for (const c of liveCtxs) {
+          if (c.connId === ctx.connId) continue;
+          if (!c.player || c.player.mapId !== mapId) continue;
+          c.send(31, trapBody, 0, 0);
+        }
+        ctx.log('TRAP 31 ' + trap.templateId + ' id=' + trap.id + ' at ' + tx + ',' + ty);
+      }
+    }
     for (const a of actors as any[]) {
       if (!a.death) continue;
       onMonsterDead(ctx, a.id);
@@ -12454,6 +12484,20 @@ const handlers: Record<number, Handler> = {
         // swReset：清空声望点数（重测用）。客户端要等下次登录或收到 225 才看到回到 lv1。
         act = swReset(p) ? 'sw-reset' : 'fail sw-reset';
         if (act === 'sw-reset') world.save();
+      } else if (cmd.cmd === 'cdReset') {
+        // cdReset：清空技能 CD 台账（重测用）。登录 S2C_193 的 cdTime 随之为 0。
+        const cleared = scReset(p);
+        world.save();
+        act = 'cd-reset ' + cleared;
+      } else if (cmd.cmd === 'cdSet') {
+        // cdSet,<技能id>,<毫秒>：把剩余 CD 设成指定值（重测用）。技能 id 走 scRealId 规则。
+        const set = scSet(p, cmd.args[0] ?? '10004', 1, Number(cmd.args[1] ?? 0));
+        if (set) {
+          world.save();
+          act = 'cd-set ' + set.realId + ' left=' + Math.max(0, set.until - Date.now());
+        } else {
+          act = 'fail cd-set ' + (cmd.args.join('|') || '-');
+        }
       }
     }
     ctx.log('GM ' + (p?.name ?? '-') + ' level=' + gmCommandAllow(cmd.cmd) + ' known=' + known + ' cmd=' + cmd.cmd + ' args=' + cmd.args.join('|') + ' act=' + act);
@@ -12880,7 +12924,8 @@ function pushSkills(ctx: Ctx) {
   if (p) p.skills = [{ id: '10004', lv: 1 }];
   {
     ctx.send(193, {
-      skillList: [{ id: '10004', lv: 1, exp: 0, talentPoint: 0, type: 0, cdTime: 0, releaseNum: 1 }],
+      // 第 194 轮 M1-a：cdTime 按 skillcd 台账填真实剩余毫秒（客户端 initSkill 直接加到 cdEndTime）。
+      skillList: [{ id: '10004', lv: 1, exp: 0, talentPoint: 0, type: 0, cdTime: p ? scRemaining(p, '10004', 1) : 0, releaseNum: 1 }],
     }, 0, 0);
     ctx.log('SKILL PUSH 10004');
   }
@@ -13473,6 +13518,14 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
   ctx.py = py;
   ctx.monsters.clear();
   ctx.send(201, { mapId, x: px, y: py }, 0, uuid);
+  // 第 194 轮 M1-a：进图补发该图还活着的陷阱（31 是纯 S2C，两表都有 AroundTrap）。
+  {
+    const trapsNow = tpList(mapId);
+    if (trapsNow.length) {
+      ctx.send(31, wvAroundTrap(trapsNow), 0, 0);
+      ctx.log('TRAP 31 snapshot ' + trapsNow.length + ' map=' + mapId);
+    }
+  }
   mpJoin(ctx);
   ctx.log(`ENTER MAP ${mapId} ${def.name} res=${def.resId} at ${px},${py}`);
   // 第 82 轮：进副本立刻把在场名单扇给同实例的伙伴（普通图 320 / 大秘境 789）；
@@ -13820,6 +13873,9 @@ function pushExtend(ctx: Ctx) {
   ctx.extPushed = true;
   // 第 189 轮 Batch-A6：首充三行三槽（GiftData type=4 → 201/202/203；type=38 → 303000..303002）
   const apShouChong = apShouChongLogin();
+  // 第 194 轮 M1-a：429 猎人补给横幅（旧表没有 resp ⇒ 仅 HOT；当前配置窗口 2025-02-20 已过期，
+  // 所以生产表现是 intValue=1 隐藏，strValue 仍给结束毫秒供客户端复用）。
+  if (isHot()) ctx.send(429, htBanner(p), 0, 0);
   ctx.send(4, {
     ...(blankResp(4) ?? {}),
     // 第 192 轮：副本免费次数（repeated SImap，两表 tag 16）。当前 FubenConfig.freeTimes 全 0，

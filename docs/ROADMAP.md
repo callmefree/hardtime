@@ -1,24 +1,24 @@
 # 项目路线图与现状（ROADMAP）
 
 > 本文件由 `node tools/roadmap.mjs` 生成，**请勿手改**；数字全部来自 `tools/coverage-hot.mjs` 实测。
-> 生成时间：2026-11-19 09:29:16 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
+> 生成时间：2026-11-19 10:33:42 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
 
 ## 一句话现状
 
-C2S 已实现 **967/1007**（96.0%），S2C 已下发 **740/846**（87.5%）；去重后仍有 **114** 个协议号未实现，其中 **60** 个是缺外部条件的硬阻塞；其余 **54** 个经逐号审计为 **B 类 43 个（需先补数据模型）** 与 **C 类 11 个（客户端无行为，只能 ack）**。此前审计出的 **A 类 8 个有真实数据源，已在第 191 轮 B1 全部接线**；第 192/193 轮又补完 **2 个 B 类模型**（`315 225`）。
+C2S 已实现 **967/1007**（96.0%），S2C 已下发 **743/846**（87.8%）；去重后仍有 **111** 个协议号未实现，其中 **60** 个是缺外部条件的硬阻塞；其余 **51** 个经逐号审计为 **B 类 40 个（需先补数据模型）** 与 **C 类 11 个（客户端无行为，只能 ack）**。此前审计出的 **A 类 8 个有真实数据源，已在第 191 轮 B1 全部接线**；第 192–194 轮又补完 **5 个 B 类模型**（`315 225 31 120 429`）。
 
 ## 覆盖快照（实测）
 
 | 指标 | 数值 |
 | --- | --- |
 | C2S 可达 / 已实现 / 缺口 | 1007 / **967**（96.0%） / 40 |
-| S2C 有消费者 / 已下发 / 缺口 | 846 / **740**（87.5%） / 106 |
+| S2C 有消费者 / 已下发 / 缺口 | 846 / **743**（87.8%） / 103 |
 | keyed handler 数 | 1024 |
-| 字面量下发点数 | 962 |
-| 未实现唯一号（去重） | 114 |
+| 字面量下发点数 | 965 |
+| 未实现唯一号（去重） | 111 |
 | 已完成 A 类（第 191 轮 B1） | 8 |
-| 后续补模型已完成（第 192/193 轮） | 2 |
-| 硬阻塞 / B 类需补模型 / C 类无行为 | 60 / 43 / 11 |
+| 后续补模型已完成（第 192–194 轮） | 5 |
+| 硬阻塞 / B 类需补模型 / C 类无行为 | 60 / 40 / 11 |
 
 > 口径：C2S 可达 = client-hot 源码真实引用（排除 MessageProto.ts）；S2C 有消费者 = 有 netFun/addEvent 注册；已下发 = index.ts 里 `ctx.send(<字面量>)`。明细见 `docs/proto-coverage-hot.md`。
 
@@ -105,18 +105,18 @@ C2S 已实现 **967/1007**（96.0%），S2C 已下发 **740/846**（87.5%）；�
 | --- | --- |
 | `85 480 532 733 953 989 1079 1511` | 有真实配置/台账，已在第 191 轮 B1 接线并通过双表 e2e；明细见 `docs/status.md` 第 191 轮小节。 |
 
-## 已完成 B 类补模型（2 号，第 192/193 轮）
+## 已完成 B 类补模型（5 号，第 192–194 轮）
 
 | 号 | 模型 | 数据源与结论 |
 | --- | --- | --- |
 | 315 | 副本免费次数 | `FubenConfig.freeTimes`（现网全 0）+ GM 授予 + C2S_209 消费；登录 S2C_4.fbFreeEnterCount 与 S2C_315 单图更新。见 `docs/status.md` 第 192 轮。 |
 | 225 | 声望等级 | `MonsterData.shengWang`（448 只怪，type/amount/chance 百分比）+ `ShengWangData.need` 累计阈值；击杀结算推 S2C_11 点数与 S2C_225 升级行，登录带 shengWangLv。见 `docs/status.md` 第 193 轮。 |
 
-## 待补模型（B 类，43 号）
+## 待补模型（B 类，40 号）
 
 | 客户端族 | 号数 | 号 |
 | --- | --- | --- |
-| NetClient.ts | 17 | `31 114 115 116 117 118 119 120 122 197 429 933 967 1501 1791 1795 2061` |
+| NetClient.ts | 14 | `114 115 116 117 118 119 122 197 933 967 1501 1791 1795 2061` |
 | FubenView.ts | 3 | `340 1503 1697` |
 | GuildMoTaManager.ts | 3 | `1412 1416 1421` |
 | AprilFoolsZhuanPanView.ts | 3 | `1857 1858 1859` |
@@ -158,9 +158,9 @@ C 类客户端 `netFun` 是空函数或只 log，接了对玩家零收益；若�
 
 | 批 | 号数 | 族 | 号 |
 | --- | --- | --- | --- |
-| M1 | 11 | NetClient.ts | `31 114 115 116 117 118 119 120 122 197 429` |
-| M2 | 11 | NetClient.ts、FubenView.ts、GuildMoTaManager.ts | `933 967 1501 1791 1795 2061 340 1503 1697 1412 1416` |
-| M3 | 11 | GuildMoTaManager.ts、AprilFoolsZhuanPanView.ts、RedPointManager.ts、TanTanView.ts、ZhuLiZhuiGanDlg.ts、TeamFubenWishDlg.ts | `1421 1857 1858 1859 531 779 1852 1853 2063 2064 724` |
+| M1 | 10 | NetClient.ts | `114 115 116 117 118 119 122 197 933 967` |
+| M2 | 10 | NetClient.ts、FubenView.ts、GuildMoTaManager.ts | `1501 1791 1795 2061 340 1503 1697 1412 1416 1421` |
+| M3 | 10 | AprilFoolsZhuanPanView.ts、RedPointManager.ts、TanTanView.ts、ZhuLiZhuiGanDlg.ts、TeamFubenWishDlg.ts | `1857 1858 1859 531 779 1852 1853 2063 2064 724` |
 | M4 | 10 | GuildManager.ts、ReturnActivityManager.ts、PlotMainUI.ts、ElevenActManager.ts、TBCEveManager.ts、ActManager.ts、AprilFoolsManager.ts、HalfYearManager.ts、ZGZLManager.ts、TeamFbSignItem.ts | `1113 1351 1395 1446 1504 1781 1864 1889 2062 2142` |
 
 节奏：每批走**轻量门禁**（语法 + unit + 隔离服 e2e + 默认表 regress + coverage + proto-compat）即提交；每 3 批走一次**完整八步**（加 9100/19100 全量 acceptance 77 项 + 四份长文档同步 + 覆盖率文档再生）。

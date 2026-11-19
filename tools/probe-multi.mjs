@@ -78,7 +78,9 @@ ck('A move fans out S2C_19 to B', b.get(19).some((d) => d?.id === p1.id));
 // 状态隔离：A 强化，test2 存档逐字节不变；并证明 A 自身确实变了（断言非空洞）
 const snap2 = JSON.stringify(world().players.find((p) => p.accountId === 'test2'));
 const snap1 = JSON.stringify(world().players.find((p) => p.accountId === 'test1'));
-await a.send(53, { weidu: 2, buwei: 0 });
+// 用部位 1（lv15 起，needLv=8）而不是部位 0：部位 0 的强化等级随回归累积到 188 后
+// 需要角色 lv53，test1 只有 52，会走「需要等级」失败分支，让隔离性断言变成假红。
+await a.send(53, { weidu: 2, buwei: 1 });
 await sleep(400);
 const after2 = JSON.stringify(world().players.find((p) => p.accountId === 'test2'));
 const after1 = JSON.stringify(world().players.find((p) => p.accountId === 'test1'));
