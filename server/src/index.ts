@@ -83,7 +83,7 @@ import { auctionPeers } from './auctionsync.ts';
 import { arenaRankBody, arenaRankPeers } from './arenarank.ts';
 import { rechainGuilds, sanitizeLegacyGuilds, registerGuild, findGuild, allGuilds, dropGuild, guildPeers, guildListBody, applyToGuild, cancelApply, approveIntoGuild, quitGuild } from './guildsync.ts';
 import { gsCreateGate, gsGradePayload, gsGradePlan, gsInviteAnswer, gsOneKeyPick, gsOneKeyThresholdOf, gsNameCheck, gsSkillKnown, gsSkillUpPayload, gsSkillUpgradePlan } from './guildskill.ts';
-import { setChallenge, takeChallenge, resolveDuel, challengeLogFor, arenaStatusFor, shengyaFor, claimMilestone, claimShengya, buyChallenge, arenaRewardList } from './arenapvp.ts';
+import { setChallenge, takeChallenge, peekChallenge, pvpPreviewWin, resolveDuel, challengeLogFor, arenaStatusFor, shengyaFor, claimMilestone, claimShengya, buyChallenge, arenaRewardList } from './arenapvp.ts';
 import {
   gwAccPayload, gwActivityPayload, gwAssignLane, gwAutoAllocate, gwBattleFieldPayload, gwBattleLogPayload,
   gwBoxPayload, gwChallenge, gwCrossRankPayload, gwDatePayload, gwEmptyState, gwFightResultPayload,
@@ -369,7 +369,8 @@ import {
   WG_TYPES, wgAllPayloads, wgPayload, wgStateOf, wgUnlockPlan, wgUnlockApply,
   wgWear, wgUpgradePlan, wgUpgradeApply, wgUnequip,
 } from './waiguan.ts';
-import { acRankPayload, acStatusPayload, acBattleStartPayload, acResultPayload, acQuickChallenge, acLogPayload, acReplayPayload, acClaimReward, acParseRewards } from './arenacross.ts';
+import { acRankPayload, acStatusPayload, acBattleStartPayload, acResultPayload, acOwnResult, acQuickChallenge, acLogPayload, acReplayPayload, acClaimReward, acParseRewards, acTakePending } from './arenacross.ts';
+import { clCombatLogListOf } from './combatlog.ts';
 import {
   ybApply, ybInfoPayload, ybListPayload, ybPartnersPayload, ybRankPayload,
   ybRecruitPayload, ybReRegAll, ybRewardPayload, ybStateOf,
@@ -856,6 +857,29 @@ function broadcastArenaRank(): void {
   if (peers.length) peers[0].log('ARENA RANK SYNC -> ' + peers.length + ' peer(s)');
 }
 
+
+/**
+ * 第 229 轮（P7 / R4 本服化）：本服 1v1 的逐帧战斗载荷（S2C_637 CombatLogList）。
+ * 客户端 netFun[S2C_637] = initCombatLit(body) 然后立刻 onQuickChallenge() 发 C2S_638，
+ * 而 635 的 netFun onTZSuccess 会打开 ArenaBattleView 并 playBattle —— playBattle 读的是
+ * 此前 initCombatLit 写下的 CombatList，为空就 closeDlg。所以 637 必须先于 635 下发。
+ * 胜方用 pvpPreviewWin（与 resolveDuel 同规则），保证播放出的胜负与 638 结算一致。
+ * 逐帧数值是本地设计值·非官方还原（血线按 statsOf 的 maxHp 线性下降）；
+ * 未命中存档的对手（机器人陪练）按 lv 合成快照。
+ */
+function pvpCombatPreview(p: PlayerRecord, targetId: string): Record<string, unknown> {
+  const def = targetId ? world.byId(targetId) : undefined;
+  const self = { id: String(p.id), name: String(p.name ?? ''), lv: Number(p.lv ?? 1), vocation: Number(p.vocation ?? 1) };
+  const other = def ? { id: String(def.id), name: String(def.name ?? ''), lv: Number(def.lv ?? 1), vocation: Number(def.vocation ?? 1) } : null;
+  const win = pvpPreviewWin(self, other);
+  const log = {
+    id: 'pvp-preview-' + self.id,
+    res: win ? 1 : 2,
+    playerInfo: [self],
+    playerInfotarget: [other ?? { id: 'pvp-robot', name: '竞技场陪练', lv: 5, vocation: 1 }],
+  };
+  return clCombatLogListOf(log, { resolve: (id: string) => world.byId(id) });
+}
 /** 第 71 轮：公会状态变化（入会申请/审批/退出/改公告/捐献）后把 233/250/240
  * 扇出给同 guild 的其他在线成员；触发连接自己已有 handler 响应，不重复推。
  * 每帧 guildInfoPayload 按各自 c.player 算，共享 canon 保证内容一致。 */
@@ -11397,16 +11421,20 @@ const handlers: Record<number, Handler> = {
     ctx.log("ACROSS 964 " + String(ctx.player?.name ?? "?") + " it1=" + String(d?.it1 ?? 0) + " zhanliSum=" + String(body.zhanliSum));
   },
   // 965 Str3Msg{accountId, serverId, ascriptSerId} -> CrossArenaRankInfo（语义=开战双方）：
-  // group 1 我方 / group 2 对手，各恰 3 人；同时结算并补推 968（967 CombatLogList 未实现，
-  // BattleView 见 CombatList 为空会立刻关界面、onFinish 永不触发，不补 968 玩家拿不到结算）。
+  // group 1 我方 / group 2 对手，各恰 3 人；同时结算。
+  // 帧序（第 229 轮 P7/R4 修正）：965 开战名单 -> 967 逐帧战斗载荷 -> 播放器播完由 onFinish 发
+  // C2S_968{str:""} -> 968 handler 用 acTakePending 幂等回放同一场 -> 结算框。
+  // **这里不主动推 968**：客户端 S2C_968 会立刻 showDlg(ArenaThreeResultDlg)，结算框会盖在
+  // ArenaThreeBattleView 之上（第 229 轮复核 P1-1），并与 onFinish 的 968 请求叠加。
   965: (d, ctx, uuid) => {
     const p = ctx.player;
     const target = String(d?.strValue1 ?? "");
     const out = acBattleStartPayload(ctx, target, liveCtxs);
     ctx.send(965, out.body, 0, uuid);
+    // 第 229 轮（P7 / R4 本服化）：补推 967 CombatLogList（逐帧战斗载荷）+ 970 状态刷新。
     if (p) {
       for (const c of ctxsOfPlayer(p.id)) {
-        c.send(968, acResultPayload(p.id, out.log.id) ?? out.log, 0, 0);
+        c.push(967, clCombatLogListOf(out.log, { resolve: (id: string) => world.byId(id) }), 0, 0);
         c.send(970, acStatusPayload(p.id, isHot()), 0, 0);
       }
     }
@@ -11421,7 +11449,12 @@ const handlers: Record<number, Handler> = {
   968: (d, ctx, uuid) => {
     const p = ctx.player;
     const id = String(d?.str ?? "");
-    const stored = p && id ? acResultPayload(p.id, id) : null;
+    // 第 229 轮：967 下发后，客户端播完战斗会发 C2S_968{str:""} 来要这一场的结果。
+    // 直接走快速挑战会再结算一场（积分二次变动），所以先用 965/637 结算时记下的 pending 幂等回放；
+    // 没有 pending（例如探针直接发 968{str:""}）才真结算一场，保留既有语义。
+    const pend = p && !id ? acTakePending(p.id) : null;
+    // 非空 id 只在自己的 logs 里找（byId 是全局表，越过它会看到别人的战报）；查不到就退最近一场，绝不新结算。
+    const stored = pend ? acResultPayload(p.id, pend) : (p && id ? (acOwnResult(p.id, id) ?? acResultPayload(p.id)) : null);
     const body = stored ?? acQuickChallenge(ctx, liveCtxs);
     ctx.send(968, body, 0, uuid);
     if (p) for (const c of ctxsOfPlayer(p.id)) {
@@ -11642,8 +11675,14 @@ const handlers: Record<number, Handler> = {
   // 635 ArenaRankInfo：记录挑战关系，回合法非空帧触发 netFun onTZSuccess -> 战斗界面。
   635: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (p) setChallenge(p.id, String(d?.str1 ?? ''));
+    const targetId = String(d?.str1 ?? '');
+    if (p) {
+      setChallenge(p.id, targetId);
+      // 第 229 轮：先下发 637 逐帧载荷，再回 635 开战名单（顺序反了客户端 playBattle 拿不到 CombatList 会立刻关界面）。
+      for (const c of ctxsOfPlayer(p.id)) c.push(637, pvpCombatPreview(p, targetId), 0, 0);
+    }
     ctx.send(635, arenaRankBody(ctx, liveCtxs, isHot()), 0, uuid);
+    if (p) ctx.log('ARENA 635 ' + String(p.name) + ' target=' + (targetId || '-') + ' preview=637');
   },
   // 636 ChallengeLog：共享战报（无战报下发系统占位保非空帧）。
   636: (_d, ctx, uuid) => {
@@ -11651,7 +11690,11 @@ const handlers: Record<number, Handler> = {
   },
   // 637 CombatLogList：netFun initCombatLit(e) 读 e.list，必须非空。
   637: (_d, ctx, uuid) => {
-    ctx.send(637, { list: [ { playerId: ctx.player?.id ?? '', list: [] } ] }, 0, uuid);
+    const p = ctx.player;
+    // 第 229 轮：回该玩家当前挑战关系对应的逐帧载荷（只读 peek，不消费 pending）。
+    // 无挑战关系/无玩家时退化为单人空时间线，保持非空帧（客户端 initCombatLit 读 e.list）。
+    if (p) ctx.send(637, pvpCombatPreview(p, peekChallenge(p.id) ?? ''), 0, uuid);
+    else ctx.send(637, { list: [ { playerId: '', list: [] } ] }, 0, uuid);
   },
   // 638 FightResult：核心——结算一次挑战，攻击方 + 被挑战方（在线）各收一份双视角结果。
   638: (_d, ctx, uuid) => {

@@ -147,7 +147,18 @@ function client(tag) {
     if (b.length >= 14 && (msgmap.resp[String(id)] || msgmap.req[String(id)])) { try { d = dec(id, b.subarray(14)); } catch (err) { d = null; } }
     got.push({ id, uuid, code, d });
   });
-  const send = async (id, o) => { ws.send(frame(id, seq++, enc(id, o))); await sleep(320); };
+  // F13①：固定 sleep 会在登录推送积压时漏读回帧（第 229 轮 acc16 的 945 假红）。
+  // 有 resp/req 类型的号按 uuid（或服务端 uuid=0 广播）做有界轮询；无类型号仍保留短 sleep。
+  const send = async (id, o) => {
+    const u = seq++;
+    const hitCount = () => got.filter((x) => x.id === id && (x.uuid === u || x.uuid === 0)).length;
+    const before = hitCount();
+    ws.send(frame(id, u, enc(id, o)));
+    if (!msgmap.resp[String(id)] && !msgmap.req[String(id)]) { await sleep(160); return u; }
+    const t0 = Date.now();
+    while (Date.now() - t0 < 3000 && !netError && hitCount() <= before) await sleep(30);
+    return u;
+  };
   const clear = () => { got.length = 0; };
   const hits = (mid) => got.filter((x) => x.id === mid);
   const resps = (mid) => hits(mid).filter((x) => x.d !== null);

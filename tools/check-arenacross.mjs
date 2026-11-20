@@ -220,21 +220,27 @@ ck('965 group 1/2', rows965.length === 2 && Number(rows965[0].group) === 1 && Nu
 ck('965 每行 3 人', rows965.length === 2 && rows965.every((r) => (r.arenaPlayerInfo || []).length === 3));
 ck('965 logId 非空', r965 && r965.obj && String(r965.obj.logId || '').length > 0);
 
-const r968push = await waitF(c, 968, undefined, 6000);
-ck('965 后补推 968 结算', !!r968push && r968push.code === 0);
-const res968 = (r968push && r968push.obj) || {};
+// 第 229 轮 P1-1：965 只发名单 + 967，不再主动推 968；结果由客户端播完后发 968{str:""} 取回
+const push968 = await waitF(c, 968, undefined, 1200);
+ck('965 不再主动推 968', !push968);
+
+const u968 = c.send(968, { str: '' });
+const r968 = await waitF(c, 968, u968, 6000);
+ck('968{str:""} 回包 code=0', r968 && r968.code === 0);
+const res968 = (r968 && r968.obj) || {};
+ck('968 取回 965 那一场（pending 幂等）', String(res968.id || '') === String((r965.obj || {}).logId || ''));
 ck('968 playerInfo/playerInfotarget 各 3 人', (res968.playerInfo || []).length === 3 && (res968.playerInfotarget || []).length === 3);
 ck('968 res 1/2 且分数变化非零', (Number(res968.res) === 1 || Number(res968.res) === 2) && (Number(res968.scoreChange) !== 0));
 ck('968 rank/ranktarget 可用', Number(res968.rank) >= 1 && Number(res968.ranktarget) >= 1);
 
 const logId = String(res968.id || '');
-const u968 = c.send(968, { str: logId });
-const r968 = await waitF(c, 968, u968, 6000);
-ck('968 按 logId 幂等回放', r968 && r968.code === 0 && String(r968.obj.id) === logId);
+const u968a = c.send(968, { str: logId });
+const r968a = await waitF(c, 968, u968a, 6000);
+ck('968 按 logId 幂等回放', r968a && r968a.code === 0 && String(r968a.obj.id) === logId);
 
 const u968b = c.send(968, { str: '' });
 const r968b = await waitF(c, 968, u968b, 6000);
-ck('968 空 str 快速挑战', r968b && r968b.code === 0 && (res968.playerInfo || []).length === 3);
+ck('968 空 str 快速挑战', r968b && r968b.code === 0 && (r968b.obj.playerInfo || []).length === 3);
 
 const u966 = c.send(966, null);
 const r966 = await waitF(c, 966, u966, 6000);

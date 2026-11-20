@@ -217,7 +217,18 @@ function client(tag) {
     if (len > 0 && (msgmap.resp[String(id)] || msgmap.req[String(id)])) { try { d = dec(id, b.subarray(14)); } catch { d = null; } }
     got.push({ id, uuid, code, len, d });
   });
-  const send = async (id, o) => { ws.send(frame(id, seq++, enc(id, o))); await sleep(320); };
+  // F13①：固定 320ms 在登录积压时会漏读回帧（第 229 轮 acc17 的 1287 假红，实测回帧 478ms）。
+  // 有 resp/req 类型的号按 uuid（或 uuid=0 广播）有界轮询；无类型号保留短 sleep。
+  const send = async (id, o) => {
+    const u = seq++;
+    const hitCount = () => got.filter((x) => x.id === id && (x.uuid === u || x.uuid === 0)).length;
+    const before = hitCount();
+    ws.send(frame(id, u, enc(id, o)));
+    if (!msgmap.resp[String(id)] && !msgmap.req[String(id)]) { await sleep(160); return u; }
+    const t0 = Date.now();
+    while (Date.now() - t0 < 3000 && !netError && hitCount() <= before) await sleep(30);
+    return u;
+  };
   const clear = () => { got.length = 0; };
   const hits = (mid) => got.filter((x) => x.id === mid);
   const resps = (mid) => hits(mid).filter((x) => x.uuid !== 0);

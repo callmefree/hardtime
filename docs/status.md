@@ -1,23 +1,25 @@
-# 项目状态（2026-11-20 第 228 轮）
+# 项目状态（2026-11-20 第 229 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
 
-## 〇、滚动摘要头（第 228 轮更新，读这一节就够判断现状）
+## 〇、滚动摘要头（第 229 轮更新，读这一节就够判断现状）
 
 | 维度 | 当前值 | 取证命令 |
 | --- | --- | --- |
-| 全量验收 | **127 项全绿**（acc12，`SUMMARY pass=127 fail=0`） | `bash tools/acceptance.sh`（须先新起 HOT 9100 + OLD 19100，`TRAFFIC_LOG` 指向 `/workspace/.tmp/`） |
-| 覆盖率门禁 | `c2s=998/1007 gap=9`、`s2c=806/846 gap=40`、`handlers=1056 sends=1180` | `node tools/check-coverage-hot.mjs` → `VERDICT=COVERAGE_GATE_GREEN` |
+| 全量验收 | **129 项全绿**（acc19，`SUMMARY pass=129 fail=0`；含 combatlog_unit/combatlog_e2e） | `bash tools/acceptance.sh`（须先新起 HOT 9100 + OLD 19100，`TRAFFIC_LOG` 指向 `/workspace/.tmp/`） |
+| 覆盖率门禁 | `c2s=998/1007 gap=9`、`s2c=807/846 gap=39`、`handlers=1056 sends=1181` | `node tools/check-coverage-hot.mjs` → `VERDICT=COVERAGE_GATE_GREEN` |
 | 协议兼容门禁 | `SEND_SITES=1385`、`SEND_NO_HOT_RESP=1`、`blocked_signals=0` | `node tools/check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK` |
-| 缺口归类 | `GAPS union=41 hard=36 b=0 c=5 unclassified=0`、`ISSUE_DRAFTS=19` | `node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE` |
-| 存档自愈 | `SAVEFIX audit issues=1599 kinds={"overflow-slot":1593,"dangling-auction":6}`；`overflow-slot` 是容量硬约束下界（2313 件里 1593 件物理上不可见），不可再删 | `node tools/check-savefix.mjs` → `SAVEFIX OK pass=47 fail=0` |
+| 缺口归类 | `GAPS union=40 hard=35 b=0 c=5 unclassified=0`、`ISSUE_DRAFTS=18`（967 已 done） | `node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE` |
+| 存档自愈 | `SAVEFIX audit issues=1473 kinds={"overflow-slot":1461,"dangling-auction":12}`；`overflow-slot` 是容量硬约束下界（件数超背包容量即物理不可见），不可再删 | `node tools/check-savefix.mjs` → `SAVEFIX OK pass=47 fail=0` |
 | 权威数字来源 | 本表粗体数字与 `docs/ROADMAP.md` 由实测生成，**不要手改**；每轮以命令输出为准 | — |
 
 **最近三轮做了什么（细节见文末对应小节）**
 
 - **第 226 轮**：充值族解禁落地（`server/src/recharge.ts` 本地模拟充值台账 `sim:1`、476/477/1611/2131/2132/2137/2138 接线、礼包族 2133/2134/2135）；1304 魔盒清腐化真扣真发；跨服 42/43 判定 deferred-external 并加 `tools/check-cross42-guard.mjs` 守卫；货币四键双推（10001+10002 / 10003+10004）。
 - **第 227 轮**：礼包族探针 + ROADMAP `pay-callback` 族改 `done`；acc9 两红定位（halfyear 消耗品被吃空、recharge_unit 断言滞后）。
-- **第 228 轮（本轮）**：Phase 3 残余假完成真实化 —— 264/356 去伪造欢迎语（改真实聊天历史 `server/src/chathist.ts`）、748 年兽捐献、英雄纪元 1549-1553、回归兑换 1340/1341、春节巅峰 2042/2044/2046/2047、314 副本扫荡（协议补全）、188 快捷栏真台账、642 竞技场战报改成诚实拒绝；钱包四处资金缺陷修复。
+- **第 228 轮**：Phase 3 残余假完成真实化 —— 264/356 去伪造欢迎语（改真实聊天历史 `server/src/chathist.ts`）、748 年兽捐献、英雄纪元 1549-1553、回归兑换 1340/1341、春节巅峰 2042/2044/2046/2047、314 副本扫荡（协议补全）、188 快捷栏真台账、642 竞技场战报改成诚实拒绝；钱包四处资金缺陷修复。
+
+- **第 229 轮（本轮）**：按用户 m03113 批准的 P7/R4 补 **967 CombatLogList 本服化**（`server/src/combatlog.ts`：PLAYER 帧注册角色 + STATE 帧血线，本地设计值·非官方还原），接入 965/968（**不再主动推 968**、`acTakePending` 幂等、快速挑战不写 pending）与本服 1v1 635/637；复核后修 2 条 P1（968 帧序、跨队重名 id 由 `clDedupeTeamIds` 就地改写）。42/43 仍 deferred-external（真跨服第二会话架构缺位）。顺带按 f13-audit 修 8 例探针假红与 check-bank/copy-scene/guild-war 的固定 sleep 断言。
 
 **接手第一站**：`docs/ROADMAP.md`（机器生成的缺口全景）→ 本文末最新轮次小节 → `docs/HANDOVER-next.md`。
 
@@ -3231,3 +3233,30 @@ for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node too
 - 新增 `docs/HANDOVER-rounds-59-118.md`（1992 行）：第 212–222 轮逐轮交付明细在顶部，第 59–211 轮在后段；文件头注明「其中的 96/100/127 项、gap 49/53、out-of-scope 7 族 21 号都是当轮快照，不要直接引用」。
 - 新增 `docs/final-delivery.md`（72 行）：m00002 所要求方案的逐阶段对账——〇 最终实测数字表 / 一 五阶段（治理、存档修复、解禁族、残余假完成、收尾）逐项 ✅ 与证据 commit / 二 诚实边界（本地模拟充值不是真实支付、自设计值清单、容量硬约束、协议补全≠可达、真机双开未执行）/ 三 接手路径。
 - 下沉原则写进文件：本文件只保留最近三轮与常驻章节，超过三轮的轮次记录一律归档，避免 2000+ 行文件被反复整读。
+
+## 第 229 轮（P7/R4 收口：967 CombatLogList 本服化 + 637 本服回放）
+
+- 用户 m03113 正式批准 P7（c2 卡片 rev4 = R2–R7）。复核发现 R4 要求「42/967 等跨服号做本服化实现」，而第 226 轮把 42/43/967 全归档 deferred-external，属口径未落实；本轮按 R4 自决补 967，42/43 维持归档并向用户说明（真跨服第二会话是独立架构，R4 的「本地匹配/房间」对应本服竞技场，正是 967 的实现路径）。
+- 客户端硬契约（已逐条核实）：S2C_967/637 的 netFun 都是 `initCombatLit(e.list)`，播放器 `playBattle` 见空 CombatList 立刻关界面；`cPlayer` 只由 type=6 PLAYER 帧触发的 THING_ROBOT_ADD 填充，只发 STATE 帧不会有人掉血；`timestamp` 是日志时间单位（client-hot/ArenaPkManager.ts:10993 `playRatio=10`，`logTimer += dt*playRatio`），不是毫秒；hp/mp 是 proto int64，传字符串 encodePush verify 失败且整帧静默丢弃。
+- 新增 `server/src/combatlog.ts`：`clCombatLogListOf(log,{resolve,winner,now})` 产出 PLAYER 帧（一次注册全部出场角色）+ 每人 12 帧 STATE（hp 按 statsOf(lv).maxHp 线性下降，败方末帧 hp=0/intValue=1，currX/currY 复制 PLAYER 坐标）；两侧重名 id 自动加 #序号（实测 acTeamOf 会给双方补同一批佣兵替补，重名会让客户端 cPlayer 血条互相覆盖）。逐帧数值属本地设计值·非官方还原（依据：statsOf 的 maxHp 与 acSettle 的 sumFight 胜负）。
+- 接入 965：在既有 968 推送之前 `ctx.push(967, clCombatLogListOf(out.log,...))`；968{str:""} 用新增的 `acTakePending(ownerId)` 幂等回放，防客户端播完二次结算（acSettle 原来只写 pending、从不读，属死数据）；968 带非空 id 时用新增的 `acOwnResult(ownerId,id)` 只在本人 logs 内查，防 byId 全局表命中别人的战报。
+- 本服 1v1：新增 `arenapvp.peekChallenge`（只读不消费）与 `pvpPreviewWin`（与 resolveDuel 同 fitScore 规则），635 先推 637 再回 635 开战名单（顺序反了 ArenaBattleView.playBattle 拿不到 CombatList），637 handler 改回真实逐帧载荷（原为空时间线）。
+- 探针 `tools/check-combatlog.mjs`：unit 44 条（名单归一/重名去重/首帧 PLAYER/STATE 单调与胜负/时间单位/proto 编码回读/源码守卫含 1v1 接线），e2e 18 条（登录→965→967→968 幂等→二次真结算）；`tools/acceptance.sh` 注册 combatlog_unit/combatlog_e2e（129 项）。
+- 门禁实测：ROADMAP_UP_TO_DATE（GAPS union=40 hard=35 c=5，ISSUE_DRAFTS=18，quick3v3/967 族改 done）；COVERAGE_GATE_GREEN（c2s=998/1007 gap=9 s2c=807/846 gap=39 handlers=1056 sends=1181）；PROTO_COMPAT_FULL_OK blocked_signals=0。
+- 诚实边界：42/43 跨服仍是 deferred-external（只留 check-cross42-guard 守卫，不伪造 CrossRequest 空地址让客户端永久卡 _connected_kuafu）；967/637 的逐帧内容是本地设计值·非官方还原（没有官方逐帧数据源），但胜负/名单/血量上限都来自仓库内真表与真结算，探针验的是行为闭环而非纯回显；1113/1908 仍 deferred-internal 不立项（缺真战斗内核）。
+- R9 子代理：c967-clientplay（combatlog-client.md，播放器契约与双结算风险）、c967-acceptance（combatlog-acceptance.md，现有竞技场验收项与双探针规格），产物在 `/workspace/.tmp/r229/`。
+
+### 全量验收（acc14–acc19）与 F13 探针硬化
+- acc14 首跑：`arena_pvp` 唯一红（24/26）——`tools/check-arena-pvp.mjs` 的 `send()` 是 `ws.send(); await sleep(360);`，登录后推送积压使 637 回帧晚到（traffic 实证服务端 `S2C_637 code=0 uuid=905 bytes=1725`，探针漏读），F13① 第 5 例。已改 `send` 为「有 resp 类型用 30ms×≤3000ms 有界轮询等同 uuid 新帧，无 resp 保持 sleep(120)」。
+- acc15 复跑：arena_pvp 14s 已绿、`combatlog_unit`/`combatlog_e2e` 绿，跑到 36 项时 `kaorou` 唯一红（62/64）：“1910 code=0 且 singleLog 非空” 假红——traffic 实证 `c2s 1910 @35.572Z` → `s2c @35.935Z`（363ms）> send 固定 sleep(300)，F13① 第 6 例。已改 `tools/check-kaorou.mjs` 1910 段为有界轮询新帧（`n1910 = A.resps(1910).length`，75×40ms）。
+- acc16（129 项）：HOT 9100（TRAFFIC_LOG=/workspace/.tmp/r229/acc16/hot-traffic.jsonl）+ OLD 19100（副本 world-old.json），两台 `SAVEFIX audit issues=1536 kinds={"overflow-slot":1527,"dangling-auction":9}`，`SUMMARY pass=128 fail=1 failed: partner`。红因=`tools/check-partner.mjs` 的 `send()` 固定 `sleep(320)`（traffic 实证 945 回帧与 c2s 同毫秒，服务端正确），F13① 第 7 例；已改 `client().send` 为「有 msgmap 类型时 30ms×≤3000ms 等 uuid（或服务端 uuid=0 广播）新帧，无类型保持 sleep(160)」，单跑 `e2e 51/51 PASS partner`。
+- acc17（129 项）：两台 `SAVEFIX audit issues=1515`，`SUMMARY pass=127 fail=2 failed: smbz bfscene`。smbz=「1287 已领过 code=-1」假红（traffic 实证 478ms > `sleep(320)`，F13① 第 8 例，已改同型有界轮询）；bfscene=「1150 匹配 / 1157 六条结算」假红（单跑 40/46 → 再跑 46/46，属共享服推送积压），已在 `tools/check-bfscene.mjs` 新增 `waitPushD(mid, ms=3000)`（40ms 轮询 pushes(mid) 且 d!==null）替换 `pushD` 立即取帧。
+- acc18：两台 `SAVEFIX audit issues=1494 kinds={"overflow-slot":1483,"dangling-auction":11}`，`SUMMARY pass=129 fail=0` → ACCEPTANCE_ALL_GREEN，日志 `/workspace/.tmp/r229/acc18/acceptance`。验证对象=967 首版 + partner/smbz/bfscene 三处探针修复。
+- **acc19（本轮权威全绿）**：967 复核 P1 修正 + f13 探针硬化后新起 HOT 9100（`TRAFFIC_LOG=/workspace/.tmp/r229/acc19/hot-traffic.jsonl`）+ OLD 19100（副本 world-old.json），两台 `SAVEFIX audit issues=1473 kinds={"overflow-slot":1461,"dangling-auction":12}`，`SUMMARY pass=129 fail=0` → ACCEPTANCE_ALL_GREEN，日志 `/workspace/.tmp/r229/acc19/acceptance`。三门禁复跑：ROADMAP_UP_TO_DATE / COVERAGE_GATE_GREEN（c2s=998/1007 gap=9、s2c=807/846 gap=39、handlers=1056 sends=1181）/ PROTO_COMPAT_FULL_OK blocked_signals=0（SEND_NO_HOT_RESP=1 SEND_NO_OLD_RESP=254）。
+- 967 复核修正（子代理 review-combatlog 报 2 条 P1，均已修）：①P1-1 965 原来在 push 967 后又主动 `c.send(968, acResultPayload(...))`，客户端 S2C_968 立刻 `showDlg(ArenaThreeResultDlg)` 把结算框盖在战斗界面之上——已删除，改为「965 名单 → 967 逐帧 → 客户端 onFinish 发 968{str:""} → `acTakePending` 幂等回放」，965 同批只补推 970 状态刷新；②P1-2 跨队重名 id 全加 `#` 后缀会让客户端 `threeGroup` 查不到人（顶部血条/buff 缺人），改为新增 `clDedupeTeamIds(selfTeam, targetTeam)` 在 `acSettle` 入口就地改写成员 id、去重规则「首次出现保留原 id」，965 名单与 967 时间线 id 完全一致。
+- 自查发现并修掉的连带缺陷：`acQuickChallenge` 走 `acSettle` 会写 pending 却从不消费，导致下一次 968{str:""} 被上一场吞掉（每两次点击才真结算一次）。修法=`acSettle(..., opts: { markPending?: boolean })`，快速挑战传 `{ markPending: false }`，只有 965 开战路径写 pending。
+- 修正后单跑（临时服 9120，世界副本，PROTO_DIR=hot）：`check-combatlog.mjs --unit` **49/49**；combatlog e2e **20/20**（含「965 不再主动推 968」「965 双方 6 人 id 唯一」「名单 id 与 967 playerId 一致」「968 取回 965 那一场且分数未变」「连续快速挑战每次都结算新对局」）；`check-arenacross.mjs` **33/33**；`check-arena-pvp.mjs` PASS；服务端 `encode push` 失败 0。
+- F13 探针审计（子代理 r229-f13audit，`/workspace/.tmp/r229/f13-audit.md` 232 行）：129 项 → 89 个 .mjs，剔除 45 个 --unit 与 6 个已改造文件，实扫 68 个在线探针 / 604 站点，剩余可疑 **81 处 / 22 文件**（跨连接断言 21 + 落盘断言 4 + send 后额外固定 sleep 69，重叠 13）+ 缺帧负断言 `.length === 0` 51 行/21 文件（假绿最危险）。本轮按 P0/P1 修：`tools/check-bank.mjs` 四处「固定 sleep 后直读 world.json」全部改成 `waitAck` + 有界轮询等存档字段（实测 `39/39 BANK_OK`）；`tools/check-copy-scene.mjs` 五处 `sleep(2200/500)` 改成 `waitF(201, pred)` + `waitUntil(...)`（320/789 扇出等到真的出现 2 人名单/离开名单）；`tools/check-guild-war.mjs` 1102 回包改 `waitRespNew`、1101 跨连接扇出改有界轮询。
+- 诚实边界（pending 语义）：965 记下的 pending 只有客户端播完战斗发 968{str:""} 才被取走；若客户端 965 后没走到 onFinish（中途关界面），pending 会留到下一次 968{str:""} 先回放那一场（该次点击积分不变，第二次点击才真结算一场）。这比「二次结算」安全，但真机连点体验需观察（manual-acceptance 3A.11）。
+- 诚实边界（新增）：f13 审计里 P1 还有 18 处跨连接断言、P2 56 处纯固定 sleep 未改（本轮只做 P0 4 处 + 3 个高性价比文件），`send()` 内约 550 处 `sleep(240–340)` 属全仓既有约定不动（改用 lint 提示）；「缺帧负断言」51 行的三段式改法（等回执→静默窗→断言 0）只在本轮碰到的文件里落实，其余留待后续轮。
+- 诚实边界补充（子代理 c967-clientplay D 节）：967 下发后客户端在 `challengeStatus=true` 时会立刻发 `C2S_968{str:""}`、战场 `onFinish` 还会再发一次；当前 `acTakePending` 只消费一次 pending，第二次空 str 968 仍按既有「快速挑战连打」语义真结算一场。真机若观察到一次开战两次结算，需再收紧空 str 968 的幂等窗口（不能只用 pending，否则快速挑战连打功能失效）。该风险离线探针无法覆盖，列入真机双开验收 3A 观察项。

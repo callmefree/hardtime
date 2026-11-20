@@ -143,15 +143,22 @@ const dep = bag4[0];
 ck('前置：test1 装备包里至少 1 件装备', !!dep);
 a.clear(); b.clear();
 await a.send(551, { id: dep.uuid, type: 1, tabIndex: 0 });
-await sleep(300);
+// F13①：固定 sleep 在验收负载下会漏帧（第 229 轮 f13-audit P0），改有界等回执 + 等位移帧
+await waitAck(a, 551);
+await waitPush(a, 10);
 const m1 = moves(a);
 ck('551 存入 -> S2C_10 有 del(旧 bag4)', m1.some((m) => m.kind === 'del' && m.uuid === dep.uuid && m.bag === 4));
 ck('551 存入 -> S2C_10 有 add(新 bag6)', m1.some((m) => m.kind === 'add' && m.uuid === dep.uuid && m.bag === 6));
 ck('551 存入 -> ack code=0', resps(a, 551).every((f) => f.code === 0) && resps(a, 551).length === 1);
 const addSlot = (m1.find((m) => m.kind === 'add' && m.uuid === dep.uuid) ?? {}).slot;
 ck('551 存入 -> 落在第 0 页范围 [0,' + pageCap(0) + ')', Number.isFinite(addSlot) && addSlot >= pageStart(0) && addSlot < pageStart(0) + pageCap(0));
-await sleep(200);
-const banked = (me().items ?? []).find((it) => it.uuid === dep.uuid);
+// 存档落盘可能晚于回执：按有界轮询等 bag 变 6（禁固定 sleep 后直读存档）
+let banked = null;
+for (let i = 0; i < 40; i++) {
+  banked = (me().items ?? []).find((it) => it.uuid === dep.uuid);
+  if (banked && Number(banked.bag) === 6) break;
+  await sleep(40);
+}
 ck('551 存入 -> world.json 里 bag=6', !!banked && Number(banked.bag) === 6);
 ck('551 存入 -> world.json 里 slot 为全局序号', !!banked && Number(banked.slot) === Number(addSlot));
 ck('551 存入 -> B（别人）收不到 10/554', b.got.length === 0);
@@ -161,7 +168,8 @@ const lockedPage = unlockedBefore < pageDefs.length ? unlockedBefore : -1;
 if (lockedPage >= 0 && bag4[1]) {
   a.clear();
   await a.send(551, { id: bag4[1].uuid, type: 1, tabIndex: lockedPage });
-  await sleep(250);
+  await waitAck(a, 551);        // 先有界等回执确认动作已执行
+  await sleep(250);            // 再给明确静默窗，之后「无位移帧」才是真断言
   ck('551 存入未解锁页 -> 无位移帧', moves(a).length === 0);
   const stillBag4 = (me().items ?? []).find((it) => it.uuid === bag4[1].uuid);
   ck('551 存入未解锁页 -> world.json 仍是 bag4', !!stillBag4 && Number(stillBag4.bag) === 4);
@@ -260,11 +268,17 @@ ck('554 被拒后页名未被改写', !!list5[0] && list5[0].strValue === newNam
 // ── step8 551 取出：银行 6 → 装备包 4
 a.clear();
 await a.send(551, { id: dep.uuid, type: 0, tabIndex: 0 });
-await sleep(300);
+await waitAck(a, 551);        // F13①：先有界等回执，再等位移帧（原 sleep(300) 在验收负载下会漏帧）
+await waitPush(a, 10);
 const m8 = moves(a);
 ck('551 取出 -> S2C_10 有 del(旧 bag6@' + addSlot + ')', m8.some((m) => m.kind === 'del' && m.uuid === dep.uuid && m.bag === 6 && m.slot === Number(addSlot)));
 ck('551 取出 -> S2C_10 有 add(新 bag4)', m8.some((m) => m.kind === 'add' && m.uuid === dep.uuid && m.bag === 4));
-const back = (me().items ?? []).find((it) => it.uuid === dep.uuid);
+let back = null;
+for (let i = 0; i < 40; i++) {
+  back = (me().items ?? []).find((it) => it.uuid === dep.uuid);
+  if (back && Number(back.bag) === 4) break;
+  await sleep(40);
+}
 ck('551 取出 -> world.json 回到 bag=4', !!back && Number(back.bag) === 4);
 
 // ── step9 555 清空当前页：只搬走该页，位移帧成对出现
@@ -273,31 +287,50 @@ const d1 = bag4b.find((it) => it.uuid !== dep.uuid) ?? bag4b[0];
 const d2 = bag4b.find((it) => it.uuid !== d1.uuid);
 a.clear();
 await a.send(551, { id: d1.uuid, type: 1, tabIndex: 0 });
-await sleep(250);
-if (unlockedAfter >= 2 && d2) { await a.send(551, { id: d2.uuid, type: 1, tabIndex: 1 }); await sleep(250); }
-const inBankBefore = (me().items ?? []).filter((it) => Number(it.bag ?? 0) === 6);
+await waitAck(a, 551);
+if (unlockedAfter >= 2 && d2) { await a.send(551, { id: d2.uuid, type: 1, tabIndex: 1 }); await waitAck(a, 551); }
+// 等两件都真落进银行（有界轮询，取代固定 sleep 后直读存档）
+let inBankBefore = [];
+for (let i = 0; i < 50; i++) {
+  inBankBefore = (me().items ?? []).filter((it) => Number(it.bag ?? 0) === 6);
+  const need = unlockedAfter >= 2 && d2 ? 2 : 1;
+  if (inBankBefore.some((it) => it.uuid === d1.uuid) && inBankBefore.length >= need) break;
+  await sleep(40);
+}
 const inPage = (page) => inBankBefore.filter((it) => Number(it.slot ?? 0) >= pageStart(page) && Number(it.slot ?? 0) < pageStart(page) + pageCap(page));
 const page0Items = inPage(0);
 const page1Items = inPage(1);
 a.clear();
 await a.send(555, { it1: 6, it2: 0 });
-await sleep(350);
+await waitAck(a, 555);        // F13①：555 无 resp 类型，回执是空 code 帧
+await waitPush(a, 10);
 const m9 = moves(a);
 ck('555 清空第 0 页 -> 每件道具都有 del+add', page0Items.length > 0 && page0Items.every((it) => m9.some((m) => m.kind === 'del' && m.uuid === it.uuid && m.bag === 6) && m9.some((m) => m.kind === 'add' && m.uuid === it.uuid && m.bag === 4)));
-const inBank8 = (me().items ?? []).filter((it) => Number(it.bag ?? 0) === 6);
+let inBank8 = [];
+for (let i = 0; i < 50; i++) {
+  inBank8 = (me().items ?? []).filter((it) => Number(it.bag ?? 0) === 6);
+  if (!inBank8.some((it) => Number(it.slot ?? 0) >= pageStart(0) && Number(it.slot ?? 0) < pageStart(0) + pageCap(0))) break;
+  await sleep(40);
+}
 ck('555 清空第 0 页 -> 该页已空', inBank8.every((it) => Number(it.slot ?? 0) < pageStart(0) || Number(it.slot ?? 0) >= pageStart(0) + pageCap(0)));
 if (unlockedAfter >= 2 && d2) {
   ck('555 清空第 0 页 -> 第 1 页道具不受影响', page1Items.length > 0 && page1Items.every((it) => inBank8.some((x) => x.uuid === it.uuid)));
   a.clear();
   await a.send(555, { it1: 6, it2: 1 });
-  await sleep(300);
+  await waitAck(a, 555);
+  for (let i = 0; i < 50; i++) {
+    const left = (me().items ?? []).filter((it) => Number(it.bag ?? 0) === 6);
+    if (!left.some((it) => Number(it.slot ?? 0) >= pageStart(1) && Number(it.slot ?? 0) < pageStart(1) + pageCap(1))) break;
+    await sleep(40);
+  }
   ck('555 清空第 1 页 -> 该页也清空', (me().items ?? []).filter((it) => Number(it.bag ?? 0) === 6).every((it) => Number(it.slot ?? 0) < pageStart(1) || Number(it.slot ?? 0) >= pageStart(1) + pageCap(1)));
 } else {
   ck('555 清空第 0 页 -> 第 1 页检查跳过（仅 1 页）', unlockedAfter < 2);
 }
 a.clear();
 await a.send(555, { it1: 6, it2: 0 });
-await sleep(300);
+await waitAck(a, 555);        // 先有界等回执确认执行
+await sleep(250);            // 再给静默窗，之后「不发位移帧」才是真断言（避免假绿）
 ck('555 重复清空空页 -> 不发位移帧', moves(a).length === 0);
 
 // ── step10 跨连接静默 + 费用不足的确定性拒绝（test2 没钱）
@@ -308,7 +341,7 @@ const bDef = pageDefs[bOpen];
 if (bDef && !canPay(playerOf(p2.id), bDef)) {
   b.clear();
   await b.send(553, { intValue: bOpen });
-  await sleep(350);
+  await waitAck(b, 553);
   ck('B 553 费用不足 -> 页数不变', (await pageListOf(b)).length === bOpen);
 } else {
   ck('B 553 费用不足 -> 跳过（test2 付得起）', true);

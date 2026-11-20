@@ -39,11 +39,12 @@
 - 魔盒 1304：真扣 EquipsStageData.jinghua、删 item.fuhua、落盘；1291/1292/1303 归档（随机数值规则在仓库外）。
 - 36 顶号通知：`kickSameRole` 在 `announceLeave` 前 `emit(q, 36, { it: 2 })`，客户端自行断线关重连。
 - 货币口径：`pushMoneyAll`/`pushGoldAll`/`pushWalletAll` + attrsOf 四键镜像（10001+10002 / 10003+10004），修 13 处错推与资金缺陷。
+- 跨服 3v3 快速挑战 967（第 229 轮按 R4 补做）：`server/src/combatlog.ts` 产出逐帧 CombatLogList（PLAYER 帧注册角色 + STATE 帧血线归一，本地设计值·非官方还原），接入 965（名单 → 967 逐帧，**不再主动推 968**，否则结算框盖住战斗界面）与 968 pending 幂等（`acTakePending` 防二次结算；快速挑战 `acSettle(..., { markPending: false })` 不写 pending，避免被下一次 968 吞掉）、本服 1v1 635/637 同步接线（637 先于 635）；跨队重名 id 由 `clDedupeTeamIds` 就地改写（首次保留原 id，否则客户端 threeGroup 查不到人）。探针 `tools/check-combatlog.mjs`（unit 49 + e2e 20）。
 **按 R5/R6 归档（不编造）**：
 
 - 42/43 跨服：判 deferred-external，`check-cross42-guard.mjs` 守卫，绝不发 code=0+空 address（会让客户端永久卡 _connected_kuafu）。
-- 战斗内核 v0 + 回放 1113/1908、本服 3v3 967/968/964、团本通行证 2147-2149、技能改造 114-122、天赋点 197、帮派 BOSS 271-281、采集 541/1012：均缺仓库内真实数据源或需多轮内核工程，逐族写进 ROADMAP 解锁条件。
-- 证据 commit：`61bcb02`、`d021b42`、`3b21a57`。
+- 战斗内核 v0 + 回放 1113/1908、团本通行证 2147-2149、技能改造 114-122、天赋点 197、帮派 BOSS 271-281、采集 541/1012：均缺仓库内真实数据源或需多轮内核工程，逐族写进 ROADMAP 解锁条件。真战斗逐帧回放（MOVE/SKILL/BUFF）需 1113/1908 内核，当前 967 只做自设计血线闭环。
+- 证据 commit：`61bcb02`、`d021b42`、`3b21a57`；第 229 轮 967 本服化（含复核 P1 修正）与 acc19 全量 129 项全绿见 `docs/status.md` 第 229 轮小节。
 
 ### Phase 3 残余假完成清理 ✅
 
@@ -56,7 +57,7 @@
 
 ### Phase 4 收尾 ✅
 
-- 全量验收从 103 项扩到 127 项，全绿；三门禁绿；ROADMAP 重生成并纠正归类（pay-callback done、36 解禁、42/43/45/967 改 deferred-external）。
+- 全量验收从 103 项扩到 **129 项**，全绿（acc18 = 129/129；967 复核修正与 f13 探针硬化后 acc19 重跑）；三门禁绿；ROADMAP 重生成并纠正归类（pay-callback done、36 解禁、**967 done**、42/43/45 仍 deferred-external）。
 - 人工真机验收清单 `docs/manual-acceptance.md`（119 行）：3A 十项真存档复核 + 3B 四项本地模拟充值，每项带失败取证 grep。
 - 证据 commit：`d1cdfa6`、`95a5224`、`3b21a57`。
 

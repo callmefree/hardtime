@@ -45,6 +45,9 @@ fi
 export TABLE=hot PORT="$HOT_PORT"
 run arena_pvp         node tools/check-arena-pvp.mjs
 run arena_rank        node tools/check-arena-rank.mjs
+# 第 229 轮：967 CombatLogList（跨服 965）与本服 637（635 预推）逐帧载荷
+run combatlog_unit    node tools/check-combatlog.mjs --unit
+run combatlog_e2e     node tools/check-combatlog.mjs
 # addEvent 回显层回归（62 真互换 / 402 只回 1|0 / 498 500 642 748 回显），第 219 轮注册
 run s2c_addevent      env S2C_ADDEVENT_STRICT=1 node tools/probe-s2c-addevent.mjs
 run friend            node tools/probe-friend.mjs

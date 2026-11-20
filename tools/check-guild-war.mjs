@@ -316,13 +316,16 @@ ck('1101 guildRankScore 有初值', Number(act0.guildRankScore ?? 0) > 0);
 
 // 5) 1102{it:0} 公会报名 → A 自己入列 + B 收 1101 扇出（跨连接可见）
 clearAll();
+const n1102a = A.resps(1102).length;
 await A.send(1102, { it: 0 });
+await waitRespNew(A, 1102, n1102a);   // 有界等回包，不靠 send 内固定 sleep
 const sign0 = last(A, 1102)?.d ?? {};
 ck('1102{it:0} code=0', Number(last(A, 1102)?.code ?? -1) === 0);
 ck('1102 公会报名后 isApplyGuildBattle=1', Number(sign0.isApplyGuildBattle ?? -1) === 1);
 ck('1102 公会报名后 isLeaderJoinActivity=1', Number(sign0.isLeaderJoinActivity ?? -1) === 1);
 ck('1102 公会报名后 guildJoinCount=1', Number(sign0.guildJoinCount ?? -1) === 1);
-await sleep(300);
+// 第 229 轮 f13-audit P1：跨连接扇出必须有界等 B 收到 1101，固定 sleep 在负载下会假红
+for (let i = 0; i < 60 && B.pushes(1101).length < 1; i++) await sleep(40);
 const bAct = B.pushes(1101);
 ck('1102 后 B 收到 1101 扇出（跨连接）', bAct.length >= 1);
 ck('1102 扇出的 1101 里 isApplyGuildBattle=1', bAct.some((f) => Number(f.d?.isApplyGuildBattle ?? -1) === 1));

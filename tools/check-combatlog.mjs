@@ -1,0 +1,257 @@
+// tools/check-combatlog.mjs — 第 229 轮：967 CombatLogList（竞技场/3v3 逐帧战斗载荷）验证
+// 用法：
+//   node tools/check-combatlog.mjs --unit            # 离线：纯函数语义 + 源码守卫 + proto 形状
+//   PORT=9100 PROTO_DIR=hot WORLD_FILE=... node tools/check-combatlog.mjs   # 连服 e2e
+import { readFileSync } from 'node:fs';
+
+const UNIT = process.argv.includes('--unit');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const checks = [];
+const ck = (n, c) => checks.push([n, !!c]);
+
+const SRC = readFileSync(new URL('../server/src/index.ts', import.meta.url), 'utf8');
+const AC = readFileSync(new URL('../server/src/arenacross.ts', import.meta.url), 'utf8');
+
+if (UNIT) {
+  const m = await import('../server/src/combatlog.ts');
+  const protobuf = (await import('protobufjs')).default;
+  const root = protobuf.loadSync(new URL('../proto/hot/gamepb.proto', import.meta.url).pathname);
+
+  const mkLog = (res) => ({
+    id: 'aclog-unit',
+    res,
+    playerInfo: [
+      { id: 'p1', name: '甲', lv: 30, vocation: 1 },
+      { id: 'p2', name: '乙', lv: 20, vocation: 2 },
+      { id: 'ac-filler-2', name: '佣兵替补', lv: 8, vocation: 1 },
+    ],
+    playerInfotarget: [
+      { id: 't1', name: '丙', lv: 40, vocation: 3 },
+      { id: 't2', name: '丁', lv: 10, vocation: 1 },
+      { id: 't3', name: '戊', lv: 15, vocation: 2 },
+    ],
+  });
+
+  const fs = m.clFightersOf(mkLog(1));
+  ck('出场名单 6 人', fs.length === 6);
+  ck('前半 group=1 后半 group=2', fs.slice(0, 3).every((f) => f.group === 1) && fs.slice(3).every((f) => f.group === 2));
+  ck('id/name/lv 归一', fs[0].id === 'p1' && fs[0].name === '甲' && fs[0].lv === 30);
+  ck('空 log 名单为空不抛', m.clFightersOf({}).length === 0);
+  ck('非法行被跳过', m.clFightersOf({ playerInfo: [null, {}, { id: 'x' }] }).length === 1);
+
+  const empty = m.clCombatLogListOf({});
+  ck('空 log -> list 空数组', Array.isArray(empty.list) && empty.list.length === 0);
+
+  // 两侧重名（acTeamOf 会给双方补同一批佣兵替补，实测 965 出现过 rb-tf-1/rb-tf-2 各两次）：
+  // 客户端 cPlayer 按 playerId 建 Map，重名会让血条互相覆盖 ⇒ 必须去重。
+  const dupLog = {
+    id: 'aclog-dup', res: 1,
+    playerInfo: [{ id: 'dup', name: '同名甲', lv: 10, vocation: 1 }, { id: 'only1', name: '甲二', lv: 10, vocation: 1 }, { id: 'only2', name: '甲三', lv: 10, vocation: 1 }],
+    playerInfotarget: [{ id: 'dup', name: '同名乙', lv: 10, vocation: 1 }, { id: 'only3', name: '乙二', lv: 10, vocation: 1 }, { id: 'only4', name: '乙三', lv: 10, vocation: 1 }],
+  };
+  const dup = m.clCombatLogListOf(dupLog);
+  ck('两侧重名 id 去重后唯一', new Set(dup.list.map((e) => e.playerId)).size === dup.list.length && dup.list.length === 6);
+  ck('去重：首次出现保留原 id，之后 #1', dup.list.filter((e) => String(e.playerId).startsWith('dup')).map((e) => e.playerId).join(',') === 'dup,dup#1');
+  ck('去重后 STATE.strValue 命中某条时间线', dup.list.flatMap((e) => e.list).filter((f) => f.type === 7).every((f) => dup.list.some((e) => e.playerId === f.state.strValue)));
+
+  // 跨队去重助手（第 229 轮 P1-2）：965 body 的 crossArenaRankPlayer 与 967 必须共用同一套 id，
+  // 否则客户端 onGetGroupIdAndIdx 在 threeGroup 里查不到带 # 后缀的单位，3v3 顶部血条缺人。
+  const teamA = [{ id: 'x' }, { id: 'ac-filler-1' }, { id: 'ac-filler-2' }];
+  const teamB = [{ id: 'y' }, { id: 'ac-filler-1' }, { id: 'ac-filler-2' }];
+  m.clDedupeTeamIds(teamA, teamB);
+  ck('clDedupeTeamIds 首次出现保留原 id、跨队重名加 #1', teamA.map((t) => t.id).join(',') === 'x,ac-filler-1,ac-filler-2' && teamB.map((t) => t.id).join(',') === 'y,ac-filler-1#1,ac-filler-2#1');
+  const dup2 = m.clCombatLogListOf({ id: 'd2', res: 1, playerInfo: teamA, playerInfotarget: teamB });
+  ck('去重后 965 队伍 id 与 967 时间线 id 完全一致', dup2.list.map((e) => e.playerId).join(',') === [...teamA, ...teamB].map((t) => t.id).join(','));
+
+  const l1 = m.clCombatLogListOf(mkLog(1), { now: 1000000 });
+  ck('每条时间线对应一名出场角色', l1.list.length === 6 && l1.list.map((e) => e.playerId).join(',') === fs.map((f) => f.id).join(','));
+  const first = l1.list[0].list[0];
+  ck('首帧是 PLAYER(type=6)', first && first.type === 6);
+  ck('PLAYER 帧覆盖全部出场角色', first && first.player && first.player.players.length === 6);
+  ck('PLAYER 帧带 group 字符串', first && first.player.players.every((v) => v.playerMsg.group === '1' || v.playerMsg.group === '2'));
+  ck('PLAYER 帧 attrs 含 x/y/血蓝键', (() => {
+    const keys = new Set(first.player.players[0].attrs.map((a) => Number(a.key)));
+    return keys.has(5001) && keys.has(5002) && keys.has(18) && keys.has(24) && keys.has(23) && keys.has(25);
+  })());
+
+  const all = l1.list.flatMap((e) => e.list).filter((f) => f !== first);
+  ck('后续帧全是 STATE(type=7)', all.length > 0 && all.every((f) => f.type === 7));
+  ck('STATE 的 state.strValue 必须是出场 id', all.every((f) => fs.some((x) => x.id === f.state.strValue)));
+  ck('每条时间线内 timestamp 严格递增', l1.list.every((e) => e.list.every((f, i) => i === 0 || Number(f.timestamp) > Number(e.list[i - 1].timestamp))));
+  ck('各时间线首帧时间一致（除 PLAYER 所在那条更早）', l1.list.every((e) => Number(e.list[0].timestamp) >= Number(l1.list[0].list[0].timestamp)));
+  // proto 里 hp/mp 是 int64，encodePush 会 verify ⇒ 必须是数字（传字符串会 verify 失败、整帧静默丢弃）
+  ck('hp/mp 是数字', all.every((f) => typeof f.hp === 'number' && typeof f.mp === 'number' && f.hp >= 0 && f.mp >= 0));
+
+  const timeline = (id) => l1.list.find((e) => e.playerId === id).list;
+  ck('组内血量单调不增', fs.every((f) => { const t = timeline(f.id).filter((x) => x.type === 7); return t.every((x, i) => i === 0 || Number(x.hp) <= Number(t[i - 1].hp)); }));
+  ck('同一 tick 的血量只由自己那条时间线推进（不共享帧）', fs.every((f) => timeline(f.id).filter((x) => x.type === 7).every((x) => x.state.strValue === f.id)));
+  const lastOf = (id) => { const t = timeline(id); return t[t.length - 1]; };
+  ck('res=1 时 group1 收尾有血、group2 收尾归零', Number(lastOf('p1').hp) > 0 && Number(lastOf('t1').hp) === 0);
+  ck('败方末帧 state.intValue=1', lastOf('t1').state.intValue === 1 && lastOf('p1').state.intValue === 0);
+  ck('胜方收尾血量 = maxHp*45%', Number(lastOf('p1').hp) === Math.round(((100 + (30 - 1) * 20) * m.CL_WIN_HP_RATE) / 100));
+  const l2 = m.clCombatLogListOf(mkLog(2), { now: 1000000 });
+  const last2 = (id) => { const e = l2.list.find((x) => x.playerId === id); return e.list[e.list.length - 1]; };
+  ck('res=2 时 group2 胜', Number(last2('t1').hp) > 0 && Number(last2('p1').hp) === 0);
+  const l3 = m.clCombatLogListOf(mkLog(2), { now: 1000000, winner: 1 });
+  const last3 = (id) => { const e = l3.list.find((x) => x.playerId === id); return e.list[e.list.length - 1]; };
+  ck('winner 覆盖 res', Number(last3('p1').hp) > 0 && Number(last3('t1').hp) === 0);
+
+  ck('tick 数不超过 CL_MAX_TICKS', l1.list.every((e) => e.list.filter((f) => f.type === 7).length === m.CL_MAX_TICKS));
+  ck('tick 间隔 = CL_TICK_UNIT（客户端日志时间单位，不是毫秒）', (() => { const t = timeline('p1').filter((f) => f.type === 7); return Number(t[1].timestamp) - Number(t[0].timestamp) === m.CL_TICK_UNIT; })());
+  ck('整场时长 ≈ CL_MAX_TICKS*CL_TICK_UNIT/playRatio ≈ 10 秒', (() => { const t = timeline('p1').filter((f) => f.type === 7); const span = Number(t[t.length - 1].timestamp) - Number(t[0].timestamp); return span / 10 >= 5 && span / 10 <= 20; })());
+
+  // proto 形状：整份载荷必须能被 hot 表的 CombatLogList 原样编码/解码回来
+  const T = root.lookupType('CombatLogList');
+  const buf = T.encode(T.fromObject(l1)).finish();
+  const back = T.toObject(T.decode(buf), { longs: Number, defaults: false });
+  ck('CombatLogList 可编码且回读 6 条时间线', buf.length > 0 && back.list.length === 6);
+  ck('回读后首帧仍是 PLAYER 且 6 人', back.list[0].list[0].type === 6 && back.list[0].list[0].player.players.length === 6);
+  ck('回读后末帧 hp=0 且 intValue=1', (() => { const t = back.list[3].list; const z = t[t.length - 1]; return Number(z.hp) === 0 && z.state.intValue === 1; })());
+
+  // 源码守卫
+  const noCom = SRC.replace(/\/\/[^\n]*/g, '');
+  // 必须按行首锚定：裸 indexOf('965: (d, ctx, uuid) =>') 会命中 1965（宝石精造），
+  // 与「ackCode(ctx, 43 命中 430」同类的子串陷阱。
+  const i965 = noCom.search(/\n  965: \(d, ctx, uuid\) =>/);
+  const i967 = noCom.indexOf('c.push(967, clCombatLogListOf(out.log', i965);
+  const i970 = noCom.indexOf('c.send(970, acStatusPayload(p.id, isHot())', i965);
+  const tail965 = noCom.slice(i965, i965 + 2600);
+  ck('965 里有 967 下发点', i965 > 0 && i967 > i965);
+  ck('965 同批推 970 状态刷新', i970 > i967);
+  ck('965 不再主动推 968（结算等客户端 onFinish 发 968 取回）', !/c\.send\(968,/.test(tail965) && !/out\.log\.id\) \?\? out\.log/.test(tail965));
+  ck('965 的 967 载荷来自 clCombatLogListOf', i967 > 0);
+  ck('968 走 acTakePending 幂等回放', noCom.includes('acTakePending(p.id)'));
+  ck('arenacross 导出 acTakePending', /export function acTakePending/.test(AC));
+  ck('acSettle 的 pending 只在 markPending 时写', /if \(opts\.markPending !== false\) pending\.set\(ownerId, log\.id\)/.test(AC));
+  ck('快速挑战不留 pending（不吞下一次结算）', AC.includes('{ markPending: false }'));
+  ck('acSettle 跨队 id 去重（965 body 与 967 共用一套 id）', /clDedupeTeamIds\(selfTeam, targetTeam\)/.test(AC));
+  ck('combatlog 里标注本地设计值', /本地设计值/.test(readFileSync(new URL('../server/src/combatlog.ts', import.meta.url), 'utf8')));
+
+  // ---- 本服 1v1（635/637）也用同一份 CombatLogList：客户端 netFun[S2C_637] 先 initCombatLit 再 onQuickChallenge，
+  //      而 635 的 onTZSuccess 打开 ArenaBattleView 立刻 playBattle ⇒ 637 必须先于 635 下发。
+  const AVP = readFileSync(new URL('../server/src/arenapvp.ts', import.meta.url), 'utf8');
+  const i637push = SRC.indexOf('c.push(637, pvpCombatPreview(p, targetId)');
+  const i635send = SRC.indexOf('ctx.send(635, arenaRankBody');
+  ck('635 先推 637 再回 635 开战名单', i637push > 0 && i635send > i637push);
+  ck('637 回逐帧载荷（不再回空时间线）', /ctx\.send\(637, pvpCombatPreview\(p, peekChallenge\(p\.id\)/.test(SRC));
+  ck('arenapvp 导出 peekChallenge（只读不消费）', /export function peekChallenge/.test(AVP));
+  ck('pvpPreviewWin 与 resolveDuel 同规则（fitScore 比较）', /export function pvpPreviewWin[\s\S]{0,400}fitScore\(a\)/.test(AVP));
+  ck('pvpCombatPreview 在函数头标注本地设计值', (() => { const i = SRC.indexOf('function pvpCombatPreview'); return i > 0 && SRC.slice(Math.max(0, i - 1200), i).includes('本地设计值'); })());
+
+  const pass = checks.filter(([, v]) => v).length;
+  for (const [n, v] of checks) console.log((v ? '  ok ' : 'FAIL ') + n);
+  console.log('unit ' + pass + '/' + checks.length);
+  console.log(pass === checks.length ? 'PASS combatlog-unit' : 'FAIL combatlog-unit');
+  process.exit(pass === checks.length ? 0 : 1);
+}
+
+const WebSocket = (await import('ws')).default;
+const protobuf = (await import('protobufjs')).default;
+const TABLE = process.env.PROTO_DIR === 'old' ? 'old' : 'hot';
+const DIR = TABLE === 'hot' ? 'proto/hot/' : 'proto/';
+const PORT = Number(process.env.PORT ?? 9100);
+const HOST = process.env.HOST ?? '127.0.0.1';
+const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
+const root = protobuf.loadSync(DIR + 'gamepb.proto');
+const msgmap = JSON.parse(readFileSync(DIR + 'msgmap.json', 'utf8'));
+const world = JSON.parse(readFileSync(WORLD, 'utf8'));
+const hero = world.players.find((p) => p.accountId === 'test1');
+if (!hero) { console.log('FAIL combatlog (missing test1 in ' + WORLD + ')'); process.exit(1); }
+
+const frame = (id, uuid, body) => {
+  const b = Buffer.alloc(8 + body.length);
+  b.writeInt16LE(body.length + 6, 0); b.writeInt16LE(3, 2); b.writeInt16LE(id, 4); b.writeInt16LE(uuid, 6);
+  Buffer.from(body).copy(b, 8); return b;
+};
+const enc = (id, o) => { const n = msgmap.req[String(id)]; if (!n || !o) return Buffer.alloc(0); const t = root.lookupType(n); return Buffer.from(t.encode(t.fromObject(o)).finish()); };
+const dec = (id, buf) => { const n = msgmap.resp[String(id)]; if (!n) return null; const t = root.lookupType(n); return t.toObject(t.decode(buf), { longs: Number, defaults: false }); };
+const WATCH = new Set([3, 961, 964, 965, 967, 968, 970]);
+
+const ws = new WebSocket('ws://' + HOST + ':' + PORT);
+let seq = 1;
+const got = [];
+let connectErr = false;
+const opened = new Promise((r) => { ws.on('open', r); ws.on('error', () => { connectErr = true; r(); }); });
+ws.on('message', (raw) => {
+  const b = Buffer.from(raw);
+  const id = b.readUInt16LE(6); const uuid = b.readUInt16LE(8);
+  const code = b.length >= 14 ? b.readInt32LE(10) : 0;
+  const body = b.length > 14 ? b.subarray(14) : Buffer.alloc(0);
+  let obj = null;
+  if (WATCH.has(id) && body.length) { try { obj = dec(id, body); } catch (e) { obj = { __decodeError: String(e) }; } }
+  got.push({ id, uuid, code, obj });
+});
+const send = (id, o) => { const u = seq++; ws.send(frame(id, u, enc(id, o))); return u; };
+const waitF = async (id, uuid, ms) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const f = got.find((x) => x.id === id && (uuid === undefined || x.uuid === uuid));
+    if (f) return f;
+    if (connectErr) return null;
+    await sleep(40);
+  }
+  return null;
+};
+
+await opened;
+if (connectErr) { console.log('FAIL combatlog (connect ' + HOST + ':' + PORT + ')'); process.exit(1); }
+send(1, { accId: 'test1' });
+const auth = await waitF(1, undefined, 8000);
+ck('登录鉴权 code=0', auth && auth.code === 0);
+send(3, { str: hero.id });
+const login = await waitF(3, undefined, 8000);
+ck('进入角色 code=0', login && login.code === 0);
+
+const u965 = send(965, { strValue1: 'rb-1', strValue2: 's1', strValue3: 's1' });
+const r965 = await waitF(965, u965, 8000);
+ck('965 回包 code=0 且带 logId', r965 && r965.code === 0 && String((r965.obj || {}).logId || '').length > 0);
+const logId = String(((r965 || {}).obj || {}).logId || '');
+
+const r967 = await waitF(967, undefined, 8000);
+ck('965 之后收到 967', !!r967 && r967.code === 0);
+const entries = (r967 && r967.obj && r967.obj.list) || [];
+ck('967 时间线非空', entries.length >= 2);
+ck('967 playerId 唯一', new Set(entries.map((e) => e.playerId)).size === entries.length);
+const firstFrame = entries.length ? (entries[0].list || [])[0] : null;
+ck('967 首帧 PLAYER 且覆盖全队', firstFrame && firstFrame.type === 6 && (firstFrame.player.players || []).length === entries.length);
+const states = entries.flatMap((e) => (e.list || []).filter((f) => f.type === 7));
+ck('967 全是 STATE 帧且带血', states.length > 0);
+const ids = new Set(entries.map((e) => e.playerId));
+ck('STATE 目标 id 都在出场名单里', states.every((f) => ids.has(f.state.strValue)));
+ck('每队血量单调不增', entries.every((e) => { const t = (e.list || []).filter((f) => f.type === 7); return t.every((x, i) => i === 0 || Number(x.hp) <= Number(t[i - 1].hp)); }));
+const dead = states.filter((f) => f.state.intValue === 1);
+ck('恰好有阵亡帧且 hp=0', dead.length >= 1 && dead.every((f) => Number(f.hp) === 0));
+const deadIds = new Set(dead.map((f) => f.state.strValue));
+ck('阵亡都属于同一方', entries.every((e) => { const t = (e.list || []).filter((f) => f.type === 7); const last = t[t.length - 1]; return !last ? true : (deadIds.has(e.playerId) === true) === (Number(last.hp) === 0); }));
+
+// 第 229 轮 P1-1：965 不再主动推 968（否则客户端立刻 showDlg(ArenaThreeResultDlg)，结算框盖住战斗）
+const push968 = await waitF(968, undefined, 1200);
+ck('965 不再主动推 968', !push968);
+
+// 第 229 轮 P1-2：965 body 的 3v3 名单 id 必须与 967 时间线 playerId 完全一致（否则 threeGroup 查不到分组）
+const body965 = (r965 || {}).obj || {};
+const teamIds = (body965.crossArenaRankPlayer || []).flatMap((r) => (r.arenaPlayerInfo || []).map((m) => String(m.id)));
+ck('965 双方 6 人 id 唯一', teamIds.length === 6 && new Set(teamIds).size === 6);
+ck('965 名单 id 与 967 playerId 一致', teamIds.length === entries.length && teamIds.every((id) => ids.has(id)));
+
+// 客户端播完战斗（onFinish）发 968{str:""} 要结果：必须幂等回放 965 那一场，不能二次结算
+const u968 = send(968, { str: '' });
+const r968 = await waitF(968, u968, 8000);
+ck('onFinish 的 968{str:""} 回包 code=0', r968 && r968.code === 0);
+ck('968{str:""} 取回 965 那一场（pending 幂等）', r968 && String((r968.obj || {}).id || '') === logId);
+ck('968{str:""} 分数与 965 一致（未二次改分）', r968 && Number((r968.obj || {}).score || 0) === Number(body965.myScore || 0));
+
+// pending 消费后的 968{str:""} 才是真·快速挑战；连续两次必须各结算一场新对局
+const uq1 = send(968, { str: '' });
+const rq1 = await waitF(968, uq1, 8000);
+const uq2 = send(968, { str: '' });
+const rq2 = await waitF(968, uq2, 8000);
+ck('pending 消费完后 968{str:""} 真结算新一场', rq1 && rq1.code === 0 && String((rq1.obj || {}).id || '') !== logId);
+ck('连续快速挑战每次都结算新对局（pending 不吞下一场）', rq2 && rq2.code === 0 && String((rq2.obj || {}).id || '') !== String((rq1.obj || {}).id || ''));
+
+try { ws.close(); } catch (e) {}
+const pass = checks.filter(([, v]) => v).length;
+for (const [n, v] of checks) console.log((v ? '  ok ' : 'FAIL ') + n);
+console.log('e2e ' + pass + '/' + checks.length);
+console.log(pass === checks.length ? 'PASS combatlog' : 'FAIL combatlog');
+process.exit(pass === checks.length ? 0 : 1);

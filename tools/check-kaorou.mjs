@@ -317,7 +317,11 @@ ck('1906 回放 code=0 且 id = logId', Number(last(A, 1906)?.code ?? -1) === 0 
 ck('1906 回放 timestamp 是秒字符串', Number(last(A, 1906)?.d?.timestamp ?? 0) > 1600000000);
 await A.send(1906, { str: 'krlg-nope' });
 ck('1906 未知 logId code=-1', Number(lastF(A, 1906)?.code ?? 0) === -1);
+// 第 229 轮：1910 回帧实测 363ms（c2s 35.572Z -> s2c 35.935Z）> send 的固定 sleep(300)，
+// 固定 sleep 后立即读会假红（F13① 第 5 例）。改为有界轮询新帧。
+const n1910 = A.resps(1910).length;
 await A.send(1910, null);
+for (let i = 0; i < 75 && A.resps(1910).length <= n1910; i++) await sleep(40);
 const single = last(A, 1910)?.d?.singleLog ?? [];
 ck('1910 code=0 且 singleLog 非空', Number(last(A, 1910)?.code ?? -1) === 0 && single.length >= 1);
 ck('1910 最新一条是本次', String(single[0]?.id ?? '') === curLog);

@@ -185,7 +185,14 @@ function client(tag) {
   const lastF = (mid) => { const h = hits(mid); return h.length ? h[h.length - 1] : null; };
   const pushes = (mid) => hits(mid).filter((x) => x.uuid === 0);
   const pushD = (mid) => { const h = pushes(mid).filter((x) => x.d !== null); return h.length ? h[h.length - 1].d : null; };
-  return { tag, ws, send, clear, hits, resps, last, lastF, pushes, pushD, got, opened, netError: () => netError };
+  // F13①：1150/1157 是服务端 push（uuid=0），登录/战斗推送积压时会晚于 send() 固定 sleep(300)。
+  // 对 push 做有界轮询，避免共享服上偶发假红；只等待，不改变发送顺序。
+  const waitPushD = async (mid, ms = 3000) => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < ms && !netError) { const v = pushD(mid); if (v !== null) return v; await sleep(40); }
+    return null;
+  };
+  return { tag, ws, send, clear, hits, resps, last, lastF, pushes, pushD, waitPushD, got, opened, netError: () => netError };
 }
 const login = async (c, accId, roleId) => { await c.send(1, { accId }); await c.send(3, { str: roleId }); };
 
@@ -293,15 +300,15 @@ ck('C 未登录 1164 空榜', (C.last(1164)?.rankInfo ?? []).length === 0);
 A.clear(); B.clear();
 await A.send(1161, null);
 await B.send(1161, null);
-const m50 = A.pushD(1150);
+const m50 = await A.waitPushD(1150);
 ck('1161 两人报名后收到 1150 匹配', !!m50);
 ck('1150 有 roomId', typeof m50?.roomId === 'string' && m50.roomId.length > 0);
 const roomId = String(m50?.roomId ?? '');
 A.clear(); B.clear();
 await A.send(1151, { mapId: 'fmxzc10001', roomId, type: 0 });
 await B.send(1151, { mapId: 'fmxzc10001', roomId, type: 0 });
-const saA = A.pushD(1157);
-const saB = B.pushD(1157);
+const saA = await A.waitPushD(1157);
+const saB = await B.waitPushD(1157);
 ck('A 收到 1157 结算单', !!saA);
 ck('B 收到 1157 结算单', !!saB);
 ck('1157 pvpStartTime 是数字', typeof saA?.pvpStartTime === 'number');

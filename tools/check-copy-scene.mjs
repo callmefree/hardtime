@@ -166,6 +166,12 @@ function client(tag) {
 
 const checks = [];
 const ck = (n, c) => { checks.push([n, !!c]); console.log((c ? '  ok ' : 'FAIL ') + n); };
+// 第 229 轮 f13-audit P1：跨连接/跨事件断言一律有界轮询，不用固定 sleep（负载下会假红/假绿）
+const waitUntil = async (fn, ms = 4000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { if (fn()) return true; await sleep(40); }
+  return !!fn();
+};
 
 const A = client('A');
 const B = client('B');
@@ -180,12 +186,13 @@ ck('B 登录拿到玩家', !!B.last(3)?.d);
 
 // 进副本：A 先进，B 后进 → A 应收到 S2C_320 扇出（在场名单）
 await A.send(209, { str: 'f1001' });
-await sleep(2200);
+await A.waitF(201, (f) => f.d?.mapId === 'f1001', 5000);
 ck('A 进入副本（201 回图号）', A.last(201)?.d?.mapId === 'f1001');
 A.clear();
 await B.send(209, { str: 'f1001' });
-await sleep(2200);
+await B.waitF(201, (f) => f.d?.mapId === 'f1001', 5000);
 ck('B 进入副本', B.last(201)?.d?.mapId === 'f1001');
+await waitUntil(() => A.pushes(320).some((f) => (f.d?.players ?? []).length >= 2), 5000);
 const enterPush = A.pushes(320);
 ck('A 收到 S2C_320 扇出（有人进本）', enterPush.length >= 1);
 ck('扇出载荷含 2 人', (enterPush[enterPush.length - 1]?.d?.players ?? []).length >= 2);
@@ -330,7 +337,8 @@ ck('S2C_2053 只回空 ack（code=0）', A.last(2053)?.code === 0);
 // 大秘境图：进 fmj1001 应推 S2C_789（不是 320）
 A.clear();
 await A.send(209, { str: 'fmj1001' });
-await sleep(2200);
+await A.waitF(201, (f) => f.d?.mapId === 'fmj1001', 5000);
+await waitUntil(() => A.pushes(789).length >= 1, 5000);
 ck('A 进入大秘境图', A.last(201)?.d?.mapId === 'fmj1001');
 ck('大秘境进本推 S2C_789', A.pushes(789).length >= 1);
 A.clear();
@@ -341,13 +349,15 @@ ck('大秘境 789 回包含自己', A.last(789)?.d?.players?.[0]?.playerMsg?.id 
 A.clear();
 B.clear();
 await B.send(209, { str: 'fmj1001' });
-await sleep(2200);
+await B.waitF(201, (f) => f.d?.mapId === 'fmj1001', 5000);
+await waitUntil(() => (A.pushes(789)[0]?.d?.players ?? []).length >= 2, 5000);
 ck('B 也进入大秘境图', B.last(201)?.d?.mapId === 'fmj1001');
 ck('A 收到 B 进本的 S2C_789 扇出', A.pushes(789).length >= 1);
 ck('扇出名单含 2 人', (A.pushes(789)[0]?.d?.players ?? []).length >= 2);
 B.clear();
 await A.send(214, { str: 'fmj1001' });
-await sleep(500);
+await A.waitF(201, (f) => f.d?.mapId !== 'fmj1001', 4000);
+await waitUntil(() => B.pushes(789).some((f) => (f.d?.players ?? []).every((v) => v.playerMsg?.id !== p1.id)), 5000);
 ck('A 退出副本回主城', A.last(201)?.d?.mapId !== 'fmj1001');
 ck('B 收到 A 离开的 S2C_789 扇出', B.pushes(789).length >= 1);
 const bView = B.pushes(789);

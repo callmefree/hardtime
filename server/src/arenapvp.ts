@@ -136,6 +136,23 @@ export function takeChallenge(attackerId: string): string | null {
   return v === undefined ? null : v;
 }
 
+/** 只读查看挑战关系（不消费）：637 逐帧战斗载荷预览用。 */
+export function peekChallenge(attackerId: string): string | null {
+  const v = pending.get(attackerId);
+  return v === undefined ? null : v;
+}
+
+/**
+ * 预览胜方：与 resolveDuel 完全同规则（fitScore 高者胜；相等时 id 字序小者胜）。
+ * 用途：637 CombatLogList 必须先于 638 结算下发给客户端播放，播放出的胜负要与结算一致。
+ */
+export function pvpPreviewWin(a: PvpPlayer, b: PvpPlayer | null): boolean {
+  const fa = fitScore(a);
+  const fb = b ? fitScore(b) : fitScore(robot());
+  const bid = b ? b.id : 'pvp-robot';
+  return fa > fb || (fa === fb && a.id <= bid);
+}
+
 export interface DuelResult {
   attackerBody: Record<string, unknown>;
   defenderBody: Record<string, unknown>;

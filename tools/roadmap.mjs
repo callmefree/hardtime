@@ -180,13 +180,13 @@ const FAMILIES = [
   },
   {
     slug: 'quick3v3',
-    status: 'deferred-external',
-    basis: '第 226 轮复核：967 依赖跨服 3v3 匹配与对局，本服无跨服链路；与 42/43 同源，等跨服第二会话架构到位才谈。',
-    title: '跨服 3v3 快速挑战战斗日志（967）',
+    status: 'done',
+    basis: '第 229 轮按 P7/R4 本服化：967 已作为本服 3v3 竞技场的逐帧战斗载荷落地（server/src/combatlog.ts），名单来自 arenacross 的真实 acBattleStartPayload，胜负与 acSettle 同规则；逐 tick 血线属本地设计值·非官方还原，代码与文档均已标注。',
+    title: '跨服 3v3 快速挑战战斗日志（967，本服化落地）',
     ids: [967],
-    why: 'client-hot/NetClient.ts 的 S2C_967 处理是 P.initCombatLit(t) + P.onQuick3V3Challenge()，后者立刻发 C2S_968/C2S_964 并拉跨服排名；本服没有跨服 3v3 匹配与对局，CombatLogList 里的对局没有任何真实产生地。',
-    need: '实现（跨服或本服）3v3 快速挑战匹配与对局结算，才有真实 CombatLog 可下发。',
-    after: '解锁 967 与同族 968/964 的对局日志链路。'
+    why: '第 226 轮判据：client-hot/NetClient.ts 的 S2C_967 处理是 initCombatLit(t) 后立刻发 C2S_968/C2S_964；本服竞技场 961/964/965/968/969/972 已真实结算（arenacross.ts），只缺 967 逐帧载荷导致 playBattle 见空 CombatList 关界面。第 229 轮已按 R4 本服化补上。',
+    need: '第 229 轮完成：combatlog.ts 按 log.playerInfo/playerInfotarget 生成 PLAYER+STATE 帧（PLAYER 注册角色，否则 cPlayer 为空血条不更新；STATE 带 hp/mp/currX/currY 与胜负末帧）；965 在 968 之前推 967；968{str:""} 用 acTakePending 幂等回放，防播完二次结算；本服 1v1 635/637 同步接同一载荷。',
+    after: '967 已解锁；42/43 仍 deferred-external（真跨服第二会话）。'
   },
   {
     slug: 'zhanqian-pass',
@@ -440,12 +440,12 @@ L.push('## 复审归类（第 213 轮：' + liveFamilies.length + ' 族 / ' + ha
 L.push('');
 L.push('| 归类 | 族数 | 号数（含跨族重复） | 含义 |');
 L.push('| --- | --- | --- | --- |');
-L.push('| 用户明确不做 / 纪律禁止（' + q('out-of-scope') + '） | ' + (tri['out-of-scope'] || 0) + ' | ' + (triIds['out-of-scope'] || 0) + ' | 无真实数据源或纪律禁止：无来源的运营文案/客服码（779/1795）、两个恒失败领取函数（1703/1761）、充值类任务缺流水（1446/1864）；充值族与 36 已于第 226 轮解禁，42/43/45/967 已改判 deferred-external |');
+L.push('| 用户明确不做 / 纪律禁止（' + q('out-of-scope') + '） | ' + (tri['out-of-scope'] || 0) + ' | ' + (triIds['out-of-scope'] || 0) + ' | 无真实数据源或纪律禁止：无来源的运营文案/客服码（779/1795）、两个恒失败领取函数（1703/1761）、充值类任务缺流水（1446/1864）；充值族与 36 已于第 226 轮解禁，967 已于第 229 轮本服化落地（done）；42/43/45 仍属 deferred-external |');
 L.push('| 条件在仓库外（' + q('deferred-external') + '） | ' + (tri['deferred-external'] || 0) + ' | ' + (triIds['deferred-external'] || 0) + ' | 缺官方配置表/玩法实体/客户端常量/真机双开条件，拿到条件即可开工 |');
 L.push('| 条件在仓库内、后续可做（' + q('deferred-internal') + '） | ' + (tri['deferred-internal'] || 0) + ' | ' + (triIds['deferred-internal'] || 0) + ' | 数据源与客户端契约都在仓库，阻塞点是内部模型改造或多轮工程 |');
 L.push('| C 类无行为号（' + q('out-of-scope') + '） | — | ' + cIds.length + ' | 客户端不发该号，ack 即正确；按口径②纪律禁止，归入 ' + q('out-of-scope') + ' |');
 L.push('');
-L.push('> 口径来历：用户 2026-11-20 指令——不为覆盖率编造数据；第 225 轮 P7（R8 自批准）解禁充值族为「本地模拟充值 + 自设计值统一标注」，第 226 轮 36 顶号通知落地、42/43/45/967 由 out-of-scope 改判 deferred-external（缺跨服第二会话架构）。C 类无行为号仍按 C 类口径不投入；标记口径经用户复核确认为三类（' + q('out-of-scope') + ' / ' + q('deferred-internal') + ' / ' + q('deferred-external') + '），C 类归入 ' + q('out-of-scope') + '。归类写进 ' + q('tools/roadmap.mjs') + ' 的 ' + q('status') + '/' + q('basis') + ' 字段，重生成后本表与各节同步。');
+L.push('> 口径来历：用户 2026-11-20 指令——不为覆盖率编造数据；第 225 轮 P7（R8 自批准）解禁充值族为「本地模拟充值 + 自设计值统一标注」，第 226 轮 36 顶号通知落地、42/43/45 由 out-of-scope 改判 deferred-external（缺跨服第二会话架构）；第 229 轮按用户批准的 P7/R4 补 967 本服化（combatlog.ts，逐帧载荷属本地设计值·非官方还原）。C 类无行为号仍按 C 类口径不投入；标记口径经用户复核确认为三类（' + q('out-of-scope') + ' / ' + q('deferred-internal') + ' / ' + q('deferred-external') + '），C 类归入 ' + q('out-of-scope') + '。归类写进 ' + q('tools/roadmap.mjs') + ' 的 ' + q('status') + '/' + q('basis') + ' 字段，重生成后本表与各节同步。');
 L.push('');
 L.push('## 硬阻塞族（' + liveFamilies.length + ' 族 / ' + hardIds.length + ' 个唯一号）');
 L.push('');

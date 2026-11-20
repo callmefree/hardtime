@@ -8,9 +8,9 @@
 //     strValue2:serverId,strValue3:ascriptSerId}。
 //   ArenaThreeBattleView._initInfo 读 dataSource.crossArenaRankPlayer，按 group 1=蓝 2=红，每行
 //     arenaPlayerInfo 必须恰 3 人（_initInfo 里 reduce 求战力 + forEach 填 3 个坑位）。
-//     playBattle 在 CombatList 为空时直接关界面（HOT 967 CombatLogList 无 handler、也不在本轮范围），
-//     因而 onFinish 永不触发 => 965 必须同时推 968，否则玩家永远拿不到结算。本模块忠实记录这条边界：
-//     只回传结算数据，不伪造战斗日志，BattleView 会短暂显示双方阵容后自动关闭。
+//     第 229 轮（P7 / R4 本服化）：967 CombatLogList 已由 server/src/combatlog.ts 提供，965 只发
+//     开战名单 + 967 逐帧载荷，**不再主动推 968**——ActiveX 播放器播完由 onFinish 发 C2S_968{str:""}
+//     来取结果（968 handler 用 acTakePending 幂等回放同一场）。主动推 968 会让结算框盖在战斗上面。
 //   ArenaThreeResultDlg.showPanel 读 playerInfo[1..3] 与 playerInfotarget[1..3]（无守卫，必须各 >=3 行）。
 //   ArenaThreeRiZhiDlg 发 C2S_966，按 timestamp 分天倒序；btn_hf 发 C2S_972{str:log.id}，
 //     S2C_972 回 {str} 且必须非空（空串会清空 huifangId，与 968{str:""} 快速挑战撞车）。
@@ -27,6 +27,7 @@ import { partnerCatalog } from './rooms.ts';
 import { asStateOf } from './arenasignup.ts';
 import { fitScore } from './arenarank.ts';
 import { arenaStatusFor, canBuyCountOf } from './arenapvp.ts';
+import { clDedupeTeamIds } from './combatlog.ts';
 
 const SEP = String.fromCharCode(96);
 const cfgUrl = (name: string) => new URL('../data/config/' + name, import.meta.url).pathname;
@@ -279,7 +280,10 @@ export function acStatusPayload(ownerId: string, hot: boolean): Record<string, u
 }
 
 /** 结算一次跨服 3v3：双方战力总和定胜负（相等按 accountId 字典序），积分 ±10/-5。 */
-export function acSettle(ownerId: string, ownerLv: number, selfTeam: Record<string, unknown>[], target: AcMember, targetTeam: Record<string, unknown>[], isattack = 1): AcDuelLog {
+export function acSettle(ownerId: string, ownerLv: number, selfTeam: Record<string, unknown>[], target: AcMember, targetTeam: Record<string, unknown>[], isattack = 1, opts: { markPending?: boolean } = {}): AcDuelLog {
+  // 跨队重名去重必须在算 sumFight 之前也无所谓（id 不影响战力），但必须在写 log 之前：
+  // 965 body 与 967 的 playerId 共用这套 id，客户端 threeGroup 才查得到分组。
+  clDedupeTeamIds(selfTeam, targetTeam);
   const fa = sumFight(selfTeam);
   const fb = sumFight(targetTeam);
   const win = fa > fb || (fa === fb && ownerId <= String(target.id));
@@ -315,7 +319,10 @@ export function acSettle(ownerId: string, ownerLv: number, selfTeam: Record<stri
   if (arr.length > 20) arr.shift();
   logs.set(ownerId, arr);
   byId.set(log.id, log);
-  pending.set(ownerId, log.id);
+  // pending 只给「965 开战」路径用：客户端播完战斗发 C2S_968{str:""} 时 968 handler 取它幂等回放。
+  // 快速挑战（acQuickChallenge）自己的响应就是结果，不能留 pending，否则下一次 968{str:""} 会被
+  // 上一场吞掉（每两次点击才真结算一次）。
+  if (opts.markPending !== false) pending.set(ownerId, log.id);
   return log;
 }
 
@@ -363,6 +370,18 @@ export function acBattleStartPayload<T extends AcPeer>(self: T, accountId: strin
   return { body, log };
 }
 
+/**
+ * 取本名下的某一场战报（越权防线）：byId 是全局表，直接查能取到别人的战报。
+ * 968 只允许回自己 logs 里的那一场，查不到返回 null 交由调用方兜底。
+ */
+export function acOwnResult(ownerId: string, logId: string): Record<string, unknown> | null {
+  const id = String(logId ?? '');
+  if (!id) return null;
+  const arr = logs.get(ownerId) ?? [];
+  const hit = arr.find((l) => l.id === id);
+  return hit ? { ...hit } : null;
+}
+
 /** 968 CrossFightResult：按 logId 取回已存结算（幂等），否则返回最近一场。 */
 export function acResultPayload(ownerId: string, logId?: string): Record<string, unknown> | null {
   const id = String(logId ?? '');
@@ -370,6 +389,18 @@ export function acResultPayload(ownerId: string, logId?: string): Record<string,
   const arr = logs.get(ownerId);
   if (arr && arr.length) return { ...arr[arr.length - 1] };
   return null;
+}
+
+/**
+ * 取走「已结算、但客户端还没来取」的战报 id（acSettle 里 pending.set 写下的）。
+ * 用途：第 229 轮补 967 CombatLogList 之后，客户端看完战斗会发 C2S_968{str:""} 来要这一场的结果；
+ * 968 handler 先用它幂等回放，避免再结算一场把积分改两次。没有 pending 才走真正的快速挑战。
+ */
+export function acTakePending(ownerId: string): string | null {
+  const id = pending.get(ownerId);
+  if (!id) return null;
+  pending.delete(ownerId);
+  return id;
 }
 
 /** 968{str:""} 快速挑战：对手取榜单第一（非自己），立即结算并返回结果。 */
@@ -380,7 +411,7 @@ export function acQuickChallenge<T extends AcPeer>(self: T, all: Iterable<T>): R
   const selfView: AcMember | null = self.player
     ? { id: pid, name: String(self.player.name ?? ''), lv: Number(self.player.lv || 0), vocation: Number(self.player.vocation || 0) }
     : null;
-  const log = acSettle(pid, Number(selfView?.lv ?? 0), acTeamOf(pid, selfView), { id: target.id, name: target.name, lv: target.lv, vocation: target.vocation }, acTeamOf(target.id, { id: target.id, name: target.name, lv: target.lv, vocation: target.vocation }), 1);
+  const log = acSettle(pid, Number(selfView?.lv ?? 0), acTeamOf(pid, selfView), { id: target.id, name: target.name, lv: target.lv, vocation: target.vocation }, acTeamOf(target.id, { id: target.id, name: target.name, lv: target.lv, vocation: target.vocation }), 1, { markPending: false });
   return { ...log };
 }
 

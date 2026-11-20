@@ -87,7 +87,27 @@ function client(tag) {
     let d = null; try { d = len > 0 ? dec(id, b.subarray(14)) : null; } catch (e) { d = null; }
     got.push({ id, uuid: b.readUInt16LE(8), code: b.readInt32LE(10), d });
   });
-  const send = async (id, o) => { ws.send(frame(id, seq++, enc(id, o))); await sleep(360); };
+  // 第 229 轮：固定 sleep(360) 后立即取帧是 F13① 反模式——登录/大帧积压时回帧会晚到
+  // （acc14 实测 637 服务端已回 uuid=905/1725 bytes，探针却漏读）。改为有界轮询新帧。
+  const waitResp = async (id, u, ms = 3000) => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < ms) {
+      const hit = got.find((f) => f.id === id && f.uuid === u && f.d);
+      if (hit) return hit;
+      if (netError) return null;
+      await sleep(30);
+    }
+    return null;
+  };
+  const send = async (id, o) => {
+    const u = seq++;
+    const mark = got.length;
+    ws.send(frame(id, u, enc(id, o)));
+    // 有 resp 类型的号等回帧；无 resp 号保持短 sleep，避免等不到还拖慢整轮。
+    if (msgmap.resp[String(id)]) await waitResp(id, u, 3000);
+    else await sleep(120);
+    return u;
+  };
   const clear = () => { got.length = 0; };
   return { ws, send, clear, got, opened, netError: () => netError };
 }
