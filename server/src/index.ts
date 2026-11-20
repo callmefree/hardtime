@@ -66,6 +66,7 @@ import { getBox, rollBox } from './boxes.ts';
 import { getItem, healOf, buffHealOf } from './items.ts';
 import { costOf, STREN_PARTS, strenBonus } from './strengthen.ts';
 import { getMount, loadMaJiuLv } from './mounts.ts';
+import { hcCheck, hcCostIds, hcCurrencyField, hcMaxCount, hcSpend } from './hecheng.ts';
 import { mountActivate, mountInfoPayload, mountSetRiding, mountUpgrade } from './mountride.ts';
 import { loadAuctionSeeds, listingInfo, type Listing } from './auction.ts';
 import { mpClamp, mpJoin, mpLeave, mpRoster, mpSetEmit, mpTargets, mpTargetsOf, sceneKeyOf } from './multiplayer.ts';
@@ -10490,11 +10491,60 @@ const handlers: Record<number, Handler> = {
     ctx.send(1053, one, 0, uuid);
     ctx.log("MAINUI 1053 preOne=" + String(one?.id ?? '-') + " status=" + String(one?.status ?? -1));
   },
-  // 1054 装备合成：HOT 表连响应类型都没有（只有 IntStrMsg 请求），本轮只回空 ack，
-  // 合成表（HeChengData）与消耗/产出建模留待后续轮次，docs 已记诚实边界。
+  // 第 216 轮：1054 装备合成——按 HechengData 真扣材料、真发产物。
+  // 此前只回空 ack，客户端 updateView 只判 code==0 就刷新材料，等于告诉玩家合成成功而背包没变。
+  // 帧序：货币属性帧 -> 材料 delList/uptList -> 产物 addList -> 回 code 0（客户端收 0 后才重画）。
   1054: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1054, -1, uuid);
+    const tempId = String(d?.strValue ?? '');
+    const chk = hcCheck(p, tempId, d?.intValue);
+    if (!chk.ok) {
+      ctx.log('HECHENG 1054 reject id=' + tempId + ' want=' + String(d?.intValue ?? -1) + ' reason=' + chk.reason);
+      return ackCode(ctx, 1054, -1, uuid);
+    }
+    const row = chk.row;
+    const n = chk.count;
+    // 扣前快照（uuid -> 数量/槽位/背包），扣完只发变化项
+    const snap = new Map<string, Map<string, { count: number; bag: number; slot: number }>>();
+    for (const tid of hcCostIds(row)) {
+      if (hcCurrencyField(tid)) continue;
+      const m = new Map<string, { count: number; bag: number; slot: number }>();
+      for (const it of p.items) {
+        if (it.tempId !== tid) continue;
+        m.set(it.uuid, { count: Number(it.count) || 0, bag: Number(it.bag ?? 0) || 0, slot: Number(it.slot ?? 0) || 0 });
+      }
+      snap.set(tid, m);
+    }
+    const money0 = Number(p.money ?? 0);
+    const gold0 = Number(p.gold ?? 0);
+    if (!hcSpend(p, row, n)) {
+      ctx.log('HECHENG 1054 reject id=' + tempId + ' reason=spend-race');
+      return ackCode(ctx, 1054, -1, uuid);
+    }
+    // 1) 货币：10001/10002 -> money，10003/10004 -> gold（与 grantFwItem / mhClaimPre 同口径）
+    const attrs: Array<{ key: number; value: string }> = [];
+    if (Number(p.money ?? 0) !== money0) attrs.push({ key: 10001, value: String(p.money ?? 0) });
+    if (Number(p.gold ?? 0) !== gold0) attrs.push({ key: 10003, value: String(p.gold ?? 0) });
+    if (attrs.length) pushAttrs(ctx, p.id, attrs, 0);
+    // 2) 材料扣减：整摞消失进 delList、数量变化进 uptList（与 springPushBag0Spend 同口径）
+    const delList: Array<Record<string, unknown>> = [];
+    const uptList: Array<Record<string, unknown>> = [];
+    const alive = new Map(p.items.map((it) => [it.uuid, Number(it.count) || 0] as [string, number]));
+    for (const [tid, m] of snap) {
+      for (const [u, s] of m) {
+        const c = alive.get(u);
+        if (c === undefined) delList.push({ uuid: u, tempId: tid, count: s.count, currIndexX: s.bag, currIndexY: s.slot });
+        else if (c !== s.count) uptList.push({ uuid: u, tempId: tid, count: c, currIndexX: s.bag, currIndexY: s.slot });
+      }
+    }
+    if (delList.length || uptList.length) ctx.send(10, { addList: [], delList, uptList, operate: 1 }, 0, 0);
+    // 3) 产物：I 前缀走 0 号包，pushBag0 自带 S2C_10 增量与 S2C_33 获得提示
+    addItemToBag(ctx, tempId, n);
+    world.save();
     ackCode(ctx, 1054, 0, uuid);
-    ctx.log("MAINUI 1054 hecheng count=" + String(d?.intValue ?? -1) + " id=" + String(d?.strValue ?? ''));
+    ctx.log('HECHENG 1054 ok id=' + tempId + ' count=' + n + ' max=' + hcMaxCount(p, row) + ' ceiling=' + row.ceiling
+      + ' needLv=' + row.needLv + ' cost=' + row.cost.map((c) => c.tempId + 'x' + c.count * n).join(','));
   },
   1145: (_d, ctx, uuid) => {
     if (!isHot()) return ackCode(ctx, 1145, 0, uuid);

@@ -1,7 +1,7 @@
 # 项目路线图与现状（ROADMAP）
 
 > 本文件由 `node tools/roadmap.mjs` 生成，**请勿手改**；数字全部来自 `tools/coverage-hot.mjs` 实测。
-> 生成时间：2026-11-20 00:52:55 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
+> 生成时间：2026-11-20 01:12:58 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
 
 ## 一句话现状
 
@@ -22,6 +22,7 @@ C2S 已实现 **992/1007**（98.5%），S2C 已下发 **797/846**（94.2%）；�
 | 硬阻塞 / B 类需补模型 / C 类无行为 | 47 / 0 / 6 |
 
 > 口径：C2S 可达 = client-hot 源码真实引用（排除 MessageProto.ts）；S2C 有消费者 = 有 netFun/addEvent 注册；已下发 = index.ts 里 `ctx.send(<字面量>)`。明细见 `docs/proto-coverage-hot.md`。
+> 空帧口径补注（第 215 → 216 轮）：第 215 轮把 `ctx.ack` 计入下发后 21 个号从缺口转为「已下发」；第 216 轮逐个打开这些空帧背后的 handler，判出 **真实逻辑 16 号 / 设计如此 4 号（726 1869 2124 1955）/ 假完成 1 号（1054 装备合成）**，1054 已改成按 `HechengData.txt` 真扣真发。证据见 `docs/empty-ack-audit.md`。
 
 ## 复审归类（第 213 轮：19 族 / 47 个唯一号）
 

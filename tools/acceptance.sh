@@ -123,6 +123,10 @@ run hgact_unit         node tools/check-hgact.mjs
 run baoshi_unit        node tools/check-baoshi.mjs
 # 第 211 轮：933 职业战令开启通知单测（intValue!=1 才是开启态、无赛季窗口不出倒计时）
 run careerleichong_unit node tools/check-careerleichong.mjs --unit
+# 第 214 轮：魔盒随机属性加载器（EquipRandomData 解析/权重抽取/实例优先回落）
+run equiprandom_unit    node tools/check-equiprandom.mjs
+# 第 216 轮：1054 装备合成（HechengData 解析/上限/校验/原子扣费/多摞顺序扣）
+run hecheng_unit        node tools/check-hecheng.mjs
 
 # 2) 双表对比（HOT + OLD 都要在）
 export HOT_PORT OLD_PORT

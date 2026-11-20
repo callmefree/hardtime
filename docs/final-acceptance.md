@@ -1019,6 +1019,26 @@
 - 207 的伤害台账是进程内内存态、重启即清；不接受客户端自报伤害；Boss 6000 万血打不死，e2e 出口选 `C2S_214` 离图。
 - 205/206 不动产品代码，覆盖率数字原样维持；206 的「缺战备积分来源」只是找不到配置依据，不等于官方没有该数值。
 
+## 第 216 轮（2026-11-20）：空 ack 真实性审计 + 1054 装备合成真扣真发（产品代码）
+
+> 触发：第 215 轮把 `ctx.ack` 计入下发后，21 个号从「缺口」变「已下发」。空帧只证明回了 code，不证明功能做了。本轮逐个打开 handler 判真实效果，修掉唯一一处假完成。
+
+| 项 | 内容 | 取证 |
+| --- | --- | --- |
+| 审计方法 | 按 `\n  <id>: \(` 抓 `server/src/index.ts` handler 块逐号读实际写入；再在 `client-hot/` 按 `S2C_<id>`/`dealMsg_<id>`/`netFun[<id>]` 找真实消费点 | 本轮静态审计 |
+| 判定结果 | **真实逻辑 16 号**（239 309 332 683 685 1117 1630 1631 1811 1794 1870 1873 1982 2016 2125 2128）／**设计如此 4 号**（726 C 类无客户端行为、1869+2124 刷新请求、1955 公会津贴提示帧，领取走推送 1956）／**假完成 1 号 1054** | `server/src/index.ts:9234`、`server/src/guildjintie.ts:15` |
+| 假完成证据 | 第 216 轮前 `server/src/index.ts:10493-10498` 只 `ackCode(ctx,1054,0,uuid)` + 日志，注释自认「合成表与消耗/产出建模留待后续轮次」；客户端 `HeChengDlg.updateView` 只判 code 就重画材料 | `client-hot/HeChengDlg.ts` |
+| 数据源 | `server/data/config/HechengData.txt` 61 行（59~60 行数据）：`tempId/synthesisWupin/synthesisCeiling/mainType/mainTypeName/subType/subTypeName/needLv/verNum`，成本形如 `I0030035,50;10002,200`，产物全 `I` 前缀、无自吃行 | 表内实测 |
+| 交付 | 新增 `server/src/hecheng.ts`（解析/上限/校验/原子扣费/货币映射）；1054 handler 重写为「校验 → 扣料 → 货币 S2C_15 → 材料 S2C_10(delList/uptList) → 产物 addItemToBag(S2C_10+S2C_33) → world.save → ack 0」，失败回 -1 | 本轮产品代码 |
+| 探针 | `tools/check-hecheng.mjs`（38 项纯逻辑）、`tools/check-hecheng-e2e.mjs`（15 项端到端：登录→GM 发料→合成→帧序/落盘→三种拒绝） | 本轮新增 |
+
+**决定性数字**：`HECHENG_PROBE OK pass=38 fail=0`；`HECHENG_E2E OK table=hot pass=15 fail=0`；旧表 `HECHENG_E2E SKIP reason=msgmap.req[1054] 不存在`。覆盖率**逐项不变** —— `COVERAGE c2s=992/1007 gap=15 s2c=797/846 gap=49 handlers=1050 sends=1168` / `COVERAGE_GATE_GREEN`；`PROTO_COMPAT_FULL_OK blocked_signals=0`；`ROADMAP_UP_TO_DATE`（union 53 / hard 47 / b 0 / c 6）。
+
+**为什么覆盖率不变**：1054 自第 215 轮起已被 `ack` 计入下发；本轮新增的 `10`/`15`/`33` 帧都已有下发点，不产生新 id。这轮改的是「空帧背后有没有真逻辑」，不是覆盖率。
+
+**诚实边界**：只跑服务端探针（真实 WebSocket 登录 + GM 发料 + 落盘断言），未在真机点合成面板；`getMaxCount()` 上限语义与 `HeChengTargetDlg` 整表刷新路径是反推契约；其余 20 号的判定为静态代码阅读，未逐号写 e2e。证据文档 `docs/empty-ack-audit.md`。
+**全量验收（第 216 轮）**：`HOT_PORT=9200 OLD_PORT=19200 bash tools/acceptance.sh` 98 项，首轮 `pass=96 fail=2`（`bank`、`relay_chain`）。两项均为**启动方式偏离套件约定**：①读盘类探针默认读 `server/data/world.json`（`.gitignore:9:server/data/`），而本轮 HOT 服起在 `/workspace/.tmp/r216/acc-hot.json` ⇒ `bank` 协议断言全过、读盘断言对不上，`WORLD_FILE=/workspace/.tmp/r216/acc-hot.json` 重跑 → `39/39 BANK_OK`；②`relay_chain` 只认宿主 relay 转发的容器 9100（`tools/check-relay-chain.mjs:16`），本轮服在 9200 ⇒ `WS_ERROR socket hang up`，改在 9100 起同代码服 → `PASS relay-chain`。产品代码侧 98/98，无回归。
+
 ## 第 215 轮（2026-11-20）：覆盖率口径纠偏——20 号「协议不可下发」实为 ack 空帧（统计口径 + 683 一处产品代码）
 
 > 触发：goal-7c02e5b2 第 3 轮。原计划「用 4.7 GB 抓包给 74 个缺口号找真实数据源」，取证过程反而证明**缺口本身算错了**：成功帧走 `ctx.ack`，而统计针不收它。

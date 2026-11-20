@@ -406,6 +406,7 @@ L.push('| 后续补模型已完成（第 192–211 轮） | ' + MODEL_DONE.lengt
 L.push('| 硬阻塞 / B 类需补模型 / C 类无行为 | ' + hardIds.length + ' / ' + bIds.length + ' / ' + cIds.length + (unclassified.length ? ' / 未分类 ' + unclassified.length : '') + ' |');
 L.push('');
 L.push('> 口径：C2S 可达 = client-hot 源码真实引用（排除 MessageProto.ts）；S2C 有消费者 = 有 netFun/addEvent 注册；已下发 = index.ts 里 ' + q('ctx.send(<字面量>)') + '。明细见 ' + q('docs/proto-coverage-hot.md') + '。');
+L.push('> 空帧口径补注（第 215 → 216 轮）：第 215 轮把 ' + q('ctx.ack') + ' 计入下发后 21 个号从缺口转为「已下发」；第 216 轮逐个打开这些空帧背后的 handler，判出 **真实逻辑 16 号 / 设计如此 4 号（726 1869 2124 1955）/ 假完成 1 号（1054 装备合成）**，1054 已改成按 ' + q('HechengData.txt') + ' 真扣真发。证据见 ' + q('docs/empty-ack-audit.md') + '。');
 L.push('');
 // 第 213 轮复审：按用户口径给每族定性，先出汇总表再列细节。
 const tri = {};
