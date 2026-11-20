@@ -81,7 +81,8 @@ t('修复后 audit 无 missing/dup', auditWorld(E, { auctionIds: new Set(['au-x'
 const FULL = [P('pf', Array.from({ length: 20 }, (_, i) => ({ uuid: 'f' + i, tempId: 'I' + i, count: 1, bag: 2, slot: i })).concat([{ uuid: 'fmiss', tempId: 'IX', count: 1, bag: 2 }]))];
 repairWorld(FULL, refsNone());
 t('bag2 满 20 格时退化为续排 20', FULL[0].items[20].slot === 20, FULL[0].items[20].slot);
-t('BAG_SLOT_CAP 与客户端口径一致', BAG_SLOT_CAP[0] === 400 && BAG_SLOT_CAP[1] === 200 && BAG_SLOT_CAP[4] === 4000);
+// 口径：client-hot ItemConst.ItemIndex + ConstantData.txt（pBag 560 / storageMax 240 / bagMax 320 / foodBag 48 / bankLattice 60 / runePackage 1200）
+t('BAG_SLOT_CAP 与 ConstantData 口径一致', BAG_SLOT_CAP[0] === 560 && BAG_SLOT_CAP[1] === 240 && BAG_SLOT_CAP[4] === 320 && BAG_SLOT_CAP[5] === 48 && BAG_SLOT_CAP[6] === 60 && BAG_SLOT_CAP[9] === 1200);
 
 // ---------- 真实存档副本 ----------
 const WORLD = 'server/data/world.json';
@@ -103,13 +104,51 @@ const overflowBefore = itemsOf(ps1).filter((it) => typeof it.slot === 'number' &
 const r1 = repairWorld(ps1, { auctionIds: aid1, legacyAuctions: legacy1 }, { dropLegacyAuctions() { delete raw1.auctions; } });
 const a1 = snapshot(ps1);
 const overflowAfter = itemsOf(ps1).filter((it) => typeof it.slot === 'number' && it.slot >= (BAG_SLOT_CAP[it.bag || 0] || 400)).length;
-console.log('SAVEFIX_REPAIR_REAL applied=' + r1.applied + ' kinds=' + JSON.stringify(r1.kinds));
+/** 客户端 ItemManager.itemsInfo[背包][格子] 按格子渲染：容量内必须先占满 0..min(n,cap)-1，否则 UI 出现空洞/错位。 */
+const denseOk = (players) => {
+  // 每个玩家各有一份背包：必须按 (玩家, 背包) 分组，跨玩家聚合会误报空洞（第 225 轮实测坑）。
+  const byBag = new Map();
+  for (const p of players) {
+    for (const it of itemsOf([p])) {
+      const k = p.id + '/' + (it.bag || 0);
+      if (!byBag.has(k)) byBag.set(k, { bag: it.bag || 0, slots: [] });
+      byBag.get(k).slots.push(it.slot);
+    }
+  }
+  const detail = [];
+  for (const [k, { bag: b, slots }] of byBag) {
+    const cap = BAG_SLOT_CAP[b] || 400;
+    const inCap = slots.filter((s) => typeof s === 'number' && s < cap).sort((x, y) => x - y);
+    const expect = Math.min(slots.length, cap);
+    let firstHole = -1;
+    for (let i = 0; i < expect; i++) if (inCap[i] !== i) { firstHole = i; break; }
+    if (firstHole >= 0) detail.push(k + ' cap=' + cap + ' n=' + slots.length + ' inCap=' + inCap.length + ' firstHole=' + firstHole);
+  }
+  return { ok: detail.length === 0, detail };
+};
+const dense1 = denseOk(ps1);
+console.log('SAVEFIX_REPAIR_REAL applied=' + r1.applied + ' kinds=' + JSON.stringify(r1.kinds) + ' overflow=' + overflowBefore + '->' + overflowAfter);
 t('真实存档：修复确有动作（或本就无问题）', r1.applied > 0 || iss1.length === 0, { applied: r1.applied, issues: iss1.length });
 t('真实存档守恒：uuid 序列/多重集不变', sameSeq(b1.uuids, a1.uuids) && sameSeq(b1.uuidsSorted, a1.uuidsSorted));
 t('真实存档守恒：tempId / bag 不变', sameSeq(b1.tempIds, a1.tempIds) && sameSeq(b1.bags, a1.bags));
 t('真实存档守恒：件数与 count 总和不变', b1.n === a1.n && b1.countSum === a1.countSum, { n: [b1.n, a1.n], sum: [b1.countSum, a1.countSum] });
 t('真实存档守恒：经济/等级/任务/好友不变', JSON.stringify(b1.econ) === JSON.stringify(a1.econ));
-t('真实存档：修复不新增越界 slot', overflowAfter <= overflowBefore, { overflowBefore, overflowAfter });
+// 客户端只渲染 [0, getCountByIndexX(bag))：越界 slot 必须被回收进容量内的空洞；
+// 唯一不可消除的是「件数 > 容量」造成的溢出（bag4 2327 件 vs 320 格），其下界 = Σ max(0, n_bag - cap_bag)。
+const minOverflow = (players) => {
+  let sum = 0;
+  for (const p of players) {
+    const byBag = new Map();
+    for (const it of itemsOf([p])) { const b = it.bag || 0; byBag.set(b, (byBag.get(b) || 0) + 1); }
+    for (const [b, n] of byBag) { if (b === 2 || b === 3) continue; sum += Math.max(0, n - (BAG_SLOT_CAP[b] || 400)); }
+  }
+  return sum;
+};
+t('真实存档：越界 slot 收敛到容量硬约束下界', overflowAfter === minOverflow(ps1), { overflowAfter, min: minOverflow(ps1) });
+t('真实存档：装备位背包(2/3) slot 未被重排', (() => {
+  const before = new Map(); for (const it of itemsOf(ps1)) if ([2, 3].includes(it.bag || 0)) before.set(it.uuid, it.slot);
+  return [...before].every(([u, s]) => itemsOf(ps1).find((x) => x.uuid === u)?.slot === s);
+})());
 const iss2 = auditWorld(ps1, { auctionIds: aid1, legacyAuctions: Array.isArray(raw1.auctions) ? raw1.auctions.length : 0 });
 const kinds2 = {};
 for (const i of iss2) kinds2[i.kind] = (kinds2[i.kind] || 0) + 1;
@@ -161,9 +200,15 @@ t('SAVEFIX=1：落盘产生 .bak 备份', baks.length === 1, baks);
 const after3 = JSON.parse(readFileSync(copy3, 'utf8'));
 t('SAVEFIX=1：legacy auctions 顶层键已删', !('auctions' in after3), Object.keys(after3).slice(0, 6));
 const iss3 = auditWorld(after3.players, { auctionIds: new Set((after3.auction || []).map((x) => (x && x.id)).filter((x) => typeof x === 'string')), legacyAuctions: 0 });
-t('SAVEFIX=1：落盘后 audit 归零', iss3.length === 0, iss3.slice(0, 3));
+const kinds3 = {};
+for (const i of iss3) kinds3[i.kind] = (kinds3[i.kind] || 0) + 1;
+t('SAVEFIX=1：落盘后可修四类归零', !kinds3['missing-slot'] && !kinds3['dup-slot'] && !kinds3['dangling-auction'] && !kinds3['legacy-auctions'], kinds3);
+t('SAVEFIX=1：落盘后越界只剩容量硬约束下界', (kinds3['overflow-slot'] || 0) === minOverflow(after3.players), { got: kinds3['overflow-slot'] || 0, min: minOverflow(after3.players) });
+const sha3 = sha(copy3);
 const outC = capture(() => savefixStartup(fakeWorld(copy3), copy3));
-t('SAVEFIX=1 二次启动：issues=0 且不再备份', outC.some((l) => l.endsWith('issues=0 kinds={}')) && readdirSync(TMP).filter((f) => f.startsWith('world-fix.json.bak-')).length === 1, outC);
+t('SAVEFIX=1 二次启动：无可修项时不打 applied', !outC.some((l) => l.includes('SAVEFIX applied')), outC);
+t('SAVEFIX=1 二次启动：不再新增 .bak 且存档不变', readdirSync(TMP).filter((f) => f.startsWith('world-fix.json.bak-')).length === 1 && sha3 === sha(copy3), outC);
+t('SAVEFIX=1 二次启动：审计只剩容量硬约束的 overflow-slot', outC.some((l) => /^SAVEFIX audit issues=\d+ kinds=\{"overflow-slot":\d+\}$/.test(l)), outC);
 delete process.env.SAVEFIX;
 
 // ---------- 已知物品表（审计 D 类：未知 id 只记录不删） ----------

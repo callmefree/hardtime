@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { PlayerRecord } from './store.ts';
 
-export type SaveIssueKind = 'missing-slot' | 'dup-slot' | 'dangling-auction' | 'legacy-auctions';
+export type SaveIssueKind = 'missing-slot' | 'dup-slot' | 'overflow-slot' | 'dangling-auction' | 'legacy-auctions';
 
 export interface SaveIssue {
   kind: SaveIssueKind;
@@ -22,10 +22,45 @@ export interface SavefixRefs {
   legacyAuctions: number;
 }
 
-/** 各背包维度的宽松格子容量（client-hot/ItemManager.ts getCountByIndexX 的 bagMax/pBag/storageMax 口径；
- *  save-audit 实测存档 slot 已到 3201，这里只用于让新分配的 slot 优先落在常规容量内，
+/** 各背包维度的格子容量。口径 = client-hot/ItemConst.ts 的 ItemIndex 枚举
+ *  {pBag:0, storage:1, bodyEquip1:2, bodyEquip2:3, pteEquipBag:4, foodBag:5, bank:6, tuoguan:7,
+ *   pteItemBag:8, runePackage:9, qingjiao:10} + client-hot/ItemManager.ts getCountByIndexX 的取值来源
+ *  （ConstantData.txt：pBag=560 / storageMax=240 / bagMax=320 / foodBag=48 / bankLattice=60 / runePackage=1200）。
+ *  2/3 号是身上装备位（16 格，BodyEquipParts 语义），容量固定且绝不重排。
+ *  save-audit 实测存档 slot 已到 3201（远超容量），这里只用于让新分配的 slot 优先落在容量内；
  *  容量耗尽时退化为顺序续排（绝不因容量不足而失败或删物品）。 */
-export const BAG_SLOT_CAP: Record<number, number> = { 0: 400, 1: 200, 2: 20, 3: 20, 4: 4000, 5: 100, 6: 200, 7: 100 };
+const CAP_FALLBACK: Record<number, number> = { 0: 560, 1: 240, 2: 16, 3: 16, 4: 320, 5: 48, 6: 60, 7: 320, 8: 320, 9: 1200, 10: 320 };
+
+function bagCapsFromConfig(): Record<number, number> {
+  const SEP = String.fromCharCode(96);
+  const vals = new Map<string, number>();
+  try {
+    const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
+    const txt = readFileSync(join(root, 'server', 'data', 'config', 'ConstantData.txt'), 'utf8');
+    for (const line of txt.replace(/\r\n/g, '\n').split('\n')) {
+      const parts = line.split(SEP);
+      if (parts.length < 2) continue;
+      const n = Number(parts[1]);
+      if (Number.isFinite(n) && n > 0) vals.set(parts[0], n);
+    }
+  } catch { /* 配置缺失走 fallback */ }
+  const pick = (k: string, d: number) => vals.get(k) ?? d;
+  return {
+    0: pick('pBag', CAP_FALLBACK[0]),
+    1: pick('storageMax', CAP_FALLBACK[1]),
+    2: 16,
+    3: 16,
+    4: pick('bagMax', CAP_FALLBACK[4]),
+    5: pick('foodBag', CAP_FALLBACK[5]),
+    6: pick('bankLattice', CAP_FALLBACK[6]),
+    7: pick('bagMax', CAP_FALLBACK[7]),
+    8: pick('bagMax', CAP_FALLBACK[8]),
+    9: pick('runePackage', CAP_FALLBACK[9]),
+    10: pick('bagMax', CAP_FALLBACK[10]),
+  };
+}
+
+export const BAG_SLOT_CAP: Record<number, number> = bagCapsFromConfig();
 
 export function savefixEnabled(): boolean {
   return process.env.SAVEFIX === '1';
@@ -54,6 +89,14 @@ export function auditWorld(players: PlayerRecord[], refs: SavefixRefs): SaveIssu
       seen.set(key, (seen.get(key) ?? 0) + 1);
     }
     for (const [key, n] of seen) if (n > 1) issues.push({ kind: 'dup-slot', playerId: p.id, detail: key + ' x' + n });
+    // 越界 slot（>= 背包容量）：客户端只渲染 [0,cap)，越界件永远不显示且污染 bagNums。
+    // 2/3 号是身上装备位（BodyEquipParts 语义），不参与回收。
+    for (const it of items) {
+      const bag = it.bag ?? 0;
+      if (bag === 2 || bag === 3) continue;
+      const cap = BAG_SLOT_CAP[bag] ?? 400;
+      if (typeof it.slot === 'number' && it.slot >= cap) issues.push({ kind: 'overflow-slot', playerId: p.id, detail: it.uuid + ' ' + it.tempId + ' bag=' + bag + ' slot=' + it.slot + ' cap=' + cap });
+    }
     for (const id of p.auctions ?? []) {
       if (!refs.auctionIds.has(id)) issues.push({ kind: 'dangling-auction', playerId: p.id, detail: String(id) });
     }
@@ -95,6 +138,21 @@ export function repairWorld(
       if (seen.has(key)) { it.slot = nextFree(it.bag ?? 0); bump('dup-slot'); }
       else seen.add(key);
     }
+    // 越界 slot 回收：把 slot >= 容量的道具搬进同 bag 容量内的空洞（保留容量内原有位置，不删任何物品）。
+    // 容量已满（件数 > 容量，如 bag4 2327 件 vs 320 格）时保持原样：不可见是件数超容的硬约束，只能如实上报。
+    for (const it of items) {
+      const bag = it.bag ?? 0;
+      if (bag === 2 || bag === 3) continue;
+      const cap = BAG_SLOT_CAP[bag] ?? 400;
+      if (typeof it.slot !== 'number' || it.slot < cap) continue;
+      let free = -1;
+      for (let s = 0; s < cap; s++) if (!used.has(bagSlotKey(bag, s))) { free = s; break; }
+      if (free < 0) continue;
+      used.delete(bagSlotKey(bag, it.slot));
+      it.slot = free;
+      used.add(bagSlotKey(bag, free));
+      bump('overflow-slot');
+    }
     if (Array.isArray(p.auctions) && p.auctions.length) {
       const keep = p.auctions.filter((id) => refs.auctionIds.has(id));
       if (keep.length !== p.auctions.length) { p.auctions = keep; bump('dangling-auction'); }
@@ -126,11 +184,15 @@ export function savefixStartup(world: SavefixWorldLike, worldFile: string): void
   console.log('SAVEFIX audit issues=' + issues.length + ' kinds=' + JSON.stringify(by));
   if (!savefixEnabled() || issues.length === 0) return;
   const canDropLegacy = legacyCount > 0 && typeof world.dropLegacyAuctionKey === 'function';
-  try { copyFileSync(worldFile, worldFile + '.bak-' + Date.now()); } catch { /* 备份失败不阻塞：save 本身是原子写 */ }
+  // 先修后判：repairWorld 只改内存；applied=0（例如只剩容量硬约束的 overflow-slot）时既不备份也不落盘，
+  // 避免每次启动都生成 .bak。备份在内存已修、文件未写的时刻做，内容仍是修复前快照。
   const r = repairWorld(world.allPlayers(), { auctionIds, legacyAuctions: canDropLegacy ? legacyCount : 0 }, canDropLegacy ? {
     dropLegacyAuctions: () => { world.dropLegacyAuctionKey!(); },
   } : undefined);
-  if (r.applied > 0) { world.save(); console.log('SAVEFIX applied=' + r.applied + ' kinds=' + JSON.stringify(r.kinds)); }
+  if (r.applied === 0) return;
+  try { copyFileSync(worldFile, worldFile + '.bak-' + Date.now()); } catch { /* 备份失败不阻塞：save 本身是原子写 */ }
+  world.save();
+  console.log('SAVEFIX applied=' + r.applied + ' kinds=' + JSON.stringify(r.kinds));
 }
 
 /** 顶层 legacy auctions 键条数：只读原始文件（World.data 是私有字段，不碰）。 */

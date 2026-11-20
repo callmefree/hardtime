@@ -16,6 +16,7 @@
  */
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from './store.ts';
+import { firstFreeSlot } from './bagslot.ts';
 
 const SEP = '\u0060';
 type Row = Record<string, string>;
@@ -567,7 +568,7 @@ export function bsGrant(p: any, tempId: string, count: number): void {
   const items = (p?.items ?? []) as Array<{ uuid: string; tempId: string; count: number; bag?: number; slot?: number }>;
   const rec = items.find((i) => i.tempId === id && (i.bag ?? 0) === 0);
   if (rec) rec.count += n;
-  else items.push({ uuid: 'bs-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 10000), tempId: id, count: n, bag: 0, slot: items.filter((i) => (i.bag ?? 0) === 0).length });
+  else items.push({ uuid: 'bs-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 10000), tempId: id, count: n, bag: 0, slot: firstFreeSlot(items, 0) });
   if (p) p.items = items;
 }
 

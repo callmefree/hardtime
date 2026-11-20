@@ -518,6 +518,7 @@ import { csAttrStatistics, csCardAttrEntries, csCardItemList, csCardSj, csEyePet
 // 第 189 轮 Batch-A3：13 个「客户端有消费者但服务端不发」的 S2C 缺口载荷构造器
 import { ssBossRefresh, ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildBossRefresh, ssGuildInvitesOf, ssGuildJoinResult, ssGuildPostSignal, ssGuaJiLog, ssGuaJiStatistics, ssMailList, ssMemberRankChange, ssTvBroadcast } from './socialstate.ts';
 import { savefixStartup } from './savefix.ts';
+import { firstFreeSlot, itemEntry, slotViewOf } from './bagslot.ts';
 // 第 189 轮 Batch-B4：14 个 HOT-only 号的纯逻辑（校验 / 回包形状 / 台账键 / 花费与发放计划），见 server/src/b4misc.ts
 import {
   b4CorssServerIdsRes, b4RaceChange, b4PlatQqDaTing, b4PlatQqWanKa, b4SanDuanClaim, b4PlotBattleEnter,
@@ -550,7 +551,7 @@ function mailClaimItems(ctx: Ctx, m: MailRecord): any[] {
       exist.count += r.count;
       out.push({ tempId: r.tempId, uuid: exist.uuid, count: r.count, currIndexX: 0, currIndexY: exist.slot ?? 0, isBind: 0, itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [] });
     } else {
-      const slot = p.items.filter((x) => (x.bag ?? 0) === 0).length;
+      const slot = firstFreeSlot(p.items, 0);
       const it = { uuid: `it-${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`, tempId: r.tempId, count: r.count, bag: 0, slot };
       p.items.push(it);
       out.push({ tempId: r.tempId, uuid: it.uuid, count: r.count, currIndexX: 0, currIndexY: slot, isBind: 0, itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [] });
@@ -1303,7 +1304,8 @@ function pushItemStock(ctx: Ctx, p: PlayerRecord, tempId: string) {
   const uptList: Record<string, unknown>[] = [];
   for (const it of p.items) {
     if (it.tempId !== tempId) continue;
-    const entry = { tempId, uuid: it.uuid, count: it.count, currIndexX: it.bag ?? 0, currIndexY: it.slot ?? 0 };
+    // 第 225 轮：tar 必须等于 curr，否则客户端把「数量更新」当成移动到 (0,0) 并清空原格。
+    const entry = itemEntry(it);
     if (it.count <= 0) delList.push(entry);
     else uptList.push(entry);
   }
@@ -1345,7 +1347,7 @@ function springPushBag0Spend(ctx: Ctx, tempId: string, snap: Array<{ uuid: strin
   for (const s of snap) {
     const c = now.get(s.uuid);
     if (c === undefined) delList.push({ uuid: s.uuid, tempId, count: s.count, currIndexX: 0, currIndexY: s.slot ?? 0 });
-    else if (c !== s.count) uptList.push({ uuid: s.uuid, tempId, count: c, currIndexX: 0, currIndexY: s.slot ?? 0 });
+    else if (c !== s.count) uptList.push({ uuid: s.uuid, tempId, count: c, currIndexX: 0, currIndexY: s.slot ?? 0, tarIndexX: 0, tarIndexY: s.slot ?? 0 });
   }
   if (delList.length || uptList.length) ctx.send(10, { addList: [], delList, uptList, operate: 1 }, 0, 0);
 }
@@ -1922,7 +1924,7 @@ const handlers: Record<number, Handler> = {
       const it = g.store.find((x) => x.uuid === id);
       if (!it) return ctx.send(20, { errorNum: -1, param: ['仓库里没有这件装备'] }, 0, uuid);
       g.store = g.store.filter((x) => x.uuid !== id);
-      const slot = p.items.length;
+      const slot = firstFreeSlot(p.items, 0);
       p.items.push({ ...it, bag: 0, slot });
       world.save();
       ctx.send(268, { Id: id, type }, 0, uuid);
@@ -2074,7 +2076,7 @@ const handlers: Record<number, Handler> = {
     if (!r.pick.length) { ctx.log('GUILD STORE 282 nothing threshold=' + threshold); return ackCode(ctx, 282, 0, uuid); }
     const addList: Array<Record<string, unknown>> = [];
     for (const it of r.pick) {
-      const slot = p.items.filter((x) => (x.bag ?? 0) === 0).length;
+      const slot = firstFreeSlot(p.items, 0);
       p.items.push({ ...it, bag: 0, slot } as never);
       addList.push({ tempId: it.tempId, uuid: it.uuid, count: it.count ?? 1, currIndexX: 0, currIndexY: slot, isBind: 1 });
     }
@@ -9331,9 +9333,9 @@ const handlers: Record<number, Handler> = {
       const upt = list
         .map((x) => p.items.find((it) => it.uuid === x.uuid))
         .filter((it): it is NonNullable<typeof it> => !!it)
-        .map((it) => ({
-          tempId: it.tempId, uuid: it.uuid, count: it.count, isBind: 0, isLock: 0,
-          itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [],
+        // 第 225 轮：原来不带 curr/tar 坐标 → 客户端按 (0,0) 处理并清空原格。
+        .map((it) => itemEntry(it, {
+          isBind: 0, isLock: 0, itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [],
           huanHEquipId: it.huanHEquipId ?? '',
         }));
       if (upt.length) ctx.send(10, { addList: [], delList: [], uptList: upt, operate: 1 }, 0, 0);
@@ -10692,7 +10694,7 @@ const handlers: Record<number, Handler> = {
       for (const [u, s] of m) {
         const c = alive.get(u);
         if (c === undefined) delList.push({ uuid: u, tempId: tid, count: s.count, currIndexX: s.bag, currIndexY: s.slot });
-        else if (c !== s.count) uptList.push({ uuid: u, tempId: tid, count: c, currIndexX: s.bag, currIndexY: s.slot });
+        else if (c !== s.count) uptList.push({ uuid: u, tempId: tid, count: c, currIndexX: s.bag, currIndexY: s.slot, tarIndexX: s.bag, tarIndexY: s.slot });
       }
     }
     if (delList.length || uptList.length) ctx.send(10, { addList: [], delList, uptList, operate: 1 }, 0, 0);
@@ -11510,6 +11512,9 @@ const handlers: Record<number, Handler> = {
     ctx.bagsAnswered.add(it);
     // weidu 0 = 主背包；其余（装备包/仓库/...）先回空表
     const bagItems = ctx.player ? ctx.player.items.filter((it2) => (it2.bag ?? 0) === it) : [];
+    // 第 225 轮：非银行背包也回真实格子号（savefix 已把 slot 修成容量内唯一），
+    // 再统一经 slotViewOf 保证不撞格、越界件不覆盖可见格。
+    const bagView = slotViewOf(bagItems, it);
     const items = ctx.player
       ? bagItems.map((it2, i) => {
         const equipInfo = isEquipId(it2.tempId) ? getEquip(it2.tempId) : null;
@@ -11523,9 +11528,9 @@ const handlers: Record<number, Handler> = {
           // 银行（6）必须回真实 slot：BankDlg.updateBank() 把道具按全局格子序号摆好后
           // 按 [页起点, +页容量) 切片，用稠密下标会让所有道具都挤到第 0 页。
           currIndexX: it,
-          currIndexY: it === BANK_BAG ? (it2.slot ?? i) : i,
+          currIndexY: bagView[i],
           tarIndexX: it,
-          tarIndexY: it === BANK_BAG ? (it2.slot ?? i) : i,
+          tarIndexY: bagView[i],
           // 装备一律按「已绑定」下发：ItemManager.putOnEquip 里 isBind != 1 会先弹
           // 「装备后将与你绑定…」确认框，单机环境没有交易，直接走直通发送 C2S_52。
           isBind: equipInfo ? 1 : 0,
@@ -11862,14 +11867,14 @@ const handlers: Record<number, Handler> = {
       const drop = ctx.drops.get(id);
       if (!drop) continue;
       ctx.drops.delete(id);
-      let rec = p.items.find((it) => it.tempId === drop.tId);
-      let slot = p.items.findIndex((it) => it.tempId === drop.tId);
+      let rec = p.items.find((it) => it.tempId === drop.tId && (it.bag ?? 0) === 0);
       if (rec) rec.count += drop.count;
       else {
-        rec = { uuid: id, tempId: drop.tId, count: drop.count };
+        rec = { uuid: id, tempId: drop.tId, count: drop.count, bag: 0, slot: firstFreeSlot(p.items, 0) };
         p.items.push(rec);
-        slot = p.items.length - 1;
       }
+      // 第 225 轮：原来用 p.items.length-1 / 全局 findIndex 当格子号（稠密序号 ≠ 格子号）。
+      const slot = typeof rec.slot === 'number' ? rec.slot : firstFreeSlot(p.items, 0);
       addList.push({
         tempId: rec.tempId, uuid: rec.uuid, count: rec.count,
         createTime: String(p.createdAt),
@@ -11898,7 +11903,7 @@ const handlers: Record<number, Handler> = {
     if (def.needLv > p.lv) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     const n = Math.min(want, it.count);
     it.count -= n;
-    const slot = p.items.filter((x) => (x.bag ?? 0) === 0).indexOf(it);
+    const slot = typeof it.slot === 'number' ? it.slot : firstFreeSlot(p.items, it.bag ?? 0);
     const removed = it.count <= 0;
     if (removed) p.items = p.items.filter((x) => x !== it);
 
@@ -11956,7 +11961,7 @@ const handlers: Record<number, Handler> = {
     if (removed) {
       ctx.send(10, {
         addList: [], uptList: [], operate: 1,
-        delList: [{ uuid: src.uuid, tempId: src.tempId, count: 1, currIndexX: 0, currIndexY: p.items.filter((x) => (x.bag ?? 0) === 0).indexOf(src) }],
+        delList: [{ uuid: src.uuid, tempId: src.tempId, count: 1, currIndexX: 0, currIndexY: src.slot ?? 0 }],
       }, 0, 0);
     }
     ctx.send(84, { uuid: id, status: 2, lv: p.cards[id].lv, star: p.cards[id].star, num: String(p.cards[id].num), sum: '1' }, 0, 0);
@@ -12088,7 +12093,7 @@ const handlers: Record<number, Handler> = {
         exist.count += r.count;
         addList.push({ tempId: r.tempId, uuid: exist.uuid, count: exist.count, currIndexX: 0, currIndexY: exist.slot ?? 0, isBind: 0, itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [] });
       } else {
-        const slot = p.items.filter((x) => (x.bag ?? 0) === 0).length;
+        const slot = firstFreeSlot(p.items, 0);
         const it = { uuid: `it-${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`, tempId: r.tempId, count: r.count, bag: 0, slot };
         p.items.push(it);
         addList.push({ tempId: r.tempId, uuid: it.uuid, count: r.count, currIndexX: 0, currIndexY: slot, isBind: 0, itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [] });
@@ -14034,9 +14039,10 @@ function pushBag0(ctx: Ctx, tempId: string, count: number): void {
   const rec = p.items.find((it) => it.tempId === tempId && (it.bag ?? 0) === 0);
   if (rec) {
     rec.count += count;
-    ctx.send(10, { uptList: [{ tempId, uuid: rec.uuid, count: rec.count, currIndexX: 0, currIndexY: rec.slot ?? 0 }], addList: [], delList: [], operate: 1 }, 0, 0);
+    // 第 225 轮：加 tar==curr，客户端走原地 count 分支（原来会被当成移动到 (0,0)）。
+    ctx.send(10, { uptList: [itemEntry(rec)], addList: [], delList: [], operate: 1 }, 0, 0);
   } else {
-    const slot = p.items.filter((x) => (x.bag ?? 0) === 0).length;
+    const slot = firstFreeSlot(p.items, 0);
     const uuid = `it-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
     p.items.push({ uuid, tempId, count, bag: 0, slot });
     ctx.send(10, { addList: [{ tempId, uuid, count, createTime: String(Date.now()), currIndexX: 0, currIndexY: slot, isBind: 1, isLock: 0 }], delList: [], uptList: [], operate: 1 }, 0, 0);
@@ -14097,7 +14103,7 @@ function addItemToBag0(ctx: Ctx, tempId: string, count: number): boolean {
   if (isEquipId(tempId)) {
     const bag = 4;
     const uuid = `eq-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
-    const slot = p.items.filter((x) => (x.bag ?? 0) === bag).length;
+    const slot = firstFreeSlot(p.items, bag);
     p.items.push({ uuid, tempId, count, bag, slot });
     const info = getEquip(tempId);
     ctx.send(10, {
@@ -14155,8 +14161,8 @@ function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
         // 装备进「装备包」（维度 4），带 mainAttr 让客户端能算属性
         const bag = 4;
         const uuid = `eq-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
-        const slot = p.items.filter((x) => (x.bag ?? 0) === bag).length;
-        p.items.push({ uuid, tempId, count, bag });
+        const slot = firstFreeSlot(p.items, bag);
+        p.items.push({ uuid, tempId, count, bag, slot });
         const info = getEquip(tempId);
         ctx.send(10, {
           addList: [{

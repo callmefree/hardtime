@@ -2931,3 +2931,35 @@ for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node too
 - `slot-sync-audit`：核对 `client-hot` 的 `S2C_8`/`S2C_10` 消费点与稠密下标 vs `slot` 错位的最小复现 → `/workspace/.tmp/r225/slot-sync-audit.md`（进行中）。
 - `layered-verify-map`：把 `tools/acceptance.sh` 103 项拆成「改动文件 → 必跑探针」反向映射 + 假红护栏 → `/workspace/.tmp/r225/layered-verify.md`（进行中）。
 - 回收结论与后续动作待本文件下一次追加。
+
+## 第 225 轮（续）：S2C_8/S2C_10 槽位口径统一 + 假红排查（Phase 1 收尾）
+
+### A. 问题根因（三层，全部来自 client-hot 原文）
+
+- **登录全量错位**：`C2S_8` 旧实现非银行背包按数组稠密下标 `i` 下发 `currIndexY`，而增量 `S2C_10` 用存档真实 `it.slot`；同一玩家同一背包两套坐标系，`delList` 直接清 `itemsInfo[currIndexX][currIndexY]` → 服务端删 A、客户端清掉 B。
+- **更新帧搬去 (0,0)**：`gamepb.js` 静态模块把 `tarIndexX` 默认成 0，客户端 `changeItemInfo` 的 uptList 分支 `null != o.tarIndexX` 恒真；旧 `pushItemStock` / `springPushBag0Spend` / 692 幻化 / 1054 合成等条目不带 tar ⇒ 每次存量更新都被当成「移动到 (0,0)」，并 `itemsInfo[curr][curr] = null` 清空原格。30+ 调用点全中，与存档脏不脏无关。
+- **分配器用稠密数当格子号**：8 处 `p.items.length` / `filter(bag).length` / `findIndex` 当 slot，直接制造 `bag0 maxSlot=3201`（359 件）与装备包越界。
+
+### B. 代码改动（本轮新增，尚未提交）
+
+- `server/src/bagslot.ts`（新增）：`bagCap`（从 `ConstantData.txt` 经 `savefix.ts:BAG_SLOT_CAP` 取真实容量：bag0=560、bag1=240、bag2/3=16、bag4=320、bag5=48、bag6=60、bag7=320、bag8=320、bag9=1200）、`firstFreeSlot`（同背包最小空位，满则续排到 max+1）、`slotViewOf`（登录全量视图：合法 slot 原样保留，冲突/越界件搬进空位，剩余越界续排不撞可见格）、`itemEntry`（uptList 条目强制 `tar==curr`）。
+- `server/src/index.ts`：登录 C2S_8 全量下发改走 `slotViewOf(bagItems, it)`（银行分支的特殊语义被统一处理，不再单独例外）；`pushItemStock`、`springPushBag0Spend`、692 幻化、1054 合成、`pushBag0` 存量更新的 uptList 全部补 tar；8 处分配器改 `firstFreeSlot`；使用道具/卡片激活的 delList 改回存档 `slot`。
+- `server/src/baoshi.ts:570` `bsGrant` 同样改 `firstFreeSlot`（并补 import）。
+- `tools/check-slot-sync.mjs`（新增 232 行，63 断言）：离线纯函数 + 源码守卫（禁止再出现稠密下标分配器、要求 uptList 产出点带 tar）+ 真实存档只读不变量 + 可选 e2e（登录 S2C_8 全背包坐标 == `slotViewOf(存档)`、用道具后 uptList tar==curr 且坐标==登录格位）。注册到 `tools/acceptance.sh:151` 为 `slot_sync_unit`（离线变体）。
+
+### C. 验收证据
+
+- `SLOT_SYNC OK pass=63 fail=0`（PORT=9106 新起服务 + 存档副本）；离线变体 `SLOT_SYNC OK pass=32 fail=0`。
+- e2e 数据：bag0 359 件坐标唯一、bag4 2279 件中 320 个可见位唯一；用道具后 `uptList {curr:[0,0],tar:[0,0],count:154}` 原位更新，不再搬到 (0,0)。
+- 三门禁：`ROADMAP_UP_TO_DATE` / `COVERAGE_GATE_GREEN`（c2s=992/1007 gap=15，s2c=797/846 gap=49） / `PROTO_COMPAT_FULL_OK blocked_signals=0`。
+- hjzc 假红复验：旧全量跑 `hjzc 62/64`（2091 五条任务 + 箱子进度失败），在新起的 9106 服单独重跑 `e2e 64/64 PASS hjzc` ⇒ 共享进程内存态漂移（F16 类），与本轮改动无关。
+- baoshi_unit 假红复验：旧全量跑时 baoshi.ts 刚改到一半（firstFreeSlot 调用先落地、import 后补），单跑 `BAOSHI_UNIT OK pass=84 fail=0`。
+- halfyear 假红已在本轮早先修复（`waitResp` 替代固定 sleep 320ms），`halfyear_unit 68/68`。
+
+### D. 诚实边界 / 待续
+
+- `slotViewOf` 是**显示层映射**，不改存档：810 件 `I0030118` 与 bag4 1959 件超容量件仍不可见，绝不凭空虚删（R5）。`SAVEFIX=1` 自愈会把容量内冲突件真改 slot；越界件仅在有空洞时回收。
+- 新 `firstFreeSlot` 在满背包时返回 `max+1`（继续越界），这是**容量硬约束**而非 bug：客户端只渲染 `[0,cap)`，超出不显示，但至少不覆盖已有道具。
+- `S2C_8` 的 `tarIndexX/tarIndexY` 仍与 `curr` 相同（登录帧客户端只认 curr，tar 字段保留兼容）。
+- 子代理 `slotsync-review`（审查剩余坐标来源/回归风险）与 `clientsim-slots`（离线客户端语义回放对比旧/新口径）仍在进行，回收后补入本节；两者产物只在 `/workspace/.tmp/r225/`。
+- 下一轮全量 acceptance 必须用新起 HOT 9100 / OLD 19100 并重跑（含新 `slot_sync_unit`），然后 commit+push。

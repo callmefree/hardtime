@@ -305,7 +305,9 @@ await login(A, 'test1', p1.id);
 // 1) 活动开关 + 签到面板
 A.clear();
 await A.send(1329, null);
-ck('1329 code=0 且 it=1', last(A, 1329)?.code === 0 && last(A, 1329)?.d?.it === 1);
+// 登录推送风暴（数百帧含全量背包）排队解码，首帧断言必须走 waitResp 有界轮询（F13①）。
+const r1329 = await waitResp(A, 1329);
+ck('1329 code=0 且 it=1', r1329?.code === 0 && r1329?.d?.it === 1);
 await A.send(1311, null);
 const qd = last(A, 1311)?.d;
 ck('1311 code=0', last(A, 1311)?.code === 0 && !!qd);
