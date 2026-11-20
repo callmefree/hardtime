@@ -75,6 +75,8 @@ export function hgWindow(now: number): { startMs: number; endMs: number } {
 }
 
 export interface HgActState {
+  /** 第 228 轮：Regression 兑换（1341）购买台账 —— key=HuiGuiActDHData.id，值=已购份数。 */
+  dh?: Record<string, number>;
   /** 首次进入回归活动的时间（毫秒）；阶段与签到日都从这里起算。 */
   startAt?: number;
   /** 签到档 id -> 1 已领（可看广告翻倍） / 2 已翻倍。 */

@@ -809,3 +809,43 @@ export function ffMainTypeOf(mapId: string): number | null {
   }
   return null;
 }
+
+/* ------------------------------------------------- 第228轮：314 扫荡奖励表 */
+export interface FfSweepReward { exp: number; money: number; rewards: [string, number][]; }
+
+let sweepTable: Record<string, unknown> | null = null;
+
+function sweepRaw(): Record<string, unknown> {
+  if (sweepTable) return sweepTable;
+  try {
+    sweepTable = JSON.parse(readFileSync(new URL('../data/fuben.json', import.meta.url), 'utf8')) as Record<string, unknown>;
+  } catch {
+    sweepTable = {};
+  }
+  return sweepTable;
+}
+
+/**
+ * 第228轮：server/data/fuben.json 的真奖励行（扫荡唯一合法奖励源）。
+ * 缺键 / 缺表 / 解析异常一律返回 null —— 绝不走 fubenRewards() 的 I0050001x3 兜底（那是编造）。
+ */
+export function ffSweepReward(mapId: string): FfSweepReward | null {
+  const id = String(mapId ?? '').trim();
+  if (!id) return null;
+  const row = sweepRaw()[id] as Record<string, unknown> | undefined;
+  if (!row || typeof row !== 'object') return null;
+  const list = Array.isArray((row as { rewards?: unknown }).rewards) ? ((row as { rewards: unknown[] }).rewards) : [];
+  const rewards: [string, number][] = [];
+  for (const x of list) {
+    const o = (x ?? {}) as { tId?: unknown; count?: unknown };
+    const tId = String(o.tId ?? '').trim();
+    const n = Math.trunc(Number(o.count) || 0);
+    if (tId && n > 0) rewards.push([tId, n]);
+  }
+  return {
+    exp: Math.max(0, Math.trunc(Number((row as { exp?: unknown }).exp) || 0)),
+    money: Math.max(0, Math.trunc(Number((row as { money?: unknown }).money) || 0)),
+    rewards,
+  };
+}
+

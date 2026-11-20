@@ -95,9 +95,26 @@ await checkEcho('402 it=1 (取消托管确认)', 402, { it: 1 }, { it: 1 });
 await checkEcho('402 it=0 (设置已保存, 不取消)', 402, { it: 0 }, { it: 0 });
 await checkEcho('402 foreign it=7 -> 0', 402, { it: 7 }, { it: 0 });
 await checkEcho('498 echo it=10004', 498, { it: 10004 }, { it: 10004 });
-await checkEcho('748 echo it=50', 748, { it: 50 }, { it: 50 });
+// 748 自第228轮起是真捐献：回帧 it = 当前真实捐献百分比（不是回显），故先读 746 的 donate 基线再比对。
+{
+  frames.length = 0;
+  await send(746, null);
+  await wait(250);
+  const f746 = take(746);
+  let donate0 = 0;
+  try { donate0 = Number((f746 && dec(746, f746.payload) || {}).donate ?? 0) || 0; } catch { donate0 = 0; }
+  frames.length = 0;
+  await send(748, { it: 1 });
+  await wait(300);
+  const f748 = take(748);
+  let got = -1;
+  try { got = Number((f748 && dec(748, f748.payload) || {}).it ?? -1); } catch { got = -1; }
+  const ok = !!f748 && f748.code === 0 && (got === donate0 || got === donate0 + 1) && got >= 0 && got <= 100;
+  results.push(['748 回真实捐献进度（基线 ' + donate0 + '）', ok, 'code=' + (f748 && f748.code) + ' it=' + got]);
+}
 await checkEcho('500 echo str=1001', 500, { str: '1001' }, { str: '1001' });
-await checkEcho('642 echo str=rid9', 642, { str: 'rid9' }, { str: 'rid9' });
+// 642 自第228轮起诚实拒绝（无战斗日志生产方）：code=-1 + 空串，绝不回显请求 id。
+await checkEcho('642 rid9 -> -1 无回放', 642, { str: 'rid9' }, { str: '' }, -1);
 
 // —— 缺值 / 错字段：回零值非空帧，保护 addEvent 层无守卫回调不因 body=null 崩 ——
 await checkZero('62 null', 62, null, { str1: '', str2: '' });
@@ -105,7 +122,7 @@ await checkZero('402 null', 402, null, { it: 0 });
 await checkZero('498 foreign key', 498, { intValue: 7 }, { it: 0 });
 await checkZero('748 null', 748, null, { it: 0 });
 await checkZero('500 null', 500, null, { str: '' });
-await checkZero('642 foreign key', 642, { it: 3 }, { str: '' });
+await checkEcho('642 foreign key -> -1', 642, { it: 3 }, { str: '' }, -1);
 
 const ok = results.every((r) => r[1]);
 for (const [l, s, d] of results) console.log((s ? 'ok   ' : 'FAIL ') + l + ' :: ' + d);

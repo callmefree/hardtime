@@ -13,6 +13,8 @@
 // 榜单行必须非空（SpringManager.dealMsg_2042 直接遍历 n.rankList）；
 // topData 必须非空（refreshTopThree 会 .find + 读 playerMsg.name）。
 import fs from 'node:fs';
+import { rcStateOf } from './recharge.ts';
+import type { PlayerRecord } from './store.ts';
 
 const SEP = '\u0060';
 const tableCache: Record<string, string[][]> = {};
@@ -68,8 +70,9 @@ function springCloseMs(now: number): string {
 }
 
 /** DianFengRankInfo：全部只读，领取状态/我的排名都保持未领取、未上榜。 */
-export function springRankPayload(rawRankId: unknown, now = Date.now()) {
+export function springRankPayload(rawRankId: unknown, now = Date.now(), p: PlayerRecord | null | undefined = null) {
   const rankId = normRankId(rawRankId);
+  const st = springPeakTaskState(p, rankId);
   const bands = springBands(rankId);
   const rankList = bands.map((b, i) => ({
     rank: b.lo,
@@ -99,11 +102,132 @@ export function springRankPayload(rawRankId: unknown, now = Date.now()) {
     myUpRankName: '',
     myUpRankScore: '',
     myRank: -1,
-    myScore: '0',
-    taskId: springTaskId(rankId),
-    taskScore: '0',
+    myScore: String(st.progress),
+    taskId: st.taskId,
+    taskScore: st.taskScore,
     rankList,
     rankId,
-    taskStatus: 0,
+    taskStatus: st.taskStatus,
   };
+}
+
+/* ==================== 第 228 轮：2044 任务进度与领取（真台账） ==================== */
+
+function springParseAwards(raw: string): Array<{ tempId: string; count: number }> {
+  const out: Array<{ tempId: string; count: number }> = [];
+  for (const part of String(raw ?? '').split(';')) {
+    const seg = part.split(',');
+    const tempId = String(seg[0] ?? '').trim();
+    const count = Math.max(0, Math.floor(Number(seg[1] ?? 0) || 0));
+    if (tempId && count > 0) out.push({ tempId, count });
+  }
+  return out;
+}
+
+export interface SpringPeakTaskRow {
+  id: string;
+  hdId: string;
+  need: number;
+  condition: string;
+  awards: Array<{ tempId: string; count: number }>;
+  describe: string;
+}
+
+function springTaskRow(r: string[]): SpringPeakTaskRow {
+  const pars = String(r[3] ?? '').split(',')[0];
+  return {
+    id: String(r[0] ?? ''),
+    hdId: String(r[1] ?? ''),
+    condition: String(r[2] ?? ''),
+    need: Math.max(0, Math.floor(Number(pars != null && pars !== '' ? pars : 0) || 0)),
+    awards: springParseAwards(String(r[4] ?? '')),
+    describe: String(r[5] ?? ''),
+  };
+}
+
+export function springPeakTaskOf(taskIdRaw: unknown): SpringPeakTaskRow | null {
+  const id = String(taskIdRaw ?? '');
+  if (!id) return null;
+  for (const r of readTable('SpringHuodongTaskData')) {
+    if (String(r[0] ?? '') === id) return springTaskRow(r);
+  }
+  return null;
+}
+
+/** 某榜全部任务，按目标升序（不依赖表内顺序）。 */
+export function springPeakTaskRows(rankIdRaw: unknown): SpringPeakTaskRow[] {
+  const rankId = normRankId(rankIdRaw);
+  return readTable('SpringHuodongTaskData')
+    .filter((r) => String(r[1] ?? '') === rankId && String(r[0] ?? '').length > 0)
+    .map(springTaskRow)
+    .sort((a, b) => a.need - b.need);
+}
+
+export type SpringPeakScoreSource = 'recharge' | 'unwired';
+
+/** 积分来源：hd_chongqian = 476 本地模拟充值的累计 rmb（1 元 = 1 积分，本地设计值·非官方还原）；
+ *  hd_costgold = 累计消耗货币，本仓库无任何台账（35 处直减 p.money/p.gold，无中心钩子）⇒ 恒 0 且标 unwired。 */
+export function springPeakScoreOf(p: PlayerRecord | null | undefined, rankIdRaw: unknown):
+  { rankId: string; score: number; source: SpringPeakScoreSource } {
+  const rankId = normRankId(rankIdRaw);
+  if (rankId === 'hd_chongqian') {
+    const total = p ? Math.max(0, Math.floor(Number(rcStateOf((p as { recharge?: unknown }).recharge).total) || 0)) : 0;
+    return { rankId, score: total, source: 'recharge' };
+  }
+  return { rankId, score: 0, source: 'unwired' };
+}
+
+export interface SpringPeakTaskState {
+  taskId: string;
+  taskScore: string;
+  taskStatus: number;
+  progress: number;
+  source: SpringPeakScoreSource;
+}
+
+/** 2042 的 taskId/taskScore/taskStatus：taskId = 首个未领任务；全领完回最后一行 id 且 status=2。 */
+export function springPeakTaskState(p: PlayerRecord | null | undefined, rankIdRaw: unknown): SpringPeakTaskState {
+  const { score, source } = springPeakScoreOf(p, rankIdRaw);
+  const rows = springPeakTaskRows(rankIdRaw);
+  if (!rows.length) return { taskId: '', taskScore: String(score), taskStatus: 0, progress: score, source };
+  const ledger = ((p as { springPeakTask?: Record<string, number> } | null | undefined)?.springPeakTask ?? {}) as Record<string, number>;
+  const next = rows.find((r) => Math.max(0, Math.floor(Number(ledger[r.id]) || 0)) <= 0);
+  if (!next) {
+    const last = rows[rows.length - 1];
+    return { taskId: last.id, taskScore: String(score), taskStatus: 2, progress: score, source };
+  }
+  return { taskId: next.id, taskScore: String(score), taskStatus: score >= next.need ? 1 : 0, progress: score, source };
+}
+
+export interface SpringPeakClaimResult {
+  ok: boolean;
+  code: number;
+  reason?: string;
+  row?: SpringPeakTaskRow;
+  grants?: Array<{ tempId: string; count: number }>;
+  progress?: number;
+  source?: SpringPeakScoreSource;
+}
+
+/** 2044 结算：行/重复/进度/奖励校验 → 写台账。发货由 handler 调 springGrantAwards。 */
+export function springPeakTaskClaim(p: PlayerRecord | null | undefined, taskIdRaw: unknown): SpringPeakClaimResult {
+  if (!p) return { ok: false, code: -1, reason: 'no-player' };
+  const row = springPeakTaskOf(taskIdRaw);
+  if (!row) return { ok: false, code: -1, reason: 'no-row' };
+  const ledger = ((p as { springPeakTask?: Record<string, number> }).springPeakTask ?? {}) as Record<string, number>;
+  if (Math.max(0, Math.floor(Number(ledger[row.id]) || 0)) > 0) return { ok: false, code: -1, reason: 'claimed', row };
+  const { score, source } = springPeakScoreOf(p, row.hdId);
+  if (score < row.need) return { ok: false, code: -1, reason: 'not-ready', row, progress: score, source };
+  if (!row.awards.length) return { ok: false, code: -1, reason: 'no-award', row, progress: score, source };
+  (p as { springPeakTask?: Record<string, number> }).springPeakTask = { ...ledger, [row.id]: 1 };
+  return { ok: true, code: 0, row, grants: row.awards, progress: score, source };
+}
+
+/** SpringLiBaoData.dailyGift：该榜礼包奖励串（2047 用）。type=1 且 day 列为空 ⇒ 只能按「每榜 1 次」结算。 */
+export function springPeakGiftGrants(rankIdRaw: unknown): Array<{ tempId: string; count: number }> {
+  const rankId = normRankId(rankIdRaw);
+  for (const r of readTable('SpringLiBaoData')) {
+    if (String(r[0] ?? '') === rankId) return springParseAwards(String(r[7] ?? ''));
+  }
+  return [];
 }

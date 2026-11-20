@@ -37,9 +37,10 @@ if (UNIT) {
   ck('1336 gift[0].it2=2 免费档', g1.gift[0].it2 === 2);
   ck('1336 gift it1/it2/it3 字段齐', g1.gift.every((x) => Number.isInteger(x.it1) && Number.isInteger(x.it2) && Number.isInteger(x.it3)));
   ck('1336 endTime 毫秒', Number(g1.endTime) > 1e12);
-  const ny = hgNewYearPayload(NOW);
+  const ny = hgNewYearPayload({ items: [{ tempId: 'I0120020', count: 12 }], hgAct: {} }, NOW);
   ck('1340 huodongdata 非空且 strValue=配置id', ny.huodongdata.length > 0 && ny.huodongdata.every((x) => x.strValue && Number.isInteger(x.intValue)));
-  ck('1340 ydAllcount>0 点亮 HGAct_DH', ny.ydAllcount > 0);
+  ck('1340 ydAllcount = 背包里真实货币数（I0120020）', ny.ydAllcount === 12);
+  ck('1340 已购数来自 p.hgAct.dh（无记录=0）', ny.huodongdata.every((x) => x.intValue === 0) && ny.ydcount === 0);
   ck('1340 hdEndTime 毫秒', Number(ny.hdEndTime) > 1e12);
   ck('1344 it=0 已开启', hgStartType() === 0);
   const iv = hgInvitePayload();
@@ -125,7 +126,7 @@ a.clear(); await a.send(1340, null);
 const d1340 = await waitF(() => resps(a, 1340)[0]?.d);
 ck('1340 resp NewYearInfo', !!d1340);
 ck('1340 huodongdata 非空', (d1340?.huodongdata ?? []).length > 0);
-ck('1340 ydAllcount>0', (d1340?.ydAllcount ?? 0) > 0);
+ck('1340 ydAllcount 是数字（真读背包货币）', typeof d1340?.ydAllcount === 'number');
 
 // 1344 活动开关 it=0
 a.clear(); await a.send(1344, null);

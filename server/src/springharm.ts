@@ -9,11 +9,12 @@
 //     解 row.playerInfo.playerMsg.race -> 机器人行必须完全省略 playerInfo，真人行必须完整 viewPlayerOf。
 //
 // 2046 响应 IntStrList：strValue = hd_chongqian / hd_costgold 原样，intValue 0=未购/非 0=已购。
-// 本轮用确定性的「本进程购买台账」springPeakGift；2047 购买转发仍为空 ack，文档标注不发货的诚实边界。
+// 台账 springPeakGift 落存档；第 228 轮起 2047 真发 SpringLiBaoData.dailyGift（每榜 1 次，本地设计值）。
 
 import type { PlayerRecord } from './store.ts';
 import { fitScore } from './arenarank.ts';
 import { viewPlayerOf } from './playerview.ts';
+import { springPeakGiftGrants } from './springpeak.ts';
 
 export interface HarmRow {
   id: string;
@@ -117,10 +118,24 @@ export function springPeakGiftPayload(p: PlayerRecord | null | undefined): { lis
 }
 
 export function springPeakGiftClaim(p: PlayerRecord, rankIdRaw: unknown): boolean {
+  return springPeakGiftGrant(p, rankIdRaw).ok;
+}
+/** 2047：校验榜 id / 已领 / 配置有奖励 → 写台账并返回发货清单（每榜 1 次，D2 本地设计值）。 */
+export interface SpringPeakGiftResult {
+  ok: boolean;
+  code: number;
+  reason?: string;
+  grants?: Array<{ tempId: string; count: number }>;
+}
+
+export function springPeakGiftGrant(p: PlayerRecord | null | undefined, rankIdRaw: unknown): SpringPeakGiftResult {
+  if (!p) return { ok: false, code: -1, reason: 'no-player' };
   const id = String(rankIdRaw ?? '');
-  if (!(SPRING_RANK_IDS as readonly string[]).includes(id)) return false;
+  if (!(SPRING_RANK_IDS as readonly string[]).includes(id)) return { ok: false, code: -1, reason: 'bad-rank' };
   const holder = p as PlayerRecord & { springPeakGift?: Record<string, number> };
-  if ((holder.springPeakGift?.[id] ?? 0) > 0) return false;
+  if (Math.max(0, Math.floor(Number(holder.springPeakGift?.[id]) || 0)) > 0) return { ok: false, code: -1, reason: 'claimed' };
+  const grants = springPeakGiftGrants(id);
+  if (!grants.length) return { ok: false, code: -1, reason: 'no-award' };
   holder.springPeakGift = { ...(holder.springPeakGift ?? {}), [id]: 1 };
-  return true;
+  return { ok: true, code: 0, grants };
 }

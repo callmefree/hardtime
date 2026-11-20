@@ -3109,3 +3109,76 @@ for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node too
 ### 8. 全量验收
 - acc8（第 226 轮末，HEAD=e89fb45 之后）：`SUMMARY pass=114 fail=0`。
 - acc9（本轮，116 项，含 gift2133_unit / gift2133_e2e）：结果见下次追加。
+
+### 9. acc9 全量验收（116 项）与两处红
+- `SUMMARY pass=114 fail=2 failed: halfyear recharge_unit`（LOG_DIR=/workspace/.tmp/r227/acc9/acceptance）。
+- **halfyear 红**：`FAIL 1324 大奖格回 18`（e2e 段），探针日志 `HALFYEAR FLIP REJECT ... pos=18`。根因不是服务端逻辑：1324 handler 在 `countItem(p, hyFlipCost().tempId) < count` 时直接回 `code=-1`，而共享存档 `server/data/world.json` 里的翻牌消耗品 `I0120046` 被历轮验收吃空（每轮翻 20+ 次、每轮 +0），属于 F13② 的「探针依赖共享存档状态」反例。修法：`tools/check-halfyear.mjs` 登录后先发 GM 指令 `addItem,I0120046,60` 把消耗品补到已知初值（GM 只对内网/回环地址生效，`gmIsLocalAddr` 放行 127.x）。隔离复验：`PORT=9106 PROTO_DIR=hot` 独立起服 + 世界副本 → `unit 68/68 PASS halfyear`。
+- **recharge_unit 红**：断言 `货币落账在 476/477/1611/2132/2137 五处接线` 数到 6 处 —— 第 227 轮把 2134 礼包购买也接进 `rcWalletCommit`，属于断言滞后而非代码缺陷。已把断言改为「六处接线」并复跑 `RECHARGE_UNIT OK pass=109 fail=0`。
+- 其余 114 项含 `gift2133_unit` / `gift2133_e2e` / `slot_sync_e2e` / `equip_slot_e2e` / `magicbox1304_e2e` / `wallet_attrs` / `cross42_guard` / `coverage_gate` / `proto_compat_full` 全绿。
+
+### 10. 本轮教训（写下来防复发）
+- **固定 sleep 反例第 4 个已修，但「共享存档状态被吃空」是另一族假红**：halfyear 的 1324 需要消耗品，前几轮把 `I0120046` 用完 ⇒ 断言红。判据：凡探针里出现「有成本的写操作」，先 GM 补给到已知初值再断言（与 F13② 同源）。
+- **断言计数会随接线点增加而失效**：第 227 轮加了 2134 的 `rcWalletCommit`，`check-recharge-unit` 的硬编码 5 变成 6。凡是「数源码里某个调用出现了几次」的断言，增加接线点时必须同步（这类断言的价值在于发现漏接线，不能删）。
+
+## 第 228 轮（Phase 3：残余假完成真实化 + 战报/扫荡边界定案）
+
+### 1. 本轮范围与拍板（R7 自决，依据写在此处）
+
+上一轮的子代理 `phase3-fake-scan` 指出方法论漏洞：覆盖率门禁只统计「有没有下发点」，不统计「内容是否真实」；旧的回显扫描器把 handler 表当连续区间、遇花括号失步只扫了 601/1057 条。本轮按缩进枚举重扫出 1057 条 handler（有下发点 927、无任何状态写入 534、完全空转 Tier A 43），逐号定性后落地 8 处。
+
+| 号 | 改前行为 | 本轮口径 |
+| --- | --- | --- |
+| 264 / 356 | handler 里硬编码「欢迎回来，帮派频道已开启。」senderId='sys'，客户端 ChatManager 逐条写进玩家聊天历史 | 改为本进程真实聊天历史（`server/src/chathist.ts`），只记 351 真正广播出去的 body；无历史回 code=-1（客户端 `if(0==e)` 整段跳过），绝不伪造系统账号发言 |
+| 748 | 原样回显请求 it | 按 SpringConstData 真扣 `juanXianCost=I0120051,1`、真发 `juanXianReward=I0090165,1`、写 `p.spring.nianDonate`；回帧 it = 当前真实捐献百分比 |
+| 1549-1553 | 1549 只回显示、1551/1553 纯 ack | 全部走 `p.hjy` 真存档：抽蛋扣 I0120033 且 `strs` 长度恒等于抽的次数、1550 按已集齐判定 status、1551 集齐领取写 claimed、1553 兑换扣 I0120034 并发奖 |
+| 1340 / 1341 | 1341 纯 ack | 按 HuiGuiActDHData 真扣真发 + `p.hgAct.dh` 台账；1340 回真实已购份数与手持货币数 |
+| 2042 / 2044 / 2046 / 2047 | 2044/2047 用 `ctx.push(id,null)` 空帧 | 2042 按 `rcStateOf(p.recharge).total` 出真实进度；2044 领 SpringHuodongTaskData.awards 并推进任务；2047 领 SpringLiBaoData.dailyGift；2046 回真实已领数 |
+| 314 | 只做 gmSweepCheck 门禁后空 ack | 真结算：`fbFreeGate`（次数门禁，只读）→ `ffSweepReward`（server/data/fuben.json 真表，缺键返回 null，**禁止走 fubenRewards() 的 I0050001x3 兜底**）→ `fbFreeConsume` → 经验/金币/物品三路入账 → world.save → 推 315 与 202 → ack 314 |
+| 188 | 恒回 `[{index:0, skillId:'10004'}]`（客户端 `initSkillQuickData` 会覆盖本地栏位） | 改为 `p.skillQuick` 真台账：收整栏快照、按 index 去重、index 限 0..15、skillId 限 1..8 位数字、整体替换；登录载荷 tag11 回放 |
+| 642 | 原样回显 battleId（客户端据此设 huifangId 并关窗，假装拿到回放） | **按 R5 诚实拒绝**：code=-1 + 空串。解锁条件=战斗录制/回放内核（CombatLog 全仓无写入点），与 combat-replay 族 1113/1908 同源 |
+
+本地设计值（统一标注「本地设计值·非官方还原」并写进代码注释）：748 每捐献 1 单位 = +1% 上限 100；英雄纪元 `buyNum<0` 组按 1 次；188 的 index/skillId 过滤区间；314 「一次扫荡耗 1 次 315 次数、不含首通」。
+
+### 2. 代码改动
+
+- 新增 `server/src/chathist.ts`（分桶 = guild:<id>/world、上限 50 丢最旧、浅拷贝、clear）。
+- `server/src/index.ts`：351 在广播前记账；264/356 重写为读真历史；748/746 联动；1549-1553 重写；1340/1341、2042/2044/2046/2047 接线；314 真结算；188 真台账 + 登录载荷 `skillQuick`；642 诚实拒绝；钱包缺陷四处（732 签到把 10004 归 gold、grantSignItems/grantDropRows 补推送、杀怪掉钱后补推）。
+- `server/src/herojiyuan.ts`（451 行）：删 `hjyEggDrawPayload`/`hjyExchangeBuyPayload`，新增 `hjyEggDraw`/`hjyEggClaim`/`hjyEggCollectPayload`/`hjyExchangeBuy`/`hjyExchangeCommit`/`hjyExchangePayload` 等真存档函数。
+- `server/src/springfest.ts`：`SfState.nianDonate` + `sfDonateQuote`/`sfDonateApply`（`sfStateSave` 白名单里必须带上该字段，否则下一次 744/756 结算会抹掉）。
+- `server/src/returnactivity.ts`：`hgDhQuote`/`hgDhApply` + `hgNewYearPayload(p)` 真台账。
+- `server/src/springpeak.ts`：`springPeakTaskState`/`springPeakTaskClaim`/`springPeakScoreOf`（hd_chongqian 真进度、hd_costgold 标 unwired）/`springPeakGiftGrants`。
+- `server/src/hgact.ts` 加 `dh?`；`server/src/springharm.ts` 加 `springPeakGiftGrant`（保留布尔壳）。
+- `server/src/store.ts`：`hjy?`、`springPeakTask?`、`skillQuick?`。
+
+### 3. 探针与注册
+
+- `tools/check-chathist.mjs`（单元 17 + e2e 12）、`tools/run-chathist-e2e.sh`。
+- `tools/check-herojiyuan.mjs` 重写（65 单元 + e2e 45）、`tools/run-herojiyuan-e2e.sh`。
+- `tools/check-spring-donate.mjs`（23 单元 + 14 e2e）、`tools/seed-spring-donate-e2e.mjs`、`tools/run-spring-donate-e2e.sh`。
+- `tools/check-springreal.mjs`（37 单元 + 22 e2e）、`tools/seed-springreal-e2e.mjs`、`tools/run-springreal-e2e.sh`。
+- `tools/check-sweep.mjs`（22 单元 + 20 e2e）、`tools/run-sweep-e2e.sh`。
+- `tools/check-quickbar.mjs`（10 单元 + 10 e2e）、`tools/run-quickbar-e2e.sh`。
+- `tools/probe-s2c-addevent.mjs`：748 断言改为「回真实捐献进度」（先读 746 的 donate 基线）、642 改为「code=-1 + 空串」。
+- `tools/acceptance.sh` 现 **127 项**（新增 chathist_unit/e2e、herojiyuan_e2e、spring_donate_unit/e2e、springreal_unit/e2e、sweep_unit/e2e、quickbar_unit/e2e）。
+
+### 4. 验收证据
+
+- 单元/e2e 单跑：`CHATHIST OK pass=29`、`HEROJIYUAN unit 65/65` 与 e2e 45/45、`SPRING_DONATE 23+14`、`SPRINGREAL 37+22`、`SWEEP_UNIT OK pass=21` 与 `SWEEP OK pass=42`（含 e2e 段）、`QUICKBAR_UNIT 10` 与 `QUICKBAR OK pass=20`。
+- acc9（116 项，第 227 轮末）：`SUMMARY pass=114 fail=2`，两红均为探针自身问题——halfyear 翻牌消耗品被历轮吃空（F13② 依赖共享存档）、recharge_unit 的接线计数断言滞后（新增 2134 后应为 6）。均已修。
+- **acc12（127 项，本轮权威全量）：`SUMMARY pass=127 fail=0` → ACCEPTANCE_ALL_GREEN**（LOG_DIR=/workspace/.tmp/r228/acc12/acceptance）。起服方式按纪律新起进程：HOT `PORT=9100 PROTO_DIR=hot PROTO_DROP_AUDIT=1 WORLD_FILE=server/data/world.json TRAFFIC_LOG=/workspace/.tmp/r228/acc12/hot-traffic.jsonl`、OLD `PORT=19100 WORLD_FILE=/workspace/.tmp/r228/acc12/world-old.json`（独立副本），两台启动日志 `SAVEFIX audit issues=1599 kinds={"overflow-slot":1593,"dangling-auction":6}`。
+- 中途两轮未采用的全量：acc10（125 项，跑到 26 项时终止，含 sweep 但不含 188）、acc11（127 项，跑到 19 项时 `FAIL s2c_addevent` —— 748/642 的旧回显断言，改完 `tools/probe-s2c-addevent.mjs` 后在 scratch 服单跑 PASS，随后并入 acc12 一次全量，避免同一轮重复全量）。
+- 三门禁：`node tools/roadmap.mjs --check` → ROADMAP_UP_TO_DATE；`node tools/check-coverage-hot.mjs` → COVERAGE_GATE_GREEN；`node tools/check-proto-compat-full.mjs` → PROTO_COMPAT_FULL_OK。
+
+### 5. 诚实边界
+
+- 264/356 的聊天历史**不落盘、不跨重启**：它只证明「我播过什么」，不冒充服务器长期聊天存档；重启后首次 264/356 回 -1。
+- 748 的「每单位 +1%」与英雄纪元的 buyNum<0 组上限都是本地设计值，原版公式仓库内无证据。
+- 314 属**协议补全**：`client-hot/FubenSweepDlg.ts` 在发行包里没有任何打开点（只有 DialogConst 名称常量与 LayerManager 路径注册，无实例化、无 refresh 调用），mapId 恒为空串，正常客户端进不来；两版 msgmap 都没有 314 的 resp 类型，只能靠帧头 code。
+- 188 是整体替换语义（客户端每次上传整栏快照），空栏回 code=-1 而不是 code=0 + 0 字节（空帧会让客户端读到 null body）。
+- 642 现在是「诚实拒绝」：玩家点回放会看到界面不关、没有回放。这是可玩性回退，代价换来的是不再伪造回放 id；解锁需要战斗录制内核。
+- 2053（COPY THROW 无投掷次数台账）、321（副本时长 leftime 硬编码 600、ConstantData 无该列）仍归档；493 属充值礼包族、170 无 sellPrice 列。
+
+### 6. R9 子代理（本轮共 6 个，全部只写 /workspace/.tmp/）
+
+- 已回收：`phase3-fake-scan`（1057 条 handler 重扫 + 12 个残余假完成候选）、`p3-jiyuan-draft`（1551/1553 方案）、`p3-spring-draft`（1341/2044/2047 方案 + D1-D3 拍板建议）、`p3-sweep-draft`（314 方案 + 「客户端不可达」负证据）、`gift2134-review`（礼包族并发/重启复核，无 P0）、`wallet-push-gap`（26 处未推送归并 17 处 = 4 已覆盖 + 13 真漏）。
+- 主线按报告落代码、写探针、跑门禁与全量验收、commit+push。

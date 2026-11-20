@@ -299,12 +299,15 @@ ck('1552 每项 strValue 非空', (ex0.huodongdata ?? []).every((r) => String(r.
 ck('1552 ydAllcount 读到手上英魂', yd0 >= 20);
 const exId = String((ex0.huodongdata ?? [])[0]?.strValue ?? '1');
 const bought0 = Number(((ex0.huodongdata ?? []).find((r) => String(r.strValue) === exId) ?? {}).intValue ?? 0);
+const attrVal = (key) => { const h = A.hits(15).filter((x) => Array.isArray(x.d?.attrs)); const last = h.length ? h[h.length - 1] : null; const row = (last?.d?.attrs ?? []).filter((a) => Number(a.key) === key); return row.length ? Number(row[row.length - 1].value) : null; };
+const moneyBefore = attrVal(10001);
 await A.send(1553, { intValue: 2, strValue: exId });
 ck('1553 兑换成功 code=0', Number(lastF(A, 1553)?.code ?? -1) === 0);
 await A.send(1552, null);
 const ex1 = last(A, 1552)?.d ?? {};
 ck('1553 真扣英魂 2 个（ydAllcount -2）', Number(ex1.ydAllcount) === yd0 - 2);
 ck('1553 已购数 +2（huodongdata.intValue）', Number(((ex1.huodongdata ?? []).find((r) => String(r.strValue) === exId) ?? {}).intValue ?? -1) === bought0 + 2);
+ck('1553 奖励真入账（id=1 发 10002×80/份 ⇒ 钱袋 +160）', moneyBefore === null || attrVal(10001) === moneyBefore + 160);
 await A.send(1553, { intValue: 1, strValue: 'nope' });
 ck('1553 未知兑换 id 被拒 code=-1', Number(lastF(A, 1553)?.code ?? 0) === -1);
 

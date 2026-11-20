@@ -465,8 +465,10 @@ export interface PlayerRecord {
   partnerTeams?: Record<string, string[]>;
   /** 第 171 轮：伙伴方案上场台账——键 'skill:<scene>:<伙伴id>' / 'moneng:<scene>:<伙伴id>'，值 = 方案序号 */
   partnerSlot?: Record<string, number>;
-  /** 第 173 轮：巅峰榜礼包领取台账（key=hd_chongqian/hd_costgold，1=已领；2047 仅空 ack 不发货）。 */
+  /** 第 173 轮：巅峰榜礼包领取台账（key=hd_chongqian/hd_costgold，1=已领；第 228 轮起 2047 真发货）。 */
   springPeakGift?: Record<string, number>;
+  /** 第 228 轮：巅峰榜任务领取台账（key=SpringHuodongTaskData.id，1=已领；2044 据此幂等）。 */
+  springPeakTask?: Record<string, number>;
   /** 第 175 轮：名人堂一键领取台账（key=mingRenTangData.id，1=已领；621 据此回 state=3）。 */
   hofClaimed?: Record<string, number>;
   /** 第 182 轮：技能方案状态——idx=当前使用的 SkillOrderData Custom 行序号（0 起）、names=改名台账。 */
@@ -678,6 +680,8 @@ export interface PlayerRecord {
   b4Ledger?: Record<string, number>;
   /** 第 226 轮：本地模拟充值台账 + 充值活动状态（语义见 server/src/recharge.ts 的 RcState；每单 sim=1 = 本地设计值·非官方还原）。 */
   recharge?: unknown;
+  /** 第 228 轮：C2S_188 上传的快捷技能栏（登录载荷 tag11 与 S2C_188 回包都用它；不再硬编码 skillId）。 */
+  skillQuick?: { index?: number; skillId?: string; auto?: number }[];
   /** 第 189 轮 Batch-B6：跨服登录握手快照（只记来源，绝不落 token）。 */
   crossLogin?: { accId?: string; svrId?: string; pid?: string; playerId?: string; hot?: boolean; at?: number };
   /** 第 189 轮 Batch-B4：半周年寻宝抽奖进度（C2S_1884 → TanBaoInfo） */

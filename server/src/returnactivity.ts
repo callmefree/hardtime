@@ -25,6 +25,7 @@
  * 仍全部只读；这些号的载荷不变量见文件末尾「第 130 轮」注释块。
  */
 import { readFileSync } from 'node:fs';
+import { sfBagCount, sfBagSpend } from './springfest.ts';
 
 const SEP = '\u0060';
 type Row = Record<string, string>;
@@ -107,13 +108,17 @@ export function hgGiftPayload(typeRaw: unknown, now = Date.now()) {
 }
 
 /** 1340 NewYearInfo：兑换面板。兑换次数取 exChangeDay（>0 点亮 HGAct_DH），已购恒 0。 */
-export function hgNewYearPayload(now = Date.now()) {
-  const rows = readTable('HuiGuiActDHData');
-  const huodongdata = rows.map((r) => ({ strValue: String(r.id ?? ''), intValue: 0 }));
+/** 1340 NewYearInfo：已购数/兑换总数/手上的货币全部取真台账（第 228 轮之前 ydAllcount 回的是配置天数）。 */
+export function hgNewYearPayload(p: any = null, now = Date.now()) {
+  if (typeof p === 'number') { now = p; p = null; } // 兼容旧调用 hgNewYearPayload(NOW)
+  const rows = hgDhRows();
+  const bought = hgDhBoughtMap(p);
+  const huodongdata = rows.map((r) => ({ strValue: r.id, intValue: Math.max(0, Math.floor(Number(bought[r.id]) || 0)) }));
+  const totalBought = rows.reduce((n, r) => n + Math.max(0, Math.floor(Number(bought[r.id]) || 0)), 0);
   return {
     huodongdata: huodongdata.length ? huodongdata : [{ strValue: '1', intValue: 0 }],
-    ydcount: 0,
-    ydAllcount: Math.max(1, intOf(cl('exChangeDay'), 8)),
+    ydcount: totalBought,
+    ydAllcount: sfBagCount(p, hgDhCurrency()),
     hdEndTime: String(windowMs(now).endMs),
   };
 }
@@ -199,3 +204,106 @@ export function hgSeverListPayload() {
   return { oldPlayerInfo: rows };
 }
 
+
+/* ==================== 第 228 轮：1341 回归兑换购买（真扣真发 + 台账） ==================== */
+
+/** 1341 兑换货币：HuiGuiActCLData.exChangeItemId（配置 I0120020），与客户端 fuId 同源。 */
+export function hgDhCurrency(): string {
+  return cl('exChangeItemId') || 'I0120020';
+}
+
+export interface HgDhRow {
+  id: string;
+  price: number;
+  buyNum: number;
+  awards: Array<{ tempId: string; count: number }>;
+  describe: string;
+}
+
+function hgDhAwards(raw: string): Array<{ tempId: string; count: number }> {
+  const out: Array<{ tempId: string; count: number }> = [];
+  for (const part of String(raw ?? '').split(';')) {
+    const seg = part.split(',');
+    const tempId = String(seg[0] ?? '').trim();
+    const count = Math.max(0, Math.floor(Number(seg[1] ?? 0) || 0));
+    if (tempId && count > 0) out.push({ tempId, count });
+  }
+  return out;
+}
+
+export function hgDhRows(): HgDhRow[] {
+  return readTable('HuiGuiActDHData')
+    .filter((r) => String(r.id ?? '').length > 0)
+    .map((r) => ({
+      id: String(r.id),
+      price: Math.max(0, intOf(r.currPrice, 0)),
+      buyNum: intOf(r.buyNum, -1),
+      awards: hgDhAwards(String(r.awards ?? '')),
+      describe: String(r.describe ?? ''),
+    }));
+}
+
+export function hgDhRowOf(idRaw: unknown): HgDhRow | null {
+  const id = String(idRaw ?? '').trim();
+  if (!id) return null;
+  return hgDhRows().find((r) => r.id === id) ?? null;
+}
+
+/** 购买台账 p.hgAct.dh（不写 startAt、不碰签到/阶段字段，避免 1341 影响 1332 的起算日）。 */
+export function hgDhBoughtMap(p: any): Record<string, number> {
+  if (!p || typeof p !== 'object') return {};
+  const st = (p.hgAct ?? (p.hgAct = {})) as { dh?: Record<string, number> };
+  st.dh = st.dh ?? {};
+  return st.dh;
+}
+
+export function hgDhBought(p: any, idRaw: unknown): number {
+  const map = hgDhBoughtMap(p);
+  return Math.max(0, Math.floor(Number(map[String(idRaw ?? '')]) || 0));
+}
+
+export interface HgDhQuote {
+  ok: boolean;
+  code: number;
+  reason?: string;
+  row?: HgDhRow;
+  count?: number;
+  cost?: { tempId: string; count: number };
+  grants?: Array<{ tempId: string; count: number }>;
+  remain?: number;
+  bag?: number;
+}
+
+/** 1341 校验：行/份数/限购/奖励/货币。纯计算，不改存档。 */
+export function hgDhQuote(p: any, idRaw: unknown, countRaw: unknown): HgDhQuote {
+  const row = hgDhRowOf(idRaw);
+  if (!row) return { ok: false, code: -1, reason: 'no-row' };
+  const want = Math.floor(Number(countRaw) || 0);
+  if (!Number.isFinite(want) || want <= 0) return { ok: false, code: -1, reason: 'bad-count', row };
+  const bought = hgDhBought(p, row.id);
+  const remain = row.buyNum < 0 ? -1 : Math.max(0, row.buyNum - bought);
+  if (remain === 0) return { ok: false, code: -1, reason: 'sold-out', row, remain };
+  if (remain > 0 && want > remain) return { ok: false, code: -1, reason: 'over-limit', row, count: want, remain };
+  if (!row.awards.length) return { ok: false, code: -1, reason: 'no-award', row, remain };
+  const cost = { tempId: hgDhCurrency(), count: row.price * want };
+  const bag = sfBagCount(p, cost.tempId);
+  if (cost.count > 0 && bag < cost.count) return { ok: false, code: -1, reason: 'no-money', row, count: want, cost, remain, bag };
+  const grants = row.awards.map((a) => ({ tempId: a.tempId, count: a.count * want }));
+  return { ok: true, code: 0, row, count: want, cost, grants, remain, bag };
+}
+
+/** 1341 结算：校验 → 真扣 0 号背包货币 → 记台账。发货由 handler 调 springGrantAwards。 */
+export function hgDhApply(p: any, idRaw: unknown, countRaw: unknown): HgDhQuote {
+  const q = hgDhQuote(p, idRaw, countRaw);
+  if (!q.ok || !q.row || !q.count || !q.cost) return q;
+  if (q.cost.count > 0 && !sfBagSpend(p, q.cost.tempId, q.cost.count)) {
+    return { ...q, ok: false, code: -1, reason: 'no-money' };
+  }
+  const map = hgDhBoughtMap(p);
+  map[q.row.id] = Math.max(0, Math.floor(Number(map[q.row.id]) || 0)) + q.count;
+  return {
+    ...q,
+    remain: q.row.buyNum < 0 ? -1 : Math.max(0, q.row.buyNum - map[q.row.id]),
+    bag: sfBagCount(p, q.cost.tempId),
+  };
+}

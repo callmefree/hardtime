@@ -42,7 +42,7 @@ import {
 } from './rooms.ts';
 import {
   ff203Kind, ffAllocApply, ffKuafuExpPayload, ffAllocStateOf, ffFollowTarget, ffMapVerNum, ffMinRoom, ffParse342,
-  ff348Plan, ffParse347, ffParse348, ffReadyTeamPayload, ffStartRoomCheck, ffZhanlingRedList, type FfAllocState,
+  ff348Plan, ffParse347, ffParse348, ffReadyTeamPayload, ffStartRoomCheck, ffSweepReward, ffZhanlingRedList, type FfAllocState,
 } from './fubenflow.ts';
 import {
   mjMaxCeng, mzAdd, mzEnd, mzRemove, mzStart, mzTeamPayload, partnersPayload, setProgramIndex,
@@ -160,7 +160,7 @@ import {
   a7ActivityWindow, a7GuildLongPopPayload,
 } from './actpush7.ts';
 // 第 192 轮：副本次数（FubenConfig.freeTimes + GM 授予；登录 fbFreeEnterCount / S2C_315 / C2S_209 消费）
-import { fbFreeConsume, fbFreeGrant, fbFreeRows } from './fbfree.ts';
+import { fbFreeConsume, fbFreeGate, fbFreeGrant, fbFreeRows } from './fbfree.ts';
 import { rpBody } from './redpoint.ts';
 // 第 193 轮：声望（MonsterData.shengWang 击杀掉落 + ShengWangData 等级阈值；登录 shengWangLv / S2C_225）
 import { swAdd, swApplyKill, swAttrs, swReset, swRows } from './shengwang.ts';
@@ -185,6 +185,8 @@ import {
   hgCJDrawPayload,
   hgCJExchangeWindow,
   hgCJRewardItemsPayload,
+  hgDhApply,
+  hgDhCurrency,
   hgDrawPayload,
   hgGiftPayload,
   hgInvitePayload,
@@ -261,7 +263,7 @@ import {
 import {
   zhBind, zhBindPayload, zhClaim, zhInfoPayload, zhReward,
 } from './zhaohui.ts';
-import { springRankPayload } from './springpeak.ts';
+import { springPeakTaskClaim, springRankPayload } from './springpeak.ts';
 import { sfAccepttask, sfCjbCostOf, sfCjbResp, sfCjbUnlock, sfDonateApply, sfDonateQuote, sfExchangeApply, sfExchangeCurrency, sfGiftClaim756, sfGrantKind, sfNewYearInfo, sfQuestList757, sfRechargeOf } from './springfest.ts';
 import { hyAddTask, hyClaim, hyPanel } from './springdaily.ts';
 // 第 195 轮：追赶助力 2061–2064（TbJiaSuTaskData 35 行 + TbMeiRiGiftData 7 档，仅 HOT 有 resp）
@@ -279,7 +281,7 @@ function zhanLingBody(p: any) {
   if (!isHot()) delete body.period;
   return body;
 }
-import { springHarmBody, springPeakGiftPayload } from './springharm.ts';
+import { springHarmBody, springPeakGiftGrant, springPeakGiftPayload } from './springharm.ts';
 // 第 175 轮：名人堂 Hof 621 / 622 / 624
 import { hofClaim, hofInfoPayload, hofPayload, hofViewPayload } from './hof.ts';
 // 第 182 轮：技能方案（SkillOrderData typeValue=2 / Custom）切换 196 + 改名 198 + 登录 skillTalentSet
@@ -5128,7 +5130,7 @@ const handlers: Record<number, Handler> = {
     ctx.log('HG 1351 rows=' + panel.taskData.length + ' stage=' + panel.serProgress);
   },
   1336: (d, ctx, uuid) => ctx.send(1336, hgGiftPayload(d?.it), 0, uuid),
-  1340: (_d, ctx, uuid) => ctx.send(1340, hgNewYearPayload(), 0, uuid),
+  1340: (_d, ctx, uuid) => ctx.send(1340, hgNewYearPayload(ctx.player), 0, uuid),
   1344: (_d, ctx, uuid) => ctx.send(1344, { it: hgStartType() }, 0, uuid),
   1349: (_d, ctx, uuid) => ctx.send(1349, hgInvitePayload(), 0, uuid),
   // ---- 第 130 轮：回归活动 ReturnActivity 剩余 13 号（1332/1333/1335/1337/1338/1339/1341/1343/1345/1346/1347/1348/1350，只读）----
@@ -5185,7 +5187,27 @@ const handlers: Record<number, Handler> = {
     ctx.send(1339, hgCJDrawPayload(d?.it), 0, uuid);
     ctx.push(44, hgCJRewardItemsPayload(), 0, 0);
   },
-  1341: (_d, ctx, uuid) => ctx.ack(1341, uuid),
+  // 1341 兑换购买：req IntStrMsg{intValue=份数, strValue=行 id}，无 resp 类型（只能 ack）。
+  // 客户端 code==0 才重发 1340 + 关面板 ⇒ 必须先真扣真发再回 0。
+  1341: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p || !isHot()) return ackCode(ctx, 1341, -1, uuid);
+    const id = String(d?.strValue ?? '');
+    const cur = hgDhCurrency();
+    const snap = springBag0Snapshot(p, cur);
+    const r = hgDhApply(p, id, d?.intValue);
+    if (!r.ok) {
+      ctx.log('HG 1341 fail id=' + id + ' n=' + String(d?.intValue ?? '') + ' reason=' + (r.reason ?? '?') +
+        ' bag=' + String(r.bag ?? 0) + ' remain=' + String(r.remain ?? -1));
+      return ackCode(ctx, 1341, -1, uuid);
+    }
+    const got = springGrantAwards(ctx, r.grants ?? []);
+    springPushBag0Spend(ctx, cur, snap);
+    world.save();
+    ctx.log('HG 1341 ok id=' + id + ' n=' + r.count + ' cost=' + (r.cost ? r.cost.tempId + 'x' + r.cost.count : '-') +
+      ' remain=' + r.remain + ' bag=' + String(r.bag ?? 0) + ' got=' + (got.join(',') || '-'));
+    ackCode(ctx, 1341, 0, uuid);
+  },
   1343: (_d, ctx, uuid) => ctx.send(1343, hgDrawPayload(), 0, uuid),
   1345: (_d, ctx, uuid) => ctx.send(1345, hgCJExchangeWindow(), 0, uuid),
   1346: (_d, ctx, uuid) => ctx.send(1346, hgSeverListPayload(), 0, uuid),
@@ -5638,12 +5660,42 @@ const handlers: Record<number, Handler> = {
   1443: (_d, ctx, uuid) => ctx.send(1443, elevenXunBaoPayload(), 0, uuid),
   1444: (_d, ctx, uuid) => ctx.send(1444, elevenXunBaoPayload(), 0, uuid),
   1445: (_d, ctx, uuid) => ctx.send(1445, elevenXunBaoPayload(), 0, uuid),
-  // ---- 第 115 轮：春节巅峰榜 SpringPeakRankSubView 族 2042/2044/2047（只读，见 server/src/springpeak.ts）----
-  // 2044/2047 的 HOT 表只有 req(IdMsg) 没有 resp，用 ctx.push(id,null) 给客户端 code=0 空帧，
-  // coverage 扫描器认 ctx.push 为下发；ctx.ack 不计。2042 用 ctx.send 带 DianFengRankInfo。
-  2042: (d, ctx, uuid) => ctx.send(2042, springRankPayload(d?.str), 0, uuid),
-  2044: (_d, ctx, uuid) => ctx.push(2044, null, 0, uuid),
-  2047: (_d, ctx, uuid) => ctx.push(2047, null, 0, uuid),
+  // ---- 第 115 轮 / 第 228 轮：春节巅峰榜 SpringPeakRankSubView 族 2042/2044/2047（见 server/src/springpeak.ts）----
+  // 2044/2047 的 HOT 表只有 req(IdMsg) 没有 resp ⇒ 结果只能靠帧头 code（ackCode(0/-1)），正文恒空。
+  // 2042 的 taskId/taskScore/taskStatus 现在取真台账：hd_chongqian 用 476 累计充值 rmb，
+  // hd_costgold 因仓库无「累计消耗货币」台账恒 0（标 unwired，不编造）。
+  2042: (d, ctx, uuid) => ctx.send(2042, springRankPayload(d?.str, Date.now(), ctx.player), 0, uuid),
+  2044: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2044, -1, uuid);
+    const id = String(d?.str ?? '');
+    const r = springPeakTaskClaim(p, id);
+    if (!r.ok) {
+      ctx.log('SPRING 2044 fail id=' + id + ' reason=' + (r.reason ?? '?') + ' need=' + String(r.row?.need ?? 0) +
+        ' progress=' + String(r.progress ?? 0) + ' source=' + String(r.source ?? '?'));
+      return ackCode(ctx, 2044, -1, uuid);
+    }
+    const got = springGrantAwards(ctx, r.grants ?? []);
+    world.save();
+    ctx.log('SPRING 2044 ok id=' + (r.row?.id ?? '') + ' need=' + String(r.row?.need ?? 0) +
+      ' progress=' + String(r.progress ?? 0) + ' source=' + String(r.source ?? '?') + ' got=' + (got.join(',') || '-'));
+    ackCode(ctx, 2044, 0, uuid);
+  },
+  2047: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2047, -1, uuid);
+    if (!isHot()) return ackCode(ctx, 2047, 0, uuid);
+    const rank = String(d?.str ?? '');
+    const r = springPeakGiftGrant(p, rank);
+    if (!r.ok) {
+      ctx.log('SPRING 2047 fail rank=' + rank + ' reason=' + (r.reason ?? '?'));
+      return ackCode(ctx, 2047, -1, uuid);
+    }
+    const got = springGrantAwards(ctx, r.grants ?? []);
+    world.save();
+    ctx.log('SPRING 2047 ok rank=' + rank + ' got=' + (got.join(',') || '-'));
+    ackCode(ctx, 2047, 0, uuid);
+  },
   // ---- 第 173 轮：春节伤害榜 749 + 巅峰榜礼包态 2046（见 server/src/springharm.ts）----
   // 749 双表都要回真榜：SpringHarmDlg 裸 .sort() 且 rank>100 点奖会崩，helper 保证非空、rank 1..100，
   // 真人 playerInfo 走 viewPlayerOf，机器人整字段省略（{} 会让 UserModelComp.showPlayer 解 playerMsg.race 崩）。
@@ -6098,7 +6150,7 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.send(1549, { strs: r.strs }, 0, uuid);
     ctx.log('HJY EGG DRAW ' + p.name + ' it=' + r.n + ' eggs=' + (r.eggIds.join(',') || '-') +
-      ' pay=' + r.cost[0].tempId + 'x' + r.cost[0].count +
+      ' pay=' + (r.cost[0] ? r.cost[0].tempId + 'x' + r.cost[0].count : '-') +
       ' bonus=' + (r.grants.map((g) => g[0] + 'x' + g[1]).join(',') || '-'));
   },
   // 1550 IntMsg{it:1/2 箱子} -> HeroJiYuanCollectInfo；status 1 = 红点源（客户端 onSetGoldEgg1Red）。
@@ -9714,8 +9766,31 @@ const handlers: Record<number, Handler> = {
     ctx.send(187, ga187Resp(req, isHot()), 0, uuid);
     ctx.log("GUILD ZHAOJI 187 " + p.name + " wire=" + (req.wireEmpty ? 'empty' : req.skillId) + " map=" + (req.mapId || '-') + " at=" + (req.xy || '-'));
   },
-// 188 快捷技能 QuickMoveResp{skillQuick:[{index,skillId}]}
-  188: (_d, ctx, uuid) => ctx.send(188, { skillQuick: [{ index: 0, skillId: '10004' }] }, 0, uuid),
+// 188 快捷技能 QuickMoveResp{skillQuick:[{index,skillId,auto}]}：第228轮改成真台账。
+  // 客户端 PlayerData 用登录载荷 skillQuick 建栏位，QuickBarManager 每次改动上传全量，
+  // 回包又会被 initSkillQuickData 覆盖 ⇒ 服务端必须存下来原样回显，否则玩家每次重登丢栏位、
+  // 且任何一次上传都会被旧的硬编码 [{index:0,skillId:'10004'}] 顶掉第 0 格。
+  // 本地取舍：index 收 0..15、skillId 只收 1..8 位数字、同 index 后者覆盖、最多 16 条；
+  // 空列表回 code=-1（客户端只处理 code==0，本地已清空；同时避免 code=0 + 0 字节空帧）。
+  188: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 188, -1, uuid);
+    const raw = Array.isArray(d?.skillQuick) ? d.skillQuick : [];
+    const byIndex = new Map<number, { index: number; skillId: string; auto: number }>();
+    for (const x of raw) {
+      const idx = Math.trunc(Number(x?.index) || 0);
+      const sid = String(x?.skillId ?? '').trim();
+      if (!(idx >= 0 && idx <= 15)) continue;
+      if (!/^[0-9]{1,8}$/.test(sid)) continue;
+      byIndex.set(idx, { index: idx, skillId: sid, auto: Math.trunc(Number(x?.auto) || 0) });
+    }
+    const rows = Array.from(byIndex.values()).sort((a, b) => a.index - b.index).slice(0, 16);
+    p.skillQuick = rows;
+    world.save();
+    if (rows.length === 0) { ctx.log('SKILLQUICK 188 reject empty'); return ackCode(ctx, 188, -1, uuid); }
+    ctx.log('SKILLQUICK 188 n=' + rows.length);
+    ctx.send(188, { skillQuick: rows }, 0, uuid);
+  },
   // 189 副本 BOSS 首杀奖励：C2S_324 Id2Msg{str1:mapId, str2:bossId}
   // 两套表 resp 都是 null（OLD/HOT 同）→ 只能 ack；发奖在服务端内部按 FubenBossConfig.firstDrops 完成。
   // 客户端 FubenDropsDlg 只关心 code==0，重复领取也回 ack，避免点了没反应。
@@ -13336,10 +13411,14 @@ const handlers: Record<number, Handler> = {
     if (typeof v !== 'string') { ctx.send(500, { str: '' }, 0, uuid); return; }
     ctx.send(500, { str: v }, 0, uuid);
   },
-  642: (d, ctx, uuid) => {
-    const v = d ? d.str : undefined;
-    if (typeof v !== 'string') { ctx.send(642, { str: '' }, 0, uuid); return; }
-    ctx.send(642, { str: v }, 0, uuid);
+  // 642 竞技场战报回放：client-hot ArenaRiZhiDlg 的 btn_hf 发 IdMsg{str:battleId}，
+  // 回调是 `0==e && (huifangId = n.str, closeDlg())`，真正的战斗日志另有 S2C_637 CombatLogList。
+  // 本仓库没有战斗日志生产方（CombatLog 无写入点，arenapvp 只存排名/胜负摘要），
+  // 回显请求 id 等于让客户端以为拿到了回放 ⇒ 第228轮按 R5 改成诚实拒绝：code=-1 + 空串（非 0 字节帧）。
+  // 解锁条件：需要战斗录制/回放内核（与 combat-replay 族 1113/1908 同源）。
+  642: (_d, ctx, uuid) => {
+    ctx.log('ARENA 642 reject no-combat-log');
+    ctx.send(642, { str: '' }, -1, uuid);
   },
 
   // C2S_682 IntMsg{it}：坐骑列表（MountManager.initData 每次进游戏都发）
@@ -13982,10 +14061,42 @@ const handlers: Record<number, Handler> = {
     if (!st.found) return ackCode(ctx, 215, -1, uuid);
     ctx.send(215, { it: st.id }, 0, uuid);
   },
+  // C2S_314 IdMsg{str:mapId}：副本扫荡。第228轮：真结算（fuben.json 真表 + 315 次数账本）。
+  // 次数不足 / 未知图 / 无奖励表 ⇒ code=-1，不扣次数、不发奖、不推 202。
+  // 诚实边界：client-hot 里 FubenSweepDlg 无任何打开点（refresh 调用者为 0 ⇒ mapId 恒 ""），
+  // 本号目前只能由协议层直接触发，属协议补全而非可玩功能；两版 msgmap 均无 314 的 resp 类型 ⇒ 只回帧头 code。
   314: (d, ctx, uuid) => {
-    // 副本扫荡：只做合法性门禁（f 开头 + FubenConfig 命中），扫荡结算未实现故不扣次数不发奖。
-    const chk = gmSweepCheck(d?.str);
-    if (!chk.ok) return ackCode(ctx, 314, -1, uuid);
+    const p = ctx.player;
+    const mapId = String(d?.str ?? '');
+    const chk = gmSweepCheck(mapId);
+    if (!chk.ok || !p) return ackCode(ctx, 314, -1, uuid);
+    const gate = fbFreeGate(p, mapId);
+    if (!gate.ok) { ctx.log('SWEEP REJECT ' + mapId + ' ' + String(gate.reason ?? '')); return ackCode(ctx, 314, -1, uuid); }
+    const cfg = ffSweepReward(mapId);
+    if (!cfg) { ctx.log('SWEEP REJECT ' + mapId + ' no-reward-table'); return ackCode(ctx, 314, -1, uuid); }
+    // 有物品或有钱才值得发 202；两者皆空说明该行没有可用奖励，按拒绝处理（不发空奖励帧）。
+    if (cfg.rewards.length === 0 && cfg.money <= 0) { ctx.log('SWEEP REJECT ' + mapId + ' empty-reward'); return ackCode(ctx, 314, -1, uuid); }
+    const left = fbFreeConsume(p, mapId);
+    if (left < 0) { ctx.log('SWEEP REJECT ' + mapId + ' race'); return ackCode(ctx, 314, -1, uuid); }
+    const items: Record<string, unknown>[] = [];
+    const r = applyExp(p, cfg.exp);
+    p.money += cfg.money;
+    ctx.send(11, {
+      id: p.id,
+      attrs: attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }),
+    }, 0, 0);
+    if (r.leveled) { ctx.maxHp = r.maxHp; ctx.hp = r.maxHp; }
+    for (const pair of cfg.rewards) {
+      const tId = pair[0];
+      const count = pair[1];
+      if (!addItemToBag(ctx, tId, count)) { ctx.log('SWEEP DROP-SKIP ' + mapId + ' ' + tId + 'x' + count); continue; }
+      items.push({ tempId: tId, count, uuid: 'fb-' + mapId + '-' + tId, isBind: 1, itemLv: 1 });
+    }
+    if (cfg.money > 0) items.push({ tempId: '10001', count: cfg.money, uuid: 'fb-money-' + Date.now(), isBind: 1, itemLv: 1 });
+    world.save();
+    ctx.push(315, { key: mapId, value: Math.max(0, left) }, 0, uuid);
+    ctx.log('SWEEP ' + mapId + ' exp=' + cfg.exp + ' money=' + cfg.money + ' items=' + cfg.rewards.map((x) => x[0] + 'x' + x[1]).join(',') + ' left=' + left);
+    ctx.send(202, { items, type: 1, curIndex: 0, monsterId: '', msg: [], playerMsg: [] }, 0, 0);
     ctx.ack(314, uuid);
   },
   // ---- 第 189 轮 Batch-B4：1194 客服跨服列表（HOT-only，只读） ----
@@ -15394,6 +15505,9 @@ function pushExtend(ctx: Ctx) {
     // 第 192 轮：副本免费次数（repeated SImap，两表 tag 16）。当前 FubenConfig.freeTimes 全 0，
     // 普通玩家拿到空数组就是真实状态；GM fbFree 授予后这里会带 {key:mapId,value:left}。
     fbFreeEnterCount: fbFreeRows(p),
+    // 第228轮：快捷技能栏（LoginPlayerExtendRes tag11 repeated SkillQuick）——客户端 initSkillQuick 用它建栏位；
+    // 不下发等于每次登录清空玩家的技能栏。
+    skillQuick: p.skillQuick ?? [],
     // 第 193 轮：12 个声望类型的当前等级（repeated Int2Msg，OLD tag31 / HOT tag30）。
     // 客户端 PlayerData.initOther 只做 `t.shengWangLv && (...)`，缺字段会让 ShengWangShopDlg
     // 的 getShengWangLvByType 永远走默认 1；这里按 ShengWangData 的 12 类全量下发，未获得也是 lv1。

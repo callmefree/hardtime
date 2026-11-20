@@ -133,3 +133,14 @@ export function fbFreeGrant(p: PlayerRecord | null | undefined, mapId: string, n
   st.granted![id] = Math.max(0, Math.trunc(Number(st.granted?.[id] ?? 0)) || 0) + cnt;
   return { ok: true, left: fbFreeLeft(p, id, now) };
 }
+
+/** 第228轮：C2S_314 扫荡前置门禁——只判定，不扣次数（扣次数仍走 fbFreeConsume）。 */
+export function fbFreeGate(p: PlayerRecord | null | undefined, mapId: string, now = Date.now()): { ok: boolean; left: number; reason?: string } {
+  if (!p) return { ok: false, left: 0, reason: 'no-player' };
+  const id = String(mapId ?? '').trim();
+  if (fbCfgFree(id) === null) return { ok: false, left: 0, reason: 'unknown-map' };
+  const left = fbFreeLeft(p, id, now);
+  if (left <= 0) return { ok: false, left: 0, reason: 'no-count' };
+  return { ok: true, left };
+}
+

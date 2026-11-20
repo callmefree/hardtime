@@ -176,6 +176,12 @@ run chathist_unit     node tools/check-chathist.mjs
 run chathist_e2e      bash tools/run-chathist-e2e.sh
 run spring_donate_unit node tools/check-spring-donate.mjs
 run spring_donate_e2e bash tools/run-spring-donate-e2e.sh
+run springreal_unit   node tools/check-springreal.mjs --unit
+run springreal_e2e    bash tools/run-springreal-e2e.sh
+run sweep_unit        node tools/check-sweep.mjs --unit
+run sweep_e2e         bash tools/run-sweep-e2e.sh
+run quickbar_unit     node tools/check-quickbar.mjs --unit
+run quickbar_e2e      bash tools/run-quickbar-e2e.sh
 # 端到端探针 tools/check-zidongjinshi.mjs 依赖 WORLD_FILE 独立副本（落盘断言），按需起服后单独跑，不进全量套件。
 
 # 2) 双表对比（HOT + OLD 都要在）
