@@ -21,6 +21,33 @@ OLD_PORT="${OLD_PORT:-19100}"
 LOG_DIR="${LOG_DIR:-/workspace/.tmp/acceptance-$(date +%Y%m%d-%H%M%S)}"
 mkdir -p "$LOG_DIR" || exit 1
 
+# 存档路径必须与服务端实际使用的一致，否则所有「落盘断言」都读旧文件里假红/假绿
+# （第 234 轮实测：HOT 服跑 /workspace/.tmp/<dir>/world.json 副本，探针却读 server/data/world.json，
+#  bank / wallet_attrs / friend_apply 因此红了三项，而数据其实是对的）。
+# 默认按端口反查服务进程的 /proc/<pid>/environ（容器里没有 ss/netstat，ps 的 comm 是 MainThread）。
+detect_world_of() {
+  local want="$1" pid
+  for pid in $(pgrep -f 'server/src/index.ts' 2>/dev/null); do
+    [ -r "/proc/$pid/environ" ] || continue
+    local envport envworld
+    envport=$(tr '\0' '\n' < "/proc/$pid/environ" | sed -n 's/^PORT=//p')
+    [ "${envport:-9100}" = "$want" ] || continue
+    envworld=$(tr '\0' '\n' < "/proc/$pid/environ" | sed -n 's/^WORLD_FILE=//p')
+    [ -n "$envworld" ] && { printf '%s' "$envworld"; return 0; }
+  done
+  return 1
+}
+if [ -z "${WORLD_FILE:-}" ]; then
+  if WORLD_FILE=$(detect_world_of "$HOT_PORT"); then
+    echo "WORLD_FILE 自动取自 :$HOT_PORT 服务进程 -> $WORLD_FILE"
+  else
+    WORLD_FILE=server/data/world.json
+    echo "WARN 未能在 :$HOT_PORT 上反查到服务进程的 WORLD_FILE，回退 $WORLD_FILE（落盘断言可能因读错文件假红）"
+  fi
+fi
+export WORLD_FILE
+export WORLD="$WORLD_FILE"
+
 pass=0; fail=0; failed=""
 run() {
   local name="$1"; shift
@@ -152,6 +179,10 @@ run equiprandom_unit    node tools/check-equiprandom.mjs
 run hecheng_unit        node tools/check-hecheng.mjs
 # 第 220 轮：461 自动进食道具选择（ShopData type=4 / needLv 判定，离线单测）
 run zidongjinshi_unit  node tools/check-zidongjinshi-unit.mjs
+# 第 234 轮：601/602 限时礼包载荷不变量（过期条目 leftTime 必须 >0，否则客户端 onSetGiftData 抛
+# TypeError 打断 S2C_4 的 doEnterMap ⇒ 世界层空白）。只跑离线单测；e2e 分支会写 claimed 台账，
+# 必须用 WORLD_FILE 副本另起服，故意不进门禁。
+run timegift_unit      node tools/check-timegift.mjs --unit
 # 第 225 轮：存档一致性自愈离线单测（四类问题识别 / 只动 slot 与指针 / 幂等 / 守恒 / 启动两分支）
 run savefix_unit        node tools/check-savefix.mjs
 # ！E2E 分支会真用一件道具消耗共享存档，门禁里强制只跑离线部分：env 前置必须是命令的一部分。
@@ -173,7 +204,8 @@ run gift2133_e2e       bash tools/run-gift2133-e2e.sh
 run magicbox1304_e2e  bash tools/run-magicbox1304-e2e.sh
 
 # 第 226 轮：货币推送口径（方案 A 一袋双键镜像）+ 跨服 42 守卫
-run wallet_attrs      env PORT=9100 PROTO_DIR=hot WORLD=server/data/world.json node tools/check-wallet-attrs.mjs
+# WORLD 必须跟着服务端实际存档走（$WORLD_FILE 已在文件头按端口反查得到），否则货币基线永远对不上。
+run wallet_attrs      env PORT="$HOT_PORT" PROTO_DIR=hot WORLD="$WORLD_FILE" node tools/check-wallet-attrs.mjs
 run cross42_guard     node tools/check-cross42-guard.mjs
 run chathist_unit     node tools/check-chathist.mjs
 run chathist_e2e      bash tools/run-chathist-e2e.sh
@@ -187,6 +219,8 @@ run quickbar_unit     node tools/check-quickbar.mjs --unit
 run quickbar_e2e      bash tools/run-quickbar-e2e.sh
 # 第 232 轮：真机验收可自动 15 项（独立端口 9119 + 独立存档副本，验证 RD 用例本身没退化成常量断言）。
 run rd_items_e2e      bash tools/run-rd-items-e2e.sh
+# 第 234 轮：rd-check 判据反例夹具集（16 组合成证据，断言每条硬判据都能被反例证伪）。
+run rd_revcheck       bash tools/realdevice/rd-revcheck.sh
 # 端到端探针 tools/check-zidongjinshi.mjs 依赖 WORLD_FILE 独立副本（落盘断言），按需起服后单独跑，不进全量套件。
 
 # 2) 双表对比（HOT + OLD 都要在）

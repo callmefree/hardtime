@@ -38,11 +38,31 @@ if (UNIT) {
   ck('普通 payload gift 4 行', n1.gift.length === 4);
   ck('普通首行 leftTime=3600', n1.gift[0].leftTime === 3600);
   ck('普通首行 status=0', n1.gift[0].status === 0);
+  // 第 234 轮：过期条目仍要下发（客户端 UI 靠 status==1 过滤页签，砍掉会丢「已结束」页），
+  // 但 leftTime 必须是正值——LimitTimeGiftManager.onSetGiftData 在登录首帧按
+  // `t.leftTime||t[0].leftTime` 排序，leftTime===0 会回落到 t[0]（普通礼包是对象 ⇒ undefined）
+  // 并抛 TypeError，中断 S2C_4 后续的 doEnterMap / GlobalData.player 赋值 ⇒ 世界层永久空白。
   const n2 = tg.tgNormalPayload(p, now + 3600 * 1000 + 5000);
-  ck('过期后 status=1', n2.gift[0].status === 1);
-  ck('过期后 leftTime=0', n2.gift[0].leftTime === 0);
+  const g1001 = (n2.gift ?? []).find((g) => g.id === 'timeGift1001');
+  ck('过期条目仍下发（UI 靠 status 过滤）', !!g1001);
+  ck('过期条目 status=1', g1001?.status === 1);
+  ck('过期条目 leftTime>0（绕开客户端 || 回落）', (g1001?.leftTime ?? 0) > 0);
+  // 非真空断言：先要求列表非空，再要求全员 leftTime>0，否则 [] .every() 恒真。
+  ck('过期后普通名单非空', (n2.gift ?? []).length >= 1);
+  ck('过期后全部下发条目 leftTime 必 > 0', (n2.gift ?? []).length >= 1 && n2.gift.every((g) => g.leftTime > 0));
+  ck('未过期条目 leftTime 必 > 0', (tg.tgNormalPayload(p, now).gift ?? []).every((g) => g.leftTime > 0));
+  // 特殊礼包同样必须覆盖过期分支：HOT 表 timeGift2005..2008 的 maxTime 只有 3600（1 小时就到期），
+  // 是最常见的真机触发源，之前单测只测了普通礼包，等于漏掉一半发送面。
+  // 注意顺序：leftOf 在首次访问时才写入 start，所以必须先按 now 取一次再往后推时间，
+  // 否则所有行都会被当成「此刻刚开始」而返回 status=0（这曾是本测试自己写错的地方）。
   const s1 = tg.tgSpecialPayload(p, now);
+  const sExp = tg.tgSpecialPayload(p, now + 400 * 24 * 3600 * 1000);
+  ck('特殊 payload 过期后名单非空', (sExp.gift ?? []).length >= 1);
+  ck('特殊 payload 过期后全部 leftTime>0', (sExp.gift ?? []).length >= 1 && sExp.gift.every((g) => g.leftTime > 0));
+  ck('特殊 payload 过期后 status 全部为 1', (sExp.gift ?? []).length >= 1 && sExp.gift.every((g) => g.status === 1));
+  ck('特殊 payload 过期后仍保留全部行', sExp.gift.length === tg.tgSpecialRows().length);
   ck('特殊 payload gift 12 行', s1.gift.length === 12);
+  ck('特殊 payload 未过期时 status 全 0', s1.gift.every((g) => g.status === 0));
   ck('特殊 group1 有 3 行', s1.gift.filter((g) => ['timeGift2001', 'timeGift2002', 'timeGift2003', 'timeGift2004'].includes(g.id)).length >= 1);
   ck('职业 1 命中 xinshoulbao1', tg.tgVotRowFor(p)?.id === 'xinshoulbao1');
   ck('职业 2 命中 xinshoulbao2', tg.tgVotRowFor(fakePlayer({ vocation: 2 }))?.id === 'xinshoulbao2');
@@ -65,6 +85,13 @@ if (UNIT) {
 
 const root = protobuf.loadSync(DIR + 'gamepb.proto');
 const msgmap = JSON.parse(readFileSync(DIR + 'msgmap.json', 'utf8'));
+// e2e 会真的落盘：603 会写 claimed 台账。所以禁止直接指真实存档跑（F33 夹具纪律），
+// 必须用服务端正在使用的副本，否则会把验收数据写进 server/data/world.json。
+const REAL_WORLD = 'server/data/world.json';
+if (TABLE === 'hot' && WORLD.replace(/^\.\//, '') === REAL_WORLD) {
+  console.log('FAIL timegift-guard 拒绝直接写 ' + REAL_WORLD + '：请复制副本并让服务端 WORLD_FILE 指向它');
+  process.exit(2);
+}
 const world = JSON.parse(readFileSync(WORLD, 'utf8'));
 const hero = world.players.find((p) => p.accountId === 'test1');
 if (!hero) { console.log('FAIL timegift (missing test1 in ' + WORLD + ')'); process.exit(1); }
@@ -124,7 +151,26 @@ const f601 = await waitF(() => a.got.find((f) => f.id === 601 && f.uuid === 0));
 const f602 = await waitF(() => a.got.find((f) => f.id === 602 && f.uuid === 0));
 ck('S2C_601 推送', !!f601 && Array.isArray(f601.d?.gift) && f601.d.gift.length >= 1);
 ck('S2C_601 首行 leftTime>0', (f601?.d?.gift?.[0]?.leftTime ?? 0) > 0);
-ck('S2C_601 首行 status=0', f601?.d?.gift?.[0]?.status === 0);
+// 第 234 轮：status 允许 0 或 1（过期即 1，客户端 UI 据 status 过滤页签），
+// 但 leftTime 必须恒 >0 —— 见下面「客户端排序器不崩」的可执行复算。
+ck('S2C_601 首行 status 合法', [0, 1].includes(f601?.d?.gift?.[0]?.status));
+ck('601 全部条目 leftTime>0', Array.isArray(f601?.d?.gift) && f601.d.gift.every((g) => g.leftTime > 0));
+ck('602 全部条目 leftTime>0', Array.isArray(f602?.d?.gift) && f602.d.gift.every((g) => g.leftTime > 0));
+ck('登录包 normal 全部 leftTime>0',
+  Array.isArray(f4?.d?.normalGiftInfo?.gift) && f4.d.normalGiftInfo.gift.every((g) => g.leftTime > 0));
+// 用客户端逐字比较器复算（LimitTimeGiftManager.onSetGiftData 的登录首帧分支）：
+//   const e = t.leftTime || t[0].leftTime; return (i.leftTime || i[0].leftTime) - e
+// 任何一行 leftTime=0 都会让 t[0] 取到 undefined 并抛 TypeError。这里断言不抛。
+{
+  const rows = f601?.d?.gift ?? [];
+  let threw = null;
+  try {
+    const key = (x) => x.leftTime || x[0].leftTime;
+    [...rows].sort((a2, b2) => key(b2) - key(a2));
+  } catch (e) { threw = String(e && e.message); }
+  ck('客户端排序器复算不抛异常', threw === null);
+  if (threw) console.log('  !! 排序器抛错: ' + threw);
+}
 ck('S2C_602 推送', !!f602 && Array.isArray(f602.d?.gift) && f602.d.gift.length >= 1);
 ck('S2C_602 首行 id 非空', !!f602?.d?.gift?.[0]?.id);
 
@@ -132,7 +178,11 @@ if (TABLE === 'hot') {
   const u603 = await a.send(603, { str: votId });
   const f603 = await waitF(() => a.got.find((f) => f.id === 603 && f.uuid === u603));
   ck('603 有回包', !!f603);
-  ck('603 首次可领或已领', f603?.code === 0 || f603?.code === -1);
+  // 真断言（旧版 code===0||-1 永不红）：按夹具预状态决定该收到哪个码。
+  // 预状态取自服务端同一份 world 副本，claimed[votId] 为真则本轮必须被拒。
+  const preClaimed = !!(hero.timeGift && hero.timeGift.claimed && hero.timeGift.claimed[votId]);
+  const expectCode = preClaimed ? -1 : 0;
+  ck('603 回码与预状态一致 (preClaimed=' + preClaimed + ' expect=' + expectCode + ')', f603?.code === expectCode);
   ck('603 intValue=2', f603?.d?.intValue === 2);
   ck('603 strValue 数字', Number.isFinite(Number(f603?.d?.strValue)));
   const u603b = await a.send(603, { str: votId });

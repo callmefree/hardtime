@@ -250,8 +250,7 @@ function client(tag) {
   return { tag, ws, send, clear, hits, resps, pushes, got, opened, netError: () => netError };
 }
 const login = async (c, accId, roleId) => { await c.send(1, { accId }); await c.send(3, { str: roleId }); };
-/** 空 resp 类型的号（1318 等）只能从原始帧读 code。 */
-const lastF = (c, mid) => { const h = c.hits(mid); return h.length ? h[h.length - 1] : null; };
+/** 空 resp 类型的号（1318 等）只能从原始帧读 code；读之前务必用 waitHitsNew 等新帧到达。 */
 
 const checks = []; const ck = (n, c) => checks.push([n, !!c]);
 const last = (c, mid) => { const h = c.resps(mid); return h.length ? h[h.length - 1] : null; };
@@ -419,15 +418,20 @@ const exId = String(exRow?.id ?? '1');
 const exOwned = Number((ex1?.huodongdata ?? []).find((x) => x.strValue === exId)?.intValue ?? 0);
 const coinBefore = Number(ex1?.ydAllcount ?? 0);
 const price = Number(exRow?.currPrice ?? 1);
+// 1318 的 handler 会 grantSignItems + world.save()，实测 >320ms（F33①：send 后立即取帧会读到旧帧）。
+// 按「帧计数增量」有界轮询，不靠固定 sleep，也不用 lastF 直接取。
+const n1318 = A.hits(1318).length;
 await A.send(1318, { intValue: 1, strValue: exId });
-const exOk = lastF(A, 1318)?.code === 0;
-ck('1318 兑换成功 code=0', exOk);
+const fEx = await waitHitsNew(A, 1318, n1318, 8000);
+ck('1318 兑换成功 code=0', fEx?.code === 0);
 await A.send(1317, null);
 const ex2 = last(A, 1317)?.d;
 ck('1318 兑换后已换次数 +1', Number((ex2?.huodongdata ?? []).find((x) => x.strValue === exId)?.intValue ?? 0) === exOwned + 1);
 ck('1318 兑换后庆典币减少', Number(ex2?.ydAllcount ?? 0) === coinBefore - price);
+const n1318b = A.hits(1318).length;
 await A.send(1318, { intValue: 1, strValue: 'zz' });
-ck('1318 未知档 code=-1', lastF(A, 1318)?.code === -1);
+const fExBad = await waitHitsNew(A, 1318, n1318b, 8000);
+ck('1318 未知档 code=-1', fExBad?.code === -1);
 
 // 7) 翻牌
 A.clear();

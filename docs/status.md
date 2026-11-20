@@ -1,12 +1,12 @@
-# 项目状态（2026-11-21 第 233 轮）
+# 项目状态（2026-11-21 第 234 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
 
-## 〇、滚动摘要头（第 233 轮更新，读这一节就够判断现状）
+## 〇、滚动摘要头（第 234 轮更新，读这一节就够判断现状）
 
 | 维度 | 当前值 | 取证命令 |
 | --- | --- | --- |
-| 全量验收 | **130 项全绿**（acc r233 = `SUMMARY pass=130 fail=0`，`ACCEPTANCE_ALL_GREEN`；r232 同值。含 combatlog_unit/combatlog_e2e 与 rd_items_e2e 真机协议层 15 项） | `bash tools/acceptance.sh`（须先新起 HOT 9100 + OLD 19100，`TRAFFIC_LOG` 指向 `/workspace/.tmp/`） |
+| 全量验收 | **132 项全绿**（acc r234 = `SUMMARY pass=132 fail=0`；较 r233 的 130 项新增 `timegift_unit` 限时礼包载荷不变量与 `rd_revcheck` 进图判据反例夹具。含 combatlog_unit/combatlog_e2e 与 rd_items_e2e 真机协议层 15 项） | `bash tools/acceptance.sh`（须先新起 HOT 9100 + OLD 19100，`TRAFFIC_LOG` 指向 `/workspace/.tmp/`） |
 | 覆盖率门禁 | `c2s=998/1007 gap=9`、`s2c=807/846 gap=39`、`handlers=1056 sends=1181` | `node tools/check-coverage-hot.mjs` → `VERDICT=COVERAGE_GATE_GREEN` |
 | 协议兼容门禁 | `SEND_SITES=1390`、`SEND_NO_HOT_RESP=1`、`blocked_signals=0` | `node tools/check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK` |
 | 缺口归类 | `GAPS union=40 hard=35 b=0 c=5 unclassified=0`、`ISSUE_DRAFTS=18`（967 已 done） | `node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE` |
@@ -14,8 +14,9 @@
 | 真机验收 | **进图判据已在 `FORCE_SHOW=!0` 夹具包（md5=c9186d64…）上连续两轮实测通过**：`RD_SUMMARY pass=7 fail=0 skip=1`、`rd-cycle` rc=0（唯一 SKIP 是需 OCR 的 3A.10）；协议层 15 项自动用例走 `rd_items_e2e` 已进全量验收（`RD_SUMMARY pass=15 fail=0 skip=0`） | `bash tools/realdevice/rd-cycle.sh c1`（设备 192.168.1.221:5555，需本地 CDN 9200 + 宿主 relay）；详见 `docs/real-device-acceptance.md` |
 | 权威数字来源 | 本表粗体数字与 `docs/ROADMAP.md` 由实测生成，**不要手改**；每轮以命令输出为准 | — |
 
-**最近三轮做了什么（细节见文末对应小节）**
+**最近几轮做了什么（细节见文末对应小节，最新在最前）**
 
+- **第 234 轮（本轮）**：世界层纯黑收口 —— 真根因是 `server/src/timegift.ts` 对**已过期**限时礼包行下发 `leftTime<=0`，客户端 `onSetGiftData` 的 `||` 回落抛 TypeError，**打断同一 `S2C_4` 处理器后续的 `doEnterMap`** ⇒ 地图层永不创建。兜底已下沉进 `giftOf`（`EXPIRED_LEFT=1` + `status=1`），RD-0.2 的 `LimitTimeGiftManager` 白名单豁免删除（豁免等于让本修复永久失明），`tools/realdevice/rd-revcheck.sh` 加 case4 反例。另修 acc 夹具共同根因：探针读仓库存档而服务端读副本 ⇒ `tools/acceptance.sh` 用 `detect_world_of()` 按 PORT 认领进程反查 `WORLD_FILE`；`halfyear` 1318 改帧计数轮询；`rdcases/p3-misc.mjs` 4.4 期望改配置推导。新增门禁 `timegift_unit` 与 `rd_revcheck`，acc 130→132。
 - **第 226 轮**：充值族解禁落地（`server/src/recharge.ts` 本地模拟充值台账 `sim:1`、476/477/1611/2131/2132/2137/2138 接线、礼包族 2133/2134/2135）；1304 魔盒清腐化真扣真发；跨服 42/43 判定 deferred-external 并加 `tools/check-cross42-guard.mjs` 守卫；货币四键双推（10001+10002 / 10003+10004）。
 - **第 227 轮**：礼包族探针 + ROADMAP `pay-callback` 族改 `done`；acc9 两红定位（halfyear 消耗品被吃空、recharge_unit 断言滞后）。
 - **第 228 轮**：Phase 3 残余假完成真实化 —— 264/356 去伪造欢迎语（改真实聊天历史 `server/src/chathist.ts`）、748 年兽捐献、英雄纪元 1549-1553、回归兑换 1340/1341、春节巅峰 2042/2044/2046/2047、314 副本扫荡（协议补全）、188 快捷栏真台账、642 竞技场战报改成诚实拒绝；钱包四处资金缺陷修复。
@@ -25,7 +26,7 @@
 - **第 230 轮（本轮）**：真机验收自动化。定位并打通长期卡在加载页的根因（`AIManager` 在世界实体未创建时读 `p.player.node` 抛 TypeError，`cc.EventTarget.emit` 不捕获 ⇒ `loginTest` 的 ENTER_GAME 回调链被打断）；新增 `server/src/index.ts` 的 `VERINFO_DELAY_MS` 诊断开关与 `tools/realdevice/`（`rd-build-bundle.mjs` / `rd-common.sh` / `rd-enter-game.sh` / `rd-check.mjs` / `rd-cycle.sh`），真机连续两轮 `RD_SUMMARY pass=5 fail=0 skip=1`；新增 `docs/real-device-acceptance.md`，双端 9 项 / 肉眼 8 项 / 314 无入口 1 项如实标 blocked 或 evidence-only。
 
 - **第 231 轮**：GM 通道打通 —— 新增 `RD_GM` 开关（登录载荷 `gm`），真机主城打开 GM 面板并发 `C2S_9`（顶栏比 prefab 上移约 55px，热区 `(135,66)`），新增 `rd-frame.mjs`/`rd-png.mjs`/`rd-traffic.mjs`，坐标与 GM 三道闸门落 `docs/real-device-acceptance.md` §9/§10。
-- **第 233 轮（本轮）**：真机进图判据首次在 `FORCE_SHOW=!0` 夹具包上跑通（两轮 `pass=7 fail=0 skip=1`、rc=0，`logcat_markers=1,0` 证明「两标记任一>0」口径必要）；修掉一条**过时判据** RD-3A.1（原实现要求 356 首帧必须 code=-1，会把「有真实世界聊天时正确回帧」误判为伪造），改为四段合取（无历史不许编造 / 有历史不许丢 / 每行必须对上真实 S2C_352 三元组 / code=0 不得 0 字节）并用 7 个构造场景反向验证。
+- **第 233 轮**：真机进图判据首次在 `FORCE_SHOW=!0` 夹具包上跑通（两轮 `pass=7 fail=0 skip=1`、rc=0，`logcat_markers=1,0` 证明「两标记任一>0」口径必要）；修掉一条**过时判据** RD-3A.1（原实现要求 356 首帧必须 code=-1，会把「有真实世界聊天时正确回帧」误判为伪造），改为四段合取（无历史不许编造 / 有历史不许丢 / 每行必须对上真实 S2C_352 三元组 / code=0 不得 0 字节）并用 7 个构造场景反向验证。
 - **第 232 轮**：真机协议层 15 项自动化 —— `rd-items.mjs` + `rd-proto.mjs` + `rd-case-lib.mjs` + `rdcases/`，经独立服门禁 `tools/run-rd-items-e2e.sh`（端口 9119 + 独立存档副本）接入全量验收，acc 129→**130 全绿**；两条 acc 红定性为「不可证伪断言」（careerleichong 30 档领空，加 GM `cfReset` + 三证）与「固定 sleep 并发假红」（herojiyuan 改有界轮询）；进图判据重做（`FORCE_SHOW=!0` 夹具包 + 九段退出码 + 锚定 `[#N]` 会话切窗）；流程审计 16 条全修。
 
 **接手第一站**：`docs/ROADMAP.md`（机器生成的缺口全景）→ 本文末最新轮次小节 → `docs/HANDOVER-next.md` → `docs/real-device-acceptance.md`（真机）。
@@ -3513,3 +3514,24 @@ for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node too
 - **RD-3A.10（钱包四键 HUD）仍是 SKIP**：本轮的截图（`c1-world.png` / `c2-world.png`）是进图后的世界场景，不含主城 HUD 货币条；四条货币显示的真机证据仍是第 231 轮的 `city2.png` / `probe/t0.png` / `probe/t1.png`。要把它变成自动项需要 OCR，本轮未做。
 - **RD-0.0a 的 logcat 标记与 `rd-enter-game.sh` 的 `rd_wait_enter_marker` 读的是同一个 logcat 文件**，因此 RD-0.0a 相对 enter-game 不提供独立信息，它提供独立信息的部分是 `copy_map_monster`（服务端侧证据）。这一点由子代理 `rdcheck-audit` 复核。
 - 宿主 relay（`/tmp/relay9100.py` 3948058、`/tmp/relay9200.py` 3948060）是**上一轮遗留仍在运行**的进程，不是本轮新建；如果宿主重启，真机链路会断，需要重新拉起。
+## 第 234 轮（世界层纯黑根因收口 + 限时礼包兜底下沉 + 验收夹具反查存档）
+
+### 1. 世界层纯黑的真根因是 timegift 异常打断 S2C_4 处理器（已修复）
+
+- 现象：真机登录进图后 UI 层全部正常（小地图、血球、技能栏、副本目标），**世界区纯黑**；服务端日志 `进入地图 mCurMapId: f1001`、`TT change map`、`enter game call back, load main ui` 都有。
+- 根因链：`S2C_4` 载荷里的逗号表达式 `giftOf(...)` 对**已过期**的限时礼包行返回 `leftTime<=0`，客户端 `onSetGiftData` 的 `t.leftTime||t[0].leftTime` 回落读到 undefined 抛 `TypeError: Cannot read properties of undefined (reading 'leftTime')`；该异常发生在 `S2C_4` 处理器的函数体内，**同一处理器后续的 `doEnterMap` / `GlobalData.player` 赋值全部跳过** ⇒ 地图层永不创建 ⇒ 世界区空白。
+- 修复：`server/src/timegift.ts` 把兜底**下沉到 `giftOf` 本身**（原先包在 `withSafeLeft` 包装层里，新增发送点会绕过）：过期行返回 `{ id, leftTime: EXPIRED_LEFT /* =1 */, status: 1 }`。三选一里选了最保守的「保留 status=1 + leftTime=1」而不是整条砍掉，因为 `LimitTimeGiftDlgUI` 靠 `status==1` 过滤页签，砍掉会让页签消失；也绝不发 `leftTime<=0`（客户端 `||` 回落会把 0 当假值）。
+- 为什么之前没发现：`docs/real-device-acceptance.md` 与 `tools/realdevice/rd-check.mjs` 的 RD-0.2 判据里有一条 `LimitTimeGiftManager` **白名单豁免**，把这条真异常当成「无关」长期忽略了。豁免已删除（豁免它等于让本修复永久失明），并在 `tools/realdevice/rd-revcheck.sh` 加了 case4 反例夹具：构造该异常必须判 FAIL。
+
+### 2. tools/check-timegift.mjs 补强（31/31）
+
+- 旧版 `[].every()` 在空数组上恒真 ⇒ 新增「过期后普通名单非空」+「过期后全部下发条目 leftTime 必 > 0」两条非真空断言。
+- **新增特殊礼包（`timeGift2005..2008`，maxTime=3600 最易过期）过期覆盖**，旧版从未测过 `tgSpecialPayload`。注意顺序：必须先取未过期 payload 再取过期 payload，`leftOf` 首次访问才写 start，反了会全 status=0（本轮踩过）。
+- `603` 断言从永不红的 `code===0||-1` 改成按预状态真断言（`preClaimed ? -1 : 0`）；e2e 加落盘守卫：直接写仓库 `server/data/world.json` 的调用一律 exit 2。
+
+### 3. 全量验收夹具缺陷：探针读存档的路径与服务端不是同一个
+
+- 上一轮 acc 五红（`friend_apply` / `halfyear` / `bank` / `wallet_attrs` / `rd_items_e2e`）的**共同根因**：服务端用副本存档（`HOT WORLD_FILE=/workspace/.tmp/r238-acc/world.json`），而探针默认读仓库 `server/data/world.json` ⇒ 所有落盘断言读的都是旧数据。`wallet_attrs` 日志是铁证：帧里 `10001=190874`、磁盘上 `money=187276`。
+- 修法不是逐个探针传参（会漏），而是在 `tools/acceptance.sh` 头部加 `detect_world_of()`：读 `/proc/<pid>/environ` 按 `PORT` 认领服务进程，取它的 `WORLD_FILE` 自动导出 `WORLD_FILE` 与 `WORLD` 给所有探针，认领不到才回退仓库路径并打 WARN。
+- `halfyear` 的 `1318 兑换成功 code=0` 是独立的第二类问题（F33①：先发后立即读旧帧），改成 `waitHitsNew(A, 1318, n, 8000)` 帧计数轮询。
+- `rdcases/p3-misc.mjs` 4.4 期望值错：登录帧 `shengWangLv` 是**每个 type 一行**，不是「type×等级档 60 行」；实测 12 行 = `ShengWangData` 唯一 type 数，改为从配置推导而非硬编码。

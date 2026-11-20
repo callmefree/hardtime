@@ -16,8 +16,9 @@
 import { connect, sleep } from './rd-proto.mjs';
 import { items as p1 } from './rdcases/p1-basic.mjs';
 import { items as p2 } from './rdcases/p2-gm.mjs';
+import { items as p3 } from './rdcases/p3-misc.mjs';
 
-const ITEMS = [...p1, ...p2];
+const ITEMS = [...p1, ...p2, ...p3];
 
 const argv = process.argv.slice(2);
 const onlyArg = argv[argv.indexOf('--only') + 1];

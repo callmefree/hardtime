@@ -15533,9 +15533,11 @@ function pushMaoXian(ctx: Ctx) {
 function pushTimeGift(ctx: Ctx) {
   const p = ctx.player;
   if (!p) return;
-  ctx.send(601, tgNormalPayload(p), 0, 0);
-  ctx.send(602, tgSpecialPayload(p), 0, 0);
-  ctx.log('PUSH S2C_601/602 TimeGift normal=' + tgNormalPayload(p).gift.length + ' special=' + tgSpecialPayload(p).gift.length);
+  const nu = tgNormalPayload(p);
+  const sp = tgSpecialPayload(p);
+  ctx.send(601, nu, 0, 0);
+  ctx.send(602, sp, 0, 0);
+  ctx.log('PUSH S2C_601/602 TimeGift normal=' + nu.gift.length + ' special=' + sp.gift.length);
 }
 
 /** 第 177 轮：新兵训练营 597 全量补推（S2C_4 之后 1200ms，让面板拿到 day 与五张表）。 */

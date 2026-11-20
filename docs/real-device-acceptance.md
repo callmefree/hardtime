@@ -57,7 +57,8 @@ node tools/realdevice/rd-build-bundle.mjs /workspace/.tmp/hotpatch-m4-deploy/pat
 - 现象：C2S_3 之后客户端进入加载页，心跳正常（C2S_5 每 3 秒），但永不进入世界；截图停在进度条。
 - logcat：Uncaught Exception，位置 assets/script/index.js:17:5546；该偏移反解出来正是 AIManager 模块里的 p.player.node.on(i.AUTOMOVE_END, ...)。
 - 对照组：VERINFO_DELAY_MS=4000 让 S2C_49 晚 4 秒到，异常位置同一条（17:5546），因此不是「帧到得太早」的时序问题，而是玩家实体在这个入口下根本不创建。
-- 加守卫后：客户端进入世界，服务端日志出现 COPY MAP MONSTER f1001 n=3 / C2S_350，截图渲染完整 HUD，剩余异常只有无关的 LimitTimeGiftManager（index.js:1453:5957）。
+- 加守卫后：客户端进入世界，服务端日志出现 COPY MAP MONSTER f1001 n=3 / C2S_350，截图渲染完整 HUD。
+- **第 234 轮更正**：当时把 LimitTimeGiftManager 的异常记为「无关」是错的。该异常（Cannot read properties of undefined (reading 'leftTime')，发生在 S2C_4 的逗号表达式里）会中断同一处理器后续的 doEnterMap / GlobalData.player 赋值 ⇒ 地图层永不创建、世界区空白。它已由 server/src/timegift.ts 的 giftOf 过期兜底修复，并已从 rd-check.mjs 的白名单删除（豁免它等于让本修复永久失明）。rd_revcheck 的 case4 就是这条判据的反例夹具。
 
 ### 3.4 保真声明（重要）
 
@@ -167,7 +168,7 @@ bash tools/realdevice/rd-cycle.sh c1
 | RD-0.0a 进图成功 | 以最后一次 `[#N] <- C2S_3` 锚定会话（截止到该连接 `CLOSE` 或下一次登录），同标签行内 `COPY MAP MONSTER`>0 且 logcat 两标记任一>0。**不要求 `C2S_321`** | PASS ×2（第 233 轮真机：`logcat_markers=1,0 copy_map_monster=1 session=#117/eof` 与 `#118/eof`） |
 | RD-0.0b 副本 BOSS 视图 | 同会话内 `C2S_321`>0；`RD_EXPECT_FUBEN=1` 时由 SKIP 升级为必过 | PASS ×2（`c2s321=1`，两轮都自然出现了副本 BOSS 视图请求） |
 | RD-0.1 环境与登录 | TRAFFIC_LOG 有 c2s 1、c2s 3、s2c 4(code=0) | PASS |
-| RD-0.2 稳定性 | logcat 无 FATAL EXCEPTION / ANR in 包名；JS 异常除 LimitTimeGiftManager 外为 0 | PASS（本轮 unexpected_js=none） |
+| RD-0.2 稳定性 | logcat 无 FATAL EXCEPTION / ANR in 包名；**任何** JS 异常（含曾豁免的 LimitTimeGiftManager）都算失败 | 第 233 轮 PASS（unexpected_js=none，但该轮白名单尚未删除）；第 234 轮修复 timegift 后需真机复跑确认 |
 | RD-0.3 资源 | 本轮窗口内 CDN 日志无 404 / MISS | PASS（cdn_lines=3，bad=0） |
 | RD-3A.1 聊天不伪造 | 双向：无真实世界广播时 356 必须 code=-1（不许编造欢迎语）；有真实广播时必须 code=0 且 `pushMessage` 非空；回给客户端的**每一行**都要能对上一条本进程真实广播的 S2C_352（`time|msg|senderId` 三元组）；任何 code=0 帧不得 0 字节 | PASS（`s2c356=2 code=0 hist=2 real_world_352=2 code0_empty=0 no_fabricate=true not_dropped=true all_real=true`） |
 | RD-5.2 存活 | C2S_5 心跳 ≥10 次；登录后服务端日志无 CLOSE | PASS（c2s5=113，close_after_login=false） |

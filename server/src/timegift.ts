@@ -141,9 +141,25 @@ function leftOf(st: TgStore, row: TgRow, now: number): number {
   return left > 0 ? left : 0;
 }
 
+// 客户端不变量（第 234 轮，真机世界层空白根因）：
+//   client-hot/LimitTimeGiftManager.ts 的 onSetGiftData 在 _isUpdate=false（登录首帧）时按
+//   `t.leftTime||t[0].leftTime` 取排序键。普通礼包是对象，leftTime===0 时 `||` 回落到 t[0]
+//   （undefined）⇒ 抛 TypeError。该异常发生在 S2C_4 的逗号表达式里（initLimitTimeGiftData 之后
+//   还有 doEnterMap / GlobalData.player 赋值），一旦抛出就整条链中断 ⇒ 地图层永不创建、世界区空白。
+//   所以过期条目不能带 leftTime<=0 发出去；但也不能整条砍掉——客户端 UI 靠 status==1 过滤
+//   （LimitTimeGiftDlgUI 的 `if(!e.every((t=>1==t.status)))` / `else if(1!=e.status)`），
+//   不发会让面板少页且丢「已结束」态。结论：过期条目保留、status=1、leftTime 抬到最小正值 1 秒
+//   （calculateRemainingTime 立刻归零 ⇒ 倒计时显示 0，不撒谎）。
+//   兜底写在 giftOf 本身，任何新增发送点都自动带上，不依赖调用方记得包一层。
+//   同理空列表整帧不发：specialGiftInfo 若编码成 {}，客户端 onGetSpecialData(undefined) 会
+//   `t.reduce` 崩（与 F37 空载荷同源）。
+const EXPIRED_LEFT = 1;
+
 function giftOf(st: TgStore, row: TgRow, now: number): TgGift {
   const left = leftOf(st, row, now);
-  return { id: row.id, leftTime: left, status: left > 0 ? 0 : 1 };
+  return left > 0
+    ? { id: row.id, leftTime: left, status: 0 }
+    : { id: row.id, leftTime: EXPIRED_LEFT, status: 1 };
 }
 
 export function tgNormalPayload(p: PlayerRecord, now = Date.now()): { gift: TgGift[] } {
@@ -156,8 +172,16 @@ export function tgSpecialPayload(p: PlayerRecord, now = Date.now()): { gift: TgG
   return { gift: tgSpecialRows().map((r) => giftOf(st, r, now)) };
 }
 
-export function tgLoginPayloads(p: PlayerRecord, now = Date.now()): { normalGiftInfo: { gift: TgGift[] }; specialGiftInfo: { gift: TgGift[] } } {
-  return { normalGiftInfo: tgNormalPayload(p, now), specialGiftInfo: tgSpecialPayload(p, now) };
+export function tgLoginPayloads(p: PlayerRecord, now = Date.now()): Record<string, { gift: TgGift[] }> {
+  const out: Record<string, { gift: TgGift[] }> = {};
+  // 空列表整帧不发（客户端 initLimitTimeGiftData 两处都是 t.normalGiftInfo && / t.specialGiftInfo && 守卫，
+  // 缺字段安全；而发 {} 或不带 gift 的对象会让 onGetSpecialData(undefined) 走 reduce/undefined.length）。
+  // 注意判 length 不判数组真值：[] 在真值判断里为真，写 if (nu.gift) 是恒真分支（本轮自查时修掉）。
+  const nu = tgNormalPayload(p, now);
+  if (nu.gift.length) out.normalGiftInfo = nu;
+  const sp = tgSpecialPayload(p, now);
+  if (sp.gift.length) out.specialGiftInfo = sp;
+  return out;
 }
 
 /** 与 client-hot/LimitGiftDlg.onLoad 的筛选完全一致：F_PlayerLv + pars[0]==1 + zhiye 包含职业。 */

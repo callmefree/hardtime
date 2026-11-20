@@ -32,8 +32,11 @@ echo "RD_CDN_SINCE $CDN_SINCE"
 
 echo '--- enter game'
 RD_PUSH_BUNDLE=1 RD_TRAFFIC="$TRAFFIC" RD_SERVERLOG="$SERVERLOG" \
-  bash "$HERE/rd-enter-game.sh" "$TAG"
-EG=$?
+  bash "$HERE/rd-enter-game.sh" "$TAG" | tee "$RD_OUT/$TAG.enter.log"
+EG=${PIPESTATUS[0]}
+TRAFFIC_BASELINE=$(sed -n 's/^RD_BASELINE .*traffic_rows=\([0-9]*\).*/\1/p' "$RD_OUT/$TAG.enter.log" | tail -1)
+[ -n "$TRAFFIC_BASELINE" ] || TRAFFIC_BASELINE=0
+echo "RD_TRAFFIC_SINCE $TRAFFIC_BASELINE"
 if [ $EG -ne 0 ]; then
   WHY=$(case $EG in
     2) echo start_no_native_login_scene;;
@@ -51,7 +54,7 @@ if [ $EG -ne 0 ]; then
 fi
 
 echo '--- check'
-node "$HERE/rd-check.mjs" --traffic "$TRAFFIC" --serverlog "$SERVERLOG" --logcat "$LOG" --cdn "$CDN" --cdn-since "$CDN_SINCE" \
+node "$HERE/rd-check.mjs" --traffic "$TRAFFIC" --traffic-since "${TRAFFIC_BASELINE:-0}" --serverlog "$SERVERLOG" --logcat "$LOG" --cdn "$CDN" --cdn-since "$CDN_SINCE" \
   --json "$RD_OUT/$TAG.check.json"
 RC=$?
 if [ $RC -ne 0 ] && [ -f "$RD_OUT/$TAG.check.json" ]; then

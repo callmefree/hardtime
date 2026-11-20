@@ -3,33 +3,55 @@
 // 证据来源三证合一：
 //   1) 服务端帧日志 TRAFFIC_LOG（JSONL：t/kind/msgId/uuid/code/name/hex/data）
 //   2) 服务端运行日志（含 C2S_x / CLOSE / C2S_321 / COPY MAP MONSTER 等文本行）
-//   3) 设备 logcat（FATAL/ANR/JS Uncaught Exception）与截图（人工复核用）
-// 用法：node tools/realdevice/rd-check.mjs --traffic X --serverlog Y --logcat Z [--cdn W --cdn-since N] [--json out]
-//   RD_EXPECT_FUBEN=1 时 RD-0.0b 由 SKIP 升级为必过（副本 BOSS 视图必须打开）
+//   3) 设备 logcat（FATAL/ANR/JS 崩溃）与截图（人工复核用）
+// 用法：node tools/realdevice/rd-check.mjs --traffic X --serverlog Y --logcat Z
+//   [--traffic-since N] [--cdn W --cdn-since N] [--max-age-ms 120000] [--json out]
+//   RD_EXPECT_FUBEN=1 时 RD-0.0b 由 SKIP 升级为必过（副本 BOSS 视图必须打开）。
+// 第 234 轮硬化（audit P0）：证据缺失=FAIL（不再静默 PASS）；traffic 按行号切本轮窗口；
+//   JS 崩溃扫裸 TypeError/ReferenceError（不再只认 Uncaught Exception）；
+//   CDN 只认带可判定结果的 LOCAL/PROXY 行；心跳验 s2c5 uuid 回显 + 时间戳新鲜度；
+//   聊天历史行用全字段规范化哈希（不再只比三元组）。
 import fs from 'node:fs';
 const argv = process.argv.slice(2);
 const arg = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
+const numArg = (k, d) => { const n = Number(arg(k, String(d))); return Number.isFinite(n) && n >= 0 ? Math.floor(n) : d; };
 const trafficPath = arg('traffic', '');
 const serverLogPath = arg('serverlog', '');
 const logcatPath = arg('logcat', '');
 const cdnPath = arg('cdn', '');
-const cdnSince = Number(arg('cdn-since', '0')) || 0;
+const trafficSince = numArg('traffic-since', 0);
+const cdnSince = numArg('cdn-since', 0);
+const maxAgeMs = numArg('max-age-ms', 120000);
 const jsonOut = arg('json', '');
 const expectFuben = process.env.RD_EXPECT_FUBEN === '1';
-const read = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return ''; } };
-const trafficText = read(trafficPath);
-const rows = trafficText.trim() ? trafficText.trim().split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean) : [];
-const serverLog = read(serverLogPath);
-const logcat = read(logcatPath);
-const cdnLines = cdnPath ? read(cdnPath).split('\n').slice(cdnSince) : [];
+
+// read() 区分「路径缺失/不可读」与「文件存在但内容为空」：前者必须让相关判据 FAIL。
+const read = (p) => {
+  if (!p) return { ok: false, missing: true, text: '' };
+  try {
+    const st = fs.statSync(p);
+    if (!st.isFile()) return { ok: false, missing: true, text: '' };
+    return { ok: true, missing: false, text: fs.readFileSync(p, 'utf8') };
+  } catch { return { ok: false, missing: true, text: '' }; }
+};
+const T = read(trafficPath);
+const S = read(serverLogPath);
+const L = read(logcatPath);
+// cdn 未指定 = 用户主动跳过该项（SKIP）；指定了却读不到 = FAIL。
+const C = cdnPath ? read(cdnPath) : { ok: false, missing: false, text: '' };
+const allRows = T.text.trim() ? T.text.trim().split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean) : [];
+const rows = allRows.slice(trafficSince);
+const serverLog = S.text;
+const logcat = L.text;
+const cdnLines = C.text ? C.text.split('\n').slice(cdnSince).filter((l) => l.trim()) : [];
 const items = [];
 const add = (id, status, detail) => items.push({ id, status, detail });
 const enters = ['enter game call back, load main ui', '[HexGameManager] : 地图加载实例完成!'];
+const missTag = (o, name) => (!o.ok ? (o.missing ? name + '=missing' : name + '=unreadable') : '');
 
-// 会话切窗：锚定最后一次登录的连接标签 [#N]，窗口截止到该连接的 CLOSE 或下一次登录（先到者），
-// 且只统计带该标签的行。裸 lastIndexOf('C2S_3 ') 不锚连接、不看会话边界，
-// 当同一份日志里旧连接在登录之后仍在刷怪时会把旧会话事件算进本次 => 假 PASS。
-// 也不能用 uuid 切窗：TRAFFIC_LOG 里 msgId=3 的 uuid 恒 0。
+// 会话切窗：锚定最后一次登录的连接标签 [#N]，窗口截止到该连接的 CLOSE 或下一次登录。
+// 注意：server/src/index.ts 的 ctx.log 用全局递增计数器，并发连接时标签可能串；
+// 这是已知限制， judgment 不假装它能区分并发连接。
 function sessionWindow(text) {
   const loginRe = /\[#(\d+)\] <- C2S_3 /g;
   let m; let tag = null; let at = -1;
@@ -43,65 +65,135 @@ const win = sessionWindow(serverLog);
 const inWin = (needle) => (win.win && win.tag ? win.win.split('\n').filter((l) => l.includes('[' + win.tag + ']') && l.includes(needle)).length : 0);
 
 {
-  // RD-0.0a 进图成功：logcat 标记二选一 + 服务端 COPY MAP MONSTER 增量（同一会话内）。
-  // 不要求 C2S_321：该帧只由副本/世界 BOSS 视图发送，普通地图进图只有 3 + 刷怪。
+  // RD-0.0a 进图：logcat 标记二选一 + 本会话 COPY MAP MONSTER 增量。
+  // 与 rd-enter-game.sh 的等待条件同源，单独跑 rd-check 时才提供独立信息；detail 明确写出。
   const markHits = enters.map((s) => logcat.split(s).length - 1);
   const copyMap = inWin('COPY MAP MONSTER');
-  const ok = copyMap > 0 && markHits.some((n) => n > 0);
-  add('RD-0.0a', ok ? 'PASS' : 'FAIL', 'logcat_markers=' + markHits.join(',') + ' copy_map_monster=' + copyMap + ' session=' + (win.tag || 'none') + '/' + win.endedBy);
+  const ev = [missTag(L, 'logcat'), missTag(S, 'serverlog')].filter(Boolean).join(',');
+  const ok = L.ok && S.ok && copyMap > 0 && markHits.some((n) => n > 0);
+  add('RD-0.0a', ok ? 'PASS' : 'FAIL',
+    'logcat_markers=' + markHits.join(',') + ' copy_map_monster=' + copyMap +
+    ' session=' + (win.tag || 'none') + '/' + win.endedBy + (ev ? ' evidence=' + ev : ''));
 }
 
 {
-  // RD-0.0b 副本 BOSS 视图（C2S_321）：该帧只来自 TeamMapFubenView.reqBossInfo /
-  // FubenBossTreasureDlg / FubenManager 的副本分支，属独立业务路径，单列一项。
+  // RD-0.0b 副本 BOSS 视图（C2S_321）是独立业务路径，普通进图默认 SKIP。
   const c321 = inWin('C2S_321 ');
-  const status = c321 > 0 ? 'PASS' : (expectFuben ? 'FAIL' : 'SKIP');
-  add('RD-0.0b', status, 'c2s321=' + c321 + (expectFuben ? ' expect=1' : ' expect=0-no-fuben-view'));
+  const status = !S.ok ? 'FAIL' : (c321 > 0 ? 'PASS' : (expectFuben ? 'FAIL' : 'SKIP'));
+  add('RD-0.0b', status, 'c2s321=' + c321 + (expectFuben ? ' expect=1' : ' expect=0-no-fuben-view') +
+    (S.ok ? '' : ' evidence=' + missTag(S, 'serverlog')));
 }
 
-// RD-0.1 环境与登录：客户端真的连上并发完 1/3 两段登录
 {
+  // RD-0.1 登录：只在本轮 traffic 窗口（--traffic-since 之后）找 1/3/4 号帧。
   const has1 = rows.some((r) => r.kind === 'c2s' && r.msgId === 1);
   const has3 = rows.some((r) => r.kind === 'c2s' && r.msgId === 3);
   const has4 = rows.some((r) => r.kind === 's2c' && r.msgId === 4 && r.code === 0);
-  add('RD-0.1', has1 && has3 && has4 ? 'PASS' : 'FAIL', 'frames=' + rows.length + ' c2s1=' + has1 + ' c2s3=' + has3 + ' s2c4=' + has4);
+  const ok = T.ok && has1 && has3 && has4;
+  add('RD-0.1', ok ? 'PASS' : 'FAIL', 'frames=' + rows.length + ' since=' + trafficSince +
+    ' c2s1=' + has1 + ' c2s3=' + has3 + ' s2c4=' + has4 + (T.ok ? '' : ' evidence=' + missTag(T, 'traffic')));
 }
 
-// RD-0.2 稳定性：无 FATAL/ANR；JS 异常只允许已知无害的 LimitTimeGiftManager
 {
+  // RD-0.2 稳定性：FATAL/ANR 与所有 JS 运行时错误都算失败。
+  // 实测 c1 有 3 条裸 [ERROR]: JS: TypeError（不带 Uncaught Exception），旧判据全漏。
+  // 第 234 轮移除 LimitTimeGiftManager 白名单：那类异常正是世界层空白的根因，
+  // 豁免它等于让本修复永久失明（真机绿会被白名单喂出来）。现在任何 JS 异常都要红。
+  const lines = logcat.split('\n');
   const fatal = /FATAL EXCEPTION|ANR in com\.yxmxt\.hardtime\.tt/.test(logcat);
-  const excLines = logcat.split('\n');
+  const errStart = /\[ERROR\]: JS:|Uncaught Exception|\bTypeError:|\bReferenceError:|\bRangeError:/;
+  const seen = new Set();
   const bad = [];
-  for (let i = 0; i < excLines.length; i++) {
-    if (!/Uncaught Exception/.test(excLines[i])) continue;
-    const ctx = excLines.slice(i, i + 6).join(' ');
-    const loc = (ctx.match(/index\.js:(\d+):(\d+)/) || [])[1] || '?';
+  for (let i = 0; i < lines.length; i++) {
+    if (!errStart.test(lines[i])) continue;
+    const ctx = lines.slice(i, Math.min(lines.length, i + 14)).join('\n');
+    const ts = (lines[i].match(/^\d\d-\d\d \d\d:\d\d:\d\d\.\d\d\d/) || [])[0] || ('L' + i);
+    // logcat 形如 `11-21 04:49:31 E/Cocos (38187): 04:49:31 [ERROR]: JS: TypeError: …`：先去掉 `): ` 前的前缀，
+    // 再去掉 Cocos 自带时间、[ERROR]: JS: 标记，拿到真正的异常签名。
+    const msg = lines[i].replace(/^.*?\)\s*:\s*/, '').replace(/^\d\d:\d\d:\d\d\s+/, '').replace(/^\[ERROR\]:\s*(JS:\s*)?/, '').slice(0, 120);
+    const shown = msg;
+    // 同一崩溃会打两行（[ERROR]: JS: TypeError… 与裸 TypeError…），用异常签名+首个业务栈帧去重。
+    const sig = (msg.match(/\b(TypeError|ReferenceError|RangeError):[^\n]*/) || [msg])[0].slice(0, 100);
+    const frame = (ctx.match(/at\s+([\w.$]+)\s+\(assets\/script\/index\.js/) || [])[1] || '';
+    const key = ts + '|' + sig + '|' + frame;
+    if (seen.has(key)) continue;
+    seen.add(key);
     const where = (ctx.match(/_virtual\/([A-Za-z0-9_]+)\.ts/) || [])[1] || 'unknown';
-    if (where !== 'LimitTimeGiftManager') bad.push(where + '@' + loc);
+    const loc = (ctx.match(/index\.js:(\d+):(\d+)/) || [])[1] || '?';
+    const fn = (ctx.match(/at\s+([\w.$]+)\s+\(assets\/script\/index\.js/) || [])[1] || '';
+    bad.push((where !== 'unknown' ? where + ':' : '') + (fn ? fn + '@' : '') + loc + ':' + shown.slice(0, 72));
   }
-  add('RD-0.2', !fatal && bad.length === 0 ? 'PASS' : 'FAIL', 'fatal_or_anr=' + fatal + ' unexpected_js=' + (bad.length ? bad.join(',') : 'none'));
+  const ok = L.ok && lines.length > 0 && !fatal && bad.length === 0;
+  add('RD-0.2', ok ? 'PASS' : 'FAIL', 'fatal_or_anr=' + fatal + ' unexpected_js=' + (bad.length ? bad.join(' | ') : 'none') +
+    (L.ok ? '' : ' evidence=' + missTag(L, 'logcat')));
 }
 
-// RD-0.3 资源：本轮窗口内 CDN 无 404/MISS（美术资源全命中本地或回源成功）
-if (cdnPath) {
-  const bad = cdnLines.filter((l) => / 404|MISS/.test(l));
-  add('RD-0.3', bad.length === 0 ? 'PASS' : 'FAIL', 'cdn_lines=' + cdnLines.length + ' bad=' + bad.length + (bad.length ? ' :: ' + bad[0].slice(0, 120) : ''));
-} else add('RD-0.3', 'SKIP', '未提供 --cdn 日志');
-
-// RD-3A.1 聊天历史不伪造（第 233 轮双向硬化）：
-//   A 无真实世界频道广播时，356 必须 code=-1（不许编造欢迎语）——旧判据只有这一半，
-//     当服务端已积累真实聊天时它会把「正确回真历史」判红（第 232 轮真机 rd-cycle c1 即此）。
-//   B 有真实广播时，356 必须 code=0 且 pushMessage 非空（历史不能丢）。
-//   C 回给客户端的每一行都必须能对上一条本进程真实广播过的 S2C_352（type=1，time/msg/senderId 三元组），
-//     任何凭空生成的行（如历史版本里 senderId=sys 的「欢迎回来，世界频道已开启」）都会在 C 上暴露。
-//   D 任何 code=0 帧都不能是 0 字节（F37：body=null 会让客户端 t.pushMessage 解引用崩）。
 {
+  // RD-0.3 资源：CDN 代理日志只认带可判定结果的 LOCAL <size> / PROXY <status> 行。
+  // 无状态码的 PROXY 行既不能判好也不能判坏（旧日志格式），记为「不可判定」。
+  if (!cdnPath) { add('RD-0.3', 'SKIP', '未提供 --cdn 日志'); }
+  else if (!C.ok) { add('RD-0.3', 'FAIL', 'evidence=' + missTag(C, 'cdn')); }
+  else {
+    const bad = [];
+    let decidable = 0;
+    let undecidable = 0;
+    for (const l of cdnLines) {
+      if (/MISS|upstream-error|UPSTREAM\s+[45]\d\d/.test(l)) { bad.push(l.slice(0, 120)); continue; }
+      const local = l.match(/\sLOCAL\s+\S+\s+\S+\s+(\d+)\s*$/);
+      if (local) { decidable++; continue; }
+      const proxy = l.match(/\sPROXY\s+\S+\s+\S+\s+(\d{3})\s*$/);
+      if (proxy) { decidable++; if (Number(proxy[1]) >= 400) bad.push(l.slice(0, 120)); continue; }
+      undecidable++;
+    }
+    add('RD-0.3', bad.length ? 'FAIL' : (decidable ? 'PASS' : 'SKIP'),
+      'cdn_lines=' + cdnLines.length + ' decidable=' + decidable + ' undecidable=' + undecidable +
+      ' bad=' + bad.length + (bad.length ? ' :: ' + bad[0] : ''));
+  }
+}
+
+{
+  // RD-3A.1 聊天历史不伪造（双向 + 全字段）：
+  //  A 无真实广播时 356 必须 code=-1；B 有广播时必须 code=0 且 pushMessage 非空；
+  //  C 每一行都要与窗口内某条真实 S2C_352(type=1) 全字段相等（不只 time|msg|senderId）；
+  //  D code=0 不能是 0 字节（F37）。窗口用 --traffic-since 切，跨轮取历史只在「服务端未重启」时允许。
   const c356 = rows.findIndex((r) => r.kind === 'c2s' && r.msgId === 356);
   const s2c356 = rows.filter((r) => r.kind === 's2c' && r.msgId === 356);
   const first = s2c356[0];
   const emptyBody = s2c356.filter((r) => r.code === 0 && (!r.hex || r.hex.length === 0));
-  const before = rows.slice(0, c356 < 0 ? rows.length : c356);
-  const keyOf = (x) => String(x.time) + '|' + String(x.msg) + '|' + String(x.senderId);
+  // 真实广播窗口的右端必须落在「356 回包」而不是「356 请求」：世界频道 352 可能恰好
+  // 夹在请求与回包之间（服务端回包时它已在历史里），切在请求处会把合法行判成伪造。
+  //
+  // 左端要看服务端进程边界（D7）：server/src/chathist.ts 的历史是进程内 Map、不落盘、跨重启清空。
+  //  - 未重启：上一轮真机会话产生的 352 仍在内存里，本轮 356 原样回放它是合法行为，必须认；
+  //  - 已重启：旧进程消息已清空，此时还能回放出窗口外的内容就是伪造，必须判红。
+  // 判据用 serverlog 里的启动行（server/src/index.ts 的 listening 0.0.0.0:<port> world=…），
+  // 且必须是「夹在旧会话与本轮登录之间」的启动行：服务初次启动时那一行在文件最前面，
+  // 不代表本轮之前重启过。禁止「见到 listening 就算重启」——那样真机每轮都会误判合法回放；
+  // 也禁止「一律放开到 allRows」——那样重启后伪造会变绿（反例 bonus17）。
+  let lm; const listenRe = /listening 0\.0\.0\.0:\d+/g;
+  let lastListenIdx = -1;
+  while ((lm = listenRe.exec(serverLog))) lastListenIdx = lm.index;
+  let sm; const sessionRe = /\[#\d+\] <- C2S_3 /g;
+  let firstSessionIdx = -1; let lastSessionIdx = -1;
+  while ((sm = sessionRe.exec(serverLog))) {
+    if (firstSessionIdx < 0) firstSessionIdx = sm.index;
+    lastSessionIdx = sm.index;
+  }
+  const restarted = lastListenIdx >= 0 && lastSessionIdx >= 0 &&
+    lastListenIdx > firstSessionIdx && lastListenIdx < lastSessionIdx;
+  const replyIdx = rows.findIndex((r) => r.kind === 's2c' && r.msgId === 356);
+  const replyIdxAbs = allRows.findIndex((r) => r.kind === 's2c' && r.msgId === 356);
+  // 关键：serverlog 不可读时不能默认「没重启」——那等于丢失进程边界证据后放宽判据。
+  // 缺证据时 before 留空，任何 code=0 的历史回放都会因找不到 realKeys 而判伪造（保守 FAIL）。
+  const before = !S.ok || restarted
+    ? rows.slice(0, replyIdx < 0 ? rows.length : replyIdx)
+    : allRows.slice(0, replyIdxAbs < 0 ? allRows.length : replyIdxAbs);
+  const keyOf = (x) => {
+    if (!x || typeof x !== 'object' || Array.isArray(x)) return '';
+    const o = {};
+    for (const k of Object.keys(x).sort()) o[k] = x[k];
+    return JSON.stringify(o);
+  };
   const realKeys = new Set();
   for (const r of before) {
     if (r.kind !== 's2c' || r.msgId !== 352 || r.code !== 0 || !r.data) continue;
@@ -112,22 +204,34 @@ if (cdnPath) {
   const aOk = realKeys.size > 0 ? true : Boolean(first && first.code === -1);
   const bOk = realKeys.size === 0 ? true : Boolean(first && first.code === 0 && hist.length > 0);
   const cOk = hist.every((h) => h && realKeys.has(keyOf(h)));
-  const ok = s2c356.length > 0 && emptyBody.length === 0 && aOk && bOk && cOk;
+  const ok = T.ok && s2c356.length > 0 && emptyBody.length === 0 && aOk && bOk && cOk;
   const bad = hist.filter((h) => !h || !realKeys.has(keyOf(h))).map((h) => String(h && h.senderId) + ':' + String(h && h.msg)).slice(0, 3);
-  add('RD-3A.1', ok ? 'PASS' : (s2c356.length ? 'FAIL' : 'SKIP'),
+  add('RD-3A.1', !T.ok ? 'FAIL' : (ok ? 'PASS' : (s2c356.length ? 'FAIL' : 'SKIP')),
     's2c356=' + s2c356.length + ' code=' + (first ? first.code : 'none') + ' hist=' + hist.length +
     ' real_world_352=' + realKeys.size + ' code0_empty=' + emptyBody.length +
-    ' no_fabricate=' + aOk + ' not_dropped=' + bOk + ' all_real=' + cOk + (bad.length ? ' bad=' + bad.join(',') : ''));
+    ' no_fabricate=' + aOk + ' not_dropped=' + bOk + ' all_real=' + cOk + (bad.length ? ' bad=' + bad.join(',') : '') +
+    (T.ok ? '' : ' evidence=' + missTag(T, 'traffic')));
 }
 
-// RD-5.2 存活：心跳 C2S_5 持续；有 serverlog 时断言本会话进图后无 CLOSE（同一 sessionWindow）
 {
-  const beats = rows.filter((r) => r.kind === 'c2s' && r.msgId === 5).length;
-  const closed = Boolean(serverLog) && win.endedBy === 'closed-or-relogin';
-  add('RD-5.2', beats >= 10 && !closed ? 'PASS' : 'FAIL', 'c2s5=' + beats + ' close_after_login=' + closed + ' session=' + (win.tag || 'none'));
+  // RD-5.2 存活：本轮窗口内 c2s5 >= 10 且 s2c5 按 uuid 回显（code=0）>= 10，
+  // 本会话无 CLOSE，且最后一条心跳时间戳在 maxAgeMs 内。
+  // eof 只表示没搜到 CLOSE，不等于没断线：过期证据必须 FAIL，不得当存活。
+  const c5 = rows.filter((r) => r.kind === 'c2s' && r.msgId === 5);
+  const s5 = rows.filter((r) => r.kind === 's2c' && r.msgId === 5 && r.code === 0);
+  const replyByUuid = new Map(s5.map((r) => [r.uuid, r]));
+  const paired = c5.filter((r) => replyByUuid.has(r.uuid)).length;
+  const lastT = c5.length ? Date.parse(c5[c5.length - 1].t) : NaN;
+  const ageMs = Number.isFinite(lastT) ? Date.now() - lastT : NaN;
+  const fresh = Number.isFinite(ageMs) && ageMs >= -5000 && ageMs <= maxAgeMs;
+  const closed = S.ok && win.endedBy === 'closed-or-relogin';
+  const ok = T.ok && S.ok && c5.length >= 10 && paired >= 10 && !closed && fresh;
+  add('RD-5.2', ok ? 'PASS' : 'FAIL', 'c2s5=' + c5.length + ' s2c5_echo=' + paired +
+    ' hb_age_ms=' + (Number.isFinite(ageMs) ? ageMs : 'na') + ' fresh=' + fresh +
+    ' close_after_login=' + closed + ' session=' + (win.tag || 'none') + '/' + win.endedBy +
+    ((!T.ok || !S.ok) ? ' evidence=' + [missTag(T, 'traffic'), missTag(S, 'serverlog')].filter(Boolean).join(',') : ''));
 }
 
-// RD-3A.10 钱包四键 HUD：只能靠截图肉眼/OCR 判定，自动判据留 SKIP 并记录原因
 add('RD-3A.10', 'SKIP', 'HUD 数值需肉眼或 OCR 复核（截图由 rd-enter-game.sh 产出）');
 
 const pass = items.filter((i) => i.status === 'PASS').length;
@@ -135,5 +239,5 @@ const fail = items.filter((i) => i.status === 'FAIL').length;
 const skip = items.filter((i) => i.status === 'SKIP').length;
 for (const i of items) console.log('RD_ITEM ' + i.id + ' ' + i.status + ' ' + i.detail);
 console.log('RD_SUMMARY pass=' + pass + ' fail=' + fail + ' skip=' + skip);
-if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify({ items, pass, fail, skip, traffic: trafficPath, serverlog: serverLogPath, logcat: logcatPath }, null, 2));
+if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify({ items, pass, fail, skip, traffic: trafficPath, trafficSince, serverlog: serverLogPath, logcat: logcatPath, cdn: cdnPath, cdnSince, maxAgeMs }, null, 2));
 process.exit(fail === 0 ? 0 : 1);
