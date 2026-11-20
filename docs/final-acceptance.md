@@ -1019,6 +1019,34 @@
 - 207 的伤害台账是进程内内存态、重启即清；不接受客户端自报伤害；Boss 6000 万血打不死，e2e 出口选 `C2S_214` 离图。
 - 205/206 不动产品代码，覆盖率数字原样维持；206 的「缺战备积分来源」只是找不到配置依据，不等于官方没有该数值。
 
+## 第 217 轮（2026-11-20）：帮派 BOSS 族审计——已下发、但不真实（文档轮，零产品代码改动）
+
+**取证方法**：读 `server/src/index.ts` 的 271/272/273/274/277 全文、`server/src/guildbossharm.ts` 伤害模型、`server/src/copyscene.ts:312-334` 与 `server/src/fubenpush.ts:466` 的配置读取点，再用 `client-hot/GuildBossDlg.ts` 反推收发契约。
+
+| 号 | 判定 | 决定性证据 |
+| --- | --- | --- |
+| 274 列表 | **硬编码假数据** | `server/src/index.ts:2224` 恒回一条 `mapId:'m1003'`；客户端按 mapId 查 `GuildBossData`，真实 mapId 是 `fbp001..fbp004` ⇒ 查不到行 |
+| 271 开启挑战 | **只回显** | `ctx.send(271, { intValue: d.intValue, strValue: d.strValue })`；无扣费、无台账；客户端两个付费入口只判 code |
+| 272 领宝箱 | **只回显** | `ssGuildBossRefresh(mapId)` 校验后 `return { str: id }`；不发箱子 |
+| 273 领奖 | **只回显** | `ctx.send(273, { str: mapId })`；不校验 `weekJXNum`、不发 `awards`、不写 `myAwardStatus` |
+| 275/276/281 | **合成数值** | `server/src/guildbossharm.ts:16-19` 自述诚实边界，`gbHarmFor()` 按战力+公会等级+hash 抖动 |
+| 277 地图页 | 真实 | `server/src/copyscene.ts:312` 读 `GuildBossData.txt`，`guildBossRowFor()` 按公会等级选档 |
+
+**配置在仓库内**：`GuildBossData.txt` 4 行数据（`fbp001..fbp004`），含 `bossHp`/`maxChest`/`needDamage`/`awardsCondition`/`awards`/`cost1`/`cost2`/`box`。**缺的是状态**：伤害台账（无 tick 级战斗内核）、开启扣费口径、`myAwardStatus` 字段。
+
+**决定性数字（逐项与本轮改动前相同）**：
+
+| 指标 | 值 |
+| --- | --- |
+| S2C 已下发 | 797 / 846 |
+| S2C 缺口 | 49 |
+| 未实现唯一号（ROADMAP union） | 53（硬阻塞 47 / B 0 / C 6） |
+| 本轮产品代码改动 | 0 行 |
+
+**产出**：`docs/guildboss-audit.md`（结论表/配置证据/客户端契约/与 1054 的区别/三选项/诚实边界）；`tools/roadmap.mjs` 增「已下发但不真实补注（第 217 轮）」并重生成。
+
+**诚实边界**：客户端读空配置的实际表现未真机验证；271/272/273 判定来自 handler 全文而非抓帧端到端；`GuildBossData.awards` 的货币 id 语义未交叉印证。
+
 ## 第 216 轮（2026-11-20）：空 ack 真实性审计 + 1054 装备合成真扣真发（产品代码）
 
 > 触发：第 215 轮把 `ctx.ack` 计入下发后，21 个号从「缺口」变「已下发」。空帧只证明回了 code，不证明功能做了。本轮逐个打开 handler 判真实效果，修掉唯一一处假完成。

@@ -2543,3 +2543,20 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
 - 证据文档：新增 `docs/empty-ack-audit.md`（21 号三档判定表 + 1054 前后对比 + 帧序 + 验证矩阵 + 诚实边界）。
 - 诚实边界：只跑服务端探针，未在真机点合成面板；`getMaxCount()`/整表刷新是反推契约；其余 20 号的判定是静态代码阅读，未逐号写 e2e。
 - 全量验收（第 216 轮）：`HOT_PORT=9200 OLD_PORT=19200 bash tools/acceptance.sh` 98 项 → 首轮 `SUMMARY pass=96 fail=2 failed: bank relay_chain`；两项都是**启动方式偏离套件约定**、与产品代码无关：①`tools/acceptance.sh` 不导出 `WORLD_FILE`，读盘类探针默认读 `server/data/world.json`（`.gitignore:9:server/data/` 忽略的临时世界），本轮 HOT 服却起在 `/workspace/.tmp/r216/acc-hot.json` ⇒ `bank` 的协议帧断言全过、4 条读盘断言对不上；用 `TABLE=hot PORT=9200 WORLD_FILE=/workspace/.tmp/r216/acc-hot.json node tools/check-bank.mjs` 重跑 → `39/39 BANK_OK`。②`relay_chain` 连的是宿主 relay `ws://192.168.1.36:9100`（转发进容器 9100，`tools/check-relay-chain.mjs:16`），本轮服在 9200 ⇒ `WS_ERROR socket hang up`；在 9100 起同代码服后重跑 → `PASS relay-chain (device-path handshake+login+enterRole)`。结论：**产品代码侧 98/98**，无回归。
+
+## 第 217 轮：帮派 BOSS 族审计——已下发、但不真实（文档轮，零产品代码改动）
+
+- 目的：第 216 轮用 1054 立了「空 ack ≠ 完成」的判据；本轮换一个问法继续抽——**已下发、但下发内容不真实**的号还有多少。抽样对象选帮派 BOSS 族（271/272/273/274/275/276/277/281），因为它们不在 ROADMAP 缺口里（都已下发），只能靠读 handler 发现。
+- 方法：`server/src/index.ts` 里 `271` / `272` / `273` / `274` / `277` 逐块读全文；`server/src/guildbossharm.ts` 读伤害模型；`server/src/copyscene.ts:312-334`、`server/src/fubenpush.ts:466` 核对 `GuildBossData.txt` 的真实读取点；`client-hot/GuildBossDlg.ts` 逐个反推收发契约（`C2S_271`/`C2S_272`/`C2S_273`/`C2S_274`/`C2S_275` 的发送点与回调判据）。
+- **274（列表）是硬编码**：`server/src/index.ts:2224` 回 `bossInfo: [{ enable:1, myFreeCount:1, canQuick:0, sumDamage:0, myAwardStatus:0, mapId:'m1003', lefttimeBox:0 }]`，而客户端 `renderItem` 用 `ConfigManager.getData(GuildBossData, i.mapId)` 按 **mapId** 查表；`GuildBossData.txt` 的真实 mapId 是 `fbp001..fbp004` ⇒ `m1003` 查不到行，4 个真实 BOSS 只显示 1 个假条目。
+- **271（开启挑战）只回显请求**：`ctx.send(271, { intValue: d.intValue, strValue: d.strValue })`，日志写 `GUILD BOSS AWARD`；客户端两个付费入口 `onOpenBossItem(1, mapId)`（帮派资金 `cost1`）与 `onOpenBossItem(0, mapId)`（钻石 `cost2`）都只判 code，`0==e` 就 `onGetBossListData()` 重刷 ⇒ 不扣资金、不扣钻石、不写台账，但客户端认为已开启。
+- **272（领宝箱）回显地图 id**：`server/src/index.ts:1963` 调 `ssGuildBossRefresh(mapId)`，`server/src/socialstate.ts:359` 只校验 mapId 在 `MonsterPointData`（`m1003` 确实在，17 行表）然后 `return { str: id }` ⇒ 不发箱子、不动进度，code 0。
+- **273（领奖）回显 mapId**：`ctx.send(273, { str: mapId })`；条件 `weekJXNum >= awardsCondition` 只在客户端判（`weekJXNum` 本身是真的：`server/src/guild.ts:107` `weekJXNum = (g.donate?.money ?? 0) + (g.donate?.gold ?? 0)`），服务端既不校验也不发 `GuildBossData.awards`、不写 `myAwardStatus` ⇒ 客户端可反复「领取成功」。
+- **275/276/281（伤害榜/战报/详情）是合成数值**：`server/src/guildbossharm.ts:16-19` 已声明诚实边界——没有跨玩家帮派 BOSS 战，伤害由「战力 + 公会等级 + 按 mapId/玩家 id 确定性抖动」合成，三处共用 `gbHarmFor()`。
+- **277（地图页）是唯一真读配置的号**：`server/src/copyscene.ts:312` 读 `GuildBossData.txt`，`guildBossRowFor(guildLv)` 按帮派等级取 `<=` 等级的最高档。
+- 配置证据：`server/data/config/GuildBossData.txt` 6 行 = 2 表头 + 4 数据，列 `id,name,level,mapId,url,bossTid,bossRid,bossHp,maxChest,needDamage,maxDamage,maxDamageBuff,awardsCondition,awards,cost1,cost2,box`；`fbp001` bossHp `1050000` maxChest `60` needDamage `4200000` awardsCondition `10` awards `11002,500;10002,10000;I0020005,20` cost1 `10000` cost2 `500`，`box` 是逐档宝箱内容。
+- 为什么这族没在第 216 轮一起修：1054 能当轮闭环是因为合成表、扣料口径、发货口径都在仓库内；帮派 BOSS 缺的是**状态**——没有伤害台账（无 tick 级战斗内核，见 `docs/combat-replay-decision.md`）、没有开启/挑战扣费口径的二次印证、`GuildRecord` 没有 `myAwardStatus` 字段。用合成伤害发真奖励会直接撞 R5。
+- 产出：新增 `docs/guildboss-audit.md`（结论表 / 配置证据 / 客户端契约 / 与 1054 的区别 / 三选项 A 最小真实化、B 只对齐配置、C 归档等战斗内核 / 诚实边界）。
+- ROADMAP 口径：`tools/roadmap.mjs` 在「空帧口径补注」后新增「已下发但不真实补注（第 217 轮）」，重生成 `ROADMAP_UP_TO_DATE`，`GAPS union=53 hard=47 b=0 c=6` 不变（本族不在缺口里，覆盖率不受影响）。
+- 诚实边界：274 让客户端读空配置的结论来自代码路径，**未做真机/无头客户端验证**；271/272/273 的「回显」判断来自 handler 全文（无扣减、无 `world.save()`、无发奖调用），未做抓帧端到端；`GuildBossData.awards` 里 `10002`/`11002` 的货币语义未在其它表交叉印证。
+- 待拍板：`question-11`（帮派 BOSS 三选项）与既有 `question-7`（魔盒随机属性数值口径）、`question-10`（战斗内核是否立项）。
