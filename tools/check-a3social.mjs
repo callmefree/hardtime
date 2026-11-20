@@ -101,7 +101,7 @@ const p1 = world.players.find((p) => p.accountId === 'test1');
 const p2 = world.players.find((p) => p.accountId === 'test2');
 if (!p1 || !p2) { console.log('FAIL a3social (missing test1/test2 in ' + WORLD + ')'); process.exit(1); }
 const freshGuild = !p1.guild && !p2.guild;
-const WATCH = new Set([1, 3, 4, 10, 20, 156, 233, 235, 236, 242, 250, 251, 252, 255, 256, 265, 272, 353, 354, 360, 372, 379, 401, 404, 405, 406, 407]);
+const WATCH = new Set([1, 3, 4, 10, 20, 156, 233, 235, 236, 242, 250, 251, 252, 255, 256, 265, 272, 353, 354, 360, 371, 372, 375, 376, 379, 401, 404, 405, 406, 407]);
 const frame = (id, uuid, body) => {
   const b = Buffer.alloc(8 + body.length);
   b.writeInt16LE(body.length + 6, 0); b.writeInt16LE(3, 2); b.writeInt16LE(id, 4); b.writeInt16LE(uuid, 6);
@@ -175,20 +175,42 @@ else
   ck('407 挂机统计 6 字段全 0（旧表无 expString）', f407?.code === 0 && Number(f407?.d?.money) === 0 && Number(f407?.d?.exp) === 0 && Number(f407?.d?.monsterNum) === 0 && Number(f407?.d?.bossNum) === 0);
 a.clear(); b.clear();
 
-// 372 好友申请通知：A 加 B，B 在线应收到 A 的资料
+// 第 223 轮：world.json 里 test1/test2 本来就是好友，先清成已知初值，否则 371 会走 already 分支回 -1
+for (const [c, peer] of [[a, p2.id], [b, p1.id]]) {
+  await c.send(373, { strValue: String(peer), intValue: 1 });
+  await c.send(373, { strValue: String(peer), intValue: 0 });
+}
+a.clear(); b.clear();
+
+// 371 只产生待处理申请；B 收到 372（第 223 轮：371 type=1 不再直接建好友）
 await a.send(371, { strs: [String(p2.id)], id: 1 });
+const f371 = await a.waitLast(371);
 const f372 = await b.waitLast(372);
+ck('371 加好友只回 type=1 申请已发送', f371?.code === 0 && Number(f371?.d?.type) === 1);
 ck('372 被加的一方收到申请人资料', f372?.code === 0 && String(f372?.d?.id) === String(p1.id) && !!f372?.d?.name);
 b.clear();
 
-// 354 删好友：A 删掉 B，A 收到按 senderId 的聊天删除
+// B 同意：375 type=1 + A 376 type=1（不补这步，后续 360/379 会因双方不是好友而红）
+await b.send(375, { strs: [String(p1.id)], id: 1 });
+const f375 = await b.waitLast(375);
+const f376 = await a.waitLast(376);
+ck('375 同意回真实好友资料', f375?.code === 0 && Number(f375?.d?.type) === 1 && String(f375?.d?.id) === String(p1.id) && Number(f375?.d?.lv) === Number(p1.lv) && Number(f375?.d?.zhanli) > 0);
+ck('376 通知申请人已成为好友', f376?.code === 0 && Number(f376?.d?.type) === 1 && String(f376?.d?.id) === String(p2.id));
+a.clear(); b.clear();
+
+// 354 删好友：A 删 B，A 收到按 senderId 的聊天删除；B 侧也清掉单向关系
 await a.send(373, { strValue: String(p2.id), intValue: 1 });
 const f354 = await a.waitLast(354);
 ck('354 回显被删好友的 senderId', f354?.code === 0 && String(f354?.d?.str) === String(p2.id));
-a.clear();
+await b.send(373, { strValue: String(p1.id), intValue: 1 });
+await b.waitLast(373);
+a.clear(); b.clear();
 
-// 379 好友聊天历史：重新加好友 → 发私聊 → 拉 360，应同时收到 379
+// 379 好友聊天历史：重新加好友 → B 同意 → 发私聊 → 拉 360，应同时收到 379
 await a.send(371, { strs: [String(p2.id)], id: 1 });
+await b.waitLast(372);
+await b.send(375, { strs: [String(p1.id)], id: 1 });
+await a.waitLast(376);
 await a.send(351, { type: 4, idx: 0, msg: 'a3 hello', playerId: String(p2.id), name: String(p2.name ?? '') });
 await sleep(200);
 // 旧表 msgmap.req 没有 360（旧客户端也不发），服务端连请求都解不出来 → OLD 侧不发送、只跳过断言

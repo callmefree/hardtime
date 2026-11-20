@@ -1,10 +1,17 @@
-# 下一会话交接（2026-11-20 第 222 轮收尾；下文 2026-11-14/15 段落为历史归档）
+# 下一会话交接（2026-11-20 第 223 轮收尾；下文 2026-11-14/15 段落为历史归档）
 
-## 最新状态（2026-11-20 第 222 轮收尾，接手从这里读）
+## 最新状态（2026-11-20 第 223 轮收尾，接手从这里读）
 
 - **第一站**：`docs/ROADMAP.md`（由 `node tools/roadmap.mjs` 从覆盖率实测生成：现状、A/B/C 审计分类、19 个硬阻塞族；B 类已于第 212 轮清零）。本文件只记交接上下文，数字以 ROADMAP 为准；人工真机/双开验收见 `docs/manual-acceptance.md`。
 
-  - **第 222 轮交付（本轮，产品代码·空载荷 S2C 帧审计）**：把「code=0 且载荷 0 字节」的 S2C 空帧审了一遍。机制是 `server/src/frame.ts:36-44` 在 payload 为空时把 len 写 0，而 `client-hot/SocketManager.ts::onMessage` 只在 `s>0` 时把 body 置成 Uint8Array，`client-hot/NetClient.ts::onDealMessage` 见 body 为 null 就不解码 ⇒ netFun / EventCenter / sendMsgCallBack 收到 null（protobufjs 实测 1064 个响应类型里 **201 个**的 blank 编码就是 0 字节，「空列表」无法用 code=0 表达）。
+  - **第 223 轮交付（本轮，产品代码·好友/黑名单去假数据）**：`server/src/social.ts` 从 35 行重写为 89 行，删掉 `DEMO_FRIENDS`（夜风行者 lv12 / 月下独酌 lv23）、`ensureFriends`（首次访问把假档案写进存档）、`makeFriend`（按 id 末 4 位编「玩家xxxx lv1 战力100」）；`server/src/store.ts` 删 `FriendRecord` 快照接口，改 `friends?: string[]` + 新增 `blacklist?: string[]`——好友是关系不是档案，展示时按 id 查 `PlayerRecord`，查不到就不显示（`buildBuilder` 返回 null 被 flatMap 跳过）。
+    - 七个 handler 按 request 真写：`377` 三列表全空 → `ctx.send(377, null, -1, uuid)`（空 repeated 编码 0 字节 ⇒ 客户端 `SocialManager.reqFriendList` 读 `t.LianxiRen` 抛 TypeError）；`371` `id=1` 只回 `type:1`（申请已发出）并推 372 给在线被申请人、`id=0` 拉黑（幂等：已在黑名单回 `{id,type:0}` 不带 info，避免客户端 Blacklist 桶重复 push）；`373` `intValue=0` 移黑名单 / `=1` 删好友，`removed` 才 `world.save()` 且只有真删好友才推 354；`375` `id=1` 同意（双向写好友）→ 376；`374/376/380` 只回 `null` + `-1` 保帧。**374/376/380 没有 C2S 请求类型**（两版 msgmap 的 `req` 皆空），移黑名单真实走 373 `intValue=0`。
+    - 老存档惰性清洗：`enterRole` 里 `cleanupSocial`（假 id 前缀 `f-npc-` / `f-demo-` / `g-apply-`，changed 才 save）；上线/下线经 `socialBroadcastOnline` 推 380；`360` 私聊判定改 `friendIds(p).includes(peerId)`。
+    - 验证：`check-social.mjs` 20/20；`probe-friend.mjs` 双端 15 条在 `TABLE=hot` 与 `TABLE=old` 均 `PASS friend`；`check-a3social.mjs` hot 23/23；已注册 `tools/acceptance.sh`（101 → 102 项）。证据 `docs/p2-social.md` 第二节。
+    - 已知缺口：Hot 表申请/审核三列表未下发（申请只存内存，重登看不到自己的申请）、`375` 只读 `strs[0]`（客户端批量同意会丢其余 id）。子代理 `friend-spec-audit` / `friend-e2e-plan` 报告在 `/workspace/.tmp/r223/`。
+  - **全量验收（第 223 轮收口）**：98/102（kaorou / bank / chat_integrated / mota 套件内红），套件结束四项逐个单跑全绿（kaorou 64/64、bank 39/39、chat-integrated 22/22、mota 49/49），均为跨轮共享存档状态依赖/固定 sleep 假红；三项门禁全绿。
+
+  - **第 222 轮交付（上一轮，产品代码·空载荷 S2C 帧审计）**：把「code=0 且载荷 0 字节」的 S2C 空帧审了一遍。机制是 `server/src/frame.ts:36-44` 在 payload 为空时把 len 写 0，而 `client-hot/SocketManager.ts::onMessage` 只在 `s>0` 时把 body 置成 Uint8Array，`client-hot/NetClient.ts::onDealMessage` 见 body 为 null 就不解码 ⇒ netFun / EventCenter / sendMsgCallBack 收到 null（protobufjs 实测 1064 个响应类型里 **201 个**的 blank 编码就是 0 字节，「空列表」无法用 code=0 表达）。
     - **425 领奖是真崩点**：`server/src/springdaily.ts:155-171` 的 `hyClaim` 无可领档位时返回 `ok:true, granted:[]`，`client-hot/MeiRiRenWuDlg.ts::getPanelReward` 的 `for(...e.strs.length)` 直接读 null 抛 TypeError。已改成「无可领就发 `ctx.send(20, { errorNum: -1, param: [] }, -1, 0)` + 日志 `SPRING DAILY 425 it=N nothing-claimable`」，成功帧仍带 `r.granted`。
     - 其余 17 个 0 字节 code=0 发送点：14 个只在 `!ctx.player` 不可达分支、169 客户端先判 `e`、55 无消费点。第一版曾把那 14 处 `!p` 回落包顺带改成拒绝帧，结果验收 94/101 打红 7 项（mota/bfscene/hjzc 等探针专门断言未登录连接拿 code=0 可解码帧）⇒ **已按 HEAD 原样回退**，现在两类豁免：169/55 + 14 处未登录兜底。教训：不可达分支也不是探针中性区，改前先 grep「未登录」断言。
     - **EMPTY0 审计在验收流量里又抓出 4 个同类点**（载荷来自函数返回值/标量取默认值，字面量扫描抓不到）：983 符文列表为空、1911 烤肉随从队伍恒空（**每帧都是 0 字节，面板一开就崩**）、1920 无待领收益、1922 当日买体力 0 次（`IntMsg{it:0}`）。四者客户端都会解引用 body ⇒ 统一改成「空就 `code=-1`」；`check-fuwen` 41/41、`check-kaorou` 64/64 按新契约更新后全绿。

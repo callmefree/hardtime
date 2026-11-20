@@ -21,7 +21,7 @@ import {
 import { getMonster, rollAttack } from './monsters.ts';
 import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './tasks.ts';
 import { blankCardsj, sjIds } from './cang.ts';
-import { ensureFriends, friendPayload, makeFriend } from './social.ts';
+import { bindSocial, blacklistIds, buildBuilder, cleanupSocial, friendIds, friendPayloadOf, onlineIds } from './social.ts';
 import { loadBossPoints } from './boss.ts';
 import {
   fcClaimFirstClear, fcQingJiaoClaim, fcQingJiaoClaimAll, fcQingJiaoList, fcYiJianQingJiaoPayload,
@@ -1588,7 +1588,7 @@ const handlers: Record<number, Handler> = {
     // 第 189 轮 Batch-A3：S2C_379 HaoYouLiaoTianLog —— 好友会话的同一份历史。
     // ChatManager._handleFriendChatHistroy 用 getFriendById(t.playerId) 查好友，非好友会直接
     // 读 undefined.name 崩，所以只在好友关系下补发；time 必须是秒（客户端 new Date(1e3*t)）。
-    if (ensureFriends(p).some((f) => f.id === peerId)) {
+    if (friendIds(p).includes(peerId)) {
       const th = ltThreadOf(p, peerId);
       const rows = (th?.msgs ?? []).filter((m) => m.from && m.msg && Number(m.time) > 0);
       if (rows.length) ctx.send(379, ssFriendChatHistory(peerId, rows), 0, 0);
@@ -9532,67 +9532,147 @@ const handlers: Record<number, Handler> = {
   23: (_d, ctx) => ctx.log('C2S_23 (无响应类型)'),
   182: (d, ctx) => ctx.log(`C2S_182 ${JSON.stringify(d ?? {})}`),
 
-  // ---- 社交：好友（client-js/SocialManager.ts）----
+  // ---- 社交：好友（client-hot/SocialManager.ts）；第 223 轮起只存真实玩家 id ----
   // 377 好友列表 HaoYouListResp{blacklist,friendlist,LianxiRen}
   377: (_d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return;
-    const list = ensureFriends(p).map(friendPayload);
-    ctx.send(377, { ...(blankResp(377) ?? {}), blacklist: [], friendlist: list, LianxiRen: list }, 0, uuid);
-    ctx.log(`FRIEND LIST n=${list.length}`);
+    const online = onlineIds();
+    const friends = friendIds(p).flatMap((id) => {
+      const b = buildBuilder(id, online);
+      return b ? [b] : [];
+    });
+    const black = blacklistIds(p).flatMap((id) => {
+      const b = buildBuilder(id, online);
+      return b ? [b] : [];
+    });
+    // 最近联系人本轮先与好友同源：没有真实会话台账时不编造非好友条目。
+    const recent = friends;
+    if (!friends.length && !black.length && !recent.length) {
+      ctx.log('FRIEND LIST empty -> code -1');
+      return ctx.send(377, null, -1, uuid);
+    }
+    ctx.send(377, { ...(blankResp(377) ?? {}), blacklist: black, friendlist: friends, LianxiRen: recent }, 0, uuid);
+    ctx.log('FRIEND LIST n=' + friends.length + ' black=' + black.length);
   },
-  // 371 加好友 {strs:[id], id:1} → AddHaoYouResp{id,type,info}（type 0 = 直接成为好友）
+  // 371 加好友/拉黑 {strs:[id], id:0 拉黑 / 1 加好友} → AddHaoYouResp{id,type,info}
+  // type 0 = 已进黑名单（客户端推进 Blacklist）；type 1 = 申请已发送（客户端只提示，不建好友）
   371: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return;
-    const id = String(d?.strs?.[0] ?? '');
-    if (!id) return;
-    const list = ensureFriends(p);
-    if (!list.some((f) => f.id === id)) list.push(makeFriend(id));
-    world.save();
-    const f = list.find((x) => x.id === id)!;
-    ctx.send(371, { ...(blankResp(371) ?? {}), id, type: 0, info: friendPayload(f) }, 0, uuid);
-    // 第 189 轮 Batch-A3：S2C_372 好友申请通知——被加的一方如果在线，收到申请人的资料
-    // （SocialManager.handleNoticeAddFriend 建待处理条目 + RedPointManager 点亮 friendApply 红点）。
+    const id = String(d?.strs?.[0] ?? '').trim();
+    if (!id || id === p.id) return ctx.send(371, null, -1, uuid);
+    const target = world.byId(id);
+    if (!target) {
+      ctx.log('FRIEND ADD unknown ' + id);
+      return ctx.send(371, null, -1, uuid);
+    }
+    const online = onlineIds();
+    const info = friendPayloadOf(target, online);
+    if (Number(d?.id) === 0) {
+      const list = blacklistIds(p);
+      if (list.includes(id)) {
+        // 幂等：客户端 0==type 且带 info 时会往 Blacklist 桶里再 push 一行，重复拉黑会出现重复行
+        ctx.send(371, { ...(blankResp(371) ?? {}), id, type: 0 }, 0, uuid);
+        ctx.log('FRIEND BLACK already ' + id);
+        return;
+      }
+      list.push(id);
+      p.blacklist = list;
+      world.save();
+      ctx.send(371, { ...(blankResp(371) ?? {}), id, type: 0, info }, 0, uuid);
+      ctx.log('FRIEND BLACK ' + id);
+      return;
+    }
+    if (friendIds(p).includes(id)) {
+      ctx.log('FRIEND ADD already ' + id);
+      return ctx.send(371, null, -1, uuid);
+    }
+    friendApplyAdd(p.id, id);
+    ctx.send(371, { ...(blankResp(371) ?? {}), id, type: 1, info }, 0, uuid);
+    // S2C_372：被加的一方在线时收到申请人的真实资料（handleNoticeAddFriend 建待处理条目）。
     for (const c of liveCtxs) {
-      if (c === ctx || c.player?.id !== id) continue;
+      if (c.player?.id !== id) continue;
       c.send(372, ssFriendApplyOf(p), 0, 0);
     }
-    ctx.log(`FRIEND ADD ${id}`);
+    ctx.log('FRIEND ADD ' + id + ' pending');
   },
-  // 373 删好友 {strValue:id,intValue:1} → IntStrMsg
+  // 373 删好友/移出黑名单 {strValue:id,intValue:1 好友 / 0 黑名单} → IntStrMsg
   373: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return;
-    const id = String(d?.strValue ?? '');
-    const list = ensureFriends(p);
-    const i = list.findIndex((f) => f.id === id);
-    if (i >= 0) list.splice(i, 1);
-    world.save();
-    ctx.send(373, { intValue: Number(d?.intValue ?? 1), strValue: id }, 0, uuid);
-    // 第 189 轮 Batch-A3：S2C_354 让客户端清掉该好友的全部聊天行（按 senderId 过滤），
-    // 否则删完好友后私聊历史仍留在聊天面板里、点进去查不到好友（ChatManager 会走 recentContactsIds 分支）。
-    if (id) ctx.send(354, ssChatDelete(id), 0, 0);
-    ctx.log(`FRIEND DEL ${id}`);
+    const id = String(d?.strValue ?? '').trim();
+    if (!id) return ctx.send(373, null, -1, uuid);
+    const bucket = Number(d?.intValue) === 0 ? 0 : 1;
+    let removed = false;
+    if (bucket === 0) {
+      const list = blacklistIds(p);
+      const i = list.indexOf(id);
+      if (i >= 0) { list.splice(i, 1); p.blacklist = list; removed = true; }
+    } else {
+      const list = friendIds(p);
+      const i = list.indexOf(id);
+      if (i >= 0) { list.splice(i, 1); p.friends = list; removed = true; }
+    }
+    if (removed) world.save();
+    ctx.send(373, { intValue: bucket, strValue: id }, 0, uuid);
+    // S2C_354 让客户端清掉该好友的全部聊天行（按 senderId 过滤）；只有真删掉才发。
+    if (removed && bucket === 1) ctx.send(354, ssChatDelete(id), 0, 0);
+    ctx.log('FRIEND DEL ' + id + ' bucket=' + bucket + ' removed=' + removed);
   },
-  // 374 移出黑名单 → IntStrMsg（单机没有黑名单，直接回成功）
-  374: (d, ctx, uuid) => ctx.send(374, { intValue: 0, strValue: String(d?.strValue ?? '') }, 0, uuid),
-  // 375 处理申请 {strs:[id], id:2 同意} → HaoYouDealResp{type:1 表示已成为好友}
+  // 374 移出黑名单：两套协议表都没有 C2S_374 请求类型，客户端实际发 C2S_373 intValue=0；
+  // 因此这里只留字面量回 -1，不伪造成功（S2C_374 仅存在于消息枚举里）。
+  374: (_d, ctx, uuid) => ctx.send(374, null, -1, uuid),
+  // 375 处理申请 {strs:[id], id:1 同意 / 2 拒绝} → HaoYouDealResp{type:1 已成为好友}
   375: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return;
-    const id = String(d?.strs?.[0] ?? '');
-    const list = ensureFriends(p);
-    let f = list.find((x) => x.id === id);
-    if (!f) { f = makeFriend(id); list.push(f); }
+    const id = String(d?.strs?.[0] ?? '').trim();
+    if (!id || id === p.id) return ctx.send(375, null, -1, uuid);
+    const who = world.byId(id);
+    if (!who) return ctx.send(375, null, -1, uuid);
+    const act = Number(d?.id ?? 1);
+    const hadPending = friendApplyDrop(id, p.id);
+    if (act !== 1) {
+      ctx.send(375, { ...(blankResp(375) ?? {}), id, type: 0 }, 0, uuid);
+      ctx.log('FRIEND DEAL ' + id + ' reject pending=' + hadPending);
+      return;
+    }
+    // 双向写入：申请人重启后 377 也能立刻看到，不依赖 372 的内存待处理表。
+    const mine = friendIds(p);
+    if (!mine.includes(id)) mine.push(id);
+    p.friends = mine;
+    const theirs = friendIds(who);
+    if (!theirs.includes(p.id)) theirs.push(p.id);
+    who.friends = theirs;
     world.save();
-    ctx.send(375, { ...(blankResp(375) ?? {}), id: f.id, name: f.name, sex: 1, serverId: f.serverId, lv: f.lv, type: 1, zhanli: f.zhanli }, 0, uuid);
-    ctx.log(`FRIEND DEAL ${id} type=1`);
+    const online = onlineIds();
+    ctx.send(375, {
+      ...(blankResp(375) ?? {}),
+      ...friendPayloadOf(who, online),
+      id: who.id,
+      sex: who.sex ?? 0,
+      vip: 0,
+      type: 1,
+    }, 0, uuid);
+    // 376 通知申请人：同意方是 p，客户端 handleReplyAddFriendData2 会把 p 加进 MyFriend。
+    for (const c of liveCtxs) {
+      if (c.player?.id !== id) continue;
+      c.send(376, {
+        ...(blankResp(376) ?? {}),
+        ...friendPayloadOf(p, online),
+        id: p.id,
+        sex: p.sex ?? 0,
+        vip: 0,
+        type: 1,
+      }, 0, 0);
+    }
+    ctx.log('FRIEND DEAL ' + id + ' accept pending=' + hadPending);
   },
-  // 376 对方同意（服务端推送）→ HaoYouDealResp
-  376: (_d, ctx, uuid) => ctx.send(376, { ...(blankResp(376) ?? {}), type: 1 }, 0, uuid),
-  // 380 上下线通知 → Int2StrMsg{strValue:id,intValue:FriendType,intValue2:isOnLine}
-  380: (_d, ctx, uuid) => ctx.send(380, { strValue: '', intValue: 1, intValue2: 1 }, 0, uuid),
+  // 376 对方同意（服务端推送）→ 没有客户端 C2S 发送点；保留字面量，回 code=-1 不伪造
+  376: (_d, ctx, uuid) => ctx.send(376, null, -1, uuid),
+  // 380 上下线通知 → 没有客户端 C2S 发送点；保留字面量，回 code=-1 不伪造
+  380: (_d, ctx, uuid) => ctx.send(380, null, -1, uuid),
   // ---- 189 Batch-B2：查找/排行三号（客户端真实发送点 + 真实消费者，见 server/src/lookup.ts 头注释）----
   // 355 私聊对象定位 ChatTargetDlg → Str2Msg{strValue:玩家 id, strValue2:serverId}；找不到回 code=-1（客户端不 emit 目标）
   355: (d, ctx, uuid) => {
@@ -14636,6 +14716,12 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
       return ctx.send(3, null, -4, uuid);
     }
     ctx.player = p;
+    // 第 223 轮：惰性清洗旧存档里的假好友/已删玩家 id（幂等，changed 才写盘）
+    const socialClean = cleanupSocial(p);
+    if (socialClean.changed) {
+      world.save();
+      ctx.log('SOCIAL CLEAN removed=' + socialClean.removed.join(','));
+    }
     // 第 103 轮：连接坐标从存档坐标起算，保证 1426（我的位置）与 1427（目标坐标）同源；
     // 客户端正常流程登录后立刻发 209 进图，此后以 201 下发的坐标为准。
     if (Number.isFinite(p.mapX) && Number(p.mapX) > 0) ctx.px = Number(p.mapX);
@@ -14761,6 +14847,7 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
     pushRedPoint(ctx);
     mpJoin(ctx);
     broadcastArenaRank();
+    socialBroadcastOnline(p, true);
 }
 
 /** 复活：回满血蓝 + net_dead=0。客户端 ReliveBianQiangDlg 靠 S2C_22 回调关面板，
@@ -15073,6 +15160,38 @@ const EQUIP_COMPARE_PLACEHOLDER = {
 
 /** 在线连接表：聊天广播要走它（单机里通常只有 1 个连接，探针会开 2 个） */
 const liveCtxs = new Set<Ctx>();
+// 第 223 轮：社交层只存真实玩家 id，这里把「玩家是否存在」与「谁在线」注入 social.ts。
+bindSocial(
+  (id) => world.byId(id),
+  () => {
+    const ids = new Set<string>();
+    for (const c of liveCtxs) if (c.player) ids.add(c.player.id);
+    return ids;
+  },
+);
+
+/** 371 的待处理申请：to -> from -> 毫秒。只存内存；单机重启丢失可接受，真实台账留待后续。 */
+const FRIEND_APPLY = new Map<string, Map<string, number>>();
+function friendApplyAdd(from: string, to: string): void {
+  if (from === to) return;
+  let m = FRIEND_APPLY.get(to);
+  if (!m) { m = new Map(); FRIEND_APPLY.set(to, m); }
+  m.set(from, Date.now());
+}
+function friendApplyDrop(from: string, to: string): boolean {
+  const m = FRIEND_APPLY.get(to);
+  if (!m) return false;
+  const had = m.delete(from);
+  if (!m.size) FRIEND_APPLY.delete(to);
+  return had;
+}
+/** 380 上下线：只发给把 p 当好友且当前在线的连接；intValue=FriendType.MyFriend=1。 */
+function socialBroadcastOnline(p: { id: string }, online: boolean): void {
+  for (const c of liveCtxs) {
+    if (!c.player || !friendIds(c.player).includes(p.id)) continue;
+    c.send(380, { ...(blankResp(380) ?? {}), strValue: p.id, intValue: 1, intValue2: online ? 1 : 0 }, 0, 0);
+  }
+}
 /** 203 战利品分配台账（第 189 轮 Batch-C2）：一次副本战斗一个 key。
  *  团队 → room:<roomId>；单刷 → solo:<playerId>:<mapId>。
  *  只服务 218 的「谁已落定」；真发奖走既有 202，不持久化、重启即清。 */
@@ -15175,11 +15294,14 @@ wss.on('connection', (ws, req) => {
   liveCtxs.add(ctx);
   ws.on('close', () => {
     const wasPlayer = !!ctx.player;
+    const gone = ctx.player;
     liveCtxs.delete(ctx);
     mpLeave(ctx);
     // 第 82 轮：退出副本后让留下的伙伴刷新在场名单（ctx 已出 liveCtxs，不会算进 peers）
     broadcastCopyView(ctx);
     if (wasPlayer) broadcastArenaRank();
+    // 第 223 轮：同一账号还有别的连接时不发下线，避免把仍在线的人标灰
+    if (gone && !onlineIds().has(gone.id)) socialBroadcastOnline(gone, false);
   });
 
   ws.on('message', (raw) => {

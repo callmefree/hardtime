@@ -45,6 +45,7 @@ run arena_pvp         node tools/check-arena-pvp.mjs
 run arena_rank        node tools/check-arena-rank.mjs
 # addEvent 回显层回归（62 真互换 / 402 只回 1|0 / 498 500 642 748 回显），第 219 轮注册
 run s2c_addevent      env S2C_ADDEVENT_STRICT=1 node tools/probe-s2c-addevent.mjs
+run friend            node tools/probe-friend.mjs
 # code=0 且载荷 0 字节（客户端 body=null）的静态守门，第 222 轮注册：字面量白名单只剩 169/55
 run empty_payload     node tools/check-empty-payload.mjs
 run activities        node tools/check-activities.mjs

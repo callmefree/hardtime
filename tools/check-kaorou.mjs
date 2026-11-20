@@ -322,7 +322,11 @@ const single = last(A, 1910)?.d?.singleLog ?? [];
 ck('1910 code=0 且 singleLog 非空', Number(last(A, 1910)?.code ?? -1) === 0 && single.length >= 1);
 ck('1910 最新一条是本次', String(single[0]?.id ?? '') === curLog);
 ck('1910 每条带 isattack / res / timestamp', single.every((x) => typeof x.isattack === 'number' && typeof x.res === 'number' && String(x.timestamp ?? '').length > 0));
+// 第 223 轮：1918 handler 回帧前会 world.save()，负载下可能超过 send 的固定 300ms sleep，
+// 读到空帧会假红（第 220 轮 bank 同款），故改成有界轮询。
+const n1918 = A.resps(1918).length;
 await A.send(1918, { str: curLog });
+for (let i = 0; i < 60 && A.resps(1918).length <= n1918; i++) await sleep(40);
 ck('1918 code=0 且回显 logId', Number(last(A, 1918)?.code ?? -1) === 0 && String(last(A, 1918)?.d?.str ?? '') === curLog);
 await A.send(1918, { str: 'krlg-nope' });
 ck('1918 未知 logId code=-1 且 str 为空', Number(lastF(A, 1918)?.code ?? 0) === -1 && String(last(A, 1918)?.d?.str ?? 'x') === '');

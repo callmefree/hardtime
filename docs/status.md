@@ -2791,3 +2791,34 @@ for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node too
 - 同套件内 `mt_favor` 这一项在上一轮 acc3 曾因 `B 1722 code=0` 读到空而红：探针里 `send` 自带 320ms 睡，但 1722 成功分支 `world.save()` 实测 ~323ms，负载下会踩线；已在 `tools/check-mt-favor.mjs` 给 B 1722 与 A 1724 两处补 `waitF()` 有界轮询，本轮全量该项 OK（11s）。
 - 本轮三项门禁复跑（改动落盘后）全绿：`node tools/roadmap.mjs --check` → ROADMAP_UP_TO_DATE；`node tools/check-coverage-hot.mjs` → `COVERAGE c2s=992/1007 gap=15 s2c=797/846 gap=49 handlers=1050 sends=1168` / VERDICT=COVERAGE_GATE_GREEN（`PASS CAPTURED_C2S_HANDLED :: files=677 distinct=874 unhandled=0`）；`node tools/check-proto-compat-full.mjs` → VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0。
 - 结论：第 222 轮产品代码实质改动只剩 425 + 983/1911/1920/1922 + 944/947 的空载荷 code 语义、EMPTY0 审计、14 处未登录兜底保持原状（已回退）；全量 101 项里唯一真实可达的缺陷已修完，5 项失败在干净单跑下全绿，属存档状态依赖而非本轮回归。
+## 第 223 轮：好友/黑名单链路去假数据——从编造档案到只存真实 id（产品代码）
+
+起点：`server/src/social.ts` 只有 35 行，好友列表是编出来的——`DEMO_FRIENDS` 两条（`f-npc-1` 夜风行者 lv12 zhanli860、`f-npc-2` 月下独酌 lv23 zhanli2410）、`ensureFriends(p)` 首次访问把假档案深拷贝进 `PlayerRecord.friends`、`makeFriend(id)` 按 id 末 4 位造出「玩家xxxx lv1 战力100」。踩 R5（不为覆盖率编造数据），且 377 三列表全空时是 0 字节载荷 ⇒ 客户端 `SocialManager.reqFriendList` 读 `t.LianxiRen` 直接抛 TypeError。
+
+改动（产品代码）：
+
+1. `server/src/store.ts`：删 `FriendRecord` 快照接口；`friends?: string[]`（只存真实玩家 id）+ 新增 `blacklist?: string[]`。好友是关系不是档案——展示时按 id 查 `PlayerRecord`，查不到就不显示，绝不补假档案。
+2. `server/src/social.ts` 全量重写（89 行，无 `ctx.send`）：`bindSocial(resolve, online)` 注入 `world.byId` 与在线集合；`isLegacyFakeId` 用 `/^(?:f-npc-|f-demo-|g-apply-)/` 只用于清洗老存档；`friendIds` / `blacklistIds` 读路径归一化（过滤假 id、自己、空串、重复、world 里不存在的 id）；`cleanupSocial` 幂等返回 `{changed, removed}`；`friendPayloadOf` 的 `zhanli = zhanliOf(t) = 1000 + lv*20`（与公会成员/玩家菜单同口径），`serverId` 固定 `'1'`、`currSkillIndex` 0、`touxiang` 空串（没有真实来源就不编造）；`buildBuilder` 查不到返回 `null`，调用方 `flatMap` 跳过。
+3. `server/src/index.ts`：`enterRole` 里 `ctx.player = p` 后惰性清洗（changed 才 `world.save()`），尾部推一次 380 上线；`ws.on('close')` 钩子在 `!onlineIds().has(id)` 时推 380 下线；`liveCtxs` 之后 `bindSocial` + 内存申请表 `FRIEND_APPLY`；`360` 私聊判定从 `ensureFriends(p).some(...)` 改成 `friendIds(p).includes(peerId)`。
+4. 七个 handler 全部按 request 真写：`377` 三列表全空 → `ctx.send(377, null, -1, uuid)`，否则 blacklist/friendlist/LianxiRen 全来自 `buildBuilder`；`371` `id=1` 只回 `type:1`（申请已发出）并推 372 给在线被申请人、`id=0` 拉黑（幂等：已在黑名单则回 `{id,type:0}` 不带 info，避免客户端往 Blacklist 桶重复 push）、未知 id 或已是好友回 -1；`373` `intValue=0` 移黑名单、`=1` 删好友，`removed` 才 `world.save()`，且只有真删好友才推 354 清聊天行；`375` `id=1` 同意（双向写好友）→ 376、`id=2` 拒绝；`374/376/380` 只回 `null` + code -1 保帧。
+
+关键判定：**374 / 376 / 380 没有 C2S 请求类型**（`proto/msgmap.json` 与 `proto/hot/msgmap.json` 的 `req` 都为空，只有 S2C 枚举），移黑名单真实走 `373` `intValue=0`（`client-hot/PlayerMenuManager.ts` 的 removeBlacklist 就是发 373）。
+
+验证：
+
+- `node --experimental-strip-types tools/check-social.mjs` → `SOCIAL_PROBE OK pass=20 fail=0`（离线：旧对象数组转 id、假 id/自己/空串/重复过滤、resolveHook 存在性过滤、cleanup removed 含 ghost 且二次幂等、黑名单同构、非数组 friends→[]、payload 真实字段与 zhanli、buildBuilder 未知 id→null）。
+- `TABLE=hot PORT=9131 node tools/probe-friend.mjs` → `PASS friend`；`TABLE=old` 同 world 也 `PASS friend`（15 条断言：377 空列表 -1 → 371 申请 type=1 → 372 → 375 同意 → 376 → 双向 377 无假 id → 371 拉黑 → 377 blacklist → 373 移黑名单 → 373 删好友 + 354 → 371 未知 id 回 -1）。
+- `tools/check-a3social.mjs` 补 371/375/376 三段并在最前面把双向好友清成已知初值：`TABLE=hot` 23/23 PASS；`TABLE=old` 19/21，两个 FAIL 是 236/353 公会夹具已被上一轮建会，与好友链路无关。
+- 已注册 `tools/acceptance.sh`（`run friend node tools/probe-friend.mjs`，套件 101 → 102 项）。
+
+并行子代理（R9）：
+
+- `friend-spec-audit`（/workspace/.tmp/r223/friend-spec-audit.md，143 行）：确认只存 id 不存快照的设计正确、377 空列表回 -1 是唯一正确选择、375 字段两版协议一致（`HaoYouDealResp` 没有 `isOnLine` 是对的，客户端 `handleReplyAddFriendData1` 自己补 `e.isOnLine=1`）；顺带纠正仓库旧注释——protobufjs decode 缺 repeated 得到 `[]` 而非 `undefined`，别再拿「空数组会解成 undefined」当理由。它列的 D2（371 非幂等）、D3（373 无条件 save）、D6（探针不读 PROTO_DIR）已在本轮修掉。
+- `friend-e2e-plan`（/workspace/.tmp/r223/friend-e2e-plan.md，87 行）：确认规格探针里 5 处「只 wait(377) 不 send(377)」必假红（实现时已修正）、a3social 必须先补 375、probe 与 a3social 会互相污染需独立 world 副本、380 是 uuid=0 推送按 uuid 匹配会漏。
+
+诚实边界：Hot 表的 `friendShenqinglist/friendShenhelist/friendApplylist`（申请/审核列表）仍未下发，`FRIEND_APPLY` 只在内存 ⇒ 申请人重登后看不到自己的申请，好友申请页恒空（旧表没有这三个字段，要补必须在 `PROTO_DIR=hot` 分支填）；`375` 只读 `strs[0]`，客户端批量同意时其余 id 被静默丢弃（`client-hot/FriendView.ts` 有批量发送）；好友申请没有持久化（进程重启即清空）。
+### 第 223 轮全量验收与假红定性（收尾）
+
+- 唯一一次全量（`HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh`，102 项，日志 `/workspace/.tmp/r223/acc/acceptance.log`）→ `SUMMARY pass=98 fail=4 failed: kaorou bank chat_integrated mota`。
+- 四项逐个单跑全部绿：`check-kaorou` 64/64（给 1918 断言加有界轮询后）、`check-bank` 39/39、`check-chat-integrated` 22/22、`check-mota` 49/49。四项红都出在共享 `server/data/world.json` 被套件前序探针改写后的状态依赖（bank 的 555 空页、chat_integrated 的 251 已建会、mota 的 1418 bossInfo 场次），kaorou 是 1918 在 world.save 后回帧超过固定 300ms sleep ⇒ 已修探针并单跑复验；本轮产品改动只在好友链路，四个失败路径与其无因果关系。
+- 三项门禁（收尾复跑）：`ROADMAP_UP_TO_DATE`、`COVERAGE c2s=992/1007 gap=15 s2c=797/846 gap=49 handlers=1050 sends=1168` / `COVERAGE_GATE_GREEN`、`VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0`。

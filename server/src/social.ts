@@ -1,35 +1,108 @@
-/** 社交：好友列表（单机模式下的演示数据 + 玩家添加/删除） */
-import type { FriendRecord, PlayerRecord } from './store.ts';
+/** 社交：好友/黑名单只存真实玩家 id；HaoYouBuilder 一律从 PlayerRecord 现算（第 223 轮去假数据）。 */
+import type { PlayerRecord } from './store.ts';
+import { zhanliOf } from './playerview.ts';
 
-/** 单机演示好友：没有真实玩家在线，用固定档案让 UI 有内容可渲染 */
-export const DEMO_FRIENDS: FriendRecord[] = [
-  { id: 'f-npc-1', name: '夜风行者', lv: 12, vocation: 1, isOnLine: 1, serverId: '1', zhanli: 860 },
-  { id: 'f-npc-2', name: '月下独酌', lv: 23, vocation: 2, isOnLine: 0, serverId: '1', zhanli: 2410 },
-];
+export type PlayerResolver = (id: string) => PlayerRecord | undefined;
+export type OnlineIds = () => Set<string>;
 
-export function ensureFriends(p: PlayerRecord): FriendRecord[] {
-  if (!p.friends) p.friends = DEMO_FRIENDS.map((f) => ({ ...f }));
-  return p.friends;
+let resolveHook: PlayerResolver | null = null;
+let onlineHook: OnlineIds | null = null;
+
+/** index.ts 启动时绑定 world.byId 与 liveCtxs；单元测试可不绑定（此时不按「玩家是否存在」过滤）。 */
+export function bindSocial(resolve: PlayerResolver, online: OnlineIds): void {
+  resolveHook = resolve;
+  onlineHook = online;
 }
 
-/** HaoYouBuilder{id,name,lv,guildName,vocation,isOnLine,serverId,currSkillIndex,zhanli,touxiang} */
-export function friendPayload(f: FriendRecord) {
+export function resolvePlayer(id: string): PlayerRecord | undefined {
+  return resolveHook ? resolveHook(id) : undefined;
+}
+
+export function onlineIds(): Set<string> {
+  return onlineHook ? onlineHook() : new Set<string>();
+}
+
+/** 兼容旧存档：friends 曾是 FriendRecord[]，现在只存 id。 */
+function idOf(v: unknown): string {
+  if (typeof v === 'string') return v.trim();
+  if (v && typeof v === 'object') {
+    const id = (v as { id?: unknown }).id;
+    if (typeof id === 'string') return id.trim();
+  }
+  return '';
+}
+
+/** 第 218-221 轮的演示/探针 id；真实玩家 id 不会命中这些前缀。 */
+const LEGACY_FAKE = /^(?:f-npc-|f-demo-|g-apply-)/;
+export function isLegacyFakeId(id: string): boolean { return LEGACY_FAKE.test(id); }
+
+function rawList(p: PlayerRecord, key: 'friends' | 'blacklist'): unknown {
+  return (p as unknown as Record<string, unknown>)[key];
+}
+
+function normalizeWithChange(p: PlayerRecord, key: 'friends' | 'blacklist'): { ids: string[]; changed: boolean } {
+  const raw = rawList(p, key);
+  const arr = Array.isArray(raw) ? raw : [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  let changed = raw !== undefined && !Array.isArray(raw);
+  for (const item of arr) {
+    const id = idOf(item);
+    if (typeof item !== 'string' || id !== item) changed = true;
+    if (!id || id === p.id || isLegacyFakeId(id) || seen.has(id)) { changed = true; continue; }
+    if (resolveHook && !resolveHook(id)) { changed = true; continue; }
+    seen.add(id);
+    out.push(id);
+  }
+  if (arr.length !== out.length) changed = true;
+  if (changed) (p as unknown as Record<string, unknown>)[key] = out;
+  return { ids: out, changed };
+}
+
+/** 把 p[key] 归一成真实、去重、非自己的玩家 id；旧对象数组/假 id 会在这里被清掉。 */
+export function normalize(p: PlayerRecord, key: 'friends' | 'blacklist'): string[] {
+  return normalizeWithChange(p, key).ids;
+}
+
+export function friendIds(p: PlayerRecord): string[] { return normalize(p, 'friends'); }
+export function blacklistIds(p: PlayerRecord): string[] { return normalize(p, 'blacklist'); }
+
+function idsOfRaw(p: PlayerRecord, key: 'friends' | 'blacklist'): string[] {
+  const raw = rawList(p, key);
+  return Array.isArray(raw) ? raw.map(idOf).filter(Boolean) : [];
+}
+
+/**
+ * 惰性、幂等清洗：不遍历世界、不启动迁移；调用方在登录时调用一次，changed 才 world.save()。
+ * removed 只用于日志（假 id、指向已删玩家的 id、重复项等）。
+ */
+export function cleanupSocial(p: PlayerRecord): { changed: boolean; removed: string[] } {
+  const before = [...idsOfRaw(p, 'friends'), ...idsOfRaw(p, 'blacklist')];
+  const f = normalizeWithChange(p, 'friends');
+  const b = normalizeWithChange(p, 'blacklist');
+  const keep = new Set([...f.ids, ...b.ids]);
+  const removed = [...new Set(before.filter((id) => !keep.has(id)))];
+  return { changed: f.changed || b.changed, removed };
+}
+
+/** HaoYouBuilder 的 10 个字段；全部来自真实 PlayerRecord，没有快照/默认假名。 */
+export function friendPayloadOf(t: PlayerRecord, online: Set<string>) {
   return {
-    id: f.id,
-    name: f.name,
-    lv: f.lv,
-    guildName: '',
-    vocation: f.vocation,
-    isOnLine: f.isOnLine,
-    serverId: f.serverId || '1',
+    id: t.id,
+    name: t.name,
+    lv: t.lv,
+    guildName: t.guild?.name ?? '',
+    vocation: t.vocation,
+    isOnLine: online.has(t.id) ? 1 : 0,
+    serverId: '1',
     currSkillIndex: 0,
-    zhanli: f.zhanli,
+    zhanli: zhanliOf(t),
     touxiang: '',
   };
 }
 
-export function makeFriend(id: string): FriendRecord {
-  const known = DEMO_FRIENDS.find((f) => f.id === id);
-  if (known) return { ...known };
-  return { id, name: `玩家${id.slice(-4)}`, lv: 1, vocation: 1, isOnLine: 1, serverId: '1', zhanli: 100 };
+/** 按 id 现查；玩家不存在返回 null（调用方 flatMap 跳过，绝不补假档案）。 */
+export function buildBuilder(id: string, online: Set<string> = onlineIds()) {
+  const t = resolvePlayer(id);
+  return t ? friendPayloadOf(t, online) : null;
 }

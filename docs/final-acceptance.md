@@ -1019,6 +1019,25 @@
 - 207 的伤害台账是进程内内存态、重启即清；不接受客户端自报伤害；Boss 6000 万血打不死，e2e 出口选 `C2S_214` 离图。
 - 205/206 不动产品代码，覆盖率数字原样维持；206 的「缺战备积分来源」只是找不到配置依据，不等于官方没有该数值。
 
+## 第 223 轮（2026-11-20）：好友/黑名单链路去假数据——只存真实 id（产品代码）
+
+| 检查项 | 命令 / 位置 | 观测结果 |
+|---|---|---|
+| 假档案源头已删 | `server/src/social.ts`（35 → 89 行） | 无 `DEMO_FRIENDS` / `ensureFriends` / `makeFriend`；grep 三者 0 命中 |
+| 数据模型 | `server/src/store.ts` | 删 `FriendRecord`；`friends?: string[]` + `blacklist?: string[]` |
+| 377 空列表 | `check-social` + `probe-friend` | 三列表全空 → `ctx.send(377, null, -1, uuid)`（0 字节会崩客户端） |
+| 371/373/375 真写 | `probe-friend.mjs` | 申请 type=1 → 372 → 同意双向写 → 拉黑 → 373 移黑名单 → 373 删好友 + 354 → 371 未知 id -1 |
+| 离线单测 | `node --experimental-strip-types tools/check-social.mjs` | `SOCIAL_PROBE OK pass=20 fail=0` |
+| 双端 e2e | `TABLE=hot PORT=9131 node tools/probe-friend.mjs` / `TABLE=old` | 两表均 `PASS friend`（15 条） |
+| 社交面回归 | `node tools/check-a3social.mjs` | hot 23/23 PASS；old 19/21（两个 FAIL 是公会夹具已被上轮建会，非好友链路） |
+| 套件注册 | `tools/acceptance.sh` | `run friend node tools/probe-friend.mjs`，套件 101 → 102 项 |
+
+### 如实边界
+- Hot 表的申请/审核三列表（`friendShenqinglist` / `friendShenhelist` / `friendApplylist`）仍未下发，`FRIEND_APPLY` 只在内存 ⇒ 申请人重登后看不到自己的申请，好友申请页恒空；旧表没有这三个字段，要补必须在 `PROTO_DIR=hot` 分支填。
+- `375` 只读 `strs[0]`：客户端批量同意时其余 id 被静默丢弃（`client-hot/FriendView.ts` 有批量发送），UI 已划走但关系没建立。
+- 好友申请无持久化，进程重启即清空；374 / 376 / 380 没有 C2S 请求类型（两版 msgmap 的 `req` 皆空），只回 `null` + `-1` 保帧，移黑名单真实走 373 `intValue=0`。
+- 未做真机验证；`serverId` / `touxiang` 等无真实来源的字段按「不编造」取固定值/空串。
+**全量验收（第 223 轮收口）**：`SUMMARY pass=98 fail=4 failed: kaorou bank chat_integrated mota`（102 项，日志 `/workspace/.tmp/r223/acc/acceptance.log`）；四项套件内红、套件结束逐个单跑全绿（kaorou 64/64 含 1918 有界轮询修复、bank 39/39、chat-integrated 22/22、mota 49/49），均为跨轮共享存档状态依赖与固定 sleep 假红，本轮产品改动只在好友链路。三项门禁全绿（ROADMAP_UP_TO_DATE / COVERAGE_GATE_GREEN 992/1007+797/846 / PROTO_COMPAT_FULL_OK）。
 ## 第 222 轮（2026-11-20）：空载荷 S2C 帧审计——425 领奖崩溃修复 + 发送层 EMPTY0 审计（产品代码）
 
 | 检查项 | 命令 | 观测结果 |
