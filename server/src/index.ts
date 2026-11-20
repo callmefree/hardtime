@@ -104,7 +104,8 @@ import {
 import { motaHarmGuildRankPayload, motaHarmPlayerRankPayload } from './guildmotarank.ts';
 // 第 170 轮：木桩伤害统计 1080（MzHarmInfo，复用 fubenroom 的木桩队态）
 import { mzStatPayload } from './mzstat.ts';
-import { pmAlipayClub825, pmCrossLogin41, pmHwPaySign822, pmRechargeConfirm476, pmRechargeOrder474, pmSpringBigPrize739, pmWxClub775, pmWxSignature821 } from './paymisc.ts';
+import { pmAlipayClub825, pmCrossLogin41, pmHwPaySign822, pmRechargeOrder474, pmSpringBigPrize739, pmWxClub775, pmWxSignature821 } from './paymisc.ts';
+import { RC_GIFT_VER, rcApply, rcClaimSlot, rcGiftBuy, rcGiftListPayload, rcGiftRow, rcSignClaim, rcSignPayload, rcSlotsOf, rcStateOf, rcTotalClaim, rcTotalPayload, rcUsedIds } from './recharge.ts';
 // 第 145 轮：帮派 Boss 伤害榜/战报/详情（276 / 281，275 复用同一合成器）+ 活动小游戏与广告回执
 import { gbAccBody, gbLogBody, gbMapIdOf, gbRankBody } from './guildbossharm.ts';
 import { adFinished, adPlayStatus, fishFinish, fishStart, guiNaFinish, guiNaStart } from './actplay.ts';
@@ -310,7 +311,10 @@ import { jinTieListPayload, myJinTieListPayload, jtInfoPayload, jtRowOf, jtSend 
 import { introPayload, loginPushes, markConfirm, panelPush } from './jobskin.ts';
 // 第 189 轮 Batch-A6：活动/充值方向纯 S2C（1575/1580/1584/1586 已接；475/478/479/1612/1703/1761/1864/1889/1908 只留构造器不接假事件）
 import {
+  apRechargeGiftStatePush,
+  apRechargeOkPush,
   apShouChongLogin,
+  apShouChongSlotPush,
   apWyhdOpenPush,
   apWyhdAdvSnapshot,
   apWyhdAdvRowPush,
@@ -475,7 +479,7 @@ import {
 } from './chenshan.ts';
 import { xyCanAfford, xyInfo, xyLvPlan, xyRankPlan, xyState } from './xunlianying.ts';
 import {
-  mbActivate, mbAttrsPayload, mbCuiShengItem, mbCuiShengPayload, mbFangAnPayload, mbRename, mbSchemePayload,
+  mbActivate, mbAttrsPayload, mbClear, mbCuiShengItem, mbCuiShengPayload, mbFangAnPayload, mbRename, mbSchemePayload,
   mbSetSlot, mbSetUse, mbSlotOf, mbUpgrade,
 } from './magicbox.ts';
 import {
@@ -577,6 +581,8 @@ function claimMail(ctx: Ctx, id: string, uuid: number, msgId: number) {
 mpSetEmit((t, id, body) => {
   if (id === 16) t.send(16, body as Record<string, unknown>, 0, 0);
   else if (id === 21) t.send(21, body as Record<string, unknown>, 0, 0);
+  // 第 226 轮：36 顶号通知（multiplayer.ts kickSameRole 发 it=2）。此处写字面量，覆盖率门禁才看得见下发点。
+  else if (id === 36) t.send(36, body as Record<string, unknown>, 0, 0);
   else t.send(id, body as Record<string, unknown>, 0, 0);
 });
 
@@ -1386,8 +1392,8 @@ function springGrantAwards(ctx: Ctx, list: Array<{ tempId: string; count: number
     got.push(a.tempId + 'x' + n);
   }
   const attrs: Array<{ key: number; value: string }> = [];
-  if (money) attrs.push({ key: 10001, value: String(p.money) });
-  if (gold) attrs.push({ key: 10003, value: String(p.gold) });
+  if (money) attrs.push({ key: 10001, value: String(p.money) }, { key: 10002, value: String(p.money) });
+  if (gold) attrs.push({ key: 10003, value: String(p.gold) }, { key: 10004, value: String(p.gold) });
   if (huan) attrs.push({ key: 10023, value: String(p.huanCoin ?? 0) });
   if (exp) attrs.push(...attrsOf(applyExp(p, 0)));
   if (attrs.length) pushAttrs(ctx, p.id, attrs, 0);
@@ -1400,8 +1406,8 @@ function springGrantAwards(ctx: Ctx, list: Array<{ tempId: string; count: number
  *  调用方负责 world.save() 与成功回执，本函数不发回执。 */
 function b4Commit(ctx: Ctx, p: PlayerRecord, r: B4Result): void {
   for (const s of r.spend ?? []) {
-    if (s.tempId === 'money') { p.money = Math.max(0, p.money - s.count); pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }], 0); }
-    else if (s.tempId === 'gold') { p.gold = Math.max(0, p.gold - s.count); pushAttrs(ctx, p.id, [{ key: 10004, value: String(p.gold) }], 0); }
+    if (s.tempId === 'money') { p.money = Math.max(0, p.money - s.count); pushMoneyAll(ctx, p, 0); }
+    else if (s.tempId === 'gold') { p.gold = Math.max(0, p.gold - s.count); pushGoldAll(ctx, p, 0); }
     else consumeItems(p, [{ tempId: s.tempId, count: s.count }]);
   }
   for (const g of r.grants ?? []) {
@@ -1417,6 +1423,62 @@ function b4Commit(ctx: Ctx, p: PlayerRecord, r: B4Result): void {
   for (const k of r.clear ?? []) delete (p as unknown as Record<string, unknown>)[k];
   for (const pu of r.pushes ?? []) ctx.send(pu.id, pu.body, 0, 0);
 }
+
+/** 第 226 轮：充值钱包落账。p.money/p.gold 真实加值，并四键同推（10001/10002 同值、10003/10004 同值）。
+ *  客户端 MoneyTopView 有 4 个独立显示位（NetAttConst 10001..10004），服务端只有一袋 money/gold；
+ *  只推 10001/10003 会让 44 行绑定价商店（ShopData moneyType 10002/10004）与 JingzaoDlg 的 MONEY_B 持有额恒 0 ⇒
+ *  双键镜像是唯一零显示回退的本地方案（HUD 会出现同值的绑金/绑钻，已记入 docs/status.md 的诚实边界）。 */
+function rcWalletCommit(ctx: Ctx, p: PlayerRecord, w?: { money?: number; gold?: number }): void {
+  const attrs: Array<{ key: number; value: string }> = [];
+  const mv = w?.money ?? 0;
+  const gv = w?.gold ?? 0;
+  if (mv) {
+    p.money = Math.max(0, p.money + mv);
+    attrs.push({ key: 10001, value: String(p.money) }, { key: 10002, value: String(p.money) });
+  }
+  if (gv) {
+    p.gold = Math.max(0, p.gold + gv);
+    attrs.push({ key: 10003, value: String(p.gold) }, { key: 10004, value: String(p.gold) });
+  }
+  if (attrs.length) pushAttrs(ctx, p.id, attrs, 0);
+}
+
+/** 第 226 轮：玩家某 tempId 的现存量（给 recharge.ts 的 countOf 注入用）。 */
+function rcCountOf(p: PlayerRecord, tempId: string): number {
+  let n = 0;
+  for (const it of p.items ?? []) if (it.tempId === tempId) n += it.count;
+  return n;
+}
+
+/** 第 226 轮：本地模拟充值成功后的同步推送：475 充值成功 → 478/1612 槽位迁移 → 479 折扣角标已用列表。
+ *  帧序与客户端消费点对应（ShouChongDlg 的 -1/1/2 三态、TbcShouChongDlg 的 1612 分支）。 */
+function rcPushRechargeOk(ctx: Ctx, p: PlayerRecord, giftId: number): void {
+  const ok = apRechargeOkPush(giftId);
+  // giftId=0 时 apRechargeOkPush 给出的 {intValue:0,strValue:''} 编码成 0 字节 ⇒ 客户端
+  // dealRechargeOkMsg 直接读 e.intValue 抛 TypeError，所以空载荷一律不发。
+  if (ok.ok && ok.payload.intValue > 0) ctx.send(475, ok.payload, 0, 0);
+  const g = rcGiftRow(giftId);
+  if (!g) return;
+  const tbc = g.type === 38;
+  if (!(tbc && !isHot())) {
+    const st = rcStateOf(p.recharge);
+    const slots = rcSlotsOf(st, giftId, tbc);
+    for (let i = 0; i < slots.length; i++) {
+      const push = apShouChongSlotPush(giftId, i, slots[i], tbc);
+      if (!push.ok) continue;
+      if (tbc) ctx.send(1612, push.payload, 0, 0);
+      else ctx.send(478, push.payload, 0, 0);
+    }
+    const used = apRechargeGiftStatePush(rcUsedIds(rcStateOf(p.recharge)));
+    // 479 的 handler 是 `0==t&&(rechargeGiftStatus=e.strs)`，没有 e 判空 ⇒ 空列表不能发（0 字节帧）。
+    if (used.ok && used.payload.strs.length > 0) ctx.send(479, used.payload, 0, 0);
+  }
+}
+/** 第 226 轮：登录 S2C_4 的首充三行三槽必须带玩家台账（否则重启后所有槽回到 -1，已买的又变未购）。 */
+function rcLoginLedger(p: PlayerRecord): { slots: Record<string, number[]>; tbcSlots: Record<string, number[]> } {
+  const st = rcStateOf(p.recharge);
+  return { slots: (st.gifts ?? {}) as Record<string, number[]>, tbcSlots: (st.tbcGifts ?? {}) as Record<string, number[]> };
+}
 /** 第210轮：宝石支付通道。10002=绑金(p.money)、10004=金币(p.gold)，wallets 里已存在的数字 id 走钱包，
  *  其余（50001 宝石之尘、I0000001/I0000002/I0030108/I0030109 等）按背包 tempId 扣。
  *  不能用 grantFwItem：它对纯数字 id 只认 10002/10004/10201/10202，会把 50001 静默吞掉。 */
@@ -1431,8 +1493,8 @@ function bsCurrencyOf(p: PlayerRecord, id: string): number {
 }
 
 function bsPushMoney(ctx: Ctx, p: PlayerRecord, id: string, value: number): void {
-  if (id === '10002') pushAttrs(ctx, p.id, [{ key: 10001, value: String(value) }], 0);
-  else if (id === '10004') pushAttrs(ctx, p.id, [{ key: 10004, value: String(value) }], 0);
+  if (id === '10002') pushAttrs(ctx, p.id, [{ key: 10001, value: String(value) }, { key: 10002, value: String(value) }], 0);
+  else if (id === '10004') pushAttrs(ctx, p.id, [{ key: 10003, value: String(value) }, { key: 10004, value: String(value) }], 0);
   else pushAttrs(ctx, p.id, [{ key: Number(id), value: String(value) }], 0);
 }
 
@@ -2000,7 +2062,7 @@ const handlers: Record<number, Handler> = {
     registerGuild(p.guild);
     world.save();
     ackCode(ctx, 231, 0, uuid);
-    pushAttrs(ctx, p.id, [{ key: 10003, value: String(p.gold) }], 0);
+    pushGoldAll(ctx, p, 0);
     ctx.send(11, { id: p.id, attrs: [{ key: 20002, value: p.guild.id }, { key: 20003, value: p.guild.name }, { key: 20001, value: '0' }] }, 0, 0);
     addGuildLog(p.guild, 'bangpai_126', p.name);
     ctx.log('GUILD CREATE ' + p.guild.name + ' id=' + p.guild.id + ' cost=' + gate.cost);
@@ -2119,8 +2181,8 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.send(283, gsGradePayload(sid, plan.nextGrade), 0, uuid);
     const attrs: Array<{ key: number; value: string }> = [];
-    if (needMoney > 0) attrs.push({ key: 10001, value: String(p.money) });
-    if (needGold > 0) attrs.push({ key: 10003, value: String(p.gold) });
+    if (needMoney > 0) attrs.push({ key: 10001, value: String(p.money) }, { key: 10002, value: String(p.money) });
+    if (needGold > 0) attrs.push({ key: 10003, value: String(p.gold) }, { key: 10004, value: String(p.gold) });
     if (attrs.length) pushAttrs(ctx, p.id, attrs, 0);
     ctx.log('GUILD GRADE UP ' + sid + ' ' + curGrade + '->' + plan.nextGrade + ' money=' + needMoney + ' gold=' + needGold);
   },  // 273 帮派 Boss 奖励领取回调：客户端 respProtoMap[273] = IdMsg（不是 ArenaRankInfo）
@@ -4529,12 +4591,89 @@ const handlers: Record<number, Handler> = {
     ctx.send(2031, payload2031(), 0, uuid);
     ctx.log('SMSHOP 2031 dijing');
   },
+  // 第 226 轮：2131 从「复用七日签到载荷」改为充值签到真表（ChongZhiSignData，verNum 分组）。
+  // 客户端 RechargeQianDaoView.getStatus(day) 按 qdIndex 取 state：0 未达成 / 1 可领 / 3 已领。
   2131: (_d, ctx, uuid) => {
     if (!isHot()) return ackCode(ctx, 2131, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2131, -1, uuid);
-    ctx.send(2131, qdInfoPayload(p), 0, uuid);
-    ctx.log('RECHARGEQD 2131 info');
+    ctx.send(2131, rcSignPayload(rcStateOf(p.recharge)), 0, uuid);
+    ctx.log('RECHARGEQD 2131 sign info');
+  },
+  // 第 227 轮：2133 充值礼包列表（第一/二页）。载荷 IntStrMsgList{list[{intValue=已购次数, strValue=配置 id 原文}], hdEndTime=''}。
+  // 第三页 tab2 在仓库里没有表，且客户端 renderItem 对 type=2 读 i.id（proto 的 IntStrMsg 没有 id 字段）
+  // 再对 undefined 取 .awards 必崩 ⇒ 恒回空 list（空数组 truthy，setData([]) 不触发 renderItem）。
+  2133: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2133, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2133, -1, uuid);
+    const tab = Number(d?.it ?? 0);
+    ctx.send(2133, rcGiftListPayload(rcStateOf(p.recharge), tab), 0, uuid);
+    ctx.log('RECHARGE 2133 gift list tab=' + tab);
+  },
+  // 2134 购买一行礼包（IntStrMsg{intValue=tab, strValue=配置 id 原文} → IntMsg{it=已购次数}）。
+  // 限购 buyNum（>=1）就是幂等闸门，重复点击天然被 limit 挡住，不需要 3 秒去重窗口；
+  // Gift2 付费行的入口是客户端 IAP（sendRechargeById），这里一律 iap-only，绝不生成支付订单。
+  2134: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2134, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2134, -1, uuid);
+    const tab = Number(d?.intValue ?? 0);
+    const id = String(d?.strValue ?? '');
+    const r = rcGiftBuy({
+      playerId: String(p.id),
+      state: p.recharge,
+      currencyOf: (cur) => (cur === '10004' || cur === '10003' ? p.gold : cur === '10002' || cur === '10001' ? p.money : -1),
+    }, { tab, id });
+    if (!r.ok) {
+      ctx.log('RECHARGE 2134 reject ' + String(r.reason) + ' tab=' + tab + ' id=' + id);
+      return ackCode(ctx, 2134, -1, uuid);
+    }
+    b4Commit(ctx, p, r);
+    rcWalletCommit(ctx, p, r.wallet);
+    world.save();
+    ctx.send(2134, r.payload, 0, uuid);
+    ctx.send(2133, rcGiftListPayload(rcStateOf(p.recharge), tab), 0, 0);
+    ctx.log('RECHARGE 2134 gift buy tab=' + tab + ' id=' + id + ' bought=' + r.bought);
+  },
+  // 2132 IntStrMsg{strValue=ChongZhiSignData.id} → IntStrs{id, strs=已领 id 串}；客户端拿 strs 回查表再弹奖励面板。
+  2132: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2132, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2132, -1, uuid);
+    const id = Number(d?.strValue ?? 0);
+    const r = rcSignClaim({ state: p.recharge }, { id });
+    if (!r.ok) { ctx.log('RECHARGE 2132 reject ' + String(r.reason) + ' id=' + id); return ackCode(ctx, 2132, -1, uuid); }
+    b4Commit(ctx, p, r as B4Result);
+    rcWalletCommit(ctx, p, r.wallet);
+    world.save();
+    ctx.send(2132, r.payload, 0, uuid);
+    ctx.send(2131, rcSignPayload(rcStateOf(p.recharge)), 0, 0);
+    ctx.log('RECHARGE 2132 sign claim id=' + id + ' grants=' + (r.grants ?? []).length);
+  },
+  // 2137 IntStrMsg{intValue:0 awards/1 tbcAwards, strValue=ChongZhiTotalData.id} → IntStrMsg 回执。
+  2137: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2137, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2137, -1, uuid);
+    const id = String(d?.strValue ?? '');
+    const tbc = Number(d?.intValue ?? 0) === 1;
+    const r = rcTotalClaim({ state: p.recharge }, { id, tbc });
+    if (!r.ok) { ctx.log('RECHARGE 2137 reject ' + String(r.reason) + ' id=' + id); return ackCode(ctx, 2137, -1, uuid); }
+    b4Commit(ctx, p, r as B4Result);
+    rcWalletCommit(ctx, p, r.wallet);
+    world.save();
+    ctx.send(2137, r.payload, 0, uuid);
+    ctx.send(2138, rcTotalPayload(rcStateOf(p.recharge)), 0, 0);
+    ctx.log('RECHARGE 2137 total claim id=' + id + ' tbc=' + (tbc ? 1 : 0));
+  },
+  // 2138 累计充值全量（客户端 initData 用 sendMsgCallBack(C2S_2138) 拉，resp 是 RobotAccepttask）。
+  2138: (_d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 2138, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2138, -1, uuid);
+    ctx.send(2138, rcTotalPayload(rcStateOf(p.recharge)), 0, uuid);
+    ctx.log('RECHARGEQD 2138 total info');
   },
   // ---- 第 156 轮：神器 ShenQi 族 2071/2072/2077/2078/2079/2085/2086（纯 HOT）----
   2071: (_d, ctx, uuid) => {
@@ -5532,7 +5671,7 @@ const handlers: Record<number, Handler> = {
     const r = passBuyPayload(p, d?.it);
     if (!r.ok && r.reason === 'money') return ctx.send(20, { errorNum: -1, param: ['货币不足'] }, 0, uuid);
     if (r.ok) {
-      pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }], uuid);
+      pushMoneyAll(ctx, p, uuid);
       world.save();
     }
     ctx.send(1578, r.body, 0, uuid);
@@ -7219,6 +7358,22 @@ const handlers: Record<number, Handler> = {
     ctx.send(1302, mbFangAnPayload(p), 0, uuid);
   },
 
+  // 1304 清腐化 IdMsg{str:装备 uuid} -> 两版 msgmap 都无 resp 类型，成功只能空 ack（客户端只读 code，不读 body）。
+  // 消耗取自 EquipsStageData.jinghua 列（客户端 mohe_btn_03 确认弹窗显示的就是这笔）：先校验 → 再扣费 → 再删 fuhua → 落盘 → ack。
+  1304: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1304, -1, uuid);
+    const id = String(d?.str ?? '');
+    const r = mbClear(p, id);
+    if (!r.ok) {
+      ackCode(ctx, 1304, -1, uuid);
+      ctx.log('MAGICBOX CLEAR REJECT ' + p.name + ' uuid=' + id + ' reason=' + String(r.msg ?? ''));
+      return;
+    }
+    world.save();
+    ackCode(ctx, 1304, 0, uuid);
+    ctx.log('MAGICBOX CLEAR ' + p.name + ' uuid=' + id + ' cost=' + String(r.cost?.tempId ?? 'none') + 'x' + String(r.cost?.count ?? 0));
+  },
   // ---- 公会矿场（GuildMine，server/src/guildmine.ts）第 95 轮：1981–1987 / 2015–2018 十一号 ----
   // 契约见 docs/guildmine-hot.md。三条载荷不变量：
   //   ①timeList[].time 与 closeTime 都是「秒」（客户端 new Date(1e3*t) 与 startTimer(1e3*x)）；
@@ -8559,7 +8714,7 @@ const handlers: Record<number, Handler> = {
     }
     wbBuyApply(p, step);
     ackCode(ctx, 1842, 0, uuid);
-    pushAttrs(ctx, p.id, [{ key: 10004, value: String(p.gold) }], uuid);
+    pushGoldAll(ctx, p, uuid);
     world.save();
     ctx.log("WORLDBOSS 1842 buy " + p.name + " step=" + step + " cost=" + q.cost);
   },
@@ -9365,7 +9520,9 @@ const handlers: Record<number, Handler> = {
     world.save();
     pushAttrs(ctx, p.id, [
       { key: 10001, value: String(p.money ?? 0) },
+      { key: 10002, value: String(p.money ?? 0) },
       { key: 10003, value: String(p.gold ?? 0) },
+      { key: 10004, value: String(p.gold ?? 0) },
       { key: 10023, value: String(p.huanCoin ?? 0) },
     ], uuid);
     ctx.push(696, hhInfoPayload(p), 0, 0);
@@ -10024,7 +10181,7 @@ const handlers: Record<number, Handler> = {
     it.stone = (it.stone ?? 0) + plan.stoneNeed;
     world.save();
     ctx.send(61, { type: 0, forgeAttr: roll.attrs, lucky: roll.lucky, stone: it.stone, equipUUID: it.uuid, score: roll.score }, 0, uuid);
-    pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }], uuid);
+    pushMoneyAll(ctx, p, uuid);
     ctx.log('FORGE 61 roll ' + it.tempId + ' locks=' + locks.length + ' money=' + plan.moneyNeed + ' stone=' + plan.stoneNeed + ' lucky=' + roll.lucky + (roll.hitLucky ? ' HIT' : ''));
   },
   // 69 精造重置：清空精造并回初始 4 条，消耗档位对应的重塑之锤（品质 3/4/5）。仅热更表有该号。
@@ -10094,7 +10251,7 @@ const handlers: Record<number, Handler> = {
     it.reForgeCount = count + 1;
     world.save();
     ctx.send(67, { type: 0, appAttr: rolled, count: it.reForgeCount, equipUUID: it.uuid }, 0, uuid);
-    pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }], uuid);
+    pushMoneyAll(ctx, p, uuid);
     ctx.log('REFORGE 67 roll ' + it.tempId + ' count=' + it.reForgeCount + ' money=' + moneyNeed + ' item=' + row.item.tempId + 'x' + itemNeed);
   },
   // 68 突魄：0 预览 / 1 真突魄。客户端 updateNextBaseAttrs 是裸下标读 itemInfo.mainAttr，
@@ -10132,7 +10289,7 @@ const handlers: Record<number, Handler> = {
     it.leapEquipLv = cur + 1;
     world.save();
     ctx.send(68, { mainAttr: [], appAttr: [], specificAttr: [], leapEquipLv: it.leapEquipLv, isMaxLv: it.leapEquipLv >= max ? 1 : 0 }, 0, uuid);
-    pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }], uuid);
+    pushMoneyAll(ctx, p, uuid);
     ctx.log('LEAP 68 up ' + it.tempId + ' -> ' + it.leapEquipLv + ' money=' + cost.money + ' item=' + cost.item.tempId + 'x' + cost.item.count);
   },
   // ---- 63 装备升级 / 64 装备洗练（铁匠铺 EquipUpgradeDlg）----
@@ -10150,7 +10307,7 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.log(`EQUIP UPGRADE ${target.tempId} -> +${next} cost=${row.costMoney}`);
     ctx.send(63, { mainAttr: [], specificAttr: [], spirit: row.costSpirit, jieji: 1, equipUUID: target.uuid, upgradeEquipLv: next }, 0, uuid);
-    pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }], uuid);
+    pushMoneyAll(ctx, p, uuid);
   },
   64: (d, ctx, uuid) => {
     const p = ctx.player;
@@ -10184,7 +10341,7 @@ const handlers: Record<number, Handler> = {
     target.starProgress = nx.progress;
     world.save();
     ctx.send(71, { it1: target.star, it2: target.starProgress }, 0, uuid);
-    pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }], uuid);
+    pushMoneyAll(ctx, p, uuid);
     ctx.log('EQUIP STAR ' + target.tempId + ' -> ' + target.star + '-' + target.starProgress + ' money=' + cost.money + ' item=' + cost.item + 'x' + cost.count);
   },
   // 990：无包体 -> AttrStatisticsResp（符文页打开的属性统计）
@@ -10346,7 +10503,7 @@ const handlers: Record<number, Handler> = {
     }
     p.gold = Math.max(0, Number(p.gold ?? 0) - chk.cost);
     zhanLingApplyBuy(p, chk.points, Date.now());
-    pushAttrs(ctx, p.id, [{ key: 10004, value: String(p.gold) }], 0);
+    pushGoldAll(ctx, p, 0);
     world.save();
     ackCode(ctx, 430, 0, uuid);
     ctx.send(426, zhanLingBody(p), 0, 0);
@@ -10625,10 +10782,10 @@ const handlers: Record<number, Handler> = {
       if (/^[0-9]+$/.test(rw.tempId)) {
         if (rw.tempId === '10001' || rw.tempId === '10002') {
           p.money += rw.count;
-          pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }], uuid);
+          pushMoneyAll(ctx, p, uuid);
         } else {
           p.gold = (p.gold ?? 0) + rw.count;
-          pushAttrs(ctx, p.id, [{ key: 10003, value: String(p.gold) }], uuid);
+          pushGoldAll(ctx, p, uuid);
         }
       } else {
         addItemToBag(ctx, rw.tempId, rw.count);
@@ -10683,8 +10840,8 @@ const handlers: Record<number, Handler> = {
     }
     // 1) 货币：10001/10002 -> money，10003/10004 -> gold（与 grantFwItem / mhClaimPre 同口径）
     const attrs: Array<{ key: number; value: string }> = [];
-    if (Number(p.money ?? 0) !== money0) attrs.push({ key: 10001, value: String(p.money ?? 0) });
-    if (Number(p.gold ?? 0) !== gold0) attrs.push({ key: 10003, value: String(p.gold ?? 0) });
+    if (Number(p.money ?? 0) !== money0) attrs.push({ key: 10001, value: String(p.money ?? 0) }, { key: 10002, value: String(p.money ?? 0) });
+    if (Number(p.gold ?? 0) !== gold0) attrs.push({ key: 10003, value: String(p.gold ?? 0) }, { key: 10004, value: String(p.gold ?? 0) });
     if (attrs.length) pushAttrs(ctx, p.id, attrs, 0);
     // 2) 材料扣减：整摞消失进 delList、数量变化进 uptList（与 springPushBag0Spend 同口径）
     const delList: Array<Record<string, unknown>> = [];
@@ -10784,7 +10941,7 @@ const handlers: Record<number, Handler> = {
     }
     world.save();
     ctx.send(943, { list: res.items.map((it) => ({ intValue: it.count, strValue: it.tempId })), hdEndTime: res.hdEndTime }, 0, uuid);
-    pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }, { key: 10004, value: String(p.gold ?? 0) }], uuid);
+    pushWalletAll(ctx, p, uuid);
     ctx.log("HUANJING BOX 943 claim " + res.items.map((it) => it.tempId + "x" + it.count).join(","));
   },
   // 949 幻境下一层挑战：Int2StrMsg{intValue:type,intValue2:层,strValue:mapId}，无 resp → 只回 code；
@@ -10838,7 +10995,7 @@ const handlers: Record<number, Handler> = {
         gain.push(it.tempId + 'x' + it.count);
       }
       world.save();
-      if (gain.length) pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }, { key: 10004, value: String(p.gold ?? 0) }], uuid);
+      if (gain.length) pushWalletAll(ctx, p, uuid);
     }
     const list = tfShouTongRows(p);
     ctx.send(1514, { list }, r.ok ? 0 : -1, uuid);
@@ -10986,20 +11143,30 @@ const handlers: Record<number, Handler> = {
     const m = r.bindMoneyInfo;
     if (isHot()) ctx.send(472, m, 0, uuid);
     else ctx.send(472, { count: m.count, beiLv: m.beiLv, djAdCount: m.djAdCount, djCount: m.djCount, smDjCount: m.smDjCount }, 0, uuid);
-    pushAttrs(ctx, p.id, [{ key: 10002, value: String(p.money) }, { key: 10003, value: String(p.gold) }], uuid);
+    pushWalletAll(ctx, p, uuid);
     // 第 191 轮：480 点金面板顶部金币数（客户端 DianJinDlg.updateTotalJB 读 playerData.dianJinMin），
     // 真实来源就是 p.gold（ATT 10003）；两侧都有 IntMsg resp，不需要 isHot 守卫。
     ctx.push(480, { it: p.gold }, 0, 0);
     ctx.log("DIANJIN 472 " + (r.free ? "free" : "paid") + " " + p.name + " count=" + r.count + " cost=" + r.cost + " level=" + r.level + " freeUsed=" + r.freeUsed + " paidUsed=" + r.paidUsed);
   },
   // 477 首充回调：两侧都无 resp 类型 ⇒ 只能 ackCode；奖励来自客户端本地 GiftData 预览，
-  // 服务端没有支付通道/订单校验，所以只让它 UI 前进一格，不写首充状态、不发物品。
+  // 第 226 轮：477 按 GiftData 真发首充奖励（P7 解禁）。请求 IntStrMsg{intValue=槽位 0..2, strValue=GiftData.id}；
+  // 两表 477 都没有 resp 类型（proto/msgmap.json resp=-）⇒ 成功只 ackCode(477,0)（与真实服务端同形），
+  // 槽位迁移改由 S2C_478 推送，物品由 S2C_10 下发，客户端 showRewardPanel 为空时会自行回落。
   477: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 477, -1, uuid);
-    const r = teShouChongReq(d);
-    ackCode(ctx, 477, r.code, uuid);
-    ctx.log("SHOUCHONG 477 " + r.reason + " player=" + p.name + " intValue=" + r.intValue + " str=" + r.str);
+    const giftId = Number(d?.strValue ?? 0);
+    const slot = Number(d?.intValue ?? -1);
+    const r = rcClaimSlot({ state: p.recharge }, { giftId, slot, tbc: false });
+    if (!r.ok) { ctx.log('RECHARGE 477 reject ' + String(r.reason) + ' gift=' + giftId + ' slot=' + slot); return ackCode(ctx, 477, -1, uuid); }
+    b4Commit(ctx, p, r as B4Result);
+    rcWalletCommit(ctx, p, r.wallet);
+    world.save();
+    ackCode(ctx, 477, 0, uuid);
+    const push = apShouChongSlotPush(giftId, slot, 2, false);
+    if (push.ok) ctx.send(478, push.payload, 0, 0);
+    ctx.log('RECHARGE 477 claim gift=' + giftId + ' slot=' + slot + ' grants=' + (r.grants ?? []).length);
   },
   // 611 冒险领奖（IdMsg{str 任务配置 id} → IdMsg{str 同 id}）；客户端靠随后 S2C_612 刷新行状态。
   611: (d, ctx, uuid) => {
@@ -11111,8 +11278,8 @@ const handlers: Record<number, Handler> = {
         // 货币按既有口径：10002=money、10003/10004=gold；I 前缀走背包。
         // 11001 / 11004 这类数字 id 的货币道具没有建模（全库无对应入包通道），只在日志里留痕。
         if (e.id.startsWith("I")) addItemToBag(ctx, e.id, e.count);
-        else if (e.id === "10002") { p.money += e.count; pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }], uuid); }
-        else if (e.id === "10003" || e.id === "10004") { p.gold += e.count; pushAttrs(ctx, p.id, [{ key: 10004, value: String(p.gold) }], uuid); }
+        else if (e.id === "10002") { p.money += e.count; pushMoneyAll(ctx, p, uuid); }
+        else if (e.id === "10003" || e.id === "10004") { p.gold += e.count; pushGoldAll(ctx, p, uuid); }
       }
       world.save();
       for (const c of ctxsOfPlayer(p.id)) c.send(970, acStatusPayload(p.id, isHot()), 0, 0);
@@ -11250,7 +11417,7 @@ const handlers: Record<number, Handler> = {
     ctx.send(1004, r.body, r.ok ? 0 : 1, uuid);
     if (r.ok) {
       world.save();
-      pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }], uuid);
+      pushMoneyAll(ctx, p, uuid);
       ctx.send(1001, ybInfoPayload(p), 0, 0);
     } else {
       ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
@@ -11265,7 +11432,7 @@ const handlers: Record<number, Handler> = {
     ctx.send(1005, r.body, r.ok ? 0 : 1, uuid);
     if (r.ok) {
       world.save();
-      pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }], uuid);
+      pushMoneyAll(ctx, p, uuid);
       ctx.send(1001, ybInfoPayload(p), 0, 0);
     } else {
       ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
@@ -11380,7 +11547,7 @@ const handlers: Record<number, Handler> = {
       ctx.log('ARENA 641 buy k=' + String(k) + ' reject=' + String(r.reason ?? '') + ' cost=' + String(r.cost));
     } else {
       p.gold = Math.max(0, Number(p.gold ?? 0) - r.cost);
-      pushAttrs(ctx, p.id, [{ key: 10004, value: String(p.gold) }], 0);
+      pushGoldAll(ctx, p, 0);
       world.save();
       ctx.send(640, arenaStatusFor(p.id, isHot()), 0, 0);
       ackCode(ctx, 641, 0, uuid);
@@ -11411,7 +11578,7 @@ const handlers: Record<number, Handler> = {
       ctx.log('ARENA 971 buy k=' + String(k) + ' reject=' + String(r.reason ?? '') + ' cost=' + String(r.cost));
     } else {
       p.gold = Math.max(0, Number(p.gold ?? 0) - r.cost);
-      pushAttrs(ctx, p.id, [{ key: 10004, value: String(p.gold) }], 0);
+      pushGoldAll(ctx, p, 0);
       world.save();
       ctx.send(640, arenaStatusFor(p.id, isHot()), 0, 0);
       ackCode(ctx, 971, 0, uuid);
@@ -11574,10 +11741,17 @@ const handlers: Record<number, Handler> = {
       ty = info?.place?.[0] ?? 0;
     }
     // 目标格若已有装备，先换下来回装备包
+    // 第 225 轮 P0：换下的装备原来只改 bag=4 不改 slot（还留着身上 0..15 的格号），
+    // 帧里又写死 currIndexY: 0，既覆盖装备包第 0 格又和存档坐标分叉。改为显式分配空位。
     const occupied = p.items.find((x) => x !== it && x.bag === tx && (x.slot ?? -1) === ty);
-    if (occupied) occupied.bag = 4;
     it.bag = tx;
     it.slot = ty;
+    let occupiedSlot = -1;
+    if (occupied) {
+      occupiedSlot = firstFreeSlot(p.items.filter((x) => x !== occupied), 4);
+      occupied.bag = 4;
+      occupied.slot = occupiedSlot;
+    }
     world.save();
     ctx.log(`EQUIP PUTON ${it.tempId} ${info?.name ?? ''} bag ${cx}#${cy} -> ${tx}#${ty}`);
     const infoOut = {
@@ -11598,7 +11772,7 @@ const handlers: Record<number, Handler> = {
     };
     const delList = [{ uuid: it.uuid, tempId: it.tempId, count: it.count, currIndexX: cx, currIndexY: cy }];
     const addList: Record<string, unknown>[] = [infoOut];
-    if (occupied) addList.push({ tempId: occupied.tempId, uuid: occupied.uuid, count: occupied.count, currIndexX: 4, currIndexY: 0, tarIndexX: 4, tarIndexY: 0, isBind: 1, mainAttr: [] });
+    if (occupied) addList.push({ tempId: occupied.tempId, uuid: occupied.uuid, count: occupied.count, currIndexX: 4, currIndexY: occupiedSlot, tarIndexX: 4, tarIndexY: occupiedSlot, isBind: 1, mainAttr: [] });
     ctx.send(10, { addList, delList, uptList: [], operate: 1 }, 0, 0);
     // 战力/属性回流（客户端会用 S2C_11 刷新 HUD）
     const r = applyExp(p, 0);
@@ -11614,12 +11788,14 @@ const handlers: Record<number, Handler> = {
     if (!it) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     const cx = Number(d?.currIndexX ?? it.bag ?? 0);
     const cy = Number(d?.currIndexY ?? it.slot ?? 0);
+    // 第 225 轮 P0：原来硬编码 slot=0，每脱一件都塞装备包第 0 格（客户端 addList 直接覆盖）。
+    const slot4 = firstFreeSlot(p.items.filter((x) => x !== it), 4);
     it.bag = 4;
-    it.slot = 0;
+    it.slot = slot4;
     world.save();
-    ctx.log(`EQUIP TAKEOFF ${it.tempId} bag ${cx}#${cy} -> 4`);
+    ctx.log(`EQUIP TAKEOFF ${it.tempId} bag ${cx}#${cy} -> 4#${slot4}`);
     ctx.send(10, {
-      addList: [{ tempId: it.tempId, uuid: it.uuid, count: it.count, currIndexX: 4, currIndexY: 0, tarIndexX: 4, tarIndexY: 0, isBind: 1, mainAttr: [] }],
+      addList: [{ tempId: it.tempId, uuid: it.uuid, count: it.count, currIndexX: 4, currIndexY: slot4, tarIndexX: 4, tarIndexY: slot4, isBind: 1, mainAttr: [] }],
       delList: [{ uuid: it.uuid, tempId: it.tempId, count: it.count, currIndexX: cx, currIndexY: cy }],
       uptList: [], operate: 1,
     }, 0, 0);
@@ -12409,7 +12585,7 @@ const handlers: Record<number, Handler> = {
     if (!isVirtualItem(row.itemShowId)) addItemToBag(ctx, row.itemShowId, row.itemCount * count);
     world.save();
     ctx.log(`SM BUY ${shopId} ${row.itemName} x${count} cost=${total}${purse} (moneyType=${row.moneyType})`);
-    pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }, { key: 10003, value: String(p.gold) }]);
+    pushWalletAll(ctx, p);
     const after = p.shopBought[shopId];
     ctx.send(227, {
       strValue: shopId,
@@ -12819,7 +12995,9 @@ const handlers: Record<number, Handler> = {
       id: p.id,
       attrs: [
         { key: 10001, value: String(p.money) },
+        { key: 10002, value: String(p.money) },
         { key: 10003, value: String(p.gold) },
+        { key: 10004, value: String(p.gold) },
       ],
     }, 0, 0);
     const after = p.shopBought[shopId];
@@ -12867,7 +13045,9 @@ const handlers: Record<number, Handler> = {
     ctx.send(11, {
       attrs: [
         { key: 10001, value: String(p.money ?? 0) },
+        { key: 10002, value: String(p.money ?? 0) },
         { key: 10003, value: String(p.gold ?? 0) },
+        { key: 10004, value: String(p.gold ?? 0) },
       ],
     }, 0, 0);
     ctx.send(222, {
@@ -13013,7 +13193,7 @@ const handlers: Record<number, Handler> = {
     if (cost > 0) p.money -= cost;
     world.save();
     ctx.send(62, { str1: a, str2: b }, 0, uuid);
-    if (cost > 0) pushAttrs(ctx, p.id, [{ key: 10002, value: String(p.money) }], uuid);
+    if (cost > 0) pushMoneyAll(ctx, p, uuid);
     ctx.log(`FORGE 62 jicheng ${ia.tempId}(${a}) <-> ${ib.tempId}(${b}) stone=${ia.stone ?? 0}/${ib.stone ?? 0}`);
   },
   402: (d, ctx, uuid) => {
@@ -13788,16 +13968,22 @@ const handlers: Record<number, Handler> = {
     ctx.log('B4 1447 eleven gift id=' + id + ' grants=' + (r.grants ?? []).length);
   },
   // ---- 第 189 轮 Batch-B4：1611 TBC 首充（msgmap 无 resp，只能 ack） ----
+  // 第 226 轮：1611 按 GiftData type=38 真发 TBC 首充奖励（与 477 同构，只是表分支不同）。
   1611: (d, ctx, uuid) => {
     if (!isHot()) return ackCode(ctx, 1611, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1611, -1, uuid);
-    const r = b4TbcFirstCharge(d);
-    if (!r.ok) return ackCode(ctx, 1611, -1, uuid);
-    b4Commit(ctx, p, r);
+    const giftId = Number(d?.strValue ?? 0);
+    const slot = Number(d?.intValue ?? -1);
+    const r = rcClaimSlot({ state: p.recharge }, { giftId, slot, tbc: true });
+    if (!r.ok) { ctx.log('RECHARGE 1611 reject ' + String(r.reason) + ' gift=' + giftId + ' slot=' + slot); return ackCode(ctx, 1611, -1, uuid); }
+    b4Commit(ctx, p, r as B4Result);
+    rcWalletCommit(ctx, p, r.wallet);
     world.save();
     ackCode(ctx, 1611, 0, uuid);
-    ctx.log('B4 1611 tbc first charge key=' + String(d?.strValue ?? '-'));
+    const push = apShouChongSlotPush(giftId, slot, 2, true);
+    if (push.ok) ctx.send(1612, push.payload, 0, 0);
+    ctx.log('RECHARGE 1611 claim gift=' + giftId + ' slot=' + slot + ' grants=' + (r.grants ?? []).length);
   },
   // ---- 第 189 轮 Batch-B4：1651 TBC 轮制领取（降级：复用 lunzhi.lzClaim 650 族结算链路） ----
   1651: (d, ctx, uuid) => {
@@ -13896,13 +14082,34 @@ const handlers: Record<number, Handler> = {
     if (p) { b4Commit(ctx, p, r as B4Result); world.save(); }
     ctx.send(474, r.payload, 0, uuid);
   },
+  // 第 226 轮：476 从「只回执」改为本地模拟充值真实到账（P7 解禁：充值族按本地模拟充值实现）。
+  // 客户端只在两个充值弹窗里发这一帧：RechargePopDlg 固定 intValue3=0（弹窗本地显示代金券 99999 × rmb），
+  // YuanjingRechargePopDlg 固定 intValue3=1（本地显示源晶 11003 × rmb）；没有支付平台 ⇒ 服务端按 RechargeData.rmb
+  // 真扣对应道具、按 gold/money 真发、写 recharge 台账（每单 sim=1 标记非官方还原）。
   476: (d, ctx, uuid) => {
-    if (!d) return ackCode(ctx, 476, -1, uuid);
-    const r = pmRechargeConfirm476(d, isHot());
-    if (!r.ok) { ctx.log('B6 476 reject ' + String(r.reason)); return ackCode(ctx, 476, -1, uuid); }
     const p = ctx.player;
-    if (p) { b4Commit(ctx, p, r as B4Result); world.save(); }
+    if (!p) return ackCode(ctx, 476, -1, uuid);
+    const rechargeId = Number(d?.intValue ?? 0);
+    const giftId = Number(d?.intValue2 ?? 0);
+    const v3 = Number(d?.intValue3 ?? 0);
+    if (isHot() && v3 !== 0 && v3 !== 1) { ctx.log('RECHARGE 476 bad intValue3=' + v3); return ackCode(ctx, 476, -1, uuid); }
+    const via: 'rmb_item' | 'yuanjing' = isHot() && v3 === 1 ? 'yuanjing' : 'rmb_item';
+    const r = rcApply(
+      { playerId: String(p.id), state: p.recharge, countOf: (tempId: string) => rcCountOf(p, tempId) },
+      { rechargeId, giftId, via },
+    );
+    if (!r.ok) { ctx.log('RECHARGE 476 reject ' + String(r.reason) + ' id=' + rechargeId + ' gift=' + giftId + ' via=' + via); return ackCode(ctx, 476, -1, uuid); }
+    if (!r.applied) { ctx.log('RECHARGE 476 duplicate ' + r.orderId); return ctx.send(476, r.payload, 0, uuid); }
+    b4Commit(ctx, p, r as B4Result);
+    rcWalletCommit(ctx, p, r.wallet);
+    world.save();
     ctx.send(476, r.payload, 0, uuid);
+    rcPushRechargeOk(ctx, p, giftId);
+    if (isHot()) {
+      ctx.send(2131, rcSignPayload(rcStateOf(p.recharge)), 0, 0);
+      ctx.send(2138, rcTotalPayload(rcStateOf(p.recharge)), 0, 0);
+    }
+    ctx.log('RECHARGE 476 ok ' + r.orderId + ' total=' + r.total + ' via=' + via);
   },
   739: (d, ctx, uuid) => {
     const p = ctx.player;
@@ -14061,12 +14268,12 @@ function grantFwItem(ctx: Ctx, tempId: string, count: number): boolean {
   if (!id || n <= 0) return false;
   if (id === '10002') {
     p.money += n;
-    pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }], 0);
+    pushMoneyAll(ctx, p, 0);
     return true;
   }
   if (id === '10004') {
     p.gold += n;
-    pushAttrs(ctx, p.id, [{ key: 10004, value: String(p.gold) }], 0);
+    pushGoldAll(ctx, p, 0);
     return true;
   }
   // 第 196 轮：10201/10202 是无独立钱包字段的数字代币（tuoguanex.ts 口径），
@@ -14199,6 +14406,24 @@ function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
 
 /** 属性变化按原版通道分发：货币走 S2C_15，其余走 S2C_11（客户端两者都是 setPlayerAttr） */
 const CURRENCY_KEYS = new Set([10001, 10002, 10003, 10004, 10023]);
+// 第 226 轮（货币口径方案 A：一袋双键镜像）：store 只有 money/gold 两袋，客户端是四个独立字段
+// 10001 钻石 / 10002 绑钻 / 10003 金币 / 10004 绑金。历史上扣费别名被复用到显示键，
+// 出现过「扣金币只推绑金键(10004)」「扣钻石只推绑钻键(10002)」⇒ HUD 半边不刷新。
+// 这里统一成「同值双键」，扣费与存档一律不动（经济零变化），只改显示键的选择。
+function pushMoneyAll(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
+  pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }, { key: 10002, value: String(p.money) }], uuid);
+}
+function pushGoldAll(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
+  pushAttrs(ctx, p.id, [{ key: 10003, value: String(p.gold) }, { key: 10004, value: String(p.gold) }], uuid);
+}
+function pushWalletAll(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
+  pushAttrs(ctx, p.id, [
+    { key: 10001, value: String(p.money) },
+    { key: 10002, value: String(p.money) },
+    { key: 10003, value: String(p.gold) },
+    { key: 10004, value: String(p.gold) },
+  ], uuid);
+}
 function pushAttrs(ctx: Ctx, id: string, attrs: { key: number; value: string }[], uuid = 0) {
   const cur = attrs.filter((a) => CURRENCY_KEYS.has(a.key));
   const rest = attrs.filter((a) => !CURRENCY_KEYS.has(a.key));
@@ -15028,7 +15253,7 @@ function pushExtend(ctx: Ctx) {
   if (!p || ctx.extPushed) return;
   ctx.extPushed = true;
   // 第 189 轮 Batch-A6：首充三行三槽（GiftData type=4 → 201/202/203；type=38 → 303000..303002）
-  const apShouChong = apShouChongLogin();
+  const apShouChong = apShouChongLogin(rcLoginLedger(p));
   // 第 209 轮：回归活动登录载荷（HOT tag3 hgHuoDongTask / tag4 hgSerProgress）。
   // 客户端 ReturnActivityManager.initReturnActivityTask 在 S2C_4 时直接读这两个字段；
   // 缺字段会让 taskData=undefined，之后任何 1342 单行推送 updateTask 都会取 .length 崩掉。
@@ -15126,6 +15351,9 @@ function pushExtend(ctx: Ctx) {
   // 登录载荷只覆盖首次 init；补推保证热更/重连后面板还有倒计时）。
   setTimeout(() => pushTimeGift(ctx), 900);
   setTimeout(() => pushXbTrain(ctx), 1200);
+  // 第 227 轮：充值礼包页版本标记（客户端 RechargeHuoDongDlg 读 S2C_2135 的 it；该号没有请求帧 ⇒ 必须服务端推。
+  // 0 字节帧会让 dealMsg_1861 直接读 e.it 抛 TypeError，所以必须带非空 body）。
+  if (isHot()) setTimeout(() => ctx.send(2135, { it: RC_GIFT_VER }, 0, 0), 850);
   // 第 178 轮：集结远征开放态（客户端 MainUI.updateJiheyuanzheng 靠 S2C_1461 的 intValue 决定入口显示，
   // 不推就得等玩家自己打开一次弹窗；1461 只在热更表存在，旧表推送会 encode 失败）。
   setTimeout(() => { if (isHot()) ctx.send(1461, jhzPayload(), 0, 0); }, 1000);

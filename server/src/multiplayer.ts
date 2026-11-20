@@ -74,6 +74,10 @@ function kickSameRole(peer: MpPeer): void {
     for (const q of [...set]) {
       if (q !== peer && q.player?.id === peer.player.id) {
         q.log('M3 kicked: same role logged in elsewhere');
+        // 第 226 轮（P7 解禁 36）：顶号通知。客户端 NetClient 的 netFun[S2C_36] 收到 it=2 会自己
+        // disconnect() 并关掉重连，所以服务端不主动 ws.close() —— 强关反而走「意外断线」分支触发 doReconnect。
+        // 顺序：先 36（旧连接客户端立刻断）→ 再 21 离场广播 → 再摘场景登记。
+        emit(q, 36, { it: 2 });
         announceLeave(q, mapId);
         removeFrom(q, mapId);
         loc.delete(q.connId);

@@ -14,6 +14,7 @@ import WebSocket from 'ws';
 import { readFileSync, readdirSync } from 'node:fs';
 import protobuf from 'protobufjs';
 import { firstFreeSlot, slotViewOf, itemEntry, bagCap } from '../server/src/bagslot.ts';
+import { bankPages, pageCapacity } from '../server/src/bank.ts';
 
 const fails = [];
 let pass = 0;
@@ -31,6 +32,11 @@ eq('firstFreeSlot 空背包从 0 开始', firstFreeSlot([], 0), 0);
 const full = Array.from({ length: bagCap(0) }, (_, i) => ({ bag: 0, slot: i }));
 eq('firstFreeSlot 满背包续排到 cap', firstFreeSlot(full, 0), bagCap(0));
 ok('bagCap 来自 ConstantData（pBag=560 / bagMax=320 / storage=240）', bagCap(0) === 560 && bagCap(4) === 320 && bagCap(1) === 240, JSON.stringify({ b0: bagCap(0), b1: bagCap(1), b4: bagCap(4) }));
+// 银行格子号是跨页全局序号（bank.ts pageStart/pageCapacity）：容量必须取 Σ 各页，否则第 1 页起会被压回 0..59 撞格。
+const bankTotal = bankPages().reduce((sum, _p, i) => sum + pageCapacity(i), 0);
+ok('bagCap(6) = 银行跨页总容量（不是单页 bankLattice）', bagCap(6) === bankTotal && bagCap(6) >= 2 * 60, JSON.stringify({ cap6: bagCap(6), bankTotal, pages: bankPages().length }));
+const bankView = slotViewOf([{ bag: 6, slot: 0 }, { bag: 6, slot: 60 }, { bag: 6, slot: 119 }], 6);
+ok('slotViewOf 保留银行跨页全局序号（60/119 不压回 0..59）', bankView.join(',') === '0,60,119', JSON.stringify(bankView));
 const view = slotViewOf([{ bag: 0, slot: 5 }, { bag: 0, slot: 5 }, { bag: 0, slot: 9999 }], 0);
 ok('slotViewOf 坐标在容量内唯一', new Set(view.filter((y) => y < bagCap(0))).size === view.filter((y) => y < bagCap(0)).length, JSON.stringify(view));
 ok('slotViewOf 保留合法真实 slot', view[0] === 5, JSON.stringify(view));
@@ -58,6 +64,10 @@ for (const [needle, why] of forbidden) {
   ok('源码守卫：禁止 ' + why + '（' + needle + '）', hit.length === 0, hit.join(','));
 }
 ok('源码守卫：登录全量走 slotViewOf', idx.includes('slotViewOf(bagItems, it)'));
+// 第 225 轮 P0 回归守卫：脱装备/换装必须显式分配装备包空位，不能硬编码 slot=0。
+ok('源码守卫：C2S_51 脱装备走 firstFreeSlot(4)', idx.includes('firstFreeSlot(p.items.filter((x) => x !== it), 4)'));
+ok('源码守卫：C2S_52 换下的装备分配空位并下发同一坐标', idx.includes('firstFreeSlot(p.items.filter((x) => x !== occupied), 4)') && idx.includes('currIndexY: occupiedSlot, tarIndexX: 4, tarIndexY: occupiedSlot'));
+ok('源码守卫：禁止把装备包格子写死成 4#0', idx.indexOf('it.slot = 0;') < 0);
 
 // uptList 每条都必须带 tar（空数组除外）
 const uptBad = [];
@@ -129,8 +139,11 @@ if (E2E) {
     const t = root.lookupType(n);
     return t.toObject(t.decode(buf), { longs: Number, defaults: false });
   };
-  const p1 = (world.players ?? []).find((p) => p.accountId === 'test1');
-  ok('e2e 前提：存档里有 test1', !!p1);
+  // 存档里可能有多个 accountId=test1 的角色（当前是两个），find() 取到哪个取决于数组顺序；
+  // 取件数最多的那个，保证 e2e 一定有可用道具（slotsync-review P1-5）。
+  const test1s = (world.players ?? []).filter((p) => p.accountId === 'test1');
+  const p1 = test1s.slice().sort((x, y) => (y.items?.length ?? 0) - (x.items?.length ?? 0))[0];
+  ok('e2e 前提：存档里有 test1', !!p1 && (p1.items?.length ?? 0) > 0, JSON.stringify(test1s.map((p) => [p.id, p.items?.length ?? 0])));
   if (p1) {
     const ws = new WebSocket('ws://127.0.0.1:' + PORT);
     const inbox = [];
@@ -163,8 +176,11 @@ if (E2E) {
       await send(3, { str: p1.id });
       await sleep(1200);
       inbox.length = 0;
+      // 盘上口径必须现读：模块加载时的 world 可能是几秒前的快照（slotsync-review P1-5）。
+      const freshWorld = JSON.parse(readFileSync(WORLD, 'utf8'));
+      const diskPlayer = (freshWorld.players ?? []).find((p) => p.id === p1.id) ?? p1;
       const diskBags = new Map();
-      for (const it of p1.items ?? []) {
+      for (const it of diskPlayer.items ?? []) {
         const b = it.bag ?? 0;
         if (!diskBags.has(b)) diskBags.set(b, []);
         diskBags.get(b).push(it);

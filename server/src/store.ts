@@ -668,6 +668,8 @@ export interface PlayerRecord {
   };
   /** 第 189 轮 Batch-B4：14 个 HOT-only 号统一台账（键自带协议号前缀） */
   b4Ledger?: Record<string, number>;
+  /** 第 226 轮：本地模拟充值台账 + 充值活动状态（语义见 server/src/recharge.ts 的 RcState；每单 sim=1 = 本地设计值·非官方还原）。 */
+  recharge?: unknown;
   /** 第 189 轮 Batch-B6：跨服登录握手快照（只记来源，绝不落 token）。 */
   crossLogin?: { accId?: string; svrId?: string; pid?: string; playerId?: string; hot?: boolean; at?: number };
   /** 第 189 轮 Batch-B4：半周年寻宝抽奖进度（C2S_1884 → TanBaoInfo） */

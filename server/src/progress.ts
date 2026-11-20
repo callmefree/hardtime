@@ -71,8 +71,10 @@ export function attrsOf(r: ExpResult, extra: { hp?: number; mp?: number; money?:
   }
   // 其它子系统的加成
   if (extra.extraAttrs) for (const kv of extra.extraAttrs) a.push({ key: kv.key, value: kv.value } as never);
-  if (extra.money != null) a.push({ key: 10001, value: String(extra.money) } as never);
-  if (extra.gold != null) a.push({ key: 10003, value: String(extra.gold) } as never);
+  // 第 226 轮（货币口径方案 A）：store 只有 money/gold 两袋，客户端 10002/10004 是独立显示字段。
+  // 这里补镜像键（同值），一次覆盖登录 S2C_3、升级、以及所有走 attrsOf 的属性通道。
+  if (extra.money != null) a.push({ key: 10001, value: String(extra.money) } as never, { key: 10002, value: String(extra.money) } as never);
+  if (extra.gold != null) a.push({ key: 10003, value: String(extra.gold) } as never, { key: 10004, value: String(extra.gold) } as never);
   return a;
 }
 

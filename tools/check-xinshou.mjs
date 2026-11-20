@@ -213,7 +213,20 @@ function client(tag) {
     if (len > 0 && (msgmap.resp[String(id)] || msgmap.req[String(id)])) { try { d = dec(id, b.subarray(14)); } catch { d = null; } }
     got.push({ id, uuid, code, len, d });
   });
-  const send = async (id, o) => { ws.send(frame(id, seq++, enc(id, o))); await sleep(320); };
+  // 第 226 轮（F13① 第三个反例）：原来固定 sleep(320)，满负载下服务端回包会晚于 320ms
+  // （acc5 实测 1180 用了 373ms，traffic log 同一 uuid 回 code=0），断言随即读到旧帧 ⇒ 假红。
+  // 改为：有 resp 类型时对该号做有界轮询（≤2000ms，等到「比发帧前多一条同号回包」），无 resp 类型保持短 sleep。
+  const send = async (id, o) => {
+    const mid = id;
+    const before = got.filter((x) => x.id === mid && x.uuid !== 0).length;
+    ws.send(frame(id, seq++, enc(id, o)));
+    if (!msgmap.resp[String(mid)]) { await sleep(120); return; }
+    const t0 = Date.now();
+    while (Date.now() - t0 < 2000) {
+      if (got.filter((x) => x.id === mid && x.uuid !== 0).length > before) return;
+      await sleep(30);
+    }
+  };
   const clear = () => { got.length = 0; };
   const hits = (mid) => got.filter((x) => x.id === mid);
   const resps = (mid) => hits(mid).filter((x) => x.uuid !== 0);

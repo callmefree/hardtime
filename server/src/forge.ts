@@ -36,6 +36,10 @@ export interface ForgeStage {
   luckyMax: number;
   stoneItem: string;
   resetItems: Array<{ tempId: string; count: number } | null>;
+  /** 第 226 轮：1304 清腐化的真实消耗（EquipsStageData.jinghua 列 = 客户端确认弹窗显示的那笔）。 */
+  jinghuaCost: CostPair | null;
+  /** 第 226 轮：腐化/精炼消耗（EquipsStageData.fuhua 列，归 C2S_1303 侧；1304 只清状态不扣这笔）。 */
+  fuhuaCost: CostPair | null;
 }
 
 export interface JingzaoRow {
@@ -167,7 +171,7 @@ export function fgStageOf(lv: number): ForgeStage {
   }
   if (!pick && t.rows.length) pick = t.rows[t.rows.length - 1];
   if (!pick) {
-    return { stage: 1, lvMin: 1, lvMax: 19, stoneCost: 1, luckyMax: 5, stoneItem: 'I0020005', resetItems: [null, null, null] };
+    return { stage: 1, lvMin: 1, lvMax: 19, stoneCost: 1, luckyMax: 5, stoneItem: 'I0020005', resetItems: [null, null, null], jinghuaCost: null, fuhuaCost: null };
   }
   const rng = intArr(cell(t, pick, 'itemLevel'));
   const reset = ['chongzhi_zi', 'chongzhi_cheng', 'chongzhi_hong'].map((k) => {
@@ -182,6 +186,8 @@ export function fgStageOf(lv: number): ForgeStage {
     luckyMax: intOf(cell(t, pick, 'jingZaoLucky'), 5) || 5,
     stoneItem: cell(t, pick, 'item_jingzao') || 'I0020005',
     resetItems: reset,
+    jinghuaCost: fgParseCost(cell(t, pick, 'jinghua'))[0] ?? null,
+    fuhuaCost: fgParseCost(cell(t, pick, 'fuhua'))[0] ?? null,
   };
 }
 

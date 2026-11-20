@@ -84,22 +84,28 @@ const FAMILIES = [
   {
     slug: 'magicbox',
     status: 'deferred-external',
-    basis: '第 220 轮 R7 授权自决 q7 魔盒数值口径 → 归档 deferred-external：EquipRandomData.txt 4089 行只有属性名+权重（mainAttrName_0..3 / specificName / appAttrName，无任何数值），EquipsData.txt 的 random=1 模板 4088 行属性列全空，677 个抓包文件 4.7GB 扫到 0 个随机实例样本——数值规则既不在仓库也不在线上流量，自造数值撞 R5。第 213 轮产出实现建议文档 docs/magicbox-implementation-proposal.md；第 214 轮落地第一期地基（server/src/equiprandom.ts 加载器 + ItemRecord.random/fuhua + itemInfoOf 实例优先，覆盖率数字不变），但四号接线无真实数值可算，维持归档。1304 另缺 resp 类型，与 no-resp-type 族同源。',
+    basis: '第 220 轮 R7 授权自决 q7 魔盒数值口径 → 归档 deferred-external：EquipRandomData.txt 4089 行只有属性名+权重（mainAttrName_0..3 / specificName / appAttrName，无任何数值），EquipsData.txt 的 random=1 模板 4088 行属性列全空，677 个抓包文件 4.7GB 扫到 0 个随机实例样本——数值规则既不在仓库也不在线上流量，自造数值撞 R5。第 213 轮产出实现建议文档 docs/magicbox-implementation-proposal.md；第 214 轮落地第一期地基（server/src/equiprandom.ts 加载器 + ItemRecord.random/fuhua + itemInfoOf 实例优先，覆盖率数字不变），但四号接线无真实数值可算，维持归档。1304 另缺 resp 类型，与 no-resp-type 族同源。**第 226 轮：1304（清腐化）已真实化并从本族移出** —— 客户端只读 code 不读 body，消耗可直接由 EquipsStageData 的 jinghua/fuhua 列推导（真实扣费后才删 fuhua 标记），不依赖缺失的随机属性数值；剩下 1291/1292/1303 仍然等数值口径。',
     title: '魔盒转化/腐化（MagicBox 族）无存储模型',
-    ids: [1291, 1292, 1303, 1304],
+    ids: [1291, 1292, 1303],
     why: '1291/1292 是装备转化、1303/1304 是腐化，都需要「转化产物表 + 玩家转化记录」；服务端两者都没有，§6 既定阻塞项。',
     need: '等官方随机属性数值规则（或含随机实例的服务端抓包样本）到位；在此之前不为覆盖率编造数值。解锁后按 docs/magicbox-implementation-proposal.md 分两期：实例模型 → 四号接线。',
-    after: '解锁 4 个 C2S + 3 个可编码 S2C（1304 无 resp 类型，仍需热更表补类型）。'
+    after: '解锁剩余 3 个 C2S（1291/1292/1303）；1304 已于第 226 轮解锁（ack 无 body，客户端只读 code）。'
   },
   {
     slug: 'pay-callback',
-    status: 'out-of-scope',
-    basis: '用户口径①：充值相关一律不做。本服收不到平台 SDK 的已支付事件，任何到账/已领取状态都只能伪造流水。',
-    title: '充值到账链路缺平台回调',
+    status: 'done',
+    basis: '**已解除（第 226/227 轮，项目卡 P7：用户 2026-11-20 授权把「充值一律不做」改成「本地模拟充值」）**。' +
+      '原口径「用户口径①：充值相关一律不做」已被 P7 取代：不接任何支付平台、不生成可进支付 SDK 的订单号，' +
+      '只做「玩家用自己的代金券 99999 / 源晶 11003 兑换 → 服务端真扣真发 → 落真实台账」的闭环，' +
+      '每单带机器可读标记 sim=1 = 本地设计值·非官方还原（docs/status.md 第 226/227 轮有完整口径与诚实边界）。' +
+      '落地：server/src/recharge.ts（476 下单真扣 + 477/1611 领槽 + 2131/2132 充值签到 + 2137/2138 累计 + 2133/2134 礼包 + 2135 版本标记），' +
+      '接线 server/src/index.ts，探针 check-recharge-unit/e2e + check-gift2133-unit/e2e 全绿。' +
+      '仍未做且不属于本族：真实支付回调、广告补签/翻倍（无广告 SDK）、跨服充值同步、平台订单核对、VIP 体系（不在仓库）。',
+    title: '充值族（平台回调缺位 → 本地模拟充值已解禁）',
     ids: [475, 478, 479, 1612, 2132, 2133, 2134, 2135, 2136, 2137, 2138],
     why: '充值成功由客户端平台 SDK（微信/支付宝/AppStore）回调，本服收不到任何「订单已支付」事件；没有该事件，充值面板的已领取/已到账状态无法真实迁移。',
     need: '一个可信订单来源：接平台服务端回调（需商户号与回调地址），或做仅测试环境的「模拟到账」开关（必须标注非生产）。',
-    after: '解锁 475/478/479/1612 首充与累充面板、2132-2138 充值签到/礼包/累计的 S2C；C2S 侧领取动作才有真实状态可改。'
+    after: '475/478/479/1612 首充与累充面板、2131-2138 充值签到/礼包/累计的 S2C 均已按本地模拟台账下发；2133/2134 礼包第一/二页真扣真发，第三页因客户端取值键错配恒空。'
   },
   {
     slug: 'no-resp-type',
@@ -108,7 +114,8 @@ const FAMILIES = [
       '但它们本来就只需要一个 code（逐号核对客户端消费者，全部是 0==t 才继续、body 字段一个都不读），' +
       '服务端也一直在用 ctx.ack 发空帧，只是旧统计针不收 ctx.ack，把 20 号误算成缺口。' +
       '683 本轮补了 ack（MountTipDlg.onUpdateMountShow 此前永远等不到回调），1631/1811 走 glStartReq 形参 ack。' +
-      '剩下 1304（魔盒清腐化）需要 body 语义 + 热更表 resp 类型，与 magicbox 族同源，按第 220 轮 R7 拍板随魔盒归档 deferred-external（无随机属性数值即无腐化 body 可回）。',
+      '剩下 1304（魔盒清腐化）需要 body 语义 + 热更表 resp 类型，与 magicbox 族同源，按第 220 轮 R7 拍板随魔盒归档 deferred-external（无随机属性数值即无腐化 body 可回）。' +
+      '**第 226 轮：1304 已按「只读 code」的真实契约落地（真扣 EquipsStageData.jinghua/fuhua + 删 fuhua 标记 + ackCode），本族因此清零** —— 它从来不需要 body，是旧统计按「缺 resp 类型」误算成欠债。',
     title: '空帧型 S2C 缺 resp 类型：只剩 1304 需要真 body',
     ids: [],
     dynamic: 'noresp',

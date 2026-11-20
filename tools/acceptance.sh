@@ -104,6 +104,8 @@ run tuanben_unit      node tools/check-tuanben.mjs --unit
 run tbc_unit          node tools/check-tbc.mjs --unit
 run smbz_unit         node tools/check-smbz.mjs --unit
 run magicbox_unit     node tools/check-magicbox.mjs --unit
+# 第 226 轮：1304 清腐化（真扣 EquipsStageData.jinghua + 删 ItemRecord.fuhua，拒绝路径零副作用）
+run magicbox1304_unit node tools/check-magicbox-1304-unit.mjs
 run mt_unit           node tools/check-mt.mjs --unit
 run mt_favor_unit     node tools/check-mt-favor.mjs --unit
 run labourday_unit    node tools/check-labourday.mjs --unit
@@ -148,7 +150,27 @@ run hecheng_unit        node tools/check-hecheng.mjs
 run zidongjinshi_unit  node tools/check-zidongjinshi-unit.mjs
 # 第 225 轮：存档一致性自愈离线单测（四类问题识别 / 只动 slot 与指针 / 幂等 / 守恒 / 启动两分支）
 run savefix_unit        node tools/check-savefix.mjs
-run slot_sync_unit     SLOT_SYNC_E2E=0 node tools/check-slot-sync.mjs
+# ！E2E 分支会真用一件道具消耗共享存档，门禁里强制只跑离线部分：env 前置必须是命令的一部分。
+# 同上，但 e2e 分支要真连服务 + 真用一件道具：复制存档起独立端口（9110），不碰共享 HOT 存档。
+run slot_sync_unit     env SLOT_SYNC_E2E=0 node tools/check-slot-sync.mjs
+run slot_sync_e2e      bash tools/run-slot-sync-e2e.sh
+# 第 225 轮：装备穿/脱（C2S_52/C2S_51）格子号回归 —— 复制存档起独立端口（9111）真穿真脱，不碰共享 HOT 存档。
+run equip_slot_e2e     bash tools/run-equip-slot-e2e.sh
+# 第 226 轮：36 顶号通知（kickSameRole 只发一帧 it=2，且 36 在 21 之前）
+run kick36_unit        node tools/check-kick36-unit.mjs
+# 第 226 轮：充值族本地模拟充值纯逻辑（476 真扣真发台账 / 幂等窗口 / 477+1611 槽位 / 2131+2132 签到 / 2137+2138 累计）
+run recharge_unit      node tools/check-recharge-unit.mjs
+run gift2133_unit      node tools/check-gift2133-unit.mjs
+# 第 226 轮：真实扣券/发货币/写单/领槽/签到/累计 的端到端回归。
+# 自带独立存档 + 9112 端口，不改共享 HOT 服的 world.json（F13 纪律）。
+run recharge_e2e       bash tools/run-recharge-e2e.sh
+run gift2133_e2e       bash tools/run-gift2133-e2e.sh
+# 第 226 轮：1304 清腐化端到端（独立存档 + 9114 端口，带腐化夹具；成功空 ack / 重复与无腐化一律 -1）
+run magicbox1304_e2e  bash tools/run-magicbox1304-e2e.sh
+
+# 第 226 轮：货币推送口径（方案 A 一袋双键镜像）+ 跨服 42 守卫
+run wallet_attrs      env PORT=9100 PROTO_DIR=hot WORLD=server/data/world.json node tools/check-wallet-attrs.mjs
+run cross42_guard     node tools/check-cross42-guard.mjs
 # 端到端探针 tools/check-zidongjinshi.mjs 依赖 WORLD_FILE 独立副本（落盘断言），按需起服后单独跑，不进全量套件。
 
 # 2) 双表对比（HOT + OLD 都要在）

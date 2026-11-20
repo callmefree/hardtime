@@ -6,6 +6,7 @@ import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { auditWorld, repairWorld, savefixStartup, knownItemIds, BAG_SLOT_CAP } from '../server/src/savefix.ts';
+import { bankPages, pageCapacity } from '../server/src/bank.ts';
 
 let pass = 0;
 let fail = 0;
@@ -81,8 +82,11 @@ t('修复后 audit 无 missing/dup', auditWorld(E, { auctionIds: new Set(['au-x'
 const FULL = [P('pf', Array.from({ length: 20 }, (_, i) => ({ uuid: 'f' + i, tempId: 'I' + i, count: 1, bag: 2, slot: i })).concat([{ uuid: 'fmiss', tempId: 'IX', count: 1, bag: 2 }]))];
 repairWorld(FULL, refsNone());
 t('bag2 满 20 格时退化为续排 20', FULL[0].items[20].slot === 20, FULL[0].items[20].slot);
-// 口径：client-hot ItemConst.ItemIndex + ConstantData.txt（pBag 560 / storageMax 240 / bagMax 320 / foodBag 48 / bankLattice 60 / runePackage 1200）
-t('BAG_SLOT_CAP 与 ConstantData 口径一致', BAG_SLOT_CAP[0] === 560 && BAG_SLOT_CAP[1] === 240 && BAG_SLOT_CAP[4] === 320 && BAG_SLOT_CAP[5] === 48 && BAG_SLOT_CAP[6] === 60 && BAG_SLOT_CAP[9] === 1200);
+// 口径：client-hot ItemConst.ItemIndex + ConstantData.txt（pBag 560 / storageMax 240 / bagMax 320 / foodBag 48 / runePackage 1200）
+// 银行（6）例外：格子号是跨页全局序号（bank.ts pageStart/pageCapacity），容量 = Σ 各页容量（当前 6 页 × 60 = 360）
+const bankTotal = bankPages().reduce((sum, _p, i) => sum + pageCapacity(i), 0);
+t('BAG_SLOT_CAP 与 ConstantData 口径一致', BAG_SLOT_CAP[0] === 560 && BAG_SLOT_CAP[1] === 240 && BAG_SLOT_CAP[4] === 320 && BAG_SLOT_CAP[5] === 48 && BAG_SLOT_CAP[9] === 1200);
+t('BAG_SLOT_CAP[6] = 银行跨页总容量（' + bankTotal + '）', BAG_SLOT_CAP[6] === bankTotal && bankTotal >= 60);
 
 // ---------- 真实存档副本 ----------
 const WORLD = 'server/data/world.json';

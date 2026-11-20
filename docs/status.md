@@ -2963,3 +2963,149 @@ for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node too
 - `S2C_8` 的 `tarIndexX/tarIndexY` 仍与 `curr` 相同（登录帧客户端只认 curr，tar 字段保留兼容）。
 - 子代理 `slotsync-review`（审查剩余坐标来源/回归风险）与 `clientsim-slots`（离线客户端语义回放对比旧/新口径）仍在进行，回收后补入本节；两者产物只在 `/workspace/.tmp/r225/`。
 - 下一轮全量 acceptance 必须用新起 HOT 9100 / OLD 19100 并重跑（含新 `slot_sync_unit`），然后 commit+push。
+
+### 6. R9 子代理回收（第 225 轮续）
+
+- `clientsim-slots`（已完成，产物 `/workspace/.tmp/r225/clientsim.mjs` + `clientsim.md` + `world-sim.json`）：按 `client-hot/ItemManager.ts` 的 `initItemInfo` / `setItemInfo` / `changeItemInfo` / `getCountByIndexX` 原文语义离线回放旧/新两套下发口径。合计：可见件数两口径均 735、丢失 1959（bag4 2279 件 vs cap=320 的硬约束，非坐标系可修）；**错位格数 346→0、增量帧后消失 14→0、跨包串件 4→0**。旧口径失效点：稠密 `i` 当格子号 + uptList 无 tar 被 proto3 解码成 (0,0) 把非 0 背包道具搬进主背包 0 格；新口径 `slotViewOf` / `itemEntry` 直用报告实现（无复制）。局限：样本存档只有 bag0/3/4 有件，银行分支未触发；delList/addList 未单独造用例（由 `check-slot-sync.mjs` 源码守卫与 e2e 覆盖）。
+- `slotsync-review`（审查剩余坐标来源 P0/P1/P2，产物 `/workspace/.tmp/r225/slotsync-review.md`）：进行中，回收后补记。
+
+---
+
+## 第 226 轮（充值族解禁：本地模拟充值 + 顶号通知）
+
+### 1. 拍板与依据
+- 按 R7 自决、P7 卡片（R8 自批准）：充值族以「本地模拟充值」解禁——代金券 99999 / 源晶 11003 真扣，货币与赠品真发，订单台账逐单写 `sim:1`，**未接支付平台、非官方充值还原**。
+- 子代理 `phase2-recharge-audit`（`/workspace/.tmp/r226/recharge-audit.md`）给出入口与三族接线表；`recharge-frame-contract`（`/workspace/.tmp/r226/recharge-frames.md`）给出帧序与空帧风险；`currency-push-audit`（`/workspace/.tmp/r226/currency-push-audit.md`）给出四键货币口径。
+- 货币口径采纳方案 A：充值路径用 `rcWalletCommit` 一处同推 10001+10002（同值 p.money）、10003+10004（同值 p.gold）；其余 13 处历史推送口径统一留后续轮。
+
+### 2. 代码落地
+- `server/src/recharge.ts`：纯逻辑模块，读 RechargeData/GiftData/ChongZhiSignData/ChongZhiTotalData 真表；`rcApply` 真扣真发，订单号 `RC-<UTC14>-<playerId6>-<seq4>`（29 字符），3 秒连点幂等且按 rechargeId+giftId+via 三元组区分合法连续下单；`rcClaimSlot` 三槽逐级解锁并真实发放 itemId/itemId2/itemId3；`rcSignPayload` 三态对齐客户端 (1 可领/2 已领本地态/3 服务端已领)；`rcTotalPayload`/`rcTotalClaim` 处理七档阈值与第 7 行脏配置；`rcSplitAwards` 把 10001/10002→money、10003/10004→gold，10202 留在 grants 由 b4Commit 数字 tempId 分支处理。
+- `server/src/store.ts` PlayerRecord 新增 `recharge?: unknown`（每单 sim=1）。
+- `server/src/index.ts` 接线 476/477/1611/2131/2132/2137/2138，推送 475/478/1612/479；`rcPushRechargeOk` 与登录期台账回填让首充三行三槽来自真台账；空载荷护栏：giftId=0 不发 475、used=[] 不发 479；474 保持 `order=undefined`，绝不进真实支付 SDK。
+- 36 顶号：`server/src/multiplayer.ts` 的 `kickSameRole` 在 announceLeave 前向旧连接发 `36 {it:2}`（客户端自行 disconnect 并关重连，服务端不强关 ws）；`server/src/index.ts` mpSetEmit 加字面量分支保证覆盖率门禁可见性。
+
+### 3. 探针与修复记录
+- `tools/check-recharge-unit.mjs`：109 断言全绿（表行 / orderId 格式 / rcApply / 幂等 / 拒绝路径 / 领槽 / 签到 / 累计 / 源码守卫）。
+- `tools/check-recharge-e2e.mjs` + `tools/run-recharge-e2e.sh`：真连独立服（复制存档 + seed 400 张 99999 + PROTO_DIR=hot + 独立端口 9112），47 断言全绿。
+- 本轮修掉 4 个真实缺口：①重复下单回执缺 payload（0 字节帧 ⇒ 客户端解 IdMsg 得 null）②连点幂等窗口未区分 giftId，同档不同赠品页的第二单被吞 ③`rcStateOf` 归一化丢 `giftId`，重启后幂等失效 ④独立服漏 `PROTO_DIR=hot` 导致 S2C_4 用旧表编码、探针解包 `RangeError`。
+- 假红处置：halfyear / magicbox / xinshou / partner 四支探针原为固定 sleep 后立即断言（F13①），全部改为有界轮询；空载荷审计把 46（客户端 `netFun[46]` 自带 `t&&` 判空）、477/1611（两版 msgmap 无 resp 类型）列入豁免。
+- `tools/acceptance.sh` 新注册 kick36_unit / recharge_unit / recharge_e2e，`bash -n` 通过，`grep -c '^run '` = 110。
+
+### 4. 诚实边界
+- 本地模拟充值不是官方支付：无真实订单查询、发货回调、客服码、支付渠道；`sim:1` 是机器可读的「本地设计值·非官方还原」标记。
+- 2133/2134 礼包族、42 跨服本服化、1304 魔盒清腐化、货币口径 A3 全仓 13 处统一仍未落地；本轮只完成充值主链 + 顶号通知。
+- 2131 签到开启条件（累计充值 ≥1）与 3 秒幂等窗口为本地设计值，配置表未给。
+
+### 5. R9 子代理（本轮）
+- 已回收：phase2-recharge-audit、phase2-kick-cross-magic-audit、currency-push-audit、recharge-frame-contract、slotsync-review、clientsim-slots。
+- 派发中：gift2133-audit（2133/2134 礼包族）、cross42-audit（跨服本服化最小闭环），只写 `/workspace/.tmp/r227/`，回收结论下轮补记。
+
+## 第 226 轮（续）：1304 清腐化 + 跨服 42 决策 + 货币双键镜像
+
+### 1. 1304 魔盒清腐化（Phase 2 里唯一「条件在仓库内」的号）
+
+依据 `kick-cross-magic-audit` 第 4 节 + 本轮亲验：
+- 客户端 `client-hot/MagicCorruptionView` 的 mohe_btn_03 确认弹窗直接用 `EquipsStageData.jinghua` 列显示消耗；S2C_1304 只读 `code` 不读 body，两版 msgmap 都没有 1304 的 resp 类型。
+- 档位消耗可完全由仓库内配置推导：所有档位 jinghua = `I0030104,1`；fuhua 档位 1 = `I0030098,1`、档位 12 = `I0030102,1`、档位 19 = `I0030103,20`。
+
+落地：
+- `server/src/forge.ts`：`ForgeStage` 增 `jinghuaCost`/`fuhuaCost`（`CostPair | null`），`fgStageOf` 主分支与兜底分支同步补齐。
+- `server/src/magicbox.ts`：新增 `MbClearResult` 与 `mbClear(p, uuid)`；判定序 no_uuid → no_item → no_fuhua → no_cost_row；扣费走 `mbCurrencyField`（货币）或 `consumeN`（道具），**扣费成功后才 `delete it.fuhua`**。
+- `server/src/index.ts`：新增 handler `1304`；失败 `ackCode(ctx, 1304, -1, uuid)` + `MAGICBOX CLEAR REJECT` 日志，成功 `world.save()` + `ackCode(ctx, 1304, 0, uuid)` + `MAGICBOX CLEAR` 日志。
+- 探针：`tools/check-magicbox-1304-unit.mjs`（17 断言）、`tools/seed-magicbox1304-e2e.mjs`、`tools/check-magicbox-1304.mjs`、`tools/run-magicbox1304-e2e.sh`（9114 端口，**必须带 `PROTO_DIR=hot`**）。
+- 结果：`MAGICBOX1304_UNIT OK pass=17`、`MAGICBOX1304 OK pass=15`（含：code=0 且帧长 14 字节无 body、fuhua 被删除、jinghua 2→1、重复请求 -1、未知 uuid -1、未腐化装备 -1）。
+
+诚实边界：**1303（腐化属性生成）仍是 deferred-external** —— `EquipRandomData.txt` 只有属性名+权重，`EquipsData.txt` 的 random=1 模板属性列全空，777 个抓包文件里 0 个随机实例样本 ⇒ 数值规则在仓库外，自造撞 R5。1304 清的是「客户端可见的 fuhua 标记 + 真实扣费」，不是「腐化数值计算」。
+
+### 2. 跨服 42/43：拍为 deferred-external，不实现，只加守卫
+
+`cross42-audit`（283 行）取证结论 + 本轮复核：
+- 42 = `CrossRequest{tchToken,address,port}`，**没有 it 字段**；客户端只有 `code==0 && body!=null` 才 `destroyInstance + regainAllAction + connectKuaFu`，主 socket 不关。
+- 「回 42{it:1} 留在主服」三重不可能：无 it 字段 / 无该分支 / `code!=0` 被 `0==n` 挡住。
+- 最有害变体是 **`code=0` + 空 address**：客户端拼出 `wss://":0"` 让 `new WebSocket` 同步抛异常，`_connected_kuafu` 永久卡 1，且 5 秒兜底定时器设在该行之后永不执行 ⇒ 玩家会话永久半死。
+- 真跨服要第二 socket 换轨（kua 侧零登录帧，严禁重发 S2C_3/S2C_4）+ 票据内存 Map（单次消费 + TTL 30s + 绑 playerId）+ 43 回迁 + 8 处改动，且有三条高危：36 与 kua 互斥（`onSocketConnectClosed(2)` 会 destroy 两条 socket）、ctx 闭包捕获局部 ws、同 player 两 ctx 会被算两个在线。
+- 实测本仓只有 `41:` handler，**42/43 完全没有 handler**，登录载荷 `crossStatus: 0` 是唯一真实信号。
+
+决策（R4+R5）：不实现、不伪造，只加守卫 `tools/check-cross42-guard.mjs`（10 断言：无 42/43 handler、不发 42/43、crossStatus 恒 0、无自造 kua 端点、36 仍在且先于 `announceLeave(q, mapId)`、status 留档）。探针自身两处 bug 已修：`ackCode\(ctx, 43` 会命中 `ackCode(ctx, 430`（战令），顺序断言不能找函数定义只能找调用点。
+
+### 3. 货币口径方案 A：一袋双键镜像
+
+根因（`currency-push-audit`）：store 只有 `money/gold` 两袋，客户端 `NetAttConst` 是四个独立字段（10001 钻石 / 10002 绑钻 / 10003 金币 / 10004 绑金），历史上「扣费别名」被复用到「显示键」⇒ 11 处把 `p.gold` 推到 10004、2 处把 `p.money` 推到 10002，症状是 HUD 半边不刷新（430/641/969/971/1842 后 txtGold 不动）。
+
+拍板：**采纳方案 A**（同一袋两个键同值推送），否决方案 B（只留 10001/10003，会让 44 行绑定价商店与 JingzaoDlg 的 MONEY_B 恒 0 = 把偶发正确改成恒 0）。扣费侧一律不动（`shop.ts purseOf`、`bsCurrencyOf`、`DONATE`、`chenshan`、`tuoguanex`、`hecheng` 都是正确别名）⇒ 经济零变化。
+
+落地：
+- `server/src/progress.ts` `attrsOf`：`extra.money` 同时推 10001+10002、`extra.gold` 同时推 10003+10004（一次覆盖登录 S2C_3、升级、以及所有 attrsOf 通道）。
+- `server/src/index.ts` 新增三个入口：`pushMoneyAll` / `pushGoldAll` / `pushWalletAll`（紧邻 `pushAttrs`）。
+- 约 20 处推送点收敛到这三个入口（含 b4Commit 消耗分支、`bsPushMoney` 值路由、帮派升级、幻化 693、商城 11 帧、商店 222/224、472 点金、62 精造、10413 动态键）。
+- 结构指纹：`key: 10001/10002/10003/10004` 在 index.ts 各出现 **10 次**（完全对称），交叉配错（10004←money、10002←gold）为 **0**。
+- 探针 `tools/check-wallet-attrs.mjs`：静态 21 断言（同帧成对、取值来源、次数对称、attrsOf 四键、三入口存在）+ 运行时 9 断言（登录后 10002==10001==p.money、10004==10003==p.gold、任意属性帧镜像键等值）。实测 `WALLET_ATTRS OK pass=30`。
+
+如实代价（写进已知退化清单）：① HUD 同屏出现同值的「金币 X / 绑钻 X」，视觉重复非错误；② `playerData.allGold/allMoney` 变 2× ⇒ ShopManager quickBuy 步进上限偏大，但 `bsSpend` 先校验不会白给；③ `PlayerAttrChangeManager` 为同一次获得记两条日志。
+
+未做（下一轮）：客户端侧不动；10002/10004 仍不是独立钱袋（`ConstantData.huobiduihuan=10003,10004,1` 暗示官方是 1:1 两袋，本仓折叠成一袋已是既有设计，如实标 `collapsed=true`）。
+
+### 4. 验收证据
+
+- acc6（1304 之前一轮的 HEAD）：`SUMMARY pass=110 fail=0` → ACCEPTANCE_ALL_GREEN。
+- acc7（含 1304 + cross42 代码、112 项）：`SUMMARY pass=112 fail=0` → ACCEPTANCE_ALL_GREEN。
+- 本轮末 acc8（含货币方案 A + wallet_attrs + cross42_guard，114 项）：结果见下条回填。
+- 覆盖率：C2S_GAP=11、S2C_GAP=41、DEAD_HANDLERS=16、S2C_UNSENDABLE=0（COVERAGE_GATE_GREEN）。
+
+### 5. R9 子代理（第 226 轮）
+
+- 已回收：`currency-push-audit`（货币四键取证 + 方案 A/B/C 取舍）、`recharge-frame-contract`（充值帧序敏感性）、`phase2-recharge-audit`、`phase2-kick-cross-magic-audit`、`cross42-audit`。
+- 在跑：`gift2133-audit`（2133/2134 礼包族 + 2135/2136 推送方案）⇒ 下一轮落地 2133/2134。
+## 第 227 轮（礼包族 2133/2134/2135 + ROADMAP 归类收口）
+
+### 1. 本轮范围与拍板（R7 自决，依据写在此处）
+- 目标：把充值族的最后一块「礼包页」按本地模拟充值口径落地，并把 ROADMAP 的归类与新事实对齐。
+- **台账宿主**：记为 `PlayerRecord.recharge` 里的 `gift1/gift2`（`RcState`），不新开 `p.giftBuy` 字段。理由：充值族所有状态已在一处（`rcStateOf` 唯一重建点 + `b4Commit` 的 `state:{recharge:next}` 唯一落库点），另开字段会出现两套归一逻辑、两个写点。
+- **verNum 固定 0**：2133 请求里的 `it` 被当作 tab（客户端 `getNewData(){sendMsgCallBack(C2S_2133,{it:this.type})}`），没有版次通道；2135 是我方主动推的版本标记（载荷 `{it:0}`），不参与选表。理由：ChongZhiGift1Data/Gift2Data 的 `verNum=1` 组要求货币 10202/10201，而 `server/src/tuoguanex.ts:159-161` 明写这两种货币全仓无产出；按 R5 不编造产出源，因此拒绝该组（返回 `no-row`），不做「随 2135 联动」。
+- **免费行（currPrice=0）永久锁**：买过即 `limit`。理由：仓库内没有任何周期/重置来源（`activityOpenTimeData.txt` 24 行里**没有** `chongzhi_huodong` 行，早期「有该行」的记录是错的），伪造每日重置等于自造时间源。
+- **2135/2136 不注册 handler**：客户端从不下发这两号（`ChongZhiManager.initData` 只发 2131/2138/2133），注册 handler 会把覆盖率刷高但没有真实客户端行为。2135 改为登录后主动推 `{it: RC_GIFT_VER}`——0 字节帧会让 `dealMsg_1861` 读 `e.it` 抛 TypeError。
+- **Gift2 付费行 = `iap-only` 拒绝**：`ChongZhiGift2Data` 付费行的 `giftId` 是 11801..11807，而这两组 id 在 `RechargeData` 与 `GiftData` 里都不存在，客户端走 `sendRechargeById(giftId)` 进平台 IAP。按 R5 不伪造商品，服务端明确回 `-1` 并记 `RECHARGE 2134 reject iap-only`。
+- **第三页（tab=2）恒空 list**：`client-hot/RechargeLiBaoView.ts` 的 `renderItem` 在 `2==this.type` 时用 `i.id` 取表行，但 proto 的 `IntStrMsg` 没有 `id` 字段、`getGiftData()` 对 type=2 返回 undefined，`a.awards` 必抛 TypeError。恒空 list 是唯一不崩的选择，且客户端 `showPanelData` 对空 list 有判空直接 return。
+
+### 2. 代码改动
+- `server/src/recharge.ts`（803 行）：
+  - `RcState` 新增 `gift1?: Record<string, number>` / `gift2?: Record<string, number>`（键 = `ChongZhiGift1Data.id` / `ChongZhiGift2Data.id` 原文，值 = 已购次数）。
+  - `rcDefaultState()` 返回里补 `gift1: {}, gift2: {}`；`rcStateOf()` 在 `st.used = digitsOf(o.used);` 之前补 `st.gift1 = digitsOf(o.gift1); st.gift2 = digitsOf(o.gift2);`——**这是唯一重建点**，每次落库走 `state:{recharge:next}` 都会过它，漏一处就把次数擦成 0。
+  - 新增 `RC_GIFT_VER = 0`、`RcGift1Row`/`RcGift2Row`、`giftPick(rows,verNum)`（缺组退最小 verNum）、`rcGift1Rows()`/`rcGift2Rows()`、`rcGiftRowOf(tab,idRaw,verNum)`、`rcGiftBought(state,tab,idRaw)`、`rcGiftListPayload(state,tabRaw,verNum)` → `{list:[{intValue:已购次数,strValue:id 原文}], hdEndTime:''}`（tab2/非法 tab 恒空 list）、`rcGiftBuy(input,req)`。
+  - `rcGiftBuy` 判定链：`bad-tab` → `no-third-page` → `no-row` → `limit` → `iap-only` / `unsupported-currency` → `insufficient`；成功回 `spend`（`moneyType` 10003/10004→`gold`、10001/10002→`money`）、`grants`（awards 里非货币项）、`wallet`、`ledger: '2134|<tab>|<id>|<已购+1>'`、`state:{recharge:next}`、`payload:{it:已购+1}`。
+- `server/src/index.ts`：
+  - import 行补 `RC_GIFT_VER, rcGiftBuy, rcGiftListPayload`。
+  - handlers 表新增 `2133:`（:4606，isHot 守卫 → 组包 `rcGiftListPayload(rcStateOf(p.recharge), tab)` → `ctx.send(2133, payload, 0, uuid)`）与 `2134:`（:4617，失败 `ackCode(-1)` + `RECHARGE 2134 reject <reason>`，成功 `b4Commit` + `rcWalletCommit` + `world.save()` + 回 `{it}` + 主动追推 2133 列表）。
+  - 登录区（:15356，`pushXbTrain` 1200ms 之后）新增 `if (isHot()) setTimeout(() => ctx.send(2135, { it: RC_GIFT_VER }, 0, 0), 850);`。
+
+### 3. 探针（新增两个，都已注册进验收）
+- `tools/check-gift2133-unit.mjs`（65 断言，纯函数离线）：表行读取（Gift1 5 行 / verNum=1 组 1001..1005 且付费行 moneyType=10202；Gift2 8 行 / giftId 11801 / id8 648）、列表载荷三种 tab、免费行购买（50001×20、spend 空、ledger `2134|0|1|1`）、限购 `limit`、付费行真扣 `gold` 100、`insufficient`、`unsupported-currency`（verNum=1 的 10202 行）、服务端固定 verNum=0 时 verNum=1 的 id 直接 `no-row`、`no-row`/`bad-tab`/`no-third-page`/`iap-only`、限购 3 次第 4 次拒、JSON 往返与脏值归一、index.ts 源码守卫（2133/2134 handler 存在、2135 推送带 body、2135/2136 不注册 handler）。
+- `tools/check-gift2133-e2e.mjs`（30 断言）+ `tools/run-gift2133-e2e.sh`（9115 端口独立起服，复制存档 → `tools/seed-recharge-e2e.mjs` 清空 `p.recharge` → `PROTO_DIR=hot` 起服 → 探针 → trap 杀服）：登录 2135 非空体 `it=0`、2133 tab0 五行 `intValue` 全 0、tab2 恒空、免费行购买 code=0 + 盘上 `p.recharge.gift1['1']=1` + 背包 50001 +20 + 追推 2133 回读 `intValue=1`、重复购买 code=-1 且零副作用、Gift2 免费行入 `gift2`、Gift2 付费行 code=-1 且金币与台账均不变、Gift1 付费行真扣 gold 100、空载荷审计（2133/2134/2135 无 code=0 的 0 字节帧）、2133 tab1 八行回读。
+- `tools/acceptance.sh` 注册 `gift2133_unit`（recharge_unit 之后）与 `gift2133_e2e`（recharge_e2e 之后），`bash -n` 通过，`grep -c '^run '` = 116。
+
+### 4. ROADMAP 归类收口
+- `tools/roadmap.mjs` 的 `pay-callback` 族：`status: 'out-of-scope'` → `'done'`，标题改「充值族（平台回调缺位 → 本地模拟充值已解禁）」，`basis` 改写为 P7 依据（用户 2026-11-20 授权把「充值一律不做」改为「本地模拟充值」）+ 落地清单 + 仍未做清单；`after` 改写为「475/478/479/1612 与 2131-2138 均已按本地模拟台账下发，2133/2134 真扣真发，第三页恒空」。
+- `magicbox` 族 `ids` 去掉 1304（第 226 轮已按「只读 code 的真实契约」落地）；`no-resp-type` 族 basis 补注「1304 已清零」。
+- 重生成后：`GAPS union=41 hard=36 b=0 c=5 unclassified=0`、`ISSUE_DRAFTS=19`、`--check` → `ROADMAP_UP_TO_DATE`。
+
+### 5. 三门禁（第 227 轮实测）
+- `node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE`（exit 0）。
+- `node tools/check-coverage-hot.mjs` → `COVERAGE c2s=998/1007 gap=9 s2c=806/846 gap=40 handlers=1056 sends=1180`（gap 从 11 降到 9），`PASS DEAD_SENDS :: 0`、`PASS C2S_RATCHET :: 998 >= 958`、`PASS S2C_RATCHET :: 806 >= 700`，`VERDICT=COVERAGE_GATE_GREEN`。
+- `node tools/check-proto-compat-full.mjs` → `SEND_SITES=1385 LITERAL_SITES=613 UNPARSED=16 KEYS_CHECKED=1342`、`SEND_NO_HOT_RESP=1 SEND_NO_OLD_RESP=251`，`VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0`。
+
+### 6. 诚实边界（本轮新增/延续）
+- 第三页恒空不是「没实现」，而是客户端取值键错配（`i.id` 在 IntStrMsg 里不存在）⇒ 给真数据会必崩；要修必须先改客户端。
+- `hdEndTime` 恒空串：仓库内无活动时间表（`activityOpenTimeData.txt` 无 `chongzhi_huodong` 行，也没有 SysOpenData 表）。
+- `limitShare`（全服限量）不建模：无全服台账来源，`rcGiftBought` 只按玩家个人已购次数判限购。
+- 免费行不重置：见上，无周期来源。
+- Gift2 付费行（`iap-only`）与 verNum=1 组（10202/10201）按 R5 拒绝，不伪造商品与货币产出。
+- 真实支付回调、广告补签/翻倍、跨服充值同步、平台订单核对、VIP 体系仍不做（无 SDK、无表、无台账）。
+- 货币四键镜像（第 226 轮 A 方案）带来的 HUD 同值双显、`allGold/allMoney` 2× 使 quickBuy 步进偏大，仍是已知代价（`bsSpend` 先校验，不会白给）。
+
+### 7. R9 子代理（本轮派发 2 个，只写 /workspace/.tmp/r228/）
+- `phase3-fake-scan`：复用第 218-220 轮回显扫描方法论（剥注释、别名回显、`\bC2S_<id>(?![0-9])` 词边界、间接写入如 `room.applies`）复跑「已下发但不真实」扫描，排除已修/已归档号，产出 `phase3-candidates.md` 与下一轮 ≤8 个号的优先级。
+- `gift2134-review`：独立复核本轮礼包族实现（状态一致性、幂等/并发、`rcStateOf` 归一覆盖、客户端载荷契约、`moneyType`→钱包映射、覆盖率统计），只给缺陷与 P0 清单，不改代码。
+
+### 8. 全量验收
+- acc8（第 226 轮末，HEAD=e89fb45 之后）：`SUMMARY pass=114 fail=0`。
+- acc9（本轮，116 项，含 gift2133_unit / gift2133_e2e）：结果见下次追加。

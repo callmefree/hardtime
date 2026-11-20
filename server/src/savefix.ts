@@ -6,6 +6,7 @@ import { copyFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { PlayerRecord } from './store.ts';
+import { bankPages, pageCapacity } from './bank.ts';
 
 export type SaveIssueKind = 'missing-slot' | 'dup-slot' | 'overflow-slot' | 'dangling-auction' | 'legacy-auctions';
 
@@ -52,12 +53,22 @@ function bagCapsFromConfig(): Record<number, number> {
     3: 16,
     4: pick('bagMax', CAP_FALLBACK[4]),
     5: pick('foodBag', CAP_FALLBACK[5]),
-    6: pick('bankLattice', CAP_FALLBACK[6]),
+    6: bankSlotCap(),
     7: pick('bagMax', CAP_FALLBACK[7]),
     8: pick('bagMax', CAP_FALLBACK[8]),
     9: pick('runePackage', CAP_FALLBACK[9]),
     10: pick('bagMax', CAP_FALLBACK[10]),
   };
+}
+
+/** 银行格子号是跨页全局序号（bank.ts: pageStart/pageCapacity，6 页 × 60 = 360），
+ *  不是单页容量：用 bankLattice=60 会把第 1 页起的道具压回 0..59 撞格。 */
+function bankSlotCap(): number {
+  try {
+    let sum = 0;
+    for (let i = 0; i < bankPages().length; i++) sum += pageCapacity(i);
+    return sum > 0 ? sum : (CAP_FALLBACK[6] ?? 60);
+  } catch { return CAP_FALLBACK[6] ?? 60; }
 }
 
 export const BAG_SLOT_CAP: Record<number, number> = bagCapsFromConfig();

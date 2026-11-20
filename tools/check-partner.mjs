@@ -247,7 +247,9 @@ ck('947 重复移出 code=-1', A.lastF(947)?.code === -1);
 B.clear();
 A.clear();
 await A.send(948, { strValue: CAT[0], intValue2: 2, intValue: 1 });
-ck('948 code=0', A.lastF(948)?.code === 0);
+// 948 的 code=0 是空载荷 ack 帧（ctx.ack 不写 traffic log），登录后的推送积压会让它晚于
+// send() 里那个固定 320ms 才到——必须用有界轮询，不能用固定 sleep（第 225 轮实测）。
+ck('948 code=0', (await waitF(A, 948))?.code === 0);
 const p199 = await waitP(A, 199, 1800);
 ck('948 后推 199', !!p199);
 ck('199 方案序号 = 2', Number(p199?.intValue ?? 0) === 2);
@@ -255,7 +257,7 @@ ck('199 场景号 = 3（幻境）', Number(p199?.intValue2 ?? 0) === 3);
 ck('199 伙伴 id = rb-tf-1', String(p199?.strValue ?? '') === CAT[0]);
 A.clear();
 await A.send(948, { strValue: CAT[0], intValue2: 0, intValue: 1 });
-ck('948 方案 0 越界 code=-1', A.lastF(948)?.code === -1);
+ck('948 方案 0 越界 code=-1', (await waitF(A, 948))?.code === -1);
 ck('B 不收到 A 的 199 推送', B.pushes(199).length === 0);
 
 // 8) 世界 Boss 战灵：1838 候选 / 1840 入队 / 1837 读队伍 / 1841 移出 / 1839 方案

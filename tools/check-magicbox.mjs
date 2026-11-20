@@ -272,7 +272,24 @@ function client(tag) {
     if (len > 0 && (msgmap.resp[String(id)] || msgmap.req[String(id)])) { try { d = dec(id, b.subarray(14)); } catch { d = null; } }
     got.push({ id, uuid, code, len, d });
   });
-  const send = async (id, o) => { const uuid = seq++; ws.send(frame(id, uuid, enc(id, o))); await sleep(320); return uuid; };
+  // 第 225 轮 F13①：固定 sleep(320) 在登录帧积压 / 多客户端并发时不够。
+  // magicbox 首次跑红就是这条（traffic log：c2s 1298 @08:48:27.273 → s2c code=0 @.809，536ms）。
+  // 改成「有 resp 类型的请求做有界轮询」（40ms × ≤1.5s，匹配回显 uuid 或 uuid=0 的回帧），无 resp 类型保持短 sleep。
+  const send = async (id, o) => {
+    const uuid = seq++;
+    const mark = got.length;
+    ws.send(frame(id, uuid, enc(id, o)));
+    if (msgmap.resp[String(id)]) {
+      const t0 = Date.now();
+      while (Date.now() - t0 < 1500) {
+        if (got.slice(mark).some((x) => x.id === id && (x.uuid === uuid || x.uuid === 0))) break;
+        await sleep(40);
+      }
+    } else {
+      await sleep(160);
+    }
+    return uuid;
+  };
   const clear = () => { got.length = 0; };
   const hits = (mid) => got.filter((x) => x.id === mid);
   const resps = (mid) => hits(mid).filter((x) => x.uuid !== 0);

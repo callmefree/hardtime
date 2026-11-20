@@ -39,6 +39,8 @@
  */
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from './store.ts';
+import { getEquip } from './equips.ts';
+import { fgItemLv, fgStageOf } from './forge.ts';
 
 const SEP = '\u0060';
 type Row = Record<string, string>;
@@ -443,4 +445,42 @@ export function mbFangAnPayload(p: PlayerRecord): Record<string, unknown> {
 export function mbReset(): void {
   cache.clear();
   upIndex = null;
+}
+
+/** 1304 清腐化结果（纯计算 + 背包扣费，world.save() 由调用方负责）。 */
+export interface MbClearResult {
+  ok: boolean;
+  msg?: string;
+  /** 真实扣掉的消耗（EquipsStageData.jinghua 列 = 客户端确认弹窗显示的那笔）。 */
+  cost?: { tempId: string; count: number } | null;
+  /** 被清掉腐化的道具 uuid（成功时有值）。 */
+  uuid?: string;
+}
+
+/**
+ * C2S_1304 魔盒清腐化。
+ *
+ * 客户端 client-hot/MagicCorruptionView 的 mohe_btn_03 确认弹窗用 EquipsStageData.jinghua 列显示消耗
+ * （itemId,count，按装备当前等级命中档位行）；S2C_1304 只读 code（0=成功），不读 body。
+ * 所以这里必须真扣这笔消耗（否则弹窗在骗玩家），并把 ItemRecord.fuhua 删掉（下发的 fuhuaType/fuhuaAttr 随之归零）。
+ *
+ * 腐化属性数值本身仍无仓库内数据源：1303 生成侧维持 deferred-external，本函数只清除已有 fuhua，不生成任何腐化数值。
+ */
+export function mbClear(p: PlayerRecord, uuid: string): MbClearResult {
+  const id = String(uuid ?? '').trim();
+  if (!id) return { ok: false, msg: 'no_uuid' };
+  const it = (p.items ?? []).find((x) => x.uuid === id);
+  if (!it) return { ok: false, msg: 'no_item' };
+  if (!it.fuhua) return { ok: false, msg: 'no_fuhua' };
+  const stage = fgStageOf(fgItemLv(it, getEquip(it.tempId)));
+  const cost = stage.jinghuaCost;
+  if (!cost) return { ok: false, msg: 'no_cost_row' };
+  if (mbCurrencyField(cost.tempId)) {
+    if (!spendCurrency(p, cost.tempId, cost.count)) return { ok: false, msg: 'not_enough_' + cost.tempId };
+  } else if (!consumeN(p, cost.tempId, cost.count)) {
+    return { ok: false, msg: 'not_enough_' + cost.tempId };
+  }
+  // 扣费成功后才改状态：删 fuhua 等于把腐化结果回落为 type 0 / attr []。
+  delete it.fuhua;
+  return { ok: true, cost, uuid: id };
 }
