@@ -2,7 +2,7 @@
 
 > 用途：把**离线探针无法覆盖**的部分交给人工真机验收。协议级行为由 `tools/acceptance.sh`（**129 项，acc19 全绿**）与各轮 e2e 探针覆盖，
 > 本清单只列需要真人/真机/双端同时在场才能判定的项目。
-> 最近一次全自动门禁：`docs/status.md` 第 229 轮（`SUMMARY pass=129 fail=0`）+ 三门禁绿；真机侧第 230 轮新增自动流程 `tools/realdevice/rd-cycle.sh`（`RD_SUMMARY pass=5 fail=0 skip=1`，见第 8 节与 `docs/real-device-acceptance.md`）。
+> 最近一次全自动门禁：`docs/status.md` 第 232 轮（`SUMMARY pass=130 fail=0`，含 `rd_items_e2e` 真机协议层 15 项）+ 三门禁绿；真机侧第 233 轮在 `FORCE_SHOW=!0` 夹具包上连续两轮 `RD_SUMMARY pass=7 fail=0 skip=1`（见第 8 节与 `docs/real-device-acceptance.md`）。
 > 本清单在第 228 轮按新增能力重写：充值族已解禁为**本地模拟充值**、1304 魔盒清腐化、314 扫荡、188 快捷栏、748 年兽捐献、英雄纪元 1549-1553、回归兑换 1340/1341、春节巅峰 2042-2047 都已从「只回 code」变成真扣真发，这些必须真机复核界面是否跟着刷新。
 
 ## 0. 环境自检（5 分钟）
@@ -131,8 +131,8 @@ RD_SERVERLOG=/workspace/.tmp/r230/device/hot3.log \
 bash tools/realdevice/rd-cycle.sh c1
 ```
 
-自动判据（`tools/realdevice/rd-check.mjs`）：RD-0.1 环境与登录、RD-0.2 稳定性（无 FATAL/ANR、JS 异常白名单）、RD-0.3 资源零 404、RD-3A.1 聊天历史不伪造、RD-5.2 心跳存活；RD-3A.10 因需看 HUD 数值标 SKIP（截图留证）。
+自动判据（`tools/realdevice/rd-check.mjs`）：RD-0.0a 进图、RD-0.0b 副本 BOSS 视图、RD-0.1 环境与登录、RD-0.2 稳定性（无 FATAL/ANR、JS 异常白名单）、RD-0.3 资源零 404、RD-3A.1 聊天历史不伪造（第 233 轮改为双向四段合取：无真实广播不许编造 / 有真实广播不许丢 / 每行必须对上真实 S2C_352 三元组 / code=0 不得 0 字节）、RD-5.2 心跳存活；RD-3A.10 因需看 HUD 数值标 SKIP（截图留证）。第 233 轮实测两轮 `RD_SUMMARY pass=7 fail=0 skip=1`。
 
-**设备包必须是夹具包**（`tools/realdevice/rd-build-bundle.mjs` 生成，md5=175dd1c4eb78b3aa7aa8fe33e4808f2e）：cdnUrl 指向本地 9200 + AIManager 一行 `p.player&&` 守卫。后者是**测试夹具**，掩盖的是客户端自身「世界实体未创建就注册挂机监听」的时序假设；验收期间服务端行为未改（唯一诊断开关 `VERINFO_DELAY_MS`，默认 700ms 不变）。
+**设备包必须是夹具包**（`tools/realdevice/rd-build-bundle.mjs` 生成，当前 md5=**c9186d6400cfa78a1d5a9319d4b98ae9** / bytes=9828044）：cdnUrl 指向本地 9200 + AIManager 一行 `p.player&&` 守卫 + `MyLog.FORCE_SHOW=!0`（否则进图标记在发行包永不输出，两标记命中恒 0）。工厂函数任一替换未命中即 `exit 1`，不会静默产出缺补丁包。后者是**测试夹具**，掩盖的是客户端自身「世界实体未创建就注册挂机监听」的时序假设；验收期间服务端行为未改（唯一诊断开关 `VERINFO_DELAY_MS`，默认 700ms 不变）。
 
 仍必须人工的：双端 9 项（只有 1 台在用设备）、肉眼 8 项（动画次数/槽位渲染/战场观感）、314 副本扫荡（客户端无入口）。逐项边界见 `docs/real-device-acceptance.md` 第 6 节。

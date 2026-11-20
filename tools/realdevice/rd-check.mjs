@@ -88,13 +88,36 @@ if (cdnPath) {
   add('RD-0.3', bad.length === 0 ? 'PASS' : 'FAIL', 'cdn_lines=' + cdnLines.length + ' bad=' + bad.length + (bad.length ? ' :: ' + bad[0].slice(0, 120) : ''));
 } else add('RD-0.3', 'SKIP', '未提供 --cdn 日志');
 
-// RD-3A.1 聊天历史不伪造：客户端请求 356 时，无历史必须 code=-1（不是 0+空载荷，也不是编造欢迎语）
+// RD-3A.1 聊天历史不伪造（第 233 轮双向硬化）：
+//   A 无真实世界频道广播时，356 必须 code=-1（不许编造欢迎语）——旧判据只有这一半，
+//     当服务端已积累真实聊天时它会把「正确回真历史」判红（第 232 轮真机 rd-cycle c1 即此）。
+//   B 有真实广播时，356 必须 code=0 且 pushMessage 非空（历史不能丢）。
+//   C 回给客户端的每一行都必须能对上一条本进程真实广播过的 S2C_352（type=1，time/msg/senderId 三元组），
+//     任何凭空生成的行（如历史版本里 senderId=sys 的「欢迎回来，世界频道已开启」）都会在 C 上暴露。
+//   D 任何 code=0 帧都不能是 0 字节（F37：body=null 会让客户端 t.pushMessage 解引用崩）。
 {
+  const c356 = rows.findIndex((r) => r.kind === 'c2s' && r.msgId === 356);
   const s2c356 = rows.filter((r) => r.kind === 's2c' && r.msgId === 356);
-  const faulty = s2c356.filter((r) => r.code === 0 && (!r.hex || r.hex.length === 0));
   const first = s2c356[0];
-  const ok = s2c356.length > 0 && faulty.length === 0 && first && first.code === -1;
-  add('RD-3A.1', ok ? 'PASS' : (s2c356.length ? 'FAIL' : 'SKIP'), 's2c356=' + s2c356.length + ' first_code=' + (first ? first.code : 'none') + ' code0_empty=' + faulty.length);
+  const emptyBody = s2c356.filter((r) => r.code === 0 && (!r.hex || r.hex.length === 0));
+  const before = rows.slice(0, c356 < 0 ? rows.length : c356);
+  const keyOf = (x) => String(x.time) + '|' + String(x.msg) + '|' + String(x.senderId);
+  const realKeys = new Set();
+  for (const r of before) {
+    if (r.kind !== 's2c' || r.msgId !== 352 || r.code !== 0 || !r.data) continue;
+    if (Number(r.data.type) !== 1) continue;
+    realKeys.add(keyOf(r.data));
+  }
+  const hist = first && first.code === 0 && first.data && Array.isArray(first.data.pushMessage) ? first.data.pushMessage : [];
+  const aOk = realKeys.size > 0 ? true : Boolean(first && first.code === -1);
+  const bOk = realKeys.size === 0 ? true : Boolean(first && first.code === 0 && hist.length > 0);
+  const cOk = hist.every((h) => h && realKeys.has(keyOf(h)));
+  const ok = s2c356.length > 0 && emptyBody.length === 0 && aOk && bOk && cOk;
+  const bad = hist.filter((h) => !h || !realKeys.has(keyOf(h))).map((h) => String(h && h.senderId) + ':' + String(h && h.msg)).slice(0, 3);
+  add('RD-3A.1', ok ? 'PASS' : (s2c356.length ? 'FAIL' : 'SKIP'),
+    's2c356=' + s2c356.length + ' code=' + (first ? first.code : 'none') + ' hist=' + hist.length +
+    ' real_world_352=' + realKeys.size + ' code0_empty=' + emptyBody.length +
+    ' no_fabricate=' + aOk + ' not_dropped=' + bOk + ' all_real=' + cOk + (bad.length ? ' bad=' + bad.join(',') : ''));
 }
 
 // RD-5.2 存活：心跳 C2S_5 持续；有 serverlog 时断言本会话进图后无 CLOSE（同一 sessionWindow）

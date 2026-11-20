@@ -1,17 +1,17 @@
-# 项目状态（2026-11-21 第 232 轮）
+# 项目状态（2026-11-21 第 233 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
 
-## 〇、滚动摘要头（第 232 轮更新，读这一节就够判断现状）
+## 〇、滚动摘要头（第 233 轮更新，读这一节就够判断现状）
 
 | 维度 | 当前值 | 取证命令 |
 | --- | --- | --- |
-| 全量验收 | **130 项全绿**（acc r232，`SUMMARY pass=130 fail=0`；含 combatlog_unit/combatlog_e2e 与新增 rd_items_e2e 真机协议层 15 项） | `bash tools/acceptance.sh`（须先新起 HOT 9100 + OLD 19100，`TRAFFIC_LOG` 指向 `/workspace/.tmp/`） |
+| 全量验收 | **130 项全绿**（acc r233 = `SUMMARY pass=130 fail=0`，`ACCEPTANCE_ALL_GREEN`；r232 同值。含 combatlog_unit/combatlog_e2e 与 rd_items_e2e 真机协议层 15 项） | `bash tools/acceptance.sh`（须先新起 HOT 9100 + OLD 19100，`TRAFFIC_LOG` 指向 `/workspace/.tmp/`） |
 | 覆盖率门禁 | `c2s=998/1007 gap=9`、`s2c=807/846 gap=39`、`handlers=1056 sends=1181` | `node tools/check-coverage-hot.mjs` → `VERDICT=COVERAGE_GATE_GREEN` |
 | 协议兼容门禁 | `SEND_SITES=1390`、`SEND_NO_HOT_RESP=1`、`blocked_signals=0` | `node tools/check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK` |
 | 缺口归类 | `GAPS union=40 hard=35 b=0 c=5 unclassified=0`、`ISSUE_DRAFTS=18`（967 已 done） | `node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE` |
 | 存档自愈 | `SAVEFIX audit issues=1473 kinds={"overflow-slot":1461,"dangling-auction":12}`；`overflow-slot` 是容量硬约束下界（件数超背包容量即物理不可见），不可再删 | `node tools/check-savefix.mjs` → `SAVEFIX OK pass=47 fail=0` |
-| 真机验收 | **已打通登录进图**；协议层 15 项自动用例走 `rd_items_e2e` 已进全量验收（`RD_SUMMARY pass=15 fail=0 skip=0`）；进图判据 RD-0.0a/0.0b 与九段退出码已重做，但**尚未在有 `FORCE_SHOW=!0` 的夹具包上真机复跑**（待推 `md5=c9186d64…`） | `bash tools/realdevice/rd-cycle.sh c1`（设备 192.168.1.221:5555，需本地 CDN 9200 + 宿主 relay）；详见 `docs/real-device-acceptance.md` |
+| 真机验收 | **进图判据已在 `FORCE_SHOW=!0` 夹具包（md5=c9186d64…）上连续两轮实测通过**：`RD_SUMMARY pass=7 fail=0 skip=1`、`rd-cycle` rc=0（唯一 SKIP 是需 OCR 的 3A.10）；协议层 15 项自动用例走 `rd_items_e2e` 已进全量验收（`RD_SUMMARY pass=15 fail=0 skip=0`） | `bash tools/realdevice/rd-cycle.sh c1`（设备 192.168.1.221:5555，需本地 CDN 9200 + 宿主 relay）；详见 `docs/real-device-acceptance.md` |
 | 权威数字来源 | 本表粗体数字与 `docs/ROADMAP.md` 由实测生成，**不要手改**；每轮以命令输出为准 | — |
 
 **最近三轮做了什么（细节见文末对应小节）**
@@ -25,7 +25,8 @@
 - **第 230 轮（本轮）**：真机验收自动化。定位并打通长期卡在加载页的根因（`AIManager` 在世界实体未创建时读 `p.player.node` 抛 TypeError，`cc.EventTarget.emit` 不捕获 ⇒ `loginTest` 的 ENTER_GAME 回调链被打断）；新增 `server/src/index.ts` 的 `VERINFO_DELAY_MS` 诊断开关与 `tools/realdevice/`（`rd-build-bundle.mjs` / `rd-common.sh` / `rd-enter-game.sh` / `rd-check.mjs` / `rd-cycle.sh`），真机连续两轮 `RD_SUMMARY pass=5 fail=0 skip=1`；新增 `docs/real-device-acceptance.md`，双端 9 项 / 肉眼 8 项 / 314 无入口 1 项如实标 blocked 或 evidence-only。
 
 - **第 231 轮**：GM 通道打通 —— 新增 `RD_GM` 开关（登录载荷 `gm`），真机主城打开 GM 面板并发 `C2S_9`（顶栏比 prefab 上移约 55px，热区 `(135,66)`），新增 `rd-frame.mjs`/`rd-png.mjs`/`rd-traffic.mjs`，坐标与 GM 三道闸门落 `docs/real-device-acceptance.md` §9/§10。
-- **第 232 轮（本轮）**：真机协议层 15 项自动化 —— `rd-items.mjs` + `rd-proto.mjs` + `rd-case-lib.mjs` + `rdcases/`，经独立服门禁 `tools/run-rd-items-e2e.sh`（端口 9119 + 独立存档副本）接入全量验收，acc 129→**130 全绿**；两条 acc 红定性为「不可证伪断言」（careerleichong 30 档领空，加 GM `cfReset` + 三证）与「固定 sleep 并发假红」（herojiyuan 改有界轮询）；进图判据重做（`FORCE_SHOW=!0` 夹具包 + 九段退出码 + 锚定 `[#N]` 会话切窗）；流程审计 16 条全修。
+- **第 233 轮（本轮）**：真机进图判据首次在 `FORCE_SHOW=!0` 夹具包上跑通（两轮 `pass=7 fail=0 skip=1`、rc=0，`logcat_markers=1,0` 证明「两标记任一>0」口径必要）；修掉一条**过时判据** RD-3A.1（原实现要求 356 首帧必须 code=-1，会把「有真实世界聊天时正确回帧」误判为伪造），改为四段合取（无历史不许编造 / 有历史不许丢 / 每行必须对上真实 S2C_352 三元组 / code=0 不得 0 字节）并用 7 个构造场景反向验证。
+- **第 232 轮**：真机协议层 15 项自动化 —— `rd-items.mjs` + `rd-proto.mjs` + `rd-case-lib.mjs` + `rdcases/`，经独立服门禁 `tools/run-rd-items-e2e.sh`（端口 9119 + 独立存档副本）接入全量验收，acc 129→**130 全绿**；两条 acc 红定性为「不可证伪断言」（careerleichong 30 档领空，加 GM `cfReset` + 三证）与「固定 sleep 并发假红」（herojiyuan 改有界轮询）；进图判据重做（`FORCE_SHOW=!0` 夹具包 + 九段退出码 + 锚定 `[#N]` 会话切窗）；流程审计 16 条全修。
 
 **接手第一站**：`docs/ROADMAP.md`（机器生成的缺口全景）→ 本文末最新轮次小节 → `docs/HANDOVER-next.md` → `docs/real-device-acceptance.md`（真机）。
 
@@ -3302,9 +3303,9 @@ for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node too
 | 文件 | 改动 |
 | --- | --- |
 | server/src/index.ts | enterRole 末尾推 S2C_49 的 setTimeout 改 VERINFO_DELAY_MS 可配（默认 700），并注释记录本轮根因 |
-| tools/realdevice/rd-build-bundle.mjs | 新增：从 M4 补丁构建设备夹具包（两处替换 + md5 打印） |
+| tools/realdevice/rd-build-bundle.mjs | 新增：从 M4 补丁构建设备夹具包（第 232 轮起为**三处**替换：cdnUrl / AIManager 守卫 / MyLog.FORCE_SHOW，任一未命中即 exit 1） |
 | tools/realdevice/rd-common.sh | 新增：ADB/设备/包名/坐标/有界轮询等待助手 |
-| tools/realdevice/rd-enter-game.sh | 新增：冷启动→登录→选角→进图，判进图用 COPY MAP MONSTER（进度条是假动画） |
+| tools/realdevice/rd-enter-game.sh | 新增：冷启动→登录→选角→进图，判进图用 COPY MAP MONSTER（进度条是假动画）；第 232 轮改为九段退出码，第 233 轮首次在实际进图成功
 | tools/realdevice/rd-check.mjs | 新增：三证合一判据（TRAFFIC_LOG 帧 + 服务端日志 + logcat/CDN 日志），输出 RD_ITEM/RD_SUMMARY，可 --json |
 | tools/realdevice/rd-cycle.sh | 新增：一轮完整跑（构建 → 推送 → 进图 → 判据） |
 | docs/real-device-acceptance.md | 新增：方法、链路、夹具、判据、覆盖边界、限制、复现步骤 |
@@ -3316,7 +3317,7 @@ for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node too
 | RD-0.1 环境与登录（c2s1/c2s3/s2c4） | PASS | PASS |
 | RD-0.2 稳定性（无 FATAL/ANR，异常仅白名单） | PASS unexpected_js=none | PASS unexpected_js=none |
 | RD-0.3 资源（本轮 CDN 无 404/MISS） | PASS bad=0 | PASS bad=0 |
-| RD-3A.1 聊天不伪造（356 首帧 code=-1，无 code0 空帧） | PASS s2c356=2 | PASS s2c356=3 |
+| RD-3A.1 聊天不伪造（**第 233 轮已改正**：此行列的是旧判据——「356 首帧必须 code=-1」只在无真实世界聊天时成立，会把正确回真历史判红；新判据见下方第 233 轮小节） | PASS s2c356=2（旧判据） | PASS s2c356=3（旧判据） |
 | RD-5.2 存活（C2S_5 心跳 + 登录后无 CLOSE） | PASS c2s5=140 | PASS c2s5=176 |
 | RD-3A.10 钱包 HUD | SKIP（截图留证） | SKIP（截图留证） |
 
@@ -3447,3 +3448,68 @@ for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node too
 **实跑结果**：`bash tools/run-rd-items-e2e.sh` → `RD_SUMMARY pass=15 fail=0 skip=0`、`EXIT=0`（`/workspace/.tmp/r232/gate-after-p0b.log`）。3.10 证据行实测：`1794 首买 11301 日志=SJBOSS 1794 gift … ok=1 code=0 台账=0→1 剩余 1→0`、`1794 限购 … ok=0 limit code=-1`。
 
 审计同时确认 15 条已逐项核对的健康用例（`item04` money 三重、427 四证、452 正负向、2142/2144、2063 发货、3B.1–3B.2、3A.2、5.2），以及 `playerOf` 的多角色回落隐患（已改为找不到就返回 `{}`，绝不静默取 `players[0]`）。
+
+## 第 233 轮（真机进图判据在 FORCE_SHOW 夹具包上实测通过 + RD-3A.1 双向硬化）
+
+**一句话**：把第 232 轮重做的进图判据第一次放到真正的 `FORCE_SHOW=!0` 夹具包上跑真机，连续两轮 `RD_SUMMARY pass=7 fail=0 skip=1`、`RD_CYCLE_DONE rc=0`；过程中发现并修掉一条**过时判据**（RD-3A.1 把「有真实世界频道历史时正确回帧」误判为伪造），改成双向可证伪判据并用 7 个构造场景反向验证。
+
+### 1. 真机实测（设备 192.168.1.221:5555，SDY_AN00 云机 900x1600）
+
+链路：设备 → 宿主（T10 / 192.168.1.36）relay 9100+9200 → 容器 HOT 服 9100 + 本地 CDN 代理 9200。夹具包 `md5=c9186d6400cfa78a1d5a9319d4b98ae9`（bytes=9828044，三处替换：cdnUrl→本地 9200 / AIManager 加 `p.player&&` 守卫 / `MyLog.FORCE_SHOW=!0`）。
+
+| 轮次 | 构建 | 推送 md5 比对 | 冷启动→登录面板 | 进图 | 判据 |
+| --- | --- | --- | --- | --- | --- |
+| c1 | `cdnUrl_replaced=1 aimanager_guard=1 mylog_force_show=1` | `local=c9186d64… dev=c9186d64…` | `RD_WAIT OK [初始化 native-login scene] +12s` | `RD_WAIT_COUNT OK [C2S_3 ] 84->85 +53s`、`COPY MAP MONSTER 0->1 +6s`、`RD_ENTER_MARKER OK (+0 s) enter=1 hex=0` | `RD_SUMMARY pass=7 fail=0 skip=1` |
+| c2 | 同上（bytes=9828044） | 同上 | `+17s` / `init bin config end +23s` | `C2S_3 84->85 +53s`、`COPY MAP MONSTER 1->2 +6s`、`RD_ENTER_MARKER OK (+0 s) enter=1 hex=0` | `RD_SUMMARY pass=7 fail=0 skip=1`、`RD_CYCLE_DONE rc=0` |
+
+关键点：**这是第 232 轮「MyLog 静音导致进图标记在发行包永远为 0」结论的反向验证**——同一台设备、同一采集链路，仅把 `FORCE_SHOW` 从 `!1` 改成 `!0`，`enter game call back, load main ui` 就从「9 份 logcat 命中全 0」变成每轮稳定命中 1 次；第二个标记 `[HexGameManager] : 地图加载实例完成!` 仍为 0（命中序列 `logcat_markers=1,0`），说明判据的「任一 >0」口径是必要的，不能只认其中一个。
+
+八项判据实测值（c2）：
+
+| 判据 | 实测 detail |
+| --- | --- |
+| RD-0.0a 进图 | `logcat_markers=1,0 copy_map_monster=1 session=#118/eof` |
+| RD-0.0b 副本 BOSS 视图 | `c2s321=1 expect=0-no-fuben-view`（未开 `RD_EXPECT_FUBEN`，不影响） |
+| RD-0.1 环境与登录 | `frames=52901 c2s1=true c2s3=true s2c4=true` |
+| RD-0.2 稳定性 | `fatal_or_anr=false unexpected_js=none` |
+| RD-0.3 资源 | `cdn_lines=2 bad=0` |
+| RD-3A.1 聊天不伪造 | `s2c356=2 code=0 hist=2 real_world_352=2 code0_empty=0 no_fabricate=true not_dropped=true all_real=true` |
+| RD-5.2 存活 | `c2s5=113 close_after_login=false session=#118` |
+| RD-3A.10 钱包 HUD | SKIP（需 OCR/肉眼，截图 `c1-world.png` / `c2-world.png` 留证） |
+
+### 2. 修掉的过时判据：RD-3A.1 原实现会把「正确」判成「伪造」
+
+原判据（第 232 轮及以前）：`ok = s2c356.length > 0 && faulty.length === 0 && first.code === -1`，即**要求 356 首帧必须是 code=-1**。
+
+真机 c1 首次跑出 `RD-3A.1 FAIL s2c356=1 first_code=0 code0_empty=0`。查证后确认这是**判据错、实现对**：该 HOT 服内存里已有 22 帧真实世界频道广播（`S2C_352`，`type=1`），`server/src/chathist.ts` 的环形缓冲按设计保留真实聊天，`server/src/index.ts:1725` 的 356 handler 于是正确回了 `code=0 + pushMessage=[真历史]`。原判据只覆盖「无历史」这一半，任何跑过真实聊天的服务端都会被判红。
+
+新判据（`tools/realdevice/rd-check.mjs`，四段合取）：
+
+1. **no_fabricate**：本会话 356 请求之前没有任何真实 `S2C_352(type=1)` 广播时，356 必须 `code=-1`（不许编造欢迎语）；
+2. **not_dropped**：有真实广播时，356 必须 `code=0` 且 `pushMessage` 非空（历史不能丢）；
+3. **all_real**：回给客户端的**每一行**都必须能对上一条真实广播过的 `S2C_352`，比对键为 `time|msg|senderId` 三元组——历史版本里那条 `senderId=sys`、`msg=「欢迎回来，世界频道已开启」` 的伪造行会在这里暴露；
+4. **code0_empty=0**：任何 `code=0` 帧不得 0 字节（F37：`body=null` 会让客户端 `t.pushMessage` 解引用崩）。
+
+反向验证（`/workspace/.tmp/r233/rd3a1-wintest.sh`，7 个构造场景，全部按期望分化）：
+
+| 场景 | 构造 | 期望 | 实测 |
+| --- | --- | --- | --- |
+| A | 有真实广播 + 回真历史 | PASS | PASS `real_world_352=1 all_real=true` |
+| B | 有真实广播 + 回 -1（丢历史） | FAIL | FAIL `not_dropped=false` |
+| C | 无真实广播 + 编造欢迎语 | FAIL | FAIL `no_fabricate=false bad=sys:欢迎回来…` |
+| D | 无真实广播 + 回 -1 | PASS | PASS |
+| E | 有真实广播 + 混一条伪造 | FAIL | FAIL `all_real=false bad=sys:欢迎回来…` |
+| F | 有真实广播但 code=0 空载荷 | FAIL | FAIL `code0_empty=1` |
+| G | 完全没有 356 回帧 | SKIP | SKIP |
+
+### 3. 本轮改动文件
+
+- `tools/realdevice/rd-check.mjs`：RD-3A.1 整段重写为上述四段合取（原 6 行 → 约 25 行，含 `realKeys` 集合与逐行比对）。
+- `docs/real-device-acceptance.md`：第 5 节结果表四行（RD-0.0a / RD-0.0b / RD-3A.1 / RD-5.2）改为真机实测值；第 6 节「设备无关自动」补两轮结论与唯一 SKIP 的原因。
+
+### 4. 诚实边界
+
+- **两轮都是同一台设备、同一份夹具包**，`copy_map_monster` 分别记的是 `0->1` 与 `1->2` 增量——判据看增量，不看绝对值，这一点已由 `RD_WAIT_COUNT` 与 `inWin()` 双处保证。
+- **RD-3A.10（钱包四键 HUD）仍是 SKIP**：本轮的截图（`c1-world.png` / `c2-world.png`）是进图后的世界场景，不含主城 HUD 货币条；四条货币显示的真机证据仍是第 231 轮的 `city2.png` / `probe/t0.png` / `probe/t1.png`。要把它变成自动项需要 OCR，本轮未做。
+- **RD-0.0a 的 logcat 标记与 `rd-enter-game.sh` 的 `rd_wait_enter_marker` 读的是同一个 logcat 文件**，因此 RD-0.0a 相对 enter-game 不提供独立信息，它提供独立信息的部分是 `copy_map_monster`（服务端侧证据）。这一点由子代理 `rdcheck-audit` 复核。
+- 宿主 relay（`/tmp/relay9100.py` 3948058、`/tmp/relay9200.py` 3948060）是**上一轮遗留仍在运行**的进程，不是本轮新建；如果宿主重启，真机链路会断，需要重新拉起。

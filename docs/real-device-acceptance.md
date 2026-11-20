@@ -164,20 +164,20 @@ bash tools/realdevice/rd-cycle.sh c1
 
 | 判据 | 断言 | 结果 |
 | --- | --- | --- |
-| RD-0.0a 进图成功 | 以最后一次 `[#N] <- C2S_3` 锚定会话（截止到该连接 `CLOSE` 或下一次登录），同标签行内 `COPY MAP MONSTER`>0 且 logcat 两标记任一>0。**不要求 `C2S_321`** | **待复跑**（第 232 轮刚打开 FORCE_SHOW，尚未在有标记的包上实跑） |
-| RD-0.0b 副本 BOSS 视图 | 同会话内 `C2S_321`>0；`RD_EXPECT_FUBEN=1` 时由 SKIP 升级为必过 | SKIP（未请求副本视图时）/ 待复跑 |
+| RD-0.0a 进图成功 | 以最后一次 `[#N] <- C2S_3` 锚定会话（截止到该连接 `CLOSE` 或下一次登录），同标签行内 `COPY MAP MONSTER`>0 且 logcat 两标记任一>0。**不要求 `C2S_321`** | PASS ×2（第 233 轮真机：`logcat_markers=1,0 copy_map_monster=1 session=#117/eof` 与 `#118/eof`） |
+| RD-0.0b 副本 BOSS 视图 | 同会话内 `C2S_321`>0；`RD_EXPECT_FUBEN=1` 时由 SKIP 升级为必过 | PASS ×2（`c2s321=1`，两轮都自然出现了副本 BOSS 视图请求） |
 | RD-0.1 环境与登录 | TRAFFIC_LOG 有 c2s 1、c2s 3、s2c 4(code=0) | PASS |
 | RD-0.2 稳定性 | logcat 无 FATAL EXCEPTION / ANR in 包名；JS 异常除 LimitTimeGiftManager 外为 0 | PASS（本轮 unexpected_js=none） |
 | RD-0.3 资源 | 本轮窗口内 CDN 日志无 404 / MISS | PASS（cdn_lines=3，bad=0） |
-| RD-3A.1 聊天不伪造 | 客户端请求 356 后，s2c 356 首帧 code=-1；不存在 code=0 且 0 字节的帧 | PASS（s2c356=2，first_code=-1，code0_empty=0） |
-| RD-5.2 存活 | C2S_5 心跳 ≥10 次；登录后服务端日志无 CLOSE | PASS（c2s5=140，close_after_login=false） |
+| RD-3A.1 聊天不伪造 | 双向：无真实世界广播时 356 必须 code=-1（不许编造欢迎语）；有真实广播时必须 code=0 且 `pushMessage` 非空；回给客户端的**每一行**都要能对上一条本进程真实广播的 S2C_352（`time|msg|senderId` 三元组）；任何 code=0 帧不得 0 字节 | PASS（`s2c356=2 code=0 hist=2 real_world_352=2 code0_empty=0 no_fabricate=true not_dropped=true all_real=true`） |
+| RD-5.2 存活 | C2S_5 心跳 ≥10 次；登录后服务端日志无 CLOSE | PASS（c2s5=113，close_after_login=false） |
 | RD-3A.10 钱包四键 HUD | 需肉眼/OCR 看四个数值 | SKIP（截图留证） |
 
 ## 6. 覆盖边界（48 项怎么分）
 
 分配依据见 /workspace/.tmp/r230/acceptance-map.md（逐编号四列表）。
 
-- **设备无关自动（第 5 节，7 项）**：RD-0.0a 进图 / RD-0.0b 副本 BOSS 视图 / RD-0.1 / RD-0.2 / RD-0.3 / RD-3A.1 / RD-5.2，加 3A.10 的截图取证。（0.0a/0.0b 待复跑）
+- **设备无关自动（第 5 节，7 项）**：RD-0.0a 进图 / RD-0.0b 副本 BOSS 视图 / RD-0.1 / RD-0.2 / RD-0.3 / RD-3A.1 / RD-5.2，加 3A.10 的截图取证。（第 233 轮连续两轮 `RD_SUMMARY pass=7 fail=0 skip=1`，唯一 SKIP 是 3A.10 的 OCR 项）
 - **协议层自动（第 232 轮新增，15 项，走 rd-items.mjs，不驱动设备）**：0.4 GM 通道、3.2 战令、3.3 签到、3.4 团本战前、3.5 追赶助力、3.9 英雄基金、3.10 世界 Boss、3B.1 / 3B.2 / 3B.3 模拟充值、3A.2 年兽捐献、3A.5 回归兑换、3A.6 春节巅峰、5.1 重复领取、5.2 畸形参数。
   这 15 项用 `tools/realdevice/rd-proto.mjs` 直接对服务端发帧取证，**证明的是服务端行为闭环（真扣真发、台账落盘、重复拒绝），不是客户端界面渲染**；界面可见性仍需第 6 节末尾的肉眼项。
   已注册进全量验收：`run rd_items_e2e bash tools/run-rd-items-e2e.sh`（独立端口 9119 + 独立存档副本，避免污染主存档与覆盖率夹具）。
