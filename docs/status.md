@@ -3217,3 +3217,17 @@ for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node too
 **`review-228-clientframes`**（客户端刷新帧配套，报告 `/workspace/.tmp/r228/review-228-clientframes.md`）：本轮所有目标号在客户端可见性上自洽，**无需补帧**——ack 空帧的号（1551/1553/1341/2044/2047）客户端都在回调里自己重发查询帧刷新，是正确设计。其中一条「748 无玩家分支会发 0 字节帧」经我实测**不成立**：`IntMsg{it:0}` 在两版 proto 下都编码成 **2 字节**（不是空 repeated），已验证未改。同报告的分类坑记入纪律：`sendMsgCallBack` 回调是 `(body, code)`，`netFun`/`EventCenter` 是 `(code, body)`，两者相反。
 
 两个复核代理都确认：748/1549/1551/1553/1341/2044/2047 的校验都在扣费之前、扣费与台账在同一成功路径、失败不半写、幂等机制有效。
+### 第 228 轮最终全量验收（acc13）
+
+- 目的：验证复核子代理提出的 3 处修正（314 走 `addCangPinItem`、196 下发真 `skillQuick`、188 空栏拒绝零副作用）未引入回归。
+- 起服：HOT `PORT=9100 PROTO_DIR=hot PROTO_DROP_AUDIT=1 WORLD_FILE=server/data/world.json TRAFFIC_LOG=/workspace/.tmp/r228/acc13/hot-traffic.jsonl`、OLD `PORT=19100 WORLD_FILE=/workspace/.tmp/r228/acc13/world-old.json`，两台均打 `SAVEFIX audit issues=1578 kinds={"overflow-slot":1571,"dangling-auction":7}`。
+- 结果：`SUMMARY pass=127 fail=0` → **ACCEPTANCE_ALL_GREEN**（127 项，含 slot_sync_e2e / equip_slot_e2e / recharge_e2e / gift2133_e2e / magicbox1304_e2e / spring_donate_e2e / chathist_e2e / sweep_e2e / quickbar_e2e / wallet_attrs / cross42_guard）。
+- 三门禁复跑（验收后、无服务在跑）：`ROADMAP_UP_TO_DATE`；`COVERAGE c2s=998/1007 gap=9 s2c=806/846 gap=40 handlers=1056 sends=1180` → `COVERAGE_GATE_GREEN`；`PROTO_COMPAT_FULL_OK blocked_signals=0`。
+- 收尾：验收服全部 kill，`ps -eo pid,args | grep 'server/src/index.ts'` 计数 0。
+
+### 第 228 轮末文档治理（Phase 4）
+
+- `docs/HANDOVER-next.md` **2023 → 58 行**：只保留「接手第一站 / 当前权威数字 / 第 226-228 轮交付 / 六条纪律 / 环境 / 关键文档索引 / 下一步」，第 33–167 行与第 168 行起的历史全部下沉。
+- 新增 `docs/HANDOVER-rounds-59-118.md`（1992 行）：第 212–222 轮逐轮交付明细在顶部，第 59–211 轮在后段；文件头注明「其中的 96/100/127 项、gap 49/53、out-of-scope 7 族 21 号都是当轮快照，不要直接引用」。
+- 新增 `docs/final-delivery.md`（72 行）：m00002 所要求方案的逐阶段对账——〇 最终实测数字表 / 一 五阶段（治理、存档修复、解禁族、残余假完成、收尾）逐项 ✅ 与证据 commit / 二 诚实边界（本地模拟充值不是真实支付、自设计值清单、容量硬约束、协议补全≠可达、真机双开未执行）/ 三 接手路径。
+- 下沉原则写进文件：本文件只保留最近三轮与常驻章节，超过三轮的轮次记录一律归档，避免 2000+ 行文件被反复整读。
