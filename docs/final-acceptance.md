@@ -1019,6 +1019,16 @@
 - 207 的伤害台账是进程内内存态、重启即清；不接受客户端自报伤害；Boss 6000 万血打不死，e2e 出口选 `C2S_214` 离图。
 - 205/206 不动产品代码，覆盖率数字原样维持；206 的「缺战备积分来源」只是找不到配置依据，不等于官方没有该数值。
 
+## 第 223 轮收尾（2026-11-20）：归类表同步到 R7 拍板（文档轮，零产品代码）
+
+| 检查项 | 结果 |
+| --- | --- |
+| 漂移点 | `docs/ROADMAP.md` 里 `magicbox` 与 `no-resp-type` 仍写 `deferred-internal`，与同文件第 220 轮 R7 拍板「魔盒归档 deferred-external」冲突 |
+| 判定依据 | `EquipRandomData.txt` 4089 行只有属性名+权重、`EquipsData.txt` 的 `random=1` 模板 4088 行属性列全空、677 文件 4.7GB 抓包 0 个随机实例样本 ⇒ 数值规则在仓库外 |
+| 改动 | `tools/roadmap.mjs` 两族 `status` 改 `deferred-external` 并改写 `basis`/`need`；结论补注记录同步；`docs/HANDOVER-next.md` 分布数字与「协议不可下发」计数更正，新增收尾 bullet |
+| 归类分布（重生成后） | out-of-scope **7 族 / 21 号**；deferred-external **11 族 / 26 号**；deferred-internal **1 族 / 2 号**（只剩 combat-replay）；C 类 **5 号**；19 族 / 48 号总数不变 |
+| 门禁 | `node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE`（RC=0）；覆盖率与协议兼容数字逐项不变（c2s 992/1007、s2c 797/846、缺口 49、sends 1168、blocked_signals=0） |
+| 诚实边界 | 只改归类元数据与文档，未改任何 handler；魔盒第一期地基仍在仓库可复用，拿到官方数值规则后按建议文档第二期接线 |
 ## 第 223 轮（2026-11-20）：好友/黑名单链路去假数据——只存真实 id（产品代码）
 
 | 检查项 | 命令 / 位置 | 观测结果 |

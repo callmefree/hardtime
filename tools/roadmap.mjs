@@ -83,12 +83,12 @@ const FAMILIES = [
   },
   {
     slug: 'magicbox',
-    status: 'deferred-internal',
-    basis: '数据在仓库：EquipRandomData.txt 4089 行随机池（mainAttrName_0..3 / specificName / appAttrName）与 moHeZhuanHuaData.txt 15 行成本；阻塞点是 ItemInfo 恒发 mainAttr:[]、ItemRecord 无随机属性字段，需先建随机属性装备实例模型（ItemInfo 编码面广，属多轮工程），1304 另缺 resp 类型；第 213 轮产出实现建议文档：docs/magicbox-implementation-proposal.md（分两期：实例模型 → 四号接线）；第 214 轮第一期地基已落地（server/src/equiprandom.ts 加载器 + ItemRecord.random/fuhua + itemInfoOf 实例优先，覆盖率不变），四号仍未接线，卡在随机属性数值基准未定。',
+    status: 'deferred-external',
+    basis: '第 220 轮 R7 授权自决 q7 魔盒数值口径 → 归档 deferred-external：EquipRandomData.txt 4089 行只有属性名+权重（mainAttrName_0..3 / specificName / appAttrName，无任何数值），EquipsData.txt 的 random=1 模板 4088 行属性列全空，677 个抓包文件 4.7GB 扫到 0 个随机实例样本——数值规则既不在仓库也不在线上流量，自造数值撞 R5。第 213 轮产出实现建议文档 docs/magicbox-implementation-proposal.md；第 214 轮落地第一期地基（server/src/equiprandom.ts 加载器 + ItemRecord.random/fuhua + itemInfoOf 实例优先，覆盖率数字不变），但四号接线无真实数值可算，维持归档。1304 另缺 resp 类型，与 no-resp-type 族同源。',
     title: '魔盒转化/腐化（MagicBox 族）无存储模型',
     ids: [1291, 1292, 1303, 1304],
     why: '1291/1292 是装备转化、1303/1304 是腐化，都需要「转化产物表 + 玩家转化记录」；服务端两者都没有，§6 既定阻塞项。',
-    need: '确认转化/腐化的产物规则表是否在配置表内；建立玩家转化记录字段（一次性产出与冷却）。',
+    need: '等官方随机属性数值规则（或含随机实例的服务端抓包样本）到位；在此之前不为覆盖率编造数值。解锁后按 docs/magicbox-implementation-proposal.md 分两期：实例模型 → 四号接线。',
     after: '解锁 4 个 C2S + 3 个可编码 S2C（1304 无 resp 类型，仍需热更表补类型）。'
   },
   {
@@ -103,19 +103,19 @@ const FAMILIES = [
   },
   {
     slug: 'no-resp-type',
-    status: 'deferred-internal',
+    status: 'deferred-external',
     basis: '第 215 轮口径纠偏后仅剩 1304：21 号里 20 号在 proto/hot/msgmap.json 的 resp 侧确实无类型，' +
       '但它们本来就只需要一个 code（逐号核对客户端消费者，全部是 0==t 才继续、body 字段一个都不读），' +
       '服务端也一直在用 ctx.ack 发空帧，只是旧统计针不收 ctx.ack，把 20 号误算成缺口。' +
       '683 本轮补了 ack（MountTipDlg.onUpdateMountShow 此前永远等不到回调），1631/1811 走 glStartReq 形参 ack。' +
-      '剩下 1304（魔盒清腐化）需要 body 语义 + 热更表 resp 类型，与 magicbox 族同源，按该族归类推进。',
+      '剩下 1304（魔盒清腐化）需要 body 语义 + 热更表 resp 类型，与 magicbox 族同源，按第 220 轮 R7 拍板随魔盒归档 deferred-external（无随机属性数值即无腐化 body 可回）。',
     title: '空帧型 S2C 缺 resp 类型：只剩 1304 需要真 body',
     ids: [],
     dynamic: 'noresp',
     why: 'server/src/proto.ts 的 encodeResp 在 resp 缺失时抛 no response type for msgId —— 只影响「要带体」的帧。' +
       '空帧走 ctx.ack（buildS2C + ws.send，不经 encodeResp），所以「无 resp 类型」本身不阻塞下发，' +
       '真正阻塞的是「客户端要读字段」的号（当前只有 1304 的腐化属性回包）。',
-    need: '1304 先定随机/腐化属性数值口径（见 magicbox 族），再补 proto/hot/msgmap.json 的 resp 类型；' +
+    need: '1304 先等官方随机/腐化属性数值口径（见 magicbox 族，已归档 deferred-external），再补 proto/hot/msgmap.json 的 resp 类型；' +
       '其余号维持 ctx.ack 空帧即可，新增缺口会被本族的动态口径自动收进来。',
     after: '解锁 1304 的真实回包（FuhuaResp/清腐化）；同时保留本族作为「无 resp 类型」根因的自动探测器。'
   },
@@ -417,7 +417,7 @@ L.push('> 假数据清理补注（第 221 轮）：帮派申请列表的伪造�
 L.push('> 空载荷补注（第 222 轮）：「code=0 但载荷 0 字节」的帧客户端拿不到 body（' + q('server/src/frame.ts') + ' 把 len 写成 0 ⇒ ' + q('client-hot/SocketManager.ts') + ' 只在 s>0 时置 body ⇒ NetClient 不解码，回调收到 null），而 protobufjs 里 1064 个响应类型有 **201 个** blank 编码就是 0 字节——「空列表」/「标量取默认值」都无法用 code=0 表达。字面量扫描的 17 处里只有 425 领奖真实可达（' + q('server/src/springdaily.ts:155-171') + ' 的 hyClaim 在无可领档位时返回 ok:true / granted:[] ⇒ 客户端 ' + q('client-hot/MeiRiRenWuDlg.ts') + ' 读 e.strs 抛 TypeError），已改为无可领就发 S2C_20 拒绝帧；发送层另挂 EMPTY0 运行时审计（默认只记日志，EMPTY0_GUARD=1 才降级成 -1；ctx.ack 豁免，那是 164 个 ack-only 号的既有语义），**审计又在验收流量里抓出 4 个函数返回型同类点**：983 符文空列表、1911 烤肉随从队伍恒空（每帧 0 字节）、1920 无待领收益、1922 当日买体力 0 次（IntMsg{it:0}），四者客户端都直接解引用 body ⇒ 统一改成「空就 code=-1」。豁免只剩两类：169 / 55「客户端先判 body 或没有消费点」；14 处 `if (!p)` 未登录兜底帧（1164 1837 1838 1832 1793 1141 1148 1149 1152 1155 1159 2091 552 1420）**保留 code=0**——它们现网不可达，但 check-mota / check-bfscene / check-hjzc 等探针专门构造未登录连接断言「code=0 且 d 可解码」，第 222 轮先把它们改成拒绝帧、直接打红 7 项验收后回退（教训：改不可达分支也会打破探针契约）。证据见 ' + q('docs/empty-payload-audit.md') + '。');
 L.push('> 空载荷补注（第 222 轮续）：EMPTY0 运行时审计在验收流量里共命中 12 个号——37 / 46 / 55 / 169 / 944 / 947 / 1141 / 1154 / 1159 / 1161 / 1164 / 1420 / 1912，其中只有 944 / 947 会让客户端解引用 null（' + q('client-hot/HuanJingTiaoZhanDlg.ts') + ' 的 updateTeamData 在 0==t 时直接读 e.players，而空队伍时 pkTeamPayload 的四个 repeated 全空 ⇒ 载荷 0 字节），已改成「空就 code=-1」；其余 10 个是客户端只看 code、没有消费点，或探针刻意构造的未登录兜底。');
 L.push('> 假好友清理补注（第 223 轮）：好友链路不再编造档案——' + q('server/src/social.ts') + ' 从 35 行重写为 89 行，删掉 ' + q('DEMO_FRIENDS') + '（夜风行者 lv12 / 月下独酌 lv23）、' + q('ensureFriends') + '（首次访问写入存档）、' + q('makeFriend') + '（按 id 末 4 位编造「玩家xxxx lv1 战力100」）；' + q('server/src/store.ts') + ' 删 ' + q('FriendRecord') + ' 快照接口，改 ' + q('friends?: string[]') + ' + 新增 ' + q('blacklist?: string[]') + '（好友是关系，展示按 id 查 PlayerRecord，查不到就不显示）；371 按 request.id 真写（id=1 只回 type=1「申请已发出」并推 372，id=0 拉黑且幂等）、373 按 intValue 真删（intValue=0 移黑名单 / =1 删好友，只有真删掉才推 354 清聊天行、removed 才 save）、375 同意时双向写好友、374/376/380 只回 -1 保帧（三个号在两版 msgmap 里都没有 C2S 请求类型，移黑名单真实走 373 intValue=0）；377 三列表全空必须 code=-1（空 repeated 编码 0 字节 ⇒ 客户端读 t.LianxiRen 抛 TypeError）；enterRole 惰性清洗老存档的假 id 前缀（f-npc- / f-demo- / g-apply-），上线/下线经 380 广播。验证：' + q('tools/check-social.mjs') + ' 20/20、' + q('tools/probe-friend.mjs') + ' 双端 15 条在 hot/old 两表均 PASS、已进 ' + q('tools/acceptance.sh') + '（套件 101 → 102）。已知缺口：Hot 表的三个申请列表未下发（FRIEND_APPLY 仅在内存，重登看不到自己的申请）、375 只读 strs[0]（客户端批量同意会丢其余 id）。证据见 ' + q('docs/p2-social.md') + '。');
-L.push('> 待拍板问题定案（第 220 轮，R7 授权代理自决）：q7 魔盒随机属性数值口径 → 归档 deferred-external（EquipRandomData 只有属性名+权重、EquipsData 的 random=1 模板 4088 行属性列全空、4.7GB 抓包 0 个随机实例样本，自造数值撞 R5）；q10 战斗内核 → 不立项，combat-replay 保持 deferred-internal 不占轮次；q13 帮派 BOSS → 归档等战斗内核。结论：三类归档维持不变，后续轮次只投数据源与外部条件都在仓库内的号（62 / 461 / 1054 这一路）。');
+L.push('> 待拍板问题定案（第 220 轮，R7 授权代理自决）：q7 魔盒随机属性数值口径 → 归档 deferred-external（EquipRandomData 只有属性名+权重、EquipsData 的 random=1 模板 4088 行属性列全空、4.7GB 抓包 0 个随机实例样本，自造数值撞 R5）；q10 战斗内核 → 不立项，combat-replay 保持 deferred-internal 不占轮次；q13 帮派 BOSS → 归档等战斗内核。结论：第 223 轮收尾把本表同步到拍板——magicbox 与 no-resp-type 的 status 改 deferred-external（原先仍写 deferred-internal，属文档漂移），deferred-internal 只剩 combat-replay（1113/1908，不立项不占轮次）；后续轮次只投数据源与外部条件都在仓库内的号（62 / 461 / 1054 这一路）。');
 L.push('');
 // 第 213 轮复审：按用户口径给每族定性，先出汇总表再列细节。
 const tri = {};

@@ -1,7 +1,7 @@
 <!-- GitHub Issue 草稿（由 tools/roadmap.mjs 生成，勿手改）。
      标题：魔盒转化/腐化（MagicBox 族）无存储模型（4 号）
      建议标签：blocked, protocol, family:magicbox
-     归类：条件在仓库内、后续可做
+     归类：条件在仓库外
 -->
 
 # 魔盒转化/腐化（MagicBox 族）无存储模型（4 号）
@@ -14,7 +14,7 @@
 
 ## 归类（第 213 轮复审）
 
-**条件在仓库内、后续可做**。数据在仓库：EquipRandomData.txt 4089 行随机池（mainAttrName_0..3 / specificName / appAttrName）与 moHeZhuanHuaData.txt 15 行成本；阻塞点是 ItemInfo 恒发 mainAttr:[]、ItemRecord 无随机属性字段，需先建随机属性装备实例模型（ItemInfo 编码面广，属多轮工程），1304 另缺 resp 类型；第 213 轮产出实现建议文档：docs/magicbox-implementation-proposal.md（分两期：实例模型 → 四号接线）；第 214 轮第一期地基已落地（server/src/equiprandom.ts 加载器 + ItemRecord.random/fuhua + itemInfoOf 实例优先，覆盖率不变），四号仍未接线，卡在随机属性数值基准未定。
+**条件在仓库外**。第 220 轮 R7 授权自决 q7 魔盒数值口径 → 归档 deferred-external：EquipRandomData.txt 4089 行只有属性名+权重（mainAttrName_0..3 / specificName / appAttrName，无任何数值），EquipsData.txt 的 random=1 模板 4088 行属性列全空，677 个抓包文件 4.7GB 扫到 0 个随机实例样本——数值规则既不在仓库也不在线上流量，自造数值撞 R5。第 213 轮产出实现建议文档 docs/magicbox-implementation-proposal.md；第 214 轮落地第一期地基（server/src/equiprandom.ts 加载器 + ItemRecord.random/fuhua + itemInfoOf 实例优先，覆盖率数字不变），但四号接线无真实数值可算，维持归档。1304 另缺 resp 类型，与 no-resp-type 族同源。
 
 ## 为什么现在做不了
 
@@ -22,7 +22,7 @@
 
 ## 解锁条件
 
-确认转化/腐化的产物规则表是否在配置表内；建立玩家转化记录字段（一次性产出与冷却）。
+等官方随机属性数值规则（或含随机实例的服务端抓包样本）到位；在此之前不为覆盖率编造数值。解锁后按 docs/magicbox-implementation-proposal.md 分两期：实例模型 → 四号接线。
 
 ## 解锁后要做什么
 

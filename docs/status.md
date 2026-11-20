@@ -2822,3 +2822,22 @@ for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node too
 - 唯一一次全量（`HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh`，102 项，日志 `/workspace/.tmp/r223/acc/acceptance.log`）→ `SUMMARY pass=98 fail=4 failed: kaorou bank chat_integrated mota`。
 - 四项逐个单跑全部绿：`check-kaorou` 64/64（给 1918 断言加有界轮询后）、`check-bank` 39/39、`check-chat-integrated` 22/22、`check-mota` 49/49。四项红都出在共享 `server/data/world.json` 被套件前序探针改写后的状态依赖（bank 的 555 空页、chat_integrated 的 251 已建会、mota 的 1418 bossInfo 场次），kaorou 是 1918 在 world.save 后回帧超过固定 300ms sleep ⇒ 已修探针并单跑复验；本轮产品改动只在好友链路，四个失败路径与其无因果关系。
 - 三项门禁（收尾复跑）：`ROADMAP_UP_TO_DATE`、`COVERAGE c2s=992/1007 gap=15 s2c=797/846 gap=49 handlers=1050 sends=1168` / `COVERAGE_GATE_GREEN`、`VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0`。
+
+## 第 223 轮收尾：归类表同步到 R7 拍板（文档轮，零产品代码）
+
+起点：第 223 轮好友链路已推送 `df35a1a`；收口核对 ROADMAP 时发现归类表与实际拍板冲突。
+
+问题：`docs/ROADMAP.md` 的「复审归类」表与硬阻塞族的「归类」列里，`magicbox`（1291/1292/1303/1304）与 `no-resp-type`（只剩 1304）仍标 `deferred-internal`（条件在仓库内、后续可做），但同一文件的补注（第 220 轮 R7 授权自决）与 `docs/HANDOVER-next.md` 都写「q7 魔盒 → 归档 deferred-external」。冲突原因是第 220 轮只更新了补注文字，没有回改 `tools/roadmap.mjs` 的 `status` 字段。
+
+判定依据（为什么是 deferred-external 而不是 deferred-internal）：魔盒四号要算「转化后/腐化后的随机属性数值」，而 `server/data/config/EquipRandomData.txt` 4089 行只有属性名与权重（`mainAttrName_0..3` / `specificName` / `appAttrName`），`EquipsData.txt` 的 `random=1` 模板 4088 行属性列全空，677 个抓包文件 4.7GB 扫到 0 个随机实例样本——数值规则既不在仓库也不在线上流量，自造数值撞 R5。`no-resp-type` 的 1304 是魔盒清腐化，与魔盒同源，随该族归类。
+
+改动（只动生成器，不手改 ROADMAP）：
+
+- `tools/roadmap.mjs` 的 `magicbox`：`status` 改 `deferred-external`；`basis` 改写为拍板依据（三处数据证据 + 第 213 轮建议文档 + 第 214 轮第一期地基已落地但无真实数值可算）；`need` 改为「等官方随机属性数值规则（或含随机实例的服务端抓包样本）到位」。
+- `tools/roadmap.mjs` 的 `no-resp-type`：`status` 改 `deferred-external`；`basis` 补「按第 220 轮 R7 拍板随魔盒归档」；`need` 改为「先等官方随机/腐化属性数值口径」。
+- 「待拍板问题定案」补注的结论句改为记录本轮同步，并写明 `deferred-internal` 只剩 `combat-replay`（不立项、不占轮次）。
+- `docs/HANDOVER-next.md`：第 213 轮归类的括号注与「下一步」里的分布数字同步为最终值，「协议不可下发 21 号」更正为 1 号（1304），并新增本轮收尾 bullet。
+
+重生成结果：`node tools/roadmap.mjs` → `ROADMAP_WRITTEN` / `ISSUE_DRAFTS=20` / `GAPS union=53 hard=48 b=0 c=5 unclassified=0 batches=0`；`--check` → `ROADMAP_UP_TO_DATE`。归类分布：**out-of-scope 7 族 / 21 号、deferred-external 11 族 / 26 号、deferred-internal 1 族 / 2 号（只剩 combat-replay）、C 类 5 号**，19 族 / 48 号总数不变；覆盖率数字逐项不变（c2s 992/1007、s2c 797/846、缺口 49、sends 1168）。
+
+诚实边界：本次只改归类元数据与文档，未改任何 handler；`magicbox` 第一期地基（`server/src/equiprandom.ts`、`ItemRecord.random/fuhua`、`itemInfoOf` 实例优先）仍在仓库里可复用，若将来拿到官方数值规则，按 `docs/magicbox-implementation-proposal.md` 第二期直接接线即可。
