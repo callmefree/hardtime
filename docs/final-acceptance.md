@@ -1041,6 +1041,22 @@
 - 20 处手写 `mainAttr: []` 一处未改：落包路径若改用 `itemInfoOf()`，`itemLv` 会从官方的 `needLv` 语义变成配置 `itemLv`（抓包实证 `E02010001` 发 `itemLv=10`、配置 `itemLv=15`），属于顺手改坏，留到数值口径定案时连同 `itemLv` 一起处理。
 - 未做真机验证：本轮无下发值变化，无真机可验项。
 
+### 第 214 轮（补充）：combat-replay（1113 / 1908）产品决策建议（文档，零代码改动）
+
+> 触发：goal-7c02e5b2 第 2 轮。魔盒族数值口径待用户拍板，本轮先做不依赖它的 deferred-internal 族 —— 战斗回放。
+
+| 项 | 内容 | 取证 |
+| --- | --- | --- |
+| 协议形态 | `CombatLog` 是 **18 字段逐帧操作带**（`timestamp`/`move`/`skill`/`buff`/`hp`/`mp`/`currX`/`currY`/`lianji`/`follower`…） | `proto/hot/gamepb.proto:2751-2770`；容器 `CombatLogPlayer`:2772-2775、`CombatLogList`:2777-2779、`GuildCombatLogInfo`:2178-2185 |
+| 协议方向 | 5 个回放号 `637`/`967`/`1113`/`1908`/`2006` 全部是「客户端请求 → 服务端给日志」，**没有任何上传号** | `proto/hot/msgmap.json` |
+| 客户端只是播放器 | `ArenaPkManager.initCombatLit()` 逐帧播；`GuildManager.dealMsg_1113` 直接播 `logInfo[0].combatLogList`；`netFun[1908]` 同路径；`C2S_1113/637/967/1908` 仅存在于 `MessageProto.ts` 枚举（发送点 0），只有 `C2S_2006` 有真实发送点 | `client-hot/ArenaPkManager.ts`、`client-hot/GuildManager.ts`、`client-hot/NetClient.ts`、`client-hot/HexRiZhiXiangQingDlg.ts` |
+| 服务端无帧源 | 637 只回「外层非空、内层空」；1908 的 `apCombatLogListPush()` 只做形状校验、注释明写故意不接线；竞技场 `resolveDuel()` 按属性直接算胜负，无 tick 循环 | `server/src/index.ts:11114`、`server/src/actpush.ts:466-493`、`server/src/index.ts:11130` |
+| 交付 | `docs/combat-replay-decision.md`：三条路线评估（合成假帧淘汰 / 客户端上传淘汰 / 服务端战斗内核为唯一零客户端改动路线）、三个待拍板项 D1-D3、验收门槛、反例保护 | 本轮新增文件 |
+
+**结论**：真正阻塞是**缺 tick 级战斗内核**，不是缺存储；建议单独立项「战斗内核 v0」，未拍板前 1113/1908 保持 `deferred-internal`，ROADMAP 已把阻塞原因改写为「缺战斗内核」。
+
+**诚实边界**：本轮未写任何战斗模拟代码；`D1`（是否投入内核）、`D2`（完整帧 vs 事件摘要）、`D3`（存储位置与上限）待用户拍板；覆盖率数字不变。
+
 ## 第 213 轮（2026-11-20）：19 族 / 67 号按用户口径重新归类（文档轮，零代码改动）
 
 > 本轮不改产品代码，只把 ROADMAP 里「同一把尺子登记」的 19 个硬阻塞族按用户口径（m00002）重新定性，并让生成器把定性写进 ROADMAP 与 issue 草稿。覆盖率数字原样维持。

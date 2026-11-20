@@ -2505,3 +2505,12 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
   - 未做真机验证：本轮无下发值变化，无真机可验项。
 
 - **抓包全量扫描补强（同轮追加）**：`captures/traffic-*.jsonl` 677 个文件 / 4.7 GB / 3,310,652 行逐行扫，带非空 `mainAttr` 的 631 行只覆盖 11 个 tempId，**全部 `random=0`**，`random=1` 模板命中 0 —— 官方从未下发随机属性实例数值，数值规则与仓库一样都缺。
+
+## 第 214 轮（combat-replay 产品决策）
+
+- 目标：把 1113/1908 从「等存储」改为可决策的结论。只读协议与客户端/服务端代码，不改产品代码。
+- 证据：`CombatLog` 是 18 字段逐帧操作带（proto/hot/gamepb.proto:2751-2770）；proto/hot/msgmap.json 里 637/967/1113/1908/2006 五个回放号方向全是「客户端要日志」，无任何上传号；client-hot 里 C2S_1113/637/967/1908 只在 MessageProto.ts 枚举中出现（sendMsg 发送点 0），只有 C2S_2006 有发送点；server/src/actpush.ts:466-493 故意不接线；server/src/index.ts:11130 resolveDuel 按属性算胜负、无 tick 循环。
+- 交付：docs/combat-replay-decision.md（三条路线评估 + 三个待拍板项 + 验收门槛 + 反例保护）。结论：真正阻塞是「缺战斗内核」，不是缺存储。
+- 生成器：tools/roadmap.mjs 的 combat-replay 条目 basis/why/need/after 同步改写，重生成后 ROADMAP_UP_TO_DATE。
+- 诚实边界：本轮未写任何战斗模拟代码；D1/D2/D3 待用户拍板。
+
