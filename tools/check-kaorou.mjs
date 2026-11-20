@@ -329,7 +329,8 @@ ck('1918 未知 logId code=-1 且 str 为空', Number(lastF(A, 1918)?.code ?? 0)
 
 // 7) 1911 / 1912 / 1913 / 1916 / 1917 / 1920
 await A.send(1911, null);
-ck('1911 code=0 且 SuiCongTeamInfo 为空（guishuPlayer 会崩）', Number(last(A, 1911)?.code ?? -1) === 0 && (last(A, 1911)?.d?.SuiCongTeamInfo ?? []).length === 0);
+// 第 222 轮：payload 恒空 ⇒ 编码 0 字节 ⇒ 客户端 body=null，KaoRouHarvestDlg.updateView 读 t.SuiCongTeamInfo 会崩 ⇒ 改回 code=-1。
+ck('1911 随从队伍恒空时回 -1（空 repeated 编码 0 字节）', Number(last(A, 1911)?.code ?? 0) === -1 && (last(A, 1911)?.d?.SuiCongTeamInfo ?? []).length === 0);
 await A.send(1912, null);
 ck('1912 code=0 且 items 是数组', Number(last(A, 1912)?.code ?? -1) === 0 && Array.isArray(last(A, 1912)?.d?.items ?? []));
 // 1916 走 push 回执（带请求 uuid），实测 330ms 才到，send() 固定 300ms 会读空。
@@ -339,11 +340,23 @@ ck('1916 采集未结束 code=-1', Number(lastF(A, 1916)?.code ?? 0) === -1);
 await A.send(1917, { str: p1.id });
 ck('1917 code=0 且 items 是数组', Number(last(A, 1917)?.code ?? -1) === 0 && Array.isArray(last(A, 1917)?.d?.items ?? []));
 await A.send(1920, null);
-ck('1920 code=0 且 strs 是数组', Number(last(A, 1920)?.code ?? -1) === 0 && Array.isArray(last(A, 1920)?.d?.strs ?? []));
+// 第 222 轮：没收益时 strs 为空 ⇒ 0 字节 ⇒ 客户端 e.strs.filter 崩 ⇒ 空列表改回 code=-1；有收益时仍 code=0 且非空。
+{
+  const f20 = last(A, 1920);
+  const c20 = Number(f20?.code ?? -1);
+  const n20 = (f20?.d?.strs ?? []).length;
+  ck('1920 空列表回 -1、有数据回 0 且 strs 非空', (c20 === 0 && n20 > 0) || (c20 === -1 && n20 === 0), 'code=' + c20 + ' n=' + n20);
+}
 
 // 8) 1922 / 1923 买体力
 await A.send(1922, null);
-ck('1922 code=0 且 it 是 number', Number(last(A, 1922)?.code ?? -1) === 0 && typeof last(A, 1922)?.d?.it === 'number');
+// 第 222 轮：当日买 0 次时 IntMsg{it:0} 编码 0 字节 ⇒ 客户端读 e.it 崩 ⇒ it=0 回 code=-1；it>0 时仍 code=0。
+{
+  const f22 = last(A, 1922);
+  const c22 = Number(f22?.code ?? -1);
+  const it22 = f22?.d?.it;
+  ck('1922 无 code=0 空载荷（it=0 时回 -1）', !(c22 === 0 && typeof it22 !== 'number'), 'code=' + c22 + ' it=' + it22);
+}
 A.clear();
 await A.send(1923, { str: '10201' });
 const buyCode = Number(lastF(A, 1923)?.code ?? -7);

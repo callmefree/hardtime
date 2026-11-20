@@ -7970,6 +7970,12 @@ const handlers: Record<number, Handler> = {
       return;
     }
     const body = fwListPayload(p, skillId, (id) => countItem(p, id));
+    // 空 repeated 编码 0 字节 ⇒ 客户端 body=null；SkillInfoDlgUI.onGetFuWenInfo 的 `e && 0==e.list.length` 短路失效后会读 e.list 抛 TypeError ⇒ 该技能没有符文时回 code=-1。
+    if (body.list.length === 0) {
+      ctx.send(983, { list: [] }, -1, uuid);
+      ctx.log('Fuwen 983 ' + p.name + ' skill=' + skillId + ' empty');
+      return;
+    }
     ctx.send(983, body, 0, uuid);
     ctx.log('Fuwen 983 ' + p.name + ' skill=' + skillId + ' n=' + body.list.length);
   },
@@ -8202,8 +8208,11 @@ const handlers: Record<number, Handler> = {
     ctx.log("KAOROU 1910 logs " + p.name + " n=" + body.singleLog.length);
   },
   // 1911 -> GrillSuiCongTeam（随从队伍：行渲染依赖 guishuPlayer.pifuId，本轮恒空，见 docs/kaorou-hot.md）
+  // 恒空 repeated 编码 0 字节 ⇒ 客户端 body=null，KaoRouHarvestDlg.updateView 读 t.SuiCongTeamInfo 抛 TypeError ⇒ 没有随从队伍时回 code=-1（客户端只在 code==0 时动 UI）。
   1911: (_d, ctx, uuid) => {
-    ctx.send(1911, krHarvestPayload(), 0, uuid);
+    const body = krHarvestPayload();
+    const has = Array.isArray(body.SuiCongTeamInfo) && body.SuiCongTeamInfo.length > 0;
+    ctx.send(1911, body, has ? 0 : -1, uuid);
   },
   // 1912 -> GrillMeatItemInfo{items}（烤肉背包）
   1912: (_d, ctx, uuid) => {
@@ -8253,7 +8262,8 @@ const handlers: Record<number, Handler> = {
     ackCode(ctx, 1916, r.ok ? 0 : -1, uuid);
     if (r.ok) {
       ctx.push(1912, krBagPayload(p));
-      ctx.push(1920, { strs: krHarvestIds(p) });
+      const hids = krHarvestIds(p);
+      ctx.push(1920, { strs: hids }, hids.length > 0 ? 0 : -1);
     }
     ctx.log("KAOROU 1916 claim " + p.name + " id=" + String(d?.str ?? '') + " ok=" + (r.ok ? 1 : 0));
   },
@@ -8276,7 +8286,9 @@ const handlers: Record<number, Handler> = {
   1920: (_d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ctx.send(1920, { strs: [] }, -1, uuid);
-    ctx.send(1920, { strs: krHarvestIds(p) }, 0, uuid);
+    // 空 strs 编码 0 字节 ⇒ 客户端 body=null，KaoRouManager 的 e.strs.filter 抛 TypeError ⇒ 没有可领收益时回 code=-1。
+    const ids = krHarvestIds(p);
+    ctx.send(1920, { strs: ids }, ids.length > 0 ? 0 : -1, uuid);
   },
   // 1921 IdMsg{str:占领者} -> GrillMeatInfo（KaoRouDlg 用 zhuZhanPlayer 画驻战阵容）
   1921: (d, ctx, uuid) => {
@@ -8289,7 +8301,8 @@ const handlers: Record<number, Handler> = {
   1922: (_d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ctx.send(1922, { it: 0 }, -1, uuid);
-    ctx.send(1922, krBuyInfo(p), 0, uuid);
+    const buy = krBuyInfo(p);
+    ctx.send(1922, buy, buy.it > 0 ? 0 : -1, uuid);
   },
   // 1923 IdMsg{str:货币道具id} -> 买体力（无 resp：ack + 推 1922 刷新次数）
   1923: (d, ctx, uuid) => {
@@ -8305,7 +8318,9 @@ const handlers: Record<number, Handler> = {
     pushItemStock(ctx, p, r.cost.tempId);
     world.save();
     ackCode(ctx, 1923, 0, uuid);
-    ctx.push(1922, krBuyInfo(p));
+    // 首次购买（buys=0）时 IntMsg{it:0} 编码 0 字节 ⇒ 客户端 body=null，KaoRouBuyTLDlg.updateView 读 e.it 抛 TypeError ⇒ it=0 时回 code=-1（客户端 tiLiBuy 第一档就是 0 次的价格，表现正确）。
+    const buy = krBuyInfo(p);
+    ctx.push(1922, buy, buy.it > 0 ? 0 : -1);
     ctx.log("KAOROU 1923 buy-stamina " + p.name + " add=" + r.add + " it=" + r.it);
   },
   // 1924 Int2StrMsg{intValue:列表类型, intValue2:页码, strValue:目标玩家id} -> GrillMeatInfo（邻居左右翻页）
@@ -9120,7 +9135,11 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) { ctx.send(944, { players: [] }, -1, uuid); return; }
     const type = Number(d?.it1 ?? 1);
-    ctx.send(944, pkTeamPayload(p, pkHjKey(type)), 0, uuid);
+    // 第 222 轮：空队伍时 pkTeamPayload 的四个 repeated 全空 ⇒ 载荷 0 字节 ⇒ 客户端 body=null，
+    // HuanJingTiaoZhanDlg.updateTeamData 里 "0==t && (this.teamDatas = e.players)" 会解引用 null。
+    // 与 983/1911/1920/1922 同口径：编码成 0 字节时改回 code=-1（客户端不再进入 0==t 分支）。
+    const body944 = pkTeamPayload(p, pkHjKey(type));
+    ctx.send(944, body944, body944.players.length > 0 ? 0 : -1, uuid);
     ctx.log("PARTNER 944 " + p.name + " type=" + type);
   },
   // 945 幻境候选名单（IdMsg{str:mapId} → Partners）：任何 mapId 都回同一份佣兵表
@@ -9149,7 +9168,9 @@ const handlers: Record<number, Handler> = {
     const type = Number(d?.intValue ?? 1);
     const id = String(d?.strValue ?? "");
     const ok = pkRemove(p, pkHjKey(type), id);
-    ctx.send(947, pkTeamPayload(p, pkHjKey(type)), ok ? 0 : -1, uuid);
+    // 第 222 轮：同 944 —— 移出最后一人后 repeated 全空，code=0 会发 0 字节帧让客户端解引用 null。
+    const body947 = pkTeamPayload(p, pkHjKey(type));
+    ctx.send(947, body947, ok && body947.players.length > 0 ? 0 : -1, uuid);
     if (ok) world.save();
     ctx.log("PARTNER 947 " + p.name + " type=" + type + " id=" + id + " ok=" + ok);
   },
@@ -10163,11 +10184,18 @@ const handlers: Record<number, Handler> = {
   // 回包 strs 必须是 HuoYueDuData 第一列原文（客户端用 getData(HuoYueDuData, strs[i]) 查 rewards）。
   425: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (!p) return ctx.send(425, { strs: [] }, 0, uuid);
+    if (!p) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     const r = hyClaim(p, d?.it, Date.now());
     if (!r.ok) return ctx.send(20, { errorNum: -1, param: ['参数错误'] }, -1, 0);
+    // 第 222 轮：无可领档位时绝不能回 {strs: []}——空 repeated 在 proto3 下编码 0 字节，frame 的 len 写 0，
+    // 客户端 SocketManager 见 len=0 就把 body 置 null，而 MeiRiRenWuDlg.getPanelReward 在 code=0 时才读
+    // e.strs.length ⇒ TypeError。这里按「无可领」回拒绝帧（客户端 0!=code 直接 return，不再崩）。
+    if (r.granted.length === 0) {
+      ctx.log('SPRING DAILY 425 it=' + r.type + ' nothing-claimable');
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    }
     for (const rw of r.rewards) grantFwItem(ctx, rw.id, rw.count);
-    if (r.granted.length > 0) world.save();
+    world.save();
     ctx.send(425, { strs: r.granted }, 0, uuid);
     ctx.log('SPRING DAILY 425 it=' + r.type + ' granted=[' + r.granted.join(',') + '] rewards=' + r.rewards.length);
     pushRedPoint(ctx);
@@ -15085,6 +15113,20 @@ function fbAllocStateFresh(key: string): FfAllocState {
 const fbPlayerOf = (id: string): PlayerRecord | null => world.byId(String(id)) ?? null;
 
 
+// 第 222 轮：code=0 且载荷 0 字节的 S2C 帧，客户端拿不到 body（frame 的 len 写 0 ⇒ SocketManager 置 null）。
+// proto3 下「整体取默认值」（全空 repeated / 空串 / 0）正好编码 0 字节，显式 handler 会踩到：
+// 425「无可领档位」就是这样让 MeiRiRenWuDlg.getPanelReward 在 e.strs 上抛 TypeError（docs/empty-payload-audit.md）。
+// 这里只做两件事：①同一 msgId 首次出现时记一行 EMPTY0，便于逐号定位；②EMPTY0_GUARD=1 时把 code 降级成 -1，
+// 让客户端按「失败」提前 return。默认不降级，避免把「成功但无体」的既有号（如 169 空记录）改成失败。
+const EMPTY0_SEEN = new Set<number>();
+function noteEmpty0(msgId: number, via: string, log: (s: string) => void): number {
+  if (!EMPTY0_SEEN.has(msgId)) {
+    EMPTY0_SEEN.add(msgId);
+    log(`EMPTY0 S2C_${msgId} via=${via} code=0 bytes=0 (client body=null)`);
+  }
+  return process.env.EMPTY0_GUARD === '1' ? -1 : 0;
+}
+
 wss.on('listening', () => console.log(`${ts()} listening 0.0.0.0:${PORT}  world=${WORLDFILE}`));
 
 wss.on('connection', (ws, req) => {
@@ -15105,6 +15147,7 @@ wss.on('connection', (ws, req) => {
         this.log(`!! encode S2C_${msgId} failed:`, (e as Error).message);
         return;
       }
+      if (code === 0 && payload.length === 0) code = noteEmpty0(msgId, 'send', this.log);
       record('s2c', msgId, uuid, code, payload, body);
       this.log(`-> S2C_${msgId} ${respName(msgId)} code=${code} uuid=${uuid} bytes=${payload.length}`);
       ws.send(buildS2C(msgId, uuid, code, payload));
@@ -15117,6 +15160,7 @@ wss.on('connection', (ws, req) => {
         this.log(`!! encode push S2C_${msgId} failed:`, (e as Error).message);
         return;
       }
+      if (code === 0 && payload.length === 0) code = noteEmpty0(msgId, 'push', this.log);
       record('s2c', msgId, uuid, code, payload, body);
       this.log(`-> push S2C_${msgId} ${respName(msgId) ?? reqName(msgId) ?? '??'} code=${code} uuid=${uuid} bytes=${payload.length}`);
       ws.send(buildS2C(msgId, uuid, code, payload));

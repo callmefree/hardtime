@@ -363,7 +363,8 @@ ck('983 status 全是 0..5 的 number', lst.every((x) => typeof x.status === 'nu
 ck('983 lv/jieji/canUpgrade/qiYong 都是 number', lst.every((x) => typeof x.lv === 'number' && typeof x.jieji === 'number' && typeof x.canUpgrade === 'number' && typeof x.qiYong === 'number'));
 A.clear();
 await A.send(983, { str: 'no-such-skill' });
-ck('983 未知技能 code=0 且 list 为空', Number(last(A, 983)?.code ?? -1) === 0 && (last(A, 983)?.d?.list ?? []).length === 0);
+// 第 222 轮：空 repeated 编码 0 字节 ⇒ 客户端 body=null，SkillInfoDlgUI 的 `e &&` 短路失效后读 e.list 会崩 ⇒ 空列表改回 code=-1。
+ck('983 未知技能回 -1 且 list 为空（空列表无法用 code=0 表达）', Number(last(A, 983)?.code ?? 0) === -1 && (last(A, 983)?.d?.list ?? []).length === 0);
 
 // 4) 984 激活 IFW010101011（需要背包里预置的本体）
 A.clear();

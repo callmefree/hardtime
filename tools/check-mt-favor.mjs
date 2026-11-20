@@ -358,11 +358,13 @@ ck('A 1725 awards qdIndex 是档位 id', awards0.map((x) => Number(x.qdIndex)).j
 
 A.clear();
 await A.send(1724, { str1: R, str2: '1' });
+await waitF(A, 1724);
 ck('A 1724 找线索 code=0', lastF(A, 1724) !== null && lastF(A, 1724).code === 0);
 ck('A 1724 之后补推 1721', lastPush(A, 1721) !== null);
 ck('A 1724 之后 isSearchFor=3', roleState(A, R) === 3);
 A.clear();
 await A.send(1724, { str1: 'N2000001', str2: '2' });
+await waitF(A, 1724);
 ck('A 1724 未解锁角色 code=-1', lastF(A, 1724) !== null && lastF(A, 1724).code === -1);
 
 // 4) 赠送好感度 1726（先重新拉一次 1725，避免读上一段的旧帧）
@@ -436,6 +438,7 @@ ck('B 1721 的 R 仍是 1（A 的解锁不串号）', roleState(B, R) === 1);
 ck('B 1721 isSearchFor 在 1..3', bRoles.every((x) => [1, 2, 3].includes(Number(x.isSearchFor))));
 B.clear();
 await B.send(1722, { str: 'N2000001' });
+await waitF(B, 1722); // 第 222 轮：1722 成功分支先 world.save 再 ack（实测 320ms 上下），只靠 send 的 320ms 睡会在负载下读到空
 ck('B 1722 code=0', lastF(B, 1722) !== null && lastF(B, 1722).code === 0);
 ck('B 1721 自己解锁后 isSearchFor=2', roleState(B, 'N2000001') === 2);
 A.clear();

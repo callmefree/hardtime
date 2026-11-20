@@ -153,23 +153,26 @@ ck('424 dayHyd 在 0..100', Number(r424?.d?.dayHyd ?? -1) >= 0 && Number(r424?.d
 ck('424 weekHyd 在 0..600', Number(r424?.d?.weekHyd ?? -1) >= 0 && Number(r424?.d?.weekHyd ?? 9999) <= 600);
 const dayHyd = Number(r424?.d?.dayHyd ?? 0);
 
-// 425：日档领取（幂等口径：按存档现状判分支，第二次必须为空）
+// 425：日档领取（幂等口径：按存档现状判分支）
+// 第 222 轮改口径：{strs: []} 在 proto3 编码 0 字节 ⇒ frame len=0 ⇒ 客户端 body=null ⇒
+// MeiRiRenWuDlg.getPanelReward 读 e.strs 抛 TypeError。故「无可领」不再发 S2C_425 空帧，改发 S2C_20 code=-1。
 const dayIdx0 = Number(r424?.d?.dayIndex ?? 0);
 const expectFirst = dayHyd >= 20 && dayIdx0 < 5;
 clear(); await send(425, { it: 1 });
 const r425a = lastOf(425);
-ck('425 日档回包 code=0', Number(r425a?.code ?? -1) === 0);
 const strsA = r425a?.d?.strs ?? [];
 if (expectFirst) {
+  ck('425 首次领取回包 code=0', Number(r425a?.code ?? -1) === 0);
   ck('425 首次领取返回达标未领档位（strs 非空）', strsA.length >= 1);
-  ck('425 回包 body 非空（IdsMsg 至少 1 段）', (r425a?.len ?? 0) > 8);
+  ck('425 成功帧带 body（payload > 0）', (r425a?.len ?? 0) > 14);
 } else {
-  ck('425 无可领档位时返回空 strs', strsA.length === 0);
+  ck('425 无可领档位时不发 425 帧', hits(425).length === 0);
+  ck('425 无可领档位回 S2C_20 code=-1', hits(20).some((f) => f.code === -1));
 }
 ck('425 strs 是 HuoYueDuData 的 id 原文', strsA.every((s) => /^[0-9]+$/.test(s)));
 clear(); await send(425, { it: 1 });
-const strsB = lastOf(425)?.d?.strs ?? [];
-ck('425 重复领取返回空 strs（幂等、不重复发奖）', strsB.length === 0);
+ck('425 重复领取不再发 code=0 且 0 字节的 425', !hits(425).some((f) => f.code === 0 && (f.len ?? 0) <= 14));
+ck('425 重复领取回拒绝帧（或带档位的成功帧）', hits(20).some((f) => f.code === -1) || ((lastOf(425)?.d?.strs ?? []).length >= 1));
 
 // 424 的 dayIndex 必须反映刚领的档位
 clear(); await send(424, null);
@@ -177,13 +180,17 @@ const r424b = lastOf(424);
 ck('424 dayIndex 随领取推进（>= max(领前, 领到最大档)）', Number(r424b?.d?.dayIndex ?? 0) >= Math.max(dayIdx0, strsA.length ? Math.max(...strsA.map(Number)) : 0));
 ck('424 dayHyd 未被领取改变', Number(r424b?.d?.dayHyd ?? -1) === dayHyd);
 
-// 425 周档：活跃度不足时返回空但不报错
+// 425 周档：有可领才发 425，否则同样回 S2C_20 code=-1（第 222 轮口径）
 clear(); await send(425, { it: 2 });
 const r425w = lastOf(425);
-ck('425 周档回包 code=0（不足也成功、空 strs）', Number(r425w?.code ?? -1) === 0);
-ck('425 周档 strs 均为 type=2 的 id（6..10）', (r425w?.d?.strs ?? []).every((s) => Number(s) >= 6 && Number(s) <= 10));
+if (r425w) {
+  ck('425 周档 code=0 时带 body', (r425w?.len ?? 0) > 14);
+  ck('425 周档 strs 均为 type=2 的 id（6..10）', (r425w?.d?.strs ?? []).every((s) => Number(s) >= 6 && Number(s) <= 10));
+} else {
+  ck('425 周档不足回 S2C_20 code=-1', hits(20).some((f) => f.code === -1));
+}
 
-ck('全程无 S2C_20 错误帧', hits(20).length === 0);
+ck('425 从不发 code=0 且 0 字节的帧', !hits(425).some((f) => f.code === 0 && (f.len ?? 0) <= 14));
 
 let pass = 0;
 for (const [n, c] of checks) { if (c) pass++; else console.log('FAIL ' + n); }

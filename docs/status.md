@@ -2735,3 +2735,59 @@ for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node too
 - `server/src/springdaily.ts:155-171` 的 `hyClaim` 在「无达标未领档位」时返回 `ok:true, granted:[]`（不是 ok:false），`server/src/index.ts:10168` 的 `!r.ok` 不拦，`index.ts:10171` 就发 `{strs:[]}` ⇒ 0 字节 code=0；客户端 `client-hot/MeiRiRenWuDlg.ts::getPanelReward` 的 `for(let t=0;t<e.strs.length;t++)` 直接读 null 抛错。真实玩家日志：`S2C_425 … bytes=0` 与 `SPRING DAILY 425 it=1 granted=[] rewards=0`。
 - 其余 9 个（552/1164/1141/1793/2091/1155/1159/1148/1837）只在 `if (!ctx.player)` 未登录分支出现 0 字节，`ctx.player` 全仓只赋值一次（`index.ts:14610`）且从不清空 ⇒ 属防护缺口，非现网必现。
 - 修法要点：不能靠改 `code=-1`（`SocketManager` 是 `s>0` 才切 body，len=0 恒得 null，与 code 无关），也不能用 `ctx.ack(<id>)` 顶替（ack 就是 `Buffer.alloc(0)`）；P0 是 425 改成「`granted.length>0` 才发 425，否则发 S2C_20 错误帧」；P1 是 9 个 `!p` 分支改成不发帧或 S2C_20，覆盖率不掉点（各号正常分支都另有字面量 `ctx.send(<id>`）。
+
+## 第 222 轮：空载荷 S2C 帧审计——425 领奖崩溃修复 + 发送层 EMPTY0 审计（产品代码）
+
+**起点**：第 221 轮并行派发的两个子代理给出证据——`empty-repeated` 扫出 44 个「载荷编码 0 字节」的发送点（43 个号），`empty-verify` 逐号复核可达性，结论是**只有 425 真实可达且会让客户端崩**，其余 9 个「会崩」号只在 `if (!ctx.player)` 未登录分支产生（`ctx.player` 全仓只在 `server/src/index.ts:14610` 赋值且从不清空 ⇒ 现网不可达）。
+
+**机制**：`server/src/frame.ts:36-44` 的 `buildS2C` 在 `payload.length === 0` 时把 len 写 0，code 照常写入；客户端 `client-hot/SocketManager.ts` 的 `onMessage` 只有 `s>0` 才把 body 置为 Uint8Array，否则 `body=null`；`client-hot/NetClient.ts` 的 `onDealMessage` 见 body 为 null 就不解码，`netFun`/`EventCenter`/`sendMsgCallBack` 收到的 msg 就是 null。proto3 下「整体取默认值」正好编码 0 字节（实测 1064 个响应类型里 **201 个**的 blank 编码是 0 字节），所以「空列表」在协议上无法用 code=0 表达。
+
+**425 崩点**：`server/src/springdaily.ts:155-171` 的 `hyClaim` 在「无可领达标档位」时返回 `ok:true, granted:[]`（不是 ok:false），handler 的 `!r.ok` 拦不住，于是发 `{strs: []}` code=0；客户端 `client-hot/MeiRiRenWuDlg.ts::getPanelReward` 是 `if(0!=t...)return; ... for(let t=0;t<e.strs.length;t++)` ⇒ 在 null 上读 `.strs` 抛 TypeError。日志实证（改前）：`-> S2C_425 IdsMsg code=0 uuid=7 bytes=0` + `SPRING DAILY 425 it=1 granted=[] rewards=0`。
+
+**修法三件**（`server/src/index.ts`）：
+1. 425 无可领档位改成拒绝帧 `ctx.send(20, { errorNum: -1, param: [] }, -1, 0)` 并记 `SPRING DAILY 425 it=N nothing-claimable`；成功分支仍是 `ctx.send(425, { strs: r.granted }, 0, uuid)` 且 `world.save()` 改为必执行（此时一定发过奖）。
+2. 14 处 `!ctx.player` 回落包（1164 1837 1838 1832 1793 1141 1148 1149 1152 1155 1159 2091 552 1420）从「空 repeated + code 0」改成同一个拒绝帧：这些分支现网不可达，改它们是为了不让「新加一个同类回落包」成为下一次崩溃源，也让静态守门只留两条白名单。
+3. 发送层加 `EMPTY0` 审计：`noteEmpty0(msgId, via, log)` 在 `ctx.send` / `ctx.push` 编码后调用——同一 msgId 首次出现时记一行 `EMPTY0 S2C_<id> via=<send|push> code=0 bytes=0 (client body=null)`；`EMPTY0_GUARD=1` 时才把 code 降级成 -1。**默认只记日志**，因为仓库里有「成功但无 body」的既有号（169 拍卖记录）；**`ctx.ack` 有意豁免**（它就是 164 个 ack-only 号的既有成功语义，第 215 轮口径）。
+
+**探针**：新增 `tools/check-empty-payload.mjs`——静态 9 条（全空 repeated + code=0 的字面量发送点只剩白名单 169/55；425 不再发 `{strs: []}` code=0；保留「无可领走拒绝帧」与「成功发真实档位」；`ctx.send`/`ctx.push` 挂着 EMPTY0 审计；`ctx.ack` 仍发空帧 code=0；EMPTY0 默认不降级）+ e2e 6 条（425 连发两次、it=2 两次、非法 it=3；断言无 「code=0 且 0 字节」的 S2C_425、成功帧都带 payload、至少一帧 S2C_20 code=-1、拒绝后 424 面板仍可拉、169 仍是 code=0 空载荷）。已注册进 `tools/acceptance.sh`（`run empty_payload`，套件 100→101）。
+
+**实测**：`node tools/check-empty-payload.mjs` → `EMPTY_PAYLOAD OK pass=9 fail=0 mode=static`；`TABLE=hot PORT=9131 WORLD_FILE=/workspace/.tmp/r222/w.json node tools/check-empty-payload.mjs --e2e` → `EMPTY_PAYLOAD OK pass=15 fail=0 mode=e2e`。服务端日志帧序（同一会话）：`SPRING DAILY 425 it=1 nothing-claimable` → `S2C_20 code=-1 bytes=11`（连发两次都是）；`S2C_425 code=0 uuid=9712 bytes=3` + `granted=[9] rewards=1`；`it=2` 第二次 → 拒绝；`it=3` → `S2C_20 bytes=25`。
+
+**EMPTY0 审计的首批命中**（全量验收期间的 9100 热更服日志）：`S2C_46 via=push`（`server/src/index.ts:14679` 的 `ctx.push(46, csEyePets([]), 0, 0)`，客户端 `netFun[S2C_46]=function(n,t){0==n&&t&&b.getInstance().addEyePets(t)}` 先判 `t` ⇒ 安全）、`S2C_169 via=send`（`AuctionManager` 的 `addEvent` 先判 `e` ⇒ 安全，且「拍卖记录」本身是未实现业务）、`S2C_55`（客户端无 S2C_55 消费点）。
+
+**证据文档**：新增 `docs/empty-payload-audit.md`（机制四层表 / 17 个发送点逐号判定 / 修法代码 / 探针与日志实证 / 诚实边界）。
+
+### EMPTY0 审计在验收流量里又抓出 4 个同类点（同轮已修）
+
+第一版只修了 425，理由是「字面量扫描的 17 处里只有 425 真实可达」。但那个扫描只认 `ctx.send(<id>, { <空数组> }, 0, uuid)` 这种字面量，**载荷由函数返回值生成**的形态抓不到。EMPTY0 运行时审计在验收流量里打出 `S2C_983 / 1911 / 1912 / 1920 / 1154 / 1161 / 46 / 169 / 55`，逐号对照客户端处理器后确认四处真崩点（其余六处客户端都先判 body 或没有消费点）：
+
+| 号 | 服务端来源 | 客户端崩溃点 | 改法 |
+|---|---|---|---|
+| 983 | `fwListPayload` 在 `fwRowsOfSkill(skillId)` 为空时返回 `{list:[]}` | `client-hot/SkillInfoDlgUI.ts::onGetFuWenInfo` 的 `if(e&&0==e.list.length)return` 在 `e=null` 时短路失效，随后 `for(...e.list.length)` 抛 TypeError | 空列表回 `{list:[]}` code=-1 |
+| 1911 | `server/src/kaorou.ts::krHarvestPayload()` **恒返回** `{SuiCongTeamInfo: []}` ⇒ 每帧 0 字节 | `client-hot/KaoRouHarvestDlg.ts::updateView` 的 `t.SuiCongTeamInfo.length` 必然抛错（面板一开就崩） | `has ? 0 : -1` |
+| 1920 | `krHarvestIds(p)` 在没有烤位/没有待领收益时返回 `[]` | `client-hot/KaoRouManager.ts` 的 `e.strs.filter(...)` 抛错 | handler 与 1916 的推送都改 `ids.length>0 ? 0 : -1` |
+| 1922 | `krBuyInfo(p)` 当日买 0 次时返回 `{it:0}`（**标量 0 同样是 0 字节**） | `client-hot/KaoRouBuyTLDlg.ts::updateView` 的 `e.it+1==n[0]` 抛错 | handler 与 1923 的推送都改 `buy.it>0 ? 0 : -1` |
+
+**验证**：`tools/check-empty-payload.mjs` 扩到静态 15 条 + e2e 8 条 → `EMPTY_PAYLOAD OK pass=15 fail=0 mode=static` / `pass=23 fail=0 mode=e2e`（e2e 新增「983/1911/1920/1922 都有回帧且都不是 code=0 零字节」）。两个既有探针的断言按新契约更新后全绿：`check-fuwen` → `e2e 41/41 PASS fuwen`（原断言写的是「983 未知技能 code=0 且 list 为空」）、`check-kaorou` → `e2e 64/64 PASS kaorou`（原断言「1911 code=0 且空」「1920 code=0 且 strs 是数组」「1922 code=0 且 it 是 number」）。改完后同一测试服的 EMPTY0 日志只剩 `S2C_46 via=push` 与 `S2C_169 via=send` 两条白名单命中。
+
+**教训**：判「空载荷有没有害」不能只做字面量静态扫描——载荷来自函数返回值、或标量恰好取默认值（0 / 空串）时，静态扫描一律漏检；**运行时审计 + 逐号读客户端处理器**才是可靠组合。
+
+## 第 222 轮补记：第一版 14 处回落包回归与回退（产品代码只剩 425/983/1911/1920/1922/EMPTY0）
+
+第一版把 14 处 `if (!p)` 回落包（1420 1164 1837 1838 1832 1793 1141 1148 1149 1152 1155 1159 2091 552）从「空 repeated + code=0」改成 `ctx.send(20, ..., -1)`，全量验收 `pass=94 fail=7 failed: halfyear guild_mine rank bfscene hjzc mota player_menu`，其中 mota 1420 / bfscene 1159 / hjzc 2091 / guild_mine 1981 / rank 1867 的失败断言都是「未登录连接 code=0 且帧可解码」——属真回归。14 处已按 HEAD 恢复；`tools/check-empty-payload.mjs` 静态守门改两类豁免（169/55 + 14 未登录兜底）并新增「未登录兜底号清单未漂移 / 必须真在 if (!p) 分支里」断言；7 项单跑复验全绿（mota 49/49、bfscene 46/46、hjzc 64/64、guildmine 56/56、rank 44/44、player-menu 41/41、halfyear 68/68），check-springdaily 13/13。`docs/empty-payload-audit.md` 第 6 节与 `docs/final-acceptance.md` 第 222 轮章已同步。
+
+## 第 222 轮补记（其七）：R9 并行子代理回收（fake-residual / friend-contract）
+
+本轮按 R9 并行派发两个只读取证子代理（均只写 /workspace/.tmp/r223/，零仓库改动），回收结论写此备查，供第 223 轮好友/假数据真实化使用。
+
+- **fake-residual**（`/workspace/.tmp/r223/fake-residual.md`，169 行）：确认已知三项——`server/src/social.ts:5-8` `DEMO_FRIENDS`、`:11` `ensureFriends` 首次访问把假好友深拷贝进 `p.friends`、`:31-35` `makeFriend` 按 id 尾号造「玩家xxxx/lv1/战力100」；`server/src/guildbossharm.ts:39-43` 合成伤害。**新发现 S1 已实际污染存档**：`world.json` 里 test1 的 friends 含 `f-npc-1 夜风行者 / f-npc-2 月下独酌 / f-demo-y 玩家mo-y`，真玩家 `pm3test2`（真实身份「联机测试二号 lv50」）被写成「玩家est2 / lv1 / 战力100」；`server/src/index.ts:1591` 的 360 私聊也用 ensureFriends 判定 ⇒ 清理必须带存档迁移（参照 `server/src/guildsync.ts:35-52` 的 sanitizeLegacyGuilds）。新增归档 S2：`server/src/battlefront.ts:335-400` 战场机器人改名塞 1153/1150 榜、`server/src/returnactivity.ts:192-200` 1346 三条假旧服角色、`server/src/rooms.ts:288/347` 假名、`server/src/fubenpush.ts:156/291/332` 空身份、`server/src/guildmotarank.ts:74-78` 兜造 `harm-self 魔塔勇士`。硬约束：`world.allPlayers()` 只有 3 人、`allGuilds()` 为 0、无分数/伤害/通关台账 ⇒ 名册可换真但分数列无源，直删机器人会让榜单跌破客户端 min-3 行崩溃。可一轮闭环 5 项：好友族 S1（含迁移）、rooms/fubenpush 假名、1153 战场榜、274 假 mapId m1003、guildmotarank 兜造字段。
+- **friend-contract**（`/workspace/.tmp/r223/friend-contract.md`，265 行）：客户端契约逐条带行号——360 有 8 个发送点且消费端 `ChatManager.ts:3394` 有 `0!=e)return` 门禁；371 `SocialManager.ts:8447` 加好友发 `{strs:[t],id:1}`、`PlayerMenuManager.ts:2432` 拉黑发 `{strs:[e.id],id:0}`（已拉黑改发 373）⇒ id=0 分支须幂等；373 `intValue` 就是桶号（0=黑名单/1=好友）；374 无客户端发送点且与 373 注册到同一 handler；375 `FriendView.ts:4013/4159` 是**批量** `{strs:[多个 id]}`，规格只读 `strs[0]` 会静默丢 id；376/377/380 无 C2S 发送点。proto 映射：377 = HaoYouListResp，OLD 三 repeated / HOT 六 repeated；HaoYouDealResp tag6 缺号、无 isOnLine（客户端 `e.isOnLine=1` 是本地补的）。服务端 8 处伪造：377 `blacklist:[]`（LianxiRen 与 friendlist 同源）、371 不读 `d.id` 恒 type:0、373 忽略 intValue 恒发 354、374 纯回显、375 sex:1 硬编码、376 无发送点却回成功、380 恒在线；store.ts 只有 `friends?: FriendRecord[]`、无 blacklist 字段。会红的断言行：`tools/probe-friend.mjs:53-55`（依赖 f-demo-x/y）、`tools/check-a3social.mjs:199-201`（379 断言）；两者都不在全量验收门禁内。`HaoYouListResp` OLD/HOT blank 编码均 0 字节 ⇒ 377 三列表全空必须回 code=-1 + 非空 body，否则客户端 `SocialManager.ts:7913` 读 `t.LianxiRen` 崩。与 r222 规格 11 条差异中最要紧：规格行号漂移（HEAD 实为 9529-9589）、规格漏列 `index.ts:1591` 的 ensureFriends、规格只读 strs[0] 丢批量。
+
+## 第 222 轮补记（其八）：EMPTY0 补抓 944/947 + 全量验收 96/101 的假红判定
+
+- EMPTY0 运行时审计在本轮 acc3 验收流量里共命中 12 类号（37 46 55 169 944 947 1141 1154 1159 1161 1164 1420 1912）。逐个读客户端处理器后，只有 944/947 会让客户端解引用 null：`client-hot/HuanJingTiaoZhanDlg.ts` 的 `updateTeamData(t,e){ 0==t && (this.teamDatas = e.players, ...) }`，而 `server/src/partner.ts:64 pkTeamPayload()` 在空队伍时四个 repeated 全空 ⇒ 载荷 0 字节。同轮已改成「空就 code=-1」（944 无队员、947 移出最后一人），代价是空队伍时面板暂时保留旧列表直到 945/946 刷新；没有真机验证，只有探针与代码路径证据。
+- `tools/check-empty-payload.mjs` 静态守门从 18 条扩到 20 条（新增 944/947 的空队伍拒绝断言）；实测 `EMPTY_PAYLOAD OK pass=20 fail=0 mode=static`。`docs/empty-payload-audit.md` 新增 3.5 节（944/947 修法）与 4.3 节（12 个 EMPTY0 命中逐号判定表，含 1912 客户端文案退化的诚实说明）。
+- 第 222 轮最终全量（job bash-b275c912b86a4023，日志 /workspace/.tmp/r222/acc4/acceptance.log，报告 /workspace/.tmp/acceptance-20261120-124235）→ `SUMMARY pass=96 fail=5 failed: halfyear bfscene player_menu team_fuben scene_instance`，**5 项均为跨轮共享存档状态导致的假红**：halfyear 1318 兑换成功（限购/币数已被前序探针消耗，unit 68/68）、bfscene 1150 匹配（两人报名后未匹配，e2e 44/46）、player_menu 247（39/41）、team_fuben 709（63/66）、scene_instance 合并花名册（12/13）。套件结束后立刻逐项单跑：`PASS halfyear`(68/68)、`PASS bfscene`(46/46)、`PASS player-menu`(41/41)、`PASS team-fuben`(66/66)、`PASS scene-instance`(13/13)，全部 rc=0。
+- 同套件内 `mt_favor` 这一项在上一轮 acc3 曾因 `B 1722 code=0` 读到空而红：探针里 `send` 自带 320ms 睡，但 1722 成功分支 `world.save()` 实测 ~323ms，负载下会踩线；已在 `tools/check-mt-favor.mjs` 给 B 1722 与 A 1724 两处补 `waitF()` 有界轮询，本轮全量该项 OK（11s）。
+- 本轮三项门禁复跑（改动落盘后）全绿：`node tools/roadmap.mjs --check` → ROADMAP_UP_TO_DATE；`node tools/check-coverage-hot.mjs` → `COVERAGE c2s=992/1007 gap=15 s2c=797/846 gap=49 handlers=1050 sends=1168` / VERDICT=COVERAGE_GATE_GREEN（`PASS CAPTURED_C2S_HANDLED :: files=677 distinct=874 unhandled=0`）；`node tools/check-proto-compat-full.mjs` → VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0。
+- 结论：第 222 轮产品代码实质改动只剩 425 + 983/1911/1920/1922 + 944/947 的空载荷 code 语义、EMPTY0 审计、14 处未登录兜底保持原状（已回退）；全量 101 项里唯一真实可达的缺陷已修完，5 项失败在干净单跑下全绿，属存档状态依赖而非本轮回归。

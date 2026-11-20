@@ -1019,6 +1019,31 @@
 - 207 的伤害台账是进程内内存态、重启即清；不接受客户端自报伤害；Boss 6000 万血打不死，e2e 出口选 `C2S_214` 离图。
 - 205/206 不动产品代码，覆盖率数字原样维持；206 的「缺战备积分来源」只是找不到配置依据，不等于官方没有该数值。
 
+## 第 222 轮（2026-11-20）：空载荷 S2C 帧审计——425 领奖崩溃修复 + 发送层 EMPTY0 审计（产品代码）
+
+| 检查项 | 命令 | 观测结果 |
+| --- | --- | --- |
+| 语法 | `node --experimental-strip-types --check server/src/index.ts` | RC=0 |
+| 静态守门 | `node tools/check-empty-payload.mjs` | `EMPTY_PAYLOAD OK pass=20 fail=0 mode=static`（两类豁免：169/55 + 14 处未登录兜底；983/1911/1920/1922/944/947 的空列表守卫都在） |
+| 空载荷端到端 | `TABLE=hot PORT=9131 node tools/check-empty-payload.mjs --e2e` | `EMPTY_PAYLOAD OK pass=23 fail=0 mode=e2e`（15 静态 + 8 e2e） |
+| 符文 983 | `TABLE=hot PORT=9131 node tools/check-fuwen.mjs` | `e2e 41/41 PASS fuwen`（未知技能从 `code=0 空 list` 改成 `-1`） |
+| 烤肉 1911/1920/1922 | `TABLE=hot PORT=9131 node tools/check-kaorou.mjs` | `e2e 64/64 PASS kaorou`（恒空随从队伍 / 无收益 / 买体力 0 次都改成 `-1`） |
+| 425 帧序实证 | 9100/9131 服务端日志 | `SPRING DAILY 425 it=1 nothing-claimable` → `S2C_20 code=-1 bytes=11`；`S2C_425 code=0 bytes=3 granted=[9]`；`it=3` → `S2C_20 bytes=25`；改前是 `S2C_425 code=0 bytes=0` |
+| EMPTY0 审计命中 | `grep EMPTY0 /workspace/.tmp/r222/acc/hot.log` | `S2C_46 via=push`、`S2C_169 via=send`（两者客户端都先判 body，安全；55 无消费点） |
+| 三项门禁 | `node tools/roadmap.mjs --check` / `check-coverage-hot` / `check-proto-compat-full` | 全绿（数字见下） |
+| 覆盖率口径 | `node tools/check-coverage-hot.mjs` | `c2s=992/1007 gap=15 s2c=797/846 gap=49 handlers=1050 sends=1168` / `COVERAGE_GATE_GREEN` |
+| 协议兼容 | `node tools/check-proto-compat-full.mjs` | `VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0` |
+| 全量验收 | `HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh` | 最终轮 `SUMMARY pass=96 fail=5 failed: halfyear bfscene player_menu team_fuben scene_instance`，五项均为共享存档状态依赖的假红——套件结束逐项单跑全绿：halfyear 68/68、bfscene 46/46、player-menu 41/41、team-fuben 66/66、scene-instance 13/13 |
+| 944/947 幻境空队伍 | `node tools/check-empty-payload.mjs` + `node tools/check-partner.mjs` | EMPTY0 审计在验收流量里命中 12 类号，只有 944/947 客户端会解引用 null（`updateTeamData` 读 `e.players`），已改成「空就 code=-1」；静态守门补到 20 条，check-partner 44/44 PASS |
+
+**诚实边界**
+
+- `EMPTY0_GUARD` 默认关闭：只记日志，不把「成功但无 body」的既有号（169 拍卖记录）改成失败；开关本身没有下游回归证据。
+- 14 处 `!ctx.player` 回落包**最终保持 HEAD 原样**（code=0 + 空 repeated）：第一版改成拒绝帧打红 7 项验收，已回退。它们现网不可达，但探针专门构造未登录连接断言「code=0 且帧可解码」——不可达 ≠ 可随便改。详见 docs/empty-payload-audit.md 第 6 节。
+- 客户端崩溃判定来自静态阅读 Cocos 单行打包块（`MeiRiRenWuDlg.ts` / `NetClient.ts` / `SocketManager.ts`），未做真机验证。
+- 169「拍卖记录永远为空」是未实现业务，不在本轮范围，继续留在白名单并注明原因。
+
+**第一版打红与回退（第 222 轮）**：第一版曾把 14 处 `if (!p)` 未登录回落包（1420/1164/1837/1838/1832/1793/1141/1148/1149/1152/1155/1159/2091/552）改成 `ctx.send(20, ..., -1)`，全量验收 `SUMMARY pass=94 fail=7 failed: halfyear guild_mine rank bfscene hjzc mota player_menu`。根因是探针专门构造未登录连接断言 code=0 可解码帧（mota 1420 / bfscene 1159 / hjzc 2091 / guild_mine 1981 / rank 1867 等），属**真回归而非假红**。14 处已按 HEAD 原样恢复，`tools/check-empty-payload.mjs` 静态守门改两类豁免并新增「未登录兜底号清单未漂移」断言；7 项单跑复验全绿（mota 49/49、bfscene 46/46、hjzc 64/64、guildmine 56/56、rank 44/44、player-menu 41/41、halfyear 68/68），check-springdaily 的 425 旧断言同步更新后 13/13。
 ## 第 221 轮（2026-11-20）：删除 DEMO_APPLY——帮派申请列表不再伪造（产品代码）
 
 | 检查项 | 命令 | 观测结果 |
