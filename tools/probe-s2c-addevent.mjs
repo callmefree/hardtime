@@ -4,6 +4,8 @@
 // 改前无 handler → GENERIC_RESP 兜底回全零包（合法请求值被吞）。
 // 新 handler：合法请求值原样回显；缺值路径回「零值非空帧」（不是空 ack）——
 //   addEvent 层回调直接解引用 body 且无守卫，空 ack 会让 body=null 触发 TypeError。
+// 第 218 轮起 62 不再是纯回显：两件装备的真互换 + 扣 ConstantData.InheritanceCostBM，非法 uuid 回 code=-1 + 零值帧。
+// 第 219 轮起 402 只回 1/0：1 = 确认取消托管（服务端没有托管会话，见 docs/echo-facade-audit.md），其它值归一成 0。
 // PORT 默认 9100（tools/regress.sh 原样跑）；设 PORT=19100 指向隔离服务。
 // TALENT_STRICT=1（regress.sh 共用）或 S2C_ADDEVENT_STRICT=1 时强制断言新行为。
 import WebSocket from 'ws';
@@ -35,7 +37,7 @@ const ws = new WebSocket('ws://127.0.0.1:' + PORT);
 const frames = [];
 ws.on('message', (raw) => {
   const b = Buffer.from(raw);
-  frames.push({ id: b.readUInt16LE(6), len: b.readInt32LE(0), payload: b.subarray(14) });
+  frames.push({ id: b.readUInt16LE(6), len: b.readInt32LE(0), code: b.readInt32LE(10), payload: b.subarray(14) });
 });
 let seq = 900;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -43,7 +45,7 @@ const send = (id, o) => { ws.send(frame(id, seq++, enc(id, o))); return wait(300
 const take = (id) => frames.find((f) => f.id === id) ?? null;
 const results = [];
 
-async function checkEcho(label, id, body, expected) {
+async function checkEcho(label, id, body, expected, expectCode = 0) {
   frames.length = 0;
   await send(id, body);
   await wait(250);
@@ -53,8 +55,9 @@ async function checkEcho(label, id, body, expected) {
   let got;
   try { got = dec(id, f.payload); } catch (e) { results.push([label, false, 'decode: ' + e.message]); return; }
   if (STRICT) {
-    const ok = Object.entries(expected).every(([k, v]) => got[k] === v);
-    results.push([label, ok, JSON.stringify(got) + (ok ? '' : ' expected ' + JSON.stringify(expected))]);
+    const fieldsOk = Object.entries(expected).every(([k, v]) => got[k] === v);
+    const ok = fieldsOk && f.code === expectCode;
+    results.push([label, ok, 'code=' + f.code + ' ' + JSON.stringify(got) + (ok ? '' : ' expected code=' + expectCode + ' ' + JSON.stringify(expected))]);
   } else {
     results.push([label, true, 'compat ' + JSON.stringify(got)]);
   }
@@ -85,9 +88,12 @@ await send(3, { str: 'pmwfpcy8646b' });
 await wait(700);
 
 // —— 合法请求值原样回显（改前 generic 全零包会吞掉原值，这是核心区分点）——
-await checkEcho('62 echo ids', 62, { str1: 'abc', str2: 'def' }, { str1: 'abc', str2: 'def' });
-await checkEcho('402 echo it=1 (开托管)', 402, { it: 1 }, { it: 1 });
-await checkEcho('402 echo it=0 (关托管, 0 是合法值)', 402, { it: 0 }, { it: 0 });
+// 62 自第 218 轮起是真互换：不存在的 uuid 必须回 code=-1 + 零值非空帧（不能回显请求值，否则客户端会本地互换）
+await checkEcho('62 bogus uuids -> -1 zero frame', 62, { str1: 'abc', str2: 'def' }, { str1: '', str2: '' }, -1);
+// 402 自第 219 轮起只回 1/0：1 = 确认取消托管，0 = 设置已保存（不取消），其它值归一成 0
+await checkEcho('402 it=1 (取消托管确认)', 402, { it: 1 }, { it: 1 });
+await checkEcho('402 it=0 (设置已保存, 不取消)', 402, { it: 0 }, { it: 0 });
+await checkEcho('402 foreign it=7 -> 0', 402, { it: 7 }, { it: 0 });
 await checkEcho('498 echo it=10004', 498, { it: 10004 }, { it: 10004 });
 await checkEcho('748 echo it=50', 748, { it: 50 }, { it: 50 });
 await checkEcho('500 echo str=1001', 500, { str: '1001' }, { str: '1001' });

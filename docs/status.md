@@ -2576,3 +2576,17 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
 - 产出：新增 `docs/echo-facade-audit.md`（结论表 / 回显层由来 / 62 证据链 / 修复内容与帧序 / 验证矩阵 / 其余四号处置 / 诚实边界）。
 - 三项门禁：`ROADMAP_UP_TO_DATE`；`COVERAGE c2s=992/1007 gap=15 s2c=797/846 gap=49 handlers=1050 sends=1168` / `COVERAGE_GATE_GREEN`；`PROTO_COMPAT_FULL_OK blocked_signals=0`（`SEND_SITES=1356 LITERAL_SITES=611 UNPARSED=16 KEYS_CHECKED=1347`、`SEND_KEY_DROP_HOT=0/3`、`SEND_KEY_DROP_OLD=1/2`、`SEND_NO_HOT_RESP=1`、`SEND_NO_OLD_RESP=249`、`HANDLERS=1051`）。62 本就被 ack 口径算作已下发，覆盖率数字逐项不变。
 - 诚实边界：客户端行为来自 `client-hot` 源码阅读，**未做真机/无头客户端点击验证**；`pendingForge` 互换后清空是「预览失真就丢弃」的推断，客户端无明确要求；继承只换精造四组字段，`appAttr`（重铸）与第 214 轮新增的 `random`（随机实例）不参与；`10002 → p.money` 是仓库既有约定而非抓包/官方证据，将来引入绑金/绑钻两套钱包时这里是第一个要改的点；花费键缺表时按 0 处理（不扣钱不报错），该分支无探针覆盖。
+
+## 第 219 轮：回显层补篇——402 托管开关（筛选器漏检的第 46 个，产品代码）
+
+- 目的：第 218 轮的扫描器把 402 漏了。本轮先查漏检原因，再判定 402 该不该真实化。
+- **漏检原因**：402 的 handler 先把请求值绑到局部变量再回包 —— `const v = d ? d.it : undefined; … ctx.send(402, { it: v }, 0, uuid)`。payload 里出现的标识符是 `v` 而不是 `d.it`，allowlist 不认，于是「别名形态」的回显被系统性漏掉。教训：筛选器必须跟随 `const v = d?.it` / `const s = String(d.str)` 这类赋值。
+- **定性：402 = 托管（AI 挂机）开关确认**，不是状态查询。
+  - 客户端只发两个值：`client-hot/TuoGuanInfoDlg.ts` 的 `onQuXiaoAIClick(){ m.sendMsg(L.C2S_402,{it:1}) }`（取消托管）、`client-hot/TuoGuanGuaJiDlg.ts` 保存设置回调里的 `c.sendMsg(_.C2S_402,{it:0})`（此时 403 已落库，只是通知）。
+  - 客户端只消费 `1==e.it`：`client-hot/AIManager.ts` 的 `addEvent(T.S2C_402, (t,e)=>{ if(f.sendMsg(T.C2S_404,null), 0==t) if(1==e.it) p.playerData.tuoGuanStatus=0, O.getInstance().checkTuoguanBagRed(), … })`；`client-hot/TuoGuanInfoDlg.ts` 也只在 `1==e.it` 且有托管背包物品时收面板，`it=0` 无副作用。
+  - 服务端没有托管会话：`server/src/tuoguanex.ts` 的 `teGuaJiInfoResp(set, opts)` 恒 `status: teInt(opts.status, 0)`，404 调用点只传 `{ player: p, now: Date.now() }`；`server/src/store.ts` 只有 `tuoguan`（410 加时间台账）与 `tuoGuanSet`（GuaJiSet，proto 两表同构、六字段无 status）；全仓没有给 bag 7（`TE_TUOGUAN_BAG = 7`，server/src/tuoguanex.ts:183）写产出的地方，`teBagItems` 只读。⇒ 404 的 `status` 恒 0 是事实陈述，不是漏做。
+- **改动（本轮唯一产品代码）**：`server/src/index.ts` 的 402 handler 只回 `1`/`0` —— `const cancel = v === 1 ? 1 : 0;`，1 = 确认取消托管，其它与缺值 = 不取消；保留「零值非空帧」（addEvent 层回调直接解引用 `e.it`，空 ack 会 body=null 抛 TypeError）；`cancel` 时打 `TUOGUAN 402 cancel <name>` 日志。原来把任意数原样回显，客户端会收到落进死分支的无意义 `it`。
+- 探针：`tools/probe-s2c-addevent.mjs` 现在解析帧头 `code`（`b.readInt32LE(10)`），`checkEcho` 增加 `expectCode`；62 的断言从「回显 ids」改成「bogus uuid → code=-1 + 零值帧」（第 218 轮起 62 已是真互换，旧断言已失效），402 增加 `it=7 → {it:0}`；该探针**注册进** `tools/acceptance.sh`（`run s2c_addevent env S2C_ADDEVENT_STRICT=1 node tools/probe-s2c-addevent.mjs`），此前只在文档里手动跑过。
+- 文档：`docs/echo-facade-audit.md` 标题改「第 218–219 轮」、结论表补 402 行、新增「## 八、402：扫描器漏检的别名形态」；`tools/roadmap.mjs` 的回显层补注追加第 219 轮一句，重生成 `ROADMAP_UP_TO_DATE`，`GAPS union=53 hard=47 b=0 c=6` 不变（402 不在缺口里）。
+- 诚实边界：未做真机点「取消托管」；402 没有变成服务端权威状态 —— 要做得同时给 PlayerRecord 加托管会话字段、让 404 的 status 反映它、给 bag 7 建立产出与结算链路，那是托管系统本体，不是回显层修复。
+- 全量验收（第 219 轮）：`HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh` → `SUMMARY pass=99 fail=0` / `ACCEPTANCE_ALL_GREEN`（日志 `/workspace/.tmp/acceptance-20261120-095735`）。两个服务：HOT `PORT=9100 PROTO_DIR=hot PROTO_DROP_AUDIT=1`（world 默认 `server/data/world.json`，`bank` 等读盘断言要的就是它）、OLD `PORT=19100 WORLD_FILE=/workspace/.tmp/r219/w-old.json`（独立副本，避免两个服写同一个 world）。新增项 `s2c_addevent` 在 STRICT 下 14 条断言全过，含 `62 bogus uuids -> -1 zero frame`、`402 it=7 -> {it:0}`、`402 null :: len=14 {it:0}`。

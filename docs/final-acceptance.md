@@ -1019,6 +1019,23 @@
 - 207 的伤害台账是进程内内存态、重启即清；不接受客户端自报伤害；Boss 6000 万血打不死，e2e 出口选 `C2S_214` 离图。
 - 205/206 不动产品代码，覆盖率数字原样维持；206 的「缺战备积分来源」只是找不到配置依据，不等于官方没有该数值。
 
+## 第 219 轮（2026-11-20）：回显层补篇——402 托管开关（产品代码）
+
+第 218 轮的回显扫描器漏了 402：它的 handler 先把请求值绑到局部变量（`const v = d ? d.it : undefined`）再 `ctx.send(402, { it: v })`，payload 里的标识符是 `v` 而不是 `d.it` ⇒ 「别名形态」逃出 allowlist。
+
+定性：402 是**托管（AI 挂机）开关确认**。客户端只发 `it=1`（`client-hot/TuoGuanInfoDlg.ts` 的 `onQuXiaoAIClick` 取消托管）与 `it=0`（`client-hot/TuoGuanGuaJiDlg.ts` 保存设置后通知，403 已落库）；只消费 `1==e.it`（`client-hot/AIManager.ts` 清 `playerData.tuoGuanStatus`、`TuoGuanInfoDlg.ts` 收面板）。服务端侧没有托管会话：`teGuaJiInfoResp` 恒 `status: 0`、`store.ts` 无「运行中」字段、全仓没有 bag 7 的产出方 ⇒ 404 报 `status=0` 是事实。
+
+处置：402 handler 只回 `1`/`0`（1 = 确认取消，其它与缺值 = 不取消），保留零值非空帧避免 addEvent 回调解引用 null。`tools/probe-s2c-addevent.mjs` 增加 `it=7 → {it:0}`、62 断言改为 `code=-1 + 零值帧`，并注册进 `tools/acceptance.sh`（此前只手动跑）。
+
+| 指标 | 第 218 轮 | 第 219 轮 |
+| --- | --- | --- |
+| S2C 已下发 / 共 | 797 / 846 | 797 / 846 |
+| S2C 缺口 | 49 | 49 |
+| 缺口 union / 硬阻塞 / C 类 | 53 / 47 / 6 | 53 / 47 / 6 |
+| 验收套件 | 98 项 | 99 项（新增 s2c_addevent） |
+| 产品代码改动 | 62 真互换（forge.ts + index.ts） | 402 只回 1/0（index.ts 单处） |
+- 全量验收（第 219 轮）：`HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh` → `SUMMARY pass=99 fail=0` / `ACCEPTANCE_ALL_GREEN`（日志 `/workspace/.tmp/acceptance-20261120-095735`）。两个服务：HOT `PORT=9100 PROTO_DIR=hot PROTO_DROP_AUDIT=1`（world 默认 `server/data/world.json`，`bank` 等读盘断言要的就是它）、OLD `PORT=19100 WORLD_FILE=/workspace/.tmp/r219/w-old.json`（独立副本，避免两个服写同一个 world）。新增项 `s2c_addevent` 在 STRICT 下 14 条断言全过，含 `62 bogus uuids -> -1 zero frame`、`402 it=7 -> {it:0}`、`402 null :: len=14 {it:0}`。
+
 ## 第 218 轮（2026-11-20）：回显层审计——62 精造继承从回显改成真互换（产品代码）
 
 第 216 轮立了「空 ack ≠ 完成」，第 217 轮立了「已下发 ≠ 真实」。本轮把第三类可疑形态自动化：**响应载荷完全由请求字段拼成、handler 内不碰任何状态**的号。剥掉注释后 45 个候选，逐号读 handler + 回溯客户端 `C2S_<id>` 发送点，真回显只有 5 个（62 / 271 / 273 / 498 / 500），其余 38 个是「改房间状态」（310 `createRoom` + `mpJoin`、312/316 `room.applies.set`）与只读查询造成的误报。

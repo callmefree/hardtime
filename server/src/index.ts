@@ -12855,9 +12855,18 @@ const handlers: Record<number, Handler> = {
     ctx.log(`FORGE 62 jicheng ${ia.tempId}(${a}) <-> ${ib.tempId}(${b}) stone=${ia.stone ?? 0}/${ib.stone ?? 0}`);
   },
   402: (d, ctx, uuid) => {
+    // 第 219 轮定性：托管开关确认，不是状态查询。本仓库没有服务端托管会话 ——
+    //   * 404 的 status 由 teGuaJiInfoResp 恒给 0（server/src/tuoguanex.ts），store.ts 没有「托管运行中」字段；
+    //   * 全仓没有往 bag 7（TE_TUOGUAN_BAG）写产出的地方，tuoguanex.ts 只在 teBagItems 里读它。
+    // 客户端契约：AIManager 的 S2C_402 只在 1==e.it 时把 playerData.tuoGuanStatus 置 0（取消托管）；
+    // TuoGuanInfoDlg 也只在 1==e.it 时收托管背包；it=0 只表示「设置已保存」（403 已落库），无副作用。
+    // 所以只回 1 / 0 两个语义值：1 = 确认取消，其它与缺值 = 不取消。原来把任意数原样回显，
+    // 会让客户端收到无意义的 it（落进 1==e.it 之外的死分支）；仍保持「零值非空帧」——
+    // addEvent 层回调直接解引用 body（e.it），空 ack 会让 body=null 触发 TypeError（见上方注释）。
     const v = d ? d.it : undefined;
-    if (typeof v !== 'number') { ctx.send(402, { it: 0 }, 0, uuid); return; }
-    ctx.send(402, { it: v }, 0, uuid);
+    const cancel = v === 1 ? 1 : 0;
+    ctx.send(402, { it: cancel }, 0, uuid);
+    if (cancel) ctx.log('TUOGUAN 402 cancel ' + (ctx.player?.name ?? '?'));
   },
   498: (d, ctx, uuid) => {
     const v = d ? d.it : undefined;

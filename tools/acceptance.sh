@@ -35,6 +35,8 @@ run proto_compat_full  node tools/check-proto-compat-full.mjs
 export TABLE=hot PORT="$HOT_PORT"
 run arena_pvp         node tools/check-arena-pvp.mjs
 run arena_rank        node tools/check-arena-rank.mjs
+# addEvent 回显层回归（62 真互换 / 402 只回 1|0 / 498 500 642 748 回显），第 219 轮注册
+run s2c_addevent      env S2C_ADDEVENT_STRICT=1 node tools/probe-s2c-addevent.mjs
 run activities        node tools/check-activities.mjs
 run herojiyuan        node tools/check-herojiyuan.mjs
 run fate              node tools/check-fate.mjs

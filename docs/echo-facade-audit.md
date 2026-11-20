@@ -1,7 +1,8 @@
-# 回显层审计：45 个「响应只是把请求送回去」的号（第 218 轮）
+# 回显层审计：45 个「响应只是把请求送回去」的号（第 218–219 轮）
 
 对象：server/src/index.ts 的 C2S handler 中，响应载荷完全由请求字段拼成、且 handler 内不碰任何状态的号。
-本轮的产出：把 45 个候选逐号定性，并修掉其中唯一一个「客户端会因此显示成功、服务端不落盘」的假完成 —— 62 精造继承。
+第 218 轮的产出：把 45 个候选逐号定性，并修掉其中唯一一个「客户端会因此显示成功、服务端不落盘」的假完成 —— 62 精造继承。
+第 219 轮补篇：筛选器漏掉的第 46 个（402 托管开关，handler 把请求值绑到局部变量导致漏检）已完成定性，并把它的回显收紧成 1/0 两个语义值，见第八节。
 
 ## 一、结论摘要
 
@@ -14,6 +15,7 @@
 | 500 | IdMsg → 无 resp | 礼包购买（price==0 免费领取分支） | 不做：同上，且无礼包领取台账 |
 | 642 | IdMsg → 无 resp | 战报回放，依赖逐帧战斗数据 | 归档：docs/combat-replay-decision.md |
 | 748 | IntMsg → 无 resp | 年兽活动，仓库无配置无实体 | deferred-external |
+| 402 | IntMsg → IntMsg | 客户端开关确认（服务端没有托管会话），原先把任意 it 原样回显 | **第 219 轮收口**：只回 1/0；第 218 轮筛选器漏检，见第八节 |
 
 其余 38 个候选经逐号读 handler 全部排除为误报，其中典型两类：
 
@@ -80,3 +82,39 @@ server/src/index.ts 的 62 handler（原 6 行回显）改为：
 - 继承只换精造四组字段；`appAttr`（重铸）与第 214 轮新增的 `random`（随机属性实例）不参与 —— 客户端互换逻辑里也只有这四个字段。
 - 10002 → `p.money` 是本仓库既有约定（点金 472、合成 hcCurrencyField），不是从抓包或官方配置得到的证据；若将来引入绑金/绑定钻石两套钱包，这里是第一个要改的点。
 - 花费键缺表时按 0 处理（不扣钱也不报错），避免配置缺失导致玩家无法继承；该分支无探针覆盖（当前表里键存在）。
+
+## 八、402：扫描器漏检的别名形态（第 219 轮）
+
+第 218 轮的筛选器要求响应 payload 里出现的标识符全部直接来自请求字段（`d.xxx` / `d?.xxx`）。402 的 handler 先把请求值绑到局部变量：
+
+```ts
+402: (d, ctx, uuid) => {
+  const v = d ? d.it : undefined;
+  if (typeof v !== 'number') { ctx.send(402, { it: 0 }, 0, uuid); return; }
+  ctx.send(402, { it: v }, 0, uuid);
+},
+```
+
+payload 里出现的是 `v`，allowlist 不认，于是漏检。教训：别名（`const v = d?.it`、`const s = String(d.str)`）必须跟随，否则「回显」会被系统性低估。
+
+### 定性：客户端开关确认，不是状态查询
+
+- **客户端发送点只有两个值**：`client-hot/TuoGuanInfoDlg.ts` 的 `onQuXiaoAIClick(){ m.sendMsg(L.C2S_402,{it:1}) }`（取消托管）、`client-hot/TuoGuanGuaJiDlg.ts` 保存设置回调里 `c.sendMsg(_.C2S_402,{it:0})`（此时 403 已落库，402 只是通知）。
+- **客户端怎么消费 S2C_402**：`client-hot/AIManager.ts` 的 `addEvent(T.S2C_402, (t,e)=>{ if(f.sendMsg(T.C2S_404,null), 0==t) if(1==e.it) p.playerData.tuoGuanStatus=0, O.getInstance().checkTuoguanBagRed(), ... })` —— 只在 `1==e.it` 时清本地托管状态；`client-hot/TuoGuanInfoDlg.ts` 也只在 `1==e.it` 且有托管背包物品时收面板。`it=0` 分支在客户端无副作用。
+- **服务端没有托管会话**：`server/src/tuoguanex.ts` 的 `teGuaJiInfoResp(set, opts)` 恒返回 `status: teInt(opts.status, 0)`，`server/src/index.ts` 的 404 handler 调用时只传 `{ player: p, now: Date.now() }`（不给 status ⇒ 0）；`server/src/store.ts` 的 PlayerRecord 只有 `tuoguan`（410 加时间台账）与 `tuoGuanSet`（GuaJiSet），没有「托管运行中」字段；全仓没有往 bag 7（`TE_TUOGUAN_BAG = 7`，server/src/tuoguanex.ts:183）写产出的地方，`teBagItems` 只读它。
+
+所以「托管是否在跑」在本仓库只有客户端一侧，服务端没有任何可写的真状态：404 的 `status` 恒 0 是事实陈述（服务端确实没有托管会话在跑），不是漏做。
+
+### 处置：把回显收紧成两个语义值
+
+改成只回 `1` / `0`（1 = 确认取消托管，其它与缺值 = 不取消），不再把任意数值原样送回：客户端只有 `1` 会被当成「取消」，原样回显 7 之类会让 `it` 落进没有消费者的死分支。仍保持「零值非空帧」——addEvent 层回调直接解引用 `e.it`，空 ack 会让 body=null 抛 TypeError。
+
+### 为什么不新增服务端托管状态
+
+`GuaJiSet`（proto 两表同构）只有 `autoTransfer / autoBuyDrug / monsterId / mapId / gjPoint / jumpBossId` 六个字段，没有 status；`GuaJiInfoResp.status` 是响应字段，无处持久化。要把它做成服务端权威，必须同时：给 PlayerRecord 加托管会话字段、让 404 的 status 反映它、给 bag 7 建立产出与结算链路。那已经是「托管系统」本体，不是回显层修复；本轮按最小改动收口，结论写进本文档。
+
+### 验证
+
+- `tools/probe-s2c-addevent.mjs`：新增 `402 foreign it=7 -> 0` 断言，并把 62 的断言从「回显 ids」改成「code=-1 + 零值帧」（第 218 轮起 62 已是真互换）。
+- 注册进 `tools/acceptance.sh`：`run s2c_addevent env S2C_ADDEVENT_STRICT=1 node tools/probe-s2c-addevent.mjs`（此前只在文档里手动跑过）。
+- 门禁复跑：roadmap --check / check-coverage-hot / check-proto-compat-full / 98+1 项全量验收。

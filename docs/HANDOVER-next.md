@@ -1,6 +1,6 @@
-# 下一会话交接（2026-11-20 第 218 轮收尾；下文 2026-11-14/15 段落为历史归档）
+# 下一会话交接（2026-11-20 第 219 轮收尾；下文 2026-11-14/15 段落为历史归档）
 
-## 最新状态（2026-11-20 第 218 轮收尾，接手从这里读）
+## 最新状态（2026-11-20 第 219 轮收尾，接手从这里读）
 
 - **第一站**：`docs/ROADMAP.md`（由 `node tools/roadmap.mjs` 从覆盖率实测生成：现状、A/B/C 审计分类、19 个硬阻塞族；B 类已于第 212 轮清零）。本文件只记交接上下文，数字以 ROADMAP 为准；人工真机/双开验收见 `docs/manual-acceptance.md`。
 
@@ -9,7 +9,11 @@
   - 生成器：`tools/roadmap.mjs` 的 21 个 `FAMILIES` 条目各加 `status` / `basis`，新增 `STATUS_LABEL` / `labelOf()`，硬阻塞表加「归类」列，每族小节加「- 归类：**label**。basis」，新增「## 复审归类（第 213 轮）」汇总表；issue 草稿头部加「归类：」（out-of-scope 族加 `out-of-scope` 标签）、正文加「## 归类（第 213 轮复审）」段、out-of-scope 族关闭条件改为「本族按用户口径长期不做；只有口径变化…才重开评估」。
   - 本轮关键证据：魔盒阻塞点是「随机属性装备实例模型」（`server/src/magicbox.ts:33-38` 明写客户端读 `itemInfo.mainAttr[s].strValue2`，而 `ItemInfo` 恒发 `mainAttr:[]`；但随机池 `server/data/config/EquipRandomData.txt` 4089 行与 `moHeZhuanHuaData.txt` 15 行 `costBase` **在仓库**）⇒ 可实施但须单独立项；实现建议已归档 `docs/magicbox-implementation-proposal.md`（分两期：实例模型 → 四号接线）；战斗回放无任何持久化（`server/src/actpush.ts:466-493`）且需先定产品决策；1703/1761 恒 `ok:false` 因条件走累充（`server/src/mt.ts:561`、`server/src/labourday.ts:485`）。
 
-- **第 218 轮交付（本轮，产品代码·回显层审计 + 62 精造继承真实化）**：第 216 轮立「空 ack ≠ 完成」、第 217 轮立「已下发 ≠ 真实」，本轮把第三类可疑形态自动化：**响应载荷完全由请求字段拼成、handler 不碰任何状态**的号。剥注释后 45 个候选，真回显只有 5 个（62 / 271 / 273 / 498 / 500），其余 38 个是误报（310 `createRoom` + `mpJoin`、312/316 `room.applies.set` 属「改房间状态」；326/337/341 等是只读查询）——教训：变异正则要覆盖 `room.applies` 这类间接状态，候选必须回到客户端 `\bC2S_<id>(?![0-9])` 词边界找发送点。
+- **第 219 轮交付（本轮，产品代码·回显层补篇 402 托管开关）**：第 218 轮的筛选器漏掉了第 46 个回显号 402，原因是 handler 先把请求值绑到局部变量（`const v = d ? d.it : undefined`）再 `ctx.send(402, { it: v })`，payload 里出现的是 `v` 而不是 `d.it` ⇒ 别名形态逃出 allowlist。
+  定性：**402 = 托管（AI 挂机）开关确认**。客户端只发 `it=1`（`client-hot/TuoGuanInfoDlg.ts` 的 `onQuXiaoAIClick` 取消托管）与 `it=0`（`client-hot/TuoGuanGuaJiDlg.ts` 保存设置后通知，403 已落库），只消费 `1==e.it`（`client-hot/AIManager.ts` 清 `playerData.tuoGuanStatus`、`TuoGuanInfoDlg.ts` 收面板）；服务端没有托管会话（`server/src/tuoguanex.ts` 的 `teGuaJiInfoResp` 恒 `status: 0`、`server/src/store.ts` 无「运行中」字段、全仓没有 bag 7（`TE_TUOGUAN_BAG = 7`）的产出方）⇒ 404 报 `status=0` 是事实陈述，不是漏做。
+  处置：`server/src/index.ts` 的 402 只回 `1`/`0`（其它与缺值归一成 0），保留「零值非空帧」以免 addEvent 回调解引用 null。探针 `tools/probe-s2c-addevent.mjs` 增加 `it=7 → {it:0}`、把 62 的断言改成 `code=-1 + 零值帧`（第 218 轮起 62 已是真互换），并**注册进** `tools/acceptance.sh`（套件 98 → 99 项，`run s2c_addevent env S2C_ADDEVENT_STRICT=1 …`）。证据 `docs/echo-facade-audit.md` 第八节；覆盖率数字逐项不变（S2C 797/846、缺口 49、union 53 / 硬阻塞 47 / C 6）。
+  - 全量验收：`HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh` → `SUMMARY pass=99 fail=0` / `ACCEPTANCE_ALL_GREEN`（新增 `s2c_addevent` 项 STRICT 模式 14 断言全过；HOT 服 world 用默认 `server/data/world.json` 供 bank 读盘断言，OLD 服用 `/workspace/.tmp/r219/w-old.json` 独立副本）。
+- **第 218 轮交付（上一轮，产品代码·回显层审计 + 62 精造继承真实化）**：第 216 轮立「空 ack ≠ 完成」、第 217 轮立「已下发 ≠ 真实」，本轮把第三类可疑形态自动化：**响应载荷完全由请求字段拼成、handler 不碰任何状态**的号。剥注释后 45 个候选，真回显只有 5 个（62 / 271 / 273 / 498 / 500），其余 38 个是误报（310 `createRoom` + `mpJoin`、312/316 `room.applies.set` 属「改房间状态」；326/337/341 等是只读查询）——教训：变异正则要覆盖 `room.applies` 这类间接状态，候选必须回到客户端 `\bC2S_<id>(?![0-9])` 词边界找发送点。
   - **62 是假完成**：客户端 `client-hot/JingzaoView.ts` 的 `onSendJiCheng()` 发 `{str1, str2}` 两个装备 uuid，收到 `code==0` 就在本地互换两件装备的 `stone`/`lucky`/`forgeAttr`/`forgeScore` 并播动画；旧 handler 只回显 uuid、不落盘，重登即回退。语义有 `ScriptFanYiData.txt` 的 `SCRIPTFANYI001258` 印证，花费有 `ConstantData.txt:56` 的 `InheritanceCostBM = 500` 印证（客户端用 `MONEY_B=10002` 显示，本仓库 10002 即 `p.money`，先例 `server/src/index.ts:10830` 点金 472）。
   - 改动：`server/src/forge.ts` 新增 `ForgeCarrier` 接口、`fgInheritCost()`（读表，缺键 0）、`fgSwapForge()`（互换四组精造字段 + 清 `pendingForge`）；`server/src/index.ts` 的 62 handler 改为「校验 → 扣 500 → 互换 → `world.save()` → 回 code=0 → 推 S2C_15 金钱」，失败回非空零帧但 `code=-1`（保留 EventCenter 回调不崩）。
   - 验证：`check-forge.mjs` unit **40/40**、hot e2e **38/38**、old e2e **12/12**（含落盘互换、金钱恰好少 500、同件装备 -1、未知 uuid -1）。三项门禁全绿且覆盖率数字逐项不变（S2C 797/846、缺口 49、union 53 / 硬阻塞 47 / C 6、sends 1168）。证据 `docs/echo-facade-audit.md`。

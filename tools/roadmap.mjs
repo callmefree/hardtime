@@ -408,7 +408,7 @@ L.push('');
 L.push('> 口径：C2S 可达 = client-hot 源码真实引用（排除 MessageProto.ts）；S2C 有消费者 = 有 netFun/addEvent 注册；已下发 = index.ts 里 ' + q('ctx.send(<字面量>)') + '。明细见 ' + q('docs/proto-coverage-hot.md') + '。');
 L.push('> 空帧口径补注（第 215 → 216 轮）：第 215 轮把 ' + q('ctx.ack') + ' 计入下发后 21 个号从缺口转为「已下发」；第 216 轮逐个打开这些空帧背后的 handler，判出 **真实逻辑 16 号 / 设计如此 4 号（726 1869 2124 1955）/ 假完成 1 号（1054 装备合成）**，1054 已改成按 ' + q('HechengData.txt') + ' 真扣真发。证据见 ' + q('docs/empty-ack-audit.md') + '。');
 L.push('> 「已下发但不真实」补注（第 217 轮）：覆盖率只统计有没有下发点，不统计下发的内容是否真实。抽查处帮派 BOSS 族：271 只把请求回显（不扣帮派资金/钻石）、272 回显地图 id（不发宝箱）、273 回显 mapId（不校验 weekJXNum、不发 awards、不写 myAwardStatus）、274 硬编码一条 mapId=' + q('m1003') + ' 的假条目（客户端按 mapId 查 ' + q('GuildBossData') + '，真实 mapId 是 fbp001..fbp004，查不到行）、275/276/281 用战力合成伤害；只有 277 真读配置。证据与三选项见 ' + q('docs/guildboss-audit.md') + '。');
-L.push('> 回显层补注（第 218 轮）：把「响应载荷完全由请求字段拼成、handler 不碰状态」的号自动筛出来（剥注释后 45 个候选），真回显只有 5 个：62 / 271 / 273 / 498 / 500。62 精造继承已按 client-hot JingzaoView 的 S2C_62 语义改成真互换（互换 forgeAttr/forgeScore/lucky/stone + 扣 ConstantData.InheritanceCostBM=500），证据见 ' + q('docs/echo-facade-audit.md') + '；498/500 属充值礼包族（R3 不做）、642 需战斗内核、748 无表无实体。');
+L.push('> 回显层补注（第 218 轮）：把「响应载荷完全由请求字段拼成、handler 不碰状态」的号自动筛出来（剥注释后 45 个候选），真回显只有 5 个：62 / 271 / 273 / 498 / 500。62 精造继承已按 client-hot JingzaoView 的 S2C_62 语义改成真互换（互换 forgeAttr/forgeScore/lucky/stone + 扣 ConstantData.InheritanceCostBM=500），证据见 ' + q('docs/echo-facade-audit.md') + '；498/500 属充值礼包族（R3 不做）、642 需战斗内核、748 无表无实体。' + '第 219 轮补篇：筛选器漏掉的第 46 个是 402（托管开关）—— handler 把请求值绑到局部变量 v 导致别名逃出 allowlist；服务端没有托管会话（404 的 status 恒 0、store.ts 无运行中字段、bag 7 无产出方），故按客户端语义收紧成只回 1/0。证据见 ' + q('docs/echo-facade-audit.md') + ' 第八节。');
 L.push('');
 // 第 213 轮复审：按用户口径给每族定性，先出汇总表再列细节。
 const tri = {};
