@@ -720,6 +720,21 @@ export interface ItemRecord {
   star?: number;
   /** 第 178 轮：星内进度（ItemInfo.start.it2，0..9，满 9 进下一星） */
   starProgress?: number;
+  /**
+   * 第 214 轮：随机属性装备实例（魔盒族 1291/1292 的基础）。
+   * mainAttr/specificAttr/appAttr 是「这件装备」实际洗出的属性，键=属性名、值=数值字符串（Str2Msg 口径）。
+   * 老存档没有该字段时视为「没有随机实例」，下发仍回落到配置表的固定属性（等价于旧行为）。
+   */
+  random?: {
+    mainAttr: Array<{ strValue: string; strValue2: string }>;
+    specificAttr: Array<{ strValue: string; strValue2: string }>;
+    appAttr: Array<{ strValue: string; strValue2: string }>;
+  };
+  /**
+   * 第 214 轮：魔盒腐化结果（C2S_1303 写入 / C2S_1304 清除）。
+   * type: 0 无 / 1 成功 / 2 失败；attr 是腐化出的属性（ForgeAttr 形状，ItemInfo.fuhuaAttr 下发）。
+   */
+  fuhua?: { type: number; attr: Array<{ attrName: string; attrParam: string; quality: number }> };
   uuid: string;
   tempId: string;
   count: number;

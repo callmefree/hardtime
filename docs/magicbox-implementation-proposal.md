@@ -56,3 +56,26 @@
 - 改 `ItemRecord` / `ItemInfo` 会动所有装备展示路径（背包、邮件、奖励、公会战、精造），属于**多轮工程**，不是一轮文档改动能覆盖。
 - 1304 的协议表缺口涉及热更表修正，属于用户口径②「协议不可下发默认不投入」的范围，除非先补表并重新评估。
 - 本轮用户要求「先复审归类、无安全可实现号则归档收口」，因此只出建议，不改产品代码。
+## 七、第一期落地记录（第 214 轮，产品代码）
+
+- `server/src/equiprandom.ts`（新增）：加载 `server/data/config/EquipRandomData.txt`，导出 `equipRandomOf(tempId)` / `allEquipRandom()` / `pickByRate(names, rates, seed)` / `pickRandomNames(def, uuid)`。**只产出属性名，不产出数值**——数值口径由调用方决定（见下条）。
+- `server/src/store.ts`：`ItemRecord` 新增 `random?: { mainAttr, specificAttr, appAttr }` 与 `fuhua?: { type, attr }`。老存档没有这两字段 ⇒ 回落配置固定属性，与第 213 轮之前的行为逐字节等价。
+- `server/src/playerview.ts`：`itemInfoOf()` 改为「实例优先、配置回落」（`mainAttr`/`specificAttr`/`appAttr` 三处），热更分支新增 `fuhuaType` / `fuhuaAttr`；旧表不发这两个字段，避免把 `SEND_KEY_DROP_OLD` 从 1 推到 2。
+- `tools/check-equiprandom.mjs`（新增）：旧表 16 项 / `PROTO_DIR=hot` 17 项断言，覆盖配置解析（`F01000001` main=`minAttackVal,maxAttackVal`、specific=`naiLiVal,liLiangVal` 权重 0.6/0.4）、确定性（同 uuid 恒定）、权重分布（2000 次实测 0.55–0.65）、单元素池与空池边界、实例优先与模板回落、`fuhua` 只在热更表出现。
+- 抓包对照（`captures/traffic-*.jsonl`）：官方 `S2C_10` 里 `E02010001` 发 `itemLv=10`（= `needLv`），配置 `itemLv=15` ⇒ **`itemLv` 保持 needLv 语义，不改成配置 itemLv**；`random=1` 模板（如 `F01000001`）在抓包里只出现过一次且属性为空，**没有任何官方随机实例数值样本**。
+
+### 14 处手写 `mainAttr: []` 审计结论
+
+| 位置 | 用途 | 本期处理 |
+| --- | --- | --- |
+| `server/src/index.ts:546`/`551`、`:11882`/`:11887`、`:11389`/`:11410`、`:13375`、`:11836` | 邮件/宝箱/奖励落包，手里有真实 `ItemRecord` | 本应走 `itemInfoOf()`，但它的 `itemLv` 取配置 `itemLv`，与官方抓包的 `needLv` 语义不一致；直接切换会改变线上下发值 ⇒ 数值口径定案后统一改（同时把 `itemLv` 语义一并对齐） |
+| `server/src/index.ts:9978`/`9983`/`9998`/`10016` | S2C 68/63 升阶、突破预览包 | 服务端自算预览，不涉及背包实例 ⇒ 保持空数组 |
+| `server/src/guildwar.ts:518`、`actpush7.ts:332`、`huozhan.ts:402`、`worldview.ts:266`、`kaorou.ts:691`、`returnactivity.ts:179` | 战斗/活动快照里的展示装备 | 无实例归属（他人或临时构造）⇒ 保持空数组 |
+| `server/src/index.ts:9305`、`:14943` | 一次性构造的展示包 | 同上 ⇒ 保持空数组 |
+
+结论：`random` 一旦在发放时写入，**任何改走 `itemInfoOf()` 的路径会自动带真属性**；未改造路径仍发空数组，与今天完全一致。这次改动是「加了一条数据通路」，没有改任何现有下发值。
+
+### 仍然阻塞的：随机属性数值基准
+
+`EquipRandomData.txt` 只有属性名与权重，没有数值；`EquipsData.txt` 里 `random=1` 的 4088 行属性列全空；`JingzaoData.txt` 的 `attrKey` 全集不含 `minAttackVal`/`maxAttackVal`。因此「洗出来的属性到底是多少」必须选一个基准，否则 1291 的预览、1292 的写入、1303 的腐化都没有可算的值。
+

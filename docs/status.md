@@ -2477,3 +2477,30 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
   - 未做真机验证：本轮无下发值变化，无真机可验项。
 
 
+
+## 第 214 轮：魔盒族第一期——随机属性装备实例模型（产品代码）
+
+- **为什么做**：第 213 轮把魔盒族 1291/1292/1303/1304 定为 `deferred-internal`（条件在仓库内、后续可做），是全仓唯一「数据源在仓库里」的族。按 goal 推进它的第一期：先把「随机属性装在装备实例上」这条数据通路建起来，四号接线留到第二期。
+- **证据（只读）**：
+  - `server/src/equips.ts` 只解析 `EquipsData.txt`，全仓没有任何代码加载 `EquipRandomData.txt`（4089 行，列 `tempId`/`name`/`mainAttrName_0..3`/`specificName`/`specificRate`/`appAttrName`/`appAttrRate`/`role`，**只有属性名与权重，没有数值**）。
+  - `EquipsData.txt` 里 `random=1` 共 4088 行（E 2243 / F 1845），这些行属性列全空；`random=0` 的 632 行才有真实 `mainAttr_N`/`mainAttr_NPars`。
+  - `JingzaoData.txt` 的 `attrKey` 全集不含 `minAttackVal`/`maxAttackVal`（只有 `liLiangVal`/`naiLiVal`/`minJieVal`/`hpVal`/`attackStrenVal`/`defenseVal` 等），所以精造池不能直接当随机装备主属性的数值源。
+  - 抓包（`captures/traffic-*.jsonl` 前 8 个文件）：`S2C_10` 里 `E02010001` 发 `itemLv=10`/`zhanli=45`/`mainAttr[minAttackVal=31,maxAttackVal=57]`，配置该行 `itemLv=15`/`needLv=10`/`zhanli=45` ⇒ 官方 `itemLv` 走 `needLv`；`random=1` 模板只在抓包里出现过一次且 `mainAttr=[]`，**没有官方随机实例样本**。
+  - 热更表 `proto/hot/gamepb.proto:447` 已有 `int32 fuhuaType = 30;` 与 `FuhuaResp`(:1795)、`AttrTypeReq`(:2589)；旧表 `proto/gamepb.proto:349-374` 没有这些字段。
+- **交付**：
+  - `server/src/equiprandom.ts`（新增）：解析 `EquipRandomData.txt`；`pickByRate(names, rates, seed)` 做权重确定性抽取，`pickRandomNames(def, uuid)` 用 `fgHash32(uuid+'|'+tempId)` 与 `(h>>>7)^0x9e3779b9` 派生 main/specific/app 三组属性名。文件头明确写「只给名字不给数值」。
+  - `server/src/store.ts`：`ItemRecord` 增 `random?{mainAttr,specificAttr,appAttr}` 与 `fuhua?{type,attr}`（可选字段，老存档无需迁移）。
+  - `server/src/playerview.ts`：`itemInfoOf()` 三处属性改为「实例优先、配置回落」；热更分支加 `fuhuaType`/`fuhuaAttr`（`EquipTipsBodyView` 读 `fuhuaType>0` 时遍历 `fuhuaAttr`，空数组必须显式发，否则裸下标读 `undefined.length`）。
+  - `tools/check-equiprandom.mjs`（新增）：旧表 16 项 / `PROTO_DIR=hot` 17 项断言。
+  - `docs/magicbox-implementation-proposal.md` 追加「七、第一期落地记录」：含 20 处手写 `mainAttr: []` 的分组审计表与「数值基准仍缺」的说明。
+- **验证**：
+  - `node tools/check-equiprandom.mjs` → `EQUIPRANDOM_PROBE OK pass=16 fail=0`；`PROTO_DIR=hot node tools/check-equiprandom.mjs` → `pass=17 fail=0`。
+  - `node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE`（exit 0）。
+  - `node tools/check-coverage-hot.mjs` → `COVERAGE c2s=992/1007 gap=15 s2c=776/846 gap=70 handlers=1050 sends=1001` / `VERDICT=COVERAGE_GATE_GREEN`。
+  - `node tools/check-proto-compat-full.mjs` → `VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0`（`SEND_SITES=1355 LITERAL_SITES=610 UNPARSED=16 KEYS_CHECKED=1345`；`SEND_KEY_DROP_HOT=0/3`、`SEND_KEY_DROP_OLD=1/2`、`SEND_NO_HOT_RESP=1`、`SEND_NO_OLD_RESP=249`，与改动前逐项相同）。
+- **诚实边界**：
+  - **没有改任何现有下发值**：`random`/`fuhua` 现在没有任何写入点，所有 `ItemInfo` 仍按配置表回落，覆盖率数字与第 213 轮一致（C2S 992/1007、S2C 776/846、sends 1001）。
+  - 20 处手写 `mainAttr: []` 一处未改：落包路径改走 `itemInfoOf()` 会把 `itemLv` 从 `needLv` 换成配置 `itemLv`，与官方抓包不一致，属于「顺手改坏」的典型，留到数值口径定案时连同 `itemLv` 语义一起处理。
+  - **随机属性数值基准仍未定**：`EquipRandomData.txt` 无值、`EquipsData.txt` 的 `random=1` 行全空、`JingzaoData.txt` 无 `minAttackVal`/`maxAttackVal`。没有基准就算不出 1291 的「转化后属性」，也就写不进 1292/1303，故第二期不擅自开工。
+  - 未做真机验证：本轮无下发值变化，无真机可验项。
+

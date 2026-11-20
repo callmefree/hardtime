@@ -1019,6 +1019,28 @@
 - 207 的伤害台账是进程内内存态、重启即清；不接受客户端自报伤害；Boss 6000 万血打不死，e2e 出口选 `C2S_214` 离图。
 - 205/206 不动产品代码，覆盖率数字原样维持；206 的「缺战备积分来源」只是找不到配置依据，不等于官方没有该数值。
 
+## 第 214 轮（2026-11-20）：魔盒族第一期——随机属性装备实例模型（产品代码）
+
+> 触发：goal-7c02e5b2 第 1 轮。第 213 轮把 19 族分成三类后，魔盒族（1291/1292/1303/1304）是唯一 `deferred-internal`（条件在仓库内）的族，本轮开始落地它的第一期地基。
+
+| 项 | 内容 | 取证 |
+| --- | --- | --- |
+| 新增加载器 | `server/src/equiprandom.ts`：解析 `EquipRandomData.txt`，`pickByRate()` 权重确定性抽取，`pickRandomNames(def, uuid)` 派生三组属性名（`fgHash32(uuid+'\|'+tempId)` + `(h>>>7)^0x9e3779b9`） | `node tools/check-equiprandom.mjs` → `pass=16 fail=0` |
+| 实例模型 | `server/src/store.ts` `ItemRecord` 加 `random?{mainAttr,specificAttr,appAttr}`、`fuhua?{type,attr}`（可选字段，老存档免迁移） | `git show --stat` 本轮 commit |
+| 下发优先级 | `server/src/playerview.ts` `itemInfoOf()` 三处属性改「实例优先、配置回落」；热更分支加 `fuhuaType`/`fuhuaAttr`，旧表不发 | `PROTO_DIR=hot node tools/check-equiprandom.mjs` → `pass=17 fail=0` |
+| 探针 | `tools/check-equiprandom.mjs`：确定性、权重分布（2000 次 0.55–0.65）、单元素/空池、实例优先与回落 | 同上 |
+| 审计 | 20 处手写 `mainAttr: []` 分组审计（落包 / 预览 / 战斗快照 / 展示包），见 `docs/magicbox-implementation-proposal.md`「七、第一期落地记录」 | 本轮文档 |
+
+**决定性数字**：改动前后覆盖率**逐项不变** —— `COVERAGE c2s=992/1007 gap=15 s2c=776/846 gap=70 handlers=1050 sends=1001` / `COVERAGE_GATE_GREEN`；`PROTO_COMPAT_FULL_OK blocked_signals=0`（`SEND_KEY_DROP_OLD=1/2`、`SEND_NO_OLD_RESP=249`）；`ROADMAP_UP_TO_DATE`。
+
+**为什么覆盖率不变**：`random`/`fuhua` 目前**没有任何写入点**，`itemInfoOf()` 依旧对全部现有物品回落到配置表值。这轮只是把「随机属性装在装备实例上」这条通路建好，真正让数字动的是第二期四号接线。
+
+**诚实边界**：
+
+- 随机属性**数值基准仍未定**：`EquipRandomData.txt` 只有属性名与权重（无值）、`EquipsData.txt` 的 `random=1` 共 4088 行属性列全空、`JingzaoData.txt` 的 `attrKey` 不含 `minAttackVal`/`maxAttackVal`。抓包（`captures/traffic-*.jsonl`）里 `random=1` 模板只出现过一次且 `mainAttr=[]`，**没有官方数值样本可反推**。
+- 20 处手写 `mainAttr: []` 一处未改：落包路径若改用 `itemInfoOf()`，`itemLv` 会从官方的 `needLv` 语义变成配置 `itemLv`（抓包实证 `E02010001` 发 `itemLv=10`、配置 `itemLv=15`），属于顺手改坏，留到数值口径定案时连同 `itemLv` 一起处理。
+- 未做真机验证：本轮无下发值变化，无真机可验项。
+
 ## 第 213 轮（2026-11-20）：19 族 / 67 号按用户口径重新归类（文档轮，零代码改动）
 
 > 本轮不改产品代码，只把 ROADMAP 里「同一把尺子登记」的 19 个硬阻塞族按用户口径（m00002）重新定性，并让生成器把定性写进 ROADMAP 与 issue 草稿。覆盖率数字原样维持。

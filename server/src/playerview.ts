@@ -78,6 +78,14 @@ interface ItemLike {
   forgeAttr?: Array<{ attrName: string; attrParam: string; quality: number }>;
   forgeScore?: number[];
   appAttr?: Array<{ strValue: string; strValue2: string }>;
+  /** 第 214 轮：随机属性装备实例（见 store.ts ItemRecord.random） */
+  random?: {
+    mainAttr: Array<{ strValue: string; strValue2: string }>;
+    specificAttr: Array<{ strValue: string; strValue2: string }>;
+    appAttr: Array<{ strValue: string; strValue2: string }>;
+  };
+  /** 第 214 轮：魔盒腐化结果（1293 写入，1304 清除） */
+  fuhua?: { type: number; attr: Array<{ attrName: string; attrParam: string; quality: number }> };
 }
 
 /**
@@ -105,9 +113,10 @@ function itemInfoOf(it: ItemLike) {
     itemLv: it.itemLv ?? cfg?.itemLv ?? 1,
     zhanli: cfg?.zhanli ?? 0,
     isRandomAttr: 1,
-    mainAttr: cfg?.mainAttr ?? [],
-    specificAttr: cfg?.specificAttr ?? [],
-    appAttr,
+    // 第 214 轮：优先用「这件装备实例」洗出的随机属性；老存档没有实例数据时回落到配置表固定值（等价旧行为）。
+    mainAttr: it.random?.mainAttr?.length ? it.random.mainAttr : (cfg?.mainAttr ?? []),
+    specificAttr: it.random?.specificAttr?.length ? it.random.specificAttr : (cfg?.specificAttr ?? []),
+    appAttr: it.random?.appAttr?.length ? it.random.appAttr : appAttr,
     forgeAttr,
     forgeScore,
     lucky: it.lucky ?? 0,
@@ -123,6 +132,9 @@ function itemInfoOf(it: ItemLike) {
     // 第 178 轮：升星状态（ItemInfo.start = Int2Msg，旧表没有这个字段，所以只走热更表分支）。
     // 客户端 EquipUpgradeView.onShowNextStarUp 裸读 itemInfo.start.it1 / .it2，缺了直接 TypeError。
     start: { it1: it.star ?? 0, it2: it.starProgress ?? 0 },
+    // 第 214 轮：魔盒腐化结果（EquipTipsBodyView 读 fuhuaType>0 时遍历 fuhuaAttr，空数组要显式发）。
+    fuhuaType: it.fuhua?.type ?? 0,
+    fuhuaAttr: it.fuhua?.attr ?? [],
   };
 }
 

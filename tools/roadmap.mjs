@@ -81,7 +81,7 @@ const FAMILIES = [
   {
     slug: 'magicbox',
     status: 'deferred-internal',
-    basis: '数据在仓库：EquipRandomData.txt 4089 行随机池（mainAttrName_0..3 / specificName / appAttrName）与 moHeZhuanHuaData.txt 15 行成本；阻塞点是 ItemInfo 恒发 mainAttr:[]、ItemRecord 无随机属性字段，需先建随机属性装备实例模型（ItemInfo 编码面广，属多轮工程），1304 另缺 resp 类型；本轮产出实现建议文档：docs/magicbox-implementation-proposal.md（分两期：实例模型 → 四号接线）。',
+    basis: '数据在仓库：EquipRandomData.txt 4089 行随机池（mainAttrName_0..3 / specificName / appAttrName）与 moHeZhuanHuaData.txt 15 行成本；阻塞点是 ItemInfo 恒发 mainAttr:[]、ItemRecord 无随机属性字段，需先建随机属性装备实例模型（ItemInfo 编码面广，属多轮工程），1304 另缺 resp 类型；第 213 轮产出实现建议文档：docs/magicbox-implementation-proposal.md（分两期：实例模型 → 四号接线）；第 214 轮第一期地基已落地（server/src/equiprandom.ts 加载器 + ItemRecord.random/fuhua + itemInfoOf 实例优先，覆盖率不变），四号仍未接线，卡在随机属性数值基准未定。',
     title: '魔盒转化/腐化（MagicBox 族）无存储模型',
     ids: [1291, 1292, 1303, 1304],
     why: '1291/1292 是装备转化、1303/1304 是腐化，都需要「转化产物表 + 玩家转化记录」；服务端两者都没有，§6 既定阻塞项。',
