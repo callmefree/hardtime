@@ -15698,7 +15698,16 @@ function pushExtend(ctx: Ctx) {
   setTimeout(() => startMonsterAI(ctx), 2000);
   // 热更表：S2C_49 必须在 S2C_4 之后（客户端要靠它的尾部 emit 关加载界面/开 MainUI），
   // 但又要在 pushSkills(800) 之前，避免 MainUI 起来时技能数据还没到。
-  if (isHot()) setTimeout(() => pushVersionInfo(ctx), 700);
+  //
+  // 第 230 轮真机取证（/workspace/.tmp/r230/loading-audit.md）：49 到得太早会炸。
+  // 客户端 netFun[S2C_49] 末尾 emit(ENTER_GAME)，而 AIManager 在 onLoad 里注册了该事件的
+  // 监听器并直接读 p.player.node（HexPlayerDataManager.player 是「按 selfId 取地图实体」的
+  // 派生值），此刻地图还没初始化 ⇒ p.player 为 null ⇒ TypeError；cc.EventTarget.emit 同步
+  // 逐个调回调且不 try/catch，排在 AIManager 之后的 LoginManager.enterCallBack 因此永不执行，
+  // LoadingUI 不销毁、MainUI 不 showDlg，玩家永久停在加载页（且客户端日志全静音，零报错）。
+  // 先把它做成可配延迟，便于真机标定；正式值见 VERINFO_DELAY_MS 的实测结论。
+  const verDelayMs = Number(process.env.VERINFO_DELAY_MS ?? 700) || 700;
+  if (isHot()) setTimeout(() => pushVersionInfo(ctx), verDelayMs);
 }
 
 const wss = new WebSocketServer({ port: PORT, host: '0.0.0.0' });

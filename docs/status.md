@@ -1,8 +1,8 @@
-# 项目状态（2026-11-20 第 229 轮）
+# 项目状态（2026-11-20 第 230 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
 
-## 〇、滚动摘要头（第 229 轮更新，读这一节就够判断现状）
+## 〇、滚动摘要头（第 230 轮更新，读这一节就够判断现状）
 
 | 维度 | 当前值 | 取证命令 |
 | --- | --- | --- |
@@ -11,6 +11,7 @@
 | 协议兼容门禁 | `SEND_SITES=1385`、`SEND_NO_HOT_RESP=1`、`blocked_signals=0` | `node tools/check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK` |
 | 缺口归类 | `GAPS union=40 hard=35 b=0 c=5 unclassified=0`、`ISSUE_DRAFTS=18`（967 已 done） | `node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE` |
 | 存档自愈 | `SAVEFIX audit issues=1473 kinds={"overflow-slot":1461,"dangling-auction":12}`；`overflow-slot` 是容量硬约束下界（件数超背包容量即物理不可见），不可再删 | `node tools/check-savefix.mjs` → `SAVEFIX OK pass=47 fail=0` |
+| 真机验收 | **已打通登录进图**；自动判据 `RD_SUMMARY pass=5 fail=0 skip=1`，连续两轮一致（c1/c2） | `bash tools/realdevice/rd-cycle.sh c1`（设备 192.168.1.221:5555，需本地 CDN 9200 + 宿主 relay）；详见 `docs/real-device-acceptance.md` |
 | 权威数字来源 | 本表粗体数字与 `docs/ROADMAP.md` 由实测生成，**不要手改**；每轮以命令输出为准 | — |
 
 **最近三轮做了什么（细节见文末对应小节）**
@@ -19,9 +20,11 @@
 - **第 227 轮**：礼包族探针 + ROADMAP `pay-callback` 族改 `done`；acc9 两红定位（halfyear 消耗品被吃空、recharge_unit 断言滞后）。
 - **第 228 轮**：Phase 3 残余假完成真实化 —— 264/356 去伪造欢迎语（改真实聊天历史 `server/src/chathist.ts`）、748 年兽捐献、英雄纪元 1549-1553、回归兑换 1340/1341、春节巅峰 2042/2044/2046/2047、314 副本扫荡（协议补全）、188 快捷栏真台账、642 竞技场战报改成诚实拒绝；钱包四处资金缺陷修复。
 
-- **第 229 轮（本轮）**：按用户 m03113 批准的 P7/R4 补 **967 CombatLogList 本服化**（`server/src/combatlog.ts`：PLAYER 帧注册角色 + STATE 帧血线，本地设计值·非官方还原），接入 965/968（**不再主动推 968**、`acTakePending` 幂等、快速挑战不写 pending）与本服 1v1 635/637；复核后修 2 条 P1（968 帧序、跨队重名 id 由 `clDedupeTeamIds` 就地改写）。42/43 仍 deferred-external（真跨服第二会话架构缺位）。顺带按 f13-audit 修 8 例探针假红与 check-bank/copy-scene/guild-war 的固定 sleep 断言。
+- **第 229 轮**：按用户 m03113 批准的 P7/R4 补 **967 CombatLogList 本服化**（`server/src/combatlog.ts`：PLAYER 帧注册角色 + STATE 帧血线，本地设计值·非官方还原），接入 965/968（**不再主动推 968**、`acTakePending` 幂等、快速挑战不写 pending）与本服 1v1 635/637；复核后修 2 条 P1（968 帧序、跨队重名 id 由 `clDedupeTeamIds` 就地改写）。42/43 仍 deferred-external（真跨服第二会话架构缺位）。顺带按 f13-audit 修 8 例探针假红与 check-bank/copy-scene/guild-war 的固定 sleep 断言。
 
-**接手第一站**：`docs/ROADMAP.md`（机器生成的缺口全景）→ 本文末最新轮次小节 → `docs/HANDOVER-next.md`。
+- **第 230 轮（本轮）**：真机验收自动化。定位并打通长期卡在加载页的根因（`AIManager` 在世界实体未创建时读 `p.player.node` 抛 TypeError，`cc.EventTarget.emit` 不捕获 ⇒ `loginTest` 的 ENTER_GAME 回调链被打断）；新增 `server/src/index.ts` 的 `VERINFO_DELAY_MS` 诊断开关与 `tools/realdevice/`（`rd-build-bundle.mjs` / `rd-common.sh` / `rd-enter-game.sh` / `rd-check.mjs` / `rd-cycle.sh`），真机连续两轮 `RD_SUMMARY pass=5 fail=0 skip=1`；新增 `docs/real-device-acceptance.md`，双端 9 项 / 肉眼 8 项 / 314 无入口 1 项如实标 blocked 或 evidence-only。
+
+**接手第一站**：`docs/ROADMAP.md`（机器生成的缺口全景）→ 本文末最新轮次小节 → `docs/HANDOVER-next.md` → `docs/real-device-acceptance.md`（真机）。
 
 ## 一、能跑通的链路（真机验证过）
 
@@ -3260,3 +3263,83 @@ for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node too
 - 诚实边界（pending 语义）：965 记下的 pending 只有客户端播完战斗发 968{str:""} 才被取走；若客户端 965 后没走到 onFinish（中途关界面），pending 会留到下一次 968{str:""} 先回放那一场（该次点击积分不变，第二次点击才真结算一场）。这比「二次结算」安全，但真机连点体验需观察（manual-acceptance 3A.11）。
 - 诚实边界（新增）：f13 审计里 P1 还有 18 处跨连接断言、P2 56 处纯固定 sleep 未改（本轮只做 P0 4 处 + 3 个高性价比文件），`send()` 内约 550 处 `sleep(240–340)` 属全仓既有约定不动（改用 lint 提示）；「缺帧负断言」51 行的三段式改法（等回执→静默窗→断言 0）只在本轮碰到的文件里落实，其余留待后续轮。
 - 诚实边界补充（子代理 c967-clientplay D 节）：967 下发后客户端在 `challengeStatus=true` 时会立刻发 `C2S_968{str:""}`、战场 `onFinish` 还会再发一次；当前 `acTakePending` 只消费一次 pending，第二次空 str 968 仍按既有「快速挑战连打」语义真结算一场。真机若观察到一次开战两次结算，需再收紧空 str 968 的幂等窗口（不能只用 pending，否则快速挑战连打功能失效）。该风险离线探针无法覆盖，列入真机双开验收 3A 观察项。
+
+## 第 230 轮（真机验收自动化：登录进图打通 + 三证合一判据）
+
+### 1. 本轮目标与结论
+
+把 docs/manual-acceptance.md 里「必须真机」的项尽量变成可重复的自动流程。结论：
+
+- **客户端真机登录进图已打通**（此前一直卡在加载页），进图后 HUD/副本目标/技能栏/血条完整渲染。
+- 新增仓内真机夹具与判据脚本 4 个 + 构建脚本 1 个，可一键跑：构建补丁包 → 推送 → 冷启动 → 登录 → 选角 → 进图 → 三证采集 → 自动判据。
+- 自动判据 **5 PASS / 0 FAIL / 1 SKIP**，连续两轮（c1、c2）一致；blob 证据见 docs/real-device-acceptance.md 第 5 节。
+- 双端 9 项 / 肉眼 8 项 / 无客户端入口 1 项**如实标 blocked 或 evidence-only**，不伪造通过。
+
+### 2. 卡点根因（此前一直没定位的那一个）
+
+- 现象：C2S_3 之后客户端进加载页，心跳正常（每 3 秒 C2S_5），但永不进世界。
+- logcat 唯一致命异常：assets/script/index.js:17:5546（Uncaught Exception）。把行/列偏移反解回 bundle，位置正是 AIManager 模块里的 p.player.node.on(i.AUTOMOVE_END, ...)。
+- 机制：client-hot 的 loginTest 测试入口直接 enterScene(main)，此时世界实体未创建；AIManager 注册挂机监听时读 p.player.node 得 null 抛 TypeError；cc.EventTarget.emit 不 try/catch，异常把 loginTest 的 ENTER_GAME 回调链整条打断 ⇒ LoadingUI 永不销毁、MainUI 永不显示。
+- 排除「帧太早」假设：用 VERINFO_DELAY_MS=4000 把 S2C_49 推迟 4 秒，异常位置仍是同一条 17:5546，说明不是时序问题而是实体缺失。
+- 验证：给该行加 p.player&& 守卫后，客户端进入世界，服务端日志出现 COPY MAP MONSTER f1001 n=3 / C2S_350，截图渲染完整 HUD，剩余异常只有无关的 LimitTimeGiftManager（index.js:1453:5957）。
+
+### 3. 客户端测试夹具（如实标注）
+
+设备包 = M4 补丁 + 两处替换，由 tools/realdevice/rd-build-bundle.mjs 可复现（md5=175dd1c4eb78b3aa7aa8fe33e4808f2e，9828044 字节）：
+
+| # | 替换 | 原因 |
+| --- | --- | --- |
+| 1 | cdnUrl http://192.168.5.77/Azeroth/Game/subres/ → http://192.168.1.36:9200/ | 指向本地 CDN 代理（本地优先 + 回源 https://bsy2.highgame.com.cn/azeroth_res + 落盘）；官方 remote_res/maps/ 目录不存在，正确路径是 remote_res/images/maps/ |
+| 2 | p.player.node.on( → p.player&&p.player.node.on( | 实体缺失时跳过挂机 AI 注册，让登录链走完 |
+
+保真：第 2 处只在实体缺失时生效，掩盖的是客户端自身时序假设，属测试夹具不属产品改动；服务端本轮只有一处诊断性改动——S2C_49 延迟可配（VERINFO_DELAY_MS，默认 700ms 不变）。回滚 md5 见 docs/real-device-acceptance.md 3.5。
+
+### 4. 代码/脚本改动
+
+| 文件 | 改动 |
+| --- | --- |
+| server/src/index.ts | enterRole 末尾推 S2C_49 的 setTimeout 改 VERINFO_DELAY_MS 可配（默认 700），并注释记录本轮根因 |
+| tools/realdevice/rd-build-bundle.mjs | 新增：从 M4 补丁构建设备夹具包（两处替换 + md5 打印） |
+| tools/realdevice/rd-common.sh | 新增：ADB/设备/包名/坐标/有界轮询等待助手 |
+| tools/realdevice/rd-enter-game.sh | 新增：冷启动→登录→选角→进图，判进图用 COPY MAP MONSTER（进度条是假动画） |
+| tools/realdevice/rd-check.mjs | 新增：三证合一判据（TRAFFIC_LOG 帧 + 服务端日志 + logcat/CDN 日志），输出 RD_ITEM/RD_SUMMARY，可 --json |
+| tools/realdevice/rd-cycle.sh | 新增：一轮完整跑（构建 → 推送 → 进图 → 判据） |
+| docs/real-device-acceptance.md | 新增：方法、链路、夹具、判据、覆盖边界、限制、复现步骤 |
+
+### 5. 实测证据（c1 / c2）
+
+| 判据 | c1 | c2 |
+| --- | --- | --- |
+| RD-0.1 环境与登录（c2s1/c2s3/s2c4） | PASS | PASS |
+| RD-0.2 稳定性（无 FATAL/ANR，异常仅白名单） | PASS unexpected_js=none | PASS unexpected_js=none |
+| RD-0.3 资源（本轮 CDN 无 404/MISS） | PASS bad=0 | PASS bad=0 |
+| RD-3A.1 聊天不伪造（356 首帧 code=-1，无 code0 空帧） | PASS s2c356=2 | PASS s2c356=3 |
+| RD-5.2 存活（C2S_5 心跳 + 登录后无 CLOSE） | PASS c2s5=140 | PASS c2s5=176 |
+| RD-3A.10 钱包 HUD | SKIP（截图留证） | SKIP（截图留证） |
+
+进图证据：服务端 hot3.log 中 [#n] <- C2S_3 IdMsg{str:roleId} → 6 秒后 COPY MAP MONSTER f1001 n=3 → C2S_350；截图 c1-world.png / c2-world.png 显示狱火裂隙(f1001) 世界界面、副本目标三行（疲倦鼠人/年长鼠人）、血条 639(57%)、技能栏与战斗按钮。
+
+### 6. 覆盖边界（不伪造）
+
+- 已自动：0.1 / 0.2 / 0.3 / 3A.1 / 5.2（+ 3A.10 截图取证）。
+- 可自动但需逐项标定 UI 坐标或加 fixture：0.4、1.4、2.4–2.6、3.2–3.5、3.9、3.10、3A.2/3A.4/3A.5/3A.6/3A.7/3A.8、3B.1–3B.3、4.1/4.3/4.4、5.1/5.3/5.4（框架已就绪）。
+- 双端 blocked（9）：0.3 公网 GM、1.1、1.2、1.3、1.5、2.1、2.2、2.3、4.2 —— 线上只有 1 台在用设备。
+- 肉眼 evidence-only（8）：3.1、3.6、3.7、3.8、3A.3、3A.10、3A.11、3B.4。
+- 无客户端入口（1）：3A.9 副本扫荡（314，FubenSweepDlg 发行包无打开点）。
+
+### 7. R9 子代理（本轮只写 /workspace/.tmp/r230/）
+
+| 子代理 | 产物 | 结论要点 |
+| --- | --- | --- |
+| acceptance-map | /workspace/.tmp/r230/acceptance-map.md（183 行） | 48 项打标 30/9/8/1；纠正 3 个不存在的日志关键字（RETURN 1341→HG 1341、SPRINGPEAK→SPRING 2044/2047、CHAT HIST 无日志）；[PAT]dispatch 是打包期注入，不可作判据 |
+| device-contract | /workspace/.tmp/r230/device-contract.md（273 行） | 设备/热更/证据边界/双开五途径；关键：S2C_3 的 gm 恒 0（改 world.json 无效，GM 靠 isLocalTest）；C2S_9 只校验源地址；GM 发钱不落盘 |
+| res-source-audit | /workspace/.tmp/r230/res-source-audit.md（278 行） | remote_res 运行时从官方 CDN 拉；本地缓存 31/31 与设备 gamecaches 一致；cdnUrl 改动点唯一 |
+| loading-audit | /workspace/.tmp/r230/loading-audit.md（23.5KB） | 插桩确认 ENTER_GAME 链被打断，异常在 AIManager；给出铁证日志 instr4.log |
+
+### 8. 诚实边界
+
+1. 真机夹具补丁掩盖了客户端一个真实时序缺陷（p.player 未创建即注册监听）；生产包是否同样受影响取决于正常入口是否先建世界实体，本轮**没有**验证生产入口。
+2. 发行包 MyLog 静音，客户端 JS 日志基本不可用；判据依赖服务端帧与截图。
+3. 截图判据未接 OCR，HUD 数值/动画次数类只能人工复核。
+4. 双端 9 项与 314 项本轮明确未做。
+5. 世界存档在验收中被探针与真机行为修改（items 数量漂移），存档数字不具基线意义。

@@ -1,8 +1,8 @@
 # 人工验收清单（真机 / 双开，服务端已就绪项）
 
-> 用途：把**离线探针无法覆盖**的部分交给人工真机验收。协议级行为由 `tools/acceptance.sh`（**127 项，acc12 全绿**）与各轮 e2e 探针覆盖，
+> 用途：把**离线探针无法覆盖**的部分交给人工真机验收。协议级行为由 `tools/acceptance.sh`（**129 项，acc19 全绿**）与各轮 e2e 探针覆盖，
 > 本清单只列需要真人/真机/双端同时在场才能判定的项目。
-> 最近一次全自动门禁：`docs/status.md` 第 228 轮（`SUMMARY pass=127 fail=0`）+ 三门禁绿。
+> 最近一次全自动门禁：`docs/status.md` 第 229 轮（`SUMMARY pass=129 fail=0`）+ 三门禁绿；真机侧第 230 轮新增自动流程 `tools/realdevice/rd-cycle.sh`（`RD_SUMMARY pass=5 fail=0 skip=1`，见第 8 节与 `docs/real-device-acceptance.md`）。
 > 本清单在第 228 轮按新增能力重写：充值族已解禁为**本地模拟充值**、1304 魔盒清腐化、314 扫荡、188 快捷栏、748 年兽捐献、英雄纪元 1549-1553、回归兑换 1340/1341、春节巅峰 2042-2047 都已从「只回 code」变成真扣真发，这些必须真机复核界面是否跟着刷新。
 
 ## 0. 环境自检（5 分钟）
@@ -111,10 +111,28 @@
 - **真实支付回调**（第 226 轮改为本地模拟充值，`sim:1` 标记；平台回调仍是 out-of-scope）
 - **广告 SDK**（补签 / 双倍领取类：客户端 `intValue` 恒 0，服务端无法区分，统一按普通领取处理）
 - 协议不可下发 21 号（热更表缺 resp 类型，见 `03-no-resp-type.md`）
-- 跨服 3v3（967 / 42 / 43：第 226 轮判定 **deferred-external**，只留 `tools/check-cross42-guard.mjs` 守卫，不伪造端点）
+- 跨服 3v3 的**跨服部分**（42 / 43：第 226 轮判定 **deferred-external**，只留 `tools/check-cross42-guard.mjs` 守卫；**967 战斗日志第 229 轮已本服化**，可在本服竞技场真机复核）
 - 世界 Boss 真实战斗场景（1791/1501）、年兽结算 751、战斗回放 1113/1908、竞技场战报 642（都需要战斗录制内核对）
 - 团本通行证面板（2147–2149：缺战备积分来源，见 `09-zhanqian-pass.md`）
 - 魔盒 1291/1292/1303 随机数值（`EquipRandomData` 只有属性名+权重、模板属性列全空，数值规则在仓库外）
 - 副本扫荡 314：**协议补全**，`client-hot/FubenSweepDlg.ts` 在发行包内没有任何打开点（只有 `DialogConst` 名称常量与 `LayerManager` 路径注册，无实例化、无 `refresh(mapId)` 调用），正常客户端进不去
 - 2053 投掷次数、321 副本时长（`leftime` 硬编码 600，`ConstantData` 无该列）、493 宝石礼包、170 出售行情（无 `sellPrice` 列）
 - 真机双开（见 `10-device-dual-login.md`）
+
+## 8. 真机自动验收（第 230 轮新增：先跑自动，再人工补肉眼）
+
+第 230 轮打通了客户端真机登录进图，并把可自动判定的部分固化成脚本。人工验收前**先跑一遍自动流程**，能省掉重复的登录/资源/稳定性核对。
+
+```
+# 前置：服务端已起（PORT=9100 PROTO_DIR=hot，TRAFFIC_LOG 指文件）+ 本地 CDN 代理 9200 + 宿主 relay
+RD_OUT=/workspace/.tmp/r230/rd \
+RD_TRAFFIC=/workspace/.tmp/r230/device/hot-traffic3.jsonl \
+RD_SERVERLOG=/workspace/.tmp/r230/device/hot3.log \
+bash tools/realdevice/rd-cycle.sh c1
+```
+
+自动判据（`tools/realdevice/rd-check.mjs`）：RD-0.1 环境与登录、RD-0.2 稳定性（无 FATAL/ANR、JS 异常白名单）、RD-0.3 资源零 404、RD-3A.1 聊天历史不伪造、RD-5.2 心跳存活；RD-3A.10 因需看 HUD 数值标 SKIP（截图留证）。
+
+**设备包必须是夹具包**（`tools/realdevice/rd-build-bundle.mjs` 生成，md5=175dd1c4eb78b3aa7aa8fe33e4808f2e）：cdnUrl 指向本地 9200 + AIManager 一行 `p.player&&` 守卫。后者是**测试夹具**，掩盖的是客户端自身「世界实体未创建就注册挂机监听」的时序假设；验收期间服务端行为未改（唯一诊断开关 `VERINFO_DELAY_MS`，默认 700ms 不变）。
+
+仍必须人工的：双端 9 项（只有 1 台在用设备）、肉眼 8 项（动画次数/槽位渲染/战场观感）、314 副本扫荡（客户端无入口）。逐项边界见 `docs/real-device-acceptance.md` 第 6 节。
