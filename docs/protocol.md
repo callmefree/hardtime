@@ -156,4 +156,4 @@ this.netFun[cn.S2C_24] = (n, t) => { 0 == n && t && w.setPlayerAttr(t) };
 
 修法：`server/src/index.ts` 给 3 个号加专属 handler，`decodeReq` 拿到合法 `it` / 非空 `str` 就原样回显（`ctx.send(191, {str:v}, 0, uuid)`），拿不到（`decodeReq` 返回 `null`，如 `MapManager.enterMap/leaveMap` 发的 `{strValue}/{intValue}` 被 `fromObject` 丢键后载荷 0 字节）只回 `ctx.ack(...)` 空帧，客户端 `t&&` 守卫安全跳过，不误触发天赋逻辑。
 
-`ctx.ack` 只 `ws.send(buildS2C(...,Buffer.alloc(0)))`、不写 traffic log，不影响 coverage 口径。取证 `tools/probe-talent.mjs` 与 `captures/traffic-talent-echo-19100.jsonl`。
+`ctx.ack` 只 `ws.send(buildS2C(...,Buffer.alloc(0)))`、不写 traffic log（所以抓包里看不到成功帧）。**第 215 轮口径更正**：`tools/coverage-hot.mjs` 现在把 `ctx.ack` / `ackCode(ctx, <id>)` 计入下发点，并单独区分「带 body / 仅 ack 空帧」两套口径——旧版漏收 ack，曾把 20 个「成功即空帧」的号误算成 S2C 缺口（见 `docs/gap-traffic-evidence.md`）。取证 `tools/probe-talent.mjs` 与 `captures/traffic-talent-echo-19100.jsonl`。

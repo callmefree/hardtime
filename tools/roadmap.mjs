@@ -100,14 +100,21 @@ const FAMILIES = [
   },
   {
     slug: 'no-resp-type',
-    status: 'out-of-scope',
-    basis: '用户口径②：协议不可下发默认不投入。21 号在 proto/hot/msgmap.json 的 resp 侧全部无类型（本轮逐号核对），encodeResp 会抛 no response type。',
-    title: '热更表缺 resp 类型，这些 S2C 帧物理上发不出去',
+    status: 'deferred-internal',
+    basis: '第 215 轮口径纠偏后仅剩 1304：21 号里 20 号在 proto/hot/msgmap.json 的 resp 侧确实无类型，' +
+      '但它们本来就只需要一个 code（逐号核对客户端消费者，全部是 0==t 才继续、body 字段一个都不读），' +
+      '服务端也一直在用 ctx.ack 发空帧，只是旧统计针不收 ctx.ack，把 20 号误算成缺口。' +
+      '683 本轮补了 ack（MountTipDlg.onUpdateMountShow 此前永远等不到回调），1631/1811 走 glStartReq 形参 ack。' +
+      '剩下 1304（魔盒清腐化）需要 body 语义 + 热更表 resp 类型，与 magicbox 族同源，按该族归类推进。',
+    title: '空帧型 S2C 缺 resp 类型：只剩 1304 需要真 body',
     ids: [],
     dynamic: 'noresp',
-    why: 'server/src/proto.ts 的 encodeResp 在 resp 缺失时抛 no response type for msgId，丢帧且客户端回调永远等不到。不是「还没写」，是「写了也发不出去」。',
-    need: '新版热更表补齐这些号的 S2C 类型定义，或从客户端 bundle 反解字段结构后本地补 proto/hot/msgmap.json。',
-    after: '解锁后可按客户端消费者的字段需求实现下发；在此之前只能 ack（无 body）或保持沉默。'
+    why: 'server/src/proto.ts 的 encodeResp 在 resp 缺失时抛 no response type for msgId —— 只影响「要带体」的帧。' +
+      '空帧走 ctx.ack（buildS2C + ws.send，不经 encodeResp），所以「无 resp 类型」本身不阻塞下发，' +
+      '真正阻塞的是「客户端要读字段」的号（当前只有 1304 的腐化属性回包）。',
+    need: '1304 先定随机/腐化属性数值口径（见 magicbox 族），再补 proto/hot/msgmap.json 的 resp 类型；' +
+      '其余号维持 ctx.ack 空帧即可，新增缺口会被本族的动态口径自动收进来。',
+    after: '解锁 1304 的真实回包（FuhuaResp/清腐化）；同时保留本族作为「无 resp 类型」根因的自动探测器。'
   },
   {
     slug: 'guildlong-dmg',

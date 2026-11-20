@@ -12860,6 +12860,10 @@ const handlers: Record<number, Handler> = {
       }),
     }, 0, 0);
     pushMountInfo(ctx, p);
+    // 第 215 轮：补 S2C_683 空帧。客户端 MountTipDlg.onUpdateMountShow(t,e) 只读 code（e 未用），
+    //   服务端此前完整处理了展示/取消却不回包，回调永远等不到 → 界面卡在 showTag 状态。
+    //   该号两表均无 resp 类型，只能走 ctx.ack（无 body）。
+    ctx.ack(683, uuid);
   },
 
   // C2S_681（无载荷）：坐骑升级，消耗 maJiuLvData 的绑金 + 材料

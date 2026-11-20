@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 1 | `01-magicbox.md` | 4 |
 | 2 | `02-pay-callback.md` | 11 |
-| 3 | `03-no-resp-type.md` | 21 |
+| 3 | `03-no-resp-type.md` | 1 |
 | 4 | `04-combat-replay.md` | 2 |
 | 5 | `05-nianshou.md` | 1 |
 | 6 | `06-dead-functions.md` | 2 |

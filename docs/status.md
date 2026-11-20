@@ -2514,3 +2514,18 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
 - 生成器：tools/roadmap.mjs 的 combat-replay 条目 basis/why/need/after 同步改写，重生成后 ROADMAP_UP_TO_DATE。
 - 诚实边界：本轮未写任何战斗模拟代码；D1/D2/D3 待用户拍板。
 
+
+## 第 215 轮：覆盖率口径纠偏——ack 空帧一直在下发（抓包证据 + 683 修复）
+
+- 目标：74 个缺口号里有多少在真实流量里出现过？有流量是否意味着功能就绪？只读取证，发现统计口径漏项后修正。
+- 抓包口径纠偏：`captures/traffic-*.jsonl`（677 文件 / 3,310,652 行 / 4.7 GB）是**本服自己写的**（`docs/protocol.md:77`），不是官方服务器样本。74 个缺口号中 21 个在流量里出现，全部属 s2cGap；它们在 `s2c` 侧只有 `code=-1` 的 `ctx.push` 拒绝帧，**没有成功帧**。
+- 根因：成功帧走 `ctx.ack`（`server/src/index.ts:15028-15031` 只 `ws.send(buildS2C(...,Buffer.alloc(0)))`、不写 traffic log），而 `tools/coverage-hot.mjs` 的下发点针只有 `ctx.send(` / `sendAs(` / `ctx.push(` + `x.send(<id>)` / `x.push(<id>)`，**没有 `ctx.ack`** ⇒ 「成功即空帧」的号被系统性算成缺口。第 78 轮已把 `ctx.push` 空帧按同一理由计入下发（`coverage-hot.mjs:58-59`），本轮把 `ctx.ack` 补上。
+- 口径实现：新增 `ackSent`（正则 `ackCode(<接收者>, <id>)` 与 `.ack(<id>,`，id 须在 `allIds` 内）；保留双口径 `bodySent`（带 body）与 `sent`（含 ack 空帧），控制台/md/JSON 同时给出；新增自校验的 `VAR_ACK`（1631/1811 经 `glStartReq(scene, msgId, ...)` 形参 ack，条目要求调用点字面量仍在源码里，代码一改即失效）。
+- 产品代码修复（唯一一处）：`server/src/index.ts:12839` 的 683 handler 完整处理展示/取消但不回包，客户端 `MountTipDlg.onUpdateMountShow(t,e)` 只读 code（`e` 未引用）⇒ 补 `ctx.ack(683, uuid)`，否则面板永远不关、`net_mountId` 不同步。
+- 逐号核对：21 个号的客户端消费者全部只读 code（`GuildJuanXianUI` 239、`FubenManager`/`FubenRoomDlg` 309、`TeamFubenManager` 332、`MountTipDlg` 683/685、`HeChengDlg.updateView` 1054、`GuildPKBaokuDlg` 1117、`GuildLongEnterDlg` 1630、`GuildManager.dealMsg_1631/1811`、`TBCWorldBossShopDlg.getNewData` 1794、`PeakRankSubView` 1869、`PeakRankManager` 1870/1873、`GuildShangHuiDlg` 1955、`GuildMineContDlg.getNewData` 1982、`GuildMineHofDlg.onUpdateAward` 2016、`HuoDongRankSubView` 2124/2125、`HuoDongRankManager` 2128），空帧对这些号功能足够。
+- 数字（前 → 后）：S2C 已下发 **776 → 797**（846 有消费者，91.7% → 94.2%）、S2C 缺口 **70 → 49**、协议不可下发 **21 → 1**（只剩 1304）、字面量下发点 1001 → **1168**（带 body 仍 1001 / 仅 ack 空帧 167）、ROADMAP union **74 → 53**、硬阻塞 **67 → 47**、C 类 **7 → 6**（726 的 handler 就是 `ctx.ack(726, uuid)`，`server/src/index.ts:9234`）。
+- 生成器：`tools/roadmap.mjs` 的 `no-resp-type` 族改判 `deferred-internal`、标题/why/need/after 重写为「空帧不阻塞、只剩 1304 要 body」，动态口径保留作自动探测器；重生成 `GAPS union=53 hard=47 b=0 c=6`、issue 草稿 20 份。
+- 文档：新增 `docs/gap-traffic-evidence.md`（抓包口径、根因、修法、683 修复、21 号逐个客户端证据、1304 边界、诚实边界）；`docs/protocol.md` 里「`ctx.ack` 不影响 coverage 口径」的旧句子改为新口径说明。
+- 验证：`node tools/coverage-hot.mjs` → `S2C_SENT=797 (94.2%) S2C_GAP=49 S2C_UNSENDABLE=1`；`node tools/check-coverage-hot.mjs` → `COVERAGE c2s=992/1007 gap=15 s2c=797/846 gap=49 handlers=1050 sends=1168` / `VERDICT=COVERAGE_GATE_GREEN`；`node tools/check-proto-compat-full.mjs` → `VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0`；`node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE`。
+- 诚实边界：抓包只覆盖 677 个会话文件，未出现不等于线上不发送，判断依据是代码级扫描；`ctx.ack` 不写 traffic log，故「这 20 号在下发空帧」只能由代码路径证明，抓包无法佐证；「空帧足够」是逐号读当前 client-hot 处理器得出，客户端更新后需重跑同一核对；1304 属魔盒族数值口径的下游，本轮不动。
+

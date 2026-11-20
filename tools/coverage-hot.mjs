@@ -94,6 +94,38 @@ for (const needle of ['ctx.send(', 'sendAs(', 'ctx.push(']) {
   }
 }
 
+// 第 215 轮：ctx.ack(<id>) / ackCode(ctx, <id> 也是真实 S2C 帧（buildS2C(msgId, code, 空 body)
+// 走 ws.send，不经 encodeResp）。客户端对「两表均无 resp 类型」的回调式号本来就只读 code
+// （如 GuildJuanXianUI 的 sendMsgCallBack(C2S_239, cb) 里 cb 只判 code）。第 78 轮已把
+// ctx.push() 空帧按同一理由计入下发，ack 属同一类下发口，此前只因不在 needle 列表里漏计。
+// 两套口径分开记：sentAs 含 ack 帧；bodySent 只算带 body 的 ctx.send/sendAs/push。
+const ackSent = new Map();
+{
+  const pats = [
+    /\backCode\s*\(\s*[A-Za-z_$][\w$.]*\s*,\s*(\d+)/g,
+    /\back\s*\(\s*(\d+)\s*,/g,
+  ];
+  for (const re of pats) {
+    let m;
+    while ((m = re.exec(src)) !== null) {
+      const id = Number(m[1]);
+      if (!allIds.has(id)) continue;
+      if (!ackSent.has(id)) ackSent.set(id, src.slice(0, m.index).split(NL).length);
+    }
+  }
+}
+// 第 215 轮：变量形参下发。1631/1811 的 handler 是 `(d,ctx,uuid) => glStartReq('long', 1631, d, ctx, uuid)`，
+// glStartReq(scene, msgId, ...) 内 ackCode(ctx, msgId, ...) 用的形参 → 运行时确实发帧，但字面量扫描抓不到。
+// 这里用「调用点字面量必须仍在源码里」自校验，代码一改就自动失效、重新计为缺口。
+const VAR_ACK = [
+  { id: 1631, needle: "glStartReq('long', 1631" },
+  { id: 1811, needle: "glStartReq('ult', 1811" },
+];
+for (const v of VAR_ACK) if (src.includes(v.needle) && allIds.has(v.id) && !ackSent.has(v.id)) ackSent.set(v.id, 1);
+
+const bodySent = new Set(sent.keys());
+for (const id of ackSent.keys()) if (!sent.has(id)) sent.set(id, ackSent.get(id));
+
 // ---- 客户端源码引用 ----
 function scanRefs(prefix) {
   const out = new Map();
@@ -153,6 +185,8 @@ const summary = {
   hotRespTotal: respIds.size,
   handlers: handled.size,
   sentLiteralTotal: sent.size,
+  sentBodyTotal: bodySent.size,
+  ackOnlyTotal: [...ackSent.keys()].filter((id) => !bodySent.has(id)).length,
   c2s: { reachable: c2sReachable.length, handled: c2sHandled.length, gap: c2sGap.length, bodyless: bodyless.length },
   s2c: {
     consumed: s2cConsumed.length,
@@ -167,7 +201,7 @@ const summary = {
 };
 
 console.log('HOT_REQ_TOTAL=' + reqIds.size + ' HOT_RESP_TOTAL=' + respIds.size + ' HOT_IDS_TOTAL=' + allIds.size);
-console.log('HANDLERS=' + handled.size + ' SEND_LITERAL_IDS=' + sent.size);
+console.log('HANDLERS=' + handled.size + ' SEND_LITERAL_IDS=' + sent.size + ' (带 body ' + bodySent.size + ' / 仅 ack 空帧 ' + [...ackSent.keys()].filter((id) => !bodySent.has(id)).length + ')');
 console.log('C2S_REACHABLE=' + c2sReachable.length + ' (有请求体 ' + (c2sReachable.length - bodyless.length) + ' / 无请求体 ' + bodyless.length + ')');
 console.log('C2S_HANDLED=' + c2sHandled.length + ' (' + pct(c2sHandled.length, c2sReachable.length) + '%) C2S_GAP=' + c2sGap.length);
 console.log('S2C_CONSUMED=' + s2cConsumed.length + ' S2C_SENT=' + s2cSent.length + ' (' + pct(s2cSent.length, s2cConsumed.length) + '%) S2C_GAP=' + s2cGap.length);
@@ -180,6 +214,7 @@ if (jsonOut) {
     ...summary,
     c2sGap: c2sGap.map((id) => ({ id, name: nameOf(id), bodyless: !reqIds.has(id), mods: [...(c2sRefs.get(id) || [])].slice(0, 3) })),
     s2cGap: s2cGap.map((id) => ({ id, name: nameOf(id), unsendable: s2cUnsendable.includes(id), mods: [...(s2cRefs.get(id) || [])].slice(0, 3) })),
+    ackOnly: [...ackSent.keys()].filter((id) => !bodySent.has(id)).sort((a, b) => a - b).map((id) => ({ id, name: nameOf(id) })),
   }, null, 2) + NL);
   console.log('JSON_WRITTEN=' + jsonOut);
 }
@@ -201,7 +236,8 @@ if (mdOut) {
   L.push('| C2S 客户端可达 | **' + c2sReachable.length + '**（有请求体 ' + (c2sReachable.length - bodyless.length) + ' + 无请求体 ' + bodyless.length + '） | client-hot 源码引用 ∩ 热更表 |');
   L.push('| C2S 已实现 / 缺口 | **' + c2sHandled.length + ' / ' + c2sGap.length + '**（' + pct(c2sHandled.length, c2sReachable.length) + '%） | 可达 ∩ handler |');
   L.push('| S2C 客户端有消费者 | **' + s2cConsumed.length + '** | client-hot 源码引用 ∩ 热更表 |');
-  L.push('| S2C 已下发 / 缺口 | **' + s2cSent.length + ' / ' + s2cGap.length + '**（' + pct(s2cSent.length, s2cConsumed.length) + '%） | 消费者 ∩ 字面量下发 |');
+  L.push('| S2C 已下发 / 缺口 | **' + s2cSent.length + ' / ' + s2cGap.length + '**（' + pct(s2cSent.length, s2cConsumed.length) + '%） | 消费者 ∩ 字面量下发（含 ack 空帧） |');
+  L.push('| 其中带 body / 仅 ack 空帧 | **' + bodySent.size + ' / ' + [...ackSent.keys()].filter((id) => !bodySent.has(id)).length + '** | `ctx.send`+`push` 有体 vs `ctx.ack`/`ackCode` 空帧（第 215 轮口径补充） |');
   L.push('| S2C 协议不可下发 / 可下发缺口 | **' + s2cUnsendable.length + ' / ' + s2cSendableGapList.length + '**（可下发口径 ' + pct(s2cSent.length, s2cSendable) + '%） | 两表均无 resp 类型者单列，不计入待实现 |');
   L.push('| 表外死号 | handler ' + deadHandlers.length + ' / send ' + deadSends.length + ' | 号不在 req ∪ resp |');
   L.push('');
