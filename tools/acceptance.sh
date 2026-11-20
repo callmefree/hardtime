@@ -185,6 +185,8 @@ run sweep_unit        node tools/check-sweep.mjs --unit
 run sweep_e2e         bash tools/run-sweep-e2e.sh
 run quickbar_unit     node tools/check-quickbar.mjs --unit
 run quickbar_e2e      bash tools/run-quickbar-e2e.sh
+# 第 232 轮：真机验收可自动 15 项（独立端口 9119 + 独立存档副本，验证 RD 用例本身没退化成常量断言）。
+run rd_items_e2e      bash tools/run-rd-items-e2e.sh
 # 端到端探针 tools/check-zidongjinshi.mjs 依赖 WORLD_FILE 独立副本（落盘断言），按需起服后单独跑，不进全量套件。
 
 # 2) 双表对比（HOT + OLD 都要在）

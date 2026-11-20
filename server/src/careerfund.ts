@@ -89,6 +89,18 @@ export function cfClaim(p: CfPlayer, typeRaw: unknown, rowRaw: unknown, tierRaw:
 }
 
 /**
+ * 第 232 轮：清空 931/932 的领取台账（重测用，仅内网 GM 口调用）。
+ * 验收探针必须能回到「有档可领」的初值——历轮验收会把 type=8 的 30 档全部领空，
+ * 之后 932 只能回 S2C_20 errorNum=-1，「真扣真发」这条断言就永久失去被测对象（F13② 夹具纪律）。
+ * 只清 fundClaimed，不动 funds（购买态）与玩家其它字段。返回清掉的条数。
+ */
+export function cfReset(p: CfPlayer): number {
+  const n = (p.fundClaimed ?? []).length;
+  p.fundClaimed = [];
+  return n;
+}
+
+/**
  * 933 IntStrMsg：职业战令（CareerStationOrder）开启/结束通知。
  * 客户端 NetClient 的 S2C_933：intValue==1 ⇒ zhiyeZhanlingOver=false 且 sysClose('so_zhiyezhanling')（=已结束、隐藏系统）；
  * 其它值 ⇒ zhiyeZhanlingOver=true、zhiyeZhanlingEndTime=strValue，并 triggerByLv(SystemOpenData.openPars=10)。

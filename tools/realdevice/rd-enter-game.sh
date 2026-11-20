@@ -2,34 +2,70 @@
 # 真机自动进入游戏：冷启动 -> 登录 -> 选角 -> 进图，并采集三证（logcat / 截图 / 服务端帧）
 #
 # 用法：RD_TRAFFIC=/path/hot-traffic.jsonl RD_SERVERLOG=/path/hot.log bash tools/realdevice/rd-enter-game.sh [tag]
-#   RD_PUSH_BUNDLE=1 时先把 rd-build-bundle.mjs 产出的 bundle 推到设备（会先 force-stop）
-#   RD_VERIFY_INWORLD=1（默认）等 COPY MAP MONSTER / C2S_350 作为进图证据
+#   RD_PUSH_BUNDLE=1 时先把 rd-build-bundle.mjs 产出的 bundle 推到设备（会先 force-stop，并比对本地/远端 md5）
+#   RD_VERIFY_INWORLD=1（默认）等 COPY MAP MONSTER + logcat 进图标记；缺 RD_SERVERLOG 直接 exit 8（参数错，白等一整轮）
+#   RD_EXPECT_FUBEN=1 时额外要求 C2S_321（该帧只由副本/BOSS 视图发送，普通地图进图不会有）
+#
+# 退出码语义（2026-11-21 第 232 轮审计后分层，每层只有一个根因）：
+#   2 启动阶段未见 '初始化 native-login scene'（NativeLogin.onLoad；只证明启动，不证明点中登录）
+#   3 启动阶段未见 'init bin config end'（LoadingUI.preloadBinEnd；同上）
+#   4 服务端未见 C2S_3 —— 客户端没走到选角/进图
+#   5 RD_EXPECT_FUBEN=1 但未见 C2S_321（副本 BOSS 视图未打开）
+#   6 未见 COPY MAP MONSTER 增量
+#   7 logcat 未见进图标记（仅在已装夹具包 FORCE_SHOW=!0 时才有意义）
+#   8 缺 RD_SERVERLOG（或文件不存在）—— 参数错误，进图前即可判定
+#   9 环境/夹具前置不满足：push 失败、本地与设备 md5 不一致、设备未装夹具包、321 skip 缺刷怪配置
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/rd-common.sh"
 TAG=${1:-run}
 mkdir -p "$RD_OUT"
 LOG="$RD_OUT/$TAG.logcat.txt"
+PIDFILE="$RD_OUT/$TAG.logcat.pid"
 RD_TRAFFIC=${RD_TRAFFIC:-}
 RD_SERVERLOG=${RD_SERVERLOG:-}
-rm -f "$LOG"
-pkill -f 'adb logcat' >/dev/null 2>&1 || true
+VERIFY=${RD_VERIFY_INWORLD:-1}
+EXPECT_FUBEN=${RD_EXPECT_FUBEN:-0}
 
-BASELINE_C3=0; BASELINE_MAP=0; BASELINE_ROWS=0
+# 参数闸前移（原实现排在两次 tap 之后，真机上白等 90+180 秒才报参数错）
+if [ "$VERIFY" = "1" ] && { [ -z "$RD_SERVERLOG" ] || [ ! -f "$RD_SERVERLOG" ]; }; then
+  echo 'RD_FAIL need RD_SERVERLOG for in-world evidence (RD_VERIFY_INWORLD=1)'
+  exit 8
+fi
+if [ "$EXPECT_FUBEN" = "1" ] && { [ -z "$RD_SERVERLOG" ] || [ ! -f "$RD_SERVERLOG" ]; }; then
+  echo 'RD_FAIL RD_EXPECT_FUBEN=1 needs RD_SERVERLOG'
+  exit 8
+fi
+
+rm -f "$LOG"
+pkill -f "adb -s $RD_DEV logcat" >/dev/null 2>&1 || true
+
+BASELINE_C3=0; BASELINE_COPYMAP=0; BASELINE_C321=0; BASELINE_ROWS=0
 if [ -n "$RD_SERVERLOG" ] && [ -f "$RD_SERVERLOG" ]; then
   BASELINE_C3=$(grep -c 'C2S_3 ' "$RD_SERVERLOG" || true)
-  BASELINE_MAP=$(grep -c 'COPY MAP MONSTER' "$RD_SERVERLOG" || true)
+  BASELINE_COPYMAP=$(grep -c 'COPY MAP MONSTER' "$RD_SERVERLOG" || true)
+  BASELINE_C321=$(grep -c 'C2S_321 ' "$RD_SERVERLOG" || true)
 fi
 if [ -n "$RD_TRAFFIC" ] && [ -f "$RD_TRAFFIC" ]; then BASELINE_ROWS=$(wc -l < "$RD_TRAFFIC"); fi
-echo "RD_BASELINE c2s3=$BASELINE_C3 map=$BASELINE_MAP traffic_rows=$BASELINE_ROWS"
+echo "RD_BASELINE c2s3=$BASELINE_C3 copy_map=$BASELINE_COPYMAP c321=$BASELINE_C321 traffic_rows=$BASELINE_ROWS"
 
 rd_sh am force-stop "$PKG" >/dev/null 2>&1; sleep 2
 if [ "${RD_PUSH_BUNDLE:-0}" = "1" ]; then
-  $ADB -s "$RD_DEV" push "$RD_OUT/bundle/index.js" "$DEV_SCRIPT" >/dev/null 2>&1
-  echo "RD_BUNDLE_MD5 $(rd_md5_dev)"
+  if ! $ADB -s "$RD_DEV" push "$RD_OUT/bundle/index.js" "$DEV_SCRIPT" >/dev/null 2>&1; then
+    echo 'RD_FAIL adb push 失败（设备目录/空间/连接）'
+    exit 9
+  fi
+  LOCAL_MD5=$(md5sum "$RD_OUT/bundle/index.js" | awk '{print $1}')
+  DEV_MD5=$(rd_md5_dev)
+  echo "RD_BUNDLE_MD5 local=$LOCAL_MD5 dev=$DEV_MD5"
+  if [ "$LOCAL_MD5" != "$DEV_MD5" ]; then
+    echo 'RD_FAIL 设备 bundle 与本地不一致（push 未生效）'
+    exit 9
+  fi
 fi
 $ADB -s "$RD_DEV" logcat -c
 nohup $ADB -s "$RD_DEV" logcat -v time > "$LOG" 2>&1 &
+echo $! > "$PIDFILE"
 sleep 1
 rd_sh monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 rd_wait_log "$LOG" '初始化 native-login scene' 90 || exit 2
@@ -40,10 +76,31 @@ rd_wait_log "$LOG" 'init bin config end' 180 || exit 3
 sleep 4
 rd_tap "$RD_TAP_ENTER_X" "$RD_TAP_ENTER_Y"; sleep 3; rd_tap "$RD_TAP_ENTER_X" "$RD_TAP_ENTER_Y"
 echo 'RD_TAP enter'
+
+# 进图判据一律要求三证齐全；原实现整段被 if [ -n RD_SERVERLOG ] 包住，
+# 不传变量就静默跳过全部校验、仍打印 RD_FLOW_OK，等于把「没取证」报成「进图成功」。
 if [ -n "$RD_SERVERLOG" ] && [ -f "$RD_SERVERLOG" ]; then
   rd_wait_count "$RD_SERVERLOG" 'C2S_3 ' "$BASELINE_C3" 120 || exit 4
-  if [ "${RD_VERIFY_INWORLD:-1}" = "1" ]; then
-    rd_wait_count "$RD_SERVERLOG" 'COPY MAP MONSTER' "$BASELINE_MAP" 120 || exit 5
+  if [ "$EXPECT_FUBEN" = "1" ]; then
+    rd_wait_count "$RD_SERVERLOG" 'C2S_321 ' "$BASELINE_C321" 120 || exit 5
+  fi
+  if [ "$VERIFY" = "1" ]; then
+    if ! rd_wait_count "$RD_SERVERLOG" 'COPY MAP MONSTER' "$BASELINE_COPYMAP" 120; then
+      # 321 到了但该地图没有刷怪配置时，服务端打 '321 skip:' 后 return，不会刷怪也不会回帧。
+      # 这条现成日志能把「配置缺失」和「客户端没进图」分开，不必共用 exit 6。
+      if grep -qF '321 skip:' "$RD_SERVERLOG"; then
+        echo 'RD_FAIL 321 到达但该地图无刷怪配置（server log 有 321 skip）'
+        exit 9
+      fi
+      echo 'RD_FAIL 120s 内无 COPY MAP MONSTER'
+      exit 6
+    fi
+    # 进图标记走 MyLog，出厂包 FORCE_SHOW=!1 会整条吞掉；未装夹具包时必然超时，属假红。
+    if ! rd_bundle_has_force_show; then
+      echo 'RD_FAIL 设备 bundle 未开启 MyLog.FORCE_SHOW，logcat 不可能有进图标记（请走 rd-cycle.sh 或 RD_PUSH_BUNDLE=1）'
+      exit 9
+    fi
+    rd_wait_enter_marker "$LOG" 120 || exit 7
   fi
 fi
 sleep 6

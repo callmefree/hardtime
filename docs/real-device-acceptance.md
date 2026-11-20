@@ -79,13 +79,52 @@ node tools/realdevice/rd-build-bundle.mjs /workspace/.tmp/hotpatch-m4-deploy/pat
 
 | 文件 | 作用 |
 | --- | --- |
-| tools/realdevice/rd-build-bundle.mjs | 从 M4 补丁构建真机夹具包（两处替换，打印 md5） |
-| tools/realdevice/rd-common.sh | 设备/包名/坐标/等待助手（有界轮询，不用固定 sleep） |
-| tools/realdevice/rd-enter-game.sh | 冷启动 → 登录 → 选角 → 进图，等 COPY MAP MONSTER，产出截图与 logcat |
-| tools/realdevice/rd-check.mjs | 三证合一判据（TRAFFIC_LOG + 服务端日志 + logcat/CDN 日志），输出 RD_ITEM/RD_SUMMARY |
+| tools/realdevice/rd-build-bundle.mjs | 从 M4 补丁构建真机夹具包（**三处**替换：cdnUrl、AIManager 守卫、MyLog FORCE_SHOW=!0），打印 md5 与三处命中数 |
+| tools/realdevice/rd-common.sh | 设备/包名/坐标/等待助手（有界轮询，不用固定 sleep）；含 rd_wait_enter_marker |
+| tools/realdevice/rd-enter-game.sh | 冷启动 → 登录 → 选角 → 进图，分 7 段校验（见 4.2），产出截图与 logcat |
+| tools/realdevice/rd-check.mjs | 三证合一判据（TRAFFIC_LOG + 服务端日志 + logcat/CDN 日志），输出 RD_ITEM/RD_SUMMARY，含 RD-0.0 进图项 |
 | tools/realdevice/rd-cycle.sh | 一轮完整跑：构建 → 推送 → 进图 → 判据 |
+| tools/realdevice/rd-proto.mjs | WS 客户端（默认 hot/9100），供 rdcases 直接发帧取证 |
+| tools/realdevice/rd-case-lib.mjs | 用例公共库：configRows / readTraffic / readWorld / walletOf / bagCount / parseItems |
+| tools/realdevice/rd-items.mjs | 15 项自动用例执行器（--only/--list/--json），输出 RD_SUMMARY |
+| tools/realdevice/rdcases/p1-basic.mjs | 0.4 / 3.2 / 3.3 / 3.9 / 3.10 用例 |
+| tools/realdevice/rdcases/p2-gm.mjs | 3B.1–3B.3 / 3A.2 / 3A.5 / 3A.6 / 3.4 / 3.5 / 5.1 / 5.2 用例 |
+| tools/run-rd-items-e2e.sh | 独立端口 9119 + 独立存档副本跑上述 15 项，已注册进 tools/acceptance.sh |
 
 固定坐标（900x1600 实测）：登录按钮 (449,1400)、角色选择「进入游戏」(450,1345)。可用 RD_TAP_LOGIN_X/Y、RD_TAP_ENTER_X/Y 覆盖。
+
+### 4.2 进图判据（第 232 轮重做）
+
+**为什么必须重做**：发行包把 `MyLog` 静音（bundle 内 `l.FORCE_SHOW=!1`，`static log(...)` 直接短路），
+而 `LoadingUI` 的 `enter game call back, load main ui` 与 `HexGameManager` 的 `[HexGameManager] : 地图加载实例完成!` 都走 `MyLog.log`，
+所以**在原始发行包上这两条 logcat 标记永远不出现**。实测 9 份真机 logcat 两标记命中全 0，同批 `init bin config end` 命中 1~7 次 ⇒ 采集链路正常，是静音所致。
+夹具包因此新增第三处替换 `FORCE_SHOW=!1 → !0`，只用于测试夹具，不改产品代码。
+
+**九段退出码**（rd-enter-game.sh，第 232 轮审计后每个码只对应一个根因）：
+
+| 码 | 含义 | 判据来源 |
+| --- | --- | --- |
+| 2 | 启动阶段未出现 `初始化 native-login scene`（`NativeLogin.onLoad`）| logcat |
+| 3 | 启动阶段未出现 `init bin config end`（`LoadingUI.preloadBinEnd`）| logcat |
+| 4 | 服务端没收到 `C2S_3`（登录报文）| 服务端日志计数增量 |
+| 5 | `RD_EXPECT_FUBEN=1` 但没收到 `C2S_321` | 服务端日志计数增量 |
+| 6 | 服务端没刷怪（`COPY MAP MONSTER` 无增量）| 服务端日志计数增量 |
+| 7 | logcat 无进图标记（两标记皆 0）| `rd_wait_enter_marker` |
+| 8 | 缺 `RD_SERVERLOG`（参数错，进图前即判定，不再白等一整轮）| 前置检查 |
+| 9 | 环境/夹具前置不满足：`adb push` 失败、本地与设备 md5 不一致、设备未装夹具包（`FORCE_SHOW=!0`）、服务端日志有 `321 skip:` | 前置检查 |
+
+三条语义要点（原先混在一个码里，靠退出码分不出根因）：
+
+- **2 / 3 只证明「启动流水线到达」，不证明「点中了登录按钮」**：两个标记分别在冷启动后 24 秒内必然出现，点空了也照过；真正的登录断言由 4 承担。
+- **5 只在 `RD_EXPECT_FUBEN=1` 时检查**：`C2S_321` 只由副本/世界 BOSS 视图发送（`TeamMapFubenView.reqBossInfo` / `FubenBossTreasureDlg` / `FubenManager` 副本分支），普通地图进图不会发，写死成「进图必经帧」会把整条流程锁死在副本入口。
+- **7 之前先查夹具包**：两个进图标记都走 `MyLog`，出厂包 `FORCE_SHOW=!1` 会整条吞掉，未推夹具包时 exit 7 是必然而非「没进图」⇒ 现在先 `grep -q 'FORCE_SHOW=!0'` 设备脚本，不满足直接 exit 9。
+- **6 之前先读 `321 skip:`**：321 到了但该地图没有刷怪配置时，服务端打 `321 skip: <mapId> 没有刷怪配置` 后 return（不刷怪也不回帧），这条日志能把「配置缺失」和「客户端没进图」分开。
+
+`RD_VERIFY_INWORLD=1` 时缺 `RD_SERVERLOG` 直接 exit 8：原实现把整段判据包在 `if [ -n "$RD_SERVERLOG" ]` 里，
+不传变量就静默跳过全部校验、仍打印 `RD_FLOW_OK`，等于把「没取证」报成「进图成功」。
+
+**为什么不能只看进度条**：LoadingUI 是 0.2–3s 随机循环的假动画，与服务端是否真的进图无关。
+**为什么计数增量而不是 grep**：`adb logcat` 会先把 64K 旧环形缓冲吐出来，绝对存在性判断会被上一轮残留命中，必须用 `rd_wait_count` 的增量口径。
 
 用法：
 
@@ -96,10 +135,37 @@ RD_SERVERLOG=/workspace/.tmp/r230/device/hot3.log \
 bash tools/realdevice/rd-cycle.sh c1
 ```
 
+### 4.3 流程审计修掉的 16 条（第 232 轮，报告 /workspace/.tmp/r232/rdflow-audit.md）
+
+审计方法是给每条判据找反例：「把实现改成 X，这条断言是否仍然为真」。最危险的一类不是断言错，而是**静默产出错误产物**或**必然假红**。修完的要点：
+
+| 源 | 缺陷 | 修法 |
+| --- | --- | --- |
+| D9 | 构建脚本三处替换只打印命中数、不判失败 ⇒ 上游包一改就产出缺补丁的 bundle，下游拿到「卡加载页」或「进图判据必然超时」的假现象，排查方向被带偏 | `n1/hits2/hits3` 断言 + `process.exit(1)`；反向验证：喂不含补丁的源包 → `RC=1 RD_BUNDLE_FAIL cdnUrl 未命中` |
+| D12 | `node ... \| sed ...` 无 `pipefail` ⇒ 构建失败也是 0，叠加 D9 会把**上一轮旧 bundle** 推上机跑验收 | `set -u -o pipefail`；构建前 `rm -f` 产物、构建后 `[ -s ]` 判空；`exit 3` 专属构建失败 |
+| D14 | `adb push` 失败被 `>/dev/null 2>&1` 吞掉，`RD_BUNDLE_MD5` 打印的是设备上**旧文件**的 md5 | push 判失败 `exit 9`；本地/设备 md5 相等断言，不等 `exit 9` |
+| D1 | `exit 7` 与「推过夹具包」强耦合：出厂包 MyLog 静音时，完美进图也必然 exit 7 | 进图标记前先 `rd_bundle_has_force_show`（设备 `grep -q 'FORCE_SHOW=!0'`），不满足 `exit 9` |
+| D7 | RD-0.0 切窗用裸 `lastIndexOf('C2S_3 ')`，不锚连接；旧连接在登录后仍刷怪会被算进本次 ⇒ **假 PASS**（已构造样本复现） | `sessionWindow()`：锚 `[#N]`、窗口截到该连接 `CLOSE` 或下一次登录、只统计带该标签的行；`uuid` 不可用于切窗（`msgId=3` 的 uuid 恒 0） |
+| D8 | RD-0.0 强制 `C2S_321`，而 321 只来自副本/BOSS 视图 ⇒ 把「进图成功」绑死在副本路径 | 拆成 0.0a 进图（不要求 321）与 0.0b 副本 BOSS 视图（`RD_EXPECT_FUBEN` 控制必过/跳过） |
+| D2 | `exit 6` 同时代表「客户端没进图」与「该地图没刷怪配置」 | 失败时先读 `321 skip:`，命中则 `exit 9`（配置缺失），否则 `exit 6` |
+| D4 | `RD_VERIFY_INWORLD=0` 且不传 `RD_SERVERLOG` 时仍打印 `RD_FLOW_OK`（零证据报成功，只修了一半） | 缺 `RD_SERVERLOG` 一律 `exit 8`；`RD_VERIFY_INWORLD` 只控制进图三项 |
+| D5 | `exit 8` 的参数闸排在两次 tap 之后，真机白等 90+180 秒 | 参数闸前移到脚本开头 |
+| D10 | `FORCE_SHOW` 全文 `split/join`，与 AIManager 的段限定做法不一致 | 限定在 `chunks:///_virtual/MyLog.ts` 段内，断言段内命中恰为 1 |
+| D11 | `mkdir -p` 写死 `/workspace/.tmp/r230/rd-bundle`，与 `OUT` 无关 ⇒ 自定义输出路径会 ENOENT | `fs.mkdirSync(path.dirname(OUT))` |
+| D6 | `rd-common.sh` 是 `#!/bin/sh`，三个等待函数共用非 local 变量 `_f/_to/_i`（定时炸弹） | 改 `#!/bin/bash` + `local` |
+| D15 | `pkill -f 'adb logcat'` 会杀掉本机所有采集进程 | `pkill -f "adb -s $RD_DEV logcat"`，logcat PID 写 `$RD_OUT/$TAG.logcat.pid` |
+| D16 | 文档/变量名写 `C2S_350`，代码用 `C2S_321` | 注释统一 321，变量改 `BASELINE_COPYMAP` / `BASELINE_C321` |
+| D3 | `exit 2/3` 命名暗示「登录成功」，实际只证明启动流水线到达 | 文档标明「只证明启动阶段」，真正登录断言是 4 |
+| D13 | `rd-cycle.sh` 把 exit 4–9 全压成 1，看不出根因 | 透传退出码 + 打印 `RD_CYCLE_FAIL ... reason=`；`rd-check` 保持 0/1（明细在 json） |
+
+反向验证（离线桩 + 构造样本，未动真机）：`sessionWindow` 四场景实测 —— SCEN_A（新连接登录后无事件）FAIL、SCEN_B（**旧连接**刷怪+321，即审计构造的假 PASS）FAIL（naive 版会 PASS）、SCEN_C（新连接自己刷怪+321）PASS、SCEN_D（刷怪后 CLOSE）`endedBy=closed-or-relogin` 且 RD-5.2 判 close。构建脚本负向用例 `RC=1`。
+
 ## 5. 自动判据与实测结果
 
-| 判据 | 断言 | 结果（c1/c2） |
+| 判据 | 断言 | 结果 |
 | --- | --- | --- |
+| RD-0.0a 进图成功 | 以最后一次 `[#N] <- C2S_3` 锚定会话（截止到该连接 `CLOSE` 或下一次登录），同标签行内 `COPY MAP MONSTER`>0 且 logcat 两标记任一>0。**不要求 `C2S_321`** | **待复跑**（第 232 轮刚打开 FORCE_SHOW，尚未在有标记的包上实跑） |
+| RD-0.0b 副本 BOSS 视图 | 同会话内 `C2S_321`>0；`RD_EXPECT_FUBEN=1` 时由 SKIP 升级为必过 | SKIP（未请求副本视图时）/ 待复跑 |
 | RD-0.1 环境与登录 | TRAFFIC_LOG 有 c2s 1、c2s 3、s2c 4(code=0) | PASS |
 | RD-0.2 稳定性 | logcat 无 FATAL EXCEPTION / ANR in 包名；JS 异常除 LimitTimeGiftManager 外为 0 | PASS（本轮 unexpected_js=none） |
 | RD-0.3 资源 | 本轮窗口内 CDN 日志无 404 / MISS | PASS（cdn_lines=3，bad=0） |
@@ -111,15 +177,20 @@ bash tools/realdevice/rd-cycle.sh c1
 
 分配依据见 /workspace/.tmp/r230/acceptance-map.md（逐编号四列表）。
 
-- **已自动（本文件第 5 节）**：0.1 / 0.2 / 0.3 / 3A.1 / 5.2，加 3A.10 的截图取证。
-- **可自动但尚未接入（需 UI 导航或额外 fixture）**：0.4 GM 通道、1.4 单人副本、2.4–2.6 MOTA、3.2 红点、3.3 签到、3.4 战令、3.5 日常刷新、3.9 宝石、3.10 快捷栏开关、3A.2/3A.4/3A.5/3A.6/3A.7/3A.8、3B.1–3B.3、4.1/4.3/4.4、5.1/5.3/5.4。每项都需要点开对应界面或改一处 fixture 后重登，脚本框架已就绪但坐标/界面流程尚未逐项标定。
+- **设备无关自动（第 5 节，7 项）**：RD-0.0a 进图 / RD-0.0b 副本 BOSS 视图 / RD-0.1 / RD-0.2 / RD-0.3 / RD-3A.1 / RD-5.2，加 3A.10 的截图取证。（0.0a/0.0b 待复跑）
+- **协议层自动（第 232 轮新增，15 项，走 rd-items.mjs，不驱动设备）**：0.4 GM 通道、3.2 战令、3.3 签到、3.4 团本战前、3.5 追赶助力、3.9 英雄基金、3.10 世界 Boss、3B.1 / 3B.2 / 3B.3 模拟充值、3A.2 年兽捐献、3A.5 回归兑换、3A.6 春节巅峰、5.1 重复领取、5.2 畸形参数。
+  这 15 项用 `tools/realdevice/rd-proto.mjs` 直接对服务端发帧取证，**证明的是服务端行为闭环（真扣真发、台账落盘、重复拒绝），不是客户端界面渲染**；界面可见性仍需第 6 节末尾的肉眼项。
+  已注册进全量验收：`run rd_items_e2e bash tools/run-rd-items-e2e.sh`（独立端口 9119 + 独立存档副本，避免污染主存档与覆盖率夹具）。
+- **可自动但尚未接入（需 UI 导航）**：1.4 单人副本、2.4–2.6 MOTA、3A.4/3A.7/3A.8、4.1/4.3/4.4、5.3/5.4。每项都需要点开对应界面，脚本框架已就绪但坐标/界面流程尚未逐项标定。
 - **双端 blocked（9）**：0.3 公网 GM、1.1 同图互见、1.2 建房、1.3 双方进图、1.5 掉线重连、2.1 建会审批、2.2 公会日志、2.3 阶段 REST、4.2 陷阱可见。
 - **肉眼 evidence-only（8）**：3.1 广告福利槽、3.6 愚人节寻宝、3.7 副本次数、3.8 宝石槽渲染、3A.3 抽蛋动画、3A.10 钱包 HUD、3A.11 跨服 3v3 战场、3B.4 充值三页签。
 - **无客户端入口（1）**：3A.9 副本扫荡（314）。
 
 ## 7. 已知限制
 
-1. 发行包把 MyLog 静音（FORCE_SHOW=!1），客户端 JS 日志几乎拿不到，判定只能靠服务端帧 + 截图；因此 [PAT]dispatch 之类打包期探针不可作为判据。
+1. ~~发行包把 MyLog 静音（FORCE_SHOW=!1）~~ — 第 232 轮起夹具包打开 `FORCE_SHOW=!0`（`rd-build-bundle.mjs` 第三处替换），
+   进图标记因此可取；但**该替换只存在于夹具包**，直接用官方基线包时这条标记仍然拿不到，判定要回落到服务端帧 + 截图。
+   其余 JS 日志同理：夹具包可看，基线包不可看，所以任何「靠日志证明客户端行为」的判据都要注明依赖夹具包。
 2. 截图判据未接 OCR，「HUD 数值变化」「动画次数」这类只能人工看；本轮只保证截图可复核。
 3. 双端项物理不可做：只有 1 台在线设备，且用户在用（前台曾出现淘宝），不做分身/多实例代替验证。
 4. 战斗相关（967/637 战场回放、竞技场战报）需要导航到竞技场界面并打完一场，本轮未标定坐标。
@@ -166,3 +237,94 @@ bash tools/realdevice/rd-cycle.sh c1
 
 - 世界副本里改 p.mapId 后必须重启服务端才生效（内存副本），设备重登才会进新城；S2C_3 的 mapId 直接取存档字段（server/src/index.ts:15322）。
 - 主城 m1001 有主动怪，角色可能被打死并卡在「失败/原地复活」弹层：点「原地复活」不发任何 C2S 帧（本轮未定性，待查复活协议）。规避办法是把存档 mapX/mapY 挪到角落并重启。
+
+
+## 10 真机 GM 面板与顶栏坐标标定
+
+> 第 232 轮（2026-11-21）。承接第 9 节：第 231 轮用 prefab 静态坐标点击 GM 节点未命中，本节给出真机截图标定后的坐标、GM 面板输入行的命令语义，以及端到端生效证据。全部为 900x1600 设备上实测值。
+
+### 10.1 顶栏坐标偏移（prefab → 真机）
+
+截图实测顶栏整体比 prefab 静态坐标上移约 55px。名字条与货币条的对照如下：
+
+| 元素 | prefab 静态坐标 | 真机截图实测 | 偏移 |
+| --- | --- | --- | --- |
+| 名字条 | y=78–112 | y≈22–60 | 上移约 55px |
+| 货币条 | (693,117) / (849,117) | x≈430–880 / y≈30–130 | 上移约 55px |
+
+结论：`uimap` 的 px 坐标在真机上需要减去约 55 的 Y 偏移后才是有效点击位置；按 prefab 原始 Y 值直接点击会落在热区下方。第 9.3 节的 GM 节点坐标即因此未命中。
+
+### 10.2 GM 面板入口与热区
+
+| 项 | 坐标 | 实测结果 |
+| --- | --- | --- |
+| GM 热区 | (135,66) | 可点开 GM 面板 |
+| 旧热区 | (135,121) | 无效，点击无响应 |
+| 「直接输入 / 完整hh命令」行输入框 | (450,375) | 框体 x290–616、y355–396 |
+| 该行「应用」按钮 | (800,370) / (740,372) | 两点均可提交 |
+
+### 10.3 GM 面板输入行 y 带
+
+输入框横向范围统一为 x290–616；十行的纵向热区如下（自上而下）：
+
+| 行 | y 带 | 输入框 x 范围 |
+| --- | --- | --- |
+| 1（直接输入） | 355–396 | 290–616 |
+| 2 | 475–516 | 290–616 |
+| 3 | 595–636 | 290–616 |
+| 4 | 716–756 | 290–616 |
+| 5 | ~840 | 290–616 |
+| 6 | 956–964 | 290–616 |
+| 7 | 988–996 | 290–616 |
+| 8 | 1075–1116 | 290–616 |
+| 9 | 1195–1236 | 290–616 |
+| 10 | 1315–1356 | 290–616 |
+
+### 10.4 「直接输入」行的命令语义
+
+该行的 cmd 是 `hh`。`GmDlg.renderItem` 对 hh 分支执行 `sendMsg(M.C2S_9,{str:e})`，输入框内容被原样整条发给服务端；只有非 hh 分支才拼 `cmd+","+e`。因此该行必须键入完整命令，例如：
+
+```
+addItem,10002,777
+```
+
+若只输入参数（如 `10002,777`），服务端收到的将是参数本身而非带命令名的整条指令，不会命中 GM 分发。
+
+### 10.5 gmNode 显示与打开条件
+
+- `MoneyTopView.start()` 用 `isLocalTest()||playerData.gm>0` 决定 `gmNode.active`，而 `isLocalTest()` 恒 true，故 GM 节点恒显示。
+- `onBtnClick` 中 `GmDlg` 仍要求 `playerData.gm>0` 才打开，节点显示不等于面板可开；第 9.1 节的 `RD_GM=1` 起服参数仍是打开面板的前提。
+
+### 10.6 端到端证据
+
+在「直接输入」行提交 `addItem,10002,777` 后，两侧日志同时出现：
+
+服务端 `hot.log`：
+
+```
+GM 定心丸千雁 level=write known=1 cmd=addItem args=10002|777 act=give 10002x777
+```
+
+TRAFFIC_LOG（同一条命令命中 2 帧，帧内容如下）：
+
+```json
+{"msgId":9,"name":"IdMsg","data":{"str":"addItem,10002,777"}}
+```
+
+**教训**：TRAFFIC_LOG 的字段名是 `msgId` 而不是 `msg`。用 `grep '"msg":9'` 查询会得到 0 条并造成「命令未发出」的误判；正确写法是：
+
+```
+grep -c '"msgId":9,' <traffic-file>
+```
+
+### 10.7 设备资源与缓存注意
+
+| 项 | 值 |
+| --- | --- |
+| 设备热更资源目录 | `/data/data/com.yxmxt.hardtime.tt/files/update_res`（105MB） |
+| 设备脚本 md5 | `175dd1c4eb78b3aa7aa8fe33e4808f2e`（与第 3.2 节夹具包一致） |
+| 设备版 MoneyTop prefab | `resources/import/03/0328d41b4.json` |
+| APK 内置版 MoneyTop prefab | `resources/import/07/07c0cbd8b.json` |
+| GM 节点初始状态 | prefab 内未激活，由 `MoneyTopView.start()` 激活 |
+
+`uimap` 会写 `.prefab-map.json` 缓存；切换 `YX_ASSETS`（设备版与 APK 内置版 prefab 路径不同）之前必须先移走该缓存文件，否则坐标表仍指向上一套资源，标定结果失效。

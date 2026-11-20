@@ -2,10 +2,14 @@
 # 真机验收一轮：构建/推送 bundle -> 冷启动进图 -> 三证采集 -> 自动判据
 #
 # 用法：
-#   RD_OUT=/workspace/.tmp/r230/rd RD_TRAFFIC=/path/hot-traffic.jsonl RD_SERVERLOG=/path/hot.log \
+#   RD_OUT=/workspace/.tmp/r230/rd RD_TRAFFIC=/path/hot-traffic.jsonl RD_SERVERLOG=/path/hot.log
 #     bash tools/realdevice/rd-cycle.sh [tag]
 # 前置：服务端已起（PORT=9100 PROTO_DIR=hot，TRAFFIC_LOG 指文件），本地 CDN 代理在 9200。
-set -u
+#
+# 退出码：3 = 构建失败/产物为空；其余透传 rd-enter-game.sh（2..9）与 rd-check.mjs（1 = 有 FAIL 项）。
+# 为什么加 pipefail：原实现 'node ... | sed ...' 的管道状态取最后一个命令（sed），
+# 构建脚本失败也是 0，叠加「无命中不报错」会直接把上一轮旧 bundle 推上机（审计 D12）。
+set -u -o pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/rd-common.sh"
 TAG=${1:-cycle}
@@ -15,17 +19,43 @@ TRAFFIC=${RD_TRAFFIC:-}
 SERVERLOG=${RD_SERVERLOG:-}
 CDN=${RD_CDN:-/workspace/.tmp/r230/cdn-proxy.log}
 
+# 产物先删掉：构建失败时不能靠上一轮的旧文件蒙混过关
+rm -f "$RD_OUT/bundle/index.js"
 echo '--- build bundle'
-node "$HERE/rd-build-bundle.mjs" "${RD_BUNDLE_SRC:-/workspace/.tmp/hotpatch-m4-deploy/patch/index.js}" "$RD_OUT/bundle/index.js" | sed 's/^/    /'
+if ! node "$HERE/rd-build-bundle.mjs" "${RD_BUNDLE_SRC:-/workspace/.tmp/hotpatch-m4-deploy/patch/index.js}" "$RD_OUT/bundle/index.js" | sed 's/^/    /'; then
+  echo 'RD_CYCLE_FAIL build'
+  exit 3
+fi
+[ -s "$RD_OUT/bundle/index.js" ] || { echo 'RD_CYCLE_FAIL build_empty'; exit 3; }
 CDN_SINCE=$( [ -f "$CDN" ] && wc -l < "$CDN" || echo 0 )
 echo "RD_CDN_SINCE $CDN_SINCE"
 
 echo '--- enter game'
-RD_PUSH_BUNDLE=1 RD_TRAFFIC="$TRAFFIC" RD_SERVERLOG="$SERVERLOG" bash "$HERE/rd-enter-game.sh" "$TAG" || { echo RD_CYCLE_FAIL enter-game; exit 1; }
+RD_PUSH_BUNDLE=1 RD_TRAFFIC="$TRAFFIC" RD_SERVERLOG="$SERVERLOG" \
+  bash "$HERE/rd-enter-game.sh" "$TAG"
+EG=$?
+if [ $EG -ne 0 ]; then
+  WHY=$(case $EG in
+    2) echo start_no_native_login_scene;;
+    3) echo start_no_init_bin_config_end;;
+    4) echo server_no_c2s3;;
+    5) echo no_c2s321_fuben_view;;
+    6) echo no_copy_map_monster;;
+    7) echo no_enter_marker_logcat;;
+    8) echo need_serverlog;;
+    9) echo fixture_or_env_precondition;;
+    *) echo unknown;;
+  esac)
+  echo "RD_CYCLE_FAIL enter-game code=$EG reason=$WHY"
+  exit $EG
+fi
 
 echo '--- check'
 node "$HERE/rd-check.mjs" --traffic "$TRAFFIC" --serverlog "$SERVERLOG" --logcat "$LOG" --cdn "$CDN" --cdn-since "$CDN_SINCE" \
   --json "$RD_OUT/$TAG.check.json"
 RC=$?
+if [ $RC -ne 0 ] && [ -f "$RD_OUT/$TAG.check.json" ]; then
+  echo "RD_CYCLE_FAILS $(grep -o '"id": "[^"]*",' "$RD_OUT/$TAG.check.json" | head -20 | tr '\n' ' ')"
+fi
 echo "RD_CYCLE_DONE rc=$RC"
 exit $RC

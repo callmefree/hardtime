@@ -115,16 +115,39 @@ if (r931 && TABLE === 'hot') {
   ck('931 OLD 空 ack', r931.code === 0 && r931.bodyLen === 0);
 }
 
-// 932 领奖（it2=-1 自动领取）→ 客户端回调只判 code，随后重拉 931
+// 932 领奖（it2=-1 自动领取）→ 客户端回调只判 code，随后重拉 931。
+// 第 232 轮（F13② 夹具纪律）：历轮验收会把 type=8 的 30 档全部领空，此后 932 只能回 S2C_20，
+// 「真扣真发」这条断言就永久没有被测对象。所以先走 GM cfReset 清台账，再验真实领取，
+// 并且断言「领取后 931 那一档从可领(1/0)变已领(2)且 count-1」——只回 code 不落档的实现会红。
+const uGm = await send(9, { str: 'cfReset' });
+await waitF(() => c.got.find((f) => f.id === 9 && f.uuid === uGm), 3000);
+const u931a = await send(931, { it: 8 });
+const r931a = await waitF(() => resp(931, u931a));
+const rows0 = (r931a?.d?.list ?? []).filter((r) => Number(r.it1) > 0);
+const openRow = rows0.find((r) => Number(r.it2) === 1) ?? rows0.find((r) => Number(r.it2) === 0);
+const count0 = Number(r931a?.d?.count ?? -1);
+const claimId = Number(openRow?.it1 ?? 0);
 const u932 = await send(932, { it1: 8, it2: -1, it3: 0 });
 const r932 = await waitF(() => resp(932, u932));
 ck('932 有回帧', !!r932);
 if (r932 && TABLE === 'hot') {
   ck('932 code=0', r932.code === 0);
   ck('932 strs >=1', Array.isArray(r932.d?.strs) && r932.d.strs.length >= 1);
+  // 回帧 strs 必须是刚领的那一档配置 id（服务端 cfClaim 回的 res.cfgId，= fundData 行 id）
+  ck('932 strs 回刚领取的档 id', claimId > 0 && String(r932.d?.strs?.[0] ?? '') === String(claimId));
   const u931b = await send(931, { it: 8 });
   const r931b = await waitF(() => resp(931, u931b));
   ck('931 重拉 code=0', !!r931b && r931b.code === 0);
+  const rowAfter = (r931b?.d?.list ?? []).find((r) => Number(r.it1) === claimId);
+  // 真落档：该档 it2 必须变 2（已领）；只回帧不写 fundClaimed 的实现在此红。
+  ck('932 真写台账（931 该档变已领 it2=2）', !!rowAfter && Number(rowAfter.it2) === 2);
+  // 可领计数必须减 1（cfInfoPayload count = 等级够且未领的行数）；没落档则 count 不变。
+  ck('932 可领数 -1', count0 > 0 && Number(r931b?.d?.count) === count0 - 1);
+  // 重复领取同一档必须被拒（S2C_20 errorNum=-1），防止「每次都送」的假实现。
+  c.got.length = 0;
+  const uDup = await send(932, { it1: 8, it2: claimId, it3: 0 });
+  const dupErr = await waitF(() => c.got.find((f) => f.id === 20 && f.code === -1) ?? resp(932, uDup));
+  ck('932 重复领取同一档被拒', !!dupErr && (dupErr.id === 20 ? dupErr.code === -1 : dupErr.code !== 0));
 } else if (r932) {
   ck('932 OLD 空 ack', r932.code === 0 && r932.bodyLen === 0);
 }

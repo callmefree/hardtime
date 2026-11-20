@@ -1,17 +1,17 @@
-# 项目状态（2026-11-20 第 230 轮）
+# 项目状态（2026-11-21 第 232 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
 
-## 〇、滚动摘要头（第 230 轮更新，读这一节就够判断现状）
+## 〇、滚动摘要头（第 232 轮更新，读这一节就够判断现状）
 
 | 维度 | 当前值 | 取证命令 |
 | --- | --- | --- |
-| 全量验收 | **129 项全绿**（acc19，`SUMMARY pass=129 fail=0`；含 combatlog_unit/combatlog_e2e） | `bash tools/acceptance.sh`（须先新起 HOT 9100 + OLD 19100，`TRAFFIC_LOG` 指向 `/workspace/.tmp/`） |
+| 全量验收 | **130 项全绿**（acc r232，`SUMMARY pass=130 fail=0`；含 combatlog_unit/combatlog_e2e 与新增 rd_items_e2e 真机协议层 15 项） | `bash tools/acceptance.sh`（须先新起 HOT 9100 + OLD 19100，`TRAFFIC_LOG` 指向 `/workspace/.tmp/`） |
 | 覆盖率门禁 | `c2s=998/1007 gap=9`、`s2c=807/846 gap=39`、`handlers=1056 sends=1181` | `node tools/check-coverage-hot.mjs` → `VERDICT=COVERAGE_GATE_GREEN` |
-| 协议兼容门禁 | `SEND_SITES=1385`、`SEND_NO_HOT_RESP=1`、`blocked_signals=0` | `node tools/check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK` |
+| 协议兼容门禁 | `SEND_SITES=1390`、`SEND_NO_HOT_RESP=1`、`blocked_signals=0` | `node tools/check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK` |
 | 缺口归类 | `GAPS union=40 hard=35 b=0 c=5 unclassified=0`、`ISSUE_DRAFTS=18`（967 已 done） | `node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE` |
 | 存档自愈 | `SAVEFIX audit issues=1473 kinds={"overflow-slot":1461,"dangling-auction":12}`；`overflow-slot` 是容量硬约束下界（件数超背包容量即物理不可见），不可再删 | `node tools/check-savefix.mjs` → `SAVEFIX OK pass=47 fail=0` |
-| 真机验收 | **已打通登录进图**；自动判据 `RD_SUMMARY pass=5 fail=0 skip=1`，连续两轮一致（c1/c2） | `bash tools/realdevice/rd-cycle.sh c1`（设备 192.168.1.221:5555，需本地 CDN 9200 + 宿主 relay）；详见 `docs/real-device-acceptance.md` |
+| 真机验收 | **已打通登录进图**；协议层 15 项自动用例走 `rd_items_e2e` 已进全量验收（`RD_SUMMARY pass=15 fail=0 skip=0`）；进图判据 RD-0.0a/0.0b 与九段退出码已重做，但**尚未在有 `FORCE_SHOW=!0` 的夹具包上真机复跑**（待推 `md5=c9186d64…`） | `bash tools/realdevice/rd-cycle.sh c1`（设备 192.168.1.221:5555，需本地 CDN 9200 + 宿主 relay）；详见 `docs/real-device-acceptance.md` |
 | 权威数字来源 | 本表粗体数字与 `docs/ROADMAP.md` 由实测生成，**不要手改**；每轮以命令输出为准 | — |
 
 **最近三轮做了什么（细节见文末对应小节）**
@@ -23,6 +23,9 @@
 - **第 229 轮**：按用户 m03113 批准的 P7/R4 补 **967 CombatLogList 本服化**（`server/src/combatlog.ts`：PLAYER 帧注册角色 + STATE 帧血线，本地设计值·非官方还原），接入 965/968（**不再主动推 968**、`acTakePending` 幂等、快速挑战不写 pending）与本服 1v1 635/637；复核后修 2 条 P1（968 帧序、跨队重名 id 由 `clDedupeTeamIds` 就地改写）。42/43 仍 deferred-external（真跨服第二会话架构缺位）。顺带按 f13-audit 修 8 例探针假红与 check-bank/copy-scene/guild-war 的固定 sleep 断言。
 
 - **第 230 轮（本轮）**：真机验收自动化。定位并打通长期卡在加载页的根因（`AIManager` 在世界实体未创建时读 `p.player.node` 抛 TypeError，`cc.EventTarget.emit` 不捕获 ⇒ `loginTest` 的 ENTER_GAME 回调链被打断）；新增 `server/src/index.ts` 的 `VERINFO_DELAY_MS` 诊断开关与 `tools/realdevice/`（`rd-build-bundle.mjs` / `rd-common.sh` / `rd-enter-game.sh` / `rd-check.mjs` / `rd-cycle.sh`），真机连续两轮 `RD_SUMMARY pass=5 fail=0 skip=1`；新增 `docs/real-device-acceptance.md`，双端 9 项 / 肉眼 8 项 / 314 无入口 1 项如实标 blocked 或 evidence-only。
+
+- **第 231 轮**：GM 通道打通 —— 新增 `RD_GM` 开关（登录载荷 `gm`），真机主城打开 GM 面板并发 `C2S_9`（顶栏比 prefab 上移约 55px，热区 `(135,66)`），新增 `rd-frame.mjs`/`rd-png.mjs`/`rd-traffic.mjs`，坐标与 GM 三道闸门落 `docs/real-device-acceptance.md` §9/§10。
+- **第 232 轮（本轮）**：真机协议层 15 项自动化 —— `rd-items.mjs` + `rd-proto.mjs` + `rd-case-lib.mjs` + `rdcases/`，经独立服门禁 `tools/run-rd-items-e2e.sh`（端口 9119 + 独立存档副本）接入全量验收，acc 129→**130 全绿**；两条 acc 红定性为「不可证伪断言」（careerleichong 30 档领空，加 GM `cfReset` + 三证）与「固定 sleep 并发假红」（herojiyuan 改有界轮询）；进图判据重做（`FORCE_SHOW=!0` 夹具包 + 九段退出码 + 锚定 `[#N]` 会话切窗）；流程审计 16 条全修。
 
 **接手第一站**：`docs/ROADMAP.md`（机器生成的缺口全景）→ 本文末最新轮次小节 → `docs/HANDOVER-next.md` → `docs/real-device-acceptance.md`（真机）。
 
@@ -3343,3 +3346,104 @@ for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node too
 3. 截图判据未接 OCR，HUD 数值/动画次数类只能人工复核。
 4. 双端 9 项与 314 项本轮明确未做。
 5. 世界存档在验收中被探针与真机行为修改（items 数量漂移），存档数字不具基线意义。
+## 第 231 轮（GM 通道打通 + 设备 UI 标定）
+
+### 1. 结论
+
+- **服务端 GM 口加显式开关**：`server/src/index.ts` 登录载荷的 `gm` 改为 `process.env.RD_GM === "1" ? 1 : 0`（默认 0，生产行为不变）。GM 节点本身恒显示（设备版 `MoneyTopView.start()` 里 `isLocalTest(){return!0}`），但 `MoneyTopView.onBtnClick` 对 `GmDlg` 额外要求 `playerData.gm > 0`，所以真机验收必须 `RD_GM=1` 起服。
+- **主城 GM 面板真机打开并成功发出 C2S_9**：顶栏整体比 prefab 静态坐标**上移约 55px**，GM 热区在 `(135,66)`（点 prefab 算出的 `(135,121)` 无响应）。输入框 `(450,375)`（框体 x290–616 / y355–396），应用按钮 `(800,370)` 与 `(740,372)` 均可提交。
+- **「直接输入」行的语义**：该行 `cmd` 是 `hh`，`renderItem` 里 `if("hh"==i.cmd) S.sendMsg(M.C2S_9,{str:e})` ⇒ 输入框内容**整条原样发送**，不再拼 `cmd+,"+e`。所以要键入完整命令（如 `addItem,10002,777`）。
+
+### 2. 端到端证据（非回显）
+
+输入 `addItem,10002,777` → 服务端 hot.log 出现 `GM 定心丸千雁 level=write known=1 cmd=addItem args=10002|777 act=give 10002x777`；traffic 对应帧 `{"msgId":9,"name":"IdMsg","data":{"str":"addItem,10002,777"}}`。
+
+**教训**：TRAFFIC_LOG 的字段名是 `msgId` 不是 `msg`，`grep '"msg":9'` 会得 0 并被误判成「没收到」。
+
+### 3. 新增工具与文档
+
+| 文件 | 作用 |
+| --- | --- |
+| `tools/realdevice/rd-frame.mjs` | 从 `exec-out screencap` 原始流里切出 PNG（跳过设备输出的多余头部） |
+| `tools/realdevice/rd-png.mjs` | 纯 node + zlib 手写 PNG 编解码（CRC32 / IHDR+IDAT+IEND / BGRA→RGBA），实测与 PIL 输出逐像素一致（`ImageChops.difference` 为 None），900x1600 RGBA 614909 字节 |
+| `tools/realdevice/rd-traffic.mjs` | 按 msgId 统计 TRAFFIC_LOG |
+| `docs/real-device-acceptance.md` §9 / §10 | GM 三道闸门与子命令落盘口径、设备坐标表、坐标偏移成因、设备资源与 `.prefab-map.json` 缓存注意 |
+
+**主城 HUD 货币双键镜像的真机证据**：顶栏两行 chip 分别显示「钻石 20万 / 绑钻 20万」与「金币 14.8万 / 绑金 14.8万」，即 10001/10002、10003/10004 同值（3A.10 肉眼项证据）。
+
+## 第 232 轮（真机协议层 15 项进全量验收 + 断言可证伪性 + 进图判据九层）
+
+### 1. 结论
+
+- **15 项真机协议层自动用例全部接入全量验收**：新增 `tools/realdevice/rd-items.mjs` + `rd-proto.mjs`（直连服务端发帧）+ `rd-case-lib.mjs`（配置/存档/日志读取）+ `rdcases/p1-basic.mjs`、`rdcases/p2-gm.mjs`；新增门禁脚本 `tools/run-rd-items-e2e.sh`（**独立端口 9119 + 独立存档副本**，因为用例会真扣代金券/源晶、写充值台账、推进年兽捐献与战令/追赶进度），acc 由 129 项增至 **130 项，全绿**。
+- **两条 acc 红都是「不可证伪断言」与「固定 sleep 假红」，不是回归**：careerleichong 是历轮验收把 type=8 的 30 档全领空、932 只能走拒绝分支，而探针只判「有回帧」；herojiyuan 在并发负载下 `await sleep(240)` 读空帧导致整片假红。
+- **进图判据重做**：两个 logcat 进图标记都走 `MyLog`，出厂包 `FORCE_SHOW=!1` 使其永不输出（9 份真机 logcat 命中全 0，同批 `init bin config end` 命中 1–7 次）⇒ 夹具包打开 `FORCE_SHOW=!0`，并把退出码拆成九层、会话切窗改成锚定 `[#N]`。
+- **流程审计 16 条全部修掉**（4 条 blocker）：构建三处替换无失败闸（会产出缺补丁的 bundle）、`node \| sed` 管道吞掉构建失败（会把上一轮旧 bundle 推上机）、`adb push` 静默失败、未推夹具包时 `exit 7` 必然假红。详见 `docs/real-device-acceptance.md` §4.3。
+
+### 2. careerleichong：从「有回帧」到三证
+
+- 定性：主存档 `test1`（lv52）的 `fundClaimed` 已含 type=8 全部 30 档（`8:2501`..`8:2530`），`cfClaim` 无档可领 ⇒ 932 回 `S2C_20 errorNum=-1`；探针却只报「932 无回帧」，等于被「无档可领」永久架空。
+- 修法 ①：`server/src/careerfund.ts` 新增 `cfReset(p)`（只清 `p.fundClaimed = []`，不动 funds 与其它字段），经 GM 命令 `cfReset` 分派（`world.save()` 落盘），让探针每轮回到已知初值。
+- 修法 ②：932 段改成三证 —— 回帧 `strs[0]` 必须是刚领的档 id、`931` 复查该档变已领（`it2=2`）、可领数 `count` 减少 1，且**重复领取同一档必须被拒**（等 `S2C_20 code=-1`）。
+- 实测：`checks 25/25 PASS careerleichong-hot`。
+
+### 3. herojiyuan：固定 sleep → 有界轮询
+
+`client()` 的 `send` 原来固定 `await sleep(240)` 后取帧，acc 并发下服务端回帧变慢就读空 ⇒ 15 条 FAIL 而 hot.log 显示每个号都正确回帧。改为「等 id+uuid 匹配，25ms 一轮，上限 2000ms，再多给 150ms 给 1554/1555 推送」，单跑与并发跑都 46/46。
+
+### 4. 断言硬化（本轮把「恒真断言」逐条换成可证伪断言）
+
+| 用例 | 原断言为什么恒真 | 现在的判据 |
+| --- | --- | --- |
+| 5.1 三条通道重复拒 | `mark` 取在首次领取**之后**，只覆盖第二次；`ok` 不含 `firstCode===0` | 游标前移；要求 `firstCode===0 && claimed1.includes(id) && err===-1 && again452===0 && claimed2.length===claimed1.length` |
+| 3.5 追赶助力 | `taskRows.length===35` 是配置常量；`[1,2,3]` 取值域天然满足 | 删常量，改按 `Stage`/`taskOrder` 现读首档并要求 `tid` 相等；`nextOk` 要求下一档 id 存在且不等于当前档 |
+| 3.4 团本战备 | 「今天已签」分支只断言 `signed.length>0`，不触发任何服务端调用 | 该分支真发一次 2142 并断言 `code===-1` 且台账不变；2145 逐行核对 `strValue`/`intValue` 与台账 |
+| 3.9 英雄基金 | `cfEndNotice()` 恒返 0，改任何功能都仍绿 | 933 开启位当且仅当前置；931 面板校验（`type=1`、行数、`it2` 期望值复刻 `cfInfoPayload`）；932 从 `fundData` 现读奖励并比对货币/背包 |
+| 3A.5 / 3A.6 | 硬编码 800、+10 | 改从 `HuiGuiActDHData.awards` / `SpringLiBaoData.dailyGift` 现读 |
+| 2044/2047 | 只验一条货币，同行道具无人管 | `parseItems` 全量解析 + `walletSnapshot`/`walletDiff` 逐条比对 |
+| 2063/2064 | 背包快照取在 `send` **之后** ⇒ 前后相同 | 快照前移；2064 回帧 `str` 必须命中真实档位 id 并按该档 `awards` 比对 |
+| 5.2 畸形参数 | `PROTO_DIR=old` 下会假红（三个 handler 前置 `isHot()`） | 记录该前提（验收固定 hot） |
+| 3.10 世界 Boss | `openWeek` 为空时恒真 | 空配置改 `pass:null`（SKIP）；`remain` 按 `sjPhase` 三态（1=距开场、2=距结束、0/3=0）±120s |
+| 3.2 战令 | 领前槽位「禁止回落」写错 | 领前必须回落登录快照 `rpLogin`（426 handler 只 `send(426)`、不推 531），领后 531 必须真实推送 |
+| 3.3 签到 | 日志正则要求 items 纯数字，真实是 `I0020001x5` | 正则改 `/QD CLAIM id=\S+ day=\d+ items=\S+/`，并加背包比对 |
+| 0.4 GM 通道 | 用 10003 造数（GM 口只认 10002/10004） | 改发 10004，断言 10003/10004 双键同值且 money 不动 |
+
+**新增公共能力**：`rd-case-lib.mjs` 的 `parseItems(spec)`（`'I0020001,5;10004,100'` → 对）、`p2-gm.mjs` 的 `grantBal`（10201/10202 是双栖代币：历史存档落 `items`、`grantFwItem` 落 `wallets`，持有量取两处之和）。
+
+### 5. 进图判据与流程审计
+
+退出码从 8 层重排为 **9 层**（2/3 只证明启动到达、4 = C2S_3、5 = `RD_EXPECT_FUBEN=1` 且无 C2S_321、6 = 无 COPY MAP MONSTER、7 = 无 logcat 标记、8 = 缺 RD_SERVERLOG、9 = 环境/夹具前置不满足）。判据的会话切窗改成锚定 `[#N] <- C2S_3`、截止到该连接 `CLOSE` 或下一次登录，并只统计带该标签的行 —— 裸 `lastIndexOf` 会把旧连接刷怪算进本次（已构造样本复现假 PASS）。
+
+### 6. 实测数字（本轮）
+
+| 项 | 结果 |
+| --- | --- |
+| 全量验收 | `SUMMARY pass=130 fail=0`、`ACCEPTANCE_ALL_GREEN`（日志 `/workspace/.tmp/r232/acc2.log`） |
+| 真机 15 项（独立服） | `RD_SUMMARY pass=15 fail=0 skip=0`、`EXIT=0`（`/workspace/.tmp/rd-rerun6.log`） |
+| careerleichong | `checks 25/25 PASS` |
+| herojiyuan | `e2e 46/46 PASS` |
+| 三门禁 | `node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE`；`node tools/check-coverage-hot.mjs` → `c2s=998/1007 gap=9`、`s2c=807/846 gap=39`、`handlers=1056 sends=1181`、`VERDICT=COVERAGE_GATE_GREEN`；`node tools/check-proto-compat-full.mjs` → `SEND_SITES=1390`、`SEND_NO_HOT_RESP=1`、`VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0` |
+
+### 7. 诚实边界
+
+1. **RD-0.0a / RD-0.0b 尚未在有 `FORCE_SHOW=!0` 的包上真机复跑**：设备当前仍是 `md5=175dd1c4eb78b3aa7aa8fe33e4808f2e` 的旧夹具包，新包 `md5=c9186d6400cfa78a1d5a9319d4b98ae9` 已构建但未推送。离线只验证了「切窗对四种样本的判定」与「构建失败闸」，没验证真机标记能取到。
+2. 15 项协议层用例证明的是**服务端行为闭环**（真扣真发、台账落盘、重复拒绝），不是客户端界面渲染；界面可见性仍靠肉眼项。
+3. `cfReset` 是 GM 通道能力，只用于夹具复位，不在任何产品路径上被调用。
+4. 5.2 的三条畸形参数用例依赖 `PROTO_DIR=hot`（`server/src/index.ts` 里 14379 / 11167 / 5479 三处前置 `isHot()`），手工在 old 模式下跑会假红。
+
+### 8. 断言可证伪性二次审计（第 232 轮末，子代理 assert-audit3）
+
+审计方法同 rdflow：给每条判据构造反例 —— 「把服务端改成 X，这条断言是否仍为真」。报告 `/workspace/.tmp/r232/assert-audit3.md` 给出 4 条 P0（功能真坏但用例仍绿），本轮已全部修掉并实跑验证：
+
+| 位置 | 假绿机制 | 修法 |
+| --- | --- | --- |
+| `rcases/p2-gm.mjs` 3.4 的 2146 发货核对 | `!/^\d+$/.test(awardId) ? true : …` 对字母道具 id 恒取 `true`（免费档 awards 是 `I0010069,1`）⇒ 删掉服务端发货循环也绿 | 一律用 `parseItems(freeRow.awards)` + `walletSnapshot`/`walletDiff` 逐项比对，并要求日志 `grants` 分子 === 分母 |
+| 同上 2145 逐行台账 | 2145 在 2146 真购**之前**发、且 3.4 开头 `zqtReset` 清空礼包台账 ⇒ 期望恒 0，退化成「intValue===0」 | **把 2146 整段前移到 2145 之前**，2145 额外要求刚买那一档在列表里显示 N（N≥1）且与台账一致 |
+| `rcases/p1-basic.mjs` 3.10 的 1793 剩余次数 | 夹具 `worldBoss.gift` 恒空 ⇒ 期望恒 = buyNum，退化成回显 | 新增真买 1794：首买四证（日志 ok=1 / code=0 / 台账 +1 / 再拉 1793 剩余 −1），买到上限后再买必须 `ok=0 reason=limit` 且 code=-1、台账不变 |
+| `rcases/p2-gm.mjs` 3.5 的 2063 nextOk | 只判 `nextId !== tid`：把 `zgCurrent` 改成「领过一条就整段跳 Stage」（hyzx002–005 奖励永久丢失）时 nextId=hlys001 仍 ≠ tid | 改为「表内严格下一条」（按 `Stage`/`taskOrder` 排序）且台账差集恰为 `[tid]` |
+
+同轮修掉一条系统性隐患：`rd-items.mjs` 原来把用例内部抛出的异常记成 `pass:null`（SKIP）——`logMark is not defined` 就这样伪装成「跳过」。现在异常一律判 **FAIL**，SKIP 只允许用例自己显式 `return pass:null`（配置缺失等真实前提不足）。
+
+**实跑结果**：`bash tools/run-rd-items-e2e.sh` → `RD_SUMMARY pass=15 fail=0 skip=0`、`EXIT=0`（`/workspace/.tmp/r232/gate-after-p0b.log`）。3.10 证据行实测：`1794 首买 11301 日志=SJBOSS 1794 gift … ok=1 code=0 台账=0→1 剩余 1→0`、`1794 限购 … ok=0 limit code=-1`。
+
+审计同时确认 15 条已逐项核对的健康用例（`item04` money 三重、427 四证、452 正负向、2142/2144、2063 发货、3B.1–3B.2、3A.2、5.2），以及 `playerOf` 的多角色回落隐患（已改为找不到就返回 `{}`，绝不静默取 `players[0]`）。

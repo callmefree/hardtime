@@ -190,7 +190,19 @@ function client(tag) {
     everIds.add(id);
     got.push({ id, uuid, code, d });
   });
-  const send = async (id, o) => { ws.send(frame(id, seq++, enc(id, o))); await sleep(240); };
+  // 第 232 轮（F13① 探针纪律）：原来固定 sleep(240) 取帧，验收全量并发跑时会被别的探针拖慢，
+  // 导致 last() 读到空 ⇒ 整片假红（第 232 轮 acc 里 1541/1547/1548/1549 全 FAIL、单独重跑 46/46 全绿）。
+  // 改成有界轮询：等自己这一帧（id+uuid 匹配）到了就继续，最多等 2000ms（2000/25=80 次）。
+  const send = async (id, o) => {
+    const u = seq++;
+    ws.send(frame(id, u, enc(id, o)));
+    const t0 = Date.now();
+    while (Date.now() - t0 < 2000) {
+      if (got.some((f) => f.id === id && f.uuid === u)) break;
+      await sleep(25);
+    }
+    await sleep(150); // 给紧随其后的推送（1554/1555）留时间；实测 ack 与推送相差 <1ms
+  };
   const clear = () => { got.length = 0; };
   const hits = (mid) => got.filter((x) => x.id === mid);
   const resps = (mid) => hits(mid).filter((x) => x.d !== null);

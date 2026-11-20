@@ -243,7 +243,7 @@ import { payload228, payload994, payload2031, fuwenRedPayload } from './smshopin
 import { zlShopApply } from './zhanlingshop.ts';
 import { npcStatusPayload } from './fubennpc.ts';
 // 第 155 轮：职业基金 CareerStation 931/932 + 累充 LeiChong 1091/1092/1093
-import { cfEndNotice, cfInfoPayload, cfClaim } from './careerfund.ts';
+import { cfEndNotice, cfInfoPayload, cfClaim, cfReset } from './careerfund.ts';
 import { lcInfoPayload, lcClaimDay, lcClaimSum } from './leichong.ts';
 // 第 156/183 轮：神器 ShenQi 族（纯 HOT）。第 183 轮补器灵穿戴/合成/继承/分解/锁定/天赋点。
 import { sqInfoPayload, sqOperate, sqTalentReset, sqTalentUpgrade, sqCorePayload, sqPifuPayload,
@@ -13044,8 +13044,11 @@ const handlers: Record<number, Handler> = {
     const claimed = p.qdClaimed ?? [];
     if (claimed.includes(id)) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     const makeup = Number(d?.intValue ?? 0) === 1;
-    if (!makeup && row.day > days) {
-      ctx.log(`QD CLAIM too early id=${id} day=${row.day} login=${days}`);
+    // 第 232 轮：makeup 只表示「补领过去漏签的一天」这一语义，不是跳过天数门槛的通行证。
+    // 原实现 `if (!makeup && row.day > days)` 让 intValue=1 能直接领取任意未来档（31 档全部提前领完），
+    // 属越权路径；仓库内没有补签卡/补签消耗配置，故不做扣除（本地设计值·非官方还原）。
+    if (row.day > days) {
+      ctx.log(`QD CLAIM too early id=${id} day=${row.day} login=${days} makeup=${makeup ? 1 : 0}`);
       return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     }
     grantSignItems(ctx, p, row);
@@ -13754,7 +13757,16 @@ const handlers: Record<number, Handler> = {
         // addItem,<tempId>,<count>：10002=钻石、10004=绑钻、I*/装备=进背包（与 grantFwItem 同口径）
         const tempId = String(cmd.args[0] ?? '').trim();
         const cnt = Math.max(0, Math.min(1_000_000, Math.trunc(Number(cmd.args[1]) || 0)));
-        act = grantFwItem(ctx, tempId, cnt) ? `give ${tempId}x${cnt}` : `fail ${tempId}x${cnt}`;
+        // 第 232 轮：代金券 99999 / 源晶 11003 是 ItemData 里真实存在的数字道具，但 grantFwItem
+        // 把「纯数字且非 10002/10004/10201/10202」一律当非法 id 丢弃，导致充值族（476）没有前置造数
+        // 通道、真机验收卡死。这里只放宽 GM 发放口：凡 ItemData 里确有其行的数字 id 走 0 号包
+        //（与 I 前缀同一条 pushBag0 路径），unknown 数字 id 仍然拒绝；生产奖励路径不变。
+        let okItem = grantFwItem(ctx, tempId, cnt);
+        if (!okItem && /^[0-9]+$/.test(tempId) && getItem(tempId)) {
+          pushBag0(ctx, tempId, cnt);
+          okItem = true;
+        }
+        act = okItem ? `give ${tempId}x${cnt}` : `fail ${tempId}x${cnt}`;
       } else if (cmd.cmd === 'addDiamond' || cmd.cmd === 'giveDiamond') {
         // 快捷别名：addDiamond,<count> → 钻石（money, key 10002）
         act = n > 0 && grantFwItem(ctx, '10002', n) ? `diamond+${n}` : 'fail diamond';
@@ -13935,6 +13947,12 @@ const handlers: Record<number, Handler> = {
         p.af = { sum: st.sum, starLv: st.starLv, starNum: st.starNum, leiji: st.leiji.slice() };
         world.save();
         act = 'af-star lv=' + st.starLv + ' num=' + n;
+      } else if (cmd.cmd === 'cfReset') {
+        // cfReset：清空 931/932 职业基金领取台账（重测用）。历轮验收会把 type=8 的 30 档领空，
+        // 清空后 932 才又能走「真扣真发」路径；不动 tasks/superTier 之外任何字段。
+        const n = cfReset(p);
+        world.save();
+        act = 'cf-reset ' + n;
       } else if (cmd.cmd === 'motaNext') {
         // motaNext：把当前魔塔阶段立刻推进一格（仅内网；用于本地验证 1416 的两类阶段事件）。
         const mst = motaStateOf(p);
@@ -13948,6 +13966,9 @@ const handlers: Record<number, Handler> = {
         }
       }
     }
+    // 第 232 轮：addItem 族原先不落盘（重启即丢），真机验收第三证「存档回读」因此取不到。
+    // 其余 22 条 GM 子命令本来都 world.save()，这里让成功的发放也落盘，口径一致。
+    if (act.startsWith('give ')) world.save();
     ctx.log('GM ' + (p?.name ?? '-') + ' level=' + gmCommandAllow(cmd.cmd) + ' known=' + known + ' cmd=' + cmd.cmd + ' args=' + cmd.args.join('|') + ' act=' + act);
     ctx.ack(9, uuid);
   },
