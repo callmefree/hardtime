@@ -15320,7 +15320,7 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
         { key: 10023, value: String(p.huanCoin ?? 0) },
       ],
       mapId: String(p.mapId), mapX: p.mapX, mapY: p.mapY,
-      group: 0, gm: 0, buffs: [],
+      group: 0, gm: process.env.RD_GM === "1" ? 1 : 0, buffs: [],
       roleCreateTime: String(p.createdAt), serverId: 1,
     }, 0, uuid);
     // 第 189 轮：服务器时间同步 S2C_28（毫秒串）。客户端收到即 triggerByOpenDay/triggerByTimeQuJian，

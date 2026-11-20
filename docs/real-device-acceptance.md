@@ -130,3 +130,39 @@ bash tools/realdevice/rd-cycle.sh c1
 2. 起本地 CDN 代理与两个宿主中继（9200/9100 或按实际端口）。
 3. 设备侧：bash tools/realdevice/rd-cycle.sh c1（会自动构建补丁包、推送、冷启动、登录、进图、判据）。
 4. 证据落盘：$RD_OUT/c1-world.png、$RD_OUT/c1.logcat.txt、$RD_OUT/c1.check.json。
+## 9. GM 通道与设备 UI 标定（第 231 轮）
+
+### 9.1 GM 通道：服务端开关 RD_GM
+
+- 客户端 GM 面板有三道闸门（详见 /workspace/.tmp/r231/gm-entry.md）：显示需 isLocalTest() 或 playerData.gm>0；点击打开只认 gm>0；执行端 server/src/index.ts:13749 用 gmIsLocalAddr(ctx.peer)，设备内网地址天然放行。
+- 服务端登录载荷原来硬编码 gm: 0，现改为 process.env.RD_GM === "1" ? 1 : 0（server/src/index.ts:15323）。默认 0，生产行为不变；真机验收起服时带 RD_GM=1。
+- 实测：RD_GM=1 起服后设备登录，S2C_3 载荷 gm=1，mapId=m1001（主城森林小教堂）。
+- 副作用：gm>0 会放开客户端充值二次确认的 10 秒冷却（orig-index.js@7011961）。验收时按此前提解读充值流程。
+- GM 子命令 30 条写法 / 26 个行为，其中 addItem/addDiamond/addGold 走 grantFwItem 不落盘（重启即丢），afGive 例外带 save，其余 22 条 world.save()。
+
+### 9.2 新增工具（tools/realdevice/）
+
+- rd-frame.mjs：直接解析 adb exec-out screencap 原始帧（12 字节头 + w*h*4），子命令 info / diff；diff 输出 RD_FRAME CHANGED=0|1 ratio meanAbs，用于判断界面是否真的刷新（替代肉眼）。
+- rd-png.mjs：原始帧转 PNG（纯 node + zlib，无第三方依赖），实测与 PIL 转换逐像素一致。
+- rd-traffic.mjs：TRAFFIC_LOG 查询，子命令 count / since / find，支持 --kind c2s|s2c、--msg <id>、--limit、--json。
+
+### 9.3 设备 UI 实测坐标（900x1600，主城 m1001）
+
+| 区域 | 视觉位置 | 实测结果 |
+|---|---|---|
+| 设置齿轮 | (845,405) | 可点 |
+| 回归活动 | (845,555) | 可点 |
+| 聊天 | (845,825) | 可点 |
+| 仓库/背包图标 | (830,1035) | 本轮点击无响应 |
+| 快捷食物槽 | (845,1225) | 可点，打开「设置快捷食物」面板 |
+| 方案一 | (845,1350) | 未单独验证 |
+| 底部 5 个 tab | x=90/250/450/620/790，y=1470~1560 | 全部无响应（15 点扫描，帧差异均 <0.7%） |
+| 头像 | (45,50) | 无响应 |
+| 返回键 | keyevent 4 | 弹「需要退出游戏吗」，取消 (300,840) 可关 |
+
+结论：底部 MainBottom 的 tab 在本 HUD 上点不动，GM 面板（MoneyTopView 的 gmNode 或 RoleZhuangBeiView 的 node_zd）因此尚未在真机上打开。下一步用 prefab 节点坐标（解包资源 /workspace/.tmp/yxmxt/app-assets/assets/assets/）计算精确命中区，工具与坐标表由子代理产出到 /workspace/.tmp/r231/uimap/coords.json。
+
+### 9.4 复现注意
+
+- 世界副本里改 p.mapId 后必须重启服务端才生效（内存副本），设备重登才会进新城；S2C_3 的 mapId 直接取存档字段（server/src/index.ts:15322）。
+- 主城 m1001 有主动怪，角色可能被打死并卡在「失败/原地复活」弹层：点「原地复活」不发任何 C2S 帧（本轮未定性，待查复活协议）。规避办法是把存档 mapX/mapY 挪到角落并重启。
