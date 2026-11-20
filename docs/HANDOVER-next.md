@@ -1,7 +1,26 @@
-# 下一会话交接（2026-11-20 第 223 轮收尾；下文 2026-11-14/15 段落为历史归档）
+# 下一会话交接（2026-11-20 第 228 轮收尾；下文 2026-11-14/15 与第 222/223 轮段落为历史归档）
 
-## 最新状态（2026-11-20 第 223 轮收尾，接手从这里读）
+## 最新状态（2026-11-20 第 228 轮收尾，接手从这里读）
 
+- **第一站**：`docs/status.md` 顶部的「〇、滚动摘要头」（三行表格给出全量验收/三门禁/缺口归类的当前实测值）→ `docs/ROADMAP.md`（由 `node tools/roadmap.mjs` 从覆盖率实测生成）→ 本文件。数字一律以命令输出为准，不要手改。
+
+- **当前权威数字（第 228 轮实测）**：全量验收 **127/127 全绿**（acc12）；`c2s=998/1007 gap=9`、`s2c=806/846 gap=40`、`handlers=1056`；`GAPS union=41 hard=36 b=0 c=5`、`ISSUE_DRAFTS=19`；存档 `players=3 items=2313`，`SAVEFIX audit issues=1599 kinds={"overflow-slot":1593,"dangling-auction":6}`（overflow-slot 是容量硬约束下界，不可再删）。
+
+- **第 228 轮交付（Phase 3 残余假完成真实化）**：264/356 去伪造系统欢迎语（新 `server/src/chathist.ts` 只记本进程真实广播、无历史回 `code=-1`）；748 年兽捐献真扣 `I0120051` 真发 `I0090165` 并写 `p.spring.nianDonate`；英雄纪元 1549-1553 全走真存档 `p.hjy`；回归兑换 1340/1341 真扣真发 + `p.hgAct.dh` 台账；春节巅峰 2042/2044/2046/2047 真进度真领取（`hd_costgold` 无台账恒 0 标 unwired）；314 副本扫荡真结算（**协议补全：`FubenSweepDlg` 在发行包内不可达**）；188 快捷栏改真台账 `p.skillQuick`（旧实现硬编码 `[{index:0,skillId:'10004'}]` 每次都顶掉第 0 格）；642 竞技场战报改诚实拒绝（无战斗日志生产方）。钱包四处资金缺陷修复（732 把 10004 归 gold、grantSignItems/grantDropRows 补推送、杀怪掉钱后补推）。
+
+- **第 226/227 轮交付**：充值族解禁（`server/src/recharge.ts` 本地模拟充值台账 `sim:1` 机器可读标记、476/477/1611/2131/2132/2137/2138 接线、礼包族 2133/2134/2135）；1304 魔盒清腐化；跨服 42/43 判 deferred-external + `tools/check-cross42-guard.mjs` 守卫；货币四键双推（10001+10002 / 10003+10004）。
+
+- **纪律（每轮必须遵守，都是踩过的坑）**：
+  1. 探针一律有界轮询，禁止 `ws.send(); await sleep(320); assert()`（已修 4 例假红：halfyear / magicbox / xinshou / partner）。
+  2. 有成本的写操作先 GM 补给到已知初值（halfyear 翻牌消耗品被历轮吃空）；依赖状态在**起服前**写进存档副本（GM 只改内存不落盘）。
+  3. 全量验收前必须新起 HOT 9100 + OLD 19100（旧进程持旧代码/旧内存副本），`TRAFFIC_LOG` 指向 `/workspace/.tmp/` 且是**文件路径**（指目录会让服务端 EISDIR 崩溃）。
+  4. `bash tools/acceptance.sh` 运行期间**不要编辑该文件**（bash 按字节偏移增量读）。
+  5. `git push origin master`（`github-hardtime` 是 ssh 主机别名，不是 remote 名）。
+  6. 改文件用 `tools.edit`；`tools.read` 的 limit 上限 2000 行，整文件重写会截断（第 228 轮曾把 `herojiyuan.ts` 前 224 行写丢）。
+
+- **下一步（Phase 4 收尾）**：(a) 真机双开人工验收清单交付（`docs/manual-acceptance.md` 需按本轮新增能力更新）；(b) ROADMAP 各族状态再确认（`pay-callback` 已 done、1304 已移出 magicbox 族）；(c) `HANDOVER-next.md` 历史段落下沉到 `docs/HANDOVER-<date>.md`。
+
+- **历史段落**：以下为第 222/223 轮及更早的归档内容，仅供追溯，不代表当前状态。
 - **第一站**：`docs/ROADMAP.md`（由 `node tools/roadmap.mjs` 从覆盖率实测生成：现状、A/B/C 审计分类、19 个硬阻塞族；B 类已于第 212 轮清零）。本文件只记交接上下文，数字以 ROADMAP 为准；人工真机/双开验收见 `docs/manual-acceptance.md`。
 
   - **第 223 轮交付（本轮，产品代码·好友/黑名单去假数据）**：`server/src/social.ts` 从 35 行重写为 89 行，删掉 `DEMO_FRIENDS`（夜风行者 lv12 / 月下独酌 lv23）、`ensureFriends`（首次访问把假档案写进存档）、`makeFriend`（按 id 末 4 位编「玩家xxxx lv1 战力100」）；`server/src/store.ts` 删 `FriendRecord` 快照接口，改 `friends?: string[]` + 新增 `blacklist?: string[]`——好友是关系不是档案，展示时按 id 查 `PlayerRecord`，查不到就不显示（`buildBuilder` 返回 null 被 flatMap 跳过）。

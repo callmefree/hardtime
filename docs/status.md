@@ -1,6 +1,25 @@
-# 项目状态（2026-11-14）
+# 项目状态（2026-11-20 第 228 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
+
+## 〇、滚动摘要头（第 228 轮更新，读这一节就够判断现状）
+
+| 维度 | 当前值 | 取证命令 |
+| --- | --- | --- |
+| 全量验收 | **127 项全绿**（acc12，`SUMMARY pass=127 fail=0`） | `bash tools/acceptance.sh`（须先新起 HOT 9100 + OLD 19100，`TRAFFIC_LOG` 指向 `/workspace/.tmp/`） |
+| 覆盖率门禁 | `c2s=998/1007 gap=9`、`s2c=806/846 gap=40`、`handlers=1056 sends=1180` | `node tools/check-coverage-hot.mjs` → `VERDICT=COVERAGE_GATE_GREEN` |
+| 协议兼容门禁 | `SEND_SITES=1385`、`SEND_NO_HOT_RESP=1`、`blocked_signals=0` | `node tools/check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK` |
+| 缺口归类 | `GAPS union=41 hard=36 b=0 c=5 unclassified=0`、`ISSUE_DRAFTS=19` | `node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE` |
+| 存档自愈 | `SAVEFIX audit issues=1599 kinds={"overflow-slot":1593,"dangling-auction":6}`；`overflow-slot` 是容量硬约束下界（2313 件里 1593 件物理上不可见），不可再删 | `node tools/check-savefix.mjs` → `SAVEFIX OK pass=47 fail=0` |
+| 权威数字来源 | 本表粗体数字与 `docs/ROADMAP.md` 由实测生成，**不要手改**；每轮以命令输出为准 | — |
+
+**最近三轮做了什么（细节见文末对应小节）**
+
+- **第 226 轮**：充值族解禁落地（`server/src/recharge.ts` 本地模拟充值台账 `sim:1`、476/477/1611/2131/2132/2137/2138 接线、礼包族 2133/2134/2135）；1304 魔盒清腐化真扣真发；跨服 42/43 判定 deferred-external 并加 `tools/check-cross42-guard.mjs` 守卫；货币四键双推（10001+10002 / 10003+10004）。
+- **第 227 轮**：礼包族探针 + ROADMAP `pay-callback` 族改 `done`；acc9 两红定位（halfyear 消耗品被吃空、recharge_unit 断言滞后）。
+- **第 228 轮（本轮）**：Phase 3 残余假完成真实化 —— 264/356 去伪造欢迎语（改真实聊天历史 `server/src/chathist.ts`）、748 年兽捐献、英雄纪元 1549-1553、回归兑换 1340/1341、春节巅峰 2042/2044/2046/2047、314 副本扫荡（协议补全）、188 快捷栏真台账、642 竞技场战报改成诚实拒绝；钱包四处资金缺陷修复。
+
+**接手第一站**：`docs/ROADMAP.md`（机器生成的缺口全景）→ 本文末最新轮次小节 → `docs/HANDOVER-next.md`。
 
 ## 一、能跑通的链路（真机验证过）
 
