@@ -52,6 +52,20 @@ if (UNIT) {
   const pa = f.fgParseCost('10002,500');
   ck('cost 单段', pa.length === 1 && pa[0].tempId === '10002' && pa[0].count === 500);
   ck('hash 稳定', f.fgHash32('abc') === f.fgHash32('abc') && f.fgHash32('abc') !== f.fgHash32('abd'));
+  // 第 218 轮：62 精造继承 = 互换 stone/lucky/forgeAttr/forgeScore，并清空 pendingForge
+  const sa = { forgeAttr: [{ attrName: 'a', attrParam: '1', quality: 3 }], forgeScore: [1], lucky: 5, stone: 7, pendingForge: [{ attrName: 'p', attrParam: '9', quality: 1 }] };
+  const sb = { forgeAttr: [], forgeScore: [2], lucky: 0, stone: 1 };
+  ck('继承互换返回 true', f.fgSwapForge(sa, sb) === true);
+  ck('继承 stone 互换', sa.stone === 1 && sb.stone === 7);
+  ck('继承 lucky 互换', sa.lucky === 0 && sb.lucky === 5);
+  ck('继承 forgeAttr 互换', sa.forgeAttr.length === 0 && sb.forgeAttr.length === 1 && sb.forgeAttr[0].attrName === 'a');
+  ck('继承 forgeScore 互换', sa.forgeScore[0] === 2 && sb.forgeScore[0] === 1);
+  ck('继承清空 pendingForge', sa.pendingForge === undefined && sb.pendingForge === undefined);
+  ck('继承拒绝同一对象', f.fgSwapForge(sa, sa) === false);
+  ck('继承拒绝空参数', f.fgSwapForge(sa, null) === false && f.fgSwapForge(null, sb) === false);
+  ck('继承二次互换还原', f.fgSwapForge(sa, sb) && sa.stone === 7 && sb.stone === 1 && sa.forgeScore[0] === 1);
+  // 花费来自 ConstantData.InheritanceCostBM（实测 500），不是硬编码
+  ck('继承花费读表 500', f.fgInheritCost() === 500);
   let n = 0;
   for (const [k, v] of checks) { n += v ? 1 : 0; console.log((v ? '  ok ' : 'FAIL ') + k); }
   console.log('unit ' + n + '/' + checks.length);
@@ -68,6 +82,26 @@ const root = protobuf.loadSync(DIR + 'gamepb.proto');
 const msgmap = JSON.parse(readFileSync(DIR + 'msgmap.json', 'utf8'));
 const world = JSON.parse(readFileSync(WORLD, 'utf8'));
 const hero = world.players.find((p) => p.accountId === 'test1');
+// 第 218 轮：62 继承的落盘校验要读「当前」存档，不能用启动时快照
+const diskItem = (uuid) => {
+  try {
+    const w = JSON.parse(readFileSync(WORLD, 'utf8'));
+    const pl = w.players.find((x) => x.id === hero.id) ?? w.players.find((x) => x.accountId === 'test1');
+    return (pl?.items ?? []).find((x) => x.uuid === uuid) ?? null;
+  } catch { return null; }
+};
+const diskMoney = () => {
+  try {
+    const w = JSON.parse(readFileSync(WORLD, 'utf8'));
+    const pl = w.players.find((x) => x.id === hero.id) ?? w.players.find((x) => x.accountId === 'test1');
+    return Number(pl?.money ?? 0);
+  } catch { return -1; }
+};
+const jc62 = async (u1, u2, label) => {
+  const u = await send(62, { str1: u1, str2: u2 });
+  const r = await waitF(() => resp(62, u));
+  return { r, label };
+};
 const frame = (id, uuid, body) => {
   const b = Buffer.alloc(8 + body.length);
   b.writeInt16LE(body.length + 6, 0); b.writeInt16LE(3, 2); b.writeInt16LE(id, 4); b.writeInt16LE(uuid, 6);
@@ -75,7 +109,7 @@ const frame = (id, uuid, body) => {
 };
 const enc = (id, o) => { const n = msgmap.req[String(id)]; if (!n || o === null) return Buffer.alloc(0); const t = root.lookupType(n); return Buffer.from(t.encode(t.fromObject(o)).finish()); };
 const dec = (id, buf) => { const n = msgmap.resp[String(id)]; if (!n) return null; const t = root.lookupType(n); return t.toObject(t.decode(buf), { longs: Number, defaults: false }); };
-const WATCH = new Set([3, 10, 20, 60, 61, 65, 67, 68, 69]);
+const WATCH = new Set([3, 10, 20, 60, 61, 62, 65, 67, 68, 69]);
 const c = { ws: new WebSocket('ws://' + HOST + ':' + PORT), seq: 16500, got: [], netError: false };
 await new Promise((resolve) => { c.ws.on('open', resolve); c.ws.on('error', () => { c.netError = true; resolve(); }); });
 if (c.netError) { console.log('FAIL forge (ws connect ' + HOST + ':' + PORT + ')'); process.exit(1); }
@@ -162,6 +196,25 @@ if (TABLE === 'hot') {
     ck('69 forgeAttr 4 行', (r69?.d?.forgeAttr ?? []).length === 4);
     ck('69 score 8 行', (r69?.d?.score ?? []).length === 8);
     ck('69 lucky/stone 归零', Number(r69?.d?.lucky ?? -1) === 0 && Number(r69?.d?.stone ?? -1) === 0);
+    // 62 精造继承（第 218 轮）：两件装备互换精造石与精造属性，并真落盘
+    if (leapUuid) {
+      const a0 = diskItem(eqUuid) ?? {};
+      const b0 = diskItem(leapUuid) ?? {};
+      const m0 = diskMoney();
+      const { r: r62 } = await jc62(eqUuid, leapUuid, 'hot');
+      ck('62 继承 code=0', !!r62 && r62.code === 0);
+      ck('62 扣 500 金钱落盘', m0 >= 0 && diskMoney() === m0 - 500);
+      ck('62 回显两 uuid', r62?.d?.str1 === eqUuid && r62?.d?.str2 === leapUuid);
+      const a1 = diskItem(eqUuid) ?? {};
+      const b1 = diskItem(leapUuid) ?? {};
+      ck('62 落盘 stone 互换', Number(a1.stone ?? 0) === Number(b0.stone ?? 0) && Number(b1.stone ?? 0) === Number(a0.stone ?? 0));
+      ck('62 落盘 forgeAttr 互换', JSON.stringify(a1.forgeAttr ?? null) === JSON.stringify(b0.forgeAttr ?? null) && JSON.stringify(b1.forgeAttr ?? null) === JSON.stringify(a0.forgeAttr ?? null));
+      ck('62 落盘 lucky 互换', Number(a1.lucky ?? 0) === Number(b0.lucky ?? 0) && Number(b1.lucky ?? 0) === Number(a0.lucky ?? 0));
+      const rSame = await jc62(eqUuid, eqUuid, 'same');
+      ck('62 同一件装备回 -1', !!rSame.r && rSame.r.code === -1);
+      const rMiss = await jc62(eqUuid, 'no-such-uuid', 'miss');
+      ck('62 未知 uuid 回 -1', !!rMiss.r && rMiss.r.code === -1);
+    }
   }
 } else {
   for (const id of [67, 68, 69]) {
@@ -177,6 +230,19 @@ if (TABLE === 'hot') {
   ck('OLD 60 code=0', !!r60 && r60.code === 0);
   const f65 = await waitF(() => c.got.filter((x) => x.id === 65).slice(-1)[0]);
   ck('OLD 65 qualityInfo 4 行且无 isMonengEquip', (f65?.d?.qualityInfo ?? []).length === 4 && f65?.d && f65.d.isMonengEquip === undefined);
+  // 第 218 轮：旧表同样有 62（Id2Msg 双表一致），继承互换不依赖热更字段
+  if (eq && leapUuid) {
+    const a0 = diskItem(eqUuid) ?? {};
+    const b0 = diskItem(leapUuid) ?? {};
+    const m0 = diskMoney();
+    const u = await send(62, { str1: eqUuid, str2: leapUuid });
+    const r = await waitF(() => resp(62, u));
+    ck('OLD 62 继承 code=0', !!r && r.code === 0);
+    ck('OLD 62 扣 500 金钱落盘', m0 >= 0 && diskMoney() === m0 - 500);
+    const a1 = diskItem(eqUuid) ?? {};
+    const b1 = diskItem(leapUuid) ?? {};
+    ck('OLD 62 stone 互换落盘', Number(a1.stone ?? 0) === Number(b0.stone ?? 0) && Number(b1.stone ?? 0) === Number(a0.stone ?? 0));
+  }
 }
 c.ws.close();
 let n = 0;

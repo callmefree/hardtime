@@ -1019,6 +1019,26 @@
 - 207 的伤害台账是进程内内存态、重启即清；不接受客户端自报伤害；Boss 6000 万血打不死，e2e 出口选 `C2S_214` 离图。
 - 205/206 不动产品代码，覆盖率数字原样维持；206 的「缺战备积分来源」只是找不到配置依据，不等于官方没有该数值。
 
+## 第 218 轮（2026-11-20）：回显层审计——62 精造继承从回显改成真互换（产品代码）
+
+第 216 轮立了「空 ack ≠ 完成」，第 217 轮立了「已下发 ≠ 真实」。本轮把第三类可疑形态自动化：**响应载荷完全由请求字段拼成、handler 内不碰任何状态**的号。剥掉注释后 45 个候选，逐号读 handler + 回溯客户端 `C2S_<id>` 发送点，真回显只有 5 个（62 / 271 / 273 / 498 / 500），其余 38 个是「改房间状态」（310 `createRoom` + `mpJoin`、312/316 `room.applies.set`）与只读查询造成的误报。
+
+**62 精造继承是假完成**：客户端 `client-hot/JingzaoView.ts` 的 `onSendJiCheng()` 发 `{str1, str2}` 两个装备 uuid，收到 `code==0` 就在本地把两件装备的 `stone`/`lucky`/`forgeAttr`/`forgeScore` 就地互换并播动画；旧 handler 只把 uuid 送回去，不落盘，重登即回退。语义有官方文案 `ScriptFanYiData.txt` 的 `SCRIPTFANYI001258` 印证，花费有 `ConstantData.txt` 的 `InheritanceCostBM = 500` 印证（客户端用 `MONEY_B` 图标显示，本仓库 10002 即 `p.money`）。
+
+本轮把 62 改成真互换：`server/src/forge.ts` 新增 `ForgeCarrier` 接口、`fgInheritCost()`（读表，缺键返回 0）、`fgSwapForge()`（互换四组精造字段并清 `pendingForge`）；`server/src/index.ts` 的 62 handler 改为「校验 → 扣 `InheritanceCostBM` → 互换 → `world.save()` → 回 code=0 → 推 S2C_15 金钱」，失败回**非空零帧但 code=-1**（保留 EventCenter 回调不崩的特性）。
+
+| 指标 | 第 217 轮 | 第 218 轮 |
+| --- | --- | --- |
+| S2C 已下发 / 消费 | 797 / 846 | 797 / 846（不变） |
+| S2C 缺口 | 49 | 49（不变） |
+| ROADMAP union / 硬阻塞 / C 类 | 53 / 47 / 6 | 53 / 47 / 6（不变） |
+| 字面量下发点 | 1168（带 body 1001 / 仅 ack 167） | 1168（不变） |
+| 62 是否真落盘 | 否（回显） | **是**（互换 + 扣 500 金钱） |
+| 探针 | `forge` unit 39 / hot 37 / old 11 | `forge` unit **40/40** / hot **38/38** / old **12/12** |
+
+验证命令：`node --experimental-strip-types tools/check-forge.mjs --unit`；`TABLE=hot PORT=9132 WORLD_FILE=<独立副本> node --experimental-strip-types tools/check-forge.mjs`；`TABLE=old PORT=9133 …`。三项门禁全绿（`ROADMAP_UP_TO_DATE`、`COVERAGE_GATE_GREEN`、`PROTO_COMPAT_FULL_OK blocked_signals=0`）。
+
+证据：`docs/echo-facade-audit.md`。诚实边界：未做真机点击验证；`pendingForge` 清空与「`appAttr`/`random` 不参与继承」是推断；`10002 → p.money` 是仓库既有约定而非抓包证据。
 ## 第 217 轮（2026-11-20）：帮派 BOSS 族审计——已下发、但不真实（文档轮，零产品代码改动）
 
 **取证方法**：读 `server/src/index.ts` 的 271/272/273/274/277 全文、`server/src/guildbossharm.ts` 伤害模型、`server/src/copyscene.ts:312-334` 与 `server/src/fubenpush.ts:466` 的配置读取点，再用 `client-hot/GuildBossDlg.ts` 反推收发契约。

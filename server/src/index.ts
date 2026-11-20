@@ -13,7 +13,7 @@ import { viewPlayerOf, zhanliOf } from './playerview.ts';
 import { World, type PlayerRecord, type TaskState, type MailRecord } from './store.ts';
 import { getEquip, isEquipId } from './equips.ts';
 import { decAggregate, decCommit } from './decompose.ts';
-import { fgChongZhuCost, fgDefaultForge, fgItemLv, fgLeapCost, fgLeapMax, fgPlan, fgReforgeRoll, fgResetCost, fgRoll, fgScoreOf, fgZeroScore } from './forge.ts';
+import { fgChongZhuCost, fgDefaultForge, fgInheritCost, fgItemLv, fgLeapCost, fgLeapMax, fgPlan, fgReforgeRoll, fgResetCost, fgRoll, fgScoreOf, fgSwapForge, fgZeroScore } from './forge.ts';
 import {
   BANK_BAG, bankIconIds, bankPages, bankStateOf, bankTabList, clearBankPage,
   depositToBank, moveFrame, setBankState, withdrawFromBank,
@@ -12831,11 +12831,28 @@ const handlers: Record<number, Handler> = {
   // 「零值非空帧」（IntMsg{it:0}=0800、IdMsg{str:''}=0a00、Id2Msg 空=0a001200），与改前
   // GENERIC_RESP 兜底一致、body 非 null、监听器解引用安全；合法值路径仍原样回显。
   // 实测 protobufjs encodeResp 对零值对象编码为非空帧（见 docs/hot-s2c-consumers.md）。
+  // 62 精造继承（第 218 轮起不再是纯回显）：str1 目标装备、str2 被继承装备，互换已消耗精造石与精造属性。
+  // 口径：ScriptFanYiData SCRIPTFANYI001258「继承成功后两件装备消耗的精造石和精造属性会互换」+
+  // client-hot/JingzaoView.ts 的 S2C_62 处理器（本地互换 stone/lucky/forgeAttr/forgeScore 四项）。
+  // 失败仍回「零值非空帧」（addEvent 层回调要求 body 非 null），但 code=-1，客户端 0==t 守卫不会本地互换。
   62: (d, ctx, uuid) => {
     const a = d ? d.str1 : undefined;
     const b = d ? d.str2 : undefined;
-    if (typeof a !== 'string' || typeof b !== 'string') { ctx.send(62, { str1: '', str2: '' }, 0, uuid); return; }
+    const zeros = () => ctx.send(62, { str1: '', str2: '' }, -1, uuid);
+    const p = ctx.player;
+    if (typeof a !== 'string' || typeof b !== 'string' || !a || !b || a === b || !p) return zeros();
+    const ia = p.items.find((x) => x.uuid === a);
+    const ib = p.items.find((x) => x.uuid === b);
+    if (!ia || !ib || !getEquip(ia.tempId) || !getEquip(ib.tempId)) return zeros();
+    // 花费：ConstantData.InheritanceCostBM（客户端 JingzaoDlg 用 MONEY_B=10002 显示，本仓库 10002 即 p.money）
+    const cost = fgInheritCost();
+    if (p.money < cost) return zeros();
+    fgSwapForge(ia, ib);
+    if (cost > 0) p.money -= cost;
+    world.save();
     ctx.send(62, { str1: a, str2: b }, 0, uuid);
+    if (cost > 0) pushAttrs(ctx, p.id, [{ key: 10002, value: String(p.money) }], uuid);
+    ctx.log(`FORGE 62 jicheng ${ia.tempId}(${a}) <-> ${ib.tempId}(${b}) stone=${ia.stone ?? 0}/${ib.stone ?? 0}`);
   },
   402: (d, ctx, uuid) => {
     const v = d ? d.it : undefined;

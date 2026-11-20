@@ -407,3 +407,53 @@ export function fgResetCost(quality: number, lv: number): CostPair | null {
 export function fgZeroScore(): number[] {
   return [0, 0, 0, 0, 0, 0, 0, 0];
 }
+
+/**
+ * 第 218 轮：精造继承（C2S_62 Id2Msg{str1 目标装备 uuid, str2 被继承装备 uuid}）。
+ *
+ * 口径来自官方文案 ScriptFanYiData `SCRIPTFANYI001258`：「继承成功后两件装备消耗的精造石和精造属性会互换」，
+ * 与客户端 client-hot/JingzaoView.ts 的 S2C_62 处理器完全一致（本地互换 stone / lucky / forgeAttr / forgeScore 四项）。
+ * 因此服务端必须真互换并落盘，否则重登后客户端会回落到互换前的存档值。
+ *
+ * pendingForge 是按互换前属性算出的未保存预览，互换后两边都失真，一并清空（与 69 重置同口径）。
+ * 41/48 行以外不改其它字段：appAttr（重铸）与 random（随机实例）不参与继承。
+ */
+export interface ForgeCarrier {
+  forgeAttr?: ForgeAttr[];
+  forgeScore?: number[];
+  lucky?: number;
+  stone?: number;
+  pendingForge?: ForgeAttr[];
+}
+
+/**
+ * 精造继承花费：ConstantData.InheritanceCostBM（实测 500）。
+ * 货币口径：客户端 JingzaoDlg.onShowJiCheng 用 MONEY_B(=10002) 显示，本仓库把 10002 映射到 p.money
+ * （同 index.ts 点金 472 的 pushAttrs key 10002、hecheng.ts hcCurrencyField）。缺键返回 0（不凭空造价）。
+ */
+export function fgInheritCost(): number {
+  const t = loadTable('ConstantData.txt');
+  for (const row of t.rows) {
+    if (cell(t, row, 'key').trim() === 'InheritanceCostBM') {
+      const n = Number(cell(t, row, 'value').trim());
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    }
+  }
+  return 0;
+}
+
+export function fgSwapForge(a: ForgeCarrier, b: ForgeCarrier): boolean {
+  if (!a || !b || a === b) return false;
+  const keep = { forgeAttr: a.forgeAttr, forgeScore: a.forgeScore, lucky: a.lucky, stone: a.stone };
+  a.forgeAttr = b.forgeAttr;
+  a.forgeScore = b.forgeScore;
+  a.lucky = b.lucky;
+  a.stone = b.stone;
+  b.forgeAttr = keep.forgeAttr;
+  b.forgeScore = keep.forgeScore;
+  b.lucky = keep.lucky;
+  b.stone = keep.stone;
+  delete a.pendingForge;
+  delete b.pendingForge;
+  return true;
+}
