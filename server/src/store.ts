@@ -813,6 +813,17 @@ export class World {
     this.data.auction = list;
   }
 
+  /** 第 225 轮：删顶层 legacy `auctions` 键（历史存档遗留，真实挂牌在 `auction`）。
+   *  必须删内存里的 data，否则 save() 会把该键整写回文件。返回被删条目数。 */
+  dropLegacyAuctionKey(): number {
+    const d = this.data as unknown as Record<string, unknown>;
+    if (!('auctions' in d)) return 0;
+    const old = d.auctions;
+    const n = Array.isArray(old) ? old.length : 1;
+    delete d.auctions;
+    return n;
+  }
+
   save(): void {
     const tmp = `${this.file}.tmp`;
     writeFileSync(tmp, JSON.stringify(this.data, null, 2));

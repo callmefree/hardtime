@@ -517,6 +517,7 @@ import { gmParseCommand, gmCommandAllow, gmKnownCommands, gmIsLocalAddr, gmEquip
 import { csAttrStatistics, csCardAttrEntries, csCardItemList, csCardSj, csEyePets, csReleaseCondSkill, csStrengthVerList } from './charstate.ts';
 // 第 189 轮 Batch-A3：13 个「客户端有消费者但服务端不发」的 S2C 缺口载荷构造器
 import { ssBossRefresh, ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildBossRefresh, ssGuildInvitesOf, ssGuildJoinResult, ssGuildPostSignal, ssGuaJiLog, ssGuaJiStatistics, ssMailList, ssMemberRankChange, ssTvBroadcast } from './socialstate.ts';
+import { savefixStartup } from './savefix.ts';
 // 第 189 轮 Batch-B4：14 个 HOT-only 号的纯逻辑（校验 / 回包形状 / 台账键 / 花费与发放计划），见 server/src/b4misc.ts
 import {
   b4CorssServerIdsRes, b4RaceChange, b4PlatQqDaTing, b4PlatQqWanKa, b4SanDuanClaim, b4PlotBattleEnter,
@@ -587,6 +588,8 @@ rechainGuilds(world.allPlayers());
 // 第 221 轮：清历史存档里的 DEMO_APPLY 伪申请/伪成员（g-apply-1），清过就落盘一次
 const legacyGuildsCleaned = sanitizeLegacyGuilds(world.allPlayers());
 if (legacyGuildsCleaned > 0) { world.save(); console.log(`GUILD SANITIZE legacy demo applies cleaned=${legacyGuildsCleaned}`); }
+// 第 225 轮：world.json 一致性自愈（默认只审计并打 SAVEFIX audit 日志；SAVEFIX=1 才备份+修复+落盘）
+savefixStartup(world, WORLDFILE);
 const ts = () => new Date().toISOString().slice(11, 23);
 
 function record(kind: string, msgId: number, uuid: number, code: number | null, payload: Buffer, data: unknown) {

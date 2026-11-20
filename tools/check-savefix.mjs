@@ -1,0 +1,175 @@
+// tools/check-savefix.mjs — 第 225 轮：存档一致性自愈（server/src/savefix.ts）离线单测 + 真实存档副本守恒断言。
+// 不依赖起服：直接 import .ts 纯函数（Node 24 类型剥离）；真实存档只操作 /workspace/.tmp 下的副本。
+// 覆盖：audit 四类识别 / repair 只动 slot 与挂牌指针 / 幂等 / 守恒（uuid、件数、count 总和、经济任务字段）/
+//       savefixStartup 的 SAVEFIX=0（不写盘）与 =1（备份 + 落盘 + 清 legacy 键）分支。
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+import { auditWorld, repairWorld, savefixStartup, knownItemIds, BAG_SLOT_CAP } from '../server/src/savefix.ts';
+
+let pass = 0;
+let fail = 0;
+const t = (name, cond, extra) => {
+  if (cond) pass++;
+  else { fail++; console.log('FAIL ' + name + (extra === undefined ? '' : ' :: ' + JSON.stringify(extra))); }
+};
+
+const P = (id, items, auctions) => ({ id, items, auctions, money: 7, gold: 9, lv: 3, exp: 11, tasks: [{ id: 'TM1', state: 1 }], friends: ['f1'], blacklist: [] });
+const itemsOf = (ps) => ps.flatMap((x) => (Array.isArray(x.items) ? x.items : []));
+const uuidsOf = (ps) => itemsOf(ps).map((it) => it && it.uuid).filter((x) => x !== undefined);
+const countSum = (ps) => itemsOf(ps).reduce((s, it) => s + (Number(it && it.count) || 0), 0);
+const snapshot = (ps) => ({
+  uuids: uuidsOf(ps),
+  uuidsSorted: uuidsOf(ps).slice().sort(),
+  tempIds: itemsOf(ps).map((it) => it && it.tempId),
+  bags: itemsOf(ps).map((it) => (it ? it.bag : undefined)),
+  countSum: countSum(ps),
+  n: itemsOf(ps).length,
+  econ: ps.map((x) => [x.money, x.gold, x.lv, x.exp, JSON.stringify(x.tasks || []), JSON.stringify(x.friends || []), JSON.stringify(x.blacklist || [])]),
+});
+const sameSeq = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+// ---------- 合成 fixture：四类问题逐项定性 ----------
+const refsNone = () => ({ auctionIds: new Set(), legacyAuctions: 0 });
+
+const A = [P('pa', [{ uuid: 'u1', tempId: 'I1', count: 2, bag: 0, slot: 0 }, { uuid: 'u2', tempId: 'I2', count: 3, bag: 0 }])];
+t('audit 识别 missing-slot', auditWorld(A, refsNone()).filter((i) => i.kind === 'missing-slot').length === 1);
+const rA = repairWorld(A, refsNone());
+t('repair 补 slot 计数=1', rA.applied === 1 && rA.kinds['missing-slot'] === 1, rA);
+t('补出的 slot 落在首个空位 1', A[0].items[1].slot === 1, A[0].items[1].slot);
+t('已有 slot 不被改动', A[0].items[0].slot === 0);
+
+const B = [P('pb', [
+  { uuid: 'u1', tempId: 'I1', count: 1, bag: 1, slot: 5 },
+  { uuid: 'u2', tempId: 'I2', count: 1, bag: 1, slot: 5 },
+  { uuid: 'u3', tempId: 'I3', count: 1, bag: 1, slot: 6 },
+])];
+t('audit 报 dup-slot 1 键', auditWorld(B, refsNone()).filter((i) => i.kind === 'dup-slot').length === 1);
+repairWorld(B, refsNone());
+t('dup 冲突：首件留原位 5', B[0].items[0].slot === 5);
+t('dup 冲突：次件搬到首个空位 0（不与 5/6 冲突）', B[0].items[1].slot === 0 && B[0].items[1].slot !== 5 && B[0].items[1].slot !== 6, B[0].items[1].slot);
+t('dup 冲突：无关件位置不变 6', B[0].items[2].slot === 6);
+
+const C = [P('pc', [], ['au-ok', 'au-gone'])];
+const refsC = { auctionIds: new Set(['au-ok']), legacyAuctions: 0 };
+t('audit 报 dangling-auction 1', auditWorld(C, refsC).filter((i) => i.kind === 'dangling-auction').length === 1);
+repairWorld(C, refsC);
+t('悬空挂牌只删指针、保留有效', C[0].auctions.length === 1 && C[0].auctions[0] === 'au-ok', C[0].auctions);
+
+const D = [P('pd', [])];
+let dropped = 0;
+const rD = repairWorld(D, { auctionIds: new Set(), legacyAuctions: 6 }, { dropLegacyAuctions() { dropped++; } });
+t('legacy 键触发回调 1 次', dropped === 1 && rD.kinds['legacy-auctions'] === 1, rD);
+t('legacy 无回调能力时不虚报修复', repairWorld(D, { auctionIds: new Set(), legacyAuctions: 6 }).applied === 0);
+
+const E = [P('pe', [
+  { uuid: 'u1', tempId: 'I1', count: 2, bag: 0 },
+  { uuid: 'u2', tempId: 'I2', count: 5, bag: 0, slot: 0 },
+  { uuid: 'u3', tempId: 'I3', count: 1, bag: 0, slot: 0 },
+], ['au-x'])];
+const bE = snapshot(E);
+repairWorld(E, { auctionIds: new Set(['au-x']), legacyAuctions: 0 });
+const aE = snapshot(E);
+t('守恒：uuid 序列与多重集不变', sameSeq(bE.uuids, aE.uuids) && sameSeq(bE.uuidsSorted, aE.uuidsSorted));
+t('守恒：tempId / bag 不变', sameSeq(bE.tempIds, aE.tempIds) && sameSeq(bE.bags, aE.bags));
+t('守恒：count 总和与件数不变', bE.countSum === aE.countSum && bE.n === aE.n);
+t('守恒：经济/等级/任务/好友字段不变', JSON.stringify(bE.econ) === JSON.stringify(aE.econ));
+const againE = repairWorld(E, { auctionIds: new Set(['au-x']), legacyAuctions: 0 });
+t('幂等：二次 applied=0', againE.applied === 0, againE);
+t('修复后 audit 无 missing/dup', auditWorld(E, { auctionIds: new Set(['au-x']), legacyAuctions: 0 }).length === 0);
+
+const FULL = [P('pf', Array.from({ length: 20 }, (_, i) => ({ uuid: 'f' + i, tempId: 'I' + i, count: 1, bag: 2, slot: i })).concat([{ uuid: 'fmiss', tempId: 'IX', count: 1, bag: 2 }]))];
+repairWorld(FULL, refsNone());
+t('bag2 满 20 格时退化为续排 20', FULL[0].items[20].slot === 20, FULL[0].items[20].slot);
+t('BAG_SLOT_CAP 与客户端口径一致', BAG_SLOT_CAP[0] === 400 && BAG_SLOT_CAP[1] === 200 && BAG_SLOT_CAP[4] === 4000);
+
+// ---------- 真实存档副本 ----------
+const WORLD = 'server/data/world.json';
+const TMP = '/workspace/.tmp/r225/savefix';
+rmSync(TMP, { recursive: true, force: true });
+mkdirSync(TMP, { recursive: true });
+const copy1 = join(TMP, 'world-audit.json');
+copyFileSync(WORLD, copy1);
+const raw1 = JSON.parse(readFileSync(copy1, 'utf8'));
+const ps1 = raw1.players;
+const aid1 = new Set((raw1.auction || []).map((x) => (x && x.id)).filter((x) => typeof x === 'string'));
+const legacy1 = Array.isArray(raw1.auctions) ? raw1.auctions.length : 0;
+const iss1 = auditWorld(ps1, { auctionIds: aid1, legacyAuctions: legacy1 });
+const kinds1 = {};
+for (const i of iss1) kinds1[i.kind] = (kinds1[i.kind] || 0) + 1;
+console.log('SAVEFIX_AUDIT_REAL issues=' + iss1.length + ' kinds=' + JSON.stringify(kinds1) + ' players=' + ps1.length + ' items=' + itemsOf(ps1).length + ' legacyTop=' + legacy1 + ' auctionIds=' + aid1.size);
+const b1 = snapshot(ps1);
+const overflowBefore = itemsOf(ps1).filter((it) => typeof it.slot === 'number' && it.slot >= (BAG_SLOT_CAP[it.bag || 0] || 400)).length;
+const r1 = repairWorld(ps1, { auctionIds: aid1, legacyAuctions: legacy1 }, { dropLegacyAuctions() { delete raw1.auctions; } });
+const a1 = snapshot(ps1);
+const overflowAfter = itemsOf(ps1).filter((it) => typeof it.slot === 'number' && it.slot >= (BAG_SLOT_CAP[it.bag || 0] || 400)).length;
+console.log('SAVEFIX_REPAIR_REAL applied=' + r1.applied + ' kinds=' + JSON.stringify(r1.kinds));
+t('真实存档：修复确有动作（或本就无问题）', r1.applied > 0 || iss1.length === 0, { applied: r1.applied, issues: iss1.length });
+t('真实存档守恒：uuid 序列/多重集不变', sameSeq(b1.uuids, a1.uuids) && sameSeq(b1.uuidsSorted, a1.uuidsSorted));
+t('真实存档守恒：tempId / bag 不变', sameSeq(b1.tempIds, a1.tempIds) && sameSeq(b1.bags, a1.bags));
+t('真实存档守恒：件数与 count 总和不变', b1.n === a1.n && b1.countSum === a1.countSum, { n: [b1.n, a1.n], sum: [b1.countSum, a1.countSum] });
+t('真实存档守恒：经济/等级/任务/好友不变', JSON.stringify(b1.econ) === JSON.stringify(a1.econ));
+t('真实存档：修复不新增越界 slot', overflowAfter <= overflowBefore, { overflowBefore, overflowAfter });
+const iss2 = auditWorld(ps1, { auctionIds: aid1, legacyAuctions: Array.isArray(raw1.auctions) ? raw1.auctions.length : 0 });
+const kinds2 = {};
+for (const i of iss2) kinds2[i.kind] = (kinds2[i.kind] || 0) + 1;
+t('真实存档：修完 missing-slot=0', (kinds2['missing-slot'] || 0) === 0, kinds2);
+t('真实存档：修完 dup-slot=0', (kinds2['dup-slot'] || 0) === 0, kinds2);
+t('真实存档：修完 dangling=0', (kinds2['dangling-auction'] || 0) === 0, kinds2);
+t('真实存档：修完 legacy=0', (kinds2['legacy-auctions'] || 0) === 0, kinds2);
+const r1again = repairWorld(ps1, { auctionIds: aid1, legacyAuctions: 0 });
+t('真实存档：二次修复 applied=0（幂等）', r1again.applied === 0, r1again);
+
+// ---------- savefixStartup 启动分支 ----------
+const sha = (f) => createHash('sha256').update(readFileSync(f)).digest('hex');
+const fakeWorld = (file) => {
+  const data = JSON.parse(readFileSync(file, 'utf8'));
+  const players = data.players;
+  return {
+    data,
+    allPlayers: () => players,
+    auction: () => (Array.isArray(data.auction) ? data.auction : []),
+    save: () => writeFileSync(file, JSON.stringify(data, null, 2)),
+    dropLegacyAuctionKey: () => {
+      if (!('auctions' in data)) return 0;
+      const n = Array.isArray(data.auctions) ? data.auctions.length : 1;
+      delete data.auctions;
+      return n;
+    },
+  };
+};
+const logs = [];
+const origLog = console.log;
+const capture = (fn) => { logs.length = 0; console.log = (...a) => { logs.push(a.join(' ')); }; try { fn(); } finally { console.log = origLog; } return logs.slice(); };
+
+const copy2 = join(TMP, 'world-nofix.json');
+copyFileSync(WORLD, copy2);
+const shaA = sha(copy2);
+const outA = capture(() => savefixStartup(fakeWorld(copy2), copy2));
+t('SAVEFIX 未开：只打审计日志', outA.some((l) => l.startsWith('SAVEFIX audit issues=')), outA);
+t('SAVEFIX 未开：不打 applied 日志', !outA.some((l) => l.includes('SAVEFIX applied')), outA);
+t('SAVEFIX 未开：存档 sha256 不变', shaA === sha(copy2));
+t('SAVEFIX 未开：不产生 .bak', !readdirSync(TMP).some((f) => f.startsWith('world-nofix.json.bak-')));
+
+const copy3 = join(TMP, 'world-fix.json');
+copyFileSync(WORLD, copy3);
+process.env.SAVEFIX = '1';
+const outB = capture(() => savefixStartup(fakeWorld(copy3), copy3));
+const baks = readdirSync(TMP).filter((f) => f.startsWith('world-fix.json.bak-'));
+t('SAVEFIX=1：打 applied 日志', outB.some((l) => l.includes('SAVEFIX applied=')), outB);
+t('SAVEFIX=1：落盘产生 .bak 备份', baks.length === 1, baks);
+const after3 = JSON.parse(readFileSync(copy3, 'utf8'));
+t('SAVEFIX=1：legacy auctions 顶层键已删', !('auctions' in after3), Object.keys(after3).slice(0, 6));
+const iss3 = auditWorld(after3.players, { auctionIds: new Set((after3.auction || []).map((x) => (x && x.id)).filter((x) => typeof x === 'string')), legacyAuctions: 0 });
+t('SAVEFIX=1：落盘后 audit 归零', iss3.length === 0, iss3.slice(0, 3));
+const outC = capture(() => savefixStartup(fakeWorld(copy3), copy3));
+t('SAVEFIX=1 二次启动：issues=0 且不再备份', outC.some((l) => l.endsWith('issues=0 kinds={}')) && readdirSync(TMP).filter((f) => f.startsWith('world-fix.json.bak-')).length === 1, outC);
+delete process.env.SAVEFIX;
+
+// ---------- 已知物品表（审计 D 类：未知 id 只记录不删） ----------
+const known = knownItemIds();
+t('knownItemIds 非空', known.size > 0, known.size);
+t('I0030118 仍不在任何物品表（810 件未知，保留不删）', !known.has('I0030118'));
+
+console.log('SAVEFIX ' + (fail ? 'FAIL' : 'OK') + ' pass=' + pass + ' fail=' + fail);
+process.exit(fail ? 1 : 0);

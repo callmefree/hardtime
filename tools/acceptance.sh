@@ -146,6 +146,8 @@ run equiprandom_unit    node tools/check-equiprandom.mjs
 run hecheng_unit        node tools/check-hecheng.mjs
 # 第 220 轮：461 自动进食道具选择（ShopData type=4 / needLv 判定，离线单测）
 run zidongjinshi_unit  node tools/check-zidongjinshi-unit.mjs
+# 第 225 轮：存档一致性自愈离线单测（四类问题识别 / 只动 slot 与指针 / 幂等 / 守恒 / 启动两分支）
+run savefix_unit        node tools/check-savefix.mjs
 # 端到端探针 tools/check-zidongjinshi.mjs 依赖 WORLD_FILE 独立副本（落盘断言），按需起服后单独跑，不进全量套件。
 
 # 2) 双表对比（HOT + OLD 都要在）

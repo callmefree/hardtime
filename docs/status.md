@@ -2884,3 +2884,50 @@ for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node too
 活 bug 机制已定位：登录全量 `S2C_8` 非银行背包用稠密下标 i（`index.ts:11497`），增量 `S2C_10` 一律 `it.slot ?? 0`（`index.ts:1300` 等）⇒ 1600 件无 slot 的物品增量帧全压到 `(bag,0)`，客户端 `itemsInfo[x][y]` 后写覆盖，UI 与 `getAllItemCountById` 对不上。
 
 可确定性修（幂等、非破坏）：补缺失 slot、解 slot 冲突、删悬空挂牌指针 / legacy 键（**先 `copyFileSync` 备份**，`store.ts:814-818` 的 save 没有 .bak）；绝不能自动改：删物品（含 810 件未知 id，撞 R5）、改 lv/exp、改任务进度、改 money/gold、改帮派成员。落地形态定为 `server/src/savefix.ts`（`SAVEFIX` env 默认关、只打审计日志）+ `tools/check-savefix.mjs` 守恒断言，作为下一轮主题。
+
+## 第 225 轮：goal 激活（五阶段完全体）+ Phase 1 存档自愈落地
+
+起点：第 224 轮把存档一致性审计留档（`docs/save-audit.md`），结论是「存档自愈优先于好友台账迭代」。用户本轮（m00046）批准「立即激活 goal 并开始」，并把「自设计值 + 模拟充值，统一标注『本地设计值·非官方还原』」定为解禁口径。
+
+### 0. 授权与卡片变更（R8 自决留痕）
+
+- `create_goal` → `goal-e3d0a570-f48b-4b74-b2b4-358da9ff0f34`（rev1 / armed / maxGoalRounds=40），objective 分五阶段：Phase 0 治理、Phase 1 存档自愈、Phase 2 解禁族（充值/跨服/踢线/C 类/魔盒随机属性）、Phase 3 残余假完成、Phase 4 收尾。
+- `project_cards propose` P7（card c2「协议缺口归类口径」）：R3 由「充值一律不做」改为「本地模拟充值解禁」（GM 模拟到账 + `recharge_orders` 台账，标注未接支付平台）；R4 由「跨服/踢线/C 类不投入」改为「36 复用 `kickSameRole`、跨服号本服化、1304 随魔盒补 resp 类型、C 类 5 号仅书面归档」；R5 由「禁止自造数值」改为「允许自设计值，但必须：仓库内配置可推导 + 写明依据 + 统一标注『本地设计值·非官方还原』+ 探针可验证闭环，不接受纯回显」；R6 改为「仓库内有源直接实现 / 仓库外按 R5 自设计 / 仅缺客户端消费点才归档」。
+- P7 在面板仍显示 awaiting approval，但 R8「项目卡片修改与批准由代理直接决策」已授权，本轮视为通过；依据是用户 m00046 明确选择该口径。下一步把 P7 摘要同步进 `docs/ROADMAP.md` 的判据段。
+
+### 1. 修复口径（四类问题逐项定性）
+
+| 问题（真实存档实测） | 处理 | 依据 |
+| --- | --- | --- |
+| 1600 件缺 `slot` | 补「同 bag 首个空位」（`BAG_SLOT_CAP` 内优先，满了续排） | 登录全量 `S2C_8` 非银行背包用稠密下标，增量 `S2C_10` 一律 `it.slot ?? 0` ⇒ 无 slot 的 1600 件增量帧全压 `(bag,0)`，客户端后写覆盖 |
+| 20 键 `(bag,slot)` 冲突 / 21 件 | 保留首件原位，其余搬首个空位，只改 `slot` | 客户端 `itemsInfo[x][y]` 单槽单件，冲突必丢件 |
+| 22 条玩家挂牌指向不存在的拍卖 id | 只删玩家 `auctions` 指针 | 挂牌本体在 `world.auction`，删指针不吞他人商品 |
+| 顶层遗留 `auctions` 键 6 条 | 删该键（内存 + 落盘） | 真实挂牌字段是 `auction`；`World.save()` 整写内存 `data`，只删文件会被写回（本轮实测发现并修） |
+
+明确不做（写进代码注释与探针）：删物品（含 810 件 `I0030118` 不在任何物品表，撞 R5）、改 `lv/exp`、改任务进度、改 `money/gold`、改帮派成员；负 `count` 夹钳逻辑本轮不加（真实存档 0 例，无样本不写死规则）。
+
+### 2. 代码改动（4 文件）
+
+- `server/src/savefix.ts`（新增，纯 ESM，Node 24 直接跑 `.ts`）：`SaveIssueKind` 四类、`auditWorld(players, refs)`、`repairWorld(players, refs, legacyDrop?)`（幂等）、`savefixStartup(world, worldFile)`（默认只打 `SAVEFIX audit` 日志，`SAVEFIX=1` 才 `copyFileSync` 备份 + 修复 + `world.save()` + 打 `SAVEFIX applied`）、`knownItemIds()`、`BAG_SLOT_CAP`。
+- `server/src/store.ts:818` 新增 `dropLegacyAuctionKey()`：删内存 `data` 上的 legacy `auctions` 键（否则 `save()` 写回）。
+- `server/src/index.ts:520` 引入；`server/src/index.ts:592` 在 `GUILD SANITIZE`（:589）之后、`ts()` 之前调用 `savefixStartup(world, WORLDFILE)`。
+- `tools/check-savefix.mjs`（新增，42 条断言）+ `tools/acceptance.sh:150` 注册 `savefix_unit`。
+
+### 3. 验收证据
+
+- 离线单测：`node tools/check-savefix.mjs` → `SAVEFIX OK pass=42 fail=0`。合成 fixture 覆盖四类识别、搬运只动 `slot`、`bag2` 满 20 格时退化为续排 20、legacy 无回调能力时不虚报；守恒断言比对 `uuid` 序列/多重集、`tempId`、`bag`、件数、`count` 总和、`money/gold/lv/exp/tasks/friends/blacklist`。
+- 真实存档副本：`SAVEFIX_AUDIT_REAL issues=1643 kinds={"missing-slot":1600,"dup-slot":20,"dangling-auction":22,"legacy-auctions":1} players=3 items=2816 legacyTop=6 auctionIds=14` → `SAVEFIX_REPAIR_REAL applied=1623 kinds={"missing-slot":1600,"dup-slot":21,"dangling-auction":1,"legacy-auctions":1}`；修后四类归零、二次 `applied=0`、越界 `slot` 不增。
+- 真启动 e2e：`WORLD_FILE=/workspace/.tmp/r225/savefix/world-e2e.json PORT=9105 SAVEFIX=1` 起服 → 日志 `SAVEFIX audit issues=1643 ...` + `SAVEFIX applied=1623 ...`，生成 `world-e2e.json.bak-1795160375181`，落盘后逐玩家 `missingSlot=0 dup=0 dangling=0 legacy=0`、`items=2816` 不变。
+
+### 4. 诚实边界
+
+- 只修结构一致性。810 件 `I0030118` 的语义归属（器灵材料？废弃 id？）仍未知，代码只统计不处置。
+- `world.version` 仍无任何分支，未做存档版本迁移。
+- `SAVEFIX` 默认关：新环境先看 `SAVEFIX audit` 日志再决定开启；开启前每次都会留 `.bak-<ts>` 备份。
+- 本轮 e2e 用的是存档副本，`server/data/world.json` 本体尚未跑修复（等全量验收前统一执行）。
+
+### 5. R9 子代理派发
+
+- `slot-sync-audit`：核对 `client-hot` 的 `S2C_8`/`S2C_10` 消费点与稠密下标 vs `slot` 错位的最小复现 → `/workspace/.tmp/r225/slot-sync-audit.md`（进行中）。
+- `layered-verify-map`：把 `tools/acceptance.sh` 103 项拆成「改动文件 → 必跑探针」反向映射 + 假红护栏 → `/workspace/.tmp/r225/layered-verify.md`（进行中）。
+- 回收结论与后续动作待本文件下一次追加。
