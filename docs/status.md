@@ -2464,15 +2464,15 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
   - 技能改造 114–122：`singChange/expendChange/ignoreCondition/ignoreHP` 在 server/src 与 server/data/config 全 0 命中（只命中 `client-hot/SkillManager.ts`、`SkillConditionChecker.ts`、`NetClient.ts`），与 ROADMAP 原判一致。
 
 - **交付（纯文档/生成器）**：
-  - `tools/roadmap.mjs`：21 个 `FAMILIES` 条目各加 `status` 与 `basis` 两个字段（`done` ×2 已解除；`evaluate` magicbox；`out-of-scope` ×8 = pay-callback / no-resp-type / dead-functions / forbidden / quick3v3 / kefu-code / recharge-task / i18n-pop；`deferred` ×1 = combat-replay；`external` ×9 = nianshou / zhanqian-pass / skill-runtime / talent-point / tbc-relive / gate-boss / plot-content / tantan / team-wish）。新增 `STATUS_LABEL` 与 `labelOf()`；硬阻塞表加「归类」列；每族小节加 `- 归类：**label**。basis`；新增「## 复审归类（第 213 轮：19 族 / 67 个唯一号）」汇总表（4 类族数/号数 + C 类 7 号 + 口径来历）。
+  - `tools/roadmap.mjs`：21 个 `FAMILIES` 条目各加 `status` 与 `basis` 两个字段（`done` ×2 已解除；`out-of-scope` ×8 = pay-callback / no-resp-type / dead-functions / forbidden / quick3v3 / kefu-code / recharge-task / i18n-pop；`deferred-internal` ×2 = magicbox / combat-replay；`deferred-external` ×9 = nianshou / zhanqian-pass / skill-runtime / talent-point / tbc-relive / gate-boss / plot-content / tantan / team-wish）。新增 `STATUS_LABEL` 与 `labelOf()`；硬阻塞表加「归类」列；每族小节加 `- 归类：**label**。basis`；新增「## 复审归类（第 213 轮：19 族 / 67 个唯一号）」汇总表（3 类族数/号数 + C 类 7 号 + 口径来历）。
   - issue 草稿同步：头部加 `归类：`（out-of-scope 族另加 `out-of-scope` 标签）、正文加「## 归类（第 213 轮复审）」段、out-of-scope 族的「## 关闭条件」改成「本族按用户口径长期不做；只有口径变化…才重开评估」。
   - 重生成：`node tools/roadmap.mjs` → `ROADMAP_WRITTEN`、`ISSUE_DRAFTS=20`、`GAPS union=74 hard=67 b=0 c=7 unclassified=0 batches=0`；`--check` → `ROADMAP_UP_TO_DATE`（exit 0）。
-  - 归类结果：**用户明确不做 8 族 / 42 号**（含跨族重复）、**缺外部条件 9 族 / 20 号**、**暂缓 1 族 / 2 号**、**仍值得评估 1 族 / 4 号**、C 类 7 号不投入。
+  - 归类结果（三类口径，经用户 m00395 复核确认）：**用户明确不做 / 纪律禁止（`out-of-scope`）8 族 / 42 号**（含跨族重复）、**条件在仓库外（`deferred-external`）9 族 / 20 号**、**条件在仓库内、后续可做（`deferred-internal`）2 族 / 6 号**（magicbox 4 + combat-replay 2）、C 类 7 号归入 `out-of-scope` 不投入。
 
 - **诚实边界**：
   - 本轮**零产品代码改动**，覆盖率数字原样：C2S 992/1007、S2C 776/846、handlers 1050、sends 1001、union 74。
   - 唯一「数据在仓库内」的魔盒族（1291/1292/1303/1304）另出实现建议文档 `docs/magicbox-implementation-proposal.md`：分两期（随机属性装备实例模型 → 四号接线），明确 1304 需先补热更表 resp；该文档仅建议，不是本轮实施。
-  - 「magicbox = 仍值得评估」不等于「已可实施」：随机属性装备实例会动 `ItemInfo` 编码面（14 处 `mainAttr:[]` 硬编码），必须单独立项 + 完整八步，本轮不出实现。
+  - 「magicbox = 条件在仓库内、后续可做（`deferred-internal`）」不等于「已可实施」：随机属性装备实例会动 `ItemInfo` 编码面（14 处 `mainAttr:[]` 硬编码），必须单独立项 + 完整八步，本轮不出实现。
   - 归类是**文档结论**，不改变任何号的真实性判定；将来拿到外部条件（充值回调、跨服链路、年兽玩法、主线对白表等）时按各族「解锁条件」重开评估即可。
   - 未做真机验证：本轮无下发值变化，无真机可验项。
 

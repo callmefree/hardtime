@@ -80,7 +80,7 @@ const FAMILIES = [
   },
   {
     slug: 'magicbox',
-    status: 'evaluate',
+    status: 'deferred-internal',
     basis: '数据在仓库：EquipRandomData.txt 4089 行随机池（mainAttrName_0..3 / specificName / appAttrName）与 moHeZhuanHuaData.txt 15 行成本；阻塞点是 ItemInfo 恒发 mainAttr:[]、ItemRecord 无随机属性字段，需先建随机属性装备实例模型（ItemInfo 编码面广，属多轮工程），1304 另缺 resp 类型；本轮产出实现建议文档：docs/magicbox-implementation-proposal.md（分两期：实例模型 → 四号接线）。',
     title: '魔盒转化/腐化（MagicBox 族）无存储模型',
     ids: [1291, 1292, 1303, 1304],
@@ -121,7 +121,7 @@ const FAMILIES = [
   },
   {
     slug: 'combat-replay',
-    status: 'deferred',
+    status: 'deferred-internal',
     basis: '本服无逐场 CombatLogList 存储；且需先定回放由谁生成（客户端上传 vs 服务端模拟），属产品决策 + 多轮工程，本轮暂缓。',
     title: '缺战斗回放/战报存储（1113、1908）',
     ids: [1113, 1908],
@@ -131,7 +131,7 @@ const FAMILIES = [
   },
   {
     slug: 'nianshou',
-    status: 'external',
+    status: 'deferred-external',
     basis: '配置与场景都缺：server/data/config 无 NianShou/年兽表（只有 HalfYear*/NewYear* 活动表），也无年兽战斗实体。',
     title: '年兽结算缺事件源（751）',
     ids: [751],
@@ -171,7 +171,7 @@ const FAMILIES = [
   },
   {
     slug: 'zhanqian-pass',
-    status: 'external',
+    status: 'deferred-external',
     basis: '六张 ZhanQian*.txt 无任何积分列（本轮已核 6 张表头），战备积分来源缺配置依据；2147 现为占位回包 teamFbFundPayload。',
     title: '团本通行证缺战备积分来源（2148、2149）',
     ids: [2148, 2149],
@@ -184,7 +184,7 @@ const FAMILIES = [
   // 登记后 B 类清零；这批号不再是「待补模型」，而是「缺外部条件，拿到条件即可开工」。
   {
     slug: 'skill-runtime',
-    status: 'external',
+    status: 'deferred-external',
     basis: '服务端与配置无来源：singChange / expendChange / ignoreCondition / ignoreHP 在 server/src 与 server/data/config 全 0 命中（本轮复核），118 还需龙骑路径几何。',
     title: '技能运行时改造无发放源（114–122 七号）',
     ids: [114, 115, 116, 117, 118, 119, 122],
@@ -196,7 +196,7 @@ const FAMILIES = [
   },
   {
     slug: 'talent-point',
-    status: 'external',
+    status: 'deferred-external',
     basis: 'VocationTalentData 1234 行有 needPoint，但无总点数来源配置；客户端 net_talent_point 由服务端给，本服无该字段与学习台账。',
     title: '职业天赋点缺台账与学习协议（197）',
     ids: [197],
@@ -209,7 +209,7 @@ const FAMILIES = [
   },
   {
     slug: 'tbc-relive',
-    status: 'external',
+    status: 'deferred-external',
     basis: '无 TBC 前夕副本与世界 Boss 场景实体（worldboss.ts 只有时间窗与商店/排行，无场景内死亡）。',
     title: 'TBC 前夕 / 世界 Boss 复活弹窗缺内容实体（1501、1791）',
     ids: [1501, 1791],
@@ -220,7 +220,7 @@ const FAMILIES = [
   },
   {
     slug: 'gate-boss',
-    status: 'external',
+    status: 'deferred-external',
     basis: '本服地图是 FubenConfig 静态表，无传送门生成器、无世界 Boss 关卡与广播触发点。',
     title: '传送门与世界 Boss 广播缺关卡/实体（1503、1697）',
     ids: [1503, 1697],
@@ -231,7 +231,7 @@ const FAMILIES = [
   },
   {
     slug: 'plot-content',
-    status: 'external',
+    status: 'deferred-external',
     basis: '只有 TBCPlotData，无主线对白表；FubenConfig 表头无 isBasicsFuBen 列（本轮已核）。',
     title: '主线剧情对白与副本属性列缺失（1395、1504）',
     ids: [1395, 1504],
@@ -253,7 +253,7 @@ const FAMILIES = [
   },
   {
     slug: 'tantan',
-    status: 'external',
+    status: 'deferred-external',
     basis: 'AprilFoolsConstData 22 个键里没有 tanXianCost，TanTanView 直接 .value 崩溃；这是客户端配置常量，服务端补不了。',
     title: '弹珠小游戏缺客户端常量 tanXianCost（1852、1853）',
     ids: [1852, 1853],
@@ -264,7 +264,7 @@ const FAMILIES = [
   },
   {
     slug: 'team-wish',
-    status: 'external',
+    status: 'deferred-external',
     basis: 'fubenZhuFuData.txt 只有表头 1 行、0 条数据（本轮已核）；无其它同义许愿表。',
     title: '团本许愿配置表 0 数据行（724）',
     ids: [724],
@@ -300,13 +300,14 @@ for (const f of FAMILIES) {
   if (f.dynamic === 'noresp') f.ids = s2cGap.filter((id) => !hasResp(id));
 }
 
-// 第 213 轮：按用户口径把每族定性（out-of-scope / external / deferred / evaluate / done）。
+// 第 213 轮：按用户 2026-11-20 确认的三类口径把每族定性（out-of-scope / deferred-internal / deferred-external / done）。
+// out-of-scope=用户明确不做或纪律禁止；deferred-internal=条件在仓库内、后续可做；
+// deferred-external=条件在仓库外（官方配置表/平台/真机）。
 // 这是文档层结论，不改变覆盖率数字；--check 会把定性文字一起纳入比对。
 const STATUS_LABEL = {
   'out-of-scope': '用户明确不做',
-  external: '缺外部条件',
-  deferred: '暂缓',
-  evaluate: '仍值得评估',
+  'deferred-internal': '条件在仓库内、后续可做',
+  'deferred-external': '条件在仓库外',
   done: '已解除'
 };
 const labelOf = (f) => STATUS_LABEL[f.status] || '未定性';
@@ -381,7 +382,7 @@ L.push('');
 const softClause = bIds.length === 0
   ? '；其余 **' + softIds.length + '** 个已全部归位：**B 类清零**（原「缺数据模型」的号已于第 212 轮按根因登记为硬阻塞族，见下表），只剩 **C 类 ' + cIds.length + ' 个（客户端无行为，只能 ack）**。'
   : '；其余 **' + softIds.length + '** 个经逐号审计为 **B 类 ' + bIds.length + ' 个（需先补数据模型）** 与 **C 类 ' + cIds.length + ' 个（客户端无行为，只能 ack）**。';
-L.push('C2S 已实现 **' + cov.c2s.handled + '/' + cov.c2s.reachable + '**（' + pct(cov.c2s.handled, cov.c2s.reachable) + '%），S2C 已下发 **' + cov.s2c.sent + '/' + cov.s2c.consumed + '**（' + pct(cov.s2c.sent, cov.s2c.consumed) + '%）；去重后仍有 **' + union.size + '** 个协议号未实现，其中 **' + hardIds.length + '** 个是缺外部条件的硬阻塞' + softClause + '此前审计出的 **A 类 ' + AUDIT_A_DONE.length + ' 个有真实数据源，已在第 191 轮 B1 全部接线**；第 192–211 轮又补完 **' + MODEL_DONE.length + ' 个 B 类模型**（' + q(MODEL_DONE.join(' ')) + '）。其中 S2C 缺口里有 **' + cov.s2c.unsendable + ' 个号属协议不可下发**（两表都没有 resp 类型，encodeResp 直接抛错），剔除后真正的待实现缺口是 **' + cov.s2c.sendableGap + '** 个，可下发口径已下发 **' + pct(cov.s2c.sent, cov.s2c.sendable) + '%**。');
+L.push('C2S 已实现 **' + cov.c2s.handled + '/' + cov.c2s.reachable + '**（' + pct(cov.c2s.handled, cov.c2s.reachable) + '%），S2C 已下发 **' + cov.s2c.sent + '/' + cov.s2c.consumed + '**（' + pct(cov.s2c.sent, cov.s2c.consumed) + '%）；去重后仍有 **' + union.size + '** 个协议号未实现，其中 **' + hardIds.length + '** 个是硬阻塞（归类见下方「复审归类」表）' + softClause + '此前审计出的 **A 类 ' + AUDIT_A_DONE.length + ' 个有真实数据源，已在第 191 轮 B1 全部接线**；第 192–211 轮又补完 **' + MODEL_DONE.length + ' 个 B 类模型**（' + q(MODEL_DONE.join(' ')) + '）。其中 S2C 缺口里有 **' + cov.s2c.unsendable + ' 个号属协议不可下发**（两表都没有 resp 类型，encodeResp 直接抛错），剔除后真正的待实现缺口是 **' + cov.s2c.sendableGap + '** 个，可下发口径已下发 **' + pct(cov.s2c.sent, cov.s2c.sendable) + '%**。');
 L.push('');
 L.push('## 覆盖快照（实测）');
 L.push('');
@@ -408,13 +409,12 @@ L.push('## 复审归类（第 213 轮：' + liveFamilies.length + ' 族 / ' + ha
 L.push('');
 L.push('| 归类 | 族数 | 号数（含跨族重复） | 含义 |');
 L.push('| --- | --- | --- | --- |');
-L.push('| 用户明确不做 | ' + (tri['out-of-scope'] || 0) + ' | ' + (triIds['out-of-scope'] || 0) + ' | 充值、跨服、踢下线、协议不可下发、无真实来源的运营文案/客服码 |');
-L.push('| 缺外部条件 | ' + (tri.external || 0) + ' | ' + (triIds.external || 0) + ' | 缺配置表/玩法实体/客户端常量，拿到条件即可开工 |');
-L.push('| 暂缓 | ' + (tri.deferred || 0) + ' | ' + (triIds.deferred || 0) + ' | 需先做产品决策或多轮工程，本轮不投入 |');
-L.push('| 仍值得评估 | ' + (tri.evaluate || 0) + ' | ' + (triIds.evaluate || 0) + ' | 有真实数据源在仓库内，但阻塞点是内部模型，需单独立项 |');
-L.push('| C 类无行为号 | — | ' + cIds.length + ' | 客户端不发该号，ack 即正确；按口径②默认不投入 |');
+L.push('| 用户明确不做 / 纪律禁止（' + q('out-of-scope') + '） | ' + (tri['out-of-scope'] || 0) + ' | ' + (triIds['out-of-scope'] || 0) + ' | 充值、跨服、踢下线、协议不可下发、无真实来源的运营文案/客服码 |');
+L.push('| 条件在仓库外（' + q('deferred-external') + '） | ' + (tri['deferred-external'] || 0) + ' | ' + (triIds['deferred-external'] || 0) + ' | 缺官方配置表/玩法实体/客户端常量/真机双开条件，拿到条件即可开工 |');
+L.push('| 条件在仓库内、后续可做（' + q('deferred-internal') + '） | ' + (tri['deferred-internal'] || 0) + ' | ' + (triIds['deferred-internal'] || 0) + ' | 数据源与客户端契约都在仓库，阻塞点是内部模型改造或多轮工程 |');
+L.push('| C 类无行为号（' + q('out-of-scope') + '） | — | ' + cIds.length + ' | 客户端不发该号，ack 即正确；按口径②纪律禁止，归入 ' + q('out-of-scope') + ' |');
 L.push('');
-L.push('> 口径来历：用户 2026-11-20 指令——充值相关一律不做、跨服/踢下线/协议不可下发/C 类无行为号默认不投入、不为覆盖率编造数据。归类写进 ' + q('tools/roadmap.mjs') + ' 的 ' + q('status') + '/' + q('basis') + ' 字段，重生成后本表与各节同步。');
+L.push('> 口径来历：用户 2026-11-20 指令——充值相关一律不做、跨服/踢下线/协议不可下发/C 类无行为号默认不投入、不为覆盖率编造数据；标记口径经用户复核确认为三类（' + q('out-of-scope') + ' / ' + q('deferred-internal') + ' / ' + q('deferred-external') + '），C 类归入 ' + q('out-of-scope') + '。归类写进 ' + q('tools/roadmap.mjs') + ' 的 ' + q('status') + '/' + q('basis') + ' 字段，重生成后本表与各节同步。');
 L.push('');
 L.push('## 硬阻塞族（' + liveFamilies.length + ' 族 / ' + hardIds.length + ' 个唯一号）');
 L.push('');
@@ -503,7 +503,7 @@ if (unclassified.length) {
 L.push('## 建议分批（只覆盖 B 类，每批 <=' + BATCH + ' 号，整族优先）');
 L.push('');
 if (batchList.length === 0) {
-  L.push('无。B 类已清零，剩余缺口全部归属硬阻塞族——它们的共同点是「缺外部条件」而不是「缺工作量」，拿到条件（充值流水、客户端常量、内容实体、配置列）后按族开工即可。');
+  L.push('无。B 类已清零，剩余缺口全部归属硬阻塞族——它们按三类口径分属 out-of-scope / deferred-external / deferred-internal（见上方归类表）；除 out-of-scope 外，拿到条件（充值流水、客户端常量、内容实体、配置列）后按族开工即可。');
   L.push('');
 } else {
   L.push('> 下表 M1–M4 是按审计重排的「模型批次」，与 ' + q('docs/auto-plan.md') + ' 里的历史 B1–B6 编号不是同一套；历史 B1 已完成，见 ' + q('docs/status.md') + ' 第 191 轮。');

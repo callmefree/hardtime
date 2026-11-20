@@ -1026,7 +1026,7 @@
 - **问题**：第 212 轮把 B 类清零后，剩下 67 个硬阻塞号分属 19 个族，但登记口径只看「缺什么」，没区分「用户明确不做」与「拿到外部条件就能做」。结果是 ROADMAP 无法回答「还有哪些值得投入」。
 - **口径（用户 m00002）**：①充值相关一律不做（475 478 479 1612 2132–2138、1446、1864）②跨服/踢下线/协议不可下发/C 类无行为号默认不投入 ③不许为覆盖率编造数据/假状态/假流水/假客服码 ④只对确有真实数据源且外部条件已在仓库内的号提实现建议。
 - **交付**：`tools/roadmap.mjs` 的 21 个 `FAMILIES` 条目各加 `status`/`basis`；新增 `STATUS_LABEL`/`labelOf()`，硬阻塞表加「归类」列，每族小节加「- 归类：**label**。basis」；新增「## 复审归类（第 213 轮：19 族 / 67 个唯一号）」汇总表。issue 草稿头部加「归类：」（out-of-scope 族另加标签）、正文加「## 归类（第 213 轮复审）」段、out-of-scope 族「## 关闭条件」改为「本族按用户口径长期不做；只有口径变化…才重开评估」。
-- **归类结果**：用户明确不做 **8 族 / 42 号**（pay-callback、no-resp-type、dead-functions、forbidden、quick3v3、kefu-code、recharge-task、i18n-pop）；缺外部条件 **9 族 / 20 号**（nianshou、zhanqian-pass、skill-runtime、talent-point、tbc-relive、gate-boss、plot-content、tantan、team-wish）；暂缓 **1 族 / 2 号**（combat-replay）；仍值得评估 **1 族 / 4 号**（magicbox）；C 类 7 号不投入。
+- **归类结果**（三类口径，经用户 m00395 复核确认）：用户明确不做 / 纪律禁止 **`out-of-scope` 8 族 / 42 号**（pay-callback、no-resp-type、dead-functions、forbidden、quick3v3、kefu-code、recharge-task、i18n-pop）；条件在仓库外 **`deferred-external` 9 族 / 20 号**（nianshou、zhanqian-pass、skill-runtime、talent-point、tbc-relive、gate-boss、plot-content、tantan、team-wish）；条件在仓库内、后续可做 **`deferred-internal` 2 族 / 6 号**（combat-replay、magicbox）；C 类 7 号归入 `out-of-scope` 不投入。
 
 ### 决定性数字
 
@@ -1034,23 +1034,23 @@
 | --- | --- | --- |
 | S2C 已下发 | 776/846 | **776/846（不变）** |
 | 字面量下发 sends | 1001 | **1001（不变）** |
-| ROADMAP 去重缺口 | 74（硬 67 / B 0 / C 7） | **74（硬 67 / B 0 / C 7，新增四类定性：42 / 20 / 2 / 4）** |
+| ROADMAP 去重缺口 | 74（硬 67 / B 0 / C 7） | **74（硬 67 / B 0 / C 7，新增三类定性：42 / 20 / 6）** |
 | issue 草稿 | 20 | **20（头部与正文加入归类）** |
 | 全量验收项 | 96 | **96（本轮未跑八步：零代码改动）** |
 
 ### 归类的证据要点（复核定论）
 
-- 魔盒 1291/1292/1303/1304 = **仍值得评估**：`server/src/magicbox.ts:33-38` 已写死「客户端读 `itemInfo.mainAttr[s].strValue2`，服务端 `ItemInfo` 恒发 `mainAttr:[]`」；但随机池数据在仓库（`EquipRandomData.txt` 4089 行、`moHeZhuanHuaData.txt` 15 行 `costBase`）⇒ 阻塞点是「随机属性装备实例模型」这一内部工程（`mainAttr:[]` 硬编码 14 处），需单独立项，本轮不出实现。
+- 魔盒 1291/1292/1303/1304 = **条件在仓库内、后续可做（`deferred-internal`）**：`server/src/magicbox.ts:33-38` 已写死「客户端读 `itemInfo.mainAttr[s].strValue2`，服务端 `ItemInfo` 恒发 `mainAttr:[]`」；但随机池数据在仓库（`EquipRandomData.txt` 4089 行、`moHeZhuanHuaData.txt` 15 行 `costBase`）⇒ 阻塞点是「随机属性装备实例模型」这一内部工程（`mainAttr:[]` 硬编码 14 处），需单独立项，本轮不出实现。
 - 战斗回放 1113/1908 = **暂缓**：`server/src/actpush.ts:466-493` 明写无任何战斗日志持久化、推空数组会覆盖客户端 `combatList`；且需先定「回放由客户端上传还是服务端模拟」的产品决策。
 - 1703/1761 = **用户明确不做**：`server/src/mt.ts:561` `mtGift3Claim` 与 `server/src/labourday.ts:485` `labourGift3Claim` 注释与实现都是「依赖累计充值，本地无流水，一律 `ok:false`」，条件来自 `LeiChongData.txt` / `LabourDayGift3Data.txt`。
 - no-resp-type 21 号 = **用户明确不做**：`proto/hot/msgmap.json` 逐号确认 resp 全为 None，`encodeResp` 会抛 `no response type`。
-- 缺外部条件的 9 族各有硬证据：`fubenZhuFuData.txt` 仅 1 行表头（724）、ZhanQian 六表无积分列（2148/2149）、`VocationTalentData` 有 `needPoint` 但无总点数来源（197）、无 NianShou 表（751）、`tanXianCost` 只在 `client-hot/TanTanView.ts`（1852/1853）、`isBasicsFuBen` 只在 `client-hot/TBCEveManager.ts`/`TBCEveRevelryView.ts`（1504）、`worldboss.ts` 无场景实体（1501/1791）、无主线对白表（1395）、`singChange/expendChange/ignoreCondition/ignoreHP` 服务端 0 命中（114–122）。
+- 条件在仓库外（deferred-external）的 9 族各有硬证据：`fubenZhuFuData.txt` 仅 1 行表头（724）、ZhanQian 六表无积分列（2148/2149）、`VocationTalentData` 有 `needPoint` 但无总点数来源（197）、无 NianShou 表（751）、`tanXianCost` 只在 `client-hot/TanTanView.ts`（1852/1853）、`isBasicsFuBen` 只在 `client-hot/TBCEveManager.ts`/`TBCEveRevelryView.ts`（1504）、`worldboss.ts` 无场景实体（1501/1791）、无主线对白表（1395）、`singChange/expendChange/ignoreCondition/ignoreHP` 服务端 0 命中（114–122）。
 
 ### 如实边界
 
 - 零产品代码改动，覆盖率不变：C2S 992/1007、S2C 776/846、handlers 1050、sends 1001、union 74。
 - 归类是文档结论，不改任何号的真实性判定；将来拿到外部条件按各族「解锁条件」重开。
-- 「仍值得评估」≠「已可实施」；magicbox 若开工必须走完整八步。
+- 「条件在仓库内、后续可做（deferred-internal）」≠「已可实施」；magicbox 若开工必须走完整八步。
 - 魔盒族实现建议已归档：`docs/magicbox-implementation-proposal.md`（分两期：实例模型 → 四号接线；1304 需先补热更表 resp）。本轮只出建议，不实施。
 
 ## 第 212 轮（2026-11-20）：活动内容版本号统一回 0（客户端 verNum 等值过滤）
