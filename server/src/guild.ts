@@ -55,10 +55,9 @@ export interface GuildState {
   impeach?: { votes: string[]; startAt?: number };
 }
 
-/** 演示申请者：让「申请列表」界面有内容且避免空 repeated 编码成 0 字节 */
-export const DEMO_APPLY = {
-  id: 'g-apply-1', name: '想入会的旅人', lv: 8, zhanli: 1200, vocation: 2, touxiang: '',
-};
+/** 第 221 轮：删除 DEMO_APPLY（g-apply-1 伪造申请者）。它会写脏真台账——251 能把这条假申请批成
+ * lv8/战力1200 的伪成员并 world.save()；而真链路（232 applyToGuild / 267 / 251 approveIntoGuild）全在仓库，
+ * 伪造行没有存在理由（踩 R5）。空申请列表改由「250 整帧不发 + 233 的 list 字段承载空数组」处理。 */
 
 export function memberBuilder(m: GuildMember) {
   return {
@@ -101,7 +100,7 @@ export function guildInfoPayload(p: PlayerRecord) {
     info: g.notice,
     otherCount: 0,
     guildId: g.id,
-    list: g.applies?.length ? g.applies : [DEMO_APPLY],
+    list: g.applies ?? [],
     moneyJXNum: g.donate?.money ?? 0,
     goldJXNum: g.donate?.gold ?? 0,
     weekJXNum: (g.donate?.money ?? 0) + (g.donate?.gold ?? 0),
@@ -118,7 +117,7 @@ export function newGuild(p: PlayerRecord, name: string, notice: string): GuildSt
     members: [memberOfPlayer(p)],
     auto: 1,
     limitLv: 10,
-    applies: [DEMO_APPLY],
+    applies: [],
     donate: { money: 0, gold: 0 },
     log: [],
   };

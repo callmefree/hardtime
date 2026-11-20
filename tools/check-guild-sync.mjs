@@ -62,6 +62,18 @@ if (UNIT) {
   ck('guildListBody nameFilter excludes', U.guildListBody([g], '不存在', false).list.length === 0);
   U.dropGuild('g1');
   ck('dropGuild clears registry', U.findGuild('g1') === undefined && U.registrySize() === 0);
+  // 第 221 轮：老存档清洗（DEMO_APPLY 的 g-apply-1 可能留在 applies 或已被批成 members）
+  const dirty = { id: 'g9', name: '脏帮', lv: 1, money: 0, notice: '', auto: 1, limitLv: 10,
+    members: [{ id: 'pA', name: 'A', lv: 50, vocation: 1, rank: 1, zhanli: 1000, weekCount: 0, tatalContributor: 0 },
+      { id: 'g-apply-1', name: '想入会的旅人', lv: 8, vocation: 2, rank: 4, zhanli: 1200, weekCount: 0, tatalContributor: 0 }],
+    applies: [{ id: 'g-apply-1', name: '想入会的旅人', lv: 8, zhanli: 1200, vocation: 2, touxiang: '' }],
+    donate: { money: 0, gold: 0 }, log: [] };
+  const dp = [{ id: 'pA', name: 'A', lv: 50, vocation: 1, guild: dirty }];
+  const cleaned = U.sanitizeLegacyGuilds(dp);
+  ck('sanitizeLegacyGuilds reports 1 guild', cleaned === 1);
+  ck('sanitize drops demo apply', dirty.applies.length === 0);
+  ck('sanitize drops demo member', dirty.members.map((m) => m.id).join(',') === 'pA');
+  ck('sanitize idempotent', U.sanitizeLegacyGuilds(dp) === 0);
   const pass = checks.filter(([, v]) => v).length;
   for (const [n, v] of checks) console.log((v ? '  ok ' : 'FAIL ') + n);
   console.log('unit ' + pass + '/' + checks.length);
@@ -187,7 +199,8 @@ await sleep(500);
 ck('248 -> A gets 233 with empty guildId', of(a, 233).some((f) => f.d && f.d.guildId === ''));
 ck('248 -> B still sees guildId (not dropped)', pushes(b, 233).some((f) => f.d?.guildId === gid));
 ck('248 -> B 240 push no longer contains A', pushes(b, 240).some((f) => !memberIds(f.d).includes(p1.id) && memberIds(f.d).includes(p2.id)));
-ck('248 -> B gets 250 sync push', pushes(b, 250).length >= 1);
+// 第 221 轮：申请列表为空时服务端整帧不发 250（空 repeated ⇒ 客户端 body=null 崩），故此处不再期望 250
+ck('248 -> B gets no bogus 250 when applies empty', pushes(b, 250).every((f) => (f.d?.list?.length ?? 0) > 0));
 ck('248 -> C gets no frames', c.got.length === 0);
 
 // step8：B 248 退出（末位）→ 公会 drop，253 列表不再含 gid

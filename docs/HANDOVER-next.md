@@ -1,10 +1,13 @@
-# 下一会话交接（2026-11-20 第 220 轮收尾；下文 2026-11-14/15 段落为历史归档）
+# 下一会话交接（2026-11-20 第 221 轮收尾；下文 2026-11-14/15 段落为历史归档）
 
-## 最新状态（2026-11-20 第 220 轮收尾，接手从这里读）
+## 最新状态（2026-11-20 第 221 轮收尾，接手从这里读）
 
 - **第一站**：`docs/ROADMAP.md`（由 `node tools/roadmap.mjs` 从覆盖率实测生成：现状、A/B/C 审计分类、19 个硬阻塞族；B 类已于第 212 轮清零）。本文件只记交接上下文，数字以 ROADMAP 为准；人工真机/双开验收见 `docs/manual-acceptance.md`。
 
-- **第 220 轮交付（本轮，产品代码·别名感知回显扫描）**：三个拍板题已按 R7 由代理自行定案（见下条），本轮主线是把回显式假完成 461 改成落库。
+  - **第 221 轮交付（本轮，产品代码·删 DEMO_APPLY）**：虚假申请者 `g-apply-1`「想入会的旅人」已从 `server/src/guild.ts` 删除（`DEMO_APPLY` 常量消失），`newGuild` 不再天生带假申请；`broadcastGuildState` 与 250 handler 改为「申请列表为空就整帧不发」（空 repeated 编码 0 字节会让 `client-hot/GuildManager` 的 250 处理读 `e.list` 抛 TypeError）；251 只对 `world.byId(id)` 命中的真玩家 `approveIntoGuild`，伪 id 只记日志；启动时 `sanitizeLegacyGuilds()` 清洗老存档里的 `g-apply-1` 并 `world.save()`。探针同步：`tools/probe-guild.mjs` 断言「250 无回包才是正确」、251 用不存在 id 断言 `members=1`；`tools/check-guild-sync.mjs` 的 248 断言改为「每一帧 250 的 list 都非空」，unit 加 4 条 sanitize 断言。证据 `docs/demo-apply-removal.md`。
+  - **判红方法（第 221 轮）**：多个 guild 探针在同一 world 副本上串行跑会互相污染（`check-guild-war` 24/81、`check-guildmine` 13/45、`check-guild-long` 29/68 全红）；用 `git stash push -- <改动的文件>` 后重跑同一探针，基线同样红即可判定为 fixture 问题。标准验收仍要起 HOT 9100（默认 world + `TRAFFIC_LOG` 指到 `/workspace/.tmp/`）与 OLD 19100（独立副本）。
+  - **全量验收（第 221 轮）**：`pass=97 fail=3`（tuanben / bfscene / hjzc），三项均为跨轮状态依赖（礼包计数、结算场次、当日进场次数 `enter=5/5 ok=false`），套件结束后立刻单跑复检 `66/66`、`46/46`、`64/64` 全绿；本轮只改帮派申请链路，`guild_sync`/`guild_war`/`guild_mine`/`guild_long` 在套件里全 OK。教训：全量验收期间不要并发单跑探针。
+- **第 220 轮交付（上一轮，产品代码·别名感知回显扫描）**：三个拍板题已按 R7 由代理自行定案（见下条），本轮主线是把回显式假完成 461 改成落库。
   - 别名感知扫描器（`/workspace/.tmp/r220/echo_alias.py`）识别 `const v = d?.it` 形态，候选仍 45 个但 removed `[62, 402]`、added `[541, 1012]`。逐号定性后 **461 自动进食道具选择 = 假完成**：handler 原样回显 d.str、登录载荷写死 `I0050001`，重登必丢。
   - 已真实化：`server/src/store.ts` 的 `PlayerRecord` 加 `zidongjinshiId?: string`；`server/src/index.ts:461` 按 `ShopData` 7 行 type=4（buylv[0]=0、needLv<=p.lv）校验，合法落库 + 回 0，非法回 -1 零值非空帧；登录载荷改 `p.zidongjinshiId || 'I0050001'`。证据 `docs/echo-scan-alias.md`。
   - 验证：unit `ZIDONGJINSHI_UNIT OK pass=10 fail=0`、HOT e2e `ZIDONGJINSHI_E2E OK pass=13 fail=0`（落盘 + 全新连接重登 + 三类非法请求）；两项探针已注册 `tools/acceptance.sh`（e2e 按需起服单跑）。三项门禁待收尾复跑。

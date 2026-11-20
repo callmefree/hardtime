@@ -56,7 +56,7 @@ import {
   type CopyViewBody, type CopyViewOpts, type ScenePeer,
 } from './copyscene.ts';
 import { rollDrops } from './drops.ts';
-import { DEMO_APPLY, DONATE_CONTRIB, DONATE_COST, DONATE_CURRENCY, addGuildLog, guildInfoPayload, guildUpLv, memberBuilder, newGuild } from './guild.ts';
+import { DONATE_CONTRIB, DONATE_COST, DONATE_CURRENCY, addGuildLog, guildInfoPayload, guildUpLv, memberBuilder, newGuild } from './guild.ts';
 import { guildLogPayload, guildLongInfoPayload, guildLongReadyPayload, guildWarDetailPayload } from './guildinfo.ts';
 import { cardsPayload, getCard, lvCostOf } from './cards.ts';
 import { loadFundData } from './fund.ts';
@@ -77,7 +77,7 @@ import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload,
 import { roomPeers } from './roomsync.ts';
 import { auctionPeers } from './auctionsync.ts';
 import { arenaRankBody, arenaRankPeers } from './arenarank.ts';
-import { rechainGuilds, registerGuild, findGuild, allGuilds, dropGuild, guildPeers, guildListBody, applyToGuild, cancelApply, approveIntoGuild, quitGuild } from './guildsync.ts';
+import { rechainGuilds, sanitizeLegacyGuilds, registerGuild, findGuild, allGuilds, dropGuild, guildPeers, guildListBody, applyToGuild, cancelApply, approveIntoGuild, quitGuild } from './guildsync.ts';
 import { gsCreateGate, gsGradePayload, gsGradePlan, gsInviteAnswer, gsOneKeyPick, gsOneKeyThresholdOf, gsNameCheck, gsSkillKnown, gsSkillUpPayload, gsSkillUpgradePlan } from './guildskill.ts';
 import { setChallenge, takeChallenge, resolveDuel, challengeLogFor, arenaStatusFor, shengyaFor, claimMilestone, claimShengya, buyChallenge, arenaRewardList } from './arenapvp.ts';
 import {
@@ -581,6 +581,9 @@ let lastRawIds: string[] = [];
 // 第 71 轮：把各玩家存档里各自一份的 guild 对象收敛到进程内唯一 canon 引用，
 // 使跨连接看到同一份公会状态（成员/申请/资金/公告实时一致）。
 rechainGuilds(world.allPlayers());
+// 第 221 轮：清历史存档里的 DEMO_APPLY 伪申请/伪成员（g-apply-1），清过就落盘一次
+const legacyGuildsCleaned = sanitizeLegacyGuilds(world.allPlayers());
+if (legacyGuildsCleaned > 0) { world.save(); console.log(`GUILD SANITIZE legacy demo applies cleaned=${legacyGuildsCleaned}`); }
 const ts = () => new Date().toISOString().slice(11, 23);
 
 function record(kind: string, msgId: number, uuid: number, code: number | null, payload: Buffer, data: unknown) {
@@ -839,7 +842,8 @@ function broadcastGuildState(guildId: string, trigger: Ctx): void {
   const peers = guildPeers(liveCtxs, guildId).filter((c) => c.connId !== trigger.connId);
   for (const c of peers) {
     c.send(233, guildInfoPayload(c.player!), 0, 0);
-    c.send(250, { list: g.applies?.length ? g.applies : [DEMO_APPLY] }, 0, 0);
+    // 第 221 轮：申请列表为空时整帧不发（空 repeated 编码 0 字节 ⇒ 客户端 body=null，dealMsg_250 读 e.list 抛 TypeError）
+    if (g.applies?.length) c.send(250, { list: g.applies }, 0, 0);
     c.send(240, { time: String(Math.floor(Date.now() / 1000)), list: g.members.map(memberBuilder), Information: [] }, 0, 0);
   }
   if (peers.length) trigger.log(`GUILD SYNC -> ${peers.length} peer(s) guild=${guildId}`);
@@ -1680,11 +1684,12 @@ const handlers: Record<number, Handler> = {
     }, 0, uuid);
     ctx.log(`GUILD MEMBERS n=${list.length} type=${Number(d?.intValue ?? 0)}`);
   },
-  // 250 申请列表（必须非空：客户端 dealMsg_250 直接读 e.list）
-  250: (_d, ctx, uuid) => {
-    const p = ctx.player;
-    const list = p?.guild?.applies?.length ? p.guild.applies : [DEMO_APPLY];
-    ctx.send(250, { list }, 0, uuid);
+  // 250 申请列表（第 221 轮：列表为空时整帧不发——空 repeated 编码 0 字节 ⇒ 客户端 body=null，
+  // dealMsg_250 的 0==t 分支里 e.list 会抛 TypeError；空列表由 S2C_233 的 list 字段承载，那里 0 字节字段解码为 []）
+  250: (_d, ctx, _uuid) => {
+    const list = ctx.player?.guild?.applies ?? [];
+    if (!list.length) { ctx.log('GUILD APPLY LIST empty (no frame)'); return; }
+    ctx.send(250, { list }, 0, _uuid);
   },
   // 251 IntStrs{id:0 同意 / 1 拒绝, strs:[申请者id]}
   251: (d, ctx, uuid) => {
@@ -1694,6 +1699,7 @@ const handlers: Record<number, Handler> = {
     const ids = Array.isArray(d?.strs) ? d.strs.map(String) : [];
     const approve = Number(d?.id ?? 0) === 0;
     g.applies = (g.applies ?? []).filter((a) => !ids.includes(a.id));
+    const approved: string[] = [];
     if (approve) {
       for (const id of ids) {
         const real = world.byId(id);
@@ -1701,13 +1707,10 @@ const handlers: Record<number, Handler> = {
           // 真玩家：把 world 里的 PlayerRecord.guild 指向 canon，另一条连接立即共享
           approveIntoGuild(g, real);
           addGuildLog(g, 'bangpai_126', real.name);
+          approved.push(id);
         } else {
-          // 演示/离线申请者：保留旧占位成员（probe-guild 断言 members>=2 依赖它）
-          g.members.push({
-            id, name: id === DEMO_APPLY.id ? DEMO_APPLY.name : id, lv: 8, vocation: 2, rank: 4,
-            zhanli: 1200, weekCount: 0, tatalContributor: 0,
-          });
-          addGuildLog(g, 'bangpai_126', `想入会的旅人`);
+          // 第 221 轮：查不到真玩家（离线 / 伪造 id）一律不建占位成员——原 DEMO_APPLY 分支会写脏台账
+          ctx.log(`GUILD APPLY skip id=${id} (no real player)`);
         }
       }
     }
@@ -1721,13 +1724,13 @@ const handlers: Record<number, Handler> = {
     ctx.send(252, ssGuildJoinResult(approve, approve ? '' : '会长拒绝了你的申请'), 0, 0);
     if (approve) {
       const nmOf = (id: string) => String(world.byId(id)?.name ?? id);
-      for (const id of ids) {
+      for (const id of approved) {
         ctx.send(236, ssMemberRankChange(id, 4), 0, 0);
         // 353 电视广播：MsgData 29 =「<player{p0}>通过了<player{p1}>的入会申请」，两个参数正好是审批人与申请人
         ctx.send(353, ssTvBroadcast(29, [p.name, nmOf(id)]), 0, 0);
       }
     }
-    ctx.send(250, { list: g.applies.length ? g.applies : [DEMO_APPLY] }, 0, 0);
+    if (g.applies.length) ctx.send(250, { list: g.applies }, 0, 0);
     ctx.send(240, { time: String(Math.floor(Date.now() / 1000)), list: g.members.map(memberBuilder), Information: [] }, 0, 0);
     broadcastGuildState(g.id, ctx);
     ctx.log(`GUILD APPLY ${approve ? 'agree' : 'refuse'} n=${ids.length} members=${g.members.length}`);

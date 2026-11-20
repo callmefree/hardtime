@@ -29,6 +29,28 @@ export function rechainGuilds(players: PlayerRecord[]): number {
   return linked;
 }
 
+/** 第 221 轮：清掉历史存档里的演示申请者（旧 DEMO_APPLY，id g-apply-1）。
+ * 它既可能留在 applies（申请列表），也可能已被 251 批成 members 里的伪成员。返回清理过的帮派数。 */
+const LEGACY_DEMO_APPLY_ID = 'g-apply-1';
+export function sanitizeLegacyGuilds(players: PlayerRecord[]): number {
+  let cleaned = 0;
+  for (const p of players) {
+    const g = p.guild;
+    if (!g) continue;
+    let touched = false;
+    if (Array.isArray(g.applies)) {
+      const keep = g.applies.filter((a) => a?.id !== LEGACY_DEMO_APPLY_ID);
+      if (keep.length !== g.applies.length) { g.applies = keep; touched = true; }
+    }
+    if (Array.isArray(g.members)) {
+      const keep = g.members.filter((m) => m?.id !== LEGACY_DEMO_APPLY_ID);
+      if (keep.length !== g.members.length) { g.members = keep; touched = true; }
+    }
+    if (touched) cleaned += 1;
+  }
+  return cleaned;
+}
+
 export function registerGuild(g: PGuild): void { registry.set(g.id, g); }
 export function dropGuild(id: string): void { registry.delete(id); }
 export function findGuild(id: string): PGuild | undefined { return registry.get(id); }

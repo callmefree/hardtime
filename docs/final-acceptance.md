@@ -1019,6 +1019,22 @@
 - 207 的伤害台账是进程内内存态、重启即清；不接受客户端自报伤害；Boss 6000 万血打不死，e2e 出口选 `C2S_214` 离图。
 - 205/206 不动产品代码，覆盖率数字原样维持；206 的「缺战备积分来源」只是找不到配置依据，不等于官方没有该数值。
 
+## 第 221 轮（2026-11-20）：删除 DEMO_APPLY——帮派申请列表不再伪造（产品代码）
+
+| 检查项 | 命令 | 观测结果 |
+| --- | --- | --- |
+| 语法 | `node --experimental-strip-types --check server/src/{guild,index,guildsync}.ts` | 三个文件 RC=0 |
+| sanitize 单元 | `node tools/check-guild-sync.mjs --unit` | `unit 23/23 PASS guild-sync-unit` |
+| 好友/帮派同步 e2e | `TABLE=hot PORT=9100 node tools/check-guild-sync.mjs` | `checks 29/29 PASS guild-sync` |
+| 旧表申请列表探针 | `node tools/probe-guild.mjs` | `250 -> NO FRAME (empty applies, expected)`、`251 -> 240 members=1`、`PASS guild` |
+| 覆盖率门禁 | `node tools/check-coverage-hot.mjs` | `c2s=992/1007 gap=15 s2c=797/846 gap=49 handlers=1050 sends=1168`、`COVERAGE_GATE_GREEN` |
+| 协议差分门禁 | `node tools/check-proto-compat-full.mjs` | `PROTO_COMPAT_FULL_OK blocked_signals=0` |
+| ROADMAP 一致性 | `node tools/roadmap.mjs --check` | `ROADMAP_UP_TO_DATE` |
+
+决定性事实：`server/src/guild.ts` 的 `DEMO_APPLY`（`g-apply-1`「想入会的旅人」lv8/战力1200）此前由 `newGuild` 直接塞进新帮派的申请列表，251 可把它审批成伪成员并 `world.save()`；删除后新帮派 `applies` 为空、250 整帧不发、251 只认真实玩家。空 repeated 编码 0 字节会让客户端 `GuildManager` 的 250 处理抛 TypeError，这是「整帧不发」而非「发空列表」的原因。
+
+诚实边界：未做真机验证；老存档只清 `g-apply-1`；申请仍需真实玩家走 232 才进入列表。
+**全量验收（第 221 轮）**：`SUMMARY pass=97 fail=3 failed: tuanben bfscene hjzc`，日志 `/workspace/.tmp/acceptance-20261120-113529`。三项均为跨轮状态依赖（tuanben 1211 礼包计数、bfscene 1157 结算场次、hjzc 当日进场次数 `enter=5/5 ok=false`），套件结束后立刻单跑复验全绿：`e2e 66/66 PASS tuanben`、`e2e 46/46 PASS bfscene`、`e2e 64/64 PASS hjzc`。本轮产品改动只碰帮派申请链路，而 `guild_sync`/`guild_war`/`guild_mine`/`guild_long` 在套件里全部 OK。
 ## 第 220 轮（2026-11-20）：别名感知回显扫描——461 自动进食落库（产品代码）
 
 > 三个拍板题（q7/q10/q13）未答，本轮继续不依赖决策的取证：别名感知扫描锁定 461 自动进食道具选择为回显式假完成，按 62 模式改成真落库；541 采集因缺实例台账按 R5 归档不修。证据 `docs/echo-scan-alias.md`。

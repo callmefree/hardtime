@@ -54,8 +54,10 @@ inbox.length = 0;
 await send(250);
 const a = take(250);
 const al = a && dec(250, a[1]);
-console.log('250 ->', al ? `applies=${al.list?.length ?? 0} first=${al.list?.[0]?.name}` : 'NO RESPONSE');
-if (!al?.list?.length) ok = false;
+// 第 221 轮：申请列表为空时服务端整帧不发（空 repeated 编码 0 字节 ⇒ 客户端 body=null 会崩），
+// 所以这里「无回包」是正确行为；新帮派不应再有伪造申请者。
+console.log('250 ->', al ? `applies=${al.list?.length ?? 0} first=${al.list?.[0]?.name}` : 'NO FRAME (empty applies, expected)');
+if (al && !al.list?.length) ok = false;
 
 inbox.length = 0;
 await send(274);
@@ -97,12 +99,15 @@ const st = take(249);
 console.log('249 ->', st ? `auto=${dec(249, st[1]).it1} limitLv=${dec(249, st[1]).it2}` : 'NO RESPONSE');
 if (!st) ok = false;
 
+// 第 221 轮：不再有 g-apply-1 伪造申请者。251 用一个不存在的 id 审批，服务端应跳过建档（不产生伪成员），
+// 但仍要回 240 成员表（>=1 人：只有自己）与 251 的 ack 回调。
 inbox.length = 0;
 await send(251, { id: 0, strs: ['g-apply-1'] });
 const ap = take(240);
 const av = ap && dec(240, ap[1]);
 console.log('251 -> 240', av ? `members=${av.list?.length}` : 'NO PUSH');
-if (!av?.list?.length || av.list.length < 2) ok = false;
+if (!av?.list?.length) ok = false;
+if (av?.list?.some((m) => m.id === 'g-apply-1')) { console.log('     伪成员 g-apply-1 仍被建档（应已移除）'); ok = false; }
 
 inbox.length = 0;
 await send(264);

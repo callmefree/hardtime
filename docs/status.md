@@ -2665,3 +2665,73 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
 本轮修好的三条假红在最终全量里都绿：bank（552 页列表改用有界轮询）、worldboss（先 1841 清空战灵队伍再断言 1837）、coverage_gate（起服不再写 captures/，夹具文件数回到 677、unhandled=0）。
 
 这是本轮唯一一次成功跑完的全量；前三次分别因 bank、arena_pvp、worldboss、coverage_gate 假红中断，均已定位为非产品回归。
+
+## 第 221 轮：删除 DEMO_APPLY——帮派申请列表不再伪造（产品代码）
+
+背景：R5（不为覆盖率编造数据/假状态）。子代理 `fake-fallback` 的扫描报告（`/workspace/.tmp/r221/fake-fallback.md`）把 `DEMO_APPLY` 列为「会写脏 world.json」的三处之首；子代理 `guild-apply` 的报告（`/workspace/.tmp/r221/guild-apply.md`）给出精确改造清单与空 repeated 编码风险。本轮按清单落地。
+
+改动（3 个源文件 + 2 个探针）：
+
+- `server/src/guild.ts`：删除 `DEMO_APPLY` 常量（原 :58-61，留 3 行注释说明它与替代口径）；`guildInfoPayload` 的 `list` 改 `g.applies ?? []`；`newGuild` 的 `applies` 改 `[]`（新帮派不再天生带一条假申请）。
+- `server/src/index.ts`：import 去掉 `DEMO_APPLY`；`broadcastGuildState` 改为 `if (g.applies?.length) c.send(250, { list: g.applies }, 0, 0);`；250 handler 空列表时 `ctx.log('GUILD APPLY LIST empty (no frame)'); return;`（整帧不发）；251 handler 只对 `world.byId(id)` 命中的真玩家 `approveIntoGuild`，伪 id 走 `ctx.log('GUILD APPLY skip id=… (no real player)')`，236/353 只对真批准者发；启动处 `rechainGuilds(...)` 之后跑 `sanitizeLegacyGuilds(world.allPlayers())`，清理数 > 0 时 `world.save()` 并打日志。
+- `server/src/guildsync.ts`：新增 `LEGACY_DEMO_APPLY_ID = 'g-apply-1'` 与 `sanitizeLegacyGuilds(players: PlayerRecord[]): number`（清 `applies` 与 `members` 里的该 id，返回被清理的帮派数）。
+- `tools/probe-guild.mjs`：250 段改为断言「无回包才是正确」；251 段改为用不存在的 id 审批并断言 `members=1` 且不含 `g-apply-1`。
+- `tools/check-guild-sync.mjs`：`248 -> B gets 250 sync push` 改为 `248 -> B gets no bogus 250 when applies empty`（每一帧 250 的 `list` 都必须非空）；`--unit` 段新增 4 条 `sanitizeLegacyGuilds` 断言。
+
+为什么必须「整帧不发」而不是发空列表：250 的 `list` 是 repeated，空 repeated 编码为 0 字节 ⇒ `server/src/frame.ts:36-42` 把帧长写成 0 ⇒ `client-hot/SocketManager.ts` 的 `s>0` 判定让 body 变 null ⇒ `client-hot/GuildManager` 的 250 处理先清空再读 `e.list` 抛 TypeError（对话框不刷新）；233 更险：`e.count&&(this.guildApplyList=e.list)` 会把字段写成 undefined，随后 `.length` 抛错。子代理实测 `encode({list:[]})` = 0 字节，带 1 条申请才是正常长度。
+
+验证：
+
+- 语法：三个改动源文件 `node --experimental-strip-types --check` 均 RC=0。
+- unit：`node tools/check-guild-sync.mjs --unit` → `unit 23/23 PASS guild-sync-unit`。
+- e2e（hot）：`TABLE=hot PORT=9100 node tools/check-guild-sync.mjs` → `checks 29/29 PASS guild-sync`。
+- 探针（old）：`node tools/probe-guild.mjs` → `250 -> NO FRAME (empty applies, expected)`、`251 -> 240 members=1`、`PASS guild`。
+- 全量验收与三项门禁见下节补记。
+
+诚实边界（详见 `docs/demo-apply-removal.md`）：未做真机验证，客户端对「250 不发」的反应来自静态阅读；老存档清洗只清 `g-apply-1` 这一个被编造的 id，不猜其它 id；玩家申请仍以 `PlayerRecord.guild.applies` 为准，审批后清空。
+
+### 探针红与假红的区分方法（第 221 轮教训）
+
+在同一份 `world.json` 副本上串行跑多个 guild 探针会互相污染：本轮实测 `check-guild-war` 24/81、`check-guildmine` 13/45、`check-guild-long` 29/68 全红。判红方法是 `git stash push -- <改动的源文件与探针>` 后重跑同一探针——基线同样 `e2e 24/81 FAIL guild-war`，证明与本轮改动无关，属 fixture 依赖（这些探针要求标准验收服的世界状态）。标准跑法固定为：HOT 服 `PORT=9100 PROTO_DIR=hot PROTO_DROP_AUDIT=1 WORLD_FILE=server/data/world.json TRAFFIC_LOG=/workspace/.tmp/<dir>/hot-traffic.jsonl`，OLD 服 `PORT=19100 WORLD_FILE=<独立副本> TRAFFIC_LOG=/workspace/.tmp/<dir>/old-traffic.jsonl`，再 `bash tools/acceptance.sh`。
+
+另：`job_kill` 只杀 shell，node 进程可能存活并继续占端口；用 `tr '\0' '\n' < /proc/<pid>/environ | grep '^PORT='` 精确确认进程身份（本轮又一次遇到：ps 里的 61859 是旧的 PORT=9501 repro 服，72125 才是 9100）。
+
+### 并行子代理（R9，本轮 5 个，均只写 /workspace/.tmp/）
+
+- `social-fake` → `/workspace/.tmp/r222/social-fake.md`：好友/黑名单链路 13 处伪造点，`C2S_371.id`（0=拉黑/1=加好友）与 `C2S_375.id`（1=同意/2=拒绝）服务端完全没读；377 全空 repeated 编码 0 字节会让客户端 `reqFriendList` 首句抛 TypeError，建议全空时 `ctx.send(377, null, -1, uuid)`。
+- `empty-repeated` → `/workspace/.tmp/r222/empty-repeated.md`：1616 个下发点里 44 个 0 字节载荷节点，code=0 且会崩 10 个（1164/1155/1159/1148/1141/1793/425/1837/2091/552），触发面主要是 `if (!ctx.player) return ctx.send(<id>, <空载荷>, 0, uuid)`。
+- `dashiguan-real` → `/workspace/.tmp/r221/dashiguan-real.md`：大史馆名望真实化设计，纠错两处（`dgMaxLv(fid)` 在 fid='2' 时返回 0 行；真正崩点是 `resetPanel()` 首句），唯一待拍板是老存档迁移，推荐「等级保留、domate 归 0」。
+- `empty-verify`（进行中）→ 独立复核上述 10 个「会崩」号，给服务端产生点、实测编码字节数、客户端崩溃行与修法优先级。
+- `friend-spec`（进行中）→ 把 `social-fake` 落成逐行补丁规格（含 store.ts 字段迁移、social.ts 重写、index.ts 七个 handler 新实现、探针改动、风险清单）。
+
+R8：本轮项目卡片变更（新增 F15 记录 DEMO_APPLY 删除）由代理自行提交并视为批准，理由与依据即本节。
+
+### 全量验收（第 221 轮）：97/100，三项跨轮状态依赖
+
+起服口径：HOT 9100（`PROTO_DIR=hot PROTO_DROP_AUDIT=1`，world 用默认 `server/data/world.json`，bank 读盘断言依赖它，`TRAFFIC_LOG=/workspace/.tmp/r222/acc/hot-traffic.jsonl`）；OLD 19100（`WORLD_FILE=/workspace/.tmp/r222/acc/old.json` 独立副本 + 独立 TRAFFIC_LOG）。套件 100 项，`SUMMARY pass=97 fail=3 failed: tuanben bfscene hjzc`，日志目录 `/workspace/.tmp/acceptance-20261120-113529`。
+
+三项失败的定性（**判定为跨轮状态漂移，非本轮回归**）：
+
+| 项 | 失败断言 | 关键日志证据 | 单跑复验（同一台服、套件结束后立刻跑） |
+| --- | --- | --- | --- |
+| tuanben | `A 1211 充值档 code=0 且 9 个礼包`（连挂 3 条） | 同轮 pass 的兄弟断言是 1211 货币档 6 个礼包 | `e2e 66/66 PASS tuanben` |
+| bfscene | `A/B 收到 1157 结算单`（连挂 6 条） | 结算帧依赖该场次未被结算过 | `e2e 46/46 PASS bfscene` |
+| hjzc | `2094 不含自己` | `03:39:33 [#66] HJZC 2098 … enter=5/5 ok=false`（当日进场次数已满）+ `2094 … others=3` | `e2e 64/64 PASS hjzc` |
+
+判定依据：三项都在 `server/data/world.json`（本地可变的跨轮存档）里留了状态——团队进场次数按天累计、礼包/结算按场次记账；本轮之前已经跑过多轮全量与多条探针，状态已不是初值。复验命令（套件结束后立刻执行，无并发探针）：
+
+```
+cd /workspace/hardtime
+for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node tools/$t.mjs | tail -2; done
+```
+
+本轮产品改动只碰帮派申请链路（`server/src/{guild,index,guildsync}.ts`），而套件里 `guild_sync`、`guild_war`、`guild_mine`、`guild_long` 全部 OK，覆盖率与协议差分门禁数字与第 220 轮逐项相同（`sends=1168` 未掉点）。
+
+教训（第 221 轮补充）：全量验收只能在没有并发探针时跑。本轮我曾在一套全量跑到第 19 项时单跑了 `check-tuanben`（同一台 9100 服），这种并发会污染后续项的连接/场景状态；后续改为「等套件跑完再单跑」。
+
+### 子代理 `empty-verify` 的复核结论（下一轮候选）
+
+- 10 个 0 字节载荷号实测全部成立（离线 encode + 未登录连接直发 `bytes=0 code=0`），但**真实可达只有 1 个：425**。
+- `server/src/springdaily.ts:155-171` 的 `hyClaim` 在「无达标未领档位」时返回 `ok:true, granted:[]`（不是 ok:false），`server/src/index.ts:10168` 的 `!r.ok` 不拦，`index.ts:10171` 就发 `{strs:[]}` ⇒ 0 字节 code=0；客户端 `client-hot/MeiRiRenWuDlg.ts::getPanelReward` 的 `for(let t=0;t<e.strs.length;t++)` 直接读 null 抛错。真实玩家日志：`S2C_425 … bytes=0` 与 `SPRING DAILY 425 it=1 granted=[] rewards=0`。
+- 其余 9 个（552/1164/1141/1793/2091/1155/1159/1148/1837）只在 `if (!ctx.player)` 未登录分支出现 0 字节，`ctx.player` 全仓只赋值一次（`index.ts:14610`）且从不清空 ⇒ 属防护缺口，非现网必现。
+- 修法要点：不能靠改 `code=-1`（`SocketManager` 是 `s>0` 才切 body，len=0 恒得 null，与 code 无关），也不能用 `ctx.ack(<id>)` 顶替（ack 就是 `Buffer.alloc(0)`）；P0 是 425 改成「`granted.length>0` 才发 425，否则发 S2C_20 错误帧」；P1 是 9 个 `!p` 分支改成不发帧或 S2C_20，覆盖率不掉点（各号正常分支都另有字面量 `ctx.send(<id>`）。
