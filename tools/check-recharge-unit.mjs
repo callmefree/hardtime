@@ -176,7 +176,8 @@ eq(tct.ledger['2137|2|tbc'], 1, 'TBC 领取 ledger 带 tbc 标记');
 ok(idx.indexOf('rcApply(') > 0, 'index.ts 476 走 rcApply');
 ok(idx.indexOf('pmRechargeConfirm476') < 0, '旧的只回执实现已从 handler 移除');
 ok(idx.indexOf('const order: string | undefined = undefined;') > 0, '474 仍然不生成真实订单（硬纪律：不进支付 SDK）');
-eq((idx.match(/rcWalletCommit\(ctx, p, r\.wallet\)/g) || []).length, 5, '货币落账在 476/477/1611/2132/2137 五处接线');
+// 第 227 轮把 2134 礼包购买也接进同一条钱包落账链（476/477/1611/2132/2134/2137 六处）。
+eq((idx.match(/rcWalletCommit\(ctx, p, r\.wallet\)/g) || []).length, 6, '货币落账在 476/477/1611/2132/2134/2137 六处接线');
 ok(idx.indexOf('rcClaimSlot({ state: p.recharge }, { giftId, slot, tbc: true })') > 0, '1611 走 tbc 分支领取');
 ok(idx.indexOf('if (tbc) ctx.send(1612, push.payload, 0, 0);') > 0, 'TBC 槽位迁移推 1612');
 ok(idx.indexOf('else ctx.send(478, push.payload, 0, 0);') > 0, '首充槽位迁移推 478');

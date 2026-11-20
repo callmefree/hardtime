@@ -90,27 +90,50 @@ if (UNIT) {
   ck('1548 头像/称号字段是空串（proto 是 string）', ['curTouxinag', 'curChenghao', 'curTouXiangKuang'].every((k) => rk.arenaRankPlayer.every((x) => x[k] === '')));
   ck('1548 无玩家时 myRank=0 且只有机器人', M.hjyRankPayload(null).myRank === 0 && M.hjyRankPayload(null).arenaRankPlayer.length === 3);
 
-  // 1549 / 1550 扭蛋
-  const d1 = M.hjyEggDrawPayload(1);
-  const d2 = M.hjyEggDrawPayload(2);
-  ck('1549 牛蛋 strs 三颗且不重复', d1.strs.length === 3 && new Set(d1.strs).size === 3);
-  ck('1549 龙蛋 strs 三颗且不重复', d2.strs.length === 3 && new Set(d2.strs).size === 3);
-  ck('1549 strs 都是 HeroEggData 里存在的蛋 id', d1.strs.every((s) => Number(s) >= 1 && Number(s) <= 39));
-  const c1 = M.hjyEggCollectPayload(1);
-  const c2 = M.hjyEggCollectPayload(2);
+  // 1549 扭蛋：现在真读 HeroEggData 权重池，只接受 1/5/10 次，strs 长度必须等于次数
+  const coinP = { id: 'p1', name: '测试', lv: 30, items: [{ tempId: 'I0120033', count: 20 }], hjy: {} };
+  const d1 = M.hjyEggDraw(coinP, 1);
+  ck('1549 抽 1 次：ok 且 strs 恰好 1 个', d1.ok === true && d1.strs.length === 1);
+  ck('1549 抽 1 次真扣 1 个扭蛋币', d1.cost.length === 1 && d1.cost[0].tempId === 'I0120033' && d1.cost[0].count === 1);
+  const d5 = M.hjyEggDraw(coinP, 5);
+  ck('1549 抽 5 次：strs 恰好 5 个', d5.ok === true && d5.strs.length === 5);
+  ck('1549 非法次数(3)被拒', M.hjyEggDraw(coinP, 3).ok === false);
+  ck('1549 扭蛋币不足被拒', M.hjyEggDraw({ items: [{ tempId: 'I0120033', count: 2 }], hjy: {} }, 5).ok === false);
+  ck('1549 strs 都是 HeroEggData 里存在的蛋 id', d5.strs.every((s) => Number(s) >= 1 && Number(s) <= 39));
+  ck('1549 空蛋档(type=3)进 grants、蛋档进 eggIds', d5.eggIds.length + d5.grants.filter((g) => g[0] === 'I0120034').length >= 1);
+
+  // 1550：status 0 未集齐 / 1 可领 / 2 已领；数量来自 p.hjy.eggs
+  const c1 = M.hjyEggCollectPayload(null, 1);
+  const c2 = M.hjyEggCollectPayload(null, 2);
   ck('1550{it:1} 六组（comb=1）', c1.list.length === 6);
   ck('1550{it:2} 八组（comb=2）', c2.list.length === 8);
-  ck('1550 每组 id 非空、status=1', c1.list.every((g) => String(g.id).length > 0 && g.status === 1));
-  ck('1550 每组 list 非空且 strValue 是蛋 id、intValue=1', c1.list.every((g) => g.list.length > 0 && g.list.every((e) => String(e.strValue).length > 0 && e.intValue === 1)));
-  ck('1550 niuDanChouNum 是数字', typeof c1.niuDanChouNum === 'number');
+  ck('1550 无蛋时每组 status=0（未集齐）', c1.list.every((g) => String(g.id).length > 0 && g.status === 0));
+  ck('1550 拥有数量来自 p.hjy.eggs', M.hjyEggCollectPayload({ items: [], hjy: { eggs: { 1: 3 } } }, 1).list[0].list.find((e) => e.strValue === '1').intValue === 3);
+  const pFull = { items: [], hjy: { eggs: {} } };
+  const specs0 = c1.list[0].list.map((e) => e.strValue);
+  for (const s of specs0) pFull.hjy.eggs[s] = 1;
+  ck('1550 集齐后 status=1（可领）', M.hjyEggCollectPayload(pFull, 1).list[0].status === 1);
+  ck('1550 niuDanChouNum = 扭蛋币数 / 每次消耗', M.hjyEggCollectPayload(coinP, 1).niuDanChouNum === 20);
+  const claim1 = M.hjyEggClaim(pFull, c1.list[0].id);
+  ck('1551 集齐后可领，奖励取 HeroEggGroupData.awards', claim1.ok === true && claim1.grants.length > 0);
+  ck('1551 未集齐被拒且给原因', String(M.hjyEggClaim(null, c1.list[0].id).reason).length > 0);
+  M.hjyEggClaimCommit(pFull, c1.list[0].id);
+  ck('1551 领取后 status=2（已领）', M.hjyEggCollectPayload(pFull, 1).list[0].status === 2);
+  ck('1551 重复领取被拒（limit）', M.hjyEggClaim(pFull, c1.list[0].id).reason === 'limit');
 
   // 1552 / 1553 兑换
-  const ex = M.hjyExchangePayload();
+  const ex = M.hjyExchangePayload(null);
   ck('1552 huodongdata 27 行', ex.huodongdata.length === 27);
-  ck('1552 每项 strValue=兑换 id、intValue=0', ex.huodongdata.every((r) => String(r.strValue).length > 0 && r.intValue === 0));
+  ck('1552 每项 strValue=兑换 id、intValue=已购数(0)', ex.huodongdata.every((r) => String(r.strValue).length > 0 && r.intValue === 0));
   ck('1552 hdEndTime 非零', Number(ex.hdEndTime) > 0);
-  ck('1553 已知兑换 id 判定 ok', M.hjyExchangeBuyPayload('1', 2).ok === true && M.hjyExchangeBuyPayload('1', 2).count === 2);
-  ck('1553 未知兑换 id 判定 false', M.hjyExchangeBuyPayload('nope', 1).ok === false);
+  ck('1552 ydAllcount 读背包英魂', M.hjyExchangePayload({ items: [{ tempId: 'I0120034', count: 42 }], hjy: {} }).ydAllcount === 42);
+  const buyP = { items: [{ tempId: 'I0120034', count: 100 }], hjy: {} };
+  const b1 = M.hjyExchangeBuy(buyP, '1', 2);
+  ck('1553 已知兑换 id 判定 ok 且数量=2', b1.ok === true && b1.n === 2);
+  ck('1553 单价 currPrice=1 × 2 扣英魂', b1.cost.length === 1 && b1.cost[0].tempId === 'I0120034' && b1.cost[0].count === 2);
+  ck('1553 未知兑换 id 判定 false', M.hjyExchangeBuy(buyP, 'nope', 1).ok === false);
+  ck('1553 英魂不足被拒', M.hjyExchangeBuy({ items: [], hjy: {} }, '1', 1).reason === 'no-coin');
+  ck('1553 限购夹取（id=2 buyNum=200）', M.hjyExchangeBuy({ items: [{ tempId: 'I0120034', count: 99999 }], hjy: {} }, '2', 999).n === 200);
 
   let pass = 0;
   for (const [n, c] of checks) { if (!c) console.log('  FAIL ' + n); else pass++; }
@@ -241,30 +264,49 @@ ck('1548 含自己（rank = 行数）', rank.arenaRankPlayer.some((x) => x.id ==
 ck('1548 myRank > 0', Number(rank.myRank ?? 0) > 0);
 ck('1548 头像字段是空串（proto string）', rank.arenaRankPlayer.every((x) => (x.curTouxinag ?? '') === ''));
 
-// 7) 1549 / 1550 / 1551 扭蛋
+// 7) 1549 / 1550 / 1551 扭蛋：真扣扭蛋币、真写 p.hjy.eggs
+await A.send(9, { str: 'addItem,I0120033,10' });
+await sleep(200);
+A.clear();
+await A.send(1550, { it: 1 });
+const c0 = last(A, 1550)?.d ?? {};
+const coins0 = Number(c0.niuDanChouNum ?? -1);
 await A.send(1549, { it: 1 });
 const dA = last(A, 1549)?.d ?? {};
-ck('1549{it:1} strs 非空', Array.isArray(dA.strs) && dA.strs.length > 0);
-await A.send(1549, { it: 2 });
-const dB = last(A, 1549)?.d ?? {};
-ck('1549{it:2} strs 非空', Array.isArray(dB.strs) && dB.strs.length > 0);
+ck('1549{it:1} code=0 且 strs 恰好 1 个', Number(last(A, 1549)?.code ?? -1) === 0 && Array.isArray(dA.strs) && dA.strs.length === 1);
+ck('1549 strs 是真蛋 id（HeroEggData 1..39）', (dA.strs ?? []).every((s) => Number(s) >= 1 && Number(s) <= 39));
+await A.send(1549, { it: 3 });
+ck('1549 非法次数(3) 被拒 code=-1', Number(lastF(A, 1549)?.code ?? 0) === -1);
 await A.send(1550, { it: 1 });
 const cA = last(A, 1550)?.d ?? {};
+ck('1549 抽一次后扭蛋币 -1（niuDanChouNum 真读背包）', coins0 >= 1 && Number(cA.niuDanChouNum) === coins0 - 1);
+ck('1550{it:1} 六组且每组 id/list 合法', Array.isArray(cA.list) && cA.list.length === 6 && cA.list.every((g) => String(g.id).length > 0 && Array.isArray(g.list) && g.list.length > 0));
 await A.send(1550, { it: 2 });
 const cB = last(A, 1550)?.d ?? {};
-ck('1550{it:1} list 非空', Array.isArray(cA.list) && cA.list.length > 0);
-ck('1550{it:2} list 非空且分组不同', Array.isArray(cB.list) && cB.list.length > 0 && cB.list.length !== cA.list.length);
-ck('1550 每组 id/list 结构合法', cA.list.every((g) => String(g.id).length > 0 && Array.isArray(g.list) && g.list.length > 0));
-await A.send(1551, { str: String(cA.list[0].id) });
-ck('1551 空 ack code=0（msgmap 无 resp 类型）', Number(lastF(A, 1551)?.code ?? -1) === 0);
+ck('1550{it:2} 八组且与 it:1 分组不同', Array.isArray(cB.list) && cB.list.length === 8 && cB.list.length !== cA.list.length);
+const notReady = (cA.list ?? []).filter((g) => g.status === 0).map((g) => String(g.id))[0] ?? '999';
+await A.send(1551, { str: notReady });
+ck('1551 未集齐被拒 code=-1（结果只走帧头 code）', Number(lastF(A, 1551)?.code ?? 0) === -1);
 
-// 8) 1552 / 1553 兑换
+// 8) 1552 / 1553 兑换：真扣英魂、真写 p.hjy.exch
+await A.send(9, { str: 'addItem,I0120034,20' });
+await sleep(200);
 await A.send(1552, null);
-const ex = last(A, 1552)?.d ?? {};
-ck('1552 huodongdata 非空', Array.isArray(ex.huodongdata) && ex.huodongdata.length > 0);
-ck('1552 每项 strValue 非空、intValue=0', ex.huodongdata.every((r) => String(r.strValue).length > 0 && r.intValue === 0));
-await A.send(1553, { intValue: 1, strValue: String(ex.huodongdata[0].strValue) });
-ck('1553 空 ack code=0（msgmap 无 resp 类型）', Number(lastF(A, 1553)?.code ?? -1) === 0);
+const ex0 = last(A, 1552)?.d ?? {};
+const yd0 = Number(ex0.ydAllcount ?? -1);
+ck('1552 huodongdata 27 行', Array.isArray(ex0.huodongdata) && ex0.huodongdata.length === 27);
+ck('1552 每项 strValue 非空', (ex0.huodongdata ?? []).every((r) => String(r.strValue).length > 0));
+ck('1552 ydAllcount 读到手上英魂', yd0 >= 20);
+const exId = String((ex0.huodongdata ?? [])[0]?.strValue ?? '1');
+const bought0 = Number(((ex0.huodongdata ?? []).find((r) => String(r.strValue) === exId) ?? {}).intValue ?? 0);
+await A.send(1553, { intValue: 2, strValue: exId });
+ck('1553 兑换成功 code=0', Number(lastF(A, 1553)?.code ?? -1) === 0);
+await A.send(1552, null);
+const ex1 = last(A, 1552)?.d ?? {};
+ck('1553 真扣英魂 2 个（ydAllcount -2）', Number(ex1.ydAllcount) === yd0 - 2);
+ck('1553 已购数 +2（huodongdata.intValue）', Number(((ex1.huodongdata ?? []).find((r) => String(r.strValue) === exId) ?? {}).intValue ?? -1) === bought0 + 2);
+await A.send(1553, { intValue: 1, strValue: 'nope' });
+ck('1553 未知兑换 id 被拒 code=-1', Number(lastF(A, 1553)?.code ?? 0) === -1);
 
 // 9) 1556 领任务 + 1555 补推
 await A.send(1556, { str: '1' });
@@ -284,7 +326,7 @@ await C.send(1548, null);
 const crank = last(C, 1548)?.d ?? {};
 ck('C 未登录 1548 只回机器人（myRank=0）', Number(crank.myRank ?? -1) === 0 && Array.isArray(crank.arenaRankPlayer) && crank.arenaRankPlayer.length === 3);
 await C.send(1549, { it: 1 });
-ck('C 未登录 1549 code=0', Number(last(C, 1549)?.code ?? -1) === 0);
+ck('C 未登录 1549 被拒 code=-1（不伪造抽奖）', Number(lastF(C, 1549)?.code ?? 0) === -1);
 
 // 11) 覆盖面：14 号 C2S 都出现过回包，1554/1555 是推送
 const need = [1541, 1542, 1543, 1544, 1545, 1546, 1547, 1548, 1549, 1550, 1551, 1552, 1553, 1556];

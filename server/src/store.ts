@@ -252,6 +252,14 @@ export interface PlayerRecord {
     mibaoStatus?: number; mibaoLunci?: number; mibaoSel?: string[]; mibaoOpenIndex?: number[];
     mibaoOpenItems?: string[]; mibaoPick?: Record<string, number>; actOpen?: number; exOpen?: number;
   };
+  /** 第 228 轮：英雄纪元 heroJiYuan 的存档状态（字段语义见 server/src/herojiyuan.ts 的 HjyState） */
+  hjy?: {
+    eggs?: Record<string, number>;
+    claimed?: Record<string, number>;
+    draws?: number;
+    exch?: Record<string, number>;
+    exchTotal?: number;
+  };
   /** 第 88 轮：团本活动 TuanBen 的存档状态（字段语义见 server/src/tuanben.ts 顶部的 TbState） */
   tuanben?: {
     anchor?: number; sign?: string[]; signAward?: string[]; jindu?: Record<string, number>;

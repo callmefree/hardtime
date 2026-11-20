@@ -76,6 +76,7 @@ import { mpClamp, mpJoin, mpLeave, mpRoster, mpSetEmit, mpTargets, mpTargetsOf, 
 // 第 189 轮 Batch-A1：世界视图与角色状态推送载荷（14/16/19/21/24/28/31/32/33/34/37）
 import { wvAroundTrap, wvIdMsg, wvInt2Msg, wvItemsResp, wvMapChangeRes, wvMoveReq, wvParamChangeResp, wvPlayerStyle, wvPositionResp } from './worldview.ts';
 import { chatRecipients, CHAT } from './chat.ts';
+import { chatHistKeyOf, chatHistPush, chatHistRows } from './chathist.ts';
 import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from './liaotian.ts';
 import { roomPeers } from './roomsync.ts';
 import { auctionPeers } from './auctionsync.ts';
@@ -261,7 +262,7 @@ import {
   zhBind, zhBindPayload, zhClaim, zhInfoPayload, zhReward,
 } from './zhaohui.ts';
 import { springRankPayload } from './springpeak.ts';
-import { sfAccepttask, sfCjbCostOf, sfCjbResp, sfCjbUnlock, sfExchangeApply, sfExchangeCurrency, sfGiftClaim756, sfGrantKind, sfNewYearInfo, sfQuestList757, sfRechargeOf } from './springfest.ts';
+import { sfAccepttask, sfCjbCostOf, sfCjbResp, sfCjbUnlock, sfDonateApply, sfDonateQuote, sfExchangeApply, sfExchangeCurrency, sfGiftClaim756, sfGrantKind, sfNewYearInfo, sfQuestList757, sfRechargeOf } from './springfest.ts';
 import { hyAddTask, hyClaim, hyPanel } from './springdaily.ts';
 // 第 195 轮：追赶助力 2061–2064（TbJiaSuTaskData 35 行 + TbMeiRiGiftData 7 档，仅 HOT 有 resp）
 import { zgClaim, zgClaimGift, zgOnKill, zgOnSignin, zgPanel, zgReset, zgVisible } from './zgzl.ts';
@@ -407,8 +408,14 @@ import {
 } from './rank.ts';
 import {
   hjyActStatePayload,
+  hjyDrawCost,
+  hjyEggAdd,
+  hjyEggClaim,
+  hjyEggClaimCommit,
   hjyEggCollectPayload,
-  hjyEggDrawPayload,
+  hjyEggDraw,
+  hjyExchangeBuy,
+  hjyExchangeCommit,
   hjyExchangePayload,
   hjyGiftBuyPayload,
   hjyGiftPayload,
@@ -419,6 +426,7 @@ import {
   hjySignedPayload,
   hjySignedRewardPayload,
   hjyTaskClaimPayload,
+  hjyTokenItem,
 } from './herojiyuan.ts';
 import {
   fateActStatePayload, fateGiftBuy, fateGiftPayload, fateMibaoOpen, fateMibaoPayload, fateMibaoPick,
@@ -1591,6 +1599,12 @@ const handlers: Record<number, Handler> = {
       });
     }
     ctx.log('CHAT type=' + type + ' ' + p.name + ': ' + msg);
+    // 第 228 轮：把**真实广播出去的**这一条记进历史环（帮派按 guildId 分桶、世界单桶），
+    // 供 264/356 回真实历史；没有历史时那两个 handler 回 code=-1，不再伪造系统欢迎语。
+    {
+      const hk = chatHistKeyOf(type, String(p.guild?.id ?? ''));
+      if (hk) chatHistPush(hk, body);
+    }
     for (const c of chatRecipients(ctx, liveCtxs, type, targetId)) {
       c.send(352, body, 0, c === ctx ? uuid : 0);
     }
@@ -1676,16 +1690,16 @@ const handlers: Record<number, Handler> = {
     ctx.ack(363, uuid);
     ctx.log(`LIAOTIAN 363 delete peer=${peerId} ok=${ok}`);
   },
-  // C2S_356（空包）：登录后的离线推送队列。回一条系统欢迎语，避免空列表被编码成 0 字节
-  356: (d, ctx, uuid) => {
-    const p = ctx.player;
-    ctx.send(356, {
-      pushMessage: [{
-        type: 1, idx: 0, status: 0, time: String(Date.now()),
-        msg: `欢迎回来，${p?.name ?? '冒险者'}。世界频道已开启。`,
-        senderName: '系统', senderId: 'sys', senderLv: 1, senderSvr: '1',
-      }],
-    }, 0, uuid);
+  // C2S_356（空包）：登录后的世界频道历史（原「离线推送队列」）。
+  // 第 228 轮去伪造：原来这里硬编码一条 senderId:'sys' 的「欢迎回来，…世界频道已开启。」，
+  // 客户端 ChatManager 会把它当真消息 addChatMsg 写进玩家聊天历史 —— 那是凭空生成的内容（R5）。
+  // 现在只回本进程真实发生过的世界频道消息；一条都没有时回 code=-1 空帧，
+  // 客户端 `sendMsgCallBack(C2S_356,null,(e,t)=>{if(0==t){…}})` 在 code!=0 时整段跳过，
+  // 也不能回 code=0+0 字节（body=null 会让 t.pushMessage 解引用崩）。
+  356: (_d, ctx, uuid) => {
+    const rows = chatHistRows('world');
+    if (!rows.length) return ackCode(ctx, 356, -1, uuid);
+    ctx.send(356, { pushMessage: rows }, 0, uuid);
   },
 
   // ---- 帮派（server/src/guild.ts）----
@@ -1910,12 +1924,16 @@ const handlers: Record<number, Handler> = {
     ctx.log(`GUILD QUIT ${name} empty=${empty}`);
   },
   // 264 推送消息（与 356 共用形状，客户端登录后拉取，空 repeated 会编码 0 字节）
+  // 264 帮派频道历史（客户端 ChatManager 进游戏且 hasGuild 时发 C2S_264，guild 变化时也发）。
+  // 第 228 轮去伪造：原实现硬编码一条 senderId:'sys' 的「欢迎回来，帮派频道已开启。」，
+  // 会被 _handleGuildChatHistroy 当真消息写进玩家聊天历史。现在只回本进程真实发生过的该帮派消息，
+  // 没有就回 code=-1（客户端回调 if(0==e) 直接跳过）。
   264: (_d, ctx, uuid) => {
-    ctx.send(264, {
-      pushMessage: [{
-        type: 1, msg: '欢迎回来，帮派频道已开启。', senderName: '系统', senderId: 'sys', senderLv: 1, senderSvr: '1',
-      }],
-    }, 0, uuid);
+    const p = ctx.player;
+    const gid = String(p?.guild?.id ?? '');
+    const rows = gid ? chatHistRows('guild:' + gid) : [];
+    if (!rows.length) return ackCode(ctx, 264, -1, uuid);
+    ctx.send(264, { pushMessage: rows }, 0, uuid);
   },
   // 265 入会申请/邀请列表 Str2MsgList{list:[{strValue:id, strValue2:name}]}
   265: (_d, ctx, uuid) => {
@@ -6024,8 +6042,9 @@ const handlers: Record<number, Handler> = {
     ctx.log('HYCANP 1886 ' + p.name + ' id=' + id + (r.already ? ' already' : ' ok'));
   },
   // ==== 第 86 轮：英雄纪元 heroJiYuan（14 号 C2S + 1554/1555 两条只推号）====
-  // 语义、六条载荷不变量与诚实边界见 server/src/herojiyuan.ts 顶部。全部只读：
-  // 领取/购买类（1542/1544/1546/1551/1553/1556）只回 code 0，不写玩家存档。
+  // 语义、六条载荷不变量与诚实边界见 server/src/herojiyuan.ts 顶部。
+  // 第 228 轮：1549/1550/1551/1552/1553 走真存档（p.hjy），扭蛋与兑换真扣真发；
+  // 1542/1544/1546/1556 仍是只回 code 的既存缺口（见 herojiyuan.ts 文件头「既存缺口」）。
   1541: (_d, ctx, uuid) => {
     ctx.send(1541, hjySignedPayload(), 0, uuid);
     ctx.log("HJY SIGNED " + (ctx.player?.name ?? "-"));
@@ -6055,18 +6074,82 @@ const handlers: Record<number, Handler> = {
     ctx.push(1554, hjyActStatePayload(), 0, 0);
   },
   1548: (_d, ctx, uuid) => ctx.send(1548, hjyRankPayload(ctx.player), 0, uuid),
-  // 1549 IntMsg{it:1 牛蛋 / 2 龙蛋} -> IdsMsg{strs:抽到的蛋 id}
+  // 1549 IntMsg{it:抽几次(1/5/10)} -> IdsMsg{strs:抽到的 HeroEggData id，长度恒等于 it}
+  // 客户端拿 strs.length 去 aniList[] 取动画名，长度不对会把 undefined 传给 spine.play。
   1549: (d, ctx, uuid) => {
-    const body = hjyEggDrawPayload(d?.it);
-    ctx.send(1549, body, 0, uuid);
-    ctx.log("HJY EGG DRAW " + (ctx.player?.name ?? "-") + " box=" + Number(d?.it ?? 0) + " got=" + body.strs.join(","));
+    const p = ctx.player;
+    const r = hjyEggDraw(p, d?.it);
+    if (!p || !r.ok) {
+      ctx.send(1549, { strs: [] }, -1, uuid);
+      const [costId] = hjyDrawCost();
+      ctx.log('HJY EGG DRAW ' + (p?.name ?? '-') + ' it=' + Number(d?.it ?? 0) + ' REJECT' +
+        (p ? ' need=' + (r.cost[0]?.count ?? 0) + ' have=' + countItem(p, costId) : ' no-player'));
+      return;
+    }
+    let paid = false;
+    if (!r.cost.length) paid = true;
+    else {
+      paid = consumeItems(p, r.cost);
+      if (paid) for (const c of r.cost) pushItemStock(ctx, p, c.tempId);
+    }
+    if (!paid) { ctx.send(1549, { strs: [] }, -1, uuid); ctx.log('HJY EGG DRAW ' + p.name + ' REJECT pay-fail'); return; }
+    if (r.grants.length) springGrantAwards(ctx, r.grants.map(([tempId, count]) => ({ tempId, count })));
+    hjyEggAdd(p, r.eggIds);
+    world.save();
+    ctx.send(1549, { strs: r.strs }, 0, uuid);
+    ctx.log('HJY EGG DRAW ' + p.name + ' it=' + r.n + ' eggs=' + (r.eggIds.join(',') || '-') +
+      ' pay=' + r.cost[0].tempId + 'x' + r.cost[0].count +
+      ' bonus=' + (r.grants.map((g) => g[0] + 'x' + g[1]).join(',') || '-'));
   },
-  1550: (d, ctx, uuid) => ctx.send(1550, hjyEggCollectPayload(d?.it), 0, uuid),
-  // 1551 IdMsg{str:组 id}：msgmap 里没有 resp 类型，只回空 ack 帧。
-  1551: (_d, ctx, uuid) => ctx.ack(1551, uuid),
-  1552: (_d, ctx, uuid) => ctx.send(1552, hjyExchangePayload(), 0, uuid),
-  // 1553 IntStrMsg{intValue:数量, strValue:兑换 id}：同样只有 req 类型。
-  1553: (_d, ctx, uuid) => ctx.ack(1553, uuid),
+  // 1550 IntMsg{it:1/2 箱子} -> HeroJiYuanCollectInfo；status 1 = 红点源（客户端 onSetGoldEgg1Red）。
+  1550: (d, ctx, uuid) => ctx.send(1550, hjyEggCollectPayload(ctx.player, d?.it), 0, uuid),
+  // 1551 IdMsg{str:组 id}：msgmap 只有 req 类型 → 用帧头 code 表示结果（0 成功 / -1 拒绝），正文恒空。
+  // 客户端 sendMsgCallBack(C2S_1551, …, (t, e) => { 0 == e && this.getNewData(this.selectIndex) })。
+  1551: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = hjyEggClaim(p, d?.str);
+    if (!p || !r.ok) {
+      ackCode(ctx, 1551, -1, uuid);
+      ctx.log('HJY EGG CLAIM ' + (p?.name ?? '-') + ' group=' + r.id + ' REJECT ' + r.reason);
+      return;
+    }
+    const grants = r.grants.map(([tempId, count]) => ({ tempId, count }));
+    if (grants.length) springGrantAwards(ctx, grants);
+    const times = hjyEggClaimCommit(p, r.id);
+    world.save();
+    ackCode(ctx, 1551, 0, uuid);
+    ctx.log('HJY EGG CLAIM ' + p.name + ' group=' + r.id + ' times=' + times +
+      ' rewards=' + (r.grants.map((g) => g[0] + 'x' + g[1]).join(',') || '-'));
+  },
+  // 1552 NewYearInfo：huodongdata[].intValue = 已购数、ydAllcount = 手上英魂、ydcount = 累计兑换数。
+  1552: (_d, ctx, uuid) => ctx.send(1552, hjyExchangePayload(ctx.player), 0, uuid),
+  // 1553 IntStrMsg{intValue:数量, strValue:兑换 id}：只有 req 类型 → code 0 成功 / -1 拒绝。
+  // 客户端成功后只 emit(HERO_EXCHANGE_REFRESH) + 关界面，不弹奖励面板 ⇒ 服务端必须真扣真发。
+  1553: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = hjyExchangeBuy(p, d?.strValue, d?.intValue);
+    if (!p || !r.ok) {
+      ackCode(ctx, 1553, -1, uuid);
+      ctx.log('HJY EXCH BUY ' + (p?.name ?? '-') + ' id=' + r.id + ' n=' + r.n + ' REJECT ' + r.reason +
+        (p ? ' have=' + countItem(p, hjyTokenItem()) : ''));
+      return;
+    }
+    let paid = false;
+    if (!r.cost.length) paid = true;
+    else {
+      paid = consumeItems(p, r.cost);
+      if (paid) for (const c of r.cost) pushItemStock(ctx, p, c.tempId);
+    }
+    if (!paid) { ackCode(ctx, 1553, -1, uuid); ctx.log('HJY EXCH BUY ' + p.name + ' REJECT pay-fail id=' + r.id); return; }
+    if (r.grants.length) springGrantAwards(ctx, r.grants.map(([tempId, count]) => ({ tempId, count })));
+    const total = hjyExchangeCommit(p, r.id, r.n);
+    world.save();
+    ackCode(ctx, 1553, 0, uuid);
+    ctx.log('HJY EXCH BUY ' + p.name + ' id=' + r.id + ' n=' + r.n +
+      ' pay=' + (r.cost[0] ? r.cost[0].tempId + 'x' + r.cost[0].count : '-') +
+      ' got=' + (r.grants.map((g) => g[0] + 'x' + g[1]).join(',') || '-') +
+      ' total=' + total + ' left=' + countItem(p, hjyTokenItem()));
+  },
   // 1556 IdMsg{str:任务 id} -> 空 ack；顺手推 1555（status 3 = 已领取，客户端只在 2 时亮红点）。
   1556: (d, ctx, uuid) => {
     ctx.ack(1556, uuid);
@@ -9969,13 +10052,17 @@ const handlers: Record<number, Handler> = {
     ctx.send(743, p ? sfNewYearInfo(p) : { huodongdata: [], ydcount: 0, ydAllcount: 0 }, 0, uuid);
   },
   746: (d, ctx, uuid) => {
+    // 第 228 轮：donate 不再是硬编码 0，读 748 真扣真发写下的 p.spring.nianDonate（0..100 百分比）。
+    // nianshouHp 仍是 100：本仓库没有年兽血量/击杀事件源（746 的 enterCount 同理无台账）。
+    const p = ctx.player;
+    const donate = Math.max(0, Math.min(100, Number(p?.spring?.nianDonate ?? 0) || 0));
     ctx.send(746, {
       ranklist: { arenaRankPlayer: [], myRank: 0, myScore: 0 },
       myRank: 0,
       timeType: 0,
       time: 0,
       nianshouHp: 100,
-      donate: 0,
+      donate,
       enterCount: 0,
     }, 0, uuid);
   },
@@ -12912,11 +12999,15 @@ const handlers: Record<number, Handler> = {
       ctx.log(`SIGN CLAIM too early id=${id} day=${row.day} login=${days}`);
       return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     }
+    // 第 228 轮修资金口径：SpringSignedData 第 3-9 行七天全发 `10004,20/20/30/…`（绑钻），
+    // 原实现在这里只认 10003，10004 落进 `p.money += n`（金币袋）⇒ 绑钻记成金币且重登也改不回来。
+    // 口径与服务端 canonical 一致：10001/10002 归 money，10003/10004 归 gold（progress.ts:74 起同口径）。
+    let walletTouched = false;
     for (const [tid, n] of row.items) {
       if (isVirtualItem(tid)) {
         if (tid === '10010') p.exp += n;
-        else if (tid === '10003') p.gold += n;
-        else p.money += n;
+        else if (tid === '10003' || tid === '10004') { p.gold += n; walletTouched = true; }
+        else { p.money += n; walletTouched = true; }
       } else {
         addItemToBag(ctx, tid, n);
       }
@@ -12925,6 +13016,8 @@ const handlers: Record<number, Handler> = {
     // 第 195 轮：福利签到/累计签到都算「领取 1 次签到奖励」（F_EverydaySignin）。
     zgOnSignin(p);
     world.save();
+    // 第 228 轮：签到发的是真钱，落库后必须推一次四键钱包（原来只发 732/731，HUD 不刷新）
+    if (walletTouched) pushWalletAll(ctx, p);
     ctx.send(732, { id: kind, strs: [id] }, 0, uuid);
     ctx.log(`SIGN CLAIM kind=${kind} id=${id} day=${row.day} items=${row.items.map(([t, n]) => `${t}x${n}`).join(',')}`);
     // 顺手刷新一次信息，红点/按钮状态立刻变
@@ -13215,10 +13308,28 @@ const handlers: Record<number, Handler> = {
     if (typeof v !== 'number') { ctx.send(498, { it: 0 }, 0, uuid); return; }
     ctx.send(498, { it: v }, 0, uuid);
   },
+  // 748 年兽捐献：客户端 button_juanxian 发 {it: togSel.isChecked ? juanXianCostMax : 1}，
+  // 回 IntMsg{it: 捐献进度百分比}（客户端 onShowJuanXianPro 用 e.it 直接当百分比画进度条与 "N%"）。
+  // 第 228 轮去回显：原来把请求值原样回传（捐 20 就显示 20%，实际什么都没扣没发）。
+  // 现在走 SpringConstData 真值：juanXianCost='I0120051,1' 扣料、juanXianReward='I0090165,1' 发奖、
+  // 进度落 p.spring.nianDonate（sfDonateApply），746 的 donate 字段同口径读它。
   748: (d, ctx, uuid) => {
-    const v = d ? d.it : undefined;
-    if (typeof v !== 'number') { ctx.send(748, { it: 0 }, 0, uuid); return; }
-    ctx.send(748, { it: v }, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ctx.send(748, { it: 0 }, 0, uuid);
+    const snap = springBag0Snapshot(p, sfDonateQuote(p, 1).costTempId);
+    const q = sfDonateApply(p, d ? d.it : undefined);
+    if (!q.ok) {
+      ctx.log('SPRING 748 reject reason=' + (q.reason ?? '?') + ' want=' + q.want + ' cost=' + q.costCount);
+      // 失败也回当前真实进度（code=0 让客户端画面与服务端一致，绝不回一个假百分比）。
+      // 注意：不能拿 q.percent - q.want 反推——满进度时 q.percent 已被 clamp 到 100，减 want 会算出比真实进度更小的值。
+      const cur = Math.max(0, Math.min(100, Number(p.spring?.nianDonate ?? 0) || 0));
+      return ctx.send(748, { it: cur }, 0, uuid);
+    }
+    springPushBag0Spend(ctx, q.costTempId, snap);
+    const got = springGrantAwards(ctx, q.grants);
+    world.save();
+    ctx.log('SPRING 748 ok want=' + q.want + ' cost=' + q.costCount + ' percent=' + q.percent + ' got=' + (got.join(',') || '-'));
+    ctx.send(748, { it: q.percent }, 0, uuid);
   },
   500: (d, ctx, uuid) => {
     const v = d ? d.str : undefined;
@@ -14190,16 +14301,20 @@ function pushSkills(ctx: Ctx) {
  */
 /** 签到类奖励发放（虚拟货币直接进钱包，物品走背包） */
 function grantSignItems(ctx: Ctx, p: PlayerRecord, row: { items: [string, number][] }) {
+  // 第 228 轮：这个函数有 60+ 调用点，原来改完钱包一声不响（只有经验走 applyExp 会自己推）。
+  // 现在累计是否动过钱袋，末尾统一补一次四键推送（同值多推无害，漏推会让 HUD 停在旧值）。
+  let touched = false;
   for (const [tid, n] of row.items) {
     if (isVirtualItem(tid)) {
       if (tid === '10010') p.exp += n;
-      else if (tid === '10003') p.gold += n;
-      else if (tid === '10004') p.gold += n;
-      else p.money += n;
+      else if (tid === '10003') { p.gold += n; touched = true; }
+      else if (tid === '10004') { p.gold += n; touched = true; }
+      else { p.money += n; touched = true; }
     } else {
       addItemToBag(ctx, tid, n);
     }
   }
+  if (touched) pushWalletAll(ctx, p);
 }
 
 /** 领完奖励推一帧最新的 451，红点/按钮立刻刷新 */
@@ -14683,7 +14798,11 @@ function onMonsterDead(ctx: Ctx, id: string) {
   }
   // 掉落：按 server/data/drops.json 的怪物分级表掷（官方 lootId 在客户端配置里无表可查）
   const roll = rollDrops(m.tId);
-  p.money += roll.money;
+  if (roll.money > 0) {
+    p.money += roll.money;
+    // 第 228 轮：14658 那帧 attrsOf 推的是掉钱**之前**的值，之后加钱不再推 ⇒ 每次杀怪 HUD 都差一笔。
+    pushMoneyAll(ctx, p);
+  }
   if (roll.items.length) {
     const dropIds: string[] = [];
     const itemList = roll.items.map((d, i) => {
@@ -15669,15 +15788,18 @@ function claimStateOf(p: PlayerRecord): {
 function grantDropRows(ctx: Ctx, rows: Array<{ tempId: string; count: number }>): void {
   const p = ctx.player;
   if (!p) return;
+  let touched = false;
   for (const row of rows) {
     const tempId = String(row.tempId ?? '');
     const count = Math.max(1, Math.floor(Number(row.count) || 0));
     if (!tempId) continue;
     if (addItemToBag(ctx, tempId, count)) continue;
     if (tempId === '10010') p.exp += count;
-    else if (tempId === '10011' || tempId === '10002') p.money += count;
-    else if (tempId === '10003') p.gold += count;
+    else if (tempId === '10011' || tempId === '10002') { p.money += count; touched = true; }
+    else if (tempId === '10003' || tempId === '10004') { p.gold += count; touched = true; }
   }
+  // 第 228 轮：原实现改完钱袋不推送（调用方 324/325/339 只回 ack），首杀/亲交领到 `10002,100` 时 HUD 不动。
+  if (touched) pushWalletAll(ctx, p);
 }
 
 /** 本地已配置的副本 id 列表（server/data/fuben.json 的键） */

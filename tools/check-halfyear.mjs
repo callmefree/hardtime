@@ -302,6 +302,15 @@ await A.opened;
 if (A.netError()) { console.log('FAIL halfyear (ws connect error ' + HOST + ':' + PORT + ')'); process.exit(1); }
 await login(A, 'test1', p1.id);
 
+// F13②：翻牌要消耗 hyFlipCost() 道具，共享存档里可能已被前几轮吃空（第 227 轮实测 pos=18 被
+// 「HALFYEAR FLIP REJECT」拒掉，code=-1 让断言红）。先用 GM 指令把消耗品补到已知初值再断言。
+{
+  const hyMod = await import('../server/src/halfyear.ts');
+  const cost = hyMod.hyFlipCost();
+  await A.send(9, { str: 'addItem,' + cost.tempId + ',60' });
+  await sleep(200);
+}
+
 // 1) 活动开关 + 签到面板
 A.clear();
 await A.send(1329, null);

@@ -77,6 +77,23 @@ ck('静态：pushWalletAll 推四键', /10001[\s\S]{0,300}?10004/.test(helper('p
 ck('静态：调用点已统一（pushGoldAll ≥ 9）', (idx.match(/pushGoldAll\(/g) ?? []).length >= 10);
 ck('静态：调用点已统一（pushMoneyAll ≥ 10）', (idx.match(/pushMoneyAll\(/g) ?? []).length >= 11);
 
+
+// ---------- 静态 6：虚拟货币 id → 钱袋的映射口径（第 228 轮 wallet-push-gap 修完后的守卫） ----------
+// 背景：store 只有 money/gold 两袋，但配置表里货币 id 有四个：10001/10002 → money，10003/10004 → gold。
+// 历史上 732 签到只判 10003，10004（绑钻）落进 p.money（金币袋）——玩家领到的钱进错袋子且重登也改不回来。
+const sliceBetween = (src, from, to) => { const a = src.indexOf(from); if (a < 0) return ''; const b = src.indexOf(to, a + from.length); return b < 0 ? src.slice(a) : src.slice(a, b); };
+const signBlock = sliceBetween(idx, '  732: (d, ctx, uuid) => {', '  223: (_d, ctx, uuid) => {');
+ck('静态：732 签到把 10004 归 gold（不再落进金币袋）', /'10003' \|\| tid === '10004'/.test(signBlock));
+ck('静态：732 签到落库后有货币推送', signBlock.includes('pushWalletAll(ctx, p)'));
+const signItemsBlock = sliceBetween(idx, 'function grantSignItems(', 'function pushQdInfo(');
+ck('静态：grantSignItems 有货币推送（60+ 调用点共用）', signItemsBlock.includes('pushWalletAll(ctx, p)'));
+ck('静态：grantSignItems 的 10004 归 gold', /tid === '10004'\).*p\.gold \+= n/.test(signItemsBlock));
+const dropBlock = sliceBetween(idx, 'function grantDropRows(', 'function fubenIds(');
+ck('静态：grantDropRows 认 10004 且归 gold', /tempId === '10003' \|\| tempId === '10004'/.test(dropBlock));
+ck('静态：grantDropRows 改完钱袋会推送', dropBlock.includes('pushWalletAll(ctx, p)'));
+ck('静态：杀怪掉钱后补推 money（原来推的是掉钱前的值）', /if \(roll\.money > 0\)[\s\S]{0,160}pushMoneyAll\(ctx, p\);/.test(idx));
+ck('静态：全仓不再有「else p.money += n」式兜底吞掉 10004', !/else p\.money \+= n;/.test(idx));
+
 // ---------- 运行时（可选，连指定端口） ----------
 const PORT = Number(process.env.PORT ?? 0);
 if (!PORT) {

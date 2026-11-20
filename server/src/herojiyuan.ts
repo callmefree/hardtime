@@ -9,11 +9,11 @@
  *  1546  IntStrMsg    -> Int4StrMsg          商店购买 {intValue:count, strValue:shopId}
  *  1547  -            -> HeroJiYuanGoldInfo  奖池 + 每日任务列表
  *  1548  -            -> HeroJiYuanRankInfo  排行榜
- *  1549  IntMsg{it}   -> IdsMsg              扭蛋抽奖（it = 1 牛蛋 / 2 龙蛋）
+ *  1549  IntMsg{it}   -> IdsMsg              扭蛋抽奖（it = 抽几次 1/5/10，strs 长度恒等于 it）
  *  1550  IntMsg{it}   -> HeroJiYuanCollectInfo 扭蛋收藏面板
- *  1551  IdMsg{str}   -> （无）              领取某一组（空 ack）
+ *  1551  IdMsg{str}   -> （无）              领取某一组（code 0 / -1，正文恒空）
  *  1552  -            -> NewYearInfo         兑换页（代币 + 商品已购数）
- *  1553  IntStrMsg    -> （无）              兑换购买 {intValue:count, strValue:id}
+ *  1553  IntStrMsg    -> （无）              兑换购买 {intValue:count, strValue:id}（code 0 / -1）
  *  1556  IdMsg{str}   -> （无）              领取每日任务 {str:taskId}
  *  1554  （只推）     -> Int2Msg             it1=actOpenState / it2=exOpenState
  *  1555  （只推）     -> Accepttask          status 2 才会亮任务红点
@@ -37,9 +37,13 @@
  * 活动结束时间：activityOpenTimeData 里**没有**英雄纪元的活动 key（只有 chunjie_bigHongBao /
  * yuanzhengwaiyu_huodong 等），所以只能合成一个进程内固定的 7 天窗口，重启会重新计时。
  *
- * 诚实边界：本轮只做「只读信息 + code 0 应答」。领取/购买类（1542/1544/1546/1551/1553/1556）
- * 都不写玩家存档，因此重复领取不会报错、也不会真的发道具；签到 state 一律 1（未达成）、
- * 礼包/商店已购数一律 0、扭蛋可抽数一律 1，重启无副作用。
+ * 诚实边界（第 228 轮改写）：本家族现在**写存档**（落 p.hjy）：
+ *   - 1549 真扣扭蛋币 niudanCost、按 HeroEggData.weight 加权抽、记 p.hjy.eggs、type=3 空蛋档发 award 列；
+ *   - 1551 按「集齐 iconId 列全部蛋」判定，真发 HeroEggGroupData.awards，记 p.hjy.claimed；
+ *   - 1553 真扣英魂 exChangeItemId（单价 currPrice × 数量），真发 HeroJiYuanExchangeData.awards，记 p.hjy.exch。
+ * 仍是「本地设计值·非官方还原」的只有两处：buyNum<0 组的领取上限按 1 次、niuDanChouNum 的语义推断。
+ * 既存缺口（本轮不动）：1542 签到 / 1544 礼包 / 1546 商店 / 1556 任务仍只回 code，
+ * 所以扭蛋币 I0120033 目前只能靠 GM 或老存档获得。
  */
 import { readFileSync } from 'node:fs';
 
@@ -242,40 +246,201 @@ export function hjyEggIdsOf(row: Row): string[] {
         .filter((s) => s.length > 0);
 }
 
-/** 1549 IdsMsg：每组取第一颗去重后的蛋，最多三颗（客户端只拿 strs 播抽奖动画）。 */
-export function hjyEggDrawPayload(box: unknown) {
-    const strs: string[] = [];
-    for (const row of hjyEggRows(box)) {
-        const ids = hjyEggIdsOf(row);
-        if (ids.length && !strs.includes(ids[0])) strs.push(ids[0]);
-        if (strs.length >= 3) break;
-    }
-    return { strs };
+/* ==================== 第 228 轮：玩家侧状态（蛋 / 领取 / 兑换） ==================== */
+
+export interface HjyState {
+  eggs?: Record<string, number>;
+  claimed?: Record<string, number>;
+  draws?: number;
+  exch?: Record<string, number>;
+  exchTotal?: number;
 }
 
-/** 1550 HeroJiYuanCollectInfo：list[].id = 组 id，list[].list = 该组蛋（IntStrMsg）。 */
-export function hjyEggCollectPayload(box: unknown) {
-    const list = hjyEggRows(box).map((r) => ({
-        id: r.id,
-        status: 1,
-        list: hjyEggIdsOf(r).map((eggId) => ({ strValue: eggId, intValue: 1 })),
-    }));
-    return { list, niuDanChouNum: 0 };
+export interface HjyPlayerEx extends HjyPlayer {
+  items?: { tempId: string; count: number }[];
+  hjy?: HjyState;
 }
 
-/** 1552 NewYearInfo：huodongdata = HeroJiYuanExchangeData 的 id + 已购数。 */
-export function hjyExchangePayload() {
-    const huodongdata = readTable('HeroJiYuanExchangeData').map((r) => ({ strValue: r.id, intValue: 0 }));
-    return { huodongdata, ydcount: 0, ydAllcount: 0, hdEndTime: String(HJY_END_MS) };
+export function hjyStateOf(p: HjyPlayerEx | null | undefined): HjyState {
+  if (!p) return {};
+  if (!p.hjy) p.hjy = {};
+  const s = p.hjy;
+  if (!s.eggs) s.eggs = {};
+  if (!s.claimed) s.claimed = {};
+  if (!s.exch) s.exch = {};
+  if (s.draws === undefined) s.draws = 0;
+  if (s.exchTotal === undefined) s.exchTotal = 0;
+  return s;
 }
 
-/** 1553 只回 code，不吃 return 值；这里给测试/文档留一个可断言的形状。 */
-export function hjyExchangeBuyPayload(exchId: unknown, count: unknown) {
-    const key = String(exchId ?? '');
-    const hit = readTable('HeroJiYuanExchangeData').some((r) => r.id === key);
-    return { ok: hit, id: key, count: Math.max(1, intOf(count, 1)) };
+export function hjyItemCount(p: HjyPlayerEx | null | undefined, tempId: string): number {
+  return (p?.items ?? []).filter((i) => i.tempId === tempId).reduce((n, i) => n + Math.max(0, intOf(i.count, 0)), 0);
 }
 
+export function hjyConst(key: string): string {
+  return String(readTable('HeroJiYuanConstData').find((r) => r.key === key)?.value ?? '').trim();
+}
+
+export function hjyTokenItem(): string {
+  return hjyConst('exChangeItemId') || 'I0120034';
+}
+
+export function hjyDrawCost(): [string, number] {
+  const seg = hjyConst('niudanCost').split(',');
+  const tid = String(seg[0] ?? '').trim();
+  return [tid || 'I0120033', Math.max(1, intOf(seg[1], 1))];
+}
+
+export function hjyItems(raw: unknown): [string, number][] {
+  const out: [string, number][] = [];
+  for (const seg of String(raw ?? '').split(';')) {
+    const part = seg.split(',');
+    const tid = String(part[0] ?? '').trim();
+    const n = Math.max(0, intOf(part[1], 0));
+    if (tid && n > 0) out.push([tid, n]);
+  }
+  return out;
+}
+
+export function hjyEggSpecsOf(row: Row): { id: string; need: number }[] {
+  const out: { id: string; need: number }[] = [];
+  for (const seg of String(row.iconId ?? '').split(';')) {
+    const part = seg.split(',');
+    const id = String(part[0] ?? '').trim();
+    if (!id) continue;
+    out.push({ id, need: Math.max(1, intOf(part[1], 1)) });
+  }
+  return out;
+}
+
+/** 组领取上限：buyNum>0 用它；-1/0（不限购）在本活动按每组 1 次结算（本地设计值·非官方还原）。 */
+export function hjyGroupLimit(row: Row): number {
+  const n = intOf(row.buyNum, 1);
+  return n > 0 ? n : 1;
+}
+
+function hjyEggPool(): Array<{ id: string; weight: number; type: number; award: string }> {
+  return readTable('HeroEggData')
+    .map((r) => ({ id: String(r.id ?? '').trim(), weight: Math.max(0, intOf(r.weight, 0)), type: intOf(r.type, 0), award: String(r.award ?? '') }))
+    .filter((x) => x.id.length > 0 && x.weight > 0);
+}
+
+/** 1549 结算（纯函数）：it ∈ {1,5,10}；扣 niudanCost；strs 长度恒等于 it（客户端 aniList 用它选动画）。 */
+export function hjyEggDraw(p: HjyPlayerEx | null | undefined, times: unknown) {
+  const [costId, per] = hjyDrawCost();
+  const n = intOf(times, 0);
+  const empty = { ok: false, n: 0, cost: [] as { tempId: string; count: number }[], strs: [] as string[], grants: [] as [string, number][], eggIds: [] as string[] };
+  if (!p || !(n === 1 || n === 5 || n === 10)) return empty;
+  const need = per * n;
+  if (hjyItemCount(p, costId) < need) return { ...empty, n };
+  const pool = hjyEggPool();
+  const total = pool.reduce((s, x) => s + x.weight, 0);
+  if (!pool.length || total <= 0) return empty;
+  const strs: string[] = [];
+  const grants: [string, number][] = [];
+  const eggIds: string[] = [];
+  for (let i = 0; i < n; i++) {
+    let r = Math.random() * total;
+    let pick = pool[pool.length - 1];
+    for (const x of pool) { r -= x.weight; if (r <= 0) { pick = x; break; } }
+    strs.push(pick.id);
+    if (pick.type === 3) { for (const g of hjyItems(pick.award)) grants.push(g); } else { eggIds.push(pick.id); }
+  }
+  return { ok: true, n, cost: [{ tempId: costId, count: need }], strs, grants, eggIds };
+}
+
+export function hjyEggAdd(p: HjyPlayerEx | null | undefined, ids: string[]): number {
+  if (!p) return 0;
+  const s = hjyStateOf(p);
+  const eggs = s.eggs ?? (s.eggs = {});
+  let n = 0;
+  for (const id of ids) { if (!id) continue; eggs[id] = (eggs[id] ?? 0) + 1; n++; }
+  s.draws = (s.draws ?? 0) + ids.length;
+  return n;
+}
+
+/** 1550 HeroJiYuanCollectInfo：status 0 未集齐 / 1 可领 / 2 已领；list[].intValue = 拥有数量。 */
+export function hjyEggCollectPayload(p: HjyPlayerEx | null | undefined, box: unknown) {
+  const s = hjyStateOf(p);
+  const eggs = s.eggs ?? {};
+  const claimed = s.claimed ?? {};
+  const list = hjyEggRows(box).map((r) => {
+    const groupId = String(r.id ?? '');
+    const specs = hjyEggSpecsOf(r);
+    const got = claimed[groupId] ?? 0;
+    const full = specs.length > 0 && specs.every((x) => (eggs[x.id] ?? 0) >= x.need);
+    const status = got >= hjyGroupLimit(r) ? 2 : full ? 1 : 0;
+    return { id: groupId, status, list: specs.map((x) => ({ strValue: x.id, intValue: eggs[x.id] ?? 0 })) };
+  });
+  const [costId, per] = hjyDrawCost();
+  return { list, niuDanChouNum: Math.floor(hjyItemCount(p, costId) / per) };
+}
+
+/** 1551 判定（纯函数）：集齐且未达上限才 ok；奖励由 handler 用 springGrantAwards 真发。 */
+export function hjyEggClaim(p: HjyPlayerEx | null | undefined, groupId: unknown) {
+  const key = String(groupId ?? '');
+  const no = { ok: false, reason: '', id: key, grants: [] as [string, number][] };
+  if (!p) return { ...no, reason: 'no-player' };
+  const row = readTable('HeroEggGroupData').find((r) => String(r.id ?? '') === key);
+  if (!row) return { ...no, reason: 'no-row' };
+  const s = hjyStateOf(p);
+  const got = (s.claimed ?? {})[key] ?? 0;
+  const limit = hjyGroupLimit(row);
+  if (got >= limit) return { ...no, reason: 'limit' };
+  const specs = hjyEggSpecsOf(row);
+  if (!specs.length) return { ...no, reason: 'no-egg-config' };
+  const eggs = s.eggs ?? {};
+  const miss = specs.filter((x) => (eggs[x.id] ?? 0) < x.need).map((x) => x.id);
+  if (miss.length) return { ...no, reason: 'not-collected:' + miss.join('|') };
+  return { ok: true, reason: 'ok', id: key, grants: hjyItems(row.awards) };
+}
+
+export function hjyEggClaimCommit(p: HjyPlayerEx | null | undefined, groupId: unknown): number {
+  if (!p) return 0;
+  const key = String(groupId ?? '');
+  const s = hjyStateOf(p);
+  const claimed = s.claimed ?? (s.claimed = {});
+  claimed[key] = (claimed[key] ?? 0) + 1;
+  return claimed[key];
+}
+
+/** 1552 NewYearInfo：huodongdata[].intValue = 已购数；ydcount = 累计件数；ydAllcount = 手上英魂。 */
+export function hjyExchangePayload(p: HjyPlayerEx | null | undefined) {
+  const s = hjyStateOf(p);
+  const ex = s.exch ?? {};
+  const huodongdata = readTable('HeroJiYuanExchangeData').map((r) => ({ strValue: r.id, intValue: ex[r.id] ?? 0 }));
+  return { huodongdata, ydcount: s.exchTotal ?? 0, ydAllcount: hjyItemCount(p, hjyTokenItem()), hdEndTime: String(HJY_END_MS) };
+}
+
+/** 1553 结算（纯函数）：限购夹取 + 扣 currPrice×n 英魂 + 奖励按 n 倍放大。 */
+export function hjyExchangeBuy(p: HjyPlayerEx | null | undefined, exchId: unknown, count: unknown) {
+  const key = String(exchId ?? '');
+  const no = { ok: false, reason: '', id: key, n: 0, cost: [] as { tempId: string; count: number }[], grants: [] as [string, number][] };
+  if (!p) return { ...no, reason: 'no-player' };
+  const row = readTable('HeroJiYuanExchangeData').find((r) => String(r.id ?? '') === key);
+  if (!row) return { ...no, reason: 'no-row' };
+  const s = hjyStateOf(p);
+  const bought = (s.exch ?? {})[key] ?? 0;
+  const limit = intOf(row.buyNum, -1);
+  let n = Math.max(1, Math.min(999, intOf(count, 1)));
+  if (limit >= 0) n = Math.min(n, limit - bought);
+  if (n <= 0) return { ...no, reason: 'limit' };
+  const price = Math.max(0, intOf(row.currPrice, 0));
+  const coin = hjyTokenItem();
+  const need = price * n;
+  if (need > 0 && hjyItemCount(p, coin) < need) return { ...no, reason: 'no-coin' };
+  return { ok: true, reason: 'ok', id: key, n, cost: need > 0 ? [{ tempId: coin, count: need }] : [], grants: hjyItems(row.awards).map(([t, c]) => [t, c * n] as [string, number]) };
+}
+
+export function hjyExchangeCommit(p: HjyPlayerEx | null | undefined, exchId: unknown, n: number): number {
+  if (!p) return 0;
+  const key = String(exchId ?? '');
+  const s = hjyStateOf(p);
+  const ex = s.exch ?? (s.exch = {});
+  ex[key] = (ex[key] ?? 0) + Math.max(0, intOf(n, 0));
+  s.exchTotal = (s.exchTotal ?? 0) + Math.max(0, intOf(n, 0));
+  return s.exchTotal;
+}
 /** 配置表行数（探针 --unit 用，避免直接读盘）。 */
 export function hjyTableSizes() {
     return {

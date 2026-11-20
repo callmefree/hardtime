@@ -282,6 +282,8 @@ export interface SfState {
   cjb: Record<string, number>;
   /** 累计充值源晶（元）—— 本仓库没有充值流水，缺省 undefined 即"未接" */
   recharge?: number;
+  /** 年兽捐献进度百分比（0..100，748 真扣真发，见 sfDonateApply） */
+  nianDonate?: number;
 }
 
 export function sfDayKey(now = Date.now()): string {
@@ -310,6 +312,7 @@ export function sfStateOf(p: any, now = Date.now()): SfState {
     cjb: numMap(cur.cjb),
   };
   if (typeof cur.recharge === 'number' && Number.isFinite(cur.recharge)) st.recharge = Math.max(0, cur.recharge);
+  if (typeof cur.nianDonate === 'number' && Number.isFinite(cur.nianDonate)) st.nianDonate = Math.max(0, Math.min(100, cur.nianDonate));
   return st;
 }
 
@@ -318,6 +321,9 @@ export function sfStateSave(p: any, st: SfState): void {
   if (!p) return;
   const out: SfState = { day: st.day, dayCount: st.dayCount, exchange: st.exchange, gift3: st.gift3, cjb: st.cjb };
   if (st.recharge !== undefined) out.recharge = st.recharge;
+  // 注意：sfStateSave 是按白名单重建 p.spring 的，任何新台账字段必须同时加进这里，
+  // 否则下一次 744/756 结算就会把它整键抹掉（第 228 轮 nianDonate 就踩在这个坑上）。
+  if (st.nianDonate !== undefined) out.nianDonate = st.nianDonate;
   p.spring = out;
 }
 
@@ -539,4 +545,57 @@ export function sfTableSizes(): { exchange: number; gift3: number; cjb: number; 
     cjb: sfCjbRows().length,
     uplv: table('chuanJiaBaoUplvData').rows.length,
   };
+}
+
+/* ==================== 748 年兽捐献（SpringConstData 真值） ==================== */
+
+export interface SfDonateQuote {
+  ok: boolean;
+  reason?: string;
+  /** 本次捐献单位数（客户端只发 1 或 juanXianCostMax=20） */
+  want: number;
+  /** 消耗：juanXianCost 的单位价 × want */
+  costTempId: string;
+  costCount: number;
+  /** 奖励：juanXianReward × want */
+  grants: SfAward[];
+  /** 捐献进度百分比（0..100） */
+  percent: number;
+}
+
+/** SpringConstData：juanXianCost='I0120051,1' / juanXianCostMax=20 / juanXianReward='I0090165,1'。
+ *  进度口径：每捐 1 个单位 = +1%，上限 100（本地设计值·非官方还原，官方公式不在仓库内）。 */
+export function sfDonateQuote(p: any, countRaw: unknown): SfDonateQuote {
+  const cost = String(sfConst('juanXianCost') || 'I0120051,1').split(',').map((s) => s.trim());
+  const reward = String(sfConst('juanXianReward') || 'I0090165,1').split(',').map((s) => s.trim());
+  const max = Math.max(1, intOf(sfConst('juanXianCostMax'), 20));
+  const want = Math.min(max, Math.max(1, intOf(countRaw, 1)));
+  const costTempId = cost[0] || 'I0120051';
+  const costCount = Math.max(1, intOf(cost[1], 1)) * want;
+  const grantTempId = reward[0] || 'I0090165';
+  const grantCount = Math.max(1, intOf(reward[1], 1)) * want;
+  const st = sfStateOf(p);
+  const cur = Math.max(0, Math.min(100, intOf(st.nianDonate, 0)));
+  const q: SfDonateQuote = {
+    ok: true,
+    want,
+    costTempId,
+    costCount,
+    grants: [{ tempId: grantTempId, count: grantCount }],
+    percent: Math.min(100, cur + want),
+  };
+  if (cur >= 100) { q.ok = false; q.reason = 'full'; }
+  else if (sfBagCount(p, costTempId) < costCount) { q.ok = false; q.reason = 'insufficient'; }
+  return q;
+}
+
+/** 真扣真发：扣 juanXianCost、发 juanXianReward、进度 +want（≤100），台账写 p.spring.nianDonate。 */
+export function sfDonateApply(p: any, countRaw: unknown): SfDonateQuote {
+  const q = sfDonateQuote(p, countRaw);
+  if (!q.ok) return q;
+  if (!sfBagSpend(p, q.costTempId, q.costCount)) return { ...q, ok: false, reason: 'insufficient' };
+  const st = sfStateOf(p);
+  st.nianDonate = q.percent;
+  sfStateSave(p, st);
+  return q;
 }

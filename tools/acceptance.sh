@@ -99,6 +99,7 @@ run copy_scene_unit   node tools/check-copy-scene.mjs --unit
 run guild_long_unit   node tools/check-guild-long.mjs --unit
 run activities_unit   node tools/check-activities.mjs --unit
 run herojiyuan_unit   node tools/check-herojiyuan.mjs --unit
+run herojiyuan_e2e    bash tools/run-herojiyuan-e2e.sh
 run fate_unit         node tools/check-fate.mjs --unit
 run tuanben_unit      node tools/check-tuanben.mjs --unit
 run tbc_unit          node tools/check-tbc.mjs --unit
@@ -171,6 +172,10 @@ run magicbox1304_e2e  bash tools/run-magicbox1304-e2e.sh
 # 第 226 轮：货币推送口径（方案 A 一袋双键镜像）+ 跨服 42 守卫
 run wallet_attrs      env PORT=9100 PROTO_DIR=hot WORLD=server/data/world.json node tools/check-wallet-attrs.mjs
 run cross42_guard     node tools/check-cross42-guard.mjs
+run chathist_unit     node tools/check-chathist.mjs
+run chathist_e2e      bash tools/run-chathist-e2e.sh
+run spring_donate_unit node tools/check-spring-donate.mjs
+run spring_donate_e2e bash tools/run-spring-donate-e2e.sh
 # 端到端探针 tools/check-zidongjinshi.mjs 依赖 WORLD_FILE 独立副本（落盘断言），按需起服后单独跑，不进全量套件。
 
 # 2) 双表对比（HOT + OLD 都要在）
