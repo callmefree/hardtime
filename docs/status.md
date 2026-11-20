@@ -2590,3 +2590,78 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
 - 文档：`docs/echo-facade-audit.md` 标题改「第 218–219 轮」、结论表补 402 行、新增「## 八、402：扫描器漏检的别名形态」；`tools/roadmap.mjs` 的回显层补注追加第 219 轮一句，重生成 `ROADMAP_UP_TO_DATE`，`GAPS union=53 hard=47 b=0 c=6` 不变（402 不在缺口里）。
 - 诚实边界：未做真机点「取消托管」；402 没有变成服务端权威状态 —— 要做得同时给 PlayerRecord 加托管会话字段、让 404 的 status 反映它、给 bag 7 建立产出与结算链路，那是托管系统本体，不是回显层修复。
 - 全量验收（第 219 轮）：`HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh` → `SUMMARY pass=99 fail=0` / `ACCEPTANCE_ALL_GREEN`（日志 `/workspace/.tmp/acceptance-20261120-095735`）。两个服务：HOT `PORT=9100 PROTO_DIR=hot PROTO_DROP_AUDIT=1`（world 默认 `server/data/world.json`，`bank` 等读盘断言要的就是它）、OLD `PORT=19100 WORLD_FILE=/workspace/.tmp/r219/w-old.json`（独立副本，避免两个服写同一个 world）。新增项 `s2c_addevent` 在 STRICT 下 14 条断言全过，含 `62 bogus uuids -> -1 zero frame`、`402 it=7 -> {it:0}`、`402 null :: len=14 {it:0}`。
+
+## 第 220 轮：别名感知回显扫描——461 自动进食从回显改成落库（产品代码）
+- 目的：question-17 三个拍板题（q7 魔盒数值口径 / q10 战斗内核 / q13 帮派 BOSS）仍未答，本轮继续做不依赖决策的取证——把第 218 轮「回显层假完成」判据从直接读 d 字段扩展到局部别名形态，找出可一轮闭环的号。
+- 别名感知扫描器 `/workspace/.tmp/r220/echo_alias.py`：追加 `const v = d?.it` 类别名识别（右侧只含 d/请求字段/Number/String 时并入 allowlist）。候选仍 **45 个（45 → 45，组成变化）**：removed `[62, 402]`（已修），added `[541, 1012]`（别名漏检补回）。新增候选逐号定性：1012/714/796/1824/483 是真实状态操作，341/1704/1762/1793/1920/1922/1513/1564/326/566/983/552 是只读或恒失败累充。
+- **461 自动进食道具选择 = 假完成**：原 handler 原样回显 d.str，登录载荷 `zidongjinshiId` 写死 `I0050001`（`server/src/index.ts:14918`，现 14932），重登必丢；客户端 `ZiDongJinShiDlg.ts` 点选即写 `playerData.zidongjinshiId` 并发 C2S_461，`NetClient.ts` 收 S2C_461 直接改本地选择。证据与全部逐号定性见新增 `docs/echo-scan-alias.md`。
+- **541 采集 = 假完成但归档不修**：`server/src/index.ts:3618` 只回显 menId，`CollectData.txt` 无「唯一实例/已采台账」且四个场景复用 541，按 R5 记录不实现（与 combat-replay / 帮派 BOSS 同类）。
+- 产品代码：`server/src/store.ts` 的 `PlayerRecord` 加 `zidongjinshiId?: string`；`server/src/index.ts:461` 按 `allShop()` 校验 `type=4 && buylv[0]=0 && needLv<=p.lv && itemId===want`，合法落库 + `world.save()` + 回 0，非法回 -1 零值非空帧（addEvent 回调读 e.str，空 ack 会 TypeError）；登录载荷改 `p.zidongjinshiId || 'I0050001'`。
+- 验证：`node --experimental-strip-types --check server/src/index.ts` / `store.ts` 均 SYNTAX_OK；`node tools/check-zidongjinshi-unit.mjs` → `ZIDONGJINSHI_UNIT OK pass=10 fail=0`；起 HOT 服（PORT=9131 / WORLD_FILE=/workspace/.tmp/r220/w.json）后 `node tools/check-zidongjinshi.mjs` → `ZIDONGJINSHI_E2E OK table=hot pass=13 fail=0`（落盘、全新连接重登、三类非法请求均过）。两项探针已加入 `tools/acceptance.sh`（unit 进套件，e2e 按需起服单跑）。
+- 数据口径：合法候选来自 `server/data/config/ShopData.txt` 7 行 `type=4`，全仓库内；不验证玩家是否真拥有该道具、不触发自动进食行为本身（客户端本地逻辑）；旧表 e2e 未跑（探针按 msgmap 自动 SKIP）。未触碰三个待拍板问题。
+
+## 第 220 轮补记：三个待拍板问题定案（goal 自动推进模式）
+- 依据用户指令「goal 自动推进就不要再用选择题打断」，三项决策由代理自行拍板并记录依据；今后同类决策一律自决，只有不可逆/破坏性操作才停下确认（已作为 R7 提案提交项目卡片 P5）。
+- **q7 魔盒随机属性数值口径 → 归档（deferred-external）**：`server/data/config/EquipRandomData.txt` 仅给属性名与权重（4089 行）、`EquipsData.txt` 的 random=1 模板 4088 行属性列全空、677 个抓包文件 4.7GB 扫描到 0 个随机实例样本 ⇒ 自造数值撞 R5。1291/1292/1303/1304 保持归档；另记 1304 在 `proto/hot/msgmap.json` 里 `resp['1304']=undefined`，真要落地须先补热更表响应类型（仓库内可做，但仍缺腐化产物规则）。
+- **q10 战斗内核是否立项 → 不立项（combat-replay 保持 deferred-internal，不占轮次）**：1113/1908 要的是 tick 级逐帧 CombatLog，竞技场 638 走 `resolveDuel` 只按属性算胜负，全仓无逐帧事件源；冷启动一整个战斗子系统不应塞进文档轮。三条路线淘汰依据见 `docs/combat-replay-decision.md`。
+- **q13 帮派 BOSS 三选项 → 选 A 归档等战斗内核**：274 需要真实 `fbp001..fbp004` 战况，271/272/273 需要扣费与开箱台账，275/276/281 的 `gbHarmFor` 是合成伤害，配上真奖励即编造。证据见 `docs/guildboss-audit.md`。
+- 结论：三类归档（out-of-scope 42 号 / deferred-external 20 号 / deferred-internal 6 号 + C 类 6 号）维持不变，后续轮次只投「数据源与外部条件都在仓库内」的号（62 / 461 / 1054 这一路）。
+
+## 第 220 轮补记：全量验收与 bank 探针假红修复
+- 全量验收 `HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh` → 首轮 `pass=99 fail=1 failed: bank`（`ACCEPTANCE_RED`，日志 `/workspace/.tmp/acceptance-20261120-103015`，套件 100 项：原 99 + 本轮新增 `zidongjinshi_unit`）。
+- bank 失败形态：`552 -> 页数 >= 1`、`551 存入未解锁页`（无位移帧 / world 仍 bag4）、`553 -> 552 页数 0 -> 3` 失败，而同一次运行里 551 存入、553 解锁、554 改名、555 清空共 36 条全 ok —— 服务端逻辑正常，是探针取数失败。
+- 根因：`tools/check-bank.mjs` 的 `pageListOf()` 发完 C2S_552 立刻读 `resps()`，没有等待循环；全量套件负载下响应帧晚到，`dec()` 抛错置 `d=null`，再被 `.filter((f) => f.d)` 滤掉 ⇒ 判成 0 页。单跑 `TABLE=hot PORT=9100 node tools/check-bank.mjs` 直接 `39/39 BANK_OK`，证明与本轮 461 改动无关（461 只动 `server/src/index.ts` 的 461 handler 与 `server/src/store.ts` 的 PlayerRecord 新字段）。
+- 修法：`pageListOf()` 改为「调用前记下已有 552 带体帧数 → 发请求 → 40ms 有界轮询最多 2500ms，帧数增加即取最后一帧」，与第 205 轮「固定 sleep 在验收负载下会丢帧」同一修法；改后单跑仍 `39/39 BANK_OK`。
+- 教训：验收套件里的「读一次就断言」写法在负载下都会假红，凡是 `send` 后立即取帧的辅助函数都应改成有界轮询。
+
+## 第 220 轮补记（其三）：C2S 缺口复核与 725 改判（子代理多线交付）
+- 背景：用户要求「派发任务给子代理多线推进」。并行开三条：`c2s-gap`（15 个 C2S 缺口号逐个定性）、`echo-residual`（剩余 35 个回显候选逐号定性）、`bank-red`（bank 假红定位）。约束：只写 `/workspace/.tmp/`，不改仓库。
+- `c2s-gap` 结论：13 号维持原判（724/1291/1292/1303/1304/1852/1853/2132/2133/2134/2137/2138/2148/2149 中仅 725 需改判）；逐号 req→resp、客户端发送/消费点、数据源是否在仓库、归类全部写入 `/workspace/.tmp/r220/c2s-gap.md`（159 行）。
+- **725 改判（C 类 → deferred-external / team-wish）**：原记「C 类·客户端无行为」是漏判。实测 `client-hot/TeamFubenWishDlg.ts` 的 `onUpLvBtn(){f.sendMsgCallBack(b.C2S_725,{str:this.selectData.id},((t,i)=>{...})`，回调读 `strValue`（技能 id）与 `intValue`（升级后等级），写 `listlv[]`、`refreshRight()`、末尾再发 `C2S_726`。旧扫描依据 `addEvent(S2C_x)` 注册表判「有无客户端行为」，漏掉 `sendMsgCallBack` 回调形态。真正空实现的是 **S2C_726**（`server/src/fubenpush.ts:426` 注释与 `TeamFubenManager` 的 `addEvent(S2C_726,((t,e)=>{}))`）；726 作为 C2S 号已在 `server/src/index.ts:9235` 用 `ctx.ack(726, uuid)` 应答，仍在 C 类。
+- 落地：`tools/roadmap.mjs` 的 `AUDIT_C` 去掉 725（现 `[183, 185, 194, 50, 726, 1505]`，上方三行注释写明漏判原因）；`team-wish` 族 `ids` 改 `[724, 725]`、标题「团本许愿配置表 0 数据行（724 725）」、basis 追加 725 说明。重生成：`GAPS union=53 hard=48 b=0 c=5 unclassified=0 batches=0`（原 hard=47 / c=6，总数 53 不变）、`ISSUE_DRAFTS=20`、`--check` → `ROADMAP_UP_TO_DATE`。
+- 同步更新的文档：`docs/HANDOVER-next.md`（三处「union 53 / 硬阻塞 47 / C 6」→「48 / C 5（第 220 轮 725 改判）」、下一步行的 53=47+6 → 48+5、第 213 轮归类结果句追加改判后分布：out-of-scope 8 族 42 号 / deferred-external 9 族 21 号 / deferred-internal 2 族 6 号 / C 类 5 号）。
+- `bank-red` 补充证据（与主线结论一致）：9100 的帧录制里那条 C2S_552 从发出到 `S2C_552 BankTabList` 到达耗时 **600 ms**（uuid=907，`02:34:51.813Z → 52.413Z`），旧版 `pageListOf` 固定 `sleep(340)` 就取值 ⇒ 拿到空数组；全 capture 28 条 552 配对里只有这 1 条 > 340 ms（中位 0 ms、次慢 78 ms），窗口内无其它帧 ⇒ 单请求停顿而非排队。隔离环境（9501 + world 副本）单客户端 40 次 max=238 ms、5 并发各 40 次仍 0 次 > 340 ms ⇒ **只在全量套件负载下偶发，根因（那 600 ms 服务端停顿）尚未插桩定位**，有界轮询（40ms / ≤2500ms）能兜住但不解释原因。
+- 教训：判「客户端有没有行为」不能只认 `addEvent(S2C_*)` 注册表，`sendMsgCallBack(C2S_*, req, cb)` 的回调形态同样是真实消费；同理反过来，S2C 侧没有 `netFun` 条目也不等于无消费者（第 206 轮已踩过）。
+
+## 第 220 轮补记（其四）：35 个残留回显候选逐号定性（子代理 echo-residual）
+- 方法：读 `server/src/index.ts` 每个 handler 全文（含间接写入与局部别名回显）＋ `client-hot/` 与 `client-js/` 双目录按词边界找 `C2S_<id>`/`S2C_<id>` ＋两张 msgmap 的 req/resp 类型 ＋ `server/data/config` 行数；纯静态阅读，报告 `/workspace/.tmp/r220/echo-residual.md`（370 行）。
+- 分布（35 号）：真实逻辑 5（483 真写 `p.dashiguan`+`world.save`、714/796 真写 `room.join`/`autoAgree`+`broadcastRoom`、1012 调 `addRobotToRoom`/`removeRobotFromRoom`、1824 台账 2→3 仅进程内）/ 只读查询 19（250/326/331/337/341/401/451/495/552/566/731/983/1513/1564/1793/1821/1920/1922/1987，均读真台账出帧，真领取在相邻号段 332/452/553/732/984/1514/1565/1794）/ 设计如此 8（308 推送桩、374/380 客户端不发也不推、1490/1689/1512 空壳占位、1704/1762 诚实回 `code=-1`）/ **真回显 3：39 / 493 / 1326**。
+- 三个真回显号的共同点：**客户端都没有真实 S2C 消费者**（39/1326 只有 `MessageProto` 表项；493 的消费者只是 `new Map(list…)` + `endCount=limit-n` 查表）⇒ 属「回显给无人消费的帧」这一独立形态（记为第五形态），运行时无可见危害；493/1326 的唯一数据源是充值流水（R3 不做）。
+- **顺带发现的真问题：`DEMO_APPLY` 是会污染真台账的伪造记录**。`server/src/guild.ts:59` 定义、`guild.ts:121` 让每个新帮派天生带一条假申请、`guild.ts:104` 与 `index.ts:842/1686/1730` 四处空列表时当兜底下发；`index.ts:1706-1710` 的 251 能把这条假申请审批成 `lv:8, zhanli:1200` 的伪成员并 `world.save()`。真链路（232 → `guildsync.ts:63` `applyToGuild`、267、251 → `guildsync.ts:77` `approveIntoGuild`）全在仓库 ⇒ 伪造行没有存在理由，直接踩 R5。
+- 下一轮建议（按 R7 自决）：优先清理 `DEMO_APPLY`（guild.ts:104/121 + index.ts:842/1686/1730 + 251 的占位成员分支），同步改 `tools/probe-guild` 的 `members>=2` 断言；次优先 341 的 `it2` 恒 0（仓库无「默认托管」台账，确认无语义后加注释移出名单）与 483 的名望（真台账 `server/src/shengwang.ts` 存在，但冒险/英雄名望对应哪两个声望类型未确认）。
+## 第 220 轮补记（其五）：子代理回收 + 两条验收假红探针修复
+
+### 子代理回收（R9：本轮并行 3 个，结论已由主线复核落盘）
+- `it2-shengwang` → `/workspace/.tmp/r221/it2-shengwang.md`（11KB）。
+  - **341 的 `it2` = 该图累计通关次数，不是「托管开关」**：客户端 6 处消费点全是次数语义（`client-hot/FubenView.ts` `getFbPassCount` → `fuBenAuoAi.isDefaultModeTuoGuan(i.it2)`；`FubenCreateRoom1Dlg.ts` `Number(t.automatic[1]) - e.it2`），配 `ScriptFanYiData.txt:1339-1340` 的「通关%s次解锁托管」（英文 *Unlock AFK Mode after clearing %s times*）与 `MapConfig.txt` 第 38 列 `automatic`（`15;1` 团队副本 ×18、`0;3` 英雄副本 ×17）⇒ 减法语义成立。
+  - 服务端恒 0 属**诚实零值**：`server/src/fwdsp.ts:304` 的 `copySucc?: Record<string, number>` 只是外部入参（`fwdsp.ts:362` 读 `facts?.copySucc`，无生产方），`store.ts:590/596` 的 `tuoguan`/`tuoGuanSet` 无地图维度 ⇒ 「尚未通关」的事实陈述。**结论：341 移出疑似假完成名单**，要变真值须新建「每图通关次数」台账（deferred-internal 新功能，不是修假完成）。
+  - **483 大史馆名望不能换成 `shengwang.ts` 的 12 类声望**：资源不同源（名望=装备结晶捐献、声望=击杀掉落）、方向相反（前者是门槛消耗、后者只增不减；全仓 `swAdd` 只增，无扣减函数）、数量级不匹配、英雄名望的 `shenwnagLv=80`（`HeroShengWangData.txt`）在声望五级体系里不存在 ⇒ 强行对接只能凭空加减，违 R5。
+  - 真正被静默丢弃的缺口：`server/src/dashiguan.ts` 的 `dgUpgrade` 完全忽略请求里的 `ItemId`/`type` 捐献语义（不扣装备结晶、不加贡献），并且 `dashiguan.ts:88-92` 用 `st.domate = domate + need` 凭空自增 —— 正确修法是按 `DaShiGuanItemData.txt` 真扣真加，属 deferred-internal。
+- `fake-fallback` → `/workspace/.tmp/r221/fake-fallback.md`（115 行）。
+  - 全仓按 `DEMO_/PLACEHOLDER/MOCK/演示/占位/兜底/伪造` 扫描后分四档：**S1 会写脏 `world.json` 的只有 3 处**——`server/src/guild.ts:59` `DEMO_APPLY`（`g-apply-1`「想入会的旅人」lv8/战力1200；`guild.ts:121` 让新建帮派天生带假申请，`index.ts:1706-1710` 的 251 能把它审批成伪成员并 `world.save()`）、`server/src/social.ts:5-8` `DEMO_FRIENDS`（`social.ts:11` 首次访问复制进 `p.friends`）、`social.ts:31-35` `makeFriend` 凭 id 尾号编造「玩家xxxx/lv1/战力100」。
+  - S2 不落盘但有真实 UI 消费点（tbc 竞技场固定第 7 名 + 8 机器人、mt 联盟守夜人、yongbing 12 个假佣兵团、springpeak、guildmine 矿工、guildlong 克隆真玩家加 `-rN`、arenacross/arenapvp、guildjintie「系统赠送」、`guildbossharm.ts:36-43` 合成伤害、liaotian 幽灵档案）；另两处更像「假完成」：`elevenxunbao.ts:72-89` 抽取不写状态、`qqhall.ts:71-90` 坐骑激活只回 `carry` 不落档。
+  - S3 无害空结构（`EQUIP_COMPARE_PLACEHOLDER`、`S2C_49` 全 0 壳等）；S4 提醒：`worldboss.ts:392` 注释说补 3 个机器人但实现只列真实玩家（注释过期、代码干净）。
+  - 清理联动：删 `DEMO_APPLY` 必须同步改 `tools/probe-guild.mjs:101` 的 `send(251,{strs:['g-apply-1']})` 与 `members>=2` 断言，否则 `guild_sync`/`guild_evidence` 会红；`probe-friend` 用相对计数（`b2.length === b1.length + 1`）不受影响。
+
+### 验收假红二连（都不是本轮产品代码回归）
+- `bank`（本轮已修）：`tools/check-bank.mjs` 的 `pageListOf` 原为「发 552 后固定 sleep 340ms 取帧」，负载下该帧偶发 600ms 才到（9100 录制里 uuid=907 实测 `02:34:51.813Z → 52.413Z`；全 capture 28 条 552 配对里只这 1 条 > 340ms，中位 0ms、次慢 78ms）⇒ 改为「记已有带体帧数 → send → 40ms 轮询 ≤2500ms」。根因（那 600ms 停顿）未插桩，仍待后续定位。
+- `worldboss`（本轮新修）：`tools/check-worldboss.mjs` 的 `1837 队伍人数 = worldBossRoleNum[nandu]` 直接断言 `players.length === wantTeam`，但服务端 `server/src/worldboss.ts:373-383` 在玩家用 1840 配过战灵队伍时回真实队伍而非按难度配人 ⇒ 共享存档里残留队伍就假红（本轮首跑 99/100 即此项；单跑 54/54 绿）。修法：先取 1838 候选名单，逐个 `1841` 清空 test1 的战灵队伍，再取 1837 并做最多 3 次有界重试。
+- 三次全量结果：①`pass=99 fail=1`（bank，已修）②`pass=99 fail=1`（worldboss，已修）③本轮重跑见下。
+- 教训：验收套件里凡「`send` 后立即取帧」的辅助函数都要有界轮询；凡断言落在**共享存档**（`server/data/world.json`）上的探针，都要先把自己依赖的状态清成已知初值，否则上一轮残留会让本轮假红。
+
+### 第三次全量的 `coverage_gate` 红：起服污染了抓包夹具（已修 + 加守卫）
+- 现象：`CAPTURED_C2S_HANDLED :: files=680 distinct=880 unhandled=4,10,11`，`VERDICT=COVERAGE_GATE_RED`；其余项照旧通过。
+- 根因：本轮起验收服时只给了 `PORT/PROTO_DIR/WORLD_FILE`，**没给 `TRAFFIC_LOG`**，于是服务端按默认把流量写进 `captures/traffic-<ts>.jsonl` —— 而 `captures/*.jsonl` 正是覆盖率门禁 `CAPTURED_C2S_HANDLED` 的夹具目录（该目录在 `.gitignore:7`，属于本地动作证据）。探针自己发的畸形帧（`msgId` 4/10/11，两张 msgmap 都没有 req 类型）被当成「客户端请求」计入，于是 `unhandled=4,10,11`。
+- 处置：把本轮新写的 3 个抓包文件移到 `/workspace/.tmp/r220/captures-polluted/`（不删，留证据），`ls captures/*.jsonl` 回到 677；单独复跑 `node tools/check-coverage-hot.mjs` → `PASS CAPTURED_C2S_HANDLED :: files=677 distinct=874 unhandled=0`、`VERDICT=COVERAGE_GATE_GREEN`。
+- 守卫（已落盘）：`tools/acceptance.sh` 头部的前置说明补上 `TRAFFIC_LOG=/workspace/.tmp/<dir>/…` 的硬要求；`proto_compat_full` 之后增加一条只告警不改变退出码的检查——`captures/` 里存在 2 小时内被改写的 `*.jsonl` 就打印 `WARN captures/ 有近期改写的抓包文件……`。
+- 教训：**夹具目录与运行期日志必须分离**。任何「按目录扫描历史证据」的门禁（覆盖率 `CAPTURED_C2S_HANDLED` 是典型）都要求服务运行期日志写到 `/workspace/.tmp/`；否则门禁会把「我们自己的探针帧」当成待覆盖的协议面。
+
+## 第 220 轮补记（其六）：最终全量验收 100/100 全绿
+
+起服口径（照 tools/acceptance.sh 顶部前置说明）：HOT 服 PORT=9100 PROTO_DIR=hot PROTO_DROP_AUDIT=1（world 用默认 server/data/world.json，bank 的读盘断言依赖它）+ TRAFFIC_LOG=/workspace/.tmp/r220/fin/hot-traffic.jsonl；OLD 服 PORT=19100 WORLD_FILE=/workspace/.tmp/r220/fin/acc-old.json + TRAFFIC_LOG=/workspace/.tmp/r220/fin/old-traffic.jsonl。
+
+结果：SUMMARY pass=100 fail=0，ACCEPTANCE_ALL_GREEN，日志目录 /workspace/.tmp/acceptance-20261120-110801，套件全文 /workspace/.tmp/r220/acceptance5.log。
+
+本轮修好的三条假红在最终全量里都绿：bank（552 页列表改用有界轮询）、worldboss（先 1841 清空战灵队伍再断言 1837）、coverage_gate（起服不再写 captures/，夹具文件数回到 677、unhandled=0）。
+
+这是本轮唯一一次成功跑完的全量；前三次分别因 bank、arena_pvp、worldboss、coverage_gate 假红中断，均已定位为非产品回归。

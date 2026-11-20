@@ -2,8 +2,11 @@
 # 全量验收（联机 + 协议 + 覆盖度门禁），一条命令复跑第 75/76 轮以来的全套。
 #
 # 前置（两个服务都要在跑）：
-#   HOT 服：PORT=9100 PROTO_DIR=hot PROTO_DROP_AUDIT=1 WORLD_FILE=server/data/world.json
-#   OLD 服：PORT=19100（默认表）WORLD_FILE=<独立副本>
+#   HOT 服：PORT=9100 PROTO_DIR=hot PROTO_DROP_AUDIT=1 WORLD_FILE=server/data/world.json \
+#          TRAFFIC_LOG=/workspace/.tmp/<dir>/hot-traffic.jsonl
+#   OLD 服：PORT=19100（默认表）WORLD_FILE=<独立副本> TRAFFIC_LOG=/workspace/.tmp/<dir>/old-traffic.jsonl
+#   ！TRAFFIC_LOG 必须指到 /workspace/.tmp/ 下：captures/*.jsonl 是覆盖率门禁的抓包夹具，
+#    探针流量一旦写进去，CAPTURED_C2S_HANDLED 会因我们自己的探针帧假红（第 220 轮实测）。
 # 用法：
 #   bash tools/acceptance.sh                 # 默认 HOT=9100 OLD=19100
 #   HOT_PORT=9200 OLD_PORT=19200 bash tools/acceptance.sh
@@ -30,6 +33,11 @@ run() {
 # 0) 离线门禁：覆盖度棘轮 / 协议差分合规（不需要服务）
 run coverage_gate      node tools/check-coverage-hot.mjs
 run proto_compat_full  node tools/check-proto-compat-full.mjs
+# 夹具污染守卫：captures/ 里有 2 小时内被改写的 *.jsonl，说明有服务把 TRAFFIC_LOG 落在夹具目录，
+# coverage_gate 的 CAPTURED_C2S_HANDLED 可能因此假红（第 220 轮实测）。只告警，不改变退出码。
+if [ -n "$(find captures -maxdepth 1 -name '*.jsonl' -newermt '-2 hours' -print -quit 2>/dev/null)" ]; then
+  echo "WARN captures/ 有近期改写的抓包文件——起服请设 TRAFFIC_LOG=/workspace/.tmp/<dir>/traffic.jsonl"
+fi
 
 # 1) 联机系统（打 HOT 服）
 export TABLE=hot PORT="$HOT_PORT"
@@ -129,6 +137,9 @@ run careerleichong_unit node tools/check-careerleichong.mjs --unit
 run equiprandom_unit    node tools/check-equiprandom.mjs
 # 第 216 轮：1054 装备合成（HechengData 解析/上限/校验/原子扣费/多摞顺序扣）
 run hecheng_unit        node tools/check-hecheng.mjs
+# 第 220 轮：461 自动进食道具选择（ShopData type=4 / needLv 判定，离线单测）
+run zidongjinshi_unit  node tools/check-zidongjinshi-unit.mjs
+# 端到端探针 tools/check-zidongjinshi.mjs 依赖 WORLD_FILE 独立副本（落盘断言），按需起服后单独跑，不进全量套件。
 
 # 2) 双表对比（HOT + OLD 都要在）
 export HOT_PORT OLD_PORT

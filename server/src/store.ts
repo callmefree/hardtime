@@ -72,6 +72,8 @@ export interface PlayerRecord {
   boxes?: Record<string, number>;
   /** 从哪个野外地图进的副本（退出副本时回到这里） */
   returnMapId?: string;
+  /** 第 220 轮：自动进食选中的道具 id（C2S_461 落库，S2C_4 回显；缺省 I0050001） */
+  zidongjinshiId?: string;
   /** 商店已购次数（shopId -> 次数），用于限购 */
   shopBought?: Record<string, number>;
   /** 强化等级：key `${weidu}:${part}` -> lv（缺省 0） */

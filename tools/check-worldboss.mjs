@@ -367,19 +367,30 @@ ck('1835 time 是秒数字符串', !!info && /^\d+$/.test(info.time));
 ck('1835 rank 与累计伤害一致', !!info && (Number(info.maxHurt ?? 0) === 0 ? info.rank === 0 : info.rank >= 1));
 
 // 3) 1837 / 1838 助战
-A.clear();
-const n1837 = A.resps(1837).length;
-await A.send(1837, { str: info.bossId });
-const team = await A.waitResp(1837, n1837);
-ck('1837 有助战队伍', !!team && (team.players ?? []).length >= 1);
-ck('1837 队伍首位是自己', !!team && String(team.players[0].playerMsg.id) === p1.id);
-const wantTeam = { 1: 1, 2: 2, 3: 3, 4: 3, 5: 4, 6: 4, 7: 5, 8: 5, 9: 5, 10: 5, 999: 5 }[info.nandu] ?? 1;
-ck('1837 队伍人数 = worldBossRoleNum[nandu]', !!team && team.players.length === wantTeam);
+// 第 220 轮修：先取 1838 候选名单，再用 1841 把 test1 可能残留的战灵队伍逐个移出，
+// 保证 1837 落到「按难度自动配人」分支。否则上一轮验收（check-partner 会 1840 入队且不清理）
+// 留下的队伍会让本条断言受共享存档影响而假红。
 A.clear();
 const n1838 = A.resps(1838).length;
 await A.send(1838, null);
 const cand = await A.waitResp(1838, n1838);
 ck('1838 有候选列表', !!cand && (cand.players ?? []).length >= 1);
+for (const pl of cand?.players ?? []) { await A.send(1841, { str: String(pl?.playerMsg?.id ?? '') }); }
+const wantTeam = { 1: 1, 2: 2, 3: 3, 4: 3, 5: 4, 6: 4, 7: 5, 8: 5, 9: 5, 10: 5, 999: 5 }[info.nandu] ?? 1;
+// 有界重试：清理 1841 与随后的 1837 之间允许短暂不一致，最多 3 次、每次 150ms，
+// 避免共享存档/负载下取到清理前的旧帧造成假红。
+let team = null;
+for (let attempt = 0; attempt < 3; attempt++) {
+  A.clear();
+  const n1837 = A.resps(1837).length;
+  await A.send(1837, { str: info.bossId });
+  team = await A.waitResp(1837, n1837);
+  if (team && (team.players ?? []).length === wantTeam) break;
+  await new Promise((r) => setTimeout(r, 150));
+}
+ck('1837 有助战队伍', !!team && (team.players ?? []).length >= 1);
+ck('1837 队伍首位是自己', !!team && String(team.players[0].playerMsg.id) === p1.id);
+ck('1837 队伍人数 = worldBossRoleNum[nandu]', !!team && team.players.length === wantTeam);
 
 // 4) 1833 红点 + 1832 战报
 A.clear();

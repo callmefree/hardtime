@@ -66,7 +66,10 @@ const AUDIT_B = [
 // **没有 netFun 条目的 S2C 也会以消息号作为事件广播**，面板用 `addEvent(S2C_x, cb)` 即可收到。
 // ⇒ 第 204 轮「NetClient 里找不到 S2C_1113 ⇒ 改判 C」的判据作废：GuildManager.dealMsg_1113 是真消费者（guildPKComList + initCombatLit），
 //    TeamFbPassView 也真收 S2C_2148/2149 ⇒ 1113/2148/2149 移回 B（缺模型），不进 C 类。
-const AUDIT_C = [183, 185, 194, 50, 726, 725, 1505];
+// 第 220 轮：725 从 C 类移出——client-hot/TeamFubenWishDlg.ts 的 onUpLvBtn() 真实发 C2S_725
+// （sendMsgCallBack(b.C2S_725,{str:this.selectData.id},cb)，回调读 strValue=技能 id、intValue=升级后等级），
+// 旧判定只认 addEvent(S2C_x) 注册表，漏掉了回调形态。C 类因此 7 → 6（726 仍是 C 类）。
+const AUDIT_C = [183, 185, 194, 50, 726, 1505];
 const FAMILIES = [
   {
     slug: 'baoshi',
@@ -272,9 +275,9 @@ const FAMILIES = [
   {
     slug: 'team-wish',
     status: 'deferred-external',
-    basis: 'fubenZhuFuData.txt 只有表头 1 行、0 条数据（本轮已核）；无其它同义许愿表。',
-    title: '团本许愿配置表 0 数据行（724）',
-    ids: [724],
+    basis: 'fubenZhuFuData.txt 只有表头 1 行、0 条数据（本轮已核）；无其它同义许愿表。第 220 轮补入 725（原被误记为 C 类无客户端行为，实测 TeamFubenWishDlg.onUpLvBtn() 真实发 C2S_725），与 724 同一张表阻塞。',
+    title: '团本许愿配置表 0 数据行（724 725）',
+    ids: [724, 725],
     why: 'TeamFubenWishDlg 的 S2C_724 要下发许愿列表（e.list），但 server/data/config/fubenZhuFuData.txt 只有表头 1 行、**0 条数据**；仓库也没有其它许愿/祝福表（NewYearZhuFuData/QingRenZhuFuData 是春节/情人节的祝福语，语义不同）。',
     need: '团本许愿的真实配置（可许愿的 Boss/掉落池与许愿次数规则），或确认该玩法不在本版本开放。',
     after: '解锁 724 与对应 C2S 许愿动作。'
@@ -409,6 +412,8 @@ L.push('> 口径：C2S 可达 = client-hot 源码真实引用（排除 MessagePr
 L.push('> 空帧口径补注（第 215 → 216 轮）：第 215 轮把 ' + q('ctx.ack') + ' 计入下发后 21 个号从缺口转为「已下发」；第 216 轮逐个打开这些空帧背后的 handler，判出 **真实逻辑 16 号 / 设计如此 4 号（726 1869 2124 1955）/ 假完成 1 号（1054 装备合成）**，1054 已改成按 ' + q('HechengData.txt') + ' 真扣真发。证据见 ' + q('docs/empty-ack-audit.md') + '。');
 L.push('> 「已下发但不真实」补注（第 217 轮）：覆盖率只统计有没有下发点，不统计下发的内容是否真实。抽查处帮派 BOSS 族：271 只把请求回显（不扣帮派资金/钻石）、272 回显地图 id（不发宝箱）、273 回显 mapId（不校验 weekJXNum、不发 awards、不写 myAwardStatus）、274 硬编码一条 mapId=' + q('m1003') + ' 的假条目（客户端按 mapId 查 ' + q('GuildBossData') + '，真实 mapId 是 fbp001..fbp004，查不到行）、275/276/281 用战力合成伤害；只有 277 真读配置。证据与三选项见 ' + q('docs/guildboss-audit.md') + '。');
 L.push('> 回显层补注（第 218 轮）：把「响应载荷完全由请求字段拼成、handler 不碰状态」的号自动筛出来（剥注释后 45 个候选），真回显只有 5 个：62 / 271 / 273 / 498 / 500。62 精造继承已按 client-hot JingzaoView 的 S2C_62 语义改成真互换（互换 forgeAttr/forgeScore/lucky/stone + 扣 ConstantData.InheritanceCostBM=500），证据见 ' + q('docs/echo-facade-audit.md') + '；498/500 属充值礼包族（R3 不做）、642 需战斗内核、748 无表无实体。' + '第 219 轮补篇：筛选器漏掉的第 46 个是 402（托管开关）—— handler 把请求值绑到局部变量 v 导致别名逃出 allowlist；服务端没有托管会话（404 的 status 恒 0、store.ts 无运行中字段、bag 7 无产出方），故按客户端语义收紧成只回 1/0。证据见 ' + q('docs/echo-facade-audit.md') + ' 第八节。');
+L.push('> 回显层补注（第 220 轮）：别名感知扫描（把 const v = d?.it 类别名并入 allowlist）后候选仍 45 个，但组成变化（removed 62/402、added 541/1012）。461 自动进食道具选择原为回显式假完成（handler 原样回显、登录写死 I0050001、重登必丢），已按 ShopData type=4 的 7 行候选校验改成真落库（store.ts 加 zidongjinshiId、登录读回），非法回 -1 零值非空帧；541 采集因无唯一实例台账按 R5 归档不修。证据见 ' + q('docs/echo-scan-alias.md') + '。');
+L.push('> 待拍板问题定案（第 220 轮，R7 授权代理自决）：q7 魔盒随机属性数值口径 → 归档 deferred-external（EquipRandomData 只有属性名+权重、EquipsData 的 random=1 模板 4088 行属性列全空、4.7GB 抓包 0 个随机实例样本，自造数值撞 R5）；q10 战斗内核 → 不立项，combat-replay 保持 deferred-internal 不占轮次；q13 帮派 BOSS → 归档等战斗内核。结论：三类归档维持不变，后续轮次只投数据源与外部条件都在仓库内的号（62 / 461 / 1054 这一路）。');
 L.push('');
 // 第 213 轮复审：按用户口径给每族定性，先出汇总表再列细节。
 const tri = {};

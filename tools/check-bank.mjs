@@ -96,10 +96,18 @@ const itemCount = (p, tempId) => (p.items ?? []).filter((it) => it.tempId === te
 const canPay = (p, def) => (def.costGold > 0
   ? Number(p.gold ?? 0) >= def.costGold
   : (def.costItemId ? itemCount(p, def.costItemId) >= def.costItemCount : true));
+// 552 页列表：必须「等到比调用前多一帧」再取，固定 sleep 在验收负载下会漏帧
+// （第 220 轮假红：全量套件里 552 连读两次都是 0 页、单跑 39/39 全绿，根因就是这里没等待）
 const pageListOf = async (c) => {
+  const before = resps(c, 552).filter((f) => f.d).length;
   await c.send(552, null);
-  const r = resps(c, 552).filter((f) => f.d);
-  return r.length ? (r[r.length - 1].d.list ?? []) : [];
+  const t0 = Date.now();
+  while (Date.now() - t0 < 2500) {
+    const r = resps(c, 552).filter((f) => f.d);
+    if (r.length > before) return r[r.length - 1].d.list ?? [];
+    await sleep(40);
+  }
+  return [];
 };
 
 const a = client(), b = client();

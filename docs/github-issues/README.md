@@ -20,7 +20,7 @@
 | 14 | `14-plot-content.md` | 2 |
 | 15 | `15-i18n-pop.md` | 1 |
 | 16 | `16-tantan.md` | 2 |
-| 17 | `17-team-wish.md` | 1 |
+| 17 | `17-team-wish.md` | 2 |
 | 18 | `18-kefu-code.md` | 1 |
 | 19 | `19-recharge-task.md` | 2 |
 | 20 | `20-device-dual-login.md` | 人工验收 |

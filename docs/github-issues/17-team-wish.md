@@ -1,20 +1,20 @@
 <!-- GitHub Issue 草稿（由 tools/roadmap.mjs 生成，勿手改）。
-     标题：团本许愿配置表 0 数据行（724）（1 号）
+     标题：团本许愿配置表 0 数据行（724 725）（2 号）
      建议标签：blocked, protocol, family:team-wish
      归类：条件在仓库外
 -->
 
-# 团本许愿配置表 0 数据行（724）（1 号）
+# 团本许愿配置表 0 数据行（724 725）（2 号）
 
-## 缺的号（1 = C2S 1 + S2C 1）
+## 缺的号（2 = C2S 2 + S2C 1）
 
 ```
-724
+724 725
 ```
 
 ## 归类（第 213 轮复审）
 
-**条件在仓库外**。fubenZhuFuData.txt 只有表头 1 行、0 条数据（本轮已核）；无其它同义许愿表。
+**条件在仓库外**。fubenZhuFuData.txt 只有表头 1 行、0 条数据（本轮已核）；无其它同义许愿表。第 220 轮补入 725（原被误记为 C 类无客户端行为，实测 TeamFubenWishDlg.onUpLvBtn() 真实发 C2S_725），与 724 同一张表阻塞。
 
 ## 为什么现在做不了
 
@@ -30,7 +30,7 @@ TeamFubenWishDlg 的 S2C_724 要下发许愿列表（e.list），但 server/data
 
 ## 验收
 
-- 1 号全部从 `node tools/coverage-hot.mjs` 的缺口清单消失（C2S 进 handlers、S2C 进字面量下发点）。
+- 2 号全部从 `node tools/coverage-hot.mjs` 的缺口清单消失（C2S 进 handlers、S2C 进字面量下发点）。
 - `node tools/check-proto-compat-full.mjs` 保持 PROTO_COMPAT_FULL_OK。
 - 该族有独立 e2e 探针，HOT/OLD 双表各跑 2 轮全绿。
 - `docs/ROADMAP.md` 再生后该族应自动从硬阻塞表消失。

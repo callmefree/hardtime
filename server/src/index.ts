@@ -10068,8 +10068,25 @@ const handlers: Record<number, Handler> = {
     ctx.send(1461, body, 0, uuid);
     ctx.log('JIHZ 1461 open=' + body.intValue + ' end=' + body.strValue);
   },
-  // ---- 461/39 IdMsg 回显：客户端用它查某个 id（461 实测是物品 id）----
-  461: (d, ctx, uuid) => ctx.send(461, { str: String(d?.str ?? '') }, 0, uuid),
+  // ---- 461 自动进食道具选择：第 220 轮真实化（落库，重登不丢）----
+  461: (d, ctx, uuid) => {
+    // 合法候选来自 ShopData type=4 的普通商城行（buylv 第一段 0 = SHANGCHENG_NOMAL，
+    // 第二段 = needLv），与客户端 ZiDongJinShiBtnView.autoSetFood() 的筛选口径一致。
+    // 选中 id 必须落库，否则重登时 S2C_4 写死 I0050001 会把选择打回默认
+    // （第 218 轮 62 同形态假完成）。非法值仍回零值非空帧（addEvent 回调读 e.str）但 code=-1。
+    const want = String(d?.str ?? '');
+    const p = ctx.player;
+    const legal = want && p && [...allShop().values()].some((r) => {
+      if (r.type !== 4) return false;
+      const seg = String(r.raw[12] ?? '').split(',');
+      return Number(seg[0]) === 0 && r.needLv <= (p.lv ?? 1) && r.itemId === want;
+    });
+    if (!legal) { ctx.send(461, { str: '' }, -1, uuid); return; }
+    p.zidongjinshiId = want;
+    world.save();
+    ctx.send(461, { str: want }, 0, uuid);
+    ctx.log('ZIDONGJINSHI 461 set ' + want);
+  },
   39: (d, ctx, uuid) => ctx.send(39, { str: String(d?.str ?? '') }, 0, uuid),
   // ---- 第 150 轮：大使馆 DaShiGuan 481/482/483（481 双表、482/483 仅 HOT）----
   481: (d, ctx, uuid) => {
@@ -14915,7 +14932,7 @@ function pushExtend(ctx: Ctx) {
     boxs: Object.entries(p.boxes ?? {}).map(([key, value]) => ({ key, value })),
     boxjf: [{ uuid: 0, status: 0, num: 0, index: 0 }],
     // 自动进食：空串会让 ZiDongJinShiBtnView 调 getCfgById('') 后读 packageType 报错
-    zidongjinshiId: 'I0050001',
+    zidongjinshiId: p.zidongjinshiId || 'I0050001',
     // 首充状态：客户端 MainBtnActivityView.isShowChongTip 直接读 shouChongStatus[0].ints，
     // 空数组会让玩家死亡时抛 TypeError 并中断死亡面板的初始化（按钮点不动）。
     // 第 189 轮 Batch-A6：原值 { ints:[0], str:'' } × 2 行有三处硬伤 ——
