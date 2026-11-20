@@ -79,3 +79,10 @@
 
 `EquipRandomData.txt` 只有属性名与权重，没有数值；`EquipsData.txt` 里 `random=1` 的 4088 行属性列全空；`JingzaoData.txt` 的 `attrKey` 全集不含 `minAttackVal`/`maxAttackVal`。因此「洗出来的属性到底是多少」必须选一个基准，否则 1291 的预览、1292 的写入、1303 的腐化都没有可算的值。
 
+### 抓包全量扫描（2026-11-20，第一期的决定性证据）
+
+- 范围：`captures/traffic-*.jsonl` **677 个文件 / 4.7 GB / 3,310,652 行**，逐行扫（`node /workspace/.tmp/scan_captures.mjs`，临时脚本未入库）。
+- 结果：带非空 `mainAttr` 的只有 **631 行**，覆盖 **11 个 tempId**，逐个比对 `EquipsData.txt` 的 `random` 列 —— **全部是 `random=0` 的固定属性装备，`random=1` 模板命中 0 个**；这 11 个 tempId 在配置里全都存在（没有未知 id）。
+- 结论：官方服务端从未在这批流量里下发过随机属性装备的实例数值。配合「`EquipRandomData.txt` 只有属性名与权重」「`EquipsData.txt` 的 `random=1` 4088 行属性列全空」「`JingzaoData.txt` 的 `attrKey` 不含 `minAttackVal/maxAttackVal`」，可以判定：**随机属性的数值规则既不在仓库里，也不在抓包里**。
+- 影响：1291 的「转化后属性」没有可算的值 → 1292 写不进实例、1303 的腐化属性同理。第一期地基（实例模型 + 下发优先级）因此是这条链路上**唯一能在本地验证的部分**，再往下要么拿官方数值规则，要么明确采用标注过的本地近似口径。
+

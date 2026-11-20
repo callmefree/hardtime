@@ -2504,3 +2504,4 @@ ReturnActivityManager 用同一个差值得出 HGAct_DH（兑换页直接关）�
   - **随机属性数值基准仍未定**：`EquipRandomData.txt` 无值、`EquipsData.txt` 的 `random=1` 行全空、`JingzaoData.txt` 无 `minAttackVal`/`maxAttackVal`。没有基准就算不出 1291 的「转化后属性」，也就写不进 1292/1303，故第二期不擅自开工。
   - 未做真机验证：本轮无下发值变化，无真机可验项。
 
+- **抓包全量扫描补强（同轮追加）**：`captures/traffic-*.jsonl` 677 个文件 / 4.7 GB / 3,310,652 行逐行扫，带非空 `mainAttr` 的 631 行只覆盖 11 个 tempId，**全部 `random=0`**，`random=1` 模板命中 0 —— 官方从未下发随机属性实例数值，数值规则与仓库一样都缺。
