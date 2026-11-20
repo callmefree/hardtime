@@ -9785,9 +9785,11 @@ const handlers: Record<number, Handler> = {
       byIndex.set(idx, { index: idx, skillId: sid, auto: Math.trunc(Number(x?.auto) || 0) });
     }
     const rows = Array.from(byIndex.values()).sort((a, b) => a.index - b.index).slice(0, 16);
+    // 第 228 轮复核修正：空栏必须「先拒绝后写盘」——旧顺序是先 p.skillQuick = rows 再 world.save()
+    // 才判空，等于被拒的请求把玩家已有栏位清空并落盘（失败分支半写入）。
+    if (rows.length === 0) { ctx.log('SKILLQUICK 188 reject empty'); return ackCode(ctx, 188, -1, uuid); }
     p.skillQuick = rows;
     world.save();
-    if (rows.length === 0) { ctx.log('SKILLQUICK 188 reject empty'); return ackCode(ctx, 188, -1, uuid); }
     ctx.log('SKILLQUICK 188 n=' + rows.length);
     ctx.send(188, { skillQuick: rows }, 0, uuid);
   },
@@ -14089,7 +14091,9 @@ const handlers: Record<number, Handler> = {
     for (const pair of cfg.rewards) {
       const tId = pair[0];
       const count = pair[1];
-      if (!addItemToBag(ctx, tId, count)) { ctx.log('SWEEP DROP-SKIP ' + mapId + ' ' + tId + 'x' + count); continue; }
+      // 第 228 轮复核修正：奖励表里可能是 SC 前缀藏品（f1013 的 SC0000044/SC0000045），addItemToBag 对 SC 返回 false
+      // 会被 continue 静默丢弃，而此时 fbFreeConsume 已经扣了次数 ⇒ 必须用 addCangPinItem（对 I/E/F 行为完全一致）。
+      if (!addCangPinItem(ctx, tId, count)) { ctx.log('SWEEP DROP-SKIP ' + mapId + ' ' + tId + 'x' + count); continue; }
       items.push({ tempId: tId, count, uuid: 'fb-' + mapId + '-' + tId, isBind: 1, itemLv: 1 });
     }
     if (cfg.money > 0) items.push({ tempId: '10001', count: cfg.money, uuid: 'fb-money-' + Date.now(), isBind: 1, itemLv: 1 });
@@ -14395,11 +14399,19 @@ function pushSkills(ctx: Ctx) {
     }, 0, 0);
     ctx.log('SKILL PUSH 10004');
   }
-  ctx.send(196, {
-    index: 0, currSkillIndex: 0, indexName: '',
-    talentList: [],
-    skillQuick: [{ index: 0, skillId: '10004' }],
-  }, 0, 0);
+  // 第 228 轮复核修正：196 的 skillQuick 会被客户端 SkillManager.skillOrderUseResp 拿去
+  // initSkillQuickData（先 clear 整张快捷栏再按这里下发的内容重建），硬编码 1 格会把玩家用 188
+  // 保存的 16 格栏位整体顶掉。改为下发 p.skillQuick 真台账，只有存档为空时才用单格兜底。
+  {
+    const quick = Array.isArray(p?.skillQuick) && p.skillQuick.length
+      ? p.skillQuick.map((s) => ({ index: Number(s.index ?? 0), skillId: String(s.skillId ?? ''), auto: Number(s.auto ?? 0) }))
+      : [{ index: 0, skillId: '10004' }];
+    ctx.send(196, {
+      index: 0, currSkillIndex: 0, indexName: '',
+      talentList: [],
+      skillQuick: quick,
+    }, 0, 0);
+  }
   // 第 189 轮 Batch-A2：可释放条件技能池 S2C_113（IdsMsg，两表同形）。服务端没有「条件释放」判定，
   // 所以池子 = 当前已学技能；客户端 onReleaseCondSkill 是「只增不减」的补池语义。
   ctx.send(113, csReleaseCondSkill((p?.skills ?? []).map((s) => s.id)), 0, 0);

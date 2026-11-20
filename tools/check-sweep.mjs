@@ -51,7 +51,11 @@ t('源码 314 存在', at > 0);
 t('源码 314 走 fbFreeGate + ffSweepReward', codeOnly.includes('fbFreeGate(') && codeOnly.includes('ffSweepReward('));
 t('源码 314 真扣次数（fbFreeConsume）', codeOnly.includes('fbFreeConsume('));
 t('源码 314 不走 fubenRewards 兜底', !codeOnly.includes('fubenRewards('));
-t('源码 314 真发奖（addItemToBag）', codeOnly.includes('addItemToBag('));
+// 第 228 轮复核 P1：奖励表里可能是 SC 前缀藏品（f1013 的 SC0000044/SC0000045），
+// addItemToBag 对 SC 返回 false 会 continue 静默丢弃，而 fbFreeConsume 已扣次数 ⇒ 必须走 addCangPinItem。
+t('源码 314 真发奖（addCangPinItem，兼容 SC/I/E/F）', codeOnly.includes('addCangPinItem('));
+t('源码 314 不直接用 addItemToBag 发奖（SC 藏品会被静默丢弃）', !codeOnly.includes('addItemToBag('));
+t('源码 314 发奖失败会记 DROP-SKIP 日志', codeOnly.includes('SWEEP DROP-SKIP'));
 t('源码 314 落盘（world.save）', codeOnly.includes('world.save()'));
 t('源码 314 推 315 与 202', codeOnly.includes('ctx.push(315') && codeOnly.includes('ctx.send(202'));
 t('源码 314 拒绝时只回 code（ackCode(...,-1,...)）', codeOnly.includes('ackCode(ctx, 314, -1, uuid)'));

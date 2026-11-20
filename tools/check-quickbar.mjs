@@ -28,6 +28,10 @@ t('U6 空列表只回 code=-1（不发 0 字节 code=0 帧）', codeOnly.include
 const store = readFileSync('server/src/store.ts', 'utf8');
 t('U7 store 有 skillQuick 字段', store.includes('skillQuick?:'));
 t('U8 登录载荷带 skillQuick', SRC.includes('skillQuick: p.skillQuick ?? []'));
+// 第 228 轮复核 P1：196 的 skillQuick 会被客户端 SkillManager.skillOrderUseResp 拿去 initSkillQuickData
+// （先 clear 整张快捷栏再按 196 重建），硬编码单格会把 188 保存的栏位整体顶掉。
+t('U8b 196 下发 p.skillQuick 真台账（不再硬编码单格）', SRC.includes('p.skillQuick') && !/skillQuick:\s*\[\{\s*index:\s*0,\s*skillId:\s*'10004'\s*\}\s*\]\s*,?\s*\n\s*\}\s*,\s*0,\s*0\);/.test(SRC));
+t('U8c 196 只在存档为空时才用单格兜底', SRC.includes(": [{ index: 0, skillId: '10004' }]"));
 const hotProto = readFileSync('proto/hot/gamepb.proto', 'utf8');
 const oldProto = readFileSync('proto/gamepb.proto', 'utf8');
 t('U9 两版 proto 的 LoginPlayerExtendRes 都有 tag11 skillQuick', /repeated SkillQuick skillQuick = 11;/.test(hotProto) && /repeated SkillQuick skillQuick = 11;/.test(oldProto));
@@ -129,11 +133,14 @@ const C = newClient();
 await C.opened;
 await C.login();
 const f4c = C.frames(4).slice(-1)[0];
-t('e9 清空后重登栏位为空', rows(f4c).length === 0, JSON.stringify(rows(f4c)));
+// 第 228 轮复核 P2：空栏必须「先拒绝后写盘」。旧实现先 p.skillQuick = [] + world.save() 再判空，
+// 等于被拒的请求把玩家已有栏位清空并落盘（失败分支半写入）。修正后：拒绝请求零副作用，
+// 重登拿到的仍是上一次成功上传的 [[2,'300003']]，磁盘同样保持原值。
+t('e9 清空请求被拒后重登栏位保持原值（拒绝零副作用）', JSON.stringify(rows(f4c)) === JSON.stringify([[2, '300003']]), JSON.stringify(rows(f4c)));
 await sleep(400);
 const w1 = JSON.parse(readFileSync(WORLD, 'utf8'));
 const disk1 = (w1.players.find((p) => p.id === ME.id) || {}).skillQuick;
-t('e10 存档里 skillQuick 已清空', Array.isArray(disk1) && disk1.length === 0, JSON.stringify(disk1));
+t('e10 存档里 skillQuick 未被空请求清空', JSON.stringify((disk1 || []).map((x) => [Number(x.index), String(x.skillId)]).sort((a, b) => a[0] - b[0])) === JSON.stringify([[2, '300003']]), JSON.stringify(disk1));
 
 A.close(); B.close(); C.close();
 console.log((fail === 0 ? 'QUICKBAR OK' : 'QUICKBAR FAIL') + ' pass=' + pass + ' fail=' + fail);

@@ -168,18 +168,20 @@ const FAMILIES = [
   },
   {
     slug: 'forbidden',
-    status: 'out-of-scope',
-    basis: '用户口径②：36 踢下线、42 跨服请求、45 仅 isLocalTest —— 设计上不在本服实现。',
-    title: '三个号按纪律不可做（36 / 42 / 45）',
-    ids: [36, 42, 45],
-    why: '36 是踢下线（需跨连接强制断线语义，与单机验证冲突）；42 是跨服请求（本服无跨服链路）；45 只在 isLocalTest 下有效。三者不是「没写」，是设计上不该在本服实现。',
-    need: '若将来做跨服/多进程架构再评估；否则长期保持沉默。',
-    after: '无（保持现状即正确）。'
+    status: 'deferred-external',
+    basis: '第 226 轮拆分：36 已真实化（顶号通知，复用既有 kickSameRole）；42/43 跨服请求需第二 socket 换轨与独立监听，判定 deferred-external 并加静态守卫；45 归档（唯一行为是 isLocalTest 里一行 warn）。',
+    title: '跨服/顶号族（36 已解禁；42/43 需跨服链路；45 归档）',
+    ids: [42, 43, 45],
+    why: '36 已于第 226 轮落地：server/src/multiplayer.ts 的 kickSameRole 在 announceLeave 之前 emit(q, 36, { it: 2 })，客户端 NetClient 的 netFun[S2C_36] 收 it=2 自行断线并关重连（服务端不主动 ws.close，强关会走意外断线分支触发 doReconnect）；探针 tools/check-kick36-unit.mjs 7 条断言。' +
+      '42 仍是跨服请求 CrossRequest{tchToken,address,port}（没有 it 字段）：客户端只有 code==0 且 body!=null 才 destroyInstance + connectKuaFu，一旦连通会把全部流量切到 kua socket ⇒ 必须实现一个完整可玩的第二会话（票据单次消费 + TTL + 绑 playerId），且不能把 kua 地址指向主端口（会被 kickSameRole 踢自己）。三条高危：36 与 kua 互斥（onSocketConnectClosed(2) 会销毁两条 socket）、ctx 闭包捕获局部 ws、同 player 两 ctx 会被算两个在线。' +
+      '45 的唯一行为是 isLocalTest 里一行 warn，OLD 表也无 HaredInfo 类型。',
+    need: '42/43 需跨服第二会话架构（独立 KU_PORT 监听 + 单次票据 + 回迁协议 43），属于多轮工程；在此之前只保留 tools/check-cross42-guard.mjs 守卫，绝不发 code=0 + 空 address 那种会让客户端永久卡 _connected_kuafu 的帧。',
+    after: '36 已解锁（见上）；42/43 解锁跨服 3v3 与跨服战报链路。'
   },
   {
     slug: 'quick3v3',
-    status: 'out-of-scope',
-    basis: '用户口径②：967 依赖跨服 3v3 匹配与对局，本服无跨服链路。',
+    status: 'deferred-external',
+    basis: '第 226 轮复核：967 依赖跨服 3v3 匹配与对局，本服无跨服链路；与 42/43 同源，等跨服第二会话架构到位才谈。',
     title: '跨服 3v3 快速挑战战斗日志（967）',
     ids: [967],
     why: 'client-hot/NetClient.ts 的 S2C_967 处理是 P.initCombatLit(t) + P.onQuick3V3Challenge()，后者立刻发 C2S_968/C2S_964 并拉跨服排名；本服没有跨服 3v3 匹配与对局，CombatLogList 里的对局没有任何真实产生地。',
@@ -438,12 +440,12 @@ L.push('## 复审归类（第 213 轮：' + liveFamilies.length + ' 族 / ' + ha
 L.push('');
 L.push('| 归类 | 族数 | 号数（含跨族重复） | 含义 |');
 L.push('| --- | --- | --- | --- |');
-L.push('| 用户明确不做 / 纪律禁止（' + q('out-of-scope') + '） | ' + (tri['out-of-scope'] || 0) + ' | ' + (triIds['out-of-scope'] || 0) + ' | 充值、跨服、踢下线、协议不可下发、无真实来源的运营文案/客服码 |');
+L.push('| 用户明确不做 / 纪律禁止（' + q('out-of-scope') + '） | ' + (tri['out-of-scope'] || 0) + ' | ' + (triIds['out-of-scope'] || 0) + ' | 无真实数据源或纪律禁止：无来源的运营文案/客服码（779/1795）、两个恒失败领取函数（1703/1761）、充值类任务缺流水（1446/1864）；充值族与 36 已于第 226 轮解禁，42/43/45/967 已改判 deferred-external |');
 L.push('| 条件在仓库外（' + q('deferred-external') + '） | ' + (tri['deferred-external'] || 0) + ' | ' + (triIds['deferred-external'] || 0) + ' | 缺官方配置表/玩法实体/客户端常量/真机双开条件，拿到条件即可开工 |');
 L.push('| 条件在仓库内、后续可做（' + q('deferred-internal') + '） | ' + (tri['deferred-internal'] || 0) + ' | ' + (triIds['deferred-internal'] || 0) + ' | 数据源与客户端契约都在仓库，阻塞点是内部模型改造或多轮工程 |');
 L.push('| C 类无行为号（' + q('out-of-scope') + '） | — | ' + cIds.length + ' | 客户端不发该号，ack 即正确；按口径②纪律禁止，归入 ' + q('out-of-scope') + ' |');
 L.push('');
-L.push('> 口径来历：用户 2026-11-20 指令——充值相关一律不做、跨服/踢下线/协议不可下发/C 类无行为号默认不投入、不为覆盖率编造数据；标记口径经用户复核确认为三类（' + q('out-of-scope') + ' / ' + q('deferred-internal') + ' / ' + q('deferred-external') + '），C 类归入 ' + q('out-of-scope') + '。归类写进 ' + q('tools/roadmap.mjs') + ' 的 ' + q('status') + '/' + q('basis') + ' 字段，重生成后本表与各节同步。');
+L.push('> 口径来历：用户 2026-11-20 指令——不为覆盖率编造数据；第 225 轮 P7（R8 自批准）解禁充值族为「本地模拟充值 + 自设计值统一标注」，第 226 轮 36 顶号通知落地、42/43/45/967 由 out-of-scope 改判 deferred-external（缺跨服第二会话架构）。C 类无行为号仍按 C 类口径不投入；标记口径经用户复核确认为三类（' + q('out-of-scope') + ' / ' + q('deferred-internal') + ' / ' + q('deferred-external') + '），C 类归入 ' + q('out-of-scope') + '。归类写进 ' + q('tools/roadmap.mjs') + ' 的 ' + q('status') + '/' + q('basis') + ' 字段，重生成后本表与各节同步。');
 L.push('');
 L.push('## 硬阻塞族（' + liveFamilies.length + ' 族 / ' + hardIds.length + ' 个唯一号）');
 L.push('');

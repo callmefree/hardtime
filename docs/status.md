@@ -3201,3 +3201,19 @@ for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node too
 
 - 已回收：`phase3-fake-scan`（1057 条 handler 重扫 + 12 个残余假完成候选）、`p3-jiyuan-draft`（1551/1553 方案）、`p3-spring-draft`（1341/2044/2047 方案 + D1-D3 拍板建议）、`p3-sweep-draft`（314 方案 + 「客户端不可达」负证据）、`gift2134-review`（礼包族并发/重启复核，无 P0）、`wallet-push-gap`（26 处未推送归并 17 处 = 4 已覆盖 + 13 真漏）。
 - 主线按报告落代码、写探针、跑门禁与全量验收、commit+push。
+### 7. 独立复核回收（R9，两个只读子代理）
+
+跑完全量验收后按纪律派了两个独立复核子代理（只读仓库、只写 `/workspace/.tmp/r228/`），结论如下。
+
+**`review-228-atomic`**（真存档原子性/幂等/载荷形状/残留编造，报告 `/workspace/.tmp/r228/review-228-atomic.md` 178 行）：无 P0，2 个 P1。
+
+| 级别 | 问题 | 处置 |
+| --- | --- | --- |
+| P1-a | `314` 用 `addItemToBag` 发奖，但 `f1013` 行的 `SC0000044`/`SC0000045` 是藏品（SC 前缀），`addItemToBag0` 只认 `I`/`E`/`F`，返回 false 被 `continue` 静默丢弃——而 `fbFreeConsume` 已扣次数 | **已修**：改用 `addCangPinItem`（内部对 SC 走 `pushBag0`，对 I/E/F 行为完全一致）；`tools/check-sweep.mjs` 加 2 条守卫（必须用 `addCangPinItem`、不得直接用 `addItemToBag`），`SWEEP_UNIT OK pass=23`、`SWEEP OK pass=44` |
+| P1-b | `pushSkills` 的 `server/src/index.ts` 196 帧硬编码 `skillQuick: [{index:0, skillId:'10004'}]`，客户端 `SkillManager.skillOrderUseResp` 会先 clear 整张快捷栏再按 196 重建 ⇒ 把 188 保存的 16 格整体顶掉 | **已修**：196 改下发 `p.skillQuick` 真台账，存档为空才用单格兜底；`tools/check-quickbar.mjs` 加 2 条守卫（U8b/U8c），`QUICKBAR_UNIT OK pass=12`、`QUICKBAR OK pass=22` |
+| P2 | `188` 空列表是「先 `p.skillQuick = rows` + `world.save()` 再判空」，被拒的请求会把玩家已有栏位清空并落盘（失败分支半写入） | **已修**：调换顺序，空列表直接 `ackCode(-1)` 零副作用；探针 e9/e10 断言同步改为「拒绝后栏位保持原值」 |
+| P2 未改 | 2044/2047 台账写入早于发奖；`springGrantAwards` 对 E/F 走 bag=0；1341 发奖帧早于扣币帧 | 本轮未触发（配置表实测无 E/F 奖励、异常路径正常连接不可达），记入待办 |
+
+**`review-228-clientframes`**（客户端刷新帧配套，报告 `/workspace/.tmp/r228/review-228-clientframes.md`）：本轮所有目标号在客户端可见性上自洽，**无需补帧**——ack 空帧的号（1551/1553/1341/2044/2047）客户端都在回调里自己重发查询帧刷新，是正确设计。其中一条「748 无玩家分支会发 0 字节帧」经我实测**不成立**：`IntMsg{it:0}` 在两版 proto 下都编码成 **2 字节**（不是空 repeated），已验证未改。同报告的分类坑记入纪律：`sendMsgCallBack` 回调是 `(body, code)`，`netFun`/`EventCenter` 是 `(code, body)`，两者相反。
+
+两个复核代理都确认：748/1549/1551/1553/1341/2044/2047 的校验都在扣费之前、扣费与台账在同一成功路径、失败不半写、幂等机制有效。
