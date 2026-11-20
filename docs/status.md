@@ -2841,3 +2841,46 @@ for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node too
 重生成结果：`node tools/roadmap.mjs` → `ROADMAP_WRITTEN` / `ISSUE_DRAFTS=20` / `GAPS union=53 hard=48 b=0 c=5 unclassified=0 batches=0`；`--check` → `ROADMAP_UP_TO_DATE`。归类分布：**out-of-scope 7 族 / 21 号、deferred-external 11 族 / 26 号、deferred-internal 1 族 / 2 号（只剩 combat-replay）、C 类 5 号**，19 族 / 48 号总数不变；覆盖率数字逐项不变（c2s 992/1007、s2c 797/846、缺口 49、sends 1168）。
 
 诚实边界：本次只改归类元数据与文档，未改任何 handler；`magicbox` 第一期地基（`server/src/equiprandom.ts`、`ItemRecord.random/fuhua`、`itemInfoOf` 实例优先）仍在仓库里可复用，若将来拿到官方数值规则，按 `docs/magicbox-implementation-proposal.md` 第二期直接接线即可。
+
+## 第 224 轮：好友申请台账落盘 + 375 批量语义 + HOT 377 申请列表；world.json 存档一致性审计留档
+
+起点：第 223 轮好友/黑名单去假数据后仍有三处诚实边界（当时写进 status）：371 的待处理申请只在内存 `FRIEND_APPLY` Map 里（重启即丢）、375 只读 `strs[0]`（客户端是批量发）、HOT 的 `friendShenqinglist/friendShenhelist/friendApplylist` 三个 repeated 字段未下发。本轮把前两处做成真实台账并补上第三个字段，同时并行取证存档一致性，为下一轮自愈工具留档。
+
+### 1. 客户端契约（取证结论，决定改法）
+
+- `375` 确为批量：`FriendView.onAgreeBtnClick/onRejecBtnClick` 把当前申请列表全部 id 塞进 `strs` 一次发；`371` 永远单 id。
+- 回包消费点 `SocialManager.handleReplyAddFriendData1(t,e)` 只处理**单个对象**、不循环 `strs`，且 `friendApplyMap.delete(e.id)` **只在 `code==0` 时**执行 ⇒ 旧实现只回 `strs[0]` 会让其余行永久留在 `friendApplyMap`，而 `reqFriendList()` 只 set 不 clear，刷新不自愈，红点永远不灭。
+- `377` 的 `friendShenhelist` 是客户端**唯一**真消费的申请字段（循环塞进 `friendApplyMap`，申请页与红点全来自它）；`friendShenqinglist` 进了无读取方的桶，`friendApplylist` 无消费者。OLD 表只有 1/2/3 三个字段，写 4/5/6 会被 `coerce()` 静默丢掉，必须 `isHot()` 守卫（先例 `index.ts:271-274`）。
+- `376` 的客户端语义是「对方同意」并 push 进 MyFriend，不能挪作被拒通知 ⇒ 拒绝/无效一律回 `375 code=0 + type=0`。
+
+### 2. 代码改动（3 文件 + 1 探针）
+
+- `server/src/store.ts:648` 新增 `friendApplyIn?: string[]`：**只存入向**（谁申请加我），出向由对方台账反查，避免双写漂移；与 `friends`/`blacklist` 同构（第 223 轮先例）。
+- `server/src/social.ts`：`SocialKey`（:40）扩到三个 key；新增 `friendApplyIds`（:73）、`pushFriendApply`（:79，幂等，已是好友/自己/重复一律 false）、`takeFriendApply`（:91，同意与拒绝都走它，返回台账里是否真有这条）；`cleanupSocial`（:112-118）把申请台账一起归一（假 id / 已删玩家 / 自指 / 重复在登录期惰性清掉，changed 才 save）。
+- `server/src/index.ts:9607`：371 从 `friendApplyAdd(p.id, id)` 改为 `if (pushFriendApply(target, p.id)) world.save()`。
+- `server/src/index.ts:9540-9570`：377 先把入向申请按真实 `PlayerRecord` 现算成 `HaoYouBuilder`，`isHot()` 时才写 `body.friendShenhelist`；空守卫从「三列表全空」放宽成「三列表 + 申请全空」，保证「只有申请、没有好友」的账号也能看到申请页（旧实现这里回 -1，申请页永远空）。
+- `server/src/index.ts:9647-9710`：375 重写为批量——`[...new Set(strs)]` 去重后逐个 id 各回一帧；**只有台账里真有该申请才建好友**（双向写 + 推 376），其余（伪造 id / 已处理 / 无 pending）回 `code=0 + type=0` 让客户端删行，顺手堵住「任意 id 发 375 强制加好友」。整个批量结束后 `dirty` 才 `world.save()`（一次落盘）。
+- 删除内存 `FRIEND_APPLY` Map 与 `friendApplyAdd/friendApplyDrop`（原 `index.ts:15174-15186`，现留一行成因注释在 :15199）。
+
+### 3. 验收
+
+- 新探针 `tools/check-friend-apply.mjs`（已注册进 `tools/acceptance.sh` 的 `friend_apply`，紧跟 `friend`）：HOT 17 项全绿——377 空列表仍 `code=-1`（不回归）→ 371 写台账 + 372 → 377 `friendShenhelist` 带真实资料 → **world.json 落盘断言**（`friendApplyIn` 含申请人）→ 375 批量两帧（真申请 type=1 / 伪造 id type=0）+ 376 → 双向 377 → 重复 375 不重复建好友 → 拒绝清台账且落盘为空。同一探针在 OLD 表 15 项全绿（OLD 断言「377 仍回 -1」等价于「申请不可见」的诚实边界）。
+- 回归：`probe-friend.mjs` 15 项全绿、`check-socialstate.mjs` 15/15 全绿；全量 `tools/acceptance.sh` 103 项全绿（`ACCEPTANCE_ALL_GREEN`）。
+- **验收必须先起新进程**（本轮踩到的假红）：第一次全量跑在一个已运行半小时、被探针反复打过的 9100 进程上，`activities`（`1883 TanBaoLunCi>=1`）、`xinshou`（`1180 选大奖 code=0`）、`fate`（68/69）三项红；三步排除法（`git stash` 旧码 + 轮初世界副本 → 旧码 9200 全绿；`stash pop` 新码同副本 → 全绿；新码 9300 + **当前 9100 的 world.json 副本** → 三项全绿）证明红来自该进程的**内存态漂移**，与代码和存档文件都无关。规矩：探针打过 9100 之后不要直接跑套件，先重启 HOT/OLD 再跑；同一轮内 world.json 复位用 `/workspace/.tmp/r224/world.before.json`（该文件不受 git 跟踪，`git checkout` 会报 `pathspec ... did not match`）。
+- 三项门禁不变：`ROADMAP_UP_TO_DATE`、`COVERAGE_GATE_GREEN`（c2s 992/1007 / s2c 797/846）、`PROTO_COMPAT_FULL_OK`。
+
+### 4. 诚实边界（本轮没做的）
+
+- **出向申请不落库**：被加方一直离线时，申请人重启后不知道「我申请过谁」，但对方台账在，重新点申请是幂等的，不产生重复行。
+- **无时间戳**：客户端申请行不显示时间；加时间戳要动 store 结构且无消费者，本轮不加。
+- **OLD 表看不到申请**：老协议没有 4/5/6 字段，OLD 侧 377 仍回 `-1`（探针显式断言），不伪造老客户端没有的能力。
+- **未做启动全量迁移**：只在登录期惰性清洗（与 `cleanupSocial`、`sanitizeLegacyGuilds` 同一范式），不会为全服遍历存档。
+- **未真重启验证**：用「371 后读磁盘 world.json 的 `friendApplyIn`」证明落盘，等价于重启后可读，但没有真的重启 9100 进程（会断当前会话）；真机重启验收留给下一轮顺手补。
+
+### 5. 存档一致性审计（只读，已留档 `docs/save-audit.md`）
+
+并行取证发现 `server/data/world.json`（503KB，3 名玩家）的**真实**一致性问题：1600 件物品缺 `slot`（其中 810 件 `I0030118` 不在 `ItemData/EquipsData`）、20 键 `(bag,slot)` 冲突 21 件、slot 稀疏越界（`bag0 maxSlot=3201` 只有 359 件）、22/31 条玩家挂牌指向不存在的拍卖 id、顶层遗留 `auctions` 键 6 条、`world.version` 全仓无分支。
+
+活 bug 机制已定位：登录全量 `S2C_8` 非银行背包用稠密下标 i（`index.ts:11497`），增量 `S2C_10` 一律 `it.slot ?? 0`（`index.ts:1300` 等）⇒ 1600 件无 slot 的物品增量帧全压到 `(bag,0)`，客户端 `itemsInfo[x][y]` 后写覆盖，UI 与 `getAllItemCountById` 对不上。
+
+可确定性修（幂等、非破坏）：补缺失 slot、解 slot 冲突、删悬空挂牌指针 / legacy 键（**先 `copyFileSync` 备份**，`store.ts:814-818` 的 save 没有 .bak）；绝不能自动改：删物品（含 810 件未知 id，撞 R5）、改 lv/exp、改任务进度、改 money/gold、改帮派成员。落地形态定为 `server/src/savefix.ts`（`SAVEFIX` env 默认关、只打审计日志）+ `tools/check-savefix.mjs` 守恒断言，作为下一轮主题。

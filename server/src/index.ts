@@ -21,7 +21,10 @@ import {
 import { getMonster, rollAttack } from './monsters.ts';
 import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './tasks.ts';
 import { blankCardsj, sjIds } from './cang.ts';
-import { bindSocial, blacklistIds, buildBuilder, cleanupSocial, friendIds, friendPayloadOf, onlineIds } from './social.ts';
+import {
+  bindSocial, blacklistIds, buildBuilder, cleanupSocial, friendApplyIds, friendIds, friendPayloadOf, onlineIds,
+  pushFriendApply, takeFriendApply,
+} from './social.ts';
 import { loadBossPoints } from './boss.ts';
 import {
   fcClaimFirstClear, fcQingJiaoClaim, fcQingJiaoClaimAll, fcQingJiaoList, fcYiJianQingJiaoPayload,
@@ -9548,12 +9551,24 @@ const handlers: Record<number, Handler> = {
     });
     // 最近联系人本轮先与好友同源：没有真实会话台账时不编造非好友条目。
     const recent = friends;
-    if (!friends.length && !black.length && !recent.length) {
+    // 第 224 轮：待处理申请走 HOT 的 friendShenhelist（客户端 SocialManager 循环塞进 friendApplyMap，
+    // 申请页与红点都只认它）。OLD 表没有这三个字段，写进去会被 coerce() 静默丢掉 ⇒ 用 isHot 守卫。
+    const incoming = isHot()
+      ? friendApplyIds(p).flatMap((id) => {
+        const b = buildBuilder(id, online);
+        return b ? [b] : [];
+      })
+      : [];
+    if (!friends.length && !black.length && !recent.length && !incoming.length) {
       ctx.log('FRIEND LIST empty -> code -1');
       return ctx.send(377, null, -1, uuid);
     }
-    ctx.send(377, { ...(blankResp(377) ?? {}), blacklist: black, friendlist: friends, LianxiRen: recent }, 0, uuid);
-    ctx.log('FRIEND LIST n=' + friends.length + ' black=' + black.length);
+    const body: Record<string, unknown> = {
+      ...(blankResp(377) ?? {}), blacklist: black, friendlist: friends, LianxiRen: recent,
+    };
+    if (isHot()) body.friendShenhelist = incoming;
+    ctx.send(377, body, 0, uuid);
+    ctx.log('FRIEND LIST n=' + friends.length + ' black=' + black.length + ' apply=' + incoming.length);
   },
   // 371 加好友/拉黑 {strs:[id], id:0 拉黑 / 1 加好友} → AddHaoYouResp{id,type,info}
   // type 0 = 已进黑名单（客户端推进 Blacklist）；type 1 = 申请已发送（客户端只提示，不建好友）
@@ -9588,7 +9603,8 @@ const handlers: Record<number, Handler> = {
       ctx.log('FRIEND ADD already ' + id);
       return ctx.send(371, null, -1, uuid);
     }
-    friendApplyAdd(p.id, id);
+    // 第 224 轮：申请落到被加方的存档台账（friendApplyIn），重启后 377 仍能看到待处理行。
+    if (pushFriendApply(target, p.id)) world.save();
     ctx.send(371, { ...(blankResp(371) ?? {}), id, type: 1, info }, 0, uuid);
     // S2C_372：被加的一方在线时收到申请人的真实资料（handleNoticeAddFriend 建待处理条目）。
     for (const c of liveCtxs) {
@@ -9623,51 +9639,61 @@ const handlers: Record<number, Handler> = {
   // 374 移出黑名单：两套协议表都没有 C2S_374 请求类型，客户端实际发 C2S_373 intValue=0；
   // 因此这里只留字面量回 -1，不伪造成功（S2C_374 仅存在于消息枚举里）。
   374: (_d, ctx, uuid) => ctx.send(374, null, -1, uuid),
-  // 375 处理申请 {strs:[id], id:1 同意 / 2 拒绝} → HaoYouDealResp{type:1 已成为好友}
+  // 375 处理申请 {strs:[id...], id:1 同意 / 2 拒绝} → HaoYouDealResp{type:1 已成为好友}
+  // 第 224 轮：客户端 onAgreeBtnClick/onRejecBtnClick 是批量发（curList 全塞进 strs），旧实现只读 strs[0]，
+  // 其余行永久卡在 friendApplyMap（reqFriendList 只 set 不 clear，刷新不自愈，红点不灭）。
+  // 现在按去重后的每个 id 各回一帧；只有台账里真有该申请才建好友，其余回 code=0+type=0 让客户端删行
+  // （客户端只在 code==0 时 delete，type 0 不会进 MyFriend），顺带堵住「任意 id 发 375 强制加好友」。
   375: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return;
-    const id = String(d?.strs?.[0] ?? '').trim();
-    if (!id || id === p.id) return ctx.send(375, null, -1, uuid);
-    const who = world.byId(id);
-    if (!who) return ctx.send(375, null, -1, uuid);
+    const raw = Array.isArray(d?.strs) ? d.strs : [];
+    const ids = [...new Set(raw.map((x: unknown) => String(x ?? '').trim()))]
+      .filter((id: string) => id && id !== p.id);
+    if (!ids.length) return ctx.send(375, null, -1, uuid);
     const act = Number(d?.id ?? 1);
-    const hadPending = friendApplyDrop(id, p.id);
-    if (act !== 1) {
-      ctx.send(375, { ...(blankResp(375) ?? {}), id, type: 0 }, 0, uuid);
-      ctx.log('FRIEND DEAL ' + id + ' reject pending=' + hadPending);
-      return;
-    }
-    // 双向写入：申请人重启后 377 也能立刻看到，不依赖 372 的内存待处理表。
-    const mine = friendIds(p);
-    if (!mine.includes(id)) mine.push(id);
-    p.friends = mine;
-    const theirs = friendIds(who);
-    if (!theirs.includes(p.id)) theirs.push(p.id);
-    who.friends = theirs;
-    world.save();
     const online = onlineIds();
-    ctx.send(375, {
-      ...(blankResp(375) ?? {}),
-      ...friendPayloadOf(who, online),
-      id: who.id,
-      sex: who.sex ?? 0,
-      vip: 0,
-      type: 1,
-    }, 0, uuid);
-    // 376 通知申请人：同意方是 p，客户端 handleReplyAddFriendData2 会把 p 加进 MyFriend。
-    for (const c of liveCtxs) {
-      if (c.player?.id !== id) continue;
-      c.send(376, {
-        ...(blankResp(376) ?? {}),
-        ...friendPayloadOf(p, online),
-        id: p.id,
-        sex: p.sex ?? 0,
+    let dirty = false;
+    for (const id of ids) {
+      const who = world.byId(id);
+      const hadPending = takeFriendApply(p, id);
+      if (hadPending) dirty = true;
+      if (act !== 1 || !who || !hadPending) {
+        ctx.send(375, { ...(blankResp(375) ?? {}), id, type: 0 }, 0, uuid);
+        ctx.log(`FRIEND DEAL ${id} skip act=${act} pending=${hadPending ? 1 : 0} who=${who ? 1 : 0}`);
+        continue;
+      }
+      // 双向写入：申请人重启后 377 也能立刻看到，不依赖 372 的内存待处理表。
+      const mine = friendIds(p);
+      if (!mine.includes(id)) mine.push(id);
+      p.friends = mine;
+      const theirs = friendIds(who);
+      if (!theirs.includes(p.id)) theirs.push(p.id);
+      who.friends = theirs;
+      dirty = true;
+      ctx.send(375, {
+        ...(blankResp(375) ?? {}),
+        ...friendPayloadOf(who, online),
+        id: who.id,
+        sex: who.sex ?? 0,
         vip: 0,
         type: 1,
-      }, 0, 0);
+      }, 0, uuid);
+      // 376 通知申请人：同意方是 p，客户端 handleReplyAddFriendData2 会把 p 加进 MyFriend。
+      for (const c of liveCtxs) {
+        if (c.player?.id !== id) continue;
+        c.send(376, {
+          ...(blankResp(376) ?? {}),
+          ...friendPayloadOf(p, online),
+          id: p.id,
+          sex: p.sex ?? 0,
+          vip: 0,
+          type: 1,
+        }, 0, 0);
+      }
+      ctx.log('FRIEND DEAL ' + id + ' accept');
     }
-    ctx.log('FRIEND DEAL ' + id + ' accept pending=' + hadPending);
+    if (dirty) world.save();
   },
   // 376 对方同意（服务端推送）→ 没有客户端 C2S 发送点；保留字面量，回 code=-1 不伪造
   376: (_d, ctx, uuid) => ctx.send(376, null, -1, uuid),
@@ -15170,21 +15196,8 @@ bindSocial(
   },
 );
 
-/** 371 的待处理申请：to -> from -> 毫秒。只存内存；单机重启丢失可接受，真实台账留待后续。 */
-const FRIEND_APPLY = new Map<string, Map<string, number>>();
-function friendApplyAdd(from: string, to: string): void {
-  if (from === to) return;
-  let m = FRIEND_APPLY.get(to);
-  if (!m) { m = new Map(); FRIEND_APPLY.set(to, m); }
-  m.set(from, Date.now());
-}
-function friendApplyDrop(from: string, to: string): boolean {
-  const m = FRIEND_APPLY.get(to);
-  if (!m) return false;
-  const had = m.delete(from);
-  if (!m.size) FRIEND_APPLY.delete(to);
-  return had;
-}
+// 第 224 轮：371 的待处理申请从内存 Map 改为存档台账 PlayerRecord.friendApplyIn（social.ts 统一读写），
+// 重启后 377 的 friendShenhelist 仍能看到待处理行；出向申请不重复落库，由对方台账反查避免双写漂移。
 /** 380 上下线：只发给把 p 当好友且当前在线的连接；intValue=FriendType.MyFriend=1。 */
 function socialBroadcastOnline(p: { id: string }, online: boolean): void {
   for (const c of liveCtxs) {

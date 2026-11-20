@@ -7,6 +7,8 @@
 #   OLD 服：PORT=19100（默认表）WORLD_FILE=<独立副本> TRAFFIC_LOG=/workspace/.tmp/<dir>/old-traffic.jsonl
 #   ！TRAFFIC_LOG 必须指到 /workspace/.tmp/ 下：captures/*.jsonl 是覆盖率门禁的抓包夹具，
 #    探针流量一旦写进去，CAPTURED_C2S_HANDLED 会因我们自己的探针帧假红（第 220 轮实测）。
+#   ！两个服必须**新起**：跑过单点探针的老进程内存态会漂移（活动轮次、新手进度、自选卡），
+#    activities/xinshou/fate 会假红（第 224 轮实测，重启后同一 world.json 全绿）。
 # 用法：
 #   bash tools/acceptance.sh                 # 默认 HOT=9100 OLD=19100
 #   HOT_PORT=9200 OLD_PORT=19200 bash tools/acceptance.sh
@@ -46,6 +48,8 @@ run arena_rank        node tools/check-arena-rank.mjs
 # addEvent 回显层回归（62 真互换 / 402 只回 1|0 / 498 500 642 748 回显），第 219 轮注册
 run s2c_addevent      env S2C_ADDEVENT_STRICT=1 node tools/probe-s2c-addevent.mjs
 run friend            node tools/probe-friend.mjs
+# 第 224 轮：申请台账落盘（world.json）+ 375 批量语义 + HOT 377 friendShenhelist
+run friend_apply      node tools/check-friend-apply.mjs
 # code=0 且载荷 0 字节（客户端 body=null）的静态守门，第 222 轮注册：字面量白名单只剩 169/55
 run empty_payload     node tools/check-empty-payload.mjs
 run activities        node tools/check-activities.mjs

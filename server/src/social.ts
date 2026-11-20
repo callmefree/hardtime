@@ -36,11 +36,14 @@ function idOf(v: unknown): string {
 const LEGACY_FAKE = /^(?:f-npc-|f-demo-|g-apply-)/;
 export function isLegacyFakeId(id: string): boolean { return LEGACY_FAKE.test(id); }
 
-function rawList(p: PlayerRecord, key: 'friends' | 'blacklist'): unknown {
+/** 第 224 轮：好友申请入向台账与 friends/blacklist 同构（只存真实玩家 id）。 */
+export type SocialKey = 'friends' | 'blacklist' | 'friendApplyIn';
+
+function rawList(p: PlayerRecord, key: SocialKey): unknown {
   return (p as unknown as Record<string, unknown>)[key];
 }
 
-function normalizeWithChange(p: PlayerRecord, key: 'friends' | 'blacklist'): { ids: string[]; changed: boolean } {
+function normalizeWithChange(p: PlayerRecord, key: SocialKey): { ids: string[]; changed: boolean } {
   const raw = rawList(p, key);
   const arr = Array.isArray(raw) ? raw : [];
   const out: string[] = [];
@@ -60,14 +63,43 @@ function normalizeWithChange(p: PlayerRecord, key: 'friends' | 'blacklist'): { i
 }
 
 /** 把 p[key] 归一成真实、去重、非自己的玩家 id；旧对象数组/假 id 会在这里被清掉。 */
-export function normalize(p: PlayerRecord, key: 'friends' | 'blacklist'): string[] {
+export function normalize(p: PlayerRecord, key: SocialKey): string[] {
   return normalizeWithChange(p, key).ids;
 }
 
 export function friendIds(p: PlayerRecord): string[] { return normalize(p, 'friends'); }
 export function blacklistIds(p: PlayerRecord): string[] { return normalize(p, 'blacklist'); }
+/** 入向申请：把 p 加为好友的人（按申请时间先后，去重、剔除自己/假 id/已删玩家）。 */
+export function friendApplyIds(p: PlayerRecord): string[] { return normalize(p, 'friendApplyIn'); }
 
-function idsOfRaw(p: PlayerRecord, key: 'friends' | 'blacklist'): string[] {
+/**
+ * 371 记一条入向申请到 target 的台账（幂等）。
+ * 返回 true 表示台账真的变了，调用方据此 world.save()；已是好友/自己/重复 一律 false。
+ */
+export function pushFriendApply(target: PlayerRecord, fromId: string): boolean {
+  const from = String(fromId ?? '').trim();
+  if (!from || from === target.id) return false;
+  if (friendIds(target).includes(from)) return false;
+  const list = friendApplyIds(target);
+  if (list.includes(from)) return false;
+  list.push(from);
+  (target as unknown as Record<string, unknown>).friendApplyIn = list;
+  return true;
+}
+
+/** 375 处理完一条申请后从台账移除（同意/拒绝都算处理）；返回台账里是否真有这条。 */
+export function takeFriendApply(p: PlayerRecord, fromId: string): boolean {
+  const from = String(fromId ?? '').trim();
+  if (!from) return false;
+  const list = friendApplyIds(p);
+  const i = list.indexOf(from);
+  if (i < 0) return false;
+  list.splice(i, 1);
+  (p as unknown as Record<string, unknown>).friendApplyIn = list;
+  return true;
+}
+
+function idsOfRaw(p: PlayerRecord, key: SocialKey): string[] {
   const raw = rawList(p, key);
   return Array.isArray(raw) ? raw.map(idOf).filter(Boolean) : [];
 }
@@ -77,12 +109,13 @@ function idsOfRaw(p: PlayerRecord, key: 'friends' | 'blacklist'): string[] {
  * removed 只用于日志（假 id、指向已删玩家的 id、重复项等）。
  */
 export function cleanupSocial(p: PlayerRecord): { changed: boolean; removed: string[] } {
-  const before = [...idsOfRaw(p, 'friends'), ...idsOfRaw(p, 'blacklist')];
+  const before = [...idsOfRaw(p, 'friends'), ...idsOfRaw(p, 'blacklist'), ...idsOfRaw(p, 'friendApplyIn')];
   const f = normalizeWithChange(p, 'friends');
   const b = normalizeWithChange(p, 'blacklist');
-  const keep = new Set([...f.ids, ...b.ids]);
+  const a = normalizeWithChange(p, 'friendApplyIn');
+  const keep = new Set([...f.ids, ...b.ids, ...a.ids]);
   const removed = [...new Set(before.filter((id) => !keep.has(id)))];
-  return { changed: f.changed || b.changed, removed };
+  return { changed: f.changed || b.changed || a.changed, removed };
 }
 
 /** HaoYouBuilder 的 10 个字段；全部来自真实 PlayerRecord，没有快照/默认假名。 */

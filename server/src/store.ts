@@ -644,6 +644,8 @@ export interface PlayerRecord {
   friends?: string[];
   /** 黑名单（只存真实玩家 id；第 223 轮新增） */
   blacklist?: string[];
+  /** 入向好友申请（只存申请人真实玩家 id；第 224 轮从内存 Map 落盘，出向由对方台账反查，避免双写漂移） */
+  friendApplyIn?: string[];
   /** 帮派（单机：玩家自建，成员仅自己） */
   guild?: {
     id: string; name: string; lv: number; money: number; notice: string;
