@@ -3169,7 +3169,7 @@ const handlers: Record<number, Handler> = {
   // 200 伙伴技能预设（IntMsg{it scene} → SkillYuSheList）：id = 伙伴 playerId，客户端按 id 反查列表项。
   200: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (!p) return ctx.send(200, { skillSetInfo: [] }, -1, uuid);
+    if (!p) return ctx.send(200, null, -1, uuid);
     const scene = Number(d?.it ?? 1);
     const room = getRoom(String(ctx.roomId ?? ''));
     const ids = room && room.robots.length ? room.robots.map((g) => g.gid) : partnerCatalog().map((r) => r.gid);
@@ -3420,7 +3420,7 @@ const handlers: Record<number, Handler> = {
   // 1103 我的队伍（IdMsg{str playerId} → GuildPlayerArray）：3 lane × 3 slot，空槽必须发 playerId:""
   1103: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (!p) return ctx.send(1103, { guildPlayerArrayList: [] }, -1, uuid);
+    if (!p) return ctx.send(1103, null, -1, uuid);
     const teams = gwTeamsOf(p);
     ctx.send(1103, gwPlayerArrayPayload(p, teams), 0, uuid);
     ctx.log("GUILD WAR MY TEAM " + p.name + " req=" + String(d?.str ?? "-") + " filled=" + teams.flat().filter(Boolean).length);
@@ -3504,7 +3504,7 @@ const handlers: Record<number, Handler> = {
   1109: (d, ctx, uuid) => {
     const p = ctx.player;
     const st = p ? gwStateOf(p) : null;
-    if (!p || !st) return ctx.send(1109, { guildCrossRankInfo: [] }, -1, uuid);
+    if (!p || !st) return ctx.send(1109, null, -1, uuid);
     const target = String(d?.strValue ?? "");
     const r = gwChallenge(p, st);
     if (r.ok) world.save();
@@ -3528,7 +3528,7 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     const st = p ? gwStateOf(p) : null;
     const tab = Number(d?.it ?? 0) === 1 ? 1 : 0;
-    if (!p || !st) return ctx.send(1111, { logInfoList: [] }, -1, uuid);
+    if (!p || !st) return ctx.send(1111, null, -1, uuid);
     ctx.send(1111, gwBattleLogPayload(p, st, tab), 0, uuid);
     ctx.log("GUILD WAR BATTLE LOG " + st.guildId + " tab=" + tab + " n=" + st.logs.filter((l) => l.battleType === tab).length);
   },
@@ -3547,7 +3547,7 @@ const handlers: Record<number, Handler> = {
   1115: (_d, ctx, uuid) => {
     const p = ctx.player;
     const st = p ? gwStateOf(p) : null;
-    if (!p || !st) return ctx.send(1115, { guildWarRank: [] }, -1, uuid);
+    if (!p || !st) return ctx.send(1115, null, -1, uuid);
     const body = gwGuildRankPayload(p, st);
     ctx.send(1115, body, 0, uuid);
     ctx.log("GUILD WAR GUILD RANK " + st.guildId + " myRank=" + body.myRank + " star=" + st.star);
@@ -8684,7 +8684,7 @@ const handlers: Record<number, Handler> = {
   // 1912 -> GrillMeatItemInfo{items}（烤肉背包）
   1912: (_d, ctx, uuid) => {
     const p = ctx.player;
-    if (!p) return ctx.send(1912, { items: [] }, -1, uuid);
+    if (!p) return ctx.send(1912, null, -1, uuid);
     ctx.send(1912, krBagPayload(p), 0, uuid);
   },
   // 1913（msgmap 无 req/resp 类型）-> 领取烤肉背包：全部入包后只回空 ack 帧

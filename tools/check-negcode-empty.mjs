@@ -35,6 +35,13 @@ const WAVES = [
   [1071, `ctx.send(1071, null, -1, uuid)`, `ctx.send(1071, { playerInfo: [], leaderId: '', time: '0', mzId: '' }, -1, uuid)`, `ctx.send(1071, body, 0, uuid)`],
   [1078, `ctx.send(1078, null, -1, uuid)`, `ctx.send(1078, { playerInfo: [], leaderId: '', time: '0', mzId: '' }, -1, uuid)`, `ctx.send(1078, body, 0, uuid)`],
   [1918, `ctx.send(1918, null, -1, uuid)`, `ctx.send(1918, { str: '' }, -1, uuid)`, `ctx.send(1918, { str: body ? logId : '' }, body ? 0 : -1, uuid)`],
+  // ---- 第249轮 Wave4：6 处纯守卫早退空壳（1912 经 r249-client 修正为可改） ----
+  [200, "ctx.send(200, null, -1, uuid)", "ctx.send(200, { skillSetInfo: [] }, -1, uuid)", "ctx.send(200, skillYuShePayload(p.id, ids, scene || 1), 0, uuid)"],
+  [1103, "ctx.send(1103, null, -1, uuid)", "ctx.send(1103, { guildPlayerArrayList: [] }, -1, uuid)", "ctx.send(1103, gwPlayerArrayPayload(p, teams), 0, uuid)"],
+  [1109, "ctx.send(1109, null, -1, uuid)", "ctx.send(1109, { guildCrossRankInfo: [] }, -1, uuid)", "ctx.send(1109, gwCrossRankPayload(p, st), r.ok ? 0 : -1, uuid)"],
+  [1111, "ctx.send(1111, null, -1, uuid)", "ctx.send(1111, { logInfoList: [] }, -1, uuid)", "ctx.send(1111, gwBattleLogPayload(p, st, tab), 0, uuid)"],
+  [1115, "ctx.send(1115, null, -1, uuid)", "ctx.send(1115, { guildWarRank: [] }, -1, uuid)", "ctx.send(1115, body, 0, uuid)"],
+  [1912, "ctx.send(1912, null, -1, uuid)", "ctx.send(1912, { items: [] }, -1, uuid)", "ctx.send(1912, krBagPayload(p), 0, uuid)"],
 ];
 for (const [id, neu, old, okFrame] of WAVES) {
   t(id + ' 拒绝帧 body=null', SRC.includes(neu));
@@ -49,5 +56,7 @@ t('944 降级发送字面量仍在（F81）', /const body944 = pkTeamPayload\(p,
 t('947 降级发送字面量仍在（F81）', /const body947 = pkTeamPayload\(p, pkHjKey\(type\)\);\s*ctx\.send\(947, body947, ok && body947\.players\.length > 0 \? 0 : -1, uuid\)/.test(SRC));
 t('F91 样板 1210 未被波及', SRC.includes('ctx.send(1210, null, -1, uuid)'));
 t('1918 次级带体分支原样保留（check-kaorou:336 钉死）', SRC.includes(`ctx.send(1918, { str: body ? logId : '' }, body ? 0 : -1, uuid)`));
+t('1109 次级带体帧原样保留（r.ok=false 仍带体）', SRC.includes("ctx.send(1109, gwCrossRankPayload(p, st), r.ok ? 0 : -1, uuid)"));
+t('1912 推送帧原样保留（krBagPayload）', SRC.includes('ctx.push(1912, krBagPayload(p))'));
 console.log('NEGCODE_EMPTY pass=' + pass + ' fail=' + fail);
 process.exit(fail === 0 ? 0 : 1);

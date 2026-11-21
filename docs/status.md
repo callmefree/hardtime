@@ -1,8 +1,8 @@
-# 项目状态（2026-11-21 第 248 轮）
+# 项目状态（2026-11-21 第 249 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
 
-## 〇、滚动摘要头（第 248 轮复核，覆盖率/归类数字仍为第 237 轮权威实测，读这一节就够判断现状）
+## 〇、滚动摘要头（第 249 轮复核，覆盖率/归类数字仍为第 237 轮权威实测，读这一节就够判断现状）
 
 | 维度 | 当前值 | 取证命令 |
 | --- | --- | --- |
@@ -15,6 +15,8 @@
 | 权威数字来源 | 本表粗体数字与 `docs/ROADMAP.md` 由实测生成，**不要手改**；每轮以命令输出为准 | — |
 
 **最近几轮做了什么（细节见文末对应小节，最新在最前）**
+
+- **第249轮（Wave4 负码空帧化续作）**：verify-proto §8 item3 第四批，继 F93/F94/F95 后再改 6 处纯守卫早退空壳——200(!p skillSetInfo)、1103(!p guildPlayerArrayList)、1109/1111/1115(!p||!st 公会战榜)，加上 1912(!p items，经 r249-client 独立复核推翻 F95 deferral——客户端 KaoRouBagDlg:1038 与 KaoRouManager:1431 双 code=0 守卫、探针 check-kaorou:252 用 ??[] 兜底 null)。body 空壳→null，code=-1、成功帧、次级带体帧(1109 r.ok=false、1912 push)全不动。R9 两只读子代理 r249-client(客户端消费点反向陷阱)、r249-tier-a(Tier A 下一批站点)；排除 1920:8755(F81 静态钉死同业务语义+未登录不可达 ROI 低)、1881(函数调用非空壳)、501/502/503(共享 empty 变量)。守门 72→92 断言。三门禁全绿、全量 136/136。
 
 - **第248轮（Wave3 负码空帧化续作）**：verify-proto §8 item3 第三批，继 F93/F94 后再改 6 处纯守卫早退空壳——713/786(!room playerInfo)、796(!room strValue/intValue)、1071/1078(!p MzTeam)、1918(!p str)，body 空壳→null，code=-1 与成功帧/次级条件帧不动。1912 deferred（check-kaorou:252 -1 路径读 body.items，为守「探针只读成功帧」判据纯粹性）；1918 条件帧(:8750 body?0:-1)被 check-kaorou:336 钉死 -1 读 str、1788/8733/8758/8790 刻意带体、944/947 F81 钉死、281:2410 F68 假完成族，均不动。check-negcode-empty.mjs 53→72 断言（6×3 + 1918 条件帧保留 1）。验证 NEGCODE_EMPTY 72/72、EMPTY_PAYLOAD 20/20、三门禁绿、隔离探针全 PASS、全量验收 pass=136 fail=0。
 
@@ -4081,3 +4083,34 @@ verify-proto.md §8 item3「9,327 帧 code<0 仍带自身响应体统一空帧�
 - 守门脚本字面量含单引号空串（如 `strValue: '', intValue: 0`）时外层必须用反引号包裹，裸单引号会 SyntaxError。
 - 真机服 9100 本轮未加载新代码（未重启）；用户实测期间后台只读监控 job 持续运行，稳定无新错误。
 DONE
+
+## 第249轮（Wave4 负码空帧化续作，verify-proto §8 item3 第四批）
+
+### 一、背景与依据
+F91（1210）/F93（Wave1）/F94（Wave2）/F95（Wave3）已把 23 处纯守卫空壳 -1 帧 body→null。本轮续作第四批。根本依据（r249-client 逐字复核两版 NetClient.onDealMessage）：code<0 时不进正常解码、body 恒 null，只按 S2C_20=ErrorMsg 解到 emit 第 4 参，netFun/callBack/emit 三处 code<0 传 o=null，无任何分支 code<0 解引用 body；空壳 repeated/string 在 proto3 下编码 0 字节，客户端本就拿到 null，故空壳→null 是字节等价替换。唯一崩溃风险在 code=0+0 字节，本轮不触碰成功帧。
+
+### 二、R9 子代理取证（只写 /workspace/.tmp/，仓库零改动）
+- r249-tier-a：审计 Tier A 下一批 10 站点，逐处给 6 项证据；推荐 200/1103/1109/1111/1115/1881/501/502/503/1920，标注 1109:3511、502:8255、1920:8758 为保留陷阱。
+- r249-client：四节报告——NetClient 机制复核、争议号 resp 形态、5 类反向陷阱（1920/1922/1788/1918 次级/944·947），并★修正 1912 为可安全改（推翻 F95 deferral）。
+
+### 三、落地改动（server/src/index.ts，6 处 body→null）
+- 200:3172 `!p` 空壳 skillSetInfo；成功帧 :3176 skillYuShePayload。
+- 1103:3423 `!p` 空壳 guildPlayerArrayList；成功 :3425 gwPlayerArrayPayload。
+- 1109:3507 / 1111:3531 / 1115:3550 `!p||!st` 空壳公会战榜；成功 :3511/:3532/:3552 不动。
+- 1912:8687 `!p` 空壳 items；成功 :8688 krBagPayload、push :8731 不动。
+只改 -1 帧 body 实参，code=-1、成功帧、次级带体帧（1109 :3511 r.ok=false、1912 :8731 push）、ackCode 全不动。
+
+### 四、R7 裁决与排除
+- 1912 采纳：r249-client 独立证据显示两个真实消费者 KaoRouBagDlg.ts:1038（0!=t early-return + 可选链 e?.items）、KaoRouManager.ts:1431（0==t&&null!=e&&e.items 双守卫）均 code=0 安全；探针 check-kaorou.mjs:252 用 `(last(...).d?.items??[]).length===0`，??[] 兜底 null 亦通过。
+- 1920:8755 排除：虽是 !p 守卫帧，但同业务语义的 :8758（ids=0）被 check-empty-payload.mjs:67 静态钉死，且 :8755 未登录不可达、探针无断言，ROI 极低，不为一处不可达代码引入 F81 契约争议。
+- 1881 排除：body 是函数调用 hcBlankInfo() 非空壳字面量，需额外取证。
+- 501/502/503 排除：共享 empty 变量（:8255 是 code=0 成功帧），业务守卫，留下一批单独甄别。
+- 既有排除不变：461（F72 探针 -1 读 d.str）、1882/1886、1918:8750、1788、8733/8758/8790、944/947、281:2410、275:2387、714:2905、F81 未登录 14 处、全部 ackCode(-1)。
+
+### 五、验证
+- 静态：node --check SYNTAX_OK；node tools/check-negcode-empty.mjs → NEGCODE_EMPTY pass=92 fail=0；node tools/check-empty-payload.mjs → pass=20 fail=0 mode=static。
+- 三门禁：coverage COVERAGE_GATE_GREEN（c2s=998/1007 gap9、s2c=807/846 gap39、handlers=1056 sends=1181）；proto VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0；roadmap ROADMAP_UP_TO_DATE。
+- 隔离服全量验收（HOT 9800/OLD 19800，干净 world，严禁并发）：见下方实测收口。
+
+### 六、边界
+本轮只做空壳→null 的字节等价替换，不改任何产品行为、不碰成功帧、不碰真机 9100 存档。verify-proto §8 剩余（4/682 形状、9 组同号异义、Tier A 剩余负码、404 零样本）留后续轮次评估；4/682 与同号异义属高风险（牵 1056 handler/登录族兜底），404 零样本 ROI 低。
