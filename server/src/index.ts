@@ -6613,7 +6613,12 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     const r = tbRankClaim(p);
     if (!p || !r.ok) {
-      ctx.send(1210, { it: r.it }, -1, uuid);
+      // 第243轮：失败帧必须 0 字节。客户端 onDealMessage 在 code<0 时
+      // 无条件按 S2C_20=ErrorMsg 解码 body，若这里发 IntMsg{it:1}=0801，
+      // protobufjs 用 repeated string param(=1,wire2) 读 varint tag 0x08
+      // 会把 0x01 当长度读越界，抛 RangeError: index out of range 2+1>2。
+      // 空 body 触发 a.length>0 守卫跳过解码（与 F81 code=0 空帧 TypeError 不同分支）。
+      ctx.send(1210, null, -1, uuid);
       ctx.log("TB RANK CLAIM REJECT " + (p?.name ?? "-") + " it=" + r.it);
       return;
     }

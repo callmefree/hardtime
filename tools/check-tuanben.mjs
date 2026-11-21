@@ -445,16 +445,18 @@ A.clear();
 await A.send(1210, null);
 const rc = last(A, 1210);
 ck('A 1210 code ∈ {0,-1}', rc && (rc.code === 0 || rc.code === -1));
-ck('A 1210 正文 it 是数字', rc && rc.d && typeof rc.d.it === 'number');
 if (rc && rc.code === 0) {
+  ck('A 1210 成功帧正文 it 是数字', rc.d && typeof rc.d.it === 'number');
   ck('A 1210 领取成功时 it=3', rc.d.it === 3);
   A.clear();
   await A.send(1215, null);
   const rk3 = last(A, 1215);
   ck('A 1210 领完 1215 status=3', rk3 && rk3.d.status === 3);
 } else {
-  ck('A 1210 未达门槛时 it ∈ {1,2}', rc && [1, 2].includes(rc.d.it));
-  ck('A 1210 拒绝帧结构合法', rc && rc.d && typeof rc.d.it === 'number');
+  // 第243轮：失败帧 body 必须 0 字节。客户端在 code<0 时按 S2C_20=ErrorMsg
+  // 解码 body，非空 IntMsg{it:1}=0801 会越界抛错；空帧走守卫跳过解码。
+  ck('A 1210 未达门槛拒绝 code=-1', rc && rc.code === -1);
+  ck('A 1210 拒绝帧 body 0 字节', rc && rc.len === 0 && !rc.d);
 }
 
 // 10) 1211 礼包列表
