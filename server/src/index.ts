@@ -7997,7 +7997,7 @@ const handlers: Record<number, Handler> = {
   566: (_d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) {
-      ctx.send(566, { list: [] }, -1, uuid);
+      ctx.send(566, null, -1, uuid);
       return;
     }
     ctx.send(566, shengHenListPayload(p), 0, uuid);
@@ -8031,12 +8031,12 @@ const handlers: Record<number, Handler> = {
   568: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) {
-      ctx.send(568, { items: [] }, -1, uuid);
+      ctx.send(568, null, -1, uuid);
       return;
     }
     const id = String(d?.str ?? '');
     if ((id && id !== p.id) || p.lv <= shengHenResetUnlockLv()) {
-      ctx.send(568, { items: [] }, -1, uuid);
+      ctx.send(568, null, -1, uuid);
       return;
     }
     const items = shengHenResetRefund(p).map((it, i) => ({
@@ -8157,7 +8157,7 @@ const handlers: Record<number, Handler> = {
     const hot = isHot();
     const fail = (why: string) => {
       ctx.log('CHENSHAN 565 REJECT ' + (p ? p.name : '?') + ' why=' + why);
-      if (hot) ctx.send(565, { items: [] }, -1, uuid);
+      if (hot) ctx.send(565, null, -1, uuid);
       else ackCode(ctx, 565, -1, uuid);
     };
     if (!p) return fail('no-player');
@@ -8207,7 +8207,7 @@ const handlers: Record<number, Handler> = {
   504: (_d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) {
-      ctx.send(504, { goodOrders: [], orderInfos: [], leftRefreshCount: [] }, -1, uuid);
+      ctx.send(504, null, -1, uuid);
       return;
     }
     const body = hzInfoPayload(p);
@@ -8669,7 +8669,7 @@ const handlers: Record<number, Handler> = {
   // 1910 -> CrossChallengeLog{singleLog:CrossFightResult[]}（战报页，按时间倒序最多 40 条）
   1910: (_d, ctx, uuid) => {
     const p = ctx.player;
-    if (!p) return ctx.send(1910, { singleLog: [] }, -1, uuid);
+    if (!p) return ctx.send(1910, null, -1, uuid);
     const body = krLogPayload(p);
     ctx.send(1910, body, 0, uuid);
     ctx.log("KAOROU 1910 logs " + p.name + " n=" + body.singleLog.length);
@@ -8737,7 +8737,7 @@ const handlers: Record<number, Handler> = {
   // 1917 IdMsg{str:playerId} -> GrillMeatItemInfo 预览（行内点奖励图标）
   1917: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (!p) return ctx.send(1917, { items: [] }, -1, uuid);
+    if (!p) return ctx.send(1917, null, -1, uuid);
     ctx.send(1917, krPreviewPayload(p, String(d?.str ?? ''), world.allPlayers()), 0, uuid);
   },
   // 1918 IdMsg{str:logId} -> IdMsg{str:logId}（战报回放：客户端只拿它当「可以播了」的开关）
@@ -9099,7 +9099,7 @@ const handlers: Record<number, Handler> = {
     if (!isHot()) return ackCode(ctx, 1789, -1, uuid);
     const p = ctx.player;
     const gid = String(d?.strValue ?? '');
-    if (!p || !gid) return ctx.send(1789, { playerInfo: [], leaderId: '', time: '0', mzId: '' }, -1, uuid);
+    if (!p || !gid) return ctx.send(1789, null, -1, uuid);
     const ok = mzRemove(p, gid);
     ctx.send(1789, mzTeamPayload(p), ok ? 0 : -1, uuid);
     ctx.log("LIKEDAO 1789 del " + p.name + " hb=" + gid + " ok=" + (ok ? 1 : 0));
@@ -11025,7 +11025,7 @@ const handlers: Record<number, Handler> = {
   // 974 IdMsg{str} -> Partners：伙伴候选名单（showHuoban 用 players / renderListItem 读 skillPrograms）。
   974: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (!p) { ctx.send(974, { players: [] }, -1, uuid); return; }
+    if (!p) { ctx.send(974, null, -1, uuid); return; }
     ctx.send(974, pkRosterPayload(), 0, uuid);
     ctx.log("ARENASIGNUP 974 " + p.name + " map=" + String(d?.str ?? ""));
   },

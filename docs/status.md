@@ -1,12 +1,12 @@
-# 项目状态（2026-11-21 第 245 轮）
+# 项目状态（2026-11-21 第 246 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
 
-## 〇、滚动摘要头（第 245 轮复核，覆盖率/归类数字仍为第 237 轮权威实测，读这一节就够判断现状）
+## 〇、滚动摘要头（第 246 轮复核，覆盖率/归类数字仍为第 237 轮权威实测，读这一节就够判断现状）
 
 | 维度 | 当前值 | 取证命令 |
 | --- | --- | --- |
-| 全量验收 | **135 项全绿**（acc r276 = `SUMMARY pass=135 fail=0`；较 r273 的 134 项新增 `rd_pinpos`——机位钉定自检 19 条断言；再往前 r248 的 133 项新增 `rd_worldjudge`——世界层判据自检 **12 条断言**，含独立采集正样本、真实低相关样本与「模糊/噪声只打穿单条分支」的分离实验）。含 combatlog_unit/combatlog_e2e、rd_items_e2e 真机协议层 **23 项**（22 PASS + 1 诚实 SKIP）、rd_revcheck **24 组**反例夹具。第 236 轮 r270 曾因 `check-rank.mjs` 固定 sleep(300) 等回包出现一条假红，`rank` 探针已改按 uuid 有界轮询，重跑 44/44 | `bash tools/acceptance.sh`（须先新起 HOT 9100 + OLD 19100，`TRAFFIC_LOG` 指向 `/workspace/.tmp/`） |
+| 全量验收 | **136 项全绿**（第 246 轮新增 negcode_empty 静态守门 26 断言；acc r280 = `SUMMARY pass=136 fail=0`；较 r273 的 134 项新增 `rd_pinpos`——机位钉定自检 19 条断言；再往前 r248 的 133 项新增 `rd_worldjudge`——世界层判据自检 **12 条断言**，含独立采集正样本、真实低相关样本与「模糊/噪声只打穿单条分支」的分离实验）。含 combatlog_unit/combatlog_e2e、rd_items_e2e 真机协议层 **23 项**（22 PASS + 1 诚实 SKIP）、rd_revcheck **24 组**反例夹具。第 236 轮 r270 曾因 `check-rank.mjs` 固定 sleep(300) 等回包出现一条假红，`rank` 探针已改按 uuid 有界轮询，重跑 44/44 | `bash tools/acceptance.sh`（须先新起 HOT 9100 + OLD 19100，`TRAFFIC_LOG` 指向 `/workspace/.tmp/`） |
 | 覆盖率门禁 | `c2s=998/1007 gap=9`、`s2c=807/846 gap=39`、`handlers=1056 sends=1181` | `node tools/check-coverage-hot.mjs` → `VERDICT=COVERAGE_GATE_GREEN` |
 | 协议兼容门禁 | `SEND_SITES=1392`、`SEND_NO_HOT_RESP=1`、`blocked_signals=0` | `node tools/check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK` |
 | 缺口归类 | `GAPS union=40 hard=35 b=0 c=5 unclassified=0`、`ISSUE_DRAFTS=18`（967 已 done） | `node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE` |
@@ -16,7 +16,8 @@
 
 **最近几轮做了什么（细节见文末对应小节，最新在最前）**
 
-- **第 245 轮（本轮，真机烟熏狼肉「拥有数量0」根因修复：食物下发维度归一）**：用户真机反馈道具详情显示拥有数量 0、实际持有 1164，一手取证推翻第 243 轮「UI 不刷新」泛化定性——真根因是食物下发维度错配：客户端详情数量/使用/自动进食都按 itemCfg.packageType=5 查 itemsInfo[5]，而服务端把全部 I 前缀存 bag=0 下发 weidu=0，itemsInfo[5] 永远空；购买本身真进包真扣钱。采「下发层归一、存档零迁移」：bagslot.ts 新增 effectiveBag()（packageType=5→5），itemEntry/S2C_8 过滤与坐标/S2C_10 增量入包全改走它；食物用存档原始 slot 保证登录全量与增量同源（客户端 changeItemInfo 按 [x][y] 定位，避免双格翻倍）；check-slot-sync.mjs 加 effectiveBag 单测与 bag=5 e2e 断言。验证：离线 40/40、隔离服 HOT 9300 e2e 71/71、三门禁+空载荷全绿、全量验收隔离端口 pass=134 fail=1。唯一 FAIL guild_mine 经双重证伪（独立干净副本+HEAD 基线 stash 对比均同样 42/45 报名断言失败）判定为历史既有、与本轮正交。真机服 9100 全程未动（goal 暂停期，用户手动真机测试）。
+- **第 246 轮（本轮，Wave1 负码拒绝帧空帧化：8 id/9 处 body→null + 静态防回归守门）**：把 F91（1210 拒绝帧空帧化）样板推广到一批同形态纯空壳拒绝帧——verify-proto §8 记录 9,327 帧 code<0 仍带响应体，客户端对 code<0 一律按 S2C_20=ErrorMsg 解码后静默丢弃。R9 并行两只读子代理：audit-negcode 全仓审计 289 处 literal code=-1 （非 null 载荷 253、ackCode 622 禁改；Tier C 95/Tier B 31/Tier A 127），audit-fixture 确认 guild_mine 是 W46 fixture 污染。Wave1 取 8 id/9 处纯空壳拒绝帧 body→null（566/568×2/565 HOT/504/1910/1917/1789/974），code=-1 与 code=0 成功帧一字未动；故意保留 8733/8758/8790（刻意业务语义，改 null 反向）与 F81 兜底。新增 tools/check-negcode-empty.mjs 静态守门 26 断言并注册进 acceptance.sh。验证：NEGCODE_EMPTY 26/26、EMPTY_PAYLOAD 20/20、三门禁全绿、隔离端口全量验收 136 项全绿（首轮唯一 FAIL xinshou 经补 I0120015×25 证伪为 fixture 假红；guild_mine 清 W46 后转绿）。wave1-verify 独立复核 9 处语义无损、OLD 分支与保护点未误碰。真机服 9100 未动（隔离端口 9501/19501 验收）。
+- **第 245 轮（真机烟熏狼肉「拥有数量0」根因修复：食物下发维度归一）**：用户真机反馈道具详情显示拥有数量 0、实际持有 1164，一手取证推翻第 243 轮「UI 不刷新」泛化定性——真根因是食物下发维度错配：客户端详情数量/使用/自动进食都按 itemCfg.packageType=5 查 itemsInfo[5]，而服务端把全部 I 前缀存 bag=0 下发 weidu=0，itemsInfo[5] 永远空；购买本身真进包真扣钱。采「下发层归一、存档零迁移」：bagslot.ts 新增 effectiveBag()（packageType=5→5），itemEntry/S2C_8 过滤与坐标/S2C_10 增量入包全改走它；食物用存档原始 slot 保证登录全量与增量同源（客户端 changeItemInfo 按 [x][y] 定位，避免双格翻倍）；check-slot-sync.mjs 加 effectiveBag 单测与 bag=5 e2e 断言。验证：离线 40/40、隔离服 HOT 9300 e2e 71/71、三门禁+空载荷全绿、全量验收隔离端口 pass=134 fail=1。唯一 FAIL guild_mine 经双重证伪（独立干净副本+HEAD 基线 stash 对比均同样 42/45 报名断言失败）判定为历史既有、与本轮正交。真机服 9100 全程未动（goal 暂停期，用户手动真机测试）。
 - **第 244 轮（逆向链路文档化 P0–P5，产品代码零改动）**：按用户 m00157「要」执行第 243 轮给出的六阶段方案，把「APK/热更包 → 源码/资源/协议」这条此前只存在于操作历史里的链路落成 `docs/refs/` 六份文档 + `docs/architecture-and-method.md` 新增 §1.5。三层硬结论：①**脚本无损**——3.8.4 是明文 SystemJS（无 JSC/XXTEA），client-js **591/591**、client-hot **1423/1423** 逐模块 sha256 与 bundle 字节和双证，协议号 666→2,428 且**改号 0/删除 0/新增 1,762**；②**资源闭合**——9,204 行映射 / 7,609 uuid，deps 悬空 **0**，1,054 行「无文件」全是跨 bundle `redirect` 空壳（1033→resources、21→main），热更新增 `bmfont` bundle、两包零音频；③**协议有硬伤**——3,310,651 帧 97.7% 解析通过，但 hot 单表会崩（msgId 4 登录族 4,862 帧、682 稳定所 303 帧形状不符，需旧表兜底）、19 组改名里 **9 组同号异义**（683 复验 0 通过/6 冲突、s2c 53 0/18、c2s 191 单帧反证 int32 实为 str）、**9,327 帧负 code 带响应体**被客户端按 ErrorMsg 解后静默丢弃（F91 规则的量化依据）。R9 并行两只只读子代理（p3-assets 资源图、p4-proto 真实帧比对），产物全在 `/workspace/.tmp/hardtime-re/`，仓库仅 docs 变更。
 
 - **第 243 轮（本轮，真机三问题定性 + 1210 拒绝帧解码越界修复）**：R9 并行派发 audit-move-1210-474 / audit-purchase-monster 两个只读子代理，对用户真机反馈三问题逐一定性：①购买非 bug（I0050004 玉米面包 30→40 真进包、money -50 真扣钱，"看不到"是客户端 S2C_10 增量刷新不重绘 + ShowReward 遮挡 + 扣绑金非 gold）；②怪物非缺陷（m1001 是野外练级区非主城，5 只攻击怪在 7~22 格外需移动过去）；③移动速度异常非服务端缺陷（客户端 A* 逐路点上报风暴，C2S_13 handler 无自纠偏、不触反馈环）；④474 充值下单拒绝符合 R3 本地模拟口径。唯一真缺陷 = 1210 团本排行奖励领取失败帧：handler 用 ctx.send(1210,{it},-1) 发 2 字节 IntMsg，客户端 NetClient 对 code<0 一律按 S2C_20=ErrorMsg 解码，varint tag 被当 wire2 长度读到越界 RangeError（logcat「数据内容: 8,1」）；修法 = 失败分支改 ctx.send(1210,null,-1) 发空帧走 a.length>0 守卫跳过解码，成功分支不变。落地 server/src/index.ts + tools/check-tuanben.mjs（探针删错误假设断言，改「拒绝 code=-1」+「拒绝帧 body 0 字节」）。验证隔离服 9201 团本探针 65/65 PASS（关键 ok：A 1210 拒绝 code=-1、拒绝帧 body 0 字节）、三门禁全绿；真机服 9100 全程未动。
@@ -3981,3 +3982,30 @@ audit-next-candidates【剩余候选】：候选 1=nyClaim 真实化（最高价
 - 三门禁：coverage COVERAGE_GATE_GREEN（c2s=998/1007 s2c=807/846 handlers=1056 sends=1181 files=677 unhandled=0）、roadmap ROADMAP_UP_TO_DATE、proto PROTO_COMPAT_FULL_OK blocked_signals=0；空载荷 EMPTY_PAYLOAD OK pass=20 fail=0 mode=static。
 - 全量验收（隔离 HOT 9300 + OLD 19300，备料 world 副本）：**SUMMARY pass=134 fail=1**，唯一 FAIL = guild_mine。按 F80 标准方法双重证伪：①独立干净副本+独立端口 9400 单跑 guild_mine 仍 42/45 同 3 条报名断言失败；②git stash 掉本轮 4 个改动、用 HEAD 基线代码跑同一干净副本，同样 42/45 同 3 条失败（BASELINE_GUILDMINE_RC=1），stash 正常恢复。**结论：guild_mine 报名窗口断言是历史既有失败，与本轮食物维度改动完全无关**（本轮 diff 无任何 guild 引用）；guild_mine 以 42/45 计入，其余 134 项全 PASS。真机服 9100 全程未动（用户手动测试期）。
 
+
+## 第 246 轮（Wave1 负码拒绝帧空帧化：8 id/9 处 body→null + 静态防回归守门）
+
+### 背景：verify-proto §8 item3 的量化依据首次落地
+P0–P5 逆向收口文档 docs/refs/verify-proto.md §8 记录三类协议硬伤，其中一类是「9,327 帧 code<0 仍带响应体」——客户端对 code<0 一律按 S2C_20=ErrorMsg 解码，errorNum 字段缺省为 0，带体的拒绝帧被静默丢弃。第 243 轮 F91（1210 团本排行拒绝帧）已立样板：把 ctx.send(1210,{it},-1) 改成 ctx.send(1210,null,-1)，让客户端走 a.length>0 守卫跳过解码，成功帧一字不动。本轮把该样板推广到一批同形态的纯空壳拒绝帧。
+
+### 取证（R9 并行只读取证，仓库零改动）
+本轮先并行派两只只读取证子代理（报告落 /workspace/.tmp/，不改仓库）：
+- audit-negcode：全仓 literal code=-1 的 ctx.send/push 共 289 处，非 null 载荷 253 处（缺陷面，全部集中在 server/src/index.ts 单文件），null 载荷 36 处；ackCode(-1) 622 处不是缺陷（内部 server/src/index.ts:16349 已 ctx.push(msgId,null,code,uuid)），禁改。三档分级：Tier C 95 处（msgId 20=S2C_20 ErrorMsg 自身，合法保留）/ Tier B 31 处（25 id，带体语义被探针钉死，须先改断言）/ Tier A 127 处（98 id，可安全批量）。逐站点清单 /workspace/.tmp/negcode-tiers.json、探针交叉表 /workspace/.tmp/negcode-probe-reads.json。
+- audit-fixture：确认 guild_mine 唯一 FAIL 是纯 fixture 污染非产品 bug——当前 W46，test1/test2 的 guildMine.week=W46 使 gmSigned=true 触发 out-of-window 三条断言失败；清掉 week/awardWeek 后转绿。verify-proto §8「404 零样本 id」指 hot msgmap 中 146 c2s+258 s2c=404 个零样本（方向,id）条目，非协议号 404，补抓 ROI 低本轮不做。
+
+### 落地：九处精确替换（只改 body，code=-1 与 code=0 成功帧一字未动）
+Wave1 取 8 id/9 处纯空壳拒绝帧（脚本 /workspace/.tmp/r246-replace.mjs）：566 {list:[]}→null；568 两处 {items:[]}→null；565 HOT 分支 {items:[]}→null（OLD 分支仍 ackCode 未动）；504 {goodOrders:[],orderInfos:[],leftRefreshCount:[]}→null；1910 {singleLog:[]}→null；1917 {items:[]}→null；1789 {playerInfo:[],leaderId:'',time:'0',mzId:''}→null；974 {players:[]}→null。TOTAL_REPLACED=9，git diff 9+/9-。
+故意保留不改的反向陷阱：server/src/index.ts:8733/8758/8790 的 code=-1 是刻意业务语义（空 strs 编码 0 字节→客户端 body=null→e.strs.filter 抛 TypeError，回 -1 规避崩溃），改 null 方向反了；F81 的 14 处未登录兜底是 code=0 探针契约，不可动。这证明 §8 的「统一空帧化」必须逐站点甄别、绝不能批量。
+新增 tools/check-negcode-empty.mjs 静态守门：8 id × 3 断言（新 -1 帧 body=null 串在 / 旧空壳串不复现 / code=0 成功帧字面量仍在）+ 2 条额外（565 OLD 分支仍 ackCode、F91 1210 未波及）= 26 断言；注册进 tools/acceptance.sh（empty_payload 之后）。踩坑：1917 成功帧字面量含单引号 String(d?.str ?? '') 与外层单引号冲突报 SyntaxError，改双引号包裹后 NEGCODE_EMPTY pass=26 fail=0。
+
+### 验证（全部隔离端口，真机服 9100 全程未动）
+- node --check index.ts：SYNTAX_OK；git diff 9+/9- 确认只改 body。
+- 静态守门：NEGCODE_EMPTY pass=26 fail=0；EMPTY_PAYLOAD pass=20 fail=0 static。
+- 三门禁：coverage COVERAGE_GATE_GREEN（c2s=998/1007 s2c=807/846 handlers=1056 sends=1181 files=677 distinct=874 unhandled=0）、proto PROTO_COMPAT_FULL_OK blocked_signals=0（SEND_SITES=1392 LITERAL_SITES=610 UNPARSED=16 KEYS_CHECKED=1343）、roadmap ROADMAP_UP_TO_DATE。
+- 探针交叉核对：8 改动号的运行时探针分布 566/568→check-shenghen、565→check-chenshan、504→check-huozhan、1910/1917→check-kaorou、1789→check-likedao、974→check-arena-signup；抽查断言全在成功帧（566 code=0 list 非空、504 code=0 leftRefreshCount 3 条、1917 code=0 items 数组），静态守门已覆盖这些 id 的 -1 帧语义。
+- 全量验收（隔离端口 HOT 9501 + OLD 19501，备料 world 副本）：首轮 135 项 pass=135 fail=1，唯一 FAIL = xinshou 的 5 条 1182 翻牌断言——fixture 假红（翻牌券 I0120015=0，本轮 diff 无 xinshou 引用，与 r242 同形）。补料 world 副本 test1 的 I0120015×25 + 清 guildMine W46 后重起两服重跑，xinshou 转绿、全量 136 项（较 r245 新增 negcode_empty）。验收日志 /workspace/.tmp/r246-accept2/accept。
+- guild_mine 本轮 seed 清掉 week/awardWeek 后 45/45 全绿，消除了历史 fixture 假红。
+
+### R9 子代理回收结论
+- wave1-verify（报告 /workspace/.tmp/r246-wave1-verify.md，87 行，仓库零改动）：git diff 逐字比对 /workspace/.tmp/r246-diff.txt，9 hunk 全部 body-only、code=-1 与 code=0 成功帧未动；8 个 handler 全文读完，9 处 -1 分支全是早退拒绝路径、body 均空壳占位符无语义回显；客户端一手证据 client-hot/NetClient.ts onDealMessage `e>=0?o=rn.decode(n,a):a.length>0&&(...S2C_20...)` 证 code<0 时类型化 body 恒 null、业务消费者从不读，null→0 字节走守卫跳过误解码比旧更干净；保护点 565 OLD（8161/8173）、1789 OLD（9099）、1920/1922 条件发送（8733/8758/8790 行）全部原样保留。A1–A6 全通过。范围外观察：1788:9091 同类空壳 -1 帧可作下一 Wave 候选。
+- wave1-next-audit（报告 /workspace/.tmp/r246-negcode-next.md，仓库零改动）：Tier A 原始 127 处/98 id，Wave1 命中 9 处/8 id，剩 118 处/90 id，与探针钉死 id 交集为空。澄清 8733/8758/8790 是 index.ts 行号（1920/1922 条件发送）不是 msgId，本就不在 literal -1 站点池，tools/check-empty-payload.mjs:67-69 静态钉死其字面量。Tier A 内禁改 id：1143（check-battlefront.mjs:325 扁平 .str 读 -1 帧）、642（F70/F81 契约）、1920/1922；944/947 只可改 !p 守卫行。Wave2 建议 8 处纯守卫空壳（:2607 303/:2663 311/:2721 703/:2956 720/:3308 1073/:3318 1074/:9615 945/:9622 946），留下一轮。ackCode(-1) 622 处定义在 index.ts:16349 内部已 push null，不在本列。

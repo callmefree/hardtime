@@ -82,6 +82,7 @@ run friend            node tools/probe-friend.mjs
 run friend_apply      node tools/check-friend-apply.mjs
 # code=0 且载荷 0 字节（客户端 body=null）的静态守门，第 222 轮注册：字面量白名单只剩 169/55
 run empty_payload     node tools/check-empty-payload.mjs
+run negcode_empty     node tools/check-negcode-empty.mjs
 run activities        node tools/check-activities.mjs
 run herojiyuan        node tools/check-herojiyuan.mjs
 run fate              node tools/check-fate.mjs
