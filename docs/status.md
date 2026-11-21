@@ -1,8 +1,8 @@
-# 项目状态（2026-11-21 第 247 轮）
+# 项目状态（2026-11-21 第 248 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
 
-## 〇、滚动摘要头（第 247 轮复核，覆盖率/归类数字仍为第 237 轮权威实测，读这一节就够判断现状）
+## 〇、滚动摘要头（第 248 轮复核，覆盖率/归类数字仍为第 237 轮权威实测，读这一节就够判断现状）
 
 | 维度 | 当前值 | 取证命令 |
 | --- | --- | --- |
@@ -15,6 +15,8 @@
 | 权威数字来源 | 本表粗体数字与 `docs/ROADMAP.md` 由实测生成，**不要手改**；每轮以命令输出为准 | — |
 
 **最近几轮做了什么（细节见文末对应小节，最新在最前）**
+
+- **第248轮（Wave3 负码空帧化续作）**：verify-proto §8 item3 第三批，继 F93/F94 后再改 6 处纯守卫早退空壳——713/786(!room playerInfo)、796(!room strValue/intValue)、1071/1078(!p MzTeam)、1918(!p str)，body 空壳→null，code=-1 与成功帧/次级条件帧不动。1912 deferred（check-kaorou:252 -1 路径读 body.items，为守「探针只读成功帧」判据纯粹性）；1918 条件帧(:8750 body?0:-1)被 check-kaorou:336 钉死 -1 读 str、1788/8733/8758/8790 刻意带体、944/947 F81 钉死、281:2410 F68 假完成族，均不动。check-negcode-empty.mjs 53→72 断言（6×3 + 1918 条件帧保留 1）。验证 NEGCODE_EMPTY 72/72、EMPTY_PAYLOAD 20/20、三门禁绿、隔离探针全 PASS、全量验收 pass=136 fail=0。
 
 - **第 247 轮（本轮，Wave2 负码拒绝帧空帧化续作：再 8 处纯守卫空壳 body→null + 静态守门扩至 53 断言）**：verify-proto §8 item3 续作，把 F91/F93 空帧化样板从 Wave1 的 8 id/9 处推广到 Wave2 的 8 处「纯守卫早退」空壳拒绝帧——303/311/703（!room 六字段空壳）、720（!room {players:[]}）、1073/1074（!p||!gid MzTeam 空壳）、945/946（!p {players:[]} 兜底），body 空壳对象→null、code=-1 与 code=0 成功帧及次级分支一字未动。R9 并行两只读子代理 wave2-audit（13.7KB，全仓交叉表 + 客户端 NetClient.onDealMessage「code<0 → a.length>0 守卫跳过解码」根本依据）与 wave2-sites（逐处逐字探针核对，89 行），交叉一致确认 8 处三条件成立；主线独立核对推翻子代理对 946 的保守 deferred 建议（其混淆「同号」与「同发送语句」——check-partner.mjs:235 读的是 :9627 p 存在时的成功帧，与 :9622 早退分支无关），判 946 可改并由隔离探针实测兜底。反向陷阱全排除：1788:9091 早退虽同形态，但同号次级 :9094 被 check-likedao.mjs:124「失败回包仍是完整 MzTeam」钉死，保持原样；944:9609/947:9640 降级发送被 check-empty-payload.mjs:74/75 正则钉死，禁碰；8733/8758/8790 刻意业务语义（改 null 反触发客户端解引用崩溃）不动。tools/check-negcode-empty.mjs 从 26 断言扩到 53（Wave1 8 + Wave2 8 各三元组 + 565 OLD ackCode + 1788/944/947 保留点 + F91 1210 样板），仍注册在 acceptance.sh:85。验证：NEGCODE_EMPTY 53/53、EMPTY_PAYLOAD 20/20、三门禁全绿（coverage c2s=998/1007 s2c=807/846、proto SEND_SITES=1392 blocked_signals=0、roadmap UP_TO_DATE）、隔离服相关探针 team-fuben 66/66 / fuben-room 84/84 / partner 51/51 / likedao 19/19 全 PASS（probe-room 硬编码 9100 且自身 305/309 NO PUSH 既有假红，新旧代码同红、与改动正交，非注册项）。真机服 9100 未动（隔离端口 9600/19600 验收）。
 
@@ -4043,3 +4045,39 @@ verify-proto.md §8 item3：3,310,651 帧抓包中 9,327 帧 code<0 仍带自身
 - 同号不同发送语句：探针钉死的是某个具体发送行（成功帧/次级失败帧），不能因「同 msgId」就判定早退分支也不可改——必须逐行核对探针读的是哪一行。
 - 反向陷阱：负码空帧化不是无脑 body→null；8733/8758/8790 与 1788:9094 是「客户端解引用安全」刻意带体，改 null 反而制造崩溃。§8 的 9,327 帧须逐站点甄别。
 - 脚本落盘纪律复现：run_code 内联复杂 JS（反引号/中文括号/嵌套引号）触发解析错，一律 tools.write 落 .py/.sh/.mjs；sed 对 URL 的 s/// 会被 // 截断，改 node split/join 做字符串替换。 另：验收服生命周期纪律——mzTeams 等进程内状态不落盘，任何单探针运行后再跑全量必须重起两服；同一套 world/accept 目录严禁并发跑两个 acceptance.sh，否则 fixture 互相污染出假红（本轮 tbc/mota）；判红先查残留验收进程与进程内存态，再谈代码回归。
+
+## 第 248 轮记录（2026-11-21）
+
+### 1. 本轮目标
+verify-proto.md §8 item3「9,327 帧 code<0 仍带自身响应体统一空帧化」第三批（Wave3）。依据：客户端 NetClient.onDealMessage 对 code<0 一律按 S2C_20=ErrorMsg 解，errorNum 缺省 0 → showErrorByCode(0) 立即 return，载荷静默丢弃。F91（1210）立样板、F93（第246轮 Wave1 8 id/9 处）、F94（第247轮 Wave2 8 处）已推广；本轮挑「纯守卫早退」空壳拒绝帧第三批。
+
+### 2. 改动（server/src/index.ts，6 处）
+- 713:2898 `if (!room) return ctx.send(713, { playerInfo: [] }, -1, uuid)` → body=null（成功帧 :2899 `applicantsOf(room)` 不动）。
+- 786:3093 同形态 `!room` → body=null（成功帧 :3094 不动）。
+- 796:3151 `!room` `{ strValue: '', intValue: 0 }` → body=null（成功帧 :3155 客户端回显 room.join，不动）。
+- 1071:3296 / 1078:3355 `!p` MzTeam 空壳 `{playerInfo:[],leaderId:'',time:'0',mzId:''}` → body=null（成功帧 `ctx.send(..., body, 0, uuid)` 不动；OLD 分支 ackCode 不动）。
+- 1918:8747 `!p` `{ str: '' }` → body=null（同号 8750 条件帧 `{ str: body ? logId : '' }, body ? 0 : -1` 被 check-kaorou:336 钉死 -1 读 str，属刻意带体反向陷阱，绝不动）。
+全部只把 -1 帧 body 从空壳对象换成 null，code=-1、成功帧、次级带体分支一字不改。不改任何探针断言语义。
+
+### 3. 只读取证与排除项（R9 派 wave3-sites / wave3-client 两子代理）
+- wave3-sites：逐站点核对精确字面量、成功帧、次级分支与探针交叉引用；建议 6 处可改、1912 deferred。
+- wave3-client：独立复核客户端消费点与反向陷阱（client-hot/ 下 S2C_<id> 的 addEvent/sendMsgCallBack，-1 路径是否解引用 body）：两版 NetClient.onDealMessage 在 code<0 时 body 恒 null，9 候选消费点全有 code==0 守卫，无反向陷阱。
+- 主线 R7 拍板：1912:8687 deferred——check-kaorou:252 `?.d?.items ?? []` 在 d=null 时虽仍通过，但破坏 Wave1–3 建立的「探针只读成功帧」判据纯粹性，本轮不动。
+- 主线独立取证确认可改判据：713/786（check-team-fuben:191-213 只在 code=0 读 playerInfo）、796（check-fuben-room:328-333 code=0 读 intValue）、1071（check-fuben-room:274-306 / b1push-e2e:145-151 code=0 读）、1078（check-muzhuang:84-103 code=0 读）、1918 守卫行（check-kaorou:336 测的是 8750 条件帧非 8747 守卫）。
+- 明确排除：1918 条件帧 :8750、1788:9091（check-likedao:124 钉死完整 MzTeam）、8733/8758/8790（改 null 反触发客户端解引用崩溃）、944/947 降级发送（F81 check-empty-payload:74-75 钉死）、281:2410（回显 id:want，F68 假完成族）、275:2387、F81 未登录 14 处豁免、714:2905（room.autoAgree 广播副作用）。
+
+### 4. 防回归守门
+- tools/check-negcode-empty.mjs：WAVES 追加 6 项（每项 3 断言：新 -1 帧 body=null、旧空壳串不复现、成功帧字面量仍在）+ 1 条「1918 条件帧原样保留」断言，53→72 断言。注册在 acceptance.sh:85 无需改注册。
+
+### 5. 验证
+- 静态守门：node tools/check-negcode-empty.mjs → NEGCODE_EMPTY pass=72 fail=0；node tools/check-empty-payload.mjs → static pass=20 fail=0（F81 不回退）；node --check server/src/index.ts → SYNTAX_OK。
+- 三门禁：COVERAGE_GATE_GREEN（c2s=998/1007 gap=9、s2c=807/846 gap=39、handlers=1056 sends=1181、files=677 distinct=874 unhandled=0）；PROTO_COMPAT_FULL_OK（SEND_SITES=1392 blocked_signals=0）；ROADMAP_UP_TO_DATE。
+- 相关探针（隔离服 9700/19700）：check-team-fuben 66/66、check-fuben-room 84/84、check-muzhuang 13/13、check-kaorou 64/64、check-likedao 19/19 全 PASS。
+- 全量验收：SUMMARY pass=136 fail=0 ACCEPTANCE_ALL_GREEN（新起两服、干净 world seed，遵循 F77 与验收服生命周期纪律）。
+
+### 6. 经验
+- 同号不同发送语句再次验证：1918 有两处 -1 帧（8747 守卫行可改、8750 条件帧钉死不可改），守门必须用「完整字面量」精确区分，不能按 msgId 一刀切。
+- 反向陷阱逐站点甄别：负码空帧化不是无脑 body→null；9,327 帧里混有刻意带体（客户端解引用安全）与探针钉死两类，Wave1-3 每批都必须核对探针与客户端消费点后才动。
+- 守门脚本字面量含单引号空串（如 `strValue: '', intValue: 0`）时外层必须用反引号包裹，裸单引号会 SyntaxError。
+- 真机服 9100 本轮未加载新代码（未重启）；用户实测期间后台只读监控 job 持续运行，稳定无新错误。
+DONE

@@ -2895,7 +2895,7 @@ const handlers: Record<number, Handler> = {
   // 713 申请列表（IdMsg → ApplyRoom{playerInfo}）：TeamFubenApplyDlg 每次刷新都发
   713: (d, ctx, uuid) => {
     const room = getRoom(String(d?.str ?? ctx.roomId ?? ''));
-    if (!room) return ctx.send(713, { playerInfo: [] }, -1, uuid);
+    if (!room) return ctx.send(713, null, -1, uuid);
     ctx.send(713, { playerInfo: applicantsOf(room) }, 0, uuid);
     ctx.log(`TEAM ROOM APPLY LIST ${room.roomId} n=${applicantsOf(room).length}`);
   },
@@ -3090,7 +3090,7 @@ const handlers: Record<number, Handler> = {
   // 786 申请列表（IdMsg{str roomId} → ApplyRoom）：FubenApplyDlg 用 playerInfo.length 决定红点与按钮。
   786: (d, ctx, uuid) => {
     const room = getRoom(String(d?.str ?? ctx.roomId ?? ''));
-    if (!room) return ctx.send(786, { playerInfo: [] }, -1, uuid);
+    if (!room) return ctx.send(786, null, -1, uuid);
     ctx.send(786, { playerInfo: applicantsOf(room) }, 0, uuid);
     ctx.log("FUBEN APPLY LIST " + room.roomId + " n=" + applicantsOf(room).length);
   },
@@ -3148,7 +3148,7 @@ const handlers: Record<number, Handler> = {
   // 客户端 onToggleEvent 用回包 intValue 写 roomData.join，所以必须回显。
   796: (d, ctx, uuid) => {
     const room = getRoom(String(d?.strValue ?? ctx.roomId ?? ''));
-    if (!room) return ctx.send(796, { strValue: '', intValue: 0 }, -1, uuid);
+    if (!room) return ctx.send(796, null, -1, uuid);
     const v = Number(d?.intValue ?? 0) === 1 ? 1 : 0;
     room.join = v;
     room.autoAgree = v === 1 ? 0 : 1;
@@ -3293,7 +3293,7 @@ const handlers: Record<number, Handler> = {
       return ackCode(ctx, 1071, 0, uuid);
     }
     const p = ctx.player;
-    if (!p) return ctx.send(1071, { playerInfo: [], leaderId: '', time: '0', mzId: '' }, -1, uuid);
+    if (!p) return ctx.send(1071, null, -1, uuid);
     const body = mzTeamPayload(p);
     ctx.send(1071, body, 0, uuid);
     // 第 191 轮：1079 木桩队伍成员（MzTeam）。客户端 TeamFubenManager.teamFubenMuZhuangPlayerArr(t)
@@ -3352,7 +3352,7 @@ const handlers: Record<number, Handler> = {
     // 老表没有 1078 的 resp 类型（连 msgmap 项都不存在），只回空 ack，避免 encode 失败。
     if (!isHot()) return ackCode(ctx, 1078, 0, uuid);
     const p = ctx.player;
-    if (!p) return ctx.send(1078, { playerInfo: [], leaderId: '', time: '0', mzId: '' }, -1, uuid);
+    if (!p) return ctx.send(1078, null, -1, uuid);
     const body = mzTeamPayload(p);
     ctx.send(1078, body, 0, uuid);
     ctx.log("FUBEN MUZHUANG TEAM 1078 " + p.name + " n=" + body.playerInfo.length + " mzId=" + (body.mzId || '-'));
@@ -8744,7 +8744,7 @@ const handlers: Record<number, Handler> = {
   1918: (d, ctx, uuid) => {
     const logId = String(d?.str ?? '');
     const p = ctx.player;
-    if (!p) return ctx.send(1918, { str: '' }, -1, uuid);
+    if (!p) return ctx.send(1918, null, -1, uuid);
     const body = krFightPayload(p, logId);
     world.save();
     ctx.send(1918, { str: body ? logId : '' }, body ? 0 : -1, uuid);

@@ -28,6 +28,13 @@ const WAVES = [
   [1074, "ctx.send(1074, null, -1, uuid)", "ctx.send(1074, { playerInfo: [], leaderId: '', time: '0', mzId: '' }, -1, uuid)", 'ctx.send(1074, mzTeamPayload(p), ok ? 0 : -1, uuid)'],
   [945, 'ctx.send(945, null, -1, uuid)', 'ctx.send(945, { players: [] }, -1, uuid)', 'ctx.send(945, pkRosterPayload(), 0, uuid)'],
   [946, 'ctx.send(946, null, -1, uuid)', 'ctx.send(946, { players: [] }, -1, uuid)', 'ctx.send(946, pkTeamPayload(p, pkHjKey(type)), r.ok ? 0 : -1, uuid)'],
+  // ---- 第248轮 Wave3：6 处纯守卫早退空壳（1912 deferred：探针 -1 读 body） ----
+  [713, 'ctx.send(713, null, -1, uuid)', 'ctx.send(713, { playerInfo: [] }, -1, uuid)', 'ctx.send(713, { playerInfo: applicantsOf(room) }, 0, uuid)'],
+  [786, 'ctx.send(786, null, -1, uuid)', 'ctx.send(786, { playerInfo: [] }, -1, uuid)', 'ctx.send(786, { playerInfo: applicantsOf(room) }, 0, uuid)'],
+  [796, `ctx.send(796, null, -1, uuid)`, `ctx.send(796, { strValue: '', intValue: 0 }, -1, uuid)`, `ctx.send(796, { strValue: room.roomId, intValue: room.join }, 0, uuid)`],
+  [1071, `ctx.send(1071, null, -1, uuid)`, `ctx.send(1071, { playerInfo: [], leaderId: '', time: '0', mzId: '' }, -1, uuid)`, `ctx.send(1071, body, 0, uuid)`],
+  [1078, `ctx.send(1078, null, -1, uuid)`, `ctx.send(1078, { playerInfo: [], leaderId: '', time: '0', mzId: '' }, -1, uuid)`, `ctx.send(1078, body, 0, uuid)`],
+  [1918, `ctx.send(1918, null, -1, uuid)`, `ctx.send(1918, { str: '' }, -1, uuid)`, `ctx.send(1918, { str: body ? logId : '' }, body ? 0 : -1, uuid)`],
 ];
 for (const [id, neu, old, okFrame] of WAVES) {
   t(id + ' 拒绝帧 body=null', SRC.includes(neu));
@@ -41,5 +48,6 @@ t('1788 失败帧原样保留（客户端解引用安全）', SRC.includes("ctx.
 t('944 降级发送字面量仍在（F81）', /const body944 = pkTeamPayload\(p, pkHjKey\(type\)\);\s*ctx\.send\(944, body944, body944\.players\.length > 0 \? 0 : -1, uuid\)/.test(SRC));
 t('947 降级发送字面量仍在（F81）', /const body947 = pkTeamPayload\(p, pkHjKey\(type\)\);\s*ctx\.send\(947, body947, ok && body947\.players\.length > 0 \? 0 : -1, uuid\)/.test(SRC));
 t('F91 样板 1210 未被波及', SRC.includes('ctx.send(1210, null, -1, uuid)'));
+t('1918 次级带体分支原样保留（check-kaorou:336 钉死）', SRC.includes(`ctx.send(1918, { str: body ? logId : '' }, body ? 0 : -1, uuid)`));
 console.log('NEGCODE_EMPTY pass=' + pass + ' fail=' + fail);
 process.exit(fail === 0 ? 0 : 1);
