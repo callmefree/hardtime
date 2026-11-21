@@ -1,8 +1,8 @@
-# 项目状态（2026-11-21 第 239 轮）
+# 项目状态（2026-11-21 第 240 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
 
-## 〇、滚动摘要头（第 239 轮复核，数字仍为第 237 轮权威实测，读这一节就够判断现状）
+## 〇、滚动摘要头（第 240 轮复核，数字仍为第 237 轮权威实测，读这一节就够判断现状）
 
 | 维度 | 当前值 | 取证命令 |
 | --- | --- | --- |
@@ -16,7 +16,8 @@
 
 **最近几轮做了什么（细节见文末对应小节，最新在最前）**
 
-- **第 239 轮（本轮，goal 自动推进第 2 轮）**：**只读审计双线收口 + 文档防回归，产品代码零改动**。R9 并行派发 2 子代理：`audit-savefix` 复核存档自愈与空载荷门禁——empty-payload「3 未 PASS」是 F81 早期口径记号（docs/empty-payload-audit.md:126 两模式实测 pass=20 static / pass=23 e2e、均 fail=0），overflow-slot 1351 是真实容量下界（1671−320，禁删真实资产 R5），dangling-auction 16 条清理幂等（首次 applied=1 二次 applied=0）⇒ **无新增可修项**；`audit-ackonly` 审计 170 个 ackOnly 号——绝大多数是 helper 隐形写入的真逻辑（正则没匹配到），12/30/362/543/1347/2052/2053 是只读 code 的合法性/弹窗帧，F67 已定性 21 号无回归 ⇒ **无新增可修假完成**；**新发现结构性候选** 666/1666（鱼店购买）/908（愚人节兑换）：server/src/index.ts:5114-5125/4554-4558 只校验配置存在回 code=0 无状态变更，配置表有真实 currPrice/awards 列、客户端收 code=0 当成功，形态似 1054——但文档（docs/HANDOVER-rounds-59-118.md:1463/1467）记为「由通用发奖链路负责」而全仓 grep 找不到该链路对三号调用，属产品级建模（R5/R7）+ 打红 135 项验收风险，**本轮不动代码，列为下一轮专项**。落地两处零风险文档改动：①docs/real-device-acceptance.md 第 6 节补「执行序契约」段——`ITEMS=[...p1,...p2,...p3,...p4]` 不得重排，p2 内 3B.1→3B.2→3B.3→3A.5→3A.6→…→5.1（3A.6 依赖 recharge.total、5.1 的 2044/2063 通道依赖 3A.6/3.5，缺口时诚实 SKIP），防重排导致 3A.6 假红与 5.1 误判。②项目卡片 F81 措辞澄清：「20/23」是 static/e2e 两模式通过数、不是 3 项失败（卡片 append 误建 F88 已用 replace 撤销，教训入文）。三个快速门禁实测绿：coverage `COVERAGE_GATE_GREEN`（棘轮 998/807）、roadmap `ROADMAP_UP_TO_DATE`、proto `PROTO_COMPAT_FULL_OK blocked_signals=0`。MOTA 2.4/2.5 接入评估后按 R7 保守暂缓（需独立夹具 + motaNext 进程内推阶段 + 多连接扇出，改动面大）。
+- **第 240 轮（本轮，goal 自动推进第 3 轮）**：**付费路径假完成定性 + 8 处失实文档订正，产品代码零改动**。R9 并行派发 2 子代理：`audit-fakeack-scan` 全仓扫「存在性校验型假完成」——4 路交叉扫描（ack 无 mutation 17 候选 / ackCode 单行 / if(!validator) 154 处 / 72 张 currPrice 配置表交叉）确认除已知 666/1666/908 外全仓无新增同形态假完成，其余全是 helper 隐形写入真逻辑或已归档设计帧；`audit-exchange` 审计三号落地方案并**推翻**主线「三表无 currPrice=0 ⇒ 免费直发分支不可达 ⇒ 影响面=0」的判断——免费分支确实不可达，但 `client-hot/NewYearBuyCount.ts:1` 的 fish/tbcfish 付费按钮发 `C2S_666`/`C2S_1666`、`client-hot/AprilFoolsBuyView.ts:1` 付费发 `C2S_908`，而 675/676 是元旦 nyClaim 领取与鱼店无关 ⇒ **正常付费 UI 正打在三个假完成号，玩家付鱼材料/兑换币后既不扣也不发，`code=0` 却当成功关窗，影响面≠0**。主线已 grep 客户端原文逐字复核确认子代理成立。服务端 666/1666（`index.ts:5114-5125` nyFishValid 只验配置存在）、908（`index.ts:4554-4558` ackCode）无状态变更；`nyClaim`（newyearactivity.ts:99-138）只扣费+写台账从不 addItemToBag，全仓活动模块无「通用发奖链路」。按 R5/R7 保守**本轮不做代码真实化**（需同步改 `tools/check-newyear-activity.mjs:186/191/192` 与 `check-april-remain.mjs:141/146` 空帧断言 + 给默认 world 备鱼材料，触碰活动族有打红 135 项风险 F77），但明确记录付费路径假完成仍在、列 **deferred-internal 后续项**。落地：订正 8 处失实文档（每文件 NewYear/Eleven 各一处：HANDOVER-rounds-59-118.md:1467/1474、p2-progress.md:1532/1539、final-acceptance.md:1990/1997、status.md:1540/1547，加【第240轮订正】标注保留历史原文）。三个快速门禁绿。连续第 3 轮只读审计无产品代码改动，接近 goal 收口判定。
+- **第 239 轮（goal 自动推进第 2 轮）**：**只读审计双线收口 + 文档防回归，产品代码零改动**。R9 并行派发 2 子代理：`audit-savefix` 复核存档自愈与空载荷门禁——empty-payload「3 未 PASS」是 F81 早期口径记号（docs/empty-payload-audit.md:126 两模式实测 pass=20 static / pass=23 e2e、均 fail=0），overflow-slot 1351 是真实容量下界（1671−320，禁删真实资产 R5），dangling-auction 16 条清理幂等（首次 applied=1 二次 applied=0）⇒ **无新增可修项**；`audit-ackonly` 审计 170 个 ackOnly 号——绝大多数是 helper 隐形写入的真逻辑（正则没匹配到），12/30/362/543/1347/2052/2053 是只读 code 的合法性/弹窗帧，F67 已定性 21 号无回归 ⇒ **无新增可修假完成**；**新发现结构性候选** 666/1666（鱼店购买）/908（愚人节兑换）：server/src/index.ts:5114-5125/4554-4558 只校验配置存在回 code=0 无状态变更，配置表有真实 currPrice/awards 列、客户端收 code=0 当成功，形态似 1054——但文档（docs/HANDOVER-rounds-59-118.md:1463/1467）记为「由通用发奖链路负责」而全仓 grep 找不到该链路对三号调用，属产品级建模（R5/R7）+ 打红 135 项验收风险，**本轮不动代码，列为下一轮专项**。落地两处零风险文档改动：①docs/real-device-acceptance.md 第 6 节补「执行序契约」段——`ITEMS=[...p1,...p2,...p3,...p4]` 不得重排，p2 内 3B.1→3B.2→3B.3→3A.5→3A.6→…→5.1（3A.6 依赖 recharge.total、5.1 的 2044/2063 通道依赖 3A.6/3.5，缺口时诚实 SKIP），防重排导致 3A.6 假红与 5.1 误判。②项目卡片 F81 措辞澄清：「20/23」是 static/e2e 两模式通过数、不是 3 项失败（卡片 append 误建 F88 已用 replace 撤销，教训入文）。三个快速门禁实测绿：coverage `COVERAGE_GATE_GREEN`（棘轮 998/807）、roadmap `ROADMAP_UP_TO_DATE`、proto `PROTO_COMPAT_FULL_OK blocked_signals=0`。MOTA 2.4/2.5 接入评估后按 R7 保守暂缓（需独立夹具 + motaNext 进程内推阶段 + 多连接扇出，改动面大）。
 - **第 238 轮（goal 自动推进首轮）**：**只读审计 + 门禁防回归加固，产品代码零改动**。R9 并行派发 2 子代理：`audit-gaps` 审计 35 硬阻塞可推进面——唯一 deferred-internal 族 combat-replay(1113/1908) 已被 q10 明定不立项，帮派 BOSS 经 q13 归档等战斗内核，F68 七号(271/272/273/274/275/276/281)仍为假且文档无漏更新 ⇒ **本轮无新增协议真实化项**；`audit-gates` 审计门禁假绿假红——rd-worldjudge 阈值 0.75 落在 (0.402,0.771) 宽空隙非边界脆弱、rd-pinpos 只比坐标属设计定位（标准流程有兜底），**唯一可修项**：覆盖率棘轮基线滞后。落地三件事：①`tools/check-coverage-hot.mjs:461` BASELINE 958/700→**998/807**（第237轮权威实测；原基线会吞掉 40 C2S / 107 S2C 个回归仍绿），`node tools/check-coverage-hot.mjs` → `VERDICT=COVERAGE_GATE_GREEN`（cap files=677 unhandled=0）。②据 `/workspace/.tmp/r274/order-audit.md` 硬化 5 处真机探针（只碰测试脚本）：3.10 买满 / 3A.6 充值积分不足 / 3A.2 年兽满 三处「夹具耗尽」由判 FAIL 改诚实 SKIP（pass:null）；3A.7 快捷栏保存与重登均补 auto 字段断言（消除输入恒真，实测存档/回包 auto:0/1 正确）。③order-audit 修法7（4.1 存档 skillCd 纳入 pass）**实测撤销**——cdSet 是 GM 命令、按项目纪律「GM 只改内存不落盘」存档 cdRec 恒 0，加上会造成假红（首轮验证 cdTime=58629 却 cdRec=0 判 FAIL）。验证：独立副本 `bash tools/run-rd-items-e2e.sh` → **`RD_SUMMARY pass=22 fail=0 skip=1`**（唯一 SKIP 为 3A.8 无真实战报生产方）；`check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK blocked_signals=0`、`roadmap.mjs --check` → `ROADMAP_UP_TO_DATE`。产物 4 文件 11+/7-，无产品代码改动。
 - **第 237 轮**：**RD-3A.10 假红根因定性为存档机位漂移**——`server/data/world.json` 里 `定心丸千雁` 是 `mapX=52 mapY=27`，参考图机位是 `(50,29)`；模板判据比的是固定屏幕区域，机位一变就是另一片地形（`corr=0.0885`），钉回后同一判据给 `corr=0.9974 PASS`。**平移搜索救不回来**（±160 步长 4 全搜最佳仅 0.2288；子代理 drift-metrics 在 373 张语料上确认「空白世界 best 上限 0.4629 vs 换区域正类最低 0.0836」区间交叠，不存在能分开的阈值）。解法是把机位钉成**启动前置条件**：新增 `tools/realdevice/rd-pinpos.mjs`（钉 `mapId/mapX/mapY`、`--report` 只读比对、`--selftest` 19 断言、原子写、5 组变异测试全被抓）与 `tools/realdevice/rd-serve.sh`（`cp world → 钉位 → 起服 → 就绪轮询`，顺序不可颠倒，因 `server/src/store.ts:841-845` 的 `save()` 会整份回写内存副本）；`rd-cycle.sh` 在进图前打 `RD_PINPOS_DRIFT/UNKNOWN/SKIP` 三种诊断标记，**不参与 PASS/FAIL**。修掉 `rd-serve.sh` 两个真实缺陷：`--report` 的 `Number(50)==="50"` 恒 false 导致 match 恒 0；容器无 `ss/netstat` 使端口占用检测静默跳过 ⇒ 第二次 start 假绿连到旧服（改用 node `net.connect` 探针 + `already_running` 守卫防覆盖 pidfile 留孤儿，实测遗留 pid 489308）。**否掉一条错误方案**：子代理建议加「`bvStd<8 || uniq<50` ⇒ EMPTY」退化守卫，理由是 d2/d3/d4 `corr≈0.83` 属假绿；实查 d2 全图是森林小教堂被「失败/死亡复活」弹层压暗，**本来就该判 RENDERED**，加守卫会把真实压暗帧判成空白 ⇒ 不采纳，只把「压暗帧会丢掉全部结构对比但块均值模板仍有效」记进文档。acc 134→**135**（`rd_pinpos`）。
 - **第 236 轮**：真机自动用例 19→23 项并全部落在真台账 —— 新增 `tools/realdevice/rdcases/p4-remaining.mjs`（1.4 副本分配 203→208 含同行改档防重、3A.4a 大米精层链 1..5 逐层落账 + 末层真发 10203x300 + 重复拒余额不变、3A.4b 英魂兑换 1553 真扣真发、5.3 断线重连快照逐字段）；`rd-items` 修三处假绿/假红（5.2 越界参数加钱包+台账+背包指纹前后快照、3A.8 无真实 battleId 降级 SKIP、3A.4b 改读 S2C_1552 内存口径避开 GM 不落盘）。**世界层判据产品化**：新增零依赖 `tools/realdevice/rd-worldjudge.mjs`（手写 PNG 解码；第 236 轮 audit-b 后改为「16×24 亮度模板相关为唯一判据、8 ROI 结构降为辅助」，阈值 0.75 由 375 张真机真值扫描标定：真世界最低 0.771、非世界最高 0.402、FP=0），RD-3A.10 从恒 SKIP 变真判定；截图新鲜度（mtime / PNG 头 / 体积）接进 `rd-check`，`rd_shot` 改原子写入防旧图假绿；`rd-revcheck` 加 bonus21/22/23（24 组全绿）。新增门禁 `rd_worldjudge`（12 条自检，含「r=10 模糊只打穿结构分支」「6/8 ROI 换噪声只打穿模板分支」的分离实验，新增 world-edge 真实低相关夹具守阈值上界），acc 133→134。
@@ -1537,14 +1538,14 @@ S2C 未下发（198 / 303）
 - 客户端契约：NewYearDuiHuanView / NewYearQianDaoView / NewYearLiBaoView 的 showPanelData 直接读 t.ydcount / t.ydAllcount / t.huodongdata 并 sort()/setData()，空 repeated 解码为 undefined 会 TypeError，故 huodongdata 强制 >=1 行且 id 取真实配置行；Special 三面板复用同一套载荷但读 QingRen*Data 表；NewYearBuyCount 的 fish / tbcfish 只判 code，995 的 fuwenfuli 组装 SImap{key,value}。
 - 探针：tools/check-newyear-activity.mjs（unit 30/30、隔离服 9106 热更 e2e 25/25×2、旧表 9107 e2e 18/18），覆盖面板载荷非空与 hdEndTime 未来毫秒、签到/兑换领取与限购二次拒绝、未知 id 失败、Special 镜像、无 resp 的 fish / tbcfish 空帧、995 回显与全程无 S2C_20 错误帧。
 - 门禁：coverage c2s=745/1007（74.0%）s2c=503/846（59.5%）handlers=786 sends=661 VERDICT=COVERAGE_GATE_GREEN；PROTO_COMPAT_FULL_OK blocked_signals=0；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
-- 诚实边界：这 7 个号的 S2C（NewYearInfo / IntMsg / Int4StrMsg 回包）在 client-hot 只出现在 MessageProto.ts，属 sendMsgCallBack 回调式响应、无 netFun 消费者，故 s2cSent 不增；675/676 在旧表 msgmap 无条目、666/1666 两表无 resp 类型，旧链路只回 code=0 空帧；奖励发放仅回执与列表，入包由既有通用发奖链路负责；ydcount 为已领计数、ydAllcount 取当前 type 配置行总数，未建跨活动累计模型；活动窗口按「过期顺延 7 天」处理，不是真实运营排期。
+- 诚实边界：这 7 个号的 S2C（NewYearInfo / IntMsg / Int4StrMsg 回包）在 client-hot 只出现在 MessageProto.ts，属 sendMsgCallBack 回调式响应、无 netFun 消费者，故 s2cSent 不增；675/676 在旧表 msgmap 无条目、666/1666 两表无 resp 类型，旧链路只回 code=0 空帧；奖励发放仅回执与列表，入包由既有通用发奖链路负责【第240轮订正：全仓并无此通用发奖链路；666/1666/908 的 handler（index.ts:5114-5125/4554-4558）仅校验配置存在后回 code=0，未扣费未发奖，奖励实际未入包；付费 UI（NewYearBuyCount.ts 的 fish/tbcfish、AprilFoolsBuyView.ts）正打在 666/1666/908 上，属付费路径假完成，列 deferred-internal 后续项，详见 docs/status.md 第240轮】；ydcount 为已领计数、ydAllcount 取当前 type 配置行总数，未建跨活动累计模型；活动窗口按「过期顺延 7 天」处理，不是真实运营排期。
 ## 第 147 轮：国庆活动 Eleven 族 1432 / 1434 / 1435 / 1437 / 1439（goal_round 21/30）
 
 - 实现：新增 server/src/elevenactivity.ts（~70 行）：反引号分隔表读取缓存 + 签到/通行证奖励行白名单、elevenSignedRewardPayload(d)（请求 id 落在 ElevenSignedAwardData 而非 ElevenSignedData 时选 id=1，否则 id=0，strs 命中真实配置行）、elevenPassRewardPayload()（id=0/strs 非空）、elevenFundPayload()（复用 actFundPayload('eve')，list 12 行、it2 恒 0 避免误点红点）、elevenGiftAckPayload()（it=0）；index.ts 追加五个 handler，全部 HOT-only：旧表无 req/resp 类型统一 ackCode(ctx,id,0,uuid) 空帧，热更表 1432/1434/1435/1437 走 ctx.send 真实 payload、1439 无 resp 类型走 ctx.push 空帧。
 - 客户端契约：ElevenSignDlg / ElevenPassDlg / ElevenFundDlg 等消费 IntStrs{id,strs} 与 FundInfo{list,it2} 均有 repeats 非空要求（空 repeated 解码为 undefined 会 TypeError），故所有 strs/list 强制 >=1 行；strs 值取自 ElevenSignedData / ElevenSignedAwardData 真配置行，不是自造 id。
 - 探针：tools/check-eleven-activity.mjs（unit 12/12、隔离服 9106 热更 e2e 20/20×2、旧表 9107 e2e 17/17），覆盖签到奖励白名单/通行证奖励/活跃基金红点/礼包回执/无 resp 兑换 push，以及五号幂等与全程无 S2C_20 错误帧。
 - 门禁：coverage c2s=738/1007（73.3%）s2c=503/846（59.5%）handlers=779 sends=656 VERDICT=COVERAGE_GATE_GREEN；PROTO_COMPAT_FULL_OK blocked_signals=0；默认表 regress 40/0；9100 HOT + 19100 OLD acceptance 77/77。
-- 诚实边界：五个号在 OLD 表 msgmap 完全无条目（旧客户端不触发这些面板），旧链路只回 code=0 空帧；奖励发放仅回执/列表，奖励入包由已有通用发奖链路负责，未在新增 handler 内直接改背包；活跃基金 it2 恒 0 表示无可领红点（本轮不建跨天累计模型）。
+- 诚实边界：五个号在 OLD 表 msgmap 完全无条目（旧客户端不触发这些面板），旧链路只回 code=0 空帧；奖励发放仅回执/列表，奖励入包由已有通用发奖链路负责，未在新增 handler 内直接改背包【第240轮订正：全仓并无此通用发奖链路，Eleven 族签到/战令/礼包奖励实际未入包；同类问题 666/1666/908 的付费路径假完成详见 docs/status.md 第240轮】；活跃基金 it2 恒 0 表示无可领红点（本轮不建跨天累计模型）。
 ## 第 146 轮：训练营 XunlianYing 族 581 / 582 + S2C_49 xunLianYingInfo（goal_round 20/30）
 
 - 实现：新增 server/src/xunlianying.ts（XunlianData1/2 双表 0 经典 / 1 TBC 两版；消耗 I0030012/I0030013 与 I0020019/I0020020；阶级训练等级门槛 trainingLevel；等级/阶级台账落档 p.xunlian），index.ts 接 C2S_581（升营地等级）/582（升阶级），热更回 Int2Msg{it1,it2}、旧表回 IntMsg{it}。
@@ -3747,3 +3748,45 @@ for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node too
 - MOTA 2.4/2.5 接入评估后按 R7 保守暂缓：规格 `/workspace/.tmp/r274/mota-spec.md` 已在 9151 实跑通过，但需独立 world 副本 + `motaNext` 进程内推阶段 + 多连接扇出 + 建公会，改动面大；`docs/real-device-acceptance.md:193` 已列「尚未接入」并说明独立夹具原因。
 - 本轮产品代码零改动，未跑全量 135 项验收（无产品代码变更，只跑三个快速门禁）；第 238 轮 `RD_SUMMARY pass=22 fail=0 skip=1` 仍是最新协议层实测。
 - 666/1666/908 结构性候选未修，文档失实表述（通用发奖链路）尚未订正，留下一轮专项。
+
+## 第 240 轮（2026-11-21，goal 自动推进第 3 轮）付费路径假完成定性 + 失实文档订正
+
+### 1. 派发与回收（R9）
+
+并行派发 `audit-fakeack-scan` / `audit-exchange` 两个只读子代理（只写 `/workspace/.tmp/r240-fakeack-audit/`、仓库零改动、给路径+行号+原文）。
+
+`audit-fakeack-scan`【全仓无新增同形态假完成】：泛化判据 5 条（配置存在性 validator → ack code=0 空帧 → 无 mutation → 配置有 currPrice/awards/buyNum → 客户端收 code=0 当成功）。4 路交叉：A.ack 无 mutation 17 候选；B.`ackCode(ctx,id,validator?0:-1)` 单行全仓唯一=908；C.`if(!validator) return ackCode(-1)` 154 处（149 处 isHot 门禁、业务校验仅 666/1666/908/1563）；D.72 张 currPrice 配置表交叉，绝大多数购买 handler 走各自 activity.ts claim 真扣真发，仅三号纯存在性校验。逐号定性：真逻辑 9 号（334/1081/1790/1500→setProgramIndex、1076→mzStart、1077→mzEnd、2104→hjToggleGuildAtt、285→p.guild.flag+world.save、1563→ztClaimCard+push1562）、设计如此 7 号（1132 邀请码/2052 requestBoss/1969 礼盒/1869+2124 刷新/1955 提示帧/543 打断采集）。产物 `/workspace/.tmp/r240-fakeack-audit/`。
+
+### 2. 关键决策修正：主线「影响面=0」被推翻
+
+主线初判：三表无 `currPrice=0` 免费行（鱼店 currPrice 是「道具id,数量」数量≥1、愚人节最小 price=1）⇒ 客户端 `if(0==a)`/`if(0==V.currPrice)` 免费直发分支不可达 ⇒ 影响面=0。`audit-exchange` **部分同意、关键处反对**：免费分支确实不可达，但正常付费 UI 恰打在三个假完成号——
+- `client-hot/NewYearBuyCount.ts:1`：`"fish"==this.type?sendMsgCallBack(C2S_666,{intValue:1,strValue:limit.strValue,intValue2:step.value},(t,e)=>{0==e&&onClickCloseBtn()})`、`"tbcfish"` 同形发 `C2S_1666`；newyear/speical 才发 673/676、fuwenfuli 发 995。
+- `client-hot/AprilFoolsBuyView.ts:1`：`sendMsgCallBack(C2S_908,{intValue:step.value,strValue:limit.strValue},(t,e)=>{0==e&&(emit(SPRING_EXCHANGE_REFRESH),onClickCloseBtn())})`。
+- `server/src/index.ts:5107-5112` 的 675/676 是元旦/新春 `nyClaim` 领取，与鱼店/愚人节无关。
+主线 grep 客户端原文逐字复核确认成立。⇒ **玩家在鱼店/愚人节付费购买时，付了鱼材料/兑换币，服务端既不扣也不发，回 `code=0` 后客户端关窗当成功，奖励实际不到账，影响面≠0**；不能以不可达归档。
+
+### 3. 服务端事实链
+
+- 666 `index.ts:5114-5119` / 1666 `:5120-5125`：`nyFishValid`（newyearactivity.ts:140-145）只 `readTable(table).some(r=>r.id===id)` 验配置行存在，真则 `ctx.ack(id,0)`，无 world.save / addItemToBag / 字段写入 / push / send。
+- 908 `index.ts:4554-4558`：`ackCode(ctx,908,afExchangeValid(d?.strValue)?0:-1,uuid)` 单行，`afExchangeValid`（aprilremain.ts:69-73）只 `idsOf("AprilFoolsExchangeData").includes(id)`。
+- `nyClaim`（newyearactivity.ts:99-138）虽按 buyNum 限购、currPrice 扣 money/gold/活动币并写 `p.newyear` 台账，但**从不调用 addItemToBag**；全仓活动模块无「通用发奖链路」函数。配置表 `server/data/config/LbFishShopData.txt` / `LbFishShopTbcData.txt` / `AprilFoolsExchangeData.txt` 有真实 currPrice（消耗）/buyNum（限购,-1 无限）/awards（产物）列。
+
+### 4. 落地（产品代码零改）
+
+按 R5/R7 保守：本轮不真实化三号——需同步改 `tools/check-newyear-activity.mjs:186/191/192` 与 `tools/check-april-remain.mjs:141/146` 的空帧断言并给默认 world 备鱼材料，改动面与 F77「共享存档夹具纪律」冲突，触碰活动族有打红 135 项验收风险。明确记录**付费路径假完成仍在，列 deferred-internal 后续项**，待下轮连探针夹具一起改。
+
+订正 8 处失实文档（每文件 NewYear 第148轮 + Eleven 第147轮各一处），均加【第240轮订正】标注、保留历史原文：`docs/HANDOVER-rounds-59-118.md:1467/1474`、`docs/p2-progress.md:1532/1539`、`docs/final-acceptance.md:1990/1997`、`docs/status.md:1540/1547`——原文「入包由既有通用发奖链路负责」失实，订正为「全仓无此链路；666/1666/908 handler 仅校验配置存在回 code=0，未扣费未发奖；付费 UI 正打在三号上，属付费路径假完成，列 deferred-internal 后续项」。
+
+### 5. 本轮验证
+
+| 项 | 结果 |
+| --- | --- |
+| 覆盖率门禁 | `node tools/check-coverage-hot.mjs` → `COVERAGE_GATE_GREEN`（棘轮 998/807） |
+| 缺口归类 | `node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE` |
+| 协议兼容 | `node tools/check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK blocked_signals=0` |
+
+### 6. 诚实边界
+
+- 本轮产品代码零改动，未跑全量 135 项验收（只跑三个快速门禁）；666/1666/908 付费路径假完成仍在，未修。
+- 连续第 3 轮（238/239/240）审计均无产品代码改动、无新增可安全推进项（本轮发现付费路径假完成但改动面触 F77 夹具纪律，保守列 deferred-internal），接近 goal 收口判定；若下一轮仍无新可修项，按 goal「连续多轮无新可修项即 complete」收口。
+- 8 处文档订正只加标注未改历史原文，属记录性订正；三号真实化留待后续轮连探针夹具一起做。
