@@ -3943,8 +3943,9 @@ audit-next-candidates【剩余候选】：候选 1=nyClaim 真实化（最高价
 | 覆盖率门禁 | `COVERAGE_GATE_GREEN`（c2s=998/1007 gap=9、s2c=807/846 gap=39、handlers=1056 sends=1181） |
 | 缺口归类 | `ROADMAP_UP_TO_DATE` |
 | 协议兼容门禁 | `PROTO_COMPAT_FULL_OK blocked_signals=0` |
-| 全量验收 | 隔离服 HOT 9200 / OLD 19200 + 独立存档副本重跑（结果见下条） |
-| diff 边界 | `git status --porcelain` 仅 `docs/`（`client-*/`、`proto/`、`server/`、`tools/` 零改动） |
+| 全量验收 | HEAD 纯净副本（`git archive HEAD` 解包 + 软链 `captures`/`client-hot`/`client-js` + 拷 `server/data/*.json`）起隔离服 HOT 9400 / OLD 19400：`SUMMARY pass=134 fail=1`（脚本 `/workspace/.tmp/r244-clean-run.sh`，日志 `/workspace/.tmp/r244-clean/acceptance.out`） |
+| 唯一 FAIL 归因 | `guild_mine` e2e 42/45，3 条断言全在「报名窗口外」分支：存档里 `test1.guildMine.week="W46"`，而当前周正是 W46 且 `gmPhase=2`（窗口外）⇒ `gmSigned()` 判为已报名，`isPlayerSignUp`/`signUpAward`/`1986 playersList` 三条断言不成立。清掉该字段重跑升到 **44/45**（余 1 条是其他存档成员本周仍报名）；同一时刻另一并发会话在带改动的工作树上跑出**同样的 3 条 FAIL** ⇒ 历史既有、与本轮 docs-only 正交，未改探针 |
+| diff 边界 | `git status --porcelain` 仅 `docs/`（`docs/refs/` 7 文件 + `docs/architecture-and-method.md` §1.5 + 本节），`client-*/`、`proto/`、`server/`、`tools/` 零改动 |
 
 ### 5. 诚实边界 / 教训
 - **22 字符 token ≠ uuid 引用**：节点 `_id`/PrefabInfo id 同为 22 字符且解码后像合法 uuid，naive 正则会造出 87,655 个「缺失」、其中 52,927 个来自场景文件，**全部伪阳性**。唯一正确口径是 PackedJson 的 `deps` 表。
@@ -3952,6 +3953,7 @@ audit-next-candidates【剩余候选】：候选 1=nyClaim 真实化（最高价
 - **「drift=0」是择优口径**：逐帧在 `{hot, old}` 间取能解析的那个，所以 97.7% 不等于「hot 表全对」；单看 hot 表登录族直接崩。写结论时必须带口径。
 - **`hex` 不含帧头**：`frame.ts` + `index.ts` 的 `record()` 只写 `payload.toString('hex')`，msgId 来自 capture 记录本身，未独立复核。
 - **APK 版本号仍未取到**：二进制 `AndroidManifest.xml` 未解出 `versionName`，「APK = 旧版整包」是自洽推断（与第 243 轮同一条边界）。
+- **端口就绪不能只看 tcp 能连**：首轮在主工作树用 9200/19200 起服，9200 早被本地 CDN 占着，HOT 服 `EADDRINUSE` 崩溃后探活仍探到 CDN 回「READY」，acceptance 前 40+ 项全红；就绪判定必须「日志出现 listening + 端口可连 + 进程存活」三证齐全。
 - 本轮**只写文档不改表**：`proto/hot` 的三类硬伤记在 `verify-proto.md` §八作为下一轮输入；改表会牵动 `check-proto-compat-full` 与 1,056 个 handler 发送点，属独立一轮。
 
 ## 第 245 轮（真机烟熏狼肉「拥有数量0」根因修复：食物下发维度归一）

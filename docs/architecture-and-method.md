@@ -13,7 +13,7 @@
 | 协议处理入口 | 870 个 handler / 732 个发送点（index.ts 11,325 行 + 117 个模块） |
 | 逆向协议表（热更 1.0.482） | C2S 727 / S2C 1064 条消息（proto/hot/msgmap.json） |
 | 逆向协议表（APK 原始） | C2S 226 / S2C 303（proto/msgmap.json） |
-| 客户端模块（热更包） | 1,418 个 TypeScript 模块（client-hot/） |
+| 客户端模块（热更包） | **1,423** 个 TypeScript 模块（client-hot/，第 244 轮按 `_index.json` 校正，原记 1,418） |
 | 官方配置表 | 523 张 / 44 MB（server/data/config/） |
 | 验证工具 | 164 个 .mjs 探针 / 29,825 行（tools/） |
 | 文档 | 90 篇 / 15,422 行（docs/） |
@@ -26,7 +26,7 @@
 ```
 ┌────────────────────────────────────────────────────────────────┐
 │ 官方客户端（APK 1.0.4xx / 热更包 1.0.482）                      │
-│   client-hot/ 1,418 个模块 = 唯一可信的「服务端需求说明书」     │
+│   client-hot/ 1,423 个模块 = 唯一可信的「服务端需求说明书」     │
 └──────────────┬─────────────────────────────────────────────────┘
                │ WebSocket（自定义二进制帧 + protobuf）
 ┌──────────────▼─────────────────────────────────────────────────┐
@@ -55,6 +55,22 @@
 │                → 回归 40 → 验收 77 → 文档与提交                │
 └────────────────────────────────────────────────────────────────┘
 ```
+
+## 1.5 从 APK 到源码/协议：逆向链路（第 244 轮补）
+
+上图的顶层「官方客户端」不是天上掉下来的：`client-hot/`、`client-js/`、`proto/hot/` 都是从 APK 与热更包里**自己解出来的**。这条链路此前只存在于操作历史里，第 244 轮把它落成文档（`docs/refs/`），每层都有可复现命令与硬证据。
+
+| 层 | 输入 | 做法 | 产物 | 证据强度 |
+| --- | --- | --- | --- | --- |
+| L0 输入冻结 | `build/signed/yxmxt-local-aligned-signed.apk`（64,514,990 B）+ `backups/cache-20261114-after/update_res/`（1.0.482） | 记 sha256、版本链、9 处本地补丁台账 | `docs/refs/re-baseline.md` | hash 可复算；`versionName` 未取到（诚实边界） |
+| L1 脚本 | APK `assets/assets/script/index.js`（3.35 MB）、热更同名文件（9.83 MB） | 3.8.4 是明文 **SystemJS**，按 `System.register("chunks:///_virtual/` 单行切分，保留 `_RF.push` 的 uuid | `client-js/`（591）、`client-hot/`（1,423） | **无损**：逐模块 sha256 全等 + 模块字节和与 bundle 大小完全相等（`docs/refs/verify-scripts.md`） |
+| L2 资源 | 各 bundle 的 `cc.config.json` + `import/**/*.json`（PackedJson） | 解 `uuids`/`paths`/`packs`/`redirect` + PackedJson 的 `deps` 表，建 uuid↔bundle↔path 主表 | `docs/refs/asset-map.md` | **闭合**：9,204 行 / 7,609 uuid，deps 悬空 0，1,054 行「无文件」全部归因为跨包 redirect |
+| L3 协议 | `captures/` 677 个真机抓包（3,310,651 帧） | 自写 wire 解析器逐字段走查，与 `proto/hot` 声明比对（只用 `hex` 不用 `data`） | `docs/refs/verify-proto.md` | **有硬伤**：97.7% 解析通过，但 2 条消息 hot 形状不对、9 组同号异义、1.577% 帧未声明 |
+| L4 配置表 | APK/热更内的官方表 | 表头/类型行解析 → `server/data/config/` 523 张 | 见 §4 | 逐表可回查原始行 |
+
+**为什么不需要「解密」**：本项目客户端脚本**未加密**（无 `.jsc`、无 XXTEA），所以外部工具（cc-reverse 等）的解密/重打包链路一律不引入；它们的价值在格式文档（`docs/refs/cocos38-build-format.md`）。同理不碰 Unity IL2CPP、不碰 smali/native 层 —— 服务端复现只需协议与配置（见 `docs/refs/android-game-re-toolchain.md` §七）。
+
+**读法**：要判断「某条结论能不能信」，先看对应文档的「诚实边界」节；那是显式列出的推断项，不是免责声明。
 
 ## 2. 协议层：把「不可见」变成「可枚举、可断言」
 
@@ -189,7 +205,7 @@ tools/check-coverage-hot.mjs 同时做三件事：
 
 ## 8. 复杂度来自哪里
 
-1. **契约不可见**：没有接口文档，只能从 1,418 个压缩模块里反推字段语义，且字段名常拼错、单位不统一；
+1. **契约不可见**：没有接口文档，只能从 1,423 个模块里反推字段语义，且字段名常拼错、单位不统一；
 2. **双表并存**：同一份代码要同时满足 APK 表与热更表，字段差会被静默丢弃，只有差分工具能发现；
 3. **空值与裸下标**：protobuf 省略空 repeated，客户端却裸解引用，任何「省一行」都会在真机上炸；
 4. **状态耦合**：一个号往往同时改背包、货币、台账、红点、推送，任一处不落档就会在下次登录回归；
