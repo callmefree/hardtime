@@ -30,6 +30,8 @@
 
 **进图判定不能用进度条**：LoadingUI 的进度条是 1~3 秒随机循环的假动画（client-hot/LoadingUI.ts 的 update 逻辑）。可靠信号是服务端日志出现 COPY MAP MONSTER / C2S_350（客户端进世界后才拉地图怪物）。
 
+**但 COPY MAP MONSTER 只对副本图成立**：它由 `server/src/index.ts` 的 C2S_321 handler 打印，而 321 只由副本/BOSS 视图发送（`TeamMapFubenView.reqBossInfo` 等）。主城等非副本图永远没有这一行 —— 第 234 轮真机就因此卡了 120 秒后 exit 6，而服务端其实已经 `M3 join map=m1001` + `SPAWN m1001 5 monsters`。非副本图请传 `RD_EXPECT_MAP=m1001`，判据改为该地图的刷怪行计数增量（见 §5 RD-0.0a）。
+
 ## 3. 客户端测试夹具（必须如实标注）
 
 ### 3.1 为什么需要补丁
@@ -109,7 +111,7 @@ node tools/realdevice/rd-build-bundle.mjs /workspace/.tmp/hotpatch-m4-deploy/pat
 | 3 | 启动阶段未出现 `init bin config end`（`LoadingUI.preloadBinEnd`）| logcat |
 | 4 | 服务端没收到 `C2S_3`（登录报文）| 服务端日志计数增量 |
 | 5 | `RD_EXPECT_FUBEN=1` 但没收到 `C2S_321` | 服务端日志计数增量 |
-| 6 | 服务端没刷怪（`COPY MAP MONSTER` 无增量）| 服务端日志计数增量 |
+| 6 | 服务端没有该图的世界初始化证据：副本图看 `COPY MAP MONSTER` 增量，`RD_EXPECT_MAP=<mapId>` 时看 `SPAWN <mapId> ` 增量 | 服务端日志计数增量 |
 | 7 | logcat 无进图标记（两标记皆 0）| `rd_wait_enter_marker` |
 | 8 | 缺 `RD_SERVERLOG`（参数错，进图前即判定，不再白等一整轮）| 前置检查 |
 | 9 | 环境/夹具前置不满足：`adb push` 失败、本地与设备 md5 不一致、设备未装夹具包（`FORCE_SHOW=!0`）、服务端日志有 `321 skip:` | 前置检查 |
@@ -120,6 +122,7 @@ node tools/realdevice/rd-build-bundle.mjs /workspace/.tmp/hotpatch-m4-deploy/pat
 - **5 只在 `RD_EXPECT_FUBEN=1` 时检查**：`C2S_321` 只由副本/世界 BOSS 视图发送（`TeamMapFubenView.reqBossInfo` / `FubenBossTreasureDlg` / `FubenManager` 副本分支），普通地图进图不会发，写死成「进图必经帧」会把整条流程锁死在副本入口。
 - **7 之前先查夹具包**：两个进图标记都走 `MyLog`，出厂包 `FORCE_SHOW=!1` 会整条吞掉，未推夹具包时 exit 7 是必然而非「没进图」⇒ 现在先 `grep -q 'FORCE_SHOW=!0'` 设备脚本，不满足直接 exit 9。
 - **6 之前先读 `321 skip:`**：321 到了但该地图没有刷怪配置时，服务端打 `321 skip: <mapId> 没有刷怪配置` 后 return（不刷怪也不回帧），这条日志能把「配置缺失」和「客户端没进图」分开。
+- **6 的两条路互斥**：副本图（不传 `RD_EXPECT_MAP`）只认 `COPY MAP MONSTER`；非副本图（传 `RD_EXPECT_MAP`）只认 `SPAWN <mapId> `，两侧都不是「任一即可」，避免主城因 321 缺失被永久判红、或因别的玩家刷怪被误判成自己进图成功。`MAP_MONSTER.txt` 决定刷怪行是否出现：主城 m1001 在该表里 0 行，服务端仍会走 `SPAWN m1001 5 monsters` 兜底刷怪。
 
 `RD_VERIFY_INWORLD=1` 时缺 `RD_SERVERLOG` 直接 exit 8：原实现把整段判据包在 `if [ -n "$RD_SERVERLOG" ]` 里，
 不传变量就静默跳过全部校验、仍打印 `RD_FLOW_OK`，等于把「没取证」报成「进图成功」。
@@ -165,10 +168,10 @@ bash tools/realdevice/rd-cycle.sh c1
 
 | 判据 | 断言 | 结果 |
 | --- | --- | --- |
-| RD-0.0a 进图成功 | 以最后一次 `[#N] <- C2S_3` 锚定会话（截止到该连接 `CLOSE` 或下一次登录），同标签行内 `COPY MAP MONSTER`>0 且 logcat 两标记任一>0。**不要求 `C2S_321`** | PASS ×2（第 233 轮真机：`logcat_markers=1,0 copy_map_monster=1 session=#117/eof` 与 `#118/eof`） |
+| RD-0.0a 进图成功 | 以最后一次 `[#N] <- C2S_3` 锚定会话（截止到该连接 `CLOSE` 或下一次登录），同标签行内**服务端世界初始化证据** >0（副本图看 `COPY MAP MONSTER`；传 `RD_EXPECT_MAP=<mapId>` 时看 `SPAWN <mapId> `，带尾随空格防 `m1001` 命中 `m10011`）且 logcat 两标记任一>0。**不要求 `C2S_321`** | 副本图 PASS ×2（第 233 轮：`copy_map_monster=1`）；主城 PASS（第 234 轮：`spawn=m1001:1 copy_map_monster=0`，`RD_EXPECT_MAP=m1001`） |
 | RD-0.0b 副本 BOSS 视图 | 同会话内 `C2S_321`>0；`RD_EXPECT_FUBEN=1` 时由 SKIP 升级为必过 | PASS ×2（`c2s321=1`，两轮都自然出现了副本 BOSS 视图请求） |
 | RD-0.1 环境与登录 | TRAFFIC_LOG 有 c2s 1、c2s 3、s2c 4(code=0) | PASS |
-| RD-0.2 稳定性 | logcat 无 FATAL EXCEPTION / ANR in 包名；**任何** JS 异常（含曾豁免的 LimitTimeGiftManager）都算失败 | 第 233 轮 PASS（unexpected_js=none，但该轮白名单尚未删除）；第 234 轮修复 timegift 后需真机复跑确认 |
+| RD-0.2 稳定性 | logcat 无 FATAL EXCEPTION / ANR in 包名；**任何** JS 异常（含曾豁免的 LimitTimeGiftManager）都算失败 | 第 233 轮 PASS（unexpected_js=none，但该轮白名单尚未删除）；第 234 轮修 timegift 后副本图 PASS；主城第一轮 **FAIL**（神契 / 冒险红点两条，见 §7.5）；**第 235 轮治本后主城两轮均 PASS（unexpected_js=none）** |
 | RD-0.3 资源 | 本轮窗口内 CDN 日志无 404 / MISS | PASS（cdn_lines=3，bad=0） |
 | RD-3A.1 聊天不伪造 | 双向：无真实世界广播时 356 必须 code=-1（不许编造欢迎语）；有真实广播时必须 code=0 且 `pushMessage` 非空；回给客户端的**每一行**都要能对上一条本进程真实广播的 S2C_352（`time|msg|senderId` 三元组）；任何 code=0 帧不得 0 字节 | PASS（`s2c356=2 code=0 hist=2 real_world_352=2 code0_empty=0 no_fabricate=true not_dropped=true all_real=true`） |
 | RD-5.2 存活 | C2S_5 心跳 ≥10 次；登录后服务端日志无 CLOSE | PASS（c2s5=113，close_after_login=false） |
@@ -178,7 +181,9 @@ bash tools/realdevice/rd-cycle.sh c1
 
 分配依据见 /workspace/.tmp/r230/acceptance-map.md（逐编号四列表）。
 
-- **设备无关自动（第 5 节，7 项）**：RD-0.0a 进图 / RD-0.0b 副本 BOSS 视图 / RD-0.1 / RD-0.2 / RD-0.3 / RD-3A.1 / RD-5.2，加 3A.10 的截图取证。（第 233 轮连续两轮 `RD_SUMMARY pass=7 fail=0 skip=1`，唯一 SKIP 是 3A.10 的 OCR 项）
+- **设备无关自动（第 5 节，7 项）**：RD-0.0a 进图 / RD-0.0b 副本 BOSS 视图 / RD-0.1 / RD-0.2 / RD-0.3 / RD-3A.1 / RD-5.2，加 3A.10 的截图取证。（第 233 轮副本图连续两轮 `RD_SUMMARY pass=7 fail=0 skip=1`；第 234 轮主城 `RD_EXPECT_MAP=m1001` 一轮 `pass=5 fail=1 skip=2`，FAIL 只有 RD-0.2 的两条神契/红点异常，0.0b 因无副本视图自然 SKIP）
+  判据本身另有 21 组反例夹具 `bash tools/realdevice/rd-revcheck.sh`（`REV_SUMMARY pass=21 fail=0`），其中 bonus18/bonus19 专测 `RD_EXPECT_MAP`：主城缺 `SPAWN` 行时 RD-0.0a 必须转红；bonus20 专测「锚错登录」——旧连接有 `SPAWN`、新连接没有时 RD-0.0a 必须转红。
+  **SPAWN 必须按连接标签统计**（第 235 轮修）：`rd-common.sh` 新增 `rd_conn_tag`（取最近一次 `[#N] <- C2S_3` 的 N），`rd-enter-game.sh` 用 `[#N] SPAWN <mapId> ` 计数；裸全文件 `grep -cF "SPAWN m1001 "` 会把别的连接（上一轮登录、MOTA、GuildLong）的行算进本次 ⇒ 假绿。该口径由 `bash tools/realdevice/rd-tagtest.sh`（9 条断言，`RD_TAGTEST_GREEN`）守护并已注册进全量验收。
 - **协议层自动（第 232 轮新增，15 项，走 rd-items.mjs，不驱动设备）**：0.4 GM 通道、3.2 战令、3.3 签到、3.4 团本战前、3.5 追赶助力、3.9 英雄基金、3.10 世界 Boss、3B.1 / 3B.2 / 3B.3 模拟充值、3A.2 年兽捐献、3A.5 回归兑换、3A.6 春节巅峰、5.1 重复领取、5.2 畸形参数。
   这 15 项用 `tools/realdevice/rd-proto.mjs` 直接对服务端发帧取证，**证明的是服务端行为闭环（真扣真发、台账落盘、重复拒绝），不是客户端界面渲染**；界面可见性仍需第 6 节末尾的肉眼项。
   已注册进全量验收：`run rd_items_e2e bash tools/run-rd-items-e2e.sh`（独立端口 9119 + 独立存档副本，避免污染主存档与覆盖率夹具）。
@@ -195,12 +200,23 @@ bash tools/realdevice/rd-cycle.sh c1
 2. 截图判据未接 OCR，「HUD 数值变化」「动画次数」这类只能人工看；本轮只保证截图可复核。
 3. 双端项物理不可做：只有 1 台在线设备，且用户在用（前台曾出现淘宝），不做分身/多实例代替验证。
 4. 战斗相关（967/637 战场回放、竞技场战报）需要导航到竞技场界面并打完一场，本轮未标定坐标。
+5. ~~**RD-0.2 红：神契/冒险红点两条客户端异常**~~ — 第 235 轮已治本，两轮真机复测 `unexpected_js=none`：
+   ① `ShenQiManager index.js:2031:7386`：旧 2071 下发 `hl_00N001`，而客户端 `ShenqiTypeData` 主键是
+   `10001..10020`（每职业 2 行），`getTypeFromRealId(id)` 返回 undefined 后读 `.ascription` 抛错。
+   现按 `p.vocation` 只发本职业那 2 行 realId，老存档 `hl_00N001` 由 `sqMigrateState` 搬迁；
+   ② `d.isRedPoint index.js:1547:2461`：登录 S2C_4 的 `maoxianInfo` 恒空 ⇒ `maoxianInfo.get(id)` 为
+   undefined 塞进数组后读 `.status` 抛错。现登录载荷带 222 行冒险任务全量快照（约 4.4KB）。
+   两条都从「只发 id」升级为「发客户端能对上的真实数据」，非客户端静默兜底。
+6. **服务端证据必须按连接标签统计**：`rd-enter-game.sh` 用 `rd_conn_tag` 取本轮 `[#N] <- C2S_3` 的 N，
+   `SPAWN <mapId> ` 与 `COPY MAP MONSTER` 都只数 `[#N]` 行（基线 0）。全文件计数会被别的连接/上一轮的行顶成假绿，
+   第 234 轮审计实测：同一份日志全文件 `SPAWN m1001 ` 计数 1，本轮标签行计数 0。
 
 ## 8. 复现步骤（最短路径）
 
 1. 起服务端（容器内）：PORT=9100 PROTO_DIR=hot PROTO_DROP_AUDIT=1 WORLD_FILE=<存档副本> TRAFFIC_LOG=<文件路径> node server/src/index.ts
 2. 起本地 CDN 代理与两个宿主中继（9200/9100 或按实际端口）。
 3. 设备侧：bash tools/realdevice/rd-cycle.sh c1（会自动构建补丁包、推送、冷启动、登录、进图、判据）。
+   非副本图必须带地图：`RD_EXPECT_MAP=m1001 RD_OUT=... RD_TRAFFIC=... RD_SERVERLOG=... bash tools/realdevice/rd-cycle.sh c1`。
 4. 证据落盘：$RD_OUT/c1-world.png、$RD_OUT/c1.logcat.txt、$RD_OUT/c1.check.json。
 ## 9. GM 通道与设备 UI 标定（第 231 轮）
 

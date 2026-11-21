@@ -53,6 +53,15 @@ rd_wait_log() {
   echo "RD_WAIT TIMEOUT [$_p] +${_to}s"; return 1
 }
 
+# rd_conn_tag <serverlog> —— 取最近一次登录的连接标签（纯数字，如 118）。
+# 用途：只统计「本轮这个连接」产生的行。全文件计数会把别的连接（别的玩家、上一轮、副本/MOTA 分支）
+# 的 SPAWN / COPY MAP MONSTER 也算进来，基线与增量一起漂移，假绿就是这么来的（第 234 轮审计）。
+rd_conn_tag() {
+  local _f=$1 _t=""
+  _t=$(grep -oE '\[#[0-9]+\] <- C2S_3 ' "$_f" 2>/dev/null | tail -1 | grep -oE '[0-9]+' | head -1 || true)
+  printf '%s' "${_t:-}"
+}
+
 # rd_wait_count <file> <fixed-string> <baseline> [timeout_s] —— 等出现次数超过基线
 rd_wait_count() {
   local _f=$1 _p=$2 _b=$3 _to=${4:-120} _i=0 _n=0

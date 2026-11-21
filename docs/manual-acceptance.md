@@ -1,8 +1,8 @@
 # 人工验收清单（真机 / 双开，服务端已就绪项）
 
-> 用途：把**离线探针无法覆盖**的部分交给人工真机验收。协议级行为由 `tools/acceptance.sh`（**132 项**，第 234 轮新增 `timegift_unit` 与两项真机判据夹具）与各轮 e2e 探针覆盖，
+> 用途：把**离线探针无法覆盖**的部分交给人工真机验收。协议级行为由 `tools/acceptance.sh`（**133 项**，第 235 轮新增 `rd_tagtest` 连接标签夹具）与各轮 e2e 探针覆盖，
 > 本清单只列需要真人/真机/双端同时在场才能判定的项目。
-> 最近一次全自动门禁：`docs/status.md` 第 234 轮（`SUMMARY pass=132 fail=0`，含 `rd_items_e2e` 真机协议层 15 项、`timegift_unit` 限时礼包载荷不变量、`rd_revcheck` 进图判据反例夹具）+ 三门禁绿；真机侧第 233 轮在 `FORCE_SHOW=!0` 夹具包上连续两轮 `RD_SUMMARY pass=7 fail=0 skip=1`（见第 8 节与 `docs/real-device-acceptance.md`）。
+> 最近一次全自动门禁：`docs/status.md` 第 235 轮（`SUMMARY pass=133 fail=0`，含 `rd_items_e2e` 真机协议层 15 项、`rd_revcheck` 进图判据 21 组反例夹具、`rd_tagtest` 连接标签夹具）+ 三门禁绿；真机侧第 233 轮在 `FORCE_SHOW=!0` 夹具包上连续两轮 `RD_SUMMARY pass=7 fail=0 skip=1`（见第 8 节与 `docs/real-device-acceptance.md`）。
 > 本清单在第 228 轮按新增能力重写：充值族已解禁为**本地模拟充值**、1304 魔盒清腐化、314 扫荡、188 快捷栏、748 年兽捐献、英雄纪元 1549-1553、回归兑换 1340/1341、春节巅峰 2042-2047 都已从「只回 code」变成真扣真发，这些必须真机复核界面是否跟着刷新。
 
 ## 0. 环境自检（5 分钟）

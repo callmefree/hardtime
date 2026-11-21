@@ -143,8 +143,13 @@ for (let i = 0; i < 75 && resps(a, 233).length < 1; i++) await sleep(40);
 const aInfo = resps(a, 233);
 const gid = aInfo.length && aInfo[0].d ? aInfo[0].d.guildId : '';
 ck('237 -> A gets 233 with non-empty guildId', !!gid);
-ck('237 -> A gets 234 notice change (uuid=0 push)', of(a, 234).some((f) => f.d && f.d.info === '欢迎加入'));
-ck('237 -> A gets 11 attrs guildId', of(a, 11).some((f) => (f.d?.attrs ?? []).some((x) => String(x.value) === gid)));
+// 234 通知与 11 属性推送在 233 之后才发（world.save + 竞技场榜同步），实测可能晚于 233 上百毫秒；
+// 固定等待会让「本应收到」变成假红（第 235 轮 r246 实测：233 到了、234/11 还没到）。
+const got234 = () => of(a, 234).some((f) => f.d && f.d.info === '欢迎加入');
+const got11 = () => of(a, 11).some((f) => (f.d?.attrs ?? []).some((x) => String(x.value) === gid));
+for (let i = 0; i < 75 && gid && !(got234() && got11()); i++) await sleep(40);
+ck('237 -> A gets 234 notice change (uuid=0 push)', got234());
+ck('237 -> A gets 11 attrs guildId', got11());
 ck('237 -> B (not in guild) gets no 233/234/240 push', pushes(b, 233).length === 0 && pushes(b, 234).length === 0 && pushes(b, 240).length === 0);
 ck('237 -> C (no player) gets no frames', c.got.length === 0);
 if (!gid) { for (const [n, v] of checks) console.log((v ? '  ok ' : 'FAIL ') + n); console.log('FAIL guild-sync (no gid)'); a.ws.close(); b.ws.close(); c.ws.close(); process.exit(1); }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # rd-revcheck.sh — rd-check.mjs 判据反例夹具集（可反复运行，第 234 轮入库）
-# 造 16 组合成证据（traffic/hot.log/logcat/cdn），逐组断言 rd-check 必须转红或保持绿：
+# 造 20 组合成证据（traffic/hot.log/logcat/cdn），逐组断言 rd-check 必须转红或保持绿：
 # 只绿不红的判据等于没判据；本套件全绿才说明每条硬判据都能被反例证伪。
 # 约束：只读 /workspace/hardtime/**（不写、不改、不启停服务、不用 adb）；只写 ${REV_ROOT:-/workspace/.tmp/rd-revcheck}/**
 #
@@ -481,6 +481,70 @@ logcat_base > "$D/logcat.txt"; cdn_ok "$D/cdn-proxy.log"
 EXTRA_ARGS=""; NEEDS_FLAG=""; TRAFFIC_SINCE=$ROUND2
 assert_case "$C" "RD-3A.1=FAIL" "pass=6 fail=1 skip=1"
 
+# ============ bonus18 非副本图（主城）进图：无 321/无 COPY MAP MONSTER，靠 SPAWN 行 -> PASS ============
+# 主城 m1001 的 Client 不发 321（只副本/BOSS 视图发），因此服务端永远没有 COPY MAP MONSTER 行。
+# 判据改为：客户端进图标记 + 该图登录后 1.5s 的 `SPAWN <mapId> N monsters`（RD_EXPECT_MAP 指定）。
+# 本 case 是正例：两个独立证据都在 ⇒ RD-0.0a 必须 PASS。
+echo "# bonus18 主城 m1001：无 321/COPY MAP MONSTER，有 SPAWN m1001 -> PASS"
+C=bonus18; D=$REV/$C; mkdir -p "$D"; : > "$D/traffic.jsonl"
+traffic_login "$D/traffic.jsonl" $((FRESH0 - 30000))
+traffic_chat  "$D/traffic.jsonl" $((FRESH0 - 29000)) neg
+traffic_beats "$D/traffic.jsonl" "$FRESH0" 12 1
+{
+  printf '%s\n' "20:44:20.100 [#117] <- C2S_1 uid=0"
+  printf '%s\n' "20:44:21.200 [#117] <- C2S_3 str=1"
+  printf '%s\n' "20:44:21.268 [#117] S2C_4 ok role=咖啡一世"
+  printf '%s\n' "20:44:21.300 [#117] M3 join map=m1001 peers=1"
+  printf '%s\n' "20:44:22.800 [#117] SPAWN m1001 5 monsters"
+  printf '%s\n' "20:44:29.100 [#117] <- C2S_5"
+  printf '%s\n' "20:47:20.100 [#117] <- C2S_5"
+} > "$D/hot.log"
+logcat_base > "$D/logcat.txt"; cdn_ok "$D/cdn-proxy.log"
+EXTRA_ARGS="--expect-map m1001"; NEEDS_FLAG="--expect-map"; TRAFFIC_SINCE=0
+assert_case "$C" "RD-0.0a=PASS RD-0.1=PASS RD-0.2=PASS" "pass=6 fail=0 skip=2"
+
+# ============ bonus19 同一场景但缺 SPAWN 行 -> RD-0.0a 必须 FAIL ============
+# 反例：客户端标记在、登录帧在，但服务端没有任何该图的世界初始化证据（既无 321 回帧也无 SPAWN 行）。
+# 这说明「进图成功」缺了一半证据，必须判红 —— 否则 RD_EXPECT_MAP 就成了新的「只绿不红」判据。
+echo "# bonus19 主城 m1001：有登录帧与进图标记，但无 SPAWN m1001 -> FAIL"
+C=bonus19; D=$REV/$C; mkdir -p "$D"; : > "$D/traffic.jsonl"
+traffic_login "$D/traffic.jsonl" $((FRESH0 - 30000))
+traffic_chat  "$D/traffic.jsonl" $((FRESH0 - 29000)) neg
+traffic_beats "$D/traffic.jsonl" "$FRESH0" 12 1
+{
+  printf '%s\n' "20:44:20.100 [#117] <- C2S_1 uid=0"
+  printf '%s\n' "20:44:21.200 [#117] <- C2S_3 str=1"
+  printf '%s\n' "20:44:21.268 [#117] S2C_4 ok role=咖啡一世"
+  printf '%s\n' "20:44:21.300 [#117] M3 join map=m1001 peers=1"
+  printf '%s\n' "20:44:29.100 [#117] <- C2S_5"
+  printf '%s\n' "20:47:20.100 [#117] <- C2S_5"
+} > "$D/hot.log"
+logcat_base > "$D/logcat.txt"; cdn_ok "$D/cdn-proxy.log"
+EXTRA_ARGS="--expect-map m1001"; NEEDS_FLAG="--expect-map"; TRAFFIC_SINCE=0
+assert_case "$C" "RD-0.0a=FAIL RD-0.1=PASS RD-0.2=PASS" "pass=5 fail=1 skip=2"
+
+# ============ bonus20 上一连接刷过同图 SPAWN、本轮连接没刷 -> RD-0.0a 必须 FAIL ============
+# 反例针对「按连接标签切窗」：老连接 [#117] 自己 SPAWN 过 m1001，本轮 [#118] 登录后没有任何 SPAWN。
+# 若判据退化成全文件计数（或窗口不按标签过滤），RD-0.0a 会被别人的行喂绿 —— 本 case 就是那道闸。
+echo "# bonus20 主城 m1001：老连接有 SPAWN、本轮连接没有 -> FAIL"
+C=bonus20; D=$REV/$C; mkdir -p "$D"; : > "$D/traffic.jsonl"
+traffic_login "$D/traffic.jsonl" $((FRESH0 - 30000))
+traffic_chat  "$D/traffic.jsonl" $((FRESH0 - 29000)) neg
+traffic_beats "$D/traffic.jsonl" "$FRESH0" 12 1
+{
+  printf '%s\n' "20:44:20.100 [#117] <- C2S_1 uid=0"
+  printf '%s\n' "20:44:21.200 [#117] <- C2S_3 str=1"
+  printf '%s\n' "20:44:22.800 [#117] SPAWN m1001 5 monsters"
+  printf '%s\n' "20:44:29.100 [#117] <- C2S_5"
+  printf '%s\n' "20:44:40.000 [#117] CLOSE"
+  printf '%s\n' "20:50:00.000 listening 0.0.0.0:9100 world=/workspace/.tmp/w.json"
+  printf '%s\n' "20:50:01.200 [#118] <- C2S_3 str=1"
+  printf '%s\n' "20:50:01.268 [#118] S2C_4 ok role=咖啡一世"
+  printf '%s\n' "20:50:09.100 [#118] <- C2S_5"
+} > "$D/hot.log"
+logcat_base > "$D/logcat.txt"; cdn_ok "$D/cdn-proxy.log"
+EXTRA_ARGS="--expect-map m1001"; NEEDS_FLAG="--expect-map"; TRAFFIC_SINCE=0
+assert_case "$C" "RD-0.0a=FAIL" "pass=5 fail=1 skip=2"
 # ============ 汇总 ============
 echo ""
 echo "REV_SUMMARY pass=$PASSN fail=$FAILN skip=$SKIPN"

@@ -61,14 +61,9 @@ function loadTable(name: string): Record<string, string>[] {
   return out;
 }
 
-let _types: string[] | null = null;
 let _pifus: Record<string, string>[] | null = null;
 let _upRows: Record<string, string>[] | null = null;
 let _talents: Record<string, string>[] | null = null;
-function types(): string[] {
-  if (!_types) _types = loadTable('shengZhuAllType').map((r) => r.id).filter(Boolean);
-  return _types;
-}
 function pifus(): Record<string, string>[] {
   if (!_pifus) _pifus = loadTable('PiFuData');
   return _pifus;
@@ -82,20 +77,66 @@ function talents(): Record<string, string>[] {
   return _talents;
 }
 
-/** 服务端使用的 realId：type + 三位 lv（客户端 getRealId 同形态）。 */
-export function sqRealId(type: string, lv = 1): string {
-  return type + String(lv).padStart(3, '0');
+/** 客户端 ShenqiTypeData 的真实主键集合（10001..10020）；2071/2083/2085 的 id 必须落在这里。 */
+let _realIds: string[] | null = null;
+export function sqRealIds(): string[] {
+  if (!_realIds) {
+    const ids = typeRows()
+      .map((r) => String(r.realId ?? '').trim())
+      .filter((x) => x !== '' && Number.isFinite(Number(x)));
+    ids.sort((a, b) => Number(a) - Number(b));
+    _realIds = ids.length ? ids : ['10001'];
+  }
+  return _realIds;
 }
-/** 客户端可能发 hl_001 / hl_001001 / 数字 type 序号，统一归属到 hl_001 类型。 */
-export function sqBaseType(idRaw: unknown): string {
-  const id = String(idRaw ?? '');
-  const direct = types().find((t) => id === t);
-  if (direct) return direct;
-  const prefix = types().find((t) => id.startsWith(t));
-  if (prefix) return prefix;
-  const num = Number(id);
-  if (Number.isInteger(num) && num >= 0 && num < types().length) return types()[num];
-  return types()[0] || 'hl_001';
+
+/** 本职业在 ShenqiTypeData 里的 realId 行（每职业 2 行）；职业缺失/查不到时只退前 2 行。
+ *  客户端 refreshTalentData 用 getTypesFromJob(vocation) 只建这 2 个 realId 的天赋树，2071 必须同集合，
+ *  否则 checkShenqiLv(id) 永远不命中、天赋树全锁（第 235 轮真机实测）。 */
+export function sqProfessionRealIds(p: SqPlayer): string[] {
+  const voc = Number(p.vocation ?? 0) || 0;
+  const rows = typeRows().filter((r) => Number(r.profession) === voc && Number.isFinite(Number(r.realId)));
+  const ids = rows.map((r) => String(r.realId ?? '').trim()).filter(Boolean).sort((a, b) => Number(a) - Number(b));
+  // 职业缺失/查不到时只退前 2 行（不推全 20 行：每行还带 pifuInfo，全量会把 2071 帧撑到几十 KB）。
+  return ids.length ? ids : sqRealIds().slice(0, 2);
+}
+
+/** 把任意 id 归一成本职业 realId 键（本地映射口径·非官方）：
+ *  realId 原样；老存档 hl_00N / hl_00N001 → 本职业第 N 行；裸序号 → 全表第 N 行；其它 → 本职业首行。 */
+export function sqTypeKey(p: SqPlayer, idRaw?: unknown): string {
+  const prof = sqProfessionRealIds(p);
+  const fallback = prof[0] ?? '10001';
+  const raw = String(idRaw ?? '').trim();
+  if (!raw) return fallback;
+  const all = sqRealIds();
+  if (all.includes(raw)) return raw;
+  const legacy = /^hl_(\d{3})/.exec(raw);
+  if (legacy) {
+    const n = Number(legacy[1]);
+    if (Number.isInteger(n) && n >= 1) return prof[(n - 1) % prof.length] ?? fallback;
+    return fallback;
+  }
+  const num = Number(raw);
+  if (Number.isInteger(num) && num >= 0) {
+    if (all.includes(String(num))) return String(num);
+    if (num < all.length) return all[num];
+  }
+  return fallback;
+}
+
+/** 老存档把神契状态记在 hl_00N 键下；出口搬进 realId 键后删掉 legacy 键（随 World.save 写回）。
+ *  返回搬迁条数，供登录日志打印；冲突时保留已有 realId 状态。 */
+export function sqMigrateState(p: SqPlayer): number {
+  const st = p.shenqi;
+  if (!st) return 0;
+  let n = 0;
+  for (const k of Object.keys(st)) {
+    if (!k.startsWith('hl_')) continue;
+    const target = sqTypeKey(p, k);
+    if (!st[target]) { st[target] = st[k]; n += 1; }
+    delete st[k];
+  }
+  return n;
 }
 
 function stateOf(p: SqPlayer, id: string): SqState {
@@ -118,8 +159,9 @@ function pifuRows(p: SqPlayer, type: string): { id: string; status: number; enab
   return out;
 }
 function typeToPifuType(type: string): number {
-  const idx = types().indexOf(type);
-  return idx < 0 ? 0 : idx % 4; // 皮肤表 type 分组有限，按类型轮转映射到已有分组
+  // PiFuData.type 实测只有 0/1 两组，按 realId 序轮转映射（本地映射口径·非官方）。
+  const idx = sqRealIds().indexOf(type);
+  return idx < 0 ? 0 : idx % 2;
 }
 function slotRows(st: SqState): { slotIndex: number; unlock: number; coreId: string; templateId: string }[] {
   const n = 3;
@@ -136,7 +178,8 @@ function slotRows(st: SqState): { slotIndex: number; unlock: number; coreId: str
 }
 function talentRows(p: SqPlayer, type: string) {
   const lvMap = p.shenqiTalent ?? {};
-  const roots = talents().filter((r) => String(r.tid ?? '').startsWith(String(typeToTalentPrefix(type))));
+  const tid = typeToTalentPrefix(type);
+  const roots = talents().filter((r) => Number(r.tid ?? 0) === tid);
   const rows = (roots.length ? roots : talents().slice(0, 3)).slice(0, 8).map((r, i) => ({
     id: String(r.id ?? 12001001 + i),
     lv: lvMap[String(r.id ?? i)] ?? 0,
@@ -145,15 +188,33 @@ function talentRows(p: SqPlayer, type: string) {
   }));
   return rows.length ? rows : [{ id: '12001001', lv: 0, exp: 0, itemId: '' }];
 }
+/** 天赋根 tid 集合（shengZhuSkillData.tid 实测 12001..12016/12019）；realId 序轮转取一个，
+ *  保证每个 realId 都有非空 talent 行（本地映射口径·非官方）。 */
+let _tids: number[] | null = null;
+function talentTids(): number[] {
+  if (!_tids) {
+    const set = new Set<number>();
+    for (const r of talents()) {
+      const t = Number(r.tid ?? 0);
+      if (Number.isFinite(t) && t > 0) set.add(t);
+    }
+    _tids = [...set].sort((a, b) => a - b);
+    if (!_tids.length) _tids = [12001];
+  }
+  return _tids;
+}
 function typeToTalentPrefix(type: string): number {
-  const idx = types().indexOf(type);
-  return 12001 + (idx < 0 ? 0 : idx);
+  const idx = sqRealIds().indexOf(type);
+  const tids = talentTids();
+  return tids[(idx < 0 ? 0 : idx) % tids.length];
 }
 
-/** 2071/2072 响应：所有神器（每种 type 一个 realId 行）。 */
+/** 2071/2072 响应：本职业在客户端 ShenqiTypeData 里的 realId 行（每职业 2 行）。
+ *  第 235 轮纠偏：旧实现下发 hl_00N001，客户端 getTypeFromRealId 查不到 → onTalentChanged 抛 TypeError。 */
 export function sqInfoPayload(p: SqPlayer) {
-  const info = types().map((t) => {
-    const id = sqRealId(t, 1);
+  sqMigrateState(p);
+  const keys = sqProfessionRealIds(p);
+  const info = keys.map((id) => {
     const st = stateOf(p, id);
     return {
       id,
@@ -162,16 +223,17 @@ export function sqInfoPayload(p: SqPlayer) {
       starLv: st.starLv,
       gongMingLv: st.gongMingLv,
       gongMingVal: st.gongMingVal,
-      talents: talentRows(p, t),
+      talents: talentRows(p, id),
       slots: slotRows(st),
       enable: st.enable,
-      pifuInfo: pifuRows(p, t),
+      pifuInfo: pifuRows(p, id),
     };
   });
   if (!info.length) {
-    const st = stateOf(p, sqRealId('hl_001', 1));
-    info.push({ id: sqRealId('hl_001', 1), status: st.status, level: st.level, starLv: st.starLv,
-      gongMingLv: st.gongMingLv, gongMingVal: st.gongMingVal, talents: [], slots: slotRows(st),
+    const id = sqTypeKey(p, '');
+    const st = stateOf(p, id);
+    info.push({ id, status: st.status, level: st.level, starLv: st.starLv,
+      gongMingLv: st.gongMingLv, gongMingVal: st.gongMingVal, talents: talentRows(p, id), slots: slotRows(st),
       enable: st.enable, pifuInfo: [{ id: 'PFID0001', status: 1, enable: 1 }] });
   }
   return { info };
@@ -180,13 +242,15 @@ export function sqInfoPayload(p: SqPlayer) {
 export interface SqOpResult { ok: boolean; payload: { info: unknown[] }; }
 /** 2072 op：1 激活 / 2 升级 / 3 突破。状态落在 p.shenqi[id]。 */
 export function sqOperate(p: SqPlayer, idRaw: unknown, opRaw: unknown): SqOpResult {
-  const id = String(idRaw ?? '');
+  if (idRaw === undefined || idRaw === null || String(idRaw).trim() === '') return { ok: false, payload: sqInfoPayload(p) };
   const op = Number(opRaw ?? 0) || 0;
-  if (!id || (op !== 1 && op !== 2 && op !== 3)) return { ok: false, payload: sqInfoPayload(p) };
+  if (op !== 1 && op !== 2 && op !== 3) return { ok: false, payload: sqInfoPayload(p) };
+  const id = sqTypeKey(p, idRaw);
   const st = stateOf(p, id);
   if (op === 1) st.status = 1;
   else if (op === 2 && st.status) {
-    const max = upRows().filter((r) => r.id === sqBaseType(id)).reduce((m, r) => Math.max(m, Number(r.lv ?? 0)), 0);
+    // 升级上限取 shengZhuSQUpLv 全表最大 lv（该表是 sq_001 单行系列，与 realId 无对应关系）。
+    const max = upRows().reduce((m, r) => Math.max(m, Number(r.lv ?? 0)), 0);
     if (st.level < (max || 100)) st.level++;
   } else if (op === 3 && st.status) st.starLv++;
   st.enable = 1;
@@ -195,14 +259,16 @@ export function sqOperate(p: SqPlayer, idRaw: unknown, opRaw: unknown): SqOpResu
 
 /** 2077 重置天赋：回显 type（str）。 */
 export function sqTalentReset(p: SqPlayer, typeRaw: unknown): { str: string } {
-  const t = sqBaseType(typeRaw);
+  const t = sqTypeKey(p, typeRaw);
   const map = p.shenqiTalent ?? (p.shenqiTalent = {});
-  for (const k of Object.keys(map)) if (k.startsWith(t)) delete map[k];
+  // 天赋等级记在 talent id（如 12001001）下，按该 realId 轮到的 tid 前缀清空。
+  const tid = String(typeToTalentPrefix(t));
+  for (const k of Object.keys(map)) if (k.startsWith(tid)) delete map[k];
   return { str: t };
 }
 /** 2078 升级天赋：回显 {strValue:type,strValue2:talentId}。 */
 export function sqTalentUpgrade(p: SqPlayer, typeRaw: unknown, talentRaw: unknown): { strValue: string; strValue2: string } {
-  const t = sqBaseType(typeRaw);
+  const t = sqTypeKey(p, typeRaw);
   const tid = String(talentRaw ?? '');
   const map = p.shenqiTalent ?? (p.shenqiTalent = {});
   map[tid] = (map[tid] ?? 0) + 1;
@@ -326,7 +392,7 @@ export function sqCoreNewPayload(p: SqPlayer, uuidRaw: unknown) {
 
 /** 2083 SQSlotList：某个神器 type 的 3 个插槽（客户端按 id 建 _shenqiSlotData，id = realId）。 */
 export function sqSlotPayload(p: SqPlayer, idRaw: unknown) {
-  const id = sqRealId(sqBaseType(idRaw), 1);
+  const id = sqTypeKey(p, idRaw);
   return { id, slots: slotRows(stateOf(p, id)) };
 }
 
@@ -335,8 +401,9 @@ export function sqSlotPayload(p: SqPlayer, idRaw: unknown) {
  * 客户端 updateSlotData(t,e) 直接写 _shenqiSlotData，2069/2071 面板按 type 取插槽。
  */
 export function sqSlotList(p: SqPlayer) {
-  const on = types().filter((t) => stateOf(p, sqRealId(t, 1)).status);
-  const list = (on.length ? on : [types()[0] ?? 'hl_001']).map((t) => sqSlotPayload(p, t));
+  const keys = sqProfessionRealIds(p);
+  const on = keys.filter((t) => stateOf(p, t).status);
+  const list = (on.length ? on : [keys[0] ?? sqTypeKey(p, '')]).map((t) => sqSlotPayload(p, t));
   return list;
 }
 export interface SqSimpleResult { ok: boolean; reason?: string }
@@ -396,9 +463,8 @@ export function sqJiCheng(p: SqPlayer, aRaw: unknown, bRaw: unknown): SqSimpleRe
 }
 /** S2C_2089：it1=ascription（ShenqiTypeData 第三列），it2=该神器已投入天赋点数。 */
 export function sqTalentPointPayload(p: SqPlayer, typeRaw?: unknown): { it1: number; it2: number } {
-  const base = typeRaw === undefined ? (types()[0] ?? 'hl_001') : sqBaseType(typeRaw);
-  const idx = Math.max(0, types().indexOf(base));
-  const row = typeRows()[idx] ?? typeRows()[0];
+  const base = sqTypeKey(p, typeRaw);
+  const row = typeRows().find((r) => String(r.realId ?? '').trim() === base) ?? typeRows()[0];
   const it1 = Number(row?.ascription ?? 1) || 1;
   const it2 = Object.entries(p.shenqiTalent ?? {}).filter(([, v]) => Number(v) > 0).length;
   return { it1, it2 };
@@ -409,8 +475,8 @@ export function sqCoreConfigCounts() {
 
 /** 2085/2086 皮肤切换/解锁：id 用 type 对应的 realId，pifuInfo 保证有 enable 行。 */
 export function sqPifuPayload(p: SqPlayer, typeRaw: unknown, skinRaw: unknown) {
-  const t = sqBaseType(typeRaw);
-  const id = sqRealId(t, 1);
+  const t = sqTypeKey(p, typeRaw);
+  const id = t;
   const skin = String(skinRaw ?? '').trim();
   const owned = p.shenqiPifu ?? (p.shenqiPifu = {});
   const rows = pifuRows(p, t);

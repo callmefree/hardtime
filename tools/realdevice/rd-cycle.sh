@@ -31,7 +31,8 @@ CDN_SINCE=$( [ -f "$CDN" ] && wc -l < "$CDN" || echo 0 )
 echo "RD_CDN_SINCE $CDN_SINCE"
 
 echo '--- enter game'
-RD_PUSH_BUNDLE=1 RD_TRAFFIC="$TRAFFIC" RD_SERVERLOG="$SERVERLOG" \
+# RD_EXPECT_MAP 透传（非副本图的主城进图判据，见 rd-enter-game.sh 头注释）
+RD_PUSH_BUNDLE=1 RD_TRAFFIC="$TRAFFIC" RD_SERVERLOG="$SERVERLOG" RD_EXPECT_MAP="${RD_EXPECT_MAP:-}" \
   bash "$HERE/rd-enter-game.sh" "$TAG" | tee "$RD_OUT/$TAG.enter.log"
 EG=${PIPESTATUS[0]}
 TRAFFIC_BASELINE=$(sed -n 's/^RD_BASELINE .*traffic_rows=\([0-9]*\).*/\1/p' "$RD_OUT/$TAG.enter.log" | tail -1)
@@ -43,7 +44,7 @@ if [ $EG -ne 0 ]; then
     3) echo start_no_init_bin_config_end;;
     4) echo server_no_c2s3;;
     5) echo no_c2s321_fuben_view;;
-    6) echo no_copy_map_monster;;
+    6) echo "no_copy_map_monster_or_spawn ${RD_EXPECT_MAP:-(expect_map unset)}";;
     7) echo no_enter_marker_logcat;;
     8) echo need_serverlog;;
     9) echo fixture_or_env_precondition;;
@@ -55,6 +56,7 @@ fi
 
 echo '--- check'
 node "$HERE/rd-check.mjs" --traffic "$TRAFFIC" --traffic-since "${TRAFFIC_BASELINE:-0}" --serverlog "$SERVERLOG" --logcat "$LOG" --cdn "$CDN" --cdn-since "$CDN_SINCE" \
+  --expect-map "${RD_EXPECT_MAP:-}" \
   --json "$RD_OUT/$TAG.check.json"
 RC=$?
 if [ $RC -ne 0 ] && [ -f "$RD_OUT/$TAG.check.json" ]; then

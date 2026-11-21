@@ -5,7 +5,7 @@
 //   2) 服务端运行日志（含 C2S_x / CLOSE / C2S_321 / COPY MAP MONSTER 等文本行）
 //   3) 设备 logcat（FATAL/ANR/JS 崩溃）与截图（人工复核用）
 // 用法：node tools/realdevice/rd-check.mjs --traffic X --serverlog Y --logcat Z
-//   [--traffic-since N] [--cdn W --cdn-since N] [--max-age-ms 120000] [--json out]
+//   [--traffic-since N] [--cdn W --cdn-since N] [--max-age-ms 120000] [--expect-map MAP] [--json out]
 //   RD_EXPECT_FUBEN=1 时 RD-0.0b 由 SKIP 升级为必过（副本 BOSS 视图必须打开）。
 // 第 234 轮硬化（audit P0）：证据缺失=FAIL（不再静默 PASS）；traffic 按行号切本轮窗口；
 //   JS 崩溃扫裸 TypeError/ReferenceError（不再只认 Uncaught Exception）；
@@ -22,6 +22,9 @@ const cdnPath = arg('cdn', '');
 const trafficSince = numArg('traffic-since', 0);
 const cdnSince = numArg('cdn-since', 0);
 const maxAgeMs = numArg('max-age-ms', 120000);
+// 非副本图（主城）没有 321 ⇒ 没有 COPY MAP MONSTER；此时由 RD_EXPECT_MAP 指定该图，
+// 用登录后的 `SPAWN <mapId> N monsters` 作为等价的服务端世界初始化证据（见 rd-enter-game.sh）。
+const expectMap = arg('expect-map', '');
 const jsonOut = arg('json', '');
 const expectFuben = process.env.RD_EXPECT_FUBEN === '1';
 
@@ -69,10 +72,14 @@ const inWin = (needle) => (win.win && win.tag ? win.win.split('\n').filter((l) =
   // 与 rd-enter-game.sh 的等待条件同源，单独跑 rd-check 时才提供独立信息；detail 明确写出。
   const markHits = enters.map((s) => logcat.split(s).length - 1);
   const copyMap = inWin('COPY MAP MONSTER');
+  const spawn = expectMap ? inWin('SPAWN ' + expectMap + ' ') : 0;
   const ev = [missTag(L, 'logcat'), missTag(S, 'serverlog')].filter(Boolean).join(',');
-  const ok = L.ok && S.ok && copyMap > 0 && markHits.some((n) => n > 0);
+  // 客户端标记必过；服务端侧证据二选一：副本图的 321 回帧，或 RD_EXPECT_MAP 图的刷怪行。
+  const serverEv = copyMap > 0 || spawn > 0;
+  const ok = L.ok && S.ok && serverEv && markHits.some((n) => n > 0);
   add('RD-0.0a', ok ? 'PASS' : 'FAIL',
     'logcat_markers=' + markHits.join(',') + ' copy_map_monster=' + copyMap +
+    (expectMap ? ' spawn=' + expectMap + ':' + spawn : '') +
     ' session=' + (win.tag || 'none') + '/' + win.endedBy + (ev ? ' evidence=' + ev : ''));
 }
 

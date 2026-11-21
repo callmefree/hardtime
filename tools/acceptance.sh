@@ -219,8 +219,10 @@ run quickbar_unit     node tools/check-quickbar.mjs --unit
 run quickbar_e2e      bash tools/run-quickbar-e2e.sh
 # 第 232 轮：真机验收可自动 15 项（独立端口 9119 + 独立存档副本，验证 RD 用例本身没退化成常量断言）。
 run rd_items_e2e      bash tools/run-rd-items-e2e.sh
-# 第 234 轮：rd-check 判据反例夹具集（16 组合成证据，断言每条硬判据都能被反例证伪）。
+# 第 234 轮：rd-check 判据反例夹具集（21 组合成证据，断言每条硬判据都能被反例证伪）。
 run rd_revcheck       bash tools/realdevice/rd-revcheck.sh
+# 第 235 轮：SPAWN 必须按登录连接标签统计（裸全文件计数会把旧连接的 SPAWN 算进本次登录 ⇒ 假绿）。
+run rd_tagtest        bash tools/realdevice/rd-tagtest.sh
 # 端到端探针 tools/check-zidongjinshi.mjs 依赖 WORLD_FILE 独立副本（落盘断言），按需起服后单独跑，不进全量套件。
 
 # 2) 双表对比（HOT + OLD 都要在）

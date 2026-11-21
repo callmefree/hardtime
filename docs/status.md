@@ -1,12 +1,12 @@
-# 项目状态（2026-11-21 第 234 轮）
+# 项目状态（2026-11-21 第 235 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
 
-## 〇、滚动摘要头（第 234 轮更新，读这一节就够判断现状）
+## 〇、滚动摘要头（第 235 轮更新，读这一节就够判断现状）
 
 | 维度 | 当前值 | 取证命令 |
 | --- | --- | --- |
-| 全量验收 | **132 项全绿**（acc r234 = `SUMMARY pass=132 fail=0`；较 r233 的 130 项新增 `timegift_unit` 限时礼包载荷不变量与 `rd_revcheck` 进图判据反例夹具。含 combatlog_unit/combatlog_e2e 与 rd_items_e2e 真机协议层 15 项） | `bash tools/acceptance.sh`（须先新起 HOT 9100 + OLD 19100，`TRAFFIC_LOG` 指向 `/workspace/.tmp/`） |
+| 全量验收 | **133 项全绿**（acc r248 = `SUMMARY pass=133 fail=0`；较 r234 的 132 项新增 `rd_tagtest`（SPAWN 必须按 `[#N] <- C2S_3` 连接标签统计，9 条断言）。含 combatlog_unit/combatlog_e2e、rd_items_e2e 真机协议层 15 项、rd_revcheck 21 组反例夹具） | `bash tools/acceptance.sh`（须先新起 HOT 9100 + OLD 19100，`TRAFFIC_LOG` 指向 `/workspace/.tmp/`） |
 | 覆盖率门禁 | `c2s=998/1007 gap=9`、`s2c=807/846 gap=39`、`handlers=1056 sends=1181` | `node tools/check-coverage-hot.mjs` → `VERDICT=COVERAGE_GATE_GREEN` |
 | 协议兼容门禁 | `SEND_SITES=1390`、`SEND_NO_HOT_RESP=1`、`blocked_signals=0` | `node tools/check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK` |
 | 缺口归类 | `GAPS union=40 hard=35 b=0 c=5 unclassified=0`、`ISSUE_DRAFTS=18`（967 已 done） | `node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE` |
@@ -16,7 +16,8 @@
 
 **最近几轮做了什么（细节见文末对应小节，最新在最前）**
 
-- **第 234 轮（本轮）**：世界层纯黑收口 —— 真根因是 `server/src/timegift.ts` 对**已过期**限时礼包行下发 `leftTime<=0`，客户端 `onSetGiftData` 的 `||` 回落抛 TypeError，**打断同一 `S2C_4` 处理器后续的 `doEnterMap`** ⇒ 地图层永不创建。兜底已下沉进 `giftOf`（`EXPIRED_LEFT=1` + `status=1`），RD-0.2 的 `LimitTimeGiftManager` 白名单豁免删除（豁免等于让本修复永久失明），`tools/realdevice/rd-revcheck.sh` 加 case4 反例。另修 acc 夹具共同根因：探针读仓库存档而服务端读副本 ⇒ `tools/acceptance.sh` 用 `detect_world_of()` 按 PORT 认领进程反查 `WORLD_FILE`；`halfyear` 1318 改帧计数轮询；`rdcases/p3-misc.mjs` 4.4 期望改配置推导。新增门禁 `timegift_unit` 与 `rd_revcheck`，acc 130→132。
+- **第 234 轮**：世界层纯黑收口 —— 真根因是 `server/src/timegift.ts` 对**已过期**限时礼包行下发 `leftTime<=0`，客户端 `onSetGiftData` 的 `||` 回落抛 TypeError，**打断同一 `S2C_4` 处理器后续的 `doEnterMap`** ⇒ 地图层永不创建。兜底已下沉进 `giftOf`（`EXPIRED_LEFT=1` + `status=1`），RD-0.2 的 `LimitTimeGiftManager` 白名单豁免删除（豁免等于让本修复永久失明），`tools/realdevice/rd-revcheck.sh` 加 case4 反例。另修 acc 夹具共同根因：探针读仓库存档而服务端读副本 ⇒ `tools/acceptance.sh` 用 `detect_world_of()` 按 PORT 认领进程反查 `WORLD_FILE`；`halfyear` 1318 改帧计数轮询；`rdcases/p3-misc.mjs` 4.4 期望改配置推导。新增门禁 `timegift_unit` 与 `rd_revcheck`，acc 130→132。
+- **第 235 轮（本轮）**：真机 RD-0.2 两条 JS 异常治本 —— `server/src/shenqi.ts` 按 `p.vocation` 只发本职业 2 行 realId（10001..10020）并搬迁老存档 `hl_00N001`，2071 帧从错误 id 改为客户端能识别的数据；`server/src/index.ts` 登录 S2C_4 带 222 行冒险任务快照（`maoxianInfo`），消除冒险红点 Map 空值。真机连续两轮 `RD_SUMMARY pass=6 fail=0 skip=2`、`unexpected_js=none`；神契与冒险红点从「异常兜底」升级为「源头数据正确」。真机判据加固：`rd_conn_tag` + `rd_tagtest.sh` 9 项 + `rd-revcheck.sh` bonus20 防旧连接 SPAWN 假绿。神契 unit 26/26、e2e 18/18。
 - **第 226 轮**：充值族解禁落地（`server/src/recharge.ts` 本地模拟充值台账 `sim:1`、476/477/1611/2131/2132/2137/2138 接线、礼包族 2133/2134/2135）；1304 魔盒清腐化真扣真发；跨服 42/43 判定 deferred-external 并加 `tools/check-cross42-guard.mjs` 守卫；货币四键双推（10001+10002 / 10003+10004）。
 - **第 227 轮**：礼包族探针 + ROADMAP `pay-callback` 族改 `done`；acc9 两红定位（halfyear 消耗品被吃空、recharge_unit 断言滞后）。
 - **第 228 轮**：Phase 3 残余假完成真实化 —— 264/356 去伪造欢迎语（改真实聊天历史 `server/src/chathist.ts`）、748 年兽捐献、英雄纪元 1549-1553、回归兑换 1340/1341、春节巅峰 2042/2044/2046/2047、314 副本扫荡（协议补全）、188 快捷栏真台账、642 竞技场战报改成诚实拒绝；钱包四处资金缺陷修复。
@@ -3535,3 +3536,43 @@ for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node too
 - 修法不是逐个探针传参（会漏），而是在 `tools/acceptance.sh` 头部加 `detect_world_of()`：读 `/proc/<pid>/environ` 按 `PORT` 认领服务进程，取它的 `WORLD_FILE` 自动导出 `WORLD_FILE` 与 `WORLD` 给所有探针，认领不到才回退仓库路径并打 WARN。
 - `halfyear` 的 `1318 兑换成功 code=0` 是独立的第二类问题（F33①：先发后立即读旧帧），改成 `waitHitsNew(A, 1318, n, 8000)` 帧计数轮询。
 - `rdcases/p3-misc.mjs` 4.4 期望值错：登录帧 `shengWangLv` 是**每个 type 一行**，不是「type×等级档 60 行」；实测 12 行 = `ShengWangData` 唯一 type 数，改为从配置推导而非硬编码。
+## 第 235 轮（真机 RD-0.2 两条 JS 异常治本 + 神契 realId 口径纠偏 + 进图判据标签化）
+
+### 1. 真机两轮复测（决定性）
+
+- 环境：HOT 9100（`PROTO_DIR=hot RD_GM=1 WORLD_FILE=server/data/world.json`，TRAFFIC_LOG=/workspace/.tmp/r244/traffic.jsonl）；夹具包 md5=c9186d6400cfa78a1d5a9319d4b98ae9，`RD_EXPECT_MAP=m1001`。
+- 结果：c1/c2 两轮 `RD_SUMMARY pass=6 fail=0 skip=2`、`RD_CYCLE_DONE rc=0`；RD-0.2 均 `unexpected_js=none`，第 234 轮那两条 `ShenQiManager:2031` / `d.isRedPoint:1547` 彻底消失。
+- 主城世界层已渲染（截图 /workspace/.tmp/r244/rd/c1-world.png）：建筑、草地、NPC（米瑞娅/伊索尔/副指挥官西里克斯）、玩家角色「定心丸千雁」1107/1120、血球 98%、圆形小地图、底部技能栏与 5 tab 全部可见；进度条 25.47% 仍是假动画，不作判据。
+- 真机抓帧佐证：c2s 2071×2 → s2c 2071×2，回包 `ids=10001,10002 pifu=52 len=1586`（不再有 hl_00N001）；s2c 4×2 登录帧 `maoxianInfo` 224 行（含部落表）。
+
+### 2. 两条 JS 异常治本（非客户端静默兜底）
+
+- ① `ShenQiManager index.js:2031:7386`（`onTalentChanged` 读 `TypeFromRealId(e.id).ascription`）：旧服务端 2071 下发 `hl_00N001`，客户端 `ShenqiTypeData` 主键是数字 `10001..10020`（每职业 2 行），查表返回 undefined。
+  `server/src/shenqi.ts` 重写：新增 `sqRealIds()`（20 行全集）、`sqProfessionRealIds(p)`（按 vocation 只取本职业 2 行，缺失退前 2 行不推全量以免 2071 撑到几十 KB）、`sqTypeKey(p,id)`（realId 原样 / hl_00N → 本职业第 N 行 / 裸序号 → 全表第 N）、`sqMigrateState(p)`（老存档 hl_ 键搬进 realId 键后删 legacy，随 World.save 写回）。2071/2072/2077/2078/2083/2085/2086 全部走 realId 空间；`typeToPifuType` 按 realId 序 %2（PiFuData.type 实测只有 0/1）；`typeToTalentPrefix` 用 shengZhuSkillData.tid 去重升序集合（12001..12016,12019）轮转，talentRows 精确匹配 tid。
+- ② `d.isRedPoint index.js:1547:2461`（读 status of undefined）：登录 S2C_4 的 `changeParam.maoxianInfo` 恒空，`maoxianInfo` Map 为空 ⇒ `updateMaoXianRedPoint` 把 `get(id)` 的 undefined 塞进数组后 `some(t=>2===t.status)` 抛错；原 612 全量推送（1500ms 后）有存在性守卫，20+ 条全被静默丢弃。
+  `server/src/index.ts` 登录载荷补 `maoxianInfo: mxSnapshotPayload(...)`（111+111=222 行，约 4.4KB），让客户端 initData 先建 Map，后续 612 增量才有落点。
+- 选择「源头数据正确」而非客户端补丁：客户端 bundle 不改，只在服务端把下发 id/数据改成客户端配置表能对上的真实值。
+### 3. 真机进图判据加固（防旧连接 SPAWN 假绿）
+
+- 子代理 rdmap-audit 发现：`rd-enter-game.sh` 用裸 `grep -cF "SPAWN $EXPECT_MAP "` 全文件计数，别的连接/MOTA/GUILD LONG 行都能命中，基线 1→4 直接判 OK。
+- 修法：`tools/realdevice/rd-common.sh` 新增 `rd_conn_tag()`（取最近一次 `[#N] <- C2S_3` 的 N）；`rd-enter-game.sh` 用 `LOOK_TAG` 并只数 `[#N] SPAWN <mapId> ` / `[#N] COPY MAP MONSTER`（带尾随空格防 m1001 命中 m10011）。
+- 新增 `tools/realdevice/rd-tagtest.sh` 9 项断言（旧连接有 SPAWN / 新连接无 ⇒ 必须 fail；新连接自己有 ⇒ 必须 pass；无标签返回空；m10011 不串 m1001），实测 `RD_TAGTEST_SUMMARY pass=9 fail=0`，并把 `rd_conn_tag` 改成 head -1 反向跑出 `pass=7 fail=2 RD_TAGTEST_RED` 证明可证伪。
+- `rd-revcheck.sh` 加 bonus20（老连接 `[#117] SPAWN m1001` + 新 `[#118]` 登录无 SPAWN ⇒ RD-0.0a 必须 FAIL）。实测 `REV_SUMMARY pass=21 fail=0 skip=0 REV_ALL_GREEN`；反向把 sessionWindow 锚首个登录 ⇒ RD-0.0a 变 PASS（bonus20 红），证明夹具在挡「锚错登录」。
+- `tools/acceptance.sh` 与 `rd-revcheck.sh` 的注释改「21 组」（bonus20 落地后实测 21 组）。
+
+### 4. 神契探针与门禁
+
+- `tools/check-shenqi.mjs` 单元段改 realId 口径 26/26（20 行全集、职业 1→10001/10002、职业 7→10013/10014、旧 hl_001→本职业首行、客户端 realId 原样、老存档搬迁、ascription 按 realId 定位等）；e2e HOT 18/18（2071 只发本职业 2 行、2077/2078 回显 realId、2085/2086 皮肤按 realId）。
+- 验收：`node --experimental-strip-types tools/check-shenqi.mjs --unit` → PASS 26/26；`TABLE=hot PORT=9106 ... node tools/check-shenqi.mjs` → PASS 18/18。
+
+### 5. 验收夹具两处修正
+
+- **`guild_sync` 的 237 断言改成有界轮询**：r246 全量验收暴露 `FAIL 237 -> A gets 234 notice change (uuid=0 push)` 与 `FAIL 237 -> A gets 11 attrs guildId`，而同一探针在独立新服上连续两次 29/29 PASS、unit 23/23 PASS。根因是探针只轮询 233 回包、随后**用固定等待直接断言 234 与 11**，而这两帧在 233 之后才发（`world.save()` + 竞技场榜同步），负载高时会晚上百毫秒（F13① 同类假红）。修法：`tools/check-guild-sync.mjs:145-153` 对 `got234()` / `got11()` 各做 ≤75×40ms 有界轮询。
+- **新增门禁 `rd_tagtest`**：`tools/realdevice/rd-tagtest.sh` 9 条断言守护「`SPAWN` 必须按登录连接标签统计」（裸全文件计数会把旧连接的行算进本次登录 ⇒ 假绿），已注册进 `tools/acceptance.sh` 的 `run rd_tagtest`，全量验收 132→133 项。
+
+### 6. 诚实边界
+
+- 两轮真机同一设备、同一夹具包；判据看增量不看绝对值，由 RD_WAIT_COUNT 与会话标签双处保证。
+- RD-3A.10（钱包四键 HUD）仍 SKIP：本轮截图 `/workspace/.tmp/r244/rd/c1-world.png` 是主城 m1001，肉眼可见四条货币 chip（「钻石 19万 / 绑钻 19万」「金币 14.1万 / 绑金 14.1万」），即 10001/10002、10003/10004 双键镜像在真机可见；但自动判据仍需 OCR（本机无 tesseract），本轮未接。
+- 双开 9 项仍 blocked（只有 1 台在用设备）；8 项肉眼项只做截图取证。
+- 宿主 relay（/tmp/relay9100.py、/tmp/relay9200.py）与容器内 CDN 代理（9200）为前轮遗留持续运行进程；宿主重启会断链，需重新拉起。

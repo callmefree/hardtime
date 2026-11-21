@@ -5,6 +5,10 @@
 #   RD_PUSH_BUNDLE=1 时先把 rd-build-bundle.mjs 产出的 bundle 推到设备（会先 force-stop，并比对本地/远端 md5）
 #   RD_VERIFY_INWORLD=1（默认）等 COPY MAP MONSTER + logcat 进图标记；缺 RD_SERVERLOG 直接 exit 8（参数错，白等一整轮）
 #   RD_EXPECT_FUBEN=1 时额外要求 C2S_321（该帧只由副本/BOSS 视图发送，普通地图进图不会有）
+#   RD_EXPECT_MAP=<mapId>（如 m1001 主城）时改用该图专属的世界初始化证据：
+#     服务端「M3 join map=<mapId>」后 1.5s 的 `SPAWN <mapId> N monsters` 行。
+#     理由：COPY MAP MONSTER 只在客户端发 321 时打，而 321 只来自副本/BOSS 视图，
+#     非副本图（主城）恒无该行 —— 拿它当判据会把「主城正常进图」判成失败（第 234 轮真机实测）。
 #
 # 退出码语义（2026-11-21 第 232 轮审计后分层，每层只有一个根因）：
 #   2 启动阶段未见 '初始化 native-login scene'（NativeLogin.onLoad；只证明启动，不证明点中登录）
@@ -26,6 +30,7 @@ RD_TRAFFIC=${RD_TRAFFIC:-}
 RD_SERVERLOG=${RD_SERVERLOG:-}
 VERIFY=${RD_VERIFY_INWORLD:-1}
 EXPECT_FUBEN=${RD_EXPECT_FUBEN:-0}
+EXPECT_MAP=${RD_EXPECT_MAP:-}
 
 # 参数闸前移（原实现排在两次 tap 之后，真机上白等 90+180 秒才报参数错）
 if [ "$VERIFY" = "1" ] && { [ -z "$RD_SERVERLOG" ] || [ ! -f "$RD_SERVERLOG" ]; }; then
@@ -40,14 +45,16 @@ fi
 rm -f "$LOG"
 pkill -f "adb -s $RD_DEV logcat" >/dev/null 2>&1 || true
 
-BASELINE_C3=0; BASELINE_COPYMAP=0; BASELINE_C321=0; BASELINE_ROWS=0
+BASELINE_C3=0; BASELINE_COPYMAP=0; BASELINE_C321=0; BASELINE_ROWS=0; BASELINE_SPAWN=0
 if [ -n "$RD_SERVERLOG" ] && [ -f "$RD_SERVERLOG" ]; then
   BASELINE_C3=$(grep -c 'C2S_3 ' "$RD_SERVERLOG" || true)
   BASELINE_COPYMAP=$(grep -c 'COPY MAP MONSTER' "$RD_SERVERLOG" || true)
   BASELINE_C321=$(grep -c 'C2S_321 ' "$RD_SERVERLOG" || true)
+  # SPAWN 行的 mapId 必须带尾随空格再匹配，否则 m1001 会命中 m10011 之类前缀
+  [ -n "$EXPECT_MAP" ] && BASELINE_SPAWN=$(grep -cF "SPAWN $EXPECT_MAP " "$RD_SERVERLOG" || true)
 fi
 if [ -n "$RD_TRAFFIC" ] && [ -f "$RD_TRAFFIC" ]; then BASELINE_ROWS=$(wc -l < "$RD_TRAFFIC"); fi
-echo "RD_BASELINE c2s3=$BASELINE_C3 copy_map=$BASELINE_COPYMAP c321=$BASELINE_C321 traffic_rows=$BASELINE_ROWS"
+echo "RD_BASELINE c2s3=$BASELINE_C3 copy_map=$BASELINE_COPYMAP c321=$BASELINE_C321 spawn=$BASELINE_SPAWN map=${EXPECT_MAP:--} traffic_rows=$BASELINE_ROWS"
 
 rd_sh am force-stop "$PKG" >/dev/null 2>&1; sleep 2
 if [ "${RD_PUSH_BUNDLE:-0}" = "1" ]; then
@@ -81,11 +88,26 @@ echo 'RD_TAP enter'
 # 不传变量就静默跳过全部校验、仍打印 RD_FLOW_OK，等于把「没取证」报成「进图成功」。
 if [ -n "$RD_SERVERLOG" ] && [ -f "$RD_SERVERLOG" ]; then
   rd_wait_count "$RD_SERVERLOG" 'C2S_3 ' "$BASELINE_C3" 120 || exit 4
+  # 本轮连接标签：下面所有「世界初始化证据」都只认这个标签的行。
+  # 用全文件计数时，别的连接/上一轮/副本分支留下的 SPAWN 会让计数早已 >0，等待瞬间返回 ⇒ 假绿。
+  LOOK_TAG=$(rd_conn_tag "$RD_SERVERLOG")
+  if [ -z "$LOOK_TAG" ]; then
+    echo 'RD_FAIL 服务端日志里取不到本轮连接标签（没有 [#N] <- C2S_3 行）'
+    exit 4
+  fi
   if [ "$EXPECT_FUBEN" = "1" ]; then
     rd_wait_count "$RD_SERVERLOG" 'C2S_321 ' "$BASELINE_C321" 120 || exit 5
   fi
   if [ "$VERIFY" = "1" ]; then
-    if ! rd_wait_count "$RD_SERVERLOG" 'COPY MAP MONSTER' "$BASELINE_COPYMAP" 120; then
+    if [ -n "$EXPECT_MAP" ]; then
+      # 非副本图（主城）没有 321 ⇒ 没有 COPY MAP MONSTER。等价证据是该图登录后的刷怪行，
+      # 它同样发生在 M3 join 之后、由服务端在世界初始化完成时打出（第 234 轮实测 +1.5s）。
+      if ! rd_wait_count "$RD_SERVERLOG" "[#$LOOK_TAG] SPAWN $EXPECT_MAP " 0 120; then
+        echo "RD_FAIL 120s 内无 SPAWN $EXPECT_MAP（该图未刷怪或客户端未进图）"
+        exit 6
+      fi
+      echo "RD_INWORLD_MAP $EXPECT_MAP"
+    elif ! rd_wait_count "$RD_SERVERLOG" "[#$LOOK_TAG] COPY MAP MONSTER" 0 120; then
       # 321 到了但该地图没有刷怪配置时，服务端打 '321 skip:' 后 return，不会刷怪也不会回帧。
       # 这条现成日志能把「配置缺失」和「客户端没进图」分开，不必共用 exit 6。
       if grep -qF '321 skip:' "$RD_SERVERLOG"; then
