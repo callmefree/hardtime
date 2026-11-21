@@ -21,7 +21,26 @@ RD_TAP_ENTER_Y=${RD_TAP_ENTER_Y:-1345}
 
 rd_sh() { $ADB -s "$RD_DEV" shell "$@"; }
 rd_tap() { rd_sh input tap "$1" "$2" >/dev/null 2>&1; }
-rd_shot() { $ADB -s "$RD_DEV" exec-out screencap -p > "$RD_OUT/$1.png" 2>/dev/null; echo "RD_SHOT $RD_OUT/$1.png"; }
+# 截图必须原子且可验：先写 .part，校验 PNG 头与最小体积后再 mv。
+# 旧实现把 stderr 丢进 /dev/null 且不校验，screencap 失败会留下空文件或上一轮旧图，
+# 让 RD-3A.10「世界层已渲染」变成恒真（第236轮审计 P0-1）。
+rd_shot() {
+  local _p="$RD_OUT/$1.png" _tmp="$RD_OUT/$1.png.part" _sz=0
+  rm -f "$_p" "$_tmp"
+  if ! $ADB -s "$RD_DEV" exec-out screencap -p > "$_tmp" 2>"$RD_OUT/$1.shot.err"; then
+    rm -f "$_tmp"
+    echo "RD_SHOT_FAIL $1 rc=screencap"
+    return 1
+  fi
+  _sz=$(wc -c < "$_tmp" 2>/dev/null || echo 0)
+  if [ "$_sz" -lt 20000 ] || [ "$(head -c 4 "$_tmp" | od -An -tx1 | tr -d ' \n')" != "89504e47" ]; then
+    rm -f "$_tmp"
+    echo "RD_SHOT_FAIL $1 bytes=$_sz (空文件或非 PNG)"
+    return 1
+  fi
+  mv "$_tmp" "$_p"
+  echo "RD_SHOT $_p bytes=$_sz"
+}
 rd_md5_dev() { rd_sh md5sum "$DEV_SCRIPT" | awk '{print $1}'; }
 # 设备上是否已装夹具包（MyLog.FORCE_SHOW=!0）。用字符串 grep，避免依赖本地文件副本。
 rd_bundle_has_force_show() { rd_sh grep -q "FORCE_SHOW=!0" "$DEV_SCRIPT" >/dev/null 2>&1; }

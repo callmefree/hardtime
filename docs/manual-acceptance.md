@@ -1,8 +1,8 @@
 # 人工验收清单（真机 / 双开，服务端已就绪项）
 
-> 用途：把**离线探针无法覆盖**的部分交给人工真机验收。协议级行为由 `tools/acceptance.sh`（**133 项**，第 235 轮新增 `rd_tagtest` 连接标签夹具）与各轮 e2e 探针覆盖，
+> 用途：把**离线探针无法覆盖**的部分交给人工真机验收。协议级行为由 `tools/acceptance.sh`（**134 项**，第 236 轮新增 `rd_worldjudge` 世界层判据自检）与各轮 e2e 探针覆盖，
 > 本清单只列需要真人/真机/双端同时在场才能判定的项目。
-> 最近一次全自动门禁：`docs/status.md` 第 235 轮（`SUMMARY pass=133 fail=0`，含 `rd_items_e2e` 真机协议层 15 项、`rd_revcheck` 进图判据 21 组反例夹具、`rd_tagtest` 连接标签夹具）+ 三门禁绿；真机侧第 233 轮在 `FORCE_SHOW=!0` 夹具包上连续两轮 `RD_SUMMARY pass=7 fail=0 skip=1`（见第 8 节与 `docs/real-device-acceptance.md`）。
+> 最近一次全自动门禁：`docs/status.md` 第 236 轮（`SUMMARY pass=134 fail=0`，含 `rd_items_e2e` 真机协议层 **23 项**、`rd_revcheck` 进图判据 **24 组**反例夹具、`rd_tagtest` 连接标签夹具、`rd_worldjudge` 世界层判据 **12 条**自检）+ 三门禁绿；真机侧第 236 轮起世界层渲染由 `rd-worldjudge.mjs` 自动判定（主城 `RENDERED hits=7/8 corr=0.9962`，见第 8 节与 `docs/real-device-acceptance.md`）。
 > 本清单在第 228 轮按新增能力重写：充值族已解禁为**本地模拟充值**、1304 魔盒清腐化、314 扫荡、188 快捷栏、748 年兽捐献、英雄纪元 1549-1553、回归兑换 1340/1341、春节巅峰 2042-2047 都已从「只回 code」变成真扣真发，这些必须真机复核界面是否跟着刷新。
 
 ## 0. 环境自检（5 分钟）
@@ -131,7 +131,7 @@ RD_SERVERLOG=/workspace/.tmp/r230/device/hot3.log \
 bash tools/realdevice/rd-cycle.sh c1
 ```
 
-自动判据（`tools/realdevice/rd-check.mjs`）：RD-0.0a 进图、RD-0.0b 副本 BOSS 视图、RD-0.1 环境与登录、RD-0.2 稳定性（无 FATAL/ANR、JS 异常白名单）、RD-0.3 资源零 404、RD-3A.1 聊天历史不伪造（第 233 轮改为双向四段合取：无真实广播不许编造 / 有真实广播不许丢 / 每行必须对上真实 S2C_352 三元组 / code=0 不得 0 字节）、RD-5.2 心跳存活；RD-3A.10 因需看 HUD 数值标 SKIP（截图留证）。第 233 轮实测两轮 `RD_SUMMARY pass=7 fail=0 skip=1`。
+自动判据（`tools/realdevice/rd-check.mjs`）：RD-0.0a 进图、RD-0.0b 副本 BOSS 视图、RD-0.1 环境与登录、RD-0.2 稳定性（无 FATAL/ANR、JS 异常白名单）、RD-0.3 资源零 404、RD-3A.1 聊天历史不伪造（第 233 轮改为双向四段合取：无真实广播不许编造 / 有真实广播不许丢 / 每行必须对上真实 S2C_352 三元组 / code=0 不得 0 字节）、RD-5.2 心跳存活；RD-3A.10 已由 `rd-worldjudge.mjs` 自动判定世界层是否渲染（**16×24 亮度模板 Pearson 为唯一判据、阈值 0.75**，8 ROI 结构降为辅助日志；RENDERED 一律 PASS，EMPTY 在主城流程判 FAIL、无 `--expect-map` 判 SKIP，坏 PNG `decode-error` 降级 SKIP），HUD 数值本身仍需肉眼/OCR 留证。截图新鲜度（体积 ≥20000、PNG 头、mtime 不超 15 分钟且不早于 logcat、mtime 不得超前 60s、必须是文件）已接入，旧图/空文件/目录一律 FAIL。判据依赖同地图同机位参考图：同图不同站位 corr≈0.87 接近阈值、换图多处 <0.4 ⇒ 换图必须新增夹具，仅作已知机位回归断言。
 
 **设备包必须是夹具包**（`tools/realdevice/rd-build-bundle.mjs` 生成，当前 md5=**c9186d6400cfa78a1d5a9319d4b98ae9** / bytes=9828044）：cdnUrl 指向本地 9200 + AIManager 一行 `p.player&&` 守卫 + `MyLog.FORCE_SHOW=!0`（否则进图标记在发行包永不输出，两标记命中恒 0）。工厂函数任一替换未命中即 `exit 1`，不会静默产出缺补丁包。后者是**测试夹具**，掩盖的是客户端自身「世界实体未创建就注册挂机监听」的时序假设；验收期间服务端行为未改（唯一诊断开关 `VERINFO_DELAY_MS`，默认 700ms 不变）。
 

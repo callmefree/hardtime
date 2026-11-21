@@ -1,21 +1,22 @@
-# 项目状态（2026-11-21 第 235 轮）
+# 项目状态（2026-11-21 第 236 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
 
-## 〇、滚动摘要头（第 235 轮更新，读这一节就够判断现状）
+## 〇、滚动摘要头（第 236 轮更新，读这一节就够判断现状）
 
 | 维度 | 当前值 | 取证命令 |
 | --- | --- | --- |
-| 全量验收 | **133 项全绿**（acc r248 = `SUMMARY pass=133 fail=0`；较 r234 的 132 项新增 `rd_tagtest`（SPAWN 必须按 `[#N] <- C2S_3` 连接标签统计，9 条断言）。含 combatlog_unit/combatlog_e2e、rd_items_e2e 真机协议层 15 项、rd_revcheck 21 组反例夹具） | `bash tools/acceptance.sh`（须先新起 HOT 9100 + OLD 19100，`TRAFFIC_LOG` 指向 `/workspace/.tmp/`） |
+| 全量验收 | **134 项全绿**（acc r273 = `SUMMARY pass=134 fail=0`；较 r248 的 133 项新增 `rd_worldjudge`——世界层判据自检 **12 条断言**，含独立采集正样本、真实低相关样本与「模糊/噪声只打穿单条分支」的分离实验）。含 combatlog_unit/combatlog_e2e、rd_items_e2e 真机协议层 **23 项**（22 PASS + 1 诚实 SKIP）、rd_revcheck **24 组**反例夹具。第 236 轮 r270 曾因 `check-rank.mjs` 固定 sleep(300) 等回包出现一条假红，`rank` 探针已改按 uuid 有界轮询，重跑 44/44 | `bash tools/acceptance.sh`（须先新起 HOT 9100 + OLD 19100，`TRAFFIC_LOG` 指向 `/workspace/.tmp/`） |
 | 覆盖率门禁 | `c2s=998/1007 gap=9`、`s2c=807/846 gap=39`、`handlers=1056 sends=1181` | `node tools/check-coverage-hot.mjs` → `VERDICT=COVERAGE_GATE_GREEN` |
 | 协议兼容门禁 | `SEND_SITES=1390`、`SEND_NO_HOT_RESP=1`、`blocked_signals=0` | `node tools/check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK` |
 | 缺口归类 | `GAPS union=40 hard=35 b=0 c=5 unclassified=0`、`ISSUE_DRAFTS=18`（967 已 done） | `node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE` |
-| 存档自愈 | `SAVEFIX audit issues=1473 kinds={"overflow-slot":1461,"dangling-auction":12}`；`overflow-slot` 是容量硬约束下界（件数超背包容量即物理不可见），不可再删 | `node tools/check-savefix.mjs` → `SAVEFIX OK pass=47 fail=0` |
-| 真机验收 | **进图判据已在 `FORCE_SHOW=!0` 夹具包（md5=c9186d64…）上连续两轮实测通过**：`RD_SUMMARY pass=7 fail=0 skip=1`、`rd-cycle` rc=0（唯一 SKIP 是需 OCR 的 3A.10）；协议层 15 项自动用例走 `rd_items_e2e` 已进全量验收（`RD_SUMMARY pass=15 fail=0 skip=0`） | `bash tools/realdevice/rd-cycle.sh c1`（设备 192.168.1.221:5555，需本地 CDN 9200 + 宿主 relay）；详见 `docs/real-device-acceptance.md` |
+| 存档自愈 | `SAVEFIX audit issues=1367 kinds={"overflow-slot":1351,"dangling-auction":16}`；`overflow-slot` 是容量硬约束下界（件数超背包容量即物理不可见），不可再删 | `node tools/check-savefix.mjs` → `SAVEFIX OK pass=47 fail=0` |
+| 真机验收 | **主城世界层渲染已自动判定**：`rd-worldjudge.mjs` 以 16×24 亮度模板 Pearson 为唯一判据（阈值 0.75），8 ROI 结构降为辅助日志；主城实测 `RENDERED hits=7/8 corr=0.9962`、空世界 `EMPTY 0/8 corr=-0.0586`。截图新鲜度（体积/PNG 头/mtime/未来时钟）已接入，旧图/空文件/目录一律 FAIL，坏 PNG 为 `decode-error` 降级 SKIP。进图判据仍在 `FORCE_SHOW=!0` 夹具包（md5=c9186d64…）上连续两轮通过；协议层 **23 项**自动用例走 `rd_items_e2e`（`pass=22 fail=0 skip=1`，SKIP 为 642 无真实战报生产方） | `bash tools/realdevice/rd-cycle.sh c1`（设备 192.168.1.221:5555，需本地 CDN 9200 + 宿主 relay）；`node tools/realdevice/rd-worldjudge.mjs --selftest`；详见 `docs/real-device-acceptance.md` |
 | 权威数字来源 | 本表粗体数字与 `docs/ROADMAP.md` 由实测生成，**不要手改**；每轮以命令输出为准 | — |
 
 **最近几轮做了什么（细节见文末对应小节，最新在最前）**
 
+- **第 236 轮（本轮）**：真机自动用例 19→23 项并全部落在真台账 —— 新增 `tools/realdevice/rdcases/p4-remaining.mjs`（1.4 副本分配 203→208 含同行改档防重、3A.4a 大米精层链 1..5 逐层落账 + 末层真发 10203x300 + 重复拒余额不变、3A.4b 英魂兑换 1553 真扣真发、5.3 断线重连快照逐字段）；`rd-items` 修三处假绿/假红（5.2 越界参数加钱包+台账+背包指纹前后快照、3A.8 无真实 battleId 降级 SKIP、3A.4b 改读 S2C_1552 内存口径避开 GM 不落盘）。**世界层判据产品化**：新增零依赖 `tools/realdevice/rd-worldjudge.mjs`（手写 PNG 解码；第 236 轮 audit-b 后改为「16×24 亮度模板相关为唯一判据、8 ROI 结构降为辅助」，阈值 0.75 由 375 张真机真值扫描标定：真世界最低 0.771、非世界最高 0.402、FP=0），RD-3A.10 从恒 SKIP 变真判定；截图新鲜度（mtime / PNG 头 / 体积）接进 `rd-check`，`rd_shot` 改原子写入防旧图假绿；`rd-revcheck` 加 bonus21/22/23（24 组全绿）。新增门禁 `rd_worldjudge`（12 条自检，含「r=10 模糊只打穿结构分支」「6/8 ROI 换噪声只打穿模板分支」的分离实验，新增 world-edge 真实低相关夹具守阈值上界），acc 133→134。
 - **第 234 轮**：世界层纯黑收口 —— 真根因是 `server/src/timegift.ts` 对**已过期**限时礼包行下发 `leftTime<=0`，客户端 `onSetGiftData` 的 `||` 回落抛 TypeError，**打断同一 `S2C_4` 处理器后续的 `doEnterMap`** ⇒ 地图层永不创建。兜底已下沉进 `giftOf`（`EXPIRED_LEFT=1` + `status=1`），RD-0.2 的 `LimitTimeGiftManager` 白名单豁免删除（豁免等于让本修复永久失明），`tools/realdevice/rd-revcheck.sh` 加 case4 反例。另修 acc 夹具共同根因：探针读仓库存档而服务端读副本 ⇒ `tools/acceptance.sh` 用 `detect_world_of()` 按 PORT 认领进程反查 `WORLD_FILE`；`halfyear` 1318 改帧计数轮询；`rdcases/p3-misc.mjs` 4.4 期望改配置推导。新增门禁 `timegift_unit` 与 `rd_revcheck`，acc 130→132。
 - **第 235 轮（本轮）**：真机 RD-0.2 两条 JS 异常治本 —— `server/src/shenqi.ts` 按 `p.vocation` 只发本职业 2 行 realId（10001..10020）并搬迁老存档 `hl_00N001`，2071 帧从错误 id 改为客户端能识别的数据；`server/src/index.ts` 登录 S2C_4 带 222 行冒险任务快照（`maoxianInfo`），消除冒险红点 Map 空值。真机连续两轮 `RD_SUMMARY pass=6 fail=0 skip=2`、`unexpected_js=none`；神契与冒险红点从「异常兜底」升级为「源头数据正确」。真机判据加固：`rd_conn_tag` + `rd_tagtest.sh` 9 项 + `rd-revcheck.sh` bonus20 防旧连接 SPAWN 假绿。神契 unit 26/26、e2e 18/18。
 - **第 226 轮**：充值族解禁落地（`server/src/recharge.ts` 本地模拟充值台账 `sim:1`、476/477/1611/2131/2132/2137/2138 接线、礼包族 2133/2134/2135）；1304 魔盒清腐化真扣真发；跨服 42/43 判定 deferred-external 并加 `tools/check-cross42-guard.mjs` 守卫；货币四键双推（10001+10002 / 10003+10004）。
@@ -3578,3 +3579,55 @@ for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node too
 - RD-3A.10（钱包四键 HUD）仍 SKIP：本轮截图 `/workspace/.tmp/r244/rd/c1-world.png` 是主城 m1001，肉眼可见四条货币 chip（「钻石 19万 / 绑钻 19万」「金币 14.1万 / 绑金 14.1万」），即 10001/10002、10003/10004 双键镜像在真机可见；但自动判据仍需 OCR（本机无 tesseract），本轮未接。
 - 双开 9 项仍 blocked（只有 1 台在用设备）；8 项肉眼项只做截图取证。
 - 宿主 relay（/tmp/relay9100.py、/tmp/relay9200.py）与容器内 CDN 代理（9200）为前轮遗留持续运行进程；宿主重启会断链，需重新拉起。
+
+## 第 236 轮（真机自动用例 19→23 + 世界层判据产品化）
+
+### 1. 新增 P4 自动用例（tools/realdevice/rdcases/p4-remaining.mjs，4 项）
+
+| 项 | 协议 | 判据（全部可证伪） |
+| --- | --- | --- |
+| 1.4 副本分配 | C2S_201 进图 → C2S_203 竞价 | ①203 空 ack code=0（用 api.lastAny，api.last 只返回已解码帧会永远取到 null）②208 行本玩家 bidNum=10 ③同 (currIndex,itemIndex) 二次提交 num=100 后 208 只剩 100、无 10 残留（依据 server/src/fubenflow.ts:274-284「同一行只留最后一次选择」）+ 两条 FUBEN ALLOC 203 审计行 |
+| 3A.4a 大米精首通 | C2S_1514 {intValue:层, strValue:mapId} | 按 mapId 分组选「本图零已领且存在带 reward 层」的图，沿层链 1..N 逐层断言 code=0 + 存档 tfShouTong[map_层]=="2" + TF SHOUTONG 1514 日志；末层断言钱包增量 == reward 数量；再重复领末层断言 code=-1 + -> claimed + 余额不变 |
+| 3A.4b 英魂兑换 | C2S_1553 {intValue:1, strValue:兑换id} | 英魂数量取 **S2C_1552 的 ydAllcount（服务端内存口径）**，不用磁盘存档——GM addItem 走 grantFwItem 不 world.save，磁盘与内存会分叉（实测磁盘 590 / 内存 780）；断言 code=0 + 日志含 id=<gid> + token1 === token0 - need |
+| 5.3 断线重连 | 断开 → 重连 → S2C_4 | 五项快照逐字段比对：skillQuick（逐 index）、shengWangLv、fbFreeEnterCount（repeated SImap，逐元素 key:value 排序串）、firstRechargeOrders、gm（**来自 S2C_3 LoginPlayerRes tag15，不在 S2C_4**）；双侧皆空的字段记 skipped，pass = 无差异 && gm 一致 && 参与字段>=2 |
+
+**关键事实（本轮实测，写进代码注释）**：
+- TuanBenCengData 270 行里只有 54 行有 reward，且**首层（layerNum=1）reward 全为空串**，奖励在 5/10/15 层（如 T_f1001_5 = 10203,400）⇒ 只领首层的用例永远没有金额可验，必须走层链。
+- 服务端**没有 SERVER_LOG 环境变量**：ctx.log 走 console.log 到 stdout（server/src/index.ts:15835），只有 TRAFFIC_LOG 落文件（server/src/index.ts:553）⇒ 探针要读审计行必须把 stdout 重定向到文件并把 SERVER_LOG 指同一文件。
+- configRows(name) 内部会拼 .txt，调用方必须传 FubenConfig 而非 FubenConfig.txt。
+
+### 2. rd-items 假绿/假红处置（按 /workspace/.tmp/r249/rditems-audit.md）
+
+- **5.2 越界参数**（原唯一判据是 code === -1 + 两条日志正则，「先扣钱再回 -1」照绿）：新增 rejectFingerprint(api) 十项指纹——money / gold / wallets / recharge.orders / recharge.total / skillQuick / qdClaimed（整串排序）/ zhanQian.gift / tfShouTong（全键排序）/ bag（tempId:count 排序），7 条负向用例统一走 rejectCase() 做「帧命中 && 日志命中 && 前后指纹不变」三证；超时 5000ms（stdout 与 WS 不同通道，帧先到日志后落盘）。
+- **3A.8 战报 642**：642 handler 形参写作 _d（server/src/index.ts:13467），任何输入同一条 -1 ⇒ 旧判据对输入恒真。改为「假 battleId 必须 reject + 无 637 伪造帧」，且**无真实 battleId 时降级 SKIP**（pass=null）而不是 PASS——只发假 id 不构成输入无关性证明。
+- **mutates 守卫**（F54）：1.4 / 3A.4a / 3A.4b 标 mutates:true，当 WORLD_FILE 指向仓库共享存档 server/data/world.json 时驱动直接 pass:null 并提示用 tools/rd-items-e2e.sh 跑独立副本。
+
+### 3. 世界层判据产品化（tools/realdevice/rd-worldjudge.mjs，零依赖）
+
+- 手写 PNG 解码（8bit RGB/RGBA/灰度/PLTE，filter 0-4，zlib.inflateSync；异常 filter/隔行/未知 colorType 返回 `decode-error` 而不中断整批）+ **模板为唯一判据**（TPL_BOX=[64,96,640,480] 缩到 16×24 亮度向量，与参考图算 Pearson，阈值 0.75）；8 ROI 结构（边缘密度 ≥0.12 + 色彩多样性）降为辅助日志，不再能让选角/充值/面板等「有 UI 细节但世界未渲染」的截图假绿。
+- 实测分化：主城已渲染 RENDERED hits=7/8 corr=0.9962（独立采集样本）、修复前空世界 EMPTY 0/8 corr=-0.0586、HUD 齐全但世界未渲染 EMPTY 1/8 corr=-0.1457；audit-b 用 375 张真机真值重跑：TP=52/55、FP=0/318、precision=1.000、recall=0.945，漏判 3 张全是合成对抗样本。
+- **判据边界（写进代码注释）**：TPL_BOX 覆盖了前 6 个 ROI，所以「涂掉 6/8 ROI」会同时打穿两个分支，不能用来证明分支独立。可用的分离实验是**盒式模糊**：r=10 时 hits=0 / tplOk=true / corr=0.9803（只打穿结构）；**6/8 ROI 换随机噪声**时 tplOk=false / corr=0.7119（只打穿模板）。
+- 自检 12 行全绿（WORLDJUDGE_SELFTEST pass=12 fail=0）：新增 `world-edge-900x1600.png` 真实主城低相关夹具（corr=0.87），使「把 TPL 阈值调回 0.9」会转红；main() 真的断言 requireStruct / requireTpl / requireNoTpl / requireNoStruct 与夹具存在（此前只比 got===want，这些开关是摆设）。
+- **接入**：rd-check.mjs --shot 用 judgeFile；RENDERED 一律 PASS，EMPTY + --expect-map（主城流程）判 FAIL，EMPTY 无 --expect-map 判 SKIP（副本低纹理不该被误判），decode-error 降级 SKIP（取证失败不判产品红）。
+
+### 4. 旧截图假绿（P0-1 后半）
+
+- rd-check.mjs 新增 --shot-max-age-ms（默认 900000）与 shotStale()：体积 < 20000、PNG 头非 89504e47、age > 阈值、logcat.mtime - shot.mtime > 阈值 任一命中即 **FAIL 且不进入判定**。三态实测：旧图 → shot=stale age_ms=3600111、新图 → PASS、0 字节 → shot=too_small bytes=0（加头检查前是解码器内部越界 Attempt to access memory outside buffer bounds）。
+- rd-common.sh 的 rd_shot 改原子写入（.png.part → 校验体积与 PNG 头 → mv），失败打 RD_SHOT_FAIL 并 return 1，不再把 stderr 丢 /dev/null 留旧图；rd-cycle.sh 起跑先 rm -f 本轮截图。
+
+### 5. 门禁与反例夹具
+
+- tools/acceptance.sh 新增 rd_worldjudge（跑 --selftest），acc 133→**134**。
+- tools/realdevice/rd-revcheck.sh 新增 bonus21（旧图 + --expect-map → RD-3A.10 必须 FAIL）、bonus22（新图 → PASS）、bonus23（0 字节 → FAIL），并加夹具存在性检查与 selftest 联跑；实测 REV_SUMMARY pass=24 fail=0 skip=0。
+
+### 6. 权威结果
+
+- 独立干净副本回归（/workspace/.tmp/r262-rd-regress.sh，PORT=9134）：RD_SUMMARY pass=22 fail=0 skip=1、RD_REGRESSION_RC=0，唯一 SKIP 是 3A.8（无真实战报生产方）。
+- 全量验收 r273：SUMMARY pass=134 fail=0、ACCEPTANCE_ALL_GREEN（含 rank 有界轮询与 worldjudge decode-error 最终修复；r270 曾用固定 sleep 假红一条 rank，r263 是修复前 134 绿）。
+- 三门禁与第 235 轮一致：ROADMAP_UP_TO_DATE、COVERAGE_GATE_GREEN（c2s=998/1007 gap=9、s2c=807/846 gap=39）、PROTO_COMPAT_FULL_OK。
+
+### 7. 诚实边界
+
+- 2.4 MOTA 晋级（1421）与 2.5 进层（1412）**未接自动**：server/src/mota.ts:305 的 states 是**进程内 Map**、且必须先 C2S_237 建公会，接进共享副本会污染存档，需独立夹具，按 R7 保守留待。
+- 3A.10 的判定是「世界层是否渲染」，不是「渲染是否正确」；模板判据依赖**同地图同机位**的固定参考图，同图不同站位 corr≈0.87 已接近阈值 0.75，换地图（城堡/村庄/夜间）多为 0.13/-0.13/0.33 ⇒ 换图需新增对应夹具，否则只能用人工目视；不得单独作为「世界层渲染成功」唯一证据，只作「回到已知主城机位」回归断言。
+- 双端 9 项仍 blocked（只有 1 台在用设备），肉眼 8 项只做截图取证。

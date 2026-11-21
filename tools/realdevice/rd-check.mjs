@@ -22,6 +22,10 @@ const cdnPath = arg('cdn', '');
 const trafficSince = numArg('traffic-since', 0);
 const cdnSince = numArg('cdn-since', 0);
 const maxAgeMs = numArg('max-age-ms', 120000);
+// 截图新鲜度（第236轮审计 P0-1 后半）：rd_shot 过去把 screencap 的 stderr 丢进 /dev/null，
+// 失败时留下**上一轮**的旧图，而旧图恰好是 RENDERED ⇒ 世界层判据静默假绿。
+// 现在按 mtime 判：既不能比本轮 logcat 旧太多，也不能整体过期。
+const maxShotAgeMs = numArg('shot-max-age-ms', 900000);
 // 非副本图（主城）没有 321 ⇒ 没有 COPY MAP MONSTER；此时由 RD_EXPECT_MAP 指定该图，
 // 用登录后的 `SPAWN <mapId> N monsters` 作为等价的服务端世界初始化证据（见 rd-enter-game.sh）。
 const expectMap = arg('expect-map', '');
@@ -239,7 +243,75 @@ const inWin = (needle) => (win.win && win.tag ? win.win.split('\n').filter((l) =
     ((!T.ok || !S.ok) ? ' evidence=' + [missTag(T, 'traffic'), missTag(S, 'serverlog')].filter(Boolean).join(',') : ''));
 }
 
-add('RD-3A.10', 'SKIP', 'HUD 数值需肉眼或 OCR 复核（截图由 rd-enter-game.sh 产出）');
+// RD-3A.10 世界层渲染：第 236 轮由固定 SKIP 升级为真判定。
+// 旧口径（整世界区 lapvar/edge/uniq/blackratio）被证明无法区分已渲染与空世界
+// ——HUD/技能栏/角色立绘/弹窗把空世界的统计抬到接近主城。现改用 rd-worldjudge.mjs
+// 的两条互补判据（8 块固定 ROI 结构 + 主城模板相关）取 OR，已用 54 组阈值扫描与
+// 4 类对抗样本标定。截图由 rd-enter-game.sh 用 rd-frame.mjs 产出并经 --shot 传入；
+// 未传 --shot 时仍 SKIP（不假装判定过）。
+// 判据边界（诚实性）：模板相关只对参考图那张主城（同一地图同一机位）成立，
+// 副本/野外场景不该拿主城模板比。故 RENDERED 一律 PASS；EMPTY 在指定
+// --expect-map（已知期望地图，rd-cycle 的主城流程）时判 FAIL，未指定时判 SKIP
+// 并写明原因——不把「副本场景本就低纹理」误报成世界层空白。
+// 返回 '' 表示新鲜；否则返回可直接进 detail 的失败原因。
+function shotStale(p) {
+  let st;
+  try { st = fs.statSync(p); } catch { return 'shot=stat_failed ' + p; }
+  // 审计 P0-1 补强（第236轮）：--shot 指到目录时 statSync 成功、size 是目录项字节数，
+  // 再往下 readFileSync 才 EISDIR —— 报出来是 shot=unreadable，看不出「参数写错」。
+  // 目录/非常规文件必须显式判红，且给一句能直接改的提示。
+  if (!st.isFile()) return 'shot=not_a_file ' + p + '（--shot 必须指向 PNG 文件，不能是目录）';
+  // mtime 在未来（时钟回拨/复制保留时间戳）时 age 为负，stale 检查恒过 ⇒ 旧图可绕过。
+  // 允许 60s 的时钟抖动，超出即判异常而不是当作新鲜。
+  const futureSkew = st.mtimeMs - Date.now();
+  if (futureSkew > 60000) return 'shot=mtime_in_future skew_ms=' + Math.round(futureSkew) + ' ' + p;
+  // 空文件/非 PNG（screencap 半途失败）要在解码前拦住，否则报出来的是解码器内部越界，
+  // 看不出「截图没采到」这个真实原因。
+  if (st.size < 20000) return 'shot=too_small bytes=' + st.size + ' ' + p;
+  try {
+    const head = fs.readFileSync(p).subarray(0, 4).toString('hex');
+    if (head !== '89504e47') return 'shot=not_png head=' + head + ' ' + p;
+  } catch { return 'shot=unreadable ' + p; }
+  const age = Date.now() - st.mtimeMs;
+  if (age > maxShotAgeMs) return 'shot=stale age_ms=' + Math.round(age) + ' > ' + maxShotAgeMs + ' ' + p;
+  if (L.ok) {
+    try {
+      const lag = fs.statSync(logcatPath).mtimeMs - st.mtimeMs;
+      if (lag > maxShotAgeMs) return 'shot=older_than_logcat lag_ms=' + Math.round(lag) + ' ' + p;
+    } catch { /* logcat 读不到时上面 L.ok 已为 false */ }
+  }
+  return '';
+}
+{
+  const shotPath = arg('shot', '');
+  if (!shotPath) {
+    add('RD-3A.10', 'SKIP', 'no --shot：未提供世界层截图，无法判定渲染（HUD 数值仍需肉眼/OCR）');
+  } else if (!fs.existsSync(shotPath)) {
+    add('RD-3A.10', 'FAIL', 'shot=missing ' + shotPath);
+  } else if (shotStale(shotPath)) {
+    // 不进入判定：旧图会让「世界层已渲染」变成不可证伪的恒真。
+    add('RD-3A.10', 'FAIL', shotStale(shotPath));
+  } else {
+    let j = null; let err = '';
+    try {
+      const { judgeFile } = await import('./rd-worldjudge.mjs');
+      j = judgeFile(shotPath);
+    } catch (e) { err = String((e && e.message) || e); }
+    if (!j) {
+      add('RD-3A.10', 'FAIL', 'judge_error=' + err.slice(0, 120));
+    } else {
+      const rendered = j.verdict === 'RENDERED';
+      // decode-error 是取证失败而不是「世界没渲染」——即使 --expect-map 也不能据此判产品红。
+      // 按诚实边界降级 SKIP 并写明原因，避免坏 PNG 把主城流程误杀。
+      const decodeError = String(j.reason || '').startsWith('decode-error');
+      const status = decodeError ? 'SKIP' : (rendered ? 'PASS' : (expectMap ? 'FAIL' : 'SKIP'));
+      add('RD-3A.10', status,
+        'verdict=' + j.verdict + ' struct=' + j.hits + '/' + j.total + ' corr=' + j.corr +
+        ' size=' + j.size + ' shot=' + shotPath + ' (' + j.reason + ')' +
+        (!rendered && !expectMap ? ' [未指定 --expect-map，无法排除副本低纹理场景，故不判红]' : ''));
+    }
+  }
+}
 
 const pass = items.filter((i) => i.status === 'PASS').length;
 const fail = items.filter((i) => i.status === 'FAIL').length;

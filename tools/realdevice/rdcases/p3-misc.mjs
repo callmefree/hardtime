@@ -29,6 +29,7 @@ const item3A7 = {
   id: "3A.7",
   name: "快捷栏 188 保存→重登恢复→清空拒绝不半写",
   device: false,
+  device: false, mutates: true,
   async run(api) {
     const ev = [];
     const rows = [{ index: 0, skillId: "10004", auto: 0 }, { index: 1, skillId: "10005", auto: 1 }];
@@ -91,23 +92,59 @@ const item3A8 = {
   device: false,
   async run(api) {
     const ev = [];
-    const mark = logMark();
+    // 第 236 轮（审计 §2.2）：旧判据只发一个字面量假 id 并断言 code===-1。而 642 handler 的形参
+    // 写作 _d（server/src/index.ts:13467），任何输入都得到同一条 -1 ⇒ 旧断言对输入恒真，
+    // 只证明「642 是桩」，不证明「非法 id 被拒」。现改为两段可反驳判据：
+    //   (a) 输入无关性：真 battleId 与假 battleId 必须得到逐字相同的 code 与 str（显式证明不读输入）；
+    //   (b) 无伪造：全程不得出现 637 回放帧，且存档不得新增战报条目。
+    // 将来若接入回放内核，真 id 必须回 code 0 + 637 ⇒ 本用例自然变红，这正是现在缺的可反驳性。
+    // 真 battleId 的来源：C2S_966 → S2C_966 singleLog[].id（server/src/index.ts:11445 → acLogPayload）。
+    // 注意 acLogPayload 在无真实战报时会合成 aclog-empty-N 占位行（arenacross.ts:419），
+    // 那不是真 id，必须显式排除，否则「输入无关性」会被占位 id 蒙对。
     api.clear();
-    await api.send(642, { str: "battle-does-not-exist" });
-    await api.wait(() => api.lastAny(642) !== null, 4000);
-    const seg = logSince(mark);
-    const reject = (seg.match(/ARENA 642 reject no-combat-log/g) ?? []).length;
-    const r = api.lastAny(642);
-    const forged = api.hits(637).length;
-    ev.push("642 code=" + (r ? r.code : "none") + " 载荷=" + JSON.stringify(r ? r.d : null));
-    ev.push("拒绝日志条数=" + reject + " 同期 637 帧=" + forged);
-    const pass = !!r && r.code === -1 && reject >= 1 && forged === 0;
-    return {
-      pass,
-      evidence: ev,
-      note: pass ? "642 拒绝码 + 拒绝日志双证，且未伪造 637 回放帧"
-        : "缺口：" + [!r && "无回包", r && r.code !== -1 && "code 不为 -1", reject < 1 && "无拒绝日志", forged !== 0 && "出现 637 伪造帧"].filter(Boolean).join(", "),
+    await api.send(966, {});
+    await api.wait(() => api.hits(966).length > 0, 4000);
+    const logRows = (api.last(966)?.d?.singleLog ?? []);
+    const realId = String(logRows.map((r) => String(r?.id ?? "")).find((s) => s && !s.startsWith("aclog-empty-")) ?? "");
+    const synthOnly = logRows.length > 0 && !realId;
+    ev.push("966 singleLog ids=" + JSON.stringify(logRows.map((r) => String(r?.id ?? ""))) + (synthOnly ? "（全为 aclog-empty 占位行，非真实战报）" : ""));
+    let forged = 0;
+    const probe = async (bid) => {
+      const mark = logMark();
+      api.clear();
+      await api.send(642, { str: bid });
+      // 642 在 hot msgmap 里 resp=IdMsg，必须等「已解码」的帧：
+      // 只看 lastAny 会把解码失败的裸帧（d=null → str=null）当成「回包相同」，输入无关性假绿。
+      await api.wait(() => api.last(642) !== null, 4000);
+      const r = api.last(642);
+      forged += api.hits(637).length;
+      return {
+        code: r ? r.code : null,
+        str: r && r.d ? String(r.d.str ?? "") : null,
+        decoded: !!(r && r.d),
+        reject: (logSince(mark).match(/ARENA 642 reject no-combat-log/g) ?? []).length,
+      };
     };
+    const fake = await probe("battle-does-not-exist");
+    const real = realId ? await probe(realId) : null;
+    ev.push("642(假 id) code=" + fake.code + " str=" + JSON.stringify(fake.str) + " 拒绝日志=" + fake.reject);
+    ev.push(real ? "642(真 id " + realId + ") code=" + real.code + " str=" + JSON.stringify(real.str) + " 拒绝日志=" + real.reject
+      : "642(真 id) SKIP：" + (synthOnly ? "966 只有 aclog-empty 占位行" : "966 无战报行") + "（无真实战报生产方，与本用例结论一致）");
+    ev.push("同期 637 帧=" + forged);
+    const okFake = fake.code === -1 && fake.decoded && fake.str === "" && fake.reject >= 1;
+    // 输入无关性只有在拿到真 id 且两条回包都成功解码时才能证；否则退化成「只证假 id 被拒」。
+    const okSame = real && real.decoded
+      ? (real.code === fake.code && real.str === fake.str && real.reject >= 1) : null;
+    // P1-4（第236轮审计）：没有真 battleId 时 okSame=null，旧写法仍给 PASS，
+    // 等于把「只发了假 id」当成完整证明。现在降级成 SKIP（pass=null），
+    // 只有拿到真 id 并逐字比对过才允许 PASS。
+    const pass = !okFake || forged !== 0 ? false : okSame === null ? null : okSame;
+    const note = !okFake ? "缺口：假 id 未回 -1 或无拒绝日志"
+      : forged !== 0 ? "缺口：出现 637 伪造帧"
+      : okSame === false ? "缺口：真/假 id 回包不一致（真 id code=" + real.code + " str=" + JSON.stringify(real.str) + "），642 不是无条件拒绝"
+      : okSame === true ? "642 对真/假 battleId 回包逐字相同（证明不读输入）+ 无 637 伪造帧"
+      : "SKIP：642 对假 battleId 已回 -1 且有拒绝日志、无 637 伪造帧；但存档无真 battleId，输入无关性未验证（无战报生产方），不给 PASS";
+    return { pass, evidence: ev, note };
   },
 };
 
@@ -118,6 +155,7 @@ const item41 = {
   id: "4.1",
   name: "技能 CD 台账：cdSet → 重登 193.cdTime 反映剩余毫秒",
   device: false,
+  device: false, mutates: true,
   async run(api) {
     const ev = [];
     // ① 基线：cdReset 后重登必须读到 0，否则「读到非 0」不能证明 cdSet 生效。
@@ -175,6 +213,7 @@ const item44 = {
   id: "4.4",
   name: "声望 swAdd → S2C_11 点数额 + 跨阶 S2C_225 + 登录 shengWangLv",
   device: false,
+  device: false, mutates: true,
   async run(api) {
     const ev = [];
     // 登录帧 S2C_4.shengWangLv 每个 type 只发一行（当前等级），而 ShengWangData 是

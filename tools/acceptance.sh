@@ -223,6 +223,9 @@ run rd_items_e2e      bash tools/run-rd-items-e2e.sh
 run rd_revcheck       bash tools/realdevice/rd-revcheck.sh
 # 第 235 轮：SPAWN 必须按登录连接标签统计（裸全文件计数会把旧连接的 SPAWN 算进本次登录 ⇒ 假绿）。
 run rd_tagtest        bash tools/realdevice/rd-tagtest.sh
+# 第 236 轮：世界层判据自检（结构/模板两分支各自独立可证伪 + 真机正负样本 + 模糊/噪声分离实验）。
+# 单列一项而不是塞进 rd_revcheck：自检不依赖任何设备证据，坏了要能一眼看出是判据本身失效。
+run rd_worldjudge     node tools/realdevice/rd-worldjudge.mjs --selftest
 # 端到端探针 tools/check-zidongjinshi.mjs 依赖 WORLD_FILE 独立副本（落盘断言），按需起服后单独跑，不进全量套件。
 
 # 2) 双表对比（HOT + OLD 都要在）

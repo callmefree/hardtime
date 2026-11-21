@@ -29,9 +29,24 @@ PORT="$PORT" HOST=127.0.0.1 PROTO_DIR=hot WORLD_FILE="$BASE/world.json" \
   node tools/realdevice/rd-items.mjs >"$OUT" 2>&1
 RC=$?
 tail -60 "$OUT"
-# 双保险：即使退出码被外层吞掉，也必须看到 fail=0 且没有 SKIP 的自动项。
+# 双保险：即使退出码被外层吞掉，也必须看到 fail=0，且 SKIP 只允许白名单内的 3A.8。
 LINE=$(grep -E "^RD_SUMMARY " "$OUT" | tail -1)
 echo "RD_ITEMS_RESULT $LINE rc=$RC"
 case "$LINE" in *"fail=0"*) ;; *) echo "FAIL rd-items-e2e: $LINE"; exit 1;; esac
-case "$LINE" in *"skip=0"*) ;; *) echo "FAIL rd-items-e2e: 有 SKIP 项 $LINE"; exit 1;; esac
+# 第 236 轮：3A.8（竞技场战报 642）在无真实 battleId 生产方时是诚实 SKIP，其余项一律不许 SKIP。
+SKIPS=$(grep -E "^RD_ITEM .* SKIP" "$OUT" | awk '{print $2}' | tr "\n" ",")
+BAD=""
+for id in $(echo "$SKIPS" | tr "," " "); do case "$id" in 3A.8) ;; *) BAD="$BAD $id";; esac; done
+if [ -n "$BAD" ]; then echo "FAIL rd-items-e2e: 非白名单项被 SKIP:$BAD"; exit 1; fi
+# 白名单只豁免「有真实占位行但无真战报」这一种 SKIP。若 966 整体坏掉（不回帧、回空 singleLog、
+# 或回的行没有 aclog-empty 占位），3A.8 会以「966 无战报行」为由 SKIP —— 那是缺陷不是诚实跳过，
+# 必须判红，否则白名单连 966 的回归一起豁免了。
+if echo "$SKIPS" | tr "," "\n" | grep -qx "3A.8"; then
+  BLOCK=$(awk '/^RD_ITEM 3A\.8 /{f=1;print;next} /^RD_ITEM /{f=0} f' "$OUT")
+  if ! printf '%s' "$BLOCK" | grep -q "aclog-empty"; then
+    echo "FAIL rd-items-e2e: 3A.8 的 SKIP 缺少 966 占位行证据（966 可能整体坏掉），拒绝豁免"
+    printf '%s\n' "$BLOCK" | head -8
+    exit 1
+  fi
+fi
 exit "$RC"

@@ -58,6 +58,7 @@ const item3B1 = {
   id: "3B.1",
   name: "代金券 99999 买一档（476 → 台账 sim=1 → 2131/2138）",
   device: false,
+  device: false, mutates: true,
   async run(api) {
     const ev = [];
     const p0 = pstate(api);
@@ -108,6 +109,7 @@ const item3B2 = {
   id: "3B.2",
   name: "源晶 11003 付款（476 intValue3=1 → via=yuanjing）",
   device: false,
+  device: false, mutates: true,
   async run(api) {
     const ev = [];
     const p0 = pstate(api);
@@ -150,6 +152,7 @@ const item3B3 = {
   id: "3B.3",
   name: "快速双击幂等（同一三元组 3 秒窗口）",
   device: false,
+  device: false, mutates: true,
   async run(api) {
     const ev = [];
     const p0 = pstate(api);
@@ -187,6 +190,7 @@ const item3A5 = {
   id: "3A.5",
   name: "回归活动兑换 1341（真扣 I0120020 → 真发 10002 → 台账）",
   device: false,
+  device: false, mutates: true,
   async run(api) {
     const ev = [];
     const cur = "I0120020";
@@ -224,6 +228,7 @@ const item3A6 = {
   id: "3A.6",
   name: "春节巅峰 2044 任务 / 2047 礼包（充值积分 → 真发 → 重复拒绝）",
   device: false,
+  device: false, mutates: true,
   async run(api) {
     const ev = [];
     const w0 = pstate(api);
@@ -281,6 +286,7 @@ const item3A2 = {
   id: "3A.2",
   name: "年兽捐献 748（真扣材料 → 真发奖励 → 进度落 p.spring.nianDonate）",
   device: false,
+  device: false, mutates: true,
   async run(api) {
     const ev = [];
     // 成本/奖励从 SpringConstData 现读（该表是 key/value 两列），不写死 I0120051/I0090165。
@@ -337,6 +343,7 @@ const item34 = {
   id: "3.4",
   name: "团本战备 2142 签到 / 2143 面板 / 2144 领奖 / 2145 礼包 / 2146 购买",
   device: false,
+  device: false, mutates: true,
   async run(api) {
     const ev = [];
     // 只清任务/礼包台账（zqtReset 保留战前签到，见 server/src/zhanqian.ts:527）。
@@ -566,6 +573,7 @@ const item35 = {
   id: "3.5",
   name: "追赶助力 2062 面板 / 2063 领任务 / 2064 每日礼包（重复拒绝 + 台账前进）",
   device: false,
+  device: false, mutates: true,
   async run(api) {
     const ev = [];
     await gm(api, "zgzlReset");
@@ -712,6 +720,7 @@ const item51 = {
   id: "5.1",
   name: "重复领取一律拒绝（452 签到 / 2044 春节任务 / 2063 追赶助力）",
   device: false,
+  device: false, mutates: true,
   async run(api) {
     const ev = [];
     const cases = [];
@@ -791,51 +800,97 @@ const item51 = {
 };
 
 // ── 5.2 越界 / 畸形参数 ────────────────────────────────────────────────────
+/** 第 236 轮（审计 §2.1）：拒绝类用例必须证明「失败分支没有半写入」。
+ * 取一份覆盖所有被这些用例触碰的状态的指纹：钱包/台账/栏位/签到/战备购买计数。
+ * 任一字段在「发帧 → 收到 -1」之间变化即判 FAIL——这正是 188 历史上「先写栏位再判空」的形态。
+ * 用 JSON 字符串比对而不是逐字段 diff，是为了让新增台账字段自动纳入（宁可多变红，不可漏检）。 */
+function rejectFingerprint(api) {
+  const p = pstate(api);
+  // 审计 P1-3 补强（第236轮）：playerOf 找不到角色时返回 {}，前后两次都是同一串默认值 ⇒
+  // 「状态不变」恒真，负向用例全变假绿。角色必须在场，否则直接把 id 写进指纹让断言必然失败。
+  if (!p || p.id === undefined) return "NO_PLAYER:" + (api?.role?.id ?? "?") + ":MISSING";
+  const w = p?.wallets ?? {};
+  const wkeys = Object.keys(w).sort();
+  const wallets = wkeys.map((k) => k + "=" + w[k]).join(",");
+  const orders = Object.keys(p?.recharge?.orders ?? {}).sort().join(",");
+  const zq = JSON.stringify(p?.zhanQian?.gift ?? {});
+  // P1-3（第236轮审计）：旧指纹漏了 1514 会触碰的 tfShouTong 与背包 items，
+  // qdClaimed 只比 length（元素被替换会漏）。现在补全并把 qdClaimed 改成整串排序比对。
+  const tf = p?.tfShouTong ?? {};
+  const tfKeys = Object.keys(tf).sort();
+  const tfStr = tfKeys.map((k) => k + "=" + tf[k]).join(",");
+  const bag = Array.isArray(p?.items) ? p.items : Array.isArray(p?.bag) ? p.bag : [];
+  const bagStr = bag
+    .map((it) => String(it?.tempId ?? it?.itemId ?? "") + ":" + Number(it?.count ?? it?.num ?? 0))
+    .sort()
+    .join(",");
+  const qd = (p?.qdClaimed ?? []).map((x) => String(x)).sort().join(",");
+  return [
+    "money=" + Number(p?.money ?? 0),
+    "gold=" + Number(p?.gold ?? 0),
+    "wallets=" + wallets,
+    "orders=" + orders,
+    "orderTotal=" + Number(p?.recharge?.total ?? 0),
+    "skillQuick=" + JSON.stringify(p?.skillQuick ?? []),
+    "qdClaimed=" + qd,
+    "zqGift=" + zq,
+    "tfShouTong=" + tfStr,
+    "bag=" + bagStr,
+  ].join("|");
+}
 const item52 = {
   id: "5.2",
   name: "越界/畸形参数拒绝（476 / 1514 / 188 / 452 / 2146 + 连接存活）",
   device: false,
+  device: false, mutates: true,
   async run(api) {
     const ev = [];
     const cases = [];
 
+    /** 第 236 轮：跑一条拒绝用例并同时校验「状态指纹不变」。
+     * 返回 {code, log, stateOk, stateNote}，stateOk=false 时把前后指纹一起记进证据。 */
+    const rejectCase = async (name, msgId, body, logRe, hitIds) => {
+      const before = rejectFingerprint(api);
+      const mark = logMark();
+      api.clear();
+      await api.send(msgId, body);
+      const ids = hitIds ?? [msgId];
+      // P1-3（第236轮审计）：ctx.log 走 stdout（server/src/index.ts:15835），与 WS 帧不同通道，
+      // 帧先到、日志后落盘是常态 ⇒ 有 logRe 时必须等「帧 + 日志」双到，否则偶发假红。
+      await api.wait(
+        () => ids.some((n) => api.hits(n).length > 0) && (!logRe || logRe.test(logSince(mark))),
+        5000,
+      );
+      const after = rejectFingerprint(api);
+      const code = msgId === 452
+        ? (api.hits(20).length ? Number(api.last(20)?.d?.errorNum ?? 0) : (api.lastAny(452)?.code ?? null))
+        : (api.lastAny(msgId)?.code ?? null);
+      const log = logRe ? logRe.test(logSince(mark)) : undefined;
+      // 角色缺失时两次指纹都是同一个 NO_PLAYER 哨兵，直接比会恒真 ⇒ 显式判负。
+      const stateOk = !before.startsWith("NO_PLAYER:") && before === after;
+      return {
+        name, code, log, stateOk,
+        stateNote: before.startsWith("NO_PLAYER:") ? "存档里找不到该角色，状态比对无法成立" : stateOk ? "" : before + " => " + after,
+      };
+    };
+
     // ① 476 不存在的充值档
-    api.clear();
-    await api.send(476, { intValue: -1, intValue2: 0, intValue3: 0 });
-    await api.wait(() => api.hits(476).length > 0, 4000);
-    cases.push({ name: "476 rechargeId=-1", code: api.lastAny(476)?.code ?? null });
+    cases.push(await rejectCase("476 rechargeId=-1", 476, { intValue: -1, intValue2: 0, intValue3: 0 }));
 
     // ② 476 非法 intValue3（只接受 0/1）
-    api.clear();
-    await api.send(476, { intValue: 2001, intValue2: 0, intValue3: 7 });
-    await api.wait(() => api.hits(476).length > 0, 4000);
-    cases.push({ name: "476 intValue3=7", code: api.lastAny(476)?.code ?? null });
+    cases.push(await rejectCase("476 intValue3=7", 476, { intValue: 2001, intValue2: 0, intValue3: 7 }, /RECHARGE 476 bad intValue3=7/));
 
     // ③ 1514 不存在的地图层
-    api.clear();
-    await api.send(1514, { strValue: "m9999", intValue: 1 });
-    await api.wait(() => api.hits(1514).length > 0, 4000);
-    cases.push({ name: "1514 map=m9999", code: api.lastAny(1514)?.code ?? null });
+    cases.push(await rejectCase("1514 map=m9999", 1514, { strValue: "m9999", intValue: 1 }));
 
     // ④ 188 全部非法条目 ⇒ 过滤后为空 ⇒ reject empty
-    const mark188 = logMark();
-    api.clear();
-    await api.send(188, { skillQuick: [{ index: 99, skillId: "abc", auto: 0 }] });
-    await api.wait(() => api.hits(188).length > 0, 4000);
-    cases.push({ name: "188 index=99 skillId=abc", code: api.lastAny(188)?.code ?? null, log: /SKILLQUICK 188 reject empty/.test(logSince(mark188)) });
+    cases.push(await rejectCase("188 index=99 skillId=abc", 188, { skillQuick: [{ index: 99, skillId: "abc", auto: 0 }] }, /SKILLQUICK 188 reject empty/));
 
     // ⑤ 452 不存在的签到档（拒绝走 S2C_20 errorNum=-1）
-    api.clear();
-    await api.send(452, { strValue: "no-such-qd", intValue: 0 });
-    await api.wait(() => api.hits(20).length > 0 || api.hits(452).length > 0, 4000);
-    cases.push({ name: "452 id=no-such-qd", code: api.hits(20).length ? Number(api.last(20)?.d?.errorNum ?? 0) : (api.lastAny(452)?.code ?? null) });
+    cases.push(await rejectCase("452 id=no-such-qd", 452, { strValue: "no-such-qd", intValue: 0 }, undefined, [20, 452]));
 
     // ⑥ 2146 未知礼包 id
-    const mark2146 = logMark();
-    api.clear();
-    await api.send(2146, { intValue: 0, strValue: "gift-does-not-exist" });
-    await api.wait(() => api.hits(2146).length > 0 || /ZHANQIAN 2146 /.test(logSince(mark2146)), 4000);
-    cases.push({ name: "2146 gift=none", code: api.lastAny(2146)?.code ?? null, log: /ZHANQIAN 2146 reject \S+ unknown-id/.test(logSince(mark2146)) });
+    cases.push(await rejectCase("2146 gift=none", 2146, { intValue: 0, strValue: "gift-does-not-exist" }, /ZHANQIAN 2146 reject \S+ unknown-id/, [2146]));
 
     // ⑦ 2143 非法 tab（zqtGiftList 对非 0/1 回空列表，不是错误；只记证据不判红）
     api.clear();
@@ -848,13 +903,16 @@ const item52 = {
     await api.send(9, { str: "hh" });
     const alive = await api.wait(() => api.hits(9).length > 0, 4000);
 
+    // 审计 §2.1（第 236 轮）：旧判据只有 code===-1 + 日志正则 ⇒「先扣钱/先写栏位再返回 -1」照绿。
+    // 现改为每条用例都带「发帧前后状态快照不变」断言，与 3A.7 的 188 空栏纪律统一。
     let okAll = true;
     for (const c of cases) {
       const okCode = Number(c.code) === -1;
       const okLog = c.log === undefined || c.log === true;
-      c.ok = okCode && okLog;
+      const okState = c.stateOk !== false;
+      c.ok = okCode && okLog && okState;
       if (!c.ok) okAll = false;
-      ev.push(c.name + " ⇒ code=" + c.code + (c.log === undefined ? "" : " 日志=" + c.log) + (c.ok ? " PASS" : " FAIL"));
+      ev.push(c.name + " ⇒ code=" + c.code + (c.log === undefined ? "" : " 日志=" + c.log) + (c.stateOk === false ? " 状态漂移=" + c.stateNote : " 状态不变") + (c.ok ? " PASS" : " FAIL"));
     }
     ev.push("连接存活（GM hh ack）=" + alive);
     const pass = okAll && alive;

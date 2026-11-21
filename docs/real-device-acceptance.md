@@ -8,7 +8,7 @@
 | 项 | 结果 | 证据 |
 | --- | --- | --- |
 | 客户端能否登录进图 | **能（已打通）** | 截图 c1-world.png：狱火裂隙(f1001) 世界界面，副本目标/血条 639(57%)/技能栏/战斗按钮全部渲染 |
-| 自动判据 | **5 PASS / 0 FAIL / 1 SKIP** | rd-check.mjs 输出 RD_SUMMARY（第 5 节） |
+| 自动判据 | **7 PASS / 0 FAIL / 0 SKIP**（副本图；主城流程 8 项） | rd-check.mjs 输出 RD_SUMMARY（第 5 节） |
 | 可重复性 | **两轮连续通过** | c1、c2 两次冷启动各自 5/5 PASS |
 | 双端项（9 项） | **blocked** | 线上只有 1 台设备（192.168.1.221），且用户在用；不伪造 |
 | 肉眼项（8 项） | **evidence-only** | 已产出截图，判定留人工；未接 OCR |
@@ -89,10 +89,13 @@ node tools/realdevice/rd-build-bundle.mjs /workspace/.tmp/hotpatch-m4-deploy/pat
 | tools/realdevice/rd-cycle.sh | 一轮完整跑：构建 → 推送 → 进图 → 判据 |
 | tools/realdevice/rd-proto.mjs | WS 客户端（默认 hot/9100），供 rdcases 直接发帧取证 |
 | tools/realdevice/rd-case-lib.mjs | 用例公共库：configRows / readTraffic / readWorld / walletOf / bagCount / parseItems |
-| tools/realdevice/rd-items.mjs | 15 项自动用例执行器（--only/--list/--json），输出 RD_SUMMARY |
+| tools/realdevice/rd-items.mjs | **23 项**自动用例执行器（--only/--list/--json），输出 RD_SUMMARY；mutates:true 用例在共享存档上自动降级 SKIP |
 | tools/realdevice/rdcases/p1-basic.mjs | 0.4 / 3.2 / 3.3 / 3.9 / 3.10 用例 |
 | tools/realdevice/rdcases/p2-gm.mjs | 3B.1–3B.3 / 3A.2 / 3A.5 / 3A.6 / 3.4 / 3.5 / 5.1 / 5.2 用例 |
-| tools/run-rd-items-e2e.sh | 独立端口 9119 + 独立存档副本跑上述 15 项，已注册进 tools/acceptance.sh |
+| tools/run-rd-items-e2e.sh | 独立端口 9119 + 独立存档副本跑上述 23 项，已注册进 tools/acceptance.sh |
+| tools/realdevice/rdcases/p4-remaining.mjs | 第 236 轮新增：1.4 副本分配 / 3A.4a 大米精层链 / 3A.4b 英魂兑换 / 5.3 断线重连 |
+| tools/realdevice/rd-worldjudge.mjs | 零依赖世界层判据（手写 PNG 解码；**16×24 亮度模板 Pearson 为唯一判据、阈值 0.75**，8 ROI 结构降为辅助日志），`--selftest` **12 条断言**，已注册进 tools/acceptance.sh |
+| tools/realdevice/rd-tagtest.sh | SPAWN 必须按 `[#N] <- C2S_3` 连接标签统计的 9 条断言（第 235 轮） |
 
 固定坐标（900x1600 实测）：登录按钮 (449,1400)、角色选择「进入游戏」(450,1345)。可用 RD_TAP_LOGIN_X/Y、RD_TAP_ENTER_X/Y 覆盖。
 
@@ -175,19 +178,19 @@ bash tools/realdevice/rd-cycle.sh c1
 | RD-0.3 资源 | 本轮窗口内 CDN 日志无 404 / MISS | PASS（cdn_lines=3，bad=0） |
 | RD-3A.1 聊天不伪造 | 双向：无真实世界广播时 356 必须 code=-1（不许编造欢迎语）；有真实广播时必须 code=0 且 `pushMessage` 非空；回给客户端的**每一行**都要能对上一条本进程真实广播的 S2C_352（`time|msg|senderId` 三元组）；任何 code=0 帧不得 0 字节 | PASS（`s2c356=2 code=0 hist=2 real_world_352=2 code0_empty=0 no_fabricate=true not_dropped=true all_real=true`） |
 | RD-5.2 存活 | C2S_5 心跳 ≥10 次；登录后服务端日志无 CLOSE | PASS（c2s5=113，close_after_login=false） |
-| RD-3A.10 钱包四键 HUD | 需肉眼/OCR 看四个数值 | SKIP（截图留证） |
+| RD-3A.10 世界层渲染 | **模板唯一判据**：16×24 亮度模板 Pearson（阈值 0.75）；8 ROI 结构（边缘密度 ≥0.12 + 色彩多样性）仅为辅助日志，不再单独决定 RENDERED。RENDERED 一律 PASS；EMPTY + `--expect-map`（主城流程）判 FAIL；EMPTY 无 `--expect-map` 判 SKIP（副本低纹理不该误判）；PNG 解码失败 `decode-error` 降级 SKIP（取证失败不判产品红）。截图新鲜度先过闸：体积 <20000 / 非文件 / PNG 头非 `89504e47` / mtime 超 `--shot-max-age-ms`（默认 900000）/ 超前 60s / 早于 logcat ⇒ **直接 FAIL 且不进入判定** | PASS（主城 `verdict=RENDERED hits=7/8 corr=0.9962`；反例：修复前空世界 `EMPTY 0/8 corr=-0.0586`、HUD 齐全但世界未渲染 `EMPTY 1/8 corr=-0.1457`）。375 张真机真值：TP=52/55 FP=0/318 prec=1.000 rec=0.945。HUD 四键数值本身仍需肉眼/OCR |
 
 ## 6. 覆盖边界（48 项怎么分）
 
 分配依据见 /workspace/.tmp/r230/acceptance-map.md（逐编号四列表）。
 
 - **设备无关自动（第 5 节，7 项）**：RD-0.0a 进图 / RD-0.0b 副本 BOSS 视图 / RD-0.1 / RD-0.2 / RD-0.3 / RD-3A.1 / RD-5.2，加 3A.10 的截图取证。（第 233 轮副本图连续两轮 `RD_SUMMARY pass=7 fail=0 skip=1`；第 234 轮主城 `RD_EXPECT_MAP=m1001` 一轮 `pass=5 fail=1 skip=2`，FAIL 只有 RD-0.2 的两条神契/红点异常，0.0b 因无副本视图自然 SKIP）
-  判据本身另有 21 组反例夹具 `bash tools/realdevice/rd-revcheck.sh`（`REV_SUMMARY pass=21 fail=0`），其中 bonus18/bonus19 专测 `RD_EXPECT_MAP`：主城缺 `SPAWN` 行时 RD-0.0a 必须转红；bonus20 专测「锚错登录」——旧连接有 `SPAWN`、新连接没有时 RD-0.0a 必须转红。
+  判据本身另有 **24 组**反例夹具 `bash tools/realdevice/rd-revcheck.sh`（`REV_SUMMARY pass=24 fail=0`），其中 bonus18/bonus19 专测 `RD_EXPECT_MAP`：主城缺 `SPAWN` 行时 RD-0.0a 必须转红；bonus20 专测「锚错登录」——旧连接有 `SPAWN`、新连接没有时 RD-0.0a 必须转红；bonus21/22/23 专测截图新鲜度——旧图（mtime 1h 前）与 0 字节文件必须让 RD-3A.10 转红，新图必须 PASS。末尾还会检查**五个**夹具存在性（`world-ref` / `world-ref2` / `world-empty` / `world-hudcity` / `world-edge`）与 `rd-worldjudge --selftest` 全绿，任一不满足即 `REV_FAIL`。
   **SPAWN 必须按连接标签统计**（第 235 轮修）：`rd-common.sh` 新增 `rd_conn_tag`（取最近一次 `[#N] <- C2S_3` 的 N），`rd-enter-game.sh` 用 `[#N] SPAWN <mapId> ` 计数；裸全文件 `grep -cF "SPAWN m1001 "` 会把别的连接（上一轮登录、MOTA、GuildLong）的行算进本次 ⇒ 假绿。该口径由 `bash tools/realdevice/rd-tagtest.sh`（9 条断言，`RD_TAGTEST_GREEN`）守护并已注册进全量验收。
-- **协议层自动（第 232 轮新增，15 项，走 rd-items.mjs，不驱动设备）**：0.4 GM 通道、3.2 战令、3.3 签到、3.4 团本战前、3.5 追赶助力、3.9 英雄基金、3.10 世界 Boss、3B.1 / 3B.2 / 3B.3 模拟充值、3A.2 年兽捐献、3A.5 回归兑换、3A.6 春节巅峰、5.1 重复领取、5.2 畸形参数。
-  这 15 项用 `tools/realdevice/rd-proto.mjs` 直接对服务端发帧取证，**证明的是服务端行为闭环（真扣真发、台账落盘、重复拒绝），不是客户端界面渲染**；界面可见性仍需第 6 节末尾的肉眼项。
+- **协议层自动（走 rd-items.mjs，不驱动设备，第 236 轮已 23 项）**：第 232 轮的 15 项（0.4 GM 通道、3.2 战令、3.3 签到、3.4 团本战前、3.5 追赶助力、3.9 英雄基金、3.10 世界 Boss、3B.1 / 3B.2 / 3B.3 模拟充值、3A.2 年兽捐献、3A.5 回归兑换、3A.6 春节巅峰、5.1 重复领取、5.2 畸形参数）+ 第 236 轮新增 4 项（1.4 副本分配 203→208、3A.4a 大米精层链 1514、3A.4b 英魂兑换 1553、5.3 断线重连快照）+ 第 235 轮的 3A.7 快捷栏 188、3A.8 战报 642、4.1 技能 CD、4.4 声望。
+  这 23 项用 `tools/realdevice/rd-proto.mjs` 直接对服务端发帧取证，**证明的是服务端行为闭环（真扣真发、台账落盘、重复拒绝），不是客户端界面渲染**；界面可见性仍需第 6 节末尾的肉眼项。
   已注册进全量验收：`run rd_items_e2e bash tools/run-rd-items-e2e.sh`（独立端口 9119 + 独立存档副本，避免污染主存档与覆盖率夹具）。
-- **可自动但尚未接入（需 UI 导航）**：1.4 单人副本、2.4–2.6 MOTA、3A.4/3A.7/3A.8、4.1/4.3/4.4、5.3/5.4。每项都需要点开对应界面，脚本框架已就绪但坐标/界面流程尚未逐项标定。
+- **尚未接入（3 项）**：2.4 MOTA 晋级 1421 与 2.5 进层 1412（`server/src/mota.ts:305` 的 states 是**进程内 Map**，且必须先 `C2S_237` 建公会 ⇒ 共享副本会污染存档，需独立夹具）、2.6 倒计时 C2S_1415（partial）、4.3 退副本 214/340（partial）、5.4 跨日重置（partial，各模块独立 dayKey，无统一 DAY ROLL 命令）。
 - **双端 blocked（9）**：0.3 公网 GM、1.1 同图互见、1.2 建房、1.3 双方进图、1.5 掉线重连、2.1 建会审批、2.2 公会日志、2.3 阶段 REST、4.2 陷阱可见。
 - **肉眼 evidence-only（8）**：3.1 广告福利槽、3.6 愚人节寻宝、3.7 副本次数、3.8 宝石槽渲染、3A.3 抽蛋动画、3A.10 钱包 HUD、3A.11 跨服 3v3 战场、3B.4 充值三页签。
 - **无客户端入口（1）**：3A.9 副本扫荡（314）。
@@ -210,6 +213,15 @@ bash tools/realdevice/rd-cycle.sh c1
 6. **服务端证据必须按连接标签统计**：`rd-enter-game.sh` 用 `rd_conn_tag` 取本轮 `[#N] <- C2S_3` 的 N，
    `SPAWN <mapId> ` 与 `COPY MAP MONSTER` 都只数 `[#N]` 行（基线 0）。全文件计数会被别的连接/上一轮的行顶成假绿，
    第 234 轮审计实测：同一份日志全文件 `SPAWN m1001 ` 计数 1，本轮标签行计数 0。
+
+7. **世界层判据的边界（第 236 轮 audit-b 后定稿）**：`rd-worldjudge.mjs` 判的是「世界区是否渲染」，不是「渲染是否正确」；判据是 **16×24 亮度模板 Pearson（阈值 0.75）为唯一裁决**，8 ROI 结构仅作辅助日志。
+   audit-b 用 375 张 9:16 真机截图（真值世界内 55 / 非世界 318）测得 TP=52/55、FP=0/318、precision=1.000、recall=0.945；漏判 3 张全是合成对抗样本，真实截图 49/49 全过。原结构分支在选角/创建角色/充值页也 8/8 命中（356 张非世界内 128 张假绿），故降级。
+   **判据依赖同地图同机位**：同图仅站位不同 corr≈0.870/0.878 已接近 0.75；换地图城堡/村庄/夜间仅 0.129/-0.126/0.331 ⇒ 换图必须新增对应夹具，否则只能人工目视；该判据只作「回到已知主城机位」的回归断言，不单独证明世界渲染正确。
+   独立性实验：`TPL_BOX=[64,96,640,480]` 覆盖前 6 个 ROI，所以「涂掉 6/8 ROI」会同时打穿结构与模板，不能用来证明分支独立；可用的是盒式模糊 r=10（只打穿结构，`hits=0 tplOk=true corr=0.9803`）与 6/8 ROI 换随机噪声（只打穿模板，`corr=0.7119`）。
+   阈值上界由 `fixtures/world-edge-900x1600.png`（真实主城低相关样本 corr=0.870）守护：把 TPL 阈值调回 0.9 时 `--selftest` 转红。坏 PNG（非 0-4 filter / 隔行 / 未知 colorType）返回 `decode-error` 并降级 SKIP，不中断整批扫描。
+8. **旧截图会让世界判据恒真**：因此 `rd-check.mjs` 先过 `shotStale()`（体积 <20000、PNG 头非 `89504e47`、
+   mtime 超 `--shot-max-age-ms`、超前 60s、早于 logcat、非文件任一命中即 FAIL），`rd_shot` 也改原子写入（`.png.part` → 校验 → `mv`），
+   `rd-cycle.sh` 起跑先删本轮截图。没有这三道，上一轮的「已渲染」截图会被当成本轮证据。
 
 ## 8. 复现步骤（最短路径）
 

@@ -21,6 +21,8 @@ CDN=${RD_CDN:-/workspace/.tmp/r230/cdn-proxy.log}
 
 # 产物先删掉：构建失败时不能靠上一轮的旧文件蒙混过关
 rm -f "$RD_OUT/bundle/index.js"
+# 截图同理：旧图会让 RD-3A.10 的「世界层已渲染」变成不可证伪的恒真（审计 P0-1）
+rm -f "$RD_OUT/$TAG-world.png" "$RD_OUT/$TAG-world.png.part"
 echo '--- build bundle'
 if ! node "$HERE/rd-build-bundle.mjs" "${RD_BUNDLE_SRC:-/workspace/.tmp/hotpatch-m4-deploy/patch/index.js}" "$RD_OUT/bundle/index.js" | sed 's/^/    /'; then
   echo 'RD_CYCLE_FAIL build'
@@ -55,8 +57,10 @@ if [ $EG -ne 0 ]; then
 fi
 
 echo '--- check'
+# --shot 指向 rd-enter-game.sh 末尾 rd_shot 产出的世界层截图：RD-3A.10 用它做
+# 「世界层是否真的渲染」判定（第 236 轮由固定 SKIP 升级）。
 node "$HERE/rd-check.mjs" --traffic "$TRAFFIC" --traffic-since "${TRAFFIC_BASELINE:-0}" --serverlog "$SERVERLOG" --logcat "$LOG" --cdn "$CDN" --cdn-since "$CDN_SINCE" \
-  --expect-map "${RD_EXPECT_MAP:-}" \
+  --expect-map "${RD_EXPECT_MAP:-}" --shot "$RD_OUT/$TAG-world.png" \
   --json "$RD_OUT/$TAG.check.json"
 RC=$?
 if [ $RC -ne 0 ] && [ -f "$RD_OUT/$TAG.check.json" ]; then

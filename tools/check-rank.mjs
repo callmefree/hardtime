@@ -193,7 +193,18 @@ function client(tag) {
     if (b.length >= 14 && (msgmap.resp[String(id)] || msgmap.req[String(id)])) { try { d = dec(id, b.subarray(14)); } catch (err) { d = null; } }
     got.push({ id, uuid, code, d });
   });
-  const send = async (id, o) => { ws.send(frame(id, seq++, enc(id, o))); await sleep(300); };
+  // 第236轮 r270 全量验收假红：旧版固定 sleep(300) 等回包，实际 1867 在负载高时 351ms 才到，
+  // 断言提前读到上一帧导致 rank 42/44。改成按本连接 uuid 有界等回帧（F13① 同口径），
+  // 无 resp 类型（ack 空帧如 1869）也能命中：只看帧 id+uuid，不要求 d 已解码。
+  const send = async (id, o) => {
+    const myUuid = seq++;
+    const beforeSeq = got.length;
+    ws.send(frame(id, myUuid, enc(id, o)));
+    for (let i = 0; i < 75; i++) {
+      if (got.slice(beforeSeq).some((x) => x.id === id && x.uuid === myUuid)) return;
+      await sleep(40);
+    }
+  };
   const clear = () => { got.length = 0; };
   const hits = (mid) => got.filter((x) => x.id === mid);
   const resps = (mid) => hits(mid).filter((x) => x.d !== null);

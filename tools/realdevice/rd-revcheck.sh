@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # rd-revcheck.sh — rd-check.mjs 判据反例夹具集（可反复运行，第 234 轮入库）
-# 造 20 组合成证据（traffic/hot.log/logcat/cdn），逐组断言 rd-check 必须转红或保持绿：
+# 造 23 组合成证据（traffic/hot.log/logcat/cdn），逐组断言 rd-check 必须转红或保持绿：
 # 只绿不红的判据等于没判据；本套件全绿才说明每条硬判据都能被反例证伪。
 # 约束：只读 /workspace/hardtime/**（不写、不改、不启停服务、不用 adb）；只写 ${REV_ROOT:-/workspace/.tmp/rd-revcheck}/**
 #
@@ -38,6 +38,14 @@ iso_ms() {
 NOW_MS=$(date +%s%3N)
 FRESH0=$(( NOW_MS - 60000 ))     # 正例心跳：脚本运行前 60 秒
 STALE0=$(( NOW_MS - 3600000 ))   # 过期样本：1 小时前
+# 世界层判据的五个夹具（第236轮）：缺任何一个都说明「正/负样本已被删」，自检会静默降级成假绿。
+FIXTURE_DIR=/workspace/hardtime/tools/realdevice/fixtures
+FIXTURE_REF=$FIXTURE_DIR/world-ref-900x1600.png
+FIXTURE_REF2=$FIXTURE_DIR/world-ref2-900x1600.png
+FIXTURE_EMPTY=$FIXTURE_DIR/world-empty-900x1600.png
+FIXTURE_HUD=$FIXTURE_DIR/world-hudcity-900x1600.png
+# audit-b：真实主城最低相关样本，守 TPL_THRESHOLD 上界（调回 0.9 会让 selftest 变红）
+FIXTURE_EDGE=$FIXTURE_DIR/world-edge-900x1600.png
 
 # ---------- traffic 生成器 ----------
 # tj <path> <t_iso> <kind> <msgId> <code|null> <hex> [data-json]
@@ -545,6 +553,60 @@ traffic_beats "$D/traffic.jsonl" "$FRESH0" 12 1
 logcat_base > "$D/logcat.txt"; cdn_ok "$D/cdn-proxy.log"
 EXTRA_ARGS="--expect-map m1001"; NEEDS_FLAG="--expect-map"; TRAFFIC_SINCE=0
 assert_case "$C" "RD-0.0a=FAIL" "pass=5 fail=1 skip=2"
+# ============ bonus21 截图过期：RD-3A.10 必须 FAIL（不进入判定） ============
+# 第236轮审计 P0-1 后半：rd_shot 曾把 screencap 的 stderr 丢进 /dev/null，
+# 失败时留下上一轮的旧图（而旧图恰好 RENDERED）⇒ 世界层判据静默假绿。
+echo "# bonus21 旧截图（mtime 1 小时前）+ --expect-map -> RD-3A.10=FAIL"
+C=bonus21; D=$REV/$C; mkdir -p "$D"; : > "$D/traffic.jsonl"
+traffic_login "$D/traffic.jsonl" $((FRESH0 - 30000))
+traffic_chat  "$D/traffic.jsonl" $((FRESH0 - 29000)) neg
+traffic_beats "$D/traffic.jsonl" "$FRESH0" 12 1
+serverlog_write "$D/hot.log" "#117" 1 0 1
+logcat_base > "$D/logcat.txt"; cdn_ok "$D/cdn-proxy.log"
+cp "$FIXTURE_REF" "$D/old-world.png"
+touch -d '1 hour ago' "$D/old-world.png"
+EXTRA_ARGS="--expect-map m1001 --shot $D/old-world.png"; NEEDS_FLAG="--expect-map"; TRAFFIC_SINCE=0
+# 有截图时 RD-3A.10 不再 SKIP，故 skip 由 1 变 0（case1 基线是 pass=7/skip=1）。
+assert_case "$C" "RD-3A.10=FAIL" "pass=7 fail=1 skip=0"
+
+# ============ bonus22 新鲜截图：RD-3A.10 必须进入判定并 PASS ============
+echo "# bonus22 新鲜截图 + --expect-map -> RD-3A.10=PASS（判定确实被执行）"
+C=bonus22; D=$REV/$C; mkdir -p "$D"; : > "$D/traffic.jsonl"
+traffic_login "$D/traffic.jsonl" $((FRESH0 - 30000))
+traffic_chat  "$D/traffic.jsonl" $((FRESH0 - 29000)) neg
+traffic_beats "$D/traffic.jsonl" "$FRESH0" 12 1
+serverlog_write "$D/hot.log" "#117" 1 0 1
+logcat_base > "$D/logcat.txt"; cdn_ok "$D/cdn-proxy.log"
+cp "$FIXTURE_REF" "$D/new-world.png"
+EXTRA_ARGS="--expect-map m1001 --shot $D/new-world.png"; NEEDS_FLAG="--expect-map"; TRAFFIC_SINCE=0
+assert_case "$C" "RD-3A.10=PASS" "pass=8 fail=0 skip=0"
+
+# ============ bonus23 空文件截图：必须在解码前拦住 ============
+echo "# bonus23 0 字节截图 -> RD-3A.10=FAIL（报 shot=too_small，不是解码器越界）"
+C=bonus23; D=$REV/$C; mkdir -p "$D"; : > "$D/traffic.jsonl"
+traffic_login "$D/traffic.jsonl" $((FRESH0 - 30000))
+traffic_chat  "$D/traffic.jsonl" $((FRESH0 - 29000)) neg
+traffic_beats "$D/traffic.jsonl" "$FRESH0" 12 1
+serverlog_write "$D/hot.log" "#117" 1 0 1
+logcat_base > "$D/logcat.txt"; cdn_ok "$D/cdn-proxy.log"
+: > "$D/empty-world.png"
+EXTRA_ARGS="--expect-map m1001 --shot $D/empty-world.png"; NEEDS_FLAG="--expect-map"; TRAFFIC_SINCE=0
+assert_case "$C" "RD-3A.10=FAIL" "pass=7 fail=1 skip=0"
+
+# ============ 前置：判据自检与夹具必须存在 ============
+# P0-2（第236轮审计）：夹具丢了 rd-worldjudge 会静默跳过正样本，自检仍「全绿」。
+for _f in "$FIXTURE_REF" "$FIXTURE_REF2" "$FIXTURE_EMPTY" "$FIXTURE_HUD" "$FIXTURE_EDGE"; do
+  if [ ! -s "$_f" ]; then
+    FAILN=$((FAILN + 1)); REDS="$REDS fixture-missing"
+    echo "REV_FAIL fixture-missing path=$_f"
+  fi
+done
+if ! node "$(dirname "$0")/rd-worldjudge.mjs" --selftest > "$OUT/worldjudge.selftest.log" 2>&1; then
+  FAILN=$((FAILN + 1)); REDS="$REDS worldjudge-selftest"
+  echo "REV_FAIL worldjudge-selftest（见 $OUT/worldjudge.selftest.log）"
+  tail -3 "$OUT/worldjudge.selftest.log"
+fi
+
 # ============ 汇总 ============
 echo ""
 echo "REV_SUMMARY pass=$PASSN fail=$FAILN skip=$SKIPN"

@@ -14,6 +14,7 @@ const item04 = {
   id: '0.4',
   name: 'GM 发放（货币+背包）三路闭环',
   device: false,
+  device: false, mutates: true,
   async run(api) {
     const ev = [];
     const before = playerOf(readWorld(), api);
@@ -75,6 +76,7 @@ const item32 = {
   id: '3.2',
   name: '战令面板 426 / 买活跃度 430 / 领奖 427 / 531 槽8',
   device: false,
+  device: false, mutates: true,
   // 判据：①426 time>now、list 覆盖整期 26 档、状态值合法
   //       ②531 槽8 与「426 存在 it2===1」同真同假
   //       ③可领档为空时先 430 买活跃度（金币 -it*3、zlHyd +it、S2C_15 key=10004 同步、日志 ZHANLING 430 buy=）
@@ -242,6 +244,7 @@ const item33 = {
   id: '3.3',
   name: '签到 451 面板 / 452 领取 / 531 槽6 红点',
   device: false,
+  device: false, mutates: true,
   async run(api) {
     const ev = [];
     const before = playerOf(readWorld(), api);
@@ -356,6 +359,7 @@ const item39 = {
   id: '3.9',
   name: '职业战令 933 开启 + 931 面板 + 932 真发（fundData 配置驱动）',
   device: false,
+  device: false, mutates: true,
   async run(api) {
     const ev = [];
     // 不能依赖 connect 的固定 400ms：登录载荷可能晚到，必须自己有界等（F33 第①条）。
@@ -431,6 +435,7 @@ const item310 = {
   id: '3.10',
   name: '世界 Boss 入口 1781 / 商店 1793',
   device: false,
+  device: false, mutates: true,
   async run(api) {
     const ev = [];
     await api.wait(() => api.last(1781) !== null, 3000);
