@@ -1,8 +1,8 @@
-# 项目状态（2026-11-21 第 241 轮）
+# 项目状态（2026-11-21 第 242 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
 
-## 〇、滚动摘要头（第 241 轮复核，覆盖率/归类数字仍为第 237 轮权威实测，读这一节就够判断现状）
+## 〇、滚动摘要头（第 242 轮复核，覆盖率/归类数字仍为第 237 轮权威实测，读这一节就够判断现状）
 
 | 维度 | 当前值 | 取证命令 |
 | --- | --- | --- |
@@ -16,7 +16,8 @@
 
 **最近几轮做了什么（细节见文末对应小节，最新在最前）**
 
-- **第 241 轮（本轮，goal 自动推进第 4 轮）**：**666/1666/908 付费路径假完成真实化落地，产品代码本轮首次变更**。兑现第240轮 deferred-internal 承诺。R9 并行派发 2 子代理：audit-realize-plan 给出落地方案（两版 msgmap 无 resp 走 code 帧+显式 push 667/1667；扣费复用 hecheng.ts hcSpend 原子范式、发奖复用 grantFwItem、台账复用 p.newyear key ny:fish/qr:tbcfish/ny:april）；audit-fixture-impact 确认真实化不打红全量135项（两探针是孤儿、acceptance.sh 零命中），只打红 2 个独立探针空帧断言，默认 world 三类材料全缺需备料副本，覆盖率只要保留 ackCode 字面量+不新增删 ctx.send 就不漂移（667/1667 在 msgmap 且已有 send 调用点，复用零漂移）。落地：①newyearactivity.ts 新增 nyFishBuy/nyFishCostIds（currPrice 背包材料原子扣、buyNum 限购、awards 产物、写 p.newyear 与 nyClaim 命名空间隔离）；②aprilremain.ts 新增 afExchangeCoinId/afExchangeBuy（currPrice 标量扣兑换币 I0120056、buyNum 限购、awards 产物；按客户端 AprilFoolsBuyView 实际只发 intValue=数量/strValue=id 的契约去掉无证据的 verNum 过滤）；③index.ts 三 handler 原地改（666 加 isHot 门——OLD 维持历史行为、HOT 才真实化；fishShopBuy/afExchangeBuyHandler 复用 1054 快照+S2C_10 增量扣材料+grantFwItem 发奖+world.save+ack+push 帧序）；④探针同步（newyear 666/1666 空帧断言改 code0+667/1667 刷新帧、april 908 改产物货币帧，WATCH 扩 10/11/15/33）。两处关键纠错：编造帧 ctx.send(11,...) 撤销改真实 S2C_10 增量（R5）；908 参数映射修正（原把数量当版本、intValue2 不存在会误拒 id7/8）。备料副本 /workspace/.tmp/r241-fixture/world.json（test1 加 10032×200/10051×200/I0120056×2000，绝不改仓库 world.json）。验证全绿：syntax SYNTAX_OK、unit newyear 37/37+april 31/31、HOT e2e newyear 28/28+april 28/28、OLD e2e newyear 19/19+april 26/26、全量验收 SUMMARY pass=135 fail=0 ACCEPTANCE_ALL_GREEN、三门禁 coverage COVERAGE_GATE_GREEN(998/807)+roadmap ROADMAP_UP_TO_DATE+proto PROTO_COMPAT_FULL_OK(SEND_SITES=1392,blocked_signals=0)。
+- **第 242 轮（本轮，goal 自动推进第 5 轮）**：**nyClaim 673/676 领取真实化——扣费后奖励真正到账，产品代码第2轮连续变更**。兑现上轮审计的唯一剩余可推进项。R9 并行派发 audit-claim-reward / audit-next-candidates 两只读子代理，交叉一致确认 nyClaim（673 元旦领取/676 新春领取）是全仓唯一「扣费成功但奖励不到账」项：nyClaim(newyearactivity.ts:99-138) 按 buyNum 限购、currPrice 按 moneyType 扣 money/gold/活动币、写 p.newyear 台账，但 handler(index.ts:5184-5189/5194-5199) 成功后只 ctx.send(673/676,{it:r.used}) 回执，无 addItemToBag 无 world.save；客户端 6 处视图全部 0==e&&getNewData()/emit REFRESH 不解析奖励帧，玩家白扣活动币背包无货。audit-next-candidates 复核确认剩余候选（MOTA 接入/order-audit P3）价值更低，覆盖率缺口与 C 类全已归类，S2C_UNSENDABLE=0，无比 nyClaim 更高价值项。落地：①newyearactivity.ts NyClaim 增 awards?:ShopPair[]，nyClaim 成功 return 用 parsePairs(row.awards)×qty 生成 awards；②index.ts 加 helper nyClaimReward（快照活动币摞→nyClaim→S2C_10 增量扣币→for awards 发奖：10003→gold、10023→huanCoin+pushAttrs、其余 grantFwItem，money/gold 变化补 pushMoneyAll/pushGoldAll→world.save→ctx.send{it:used}），673 加 isHot 门 OLD 维持旧行为、676 保留 isHot 门；③探针 unit 补 awards 断言 2 条、e2e 673/676 HOT 补奖励帧断言。关键纠错：grantFwItem 漏 10003/10023，helper 专门分支补。验证全绿：unit newyear 41/41（含限购 qty 与奖励金额强断言）、HOT e2e newyear 28/28（含 673 货币增量 +80/676 金币增量 +20 强断言）+april 28/28、OLD e2e newyear 19/19+april 26/26、三门禁 coverage COVERAGE_GATE_GREEN(998/807)+roadmap ROADMAP_UP_TO_DATE+proto PROTO_COMPAT_FULL_OK(SEND_SITES=1392 blocked_signals=0)，全量验收 SUMMARY pass=135 fail=0 ACCEPTANCE_ALL_GREEN（详见文末第242轮）。
+- **第 241 轮（goal 自动推进第 4 轮）**：**666/1666/908 付费路径假完成真实化落地，产品代码本轮首次变更**。兑现第240轮 deferred-internal 承诺。R9 并行派发 2 子代理：audit-realize-plan 给出落地方案（两版 msgmap 无 resp 走 code 帧+显式 push 667/1667；扣费复用 hecheng.ts hcSpend 原子范式、发奖复用 grantFwItem、台账复用 p.newyear key ny:fish/qr:tbcfish/ny:april）；audit-fixture-impact 确认真实化不打红全量135项（两探针是孤儿、acceptance.sh 零命中），只打红 2 个独立探针空帧断言，默认 world 三类材料全缺需备料副本，覆盖率只要保留 ackCode 字面量+不新增删 ctx.send 就不漂移（667/1667 在 msgmap 且已有 send 调用点，复用零漂移）。落地：①newyearactivity.ts 新增 nyFishBuy/nyFishCostIds（currPrice 背包材料原子扣、buyNum 限购、awards 产物、写 p.newyear 与 nyClaim 命名空间隔离）；②aprilremain.ts 新增 afExchangeCoinId/afExchangeBuy（currPrice 标量扣兑换币 I0120056、buyNum 限购、awards 产物；按客户端 AprilFoolsBuyView 实际只发 intValue=数量/strValue=id 的契约去掉无证据的 verNum 过滤）；③index.ts 三 handler 原地改（666 加 isHot 门——OLD 维持历史行为、HOT 才真实化；fishShopBuy/afExchangeBuyHandler 复用 1054 快照+S2C_10 增量扣材料+grantFwItem 发奖+world.save+ack+push 帧序）；④探针同步（newyear 666/1666 空帧断言改 code0+667/1667 刷新帧、april 908 改产物货币帧，WATCH 扩 10/11/15/33）。两处关键纠错：编造帧 ctx.send(11,...) 撤销改真实 S2C_10 增量（R5）；908 参数映射修正（原把数量当版本、intValue2 不存在会误拒 id7/8）。备料副本 /workspace/.tmp/r241-fixture/world.json（test1 加 10032×200/10051×200/I0120056×2000，绝不改仓库 world.json）。验证全绿：syntax SYNTAX_OK、unit newyear 37/37+april 31/31、HOT e2e newyear 28/28+april 28/28、OLD e2e newyear 19/19+april 26/26、全量验收 SUMMARY pass=135 fail=0 ACCEPTANCE_ALL_GREEN、三门禁 coverage COVERAGE_GATE_GREEN(998/807)+roadmap ROADMAP_UP_TO_DATE+proto PROTO_COMPAT_FULL_OK(SEND_SITES=1392,blocked_signals=0)。
 - **第 240 轮（goal 自动推进第 3 轮）**：**付费路径假完成定性 + 8 处失实文档订正，产品代码零改动**。R9 并行派发 2 子代理：`audit-fakeack-scan` 全仓扫「存在性校验型假完成」——4 路交叉扫描（ack 无 mutation 17 候选 / ackCode 单行 / if(!validator) 154 处 / 72 张 currPrice 配置表交叉）确认除已知 666/1666/908 外全仓无新增同形态假完成，其余全是 helper 隐形写入真逻辑或已归档设计帧；`audit-exchange` 审计三号落地方案并**推翻**主线「三表无 currPrice=0 ⇒ 免费直发分支不可达 ⇒ 影响面=0」的判断——免费分支确实不可达，但 `client-hot/NewYearBuyCount.ts:1` 的 fish/tbcfish 付费按钮发 `C2S_666`/`C2S_1666`、`client-hot/AprilFoolsBuyView.ts:1` 付费发 `C2S_908`，而 675/676 是元旦 nyClaim 领取与鱼店无关 ⇒ **正常付费 UI 正打在三个假完成号，玩家付鱼材料/兑换币后既不扣也不发，`code=0` 却当成功关窗，影响面≠0**。主线已 grep 客户端原文逐字复核确认子代理成立。服务端 666/1666（`index.ts:5114-5125` nyFishValid 只验配置存在）、908（`index.ts:4554-4558` ackCode）无状态变更；`nyClaim`（newyearactivity.ts:99-138）只扣费+写台账从不 addItemToBag，全仓活动模块无「通用发奖链路」。按 R5/R7 保守**本轮不做代码真实化**（需同步改 `tools/check-newyear-activity.mjs:186/191/192` 与 `check-april-remain.mjs:141/146` 空帧断言 + 给默认 world 备鱼材料，触碰活动族有打红 135 项风险 F77），但明确记录付费路径假完成仍在、列 **deferred-internal 后续项**。落地：订正 8 处失实文档（每文件 NewYear/Eleven 各一处：HANDOVER-rounds-59-118.md:1467/1474、p2-progress.md:1532/1539、final-acceptance.md:1990/1997、status.md:1540/1547，加【第240轮订正】标注保留历史原文）。三个快速门禁绿。连续第 3 轮只读审计无产品代码改动，接近 goal 收口判定。
 - **第 239 轮（goal 自动推进第 2 轮）**：**只读审计双线收口 + 文档防回归，产品代码零改动**。R9 并行派发 2 子代理：`audit-savefix` 复核存档自愈与空载荷门禁——empty-payload「3 未 PASS」是 F81 早期口径记号（docs/empty-payload-audit.md:126 两模式实测 pass=20 static / pass=23 e2e、均 fail=0），overflow-slot 1351 是真实容量下界（1671−320，禁删真实资产 R5），dangling-auction 16 条清理幂等（首次 applied=1 二次 applied=0）⇒ **无新增可修项**；`audit-ackonly` 审计 170 个 ackOnly 号——绝大多数是 helper 隐形写入的真逻辑（正则没匹配到），12/30/362/543/1347/2052/2053 是只读 code 的合法性/弹窗帧，F67 已定性 21 号无回归 ⇒ **无新增可修假完成**；**新发现结构性候选** 666/1666（鱼店购买）/908（愚人节兑换）：server/src/index.ts:5114-5125/4554-4558 只校验配置存在回 code=0 无状态变更，配置表有真实 currPrice/awards 列、客户端收 code=0 当成功，形态似 1054——但文档（docs/HANDOVER-rounds-59-118.md:1463/1467）记为「由通用发奖链路负责」而全仓 grep 找不到该链路对三号调用，属产品级建模（R5/R7）+ 打红 135 项验收风险，**本轮不动代码，列为下一轮专项**。落地两处零风险文档改动：①docs/real-device-acceptance.md 第 6 节补「执行序契约」段——`ITEMS=[...p1,...p2,...p3,...p4]` 不得重排，p2 内 3B.1→3B.2→3B.3→3A.5→3A.6→…→5.1（3A.6 依赖 recharge.total、5.1 的 2044/2063 通道依赖 3A.6/3.5，缺口时诚实 SKIP），防重排导致 3A.6 假红与 5.1 误判。②项目卡片 F81 措辞澄清：「20/23」是 static/e2e 两模式通过数、不是 3 项失败（卡片 append 误建 F88 已用 replace 撤销，教训入文）。三个快速门禁实测绿：coverage `COVERAGE_GATE_GREEN`（棘轮 998/807）、roadmap `ROADMAP_UP_TO_DATE`、proto `PROTO_COMPAT_FULL_OK blocked_signals=0`。MOTA 2.4/2.5 接入评估后按 R7 保守暂缓（需独立夹具 + motaNext 进程内推阶段 + 多连接扇出，改动面大）。
 - **第 238 轮（goal 自动推进首轮）**：**只读审计 + 门禁防回归加固，产品代码零改动**。R9 并行派发 2 子代理：`audit-gaps` 审计 35 硬阻塞可推进面——唯一 deferred-internal 族 combat-replay(1113/1908) 已被 q10 明定不立项，帮派 BOSS 经 q13 归档等战斗内核，F68 七号(271/272/273/274/275/276/281)仍为假且文档无漏更新 ⇒ **本轮无新增协议真实化项**；`audit-gates` 审计门禁假绿假红——rd-worldjudge 阈值 0.75 落在 (0.402,0.771) 宽空隙非边界脆弱、rd-pinpos 只比坐标属设计定位（标准流程有兜底），**唯一可修项**：覆盖率棘轮基线滞后。落地三件事：①`tools/check-coverage-hot.mjs:461` BASELINE 958/700→**998/807**（第237轮权威实测；原基线会吞掉 40 C2S / 107 S2C 个回归仍绿），`node tools/check-coverage-hot.mjs` → `VERDICT=COVERAGE_GATE_GREEN`（cap files=677 unhandled=0）。②据 `/workspace/.tmp/r274/order-audit.md` 硬化 5 处真机探针（只碰测试脚本）：3.10 买满 / 3A.6 充值积分不足 / 3A.2 年兽满 三处「夹具耗尽」由判 FAIL 改诚实 SKIP（pass:null）；3A.7 快捷栏保存与重登均补 auto 字段断言（消除输入恒真，实测存档/回包 auto:0/1 正确）。③order-audit 修法7（4.1 存档 skillCd 纳入 pass）**实测撤销**——cdSet 是 GM 命令、按项目纪律「GM 只改内存不落盘」存档 cdRec 恒 0，加上会造成假红（首轮验证 cdTime=58629 却 cdRec=0 判 FAIL）。验证：独立副本 `bash tools/run-rd-items-e2e.sh` → **`RD_SUMMARY pass=22 fail=0 skip=1`**（唯一 SKIP 为 3A.8 无真实战报生产方）；`check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK blocked_signals=0`、`roadmap.mjs --check` → `ROADMAP_UP_TO_DATE`。产物 4 文件 11+/7-，无产品代码改动。
@@ -3833,3 +3834,44 @@ for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node too
 - 908 不做 verNum 过滤：客户端视图用 verNum 筛选展示，但购买请求不带版本字段，服务端无可证伪的版本入参，按 R5 不自造期号校验。
 - bash 后台脚本里 `pkill -f "server/src/index.ts"` 会匹配脚本自身命令行而 SIGTERM 误杀整个 job；正确清理只杀 node comm 且按 /proc/$pid/cmdline 过滤，不误伤 bash。
 - 本轮是 goal 自动推进 4 轮以来首次产品代码变更（前三轮均只读审计/文档订正），兑现了第240轮 deferred-internal 承诺；下一轮需重新评估是否还有可安全推进项，再决定 goal 收口。
+
+
+## 第 242 轮（2026-11-21，goal 自动推进第 5 轮）nyClaim 673/676 领取真实化
+
+### 1. 派发与回收（R9）
+
+并行派发 audit-claim-reward / audit-next-candidates 两个只读子代理（仓库零改动、给路径+行号+原文）。
+
+audit-claim-reward【活动族扣费不发奖】：nyClaim（newyearactivity.ts:99-138）按 buyNum 限购、currPrice 按 moneyType 扣 money/gold/活动币、写 p.newyear 台账，但返回 NyClaim={ok,reason?,used} 无 awards；handler 673（index.ts:5184-5189）/676（:5194-5199）成功后只 ctx.send(673/676,{it:r.used}) 回执，无 addItemToBag 无 world.save。客户端 6 处视图（NewYearQianDaoView/SpecialQianDaoView/NewYearBuyCount/NewYearLiBaoView/SpecialLiBaoView/NewYearDuiHuanView/SpecialDuiHuanView）全部 0==e&&getNewData()/emit REFRESH，无一处解析奖励帧 ⇒ 玩家点领取白扣活动币、背包无货。其余 198 个导出逐类核实真扣真发或设计如此，无第二个可推进项。配置表八张（NewYearQianDaoData/DuiHuanData/JingXiData/ZhuFuData + QingRen 镜像）都有 awards 列，R6 条件全满足。
+
+audit-next-candidates【剩余候选】：候选 1=nyClaim 真实化（最高价值）；候选 2=MOTA 2.4/2.5 接入 rd-items（次优纯测试侧）；候选 3=order-audit P3 价值低。排除项：覆盖率 C2S_GAP / S2C_GAP 40 号全已归类（magicbox deferred-external、combat-replay q10 不立项、talent-point/nianshou 等），S2C_UNSENDABLE=0（1304 已解决，与旧 F66 记录的 1 不同），3A.8 诚实 SKIP（combatlog.ts 无逐场 battleId 台账）。明确回答「无比 nyClaim 更高价值的可推进项」。
+
+### 2. 落地改动（产品代码 2 文件 + 探针 1 文件）
+
+- server/src/newyearactivity.ts：NyClaim 类型改为 { ok; reason?; used; awards?: ShopPair[] }；nyClaim 成功 return 用 parsePairs(row.awards).map(a=>({tempId:a.tempId,count:a.count*qty})) 生成 awards，扣费逻辑不动。R9 子代理 audit-r242-code 发现并修复真 bug：原限购按 used+1 算、但 qty=buyNum 一次买多份会超买（零价直购 buyNum=3 一次拿 3×奖励只占 1 格）；改 const qty 提到 limit 前、:113 `if (limit >= 0 && used + qty > limit)`、:136/:139 `st[key]=used+qty / return used+qty`，对齐 nyFishBuy(:191/:208) 正确范式。
+- server/src/index.ts：import 加 nyCoinId；handlers 定义前插入 helper nyClaimReward(d,ctx,uuid,qingRen)——快照活动币摞 uuid→{count,bag,slot}→nyClaim(p,kind,qingRen,d?.strValue,d?.intValue2)→失败 ackCode -1→S2C_10 增量（整摞消失进 delList、数量变进 uptList）→for awards 发奖：10003→p.gold+pushGoldAll、10023→p.huanCoin+pushAttrs(key10023)、其余 grantFwItem→world.save→ctx.send(id,{it:r.used})。handler 673 加 isHot 门（OLD 维持历史校验回执不补发奖、HOT 才真实化），676 保留 isHot 门后走 nyClaimReward。关键纠错：grantFwItem（index.ts:14565-14592）只处理 10002/10004/10201/10202/I/SC，漏 10003(gold) 与 10023(huanCoin)，helper 专门分支补齐；money/gold 变化补 pushMoneyAll/pushGoldAll。
+- tools/check-newyear-activity.mjs：unit 补 awards 断言（c1.awards 含 10002×80、qty=3 时 10002×240）+ 限购 qty 整笔拒绝（reason=limit）与台账未变（ny:4:2=0）；e2e 673 成功分支 HOT 改「连领两次比货币增量 +80」（moneyOf 取 attrs key=10002）、676 HOT 改「金币增量 +20」（goldOf key=10004），治原「只查帧 id 存在」假绿。
+
+### 3. 备料夹具（不碰仓库存档）
+
+脚本 /workspace/.tmp/r242-fixture-prep.mjs 复制 server/data/world.json 到 /workspace/.tmp/r241-fixture/world.json，给 test1（pmwfpcy8646b 定心丸千雁）items 加 10032×200 / 10051×200 / I0120056×2000 / I0120001×5000（元旦活动币）/ I0120009×5000（新春活动币，两份叠加各 10000）；探针 WORLD_FILE 指向副本。绝不改 server/data/world.json（C1 + F77）。
+
+### 4. 验证
+
+| 项 | 结果 |
+| --- | --- |
+| syntax | node --experimental-strip-types --check index.ts + newyearactivity.ts → SYNTAX_OK |
+| unit | newyear 41/41 PASS（补 awards 断言 + 限购 qty 整笔拒绝 + 奖励金额随 qty 放大，治 used+1 超买 bug） |
+| HOT e2e（PORT=9106, PROTO_DIR=hot, 备料副本） | newyear 28/28（含「673 奖励货币帧 +80 增量」「676 奖励帧 +20 增量」强断言）+ april 28/28 |
+| OLD e2e（PORT=9107, 默认表副本） | newyear 19/19（673/676 OLD 空 ack）+ april 26/26 |
+| 全量验收 | 隔离端口（HOT 9300 / OLD 19300）干净副本重跑 **SUMMARY pass=135 fail=0 ACCEPTANCE_ALL_GREEN**（job bash-5d2e59b2e9414a0b rc=0，logs=/workspace/.tmp/r242-clean/accept）。先前 4 红（xinshou / gift2133_e2e / hot_login_extend / relay_chain）系两遍验收并发争抢同一隔离服+LOG_DIR 与共享存档状态污染造成的假红，非本轮代码回归；干净重跑全绿证实 |
+| 覆盖率门禁 | COVERAGE_GATE_GREEN（棘轮 998/807，cap files=677 unhandled=0） |
+| 缺口归类 | ROADMAP_UP_TO_DATE |
+| 协议兼容 | PROTO_COMPAT_FULL_OK（SEND_SITES=1392、blocked_signals=0） |
+
+### 5. 诚实边界 / 教训
+
+- 673 OLD 表维持历史「校验回执不补发奖」行为（与第241轮 666 isHot 门同口径），真实化只在 HOT 领取路径生效。
+- 908（上轮真实化）的 awards 10023 走 p.huanCoin；本轮 673/676 的 QingRenDuiHuanData 也含 10023，同样分支处理，复用同一范式。
+- bash 后台脚本清理 node 进程不能用 pkill -f "server/src/index.ts"（会匹配脚本自身命令行而 SIGTERM 误杀整个 job）；用独立 cleanup 脚本按 /proc/$pid/cmdline 过滤、只杀 node comm。
+- 本轮是 goal 自动推进连续第 2 轮产品代码实质变更（第241轮 666/1666/908、本轮 673/676），审计确认 NyClaim 族是最后一个「扣费不发奖」可推进项；下一轮应重新评估剩余可安全推进项（MOTA 接入为次优候选），再决定 goal 收口。

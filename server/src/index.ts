@@ -222,6 +222,7 @@ import {
 // 第 148 轮：元旦/新春活动族 672/673/675/676/666/1666/995（面板 + 领取 + 购买回执，见 server/src/newyearactivity.ts）
 import {
   nyClaim,
+  nyCoinId,
   nyFishBuy,
   nyFishCostIds,
   nyFishValid,
@@ -1670,6 +1671,56 @@ function afExchangeBuyHandler(d: any, ctx: Ctx, uuid: number): void {
   ackCode(ctx, 908, 0, uuid);
   ctx.log('APRIL 908 ok id=' + String(d?.strValue ?? '-') + ' cost=' + r.cost + ' pay=' + payId
     + ' awards=' + r.awards.map((a) => a.tempId + 'x' + a.count).join(',') + ' used=' + r.used);
+}
+
+
+// ── 第 242 轮：673/676 元旦/新春领取真实化（扣费由 nyClaim 完成，这里补快照扣减增量 + 发奖 + 落盘）──
+function nyClaimReward(d: any, ctx: Ctx, uuid: number, qingRen: boolean): void {
+  const id = qingRen ? 676 : 673;
+  const p = ctx.player;
+  if (!p) return ackCode(ctx, id, -1, uuid);
+  const kind = Number(d?.intValue ?? 1);
+  const coin = nyCoinId(qingRen);
+  // 扣前快照：活动币摞 uuid -> 数量/槽位（1054/fishShopBuy 同口径，扣完只发变化项）
+  const snap = new Map<string, { count: number; bag: number; slot: number }>();
+  for (const it of p.items) {
+    if (it.tempId !== coin) continue;
+    snap.set(it.uuid, { count: Number(it.count) || 0, bag: Number(it.bag ?? 0) || 0, slot: Number(it.slot ?? 0) || 0 });
+  }
+  const beforeMoney = p.money ?? 0;
+  const beforeGold = p.gold ?? 0;
+  const r = nyClaim(p, kind, qingRen, d?.strValue, d?.intValue2);
+  if (!r.ok) {
+    ctx.log('NEWYEAR ' + id + ' reject kind=' + kind + ' id=' + String(d?.strValue ?? '-') + ' reason=' + r.reason);
+    return ackCode(ctx, id, -1, uuid);
+  }
+  // 1) 活动币扣减增量：整摞消失进 delList、数量变化进 uptList
+  const delList: Array<Record<string, unknown>> = [];
+  const uptList: Array<Record<string, unknown>> = [];
+  const alive = new Map(p.items.map((it) => [it.uuid, Number(it.count) || 0] as [string, number]));
+  for (const [u, s] of snap) {
+    const c = alive.get(u);
+    if (c === undefined) delList.push({ uuid: u, tempId: coin, count: s.count, currIndexX: s.bag, currIndexY: s.slot });
+    else if (c !== s.count) uptList.push({ uuid: u, tempId: coin, count: c, currIndexX: s.bag, currIndexY: s.slot, tarIndexX: s.bag, tarIndexY: s.slot });
+  }
+  if (delList.length || uptList.length) ctx.send(10, { addList: [], delList, uptList, operate: 1 }, 0, 0);
+  // 2) 产物发放：10002→money、10003/10004→gold、10023→幻化币、10201/10202→wallets、其余 I/SC→背包
+  for (const a of r.awards ?? []) {
+    if (a.tempId === '10003') { p.gold = (p.gold ?? 0) + a.count; }
+    else if (a.tempId === '10023') {
+      p.huanCoin = (p.huanCoin ?? 0) + a.count;
+      pushAttrs(ctx, p.id, [{ key: 10023, value: String(p.huanCoin) }], 0);
+    } else {
+      grantFwItem(ctx, a.tempId, a.count);
+    }
+  }
+  // 3) 货币变化补推送（nyClaim 直接改 p.money/p.gold，需显式推让 HUD 刷新）
+  if ((p.money ?? 0) !== beforeMoney) pushMoneyAll(ctx, p, 0);
+  if ((p.gold ?? 0) !== beforeGold) pushGoldAll(ctx, p, 0);
+  world.save();
+  ctx.send(id, { it: r.used }, 0, uuid);
+  ctx.log('NEWYEAR ' + id + ' ok kind=' + kind + ' id=' + String(d?.strValue ?? '-') + ' used=' + r.used
+    + ' awards=' + (r.awards ?? []).map((a) => a.tempId + 'x' + a.count).join(','));
 }
 
 const handlers: Record<number, Handler> = {
@@ -5182,10 +5233,15 @@ const handlers: Record<number, Handler> = {
   // ---- 第 148 轮：元旦/新春活动族 672/673（元旦）+ 675/676（新春）+ 666/1666（鱼店）+ 995（符文福利）----
   672: (d, ctx, uuid) => ctx.send(672, nyPanelPayload(ctx.player, Number(d?.it ?? 1), false), 0, uuid),
   673: (d, ctx, uuid) => {
-    const r = nyClaim(ctx.player, Number(d?.intValue ?? 1), false, d?.strValue, d?.intValue2);
-    if (!r.ok) return ackCode(ctx, 673, -1, uuid);
-    ctx.send(673, { it: r.used }, 0, uuid);
-    ctx.log('NEWYEAR 673 claim type=' + String(d?.intValue ?? '-') + ' id=' + String(d?.strValue ?? '-') + ' used=' + r.used);
+    // OLD 客户端维持历史行为（校验后回执 it，不补发奖）；真实化只在 HOT 生效。
+    if (!isHot()) {
+      const r = nyClaim(ctx.player, Number(d?.intValue ?? 1), false, d?.strValue, d?.intValue2);
+      if (!r.ok) return ackCode(ctx, 673, -1, uuid);
+      ctx.send(673, { it: r.used }, 0, uuid);
+      ctx.log('NEWYEAR 673 OLD claim type=' + String(d?.intValue ?? '-') + ' id=' + String(d?.strValue ?? '-') + ' used=' + r.used);
+      return;
+    }
+    return nyClaimReward(d, ctx, uuid, false);
   },
   675: (d, ctx, uuid) => {
     if (!isHot()) return ackCode(ctx, 675, 0, uuid);
@@ -5193,10 +5249,7 @@ const handlers: Record<number, Handler> = {
   },
   676: (d, ctx, uuid) => {
     if (!isHot()) return ackCode(ctx, 676, 0, uuid);
-    const r = nyClaim(ctx.player, Number(d?.intValue ?? 1), true, d?.strValue, d?.intValue2);
-    if (!r.ok) return ackCode(ctx, 676, -1, uuid);
-    ctx.send(676, { it: r.used }, 0, uuid);
-    ctx.log('NEWYEAR 676 claim type=' + String(d?.intValue ?? '-') + ' id=' + String(d?.strValue ?? '-') + ' used=' + r.used);
+    return nyClaimReward(d, ctx, uuid, true);
   },
   666: (d, ctx, uuid) => {
     // OLD 客户端维持历史行为（校验配置存在即 ack0，不扣不发）；真实化只在 HOT 付费路径生效。

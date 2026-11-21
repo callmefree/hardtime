@@ -94,7 +94,7 @@ export function nyPanelPayload(p: PlayerRecord | null | undefined, kind: number,
   };
 }
 
-export type NyClaim = { ok: boolean; reason?: string; used: number };
+export type NyClaim = { ok: boolean; reason?: string; used: number; awards?: ShopPair[] };
 /** 领取 / 购买受理：免费档直接记账；付费档按 moneyType 扣货币或活动币。 */
 export function nyClaim(
   p: PlayerRecord | null | undefined, kind: number, qingRen: boolean,
@@ -108,9 +108,10 @@ export function nyClaim(
   const st = stateOf(p);
   const used = Number(st[key] ?? 0) || 0;
   const limit = row.buyNum === undefined || row.buyNum === '' ? -1 : Number(row.buyNum);
-  if (limit >= 0 && used + 1 > limit) return { ok: false, reason: 'limit', used };
-  const price = Number(row.currPrice ?? 0) || 0;
   const qty = Math.max(1, Math.floor(Number(qtyRaw ?? 1) || 1));
+  // 第242轮修正：限购按 qty 计（对齐 nyFishBuy :191），否则 intValue2>1 时扣费/发奖×qty 但限购只+1，可绕过 buyNum。
+  if (limit >= 0 && used + qty > limit) return { ok: false, reason: 'limit', used };
+  const price = Number(row.currPrice ?? 0) || 0;
   if (price > 0) {
     const moneyType = String(row.moneyType ?? '');
     const total = price * qty;
@@ -133,8 +134,10 @@ export function nyClaim(
       }
     }
   }
-  st[key] = used + 1;
-  return { ok: true, used: used + 1 };
+  st[key] = used + qty;
+  // 第242轮：领取类也要真发奖——awards 取配置行，数量随 qty 放大（与 nyFishBuy 同口径）。
+  const awards = parsePairs(row.awards).map((a) => ({ tempId: a.tempId, count: a.count * qty }));
+  return { ok: true, used: used + qty, awards };
 }
 
 /** 666 / 1666 鱼店入口：配置行存在性校验（真实扣发交由 nyFishBuy）。 */

@@ -44,6 +44,11 @@ if (UNIT) {
   const c1 = m.nyClaim(p1, 4, false, '1', 1, now);
   ck('nyClaim 免费/低价档成功', c1.ok === true && c1.used === 1);
   ck('nyClaim 扣活动币 1', p1.items[0].count === 4999);
+  // 第242轮：awards 取真实配置（NewYearDuiHuanData id1=10002,80），数量随 qty 放大
+  ck('nyClaim awards 取配置', Array.isArray(c1.awards) && c1.awards.some((a) => a.tempId === '10002' && a.count === 80));
+  const pq = fake();
+  const cq = m.nyClaim(pq, 4, false, '1', 3, now);
+  ck('nyClaim awards 随 qty 放大', cq.ok && cq.awards.some((a) => a.tempId === '10002' && a.count === 240));
   const c2 = m.nyClaim(p1, 4, false, '1', 1, now);
   ck('nyClaim 同 id 二次累加', c2.ok && c2.used === 2);
   ck('nyClaim 未知 id 拒绝', m.nyClaim(p1, 4, false, '999999', 1, now).ok === false);
@@ -59,6 +64,11 @@ if (UNIT) {
   ck('nyClaim 钱不足拒绝', m.nyClaim(p4, 8, false, '2', 1, now).reason === 'money');
   const p5 = fake(); p5.items[0].count = 0;
   ck('nyClaim 活动币不足拒绝', m.nyClaim(p5, 4, false, '1', 1, now).reason === 'coin');
+  // 第242轮：限购按 qty 计（buyNum=1 的 id=2，qty=2 应整笔拒绝、台账不变），防 intValue2>1 绕过。
+  const pq2 = fake();
+  const bq1 = m.nyClaim(pq2, 4, false, '2', 2, now);
+  ck('nyClaim qty 超限购整笔拒绝', bq1.ok === false && bq1.reason === 'limit');
+  ck('nyClaim qty 拒后台账未变', (pq2.newyear?.['ny:4:2'] ?? 0) === 0);
   ck('nyFishValid 元旦鱼店', m.nyFishValid('101101', false) === true);
   ck('nyFishValid TBC 鱼店', m.nyFishValid('101301', true) === true);
   ck('nyFishValid 未知拒绝', m.nyFishValid('nope', false) === false);
@@ -163,6 +173,19 @@ u = await a.send(673, { intValue: 4, strValue: '1', intValue2: 1 });
 const f673 = await waitF(() => anyResp(a, 673, u));
 ck('673 code=0', !!f673 && f673.code === 0);
 ck('673 it=已领次数', Number(f673?.d?.it) >= 1);
+// 第242轮：673 真实化——HOT 领取 id1(awards=10002,80 绑金) 应推货币帧 S2C_15
+if (TABLE === 'hot') {
+    // 第242轮治假绿：id1 奖励 10002×80 → grantFwItem → money+=80 → S2C_15 attrs[key=10002]。
+    // 连领两次比增量（id1 不限购），确认真发奖而非只回 ack；字段是 CurrencyChangeResp.attrs。
+    const moneyOf = (f) => Number(f?.d?.attrs?.find((x) => x.key === 10002)?.value ?? -1);
+    const mf1 = await waitF(() => a.got.find((g) => g.id === 15 && moneyOf(g) >= 0), 2000);
+    const v1 = moneyOf(mf1);
+    a.clear();
+    const u2 = await a.send(673, { intValue: 4, strValue: '1', intValue2: 1 });
+    await waitF(() => anyResp(a, 673, u2));
+    const mf2 = await waitF(() => a.got.find((g) => g.id === 15 && moneyOf(g) >= 0), 2000);
+    ck('673 奖励货币帧 +80 增量', v1 >= 0 && moneyOf(mf2) - v1 === 80);
+  }
 a.clear();
 u = await a.send(673, { intValue: 4, strValue: '999999', intValue2: 1 });
 const f673bad = await waitF(() => anyResp(a, 673, u));
@@ -187,7 +210,19 @@ a.clear();
 u = await a.send(676, { intValue: 1, strValue: '1', intValue2: 1 });
 const f676 = await waitF(() => anyResp(a, 676, u));
 ck('676 有回帧', !!f676);
-if (TABLE === 'hot') { ck('676 code=0', f676.code === 0); ck('676 it >=1', Number(f676.d?.it) >= 1); }
+if (TABLE === 'hot') {
+  ck('676 code=0', f676.code === 0); ck('676 it >=1', Number(f676.d?.it) >= 1);
+  // 第242轮治假绿：新春签到 id1 奖励 I0020001×20/I0120009×20/10004×20。
+  // 10004 → gold+=20 → S2C_15 attrs[key=10004]；连领两次比增量确认真发奖。
+  const goldOf = (f) => Number(f?.d?.attrs?.find((x) => x.key === 10004)?.value ?? -1);
+  const gf1 = await waitF(() => a.got.find((g) => g.id === 15 && goldOf(g) >= 0), 2000);
+  const g1 = goldOf(gf1);
+  a.clear();
+  const u676b = await a.send(676, { intValue: 1, strValue: '1', intValue2: 1 });
+  await waitF(() => anyResp(a, 676, u676b));
+  const gf2 = await waitF(() => a.got.find((g) => g.id === 15 && goldOf(g) >= 0), 2000);
+  ck('676 奖励货币帧 +20 增量', g1 >= 0 && goldOf(gf2) - g1 === 20);
+}
 else ck('676 OLD 空 ack', f676.code === 0 && f676.bodyLen === 0);
 
 // —— 666 / 1666 鱼店购买入口（无 resp 类型）——
