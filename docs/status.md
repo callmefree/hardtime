@@ -1,8 +1,8 @@
-# 项目状态（2026-11-21 第 238 轮）
+# 项目状态（2026-11-21 第 239 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
 
-## 〇、滚动摘要头（第 238 轮复核，数字仍为第 237 轮权威实测，读这一节就够判断现状）
+## 〇、滚动摘要头（第 239 轮复核，数字仍为第 237 轮权威实测，读这一节就够判断现状）
 
 | 维度 | 当前值 | 取证命令 |
 | --- | --- | --- |
@@ -16,7 +16,8 @@
 
 **最近几轮做了什么（细节见文末对应小节，最新在最前）**
 
-- **第 238 轮（本轮，goal 自动推进首轮）**：**只读审计 + 门禁防回归加固，产品代码零改动**。R9 并行派发 2 子代理：`audit-gaps` 审计 35 硬阻塞可推进面——唯一 deferred-internal 族 combat-replay(1113/1908) 已被 q10 明定不立项，帮派 BOSS 经 q13 归档等战斗内核，F68 七号(271/272/273/274/275/276/281)仍为假且文档无漏更新 ⇒ **本轮无新增协议真实化项**；`audit-gates` 审计门禁假绿假红——rd-worldjudge 阈值 0.75 落在 (0.402,0.771) 宽空隙非边界脆弱、rd-pinpos 只比坐标属设计定位（标准流程有兜底），**唯一可修项**：覆盖率棘轮基线滞后。落地三件事：①`tools/check-coverage-hot.mjs:461` BASELINE 958/700→**998/807**（第237轮权威实测；原基线会吞掉 40 C2S / 107 S2C 个回归仍绿），`node tools/check-coverage-hot.mjs` → `VERDICT=COVERAGE_GATE_GREEN`（cap files=677 unhandled=0）。②据 `/workspace/.tmp/r274/order-audit.md` 硬化 5 处真机探针（只碰测试脚本）：3.10 买满 / 3A.6 充值积分不足 / 3A.2 年兽满 三处「夹具耗尽」由判 FAIL 改诚实 SKIP（pass:null）；3A.7 快捷栏保存与重登均补 auto 字段断言（消除输入恒真，实测存档/回包 auto:0/1 正确）。③order-audit 修法7（4.1 存档 skillCd 纳入 pass）**实测撤销**——cdSet 是 GM 命令、按项目纪律「GM 只改内存不落盘」存档 cdRec 恒 0，加上会造成假红（首轮验证 cdTime=58629 却 cdRec=0 判 FAIL）。验证：独立副本 `bash tools/run-rd-items-e2e.sh` → **`RD_SUMMARY pass=22 fail=0 skip=1`**（唯一 SKIP 为 3A.8 无真实战报生产方）；`check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK blocked_signals=0`、`roadmap.mjs --check` → `ROADMAP_UP_TO_DATE`。产物 4 文件 11+/7-，无产品代码改动。
+- **第 239 轮（本轮，goal 自动推进第 2 轮）**：**只读审计双线收口 + 文档防回归，产品代码零改动**。R9 并行派发 2 子代理：`audit-savefix` 复核存档自愈与空载荷门禁——empty-payload「3 未 PASS」是 F81 早期口径记号（docs/empty-payload-audit.md:126 两模式实测 pass=20 static / pass=23 e2e、均 fail=0），overflow-slot 1351 是真实容量下界（1671−320，禁删真实资产 R5），dangling-auction 16 条清理幂等（首次 applied=1 二次 applied=0）⇒ **无新增可修项**；`audit-ackonly` 审计 170 个 ackOnly 号——绝大多数是 helper 隐形写入的真逻辑（正则没匹配到），12/30/362/543/1347/2052/2053 是只读 code 的合法性/弹窗帧，F67 已定性 21 号无回归 ⇒ **无新增可修假完成**；**新发现结构性候选** 666/1666（鱼店购买）/908（愚人节兑换）：server/src/index.ts:5114-5125/4554-4558 只校验配置存在回 code=0 无状态变更，配置表有真实 currPrice/awards 列、客户端收 code=0 当成功，形态似 1054——但文档（docs/HANDOVER-rounds-59-118.md:1463/1467）记为「由通用发奖链路负责」而全仓 grep 找不到该链路对三号调用，属产品级建模（R5/R7）+ 打红 135 项验收风险，**本轮不动代码，列为下一轮专项**。落地两处零风险文档改动：①docs/real-device-acceptance.md 第 6 节补「执行序契约」段——`ITEMS=[...p1,...p2,...p3,...p4]` 不得重排，p2 内 3B.1→3B.2→3B.3→3A.5→3A.6→…→5.1（3A.6 依赖 recharge.total、5.1 的 2044/2063 通道依赖 3A.6/3.5，缺口时诚实 SKIP），防重排导致 3A.6 假红与 5.1 误判。②项目卡片 F81 措辞澄清：「20/23」是 static/e2e 两模式通过数、不是 3 项失败（卡片 append 误建 F88 已用 replace 撤销，教训入文）。三个快速门禁实测绿：coverage `COVERAGE_GATE_GREEN`（棘轮 998/807）、roadmap `ROADMAP_UP_TO_DATE`、proto `PROTO_COMPAT_FULL_OK blocked_signals=0`。MOTA 2.4/2.5 接入评估后按 R7 保守暂缓（需独立夹具 + motaNext 进程内推阶段 + 多连接扇出，改动面大）。
+- **第 238 轮（goal 自动推进首轮）**：**只读审计 + 门禁防回归加固，产品代码零改动**。R9 并行派发 2 子代理：`audit-gaps` 审计 35 硬阻塞可推进面——唯一 deferred-internal 族 combat-replay(1113/1908) 已被 q10 明定不立项，帮派 BOSS 经 q13 归档等战斗内核，F68 七号(271/272/273/274/275/276/281)仍为假且文档无漏更新 ⇒ **本轮无新增协议真实化项**；`audit-gates` 审计门禁假绿假红——rd-worldjudge 阈值 0.75 落在 (0.402,0.771) 宽空隙非边界脆弱、rd-pinpos 只比坐标属设计定位（标准流程有兜底），**唯一可修项**：覆盖率棘轮基线滞后。落地三件事：①`tools/check-coverage-hot.mjs:461` BASELINE 958/700→**998/807**（第237轮权威实测；原基线会吞掉 40 C2S / 107 S2C 个回归仍绿），`node tools/check-coverage-hot.mjs` → `VERDICT=COVERAGE_GATE_GREEN`（cap files=677 unhandled=0）。②据 `/workspace/.tmp/r274/order-audit.md` 硬化 5 处真机探针（只碰测试脚本）：3.10 买满 / 3A.6 充值积分不足 / 3A.2 年兽满 三处「夹具耗尽」由判 FAIL 改诚实 SKIP（pass:null）；3A.7 快捷栏保存与重登均补 auto 字段断言（消除输入恒真，实测存档/回包 auto:0/1 正确）。③order-audit 修法7（4.1 存档 skillCd 纳入 pass）**实测撤销**——cdSet 是 GM 命令、按项目纪律「GM 只改内存不落盘」存档 cdRec 恒 0，加上会造成假红（首轮验证 cdTime=58629 却 cdRec=0 判 FAIL）。验证：独立副本 `bash tools/run-rd-items-e2e.sh` → **`RD_SUMMARY pass=22 fail=0 skip=1`**（唯一 SKIP 为 3A.8 无真实战报生产方）；`check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK blocked_signals=0`、`roadmap.mjs --check` → `ROADMAP_UP_TO_DATE`。产物 4 文件 11+/7-，无产品代码改动。
 - **第 237 轮**：**RD-3A.10 假红根因定性为存档机位漂移**——`server/data/world.json` 里 `定心丸千雁` 是 `mapX=52 mapY=27`，参考图机位是 `(50,29)`；模板判据比的是固定屏幕区域，机位一变就是另一片地形（`corr=0.0885`），钉回后同一判据给 `corr=0.9974 PASS`。**平移搜索救不回来**（±160 步长 4 全搜最佳仅 0.2288；子代理 drift-metrics 在 373 张语料上确认「空白世界 best 上限 0.4629 vs 换区域正类最低 0.0836」区间交叠，不存在能分开的阈值）。解法是把机位钉成**启动前置条件**：新增 `tools/realdevice/rd-pinpos.mjs`（钉 `mapId/mapX/mapY`、`--report` 只读比对、`--selftest` 19 断言、原子写、5 组变异测试全被抓）与 `tools/realdevice/rd-serve.sh`（`cp world → 钉位 → 起服 → 就绪轮询`，顺序不可颠倒，因 `server/src/store.ts:841-845` 的 `save()` 会整份回写内存副本）；`rd-cycle.sh` 在进图前打 `RD_PINPOS_DRIFT/UNKNOWN/SKIP` 三种诊断标记，**不参与 PASS/FAIL**。修掉 `rd-serve.sh` 两个真实缺陷：`--report` 的 `Number(50)==="50"` 恒 false 导致 match 恒 0；容器无 `ss/netstat` 使端口占用检测静默跳过 ⇒ 第二次 start 假绿连到旧服（改用 node `net.connect` 探针 + `already_running` 守卫防覆盖 pidfile 留孤儿，实测遗留 pid 489308）。**否掉一条错误方案**：子代理建议加「`bvStd<8 || uniq<50` ⇒ EMPTY」退化守卫，理由是 d2/d3/d4 `corr≈0.83` 属假绿；实查 d2 全图是森林小教堂被「失败/死亡复活」弹层压暗，**本来就该判 RENDERED**，加守卫会把真实压暗帧判成空白 ⇒ 不采纳，只把「压暗帧会丢掉全部结构对比但块均值模板仍有效」记进文档。acc 134→**135**（`rd_pinpos`）。
 - **第 236 轮**：真机自动用例 19→23 项并全部落在真台账 —— 新增 `tools/realdevice/rdcases/p4-remaining.mjs`（1.4 副本分配 203→208 含同行改档防重、3A.4a 大米精层链 1..5 逐层落账 + 末层真发 10203x300 + 重复拒余额不变、3A.4b 英魂兑换 1553 真扣真发、5.3 断线重连快照逐字段）；`rd-items` 修三处假绿/假红（5.2 越界参数加钱包+台账+背包指纹前后快照、3A.8 无真实 battleId 降级 SKIP、3A.4b 改读 S2C_1552 内存口径避开 GM 不落盘）。**世界层判据产品化**：新增零依赖 `tools/realdevice/rd-worldjudge.mjs`（手写 PNG 解码；第 236 轮 audit-b 后改为「16×24 亮度模板相关为唯一判据、8 ROI 结构降为辅助」，阈值 0.75 由 375 张真机真值扫描标定：真世界最低 0.771、非世界最高 0.402、FP=0），RD-3A.10 从恒 SKIP 变真判定；截图新鲜度（mtime / PNG 头 / 体积）接进 `rd-check`，`rd_shot` 改原子写入防旧图假绿；`rd-revcheck` 加 bonus21/22/23（24 组全绿）。新增门禁 `rd_worldjudge`（12 条自检，含「r=10 模糊只打穿结构分支」「6/8 ROI 换噪声只打穿模板分支」的分离实验，新增 world-edge 真实低相关夹具守阈值上界），acc 133→134。
 - **第 234 轮**：世界层纯黑收口 —— 真根因是 `server/src/timegift.ts` 对**已过期**限时礼包行下发 `leftTime<=0`，客户端 `onSetGiftData` 的 `||` 回落抛 TypeError，**打断同一 `S2C_4` 处理器后续的 `doEnterMap`** ⇒ 地图层永不创建。兜底已下沉进 `giftOf`（`EXPIRED_LEFT=1` + `status=1`），RD-0.2 的 `LimitTimeGiftManager` 白名单豁免删除（豁免等于让本修复永久失明），`tools/realdevice/rd-revcheck.sh` 加 case4 反例。另修 acc 夹具共同根因：探针读仓库存档而服务端读副本 ⇒ `tools/acceptance.sh` 用 `detect_world_of()` 按 PORT 认领进程反查 `WORLD_FILE`；`halfyear` 1318 改帧计数轮询；`rdcases/p3-misc.mjs` 4.4 期望改配置推导。新增门禁 `timegift_unit` 与 `rd_revcheck`，acc 130→132。
@@ -3691,3 +3692,58 @@ for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node too
 - 真机全项已在**交付路径**上端到端复跑一次（`rd-serve.sh start` → `rd-cycle.sh c1` → `rd-serve.sh stop`，acc r279-rd：`RD_SUMMARY pass=7 fail=0 skip=1`、`RD_CYCLE_RC=0`、`RD-3A.10 corr=0.9815`）。首次跑出三项假红（RD-0.1/RD-3A.1/RD-5.2 全报 `traffic=missing`），原因是**验证脚本**把 `TRAFFIC_LOG` 指到 `$BASE/hot-traffic.jsonl`，而 `rd-serve.sh` 实际写 `$BASE/serve/hot-traffic.jsonl`，rd-check 读的是脚本给的路径 ⇒ 验证脚本路径错，非产品缺陷；改对后全绿。
 - `rd-pinpos` 只改 world **副本**，不碰 `server/data/world.json`；但 `rd-serve.sh` 默认 `RD_SRC_WORLD` 就是仓库存档，**副本**落在 `$RD_BASE`，仓库文件仍只读。
 - 双开 9 项仍 blocked（只有 1 台在用设备）；肉眼 8 项仍只做截图取证。
+
+## 第 238 轮（2026-11-21，goal 自动推进首轮）只读审计 + 门禁防回归加固
+
+### 1. 派发与回收（R9）
+
+并行派发 `audit-gaps` / `audit-gates` 两个只读子代理（只写 `/workspace/.tmp/`、仓库零改动）。`audit-gaps`：35 个硬阻塞里唯一 deferred-internal 族 combat-replay(1113/1908) 已被 q10 明定不立项、帮派 BOSS 经 q13 归档等战斗内核、F68 七号仍为假且文档无漏更新 ⇒ 无新增协议真实化项。`audit-gates`：rd-worldjudge 阈值 0.75 落在 (0.402,0.771) 宽空隙非边界脆弱、rd-pinpos 只比坐标属设计定位 ⇒ 唯一可修项是覆盖率棘轮基线滞后。
+
+### 2. 落地（产品代码零改）
+
+- `tools/check-coverage-hot.mjs:461` BASELINE 958/700 → 998/807（第237轮权威实测；原基线会吞掉 40 C2S / 107 S2C 个回归仍绿）。
+- 硬化 5 处真机探针（只碰测试脚本）：3.10 买满 / 3A.6 充值积分不足 / 3A.2 年兽满三处夹具耗尽由 FAIL 改诚实 SKIP；3A.7 快捷栏保存与重登补 auto 字段断言。
+- 修法7（4.1 存档 skillCd）实测撤销：GM 只改内存不落盘、存档 cdRec 恒 0，纳入 pass 会假红。
+
+### 3. 验证
+
+独立副本 `bash tools/run-rd-items-e2e.sh` → `RD_SUMMARY pass=22 fail=0 skip=1`；coverage / proto / roadmap 三门禁绿。产物 4 文件 11+/7-。commit `77e9086`、push origin master 成功，工作树干净。
+
+## 第 239 轮（2026-11-21，goal 自动推进第 2 轮）只读审计双线收口 + 文档防回归
+
+### 1. 派发与回收（R9）
+
+并行派发 `audit-savefix` / `audit-ackonly` 两个只读子代理（只写 `/workspace/.tmp/`、仓库零改动、结论带路径+行号+原文）。
+
+`audit-savefix`【无新增可修项】：
+- empty-payload「3 未 PASS」是 F81 早期口径记号非真实失败——`docs/empty-payload-audit.md:126` 原文两模式 `pass=20 fail=0 mode=static` / `pass=23 fail=0 mode=e2e`，实测均 fail=0；「20/23」写于 static=15 时。
+- overflow-slot 1351 是真实容量下界不可删：探针实测 `1351=1671−320`（pmwfpcy8646b bag4 n=1671 cap=320），`tools/check-savefix.mjs:140-151` 下界 `Σmax(0,n_bag−cap_bag)`，`server/src/savefix.ts:152-166` 容量满时从不删物品，`docs/save-audit.md:64-69` 禁删真实资产（R5）。
+- dangling-auction 16 清理幂等无误触发：`server/src/savefix.ts:167-170` 只 filter 挂单消失的指针、只动 slot 与指针不碰资产、SAVEFIX=1 才修复；幂等模拟首次 applied=1 二次 applied=0。根因 `server/src/index.ts:10124-10145` 的 162 购买只 splice 挂单未过滤 p.auctions。
+
+`audit-ackonly`【无新增可修假完成】：
+- 权威 `node tools/coverage-hot.mjs --json` → ackOnlyTotal=170（HANDLERS=1056 / SEND_LITERAL=1181 / 带 body 1011 / 仅 ack 170）。产物 `/workspace/.tmp/audit-ackonly/{coverage-hot.json,handlers.json,classification.txt,client-scan.js,client-scan-rest.txt}`。
+- 绝大多数纯 ack 号是 helper 改状态的真逻辑（fubenJoin/applyToRoom/setReadyOf/dealApplies/setProgramIndex/setFollow/mzStart/mzEnd/glReady/enterMapAt/hjToggleGuildAtt），只是正则没匹配到；12/30/362/543/1347/2052/2053 是合法性校验/弹窗开帧型空 ack，客户端 `sendMsgCallBack` 只读 code 即闭环（如 `client-hot/ExchangeGiftCodeDlg.ts` 的 C2S_30）。F67 已定性 21 号无回归（726 仅 ctx.ack at `server/src/index.ts:9581-9584`、1869/2124 刷新榜、1955 提示帧设计如此、1054 已真扣真发）。
+- 空载荷豁免核对：ALLOW 169/55、UNLOGGED 14 号（1420 1164 1837 1838 1832 1793 1141 1148 1149 1152 1155 1159 2091 552）均设计契约，无错误豁免。
+
+### 2. 结构性候选（下一轮专项，本轮不动）
+
+666/1666（鱼店购买）、908（愚人节兑换）：`server/src/index.ts:5114-5119` / `:5120-5125` / `:4554-4558` 只校验配置存在回 code=0，无状态变更/push/send；校验 `server/src/newyearactivity.ts:141-145` nyFishValid、`server/src/aprilremain.ts:70-73` afExchangeValid 只查 id 存在性。配置表 `server/data/config/LbFishShopData.txt`（currPrice/buyNum/awards）与 `AprilFoolsExchangeData.txt` 有真实成本产物列，客户端 `client-hot/FishShopDlg.ts` / `TbcFishShopDlg.ts` / `AprilFoolsBuyView.ts` 收 code=0 当成功——形态似 1054。但 `docs/HANDOVER-rounds-59-118.md:1463/1467` 记为「由通用发奖链路负责」而全仓 grep 找不到该链路对三号调用，文档与代码有张力；真修需扣货币字段映射 + awards 发放 + 限购台账去重 + S2C 帧序（R5/R7 产品级建模），且触碰活动族有打红 135 项验收风险（F77）。本轮按 R7 保守不动，列下一轮专项（含订正文档失实表述）。
+
+### 3. 落地（产品代码零改）
+
+- `docs/real-device-acceptance.md` 第 6 节补「执行序契约（第238轮 order-audit §8）」段：`ITEMS = [...p1, ...p2, ...p3, ...p4]` 不得重排；p2 内须 `3B.1→3B.2→3B.3→3A.5→3A.6→…→5.1`（3A.6 依赖 recharge.total、5.1 的 2044 通道依赖 3A.6 springPeakTask、2063 通道依赖 3.5 的 zgzl.claimed，缺口时 5.1 诚实 SKIP）。防重排导致 3A.6 假红与 5.1 从「前置不足 SKIP」退化成误判。
+- 项目卡片 F81 措辞澄清：「20/23」是 static/e2e 两模式通过数、不是 3 项失败。教训：`project_cards.write(card=features, mode=append, items=[{id:F81,...}])` 不会更新 F81 而是新建 F88（rev23），已用 `replace` 全量撤销（rev24 `~F81 −F88`）；改现有 F/Q 记录必须 replace 全量列表，append 只用于真正新增。
+
+### 4. 本轮验证
+
+| 项 | 结果 |
+| --- | --- |
+| 覆盖率门禁 | `node tools/check-coverage-hot.mjs` → `COVERAGE_GATE_GREEN`（C2S_RATCHET 998>=998 / S2C_RATCHET 807>=807，cap files=677 unhandled=0） |
+| 缺口归类 | `node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE` |
+| 协议兼容 | `node tools/check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK blocked_signals=0`（SEND_NO_HOT_RESP=1 SEND_NO_OLD_RESP=254） |
+
+### 5. 诚实边界
+
+- MOTA 2.4/2.5 接入评估后按 R7 保守暂缓：规格 `/workspace/.tmp/r274/mota-spec.md` 已在 9151 实跑通过，但需独立 world 副本 + `motaNext` 进程内推阶段 + 多连接扇出 + 建公会，改动面大；`docs/real-device-acceptance.md:193` 已列「尚未接入」并说明独立夹具原因。
+- 本轮产品代码零改动，未跑全量 135 项验收（无产品代码变更，只跑三个快速门禁）；第 238 轮 `RD_SUMMARY pass=22 fail=0 skip=1` 仍是最新协议层实测。
+- 666/1666/908 结构性候选未修，文档失实表述（通用发奖链路）尚未订正，留下一轮专项。
