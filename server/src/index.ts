@@ -2604,7 +2604,7 @@ const handlers: Record<number, Handler> = {
   // 303 查房间
   303: (d, ctx, uuid) => {
     const room = getRoom(String(d?.str ?? ctx.roomId ?? ''));
-    if (!room) return ctx.send(303, { roomId: '', mapId: '', playerInfo: [], leaderId: '', ready: [], ginfoList: [] }, -1, uuid);
+    if (!room) return ctx.send(303, null, -1, uuid);
     ctx.send(303, roomPayload(room), 0, uuid);
   },
   // 304 加入房间（无配对响应 → 推 S2C_303 给申请者与房主）
@@ -2660,7 +2660,7 @@ const handlers: Record<number, Handler> = {
   // 311 当前房间
   311: (_d, ctx, uuid) => {
     const room = getRoom(String(ctx.roomId ?? ''));
-    if (!room) return ctx.send(311, { roomId: '', mapId: '', playerInfo: [], leaderId: '', ready: [], ginfoList: [] }, -1, uuid);
+    if (!room) return ctx.send(311, null, -1, uuid);
     ctx.send(311, roomPayload(room), 0, uuid);
   },
   // 312 申请/取消申请（intValue 0 申请 / 1 取消；带 strValue 时操作指定玩家）
@@ -2718,7 +2718,7 @@ const handlers: Record<number, Handler> = {
   // 703 查房（IdMsg → Room）：TeamFubenManager.openFBRoom 用它决定 viewType（自己房=1 / 观战=0）
   703: (d, ctx, uuid) => {
     const room = getRoom(String(d?.str ?? ctx.roomId ?? ''));
-    if (!room) return ctx.send(703, { roomId: '', mapId: '', playerInfo: [], leaderId: '', ready: [], ginfoList: [] }, -1, uuid);
+    if (!room) return ctx.send(703, null, -1, uuid);
     ctx.send(703, roomPayload(room, String(ctx.player?.id ?? '')), 0, uuid);
   },
   // 704 申请/加入（JoinRoom）：join==0 或自动同意 → 直接入队；否则进申请列表等房主 712
@@ -2953,7 +2953,7 @@ const handlers: Record<number, Handler> = {
   720: (d, ctx, uuid) => {
     const room = getRoom(String(d?.strValue2 ?? ctx.roomId ?? ''));
     const gid = String(d?.strValue ?? '');
-    if (!room) return ctx.send(720, { players: [] }, -1, uuid);
+    if (!room) return ctx.send(720, null, -1, uuid);
     const players = groupPlayers(room, gid);
     ctx.send(720, { players }, 0, uuid);
     ctx.log(`TEAM ROOM GROUP ${room.roomId} gid=${gid} n=${players.length}`);
@@ -3305,7 +3305,7 @@ const handlers: Record<number, Handler> = {
   1073: (d, ctx, uuid) => {
     const p = ctx.player;
     const gid = String(d?.strValue ?? '');
-    if (!p || !gid) return ctx.send(1073, { playerInfo: [], leaderId: '', time: '0', mzId: '' }, -1, uuid);
+    if (!p || !gid) return ctx.send(1073, null, -1, uuid);
     const ok = mzAdd(p, gid);
     if (ok && Number(d?.intValue2 ?? 0)) setProgramIndex(p.id, gid, Number(d.intValue2));
     ctx.send(1073, mzTeamPayload(p), ok ? 0 : -1, uuid);
@@ -3315,7 +3315,7 @@ const handlers: Record<number, Handler> = {
   1074: (d, ctx, uuid) => {
     const p = ctx.player;
     const gid = String(d?.strValue ?? '');
-    if (!p || !gid) return ctx.send(1074, { playerInfo: [], leaderId: '', time: '0', mzId: '' }, -1, uuid);
+    if (!p || !gid) return ctx.send(1074, null, -1, uuid);
     const ok = mzRemove(p, gid);
     ctx.send(1074, mzTeamPayload(p), ok ? 0 : -1, uuid);
     ctx.log("FUBEN MUZHUANG LEAVE " + p.name + " " + gid + " ok=" + ok);
@@ -9612,14 +9612,14 @@ const handlers: Record<number, Handler> = {
   // 945 幻境候选名单（IdMsg{str:mapId} → Partners）：任何 mapId 都回同一份佣兵表
   945: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (!p) { ctx.send(945, { players: [] }, -1, uuid); return; }
+    if (!p) { ctx.send(945, null, -1, uuid); return; }
     ctx.send(945, pkRosterPayload(), 0, uuid);
     ctx.log("PARTNER 945 " + (p ? p.name : "-") + " map=" + String(d?.str ?? ""));
   },
   // 946 幻境伙伴入队（Int2Str2Msg{strValue:伙伴id,intValue:方案,intValue2:类型,strValue2:mapId} → Partners）
   946: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (!p) { ctx.send(946, { players: [] }, -1, uuid); return; }
+    if (!p) { ctx.send(946, null, -1, uuid); return; }
     const type = Number(d?.intValue2 ?? 1);
     const id = String(d?.strValue ?? "");
     const idx = Number(d?.intValue ?? 1);
