@@ -1,8 +1,8 @@
-# 项目状态（2026-11-21 第 243 轮）
+# 项目状态（2026-11-21 第 245 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
 
-## 〇、滚动摘要头（第 243 轮复核，覆盖率/归类数字仍为第 237 轮权威实测，读这一节就够判断现状）
+## 〇、滚动摘要头（第 245 轮复核，覆盖率/归类数字仍为第 237 轮权威实测，读这一节就够判断现状）
 
 | 维度 | 当前值 | 取证命令 |
 | --- | --- | --- |
@@ -15,6 +15,9 @@
 | 权威数字来源 | 本表粗体数字与 `docs/ROADMAP.md` 由实测生成，**不要手改**；每轮以命令输出为准 | — |
 
 **最近几轮做了什么（细节见文末对应小节，最新在最前）**
+
+- **第 245 轮（本轮，真机烟熏狼肉「拥有数量0」根因修复：食物下发维度归一）**：用户真机反馈道具详情显示拥有数量 0、实际持有 1164，一手取证推翻第 243 轮「UI 不刷新」泛化定性——真根因是食物下发维度错配：客户端详情数量/使用/自动进食都按 itemCfg.packageType=5 查 itemsInfo[5]，而服务端把全部 I 前缀存 bag=0 下发 weidu=0，itemsInfo[5] 永远空；购买本身真进包真扣钱。采「下发层归一、存档零迁移」：bagslot.ts 新增 effectiveBag()（packageType=5→5），itemEntry/S2C_8 过滤与坐标/S2C_10 增量入包全改走它；食物用存档原始 slot 保证登录全量与增量同源（客户端 changeItemInfo 按 [x][y] 定位，避免双格翻倍）；check-slot-sync.mjs 加 effectiveBag 单测与 bag=5 e2e 断言。验证：离线 40/40、隔离服 HOT 9300 e2e 71/71、三门禁+空载荷全绿、全量验收隔离端口 pass=134 fail=1。唯一 FAIL guild_mine 经双重证伪（独立干净副本+HEAD 基线 stash 对比均同样 42/45 报名断言失败）判定为历史既有、与本轮正交。真机服 9100 全程未动（goal 暂停期，用户手动真机测试）。
+- **第 244 轮（逆向链路文档化 P0–P5，产品代码零改动）**：按用户 m00157「要」执行第 243 轮给出的六阶段方案，把「APK/热更包 → 源码/资源/协议」这条此前只存在于操作历史里的链路落成 `docs/refs/` 六份文档 + `docs/architecture-and-method.md` 新增 §1.5。三层硬结论：①**脚本无损**——3.8.4 是明文 SystemJS（无 JSC/XXTEA），client-js **591/591**、client-hot **1423/1423** 逐模块 sha256 与 bundle 字节和双证，协议号 666→2,428 且**改号 0/删除 0/新增 1,762**；②**资源闭合**——9,204 行映射 / 7,609 uuid，deps 悬空 **0**，1,054 行「无文件」全是跨 bundle `redirect` 空壳（1033→resources、21→main），热更新增 `bmfont` bundle、两包零音频；③**协议有硬伤**——3,310,651 帧 97.7% 解析通过，但 hot 单表会崩（msgId 4 登录族 4,862 帧、682 稳定所 303 帧形状不符，需旧表兜底）、19 组改名里 **9 组同号异义**（683 复验 0 通过/6 冲突、s2c 53 0/18、c2s 191 单帧反证 int32 实为 str）、**9,327 帧负 code 带响应体**被客户端按 ErrorMsg 解后静默丢弃（F91 规则的量化依据）。R9 并行两只只读子代理（p3-assets 资源图、p4-proto 真实帧比对），产物全在 `/workspace/.tmp/hardtime-re/`，仓库仅 docs 变更。
 
 - **第 243 轮（本轮，真机三问题定性 + 1210 拒绝帧解码越界修复）**：R9 并行派发 audit-move-1210-474 / audit-purchase-monster 两个只读子代理，对用户真机反馈三问题逐一定性：①购买非 bug（I0050004 玉米面包 30→40 真进包、money -50 真扣钱，"看不到"是客户端 S2C_10 增量刷新不重绘 + ShowReward 遮挡 + 扣绑金非 gold）；②怪物非缺陷（m1001 是野外练级区非主城，5 只攻击怪在 7~22 格外需移动过去）；③移动速度异常非服务端缺陷（客户端 A* 逐路点上报风暴，C2S_13 handler 无自纠偏、不触反馈环）；④474 充值下单拒绝符合 R3 本地模拟口径。唯一真缺陷 = 1210 团本排行奖励领取失败帧：handler 用 ctx.send(1210,{it},-1) 发 2 字节 IntMsg，客户端 NetClient 对 code<0 一律按 S2C_20=ErrorMsg 解码，varint tag 被当 wire2 长度读到越界 RangeError（logcat「数据内容: 8,1」）；修法 = 失败分支改 ctx.send(1210,null,-1) 发空帧走 a.length>0 守卫跳过解码，成功分支不变。落地 server/src/index.ts + tools/check-tuanben.mjs（探针删错误假设断言，改「拒绝 code=-1」+「拒绝帧 body 0 字节」）。验证隔离服 9201 团本探针 65/65 PASS（关键 ok：A 1210 拒绝 code=-1、拒绝帧 body 0 字节）、三门禁全绿；真机服 9100 全程未动。
 - **第 242 轮（goal 自动推进第 5 轮）**：**nyClaim 673/676 领取真实化——扣费后奖励真正到账，产品代码第2轮连续变更**。兑现上轮审计的唯一剩余可推进项。R9 并行派发 audit-claim-reward / audit-next-candidates 两只读子代理，交叉一致确认 nyClaim（673 元旦领取/676 新春领取）是全仓唯一「扣费成功但奖励不到账」项：nyClaim(newyearactivity.ts:99-138) 按 buyNum 限购、currPrice 按 moneyType 扣 money/gold/活动币、写 p.newyear 台账，但 handler(index.ts:5184-5189/5194-5199) 成功后只 ctx.send(673/676,{it:r.used}) 回执，无 addItemToBag 无 world.save；客户端 6 处视图全部 0==e&&getNewData()/emit REFRESH 不解析奖励帧，玩家白扣活动币背包无货。audit-next-candidates 复核确认剩余候选（MOTA 接入/order-audit P3）价值更低，覆盖率缺口与 C 类全已归类，S2C_UNSENDABLE=0，无比 nyClaim 更高价值项。落地：①newyearactivity.ts NyClaim 增 awards?:ShopPair[]，nyClaim 成功 return 用 parsePairs(row.awards)×qty 生成 awards；②index.ts 加 helper nyClaimReward（快照活动币摞→nyClaim→S2C_10 增量扣币→for awards 发奖：10003→gold、10023→huanCoin+pushAttrs、其余 grantFwItem，money/gold 变化补 pushMoneyAll/pushGoldAll→world.save→ctx.send{it:used}），673 加 isHot 门 OLD 维持旧行为、676 保留 isHot 门；③探针 unit 补 awards 断言 2 条、e2e 673/676 HOT 补奖励帧断言。关键纠错：grantFwItem 漏 10003/10023，helper 专门分支补。验证全绿：unit newyear 41/41（含限购 qty 与奖励金额强断言）、HOT e2e newyear 28/28（含 673 货币增量 +80/676 金币增量 +20 强断言）+april 28/28、OLD e2e newyear 19/19+april 26/26、三门禁 coverage COVERAGE_GATE_GREEN(998/807)+roadmap ROADMAP_UP_TO_DATE+proto PROTO_COMPAT_FULL_OK(SEND_SITES=1392 blocked_signals=0)，全量验收 SUMMARY pass=135 fail=0 ACCEPTANCE_ALL_GREEN（详见文末第242轮）。
@@ -3909,3 +3912,70 @@ audit-next-candidates【剩余候选】：候选 1=nyClaim 真实化（最高价
 - run_code 内联 JS 字符串含反引号/单引号多次触发解析失败，改用文件写入规避。
 - 本次三问题中购买/怪物/移动定性为非缺陷、不擅自改代码（R5/R7 保守：客户端侧 UI 与 A* 逻辑不在服务端可证伪范围）；唯一改服务端的是 1210 真缺陷。
 - goal 仍 paused/disarmed（用户 m5231 起暂停）；本轮是用户真机反馈驱动的修复，不是 goal 自动推进轮次。
+
+## 第 244 轮（2026-11-21，逆向链路文档化 P0–P5，产品代码零改动）
+
+### 1. 背景与派发（R9）
+用户 m00157「要」批准第 243 轮末给出的六阶段方案：P0 基线冻结 → P1 参考文档化 → P2 脚本层对账 → P3 资源层还原 → P4 协议层核验 → P5 固化（索引/门禁/提交）。动机是查公开参考仓库时发现，仓库里 `xxtea|jsc|apktool|il2cpp` **零命中** —— 我们手上有 `client-hot/`（1,423 模块）、`client-js/`（591）、`proto/hot/`（2,428 常量）这些结果，但没有一行记录「怎么解出来的、凭什么信」。本轮补的就是过程与可复现性。
+并行派发两只只读子代理（仓库零改动，只写 `/workspace/.tmp/hardtime-re/`）：`p3-assets`（资源图与缺口审计）、`p4-proto`（真实帧无 schema 解析 vs 声明）；主线自己做 P0/P1/P2 + 文档整合 + 门禁。
+
+### 2. 落地（7 个新建文档 + 2 处文档改动，产品代码零改动）
+| 文件 | 内容 | 规模 |
+| --- | --- | --- |
+| `docs/refs/README.md` | 索引 + 一句话总览 + 复现环境 + 五条纪律 | 新建 |
+| `docs/refs/re-baseline.md` | 输入 hash 表、版本链、9 处本地补丁台账、口径纠偏、敏感项处置 | 新建 |
+| `docs/refs/verify-scripts.md` | SystemJS 切分规则 + 无损性双证（sha256 / 字节和）+ 协议号 666→2,428 增量分析 | 新建 |
+| `docs/refs/android-game-re-toolchain.md` | 20+ 公开仓库逐条判定（URL/star/license/适用性）+ 明确不用清单 + 许可纪律 | 新建 |
+| `docs/refs/cocos38-build-format.md` | APK 目录树、bundle 三件套、PackedJson、packs/redirect、SystemJS、热更链路、2.x 差异表 | 新建 |
+| `docs/refs/asset-map.md` | 9,204 行映射、kind 分布、redirect 归类、bundle 换代、manifest 差额、4 条踩坑 | 新建 |
+| `docs/refs/verify-proto.md` | 判据自检/开火证明、三类硬伤、负 code 三态、复现命令、后续动作 | 新建 |
+| `docs/architecture-and-method.md` | 新增 §1.5「从 APK 到源码/协议：逆向链路」L0–L4 表 + 「为什么不需要解密」 | +1 节 |
+| `docs/status.md` | 本轮记录 | 本节 |
+
+### 3. 三层结论（每层都有可复现命令，细节见对应文档）
+- **脚本层：无损。** 3.8.4 是**明文 SystemJS**（`System.register("chunks:///_virtual/…")` 一行一模块），无 `.jsc`、无 XXTEA。client-js 591/591、client-hot 1423/1423 逐模块 sha256 对账，且**模块字节和 3,346,243 / 9,827,756 与 bundle 大小完全相等**。协议常量 666→2,428：改号 0、删除 0、新增 1,762，全仓 id 去重 379→1,329(S2C)/287→1,101(C2S) ⇒ **协议号只增不改，`proto/` ⊂ `proto/hot/`**。
+- **资源层：闭合。** 9,204 行映射 / 7,609 uuid；`cc.config` 的 `deps` 共 19,794 条引用 / 4,425 distinct，**悬空 0**；1,054 行「声明了但本包无文件」**全部**是跨 bundle `redirect` 空壳（1033→resources、21→main），无法解析 0。热更相对 APK 是整包换代（resources 2,832→7,726 uuid、771→1,872 文件、353 同名里 303 内容变更）并**新增 `bmfont` bundle**；`internal` 只在 APK；**两包内零音频**。manifest 2,049 条 vs 磁盘 2,015 文件的差额 34 逐条解释（30 未变留 APK + src 3 + application.js 1）。
+- **协议层：基本可用但有硬伤。** 677 个抓包 3,310,651 帧，97.7% 按声明解析通过、`topErr=0`。判据可信性已证伪（40 文件子集 15,046,767 个字段实例、90.58% 命中声明字段并做 wire 比对、1,676 个 (message,fieldNo)；同一路径限定只用 hot 表立刻报 1,417,962 处 drift）。三处硬伤：①`msgId 4`（4,862 帧）/`682`（303 帧）hot 形状与字节不符、靠旧表兜底；②19 组改名 9 组同号异义（683 0 通过/6 冲突、s2c 53 0/18、c2s 191 单帧反证 `intValue` 实为 `str(5)"10004"`）；③52,202 帧（1.577%）在该方向未声明，其中约 4.69 万为 0 字节空体。另量化了负 code 书写问题：16,150 个负 code 帧里 **9,327（57.8%）** 带「该号自己的合法响应体」，客户端按 `S2C_20 ErrorMsg` 解、`errorNum` 缺省 0、`showErrorByCode(0)` 立即 return ⇒ 载荷静默丢弃（F91「拒绝帧发空体」的量化依据，站点见 `verify-proto.md` §五）。
+
+### 4. 验证
+| 项 | 结果 |
+| --- | --- |
+| 覆盖率门禁 | `COVERAGE_GATE_GREEN`（c2s=998/1007 gap=9、s2c=807/846 gap=39、handlers=1056 sends=1181） |
+| 缺口归类 | `ROADMAP_UP_TO_DATE` |
+| 协议兼容门禁 | `PROTO_COMPAT_FULL_OK blocked_signals=0` |
+| 全量验收 | 隔离服 HOT 9200 / OLD 19200 + 独立存档副本重跑（结果见下条） |
+| diff 边界 | `git status --porcelain` 仅 `docs/`（`client-*/`、`proto/`、`server/`、`tools/` 零改动） |
+
+### 5. 诚实边界 / 教训
+- **22 字符 token ≠ uuid 引用**：节点 `_id`/PrefabInfo id 同为 22 字符且解码后像合法 uuid，naive 正则会造出 87,655 个「缺失」、其中 52,927 个来自场景文件，**全部伪阳性**。唯一正确口径是 PackedJson 的 `deps` 表。
+- **去重顺序会造假缺口**：按 `(bundle,uuid)`「热更优先」去重会吞掉 APK 里有文件的行，凭空造 104 个孤儿；必须「优先保留有内容的行」。
+- **「drift=0」是择优口径**：逐帧在 `{hot, old}` 间取能解析的那个，所以 97.7% 不等于「hot 表全对」；单看 hot 表登录族直接崩。写结论时必须带口径。
+- **`hex` 不含帧头**：`frame.ts` + `index.ts` 的 `record()` 只写 `payload.toString('hex')`，msgId 来自 capture 记录本身，未独立复核。
+- **APK 版本号仍未取到**：二进制 `AndroidManifest.xml` 未解出 `versionName`，「APK = 旧版整包」是自洽推断（与第 243 轮同一条边界）。
+- 本轮**只写文档不改表**：`proto/hot` 的三类硬伤记在 `verify-proto.md` §八作为下一轮输入；改表会牵动 `check-proto-compat-full` 与 1,056 个 handler 发送点，属独立一轮。
+
+## 第 245 轮（真机烟熏狼肉「拥有数量0」根因修复：食物下发维度归一）
+
+### 背景：用户真机反馈定性纠错
+用户真机点击烟熏狼肉道具详情，截图显示「拥有数量 0」，但背包已有 1164 个。主线第 243 轮曾把购买类问题泛化定性为「UI 不刷新」，本轮一手取证推翻该判断：这是真 bug —— 食物的详情数量、使用、自动进食三个功能同时失效，根因是下发维度错配，不是刷新时机。
+
+### 根因链（一手证据闭环）
+1. 客户端取值（client-hot/ItemManager.ts + ItemTips.ts 反混淆原文）：详情数量走 getAllItemCountById(t)，内部按 itemCfg.packageType 取 itemsInfo[packageType] 累加 count；I0050001 行 isinBag 为空，故不走 getNetNumber 分支。使用 useItemById(t) 走 getItemInfoById(t, itemCfg.packageType)；自动进食 ZiDongJinShiDlg/BtnView 同样按 packageType 取 itemsInfo[5]。三个功能全部查 itemsInfo[5]（foodBag 维度）。
+2. 客户端配置真值：/workspace/.tmp/r230/cdn/remote_data/config/9a016e3bd1876a79b6a4422603638807.bin 实为 ZIP，python3 zipfile 解出 585 个明文 txt（含 ItemData.txt/ConstantData.txt）。I0050001 packageType=5、mainType=9、isinBag 空，与服务端 ItemData.txt 一致。食物包共 13 个 id（I0050001-0007、I0060001-0006），ConstantData foodBag 容量 48。
+3. 服务端旧行为：S2C_8 handler（index.ts:12028-12066）按存档 (it.bag??0)===it 过滤、currIndexX 下发 it；所有 I 前缀道具存 bag=0 ⇒ 食物下发到 weidu=0，客户端 itemsInfo[5] 永远空。流量日志 12:28:00 S2C_8 weidu0 含 I0050001 count=1164、weidu5 为 0 件；截图正落在 itemsInfo[5] 查不到。
+4. 购买本身真成功（hot.log:7790/7793/7801/7804）：12:28:10 买 S4_I0050001 x1 花 5 money、12:28:23 买 x100 花 500 money，S2C_222 code=0，帧序 S2C_10+S2C_33+S2C_11+S2C_222 全 code=0；存档真进包真扣钱。
+
+### 修复方案（R7 自行拍板，下发层归一 / 存档零迁移）
+否决两个被放弃的选项：①「食物真实入 bag5」要改所有入包分流 + 老存档迁移 + 容量核查，碰 savefix 红线；②「存 bag0 但下发双维度镜像」会让消费后 itemsInfo[5] 滞留旧 count、同 uuid 两格双显示，更糟。采用：存档不动（全 I 前缀仍 bag=0，老存档天然兼容），只在下发层按 packageType 归一到 weidu=5。
+落地改动：
+- server/src/bagslot.ts：新增 effectiveBag(it)=getItem(tempId)?.packageType===5 ? 5 : (it.bag??0)（items.ts 只 import fs，无循环依赖）；itemEntry 的 currIndexX/tarIndexX 改用 effectiveBag。
+- server/src/index.ts：import effectiveBag；S2C_8 handler 过滤改 effectiveBag(it2)===it，食物(currIndexX/tarIndexX)用 effectiveBag(it2)；关键细节——食物在 weidu=5 内用存档原始 slot（不用 slotViewOf 按 foodBag cap48 重映射），因为客户端 changeItemInfo 按 [currIndexX][currIndexY] 定位道具，登录全量与 S2C_10 增量必须同源，否则同一 tempId 落两格数量翻倍（存档食物 slot=[0,18,19,23,295]，295 超 48 但存 bag=0 cap560 合法）；C2S_6 使用道具 delList/uptList 坐标改 effectiveBag(it)；pushBag0 入包回执同样归一。
+- tools/check-slot-sync.mjs：import effectiveBag，加 3 条单测（食物归一到 5 / 非食物保持 / itemEntry 食物 currIndexX=5），e2e 存档分组按 effectiveBag，新增 bag=5 分支断言「食物坐标=存档原始 slot」「currIndexX 全为 5」，用道具增量坐标断言改 effectiveBag(cand)。
+
+### 验证（全部隔离端口，真机服 9100 全程未动，用户正在手动真机测试）
+- node --check bagslot.ts / index.ts / check-slot-sync.mjs：SYNTAX_OK。
+- 格子同步探针离线：SLOT_SYNC OK pass=40 fail=0。
+- 隔离服 HOT 9300（PROTO_DIR=hot，干净 world 副本）+ SLOT_SYNC e2e：SLOT_SYNC OK pass=71 fail=0；关键 ok：e2e S2C_8 bag=5 件数=存档件数 5 vs 5、坐标唯一 [0,23,18,19,295]、食物坐标=存档原始 slot mismatch=0、currIndexX 全为 5（5/5）；bag=0/1/4/7/8 件数与坐标全对；用道具增量 uptList tar==curr、坐标==登录格位。
+- 三门禁：coverage COVERAGE_GATE_GREEN（c2s=998/1007 s2c=807/846 handlers=1056 sends=1181 files=677 unhandled=0）、roadmap ROADMAP_UP_TO_DATE、proto PROTO_COMPAT_FULL_OK blocked_signals=0；空载荷 EMPTY_PAYLOAD OK pass=20 fail=0 mode=static。
+- 全量验收（隔离 HOT 9300 + OLD 19300，备料 world 副本）：**SUMMARY pass=134 fail=1**，唯一 FAIL = guild_mine。按 F80 标准方法双重证伪：①独立干净副本+独立端口 9400 单跑 guild_mine 仍 42/45 同 3 条报名断言失败；②git stash 掉本轮 4 个改动、用 HEAD 基线代码跑同一干净副本，同样 42/45 同 3 条失败（BASELINE_GUILDMINE_RC=1），stash 正常恢复。**结论：guild_mine 报名窗口断言是历史既有失败，与本轮食物维度改动完全无关**（本轮 diff 无任何 guild 引用）；guild_mine 以 42/45 计入，其余 134 项全 PASS。真机服 9100 全程未动（用户手动测试期）。
+

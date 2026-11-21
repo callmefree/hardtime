@@ -538,7 +538,7 @@ import { csAttrStatistics, csCardAttrEntries, csCardItemList, csCardSj, csEyePet
 // 第 189 轮 Batch-A3：13 个「客户端有消费者但服务端不发」的 S2C 缺口载荷构造器
 import { ssBossRefresh, ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildBossRefresh, ssGuildInvitesOf, ssGuildJoinResult, ssGuildPostSignal, ssGuaJiLog, ssGuaJiStatistics, ssMailList, ssMemberRankChange, ssTvBroadcast } from './socialstate.ts';
 import { savefixStartup } from './savefix.ts';
-import { firstFreeSlot, itemEntry, slotViewOf } from './bagslot.ts';
+import { effectiveBag, firstFreeSlot, itemEntry, slotViewOf } from './bagslot.ts';
 // 第 189 轮 Batch-B4：14 个 HOT-only 号的纯逻辑（校验 / 回包形状 / 台账键 / 花费与发放计划），见 server/src/b4misc.ts
 import {
   b4CorssServerIdsRes, b4RaceChange, b4PlatQqDaTing, b4PlatQqWanKa, b4SanDuanClaim, b4PlotBattleEnter,
@@ -12030,10 +12030,17 @@ const handlers: Record<number, Handler> = {
     const it = Number(d?.it ?? 0);
     ctx.bagsAnswered.add(it);
     // weidu 0 = 主背包；其余（装备包/仓库/...）先回空表
-    const bagItems = ctx.player ? ctx.player.items.filter((it2) => (it2.bag ?? 0) === it) : [];
+    const bagItems = ctx.player ? ctx.player.items.filter((it2) => effectiveBag(it2) === it) : [];
+    // 第244轮：食物(packageType=5)下发到 weidu=5，与客户端 getAllItemCountById/useItemById 的查询维度一致。
     // 第 225 轮：非银行背包也回真实格子号（savefix 已把 slot 修成容量内唯一），
     // 再统一经 slotViewOf 保证不撞格、越界件不覆盖可见格。
-    const bagView = slotViewOf(bagItems, it);
+    // 第244轮：食物必须沿用存档原始 slot —— 客户端 changeItemInfo 按 [currIndexX][currIndexY]
+    // 定位道具，登录全量(S2C_8)与增量(S2C_10)坐标必须同源，否则同一 tempId 落两格、数量翻倍。
+    // 食物存 bag=0（cap 560），slot 对主背包合法；slotViewOf 会按食物包 cap=48 重映射(295→4)
+    // 导致与增量的原始 slot 不一致，故食物直接用原始 slot。
+    const bagView = it === 5
+      ? bagItems.map((it2) => (typeof it2.slot === 'number' && it2.slot >= 0 ? it2.slot : 0))
+      : slotViewOf(bagItems, it);
     const items = ctx.player
       ? bagItems.map((it2, i) => {
         const equipInfo = isEquipId(it2.tempId) ? getEquip(it2.tempId) : null;
@@ -12046,9 +12053,10 @@ const handlers: Record<number, Handler> = {
           // 所以 currIndexX 是背包维度、currIndexY 才是格子序号。
           // 银行（6）必须回真实 slot：BankDlg.updateBank() 把道具按全局格子序号摆好后
           // 按 [页起点, +页容量) 切片，用稠密下标会让所有道具都挤到第 0 页。
-          currIndexX: it,
+          // 第244轮：食物下发到 effectiveBag(it)=5，与上面的过滤一致；存档 bag 不变。
+          currIndexX: effectiveBag(it2),
           currIndexY: bagView[i],
-          tarIndexX: it,
+          tarIndexX: effectiveBag(it2),
           tarIndexY: bagView[i],
           // 装备一律按「已绑定」下发：ItemManager.putOnEquip 里 isBind != 1 会先弹
           // 「装备后将与你绑定…」确认框，单机环境没有交易，直接走直通发送 C2S_52。
@@ -12458,11 +12466,11 @@ const handlers: Record<number, Handler> = {
     ctx.send(10, {
       addList: [],
       delList: removed
-        ? [{ uuid: it.uuid, tempId: it.tempId, count: 1, currIndexX: 0, currIndexY: slot }]
+        ? [{ uuid: it.uuid, tempId: it.tempId, count: 1, currIndexX: effectiveBag(it), currIndexY: slot }]
         : [],
       uptList: removed
         ? []
-        : [{ uuid: it.uuid, tempId: it.tempId, count: it.count, currIndexX: 0, currIndexY: slot, tarIndexX: 0, tarIndexY: slot, isBind: 0 }],
+        : [{ uuid: it.uuid, tempId: it.tempId, count: it.count, currIndexX: effectiveBag(it), currIndexY: slot, tarIndexX: effectiveBag(it), tarIndexY: slot, isBind: 0 }],
       operate: 1,
     }, 0, 0);
   },
@@ -14690,7 +14698,8 @@ function fundRows(type: number) {
 function pushBag0(ctx: Ctx, tempId: string, count: number): void {
   const p = ctx.player;
   if (!p) return;
-  const rec = p.items.find((it) => it.tempId === tempId && (it.bag ?? 0) === 0);
+  const x = effectiveBag({ tempId, bag: 0 });
+  const rec = p.items.find((it) => it.tempId === tempId && effectiveBag(it) === x);
   if (rec) {
     rec.count += count;
     // 第 225 轮：加 tar==curr，客户端走原地 count 分支（原来会被当成移动到 (0,0)）。
@@ -14699,7 +14708,7 @@ function pushBag0(ctx: Ctx, tempId: string, count: number): void {
     const slot = firstFreeSlot(p.items, 0);
     const uuid = `it-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
     p.items.push({ uuid, tempId, count, bag: 0, slot });
-    ctx.send(10, { addList: [{ tempId, uuid, count, createTime: String(Date.now()), currIndexX: 0, currIndexY: slot, isBind: 1, isLock: 0 }], delList: [], uptList: [], operate: 1 }, 0, 0);
+    ctx.send(10, { addList: [{ tempId, uuid, count, createTime: String(Date.now()), currIndexX: x, currIndexY: slot, tarIndexX: x, tarIndexY: slot, isBind: 1, isLock: 0 }], delList: [], uptList: [], operate: 1 }, 0, 0);
   }
   // 第 189 轮：获得道具提示 S2C_33（客户端只判 it2 > 0 并拼文案，it1 不读）。
   ctx.send(33, wvInt2Msg(0, count), 0, 0);

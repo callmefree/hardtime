@@ -13,7 +13,7 @@
 import WebSocket from 'ws';
 import { readFileSync, readdirSync } from 'node:fs';
 import protobuf from 'protobufjs';
-import { firstFreeSlot, slotViewOf, itemEntry, bagCap } from '../server/src/bagslot.ts';
+import { firstFreeSlot, slotViewOf, itemEntry, bagCap, effectiveBag } from '../server/src/bagslot.ts';
 import { bankPages, pageCapacity } from '../server/src/bank.ts';
 
 const fails = [];
@@ -47,6 +47,10 @@ const e1 = itemEntry({ bag: 4, slot: 17, tempId: 'E1', uuid: 'u1', count: 3 });
 ok('itemEntry tar 等于 curr', e1.tarIndexX === 4 && e1.tarIndexY === 17 && e1.currIndexX === 4 && e1.currIndexY === 17, JSON.stringify(e1));
 const e2 = itemEntry({ bag: 0, slot: 9, tempId: 'I1', uuid: 'u2', count: 7 }, { isBind: 1 });
 ok('itemEntry patch 不改坐标也不丢 count', e2.count === 7 && e2.isBind === 1 && e2.tarIndexY === 9, JSON.stringify(e2));
+// 第244轮：食物(packageType=5)下发维度归一 —— 烟熏狼肉详情数量/使用/自动进食修复。
+ok('effectiveBag 食物 I0050001 归一到 5', effectiveBag({ bag: 0, tempId: 'I0050001' }) === 5);
+ok('effectiveBag 非食物保持存档 bag', effectiveBag({ bag: 0, tempId: 'I0020001' }) === 0 && effectiveBag({ bag: 4, tempId: 'E001' }) === 4);
+ok('itemEntry 食物 currIndexX=5', itemEntry({ bag: 0, slot: 18, tempId: 'I0050001', uuid: 'u5', count: 10 }).currIndexX === 5);
 
 // ---------------- B) 源码守卫（防再写回稠密下标 / 少带 tar） ----------------
 const SRC = 'server/src/';
@@ -181,7 +185,7 @@ if (E2E) {
       const diskPlayer = (freshWorld.players ?? []).find((p) => p.id === p1.id) ?? p1;
       const diskBags = new Map();
       for (const it of diskPlayer.items ?? []) {
-        const b = it.bag ?? 0;
+        const b = effectiveBag(it); // 第244轮：食物(packageType=5)按 weidu=5 分组，与服务端 S2C_8 一致
         if (!diskBags.has(b)) diskBags.set(b, []);
         diskBags.get(b).push(it);
       }
@@ -198,22 +202,33 @@ if (E2E) {
         const coords = got.map((x) => Number(x.currIndexY ?? -1));
         ok('e2e S2C_8 bag=' + bag + ' 件数 = 存档件数', got.length === disk.length, got.length + ' vs ' + disk.length);
         ok('e2e S2C_8 bag=' + bag + ' 坐标唯一', new Set(coords).size === coords.length, JSON.stringify(coords.slice(0, 12)));
-        const inCap = coords.filter((y) => y >= 0 && y < cap).length;
-        ok('e2e S2C_8 bag=' + bag + ' 容量内件数 = min(件数, cap)', inCap === Math.min(got.length, cap), inCap + ' vs ' + Math.min(got.length, cap));
-        // 权威期望 = 同一 bagslot.ts 的 slotViewOf(disk)。存档可能是脏的（dup-slot），
-        // 此时冲突件必须被搬到空位，不能强求「原 slot 原样下发」。
-        const expect = slotViewOf(disk, bag);
-        let mism = 0;
-        for (let i = 0; i < Math.min(got.length, expect.length); i++) {
-          const y = Number(got[i]?.currIndexY);
-          if (y !== expect[i]) mism++;
-          else loginCoord.set(got[i]?.uuid, y);
+        if (bag === 5) {
+          // 第244轮：食物沿存档原始 slot（存 bag=0 cap560），且与 S2C_10 增量同源。
+          let mism = 0;
+          for (let i = 0; i < Math.min(got.length, disk.length); i++) {
+            const y = Number(got[i]?.currIndexY);
+            if (y !== Number((disk[i] ?? {}).slot ?? 0)) mism++;
+            else loginCoord.set(got[i]?.uuid, y);
+          }
+          ok('e2e S2C_8 bag=5 食物坐标=存档原始 slot', mism === 0, 'mismatch=' + mism);
+          const inFood = got.filter((x) => Number(x.currIndexX) === 5).length;
+          ok('e2e S2C_8 bag=5 食物 currIndexX 全为5', inFood === got.length && got.length > 0, inFood + '/' + got.length);
+        } else {
+          const inCap = coords.filter((y) => y >= 0 && y < cap).length;
+          ok('e2e S2C_8 bag=' + bag + ' 容量内件数 = min(件数, cap)', inCap === Math.min(got.length, cap), inCap + ' vs ' + Math.min(got.length, cap));
+          const expect = slotViewOf(disk, bag);
+          let mism = 0;
+          for (let i = 0; i < Math.min(got.length, expect.length); i++) {
+            const y = Number(got[i]?.currIndexY);
+            if (y !== expect[i]) mism++;
+            else loginCoord.set(got[i]?.uuid, y);
+          }
+          ok('e2e S2C_8 bag=' + bag + ' 坐标 = slotViewOf(存档)（含冲突件搬位）', mism === 0 && got.length === expect.length, 'mismatch=' + mism + ' got=' + got.length + ' expect=' + expect.length);
         }
-        ok('e2e S2C_8 bag=' + bag + ' 坐标 = slotViewOf(存档)（含冲突件搬位）', mism === 0 && got.length === expect.length, 'mismatch=' + mism + ' got=' + got.length + ' expect=' + expect.length);
       }
       ok('e2e 登录后 bag0 非空', sawBag0);
       // 用道具：C2S_6 扣 1 个 → S2C_10 的 uptList 必须 tar==curr 且坐标 == 登录格位
-      const candidates = (p1.items ?? []).filter((it) => (it.bag ?? 0) === 0 && Number(it.count) >= 2 && loginCoord.has(it.uuid)).slice(0, 8);
+      const candidates = (p1.items ?? []).filter((it) => effectiveBag(it) === 0 && Number(it.count) >= 2 && loginCoord.has(it.uuid)).slice(0, 8);
       let verified = false;
       for (const cand of candidates) {
         inbox.length = 0;
@@ -229,7 +244,7 @@ if (E2E) {
             if (hit) {
               ok('e2e 用道具后 uptList 带 tar', hit.tarIndexX !== undefined && hit.tarIndexY !== undefined, JSON.stringify(hit));
               ok('e2e uptList tar == curr（不搬到别处）', Number(hit.tarIndexX) === Number(hit.currIndexX) && Number(hit.tarIndexY) === Number(hit.currIndexY), JSON.stringify({ c: [hit.currIndexX, hit.currIndexY], t: [hit.tarIndexX, hit.tarIndexY] }));
-              ok('e2e uptList 坐标 == 登录格位', Number(hit.currIndexX) === 0 && Number(hit.currIndexY) === loginCoord.get(cand.uuid), 'got=' + hit.currIndexY + ' want=' + loginCoord.get(cand.uuid));
+              ok('e2e uptList 坐标 == 登录格位', Number(hit.currIndexX) === effectiveBag(cand) && Number(hit.currIndexY) === loginCoord.get(cand.uuid), 'got=' + [hit.currIndexX, hit.currIndexY] + ' want=' + [effectiveBag(cand), loginCoord.get(cand.uuid)]);
               ok('e2e uptList count 只减 1', Number(hit.count) === Number(cand.count) - 1, 'got=' + hit.count + ' want=' + (Number(cand.count) - 1));
               verified = true;
             }

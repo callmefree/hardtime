@@ -9,8 +9,14 @@
 // 分配纪律：slot 只能取同背包里没被占用的下标；件数超容量时续排在已用最大下标之后（客户端看不见，
 // 但至少不覆盖别人的格子）。绝不按 p.items.length 或 filter().length 当下标（那是稠密序号，不是格子号）。
 import { BAG_SLOT_CAP } from './savefix.ts';
+import { getItem } from './items.ts';
 
 export interface BagItemLike { bag?: number; slot?: number; uuid?: string; tempId?: string; count?: number }
+
+/** 第244轮：下发层维度归一。客户端详情数量/使用/自动进食都按 itemCfg.packageType 查 itemsInfo[packageType]，食物 packageType=5 对应 foodBag 维度；但历史存档所有 I 前缀道具都存 bag=0，S2C_8 按下发 weidu=0，导致 itemsInfo[5] 永远查不到食物（烟熏狼肉显示拥有数量0）。存档不改（零迁移），只在这一层归一到 packageType=5。items.ts 只 import fs、不回引，循环依赖安全。 */
+export function effectiveBag(it: BagItemLike): number {
+  return getItem(it.tempId ?? '')?.packageType === 5 ? 5 : (it.bag ?? 0);
+}
 
 export function bagCap(bag: number): number {
   const cap = BAG_SLOT_CAP[bag];
@@ -53,7 +59,8 @@ export function slotViewOf(items: BagItemLike[], bag: number): number[] {
 
 /** S2C_10 条目：坐标取存档真值，tar 显式等于 curr（否则客户端把更新当移动）。 */
 export function itemEntry(it: BagItemLike, patch?: Record<string, unknown>): Record<string, unknown> {
-  const bag = it.bag ?? 0;
+  // 第244轮：用 effectiveBag 而非存档 bag，食物下发到 weidu=5（客户端查询维度）。
+  const bag = effectiveBag(it);
   const slot = typeof it.slot === 'number' && it.slot >= 0 ? it.slot : 0;
   const base: Record<string, unknown> = {
     tempId: it.tempId, uuid: it.uuid, count: it.count,
