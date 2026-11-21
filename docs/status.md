@@ -1,8 +1,8 @@
-# 项目状态（2026-11-21 第 253 轮）
+# 项目状态（2026-11-21 第 254 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
 
-## 〇、滚动摘要头（第 253 轮复核，覆盖率/归类数字仍为第 237 轮权威实测，读这一节就够判断现状）
+## 〇、滚动摘要头（第 254 轮复核，覆盖率/归类数字仍为第 237 轮权威实测，读这一节就够判断现状）
 
 | 维度 | 当前值 | 取证命令 |
 | --- | --- | --- |
@@ -15,6 +15,10 @@
 | 权威数字来源 | 本表粗体数字与 `docs/ROADMAP.md` 由实测生成，**不要手改**；每轮以命令输出为准 | — |
 
 **最近几轮做了什么（细节见文末对应小节，最新在最前）**
+
+- **第254轮（终局确认审计 · 全仓无新可修项 · 零产品代码改动归档）**：objective 连续无新项确认轮。R9 并行派 r254-final-audit / r254-objective-audit 只读取证，均仓库零改动（HEAD=7cc8e18 干净）。r254-objective-audit 复核优先队列四项：①9327帧负码空帧化真实关闭（现场 NEGCODE_EMPTY 162/162、r252-scan SHELL=0、multiline-scan MULTILINE_SHELL=0，订正「F91–F100十轮」口径=实际第246-251 Wave1-6+第253 Wave7）；②guild_mine fixture 复位真实关闭（r246-seed-fix.mjs:13-21 每轮清 test1/test2 W46 四字段、10个 full-run 全挂载）；③404零样本按 deferred-external 分类性关闭（仓库外补抓不可完成）；④9组异义+4/682形状裁决不改表关闭（677 jsonl roundtrip、改表牵1056 handler）。r254-final-audit 全仓扫描 289 处 literal -1（NULL_BODY=94/NON_NULL=195），17 处严格全空对象全是历史陷阱/F81钉死/F97保留集合无一新增，边界候选1906(res字段号=2同号)/982/943/279/501-503/callexpr24全定性禁改，假完成无新handler。结论：仓库内无可安全推进的产品代码项。按 R7 采纳严格口径——r252曾过早宣告挖净被r253的1114推翻，距上次新项仅0个干净轮，本轮作为第1个干净轮，goal 保持 active 不 complete，下一轮全量审计无新项再收官。四门禁回归全绿、全量验收沿用 r253 pass=136 fail=0。
+
+
 
 - **第253轮（终局确认审计 · 发现并补修 1114 漏网负码帧 · 协议裁决事实订正）**：objective 连续多轮审计收束轮。R9 并行派 r253-final-sweep / r253-protocol-final 只读取证。r253-protocol-final 复核四类裁决：①②④稳固，③发现文档事实错误——「9组handler全有isHot分支」不实（7/9显式分支，622/683纯ack无回包分支但双形兼容读取已落实），已订正 docs/refs/proto-disposition.md。r253-final-sweep 终局扫描推翻 r252 对 1114 的误判：该号（个人战功榜拒绝帧 index.ts:3537 !p||!st 空壳）与已改 null 的兄弟 1103/1105/1109/1111/1115 完全同构，探针 check-guild-war:451-455 仅在 code=0 成功帧读 body 且 ?? 兜底、客户端 onShowPersonRank 0==t 门控、resps() 过滤 d!==null，-1 帧改 null 无行为差异。按 R7 直接补修：1114 body 空壳→null，守门 check-negcode-empty.mjs 159→162 断言。验证：语法OK、NEGCODE_EMPTY 162/162、EMPTY_PAYLOAD 20/20、guild-war e2e 81/81、三门禁全绿、隔离全量验收见文末。
 
@@ -4226,3 +4230,28 @@ objective 要求「连续多轮审计无新可修项即 complete」。第252轮�
 
 ### 六、边界与交付
 产品代码仅 1114 一处 body→null（纯负码拒绝帧、字节等价、不改行为）；协议裁决文档一处事实订正；不碰 proto/msgmap、不碰真机 9100 存档。交付：docs/refs/proto-disposition.md 事实订正、server/src/index.ts 1114 补漏、tools/check-negcode-empty.mjs 162 断言、docs/status.md 第253轮记录。真机服 9100 pid=29152 本轮未动，后台错误监控 job 稳定零增长。
+
+## 第254轮详情（2026-11-22）：终局确认审计 · 全仓无新可修项归档
+
+### 一、本轮定位
+第253轮补修 1114 漏网负码帧后，按 objective「连续多轮审计无新可修项即 complete」启动终局确认审计。本轮零产品代码改动，基线 HEAD=origin/master=7cc8e18 工作树干净。
+
+### 二、R9 并行子代理（均只写 /workspace/.tmp/ 不改仓库）
+- r254-final-audit：全仓扫描可安全修复遗留项，报告 /workspace/.tmp/r254-final-audit.md（71行）。
+- r254-objective-audit：复核优先队列四项关闭真实性与 complete 判据，报告 /workspace/.tmp/r254-objective-audit.md（83行）。
+- 两代理前后 git status --short 均为空、HEAD 仍 7cc8e18，仓库零改动；结论一致：仓库内无可安全推进的产品代码项。
+
+### 三、优先队列四项关闭状态复核（r254-objective-audit）
+1. 9327帧负码空帧化——真实关闭。现场 node tools/check-negcode-empty.mjs → NEGCODE_EMPTY pass=162 fail=0；r252-scan.mjs → TOTAL=129/SHELL=0/NONZERO=106/IDS=29（r253 前为 130/1/106/30，唯一 SHELL 即 1114）；r252-multiline-scan.mjs → MULTILINE_SHELL=0。订正口径：「F91–F100十轮」是卡片区间，本线实际实现为第246-251轮 Wave1-6 + 第253轮 Wave7（1114补漏），F91/F92/F99 分别是样板/异主题/零代码裁决轮。r252「已挖净」确属过早，被 r253 的1114推翻；r253 后双扫描 SHELL 归零才真正穷尽。
+2. guild_mine fixture 复位——真实关闭且流程化。r246-seed-fix.mjs:13-21 对 test1/test2 清 guildMine.week/awardWeek/cancelWeek/cancelNum 四字段，r246-r253 共10个 full-run 脚本全部以 DST_DIR 挂载该 seed。
+3. 404零样本补抓——deferred-external 分类性关闭（严格字面未补抓，仓库内不可完成）。404=146 req+258 resp 零覆盖、非协议号404；coverage.tsv 1777行无 frames=0；52202未声明方向中约4.69万帧 body 0字节。补抓需真机触发属仓库外，按 R1 不删不编造。
+4. 9组同号异义+4/682形状——决策性关闭不改表。677 jsonl 严格 roundtrip：msgId4 共13973帧（OLD等价4862/HOT等价9111/both=0）、682共564帧双形并存是设计；9组全真异义、7/9显式isHot分支+622/683纯ack双形兼容读取；改表牵1056 handler且门禁会翻RED，风险过高。
+
+### 四、全仓扫描结果（r254-final-audit）
+括号平衡解析器扫 server/src/index.ts（16479行）：ctx.send 1428/ackCode 1041/ctx.push 174/.push 136/.send 49，literal -1 共289处（NULL_BODY=94/NON_NULL=195）。17处严格全空对象字面量逐项核对全是历史陷阱（8733/8758/8790 改null反触发客户端解引用崩溃）、F81静态钉死（944/947/983/1920/1922）或 F97 已审保留集合，无一新增。边界候选全部定性禁改：1906（id=logId回显 + CrossFightResult.res字段号=2与errorNum同号，F99保留帧）、982（未登录兜底探针契约 check-fuwen:291）、943（hdEndTime非零值+check-hjx:155读body）、279（1103名册客户端硬约束）、501/502/503（共享empty多分支）、callexpr 24处（函数调用产物跨分支共享）、探针-1路径读body集合（1143/1651/1287等）。假完成/纯回显无新handler，历史62/271/273/498/500/541均有定案。
+
+### 五、验证与门禁
+本轮零代码改动，门禁回归确认全绿：NEGCODE_EMPTY 162/162、EMPTY_PAYLOAD 20/20 static、COVERAGE_GATE_GREEN（c2s=998/1007 gap9、s2c=807/846 gap39、handlers=1056 sends=1181）、PROTO_COMPAT_FULL_OK blocked_signals=0、ROADMAP_UP_TO_DATE。全量验收沿用 r253 实测 pass=136 fail=0 ACCEPTANCE_ALL_GREEN（隔离 HOT 9902/OLD 19902，日志 /workspace/.tmp/r253-final/accept-run.log）。真机服 9100 pid=29152 本轮未动；后台错误监控 SNAP#1254 js_err=5/uncaught=2/fatal=10/net_err=1/srv_neg=83 零增长。
+
+### 六、边界与 complete 决策（R7 自决）
+采纳严格口径，不 complete：complete 判据为「连续多轮审计无新可修项」，r246-r251 连续六轮有产品代码改动，r252 是唯一零改动轮，r253 发现并修 1114 打断连续性，当前距上次新可修项仅 0 个干净轮。本轮（r254）作为第 1 个干净轮，r252 的干净轮因被 r253 推翻不能与之合并。结论：四项全关闭、双扫描 SHELL=0、守门162、全量136/136、无第五类硬伤，实质已具备条件，但严格字面尚需再观察一轮。决策：goal 保持 active，下一轮（r255）若全量审计仍无新项且四门禁+全量全绿即 complete；每轮重跑两扫描器+negcode+empty-payload 留痕，避免重演 r252 过早宣告被推翻。放弃选项：本轮直接 complete（严格字面不满足）；宽松口径（四项全关闭即足够）不采纳，以守证据纪律。
