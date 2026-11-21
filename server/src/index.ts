@@ -2396,7 +2396,7 @@ const handlers: Record<number, Handler> = {
   276: (d, ctx, uuid) => {
     const p = ctx.player;
     const mapId = gbMapIdOf(d?.str);
-    if (!p) return ctx.send(276, { logs: [{ name: '', intValue: 0, int2Value: 0 }] }, -1, uuid);
+    if (!p) return ctx.send(276, null, -1, uuid);
     const body = gbLogBody(p, mapId);
     ctx.send(276, body, 0, uuid);
     ctx.log(`GUILD BOSS HARM LOG ${mapId} n=${body.logs.length}`);
@@ -3491,10 +3491,7 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     const st = p ? gwStateOf(p) : null;
     if (!p || !st) {
-      return ctx.send(1108, {
-        guildId: "", guildName: "", serverId: "s2", lv: 1, memberNum: 0, tarGuildStarScore: 0,
-        teamInfoList: [], closeTime: 60, myServerId: "s1", count: 0, myTeamZhanli: 0, myTeamVocation: 0, myGuildStarScore: 0,
-      }, -1, uuid);
+      return ctx.send(1108, null, -1, uuid);
     }
     if (gwTick(p, st)) world.save();
     ctx.send(1108, gwBattleFieldPayload(p, st), 0, uuid);
@@ -3557,7 +3554,7 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     const st = p ? gwStateOf(p) : null;
     if (!p || !st) {
-      return ctx.send(1116, { openTime: 86400, surplusOpenTime: 0, allOpenTime: 0, boxList: [], isBoxOpen: 0 }, -1, uuid);
+      return ctx.send(1116, null, -1, uuid);
     }
     if (gwTick(p, st)) world.save();
     ctx.send(1116, gwBoxPayload(p, st), 0, uuid);
@@ -3649,7 +3646,7 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     const st = p ? gwStateOf(p) : null;
     if (!p || !st) {
-      return ctx.send(1122, { resultType: 0, guildStar: 0, serverId: "", oldRankScore: 0, newRankScore: 0, oldguildRank: 1, newguildRank: 1 }, -1, uuid);
+      return ctx.send(1122, null, -1, uuid);
     }
     if (gwTick(p, st)) world.save();
     const body = gwResultPayload(p, st);
@@ -3787,7 +3784,7 @@ const handlers: Record<number, Handler> = {
   // 343 英雄副本宝箱（无请求体 → CopyBoxList）
   343: (_d, ctx, uuid) => {
     const p = ctx.player;
-    if (!p) return ctx.send(343, { boxes: [], playerId: "", magnificationCount: 0, teamMode: 0, allocationType: 4 }, -1, uuid);
+    if (!p) return ctx.send(343, null, -1, uuid);
     const body = boxListBody(String(p.mapId ?? ""), p.fubenBoxes ?? [], {
       playerId: String(p.id), teamMode: 0, allocationType: 4,
     });
@@ -3797,7 +3794,7 @@ const handlers: Record<number, Handler> = {
   // 727 团本宝箱（无请求体 → CopyBoxList）：teamMode=1 走团队红点，分配方式沿用房间
   727: (_d, ctx, uuid) => {
     const p = ctx.player;
-    if (!p) return ctx.send(727, { boxes: [], playerId: "", magnificationCount: 0, teamMode: 1, allocationType: 0 }, -1, uuid);
+    if (!p) return ctx.send(727, null, -1, uuid);
     const room = ctx.roomId ? getRoom(ctx.roomId) : null;
     const body = boxListBody(String(p.mapId ?? ""), p.fubenBoxes ?? [], {
       playerId: String(p.id),
@@ -8398,7 +8395,7 @@ const handlers: Record<number, Handler> = {
   981: (_d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) {
-      ctx.send(981, { freeCount: 0, adCount: 0, prizeList: [], bindGoldCount: 0, leiJiAwards: { list: [], str: '' }, bindDrillCount: 0 }, -1, uuid);
+      ctx.send(981, null, -1, uuid);
       return;
     }
     ctx.send(981, fwInfoPayload(p, (id) => countItem(p, id)), 0, uuid);
@@ -8617,7 +8614,7 @@ const handlers: Record<number, Handler> = {
     const page = Number(d?.intValue2 ?? 1);
     const listType = Number(d?.intValue3 ?? 1);
     const tab = Number(d?.intValue ?? 0);
-    if (!p) return ctx.send(1905, { linJuInfo: [], isLeftPage: 0, isRightPage: 0, maxPage: 1 }, -1, uuid);
+    if (!p) return ctx.send(1905, null, -1, uuid);
     const body = krNeighbors(p, tab, page, listType, world.allPlayers());
     ctx.send(1905, body, 0, uuid);
     ctx.log("KAOROU 1905 neighbor " + p.name + " page=" + page + "/" + body.maxPage + " n=" + body.linJuInfo.length);

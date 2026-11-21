@@ -57,6 +57,15 @@ const WAVES = [
   [1696, "ctx.send(1696, null, -1, uuid)", `ctx.send(1696, { prizeId: "", itemList: [], totalCount: 0, todayCount: 0 }, -1, uuid)`, "ctx.send(1696, { prizeId: r.prizeId, itemList, totalCount: draws, todayCount: r.prizes.length }, 0, uuid)"],
   [1907, "ctx.send(1907, null, -1, uuid)", "ctx.send(1907, { crossArenaRankPlayer: [], myRank: 0, myScore: 0, isHuiFang: 0, zhanliSum: 0, logId: '', teamId: 0 }, -1, uuid)", "ctx.send(1907, r.rankPayload, 0, uuid)"],
   [71, "ctx.send(71, null, -1, uuid)", "ctx.send(71, { it1: 0, it2: 0 }, -1, uuid)", "ctx.send(71, { it1: target.star, it2: target.starProgress }, 0, uuid)"],
+  // ---- 第251轮 Wave6：8 号 / 8 处（r251-wave6-sites/client 双审计 SAFE，非零值占位帧，errorNum字段号非2故解0静默） ----
+  [276, "ctx.send(276, null, -1, uuid)", "ctx.send(276, { logs: [{ name: '', intValue: 0, int2Value: 0 }] }, -1, uuid)", "ctx.send(276, body, 0, uuid)"],
+  [343, "ctx.send(343, null, -1, uuid)", "ctx.send(343, { boxes: [], playerId: '', magnificationCount: 0, teamMode: 0, allocationType: 4 }, -1, uuid)", "ctx.send(343, body, 0, uuid)"],
+  [727, "ctx.send(727, null, -1, uuid)", "ctx.send(727, { boxes: [], playerId: '', magnificationCount: 0, teamMode: 1, allocationType: 0 }, -1, uuid)", "ctx.send(727, body, 0, uuid)"],
+  [981, "ctx.send(981, null, -1, uuid)", "ctx.send(981, { freeCount: 0, adCount: 0, prizeList: [], bindGoldCount: 0, leiJiAwards: { list: [], str: '' }, bindDrillCount: 0 }, -1, uuid)", "ctx.send(981, fwInfoPayload(p, (id) => countItem(p, id)), 0, uuid)"],
+  [1108, "ctx.send(1108, null, -1, uuid)", "ctx.send(1108, {", "ctx.send(1108, gwBattleFieldPayload(p, st), 0, uuid)"],
+  [1116, "ctx.send(1116, null, -1, uuid)", "ctx.send(1116, { openTime: 86400, surplusOpenTime: 0, allOpenTime: 0, boxList: [], isBoxOpen: 0 }, -1, uuid)", "ctx.send(1116, gwBoxPayload(p, st), 0, uuid)"],
+  [1122, "ctx.send(1122, null, -1, uuid)", 'ctx.send(1122, { resultType: 0, guildStar: 0, serverId: "", oldRankScore: 0, newRankScore: 0, oldguildRank: 1, newguildRank: 1 }, -1, uuid)', "ctx.send(1122, body, 0, uuid)"],
+  [1905, "ctx.send(1905, null, -1, uuid)", "ctx.send(1905, { linJuInfo: [], isLeftPage: 0, isRightPage: 0, maxPage: 1 }, -1, uuid)", "ctx.send(1905, body, 0, uuid)"],
 ];
 for (const [id, neu, old, okFrame] of WAVES) {
   t(id + ' 拒绝帧 body=null', SRC.includes(neu));

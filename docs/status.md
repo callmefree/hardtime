@@ -1,8 +1,8 @@
-# 项目状态（2026-11-21 第 250 轮）
+# 项目状态（2026-11-21 第 251 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
 
-## 〇、滚动摘要头（第 250 轮复核，覆盖率/归类数字仍为第 237 轮权威实测，读这一节就够判断现状）
+## 〇、滚动摘要头（第 251 轮复核，覆盖率/归类数字仍为第 237 轮权威实测，读这一节就够判断现状）
 
 | 维度 | 当前值 | 取证命令 |
 | --- | --- | --- |
@@ -15,6 +15,10 @@
 | 权威数字来源 | 本表粗体数字与 `docs/ROADMAP.md` 由实测生成，**不要手改**；每轮以命令输出为准 | — |
 
 **最近几轮做了什么（细节见文末对应小节，最新在最前）**
+
+- **第251轮（Wave6 负码空帧化续作）**：verify-proto §8 item3 第六批，落地 r250-tier-a 额外发现的 8 号/8 处——276(!guild logs占位)、343/727(!room boxes/allocationType)、981(!fw freeCount/prizeList)、1108(!p||!st 战场多行 body)、1116(!st 宝箱)、1122(!p 公会战排名)、1905(!p 邻居页)，body→null。与前五轮不同：这批 body 含非零值占位（343 allocationType:4、1108 lv:1/closeTime:60、1116 openTime:86400、1122 oldguildRank/newguildRank:1、1905 maxPage:1、276 非空 logs、981 嵌套消息），不是严格零值空壳；但 ErrorMsg{repeated string param=1; int32 errorNum=2} 字段号均非 2，code<0 时客户端按 ErrorMsg 解出 errorNum=0 → showErrorByCode(0) 静默 return，改 null 无行为差异。R9 派 r251-wave6-sites/r251-wave6-client 双审计一致判 8 号全 SAFE、无排除项；探针在 -1 路径只读 code、成功帧才读 body；客户端消费点无 code<0 解引用 body 分支。code=-1、成功帧、相邻陷阱(342/983/1912/1918:8750/8733/8758/8790/944/947/1788)全不动。check-negcode-empty 135→159 断言。验证 159/159、三门禁全绿、隔离服全量验收见文末。
+
+
 
 - **第250轮（Wave5 负码空帧化续作）**：verify-proto §8 item3 第五批，继 F93/F94/F95/F96 后再改 14 号/20 处纯守卫早退空壳——1105(!p guildLeaderArrayList)、1118(!p skillPrograms)、1422(!p daoshi)、1202/1203(!paid strs)、917/919(!p id/strs)、1549×2(!paid strs)、1324×3(翻牌越界 str)、1182×3(翻牌空 str：pos<=0/!r.ok/无票回滚三处拒绝帧)、1684(!p id/strs)、1696(!p prizeId/itemList)、1907×2(!p 跨服排行)、71:10659(!target it1/it2)，body 空壳→null，code=-1 与成功帧/次级带体帧(71:10661/64/65/66 变量体)全不动。R9 派 r250-tier-a/r250-client 只读取证，两报告一致确认 14 号安全、排除 342/983/1538/1282/1482/1484/1487/62/642；额外发现 8 个安全号 276/343/727/981/1108/1116/1122/1905 留下一轮。check-negcode-empty 92→135 断言。验证 135/135、三门禁全绿、隔离服全量验收见文末。
 
@@ -4138,3 +4142,23 @@ node --check server/src/index.ts → SYNTAX_OK；node tools/check-negcode-empty.
 
 ### 六、边界
 本轮只做空壳→null 的字节等价替换，不改产品行为、不碰成功帧、不碰真机 9100 存档。verify-proto §8 剩余（4/682 形状、9 组同号异义、Tier A 剩余负码、404 零样本）留后续轮次；r250-tier-a 额外 8 个安全号（276/343/727/981/1108/1116/1122/1905）为下一轮 Wave6 直接输入。
+
+## 第251轮（Wave6 负码空帧化续作：8 处非零值占位帧 body→null + 静态守门扩至 159 断言）
+
+### 一、背景与依据
+verify-proto §8 item3 记录 9,327 帧 code<0 仍带响应体；客户端两版 NetClient.onDealMessage 对 code<0 一律按 S2C_20=ErrorMsg 解码，errorNum 缺省 0、showErrorByCode(0) 立即 return ⇒ 载荷静默丢弃。F91（1210 改 null）立样板，F93–F97 已连续五批把纯空壳拒绝帧改成空帧。本轮推进第六批，来源是 r250-tier-a 审计报告额外发现的 8 个安全号。
+
+### 二、R9 双审计（只写 .tmp，不改仓库）
+第250轮收口后即并行派两只只读取证子代理：r251-wave6-sites（/workspace/.tmp/r251-wave6-sites.md，138 行）逐处核对 send 点与探针断言，r251-wave6-client（/workspace/.tmp/r251-wave6-client.md，147 行）复核两版客户端消费点与反向陷阱。两报告一致判定 8 号/8 处全部 SAFE、本批无排除项：276 check-guildbossharm:221-229 成功帧读 logs；343/727 check-copy-scene:244-256 code=0 锁成功帧；981 check-fuwen:286-287 -1 只读 code（983 才是陷阱）；1108/1116/1122 check-guild-war:401-407/464-474/490-493 code=0 锁成功帧；1905 check-kaorou:249-250 -1 只读 code。客户端消费点 276 GuildBossHarmDlg、343 FubenBoxDlg/FubenView、727 TeamMapFubenView(0==t)/TeamFubenBoxDlg、981 FuwenCallDlg/RedPointManager、1108 GuildDuiJueDlg、1116 GuildPKBaokuDlg、1122 GuildBattleItem、1905 KaoRouFriendDlg，均无 code<0 解引用 body 分支。
+
+### 三、R7 裁决与落地
+8 号全部落地。这批 body 与前五轮不同——含非零值占位（343 allocationType:4、1108 lv:1/closeTime:60、1116 openTime:86400、1122 oldguildRank/newguildRank:1、1905 maxPage:1、276 非空 logs 数组、981 嵌套消息），不是严格字节等价替换。裁决依据：proto/gamepb.proto:1754-1757 与 proto/hot/gamepb.proto:2708-2711 的 ErrorMsg{repeated string param=1; int32 errorNum=2}，这些 body 的字段号均非 2，故 code<0 时解出 errorNum=0、客户端静默丢弃，改 null 无行为差异。已如实标注为「非零值占位帧」而非纯空壳。落地用 /workspace/.tmp/r251-replace.json（8 条 old→new，JSON 中转规避引号转义）+ /workspace/.tmp/r251-replace.py（每处 count==1 校验）：R251_REPLACE_OK total=8 bytes_delta=-784；1108 多行 body 合并成一行（故 diff 8 insertions/11 deletions）。code=-1、成功帧、相邻陷阱（342/983/1912/1918:8750/8733/8758/8790/944/947/1788）全部不动。
+
+### 四、验证（静态）
+node --check server/src/index.ts = SYNTAX_OK。tools/check-negcode-empty.mjs 追加 Wave6 8 号×3 断言（135→159），node tools/check-negcode-empty.mjs → NEGCODE_EMPTY pass=159 fail=0。三门禁全绿：EMPTY_PAYLOAD pass=20 fail=0 mode=static；coverage COVERAGE_GATE_GREEN（c2s=998/1007 gap=9 s2c=807/846 gap=39 handlers=1056 sends=1181）；proto VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0（SEND_NO_HOT_RESP=1 SEND_NO_OLD_RESP=202）；roadmap ROADMAP_UP_TO_DATE。git diff --stat：server/src/index.ts 8+/11-、tools/check-negcode-empty.mjs 9+。
+
+### 五、全量验收
+隔离服 HOT 9901（PROTO_DIR=hot PROTO_DROP_AUDIT=1 RD_GM=1）/ OLD 19901（PROTO_DIR 空），干净 world seed（/workspace/.tmp/r246-seed-fix.mjs），严禁并发 acceptance.sh；脚本 /workspace/.tmp/r251-final-run.sh，LOG_DIR=/workspace/.tmp/r251-final/accept，job bash-0885f1752b1648ce。job 已收口：ACC_RC=0，SUMMARY pass=136 fail=0 failed:(空)，ACCEPTANCE_ALL_GREEN，logs=/workspace/.tmp/r251-final/accept。隔离服 PID 96573/96574 已按 pidfile+cmdline 精确清理。本轮直接相关的 fuwen/kaorou/copy_scene(343/727)/guild_war(1108/1116/1122)/guildbossharm(276)/tuanben(1905 邻近) 等探针全程 PASS，无一 FAIL。
+
+### 六、边界
+本轮只做 -1 帧 body→null 的等价替换，不改产品行为、不碰成功帧、不碰真机 9100 存档。verify-proto §8 剩余（4/682 形状、9 组同号异义、404 零样本）留后续轮次；相邻陷阱号按 R7 保守原则继续排除。
