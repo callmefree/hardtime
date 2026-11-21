@@ -3536,7 +3536,9 @@ for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node too
 - 修法不是逐个探针传参（会漏），而是在 `tools/acceptance.sh` 头部加 `detect_world_of()`：读 `/proc/<pid>/environ` 按 `PORT` 认领服务进程，取它的 `WORLD_FILE` 自动导出 `WORLD_FILE` 与 `WORLD` 给所有探针，认领不到才回退仓库路径并打 WARN。
 - `halfyear` 的 `1318 兑换成功 code=0` 是独立的第二类问题（F33①：先发后立即读旧帧），改成 `waitHitsNew(A, 1318, n, 8000)` 帧计数轮询。
 - `rdcases/p3-misc.mjs` 4.4 期望值错：登录帧 `shengWangLv` 是**每个 type 一行**，不是「type×等级档 60 行」；实测 12 行 = `ShengWangData` 唯一 type 数，改为从配置推导而非硬编码。
-## 第 235 轮（真机 RD-0.2 两条 JS 异常治本 + 神契 realId 口径纠偏 + 进图判据标签化）
+
+### 6. 项目卡片记录（features）
+- 本轮给 `features` 卡新增 **F41**（真机两条 JS 异常治本 + 进图判据按标签统计）。写入时 `project_cards write` 以 items 整体替换卡片，历史条目被清空一次；正文按会话日志（`/home/dsh/.dsh/sessions/.../*.jsonl.zstd`）里的上一版快照完整恢复，条目 id 由 F20–F40 顺延为 **F42–F62**（内容逐条不变，单条 500 字符上限是工具口径）。恢复后 `project_cards read` 校验：features rev18 共 22 条（F42–F62 + F41），settings c1/c2/c3 与 requirements Q1 未受影响。## 第 235 轮（真机 RD-0.2 两条 JS 异常治本 + 神契 realId 口径纠偏 + 进图判据标签化）
 
 ### 1. 真机两轮复测（决定性）
 
