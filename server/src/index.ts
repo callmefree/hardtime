@@ -3443,7 +3443,7 @@ const handlers: Record<number, Handler> = {
   1105: (_d, ctx, uuid) => {
     const p = ctx.player;
     const st = p ? gwStateOf(p) : null;
-    if (!p || !st) return ctx.send(1105, { guildLeaderArrayList: [], guildActivityTeamInfo: [] }, -1, uuid);
+    if (!p || !st) return ctx.send(1105, null, -1, uuid);
     ctx.send(1105, gwLeaderArrayPayload(p, st), 0, uuid);
     ctx.log("GUILD WAR LEADER ARRAY " + st.guildId + " lanes=" + gwLaneSlots(gwRankOfScore(st.rankScore)).join(",") + " sign=" + st.signPlayers.length);
   },
@@ -3593,7 +3593,7 @@ const handlers: Record<number, Handler> = {
   // 1118 伙伴选择（无 req → GuildWarPartners）：与 279 同源，选中即可塞进 1104 的槽位
   1118: (_d, ctx, uuid) => {
     const p = ctx.player;
-    if (!p) return ctx.send(1118, { players: [], skillPrograms: [] }, -1, uuid);
+    if (!p) return ctx.send(1118, null, -1, uuid);
     const body = gwPartnersPayload(p);
     ctx.send(1118, body, 0, uuid);
     ctx.log("GUILD WAR PARTNERS " + p.name + " n=" + body.players.length);
@@ -4224,7 +4224,7 @@ const handlers: Record<number, Handler> = {
   // 1422 队伍查看（IdMsg{str mapId} → TeamFuBenPlayer）：GuildMoTaTeamLookDlg
   1422: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (!p) return ctx.send(1422, { players: [], leaderId: '', daoshi: [] }, -1, uuid);
+    if (!p) return ctx.send(1422, null, -1, uuid);
     const views = guildViews(ctx);
     ctx.send(1422, motaTeamPayload(p, views), 0, uuid);
     ctx.log('MOTA TEAM LOOK ' + p.name + ' map=' + String(d?.str ?? '-') + ' n=' + views.length);
@@ -6172,16 +6172,16 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1324, -1, uuid);
     const pos = Number(d?.it) || 0;
-    if (pos <= 0) return ctx.send(1324, { str: '' }, -1, uuid);
+    if (pos <= 0) return ctx.send(1324, null, -1, uuid);
     const cost = hyFlipCost();
     const drawn = p.halfyear?.flipped?.[String(pos)];
     if (!drawn && countItem(p, cost.tempId) < cost.count) {
-      ctx.send(1324, { str: '' }, -1, uuid);
+      ctx.send(1324, null, -1, uuid);
       ctx.log("HALFYEAR FLIP REJECT " + p.name + " pos=" + pos + " cost=" + cost.tempId);
       return;
     }
     const r = hyFlip(p, pos);
-    if (!r.ok) return ctx.send(1324, { str: '' }, -1, uuid);
+    if (!r.ok) return ctx.send(1324, null, -1, uuid);
     if (!r.already) {
       consumeItems(p, [cost]);
       grantSignItems(ctx, p, { items: r.items });
@@ -6296,7 +6296,7 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     const r = hjyEggDraw(p, d?.it);
     if (!p || !r.ok) {
-      ctx.send(1549, { strs: [] }, -1, uuid);
+      ctx.send(1549, null, -1, uuid);
       const [costId] = hjyDrawCost();
       ctx.log('HJY EGG DRAW ' + (p?.name ?? '-') + ' it=' + Number(d?.it ?? 0) + ' REJECT' +
         (p ? ' need=' + (r.cost[0]?.count ?? 0) + ' have=' + countItem(p, costId) : ' no-player'));
@@ -6308,7 +6308,7 @@ const handlers: Record<number, Handler> = {
       paid = consumeItems(p, r.cost);
       if (paid) for (const c of r.cost) pushItemStock(ctx, p, c.tempId);
     }
-    if (!paid) { ctx.send(1549, { strs: [] }, -1, uuid); ctx.log('HJY EGG DRAW ' + p.name + ' REJECT pay-fail'); return; }
+    if (!paid) { ctx.send(1549, null, -1, uuid); ctx.log('HJY EGG DRAW ' + p.name + ' REJECT pay-fail'); return; }
     if (r.grants.length) springGrantAwards(ctx, r.grants.map(([tempId, count]) => ({ tempId, count })));
     hjyEggAdd(p, r.eggIds);
     world.save();
@@ -6524,7 +6524,7 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     const r = tbSignClaim(p, String(d?.strValue ?? ''));
     if (!p || !r.ok) {
-      ctx.send(1202, { strs: [] }, -1, uuid);
+      ctx.send(1202, null, -1, uuid);
       ctx.log("TB SIGN CLAIM REJECT " + (p?.name ?? "-") + " id=" + String(d?.strValue ?? ''));
       return;
     }
@@ -6538,7 +6538,7 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     const r = tbSignAwardClaim(p, String(d?.str ?? ''));
     if (!p || !r.ok) {
-      ctx.send(1203, { strs: [] }, -1, uuid);
+      ctx.send(1203, null, -1, uuid);
       ctx.log("TB SIGN AWARD REJECT " + (p?.name ?? "-") + " id=" + String(d?.str ?? ''));
       return;
     }
@@ -6943,7 +6943,7 @@ const handlers: Record<number, Handler> = {
     const lane = Number(d?.it2 ?? 0) === 1 ? 1 : 0;
     const r = mtPassClaim(p, lane);
     if (!r.ok) {
-      ctx.send(1684, { id: 0, strs: [] }, -1, uuid);
+      ctx.send(1684, null, -1, uuid);
       ctx.log("MT PASS REJECT " + p.name + " lane=" + lane);
       return;
     }
@@ -7065,7 +7065,7 @@ const handlers: Record<number, Handler> = {
     const has = cost.length ? countItem(p, cost[0][0]) : 0;
     const r = mtDraw(p, pool, ten, has);
     if (!r.ok || has < need) {
-      ctx.send(1696, { prizeId: "", itemList: [], totalCount: 0, todayCount: 0 }, -1, uuid);
+      ctx.send(1696, null, -1, uuid);
       ctx.log("MT DRAW REJECT " + p.name + " pool=" + pool + " ten=" + (ten ? 1 : 0) + " has=" + has + " need=" + need);
       return;
     }
@@ -7237,7 +7237,7 @@ const handlers: Record<number, Handler> = {
     const id = String(d?.strValue ?? '');
     const r = labourSign(p, id);
     if (!r.ok) {
-      ctx.send(917, { id: 0, strs: [] }, -1, uuid);
+      ctx.send(917, null, -1, uuid);
       ctx.log("LABOUR SIGN REJECT " + p.name + " id=" + id);
       return;
     }
@@ -7260,7 +7260,7 @@ const handlers: Record<number, Handler> = {
     const lane = Number(d?.it2 ?? 0) === 1 ? 1 : 0;
     const r = labourPassClaim(p, lane);
     if (!r.ok) {
-      ctx.send(919, { id: 0, strs: [] }, -1, uuid);
+      ctx.send(919, null, -1, uuid);
       ctx.log("LABOUR PASS REJECT " + p.name + " lane=" + lane);
       return;
     }
@@ -7488,9 +7488,9 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1182, -1, uuid);
     const pos = Number(d?.it) || 0;
-    if (pos <= 0) return ctx.send(1182, { str: '' }, -1, uuid);
+    if (pos <= 0) return ctx.send(1182, null, -1, uuid);
     const r = xsFlip(p, pos);
-    if (!r.ok) return ctx.send(1182, { str: '' }, -1, uuid);
+    if (!r.ok) return ctx.send(1182, null, -1, uuid);
     if (!r.already) {
       const cost = xsFlipCost();
       if (!consumeItems(p, [cost])) {
@@ -7498,7 +7498,7 @@ const handlers: Record<number, Handler> = {
         const st = p.xinshou ?? {};
         if (st.flipped) delete st.flipped[String(pos)];
         world.save();
-        ctx.send(1182, { str: '' }, -1, uuid);
+        ctx.send(1182, null, -1, uuid);
         ctx.log("XINSHOU FLIP REJECT " + p.name + " pos=" + pos + " cost=" + cost.tempId);
         return;
       }
@@ -8636,11 +8636,11 @@ const handlers: Record<number, Handler> = {
   // 1907 GrillTiaoZhanTeam{teamInfo, id, type, yingdiId} -> CrossArenaRankInfo（跨服出征，回排名 + 推 1906 战报）
   1907: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (!p) return ctx.send(1907, { crossArenaRankPlayer: [], myRank: 0, myScore: 0 }, -1, uuid);
+    if (!p) return ctx.send(1907, null, -1, uuid);
     const req = krChallengeReqOf(d);
     const r = krChallenge(p, req, world.allPlayers(), false);
     if (!r.ok) {
-      ctx.send(1907, { crossArenaRankPlayer: [], myRank: 0, myScore: 0, isHuiFang: 0, zhanliSum: 0, logId: '', teamId: 0 }, -1, uuid);
+      ctx.send(1907, null, -1, uuid);
       ctx.log("KAOROU 1907 REJECT " + p.name + " reason=" + r.reason);
       return;
     }
@@ -10656,7 +10656,7 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 71, -1, uuid);
     const target = p.items.find((it) => it.uuid === String(d?.strValue ?? ''));
-    if (!target) return ctx.send(71, { it1: 0, it2: 0 }, -1, uuid);
+    if (!target) return ctx.send(71, null, -1, uuid);
     const cur = { star: target.star ?? 0, progress: target.starProgress ?? 0 };
     if (cur.star >= STAR_MAX) return ctx.send(71, { it1: cur.star, it2: cur.progress }, -1, uuid);
     const weapon = getEquip(target.tempId)?.mainType === 1;

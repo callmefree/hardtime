@@ -42,6 +42,21 @@ const WAVES = [
   [1111, "ctx.send(1111, null, -1, uuid)", "ctx.send(1111, { logInfoList: [] }, -1, uuid)", "ctx.send(1111, gwBattleLogPayload(p, st, tab), 0, uuid)"],
   [1115, "ctx.send(1115, null, -1, uuid)", "ctx.send(1115, { guildWarRank: [] }, -1, uuid)", "ctx.send(1115, body, 0, uuid)"],
   [1912, "ctx.send(1912, null, -1, uuid)", "ctx.send(1912, { items: [] }, -1, uuid)", "ctx.send(1912, krBagPayload(p), 0, uuid)"],
+  // ---- 第250轮 Wave5：14 号 / 20 处纯守卫早退空壳（r250 独立探针交叉，-1 路径只读 code） ----
+  [1105, "ctx.send(1105, null, -1, uuid)", "ctx.send(1105, { guildLeaderArrayList: [], guildActivityTeamInfo: [] }, -1, uuid)", "ctx.send(1105, gwLeaderArrayPayload(p, st), 0, uuid)"],
+  [1118, "ctx.send(1118, null, -1, uuid)", "ctx.send(1118, { players: [], skillPrograms: [] }, -1, uuid)", "ctx.send(1118, body, 0, uuid)"],
+  [1422, "ctx.send(1422, null, -1, uuid)", "ctx.send(1422, { players: [], leaderId: '', daoshi: [] }, -1, uuid)", "ctx.send(1422, motaTeamPayload(p, views), 0, uuid)"],
+  [1202, "ctx.send(1202, null, -1, uuid)", "ctx.send(1202, { strs: [] }, -1, uuid)", "ctx.send(1202, { strs: r.strs }, 0, uuid)"],
+  [1203, "ctx.send(1203, null, -1, uuid)", "ctx.send(1203, { strs: [] }, -1, uuid)", "ctx.send(1203, { strs: r.strs }, 0, uuid)"],
+  [917, "ctx.send(917, null, -1, uuid)", "ctx.send(917, { id: 0, strs: [] }, -1, uuid)", "ctx.send(917, { id: 1, strs: r.strs }, 0, uuid)"],
+  [919, "ctx.send(919, null, -1, uuid)", "ctx.send(919, { id: 0, strs: [] }, -1, uuid)", "ctx.send(919, { id: r.id, strs: r.strs }, 0, uuid)"],
+  [1549, "ctx.send(1549, null, -1, uuid)", "ctx.send(1549, { strs: [] }, -1, uuid)", "ctx.send(1549, { strs: r.strs }, 0, uuid)"],
+  [1324, "ctx.send(1324, null, -1, uuid)", "ctx.send(1324, { str: '' }, -1, uuid)", "ctx.send(1324, { str: r.awardId }, 0, uuid)"],
+  [1182, "ctx.send(1182, null, -1, uuid)", "ctx.send(1182, { str: '' }, -1, uuid)", "ctx.send(1182, { str: r.awardId }, 0, uuid)"],
+  [1684, "ctx.send(1684, null, -1, uuid)", "ctx.send(1684, { id: 0, strs: [] }, -1, uuid)", "ctx.send(1684, { id: r.id, strs: r.strs }, 0, uuid)"],
+  [1696, "ctx.send(1696, null, -1, uuid)", `ctx.send(1696, { prizeId: "", itemList: [], totalCount: 0, todayCount: 0 }, -1, uuid)`, "ctx.send(1696, { prizeId: r.prizeId, itemList, totalCount: draws, todayCount: r.prizes.length }, 0, uuid)"],
+  [1907, "ctx.send(1907, null, -1, uuid)", "ctx.send(1907, { crossArenaRankPlayer: [], myRank: 0, myScore: 0, isHuiFang: 0, zhanliSum: 0, logId: '', teamId: 0 }, -1, uuid)", "ctx.send(1907, r.rankPayload, 0, uuid)"],
+  [71, "ctx.send(71, null, -1, uuid)", "ctx.send(71, { it1: 0, it2: 0 }, -1, uuid)", "ctx.send(71, { it1: target.star, it2: target.starProgress }, 0, uuid)"],
 ];
 for (const [id, neu, old, okFrame] of WAVES) {
   t(id + ' 拒绝帧 body=null', SRC.includes(neu));
@@ -58,5 +73,6 @@ t('F91 样板 1210 未被波及', SRC.includes('ctx.send(1210, null, -1, uuid)')
 t('1918 次级带体分支原样保留（check-kaorou:336 钉死）', SRC.includes(`ctx.send(1918, { str: body ? logId : '' }, body ? 0 : -1, uuid)`));
 t('1109 次级带体帧原样保留（r.ok=false 仍带体）', SRC.includes("ctx.send(1109, gwCrossRankPayload(p, st), r.ok ? 0 : -1, uuid)"));
 t('1912 推送帧原样保留（krBagPayload）', SRC.includes('ctx.push(1912, krBagPayload(p))'));
+t('71 满星/缺钱次级带体分支原样保留', SRC.includes('ctx.send(71, { it1: cur.star, it2: cur.progress }, -1, uuid)'));
 console.log('NEGCODE_EMPTY pass=' + pass + ' fail=' + fail);
 process.exit(fail === 0 ? 0 : 1);

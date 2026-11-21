@@ -1,8 +1,8 @@
-# 项目状态（2026-11-21 第 249 轮）
+# 项目状态（2026-11-21 第 250 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
 
-## 〇、滚动摘要头（第 249 轮复核，覆盖率/归类数字仍为第 237 轮权威实测，读这一节就够判断现状）
+## 〇、滚动摘要头（第 250 轮复核，覆盖率/归类数字仍为第 237 轮权威实测，读这一节就够判断现状）
 
 | 维度 | 当前值 | 取证命令 |
 | --- | --- | --- |
@@ -15,6 +15,10 @@
 | 权威数字来源 | 本表粗体数字与 `docs/ROADMAP.md` 由实测生成，**不要手改**；每轮以命令输出为准 | — |
 
 **最近几轮做了什么（细节见文末对应小节，最新在最前）**
+
+- **第250轮（Wave5 负码空帧化续作）**：verify-proto §8 item3 第五批，继 F93/F94/F95/F96 后再改 14 号/20 处纯守卫早退空壳——1105(!p guildLeaderArrayList)、1118(!p skillPrograms)、1422(!p daoshi)、1202/1203(!paid strs)、917/919(!p id/strs)、1549×2(!paid strs)、1324×3(翻牌越界 str)、1182×3(翻牌空 str：pos<=0/!r.ok/无票回滚三处拒绝帧)、1684(!p id/strs)、1696(!p prizeId/itemList)、1907×2(!p 跨服排行)、71:10659(!target it1/it2)，body 空壳→null，code=-1 与成功帧/次级带体帧(71:10661/64/65/66 变量体)全不动。R9 派 r250-tier-a/r250-client 只读取证，两报告一致确认 14 号安全、排除 342/983/1538/1282/1482/1484/1487/62/642；额外发现 8 个安全号 276/343/727/981/1108/1116/1122/1905 留下一轮。check-negcode-empty 92→135 断言。验证 135/135、三门禁全绿、隔离服全量验收见文末。
+
+
 
 - **第249轮（Wave4 负码空帧化续作）**：verify-proto §8 item3 第四批，继 F93/F94/F95 后再改 6 处纯守卫早退空壳——200(!p skillSetInfo)、1103(!p guildPlayerArrayList)、1109/1111/1115(!p||!st 公会战榜)，加上 1912(!p items，经 r249-client 独立复核推翻 F95 deferral——客户端 KaoRouBagDlg:1038 与 KaoRouManager:1431 双 code=0 守卫、探针 check-kaorou:252 用 ??[] 兜底 null)。body 空壳→null，code=-1、成功帧、次级带体帧(1109 r.ok=false、1912 push)全不动。R9 两只读子代理 r249-client(客户端消费点反向陷阱)、r249-tier-a(Tier A 下一批站点)；排除 1920:8755(F81 静态钉死同业务语义+未登录不可达 ROI 低)、1881(函数调用非空壳)、501/502/503(共享 empty 变量)。守门 72→92 断言。三门禁全绿、全量 136/136。
 
@@ -4114,3 +4118,23 @@ F91（1210）/F93（Wave1）/F94（Wave2）/F95（Wave3）已把 23 处纯守卫
 
 ### 六、边界
 本轮只做空壳→null 的字节等价替换，不改任何产品行为、不碰成功帧、不碰真机 9100 存档。verify-proto §8 剩余（4/682 形状、9 组同号异义、Tier A 剩余负码、404 零样本）留后续轮次评估；4/682 与同号异义属高风险（牵 1056 handler/登录族兜底），404 零样本 ROI 低。
+
+## 第250轮（Wave5 负码空帧化续作，verify-proto §8 item3 第五批）
+
+### 一、背景与目标
+承接 F93/F94/F95/F96 四批负码空帧化，继续把 code=-1 拒绝帧里「空壳对象/零值」响应体改成 null，消除客户端按 S2C_20=ErrorMsg 解 body 时的 varint 越界（RangeError）与静默误解码。依据 verify-proto.md §8 item3：9,327 帧 code<0 带体，F91 已立 null 样板；两版 NetClient.onDealMessage 在 code<0 时 body 恒 null。
+
+### 二、R9 取证与 R7 裁决
+派两只只读取证子代理：r250-tier-a（全仓 289 处 code=-1 扫描、50 处纯字面量/42 号，28 处/22 号安全候选分 P1/P2/P3，9 号陷阱，/workspace/.tmp/r250-tier-a-audit.md）、r250-client（客户端消费点与探针契约反向复核，20 号/23 处安全候选，/workspace/.tmp/r250-client-audit.md）。两报告与主线扫描 /workspace/.tmp/r250-scan.mjs、探针交叉 /workspace/.tmp/r250-probe-detail.txt 一致。R7 拍板取 14 号/20 处，均满足「-1 路径只读 code／成功帧读 body」判据；排除陷阱：342(check-c2:89 -1 读 it3)、983(check-empty-payload:65 静态钉死+check-fuwen)、1538(check-fate:512 -1 读 str 无兜底)、1282(check-smbz:322 要求 .d 真值)、1482/1484/1487(check-tbc:324/393/418 要求 .d 真值)、62/642(F70/F81 探针契约)、1114(myIntVlRank:"0" 非空串非 0 字节，不在本批)。判据沿用：探针 -1 路径只读 .code=安全；解引用 .d.<field> 或要求 .d 真值=陷阱；??[]/??{} 兜底=安全；.d 读取在 code=0 成功帧与空壳改动无关。
+
+### 三、落地改动
+server/src/index.ts 共 20 处 body 字面量→null（1105:3446、1118:3596、1422:4227、1202:6527、1203:6541、917:7240、919:7263、1549:6299/6311、1324:6175/6179/6184、1182:7491/7493/7501（翻牌三处纯空壳拒绝帧）、1684:6946、1696:7068、1907:8639/8643、71:10659）。71 的 :10661/:10664/:10665/:10666 四个带变量体次级分支保留（check-starstat:205 waitF 要 f.d 且带真实值）；1182:7501 经核实是「无票回滚后拒绝帧」（world.save 后的 ctx.send(1182,{str:''},-1)），不是 revert 快照，body 纯空壳改 null 合规。code=-1、uuid、成功帧、次级带体帧、world.save 时序全不动。tools/check-negcode-empty.mjs WAVES 追加 14 号×3 断言 + 71 次级分支保留 1 条，92→135 断言。
+
+### 四、静态验证
+node --check server/src/index.ts → SYNTAX_OK；node tools/check-negcode-empty.mjs → pass=135 fail=0；node tools/check-empty-payload.mjs → pass=20 fail=0 static。三门禁：coverage COVERAGE_GATE_GREEN（c2s=998/1007 gap9、s2c=807/846 gap39、handlers=1056 sends=1181）；proto VERDICT=PROTO_COMPAT_FULL_OK（SEND_NO_HOT_RESP=1、SEND_NO_OLD_RESP=209、blocked_signals=0）；roadmap ROADMAP_UP_TO_DATE。
+
+### 五、全量验收
+隔离服 HOT 9900（PROTO_DIR=hot PROTO_DROP_AUDIT=1 RD_GM=1）/ OLD 19900（PROTO_DIR 空），干净 world seed（/workspace/.tmp/r246-seed-fix.mjs），严禁并发 acceptance.sh；LOG_DIR=/workspace/.tmp/r250-final/accept。结果见下方收口实测。
+
+### 六、边界
+本轮只做空壳→null 的字节等价替换，不改产品行为、不碰成功帧、不碰真机 9100 存档。verify-proto §8 剩余（4/682 形状、9 组同号异义、Tier A 剩余负码、404 零样本）留后续轮次；r250-tier-a 额外 8 个安全号（276/343/727/981/1108/1116/1122/1905）为下一轮 Wave6 直接输入。
