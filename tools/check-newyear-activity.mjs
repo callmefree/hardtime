@@ -62,6 +62,17 @@ if (UNIT) {
   ck('nyFishValid 元旦鱼店', m.nyFishValid('101101', false) === true);
   ck('nyFishValid TBC 鱼店', m.nyFishValid('101301', true) === true);
   ck('nyFishValid 未知拒绝', m.nyFishValid('nope', false) === false);
+  // 第 241 轮：666/1666 鱼店购买真实化闭环（配置 101101 cost=10032x2 buyNum=1 awards=I0070008x1）
+  ck('nyFishCostIds 读真实材料', JSON.stringify(m.nyFishCostIds('101101', false)) === JSON.stringify(['10032']));
+  const fb = () => ({ id: 'p1', items: [{ uuid: 'u1', tempId: '10032', count: 10, bag: 0, slot: 1 }], money: 0, gold: 0, newyear: {} });
+  const f1 = fb(); const fb1 = m.nyFishBuy(f1, '101101', false, 1);
+  ck('nyFishBuy 成功', fb1.ok === true && fb1.used === 1);
+  ck('nyFishBuy 扣材料 10→8', f1.items[0].count === 8);
+  ck('nyFishBuy awards 取配置', fb1.awards.length === 1 && fb1.awards[0].tempId === 'I0070008' && fb1.awards[0].count === 1);
+  ck('nyFishBuy 限购二次拒绝', m.nyFishBuy(f1, '101101', false, 1).reason === 'limit');
+  const f2 = fb(); f2.items[0].count = 1;
+  ck('nyFishBuy 材料不足拒绝', m.nyFishBuy(f2, '101101', false, 1).reason === 'not-enough');
+  ck('nyFishBuy 未知 id 拒绝', m.nyFishBuy(fb(), 'nope', false, 1).reason === 'no-row');
   const fw = m.nyFuwenPayload({ key: 'rune-x', value: 3 });
   ck('nyFuwenPayload key 回显', fw.strValue === 'rune-x');
   ck('nyFuwenPayload value>=1', fw.intValue4 === 3);
@@ -86,7 +97,7 @@ const frame = (id, uuid, body) => {
 };
 const enc = (id, o) => { const n = msgmap.req[String(id)]; if (!n || o === null) return Buffer.alloc(0); const t = root.lookupType(n); return Buffer.from(t.encode(t.fromObject(o)).finish()); };
 const dec = (id, buf) => { const n = msgmap.resp[String(id)]; if (!n) return null; const t = root.lookupType(n); return t.toObject(t.decode(buf), { longs: Number, defaults: false }); };
-const WATCH = new Set([3, 20, 666, 672, 673, 675, 676, 995, 1666]);
+const WATCH = new Set([3, 20, 666, 667, 672, 673, 675, 676, 995, 1666, 1667, 10, 15, 33]); // 第241轮：667/1667 推送 + 背包/货币帧
 
 function client(startSeq) {
   const ws = new WebSocket('ws://' + HOST + ':' + PORT);
@@ -181,15 +192,24 @@ else ck('676 OLD 空 ack', f676.code === 0 && f676.bodyLen === 0);
 
 // —— 666 / 1666 鱼店购买入口（无 resp 类型）——
 a.clear();
+a.clear();
 u = await a.send(666, { intValue: 1, strValue: '101101', intValue2: 1 });
+// 第241轮：666 真实化——ack code=0（空帧保留）+ push 667 刷新鱼店。材料不足时 code=-1。
 const f666 = await waitF(() => anyResp(a, 666, u));
-ck('666 code=0 空帧', !!f666 && f666.code === 0 && f666.bodyLen === 0);
+ck('666 有回帧', !!f666);
+if (TABLE === 'hot') {
+  ck('666 code=0 或材料不足 -1', !!f666 && (f666.code === 0 || f666.code === -1));
+  if (f666?.code === 0) ck('666 成功推 667 刷新', await waitF(() => a.got.some((f) => f.id === 667), 2000) !== null);
+} else ck('666 OLD 空 ack', !!f666 && f666.code === 0 && f666.bodyLen === 0);
+a.clear();
 a.clear();
 u = await a.send(1666, { intValue: 1, strValue: '101301', intValue2: 1 });
 const f1666 = await waitF(() => anyResp(a, 1666, u));
 ck('1666 有回帧', !!f1666);
-if (TABLE === 'hot') ck('1666 code=0 空帧', f1666.code === 0 && f1666.bodyLen === 0);
-else ck('1666 OLD 空 ack', f1666.code === 0 && f1666.bodyLen === 0);
+if (TABLE === 'hot') {
+  ck('1666 code=0 或材料不足 -1', !!f1666 && (f1666.code === 0 || f1666.code === -1));
+  if (f1666?.code === 0) ck('1666 成功推 1667 刷新', await waitF(() => a.got.some((f) => f.id === 1667), 2000) !== null);
+} else ck('1666 OLD 空 ack', !!f1666 && f1666.code === 0 && f1666.bodyLen === 0);
 
 // —— 995 符文福利 ——
 a.clear();

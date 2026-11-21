@@ -222,6 +222,8 @@ import {
 // 第 148 轮：元旦/新春活动族 672/673/675/676/666/1666/995（面板 + 领取 + 购买回执，见 server/src/newyearactivity.ts）
 import {
   nyClaim,
+  nyFishBuy,
+  nyFishCostIds,
   nyFishValid,
   nyFuwenPayload,
   nyPanelPayload,
@@ -232,6 +234,8 @@ import {
   afPassStrs,
   afGiftAck,
   afExchangeValid,
+  afExchangeBuy,
+  afExchangeCoinId,
   afEggsDraw,
   afEggsRecord,
   afYuanJingGift,
@@ -1580,6 +1584,93 @@ function bsRefund(ctx: Ctx, p: PlayerRecord, refunds: Array<{ tempId: string; co
 
 function bsSnap(p: PlayerRecord): any { return p.baoshi ? JSON.parse(JSON.stringify(p.baoshi)) : undefined; }
 function bsRestore(p: PlayerRecord, snap: any): void { p.baoshi = snap; }
+
+// ── 第 241 轮：666/1666 鱼店购买真实化（F67 帧序：扣材料 S2C_10 增量 → 发奖 → world.save → ack → push 667/1667） ──
+function fishShopBuy(d: any, ctx: Ctx, uuid: number, qingRen: boolean): void {
+  const p = ctx.player;
+  if (!p) return ackCode(ctx, qingRen ? 1666 : 666, -1, uuid);
+  const id = qingRen ? 1666 : 666;
+  const idRaw = d?.strValue;
+  const qty = Math.max(1, Math.floor(Number(d?.intValue2 ?? 1) || 1));
+  // 扣前快照：材料摞的 uuid -> 数量/槽位，扣完只发变化项（与 1054 hcSpend 同口径）
+  const snap = new Map<string, Map<string, { count: number; bag: number; slot: number }>>();
+  for (const tid of nyFishCostIds(idRaw, qingRen)) {
+    const m = new Map<string, { count: number; bag: number; slot: number }>();
+    for (const it of p.items) {
+      if (it.tempId !== tid) continue;
+      m.set(it.uuid, { count: Number(it.count) || 0, bag: Number(it.bag ?? 0) || 0, slot: Number(it.slot ?? 0) || 0 });
+    }
+    snap.set(tid, m);
+  }
+  const r = nyFishBuy(p, idRaw, qingRen, qty);
+  if (!r.ok) {
+    ctx.log('FISH ' + id + ' reject id=' + String(idRaw ?? '-') + ' reason=' + r.reason);
+    return ackCode(ctx, id, -1, uuid);
+  }
+  // 1) 材料扣减增量：整摞消失进 delList、数量变化进 uptList
+  const delList: Array<Record<string, unknown>> = [];
+  const uptList: Array<Record<string, unknown>> = [];
+  const alive = new Map(p.items.map((it) => [it.uuid, Number(it.count) || 0] as [string, number]));
+  for (const [tid, m] of snap) {
+    for (const [u, s] of m) {
+      const c = alive.get(u);
+      if (c === undefined) delList.push({ uuid: u, tempId: tid, count: s.count, currIndexX: s.bag, currIndexY: s.slot });
+      else if (c !== s.count) uptList.push({ uuid: u, tempId: tid, count: c, currIndexX: s.bag, currIndexY: s.slot, tarIndexX: s.bag, tarIndexY: s.slot });
+    }
+  }
+  if (delList.length || uptList.length) ctx.send(10, { addList: [], delList, uptList, operate: 1 }, 0, 0);
+  // 2) 产物：10002→money、10023→幻化币属性、其余 I/SC→背包（grantFwItem 全口径）
+  for (const a of r.awards) grantFwItem(ctx, a.tempId, a.count);
+  world.save();
+  ackCode(ctx, id, 0, uuid);
+  // 3) 无 resp 号：push 667/1667 让客户端刷新鱼店（复用已下发号，覆盖率零漂移）
+  const payload = lzFishShopPayload(String(idRaw ?? ''), r.used); // 667/1667 同构 {intValue,strValue}
+  ctx.send(qingRen ? 1667 : 667, payload, 0, 0);
+  ctx.log('FISH ' + id + ' ok id=' + String(idRaw ?? '-') + ' qty=' + qty + ' used=' + r.used
+    + ' cost=' + r.cost.map((c) => c.tempId + 'x' + c.count).join(',') + ' awards=' + r.awards.map((a) => a.tempId + 'x' + a.count).join(','));
+}
+
+// ── 第 241 轮：908 愚人节兑换真实化 ──
+function afExchangeBuyHandler(d: any, ctx: Ctx, uuid: number): void {
+  if (!isHot()) return ackCode(ctx, 908, 0, uuid);
+  const p = ctx.player;
+  if (!p) return ackCode(ctx, 908, -1, uuid);
+  const payId = afExchangeCoinId();
+  // 扣前快照：支付币摞的 uuid -> 数量/槽位（1054 同口径，扣完只发变化项）
+  const snap = new Map<string, { count: number; bag: number; slot: number }>();
+  for (const it of p.items) {
+    if (it.tempId !== payId) continue;
+    snap.set(it.uuid, { count: Number(it.count) || 0, bag: Number(it.bag ?? 0) || 0, slot: Number(it.slot ?? 0) || 0 });
+  }
+  const r = afExchangeBuy(p, d?.strValue, d?.intValue); // 客户端只发 {intValue:数量, strValue:id}
+  if (!r.ok) {
+    ctx.log('APRIL 908 reject id=' + String(d?.strValue ?? '-') + ' reason=' + r.reason);
+    return ackCode(ctx, 908, -1, uuid);
+  }
+  // 1) 支付币扣减增量：整摞消失进 delList、数量变化进 uptList
+  const delList: Array<Record<string, unknown>> = [];
+  const uptList: Array<Record<string, unknown>> = [];
+  const alive = new Map(p.items.map((it) => [it.uuid, Number(it.count) || 0] as [string, number]));
+  for (const [u, s] of snap) {
+    const c = alive.get(u);
+    if (c === undefined) delList.push({ uuid: u, tempId: payId, count: s.count, currIndexX: s.bag, currIndexY: s.slot });
+    else if (c !== s.count) uptList.push({ uuid: u, tempId: payId, count: c, currIndexX: s.bag, currIndexY: s.slot, tarIndexX: s.bag, tarIndexY: s.slot });
+  }
+  if (delList.length || uptList.length) ctx.send(10, { addList: [], delList, uptList, operate: 1 }, 0, 0);
+  // 2) 产物发放：10002→money、10023→幻化币属性、10001/10004→对应钱包，其余 I/SC→背包
+  for (const a of r.awards) {
+    if (a.tempId === '10023') {
+      p.huanCoin = (p.huanCoin ?? 0) + a.count;
+      pushAttrs(ctx, p.id, [{ key: 10023, value: String(p.huanCoin) }], 0);
+    } else {
+      grantFwItem(ctx, a.tempId, a.count);
+    }
+  }
+  world.save();
+  ackCode(ctx, 908, 0, uuid);
+  ctx.log('APRIL 908 ok id=' + String(d?.strValue ?? '-') + ' cost=' + r.cost + ' pay=' + payId
+    + ' awards=' + r.awards.map((a) => a.tempId + 'x' + a.count).join(',') + ' used=' + r.used);
+}
 
 const handlers: Record<number, Handler> = {
   // ---- 聊天（CHANNEL_TAG: 0 当前/1 世界/2 分组/3 公会/4 私聊/5 全部/6 市场）----
@@ -4551,11 +4642,7 @@ const handlers: Record<number, Handler> = {
     ctx.send(906, afGiftAck(d?.intValue, d?.strValue), 0, uuid);
     ctx.log('APRIL 906 gift type=' + String(d?.intValue ?? '-') + ' id=' + String(d?.strValue ?? '-'));
   },
-  908: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 908, 0, uuid);
-    ackCode(ctx, 908, afExchangeValid(d?.strValue) ? 0 : -1, uuid);
-    ctx.log('APRIL 908 exchange id=' + String(d?.strValue ?? '-'));
-  },
+  908: (d, ctx, uuid) => afExchangeBuyHandler(d, ctx, uuid),
   911: (_d, ctx, uuid) => {
     if (!isHot()) return ackCode(ctx, 911, 0, uuid);
     ctx.send(911, actFundPayload('apr'), 0, uuid);
@@ -5112,16 +5199,16 @@ const handlers: Record<number, Handler> = {
     ctx.log('NEWYEAR 676 claim type=' + String(d?.intValue ?? '-') + ' id=' + String(d?.strValue ?? '-') + ' used=' + r.used);
   },
   666: (d, ctx, uuid) => {
-    if (!nyFishValid(d?.strValue, false)) return ackCode(ctx, 666, -1, uuid);
-    // 666/1666 两表都没有 resp 类型：只回 code 帧（客户端 sendMsgCallBack 只读 code）
-    ackCode(ctx, 666, 0, uuid);
-    ctx.log('NEWYEAR 666 fish id=' + String(d?.strValue ?? '-'));
+    // OLD 客户端维持历史行为（校验配置存在即 ack0，不扣不发）；真实化只在 HOT 付费路径生效。
+    if (!isHot()) {
+      if (!nyFishValid(d?.strValue, false)) return ackCode(ctx, 666, -1, uuid);
+      return ackCode(ctx, 666, 0, uuid);
+    }
+    return fishShopBuy(d, ctx, uuid, false);
   },
   1666: (d, ctx, uuid) => {
     if (!isHot()) return ackCode(ctx, 1666, 0, uuid);
-    if (!nyFishValid(d?.strValue, true)) return ackCode(ctx, 1666, -1, uuid);
-    ackCode(ctx, 1666, 0, uuid);
-    ctx.log('NEWYEAR 1666 tbc fish id=' + String(d?.strValue ?? '-'));
+    return fishShopBuy(d, ctx, uuid, true);
   },
   995: (d, ctx, uuid) => {
     if (!isHot()) return ackCode(ctx, 995, 0, uuid);

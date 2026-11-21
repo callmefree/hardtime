@@ -44,6 +44,21 @@ if (UNIT) {
   ck('906 回执 it=0', m.afGiftAck(0, '1').it === 0);
   ck('908 真 id 合法', m.afExchangeValid(ex[0]) === true);
   ck('908 未知 id 拒绝', m.afExchangeValid('999999') === false);
+  // 第 241 轮：908 兑换真实化闭环（支付币 id=配置 duihuanItemId，id=1 currPrice=1 buyNum=-1 awards=10002,80）
+  const coinId = m.afExchangeCoinId();
+  ck('afExchangeCoinId 取配置', coinId === 'I0120056');
+  const eb = () => ({ id: 'p1', items: [{ uuid: 'u1', tempId: coinId, count: 5, bag: 0, slot: 1 }], money: 0, gold: 0, newyear: {} });
+  const e1b = m.afExchangeBuy(eb(), '1', 1);
+  ck('afExchangeBuy 成功', e1b.ok === true && e1b.cost === 1);
+  ck('afExchangeBuy awards 取配置', e1b.awards.length === 1 && e1b.awards[0].tempId === '10002' && e1b.awards[0].count === 80);
+  const eb2 = eb(); const b1 = m.afExchangeBuy(eb2, '1', 1);
+  ck('afExchangeBuy 扣支付币 5→4', eb2.items[0].count === 4);
+  ck('afExchangeBuy 同 id 累计台账', b1.used === 1);
+  const eb3 = eb(); eb3.items[0].count = 0;
+  ck('afExchangeBuy 支付币不足拒绝', m.afExchangeBuy(eb3, '1', 1).reason === 'not-enough');
+  ck('afExchangeBuy 未知 id 拒绝', m.afExchangeBuy(eb(), '999999', 1).reason === 'no-config');
+  const eb4 = eb(); const b2 = m.afExchangeBuy(eb4, '1', 2);
+  ck('afExchangeBuy 数量倍数 cost/awards/扣币', b2.ok === true && b2.cost === 2 && b2.awards[0].count === 160 && eb4.items[0].count === 3);
 
   const e1 = m.afEggsDraw(1);
   const e5 = m.afEggsDraw(5);
@@ -83,7 +98,7 @@ const frame = (id, uuid, body) => {
 };
 const enc = (id, o) => { const n = msgmap.req[String(id)]; if (!n || o === null) return Buffer.alloc(0); const t = root.lookupType(n); return Buffer.from(t.encode(t.fromObject(o)).finish()); };
 const dec = (id, buf) => { const n = msgmap.resp[String(id)]; if (!n) return null; const t = root.lookupType(n); return t.toObject(t.decode(buf), { longs: Number, defaults: false }); };
-const WATCH = new Set([3, 20, 902, 904, 906, 908, 911, 1862, 1863, 1865]);
+const WATCH = new Set([3, 20, 902, 904, 906, 908, 911, 1862, 1863, 1865, 10, 11, 15, 33]); // 第241轮：908 产物帧
 
 function client(startSeq) {
   const ws = new WebSocket('ws://' + HOST + ':' + PORT);
@@ -143,7 +158,8 @@ for (const id of IDs) {
   if (id === 902) ck('902 strs 非空', Array.isArray(f.d?.strs) && f.d.strs.length >= 1);
   if (id === 904) ck('904 strs 非空', Array.isArray(f.d?.strs) && f.d.strs.length >= 1);
   if (id === 906) ck('906 it=0', Number(f.d?.it) === 0);
-  if (id === 908) ck('908 空 ack', f.bodyLen === 0);
+  // 第241轮：908 真实化——ack 仍是空帧，产物走货币/背包帧（备料副本下应成功）
+  if (id === 908) ck('908 产物货币帧', await waitF(() => a.got.some((g) => g.id === 15 || g.id === 11 || g.id === 10 || g.id === 33), 2000) !== null);
   if (id === 911) ck('911 FundInfo.list 非空', Array.isArray(f.d?.list) && f.d.list.length >= 1);
   if (id === 1862) ck('1862 strs=3', Array.isArray(f.d?.strs) && f.d.strs.length === 3);
   if (id === 1863) ck('1863 list 非空', Array.isArray(f.d?.list) && f.d.list.length >= 1);

@@ -72,6 +72,63 @@ export function afExchangeValid(idRaw: string | undefined): boolean {
   return idsOf('AprilFoolsExchangeData').includes(id);
 }
 
+// ── 第 241 轮：908 愚人节兑换真实化（R5/R6：支付币 id、扣费数量、产物全取仓库配置） ──
+import type { PlayerRecord as AfPlayer } from './store.ts';
+export type AfBuy = { ok: boolean; reason?: string; used: number; payId: string; cost: number; awards: Array<{ tempId: string; count: number }> };
+
+/** 支付币 id：AprilFoolsConstData.duihuanItemId（仓库内真实配置，当前 I0120056）。 */
+export function afExchangeCoinId(): string {
+  const row = readTable('AprilFoolsConstData').find((r) => String(r.key ?? '') === 'duihuanItemId');
+  return String(row?.value ?? '').trim();
+}
+
+function exchangeRow(id: string): Row | null {
+  return readTable('AprilFoolsExchangeData').find((r) => String(r.id) === id) ?? null;
+}
+
+/** 908 兑换购买：currPrice=支付币数量(int)、buyNum=限购、awards=产物，全部取自仓库配置。
+ *  原子扣支付币（先校验再扣）+ 写 p.newyear 限购台账；发奖/推送/world.save() 由调用方负责（F67 帧序）。
+ *  客户端 AprilFoolsBuyView 只发 {intValue:数量, strValue:id}，无版本字段；verNum 列由客户端配置视图筛选，
+ *  服务端只验 id 存在与配置合法，不做期号过滤（无可证伪的版本入参，避免误拒合法兑换）。 */
+export function afExchangeBuy(
+  p: AfPlayer | null | undefined, idRaw: unknown, qtyRaw: unknown
+): AfBuy {
+  const id = String(idRaw ?? '').trim();
+  const row = exchangeRow(id);
+  const payId = afExchangeCoinId();
+  const empty: AfBuy = { ok: false, used: 0, payId, cost: 0, awards: [] };
+  if (!p || !row || !payId) return { ...empty, reason: 'no-config' };
+  const qty = Math.max(1, Math.floor(Number(qtyRaw ?? 1) || 1));
+  const key = 'ny:april:' + id;
+  const st = (p.newyear ??= {});
+  const used = Number(st[key] ?? 0) || 0;
+  const limit = row.buyNum === undefined || row.buyNum === '' ? -1 : Number(row.buyNum);
+  const price = Math.max(0, Math.floor(Number(row.currPrice ?? 0) || 0));
+  const cost = price * qty;
+  const awards: Array<{ tempId: string; count: number }> = [];
+  for (const seg of String(row.awards ?? '').split(';')) {
+    const parts = seg.split(',');
+    const tid = (parts[0] ?? '').trim();
+    const c = Math.floor(Number(parts[1] ?? 0) || 0);
+    if (tid && c > 0) awards.push({ tempId: tid, count: c * qty });
+  }
+  if (!awards.length || price <= 0) return { ...empty, reason: 'bad-config', used, cost, awards };
+  if (limit >= 0 && used + qty > limit) return { ...empty, reason: 'limit', used, cost, awards };
+  const have = (p.items ?? []).filter((i) => i.tempId === payId).reduce((n, i) => n + (Number(i.count) || 0), 0);
+  if (have < cost) return { ok: false, reason: 'not-enough', used, cost, awards };
+  let left = cost;
+  for (const it of (p.items ?? []) as Array<{ tempId?: string; count?: number }>) {
+    if (left <= 0) break;
+    if (it.tempId !== payId) continue;
+    const take = Math.min(Number(it.count) || 0, left);
+    it.count = (Number(it.count) || 0) - take;
+    left -= take;
+  }
+  p.items = ((p.items ?? []) as Array<{ count?: number }>).filter((i) => (Number(i.count) || 0) > 0);
+  st[key] = used + qty;
+  return { ok: true, used: used + qty, payId, cost, awards };
+}
+
 /** 1862 砸蛋：按次数从 AprilFoolsEggsData 真实 id 中确定性抽取，strs 必非空。 */
 export function afEggsDraw(itRaw: number | undefined): { strs: string[] } {
   const ids = idsOf('AprilFoolsEggsData');

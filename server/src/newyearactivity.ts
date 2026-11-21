@@ -137,11 +137,74 @@ export function nyClaim(
   return { ok: true, used: used + 1 };
 }
 
-/** 666 / 1666 鱼店入口：只回 code 帧；这里仅做行存在性校验。 */
+/** 666 / 1666 鱼店入口：配置行存在性校验（真实扣发交由 nyFishBuy）。 */
 export function nyFishValid(idRaw: unknown, qingRen: boolean): boolean {
   const id = String(idRaw ?? '').trim();
   const table = qingRen ? 'LbFishShopTbcData' : 'LbFishShopData';
   return readTable(table).some((r) => String(r.id) === id);
+}
+
+// ── 第 241 轮：666/1666 鱼店购买真实化（R5/R6：全部取仓库内配置，无自设计值） ──
+export type ShopPair = { tempId: string; count: number };
+export type ShopBuy = { ok: boolean; reason?: string; used: number; cost: ShopPair[]; awards: ShopPair[] };
+
+/** 配置行 'I0070008,1;10002,200' → [{tempId,count}]（分号分段、逗号分隔，坏段丢弃）。 */
+function parsePairs(raw: string | undefined): ShopPair[] {
+  const out: ShopPair[] = [];
+  for (const seg of String(raw ?? '').split(';')) {
+    const parts = seg.split(',');
+    const tempId = (parts[0] ?? '').trim();
+    const count = Math.floor(Number(parts[1] ?? 0) || 0);
+    if (tempId && count > 0) out.push({ tempId, count });
+  }
+  return out;
+}
+
+function fishRow(id: string, qingRen: boolean): Row | null {
+  return readTable(qingRen ? 'LbFishShopTbcData' : 'LbFishShopData').find((r) => String(r.id) === id) ?? null;
+}
+
+/** 鱼店材料的 tempId 列表（供扣前快照推 S2C_10 增量）。 */
+export function nyFishCostIds(idRaw: unknown, qingRen: boolean): string[] {
+  const row = fishRow(String(idRaw ?? '').trim(), qingRen);
+  return row ? parsePairs(row.currPrice).map((c) => c.tempId) : [];
+}
+
+/** 鱼店购买：currPrice=背包材料「道具id,数量」、buyNum=限购、awards=产物，全部取自仓库配置表。
+ *  原子扣材料（先全量校验再扣，无部分扣）+ 写 p.newyear 限购台账；推送与 world.save() 由调用方负责（F67 帧序）。 */
+export function nyFishBuy(
+  p: PlayerRecord | null | undefined, idRaw: unknown, qingRen: boolean, qtyRaw: unknown
+): ShopBuy {
+  const id = String(idRaw ?? '').trim();
+  const row = fishRow(id, qingRen);
+  const empty: ShopBuy = { ok: false, used: 0, cost: [], awards: [] };
+  if (!p || !row) return { ...empty, reason: 'no-row' };
+  const qty = Math.max(1, Math.floor(Number(qtyRaw ?? 1) || 1));
+  const key = keyOf(qingRen ? 12 : 11, qingRen, id); // 与 nyClaim 的 ny:<1|4|8|9> 命名空间隔离
+  const st = stateOf(p);
+  const used = Number(st[key] ?? 0) || 0;
+  const limit = row.buyNum === undefined || row.buyNum === '' ? -1 : Number(row.buyNum);
+  const cost = parsePairs(row.currPrice);
+  const awards = parsePairs(row.awards).map((a) => ({ tempId: a.tempId, count: a.count * qty }));
+  if (limit >= 0 && used + qty > limit) return { ...empty, reason: 'limit', used, cost, awards };
+  if (!cost.length || !awards.length) return { ...empty, reason: 'bad-config', used, cost, awards };
+  for (const c of cost) {
+    const have = (p.items ?? []).filter((i) => i.tempId === c.tempId).reduce((n, i) => n + (Number(i.count) || 0), 0);
+    if (have < c.count * qty) return { ok: false, reason: 'not-enough', used, cost, awards };
+  }
+  for (const c of cost) {
+    let left = c.count * qty;
+    for (const it of (p.items ?? []) as Array<{ tempId?: string; count?: number }>) {
+      if (left <= 0) break;
+      if (it.tempId !== c.tempId) continue;
+      const take = Math.min(Number(it.count) || 0, left);
+      it.count = (Number(it.count) || 0) - take;
+      left -= take;
+    }
+  }
+  p.items = ((p.items ?? []) as Array<{ count?: number }>).filter((i) => (Number(i.count) || 0) > 0);
+  st[key] = used + qty;
+  return { ok: true, used: used + qty, cost, awards };
 }
 
 /** 995 符文福利回包（客户端不读正文，给结构合法的全 0 帧）。 */
