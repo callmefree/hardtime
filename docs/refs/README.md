@@ -13,6 +13,7 @@
 | [verify-scripts.md](verify-scripts.md) | 我们切出来的 TS 和原始 bundle 一致吗？协议号变了多少？ | client-js **591/591**、client-hot **1423/1423**；字节和与 bundle 完全相等；协议号 666→2,428，**改号 0/删除 0/新增 1,762** |
 | [asset-map.md](asset-map.md) | 资源有没有缺？热更换掉了什么？ | 9,204 行映射 / 7,609 uuid；deps 悬空 **0**；1,054 行 redirect 空壳全部归因；两包**零音频** |
 | [verify-proto.md](verify-proto.md) | `proto/hot` 对真实帧够用吗？ | 3,310,651 帧、97.7% 解析通过、hot 单表会崩（msgId 4）、19 组改名 9 组同号异义、负 code 带体 9,327 帧 |
+| [proto-disposition.md](proto-disposition.md) | §八四类协议硬伤最终怎么处置？ | 负码空帧化 F91–F98 已挖净；4/682 两形并存不重建、9 组异义 isHot 分支已适配不改表、404 零样本 deferred-external；产品代码零改动 |
 
 ## 一句话总览
 

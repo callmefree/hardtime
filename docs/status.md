@@ -1,8 +1,8 @@
-# 项目状态（2026-11-21 第 251 轮）
+# 项目状态（2026-11-21 第 252 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
 
-## 〇、滚动摘要头（第 251 轮复核，覆盖率/归类数字仍为第 237 轮权威实测，读这一节就够判断现状）
+## 〇、滚动摘要头（第 252 轮复核，覆盖率/归类数字仍为第 237 轮权威实测，读这一节就够判断现状）
 
 | 维度 | 当前值 | 取证命令 |
 | --- | --- | --- |
@@ -15,6 +15,10 @@
 | 权威数字来源 | 本表粗体数字与 `docs/ROADMAP.md` 由实测生成，**不要手改**；每轮以命令输出为准 | — |
 
 **最近几轮做了什么（细节见文末对应小节，最新在最前）**
+
+- **第252轮（协议硬伤四类裁决归档，产品代码零改动）**：verify-proto §8 四类协议硬伤全部给出最终处置——①9327 帧负码带体（F91–F98 九轮）**收官**：复扫 SHELL=1/NONZERO=106 全是 msgId20 ErrorMsg 自身或带真实变量值回显帧，多行 tokenizer MULTILINE_SHELL=0 无遗漏；②4/682 hot 形状**不改表**：677 jsonl 严格 roundtrip 证 msgId4 共 13973 帧 OLD 等价 4862 / HOT 等价 9111 / both=0，双形并存是设计、服务端已 isHot 分支适配；③9 组同号异义**不改表**：683 doc 0通过/6冲突、s2c53 0通过/18冲突、c2s191 单帧 wire=2 反证，9 组 handler 全有 isHot 分支；④404 零样本 + 52202 未声明方向 **deferred-external**（需真机补抓属仓库外条件）。R9 派 r252-proto-shape / r252-sites 只读取证（r252-client 异常终止但 r251-wave6-client 结论一致不阻塞）；四门禁回归全绿。裁决依据与动表解锁条件见 `docs/refs/proto-disposition.md`。
+
+
 
 - **第251轮（Wave6 负码空帧化续作）**：verify-proto §8 item3 第六批，落地 r250-tier-a 额外发现的 8 号/8 处——276(!guild logs占位)、343/727(!room boxes/allocationType)、981(!fw freeCount/prizeList)、1108(!p||!st 战场多行 body)、1116(!st 宝箱)、1122(!p 公会战排名)、1905(!p 邻居页)，body→null。与前五轮不同：这批 body 含非零值占位（343 allocationType:4、1108 lv:1/closeTime:60、1116 openTime:86400、1122 oldguildRank/newguildRank:1、1905 maxPage:1、276 非空 logs、981 嵌套消息），不是严格零值空壳；但 ErrorMsg{repeated string param=1; int32 errorNum=2} 字段号均非 2，code<0 时客户端按 ErrorMsg 解出 errorNum=0 → showErrorByCode(0) 静默 return，改 null 无行为差异。R9 派 r251-wave6-sites/r251-wave6-client 双审计一致判 8 号全 SAFE、无排除项；探针在 -1 路径只读 code、成功帧才读 body；客户端消费点无 code<0 解引用 body 分支。code=-1、成功帧、相邻陷阱(342/983/1912/1918:8750/8733/8758/8790/944/947/1788)全不动。check-negcode-empty 135→159 断言。验证 159/159、三门禁全绿、隔离服全量验收见文末。
 
@@ -4162,3 +4166,33 @@ node --check server/src/index.ts = SYNTAX_OK。tools/check-negcode-empty.mjs 追
 
 ### 六、边界
 本轮只做 -1 帧 body→null 的等价替换，不改产品行为、不碰成功帧、不碰真机 9100 存档。verify-proto §8 剩余（4/682 形状、9 组同号异义、404 零样本）留后续轮次；相邻陷阱号按 R7 保守原则继续排除。
+
+## 第252轮详情：协议硬伤四类裁决归档（产品代码零改动）
+
+### 一、背景与范围
+第243–251 轮 F91–F98 连续九轮落地 verify-proto.md §8 item3「code-neg-resp-body 空帧化」后，本轮对 §八列出的四类协议硬伤做统一终局裁决，判断哪些已挖净、哪些可动、哪些归档。本轮产品代码零改动，仅写裁决文档 + status 记录；所有结论来自只读取证与门禁回归。
+
+### 二、第③类 9327 帧负码带体：收官
+- r252-scan.mjs 复扫 server/src/index.ts 全部 literal code=-1 帧：TOTAL_REMAINING=130、SHELL=1、NONZERO=106、IDS=30。约 100 处是 msgId20（S2C_20 ErrorMsg 自身合法带体，禁改），其余全是带真实变量值的回显帧（gid/logId/r.strs/r.it 等）；唯一字面量候选 1114{myIntVlRank:0} 是已知陷阱（字节不等价，改 null 破坏探针 -1 路径读 .d 契约）。
+- r252-multiline-scan.mjs 多行 tokenizer 扫跨行 body：TOTAL=79、MULTILINE=68、MULTILINE_SHELL=0，无遗漏可改站点。
+- 判据（与前六波一致）：探针 -1 路径只读 code = 安全，解引用 .d 或要求 .d 真值 = 陷阱，静态正则钉死 F81 = 禁改。结论：这条线已挖净，不再开新 wave。
+
+### 三、第①类 msgId4/682 hot 形状：不改表，双形并存是设计
+- r252-proto-shape 对 677 个 jsonl 全量严格 roundtrip：msgId4 共 13973 帧 OLD 等价 4862 / HOT 等价 9111 / both=0 / neither=0；msgId682 共 564 帧（OLD-only303 / HOT-only33 / IntMsg228）。推翻文档 §四①「字节匹配旧表」的以偏概全说法。
+- 表差异实测：msgId4 HOT field3/4/5=hgHuoDongTask/hgSerProgress/xingTuInfo vs OLD=zbStrengLvs/zbStrengSuits/cards；msgId682 HOT field2=repeated IntStrMsg mountIds + field4/5 canjihuoMountIds/timeMount vs OLD field2=IdsMsg mountIds 无 4/5。
+- proto.ts:16 isHot()=PROTO_DIR==='hot' 启动二选一；服务端 HOT 发送点 server/src/mountride.ts:174 mountInfoPayload 已按 HOT 构造，index.ts:758/:13628 ctx.send(682,...)；msgId4 无直接 send(4)，登录载荷 index.ts:15732 按 isHot 双分支（:15749 注释：热更表删四字段改由 S2C_49 下发）。check-hot-login-extend.mjs 断言 OLD 侧 S2C_4 仍带 zbStrengLvs/cards，改表会推翻门禁前提。
+
+### 四、第②类 9 组同号异义：不改表，服务端 isHot 分支已适配
+- 9 组 = 683/191/718/41/476/s2c53/266/621/622，全是真异义、无改名同义。s2c53/683 两形并存（HOT StrengthResps 嵌套 hex 0a19… / OLD StrengthResp 扁平 hex 08021000189801）；683 doc 0通过/6冲突、s2c53 0通过/18冲突、c2s191 单帧 wire=2 解出 str(5)=10004 反证。
+- 9 组 handler 全部已有 isHot 分支（index.ts 191:13491 / 266:2128 / 621:10967 / 622:10972 / 718:2932 / 683:13645 / 41:14507 / 476:14529 / s2c53:12341），如 191 ctx.send(191,isHot()?{intValue:0,strValue:v}:{str:v},0)、621 hofPayload(ctx.player,isHot())。
+- 改表必须同步改 proto + msgmap + 全部 isHot handler 双分支 + mountride.ts:174 + 两探针，否则 compat gate SECTION3/4 从 0 未适配翻非 0，变真 RED。
+
+### 五、第④类 404 零样本 + 52202 未声明方向：deferred-external
+- 404 零样本指 hot msgmap 146 req + 258 resp 在抓包里零覆盖，非协议号 404；coverage.tsv 1777 行无 frames=0 行。52202 帧中 46442 wrong-direction / 5760 unknown-id，约 4.69 万帧 0 字节体，wire 无证据。
+- 补抓需真机触发，属仓库外条件，按 R1 归类 deferred-external，不补抓不删表。
+
+### 六、R9 子代理、门禁回归与边界
+- R9 只读取证（只写 /workspace/.tmp/、仓库零改动）：r252-proto-shape 报告 /workspace/.tmp/r252-proto-shape.md（门禁实跑全绿）；r252-sites 报告 /workspace/.tmp/r252-sites-audit.md（73 行，无新增可改站点；TRAP 8 号 1143/1205/1298/1299/1493/1651/1882/1953 禁改；SAFE 22 号带真实回显值不符一致性标准不列入；1114 与主线判定有分歧按主线不列入）；r252-client 探索阶段异常终止 inactive 未落盘，但 r251-wave6-client 刚做过同样复核结论一致，不阻塞。
+- 四门禁回归全绿（本轮零代码改动，属回归确认）：PROTO_COMPAT_FULL_OK blocked_signals=0(SEND_NO_HOT_RESP=1 SEND_NO_OLD_RESP=202)、COVERAGE_GATE_GREEN(c2s=998/1007 s2c=807/846 handlers=1056 sends=1181)、ROADMAP_UP_TO_DATE、NEGCODE_EMPTY pass=159 fail=0。
+- 边界：产品代码零改动、不碰 proto/msgmap、不碰真机 9100 存档。动表解锁条件（同时满足、独立一轮）：①先定优先兼容 OLD 还是 HOT 并接受另一 cohort 失配（无两全重建）②同步改 proto+msgmap+全部 isHot handler 双分支+mountride.ts:174+两探针③compat/coverage/check-hot-login-extend/全量 acceptance 全绿并加双表 roundtrip 钉死④不与其他高风险混批。
+- 交付：docs/refs/proto-disposition.md（裁决文档）+ docs/refs/README.md 索引增一行。真机服 9100 pid=29152 本轮未动，后台错误监控 job 稳定零增长。
