@@ -1,22 +1,23 @@
-# 项目状态（2026-11-21 第 236 轮）
+# 项目状态（2026-11-21 第 237 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
 
-## 〇、滚动摘要头（第 236 轮更新，读这一节就够判断现状）
+## 〇、滚动摘要头（第 237 轮更新，读这一节就够判断现状）
 
 | 维度 | 当前值 | 取证命令 |
 | --- | --- | --- |
-| 全量验收 | **134 项全绿**（acc r273 = `SUMMARY pass=134 fail=0`；较 r248 的 133 项新增 `rd_worldjudge`——世界层判据自检 **12 条断言**，含独立采集正样本、真实低相关样本与「模糊/噪声只打穿单条分支」的分离实验）。含 combatlog_unit/combatlog_e2e、rd_items_e2e 真机协议层 **23 项**（22 PASS + 1 诚实 SKIP）、rd_revcheck **24 组**反例夹具。第 236 轮 r270 曾因 `check-rank.mjs` 固定 sleep(300) 等回包出现一条假红，`rank` 探针已改按 uuid 有界轮询，重跑 44/44 | `bash tools/acceptance.sh`（须先新起 HOT 9100 + OLD 19100，`TRAFFIC_LOG` 指向 `/workspace/.tmp/`） |
+| 全量验收 | **135 项全绿**（acc r276 = `SUMMARY pass=135 fail=0`；较 r273 的 134 项新增 `rd_pinpos`——机位钉定自检 19 条断言；再往前 r248 的 133 项新增 `rd_worldjudge`——世界层判据自检 **12 条断言**，含独立采集正样本、真实低相关样本与「模糊/噪声只打穿单条分支」的分离实验）。含 combatlog_unit/combatlog_e2e、rd_items_e2e 真机协议层 **23 项**（22 PASS + 1 诚实 SKIP）、rd_revcheck **24 组**反例夹具。第 236 轮 r270 曾因 `check-rank.mjs` 固定 sleep(300) 等回包出现一条假红，`rank` 探针已改按 uuid 有界轮询，重跑 44/44 | `bash tools/acceptance.sh`（须先新起 HOT 9100 + OLD 19100，`TRAFFIC_LOG` 指向 `/workspace/.tmp/`） |
 | 覆盖率门禁 | `c2s=998/1007 gap=9`、`s2c=807/846 gap=39`、`handlers=1056 sends=1181` | `node tools/check-coverage-hot.mjs` → `VERDICT=COVERAGE_GATE_GREEN` |
 | 协议兼容门禁 | `SEND_SITES=1390`、`SEND_NO_HOT_RESP=1`、`blocked_signals=0` | `node tools/check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK` |
 | 缺口归类 | `GAPS union=40 hard=35 b=0 c=5 unclassified=0`、`ISSUE_DRAFTS=18`（967 已 done） | `node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE` |
 | 存档自愈 | `SAVEFIX audit issues=1367 kinds={"overflow-slot":1351,"dangling-auction":16}`；`overflow-slot` 是容量硬约束下界（件数超背包容量即物理不可见），不可再删 | `node tools/check-savefix.mjs` → `SAVEFIX OK pass=47 fail=0` |
-| 真机验收 | **主城世界层渲染已自动判定**：`rd-worldjudge.mjs` 以 16×24 亮度模板 Pearson 为唯一判据（阈值 0.75），8 ROI 结构降为辅助日志；主城实测 `RENDERED hits=7/8 corr=0.9962`、空世界 `EMPTY 0/8 corr=-0.0586`。截图新鲜度（体积/PNG 头/mtime/未来时钟）已接入，旧图/空文件/目录一律 FAIL，坏 PNG 为 `decode-error` 降级 SKIP。进图判据仍在 `FORCE_SHOW=!0` 夹具包（md5=c9186d64…）上连续两轮通过；协议层 **23 项**自动用例走 `rd_items_e2e`（`pass=22 fail=0 skip=1`，SKIP 为 642 无真实战报生产方） | `bash tools/realdevice/rd-cycle.sh c1`（设备 192.168.1.221:5555，需本地 CDN 9200 + 宿主 relay）；`node tools/realdevice/rd-worldjudge.mjs --selftest`；详见 `docs/real-device-acceptance.md` |
+| 真机验收 | **机位已钉成前置条件**（第 237 轮）：`rd-pinpos.mjs` + `rd-serve.sh` 在起服前把角色钉到参考机位 `(50,29)`，否则 RD-3A.10 会因机位漂移假红（实测 `corr=0.0885` vs 钉位后 `0.9974`）。**主城世界层渲染已自动判定**：`rd-worldjudge.mjs` 以 16×24 亮度模板 Pearson 为唯一判据（阈值 0.75），8 ROI 结构降为辅助日志；主城实测 `RENDERED hits=7/8 corr=0.9962`、空世界 `EMPTY 0/8 corr=-0.0586`。截图新鲜度（体积/PNG 头/mtime/未来时钟）已接入，旧图/空文件/目录一律 FAIL，坏 PNG 为 `decode-error` 降级 SKIP。进图判据仍在 `FORCE_SHOW=!0` 夹具包（md5=c9186d64…）上连续两轮通过；协议层 **23 项**自动用例走 `rd_items_e2e`（`pass=22 fail=0 skip=1`，SKIP 为 642 无真实战报生产方） | `bash tools/realdevice/rd-cycle.sh c1`（设备 192.168.1.221:5555，需本地 CDN 9200 + 宿主 relay）；`node tools/realdevice/rd-worldjudge.mjs --selftest`；详见 `docs/real-device-acceptance.md` |
 | 权威数字来源 | 本表粗体数字与 `docs/ROADMAP.md` 由实测生成，**不要手改**；每轮以命令输出为准 | — |
 
 **最近几轮做了什么（细节见文末对应小节，最新在最前）**
 
-- **第 236 轮（本轮）**：真机自动用例 19→23 项并全部落在真台账 —— 新增 `tools/realdevice/rdcases/p4-remaining.mjs`（1.4 副本分配 203→208 含同行改档防重、3A.4a 大米精层链 1..5 逐层落账 + 末层真发 10203x300 + 重复拒余额不变、3A.4b 英魂兑换 1553 真扣真发、5.3 断线重连快照逐字段）；`rd-items` 修三处假绿/假红（5.2 越界参数加钱包+台账+背包指纹前后快照、3A.8 无真实 battleId 降级 SKIP、3A.4b 改读 S2C_1552 内存口径避开 GM 不落盘）。**世界层判据产品化**：新增零依赖 `tools/realdevice/rd-worldjudge.mjs`（手写 PNG 解码；第 236 轮 audit-b 后改为「16×24 亮度模板相关为唯一判据、8 ROI 结构降为辅助」，阈值 0.75 由 375 张真机真值扫描标定：真世界最低 0.771、非世界最高 0.402、FP=0），RD-3A.10 从恒 SKIP 变真判定；截图新鲜度（mtime / PNG 头 / 体积）接进 `rd-check`，`rd_shot` 改原子写入防旧图假绿；`rd-revcheck` 加 bonus21/22/23（24 组全绿）。新增门禁 `rd_worldjudge`（12 条自检，含「r=10 模糊只打穿结构分支」「6/8 ROI 换噪声只打穿模板分支」的分离实验，新增 world-edge 真实低相关夹具守阈值上界），acc 133→134。
+- **第 237 轮（本轮）**：**RD-3A.10 假红根因定性为存档机位漂移**——`server/data/world.json` 里 `定心丸千雁` 是 `mapX=52 mapY=27`，参考图机位是 `(50,29)`；模板判据比的是固定屏幕区域，机位一变就是另一片地形（`corr=0.0885`），钉回后同一判据给 `corr=0.9974 PASS`。**平移搜索救不回来**（±160 步长 4 全搜最佳仅 0.2288；子代理 drift-metrics 在 373 张语料上确认「空白世界 best 上限 0.4629 vs 换区域正类最低 0.0836」区间交叠，不存在能分开的阈值）。解法是把机位钉成**启动前置条件**：新增 `tools/realdevice/rd-pinpos.mjs`（钉 `mapId/mapX/mapY`、`--report` 只读比对、`--selftest` 19 断言、原子写、5 组变异测试全被抓）与 `tools/realdevice/rd-serve.sh`（`cp world → 钉位 → 起服 → 就绪轮询`，顺序不可颠倒，因 `server/src/store.ts:841-845` 的 `save()` 会整份回写内存副本）；`rd-cycle.sh` 在进图前打 `RD_PINPOS_DRIFT/UNKNOWN/SKIP` 三种诊断标记，**不参与 PASS/FAIL**。修掉 `rd-serve.sh` 两个真实缺陷：`--report` 的 `Number(50)==="50"` 恒 false 导致 match 恒 0；容器无 `ss/netstat` 使端口占用检测静默跳过 ⇒ 第二次 start 假绿连到旧服（改用 node `net.connect` 探针 + `already_running` 守卫防覆盖 pidfile 留孤儿，实测遗留 pid 489308）。**否掉一条错误方案**：子代理建议加「`bvStd<8 || uniq<50` ⇒ EMPTY」退化守卫，理由是 d2/d3/d4 `corr≈0.83` 属假绿；实查 d2 全图是森林小教堂被「失败/死亡复活」弹层压暗，**本来就该判 RENDERED**，加守卫会把真实压暗帧判成空白 ⇒ 不采纳，只把「压暗帧会丢掉全部结构对比但块均值模板仍有效」记进文档。acc 134→**135**（`rd_pinpos`）。
+- **第 236 轮**：真机自动用例 19→23 项并全部落在真台账 —— 新增 `tools/realdevice/rdcases/p4-remaining.mjs`（1.4 副本分配 203→208 含同行改档防重、3A.4a 大米精层链 1..5 逐层落账 + 末层真发 10203x300 + 重复拒余额不变、3A.4b 英魂兑换 1553 真扣真发、5.3 断线重连快照逐字段）；`rd-items` 修三处假绿/假红（5.2 越界参数加钱包+台账+背包指纹前后快照、3A.8 无真实 battleId 降级 SKIP、3A.4b 改读 S2C_1552 内存口径避开 GM 不落盘）。**世界层判据产品化**：新增零依赖 `tools/realdevice/rd-worldjudge.mjs`（手写 PNG 解码；第 236 轮 audit-b 后改为「16×24 亮度模板相关为唯一判据、8 ROI 结构降为辅助」，阈值 0.75 由 375 张真机真值扫描标定：真世界最低 0.771、非世界最高 0.402、FP=0），RD-3A.10 从恒 SKIP 变真判定；截图新鲜度（mtime / PNG 头 / 体积）接进 `rd-check`，`rd_shot` 改原子写入防旧图假绿；`rd-revcheck` 加 bonus21/22/23（24 组全绿）。新增门禁 `rd_worldjudge`（12 条自检，含「r=10 模糊只打穿结构分支」「6/8 ROI 换噪声只打穿模板分支」的分离实验，新增 world-edge 真实低相关夹具守阈值上界），acc 133→134。
 - **第 234 轮**：世界层纯黑收口 —— 真根因是 `server/src/timegift.ts` 对**已过期**限时礼包行下发 `leftTime<=0`，客户端 `onSetGiftData` 的 `||` 回落抛 TypeError，**打断同一 `S2C_4` 处理器后续的 `doEnterMap`** ⇒ 地图层永不创建。兜底已下沉进 `giftOf`（`EXPIRED_LEFT=1` + `status=1`），RD-0.2 的 `LimitTimeGiftManager` 白名单豁免删除（豁免等于让本修复永久失明），`tools/realdevice/rd-revcheck.sh` 加 case4 反例。另修 acc 夹具共同根因：探针读仓库存档而服务端读副本 ⇒ `tools/acceptance.sh` 用 `detect_world_of()` 按 PORT 认领进程反查 `WORLD_FILE`；`halfyear` 1318 改帧计数轮询；`rdcases/p3-misc.mjs` 4.4 期望改配置推导。新增门禁 `timegift_unit` 与 `rd_revcheck`，acc 130→132。
 - **第 235 轮（本轮）**：真机 RD-0.2 两条 JS 异常治本 —— `server/src/shenqi.ts` 按 `p.vocation` 只发本职业 2 行 realId（10001..10020）并搬迁老存档 `hl_00N001`，2071 帧从错误 id 改为客户端能识别的数据；`server/src/index.ts` 登录 S2C_4 带 222 行冒险任务快照（`maoxianInfo`），消除冒险红点 Map 空值。真机连续两轮 `RD_SUMMARY pass=6 fail=0 skip=2`、`unexpected_js=none`；神契与冒险红点从「异常兜底」升级为「源头数据正确」。真机判据加固：`rd_conn_tag` + `rd_tagtest.sh` 9 项 + `rd-revcheck.sh` bonus20 防旧连接 SPAWN 假绿。神契 unit 26/26、e2e 18/18。
 - **第 226 轮**：充值族解禁落地（`server/src/recharge.ts` 本地模拟充值台账 `sim:1`、476/477/1611/2131/2132/2137/2138 接线、礼包族 2133/2134/2135）；1304 魔盒清腐化真扣真发；跨服 42/43 判定 deferred-external 并加 `tools/check-cross42-guard.mjs` 守卫；货币四键双推（10001+10002 / 10003+10004）。
@@ -3631,3 +3632,61 @@ for t in check-tuanben check-bfscene check-hjzc; do TABLE=hot PORT=9100 node too
 - 2.4 MOTA 晋级（1421）与 2.5 进层（1412）**未接自动**：server/src/mota.ts:305 的 states 是**进程内 Map**、且必须先 C2S_237 建公会，接进共享副本会污染存档，需独立夹具，按 R7 保守留待。
 - 3A.10 的判定是「世界层是否渲染」，不是「渲染是否正确」；模板判据依赖**同地图同机位**的固定参考图，同图不同站位 corr≈0.87 已接近阈值 0.75，换地图（城堡/村庄/夜间）多为 0.13/-0.13/0.33 ⇒ 换图需新增对应夹具，否则只能用人工目视；不得单独作为「世界层渲染成功」唯一证据，只作「回到已知主城机位」回归断言。
 - 双端 9 项仍 blocked（只有 1 台在用设备），肉眼 8 项只做截图取证。
+
+## 第 237 轮（2026-11-21）机位固定与一次错误方案的否决
+
+### 1. RD-3A.10 假红：判据没错，是存档机位漂了
+
+| 项 | 值 |
+| --- | --- |
+| 现象 | `RD-ITEM RD-3A.10 FAIL verdict=EMPTY struct=6/8 corr=0.0885 size=900x1600` |
+| 存档机位 | `server/data/world.json` 的 `定心丸千雁`：`mapX=52 mapY=27` |
+| 参考机位 | `(50,29)`（`server/src/store.ts:796-797` 出生点、`MapConfig.txt:3` m1001 默认点、夹具参考图机位）|
+| 钉位后 | 同一判据 `verdict=RENDERED struct=7/8 corr=0.9974` ⇒ `RD_SUMMARY pass=7 fail=0 skip=1`、`RD_CYCLE_RC=0` |
+
+模板判据 `TPL_BOX=[64,96,640,480]` 比的是固定屏幕区域，机位一变，同一块屏幕里就是另一片地形。
+
+### 2. 为什么平移搜索不是解（已实测封死）
+
+- `/workspace/.tmp/r274/shift.mjs`：ox/oy 各 ±160、步长 4 全搜，最佳 `corr=0.2288 @ ox=-4 oy=144`。
+- 子代理 drift-metrics（`/workspace/.tmp/r276/drift-metrics.md`）在 373 张语料上复核：空白世界 best 上限 **0.4629**（全范围）/ 0.4518（±160），而「已渲染但换了区域」的正类最低 **0.0836**，区间交叠 ⇒ **不存在能分开两者的阈值**。
+- 结论：正确解法是**把机位钉成启动前置条件**，不是让判据容忍漂移。
+
+### 3. 交付的两个工具
+
+| 文件 | 关键点 |
+| --- | --- |
+| `tools/realdevice/rd-pinpos.mjs` | 钉 `mapId/mapX/mapY`（`server/src/store.ts:33-35` 是全部位置字段，`line/camp/copyId/sceneId/channel` 实测 undefined）；`--report` 只读比对；`--selftest` 19 断言；原子写 `.pinpos.part` + rename；退出码 0/2/3/4/5/6 |
+| `tools/realdevice/rd-serve.sh` | `start|stop|status`：`cp world → 钉位 → 起服 → 就绪轮询`。顺序不可颠倒（`server/src/store.ts:841-845` 的 `save()` 整份回写内存副本）|
+
+`rd-cycle.sh` 在进图前打三种诊断标记 `RD_PINPOS_DRIFT`（match=0）/ `RD_PINPOS_UNKNOWN`（report 失败）/ `RD_PINPOS_SKIP`（未传 `RD_WORLD`），**不参与 PASS/FAIL** —— 机位是环境前置，不是被测行为。
+
+### 4. 修掉的两个真实缺陷（rd-serve.sh）
+
+1. `--report` 里 `Number(50) === "50"` 恒 false ⇒ `match` 恒 0，诊断永远报漂移。改为统一 `Number()` 后再比。
+2. 容器**没有 `ss`/`netstat`**，端口占用检测会静默跳过 ⇒ 第二次 `start` 打印 `RD_SERVE_OK` 其实是连上了旧服（旧服内存副本是钉位前的），现象酷似「钉了没用」。改用 node `net.connect` 探针（与就绪探针同源），并加 `already_running` 守卫防覆盖 pidfile 留下孤儿进程（实测遗留 pid 489308）。
+
+### 5. 一条被否决的方案（记录以免重犯）
+
+子代理 drift-metrics 建议给模板分支加退化守卫「`bvStd < 8 || uniq < 50` ⇒ EMPTY」，理由是 d2/d3/d4 三张图块均值 std 仅 0.57~2.60 却 `corr≈0.83` 被判 RENDERED，属假绿。
+
+**否决，前提是错的**：打开 d2 全图可见森林小教堂的建筑、NPC「骑士副指挥官西里斯」「高阶祭司玛尔蒂」、右上小地图地形全在，只是被「失败 / 死亡复活」弹层压暗。`d1/ga/k7` 同理（bvStd 7.8~9.2）。它们本来就该判 RENDERED，加守卫会把真实压暗帧判成空白。
+
+反向教训：**压暗帧在世界区会丢掉几乎全部结构对比（`hits=0/8`），但块均值模板依然有效** ⇒ 「结构 ROI 命中数」和「块均值标准差」都不能当 RENDERED 的必要条件。要提高召回，方向是「按地图分参考图 / 多机位参考集」。
+
+### 6. 本轮验证
+
+| 项 | 结果 |
+| --- | --- |
+| 全量验收 | `SUMMARY pass=135 fail=0`、`ACC_WRAPPER_RC=0`（acc r276，`rd_pinpos` 与 `rd_worldjudge` 均 OK）|
+| 覆盖率门禁 | `c2s=998/1007 gap=9`、`s2c=807/846 gap=39`、`handlers=1056 sends=1181` → `VERDICT=COVERAGE_GATE_GREEN` |
+| 协议兼容门禁 | `SEND_NO_HOT_RESP=1 SEND_NO_OLD_RESP=254` → `VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0` |
+| 缺口归类 | `node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE` |
+| rd-pinpos 自检 | 19/19；5 组变异测试（改默认机位 / 去原子写 / 去正整数校验 / 改所有角色 / 只写 players 丢顶层键）全部被抓 |
+| 真机 | 交付路径 `rd-serve.sh start` + `rd-cycle.sh c1` 端到端实测：`PINPOS match=1`、`RD-3A.10 PASS corr=0.9815`、`RD_SUMMARY pass=7 fail=0 skip=1`、`RD_CYCLE_RC=0`（acc r279-rd，唯一 SKIP 为 RD-0.0b c2s321=0 无副本视图）|
+
+### 7. 诚实边界
+
+- 真机全项已在**交付路径**上端到端复跑一次（`rd-serve.sh start` → `rd-cycle.sh c1` → `rd-serve.sh stop`，acc r279-rd：`RD_SUMMARY pass=7 fail=0 skip=1`、`RD_CYCLE_RC=0`、`RD-3A.10 corr=0.9815`）。首次跑出三项假红（RD-0.1/RD-3A.1/RD-5.2 全报 `traffic=missing`），原因是**验证脚本**把 `TRAFFIC_LOG` 指到 `$BASE/hot-traffic.jsonl`，而 `rd-serve.sh` 实际写 `$BASE/serve/hot-traffic.jsonl`，rd-check 读的是脚本给的路径 ⇒ 验证脚本路径错，非产品缺陷；改对后全绿。
+- `rd-pinpos` 只改 world **副本**，不碰 `server/data/world.json`；但 `rd-serve.sh` 默认 `RD_SRC_WORLD` 就是仓库存档，**副本**落在 `$RD_BASE`，仓库文件仍只读。
+- 双开 9 项仍 blocked（只有 1 台在用设备）；肉眼 8 项仍只做截图取证。

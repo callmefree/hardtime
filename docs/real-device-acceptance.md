@@ -357,3 +357,85 @@ grep -c '"msgId":9,' <traffic-file>
 | GM 节点初始状态 | prefab 内未激活，由 `MoneyTopView.start()` 激活 |
 
 `uimap` 会写 `.prefab-map.json` 缓存；切换 `YX_ASSETS`（设备版与 APK 内置版 prefab 路径不同）之前必须先移走该缓存文件，否则坐标表仍指向上一套资源，标定结果失效。
+
+## 11 机位固定：RD-3A.10 假红的根因与前置条件（第 237 轮）
+
+### 11.1 现象与根因
+
+第 237 轮首次跑真机时 `RD-3A.10 FAIL verdict=EMPTY struct=6/8 corr=0.0885`，但同一张截图肉眼看是完整主城（草地/沙路/建筑/小地图地形全在）。逐层排查后确定：
+
+**判据没错，是存档机位漂了。** `server/data/world.json` 里 `定心丸千雁` 是 `mapX=52 mapY=27`，而参考图机位是 `(50,29)`。模板判据 `TPL_BOX=[64,96,640,480]` 比的是固定屏幕区域的像素块，机位一变，同一块屏幕里就是**另一片地形**，相关自然掉到 0.09。把机位钉回 `(50,29)` 后同一判据给 `corr=0.9974 PASS`。
+
+**平移搜索救不回来**（这是关键，不要再试）：`/workspace/.tmp/r274/shift.mjs` 在 ox/oy 各 ±160、步长 4 上全搜，最佳只有 `corr=0.2288 @ ox=-4 oy=144`。原因是换机位会渲染出不同的地形内容，不是同一张图平移。子代理 drift-metrics 在全 373 张语料上复核同一结论：空白世界 best 上限 0.4629，而「已渲染但换了区域」的正类最低 0.0836，两类区间交叠，**不存在能分开两者的阈值**。
+
+### 11.2 正确解法：把机位钉成启动前置条件
+
+不做「让判据容忍漂移」，而是让真机验收每次都在同一机位起跑。两个工具：
+
+| 文件 | 作用 |
+| --- | --- |
+| tools/realdevice/rd-pinpos.mjs | 把 world 副本里目标角色的 `mapId/mapX/mapY` 钉到参考机位；`--report` 只读打印 `PINPOS STATE ... match=0|1`；`--selftest` 19 项断言 |
+| tools/realdevice/rd-serve.sh | `start|stop|status`：cp world 副本 → rd-pinpos 钉位 → 起服 → 就绪轮询（顺序不可颠倒，见 11.3）|
+
+用法（推荐路径）：
+
+```
+RD_BASE=/workspace/.tmp/rdserve PORT=9100 PROTO_DIR=hot RD_GM=1 \
+  TRAFFIC_LOG=/workspace/.tmp/rdserve/hot-traffic.jsonl \
+  bash tools/realdevice/rd-serve.sh start
+RD_OUT=/workspace/.tmp/rdserve/rd RD_WORLD=/workspace/.tmp/rdserve/world.json \
+  RD_EXPECT_MAP=m1001 RD_TRAFFIC=... RD_SERVERLOG=... bash tools/realdevice/rd-cycle.sh c1
+bash tools/realdevice/rd-serve.sh stop
+```
+
+env：`RD_BASE`(默认 /workspace/.tmp/rdserve) / `RD_SRC_WORLD` / `PORT`(9100) / `PROTO_DIR`(hot) / `RD_ROLE` / `RD_PIN_MAP|X|Y` / `RD_GM`(1) / `RD_NO_PIN`(0，对照实验用)。
+退出码：0 成功 / 2 参数前置 / 3 钉位失败 / 4 已在运行或端口占用 / 5 60s 未就绪。
+
+### 11.3 为什么必须「先钉后起服」
+
+坐标权威是 `world.json` 玩家记录的 `mapId/mapX/mapY` 三个字段：
+
+- `server/src/index.ts:15293` `if (Number.isFinite(p.mapX) && Number(p.mapX) > 0) ctx.px = Number(p.mapX);`（:15294 同 mapY）
+- `server/src/index.ts:15343` `mapId: String(p.mapId), mapX: p.mapX, mapY: p.mapY,` —— 进 S2C_3，客户端 `NetDataManager.initMainData` 收成 net_x/net_y，S2C_4 再 `doEnterMap`
+- `server/src/store.ts:841-845` `save()` 会 `JSON.stringify(this.data)` **整份回写** ⇒ 起服后再钉会被内存副本覆盖
+
+`C2S_209` 只带地图 id、不带坐标（`server/src/index.ts:12497` `const mapId = String(d?.str ?? '');`、`:12507` `enterMapAt(ctx, mapId, NaN, NaN, uuid);`），会走 `:15144-15145` 的 `x > 0 ? x : def.x` 默认分支把 `ctx.px/py` 重置为地图默认点（m1001 = `(50,29)`，`MapConfig.txt:3`）。真正带坐标的是 `C2S_201`（`:12673-12674`）。客户端**不听 localStorage**：全仓 grep `lastMapId` 无命中，`MapManager.mLastMapId` 只是内存字段。
+
+### 11.4 rd-cycle 侧只做诊断，不改判
+
+`tools/realdevice/rd-cycle.sh` 在 enter game 之前读 `RD_WORLD`（可选 `RD_ROLE`）跑一次 `rd-pinpos --report`，打三种标记：
+
+| 标记 | 含义 |
+| --- | --- |
+| `RD_PINPOS_DRIFT` | `match=0`，机位与参考不一致 ⇒ 后续 RD-3A.10 若判 EMPTY 优先怀疑这里 |
+| `RD_PINPOS_UNKNOWN` | report 执行失败（world 不存在 / 角色找不到）|
+| `RD_PINPOS_SKIP` | 没传 `RD_WORLD`（只做真机不判世界的跑法）|
+
+**它不参与 PASS/FAIL 判定**：机位漂移是环境前置问题，不是被测行为；把它做成判据会让「判据自己给自己修环境」。诊断只负责在判红时指出方向。
+
+### 11.5 一条被否掉的方案（别重犯）
+
+子代理 drift-metrics 建议给模板分支加「`bvStd < 8 || uniq < 50` ⇒ EMPTY」的退化守卫，理由是 d2/d3/d4 三张图块均值 std 只有 0.57~2.60 却 `corr≈0.83` 被判 RENDERED，属假绿。
+
+**这条不采纳，因为它的前提是错的**：我把 d2 全图打开看过 —— 森林小教堂的建筑、NPC「骑士副指挥官西里斯」「高阶祭司玛尔蒂」、右上小地图地形全在，只是被「失败 / 死亡复活」弹层压暗了。`d1/ga/k7` 同理（bvStd 7.8~9.2）。它们**本来就该判 RENDERED**。
+
+真正该记的教训是相反的：**压暗的弹层帧在世界区会损失几乎全部结构对比（`hits=0/8`），但块均值模板依然有效**。所以「结构 ROI 命中数」不能拿来当 RENDERED 的必要条件（这正是第 236 轮把结构降为辅助的原因），同理「块均值标准差」也不能。判据只保留模板相关，是当前唯一在真机语料上既有召回又无误报的做法。
+
+（若要提高召回，方向是「按地图分参考图 / 多机位参考集」，不是平移搜索，也不是退化守卫。）
+
+### 11.6 用 rd-serve 时证据路径必须对齐（一次假红）
+
+`rd-serve.sh` 把 world 副本、`hot.log`、`hot-traffic.jsonl` 全写在 `$RD_BASE` 下（默认 `/workspace/.tmp/rdserve`）。若调用方自己另设 `TRAFFIC_LOG=$BASE/hot-traffic.jsonl` 再传给 `rd-cycle.sh` 的 `RD_TRAFFIC`，两处路径不同，`rd-check` 读不到帧，会报 `evidence=traffic=missing`。
+
+第 237 轮首次全项复跑就是这样：`RD-0.1` / `RD-3A.1` / `RD-5.2` 三项同时报 `traffic=missing`，看着像产品回归，实际是验证脚本的路径写错。正确写法：
+
+```bash
+export RD_BASE=/workspace/.tmp/rdserve
+bash tools/realdevice/rd-serve.sh start
+RD_OUT=$RD_BASE/rd RD_WORLD=$RD_BASE/world.json RD_EXPECT_MAP=m1001 \
+  RD_TRAFFIC=$RD_BASE/hot-traffic.jsonl RD_SERVERLOG=$RD_BASE/hot.log \
+  bash tools/realdevice/rd-cycle.sh c1
+bash tools/realdevice/rd-serve.sh stop
+```
+
+**识别口径**：三项以上同时 `traffic=missing`（尤其含不依赖世界的 RD-0.1/RD-5.2）优先查路径，不要先怀疑代码。改对路径后实测 `RD_SUMMARY pass=7 fail=0 skip=1`、`RD-3A.10 corr=0.9815`。

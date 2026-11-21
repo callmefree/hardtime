@@ -32,6 +32,23 @@ fi
 CDN_SINCE=$( [ -f "$CDN" ] && wc -l < "$CDN" || echo 0 )
 echo "RD_CDN_SINCE $CDN_SINCE"
 
+# 机位取证（第 237 轮）：RD-3A.10 的模板判据只对参考图机位（默认 m1001@50,29）成立。
+# 服务端启动时就把 world 读进内存，运行期再钉无效 ⇒ 这里只读打印，供判据侧解释 corr 偏低。
+# RD_WORLD 指服务端实际使用的 world 文件；未设则跳过（不假装取证过）。
+if [ -n "${RD_WORLD:-}" ] && [ -f "${RD_WORLD:-}" ]; then
+  _pin_args=(--world "$RD_WORLD" --report)
+  [ -n "${RD_ROLE:-}" ] && _pin_args+=(--role "$RD_ROLE")
+  _pin_out=$(node "$HERE/rd-pinpos.mjs" "${_pin_args[@]}" 2>&1) || true
+  echo "$_pin_out" | sed 's/^/    /'
+  case "$_pin_out" in
+    *match=1*) : ;;
+    *match=0*) echo '    RD_PINPOS_DRIFT 服务端机位与参考机位不一致：RD-3A.10 的模板相关可能偏低，先钉机位再判红' ;;
+    *) echo '    RD_PINPOS_UNKNOWN 机位取证失败，RD-3A.10 的低相关不能直接当世界层空白' ;;
+  esac
+else
+  echo '    RD_PINPOS_SKIP 未设 RD_WORLD，未取证机位'
+fi
+
 echo '--- enter game'
 # RD_EXPECT_MAP 透传（非副本图的主城进图判据，见 rd-enter-game.sh 头注释）
 RD_PUSH_BUNDLE=1 RD_TRAFFIC="$TRAFFIC" RD_SERVERLOG="$SERVERLOG" RD_EXPECT_MAP="${RD_EXPECT_MAP:-}" \

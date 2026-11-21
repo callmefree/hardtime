@@ -226,6 +226,10 @@ run rd_tagtest        bash tools/realdevice/rd-tagtest.sh
 # 第 236 轮：世界层判据自检（结构/模板两分支各自独立可证伪 + 真机正负样本 + 模糊/噪声分离实验）。
 # 单列一项而不是塞进 rd_revcheck：自检不依赖任何设备证据，坏了要能一眼看出是判据本身失效。
 run rd_worldjudge     node tools/realdevice/rd-worldjudge.mjs --selftest
+# 第 237 轮：钉机位工具自检。RD-3A.10 的模板判据只对参考图机位成立，存档漂到 (52,27)
+# 就会把渲染好的主城判成 EMPTY（实测 corr 0.0885 vs 钉机位后 0.9974）。工具自己改错角色
+# 或把坐标写成字符串，真机只会报「世界层空白」，看不出是工具问题 ⇒ 单列一项。
+run rd_pinpos         node tools/realdevice/rd-pinpos.mjs --selftest
 # 端到端探针 tools/check-zidongjinshi.mjs 依赖 WORLD_FILE 独立副本（落盘断言），按需起服后单独跑，不进全量套件。
 
 # 2) 双表对比（HOT + OLD 都要在）
