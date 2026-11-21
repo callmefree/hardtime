@@ -3534,7 +3534,8 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     const st = p ? gwStateOf(p) : null;
     if (!p || !st) {
-      return ctx.send(1114, { guildWarRankPlayer: [], myRank: 0, myScore: 0, myTeamZhanLi: 0, myIntVlRank: "0" }, -1, uuid);
+      // 第253轮补漏：个人战功榜拒绝帧空壳 body→null（与 1103/1105/1109/1111/1115 同构）；探针与客户端均只在 code=0 读 body
+      return ctx.send(1114, null, -1, uuid);
     }
     const body = gwRankPayload(p, st);
     ctx.send(1114, body, 0, uuid);

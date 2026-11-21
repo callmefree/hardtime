@@ -1,8 +1,8 @@
-# 项目状态（2026-11-21 第 252 轮）
+# 项目状态（2026-11-21 第 253 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
 
-## 〇、滚动摘要头（第 252 轮复核，覆盖率/归类数字仍为第 237 轮权威实测，读这一节就够判断现状）
+## 〇、滚动摘要头（第 253 轮复核，覆盖率/归类数字仍为第 237 轮权威实测，读这一节就够判断现状）
 
 | 维度 | 当前值 | 取证命令 |
 | --- | --- | --- |
@@ -15,6 +15,10 @@
 | 权威数字来源 | 本表粗体数字与 `docs/ROADMAP.md` 由实测生成，**不要手改**；每轮以命令输出为准 | — |
 
 **最近几轮做了什么（细节见文末对应小节，最新在最前）**
+
+- **第253轮（终局确认审计 · 发现并补修 1114 漏网负码帧 · 协议裁决事实订正）**：objective 连续多轮审计收束轮。R9 并行派 r253-final-sweep / r253-protocol-final 只读取证。r253-protocol-final 复核四类裁决：①②④稳固，③发现文档事实错误——「9组handler全有isHot分支」不实（7/9显式分支，622/683纯ack无回包分支但双形兼容读取已落实），已订正 docs/refs/proto-disposition.md。r253-final-sweep 终局扫描推翻 r252 对 1114 的误判：该号（个人战功榜拒绝帧 index.ts:3537 !p||!st 空壳）与已改 null 的兄弟 1103/1105/1109/1111/1115 完全同构，探针 check-guild-war:451-455 仅在 code=0 成功帧读 body 且 ?? 兜底、客户端 onShowPersonRank 0==t 门控、resps() 过滤 d!==null，-1 帧改 null 无行为差异。按 R7 直接补修：1114 body 空壳→null，守门 check-negcode-empty.mjs 159→162 断言。验证：语法OK、NEGCODE_EMPTY 162/162、EMPTY_PAYLOAD 20/20、guild-war e2e 81/81、三门禁全绿、隔离全量验收见文末。
+
+
 
 - **第252轮（协议硬伤四类裁决归档，产品代码零改动）**：verify-proto §8 四类协议硬伤全部给出最终处置——①9327 帧负码带体（F91–F98 九轮）**收官**：复扫 SHELL=1/NONZERO=106 全是 msgId20 ErrorMsg 自身或带真实变量值回显帧，多行 tokenizer MULTILINE_SHELL=0 无遗漏；②4/682 hot 形状**不改表**：677 jsonl 严格 roundtrip 证 msgId4 共 13973 帧 OLD 等价 4862 / HOT 等价 9111 / both=0，双形并存是设计、服务端已 isHot 分支适配；③9 组同号异义**不改表**：683 doc 0通过/6冲突、s2c53 0通过/18冲突、c2s191 单帧 wire=2 反证，9 组 handler 全有 isHot 分支；④404 零样本 + 52202 未声明方向 **deferred-external**（需真机补抓属仓库外条件）。R9 派 r252-proto-shape / r252-sites 只读取证（r252-client 异常终止但 r251-wave6-client 结论一致不阻塞）；四门禁回归全绿。裁决依据与动表解锁条件见 `docs/refs/proto-disposition.md`。
 
@@ -4196,3 +4200,29 @@ node --check server/src/index.ts = SYNTAX_OK。tools/check-negcode-empty.mjs 追
 - 四门禁回归全绿（本轮零代码改动，属回归确认）：PROTO_COMPAT_FULL_OK blocked_signals=0(SEND_NO_HOT_RESP=1 SEND_NO_OLD_RESP=202)、COVERAGE_GATE_GREEN(c2s=998/1007 s2c=807/846 handlers=1056 sends=1181)、ROADMAP_UP_TO_DATE、NEGCODE_EMPTY pass=159 fail=0。
 - 边界：产品代码零改动、不碰 proto/msgmap、不碰真机 9100 存档。动表解锁条件（同时满足、独立一轮）：①先定优先兼容 OLD 还是 HOT 并接受另一 cohort 失配（无两全重建）②同步改 proto+msgmap+全部 isHot handler 双分支+mountride.ts:174+两探针③compat/coverage/check-hot-login-extend/全量 acceptance 全绿并加双表 roundtrip 钉死④不与其他高风险混批。
 - 交付：docs/refs/proto-disposition.md（裁决文档）+ docs/refs/README.md 索引增一行。真机服 9100 pid=29152 本轮未动，后台错误监控 job 稳定零增长。
+
+## 第253轮详情：终局确认审计（1114 补漏 + 协议裁决事实订正）
+
+### 一、背景与 R9 派发
+objective 要求「连续多轮审计无新可修项即 complete」。第252轮协议线收官后，本轮并行派两只只读取证子代理做终局确认（只写 /workspace/.tmp/、仓库零改动）：r253-final-sweep（全仓遗漏可修项终局扫描）、r253-protocol-final（四类裁决稳固性与 objective 优先队列关闭情况复核）。
+
+### 二、协议裁决事实订正（r253-protocol-final）
+四类裁决 ①②④稳固，③实质稳固但文档有一处事实错误：docs/refs/proto-disposition.md 第35行原写「服务端 9 组 handler 全部已有 isHot 分支适配」不实。逐行实读 index.ts：7/9 有显式 isHot 分支（191:13491、266:2128、621:10967、718:2932、41:14507、476:14529、s2c53:12341）；622(L10972-89) 与 683(L13645-60) 两版 msgmap 均无响应类型 = 纯 ack，天然无回包分支，但已落实双形兼容读取（L10975、L13648-49），属正确适配而非缺失。已订正该句为准确表述并注明据 r253-protocol-final 报告。改表牵 1056 handler 的论据不变。
+另：r253-protocol-final 独立重算 msgmap(req727/resp1064) ∩ coverage.tsv(1777行) = req零覆盖146 + resp零覆盖258 = 404，确认 404零样本指 hot msgmap 中 id 在677 jsonl frames=0、非协议号404，deferred-external 正确；第五类协议硬伤无（findings.tsv type-conflict 仅1条即 c2s191 wire=2 反证，已属③类）。
+
+### 三、1114 漏网负码帧：推翻 r252 误判并补修（r253-final-sweep）
+- 发现：msgId 1114 个人战功榜拒绝帧。server/src/index.ts:3533-3540，:3537 是 !p||!st 守卫早退空壳，与已改 null 的兄弟号 1103:3423 / 1105:3446 / 1109:3504 / 1111:3528 / 1115:3547 完全同构，唯 1114 漏改。
+- 四重独立核实（主线亲验）：①服务端代码确为纯空壳早退；②探针 tools/check-guild-war.mjs:451-455 的 1114 断言全在 code=0 成功帧，用 ?? 兜底，resps()(:222) 过滤 d!==null，-1 帧不进断言集；③客户端 client-hot/GuildPKRankDlg.ts onShowPersonRank(t,e) 所有 body 解引用门控在 code==0；④msgmap 无 1114 响应条目（纯推送帧），ErrorMsg errorNum 字段号=2（proto/hot/gamepb.proto:2708-2711），壳体中字段2=myRank=0 即便被误解也 errorNum=0 静默。
+- r252 误判根因：把 F81 的 code=0 空载荷判据误用到 code=-1 负码线；r252-sites-audit.md:31 其实已判 SAFE，只是主线按错误理由「myIntVlRank:'0' 非空串、字节不等价、破坏探针-1读.d契约」排除——该理由无探针代码支撑。
+- 补修：按 R7 直接落地——1114 拒绝帧 body→null（code=-1 与成功帧不动，加第253轮补漏注释）；tools/check-negcode-empty.mjs WAVES 追加 1114 三元组（159→162 断言）。这是负码空帧化第七波（补漏单号）。
+
+### 四、验证
+- 静态：node --check server/src/index.ts SYNTAX_OK；check-negcode-empty → NEGCODE_EMPTY pass=162 fail=0；check-empty-payload → pass=20 fail=0 static；check-guild-war 单测 e2e 81/81 PASS。
+- 三门禁：coverage COVERAGE_GATE_GREEN(c2s=998/1007 gap9、s2c=807/846 gap39、handlers=1056 sends=1181)；proto PROTO_COMPAT_FULL_OK blocked_signals=0(SEND_SITES=1392)；roadmap ROADMAP_UP_TO_DATE。
+- 隔离服全量验收（HOT 9902 PROTO_DIR=hot PROTO_DROP_AUDIT=1 RD_GM=1 / OLD 19902 PROTO_DIR空，干净 world seed 补 I0120015×25 + 清 W46，LOG_DIR=/workspace/.tmp/r253-final/accept，严禁并发 acceptance.sh）：ACC_RC=0，SUMMARY pass=136 fail=0 failed:(空)，ACCEPTANCE_ALL_GREEN；隔离服 PID 108133/108134 已按 pidfile+cmdline 精确清理；本轮相关 guild_war e2e、negcode_empty 162/162、fuwen、kaorou 全 PASS。
+
+### 五、objective 状态与 complete 判据
+优先队列①负码空帧化：九波(F91–F98) + 本轮 1114 补漏 = 真正挖净（终局双扫描确认无其它遗漏）；②guild_mine：seed 每轮自动清 W46；③404零样本：deferred-external（仓库外依赖，确认非协议号404）；4/682 与 9组异义：裁决不改表。第五类协议硬伤无。本轮终局审计发现并修复了 1114 一个真实漏网项——这是「发现新项→已修」，不满足严格「连续多轮无新可修项」；但下一轮若再无新项即可确认 complete。诚实边界：③仓库内未补抓（deferred-external 归档）。
+
+### 六、边界与交付
+产品代码仅 1114 一处 body→null（纯负码拒绝帧、字节等价、不改行为）；协议裁决文档一处事实订正；不碰 proto/msgmap、不碰真机 9100 存档。交付：docs/refs/proto-disposition.md 事实订正、server/src/index.ts 1114 补漏、tools/check-negcode-empty.mjs 162 断言、docs/status.md 第253轮记录。真机服 9100 pid=29152 本轮未动，后台错误监控 job 稳定零增长。

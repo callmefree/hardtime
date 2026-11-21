@@ -32,7 +32,7 @@
 **裁决：本轮不动 `proto/hot`，归档为「服务端已用 isHot 分支适配」。**
 
 - 9 组：683 / 191 / 718 / 41 / 476 / s2c 53 / 266 / 621 / 622。文档逐字节坐实 683（0 通过/6 冲突）、s2c 53（0 通过/18 冲突）、c2s 191（单帧 wire=2 反证）；r252-proto-shape 确认 9 组**全是真异义**（无改名同义），s2c 53/683 两形并存（HOT StrengthResps hex `0a19...` 嵌套 / OLD StrengthResp hex `08021000189801` 扁平）。
-- 服务端 9 组 handler **全部已有 isHot 分支适配**（`index.ts` 行号 191:13491、266:2128、621:10967、622:10972、718:2932、683:13645、41:14507、476:14529、s2c53:12341）；如 191 `ctx.send(191, isHot() ? {intValue:0,strValue:v} : {str:v}, 0)`、621 `hofPayload(ctx.player, isHot())`。
+- 服务端 9 组 handler：**7/9 有显式 isHot 分支适配**（`index.ts` 行号 191:13491、266:2128、621:10967、718:2932、41:14507、476:14529、s2c53:12341）；如 191 `ctx.send(191, isHot() ? {intValue:0,strValue:v} : {str:v}, 0)`、621 `hofPayload(ctx.player, isHot())`。另 **622（L10972-89）与 683（L13645-60）两版 msgmap 均无响应类型 = 纯 ack，天然无回包分支**，但已落实双形兼容读取（L10975、L13648-49），属正确适配而非缺失。逐行实读据 r253-protocol-final 报告 `/workspace/.tmp/r253-protocol-final.md`。
 - 结论：改表必须**同步改 proto + msgmap + 全部 isHot handler 双分支 + mountride.ts:174 + 两个探针**，否则 `check-proto-compat-full` 的 SECTION 3/4 从「0 未适配」翻非 0 → 真 RED。
 - 放弃选项：逐组改名或改字段类型（§八 item2）——当前无实际错读症状、改表必然牵分支与门禁，放弃；8 组安全改名保持不动。
 

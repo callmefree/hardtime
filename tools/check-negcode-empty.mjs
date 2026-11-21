@@ -66,6 +66,8 @@ const WAVES = [
   [1116, "ctx.send(1116, null, -1, uuid)", "ctx.send(1116, { openTime: 86400, surplusOpenTime: 0, allOpenTime: 0, boxList: [], isBoxOpen: 0 }, -1, uuid)", "ctx.send(1116, gwBoxPayload(p, st), 0, uuid)"],
   [1122, "ctx.send(1122, null, -1, uuid)", 'ctx.send(1122, { resultType: 0, guildStar: 0, serverId: "", oldRankScore: 0, newRankScore: 0, oldguildRank: 1, newguildRank: 1 }, -1, uuid)', "ctx.send(1122, body, 0, uuid)"],
   [1905, "ctx.send(1905, null, -1, uuid)", "ctx.send(1905, { linJuInfo: [], isLeftPage: 0, isRightPage: 0, maxPage: 1 }, -1, uuid)", "ctx.send(1905, body, 0, uuid)"],
+  // ---- 第253轮补漏：1114 个人战功榜拒绝帧（r253-final-sweep 发现，r252 误判陷阱已推翻） ----
+  [1114, "ctx.send(1114, null, -1, uuid)", 'ctx.send(1114, { guildWarRankPlayer: [], myRank: 0, myScore: 0, myTeamZhanLi: 0, myIntVlRank: "0" }, -1, uuid)', "ctx.send(1114, body, 0, uuid)"],
 ];
 for (const [id, neu, old, okFrame] of WAVES) {
   t(id + ' 拒绝帧 body=null', SRC.includes(neu));
