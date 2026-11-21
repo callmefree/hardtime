@@ -234,7 +234,7 @@ const item3A6 = {
     const w0 = pstate(api);
     const total = Number(w0.recharge?.total ?? 0);
     const task = configRows("SpringHuodongTaskData").filter((r) => r.hdId === "hd_chongqian" && Number(r.finishConditionPars) > 0).sort((a, b) => Number(a.finishConditionPars) - Number(b.finishConditionPars)).find((r) => total >= Number(r.finishConditionPars));
-    if (!task) return fail(ev, "充值积分不足 " + total + "，先跑 3B 组造数");
+    if (!task) return { pass: null, evidence: ev.concat('recharge.total=' + total + '，低于最低档门槛 10'), note: '充值积分不足（total=' + total + '）：需先跑 3B.1/3B.2/3B.3 造 recharge.total，或换含充值台账的夹具' }; // order-audit 修法3：前置不足改 SKIP
     const tid = task.id;
     // 审计 §3：原来只验 10003 一条货币，同行道具奖励（如 I0020009）无人管。
     // 改成按配置把 awards 全部解析、逐条做背包/钱包前后比对；金带键 10003 也纳入同一套 want 表。
@@ -304,7 +304,7 @@ const item3A2 = {
     const rewardPer = Math.max(1, Number(reward[1]) || 1);
     const p0 = pstate(api);
     const cur0 = Math.max(0, Math.min(100, Number(p0.spring?.nianDonate ?? 0) || 0));
-    if (cur0 >= 100) return fail(ev, "年兽捐献已满 100%（p.spring.nianDonate 无 GM 重置，需换存档副本）");
+    if (cur0 >= 100) return { pass: null, evidence: ev.concat('年兽捐献已满 100%，需独立夹具重置 spring.nianDonate'), note: '年兽捐献已满 100%（p.spring.nianDonate 无 GM 重置）' }; // order-audit 修法2：夹具耗尽改 SKIP
     await gm(api, "addItem," + costId + "," + (costPer + 2));
     const w0 = pstate(api);
     const mat0 = bagCount(w0, costId);

@@ -46,7 +46,9 @@ const item3A7 = {
     ev.push("188 回包 skillQuick=" + JSON.stringify(r1 && r1.d ? r1.d.skillQuick : null));
     ev.push("存档 skillQuick=" + JSON.stringify(saved));
     const saveOk = !!line && !!r1 && r1.code === 0
-      && saved.length === 2 && saved.every((s) => s.skillId === "10004" || s.skillId === "10005");
+      && saved.length === 2
+      && saved.some((s) => s.skillId === "10004" && Number(s.auto) === 0)
+      && saved.some((s) => s.skillId === "10005" && Number(s.auto) === 1); // order-audit 修法6：auto 字段纳入断言，消除输入恒真
     if (!saveOk) return { pass: false, evidence: ev, note: "188 保存链路未闭环（日志/回包/存档至少一项不符）" };
 
     // ② 重登恢复：S2C_4.skillQuick 必须等于刚保存的两格（这一条是「真台账」与「内存假象」的分水岭）。
@@ -57,8 +59,8 @@ const item3A7 = {
       const lq = (login && login.d ? login.d.skillQuick : null) ?? [];
       ev.push("重登 S2C_4.skillQuick=" + JSON.stringify(lq));
       const reloginOk = lq.length === 2
-        && lq.some((x) => Number(x.index) === 0 && String(x.skillId) === "10004")
-        && lq.some((x) => Number(x.index) === 1 && String(x.skillId) === "10005");
+        && lq.some((x) => Number(x.index) === 0 && String(x.skillId) === "10004" && Number(x.auto) === 0)
+        && lq.some((x) => Number(x.index) === 1 && String(x.skillId) === "10005" && Number(x.auto) === 1); // 重登也验 auto（与保存同口径）
       if (!reloginOk) return { pass: false, evidence: ev, note: "重登后 S2C_4.skillQuick 与保存值不一致" };
 
       // ③ 清空：必须 code=-1 + reject 日志，且存档保持不变（防「先写盘再判空」的半写入回归）。
@@ -180,6 +182,8 @@ const item41 = {
       const cd = list2.length ? Number(list2[0].cdTime) : NaN;
       const cdRec = Number(playerOf(readWorld(), api2).skillCd?.cd?.['10004'] ?? 0);
       ev.push("cdSet " + WANT + " 后重登 193 cdTime=" + cd + " 存档 until-now≈" + cdRec);
+      // order-audit 修法7 实测撤销：cdSet 是 GM 命令，项目纪律「GM 只改内存不落盘」，
+      // 存档 cdRec 恒 0 是预期；193 帧 cdTime 来自服务端内存，已覆盖重登回灌。加 cdRec 断言会造成假红。
       const ok = Number.isFinite(cd) && cd > 0 && cd <= WANT;
       return {
         pass: ok,

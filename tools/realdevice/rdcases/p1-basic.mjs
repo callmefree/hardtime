@@ -505,7 +505,7 @@ const item310 = {
     // ④买到上限后再买必须 ok=0 reason=limit 且台账不变（限购真生效，不是只回显）。
     let buyOk = true;
     const target = gifts.find((g) => expectRemain(g, ledger0) > 0) ?? null;
-    if (!target) { ev.push('1794 跳过：所有档位已买满（夹具耗尽），无法验证购买'); buyOk = false; }
+    if (!target) return { pass: null, evidence: ev.concat('1794 跳过：所有档位已买满（夹具耗尽），无法验证购买'), note: '所有世界 Boss 礼包档位已买满（需独立夹具重置 worldBoss.gift）' }; // order-audit 修法1：note 写跳过就别判 FAIL
     else {
       const buyOnce = async () => {
         const mark = readServerLog().length;

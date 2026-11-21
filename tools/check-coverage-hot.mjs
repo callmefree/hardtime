@@ -458,7 +458,7 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 671/674 春节·情人四红点（Int4StrMsg）、754 春节内容版本号。
 // 双表差异：671/623 两表都有 resp（671 无条件推、623 领取后逐行推）；其余 7 号 HOT-only → isHot() 守卫，
 // 旧表收到同一 C2S 只回空 ack。671/674 的四个红点严格由 NewYear/QingRen 台账（buyNum 与已用次数）推出，不伪造。
-const BASELINE = { c2sHandled: 958, s2cSent: 700 };
+const BASELINE = { c2sHandled: 998, s2cSent: 807 }; // 第237轮权威实测抬基线（原 958/700 会吞掉 40/107 个回归；audit-gates 2026-11-21）
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
