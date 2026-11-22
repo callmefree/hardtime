@@ -130,6 +130,16 @@ if (UNIT) {
   ck('1122 serverId 恒空（不弹跨服结算框）', res.serverId === '');
   ck('1122 有 old/new 段位与段位分', res.newRankScore > res.oldRankScore);
 
+  // 1113 GuildCombatLogList：战报 → CombatLogList（客户端 dealMsg_1113 会取 logInfo[0]）
+  const gcl = G.gwCombatLogListOf(st, (id) => (id === 'u1' ? p1 : id === 'u2' ? p2 : undefined));
+  ck('1113 logInfo 条数 = 进攻战报数', gcl.logInfo.length === 2);
+  ck('1113 teamId 落在 0..3（要与 1109 lane 对齐）', gcl.logInfo.every((e) => Number.isInteger(e.teamId) && e.teamId >= 0 && e.teamId <= 3));
+  ck('1113 每条 combatLogList 有 2 条时间线', gcl.logInfo.every((e) => (e.combatLogList.list ?? []).length === 2));
+  // PLAYER 只挂第 0 条时间线（其余时间线从 MOVE 起），与 967 同构
+  ck('1113 第 0 条时间线首帧是 PLAYER(type=6)', gcl.logInfo.every((e) => ((e.combatLogList.list ?? [])[0]?.list ?? [])[0]?.type === 6));
+  ck('1113 其余时间线从 MOVE(type=1) 起', gcl.logInfo.every((e) => (e.combatLogList.list ?? []).every((pl, i) => i === 0 || (pl.list ?? [])[0]?.type === 1)));
+  ck('1113 时间线带 MOVE(type=1) 与 SKILL(type=2)', gcl.logInfo.every((e) => (e.combatLogList.list ?? []).every((pl) => (pl.list ?? []).some((f) => f.type === 1) && (pl.list ?? []).some((f) => f.type === 2))));
+  ck('1113 双方出场 id 都在战报里', gcl.logInfo.every((e) => (e.combatLogList.list ?? []).every((pl) => ['u1', 'u2'].includes(String(pl.playerId).split('#')[0]))));
   // 1108 战场
   const field = G.gwBattleFieldPayload(p1, st);
   ck('1108 myServerId 形如 sN', /^s\d+$/.test(field.myServerId));
@@ -416,6 +426,16 @@ ck('1109 code=0 且 4 条 lane 对抗榜', Number(last(A, 1109)?.code ?? -1) ===
 ck('1109 crossArenaRankInfo 带 logId', ((cross.guildCrossRankInfo ?? [])[0]?.crossArenaRankInfo?.logId ?? '').length > 0);
 for (let i = 0; i < 9; i++) await A.send(1109, { strValue: p2.id, strValue2: 's2', strValue3: '', intValue: 1 });
 await sleep(400);
+// 14b) 1113 公会 PK 战报：结算那次挑战必须先把 CombatLogList 推下来（客户端 dealMsg_1109 会立刻 showDlg 并播 guildPKComList）
+const cl = A.pushes(1113);
+ck('1113 结算时推了帧', cl.length >= 1);
+const clInfo = (cl.at(-1)?.d ?? {}).logInfo ?? [];
+ck('1113 logInfo 非空（dealMsg_1113 直接取 logInfo[0]）', clInfo.length >= 1);
+ck('1113 teamId 在 0..3', clInfo.every((e) => Number(e.teamId) >= 0 && Number(e.teamId) <= 3));
+ck('1113 每条带 CombatLogList 且 2 条时间线', clInfo.every((e) => (e.combatLogList?.list ?? []).length === 2));
+ck('1113 第 0 条时间线首帧是 PLAYER(type=6)', clInfo.every((e) => ((e.combatLogList?.list ?? [])[0]?.list ?? [])[0]?.type === 6));
+ck('1113 时间线带 MOVE(type=1) 与 SKILL(type=2)', clInfo.every((e) => (e.combatLogList?.list ?? []).every((pl) => (pl.list ?? []).some((f) => f.type === 1) && (pl.list ?? []).some((f) => f.type === 2))));
+ck('1113 不推给无关玩家 C', C.pushes(1113).length === 0);
 clearAll();
 const n1101 = A.resps(1101).length;
 await A.send(1101, { str: gid });

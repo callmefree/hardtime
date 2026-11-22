@@ -96,6 +96,16 @@ if (UNIT) {
   const logs = M.krLogPayload(pC);
   ck('1910 战报列表非空', logs.singleLog.length >= 1);
   ck('1910 最新一条是本次', logs.singleLog[0].id === r1.logId);
+  // 第 256 轮：1908 战斗日志（combatlog 内核 v0 的第三个消费方）
+  const cl = M.krCombatLogOf(r1.logId);
+  ck('1908 krCombatLogOf 有 2 条时间线', !!cl && (cl.list ?? []).length === 2);
+  ck('1908 第 0 条首帧 PLAYER(6)', Number((cl?.list?.[0]?.list ?? [])[0]?.type ?? -1) === 6);
+  ck('1908 带 MOVE(points>=2) 与 SKILL(actors)', (cl?.list ?? []).every((e) => (e.list ?? []).some((f) => Number(f.type) === 1 && (f.move?.points ?? []).length >= 2))
+    && (cl?.list ?? []).some((e) => (e.list ?? []).some((f) => Number(f.type) === 2 && (f.skill?.actors ?? []).length >= 1)));
+  ck('1908 未知 logId = null', M.krCombatLogOf('krlg-nope') === null);
+  const rp = M.krReplayRankOf(r1.logId);
+  ck('1918 回放载荷 isHuiFang = 1 且带 logId', !!rp && rp.isHuiFang === 1 && rp.logId === r1.logId);
+  ck('1918 未知 logId = null', M.krReplayRankOf('krlg-nope') === null);
 
   // 6) 采集结束 -> 领取 -> 背包 -> 入包
   const seat = M.krSpotOf(r1.spotId);
@@ -285,11 +295,25 @@ ck('1907 myRank = 1（赢）', Number(rk.myRank ?? 0) === 1);
 ck('1907 myScore 是战力（>0）', Number(rk.myScore ?? 0) > 0);
 ck('1907 crossArenaRankPlayer 非空', (rk.crossArenaRankPlayer ?? []).length >= 1);
 ck('1907 排名项 serverId = s1', (rk.crossArenaRankPlayer ?? []).every((x) => String(x.serverId ?? '') === 's1'));
-let fight0 = last(A, 1906);
-for (let i = 0; i < 75 && String(fight0?.d?.id ?? '') !== String(rk.logId ?? 'x'); i++) { await sleep(40); fight0 = last(A, 1906); }
-ck('1907 会推 S2C_1906 战报', !!fight0 && String(fight0.d?.id ?? '') === String(rk.logId ?? 'x'));
-ck('S2C_1906 res = 1（赢）', Number(fight0?.d?.res ?? -1) === 1);
-ck('S2C_1906 playerInfo/playerInfotarget 是数组', Array.isArray(fight0?.d?.playerInfo ?? []) && Array.isArray(fight0?.d?.playerInfotarget ?? []));
+// 第 256 轮：1907 现在**先推 S2C_1908 战斗日志**（KaoRouBattleView 的唯一数据源，
+// ArenaPkManager.initCombatLit(t)），并且**不再抢推 1906**——S2C_1906 的处理器是
+// closeDlg(KaoRouBattleView)+showDlg(KaoRouResultDlg)，开播前推它会把战场直接关掉；
+// 结算改由客户端播完后自己发 C2S_1906{str:logId} 取（下面第 6 段覆盖这条真实路径）。
+let cl0 = last(A, 1908);
+for (let i = 0; i < 75 && !cl0; i++) { await sleep(40); cl0 = last(A, 1908); }
+const clList = cl0?.d?.list ?? [];
+ck('1907 先推 S2C_1908 战斗日志', Array.isArray(cl0?.d?.list ?? null));
+ck('1908 两条时间线（攻守各一）', clList.length === 2);
+ck('1908 第 0 条时间线首帧是 PLAYER(6)', Number((clList[0]?.list ?? [])[0]?.type ?? -1) === 6);
+ck('1908 其余时间线从 MOVE(1) 起（PLAYER 只挂第 0 条）', clList.slice(1).every((e) => Number((e.list ?? [])[0]?.type ?? -1) === 1));
+ck('1908 带 MOVE 帧且 points>=2', clList.some((e) => (e.list ?? []).some((f) => Number(f.type) === 1 && (f.move?.points ?? []).length >= 2)));
+ck('1908 带 SKILL 帧且 actors 非空', clList.some((e) => (e.list ?? []).some((f) => Number(f.type) === 2 && (f.skill?.actors ?? []).length >= 1)));
+const pf0 = (clList[0]?.list ?? []).find((f) => Number(f.type) === 6);
+// PLAYER 帧的 player.players 每项是 {playerMsg:{id,name,currHp,...}, attrs:[{key,value}]}（clViewOf 的原样输出）。
+const pv = (pf0?.player?.players ?? []).map((v) => String(v?.playerMsg?.id ?? ''));
+ck('1908 PLAYER 帧注册双方角色', pv.length === 2 && pv.every((x) => x.length > 0));
+ck('1908 playerId 非空且唯一', clList.every((e) => String(e.playerId ?? '').length > 0) && new Set(clList.map((e) => String(e.playerId))).size === clList.length);
+ck('1907 不再抢推 S2C_1906（结算由客户端 onFinish 触发）', !A.resps(1906).some((f) => String(f?.d?.id ?? '') === String(rk.logId ?? 'x')));
 
 // 4) 1901 主界面（占位后）
 const info1 = (await (async () => { await A.send(1901, { str: p1.id }); return last(A, 1901)?.d ?? {}; })());
@@ -332,8 +356,15 @@ const n1918 = A.resps(1918).length;
 await A.send(1918, { str: curLog });
 for (let i = 0; i < 60 && A.resps(1918).length <= n1918; i++) await sleep(40);
 ck('1918 code=0 且回显 logId', Number(last(A, 1918)?.code ?? -1) === 0 && String(last(A, 1918)?.d?.str ?? '') === curLog);
+// 第 256 轮：1918 不再是「空开关」——先推 1908（CombatLogList，KaoRouBattleView 的唯一数据源）
+// 与 1907（isHuiFang=1 的开战载荷，KaoRouManager.onCrossTZSuccess 靠它 showDlg 战场），再回 1918。
+ck('1918 推 1908 战斗日志', Array.isArray(last(A, 1908)?.d?.list ?? null) && (last(A, 1908)?.d?.list ?? []).length === 2);
+ck('1918 推 1907 开战载荷且 isHuiFang=1', Number(last(A, 1907)?.d?.isHuiFang ?? -1) === 1);
+ck('1918 的 1907 载荷 logId = 回放场次', String(last(A, 1907)?.d?.logId ?? '') === curLog);
+const n1908 = A.resps(1908).length;
 await A.send(1918, { str: 'krlg-nope' });
 ck('1918 未知 logId code=-1 且 str 为空', Number(lastF(A, 1918)?.code ?? 0) === -1 && String(last(A, 1918)?.d?.str ?? 'x') === '');
+ck('1918 未知 logId 不推 1908/1907', A.resps(1908).length === n1908);
 
 // 7) 1911 / 1912 / 1913 / 1916 / 1917 / 1920
 await A.send(1911, null);

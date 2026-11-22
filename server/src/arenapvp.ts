@@ -109,6 +109,36 @@ const states = new Map<string, PvpRecord>();
 const pending = new Map<string, string>();
 let duelSeq = 0;
 
+/**
+ * 第 256 轮：战斗回放档案（C2S_642 ArenaRiZhiDlg 回放入口）。
+ * 为什么必须单独存：resolveDuel 写进 logs 的 FightResult 只有 name/lv/fight/vocation（协议字段就这么宽），
+ * **没有双方 id**，而 637 CombatLogList 的出场名单必须按 id 建时间线 ⇒ 无法从战报反推。
+ * 所以结算时把 {a, b, aWins, 双视角 body} 留档，642 才能还原「谁打谁、谁赢」。
+ * 诚实边界：档案是进程内内存、只保留最近 DUEL_KEEP 场（重启即失效，失效时 642 回到诚实拒绝）。
+ */
+export interface DuelArchive {
+  id: string;
+  a: PvpPlayer;
+  b: PvpPlayer;
+  aWins: boolean;
+  attackerBody: Record<string, unknown>;
+  defenderBody: Record<string, unknown>;
+}
+
+const duels = new Map<string, DuelArchive>();
+const DUEL_KEEP = 64;
+
+/** 642 回放查档；未知 id 返回 null（调用方据此诚实拒绝，而不是回一帧假回放）。 */
+export function duelArchiveOf(duelId: string): DuelArchive | null {
+  const v = duels.get(String(duelId ?? '').trim());
+  return v ?? null;
+}
+
+/** 当前留档数量（探针/单测用）。 */
+export function duelArchiveSize(): number {
+  return duels.size;
+}
+
 function stateOf(pid: string): PvpRecord {
   let r = states.get(pid);
   if (!r) {
@@ -122,7 +152,7 @@ function stateOf(pid: string): PvpRecord {
 }
 
 /** 单测重置：清空全部进程内 PvP 状态（不影响 world.json）。 */
-export function resetPvp(): void { states.clear(); pending.clear(); duelSeq = 0; }
+export function resetPvp(): void { states.clear(); pending.clear(); duels.clear(); duelSeq = 0; }
 
 /** 635 记录一次挑战关系（defenderId 为空串表示无可挑战真人，退化为机器人陪跑）。 */
 export function setChallenge(attackerId: string, defenderId: string): void {
@@ -209,6 +239,13 @@ export function resolveDuel(attacker: PvpPlayer, defender: PvpPlayer | null, hot
   }
   sa.logs.push({ ...attackerBody });
   sb.logs.push({ ...defenderBody });
+  // 第 256 轮：留档供 642 回放（只留最近 DUEL_KEEP 场，超出按插入序淘汰最旧的）
+  duels.set(duelId, { id: duelId, a, b, aWins, attackerBody, defenderBody });
+  while (duels.size > DUEL_KEEP) {
+    const oldest = duels.keys().next();
+    if (oldest.done) break;
+    duels.delete(oldest.value);
+  }
   return { attackerBody, defenderBody, winnerId: aWins ? a.id : b.id, defenderId: b.id };
 }
 

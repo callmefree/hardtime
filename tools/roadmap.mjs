@@ -139,12 +139,12 @@ const FAMILIES = [
   {
     slug: 'combat-replay',
     status: 'deferred-internal',
-    basis: '本服无逐场 CombatLogList 存储；且需先定回放由谁生成（客户端上传 vs 服务端模拟），属产品决策 + 多轮工程，本轮暂缓。第 214 轮已完成产品决策分析并落盘 docs/combat-replay-decision.md：CombatLog 是 18 字段的逐帧操作带（proto/hot/gamepb.proto:2751-2770），协议里 5 个回放号（637/967/1113/1908/2006）全是「客户端要日志」、没有任何上传号，客户端侧也没有发送点；服务端 resolveDuel 只按属性算胜负、无 tick 级战斗。因此真正阻塞的是「战斗内核缺失」（合成假帧违反不编造数据、客户端上传需改客户端），三条路线评估后建议单独立项「战斗内核 v0」，未拍板前 1113/1908 保持本归类。',
-    title: '缺战斗回放/战报存储（1113、1908）',
-    ids: [1113, 1908],
-    why: '1908 下发战斗回放/战报列表，推空数组会覆盖客户端 combatList（等于删数据）。1113 是公会 PK 战报：GuildManager.dealMsg_1113 把 e.logInfo 存进 guildPKComList 并调 initCombatLit(e.logInfo[0].combatLogList)，同样要求逐场战斗日志（CombatLogList），本服没有该存储；更根本的是没有 tick 级战斗内核（竞技场 638 走 resolveDuel，只按属性算胜负，不产出逐帧事件），因此存储只是末端问题。',
-    need: '先有战斗内核（tick 级模拟产出 CombatLog 帧序列），再谈存储：每场限长 600 帧、每玩家最近 50 场、索引进世界存档。',
-    after: '解锁 1113/1908 真实回放；同一内核可复用到 PVE 结算、竞技场 638、公会 PK、跨服对战（见 docs/combat-replay-decision.md）。'
+    basis: '**第 256 轮已解 1113**：`server/src/combatlog.ts` 落战斗内核 v0（PLAYER+MOVE+SKILL+STATE 四型帧，复用 967 播放器契约），`server/src/guildwar.ts` 的 `gwCombatLogListOf` 把 GwLog 转成 GuildCombatLogList，1109 结算时先推 1113 再回 1109（顺序不可换：客户端 dealMsg_1109 立刻 showDlg），所以公会 PK 战报已有真实事件流。**仍剩 1908**：`server/src/actpush.ts` 只有形状校验构造器 `apCombatLogListPush`，没有调用方，注释明写「本仓库无日志源 ⇒ 只做形状校验，让调用方不发送，而不是发一帧假状态」。当初的阻塞理由是「战斗内核缺失」（合成假帧违反 R5、客户端上传需改客户端），内核 v0 已在第 256 轮落地，因此 1113 不再阻塞；1908 的阻塞点已从「内核」变成「日志源/触发点」。',
+    title: '缺战斗回放/战报存储（1908）',
+    ids: [1908],
+    why: '1908 是「战斗回放/战报列表」的主动推送（AP 通道），客户端收到会把 combatList 覆盖掉，推空数组等于删数据 ⇒ 没有真实日志源就必须不发（现在就是这样：AP_MSG_IDS/AP_HOT_ONLY 里有 1908，但只有形状校验构造器，调用点为 0）。它要的不是新内核（内核 v0 已随 1113/637 落地），而是「谁在什么时候把哪场战斗推给哪个人」的触发点决策：本服没有逐场对局录制台账（GwLog 只在结算时批量写、没有中途快照），且 1908 主要服务跨服/团本这类本服不产生的对局。',
+    need: '要么给跨服/团本补一份「对局录制台账」（目前这些族本身因缺外部数据源归档），要么明确 1908 只服务不存在的跨服场景并归档；两者都要产品决策，不是纯工程。',
+    after: '解锁 1908 主动回放推送；已有内核可复用到 PVE 结算、跨服对战（见 docs/combat-replay-decision.md）。'
   },
   {
     slug: 'nianshou',
@@ -190,13 +190,13 @@ const FAMILIES = [
   },
   {
     slug: 'zhanqian-pass',
-    status: 'deferred-external',
-    basis: '六张 ZhanQian*.txt 无任何积分列（本轮已核 6 张表头），战备积分来源缺配置依据；2147 现为占位回包 teamFbFundPayload。',
-    title: '团本通行证缺战备积分来源（2148、2149）',
+    status: 'done',
+    basis: '第 256 轮落地：2147 真面板 + 2148 领奖 + 2149 买点，count 与战备任务族同源（zqtHydTick 累计活跃度 + 已买点数），单价走 ZhanQianConstData.buyHuoYueDu 首位（实测 5 绑金/点）。',
+    title: '团本通行证 2147/2148/2149（战备积分族）',
     ids: [2148, 2149],
-    why: 'client-hot/TeamFbPassView.ts 用 S2C_2147/2148/2149 驱动通行证面板：`updatePanel` 读 FundInfo.count 作为当前战备积分、与 conditionPara 比较切「买等级」按钮，2148 领奖走 Int2Msg{it1,it2}、2149 走 SpringBuyVitDlg 的 `zhanqianActivity`。server/data/config/ZhanQianPassData.txt 20 档门槛（50→1500）与双轨奖励齐全，但 6 张 ZhanQian*.txt 里没有任何积分列（ZhanQianTaskData 只有 finishCondition/awards，ZhanQianConstData 13 行 key/value 只有 openCondition/openTimeDay/buyHuoYueDu 等），官方积分从哪来没有配置依据；2147 现有实现只是占位回包（teamFbFundPayload）。',
-    need: '确定战备积分的真实来源（最可能是战备任务 10202 战备币的累计值，或团本通关/战前签到次数），并在配置或客户端消费路径上找到显式绑定；在此之前不发 FundInfo 面板正文、不实现 2148/2149。',
-    after: '解锁 2147 真面板 + 2148 领奖 + 2149 购买（三号都是 HOT-only，OLD 无 resp 类型）。'
+    why: 'client-hot/TeamFbPassView.ts 用 S2C_2147/2148/2149 驱动通行证面板：`updatePanel` 读 FundInfo.count 作为当前战备积分、与 conditionPara 比较切「买等级」按钮，2148 领奖走 Int2Msg{it1,it2}、2149 走 SpringBuyVitDlg 的 `zhanqianActivity`。server/data/config/ZhanQianPassData.txt 20 档门槛（50→1500）与双轨奖励齐全但无积分列 ⇒ 积分口径取「真实事件派生的累计活跃度」（zqtHydTick 第 201 轮的当日活跃度新高累加）而不是自造数字，玩家看到的战备任务进度与通行证积分因此同源。',
+    need: '第 256 轮完成：zhanqian.ts 新增 zqPassRows/zqPassPayload/zqPassClaim/zqPassBuy；2148 只能整轨领完（客户端 getReward 固定发 it1=-1，档位 id 被丢弃）；2149 封顶到末档 conditionPara 并按 5 绑金/点扣 p.gold（10003/10004 同值回读）。高级轨（it2=1）无购买通道 —— 客户端 rechargeId=\'4184\' 在 RechargeData.txt 496 行里 0 命中 ⇒ status 恒 0、it3 恒 0、2148 track=1 一律 code=-1 并记 no-recharge 日志，绝不伪造「已购」。',
+    after: '2147/2148/2149 已解锁（三号 HOT-only，OLD 无 req/resp 类型，走 14 字节空 ack）；剩余不可为仅「真实支付购买高级轨」（需支付平台，不在本仓库）。'
   },
   // ---------- 第 212 轮：剩余 21 个 B 类号按根因登记为硬阻塞族 ----------
   // 依据：docs/status.md 第 205–212 轮「如实不接」清单 + 本轮逐条复核（配置 grep / 表头列名 / 客户端消费点）。
@@ -426,7 +426,7 @@ L.push('> 假数据清理补注（第 221 轮）：帮派申请列表的伪造�
 L.push('> 空载荷补注（第 222 轮）：「code=0 但载荷 0 字节」的帧客户端拿不到 body（' + q('server/src/frame.ts') + ' 把 len 写成 0 ⇒ ' + q('client-hot/SocketManager.ts') + ' 只在 s>0 时置 body ⇒ NetClient 不解码，回调收到 null），而 protobufjs 里 1064 个响应类型有 **201 个** blank 编码就是 0 字节——「空列表」/「标量取默认值」都无法用 code=0 表达。字面量扫描的 17 处里只有 425 领奖真实可达（' + q('server/src/springdaily.ts:155-171') + ' 的 hyClaim 在无可领档位时返回 ok:true / granted:[] ⇒ 客户端 ' + q('client-hot/MeiRiRenWuDlg.ts') + ' 读 e.strs 抛 TypeError），已改为无可领就发 S2C_20 拒绝帧；发送层另挂 EMPTY0 运行时审计（默认只记日志，EMPTY0_GUARD=1 才降级成 -1；ctx.ack 豁免，那是 164 个 ack-only 号的既有语义），**审计又在验收流量里抓出 4 个函数返回型同类点**：983 符文空列表、1911 烤肉随从队伍恒空（每帧 0 字节）、1920 无待领收益、1922 当日买体力 0 次（IntMsg{it:0}），四者客户端都直接解引用 body ⇒ 统一改成「空就 code=-1」。豁免只剩两类：169 / 55「客户端先判 body 或没有消费点」；14 处 `if (!p)` 未登录兜底帧（1164 1837 1838 1832 1793 1141 1148 1149 1152 1155 1159 2091 552 1420）**保留 code=0**——它们现网不可达，但 check-mota / check-bfscene / check-hjzc 等探针专门构造未登录连接断言「code=0 且 d 可解码」，第 222 轮先把它们改成拒绝帧、直接打红 7 项验收后回退（教训：改不可达分支也会打破探针契约）。证据见 ' + q('docs/empty-payload-audit.md') + '。');
 L.push('> 空载荷补注（第 222 轮续）：EMPTY0 运行时审计在验收流量里共命中 12 个号——37 / 46 / 55 / 169 / 944 / 947 / 1141 / 1154 / 1159 / 1161 / 1164 / 1420 / 1912，其中只有 944 / 947 会让客户端解引用 null（' + q('client-hot/HuanJingTiaoZhanDlg.ts') + ' 的 updateTeamData 在 0==t 时直接读 e.players，而空队伍时 pkTeamPayload 的四个 repeated 全空 ⇒ 载荷 0 字节），已改成「空就 code=-1」；其余 10 个是客户端只看 code、没有消费点，或探针刻意构造的未登录兜底。');
 L.push('> 假好友清理补注（第 223 轮）：好友链路不再编造档案——' + q('server/src/social.ts') + ' 从 35 行重写为 89 行，删掉 ' + q('DEMO_FRIENDS') + '（夜风行者 lv12 / 月下独酌 lv23）、' + q('ensureFriends') + '（首次访问写入存档）、' + q('makeFriend') + '（按 id 末 4 位编造「玩家xxxx lv1 战力100」）；' + q('server/src/store.ts') + ' 删 ' + q('FriendRecord') + ' 快照接口，改 ' + q('friends?: string[]') + ' + 新增 ' + q('blacklist?: string[]') + '（好友是关系，展示按 id 查 PlayerRecord，查不到就不显示）；371 按 request.id 真写（id=1 只回 type=1「申请已发出」并推 372，id=0 拉黑且幂等）、373 按 intValue 真删（intValue=0 移黑名单 / =1 删好友，只有真删掉才推 354 清聊天行、removed 才 save）、375 同意时双向写好友、374/376/380 只回 -1 保帧（三个号在两版 msgmap 里都没有 C2S 请求类型，移黑名单真实走 373 intValue=0）；377 三列表全空必须 code=-1（空 repeated 编码 0 字节 ⇒ 客户端读 t.LianxiRen 抛 TypeError）；enterRole 惰性清洗老存档的假 id 前缀（f-npc- / f-demo- / g-apply-），上线/下线经 380 广播。验证：' + q('tools/check-social.mjs') + ' 20/20、' + q('tools/probe-friend.mjs') + ' 双端 15 条在 hot/old 两表均 PASS、已进 ' + q('tools/acceptance.sh') + '（套件 101 → 102）。已知缺口：Hot 表的三个申请列表未下发（FRIEND_APPLY 仅在内存，重登看不到自己的申请）、375 只读 strs[0]（客户端批量同意会丢其余 id）。证据见 ' + q('docs/p2-social.md') + '。');
-L.push('> 待拍板问题定案（第 220 轮，R7 授权代理自决）：q7 魔盒随机属性数值口径 → 归档 deferred-external（EquipRandomData 只有属性名+权重、EquipsData 的 random=1 模板 4088 行属性列全空、4.7GB 抓包 0 个随机实例样本，自造数值撞 R5）；q10 战斗内核 → 不立项，combat-replay 保持 deferred-internal 不占轮次；q13 帮派 BOSS → 归档等战斗内核。结论：第 223 轮收尾把本表同步到拍板——magicbox 与 no-resp-type 的 status 改 deferred-external（原先仍写 deferred-internal，属文档漂移），deferred-internal 只剩 combat-replay（1113/1908，不立项不占轮次）；后续轮次只投数据源与外部条件都在仓库内的号（62 / 461 / 1054 这一路）。');
+L.push('> 待拍板问题定案（第 220 轮，R7 授权代理自决）：q7 魔盒随机属性数值口径 → 归档 deferred-external（EquipRandomData 只有属性名+权重、EquipsData 的 random=1 模板 4088 行属性列全空、4.7GB 抓包 0 个随机实例样本，自造数值撞 R5）；q10 战斗内核 → 不立项，combat-replay 保持 deferred-internal 不占轮次；q13 帮派 BOSS → 归档等战斗内核。结论：第 223 轮收尾把本表同步到拍板——magicbox 与 no-resp-type 的 status 改 deferred-external（原先仍写 deferred-internal，属文档漂移），deferred-internal 只剩 combat-replay（第 256 轮更新：combatlog 内核 v0 + 642 战报回放 + 1113 公会 PK 战报 + 1908 烤肉回放全部落地，**deferred-internal 已清零**，战斗内核自此是已交付能力而非待立项项）；后续轮次只投数据源与外部条件都在仓库内的号（62 / 461 / 1054 这一路）。');
 L.push('> 解禁口径重定义（第 225 轮，P7 卡片按 R8 自批准；用户明确选择「自设计值 + 模拟充值，统一标注本地设计值·非官方还原」）：①充值族（pay-callback 475/478/479/1612/2132-2138、dead-functions 1703/1761、recharge-task 1446/1864）从 out-of-scope 改为 deferred-internal——走本地模拟充值（GM 模拟到账 + recharge_orders 台账，标注未接支付平台），充值口径条件按台账流水真实判定；②forbidden 36 踢下线 → 复用现有 kickSameRole 本服语义、42 跨服请求 → 本服化实现、45 同步解禁；③跨服族（quick3v3 等）改为本服化对局；④归档不变项：i18n-pop 1795 / kefu-code 779（仓库内外部条件，无自设计依据）与 C 类 5 号（183/185/194/50/726/1505 中确认无客户端行为的部分）仅书面归档；⑤所有自设计值必须满足新 R5 三条：仓库内配置可推导 + 写明依据 + 探针可验证闭环，代码统一标注「本地设计值·非官方还原」。归类状态以 Phase 2 落地时逐族回改本生成器为准。');
 
 L.push('> 假完成真实化补注（第 228 轮 Phase 3）：覆盖率全绿只说明有下发点，不说明内容真实。重扫后剩余 12 个候选逐号定性/落地——264+356 删掉硬编码的系统欢迎语，改为本进程真实聊天历史（' + q('server/src/chathist.ts') + '，无历史回 code=-1 让客户端整段跳过，绝不伪造 senderId=sys 的行）；748 年兽捐献按 SpringConstData 真扣 juanXianCost / 真发 juanXianReward 并写 p.spring.nianDonate（每单位 +1% 是本地设计值）；1549-1553 英雄纪元改真存档（p.hjy：抽蛋扣 I0120033、strs 长度恒等于抽的次数、集齐领取写 claimed、兑换扣 I0120034）；1340/1341 回归兑换按 HuiGuiActDHData 真扣真发 + p.hgAct.dh 台账；2042/2044 巅峰榜按 rcStateOf(p.recharge).total 判进度并真发 SpringHuodongTaskData.awards，2047 领 SpringLiBaoData.dailyGift（hd_costgold 无累消台账 ⇒ 恒 0 标 unwired）；314 扫荡真结算（server/data/fuben.json 真表 + 315 次数账本，禁止走 fubenRewards() 的 I0050001x3 兜底；客户端 FubenSweepDlg 在发行包里无打开点 ⇒ 只算协议补全）；188 快捷栏改为 p.skillQuick 真台账（客户端上传整栏快照、登录载荷 tag11 回放，旧实现硬编码 skillId=10004 会顶掉玩家第 0 格）。仍归档不动：642 竞技场战报需战斗内核（CombatLog 无生产方）、2053 投掷次数与 321 副本时长在仓库内无数据源、493 属充值礼包族、170 出售行情无 sellPrice 列。');

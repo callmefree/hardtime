@@ -6,7 +6,9 @@
 import WebSocket from 'ws';
 import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
-import { zqRows, zqWindow } from '../server/src/zhanqian.ts';
+import { zqItems, zqRows, zqWindow } from '../server/src/zhanqian.ts';
+
+const zqItemsOf = (spec) => zqItems(String(spec ?? ''));
 
 const TABLE = process.env.TABLE === 'hot' ? 'hot' : 'old';
 const DIR = TABLE === 'hot' ? 'proto/hot/' : 'proto/';
@@ -21,7 +23,7 @@ const world = JSON.parse(readFileSync(WORLD, 'utf8'));
 const ME = world.players.find((p) => p.accountId === 'test1');
 if (!ME) { console.log('FAIL zhanqian-e2e (missing test1 in ' + WORLD + ')'); process.exit(1); }
 
-const WATCH = new Set([3, 4, 9, 10, 11, 2141, 2142]);
+const WATCH = new Set([3, 4, 9, 10, 11, 15, 2141, 2142, 2147, 2148, 2149]);
 const frame = (id, uuid, body) => {
   const b = Buffer.alloc(8 + body.length);
   b.writeInt16LE(body.length + 6, 0); b.writeInt16LE(3, 2); b.writeInt16LE(id, 4); b.writeInt16LE(uuid, 6);
@@ -127,7 +129,9 @@ if (TABLE === 'hot') {
   const a11 = c.frames(11).flatMap((f) => (infoOf(f).attrs ?? []));
   const wallet = a11.find((a) => num(a.key) === 10202);
   t('2142 推 S2C_11 key=10202', !!wallet, 'attrs=' + JSON.stringify(a11));
-  t('2142 10202 余额 +30', !!wallet && num(wallet.value) === attrBase + 30, 'base=' + attrBase + ' got=' + (wallet && wallet.value));
+  // 今天那一行的 10202 数量（day5 = '10202,50'，别把首行的 30 写死；历史上前几轮靠「基座 20 + 30」偶然对上）。
+  const todayWallet = num((zqItemsOf(todayRow?.item) ?? []).find((x) => x[0] === '10202')?.[1]);
+  t('2142 10202 余额按当日行累加', !!wallet && num(wallet.value) === attrBase + todayWallet, 'base=' + attrBase + ' row=' + todayWallet + ' got=' + (wallet && wallet.value));
 
   /* ③ 再查 2141：今天已领 */
   c.clear();
@@ -176,6 +180,107 @@ if (TABLE === 'hot') {
   await c.send(2142, { strValue: todayId }, 0);
   const f2142 = await c.waitFor(2142, 3000);
   t('旧表 2142 回空 ack', !!f2142 && f2142.code === 0 && f2142.bytes === 14 && f2142.d === null, JSON.stringify(f2142 && { code: f2142.code, bytes: f2142.bytes, d: f2142.d }));
+}
+
+/* ---------- ⑦ 第 256 轮：2147/2148/2149 战备通行证（ZhanQianPassData 20 档 · FundInfo） ---------- */
+if (TABLE === 'hot') {
+  // 2147 的 count 与战备任务族同源（zqtHydTick 累计活跃度 + 已买点数）；zqtReset 会同时清 passBuy/passClaim，
+  // 保证本段从「count=0 / 20 档全未达标」这个确定态起跑（重复运行幂等）。
+  await c.send(9, { str: 'zqtReset' }, 0);
+  await c.waitFor(9, 1500);
+
+  c.clear();
+  await c.send(2147, null, 0);
+  const fP0 = await c.waitFor(2147, 3000);
+  const p0 = infoOf(fP0);
+  const lst0 = p0.list ?? [];
+  t('2147 面板 code=0', !!fP0 && fP0.code === 0, 'code=' + (fP0 && fP0.code));
+  t('2147 20 档', lst0.length === 20, 'n=' + lst0.length);
+  t('2147 it1 升序 1..20', lst0.map((x) => num(x.it1)).join(',') === Array.from({ length: 20 }, (_, i) => i + 1).join(','), 'it1=' + lst0.map((x) => x.it1).join(','));
+  t('2147 status=0（高级轨无购买通道）', num(p0.status) === 0, 'status=' + p0.status);
+  t('2147 type=1', num(p0.type) === 1, 'type=' + p0.type);
+  t('2147 复位后 count=0', num(p0.count) === 0, 'count=' + p0.count);
+  t('2147 it2 全 0（未达标）', lst0.every((x) => num(x.it2) === 0), 'it2=' + lst0.map((x) => x.it2).join(','));
+  t('2147 it3 全 0（高级轨恒未达）', lst0.every((x) => num(x.it3) === 0), 'it3=' + lst0.map((x) => x.it3).join(','));
+
+  // 2149：先买 5 点再买 5 点，用两次 S2C_11 的余额差验证「1 点 = buyHuoYueDu 首位(5) 绑金」，
+  // 不依赖存档里的绝对金币数（前面几个探针可能已经花过钱）。
+  // 货币键（10001–10004/10023）在 pushAttrs 里走 S2C_15，非货币才走 S2C_11；两处都扫，避免只盯 11 漏帧。
+  const goldAttrs = () => [...c.frames(15), ...c.frames(11)].flatMap((f) => infoOf(f).attrs ?? []);
+  const goldOf = () => {
+    const w = goldAttrs().find((a) => num(a.key) === 10003);
+    return w ? num(w.value) : null;
+  };
+  c.clear();
+  await c.send(2149, { it: 5 }, 0);
+  const fB1 = await c.waitFor(2149, 3000);
+  const g1 = goldOf();
+  t('2149 买 5 点 code=0', !!fB1 && fB1.code === 0, 'code=' + (fB1 && fB1.code));
+  t('2149 买 5 点后 count=5', num(infoOf(fB1).count) === 5, 'count=' + infoOf(fB1).count);
+  const attrs1 = goldAttrs();
+  t('2149 推货币属性 key=10003', attrs1.some((a) => num(a.key) === 10003), 'attrs=' + JSON.stringify(attrs1));
+  t('2149 推货币属性 key=10004', attrs1.some((a) => num(a.key) === 10004), 'attrs=' + JSON.stringify(attrs1));
+  t('2149 10003 与 10004 同值', (() => { const a = attrs1.find((x) => num(x.key) === 10003); const b = attrs1.find((x) => num(x.key) === 10004); return !!a && !!b && num(a.value) === num(b.value); })(), 'attrs=' + JSON.stringify(attrs1));
+
+  c.clear();
+  await c.send(2149, { it: 5 }, 0);
+  const fB2 = await c.waitFor(2149, 3000);
+  const g2 = goldOf();
+  t('2149 再买 5 点 code=0', !!fB2 && fB2.code === 0, 'code=' + (fB2 && fB2.code));
+  t('2149 再买 5 点后 count=10', num(infoOf(fB2).count) === 10, 'count=' + infoOf(fB2).count);
+  // g1 是「买完第一次 5 点」后的余额，g2 是「买完第二次 5 点」后的余额 ⇒ 差值 = 第二次的 5 点 × 5 绑金。
+  t('2149 5 点扣 25 绑金（1 点 = 5）', g1 !== null && g2 !== null && g1 - g2 === 25, 'g1=' + g1 + ' g2=' + g2);
+
+  // 补到 50 点（首档 conditionPara），让普通轨首档转「可领」。
+  c.clear();
+  await c.send(2149, { it: 40 }, 0);
+  const fB3 = await c.waitFor(2149, 3000);
+  t('2149 补到 50 点 code=0', !!fB3 && fB3.code === 0, 'code=' + (fB3 && fB3.code));
+  t('2149 补到 50 点后 count=50', num(infoOf(fB3).count) === 50, 'count=' + infoOf(fB3).count);
+
+  c.clear();
+  await c.send(2147, null, 0);
+  const fP1 = await c.waitFor(2147, 3000);
+  const lst1 = infoOf(fP1).list ?? [];
+  t('2147 首档转可领 it2=1', num(lst1[0]?.it2) === 1, 'it2[0]=' + lst1[0]?.it2);
+  t('2147 次档仍未达 it2=0', num(lst1[1]?.it2) === 0, 'it2[1]=' + lst1[1]?.it2);
+
+  // 2148 普通轨：客户端固定发 it1=-1、it2=0 ⇒ 整轨一次领完。
+  c.clear();
+  await c.send(2148, { it1: -1, it2: 0 }, 0);
+  const fK1 = await c.waitFor(2148, 3000);
+  const strs1 = infoOf(fK1).strs ?? [];
+  t('2148 普通轨领取 code=0', !!fK1 && fK1.code === 0, 'code=' + (fK1 && fK1.code));
+  t('2148 strs=[1]', strs1.length === 1 && String(strs1[0]) === '1', 'strs=' + JSON.stringify(strs1));
+  t('2148 id=1', num(infoOf(fK1).id) === 1, 'id=' + infoOf(fK1).id);
+  t('2148 发奖励道具 S2C_10', c.frames(10).length >= 1, 'n=' + c.frames(10).length);
+
+  c.clear();
+  await c.send(2148, { it1: -1, it2: 0 }, 0);
+  const fK2 = await c.waitFor(2148, 3000);
+  t('2148 重复领取 code=-1', !!fK2 && fK2.code === -1, 'code=' + (fK2 && fK2.code));
+
+  c.clear();
+  await c.send(2148, { it1: -1, it2: 1 }, 0);
+  const fK3 = await c.waitFor(2148, 3000);
+  t('2148 高级轨 code=-1（无购买通道）', !!fK3 && fK3.code === -1, 'code=' + (fK3 && fK3.code));
+
+  c.clear();
+  await c.send(2147, null, 0);
+  const fP2 = await c.waitFor(2147, 3000);
+  t('2147 领后首档 it2=2', num((infoOf(fP2).list ?? [])[0]?.it2) === 2, 'it2[0]=' + (infoOf(fP2).list ?? [])[0]?.it2);
+
+  c.clear();
+  await c.send(2149, { it: 0 }, 0);
+  const fB4 = await c.waitFor(2149, 3000);
+  t('2149 点数 0 code=-1', !!fB4 && fB4.code === -1, 'code=' + (fB4 && fB4.code));
+} else {
+  for (const id of [2147, 2148, 2149]) {
+    c.clear();
+    await c.send(id, id === 2148 ? { it1: -1, it2: 0 } : id === 2149 ? { it: 1 } : null, 0);
+    const f = await c.waitFor(id, 3000);
+    t('旧表 ' + id + ' 回空 ack', !!f && f.code === 0 && f.bytes === 14 && f.d === null, JSON.stringify(f && { code: f.code, bytes: f.bytes, d: f.d }));
+  }
 }
 
 console.log((fail ? 'FAIL ' : 'PASS ') + pass + '/' + (pass + fail) + ' zhanqian-e2e[' + TABLE + ']');

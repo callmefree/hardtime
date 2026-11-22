@@ -40,6 +40,10 @@ if (UNIT) {
   ck('OLD view has no HOT-only fields', !('tbcLv' in r.attackerBody) && !('curTouXiangKuang' in r.defenderBody));
   const rh = U.resolveDuel(B, A, true);
   ck('HOT view has tbcLv/curTouXiangKuang', 'tbcLv' in rh.attackerBody && 'curTouXiangKuangTarget' in rh.defenderBody);
+  // 第 256 轮：642 回放留档。FightResult 里没有双方 id，回放的出场名单只能靠这份档案还原。
+  const arc = U.duelArchiveOf(String(r.attackerBody.id));
+  ck('duelArchiveOf 命中留档（a/b/aWins/双视角 body）', !!arc && arc.a.id === 'pA' && arc.b.id === 'pB' && arc.aWins === true && String(arc.attackerBody.id) === String(r.attackerBody.id) && String(arc.defenderBody.id) === String(r.attackerBody.id));
+  ck('duelArchiveOf 未知 id 返回 null（642 据此诚实拒绝）', U.duelArchiveOf('duel-bogus-1') === null && U.duelArchiveOf('') === null);
   const logA = U.challengeLogFor('pA');
   ck('after duel pA log contains duel id', (logA.singleLog ?? []).some((x) => x.id === r.attackerBody.id));
   const logB = U.challengeLogFor('pB');
@@ -52,6 +56,7 @@ if (UNIT) {
   ck('shengyaFor non-empty shengyaList/historyScore', (sy.shengyaList ?? []).length >= 1 && typeof sy.historyScore === 'number');
   U.resetPvp();
   ck('resetPvp clears logs back to placeholder', U.challengeLogFor('pA').singleLog[0].id === 'pvp-empty');
+  ck('resetPvp 同时清空回放留档', U.duelArchiveOf(String(r.attackerBody.id)) === null && U.duelArchiveSize() === 0);
   const pass = checks.filter(([, v]) => v).length;
   for (const [n, v] of checks) console.log((v ? '  ok ' : 'FAIL ') + n);
   console.log('unit ' + pass + '/' + checks.length);
@@ -66,7 +71,7 @@ const world = JSON.parse(readFileSync(WORLD, 'utf8'));
 const p1 = world.players.find((p) => p.accountId === 'test1');
 const p2 = world.players.find((p) => p.accountId === 'test2');
 if (!p1 || !p2) { console.log('FAIL arena-pvp (missing test1/test2 in ' + WORLD + ')'); process.exit(1); }
-const WATCH = new Set([631, 632, 634, 635, 636, 637, 638, 640, 643]);
+const WATCH = new Set([631, 632, 634, 635, 636, 637, 638, 640, 642, 643]);
 const frame = (id, uuid, body) => {
   const b = Buffer.alloc(8 + body.length);
   b.writeInt16LE(body.length + 6, 0); b.writeInt16LE(3, 2); b.writeInt16LE(id, 4); b.writeInt16LE(uuid, 6);
@@ -151,6 +156,38 @@ ck('638 -> B gets 643 push', pushes(b, 643).length >= 1);
 ck('638 -> broadcastArenaRank pushes 631 to A', pushes(a, 631).length >= 1);
 ck('638 -> broadcastArenaRank pushes 631 to B', pushes(b, 631).length >= 1);
 ck('638 -> C (no player) gets no 638/640/643', of(c, 638).length === 0 && of(c, 640).length === 0 && of(c, 643).length === 0);
+
+// step2b（第 256 轮）：642 战报回放三帧链路。
+// 客户端 S2C_642 只关弹窗、不开战斗界面；开战界面唯一入口是 S2C_635 的 onTZSuccess（lookRiZhi=true 时无条件开），
+// 播放内容来自 S2C_637 的 CombatLogList ⇒ 服务端必须按 637 -> 635 -> 642 的顺序发三帧。
+a.clear(); b.clear();
+await a.send(643, null);
+const scoreBefore = Number((resps(a, 643)[0]?.d?.historyScore ?? -1));
+a.clear(); b.clear();
+await a.send(642, { str: duelId });
+const rep637 = pushes(a, 637);
+const rep635 = pushes(a, 635);
+const rep642 = resps(a, 642);
+ck('642 回放 -> 推 637 逐帧载荷', rep637.length >= 1 && (rep637[0].d?.list ?? []).length >= 2);
+ck('642 回放的 637 带 MOVE 帧', (rep637[0]?.d?.list ?? []).flatMap((e) => e.list || []).some((f) => f.type === 1));
+ck('642 回放的 637 带 SKILL 帧（有出手动作与伤害飘字）', (rep637[0]?.d?.list ?? []).flatMap((e) => e.list || []).some((f) => f.type === 2 && (f.skill.actors || []).length >= 1));
+ck('642 回放 -> 推 635 开战名单（客户端靠它打开 ArenaBattleView）', rep635.length >= 1 && (rep635[0].d?.arenaRankPlayer ?? []).length >= 3);
+ck('642 -> code=0 且回 duelId（客户端 huifangId=n.str）', rep642.length >= 1 && rep642[0].code === 0 && String(rep642[0].d?.str || '') === duelId);
+ck('642 回放 -> B 不收 642/637（回放只给请求方）', of(b, 642).length === 0 && of(b, 637).length === 0);
+// 回放播完 onFinish 会发 C2S_638{str:huifangId=duelId}：必须回当年那份结果，不能二次结算
+a.clear();
+await a.send(638, { str: duelId });
+const rep638 = resps(a, 638);
+ck('638{str:duelId} 回放原结果（同 duel id / 同胜负）', rep638.length >= 1 && String(rep638[0].d?.id || '') === duelId && Number(rep638[0].d?.res ?? 0) === Number(a638[0].d?.res ?? -1));
+ck('638 回放不再结算（无 640/643 主动推送）', pushes(a, 640).length === 0 && pushes(a, 643).length === 0);
+a.clear();
+await a.send(643, null);
+ck('638 回放不改生涯分（反复看回放不刷分）', Number((resps(a, 643)[0]?.d?.historyScore ?? -2)) === scoreBefore);
+// 未知 id（进程重启后的旧战报 / 伪造 id）仍回到诚实拒绝
+a.clear();
+await a.send(642, { str: 'duel-bogus-1' });
+const bogus642 = resps(a, 642);
+ck('642 未知 id 诚实拒绝 code=-1 且不推 637', bogus642.length >= 1 && bogus642[0].code === -1 && pushes(a, 637).length === 0);
 
 // step3：A 发 636 取共享战报，含本场 duelId
 a.clear();

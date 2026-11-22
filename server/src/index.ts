@@ -83,10 +83,10 @@ import { auctionPeers } from './auctionsync.ts';
 import { arenaRankBody, arenaRankPeers } from './arenarank.ts';
 import { rechainGuilds, sanitizeLegacyGuilds, registerGuild, findGuild, allGuilds, dropGuild, guildPeers, guildListBody, applyToGuild, cancelApply, approveIntoGuild, quitGuild } from './guildsync.ts';
 import { gsCreateGate, gsGradePayload, gsGradePlan, gsInviteAnswer, gsOneKeyPick, gsOneKeyThresholdOf, gsNameCheck, gsSkillKnown, gsSkillUpPayload, gsSkillUpgradePlan } from './guildskill.ts';
-import { setChallenge, takeChallenge, peekChallenge, pvpPreviewWin, resolveDuel, challengeLogFor, arenaStatusFor, shengyaFor, claimMilestone, claimShengya, buyChallenge, arenaRewardList } from './arenapvp.ts';
+import { setChallenge, takeChallenge, peekChallenge, pvpPreviewWin, resolveDuel, challengeLogFor, arenaStatusFor, shengyaFor, claimMilestone, claimShengya, buyChallenge, arenaRewardList, duelArchiveOf } from './arenapvp.ts';
 import {
   gwAccPayload, gwActivityPayload, gwAssignLane, gwAutoAllocate, gwBattleFieldPayload, gwBattleLogPayload,
-  gwBoxPayload, gwChallenge, gwCrossRankPayload, gwDatePayload, gwEmptyState, gwFightResultPayload,
+  gwBoxPayload, gwChallenge, gwCombatLogListOf, gwCrossRankPayload, gwDatePayload, gwEmptyState, gwFightResultPayload,
   gwGuildRankPayload, gwJoinPayload, gwLaneSlots, gwLeaderArrayPayload, gwMaybeStartBattle, gwOpenBox,
   gwPartnersPayload, gwPlayerArrayPayload, gwRankOfScore, gwRankPayload, gwRemoveFromTeam, gwResultPayload,
   gwRoster, gwServerPayload, gwSetTeamSlot, gwSign, gwStateOf, gwTeamsOf, gwTick, gwUnassignLane,
@@ -195,8 +195,7 @@ import {
   hgStartType,
   hgStatePayload,
 } from './returnactivity.ts';
-import { teamFbFundPayload } from './teamfbactivity.ts';
-import { zqClaim, zqReset, zqSignPayload, zqtClaim, zqtGiftBuy, zqtGiftList, zqtHydTick, zqtOnKill, zqtPanel, zqtReset } from './zhanqian.ts';
+import { zqClaim, zqPassBuy, zqPassClaim, zqPassPayload, zqReset, zqSignPayload, zqtClaim, zqtGiftBuy, zqtGiftList, zqtHydTick, zqtOnKill, zqtPanel, zqtReset } from './zhanqian.ts';
 // 第208轮：半周年任务 1887/1888/1889（HalfYearTaskData 54 行真配置 + 事件台账）
 import { hytAdd, hytClaim, hytHydTick, hytOnAdvert, hytOnCopy, hytOnCost, hytOnGet, hytOnKill, hytOnSign, hytPanel, hytReadyRows, hytReset, hytRow } from './hytask.ts';
 // 第209轮：回归活动 HuiGui 任务 1351 + 签到 1332/1333 + 领取 1335（HuiGuiActRWData 162 行真配置）
@@ -397,9 +396,9 @@ import {
   fwActivate, fwBreak, fwDraw, fwEnable, fwInfoOf, fwInfoPayload, fwListPayload, fwRankUp, fwRow, fwStateOf, fwUpgrade,
 } from './fuwen.ts';
 import {
-  KR_MAP, krBagPayload, krBuy, krBuyInfo, krChallenge, krClaim, krDefenseOf, krFightPayload,
+  KR_MAP, krBagPayload, krBuy, krBuyInfo, krChallenge, krClaim, krCombatLogOf, krDefenseOf, krFightPayload,
   krHarvestIds, krHarvestPayload, krInfoPayload, krKick, krLogPayload, krNeighbors,
-  krPartnerPayload, krPreviewPayload, krSetDefense, krSetTeam, krSpotOfPlayer, krSpots,
+  krPartnerPayload, krPreviewPayload, krReplayRankOf, krSetDefense, krSetTeam, krSpotOfPlayer, krSpots,
   krStamina, krTakeItems, krTeamOf,
 } from './kaorou.ts';
 import {
@@ -872,6 +871,20 @@ function broadcastArenaRank(): void {
  * 逐帧数值是本地设计值·非官方还原（血线按 statsOf 的 maxHp 线性下降）；
  * 未命中存档的对手（机器人陪练）按 lv 合成快照。
  */
+/**
+ * 第 256 轮：642 回放用的逐帧载荷——出场名单来自结算留档（FightResult 里没有双方 id），
+ * 胜负用留档的 aWins，保证「回放看到的胜负」与「当年那场结算」一致，不会重算。
+ */
+function pvpReplayCombat(arc: { a: { id: string; name: string; lv: number; vocation: number }; b: { id: string; name: string; lv: number; vocation: number }; aWins: boolean; id: string }): Record<string, unknown> {
+  const log = {
+    id: arc.id,
+    res: arc.aWins ? 1 : 2,
+    playerInfo: [arc.a],
+    playerInfotarget: [arc.b],
+  };
+  return clCombatLogListOf(log, { resolve: (id: string) => world.byId(id), winner: arc.aWins ? 1 : 2 });
+}
+
 function pvpCombatPreview(p: PlayerRecord, targetId: string): Record<string, unknown> {
   const def = targetId ? world.byId(targetId) : undefined;
   const self = { id: String(p.id), name: String(p.name ?? ''), lv: Number(p.lv ?? 1), vocation: Number(p.vocation ?? 1) };
@@ -3505,6 +3518,13 @@ const handlers: Record<number, Handler> = {
     const target = String(d?.strValue ?? "");
     const r = gwChallenge(p, st);
     if (r.ok) world.save();
+    // 1113 与 1109 的先后不能换：客户端 dealMsg_1109 → onGuildTZSuccess 会立刻 showDlg(GuildBattleView)
+    // 并播放 guildPKComList（只由 dealMsg_1113 写入），晚到就播空。
+    if (r.ok && st.logs.length > 0) {
+      const payload = gwCombatLogListOf(st, (id) => world.byId(id));
+      for (const c of ctxsOfPlayer(p.id)) c.push(1113, payload, 0, 0);
+      ctx.log('GUILD WAR 1113 push ' + p.name + ' logs=' + payload.logInfo.length);
+    }
     ctx.send(1109, gwCrossRankPayload(p, st), r.ok ? 0 : -1, uuid);
     if (r.settled) broadcastGuildWar(st.guildId, ctx);
     ctx.log("GUILD WAR CHALLENGE " + p.name + " target=" + (target || "-") + " ok=" + r.ok + " n=" + st.challenges + " settled=" + st.settled + " star=" + st.star);
@@ -5632,7 +5652,51 @@ const handlers: Record<number, Handler> = {
     ctx.send(2146, { it: b.count }, 0, uuid);
     ctx.log('ZHANQIAN 2146 buy ' + b.id + ' tab=' + String(d?.intValue ?? '-') + ' cost=' + b.cost + ' grants=' + granted + '/' + b.awards.length + ' count=' + b.count);
   },
-  2147: (_d, ctx, uuid) => ctx.send(2147, teamFbFundPayload(), 0, uuid),
+  // 第 256 轮：2147/2148/2149 由占位回包改成 ZhanQianPassData 真表实现（20 档 · 双轨）。
+  // 诚实边界：客户端 TeamFbPassView.rechargeId='4184' 在 RechargeData.txt 496 行里 0 命中 ⇒ 本仓没有
+  // 「购买通行证」通道，高级轨一律未购（status=0 / it3=0 / 2148 track=1 回 -1），见 zhanqian.ts 顶部注释。
+  2147: (_d, ctx, uuid) => {
+    // HOT resp=FundInfo；count 与战备任务族（F_Hyd）同源，取 zqtHydTick 的累计活跃度 + 已买点数。
+    if (!isHot()) return ackCode(ctx, 2147, 0, uuid);
+    const body = zqPassPayload(ctx.player);
+    ctx.send(2147, body, 0, uuid);
+    ctx.log('ZHANQIAN 2147 pass status=' + body.status + ' count=' + body.count + ' tiers=' + body.list.length);
+  },
+  2148: (d, ctx, uuid) => {
+    // HOT req=Int2Msg{it1:-1,it2:track} resp=IntStrs{id,strs}；客户端 it1 恒 -1（档位 id 丢弃）⇒ 整轨一次领完。
+    if (!isHot()) return ackCode(ctx, 2148, 0, uuid);
+    const r = zqPassClaim(ctx.player, d?.it1, d?.it2);
+    if (!r.ok) {
+      ctx.log('ZHANQIAN 2148 reject ' + String(r.reason ?? 'unknown') + ' track=' + String(d?.it2 ?? '-') + (r.superTrack ? ' no-recharge' : ''));
+      return ackCode(ctx, 2148, -1, uuid);
+    }
+    let granted = 0;
+    for (const [tid, n] of r.items) if (grantFwItem(ctx, tid, n)) granted++;
+    world.save();
+    ctx.send(2148, { id: r.id, strs: r.strs }, 0, uuid);
+    ctx.log('ZHANQIAN 2148 claim tiers=' + r.strs.join(',') + ' grants=' + granted + '/' + r.items.length);
+  },
+  2149: (d, ctx, uuid) => {
+    // HOT req=IntMsg{it:点数} resp=FundInfo；1 点 = ZhanQianConstData.buyHuoYueDu 首位（实测 5）绑金，扣 p.gold。
+    if (!isHot()) return ackCode(ctx, 2149, 0, uuid);
+    const pl = ctx.player;
+    const r = zqPassBuy(pl, d?.it);
+    if (!r.ok) {
+      ctx.log('ZHANQIAN 2149 reject ' + String(r.reason ?? 'unknown') + ' want=' + String(d?.it ?? '-'));
+      return ackCode(ctx, 2149, -1, uuid);
+    }
+    world.save();
+    if (r.cost > 0 && pl) {
+      // 10003/10004 都映射 p.gold（index.ts:1449 同口径），扣款后必须回读余额，否则 HUD 不动。
+      pushAttrs(ctx, String(pl.id ?? ''), [
+        { key: 10003, value: String(pl.gold ?? 0) },
+        { key: 10004, value: String(pl.gold ?? 0) },
+      ], 0);
+    }
+    const body = zqPassPayload(pl);
+    ctx.send(2149, body, 0, uuid);
+    ctx.log('ZHANQIAN 2149 buy points=' + r.points + ' cost=' + r.cost + ' count=' + body.count + ' cap=' + r.max);
+  },
   // ---- 第 109 轮：平台活动数据 ActManager / WX-Alipay-DX 族 773/777/824/828（只读，见 server/src/platformactivities.ts）----
   // ActManager._init 按 platform/pcPlatform 互斥分支拉起；四号均无请求体，只读状态不写存档。
   773: (_d, ctx, uuid) => ctx.send(773, wxActivitiesPayload(), 0, uuid),
@@ -8631,7 +8695,12 @@ const handlers: Record<number, Handler> = {
     ctx.send(1906, body, 0, uuid);
     ctx.log("KAOROU 1906 replay " + p.name + " log=" + logId + " res=" + body.res);
   },
-  // 1907 GrillTiaoZhanTeam{teamInfo, id, type, yingdiId} -> CrossArenaRankInfo（跨服出征，回排名 + 推 1906 战报）
+  // 1907 GrillTiaoZhanTeam{teamInfo, id, type, yingdiId} -> CrossArenaRankInfo（跨服出征：先推 1908 战斗日志，再回排名）
+  // 第 256 轮：1908 从「只做形状校验、调用点 0」接成真帧。顺序不可换——客户端 S2C_1907 处理器
+  // （KaoRouManager.onCrossTZSuccess）无条件 showDlg(KaoRouBattleView)，视图 start() 立刻按
+  // ArenaPkManager.CombatList 开播，日志晚到就是空播。同理**不能**再在开播前推 1906：
+  // S2C_1906 的处理器是 closeDlg(KaoRouBattleView)+showDlg(KaoRouResultDlg)，会把战场关掉；
+  // 有真回放时结算由客户端播完自己发 C2S_1906{str:logId} 取（KaoRouBattleView.onFinish）。
   1907: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ctx.send(1907, null, -1, uuid);
@@ -8643,10 +8712,14 @@ const handlers: Record<number, Handler> = {
       return;
     }
     world.save();
+    const cl = krCombatLogOf(r.logId, (id) => world.byId(id));
+    if (cl) ctx.push(1908, cl, 0, 0);
     ctx.send(1907, r.rankPayload, 0, uuid);
-    const fight = krFightPayload(p, r.logId);
-    if (fight) ctx.push(1906, fight);
-    ctx.log("KAOROU 1907 fight " + p.name + " spot=" + r.spotId + " win=" + (r.won ? 1 : 0) + " log=" + r.logId);
+    if (!cl) {
+      const fight = krFightPayload(p, r.logId);
+      if (fight) ctx.push(1906, fight);
+    }
+    ctx.log("KAOROU 1907 fight " + p.name + " spot=" + r.spotId + " win=" + (r.won ? 1 : 0) + " log=" + r.logId + " combat=" + (cl ? "1908" : "none"));
   },
   // 1909 GrillTiaoZhanTeam -> 本服擂台出征（无 resp 类型：回空 ack + 推 1906）
   1909: (d, ctx, uuid) => {
@@ -8738,14 +8811,21 @@ const handlers: Record<number, Handler> = {
     if (!p) return ctx.send(1917, null, -1, uuid);
     ctx.send(1917, krPreviewPayload(p, String(d?.str ?? ''), world.allPlayers()), 0, uuid);
   },
-  // 1918 IdMsg{str:logId} -> IdMsg{str:logId}（战报回放：客户端只拿它当「可以播了」的开关）
+  // 1918 IdMsg{str:logId} -> IdMsg{str:logId}（战报回放；第 256 轮起真的推回放内容）
+  // 客户端 KaoRouRiZhiDlg 的 btn_hf：lookRiZhi=!0 + C2S_1918{str:logId}，回包只是开关，
+  // 真正开战场靠服务端推 1907（onCrossTZSuccess），播放靠先到的 1908（initCombatLit）。
   1918: (d, ctx, uuid) => {
     const logId = String(d?.str ?? '');
     const p = ctx.player;
     if (!p) return ctx.send(1918, null, -1, uuid);
     const body = krFightPayload(p, logId);
     world.save();
+    const cl = krCombatLogOf(logId, (id) => world.byId(id));
+    const rank = krReplayRankOf(logId);
+    if (cl) ctx.push(1908, cl, 0, 0);
+    if (rank) ctx.push(1907, rank, 0, 0);
     ctx.send(1918, { str: body ? logId : '' }, body ? 0 : -1, uuid);
+    ctx.log("KAOROU 1918 replay " + p.name + " log=" + logId + " combat=" + (cl ? "1908" : "none") + " rank=" + (rank ? 1 : 0));
   },
   // 1920 -> IdsMsg{strs}：我队伍里还有收益可领的 playerId（客户端 filter 非空后判红点）
   1920: (_d, ctx, uuid) => {
@@ -11840,9 +11920,20 @@ const handlers: Record<number, Handler> = {
     else ctx.send(637, { list: [ { playerId: '', list: [] } ] }, 0, uuid);
   },
   // 638 FightResult：核心——结算一次挑战，攻击方 + 被挑战方（在线）各收一份双视角结果。
-  638: (_d, ctx, uuid) => {
+  638: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) { ctx.ack(638, uuid); return; }
+    // 第 256 轮：642 回放播完后客户端 onFinish 会带 huifangId 发 638{str:duelId}。
+    // 命中留档就回当年那份结果（按本人视角），**不再结算**：否则「反复看回放」= 反复刷积分/次数。
+    // 正常挑战路径的 str 是空串（ArenaBattleView 里 huifangId 初始为 ''），不会走到这里。
+    const replayId = String(d?.str ?? '').trim();
+    const arc = replayId ? duelArchiveOf(replayId) : null;
+    if (arc) {
+      const mine = String(p.id) === String(arc.a.id) ? arc.attackerBody : arc.defenderBody;
+      ctx.send(638, mine, 0, uuid);
+      ctx.log('ARENA 638 replay ' + replayId + ' viewer=' + p.id + ' (no-settle)');
+      return;
+    }
     const targetId = takeChallenge(p.id);
     let defenderCtx: Ctx | undefined;
     let defenderRec: { id: string; name: string; lv: number; vocation: number } | null = null;
@@ -13610,14 +13701,27 @@ const handlers: Record<number, Handler> = {
     if (typeof v !== 'string') { ctx.send(500, { str: '' }, 0, uuid); return; }
     ctx.send(500, { str: v }, 0, uuid);
   },
-  // 642 竞技场战报回放：client-hot ArenaRiZhiDlg 的 btn_hf 发 IdMsg{str:battleId}，
-  // 回调是 `0==e && (huifangId = n.str, closeDlg())`，真正的战斗日志另有 S2C_637 CombatLogList。
-  // 本仓库没有战斗日志生产方（CombatLog 无写入点，arenapvp 只存排名/胜负摘要），
-  // 回显请求 id 等于让客户端以为拿到了回放 ⇒ 第228轮按 R5 改成诚实拒绝：code=-1 + 空串（非 0 字节帧）。
-  // 解锁条件：需要战斗录制/回放内核（与 combat-replay 族 1113/1908 同源）。
-  642: (_d, ctx, uuid) => {
-    ctx.log('ARENA 642 reject no-combat-log');
-    ctx.send(642, { str: '' }, -1, uuid);
+  // 642 竞技场战报回放：client-hot ArenaRiZhiDlg 的 btn_hf 先 lookRiZhi=true 再发 IdMsg{str:battleId}，
+  // S2C_642 的回调只有 `0==e && (huifangId = n.str, closeDlg(ArenaRiZhiDlg))` —— 它**不开**战斗界面。
+  // 开战界面唯一入口是 ArenaPkManager.onTZSuccess（由 S2C_635 驱动，lookRiZhi=true 时无条件 showDlg），
+  // 所以回放必须按「637(CombatLogList) -> 635(ArenaRankInfo) -> 642{str:duelId} code=0」三帧下发，
+  // 少任何一帧客户端都只会关掉战报弹窗、永远不播。
+  // 第 256 轮：战斗内核 v0 上线后，出场名单/胜负来自 arenapvp 的结算留档（duelArchiveOf）。
+  // 无档案（进程重启后旧战报、伪造 id）才回到诚实拒绝：code=-1 + 空串（非 0 字节帧）。
+  642: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const rid = String(d?.str ?? '').trim();
+    const arc = rid ? duelArchiveOf(rid) : null;
+    if (!p || !arc) {
+      ctx.log('ARENA 642 reject no-combat-log id=' + (rid || '-'));
+      ctx.send(642, { str: '' }, -1, uuid);
+      return;
+    }
+    // 顺序硬约束：637 必须先到（客户端 playBattle 读 initCombatLit 写下的 CombatList）
+    for (const c of ctxsOfPlayer(p.id)) c.push(637, pvpReplayCombat(arc), 0, 0);
+    ctx.send(635, arenaRankBody(ctx, liveCtxs, isHot()), 0, 0);
+    ctx.send(642, { str: rid }, 0, uuid);
+    ctx.log('ARENA 642 replay ' + rid + ' viewer=' + p.id);
   },
 
   // C2S_682 IntMsg{it}：坐骑列表（MountManager.initData 每次进游戏都发）

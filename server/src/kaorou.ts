@@ -29,6 +29,7 @@ import { readFileSync } from 'node:fs';
 import { partnerCatalog, partnerPlayers } from './rooms.ts';
 import { playerMsgOf, viewPlayerOf, zhanliOf } from './playerview.ts';
 import type { PlayerRecord } from './store.ts';
+import { clCombatLogListOf, type ClCombatLogList } from './combatlog.ts';
 
 const SEP = '\u0060';
 const CONFIG = '../data/config/';
@@ -357,6 +358,10 @@ export interface KrLog {
   defenderVocation: number;
   defenderLv: number;
   defenderFight: number;
+  /** 出征当刻的 1907 排名载荷快照：1918 回放要复刻同一形状（只把 isHuiFang 改成 1），否则客户端拿不到 logId。
+   *  注意字段名不能叫 rank——KrLog.rank 是本场名次（number），krFightResultOf 直接把它写进 1906 载荷，
+   *  被对象覆盖会让 CrossFightResult 编码失败（verify rank: integer expected），1906 静默不回包。 */
+  rankSnap?: Record<string, unknown>;
 }
 
 const logMap = new Map<string, KrLog>();
@@ -399,6 +404,33 @@ function krFightResultOf(log: KrLog) {
     playerInfo: [krArenaPlayer(log.attackerId, log.attackerName, log.attackerLv, log.attackerVocation, log.attackerFight)],
     playerInfotarget: [krArenaPlayer(log.defenderId, log.defenderName, log.defenderLv, log.defenderVocation, log.defenderFight)],
   };
+}
+
+/** 1908 CombatLogList：KrLog 里双方都留了 id（attackerId/defenderId），足以还原出场名单。
+ *  战斗帧本身来自 server/src/combatlog.ts 的通用内核（PLAYER+MOVE+SKILL+STATE，本地设计值·非官方还原）。 */
+export function krCombatLogOf(
+  logId: string,
+  resolve?: (id: string) => PlayerRecord | undefined,
+): ClCombatLogList | null {
+  const log = logMap.get(logId);
+  if (!log) return null;
+  return clCombatLogListOf(
+    {
+      id: log.logId,
+      res: log.res,
+      playerInfo: [krArenaPlayer(log.attackerId, log.attackerName, log.attackerLv, log.attackerVocation, log.attackerFight)],
+      playerInfotarget: [krArenaPlayer(log.defenderId, log.defenderName, log.defenderLv, log.defenderVocation, log.defenderFight)],
+    },
+    { resolve },
+  );
+}
+
+/** 1918 回放：出征当刻的 1907 载荷 + isHuiFang=1。客户端 S2C_1907 → KaoRouManager.onCrossTZSuccess
+ *  无条件 showDlg(KaoRouBattleView)，视图按 dataSource.logId 在播完后发 C2S_1906 取结算。 */
+export function krReplayRankOf(logId: string): Record<string, unknown> | null {
+  const log = logMap.get(logId);
+  if (!log || !log.rankSnap) return null;
+  return { ...log.rankSnap, isHuiFang: 1 };
 }
 
 export function krFightPayload(p: PlayerRecord, logId: string) {
@@ -669,6 +701,8 @@ export function krChallenge(p: PlayerRecord, req: KrChallengeReq, players: Playe
       logId,
       teamId: seat.idx,
     };
+  // 留快照给 1918 回放（1907 的载荷含 logId/teamId/isHuiFang，回放要复刻同一形状）。
+  if (rankPayload) log.rankSnap = rankPayload;
   return { ok: true as const, won, spotId: seat.spotId, logId, rankPayload, gained, targetId };
 }
 

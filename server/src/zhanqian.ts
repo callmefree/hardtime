@@ -141,6 +141,10 @@ export interface ZqState {
     hydHigh?: number;
     /** 第 201 轮：礼包已购次数，键是 tab（'0' 军备礼包 / '1' 战备礼包）-> giftId -> 次数 */
     gift?: Record<string, Record<string, number>>;
+    /** 第 256 轮：战备通行证（ZhanQianPassData）普通轨已领档位 id */
+    passClaim?: number[];
+    /** 第 256 轮：本轮已买的活跃度点数（2149），计入 2147 的 count */
+    passBuy?: number;
 }
 
 function emptyState(anchor?: number): ZqState {
@@ -523,11 +527,171 @@ export function zqtOnKill(p: PlayerRecord | null | undefined, tIdRaw: unknown, m
     return st.kills[tid];
 }
 
+
+// ---- 第 256 轮：2147/2148/2149 战备通行证（ZhanQianPassData 20 档 · FundInfo）----
+//
+// 数据源（全在仓库内）：server/data/config/ZhanQianPassData.txt
+//   hdr = id|type|conditionPara|rewards|superRewards|index|verNum，20 条数据行，conditionPara 50..1500；
+//   rewards/superRewards 形如 'I0010069,2' 或 'I0010069,5;10202,100'（走 zqItems 解析）。
+//   单价：ZhanQianConstData.buyHuoYueDu = '5,1' ⇒ 1 点活跃度 = 5 绑金（客户端 SpringBuyVitDlg 同口径）。
+//
+// count（当前活跃度）口径：复用 zqtHydTick 的「累计活跃度」+ 本轮已买点数（st.passBuy）。
+//   为什么不新造计数：zqtHydTick 已经按「当日活跃度创新高即累加增量」记账（第 201 轮），
+//   F_Hyd 任务族（战备任务）就在用它；2147 的 count 与战备任务进度同源，玩家看到的两个数字才自洽。
+//
+// 诚实边界（R5）：
+//   ① 高级轨（it2=1）无购买通道 —— 客户端 TeamFbPassView.rechargeId = '4184'，而 server/data/config/
+//      RechargeData.txt 496 行里没有任何一列的 '4184'（全表实测 0 命中）⇒ 本地模拟充值台账
+//      （RcState.orders[].rechargeId）永远不可能产生「已购通行证」凭据。所以 status 恒 0（未购），
+//      2148 的 it2=1 一律回 -1 并记日志，绝不伪造「已购高级轨」或「高级轨可领」。
+//   ② 客户端 getReward(t,i) 只发 {it1:-1, it2:track}，档位 id 被丢弃 ⇒ 2148 只能「该轨一次领完所有达标未领档」。
+//   ③ 因为 status 恒 0，客户端 SpringBuyVitDlg（2149 的唯一入口）在本仓不会被点开 ⇒ 2148/2149 属
+//      「协议层可用 + 服务端真扣真发」，客户端可达性受限，见 docs/status.md 第 256 轮。
+
+export interface ZqPassRow {
+    id: number;
+    /** conditionPara：解锁该档所需的累计活跃度 */
+    need: number;
+    /** index：面板排序位 */
+    index: number;
+    verNum: number;
+    rewards: [string, number][];
+    superRewards: [string, number][];
+}
+
+export function zqPassRows(): ZqPassRow[] {
+    return readTable('ZhanQianPassData')
+        .filter((r) => intOf(r.id, 0) > 0 && intOf(r.conditionPara, 0) > 0)
+        .map((r) => ({
+            id: intOf(r.id, 0),
+            need: intOf(r.conditionPara, 0),
+            index: intOf(r.index, intOf(r.id, 0)),
+            verNum: intOf(r.verNum, 0),
+            rewards: zqItems(r.rewards),
+            superRewards: zqItems(r.superRewards),
+        }))
+        .sort((a, b) => a.index - b.index || a.id - b.id);
+}
+
+/** 2148/2149 落账用的状态扩展（挂在 ZqState 上，窗口切换时随整份状态重置）。 */
+function zqPassState(p: PlayerRecord, now: number): ZqState {
+    const st = zqStateOf(p, now);
+    st.passClaim = st.passClaim ?? [];
+    st.passBuy = Math.max(0, intOf(st.passBuy, 0));
+    return st;
+}
+
+/** 当前活跃度 = 累计活跃度（真实事件派生）+ 本轮已买点数。 */
+export function zqPassCount(p: PlayerRecord | null | undefined, now = Date.now()): number {
+    if (!p) return 0;
+    const st = zqPassState(p, now);
+    return Math.max(0, zqtHydTick(p, now)) + st.passBuy;
+}
+
+/** 高级轨是否已购：本仓无购买通道（RechargeData 无 4184 档），恒 false —— 见顶部诚实边界①。 */
+export function zqPassBought(_p: PlayerRecord | null | undefined): boolean {
+    return false;
+}
+
+/** 2147：FundInfo{status,type,count,list[{it1,it2,it3}]}；it1=档位 id，it2=普通轨状态，it3=高级轨（恒 0 未达）。 */
+export function zqPassPayload(p: PlayerRecord | null | undefined, now = Date.now()) {
+    const count = zqPassCount(p, now);
+    const claimed = new Set((p ? zqPassState(p, now).passClaim : []) ?? []);
+    const list = zqPassRows().map((row) => ({
+        it1: row.id,
+        it2: claimed.has(row.id) ? 2 : count >= row.need ? 1 : 0,
+        it3: 0,
+    }));
+    return { status: zqPassBought(p) ? 1 : 0, type: 1, count, list };
+}
+
+export interface ZqPassClaimResult {
+    ok: boolean;
+    reason?: string;
+    /** 最后一次发放的档位 id（IntStrs.id），无则 0 */
+    id: number;
+    strs: string[];
+    items: [string, number][];
+    /** 是否因高级轨被拒（调用方据此写 no-recharge 日志） */
+    superTrack: boolean;
+    panel: { status: number; type: number; count: number; list: { it1: number; it2: number; it3: number }[] };
+}
+
+/** 2148：track=0 普通轨一次领完所有达标未领档；track=1（高级轨）无购买通道 ⇒ 拒绝。 */
+export function zqPassClaim(p: PlayerRecord | null | undefined, it1Raw: unknown, it2Raw: unknown, now = Date.now()): ZqPassClaimResult {
+    const track = intOf(it2Raw, 0);
+    const empty: ZqPassClaimResult = {
+        ok: false, reason: 'no-player', id: 0, strs: [], items: [], superTrack: track === 1,
+        panel: { status: 0, type: 1, count: 0, list: [] },
+    };
+    if (!p) return empty;
+    const st = zqPassState(p, now);
+    const panel = zqPassPayload(p, now);
+    if (track !== 0) return { ...empty, reason: 'no-super', panel };
+    const oneId = intOf(it1Raw, -1);
+    if (track === 0 && oneId >= 0) {
+        // 客户端固定发 it1=-1（档位 id 被丢弃）；带具体 id 的调用方只有探针/GM，按「该档优先」收窄。
+        const one = zqPassRows().find((r) => r.id === oneId);
+        if (!one) return { ...empty, reason: 'unknown-id', panel };
+        if (st.passClaim.includes(one.id)) return { ...empty, reason: 'already', panel };
+        if (panel.count < one.need) return { ...empty, reason: 'not-ready', panel };
+        st.passClaim = [...st.passClaim, one.id];
+        return { ok: true, id: one.id, strs: [String(one.id)], items: one.rewards, superTrack: false, panel: zqPassPayload(p, now) };
+    }
+    const rows = zqPassRows();
+    const claimed = new Set(st.passClaim);
+    const ready = rows.filter((r) => !claimed.has(r.id) && panel.count >= r.need);
+    if (ready.length === 0) return { ...empty, reason: 'nothing', panel };
+    const items: [string, number][] = [];
+    for (const r of ready) {
+        st.passClaim = [...st.passClaim, r.id];
+        for (const [tid, n] of r.rewards) items.push([tid, n]);
+    }
+    return {
+        ok: true, id: ready[ready.length - 1].id, strs: ready.map((r) => String(r.id)), items,
+        superTrack: false, panel: zqPassPayload(p, now),
+    };
+}
+
+export interface ZqPassBuyResult {
+    ok: boolean;
+    reason?: string;
+    /** 本次买到的点数 */
+    points: number;
+    /** 扣掉的绑金（p.gold） */
+    cost: number;
+    count: number;
+    /** 封顶后的最终活跃度（用于日志/探针） */
+    max: number;
+}
+
+/** 2149：it = 要买的活跃度点数；1 点 = ZhanQianConstData.buyHuoYueDu 首位（实测 5）绑金，封顶到末档 conditionPara。 */
+export function zqPassBuy(p: PlayerRecord | null | undefined, pointsRaw: unknown, now = Date.now()): ZqPassBuyResult {
+    const rows = zqPassRows();
+    const cap = rows.length > 0 ? rows[rows.length - 1].need : 0;
+    const empty: ZqPassBuyResult = { ok: false, reason: 'no-player', points: 0, cost: 0, count: 0, max: cap };
+    if (!p) return empty;
+    const st = zqPassState(p, now);
+    if (cap <= 0) return { ...empty, reason: 'no-config' };
+    const per = Math.max(1, intOf(String(zqConst('buyHuoYueDu') || '').split(',')[0], 1));
+    const count = zqPassCount(p, now);
+    if (count >= cap) return { ...empty, reason: 'max', count, max: cap };
+    let want = intOf(pointsRaw, 0);
+    if (want <= 0) return { ...empty, reason: 'bad-points', count, max: cap };
+    if (count + want > cap) want = cap - count;
+    const cost = want * per;
+    const gold = Math.max(0, intOf(p.gold, 0));
+    if (gold < cost) return { ...empty, reason: 'gold', points: want, cost, count, max: cap };
+    p.gold = gold - cost;
+    st.passBuy += want;
+    return { ok: true, points: want, cost, count: zqPassCount(p, now), max: cap };
+}
+
 /** GM 测试钩子：只清任务/礼包台账，保留签到记录。 */
 export function zqtReset(p: PlayerRecord | null | undefined): number {
     if (!p) return 0;
     const st = zqStateOf(p);
-    const n = (st.dayClaim?.length ?? 0) + (st.seasonClaim?.length ?? 0) + Object.keys(st.gift ?? {}).length;
+    let n = (st.dayClaim?.length ?? 0) + (st.seasonClaim?.length ?? 0) + Object.keys(st.gift ?? {}).length;
     st.dayClaim = [];
     st.seasonClaim = [];
     st.kills = {};
@@ -537,5 +701,8 @@ export function zqtReset(p: PlayerRecord | null | undefined): number {
     st.gift = {};
     st.hydSum = 0;
     st.hydHigh = 0;
+    n += (st.passClaim?.length ?? 0) > 0 || (st.passBuy ?? 0) > 0 ? 1 : 0;
+    st.passClaim = [];
+    st.passBuy = 0;
     return n;
 }

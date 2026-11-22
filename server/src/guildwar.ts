@@ -24,6 +24,7 @@
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from './store.ts';
 import { playerMsgOf, viewPlayerOf, zhanliOf } from './playerview.ts';
+import { clCombatLogListOf } from './combatlog.ts';
 
 export const GW_SIGN = 0;
 export const GW_BATTLE = 1;
@@ -804,6 +805,50 @@ export function gwFightResultPayload(p: PlayerRecord, st: GwState, logId: string
       id: hit.id + '-r1',
     }],
   };
+}
+
+/** 1113 GuildCombatLogList：把战报逐场转成客户端可播放的 CombatLogList。
+ *
+ * 客户端语义（client-hot 逐字读出来的）：
+ *   - GuildManager.dealMsg_1113(t,e){0==t&&(guildPKComList=e.logInfo, initCombatLit(e.logInfo[0].combatLogList))}
+ *     ⇒ 只有 code==0 且 logInfo 非空才生效，logInfo[0] 必须是合法条目。
+ *   - GuildBattleView 用 guildPKComList[teamId].combatLogList 配 guildPKPlayerInfo[teamId]
+ *     （后者来自 S2C_1109 的 crossArenaRankInfo）逐场播放 ⇒ **teamId 必须与 1109 的 lane 对齐**，
+ *     否则播的是别条 lane 的人。
+ *   - client-hot 里没有 C2S_1113 发送点（MessageProto 只登记了名字）⇒ 纯推送型，
+ *     触发点是 1109 挑战/结算之后（顺序：先推 1113 再回 1109，同 642 的「先推 637 再 ack」）。
+ *
+ * 数据来源是 gwSettle 写的 GwLog（attacker/defender 都带 id/name/lv/vocation）——
+ * 战报是**确定性胜负**（偶胜奇负，没有真实对战模拟），所以这里的帧流是
+ * 「按战报胜方生成的事件流」，数值全部是「本地设计值·非官方还原」，
+ * 与 967/637 共用同一套 combatlog 内核契约（复用而不是另造一套）。
+ */
+export function gwCombatLogListOf(
+  st: GwState,
+  resolve?: (id: string) => PlayerRecord | undefined,
+) {
+  const laneOf = (pid: string): number => {
+    for (let t = 0; t < st.lanes.length; t++) if (st.lanes[t].includes(pid)) return t;
+    return 0;
+  };
+  const logInfo = st.logs
+    // battleType 0 = 我方进攻（attacker 是我会成员）；1 是同场的镜像视角，取一份就够。
+    .filter((l) => l.battleType === 0)
+    .map((l) => {
+      const a = l.attacker as { id?: string } | null;
+      const teamId = laneOf(String(a?.id ?? ''));
+      const combatLogList = clCombatLogListOf(
+        {
+          id: l.id,
+          res: l.resultType === 1 ? 1 : 2,
+          playerInfo: [l.attacker],
+          playerInfotarget: [l.defender],
+        },
+        { resolve, winner: l.resultType === 1 ? 1 : 2 },
+      );
+      return { teamId, combatLogList };
+    });
+  return { logInfo };
 }
 
 /** 1115 GuildWarRankInfo：公会段位榜（段位表 + 本会名次）。 */

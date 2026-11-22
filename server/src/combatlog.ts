@@ -24,9 +24,13 @@
  *    没有逐帧事件流可回放，因此**逐帧血线是按 R5 自设计值合成的**：
  *    血量基数用 server/src/progress.ts:16 statsOf(lv) 的 maxHp（仓库内推导），
  *    总 tick 数、tick 间隔、胜方收尾血量比例是本地设计值，统一标注「本地设计值·非官方还原」。
- *  - 帧里不含 MOVE/SKILL/BUFF/TRAP 这些需要真实战斗内核的事件（伤害数字、技能特效不会出现），
- *    只保证「双方角色出场 -> 血条按时间下降 -> 败方归零 -> 播放器自然收尾」。要做真战斗录制需先有战斗内核（1113/1908）。
+ *  - 第 256 轮（战斗内核 v0）：帧集从「PLAYER + STATE」扩到「PLAYER + MOVE + SKILL + STATE」。
+ *    每个 tick = SKILL（攻击方帧，actors 带目标 curHp/hurt/death/status/attackResult）+ STATE（自身血线），
+ *    出场后先走一帧 MOVE 到交手位。这是 combat-replay 族（642 / 1113 / 1908）能真实回放的前提：
+ *    没有 SKILL 帧，客户端只有血条在动，没有出手动作、没有伤害飘字（handleSkillSource / handleCombatResult）。
+ *  - 帧里仍不含 BUFF / TRAP / FOLLOWER / REMOVEOBJ 与真实技能 CD / 暴击公式，留 v0.1。
  */
+import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from './store.ts';
 import { statsOf } from './progress.ts';
 import { playerMsgOf, viewPlayerOf } from './playerview.ts';
@@ -47,6 +51,22 @@ export const CL_MAX_TICKS = 12;
 export const CL_WIN_HP_RATE = 45;
 /** 出场站位：group1 在左、group2 在右（地图逻辑坐标，本地设计值·非官方还原）。 */
 export const CL_SPAWN = { x1: 4, x2: 14, y: 6, dx: 2 };
+/** 交手站位：出场后先走一帧 MOVE 到这里再开打（本地设计值·非官方还原）。 */
+export const CL_ENGAGE = { x1: 8, x2: 10, y: 6, dx: 1 };
+/**
+ * SKILL 帧相对同一 tick 的 STATE 帧的提前量（客户端日志时间单位）。
+ * 放在 ts - CL_SKILL_LEAD 而不是 ts + n，是为了让「一条时间线内 STATE 间隔恒等于 CL_TICK_UNIT」这条
+ * 既有契约不被打破（tools/check-combatlog.mjs 的 tick 间隔断言就是按 STATE 帧算的）。
+ */
+export const CL_SKILL_LEAD = 4;
+/** 客户端 Attack_Result（client-hot/Const.ts：0 MISS / 1 SUCCESS / 2 CRIT …）——v0 一律走命中。 */
+const CL_ATK_SUCCESS = 1;
+/** 客户端施法状态（client-hot/Const.ts：-1 Normal 即时释放 / 0 EndSing 收尾 / 1 StartSing 起手）。 */
+const CL_SING_NORMAL = -1;
+/** 客户端格子→像素（client-hot/GlobalConfig.ts CELL_WIDTH/CELL_HEIGHT = 60，ThingUtils.logicPos2PixesPos 同口径）。 */
+const CL_CELL = 60;
+/** 兜底技能：SkillData 里战士「普通攻击」的 realId（vocation 1，skillType=0）。 */
+const CL_SKILL_FALLBACK = '10000001';
 
 /** 客户端 PlayerData 认识的属性 id（client-hot/NetAttConst.ts）。 */
 const AT = { x: 5001, y: 5002, dir: 5003, maxHp: 18, maxMp: 23, currHp: 24, currMp: 25, name: 5013, lv: 20000, group: 20011 };
@@ -120,6 +140,129 @@ function clEndHp(f: ClFighter, winner: number): number {
 function clSpawnOf(f: ClFighter, slot: number): { x: number; y: number } {
   const x = f.group === 1 ? CL_SPAWN.x1 + slot * CL_SPAWN.dx : CL_SPAWN.x2 - slot * CL_SPAWN.dx;
   return { x, y: CL_SPAWN.y };
+}
+
+/** 交手站位：group1 向左推进（8,7,6）、group2 向右推进（10,11,12），两方不会踩同一格。 */
+function clEngageOf(f: ClFighter, slot: number): { x: number; y: number } {
+  const x = f.group === 1 ? CL_ENGAGE.x1 - slot * CL_ENGAGE.dx : CL_ENGAGE.x2 + slot * CL_ENGAGE.dx;
+  return { x, y: CL_ENGAGE.y };
+}
+
+/**
+ * 该职业用来「出手」的技能 realId（SKILL 帧的 skillId）。
+ * 客户端 SkillNetworkManager.useSkillResp 第一道闸是 SkillManager.getSkillConfig(t.skillId)：
+ * 查不到或 skillRespSwitch==1 就静默 return，整帧技能特效/动作/飘字全没有 ⇒ realId 必须真在表里。
+ * 口径：优先取该职业 skillType=0（普通攻击）的行；实测 vocation 2/3 没有普攻行，退化为该职业
+ * 首个 skillRespSwitch≠1 的技能行（表内行序，等同最低 realId）；整表缺失时兜底战士普攻。
+ */
+let clAtkSkillIdx: Map<number, string> | null = null;
+export function clAtkSkillOf(vocation: number): string {
+  if (!clAtkSkillIdx) {
+    const m = new Map<number, string>();
+    const isoNorm = new Map<number, boolean>();
+    try {
+      const raw = readFileSync(new URL('../data/config/SkillData.txt', import.meta.url), 'utf8')
+        .replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      const lines = raw.split('\n');
+      const head = lines[0].split(String.fromCharCode(96));
+      const iReal = head.indexOf('realId');
+      const iVoc = head.indexOf('vocation');
+      const iType = head.indexOf('skillType');
+      const iSw = head.indexOf('skillRespSwitch');
+      // 第 0 行列名、第 1 行类型、数据从第 2 行起（实测 2287 数据行，95 列）。
+      for (let i = 2; i < lines.length; i++) {
+        const c = lines[i].split(String.fromCharCode(96));
+        const realId = String(c[iReal] ?? '').trim();
+        const voc = Number(c[iVoc] ?? 0);
+        if (!realId || !Number.isFinite(voc) || voc <= 0) continue;
+        // skillRespSwitch=1 的技能客户端不播响应帧，选了等于白发一帧
+        if (String(c[iSw] ?? '').trim() === '1') continue;
+        const norm = Number(c[iType] ?? -1) === 0;
+        if (!m.has(voc) || (norm && !isoNorm.get(voc))) { m.set(voc, realId); isoNorm.set(voc, norm); }
+      }
+    } catch {
+      // 缺表时退化为空 Map，下面用 CL_SKILL_FALLBACK 兜底（不让整份战报发不出去）
+    }
+    clAtkSkillIdx = m;
+  }
+  return clAtkSkillIdx.get(vocation) ?? CL_SKILL_FALLBACK;
+}
+
+/** 逻辑坐标 → 客户端 PointMsg（px/py 与 ThingUtils.logicPos2PixesPos 同口径：px 右正、py 上负）。 */
+function clPos2Pt(x: number, y: number): { x: number; y: number; px: number; py: number } {
+  return { x: Math.trunc(x), y: Math.trunc(y), px: Math.round((x + 0.5) * CL_CELL), py: -Math.round((y + 0.5) * CL_CELL) };
+}
+
+/** 一帧的公共头部：客户端 onStepCb 对所有 type 都会按 hp/mp/currX/currY/lianji 写属性，缺字段会被写成 undefined。 */
+function clHead(ts: number, type: number, o: { hp: number; mp: number; x: number; y: number }): Record<string, unknown> {
+  return {
+    timestamp: String(ts),
+    type,
+    hp: Math.max(0, Math.trunc(o.hp)),
+    mp: Math.max(0, Math.trunc(o.mp)),
+    lianji: 0,
+    currX: Math.trunc(o.x),
+    currY: Math.trunc(o.y),
+    soulFragment: 0,
+    druidShape: 0,
+    soulFragmentSS: 0,
+  };
+}
+
+/**
+ * 一帧 MOVE（type=1）。**points 必须 ≥ 2**：client-hot/Thing.ts addWalkPath 只读 points[1] 取终点，
+ * 长度不足会让 e 为 undefined 直接抛异常（ArenaPkManager.notifyMove → addWalkPath）。
+ * points[0] 是起点，points[1] 是终点，两端都要带格子坐标 x/y 与像素坐标 px/py。
+ */
+export function clMoveTick(
+  f: ClFighter,
+  ts: number,
+  o: { hp: number; mp: number; from: { x: number; y: number }; to: { x: number; y: number } },
+): Record<string, unknown> {
+  const frame = clHead(ts, CL_TYPE.MOVE, { hp: o.hp, mp: o.mp, x: o.from.x, y: o.from.y });
+  frame.move = { id: f.id, mapId: '', points: [clPos2Pt(o.from.x, o.from.y), clPos2Pt(o.to.x, o.to.y)] };
+  return frame;
+}
+
+/** SKILL 帧里的受击方快照（ReleaseSkillResp.Actor）。 */
+export interface ClActor { id: string; curHp: number; hurt: number; dead: boolean; x: number; y: number }
+
+/**
+ * 一帧 SKILL（type=2）。客户端 client-hot/SkillNetworkManager.ts useSkillResp(t.skill, true) 消费：
+ *  - source 必须 0（省略即 0）才会进 handleSkillSource + handleCombatResult；
+ *  - startSing 用 Normal(-1) 走「即时释放」分支，起手/收尾两帧留给 v0.1（要真 CD 才有意义）；
+ *  - actors[].id 必须是已注册单位（PLAYER 帧出场名单里的 id），curHp 是**绝对值**，hurt 只用于飘字，
+ *    attackResult≠0(MISS) 才走伤害分支，status=1 播受击特效，death=1 触发 thingDie。
+ */
+export function clSkillTick(
+  f: ClFighter,
+  ts: number,
+  o: { hp: number; mp: number; x: number; y: number; skillId: string; actors: ClActor[] },
+): Record<string, unknown> {
+  const frame = clHead(ts, CL_TYPE.SKILL, { hp: o.hp, mp: o.mp, x: o.x, y: o.y });
+  const first = o.actors[0];
+  frame.skill = {
+    id: f.id,
+    skillId: o.skillId,
+    actors: o.actors.map((t) => ({
+      id: t.id,
+      attackResult: CL_ATK_SUCCESS,
+      curHp: Math.max(0, Math.trunc(t.curHp)),
+      hurt: Math.max(0, Math.trunc(t.hurt)),
+      death: t.dead ? 1 : 0,
+      status: 1,
+      dispX: Math.trunc(t.x),
+      dispY: Math.trunc(t.y),
+    })),
+    source: 0,
+    startSing: CL_SING_NORMAL,
+    dir: f.group === 1 ? 1 : 2,
+    targetId: first ? first.id : '',
+    // handleSkillSource 用的是 -t.targetY 当节点 y ⇒ 这里存取反后的值，特效才会落在目标身上
+    targetX: first ? Math.trunc(first.x) : Math.trunc(o.x),
+    targetY: first ? -Math.trunc(first.y) : -Math.trunc(o.y),
+  };
+  return frame;
 }
 
 /**
@@ -242,13 +385,18 @@ export function clCombatLogListOf(
   if (fighters.length === 0) return { list: [] };
   const slotOf = new Map<number, number>();
   const spawn = new Map<string, { x: number; y: number }>();
+  const engage = new Map<string, { x: number; y: number }>();
   for (const f of fighters) {
     const k = f.group;
     const slot = slotOf.get(k) ?? 0;
     slotOf.set(k, slot + 1);
     spawn.set(f.id, clSpawnOf(f, slot));
+    engage.set(f.id, clEngageOf(f, slot));
   }
-  const posOf = (f: ClFighter) => spawn.get(f.id) ?? { x: CL_SPAWN.x1, y: CL_SPAWN.y };
+  // 帧里的 currX/currY 一律用**交手位**：客户端只在每条时间线的最后一帧 setLogicPos，
+  // 中途位移靠 MOVE 帧的 addWalkPath 走，所以收尾快照必须落在交手位而不是出场位。
+  const posOf = (f: ClFighter) => engage.get(f.id) ?? { x: CL_ENGAGE.x1, y: CL_ENGAGE.y };
+  const fromOf = (f: ClFighter) => spawn.get(f.id) ?? { x: CL_SPAWN.x1, y: CL_SPAWN.y };
   // 第一帧：PLAYER，把全部出场角色注册进播放器（不注册就没人掉血，见文件头）
   // 时间轴从 opts.now（默认 0）开始，客户端只用相对差（playStep 减 firstStamp）
   const base = intOf(opts.now, 0);
@@ -261,18 +409,72 @@ export function clCombatLogListOf(
     playerId: f.id,
     list: idx === 0 ? [playerTick] : [],
   }));
-  // 逐 tick 血线：起点满血，终点按胜负（败方 0、胜方 CL_WIN_HP_RATE%）
+  const idxOf = new Map<string, number>();
+  fighters.forEach((f, i) => idxOf.set(f.id, i));
+  const skillOf = new Map<string, string>();
+  for (const f of fighters) skillOf.set(f.id, clAtkSkillOf(f.vocation));
+  // 出场后先走一帧 MOVE 到交手位（base+2，必须早于第一帧 SKILL 的 base+CL_TICK_UNIT-CL_SKILL_LEAD）。
+  for (const f of fighters) {
+    const s = statsOf(f.lv);
+    entries[idxOf.get(f.id)!].list.push(clMoveTick(f, base + 2, {
+      hp: s.maxHp, mp: s.maxMp, from: fromOf(f), to: posOf(f),
+    }));
+  }
+  // 血线轨迹：t=0 出场满血，t=CL_MAX_TICKS 收尾（败方 0、胜方 CL_WIN_HP_RATE%），中间线性下降
+  const hpAtOf = (f: ClFighter, t: number): { hp: number; dead: boolean } => {
+    const s = statsOf(f.lv);
+    if (t <= 0) return { hp: s.maxHp, dead: false };
+    const endHp = clEndHp(f, winner);
+    const hp = t >= CL_MAX_TICKS ? endHp : Math.max(endHp, Math.round(s.maxHp - (s.maxHp - endHp) * (t / CL_MAX_TICKS)));
+    return { hp, dead: t >= CL_MAX_TICKS && endHp <= 0 };
+  };
+  const g1 = fighters.filter((f) => f.group === 1);
+  const g2 = fighters.filter((f) => f.group === 2);
+  // 逐 tick：先 SKILL（ts - CL_SKILL_LEAD，攻击方时间线上），再 STATE（ts，自身时间线上）
   for (let t = 1; t <= CL_MAX_TICKS; t++) {
     const ts = base + t * CL_TICK_UNIT;
-    const rate = t / CL_MAX_TICKS;
-    for (let i = 0; i < fighters.length; i++) {
-      const f = fighters[i];
+    // 攻击配对（本地设计值·非官方还原）：本 tick 内 group1 第 i 人打 group2 第 (i+t-1)%n 人，反向同理（双方同时出手）。
+    // 多个攻击者打同一目标时把该 tick 的血量差均摊进 actors[].hurt —— 保证 SKILL 帧写的 curHp 与
+    // 目标自己那条 STATE 帧的 hp 严格同源，否则客户端血条会在两个值之间来回跳。
+    for (const [atkGroup, defGroup] of [[g1, g2], [g2, g1]]) {
+      if (!atkGroup.length || !defGroup.length) continue;
+      const buckets = new Map<string, ClFighter[]>();
+      for (let i = 0; i < atkGroup.length; i++) {
+        const a = atkGroup[i];
+        if (hpAtOf(a, t - 1).hp <= 0) continue; // 已阵亡的不再出手
+        const d = defGroup[(i + t - 1) % defGroup.length];
+        const arr = buckets.get(d.id) ?? [];
+        arr.push(a);
+        buckets.set(d.id, arr);
+      }
+      for (const [did, arr] of buckets) {
+        const d = defGroup.find((x) => x.id === did);
+        if (!d) continue;
+        const after = hpAtOf(d, t);
+        const delta = Math.max(0, hpAtOf(d, t - 1).hp - after.hp);
+        const per = Math.floor(delta / arr.length);
+        const rem = delta - per * arr.length;
+        const dp = posOf(d);
+        for (let i = 0; i < arr.length; i++) {
+          const a = arr[i];
+          const own = hpAtOf(a, t - 1);
+          const ap = posOf(a);
+          entries[idxOf.get(a.id)!].list.push(clSkillTick(a, ts - CL_SKILL_LEAD, {
+            hp: own.hp,
+            mp: own.dead ? 0 : statsOf(a.lv).maxMp,
+            x: ap.x,
+            y: ap.y,
+            skillId: skillOf.get(a.id) ?? CL_SKILL_FALLBACK,
+            actors: [{ id: d.id, curHp: after.hp, hurt: per + (i < rem ? 1 : 0), dead: after.dead, x: dp.x, y: dp.y }],
+          }));
+        }
+      }
+    }
+    for (const f of fighters) {
       const s = statsOf(f.lv);
-      const endHp = clEndHp(f, winner);
-      const hp = t === CL_MAX_TICKS ? endHp : Math.max(endHp, Math.round(s.maxHp - (s.maxHp - endHp) * rate));
-      const dead = t === CL_MAX_TICKS && endHp <= 0;
+      const cur = hpAtOf(f, t);
       const p = posOf(f);
-      entries[i].list.push(clStateTick(f, ts, { hp, mp: dead ? 0 : s.maxMp, x: p.x, y: p.y, dead }));
+      entries[idxOf.get(f.id)!].list.push(clStateTick(f, ts, { hp: cur.hp, mp: cur.dead ? 0 : s.maxMp, x: p.x, y: p.y, dead: cur.dead }));
     }
   }
   return { list: entries };

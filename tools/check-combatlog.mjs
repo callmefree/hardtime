@@ -75,8 +75,63 @@ if (UNIT) {
   })());
 
   const all = l1.list.flatMap((e) => e.list).filter((f) => f !== first);
-  ck('后续帧全是 STATE(type=7)', all.length > 0 && all.every((f) => f.type === 7));
-  ck('STATE 的 state.strValue 必须是出场 id', all.every((f) => fs.some((x) => x.id === f.state.strValue)));
+  // 第 256 轮战斗内核 v0：帧集从「PLAYER + STATE」扩到「PLAYER + MOVE + SKILL + STATE」。
+  // 断言不能只放宽成「不是 PLAYER 的都行」，每种帧的契约必须逐条卡住。
+  ck('后续帧只有 MOVE(1)/SKILL(2)/STATE(7)', all.length > 0 && all.every((f) => f.type === 1 || f.type === 2 || f.type === 7));
+  const stFrames = all.filter((f) => f.type === 7);
+  const mvFrames = all.filter((f) => f.type === 1);
+  const skFrames = all.filter((f) => f.type === 2);
+  ck('三种帧都产出（MOVE/SKILL/STATE）', stFrames.length > 0 && mvFrames.length > 0 && skFrames.length > 0);
+  ck('STATE 的 state.strValue 必须是出场 id', stFrames.every((f) => fs.some((x) => x.id === f.state.strValue)));
+  // SKILL 契约：useSkillResp(t.skill,true) 的前置条件
+  ck('SKILL.actors 的 id 都在出场名单里', skFrames.every((f) => (f.skill.actors || []).every((a) => fs.some((x) => x.id === a.id))));
+  ck('SKILL.id 是自己的 id 且在名单里', skFrames.every((f) => fs.some((x) => x.id === f.skill.id)));
+  ck('SKILL.source=0（否则走 handleBuffSource/TrapSource）', skFrames.every((f) => f.skill.source === 0 || f.skill.source === undefined));
+  ck('SKILL.startSing=-1（Normal 即时释放）', skFrames.every((f) => f.skill.startSing === -1));
+  ck('SKILL.actors.attackResult=1（非 MISS 才走伤害）', skFrames.every((f) => f.skill.actors.every((a) => a.attackResult === 1)));
+  ck('SKILL.actors.status=1 / curHp 是绝对数字 / hurt>=0', skFrames.every((f) => f.skill.actors.every((a) => a.status === 1 && typeof a.curHp === 'number' && typeof a.hurt === 'number' && a.curHp >= 0 && a.hurt >= 0)));
+  ck('SKILL.skillId 是 SkillData 的 realId（查不到客户端静默 return）', skFrames.every((f) => /^\d+$/.test(String(f.skill.skillId)) && String(f.skill.skillId).length >= 8));
+  // 每名 fighter 每个 tick 出手一次
+  ck('每人 SKILL 帧数 = CL_MAX_TICKS', fs.every((f) => { const t = l1.list.find((e) => e.playerId === f.id).list.filter((x) => x.type === 2); return t.length === m.CL_MAX_TICKS && t.every((x) => x.skill.id === f.id); }));
+  // MOVE 契约：Thing.addWalkPath 只读 points[1]，长度不足直接抛异常
+  ck('MOVE.points 长度 >= 2（客户端只读 points[1]）', mvFrames.every((f) => Array.isArray(f.move.points) && f.move.points.length >= 2));
+  ck('MOVE.points 两端都带 px/py 像素坐标', mvFrames.every((f) => f.move.points.every((p) => typeof p.px === 'number' && typeof p.py === 'number' && typeof p.x === 'number' && typeof p.y === 'number')));
+  ck('MOVE.id 是自己的 id', mvFrames.every((f) => fs.some((x) => x.id === f.move.id)));
+  ck('每人恰好一帧 MOVE，且早于自己第一帧 SKILL', fs.every((f) => { const t = l1.list.find((e) => e.playerId === f.id).list; const mv = t.filter((x) => x.type === 1); const sk = t.filter((x) => x.type === 2); return mv.length === 1 && sk.length > 0 && Number(mv[0].timestamp) < Number(sk[0].timestamp); }));
+  ck('MOVE 的起点是出场位、终点是交手位', mvFrames.every((f) => f.move.points[0].x !== f.move.points[1].x || f.move.points[0].y !== f.move.points[1].y));
+  // SKILL 与 STATE 必须同源自洽：一帧 SKILL 写的 curHp，必须等于该目标自己那条时间线中
+  // 「同一 tick 的 STATE」的 hp（否则客户端血条在两个值之间来回跳）
+  ck('SKILL.actors.curHp 与目标同 tick 的 STATE.hp 一致', (() => {
+    const stateAt = (id, ts) => { const e = l1.list.find((x) => x.playerId === id); if (!e) return null; const f = e.list.find((x) => x.type === 7 && Number(x.timestamp) === ts); return f ? Number(f.hp) : null; };
+    return skFrames.every((f) => f.skill.actors.every((a) => { const hp = stateAt(a.id, Number(f.timestamp) + m.CL_SKILL_LEAD); return hp === null || hp === Number(a.curHp); }));
+  })());
+  // 每个 tick 的 hurt 总和 = 该 tick 目标的血量下降量（伤害数字不是凭空的）
+  ck('每 tick 的 hurt 总和 = 目标血量下降量', (() => {
+    // STATE 列表第 0 项就是 tick 1（tick 0 满血只在 PLAYER 帧里），所以 i-1 ↔ tick i+1
+    const delta = new Map();
+    for (const e of l1.list) {
+      const t = e.list.filter((x) => x.type === 7).map((x) => Number(x.hp));
+      for (let i = 1; i < t.length; i++) delta.set(e.playerId + '@' + (i + 1), t[i - 1] - t[i]);
+    }
+    const sum = new Map();
+    const t0 = Number(l1.list[0].list[0].timestamp); // PLAYER 帧时间戳 = 时间轴基点
+    for (const f of skFrames) {
+      const tick = Math.round((Number(f.timestamp) + m.CL_SKILL_LEAD - t0) / m.CL_TICK_UNIT);
+      for (const a of f.skill.actors) {
+        const k = a.id + '@' + tick;
+        sum.set(k, (sum.get(k) || 0) + Number(a.hurt));
+      }
+    }
+    let ok = true;
+    let seen = 0;
+    for (const [k, v] of sum) {
+      const d = delta.get(k);
+      if (d === undefined) continue; // tick 1 的基线满血只在 PLAYER 帧里，跳过
+      seen += 1;
+      if (Number(v) !== Number(d)) ok = false;
+    }
+    return ok && seen > 0;
+  })());
   ck('每条时间线内 timestamp 严格递增', l1.list.every((e) => e.list.every((f, i) => i === 0 || Number(f.timestamp) > Number(e.list[i - 1].timestamp))));
   ck('各时间线首帧时间一致（除 PLAYER 所在那条更早）', l1.list.every((e) => Number(e.list[0].timestamp) >= Number(l1.list[0].list[0].timestamp)));
   // proto 里 hp/mp 是 int64，encodePush 会 verify ⇒ 必须是数字（传字符串会 verify 失败、整帧静默丢弃）
@@ -215,9 +270,15 @@ ck('967 playerId 唯一', new Set(entries.map((e) => e.playerId)).size === entri
 const firstFrame = entries.length ? (entries[0].list || [])[0] : null;
 ck('967 首帧 PLAYER 且覆盖全队', firstFrame && firstFrame.type === 6 && (firstFrame.player.players || []).length === entries.length);
 const states = entries.flatMap((e) => (e.list || []).filter((f) => f.type === 7));
-ck('967 全是 STATE 帧且带血', states.length > 0);
+ck('967 有 STATE 帧且带血', states.length > 0);
+// 第 256 轮战斗内核 v0：真机链路上也必须真的带 MOVE/SKILL 帧（不能只有血条在动）
+const e2eMove = entries.flatMap((e) => (e.list || []).filter((f) => f.type === 1));
+const e2eSkill = entries.flatMap((e) => (e.list || []).filter((f) => f.type === 2));
+ck('967 带 MOVE 帧且 points>=2', e2eMove.length === entries.length && e2eMove.every((f) => (f.move.points || []).length >= 2));
+ck('967 带 SKILL 帧且 actors 非空', e2eSkill.length >= entries.length && e2eSkill.every((f) => (f.skill.actors || []).length > 0 && f.skill.startSing === -1));
 const ids = new Set(entries.map((e) => e.playerId));
 ck('STATE 目标 id 都在出场名单里', states.every((f) => ids.has(f.state.strValue)));
+ck('967 SKILL.actors 命中的 id 都在名单里', e2eSkill.every((f) => f.skill.actors.every((a) => ids.has(a.id))));
 ck('每队血量单调不增', entries.every((e) => { const t = (e.list || []).filter((f) => f.type === 7); return t.every((x, i) => i === 0 || Number(x.hp) <= Number(t[i - 1].hp)); }));
 const dead = states.filter((f) => f.state.intValue === 1);
 ck('恰好有阵亡帧且 hp=0', dead.length >= 1 && dead.every((f) => Number(f.hp) === 0));
