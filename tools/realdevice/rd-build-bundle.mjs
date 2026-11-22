@@ -22,8 +22,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-const SRC = process.argv[2] || '/workspace/.tmp/hotpatch-m4-deploy/patch/index.js';
-const OUT = process.argv[3] || '/workspace/.tmp/r230/rd-bundle/index.js';
+// 第 258 轮：命令行 > RD_BUNDLE_SRC/RD_BUNDLE_OUT 环境变量 > 旧硬编码默认值。
+// rd-cycle.sh:27 已按 RD_BUNDLE_SRC 传参，这里补 env 退路让 tools/deliver.sh 与它共用同一工作根。
+const SRC = process.argv[2] || process.env.RD_BUNDLE_SRC || '/workspace/.tmp/hotpatch-m4-deploy/patch/index.js';
+const OUT = process.argv[3] || process.env.RD_BUNDLE_OUT || '/workspace/.tmp/r230/rd-bundle/index.js';
 const die = (msg) => { console.error('RD_BUNDLE_FAIL ' + msg); process.exit(1); };
 let s = fs.readFileSync(SRC, 'latin1');
 

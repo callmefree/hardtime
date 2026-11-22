@@ -226,6 +226,11 @@ bash tools/realdevice/rd-cycle.sh c1
 
 ## 8. 复现步骤（最短路径）
 
+> **第 258 轮起：以 [delivery.md](delivery.md) 为准。** 本节保留历史手敲序列；一条命令版本是
+> `bash tools/deliver.sh preflight` → `bash tools/deliver.sh all` → `bash tools/deliver.sh serve` → `bash tools/deliver.sh cycle c1`。
+> §1 表格里的「宿主中转 /tmp/relay9100.py」「本地 CDN /workspace/.tmp/r230/cdn-proxy.mjs」两个仓库外依赖已入库为
+> `tools/deliver/tcp-relay.py` 与 `tools/deliver/cdn-proxy.mjs`（默认根跟着 `DELIVER_ROOT` 走）。
+
 1. 起服务端（容器内）：PORT=9100 PROTO_DIR=hot PROTO_DROP_AUDIT=1 WORLD_FILE=<存档副本> TRAFFIC_LOG=<文件路径> node server/src/index.ts
 2. 起本地 CDN 代理与两个宿主中继（9200/9100 或按实际端口）。
 3. 设备侧：bash tools/realdevice/rd-cycle.sh c1（会自动构建补丁包、推送、冷启动、登录、进图、判据）。

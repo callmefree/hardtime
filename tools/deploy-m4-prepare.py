@@ -1,13 +1,17 @@
 import hashlib, os, shutil
 # M4 deploy 准备：实时算常量 + 平铺 deploy ROOT + 从定稿模板派生 M4 版 verify。
 # 不改动已提交的第 3 项取证工具链（hotpatch-verify.sh / dryrun / rebuild）。
-BASE = '/workspace/hardtime'
-BUILD = '/workspace/.tmp/hotpatch-m4/patch'
-OFFICIAL = '/workspace/.tmp/hotpatch-m4/backup'
-DEPLOY = '/workspace/.tmp/hotpatch-m4-deploy'
-TOOLS_M4 = '/workspace/.tmp/hotpatch-m4-tools'
+# 第 258 轮：路径全部改成「环境变量优先，缺省落回原硬编码」，让 tools/deliver.sh 能用 --root 换工作根，
+# 同时保证直接 python3 tools/deploy-m4-prepare.py 的旧用法逐字节不变（DELIVER_* 未设时默认值等价旧常量）。
+_ENV = os.environ.get
+BASE = _ENV('DELIVER_BASE') or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_ROOT = _ENV('DELIVER_ROOT') or '/workspace/.tmp'
+BUILD = _ENV('DELIVER_BUILD') or _ROOT + '/hotpatch-m4/patch'
+OFFICIAL = _ENV('DELIVER_OFFICIAL') or _ROOT + '/hotpatch-m4/backup'
+DEPLOY = _ENV('DELIVER_DEPLOY') or _ROOT + '/hotpatch-m4-deploy'
+TOOLS_M4 = _ENV('DELIVER_TOOLS_M4') or _ROOT + '/hotpatch-m4-tools'
 TEMPLATE = BASE + '/tools/hotpatch-verify.sh'
-CONSTANTS = '/workspace/.tmp/hotpatch-m4/constants.txt'
+CONSTANTS = _ENV('DELIVER_CONSTANTS') or _ROOT + '/hotpatch-m4/constants.txt'
 BASE_JS_MD5 = '6ade9a4b07f993932999ed00fe6f1d85'
 BASE_MAN_MD5 = '3c6fa5c0157ad8087b32d30f48538a6b'
 MARK = 'patched index.js loaded OK'

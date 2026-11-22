@@ -39,6 +39,10 @@ python3 tools/extract_msgmap.py
 
 ## 3. 运行服务端
 
+> **第 258 轮起：交付链命令收敛到 [delivery.md](delivery.md)（单点真源）。**
+> 本节与 §4 的手敲命令保留作历史记录；实际执行请用 `bash tools/deliver.sh serve`（本地 CDN 9200 + rd-serve 起服 + 宿主中继命令）
+> 与 `bash tools/deliver.sh apk [install]`（APK 重打包 + 签名 + 装机）。宿主中继脚本现在随仓库提供：`tools/deliver/tcp-relay.py`。
+
 ```bash
 bash tools/restart-server.sh        # pidfile /workspace/.tmp/server.pid，日志 /workspace/.tmp/server.log
 tail -f /workspace/.tmp/server.log  # 每帧 both 方向都打印 msgId + 解码后的 JSON
@@ -62,7 +66,8 @@ IP=192.168.1.36:9100 CDN=<配置 CDN> RES_CDN=<资源 CDN> bash tools/build.sh i
 
 签名指纹与官方包不同，首次必须 `adb uninstall com.yxmxt.hardtime.tt` 再装；之后 `install -r` 可以覆盖（数据保留）。
 
-补丁内容见 [p1-login-flow.md](p1-login-flow.md#客户端补丁)，共 5 处：绕过 SDK 登录、锁定服务器地址、自动进游戏、异常堆栈探针、CDN 双基址。
+补丁内容见 [p1-login-flow.md](p1-login-flow.md#客户端补丁)。**口径修正（第 258 轮）**：`tools/repack.py` 实际是 **9 个**补丁（原写「5 处」是更早的快照；`docs/final-acceptance.md` 的「9 个补丁」才与代码一致），
+入口命令是 `bash tools/deliver.sh apk [install]`，常量与验证见 [delivery.md](delivery.md)。
 
 ## 5. 调试循环
 

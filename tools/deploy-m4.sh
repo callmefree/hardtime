@@ -7,8 +7,10 @@
 #       bash tools/deploy-m4.sh                # 真机部署后自动回滚到官方基线
 set -Eeuo pipefail
 TOOLS=$(cd $(dirname $0) && pwd)
-DEPLOY=/workspace/.tmp/hotpatch-m4-deploy
-TOOLS_M4=/workspace/.tmp/hotpatch-m4-tools
+# 第 258 轮：工作根与工具链改成环境变量优先（DELIVER_* / ADB / DEV），缺省值与旧硬编码等价，
+# 这样 tools/deliver.sh 能一条命令换根，而直接 bash tools/deploy-m4.sh 的行为不变。
+DEPLOY=${DELIVER_DEPLOY:-/workspace/.tmp/hotpatch-m4-deploy}
+TOOLS_M4=${DELIVER_TOOLS_M4:-/workspace/.tmp/hotpatch-m4-tools}
 MODE=
 if [ $# -gt 0 ]; then MODE=$1; fi
 python3 $TOOLS/deploy-m4-prepare.py
@@ -21,8 +23,8 @@ if [ $MODE = --check-only ] || [ $MODE = --dryrun ]; then
   echo DEPLOY_OFFLINE_OK_zero_device_writes
   exit 0
 fi
-ADB=/home/dsh/.dsh/plugins/rea-bundle/vendor/platform-tools/adb
-DEV=192.168.1.221:5555
+ADB=${ADB:-/home/dsh/.dsh/plugins/rea-bundle/vendor/platform-tools/adb}
+DEV=${DEV:-192.168.1.221:5555}
 D=/data/data/com.yxmxt.hardtime.tt/files/update_res
 $ADB connect $DEV >/dev/null 2>&1 || true
 J0=$($ADB shell md5sum $D/assets/script/index.js 2>/dev/null | awk '{print $1}')

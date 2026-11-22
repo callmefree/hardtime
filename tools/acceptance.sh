@@ -62,6 +62,10 @@ run() {
 # 0) 离线门禁：覆盖度棘轮 / 协议差分合规（不需要服务）
 run coverage_gate      node tools/check-coverage-hot.mjs
 run proto_compat_full  node tools/check-proto-compat-full.mjs
+# 交付链门禁（第 258 轮）：官方热更基线 size/md5、补丁 spec 锚点、bundle 上游锚点、交付脚本齐备、
+# 参数化未回退。只读已入库基线，不碰设备也不碰 input/ ⇒ 基线一升级/锚点一漂移，先红在这里，
+# 不用等人手动跑到构建腿才发现（此前 build.sh / repack.py / rd-build-bundle.mjs 的锚点断言没有任何门禁覆盖）。
+run delivery          node tools/check-delivery.mjs
 # 夹具污染守卫：captures/ 里有 2 小时内被改写的 *.jsonl，说明有服务把 TRAFFIC_LOG 落在夹具目录，
 # coverage_gate 的 CAPTURED_C2S_HANDLED 可能因此假红（第 220 轮实测）。只告警，不改变退出码。
 if [ -n "$(find captures -maxdepth 1 -name '*.jsonl' -newermt '-2 hours' -print -quit 2>/dev/null)" ]; then

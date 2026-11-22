@@ -17,7 +17,8 @@ mkdir -p "$RD_OUT/bundle"
 LOG="$RD_OUT/$TAG.logcat.txt"
 TRAFFIC=${RD_TRAFFIC:-}
 SERVERLOG=${RD_SERVERLOG:-}
-CDN=${RD_CDN:-/workspace/.tmp/r230/cdn-proxy.log}
+# 第 258 轮：日志默认跟着 DELIVER_ROOT 走（tools/deliver.sh serve 就写这里），不再钉死在 r230 目录。
+CDN=${RD_CDN:-${DELIVER_ROOT:-/workspace/.tmp}/cdn-proxy.log}
 
 # 产物先删掉：构建失败时不能靠上一轮的旧文件蒙混过关
 rm -f "$RD_OUT/bundle/index.js"

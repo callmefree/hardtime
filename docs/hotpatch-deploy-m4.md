@@ -59,6 +59,10 @@
 
 ## 8. 复现命令
 
+> **第 258 轮起：以 [delivery.md](delivery.md) 为准。** 本节是第 63 轮的历史序列；等价的一条命令是
+> `bash tools/deliver.sh prepare` + `bash tools/deliver.sh client`（后者内部即 `deploy-m4-prepare.py` → `deploy-m4.sh --check-only`）。
+> 另：本节第 4 行的起服命令缺 `PROTO_DIR=hot`（真机验收口径要求 hot 表），用 `bash tools/deliver.sh serve` 起服可避免照抄错。
+
 ```bash
 cd /workspace/hardtime
 python3 tools/build-hotpatch.py --src backups/cache-20261114-after/update_res --out /workspace/.tmp/hotpatch-m4/patch --patches tools/hotpatch-patches-m4.json --emit-constants /workspace/.tmp/hotpatch-m4/constants.txt

@@ -1,7 +1,7 @@
 # 项目路线图与现状（ROADMAP）
 
 > 本文件由 `node tools/roadmap.mjs` 生成，**请勿手改**；数字全部来自 `tools/coverage-hot.mjs` 实测。
-> 生成时间：2026-11-22 05:37:07 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
+> 生成时间：2026-11-22 05:49:16 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
 
 ## 一句话现状
 
@@ -248,7 +248,7 @@ C 类客户端 `netFun` 是空函数或只 log，接了对玩家零收益；若�
 node tools/check-coverage-hot.mjs                            # 期望 COVERAGE_GATE_GREEN
 node tools/check-proto-compat-full.mjs                        # 期望 PROTO_COMPAT_FULL_OK
 bash tools/regress.sh                                         # 默认表全量回归 40/0（需先起 9100）
-HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh          # 完整八步 138 项
+HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh          # 完整八步 139 项
 node tools/coverage-hot.mjs --md docs/proto-coverage-hot.md    # 再生覆盖率文档
 node tools/roadmap.mjs                                        # 再生本文件与 issue 草稿
 ```

@@ -1,12 +1,12 @@
-# 项目状态（2026-11-22 第 257 轮）
+# 项目状态（2026-11-22 第 258 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
 
-## 〇、滚动摘要头（第 257 轮复核：覆盖率/缺口/验收数字均为本轮实测）
+## 〇、滚动摘要头（第 258 轮复核：覆盖率/缺口/验收数字均为本轮实测）
 
 | 维度 | 当前值 | 取证命令 |
 | --- | --- | --- |
-| 全量验收 | **138 项全绿**（第 257 轮新增 `guild_boss` e2e（28 断言）+ `guildboss_unit`（43 断言）—— 帮派 BOSS 271/272/273/274 真状态，acc r257 = `SUMMARY pass=138 fail=0`；第 246 轮新增 negcode_empty 静态守门 26 断言；acc r280 = `SUMMARY pass=136 fail=0`；较 r273 的 134 项新增 `rd_pinpos`——机位钉定自检 19 条断言；再往前 r248 的 133 项新增 `rd_worldjudge`——世界层判据自检 **12 条断言**，含独立采集正样本、真实低相关样本与「模糊/噪声只打穿单条分支」的分离实验）。含 combatlog_unit/combatlog_e2e、rd_items_e2e 真机协议层 **23 项**（22 PASS + 1 诚实 SKIP）、rd_revcheck **24 组**反例夹具。第 236 轮 r270 曾因 `check-rank.mjs` 固定 sleep(300) 等回包出现一条假红，`rank` 探针已改按 uuid 有界轮询，重跑 44/44 | `bash tools/acceptance.sh`（须先新起 HOT 9100 + OLD 19100，`TRAFFIC_LOG` 指向 `/workspace/.tmp/`） |
+| 全量验收 | **139 项全绿**（第 258 轮新增 `delivery`（交付链门禁 42 断言）—— 官方基线 md5 / 补丁 spec 锚点 / bundle 上游锚点 / 交付脚本齐备一次性静态校验，acc r258 = `SUMMARY pass=139 fail=0`；第 257 轮新增 `guild_boss` e2e（28 断言）+ `guildboss_unit`（43 断言）—— 帮派 BOSS 271/272/273/274 真状态，acc r257 = `SUMMARY pass=138 fail=0`；第 246 轮新增 negcode_empty 静态守门 26 断言；acc r280 = `SUMMARY pass=136 fail=0`；较 r273 的 134 项新增 `rd_pinpos`——机位钉定自检 19 条断言；再往前 r248 的 133 项新增 `rd_worldjudge`——世界层判据自检 **12 条断言**，含独立采集正样本、真实低相关样本与「模糊/噪声只打穿单条分支」的分离实验）。含 combatlog_unit/combatlog_e2e、rd_items_e2e 真机协议层 **23 项**（22 PASS + 1 诚实 SKIP）、rd_revcheck **24 组**反例夹具。第 236 轮 r270 曾因 `check-rank.mjs` 固定 sleep(300) 等回包出现一条假红，`rank` 探针已改按 uuid 有界轮询，重跑 44/44 | `bash tools/acceptance.sh`（须先新起 HOT 9100 + OLD 19100，`TRAFFIC_LOG` 指向 `/workspace/.tmp/`） |
 | 覆盖率门禁 | `c2s=1000/1007 gap=7`、`s2c=811/846 gap=35`、`handlers=1058 sends=1185`（第 256 轮：1113 公会 PK 战报 + 1908 烤肉回放各打通 1 个 S2C；2148/2149 各打通 1 个 C2S） | `node tools/check-coverage-hot.mjs` → `VERDICT=COVERAGE_GATE_GREEN` |
 | 协议兼容门禁 | `SEND_SITES=1397`、`SEND_NO_HOT_RESP=1`、`blocked_signals=0`（642 三帧 + 1113 推送 + 1907/1918 前推 1908 + 2145/2149 FundInfo 面板） | `node tools/check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK` |
 | 缺口归类 | `GAPS union=36 hard=31 b=0 c=5 unclassified=0`、`ISSUE_DRAFTS=16`（967 已 done；**1113/1908/2147–2149 第 256 轮已打通** ⇒ combat-replay 与 zhanqian-pass 两族清零、**deferred-internal 已无遗留**） | `node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE` |
@@ -15,6 +15,15 @@
 | 权威数字来源 | 本表粗体数字与 `docs/ROADMAP.md` 由实测生成，**不要手改**；每轮以命令输出为准 | — |
 
 **最近几轮做了什么（细节见文末对应小节，最新在最前）**
+
+- **第258轮（交付链一键复现 · L0-L9 收敛成命令 · 交付链首次进门禁）**：目标第 ③ 项「客户端补丁与交付链一键复现」本轮落地。此前这条链是**文档里的手敲序列**（`docs/hotpatch-deploy-m4.md:64-68` 五条 + `docs/real-device-acceptance.md:229-233` 四步），且有**两个脚本只存在于 /workspace/.tmp**（本地 CDN `r230/cdn-proxy.mjs`、宿主侧中继 `/tmp/relay9100.py`）——清一次临时目录，真机验收链就断了。
+  1. **顶层编排** `tools/deliver.sh`（子命令 `preflight / prepare / client / bundle / serve / cycle / apk / all / print-constants`）：把「官方基线 → 打补丁 index.js → 替换 CDN 地址成 bundle → 推到设备 → 起服 + CDN + 中继 → 跑 rd-cycle」串成一条命令。`preflight` 10 项前置（基线 md5/size、manifest md5、补丁 spec、基线备份、APK、签名器、keystore、存档）任一不齐就直接拒跑。
+  2. **两个仓库外侧车入库**：`tools/deliver/cdn-proxy.mjs`（9200，本地优先→回源并落盘）与 `tools/deliver/tcp-relay.py`（宿主侧 9100/9101→容器，支持一 target 广播多 listen）。**宿主中继只能在宿主 192.168.1.36 上跑**（容器监听不到 LAN），这条人工边界写进了 `docs/delivery.md`。
+  3. **参数化**：`deploy-m4-prepare.py` / `deploy-m4.sh` / `build.sh` / `rd-build-bundle.mjs` / `rd-cycle.sh` 的 `/workspace/.tmp` 与三套 ADB/JDK 路径全部收成 env（`DELIVER_ROOT` 等），**缺省值等价旧硬编码** ⇒ 旧文档照抄仍能跑，换根时下游一起走。
+  4. **交付链第一次有门禁** `tools/check-delivery.mjs`（42 断言）：官方基线 size/md5、补丁 spec 锚点、bundle 上游锚点（`cdnUrl_replaced / aimanager_guard / mylog_force_show`）、交付脚本齐备、参数化未回退。只读仓库内已入库基线，不碰设备也不碰 `input/`（`.gitignore:2` 忽略）⇒ 1 秒内可跑，已接入 `acceptance.sh` 第 0) 段（138→**139 项**）。
+  5. **文档单点化** `docs/delivery.md`：一条命令表 + L0-L9 步骤表 + 路线 A/B + `print-constants` 打印的 6 个常量 + 排查表。同时修三处口径漂移：APK 补丁数「5 处」→ 实测 **9 个**（以 `tools/repack.py` 为准）、夹具 md5 两套并存、M4 §8 起服命令漏 `PROTO_DIR=hot`。
+  6. **实测**：`preflight --offline` 10/10 PASS；`prepare --check-only` → `PATCH_MD5=61630948` 开头、`SIZE=9828049`（两次构建字节一致）；`client` → `DRYRUN_SELFTEST_OK 6/6 branches + rollback` 与 `DEPLOY_OFFLINE_OK_zero_device_writes`；`bundle` → `md5=c9186d64` 开头、`bytes=9828044`（与 `docs/manual-acceptance.md:136` 一致）；`check-delivery` → `pass=42/42`。
+  7. **诚实边界**：真机段（`serve`/`cycle`）本轮**未在设备上跑**（设备 192.168.1.221 未接），只做了 dryrun 与静态门禁；`serve` 会自动打印宿主侧中继命令，但**必须在宿主执行**这一步仍是人工。
 
 - **第257轮（帮派 BOSS 271–274 真状态 · 客户端崩溃点修复 · 战斗回放族最后一族落地）**：本轮把第 217 轮就点名的「已下发但不真实」最脏一族（帮派 BOSS）从回显改成真状态，落点全在新增的 `server/src/guildboss.ts`（约 330 行）+ `index.ts` 的 271/272/273/274 四个 handler。
   1. **客户端崩溃点**：旧 274 写死 `mapId:'m1003'`，而 `client-hot/GuildBossDlg.ts` 的 `renderBossItem` 第一句就是 `const s=N.getData(GuildBossData,i.mapId)`，紧接着读 `i.sumDamage/s.needDamage` ⇒ 真实客户端在帮派 BOSS 面板上是**必崩**的。本轮 274 的 mapId 直接取 `GuildBossData.id`（fbp001..fbp005），且 `lefttimeBox` 语义按 `lbBoxCount = i.lefttimeBox + "/" + s.maxChest` 校正为「剩余可开宝箱数」（早前一版误写成「到周末剩余秒」，面板会显示 5843/60 并把挑战按钮隐藏掉）。
