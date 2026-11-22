@@ -15345,6 +15345,10 @@ const AOI_RING_MIN = 3.0;   // 刷新环内半径（别刷在脸上）
 const AOI_RING_MAX = 5.0;   // 刷新环外半径（保证在屏幕内可见）
 // 同时索敌的怪物上限：超过这个数量的怪保持巡逻，不一起扑上来
 const AGGRO_MAX_HOSTILE = 2;
+// 第 267 轮修正：AOI 野外图的「贴身索敌」半径（格）。怪已经被刷在 3~5 格、屏内可见，
+// 走到 2.5 格内就会被咬——这是「看得见的怪才会咬人」的可玩口径；非 AOI 图（副本/活动/
+// 剧情/公会龙/魔塔）仍按 MonsterData 的配置射程索敌，否则 Boss 永远不出手。
+const AOI_AGGRO_R = 2.5;
 const AOI_RECYCLE = 22;     // 更远的怪直接搬到玩家身边复用，不新增实体
 // 客户端量纲（client-js/MapManager.ts addMonster：setValue(net_speed, moveSpeed/100)；
 // Thing.ts doAction：时长 = 像素距离 / net_speed）⇒ 线上值 100 = 1 格/60ms 级别，
@@ -15409,9 +15413,12 @@ function aiStep(ctx: Ctx) {
     // 玩家不先动手，怪绝不主动咬人（连贴身也不咬）：这样「站着被怪咬死」这条不可玩
     // 反馈彻底消失。想让怪打你，只有一种方式——你打它（C2S_111 会写 hateUntil）。
     const provoked = (m.hateUntil ?? 0) > now;
-    let hostile = provoked;
-    // 同时索敌上限：超出的怪留在原地巡逻（第 266 轮一进图被整圈怪围死的主因）
-    if (hostile && hostiles >= AGGRO_MAX_HOSTILE) hostile = false;
+    const aoi = aoiEnabledFor(String(p.mapId ?? ''));
+    const aggroR = aoi ? Math.min(aggroOf(mdef), AOI_AGGRO_R) : aggroOf(mdef);
+    let hostile = provoked || dist <= aggroR;
+    // 同时索敌上限：超出的怪留在原地巡逻（第 266 轮一进图被整圈怪围死的主因）。
+    // 只在 AOI 野外图限制；副本首领必须能全部一起上手，否则 S2C_1501 阵亡复活链路断。
+    if (hostile && aoi && !provoked && hostiles >= AGGRO_MAX_HOSTILE) hostile = false;
     if (hostile) hostiles += 1;
 
     if (!hostile) {
