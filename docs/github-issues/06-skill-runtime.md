@@ -18,7 +18,7 @@
 
 ## 为什么现在做不了
 
-客户端 NetClient 把这七号分别接到 onSingAttrChanged（114 吟唱）、resetCd（115 批量重置 CD）、onExpendChanged（116 消耗）、onCDChanged（117 冷却变更）、onDragonSkillPath（118 龙技能路径 PathReq）、onIgnoreCondition（119 无视条件）、onIgnoreHP（122 无视血量）。服务端与配置侧**没有任何产生这些状态的来源**：server/src/*.ts 与 server/data/config 里 singChange / expendChange / ignoreCondition / ignoreHP 全部 0 命中（grep 实测），skillcd.ts 的台账只有单技能剩余毫秒，没有 115 的批量重置语义；118 需要龙骑/飞行的路径几何，本服无该玩法。
+客户端 NetClient 把这七号分别接到 onSingAttrChanged（114 吟唱）、resetCd（115 批量重置 CD）、onExpendChanged（116 消耗）、onCDChanged（117 冷却变更）、onDragonSkillPath（118 龙技能路径 PathReq）、onIgnoreCondition（119 无视条件）、onIgnoreHP（122 无视血量）。服务端与配置侧**没有任何产生这些状态的来源**：server/src/*.ts 与 server/data/config 里 singChange / expendChange / ignoreCondition / ignoreHP 全部 0 命中（grep 实测），skillcd.ts 的台账只有单技能剩余毫秒，没有 115 的批量重置语义；118 的消费端已具备——第 264 轮复核发现 server/src/charstate.ts:485 的 csDragonSkillPath 已存在（PathReq 形状校验，目前只有 tools/check-charstate.mjs 调用），缺的是「谁在什么时候飞」这个产生源，本服无龙骑飞行玩法。
 
 ## 解锁条件
 

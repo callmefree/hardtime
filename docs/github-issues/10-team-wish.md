@@ -14,11 +14,11 @@
 
 ## 归类（第 213 轮复审）
 
-**条件在仓库外**。fubenZhuFuData.txt 只有表头 1 行、0 条数据（本轮已核）；无其它同义许愿表。第 220 轮补入 725（原被误记为 C 类无客户端行为，实测 TeamFubenWishDlg.onUpLvBtn() 真实发 C2S_725），与 724 同一张表阻塞。
+**条件在仓库外**。fubenZhuFuData.txt 只有表头 1 行、0 条数据（本轮已核）；**第 264 轮升级证据**：官方两版包内的 fubenZhuFuData.txt 均 124B / 2 行 = 0 数据行，不是本仓抄漏；无其它同义许愿表。第 220 轮补入 725（原被误记为 C 类无客户端行为，实测 TeamFubenWishDlg.onUpLvBtn() 真实发 C2S_725），与 724 同一张表阻塞。
 
 ## 为什么现在做不了
 
-TeamFubenWishDlg 的 S2C_724 要下发许愿列表（e.list），但 server/data/config/fubenZhuFuData.txt 只有表头 1 行、**0 条数据**；仓库也没有其它许愿/祝福表（NewYearZhuFuData/QingRenZhuFuData 是春节/情人节的祝福语，语义不同）。
+TeamFubenWishDlg 的 S2C_724 要下发许愿列表（e.list），但 server/data/config/fubenZhuFuData.txt 只有表头 1 行、**0 条数据**（官方包同样空）；更硬的一层：client-hot/TeamFubenWishPreDlg.ts 读 `e.maxRevive` **无 null 守卫**，表空时客户端先 TypeError，724 根本发不出去；仓库也没有其它许愿/祝福表（NewYearZhuFuData/QingRenZhuFuData 是春节/情人节的祝福语，语义不同）。
 
 ## 解锁条件
 

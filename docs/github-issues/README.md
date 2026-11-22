@@ -15,6 +15,5 @@
 | 9 | `09-i18n-pop.md` | 1 |
 | 10 | `10-team-wish.md` | 2 |
 | 11 | `11-kefu-code.md` | 1 |
-| 12 | `12-recharge-task.md` | 2 |
-| 13 | `13-device-dual-login.md` | 人工验收 |
+| 12 | `12-device-dual-login.md` | 人工验收 |
 

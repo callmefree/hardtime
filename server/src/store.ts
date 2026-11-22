@@ -688,6 +688,8 @@ export interface PlayerRecord {
   b4Ledger?: Record<string, number>;
   /** 第 226 轮：本地模拟充值台账 + 充值活动状态（语义见 server/src/recharge.ts 的 RcState；每单 sim=1 = 本地设计值·非官方还原）。 */
   recharge?: unknown;
+  /** 第 264 轮：源晶累充礼包台账（fam -> 配置行 id -> 已领次数）；eve=1446/1447（ElevenGift3Data）、apr=1864/1865（AprilFoolsYuanJingData）。 */
+  yj?: { eve?: Record<string, number>; apr?: Record<string, number> };
   /** 第 228 轮：C2S_188 上传的快捷技能栏（登录载荷 tag11 与 S2C_188 回包都用它；不再硬编码 skillId）。 */
   skillQuick?: { index?: number; skillId?: string; auto?: number }[];
   /** 第 189 轮 Batch-B6：跨服登录握手快照（只记来源，绝不落 token）。 */

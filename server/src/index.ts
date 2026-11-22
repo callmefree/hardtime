@@ -117,6 +117,8 @@ import { PLOT_MAP, plotBossOf, plotCrossed, plotSpawns } from './plot.ts';
 import { TB_RELIVE_IDS, tbReliveBody, tbReliveKindOf } from './tbcrelive.ts';
 // 第 262 轮：弹珠小游戏 1852/1853 真账本（TanTanView 的抽奖 + 累计档），见 server/src/tantan.ts
 import { tanBody, tanDrawApply, tanDrawPlan, tanLJClaim, tanReset, tanSetSum } from './tantan.ts';
+// 第 264 轮：源晶累充礼包（1446/1447 十一活动 ElevenGift3Data、1864/1865 愚人节 AprilFoolsYuanJingData）。
+import { yjClaim, yjReset, yjSnapshot, yjTaskRowOf } from './yuanjing.ts';
 // 第 263 轮：TBC 传送门（S2C_1503）+ 542 采集完成召唤首领，见 server/src/tbcgate.ts
 import { collectExists, gateForMap, gateSpawn, isGateCollect } from './tbcgate.ts';
 import { adFinished, adPlayStatus, fishFinish, fishStart, guiNaFinish, guiNaStart } from './actplay.ts';
@@ -4807,10 +4809,22 @@ const handlers: Record<number, Handler> = {
     ctx.send(1863, afEggsRecord(), 0, uuid);
     ctx.log('APRIL 1863 eggs record');
   },
+  // 第 264 轮：1865 从 aprilremain 的纯回显改成真判定（AprilFoolsYuanJingData 与 ElevenGift3Data 同构，同一个 yjClaim）。
   1865: (d, ctx, uuid) => {
     if (!isHot()) return ackCode(ctx, 1865, 0, uuid);
-    ctx.send(1865, afYuanJingGift(d?.strValue, d?.intValue), 0, uuid);
-    ctx.log('APRIL 1865 yuanjing gift id=' + String(d?.strValue ?? '-'));
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1865, -1, uuid);
+    const r = yjClaim('apr', p, d?.strValue, d?.intValue);
+    if (!r.ok) {
+      ctx.log('GIFT3 1865 reject ' + String(r.reason) + ' id=' + r.id + ' total=' + String(rcStateOf(p.recharge).total));
+      return ackCode(ctx, 1865, -1, uuid);
+    }
+    b4Commit(ctx, p, { ok: true, code: 0, ledger: r.ledger, grants: r.grants, state: r.state } as B4Result);
+    world.save();
+    ctx.send(1865, r.payload, 0, uuid);
+    const row = yjTaskRowOf('apr', p, r.id);
+    if (row) ctx.push(1864, row, 0, 0);
+    ctx.log('GIFT3 1865 claim id=' + r.id + ' loop=' + (r.flags?.loop ? 1 : 0) + ' grants=' + (r.grants ?? []).length);
   },
   // ---- 第 151 轮：七日签到 1941/1942（HOT-only，载荷见 server/src/qiriqiandao.ts）----
   1941: (_d, ctx, uuid) => {
@@ -5323,7 +5337,8 @@ const handlers: Record<number, Handler> = {
     ctx.send(1853, tanBody(p), 0, uuid);
     ctx.log('TANTAN 1853 claim id=' + String(c.row?.id ?? '-') + ' sum=' + c.state.sum);
   },
-  1856: (_d, ctx, uuid) => ctx.send(1856, actPayload('apr', 'robot'), 0, uuid),
+  // 第 264 轮：1856 从 actRobotPayload 桩（id 'apr-task-1..3'）换成源晶累充礼包真台账（id 逐字是 AprilFoolsYuanJingData 行）。
+  1856: (_d, ctx, uuid) => ctx.send(1856, yjSnapshot('apr', ctx.player), 0, uuid),
   1861: (_d, ctx, uuid) => ctx.send(1861, actPayload('apr', 'int'), 0, uuid),
   // 1311/1313/1315/1317 与 1312/1314/1316/1318/1319/1320–1326/1328/1329 已由第 101 轮的真实实现接管
   // （见下方「半周年活动（HalfYear…）」段）；1327/1887 已由第208轮 hytask 真面板接管，1330/1883 仍是结构桩。
@@ -5344,7 +5359,8 @@ const handlers: Record<number, Handler> = {
   1433: (_d, ctx, uuid) => ctx.send(1433, actPayload('eve', 'fund'), 0, uuid),
   1436: (d, ctx, uuid) => ctx.send(1436, actPayload('eve', 'gift', d), 0, uuid),
   1438: (_d, ctx, uuid) => ctx.send(1438, actPayload('eve', 'newyear'), 0, uuid),
-  1448: (_d, ctx, uuid) => ctx.send(1448, actPayload('eve', 'robot'), 0, uuid),
+  // 第 264 轮：1448 从 actRobotPayload 桩（id 'eve-task-1..3'，客户端 showToggleType 不判空会崩）换成真台账。
+  1448: (_d, ctx, uuid) => ctx.send(1448, yjSnapshot('eve', ctx.player), 0, uuid),
   1450: (_d, ctx, uuid) => ctx.send(1450, actPayload('eve', 'int'), 0, uuid),
   // ---- 第 147 轮：国庆活动 Eleven 签到/通行证/礼包/兑换 1432/1434/1435/1437/1439（HOT-only）----
   1432: (d, ctx, uuid) => {
@@ -14287,6 +14303,13 @@ const handlers: Record<number, Handler> = {
         tanReset(p);
         world.save();
         act = 'tantan-reset ' + p.id;
+      } else if (cmd.cmd === 'yjReset') {
+        // yjReset：清空两族源晶累充礼包台账（1446/1447、1864/1865 验收与复位用）。
+        act = 'gift3-reset n=' + yjReset(p);
+        world.save();
+      } else if (cmd.cmd === 'yjTotal') {
+        // yjTotal：只读回显当前累计充值元数（充值台账 RcState.total 是礼包条件的唯一真源，排障用）。
+        act = 'gift3-total ' + String(rcStateOf(p.recharge).total);
       } else if (cmd.cmd === 'gbReset') {
         // gbReset：清空本公会全部帮派 Boss 台账（重测 271–274 用）。
         const n = gbReset(p);
@@ -14709,19 +14732,24 @@ const handlers: Record<number, Handler> = {
     ackCode(ctx, 1415, 0, uuid);
     ctx.log('B4 1415 mota quit map=' + String(d?.str ?? '-') + ' cleared=' + (r.flags?.cleared ? 1 : 0));
   },
-  // ---- 第 189 轮 Batch-B4：1447 循环礼包领取（ElevenGift3Data 真表） ----
+  // ---- 第 264 轮：1447 十一活动源晶累充礼包领取（条件判定真做，见 server/src/yuanjing.ts） ----
+  // 客户端 sendMsg(C2S_1447, {intValue: whetherCirculate?1:0, strValue: id}) 无回调 ⇒ 成功后必须推 1446 单行，
+  // 否则面板进度/红点不刷新（ElevenGiftDlg 只在 Msg_1446 / Msg_1448 里更新）。
   1447: (d, ctx, uuid) => {
     if (!isHot()) return ackCode(ctx, 1447, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1447, -1, uuid);
-    const id = String(d?.strValue ?? '');
-    const claimed = !!(p.b4Ledger && p.b4Ledger['1447|' + id]);
-    const r = b4ElevenGiftClaim(d, undefined, claimed);
-    if (!r.ok) return ackCode(ctx, 1447, -1, uuid);
-    b4Commit(ctx, p, r);
+    const r = yjClaim('eve', p, d?.strValue, d?.intValue);
+    if (!r.ok) {
+      ctx.log('GIFT3 1447 reject ' + String(r.reason) + ' id=' + r.id + ' total=' + String(rcStateOf(p.recharge).total));
+      return ackCode(ctx, 1447, -1, uuid);
+    }
+    b4Commit(ctx, p, { ok: true, code: 0, ledger: r.ledger, grants: r.grants, state: r.state } as B4Result);
     world.save();
     ctx.send(1447, r.payload, 0, uuid);
-    ctx.log('B4 1447 eleven gift id=' + id + ' grants=' + (r.grants ?? []).length);
+    const row = yjTaskRowOf('eve', p, r.id);
+    if (row) ctx.push(1446, row, 0, 0);
+    ctx.log('GIFT3 1447 claim id=' + r.id + ' loop=' + (r.flags?.loop ? 1 : 0) + ' grants=' + (r.grants ?? []).length);
   },
   // ---- 第 189 轮 Batch-B4：1611 TBC 首充（msgmap 无 resp，只能 ack） ----
   // 第 226 轮：1611 按 GiftData type=38 真发 TBC 首充奖励（与 477 同构，只是表分支不同）。
@@ -14864,6 +14892,9 @@ const handlers: Record<number, Handler> = {
     if (isHot()) {
       ctx.send(2131, rcSignPayload(rcStateOf(p.recharge)), 0, 0);
       ctx.send(2138, rcTotalPayload(rcStateOf(p.recharge)), 0, 0);
+      // 第 264 轮：充值到账后推源晶累充礼包两族全量快照（进度值与红点都只由 1448/1856 全量帧刷新）。
+      ctx.push(1448, yjSnapshot('eve', p), 0, 0);
+      ctx.push(1856, yjSnapshot('apr', p), 0, 0);
     }
     ctx.log('RECHARGE 476 ok ' + r.orderId + ' total=' + r.total + ' via=' + via);
   },

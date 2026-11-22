@@ -128,6 +128,7 @@ run plot1395          node tools/check-plot1395.mjs
 run tbcrelive         node tools/check-tbcrelive.mjs
 # 第 262 轮：弹珠 1852/1853（抽奖/累计档；1851 从静态桩换真台账，S2C_44 发奖逐条配对）
 run tantan            node tools/check-tantan.mjs
+run yuanjing          node tools/check-yuanjing.mjs
 run mota              node tools/check-mota.mjs
 run player_menu       node tools/check-player-menu.mjs
 run room_sync         node tools/check-room-sync.mjs
@@ -163,6 +164,7 @@ run tbcgate_unit      node tools/check-tbcgate.mjs --unit
 run plot1395_unit     node tools/check-plot1395.mjs --unit
 run tbcrelive_unit    node tools/check-tbcrelive.mjs --unit
 run tantan_unit       node tools/check-tantan.mjs --unit
+run yuanjing_unit     node tools/check-yuanjing.mjs --unit
 run fuwen_unit        node tools/check-fuwen.mjs --unit
 run kaorou_unit       node tools/check-kaorou.mjs --unit
 run rank_unit         node tools/check-rank.mjs --unit
