@@ -71,32 +71,103 @@ export function getTask(id: string): TaskDef | undefined {
   return loadTasks().get(id);
 }
 
+export type TaskGoalKind =
+  /** 按 tid 精确击杀（F_KillMonsterByTid / F_KillMonRandomByTid） */
+  | 'kill'
+  /** 按怪物属性击杀（F_KillMonsterSType / F_KillMonsterMType / F_KillMonsterByQuality） */
+  | 'kill-filter'
+  /** 由服务端状态直接算进度（交物品 / 等级 / 副本通关 / 活跃度） */
+  | 'state'
+  /** 空条件：纯对话，接了就算完成 */
+  | 'talk'
+  /** 条件在仓库里没有可判定数据源 —— 显式标记，不再静默当成「对话任务」 */
+  | 'auto';
+
 export interface TaskGoal {
-  kind: 'kill' | 'talk';
-  /** 需要击杀的怪 tid 列表 */
+  kind: TaskGoalKind;
+  /** 需要击杀的怪 tid 列表（kind=kill） */
   tids: string[];
-  /** 需要击杀的数量 */
+  /** 需要达成的数量 */
   need: number;
+  /** kind=kill-filter 的过滤字段（MonsterData.txt 的列名） */
+  filter?: { field: 'subType' | 'mainType' | 'quality'; value: string };
+  /** kind=state 的判定名 */
+  state?: 'item' | 'level' | 'fuben-clear' | 'hyd';
+  /** kind=state 的参数：item=tempId / fuben-clear=mapId / level=目标等级 / hyd=目标活跃度 */
+  arg?: string;
+  /** 原始 finishCondition，日志与审计用 */
+  cond: string;
+}
+
+/** 计算 state 类进度所需的服务器状态快照。 */
+export interface TaskEnv {
+  bagCountOf: (tempId: string) => number;
+  level: number;
+  fubenClearCount: (mapId: string) => number;
+  hydCount: number;
 }
 
 /** 解析 finishCondition / finishConditionPars。
  *
- * 见过两种：`F_KillMonsterByTid` + `Mb1001003,3`；
- * `F_KillMonRandomByTid` + `Mb1001001#Mb1001002,3,1`（# 分隔多个 tid）。
+ * 见过三种：`F_KillMonsterByTid` + `Mb1001003,3`；
+ * `F_KillMonRandomByTid` + `Mb1001001#Mb1001002,3,1`（# 分隔多个 tid）；
+ * `F_SubmitItem` + `I0010005,1`（交物品，需要背包里真有这么多）。
  * 空条件＝纯对话任务（接了就完成）。
  */
 export function goalOf(t: TaskDef): TaskGoal {
   const cond = t.finishCondition;
   const pars = t.finishConditionPars;
-  if (!cond) return { kind: 'talk', tids: [], need: 0 };
+  const base: TaskGoal = { kind: 'talk', tids: [], need: 0, cond };
+  if (!cond) return base;
   if (cond === 'F_KillMonsterByTid' || cond === 'F_KillMonRandomByTid') {
     const parts = pars.split(',');
     const tids = parts[0].split('#').filter(Boolean);
     const need = Number(parts[1] || 1) || 1;
-    return { kind: 'kill', tids, need };
+    return { ...base, kind: 'kill', tids, need };
   }
-  // 其他条件先当成对话任务，避免任务链卡死
-  return { kind: 'talk', tids: [], need: 0 };
+  // 第 269 轮：按怪物属性击杀。pars 形如 `103,200`（subType=103，需要 200 只），
+  //   列名取自 MonsterData.txt 的真实列 quality / mainType / subType。
+  const filterField: Record<string, 'subType' | 'mainType' | 'quality'> = {
+    F_KillMonsterSType: 'subType',
+    F_KillMonsterMType: 'mainType',
+    F_KillMonsterByQuality: 'quality',
+  };
+  const ff = filterField[cond];
+  if (ff) {
+    const parts = pars.split(',');
+    const value = (parts[0] ?? '').trim();
+    const need = Number(parts[1] || 1) || 1;
+    return { ...base, kind: 'kill-filter', need, filter: { field: ff, value } };
+  }
+  // 第 269 轮：能直接用服务端状态判定的条件（不再「接了就算完成」）。
+  if (cond === 'F_SubmitItem') {
+    const parts = pars.split(',');
+    return { ...base, kind: 'state', state: 'item', arg: (parts[0] ?? '').trim(), need: Number(parts[1] || 1) || 1 };
+  }
+  if (cond === 'F_PlayerLevel') {
+    return { ...base, kind: 'state', state: 'level', arg: pars.trim(), need: Number(pars || 1) || 1 };
+  }
+  if (cond === 'F_CopyMapSucc') {
+    const parts = pars.split(',');
+    return { ...base, kind: 'state', state: 'fuben-clear', arg: (parts[0] ?? '').trim(), need: Number(parts[1] || 1) || 1 };
+  }
+  if (cond === 'F_HydCount') {
+    return { ...base, kind: 'state', state: 'hyd', need: Number(pars || 1) || 1 };
+  }
+  // 其余条件（装备等级 / 商店购买 / 抽卡 / 天赋 / 签到 …）没有可复算的权威数据源：
+  //   显式标 auto，由调用方决定兜底并打审计日志，绝不伪装成「真实进度」。
+  return { ...base, kind: 'auto' };
+}
+
+/** state 类任务的当前进度（0..need）。 */
+export function stateProgressOf(g: TaskGoal, env: TaskEnv): number {
+  if (g.kind !== 'state') return 0;
+  let cur = 0;
+  if (g.state === 'item') cur = env.bagCountOf(String(g.arg ?? ''));
+  else if (g.state === 'level') cur = env.level;
+  else if (g.state === 'fuben-clear') cur = env.fubenClearCount(String(g.arg ?? ''));
+  else if (g.state === 'hyd') cur = env.hydCount;
+  return Math.max(0, Math.min(g.need, cur));
 }
 
 /** 客户端展示用的任务文本占位符，等真正接上再说，这里只保留结构化信息。 */

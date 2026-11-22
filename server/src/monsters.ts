@@ -21,9 +21,58 @@ export interface MonsterDef {
   shengWang: string;
   /** 第 201 轮：官方怪物大类 mainType（10001..10005）——团本战备 F_KillMonsterMType 的计数口径 */
   mainType: string;
+  /** 第 269 轮：官方小类 subType —— 任务条件 F_KillMonsterSType 的计数口径 */
+  subType: string;
+  /** 第 269 轮：官方品质 quality —— 任务条件 F_KillMonsterByQuality 的计数口径 */
+  quality: string;
 }
 
 let cache: Map<string, MonsterDef> | null = null;
+
+/** 第 269 轮：按官方列（subType / mainType / quality）挑贴近玩家等级的野外怪 tid。
+ *  任务条件 F_KillMonsterSType / F_KillMonsterMType / F_KillMonsterByQuality 只给了属性，
+ *  没有具体怪 id —— 靠这个函数把「属性条件」翻译成「野外能刷出来的怪」，
+ *  否则接了这类任务后 AOI 池里永远没有目标怪，进度只能靠 GM。
+ *  只取 Mb* 前缀（普通野外/副本怪），排除 Bs*（首领）与 Xy*（活动）避免刷出秒人的怪。
+ *  选怪两条硬约束（真机血泪）：
+ *    1) lv <= 玩家等级 —— 曾经按「最接近玩家等级」选，110 级角色接个属性任务后野外立刻刷
+ *       同等级怪，2 秒被咬死一轮（死亡循环）；
+ *    2) 单次最大攻击 <= maxHp/40 —— 光看等级不够，官方 100 级怪 minAttack 已到 2596，
+ *       而 110 级裸装角色只有 2280 血，一级之差就是秒杀。按「挨 40 下才死」筛，
+ *       玩家挂机打得动、也不会被一刀带走。
+ *  选怪分四档，逐档放宽（先保证「打得过」，再保证「有怪可打」）：
+ *    ① Mb* 且 lv<=玩家 且 atk<=上限   ② Mb* 且 lv<=玩家
+ *    ③ 任意前缀 且 lv<=玩家 且 atk<=上限   ④ 任意前缀 且 lv<=玩家
+ *  伤害测试木桩（Mb6001*，hp 9999999）永远排除——刷出来只会让玩家对着打不动的靶子砍。 */
+export function pickMonstersBy(
+  field: 'subType' | 'mainType' | 'quality',
+  value: string,
+  lv: number,
+  n = 2,
+  maxAtk = Number.POSITIVE_INFINITY,
+): string[] {
+  const ms = loadMonsters();
+  const t1: { id: string; lv: number }[] = [];
+  const t2: { id: string; lv: number }[] = [];
+  const t3: { id: string; lv: number }[] = [];
+  const t4: { id: string; lv: number }[] = [];
+  for (const m of ms.values()) {
+    if (m.id.startsWith('Mb6001')) continue;
+    const v = field === 'subType' ? m.subType : field === 'mainType' ? m.mainType : m.quality;
+    if (String(v ?? '') !== value) continue;
+    if (m.lv > lv) continue;
+    const wild = m.id.startsWith('Mb');
+    const safe = m.maxAttack <= maxAtk;
+    const row = { id: m.id, lv: m.lv };
+    if (wild && safe) t1.push(row);
+    else if (wild) t2.push(row);
+    else if (safe) t3.push(row);
+    else t4.push(row);
+  }
+  const pick = [t1, t2, t3, t4].find((p) => p.length) ?? [];
+  pick.sort((a, b) => b.lv - a.lv);
+  return pick.slice(0, n).map((r) => r.id);
+}
 
 export function loadMonsters(): Map<string, MonsterDef> {
   if (cache) return cache;
@@ -33,6 +82,8 @@ export function loadMonsters(): Map<string, MonsterDef> {
   const iId = col('id');
   const iName = col('name');
   const iMainType = col('mainType');
+  const iSubType = col('subType');
+  const iQuality = col('quality');
   const iLv = col('lv');
   const iHp = col('maxHP');
   const iExp = col('exp');
@@ -67,6 +118,8 @@ export function loadMonsters(): Map<string, MonsterDef> {
       dropCreateRule: Number(c[iDropRule]) || 0,
       shengWang: String(c[iSw] ?? '').replace(/\r$/, '').trim(),
       mainType: String(c[iMainType] ?? '').replace(/\r$/, '').trim(),
+      subType: String(c[iSubType] ?? '').replace(/\r$/, '').trim(),
+      quality: String(c[iQuality] ?? '').replace(/\r$/, '').trim(),
     });
   }
   cache = map;

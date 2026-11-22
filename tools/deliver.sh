@@ -15,6 +15,7 @@
 #   bash tools/deliver.sh serve [start|stop|status]   # L0 本地 CDN 9200 + rd-serve 起服（+ 宿主中继提示）
 #   bash tools/deliver.sh cycle [tag]                 # B6/B7 一轮真机验收（需设备 + 服务端已起）
 #   bash tools/deliver.sh root-check                  # 真机提权体检（adbd root → su → run-as）+ 私有目录读写自测
+#   bash tools/deliver.sh watch                       # 真机试玩监控（服务端日志 + 流量 + logcat，只报真错误）
 #   bash tools/deliver.sh apk [install]               # 路线 A：重打包 + 签名（install 会覆盖设备安装）
 #   bash tools/deliver.sh all                         # prepare + client + bundle
 #   bash tools/deliver.sh print-constants             # 打印当前补丁常量（替代文档手写 md5）
@@ -270,6 +271,15 @@ cmd_root_check() {
   say "ROOT_CHECK_OK mode=$DR_MODE dev=$dev"
 }
 
+# 第 269 轮：真机试玩监控（仓库正式版 rd-watch.mjs，替代 ad-hoc 的 /workspace/.tmp/play/monitor.mjs）
+cmd_watch() {
+  local adb=${ADB:-/home/dsh/.dsh/plugins/rea-bundle/vendor/platform-tools/adb}
+  local dev=${DR_DEV:-}
+  if [ -z "$dev" ] && [ -x "$adb" ]; then dev=$("$adb" devices 2>/dev/null | awk 'NR>1 && $2=="device"{print $1; exit}'); fi
+  say "DELIVER watch dev=${dev:-none} log=${RD_LOG:-/workspace/.tmp/rdserve/hot.log} out=${RD_OUT:-/workspace/.tmp/play}"
+  RD_ADB="$adb" RD_DEV="$dev" exec node tools/realdevice/rd-watch.mjs
+}
+
 case ${1:-help} in
   preflight) shift; cmd_preflight "$@" ;;
   prepare)   shift; cmd_prepare "$@" ;;
@@ -278,6 +288,7 @@ case ${1:-help} in
   serve)     shift; cmd_serve "$@" ;;
   cycle)     shift; cmd_cycle "$@" ;;
   root-check) cmd_root_check ;;
+  watch)     shift; cmd_watch ;;
   apk)       shift; cmd_apk "$@" ;;
   all)       shift; cmd_all ;;
   print-constants) cmd_print_constants ;;

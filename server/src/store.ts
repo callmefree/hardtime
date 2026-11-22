@@ -54,6 +54,8 @@ export interface PlayerRecord {
   items: ItemRecord[];
   /** 已接任务；count 是每个击杀目标各自的进度 */
   tasks: TaskState[];
+  /** 第 269 轮：副本通关次数（mapId -> 次数），任务条件 F_CopyMapSucc 的真实数据源 */
+  fubenClears?: Record<string, number>;
   /** 可接任务 id（NPC 头顶感叹号靠它） */
   acceptable: string[];
   /** 已完成（已提交）的任务 id */

@@ -18,8 +18,8 @@ import {
   BANK_BAG, bankIconIds, bankPages, bankStateOf, bankTabList, clearBankPage,
   depositToBank, moveFrame, setBankState, withdrawFromBank,
 } from './bank.ts';
-import { getMonster, rollAttack } from './monsters.ts';
-import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './tasks.ts';
+import { getMonster, pickMonstersBy, rollAttack } from './monsters.ts';
+import { getTask, goalOf, stateProgressOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED, type TaskEnv } from './tasks.ts';
 import { blankCardsj, sjIds } from './cang.ts';
 import {
   bindSocial, blacklistIds, buildBuilder, cleanupSocial, friendApplyIds, friendIds, friendPayloadOf, onlineIds,
@@ -551,6 +551,7 @@ import { csAttrStatistics, csCardAttrEntries, csCardItemList, csCardSj, csEyePet
 // 第 189 轮 Batch-A3：13 个「客户端有消费者但服务端不发」的 S2C 缺口载荷构造器
 import { ssBossRefresh, ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildBossRefresh, ssGuildInvitesOf, ssGuildJoinResult, ssGuildPostSignal, ssGuaJiLog, ssGuaJiStatistics, ssMailList, ssMemberRankChange, ssTvBroadcast } from './socialstate.ts';
 import { savefixStartup } from './savefix.ts';
+import { attachResourceProxy } from './resproxy.ts';
 import { effectiveBag, firstFreeSlot, itemEntry, slotViewOf } from './bagslot.ts';
 // 第 189 轮 Batch-B4：14 个 HOT-only 号的纯逻辑（校验 / 回包形状 / 台账键 / 花费与发放计划），见 server/src/b4misc.ts
 import {
@@ -670,6 +671,8 @@ interface Ctx {
   hp: number;
   mp: number;
   maxHp: number;
+  /** 第 269 轮：state 类任务上次复核时间（aiStep 里 2 秒一次） */
+  taskTickAt?: number;
   /** 玩家是否处于死亡状态（死亡时不再被怪追打） */
   dead?: boolean;
   /** 第 267 轮：上一次下发的战斗属性指纹（minAtk/maxAtk/defense），变了才补推 1/3/2 三键 */
@@ -12342,7 +12345,20 @@ const handlers: Record<number, Handler> = {
   // 所以响应必须回显请求 uuid，否则面板不会关闭。
   22: (d, ctx, uuid) => {
     if (!ctx.player) return;
-    revivePlayer(ctx, `client type=${d?.type ?? 0}`, uuid);
+    const type = Number(d?.type ?? 0);
+    const p = ctx.player;
+    const mapId = String(p.mapId ?? '');
+    // 第 269 轮：安全复活（type!=0）在副本里必须「复活 + 离开副本」，否则回到首领堆里 2 秒再死，
+    // 形成死亡循环（真机实测：暗熔之国 f1011 原地复活 3 次全部秒死）。原地复活（type==0）保持原地。
+    if (type !== 0 && (isCopyMap(mapId) || isActFuBen(mapId))) {
+      revivePlayer(ctx, `client type=${type} exit`, undefined);
+      const back = getMap(String(p.returnMapId ?? '')) ? String(p.returnMapId) : 'm1001';
+      ctx.roomId = undefined;
+      enterMapAt(ctx, back, NaN, NaN, uuid);
+      ctx.log(`RELIVE EXIT ${mapId} -> ${back}`);
+      return;
+    }
+    revivePlayer(ctx, `client type=${type}`, uuid);
   },
 
   // C2S_52 EquipPutOnReq{uuid, currIndexX/Y(来源格), tarIndexX/Y(目标格)}：穿装备
@@ -12563,14 +12579,26 @@ const handlers: Record<number, Handler> = {
     ctx.log(`TASK ACCEPT ${id} ${def.name}`);
     // 客户端 addTask 吃 IntStr2Msg：strValue=任务 id，intValue=状态
     ctx.send(421, { intValue: t.status, strValue: id, strValue2: '' }, 0, 0);
-    // 纯对话类任务（无击杀条件）没有可推进的计数，单机版直接置为「可提交」，
-    // 否则会永远卡在 0/0 无法交任务。客户端靠 S2C_423 切红点/可提交态。
-    if (goal.kind === 'talk') {
+    // 第 269 轮：接任务时按条件类型决定初值。
+    //   talk  —— 无条件，接了就算可提交（单机版没有 NPC 对话链路，客户端靠 S2C_423 切可提交态）；
+    //   state —— 立刻用服务端状态算一次（交物品 / 等级 / 副本通关 / 活跃度），够了直接可提交；
+    //   auto  —— 条件在仓库里没有可复算数据源：兜底置可提交，但日志留 TASK READY(auto) 审计行。
+    if (goal.kind === 'state') {
+      const env = taskEnvOf(ctx);
+      const cur = stateProgressOf(goal, env);
+      t.count = [cur];
+      if (goal.need > 0 && cur >= goal.need) t.status = TASK_COMPLETE;
+      world.save();
+      ctx.send(423, { id, status: t.status, list: [{ it1: 0, it2: cur }] }, 0, 0);
+      ctx.log(`TASK READY(state) ${id} ${cur}/${goal.need} ${goal.state}=${goal.arg ?? ''}`);
+    } else if (goal.kind === 'talk' || goal.kind === 'auto') {
       t.status = TASK_COMPLETE;
       t.count = [1];
       world.save();
       ctx.send(423, { id, status: TASK_COMPLETE, list: [{ it1: 0, it2: 1 }] }, 0, 0);
-      ctx.log(`TASK READY(talk) ${id}`);
+      ctx.log(goal.kind === 'talk'
+        ? `TASK READY(talk) ${id}`
+        : `TASK READY(auto) ${id} cond=${def.finishCondition} pars=${def.finishConditionPars}`);
     }
   },
 
@@ -15399,6 +15427,11 @@ function aiStep(ctx: Ctx) {
   const p = ctx.player!;
   if (ctx.dead) return; // 死亡期间怪不再追打，等客户端发 C2S_22 复活
   const now = Date.now();
+  // 第 269 轮：state 类任务（交物品 / 等级 / 活跃度）每 2 秒复核一次，进度变了才推 S2C_423。
+  if (now - (ctx.taskTickAt ?? 0) > 2000) {
+    ctx.taskTickAt = now;
+    refreshStateTasks(ctx, 'tick');
+  }
   // 第 268 轮：脱战自然回血。玩家挂机吃药/回血全靠道具太憋屈，5 秒没挨打就按上限 2%/tick 回血。
   if (!ctx.dead && ctx.hp > 0 && ctx.hp < ctx.maxHp && now - (p.lastHurtAt ?? 0) > 5000) {
     ctx.hp = Math.min(ctx.maxHp, ctx.hp + Math.ceil(ctx.maxHp * 0.02));
@@ -15522,8 +15555,23 @@ function aiStep(ctx: Ctx) {
         } else if (isHot()) {
           ctx.push(953, { intValue: 0, intValue2: 0, strValue: String(p.mapId ?? '') }, 0, 0);
         }
-        // 兜底：12 秒没收到 C2S_22 就自动原地复活，避免卡在死亡面板
-        setTimeout(() => { if (ctx.dead) revivePlayer(ctx, 'auto-timeout'); }, 12000);
+        // 兜底：没收到 C2S_22 就自动复活，避免卡在死亡面板。
+        // 第 269 轮：客户端面板的「安全复活」倒计时是 60 秒，服务端 12 秒就复活会造成
+        // 「面板还在倒计时、人已经站起来再被打死」的观感；副本内超时按安全复活处理（回城），
+        // 野外图仍 12 秒原地复活。
+        setTimeout(() => {
+          if (!ctx.dead) return;
+          const m2 = String(ctx.player?.mapId ?? '');
+          if (isCopyMap(m2) || isActFuBen(m2)) {
+            revivePlayer(ctx, 'auto-timeout exit');
+            const back = getMap(String(ctx.player?.returnMapId ?? '')) ? String(ctx.player?.returnMapId) : 'm1001';
+            ctx.roomId = undefined;
+            enterMapAt(ctx, back, NaN, NaN, 0);
+            ctx.log(`RELIVE AUTO EXIT ${m2} -> ${back}`);
+          } else {
+            revivePlayer(ctx, 'auto-timeout');
+          }
+        }, 60000);
       } else {
         p.hp = ctx.hp;
       }
@@ -15606,14 +15654,27 @@ function onMonsterDead(ctx: Ctx, id: string) {
     ctx.push(806, dmjKillPayload(ctx.dmjKills.boss, ctx.dmjKills.mob), 0, 0);
   }
   // 任务进度：同 tid 的击杀任务累加
+  // 第 269 轮：kill-filter（F_KillMonsterSType/MType/ByQuality）按怪物表列比对，
+  //   这类条件只有一个计数器（count[0]），与 kill 的多目标并列不冲突。
   for (const t of p.tasks ?? []) {
     const def = getTask(t.id);
     if (!def) continue;
     const goal = goalOf(def);
-    if (goal.kind !== 'kill') continue;
-    const idx = goal.tids.indexOf(m.tId);
-    if (idx < 0) continue;
-    t.count[idx] = (t.count[idx] ?? 0) + 1;
+    let idx = -1;
+    if (goal.kind === 'kill') {
+      idx = goal.tids.indexOf(m.tId);
+      if (idx < 0) continue;
+    } else if (goal.kind === 'kill-filter' && goal.filter) {
+      const md = getMonster(m.tId) as unknown as Record<string, string> | undefined;
+      const v = String(md?.[goal.filter.field] ?? '').trim();
+      if (!v || v !== goal.filter.value) continue;
+      idx = 0;
+    } else continue;
+    if (!Array.isArray(t.count) || t.count.length <= idx) t.count = new Array(Math.max(1, idx + 1)).fill(0);
+    // 第 269 轮：计数夹到 need。原来会一路涨到 99/10、15/1，客户端任务栏显示成 99/10 很奇怪。
+    const before = t.count[idx] ?? 0;
+    if (before >= goal.need && t.status === TASK_COMPLETE) continue; // 已满且已置可提交：不再累加也不再推
+    t.count[idx] = Math.min(goal.need, before + 1);
     const done = t.count[idx] >= goal.need;
     if (done) t.status = TASK_COMPLETE;
     ctx.send(423, {
@@ -15621,7 +15682,7 @@ function onMonsterDead(ctx: Ctx, id: string) {
       status: t.status,
       list: t.count.map((v, i) => ({ it1: i, it2: v })),
     }, 0, 0);
-    ctx.log(`TASK PROGRESS ${t.id} ${t.count[idx]}/${goal.need}${done ? ' COMPLETE' : ''}`);
+    ctx.log(`TASK PROGRESS ${t.id} ${t.count[idx]}/${goal.need}${done ? ' COMPLETE' : ''}${goal.kind === 'kill-filter' ? ` [${goal.filter?.field}=${goal.filter?.value}]` : ''}`);
   }
 
   // 经验（服务端权威，等级/经验写回本地存档）——数值取 MonsterData.exp
@@ -15762,8 +15823,16 @@ function aoiTopUp(ctx: Ctx): number {
     const def = getTask(t.id);
     if (!def) continue;
     const goal = goalOf(def);
-    if (goal.kind !== 'kill') continue;
-    for (const tid of goal.tids) if (getMonster(tid) && !questTids.includes(tid)) questTids.push(tid);
+    if (goal.kind === 'kill') {
+      for (const tid of goal.tids) if (getMonster(tid) && !questTids.includes(tid)) questTids.push(tid);
+    } else if (goal.kind === 'kill-filter' && goal.filter) {
+      // 第 269 轮：属性类击杀任务（F_KillMonsterSType/MType/ByQuality）只给了属性值，
+      //   把属性翻译成贴近玩家等级的两只野外怪塞进 AOI 池，否则这类任务永远打不出进度。
+      const maxAtk = Math.max(5, Math.ceil((ctx.maxHp || 100) / 40));
+      for (const tid of pickMonstersBy(goal.filter.field, goal.filter.value, p.lv, 2, maxAtk)) {
+        if (!questTids.includes(tid)) questTids.push(tid);
+      }
+    }
   }
   const pool = [...new Set([...tids, ...questTids])];
   if (!pool.length) return 0;
@@ -16304,6 +16373,9 @@ function revivePlayer(ctx: Ctx, reason: string, uuid?: number) {
   ctx.dead = false;
   p.hp = r.maxHp;
   p.mp = r.maxMp;
+  // 第 269 轮：复活时清掉全图仇恨。否则刚站起来就被上一轮追着打的怪接着咬，
+  //   60 秒的复活面板还没走完人又死了（真机实测的死亡循环）。
+  for (const m of ctx.monsters.values()) m.hateUntil = 0;
   world.save();
   if (uuid !== undefined) {
     ctx.send(22, {
@@ -16449,6 +16521,48 @@ function pushRedPoint(ctx: Ctx): void {
   const p = ctx.player;
   if (!p) return;
   ctx.push(531, rpBody(p), 0, 0);
+}
+
+/** 第 269 轮：任务进度需要的服务器状态快照（state 类条件用）。
+ *  数值全部取自服务端权威数据：背包/身上的道具、等级、副本通关记录、战备活跃度。 */
+function taskEnvOf(ctx: Ctx): TaskEnv {
+  const p = ctx.player;
+  const bag = new Map<string, number>();
+  for (const it of p?.items ?? []) {
+    const k = String(it.tempId);
+    bag.set(k, (bag.get(k) ?? 0) + Number(it.count ?? 1));
+  }
+  return {
+    bagCountOf: (tempId) => bag.get(String(tempId)) ?? 0,
+    level: Number(p?.lv ?? 0),
+    fubenClearCount: (mapId) => Number(p?.fubenClears?.[String(mapId)] ?? 0),
+    hydCount: zqtHydTick(p, Date.now()),
+  };
+}
+
+/** 第 269 轮：state 类任务的进度刷新——只有 status/count 真变了才推 S2C_423。 */
+function refreshStateTasks(ctx: Ctx, why: string): void {
+  const p = ctx.player;
+  if (!p || !p.tasks?.length) return;
+  const env = taskEnvOf(ctx);
+  for (const t of p.tasks) {
+    if (t.status === TASK_PASSED) continue;
+    const def = getTask(t.id);
+    if (!def) continue;
+    const g = goalOf(def);
+    if (g.kind !== 'state') continue;
+    const cur = stateProgressOf(g, env);
+    const prevStatus = t.status;
+    const prevCount = JSON.stringify(t.count ?? []);
+    if (!Array.isArray(t.count) || !t.count.length) t.count = [0];
+    t.count[0] = cur;
+    if (g.need > 0 && cur >= g.need) t.status = TASK_COMPLETE;
+    else if (t.status === TASK_COMPLETE) t.status = TASK_ACCEPTED;
+    if (t.status === prevStatus && JSON.stringify(t.count) === prevCount) continue;
+    world.save();
+    ctx.send(423, { id: t.id, status: t.status, list: [{ it1: 0, it2: cur }] }, 0, 0);
+    ctx.log(`TASK STATE ${t.id} ${cur}/${g.need} ${t.status === TASK_COMPLETE ? 'COMPLETE' : 'progress'} (${why})`);
+  }
 }
 
 function pushExtend(ctx: Ctx) {
@@ -16647,6 +16761,9 @@ function pushExtend(ctx: Ctx) {
 }
 
 const wss = new WebSocketServer({ port: PORT, host: '0.0.0.0' });
+// 第 269 轮：真机只能连宿主 9100 这一个口（9200/9280/9327 从设备侧 SYN 都到不了），
+// 所以把客户端要的 /remote_data、/remote_res 静态资源就地接在同一个端口上。
+attachResourceProxy(wss as unknown as { _server?: import('node:http').Server });
 
 /** 第 164 轮：装备对比的占位 ItemInfo —— 只为让 equipList/cpEquipList 不是 undefined，tempId 空字符串时客户端 getRoleItemInfo 返回 null。 */
 const EQUIP_COMPARE_PLACEHOLDER = {
@@ -17196,6 +17313,9 @@ function maybeFubenClear(ctx: Ctx): void {
   for (const m of ctx.monsters.values()) if (!m.dead) return;
 
   ctx.fubenCleared = true;
+  // 第269轮：副本通关次数台账（任务条件 F_CopyMapSucc 的真实数据源，按 mapId 计数）。
+  if (!p.fubenClears) p.fubenClears = {};
+  p.fubenClears[mapId] = (p.fubenClears[mapId] ?? 0) + 1;
   // 第208轮：半周年 F_CopyMapSucc 台账（真实首通），新可领任务补推 1889。
   for (const rid of hytOnCopy(p)) {
     const body = hytRow(p, rid);
@@ -17227,7 +17347,9 @@ function maybeFubenClear(ctx: Ctx): void {
 
   world.save();
   const cost = ctx.fubenEnterAt ? Math.round((Date.now() - ctx.fubenEnterAt) / 1000) : 0;
-  ctx.log(`FUBEN CLEAR ${mapId} exp=${cfg.exp} money=${cfg.money} items=${cfg.rewards.map((x) => `${x.tId}x${x.count}`).join(',')} time=${cost}s`);
+  ctx.log(`FUBEN CLEAR ${mapId} exp=${cfg.exp} money=${cfg.money} items=${cfg.rewards.map((x) => `${x.tId}x${x.count}`).join(',')} time=${cost}s clears=${p.fubenClears[mapId]}`);
+  // 第269轮：通关后立刻刷一次 state 类任务（F_CopyMapSucc 这类进度要即时可见）。
+  refreshStateTasks(ctx, 'fuben-clear');
   ctx.send(202, { items, type: 1, curIndex: 0, monsterId: '', msg: [], playerMsg: [] }, 0, 0);
   // 第 189 轮 Batch-A5：通关后的 213 分配汇总（AllocationRewardsResp）——无赢家时构造器返回 no-data，整帧不发。
   {
