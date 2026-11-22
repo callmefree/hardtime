@@ -25,7 +25,7 @@
 | 1694 | C2S 无 resp | IdMsg → — | 领任务奖 |
 | 1695 | C2S→S2C | IdMsg → MtDayChouJiangInfo | 抽奖面板；`zhongJiangCount` **必须覆盖该池每一行**（客户端 `filter()[0].intValue` 不判空） |
 | 1696 | C2S→S2C | Int2StrMsg → FuWenChouJiangRes | 单抽/十连（intValue 0/1）；成功后再推 1695 |
-| 1697 | S2C 推送 | IdMsg | 纯广播 toast，客户端不解析 |
+| 1697 | S2C 推送 | IdMsg | **门图广播**：`str` = `MTConstData.huodongfuben`（S_f1022）。`MTManager.dealMsg_1697` 播 `mt_chuansongmen` toast，`FubenView` 直接把它当 `menId` 并点亮 `menNode`（第 263 轮接通：魔塔 MATCH→REST 跃迁按公会扇出） |
 | 1699 | C2S 无 resp | 无 req → — | 领累抽大奖（`drawCount` 门槛，默认 500） |
 | 1704 | C2S→S2C | IntStrMsg → IntStrMsg | 累充礼包领取；**没有充值系统，恒 `code=-1`**（回真值不冒充成功） |
 | 1705 | C2S→S2C | 无 req → RobotAccepttask | 累充礼包列表（表名 `MTLeiChongData`，仓库里是 `LeiChongData.txt`） |
@@ -49,7 +49,7 @@
 - 抽奖不落「保底 / 罗马盘」等 `MTPoolData` 里的高级规则，只有 weight + changeCount；`luckyNum` 直接下发已抽次数（客户端会乘 `luckValue`）。
 - 累充礼包（1703/1704/1705）没有充值流水支撑，`status` 恒 1、领取恒失败；`1703` 单条推送也没接（没有可推的状态变化）。
 - 机缘段只做了结构性桩：1721 恒回 3 条 `isSearchFor=1`，1725 恒回 `haogandu=0` + 4 档 `state=0`。**1722 / 1724 / 1726 / 1727 / 1728 与 1711–1713 未接**，下一轮补齐（1727 还缺 `MTConstData.jieBangShiJian` 这一行，客户端不判空）。
-- `1689` 恒空转；`1697` 只做结构，没有真实广播业务。
+- `1689` 恒空转；`1697` 已于第 263 轮接通真实业务（魔塔 `MATCH→REST` 跃迁按公会扇出 `{str: S_f1022}`，不要求 `ceng>=2`；1421 晋级弹窗才排它），老协议表无该号类型 ⇒ `isHot()` 门控。
 - 活动时间窗口在本地已过期（`activityOpenTimeData` 到 1778169599），与神秘宝藏一致：**照常服务面板，不做时间闸**。
 
 ## 复现

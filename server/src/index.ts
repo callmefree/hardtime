@@ -100,7 +100,7 @@ import {
   motaSign, motaStateOf, motaTargetPayload, motaTeamPayload, motaTick, motaNoticePayload,
   MOTA_NOTICE_JOIN_OK, MOTA_NOTICE_JOIN_REJECT, MOTA_NOTICE_JOIN_REMOVE, MOTA_NOTICE_REMIND, MOTA_NOTICE_SIGN_OPEN,
   MOTA_REST, MOTA_SIGN, MOTA_MATCH, motaRankOf, motaPromotePayload, type MotaPeer, type MotaState,
-  isMoTaMap, motaPreHurtAdd, motaPreHurtPayload, motaPreHurtTouch,
+  isMoTaMap, motaPreHurtAdd, motaPreHurtPayload, motaPreHurtTouch, mtGateFubenMapId,
 } from './mota.ts';
 import { motaHarmGuildRankPayload, motaHarmPlayerRankPayload } from './guildmotarank.ts';
 // 第 170 轮：木桩伤害统计 1080（MzHarmInfo，复用 fubenroom 的木桩队态）
@@ -117,6 +117,8 @@ import { PLOT_MAP, plotBossOf, plotCrossed, plotSpawns } from './plot.ts';
 import { TB_RELIVE_IDS, tbReliveBody, tbReliveKindOf } from './tbcrelive.ts';
 // 第 262 轮：弹珠小游戏 1852/1853 真账本（TanTanView 的抽奖 + 累计档），见 server/src/tantan.ts
 import { tanBody, tanDrawApply, tanDrawPlan, tanLJClaim, tanReset, tanSetSum } from './tantan.ts';
+// 第 263 轮：TBC 传送门（S2C_1503）+ 542 采集完成召唤首领，见 server/src/tbcgate.ts
+import { collectExists, gateForMap, gateSpawn, isGateCollect } from './tbcgate.ts';
 import { adFinished, adPlayStatus, fishFinish, fishStart, guiNaFinish, guiNaStart } from './actplay.ts';
 import { adClaim, adRemaining, adRowsForLevel } from './adlw.ts';
 import { guildMoTaLogPayload } from './guildmotamore.ts';
@@ -1042,6 +1044,21 @@ function motaTickNotice(st: MotaState, trigger: Ctx): boolean {
     let n = 0;
     for (const c of guildPeers(liveCtxs, st.guildId)) if (c.player) { c.push(1421, body, 0, 0); n++; }
     trigger.log('MOTA 1421 promote ceng=' + body.strValue + ' rank=' + body.intValue + ' -> ' + n);
+  }
+  // 第 263 轮：1697 = 魔塔活动副本「传送门开启」广播（payload 里的 str 就是门要挂的图 id）。
+  //   客户端两处消费：client-hot/FubenView.ts 的 S2C_1697 handler 直接把 str 赋给 this.menId 并点亮 menNode；
+  //   client-hot/MTManager.ts 的 dealMsg_1697 只把 mt_chuansongmen 播成 TOP_BROADCAST toast。
+  //   触发条件 = 一场打完（MATCH→REST）**但不要求 ceng>=2**：3→1 回绕同样是「新一场可开门」，1421 才排它。
+  //   图 id 读 MTConstData.huodongfuben（= S_f1022），非空才推 —— encodePush 对「有载荷 + 无类型」会抛错。
+  if (isHot() && before === MOTA_MATCH && st.phase === MOTA_REST) {
+    const gateMap = mtGateFubenMapId();
+    if (gateMap) {
+      let gn = 0;
+      for (const c of guildPeers(liveCtxs, st.guildId)) if (c.player) { c.push(1697, { str: gateMap }, 0, 0); gn++; }
+      trigger.log('MOTA 1697 gate ' + gateMap + ' ceng=' + st.ceng + ' -> ' + gn);
+    } else {
+      trigger.log('MOTA 1697 skip(no huodongfuben) ceng=' + st.ceng);
+    }
   }
   trigger.log('MOTA PHASE ' + st.guildId + ' ' + before + '->' + st.phase);
   return true;
@@ -3953,8 +3970,12 @@ const handlers: Record<number, Handler> = {
   // 541 采集（IdMsg{str: menId} → IntStrMsg{intValue: 成功, strValue: menId}）
   541: (d, ctx, uuid) => {
     const menId = String(d?.str ?? "");
-    ctx.send(541, { intValue: menId ? 1 : 0, strValue: menId }, 0, uuid);
-    ctx.log("COPY COLLECT " + (menId || "-"));
+    // 第 263 轮收紧：intValue=1 要求 id 真实存在于 CollectData（官方采集物表），不再「非空即成功」。
+    //   CollectData 的 mapId 列 87 行全空 ⇒ 只能做到「id 存在」这一层判据（不绑定地图）；
+    //   客户端 collectResp() 不读回包 ⇒ 零客户端回归。
+    const ok = collectExists(menId);
+    ctx.send(541, { intValue: ok ? 1 : 0, strValue: menId }, 0, uuid);
+    ctx.log("COPY COLLECT " + (menId || "-") + (ok ? " known=1" : " unknown=0"));
   },
   // 571 篝火升级（IntMsg{it: verNum 0 经典 / 1 TBC} → GouHuoMsg 全量）。
   //   客户端 BonFireDlg.onClickUpgrade 只发 {it: version}；gouhuoSkill 恒非空避免 refreshList 崩。
@@ -11725,6 +11746,12 @@ const handlers: Record<number, Handler> = {
     }
     ctx.send(542, { str: r.str }, 0, uuid);
     ctx.log("CLUE 542 echo " + p.name + " id=" + r.str + " known=" + (teClueKnown(r.str) ? 1 : 0));
+    // 第 263 轮：542 的第二义 —— CollectData 采集完成（CollectDlg → SkillControl.collectFinish 发来的 str=thingId）。
+    //   只有「str 是传送门 id」才召唤首领；MT 线索对白（Cj50050272/3/4）与其它采集物一律只 echo（回归断言依赖这一条）。
+    if (isGateCollect(r.str)) {
+      ctx.log("GATE COLLECT " + r.str + " map=" + String(p.mapId ?? ""));
+      gateSummon(ctx);
+    }
   },
   // 962 ArenaRankInfo：跨服榜单刷新（ArenaSignUpDlg.onRefreshView 监听 632/962 同一回调）；
   // 该号只有响应类型（bodyless），直接回一份与 632 同构的榜单即可。
@@ -15723,6 +15750,37 @@ function doTransfer(ctx: Ctx, msgId: number, mapIdRaw: unknown, transferIdRaw: u
   ctx.ack(msgId, uuid);
 }
 
+/*** 第 263 轮：采集完成落在传送门上时召唤 TBC 首领（S2C_17）。幂等按 tId 扫 ctx.monsters
+ * （键是实例 id，不是 tId），坐标与重生秒数见 server/src/tbcgate.ts 头注释（本地设计值）。 */
+function gateSummon(ctx: Ctx): void {
+  const p = ctx.player;
+  if (!p) return;
+  const mapId = String(p.mapId ?? '');
+  const sp = gateSpawn(mapId);
+  if (!sp) {
+    ctx.log('GATE SUMMON skip(not-gate-map) ' + mapId);
+    return;
+  }
+  if ([...ctx.monsters.values()].some((m) => String(m.tId) === sp.tId)) {
+    ctx.log('GATE SUMMON skip(dup) ' + mapId + ' ' + sp.tId);
+    return;
+  }
+  const def = getMonster(sp.tId);
+  if (!def) {
+    ctx.log('GATE SUMMON skip(no MonsterData) ' + sp.tId);
+    return;
+  }
+  const id = sp.tId + '-g0';
+  const m: MonsterState = {
+    id, tId: sp.tId, lv: def.lv, hp: def.maxHp, maxHp: def.maxHp,
+    x: sp.x, y: sp.y, dead: false, respawnSec: sp.respawnSec,
+    homeX: sp.x, homeY: sp.y,
+  };
+  ctx.monsters.set(id, m);
+  ctx.send(17, { monsterMsgList: [monsterMsg(m)] }, 0, 0);
+  ctx.log('GATE SUMMON ' + mapId + ' ' + sp.tId + '@' + sp.x + ',' + sp.y + ' hp=' + def.maxHp + ' def=' + id);
+}
+
 function spawnForMap(ctx: Ctx) {
   const p = ctx.player;
   if (!p) return;
@@ -15784,6 +15842,20 @@ function spawnForMap(ctx: Ctx) {
   });
   if (list.length) ctx.send(17, { monsterMsgList: list }, 0, 0);
   ctx.log(`SPAWN ${p.mapId} ${list.length} monsters`);
+  // 第 263 轮：TBC 活动副本的传送门（S2C_1503，热更表独占号）。
+  //   时序要求：必须在 201 → MAP_ENTER → MainUI.updateView → FubenView.refresh 之后推 ——
+  //   refresh 内会 menNode.active=!1（client-hot/FubenView.ts offset 13592），且首次 showSubView 是
+  //   异步 loadRes（BaseView.ts offset 1746），当帧推必丢。本函数由 enterMapAt 的 1600ms 定时器触发，天然晚于上述链路。
+  //   1503 只有热更表有 resp 类型 ⇒ 旧表跳过（对齐 plotPushOnHp 的 isHot 守卫）。
+  const gateId = gateForMap(String(p.mapId));
+  if (gateId) {
+    if (isHot()) {
+      ctx.send(1503, { str: gateId }, 0, 0);
+      ctx.log('GATE 1503 ' + String(p.mapId) + ' id=' + gateId);
+    } else {
+      ctx.log('GATE 1503 skip(old proto) ' + String(p.mapId) + ' id=' + gateId);
+    }
+  }
 }
 
 function enterRole(ctx: Ctx, id: string, uuid: number) {

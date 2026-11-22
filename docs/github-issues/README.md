@@ -11,11 +11,10 @@
 | 5 | `05-forbidden.md` | 3 |
 | 6 | `06-skill-runtime.md` | 7 |
 | 7 | `07-talent-point.md` | 1 |
-| 8 | `08-gate-boss.md` | 2 |
-| 9 | `09-plot-content.md` | 2 |
-| 10 | `10-i18n-pop.md` | 1 |
-| 11 | `11-team-wish.md` | 2 |
-| 12 | `12-kefu-code.md` | 1 |
-| 13 | `13-recharge-task.md` | 2 |
-| 14 | `14-device-dual-login.md` | 人工验收 |
+| 8 | `08-plot-content.md` | 2 |
+| 9 | `09-i18n-pop.md` | 1 |
+| 10 | `10-team-wish.md` | 2 |
+| 11 | `11-kefu-code.md` | 1 |
+| 12 | `12-recharge-task.md` | 2 |
+| 13 | `13-device-dual-login.md` | 人工验收 |
 

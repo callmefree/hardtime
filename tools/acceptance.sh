@@ -121,6 +121,7 @@ run guild_sync        node tools/check-guild-sync.mjs
 run guild_war         node tools/check-guild-war.mjs
 run guild_boss        node tools/check-guildboss.mjs
 run act_fuben         node tools/check-actfuben.mjs
+run tbcgate           node tools/check-tbcgate.mjs
 # 第 260 轮：主线剧情战斗（S2C_3.lookPlot + jq1001 剧本 BOSS + 1395 血线对白 + 1392/1393 收尾）
 run plot1395          node tools/check-plot1395.mjs
 # 第 261 轮：TBC 阵亡复活面板（活动图 1501/1502、世界 Boss 图 1791/1792；两种面板与 953 互斥）
@@ -158,6 +159,7 @@ run halfyear_unit     node tools/check-halfyear.mjs --unit
 run guild_mine_unit   node tools/check-guildmine.mjs --unit
 run guildboss_unit    node tools/check-guildboss.mjs --unit
 run actfuben_unit     node tools/check-actfuben.mjs --unit
+run tbcgate_unit      node tools/check-tbcgate.mjs --unit
 run plot1395_unit     node tools/check-plot1395.mjs --unit
 run tbcrelive_unit    node tools/check-tbcrelive.mjs --unit
 run tantan_unit       node tools/check-tantan.mjs --unit

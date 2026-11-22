@@ -241,16 +241,18 @@ const FAMILIES = [
   },
   {
     slug: 'gate-boss',
-    status: 'deferred-internal',
-    basis: '两个号都不需要「新场景实体」：1503 在 FubenView 里只驱动 menNode.active（UI 节点信号，C2S_541 已纯回显），缺的是「何时开门」的地图绑定；' +
-      '1697 的 payload 客户端在真用（FubenView 当 menId、MTManager 播 mt_chuansongmen），缺的是魔塔副本 Boss 定义（Mt_LDBS1000001..3 只在 MTConstData 出现、MonsterData 无行）。',
-    title: '传送门开门时机与魔塔传送门广播缺数据源（1503、1697）',
+    status: 'done',
+    basis: '第 263 轮已全部落地（server/src/tbcgate.ts + index.ts 接线 + tools/check-tbcgate.mjs unit 39/39、e2e hot 18/18 + 老表 14/14）：' +
+      '1503 = 进 TBC 活动图后随 spawnForMap 推该图的门 id；542 对「传送门 id」召唤 TBC 首领（Hd_tbc00005，官方锚点 huodongCopyMapBossId=Hd_tbc0000501 去末两位命中）；' +
+      '541 改为按 CollectData 判定（不再「非空即成功」）；1697 = 魔塔 MATCH→REST 跃迁按公会扇出 {str: MTConstData.huodongfuben}（= S_f1022）。' +
+      '第 261 轮的两条卡点均据实收窄：CollectData.mapId 仍然 87 行全空（⇒ 开门时机是本地设计值·非官方还原，已写进 tbcgate.ts 文件头），但不再阻塞；' +
+      'Mt_LDBS1000001..3 与 1697 无关 —— 1697 只承载「门挂哪张图」，图 id 来自 MTConstData 而非怪物定义。',
+    title: '传送门 1503 与魔塔传送门广播 1697（含 542 采集召唤首领、541 采集判定收紧）',
     ids: [1503, 1697],
-    why: 'S2C_1503 在 FubenView 里是 menId = i.str（把玩家拉进指定传送门），S2C_1697 被 FubenView 当 menId、并被 MTManager.dealMsg_1697 播 mt_chuansongmen 特效。' +
-      '第 261 轮复核：1503 卡在 CollectData.txt 88 行的 mapId/mapPoints/mapPointsicon/referPoints 全部为空（无官方开门时机依据，只能本地设计值）；' +
-      '1697 卡在魔塔副本首领 Mt_LDBS1000001..3 在 585 张配置表里只存在于 MTConstData、MonsterData 无对应行（mota.ts 阶段机纯时间驱动、无楼层进度）。',
-    need: '1503：给定「哪张图/哪个进度开哪扇门」的设计值与账本；1697：补魔塔副本首领定义或改由现有怪物驱动楼层进度。',
-    after: '解锁 1503/1697 两个下发点（均属本地设计值·非官方还原，落地时必须标注口径）。'
+    why: 'S2C_1503 在 FubenView 里是 menId = i.str + menNode.active = !0，点击后走 C2S_541 → CollectDlg 3 秒 → C2S_542{str:thingId}；' +
+      'S2C_1697 被 FubenView 当 menId、并被 MTManager.dealMsg_1697 播 mt_chuansongmen（SCRIPTFANYI000605）。',
+    need: '',
+    after: '解锁 1503/1697（300 号段唯一两个 S2C 缺口）、541/542 采集链闭环；开门时机与召唤坐标属本地设计值·非官方还原，已在 server/src/tbcgate.ts 文件头逐条标注。'
   },
   {
     slug: 'plot-content',
@@ -447,6 +449,7 @@ L.push('');
 const tri = {};
 for (const f of liveFamilies) tri[f.status] = (tri[f.status] || 0) + 1;
 const triIds = {};
+L.push('> 第 263 轮订正（传送门 1503 / 魔塔 1697 落地，gate-boss 族 done；号数 31→29）：①1503 与 1697 都不需要「新场景实体」—— 1503 客户端只做 menId=i.str + menNode.active=!0，1697 的 payload 就是门要挂的图 id（MTConstData.huodongfuben = S_f1022），原「Mt_LDBS1000001..3 在 MonsterData 无行」与 1697 无关。②1503 的开门时机在官方配置里仍无依据（CollectData 的 mapId/referPoints/mapPoints/mapPointsicon 87 行全空）⇒ 取「进 TBC 活动图后随 spawnForMap 推送」= 本地设计值·非官方还原，已逐条写进 server/src/tbcgate.ts 文件头。③542 的召唤首领 = TBCConstData.huodongCopyMapBossId（Hd_tbc0000501）去末两位命中 MonsterData 的 Hd_tbc00005（2/2 样本成立，定性「官方锚点 + 本地推导」）；坐标 = MapConfig.inPoints（官方 12,115）+ GATE_BOSS_OFFSET_Y=4（本地设计值）；respawnSec 必须 >0，0 会被重生定时器当场复活。④541 从「非空即成功」收紧为「CollectData 里真有该 id」，连带把 tools/check-copy-scene.mjs 的 Bs2001001 断言改成 intValue=0（未收录的采集 id 不再伪造成功）。⑤注意 TBCConstData.huodongfuben 是三个 TBC 活动图（S_f1019,S_f1020,S_f1021），MTConstData.huodongfuben 才是 S_f1022，两者同名不同表，不许混用（actfuben.ts 读前者、mota.ts 的 mtGateFubenMapId 读后者）。');
 for (const f of liveFamilies) triIds[f.status] = (triIds[f.status] || 0) + f.ids.length;
 L.push('## 复审归类（第 213 轮：' + liveFamilies.length + ' 族 / ' + hardIds.length + ' 个唯一号）');
 L.push('');
@@ -574,7 +577,7 @@ L.push(FENCE + 'bash');
 L.push('node tools/check-coverage-hot.mjs                            # 期望 COVERAGE_GATE_GREEN');
 L.push('node tools/check-proto-compat-full.mjs                        # 期望 PROTO_COMPAT_FULL_OK');
 L.push('bash tools/regress.sh                                         # 默认表全量回归 40/0（需先起 9100）');
-L.push('HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh          # 完整八步 147 项');
+L.push('HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh          # 完整八步 149 项');
 L.push('node tools/coverage-hot.mjs --md docs/proto-coverage-hot.md    # 再生覆盖率文档');
 L.push('node tools/roadmap.mjs                                        # 再生本文件与 issue 草稿');
 L.push(FENCE);

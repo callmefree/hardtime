@@ -261,9 +261,12 @@ await A.send(346, null);
 ck('S2C_346 回 leaderId = 自己', A.last(346)?.d?.leaderId === p1.id);
 
 // 541 采集 / 319 寻路
+//   第 263 轮收紧：541 的 intValue=1 现在要求 id 真在 CollectData 里（官方采集物表 88 个 id）。
+//   Bs2001001 不在该表 ⇒ 按新口径回 intValue=0，仍回显同一 menId（客户端 collectResp 不读回包，零回归）。
 A.clear();
 await A.send(541, { str: 'Bs2001001' });
-ck('S2C_541 回 intValue=1 且回显 menId', A.last(541)?.d?.intValue === 1 && A.last(541)?.d?.strValue === 'Bs2001001');
+ck('S2C_541 回显 menId 且 intValue=0（Bs2001001 不在 CollectData，不再伪造成功）',
+  A.last(541)?.d?.strValue === 'Bs2001001' && Number(A.last(541)?.d?.intValue) === 0);
 A.clear();
 await A.send(319, { str: 'Bs2001001' });
 const pt = A.last(319)?.d;

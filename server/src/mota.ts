@@ -112,6 +112,31 @@ export function motaConstStr(key: string, fallback = ''): string {
   return v === undefined || v === '' ? fallback : v;
 }
 
+let mtConstCache: Map<string, string> | null = null;
+
+/** MTConstData.txt 的 key/value 表（与 MoTaConstData 是两张不同的表：前者是客户端 MTConstData 面板常量）。
+ *  第 263 轮新增：1697 的门图 id 只在这张表里（MTConstData.huodongfuben = S_f1022）；
+ *  TBCConstData.huodongfuben 是另一回事（= 三个 TBC 活动图 S_f1019,S_f1020,S_f1021，见 actfuben.ts）。 */
+function mtConstTable(): Map<string, string> {
+  if (mtConstCache) return mtConstCache;
+  const t = table('MTConstData.txt');
+  const m = new Map<string, string>();
+  for (const r of t.rows) {
+    const k = col(t.head, r, 'key');
+    if (k) m.set(k, col(t.head, r, 'value'));
+  }
+  mtConstCache = m;
+  return m;
+}
+
+/** 第 263 轮：魔塔活动副本图 —— MTConstData 的 huodongfuben（= S_f1022 哀嚎试炼）。
+ *  注：这里取到的图 id 是**真的被客户端用**的 —— client-hot/FubenView.ts 的 S2C_1697 handler 把
+ *  payload.str 直接赋给 this.menId 并点亮 menNode，MTManager 另把它当 toast 播（SCRIPTFANYI000605）。
+ *  与 mota.ts 早期「客户端不解析内容」的结论不同（那条只对 1421 的广播体成立）。 */
+export function mtGateFubenMapId(): string {
+  return mtConstTable().get('huodongfuben') ?? '';
+}
+
 export function motaConstInt(key: string, fallback = 0): number {
   const v = constTable().get(key);
   return v === undefined ? fallback : int(v, fallback);
