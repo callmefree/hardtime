@@ -1,10 +1,10 @@
 <!-- GitHub Issue 草稿（由 tools/roadmap.mjs 生成，勿手改）。
-     标题：主线剧情对白与副本属性列缺失（1395、1504）（2 号）
+     标题：主线剧情战斗 1395 触发链未接通（1504 已判定不该发）（2 号）
      建议标签：blocked, protocol, family:plot-content
-     归类：条件在仓库外
+     归类：条件在仓库内、后续可做
 -->
 
-# 主线剧情对白与副本属性列缺失（1395、1504）（2 号）
+# 主线剧情战斗 1395 触发链未接通（1504 已判定不该发）（2 号）
 
 ## 缺的号（2 = C2S 0 + S2C 2）
 
@@ -14,19 +14,19 @@
 
 ## 归类（第 213 轮复审）
 
-**条件在仓库外**。只有 TBCPlotData，无主线对白表；FubenConfig 表头无 isBasicsFuBen 列（本轮已核）。
+**条件在仓库内、后续可做**。第 259 轮复核推翻原判：server/data/config/PoltData.txt 有 18 行真实主线对白（id 10000-10017，列 id|headIcon|name|stage|text|sound|bgImg|playTime|isSkip），真门是 S2C_3.lookPlot 从未下发 + 1392/1393/1394 三个 handler 缺失 + jq1001 无刷怪点；1504 反而判定「不该发」。
 
 ## 为什么现在做不了
 
-S2C_1395 是 PlotMainUI 的 showFightDialogue2(e.str)——剧情战斗对白，仓库里只有 TBCPlotData，没有主线对白表；S2C_1504 让 TBCEveManager 用 0==e.it 切 isBasicsFuBen（活动图/基础图），而 FubenConfig 表头只有 mainType（第 26 列）与 mainTypeImg（第 29 列），**没有 isBasicsFuBen 列**，服务端无法判断某张图属于哪一类。
+S2C_1395 是 PlotMainUI.showFightDialogue2(e.str)，只认 "10009"/"10010"/"10011" 三个字符串（对应 PoltConstantData 的 60%/40%/20% 血线对白），其它值静默丢弃；前置门是 S2C_3.lookPlot=1（gamepb.proto:75 int32 lookPlot=19），而 server/src/index.ts 的 ctx.send(3,...) 没有该字段（grep lookPlot server/src 命中 0）⇒ PlotMainUI 永不打开；剧本 BOSS 图 jq1001 既不匹配 isDungeonMap(/^f[0-9]+/) 也不在 spawns.json ⇒ 进图 0 怪。1504 侧：客户端 TBCEveManager 收 0==e.it 会调 addHuoDongFuBen() 给三图生成 [id,0,0]，FubenMeetingView.checkFuBenTime 的 (n>=i[1]||n<i[2]) 恒真 ⇒ 三图被移出副本列表；不发 1504 时三图本来就能显示 ⇒ 第 259 轮改走「让三图真可玩」（server/src/actfuben.ts，探针 17+9 断言全绿）。
 
 ## 解锁条件
 
-主线剧情对白配置（含触发点），以及 FubenConfig 补 isBasicsFuBen 之类的图属性列（或客户端给出判定依据）。
+①S2C_3 补 lookPlot=1（首次剧情未播时）；②扣血点按 0.6/0.4/0.2 血线推 1395 并去重；③BOSS 死亡推 1392、补 1393/1394 回 ack（缺 handler 会让客户端 _msgCallBackMap 无超时永久挂起）；④spawns.json 补 jq1001。
 
 ## 解锁后要做什么
 
-解锁 1395/1504；1504 之前活动图会被客户端当基础图。
+解锁 1395 剧情战斗对白；1504 不再实现（实现即关功能，见 why）。
 
 ## 验收
 

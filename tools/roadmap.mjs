@@ -250,14 +250,15 @@ const FAMILIES = [
   },
   {
     slug: 'plot-content',
-    status: 'deferred-external',
-    basis: '只有 TBCPlotData，无主线对白表；FubenConfig 表头无 isBasicsFuBen 列（本轮已核）。',
-    title: '主线剧情对白与副本属性列缺失（1395、1504）',
+    status: 'deferred-internal',
+    basis: '第 259 轮复核推翻原判：server/data/config/PoltData.txt 有 18 行真实主线对白（id 10000-10017，列 id|headIcon|name|stage|text|sound|bgImg|playTime|isSkip），真门是 S2C_3.lookPlot 从未下发 + 1392/1393/1394 三个 handler 缺失 + jq1001 无刷怪点；1504 反而判定「不该发」。',
+    title: '主线剧情战斗 1395 触发链未接通（1504 已判定不该发）',
     ids: [1395, 1504],
-    why: 'S2C_1395 是 PlotMainUI 的 showFightDialogue2(e.str)——剧情战斗对白，仓库里只有 TBCPlotData，没有主线对白表；' +
-      'S2C_1504 让 TBCEveManager 用 0==e.it 切 isBasicsFuBen（活动图/基础图），而 FubenConfig 表头只有 mainType（第 26 列）与 mainTypeImg（第 29 列），**没有 isBasicsFuBen 列**，服务端无法判断某张图属于哪一类。',
-    need: '主线剧情对白配置（含触发点），以及 FubenConfig 补 isBasicsFuBen 之类的图属性列（或客户端给出判定依据）。',
-    after: '解锁 1395/1504；1504 之前活动图会被客户端当基础图。'
+    why: 'S2C_1395 是 PlotMainUI.showFightDialogue2(e.str)，只认 "10009"/"10010"/"10011" 三个字符串（对应 PoltConstantData 的 60%/40%/20% 血线对白），其它值静默丢弃；' +
+      '前置门是 S2C_3.lookPlot=1（gamepb.proto:75 int32 lookPlot=19），而 server/src/index.ts 的 ctx.send(3,...) 没有该字段（grep lookPlot server/src 命中 0）⇒ PlotMainUI 永不打开；' +
+      '剧本 BOSS 图 jq1001 既不匹配 isDungeonMap(/^f[0-9]+/) 也不在 spawns.json ⇒ 进图 0 怪。1504 侧：客户端 TBCEveManager 收 0==e.it 会调 addHuoDongFuBen() 给三图生成 [id,0,0]，FubenMeetingView.checkFuBenTime 的 (n>=i[1]||n<i[2]) 恒真 ⇒ 三图被移出副本列表；不发 1504 时三图本来就能显示 ⇒ 第 259 轮改走「让三图真可玩」（server/src/actfuben.ts，探针 17+9 断言全绿）。',
+    need: '①S2C_3 补 lookPlot=1（首次剧情未播时）；②扣血点按 0.6/0.4/0.2 血线推 1395 并去重；③BOSS 死亡推 1392、补 1393/1394 回 ack（缺 handler 会让客户端 _msgCallBackMap 无超时永久挂起）；④spawns.json 补 jq1001。',
+    after: '解锁 1395 剧情战斗对白；1504 不再实现（实现即关功能，见 why）。'
   },
   {
     slug: 'i18n-pop',
@@ -266,19 +267,20 @@ const FAMILIES = [
     title: '通用 i18n 弹窗无配置源（1795）',
     ids: [1795],
     why: 'S2C_1795 在客户端是 showPop(formatStr(getText("SCRIPTFANYI002475"), t.str))——纯文案弹窗，t.str 由服务端给。' +
-      '仓库没有任何「该弹窗何时弹」的配置或状态源（既不是活动窗口，也不是战斗事件），给字符串就等于编造运营动作。',
+      '第 259 轮订正文案语义：SCRIPTFANYI002475 = "您在场景中的停留时间已达上限<br/>本次造成伤害：%s"（ScriptFanYiData.txt:2392），是**场景停留上限结算**提示，不是运营公告；' +
+      '但仓库仍没有任何「该上限何时触发」的配置或状态源（服务端场景层没有停留计时结算），给字符串等于编造结算动作。',
     need: '该弹窗的真实触发场景（运营公告表 / 活动开启提示 / 系统维护通知等）。',
     after: '解锁 1795；在此之前保持沉默。'
   },
   {
     slug: 'tantan',
-    status: 'deferred-external',
-    basis: 'AprilFoolsConstData 22 个键里没有 tanXianCost，TanTanView 直接 .value 崩溃；这是客户端配置常量，服务端补不了。',
+    status: 'deferred-internal',
+    basis: '第 259 轮复核推翻原判：backups/cache-20261114-after/gamecaches/17946534812492.bin 里就有 tanXianCost 行（I0120061,1），「仓库不含客户端 bundle」不成立；真卡点是 server/data/config/ItemData.txt 缺 I0120061 这道具行。',
     title: '弹珠小游戏缺客户端常量 tanXianCost（1852、1853）',
     ids: [1852, 1853],
     why: 'TanTanView.updateBallCount() 直接 S.getData(AprilFoolsConstData, "tanXianCost").value.split(",")，而 AprilFoolsConstData.txt 的 22 个键里**没有 tanXianCost**（只有 xunBaoCost / xunBaoCost10 / niuDanCost / niuDanCost5 / niuDanCost10 等）⇒ 客户端一开弹珠页就 null.value TypeError。' +
-      '服务端侧配置齐全（AprilFoolsDanZhuData 60 行 = verNum 0/1 各 30、AprilFoolsDanZhuLJData 10 行 60/120/180/240/300 累计档），缺的是**客户端**这份常量；仓库不含客户端配置 bundle，服务端补不了。',
-    need: '官方客户端配置里补 tanXianCost（或从新版客户端 bundle 反解该常量），客户端不再崩之后 1851/1852/1853 才能真实验收。',
+      '服务端侧配置齐全（AprilFoolsDanZhuData 60 行 = verNum 0/1 各 30、AprilFoolsDanZhuLJData 10 行 60/120/180/240/300 累计档），缺的是 tanXianCost 指向的道具 I0120061（服务端 ItemData.txt 无此行）。',
+    need: '把新版 bundle 里 I0120061 的道具行同源补进 server/data/config/ItemData.txt（派生非自造），再复验 TanTanView 的 updateBallCount。',
     after: '解锁 1852 抽奖与 1853 累计领奖；服务端已具备按 weight 抽取与累计档发放的数据基础。'
   },
   {
@@ -304,13 +306,13 @@ const FAMILIES = [
   },
   {
     slug: 'recharge-task',
-    status: 'out-of-scope',
-    basis: '用户口径①：1446/1864 条件为 F_YuanjingRecharge / F_YuanjingLoopRecharge 等充值口径，全仓无充值流水。',
+    status: 'deferred-internal',
+    basis: '第 259 轮复核：server/src/recharge.ts 已有 rcStateOf/orders 充值台账（约 :233/:417），「全仓无充值流水」不成立；1864 的真实条件表是 server/data/config/AprilFoolsYuanJingData.txt（实测存在），原写的 AprilFoolsGift3Data 属张冠李戴。按第 225 轮 P7 口径本族应属 deferred-internal，现回改。',
     title: '充值类任务缺支付流水（1446、1864）',
     ids: [1446, 1864],
     why: '十一活动礼包 3（ElevenGift3Data.txt 16 条）与愚人节礼包 3（1864 同构）的条件全部是 F_YuanjingRecharge / F_YuanjingLoopRecharge；' +
-      '而本仓库**没有任何充值流水**：store.ts:556 的 leiChong109.recharge 只是字段占位、springfest.ts 的 SfState.recharge 注释写明「本仓库没有任何充值流水」、labourday.ts:484 同边界；AprilFoolsGift3Data.txt 甚至不存在（只有 Gift1Data 13 行 / Gift2Data 19 行）。',
-    need: '可信的充值到账来源（与 pay-callback 族同源：平台服务端回调或仅测试环境的模拟到账开关，且必须标注非生产）。',
+      '台账本身存在（recharge.ts 的 orders 记录 + rcStateOf 累计），但单机口径下流水只由 GM/模拟到账写入 ⇒ 条件目前恒 0，面板能开、领取不可达。',
+    need: '把两族的条件判定接到 recharge 台账的累计值，并提供非生产口径的模拟到账入口（GM），统一标注「本地设计值·非官方还原」。',
     after: '解锁 1446/1864 的充值任务面板与领取；与 pay-callback 族一起解除。'
   }
 ];
@@ -427,8 +429,9 @@ L.push('> 假数据清理补注（第 221 轮）：帮派申请列表的伪造�
 L.push('> 空载荷补注（第 222 轮）：「code=0 但载荷 0 字节」的帧客户端拿不到 body（' + q('server/src/frame.ts') + ' 把 len 写成 0 ⇒ ' + q('client-hot/SocketManager.ts') + ' 只在 s>0 时置 body ⇒ NetClient 不解码，回调收到 null），而 protobufjs 里 1064 个响应类型有 **201 个** blank 编码就是 0 字节——「空列表」/「标量取默认值」都无法用 code=0 表达。字面量扫描的 17 处里只有 425 领奖真实可达（' + q('server/src/springdaily.ts:155-171') + ' 的 hyClaim 在无可领档位时返回 ok:true / granted:[] ⇒ 客户端 ' + q('client-hot/MeiRiRenWuDlg.ts') + ' 读 e.strs 抛 TypeError），已改为无可领就发 S2C_20 拒绝帧；发送层另挂 EMPTY0 运行时审计（默认只记日志，EMPTY0_GUARD=1 才降级成 -1；ctx.ack 豁免，那是 164 个 ack-only 号的既有语义），**审计又在验收流量里抓出 4 个函数返回型同类点**：983 符文空列表、1911 烤肉随从队伍恒空（每帧 0 字节）、1920 无待领收益、1922 当日买体力 0 次（IntMsg{it:0}），四者客户端都直接解引用 body ⇒ 统一改成「空就 code=-1」。豁免只剩两类：169 / 55「客户端先判 body 或没有消费点」；14 处 `if (!p)` 未登录兜底帧（1164 1837 1838 1832 1793 1141 1148 1149 1152 1155 1159 2091 552 1420）**保留 code=0**——它们现网不可达，但 check-mota / check-bfscene / check-hjzc 等探针专门构造未登录连接断言「code=0 且 d 可解码」，第 222 轮先把它们改成拒绝帧、直接打红 7 项验收后回退（教训：改不可达分支也会打破探针契约）。证据见 ' + q('docs/empty-payload-audit.md') + '。');
 L.push('> 空载荷补注（第 222 轮续）：EMPTY0 运行时审计在验收流量里共命中 12 个号——37 / 46 / 55 / 169 / 944 / 947 / 1141 / 1154 / 1159 / 1161 / 1164 / 1420 / 1912，其中只有 944 / 947 会让客户端解引用 null（' + q('client-hot/HuanJingTiaoZhanDlg.ts') + ' 的 updateTeamData 在 0==t 时直接读 e.players，而空队伍时 pkTeamPayload 的四个 repeated 全空 ⇒ 载荷 0 字节），已改成「空就 code=-1」；其余 10 个是客户端只看 code、没有消费点，或探针刻意构造的未登录兜底。');
 L.push('> 假好友清理补注（第 223 轮）：好友链路不再编造档案——' + q('server/src/social.ts') + ' 从 35 行重写为 89 行，删掉 ' + q('DEMO_FRIENDS') + '（夜风行者 lv12 / 月下独酌 lv23）、' + q('ensureFriends') + '（首次访问写入存档）、' + q('makeFriend') + '（按 id 末 4 位编造「玩家xxxx lv1 战力100」）；' + q('server/src/store.ts') + ' 删 ' + q('FriendRecord') + ' 快照接口，改 ' + q('friends?: string[]') + ' + 新增 ' + q('blacklist?: string[]') + '（好友是关系，展示按 id 查 PlayerRecord，查不到就不显示）；371 按 request.id 真写（id=1 只回 type=1「申请已发出」并推 372，id=0 拉黑且幂等）、373 按 intValue 真删（intValue=0 移黑名单 / =1 删好友，只有真删掉才推 354 清聊天行、removed 才 save）、375 同意时双向写好友、374/376/380 只回 -1 保帧（三个号在两版 msgmap 里都没有 C2S 请求类型，移黑名单真实走 373 intValue=0）；377 三列表全空必须 code=-1（空 repeated 编码 0 字节 ⇒ 客户端读 t.LianxiRen 抛 TypeError）；enterRole 惰性清洗老存档的假 id 前缀（f-npc- / f-demo- / g-apply-），上线/下线经 380 广播。验证：' + q('tools/check-social.mjs') + ' 20/20、' + q('tools/probe-friend.mjs') + ' 双端 15 条在 hot/old 两表均 PASS、已进 ' + q('tools/acceptance.sh') + '（套件 101 → 102）。已知缺口：Hot 表的三个申请列表未下发（FRIEND_APPLY 仅在内存，重登看不到自己的申请）、375 只读 strs[0]（客户端批量同意会丢其余 id）。证据见 ' + q('docs/p2-social.md') + '。');
-L.push('> 待拍板问题定案（第 220 轮，R7 授权代理自决）：q7 魔盒随机属性数值口径 → 归档 deferred-external（EquipRandomData 只有属性名+权重、EquipsData 的 random=1 模板 4088 行属性列全空、4.7GB 抓包 0 个随机实例样本，自造数值撞 R5）；q10 战斗内核 → 不立项，combat-replay 保持 deferred-internal 不占轮次；q13 帮派 BOSS → 归档等战斗内核。结论：第 223 轮收尾把本表同步到拍板——magicbox 与 no-resp-type 的 status 改 deferred-external（原先仍写 deferred-internal，属文档漂移），deferred-internal 只剩 combat-replay（第 256 轮更新：combatlog 内核 v0 + 642 战报回放 + 1113 公会 PK 战报 + 1908 烤肉回放全部落地，**deferred-internal 已清零**，战斗内核自此是已交付能力而非待立项项）；后续轮次只投数据源与外部条件都在仓库内的号（62 / 461 / 1054 这一路）。');
+L.push('> 待拍板问题定案（第 220 轮，R7 授权代理自决）：q7 魔盒随机属性数值口径 → 归档 deferred-external（EquipRandomData 只有属性名+权重、EquipsData 的 random=1 模板 4088 行属性列全空、4.7GB 抓包 0 个随机实例样本，自造数值撞 R5）；q10 战斗内核 → 不立项，combat-replay 保持 deferred-internal 不占轮次；q13 帮派 BOSS → 归档等战斗内核。结论：第 223 轮收尾把本表同步到拍板——magicbox 与 no-resp-type 的 status 改 deferred-external（原先仍写 deferred-internal，属文档漂移），deferred-internal 只剩 combat-replay（第 256 轮更新：combatlog 内核 v0 + 642 战报回放 + 1113 公会 PK 战报 + 1908 烤肉回放全部落地，战斗内核自此是已交付能力而非待立项项；**第 259 轮订正**：逐条复核推翻三条「条件在仓库外」结论，deferred-internal 重新有 3 族——plot-content（1395 真门是 S2C_3.lookPlot + 1392/1393/1394 + jq1001）、tantan（1853 卡在服务端 ItemData.txt 缺 I0120061）、recharge-task（1446/1864 台账已在 recharge.ts，按第 225 轮 P7 口径本应 deferred-internal），详见下方第 259 轮订正补注）；后续轮次只投数据源与外部条件都在仓库内的号（62 / 461 / 1054 这一路）。');
 L.push('> 解禁口径重定义（第 225 轮，P7 卡片按 R8 自批准；用户明确选择「自设计值 + 模拟充值，统一标注本地设计值·非官方还原」）：①充值族（pay-callback 475/478/479/1612/2132-2138、dead-functions 1703/1761、recharge-task 1446/1864）从 out-of-scope 改为 deferred-internal——走本地模拟充值（GM 模拟到账 + recharge_orders 台账，标注未接支付平台），充值口径条件按台账流水真实判定；②forbidden 36 踢下线 → 复用现有 kickSameRole 本服语义、42 跨服请求 → 本服化实现、45 同步解禁；③跨服族（quick3v3 等）改为本服化对局；④归档不变项：i18n-pop 1795 / kefu-code 779（仓库内外部条件，无自设计依据）与 C 类 5 号（183/185/194/50/726/1505 中确认无客户端行为的部分）仅书面归档；⑤所有自设计值必须满足新 R5 三条：仓库内配置可推导 + 写明依据 + 探针可验证闭环，代码统一标注「本地设计值·非官方还原」。归类状态以 Phase 2 落地时逐族回改本生成器为准。');
+L.push('> 第 259 轮订正（据 r258 复核报告 /workspace/.tmp/r258/gap-recheck.md 与 r259 两份取证逐条复核，仅改口径不改号数）：①plot-content 原写「只有 TBCPlotData、无主线对白表」错——PoltData.txt 有 18 行主线对白（10000-10017），真门是 S2C_3.lookPlot 从未下发 + 1392/1393/1394 三个 handler 缺失 + jq1001 无刷怪点，改 deferred-internal；1504 判定「不该发」（客户端收到 0==e.it 会把三图移出副本列表），三图可玩已由 server/src/actfuben.ts 落地（探针 unit 17 + e2e 9 全绿）。②tantan 原写「仓库不含客户端 bundle」错——backups/cache-20261114-after/gamecaches/17946534812492.bin 含 tanXianCost（I0120061,1），真卡点是服务端 ItemData.txt 缺 I0120061，改 deferred-internal。③recharge-task 原写「全仓无充值流水」错——server/src/recharge.ts 已有 orders 台账与 rcStateOf 累计；且「AprilFoolsGift3Data 不存在」张冠李戴（真实条件表是 AprilFoolsYuanJingData.txt），按第 225 轮 P7 口径本来就该是 deferred-internal，现回改。④1795 文案语义订正为「场景停留上限结算」提示（ScriptFanYiData.txt:2392），仍无触发源 ⇒ 维持 out-of-scope。⑤仍待订正的措辞（下一轮）：197 行号漂移、1501 可解锁 / 1791 应降 deferred-internal、1503 门实体与 1697 缺触发事件的表述。');
 
 L.push('> 假完成真实化补注（第 228 轮 Phase 3）：覆盖率全绿只说明有下发点，不说明内容真实。重扫后剩余 12 个候选逐号定性/落地——264+356 删掉硬编码的系统欢迎语，改为本进程真实聊天历史（' + q('server/src/chathist.ts') + '，无历史回 code=-1 让客户端整段跳过，绝不伪造 senderId=sys 的行）；748 年兽捐献按 SpringConstData 真扣 juanXianCost / 真发 juanXianReward 并写 p.spring.nianDonate（每单位 +1% 是本地设计值）；1549-1553 英雄纪元改真存档（p.hjy：抽蛋扣 I0120033、strs 长度恒等于抽的次数、集齐领取写 claimed、兑换扣 I0120034）；1340/1341 回归兑换按 HuiGuiActDHData 真扣真发 + p.hgAct.dh 台账；2042/2044 巅峰榜按 rcStateOf(p.recharge).total 判进度并真发 SpringHuodongTaskData.awards，2047 领 SpringLiBaoData.dailyGift（hd_costgold 无累消台账 ⇒ 恒 0 标 unwired）；314 扫荡真结算（server/data/fuben.json 真表 + 315 次数账本，禁止走 fubenRewards() 的 I0050001x3 兜底；客户端 FubenSweepDlg 在发行包里无打开点 ⇒ 只算协议补全）；188 快捷栏改为 p.skillQuick 真台账（客户端上传整栏快照、登录载荷 tag11 回放，旧实现硬编码 skillId=10004 会顶掉玩家第 0 格）。仍归档不动：642 竞技场战报需战斗内核（CombatLog 无生产方）、2053 投掷次数与 321 副本时长在仓库内无数据源、493 属充值礼包族、170 出售行情无 sellPrice 列。');
 L.push('');
@@ -441,7 +444,7 @@ L.push('## 复审归类（第 213 轮：' + liveFamilies.length + ' 族 / ' + ha
 L.push('');
 L.push('| 归类 | 族数 | 号数（含跨族重复） | 含义 |');
 L.push('| --- | --- | --- | --- |');
-L.push('| 用户明确不做 / 纪律禁止（' + q('out-of-scope') + '） | ' + (tri['out-of-scope'] || 0) + ' | ' + (triIds['out-of-scope'] || 0) + ' | 无真实数据源或纪律禁止：无来源的运营文案/客服码（779/1795）、两个恒失败领取函数（1703/1761）、充值类任务缺流水（1446/1864）；充值族与 36 已于第 226 轮解禁，967 已于第 229 轮本服化落地（done）；42/43/45 仍属 deferred-external |');
+L.push('| 用户明确不做 / 纪律禁止（' + q('out-of-scope') + '） | ' + (tri['out-of-scope'] || 0) + ' | ' + (triIds['out-of-scope'] || 0) + ' | 无真实数据源或纪律禁止：无来源的运营弹窗/客服码（779/1795）、两个恒失败领取函数（1703/1761）；充值族与 36 已于第 226 轮解禁，967 已于第 229 轮本服化落地（done）；42/43/45 仍属 deferred-external |');
 L.push('| 条件在仓库外（' + q('deferred-external') + '） | ' + (tri['deferred-external'] || 0) + ' | ' + (triIds['deferred-external'] || 0) + ' | 缺官方配置表/玩法实体/客户端常量/真机双开条件，拿到条件即可开工 |');
 L.push('| 条件在仓库内、后续可做（' + q('deferred-internal') + '） | ' + (tri['deferred-internal'] || 0) + ' | ' + (triIds['deferred-internal'] || 0) + ' | 数据源与客户端契约都在仓库，阻塞点是内部模型改造或多轮工程 |');
 L.push('| C 类无行为号（' + q('out-of-scope') + '） | — | ' + cIds.length + ' | 客户端不发该号，ack 即正确；按口径②纪律禁止，归入 ' + q('out-of-scope') + ' |');
@@ -563,7 +566,7 @@ L.push(FENCE + 'bash');
 L.push('node tools/check-coverage-hot.mjs                            # 期望 COVERAGE_GATE_GREEN');
 L.push('node tools/check-proto-compat-full.mjs                        # 期望 PROTO_COMPAT_FULL_OK');
 L.push('bash tools/regress.sh                                         # 默认表全量回归 40/0（需先起 9100）');
-L.push('HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh          # 完整八步 139 项');
+L.push('HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh          # 完整八步 141 项');
 L.push('node tools/coverage-hot.mjs --md docs/proto-coverage-hot.md    # 再生覆盖率文档');
 L.push('node tools/roadmap.mjs                                        # 再生本文件与 issue 草稿');
 L.push(FENCE);

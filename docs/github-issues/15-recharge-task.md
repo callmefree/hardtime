@@ -1,7 +1,7 @@
 <!-- GitHub Issue 草稿（由 tools/roadmap.mjs 生成，勿手改）。
      标题：充值类任务缺支付流水（1446、1864）（2 号）
-     建议标签：blocked, protocol, family:recharge-task, out-of-scope
-     归类：用户明确不做
+     建议标签：blocked, protocol, family:recharge-task
+     归类：条件在仓库内、后续可做
 -->
 
 # 充值类任务缺支付流水（1446、1864）（2 号）
@@ -14,15 +14,15 @@
 
 ## 归类（第 213 轮复审）
 
-**用户明确不做**。用户口径①：1446/1864 条件为 F_YuanjingRecharge / F_YuanjingLoopRecharge 等充值口径，全仓无充值流水。
+**条件在仓库内、后续可做**。第 259 轮复核：server/src/recharge.ts 已有 rcStateOf/orders 充值台账（约 :233/:417），「全仓无充值流水」不成立；1864 的真实条件表是 server/data/config/AprilFoolsYuanJingData.txt（实测存在），原写的 AprilFoolsGift3Data 属张冠李戴。按第 225 轮 P7 口径本族应属 deferred-internal，现回改。
 
 ## 为什么现在做不了
 
-十一活动礼包 3（ElevenGift3Data.txt 16 条）与愚人节礼包 3（1864 同构）的条件全部是 F_YuanjingRecharge / F_YuanjingLoopRecharge；而本仓库**没有任何充值流水**：store.ts:556 的 leiChong109.recharge 只是字段占位、springfest.ts 的 SfState.recharge 注释写明「本仓库没有任何充值流水」、labourday.ts:484 同边界；AprilFoolsGift3Data.txt 甚至不存在（只有 Gift1Data 13 行 / Gift2Data 19 行）。
+十一活动礼包 3（ElevenGift3Data.txt 16 条）与愚人节礼包 3（1864 同构）的条件全部是 F_YuanjingRecharge / F_YuanjingLoopRecharge；台账本身存在（recharge.ts 的 orders 记录 + rcStateOf 累计），但单机口径下流水只由 GM/模拟到账写入 ⇒ 条件目前恒 0，面板能开、领取不可达。
 
 ## 解锁条件
 
-可信的充值到账来源（与 pay-callback 族同源：平台服务端回调或仅测试环境的模拟到账开关，且必须标注非生产）。
+把两族的条件判定接到 recharge 台账的累计值，并提供非生产口径的模拟到账入口（GM），统一标注「本地设计值·非官方还原」。
 
 ## 解锁后要做什么
 
@@ -37,5 +37,5 @@
 
 ## 关闭条件
 
-本族按用户口径长期不做；只有口径变化（例如接入充值、跨服或拿到新协议表）才重开评估，届时按上面四条走。
+上面四条全部满足，且 ROADMAP 的硬阻塞族表里不再出现本族。
 

@@ -1046,8 +1046,9 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
 - 933 无职业战令赛季窗口（`ZhanLingCLData` 只有 `buyHuoYueDu=3` / `lastDays=5`）；1501/1791 世界 Boss 场景无入场链路。
 - 1795 的 `MapConfig.allTime` 客户端不读（全仓零命中），无停留阈值；1503/1697 的 `CollectData.mapId` 整列为空。
 - 1852/1853 缺 `tanXianCost`（`updateBallCount()` 会 TypeError）；724 的 `fubenZhuFuData.txt` 0 数据行（`maxRevive` 读到 undefined）。
-- 779 是纯远程客服二维码图无事件语义；1351 的 `HuiGuiActRWData.serProgress` 162 行全空；1395 对白由客户端按血量比例取，无服务端表。
+- 779 是纯远程客服二维码图无事件语义；1351 的 `HuiGuiActRWData.serProgress` 162 行全空；~~1395 对白由客户端按血量比例取，无服务端表~~（**第 259 轮订正**：`PoltData.txt` 有 18 行真实对白，且客户端 `showFightDialogue` 的 switch 已排除 10009/10010/10011 三档血线对白、只能由服务端推 1395 渲染；真门是 `S2C_3.lookPlot` 从未下发 + 1392/1393/1394 三个 handler 缺失 + `jq1001` 无刷怪点，见 `docs/ROADMAP.md` 的 plot-content 族）。
 - 1446/1504/1781/1864/1889 缺对应玩法模型（十一活动 / TBC 基础副本开关 / 世界 Boss 入口 / 半周年任务进度）。
+  - **第 259 轮订正**：1504 **不该实现**——客户端 `TBCEveManager` 收 `0==e.it` 会调 `addHuoDongFuBen()` 给三图生成 `[id,0,0]`，`FubenMeetingView.checkFuBenTime` 的 `(n>=i[1]||n<i[2])` 恒真 ⇒ 三图被移出副本列表；不发 1504 时三图本来是可见的普通副本行，本轮已改为让三图**真可玩**（`server/src/actfuben.ts`：官方刷怪点 + 真结算）。1446/1864 的「缺充值流水」也不成立（`server/src/recharge.ts` 有台账），见 ROADMAP 的 recharge-task 族。
 
 ### 完整八步（第 204 轮收尾）
 全量验收 `bash tools/acceptance.sh`（91 项）→ **91/91 全绿**（`ACCEPTANCE_ALL_GREEN`、`ACCEPT_RC=0`，日志 `/workspace/.tmp/acceptance-20261119-220928`）；此前 77 项版本漏收了第 190–204 轮的 14 个模块单测，本轮补齐。

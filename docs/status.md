@@ -1,12 +1,12 @@
-# 项目状态（2026-11-22 第 258 轮）
+# 项目状态（2026-11-22 第 259 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
 
-## 〇、滚动摘要头（第 258 轮复核：覆盖率/缺口/验收数字均为本轮实测）
+## 〇、滚动摘要头（第 259 轮复核：覆盖率/缺口/验收数字均为本轮实测）
 
 | 维度 | 当前值 | 取证命令 |
 | --- | --- | --- |
-| 全量验收 | **139 项全绿**（第 258 轮新增 `delivery`（交付链门禁 42 断言）—— 官方基线 md5 / 补丁 spec 锚点 / bundle 上游锚点 / 交付脚本齐备一次性静态校验，acc r258 = `SUMMARY pass=139 fail=0`；第 257 轮新增 `guild_boss` e2e（28 断言）+ `guildboss_unit`（43 断言）—— 帮派 BOSS 271/272/273/274 真状态，acc r257 = `SUMMARY pass=138 fail=0`；第 246 轮新增 negcode_empty 静态守门 26 断言；acc r280 = `SUMMARY pass=136 fail=0`；较 r273 的 134 项新增 `rd_pinpos`——机位钉定自检 19 条断言；再往前 r248 的 133 项新增 `rd_worldjudge`——世界层判据自检 **12 条断言**，含独立采集正样本、真实低相关样本与「模糊/噪声只打穿单条分支」的分离实验）。含 combatlog_unit/combatlog_e2e、rd_items_e2e 真机协议层 **23 项**（22 PASS + 1 诚实 SKIP）、rd_revcheck **24 组**反例夹具。第 236 轮 r270 曾因 `check-rank.mjs` 固定 sleep(300) 等回包出现一条假红，`rank` 探针已改按 uuid 有界轮询，重跑 44/44 | `bash tools/acceptance.sh`（须先新起 HOT 9100 + OLD 19100，`TRAFFIC_LOG` 指向 `/workspace/.tmp/`） |
+| 全量验收 | **141 项全绿**（第 259 轮新增 `act_fuben` e2e（9 断言）+ `actfuben_unit`（17 断言）—— TBC 活动副本三图真刷怪/真结算，acc r259 = `SUMMARY pass=141 fail=0`；第 258 轮新增 `delivery`（交付链门禁 42 断言）—— 官方基线 md5 / 补丁 spec 锚点 / bundle 上游锚点 / 交付脚本齐备一次性静态校验，acc r258 = `SUMMARY pass=139 fail=0`；第 257 轮新增 `guild_boss` e2e（28 断言）+ `guildboss_unit`（43 断言）—— 帮派 BOSS 271/272/273/274 真状态，acc r257 = `SUMMARY pass=138 fail=0`；第 246 轮新增 negcode_empty 静态守门 26 断言；acc r280 = `SUMMARY pass=136 fail=0`；较 r273 的 134 项新增 `rd_pinpos`——机位钉定自检 19 条断言；再往前 r248 的 133 项新增 `rd_worldjudge`——世界层判据自检 **12 条断言**，含独立采集正样本、真实低相关样本与「模糊/噪声只打穿单条分支」的分离实验）。含 combatlog_unit/combatlog_e2e、rd_items_e2e 真机协议层 **23 项**（22 PASS + 1 诚实 SKIP）、rd_revcheck **24 组**反例夹具。第 236 轮 r270 曾因 `check-rank.mjs` 固定 sleep(300) 等回包出现一条假红，`rank` 探针已改按 uuid 有界轮询，重跑 44/44 | `bash tools/acceptance.sh`（须先新起 HOT 9100 + OLD 19100，`TRAFFIC_LOG` 指向 `/workspace/.tmp/`） |
 | 覆盖率门禁 | `c2s=1000/1007 gap=7`、`s2c=811/846 gap=35`、`handlers=1058 sends=1185`（第 256 轮：1113 公会 PK 战报 + 1908 烤肉回放各打通 1 个 S2C；2148/2149 各打通 1 个 C2S） | `node tools/check-coverage-hot.mjs` → `VERDICT=COVERAGE_GATE_GREEN` |
 | 协议兼容门禁 | `SEND_SITES=1397`、`SEND_NO_HOT_RESP=1`、`blocked_signals=0`（642 三帧 + 1113 推送 + 1907/1918 前推 1908 + 2145/2149 FundInfo 面板） | `node tools/check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK` |
 | 缺口归类 | `GAPS union=36 hard=31 b=0 c=5 unclassified=0`、`ISSUE_DRAFTS=16`（967 已 done；**1113/1908/2147–2149 第 256 轮已打通** ⇒ combat-replay 与 zhanqian-pass 两族清零、**deferred-internal 已无遗留**） | `node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE` |
@@ -15,6 +15,15 @@
 | 权威数字来源 | 本表粗体数字与 `docs/ROADMAP.md` 由实测生成，**不要手改**；每轮以命令输出为准 | — |
 
 **最近几轮做了什么（细节见文末对应小节，最新在最前）**
+
+- **第259轮（TBC 活动副本三图真可玩 · 1504 判定为「不该发」 · 剧情战斗 1395 取证反转）**：目标第 ② 项「deferred 协议族按 R5 落地」继续推进。本轮先把第 258 轮复核报告点名的 **1504** 处理完，结论是**反向的**：不该发 1504，该让三图真可玩。
+  1. **1504 为什么不该发**（取证 `/workspace/.tmp/r259/tbc-1504.md`，369 行）：1504 只有 S2C、无 C2S；客户端 `TBCEveManager.dealMsg_1504` 收 `0==e.it` 就置 `isBasicsFuBen=1` 并调 `FubenManager.addHuoDongFuBen()`，后者给三图生成 `[id,0,0]`，而 `FubenMeetingView.checkFuBenTime` 的条件是 `(n>=i[1]||n<i[2])` —— 0/0 恒真 ⇒ **三图被 splice 出副本列表**。不发 1504 时三图作为 `isShow=2` 的普通副本行本来就可显示。⇒「实现 1504」与「三图可玩」互斥，选可玩。
+  2. **新增 `server/src/actfuben.ts`**（约 95 行）：`actFubenIds()` 惰性读 `server/data/config/TBCConstData.txt` 的 `huodongfuben` 行（`S_f1019,S_f1020,S_f1021`）、`isActFuBen(mapId)`、`actFubenSpawns(mapId)` 按 `TuiJianGuaJiData.txt` 的 `zuobiao`（`S_f1019,83,88`）过滤出官方刷怪点。**全部真读配置，零自造**。
+  3. **index.ts 五处接线**：import、`spawnForMap` 在 isCopyMap 兜底前加 actfuben 分支（`respawnSec:30`，日志 `ACT FUBEN SPAWN …`）、`maybeFubenClear` 首行纳入判定、进图复位 `returnMapId` 逻辑、重生守卫。**刻意没改 `isCopyMap` 本体**（它带 S2C_320 视野副作用），也没发 1504。
+  4. **探针 `tools/check-actfuben.mjs`**：unit 17/17（三图判定/缓存同一 Set/刷怪点与 TuiJianGuaJiData 逐条一致/三图在 MapConfig+FubenConfig/tId 与 FubenConfig.boss 完全一致）+ e2e 9/9（209 进 S_f1019 → S2C_201 → S2C_17 刷 4 只官方首领且坐标含 (83,88) → **真打 421 轮 C2S_111 约 3s 全灭** → S2C_202 type=1 且 items 非空 → 214 退出回普通图）。已注册进 `acceptance.sh`（139→**141 项**）。
+  5. **踩坑（写进注释）**：`MonsterMsg` 的血量是字符串 `curHp(10)/maxHp(11)`，不是数字 `hp` —— 首版探针 `Number(m.hp)` 恒 NaN，导致「怪物血量>0」假红且「全灭」立即成立（0 轮假绿）；`S2C_202` 是 LootAllocationList，没有 `exp` 字段，只能断 `type===1 && items.length>0`。
+  6. **诚实边界**：三图通关奖励内容表 `Tongguan_T_zzjd_*` / `T_zzjd_5..16` 全仓库不存在（仅 FubenConfig 引用）⇒ 走 fubenRewards 兜底（exp=50 / money=200 / I0050001×3），**不自造件数**；`activityOpenTimeData.txt:17` 的 `tbcqianxi_huodong` 窗口 2025-11-07..11-29 已过期，本服不按墙钟关闭（单机口径）。
+  7. **1395 剧情战斗的取证反转**（下一轮实现依据，报告 `/workspace/.tmp/r259/story-1395.md`，393 行）：文档原写「主线对白表缺失 ⇒ 条件在仓库外」**不成立** —— `PoltData.txt` 有 18 行真实对白（10000–10017），真门是 **`S2C_3.lookPlot` 从未下发**（`proto` 有 `int32 lookPlot=19`，`server/src` 全仓 0 命中）⇒ PlotMainUI 永不打开；且 1392/1393/1394 三个 handler 缺失会让客户端 `_msgCallBackMap` 永久挂起。ROADMAP 该族状态已改 `deferred-internal`。
 
 - **第258轮（交付链一键复现 · L0-L9 收敛成命令 · 交付链首次进门禁）**：目标第 ③ 项「客户端补丁与交付链一键复现」本轮落地。此前这条链是**文档里的手敲序列**（`docs/hotpatch-deploy-m4.md:64-68` 五条 + `docs/real-device-acceptance.md:229-233` 四步），且有**两个脚本只存在于 /workspace/.tmp**（本地 CDN `r230/cdn-proxy.mjs`、宿主侧中继 `/tmp/relay9100.py`）——清一次临时目录，真机验收链就断了。
   1. **顶层编排** `tools/deliver.sh`（子命令 `preflight / prepare / client / bundle / serve / cycle / apk / all / print-constants`）：把「官方基线 → 打补丁 index.js → 替换 CDN 地址成 bundle → 推到设备 → 起服 + CDN + 中继 → 跑 rd-cycle」串成一条命令。`preflight` 10 项前置（基线 md5/size、manifest md5、补丁 spec、基线备份、APK、签名器、keystore、存档）任一不齐就直接拒跑。

@@ -110,6 +110,7 @@ import { RC_GIFT_VER, rcApply, rcClaimSlot, rcGiftBuy, rcGiftListPayload, rcGift
 // 第 145 轮：帮派 Boss 伤害榜/战报/详情（276 / 281，275 复用同一合成器）+ 活动小游戏与广告回执
 import { gbAccBody, gbLogBody, gbMapIdOf, gbRankBody } from './guildbossharm.ts';
 import { gbAward, gbBox, gbDamage, gbFund, gbJx, gbListBody, gbReset, gbSummon } from './guildboss.ts';
+import { actFubenSpawns, isActFuBen } from './actfuben.ts';
 import { adFinished, adPlayStatus, fishFinish, fishStart, guiNaFinish, guiNaStart } from './actplay.ts';
 import { adClaim, adRemaining, adRowsForLevel } from './adlw.ts';
 import { guildMoTaLogPayload } from './guildmotamore.ts';
@@ -15341,7 +15342,7 @@ function onMonsterDead(ctx: Ctx, id: string) {
   setTimeout(() => {
     if (!ctx.monsters.has(id)) return;
     // 副本已结算就不再重生，避免通关后场上又冒出怪
-    if (ctx.fubenCleared && isCopyMap(String(ctx.player?.mapId ?? ''))) return;
+    if (ctx.fubenCleared && (isCopyMap(String(ctx.player?.mapId ?? '')) || isActFuBen(String(ctx.player?.mapId ?? '')))) return;
     const nid = `${m.tId}-r${(Date.now() % 1000000).toString(36)}`;
     ctx.monsters.delete(id);
     m.id = nid;
@@ -15461,8 +15462,10 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
   if (fubenRowOf(mapId)) fsReset(p, mapId);
   // 第 207 轮：公会龙 / 终极 Boss 图同样要记住回城图（它们不是 isCopyMap）
   if (glSceneOfMap(mapId) && !glSceneOfMap(prevMap)) p.returnMapId = prevMap || 'm1001';
-  if (isCopyMap(mapId)) {
-    if (!isCopyMap(prevMap)) p.returnMapId = prevMap || 'm1001';
+  // 第 259 轮：TBC 活动副本（S_f1019/20/21）不是 isCopyMap（前缀 S_ 不匹配 /^f\d+/），
+  //   但同样要记回城图、复位通关标记与计时，否则打完不结算、退出回不去。
+  if (isCopyMap(mapId) || isActFuBen(mapId)) {
+    if (!isCopyMap(prevMap) && !isActFuBen(prevMap)) p.returnMapId = prevMap || 'm1001';
     ctx.fubenCleared = false;
     ctx.fubenEnterAt = Date.now();
     // 第 140 轮：大秘境进图复位本轮击杀计数与层数（806 击杀进度 / 800 结算层数用）
@@ -15574,6 +15577,13 @@ function spawnForMap(ctx: Ctx) {
       tId, x: (def?.x ?? 20) + (i % 2) * 4, y: (def?.y ?? 20) - 4 - Math.floor(i / 2) * 4, respawnSec: 0,
     }));
     if (pts.length) ctx.log('GUILD LONG SPAWN ' + String(p.mapId) + ' scene=' + glMapScene + ' tids=' + bosses.join(','));
+  }
+  // 第 259 轮：TBC 活动副本（S_f1019/20/21）。坐标不自己摆位，直接取 TuiJianGuaJiData 的官方推荐挂机点
+  //   （zuobiao="S_f1019,83,88"，monsterID 与 FubenConfig.boss 的四个首领逐一对应）。
+  if (!pts.length && isActFuBen(String(p.mapId))) {
+    const actRows = actFubenSpawns(String(p.mapId));
+    pts = actRows.map((r) => ({ tId: r.tId, x: r.x, y: r.y, respawnSec: 30 }));
+    if (pts.length) ctx.log('ACT FUBEN SPAWN ' + String(p.mapId) + ' n=' + pts.length + ' tids=' + actRows.map((r) => r.tId).join(','));
   }
   if (!pts.length && isCopyMap(String(p.mapId))) {
     // 副本没手工配刷怪点时，用 FubenConfig 的首领列表按行列自动摆位
@@ -16591,7 +16601,7 @@ function maybeFubenClear(ctx: Ctx): void {
   const mapId = String(p.mapId ?? '');
   // 第 140 轮：大秘境（isBigMiJingMap）也走同一套通关结算 —— 原来只判 isDungeonMap，
   // 导致 fmj* 打完不清图、也永远不发 202/799/800。
-  if (!isCopyMap(mapId)) return;
+  if (!isCopyMap(mapId) && !isActFuBen(mapId)) return;
   for (const m of ctx.monsters.values()) if (!m.dead) return;
 
   ctx.fubenCleared = true;
