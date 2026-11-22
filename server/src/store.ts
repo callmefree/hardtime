@@ -820,6 +820,9 @@ export class World {
       mounts: ['5000001'],
       maJiuLv: 0,
       doneTasks: [],
+      // 第 266 轮：新角色自带普通攻击（SkillData id=10000 / realId 10000001），
+      // 客户端公共技能 defaultSkillId=1e4 依赖它，缺了玩家无法普攻。
+      skills: [{ id: '10000', lv: 1 }],
     cards: {},
     };
     this.data.players.push(p);

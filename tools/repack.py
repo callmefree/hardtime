@@ -77,6 +77,26 @@ ATTR_ANCHOR = b"initMainData(e){const t=_.playerData.netData;"
 ATTR_REPL = (b'initMainData(e){console.log("[PATCH] initMainData n=",e.attrs?e.attrs.length:-1,'
              b'JSON.stringify((e.attrs||[]).filter(function(a){return a.key==20054}))),'
              b'const t=_.playerData.netData;')
+# 调试用（DBG_ATK=1）：把「玩家不出手」的每一道门禁打出来（每 1.5s 一行）
+ATK_ANCHOR = b"checkUseBaseAttack(t=!1){const e=f.playerData,a=f.player;if(a.isMoving())return;"
+ATK_REPL = (b'checkUseBaseAttack(t=!1){const e=f.playerData,a=f.player;try{'
+            b'if(!globalThis.__atkdbg||Date.now()-globalThis.__atkdbg>1500){globalThis.__atkdbg=Date.now();'
+            b'const _t=A.instance.getThing(e.targetId);'
+            b'console.log("[ATKDBG] mov="+a.isMoving()+" voc="+e.vocation+" act="+a.actionType'
+            b'+" tid="+e.targetId+" have="+(_t?1:0)+" ing="+a.IsSkillIng'
+            b'+" pre="+L.getInstance().PreUseSkill+" nxt="+this.nextBaseAtkTime'
+            b'+" now="+P.clientRealTime+" dis="+e.getNetValue(p.net_skill_dis));}}catch(_e){'
+            b'console.log("[ATKDBG] err "+_e)}if(a.isMoving())return;')
+# 调试用（DBG_ATK=1）：SkillControl.useSkill 的六道门禁逐个求值打印
+USESK_ANCHOR = b"useSkill(e=0,l=!1,i=!1,n=!1){let a=U.playerData,s=H.instance.getThing(a.targetId);"
+USESK_REPL = (b'useSkill(e=0,l=!1,i=!1,n=!1){let a=U.playerData,s=H.instance.getThing(a.targetId);'
+              b'try{const _e0=(e||oe.getInstance().defaultSkillId),_sk=K.getSkill(_e0),_m=_sk&&_sk.model;'
+              b'if(_m){console.log("[ATKSK] id="+_e0+" dist="+_m.distance+" scope="+_m.mainAttrScope'
+              b'+" needT="+_m.needTarget+" exp="+_m.expend+" cd="+_m.cd'
+              b'+" canRel="+oe.checkCanRelease(_e0,s)+" cdOK="+oe.checkCd(_e0)'
+              b'+" expOK="+oe.checkExpend(_e0)+" tgtOK="+(s?t(s,!0):"noth")'
+              b'+" posOK="+(s?oe.checkPosCanAttack(s.getLogicPos().x,s.getLogicPos().y,s.node.position,_m.distance):"-"));}'
+              b'else console.log("[ATKSK] no-skill "+_e0);}catch(_er){console.log("[ATKSK] err "+_er)}')
 MOUNT_ANCHOR = b"setMount(e,i){if(e){this.bodyNode.setPosition(-100,0);"
 MOUNT_REPL = b'setMount(e,i){console.log("[PATCH] setMount",e);if(e){this.bodyNode.setPosition(-100,0);'
 
@@ -130,6 +150,13 @@ def patch_js(data: bytes, ip: str, cdn: str, res_cdn: str, guide: bool = False) 
             b"showGuideView(e,t=!0){if(!globalThis.__HT_GUIDE)return;const i=c.getData(v.GuideData2,e);",
             1,
         )
+    if os.environ.get("DBG_ATK"):
+        if out.count(ATK_ANCHOR) != 1:
+            raise SystemExit(f"atk anchor count = {out.count(ATK_ANCHOR)} (expected 1)")
+        out = out.replace(ATK_ANCHOR, ATK_REPL, 1)
+        if out.count(USESK_ANCHOR) != 1:
+            raise SystemExit(f"useskill anchor count = {out.count(USESK_ANCHOR)} (expected 1)")
+        out = out.replace(USESK_ANCHOR, USESK_REPL, 1)
     if os.environ.get("DBG_MOUNT"):
         if out.count(MOUNT_ANCHOR) != 1:
             raise SystemExit(f"mount anchor count = {out.count(MOUNT_ANCHOR)} (expected 1)")

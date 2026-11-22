@@ -1,0 +1,112 @@
+/** 战斗属性聚合（第 267 轮：让装备真参与攻防）。
+ *
+ * 背景（真机取证）：玩家伤害公式原本只有「等级攻击 + 强化加成」，完全不读已穿装备；
+ * 玩家受伤也是原值直扣，护甲不参与；角色面板读的 net_minAttack(1)/net_maxAttack(3)/net_defense(2)
+ * 服务端从不下发 ⇒ 面板「伤害 0-0」「护甲 0」，穿装备对战斗零影响。
+ *
+ * 取值顺序（R5：仓库内推导优先，缺列才用本地设计值并显式标注）：
+ *   1) EquipsData.mainAttr_*（4779 行里 632 行有真值，键名见 ItemAttData.txt：
+ *      minAttackVal=最小攻击 / maxAttackVal=最大攻击 / defenseVal=护甲）；
+ *   2) 该行 mainAttr 为空且 random=1（实例随机属性，EquipRandomData.txt 只给属性名
+ *      没有数值区间、存档里也没存 roll 结果）⇒ 用本地设计值兜底（非官方还原），
+ *      按 itemLv / quality 线性折算，量级刻意压小，保证「有装备比没装备强」但不失衡。
+ */
+import { getEquip } from './equips.ts';
+import { statsOf } from './progress.ts';
+import { strenBonus } from './strengthen.ts';
+import type { PlayerRecord } from './store.ts';
+
+export interface CombatStats {
+  /** 单次攻击伤害下限 */
+  minAtk: number;
+  /** 单次攻击伤害上限 */
+  maxAtk: number;
+  /** 护甲（减伤用） */
+  defense: number;
+  /** 参与聚合的已穿装备件数（自测/日志用） */
+  equips: number;
+  /** 装备贡献拆分（自测断言用） */
+  eqAtkMin: number;
+  eqAtkMax: number;
+  eqDef: number;
+}
+
+/** 已穿装备的袋位：bag=3 是身上栏位，bag=2 是另一套装备页（客户端 bodyEquip1/2）。 */
+const EQUIPPED_BAGS = new Set([2, 3]);
+
+/** tempId 可能带实例后缀（存档里见过 F03000001a）——表里只有 F03000001。 */
+function lookupEquip(tempId: string) {
+  const id = String(tempId ?? '');
+  if (!id) return null;
+  return getEquip(id) ?? getEquip(id.replace(/[a-z]+$/i, ''));
+}
+
+export function combatStatsOf(p: PlayerRecord): CombatStats {
+  const s = statsOf(p.lv);
+  const stren = strenBonus(p.strengLvs ?? {});
+  let eqAtkMin = 0;
+  let eqAtkMax = 0;
+  let eqDef = 0;
+  let equips = 0;
+  for (const it of p.items ?? []) {
+    if (!EQUIPPED_BAGS.has(Number(it.bag))) continue;
+    const def = lookupEquip(String(it.tempId ?? ''));
+    if (!def) continue;
+    equips += 1;
+    let touched = false;
+    for (const pair of def.mainAttr ?? []) {
+      const v = Number(pair.strValue2);
+      if (!Number.isFinite(v) || v === 0) continue;
+      if (pair.strValue === 'minAttackVal') { eqAtkMin += v; touched = true; }
+      else if (pair.strValue === 'maxAttackVal') { eqAtkMax += v; touched = true; }
+      else if (pair.strValue === 'defenseVal') { eqDef += v; touched = true; }
+      // 百分比类（minAttackRate / maxAttackRate / defenseRate …）暂不参与，避免与基础值重复放大
+    }
+    if (touched) continue;
+    // 本地设计值·非官方还原：random=1 的装备在配置里没有可查的属性区间
+    const lv = Math.max(1, def.itemLv || 1);
+    const q = Math.max(1, def.quality || 1);
+    if (def.equipMainType === 1) {
+      eqAtkMin += 2 + lv + Math.floor(q / 2);
+      eqAtkMax += 4 + lv * 2 + q;
+    } else {
+      eqDef += 1 + lv + q;
+    }
+  }
+  const base = s.attack + stren.atk;
+  return {
+    minAtk: base + eqAtkMin,
+    maxAtk: base + Math.max(eqAtkMax, eqAtkMin),
+    defense: s.defense + eqDef,
+    equips,
+    eqAtkMin,
+    eqAtkMax,
+    eqDef,
+  };
+}
+
+/** 掷一次玩家伤害（区间取 EquipsData 的最小/最大攻击）。 */
+export function rollPlayerAttack(c: CombatStats): number {
+  const lo = Math.min(c.minAtk, c.maxAtk);
+  const hi = Math.max(c.minAtk, c.maxAtk);
+  if (hi <= lo) return lo;
+  return lo + Math.floor(Math.random() * (hi - lo + 1));
+}
+
+/** 护甲减伤：defense/(defense+K) 线性占比（K 为本地设计值，护甲 300 时减伤 50%）。 */
+const ARMOR_K = 300;
+export function mitigate(hit: number, defense: number): number {
+  const d = Math.max(0, Number(defense) || 0);
+  const cut = d / (d + ARMOR_K);
+  return Math.max(1, Math.round(hit * (1 - cut)));
+}
+
+/** 下发到客户端的战斗属性（net_minAttack=1 / net_defense=2 / net_maxAttack=3）。 */
+export function combatAttrsOf(p: PlayerRecord): Array<{ key: number; value: string }> {
+  const c = combatStatsOf(p);
+  return [
+    { key: 1, value: String(c.minAtk) },
+    { key: 3, value: String(c.maxAtk) },
+    { key: 2, value: String(c.defense) },
+  ];
+}
