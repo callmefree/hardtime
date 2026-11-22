@@ -1044,6 +1044,7 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
 - 114/115/116：免吟唱/免消耗需天赋或 buff 效果发放源，585 张配置表扫 `singChange`/`expendChange` 零命中（`aiWaitRelease` 只在 `SkillData` 表头出现一次）。
 - 117/119/122 缺 cd/ignoreCon/ignoreHp 配置；118 无 `path_guide` 几何；197 缺天赋点发放公式（`talentPoint` 恒 0）。
 - 933 无职业战令赛季窗口（`ZhanLingCLData` 只有 `buyHuoYueDu=3` / `lastDays=5`）；1501/1791 世界 Boss 场景无入场链路。
+  - **第 261 轮订正（已落地）**：1501/1791 是「玩家被击杀弹窗」不是世界 Boss 广播，且两个场景都在配置里 —— 活动三图 `S_f1019/20/21`（第 259 轮已真可玩）、世界 Boss 图 `shiJieBossData.mapId=fns005`。真门只是「1501/1791 无 handler + 死亡点只推 953」；现由 `server/src/tbcrelive.ts` + `index.ts` 死亡点分流落地，退出号 1502/1792 复用 `S2C_201` 带 uuid 回包，探针 `tools/check-tbcrelive.mjs`（unit 26/26、e2e hot 11/11 + 老表 8/8）。**不要**把 `fns002` 当活动图：它 `MapConfig.rules` 为空，`TBCEveReliveDlg` 会自关且不清 `net_dead`。
 - 1795 的 `MapConfig.allTime` 客户端不读（全仓零命中），无停留阈值；1503/1697 的 `CollectData.mapId` 整列为空。
 - 1852/1853 缺 `tanXianCost`（`updateBallCount()` 会 TypeError）；724 的 `fubenZhuFuData.txt` 0 数据行（`maxRevive` 读到 undefined）。
 - 779 是纯远程客服二维码图无事件语义；1351 的 `HuiGuiActRWData.serProgress` 162 行全空；~~1395 对白由客户端按血量比例取，无服务端表~~（**第 259 轮订正**：`PoltData.txt` 有 18 行真实对白，且客户端 `showFightDialogue` 的 switch 已排除 10009/10010/10011 三档血线对白、只能由服务端推 1395 渲染；真门是 `S2C_3.lookPlot` 从未下发 + 1392/1393/1394 三个 handler 缺失 + `jq1001` 无刷怪点，见 `docs/ROADMAP.md` 的 plot-content 族）。

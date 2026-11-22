@@ -216,37 +216,41 @@ const FAMILIES = [
   {
     slug: 'talent-point',
     status: 'deferred-external',
-    basis: 'VocationTalentData 1234 行有 needPoint，但无总点数来源配置；客户端 net_talent_point 由服务端给，本服无该字段与学习台账。',
+    basis: '配置齐全（VocationTalentData 1233 行含 needPoint、TalentOpenData 9 行），但本服没有任何天赋点台账：net_talent_point 在 server/src 零命中、190/191/192 三个 handler 全为原样回显、ssTalentChange 零调用。',
     title: '职业天赋点缺台账与学习协议（197）',
     ids: [197],
     why: 'S2C_197 是 TalentManager.updateExtraTalent：把 {it1:职业, it2:额外点数} 写进 vocationExtraTalentPoint（it3 非 0 走 TBC 那套）。' +
-      '服务端有 C2S_190/191/192 天赋三件套 handler，但三个 handler 都是**原样回显**（index.ts:12723/12733/12738，注释写明是为了让客户端面板不崩），' +
+      '服务端有 C2S_190/191/192 天赋三件套 handler，但三个 handler 都是**原样回显**（index.ts:13630/13640/13645，注释写明是为了让客户端面板不崩），' +
       'PlayerRecord 里没有天赋点字段，playerview.ts:141 的 talentPoint: 0 是 SkillMsg 里逐技能字段、与 197 无关；也没有「学习/重置天赋」的 C2S。' +
-      '配置侧 VocationTalentData（1231 行）与 TalentOpenData（7 行）齐全，缺的是点数来源与已学集合。',
+      '唯一含 talentPoint 列的 ShenqiData/ShenqiPiFuData 走 ShenQiManager 另一套 Map（shenqi.ts:465-471 不读该列），不能复用。',
     need: '天赋点来源（升级/任务/道具）与天赋学习台账（已学节点 + 已用点数），并把 190/191/192 从回显改成真校验。',
     after: '解锁 197，并让天赋面板的三件套具备真实状态。'
   },
   {
     slug: 'tbc-relive',
-    status: 'deferred-external',
-    basis: '无 TBC 前夕副本与世界 Boss 场景实体（worldboss.ts 只有时间窗与商店/排行，无场景内死亡）。',
-    title: 'TBC 前夕 / 世界 Boss 复活弹窗缺内容实体（1501、1791）',
+    status: 'done',
+    basis: '第 261 轮已全部落地（server/src/tbcrelive.ts + index.ts 死亡点接线 + 1502/1792 退出 + tools/check-tbcrelive.mjs unit 26/26、e2e hot 11/11 + 老表 8/8）：活动图 S_f1019/20/21（第 259 轮已真可玩）走 1501、世界 Boss 图 fns005（shiJieBossData.mapId）走 1791；' +
+      '两种面板与通用 953 互斥，老表 isHot() 门控下两个都不推，退出号 1502/1792 复用 enterMapAt 的 S2C_201 带 uuid 回包。' +
+      '第 259 轮复核已推翻原判「无场景实体」：TBC 三图与 shiJieBossData 都在配置里，真门是「1501/1791 无 handler + 死亡点只推 953」。',
+    title: 'TBC 活动图 / 世界 Boss 图阵亡复活面板（1501/1502、1791/1792）',
     ids: [1501, 1791],
-    why: '客户端 S2C_1501 与 S2C_1791 都弹同一个 TBCEveReliveDlg（id 分别是 tbceve / worldboss），并把玩家置 net_dead；两个号要的是「TBC 前夕副本」与「世界 Boss 场景」里的真实阵亡与复活事件。' +
-      '本服没有这两个场景实体（worldboss.ts 只建模了 sjPhase 时间窗与 1782/1784/1793/1794 商店与排行，没有场景内死亡）。',
-    need: 'TBC 前夕副本与世界 Boss 场景本体（进入/刷怪/阵亡/复活结算），或明确放弃这两个玩法。',
-    after: '解锁 1501/1791；1781 已能播报窗口，接上场景后复活链路才闭合。'
+    why: '客户端 S2C_1501 与 S2C_1791 都弹同一个 TBCEveReliveDlg（id 分别是 tbceve / worldboss），并把玩家置 net_dead；点击「离开」由 LikeDaoYingMapManager.getFuBenDieExitMsgId 发 C2S_1502 / C2S_1792。' +
+      '面板正文是 strValue2（击杀者名）+ SCRIPTFANYI002004，世界 Boss 面板追加 strValue3（本次伤害）+ SCRIPTFANYI002005。',
+    need: '阵亡点按地图分流：活动图推 1501、世界 Boss 图推 1791，并补 1502/1792 退出（复活 + 回到 returnMapId）。',
+    after: '解锁 1501/1791 与 1502/1792 四个号；与通用 953 复活变强面板互斥，避免同时弹两个面板。'
   },
   {
     slug: 'gate-boss',
-    status: 'deferred-external',
-    basis: '本服地图是 FubenConfig 静态表，无传送门生成器、无世界 Boss 关卡与广播触发点。',
-    title: '传送门与世界 Boss 广播缺关卡/实体（1503、1697）',
+    status: 'deferred-internal',
+    basis: '两个号都不需要「新场景实体」：1503 在 FubenView 里只驱动 menNode.active（UI 节点信号，C2S_541 已纯回显），缺的是「何时开门」的地图绑定；' +
+      '1697 的 payload 客户端在真用（FubenView 当 menId、MTManager 播 mt_chuansongmen），缺的是魔塔副本 Boss 定义（Mt_LDBS1000001..3 只在 MTConstData 出现、MonsterData 无行）。',
+    title: '传送门开门时机与魔塔传送门广播缺数据源（1503、1697）',
     ids: [1503, 1697],
-    why: 'S2C_1503 在 FubenView 里是 menId = i.str（把玩家拉进指定传送门），S2C_1697 在 MTManager 里是世界 Boss 广播；两者都需要「真实传送门实体」与「世界 Boss 关卡」。' +
-      '本服地图是 FubenConfig 静态表，没有传送门生成器，也没有世界 Boss 关卡与广播触发点。',
-    need: '传送门实体（生成/进入/冷却）与世界 Boss 关卡（刷怪/血量/广播触发）。',
-    after: '解锁 1503/1697 两个下发点。'
+    why: 'S2C_1503 在 FubenView 里是 menId = i.str（把玩家拉进指定传送门），S2C_1697 被 FubenView 当 menId、并被 MTManager.dealMsg_1697 播 mt_chuansongmen 特效。' +
+      '第 261 轮复核：1503 卡在 CollectData.txt 88 行的 mapId/mapPoints/mapPointsicon/referPoints 全部为空（无官方开门时机依据，只能本地设计值）；' +
+      '1697 卡在魔塔副本首领 Mt_LDBS1000001..3 在 585 张配置表里只存在于 MTConstData、MonsterData 无对应行（mota.ts 阶段机纯时间驱动、无楼层进度）。',
+    need: '1503：给定「哪张图/哪个进度开哪扇门」的设计值与账本；1697：补魔塔副本首领定义或改由现有怪物驱动楼层进度。',
+    after: '解锁 1503/1697 两个下发点（均属本地设计值·非官方还原，落地时必须标注口径）。'
   },
   {
     slug: 'plot-content',
@@ -433,6 +437,7 @@ L.push('> 待拍板问题定案（第 220 轮，R7 授权代理自决）：q7 �
 L.push('> 解禁口径重定义（第 225 轮，P7 卡片按 R8 自批准；用户明确选择「自设计值 + 模拟充值，统一标注本地设计值·非官方还原」）：①充值族（pay-callback 475/478/479/1612/2132-2138、dead-functions 1703/1761、recharge-task 1446/1864）从 out-of-scope 改为 deferred-internal——走本地模拟充值（GM 模拟到账 + recharge_orders 台账，标注未接支付平台），充值口径条件按台账流水真实判定；②forbidden 36 踢下线 → 复用现有 kickSameRole 本服语义、42 跨服请求 → 本服化实现、45 同步解禁；③跨服族（quick3v3 等）改为本服化对局；④归档不变项：i18n-pop 1795 / kefu-code 779（仓库内外部条件，无自设计依据）与 C 类 5 号（183/185/194/50/726/1505 中确认无客户端行为的部分）仅书面归档；⑤所有自设计值必须满足新 R5 三条：仓库内配置可推导 + 写明依据 + 探针可验证闭环，代码统一标注「本地设计值·非官方还原」。归类状态以 Phase 2 落地时逐族回改本生成器为准。');
 L.push('> 第 259 轮订正（据 r258 复核报告 /workspace/.tmp/r258/gap-recheck.md 与 r259 两份取证逐条复核，仅改口径不改号数）：①plot-content 原写「只有 TBCPlotData、无主线对白表」错——PoltData.txt 有 18 行主线对白（10000-10017），真门是 S2C_3.lookPlot 从未下发 + 1392/1393/1394 三个 handler 缺失 + jq1001 无刷怪点，改 deferred-internal；1504 判定「不该发」（客户端收到 0==e.it 会把三图移出副本列表），三图可玩已由 server/src/actfuben.ts 落地（探针 unit 17 + e2e 9 全绿）。②tantan 原写「仓库不含客户端 bundle」错——backups/cache-20261114-after/gamecaches/17946534812492.bin 含 tanXianCost（I0120061,1），真卡点是服务端 ItemData.txt 缺 I0120061，改 deferred-internal。③recharge-task 原写「全仓无充值流水」错——server/src/recharge.ts 已有 orders 台账与 rcStateOf 累计；且「AprilFoolsGift3Data 不存在」张冠李戴（真实条件表是 AprilFoolsYuanJingData.txt），按第 225 轮 P7 口径本来就该是 deferred-internal，现回改。④1795 文案语义订正为「场景停留上限结算」提示（ScriptFanYiData.txt:2392），仍无触发源 ⇒ 维持 out-of-scope。⑤仍待订正的措辞（下一轮）：197 行号漂移、1501 可解锁 / 1791 应降 deferred-internal、1503 门实体与 1697 缺触发事件的表述。');
 L.push('> 第 260 轮订正（主线剧情战斗 1395 已落地，plot-content 整族 done）：①S2C_3 补 lookPlot（plotDone==2 ? 2 : 1）—— 客户端 LoadingUI/MainManager 判 lookPlot != 1 才进 PlotMainUI，此前从不下发 ⇒ 剧情 UI 永不打开，这是「1395 缺条件」的真正卡点，不是缺对白表；②server/src/plot.ts 真读 PoltConstantData.txt（0.99/0.9/0.8/0.6/0.4/0.2 六档血线）与 FubenConfig.boss / MapConfig.inPoints，plotCrossed 用左开右闭区间（cur <= blood < prev）保证同一血线只推一次；③jq1001 刷怪只有 FubenConfig.boss 那一只，落点 = 官方 inPoints(88,43) 沿 +y 偏移 4 格 —— 仓库内没有 jq1001 的官方刷怪点（TuiJianGuaJiData/MonsterPointData/FubenBossConfig 均无该图），偏移量标注「本地设计值·非官方还原」；④1392/1393/1394 在 msgmap 里连 resp 类型都没有 ⇒ 只能用 ctx.ack / ctx.push(id,null) 发空载荷帧（老表 proto/gamepb.proto 连 1395 类型都没有，带载荷的推送会走 encodePush「no message type」兜底被丢弃，旧客户端因此完全不受影响）；⑤1504 维持第 259 轮判定「不该发」；⑥319 补跨图寻路兜底（客户端在主城就发 319 请求 Xs_Bs000001 的落点，本图查不到时回 plotSpawns 坐标，否则 startAutoMoveToMap 走不到剧情图）、血线台账改在 enterMapAt 进出图复位（原先只在 plot 刷怪分支置 1，spawns.json 一旦补键就不复位）、1392 加 plotOverPushed 去重（BOSS respawnSec=0 会重生，二次击杀会二次弹结局框）、1395 加 isHot 门控（旧表无该类型，只推台账不推帧）。探针 tools/check-plot1395.mjs unit 35 + e2e 18（老表 12 条降级断言）全绿，验收 141 → 143 项。');
+L.push('> 第 261 轮订正（TBC 阵亡复活面板 1501/1502、1791/1792 已落地，tbc-relive 整族 done；仅改口径不改号数）：①tbc-relive 原判「无 TBC 前夕副本与世界 Boss 场景实体」错 —— TBC 三图 S_f1019/20/21 第 259 轮已真可玩、世界 Boss 图由 shiJieBossData.mapId 给出 fns005，真门只是「1501/1791 无 handler + 死亡点只推 953」；现由 server/src/tbcrelive.ts + index.ts 死亡点分流落地，面板与 953 互斥、老表 isHot() 门控下两个都不推，退出号 1502/1792 复用 enterMapAt 的 S2C_201 带 uuid 回包（tools/check-tbcrelive.mjs unit 26/26、e2e hot 11/11 + 老表 8/8）。②1503 的原判「需真实传送门实体」不成立 —— 客户端只用它驱动 menNode.active（C2S_541 已纯回显），真卡点是 CollectData.txt 88 行 mapId/mapPoints/mapPointsicon/referPoints 全为空、没有官方开门时机依据。③1697 的原判「世界 Boss 广播」也不成立 —— 其 payload 客户端在真用（FubenView 当 menId、MTManager 播 mt_chuansongmen），卡点是魔塔副本首领 Mt_LDBS1000001..3 只存在于 MTConstData、MonsterData 无行。两者据实降为 deferred-internal（本地设计值可落地）。④197 行号漂移已订正（190/191/192 现为 index.ts:13630/13640/13645，VocationTalentData 1233 行、TalentOpenData 9 行），并补记唯一含 talentPoint 列的 ShenqiData 走 ShenQiManager 另一套 Map 不能复用。');
 
 L.push('> 假完成真实化补注（第 228 轮 Phase 3）：覆盖率全绿只说明有下发点，不说明内容真实。重扫后剩余 12 个候选逐号定性/落地——264+356 删掉硬编码的系统欢迎语，改为本进程真实聊天历史（' + q('server/src/chathist.ts') + '，无历史回 code=-1 让客户端整段跳过，绝不伪造 senderId=sys 的行）；748 年兽捐献按 SpringConstData 真扣 juanXianCost / 真发 juanXianReward 并写 p.spring.nianDonate（每单位 +1% 是本地设计值）；1549-1553 英雄纪元改真存档（p.hjy：抽蛋扣 I0120033、strs 长度恒等于抽的次数、集齐领取写 claimed、兑换扣 I0120034）；1340/1341 回归兑换按 HuiGuiActDHData 真扣真发 + p.hgAct.dh 台账；2042/2044 巅峰榜按 rcStateOf(p.recharge).total 判进度并真发 SpringHuodongTaskData.awards，2047 领 SpringLiBaoData.dailyGift（hd_costgold 无累消台账 ⇒ 恒 0 标 unwired）；314 扫荡真结算（server/data/fuben.json 真表 + 315 次数账本，禁止走 fubenRewards() 的 I0050001x3 兜底；客户端 FubenSweepDlg 在发行包里无打开点 ⇒ 只算协议补全）；188 快捷栏改为 p.skillQuick 真台账（客户端上传整栏快照、登录载荷 tag11 回放，旧实现硬编码 skillId=10004 会顶掉玩家第 0 格）。仍归档不动：642 竞技场战报需战斗内核（CombatLog 无生产方）、2053 投掷次数与 321 副本时长在仓库内无数据源、493 属充值礼包族、170 出售行情无 sellPrice 列。');
 L.push('');
@@ -567,7 +572,7 @@ L.push(FENCE + 'bash');
 L.push('node tools/check-coverage-hot.mjs                            # 期望 COVERAGE_GATE_GREEN');
 L.push('node tools/check-proto-compat-full.mjs                        # 期望 PROTO_COMPAT_FULL_OK');
 L.push('bash tools/regress.sh                                         # 默认表全量回归 40/0（需先起 9100）');
-L.push('HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh          # 完整八步 143 项');
+L.push('HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh          # 完整八步 145 项');
 L.push('node tools/coverage-hot.mjs --md docs/proto-coverage-hot.md    # 再生覆盖率文档');
 L.push('node tools/roadmap.mjs                                        # 再生本文件与 issue 草稿');
 L.push(FENCE);

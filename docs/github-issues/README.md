@@ -11,13 +11,12 @@
 | 5 | `05-forbidden.md` | 3 |
 | 6 | `06-skill-runtime.md` | 7 |
 | 7 | `07-talent-point.md` | 1 |
-| 8 | `08-tbc-relive.md` | 2 |
-| 9 | `09-gate-boss.md` | 2 |
-| 10 | `10-plot-content.md` | 2 |
-| 11 | `11-i18n-pop.md` | 1 |
-| 12 | `12-tantan.md` | 2 |
-| 13 | `13-team-wish.md` | 2 |
-| 14 | `14-kefu-code.md` | 1 |
-| 15 | `15-recharge-task.md` | 2 |
-| 16 | `16-device-dual-login.md` | 人工验收 |
+| 8 | `08-gate-boss.md` | 2 |
+| 9 | `09-plot-content.md` | 2 |
+| 10 | `10-i18n-pop.md` | 1 |
+| 11 | `11-tantan.md` | 2 |
+| 12 | `12-team-wish.md` | 2 |
+| 13 | `13-kefu-code.md` | 1 |
+| 14 | `14-recharge-task.md` | 2 |
+| 15 | `15-device-dual-login.md` | 人工验收 |
 

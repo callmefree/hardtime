@@ -14,11 +14,11 @@
 
 ## 归类（第 213 轮复审）
 
-**条件在仓库外**。VocationTalentData 1234 行有 needPoint，但无总点数来源配置；客户端 net_talent_point 由服务端给，本服无该字段与学习台账。
+**条件在仓库外**。配置齐全（VocationTalentData 1233 行含 needPoint、TalentOpenData 9 行），但本服没有任何天赋点台账：net_talent_point 在 server/src 零命中、190/191/192 三个 handler 全为原样回显、ssTalentChange 零调用。
 
 ## 为什么现在做不了
 
-S2C_197 是 TalentManager.updateExtraTalent：把 {it1:职业, it2:额外点数} 写进 vocationExtraTalentPoint（it3 非 0 走 TBC 那套）。服务端有 C2S_190/191/192 天赋三件套 handler，但三个 handler 都是**原样回显**（index.ts:12723/12733/12738，注释写明是为了让客户端面板不崩），PlayerRecord 里没有天赋点字段，playerview.ts:141 的 talentPoint: 0 是 SkillMsg 里逐技能字段、与 197 无关；也没有「学习/重置天赋」的 C2S。配置侧 VocationTalentData（1231 行）与 TalentOpenData（7 行）齐全，缺的是点数来源与已学集合。
+S2C_197 是 TalentManager.updateExtraTalent：把 {it1:职业, it2:额外点数} 写进 vocationExtraTalentPoint（it3 非 0 走 TBC 那套）。服务端有 C2S_190/191/192 天赋三件套 handler，但三个 handler 都是**原样回显**（index.ts:13630/13640/13645，注释写明是为了让客户端面板不崩），PlayerRecord 里没有天赋点字段，playerview.ts:141 的 talentPoint: 0 是 SkillMsg 里逐技能字段、与 197 无关；也没有「学习/重置天赋」的 C2S。唯一含 talentPoint 列的 ShenqiData/ShenqiPiFuData 走 ShenQiManager 另一套 Map（shenqi.ts:465-471 不读该列），不能复用。
 
 ## 解锁条件
 

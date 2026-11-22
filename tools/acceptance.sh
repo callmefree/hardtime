@@ -123,6 +123,8 @@ run guild_boss        node tools/check-guildboss.mjs
 run act_fuben         node tools/check-actfuben.mjs
 # 第 260 轮：主线剧情战斗（S2C_3.lookPlot + jq1001 剧本 BOSS + 1395 血线对白 + 1392/1393 收尾）
 run plot1395          node tools/check-plot1395.mjs
+# 第 261 轮：TBC 阵亡复活面板（活动图 1501/1502、世界 Boss 图 1791/1792；两种面板与 953 互斥）
+run tbcrelive         node tools/check-tbcrelive.mjs
 run mota              node tools/check-mota.mjs
 run player_menu       node tools/check-player-menu.mjs
 run room_sync         node tools/check-room-sync.mjs
@@ -155,6 +157,7 @@ run guild_mine_unit   node tools/check-guildmine.mjs --unit
 run guildboss_unit    node tools/check-guildboss.mjs --unit
 run actfuben_unit     node tools/check-actfuben.mjs --unit
 run plot1395_unit     node tools/check-plot1395.mjs --unit
+run tbcrelive_unit    node tools/check-tbcrelive.mjs --unit
 run fuwen_unit        node tools/check-fuwen.mjs --unit
 run kaorou_unit       node tools/check-kaorou.mjs --unit
 run rank_unit         node tools/check-rank.mjs --unit

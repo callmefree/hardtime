@@ -113,6 +113,8 @@ import { gbAward, gbBox, gbDamage, gbFund, gbJx, gbListBody, gbReset, gbSummon }
 import { actFubenSpawns, isActFuBen } from './actfuben.ts';
 // 第 260 轮：主线剧情战斗（jq1001 诺克蒂丝）——血线对白纯函数 + 剧本刷怪点
 import { PLOT_MAP, plotBossOf, plotCrossed, plotSpawns } from './plot.ts';
+// 第 261 轮：TBC 阵亡面板（1501/1502 活动副本、1791/1792 世界 Boss），见 server/src/tbcrelive.ts
+import { TB_RELIVE_IDS, tbReliveBody, tbReliveKindOf } from './tbcrelive.ts';
 import { adFinished, adPlayStatus, fishFinish, fishStart, guiNaFinish, guiNaStart } from './actplay.ts';
 import { adClaim, adRemaining, adRowsForLevel } from './adlw.ts';
 import { guildMoTaLogPayload } from './guildmotamore.ts';
@@ -14185,6 +14187,22 @@ const handlers: Record<number, Handler> = {
         delete ctx.plotRate;
         world.save();
         act = 'plot-reset ' + p.id;
+      } else if (cmd.cmd === 'hp') {
+        // hp,<n>：把当前血量置成 n（重测 TBC 阵亡面板 1501/1791 用：hp,1 后让怪一击打死）。
+        // 只动本连接的血量快照（ctx.hp 是战斗真源），并推 11 让客户端血条同步。
+        const n0 = Math.max(0, Math.min(999999999, Math.trunc(Number(cmd.args[0]) || 0)));
+        ctx.hp = n0;
+        p.hp = n0;
+        ctx.send(11, { id: p.id, attrs: [{ key: ATT.currHp, value: String(n0) }] }, 0, 0);
+        act = 'hp ' + n0;
+      } else if (cmd.cmd === 'tp') {
+        // tp,<x>,<y>：把服务端的玩家坐标挪过去（重测阵亡/进场类链路用，配合 hp 让最近的怪一击打死）。
+        // 只改本连接的服务端坐标（ctx.px/py 是怪物 AI 的判断真源）；客户端自身位置由后续进图帧纠正。
+        const tx0 = Math.trunc(Number(cmd.args[0]) || 0);
+        const ty0 = Math.trunc(Number(cmd.args[1]) || 0);
+        ctx.px = tx0;
+        ctx.py = ty0;
+        act = 'tp ' + tx0 + ',' + ty0;
       } else if (cmd.cmd === 'gbReset') {
         // gbReset：清空本公会全部帮派 Boss 台账（重测 271–274 用）。
         const n = gbReset(p);
@@ -14591,6 +14609,11 @@ const handlers: Record<number, Handler> = {
     // 客户端用 sendMsgCallBack(D.S2C_1394, ...) 发这个号（自身的 bug 用法），不回 ack 它的回调会一直挂着。
     ackCode(ctx, 1394, 0, uuid);
   },
+  // ---- 第 261 轮：TBC 阵亡面板的两个出口（roadmap 族 tbc-relive）----
+  // 1502：活动副本（S_f1019/20/21）阵亡面板的「离开」；1792：世界 Boss（fns005）阵亡面板的「离开」。
+  // 两号在 hot/old 两表都没有 req/resp 类型 ⇒ 只能靠 enterMapAt 的 S2C_201 带 uuid 回包（同 214 口径）。
+  1502: (_d, ctx, uuid) => tbReliveExit(1502, ctx, uuid),
+  1792: (_d, ctx, uuid) => tbReliveExit(1792, ctx, uuid),
   // ---- 第 189 轮 Batch-B4：1415 魔塔预伤害退出（降级：无 1412 生产者，只清标记） ----
   1415: (d, ctx, uuid) => {
     if (!isHot()) return ackCode(ctx, 1415, 0, uuid);
@@ -15256,7 +15279,28 @@ function aiStep(ctx: Ctx) {
         }, 0, 0);
         // 第 191 轮：953 复活变强弹窗（通用）。客户端 showDlg(ReliveBianQiangDlg, t) 只把 t 当 data 透传，
         // 真正的死亡快照走已在实现的 C2S_123；OLD 表没有 953 resp ⇒ 仅 HOT 下发。
-        if (isHot()) ctx.push(953, { intValue: 0, intValue2: 0, strValue: String(p.mapId ?? '') }, 0, 0);
+        // 第 261 轮：TBC 活动图（S_f1019/20/21）与世界 Boss 图（shiJieBossData.mapId=fns005）改弹
+        //   TBCEveReliveDlg 族（1501 / 1791）——两种面板互斥，否则客户端会同时弹两个复活面板。
+        //   击杀者名取 MonsterData.name、伤害取本次 hit；老表没有 1501/1791 的 resp ⇒ isHot() 门控，
+        //   老表下既不弹 TBC 面板也不弹 953（953 老表同样没有 resp），只留日志。
+        // 第 261 轮记账：推送点写成字面量（1501/1791）而不是 ids.push 变量 ——
+        //   覆盖率门禁 check-coverage-hot.mjs 是按字面量 msgId 静态扫描 send/push 的，
+        //   写成变量会被算成「未下发」，S2C 缺口数字就不会跟着真实现下降。
+        const tbKind = tbReliveKindOf(String(p.mapId ?? ''));
+        if (tbKind) {
+          const tbBody = tbReliveBody(String(p.mapId ?? ''), String(mdef?.name ?? m.id), hit);
+          if (isHot() && tbKind === 'tbceve') {
+            ctx.push(1501, tbBody, 0, 0);
+            ctx.log(`TB RELIVE 1501 kind=${tbKind} map=${String(p.mapId ?? '')} killer=${String(mdef?.name ?? m.id)} dmg=${hit}`);
+          } else if (isHot() && tbKind === 'worldboss') {
+            ctx.push(1791, tbBody, 0, 0);
+            ctx.log(`TB RELIVE 1791 kind=${tbKind} map=${String(p.mapId ?? '')} killer=${String(mdef?.name ?? m.id)} dmg=${hit}`);
+          } else {
+            ctx.log(`TB RELIVE skip(old proto) kind=${tbKind} map=${String(p.mapId ?? '')} exitIds=${TB_RELIVE_IDS[tbKind].exit}`);
+          }
+        } else if (isHot()) {
+          ctx.push(953, { intValue: 0, intValue2: 0, strValue: String(p.mapId ?? '') }, 0, 0);
+        }
         // 兜底：12 秒没收到 C2S_22 就自动原地复活，避免卡在死亡面板
         setTimeout(() => { if (ctx.dead) revivePlayer(ctx, 'auto-timeout'); }, 12000);
       } else {
@@ -15857,6 +15901,23 @@ function revivePlayer(ctx: Ctx, reason: string, uuid?: number) {
     ],
   }, 0, 0);
   ctx.log(`PLAYER RELIVE (${reason}) at ${ctx.px},${ctx.py}`);
+}
+
+/**
+ * 第 261 轮：TBC 阵亡面板的「离开」出口（C2S_1502 / C2S_1792，两表都无 req/resp 类型）。
+ * 客户端 TBCEveReliveDlg.onExitClick 在 code==0 时把 net_dead 置回 0 并关面板，所以出口必须
+ * 带 uuid 回一帧（这里复用 enterMapAt 的 S2C_201，与 C2S_214「退出副本」同一条路径）；
+ * 复活本身不带 uuid，避免 22 帧抢走 1502 的回调。
+ */
+function tbReliveExit(msgId: number, ctx: Ctx, uuid: number): void {
+  const p = ctx.player;
+  if (!p) return ackCode(ctx, msgId, -1, uuid);
+  const from = String(p.mapId ?? '');
+  if (ctx.dead) revivePlayer(ctx, 'tb-relive ' + msgId);
+  const back = getMap(String(p.returnMapId ?? '')) ? String(p.returnMapId) : 'm1001';
+  ctx.roomId = undefined;
+  enterMapAt(ctx, back, NaN, NaN, uuid);
+  ctx.log(`TB RELIVE EXIT ${msgId} from=${from} -> ${back}`);
 }
 
 /** Server-initiated S2C_4 LoginPlayerExtendRes: the client enters the map on this. */
