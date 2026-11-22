@@ -469,11 +469,15 @@ const BASELINE = { c2sHandled: 998, s2cSent: 807 }; // 第237轮权威实测抬�
 // 服务端与 89 同一套 raw wire 解析（index.ts 的 lastRawIds）后消费，故按无包体白名单放行。
 // 1969 = BaoShiGIDlg.onLiHeClick 的宝石礼盒领取：两表都没有 req/resp 类型，客户端发 bodyless 包，
 // 服务端只回 code 帧（礼盒奖励配置与台账在本仓库都不存在，见 server/src/index.ts 1969 handler）。
-const BODYLESS_KNOWN = [7, 23, 248, 265, 997, 1107, 1154, 1161, 1348, 1492, 1699, 1755, 1836, 1913, 1969, 1992];
+// 1393 / 1394 = 第 260 轮主线剧情战斗收尾：msgmap 里连 req/resp 类型都没有（1393 是 PlotMainUI.plotOver 的
+//   sendMsgCallBack(C2S_1393,null)，1394 是客户端误把 S2C_1394 当 C2S 发的号），服务端只能回 code 帧。
+const BODYLESS_KNOWN = [7, 23, 248, 265, 997, 1107, 1154, 1161, 1348, 1393, 1394, 1492, 1699, 1755, 1836, 1913, 1969, 1992];
 // 表外下发号：这些 id 在 req ∪ resp 里都没有类型，但必须回 code 帧（客户端按 msgId 派发），
 // 所以 ctx.push(<id>) 的字面量是合法的 —— 白名单要人工确认后才加。
 // 1992 = HexGameManager.initMsg 的进场空包：客户端发它、服务端只能回 code 帧（req/resp 都没有类型）。
-const OFF_TABLE_SENDS = [1154, 1161, 1992];
+// 1392 = 第 260 轮剧情 BOSS 死亡（客户端 showOverDlg 弹结局框）：纯 S2C，两表都没有该类型，
+//   服务端用 ctx.push(1392, null) 发空载荷帧，客户端只看 code。
+const OFF_TABLE_SENDS = [1154, 1161, 1392, 1992];
 
 const fails = [];
 const ok = (cond, label, detail) => {

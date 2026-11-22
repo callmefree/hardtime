@@ -138,12 +138,12 @@ const FAMILIES = [
   },
   {
     slug: 'combat-replay',
-    status: 'deferred-internal',
-    basis: '**第 256 轮已解 1113**：`server/src/combatlog.ts` 落战斗内核 v0（PLAYER+MOVE+SKILL+STATE 四型帧，复用 967 播放器契约），`server/src/guildwar.ts` 的 `gwCombatLogListOf` 把 GwLog 转成 GuildCombatLogList，1109 结算时先推 1113 再回 1109（顺序不可换：客户端 dealMsg_1109 立刻 showDlg），所以公会 PK 战报已有真实事件流。**仍剩 1908**：`server/src/actpush.ts` 只有形状校验构造器 `apCombatLogListPush`，没有调用方，注释明写「本仓库无日志源 ⇒ 只做形状校验，让调用方不发送，而不是发一帧假状态」。当初的阻塞理由是「战斗内核缺失」（合成假帧违反 R5、客户端上传需改客户端），内核 v0 已在第 256 轮落地，因此 1113 不再阻塞；1908 的阻塞点已从「内核」变成「日志源/触发点」。',
-    title: '缺战斗回放/战报存储（1908）',
+    status: 'done',
+    basis: '**第 260 轮订正：本族已全部落地（1113 + 1908）**。1908 的日志源不是跨服，而是烤肉活动（server/src/kaorou.ts 的 krCombatLogOf/krReplayRankOf 从 KrLog 快照生成 CombatLogList，index.ts 1907 先推 1908 再回 1907、1918 同样推 1908+1907），第 256 轮 check-kaorou.mjs unit 90/90 + e2e 74/74 已覆盖；1113 由 gwCombatLogListOf 在 1109 结算时真推。**第 256 轮已解 1113**：`server/src/combatlog.ts` 落战斗内核 v0（PLAYER+MOVE+SKILL+STATE 四型帧，复用 967 播放器契约），`server/src/guildwar.ts` 的 `gwCombatLogListOf` 把 GwLog 转成 GuildCombatLogList，1109 结算时先推 1113 再回 1109（顺序不可换：客户端 dealMsg_1109 立刻 showDlg），所以公会 PK 战报已有真实事件流。**仍剩 1908**：`server/src/actpush.ts` 只有形状校验构造器 `apCombatLogListPush`，没有调用方，注释明写「本仓库无日志源 ⇒ 只做形状校验，让调用方不发送，而不是发一帧假状态」。当初的阻塞理由是「战斗内核缺失」（合成假帧违反 R5、客户端上传需改客户端），内核 v0 已在第 256 轮落地，因此 1113 不再阻塞；1908 的阻塞点已从「内核」变成「日志源/触发点」。',
+    title: '战斗回放/战报存储（1113 公会 PK + 1908 烤肉回放）',
     ids: [1908],
     why: '1908 是「战斗回放/战报列表」的主动推送（AP 通道），客户端收到会把 combatList 覆盖掉，推空数组等于删数据 ⇒ 没有真实日志源就必须不发（现在就是这样：AP_MSG_IDS/AP_HOT_ONLY 里有 1908，但只有形状校验构造器，调用点为 0）。它要的不是新内核（内核 v0 已随 1113/637 落地），而是「谁在什么时候把哪场战斗推给哪个人」的触发点决策：本服没有逐场对局录制台账（GwLog 只在结算时批量写、没有中途快照），且 1908 主要服务跨服/团本这类本服不产生的对局。',
-    need: '要么给跨服/团本补一份「对局录制台账」（目前这些族本身因缺外部数据源归档），要么明确 1908 只服务不存在的跨服场景并归档；两者都要产品决策，不是纯工程。',
+    need: '第 256 轮已落地：1908 由烤肉 KrLog 快照生成（krReplayRankOf 把名次快照写进 KrLog.rankSnap，避开 KrLog.rank 的 number 类型冲突），1113 由公会 PK 的 GwLog 生成；两处都真读台账，零合成帧。',
     after: '解锁 1908 主动回放推送；已有内核可复用到 PVE 结算、跨服对战（见 docs/combat-replay-decision.md）。'
   },
   {
@@ -250,14 +250,14 @@ const FAMILIES = [
   },
   {
     slug: 'plot-content',
-    status: 'deferred-internal',
-    basis: '第 259 轮复核推翻原判：server/data/config/PoltData.txt 有 18 行真实主线对白（id 10000-10017，列 id|headIcon|name|stage|text|sound|bgImg|playTime|isSkip），真门是 S2C_3.lookPlot 从未下发 + 1392/1393/1394 三个 handler 缺失 + jq1001 无刷怪点；1504 反而判定「不该发」。',
-    title: '主线剧情战斗 1395 触发链未接通（1504 已判定不该发）',
+    status: 'done',
+    basis: '第 260 轮已全部落地（server/src/plot.ts + index.ts 接线 + tools/check-plot1395.mjs unit 35/35、e2e hot 18/18 + 老表 12/12）：S2C_3 补 lookPlot、jq1001 刷剧本 BOSS、扣血点按 0.6/0.4/0.2 推 1395、BOSS 死推 1392、1393/1394 回 ack。第 259 轮复核推翻原判：server/data/config/PoltData.txt 有 18 行真实主线对白（id 10000-10017，列 id|headIcon|name|stage|text|sound|bgImg|playTime|isSkip），真门是 S2C_3.lookPlot 从未下发 + 1392/1393/1394 三个 handler 缺失 + jq1001 无刷怪点；1504 反而判定「不该发」。',
+    title: '主线剧情战斗 1395 触发链（S2C_3.lookPlot + 血线 1395 + 1392/1393；1504 判定不该发）',
     ids: [1395, 1504],
     why: 'S2C_1395 是 PlotMainUI.showFightDialogue2(e.str)，只认 "10009"/"10010"/"10011" 三个字符串（对应 PoltConstantData 的 60%/40%/20% 血线对白），其它值静默丢弃；' +
       '前置门是 S2C_3.lookPlot=1（gamepb.proto:75 int32 lookPlot=19），而 server/src/index.ts 的 ctx.send(3,...) 没有该字段（grep lookPlot server/src 命中 0）⇒ PlotMainUI 永不打开；' +
       '剧本 BOSS 图 jq1001 既不匹配 isDungeonMap(/^f[0-9]+/) 也不在 spawns.json ⇒ 进图 0 怪。1504 侧：客户端 TBCEveManager 收 0==e.it 会调 addHuoDongFuBen() 给三图生成 [id,0,0]，FubenMeetingView.checkFuBenTime 的 (n>=i[1]||n<i[2]) 恒真 ⇒ 三图被移出副本列表；不发 1504 时三图本来就能显示 ⇒ 第 259 轮改走「让三图真可玩」（server/src/actfuben.ts，探针 17+9 断言全绿）。',
-    need: '①S2C_3 补 lookPlot=1（首次剧情未播时）；②扣血点按 0.6/0.4/0.2 血线推 1395 并去重；③BOSS 死亡推 1392、补 1393/1394 回 ack（缺 handler 会让客户端 _msgCallBackMap 无超时永久挂起）；④spawns.json 补 jq1001。',
+    need: '第 260 轮已落地：①S2C_3 补 lookPlot（plotDone==2 ? 2 : 1）；②plotPushOnHp 用左开右闭区间推 1395 并自带去重（ctx.plotRate），只推客户端认的 10009/10010/10011；③BOSS 死亡推 1392、补 1393（置 plotDone=2）/1394（空 ack）；④jq1001 刷怪走 server/src/plot.ts 的 plotSpawns（FubenConfig.boss 官方 id + MapConfig.inPoints 官方落点，+y 偏移为本地设计值）。',
     after: '解锁 1395 剧情战斗对白；1504 不再实现（实现即关功能，见 why）。'
   },
   {
@@ -432,6 +432,7 @@ L.push('> 假好友清理补注（第 223 轮）：好友链路不再编造档�
 L.push('> 待拍板问题定案（第 220 轮，R7 授权代理自决）：q7 魔盒随机属性数值口径 → 归档 deferred-external（EquipRandomData 只有属性名+权重、EquipsData 的 random=1 模板 4088 行属性列全空、4.7GB 抓包 0 个随机实例样本，自造数值撞 R5）；q10 战斗内核 → 不立项，combat-replay 保持 deferred-internal 不占轮次；q13 帮派 BOSS → 归档等战斗内核。结论：第 223 轮收尾把本表同步到拍板——magicbox 与 no-resp-type 的 status 改 deferred-external（原先仍写 deferred-internal，属文档漂移），deferred-internal 只剩 combat-replay（第 256 轮更新：combatlog 内核 v0 + 642 战报回放 + 1113 公会 PK 战报 + 1908 烤肉回放全部落地，战斗内核自此是已交付能力而非待立项项；**第 259 轮订正**：逐条复核推翻三条「条件在仓库外」结论，deferred-internal 重新有 3 族——plot-content（1395 真门是 S2C_3.lookPlot + 1392/1393/1394 + jq1001）、tantan（1853 卡在服务端 ItemData.txt 缺 I0120061）、recharge-task（1446/1864 台账已在 recharge.ts，按第 225 轮 P7 口径本应 deferred-internal），详见下方第 259 轮订正补注）；后续轮次只投数据源与外部条件都在仓库内的号（62 / 461 / 1054 这一路）。');
 L.push('> 解禁口径重定义（第 225 轮，P7 卡片按 R8 自批准；用户明确选择「自设计值 + 模拟充值，统一标注本地设计值·非官方还原」）：①充值族（pay-callback 475/478/479/1612/2132-2138、dead-functions 1703/1761、recharge-task 1446/1864）从 out-of-scope 改为 deferred-internal——走本地模拟充值（GM 模拟到账 + recharge_orders 台账，标注未接支付平台），充值口径条件按台账流水真实判定；②forbidden 36 踢下线 → 复用现有 kickSameRole 本服语义、42 跨服请求 → 本服化实现、45 同步解禁；③跨服族（quick3v3 等）改为本服化对局；④归档不变项：i18n-pop 1795 / kefu-code 779（仓库内外部条件，无自设计依据）与 C 类 5 号（183/185/194/50/726/1505 中确认无客户端行为的部分）仅书面归档；⑤所有自设计值必须满足新 R5 三条：仓库内配置可推导 + 写明依据 + 探针可验证闭环，代码统一标注「本地设计值·非官方还原」。归类状态以 Phase 2 落地时逐族回改本生成器为准。');
 L.push('> 第 259 轮订正（据 r258 复核报告 /workspace/.tmp/r258/gap-recheck.md 与 r259 两份取证逐条复核，仅改口径不改号数）：①plot-content 原写「只有 TBCPlotData、无主线对白表」错——PoltData.txt 有 18 行主线对白（10000-10017），真门是 S2C_3.lookPlot 从未下发 + 1392/1393/1394 三个 handler 缺失 + jq1001 无刷怪点，改 deferred-internal；1504 判定「不该发」（客户端收到 0==e.it 会把三图移出副本列表），三图可玩已由 server/src/actfuben.ts 落地（探针 unit 17 + e2e 9 全绿）。②tantan 原写「仓库不含客户端 bundle」错——backups/cache-20261114-after/gamecaches/17946534812492.bin 含 tanXianCost（I0120061,1），真卡点是服务端 ItemData.txt 缺 I0120061，改 deferred-internal。③recharge-task 原写「全仓无充值流水」错——server/src/recharge.ts 已有 orders 台账与 rcStateOf 累计；且「AprilFoolsGift3Data 不存在」张冠李戴（真实条件表是 AprilFoolsYuanJingData.txt），按第 225 轮 P7 口径本来就该是 deferred-internal，现回改。④1795 文案语义订正为「场景停留上限结算」提示（ScriptFanYiData.txt:2392），仍无触发源 ⇒ 维持 out-of-scope。⑤仍待订正的措辞（下一轮）：197 行号漂移、1501 可解锁 / 1791 应降 deferred-internal、1503 门实体与 1697 缺触发事件的表述。');
+L.push('> 第 260 轮订正（主线剧情战斗 1395 已落地，plot-content 整族 done）：①S2C_3 补 lookPlot（plotDone==2 ? 2 : 1）—— 客户端 LoadingUI/MainManager 判 lookPlot != 1 才进 PlotMainUI，此前从不下发 ⇒ 剧情 UI 永不打开，这是「1395 缺条件」的真正卡点，不是缺对白表；②server/src/plot.ts 真读 PoltConstantData.txt（0.99/0.9/0.8/0.6/0.4/0.2 六档血线）与 FubenConfig.boss / MapConfig.inPoints，plotCrossed 用左开右闭区间（cur <= blood < prev）保证同一血线只推一次；③jq1001 刷怪只有 FubenConfig.boss 那一只，落点 = 官方 inPoints(88,43) 沿 +y 偏移 4 格 —— 仓库内没有 jq1001 的官方刷怪点（TuiJianGuaJiData/MonsterPointData/FubenBossConfig 均无该图），偏移量标注「本地设计值·非官方还原」；④1392/1393/1394 在 msgmap 里连 resp 类型都没有 ⇒ 只能用 ctx.ack / ctx.push(id,null) 发空载荷帧（老表 proto/gamepb.proto 连 1395 类型都没有，带载荷的推送会走 encodePush「no message type」兜底被丢弃，旧客户端因此完全不受影响）；⑤1504 维持第 259 轮判定「不该发」；⑥319 补跨图寻路兜底（客户端在主城就发 319 请求 Xs_Bs000001 的落点，本图查不到时回 plotSpawns 坐标，否则 startAutoMoveToMap 走不到剧情图）、血线台账改在 enterMapAt 进出图复位（原先只在 plot 刷怪分支置 1，spawns.json 一旦补键就不复位）、1392 加 plotOverPushed 去重（BOSS respawnSec=0 会重生，二次击杀会二次弹结局框）、1395 加 isHot 门控（旧表无该类型，只推台账不推帧）。探针 tools/check-plot1395.mjs unit 35 + e2e 18（老表 12 条降级断言）全绿，验收 141 → 143 项。');
 
 L.push('> 假完成真实化补注（第 228 轮 Phase 3）：覆盖率全绿只说明有下发点，不说明内容真实。重扫后剩余 12 个候选逐号定性/落地——264+356 删掉硬编码的系统欢迎语，改为本进程真实聊天历史（' + q('server/src/chathist.ts') + '，无历史回 code=-1 让客户端整段跳过，绝不伪造 senderId=sys 的行）；748 年兽捐献按 SpringConstData 真扣 juanXianCost / 真发 juanXianReward 并写 p.spring.nianDonate（每单位 +1% 是本地设计值）；1549-1553 英雄纪元改真存档（p.hjy：抽蛋扣 I0120033、strs 长度恒等于抽的次数、集齐领取写 claimed、兑换扣 I0120034）；1340/1341 回归兑换按 HuiGuiActDHData 真扣真发 + p.hgAct.dh 台账；2042/2044 巅峰榜按 rcStateOf(p.recharge).total 判进度并真发 SpringHuodongTaskData.awards，2047 领 SpringLiBaoData.dailyGift（hd_costgold 无累消台账 ⇒ 恒 0 标 unwired）；314 扫荡真结算（server/data/fuben.json 真表 + 315 次数账本，禁止走 fubenRewards() 的 I0050001x3 兜底；客户端 FubenSweepDlg 在发行包里无打开点 ⇒ 只算协议补全）；188 快捷栏改为 p.skillQuick 真台账（客户端上传整栏快照、登录载荷 tag11 回放，旧实现硬编码 skillId=10004 会顶掉玩家第 0 格）。仍归档不动：642 竞技场战报需战斗内核（CombatLog 无生产方）、2053 投掷次数与 321 副本时长在仓库内无数据源、493 属充值礼包族、170 出售行情无 sellPrice 列。');
 L.push('');
@@ -566,7 +567,7 @@ L.push(FENCE + 'bash');
 L.push('node tools/check-coverage-hot.mjs                            # 期望 COVERAGE_GATE_GREEN');
 L.push('node tools/check-proto-compat-full.mjs                        # 期望 PROTO_COMPAT_FULL_OK');
 L.push('bash tools/regress.sh                                         # 默认表全量回归 40/0（需先起 9100）');
-L.push('HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh          # 完整八步 141 项');
+L.push('HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh          # 完整八步 143 项');
 L.push('node tools/coverage-hot.mjs --md docs/proto-coverage-hot.md    # 再生覆盖率文档');
 L.push('node tools/roadmap.mjs                                        # 再生本文件与 issue 草稿');
 L.push(FENCE);

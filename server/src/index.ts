@@ -111,6 +111,8 @@ import { RC_GIFT_VER, rcApply, rcClaimSlot, rcGiftBuy, rcGiftListPayload, rcGift
 import { gbAccBody, gbLogBody, gbMapIdOf, gbRankBody } from './guildbossharm.ts';
 import { gbAward, gbBox, gbDamage, gbFund, gbJx, gbListBody, gbReset, gbSummon } from './guildboss.ts';
 import { actFubenSpawns, isActFuBen } from './actfuben.ts';
+// 第 260 轮：主线剧情战斗（jq1001 诺克蒂丝）——血线对白纯函数 + 剧本刷怪点
+import { PLOT_MAP, plotBossOf, plotCrossed, plotSpawns } from './plot.ts';
 import { adFinished, adPlayStatus, fishFinish, fishStart, guiNaFinish, guiNaStart } from './actplay.ts';
 import { adClaim, adRemaining, adRowsForLevel } from './adlw.ts';
 import { guildMoTaLogPayload } from './guildmotamore.ts';
@@ -662,6 +664,11 @@ interface Ctx {
   dead?: boolean;
   /** 当前副本是否已结算过（防止重复发奖） */
   fubenCleared?: boolean;
+  /** 第 260 轮：剧情战斗已推到的血线（1 = 满血；进 jq1001 时复位）。用严格不等式去重，保证同一血线只推一次。 */
+  plotRate?: number;
+  /** 第 260 轮：剧情 BOSS 的 S2C_1392（结局框）是否已推过。BOSS 的 respawnSec=0 会重生，
+   *  不去重就会二次弹结局框；进/出 jq1001 时复位。 */
+  plotOverPushed?: boolean;
   /** 本次进副本的时间戳（用于结算展示耗时） */
   fubenEnterAt?: number;
   /** 第 140 轮：大秘境本次进图后的击杀计数（806 用；BOSS 由 FubenConfig.boss 判定） */
@@ -3725,7 +3732,11 @@ const handlers: Record<number, Handler> = {
     const tId = String(d?.str ?? '');
     const mapId = String(p?.mapId ?? '');
     const live = [...ctx.monsters.values()].find((m) => String(m.tId) === tId);
-    const pt = live ?? (SPAWNS[mapId] ?? []).find((s) => String(s.tId) === tId);
+    const hit = live ?? (SPAWNS[mapId] ?? []).find((s) => String(s.tId) === tId);
+    // 第 260 轮：剧情 BOSS 的跨图寻路。客户端 showSecondStage 是**在主城**发起
+    //   sendMsgCallBack(C2S_319,{str:'Xs_Bs000001'})，拿到 it1/it2 后才 startAutoMoveToMap('jq1001',…)；
+    //   若这里回主城坐标，玩家走不到剧情图。所以本图查不到该 tId 时用 plotSpawns 的落点兜底。
+    const pt = hit ?? (tId === plotBossOf(PLOT_MAP) ? plotSpawns(PLOT_MAP)[0] : undefined);
     const m = getMap(mapId);
     const x = Math.round(Number(pt?.x ?? m?.x ?? 0)) || 0;
     const y = Math.round(Number(pt?.y ?? m?.y ?? 0)) || 0;
@@ -13976,6 +13987,8 @@ const handlers: Record<number, Handler> = {
       // 被打就记仇恨：15 秒内即使跑出索敌半径也会继续追
       m.hateUntil = Date.now() + HATE_MS;
       if (process.env.AI_DEBUG) ctx.log(`HIT ${m.id} hp=${m.hp} hate=${m.hateUntil}`);
+      // 第 260 轮：主线剧情战斗血线对白（PoltConstantData 的 0.6/0.4/0.2 → 10009/10010/10011，只推客户端认的三条）。
+      if (String(p2.mapId ?? '') === PLOT_MAP && m.maxHp > 0) plotPushOnHp(ctx, p2, m.hp / m.maxHp);
       const death = m.hp === 0 ? 1 : 0;
       if (death) {
         m.dead = true;
@@ -14161,6 +14174,17 @@ const handlers: Record<number, Handler> = {
         const n = gbJx(p, cmd.args[0]);
         if (n >= 0) { world.save(); act = 'gb-jx ' + n; }
         else act = 'fail gb-jx no-guild';
+      } else if (cmd.cmd === 'plotDone') {
+        // plotDone：把主线剧情标成已看完（登录 S2C_3.lookPlot=2，重测 PlotMainUI 前先打 plotReset）。
+        p.plotDone = 2;
+        world.save();
+        act = 'plot-done ' + p.id;
+      } else if (cmd.cmd === 'plotReset') {
+        // plotReset：把主线剧情标成未看 + 清本连接的血线台账（重测 1395/1392/1393 用）。
+        p.plotDone = 0;
+        delete ctx.plotRate;
+        world.save();
+        act = 'plot-reset ' + p.id;
       } else if (cmd.cmd === 'gbReset') {
         // gbReset：清空本公会全部帮派 Boss 台账（重测 271–274 用）。
         const n = gbReset(p);
@@ -14550,6 +14574,22 @@ const handlers: Record<number, Handler> = {
     world.save();
     ackCode(ctx, 1391, 0, uuid);
     ctx.log('B4 1391 plot enter str=' + String(d?.str ?? '-'));
+  },
+  // ---- 第 260 轮：主线剧情战斗收尾（1393 plotOver / 1394 切换自动战斗） ----
+  // 客户端 plotOver(): sendMsgCallBack(C2S_1393, null, cb => { Msg.lookPlot=2; closeDlg('PlotMainUI'); showDlg('MainUI'); ... })
+  // 回调只在 code==0 时执行；msgmap 里 1393/1394 连 resp 类型都没有 ⇒ 只能发 code=0 的空载荷帧（ctx.ack）。
+  1393: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1393, -1, uuid);
+    // 记成「已看完」⇒ 之后登录 S2C_3.lookPlot=2，客户端不再进 PlotMainUI。
+    p.plotDone = 2;
+    world.save();
+    ackCode(ctx, 1393, 0, uuid);
+    ctx.log('PLOT 1393 over lv=' + p.lv + ' map=' + String(p.mapId ?? ''));
+  },
+  1394: (d, ctx, uuid) => {
+    // 客户端用 sendMsgCallBack(D.S2C_1394, ...) 发这个号（自身的 bug 用法），不回 ack 它的回调会一直挂着。
+    ackCode(ctx, 1394, 0, uuid);
   },
   // ---- 第 189 轮 Batch-B4：1415 魔塔预伤害退出（降级：无 1412 生产者，只清标记） ----
   1415: (d, ctx, uuid) => {
@@ -15256,6 +15296,17 @@ function onMonsterDead(ctx: Ctx, id: string) {
   const m = ctx.monsters.get(id);
   const p = ctx.player;
   if (!m || !p) return;
+  // 第 260 轮：剧情战斗 BOSS 死亡 → S2C_1392（客户端 showOverDlg，2 tick 后弹结局框，随后才发 C2S_1393）。
+  //   1392 在 msgmap 里没有 resp 类型 ⇒ 只能发空载荷帧；只认 FubenConfig.boss 那一只，避免杂怪误触。
+  if (String(p.mapId ?? '') === PLOT_MAP && m.tId === plotBossOf(PLOT_MAP)) {
+    if (ctx.plotOverPushed) {
+      ctx.log('PLOT 1392 skip(dup) map=' + PLOT_MAP + ' tId=' + m.tId);
+    } else {
+      ctx.plotOverPushed = true;
+      ctx.push(1392, null, 0, 0);
+      ctx.log('PLOT 1392 boss dead map=' + PLOT_MAP + ' tId=' + m.tId);
+    }
+  }
   // 第 140 轮：大秘境击杀进度（806，Int2Msg{it1: 已杀 BOSS, it2: 已杀小怪}）。
   // BOSS 用 FubenConfig.boss 列判定（客户端拿它比 bossInfo.length 染色），其余一律算小怪。
   const dmjMap = String(p.mapId ?? '');
@@ -15479,6 +15530,15 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
   p.mapId = mapId;
   p.mapX = px;
   p.mapY = py;
+  // 第 260 轮：剧情血线台账与「结局框已推」标记跟着进/出剧情图复位。
+  //   不能在 spawnForMap 的 plot 分支里复位——一旦 spawns.json 补了 jq1001 键，第一分支就命中、plot 分支不再执行。
+  if (mapId === PLOT_MAP) {
+    ctx.plotRate = 1;
+    ctx.plotOverPushed = false;
+  } else if (prevMap === PLOT_MAP) {
+    delete ctx.plotRate;
+    delete ctx.plotOverPushed;
+  }
   world.save();
   ctx.px = px;
   ctx.py = py;
@@ -15585,6 +15645,16 @@ function spawnForMap(ctx: Ctx) {
     pts = actRows.map((r) => ({ tId: r.tId, x: r.x, y: r.y, respawnSec: 30 }));
     if (pts.length) ctx.log('ACT FUBEN SPAWN ' + String(p.mapId) + ' n=' + pts.length + ' tids=' + actRows.map((r) => r.tId).join(','));
   }
+  // 第 260 轮：主线剧情战斗图 jq1001（诺克蒂丝）。前缀是 jq 不是 f ⇒ 既不是 isCopyMap 也不是 isActFuBen，
+  //   仓库里也没有它的刷怪点（TuiJianGuaJiData / MonsterPointData / FubenBossConfig 都无 jq1001 行），
+  //   所以取 FubenConfig.boss 的官方 BOSS id + MapConfig.inPoints 的官方落点，再沿 +y 偏移放一只（偏移是本地设计值）。
+  if (!pts.length && String(p.mapId) === PLOT_MAP) {
+    const plotRows = plotSpawns(PLOT_MAP);
+    pts = plotRows.map((r) => ({ tId: r.tId, x: r.x, y: r.y, respawnSec: r.respawnSec }));
+    ctx.plotRate = 1;
+    if (pts.length) ctx.log('PLOT SPAWN ' + PLOT_MAP + ' n=' + pts.length + ' tids=' + plotRows.map((r) => r.tId + '@' + r.x + ',' + r.y).join(','));
+    else ctx.log('PLOT SPAWN ' + PLOT_MAP + ' n=0 (FubenConfig.boss / MapConfig.inPoints 缺行)');
+  }
   if (!pts.length && isCopyMap(String(p.mapId))) {
     // 副本没手工配刷怪点时，用 FubenConfig 的首领列表按行列自动摆位
     const def = getMap(String(p.mapId));
@@ -15647,6 +15717,10 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
       lv: p.lv, race: p.race, vocation: p.vocation, sex: p.sex,
       // PlayerData.init 用 name.split(".") 取 [1] 作为显示名，所以必须带前缀段
       id: p.id, name: `.${p.name}`, vipLv: 0,
+      // 第 260 轮：主线剧情战斗开关（gamepb.proto:75 int32 lookPlot = 19）。
+      // 客户端 LoadingUI/MainManager 判 lookPlot != 1 才进 PlotMainUI ⇒ 不下发就永远看不到剧情（第 259 轮取证：
+      // 全仓 grep lookPlot 命中 0）。1=播剧情、2=已看完（客户端 plotOver 自己也会把 Msg.lookPlot 本地置 2）。
+      lookPlot: Number(p.plotDone) === 2 ? 2 : 1,
       // 属性必须按等级算（之前硬编码 100/50，导致 lv3 还显示 x/100）
       attrs: (() => {
         const r0 = applyExp(p, 0);
@@ -16527,6 +16601,30 @@ function pushWaiGuan(p: PlayerRecord, type: number): void {
   if (p.mapId) {
     const b34 = wvPlayerStyle(p);
     for (const q of mpTargetsOf(p.id)) q.send(34, b34, 0, 0);
+  }
+}
+
+/** 客户端 PlotMainUI.showFightDialogue2 只认这三条（其它 PoltConstantData 行由客户端本地 showFightDialogue 渲染，
+ *  服务端推了也会被 switch 静默丢弃）⇒ 血线只推这三条，避免往链路上灌无效帧。 */
+const PLOT_CLIENT_DIALOGUES = new Set(['10009', '10010', '10011']);
+
+/** 第 260 轮：剧情战斗血线对白。prev = 上次推到的血线（1=满血），cur = 本次实时血量比。
+ *  用严格不等式（cur <= blood < prev）保证「同一血线只推一次」，不需要额外的去重表。 */
+function plotPushOnHp(ctx: Ctx, p: PlayerRecord, cur: number): void {
+  const prev = Number(ctx.plotRate ?? 1);
+  const rate = Math.max(0, Math.min(1, Number.isFinite(cur) ? cur : 1));
+  if (!(rate < prev)) return;
+  const ids = plotCrossed(prev, rate).filter((id) => PLOT_CLIENT_DIALOGUES.has(id));
+  ctx.plotRate = rate;
+  // 1395 只有热更表有 resp 类型（proto/hot/gamepb.proto），旧表 encodePush 会抛错再被吞。
+  //   台账照常推进（血线语义与表无关），只是旧表不下发无效帧。
+  if (!isHot()) {
+    if (ids.length) ctx.log('PLOT 1395 skip(old proto) ids=' + ids.join(',') + ' hpRate=' + rate.toFixed(3));
+    return;
+  }
+  for (const id of ids) {
+    ctx.push(1395, { str: id }, 0, 0);
+    ctx.log('PLOT 1395 ' + id + ' hpRate=' + rate.toFixed(3) + ' map=' + String(p.mapId ?? ''));
   }
 }
 

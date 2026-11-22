@@ -534,6 +534,8 @@ export interface PlayerRecord {
   mounts?: string[];
   /** 正在展示（骑乘）的坐骑 id，空串表示没有 */
   mountShowId?: string;
+  /** 第 260 轮：主线剧情战斗是否已看完（0/undefined=未看 ⇒ 登录 S2C_3.lookPlot=1 让客户端进 PlotMainUI；2=已看完）。 */
+  plotDone?: number;
   /** 坐骑等级（maJiuLvData.lv） */
   maJiuLv?: number;
   /** 第 142 轮：每匹坐骑的等级（MountSystemData.id → 等级；缺省视为 1 级） */
