@@ -15399,6 +15399,15 @@ function aiStep(ctx: Ctx) {
   const p = ctx.player!;
   if (ctx.dead) return; // 死亡期间怪不再追打，等客户端发 C2S_22 复活
   const now = Date.now();
+  // 第 268 轮：脱战自然回血。玩家挂机吃药/回血全靠道具太憋屈，5 秒没挨打就按上限 2%/tick 回血。
+  if (!ctx.dead && ctx.hp > 0 && ctx.hp < ctx.maxHp && now - (p.lastHurtAt ?? 0) > 5000) {
+    ctx.hp = Math.min(ctx.maxHp, ctx.hp + Math.ceil(ctx.maxHp * 0.02));
+    p.hp = ctx.hp;
+    ctx.send(11, { id: p.id, attrs: [
+      { key: ATT.currHp, value: String(ctx.hp) },
+      { key: ATT.currMp, value: String(ctx.mp) },
+    ] }, 0, 0);
+  }
   // 本轮已经进入战斗（含仇恨续期）的怪数量，用于 AGGRO_MAX_HOSTILE 上限
   let hostiles = 0;
   for (const m of ctx.monsters.values()) {
@@ -15467,6 +15476,7 @@ function aiStep(ctx: Ctx) {
       const rawHit = mdef ? rollAttack(mdef) : MONSTER_HIT;
       const hit = mitigate(rawHit, combatStatsOf(p).defense);
       ctx.hp = Math.max(0, ctx.hp - hit);
+      p.lastHurtAt = now; // 脱战回血计时（见 aiStep 开头）
       if (ctx.hp === 0 && !ctx.dead) {
         // 进入死亡：血量归零 + net_dead=1，客户端会弹复活面板（ReliveBianQiangDlg）
         ctx.dead = true;

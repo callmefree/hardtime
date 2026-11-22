@@ -38,6 +38,8 @@ export interface PlayerRecord {
   createdAt: number;
   /** 当前血量/蓝量（死亡时存 0，登录按上限恢复） */
   hp?: number;
+  /** 最后一次挨打的时间（第 268 轮脱战回血计时） */
+  lastHurtAt?: number;
   mp?: number;
   /** 第 189 轮 Batch-B1：最后一次死亡快照（C2S_123 复活变强面板的数据源） */
   lastDeath?: {
