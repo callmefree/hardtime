@@ -675,6 +675,10 @@ export interface PlayerRecord {
     impeach?: { votes: string[]; startAt?: number };
     /** 第 162 轮：公会旗帜 bg,bgColor,icon,iconColor */
     flag?: string;
+    /** 第 257 轮：帮派 Boss 台账（键 = GuildBossData.id，与 271/272/273/274 同一套键）。
+     *  on=1 已召唤（Boss 未击杀/已击杀待领）；dmg=本轮额外注入伤害（GM gbDamage 用，正常玩法恒 0）；
+     *  claim=已领伤害奖励的周键（guildmine.gmWeekOf().key）；box=已开宝箱个数（对应 GuildBossData.box 下标）。 */
+    boss?: Record<string, { on?: number; dmg?: number; claim?: string; box?: number }>;
   };
   /** 第 189 轮 Batch-B4：14 个 HOT-only 号统一台账（键自带协议号前缀） */
   b4Ledger?: Record<string, number>;

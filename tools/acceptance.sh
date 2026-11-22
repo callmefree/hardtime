@@ -115,6 +115,7 @@ run fuben_room        node tools/check-fuben-room.mjs
 run guild_long        node tools/check-guild-long.mjs
 run guild_sync        node tools/check-guild-sync.mjs
 run guild_war         node tools/check-guild-war.mjs
+run guild_boss        node tools/check-guildboss.mjs
 run mota              node tools/check-mota.mjs
 run player_menu       node tools/check-player-menu.mjs
 run room_sync         node tools/check-room-sync.mjs
@@ -144,6 +145,7 @@ run labourday_unit    node tools/check-labourday.mjs --unit
 run xinshou_unit      node tools/check-xinshou.mjs --unit
 run halfyear_unit     node tools/check-halfyear.mjs --unit
 run guild_mine_unit   node tools/check-guildmine.mjs --unit
+run guildboss_unit    node tools/check-guildboss.mjs --unit
 run fuwen_unit        node tools/check-fuwen.mjs --unit
 run kaorou_unit       node tools/check-kaorou.mjs --unit
 run rank_unit         node tools/check-rank.mjs --unit

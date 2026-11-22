@@ -1,12 +1,12 @@
-# 项目状态（2026-11-22 第 256 轮）
+# 项目状态（2026-11-22 第 257 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
 
-## 〇、滚动摘要头（第 256 轮复核：覆盖率/缺口数字为本轮实测，全量验收行随本轮跑完更新）
+## 〇、滚动摘要头（第 257 轮复核：覆盖率/缺口/验收数字均为本轮实测）
 
 | 维度 | 当前值 | 取证命令 |
 | --- | --- | --- |
-| 全量验收 | **136 项全绿**（第 246 轮新增 negcode_empty 静态守门 26 断言；acc r280 = `SUMMARY pass=136 fail=0`；较 r273 的 134 项新增 `rd_pinpos`——机位钉定自检 19 条断言；再往前 r248 的 133 项新增 `rd_worldjudge`——世界层判据自检 **12 条断言**，含独立采集正样本、真实低相关样本与「模糊/噪声只打穿单条分支」的分离实验）。含 combatlog_unit/combatlog_e2e、rd_items_e2e 真机协议层 **23 项**（22 PASS + 1 诚实 SKIP）、rd_revcheck **24 组**反例夹具。第 236 轮 r270 曾因 `check-rank.mjs` 固定 sleep(300) 等回包出现一条假红，`rank` 探针已改按 uuid 有界轮询，重跑 44/44 | `bash tools/acceptance.sh`（须先新起 HOT 9100 + OLD 19100，`TRAFFIC_LOG` 指向 `/workspace/.tmp/`） |
+| 全量验收 | **138 项全绿**（第 257 轮新增 `guild_boss` e2e（28 断言）+ `guildboss_unit`（43 断言）—— 帮派 BOSS 271/272/273/274 真状态，acc r257 = `SUMMARY pass=138 fail=0`；第 246 轮新增 negcode_empty 静态守门 26 断言；acc r280 = `SUMMARY pass=136 fail=0`；较 r273 的 134 项新增 `rd_pinpos`——机位钉定自检 19 条断言；再往前 r248 的 133 项新增 `rd_worldjudge`——世界层判据自检 **12 条断言**，含独立采集正样本、真实低相关样本与「模糊/噪声只打穿单条分支」的分离实验）。含 combatlog_unit/combatlog_e2e、rd_items_e2e 真机协议层 **23 项**（22 PASS + 1 诚实 SKIP）、rd_revcheck **24 组**反例夹具。第 236 轮 r270 曾因 `check-rank.mjs` 固定 sleep(300) 等回包出现一条假红，`rank` 探针已改按 uuid 有界轮询，重跑 44/44 | `bash tools/acceptance.sh`（须先新起 HOT 9100 + OLD 19100，`TRAFFIC_LOG` 指向 `/workspace/.tmp/`） |
 | 覆盖率门禁 | `c2s=1000/1007 gap=7`、`s2c=811/846 gap=35`、`handlers=1058 sends=1185`（第 256 轮：1113 公会 PK 战报 + 1908 烤肉回放各打通 1 个 S2C；2148/2149 各打通 1 个 C2S） | `node tools/check-coverage-hot.mjs` → `VERDICT=COVERAGE_GATE_GREEN` |
 | 协议兼容门禁 | `SEND_SITES=1397`、`SEND_NO_HOT_RESP=1`、`blocked_signals=0`（642 三帧 + 1113 推送 + 1907/1918 前推 1908 + 2145/2149 FundInfo 面板） | `node tools/check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK` |
 | 缺口归类 | `GAPS union=36 hard=31 b=0 c=5 unclassified=0`、`ISSUE_DRAFTS=16`（967 已 done；**1113/1908/2147–2149 第 256 轮已打通** ⇒ combat-replay 与 zhanqian-pass 两族清零、**deferred-internal 已无遗留**） | `node tools/roadmap.mjs --check` → `ROADMAP_UP_TO_DATE` |
@@ -15,6 +15,14 @@
 | 权威数字来源 | 本表粗体数字与 `docs/ROADMAP.md` 由实测生成，**不要手改**；每轮以命令输出为准 | — |
 
 **最近几轮做了什么（细节见文末对应小节，最新在最前）**
+
+- **第257轮（帮派 BOSS 271–274 真状态 · 客户端崩溃点修复 · 战斗回放族最后一族落地）**：本轮把第 217 轮就点名的「已下发但不真实」最脏一族（帮派 BOSS）从回显改成真状态，落点全在新增的 `server/src/guildboss.ts`（约 330 行）+ `index.ts` 的 271/272/273/274 四个 handler。
+  1. **客户端崩溃点**：旧 274 写死 `mapId:'m1003'`，而 `client-hot/GuildBossDlg.ts` 的 `renderBossItem` 第一句就是 `const s=N.getData(GuildBossData,i.mapId)`，紧接着读 `i.sumDamage/s.needDamage` ⇒ 真实客户端在帮派 BOSS 面板上是**必崩**的。本轮 274 的 mapId 直接取 `GuildBossData.id`（fbp001..fbp005），且 `lefttimeBox` 语义按 `lbBoxCount = i.lefttimeBox + "/" + s.maxChest` 校正为「剩余可开宝箱数」（早前一版误写成「到周末剩余秒」，面板会显示 5843/60 并把挑战按钮隐藏掉）。
+  2. **271 召唤**：真扣费（`intValue=1` 扣帮派资金 cost1、`intValue=0` 扣绑钻 cost2），门槛是公会等级 ≥ 行 level、成员 rank ≤ 2、且该行当前无存活 BOSS；成功后 274 里 `enable=1 / myFreeCount=1`。
+  3. **272 开宝箱**：按 `box` 列的成本阶梯（fbp001 是 7500→22500 递增共 60 档）逐档扣帮派资金并 `grantFwItem` 发对应道具，`lefttimeBox` 每开一个精确 -1。
+  4. **273 领伤害奖励**：门槛 = 本周捐献次数 `weekJXNum >= awardsCondition`（fbp001=10）+ 已击杀 needDamage + 本周未领；领完保持 `on=1`（否则行会退回「未召唤」、客户端显示不到 `myAwardStatus=2`），用 `claim=周键` 保证每周一次。
+  5. **诚实边界**：274 的 `sumDamage` 是**全公会累计**（Σ成员 `guildbossharm.gbHarmFor` + `slot.dmg`），275 榜单是**个人榜（自己+两个伙伴）top3**，两者口径不同不是缺陷（274=进度条、275=排名）；274 的 `myDamage` 与 275 里自己那行同源同值（实测 14616=14616）。`275` 无入参时会兜底 `m1003` 导致同一玩家两处差 12.8%，属历史遗留，未在本轮扩大改动面。
+  6. **验收**：新增 `tools/check-guildboss.mjs`（unit 43 断言 + e2e 27 断言，HOT 9100 与 OLD 19100 双表均 27/27），`acceptance.sh` 从 136 项涨到 138 项；配套 GM 脚手架 `gbFund/gbDamage/gbJx/gbReset`（`gbJx` 直接把本周捐献次数置成 n，避免 e2e 真捐 10 次污染别的断言）。
 
 - **第256轮（战斗内核 v0 + 642/1113/1908 真回放 + 战备通行证 2147–2149 · deferred-internal 清零）**：本轮把「协议覆盖 99% 的本地单机服务端」往「前后端完整落地」推了四步，改的是**产品代码**（前两轮是零改动归档）。
   1. **战斗内核 v0**（`server/src/combatlog.ts`）：帧集从「PLAYER 首帧 + 12 个 STATE」扩成 **PLAYER+MOVE+SKILL+STATE** 四型事件流，复用 967 已验的播放器契约而不另造一套。形状由客户端逐字反推而来：`client-hot/Thing.ts` 的 `addWalkPath` 只读 `points[1]` ⇒ MOVE 至少 2 点且带 `{x,y,px,py}`（`px=(x+0.5)*60`、`py=-((y+0.5)*60)`，`CELL=60`）；`client-hot/SkillNetworkManager.ts` 的 `useSkillResp` 要求 `source==0`、`startSing=Normal(-1)`、`skillId` 能在 SkillData 查到、`actors[].id` 已注册、`curHp` 是绝对值，否则静默 return；`ArenaBattleView.onStepCb` 对**所有帧型**都写 `hp/mp/lianji/currX/currY/soulFragment*/druidShape`，缺字段会被写成 undefined ⇒ `clHead` 统一带齐。新增 `clAtkSkillOf(vocation)` 自读 SkillData（优先 `skillType==0` 普攻 realId、跳过 `skillRespSwitch==1`，vocation 2/3 无普攻行时兜底 20001000/30001000）。攻击配对与伤害曲线是**本地设计值·非官方还原**，且 SKILL 帧的 `curHp` 与目标 STATE 帧同源（同 tick 多人打同一目标时按人数均摊 hurt），避免客户端血条来回跳。`CL_SKILL_LEAD=4` 把 SKILL 放在 `ts-4` 而非 `ts+n`，是为了不破「STATE 间隔恒等 CL_TICK_UNIT」的既有契约。

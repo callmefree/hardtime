@@ -109,6 +109,7 @@ import { pmAlipayClub825, pmCrossLogin41, pmHwPaySign822, pmRechargeOrder474, pm
 import { RC_GIFT_VER, rcApply, rcClaimSlot, rcGiftBuy, rcGiftListPayload, rcGiftRow, rcSignClaim, rcSignPayload, rcSlotsOf, rcStateOf, rcTotalClaim, rcTotalPayload, rcUsedIds } from './recharge.ts';
 // 第 145 轮：帮派 Boss 伤害榜/战报/详情（276 / 281，275 复用同一合成器）+ 活动小游戏与广告回执
 import { gbAccBody, gbLogBody, gbMapIdOf, gbRankBody } from './guildbossharm.ts';
+import { gbAward, gbBox, gbDamage, gbFund, gbJx, gbListBody, gbReset, gbSummon } from './guildboss.ts';
 import { adFinished, adPlayStatus, fishFinish, fishStart, guiNaFinish, guiNaStart } from './actplay.ts';
 import { adClaim, adRemaining, adRowsForLevel } from './adlw.ts';
 import { guildMoTaLogPayload } from './guildmotamore.ts';
@@ -2220,25 +2221,47 @@ const handlers: Record<number, Handler> = {
     ctx.send(270, { weidu: 0, items }, 0, uuid);
     ctx.log(`GUILD STORE LIST n=${items.length}`);
   },
-  // 271 领取帮派 Boss 奖励 IntStrMsg{intValue, strValue:mapId}
+  // 271 召唤帮派 Boss IntStrMsg{intValue:1 帮派资金 / 0 绑钻, strValue:mapId}
+  //     第 257 轮：从纯回显改成真扣费 + 真状态（见 server/src/guildboss.ts 头部诚实边界）。
+  //     成功推 274 让客户端重画列表；失败只回 code=-1 并记 reason（客户端只判 code）。
   271: (d, ctx, uuid) => {
-    ctx.send(271, { intValue: Number(d?.intValue ?? 0), strValue: String(d?.strValue ?? '') }, 0, uuid);
-    ctx.log(`GUILD BOSS AWARD ${String(d?.strValue ?? '')}`);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 271, -1, uuid);
+    // kind 必须先归一：guildboss.gbSummon 里 `intOf(payKind,0)===1 ? 1 : 0`，若这里用原始值判分支，
+    // 客户端传 intValue=2 就会「扣绑钻却推 233（帮派资金）」。
+    const kind = Number(d?.intValue ?? 0) === 1 ? 1 : 0;
+    const r = gbSummon(p, kind, d?.strValue);
+    if (!r.ok) {
+      ctx.log(`GUILD BOSS 271 reject ${r.reason} map=${String(d?.strValue ?? '-')} pay=${kind}`);
+      return ackCode(ctx, 271, -1, uuid);
+    }
+    world.save();
+    if ((r.cost ?? 0) > 0) {
+      // 帮派资金走 231/283 的 S2C_233 口径；绑钻是玩家货币，走 10003/10004（CURRENCY_KEYS ⇒ S2C_15）
+      if (kind === 1) ctx.send(233, guildInfoPayload(p), 0, 0);
+      else pushAttrs(ctx, p.id, [{ key: 10003, value: String(p.gold) }, { key: 10004, value: String(p.gold) }], 0);
+    }
+    ctx.send(271, { intValue: kind, strValue: r.id ?? '' }, 0, uuid);
+    ctx.send(274, gbListBody(p), 0, 0);
+    ctx.log(`GUILD BOSS 271 summon ${r.id} pay=${kind} cost=${r.cost ?? 0} money=${p.guild?.money ?? 0} gold=${p.gold}`);
   },
-  // 272 领取帮派宝箱 IdMsg{str:mapId}
+  // 272 开帮派宝箱 IdMsg{str:mapId}
+  //     第 257 轮：从「回显一张刷新帧」改成真扣帮派资金 + 真发 box 阶梯奖励
+  //     （GuildBossData.box 第 n 项的 cost 从 guild.money 扣，itemId 入包，最多 maxChest 个）。
   272: (d, ctx, uuid) => {
-    // 第 189 轮 Batch-A3：S2C_272 IdMsg 回显刷新的地图（GuildBossDlg 收到即重画该图 BOSS 状态）。
-    // mapId 必须命中 MonsterPointData 的 mapId 集合，否则客户端的 index 查不到；查不到就只回 ack。
-    const mapId = String(d?.str ?? '');
-    if (mapId) {
-      try {
-        ctx.send(272, ssGuildBossRefresh(mapId), 0, uuid);
-      } catch (e) {
-        ctx.ack(272, uuid);
-        ctx.log('GUILD BOSS 272 skip ' + mapId + ' ' + String(e));
-      }
-    } else ctx.ack(272, uuid);
-    ctx.log(`GUILD BOSS BOX ${mapId}`);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 272, -1, uuid);
+    const r = gbBox(p, d?.str);
+    if (!r.ok) {
+      ctx.log(`GUILD BOSS 272 reject ${r.reason} map=${String(d?.str ?? '-')} need=${r.cost ?? 0} money=${p.guild?.money ?? 0}`);
+      return ackCode(ctx, 272, -1, uuid);
+    }
+    if (r.boxItem) grantFwItem(ctx, r.boxItem, 1);
+    world.save();
+    ctx.send(272, { str: r.id ?? '' }, 0, uuid);
+    ctx.send(233, guildInfoPayload(p), 0, 0);
+    ctx.send(274, gbListBody(p), 0, 0);
+    ctx.log(`GUILD BOSS 272 box ${r.id} cost=${r.cost ?? 0} item=${r.boxItem ?? '-'} money=${p.guild?.money ?? 0}`);
   },
   // ===== 第 189 轮 Batch-B5：建会 / 接受邀请 / 技能升级 / 仓库一键取回 / 技能升阶 =====
   // 231 IdMsg{str:帮派名}：建会。两表 req 都有、resp 都没有 → 只 ack（客户端 code==0 后自己再发 233）。
@@ -2384,11 +2407,25 @@ const handlers: Record<number, Handler> = {
     if (needGold > 0) attrs.push({ key: 10003, value: String(p.gold) }, { key: 10004, value: String(p.gold) });
     if (attrs.length) pushAttrs(ctx, p.id, attrs, 0);
     ctx.log('GUILD GRADE UP ' + sid + ' ' + curGrade + '->' + plan.nextGrade + ' money=' + needMoney + ' gold=' + needGold);
-  },  // 273 帮派 Boss 奖励领取回调：客户端 respProtoMap[273] = IdMsg（不是 ArenaRankInfo）
+  },
+  // 273 帮派 Boss 伤害奖励领取 IdMsg{str:mapId}（客户端 respProtoMap[273]=IdMsg，不是 ArenaRankInfo）
+  //     第 257 轮：从纯回显改成真结算 —— 击杀 + 本周未领 + 周贡献达 awardsCondition 才发 GuildBossData.awards，
+  //     发完把该 Boss 复位成未召唤（guild.boss[id] 只留 claim 周键）。失败一律 code=-1，客户端只判 code。
   273: (d, ctx, uuid) => {
-    const mapId = String(d?.str ?? '');
-    ctx.send(273, { str: mapId }, 0, uuid);
-    ctx.log(`GUILD BOSS AWARD2 ${mapId}`);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 273, -1, uuid);
+    const r = gbAward(p, d?.str);
+    if (!r.ok) {
+      ctx.log(`GUILD BOSS 273 reject ${r.reason} map=${String(d?.str ?? '-')} short=${r.cost ?? 0}`);
+      return ackCode(ctx, 273, -1, uuid);
+    }
+    let granted = 0;
+    for (const [itemId, n] of r.items ?? []) if (grantFwItem(ctx, itemId, n)) granted += 1;
+    world.save();
+    // 273 的响应体只有 IdMsg.str；客户端拿到 code==0 会重发 274 重画（宝箱/战报状态一起翻新）。
+    ctx.send(273, { str: r.id ?? '' }, 0, uuid);
+    ctx.send(274, gbListBody(p), 0, 0);
+    ctx.log(`GUILD BOSS 273 award ${r.id} items=${granted}/${(r.items ?? []).length} gongXian=${p.guild?.members?.find((m) => m.id === p.id)?.gongXian ?? 0}`);
   },
   // 275 帮派 Boss 伤害排行 ArenaRankInfo{arenaRankPlayer[], myRank, myScore}
   //     第 145 轮：榜单改由 server/src/guildbossharm.ts 统一合成（自己 + 两个伙伴，行内带伤害分与完整
@@ -2492,11 +2529,17 @@ const handlers: Record<number, Handler> = {
     }
     ctx.log(`AD DONE id=${r.adId || '-'} plays=${r.plays} grant=${c.ok ? 'ok' : c.reason} items=${granted} used=${c.used}/${c.times} left=${c.remaining}`);
   },
-  // 274 帮派 Boss 列表
+  // 274 帮派 Boss 列表 BangPaiBossListResp{bossInfo[]}
+  //     第 257 轮：旧实现返回一条写死的 {mapId:'m1003'}，而客户端 renderBossItem 用 N.getData(GuildBossData,
+  //     i.mapId) 反查配置行、再读 s.needDamage 算进度条 ⇒ getData 拿不到 'm1003' 直接抛
+  //     「Cannot read properties of undefined (reading 'needDamage')」。现在逐 GuildBossData 行出真状态，
+  //     mapId = 配置 id（fbp001…），与 271/272/273 的入参完全同一套键。
   274: (_d, ctx, uuid) => {
-    ctx.send(274, {
-      bossInfo: [{ enable: 1, myFreeCount: 1, canQuick: 0, sumDamage: 0, myAwardStatus: 0, mapId: 'm1003', lefttimeBox: 0 }],
-    }, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ctx.send(274, { bossInfo: [] }, -1, uuid);
+    const body = gbListBody(p);
+    ctx.send(274, body, 0, uuid);
+    ctx.log(`GUILD BOSS LIST n=${body.bossInfo.length} on=${body.bossInfo.filter((x) => x.enable === 1).length} money=${p.guild?.money ?? 0}`);
   },
   // ---- 玩家菜单（第 77 轮，client-hot/PlayerMenuManager.ts）----
   // 25 Str2Msg{strValue:serverId, strValue2:playerId} → ViewPlayer：
@@ -14102,6 +14145,26 @@ const handlers: Record<number, Handler> = {
         // zgzlReset：清空追赶助力台账（重测用）。
         act = zgReset(p) ? 'zgzl-reset' : 'fail zgzl-reset';
         if (act === 'zgzl-reset') world.save();
+      } else if (cmd.cmd === 'gbFund') {
+        // gbFund,<n>：给帮派资金加 n（联调帮派 Boss 召唤/宝箱扣费，正式玩法不经过这里）。
+        const v = gbFund(p, cmd.args[0]);
+        if (v >= 0) { world.save(); act = 'gb-fund money=' + v; }
+        else act = 'fail gb-fund no-guild';
+      } else if (cmd.cmd === 'gbDamage') {
+        // gbDamage,<mapId>,<n>：直接给某帮派 Boss 记 n 点伤害（不召唤也能记，冲 needDamage 用）。
+        const d = gbDamage(p, cmd.args[0], cmd.args[1]);
+        if (d >= 0) { world.save(); act = 'gb-damage ' + String(cmd.args[0] ?? '-') + '=' + d; }
+        else act = 'fail gb-damage';
+      } else if (cmd.cmd === 'gbJx') {
+        // gbJx,<n>：把本周捐献次数置成 n（274/233 的 weekJXNum 来源），273 门槛验收用。
+        const n = gbJx(p, cmd.args[0]);
+        if (n >= 0) { world.save(); act = 'gb-jx ' + n; }
+        else act = 'fail gb-jx no-guild';
+      } else if (cmd.cmd === 'gbReset') {
+        // gbReset：清空本公会全部帮派 Boss 台账（重测 271–274 用）。
+        const n = gbReset(p);
+        if (n >= 0) { world.save(); act = 'gb-reset ' + n; }
+        else act = 'fail gb-reset no-guild';
       } else if (cmd.cmd === 'zqReset') {
         // zqReset：清空战前签到台账（重测用，仅内网闸门内）。
         zqReset(p);
@@ -14841,6 +14904,17 @@ function grantFwItem(ctx: Ctx, tempId: string, count: number): boolean {
     p.wallets = p.wallets ?? {};
     p.wallets[id] = (p.wallets[id] ?? 0) + n;
     pushAttrs(ctx, p.id, [{ key, value: String(p.wallets[id]) }], 0);
+    return true;
+  }
+  // 第 257 轮：11002 = ItemData「公会贡献」（虚拟道具 B_GuildGongXian）。GuildBossData.awards 首位
+  //   就是 11002,500，之前落到下面的纯数字分支被静默丢弃（奖励少一半且没有任何日志）。
+  //   口径与 239 捐献一致：进 members[].gongXian，并由 net_guild_gongxian=20001 回读。
+  if (id === '11002') {
+    const me = p.guild?.members?.find((m) => m.id === p.id);
+    if (!me) return false;
+    me.gongXian = (me.gongXian ?? 0) + n;
+    me.tatalContributor += n;
+    pushAttrs(ctx, p.id, [{ key: 20001, value: String(me.gongXian) }], 0);
     return true;
   }
   if (/^[0-9]+$/.test(id)) return false;

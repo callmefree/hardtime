@@ -1,7 +1,7 @@
 # 项目路线图与现状（ROADMAP）
 
 > 本文件由 `node tools/roadmap.mjs` 生成，**请勿手改**；数字全部来自 `tools/coverage-hot.mjs` 实测。
-> 生成时间：2026-11-22 04:47:36 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
+> 生成时间：2026-11-22 05:37:07 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
 
 ## 一句话现状
 
@@ -23,7 +23,7 @@ C2S 已实现 **1000/1007**（99.3%），S2C 已下发 **811/846**（95.9%）；
 
 > 口径：C2S 可达 = client-hot 源码真实引用（排除 MessageProto.ts）；S2C 有消费者 = 有 netFun/addEvent 注册；已下发 = index.ts 里 `ctx.send(<字面量>)`。明细见 `docs/proto-coverage-hot.md`。
 > 空帧口径补注（第 215 → 216 轮）：第 215 轮把 `ctx.ack` 计入下发后 21 个号从缺口转为「已下发」；第 216 轮逐个打开这些空帧背后的 handler，判出 **真实逻辑 16 号 / 设计如此 4 号（726 1869 2124 1955）/ 假完成 1 号（1054 装备合成）**，1054 已改成按 `HechengData.txt` 真扣真发。证据见 `docs/empty-ack-audit.md`。
-> 「已下发但不真实」补注（第 217 轮）：覆盖率只统计有没有下发点，不统计下发的内容是否真实。抽查处帮派 BOSS 族：271 只把请求回显（不扣帮派资金/钻石）、272 回显地图 id（不发宝箱）、273 回显 mapId（不校验 weekJXNum、不发 awards、不写 myAwardStatus）、274 硬编码一条 mapId=`m1003` 的假条目（客户端按 mapId 查 `GuildBossData`，真实 mapId 是 fbp001..fbp004，查不到行）、275/276/281 用战力合成伤害；只有 277 真读配置。证据与三选项见 `docs/guildboss-audit.md`。
+> 「已下发但不真实」补注（第 217 轮）：覆盖率只统计有没有下发点，不统计下发的内容是否真实。抽查处帮派 BOSS 族：271 只把请求回显（不扣帮派资金/钻石）、272 回显地图 id（不发宝箱）、273 回显 mapId（不校验 weekJXNum、不发 awards、不写 myAwardStatus）、274 硬编码一条 mapId=`m1003` 的假条目（客户端按 mapId 查 `GuildBossData`，真实 mapId 是 fbp001..fbp004，查不到行）、275/276/281 用战力合成伤害；只有 277 真读配置。证据与三选项见 `docs/guildboss-audit.md`。**第 257 轮已闭环**：271/272/273/274 全部改成真状态（server/src/guildboss.ts）——271 真扣帮派资金(cost1)/绑钻(cost2)、272 按 box 成本阶梯发宝箱并累计 lefttimeBox、273 校验本周捐献 weekJXNum>=awardsCondition 且每周只领一次（保持 on=1 以便继续开箱）、274 的 mapId 直接取 GuildBossData.id（fbp001..fbp005，客户端 getData 不再取到 undefined）；探针 tools/check-guildboss.mjs（unit 43 + e2e 27，HOT/OLD 双表全绿）。
 > 回显层补注（第 218 轮）：把「响应载荷完全由请求字段拼成、handler 不碰状态」的号自动筛出来（剥注释后 45 个候选），真回显只有 5 个：62 / 271 / 273 / 498 / 500。62 精造继承已按 client-hot JingzaoView 的 S2C_62 语义改成真互换（互换 forgeAttr/forgeScore/lucky/stone + 扣 ConstantData.InheritanceCostBM=500），证据见 `docs/echo-facade-audit.md`；498/500 属充值礼包族（R3 不做）、642 需战斗内核、748 无表无实体。第 219 轮补篇：筛选器漏掉的第 46 个是 402（托管开关）—— handler 把请求值绑到局部变量 v 导致别名逃出 allowlist；服务端没有托管会话（404 的 status 恒 0、store.ts 无运行中字段、bag 7 无产出方），故按客户端语义收紧成只回 1/0。证据见 `docs/echo-facade-audit.md` 第八节。
 > 回显层补注（第 220 轮）：别名感知扫描（把 const v = d?.it 类别名并入 allowlist）后候选仍 45 个，但组成变化（removed 62/402、added 541/1012）。461 自动进食道具选择原为回显式假完成（handler 原样回显、登录写死 I0050001、重登必丢），已按 ShopData type=4 的 7 行候选校验改成真落库（store.ts 加 zidongjinshiId、登录读回），非法回 -1 零值非空帧；541 采集因无唯一实例台账按 R5 归档不修。证据见 `docs/echo-scan-alias.md`。
 > 假数据清理补注（第 221 轮）：帮派申请列表的伪造行 `DEMO_APPLY`（`g-apply-1`「想入会的旅人」）已删除——新帮派不再天生带假申请；申请列表为空时 250 整帧不发（空 repeated 编码 0 字节会让客户端 GuildManager 读 e.list 抛 TypeError）；251 只批准 world.byId 命中的真实玩家；启动时 sanitizeLegacyGuilds() 清洗老存档并落盘。证据见 `docs/demo-apply-removal.md`。子代理扫描另列出好友链路 13 处伪造点（social.ts 的 DEMO_FRIENDS 与 makeFriend 按 id 末 4 位编造档案、371/375 不读 request.id、377 全空载荷崩客户端），第 223 轮已整条链路重做（见下一条补注）。
@@ -248,7 +248,7 @@ C 类客户端 `netFun` 是空函数或只 log，接了对玩家零收益；若�
 node tools/check-coverage-hot.mjs                            # 期望 COVERAGE_GATE_GREEN
 node tools/check-proto-compat-full.mjs                        # 期望 PROTO_COMPAT_FULL_OK
 bash tools/regress.sh                                         # 默认表全量回归 40/0（需先起 9100）
-HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh          # 完整八步 77 项
+HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh          # 完整八步 138 项
 node tools/coverage-hot.mjs --md docs/proto-coverage-hot.md    # 再生覆盖率文档
 node tools/roadmap.mjs                                        # 再生本文件与 issue 草稿
 ```
