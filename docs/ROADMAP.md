@@ -1,25 +1,25 @@
 # 项目路线图与现状（ROADMAP）
 
 > 本文件由 `node tools/roadmap.mjs` 生成，**请勿手改**；数字全部来自 `tools/coverage-hot.mjs` 实测。
-> 生成时间：2026-11-22 08:47:49 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
+> 生成时间：2026-11-22 09:11:59 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
 
 ## 一句话现状
 
-C2S 已实现 **1002/1007**（99.5%），S2C 已下发 **820/846**（96.9%）；去重后仍有 **27** 个协议号未实现，其中 **22** 个是硬阻塞（归类见下方「复审归类」表）；其余 **5** 个已全部归位：**B 类清零**（原「缺数据模型」的号已于第 212 轮按根因登记为硬阻塞族，见下表），只剩 **C 类 5 个（客户端无行为，只能 ack）**。此前审计出的 **A 类 8 个有真实数据源，已在第 191 轮 B1 全部接线**；第 192–211 轮又补完 **44 个 B 类模型**（`315 225 31 120 429 2061 2062 2063 2064 2142 340 1416 1421 531 2143 2144 2145 2146 1857 1858 1859 1412 1640 1820 1351 1961 1962 1963 1964 1965 1966 1967 1968 1969 1970 1971 1972 1973 1974 1975 1976 1977 933 1781`）。其中 S2C 缺口里有 **0 个号属协议不可下发**（两表都没有 resp 类型，encodeResp 直接抛错），剔除后真正的待实现缺口是 **26** 个，可下发口径已下发 **96.9%**。
+C2S 已实现 **1002/1007**（99.5%），S2C 已下发 **822/846**（97.2%）；去重后仍有 **25** 个协议号未实现，其中 **20** 个是硬阻塞（归类见下方「复审归类」表）；其余 **5** 个已全部归位：**B 类清零**（原「缺数据模型」的号已于第 212 轮按根因登记为硬阻塞族，见下表），只剩 **C 类 5 个（客户端无行为，只能 ack）**。此前审计出的 **A 类 8 个有真实数据源，已在第 191 轮 B1 全部接线**；第 192–211 轮又补完 **44 个 B 类模型**（`315 225 31 120 429 2061 2062 2063 2064 2142 340 1416 1421 531 2143 2144 2145 2146 1857 1858 1859 1412 1640 1820 1351 1961 1962 1963 1964 1965 1966 1967 1968 1969 1970 1971 1972 1973 1974 1975 1976 1977 933 1781`）。其中 S2C 缺口里有 **0 个号属协议不可下发**（两表都没有 resp 类型，encodeResp 直接抛错），剔除后真正的待实现缺口是 **24** 个，可下发口径已下发 **97.2%**。
 
 ## 覆盖快照（实测）
 
 | 指标 | 数值 |
 | --- | --- |
 | C2S 可达 / 已实现 / 缺口 | 1007 / **1002**（99.5%） / 5 |
-| S2C 有消费者 / 已下发 / 缺口 | 846 / **820**（96.9%） / 26 |
-| S2C 协议不可下发 / 可下发缺口 | 0 / **26**（可下发口径已下发 96.9%） |
+| S2C 有消费者 / 已下发 / 缺口 | 846 / **822**（97.2%） / 24 |
+| S2C 协议不可下发 / 可下发缺口 | 0 / **24**（可下发口径已下发 97.2%） |
 | keyed handler 数 | 1064 |
-| 字面量下发点数 | 1195 |
-| 未实现唯一号（去重） | 27 |
+| 字面量下发点数 | 1197 |
+| 未实现唯一号（去重） | 25 |
 | 已完成 A 类（第 191 轮 B1） | 8 |
 | 后续补模型已完成（第 192–211 轮） | 44 |
-| 硬阻塞 / B 类需补模型 / C 类无行为 | 22 / 0 / 5 |
+| 硬阻塞 / B 类需补模型 / C 类无行为 | 20 / 0 / 5 |
 
 > 口径：C2S 可达 = client-hot 源码真实引用（排除 MessageProto.ts）；S2C 有消费者 = 有 netFun/addEvent 注册；已下发 = index.ts 里 `ctx.send(<字面量>)`。明细见 `docs/proto-coverage-hot.md`。
 > 空帧口径补注（第 215 → 216 轮）：第 215 轮把 `ctx.ack` 计入下发后 21 个号从缺口转为「已下发」；第 216 轮逐个打开这些空帧背后的 handler，判出 **真实逻辑 16 号 / 设计如此 4 号（726 1869 2124 1955）/ 假完成 1 号（1054 装备合成）**，1054 已改成按 `HechengData.txt` 真扣真发。证据见 `docs/empty-ack-audit.md`。
@@ -40,34 +40,34 @@ C2S 已实现 **1002/1007**（99.5%），S2C 已下发 **820/846**（96.9%）；
 
 > 第 263 轮订正（传送门 1503 / 魔塔 1697 落地，gate-boss 族 done；号数 31→29）：①1503 与 1697 都不需要「新场景实体」—— 1503 客户端只做 menId=i.str + menNode.active=!0，1697 的 payload 就是门要挂的图 id（MTConstData.huodongfuben = S_f1022），原「Mt_LDBS1000001..3 在 MonsterData 无行」与 1697 无关。②1503 的开门时机在官方配置里仍无依据（CollectData 的 mapId/referPoints/mapPoints/mapPointsicon 87 行全空）⇒ 取「进 TBC 活动图后随 spawnForMap 推送」= 本地设计值·非官方还原，已逐条写进 server/src/tbcgate.ts 文件头。③542 的召唤首领 = TBCConstData.huodongCopyMapBossId（Hd_tbc0000501）去末两位命中 MonsterData 的 Hd_tbc00005（2/2 样本成立，定性「官方锚点 + 本地推导」）；坐标 = MapConfig.inPoints（官方 12,115）+ GATE_BOSS_OFFSET_Y=4（本地设计值）；respawnSec 必须 >0，0 会被重生定时器当场复活。④541 从「非空即成功」收紧为「CollectData 里真有该 id」，连带把 tools/check-copy-scene.mjs 的 Bs2001001 断言改成 intValue=0（未收录的采集 id 不再伪造成功）。⑤注意 TBCConstData.huodongfuben 是三个 TBC 活动图（S_f1019,S_f1020,S_f1021），MTConstData.huodongfuben 才是 S_f1022，两者同名不同表，不许混用（actfuben.ts 读前者、mota.ts 的 mtGateFubenMapId 读后者）。
 > 第 264 轮订正（源晶累充礼包 1446/1864 落地，recharge-task 族 done；号数 29→27；并据 ext-review 校准六族措辞）：①recharge-task 不再 deferred-internal —— server/src/yuanjing.ts（322 行）真读 ElevenGift3Data.txt / AprilFoolsYuanJingData.txt 两表各 16 行，条件判定接 recharge 台账 rcStateOf(p.recharge).total（C2S_476 真扣真记 ⇒ total 真实可达），1448/1856 快照换真台账、1447/1865 真校验真发奖、领取后推单行 1446/1864；探针 unit 49/49 + e2e hot 20/20 + 老表 3/3。②no-resp-type 改 done：1304 的 handler 与发送点都已是 code 帧（index.ts:7854-7865 / :16467），缺的只是 proto/hot/msgmap.json 的 resp 类型声明，而该文件由 tools/gen_proto.mjs 从客户端 gamepb.js 反生成、禁止手改，空帧走 ctx.ack 不经 encodeResp ⇒ 不阻塞；本族保留动态 noresp 口径作探测器。③magicbox 归档理由升级为「官方同样缺数值」：官方 EquipRandomData.txt 681,048B / 4,536 行也只有属性名+权重，631 个 isRandomAttr:1 抓包样本全是 random=0 的配置回放（E02010001 与 EquipsData 固定值逐字一致），全仓无装备实例 random 赋值 ⇒ 模型在（store.ts:710）、生产者不在。④nianshou 订正「无战斗实体」：tbc.ts:510 tbcNianPayload / :566 tbcNianKill / index.ts:4009 replyNianShou 都在，真缺 NianShouData 掉落表与逐场伤害台账。⑤forbidden 收窄：43 在两版 msgmap 均无条目、CrossRequest 系列 0 命中；45 已无任何发送点（HaredInfo / isLocalTest 均 0 命中）⇒ 从 ids 移出、按归档不发处理。⑥skill-runtime / talent-point / team-wish 校准：118 的消费端 charstate.ts:485 csDragonSkillPath 已存在（缺飞行路径产生源）；天赋三件套真实行号是 index.ts:13704/13714/13719（旧记 13630 系漂移 74 行）；团本许愿在官方两版包里 fubenZhuFuData.txt 同样 124B / 0 数据行，且 TeamFubenWishPreDlg 读 e.maxRevive 无 null 守卫。⑦待补一轮（dead-functions 改 deferred-internal）：1703/1761 的条件表 MTLeiChongData.txt / LabourDayGift3Data.txt 都在仓库，恒 false 的真因是 mt.ts:175 读错表（LeiChongData）、:547 用 row.awardId 且 list 为空、:566 无条件失败，labourday.ts:476-478 同理；当前 1705 面板会因 list[0].it2 未定义而 TypeError。
-## 复审归类（第 213 轮：11 族 / 22 个唯一号）
+> 第 265 轮订正（累充礼包四族统一引擎，dead-functions 族 done；号数 27→25，deferred-internal 清零）：①1703/1761 不再是「两个恒失败领取函数」—— 真因是接线错位而非缺支付流水：mt.ts 旧实现读的是 LeiChongData（列 awardId|huodongId|awards|dayNum，另一套表），下发 a001..a006 这类非 gift3 id，客户端 MTGiftDlg 拿它反查 MTLeiChongData 取不到行；gift3 真表是 MTLeiChongData.txt（与 ElevenGift3Data / AprilFoolsYuanJingData / LabourDayGift3Data 结构完全同构，各 16 行 = 15 累充档 + 1 循环档）。②server/src/yuanjing.ts 的引擎扩到四族（eve/apr/mt/ld），parseRow 改成通用位次法：键名含 Loop 即循环档（pars 末位 = 步长、倒数第二位 = 上限），否则累充档（pars 末位 = 门槛元数），因此 F_YuanjingRecharge / F_HdYuanjingRecharge / F_MtYuanjingRecharge / f_NewYuanjingRecharge 四类键名与四类 Loop 键名全部无需特判；台账 shape 扩成 p.yj.{eve,apr,mt,ld}。③mt.ts 的 mtGift3Rows 改读 MTLeiChongData，mtGift3Entry/mtGift3Payload/mtGift3One/mtGift3Claim 与 labourday.ts 的 gift3 四函数全部委托 yuanjing（保持导出签名，内部走 yjTaskRowOf/yjSnapshot/yjClaim），无自留台账。④index.ts：1705/1763 快照改传 ctx.player；1704/1762 按 1447 模板重写（isHot 门控 → yjClaim → b4Commit → world.save → 回执 → push 单行 1703/1761）；476 充值成功后除 1448/1856 外追加推 1705/1763 全量帧（漏了这一步会让领取成功但面板红点不刷新，探针首跑即抓到）。⑤探针 tools/check-gift3.mjs：unit 40/40 + e2e hot 21/21 + 老表 3/3；同时修两处既有断言 —— check-mt 的 1703 id 从 row.awardId 改 row.id（并新增「id 为纯数字 1..16」与「未知档失败」），check-labourday 的 1762 断言改为按服务端刚给的 status 分支（累计充值 total 是存档级状态，前面探针与复跑都会改变它，写死 code=-1 会假红）。
+## 复审归类（第 213 轮：10 族 / 20 个唯一号）
 
 | 归类 | 族数 | 号数（含跨族重复） | 含义 |
 | --- | --- | --- | --- |
-| 用户明确不做 / 纪律禁止（`out-of-scope`） | 2 | 2 | 无真实数据源或纪律禁止：无来源的运营弹窗/客服码（779/1795）、两个恒失败领取函数（1703/1761）；充值族与 36 已于第 226 轮解禁，967 已于第 229 轮本服化落地（done）；42/43/45 仍属 deferred-external |
+| 用户明确不做 / 纪律禁止（`out-of-scope`） | 2 | 2 | 无真实数据源或纪律禁止：无来源的运营弹窗/客服码（779/1795）、1703/1761 已于第 265 轮真接通（dead-functions 族 done）；充值族与 36 已于第 226 轮解禁，967 已于第 229 轮本服化落地（done）；42/43/45 仍属 deferred-external |
 | 条件在仓库外（`deferred-external`） | 6 | 17 | 缺官方配置表/玩法实体/客户端常量/真机双开条件，拿到条件即可开工 |
-| 条件在仓库内、后续可做（`deferred-internal`） | 1 | 2 | 数据源与客户端契约都在仓库，阻塞点是内部模型改造或多轮工程 |
+| 条件在仓库内、后续可做（`deferred-internal`） | 0 | 0 | 数据源与客户端契约都在仓库，阻塞点是内部模型改造或多轮工程 |
 | C 类无行为号（`out-of-scope`） | — | 5 | 客户端不发该号，ack 即正确；按口径②纪律禁止，归入 `out-of-scope` |
 
 > 口径来历：用户 2026-11-20 指令——不为覆盖率编造数据；第 225 轮 P7（R8 自批准）解禁充值族为「本地模拟充值 + 自设计值统一标注」，第 226 轮 36 顶号通知落地、42/43/45 由 out-of-scope 改判 deferred-external（缺跨服第二会话架构）；第 229 轮按用户批准的 P7/R4 补 967 本服化（combatlog.ts，逐帧载荷属本地设计值·非官方还原）。C 类无行为号仍按 C 类口径不投入；标记口径经用户复核确认为三类（`out-of-scope` / `deferred-internal` / `deferred-external`），C 类归入 `out-of-scope`。归类写进 `tools/roadmap.mjs` 的 `status`/`basis` 字段，重生成后本表与各节同步。
 
-## 硬阻塞族（11 族 / 22 个唯一号）
+## 硬阻塞族（10 族 / 20 个唯一号）
 
 | 族 | 归类 | 唯一号 | C2S 命中 | S2C 命中 | 缺什么 |
 | --- | --- | --- | --- | --- | --- |
 | [魔盒转化/腐化（MagicBox 族）无存储模型](github-issues/01-magicbox.md) | 条件在仓库外 | 3 | 3 | 3 | 等官方随机属性数值规则（或含随机实例的服务端抓包样本）到位；在此之前不为覆盖率编造数值。解锁后按 docs/magicbox-implementation-proposal.md 分两期：实例模型 → 四号接线。 |
 | [充值族（平台回调缺位 → 本地模拟充值已解禁）](github-issues/02-pay-callback.md) | 已解除 | 11 | 0 | 1 | 一个可信订单来源：接平台服务端回调（需商户号与回调地址），或做仅测试环境的「模拟到账」开关（必须标注非生产）。 |
 | [年兽结算缺事件源（751）](github-issues/03-nianshou.md) | 条件在仓库外 | 1 | 0 | 1 | 年兽玩法本体（刷怪/伤害累计/结算触发点），或明确放弃该玩法。 |
-| [两个领取函数恒失败（1703 / 1761）](github-issues/04-dead-functions.md) | 条件在仓库内、后续可做 | 2 | 0 | 2 | 实现两个领取函数（校验档位-扣条件-发物品-落状态），或明确该礼包不开放。 |
-| [跨服/顶号族（36 已解禁；42/43 需跨服链路；45 归档）](github-issues/05-forbidden.md) | 条件在仓库外 | 3 | 0 | 2 | 42/43 需跨服第二会话架构（独立 KU_PORT 监听 + 单次票据 + 回迁协议 43），属于多轮工程；在此之前只保留 tools/check-cross42-guard.mjs 守卫，绝不发 code=0 + 空 address 那种会让客户端永久卡 _connected_kuafu 的帧。 |
-| [技能运行时改造无发放源（114–122 七号）](github-issues/06-skill-runtime.md) | 条件在仓库外 | 7 | 0 | 7 | 技能改造系统本体：改造道具或天赋来源 + 改造效果表 + 玩家改造记录（吟唱缩短/消耗改变/CD 重置/无视条件/无视血量），以及龙技能的路径数据。 |
-| [职业天赋点缺台账与学习协议（197）](github-issues/07-talent-point.md) | 条件在仓库外 | 1 | 0 | 1 | 天赋点来源（升级/任务/道具）与天赋学习台账（已学节点 + 已用点数），并把 190/191/192 从回显改成真校验。 |
-| [主线剧情战斗 1395 触发链（S2C_3.lookPlot + 血线 1395 + 1392/1393；1504 判定不该发）](github-issues/08-plot-content.md) | 已解除 | 2 | 0 | 1 | 第 260 轮已落地：①S2C_3 补 lookPlot（plotDone==2 ? 2 : 1）；②plotPushOnHp 用左开右闭区间推 1395 并自带去重（ctx.plotRate），只推客户端认的 10009/10010/10011；③BOSS 死亡推 1392、补 1393（置 plotDone=2）/1394（空 ack）；④jq1001 刷怪走 server/src/plot.ts 的 plotSpawns（FubenConfig.boss 官方 id + MapConfig.inPoints 官方落点，+y 偏移为本地设计值）。 |
-| [通用 i18n 弹窗无配置源（1795）](github-issues/09-i18n-pop.md) | 用户明确不做 | 1 | 0 | 1 | 该弹窗的真实触发场景（运营公告表 / 活动开启提示 / 系统维护通知等）。 |
-| [团本许愿配置表 0 数据行（724 725）](github-issues/10-team-wish.md) | 条件在仓库外 | 2 | 2 | 1 | 团本许愿的真实配置（可许愿的 Boss/掉落池与许愿次数规则），或确认该玩法不在本版本开放。 |
-| [客服码弹窗无触发源（779）](github-issues/11-kefu-code.md) | 用户明确不做 | 1 | 0 | 1 | 客服码的真实来源（工单系统对接或运营下发的码表）。 |
+| [跨服/顶号族（36 已解禁；42/43 需跨服链路；45 归档）](github-issues/04-forbidden.md) | 条件在仓库外 | 3 | 0 | 2 | 42/43 需跨服第二会话架构（独立 KU_PORT 监听 + 单次票据 + 回迁协议 43），属于多轮工程；在此之前只保留 tools/check-cross42-guard.mjs 守卫，绝不发 code=0 + 空 address 那种会让客户端永久卡 _connected_kuafu 的帧。 |
+| [技能运行时改造无发放源（114–122 七号）](github-issues/05-skill-runtime.md) | 条件在仓库外 | 7 | 0 | 7 | 技能改造系统本体：改造道具或天赋来源 + 改造效果表 + 玩家改造记录（吟唱缩短/消耗改变/CD 重置/无视条件/无视血量），以及龙技能的路径数据。 |
+| [职业天赋点缺台账与学习协议（197）](github-issues/06-talent-point.md) | 条件在仓库外 | 1 | 0 | 1 | 天赋点来源（升级/任务/道具）与天赋学习台账（已学节点 + 已用点数），并把 190/191/192 从回显改成真校验。 |
+| [主线剧情战斗 1395 触发链（S2C_3.lookPlot + 血线 1395 + 1392/1393；1504 判定不该发）](github-issues/07-plot-content.md) | 已解除 | 2 | 0 | 1 | 第 260 轮已落地：①S2C_3 补 lookPlot（plotDone==2 ? 2 : 1）；②plotPushOnHp 用左开右闭区间推 1395 并自带去重（ctx.plotRate），只推客户端认的 10009/10010/10011；③BOSS 死亡推 1392、补 1393（置 plotDone=2）/1394（空 ack）；④jq1001 刷怪走 server/src/plot.ts 的 plotSpawns（FubenConfig.boss 官方 id + MapConfig.inPoints 官方落点，+y 偏移为本地设计值）。 |
+| [通用 i18n 弹窗无配置源（1795）](github-issues/08-i18n-pop.md) | 用户明确不做 | 1 | 0 | 1 | 该弹窗的真实触发场景（运营公告表 / 活动开启提示 / 系统维护通知等）。 |
+| [团本许愿配置表 0 数据行（724 725）](github-issues/09-team-wish.md) | 条件在仓库外 | 2 | 2 | 1 | 团本许愿的真实配置（可许愿的 Boss/掉落池与许愿次数规则），或确认该玩法不在本版本开放。 |
+| [客服码弹窗无触发源（779）](github-issues/10-kefu-code.md) | 用户明确不做 | 1 | 0 | 1 | 客服码的真实来源（工单系统对接或运营下发的码表）。 |
 
-已解除的族（号全部实现，不再计入上表）：宝石系统（BaoShi 族）无服务端存储模型（16 号）、空帧型 S2C 缺 resp 类型（1304 已闭环，保留作自动探测器）（0 号）、公会龙（GuildLong）缺伤害台账（2 号）、战斗回放/战报存储（1113 公会 PK + 1908 烤肉回放）（1 号）、跨服 3v3 快速挑战战斗日志（967，本服化落地）（1 号）、团本通行证 2147/2148/2149（战备积分族）（2 号）、TBC 活动图 / 世界 Boss 图阵亡复活面板（1501/1502、1791/1792）（2 号）、传送门 1503 与魔塔传送门广播 1697（含 542 采集召唤首领、541 采集判定收紧）（2 号）、弹珠抽奖与累计档（1852、1853，1851 换真台账）（2 号）、充值类任务缺支付流水（1446、1864）（2 号）；实现记录见下文「已完成 B 类补模型」。
+已解除的族（号全部实现，不再计入上表）：宝石系统（BaoShi 族）无服务端存储模型（16 号）、空帧型 S2C 缺 resp 类型（1304 已闭环，保留作自动探测器）（0 号）、公会龙（GuildLong）缺伤害台账（2 号）、战斗回放/战报存储（1113 公会 PK + 1908 烤肉回放）（1 号）、两个领取函数恒失败（1703 / 1761，第 265 轮已真接通）（2 号）、跨服 3v3 快速挑战战斗日志（967，本服化落地）（1 号）、团本通行证 2147/2148/2149（战备积分族）（2 号）、TBC 活动图 / 世界 Boss 图阵亡复活面板（1501/1502、1791/1792）（2 号）、传送门 1503 与魔塔传送门广播 1697（含 542 采集召唤首领、541 采集判定收紧）（2 号）、弹珠抽奖与累计档（1852、1853，1851 换真台账）（2 号）、充值类任务缺支付流水（1446、1864）（2 号）；实现记录见下文「已完成 B 类补模型」。
 
 ### 魔盒转化/腐化（MagicBox 族）无存储模型
 
@@ -92,14 +92,6 @@ C2S 已实现 **1002/1007**（99.5%），S2C 已下发 **820/846**（96.9%）；
 - 为什么现在做不了：751 是年兽结算帧，需要本场年兽伤害、掉落、关闭时间三个真实量；服务端有战斗实体与全局计数，但没有 NianShouData 掉落表，也没有「本场」伤害/击杀的分场台账，硬造等于编数据。
 - 解锁条件：年兽玩法本体（刷怪/伤害累计/结算触发点），或明确放弃该玩法。
 - 解锁后：解锁 751；构造器 fpNianShouSettle 已就绪，只差事件源。
-
-### 两个领取函数恒失败（1703 / 1761）
-
-- 缺口号：`1703 1761`（C2S 0 个 / S2C 2 个）
-- 归类：**条件在仓库内、后续可做**。**第 264 轮复核改判（原 out-of-scope 依据已失效）**：1703/1761 的条件表都在仓库里（server/data/config/MTLeiChongData.txt / LabourDayGift3Data.txt，各 16 数据行，列 id|finishCondition|finishConditionPars|whetherCirculate|awards|describe，阈值单位=元，与 RechargeData.rmb 同单位），台账 RcState.total 也是真源 —— 恒 false 的根因不是「缺支付流水」，而是没人接线：server/src/mt.ts:175 mtGift3Rows 读错表（LeiChongData 而非 MTLeiChongData）、:547 用 row.awardId 而非 row.id 且 list 为空、:566 mtGift3Claim 无条件 return {ok:false}；server/src/labourday.ts:476-477 list 为空、:488 labourGift3Claim 无条件失败、LabourState 无 gift3 字段。**当前还会让客户端崩**：1705 面板渲染 list[0].it2（四个 gift3 面板均如此、it1 不被读），空 list 会 TypeError。按 R5 可分轮实现（照 r264 的 yjClaim→b4Commit→world.save→回执→push 模板），故归 deferred-internal。
-- 为什么现在做不了：server/src/mt.ts 的 mtGift3Claim 与 server/src/labourday.ts 的 labourGift3Claim 恒 return ok:false, items:[]，状态永不迁移，S2C 1703/1761 没有可下发的真实状态。
-- 解锁条件：实现两个领取函数（校验档位-扣条件-发物品-落状态），或明确该礼包不开放。
-- 解锁后：解锁 1703/1761 的下发与对应 C2S 领取动作。
 
 ### 跨服/顶号族（36 已解禁；42/43 需跨服链路；45 归档）
 
@@ -208,7 +200,7 @@ C 类客户端 `netFun` 是空函数或只 log，接了对玩家零收益；若�
 
 | 事项 | 现状 | 谁来做 |
 | --- | --- | --- |
-| [真机双开人工验收](github-issues/12-device-dual-login.md)（HANDOVER §6 阻塞 3） | 热更补丁已部署 PASS 并保留，等人工双开 | **用户** |
+| [真机双开人工验收](github-issues/11-device-dual-login.md)（HANDOVER §6 阻塞 3） | 热更补丁已部署 PASS 并保留，等人工双开 | **用户** |
 | 只读占位转真实现 | 大量历史号只回只读占位（无存档、无发物、无结算），逐条诚实边界见 `docs/final-acceptance.md` | agent（工程量大） |
 | 官方私有数据 3 类 | 掉落池概率 / 刷怪坐标 / 玩家经验曲线，只能拟合 | agent |
 
@@ -218,7 +210,7 @@ C 类客户端 `netFun` 是空函数或只 log，接了对玩家零收益；若�
 node tools/check-coverage-hot.mjs                            # 期望 COVERAGE_GATE_GREEN
 node tools/check-proto-compat-full.mjs                        # 期望 PROTO_COMPAT_FULL_OK
 bash tools/regress.sh                                         # 默认表全量回归 40/0（需先起 9100）
-HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh          # 完整八步 151 项
+HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh          # 完整八步 153 项
 node tools/coverage-hot.mjs --md docs/proto-coverage-hot.md    # 再生覆盖率文档
 node tools/roadmap.mjs                                        # 再生本文件与 issue 草稿
 ```

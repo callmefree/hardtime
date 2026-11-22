@@ -42,6 +42,8 @@
  */
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from './store.ts';
+// 第 265 轮：循环礼包（1762/1763）与 1446/1864 共用 yuanjing 引擎（family 'ld'）。
+import { yjClaim, yjSnapshot, yjTaskRowOf } from './yuanjing.ts';
 
 const SEP = '\u0060';
 
@@ -471,19 +473,20 @@ export function labourXunBaoDraw(p: PlayerRecord, times: number, has: number) {
     return { ok: true, need, items, payload: labourXunBaoPayload(p, items) };
 }
 
-// ---- 循环礼包（1762 / 1763）----
+// ---- 循环礼包（1762 / 1763）第 265 轮：改用 yuanjing 引擎（family 'ld'）----
 
-function gift3Entry(row: Row) {
-    return { id: String(row.id ?? ''), status: 1, list: [] as unknown[] };
+/** 单行（id = LabourDayGift3Data.id，纯数字 1..16）。 */
+export function labourGift3One(id: string) {
+    return yjTaskRowOf('ld', null, id);
 }
 
-export function labourGift3Payload() {
-    return { robotTask: labourGift3Rows().map((r) => gift3Entry(r)) };
+/** 全量快照 S2C_1763：RobotAccepttask{robotTask}，status 由累计充值台账真推。 */
+export function labourGift3Payload(p?: PlayerRecord | null) {
+    return yjSnapshot('ld', p ?? null);
 }
 
-/** 循环礼包领取：依赖累计充值（f_NewYuanjingRecharge），本地没有充值流水，一律不达成。 */
-export function labourGift3Claim(_p: PlayerRecord, id: string): { ok: boolean; items: [string, number][] } {
-    const row = labourGift3Rows().find((r) => String(r.id) === String(id));
-    if (!row) return { ok: false, items: [] };
-    return { ok: false, items: [] };
+/** 领取：委托 yuanjing.yjClaim（累计充值真源 = recharge 台账 RcState.total）。 */
+export function labourGift3Claim(p: PlayerRecord, id: string, circulate?: unknown) {
+    const r = yjClaim('ld', p, id, circulate);
+    return { ok: r.ok, items: (r.grants ?? []).map((g) => [g.tempId, g.count] as [string, number]), result: r };
 }

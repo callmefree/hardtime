@@ -218,6 +218,13 @@ const buy = async (c, rechargeId) => {
   return r;
 };
 const pushOf = (c, mid) => [...c.allOf(mid)].reverse().find((x) => x.uuid === 0 && x.body.length > 0);
+// 服务端在 476 回执之后才 push 全量快照/单行推送，回执与推送是两个独立帧，
+// 负载高时推送会晚于 await 返回 ⇒ 必须按条件有界轮询（第 265 轮假红根因，与 team_fuben 同型）。
+const waitPushOf = async (c, mid, ms = 2000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { const f = pushOf(c, mid); if (f) return f; await sleep(25); }
+  return pushOf(c, mid);
+};
 
 const A = client('A');
 await login(A);
@@ -239,7 +246,7 @@ if (HAS_GIFT3) {
   await gm(A, 'addItem,11003,3000');
   const r476 = await buy(A, 2001);
   ck('476 via=yuanjing 用 11003 真付 10 元（code=0）', !!r476 && r476.code === 0);
-  const p1448 = pushOf(A, 1448);
+  const p1448 = await waitPushOf(A, 1448);
   ck('476 成功后服务器主动推 1448 全量快照（uuid=0）', !!p1448);
   const afterBuy = p1448 ? dec(1448, p1448.body).robotTask ?? [] : [];
   ck('累计充值 >= 10 后第 1 档变可领（status=2）', Number((afterBuy[0] ?? {}).status) === 2);
@@ -249,7 +256,7 @@ if (HAS_GIFT3) {
   const c1 = await A.send(1447, { intValue: 0, strValue: '1' });
   ck('1447 领第 1 档成功（code=0，回执 intValue=0/strValue=1）',
     !!c1 && c1.code === 0 && Number(c1.d.intValue) === 0 && String(c1.d.strValue) === '1');
-  const p1446 = pushOf(A, 1446);
+  const p1446 = await waitPushOf(A, 1446);
   const d1446 = p1446 ? dec(1446, p1446.body) : {};
   ck('领奖后推 1446 单行且 id=1、status=3（客户端无回调，只能靠这一帧刷新）',
     !!p1446 && String(d1446.id) === '1' && Number(d1446.status) === 3);
@@ -275,7 +282,7 @@ if (HAS_GIFT3) {
   A.resps.length = 0;
   const c2 = await A.send(1865, { intValue: 0, strValue: '2' });
   ck('1865 领第 2 档成功（门槛 40 元已满足）', !!c2 && c2.code === 0 && String(c2.d.strValue) === '2');
-  const p1864 = pushOf(A, 1864);
+  const p1864 = await waitPushOf(A, 1864);
   const d1864 = p1864 ? dec(1864, p1864.body) : {};
   ck('1864 单行推送 id=2、status=3', !!p1864 && String(d1864.id) === '2' && Number(d1864.status) === 3);
   A.resps.length = 0;
@@ -290,7 +297,7 @@ if (HAS_GIFT3) {
     !!cl && cl.code === 0 && Number(cl.d.intValue) === 1 && String(cl.d.strValue) === '16');
   // 循环档「重复领」的判据是「下一档是否已达成」：同档位内再领必拒；若累计又跨过下一个 500 元，则允许再领一次。
   // 探针不假设 world 里的历史累计（多次复跑会累加），按服务端刚推的 status 分支断言。
-  const st16 = Number(dec(1864, (pushOf(A, 1864) ?? { body: Buffer.alloc(0) }).body).status ?? 0);
+  const st16 = Number(dec(1864, ((await waitPushOf(A, 1864)) ?? { body: Buffer.alloc(0) }).body).status ?? 0);
   A.resps.length = 0;
   const clb = await A.send(1865, { intValue: 1, strValue: '16' });
   if (st16 === 3) ck('未满下一档时重复领被拒（code=-1，status=3）', !!clb && clb.code === -1);

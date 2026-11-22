@@ -1053,6 +1053,8 @@ P0 与 P1 已完成并有字节级取证；P2 完成「客户端实际会发的�
   - **第 264 轮订正（1446/1864 已落地，改为已实现）**：这一行原写「1446/1864 缺对应玩法模型」已过期 —— 两族的条件表一直都在仓库里（`server/data/config/ElevenGift3Data.txt` / `AprilFoolsYuanJingData.txt` 各 16 行：1–15 累充档 + 16 循环档），条件判定的真源是充值台账 `rcStateOf(p.recharge).total`（C2S_476 真扣真记）。第 264 轮新增 `server/src/yuanjing.ts`：1448/1856 快照换真台账、1447/1865 真校验真发奖并推单行 1446/1864、476 成功后补推全量快照；探针 `tools/check-yuanjing.mjs` unit 49/49 + e2e hot 20/20 + 老表 3/3。客户端硬约束（写进模块头）：`list[0].it2` 才是进度（`it1` 零引用，空 list 会 TypeError）、行 id 必须配置里的纯数字 id、`status` 1/2/3、领取无回调只靠推送刷新。
   - **第 259 轮订正**：1504 **不该实现**——客户端 `TBCEveManager` 收 `0==e.it` 会调 `addHuoDongFuBen()` 给三图生成 `[id,0,0]`，`FubenMeetingView.checkFuBenTime` 的 `(n>=i[1]||n<i[2])` 恒真 ⇒ 三图被移出副本列表；不发 1504 时三图本来是可见的普通副本行，本轮已改为让三图**真可玩**（`server/src/actfuben.ts`：官方刷怪点 + 真结算）。1446/1864 的「缺充值流水」也不成立（`server/src/recharge.ts` 有台账），见 ROADMAP 的 recharge-task 族。
 
+  - **第 265 轮订正（1703/1704/1705、1761/1762/1763 已落地）**：dead-functions 族原写「两个领取函数恒失败」已过期 —— 真因是接线错位（`mt.ts:175` 读 `LeiChongData` 而非 `MTLeiChongData`、`:547` 用 `awardId` 且 `list` 空、`:566` 无条件失败），条件表与奖励串一直都在仓库里。第 265 轮把 `server/src/yuanjing.ts` 扩成四族通用引擎（`YjFam = 'eve'|'apr'|'mt'|'ld'`，解析改通用位次法覆盖 8 个 `finishCondition` 键名），`mt.ts`/`labourday.ts` 的 gift3 四函数全部委托 yuanjing，`1704`/`1762` 走 `isHot → yjClaim → b4Commit → world.save → 回执 → push 单行 1703/1761`，`C2S_476` 成功后追加推 `1705`/`1763` 全量快照。探针 `tools/check-gift3.mjs` unit 40/40 + e2e hot 21/21 + 老表 3/3。
+
 ### 完整八步（第 204 轮收尾）
 全量验收 `bash tools/acceptance.sh`（91 项）→ **91/91 全绿**（`ACCEPTANCE_ALL_GREEN`、`ACCEPT_RC=0`，日志 `/workspace/.tmp/acceptance-20261119-220928`）；此前 77 项版本漏收了第 190–204 轮的 14 个模块单测，本轮补齐。
 

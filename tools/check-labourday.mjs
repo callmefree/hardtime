@@ -11,7 +11,8 @@
 //   LabourDayGiftView    921.list[]={strValue:礼包 id,intValue:已购次数}；922 只结算免费档 / 10004 绑钻档。
 //   LabourDayExchangeView 923.ydAllcount=背包福字实时数量；924{intValue:数量,strValue:id} 无 resp 类型 -> 只读 code。
 //   LabourDayXunBaoView  926.tanBaoJiangChi 必须覆盖当前轮 treasureType 的每一行（客户端按 id 回写不判空）；927.items 直接弹奖励。
-//   LabourDayNewGiftView 1763.robotTask[].id=LabourDayGift3Data.id；1762 依赖累计充值，本地恒 -1。
+//   LabourDayNewGiftView 1763.robotTask[].id=LabourDayGift3Data.id；1762 依赖累计充值 —— 第 265 轮起改走
+//   yuanjing 真台账（真源 = recharge 台账 RcState.total，由 C2S_476 真累计），status 由累计元数真推。
 import WebSocket from 'ws';
 import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
@@ -431,18 +432,37 @@ if (hasXb >= 11) {
   ck('A 927 十连抽数 +10', a927b && a927b.d && Number(a927b.d.tanBaoSumCount) === sum0 + 11);
 } else { ck('A 927 寻宝券不足十连（跳过）', true); }
 
-// 6) 1763 / 1762 循环礼包
+// 6) 1763 / 1762 循环礼包（第 265 轮：yuanjing 真台账，累计充值 total 是存档级状态）
+// 先 yjReset 清已领次数；累计元数不清（它由真实充值流水累加，前面的探针/复跑都会改变它），
+// 所以领取断言按服务端刚给的状态分支，不写死 code=-1。
+await A.send(9, { str: 'yjReset' });
+await sleep(320);
 A.clear();
 await A.send(1763, null);
 const a1763 = last(A, 1763);
 ck('A 1763 code=0', a1763 !== null && a1763.code === 0);
-ck('A 1763 robotTask 16 条', a1763 && a1763.d && (a1763.d.robotTask ?? []).length === 16);
-ck('A 1763 status 恒 1', a1763 && a1763.d && (a1763.d.robotTask ?? []).every((x) => Number(x.status) === 1));
+const rt1763 = (a1763 && a1763.d && a1763.d.robotTask) || [];
+ck('A 1763 robotTask 16 条', rt1763.length === 16);
+ck('A 1763 id 为纯数字配置 id（客户端按 id 反查 LabourDayGift3Data 不判空）',
+  rt1763.every((x) => /^[0-9]+$/.test(String(x.id))));
+ck('A 1763 status∈{1,2,3}（1 未达成 / 2 可领 / 3 已领）',
+  rt1763.every((x) => [1, 2, 3].includes(Number(x.status))));
+const st1763 = Number((rt1763[0] ?? {}).status);
 A.clear();
 await A.send(1762, { intValue: 0, strValue: '1' });
 const a1762 = last(A, 1762);
-ck('A 1762 code=-1（累计充值未达成）', a1762 !== null && a1762.code === -1);
-ck('A 1762 回包 intValue=0', a1762 && a1762.d && Number(a1762.d.intValue) === 0);
+if (st1763 === 2) {
+  ck('A 1762 累计充值已达成时领取成功（code=0）', a1762 !== null && a1762.code === 0);
+  ck('A 1762 回包 intValue=0/strValue=1', a1762 && a1762.d && Number(a1762.d.intValue) === 0 && String(a1762.d.strValue) === '1');
+  const p1761 = lastPush(A, 1761);
+  ck('A 1762 领后推 1761 单行 id=1/status=3', p1761 !== null && p1761.d && String(p1761.d.id) === '1' && Number(p1761.d.status) === 3);
+} else {
+  ck('A 1762 未达成时领取被拒（code=-1，status=' + st1763 + '）', a1762 !== null && a1762.code === -1);
+}
+A.clear();
+await A.send(1762, { intValue: 0, strValue: 'x' });
+const a1762b = last(A, 1762);
+ck('A 1762 未知档失败（code=-1）', a1762b !== null && a1762b.code === -1);
 
 A.ws.close();
 report(checks, 'labourday');

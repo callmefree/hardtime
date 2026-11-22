@@ -25,7 +25,7 @@ node --experimental-strip-types server/src/index.ts   # 默认监听 9100（PORT
 node tools/check-coverage-hot.mjs          # 覆盖率门禁 → COVERAGE_GATE_GREEN
 node tools/check-proto-compat-full.mjs     # 双表协议兼容 → PROTO_COMPAT_FULL_OK
 bash tools/regress.sh                      # 默认表全量回归（需先起 9100）
-HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh   # 完整八步 151 项
+HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh   # 完整八步 153 项
 ```
 
 服务端同时支持两张协议表：默认表（APK 包）与热更表（1.0.482），代码里用 `isHot()` 分叉；`PROTO_DIR=hot` 切到热更表运行。

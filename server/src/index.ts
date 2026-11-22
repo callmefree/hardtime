@@ -7306,17 +7306,26 @@ const handlers: Record<number, Handler> = {
     ctx.push(1700, mtVerPayload());
     ctx.log("MT OPEN -> " + (ctx.player ? ctx.player.name : "-"));
   },
-  // 1704 累充礼包领取 IntStrMsg{intValue:whetherCirculate, strValue:id} -> IntStrMsg（无充值系统，恒失败但回真值）
+  // 1704 累充礼包领取 IntStrMsg{intValue:whetherCirculate, strValue:MTLeiChongData.id} -> IntStrMsg
+  // 第 265 轮：与 1447 同模板走 yuanjing 真台账（累计充值真源 = recharge 台账 RcState.total）
   1704: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1704, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1704, -1, uuid);
-    const id = String(d?.strValue ?? '');
-    const r = mtGift3Claim(p, id);
-    ctx.send(1704, { intValue: Number(d?.intValue ?? 0), strValue: id }, r.ok ? 0 : -1, uuid);
-    ctx.log("MT GIFT3 " + p.name + " id=" + id + " ok=" + (r.ok ? 1 : 0));
+    const r = yjClaim('mt', p, d?.strValue, d?.intValue);
+    if (!r.ok) {
+      ctx.log('GIFT3 1704 reject ' + String(r.reason) + ' id=' + r.id + ' str=' + String(d?.strValue ?? ''));
+      return ackCode(ctx, 1704, -1, uuid);
+    }
+    b4Commit(ctx, p, { ok: true, code: 0, ledger: r.ledger, grants: r.grants, state: r.state } as B4Result);
+    world.save();
+    ctx.send(1704, r.payload, 0, uuid);
+    const row = yjTaskRowOf('mt', p, r.id);
+    if (row) ctx.push(1703, row, 0, 0);
+    ctx.log('GIFT3 1704 claim id=' + r.id + ' loop=' + (r.flags?.loop ? 1 : 0) + ' grants=' + (r.grants ?? []).length);
   },
   // 1705 累充礼包列表 RobotAccepttask（无请求体）
-  1705: (_d, ctx, uuid) => ctx.send(1705, mtGift3Payload(), 0, uuid),
+  1705: (_d, ctx, uuid) => ctx.send(1705, mtGift3Payload(ctx.player), 0, uuid),
   // 1711 进入小游戏 IdMsg{str:MTGameMainData.id} -> Str2Msg{strValue:主玩法 id, strValue2:当前该打的子关 id}
   1711: (d, ctx, uuid) => {
     const p = ctx.player;
@@ -7565,20 +7574,29 @@ const handlers: Record<number, Handler> = {
     if (isHot() && times >= 10) ctx.push(928, r.payload, 0, 0);
     ctx.log("LABOUR XB " + p.name + " times=" + times + " items=" + r.items.length);
   },
-  // 1762 循环礼包领取 IntStrMsg{intValue:0/1, strValue:LabourDayGift3Data.id} -> IntStrMsg（累计充值条件，本地恒不达成）
+  // 1762 循环礼包领取 IntStrMsg{intValue:0/1, strValue:LabourDayGift3Data.id} -> IntStrMsg
+  // 第 265 轮：与 1447 同模板走 yuanjing 真台账（family 'ld'，循环档 pars 带 wuYi_huodong）
   1762: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1762, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1762, -1, uuid);
-    const id = String(d?.strValue ?? '');
-    const r = labourGift3Claim(p, id);
-    ctx.send(1762, { intValue: 0, strValue: '' }, r.ok ? 0 : -1, uuid);
-    ctx.log("LABOUR GIFT3 REJECT " + p.name + " id=" + id + " ok=" + (r.ok ? 1 : 0));
+    const r = yjClaim('ld', p, d?.strValue, d?.intValue);
+    if (!r.ok) {
+      ctx.log('GIFT3 1762 reject ' + String(r.reason) + ' id=' + r.id + ' str=' + String(d?.strValue ?? ''));
+      return ackCode(ctx, 1762, -1, uuid);
+    }
+    b4Commit(ctx, p, { ok: true, code: 0, ledger: r.ledger, grants: r.grants, state: r.state } as B4Result);
+    world.save();
+    ctx.send(1762, r.payload, 0, uuid);
+    const row = yjTaskRowOf('ld', p, r.id);
+    if (row) ctx.push(1761, row, 0, 0);
+    ctx.log('GIFT3 1762 claim id=' + r.id + ' loop=' + (r.flags?.loop ? 1 : 0) + ' grants=' + (r.grants ?? []).length);
   },
-  // 1763 循环礼包列表 RobotAccepttask（LabourDayGift3Data，status 恒 1 = 未达成）
+  // 1763 循环礼包列表 RobotAccepttask（LabourDayGift3Data）
   1763: (_d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1763, -1, uuid);
-    ctx.send(1763, labourGift3Payload(), 0, uuid);
+    ctx.send(1763, labourGift3Payload(p), 0, uuid);
   },
   // ---- 新手活动（XinShou，server/src/xinshou.ts）第 100 轮：1171–1188 十八号 ----
   // 1171 签到面板 QDInfo（XinShouSignedData 5 天；客户端进界面就发，无请求体）
@@ -14892,9 +14910,12 @@ const handlers: Record<number, Handler> = {
     if (isHot()) {
       ctx.send(2131, rcSignPayload(rcStateOf(p.recharge)), 0, 0);
       ctx.send(2138, rcTotalPayload(rcStateOf(p.recharge)), 0, 0);
-      // 第 264 轮：充值到账后推源晶累充礼包两族全量快照（进度值与红点都只由 1448/1856 全量帧刷新）。
+      // 第 264/265 轮：充值到账后推累充礼包四族全量快照（进度值与红点都只由全量帧刷新：
+      // 1448 十一活动 / 1856 愚人节 / 1705 魔塔联动 / 1763 五一循环礼包）。
       ctx.push(1448, yjSnapshot('eve', p), 0, 0);
       ctx.push(1856, yjSnapshot('apr', p), 0, 0);
+      ctx.push(1705, yjSnapshot('mt', p), 0, 0);
+      ctx.push(1763, yjSnapshot('ld', p), 0, 0);
     }
     ctx.log('RECHARGE 476 ok ' + r.orderId + ' total=' + r.total + ' via=' + via);
   },

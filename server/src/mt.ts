@@ -51,6 +51,8 @@
  */
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from './store.ts';
+// 第 265 轮：累充礼包（1703/1704/1705）与 1446/1864 共用 yuanjing 引擎，MTLeiChongData 是 gift3 结构。
+import { yjClaim, yjSnapshot, yjTaskRowOf } from './yuanjing.ts';
 
 const SEP = '\u0060';
 
@@ -171,8 +173,12 @@ export function mtAwardRows(poolId: string): Row[] {
     return rows.length ? rows : readTable('MTAwardData').filter((r) => String(r.jiangChiId) === String(poolId));
 }
 
-/** 累充礼包（1704/1705 用 LeiChongData；客户端表名 MTLeiChongData 在仓库里没有同名 txt）。 */
-export function mtGift3Rows(): Row[] { return readTable('LeiChongData'); }
+/**
+ * 累充礼包配置：客户端表名 MTLeiChongData（gift3 结构，id|finishCondition|finishConditionPars|whetherCirculate|awards|describe）。
+ * 第 265 轮订正：旧实现读的是 LeiChongData（awardId|huodongId|awards|dayNum，另一套表），
+ * 下发 a001..a006 这类非 gift3 id ⇒ 客户端 MTGiftDlg 拿它反查 MTLeiChongData 取不到行。
+ */
+export function mtGift3Rows(): Row[] { return readTable('MTLeiChongData'); }
 
 /** 玩家在 MT 活动里的存档（PlayerRecord.mt）。 */
 export interface MtState {
@@ -541,29 +547,22 @@ export function mtDrawAwardClaim(p: PlayerRecord, poolId: string): { ok: boolean
     return { ok: true, items: pairs(mtConst2('MTPoolConstData', 'baodiCount')), drawCount: need, draws };
 }
 
-// ---- 累充礼包（1703 / 1704 / 1705）----
+// ---- 累充礼包（1703 / 1704 / 1705）第 265 轮：改用 yuanjing 引擎（与 1446/1864 同一套台账）----
 
-/** 累充礼包行：LeiChongData（客户端表名 MTLeiChongData，仓库里没有同名 txt）。 */
-function mtGift3Entry(row: Row) {
-    return { id: String(row.awardId ?? ''), status: 1, list: [] as unknown[] };
-}
-
-export function mtGift3Payload() {
-    return { robotTask: mtGift3Rows().map((r) => mtGift3Entry(r)) };
-}
-
+/** 单行（id = MTLeiChongData.id，纯数字 1..16）。无玩家时按 total=0 给基线状态。 */
 export function mtGift3One(id: string) {
-    const row = mtGift3Rows().find((r) => String(r.awardId) === String(id));
-    return row ? mtGift3Entry(row) : null;
+    return yjTaskRowOf('mt', null, id);
 }
 
-/** 累充礼包领取：没有充值系统支撑，一律不达成（只回结构，回 code -1）。 */
-export function mtGift3Claim(p: PlayerRecord, id: string): { ok: boolean; items: [string, number][] } {
-    const row = mtGift3Rows().find((r) => String(r.awardId) === String(id));
-    if (!row) return { ok: false, items: [] };
-    const st = mtStateOf(p);
-    if ((Number(st.gift3?.[String(id)] ?? 0) || 0) > 0) return { ok: false, items: [] };
-    return { ok: false, items: [] };
+/** 全量快照 S2C_1705：RobotAccepttask{robotTask}，status 由累计充值台账真推。 */
+export function mtGift3Payload(p?: PlayerRecord | null) {
+    return yjSnapshot('mt', p ?? null);
+}
+
+/** 领取：委托 yuanjing.yjClaim（累计充值真源 = recharge 台账 RcState.total，由 C2S_476 真累计）。 */
+export function mtGift3Claim(p: PlayerRecord, id: string, circulate?: unknown) {
+    const r = yjClaim('mt', p, id, circulate);
+    return { ok: r.ok, items: (r.grants ?? []).map((g) => [g.tempId, g.count] as [string, number]), result: r };
 }
 
 // ---- 活动开关 / 版本号（1702 / 1700 / 1689 / 1697）----

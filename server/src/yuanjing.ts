@@ -1,16 +1,20 @@
 /**
  * 第 264 轮：源晶累充礼包（十一活动 1446/1447/1448 · 愚人节 1864/1865/1856）
+ * 第 265 轮：把同一套引擎扩到四族 —— 追加 魔塔联动 1703/1704/1705（MTLeiChongData.txt）
+ *           与 五一循环礼包 1761/1762/1763（LabourDayGift3Data.txt），条件解析改成通用位次法（见 parseRow）。
  *
- * 两族配置同构（server/data/config，反引号分隔、第 0 行字段名、第 1 行类型、第 2 行起数据）：
- *   ElevenGift3Data.txt        16 行 id 1..16（15 条累充档 + 1 条循环档 id=16 whetherCirculate=1）
- *   AprilFoolsYuanJingData.txt 16 行 同上（循环档 cond=f_NewYuanjingLoopRecharge）
+ * 四族配置同构（server/data/config，反引号分隔、第 0 行字段名、第 1 行类型、第 2 行起数据）：
+ *   ElevenGift3Data.txt         16 行 id 1..16（15 条累充档 + 1 条循环档 id=16 whetherCirculate=1）
+ *   AprilFoolsYuanJingData.txt  16 行 同上（循环档 cond=f_NewYuanjingLoopRecharge）
+ *   MTLeiChongData.txt          16 行 同上（cond=F_MtYuanjingRecharge / F_MtYuanjingLoopRecharge，pars 带 mtliandong_all）
+ *   LabourDayGift3Data.txt      16 行 同上（cond=f_NewYuanjingRecharge / f_NewYuanjingLoopRecharge，循环档 pars 带 wuYi_huodong）
  *   列：id | finishCondition | finishConditionPars | whetherCirculate | awards | describe
  *
- * 条件语义（官方配置就能全部推导，无自造数值）：
- *   F_YuanjingRecharge         pars = 门槛元数（"10"/"40"/…）
- *   F_HdYuanjingRecharge       pars = "活动键,门槛元数"（"aprilFools_huodong,10"）
- *   F_YuanjingLoopRecharge     pars = 步长元数（"500"）
- *   f_NewYuanjingLoopRecharge  pars = "活动键,?,上限元数,步长元数"（"aprilFools_huodong,16,8000,500"）
+ * 条件语义（官方配置就能全部推导，无自造数值；键名只用来区分「累充档 / 循环档」，数值按位次取）：
+ *   累充档（键名不含 Loop）      pars 最后一个数字 = 门槛元数（"10" / "aprilFools_huodong,10" / "mtliandong_all,10"）
+ *   循环档（键名含 Loop）        pars 最后一个数字 = 步长元数，倒数第二个 = 上限元数（0 = 无上限）
+ *   F_YuanjingRecharge / F_HdYuanjingRecharge / F_MtYuanjingRecharge / f_NewYuanjingRecharge
+ *   F_YuanjingLoopRecharge / f_NewYuanjingLoopRecharge / F_MtYuanjingLoopRecharge
  *   ⇒ 进度值 = 玩家累计充值元数（server/src/recharge.ts 的 RcState.total，「累计充值元数」是它唯一的权威语义），
  *     循环档按 floor(total/step) 计次数、上限 cap 由配置给出。
  *
@@ -57,7 +61,7 @@ function tableRows(name: string): { hdr: string[]; rows: string[][] } {
   return { hdr, rows: lines.slice(2).map((l) => l.split(SEP)) };
 }
 
-export type YjFam = 'eve' | 'apr';
+export type YjFam = 'eve' | 'apr' | 'mt' | 'ld';
 
 export interface YjFamily {
   fam: YjFam;
@@ -74,6 +78,11 @@ export interface YjFamily {
 export const YJ_FAMILIES: Record<YjFam, YjFamily> = {
   eve: { fam: 'eve', table: 'ElevenGift3Data.txt', snap: 1448, row: 1446, claim: 1447 },
   apr: { fam: 'apr', table: 'AprilFoolsYuanJingData.txt', snap: 1856, row: 1864, claim: 1865 },
+  // 第 265 轮：魔塔联动累充礼包（客户端 MTGiftDlg 读 MTLeiChongData，服务器仓库里两张表并存：
+  // MTLeiChongData 才是 gift3 结构（id|finishCondition|…），LeiChongData 是另一套 awardId/huodongId 表）。
+  mt: { fam: 'mt', table: 'MTLeiChongData.txt', snap: 1705, row: 1703, claim: 1704 },
+  // 第 265 轮：五一循环礼包（LabourDayGift3Data，循环档 pars 带 wuYi_huodong 活动键）。
+  ld: { fam: 'ld', table: 'LabourDayGift3Data.txt', snap: 1763, row: 1761, claim: 1762 },
 };
 
 /** 配置行（解析后）。need/step/cap 全部来自 finishConditionPars，无自造数值。 */
@@ -106,25 +115,26 @@ function parseRow(c: string[], hdr: string[]): YjRow {
   const id = at('id');
   const cond = at('finishCondition');
   const pars = at('finishConditionPars');
-  const loop = at('whetherCirculate') === '1';
+  // 第 265 轮：条件改成「按键名特征 + 数值位次」通用解析，覆盖四族 8 个键名：
+  //   累充档 F_YuanjingRecharge / F_HdYuanjingRecharge / F_MtYuanjingRecharge / f_NewYuanjingRecharge
+  //          ⇒ 门槛取 pars 里最后一个数字（"10" / "aprilFools_huodong,10" / "mtliandong_all,10"）
+  //   循环档 键名都带 Loop（F_YuanjingLoopRecharge / f_NewYuanjingLoopRecharge / F_MtYuanjingLoopRecharge）
+  //          ⇒ 步长取最后一个数字、上限取倒数第二个数字（"500" ⇒ cap 0；"…,16,8000,500" ⇒ cap 8000）
+  // 这样新增同构表（HalfYearGift3Data / SpringGift3Data 等）无需再改解析，只要登记一行族配置。
+  const isLoopCond = /loop/i.test(cond);
+  const loop = at('whetherCirculate') === '1' || isLoopCond;
+  const ints = (pars.match(/[0-9]+/g) ?? []).map((s) => Number(s));
   let need = 0;
   let step = 0;
   let cap = 0;
   let known = false;
-  if (cond === 'F_YuanjingRecharge') {
-    need = Number(pars.replace(/[^0-9]/g, '')) || 0;
-    known = need > 0;
-  } else if (cond === 'F_HdYuanjingRecharge') {
-    need = Number((pars.split(',')[1] ?? '').replace(/[^0-9]/g, '')) || 0;
-    known = need > 0;
-  } else if (cond === 'F_YuanjingLoopRecharge') {
-    step = Number(pars.replace(/[^0-9]/g, '')) || 0;
+  if (isLoopCond) {
+    step = ints.length ? ints[ints.length - 1] : 0;
+    cap = ints.length >= 2 ? ints[ints.length - 2] : 0;
     known = step > 0;
-  } else if (cond === 'f_NewYuanjingLoopRecharge') {
-    const p = pars.split(',');
-    cap = Number((p[2] ?? '').replace(/[^0-9]/g, '')) || 0;
-    step = Number((p[3] ?? '').replace(/[^0-9]/g, '')) || 0;
-    known = step > 0;
+  } else {
+    need = ints.length ? ints[ints.length - 1] : 0;
+    known = need > 0;
   }
   return { id, cond, need, step, cap, loop, awards: at('awards'), describe: at('describe'), known };
 }
@@ -151,6 +161,8 @@ export function yjRowOf(fam: YjFam, idRaw: unknown): YjRow | null {
 export interface YjState {
   eve?: Record<string, number>;
   apr?: Record<string, number>;
+  mt?: Record<string, number>;
+  ld?: Record<string, number>;
 }
 
 /** 只读所需的最小玩家形状（避免与 index.ts 的 PlayerRecord 循环依赖）。 */
@@ -308,7 +320,10 @@ export function yjClaim(fam: YjFam, p: YjPlayer | undefined | null, idRaw: unkno
 /** GM/探针复位：清空两族台账，返回清掉的条目数。 */
 export function yjReset(p: YjPlayer | undefined | null): number {
   if (!p) return 0;
-  const n = Object.keys(p.yj && p.yj.eve ? p.yj.eve : {}).length + Object.keys(p.yj && p.yj.apr ? p.yj.apr : {}).length;
+  const n = Object.keys(YJ_FAMILIES).reduce((acc, fam) => {
+    const rec = p.yj ? p.yj[fam as YjFam] : undefined;
+    return acc + (rec && typeof rec === 'object' ? Object.keys(rec).length : 0);
+  }, 0);
   p.yj = {};
   return n;
 }
@@ -318,5 +333,7 @@ export function yjTableSizes(): Record<string, number> {
   return {
     eve: tableRows('ElevenGift3Data.txt').rows.length,
     apr: tableRows('AprilFoolsYuanJingData.txt').rows.length,
+    mt: tableRows('MTLeiChongData.txt').rows.length,
+    ld: tableRows('LabourDayGift3Data.txt').rows.length,
   };
 }

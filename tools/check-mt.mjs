@@ -190,13 +190,15 @@ if (UNIT) {
   ck('1699 未到 500 抽领奖失败', F.mtDrawAwardClaim(dp, '1').ok === false);
   ck('1696 抽奖加活跃度', Number(dp.mt.hyd) === 55);
 
-  // ---- 累充礼包 1703/1704/1705 ----
+  // ---- 累充礼包 1703/1704/1705（第 265 轮：改读 MTLeiChongData 真表 + yuanjing 真台账）----
   const g3 = F.mtGift3Payload();
-  ck('1705 robotTask 非空', Array.isArray(g3.robotTask) && g3.robotTask.length > 0);
-  ck('1705 status 恒 1（无充值系统）', g3.robotTask.every((x) => x.status === 1));
-  ck('1703 单条取已有 id', F.mtGift3One(String(F.mtGift3Rows()[0].awardId)) !== null);
+  ck('1705 robotTask 16 条', Array.isArray(g3.robotTask) && g3.robotTask.length === 16);
+  ck('1705 id 为纯数字 1..16（客户端据此反查 MTLeiChongData）', g3.robotTask.every((x, i) => x.id === String(i + 1)));
+  ck('1705 累计充值 0 时 status 全 1', g3.robotTask.every((x) => x.status === 1));
+  ck('1703 单条取已有 id', F.mtGift3One(String(F.mtGift3Rows()[0].id)) !== null);
   ck('1703 未知 id 回 null', F.mtGift3One('nope') === null);
-  ck('1704 领取恒失败（不冒充充值）', F.mtGift3Claim(fresh(), String(F.mtGift3Rows()[0].awardId)).ok === false);
+  ck('1704 未达成时领取失败（不冒充充值）', F.mtGift3Claim(fresh(), String(F.mtGift3Rows()[0].id)).ok === false);
+  ck('1704 未知档失败', F.mtGift3Claim(fresh(), 'x').ok === false);
 
   // ---- 开关 / 机缘 ----
   ck('1702 回 it=1', F.mtOpenPayload().it === 1);
