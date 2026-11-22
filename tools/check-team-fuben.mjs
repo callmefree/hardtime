@@ -154,6 +154,8 @@ await sleep(700);
 
 const checks = []; const ck = (n, c) => checks.push([n, !!c]);
 const clearAll = () => { A.clear(); B.clear(); C.clear(); };
+// 条件轮询（第 262 轮加固）：帧到达时刻不受 send() 内部 sleep 保证，读推送前用它代替裸读
+const waitFor = async (fn, ms = 1500) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await sleep(25); } return !!fn(); };
 const last = (c, id) => { const h = c.hits(id); return h.length ? h[h.length - 1] : null; };
 
 // 1) 702 建房（带密码 + 申请加入 + 分组模式）：回包 Room 必须自带「我自己」的 ginfoList 组
@@ -307,8 +309,14 @@ ck('重开房（tf1002）roomId 非空', !!rid2 && rid2 !== roomId);
 await B.send(704, { roomId: rid2, pwd: '', iszhuzhan: 0, magnificationCount: 0 });
 ck('新房 B 申请 -> code=0', Number(last(B, 704)?.code ?? -1) === 0);
 await A.send(712, { strValue: p2.id, intValue: 1 });
-ck('712 拒绝 -> code=0', Number(last(A, 712)?.code ?? -1) === 0);
-ck('712 拒绝后申请列表空', (last(A, 713)?.d?.playerInfo ?? []).length === 0);
+// 第 262 轮加固：ack 与随后的 713 空列表推送是两个独立帧，机器负载高时可能晚于 sleep(280) 到达。
+// 原写法读 last(A,712)/last(A,713) 会读到 null 或上一轮的「有申请人」列表 ⇒ 假红（acceptance-r262 命中过）。
+// 改为按条件轮询，不放宽断言本身（仍要求 code=0 且列表为空）。
+await waitFor(() => Number(last(A, 712)?.code ?? -1) === 0 && (last(A, 713)?.d?.playerInfo ?? []).length === 0, 2000);
+const rej712 = last(A, 712);
+const rej713 = last(A, 713);
+ck('712 拒绝 -> code=0' + (Number(rej712?.code ?? -1) === 0 ? '' : ' (got code=' + String(rej712?.code) + ' frames=' + A.hits(712).length + ')'), Number(rej712?.code ?? -1) === 0);
+ck('712 拒绝后申请列表空' + ((rej713?.d?.playerInfo ?? []).length === 0 ? '' : ' (got n=' + (rej713?.d?.playerInfo ?? []).length + ')'), (rej713?.d?.playerInfo ?? []).length === 0);
 await B.send(704, { roomId: rid2, pwd: '', iszhuzhan: 0, magnificationCount: 0 });
 ck('被拒后再申请 -> code=-1(rejected)', Number(last(B, 704)?.code ?? 0) === -1);
 clearAll();

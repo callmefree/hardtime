@@ -38,7 +38,7 @@ const SEP = '\u0060';
 type Row = Record<string, string>;
 const cache = new Map<string, Row[]>();
 
-function readTable(name: string): Row[] {
+export function readTable(name: string): Row[] {
   const hit = cache.get(name);
   if (hit) return hit;
   let rows: Row[] = [];
@@ -60,7 +60,7 @@ function readTable(name: string): Row[] {
 }
 
 /** "tempId,count" → [tempId, count]；空串/格式不对返回 null。 */
-function parsePair(raw: unknown): [string, number] | null {
+export function parsePair(raw: unknown): [string, number] | null {
   const s = String(raw ?? '').trim();
   if (!s) return null;
   const parts = s.split(',');
@@ -83,7 +83,7 @@ function parseRange(raw: unknown): [number, number] {
   return [a, b];
 }
 
-function constOf(key: string): string {
+export function constOf(key: string): string {
   const row = readTable('AprilFoolsConstData').find((r) => String(r.key ?? '') === key);
   return String(row?.value ?? '').trim();
 }

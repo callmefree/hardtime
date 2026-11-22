@@ -115,6 +115,8 @@ import { actFubenSpawns, isActFuBen } from './actfuben.ts';
 import { PLOT_MAP, plotBossOf, plotCrossed, plotSpawns } from './plot.ts';
 // 第 261 轮：TBC 阵亡面板（1501/1502 活动副本、1791/1792 世界 Boss），见 server/src/tbcrelive.ts
 import { TB_RELIVE_IDS, tbReliveBody, tbReliveKindOf } from './tbcrelive.ts';
+// 第 262 轮：弹珠小游戏 1852/1853 真账本（TanTanView 的抽奖 + 累计档），见 server/src/tantan.ts
+import { tanBody, tanDrawApply, tanDrawPlan, tanLJClaim, tanReset, tanSetSum } from './tantan.ts';
 import { adFinished, adPlayStatus, fishFinish, fishStart, guiNaFinish, guiNaStart } from './actplay.ts';
 import { adClaim, adRemaining, adRowsForLevel } from './adlw.ts';
 import { guildMoTaLogPayload } from './guildmotamore.ts';
@@ -5254,7 +5256,52 @@ const handlers: Record<number, Handler> = {
   903: (_d, ctx, uuid) => ctx.send(903, actPayload('apr', 'fund'), 0, uuid),
   905: (d, ctx, uuid) => ctx.send(905, actPayload('apr', 'gift', d), 0, uuid),
   907: (_d, ctx, uuid) => ctx.send(907, actPayload('apr', 'newyear'), 0, uuid),
-  1851: (_d, ctx, uuid) => ctx.send(1851, actPayload('apr', 'xunbao'), 0, uuid),
+  // 1851：弹珠面板（第 262 轮从 activities.ts 静态桩换成 tantan.ts 真台账；与 1853 同构）。
+  1851: (_d, ctx, uuid) => ctx.send(1851, tanBody(ctx.player), 0, uuid),
+  // 1852：弹珠抽取（it=0 免费 / 1 单抽 / 10 十连；两表都没有 req 以外的东西，HOT-only）。
+  //   回包 IntStrList 逐抽一条（strValue=AprilFoolsDanZhuData.id，intValue>1=双倍）；
+  //   发奖走 S2C_44 ItemsResp，顺序必须与 list 逐条对应（TantanRewardDlg 用 5*n+t 配对）。
+  1852: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1852, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1852, -1, uuid);
+    const plan = tanDrawPlan(p, d?.it);
+    if (!plan.ok) {
+      ctx.log('TANTAN 1852 reject it=' + String(d?.it ?? '-') + ' ' + String(plan.reason ?? ''));
+      return ackCode(ctx, 1852, -1, uuid);
+    }
+    if (plan.pay && !consumeItems(p, [{ tempId: plan.pay[0], count: plan.pay[1] }])) {
+      ctx.log('TANTAN 1852 no-item ' + plan.pay[0] + 'x' + plan.pay[1]);
+      return ackCode(ctx, 1852, -1, uuid);
+    }
+    const r = tanDrawApply(p, d?.it);
+    if (!r.ok) {
+      ctx.log('TANTAN 1852 apply-fail ' + String(r.reason ?? ''));
+      return ackCode(ctx, 1852, -1, uuid);
+    }
+    world.save();
+    ctx.send(1852, { list: r.list, str: '' }, 0, uuid);
+    ctx.send(44, { weidu: 0, items: r.items.map((it) => ({ tempId: it.tempId, count: it.count })) }, 0, uuid);
+    for (const it of r.items) addItemToBag(ctx, it.tempId, it.count);
+    // 客户端 freeCount / 进度条只由 Msg_1851 更新 ⇒ 抽完必须补推整面板，否则免费按钮长亮可反复点。
+    ctx.push(1851, tanBody(p), 0, 0);
+    ctx.log('TANTAN 1852 draw it=' + r.count + ' sum=' + r.state.sum + ' free=' + r.state.free);
+  },
+  // 1853：弹珠累计档领取（str=AprilFoolsDanZhuLJData.id，门槛 60/120/180/240/300），回整面板 XunBaoInfo。
+  1853: (d, ctx, uuid) => {
+    if (!isHot()) return ackCode(ctx, 1853, 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1853, -1, uuid);
+    const c = tanLJClaim(p, d?.str);
+    if (!c.ok) {
+      ctx.log('TANTAN 1853 reject id=' + String(d?.str ?? '-') + ' ' + String(c.reason ?? ''));
+      return ackCode(ctx, 1853, -1, uuid);
+    }
+    if (c.row && c.row.item) addItemToBag(ctx, c.row.item[0], c.row.item[1]);
+    world.save();
+    ctx.send(1853, tanBody(p), 0, uuid);
+    ctx.log('TANTAN 1853 claim id=' + String(c.row?.id ?? '-') + ' sum=' + c.state.sum);
+  },
   1856: (_d, ctx, uuid) => ctx.send(1856, actPayload('apr', 'robot'), 0, uuid),
   1861: (_d, ctx, uuid) => ctx.send(1861, actPayload('apr', 'int'), 0, uuid),
   // 1311/1313/1315/1317 与 1312/1314/1316/1318/1319/1320–1326/1328/1329 已由第 101 轮的真实实现接管
@@ -14203,6 +14250,16 @@ const handlers: Record<number, Handler> = {
         ctx.px = tx0;
         ctx.py = ty0;
         act = 'tp ' + tx0 + ',' + ty0;
+      } else if (cmd.cmd === 'tanSum') {
+        // tanSum,<n>：把弹珠累计抽取次数置成 n（1853 累计档门槛 60/120/180/240/300 验收用）。
+        const n = tanSetSum(p, cmd.args[0]);
+        world.save();
+        act = 'tantan-sum ' + n;
+      } else if (cmd.cmd === 'tanReset') {
+        // tanReset：清空弹珠台账（累计次数/免费次数/已领累计档/最近抽中）。
+        tanReset(p);
+        world.save();
+        act = 'tantan-reset ' + p.id;
       } else if (cmd.cmd === 'gbReset') {
         // gbReset：清空本公会全部帮派 Boss 台账（重测 271–274 用）。
         const n = gbReset(p);

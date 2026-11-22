@@ -14,9 +14,8 @@
 | 8 | `08-gate-boss.md` | 2 |
 | 9 | `09-plot-content.md` | 2 |
 | 10 | `10-i18n-pop.md` | 1 |
-| 11 | `11-tantan.md` | 2 |
-| 12 | `12-team-wish.md` | 2 |
-| 13 | `13-kefu-code.md` | 1 |
-| 14 | `14-recharge-task.md` | 2 |
-| 15 | `15-device-dual-login.md` | 人工验收 |
+| 11 | `11-team-wish.md` | 2 |
+| 12 | `12-kefu-code.md` | 1 |
+| 13 | `13-recharge-task.md` | 2 |
+| 14 | `14-device-dual-login.md` | 人工验收 |
 

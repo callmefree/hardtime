@@ -521,6 +521,8 @@ export interface PlayerRecord {
   fubenStat?: { mapId?: string; hurt?: number; cure?: number; boss?: number; die?: number; at?: number };
   /** 第 203 轮：愚人节星耀寻宝台账（aprilfools.ts 的 AfState：累计次数/星耀等级/星耀值/已领累计档） */
   af?: { sum?: number; starLv?: number; starNum?: number; leiji?: string[] };
+  /** 第 262 轮：弹珠小游戏台账（tantan.ts 的 TanState：累计抽取次数/免费次数/免费日切/已领累计档/最近抽中 id 环） */
+  aft?: { sum?: number; free?: number; freeDay?: string; leiji?: string[]; grid?: string[] };
   /** 189：副本 BOSS 首杀 / 亲交领取账本（fubenclaim.ts 的 FcState；老档缺失 → 运行时惰性建 {}） */
   /** 第 189 轮 Batch-C1：公会伙伴方案(1119) 与对决不难度选择(1123) 留痕 */
   ga?: { huoBanPrograms?: Record<string, number>; duelPick?: { level: number; targetId: string; serverId: string; at: number } };
