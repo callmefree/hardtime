@@ -58,8 +58,10 @@ echo "RD_BASELINE c2s3=$BASELINE_C3 copy_map=$BASELINE_COPYMAP c321=$BASELINE_C3
 
 rd_sh am force-stop "$PKG" >/dev/null 2>&1; sleep 2
 if [ "${RD_PUSH_BUNDLE:-0}" = "1" ]; then
-  if ! $ADB -s "$RD_DEV" push "$RD_OUT/bundle/index.js" "$DEV_SCRIPT" >/dev/null 2>&1; then
-    echo 'RD_FAIL adb push 失败（设备目录/空间/连接）'
+  # 第 266 轮：私有目录 push 走 device-rw.sh（adbd root → su → run-as 自动提权 + 修属主），
+  # 裸 adb push 在 adbd 非 root 的商业模拟器上必然 Permission denied。
+  if ! rd_push_private "$RD_OUT/bundle/index.js" "$DEV_SCRIPT" >/dev/null 2>&1; then
+    echo 'RD_FAIL 私有目录 push 失败（提权方式/设备目录/空间/连接）'
     exit 9
   fi
   LOCAL_MD5=$(md5sum "$RD_OUT/bundle/index.js" | awk '{print $1}')

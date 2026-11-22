@@ -19,7 +19,15 @@ RD_TAP_LOGIN_Y=${RD_TAP_LOGIN_Y:-1400}
 RD_TAP_ENTER_X=${RD_TAP_ENTER_X:-450}
 RD_TAP_ENTER_Y=${RD_TAP_ENTER_Y:-1345}
 
+# 第 266 轮：私有目录读写统一走 tools/deliver/device-rw.sh（adbd root / su / run-as 自动探测），
+# 不要再用裸 adb pull/push 打 /data/data（商业模拟器 adbd 非 root 会 Permission denied）。
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../deliver" && pwd)/device-rw.sh"
+DR_DEV=$RD_DEV
+DR_PKG=$PKG
 rd_sh() { $ADB -s "$RD_DEV" shell "$@"; }
+rd_root_shell() { dr_shell "$@"; }
+rd_push_private() { dr_push "$1" "$2"; }
+rd_pull_private() { dr_pull "$1" "$2"; }
 rd_tap() { rd_sh input tap "$1" "$2" >/dev/null 2>&1; }
 # 截图必须原子且可验：先写 .part，校验 PNG 头与最小体积后再 mv。
 # 旧实现把 stderr 丢进 /dev/null 且不校验，screencap 失败会留下空文件或上一轮旧图，
@@ -41,9 +49,9 @@ rd_shot() {
   mv "$_tmp" "$_p"
   echo "RD_SHOT $_p bytes=$_sz"
 }
-rd_md5_dev() { rd_sh md5sum "$DEV_SCRIPT" | awk '{print $1}'; }
+rd_md5_dev() { dr_shell md5sum "$DEV_SCRIPT" 2>/dev/null | awk '{print $1}' | tail -1; }
 # 设备上是否已装夹具包（MyLog.FORCE_SHOW=!0）。用字符串 grep，避免依赖本地文件副本。
-rd_bundle_has_force_show() { rd_sh grep -q "FORCE_SHOW=!0" "$DEV_SCRIPT" >/dev/null 2>&1; }
+rd_bundle_has_force_show() { dr_shell grep -q "FORCE_SHOW=!0" "$DEV_SCRIPT" >/dev/null 2>&1; }
 
 # 进图标记二选一：任一标记计数 > 0 即算客户端已进主界面。
 # 用 LC_ALL=C 做纯字节比对：脚本与 logcat 都是 UTF-8，避免 locale 影响中文匹配；

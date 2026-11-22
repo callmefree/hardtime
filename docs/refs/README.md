@@ -7,7 +7,7 @@
 
 | 文档 | 回答什么问题 | 关键数字 |
 | --- | --- | --- |
-| [re-baseline.md](re-baseline.md) | 我们的输入到底是什么？版本怎么串起来的？改过客户端哪里？ | APK 64,514,990 B `sha256 033251f0…`；官方包 591 模块 → 本地 9 处补丁 → 热更 1.0.482 1423 模块 |
+| [re-baseline.md](re-baseline.md) | 我们的输入到底是什么？版本怎么串起来的？改过客户端哪里？ | APK 64,514,990 B `sha256 033251f0…`；官方包 591 模块 → 本地 12 处补丁 → 热更 1.0.482 1423 模块 |
 | [android-game-re-toolchain.md](android-game-re-toolchain.md) | 外部有哪些现成参考？哪些用、哪些明确不用？ | 20+ 仓库逐条判定；Cocos 专用工程资料仅 cc-reverse（MIT 347★） |
 | [cocos38-build-format.md](cocos38-build-format.md) | Cocos 3.8.4 的产物长什么样？怎么自己解？ | bundle 三件套、PackedJson、packs/redirect、SystemJS 脚本形态、热更链路 |
 | [verify-scripts.md](verify-scripts.md) | 我们切出来的 TS 和原始 bundle 一致吗？协议号变了多少？ | client-js **591/591**、client-hot **1423/1423**；字节和与 bundle 完全相等；协议号 666→2,428，**改号 0/删除 0/新增 1,762** |

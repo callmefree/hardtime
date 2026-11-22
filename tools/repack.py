@@ -55,6 +55,17 @@ MAOXIAN_REPL = (b"isRedPoint(t){return t.some((t=>2===(null==t?void 0:t.status))
 CARDSJ_ANCHOR = (b"const a=l.playerData.Cardsj.get(t.id),s=l.playerData.Cardsj.get(e.id);")
 CARDSJ_REPL = (b"const a=l.playerData.Cardsj.get(t.id)||{status:0},"
                b"s=l.playerData.Cardsj.get(e.id)||{status:0};")
+# 补丁 10-12（2026-11-22 真机取证）：幻化面板对「配置里 place/tempIds 为空的整件幻化行」
+# 直接读 .length —— HuanhuaManager._init 在进游戏的红点刷新里就会跑到，
+# 抛 TypeError: Cannot read properties of null (reading 'length')，dispatch 696 跟着报一次。
+# 三处补 null 兜底，配置侧不动。
+PLACE_ANCHOR = b"for(let t=0,e=a.place.length;t<e;t++){let e=this.showDataMap"
+PLACE_REPL = b"for(let t=0,e=(a.place||[]).length;t<e;t++){let e=this.showDataMap"
+HUANPLACE_ANCHOR = b"if(a.state==y.CanUnlock)for(let t=0,e=n.place.length;t<e;t++){"
+HUANPLACE_REPL = b"if(a.state==y.CanUnlock)for(let t=0,e=(n.place||[]).length;t<e;t++){"
+HUANTEMP_ANCHOR = b"else for(let t=0,e=n.tempIds.length;t<e;t++)this.lockHuanItemId"
+HUANTEMP_REPL = b"else for(let t=0,e=(n.tempIds||[]).length;t<e;t++)this.lockHuanItemId"
+
 NEWSKILL_ANCHOR = (b"this.waitNewSkill=!1,this.newSkillsId.length>0&&"
                    b"I.instance.showDlg(D.NewSkillDlg,this.newSkillsId)")
 NEWSKILL_REPL = (b"this.waitNewSkill=!1,this.newSkillsId.length>0&&"
@@ -95,6 +106,14 @@ def patch_js(data: bytes, ip: str, cdn: str, res_cdn: str, guide: bool = False) 
     if out.count(CARDSJ_ANCHOR) != 1:
         raise SystemExit(f"cardsj anchor count = {out.count(CARDSJ_ANCHOR)} (expected 1)")
     out = out.replace(CARDSJ_ANCHOR, CARDSJ_REPL, 1)
+    for anchor, repl, name in (
+        (PLACE_ANCHOR, PLACE_REPL, "huanhua-place-init"),
+        (HUANPLACE_ANCHOR, HUANPLACE_REPL, "huanhua-place-info"),
+        (HUANTEMP_ANCHOR, HUANTEMP_REPL, "huanhua-tempids"),
+    ):
+        if out.count(anchor) != 1:
+            raise SystemExit(f"{name} anchor count = {out.count(anchor)} (expected 1)")
+        out = out.replace(anchor, repl, 1)
     if out.count(NEWSKILL_ANCHOR) != 1:
         raise SystemExit(f"newskill anchor count = {out.count(NEWSKILL_ANCHOR)} (expected 1)")
     out = out.replace(NEWSKILL_ANCHOR, NEWSKILL_REPL, 1)

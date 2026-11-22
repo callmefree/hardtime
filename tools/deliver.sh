@@ -14,6 +14,7 @@
 #   bash tools/deliver.sh bundle                     # B5 真机夹具 bundle（CDN 指本地 9200）
 #   bash tools/deliver.sh serve [start|stop|status]   # L0 本地 CDN 9200 + rd-serve 起服（+ 宿主中继提示）
 #   bash tools/deliver.sh cycle [tag]                 # B6/B7 一轮真机验收（需设备 + 服务端已起）
+#   bash tools/deliver.sh root-check                  # 真机提权体检（adbd root → su → run-as）+ 私有目录读写自测
 #   bash tools/deliver.sh apk [install]               # 路线 A：重打包 + 签名（install 会覆盖设备安装）
 #   bash tools/deliver.sh all                         # prepare + client + bundle
 #   bash tools/deliver.sh print-constants             # 打印当前补丁常量（替代文档手写 md5）
@@ -120,7 +121,15 @@ cmd_preflight() {
     if [ -x "$adb" ]; then
       ok "adb $adb"
       local devs; devs=$("$adb" devices 2>/dev/null | awk 'NR>1 && $2=="device"{print $1}' | tr '\n' ' ')
-      if [ -n "$devs" ]; then ok "adb 设备：$devs"; else warn "adb 无在线设备（deploy/cycle 需要真机）"; fi
+      if [ -n "$devs" ]; then
+        ok "adb 设备：$devs"
+        # 第 266 轮：私有目录读写依赖提权，preflight 里先探一次，别等 cycle 才红
+        local rmode; rmode=$(ADB="$adb" DR_DEV="${devs%% *}" bash -c '. tools/deliver/device-rw.sh; dr_detect' 2>/dev/null | tail -1)
+        case "$rmode" in
+          DR_MODE=none|"") warn "私有目录不可读写（$rmode）：热更路线 B 会用不了" ;;
+          *) ok "私有目录提权：$rmode" ;;
+        esac
+      else warn "adb 无在线设备（deploy/cycle 需要真机）"; fi
     else warn "adb 不可执行：$adb（用 ADB=... 覆盖；deploy/cycle/apk install 需要）"; fi
     say "DELIVER_PREFLIGHT_DONE fails=$fails warns=$warns"
   fi
@@ -238,6 +247,29 @@ cmd_all() {
   say "下一步：bash tools/deliver.sh serve（起 CDN + 服务端）→ bash tools/deliver.sh cycle c1（真机一轮）"
 }
 
+cmd_root_check() {
+  local adb=${ADB:-/home/dsh/.dsh/plugins/rea-bundle/vendor/platform-tools/adb}
+  [ -x "$adb" ] || die "adb 不可执行：$adb"
+  local dev=${DR_DEV:-}
+  if [ -z "$dev" ]; then dev=$("$adb" devices 2>/dev/null | awk 'NR>1 && $2=="device"{print $1; exit}'); fi
+  [ -n "$dev" ] || die "无在线设备（先 adb connect）"
+  say "DELIVER root-check dev=$dev"
+  export ADB="$adb" DR_DEV="$dev"
+  . tools/deliver/device-rw.sh
+  if ! dr_detect >/dev/null; then say "ROOT_CHECK_FAIL 提权不可用（adbd root / su / run-as 全失败）"; exit 3; fi
+  say "  mode=$DR_MODE uid=$(dr_shell id 2>/dev/null | head -1 | cut -d' ' -f1)"
+  local dir=/data/data/$DR_PKG/files/update_res
+  local probe=/workspace/.tmp/root-check-probe.txt back=/workspace/.tmp/root-check-back.txt
+  printf 'probe\n' > "$probe"
+  dr_push "$probe" "$dir/.root-check" || { say "ROOT_CHECK_FAIL 写入 $dir 失败"; exit 4; }
+  dr_pull "$dir/.root-check" "$back" >/dev/null 2>&1 || { say "ROOT_CHECK_FAIL 读回失败"; exit 5; }
+  grep -q probe "$back" 2>/dev/null || { say "ROOT_CHECK_FAIL 读回内容不一致"; exit 6; }
+  dr_shell rm -f "$dir/.root-check" >/dev/null 2>&1 || true
+  say "  update_res $(dr_shell ls -ld $dir 2>/dev/null | awk '{print $1, $3":"$4}')"
+  say "  gamecaches $(dr_shell ls /data/data/$DR_PKG/files/gamecaches 2>/dev/null | wc -l) files"
+  say "ROOT_CHECK_OK mode=$DR_MODE dev=$dev"
+}
+
 case ${1:-help} in
   preflight) shift; cmd_preflight "$@" ;;
   prepare)   shift; cmd_prepare "$@" ;;
@@ -245,6 +277,7 @@ case ${1:-help} in
   bundle)    shift; cmd_bundle "$@" ;;
   serve)     shift; cmd_serve "$@" ;;
   cycle)     shift; cmd_cycle "$@" ;;
+  root-check) cmd_root_check ;;
   apk)       shift; cmd_apk "$@" ;;
   all)       shift; cmd_all ;;
   print-constants) cmd_print_constants ;;

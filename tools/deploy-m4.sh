@@ -27,8 +27,12 @@ ADB=${ADB:-/home/dsh/.dsh/plugins/rea-bundle/vendor/platform-tools/adb}
 DEV=${DEV:-192.168.1.221:5555}
 D=/data/data/com.yxmxt.hardtime.tt/files/update_res
 $ADB connect $DEV >/dev/null 2>&1 || true
-J0=$($ADB shell md5sum $D/assets/script/index.js 2>/dev/null | awk '{print $1}')
-M0=$($ADB shell md5sum $D/project.manifest 2>/dev/null | awk '{print $1}')
+# 第 266 轮：这两个 md5 读的是私有目录，adbd 非 root 时裸 adb shell 会返回空串
+# 从而把「没读到」误判成 ABORT_device_not_on_official_baseline。改走 device-rw.sh 提权读。
+. "$(cd "$(dirname "$0")/deliver" && pwd)/device-rw.sh"
+DR_DEV=$DEV
+J0=$(dr_shell md5sum $D/assets/script/index.js 2>/dev/null | awk '{print $1}' | tail -1)
+M0=$(dr_shell md5sum $D/project.manifest 2>/dev/null | awk '{print $1}' | tail -1)
 echo DEVICE_PRECHECK_js=$J0 man=$M0
 [ $J0 = 6ade9a4b07f993932999ed00fe6f1d85 ] || { echo ABORT_device_not_on_official_baseline; exit 2; }
 [ $M0 = 3c6fa5c0157ad8087b32d30f48538a6b ] || { echo ABORT_manifest_not_on_official_baseline; exit 2; }

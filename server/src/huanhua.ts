@@ -205,7 +205,14 @@ export function hhOwns(p: PlayerRecord, row: HhRow): boolean {
   return row.tempIds.some((t) => items.some((i) => i.tempId === t && (i.count ?? 0) > 0));
 }
 
-/** 0 = Locked / 1 = UnLocked / 2 = CanUnlock（客户端 HuanHuaStatus） */
+/**
+ * 0 = Locked / 1 = UnLocked / 2 = CanUnlock（客户端 HuanHuaStatus）
+ *
+ * 2026-11-22 真机取证：H1000014 / H1000023 这类「整件幻化」行 place=0、tempIds 为空、只有 itemId，
+ * 旧客户端 HuanhuaManager._init / initHuanhuaInfos 会直接读 place.length / tempIds.length 抛
+ * `TypeError: Cannot read properties of null (reading 'length')`（dispatch 696 报一次）。
+ * 修法在客户端侧（tools/repack.py 补丁 10-12 给三处加 null 兜底），服务端语义保持原样。
+ */
 export function hhRowState(p: PlayerRecord, row: HhRow): number {
   const st = hhState(p);
   if (st.unlocked[row.id]) return 1;
