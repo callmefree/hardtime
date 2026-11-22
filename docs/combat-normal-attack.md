@@ -53,3 +53,31 @@
   → 等 26s → 点 (450,1450) 进游戏 → 等 ~16s 进图。
 - 客户端装的是 OLD 表包（build/signed/yxmxt-local-aligned-signed.apk），服务端必须**不设**
   PROTO_DIR（为空 = OLD；PROTO_DIR=hot 才会发 HOT 帧；PROTO_DIR=old 会 ENOENT）。
+
+## 5. 怪物出招为什么曾经「全程站桩」（第 270–271 轮，已修）
+
+真机探针（DBG_ACT=1，工具链补丁见 tools/repack.py）抓到决定性证据：
+
+```
+[SKR] id=Mb1001003-... sk=23001001 sing=0 ct=0        <- 服务端没写 startSing，protobuf 默认 0
+[DMA] status=0                                        <- 客户端直接 return，整包动作被丢
+[SKR] id=<玩家> sk=10000001 sing=-1 ct=1000
+[DMA] status=-1 acts=["attack"] / [SPN] name=attack ok=1  <- 玩家一直能播
+```
+
+- 链路：SkillControl.useSkillResp 第一行 setValue(net_skill_status, e.startSing)；
+  Thing.doMulAction 开头 `if(n==EndSing(0)||n==Interrupted(2)) return;`。
+  官方近身攻击是瞬发动作，必须 startSing=Normal(-1)。不写 ⇒ 0=EndSing ⇒ 怪物每一刀都被丢，
+  血照掉、画面站桩。
+- 修法（server/src/index.ts aiStep 的怪物 S2C_111）：startSing:-1、castingTime:0、
+  selfX/selfY/releaseX/releaseY = 怪物格心 px、targetX/targetY = 玩家格心 px，并给 dir。
+- dir 公式（第一版写成 atan2(sy,sx)+2 是 180° 反向，已按真实流量对拍修正）：
+  `dx = ctx.px - m.x`、`dy = ctx.py - m.y`（都是逻辑格），`deg = atan2(dx, -dy)`，
+  `dir = ((round(deg/45) % 8) + 8) % 8`，DIR 枚举 0=上 1=右上 2=右 3=右下 4=下 5=左下 6=左 7=左上。
+  线上 py 越大＝屏幕越靠下（客户端 logicPos2PixesPos 取负），所以「目标在下方」必须给 dir=4。
+- 验收口径：tools/realdevice/rd-frames.py 逐帧连拍 + 拼图（--frames/--interval/--crop/--scale/--cols），
+  既算 full-diff 也算 crop-diff，画面在动与否用数字判定，不靠肉眼。
+
+> 杀服坑：只杀掉一个 PID 时旧进程仍占 9100，新代码「看起来生效」其实没生效。
+> 判定依据看 `/proc/<pid>/cmdline` 里的进程数 + 流量时间戳，不看重启命令的返回。
+

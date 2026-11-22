@@ -15575,15 +15575,39 @@ function aiStep(ctx: Ctx) {
       } else {
         p.hp = ctx.hp;
       }
+      // 第 271 轮（真机取证根因）：客户端 SkillControl.useSkillResp 第一行就是
+      //   r.getData().setValue(net_skill_status, e.startSing)
+      // 而 Thing.doMulAction 开头是
+      //   let n=getAttValue(net_skill_status); if(n==EndSing(0)||n==Interrupted(2)) return;
+      // ⇒ 以前这里不写 startSing，protobuf 默认 0=EndSing，怪物每一刀都在「播动作」这一步被整包丢掉：
+      // 血照掉、双方全程站桩（真机 [DMA] status=0 已实证）。官方近身攻击是瞬发动作，
+      // 必须 startSing=Normal(-1)，并按玩家所在方向给 dir、给 targetX/Y 格心 px，怪物才会转身出招。
+      const mpx = Math.round((m.x + 0.5) * 60);
+      const mpy = Math.round((m.y + 0.5) * 60);
+      const ppx = Math.round(((Number(ctx.px) || 0) + 0.5) * 60);
+      const ppy = Math.round(((Number(ctx.py) || 0) + 0.5) * 60);
+      // DIR: 0=上 1=右上 2=右 3=右下 4=下 5=左下 6=左 7=左上，顺时针从「上」起算。
+      // 线上 py 越大＝屏幕越靠下（客户端 logicPos2PixesPos 把世界 y 取负成 Cocos y），
+      // 所以方向角要从「下」算起再回绕：deg = atan2(dx, -dy)，dy>0（目标在下方）⇒ 180° ⇒ dir=4。
+      const monDir = (() => {
+        const dx = Number(ctx.px) - m.x;
+        const dy = Number(ctx.py) - m.y;
+        const deg = (Math.atan2(dx, -dy) * 180) / Math.PI;
+        return ((Math.round(deg / 45) % 8) + 8) % 8;
+      })();
       ctx.send(111, {
         ...(blankResp(111) ?? {}),
         id: m.id,
         skillId: MONSTER_SKILL,
         source: 0,
         time: Date.now(),
-        dir: 0,
+        dir: monDir,
+        startSing: -1,
+        // SkillData 23001001「近身攻击」castingTime 为空、actionTime=1000ms：瞬发，给 0。
+        castingTime: 0,
+        selfX: mpx, selfY: mpy, releaseX: mpx, releaseY: mpy,
         targetId: p.id,
-        targetX: 0, targetY: 0,
+        targetX: ppx, targetY: ppy,
         actors: [{
           id: p.id, curHp: ctx.hp, hurt: hit,
           attackResult: monCrit ? 2 : 1, status: 1, death: 0,
