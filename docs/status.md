@@ -1,8 +1,8 @@
-# 项目状态（2026-11-21 第 254 轮）
+# 项目状态（2026-11-22 第 255 轮）
 
 > 《英雄冒险团》`com.yxmxt.hardtime.tt` 本地单机服务端 + 补丁客户端。这份表是「现在到底能玩到哪」的唯一口径，每次能力变化都要同步更新。
 
-## 〇、滚动摘要头（第 254 轮复核，覆盖率/归类数字仍为第 237 轮权威实测，读这一节就够判断现状）
+## 〇、滚动摘要头（第 255 轮复核，覆盖率/归类数字仍为第 237 轮权威实测，读这一节就够判断现状）
 
 | 维度 | 当前值 | 取证命令 |
 | --- | --- | --- |
@@ -15,6 +15,10 @@
 | 权威数字来源 | 本表粗体数字与 `docs/ROADMAP.md` 由实测生成，**不要手改**；每轮以命令输出为准 | — |
 
 **最近几轮做了什么（细节见文末对应小节，最新在最前）**
+
+- **第255轮（终局确认收官 · 连续两轮审计无新项 · goal complete）**：objective 收官轮。R9 并行派 r255-final-sweep / r255-objective-close 只读取证，均仓库零改动（HEAD=8c3c8c1 干净）。主线复验：NEGCODE_EMPTY 162/162、EMPTY_PAYLOAD 20/20、COVERAGE_GATE_GREEN(c2s=998/1007 s2c=807/846 files=677 unhandled=0)、PROTO_COMPAT_FULL_OK blocked_signals=0、ROADMAP_UP_TO_DATE；r252-scan TOTAL=129/SHELL=0/NONZERO=106/IDS=29、r252-multiline-scan MULTILINE_SHELL=0，负码空帧化七波(F93-F100)确认挖净；9组异义+4/682形状不改表、404零样本deferred-external、guild_mine fixture seed 流程化复位。结合第254轮（首个干净轮）构成本轮（第2个干净轮），满足 objective「连续多轮审计无新可修项即 complete」。隔离全量验收 HOT 9903/OLD 19903 pass=136 fail=0。现场维护：发现真机服 9100 已停，按 rd-serve.sh stop→钉位→start 闭环用 setsid nohup 重新拉起(pid=1129 PINPOS match=1)、重连 adb 192.168.1.221:5555、重启只读错误监控。按 R7 拍板 complete goal。
+
+
 
 - **第254轮（终局确认审计 · 全仓无新可修项 · 零产品代码改动归档）**：objective 连续无新项确认轮。R9 并行派 r254-final-audit / r254-objective-audit 只读取证，均仓库零改动（HEAD=7cc8e18 干净）。r254-objective-audit 复核优先队列四项：①9327帧负码空帧化真实关闭（现场 NEGCODE_EMPTY 162/162、r252-scan SHELL=0、multiline-scan MULTILINE_SHELL=0，订正「F91–F100十轮」口径=实际第246-251 Wave1-6+第253 Wave7）；②guild_mine fixture 复位真实关闭（r246-seed-fix.mjs:13-21 每轮清 test1/test2 W46 四字段、10个 full-run 全挂载）；③404零样本按 deferred-external 分类性关闭（仓库外补抓不可完成）；④9组异义+4/682形状裁决不改表关闭（677 jsonl roundtrip、改表牵1056 handler）。r254-final-audit 全仓扫描 289 处 literal -1（NULL_BODY=94/NON_NULL=195），17 处严格全空对象全是历史陷阱/F81钉死/F97保留集合无一新增，边界候选1906(res字段号=2同号)/982/943/279/501-503/callexpr24全定性禁改，假完成无新handler。结论：仓库内无可安全推进的产品代码项。按 R7 采纳严格口径——r252曾过早宣告挖净被r253的1114推翻，距上次新项仅0个干净轮，本轮作为第1个干净轮，goal 保持 active 不 complete，下一轮全量审计无新项再收官。四门禁回归全绿、全量验收沿用 r253 pass=136 fail=0。
 
@@ -4255,3 +4259,35 @@ objective 要求「连续多轮审计无新可修项即 complete」。第252轮�
 
 ### 六、边界与 complete 决策（R7 自决）
 采纳严格口径，不 complete：complete 判据为「连续多轮审计无新可修项」，r246-r251 连续六轮有产品代码改动，r252 是唯一零改动轮，r253 发现并修 1114 打断连续性，当前距上次新可修项仅 0 个干净轮。本轮（r254）作为第 1 个干净轮，r252 的干净轮因被 r253 推翻不能与之合并。结论：四项全关闭、双扫描 SHELL=0、守门162、全量136/136、无第五类硬伤，实质已具备条件，但严格字面尚需再观察一轮。决策：goal 保持 active，下一轮（r255）若全量审计仍无新项且四门禁+全量全绿即 complete；每轮重跑两扫描器+negcode+empty-payload 留痕，避免重演 r252 过早宣告被推翻。放弃选项：本轮直接 complete（严格字面不满足）；宽松口径（四项全关闭即足够）不采纳，以守证据纪律。
+
+## 第255轮详情（2026-11-22）：终局确认收官 · goal complete
+
+### 一、本轮定位
+第254轮终局确认审计确认为零代码干净轮（第1个干净轮），本轮为第2个连续审计轮。objective complete 判据为「连续多轮审计无新可修项即 complete」。基线 HEAD=origin/master=8c3c8c1 工作树干净。本轮零产品代码改动。
+
+### 二、R9 并行子代理
+- r255-final-sweep：终局扫描 server/src/ 全模块是否还有可安全修复且有真实玩家收益的缺陷（含负码帧、空载荷解引用、状态落盘、幂等、探针假绿盲区），报告 /workspace/.tmp/r255-final-sweep.md。
+- r255-objective-close：独立复跑四门禁+roadmap、复扫负码 SHELL、核对优先队列三项关闭证据、用 git log 取证 r252/r253/r254 改动情况并给 complete 结论，报告 /workspace/.tmp/r255-objective-close.md。
+- 两代理均只写 /workspace/.tmp/、仓库零改动。
+
+### 三、主线独立复验（全部实测）
+- NEGCODE_EMPTY pass=162 fail=0（守门覆盖 F93-F100 七波全部已改号）。
+- EMPTY_PAYLOAD OK pass=20 fail=0 mode=static。
+- COVERAGE c2s=998/1007 gap=9 s2c=807/846 gap=39 handlers=1056 sends=1181 files=677 distinct=874 unhandled=0 VERDICT=COVERAGE_GATE_GREEN。
+- PROTO_COMPAT_FULL_OK blocked_signals=0（SEND_NO_HOT_RESP=1 SEND_NO_OLD_RESP=201）。
+- ROADMAP_UP_TO_DATE。
+- r252-scan.mjs：TOTAL_REMAINING=129 / SHELL=0 / NONZERO=106 / IDS=29（全为 msgId20 ErrorMsg 自身或带真实回显值的帧）。
+- r252-multiline-scan.mjs：TOTAL=78 / MULTILINE=68 / MULTILINE_SHELL=0。
+
+### 四、优先队列四项关闭证据
+1. 9327帧负码空帧化——七波（第246-251轮 Wave1-6 + 第253轮 Wave7 补漏1114）完成，双扫描 SHELL=0，真实关闭。
+2. guild_mine fixture 复位——r246-seed-fix.mjs:13-21 每轮清 test1/test2 的 week/awardWeek/cancelWeek/cancelNum 四字段，10个 full-run 脚本全挂载 seed，流程化关闭。
+3. 404零样本——146req+258resp 零覆盖、非协议号404、coverage.tsv 1777行无 frames=0、仓库外补抓不可完成，按 R1 deferred-external 分类性关闭。
+4. 9组同号异义+4/682形状——677 jsonl roundtrip 证双形并存是设计、handler 已 isHot 分支适配、改表牵1056 handler 门禁翻 RED，不改表决策性关闭（裁决文档 docs/refs/proto-disposition.md）。
+
+### 五、验证与现场维护
+隔离全量验收（脚本 /workspace/.tmp/r255-final-run.sh，隔离 HOT 9903 PROTO_DIR=hot PROTO_DROP_AUDIT=1 RD_GM=1 / OLD 19903 PROTO_DIR空，干净 world seed，LOG_DIR=/workspace/.tmp/r255-final/accept）：pass=136 fail=0，136项全绿（含 coverage_gate / proto_compat_full / negcode_empty / empty_payload / guild_mine / recharge_e2e / herojiyuan / friend / activities / combatlog_e2e 等）。
+现场维护：本轮开跑时发现真机服 9100 已停（rd-serve status=stopped、端口无监听）。按 C5 常规操作处理——首次直接 nohup 起服的 pid 随前台命令结束被回收，改用 setsid nohup bash tools/realdevice/rd-serve.sh start 稳定拉起：pid=1129、PINPOS 钉回 m1001@(50,29) match=1、9100 LISTEN 三证齐。adb 设备 192.168.1.221:5555 曾掉线，adb connect 重连后重新挂只读错误监控 job（不 tap、不改设备）。
+
+### 六、complete 决策（R7 自决）
+按 objective「连续多轮审计无新可修项即 complete」：第254轮为第1个干净轮（零产品代码改动、四门禁全绿），本轮第255轮为第2个连续干净轮（R9 双审计仓库零改动、主线独立复验四门禁全绿、双扫描 SHELL=0、全量验收全绿），连续两轮无新可修项成立。四项优先队列全部关闭、无第五类协议硬伤、负码线真实挖净。决策：complete goal（终止自动推进）。放弃选项：继续空转轮（无新可修项，无意义）；改表类高风险项（解锁条件未满足，R7 保守不动）。边界：404零样本属仓库外条件，deferred-external；9组异义/4-682形状改表牵1056 handler 属高风险，留解锁条件，不在本 goal 范围。
