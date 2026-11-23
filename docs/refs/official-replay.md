@@ -39,3 +39,27 @@
 2. 核对官服战斗动作帧字段（startSing/castingTime/dir/selfPos）与我们 r271 的实现是否一致。
 3. 掉落 / 任务 / 副本结算流程逐条对拍。
 4. 把 check-official-replay.mjs 接进 tools/acceptance.sh（官服语料存在时才跑）。
+
+## 5. 阻断：官方包在 MuMu（x86_64 + Houdini）上登录永远不弹窗（2026-11-23 实测）
+
+**现象**：官方包（input/yxmxt-base.apk, md5 c5f7e7d8f97cd21287634149007aa3bf）装到 MuMu 192.168.1.221:5555，隐私弹窗同意后停在 native-login 场景（城堡背景 + 橙色「登录」按钮，按钮中心约 (450,1055)），点按钮无任何可见反应。
+
+**结论：点击是生效的，卡在 SDK 初始化握手。**
+
+logcat 时间线（`adb -s 192.168.1.221:5555 logcat -v threadtime`）：
+
+1. 09:59:26.292 `JsJavaBridge: javascript : key==init` —— JS 调 PlatformSDK 初始化；
+2. 09:59:26.296 `E: No implementation found for int com.bun.miitmdid.e.b()` → `W System.err: java.lang.UnsatisfiedLinkError: ... at com.bun.miitmdid.e.b(Native Method) at com.bun.miitmdid.core.MdidSdkHelper.<clinit>`；
+3. 紧跟 `NoClassDefFoundError: com.bun.miitmdid.core.MdidSdkHelper`，调用链 `com.hd.gamesdk.common.HDSDK$1.run(HDSDK.java:115) ← HDSDK.init(HDSDK.java:75) ← com.cocos.game.PlatformSDK.initSDK(PlatformSDK.java:143) ← jsInit(PlatformSDK.java:71)`；
+4. 09:59:26.714 `emitEvent key== native_inited`，09:59:26.740 `key==login`（JS 自动登录），立刻 `I PlatformSDK: SDK未初始化完成，等待登录`；
+5. 09:59:26.906 HDSDK 自己打印 `initialize success` —— 但 PlatformSDK 的就绪标记始终没置上；
+6. 手工点 (450,1055) 复现：`key==login` → `SDK未初始化完成，等待登录` → 同一帧 6 次上述 `NoClassDefFoundError`（`PlatformSDK.loginSDK(PlatformSDK.java:284)` 里重跑 `initSDK`）→ 10:05:42.782 HDSDK 再次 `initialize success`，登录窗口依旧不出现。
+
+**机制**：OAID（移动安全联盟）插件 `com.bun.miitmdid` 的类不在 APK dex 里（`strings classes.dex classes2.dex | grep com/bun/miitmdid` = 0），由动态 dex 加载；其 native 方法在 libmsaoaidsec.so 里，lib 虽已 map（`/proc/<pid>/maps` 可见 lib/arm64/libmsaoaidsec.so 与 /memfd:libmsaoaidsec.so），但 `com.bun.miitmdid.e.b()` 未注册 ⇒ 类初始化失败 ⇒ HDSDK 的设备标识/初始化链路走不完整 ⇒ PlatformSDK 永远认为「SDK未初始化完成」，登录请求被无限「等待」，界面无反馈。
+
+**环境因素**：MuMu 是 x86_64（`debuggerd -b` 显示 ABI x86_64），APK 是 arm64-v8a，靠 libhoudini 翻译；OAID 的 JNI 注册这套组合下失败。设备上存在 `com.nemu.oaidmanager`（MuMu 的 OAID 提供方），但类初始化在调用服务前就崩了。
+
+**处置选项**：①官方录制改真机（ARM）跑；②换 ARM 兼容模拟器/真机；③改包跳过 OAID 与 PlatformSDK 等待（破签名，需先确认官服不校验签名）；④私服包继续做功能验证，官服语料另想办法。
+
+**排错口径（有用）**：`input tap 450 1055` 能否打出 `key==login` 是「触摸链路是否正常」的唯一硬指标；`PlatformSDK: SDK未初始化完成，等待登录` 后是否跟着 `NoClassDefFoundError: com.bun.miitmdid.core.MdidSdkHelper` 是「SDK 初始化是否被打断」的硬指标。
+
