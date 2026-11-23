@@ -39,16 +39,43 @@ SEND_REPL = (
     b"this.isConnect()&&this._socket.send(t)}"
 )
 
+# 第 276 轮：大帧改走文件落地。原因：官服登录瞬间下发 1,279,834 B 的帧，按 600B/行 logcat
+# 需要 2134 行且会被高频重发，logcat 直接丢行（实测同一 seq 只留 2/2134 chunk），大帧永远拼不全。
+# 第 276 轮：大帧双通道落地。①先用 fileUtils.writeStringToFile 写 <writablePath>/rec/<dir>_<seq>.hex
+# （实测 jsb.fileUtils 存在但 writeStringToFile 返回 false，保留为 best-effort）；②写文件失败则改为
+# 「去重 + 队列节流」打 logcat：同一帧（长度+首 48 hex 相同）只排一次队，每 100ms 最多吐 80 行，
+# 避免 logcat 因瞬时写入过快而丢行（原症状：2134 行的登录帧只剩 2 行）。
 HELPER = (
     b";globalThis.__REC||(globalThis.__REC=function(dir,buf){try{"
-    b"var u,i,k,c,hex,CH=600;"
+    b"var u,i,j,c,seq,n,total,CH=1200,parts,hex,fu,p,ok,sig,q;"
     b"if(typeof buf==='string'){u=new TextEncoder().encode(buf)}"
     b"else{u=new Uint8Array(buf&&buf.buffer?buf.buffer:buf)}"
-    b"var n=u.length,total=Math.max(1,Math.ceil(n/CH));"
-    b"for(c=0;c<total;c++){hex='';"
-    b"for(i=c*CH;i<Math.min(n,(c+1)*CH);i++){k=u[i].toString(16);hex+=k.length<2?'0'+k:k}"
-    b"console.log('[REC]'+dir+' '+(globalThis.__RECSEQ=(globalThis.__RECSEQ||0)+1)+' '+Date.now()"
-    b"+' '+n+' '+(c+1)+'/'+total+' '+hex)}"
+    b"n=u.length;total=Math.max(1,Math.ceil(n/CH));"
+    b"seq=(globalThis.__RECSEQ=(globalThis.__RECSEQ||0)+1);"
+    b"parts=[];for(c=0;c<total;c++){hex='';"
+    b"for(i=c*CH;i<Math.min(n,(c+1)*CH);i++){j=u[i].toString(16);hex+=j.length<2?'0'+j:j}"
+    b"parts.push(hex)}"
+    b"if(n>1024){"
+    b"try{fu=(globalThis.native&&globalThis.native.fileUtils)||(globalThis.jsb&&globalThis.jsb.fileUtils);"
+    b"if(fu&&fu.writeStringToFile&&fu.getWritablePath){p=fu.getWritablePath()+'rec/';"
+    b"try{fu.createDirectory&&fu.createDirectory(p)}catch(_c){}"
+    b"ok=fu.writeStringToFile(p+dir+'_'+seq+'.hex',(''+n)+' '+dir+' '+seq+'\\n'+parts.join(''));"
+    b"if(ok){console.log('[RECF]'+dir+' '+seq+' '+n+' '+p+dir+'_'+seq+'.hex');return}"
+    b"}}catch(_f){}"
+    b"sig=''+n+':'+parts[0].slice(0,48);"
+    b"globalThis.__RECSEEN=globalThis.__RECSEEN||{};"
+    b"if(globalThis.__RECSEEN[sig]){return}"
+    b"globalThis.__RECSEEN[sig]=1;"
+    b"globalThis.__RECQ=globalThis.__RECQ||[];"
+    b"for(c=0;c<total;c++){globalThis.__RECQ.push([dir,seq,n,c+1,total,parts[c]])}"
+    b"console.log('[RECQ]'+dir+' '+seq+' '+n+' '+total);"
+    b"if(!globalThis.__RECT){globalThis.__RECT=setInterval(function(){"
+    b"var k=0;globalThis.__RECQ=globalThis.__RECQ||[];"
+    b"while(globalThis.__RECQ.length&&k<80){q=globalThis.__RECQ.shift();"
+    b"console.log('[REC]'+q[0]+' '+q[1]+' '+Date.now()+' '+q[2]+' '+q[3]+'/'+q[4]+' '+q[5]);k++}"
+    b"if(!globalThis.__RECQ.length){clearInterval(globalThis.__RECT);globalThis.__RECT=null}},100)}"
+    b"return}"
+    b"for(c=0;c<total;c++){console.log('[REC]'+dir+' '+seq+' '+Date.now()+' '+n+' '+(c+1)+'/'+total+' '+parts[c])}"
     b"}catch(e){}});"
 )
 

@@ -96,3 +96,43 @@ node tools/compare-traffic.mjs --official captures/official/<run>/frames.jsonl -
 1. **补录登录大帧**：需要重启一次客户端（`am force-stop` + 启动 SplashActivity，自动登录）。目标：`S2C_3 / S2C_4 / S2C_8` 全量。
 2. 按 §6 的差异逐条对齐自服（优先级：S2C_111 三态 + `skillEffectId/targetPixes*`、S2C_10 `operate`、S2C_1062 任务族）。
 3. 录制期间别开 `DBG_ACT` 探针包（日志量翻倍会挤占 buffer）。
+
+
+## 6. 为什么必须留在 JS 层录（TCP 抓包已排除）
+
+网关 socket 是 **TLS**：把设备 `/system/etc/hosts` 的 `m21-yxmxtwx.hardtime.cn` 指到宿主、
+经 `tools/deliver/tcp-relay.py`（宿主 8866 → 容器 18866）+ `tools/realdevice/official-capture.py`
+（容器 18866 → 真实网关 122.51.164.117:8866）抓到第一段流量，c2s 1033 B 的首字节是
+`16 03 01 02 00 01 00 01 fc 03 03 …` = TLS ClientHello，s2c 6207 B 除开头 8 B 头（msgId=634）外全是密文。
+⇒ 想在网络层拿明文只能 MITM + 绕过证书，成本远高于 JS 层打点，此路线放弃（hosts 已回滚）。
+
+## 7. logcat 丢行与大帧双通道（第 276 轮重写 tools/rec-patch.py）
+
+症状：登录那条 `len=1,279,834` 的 S2C 在 logcat 里只剩 `2/2134` 个 chunk（600 B/行、瞬时 2134 行），
+logcat 高频写会丢行，大帧永远拼不全。
+
+现在的 HELPER 策略：
+1. 帧 >1024 B 先尝试 `jsb.fileUtils.writeStringToFile(<writablePath>/rec/<dir>_<seq>.hex, …)`。
+   实测 `jsb.fileUtils` 存在、`getWritablePath()` = `/data/user/0/com.yxmxt.hardtime.tt/files/rec/`、
+   `createDirectory` 生效，但 **writeStringToFile 返回 false**（23 B 也写不进）⇒ 保留为 best-effort。
+2. 写文件失败时走「去重 + 队列节流」打 logcat：同一帧（长度 + 首 48 hex 相同）只排一次队，
+   每 100 ms 最多吐 80 行。实测 1445 B 的帧两段 `1/2`、`2/2` 都完整落进 logcat（`[RECQ]` 标记排队）。
+
+## 8. 抓 1.28 MB 登录突发的前置条件
+
+重连会话（force-stop 后重进）只发小帧；1.28 MB 的整包登录数据只在「重新登录 / 首次进入」时出现。
+所以要抓它必须做一次完整登录：游戏内 退出登录 → 或 `pm clear` 后重下资源 → 再进图。
+
+部署循环（每次改探针都要跑）：
+```bash
+python3 tools/rec-patch.py backups/official-full-20261123/files/update_res/assets/script/index.js /workspace/.tmp/r276/index-recN.js
+node --check /workspace/.tmp/r276/index-recN.js
+python3 tools/rec-patch.py --manifest /workspace/.tmp/r276/manifestN.json --md5 <md5> --size <size> --path assets/script/index.js
+adb -s 192.168.1.223:5555 push /workspace/.tmp/r276/index-recN.js /sdcard/tmp/iN.js
+adb -s 192.168.1.223:5555 shell "cat /sdcard/tmp/iN.js > /data/data/com.yxmxt.hardtime.tt/files/update_res/assets/script/index.js"
+adb -s 192.168.1.223:5555 shell "chown 10054:10054 /data/data/com.yxmxt.hardtime.tt/files/update_res/assets/script/index.js; chmod 600 …"
+adb -s 192.168.1.223:5555 shell "logcat -c; am force-stop com.yxmxt.hardtime.tt"
+adb -s 192.168.1.223:5555 shell "am start -n com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity"
+sleep 30 && adb -s 192.168.1.223:5555 shell "input tap 360 995"   # 720x1280 下「进入游戏」中心
+```
+
