@@ -20,7 +20,22 @@ const ids = new Map();
 const bump = (m, k) => m.set(k, (m.get(k) ?? 0) + 1);
 const top = (m, n = 8) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, n);
 
-const frames = readFileSync(IN, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+// 兼容三种输入：服务端 traffic jsonl（自带 msgId）、rec-decode 产物、rec-official 原始帧
+// （带客户端 14B/8B 帧头，无 msgId）。原始帧在此就地拆头，省一次中间文件。
+function normalize(f) {
+  if (f.msgId !== undefined || f.kind === 'c2s' || f.kind === 's2c') return f;
+  const b = Buffer.from(f.hex ?? '', 'hex');
+  let type, msgId, code, payload;
+  const s16 = b.length >= 8 ? b.readInt16LE(0) : -1;
+  const s32 = b.length >= 14 ? b.readInt32LE(0) : -1;
+  if (s32 === b.length - 4 && b.length >= 14) { type = b.readUInt16LE(4); msgId = b.readUInt16LE(6); code = b.readInt32LE(10); payload = b.subarray(14); }
+  else if (s32 === b.length - 14 + 10) { type = b.readUInt16LE(4); msgId = b.readUInt16LE(6); code = b.readInt32LE(10); payload = b.subarray(14); }
+  else if (s16 === b.length - 8 + 6) { type = b.readUInt16LE(2); msgId = b.readUInt16LE(4); code = 0; payload = b.subarray(8); }
+  else return null;
+  if (type !== 3) return null; // 非 protobuf 帧（心跳/控制帧）
+  return { t: f.t, ms: f.ms, dir: f.dir, seq: f.seq, msgId, code, hex: payload.toString('hex') };
+}
+const frames = readFileSync(IN, 'utf8').split('\n').filter(Boolean).map((l) => normalize(JSON.parse(l))).filter(Boolean);
 const st = {
   file: IN, table: TABLE, frames: frames.length,
   firstMs: frames[0]?.ms ?? frames[0]?.t ?? null, lastMs: frames.at(-1)?.ms ?? frames.at(-1)?.t ?? null,
