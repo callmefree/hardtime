@@ -43,6 +43,8 @@ const BENIGN = [
   /\[RES\] (200|304) /,                  // 资源代理命中
   /\[RES\] 404 upstream/,                // 代理回源 404 是上游缺文件，单独计数不缺错误
   /\bAOI (SPAWN|QUEST POOL|KEEP)\b/,
+  /\bOFFICIAL POINTS\b/,                 // 第 272 轮：官方点位库铺点
+  /\bOFFICIAL_RESPAWN\b/,
   /\bSPAWN \S+ \d+ monsters/,
   /\bGIFT|ZQ|KR|GB|DMJ\b/,
 ];

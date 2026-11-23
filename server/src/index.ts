@@ -15806,8 +15806,25 @@ const SPAWNS: Record<string, SpawnPoint[]> = JSON.parse(
   readFileSync(new URL('../data/spawns.json', import.meta.url).pathname, 'utf8'),
 );
 
+// 第 272 轮：官方点位库。客户端 4 张带坐标的表（TuiJianGuaJiData / TuijianGuajiMonster[BuLuo] /
+//   TbcTuijianGuajiMonster）合计 1205 条 map,x,y,monsterId 真值，由 tools/gen-points.mjs 生成。
+// 野外图有点位就走这里（静态点 + 固定重生），不再围绕玩家凭空刷。
+const OFFICIAL_POINTS: Record<string, { tId: string; x: number; y: number; src: string }[]> = (() => {
+  try {
+    const j = JSON.parse(readFileSync(new URL('../data/official-points.json', import.meta.url).pathname, 'utf8')) as {
+      maps?: Record<string, { tId: string; x: number; y: number; src: string }[]>;
+    };
+    return j.maps ?? {};
+  } catch {
+    return {};
+  }
+})();
+const OFFICIAL_RESPAWN_SEC = Number(process.env.OFFICIAL_RESPAWN_SEC ?? 60);
+
 /** 第 266 轮：这张图是否走 AOI 环形刷怪（只有配了怪表的野外图）。 */
 function aoiEnabledFor(mapId: string): boolean {
+  // 第 272 轮：官方点位库覆盖的图不再走 AOI 环（那是临时补丁，会刷在玩家脸上）
+  if (OFFICIAL_POINTS[mapId]?.length) return false;
   if (!(SPAWNS[mapId]?.length)) return false;
   if (isCopyMap(mapId) || isActFuBen(mapId)) return false;
   if (mapId === PLOT_MAP) return false;
@@ -16195,6 +16212,16 @@ function spawnForMap(ctx: Ctx) {
       y: by - 3 - Math.floor(i / 3) * 3,
       respawnSec: 30,
     }));
+  }
+  // 第 272 轮：野外图优先吃官方点位库（真实坐标 + 真实怪种），静态铺点、按 respawnSec 重生。
+  {
+    const mid = String(p.mapId);
+    const op = OFFICIAL_POINTS[mid] ?? [];
+    const fieldLike = !isCopyMap(mid) && !isActFuBen(mid) && mid !== PLOT_MAP && !glMapScene && !isMoTaMap(mid);
+    if (fieldLike && op.length) {
+      pts = op.map((r) => ({ tId: r.tId, x: r.x, y: r.y, respawnSec: OFFICIAL_RESPAWN_SEC }));
+      ctx.log('OFFICIAL POINTS ' + mid + ' n=' + pts.length + ' respawn=' + OFFICIAL_RESPAWN_SEC);
+    }
   }
   // 第 266 轮：野外图不再按固定点位摆怪（坐标是自拟的、离玩家 20~40 格 ⇒ 进图看不到怪），
   //   交给 aoiTopUp 围绕玩家刷新；副本/活动/剧情/公会龙/魔塔仍走各自的真实点位分支。

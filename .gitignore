@@ -12,3 +12,5 @@ backups/**/ext-files/
 backups/**/shared_prefs/
 backups/**/temp/
 __pycache__/
+backups/private-playable-*/
+captures/official/
