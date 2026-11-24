@@ -107,9 +107,10 @@ a.clear(); b.clear(); c.clear();
 await login(a, 'test1', p1.id);
 await sleep(500);
 ck('login A -> A gets 631 push with p1', has(pushes(a), p1.id));
-ck('login A -> A 631 not include p2 yet', !has(pushes(a), p2.id));
+// 官服口径：榜源是世界观（world.json）而不是在线 roster ⇒ 离线角色照样在榜。
+ck('login A -> A 631 含 p2（世界观榜，p2 离线也在榜）', has(pushes(a), p2.id));
 ck('login A -> C (no player) gets no 631', c.got.length === 0);
-ck('single-player 631 has >=3 rows (robots pad)', ((pushes(a)[0] || {}).d?.arenaRankPlayer ?? []).length >= 3);
+ck('single-player 631 rows == 200 (官服实测，机器人补满)', ((pushes(a)[0] || {}).d?.arenaRankPlayer ?? []).length === 200);
 
 // step2：B 登录 -> roster 变化扇出 631 给 A/B，两端都含 p1+p2；C 仍无
 a.clear(); b.clear(); c.clear();
@@ -130,13 +131,20 @@ ck('A 631 request -> uuid-echo response', aResp.length >= 1);
 ck('B 631 request -> uuid-echo response', bResp.length >= 1);
 ck('A response contains both p1+p2', has(aResp, p1.id) && has(aResp, p2.id));
 ck('B response contains both p1+p2', has(bResp, p1.id) && has(bResp, p2.id));
-ck('A myScore == fitScore(p1)', Number(aD.myScore) === 1000 + Number(p1.lv || 0) * 20);
-ck('B myScore == fitScore(p2)', Number(bD.myScore) === 1000 + Number(p2.lv || 0) * 20);
-ck('A myRank == p1 rank in A response', Number(aD.myRank) === Number(rankOf(aD, p1.id)));
-ck('B myRank == p2 rank in B response', Number(bD.myRank) === Number(rankOf(bD, p2.id)));
-ck('A/B myRank differ (per-connection view)', Number(aD.myRank) !== Number(bD.myRank));
+// 第 277 轮（对齐官服）：官服三帧实测（captures/official/*/*.jsonl，1.29MB / 1.28MB ×2）
+// myRank=-1 / myScore=-1 / maxRank=-1 三哨兵恒成立，且榜是跨服世界观（离线玩家仍在榜），
+// 所以「逐连接 myRank 不同」在官服口径下不再成立 —— 断言改为观测官服实测值。
+ck('A myScore == -1 (官服哨兵)', Number(aD.myScore) === -1);
+ck('B myScore == -1 (官服哨兵)', Number(bD.myScore) === -1);
+ck('A myRank == -1 (官服哨兵)', Number(aD.myRank) === -1);
+ck('B myRank == -1 (官服哨兵)', Number(bD.myRank) === -1);
+ck('官服口径下 A/B body 相同（哨兵与视角无关）', JSON.stringify(aD) === JSON.stringify(bD));
+ck('631 行数 == 官服实测 200', (aD.arenaRankPlayer ?? []).length === 200);
+ck('rank 严格 1..200 连续', (aD.arenaRankPlayer ?? []).every((r, i) => Number(r.rank) === i + 1));
+ck('每行 playerInfo 非空且带 playerMsg.race（否则 showPlayer 崩）',
+  (aD.arenaRankPlayer ?? []).every((r) => r.playerInfo && r.playerInfo.playerMsg && typeof r.playerInfo.playerMsg.race === 'number'));
 if (TABLE === 'hot') {
-  ck('HOT 631 has maxRank == rows.length', Number(aD.maxRank) === (aD.arenaRankPlayer ?? []).length && Number(aD.maxRank) >= 3);
+  ck('HOT 631 has maxRank == -1 (官服哨兵)', Number(aD.maxRank) === -1);
 } else {
   ck('OLD 631 has no maxRank', !('maxRank' in aD));
 }
@@ -145,7 +153,8 @@ if (TABLE === 'hot') {
 b.clear();
 a.ws.close();
 await sleep(600);
-ck('A leaves -> B 631 push drops p1, keeps p2', has(pushes(b), p2.id) && !has(pushes(b), p1.id));
+// 官服口径：榜源是世界观（world.json），离线玩家不摘榜 ⇒ A 离场后 p1 仍在，p2 也在，且确实重新扇出了一帧。
+ck('A leaves -> B 631 re-pushed, p1 仍留榜（世界观榜）, keeps p2', pushes(b).length >= 1 && has(pushes(b), p2.id) && has(pushes(b), p1.id));
 
 const pass = checks.filter(([, v]) => v).length;
 for (const [n, v] of checks) console.log((v ? '  ok ' : 'FAIL ') + n);

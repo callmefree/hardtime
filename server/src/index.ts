@@ -20,7 +20,7 @@ import {
 } from './bank.ts';
 import { getMonster, pickMonstersBy, rollAttack } from './monsters.ts';
 import { getTask, goalOf, stateProgressOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED, type TaskEnv } from './tasks.ts';
-import { blankCardsj, sjIds } from './cang.ts';
+import { blankCardsj } from './cang.ts';
 import {
   bindSocial, blacklistIds, buildBuilder, cleanupSocial, friendApplyIds, friendIds, friendPayloadOf, onlineIds,
   pushFriendApply, takeFriendApply,
@@ -82,7 +82,7 @@ import { chatHistKeyOf, chatHistPush, chatHistRows } from './chathist.ts';
 import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from './liaotian.ts';
 import { roomPeers } from './roomsync.ts';
 import { auctionPeers } from './auctionsync.ts';
-import { arenaRankBody, arenaRankPeers } from './arenarank.ts';
+import { arenaRankBody, arenaRankOfficialBody, arenaRankPeers } from './arenarank.ts';
 import { rechainGuilds, sanitizeLegacyGuilds, registerGuild, findGuild, allGuilds, dropGuild, guildPeers, guildListBody, applyToGuild, cancelApply, approveIntoGuild, quitGuild } from './guildsync.ts';
 import { gsCreateGate, gsGradePayload, gsGradePlan, gsInviteAnswer, gsOneKeyPick, gsOneKeyThresholdOf, gsNameCheck, gsSkillKnown, gsSkillUpPayload, gsSkillUpgradePlan } from './guildskill.ts';
 import { setChallenge, takeChallenge, peekChallenge, pvpPreviewWin, resolveDuel, challengeLogFor, arenaStatusFor, shengyaFor, claimMilestone, claimShengya, buyChallenge, arenaRewardList, duelArchiveOf } from './arenapvp.ts';
@@ -884,11 +884,16 @@ function broadcastAuction(trigger: Ctx): void {
 }
 
 /** roster（进游戏 / 离场）变化后，把最新 631 榜单扇出给所有在线已进游戏的连接。
- * 每个收件人视角的 myRank/myScore 不同，必须逐连接单独算，不能共用一份。 */
+ * 第 277 轮起走官服口径：榜源是世界观（离线也在榜），myRank/myScore/maxRank 恒 -1，
+ * body 与视角无关 ⇒ 只构造一份再扇出。 */
 function broadcastArenaRank(): void {
   const peers = arenaRankPeers(liveCtxs);
-  for (const c of peers) c.send(631, arenaRankBody(c, liveCtxs, isHot()), 0, 0);
-  if (peers.length) peers[0].log('ARENA RANK SYNC -> ' + peers.length + ' peer(s)');
+  if (!peers.length) return;
+  // 第 277 轮：官服口径下 myRank/myScore/maxRank 恒 -1（官服三帧实测），body 与视角无关，
+  // 所以 200 行 × ≈6.4KB 的 body 只构造/编码一次，再逐个连接发，避免 O(N²) 字节。
+  const body = arenaRankOfficialBody(world.allPlayers(), isHot());
+  for (const c of peers) c.send(631, body, 0, 0);
+  peers[0].log('ARENA RANK SYNC -> ' + peers.length + ' peer(s)');
 }
 
 
@@ -11257,7 +11262,7 @@ const handlers: Record<number, Handler> = {
   // 旧实现写死「自己 + 2 机器人」、myRank 恒 1；改为按 liveCtxs 在线真实玩家聚合榜单，
   // 每个连接视角的 myRank/myScore 单独算（见 server/src/arenarank.ts）。
   631: (_d, ctx, uuid) => {
-    ctx.send(631, arenaRankBody(ctx, liveCtxs, isHot()), 0, uuid);
+    ctx.send(631, arenaRankBody(ctx, liveCtxs, isHot(), world.allPlayers()), 0, uuid);
   },
   // ---- 第 72 轮：竞技场实时 PvP 长尾（632-643）----
   // client-hot 闭环：ArenaFightDlg C2S_635{str1:对手id} 挑战 -> netFun[S2C_635] onTZSuccess 开战斗界面；
@@ -11269,7 +11274,7 @@ const handlers: Record<number, Handler> = {
   //  纯逻辑见 server/src/arenapvp.ts；OLD/默认路径逐字节不变（HOT 追加字段靠 coerce 静默丢）。
   // 632 ArenaRankInfo：报名/刷新榜单（ArenaSignUpDlg.onRefreshView 要求 >=3 行）。
   632: (_d, ctx, uuid) => {
-    ctx.send(632, arenaRankBody(ctx, liveCtxs, isHot()), 0, uuid);
+    ctx.send(632, arenaRankBody(ctx, liveCtxs, isHot(), world.allPlayers()), 0, uuid);
   },
   // ---- 第 106 轮：ArenaSignUpDlg 族 645 / 962 / 963 / 973 / 974 ----
   // 974 IdMsg{str} -> Partners：伙伴候选名单（showHuoban 用 players / renderListItem 读 skillPrograms）。
@@ -11324,7 +11329,7 @@ const handlers: Record<number, Handler> = {
     const ok = asSignUp(p.id, 1, entries);
     ackCode(ctx, 963, ok ? 0 : -1, uuid);
     if (ok) for (const c of ctxsOfPlayer(p.id)) {
-      c.push(962, arenaRankBody(c, liveCtxs, isHot()), 0, 0);
+      c.push(962, arenaRankBody(c, liveCtxs, isHot(), world.allPlayers()), 0, 0);
       // 报名态变化必须立刻同步 970：跨服面板的 button_challenge 依赖 isBaoMing/baomingCount，
       // 停在旧值会让玩家反复被弹回报名面板或报「未满 3 人」。
       c.send(970, acStatusPayload(p.id, isHot()), 0, 0);
@@ -11803,7 +11808,7 @@ const handlers: Record<number, Handler> = {
   // 962 ArenaRankInfo：跨服榜单刷新（ArenaSignUpDlg.onRefreshView 监听 632/962 同一回调）；
   // 该号只有响应类型（bodyless），直接回一份与 632 同构的榜单即可。
   962: (_d, ctx, uuid) => {
-    ctx.send(962, arenaRankBody(ctx, liveCtxs, isHot()), 0, uuid);
+    ctx.send(962, arenaRankBody(ctx, liveCtxs, isHot(), world.allPlayers()), 0, uuid);
   },
   // ---- 第 127 轮：跨服三人竞技场 ArenaCrossServerView 族 961 / 964 / 965 / 966 / 968 / 969 / 972 + 推送 970 ----
   // 框架在 server/src/arenacross.ts；客户端逐条契约见该文件头注释。
@@ -12071,7 +12076,7 @@ const handlers: Record<number, Handler> = {
   },
   // 634 ArenaRankInfo：ArenaFightDlg 刷新对手 / ArenaBattleView 战后刷新。
   634: (_d, ctx, uuid) => {
-    ctx.send(634, arenaRankBody(ctx, liveCtxs, isHot()), 0, uuid);
+    ctx.send(634, arenaRankBody(ctx, liveCtxs, isHot(), world.allPlayers()), 0, uuid);
   },
   // 635 ArenaRankInfo：记录挑战关系，回合法非空帧触发 netFun onTZSuccess -> 战斗界面。
   635: (d, ctx, uuid) => {
@@ -12082,7 +12087,7 @@ const handlers: Record<number, Handler> = {
       // 第 229 轮：先下发 637 逐帧载荷，再回 635 开战名单（顺序反了客户端 playBattle 拿不到 CombatList 会立刻关界面）。
       for (const c of ctxsOfPlayer(p.id)) c.push(637, pvpCombatPreview(p, targetId), 0, 0);
     }
-    ctx.send(635, arenaRankBody(ctx, liveCtxs, isHot()), 0, uuid);
+    ctx.send(635, arenaRankBody(ctx, liveCtxs, isHot(), world.allPlayers()), 0, uuid);
     if (p) ctx.log('ARENA 635 ' + String(p.name) + ' target=' + (targetId || '-') + ' preview=637');
   },
   // 636 ChallengeLog：共享战报（无战报下发系统占位保非空帧）。
@@ -13922,7 +13927,7 @@ const handlers: Record<number, Handler> = {
     }
     // 顺序硬约束：637 必须先到（客户端 playBattle 读 initCombatLit 写下的 CombatList）
     for (const c of ctxsOfPlayer(p.id)) c.push(637, pvpReplayCombat(arc), 0, 0);
-    ctx.send(635, arenaRankBody(ctx, liveCtxs, isHot()), 0, 0);
+    ctx.send(635, arenaRankBody(ctx, liveCtxs, isHot(), world.allPlayers()), 0, 0);
     ctx.send(642, { str: rid }, 0, uuid);
     ctx.log('ARENA 642 replay ' + rid + ' viewer=' + p.id);
   },
@@ -16750,13 +16755,13 @@ function pushExtend(ctx: Ctx) {
     // 全部 7 个 Stage 领完后推 0 隐藏入口。
     ctx.push(2061, { it: zgVisible(p) }, 0, 0);
   }
-  // 第 191 轮：85 藏品收集全量。服务端没有收藏玩法，按 CangPinShouJiData 的真实条目下发「未收集」态
-  // （num=0/status=0，与登录 cardsj（cang.ts 的 blankCardsj）同口径）；客户端 CangManager 对
-  // cangPinSJMap 缺条目不判空，所以每个 id 都要有行。HOT 的 CardSjResp 才带 verNum
-  // （proto/hot/gamepb.proto:523-528），csCardSj 缺省时自动从表里补。
-  for (const sjId of sjIds()) {
-    ctx.send(85, csCardSj(sjId, 0, 0), 0, 0);
-  }
+  // 第 277 轮（对齐官服）：这里原本对每个 CangPinShouJiData id 刷一条 S2C_85（实测 313 帧/登录、
+  // 30 次登录 9390 帧），官服流量里 **85 = 0 帧**（18,559 帧逐包统计 + 全帧字面量扫 `03005500` 均 0 命中）。
+  // 客户端也不存在按需拉取：C2S_85 在 9.9MB 客户端里只有枚举常量、零发送点（NetClient.ts cangPinSJMap
+  // 只由 85 与 49 两个写入点填充），而 49 已用 blankCardsj() 把同 313 行同值灌进 verNum 0/1 两个桶
+  // （见 :16526 与 verEntry），缺行等价 num0/status0，CangManager 全 `?.` 守卫不崩。
+  // 所以这里整段删除：与官服一致，且省 313 帧/7.9KB/登录 + 313 次桶内 sortCardjItem 重绘。
+  // 将来真做收藏玩法时按 docs/p2-cangpin.md:23 的契约，状态变化单行 ctx.send(85, csCardSj(id,num,status))。
   // 第 191 轮：989 符文（HOT only：OLD 表没有 FuWenInfo resp）。客户端 netFun[S2C_989] →
   // SkillManager.updateSkillFuWenInfo(t.skillId, t) 按 skillId 分桶，所以每帧只带一个符文行；
   // 只推玩家真正拥有过的符文（p.fuwen.runes 台账），不虚构未获得的符文。

@@ -119,6 +119,17 @@ function client(tag) {
 const login = async (c, accId, roleId) => { await c.send(1, { accId }); await c.send(3, { str: roleId }); };
 const of = (c, id) => c.got.filter((f) => f.id === id);
 const pushes = (c, id) => of(c, id).filter((f) => f.uuid === 0 && f.d);
+// 第 277 轮：631 改成官服口径后单帧 ≈76KB（200 行 × playerInfo），扇出帧到达比旧 3 行大得多，
+// 立即取帧会漏读（与第 229 轮 F13① 同一类反模式）⇒ 631 推送改为有界轮询。
+const waitPush = async (c, id, ms = 3000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const hit = pushes(c, id);
+    if (hit.length) return hit;
+    await sleep(30);
+  }
+  return [];
+};
 const resps = (c, id) => of(c, id).filter((f) => f.uuid !== 0 && f.d);
 
 const a = client('A'), b = client('B'), c = client('C');
@@ -153,8 +164,8 @@ ck('638 -> A gets 640 push', pushes(a, 640).length >= 1);
 ck('638 -> A gets 643 push', pushes(a, 643).length >= 1);
 ck('638 -> B gets 640 push', pushes(b, 640).length >= 1);
 ck('638 -> B gets 643 push', pushes(b, 643).length >= 1);
-ck('638 -> broadcastArenaRank pushes 631 to A', pushes(a, 631).length >= 1);
-ck('638 -> broadcastArenaRank pushes 631 to B', pushes(b, 631).length >= 1);
+ck('638 -> broadcastArenaRank pushes 631 to A', (await waitPush(a, 631)).length >= 1);
+ck('638 -> broadcastArenaRank pushes 631 to B', (await waitPush(b, 631)).length >= 1);
 ck('638 -> C (no player) gets no 638/640/643', of(c, 638).length === 0 && of(c, 640).length === 0 && of(c, 643).length === 0);
 
 // step2b（第 256 轮）：642 战报回放三帧链路。
