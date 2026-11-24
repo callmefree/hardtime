@@ -194,6 +194,15 @@ while (Date.now() - t1 < 26000) {
   if (A.allOf(11).some((r) => attrIs(11, r, A_DEAD, '1'))) break;
 }
 const deadFrames = A.allOf(11).filter((r) => attrIs(11, r, A_DEAD, '1'));
+// 11 与 1501 是两次独立下发：探针在 S2C_11(dead=1) 落地瞬间就 break，满载时 1501 仍可能在
+// socket/事件队列里没到 ⇒ 这里做有界等待（语义不放松，只是把「立即读」换成「等到）。
+// r285 全量验收曾因此假红 tbcrelive（单跑 11/11 全过）。
+if (HAS_TB) {
+  const w1 = Date.now();
+  while (Date.now() - w1 < 2000 && A.allOf(1501).length === 0) await sleep(50);
+} else {
+  await sleep(300);
+}
 const n953 = A.allOf(953).length;
 ck('首领真把玩家打死（S2C_11 dead=1）', deadFrames.length === 1);
 if (HAS_TB) {

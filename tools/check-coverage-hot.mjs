@@ -522,6 +522,9 @@ const handledIds = new Set();
 const capDir = path.join(ROOT, 'captures');
 const seen = new Set();
 let files = 0;
+// msgId 0/NaN 的 c2s 帧是帧头损坏或空 hex 的解码噪声（2026-11-25 在一份 168MB 运行期审计日志里实测到 1 行），
+// 它不代表「客户端发过但没有 handler 的号」，单独计数打印，不参与 CAPTURED_C2S_HANDLED 判定。
+let skippedNoise = 0;
 // captures/ 是运行期审计产物（gitignore），长时间热更服会把它写成几百 MB。
 // 以前整文件 readFileSync 会撞 Node 的 0x1fffffe8 字符串上限把整个门禁打挂；现在按 4MB 分块、
 // 用 StringDecoder 处理跨块的多字节字符，全量扫完且内存有界（不跳过任何文件，审计不降级）。
@@ -535,7 +538,10 @@ function scanCapture(file) {
     if (ln.indexOf('"c2s"') < 0) return;
     let o;
     try { o = JSON.parse(ln); } catch { return; }
-    if (o.kind === 'c2s') seen.add(Number(o.msgId));
+    if (o.kind !== 'c2s') return;
+    const id = Number(o.msgId);
+    if (Number.isInteger(id) && id > 0) seen.add(id);
+    else skippedNoise++;
   };
   try {
     for (;;) {
@@ -560,7 +566,8 @@ if (fs.existsSync(capDir)) {
 }
 const capUnhandled = [...seen].filter((id) => !handledIds.has(id)).sort((a, b) => a - b);
 ok(capUnhandled.length === 0, 'CAPTURED_C2S_HANDLED',
-  'files=' + files + ' distinct=' + seen.size + ' unhandled=' + (capUnhandled.join(',') || '0'));
+  'files=' + files + ' distinct=' + seen.size + ' unhandled=' + (capUnhandled.join(',') || '0') +
+  (skippedNoise ? ' noise=' + skippedNoise : ''));
 
 console.log('');
 console.log('COVERAGE c2s=' + cov.c2s.handled + '/' + cov.c2s.reachable + ' gap=' + cov.c2s.gap +

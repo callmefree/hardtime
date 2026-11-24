@@ -8,7 +8,7 @@
 | --- | --- | --- | --- | --- | --- |
 | **S0 静态数据地基** | ✅（2026-11-24 r284 清点完毕，见 round-284-boundary §2/§3） | — | 7 领域真读表 + 掉落/刷怪自拟 JSON + 技能仅取 id；服务端无大面积硬编码 | ✅ i18n 复验（logcat 仅剩官方也没有的 LabourDayBoxAwardData） | WYW*/ZhanTuan* 16 张表本地缺；~~`tasks.ts:43` 假任务 bug~~（r285 已修，995 条无假行）；技能数值 0/2287 接入 |
 | **S1 基础在线闭环** | 是（MapConfig/MonsterData/MapTransferData） | 是（20261124-s1：登录骨架；切图样本在 20261123-1902 L1372-1412） | 登录初始化/移动/切图/断线落档已实现（`index.ts:16074 enterMapAt`、`:16169 doTransfer`） | ✅ r285 真机闭环：大地图点传送阵 → `C2S_211{m1001,1}` → `S2C_201` → 进 m1003(158,7) → 刷 33 怪 → 强杀 `SAVE on close map=m1003 at 147,41` → 重登回 (147,41)；怪物贴图/名称血条可见 | 201 缺 dir；AOI 全塞 33 怪一帧；官服对拍待修 proto-diff 分段器；元旦礼包弹窗/死亡循环干扰操作（见 round-285-boundary §4/§5） |
-| **S2 核心战斗闭环** | 是（MonsterData/SkillData/BuffData/drops.json） | 否 | 普攻/技能/死亡/复活已实现（r266-r271） | 部分（r285 野外刷怪与怪物攻击可见；**自动战斗不发攻击包**，怪物血量不掉） | 自动战斗不出手（`skillTalentSet.skillQuick.auto=0`）；死亡弹窗击杀者显示 `m1003[0级]`；Lv1 数值被 Lv5 怪 2 击必死（round-285-boundary §4） |
+| **S2 核心战斗闭环** | 是（MonsterData/SkillData/BuffData/drops.json） | 否 | 普攻/技能/死亡/复活已实现（r266-r271）；r285b 补 `skills[].type=1` 与快捷栏落盘预置 | 部分（r285 野外刷怪与怪物攻击可见；r285b 击杀者名/等级已正确；**自动战斗仍不发攻击包**） | 死亡弹窗已修（r285b 真机「黑斑狼[5级] 击杀了您」）；**自动战斗仍零出手**（type/栏位已按官服对齐，真机仍不发包，下一入口在客户端 target/auto-fight 态）；Lv1 数值被 Lv5 怪 2 击必死（round-285-boundary §4/§7） |
 | **S3 物品与养成闭环** | 是（ItemData/EquipsData/AuctionFilterData…） | 否 | 背包/穿戴/商店部分实现 | 未开始 | — |
 | **S4 任务与推进闭环** | 是（task 相关表） | 否 | 任务列表/进度部分实现 | 未开始 | — |
 | **S5 外围系统闭环** | 是（竞技场/公会表） | 是（竞技场榜 631 已对齐） | 竞技场/公会已实现 | 未开始 | — |

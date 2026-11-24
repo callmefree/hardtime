@@ -151,7 +151,12 @@ export function skillListOf(p: PlayerRecord) {
     // int64 字段：protobufjs verify 只接受 number/Long，字符串会被拒
     exp: 0,
     talentPoint: 0,
-    type: 0,
+    // 第 285 轮：`type` 是「自动施放」标记（1=自动）。客户端 SkillManager.updateAutoSkillList 遍历
+    // 快捷栏时走 checkSKillIsAuto(id)，其判据是 `skillInfo[id].type == 1`；skillInfo.type 只从登录载荷
+    // skills[].type（以及 196/189 回包）写入。官服 20261124-s1 的 S2C_4 实测 10 个已学技能全是
+    // `type:1`（Len=36196），而本仓库一直写 0 ⇒ autoSkillList 恒空 ⇒ 自动战斗一帧都不出手
+    // （真机 r285：30 秒内只发 C2S_123/22，怪血量恒 128/128）。
+    type: Number((s as { type?: number }).type ?? 1),
     cdTime: 0,
     releaseNum: 0,
   }));

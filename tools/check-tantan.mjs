@@ -261,6 +261,12 @@ if (HAS_TANTAN) {
   ck('list 里每个 strValue 都是 verNum=0 的现存池 id（客户端 .Type 直读不判空）', list0.every((x) => poolIds.has(String(x.strValue))));
   const it0 = list0[0] ?? {};
   ck('list[0].strValue 非空且 intValue 取 1/2', String(it0.strValue) !== '' && [1, 2].includes(Number(it0.intValue)));
+  // 1852 应答 → S2C_44 → S2C_10 是三次独立下发：探针在 1852 落地后立即读 44 会踩空（r285 全量验收
+  // 曾因此假红 tantan，单跑通过）。有界等待，不放松任何断言。
+  {
+    const w44 = Date.now();
+    while (Date.now() - w44 < 2000 && A.allOf(44).length === 0) await sleep(50);
+  }
   const i44 = A.allOf(44)[0];
   const d44 = i44 ? dec(44, i44.body) : {};
   ck('发奖走 S2C_44 ItemsResp（items 与 list 逐条等长）', (d44.items ?? []).length === list0.length);
@@ -268,6 +274,10 @@ if (HAS_TANTAN) {
     (d44.items ?? []).length > 0 && String((d44.items ?? [])[0].tempId) !== '' && Number((d44.items ?? [])[0].count) >= 1);
   const afterFree = await A.send(1851, {});
   ck('免费抽后 sum=1、freeCount=0', Number(afterFree?.d?.xunBaoSumCount) === 1 && Number(afterFree?.d?.freeCount) === 0);
+  {
+    const w51 = Date.now();
+    while (Date.now() - w51 < 2000 && !A.allOf(1851).some((x) => x.uuid === 0 && x.body.length > 0)) await sleep(50);
+  }
   const push51 = [...A.allOf(1851)].reverse().find((x) => x.uuid === 0 && x.body.length > 0);
   ck('抽完服务器主动补推 1851 整面板（freeCount 只由 Msg_1851 更新，否则免费按钮长亮）',
     !!push51 && Number(dec(1851, push51.body).freeCount) === 0);

@@ -15614,7 +15614,12 @@ function aiStep(ctx: Ctx) {
             ctx.log(`TB RELIVE skip(old proto) kind=${tbKind} map=${String(p.mapId ?? '')} exitIds=${TB_RELIVE_IDS[tbKind].exit}`);
           }
         } else if (isHot()) {
-          ctx.push(953, { intValue: 0, intValue2: 0, strValue: String(p.mapId ?? '') }, 0, 0);
+          // 第 285 轮：客户端 `buildDisplayText(t)` 对「对象体」走
+          //   `E.getText('SCRIPTFANYI001209', t.strValue, t.intValue2)`，模板是 `%s[%s级] 击杀了您` ⇒
+          //   strValue 必须是击杀者名、intValue2 必须是击杀者等级。此前填 mapId + 0，真机渲染成
+          //   「m1003[0级] 击杀了您」（同弹窗的「伤害来源」用的是 lastDeath.damageInfo，所以是对的）。
+          //   intValue 是复活等待秒数（客户端 getReviveConfig 按 1e3*t.intValue 取），留 0 表示走表配置。
+          ctx.push(953, { intValue: 0, intValue2: Number(mdef?.lv ?? 0), strValue: String(mdef?.name ?? m.id) }, 0, 0);
         }
         // 兜底：没收到 C2S_22 就自动复活，避免卡在死亡面板。
         // 第 269 轮：客户端面板的「安全复活」倒计时是 60 秒，服务端 12 秒就复活会造成
@@ -16708,6 +16713,14 @@ function pushExtend(ctx: Ctx) {
   // 老存档（以及只被 GM 授过 10004 的角色）没有普通攻击行，必须补：客户端 skillInfo 用
   // SkillData.id 作键，缺 10000 就永远普攻不出来（不是客户端 bug，是登录载荷缺行）。
   if (!p.skills.some((s) => String(s?.id) === '10000')) p.skills.unshift({ id: '10000', lv: 1 });
+  // 第 285 轮：快捷技能栏在存档里为空时**落盘**预置一版（须在载荷之前，不能在对象字面量里写语句）。
+  // 官方该栏位由客户端首登后自己上传（C2S_188），我们按已学技能顺序预置 ⇒ 本地设计值·非官方还原。
+  // 客户端 SkillManager.updateAutoSkillList 只遍历栏位、再用 skills[].type==1 判自动施放，栏位空 ⇒ 自动战斗零出手。
+  if (!Array.isArray(p.skillQuick) || p.skillQuick.length === 0) {
+    p.skillQuick = (p.skills ?? []).slice(0, 8).map((s, i) => ({ index: i, skillId: String(s.id), auto: 0 }));
+    try { world.save(); } catch { /* 落盘失败不阻塞登录 */ }
+    ctx.log('SKILLQUICK seed quick=' + p.skillQuick.length + ' player=' + (p.id ?? '-'));
+  }
   ctx.send(4, {
     ...(blankResp(4) ?? {}),
     skills: skillListOf(p),
@@ -16716,6 +16729,10 @@ function pushExtend(ctx: Ctx) {
     fbFreeEnterCount: fbFreeRows(p),
     // 第228轮：快捷技能栏（LoginPlayerExtendRes tag11 repeated SkillQuick）——客户端 initSkillQuick 用它建栏位；
     // 不下发等于每次登录清空玩家的技能栏。
+    // 第 285 轮：p.skillQuick 只有收到 C2S_188（客户端上传栏位）后才有值 ⇒ 新号/老存档登录时是空数组，
+    // 而官服 20261124-s1 的 S2C_4 顶层 skillQuick 是 7 格真栏位（index 0..6 + skillId，auto 省略=0）。
+    // 客户端 SkillManager.updateAutoSkillList 只遍历栏位、再用 skills[].type==1 判是否自动施放；
+    // 栏位为空 ⇒ 自动战斗一帧不出手（r285 真机 30s 零攻击包实证）。
     skillQuick: p.skillQuick ?? [],
     // 第 193 轮：12 个声望类型的当前等级（repeated Int2Msg，OLD tag31 / HOT tag30）。
     // 客户端 PlayerData.initOther 只做 `t.shengWangLv && (...)`，缺字段会让 ShengWangShopDlg

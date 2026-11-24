@@ -56,12 +56,12 @@ SPAWN m1003 33 monsters
 
 截图 `/workspace/.tmp/r285/clean1.png`：玩家 `Lv.15 135/380` 站在 `(147,41)`，**正下方渲染出「黑斑狼 Lv.5 128/128」怪物贴图 + 名称血条**，左上角目标条同步，小地图有红点，画面提示「再次点击取消自动战斗」，服务端每 4s 一帧 `S2C_17 AroundMonster`（2,052B，33 只）。
 
-## 4. 本轮新发现的缺陷（按分级，未修）
+## 4. 本轮新发现的缺陷（分级；两项 P1 已在 §7 补修）
 
 | 级别 | 现象 | 证据 | 初步定位 |
 | --- | --- | --- | --- |
-| P1 | 死亡弹窗击杀者显示 `m1003[0级] 击杀了您` | 截图 `/workspace/.tmp/r285/scene4.png`、`fight1.png` | 同一弹窗的「伤害来源」能正确显示「黑斑狼」，说明是服务端死亡广播里 killer 名称/等级字段没带（客户端回落 curMapId + lv 0） |
-| P1 | 自动战斗不发攻击包，怪物血量恒 128/128 | 战斗 30s 内客户端只发 `C2S_123`/`C2S_22`，无任何攻击/技能包 | `S2C_4.skillTalentSet[0].skillQuick[].auto = 0` 且顶层 `skillQuick = []`（已下发 skills 10000/10004 lv1）⇒ 自动战斗不触发技能；需核对官服 auto 默认值 |
+| ~~P1~~ | ~~死亡弹窗击杀者显示 `m1003[0级] 击杀了您`~~（§7.2 已修，真机确认） | 截图 `/workspace/.tmp/r285/scene4.png`、`fight1.png` | 同一弹窗的「伤害来源」能正确显示「黑斑狼」，说明是服务端死亡广播里 killer 名称/等级字段没带（客户端回落 curMapId + lv 0） |
+| P1 | 自动战斗不发攻击包，怪物血量恒 128/128（§7.3 根因已修 `type=1`+栏位落盘，真机仍未出手） | 战斗 30s 内客户端只发 `C2S_123`/`C2S_22`，无任何攻击/技能包 | `S2C_4.skillTalentSet[0].skillQuick[].auto = 0` 且顶层 `skillQuick = []`（已下发 skills 10000/10004 lv1）⇒ 自动战斗不触发技能；需核对官服 auto 默认值 |
 | P1 | Lv.1 玩家在曙光森林 2 击必死（单次 41 伤害 vs maxHp 100） | 服务端 `PLAYER DEAD` 每 18s 一次 | `progress.ts:16 statsOf` 是本地公式（官方无等级/属性表），数值口径未对齐 |
 | P2 | `S2C_201` 12B 缺 `dir`（官服 13B） | protodiff 报告 §4 | `enterMapAt` 组装 201 时未带朝向 |
 | P2 | 刷怪一次性全塞（m1003 33 只一帧 2,052B，每 4s 重推） | `S2C_17` 2052B | `aoiEnabledFor` 对有 OFFICIAL_POINTS 的图返回 false |
@@ -81,3 +81,34 @@ SPAWN m1003 33 monsters
 2. 修「自动战斗不出手」：核对 `skillTalentSet.skillQuick.auto` 的官服默认值，并让服务端在登录初始化时下发正确值。
 3. 修 `tools/proto-diff.mjs` 分段器：首个 C2S 之前的帧不再整段丢弃，改用协议方向序列切包（官服 20261123-1902 的 1372-1412 是现成回归样本）。
 4. 数值口径：拿官方战斗短录推怪物对玩家伤害与玩家 maxHp 的量级（官方表无玩家属性表，只能从录包反推）。
+
+## 7. r285b 补修（验收门禁转绿 + 两个 P1 的后半程）
+
+### 7.1 全量验收首次全绿：`SUMMARY pass=154 fail=0` → `ACCEPTANCE_ALL_GREEN`
+
+跑出全绿的过程中修了三类东西，都不是产品逻辑回归：
+
+1. **覆盖度门禁假红**：仓库里有一份未跟踪的 168MB 运行期日志 `captures/traffic-1795522067034.jsonl`（早前轮次把 `TRAFFIC_LOG` 指进了 `captures/`），里面只有一条 `{"kind":"c2s","msgId":0,"hex":""}` 的解码噪声帧；`tools/check-coverage-hot.mjs` 把它当成「未处理的 C2S msgId=0」计入 unhandled，而 detail 里 `join(',')||'0'` 又把它打印成 `0`，看起来像空。
+   处理：文件移到 `/workspace/.tmp/captures-archive/`（`captures/` 本就是 gitignore 的运行期产物）；`scanCapture` 增加噪声守卫 `Number.isInteger(id) && id > 0` 才入集合，非数字 msgId 单列 `noise=<n>`。**没有放松任何真实断言**。修后 `files=703 distinct=880 unhandled=0`。
+2. **探针读异步推送的竞态**（`tantan` / `tbcrelive` 各红过一次，单跑都全过）：服务端是「回包 → 推送」连发，探针在 `await send()` 返回后**立即读**推送就会踩空。
+   `tools/check-tantan.mjs`：读 `S2C_44` 与 1851 主动推送前各加有界等待（≤2000ms，50ms 轮询）；`tools/check-tbcrelive.mjs`：`S2C_11 dead=1` 落地后等 `S2C_1501`（≤2000ms）。语义不变，只是把「立即读」换成「等到」。
+3. **`skillQuick` 兜底的位置放错**：先写成「只在登录载荷里补 8 格」→ `quickbar_unit` 的静态断言（`SRC.includes('skillQuick: p.skillQuick ?? []')`）与 `quickbar_e2e` 的「载荷 == 存档值」双红。
+   改为**落盘预置**：登录载荷仍是 `skillQuick: p.skillQuick ?? []`，在 `S2C_4` 组装之前，若存档栏位为空则按已学技能写 8 格并 `world.save()`（日志 `SKILLQUICK seed quick=N player=...`）。重登前后一致，两条断言自然成立。
+
+### 7.2 P1「死亡弹窗击杀者显示 m1003[0级]」→ 已修，真机确认
+
+- 客户端 `buildDisplayText(t)` = `E.getText('SCRIPTFANYI001209', t.strValue, t.intValue2)`，模板「`%s[%s级]` 击杀了您」⇒ **strValue=击杀者名、intValue2=击杀者等级**；我们原来发 `strValue=p.mapId, intValue2=0`。
+- 改为 `ctx.push(953, { intValue: 0, intValue2: Number(mdef?.lv ?? 0), strValue: String(mdef?.name ?? m.id) }, 0, 0)`（`intValue`=复活等待秒数，0=走表配置）。
+- 真机证据：`/workspace/.tmp/r286/d4.png` —— 死亡弹窗显示「**黑斑狼[5级] 击杀了您**」（修前为「m1003[0级] 击杀了您」）。
+
+### 7.3 P1「自动战斗零出手」→ 根因已定位并修了两处，但真机仍未出手（诚实记录）
+
+- 官服取证（`/workspace/.tmp/r285/dec4.mjs` 解 `captures/official/20261124-s1/frames.jsonl` 的 `S2C_4`，36,196B）：`skills` 10 条**全部 `type:1`**；顶层 `skillQuick` 7 格真栏位（index 0..6）；`skillTalentSet[0].skillQuick` 是 `undefined`。
+- 客户端判据：`SkillManager.updateAutoSkillList()` 遍历快捷栏 → `checkSKillIsAuto(id)` = `skillInfo[id].type == 1`。我们一直发 `type:0` ⇒ `autoSkillList` 恒空。
+- 已修：`server/src/playerview.ts` 的 `skillListOf` 改发 `type: 1`（保留原字段可覆盖）；快捷栏按上面 7.1-3 落盘预置。真机可见**技能栏从 1 格变成 2 格**（`/workspace/.tmp/r286/f3.png`），说明预置确实到了客户端。
+- **仍未解决**：站到黑斑狼旁边（lv15/lv40 夹具各试一次，共 60s+）客户端依旧零攻击包，怪血量恒 `128/128`；同期只有 `C2S_123`（死亡钩子）与 `C2S_22`（复活）。⇒ `type`/栏位不是唯一闸门，下一入口在客户端 target/auto-fight 态（提示条始终显示「自动寻路中…」而无「再次点击取消自动战斗」，疑为寻路态未退导致 `PlayerControl` 不进入战斗态）。
+
+### 7.4 本轮不做的项（记录判断，避免下轮重复论证）
+
+- `S2C_201` 的 `dir`：`MapChangeRes` 确实有 `int32 dir = 4`（官服 13B 带 dir=5），但 `MoveReq` 只有 `id/mapId/points`，**客户端不上报朝向** ⇒ 服务端无从推导，不臆造常量（P2 保持）。
+- 数值口径（Lv15 380HP 被 Lv5 黑斑狼 41/击、18s 一轮死亡）：官方无玩家属性表，只能从录包反推，留到 Slice 2 用战斗短录标定。
