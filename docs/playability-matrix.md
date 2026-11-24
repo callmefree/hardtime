@@ -1,0 +1,33 @@
+# 可玩性进度矩阵（playability-matrix.md）
+
+口径：每行一个切片。`静态表就绪` = 服务端能从 `server/data/config`（585 张官方表）读到该切片需要的全部数据；
+`官服已录` = 有对应的官服短录（`captures/official/*`）；`自服真实现` = 服务端由真实状态机+存档驱动（无静态回放）；
+`MuMu 实测` = 真机（MuMu 192.168.1.223:5555）走通且 logcat 无 P0 报错；`遗留边界` 见 docs/round-*-boundary.md。
+
+| 切片 | 静态表就绪 | 官服已录 | 自服真实现 | MuMu 实测 | 遗留边界 |
+| --- | --- | --- | --- | --- | --- |
+| **S0 静态数据地基** | ✅（2026-11-24 r284 清点完毕，见 round-284-boundary §2/§3） | — | 7 领域真读表 + 掉落/刷怪自拟 JSON + 技能仅取 id；服务端无大面积硬编码 | ✅ i18n 复验（logcat 仅剩官方也没有的 LabourDayBoxAwardData） | WYW*/ZhanTuan* 16 张表本地缺；`tasks.ts:43` 假任务 bug；技能数值 0/2287 接入 |
+| **S1 基础在线闭环** | 是（MapConfig/MonsterData/MapTransferData） | 是（20261124-s1：登录骨架 + 切图 8 步） | 登录初始化/移动/断线落档已实现；切图待验 | 部分：登录→m1001→摇杆移动（C2S_13）→强杀→重登落回 (85,46) 已闭环；切图未验 | 元旦礼包弹窗每次登录必弹且盖新手对白；选角页裸体；剧情 BOSS 数值为本地设计值；jq1001 无官方瓦片 |
+| **S2 核心战斗闭环** | 是（MonsterData/SkillData/BuffData/drops.json） | 否 | 普攻/技能/死亡/复活已实现（r266-r271） | 部分（野外刷怪可见，掉落拾取待验） | — |
+| **S3 物品与养成闭环** | 是（ItemData/EquipsData/AuctionFilterData…） | 否 | 背包/穿戴/商店部分实现 | 未开始 | — |
+| **S4 任务与推进闭环** | 是（task 相关表） | 否 | 任务列表/进度部分实现 | 未开始 | — |
+| **S5 外围系统闭环** | 是（竞技场/公会表） | 是（竞技场榜 631 已对齐） | 竞技场/公会已实现 | 未开始 | — |
+
+## S0 清点结论（本轮）
+
+1. **服务端已有官方配置表副本**：`server/data/config/` 585 张 `.txt`（utf-8、`\r\n` 行分隔、反引号字段分隔），是官方 1.0.486 配置包的子集（官方 601 张）。缺的 16 张全是 WYW*（问鼎/王位战类活动）与 ZhanTuan*（战团），S1-S5 均不依赖。
+2. **客户端配置包版本是 UI 裸 key 的根因**：官方真机 `bunderVer=libfilename=94730`（`getGameverisonBypid?pid=yxmxttap`），对应包 601 张表含 `UIFanYiData.txt`/`ScriptFanYiData.txt`；自服客户端此前走兜底分支拿到 `031aa`（519 张，无译文表）。已在 `server/src/resproxy.ts` 让 `/remote_data/config.ver` 应答 `94730`。
+3. **官方 CDN 的 `remote_data/config.ver` 已 404**，说明兜底分支在官方侧已废弃，libfilename 是唯一正路。
+
+### S0 清点明细（r284 两只只读子代理，报告在 `/workspace/.tmp/r284/`）
+
+- **服务端接入**：地图/传送/怪物/物品/装备/任务/商店 7 个领域真读表（`maps.ts:20/65`、`monsters.ts:77`、`items.ts:27`、`equips.ts:70`、`tasks.ts:52`、`shop.ts:44`）；掉落与刷怪点官方无表，用 `server/data/drops.json` 与 `spawns.json`+`official-points.json`；技能表只取 id（`mzstat.ts:48`、`combatlog.ts:164`），数值 0/2287 接入。
+- **裁剪比例即覆盖上限**：MapConfig 85.6%、MonsterData 89.4%、ItemData 83.5%、EquipsData 90.6%、SkillData 69.3%、TaskData 90.9%、BuffData 66.3%。
+- **写死面**：`progress.ts:11/16` 等级经验公式（无官方表可依）、`combatstat.ts:97 ARMOR_K=300`、`combatstat.ts:74-85` 装备兜底、`index.ts:15395-15410` 16 个战斗常量。
+- **确定性 bug**：`tasks.ts:38 splitRows` 从 `tasks.ts:43 for(i=1)` 起 ⇒ 每张任务表多一条 `id="string"` 假任务（其余加载器均 i=2 起）。
+- **S4 门禁**：`TaskData.finishCondition` 需先建「函数名→条件评估器」映射（F_KillMonRandomByTid 355 + F_KillMonsterByTid 269 + F_SubmitItem 106 = 730/1,095 行），否则只能覆盖 33%。
+
+## 每轮更新约定
+
+- 每轮改动后更新本表对应行的 5 个格；`遗留边界` 一栏必须能指向 `docs/round-<n>-boundary.md` 的具体小节。
+- 不允许在没有 MuMu 实测证据的情况下把 `MuMu 实测` 写成「是」。

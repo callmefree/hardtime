@@ -17008,6 +17008,18 @@ wss.on('connection', (ws, req) => {
     const wasPlayer = !!ctx.player;
     const gone = ctx.player;
     liveCtxs.delete(ctx);
+    // 第 284 轮：断线即落档。此前 close 只清 AI 定时器 + 踢出 liveCtxs，玩家在内存里的
+    // 最新坐标/背包/任务进度全丢；实测「走到 68,47 后强杀进程」重登回到 68,43（save 只发生在
+    // 特定业务回执里）⇒ 违反「退出重登后状态变更 100% 保留」的切片 DoD。
+    // 只在真玩家连接断开时写一次，量级 = 一次 world.json 序列化（约 500KB）。
+    if (gone) {
+      try {
+        world.save();
+        ctx.log(`SAVE on close player=${gone.id} map=${gone.mapId} at ${gone.mapX},${gone.mapY}`);
+      } catch (e) {
+        ctx.log('SAVE on close failed', (e as Error).message);
+      }
+    }
     mpLeave(ctx);
     // 第 82 轮：退出副本后让留下的伙伴刷新在场名单（ctx 已出 liveCtxs，不会算进 peers）
     broadcastCopyView(ctx);
