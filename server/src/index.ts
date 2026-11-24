@@ -580,15 +580,19 @@ function mailClaimItems(ctx: Ctx, m: MailRecord): any[] {
   const out: any[] = [];
   for (const r of m.items) {
     const isEquip = /^[EF]/.test(r.tempId);
+    // 第 287 轮（Slice 3，P1）：装备附件必须落装备包（weidu 4），和 addItemToBag0 一致。
+    // 客户端 ItemManager.getItemsByType 按 isEquipment(tempId) 分流：装备页签只读装备包那一行，
+    // 道具页签只收非装备。装备塞进 0 号包 = 两个页签都不显示 ⇒ 邮件领到的装备在 UI 里不存在。
+    const bag = isEquip ? 4 : 0;
     const exist = isEquip ? undefined : p.items.find((x) => x.tempId === r.tempId && (x.bag ?? 0) === 0);
     if (exist) {
       exist.count += r.count;
       out.push({ tempId: r.tempId, uuid: exist.uuid, count: r.count, currIndexX: 0, currIndexY: exist.slot ?? 0, isBind: 0, itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [] });
     } else {
-      const slot = firstFreeSlot(p.items, 0);
-      const it = { uuid: `it-${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`, tempId: r.tempId, count: r.count, bag: 0, slot };
+      const slot = firstFreeSlot(p.items, bag);
+      const it = { uuid: `it-${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`, tempId: r.tempId, count: r.count, bag, slot };
       p.items.push(it);
-      out.push({ tempId: r.tempId, uuid: it.uuid, count: r.count, currIndexX: 0, currIndexY: slot, isBind: 0, itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [] });
+      out.push({ tempId: r.tempId, uuid: it.uuid, count: r.count, currIndexX: bag, currIndexY: slot, isBind: isEquip ? 1 : 0, itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [] });
     }
   }
   m.claimed = true;
@@ -602,7 +606,18 @@ function claimMail(ctx: Ctx, id: string, uuid: number, msgId: number) {
   if (!p) return;
   const m = (p.mails ?? []).find((x) => x.id === id);
   if (!m || m.claimed) return ctx.send(msgId, { weidu: 0, items: [] }, 0, uuid);
-  ctx.send(msgId, { weidu: 0, items: mailClaimItems(ctx, m) }, 0, uuid);
+  const items = mailClaimItems(ctx, m);
+  // 第 287 轮（Slice 3，P1）：领附件原来只回 ItemsResp（那是奖励弹窗的载荷），
+  // 背包行不会刷新 —— 客户端背包只认 S2C_8 建行 + S2C_10 增量（client-hot/ItemsManager
+  // 的 changeItemInfo），所以必须在回包前把每件附件作为 addList 推一帧 S2C_10，
+  // 否则「领了邮件背包里看不到」，只有重登（重拉 S2C_8）才出现。
+  if (items.length) {
+    ctx.send(10, {
+      addList: items.map((x) => ({ ...x, tarIndexX: x.currIndexX, tarIndexY: x.currIndexY })),
+      delList: [], uptList: [], operate: 1,
+    }, 0, 0);
+  }
+  ctx.send(msgId, { weidu: 0, items }, 0, uuid);
 }
 
 // 第 189 轮 覆盖修复：把多人场景的进出场帧（S2C_16 视野内出现 / S2C_21 离场）
@@ -12474,6 +12489,11 @@ const handlers: Record<number, Handler> = {
       delList: [{ uuid: it.uuid, tempId: it.tempId, count: it.count, currIndexX: cx, currIndexY: cy }],
       uptList: [], operate: 1,
     }, 0, 0);
+    // 第 287 轮（Slice 3）：脱装后必须补 S2C_11。客户端 PlayerAttrChangeManager 只消费
+    // S2C_11，不在本地重算（client-hot/PlayerAttrChangeManager.ts 的 updateAttr），
+    // 原来只有 52 穿上时推属性、51 脱下不推，属性面板会一直显示穿着的加成。
+    const r = applyExp(p, 0);
+    pushAttrs(ctx, p.id, attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }));
   },
 
   // ── 银行/仓库（第 78 轮）──────────────────────────────────────────────
@@ -12920,6 +12940,13 @@ const handlers: Record<number, Handler> = {
     const all: any[] = [];
     for (const m of (p.mails ?? []).filter((x) => x.type === type && !x.claimed && x.items.length > 0)) {
       all.push(...mailClaimItems(ctx, m));
+    }
+    // 第 287 轮（Slice 3）：一键领取同样要推背包增量，见 claimMail 的注释。
+    if (all.length) {
+      ctx.send(10, {
+        addList: all.map((x) => ({ ...x, tarIndexX: x.currIndexX, tarIndexY: x.currIndexY })),
+        delList: [], uptList: [], operate: 1,
+      }, 0, 0);
     }
     ctx.send(154, { weidu: 0, items: all }, 0, uuid);
   },

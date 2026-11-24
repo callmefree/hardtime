@@ -245,6 +245,9 @@ run quickbar_unit     node tools/check-quickbar.mjs --unit
 run quickbar_e2e      bash tools/run-quickbar-e2e.sh
 # 第 232 轮：真机验收可自动 15 项（独立端口 9119 + 独立存档副本，验证 RD 用例本身没退化成常量断言）。
 run rd_items_e2e      bash tools/run-rd-items-e2e.sh
+# 第 287 轮（Slice 3）：背包/穿脱/邮件领取/商店购买 —— 独立存档副本 + 9113 端口真穿真领真买。
+# 为什么不并进 rd_items：rd-items 是「真机可用项清单」，这条是协议级回归（含官方全零样本的 152/154/222）。
+run s3_items_e2e      bash tools/run-s3-items-e2e.sh
 # 第 234 轮：rd-check 判据反例夹具集（21 组合成证据，断言每条硬判据都能被反例证伪）。
 run rd_revcheck       bash tools/realdevice/rd-revcheck.sh
 # 第 235 轮：SPAWN 必须按登录连接标签统计（裸全文件计数会把旧连接的 SPAWN 算进本次登录 ⇒ 假绿）。
