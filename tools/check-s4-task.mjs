@@ -1,0 +1,200 @@
+// 第 288 轮（Slice 4 任务与推进闭环）：任务接取 / 进度 / 提交 / 发奖 / 升级 的隔离服端到端探针。
+//
+// 为什么需要它：官服抓包里 **C2S_421 = 0 帧**（4 份 frames.jsonl），主线任务不是玩家点出来的，
+// 而是服务端接好后用 S2C_421 推下来；422 的失败分支官服只给 S2C_20{errorNum:10012}。
+// 这些口径没有可回放的官服样本，只能「客户端源码判据 + 服务端真实状态机」定回归：
+//   · 客户端 TaskInfoDlg/TaskManager：addTask 吃 {strValue:id,intValue:status,strValue2:限时秒}，
+//     intValue 必须 =1(TASK_ACCEPTED)，否则任务被塞进「可接取」页签；
+//   · 任务进度只认 S2C_423 Accepttask{id,status,list[{it1,it2}]}，status=2(COMPLETE) 才出「提交」；
+//   · 奖励发放必须真走 progress.applyExp 并推 S2C_11：客户端 PlayerAttrChangeManager 不本地重算等级；
+//   · 交物品任务（F_SubmitItem）必须真扣道具并推 S2C_10，否则存档与客户端背包会分叉。
+// 用法： bash tools/run-s4-task-e2e.sh   或   PORT=9114 WORLD=/path/world.json node tools/check-s4-task.mjs
+import WebSocket from 'ws';
+import { readFileSync } from 'node:fs';
+import protobuf from 'protobufjs';
+import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE } from '../server/src/tasks.ts';
+
+const PORT = Number(process.env.PORT ?? 0);
+const HOST = process.env.HOST ?? '127.0.0.1';
+const WORLD = process.env.WORLD ?? 'server/data/world.json';
+const ACC = process.env.ACC ?? 'test1';
+const MAIN = process.env.MAIN_TASK ?? 'TM1001002';
+const SUBMIT = process.env.SUBMIT_TASK ?? 'TM1010033';
+const fails = [];
+let pass = 0;
+const ok = (name, cond, extra = '') => {
+  if (cond) pass++; else fails.push(name);
+  console.log((cond ? 'ok   ' : 'FAIL ') + name + (extra ? '  ' + extra : ''));
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const readWorld = () => JSON.parse(readFileSync(WORLD, 'utf8'));
+const findPlayer = (w, pid) => (w.players ?? []).find((p) => p.id === pid) ?? null;
+const countOf = (p, tempId) => (p.items ?? []).filter((x) => x.tempId === tempId).reduce((s, x) => s + Number(x.count ?? 0), 0);
+
+if (!PORT) { console.log('SKIP s4_task（未给 PORT；用 bash tools/run-s4-task-e2e.sh 起隔离服）'); process.exit(0); }
+
+const TABLE = process.env.TABLE === 'old' ? 'old' : 'hot';
+const DIR = TABLE === 'hot' ? 'proto/hot/' : 'proto/';
+const root = protobuf.loadSync(DIR + 'gamepb.proto');
+const msgmap = JSON.parse(readFileSync(DIR + 'msgmap.json', 'utf8'));
+const frame = (id, uuid, body) => {
+  const b = Buffer.alloc(8 + body.length);
+  b.writeInt16LE(body.length + 6, 0); b.writeInt16LE(3, 2); b.writeInt16LE(id, 4); b.writeInt16LE(uuid, 6);
+  Buffer.from(body).copy(b, 8); return b;
+};
+const enc = (id, o) => {
+  const n = msgmap.req[String(id)];
+  if (!n || o === null) return Buffer.alloc(0);
+  const t = root.lookupType(n);
+  return Buffer.from(t.encode(t.fromObject(o ?? {})).finish());
+};
+const dec = (id, buf) => {
+  const n = msgmap.resp[String(id)];
+  if (!n) return null;
+  const t = root.lookupType(n);
+  try { return t.toObject(t.decode(buf), { longs: Number, defaults: false }); } catch { return null; }
+};
+
+const subDef = getTask(SUBMIT);
+const mainDef = getTask(MAIN);
+ok('前提：TaskData 有主线夹具 ' + MAIN, !!mainDef);
+ok('前提：TaskData 有交物品夹具 ' + SUBMIT + '（F_SubmitItem）', !!subDef && String(subDef?.finishCondition) === 'F_SubmitItem', subDef ? String(subDef.finishCondition) : '');
+if (!mainDef || !subDef) { console.log('S4_TASK FAIL（夹具任务缺失）'); process.exit(1); }
+const subGoal = goalOf(subDef);
+const needItem = String(subGoal.arg ?? '');
+const needN = Math.max(1, Number(subGoal.need || 1));
+const subRewardExp = (() => {
+  for (const seg of String(subDef.finishResultPars ?? '').split(';')) if (seg.startsWith('10010,')) return Number(seg.split(',')[1]);
+  return 0;
+})();
+
+const w0 = readWorld();
+const base = (w0.players ?? []).filter((p) => p.accountId === ACC).sort((x, y) => (y.items?.length ?? 0) - (x.items?.length ?? 0))[0] ?? null;
+ok('前提：存档里有 accountId=' + ACC, !!base);
+if (!base) { console.log('S4_TASK FAIL（无可用角色）'); process.exit(1); }
+const PID = base.id;
+
+function connect() {
+  return new Promise((res) => {
+    const ws = new WebSocket('ws://' + HOST + ':' + PORT);
+    const inbox = [];
+    let seq = 900;
+    const api = { ws, inbox, send: null, waitFor: null, close: null };
+    api.send = async (id, obj) => {
+      const uuid = seq++;
+      ws.send(frame(id, uuid, enc(id, obj)));
+      await sleep(160);
+      return uuid;
+    };
+    api.waitFor = async (id, timeout = 4000) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < timeout) {
+        const hit = inbox.findIndex((x) => x.id === id);
+        if (hit >= 0) { const f = inbox.splice(hit, 1)[0]; return { ...f, data: f.body && f.body.length ? dec(id, f.body) : null }; }
+        await sleep(60);
+      }
+      console.log('     [miss] msgId=' + id + ' inbox=' + JSON.stringify([...new Set(inbox.map((x) => x.id))]));
+      return null;
+    };
+    api.close = () => new Promise((r) => { try { ws.close(); } catch { } setTimeout(r, 250); });
+    ws.on('message', (raw) => {
+      const b = Buffer.from(raw);
+      const len = b.readInt32LE(0);
+      const id = b.readUInt16LE(6);
+      const uuid = b.readUInt16LE(8);
+      const code = b.readInt32LE(10);
+      if (!msgmap.resp[String(id)]) return;
+      inbox.push({ id, uuid, code, body: len > 0 ? Buffer.from(b.subarray(14)) : null });
+    });
+    ws.on('error', () => { });
+    ws.on('open', () => res(api));
+    setTimeout(() => res(api), 4000);
+  });
+}
+
+// 登录：先等 S2C_4（客户端先 initTask 建好 config），再等自动下发的 S2C_421
+async function login(api) {
+  await api.send(1, { accId: ACC });
+  await sleep(260);
+  await api.send(3, { str: PID });
+  const f4 = await api.waitFor(4, 8000);
+  const f421 = await api.waitFor(421, 8000);
+  return { f4, f421 };
+}
+
+const api = await connect();
+ok('连上隔离服 ' + HOST + ':' + PORT, api.ws.readyState === 1);
+const { f4, f421 } = await login(api);
+
+// ── A) 主线由服务端自动接取（官服 C2S_421 恒 0 帧的口径）─────────────────────
+ok('登录帧 S2C_4 到齐', !!f4);
+ok('S2C_4.canAcceptTasks 里带主线（客户端 initTask 的输入）', ((f4?.data?.canAcceptTasks) || []).includes(MAIN), 'can=' + JSON.stringify((f4?.data?.canAcceptTasks) || []).slice(0, 80));
+ok('登录后服务端自动下发 S2C_421（不用玩家点 NPC）', !!f421 && Number(f421.data?.intValue) === TASK_ACCEPTED && String(f421.data?.strValue) === MAIN, f421 ? 'int=' + f421.data?.intValue + ' str=' + f421.data?.strValue : 'no frame');
+let w = readWorld(); let p = findPlayer(w, PID);
+const mainTask = (p.tasks ?? []).find((t) => t.id === MAIN) ?? null;
+ok('存档里主线状态 = ACCEPTED(1)', !!mainTask && Number(mainTask.status) === TASK_ACCEPTED, mainTask ? 'status=' + mainTask.status : 'missing');
+ok('存档 acceptable 已移除主线（不再重复下发）', !(p.acceptable ?? []).includes(MAIN));
+
+// ── B) 未完成的任务不许提交（P0：原来是直接发奖）──────────────────────────────
+const exp0 = Number(p.exp ?? 0); const lv0 = Number(p.lv ?? 1);
+api.inbox.length = 0;
+await api.send(422, { str: MAIN });
+const e20 = await api.waitFor(20, 3000);
+const e422 = await api.waitFor(422, 1200);
+ok('422 未完成任务回 S2C_20 错误', !!e20 && Number(e20.data?.errorNum) !== 0, e20 ? 'errorNum=' + e20.data?.errorNum : 'no frame');
+ok('422 未完成任务不回成功包 S2C_422', !e422);
+w = readWorld(); p = findPlayer(w, PID);
+ok('被拒后主线仍在进行中', (p.tasks ?? []).some((t) => t.id === MAIN && Number(t.status) === TASK_ACCEPTED));
+ok('被拒后没进 doneTasks', !(p.doneTasks ?? []).includes(MAIN));
+ok('被拒后经验未变（没白拿奖励）', Number(p.exp ?? 0) === exp0 && Number(p.lv ?? 1) === lv0, 'exp=' + p.exp + ' lv=' + p.lv);
+
+// ── C) 交物品任务：接取 → 立刻 COMPLETE → 提交 → 扣道具 + 经验 + 升级 ───────────
+w = readWorld(); p = findPlayer(w, PID);
+const item0 = countOf(p, needItem);
+ok('前提：背包里有交付道具 ' + needItem + ' x' + needN + '（夹具）', item0 >= needN, 'have=' + item0);
+api.inbox.length = 0;
+await api.send(421, { str: SUBMIT });
+const c421 = await api.waitFor(421, 3000);
+const c423 = await api.waitFor(423, 3000);
+ok('C2S_421 手动接支线成功（intValue=1）', !!c421 && Number(c421.data?.intValue) === TASK_ACCEPTED && String(c421.data?.strValue) === SUBMIT, c421 ? 'int=' + c421.data?.intValue + ' str=' + c421.data?.strValue : 'no frame');
+ok('接取即推 S2C_423 且 status=COMPLETE(2)（F_SubmitItem 按背包真实数量判定）', !!c423 && Number(c423.data?.status) === TASK_COMPLETE && String(c423.data?.id) === SUBMIT, c423 ? 'status=' + c423.data?.status + ' id=' + c423.data?.id : 'no frame');
+const prog = (c423?.data?.list ?? [])[0] ?? null;
+ok('S2C_423 进度 it2 == ' + needN, !!prog && Number(prog.it2) === needN, prog ? 'it1=' + prog.it1 + ' it2=' + prog.it2 : 'no entry');
+
+api.inbox.length = 0;
+await api.send(422, { str: SUBMIT });
+const d422 = await api.waitFor(422, 3000);
+const d10 = await api.waitFor(10, 2000);
+const d11 = await api.waitFor(11, 2000);
+ok('C2S_422 提交成功回 S2C_422 且 id 匹配', !!d422 && String(d422.data?.id) === SUBMIT, d422 ? 'id=' + d422.data?.id : 'no frame');
+const delOrUpt = [...((d10?.data?.delList) || []), ...((d10?.data?.uptList) || [])].filter((x) => String(x.tempId) === needItem);
+ok('提交后推 S2C_10 且覆盖交付道具（扣道具要让客户端同步）', !!d10 && delOrUpt.length > 0, d10 ? 'del=' + ((d10.data?.delList) || []).length + ' upt=' + ((d10.data?.uptList) || []).length : 'no frame');
+ok('提交后推 S2C_11（经验/等级变化只走 11）', !!d11 && Array.isArray(d11.data?.attrs) && d11.data.attrs.length > 0, d11 ? 'attrs=' + d11.data?.attrs?.length : 'no frame');
+w = readWorld(); p = findPlayer(w, PID);
+const item1 = countOf(p, needItem);
+ok('存档里交付道具真的被扣掉 ' + needN, item1 === item0 - needN, 'before=' + item0 + ' after=' + item1);
+ok('存档 doneTasks 含 ' + SUBMIT, (p.doneTasks ?? []).includes(SUBMIT));
+ok('存档 tasks 里已移除 ' + SUBMIT, !(p.tasks ?? []).some((t) => t.id === SUBMIT));
+ok('经验真的加上去了（+' + subRewardExp + '）', subRewardExp > 0 && Number(p.exp ?? 0) > exp0, 'exp=' + p.exp);
+ok('经验足够时真的升级（走 progress.applyExp，不是直接改字段）', Number(p.lv ?? 1) > lv0, 'lv ' + lv0 + ' -> ' + p.lv);
+
+// ── D) 断线重登：任务与等级状态一致 ──────────────────────────────────────────
+const lvAfter = Number(p.lv ?? 1); const expAfter = Number(p.exp ?? 0);
+await api.close();
+const api2 = await connect();
+await api2.send(1, { accId: ACC });
+await sleep(260);
+await api2.send(3, { str: PID });
+const g4 = await api2.waitFor(4, 8000);
+const g421 = await api2.waitFor(421, 2500);
+ok('重登拿到 S2C_4', !!g4);
+ok('重登 S2C_4.finishTasks 含已完成任务', ((g4?.data?.finishTasks) || []).includes(SUBMIT), 'finish=' + JSON.stringify((g4?.data?.finishTasks) || []).slice(0, 120));
+ok('重登 S2C_4.acceptTasks 不含已完成/已接任务', !((g4?.data?.acceptTasks) || []).includes(SUBMIT) && !((g4?.data?.acceptTasks) || []).includes(MAIN), 'acc=' + JSON.stringify((g4?.data?.acceptTasks) || []).slice(0, 120));
+ok('重登不再重复下发已接主线（acceptable 已清空）', !g421 || String(g421.data?.strValue) !== MAIN, g421 ? 'str=' + g421.data?.strValue : 'none');
+w = readWorld(); p = findPlayer(w, PID);
+ok('重登后等级/经验与提交后一致', Number(p.lv ?? 1) === lvAfter && Number(p.exp ?? 0) === expAfter, 'lv=' + p.lv + ' exp=' + p.exp);
+ok('重登后交付道具数量不回滚', countOf(p, needItem) === item1, 'now=' + countOf(p, needItem));
+await api2.close();
+
+console.log(fails.length ? 'S4_TASK FAIL pass=' + pass + ' fail=' + fails.length + ' :: ' + fails.join(' / ') : 'S4_TASK OK pass=' + pass + ' fail=0');
+process.exit(fails.length ? 1 : 0);
