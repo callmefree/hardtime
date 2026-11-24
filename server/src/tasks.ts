@@ -40,7 +40,9 @@ function splitRows(path: string): Record<string, string>[] {
   const lines = text.split(/\r?\n/).filter((l) => l.trim());
   const cols = lines[0].split('`');
   const out: Record<string, string>[] = [];
-  for (let i = 1; i < lines.length; i++) {
+  // TaskData.txt 第 1 行是列名、第 2 行是类型声明（`string`int`...），数据从第 3 行（下标 2）起。
+  // 早前从 i=1 起会把类型行当成一条任务，造出 id="string" 的假任务（r284 审计发现）。
+  for (let i = 2; i < lines.length; i++) {
     const c = lines[i].split('`');
     const row: Record<string, string> = {};
     cols.forEach((k, j) => { row[k] = c[j] ?? ''; });
