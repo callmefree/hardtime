@@ -81,6 +81,17 @@ function skillsOf(vocation: number): string[] {
   if (!first.done && first.value.length) return first.value;
   return ['10000'];
 }
+/**
+ * 第 286 轮：供登录补学技能用——返回该职业 SkillData 里 1 级技能 id（已按 id 排序取前 3）。
+ * 客户端 SkillControl.getBaseAtkId 的 `pt` 常量只登记了
+ * WARRIOR/ROGUE/HUNTER/PALADIN/SHAMAN/DEMON_HUNTER/DRUID 七个职业的基础攻击 id，
+ * 缺 MAGE/PRIEST/WARLOCK，且 checkVocation() 对这三个法系直接 return false ⇒ 法系没有普攻通道，
+ * 只能靠技能出手。旧存档只学过 10004（勇武挥击，SkillData.vocation=1 的战士技能），
+ * 法系角色因此既不出普攻也没有可释放技能（r285 真机 60 秒零 C2S_111 的最后一环）。
+ */
+export function vocationSkillIds(vocation: number): string[] {
+  return skillsOf(Number(vocation) || 0);
+}
 
 /** MonsterMsg：客户端只读 tId（查 MonsterData）/ monsterName，其余按「有值就发」补齐 */
 export function mzBossRow(mapId: string, lv: number): Record<string, unknown> {

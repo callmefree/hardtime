@@ -106,7 +106,7 @@ import {
 } from './mota.ts';
 import { motaHarmGuildRankPayload, motaHarmPlayerRankPayload } from './guildmotarank.ts';
 // 第 170 轮：木桩伤害统计 1080（MzHarmInfo，复用 fubenroom 的木桩队态）
-import { mzStatPayload } from './mzstat.ts';
+import { mzStatPayload, vocationSkillIds } from './mzstat.ts';
 import { pmAlipayClub825, pmCrossLogin41, pmHwPaySign822, pmRechargeOrder474, pmSpringBigPrize739, pmWxClub775, pmWxSignature821 } from './paymisc.ts';
 import { RC_GIFT_VER, rcApply, rcClaimSlot, rcGiftBuy, rcGiftListPayload, rcGiftRow, rcSignClaim, rcSignPayload, rcSlotsOf, rcStateOf, rcTotalClaim, rcTotalPayload, rcUsedIds } from './recharge.ts';
 // 第 145 轮：帮派 Boss 伤害榜/战报/详情（276 / 281，275 复用同一合成器）+ 活动小游戏与广告回执
@@ -11216,7 +11216,16 @@ const handlers: Record<number, Handler> = {
       ctx.log('SKILL PRESET 196 reject ' + (p?.name ?? '-') + ' it1=' + Number(d?.it1 ?? -1) + ' it2=' + String(d?.it2 ?? '-') + ' reason=' + (r.reason ?? '-'));
       return;
     }
-    ctx.send(196, r.body, 0, uuid);
+    // 第 286 轮：auto 语义＝「该格自动施放」。客户端把它**直接写成 skillInfo[].type**，
+    // 0 会让 checkSKillIsAuto 判非自动 ⇒ 自动战斗整条链断。默认技能 10000 留 0（走普攻通道）。
+    const body = {
+      ...r.body,
+      skillQuick: (r.body.skillQuick ?? []).map((s) => ({
+        ...s,
+        auto: String(s?.skillId ?? '') === '10000' ? 0 : 1,
+      })),
+    };
+    ctx.send(196, body, 0, uuid);
     if (p) world.save();
     ctx.log('SKILL PRESET 196 use ' + (p?.name ?? '-') + ' idx=' + r.body.index + ' name=' + r.body.indexName + ' quick=' + r.body.skillQuick.length);
   },
@@ -15058,31 +15067,79 @@ const handlers: Record<number, Handler> = {
   },
 };
 
+/**
+ * 第 286 轮：补齐该职业真实可用的 1 级技能（SkillData.txt 的 vocation 列驱动）。
+ *
+ * 为什么必须补：客户端 SkillControl.getBaseAtkId 的职业基础攻击表 `pt` 只登记了
+ * WARRIOR/ROGUE/HUNTER/PALADIN/SHAMAN/DEMON_HUNTER/DRUID（WARRIOR=10000 起，每职业间隔 1e4），
+ * 缺 MAGE/PRIEST/WARLOCK；并且 PlayerControl.checkVocation() 对这三个法系职业直接 `return false`。
+ * ⇒ 法系角色没有任何普攻通道，只能靠「已学 + 在快捷栏 + 可释放」的技能出手。
+ * 本仓库旧存档（含验收种子）只学过 10004「勇武挥击」（SkillData.vocation=1 的战士技能），
+ * 法系角色既不能普攻、也没有本职业技能，自动战斗一帧不出手（r285 真机 60 秒零 C2S_111）。
+ */
+function ensureVocationSkills(p: PlayerRecord): void {
+  if (!Array.isArray(p.skills)) p.skills = [];
+  const have = new Set(p.skills.map((s) => String(s?.id ?? '')));
+  for (const id of vocationSkillIds(Number(p.vocation ?? 0))) {
+    if (!have.has(id)) {
+      p.skills.push({ id, lv: 1 });
+      have.add(id);
+    }
+  }
+  // 通用普通攻击行保留（客户端 defaultSkillId=1e4，法系虽不走普攻，但快捷栏/引导仍会读它）。
+  // 第 286 轮：**追加到末尾**而不是 unshift 到队首。客户端 SkillControl.getAutoUseSkillId 开头就是
+  // `if (i<=0 || V.isDefaultSkill(i)) return;`，队首若是默认技能 10000，自动技能链当场中断；
+  // 且 S2C_193 的第一行必须仍是玩家原有技能（rd_items 4.1 用 list[0].cdTime 验 CD 台账）。
+  if (!have.has('10000')) p.skills.push({ id: '10000', lv: 1 });
+  // 老存档（被上一版 unshift 过的）会把 10000 排在队首，登录时挪到末尾一次，保证载荷顺序稳定。
+  const at = p.skills.findIndex((s) => String(s?.id) === '10000');
+  if (at >= 0 && at !== p.skills.length - 1) p.skills.push(p.skills.splice(at, 1)[0]);
+}
+
 /** 学会 1 级技能并把技能放进快捷栏。必须在 S2C_4 建好主界面之后推，否则 UI 读到的是空表。 */
 function pushSkills(ctx: Ctx) {
   const p = ctx.player;
   // 注意：S2C_193 必须每次登录都发——客户端靠 initSkillUp 注册技能，
   // 跳过它会让快捷栏变空（只剩 +）。代价是每次都弹「新技能」横幅。
-  if (p) p.skills = [{ id: '10004', lv: 1 }];
+  // 第 286 轮：原来这里写死 `p.skills = [{ id: '10004', lv: 1 }]`，把登录载荷刚补齐的
+  // 10000 与本职业技能全部冲掉，客户端 skillInfo 里就只剩一个战士技能 ⇒ 法系永不出手。
+  if (p) ensureVocationSkills(p);
   {
-    ctx.send(193, {
+    const list = (p?.skills ?? []).map((s) => ({
+      id: String(s.id),
+      lv: Number(s.lv ?? 1),
+      exp: 0,
+      talentPoint: 0,
+      // type=1 是客户端的「可自动施放」标记（SkillManager.checkSKillIsAuto 判 type==1）。
+      type: 1,
       // 第 194 轮 M1-a：cdTime 按 skillcd 台账填真实剩余毫秒（客户端 initSkill 直接加到 cdEndTime）。
-      skillList: [{ id: '10004', lv: 1, exp: 0, talentPoint: 0, type: 0, cdTime: p ? scRemaining(p, '10004', 1) : 0, releaseNum: 1 }],
-    }, 0, 0);
-    ctx.log('SKILL PUSH 10004');
+      cdTime: p ? scRemaining(p, String(s.id), Number(s.lv ?? 1)) : 0,
+      releaseNum: 1,
+    }));
+    ctx.send(193, { skillList: list }, 0, 0);
+    ctx.log('SKILL PUSH n=' + list.length);
   }
-  // 第 228 轮复核修正：196 的 skillQuick 会被客户端 SkillManager.skillOrderUseResp 拿去
-  // initSkillQuickData（先 clear 整张快捷栏再按这里下发的内容重建），硬编码 1 格会把玩家用 188
-  // 保存的 16 格栏位整体顶掉。改为下发 p.skillQuick 真台账，只有存档为空时才用单格兜底。
+  // 第 286 轮：196 的 skillQuick[].auto 会被客户端 SkillManager.skillOrderUseResp **直接写进**
+  // skillInfo[skillId].type（`C.playerData.skillInfo[e.skillQuick[t].skillId].type = e.skillQuick[t].auto`），
+  // 而 checkSKillIsAuto 只认 type==1 ⇒ 照抄官服 S2C_4 的 auto=0 会把刚写好的 type=1 刷回 0，
+  // autoSkillList 变空、getAutoUseSkillId() 恒 0、自动战斗一帧不出手（r286 真机注桩实测 asl=[]）。
+  // 官服 20261124-s1 抓包登录全程 0 条 196（proto 逐帧核对），官方靠 S2C_4.skills[].type=1 撑住自动施放；
+  // 我们仍下发 196 是因为本地验收契约（quickbar U8b/U8c）要求登录 196 回灌真台账，
+  // 差别只在 auto 语义：非默认技能一律 1（=可自动施放），默认技能 10000 留 0（走普攻通道）。
   {
     const quick = Array.isArray(p?.skillQuick) && p.skillQuick.length
-      ? p.skillQuick.map((s) => ({ index: Number(s.index ?? 0), skillId: String(s.skillId ?? ''), auto: Number(s.auto ?? 0) }))
+      ? p.skillQuick.map((s) => ({
+        index: Number(s.index ?? 0),
+        skillId: String(s.skillId ?? ''),
+        auto: String(s.skillId ?? '') === '10000' ? 0 : 1,
+      }))
       : [{ index: 0, skillId: '10004' }];
     ctx.send(196, {
       index: 0, currSkillIndex: 0, indexName: '',
       talentList: [],
       skillQuick: quick,
     }, 0, 0);
+    ctx.log('SKILLQUICK PUSH 196 n=' + quick.length);
   }
   // 第 189 轮 Batch-A2：可释放条件技能池 S2C_113（IdsMsg，两表同形）。服务端没有「条件释放」判定，
   // 所以池子 = 当前已学技能；客户端 onReleaseCondSkill 是「只增不减」的补池语义。
@@ -16713,13 +16770,50 @@ function pushExtend(ctx: Ctx) {
   // 老存档（以及只被 GM 授过 10004 的角色）没有普通攻击行，必须补：客户端 skillInfo 用
   // SkillData.id 作键，缺 10000 就永远普攻不出来（不是客户端 bug，是登录载荷缺行）。
   if (!p.skills.some((s) => String(s?.id) === '10000')) p.skills.unshift({ id: '10000', lv: 1 });
+  // 第 286 轮：先补齐该职业真实可用的技能（见 ensureVocationSkills 注释），再排快捷栏。
+  ensureVocationSkills(p);
   // 第 285 轮：快捷技能栏在存档里为空时**落盘**预置一版（须在载荷之前，不能在对象字面量里写语句）。
   // 官方该栏位由客户端首登后自己上传（C2S_188），我们按已学技能顺序预置 ⇒ 本地设计值·非官方还原。
   // 客户端 SkillManager.updateAutoSkillList 只遍历栏位、再用 skills[].type==1 判自动施放，栏位空 ⇒ 自动战斗零出手。
-  if (!Array.isArray(p.skillQuick) || p.skillQuick.length === 0) {
-    p.skillQuick = (p.skills ?? []).slice(0, 8).map((s, i) => ({ index: i, skillId: String(s.id), auto: 0 }));
-    try { world.save(); } catch { /* 落盘失败不阻塞登录 */ }
-    ctx.log('SKILLQUICK seed quick=' + p.skillQuick.length + ' player=' + (p.id ?? '-'));
+  // 第 286 轮：① 排序时把非默认技能放最前——客户端 SkillControl.getAutoUseSkillId 取 autoSkillList
+  // 第一个「可释放」技能，但它开头就是 `if (i<=0 || V.isDefaultSkill(i)) return;`，第 0 格若是默认技
+  // 能 10000（defaultSkillId=1e4），整条自动技能链当场中断；② 栏位里没有任何「已学且非默认」的技能时
+  // 视为陈旧栏位重建（老存档被写死成 [10000, 10004]，法系角色永远轮不到自己的技能）。
+  {
+    const bar = Array.isArray(p.skillQuick) ? p.skillQuick : [];
+    const vocIds = new Set(vocationSkillIds(Number(p.vocation ?? 0)));
+    // 第 286 轮修正：**不再**用「栏位里有没有本职业技能」当重建判据。
+    // 玩家上传的栏位是权威快照（C2S_188 整体替换语义），只要非空就必须原样保留，
+    // 哪怕里面是别的职业技能/未学技能（官服同样不校验，客户端只按 auto 决定是否自动施放）。
+    // 之前的 !usable 分支会把验收夹具里刚上传的 [10004,10005] 直接冲成按职业重排的种子栏
+    // ⇒ quickbar e6/e9/e10 与 rd_items 3A.7「重登后 S2C_4.skillQuick 与保存值不一致」全红。
+    // 第 286 轮真机注桩定论（client-hot/SkillManager.ts skillOrderUseResp）：
+    //   e.skillQuick 里每格的 auto 会被**直接写进** skillInfo[skillId].type
+    //   （`C.playerData.skillInfo[e.skillQuick[t].skillId].type = e.skillQuick[t].auto`），
+    //   而 checkSKillIsAuto 只认 type==1 ⇒ auto=0 的栏位让 autoSkillList 整张表为空，
+    //   getAutoUseSkillId() 恒返回 0，自动战斗一帧不出手（r286 注桩实测 asl=[]）。
+    // 因此栏位的 auto 语义＝「这一格是否自动施放」，默认技能 10000（普攻通道）留 0。
+    const skillAuto = (id: string) => (id === '10000' ? 0 : 1);
+    // 旧存档/上一版预置的 auto 全是 0（客户端 SkillManager 会把它原样回传，永远自锁），
+    // 一旦发现整栏 auto 全 0 就按上面的语义迁移一次。
+    const migrateAuto = bar.length > 0 && bar.every((s) => Number(s?.auto ?? 0) === 0);
+    if (bar.length === 0 || migrateAuto) {
+      if (bar.length === 0) {
+        const voc = vocIds;
+        const rank = (id: string) => (voc.has(id) ? 0 : id === '10000' ? 2 : 1);
+        const ordered = [...(p.skills ?? [])].sort((a, b) => rank(String(a.id)) - rank(String(b.id)));
+        p.skillQuick = ordered.slice(0, 8).map((s, i) => ({ index: i, skillId: String(s.id), auto: skillAuto(String(s.id)) }));
+        ctx.log('SKILLQUICK seed quick=' + p.skillQuick.length + ' first=' + String(p.skillQuick[0]?.skillId ?? '-') + ' player=' + (p.id ?? '-'));
+      } else {
+        p.skillQuick = bar.map((s) => ({
+          index: Number(s?.index ?? 0),
+          skillId: String(s?.skillId ?? ''),
+          auto: skillAuto(String(s?.skillId ?? '')),
+        }));
+        ctx.log('SKILLQUICK migrate auto n=' + p.skillQuick.length + ' player=' + (p.id ?? '-'));
+      }
+      try { world.save(); } catch { /* 落盘失败不阻塞登录 */ }
+    }
   }
   ctx.send(4, {
     ...(blankResp(4) ?? {}),
