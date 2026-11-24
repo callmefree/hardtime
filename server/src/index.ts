@@ -12775,6 +12775,9 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.send(55, { uuid: [] }, 0, uuid);
     if (addList.length) ctx.send(10, { addList, delList: [], uptList: [], operate: 1 }, 0, 0);
+    // 第 289 轮：「交物品」类任务（F_SubmitItem）以前只能等 aiStep 的 2 秒节流 tick 复核，
+    //   拾取后进度条要延迟 0~2s 才动。这里拾到东西立刻复核一次（没变化的不会推帧）。
+    if (addList.length) refreshStateTasks(ctx, 'pickup');
   },
 
   // C2S_6 UseItemReq{tid, count, uuid, indexNum}：使用道具（无配对响应，
@@ -15982,6 +15985,9 @@ function onMonsterDead(ctx: Ctx, id: string) {
     ctx.maxHp = r.maxHp;
     ctx.hp = r.maxHp;
     ctx.log(`LEVEL UP -> lv ${r.lv} maxHp ${r.maxHp}`);
+    // 第 289 轮：F_PlayerLevel 类任务（TaskData 里只有 TH015「分享1次游戏」，pars=34）
+    //   以前升级后要等 2 秒 tick 才复核；升级当帧立刻算一次。
+    refreshStateTasks(ctx, 'levelup');
   }
   // 掉落：按 server/data/drops.json 的怪物分级表掷（官方 lootId 在客户端配置里无表可查）
   const roll = rollDrops(m.tId);
