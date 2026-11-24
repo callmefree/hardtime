@@ -112,3 +112,30 @@ SPAWN m1003 33 monsters
 
 - `S2C_201` 的 `dir`：`MapChangeRes` 确实有 `int32 dir = 4`（官服 13B 带 dir=5），但 `MoveReq` 只有 `id/mapId/points`，**客户端不上报朝向** ⇒ 服务端无从推导，不臆造常量（P2 保持）。
 - 数值口径（Lv15 380HP 被 Lv5 黑斑狼 41/击、18s 一轮死亡）：官方无玩家属性表，只能从录包反推，留到 Slice 2 用战斗短录标定。
+
+## 8. 自动战斗闸门取证（r285b 两只只读子代理，报告在 `/workspace/.tmp/r286/`）
+
+### 8.1 协议面（`capture-atk.md`）
+
+- **攻击唯一通道是 `C2S_111 ReleaseSkill`**：官服 A 包（20261123-1902）3,347 帧、S1 包 2,534 帧；**没有独立的普攻帧**，4 个伤害技（20002001/20004001/20015001/20017001）全部走 ReleaseSkill。C2S 其余高频只有 `5`（心跳 IdMsg，约 3.0s）、`13/14`（移动）、`55`（拾取）、`6`（喝药）。
+- 字段实测（`proto/hot/gamepb.proto:746-766`）：`attackSpeed` 恒 3；`selfX/selfY = 格 × 60`；`startSing` −1=瞬发 / 1=吟唱开始 / 0=吟唱释放（**吟唱技是两帧，按帧计数会翻倍**）；`targetList` 1–5 个 `M*`；`castingTime` 0/2000/2500 与 SkillData 一致。
+- 一次完整击杀链（S1 行号）：`215` S2C_17 刷怪 → `496` S2C_111 掉血 hurt=143 → `507` C2S_111 → **`514/515` S2C_18 掉落（同掉落连发 2 帧）** → `516` S2C_572 击杀计数 → `517` S2C_111 death=1 monsterExp=13 → `548` C2S_55 拾取 → `551` S2C_10 / `553` S2C_55 回执 → `599/600` 怪物 5.06s 后复活。
+- **Slice 2 两条硬要求**：掉落帧必须排在死亡帧**之前**（同一 tick，实测中位 −6ms）且同 uuId 连发 2 次；死亡→复活间隔 5,062ms（p10 4,982 / p90 5,178）。
+- 攻击节奏：S1 相邻攻击中位 1,225ms，但按 skillId 自身间隔 6.1–10.9s ⇒ **是按技能 CD 轮转，不存在 1s 级普攻循环**。
+
+### 8.2 客户端面（`client-auto.md`）——零发包的闸门链
+
+1. 三条攻击路径（普攻 / 手动技能 / 自动技能）都收敛到 `SkillControl.useSkill` 最后一行的 `SkillNetworkManager.doRequestSkill`（即 C2S_111）。
+2. `onFrame` 的 **50ms 段总闸**：`this.selectTarget(), this.CanAutoFight || this.NeedCheckTarget`；非副本野外图 `CanAutoFight == isAutoFighting`、`NeedCheckTarget == 有 targetId`，两者皆假 ⇒ 整段跳过，连 `checkUseBaseAttack` 都不进。
+3. `isAutoFighting` 只有两个入口：① `mapChanged` 读 `MapConfig.isAuto==1`（**全表 165 行 isAuto 全空，0 行 =1**，m1001/m1003 都空 ⇒ 恒不触发）；② `onFrame` 600ms 段（要求 `!isMoving && !isSprint` 且 `selectNearestTarget` 找到 `net_pk_relation==ENEMY` 的怪）。
+4. 有 targetId 也还有硬闸：`checkUseBaseAttack` 第二/三行 `if (a.isMoving() || !a.canAttack()) return;`（targetId 空时静默跳过、无日志）。
+5. **自动寻路异常态**：`startAutoMove2Pos` 终点被 `getLogicBlock` 判阻挡时直接 `return false`；`doNextPath` 失败仍保持 `mAutoMove=true` ⇒ 反复「doStand + 重下同一寻路」，`AUTOMOVE_END` 永不 emit，`isMoving` 在 STAND/WALK 抖动 ⇒ 攻击窗口被反复吃掉（抓包 378 帧 C2S_14 + 163 帧 C2S_13、C2S_111 为 0，与此吻合）。界面上一直显示「自动寻路中…」正是这一态。
+6. 技能栏顺序也有影响：`skillQuick[0]=10000`（默认技）时 `getAutoUseSkillId` 返回它、`checkAutoAttack` 里 `isDefaultSkill` 直接 return，10004 永远不被尝试 ⇒ **自动技能要把非默认技排到首位**；`autoSkillList` 为空只哑火自动技能，不影响普攻。
+7. 客户端 release 包 `MyLog.FORCE_SHOW=!1`，`v.log/log1` 全静音（含 `doNextPath` 失败那句），只能靠 repack 注入的 console.log。
+
+### 8.3 下轮最小实验（分钟级，按序定死闸门）
+
+- **A（0 重打包）**：站怪旁不动，`input swipe X Y X Y 150` 点怪 → `grep '<- C2S_111' hot.log`。出包 ⇒ 闸门 100% 在「自动战斗态/目标获取」；仍 0 ⇒ 在 `checkUseBaseAttack` 之后（`isMoving` / `canAttack` / `net_dead`）。**本轮已实测该路径：手点黑斑狼两次，仍然 0 帧 ⇒ 落在后者，与 8.2-5 的寻路卡死相互印证。**
+- **B**：`DBG_ATK=1 python3 tools/repack.py` 重装，看 `[ATKDBG] mov= ... have= ing= pre= nxt=` 与 `[ATKSK]`；`have=1` 却无日志 ⇒ 没进 `checkUseBaseAttack`；`mov=true` 反复 ⇒ 移动未收尾。
+- **C**：把野外图 `MapConfig.isAuto` 置 1（需覆盖客户端配置包，属本地设计值）⇒ 若立刻出包，说明修法就是「野外图进图即挂机」。
+- 另有服务端可做的一条：让客户端**别进**自动寻路（不推会让它自动寻路接主线的那条任务/目标），从而 `isMoving` 稳定为 false，600ms 段的「最近敌人」自动战斗才有机会接管。
