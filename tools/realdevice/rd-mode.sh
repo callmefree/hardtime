@@ -8,7 +8,7 @@ set -u
 cd "$(dirname "$0")/../.." || exit 1
 REPO=$(pwd)
 ADB="/workspace/.tmp-adb/platform-tools/adb"
-DEV="192.168.1.221:5555"
+DEV=${RD_DEV:-192.168.1.221:5555}
 PKG=com.yxmxt.hardtime.tt
 ACT=$PKG/com.hd.gamesdk.common.utils_ui.activity.SplashActivity
 BASE_APK=$REPO/input/yxmxt-base.apk

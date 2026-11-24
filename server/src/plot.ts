@@ -147,3 +147,20 @@ export function plotSpawns(mapId: string): PlotSpawn[] {
   if (!boss || !at) return [];
   return [{ tId: boss, x: at.x, y: at.y + PLOT_BOSS_OFFSET_Y, respawnSec: PLOT_BOSS_RESPAWN_SEC }];
 }
+
+/**
+ * 剧本战斗时间轴（本地设计值·非官方还原）。
+ *
+ * 官方开场剧情 `jq1001` 的 BOSS 诺克蒂丝（Xs_Bs000001）是 MonsterData 的真实行：lv75 / maxHP 90000 /
+ * minAttack 1367，而刚建号的玩家只有约 100 HP、攻击力两位数 —— 用真实数值对打，玩家 1 秒内必死，
+ * 血线对白（0.6/0.4/0.2 → 10009/10010/10011）永远走不到，S2C_1392（结局框）也就永远不触发。
+ * 仓库里没有任何「剧情模式战力修正」的配置（PoltConstantData 只有 eventId|blood|dialogueId|skillId），
+ * 故这里采用「剧本血线驱动」：玩家真实攻击照常扣血，但每隔一段时间服务端把 BOSS 血量压到下一档剧本血线，
+ * 保证过场必然推进到结局。时间点与档位是自设计值，BOSS/地图/血线对白全部来自官方配置。
+ */
+export const PLOT_SCRIPT: Array<{ atSec: number; hpRate: number }> = [
+  { atSec: 6, hpRate: 0.6 },
+  { atSec: 12, hpRate: 0.4 },
+  { atSec: 18, hpRate: 0.2 },
+  { atSec: 26, hpRate: 0 },
+];

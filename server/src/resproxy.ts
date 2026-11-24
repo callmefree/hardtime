@@ -26,6 +26,14 @@ const UPSTREAM_DATA = process.env.RES_PROXY_DATA || 'https://bsy2.highgame.com.c
 const UPSTREAM_RES = process.env.RES_PROXY_RES || 'https://bsy2.highgame.com.cn/azeroth_res';
 const UPSTREAM_DATA_ALT = process.env.RES_PROXY_DATA_ALT || 'https://cdn.highgame.com.cn/azeroth_res';
 
+/** 配置包版本（第 283 轮）。官方真实链路是「热更配置 → libfilename → config.<libfilename>.json」，
+ *  config.ver 只是本地测试兜底，官方 CDN 上早已 404（2026-11-24 实测 NoSuchKey）。
+ *  官方 pid=yxmxttap 的 getGameverisonBypid 返回 version=1.0.486 / libfilename=94730，
+ *  对应配置包 601 张表（含 UIFanYiData.txt 570,353 B、ScriptFanYiData.txt）；
+ *  而兜底版本 031aa 只有 519 张表且没有这两张译文表，于是 UI 全量显示裸 key（UIFANYI000840 等）。
+ *  这里直接按官方 libfilename 应答，避免客户端走兜底分支。 */
+const CONFIG_VER = process.env.RES_CONFIG_VER || '94730';
+
 const MIME: Record<string, string> = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
   '.json': 'application/json', '.atlas': 'text/plain', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg',
@@ -71,7 +79,7 @@ function serveFile(res: http.ServerResponse, file: string, req: http.IncomingMes
   console.log(`[RES] 200 local ${urlPath} ${stat.size}B`);
 }
 
-function fetchUpstream(urls: string[], file: string, res: http.ServerResponse, req: http.IncomingMessage, urlPath: string, depth = 0): void {
+function fetchUpstream(urls: string[], file: string, res: http.ServerResponse, req: http.IncomingMessage, urlPath: string, depth = 0, tries = 0): void {
   if (depth > 6) { res.writeHead(502); return void res.end('redirect'); }
   const url = urls[0];
   if (!url) {
@@ -87,6 +95,12 @@ function fetchUpstream(urls: string[], file: string, res: http.ServerResponse, r
     }
     if (r.statusCode !== 200) {
       r.resume();
+      // 2026-11-24：官方 CDN 会偶发 404/5xx（同一 URL 前后两次一次 200 一次 404，实测 jq1001 地图瓦片），
+      //   每个候选 URL 先原地重试一次再往下游候选走，避免把偶发失败写进客户端缓存（瓦片整块不渲染）。
+      if (tries < 1 && !res.headersSent) {
+        console.log(`[RES] retry(${r.statusCode}) ${urlPath}`);
+        return void setTimeout(() => fetchUpstream(urls, file, res, req, urlPath, depth, tries + 1), 250);
+      }
       if (urls.length > 1) return fetchUpstream(urls.slice(1), file, res, req, urlPath, depth + 1);
       console.log(`[RES] ${r.statusCode} upstream ${urlPath}`);
       res.writeHead(r.statusCode === 404 ? 404 : 502, { 'Content-Type': 'text/plain' });
@@ -125,6 +139,10 @@ export function attachResourceProxy(wss: { _server?: http.Server }): void {
     if (!ups) {
       res.writeHead(426, { 'Content-Type': 'text/plain', 'Content-Length': '16' });
       return void res.end('Upgrade Required');
+    }
+    if (urlPath === '/remote_data/config.ver') {
+      res.writeHead(200, { 'Content-Type': 'text/plain', 'Content-Length': String(Buffer.byteLength(CONFIG_VER)) });
+      return void res.end(CONFIG_VER);
     }
     const file = localFor(urlPath);
     if (!file) { res.writeHead(403); return void res.end('forbidden'); }

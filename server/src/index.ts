@@ -114,7 +114,7 @@ import { gbAccBody, gbLogBody, gbMapIdOf, gbRankBody } from './guildbossharm.ts'
 import { gbAward, gbBox, gbDamage, gbFund, gbJx, gbListBody, gbReset, gbSummon } from './guildboss.ts';
 import { actFubenSpawns, isActFuBen } from './actfuben.ts';
 // 第 260 轮：主线剧情战斗（jq1001 诺克蒂丝）——血线对白纯函数 + 剧本刷怪点
-import { PLOT_MAP, plotBossOf, plotCrossed, plotSpawns } from './plot.ts';
+import { PLOT_MAP, PLOT_SCRIPT, plotBossOf, plotCrossed, plotSpawns } from './plot.ts';
 // 第 261 轮：TBC 阵亡面板（1501/1502 活动副本、1791/1792 世界 Boss），见 server/src/tbcrelive.ts
 import { TB_RELIVE_IDS, tbReliveBody, tbReliveKindOf } from './tbcrelive.ts';
 // 第 262 轮：弹珠小游戏 1852/1853 真账本（TanTanView 的抽奖 + 累计档），见 server/src/tantan.ts
@@ -690,6 +690,8 @@ interface Ctx {
   /** 第 260 轮：剧情 BOSS 的 S2C_1392（结局框）是否已推过。BOSS 的 respawnSec=0 会重生，
    *  不去重就会二次弹结局框；进/出 jq1001 时复位。 */
   plotOverPushed?: boolean;
+  /** 第 282 轮：剧本战斗时间轴（见 plot.ts PLOT_SCRIPT）。玩家在剧情图里点「攻击」后才起跑。 */
+  plotScript?: { startedAt: number; step: number; bossId: string };
   /** 本次进副本的时间戳（用于结算展示耗时） */
   fubenEnterAt?: number;
   /** 第 140 轮：大秘境本次进图后的击杀计数（806 用；BOSS 由 FubenConfig.boss 判定） */
@@ -3778,6 +3780,13 @@ const handlers: Record<number, Handler> = {
     //   sendMsgCallBack(C2S_319,{str:'Xs_Bs000001'})，拿到 it1/it2 后才 startAutoMoveToMap('jq1001',…)；
     //   若这里回主城坐标，玩家走不到剧情图。所以本图查不到该 tId 时用 plotSpawns 的落点兜底。
     const pt = hit ?? (tId === plotBossOf(PLOT_MAP) ? plotSpawns(PLOT_MAP)[0] : undefined);
+    // 第 282 轮：客户端点「攻击」（skipBtn2 确认）后发 C2S_319 —— 这是剧本战斗的起跑信号，
+    //   随后 startAutoMoveToMap 把玩家送到 BOSS 脚下自动战斗。
+    if (mapId === PLOT_MAP && tId === plotBossOf(PLOT_MAP) && !ctx.plotScript) {
+      const boss = [...ctx.monsters.values()].find((mm) => String(mm.tId) === tId && !mm.dead);
+      ctx.plotScript = { startedAt: Date.now(), step: 0, bossId: String(boss?.id ?? '') };
+      ctx.log('PLOT SCRIPT start boss=' + (boss?.id ?? '-') + ' steps=' + PLOT_SCRIPT.map((s) => s.atSec + 's/' + s.hpRate).join(','));
+    }
     const m = getMap(mapId);
     const x = Math.round(Number(pt?.x ?? m?.x ?? 0)) || 0;
     const y = Math.round(Number(pt?.y ?? m?.y ?? 0)) || 0;
@@ -12240,6 +12249,18 @@ const handlers: Record<number, Handler> = {
     const accountId = String(d?.accId ?? '');
     ctx.accountId = accountId;
     const players = world.listByAccount(accountId);
+    // 第 282 轮：兜底救出卡在剧情图的存档。剧情看完（plotDone=2）却仍停在 jq1001 的档
+    //   （上次在过场里直接杀进程/断线）在登录时按官方落点拉回出生图，否则那块图没有瓦片，永远黑屏。
+    for (const pl of players) {
+      if (Number(pl.plotDone) === 2 && String(pl.mapId ?? '') === PLOT_MAP) {
+        const home = getMap(PLOT_HOME_MAP);
+        pl.mapId = PLOT_HOME_MAP;
+        pl.x = Number(home?.x ?? pl.x ?? 0);
+        pl.y = Number(home?.y ?? pl.y ?? 0);
+        world.save();
+        ctx.log(`PLOT FIX stuck plot map player=${pl.id} -> ${PLOT_HOME_MAP} at ${pl.x},${pl.y}`);
+      }
+    }
     const now = Date.now();
     ctx.log(`auth account=${accountId} players=${players.length}`);
     ctx.send(1, { openTime: now, serverTime: now, players: players.map(authPlayer) }, 0, uuid);
@@ -14762,7 +14783,15 @@ const handlers: Record<number, Handler> = {
     b4Commit(ctx, p, r);
     world.save();
     ackCode(ctx, 1391, 0, uuid);
-    ctx.log('B4 1391 plot enter str=' + String(d?.str ?? '-'));
+    // 第 283 轮：剧情进场必须真的把玩家切进 jq1001，否则客户端停在自己的 stage2 覆盖层上——
+    //   实测症状＝HUD 已出（MainUI 起）但背景是剧情模糊底图、地图永不渲染、摇杆也没有任何 C2S_14。
+    //   客户端 PlotMainUI.showSecondStage() 拿到 code=0 后只做「isBattle=true + 播 10005 对白」，
+    //   切图是**服务端责任**：后续 skipBtn2 发 C2S_319(Xs_Bs000001) → startAutoMoveToMap('jq1001',…)，
+    //   _doAutoMove 只有在 curMapId 已是 jq1001 才会走「同图寻路」，否则去 searchCrossMapPath(m1001→jq1001)
+    //   必然为空 ⇒ 只弹一句 SCRIPTFANYI000453 然后静默卡死。
+    const toMap = String(d?.str ?? '') || PLOT_MAP;
+    if (getMap(toMap) && String(p.mapId ?? '') !== toMap) enterMapAt(ctx, toMap, NaN, NaN, 0);
+    ctx.log('B4 1391 plot enter str=' + toMap + ' map=' + String(p.mapId ?? ''));
   },
   // ---- 第 260 轮：主线剧情战斗收尾（1393 plotOver / 1394 切换自动战斗） ----
   // 客户端 plotOver(): sendMsgCallBack(C2S_1393, null, cb => { Msg.lookPlot=2; closeDlg('PlotMainUI'); showDlg('MainUI'); ... })
@@ -14772,8 +14801,23 @@ const handlers: Record<number, Handler> = {
     if (!p) return ackCode(ctx, 1393, -1, uuid);
     // 记成「已看完」⇒ 之后登录 S2C_3.lookPlot=2，客户端不再进 PlotMainUI。
     p.plotDone = 2;
-    world.save();
+    // 第 282 轮：剧情收尾必须把玩家送回出生图。客户端 plotOver() 只做
+    //   Msg.lookPlot=2; INIT_MANAGER; closeDlg('PlotMainUI'); showDlg('MainUI')，**不发切图**，
+    //   而剧情 BOSS 图 jq1001 没有地图瓦片（resId 5006 官方资源里就是空的），留在原地就是一块黑图。
+    //   出生图取 LoginMap 的官方落点（m1001 = 新手森林），坐标走 MapConfig.inPoints。
+    const from = String(p.mapId ?? '');
+    if (from === PLOT_MAP) {
+      ctx.hp = Math.max(1, Number(ctx.maxHp ?? 100));
+      p.hp = ctx.hp;
+      ctx.dead = false;
+      if (p) p.lastHurtAt = 0;
+    }
     ackCode(ctx, 1393, 0, uuid);
+    if (from === PLOT_MAP) {
+      const home = PLOT_HOME_MAP;
+      enterMapAt(ctx, home, NaN, NaN, 0);
+      ctx.log('PLOT 1393 return home ' + home + ' hp=' + ctx.hp);
+    }
     ctx.log('PLOT 1393 over lv=' + p.lv + ' map=' + String(p.mapId ?? ''));
   },
   1394: (d, ctx, uuid) => {
@@ -15446,6 +15490,8 @@ function aiStep(ctx: Ctx) {
       { key: ATT.currMp, value: String(ctx.mp) },
     ] }, 0, 0);
   }
+  // 第 282 轮：剧本战斗时间轴（血线驱动，见 plot.ts PLOT_SCRIPT）
+  plotScriptStep(ctx, now);
   // 本轮已经进入战斗（含仇恨续期）的怪数量，用于 AGGRO_MAX_HOSTILE 上限
   let hostiles = 0;
   for (const m of ctx.monsters.values()) {
@@ -15512,7 +15558,17 @@ function aiStep(ctx: Ctx) {
       // 伤害取 MonsterData 的 minAttack~maxAttack
       // 第 267 轮：玩家护甲参与减伤（mitigate：def/(def+300)），否则穿防具毫无意义
       const rawHit = mdef ? rollAttack(mdef) : MONSTER_HIT;
-      const hit = mitigate(rawHit, combatStatsOf(p).defense);
+      let hit = mitigate(rawHit, combatStatsOf(p).defense);
+      // 第 282 轮：剧情图护体（本地设计值·非官方还原）。jq1001 是过场战斗，客户端 showSecondStage
+      //   会强写 net_dead=false，服务端真把玩家打死只会弹 953 复活面板、把过场卡死；这里把每击伤害
+      //   压到「最多掉到 1 点」，玩家不会死亡，过场照常推进。
+      if (String(p.mapId ?? '') === PLOT_MAP) {
+        const floorKeep = Math.max(0, ctx.hp - 1);
+        if (hit > floorKeep) {
+          ctx.log(`PLOT GUARD dmg ${hit} -> ${floorKeep} hp=${ctx.hp}`);
+          hit = floorKeep;
+        }
+      }
       ctx.hp = Math.max(0, ctx.hp - hit);
       p.lastHurtAt = now; // 脱战回血计时（见 aiStep 开头）
       if (ctx.hp === 0 && !ctx.dead) {
@@ -17274,6 +17330,9 @@ function pushWaiGuan(p: PlayerRecord, type: number): void {
  *  服务端推了也会被 switch 静默丢弃）⇒ 血线只推这三条，避免往链路上灌无效帧。 */
 const PLOT_CLIENT_DIALOGUES = new Set(['10009', '10010', '10011']);
 
+/** 剧情结束回落的出生图（m1001 = 新手术士森林，MapConfig 有官方 inPoints 落点）。 */
+const PLOT_HOME_MAP = 'm1001';
+
 /** 第 260 轮：剧情战斗血线对白。prev = 上次推到的血线（1=满血），cur = 本次实时血量比。
  *  用严格不等式（cur <= blood < prev）保证「同一血线只推一次」，不需要额外的去重表。 */
 function plotPushOnHp(ctx: Ctx, p: PlayerRecord, cur: number): void {
@@ -17294,6 +17353,40 @@ function plotPushOnHp(ctx: Ctx, p: PlayerRecord, cur: number): void {
   }
 }
 
+/** 第 282 轮：剧本战斗时间轴推进（PLOT_SCRIPT）。到点把 BOSS 血量压到剧本档位（只降不升），
+ *  逐档调用 plotPushOnHp 触发 S2C_1395 血线对白；最后一档 hpRate=0 直接判死 → onMonsterDead → S2C_1392 结局框。
+ *  玩家真实攻击仍在同一 tick 里扣血（见 14133 行），所以血条下降是真实数值，不是假动画。 */
+function plotScriptStep(ctx: Ctx, now: number): void {
+  const sc = ctx.plotScript;
+  if (!sc) return;
+  const p = ctx.player;
+  if (!p || String(p.mapId ?? '') !== PLOT_MAP) { delete ctx.plotScript; return; }
+  const m = ctx.monsters.get(sc.bossId) ?? [...ctx.monsters.values()].find((mm) => String(mm.tId) === plotBossOf(PLOT_MAP));
+  if (!m || m.dead) return;
+  if (!sc.bossId) sc.bossId = m.id;
+  const elapsed = (now - sc.startedAt) / 1000;
+  while (sc.step < PLOT_SCRIPT.length && elapsed >= PLOT_SCRIPT[sc.step].atSec) {
+    const st = PLOT_SCRIPT[sc.step];
+    sc.step += 1;
+    if (st.hpRate <= 0) {
+      m.hp = 0;
+      m.dead = true;
+      ctx.send(11, { id: m.id, attrs: [{ key: ATT.currHp, value: '0' }, { key: ATT.dead, value: '1' }] }, 0, 0);
+      ctx.log('PLOT SCRIPT boss defeat tId=' + m.tId + ' -> 1392');
+      onMonsterDead(ctx, m.id);
+      return;
+    }
+    const target = Math.max(1, Math.round(m.maxHp * st.hpRate));
+    if (m.hp <= target) {
+      ctx.log('PLOT SCRIPT step=' + sc.step + ' skip (hp=' + m.hp + ' <= target=' + target + ')');
+      continue;
+    }
+    m.hp = target;
+    ctx.send(11, { id: m.id, attrs: [{ key: ATT.currHp, value: String(m.hp) }, { key: ATT.maxHp, value: String(m.maxHp) }] }, 0, 0);
+    ctx.log('PLOT SCRIPT step=' + sc.step + ' hp=' + m.hp + '/' + m.maxHp + ' rate=' + st.hpRate);
+    plotPushOnHp(ctx, p, m.hp / m.maxHp);
+  }
+}
 /** 没有响应类型的 id（704/705/706/707/709/712/716/1013）：只回 code，不带载荷。
  * 客户端这些回调只看 code，ack 帧（空载荷）就够；失败时推同 id 带 code=-1。 */
 function ackCode(ctx: Ctx, msgId: number, code: number, uuid = 0): void {
