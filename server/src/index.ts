@@ -85,7 +85,7 @@ import { auctionPeers } from './auctionsync.ts';
 import { arenaRankBody, arenaRankOfficialBody, arenaRankPeers } from './arenarank.ts';
 import { rechainGuilds, sanitizeLegacyGuilds, registerGuild, findGuild, allGuilds, dropGuild, guildPeers, guildListBody, applyToGuild, cancelApply, approveIntoGuild, quitGuild } from './guildsync.ts';
 import { gsCreateGate, gsGradePayload, gsGradePlan, gsInviteAnswer, gsOneKeyPick, gsOneKeyThresholdOf, gsNameCheck, gsSkillKnown, gsSkillUpPayload, gsSkillUpgradePlan } from './guildskill.ts';
-import { setChallenge, takeChallenge, peekChallenge, pvpPreviewWin, resolveDuel, challengeLogFor, arenaStatusFor, shengyaFor, claimMilestone, claimShengya, buyChallenge, arenaRewardList, duelArchiveOf } from './arenapvp.ts';
+import { setChallenge, takeChallenge, peekChallenge, pvpPreviewWin, resolveDuel, challengeLogFor, arenaStatusFor, shengyaFor, claimMilestone, claimShengya, buyChallenge, arenaRewardList, duelArchiveOf, pvpSignUp } from './arenapvp.ts';
 import {
   gwAccPayload, gwActivityPayload, gwAssignLane, gwAutoAllocate, gwBattleFieldPayload, gwBattleLogPayload,
   gwBoxPayload, gwChallenge, gwCombatLogListOf, gwCrossRankPayload, gwDatePayload, gwEmptyState, gwFightResultPayload,
@@ -283,7 +283,9 @@ import {
 } from './zhaohui.ts';
 import { springPeakTaskClaim, springRankPayload } from './springpeak.ts';
 import { sfAccepttask, sfCjbCostOf, sfCjbResp, sfCjbUnlock, sfDonateApply, sfDonateQuote, sfExchangeApply, sfExchangeCurrency, sfGiftClaim756, sfGrantKind, sfNewYearInfo, sfQuestList757, sfRechargeOf } from './springfest.ts';
-import { hyAddTask, hyClaim, hyPanel } from './springdaily.ts';
+import { hyAddHyd, hyAddTask, hyClaim, hyPanel } from './springdaily.ts';
+// 第 290 轮（Slice 5）：每日任务（TaskData.type=3）台账，独立于 p.tasks，见 server/src/dailytask.ts。
+import { dailyClaim, dailyOnEvent, dailyOnKill } from './dailytask.ts';
 // 第 195 轮：追赶助力 2061–2064（TbJiaSuTaskData 35 行 + TbMeiRiGiftData 7 档，仅 HOT 有 resp）
 import { zgClaim, zgClaimGift, zgOnKill, zgOnSignin, zgPanel, zgReset, zgVisible } from './zgzl.ts';
 // 第 188 轮：战令（活跃度战令）426 面板 / 427 领取 / 430 买活跃度
@@ -11296,6 +11298,11 @@ const handlers: Record<number, Handler> = {
   // 每个连接视角的 myRank/myScore 单独算（见 server/src/arenarank.ts）。
   631: (_d, ctx, uuid) => {
     ctx.send(631, arenaRankBody(ctx, liveCtxs, isHot(), world.allPlayers()), 0, uuid);
+    // 第 290 轮：与官服一致，631 之后主动补推 640/643（uuid 用 0，别吃掉 631 自己的回调 uuid）。
+    if (ctx.player) {
+      ctx.push(640, arenaStatusFor(ctx.player.id, isHot()), 0, 0);
+      ctx.push(643, shengyaFor(ctx.player.id), 0, 0);
+    }
   },
   // ---- 第 72 轮：竞技场实时 PvP 长尾（632-643）----
   // client-hot 闭环：ArenaFightDlg C2S_635{str1:对手id} 挑战 -> netFun[S2C_635] onTZSuccess 开战斗界面；
@@ -11308,6 +11315,25 @@ const handlers: Record<number, Handler> = {
   // 632 ArenaRankInfo：报名/刷新榜单（ArenaSignUpDlg.onRefreshView 要求 >=3 行）。
   632: (_d, ctx, uuid) => {
     ctx.send(632, arenaRankBody(ctx, liveCtxs, isHot(), world.allPlayers()), 0, uuid);
+    // 第 290 轮（Slice 5）：官服实测 C2S_631 → 服务端主动推 640(60B)+643(233B) 再回 631；
+    //   客户端从不发 640/643，挑战次数/报名态/生涯页全靠这两帧。以前只在 639/641 成功后补推。
+    if (ctx.player) {
+      ctx.push(640, arenaStatusFor(ctx.player.id, isHot()), 0, 0);
+      ctx.push(643, shengyaFor(ctx.player.id), 0, 0);
+    }
+  },
+  // 第 290 轮（Slice 5）：633 报名（ArenaSignUpDlg 报名按钮）。
+  //   客户端 ArenaSignUpDlg 报名走 sendMsgCallBack(C2S_633,null,cb)，回调里只做 toast + 632/631 刷新，
+  //   **服务端必须回 code=0 的空帧**（不回包 uuid 回调永远转圈），且 isBaoMing 的唯一写入口是 S2C_640
+  //   ⇒ 报名成功后补推 640（arenaStatusFor 读签名态）。修复前 server/src 全文 633 零出现，1v1 报名死锁。
+  633: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) { ackCode(ctx, 633, -1, uuid); return; }
+    const st = pvpSignUp(p.id);
+    ctx.send(640, arenaStatusFor(p.id, isHot()), 0, 0);
+    ctx.send(643, shengyaFor(p.id), 0, 0);
+    ackCode(ctx, 633, 0, uuid);
+    ctx.log('ARENA 633 signup player=' + p.id + ' ok=' + String(st));
   },
   // ---- 第 106 轮：ArenaSignUpDlg 族 645 / 962 / 963 / 973 / 974 ----
   // 974 IdMsg{str} -> Partners：伙伴候选名单（showHuoban 用 players / renderListItem 读 skillPrograms）。
@@ -12170,6 +12196,11 @@ const handlers: Record<number, Handler> = {
     ctx.send(643, shengyaFor(p.id), 0, 0);
     broadcastArenaRank();
     ctx.log('ARENA PVP duel ' + p.id + ' vs ' + r.defenderId + ' winner=' + r.winnerId);
+    // 第 290 轮：每日任务 F_ArenaChallengeNum（TH016，3 次竞技场挑战）推进。
+    for (const drow of dailyOnEvent(p, 'arena', Date.now())) {
+      ctx.send(423, { id: drow.id, status: drow.status, list: drow.list }, 0, 0);
+      ctx.log('DAILY PROGRESS ' + drow.id + ' ' + drow.list[0].it2 + (drow.status === TASK_COMPLETE ? ' COMPLETE' : ''));
+    }
   },
   // 640 ArenaRankStatus：挑战次数/胜场读共享 pvpState。
   640: (_d, ctx, uuid) => {
@@ -12631,6 +12662,30 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     const id = String(d?.str ?? '');
     const def = getTask(id);
+    // 第 290 轮（Slice 5）：每日任务（type=3，TH*）走独立台账，不占 p.tasks 列表 ——
+    //   客户端 MeiRiRenWuDlg 的 btnLingQu 发的就是 C2S_422{str:'THxxx'}（源码逐字：
+    //   bindNodeClick(w,()=>{h.sendMsg(_.C2S_422,{str:i.config.id})})），而它们从不在 p.tasks 里。
+    //   领取只发活跃度（finishResultPars），不 grantReward；领完置 status=3 让客户端显示「已完成」。
+    if (p) {
+      const dres = dailyClaim(p, id, Date.now());
+      if (dres.reason !== 'not-daily') {
+        if (!dres.ok) {
+          ctx.send(20, { errorNum: -1, param: [] }, 0, 0);
+          ctx.log('DAILY CLAIM REJECT ' + id + ' ' + dres.reason);
+          return;
+        }
+        const now = Date.now();
+        const hyd = hyAddHyd(p, dres.hyd, now);
+        world.save();
+        ctx.send(422, { id, strs: [] }, 0, 0);
+        // 客户端 btnLingQu 用的是 sendMsg（无回调），不会自己再拉 424；这里主动补一帧面板，
+        // 让「已完成」状态、活跃度条、可领红点当帧刷新。
+        ctx.send(424, hyPanel(p, now), 0, 0);
+        ctx.log('DAILY CLAIM ' + id + ' hyd+' + dres.hyd + ' => day=' + hyd.day + ' week=' + hyd.week);
+        pushRedPoint(ctx);
+        return;
+      }
+    }
     if (!p || !def) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     const t = (p.tasks ?? []).find((x) => x.id === id);
     if (!t) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
@@ -12734,6 +12789,11 @@ const handlers: Record<number, Handler> = {
     p.strengLvs = p.strengLvs ?? {};
     p.strengLvs[`${weidu}:${buwei}`] = cur + 1;
     world.save();
+    // 第 290 轮：每日任务 F_EquipStreng（TH005，5 次装备强化）推进。
+    for (const drow of dailyOnEvent(p, 'strengthen', Date.now())) {
+      ctx.send(423, { id: drow.id, status: drow.status, list: drow.list }, 0, 0);
+      ctx.log('DAILY PROGRESS ' + drow.id + ' ' + drow.list[0].it2 + (drow.status === TASK_COMPLETE ? ' COMPLETE' : ''));
+    }
     pushAttrs(ctx, p.id, attrsOf(applyExp(p, 0), { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }));
     ctx.send(10, {
       addList: [],
@@ -13773,6 +13833,11 @@ const handlers: Record<number, Handler> = {
     if (!got) ctx.log(`SHOP virtual item ${row.itemId} (${row.itemName}) x${row.itemCount * count} — 未入包`);
     world.save();
     ctx.log(`SHOP BUY ${shopId} ${row.itemName} x${count} cost=${total}${purse}`);
+    // 第 290 轮：每日任务 F_ShopItem（TH006，1 次商店购买）推进。
+    for (const row2 of dailyOnEvent(p, 'shop', Date.now())) {
+      ctx.send(423, { id: row2.id, status: row2.status, list: row2.list }, 0, 0);
+      ctx.log('DAILY PROGRESS ' + row2.id + ' ' + row2.list[0].it2 + (row2.status === TASK_COMPLETE ? ' COMPLETE' : ''));
+    }
     const left = row.personLimit < 0 ? -1 : Math.max(0, row.personLimit - p.shopBought[shopId]);
     ctx.send(11, {
       attrs: [
@@ -15954,6 +16019,12 @@ function onMonsterDead(ctx: Ctx, id: string) {
       list: t.count.map((v, i) => ({ it1: i, it2: v })),
     }, 0, 0);
     ctx.log(`TASK PROGRESS ${t.id} ${t.count[idx]}/${goal.need}${done ? ' COMPLETE' : ''}${goal.kind === 'kill-filter' ? ` [${goal.filter?.field}=${goal.filter?.value}]` : ''}`);
+  }
+  // 第 290 轮（Slice 5）：每日任务击杀推进（TH002 普通怪 1200 / TH003 稀有 8）。
+  //   每日任务不在 p.tasks 里（由 dailytask.ts 台账管理），所以单独推 S2C_423；官服也是普通 Accepttask。
+  for (const row of dailyOnKill(p, m.tId, Date.now())) {
+    ctx.send(423, { id: row.id, status: row.status, list: row.list }, 0, 0);
+    ctx.log('DAILY PROGRESS ' + row.id + ' ' + row.list[0].it2 + (row.status === TASK_COMPLETE ? ' COMPLETE' : ''));
   }
 
   // 经验（服务端权威，等级/经验写回本地存档）——数值取 MonsterData.exp

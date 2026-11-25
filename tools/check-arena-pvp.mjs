@@ -144,6 +144,22 @@ await login(b, 'test2', p2.id);
 await sleep(400);
 a.clear(); b.clear(); c.clear();
 
+// ── 第 290 轮（Slice 5）：633 报名闭环 + 631 补推 640/643 ─────────────────────
+// 取证依据（/workspace/.tmp/r290/arena.md）：服务端全文原无 633 handler，客户端 ArenaSignUpDlg
+// 报名走 sendMsgCallBack 等回调 ⇒ 1v1 报名死锁；官服 631 之后会主动推 640(60B)+643(233B)。
+a.clear();
+await a.send(631, null);
+const s640 = await waitPush(a, 640, 3000);
+ck('631 后服务端主动推 640（报名态/挑战次数）', s640.length >= 1);
+ck('未报名时 isBaoMing=-1（客户端据此弹报名面板）', Number(s640[0]?.d?.isBaoMing ?? 0) === -1);
+ck('未报名时 baomingCount=0', Number(s640[0]?.d?.baomingCount ?? -1) === 0);
+ck('631 后服务端主动推 643（生涯页 shengyaList）', (await waitPush(a, 643, 3000)).length >= 1);
+a.clear();
+await a.send(633, null);
+const s640b = await waitPush(a, 640, 3000);
+ck('C2S_633 报名后补推 640 且 isBaoMing=1', s640b.length >= 1 && Number(s640b[0]?.d?.isBaoMing) === 1);
+ck('报名后 baomingCount=1', Number(s640b[0]?.d?.baomingCount) === 1);
+
 // step1：A 发 635 挑战 B（记录关系），回合法 ArenaRankInfo 非空帧
 await a.send(635, { str1: p2.id });
 const a635 = resps(a, 635);

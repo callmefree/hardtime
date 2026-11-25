@@ -251,6 +251,7 @@ run s3_items_e2e      bash tools/run-s3-items-e2e.sh
 # 第 288 轮（Slice 4）：任务接取/进度/提交/发奖/升级 —— 独立存档副本 + 9114 端口。
 # 官服 C2S_421 恒 0 帧 ⇒ 主线必须由服务端自动接取（S2C_421 推送），这条门禁锁的就是这个口径。
 run s4_task_e2e       bash tools/run-s4-task-e2e.sh
+run daily_task_e2e    bash tools/run-daily-task-e2e.sh
 # 第 234 轮：rd-check 判据反例夹具集（21 组合成证据，断言每条硬判据都能被反例证伪）。
 run rd_revcheck       bash tools/realdevice/rd-revcheck.sh
 # 第 235 轮：SPAWN 必须按登录连接标签统计（裸全文件计数会把旧连接的 SPAWN 算进本次登录 ⇒ 假绿）。

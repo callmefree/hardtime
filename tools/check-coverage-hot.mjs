@@ -474,7 +474,10 @@ const BASELINE = { c2sHandled: 998, s2cSent: 807 }; // 第237轮权威实测抬�
 // 1502 / 1792 = 第 261 轮 TBC 阵亡复活面板的「离开」号：LikeDaoYingMapManager.getFuBenDieExitMsgId
 //   按面板 id 发 C2S_1502（tbceve）/ C2S_1792（worldboss），两表 req/resp 都没有类型，
 //   服务端只能复活 + enterMapAt，靠 S2C_201 带 uuid 回包。
-const BODYLESS_KNOWN = [7, 23, 248, 265, 997, 1107, 1154, 1161, 1348, 1393, 1394, 1492, 1502, 1699, 1755, 1792, 1836, 1913, 1969, 1992];
+// 633 = ArenaSignUpDlg.nBtnClick 的报名：`u.sendMsgCallBack(d.C2S_633,null,...)` 发空体包，
+//   两表（proto/hot 与旧表）的 req/resp 都没有该号，服务端只能回 code 帧 + 补推 640/643。
+//   第 290 轮补上 handler 后本号从「客户端发但服务端不回」变成「客户端发、服务端只回 code 帧」。
+const BODYLESS_KNOWN = [7, 23, 248, 265, 633, 997, 1107, 1154, 1161, 1348, 1393, 1394, 1492, 1502, 1699, 1755, 1792, 1836, 1913, 1969, 1992];
 // 表外下发号：这些 id 在 req ∪ resp 里都没有类型，但必须回 code 帧（客户端按 msgId 派发），
 // 所以 ctx.push(<id>) 的字面量是合法的 —— 白名单要人工确认后才加。
 // 1992 = HexGameManager.initMsg 的进场空包：客户端发它、服务端只能回 code 帧（req/resp 都没有类型）。

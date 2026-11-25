@@ -9,9 +9,12 @@
 //     checkCanLq: weekIndex == weekHud[last].id 表示周档全部领完
 //   因此 425 的发放必须与 424 的 index/hyd 自洽，否则客户端可以无限重复领取。
 //
-// 活跃度来源（本地建模，诚实边界见 docs）：完成任务 +HY_TASK_ACTIVITY；首个访问按 doneTasks
-// 完成数种子化（doneTasks 是全量历史，不是当日），日档上限 100、周档上限 600。
+// 活跃度来源：第 290 轮起只由「领取每日任务」按 finishResultPars 累加（hyAddHyd），
+// 另保留 hyAddTask(+HY_TASK_ACTIVITY) 供其它系统调用；日档上限 100、周档上限 600。
+// （已删除「首个访问按 doneTasks 完成数种子化」——doneTasks 是全量历史、跨日不清，
+//   会让面板首访虚高且过夜不归零；官服反证：TH002 已 1200/1200 而 dayHyd 仍 0。）
 import fs from 'node:fs';
+import { dailyMsToReset, dailyPanelRows } from './dailytask.ts';
 
 const SEP = '\u0060';
 const tableCache: Record<string, string[][]> = {};
@@ -110,17 +113,13 @@ export function hyStateOf(p: any, now: number): HyState {
     claimedDay: Array.isArray(cur.claimedDay) ? cur.claimedDay.slice() : [],
     claimedWeek: Array.isArray(cur.claimedWeek) ? cur.claimedWeek.slice() : [],
   };
-  const seeded = clamp((((p && p.doneTasks) || []).length) * HY_TASK_ACTIVITY, HY_WEEK_MAX);
-  if (!cur.dayKey) {
-    // 首次访问：按历史完成任务数种子化，避免面板恒为 0 档。
-    st.day = clamp(seeded, HY_DAY_MAX);
-    st.week = seeded;
-  } else {
-    st.day = cur.dayKey === dk ? clamp(cur.day, HY_DAY_MAX) : 0;
-    st.week = cur.weekKey === wk ? clamp(cur.week, HY_WEEK_MAX) : 0;
-    if (cur.dayKey !== dk) st.claimedDay = [];
-    if (cur.weekKey !== wk) st.claimedWeek = [];
-  }
+  // 第 290 轮：删掉「按 doneTasks 历史数 *20 种子化」——doneTasks 是全量历史（跨日不清），
+  // 官服 dayHyd 只由当日每日任务领取累加（抓包：TH002 已 1200/1200 但 dayHyd 仍 0），
+  // 种子化会让面板首访就虚高、且过夜不归零。
+  st.day = cur.dayKey === dk ? clamp(cur.day, HY_DAY_MAX) : 0;
+  st.week = cur.weekKey === wk ? clamp(cur.week, HY_WEEK_MAX) : 0;
+  if (cur.dayKey !== dk) st.claimedDay = [];
+  if (cur.weekKey !== wk) st.claimedWeek = [];
   if (p) p.huoYue = st;
   return st;
 }
@@ -131,6 +130,18 @@ export function hyAddTask(p: any, now: number, amount = HY_TASK_ACTIVITY): HySta
   const add = Number.isFinite(amount) && amount > 0 ? Math.floor(amount) : HY_TASK_ACTIVITY;
   st.day = clamp(st.day + add, HY_DAY_MAX);
   st.week = clamp(st.week + add, HY_WEEK_MAX);
+  if (p) p.huoYue = st;
+  return st;
+}
+
+/** 每日任务领取时按该任务的活跃度数值加 hyd（日 / 周同步累加、各自封顶）。 */
+export function hyAddHyd(p: any, amount: number, now: number): HyState {
+  const st = hyStateOf(p, now);
+  const add = Number.isFinite(amount) && amount > 0 ? Math.floor(amount) : 0;
+  if (add > 0) {
+    st.day = clamp(st.day + add, HY_DAY_MAX);
+    st.week = clamp(st.week + add, HY_WEEK_MAX);
+  }
   if (p) p.huoYue = st;
   return st;
 }
@@ -180,7 +191,12 @@ function maxClaimedId(ids: string[]): number {
   return m;
 }
 
-/** C2S_424 面板载荷：活跃度与已领档位必须和 425 自洽。listMeiri 本地无 MeiRiRenWuData 配置，保持空。 */
+/** C2S_424 面板载荷：活跃度与已领档位必须和 425 自洽。
+ *
+ * 第 290 轮（Slice 5）：listMeiri 改为 TaskData.type=3 的真 12 行（官服 424 恒 12 行、status 恒 1），
+ * time 改为**距本地 00:00 的剩余毫秒** —— 客户端 MeiRiRenWuDlg 直接把它丢给
+ * txt_timereset.startTimer(Number(time)) 做倒计时（官服抓到 16757066ms），回绝对时间戳会显示成天文数字。
+ */
 export function hyPanel(p: any, now: number) {
   const st = hyStateOf(p, now);
   return {
@@ -188,8 +204,8 @@ export function hyPanel(p: any, now: number) {
     weekHyd: st.week,
     dayIndex: maxClaimedId(st.claimedDay),
     weekIndex: maxClaimedId(st.claimedWeek),
-    listMeiri: [],
-    time: String(now),
+    listMeiri: dailyPanelRows(p, now),
+    time: String(dailyMsToReset(now)),
     shareDayReward: 0,
     shareWeekReward: 0,
   };

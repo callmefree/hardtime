@@ -103,6 +103,8 @@ export interface PvpRecord {
   claimedMilestones: number[];
   /** 第 185 轮：已领生涯奖励档 id 列表（arenaShengYaData.id）。 */
   claimedShengya: string[];
+  /** 第 290 轮：是否已报名（C2S_633）。客户端 ArenaThisSeverView 用 isBaoMing==-1 判「未报名」。 */
+  signedUp: boolean;
 }
 
 const states = new Map<string, PvpRecord>();
@@ -142,13 +144,25 @@ export function duelArchiveSize(): number {
 function stateOf(pid: string): PvpRecord {
   let r = states.get(pid);
   if (!r) {
-    r = { challengeCount: 0, winCount: 0, score: 0, logs: [], bought: 0, claimedMilestones: [], claimedShengya: [] };
+    r = { challengeCount: 0, winCount: 0, score: 0, logs: [], bought: 0, claimedMilestones: [], claimedShengya: [], signedUp: false };
     states.set(pid, r);
   }
   if (!Array.isArray(r.claimedMilestones)) r.claimedMilestones = [];
   if (!Array.isArray(r.claimedShengya)) r.claimedShengya = [];
   if (!Number.isFinite(r.bought)) r.bought = 0;
+  if (typeof r.signedUp !== 'boolean') r.signedUp = false;
   return r;
+}
+
+/**
+ * 第 290 轮：C2S_633 报名。官服口径（arena.md 取证）：isBaoMing 是客户端唯一写入口，
+ * 初值 -1 表示未报名（ArenaThisSeverView 见 -1 就弹报名面板），报名成功后由服务端推 1。
+ */
+export function pvpSignUp(pid: string | null | undefined): boolean {
+  if (!pid) return false;
+  const s = stateOf(String(pid));
+  s.signedUp = true;
+  return true;
 }
 
 /** 单测重置：清空全部进程内 PvP 状态（不影响 world.json）。 */
@@ -279,10 +293,15 @@ export function arenaStatusFor(pid: string | null | undefined, hot: boolean): Re
       count: m.count,
       rewardstate: claimed.includes(m.count) ? 2 : win >= m.count ? 1 : 0,
     })),
-    winCount: win, isBaoMing: 0, baomingCount: 0, leftTime: '0',
+    // 第 290 轮：报名态语义按官服实测修正 —— 未报名 isBaoMing=-1（客户端据此弹报名面板）、
+    //   报名后 1；以前恒 0 会让挑战按钮跳过报名、报名红点（ArenaManager.onGetArenaBtnRed(2)）永不亮。
+    winCount: win,
+    isBaoMing: s?.signedUp ? 1 : -1,
+    baomingCount: s?.signedUp ? 1 : 0,
+    leftTime: '',
     canBuyCount: pid ? canBuyCountOf(pid) : 0,
   };
-  if (hot) body.type = 0;
+  if (hot) body.type = s?.signedUp ? 0 : -1;
   return body;
 }
 
