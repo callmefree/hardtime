@@ -12828,10 +12828,19 @@ const handlers: Record<number, Handler> = {
     if (!p) return;
     const want = (Array.isArray(d?.uuid) ? d.uuid : []) as string[];
     const addList: Record<string, unknown>[] = [];
+    const removed: string[] = [];
+    let gotMoney = 0;
     for (const id of want) {
       const drop = ctx.drops.get(id);
       if (!drop) continue;
       ctx.drops.delete(id);
+      removed.push(id);
+      // r309 官服：钱是可拾取掉落物（tId 10002 绑钻 / 10003 金币），拾取时才入账
+      if (drop.tId === '10002' || drop.tId === '10003') {
+        if (drop.tId === '10002') p.money += drop.count; else p.gold += drop.count;
+        gotMoney += drop.count;
+        continue;
+      }
       let rec = p.items.find((it) => it.tempId === drop.tId && (it.bag ?? 0) === 0);
       if (rec) rec.count += drop.count;
       else {
@@ -12849,8 +12858,14 @@ const handlers: Record<number, Handler> = {
       });
     }
     world.save();
-    ctx.send(55, { uuid: [] }, 0, uuid);
+    // 官服拾取四连帧顺序（20261124-s1 三次拾取实测）：21（移除地上实体）→ 10（入包）→ 15（货币）→ 55（回执）
+    if (removed.length) ctx.send(21, { strs: removed }, 0, 0);
     if (addList.length) ctx.send(10, { addList, delList: [], uptList: [], operate: 1 }, 0, 0);
+    if (gotMoney > 0) {
+      pushCurrencyPack(ctx, p);
+      ctx.send(33, wvInt2Msg(0, 13), 0, 0);
+    }
+    ctx.send(55, { uuid: [] }, 0, uuid);
     // 第 289 轮：「交物品」类任务（F_SubmitItem）以前只能等 aiStep 的 2 秒节流 tick 复核，
     //   拾取后进度条要延迟 0~2s 才动。这里拾到东西立刻复核一次（没变化的不会推帧）。
     if (addList.length) refreshStateTasks(ctx, 'pickup');
@@ -14646,6 +14661,20 @@ const handlers: Record<number, Handler> = {
           world.save();
           act = `wear ${eqId} bag${bagW}#${slot} lv${itemLvW} atk${minAtkW}~${maxAtkW} def${defW}`;
         } else act = `fail wear ${eqId}`;
+      } else if (cmd.cmd === 'addDrop') {
+        // addDrop,<uuId>,<tId>,<count>,<x>,<y>（r309）：把「官服 S2C_18 公告过的掉落物」按官服原 uuid/坐标
+        // 注入我方世界。回放器只重放 C2S，官服 C2S_55 拾取的 uuid 在我方世界里本不存在 ⇒ 拾取链
+        // （21 移除 / 10 入包 / 15 货币 / 33 提示）整段对不出来。这是回放态的补齐，不改产品行为。
+        const [du, dt, dc, dx, dy] = cmd.args;
+        if (du && dt) {
+          ctx.drops.set(String(du), {
+            tId: String(dt),
+            count: Math.max(1, Math.trunc(Number(dc) || 1)),
+            x: Math.trunc(Number(dx) || 0),
+            y: Math.trunc(Number(dy) || 0),
+          });
+          act = `addDrop ${du} ${dt}x${dc || 1}@${dx},${dy}`;
+        } else act = 'fail addDrop';
       } else if (cmd.cmd === 'bsAdd') {
         // bsAdd,<tempId>,<n>：发宝石之尘 50001 / 多彩材料 I0000001 等（纯数字与 I 前缀都进 0 号包）。
         const id = String(cmd.args[0] ?? '').trim();
@@ -15665,7 +15694,17 @@ function autoAcceptMainlineTasks(ctx: Ctx, p: PlayerRecord): void {
 /** 怪物 AI：索敌（3 格内）→ 靠近（一格一跳）→ 相邻就砍。客户端只管播动作。 */
 
 /** 属性变化按原版通道分发：货币走 S2C_15，其余走 S2C_11（客户端两者都是 setPlayerAttr） */
-const CURRENCY_KEYS = new Set([10001, 10002, 10003, 10004, 10023]);
+// r309 官服 S2C_15 实测（20261124-s1 全量 x2041 帧）：货币通道承载的是**28 键全包**
+// （10011..10066 声望/活动币 + 10002/10004 钱包绑定币 + 10201/10202 + 11004/11005），
+// 旧集合只有 5 个键 ⇒ pushCurrencyPack 里 10011..10066 被当成普通属性塞进 S2C_11（官服 11 里没有这些键）。
+const CURRENCY_KEYS = new Set([
+  10001, 10002, 10003, 10004, 10023,
+  10011, 10012, 10013, 10014, 10015, 10018, 10019, 10020,
+  10034, 10036, 10037, 10039, 10040,
+  10054, 10055, 10056, 10057,
+  10060, 10061, 10062, 10065, 10066,
+  10201, 10202, 11004, 11005,
+]);
 // 第 226 轮（货币口径方案 A：一袋双键镜像）：store 只有 money/gold 两袋，客户端是四个独立字段
 // 10001 钻石 / 10002 绑钻 / 10003 金币 / 10004 绑金。历史上扣费别名被复用到显示键，
 // 出现过「扣金币只推绑金键(10004)」「扣钻石只推绑钻键(10002)」⇒ HUD 半边不刷新。
@@ -16253,27 +16292,28 @@ function onMonsterDead(ctx: Ctx, id: string) {
     ctx.log(`DROP money clamp ${roll.money} -> ${moneyCap} (monLv=${def?.lv ?? 1})`);
     roll.money = moneyCap;
   }
+  // r309 官服掉落口径（20261124-s1 实测）：钱不是杀怪直接入账，而是作为**地上掉落物**下发
+  //   S2C_18{itemList:[{uuId,tId:'10002',count,x,y,canPickup:0,owner:'',protectedTime:'0'}]}（官方 190 帧全是这形状），
+  //   客户端靠近后发 C2S_55 拾取，服务端才回 S2C_21（移除实体）+ S2C_10（入包）+ S2C_15（货币）+ S2C_55（回执）。
+  //   我方此前「杀怪即加钱」既没有地上实体也没有 21/15 链，官服对拍里 18/10/15/33 四个号都缺帧。
+  const droppedItems: Array<{ uuId: string; tId: string; count: number; x: number; y: number; canPickup: number; owner: string; protectedTime: string }> = [];
   if (roll.money > 0) {
-    p.money += roll.money;
-    // 第 228 轮：14658 那帧 attrsOf 推的是掉钱**之前**的值，之后加钱不再推 ⇒ 每次杀怪 HUD 都差一笔。
-    // r301 官服锚点：官服杀怪掉钱推 28 键全包 S2C_15（x2041，键序同 S2C_3 currencies）+ 恒定
-    // S2C_33{it1:0,it2:13}（getitem 日志文案，客户端只判 it2>0）。两帧都在这里补齐。
-    pushCurrencyPack(ctx, p);
-    ctx.send(33, wvInt2Msg(0, 13), 0, 0);
+    const moneyDropId = `money-${id}-${Date.now().toString(36)}`;
+    ctx.drops.set(moneyDropId, { tId: '10002', count: roll.money, x: m.x, y: m.y });
+    droppedItems.push({ uuId: moneyDropId, tId: '10002', count: roll.money, x: m.x, y: m.y, canPickup: 0, owner: '', protectedTime: '0' });
   }
-  if (roll.items.length) {
-    const dropIds: string[] = [];
-    const itemList = roll.items.map((d, i) => {
-      const dropId = `drop-${id}-${i}-${Date.now()}`;
-      const x = m.x + (i === 0 ? 0 : i);
-      ctx.drops.set(dropId, { tId: d.tempId, count: d.count, x, y: m.y });
-      dropIds.push(dropId);
-      return { uuId: dropId, tId: d.tempId, count: d.count, x, y: m.y, canPickup: 1, owner: p.id, protectedTime: '0' };
-    });
-    ctx.send(18, { mapId: String(p.mapId), itemList }, 0, 0);
-    ctx.log(`DROP ${m.tId} money=${roll.money} items=${roll.items.map((d) => `${d.tempId}x${d.count}`).join(',')}`);
+  for (let i = 0; i < roll.items.length; i++) {
+    const d = roll.items[i];
+    const dropId = `drop-${id}-${i}-${Date.now().toString(36)}`;
+    const x = m.x + (i === 0 ? 0 : i);
+    ctx.drops.set(dropId, { tId: d.tempId, count: d.count, x, y: m.y });
+    droppedItems.push({ uuId: dropId, tId: d.tempId, count: d.count, x, y: m.y, canPickup: 0, owner: '', protectedTime: '0' });
+  }
+  if (droppedItems.length) {
+    ctx.send(18, { mapId: String(p.mapId), itemList: droppedItems }, 0, 0);
+    ctx.log(`DROP ${m.tId} money=${roll.money} items=${roll.items.map((d) => `${d.tempId}x${d.count}`).join(',') || '(none)'} drops=${droppedItems.length}`);
   } else {
-    ctx.log(`DROP ${m.tId} money=${roll.money} items=(none)`);
+    ctx.log(`DROP ${m.tId} money=0 items=(none)`);
   }
   world.save();
   // 副本：清光当前地图所有怪就结算
@@ -16518,22 +16558,24 @@ function monsterMsg(m: MonsterState, officialMap = false) {
     moveSpeed: officialMap ? MONSTER_SPEED_WIRE_OFFICIAL : MONSTER_SPEED_WIRE,
     lv: m.lv,
     death: 0,
-    canRelive: 0,
+    // r309 官服 S2C_17 逐字段实测（20261124-s1 全部 32 个 monsterMsg 样本）：
+    //   canRelive=1（不是 0）、group='3'、reliveTime=0、maxMp=maxHp、currMp=0、curEnergy=maxEnergy=0。
+    //   我方此前 canRelive=0/group=''/maxMp=0 三处与官服不同；energy 官服本身就是 0（MonsterData.energy 列
+    //   在官方表里也是空值），所以「能量待接表」这条其实是伪缺口，按实测写 0 即可。
+    canRelive: 1,
     curHp: String(m.hp),
     maxHp: String(m.maxHp),
     reliveTime: 0,
     monsterName: '',
-    group: '',
+    group: '3',
     belongTo: '',
     buffs: [],
     canSeenPlayerIds: [],
     points: [],
-    // r292 官服对齐：官服 S2C_17 真下发能量与蓝条（MonsterData 的 energy 列我方还没接，先 0 值占位——
-    // 空字段会让客户端 updateAttValue 读 undefined 的路径依赖字段语义，官服形状为准）
     curEnergy: 0,
     maxEnergy: 0,
     currMp: 0,
-    maxMp: 0,
+    maxMp: Number(m.maxHp),
   };
 }
 

@@ -268,10 +268,12 @@ const item44 = {
     const mark = logMark();
     api.clear();
     await api.send(9, { str: "swAdd," + type + "," + amount });
-    await api.wait(() => api.hits(11).length > 0 || api.hits(225).length > 0, 5000);
+    await api.wait(() => api.hits(11).length > 0 || api.hits(15).length > 0 || api.hits(225).length > 0, 5000);
     const seg = logSince(mark);
     const line = (seg.match(/GM [^\n]*swAdd[^\n]*/g) ?? []).pop() ?? null;
-    const a11 = api.last(11);
+    // r309：声望点键 10011..10066 属官服 S2C_15 货币族（20261124-s1 的 15 帧 = 28 键全包），
+    //   我方 r309 起按官服口径把这一族从 11 挪到 15 ⇒ 两个通道都读，谁带这个键就用谁。
+    const a11 = api.last(15) ?? api.last(11);
     const a225 = api.last(225);
     const pts11 = a11 && a11.d ? (a11.d.attrs ?? []).find((a) => Number(a.key) === type) : null;
     const gotPts = pts11 ? Number(pts11.value) : null;
@@ -281,7 +283,7 @@ const item44 = {
     const wantLv = swExpectLevel(type, amount);
     const gotLv = a225 && a225.d ? Number(a225.d.it2) : null;
     ev.push("swAdd type=" + type + " n=" + amount + " 日志=" + tail(line, 160));
-    ev.push("S2C_11 type=" + type + " 点数=" + gotPts + " 存档点数=" + storedPts);
+    ev.push("S2C_15/11 type=" + type + " 点数=" + gotPts + " 存档点数=" + storedPts);
     ev.push("S2C_225 it1=" + (a225 && a225.d ? a225.d.it1 : "none") + " it2=" + gotLv + " 配置推导等级=" + wantLv);
     if (gotPts !== amount || storedPts !== amount) {
       return { pass: false, evidence: ev, note: "点数额不符：帧=" + gotPts + " 存档=" + storedPts + " 期望=" + amount };

@@ -32,6 +32,10 @@ const LV0 = Number(arg('lv', '0'));
 // r295 装备对齐：--equip F02000005,F02000008,... 逐件发 GM wearEquip（bag=3 已穿戴，combatStatsOf 认）。
 // 官服清单来自 S2C_1 players[0].items（lv16 玩家 8 件 F02*/F03* bag=3）。
 const EQUIP = (arg('equip', '') || '').split(',').map((s) => s.trim()).filter(Boolean);
+// r309 掉落态复原：官服 C2S_55 拾取的 uuid 来自官服 S2C_18 公告（uuId 是官服随机串，我方世界本来没有）。
+// --seed-drops 1（默认开）时，在钉位/等级/装备复原之后用 GM addDrop 把官服 18 帧公告的掉落物按原
+// uuid/坐标灌进我方世界，否则拾取链（21 移除 / 10 入包 / 15 货币 / 33 提示）整段对不出来。
+const SEED_DROPS = arg('seed-drops', '1') !== '0';
 if (!IN || !OUT) { console.error('need --in --out'); process.exit(2); }
 
 const root = protobuf.loadSync('proto/hot/gamepb.proto');
@@ -57,6 +61,19 @@ const norm = frames.map((f) => {
 }).filter(Boolean);
 
 const c2sFrames = norm.filter((f) => f.dir === 'C2S');
+
+// 官服掉落实例（S2C_18 itemList）：只取本次回放窗口内公告过的
+const t18 = root.lookupType(msgmap.resp['18']);
+const offDrops = [];
+for (const f of norm) {
+  if (f.dir !== 'S2C' || f.id !== 18) continue;
+  try {
+    const o = t18.toObject(t18.decode(f.body), { longs: false, defaults: false });
+    for (const d of o.itemList ?? []) {
+      if (d.uuId && d.tId) offDrops.push({ uuId: String(d.uuId), tId: String(d.tId), count: Number(d.count ?? 1), x: Number(d.x ?? 0), y: Number(d.y ?? 0) });
+    }
+  } catch { /* 坏帧忽略 */ }
+}
 console.log(`frames in range=${norm.length} c2s=${c2sFrames.length} s2c=${norm.length - c2sFrames.length}`);
 
 // 身份重映射：解码→改字段→重编码（proto3 keepCase 无关，字段名按 msgmap）
@@ -167,6 +184,23 @@ for (const rawF of c2sFrames) {
       await sleep(120);
     }
     if (EQUIP.length) await sleep(600);
+    // r309：把官服公告过的掉落物灌进我方世界（GM addDrop），让官服 C2S_55 的 uuid 能命中
+    if (SEED_DROPS && offDrops.length) {
+      const t9 = root.lookupType(msgmap.req['9']);
+      for (const d of offDrops) {
+        const body9 = Buffer.from(t9.encode(t9.fromObject({ str: `addDrop,${d.uuId},${d.tId},${d.count},${d.x},${d.y}` })).finish());
+        const head9 = Buffer.alloc(8);
+        head9.writeInt16LE(body9.length + 6, 0);
+        head9.writeInt16LE(3, 2);
+        head9.writeInt16LE(9, 4);
+        head9.writeInt16LE(0, 6);
+        out.push({ t: new Date().toISOString(), ms: Date.now(), dir: 'C2S', seq: ourSeq, len: body9.length + 8, hex: Buffer.concat([head9, body9]).toString('hex') });
+        ws.send(Buffer.concat([head9, body9]));
+        await sleep(8);
+      }
+      console.log(`seeded drops=${offDrops.length}`);
+      await sleep(400);
+    }
     continue;
   }
   if (lastMs !== null) {

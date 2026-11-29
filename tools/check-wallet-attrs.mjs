@@ -91,7 +91,10 @@ ck('静态：grantSignItems 的 10004 归 gold', /tid === '10004'\).*p\.gold \+=
 const dropBlock = sliceBetween(idx, 'function grantDropRows(', 'function fubenIds(');
 ck('静态：grantDropRows 认 10004 且归 gold', /tempId === '10003' \|\| tempId === '10004'/.test(dropBlock));
 ck('静态：grantDropRows 改完钱袋会推送', dropBlock.includes('pushWalletAll(ctx, p)'));
-ck('静态：杀怪掉钱后补推 money（原来推的是掉钱前的值）', /if \(roll\.money > 0\)[\s\S]{0,260}pushCurrencyPack\(ctx, p\);/.test(idx));
+// r309 官服掉落口径：钱不再杀怪即入账，而是作为 tId 10002 的地上掉落物（S2C_18）下发，
+// 客户端 C2S_55 拾取时才入账并推 28 键货币包。静态断言随之改判「拾取路径补推货币」。
+ck('静态：拾取钱后补推货币包（官服 15 帧 28 键，r309 起走 C2S_55→入账→pushCurrencyPack）', /gotMoney > 0\)[\s\S]{0,200}pushCurrencyPack\(ctx, p\);/.test(idx));
+ck('静态：杀怪掉落钱走地上实体 tId 10002（官服 S2C_18 形状）', /tId: '10002'/.test(idx) && /canPickup: 0, owner: ''/.test(idx));
 ck('静态：全仓不再有「else p.money += n」式兜底吞掉 10004', !/else p\.money \+= n;/.test(idx));
 
 // ---------- 运行时（可选，连指定端口） ----------
