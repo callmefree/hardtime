@@ -15666,6 +15666,40 @@ const CURRENCY_KEYS = new Set([10001, 10002, 10003, 10004, 10023]);
 function pushMoneyAll(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
   pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }, { key: 10002, value: String(p.money) }], uuid);
 }
+// r301 官服货币包锚点：官服杀怪掉钱推的 S2C_15 是「28 键全包」（20261124-s1 段1 x2041 帧、
+// 每键 x2041 同序 = S2C_3 currencies 键序），不是单键增量。杀怪掉钱路径用它对齐帧形状。
+function pushCurrencyPack(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
+  pushAttrs(ctx, p.id, [
+    { key: 10011, value: String(swPointsOf(p, 10011)) },
+    { key: 10013, value: String(swPointsOf(p, 10013)) },
+    { key: 10056, value: '0' },
+    { key: 10012, value: String(swPointsOf(p, 10012)) },
+    { key: 10018, value: String(swPointsOf(p, 10018)) },
+    { key: 10057, value: '0' },
+    { key: 10015, value: String(swPointsOf(p, 10015)) },
+    { key: 10019, value: String(swPointsOf(p, 10019)) },
+    { key: 10055, value: '0' },
+    { key: 10020, value: String(swPointsOf(p, 10020)) },
+    { key: 10014, value: String(swPointsOf(p, 10014)) },
+    { key: 10054, value: '0' },
+    { key: 11005, value: '0' },
+    { key: 10061, value: '0' },
+    { key: 10060, value: '0' },
+    { key: 11004, value: '0' },
+    { key: 10039, value: '0' },
+    { key: 10062, value: '0' },
+    { key: 10034, value: '0' },
+    { key: ATT.money, value: String(p.money) },
+    { key: ATT.gold, value: String(p.gold) },
+    { key: 10201, value: String(p.wallets?.[10201] ?? 0) },
+    { key: 10040, value: '0' },
+    { key: 10065, value: '0' },
+    { key: 10036, value: '0' },
+    { key: 10037, value: '0' },
+    { key: 10202, value: String(p.wallets?.[10202] ?? 0) },
+    { key: 10066, value: '0' },
+  ], uuid);
+}
 function pushGoldAll(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
   pushAttrs(ctx, p.id, [{ key: 10003, value: String(p.gold) }, { key: 10004, value: String(p.gold) }], uuid);
 }
@@ -16195,10 +16229,9 @@ function onMonsterDead(ctx: Ctx, id: string) {
   if (roll.money > 0) {
     p.money += roll.money;
     // 第 228 轮：14658 那帧 attrsOf 推的是掉钱**之前**的值，之后加钱不再推 ⇒ 每次杀怪 HUD 都差一笔。
-    pushMoneyAll(ctx, p);
-    // r301 官服锚点：官服每杀一只怪推 S2C_33{it1:0,it2:13}（20261124-s1 段1 x1391 恒同值，
-    // 客户端 netFun[S2C_33] 只判 it2>0 拼文案进 getitem 日志）。我方只在 bsGrant 等道具发放时推，
-    // 杀怪掉钱这条路没有 33 ⇒ 官服 x1391 vs 我方 0。it2=13 是官服恒定文案参数（金额提示）。
+    // r301 官服锚点：官服杀怪掉钱推 28 键全包 S2C_15（x2041，键序同 S2C_3 currencies）+ 恒定
+    // S2C_33{it1:0,it2:13}（getitem 日志文案，客户端只判 it2>0）。两帧都在这里补齐。
+    pushCurrencyPack(ctx, p);
     ctx.send(33, wvInt2Msg(0, 13), 0, 0);
   }
   if (roll.items.length) {

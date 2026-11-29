@@ -91,7 +91,7 @@ ck('静态：grantSignItems 的 10004 归 gold', /tid === '10004'\).*p\.gold \+=
 const dropBlock = sliceBetween(idx, 'function grantDropRows(', 'function fubenIds(');
 ck('静态：grantDropRows 认 10004 且归 gold', /tempId === '10003' \|\| tempId === '10004'/.test(dropBlock));
 ck('静态：grantDropRows 改完钱袋会推送', dropBlock.includes('pushWalletAll(ctx, p)'));
-ck('静态：杀怪掉钱后补推 money（原来推的是掉钱前的值）', /if \(roll\.money > 0\)[\s\S]{0,160}pushMoneyAll\(ctx, p\);/.test(idx));
+ck('静态：杀怪掉钱后补推 money（原来推的是掉钱前的值）', /if \(roll\.money > 0\)[\s\S]{0,260}pushCurrencyPack\(ctx, p\);/.test(idx));
 ck('静态：全仓不再有「else p.money += n」式兜底吞掉 10004', !/else p\.money \+= n;/.test(idx));
 
 // ---------- 运行时（可选，连指定端口） ----------

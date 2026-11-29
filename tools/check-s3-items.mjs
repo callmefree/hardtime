@@ -28,6 +28,17 @@ const ok = (name, cond, extra = '') => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const readWorld = () => JSON.parse(readFileSync(WORLD, 'utf8'));
+// r301 P0-1 debounce：save() 改 markDirty + 1s 异步写。「ack 后裸 readWorld()」读到旧值。
+// 有界轮询（40ms 步长 / ≤3000ms），超时返回最后快照让原断言照旧失败（bank 554 模板）。
+const waitWorld = async (pred, timeoutMs = 3000) => {
+  const t0 = Date.now();
+  for (;;) {
+    const w = readWorld();
+    if (pred(w)) return w;
+    if (Date.now() - t0 > timeoutMs) return w;
+    await sleep(40);
+  }
+};
 const findPlayer = (w, pid) => (w.players ?? []).find((p) => p.id === pid) ?? null;
 const itemOf = (p, uuid) => (p.items ?? []).find((x) => String(x.uuid) === String(uuid)) ?? null;
 const itemsOf = (p, tempId) => (p.items ?? []).filter((x) => x.tempId === tempId);
@@ -126,7 +137,7 @@ api.inbox.length = 0;
 await api.send(52, { uuid: e1.uuid, currIndexX: e1.bag ?? 4, currIndexY: e1.slot ?? 0, tarIndexX: 2, tarIndexY: 0 });
 const f10 = await api.waitFor(10);
 const f11 = await api.waitFor(11, 1500);
-let w = readWorld(); let p = findPlayer(w, PID);
+let w = await waitWorld((w) => { const pp = findPlayer(w, PID); const it = pp && itemOf(pp, e1.uuid); return !!it && Number(it.bag) === 2 && Number(it.slot) === 0; }); let p = findPlayer(w, PID);
 const s1 = itemOf(p, e1.uuid);
 ok('52 穿装备有 S2C_10 回帧', !!f10, f10 ? 'code=' + f10.code : 'no frame');
 ok('52 穿装备后存档在 body 装备位 (2,0)', !!s1 && Number(s1.bag) === 2 && Number(s1.slot) === 0, s1 ? 'bag=' + s1.bag + ' slot=' + s1.slot : 'missing');
@@ -140,7 +151,7 @@ api.inbox.length = 0;
 await api.send(51, { uuid: e1.uuid, currIndexX: 2, currIndexY: 0 });
 const g10 = await api.waitFor(10);
 const g11 = await api.waitFor(11, 1500);
-w = readWorld(); p = findPlayer(w, PID);
+w = await waitWorld((w) => { const pp = findPlayer(w, PID); const it = pp && itemOf(pp, e1.uuid); return !!it && Number(it.bag) === 4 && Number.isInteger(it.slot) && it.slot >= 0; }); p = findPlayer(w, PID);
 const s2 = itemOf(p, e1.uuid);
 ok('51 脱装备有 S2C_10 回帧', !!g10, g10 ? 'code=' + g10.code : 'no frame');
 ok('51 脱装备后回到装备包（bag=4 且 slot>=0）', !!s2 && Number(s2.bag) === 4 && Number.isInteger(s2.slot) && s2.slot >= 0, s2 ? 'bag=' + s2.bag + ' slot=' + s2.slot : 'missing');
@@ -163,7 +174,7 @@ api.inbox.length = 0;
 const seq152 = await api.send(152, { strValue: MAIL1 });
 const m152 = await api.waitFor(152);
 const m10a = await api.waitFor(10, 1500);
-w = readWorld(); p = findPlayer(w, PID);
+w = await waitWorld((w) => countOf(findPlayer(w, PID), 'I0110107') === beforeMail + 2); p = findPlayer(w, PID);
 ok('152 单领回 ItemsResp', !!m152 && Array.isArray(m152.data?.items), m152 ? 'items=' + (m152.data?.items?.length ?? 0) : 'no frame');
 ok('152 回包 seq == 请求 seq（回调式协议必须回显）', !!m152 && Number(m152.uuid) === Number(seq152), m152 ? 'req=' + seq152 + ' resp=' + m152.uuid : 'no frame');
 ok('152 领取后背包 S2C_10 增量存在（P1：原来只回 ItemsResp，背包行不刷新）', !!m10a && ((m10a.data?.addList) || []).some((x) => x.tempId === 'I0110107'), m10a ? 'addList=' + JSON.stringify((m10a.data?.addList || []).map((x) => [x.tempId, x.count])) : 'no frame');
@@ -174,7 +185,7 @@ ok('S2C_10 新道具坐标 tar == curr', !!addCoord && Number(addCoord.tarIndexX
 api.inbox.length = 0;
 await api.send(152, { strValue: MAIL1 });
 const m152b = await api.waitFor(152);
-w = readWorld(); p = findPlayer(w, PID);
+w = await waitWorld((w) => countOf(findPlayer(w, PID), 'I0110107') === beforeMail + 2); p = findPlayer(w, PID);
 // 回包是 ItemsResp，空 items 会被 protobuf 省略（decode 后字段不存在），所以按「长度为 0」而不是「等于 -1」判
 ok('152 重复领取幂等（第二次 items 为空、数量不变）', !!m152b && (m152b.data?.items?.length ?? 0) === 0 && countOf(p, 'I0110107') === beforeMail + 2, 'items=' + (m152b?.data?.items?.length ?? 0) + ' count=' + countOf(p, 'I0110107'));
 
@@ -220,7 +231,13 @@ if (cand) {
   const m222 = await api.waitFor(222);
   const c11 = await api.waitFor(11, 1500);
   const c10 = await api.waitFor(10, 1500);
-  w = readWorld(); p = findPlayer(w, PID);
+  const purseW = purseOf(cand.moneyType);
+  w = await waitWorld((w) => {
+    const pp = findPlayer(w, PID);
+    const val = purseW === 'gold' ? Number(pp.gold ?? 0) : Number(pp.money ?? 0);
+    const base = purseW === 'gold' ? goldBefore : moneyBefore;
+    return val === base - cand.price && countOf(pp, cand.itemId) === stockBefore + (cand.itemCount || 1) && Number(pp.shopBought?.[cand.shopId] ?? 0) >= 1;
+  }); p = findPlayer(w, PID);
   const purse = purseOf(cand.moneyType);
   const after = purse === 'gold' ? Number(p.gold ?? 0) : Number(p.money ?? 0);
   const before = purse === 'gold' ? goldBefore : moneyBefore;
