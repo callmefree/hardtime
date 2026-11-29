@@ -15695,7 +15695,7 @@ function pushBuff(ctx: Ctx, tId: string, ms: number) {
   }, ms);
 }
 
-const AI_TICK = 2000;
+const AI_TICK = Number(process.env.AI_TICK ?? 8000);
 // 索敌半径取 MonsterData.alertDistance，但夹在 2.5~5 格：官方表里 lv1 怪 alertDistance=10（单位应比格子大），
 // 直接照搬会让一进图的怪全部冲过来。视觉距离用 AGGRO_VISION 控制「多远的怪才会被推送移动」。
 const AGGRO_MIN = 2.5;
@@ -15744,7 +15744,7 @@ const AOI_RECYCLE = 22;     // 更远的怪直接搬到玩家身边复用，不�
 const MONSTER_SPEED_WIRE = 3;
 let aoiSeq = 0;
 
-function startMonsterAI(ctx: Ctx) {
+function startMonsterAI(ctx: Ctx) { // r295: AI_TICK 2s→8s（官服同怪移动帧间隔中位 8.4s，20261124-s1 实测）
   if (ctx.aiTimer) return;
   let busy = false;
   ctx.aiTimer = setInterval(() => {
@@ -15764,6 +15764,9 @@ function aggroOf(mdef: MonsterDef | undefined): number {
 function sendMonsterStep(ctx: Ctx, m: MonsterState, nx: number, ny: number) {
   const fr = m.x;
   const fy = m.y;
+  // r296：官服 13 帧一帧多步（点数 2~5）。从起点到终点按 Bresenham 式直线插步，
+  // 每步一个点（含起点），帧形与官服「75,35→74,35→73,35」一致。
+  const steps = Math.max(1, Math.max(Math.abs(nx - fr), Math.abs(ny - fy)));
   m.x = nx; m.y = ny;
   // 客户端要求 points 至少 2 个点：Thing.addWalkPath 只读 points[1] 当终点，单点帧会让
   // 目标节点位移到 NaN ⇒ 怪物从画面上消失（真机实测：怪走一步就看不见）。
@@ -15775,11 +15778,19 @@ function sendMonsterStep(ctx: Ctx, m: MonsterState, nx: number, ny: number) {
   // 而 ThingUtils.logicPos2PixesPos(x,y) = { x:(x+.5)*CELL_WIDTH, y:-(y+.5)*CELL_HEIGHT }
   // ⇒ 线上 px/py 必须是「格心 × 60 的正数」，py 写负号会把怪插到画面另一侧（看不见但能打人）。
   const pt = (x: number, y: number) => ({ x: Math.trunc(x), y: Math.trunc(y), px: Math.round((x + 0.5) * 60), py: Math.round((y + 0.5) * 60) });
+  // r296：官服多点路径（点数 2~5）。把起终点直线插步：points[i] = 起点 + i/steps × 位移，
+  // 末点必为 (nx,ny)。官服「86,39→85,38→84,37」即 2 步直线。
+  const pts: ReturnType<typeof pt>[] = [pt(fr, fy)];
+  for (let s = 1; s <= steps; s++) {
+    const ix = Math.round(fr + ((nx - fr) * s) / steps);
+    const iy = Math.round(fy + ((ny - fy) * s) / steps);
+    pts.push(pt(ix, iy));
+  }
   ctx.send(13, {
     ...(blankResp(13) ?? {}),
     id: m.id,
     mapId: String(ctx.player!.mapId),
-    points: [pt(fr, fy), pt(nx, ny)],
+    points: pts,
   }, 0, 0);
 }
 
@@ -15995,8 +16006,10 @@ function aiStep(ctx: Ctx) {
       continue;
     }
     // 靠近：moveSpeed 快的怪一步走两格
-    const stepLen = Math.min(2, Math.max(1, Math.round((mdef?.moveSpeed ?? 1) * 1.2)));
-    const step = Math.min(stepLen, dist);
+    // r296：官服 13 帧一帧 2~4 步（点数 2/3/4/5 = 步数 1/2/3/4，官服 tick 8.4s × 速度）。
+    // 我方 AI_TICK=8000 对齐后步长上限 2→4，且把整段路径排进 points（sendMonsterStep 逐点插帧）。
+    const stepLen = Math.min(4, Math.max(2, Math.round((mdef?.moveSpeed ?? 1) * 8)));
+    const step = Math.min(stepLen, Math.ceil(dist));
     const nx = Math.round(m.x + (dx / dist) * step);
     const ny = Math.round(m.y + (dy / dist) * step);
     if (nx === m.x && ny === m.y) continue;
