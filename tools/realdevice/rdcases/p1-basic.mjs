@@ -5,7 +5,36 @@
 //
 // 每项 { id, name, device:false, run(api) -> { pass, evidence, note } }；pass=null 表示 SKIP。
 // api 来自 tools/realdevice/rd-proto.mjs；证据三证：TRAFFIC_LOG 帧 / 服务端日志 / 存档回读。
-import { readWorld, readServerLog, playerOf, attrOf, slotOf, tail, configRows, walletOf, bagCount, parseItems } from '../rd-case-lib.mjs';
+import { statSync } from 'node:fs';
+import { readWorld, readServerLog, playerOf, attrOf, slotOf, tail, configRows, walletOf, bagCount, parseItems, WORLD, sleep } from '../rd-case-lib.mjs';
+// ── r300 P0-1：world.save() 已是 markDirty + 1s debounce 异步原子写 ──────────────
+// 旧写法「收到 ack 后立刻 readFileSync(world.json)」读到的是 flush 之前的旧内容（r299 起整批假红）。
+// 断言用的存档回读统一改成有界轮询（40ms 步长 / ≤3000ms）：等到期望字段露面再取快照；
+// 超时返回最后一次快照，让原断言照旧失败 —— 不吞错、不放宽、不删断言。
+const waitPlayer = async (api, pred, timeoutMs = 3000) => {
+  const t0 = Date.now();
+  for (;;) {
+    const p = playerOf(readWorld(), api);
+    if (pred(p)) return p;
+    if (Date.now() - t0 > timeoutMs) return p;
+    await sleep(40);
+  }
+};
+const worldMtime = () => { try { return statSync(WORLD).mtimeMs; } catch { return 0; } };
+/** 负向断言（要求「存档不变」）专用：等文件静止 ≥1 个 debounce 窗口（1s + 余量）再取快照。
+ * 若服务端真的半写了存档，flush 会在 1s 内改写文件 ⇒ 这里等到新内容，断言照旧变红；
+ * 若一直静止 ⇒ 旧快照就是拒绝后的真实状态（等价于 r299 之前的同步写语义）。 */
+const waitQuiet = async (quietMs = 1300, timeoutMs = 3000) => {
+  const t0 = Date.now();
+  let m = worldMtime();
+  let quietFrom = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    await sleep(40);
+    const n = worldMtime();
+    if (n !== m) { m = n; quietFrom = Date.now(); continue; }
+    if (Date.now() - quietFrom >= quietMs) return;
+  }
+};
 // ── 0.4 GM 发放（无设备即可） ─────────────────────────────────────────────
 // 判据：①审计行 GM ... cmd=addItem args=10002|1000 act=give 10002x1000
 //       ②S2C_15 里 key=10002 的值 = 基线 money+1000 ③存档回读 p.money 同步 +1000
@@ -39,7 +68,8 @@ const item04 = {
     const m10001 = attrOf(f15, 10001);
     ev.push('S2C_15 key=10001 value=' + m10001 + ' 与 10002 镜像一致=' + (m10001 === money1));
     // ④ 存档回读（注意 ②③④ 不独立：money1 与 money2 同源于 p.money，存档回读只证明落盘）
-    const after = playerOf(readWorld(), api);
+    // r300 P0-1：GM addItem 的 world.save() 是 debounce 异步落盘 ⇒ 有界轮询等 money 到位
+    const after = await waitPlayer(api, (p) => Number(p.money ?? 0) === money0 + 1000);
     const money2 = Number(after.money ?? 0);
     ev.push('world.json money=' + money2 + ' (delta ' + (money2 - money0) + ')');
     // ③b 独立性：10001/10002 同源于 p.money、10003/10004 同源于 p.gold。只用一次 money 造数
@@ -53,7 +83,9 @@ const item04 = {
     const fGold = okGold ? api.resps(15).filter((h) => attrOf(h, 10003) !== null).pop() : null;
     const g10003 = fGold ? attrOf(fGold, 10003) : null;
     const g10004 = fGold ? attrOf(fGold, 10004) : null;
-    const moneyAfterGold = Number(playerOf(readWorld(), api).money ?? 0);
+    // 等 gold +500 落盘（同一份快照里再看 money 是否被动过，等价于「金币键与 money 独立」）
+    const afterGold = await waitPlayer(api, (p) => Number(p.gold ?? 0) === gold0 + 500);
+    const moneyAfterGold = Number(afterGold.money ?? 0);
     ev.push('S2C_15 key=10003 ' + g10003 + ' / 10004 ' + g10004 + ' (gold baseline ' + gold0 + ', 期望 +500 via GM 10004)；money 未受影响=' + (moneyAfterGold === money2));
     const goldOk = !!fGold && g10003 === gold0 + 500 && g10004 === gold0 + 500 && moneyAfterGold === money2;
     const pass = money1 === money0 + 1000 && m10001 === money0 + 1000 && money2 === money0 + 1000 && !!line && goldOk;
@@ -136,7 +168,10 @@ const item32 = {
       const goldFrame = await api.wait(() => api.resps(15).some((h) => attrOf(h, 10004) !== null), 2000);
       await api.wait(() => api.resps(426).length > 0, 2000);
       const p2 = api.last(426)?.d ?? {};
-      const w1 = playerOf(readWorld(), api);
+      // r300 P0-1：430 的金币扣减是 debounce 落盘；被拒（reason=full）不写盘，等文件静止即可
+      let w1;
+      if (ackCode430 === -1) { await waitQuiet(); w1 = playerOf(readWorld(), api); }
+      else w1 = await waitPlayer(api, (p) => Number(p.gold ?? 0) !== gold0);
       const gold1 = Number(w1.gold ?? 0);
       const bought = Number(p2.zlHyd ?? 0) - Number(p1.zlHyd ?? 0);
       const g15 = goldFrame ? attrOf(api.resps(15).filter((h) => attrOf(h, 10004) !== null).pop(), 10004) : null;
@@ -219,7 +254,8 @@ const item32 = {
     ev.push('领后 426 剩余可领=' + (still1.join(',') || '(无)') + ' 档位翻转it2=2? ' + flipped);
     ev.push('serverlog: ' + line427);
     ev.push('领后 531 槽8=' + slot8b + ' / 剩余可领=' + still1.length + ' ⇒ ' + (redOk2 ? '一致' : '不一致'));
-    const after427 = playerOf(readWorld(), api);
+    // r300 P0-1：427 发货 + 存档都是 debounce 异步落盘 ⇒ 有界轮询等每类奖励到位
+    const after427 = await waitPlayer(api, (p) => Object.keys(want427).every((t) => walletOf(p, t) === bag427before[t] + want427[t]));
     const bag427after = {};
     for (const t of Object.keys(want427)) bag427after[t] = walletOf(after427, t);
     const bagBad427 = Object.keys(want427).filter((t) => bag427after[t] !== bag427before[t] + want427[t]);
@@ -275,6 +311,7 @@ const item33 = {
         await api.wait(() => api.resps(452).length > 0 || api.hits(20).length > 0, 3000);
         const rejectedF = api.resps(452).length === 0 && api.hits(20).length > 0 && Number(api.lastAny(20).code) === -1;
         const earlyLine = (readServerLog().slice(logF).match(/QD CLAIM too early id=\S+ day=\d+ login=\d+ makeup=1/) ?? ['(无)'])[0];
+        await waitQuiet(); // r300 P0-1：越权领取被拒（不写盘）⇒ 等文件静止再取「存档未变」的证据
         const grewF = (playerOf(readWorld(), api).qdClaimed ?? []).length !== claimed0.length;
         ev.push('补签越权负向：452 ' + futId + ' intValue=1 ⇒ 拒绝=' + rejectedF + ' 存档未变=' + !grewF);
         ev.push('serverlog: ' + tail(earlyLine));
@@ -291,6 +328,7 @@ const item33 = {
         await api.send(452, { strValue: claimedId, intValue: 0 });
         await api.wait(() => api.hits(20).length > 0, 3000);
         const rejected = api.hits(20).length > 0 && Number(api.lastAny(20).code) === -1;
+        await waitQuiet(); // r300 P0-1：重复领取被拒（不写盘）⇒ 等文件静止再取「存档未变」的证据
         const afterR = playerOf(readWorld(), api);
         const grew = (afterR.qdClaimed ?? []).length !== claimed0.length;
         ev.push('重复领取：S2C_20 code=' + (api.lastAny(20)?.code ?? 'none') + ' 存档未变=' + !grew);
@@ -323,7 +361,8 @@ const item33 = {
     ev.push('serverlog: ' + tail(line));
     // 452 成功后服务端会 pushQdInfo + pushRedPoint，531 就在当前缓冲里；先取快照再 clear。
     const rpAfterClaim = api.last(531)?.d?.list?.[0]?.list ?? null;
-    const after = playerOf(readWorld(), api);
+    // r300 P0-1：452 领奖写盘是 debounce 异步的 ⇒ 有界轮询等台账出现本档
+    const after = await waitPlayer(api, (p) => (p.qdClaimed ?? []).includes(cfgId));
     const claimed1 = after.qdClaimed ?? [];
     ev.push('world.json qdClaimed ' + claimed0.length + ' -> ' + claimed1.length + ' (含 ' + cfgId + '=' + claimed1.includes(cfgId) + ')');
     // ③ 领取后 451 状态
@@ -340,7 +379,7 @@ const item33 = {
     ev.push('531 槽6(签到)=' + slot6 + ' (剩余可领>0 时应为 1)');
     // 452 成功后 pushQdInfo + pushRedPoint（server/src/index.ts:13047-13048），531 必到；缺失即判不一致。
     const slotOk = slot6 === null ? false : (slot6 === 1) === (left > 0);
-    const after452 = playerOf(readWorld(), api);
+    const after452 = await waitPlayer(api, (p) => want452.every(([t, n]) => walletOf(p, t) === bag452before[t] + n));
     const bag452bad = want452.filter(([t, n]) => walletOf(after452, t) !== bag452before[t] + n);
     ev.push('452 发货核对（' + want452.length + ' 类）：' + want452.map(([t, n]) => t + ' ' + bag452before[t] + '→' + walletOf(after452, t) + '(期望+' + n + ')').join(', ') + ' ⇒ 不符=' + bag452bad.length);
     const grantOk452 = want452.length > 0 && bag452bad.length === 0;
@@ -421,7 +460,9 @@ const item39 = {
     const seg = readServerLog().slice(mark);
     const line = (seg.match(/CAREER FUND CLAIM[^\n]*/) ?? [])[0] ?? null;
     const code = api.lastAny(932)?.code ?? null;
-    const after = playerOf(readWorld(), api);
+    // r300 P0-1：932 的台账与发货是 debounce 异步落盘 ⇒ 有界轮询等到两者都到位
+    const after = await waitPlayer(api, (p) => (p.fundClaimed ?? []).map(String).includes(keyOf(target.id))
+      && (!rewardId || walletOf(p, rewardId) === cur0 + rewardN));
     const cur1 = rewardId ? walletOf(after, rewardId) : NaN;
     ev.push('932 领 id=' + target.id + ' 日志=' + (line ?? '(无)') + ' code=' + code + ' fundClaimed 含=' + (after.fundClaimed ?? []).includes(keyOf(target.id)));
     ev.push('奖励 ' + rewardId + ' ' + cur0 + '→' + cur1 + ' (期望 +' + rewardN + ', 配置 ' + (target.rewards ?? '') + ')');
@@ -507,6 +548,7 @@ const item310 = {
     const target = gifts.find((g) => expectRemain(g, ledger0) > 0) ?? null;
     if (!target) return { pass: null, evidence: ev.concat('1794 跳过：所有档位已买满（夹具耗尽），无法验证购买'), note: '所有世界 Boss 礼包档位已买满（需独立夹具重置 worldBoss.gift）' }; // order-audit 修法1：note 写跳过就别判 FAIL
     else {
+      let ledSeen = Number(ledger0?.[target.id] ?? 0);
       const buyOnce = async () => {
         const mark = readServerLog().length;
         api.clear();
@@ -514,7 +556,16 @@ const item310 = {
         await api.wait(() => /SJBOSS 1794 gift /.test(readServerLog().slice(mark)) || api.hits(1794).length > 0, 4000);
         const line = (readServerLog().slice(mark).match(/SJBOSS 1794 gift [^\n]*/) ?? [])[0] ?? null;
         const code = api.lastAny(1794)?.code ?? null;
-        const led = playerOf(readWorld(), api).worldBoss?.gift ?? {};
+        // r300 P0-1：购买台账是 debounce 异步落盘。ok=1 ⇒ 有界轮询等台账真的变大；
+        // ok=0（限购拒绝，不写盘）⇒ 等文件静止，旧快照即拒绝后的真实台账。
+        let led;
+        if (/ok=1/.test(line ?? '')) {
+          led = (await waitPlayer(api, (p) => Number(p.worldBoss?.gift?.[target.id] ?? 0) > ledSeen)).worldBoss?.gift ?? {};
+          ledSeen = Number(led?.[target.id] ?? 0);
+        } else {
+          await waitQuiet();
+          led = playerOf(readWorld(), api).worldBoss?.gift ?? {};
+        }
         api.clear();
         await api.send(1793, {});
         await api.wait(() => api.hits(1793).length > 0, 3000);

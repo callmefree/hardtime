@@ -6,7 +6,36 @@
 // 纪律：全部有界轮询（第 220 轮 F33①）；断言至少落在「帧 + 服务端日志 + 存档回读」两条独立证据上；
 // 期望值一律从 server/data/config/*.txt 现读推导，不写死常数。
 import { connect } from "../rd-proto.mjs";
-import { readWorld, readServerLog, playerOf, configRows, tail } from "../rd-case-lib.mjs";
+import { statSync } from "node:fs";
+import { readWorld, readServerLog, playerOf, configRows, tail, WORLD, sleep } from "../rd-case-lib.mjs";
+
+// ── r300 P0-1：world.save() 已是 markDirty + 1s debounce 异步原子写 ──────────────
+// 旧写法「收到 ack 后立刻 readFileSync(world.json)」读到的是 flush 之前的旧内容（r299 起整批假红）。
+// 断言用的存档回读统一改成有界轮询（40ms 步长 / ≤3000ms）：等到期望字段露面再取快照；
+// 超时返回最后一次快照，让原断言照旧失败 —— 不吞错、不放宽、不删断言。
+const waitPlayer = async (api, pred, timeoutMs = 3000) => {
+  const t0 = Date.now();
+  for (;;) {
+    const p = playerOf(readWorld(), api);
+    if (pred(p)) return p;
+    if (Date.now() - t0 > timeoutMs) return p;
+    await sleep(40);
+  }
+};
+const worldMtime = () => { try { return statSync(WORLD).mtimeMs; } catch { return 0; } };
+/** 负向断言（要求「存档不变」）专用：等文件静止 ≥1 个 debounce 窗口（1s + 余量）再取快照；
+ * 真的半写了存档 ⇒ flush 会在 1s 内改写文件，这里会读到新内容，断言照旧变红。 */
+const waitQuiet = async (quietMs = 1300, timeoutMs = 3000) => {
+  const t0 = Date.now();
+  let m = worldMtime();
+  let quietFrom = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    await sleep(40);
+    const n = worldMtime();
+    if (n !== m) { m = n; quietFrom = Date.now(); continue; }
+    if (Date.now() - quietFrom >= quietMs) return;
+  }
+};
 
 async function gm(api, cmd) {
   api.clear();
@@ -41,7 +70,11 @@ const item3A7 = {
     const seg = logSince(mark);
     const line = (seg.match(/SKILLQUICK 188 n=\d+/g) ?? []).pop() ?? null;
     const r1 = api.last(188);
-    const saved = (playerOf(readWorld(), api).skillQuick ?? []);
+    // r300 P0-1：188 的存档是 debounce 异步落盘 ⇒ 有界轮询等两格到位
+    const saved = (await waitPlayer(api, (p) => {
+      const q = p.skillQuick ?? [];
+      return q.length === 2 && q.some((x) => x.skillId === "10004" && Number(x.auto) === 0) && q.some((x) => x.skillId === "10005" && Number(x.auto) === 1);
+    })).skillQuick ?? [];
     ev.push("188 保存 日志=" + (line ?? "(无)") + " code=" + (r1 ? r1.code : "none"));
     ev.push("188 回包 skillQuick=" + JSON.stringify(r1 && r1.d ? r1.d.skillQuick : null));
     ev.push("存档 skillQuick=" + JSON.stringify(saved));
@@ -71,6 +104,7 @@ const item3A7 = {
       const seg2 = logSince(mark2);
       const rejectLine = /SKILLQUICK 188 reject empty/.test(seg2);
       const r3 = api2.lastAny(188);
+      await waitQuiet(); // r300 P0-1：清空被拒（不写盘）⇒ 等文件静止再取「不半写」的证据
       const after = (playerOf(readWorld(), api2).skillQuick ?? []);
       ev.push("188 清空 code=" + (r3 ? r3.code : "none") + " reject日志=" + rejectLine);
       ev.push("清空后存档=" + JSON.stringify(after));
@@ -241,7 +275,8 @@ const item44 = {
     const a225 = api.last(225);
     const pts11 = a11 && a11.d ? (a11.d.attrs ?? []).find((a) => Number(a.key) === type) : null;
     const gotPts = pts11 ? Number(pts11.value) : null;
-    const world = playerOf(readWorld(), api);
+    // r300 P0-1：swAdd 的存档是 debounce 异步落盘 ⇒ 有界轮询等点数到位
+    const world = await waitPlayer(api, (p) => Number(p.shengWang?.points?.[String(type)] ?? 0) === amount);
     const storedPts = Number(world.shengWang?.points?.[String(type)] ?? 0);
     const wantLv = swExpectLevel(type, amount);
     const gotLv = a225 && a225.d ? Number(a225.d.it2) : null;

@@ -14288,7 +14288,10 @@ const handlers: Record<number, Handler> = {
       else if (mdice < Number(mdef111?.shanBi ?? 0) + Number(mdef111?.zhaoJia ?? 0) * 0.45) { attackResult = 6; hurtMul = 0.55; } // ZHAOJIA（官服有效招架率≈表值 45%，20261124-s1 实测 4.5% vs 表 0.1）
       const crit = attackResult === 1 && Math.random() < CRIT_RATE;
       if (crit) { attackResult = 2; hurtMul = CRIT_MUL; }
-      const hurt = Math.round(atk * hurtMul);
+      // r301 官服技能系数：官服四个技能中位 152/206/226/405 差异全部来自技能本身，
+      // 不乘系数时我方所有技能都是 72（攻击掷值）。表见 server/data/skill-damage-coef.json。
+      const skillCoef = SKILL_DMG_COEF[castSkillId] ?? 1;
+      const hurt = Math.round(atk * hurtMul * skillCoef);
       m.hp = Math.max(0, m.hp - hurt);
       // 第 197 轮：S2C_340 副本伤害统计。只记 FubenConfig 登记副本图，值为服务端真实扣血。
       fsHit(p2, String(p2.mapId ?? ''), hurt, fubenRowOf(String(p2.mapId ?? ''))?.boss.includes(m.tId) === true);
@@ -15838,12 +15841,17 @@ function aiStep(ctx: Ctx) {
     // 玩家不先动手，怪绝不主动咬人（连贴身也不咬）：这样「站着被怪咬死」这条不可玩
     // 反馈彻底消失。想让怪打你，只有一种方式——你打它（C2S_111 会写 hateUntil）。
     const provoked = (m.hateUntil ?? 0) > now;
-    const aoi = aoiEnabledFor(String(p.mapId ?? ''));
-    const aggroR = aoi ? Math.min(aggroOf(mdef), AOI_AGGRO_R) : aggroOf(mdef);
+    // r301 官服锚点（20261124-s1 全量 0 死亡 + 窗口 HP 1323→1182 最低 1182）：官服怪走 MonsterData
+    //   原生索敌半径（alertDistance=25 ⇒ aggroOf 折算 5 格封顶），玩家站桩挂机 6 分钟不被围死，
+    //   「贴身才咬人」是我们自己的可玩性补丁，只该用于 AOI 合成图；官方实例图照表索敌。
+    //   同时索敌上限 AGGRO_MAX_HOSTILE 同理不适用于官方实例图（官服怪主动聚拢围攻）。
+    const officialMap = !!OFFICIAL_SPAWNS.instances[String(p.mapId ?? '')]?.length;
+    const aoi = !officialMap && aoiEnabledFor(String(p.mapId ?? ''));
+    const aggroR = officialMap ? aggroOf(mdef) : aoi ? Math.min(aggroOf(mdef), AOI_AGGRO_R) : aggroOf(mdef);
     let hostile = provoked || dist <= aggroR;
     // 同时索敌上限：超出的怪留在原地巡逻（第 266 轮一进图被整圈怪围死的主因）。
     // 只在 AOI 野外图限制；副本首领必须能全部一起上手，否则 S2C_1501 阵亡复活链路断。
-    if (hostile && aoi && !provoked && hostiles >= AGGRO_MAX_HOSTILE) hostile = false;
+    if (hostile && aoi && !provoked && hostiles >= AGGRO_MAX_HOSTILE) hostile = false; // 仅 AOI 合成图限流
     if (hostile) hostiles += 1;
 
     if (!hostile) {
@@ -16240,6 +16248,27 @@ const OFFICIAL_SPAWNS: { maps: Record<string, Record<string, { x: number; y: num
     return { maps: j.maps ?? {}, instances: j.instances ?? {} };
   } catch {
     return { maps: {}, instances: {} };
+  }
+})();
+
+// r301：官服技能伤害系数（tools/extract-skill-coef.mjs 从官服实录反解，勿手改）。
+//   官服同一把法杖、同一等级，四个技能对怪 SUCCESS 伤害中位分别是 152 / 206 / 226 / 405，
+//   而我方 r300 之前 hurt = 攻击掷值 × 状态倍率（中位 72）—— 技能系数根本没进公式，差 2~5 倍。
+//   系数表 = 官服该技能中位伤害 / 官服攻击面板中值（net_minAttack 58 / net_maxAttack 90 ⇒ 74）。
+//   表里没有的技能按 1 处理（官服实录未出现 ⇒ 无可反解样本，宁可不猜）。
+const SKILL_DMG_COEF: Record<string, number> = (() => {
+  try {
+    const j = JSON.parse(readFileSync(new URL('../data/skill-damage-coef.json', import.meta.url).pathname, 'utf8')) as {
+      skills?: Record<string, { coef?: number }>;
+    };
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(j.skills ?? {})) {
+      const c = Number(v?.coef);
+      if (Number.isFinite(c) && c > 0) out[k] = c;
+    }
+    return out;
+  } catch {
+    return {};
   }
 })();
 

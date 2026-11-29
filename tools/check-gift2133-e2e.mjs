@@ -57,6 +57,17 @@ const giftBook = (p, tab) => {
   return b && typeof b === 'object' ? b : {};
 };
 const bagItemCount = (p, tempId) => (p.items ?? []).filter((it) => String(it.tempId) === String(tempId)).reduce((n, it) => n + Number(it.count ?? 0), 0);
+// r299 P0-1 起存档是 markDirty + 1s debounce 的异步原子写，「收到 ack 后立刻读盘」必然读到旧内容。
+// 落盘断言一律改为有界轮询（40ms 步长、超时 ≤3000ms，超时返回最后一次快照让原断言照旧失败）。
+const waitWorld = async (pred, timeoutMs = 3000) => {
+  const t0 = Date.now();
+  for (;;) {
+    const p = readP();
+    if (pred(p)) return p;
+    if (Date.now() - t0 > timeoutMs) return p;
+    await sleep(40);
+  }
+};
 
 const frames = [];
 let seq = 900;
@@ -126,8 +137,9 @@ ok('2134 免费行购买 code=0', !!buyF && buyF.code === 0);
 ok('2134 回包体非空（IntMsg{it=已购次数}）', !!(buyF && buyF.body && buyF.body.length));
 const buyD = buyF && buyF.body ? dec(2134, buyF.body) : null;
 eq('2134 it = 已购次数 1', buyD && Number(buyD.it), 1);
-eq('盘上台账 p.recharge.gift1["1"] = 1', Number(giftBook(readP(), 0)['1'] ?? 0), 1);
-const after50001 = bagItemCount(readP(), '50001');
+const buySnap = await waitWorld((p) => Number(giftBook(p, 0)['1'] ?? 0) === 1 && bagItemCount(p, '50001') === before50001 + 20);
+eq('盘上台账 p.recharge.gift1["1"] = 1', Number(giftBook(buySnap, 0)['1'] ?? 0), 1);
+const after50001 = bagItemCount(buySnap, '50001');
 ok('真发 50001×20（盘上背包 +20）', after50001 - before50001 === 20, 'delta=' + (after50001 - before50001));
 // 主动推 2133（红点与剩余次数即时刷新）
 const push2133 = await waitId(mBuy, 2133, 3000);
@@ -145,8 +157,9 @@ eq('台账没有被加第二次', Number(giftBook(readP(), 0)['1'] ?? 0), 1);
 // ── 5. Gift2：免费行入 gift2 台账，付费行 iap-only ─────────────────────────
 const g2free = await call(2134, { intValue: 1, strValue: '1' });
 ok('Gift2 免费行购买 code=0', !!g2free.f && g2free.f.code === 0);
-eq('盘上台账 p.recharge.gift2["1"] = 1', Number(giftBook(readP(), 1)['1'] ?? 0), 1);
-const goldBefore = Number(readP().gold ?? 0);
+const g2Snap = await waitWorld((p) => Number(giftBook(p, 1)['1'] ?? 0) === 1);
+eq('盘上台账 p.recharge.gift2["1"] = 1', Number(giftBook(g2Snap, 1)['1'] ?? 0), 1);
+const goldBefore = Number(g2Snap.gold ?? 0);
 const g2paid = await call(2134, { intValue: 1, strValue: '2' });
 ok('Gift2 付费行拒绝 code=-1（绝不进 IAP）', !!g2paid.f && g2paid.f.code === -1);
 eq('拒绝时金币不变', Number(readP().gold ?? 0), goldBefore);
@@ -156,10 +169,11 @@ eq('拒绝时 gift2 台账不变', Number(giftBook(readP(), 1)['2'] ?? 0), 0);
 if (goldBefore >= 100) {
   const paid = await call(2134, { intValue: 0, strValue: '2' });
   ok('Gift1 id2 余额足够时 code=0', !!paid.f && paid.f.code === 0);
-  const goldAfter = Number(readP().gold ?? 0);
+  const paidSnap = await waitWorld((p) => Number(p.gold ?? 0) === goldBefore - 100 && Number(giftBook(p, 0)['2'] ?? 0) === 1);
+  const goldAfter = Number(paidSnap.gold ?? 0);
   eq('真扣 p.gold 100（moneyType 10004 → gold）', goldBefore - goldAfter, 100);
-  eq('台账 gift1["2"] = 1', Number(giftBook(readP(), 0)['2'] ?? 0), 1);
-  ok('发到 I0030010', bagItemCount(readP(), 'I0030010') > 0);
+  eq('台账 gift1["2"] = 1', Number(giftBook(paidSnap, 0)['2'] ?? 0), 1);
+  ok('发到 I0030010', bagItemCount(paidSnap, 'I0030010') > 0);
 } else {
   const poor = await call(2134, { intValue: 0, strValue: '5' });
   ok('金币不足时 Gift1 付费行被拒（insufficient）', !!poor.f && poor.f.code === -1);

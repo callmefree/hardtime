@@ -28,6 +28,18 @@ const ok = (name, cond, extra = '') => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const readWorld = () => JSON.parse(readFileSync(WORLD, 'utf8'));
+// P0-1 存盘改造（r299）：world.save() 已从「同步全量写盘」降为 markDirty + 1s debounce 异步原子写
+// ⇒ 「收到 ack 后立刻 readWorld() 断言落盘」必然读到旧内容。落盘断言一律改成有界轮询
+// （40ms 步长 / 3000ms 上限），超时返回最后一次快照，让原断言照旧失败，绝不吞错。
+const waitWorld = async (pred, timeoutMs = 3000) => {
+  const t0 = Date.now();
+  for (;;) {
+    const w = readWorld();
+    if (pred(w)) return w;
+    if (Date.now() - t0 > timeoutMs) return w;
+    await sleep(40);
+  }
+};
 const findPlayer = (w, pid) => (w.players ?? []).find((p) => p.id === pid) ?? null;
 
 // ── A) 静态表口径（不需要服务器）────────────────────────────────────────────
@@ -159,7 +171,11 @@ ok('领取后服务端主动推 424（面板当帧刷新）', !!p2, p2 ? 'dayHyd
 ok('dayHyd 加上该任务的活跃度（' + CLAIM_ID + ' +' + hyd + '）', Number(p2?.data?.dayHyd) === hyd, 'dayHyd=' + p2?.data?.dayHyd);
 const row2 = (p2?.data?.listMeiri ?? []).find((r) => r.id === CLAIM_ID);
 ok('领取后该行 status=3（客户端显示「已完成」）', Number(row2?.status) === TASK_PASSED, 'status=' + row2?.status);
-let w = readWorld(); let p = findPlayer(w, PID);
+let w = await waitWorld((x) => {
+  const q = findPlayer(x, PID);
+  return !!q && Number(q?.daily?.rows?.[CLAIM_ID]?.status) === TASK_PASSED && Number(q?.huoYue?.day) === hyd;
+});
+let p = findPlayer(w, PID);
 ok('存档 daily.rows.' + CLAIM_ID + '.status=3', Number(p?.daily?.rows?.[CLAIM_ID]?.status) === TASK_PASSED);
 ok('存档 huoYue.day=' + hyd + '（活跃度真落盘）', Number(p?.huoYue?.day) === hyd, 'day=' + p?.huoYue?.day);
 
@@ -170,7 +186,8 @@ const dup20 = await api.waitFor(20, 3000);
 const dup422 = await api.waitFor(422, 1200);
 ok('重复领取回 S2C_20 拒绝', !!dup20 && Number(dup20.data?.errorNum) !== 0, dup20 ? 'errorNum=' + dup20.data?.errorNum : 'no frame');
 ok('重复领取不给成功包', !dup422);
-w = readWorld(); p = findPlayer(w, PID);
+w = await waitWorld((x) => { const q = findPlayer(x, PID); return !!q && Number(q?.huoYue?.day) === hyd; });
+p = findPlayer(w, PID);
 ok('重复领取后活跃度未变（无重复累加）', Number(p?.huoYue?.day) === hyd, 'day=' + p?.huoYue?.day);
 
 // ── D) 断线重登：日常状态与活跃度 100% 保留 ─────────────────────────────────

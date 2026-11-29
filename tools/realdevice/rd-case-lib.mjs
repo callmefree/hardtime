@@ -34,7 +34,10 @@ export function readTraffic() {
 export function readServerLog() {
   return existsSync(SERVER_LOG) ? readFileSync(SERVER_LOG, 'utf8') : '';
 }
-/** 存档回读：服务端 world.save() 是同步 writeFileSync+rename，落盘后一定读到新值。 */
+/** 存档回读：r299 起 world.save() 是 markDirty+1s debounce 异步原子写（store.ts）。
+ *  「ack 后立刻 readWorld()」会读到旧值——rdcases/* 里的落盘断言已逐处改为
+ *  waitPlayer/waitWallet/waitQuiet 有界轮询（40ms 步长 / ≤3000ms），这里只是同步单发读取，
+ *  调用方必须自行保证时机（等回执 → 轮询），不要再裸读后直接断言。 */
 export function readWorld() {
   return JSON.parse(readFileSync(WORLD, 'utf8'));
 }

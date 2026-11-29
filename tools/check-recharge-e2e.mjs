@@ -51,6 +51,17 @@ const p1 = t1.slice().sort((a, b) => (b.items?.length ?? 0) - (a.items?.length ?
 if (!p1) { console.log('RECHARGE_E2E FAIL 存档里没有 test1'); process.exit(1); }
 const readP = () => ((JSON.parse(readFileSync(WORLD, 'utf8')).players ?? []).find((x) => x.id === p1.id) ?? {});
 const couponsOf = (p) => (p.items ?? []).filter((it) => String(it.tempId) === '99999').reduce((n, it) => n + Number(it.count ?? 0), 0);
+// r299 P0-1 起存档是 markDirty + 1s debounce 的异步原子写，「收到 ack 后立刻读盘」必然读到旧内容。
+// 落盘断言一律改为有界轮询（40ms 步长、超时 ≤3000ms，超时返回最后一次快照让原断言照旧失败）。
+const waitWorld = async (pred, timeoutMs = 3000) => {
+  const t0 = Date.now();
+  for (;;) {
+    const p = readP();
+    if (pred(p)) return p;
+    if (Date.now() - t0 > timeoutMs) return p;
+    await sleep(40);
+  }
+};
 
 const frames = [];
 let seq = 800;
@@ -158,8 +169,11 @@ const p478 = (await waitFrames(buy.m, 478, 3)).map((f) => (f.body ? dec(478, f.b
 eq('478 逐槽推送三帧', p478.length, 3);
 eq('478 槽位状态 = [1,0,0]（只解锁首槽）', p478.map((x) => (x ? x.intValue2 : null)), [1, 0, 0]);
 eq('479 空列表不发（0 字节帧会崩客户端）', frames.slice(buy.m).filter((x) => x.id === 479).length, 0);
-await sleep(200);
-const disk1 = readP();
+const disk1 = await waitWorld((p) => {
+  const rc = p.recharge || {};
+  return Object.keys(rc.orders || {}).length === 1 && rc.total === 6 && couponsOf(p) === 394
+    && JSON.stringify((rc.gifts || {})['201']) === JSON.stringify([1, 0, 0]);
+});
 const st1 = disk1.recharge || {};
 const orders1 = Object.keys(st1.orders || {});
 eq('盘上：只落一单', orders1.length, 1);
@@ -173,8 +187,10 @@ eq('盘上：代金券 400-6=394', couponsOf(disk1), 394);
 const buy2 = await call(476, { intValue: 2406, intValue2: 201, intValue3: 0, strValue: '2406', strValue2: '' });
 const buy2D = buy2.f && buy2.f.body ? dec(476, buy2.f.body) : null;
 eq('连点回同一个订单号', (buy2D && buy2D.str) || '', orderId);
-await sleep(200);
-const disk2 = readP();
+const disk2 = await waitWorld((p) => {
+  const rc = p.recharge || {};
+  return Object.keys(rc.orders || {}).length === 1 && rc.total === 6 && couponsOf(p) === 394;
+});
 eq('盘上：连点后仍只有一单', Object.keys((disk2.recharge || {}).orders || {}).length, 1);
 eq('盘上：连点后累计仍 6', (disk2.recharge || {}).total, 6);
 eq('盘上：连点后券仍 394', couponsOf(disk2), 394);
@@ -187,8 +203,7 @@ eq('477 推 15：10001 = 原绑钻 + 1000（槽 0 的钱币奖励）', cHit.v, m
 eq('477 推 15：10002 与 10001 同值', cHit.fr ? d15(cHit.fr, 10002) : null, moneyOf0 + 1000);
 const c478 = (await waitFrames(claim.m, 478, 1)).map((f) => (f.body ? dec(478, f.body) : null));
 ok('477 后推 478（槽 0 迁移）', c478.some((x) => x && Number(x.intValue) === 0 && Number(x.intValue2) === 2), JSON.stringify(c478));
-await sleep(200);
-const disk3 = readP();
+const disk3 = await waitWorld((p) => JSON.stringify(((p.recharge || {}).gifts || {})['201']) === JSON.stringify([2, 1, 0]));
 eq('盘上：首充槽 [2,1,0]（领完解锁次槽）', ((disk3.recharge || {}).gifts || {})['201'], [2, 1, 0]);
 
 // ── 4. 2131 / 2132 充值签到 ────────────────────────────────────────────────
@@ -237,8 +252,10 @@ const t11 = await call(1611, { intValue: 0, strValue: '303000' });
 ok('1611 领取 code=0', !!t11.f && t11.f.code === 0);
 const t12 = (await waitFrames(t11.m, 1612, 1)).map((f) => (f.body ? dec(1612, f.body) : null));
 ok('1611 后推 1612（槽 0 迁移）', t12.some((x) => x && Number(x.intValue) === 0 && Number(x.intValue2) === 2), JSON.stringify(t12));
-await sleep(200);
-const disk4 = readP();
+const disk4 = await waitWorld((p) => {
+  const rc = p.recharge || {};
+  return JSON.stringify((rc.tbcGifts || {})['303000']) === JSON.stringify([2, 1, 0]) && rc.total === 66 && couponsOf(p) === 334;
+});
 eq('盘上：TBC 首充槽 [2,1,0]', ((disk4.recharge || {}).tbcGifts || {})['303000'], [2, 1, 0]);
 eq('盘上：累计充值 6+30+30=66', (disk4.recharge || {}).total, 66);
 eq('盘上：代金券 400-66=334', couponsOf(disk4), 334);

@@ -22,6 +22,19 @@ const ok = (name, cond, extra = '') => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const readWorld = () => JSON.parse(readFileSync(WORLD, 'utf8'));
+// 第 r299 P0-1 之后 store.save() 是 markDirty + 1s debounce 的异步原子写：回帧只代表内存态已变，
+// 落盘可能晚 ~1s。所以落盘断言不能「收到 ack 就裸读一次」，必须做有界轮询（40ms 步长，≤3000ms）。
+// 超时返回最后一次快照（让原断言照旧失败，绝不吞错）。谓词只取「本次请求引起的那处状态变化」，
+// 因为服务端是一次性整写整份存档，不存在半更新，取到该变化后其余字段即为终值。
+const waitWorld = async (pred, timeoutMs = 3000) => {
+  const t0 = Date.now();
+  for (;;) {
+    const snap = readWorld();
+    if (pred(snap)) return snap;
+    if (Date.now() - t0 > timeoutMs) return snap;
+    await sleep(40);
+  }
+};
 const findPlayer = (w, pid) => (w.players ?? []).find((p) => p.id === pid) ?? null;
 const bagOf = (p, bag) => (p.items ?? []).filter((x) => (x.bag ?? 0) === bag);
 const itemOf = (p, uuid) => (p.items ?? []).find((x) => String(x.uuid) === String(uuid)) ?? null;
@@ -114,7 +127,7 @@ await send(52, { uuid: e1.uuid, currIndexX: e1.bag ?? 4, currIndexY: e1.slot ?? 
 const f1 = await waitMsg(10);
 const d1 = f1 && f1.body && f1.body.length ? dec(10, f1.body) : null;
 ok('52 穿装备有 S2C_10 回帧', !!d1, f1 ? 'code=' + f1.code : 'no frame');
-let w = readWorld();
+let w = await waitWorld((snap) => { const q = findPlayer(snap, PID); const it = q && itemOf(q, e1.uuid); return !!it && (it.bag ?? -1) === 2; });
 let p = findPlayer(w, PID);
 const s1 = itemOf(p, e1.uuid);
 ok('存档：穿上后 bag=2 slot=0', !!s1 && (s1.bag ?? -1) === 2 && s1.slot === 0, s1 ? 'bag=' + s1.bag + ' slot=' + s1.slot : 'missing');
@@ -137,7 +150,8 @@ await send(52, { uuid: e2.uuid, currIndexX: e2.bag ?? 4, currIndexY: e2.slot ?? 
 const f2 = await waitMsg(10);
 const d2 = f2 && f2.body && f2.body.length ? dec(10, f2.body) : null;
 ok('52 换装（目标格已占用）有 S2C_10 回帧', !!d2, f2 ? 'code=' + f2.code : 'no frame');
-w = readWorld(); p = findPlayer(w, PID);
+w = await waitWorld((snap) => { const q = findPlayer(snap, PID); const it = q && itemOf(q, e2.uuid); return !!it && (it.bag ?? -1) === 2; });
+p = findPlayer(w, PID);
 const s2 = itemOf(p, e2.uuid);
 const occ2 = itemOf(p, e1.uuid);
 ok('存档：新装备占住 (2,0)', !!s2 && (s2.bag ?? -1) === 2 && s2.slot === 0, s2 ? 'bag=' + s2.bag + ' slot=' + s2.slot : 'missing');
@@ -159,7 +173,8 @@ await send(51, { uuid: e2.uuid, currIndexX: 2, currIndexY: 0 });
 const f3 = await waitMsg(10);
 const d3 = f3 && f3.body && f3.body.length ? dec(10, f3.body) : null;
 ok('51 脱装备有 S2C_10 回帧', !!d3, f3 ? 'code=' + f3.code : 'no frame');
-w = readWorld(); p = findPlayer(w, PID);
+w = await waitWorld((snap) => { const q = findPlayer(snap, PID); const it = q && itemOf(q, e2.uuid); return !!it && (it.bag ?? -1) === 4; });
+p = findPlayer(w, PID);
 const s3 = itemOf(p, e2.uuid);
 ok('存档：脱下后进装备包', !!s3 && (s3.bag ?? -1) === 4, s3 ? 'bag=' + s3.bag + ' slot=' + s3.slot : 'missing');
 ok('存档：落点 = firstFreeSlot(装备包)（P0-1 回归点）', !!s3 && s3.slot === expected, 'got=' + (s3 && s3.slot) + ' want=' + expected);

@@ -80,6 +80,17 @@ const ok = (name, cond, extra = '') => {
 };
 const data = (r) => (r && r.body && r.body.length ? dec(r.id, r.body) : null);
 const diskPlayer = (id) => JSON.parse(readFileSync(WORLD, 'utf8')).players.find((p) => p.id === id) ?? {};
+// 第 r299 P0-1 之后 store.save() 是 markDirty + 1s debounce 的异步原子写：回帧=内存态已变，落盘可能晚 ~1s。
+// 落盘断言改成有界轮询（40ms 步长，≤3000ms），超时返回最后一次快照（让原断言照旧失败，绝不吞错）。
+const waitDiskPlayer = async (id, pred, timeoutMs = 3000) => {
+  const t0 = Date.now();
+  for (;;) {
+    const snap = diskPlayer(id);
+    if (pred(snap)) return snap;
+    if (Date.now() - t0 > timeoutMs) return snap;
+    await sleep(40);
+  }
+};
 
 const a = client('test1', p1.id);
 const b = client('test2', p2.id);
@@ -127,7 +138,7 @@ if (TABLE === 'hot') {
 }
 
 // 4) 存档落盘：台账写进 world.json（重启可见的前提，无需真重启）
-const d2 = diskPlayer(p2.id);
+const d2 = await waitDiskPlayer(p2.id, (snap) => Array.isArray(snap.friendApplyIn) && snap.friendApplyIn.includes(p1.id));
 ok('world.json persisted friendApplyIn', Array.isArray(d2.friendApplyIn) && d2.friendApplyIn.includes(p1.id),
   JSON.stringify(d2.friendApplyIn));
 
@@ -177,7 +188,7 @@ await b.send(375, { strs: [p1.id], id: 2 });
 const rej = await b.wait(375);
 ok('375 reject -> code=0 type=0', !!rej && rej.code === 0 && data(rej)?.type === 0);
 await sleep(200);
-const d2b = diskPlayer(p2.id);
+const d2b = await waitDiskPlayer(p2.id, (snap) => !Array.isArray(snap.friendApplyIn) || snap.friendApplyIn.length === 0);
 ok('world.json ledger cleared after reject', !Array.isArray(d2b.friendApplyIn) || d2b.friendApplyIn.length === 0,
   JSON.stringify(d2b.friendApplyIn));
 

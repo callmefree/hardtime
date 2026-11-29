@@ -5,7 +5,8 @@
 //
 // 纪律（第 220 轮 F33）：全部有界轮询；断言必须落在「帧 + 服务端日志 + 存档回读」至少两条
 // 独立证据；配置期望值从 server/data/config/*.txt 现读，禁用快照常数。
-import { readWorld, readServerLog, playerOf, bagCount, walletOf, configRows, tail, parseItems } from "../rd-case-lib.mjs";
+import { statSync } from "node:fs";
+import { readWorld, readServerLog, playerOf, bagCount, walletOf, configRows, tail, parseItems, WORLD, sleep } from "../rd-case-lib.mjs";
 
 // ── 小工具 ────────────────────────────────────────────────────────────────
 async function gm(api, cmd) {
@@ -21,6 +22,45 @@ function lastLog(re) {
 function logMark() { return readServerLog().length; }
 function logSince(mark) { return readServerLog().slice(mark); }
 function pstate(api) { return playerOf(readWorld(), api); }
+// ── r300 P0-1：world.save() 已是 markDirty + 1s debounce 异步原子写 ──────────────
+// 旧写法「收到 ack 后立刻 readFileSync(world.json)」读到的是 flush 之前的旧内容（r299 起整批假红）。
+// 断言用的存档回读统一改成有界轮询（40ms 步长 / ≤3000ms）：等到期望字段露面再取快照；
+// 超时返回最后一次快照，让原断言照旧失败 —— 不吞错、不放宽、不删断言。
+const waitPstate = async (api, pred, timeoutMs = 3000) => {
+  const t0 = Date.now();
+  for (;;) {
+    const p = pstate(api);
+    if (pred(p)) return p;
+    if (Date.now() - t0 > timeoutMs) return p;
+    await sleep(40);
+  }
+};
+/** 钱包/背包快照有界轮询：等到 snap0 + want 逐项到位；超时返回最后快照（差项由 walletDiff 报红）。 */
+const waitWallet = async (api, snap0, want, timeoutMs = 3000) => {
+  const ids = Object.keys(want);
+  const t0 = Date.now();
+  for (;;) {
+    const snap = walletSnapshot(api, ids);
+    if (ids.every((t) => snap[t] === snap0[t] + want[t])) return snap;
+    if (Date.now() - t0 > timeoutMs) return snap;
+    await sleep(40);
+  }
+};
+const worldMtime = () => { try { return statSync(WORLD).mtimeMs; } catch { return 0; } };
+/** 负向断言（要求「台账不变」）专用：等文件静止 ≥1 个 debounce 窗口（1s + 余量）再取快照。
+ * 若服务端真的半写了存档，flush 会在 1s 内改写文件 ⇒ 这里等到新内容，断言照旧变红；
+ * 若一直静止 ⇒ 旧快照就是拒绝后的真实状态（等价于 r299 之前的同步写语义）。 */
+const waitQuiet = async (quietMs = 1300, timeoutMs = 3000) => {
+  const t0 = Date.now();
+  let m = worldMtime();
+  let quietFrom = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    await sleep(40);
+    const n = worldMtime();
+    if (n !== m) { m = n; quietFrom = Date.now(); continue; }
+    if (Date.now() - quietFrom >= quietMs) return;
+  }
+};
 /** 选一个不会撞 3 秒幂等窗口的充值档：上次订单用过的 id 直接跳过。 */
 function pickRecharge(p, preferred) {
   const last = p.recharge?.lastOrderId ? p.recharge.orders?.[p.recharge.lastOrderId] : null;
@@ -68,6 +108,7 @@ const item3B1 = {
     const gold = Number(row?.gold ?? 0);
     if (!(rmb > 0)) return fail(ev, "RechargeData 无行 " + rid);
     await gm(api, "addItem,99999," + (rmb + 5));
+    await waitQuiet(); // r300 P0-1：GM 写盘是 debounce 落盘，先等文件静止再取基线快照
     const w0 = pstate(api);
     const voucher0 = bagCount(w0, "99999");
     const gold0 = walletOf(w0, "10004");
@@ -81,7 +122,11 @@ const item3B1 = {
     const code = api.lastAny(476)?.code ?? null;
     const push2131 = api.resps(2131).length > 0;
     const push2138 = api.resps(2138).length > 0;
-    const w1 = pstate(api);
+    // r300 P0-1：扣券/加金币由 world.save() 异步落盘（debounce 1s），回读必须轮询；
+    // 被拒分支不会写盘，改用「文件静止一个窗口」的旧快照（语义等同同步写）。
+    let w1;
+    if (rejLine) { await waitQuiet(); w1 = pstate(api); }
+    else w1 = await waitPstate(api, (p) => bagCount(p, "99999") === voucher0 - rmb && walletOf(p, "10004") === gold0 + gold);
     const voucher1 = bagCount(w1, "99999");
     const gold1 = walletOf(w1, "10004");
     const oid = w1.recharge?.lastOrderId;
@@ -119,6 +164,7 @@ const item3B2 = {
     const gold = Number(row?.gold ?? 0);
     if (!(rmb > 0)) return fail(ev, "RechargeData 无行 " + rid);
     await gm(api, "addItem,11003," + (rmb + 5));
+    await waitQuiet(); // r300 P0-1：同上，GM 落盘后再取基线
     const w0 = pstate(api);
     const yj0 = bagCount(w0, "11003");
     const gold0 = walletOf(w0, "10004");
@@ -130,7 +176,9 @@ const item3B2 = {
     const okLine = (seg.match(/RECHARGE 476 ok RC-[^\s]+ total=\d+ via=yuanjing/) ?? [])[0] ?? null;
     const rejLine = (seg.match(/RECHARGE 476 reject [^\n]*/) ?? [])[0] ?? null;
     const code = api.lastAny(476)?.code ?? null;
-    const w1 = pstate(api);
+    let w1;
+    if (rejLine) { await waitQuiet(); w1 = pstate(api); }
+    else w1 = await waitPstate(api, (p) => bagCount(p, "11003") === yj0 - rmb && walletOf(p, "10004") === gold0 + gold);
     const yj1 = bagCount(w1, "11003");
     const gold1 = walletOf(w1, "10004");
     const oid = w1.recharge?.lastOrderId;
@@ -161,6 +209,7 @@ const item3B3 = {
     const rmb = Number(row?.rmb ?? 0);
     if (!(rmb > 0)) return fail(ev, "RechargeData 无行 " + rid);
     await gm(api, "addItem,99999," + (rmb * 2 + 10));
+    await waitQuiet(); // r300 P0-1：同上，GM 落盘后再取基线
     const w0 = pstate(api);
     const voucher0 = bagCount(w0, "99999");
     const orders0 = Object.keys(w0.recharge?.orders ?? {}).length;
@@ -173,7 +222,9 @@ const item3B3 = {
     const okCount = (seg.match(/RECHARGE 476 ok /g) ?? []).length;
     const dupLine = (seg.match(/RECHARGE 476 duplicate \S+/) ?? [])[0] ?? null;
     const codes = api.hits(476).map((h) => h.code);
-    const w1 = pstate(api);
+    // r300 P0-1：双击幂等的判据是「只扣一次 + 只落一条订单」，等两个字段都到位再回读。
+    const w1 = await waitPstate(api, (p) => bagCount(p, "99999") === voucher0 - rmb
+      && Object.keys(p.recharge?.orders ?? {}).length === orders0 + 1);
     const voucher1 = bagCount(w1, "99999");
     const orders1 = Object.keys(w1.recharge?.orders ?? {}).length;
     ev.push("serverlog ok 行=" + okCount + " duplicate=" + (dupLine ?? "(无)"));
@@ -200,6 +251,7 @@ const item3A5 = {
     const curField = String(dhRow?.costCur ?? dhRow?.cost ?? "").split(";")[0];
     if (!(awardMoney > 0)) return fail(ev, "HuiGuiActDHData id=1 无可解析的 10002 奖励");
     await gm(api, "bsAdd," + cur + ",5");
+    await waitQuiet(); // r300 P0-1：同上，GM 落盘后再取基线
     const w0 = pstate(api);
     const cost0 = bagCount(w0, cur);
     const money0 = walletOf(w0, "10002");
@@ -211,7 +263,9 @@ const item3A5 = {
     const seg = logSince(mark);
     const okLine = (seg.match(/HG 1341 ok id=1 n=1 cost=I0120020x[1-9]\d*/) ?? [])[0] ?? null;
     const code = api.lastAny(1341)?.code ?? null;
-    const w1 = pstate(api);
+    // r300 P0-1：扣兑换币/发钱/写台账都在 world.save() 之后异步落盘 ⇒ 有界轮询等三者到位。
+    const w1 = await waitPstate(api, (p) => bagCount(p, cur) === cost0 - 1
+      && walletOf(p, "10002") === money0 + awardMoney && Number(p.hgAct?.dh?.["1"] ?? 0) === bought0 + 1);
     const cost1 = bagCount(w1, cur);
     const money1 = walletOf(w1, "10002");
     const bought1 = Number(w1.hgAct?.dh?.["1"] ?? 0);
@@ -249,8 +303,17 @@ const item3A6 = {
     const seg = logSince(mark);
     const okLine = (seg.match(new RegExp("SPRING 2044 ok id=" + tid.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[^\n]*")) ?? [])[0] ?? null;
     const code = api.lastAny(2044)?.code ?? null;
-    const w1 = pstate(api);
-    const snap2044b = walletSnapshot(api, want2044.map(([t]) => t));
+    // r300 P0-1：发放/台账是 debounce 异步落盘 —— 正发轮询「台账 + 背包」到位，已领（拒绝）轮询文件静止。
+    let w1;
+    let snap2044b;
+    if (claimed) {
+      await waitQuiet();
+      w1 = pstate(api);
+      snap2044b = walletSnapshot(api, want2044.map(([t]) => t));
+    } else {
+      w1 = await waitPstate(api, (p) => Number(p.springPeakTask?.[tid] ?? 0) > 0);
+      snap2044b = await waitWallet(api, snap2044a, Object.fromEntries(want2044));
+    }
     const bad2044 = walletDiff(snap2044a, snap2044b, Object.fromEntries(want2044));
     ev.push("积分=" + total + " 任务=" + tid + " need=" + task.finishConditionPars + " 已领=" + claimed);
     ev.push("serverlog: " + (okLine ?? (seg.match(/SPRING 2044 fail[^\n]*/) ?? [])[0] ?? "(无)"));
@@ -270,7 +333,10 @@ const item3A6 = {
     const seg2 = logSince(mark2);
     const giftOk = (seg2.match(/SPRING 2047 ok rank=hd_chongqian[^\n]*/) ?? [])[0] ?? null;
     const code2 = api.lastAny(2047)?.code ?? null;
-    const w3 = pstate(api);
+    // r300 P0-1：礼包发金币 + springPeakGift 台账同样是异步落盘 ⇒ 有界轮询；已领（拒绝）等文件静止。
+    let w3;
+    if (giftClaimed) { await waitQuiet(); w3 = pstate(api); }
+    else w3 = await waitPstate(api, (p) => walletOf(p, "10004") === gold2 + giftAdd && Number(p.springPeakGift?.hd_chongqian ?? 0) > 0);
     const gold3 = walletOf(w3, "10004");
     ev.push("2047 serverlog: " + (giftOk ?? (seg2.match(/SPRING 2047 fail[^\n]*/) ?? [])[0] ?? "(无)"));
     ev.push("S2C_2047 code=" + code2 + " 金币 10004 " + gold2 + "→" + gold3 + " 已领=" + giftClaimed + " 配置奖励=" + giftAdd);
@@ -306,6 +372,7 @@ const item3A2 = {
     const cur0 = Math.max(0, Math.min(100, Number(p0.spring?.nianDonate ?? 0) || 0));
     if (cur0 >= 100) return { pass: null, evidence: ev.concat('年兽捐献已满 100%，需独立夹具重置 spring.nianDonate'), note: '年兽捐献已满 100%（p.spring.nianDonate 无 GM 重置）' }; // order-audit 修法2：夹具耗尽改 SKIP
     await gm(api, "addItem," + costId + "," + (costPer + 2));
+    await waitQuiet(); // r300 P0-1：同上，GM 落盘后再取基线
     const w0 = pstate(api);
     const mat0 = bagCount(w0, costId);
     const rew0 = bagCount(w0, rewardId);
@@ -317,7 +384,11 @@ const item3A2 = {
     const okLine = (seg.match(/SPRING 748 ok want=\d+ cost=\d+ percent=\d+ got=\S+/) ?? [])[0] ?? null;
     const rejLine = (seg.match(/SPRING 748 reject [^\n]*/) ?? [])[0] ?? null;
     const it = api.last(748)?.d?.it ?? null;
-    const w1 = pstate(api);
+    // r300 P0-1：扣材料/发奖励/推进度都是 debounce 异步落盘 ⇒ 有界轮询等材料与奖励到位；
+    // 拒绝分支（材料不足）不写盘，等文件静止后取「材料未被扣」的证据。
+    let w1;
+    if (rejLine) { await waitQuiet(); w1 = pstate(api); }
+    else w1 = await waitPstate(api, (p) => bagCount(p, costId) === mat0 - costPer && bagCount(p, rewardId) === rew0 + rewardPer);
     const mat1 = bagCount(w1, costId);
     const rew1 = bagCount(w1, rewardId);
     const cur1 = Math.max(0, Math.min(100, Number(w1.spring?.nianDonate ?? 0) || 0));
@@ -348,6 +419,7 @@ const item34 = {
     const ev = [];
     // 只清任务/礼包台账（zqtReset 保留战前签到，见 server/src/zhanqian.ts:527）。
     await gm(api, "zqtReset");
+    await waitQuiet(); // r300 P0-1：zqtReset 的存档是 debounce 落盘，等静止后再取基线快照
 
     // ① 2141 面板：找 state=2（今天可签）那一行；补签行 state=6。
     api.clear();
@@ -378,6 +450,7 @@ const item34 = {
         await api.send(2142, { strValue: String(signed[0]), intValue: 0 });
         await api.wait(() => api.hits(2142).length > 0 || /ZHANQIAN 2142 /.test(logSince(mark)), 4000);
         const code = api.lastAny(2142)?.code ?? null;
+        await waitQuiet(); // r300 P0-1：拒绝分支不写盘，等文件静止再取「台账不变」的证据
         const n1 = (pstate(api).zhanQian?.sign ?? []).length;
         ev.push("2142 已签再领 id=" + signed[0] + " code=" + code + " 台账 " + n0 + "→" + n1);
         signOk = code === -1 && n1 === n0;
@@ -397,9 +470,9 @@ const item34 = {
       const line = (seg.match(/ZHANQIAN 2142 claim id=\S+ grants=\d+/) ?? [])[0] ?? null;
       const code = api.lastAny(2142)?.code ?? null;
       const strs = (api.last(2142)?.d?.strs ?? []).map(String);
-      const p1 = pstate(api);
+      const p1 = await waitPstate(api, (p) => (p.zhanQian?.sign ?? []).length === sign0 + 1);
       const sign1 = (p1.zhanQian?.sign ?? []).length;
-      const bagSnap1 = walletSnapshot(api, want2142.map(([t]) => t));
+      const bagSnap1 = await waitWallet(api, bagSnap0, Object.fromEntries(want2142));
       const bagBad = walletDiff(bagSnap0, bagSnap1, Object.fromEntries(want2142));
       ev.push("2142 领 id=" + todayRow.id + " 日志=" + (line ?? "(无)") + " code=" + code + " strs=" + JSON.stringify(strs));
       ev.push("2142 台账 sign " + sign0 + "→" + sign1);
@@ -442,6 +515,7 @@ const item34 = {
       // 2144 的日志 grants=N/M 分子是真实成功发货数（index.ts:5465），但仍需背包前后比对交叉证明，
       // 防止「日志记了、货没入包」这一层被单独拿掉。
       const want2144 = parseItems(String(row?.awards ?? ""));
+      await waitQuiet(); // r300 P0-1：前面的 zqtHyd/zqtKill 造数也是 debounce 落盘，先等静止再取基线
       const bagSnap0 = walletSnapshot(api, want2144.map(([t]) => t));
       const p2 = pstate(api);
       const before = {
@@ -456,12 +530,13 @@ const item34 = {
       const line = (seg.match(/ZHANQIAN 2144 claim id=\S+ grants=\d+\/\d+/) ?? [])[0] ?? null;
       const code = api.lastAny(2144)?.code ?? null;
       const after = (api.last(2144)?.d?.robotTask ?? []).find((t) => String(t.id) === String(ready[0].id));
-      const p3 = pstate(api);
-      const ledger = Number(row?.day) === 1 ? (p3.zhanQian?.dayClaim ?? []) : (p3.zhanQian?.seasonClaim ?? []);
+      const ledgerOf = (p) => (Number(row?.day) === 1 ? (p.zhanQian?.dayClaim ?? []) : (p.zhanQian?.seasonClaim ?? []));
+      const p3 = await waitPstate(api, (p) => ledgerOf(p).includes(String(ready[0].id)));
+      const ledger = ledgerOf(p3);
       const gm = (seg.match(/grants=(\d+)\/(\d+)/) ?? []);
       const grantedN = Number(gm[1] ?? -1);
       const totalN = Number(gm[2] ?? -1);
-      const bagSnap1 = walletSnapshot(api, want2144.map(([t]) => t));
+      const bagSnap1 = await waitWallet(api, bagSnap0, Object.fromEntries(want2144));
       const bagBad = walletDiff(bagSnap0, bagSnap1, Object.fromEntries(want2144));
       ev.push("2144 领 id=" + ready[0].id + " 日志=" + (line ?? "(无)") + " code=" + code + " 领后status=" + (after?.status ?? "?") + " 台账含=" + ledger.includes(String(ready[0].id)) + " grants=" + grantedN + "/" + totalN + " 发货不符=" + bagBad.length);
       const grantOk = grantedN > 0 && grantedN === totalN && want2144.length > 0 && bagBad.length === 0;
@@ -500,9 +575,11 @@ const item34 = {
         const buyLine = (seg6.match(/ZHANQIAN 2146 buy \S+ tab=0 cost=\d+ grants=\d+\/\d+ count=\d+/) ?? [])[0] ?? null;
         const buyCode = api.lastAny(2146)?.code ?? null;
         const buyIt = Number(api.last(2146)?.d?.it ?? -1);
-        const pg1 = pstate(api);
-        const bought1 = Number(pg1.zhanQian?.gift?.["0"]?.[String(freeRow.id)] ?? 0);
-        const snap1 = walletSnapshot(api, ids2146);
+        // r300 P0-1：购买台账与发货都是 debounce 落盘 ⇒ 两处都走有界轮询
+        const boughtAt = (p) => Number(p.zhanQian?.gift?.["0"]?.[String(freeRow.id)] ?? 0);
+        const pg1 = await waitPstate(api, (p) => boughtAt(p) === bought0 + 1);
+        const bought1 = boughtAt(pg1);
+        const snap1 = await waitWallet(api, snap0, Object.fromEntries(want2146));
         const bagBad = walletDiff(snap0, snap1, Object.fromEntries(want2146));
         const gsm = (seg6.match(/grants=(\d+)\/(\d+)/) ?? []);
         const grantedN = Number(gsm[1] ?? -1);
@@ -518,6 +595,7 @@ const item34 = {
         await api.wait(() => /ZHANQIAN 2146 /.test(logSince(mark7)) || api.hits(2146).length > 0, 5000);
         const rejectLine = (logSince(mark7).match(/ZHANQIAN 2146 reject \S+ (\S+)/) ?? [])[0] ?? null;
         const againCode = api.lastAny(2146)?.code ?? null;
+        await waitQuiet(); // r300 P0-1：sold-out 拒绝不写盘，等文件静止后取「台账不变」的证据
         const bought2 = Number(pstate(api).zhanQian?.gift?.["0"]?.[String(freeRow.id)] ?? 0);
         ev.push("2146 二次 code=" + againCode + " 日志=" + (rejectLine ?? "(无)") + " 台账 " + bought1 + "→" + bought2);
         const dupBuyOk = againCode === -1 && /sold-out/.test(rejectLine ?? "") && bought2 === bought1;
@@ -559,6 +637,7 @@ const item34 = {
       await api.send(2142, { strValue: String(signed[0]), intValue: 0 });
       await api.wait(() => api.hits(2142).length > 0, 4000);
       const code = api.lastAny(2142)?.code ?? null;
+      await waitQuiet(); // r300 P0-1：拒绝不写盘，等文件静止后取「台账不变」的证据
       const n1 = (pstate(api).zhanQian?.sign ?? []).length;
       ev.push("2142 重复领 id=" + signed[0] + " code=" + code + " 台账 " + n0 + "→" + n1);
       dupOk = code === -1 && n1 === n0;
@@ -616,6 +695,7 @@ const item35 = {
     if (st2 !== 2) return fail(ev, "GM 造数后任务仍不可领（条件族 " + cond + " 无台账支持）");
 
     // 2063 领任务：真发奖 + 台账 claimed + 面板前进
+    await waitQuiet(); // r300 P0-1：zgzlKill/zgzlHyd 造数也是 debounce 落盘，先等静止再取基线
     const p0 = pstate(api);
     const claimed0 = p0.zgzl?.claimed ?? [];
     // 背包快照必须在发帧之前取：2063 的发货在 handler 内同步完成，send 之后再取就是「领后」值了。
@@ -635,14 +715,14 @@ const item35 = {
     const claimTotal = Number(cg[2] ?? -1);
     const pushedInfo = api.last(2063)?.d ?? null;
     const pushedPanel = api.resps(2062).length > 0;
-    const p1 = pstate(api);
+    const p1 = await waitPstate(api, (p) => (p.zgzl?.claimed ?? []).includes(tid));
     const claimed1 = p1.zgzl?.claimed ?? [];
     const awardsN = String(row.awards ?? "").split(";").filter(Boolean).length;
     ev.push("2063 日志=" + (claimLine ?? "(无)") + " code=" + claimCode + " 表内奖励条数=" + awardsN + " 面板推送=" + pushedPanel);
     ev.push("2063 台账 claimed " + claimed0.length + "→" + claimed1.length + " 含本任务=" + claimed1.includes(tid));
     // 2063 的响应是新的 taskInfo：必须已经翻到下一条（id 变化或 status 重置）
     const nextId = String(pushedInfo?.strValue ?? "").trim();
-    const bagSnap1 = walletSnapshot(api, want2063.map(([t]) => t));
+    const bagSnap1 = await waitWallet(api, bagSnap0, Object.fromEntries(want2063));
     const bagBad = walletDiff(bagSnap0, bagSnap1, Object.fromEntries(want2063));
     ev.push("2063 响应 taskInfo id=" + (nextId || "(空)") + " status=" + (pushedInfo?.intValue2 ?? "-") + "（应翻到下一条 ≠ " + tid + "）");
     ev.push("2063 grants=" + claimGranted + "/" + claimTotal + " 发货核对（" + want2063.length + " 类）不符=" + bagBad.length);
@@ -666,6 +746,7 @@ const item35 = {
     const seg2 = logSince(mark2);
     const againLine = (seg2.match(/ZGZL 2063 reject \S+ (\S+)/) ?? [])[0] ?? null;
     const againCode = api.lastAny(2063)?.code ?? null;
+    await waitQuiet(); // r300 P0-1：already 拒绝不写盘，等文件静止后取「台账不变」的证据
     const claimed2 = (pstate(api).zgzl?.claimed ?? []);
     ev.push("2063 二次 code=" + againCode + " 日志=" + (againLine ?? "(无)") + " 台账 " + claimed1.length + "→" + claimed2.length);
     const dupOk = againCode === -1 && /already|not-current/.test(againLine ?? "") && claimed2.length === claimed1.length;
@@ -687,11 +768,11 @@ const item35 = {
     const giftRej = (seg3.match(/ZGZL 2064 reject (\S+)/) ?? [])[0] ?? null;
     const giftCode = api.lastAny(2064)?.code ?? null;
     const giftPayload = api.last(2064)?.d ?? null;
-    const g1 = pstate(api).zgzl?.gift ?? [];
+    const g1 = (await waitPstate(api, (p) => (p.zgzl?.gift ?? []).length === g0.length + 1)).zgzl?.gift ?? [];
     const gs = (giftLine?.match(/grants=(\d+)\/(\d+)/) ?? []);
     const gGranted = Number(gs[1] ?? -1);
     const gTotal = Number(gs[2] ?? -1);
-    const bagSnap4b = walletSnapshot(api, want2064.map(([t]) => t));
+    const bagSnap4b = await waitWallet(api, bagSnap4a, Object.fromEntries(want2064));
     const bagBad4 = walletDiff(bagSnap4a, bagSnap4b, Object.fromEntries(want2064));
     const giftIdOk = giftRows.some((r) => String(r.id).trim() === String(giftPayload?.str ?? "").trim());
     ev.push("2064 日志=" + (giftLine ?? giftRej ?? "(无)") + " code=" + giftCode + " 回帧str=" + (giftPayload?.str ?? "-") + "(命中表=" + giftIdOk + ") 台账 gift " + g0.length + "→" + g1.length + " 表档数=" + giftRows.length);
@@ -705,6 +786,7 @@ const item35 = {
     const seg4 = logSince(mark4);
     const giftAgain = (seg4.match(/ZGZL 2064 reject (\S+)/) ?? [])[0] ?? null;
     const giftAgainCode = api.lastAny(2064)?.code ?? null;
+    await waitQuiet(); // r300 P0-1：already 拒绝不写盘，等文件静止后取「台账不变」的证据
     const g2 = pstate(api).zgzl?.gift ?? [];
     ev.push("2064 二次 code=" + giftAgainCode + " 日志=" + (giftAgain ?? "(无)") + " 台账 " + g1.length + "→" + g2.length);
     const giftDupOk = giftAgainCode === -1 && /already/.test(giftAgain ?? "") && g2.length === g1.length;
@@ -740,7 +822,8 @@ const item51 = {
       await api.send(452, { strValue: String(target.id), intValue: 0 });
       await api.wait(() => api.hits(452).length > 0 || api.hits(20).length > 0, 4000);
       const firstCode = api.lastAny(452)?.code ?? null;
-      const claimed1 = (pstate(api).qdClaimed ?? []).map(String);
+      // r300 P0-1：452 领奖写盘是 debounce 异步的 ⇒ 有界轮询等台账出现本档
+      const claimed1 = ((await waitPstate(api, (p) => (p.qdClaimed ?? []).map(String).includes(String(target.id)))).qdClaimed ?? []).map(String);
       ev.push("452 首领 id=" + target.id + " code=" + firstCode + " 台账含=" + claimed1.includes(String(target.id)));
       // 重复领取的日志窗口必须从「第二次发送之前」重新取：沿用首次发送前的 mark 会把首次
       // 真发奖的 QD CLAIM 也算进来，导致 claimLog 恒 true、这条判定永远失败（第 232 轮实测）。
@@ -751,6 +834,7 @@ const item51 = {
       const err = api.last(20)?.d?.errorNum ?? null;
       const again452 = api.hits(452).length;
       const claimLog = /QD CLAIM/.test(logSince(markDup));
+      await waitQuiet(); // r300 P0-1：重复领被拒（不写盘）⇒ 等文件静止再取「台账不变」的证据
       const claimed2 = (pstate(api).qdClaimed ?? []).map(String);
       ev.push("452 重复领 ⇒ S2C_20 errorNum=" + err + " 再次452帧=" + again452 + " 新QD CLAIM日志=" + claimLog + " 台账 " + claimed1.length + "→" + claimed2.length);
       cases.push({ name: "452 签到", ok: firstCode === 0 && claimed1.includes(String(target.id)) && Number(err) === -1 && again452 === 0 && !claimLog && claimed2.length === claimed1.length });
@@ -780,6 +864,7 @@ const item51 = {
       await api.wait(() => /ZGZL 2063 /.test(logSince(mark)), 4000);
       const line = (logSince(mark).match(/ZGZL 2063 reject \S+ (\S+)/) ?? [])[0] ?? null;
       const code = api.lastAny(2063)?.code ?? null;
+      await waitQuiet(); // r300 P0-1：拒绝不写盘，等文件静止后取「台账不变」的证据
       const n1 = (pstate(api).zgzl?.claimed ?? []).length;
       ev.push("2063 重复领 id=" + zg[0] + " ⇒ code=" + code + " 日志=" + (line ?? "(无)") + " 台账 " + zg.length + "→" + n1);
       // 拒绝原因三档都算合法拒绝：already（同一条再领）/ not-current（领完后当前任务已前进）/ done。

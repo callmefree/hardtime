@@ -53,6 +53,10 @@ const msgs = new Map();
 const a = { total: 0, startSing: new Map(), dir: new Map(), casting: new Map(), selfPos: 0, actorsMin: Infinity, skillTop: new Map() };
 const m13 = { total: 0, pts: new Map(), speed: new Map() };
 const m17 = { total: 0, mons: new Map(), perMap: new Map() };
+// r301：官服「每技能对怪伤害」锚点（S2C_111 的 monster actor、SUCCESS、hurt>0）。
+//   配对方式：C2S_111 记下当前 skillId，随后的 S2C_111 用它归类（官服回显同号）。
+//   下游 parity 门禁按技能判我方中位伤害，避免「聚合中位」被样本最多的技能一带而过。
+const sh = { cur: '', bySkill: new Map() };
 
 for (const file of ins) {
   for (const line of readFileSync(file, 'utf8').split('\n')) {
@@ -68,7 +72,9 @@ for (const file of ins) {
     const tn = (dir === 'C2S' ? msgmap.req : msgmap.resp)[String(id)];
     if (!tn) continue;
     let o; try { const t = root.lookupType(tn); o = t.toObject(t.decode(Buffer.from(f.hex ?? '', 'hex')), { longs: Number, defaults: false }); } catch { continue; }
-    if (dir === 'S2C' && id === 111) {
+    if (dir === 'C2S' && id === 111) {
+      if (o.skillId) sh.cur = String(o.skillId);
+    } else if (dir === 'S2C' && id === 111) {
       a.total++;
       bump(a.startSing, o.startSing ?? 'absent');
       bump(a.dir, o.dir ?? 'absent');
@@ -76,6 +82,15 @@ for (const file of ins) {
       if (o.selfX || o.selfY) a.selfPos++;
       if (o.skillId) bump(a.skillTop, o.skillId);
       a.actorsMin = Math.min(a.actorsMin, (o.actors ?? []).length);
+      const sk = String(o.skillId ?? '').trim() || sh.cur;
+      for (const ac of o.actors ?? []) {
+        if (!/^M\d/.test(String(ac.id))) continue;
+        if (Number(ac.attackResult ?? 1) !== 1) continue;
+        const h = Number(ac.hurt ?? 0);
+        if (!(h > 0) || !sk) continue;
+        if (!sh.bySkill.has(sk)) sh.bySkill.set(sk, []);
+        sh.bySkill.get(sk).push(h);
+      }
     } else if (dir === 'S2C' && id === 13) {
       m13.total++;
       bump(m13.pts, (o.points ?? []).length);
@@ -90,6 +105,14 @@ for (const file of ins) {
 }
 
 rules.msgs = Object.fromEntries([...msgs.entries()].map(([k, n]) => [k, n]));
+if (sh.bySkill.size) {
+  const skillHurt = {};
+  for (const [sk, v] of sh.bySkill.entries()) {
+    v.sort((x, y) => x - y);
+    skillHurt[sk] = { n: v.length, med: v[Math.floor(v.length / 2)], min: v[0], max: v[v.length - 1] };
+  }
+  rules.s2c111SkillHurt = { note: '官方每技能对怪 SUCCESS 伤害（monster actor）；n<20 的样本不判', skills: skillHurt };
+}
 if (a.total) rules.s2c111 = { total: a.total, startSing: obj(a.startSing), dir: obj(a.dir), castingTime: obj(a.casting), selfPosRatio: +(a.selfPos / a.total).toFixed(3), actorsMin: a.actorsMin === Infinity ? 0 : a.actorsMin, skillTop: obj(a.skillTop) };
 if (m13.total) rules.s2c13 = { total: m13.total, points: obj(m13.pts), speed: obj(m13.speed) };
 if (m17.total) rules.s2c17 = { total: m17.total, perMap: obj(m17.perMap), monsters: obj(m17.mons) };

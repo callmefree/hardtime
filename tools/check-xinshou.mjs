@@ -263,6 +263,19 @@ await A.opened;
 if (A.netError()) { console.log('FAIL xinshou (ws connect error ' + HOST + ':' + PORT + ')'); process.exit(1); }
 await login(A, 'test1', p1.id);
 
+// r301 存档状态治理（共享存档污染修复）：翻牌消耗券 I0120015 被历轮吃光 ⇒ 1182 翻牌 5 条断言
+// 全撞「券不足 code=-1」（服务端行为正确，是存档前置没了）。GM addItem 造数（与 rd-items 的
+// GM 造数纪律一致）；GM 只对本机开放，探针跑在隔离端口上正好满足。造完等背包推送落地再继续。
+{
+  const bagBefore = A.got.filter((x) => x.id === 10).length;
+  await A.send(9, { str: 'addItem,I0120015,50' });
+  const t0 = Date.now();
+  while (Date.now() - t0 < 3000) {
+    if (A.got.filter((x) => x.id === 10).length > bagBefore) break;
+    await sleep(40);
+  }
+}
+
 // 1) 签到
 A.clear();
 await A.send(1171, null);

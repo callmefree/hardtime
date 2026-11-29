@@ -24,6 +24,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const readWorld = () => JSON.parse(readFileSync(WORLD, 'utf8'));
 const findPlayer = (w, pid) => (w.players ?? []).find((p) => p.id === pid) ?? null;
 const itemOf = (p, uuid) => (p.items ?? []).find((x) => String(x.uuid) === String(uuid)) ?? null;
+// r299 P0-1 起存档是 markDirty + 1s debounce 的异步原子写，「收到 ack 后立刻读盘」必然读到旧内容。
+// 落盘断言一律改为有界轮询（40ms 步长、超时 ≤3000ms，超时返回最后一次快照让原断言照旧失败）。
+const waitWorld = async (pred, timeoutMs = 3000) => {
+  const t0 = Date.now();
+  for (;;) {
+    const w = readWorld();
+    if (pred(w)) return w;
+    if (Date.now() - t0 > timeoutMs) return w;
+    await sleep(40);
+  }
+};
 
 if (!PORT || !WORLD) {
   console.log('SKIP magicbox1304（需要 PORT 与 WORLD；用 bash tools/run-magicbox1304-e2e.sh）');
@@ -102,7 +113,11 @@ const f1 = await waitFrame(1304);
 ok('1304 有回帧', !!f1, f1 ? 'code=' + f1.code + ' bytes=' + f1.bytes : 'no frame');
 ok('1304 成功 code=0', !!f1 && f1.code === 0, f1 ? 'code=' + f1.code : 'no frame');
 ok('1304 成功帧不带 body（客户端只读 code，两版 msgmap 无 resp 类型）', !!f1 && f1.bytes === 14 && f1.body === null, f1 ? 'bytes=' + f1.bytes : 'no frame');
-let w = readWorld();
+let w = await waitWorld((x) => {
+  const q = findPlayer(x, PID);
+  const a = itemOf(q, UUID);
+  return !!a && a.fuhua === undefined && (itemOf(q, JH)?.count ?? 0) === cnt0 - 1;
+});
 let p = findPlayer(w, PID);
 const after = itemOf(p, UUID);
 ok('存档：腐化被清除（fuhua 字段消失）', !!after && after.fuhua === undefined, after ? 'fuhua=' + JSON.stringify(after.fuhua) : 'missing');

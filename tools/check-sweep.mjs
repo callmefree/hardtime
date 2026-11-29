@@ -72,6 +72,18 @@ if (process.env.SWEEP_E2E !== '1') { console.log('SWEEP_UNIT OK pass=' + pass + 
 const root = protobuf.loadSync(DIR + 'gamepb.proto');
 const msgmap = JSON.parse(readFileSync(DIR + 'msgmap.json', 'utf8'));
 const diskWorld = () => JSON.parse(readFileSync(WORLD, 'utf8'));
+// P0-1 存盘改造（r299）：world.save() 已从「同步全量写盘」降为 markDirty + 1s debounce 异步原子写
+// ⇒ 「收到 ack 后立刻 readFileSync 断言落盘」必然读到旧内容。落盘断言一律改成有界轮询
+// （40ms 步长 / 3000ms 上限），超时返回最后一次快照，让原断言照旧失败，绝不吞错。
+const waitWorld = async (pred, timeoutMs = 3000) => {
+  const t0 = Date.now();
+  for (;;) {
+    const w = diskWorld();
+    if (pred(w)) return w;
+    if (Date.now() - t0 > timeoutMs) return w;
+    await sleep(40);
+  }
+};
 const w0 = diskWorld();
 const ME = w0.players.find((p) => p.accountId === 'test1');
 if (!ME) { console.log('FAIL sweep (missing test1 in ' + WORLD + ')'); process.exit(1); }
@@ -190,8 +202,11 @@ c.sendRaw(314, { str: '' });
 const f7 = await c.waitOne(314, 3000);
 t('e7 空 mapId code=-1', !!f7 && f7.code === -1, JSON.stringify(f7 && { code: f7.code }));
 
-await sleep(400);
-const w1 = diskWorld();
+// e8 落盘断言：等 debounce flush 把两趟扫荡的结果写下去（不是「立即落盘」）。
+// 谓词用原断言的全部期望：钱袋 +600、三件掉落各 +2、次数账本已用 2。
+const w1 = await waitWorld((w) => moneyOf(w) === money0 + 600
+  && ['E02010001', 'E02010002', 'E02010003'].every((tid) => countOf(w, tid) === baseItems[tid] + 2)
+  && Number((((w.players.find((p) => p.id === ME.id) || {}).fbFree || {}).used || {})[MAP] ?? 0) === 2);
 t('e8 钱袋真加 600（两趟 x300）', moneyOf(w1) === money0 + 600, money0 + '->' + moneyOf(w1));
 t('e8 三件掉落各 +2', ['E02010001', 'E02010002', 'E02010003'].every((tid) => countOf(w1, tid) === baseItems[tid] + 2), JSON.stringify({ a: countOf(w1, 'E02010001'), b: countOf(w1, 'E02010002'), c: countOf(w1, 'E02010003') }));
 t('e8 没有旧兜底物品 I0050001 入包', countOf(w1, 'I0050001') === baseItems['I0050001'], String(baseItems['I0050001']) + '->' + String(countOf(w1, 'I0050001')));

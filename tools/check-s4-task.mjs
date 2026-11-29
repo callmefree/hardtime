@@ -28,6 +28,18 @@ const ok = (name, cond, extra = '') => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const readWorld = () => JSON.parse(readFileSync(WORLD, 'utf8'));
+// P0-1 存盘改造（r299）：world.save() 已从「同步全量写盘」降为 markDirty + 1s debounce 异步原子写
+// ⇒ 「收到 ack 后立刻 readWorld() 断言落盘」必然读到旧内容。落盘断言一律改成有界轮询
+// （40ms 步长 / 3000ms 上限），超时返回最后一次快照，让原断言照旧失败，绝不吞错。
+const waitWorld = async (pred, timeoutMs = 3000) => {
+  const t0 = Date.now();
+  for (;;) {
+    const w = readWorld();
+    if (pred(w)) return w;
+    if (Date.now() - t0 > timeoutMs) return w;
+    await sleep(40);
+  }
+};
 const findPlayer = (w, pid) => (w.players ?? []).find((p) => p.id === pid) ?? null;
 const countOf = (p, tempId) => (p.items ?? []).filter((x) => x.tempId === tempId).reduce((s, x) => s + Number(x.count ?? 0), 0);
 
@@ -130,7 +142,11 @@ const { f4, f421 } = await login(api);
 ok('登录帧 S2C_4 到齐', !!f4);
 ok('S2C_4.canAcceptTasks 里带主线（客户端 initTask 的输入）', ((f4?.data?.canAcceptTasks) || []).includes(MAIN), 'can=' + JSON.stringify((f4?.data?.canAcceptTasks) || []).slice(0, 80));
 ok('登录后服务端自动下发 S2C_421（不用玩家点 NPC）', !!f421 && Number(f421.data?.intValue) === TASK_ACCEPTED && String(f421.data?.strValue) === MAIN, f421 ? 'int=' + f421.data?.intValue + ' str=' + f421.data?.strValue : 'no frame');
-let w = readWorld(); let p = findPlayer(w, PID);
+let w = await waitWorld((x) => {
+  const q = findPlayer(x, PID);
+  return !!q && (q.tasks ?? []).some((t) => t.id === MAIN && Number(t.status) === TASK_ACCEPTED) && !(q.acceptable ?? []).includes(MAIN);
+});
+let p = findPlayer(w, PID);
 const mainTask = (p.tasks ?? []).find((t) => t.id === MAIN) ?? null;
 ok('存档里主线状态 = ACCEPTED(1)', !!mainTask && Number(mainTask.status) === TASK_ACCEPTED, mainTask ? 'status=' + mainTask.status : 'missing');
 ok('存档 acceptable 已移除主线（不再重复下发）', !(p.acceptable ?? []).includes(MAIN));
@@ -143,7 +159,8 @@ const e20 = await api.waitFor(20, 3000);
 const e422 = await api.waitFor(422, 1200);
 ok('422 未完成任务回 S2C_20 错误', !!e20 && Number(e20.data?.errorNum) !== 0, e20 ? 'errorNum=' + e20.data?.errorNum : 'no frame');
 ok('422 未完成任务不回成功包 S2C_422', !e422);
-w = readWorld(); p = findPlayer(w, PID);
+w = await waitWorld((x) => { const q = findPlayer(x, PID); return !!q && Number(q.exp ?? 0) === exp0 && Number(q.lv ?? 1) === lv0; });
+p = findPlayer(w, PID);
 ok('被拒后主线仍在进行中', (p.tasks ?? []).some((t) => t.id === MAIN && Number(t.status) === TASK_ACCEPTED));
 ok('被拒后没进 doneTasks', !(p.doneTasks ?? []).includes(MAIN));
 ok('被拒后经验未变（没白拿奖励）', Number(p.exp ?? 0) === exp0 && Number(p.lv ?? 1) === lv0, 'exp=' + p.exp + ' lv=' + p.lv);
@@ -170,7 +187,11 @@ ok('C2S_422 提交成功回 S2C_422 且 id 匹配', !!d422 && String(d422.data?.
 const delOrUpt = [...((d10?.data?.delList) || []), ...((d10?.data?.uptList) || [])].filter((x) => String(x.tempId) === needItem);
 ok('提交后推 S2C_10 且覆盖交付道具（扣道具要让客户端同步）', !!d10 && delOrUpt.length > 0, d10 ? 'del=' + ((d10.data?.delList) || []).length + ' upt=' + ((d10.data?.uptList) || []).length : 'no frame');
 ok('提交后推 S2C_11（经验/等级变化只走 11）', !!d11 && Array.isArray(d11.data?.attrs) && d11.data.attrs.length > 0, d11 ? 'attrs=' + d11.data?.attrs?.length : 'no frame');
-w = readWorld(); p = findPlayer(w, PID);
+w = await waitWorld((x) => {
+  const q = findPlayer(x, PID);
+  return !!q && (q.doneTasks ?? []).includes(SUBMIT) && !(q.tasks ?? []).some((t) => t.id === SUBMIT) && Number(q.exp ?? 0) > exp0;
+});
+p = findPlayer(w, PID);
 const item1 = countOf(p, needItem);
 ok('存档里交付道具真的被扣掉 ' + needN, item1 === item0 - needN, 'before=' + item0 + ' after=' + item1);
 ok('存档 doneTasks 含 ' + SUBMIT, (p.doneTasks ?? []).includes(SUBMIT));
@@ -191,7 +212,11 @@ ok('重登拿到 S2C_4', !!g4);
 ok('重登 S2C_4.finishTasks 含已完成任务', ((g4?.data?.finishTasks) || []).includes(SUBMIT), 'finish=' + JSON.stringify((g4?.data?.finishTasks) || []).slice(0, 120));
 ok('重登 S2C_4.acceptTasks 不含已完成/已接任务', !((g4?.data?.acceptTasks) || []).includes(SUBMIT) && !((g4?.data?.acceptTasks) || []).includes(MAIN), 'acc=' + JSON.stringify((g4?.data?.acceptTasks) || []).slice(0, 120));
 ok('重登不再重复下发已接主线（acceptable 已清空）', !g421 || String(g421.data?.strValue) !== MAIN, g421 ? 'str=' + g421.data?.strValue : 'none');
-w = readWorld(); p = findPlayer(w, PID);
+w = await waitWorld((x) => {
+  const q = findPlayer(x, PID);
+  return !!q && Number(q.lv ?? 1) === lvAfter && Number(q.exp ?? 0) === expAfter && countOf(q, needItem) === item1;
+});
+p = findPlayer(w, PID);
 ok('重登后等级/经验与提交后一致', Number(p.lv ?? 1) === lvAfter && Number(p.exp ?? 0) === expAfter, 'lv=' + p.lv + ' exp=' + p.exp);
 ok('重登后交付道具数量不回滚', countOf(p, needItem) === item1, 'now=' + countOf(p, needItem));
 await api2.close();

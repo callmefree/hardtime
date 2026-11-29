@@ -3,7 +3,35 @@
 // 2.4/2.5 魔塔链路依赖 C2S_237 建公会（污染共享存档，且 mota 状态是进程内 Map），按 R7 保守留待独立夹具。
 // 纪律：全部有界轮询；帧 + 服务端日志 + 存档回读三证；期望从配置与存档推导。
 import { connect } from '../rd-proto.mjs';
-import { readWorld, readServerLog, playerOf, configRows, bagCount } from '../rd-case-lib.mjs';
+import { statSync } from 'node:fs';
+import { readWorld, readServerLog, playerOf, configRows, bagCount, WORLD, sleep } from '../rd-case-lib.mjs';
+
+// ── r300 P0-1：world.save() 已是 markDirty + 1s debounce 异步原子写 ──────────────
+// 旧写法「收到 ack 后立刻 readFileSync(world.json)」读到的是 flush 之前的旧内容（r299 起整批假红）。
+// 断言用的存档回读统一改成有界轮询（40ms 步长 / ≤3000ms）；超时返回最后一次快照，让原断言照旧失败。
+async function waitPlayer(api, pred, timeoutMs = 3000) {
+  const t0 = Date.now();
+  for (;;) {
+    const p = playerOf(readWorld(), api);
+    if (pred(p)) return p;
+    if (Date.now() - t0 > timeoutMs) return p;
+    await sleep(40);
+  }
+}
+const worldMtime = () => { try { return statSync(WORLD).mtimeMs; } catch { return 0; } };
+/** 负向断言（要求「余额不变」）专用：等文件静止 ≥1 个 debounce 窗口（1s + 余量）再取快照；
+ * 真的半写了存档 ⇒ flush 会在 1s 内改写文件，这里会读到新内容，断言照旧变红。 */
+async function waitQuiet(quietMs = 1300, timeoutMs = 3000) {
+  const t0 = Date.now();
+  let m = worldMtime();
+  let quietFrom = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    await sleep(40);
+    const n = worldMtime();
+    if (n !== m) { m = n; quietFrom = Date.now(); continue; }
+    if (Date.now() - quietFrom >= quietMs) return;
+  }
+}
 
 function logMark(){ return readServerLog().length; }
 function logSince(m){ return readServerLog().slice(m); }
@@ -105,12 +133,14 @@ const item34a = {
       const got=await waitDec(api,1514,5000);
       const code=api.last(1514)?.code??null;
       const seg=logSince(m0); const line=seg.split('\n').find(l=>l.includes('TF SHOUTONG 1514 '));
-      const saved=String(playerOf(readWorld(),api).tfShouTong?.[fresh+'_'+r.layer]??'');
+      // r300 P0-1：逐层落账是 debounce 异步落盘 ⇒ 有界轮询等本层标记 saved=2 出现
+      const saved=String((await waitPlayer(api,(p)=>String(p.tfShouTong?.[fresh+'_'+r.layer]??'')==='2')).tfShouTong?.[fresh+'_'+r.layer]??'');
       if(!got||code!==0||saved!=='2'||!line){ chainOk=false; ev.push('层 '+r.layer+' FAIL got='+got+' code='+code+' saved='+saved+' 日志='+(line?'有':'无')); break; }
       if(r.layer===upTo){ lastCode=code; lastLog=line.trim(); }
       else ev.push('层 '+r.layer+' code=0 saved=2（无 reward，链条推进）');
     }
-    const after=playerOf(readWorld(),api);
+    // r300 P0-1：末层发货也走异步落盘 ⇒ 有界轮询等钱包增量到位（超时即按原断言报红）
+    const after=await waitPlayer(api,(p)=>num(p[purse])===num(save0[purse])+rewardCount);
     const delta=num(after[purse])-num(save0[purse]);
     ev.push('末层日志='+lastLog.slice(0,140));
     ev.push(purse+' '+num(save0[purse])+'→'+num(after[purse])+' 增量='+delta+' 期望='+rewardCount);
@@ -119,6 +149,7 @@ const item34a = {
     const got2=await waitDec(api,1514,5000);
     const code2=api.last(1514)?.code??null;
     const seg2=logSince(m2); const line2=seg2.split('\n').find(l=>l.includes('TF SHOUTONG 1514 '));
+    await waitQuiet(); // r300 P0-1：重复领取被拒（不写盘）⇒ 等文件静止再取「余额不变」的证据
     const after2=playerOf(readWorld(),api);
     const delta2=num(after2[purse])-num(after[purse]);
     const dupOk=got2&&code2===-1&&/-> claimed /.test(line2||'')&&delta2===0;
