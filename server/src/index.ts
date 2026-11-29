@@ -177,7 +177,7 @@ import {
 import { fbFreeConsume, fbFreeGate, fbFreeGrant, fbFreeRows } from './fbfree.ts';
 import { rpBody } from './redpoint.ts';
 // 第 193 轮：声望（MonsterData.shengWang 击杀掉落 + ShengWangData 等级阈值；登录 shengWangLv / S2C_225）
-import { swAdd, swApplyKill, swAttrs, swReset, swRows } from './shengwang.ts';
+import { swAdd, swApplyKill, swAttrs, swPointsOf, swReset, swRows } from './shengwang.ts';
 // 第 194 轮 M1-a：31 陷阱台账 / 120 技能 CD 台账 / 429 猎人补给横幅
 import { tpAdd, tpList } from './trappush.ts';
 import { scOnCast, scRemaining, scReset, scSet } from './skillcd.ts';
@@ -16763,8 +16763,9 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
     ctx.send(3, {
       ...(blankResp(3) ?? {}),
       lv: p.lv, race: p.race, vocation: p.vocation, sex: p.sex,
+      vipLv: undefined, // r297 官服对齐：官服 S2C_3 wire 无 field7（vipLv），blankResp 显式 0 会被编码
       // PlayerData.init 用 name.split(".") 取 [1] 作为显示名，所以必须带前缀段
-      id: p.id, name: `.${p.name}`, vipLv: 0,
+      id: p.id, name: `.${p.name}`,
       // 第 260 轮：主线剧情战斗开关（gamepb.proto:75 int32 lookPlot = 19）。
       // 客户端 LoadingUI/MainManager 判 lookPlot != 1 才进 PlotMainUI ⇒ 不下发就永远看不到剧情（第 259 轮取证：
       // 全仓 grep lookPlot 命中 0）。1=播剧情、2=已看完（客户端 plotOver 自己也会把 Msg.lookPlot 本地置 2）。
@@ -16802,10 +16803,37 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
         ];
       })(),
       backageNum: 60,
+      // r297 官服对齐：currencies 按官服键序全键下发（28 键，20261124-s1 S2C_3 实测）——
+      // 声望系键值走 swPointsOf 真台账；钱包 10002/10004/10201/10202；其余官服占位键补 0。
       currencies: [
+        { key: 10011, value: String(swPointsOf(p, 10011)) },
+        { key: 10013, value: String(swPointsOf(p, 10013)) },
+        { key: 10056, value: '0' },
+        { key: 10012, value: String(swPointsOf(p, 10012)) },
+        { key: 10018, value: String(swPointsOf(p, 10018)) },
+        { key: 10057, value: '0' },
+        { key: 10015, value: String(swPointsOf(p, 10015)) },
+        { key: 10019, value: String(swPointsOf(p, 10019)) },
+        { key: 10055, value: '0' },
+        { key: 10020, value: String(swPointsOf(p, 10020)) },
+        { key: 10014, value: String(swPointsOf(p, 10014)) },
+        { key: 10054, value: '0' },
+        { key: 11005, value: '0' },
+        { key: 10061, value: '0' },
+        { key: 10060, value: '0' },
+        { key: 11004, value: '0' },
+        { key: 10039, value: '0' },
+        { key: 10062, value: '0' },
+        { key: 10034, value: '0' },
         { key: ATT.money, value: String(p.money) },
         { key: ATT.gold, value: String(p.gold) },
-        { key: 10023, value: String(p.huanCoin ?? 0) },
+        { key: 10201, value: String(p.wallets?.[10201] ?? 0) },
+        { key: 10040, value: '0' },
+        { key: 10065, value: '0' },
+        { key: 10036, value: '0' },
+        { key: 10037, value: '0' },
+        { key: 10202, value: String(p.wallets?.[10202] ?? 0) },
+        { key: 10066, value: '0' },
       ],
       mapId: String(p.mapId), mapX: p.mapX, mapY: p.mapY,
       group: 0, gm: process.env.RD_GM === "1" ? 1 : 0, buffs: [],
