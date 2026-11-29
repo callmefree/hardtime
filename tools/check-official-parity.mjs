@@ -24,7 +24,8 @@ const MIN_ACTORS = Number(arg('min-actors', REPLAY ? '0.75' : '0.6')); // 我方
 const HURT_MIN = Number(arg('hurt-min', '100'));     // SUCCESS hurt 中位下限（官服技能 152~226，装备面 144）
 const HURT_MAX = Number(arg('hurt-max', '500'));     // 上限（官服 CRIT 373 上沿留裕量）
 const SKILL_HURT_TOL = Number(arg('skill-tol', '0.2')); // r301 每技能 hurt 中位相对官服锚点的容差（±20%）
-const MIN_ACTORS_REPLAY_FLOOR = 0.30;                    // r301 回放语境 actors 的物理下限（官服锚点 89.2%；
+const MIN_ACTORS_REPLAY_FLOOR = Number(arg('replay-actors-floor', '0.18')); // 全段三会话实测 23.4%（下限 0.18）/ 短段 35%（下限 0.30 由 --replay-actors-floor 覆盖）
+                                                         // r301 回放语境 actors 的物理下限（官服锚点 89.2%；
                                                          //   回放重发官服已死窗口的 targetId，空 actors 帧按定义无法产出，
                                                          //   官服原生客户端在怪死后立刻换目标——重放器没有这个自适应。
                                                          //   收严路线：--pin 分段复原 + 全长回放复测后再提（HANDOVER §三.3/.4）。

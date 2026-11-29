@@ -14333,12 +14333,14 @@ const handlers: Record<number, Handler> = {
       };
     }).filter(Boolean);
     ctx.send(111, {
-      ...(blankResp(111) ?? {}),
-      // 请求体里只有响应类型拥有的字段才回显（HOT 请求独有的 mapId/targetList/attackSpeed
-      // 在 ReleaseSkillResp 里不存在），避免被 coerce 静默丢弃污染 PROTO_DROP 审计。
-      ...respOnly(111, d),
+      // r301 官服 wire 形状（7292 帧全量字段普查）：官服 111 只写
+      //   id/skillId/actors/selfX/selfY/releaseX/releaseY/targetX/targetY/dir/time/attackType/
+      //   startSing/transient/targetId/castingTime/needChong/targetPixesX/targetPixesY/skillEffectId，
+      //   从不写 source/isTrigger/buffCount（field 4/18/19 wire 全无）。blankResp 的全 0 预填会把
+      //   这三个 0 显式写上 wire（protobufjs 对显式 0 也编码），与官服字节形状不符 → 改为
+      //   「官服出现过的字段 ⊕ 请求回显(respOnly) ⊕ 结算结果」构造，不再用 blankResp 展开。
+      ...(respOnly(111, d) ?? {}),
       id: ctx.player.id,
-      source: 0,
       time: Date.now(),
       actors,
     }, 0, uuid);
@@ -16002,10 +16004,9 @@ function aiStep(ctx: Ctx) {
         return ((Math.round(deg / 45) % 8) + 8) % 8;
       })();
       ctx.send(111, {
-        ...(blankResp(111) ?? {}),
+        // r301 官服 wire 形状：怪出手帧同样不用 blankResp（官服 111 无 source/isTrigger/buffCount）
         id: m.id,
         skillId: MONSTER_SKILL,
-        source: 0,
         time: Date.now(),
         dir: monDir,
         startSing: -1,

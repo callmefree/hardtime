@@ -22,10 +22,13 @@ const FROM = Number(arg('from', '1'));
 const TO = Number(arg('to', '999999999'));
 // r292 世界态复原：--pin m1003,85,27 在发送 1/3 之前先发 C2S_201{m1003,85,27} 把镜像角色钉到
 // 官方起始位（官服会话开始时玩家已在该图该位），否则官服 C2S_111 的 targetId 在我方世界命不中。
+// r301 分段钉位：--pin 支持分号分隔的多段（每段 pin,lv[,pin2,lv2,...]），按「C2S_1 出现次数」
+//   依次取用：官服实录一条连接里可以多次重登（20261124-s1 三段会话，S2C_3 起始位各不同：
+//   m1003 85,27 lv16 → 86,27 lv17 → 85,30 lv17）。单段写法完全兼容。
 const PIN = arg('pin', '');
 // r292 等级对齐：官方样本 lv16/17，镜像默认 lv110 一刀秒怪 ⇒ 官服「数刀杀一只」节奏对不上，
 // 官方 C2S_111 targetId 在我方永远打在 dead 怪上。--lv 16 在 pin 后发 GM setlv,16。
-const LV = Number(arg('lv', '0'));
+const LV0 = Number(arg('lv', '0'));
 // r295 装备对齐：--equip F02000005,F02000008,... 逐件发 GM wearEquip（bag=3 已穿戴，combatStatsOf 认）。
 // 官服清单来自 S2C_1 players[0].items（lv16 玩家 8 件 F02*/F03* bag=3）。
 const EQUIP = (arg('equip', '') || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -106,17 +109,25 @@ const sendFrame = (f) => {
   ws.send(full);
 };
 
+// r301 分段钉位：--pin 支持分号分隔多段（m1003,85,27;m1003,86,27），按 C2S_1 出现序取第 n 段；
+//   不足段沿用最后一段。单段写法完全兼容。--lv 同理可分号多值（与 pin 段一一对应，缺省沿用）。
+const pinSegs = PIN.split(';').map((x) => x.trim()).filter(Boolean);
+const lvSegs = (arg('lv', '') || '').split(';').map((x) => Number(x.trim())).filter((n) => n > 0);
+let loginCount = 0;
 let lastMs = null;
-let pinSent = false;
+let pinSent = -1; // 已完成钉位的会话序号（loginCount-1）
 for (const rawF of c2sFrames) {
   const f = remap(rawF);
+  // 新会话开始（C2S_1）：每段会话都要重新钉位/对等级
+  if (f.id === 1) loginCount++;
   // r292 世界态复原：官方会话开始时玩家已在官服起始位；镜像角色默认落 m1001，
   // 必须在 C2S_3（enterRole）之后补发 C2S_201 钉位，否则官服 targetId 命不中我方世界。
-  if (!pinSent && PIN && f.id === 3) {
+  if (pinSent < loginCount - 1 && pinSegs.length && f.id === 3) {
     sendFrame(f);
-    pinSent = true;
-    await sleep(2500);
-    const [pm, px, py] = PIN.split(',');
+    pinSent = loginCount - 1;
+    const segIdx = Math.min(pinSent, pinSegs.length - 1);
+    const [pm, px, py] = pinSegs[segIdx].split(',');
+    const LV = lvSegs[segIdx] ?? lvSegs[lvSegs.length - 1] ?? LV0;
     const t201 = root.lookupType(msgmap.req['201']);
     const body = Buffer.from(t201.encode(t201.fromObject({ strValue: pm, intValue: Number(px), intValue2: Number(py) })).finish());
     const head = Buffer.alloc(8);

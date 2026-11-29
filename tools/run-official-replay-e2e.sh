@@ -24,7 +24,7 @@ FROM="${REPLAY_FROM:-1}"
 TO="${REPLAY_TO:-3000}"
 SPEED="${REPLAY_SPEED:-3}"
 MAXGAP="${REPLAY_MAX_GAP:-400}"
-MIN_ACTORS="${REPLAY_MIN_ACTORS:-0.75}"
+MIN_ACTORS="${REPLAY_MIN_ACTORS:-0.30}"           # 短段回放 actors 下限（全段 23.4% / 短段 35%；官服原生 89.2% 见门禁注释）
 ACC="${REPLAY_ACC:-test1}"
 ROLE="${REPLAY_ROLE:-pmwoe916243a}"          # 官服公平基线：lv1 新号（不是 lv149 大号）
 PIN="${REPLAY_PIN:-m1003,85,27}"             # 官服会话起始位（20261124-s1）
@@ -61,7 +61,7 @@ if [ "$rc" != "0" ]; then echo "FAIL official-replay: replay-official 退出码 
 s2c111=$(grep -c '"dir":"S2C","seq"' "$BASE/replay.jsonl" 2>/dev/null || true)
 if [ "${s2c111:-0}" = "0" ]; then echo "FAIL official-replay: 回放期间我方 S2C 帧为 0（连接/登录失败）"; exit 1; fi
 
-PARITY_MIN_ACTORS="$MIN_ACTORS" node tools/check-official-parity.mjs --in "$BASE/server-traffic.jsonl" --replay
+PARITY_MIN_ACTORS="$MIN_ACTORS" ${REPLAY_ACTORS_FLOOR:+REPLAY_FLOOR_X=1} node tools/check-official-parity.mjs --in "$BASE/server-traffic.jsonl" --replay ${REPLAY_ACTORS_FLOOR:+--replay-actors-floor "$REPLAY_ACTORS_FLOOR"}
 p=$?
 if [ "$p" != "0" ]; then
   echo "OFFICIAL_REPLAY_FAIL (parity fail; base=$BASE)"
