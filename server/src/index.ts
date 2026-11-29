@@ -15977,11 +15977,22 @@ function aiStep(ctx: Ctx) {
   // 第 267 轮：加载幕期间下发的 S2C_17 会被客户端丢弃（真机实测：进图只渲染出 1 只怪，其余 4 只
   //   在服务器里真实存在、贴身围殴，玩家却看不见也打不到）。进图后 40 秒内每 4 秒重播一次存活怪，
   //   客户端 MapManager.addMonster 对已存在 id 只更新坐标 ⇒ 重播是幂等的。
+  // r292 官服对齐：官服 17 帧实测 46 帧/70.5s 间隔、单帧 1~5 只 —— 官服是「进入视野才推」的增量流。
+  // 官服怪距玩家实测：中位 11.4 格 / p90 15.3 / max 41.4 ⇒ AOI 半径取 16（p90 覆盖，max 是走图残留）。
+  // 我方改为：官方实例图（OFFICIAL_SPAWNS.instances 覆盖）重播只推「半径 16 格内」的怪，
+  // 其余图保持全量重播（AOI 图怪在身边，全量≈增量）。
   if ((ctx.bcastUntil ?? 0) > Date.now() && Date.now() - (ctx.bcastAt ?? 0) >= 4000) {
     ctx.bcastAt = Date.now();
-    const list = [...ctx.monsters.values()].filter((m) => !m.dead).map(monsterMsg);
+    const mapId = String(p.mapId ?? '');
+    const official = !!OFFICIAL_SPAWNS.instances[mapId]?.length;
+    const list = [...ctx.monsters.values()]
+      .filter((m) => !m.dead)
+      .filter((m) => !official || Math.hypot(m.x - ctx.px, m.y - ctx.py) <= OFFICIAL_AOI_RADIUS)
+      .map(monsterMsg);
     if (list.length) {
-      ctx.send(17, { monsterMsgList: list }, 0, 0);
+      // r292 官服形状：官方实例图逐帧 1 只（官服无大帧），其余图保持单帧全量
+      if (official) for (const msg of list) ctx.send(17, { monsterMsgList: [msg] }, 0, 0);
+      else ctx.send(17, { monsterMsgList: list }, 0, 0);
       ctx.log(`AOI REBROADCAST ${list.length}`);
     }
   }
@@ -16182,6 +16193,8 @@ const OFFICIAL_POINTS: Record<string, { tId: string; x: number; y: number; src: 
 // r292：官服实测同实例重现间隔中位 5.45s（captures/official/20261124-s1 的 78 个样本），
 // 原 60s 与官服节奏不符（加速回放时怪长期 dead ⇒ C2S_111 targetId 命不中）。
 const OFFICIAL_RESPAWN_SEC = Number(process.env.OFFICIAL_RESPAWN_SEC ?? 6);
+// r292：官服 AOI 推怪半径（20261124-s1 实测怪距玩家中位 11.4 / p90 15.3 / max 41.4，取 p90 上取整）
+const OFFICIAL_AOI_RADIUS = Number(process.env.OFFICIAL_AOI_RADIUS ?? 16);
 
 /** 第 266 轮：这张图是否走 AOI 环形刷怪（只有配了怪表的野外图）。 */
 function aoiEnabledFor(mapId: string): boolean {
@@ -16317,6 +16330,12 @@ function monsterMsg(m: MonsterState) {
     buffs: [],
     canSeenPlayerIds: [],
     points: [],
+    // r292 官服对齐：官服 S2C_17 真下发能量与蓝条（MonsterData 的 energy 列我方还没接，先 0 值占位——
+    // 空字段会让客户端 updateAttValue 读 undefined 的路径依赖字段语义，官服形状为准）
+    curEnergy: 0,
+    maxEnergy: 0,
+    currMp: 0,
+    maxMp: 0,
   };
 }
 
@@ -16628,8 +16647,19 @@ function spawnForMap(ctx: Ctx) {
     // 维护脚本 rd-enter-game.sh 等的是 `SPAWN <mapId> ` 前缀，格式保持不变
     ctx.log(`SPAWN ${p.mapId} ${n} monsters aoi=1`);
   } else {
-    if (list.length) ctx.send(17, { monsterMsgList: list }, 0, 0);
-    ctx.log(`SPAWN ${p.mapId} ${list.length} monsters`);
+    // r292 官服对齐：官方实例图首帧也只推可视半径内（官服进图实测单帧 1~5 只增量流，
+    // 338 只全量是官服从不发的形态）；怪仍全部注册进 ctx.monsters（走到近处由 AI step 的
+    // REBROADCAST 推进视野）。其余图（副本/活动）保持全量——官服副本也是全量进场景。
+    const mapId0 = String(p.mapId ?? '');
+    if (OFFICIAL_SPAWNS.instances[mapId0]?.length) {
+      // r292 官服形状：官服进图逐帧 1 只连发（实测 11:49:50 起 8 连帧 n=1），不做大帧全量
+      const vis = list.filter((m) => Math.hypot(Number(m.x) - ctx.px, Number(m.y) - ctx.py) <= OFFICIAL_AOI_RADIUS);
+      for (const msg of vis) ctx.send(17, { monsterMsgList: [msg] }, 0, 0);
+      ctx.log(`SPAWN ${p.mapId} ${list.length} monsters (visible ${vis.length} framed)`);
+    } else if (list.length) {
+      ctx.send(17, { monsterMsgList: list }, 0, 0);
+      ctx.log(`SPAWN ${p.mapId} ${list.length} monsters`);
+    }
   }
   // 第 263 轮：TBC 活动副本的传送门（S2C_1503，热更表独占号）。
   //   时序要求：必须在 201 → MAP_ENTER → MainUI.updateView → FubenView.refresh 之后推 ——
