@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import protobuf from 'protobufjs';
 
 const PORT = Number(process.env.PORT ?? 9112);
-const WORLD = (process.env.WORLD_FILE ?? process.env.WORLD) ?? 'server/data/world.json';
+const WORLD = (process.env.WORLD ?? process.env.WORLD_FILE) ?? 'server/data/world.json';
 const TABLE = process.env.TABLE === 'old' ? 'old' : 'hot';
 const DIR = TABLE === 'hot' ? 'proto/hot/' : 'proto/';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

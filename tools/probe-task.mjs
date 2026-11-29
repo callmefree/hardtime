@@ -8,7 +8,7 @@ import protobuf from 'protobufjs';
 
 // 任务 id 由参数决定，默认取「当前可接列表里的第一个」——避免第二次跑时任务已完成被拒
 const PORT = Number(process.env.PORT ?? 9100);
-const WORLD_FILE = (process.env.WORLD_FILE ?? process.env.WORLD) ?? 'server/data/world.json';
+const WORLD_FILE = (process.env.WORLD ?? process.env.WORLD_FILE) ?? 'server/data/world.json';
 const NO_SUBMIT = process.env.NO_SUBMIT === '1';
 const taskId = process.argv[2] ?? (() => {
   const r = JSON.parse(readFileSync(WORLD_FILE, 'utf8')).players[0];

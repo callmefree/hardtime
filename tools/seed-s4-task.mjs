@@ -12,7 +12,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { getTask, goalOf } from '../server/src/tasks.ts';
 
-const WORLD = (process.env.WORLD_FILE ?? process.env.WORLD) ?? 'server/data/world.json';
+const WORLD = (process.env.WORLD ?? process.env.WORLD_FILE) ?? 'server/data/world.json';
 const ACC = process.env.ACC ?? 'test1';
 const MAIN = process.env.MAIN_TASK ?? 'TM1001002';
 const SUBMIT = process.env.SUBMIT_TASK ?? 'TM1010033';

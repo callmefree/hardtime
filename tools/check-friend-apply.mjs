@@ -7,7 +7,7 @@ import protobuf from 'protobufjs';
 
 const HOST = process.env.HOST ?? '127.0.0.1';
 const PORT = Number(process.env.PORT ?? 9100);
-const WORLD = (process.env.WORLD_FILE ?? process.env.WORLD) ?? 'server/data/world.json';
+const WORLD = (process.env.WORLD ?? process.env.WORLD_FILE) ?? 'server/data/world.json';
 const TABLE = process.env.TABLE === 'hot' ? 'hot' : 'old';
 const DIR = TABLE === 'hot' ? 'proto/hot/' : 'proto/';
 const root = protobuf.loadSync(DIR + 'gamepb.proto');

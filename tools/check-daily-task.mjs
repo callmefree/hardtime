@@ -17,7 +17,7 @@ import { loadMonsters } from '../server/src/monsters.ts';
 
 const PORT = Number(process.env.PORT ?? 0);
 const HOST = process.env.HOST ?? '127.0.0.1';
-const WORLD = (process.env.WORLD_FILE ?? process.env.WORLD) ?? 'server/data/world.json';
+const WORLD = (process.env.WORLD ?? process.env.WORLD_FILE) ?? 'server/data/world.json';
 const ACC = process.env.ACC ?? 'test1';
 const CLAIM_ID = process.env.CLAIM_TASK ?? 'TH001';
 const fails = [];

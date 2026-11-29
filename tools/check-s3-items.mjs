@@ -15,7 +15,7 @@ import { allShop, purseOf, isVirtualItem } from '../server/src/shop.ts';
 
 const PORT = Number(process.env.PORT ?? 0);
 const HOST = process.env.HOST ?? '127.0.0.1';
-const WORLD = (process.env.WORLD_FILE ?? process.env.WORLD) ?? 'server/data/world.json';
+const WORLD = (process.env.WORLD ?? process.env.WORLD_FILE) ?? 'server/data/world.json';
 const ACC = process.env.ACC ?? 'test1';
 const MAIL1 = process.env.MAIL1 ?? 'm-s3-mail1';
 const MAIL2 = process.env.MAIL2 ?? 'm-s3-mail2';

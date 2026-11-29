@@ -10,7 +10,7 @@ import protobuf from 'protobufjs';
 
 const PORT = Number(process.env.PORT ?? 0);
 const HOST = process.env.HOST ?? '127.0.0.1';
-const WORLD = (process.env.WORLD_FILE ?? process.env.WORLD) ?? '';
+const WORLD = (process.env.WORLD ?? process.env.WORLD_FILE) ?? '';
 const ACC = process.env.ACC ?? 'test1';
 const UUID = process.env.MB_UUID ?? 'u-e2e-1304';
 const JH = process.env.MB_JH ?? 'u-e2e-1304-jh';

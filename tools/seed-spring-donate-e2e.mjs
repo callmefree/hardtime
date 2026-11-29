@@ -5,7 +5,7 @@
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { firstFreeSlot } from '../server/src/bagslot.ts';
 
-const WORLD = (process.env.WORLD_FILE ?? process.env.WORLD) || process.argv[2];
+const WORLD = (process.env.WORLD ?? process.env.WORLD_FILE) || process.argv[2];
 if (!WORLD) { console.log('SEED FAIL 缺少 WORLD 路径'); process.exit(1); }
 const WANT = Number(process.env.SEED_COUNT ?? 130);
 const TEMP = 'I0120051';

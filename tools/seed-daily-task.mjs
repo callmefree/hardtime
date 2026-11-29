@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dailyDayKey, dailyDefs } from '../server/src/dailytask.ts';
 import { TASK_ACCEPTED, TASK_COMPLETE } from '../server/src/tasks.ts';
 
-const WORLD = (process.env.WORLD_FILE ?? process.env.WORLD) ?? 'server/data/world.json';
+const WORLD = (process.env.WORLD ?? process.env.WORLD_FILE) ?? 'server/data/world.json';
 const ACC = process.env.ACC ?? 'test1';
 const CLAIM_ID = process.env.CLAIM_TASK ?? 'TH001';
 
