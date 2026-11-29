@@ -26,6 +26,9 @@ const PIN = arg('pin', '');
 // r292 等级对齐：官方样本 lv16/17，镜像默认 lv110 一刀秒怪 ⇒ 官服「数刀杀一只」节奏对不上，
 // 官方 C2S_111 targetId 在我方永远打在 dead 怪上。--lv 16 在 pin 后发 GM setlv,16。
 const LV = Number(arg('lv', '0'));
+// r295 装备对齐：--equip F02000005,F02000008,... 逐件发 GM wearEquip（bag=3 已穿戴，combatStatsOf 认）。
+// 官服清单来自 S2C_1 players[0].items（lv16 玩家 8 件 F02*/F03* bag=3）。
+const EQUIP = (arg('equip', '') || '').split(',').map((s) => s.trim()).filter(Boolean);
 if (!IN || !OUT) { console.error('need --in --out'); process.exit(2); }
 
 const root = protobuf.loadSync('proto/hot/gamepb.proto');
@@ -138,6 +141,21 @@ for (const rawF of c2sFrames) {
       ws.send(full9);
       await sleep(600);
     }
+    for (const eqSpec of EQUIP) {
+      const parts = eqSpec.split(':');
+      const t9 = root.lookupType(msgmap.req['9']);
+      const body9 = Buffer.from(t9.encode(t9.fromObject({ str: `wearEquip,${parts.join(',')}` })).finish());
+      const head9 = Buffer.alloc(8);
+      head9.writeInt16LE(body9.length + 6, 0);
+      head9.writeInt16LE(3, 2);
+      head9.writeInt16LE(9, 4);
+      head9.writeInt16LE(0, 6);
+      const full9 = Buffer.concat([head9, body9]);
+      out.push({ t: new Date().toISOString(), ms: Date.now(), dir: 'C2S', seq: ourSeq, len: full9.length, hex: full9.toString('hex') });
+      ws.send(full9);
+      await sleep(120);
+    }
+    if (EQUIP.length) await sleep(600);
     continue;
   }
   if (lastMs !== null) {

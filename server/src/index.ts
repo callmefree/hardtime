@@ -14588,6 +14588,35 @@ const handlers: Record<number, Handler> = {
         p.baoshi = undefined;
         world.save();
         act = 'bs-reset';
+      } else if (cmd.cmd === 'wearEquip') {
+        // wearEquip,<tempId>[,<bag>[,<itemLv>[,<minAtk>[,<maxAtk>[,<def>]]]]]（r295 新增）：
+        // 直接把装备放进「已穿戴」bag（默认 3=bodyEquip2，官服 lv16 玩家的 8 件全在 bag=3，
+        // 20261124-s1 的 S2C_1 实测）。combatStatsOf 只认 bag 2/3，GM addItem 的 bag=4 是背包
+        // 不参与攻防。minAtk/maxAtk/def 是装备实例洗练值（官服 S2C_1 items[].mainAttr 直接给了
+        // 真值：法杖 minAttackVal=53/maxAttackVal=80、防具 defenseVal=35~41）——random=1 模板
+        // 静态表全空，实例属性只能这样带进来。
+        const eqId = String(cmd.args[0] ?? '').trim();
+        const bagW = Math.max(2, Math.min(3, Math.trunc(Number(cmd.args[1]) || 3)));
+        const itemLvW = Math.max(1, Math.min(300, Math.trunc(Number(cmd.args[2]) || 0)));
+        const minAtkW = Math.max(0, Math.trunc(Number(cmd.args[3]) || 0));
+        const maxAtkW = Math.max(0, Math.trunc(Number(cmd.args[4]) || 0));
+        const defW = Math.max(0, Math.trunc(Number(cmd.args[5]) || 0));
+        if (isEquipId(eqId) && getEquip(eqId)) {
+          const slot = firstFreeSlot(p.items, bagW);
+          const uuid = `eq-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+          const mainAttrW: Array<{ strValue: string; strValue2: string }> = [];
+          if (minAtkW > 0) mainAttrW.push({ strValue: 'minAttackVal', strValue2: String(minAtkW) });
+          if (maxAtkW > 0) mainAttrW.push({ strValue: 'maxAttackVal', strValue2: String(maxAtkW) });
+          if (defW > 0) mainAttrW.push({ strValue: 'defenseVal', strValue2: String(defW) });
+          p.items.push({ uuid, tempId: eqId, count: 1, bag: bagW, slot, itemLv: itemLvW || undefined, mainAttr: mainAttrW.length ? mainAttrW : undefined });
+          const info = getEquip(eqId);
+          ctx.send(10, {
+            addList: [{ tempId: eqId, uuid, count: 1, createTime: String(Date.now()), currIndexX: bagW, currIndexY: slot, tarIndexX: bagW, tarIndexY: slot, isBind: 1, isLock: 0, itemLv: itemLvW || info?.needLv || 1, zhanli: info?.zhanli || 0, isRandomAttr: 1, mainAttr: mainAttrW.length ? mainAttrW : (info?.mainAttr ?? []) }],
+            delList: [], uptList: [], operate: 1,
+          }, 0, 0);
+          world.save();
+          act = `wear ${eqId} bag${bagW}#${slot} lv${itemLvW} atk${minAtkW}~${maxAtkW} def${defW}`;
+        } else act = `fail wear ${eqId}`;
       } else if (cmd.cmd === 'bsAdd') {
         // bsAdd,<tempId>,<n>：发宝石之尘 50001 / 多彩材料 I0000001 等（纯数字与 I 前缀都进 0 号包）。
         const id = String(cmd.args[0] ?? '').trim();

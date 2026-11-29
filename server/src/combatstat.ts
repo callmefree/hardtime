@@ -63,10 +63,14 @@ export function combatStatsOf(p: PlayerRecord): CombatStats {
       // 百分比类（minAttackRate / maxAttackRate / defenseRate …）暂不参与，避免与基础值重复放大
     }
     if (touched) continue;
-    // 本地设计值·非官方还原：random=1 的装备在配置里没有可查的属性区间
-    const lv = Math.max(1, def.itemLv || 1);
+    // 本地设计值·非官方还原：random=1 的装备在配置里没有可查的属性区间。
+    // r295：装备实例的 itemLv（存档/官服帧实测 lv8~9）优先于表模板 itemLv=1 ——
+    // 官服帧 zhanli 28~60 对应 lv8~9 实例，模板 lv1 会把攻击算低一半。
+    const lv = Math.max(1, Number(it.itemLv) || def.itemLv || 1);
     const q = Math.max(1, def.quality || 1);
-    if (def.equipMainType === 1) {
+    // r295 官服对齐：武器判定用 mainType（1=剑 2=短剑 8=法杖都是武器，官服 lv16 带法杖也有攻击）；
+    // equipMainType===1 会漏掉法杖/短剑（官服新兵法杖 8 件套里就有一件）。
+    if (String(def.mainType) === '1') {
       eqAtkMin += 2 + lv + Math.floor(q / 2);
       eqAtkMax += 4 + lv * 2 + q;
     } else {
