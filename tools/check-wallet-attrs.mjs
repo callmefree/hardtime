@@ -127,7 +127,7 @@ if (!PORT) {
     if (buf.length >= 14 && name) { try { const t = lookup(name); d = t.toObject(t.decode(buf.subarray(14)), { longs: Number, defaults: false }); } catch { d = null; } }
     return { id, uuid, code, d };
   };
-  const worldFile = process.env.WORLD ?? '/workspace/.tmp/r226/walletboot/world.json';
+  const worldFile = (process.env.WORLD_FILE ?? process.env.WORLD) ?? '/workspace/.tmp/r226/walletboot/world.json';
   const world = JSON.parse(readFileSync(worldFile, 'utf8'));
   const acc = process.env.WALLET_ACC ?? 'test1';
   const p = (world.players ?? []).filter((x) => x.accountId === acc || x.id === acc).sort((a, b) => (b.items?.length ?? 0) - (a.items?.length ?? 0))[0];

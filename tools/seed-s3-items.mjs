@@ -10,7 +10,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { getEquip } from '../server/src/equips.ts';
 
-const WORLD = process.env.WORLD ?? 'server/data/world.json';
+const WORLD = (process.env.WORLD_FILE ?? process.env.WORLD) ?? 'server/data/world.json';
 const ACC = process.env.ACC ?? 'test1';
 const EQ_TEMP = process.env.EQ_TEMP ?? 'F02000012';
 const EQ_UUID = 'it-s3-eq287';

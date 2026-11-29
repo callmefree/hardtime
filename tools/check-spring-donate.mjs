@@ -65,7 +65,7 @@ if (process.env.SPRING_DONATE_E2E !== '1') {
   process.exit(fail ? 1 : 0);
 }
 const PORT = Number(process.env.PORT ?? 9116);
-const WORLD = process.env.WORLD ?? 'server/data/world.json';
+const WORLD = (process.env.WORLD_FILE ?? process.env.WORLD) ?? 'server/data/world.json';
 const DIR = (process.env.PROTO_DIR === 'old') ? 'proto/' : 'proto/hot/';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const root = protobuf.loadSync(DIR + 'gamepb.proto');

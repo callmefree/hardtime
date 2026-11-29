@@ -88,7 +88,7 @@ for (const f of files) {
 ok('源码守卫：uptList 产出点全部带 tarIndexX', uptBad.length === 0, uptBad.join(','));
 
 // ---------------- C) 真实存档只读不变量 ----------------
-const WORLD = process.env.WORLD ?? 'server/data/world.json';
+const WORLD = (process.env.WORLD_FILE ?? process.env.WORLD) ?? 'server/data/world.json';
 const world = JSON.parse(readFileSync(WORLD, 'utf8'));
 let bagsChecked = 0; let displaced = 0; let overCap = 0;
 for (const p of world.players ?? []) {

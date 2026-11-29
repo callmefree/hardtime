@@ -681,6 +681,10 @@ interface Ctx {
   /** 第 75 轮：S2C_49 VersionInfo 是否已推（HOT 表专用，pushVersionInfo 幂等用） */
   versionInfoPushed?: boolean;
   monsters: Map<string, MonsterState>;
+  /** r301：官方实例图「已下发实体描述」的怪 id 集（官服 17 是增量流：进入视野才推一次）。 */
+  announced?: Set<string>;
+  /** r301：进图批已推过的地图（同一次进图 spawnForMap 会重复触发，17 要去重）。 */
+  announcedMap?: string;
   drops: Map<string, { tId: string; count: number; x: number; y: number }>;
   /** 玩家当前位置（逻辑格），由 C2S_13 MoveReq 更新 */
   px: number;
@@ -14348,6 +14352,9 @@ const handlers: Record<number, Handler> = {
       //   「官服出现过的字段 ⊕ 请求回显(respOnly) ⊕ 结算结果」构造，不再用 blankResp 展开。
       ...(respOnly(111, d) ?? {}),
       id: ctx.player.id,
+      // 官服 111 每一帧都带 startSing（7292/7292，值域 -1/0/1）；请求没带时默认 -1（Normal），
+      // 否则客户端 SkillControl.useSkillResp 首行 setValue(net_skill_status, undefined) 会把动作整包丢掉。
+      startSing: Number(d?.startSing ?? -1),
       time: Date.now(),
       actors,
     }, 0, uuid);
@@ -15714,13 +15721,20 @@ function pushWalletAll(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
 function pushAttrs(ctx: Ctx, id: string, attrs: { key: number; value: string }[], uuid = 0) {
   const cur = attrs.filter((a) => CURRENCY_KEYS.has(a.key));
   const rest = attrs.filter((a) => !CURRENCY_KEYS.has(a.key));
-  if (rest.length) {
-    ctx.send(11, { id, attrs: rest }, 0, 0);
-    // 第 189 轮：11/15 只刷自己的 HUD；同场景别人要看到这次属性变化得走 S2C_24（可带他人 id）。
-    if (ctx.player && id === ctx.player.id) {
-      const b24 = wvParamChangeResp(id, rest);
-      for (const q of mpTargetsOf(id)) q.send(24, b24, 0, 0);
-    }
+  // r301 官服通道分流（20261124-s1 全量普查）：
+  //   · S2C_24 ParamChangeResp：官服 x2569 帧、每帧 27 键，键集全部是 20000..20092 家族
+  //     （lv 20000 / exp 20006 / maxExp 20007 / zhanli 20024·20071 / 20049 计数…），随经验变化推送；
+  //   · S2C_11 AttributeChangeResp：官服键集 1..33（战斗属性）+ 3016/3017/3023/3024/100026 + 24/25（HP/MP 战斗流）；
+  //   · S2C_15 CurrencyChangeResp：10001..10066 货币族。
+  // 旧实现把 20000 家族全塞进 11、且 24 只发给同场景别人（自己不收）——两处都与官服不符，这里按 key 分流。
+  const param = rest.filter((a) => a.key >= 20000);
+  const stat = rest.filter((a) => a.key < 20000);
+  if (stat.length) ctx.send(11, { id, attrs: stat }, 0, 0);
+  if (param.length) {
+    const b24 = wvParamChangeResp(id, param);
+    ctx.send(24, b24, 0, 0); // 官服同样把 24 发给自己（id = 玩家 19 位 id）
+    // 第 189 轮：同场景别人也要看到这次参数变化（S2C_24 可带他人 id）
+    if (ctx.player && id === ctx.player.id) for (const q of mpTargetsOf(id)) q.send(24, b24, 0, 0);
   }
   if (cur.length) ctx.send(15, { id, attrs: cur }, 0, uuid);
 }
@@ -16104,19 +16118,32 @@ function aiStep(ctx: Ctx) {
   // 官服怪距玩家实测：中位 11.4 格 / p90 15.3 / max 41.4 ⇒ AOI 半径取 16（p90 覆盖，max 是走图残留）。
   // 我方改为：官方实例图（OFFICIAL_SPAWNS.instances 覆盖）重播只推「半径 16 格内」的怪，
   // 其余图保持全量重播（AOI 图怪在身边，全量≈增量）。
-  if ((ctx.bcastUntil ?? 0) > Date.now() && Date.now() - (ctx.bcastAt ?? 0) >= 4000) {
-    ctx.bcastAt = Date.now();
+  // r301 官服 17 帧形重做（20261124-s1 实测：官服进图段 21 帧 17，之后 42800 行内恒 0）：
+  //   官服 17 是**增量流**——只在怪物「进入视野」时推一次（进图逐只 ×15 + 加载幕补一轮 ×16），
+  //   后续移动走 13、位置纠偏走 19、复活走 19+22，从不重播整屏。我方旧实现每 4s 全量重播
+  //   （66s 窗口 145 帧 vs 官服 21 帧）既不是官服形状、也让客户端反复 addMonster。
+  //   现在：进图批（spawnForMap）+3s 补一轮已由 spawn 负责；这里只补「新进入视野」的怪。
+  {
     const mapId = String(p.mapId ?? '');
     const official = !!OFFICIAL_SPAWNS.instances[mapId]?.length;
-    const list = [...ctx.monsters.values()]
-      .filter((m) => !m.dead)
-      .filter((m) => !official || Math.hypot(m.x - ctx.px, m.y - ctx.py) <= OFFICIAL_AOI_RADIUS)
-      .map((m) => monsterMsg(m, official));
-    if (list.length) {
-      // r292 官服形状：官方实例图逐帧 1 只（官服无大帧），其余图保持单帧全量
-      if (official) for (const msg of list) ctx.send(17, { monsterMsgList: [msg] }, 0, 0);
-      else ctx.send(17, { monsterMsgList: list }, 0, 0);
-      ctx.log(`AOI REBROADCAST ${list.length}`);
+    if (official) {
+      if (!ctx.announced) ctx.announced = new Set<string>();
+      const fresh = [...ctx.monsters.values()]
+        .filter((m) => !m.dead)
+        .filter((m) => Math.hypot(m.x - ctx.px, m.y - ctx.py) <= OFFICIAL_AOI_RADIUS)
+        .filter((m) => !ctx.announced!.has(String(m.id)));
+      for (const m of fresh) {
+        ctx.send(17, { monsterMsgList: [monsterMsg(m, true)] }, 0, 0);
+        ctx.announced!.add(String(m.id));
+      }
+      if (fresh.length) ctx.log(`AOI NEW-IN-VIEW ${fresh.length}`);
+    } else if ((ctx.bcastUntil ?? 0) > Date.now() && Date.now() - (ctx.bcastAt ?? 0) >= 4000) {
+      ctx.bcastAt = Date.now();
+      const list = [...ctx.monsters.values()].filter((m) => !m.dead).map((m) => monsterMsg(m, false));
+      if (list.length) {
+        ctx.send(17, { monsterMsgList: list }, 0, 0);
+        ctx.log(`AOI REBROADCAST ${list.length}`);
+      }
     }
   }
 }
@@ -16288,10 +16315,12 @@ function onMonsterDead(ctx: Ctx, id: string) {
       const deg = (Math.atan2(dx, -dy) * 180) / Math.PI;
       const rdir = ((Math.round(deg / 45) % 8) + 8) % 8;
       ctx.send(19, { id: m.id, x: m.x, y: m.y, dir: rdir }, 0, 0);
+      // ReliveResp 的 curHp/maxHp/curMp/maxMp 是 int64（官服 wire 是 varint），必须传数字：
+      // 传字符串会被 verify 拒（实测 !! encode S2C_22 failed: curHp: integer|Long expected）。
       ctx.send(22, {
         id: m.id, death: 0, x: m.x, y: m.y,
-        curHp: String(m.hp), maxHp: String(m.maxHp),
-        group: 'm', curMp: '0', maxMp: String(m.maxHp),
+        curHp: Number(m.hp), maxHp: Number(m.maxHp),
+        group: 'm', curMp: 0, maxMp: Number(m.maxHp),
         moveSpeed: MONSTER_SPEED_WIRE_OFFICIAL,
       }, 0, 0);
     } else {
@@ -16823,7 +16852,18 @@ function spawnForMap(ctx: Ctx) {
     if (OFFICIAL_SPAWNS.instances[mapId0]?.length) {
       // r292 官服形状：官服进图逐帧 1 只连发（实测 11:49:50 起 8 连帧 n=1），不做大帧全量
       const vis = list.filter((m) => Math.hypot(Number(m.x) - ctx.px, Number(m.y) - ctx.py) <= OFFICIAL_AOI_RADIUS);
+      // 同一次进图 spawnForMap 会被触发 2~3 次（201 切图 + 209 链路），官服进图只推一批——
+      // 用 announcedMap 去重，避免 17 帧数翻倍（实测 156 → 78 的一半会到官服 21 量级）。
+      if (String(ctx.announcedMap ?? '') === String(p.mapId) && (ctx.announced?.size ?? 0) > 0) {
+        ctx.log(`SPAWN ${p.mapId} ${list.length} monsters (official re-entry, 17 suppressed)`);
+        return;
+      }
+      ctx.announcedMap = String(p.mapId);
       for (const msg of vis) ctx.send(17, { monsterMsgList: [msg] }, 0, 0);
+      // r301 订正：官服进图的两批 17（行 205-219 逐只 ×15 + 行 286-290 的 5/3/2/5/1）合计 **31 只**，
+      //   正是该视野内的全部怪 —— 官服每只怪只公告一次（15+16=31，不是同一批重播两次）。
+      //   所以我方也不再「3s 后整批重播」，改为公告一次 + 后续增量（see aiStep 的 NEW-IN-VIEW）。
+      ctx.announced = new Set(vis.map((v) => String(v.id)));
       ctx.log(`SPAWN ${p.mapId} ${list.length} monsters (visible ${vis.length} framed)`);
     } else if (list.length) {
       ctx.send(17, { monsterMsgList: list }, 0, 0);
@@ -17580,6 +17620,7 @@ wss.on('connection', (ws, req) => {
     drops: new Map(),
     px: 50, py: 29, hp: 100, mp: 100, maxHp: 100,
     aiTimer: null,
+    announced: new Set<string>(),
     log: (...a) => console.log(ts(), `[#${nextConnId - 1}]`, ...a),
     send(msgId, body, code = 0, uuid = 0) {
       let payload: Buffer;

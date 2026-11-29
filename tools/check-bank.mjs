@@ -154,7 +154,10 @@ const addSlot = (m1.find((m) => m.kind === 'add' && m.uuid === dep.uuid) ?? {}).
 ck('551 存入 -> 落在第 0 页范围 [0,' + pageCap(0) + ')', Number.isFinite(addSlot) && addSlot >= pageStart(0) && addSlot < pageStart(0) + pageCap(0));
 // 存档落盘可能晚于回执：按有界轮询等 bag 变 6（禁固定 sleep 后直读存档）
 let banked = null;
-for (let i = 0; i < 40; i++) {
+// r301：1s debounce 落盘实测 ack 后 ~1.0-1.2s 才可见（store.ts markDirty→flush）。1.6s 上限太贴边，
+// 放宽到 4s（仍是有界轮询）。注：acc-1203 那次 2 条红其实是**探针读错文件**（本探针认 WORLD_FILE，
+// 传 WORLD 会读仓库里那份存档），不是时序。
+for (let i = 0; i < 100; i++) {
   banked = (me().items ?? []).find((it) => it.uuid === dep.uuid);
   if (banked && Number(banked.bag) === 6) break;
   await sleep(40);

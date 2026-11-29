@@ -16,7 +16,7 @@ import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE } from '../server/src/tas
 
 const PORT = Number(process.env.PORT ?? 0);
 const HOST = process.env.HOST ?? '127.0.0.1';
-const WORLD = process.env.WORLD ?? 'server/data/world.json';
+const WORLD = (process.env.WORLD_FILE ?? process.env.WORLD) ?? 'server/data/world.json';
 const ACC = process.env.ACC ?? 'test1';
 const MAIN = process.env.MAIN_TASK ?? 'TM1001002';
 const SUBMIT = process.env.SUBMIT_TASK ?? 'TM1010033';

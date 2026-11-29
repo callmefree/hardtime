@@ -13,7 +13,7 @@
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { firstFreeSlot } from '../server/src/bagslot.ts';
 
-const WORLD = process.env.WORLD || process.argv[2];
+const WORLD = (process.env.WORLD_FILE ?? process.env.WORLD) || process.argv[2];
 if (!WORLD) { console.log('SEED FAIL 缺少 WORLD 路径'); process.exit(1); }
 /** 翻牌票补到多少张：一轮 40 格、探针一轮翻 ~21 张，留两轮余量 */
 const FLIP_TICKET = 'I0120015';
