@@ -9,7 +9,7 @@ import { allShop, getShop, purseOf, isVirtualItem, allSwShop, getSwShop, allSmSh
 import { getMap, getTransfer, isDungeonMap } from './maps.ts';
 import { parseC2S, buildS2C } from './frame.ts';
 import { applyExp, attrsOf, expGain, maxExpOf, statsOf } from './progress.ts';
-import { viewPlayerOf, zhanliOf, skillListOf } from './playerview.ts';
+import { viewPlayerOf, zhanliOf, skillListOf, equipListOf } from './playerview.ts';
 import { World, type PlayerRecord, type TaskState, type MailRecord } from './store.ts';
 import { getEquip, isEquipId } from './equips.ts';
 import { decAggregate, decCommit } from './decompose.ts';
@@ -762,6 +762,16 @@ type Handler = (data: Record<string, unknown> | null, ctx: Ctx, uuid: number) =>
 
 const authPlayer = (p: PlayerRecord) => ({
   lv: p.lv, race: p.race, vocation: p.vocation, sex: p.sex, id: p.id, name: p.name,
+  // r298 官服对齐（20261124-s1 S2C_1 实测）：官服 players[0].items[] 带全部已穿装备明细
+  //（bag 2/3，ItemInfo 完整形状：tempId/uuid/count/createTime/currIndex/currEquip/mainAttr/
+  // specificAttr 等，实例洗练值即官方真值），客户端登录时直接建 NetData 装备表。
+  // currEquipUse 官服未发（undefined→0）；piFuId 官服有（PFID00067，角色皮肤）；
+  // tbcLv=0、qsHuanHuaId 空串。
+  items: [...equipListOf(p, 2), ...equipListOf(p, 3)],
+  currEquipUse: 2,
+  piFuId: p.waiGuan?.using?.['2'] ?? '',
+  tbcLv: 0,
+  qsHuanHuaId: p.qsHuanHua?.using ?? '',
 });
 
 const STREN_WEIDUS = [1, 2, 3, 4, 5, 6, 7];
