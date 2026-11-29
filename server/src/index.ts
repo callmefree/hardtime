@@ -15858,7 +15858,11 @@ function aiStep(ctx: Ctx) {
 
     if (!hostile) {
       // 未索敌：远离出生点就走回去，否则小范围巡逻（只在玩家视野内推送，避免刷屏）
-      if (dist > AGGRO_VISION) continue;
+      // r301 官服 13 帧实测：官服怪移动中位 8.4s/只、覆盖到 AOI 半径 16 格内的怪（怪距玩家
+      //   中位 11.4/p90 15.3），官服 171s 窗口 246 帧 ≈ 每 8.4s 12 只可见怪同时走一步。
+      //   我方 AGGRO_VISION=12 只覆盖一半可见区（AOI 16），官方实例图放大到 16 对齐帧频。
+      const vision = OFFICIAL_SPAWNS.instances[String(p.mapId ?? '')]?.length ? OFFICIAL_AOI_RADIUS : AGGRO_VISION;
+      if (dist > vision) continue;
       // 不主动贴脸：靠得太近就往反方向退一格，避免一堆怪叠在玩家身上挡视线
       if (dist < 2.0 && dist > 0.01) {
         const ax = Math.round(m.x + (-dx / dist) * 1);
@@ -16224,14 +16228,26 @@ function onMonsterDead(ctx: Ctx, id: string) {
     }
     m.nextAttackAt = 0;
     ctx.monsters.set(nid, m);
-    ctx.send(17, {
-      monsterMsgList: [{
-        id: m.id, tId: m.tId, x: m.x, y: m.y, dir: 4, moveSpeed: MONSTER_SPEED_WIRE, lv: m.lv,
-        death: 0, canRelive: 0, curHp: String(m.hp), maxHp: String(m.maxHp),
-        reliveTime: 0, monsterName: '', group: '', belongTo: '',
-        buffs: [], canSeenPlayerIds: [], points: [],
-      }],
-    }, 0, 0);
+    // r301 官服重生帧形实测（20261124-s1 全量）：怪重生**不走 S2C_17**（进图段行 290 之后 17 帧恒 0），
+    //   同 id 复活直接发 S2C_19 PositionResp{id,x,y,dir}（6 个死亡样本 100% 一致，重生帧 599/738/919/…）。
+    //   17 的 monsterMsg 大对象会让客户端重新走 addMonster 全量建实体，官服语义是「位置更新」。
+    //   AOI 合成图（非官方实例）仍走 17：那些 id 每次重生都换新，客户端需要完整实体描述。
+    if (m.homeKey) {
+      const dx = Number(ctx.px) - m.x;
+      const dy = Number(ctx.py) - m.y;
+      const deg = (Math.atan2(dx, -dy) * 180) / Math.PI;
+      const rdir = ((Math.round(deg / 45) % 8) + 8) % 8;
+      ctx.send(19, { id: m.id, x: m.x, y: m.y, dir: rdir }, 0, 0);
+    } else {
+      ctx.send(17, {
+        monsterMsgList: [{
+          id: m.id, tId: m.tId, x: m.x, y: m.y, dir: 4, moveSpeed: MONSTER_SPEED_WIRE, lv: m.lv,
+          death: 0, canRelive: 0, curHp: String(m.hp), maxHp: String(m.maxHp),
+          reliveTime: 0, monsterName: '', group: '', belongTo: '',
+          buffs: [], canSeenPlayerIds: [], points: [],
+        }],
+      }, 0, 0);
+    }
   }, (m.respawnSec ?? 8) * 1000);
 }
 
