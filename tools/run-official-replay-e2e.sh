@@ -29,6 +29,7 @@ ACC="${REPLAY_ACC:-test1}"
 ROLE="${REPLAY_ROLE:-pmwoe916243a}"          # 官服公平基线：lv1 新号（不是 lv149 大号）
 PIN="${REPLAY_PIN:-m1003,85,27}"             # 官服会话起始位（20261124-s1）
 LV="${REPLAY_LV:-16}"                        # 官服 lv16
+STATS="${REPLAY_STATS:-1488,1000}"           # 官服 lv16 血蓝上限（S2C_3 attrs 18/23 实测）
 # 官服 lv16 装备实例（S2C_1 players[0].items[].mainAttr 实测值，见 docs/official-parity-diff.md §四）：
 # 法杖 minAtk53/maxAtk80 itemLv8、新兵防具 def35 itemLv8、腰带/短裤 def41 itemLv9。
 EQUIP="${REPLAY_EQUIP:-F02000005:3:8:53:80:0,F02000008:3:8:0:0:35,F02000009:3:8:0:0:35,F02000010:3:8:0:0:35,F02000011:3:8:0:0:35,F02000014:3:8:0:0:35,F03000012:3:9:0:0:41,F03000013:3:9:0:0:41}"
@@ -51,7 +52,7 @@ done
 [ "$ready" = "1" ] || { echo "FAIL official-replay: 服务未在 15s 内监听 $PORT"; tail -20 "$BASE/server.log"; exit 1; }
 
 node tools/replay-official.mjs --in "$CAP" --out "$BASE/replay.jsonl" --url "ws://127.0.0.1:$PORT" \
-  --acc "$ACC" --role "$ROLE" --pin "$PIN" --lv "$LV" --equip "$EQUIP" \
+  --acc "$ACC" --role "$ROLE" --pin "$PIN" --lv "$LV" --equip "$EQUIP" --stats "$STATS" \
   --from "$FROM" --to "$TO" --speed "$SPEED" --max-gap "$MAXGAP" >"$BASE/replay.log" 2>&1
 rc=$?
 tail -3 "$BASE/replay.log"

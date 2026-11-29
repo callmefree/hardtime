@@ -685,6 +685,8 @@ interface Ctx {
   announced?: Set<string>;
   /** r301：进图批已推过的地图（同一次进图 spawnForMap 会重复触发，17 要去重）。 */
   announcedMap?: string;
+  /** r310：上次法力结算时刻（回蓝按经过秒数连续结算）。 */
+  mpAt?: number;
   drops: Map<string, { tId: string; count: number; x: number; y: number }>;
   /** 玩家当前位置（逻辑格），由 C2S_13 MoveReq 更新 */
   px: number;
@@ -14278,6 +14280,15 @@ const handlers: Record<number, Handler> = {
     // 先落 CD 台账，再把 120 推给同一请求；不拦截施法（服务端原本不校验 CD）。
     const castSkillId = String((d as any).skillId ?? '').trim();
     const castCdMs = scOnCast(ctx.player, castSkillId);
+    // r310 官服蓝耗（20261124-s1 实测 S2C_11 的 currMp 轨迹）：官服 lv16 maxMp=1000，每次施法扣
+    // SkillData.expend 的「类型1;数量」（奥术风暴 150 / 烈焰冲击 100 / 火球 50 / 炎爆 150），
+    // 扣完立刻推 S2C_11{currMp}——官服 11 帧 298 条里 245 条就是这条蓝流。我方此前完全不扣蓝。
+    const mpCost = skillMpCost(castSkillId);
+    if (mpCost > 0) {
+      ctx.mp = Math.max(0, ctx.mp - mpCost);
+      ctx.player.mp = ctx.mp;
+      ctx.send(11, { id: ctx.player.id, attrs: [{ key: ATT.currMp, value: String(ctx.mp) }] }, 0, 0);
+    }
     // r292 官服对齐：官服 S2C_111 单帧 actors 分布 1x6023/0x789/2x128...（平均 1.07）——
     // 官服只结算 targetId 主目标（targetList 是广播范围，不是结算清单）。此前按 targetList
     // 全结算会把 AoE 5 目标全扣血，与官服节奏错位。改为：主目标 targetId 必结（活怪扣血/death），
@@ -14661,6 +14672,19 @@ const handlers: Record<number, Handler> = {
           world.save();
           act = `wear ${eqId} bag${bagW}#${slot} lv${itemLvW} atk${minAtkW}~${maxAtkW} def${defW}`;
         } else act = `fail wear ${eqId}`;
+      } else if (cmd.cmd === 'setstat') {
+        // setstat,<maxHp>,<maxMp>（r310）：回放态把血蓝上限钉到官服真值（官服 lv16 = 1488/1000）。
+        // 产品成长公式不动；不调本命令时行为完全不变。
+        const mh = Math.trunc(Number(cmd.args[0]) || 0);
+        const mm2 = Math.trunc(Number(cmd.args[1]) || 0);
+        if (mh > 0 || mm2 > 0) {
+          p.statOverride = { ...(mh > 0 ? { maxHp: mh } : {}), ...(mm2 > 0 ? { maxMp: mm2 } : {}) };
+          const r0 = applyExp(p, 0);
+          if (mh > 0) { ctx.maxHp = mh; ctx.hp = mh; p.hp = mh; }
+          if (mm2 > 0) { ctx.mp = mm2; p.mp = mm2; }
+          pushAttrs(ctx, p.id, attrsOf(r0, { money: p.money, gold: p.gold, equipLv: equipLvOf(p) }));
+          act = `setstat hp=${mh || '-'} mp=${mm2 || '-'}`;
+        } else act = 'fail setstat';
       } else if (cmd.cmd === 'addDrop') {
         // addDrop,<uuId>,<tId>,<count>,<x>,<y>（r309）：把「官服 S2C_18 公告过的掉落物」按官服原 uuid/坐标
         // 注入我方世界。回放器只重放 C2S，官服 C2S_55 拾取的 uuid 在我方世界里本不存在 ⇒ 拾取链
@@ -15757,6 +15781,37 @@ function pushWalletAll(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
     { key: 10004, value: String(p.gold) },
   ], uuid);
 }
+/** r310：技能蓝耗。SkillData.expend 形如「1;150」（类型1=法力;数量），空串=不耗。 */
+const SKILL_MP_CACHE = new Map<string, number>();
+function skillMpCost(skillId: string): number {
+  const key = String(skillId ?? '').trim();
+  if (!key) return 0;
+  const hit = SKILL_MP_CACHE.get(key);
+  if (hit !== undefined) return hit;
+  let cost = 0;
+  try {
+    const txt = readFileSync(new URL('../data/config/SkillData.txt', import.meta.url).pathname, 'utf8').replace(/\r\n/g, '\n');
+    const lines = txt.split('\n');
+    const head = (lines[0] ?? '').split('\u0060').map((x) => x.trim());
+    const iId = head.indexOf('realId');
+    const iExp = head.indexOf('expend');
+    if (iId >= 0 && iExp >= 0) {
+      for (let i = 2; i < lines.length; i++) {
+        const c = (lines[i] ?? '').split('\u0060');
+        if (c[iId] !== key) continue;
+        const raw = String(c[iExp] ?? '').trim();
+        if (raw) {
+          const [type, n] = raw.split(';');
+          if (String(type) === '1') cost = Math.max(0, Math.trunc(Number(n) || 0));
+        }
+        break;
+      }
+    }
+  } catch { cost = 0; }
+  SKILL_MP_CACHE.set(key, cost);
+  return cost;
+}
+
 function pushAttrs(ctx: Ctx, id: string, attrs: { key: number; value: string }[], uuid = 0) {
   const cur = attrs.filter((a) => CURRENCY_KEYS.has(a.key));
   const rest = attrs.filter((a) => !CURRENCY_KEYS.has(a.key));
@@ -15914,6 +15969,23 @@ function aiStep(ctx: Ctx) {
   if (now - (ctx.taskTickAt ?? 0) > 2000) {
     ctx.taskTickAt = now;
     refreshStateTasks(ctx, 'tick');
+  }
+  // r310 官服回蓝（20261124-s1 S2C_11 currMp 轨迹：1000→950→925→850→…→1000 锯齿）：
+  //   官服战斗中也在回蓝，且回得很快（两刀之间 +75）；我方按「距上次更新经过的秒数 × 2%/s」连续结算，
+  //   不依赖脱战状态（旧实现挂在 lastHurtAt>2s 上，挂机时永远不回）。
+  if (!ctx.dead && ctx.mp < ctx.maxMp) {
+    const dtMs = now - (ctx.mpAt ?? now);
+    if (dtMs > 0) {
+      const gain = Math.floor((dtMs / 1000) * ctx.maxMp * 0.02);
+      if (gain > 0) {
+        ctx.mp = Math.min(ctx.maxMp, ctx.mp + gain);
+        p.mp = ctx.mp;
+        ctx.mpAt = now;
+        ctx.send(11, { id: p.id, attrs: [{ key: ATT.currMp, value: String(ctx.mp) }] }, 0, 0);
+      }
+    }
+  } else if (ctx.mp >= ctx.maxMp) {
+    ctx.mpAt = now;
   }
   // 第 268 轮：脱战自然回血。玩家挂机吃药/回血全靠道具太憋屈，5 秒没挨打就按上限 2%/tick 回血。
   if (!ctx.dead && ctx.hp > 0 && ctx.hp < ctx.maxHp && now - (p.lastHurtAt ?? 0) > 5000) {
@@ -16970,7 +17042,9 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
         const r0 = applyExp(p, 0);
         ctx.maxHp = r0.maxHp;
         ctx.hp = Math.min(p.hp ?? r0.maxHp, r0.maxHp) || r0.maxHp;
-        ctx.mp = Math.min(p.mp ?? 100, 100);
+        // r310 官服口径：maxMp 是 lv 相关值（官服 lv16 = 1000；我方 lv149 = 1530），
+        // 旧代码把 currMp 硬夹到 100 ⇒ 开局蓝条只有 maxMp 的 6%，且技能消耗永远打不出去（官服 currMp=maxMp）。
+        ctx.mp = Math.min(p.mp ?? r0.maxMp, r0.maxMp) || r0.maxMp;
         return [
           ...attrsOf(r0, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }),
           // 第 193 轮：12 个声望点数（net key 10011..10057）。登录 S2C_3 是客户端建 NetData 的

@@ -36,6 +36,9 @@ const EQUIP = (arg('equip', '') || '').split(',').map((s) => s.trim()).filter(Bo
 // --seed-drops 1（默认开）时，在钉位/等级/装备复原之后用 GM addDrop 把官服 18 帧公告的掉落物按原
 // uuid/坐标灌进我方世界，否则拾取链（21 移除 / 10 入包 / 15 货币 / 33 提示）整段对不出来。
 const SEED_DROPS = arg('seed-drops', '1') !== '0';
+// r310 血蓝上限复原：官服 lv16 实测 maxHp=1488 / maxMp=1000（lv17 → 1550/1000）。我方成长公式给 400/200
+//（官方曲线缺样本，不拿单点猜公式），回放用 GM setstat 钉到官服真值，否则怪物伤害/死亡密度全对不上。
+const STATS = (arg('stats', '') || '').split(',').map((x) => Number(x.trim())).filter((n) => n > 0);
 if (!IN || !OUT) { console.error('need --in --out'); process.exit(2); }
 
 const root = protobuf.loadSync('proto/hot/gamepb.proto');
@@ -182,6 +185,18 @@ for (const rawF of c2sFrames) {
       out.push({ t: new Date().toISOString(), ms: Date.now(), dir: 'C2S', seq: ourSeq, len: full9.length, hex: full9.toString('hex') });
       ws.send(full9);
       await sleep(120);
+    }
+    if (STATS.length) {
+      const t9 = root.lookupType(msgmap.req['9']);
+      const body9 = Buffer.from(t9.encode(t9.fromObject({ str: `setstat,${STATS[0] ?? 0},${STATS[1] ?? 0}` })).finish());
+      const head9 = Buffer.alloc(8);
+      head9.writeInt16LE(body9.length + 6, 0);
+      head9.writeInt16LE(3, 2);
+      head9.writeInt16LE(9, 4);
+      head9.writeInt16LE(0, 6);
+      out.push({ t: new Date().toISOString(), ms: Date.now(), dir: 'C2S', seq: ourSeq, len: body9.length + 8, hex: Buffer.concat([head9, body9]).toString('hex') });
+      ws.send(Buffer.concat([head9, body9]));
+      await sleep(400);
     }
     if (EQUIP.length) await sleep(600);
     // r309：把官服公告过的掉落物灌进我方世界（GM addDrop），让官服 C2S_55 的 uuid 能命中

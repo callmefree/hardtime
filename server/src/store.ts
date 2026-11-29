@@ -699,6 +699,8 @@ export interface PlayerRecord {
   skillQuick?: { index?: number; skillId?: string; auto?: number }[];
   /** 第 189 轮 Batch-B6：跨服登录握手快照（只记来源，绝不落 token）。 */
   crossLogin?: { accId?: string; svrId?: string; pid?: string; playerId?: string; hot?: boolean; at?: number };
+  /** r310 回放/测试钩子（GM setstat 写入）：把 maxHp/maxMp 上限钉到官服真值，产品成长公式不变。 */
+  statOverride?: { maxHp?: number; maxMp?: number };
   /** 第 189 轮 Batch-B4：半周年寻宝抽奖进度（C2S_1884 → TanBaoInfo） */
   tanbao?: { lunCi?: number; count?: number; sumCount?: number; nowCount?: Record<string, number> };
   /** 第 189 轮 Batch-B4：TBC 首充领取标记（C2S_1611） */

@@ -42,7 +42,13 @@ export function applyExp(p: PlayerRecord, gain: number): ExpResult {
     leveled = true;
   }
   const s = statsOf(p.lv);
-  return { leveled, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp: s.maxHp, maxMp: s.maxMp };
+  // r310 回放态钩子：官服 lv16 实测 maxHp=1488 / maxMp=1000（lv17 → 1550/1000），我方成长公式给的是
+  // 400/200 —— 官方成长曲线缺样本（只有 lv16/17 两点），不拿单点去猜公式；改用 GM setstat 在**回放/测试**
+  // 里把上限钉到官服真值，产品公式保持不动（未调用该 GM 时行为完全不变）。
+  const ov = (p as { statOverride?: { maxHp?: number; maxMp?: number } }).statOverride;
+  const maxHp = Number(ov?.maxHp) > 0 ? Number(ov?.maxHp) : s.maxHp;
+  const maxMp = Number(ov?.maxMp) > 0 ? Number(ov?.maxMp) : s.maxMp;
+  return { leveled, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp, maxMp };
 }
 
 /** 组装一条属性变更用的 Pmap 列表。 */
