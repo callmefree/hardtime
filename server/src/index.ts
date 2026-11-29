@@ -14266,9 +14266,19 @@ const handlers: Record<number, Handler> = {
       // 并在 minAtk~maxAtk 区间内掷值。MonsterData 没有防御列，怪物侧不做减伤。
       const cs = combatStatsOf(p2);
       const atk = rollPlayerAttack(cs);
-      // 暴击：20% 概率 1.6 倍伤害；暴击附带击退（客户端要求 dispX/dispY 同时 >0 才播击退）
-      const crit = Math.random() < CRIT_RATE;
-      const hurt = Math.max(1, Math.round(atk * (crit ? CRIT_MUL : 1)));
+      const mdef111 = getMonster(m.tId);
+      // r294 官方战斗判定链（三证：客户端 Attack_Result 枚举 + 官服 7398 actor 分布 + MonsterData 列）：
+      //   MISS(0)/DODGE(3) hurt=0 —— 官服 0.7%/2.1%，怪 shanBi=0.02 对上 DODGE；
+      //   ZHAOJIA(6) 减伤后 hurt（官服 85~134 vs SUCCESS 151~404 ≈ -45%）—— 怪 zhaoJia=0.1；
+      //   CRIT(2) 官服 0.65%（48/7398），倍率 279/151≈1.8；SUCCESS(1) 其余。
+      const mdice = Math.random();
+      let attackResult = 1; // SUCCESS
+      let hurtMul = 1;
+      if (mdice < Number(mdef111?.shanBi ?? 0)) { attackResult = 3; hurtMul = 0; } // DODGE
+      else if (mdice < Number(mdef111?.shanBi ?? 0) + Number(mdef111?.zhaoJia ?? 0) * 0.45) { attackResult = 6; hurtMul = 0.55; } // ZHAOJIA（官服有效招架率≈表值 45%，20261124-s1 实测 4.5% vs 表 0.1）
+      const crit = attackResult === 1 && Math.random() < CRIT_RATE;
+      if (crit) { attackResult = 2; hurtMul = CRIT_MUL; }
+      const hurt = Math.round(atk * hurtMul);
       m.hp = Math.max(0, m.hp - hurt);
       // 第 197 轮：S2C_340 副本伤害统计。只记 FubenConfig 登记副本图，值为服务端真实扣血。
       fsHit(p2, String(p2.mapId ?? ''), hurt, fubenRowOf(String(p2.mapId ?? ''))?.boss.includes(m.tId) === true);
@@ -14294,16 +14304,19 @@ const handlers: Record<number, Handler> = {
           world.save();
         }
       }
+      // r294 官服 Actor 契约（300 帧 wire 级实测，20261124-s1）：
+      //   官服恒发 id/death/attackResult/curHp/status/hatredName/monsterExp(93%)/hurt；
+      //   hatredName 显式空串（wire 0x52 00）；monsterExp 死亡帧=MonsterData.exp（实测恒 13 对 Mb1003001）、
+      //   存活帧 0 省略；官服从不发 dispX/dispY —— 官服没有击退表现，我方 CRIT 击退移除（官服为准）。
       return {
         id: m.id,
         death,
-        attackResult: crit ? 2 : 1, // Attack_Result.CRIT / SUCCESS
+        attackResult,
         curHp: m.hp,
         hurt,
-        dispX: crit ? KNOCK_DISP : 0,
-        dispY: crit ? KNOCK_DISP : 0,
+        hatredName: '',
         status: 1,
-        monsterExp: 0,
+        monsterExp: death ? (mdef111?.exp ?? 0) : 0,
       };
     }).filter(Boolean);
     ctx.send(111, {
@@ -15664,11 +15677,11 @@ const ATTACK_RANGE = 1.6;
 // 战斗状态维持时间：打人或被打都续期，期间跑出索敌半径仍会追
 const HATE_MS = 30000;
 // 战斗手感：暴击倍率/概率与击退像素
-// 可用环境变量覆盖，便于自测（CRIT_RATE=1 强制暴击）
-const CRIT_RATE = Number(process.env.CRIT_RATE ?? 0.2);
+// r294：官服实测 CRIT 率 0.65%（48/7398 actor，20261124-s1）；旧值 0.2 是本地设计值。CRIT_RATE=1 仍可强制暴击自测
+const CRIT_RATE = Number(process.env.CRIT_RATE ?? 0.007);
 const CRIT_RATE_MONSTER = Number(process.env.CRIT_RATE_MONSTER ?? 0.1);
-const CRIT_MUL = 1.6;
-const KNOCK_DISP = 60;
+const CRIT_MUL = 1.5;
+// KNOCK_DISP 已废弃（r294 官服对拍：官服 Actor 从不发 dispX/dispY，击退表现官服不存在）
 const MONSTER_SKILL = '23001001'; // SkillData 里「近身攻击（怪物近身攻击）」
 const MONSTER_HIT = 4;
 // r292：官服风格怪实例 id 序号（M900001 起，避开官服抓包见过的 787388 等）
@@ -15946,7 +15959,8 @@ function aiStep(ctx: Ctx) {
         actors: [{
           id: p.id, curHp: ctx.hp, hurt: hit,
           attackResult: monCrit ? 2 : 1, status: 1, death: 0,
-          dispX: 0, dispY: 0, monsterExp: 0,
+          // r294 官服契约：hatredName 显式空串、无 disp、monsterExp 只在死亡帧
+          hatredName: '', monsterExp: 0,
         }],
       }, 0, 0);
       continue;

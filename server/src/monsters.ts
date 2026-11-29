@@ -25,6 +25,10 @@ export interface MonsterDef {
   subType: string;
   /** 第 269 轮：官方品质 quality —— 任务条件 F_KillMonsterByQuality 的计数口径 */
   quality: string;
+  /** r294：官方闪避率（shanBi 列，0.02=2%）—— 111 战斗判定链 DODGE 概率 */
+  shanBi: number;
+  /** r294：官方招架率（zhaoJia 列，0.1=10%）—— 111 战斗判定链 ZHAOJIA 概率 */
+  zhaoJia: number;
 }
 
 let cache: Map<string, MonsterDef> | null = null;
@@ -95,6 +99,8 @@ export function loadMonsters(): Map<string, MonsterDef> {
   const iLoot = col('lootId');
   const iDropRule = col('dropCreateRule');
   const iSw = col('shengWang');
+  const iShanBi = col('shanBi');
+  const iZhaoJia = col('zhaoJia');
   const map = new Map<string, MonsterDef>();
   // 前两行是列名与类型声明
   for (let i = 2; i < lines.length; i++) {
@@ -120,6 +126,8 @@ export function loadMonsters(): Map<string, MonsterDef> {
       mainType: String(c[iMainType] ?? '').replace(/\r$/, '').trim(),
       subType: String(c[iSubType] ?? '').replace(/\r$/, '').trim(),
       quality: String(c[iQuality] ?? '').replace(/\r$/, '').trim(),
+      shanBi: Number(c[iShanBi]) || 0,
+      zhaoJia: Number(c[iZhaoJia]) || 0,
     });
   }
   cache = map;
