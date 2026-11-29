@@ -12,7 +12,7 @@
 | --- | --- | --- | --- |
 | **S2C_111** | ~~我方缺 hatredName；多 dispX/dispY/source/isTrigger/buffCount~~ | **r295 已修**：wire 级实测官服 hatredName 显式空串、monsterExp 死亡帧=怪经验、官服从不发 disp（无击退表现）；attackResult 四态（MISS/DODGE/ZHAOJIA/CRIT）按 MonsterData shanBi/zhaoJia 列落地，分布逐项对齐官服 <1pp | ✅ 已完成（8a89313） |
 | **S2C_17** | ~~缺四字段；多整批字段~~ | **r294 已修**：四字段补齐（能量列待接表先 0）；帧形对齐官服逐帧 1 只（338 大帧 → 1x85 连发）；AOI 半径实测 16 格 | ✅ 已完成（f37954e）；能量真值待接 MonsterData.energy 列 |
-| **S2C_13** | 官服 2/3/4/5 点多点路径，我方恒 2 点 | 官服一次下发完整路径（客户端一次走完）；我方每 AI tick 发一步 | 改成路径累计后一次发（低优先，结构合规：客户端只读 points[1]） |
+| **S2C_13** | ~~官服 2/3/4/5 点多点路径，我方恒 2 点~~ | **r297 已修**：官服 AI tick 实测 8.4s（同怪移动帧间隔中位）× 速度 ⇒ 一帧 2~5 点直线；我方 AI_TICK 2s→8s + stepLen 对齐 + 直线插步逐点下发 | ✅ 已完成（b67ef61） |
 | **S2C_1** | 官服 `players[0].items[]` 带装备明细（327 字段），我方缺；我方多 `players[1]`（第二个角色） | 官服登录把选中角色的**已穿装备明细**直接放登录响应；我方只给档案概要，装备靠后续 bag 拉取。我方 players[1] 是镜像账号的双角色（官服同账号单角色） | 登录载荷 players[0] 补 equipList 明细；players[1] 语义差异记录（双开角是本地特性） |
 | **S2C_3** | 我方缺 `currencies[3..9]`（75 字段）；多 `sex/vipLv/attrs[34..37]` | 官服货币键只发 4 个（money/bind_money/gold/bind_gold），我方多发 7 个键 + vip/attrs 官服不发 | 货币键收敛到官服四键；vipLv/attrs 34-37 移出登录帧（官服从不下发） |
 | **S2C_531** | 官服 x11 我方 x1 | 红点推送：官服每完成一件事就推增量；我方只在登录推全量 | 红点变更即推 531（与 424/33 等联动点） |
