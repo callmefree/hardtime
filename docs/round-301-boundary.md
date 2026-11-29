@@ -28,6 +28,9 @@
    `cp server/data/world.json <路径>` → 服务端空世界不落盘 → 186 个「启动即读 WORLD_FILE 找
    test1/test2」探针全部 ENOENT 假红。修复：World ctor 缺文件立即 flush 自愈 + acceptance.sh
    头注释补 cp 纪律。**这不是探针或产品的缺陷，是起服操作漏步。**
+8. **全量验收最终 159/159**（acc-1202 157/2 收尾后 r306 清零）：wallet_attrs 静态正则对齐
+   pushCurrencyPack；s3_items_e2e 7 红是同一 debounce 病（readWorld 裸读，不在 r299 的 12 红清单
+   里），改 waitWorld 有界轮询后连跑 2 次 37/0。官方回放门禁 official_replay 也在套件内 GREEN。
 
 ## 常驻门禁（acceptance 新增 2 项，语境分离=红线 10）
 
