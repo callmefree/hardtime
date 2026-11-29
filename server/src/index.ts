@@ -14293,6 +14293,13 @@ const handlers: Record<number, Handler> = {
       const skillCoef = SKILL_DMG_COEF[castSkillId] ?? 1;
       const hurt = Math.round(atk * hurtMul * skillCoef);
       m.hp = Math.max(0, m.hp - hurt);
+      // r301 官服战斗流锚点：官服每刀必推 S2C_11{currHp/currMp}（20261124-s1 全量 attrs[24]x3449 /
+      // attrs[25]x4415，窗口 42888 行内 111 x6498 同量级）—— 我方此前只在脱战回血/死亡/GM 改档时推 11，
+      // 挂机 HP/MP 流整段缺失（S2C_11 官服 x4755 vs 我方 x384）。攻击结算处同步补推。
+      ctx.send(11, { id: ctx.player.id, attrs: [
+        { key: ATT.currHp, value: String(ctx.hp) },
+        { key: ATT.currMp, value: String(ctx.mp) },
+      ] }, 0, 0);
       // 第 197 轮：S2C_340 副本伤害统计。只记 FubenConfig 登记副本图，值为服务端真实扣血。
       fsHit(p2, String(p2.mapId ?? ''), hurt, fubenRowOf(String(p2.mapId ?? ''))?.boss.includes(m.tId) === true);
       // 第 204 轮：魔塔层图内的真实扣血进 1412 预伤害台账（离开层图后不再累加，阶段推进时整份重置）
@@ -15757,6 +15764,9 @@ const AOI_RECYCLE = 22;     // 更远的怪直接搬到玩家身边复用，不�
 // Thing.ts doAction：时长 = 像素距离 / net_speed）⇒ 线上值 100 = 1 格/60ms 级别，
 // 之前写死 100 让怪像瞬移；服务端 AI 每 2s 走 1 格（60px）⇒ 线上值 3 才与 AI 步长同步。
 const MONSTER_SPEED_WIRE = 3;
+// r301 官服实测：官方实例图怪 moveSpeed=25（MonsterData.moveSpeed 0.25 × 100，17/22 帧全部 25/32 样本）。
+//   AOI 合成图怪走 AOI 环节流（AI 步长同步口径）保持 3；官方实例图的 17/22 帧按官服值发。
+const MONSTER_SPEED_WIRE_OFFICIAL = 25;
 let aoiSeq = 0;
 
 function startMonsterAI(ctx: Ctx) { // r295: AI_TICK 2s→8s（官服同怪移动帧间隔中位 8.4s，20261124-s1 实测）
@@ -16067,7 +16077,7 @@ function aiStep(ctx: Ctx) {
     const list = [...ctx.monsters.values()]
       .filter((m) => !m.dead)
       .filter((m) => !official || Math.hypot(m.x - ctx.px, m.y - ctx.py) <= OFFICIAL_AOI_RADIUS)
-      .map(monsterMsg);
+      .map((m) => monsterMsg(m, official));
     if (list.length) {
       // r292 官服形状：官方实例图逐帧 1 只（官服无大帧），其余图保持单帧全量
       if (official) for (const msg of list) ctx.send(17, { monsterMsgList: [msg] }, 0, 0);
@@ -16186,6 +16196,10 @@ function onMonsterDead(ctx: Ctx, id: string) {
     p.money += roll.money;
     // 第 228 轮：14658 那帧 attrsOf 推的是掉钱**之前**的值，之后加钱不再推 ⇒ 每次杀怪 HUD 都差一笔。
     pushMoneyAll(ctx, p);
+    // r301 官服锚点：官服每杀一只怪推 S2C_33{it1:0,it2:13}（20261124-s1 段1 x1391 恒同值，
+    // 客户端 netFun[S2C_33] 只判 it2>0 拼文案进 getitem 日志）。我方只在 bsGrant 等道具发放时推，
+    // 杀怪掉钱这条路没有 33 ⇒ 官服 x1391 vs 我方 0。it2=13 是官服恒定文案参数（金额提示）。
+    ctx.send(33, wvInt2Msg(0, 13), 0, 0);
   }
   if (roll.items.length) {
     const dropIds: string[] = [];
@@ -16233,11 +16247,20 @@ function onMonsterDead(ctx: Ctx, id: string) {
     //   17 的 monsterMsg 大对象会让客户端重新走 addMonster 全量建实体，官服语义是「位置更新」。
     //   AOI 合成图（非官方实例）仍走 17：那些 id 每次重生都换新，客户端需要完整实体描述。
     if (m.homeKey) {
+      // r301 官服复活双帧序（20261124-s1 行 599/600 实测）：先 S2C_19 PositionResp{id,x,y,dir} 纠位，
+      //   紧跟 S2C_22 ReliveResp{id,death:0,x,y,curHp,maxHp,group,curMp,maxMp,moveSpeed} 主复活帧
+      //   （客户端 thingReliveResp 走 addMonster 重建实体；官服段1 x1233 全部 monster/death=0）。
       const dx = Number(ctx.px) - m.x;
       const dy = Number(ctx.py) - m.y;
       const deg = (Math.atan2(dx, -dy) * 180) / Math.PI;
       const rdir = ((Math.round(deg / 45) % 8) + 8) % 8;
       ctx.send(19, { id: m.id, x: m.x, y: m.y, dir: rdir }, 0, 0);
+      ctx.send(22, {
+        id: m.id, death: 0, x: m.x, y: m.y,
+        curHp: String(m.hp), maxHp: String(m.maxHp),
+        group: 'm', curMp: '0', maxMp: String(m.maxHp),
+        moveSpeed: MONSTER_SPEED_WIRE_OFFICIAL,
+      }, 0, 0);
     } else {
       ctx.send(17, {
         monsterMsgList: [{
@@ -16421,7 +16444,7 @@ function aoiTopUp(ctx: Ctx): number {
 }
 
 /** 组装一条 S2C_17 用的 MonsterMsg */
-function monsterMsg(m: MonsterState) {
+function monsterMsg(m: MonsterState, officialMap = false) {
   return {
     id: m.id,
     tId: m.tId,
@@ -16429,7 +16452,8 @@ function monsterMsg(m: MonsterState) {
     y: m.y,
     dir: 4,
     // 第 266 轮：原来是写死的 100 ⇒ 客户端 net_speed=1px/s，怪走一格要 60s，实际表现为「瞬移/滑行」。
-    moveSpeed: MONSTER_SPEED_WIRE,
+    // r301：官方实例图按官服实测 25（MonsterData.moveSpeed 0.25×100，官服 17 帧 32/32 样本全 25）。
+    moveSpeed: officialMap ? MONSTER_SPEED_WIRE_OFFICIAL : MONSTER_SPEED_WIRE,
     lv: m.lv,
     death: 0,
     canRelive: 0,
@@ -16752,7 +16776,7 @@ function spawnForMap(ctx: Ctx) {
       homeKey: pt.instId,
     };
     ctx.monsters.set(id, m);
-    list.push(monsterMsg(m));
+    list.push(monsterMsg(m, true));
   });
   if (aoiMode) {
     const n = aoiTopUp(ctx);
