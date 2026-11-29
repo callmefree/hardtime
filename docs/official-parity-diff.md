@@ -10,8 +10,8 @@
 
 | 号 | 差异 | 归因 | 修复动作 |
 | --- | --- | --- | --- |
-| **S2C_111** | 我方缺 `actors[].hatredName`；多 `dispX/dispY/source/isTrigger/buffCount` | 官服 Actor 只带 `hatredName`（仇恨者名，我方 0 填写）；`dispX/dispY` 我方用于击退表现——官服击退走别的通道（待查 17/13），`source/isTrigger/buffCount` 官服从不填 | ①填 hatredName=当前仇恨者名；②击退改走官服通道后删 disp 字段；③删三个官服恒缺字段 |
-| **S2C_17** | 我方缺 `monsterMsgList[].curEnergy/maxEnergy/currMp/maxMp`；多整批 5328 字段（同帧刷怪数远多于官服） | ①能量/蓝条官服真下发（我方 0）；②官服单帧最多 ~5 只（AOI 增量刷），我方一次 338 只全量推 | ①monsterMsg 补四字段；②改增量刷怪（进图首帧全量、后续增量） |
+| **S2C_111** | ~~我方缺 hatredName；多 dispX/dispY/source/isTrigger/buffCount~~ | **r295 已修**：wire 级实测官服 hatredName 显式空串、monsterExp 死亡帧=怪经验、官服从不发 disp（无击退表现）；attackResult 四态（MISS/DODGE/ZHAOJIA/CRIT）按 MonsterData shanBi/zhaoJia 列落地，分布逐项对齐官服 <1pp | ✅ 已完成（8a89313） |
+| **S2C_17** | ~~缺四字段；多整批字段~~ | **r294 已修**：四字段补齐（能量列待接表先 0）；帧形对齐官服逐帧 1 只（338 大帧 → 1x85 连发）；AOI 半径实测 16 格 | ✅ 已完成（f37954e）；能量真值待接 MonsterData.energy 列 |
 | **S2C_13** | 官服 2/3/4/5 点多点路径，我方恒 2 点 | 官服一次下发完整路径（客户端一次走完）；我方每 AI tick 发一步 | 改成路径累计后一次发（低优先，结构合规：客户端只读 points[1]） |
 | **S2C_1** | 官服 `players[0].items[]` 带装备明细（327 字段），我方缺；我方多 `players[1]`（第二个角色） | 官服登录把选中角色的**已穿装备明细**直接放登录响应；我方只给档案概要，装备靠后续 bag 拉取。我方 players[1] 是镜像账号的双角色（官服同账号单角色） | 登录载荷 players[0] 补 equipList 明细；players[1] 语义差异记录（双开角是本地特性） |
 | **S2C_3** | 我方缺 `currencies[3..9]`（75 字段）；多 `sex/vipLv/attrs[34..37]` | 官服货币键只发 4 个（money/bind_money/gold/bind_gold），我方多发 7 个键 + vip/attrs 官服不发 | 货币键收敛到官服四键；vipLv/attrs 34-37 移出登录帧（官服从不下发） |
