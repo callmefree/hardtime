@@ -748,6 +748,8 @@ interface MonsterState {
   /** 出生点：巡逻半径以它为圆心 */
   homeX?: number;
   homeY?: number;
+  /** r292：官服实例 id（M787382 等）。重生时用它恢复原 id，保持官服「同 id 同点位」节奏 */
+  homeKey?: string;
   /** 下一次可以攻击的时间戳（ms）：由 MonsterData.attackSpeed 决定间隔 */
   nextAttackAt?: number;
   /** 被玩家打过的仇恨截止时间（ms）：期间即使超出索敌半径也会追过来 */
@@ -14247,9 +14249,15 @@ const handlers: Record<number, Handler> = {
     // 先落 CD 台账，再把 120 推给同一请求；不拦截施法（服务端原本不校验 CD）。
     const castSkillId = String((d as any).skillId ?? '').trim();
     const castCdMs = scOnCast(ctx.player, castSkillId);
+    // r292 官服对齐：官服 S2C_111 单帧 actors 分布 1x6023/0x789/2x128...（平均 1.07）——
+    // 官服只结算 targetId 主目标（targetList 是广播范围，不是结算清单）。此前按 targetList
+    // 全结算会把 AoE 5 目标全扣血，与官服节奏错位。改为：主目标 targetId 必结（活怪扣血/death），
+    // targetList 其余目标按官服 2~5 actor 的少量出现保留结算但排在主目标之后。
+    const primary = d?.targetId ? String(d.targetId) : '';
     const targets = (Array.isArray(d.targetList) && d.targetList.length
-      ? d.targetList
-      : d.targetId ? [d.targetId] : []) as string[];
+      ? d.targetList.map(String)
+      : primary ? [primary] : []).filter((x) => !!x);
+    if (primary && !targets.includes(primary)) targets.unshift(primary);
     const actors = targets.map((id) => {
       const m = ctx.monsters.get(id);
       if (!m || m.dead) return null;
@@ -15664,7 +15672,7 @@ const KNOCK_DISP = 60;
 const MONSTER_SKILL = '23001001'; // SkillData 里「近身攻击（怪物近身攻击）」
 const MONSTER_HIT = 4;
 // r292：官服风格怪实例 id 序号（M900001 起，避开官服抓包见过的 787388 等）
-let MON_SEQ = 0;
+// MON_SEQ 已废弃（r292：合成怪 id 改为点位稳定序号 M<300000+i>，见 spawnForMap）
 
 /* ================= 第 266 轮：AOI 刷怪（可玩性硬伤） =================
  * 问题（真机实测）：server/data/spawns.json 的坐标是自拟的（MonsterPointData 没有坐标列），
@@ -16111,7 +16119,10 @@ function onMonsterDead(ctx: Ctx, id: string) {
     if (!ctx.monsters.has(id)) return;
     // 副本已结算就不再重生，避免通关后场上又冒出怪
     if (ctx.fubenCleared && (isCopyMap(String(ctx.player?.mapId ?? '')) || isActFuBen(String(ctx.player?.mapId ?? '')))) return;
-    const nid = `${m.tId}-r${(Date.now() % 1000000).toString(36)}`;
+    // r292：官服实例怪（instId 记录在 homeKey）重生保留官服原 id —— 官服同实例重现中位 5.45s
+    //（20261124-s1 实测），即官服死后就是同一个 id 复活；换合成 id 会让回放 targetId 永远命不中。
+    // 非官方实例怪仍走 tId-rXXXX 合成 id（客户端对移除过的 id 不重加的语义由 S2C_17 重播兜底）。
+    const nid = m.homeKey ? m.homeKey : `${m.tId}-r${(Date.now() % 1000000).toString(36)}`;
     ctx.monsters.delete(id);
     m.id = nid;
     m.hp = m.maxHp;
@@ -16119,8 +16130,9 @@ function onMonsterDead(ctx: Ctx, id: string) {
     // 回到出生点，避免死在被引走的地方后重生在那儿
     if (m.homeX !== undefined) m.x = m.homeX;
     if (m.homeY !== undefined) m.y = m.homeY;
-    // 第 266 轮：野外图重生在玩家身边的环上——否则原地复活会越打越远，走两步又空场
-    if (ctx.player && aoiEnabledFor(String(ctx.player.mapId ?? ''))) {
+    // r292：官方实例图不走 AOI 环重生（aoiEnabledFor 已放行 OFFICIAL_SPAWNS.instances 图，此分支不会进），
+    // 保险起见仍按 homeKey 区分：官方实例原地复活，保持官服「同点位同 id」节奏
+    if (!m.homeKey && ctx.player && aoiEnabledFor(String(ctx.player.mapId ?? ''))) {
       const pos = aoiRingPos(ctx);
       m.x = pos.x; m.y = pos.y; m.homeX = pos.x; m.homeY = pos.y;
     }
@@ -16597,13 +16609,16 @@ function spawnForMap(ctx: Ctx) {
   pts.forEach((pt, i) => {
     const def = getMonster(pt.tId);
     if (!def) return;
-    // r292：官服实例 id 优先（spawn-monster 官服原值 M787388 等，回放 C2S_111 直接命中）；
-    // 其余点位怪保持官服风格 M+序号。tId 本身是 M+数字模板时直接用 tId 兜底。
-    const id = pt.instId ?? (/^M\d+$/.test(pt.tId) ? pt.tId : `M${900000 + ++MON_SEQ}`);
+    // r292：官服实例 id 优先（spawn-monster 官服原值 M787388 等，回放 C2S_111 直接命中）。
+    // 其余点位怪 id 用「点位序号」稳定生成（M<300000+i>）：spawnForMap 一次进图链路会触发
+    // 2~3 次（status.md 踩坑记录），MON_SEQ 自增会让每批 id 漂移 ⇒ 探针/客户端引用旧 id 失效。
+    const id = pt.instId ?? (/^M\d+$/.test(pt.tId) ? pt.tId : `M${300000 + i}`);
     const m: MonsterState = {
       id, tId: pt.tId, lv: def.lv, hp: def.maxHp, maxHp: def.maxHp,
       x: pt.x, y: pt.y, dead: false, respawnSec: pt.respawnSec,
       homeX: pt.x, homeY: pt.y,
+      // r292：官服实例怪重生时恢复原 id（onMonsterDead 的 nid 逻辑读这个键）
+      homeKey: pt.instId,
     };
     ctx.monsters.set(id, m);
     list.push(monsterMsg(m));

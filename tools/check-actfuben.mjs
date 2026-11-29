@@ -126,6 +126,7 @@ function client(tag) {
     const r = [...st.resps].reverse().find((x) => x.id === mid);
     return r ? { ...r, d: dec(mid, r.body) } : null;
   };
+  st.allOf = (mid) => st.resps.filter((x) => x.id === mid).map((r) => ({ ...r, d: dec(mid, r.body) }));
   st.close = () => ws.close();
   return st;
 }
@@ -176,10 +177,13 @@ const t0 = Date.now();
 while ([...alive.values()].some((m) => m.hp > 0) && rounds < 4000 && Date.now() - t0 < 90000) {
   rounds++;
   const ids = [...alive.values()].filter((m) => m.hp > 0).map((m) => m.id);
-  A.fire(111, { targetList: ids, skillId: '10000001', mapId: MAP, attackSpeed: 0 });
+  // r292 官服对齐：官服 S2C_111 只结算 targetId 主目标（单帧 actors 平均 1.07），
+  // 探针改为逐怪单发并收集窗口内全部回包（每帧只含主目标的 actor）。
+  const before = A.allOf(111).length;
+  for (const tid of ids) A.fire(111, { targetId: tid, targetList: [tid], skillId: '10000001', mapId: MAP, attackSpeed: 0 });
   await sleep(6);
-  const last = A.lastOf(111);
-  for (const a of last?.d?.actors ?? []) {
+  const frames = A.allOf(111).slice(before);
+  for (const fr of frames) for (const a of fr?.d?.actors ?? []) {
     const cur = alive.get(a.id);
     if (cur) cur.hp = Number(a.curHp ?? 0);
   }
