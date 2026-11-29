@@ -9,6 +9,9 @@
 #    探针流量一旦写进去，CAPTURED_C2S_HANDLED 会因我们自己的探针帧假红（第 220 轮实测）。
 #   ！两个服必须**新起**：跑过单点探针的老进程内存态会漂移（活动轮次、新手进度、自选卡），
 #    activities/xinshou/fate 会假红（第 224 轮实测，重启后同一 world.json 全绿）。
+#   ！WORLD_FILE 指新路径时先 cp server/data/world.json <路径>（186 个探针启动即读它找 test1/test2；
+#    服务端 r301 起会在缺文件时落初始世界，但那只有空 players，探针会报 missing test1）：
+#    cp server/data/world.json $LOGDIR/world-hot.json && cp server/data/world.json $LOGDIR/world-old.json
 # 用法：
 #   bash tools/acceptance.sh                 # 默认 HOT=9100 OLD=19100
 #   HOT_PORT=9200 OLD_PORT=19200 bash tools/acceptance.sh

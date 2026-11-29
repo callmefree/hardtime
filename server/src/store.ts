@@ -798,6 +798,10 @@ export class World {
     this.data = existsSync(file)
       ? JSON.parse(readFileSync(file, 'utf8')) as WorldFile
       : { version: 1, players: [] };
+    // r301：初始存档缺文件时立即落一份（探针/审计在启动后读 WORLD_FILE 找 test1/test2 等夹具角色；
+    // 以前靠「起服前手动 cp server/data/world.json」的纪律，漏 cp 会让 186 个读盘探针全部 ENOENT 假红——
+    // 2026-11-29 acc-1201 实测 56 红。空世界落盘比隐式依赖纪律稳：登录创建角色时不会覆盖已有档）。
+    if (!existsSync(file)) void this.flush();
   }
 
   listByAccount(accountId: string): PlayerRecord[] {
