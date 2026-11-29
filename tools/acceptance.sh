@@ -62,6 +62,11 @@ run() {
 # 0) 离线门禁：覆盖度棘轮 / 协议差分合规（不需要服务）
 run coverage_gate      node tools/check-coverage-hot.mjs
 run proto_compat_full  node tools/check-proto-compat-full.mjs
+# r292 官服对拍门禁：官服抓包规则（server/data/official-rules.json）离线不变式检查。
+# 只校验不变式（111 startSing 值域 / actors 比例 / 13 单点帧），缺号仅 WARN；
+# actors 比例与官服 0.892 对齐的门槛当前 0.6（数值面对齐前过渡值）。
+PARITY_IN=$(ls -t /workspace/.tmp/acc-*/hot-traffic.jsonl 2>/dev/null | head -1)
+run official_parity    node tools/check-official-parity.mjs --in ${PARITY_IN:-/dev/null}
 # 交付链门禁（第 258 轮）：官方热更基线 size/md5、补丁 spec 锚点、bundle 上游锚点、交付脚本齐备、
 # 参数化未回退。只读已入库基线，不碰设备也不碰 input/ ⇒ 基线一升级/锚点一漂移，先红在这里，
 # 不用等人手动跑到构建腿才发现（此前 build.sh / repack.py / rd-build-bundle.mjs 的锚点断言没有任何门禁覆盖）。

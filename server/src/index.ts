@@ -754,7 +754,7 @@ interface MonsterState {
   hateUntil?: number;
 }
 
-interface SpawnPoint { tId: string; x: number; y: number; respawnSec: number }
+interface SpawnPoint { tId: string; x: number; y: number; respawnSec: number; /** r292：官服实例 id（M787388 等），回放对拍用 */ instId?: string }
 
 type Handler = (data: Record<string, unknown> | null, ctx: Ctx, uuid: number) => void;
 
@@ -14488,6 +14488,19 @@ const handlers: Record<number, Handler> = {
         ctx.px = tx0;
         ctx.py = ty0;
         act = 'tp ' + tx0 + ',' + ty0;
+      } else if (cmd.cmd === 'setlv') {
+        // setlv,<n>（r292 新增，GM_WRITE 白名单外补登记）：把等级直接置成 n（官服回放对拍用——
+        // 官服样本是 lv16/17，镜像角色 lv110 一刀秒怪 ⇒ 111 targetId 永远打在 dead 怪上，
+        // 与官服「数刀杀一只」节奏完全对不上）。只动 p.lv 与经验归零，血量按新等级重算。
+        const n0 = Math.max(1, Math.min(300, Math.trunc(Number(cmd.args[0]) || 0)));
+        p.lv = n0;
+        p.exp = 0;
+        const s0 = statsOf(p.lv);
+        ctx.hp = s0.maxHp;
+        p.hp = s0.maxHp;
+        ctx.send(11, { id: p.id, attrs: [{ key: ATT.lv, value: String(n0) }, { key: ATT.currHp, value: String(s0.maxHp) }] }, 0, 0);
+        world.save();
+        act = 'setlv ' + n0;
       } else if (cmd.cmd === 'tanSum') {
         // tanSum,<n>：把弹珠累计抽取次数置成 n（1853 累计档门槛 60/120/180/240/300 验收用）。
         const n = tanSetSum(p, cmd.args[0]);
@@ -15650,6 +15663,8 @@ const CRIT_MUL = 1.6;
 const KNOCK_DISP = 60;
 const MONSTER_SKILL = '23001001'; // SkillData 里「近身攻击（怪物近身攻击）」
 const MONSTER_HIT = 4;
+// r292：官服风格怪实例 id 序号（M900001 起，避开官服抓包见过的 787388 等）
+let MON_SEQ = 0;
 
 /* ================= 第 266 轮：AOI 刷怪（可玩性硬伤） =================
  * 问题（真机实测）：server/data/spawns.json 的坐标是自拟的（MonsterPointData 没有坐标列），
@@ -16127,6 +16142,18 @@ const SPAWNS: Record<string, SpawnPoint[]> = JSON.parse(
   readFileSync(new URL('../data/spawns.json', import.meta.url).pathname, 'utf8'),
 );
 
+// r292：官方刷怪表（官服抓包 S2C_17 提取，tools/extract-official-spawns.mjs 生成）。
+//   maps[mapId] = { tId: [{x,y}...] }；instances[mapId] = [{id,tId,x,y,obs}]——官服真实例，
+//   怪 id 用官服原值（M787388 等），保证回放官服 C2S_111 targetId 98.4% 直接命中我方世界。
+const OFFICIAL_SPAWNS: { maps: Record<string, Record<string, { x: number; y: number }[]>>; instances: Record<string, Array<{ id: string; tId: string; x: number; y: number }>> } = (() => {
+  try {
+    const j = JSON.parse(readFileSync(new URL('../data/spawns-official.json', import.meta.url).pathname, 'utf8'));
+    return { maps: j.maps ?? {}, instances: j.instances ?? {} };
+  } catch {
+    return { maps: {}, instances: {} };
+  }
+})();
+
 // 第 272 轮：官方点位库。客户端 4 张带坐标的表（TuiJianGuaJiData / TuijianGuajiMonster[BuLuo] /
 //   TbcTuijianGuajiMonster）合计 1205 条 map,x,y,monsterId 真值，由 tools/gen-points.mjs 生成。
 // 野外图有点位就走这里（静态点 + 固定重生），不再围绕玩家凭空刷。
@@ -16140,12 +16167,16 @@ const OFFICIAL_POINTS: Record<string, { tId: string; x: number; y: number; src: 
     return {};
   }
 })();
-const OFFICIAL_RESPAWN_SEC = Number(process.env.OFFICIAL_RESPAWN_SEC ?? 60);
+// r292：官服实测同实例重现间隔中位 5.45s（captures/official/20261124-s1 的 78 个样本），
+// 原 60s 与官服节奏不符（加速回放时怪长期 dead ⇒ C2S_111 targetId 命不中）。
+const OFFICIAL_RESPAWN_SEC = Number(process.env.OFFICIAL_RESPAWN_SEC ?? 6);
 
 /** 第 266 轮：这张图是否走 AOI 环形刷怪（只有配了怪表的野外图）。 */
 function aoiEnabledFor(mapId: string): boolean {
   // 第 272 轮：官方点位库覆盖的图不再走 AOI 环（那是临时补丁，会刷在玩家脸上）
   if (OFFICIAL_POINTS[mapId]?.length) return false;
+  // r292：官方实例刷怪表覆盖的图同样走真点位（AOI 环会用合成 id 顶掉官服实例）
+  if (OFFICIAL_SPAWNS.instances[mapId]?.length) return false;
   if (!(SPAWNS[mapId]?.length)) return false;
   if (isCopyMap(mapId) || isActFuBen(mapId)) return false;
   if (mapId === PLOT_MAP) return false;
@@ -16534,10 +16565,24 @@ function spawnForMap(ctx: Ctx) {
       respawnSec: 30,
     }));
   }
+  // r292：官方刷怪表（官服抓包 S2C_17 提取，tools/extract-official-spawns.mjs 生成）。
+  //   instances[mapId] = [{id,tId,x,y,obs}]——官服真实例：怪 id 用官服原值（M787388 等），
+  //   保证回放官服 C2S_111 targetId 98.4% 直接命中我方世界；maps[mapId] 作点位补充。
+  {
+    const mid = String(p.mapId);
+    const inst = OFFICIAL_SPAWNS.instances[mid];
+    const fieldLike = !isCopyMap(mid) && !isActFuBen(mid) && mid !== PLOT_MAP && !glMapScene && !isMoTaMap(mid);
+    if (fieldLike && inst?.length) {
+      pts = inst
+        .filter((r) => getMonster(r.tId))
+        .map((r) => ({ tId: r.tId, x: r.x, y: r.y, respawnSec: OFFICIAL_RESPAWN_SEC, instId: r.id }));
+      if (pts.length) ctx.log('OFFICIAL SPAWNS ' + mid + ' n=' + pts.length + ' (official instances) respawn=' + OFFICIAL_RESPAWN_SEC);
+    }
+  }
   // 第 272 轮：野外图优先吃官方点位库（真实坐标 + 真实怪种），静态铺点、按 respawnSec 重生。
   {
     const mid = String(p.mapId);
-    const op = OFFICIAL_POINTS[mid] ?? [];
+    const op = pts.length ? [] : (OFFICIAL_POINTS[mid] ?? []);
     const fieldLike = !isCopyMap(mid) && !isActFuBen(mid) && mid !== PLOT_MAP && !glMapScene && !isMoTaMap(mid);
     if (fieldLike && op.length) {
       pts = op.map((r) => ({ tId: r.tId, x: r.x, y: r.y, respawnSec: OFFICIAL_RESPAWN_SEC }));
@@ -16552,7 +16597,9 @@ function spawnForMap(ctx: Ctx) {
   pts.forEach((pt, i) => {
     const def = getMonster(pt.tId);
     if (!def) return;
-    const id = `${pt.tId}-s${i}`;
+    // r292：官服实例 id 优先（spawn-monster 官服原值 M787388 等，回放 C2S_111 直接命中）；
+    // 其余点位怪保持官服风格 M+序号。tId 本身是 M+数字模板时直接用 tId 兜底。
+    const id = pt.instId ?? (/^M\d+$/.test(pt.tId) ? pt.tId : `M${900000 + ++MON_SEQ}`);
     const m: MonsterState = {
       id, tId: pt.tId, lv: def.lv, hp: def.maxHp, maxHp: def.maxHp,
       x: pt.x, y: pt.y, dead: false, respawnSec: pt.respawnSec,
@@ -17271,6 +17318,17 @@ function noteEmpty0(msgId: number, via: string, log: (s: string) => void): numbe
 }
 
 wss.on('listening', () => console.log(`${ts()} listening 0.0.0.0:${PORT}  world=${WORLDFILE}`));
+
+// P0-1 存盘改造（2026-11-29）：save() 已改 markDirty+1s debounce 异步写，
+// 退出时必须把 debounce 窗口内的脏数据同步落盘，否则 SIGTERM/崩溃丢最多 1s 存档。
+// kill -9 无钩子可救（验收判据：最多丢 10s 由 debounce 上限保证），SIGTERM/SIGINT/beforeExit 在此收敛。
+let flushOnExit = () => {
+  try { world.flushSync(); } catch (e) { console.error(`${ts()} FLUSH_ON_EXIT failed`, e); }
+};
+process.on('SIGTERM', () => { flushOnExit(); process.exit(0); });
+process.on('SIGINT', () => { flushOnExit(); process.exit(0); });
+process.on('beforeExit', () => flushOnExit());
+
 
 wss.on('connection', (ws, req) => {
   const ctx: Ctx = {

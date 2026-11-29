@@ -11,6 +11,7 @@ import { attrsOf, maxExpOf, statsOf } from './progress.ts';
 import { getEquip } from './equips.ts';
 import { fgDefaultForge, fgScoreOf } from './forge.ts';
 import { isHot } from './proto.ts';
+import { csState } from './chenshan.ts';
 import type { PlayerRecord } from './store.ts';
 
 /** 战力：与 621 名人堂/好友列表保持同一条曲线（index.ts:1110 处的 1000 + lv*20）。 */
@@ -21,6 +22,14 @@ export function zhanliOf(p: PlayerRecord): number {
 /** PlayerMsg：跨连接展示用的最小角色快照（不含钱/物品等私有状态）。 */
 export function playerMsgOf(p: PlayerRecord) {
   const s = statsOf(p.lv);
+  const zhanli = zhanliOf(p);
+  // r292 官服对拍补齐（captures/official/20261124-s1 的 631/621/1471 playerMsg 实测）：
+  //   cyLv/cyStar = 衬衣（chenshan）等级/星级；shenqipifuId = 神器皮肤（shenqiPifu 任一已选）；
+  //   currSkillIndex 0..2（客户端查头像图集）；maxZhanli 官服与 zhanli 同源；junXianId 官服样本为空串；
+  //   tbcLv 本地无 TBC 等级台账，0；ascriptionSerId 官服是区服名，本地单区固定 'hardtime_s1'；
+  //   daoshiPost 官服是导师列表串，本地无导师系统，空串。
+  const chosenPifu = Object.values(p.shenqiPifu ?? {})[0] ?? '';
+  const cs = csState(p);
   return {
     lv: p.lv,
     race: p.race,
@@ -39,7 +48,17 @@ export function playerMsgOf(p: PlayerRecord) {
     maxMp: s.maxMp,
     death: 0,
     group: '',
-    zhanli: zhanliOf(p),
+    zhanli,
+    // r292：官服 631 playerMsg 字段级对齐（此前缺失导致 621/631/1471 三面板形状与官服不符）
+    currSkillIndex: 0,
+    cyLv: cs.lv,
+    cyStar: cs.star,
+    daoshiPost: '',
+    maxZhanli: zhanli,
+    junXianId: '',
+    tbcLv: 0,
+    ascriptionSerId: 'hardtime_s1',
+    shenqipifuId: chosenPifu,
     gonghuiName: p.guild?.name ?? '',
     gonghuiId: p.guild?.id ?? '',
     serverId: '1',

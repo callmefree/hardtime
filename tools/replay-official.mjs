@@ -1,0 +1,157 @@
+// r292 官服回放器：把 captures/official/<run>/frames.jsonl 的 C2S 帧按时间轴灌进本地服，
+// 同一 WS 收我方 S2C，落成与官服同构的 frames 格式（14B/8B 头 + payload hex），供逐号 diff。
+// 用法:
+//   node tools/replay-official.mjs --in captures/official/20261124-s1/frames.jsonl \
+//     --out /workspace/.tmp/r292/replay-traffic.jsonl [--from <line>] [--to <line>] \
+//     [--url ws://127.0.0.1:9310] [--acc test1] [--role pmwfpcy8646b] [--speed 10] [--max-gap 300]
+// 身份重映射：C2S_1 accId / C2S_3 roleId / C2S_2 create 均改为本地镜像号（--acc/--role），
+// 其余帧原样重发（uuid 保留官方序列，便于 ack 配对）。
+import { readFileSync, writeFileSync } from 'node:fs';
+import protobuf from 'protobufjs';
+import WebSocket from 'ws';
+
+const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
+const IN = arg('in');
+const OUT = arg('out');
+const URL = arg('url', 'ws://127.0.0.1:9310');
+const ACC = arg('acc', 'test1');
+const ROLE = arg('role', 'pmwfpcy8646b');
+const SPEED = Number(arg('speed', '10'));       // 时间加速倍率
+const MAX_GAP = Number(arg('max-gap', '300'));  // 单帧间隔上限 ms
+const FROM = Number(arg('from', '1'));
+const TO = Number(arg('to', '999999999'));
+// r292 世界态复原：--pin m1003,85,27 在发送 1/3 之前先发 C2S_201{m1003,85,27} 把镜像角色钉到
+// 官方起始位（官服会话开始时玩家已在该图该位），否则官服 C2S_111 的 targetId 在我方世界命不中。
+const PIN = arg('pin', '');
+// r292 等级对齐：官方样本 lv16/17，镜像默认 lv110 一刀秒怪 ⇒ 官服「数刀杀一只」节奏对不上，
+// 官方 C2S_111 targetId 在我方永远打在 dead 怪上。--lv 16 在 pin 后发 GM setlv,16。
+const LV = Number(arg('lv', '0'));
+if (!IN || !OUT) { console.error('need --in --out'); process.exit(2); }
+
+const root = protobuf.loadSync('proto/hot/gamepb.proto');
+const msgmap = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
+
+const raw = readFileSync(IN, 'utf8').split('\n');
+const frames = [];
+for (let i = FROM - 1; i < Math.min(TO, raw.length); i++) {
+  if (!raw[i]?.trim()) continue;
+  const f = JSON.parse(raw[i]);
+  f.line = i + 1;
+  frames.push(f);
+}
+// 只取 protobuf 帧（ver=3）；C2S 8B 头 [len16][ver16@2][id16@4]；S2C 14B 头 [len32][ver@4][id@6][uuid@8][code@10]
+const norm = frames.map((f) => {
+  const b = Buffer.from(f.hex, 'hex');
+  if (f.dir === 'C2S') {
+    if (b.length < 8 || b.readUInt16LE(2) !== 3) return null;
+    return { ...f, id: b.readUInt16LE(4), uuid: b.readInt16LE(6), body: b.subarray(8) };
+  }
+  if (b.length < 14 || b.readUInt16LE(4) !== 3) return null;
+  return { ...f, id: b.readUInt16LE(6), uuid: b.readUInt16LE(8), code: b.readInt32LE(10), body: b.subarray(14) };
+}).filter(Boolean);
+
+const c2sFrames = norm.filter((f) => f.dir === 'C2S');
+console.log(`frames in range=${norm.length} c2s=${c2sFrames.length} s2c=${norm.length - c2sFrames.length}`);
+
+// 身份重映射：解码→改字段→重编码（proto3 keepCase 无关，字段名按 msgmap）
+const remap = (f) => {
+  if (f.id === 1) {
+    const t = root.lookupType(msgmap.req['1']);
+    const o = t.toObject(t.decode(f.body), { longs: Number, defaults: false });
+    o.accId = ACC;
+    return { ...f, body: Buffer.from(t.encode(t.fromObject(o)).finish()) };
+  }
+  if (f.id === 3) {
+    const t = root.lookupType(msgmap.req['3']);
+    const o = t.toObject(t.decode(f.body), { longs: Number, defaults: false });
+    o.str = ROLE;
+    return { ...f, body: Buffer.from(t.encode(t.fromObject(o)).finish()) };
+  }
+  return f;
+};
+
+const out = [];
+let ourSeq = 0;
+const t0Wall = Date.now();
+const t0Cap = norm[0]?.ms ?? Date.now();
+
+const ws = new WebSocket(URL);
+const pending = [];
+let openResolve;
+const opened = new Promise((r) => { openResolve = r; });
+ws.on('open', openResolve);
+ws.on('error', (e) => { console.error('WS_ERROR', e.message); process.exit(1); });
+ws.on('message', (rawMsg) => {
+  const b = Buffer.from(rawMsg);
+  // 我方 S2C：与官服同构 [len32][ver16=3][id16][uuid16][code32]
+  if (b.length >= 14 && b.readUInt16LE(4) === 3) {
+    ourSeq++;
+    out.push({ t: new Date().toISOString(), ms: Date.now(), dir: 'S2C', seq: ourSeq, len: b.length, hex: b.toString('hex') });
+  }
+});
+
+await opened;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sendFrame = (f) => {
+  const head = Buffer.alloc(8);
+  head.writeInt16LE(f.body.length + 6, 0);
+  head.writeInt16LE(3, 2);
+  head.writeInt16LE(f.id, 4);
+  head.writeInt16LE(f.uuid ?? 0, 6);
+  const full = Buffer.concat([head, f.body]);
+  out.push({ t: new Date().toISOString(), ms: Date.now(), dir: 'C2S', seq: ourSeq, len: full.length, hex: full.toString('hex') });
+  ws.send(full);
+};
+
+let lastMs = null;
+let pinSent = false;
+for (const rawF of c2sFrames) {
+  const f = remap(rawF);
+  // r292 世界态复原：官方会话开始时玩家已在官服起始位；镜像角色默认落 m1001，
+  // 必须在 C2S_3（enterRole）之后补发 C2S_201 钉位，否则官服 targetId 命不中我方世界。
+  if (!pinSent && PIN && f.id === 3) {
+    sendFrame(f);
+    pinSent = true;
+    await sleep(2500);
+    const [pm, px, py] = PIN.split(',');
+    const t201 = root.lookupType(msgmap.req['201']);
+    const body = Buffer.from(t201.encode(t201.fromObject({ strValue: pm, intValue: Number(px), intValue2: Number(py) })).finish());
+    const head = Buffer.alloc(8);
+    head.writeInt16LE(body.length + 6, 0);
+    head.writeInt16LE(3, 2);
+    head.writeInt16LE(201, 4);
+    head.writeInt16LE(0, 6);
+    const full = Buffer.concat([head, body]);
+    out.push({ t: new Date().toISOString(), ms: Date.now(), dir: 'C2S', seq: ourSeq, len: full.length, hex: full.toString('hex') });
+    ws.send(full);
+    await sleep(3000); // 等切图 + spawnForMap
+    if (LV > 0) {
+      const t9 = root.lookupType(msgmap.req['9']);
+      const body9 = Buffer.from(t9.encode(t9.fromObject({ str: `setlv,${LV}` })).finish());
+      const head9 = Buffer.alloc(8);
+      head9.writeInt16LE(body9.length + 6, 0);
+      head9.writeInt16LE(3, 2);
+      head9.writeInt16LE(9, 4);
+      head9.writeInt16LE(0, 6);
+      const full9 = Buffer.concat([head9, body9]);
+      out.push({ t: new Date().toISOString(), ms: Date.now(), dir: 'C2S', seq: ourSeq, len: full9.length, hex: full9.toString('hex') });
+      ws.send(full9);
+      await sleep(600);
+    }
+    continue;
+  }
+  if (lastMs !== null) {
+    let gap = f.ms - lastMs;
+    gap = Math.min(gap / SPEED, MAX_GAP);
+    if (gap > 1) await sleep(gap);
+  }
+  lastMs = rawF.ms;
+  sendFrame(f);
+}
+// 尾部静默窗：让推送风暴落完（官服登录后推送密集）
+await sleep(4000);
+ws.close();
+await sleep(300);
+writeFileSync(OUT, out.map((o) => JSON.stringify(o)).join('\n') + '\n');
+const dur = ((Date.now() - t0Wall) / 1000).toFixed(1);
+console.log(`REPLAY_DONE c2s-sent=${c2sFrames.length} s2c-recv=${out.filter((o) => o.dir === 'S2C').length} wall=${dur}s out=${OUT}`);

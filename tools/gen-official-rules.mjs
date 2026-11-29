@@ -24,6 +24,27 @@ const msgmap = JSON.parse(readFileSync(dirProto + '/msgmap.json', 'utf8'));
 const bump = (m, k) => m.set(k, (m.get(k) ?? 0) + 1);
 const obj = (m) => Object.fromEntries([...m.entries()].sort((a, b) => b[1] - a[1]));
 
+// r292 修复：官服 frames.jsonl 是裸帧（msgId 在 hex 头里），此前读 f.msgId 全部 NaN。
+// 移植 analyze-official.mjs 的 normalize()：C2S 8B 头 [len16][ver16][id16][uuid16]，
+// S2C 14B 头 [len32][ver16=3][id16][uuid16][code32]，ver!=3 的控制帧丢弃，返回 payload-only。
+function normalize(f) {
+  if (f.msgId !== undefined || f.kind === 'c2s' || f.kind === 's2c') return f;
+  const b = Buffer.from(f.hex ?? '', 'hex');
+  let msgId, payload, ver;
+  const s16 = b.length >= 8 ? b.readInt16LE(0) : -1;
+  const s32 = b.length >= 14 ? b.readInt32LE(0) : -1;
+  if (f.dir === 'S2C' || (s32 === b.length - 4 && b.length >= 14)) {
+    // 14B 头：[len32][ver16@4][id16@6][uuid16@8][code32@10]
+    if (b.length < 14) return null;
+    ver = b.readUInt16LE(4); msgId = b.readUInt16LE(6); payload = b.subarray(14);
+  } else if (s16 === b.length - 8 + 6 && b.length >= 8) {
+    // 8B 头：[len16][ver16@2][id16@4][uuid16@6]
+    ver = b.readUInt16LE(2); msgId = b.readUInt16LE(4); payload = b.subarray(8);
+  } else return null;
+  if (ver !== 3) return null; // 心跳/控制帧
+  return { t: f.t, ms: f.ms, dir: f.dir, seq: f.seq, msgId, hex: payload.toString('hex') };
+}
+
 const rules = {
   generatedAt: new Date().toISOString(), table: TABLE, sources: ins,
   frames: 0, conns: 0, msgs: {}, s2c111: null, s2c13: null, s2c17: null,
@@ -36,7 +57,9 @@ const m17 = { total: 0, mons: new Map(), perMap: new Map() };
 for (const file of ins) {
   for (const line of readFileSync(file, 'utf8').split('\n')) {
     if (!line) continue;
-    let f; try { f = JSON.parse(line); } catch { continue; }
+    let raw; try { raw = JSON.parse(line); } catch { continue; }
+    const f = normalize(raw);
+    if (!f) continue;
     const dir = f.dir ?? (f.kind === 'c2s' ? 'C2S' : 'S2C');
     if (dir === 'CONN') { rules.conns++; continue; }
     const id = Number(f.msgId ?? f.id);

@@ -242,7 +242,18 @@ ck('554 改名 -> 收到推送 S2C_554{intValue:0}', push554.length >= 1 && Numb
 const list4 = await pageListOf(a);
 ck('554 改名 -> 552 第 0 页页名 = ' + newName, !!list4[0] && list4[0].strValue === newName);
 ck('554 改名 -> 552 第 0 页图标 = ' + newIcon, !!list4[0] && String(list4[0].strValue2) === String(newIcon));
-const me5 = me();
+// P0-1 存盘改造（2026-11-29）：save() 改 markDirty+1s debounce 异步写，ack 时磁盘尚未更新。
+// 按纪律 1 把落盘断言改成有界轮询（等回执 → 轮询存档字段），断言语义不变。
+const me5Poll = async () => {
+  const t0 = Date.now();
+  for (;;) {
+    const w = me();
+    if (!!w.bank && !!w.bank.pages && !!w.bank.pages[0] && w.bank.pages[0].name === newName && String(w.bank.pages[0].iconId) === String(newIcon)) return w;
+    if (Date.now() - t0 > 2500) return w;
+    await sleep(40);
+  }
+};
+const me5 = await me5Poll();
 ck('554 改名 -> world.json 记住页名/图标', !!me5.bank && !!me5.bank.pages && !!me5.bank.pages[0] && me5.bank.pages[0].name === newName && String(me5.bank.pages[0].iconId) === String(newIcon));
 
 // ── step7 554 非法入参被拒

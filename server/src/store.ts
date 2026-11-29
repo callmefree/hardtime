@@ -1,6 +1,7 @@
 // Persistent world state for the local (single-player) server.
 // Everything lives in one JSON file so a save is atomic and inspectable.
 import { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync } from 'node:fs';
+import { writeFile as writeAsync, rename as renameAsync } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { HexSave } from './hexfield.ts';
 
@@ -778,6 +779,18 @@ interface WorldFile {
 export class World {
   private file: string;
   private data: WorldFile;
+  /** P0-1 存盘改造（2026-11-29，模式取自镇邪人 game/player/saver.go 的脏标记存盘）： */
+  /** markDirty 后 1s debounce 异步原子写；flush() 收敛为「临时文件先行、rename 换名」； */
+  /** flushSync() 仅用于信号/退出钩子。save() 506 处调用点语义变为 markDirty，不改名。 */
+  private dirty = false;
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private flushing = false;
+  private dirtyDuringFlush = false;
+  private lastFlushAt = 0;
+  private lastFlushMs = 0;
+  private saveCount = 0;
+  private flushCount = 0;
+  private static DEBOUNCE_MS = 1000;
 
   constructor(file: string) {
     this.file = file;
@@ -855,9 +868,111 @@ export class World {
     return n;
   }
 
+  /**
+   * P0-1：save() 全部 506 处调用点保持原名不改（P0-4 模块化拆分时按模块统一改），
+   * 语义从「同步全量写」降为 markDirty + 1s debounce 异步原子写。
+   * 依赖「send 回执后立即可见落盘」的探针一律改成有界轮询（已有 waitPushOf 同款纪律）。
+   */
   save(): void {
+    this.markDirty();
+  }
+
+  markDirty(): void {
+    this.dirty = true;
+    this.saveCount++;
+    if (this.saveTimer) return;
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      void this.flush();
+    }, World.DEBOUNCE_MS);
+  }
+
+  /** 把 debounce 定时器里的脏数据立刻落盘（不等 1s）。返回是否真的写了。 */
+  flushNow(): boolean {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    if (!this.dirty) return false;
+    void this.flush();
+    return true;
+  }
+
+  /** 异步原子写：stringify（去缩进）→ writeFile(tmp) → rename(tmp→file)。 */
+  async flush(): Promise<void> {
+    if (this.flushing) {
+      // flush 进行中又有新改动：记下来，本轮结束后由 finishFlush 补一轮
+      this.dirtyDuringFlush = true;
+      return;
+    }
+    this.flushing = true;
+    const t0 = Date.now();
+    try {
+      const tmp = `${this.file}.tmp`;
+      const body = JSON.stringify(this.data); // P0-1：去缩进（477KB→约 1/3），语义等价
+      await writeAsync(tmp, body);
+      try {
+        await renameAsync(tmp, this.file);
+      } catch (e) {
+        // flushSync 并发兜底：SIGTERM 钩子可能已把同一 tmp 换名（内容更新、文件已落盘），按已收敛处理
+        if ((e as NodeJS.ErrnoException)?.code !== 'ENOENT') throw e;
+      }
+      // 先写后清（镇邪人 saver.go 语义）：rename 成功才算落盘，之后才清脏
+      this.dirty = false;
+      this.flushCount++;
+      this.lastFlushAt = Date.now();
+      this.lastFlushMs = Date.now() - t0;
+
+    } catch (e) {
+      // 落盘失败：保持 dirty 并重新起 debounce 重试（否则脏数据永久滞留内存）。
+      // 失败时 tmp 可能残留半截，下一轮重写覆盖；rename 失败同理由。控制台显式告警。
+      console.error(`${new Date().toISOString()} WORLD FLUSH RETRY`, (e as Error)?.message);
+      if (!this.saveTimer) {
+        this.saveTimer = setTimeout(() => {
+          this.saveTimer = null;
+          void this.flush();
+        }, World.DEBOUNCE_MS);
+      }
+    } finally {
+      this.flushing = false;
+    }
+    if (this.dirtyDuringFlush) {
+      this.dirtyDuringFlush = false;
+      if (this.dirty) void this.flush();
+    }
+  }
+
+  /** 同步兜底：仅用于 SIGTERM/exit 钩子与测试显式调用，其余路径一律走 flush()。 */
+  flushSync(): void {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    if (!this.dirty && !this.flushing) return;
+    // 异步 flush 已在写 tmp：等价处理为同步重写（tmp 换名前内容一致或更新，安全）
     const tmp = `${this.file}.tmp`;
-    writeFileSync(tmp, JSON.stringify(this.data, null, 2));
+    writeFileSync(tmp, JSON.stringify(this.data));
     renameSync(tmp, this.file);
+    this.dirty = false;
+    this.dirtyDuringFlush = false;
+    this.flushCount++;
+    this.lastFlushAt = Date.now();
+  }
+
+  /** 观测口（验收/探针/诊断用，不参与玩法）。 */
+  saveStats(): { dirty: boolean; flushing: boolean; saveCount: number; flushCount: number; lastFlushAt: number; lastFlushMs: number } {
+    return {
+      dirty: this.dirty,
+      flushing: this.flushing,
+      saveCount: this.saveCount,
+      flushCount: this.flushCount,
+      lastFlushAt: this.lastFlushAt,
+      lastFlushMs: this.lastFlushMs,
+    };
+  }
+
+  /** 测试/工具专用：绕过 dirty 直接同步整写（历史语义，rd 夹具与审计脚本用）。 */
+  saveSync(): void {
+    this.flushSync();
   }
 }
