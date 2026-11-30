@@ -166,7 +166,13 @@ const fLogin = await waitF(() => a.got.find((f) => f.id === 3 && f.uuid === uLog
 ck('登录 code=0', !!fLogin);
 
 // —— S2C_49：两个版本条目 + TBC 占位壳（旧表通道从不发 49） ——
-const f49 = TABLE === 'hot' ? await waitF(() => a.got.find((f) => f.id === 49 && f.code === 0), 6000) : null;
+// r314 Stage 1：49 改为冷启动门控 —— 客户端不发 C2S_1344（单例重连语义）就不推 49，
+// 探针必须先模拟冷启动标记再等 49（官服口径 49>0 ⟺ 出现过 1344，见 docs/official-login-bootstrap.md）。
+let f49 = null;
+if (TABLE === 'hot') {
+  await a.send(1344, null); // 客户端冷启动标记（ReturnActivityManager/GuideManager 单例 _init）
+  f49 = await waitF(() => a.got.find((f) => f.id === 49 && f.code === 0), 6000);
+}
 let lv0 = 0; let rank0 = 0; let lv1 = 0; let rank1 = 0;
 if (TABLE === 'hot') {
   ck('登录后收到 S2C_49', !!f49);
@@ -185,7 +191,9 @@ if (TABLE === 'hot') {
   ck('ver1 藏品数组非空（避免 initVersionInfo 解引用 undefined）', Array.isArray(v1.cards) && v1.cards.length > 0);
   ck('ver1 藏品全 0 状态', (v1.cards ?? []).every((c) => Number(c.status) === 0 || Number(c.status) === 1));
   ck('ver1 收集表非空', Array.isArray(v1.cardsj) && v1.cardsj.length > 0);
-  ck('ver1 篝火空壳（checkActiveRed 无守卫读 gouhuoLv）', Number(v1.gouHuoInfo?.gouhuoLv) === 0 && (v1.gouHuoInfo?.gouhuoSkill ?? []).length >= 1);
+  // r314 Stage 0 修正口径：gouPayload（第 189 轮 Batch-C3）自 r146 起在 ver1 也发真实台账
+  // （gouhuoLv=1 + 真实技能表），探针改为断言「结构健全」而不是旧的空壳假设。
+  ck('ver1 篝火结构健全（gouhuoLv≥0 且 gouhuoSkill 非空）', Number(v1.gouHuoInfo?.gouhuoLv) >= 0 && (v1.gouHuoInfo?.gouhuoSkill ?? []).length >= 1);
   ck('ver1 篝火 verNum=1', Number(v1.gouHuoInfo?.verNum) === 1);
   lv0 = Number(v0.xunLianYingInfo?.it1 ?? 0); rank0 = Number(v0.xunLianYingInfo?.it2 ?? 0);
   lv1 = Number(v1.xunLianYingInfo?.it1 ?? 0); rank1 = Number(v1.xunLianYingInfo?.it2 ?? 0);

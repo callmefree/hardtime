@@ -680,6 +680,18 @@ interface Ctx {
   extPushed: boolean;
   /** 第 75 轮：S2C_49 VersionInfo 是否已推（HOT 表专用，pushVersionInfo 幂等用） */
   versionInfoPushed?: boolean;
+  /** r314 Stage 1：本连接出现过 C2S_1344（客户端冷启动标记）⇒ enterRole 后推 S2C_49；重连连接恒 false */
+  coldStartSeen?: boolean;
+  /** r314 Stage 1：最近一次 C2S_1344 到达时刻（1344→49 短窗守卫基准） */
+  coldStartAt?: number;
+  /** r314 Stage 1：本次 enterRole 排定的 S2C_49 延时推送（重入 enterRole/断线时清理，防泄漏/串帧） */
+  pendingVerInfo?: ReturnType<typeof setTimeout>;
+  /** r314 Stage 3：本次 enterRole 排定的登录批推送定时器（同上清理） */
+  pendingBatch?: ReturnType<typeof setTimeout>[];
+  /** r314 Stage 3：本次 enterRole 登录批已覆盖的号——连接内已请求过的号走请求回包，批跳过（防双推） */
+  loginBatchDone?: Set<number>;
+  /** r314 Stage 1：本次 enterRole 时刻（1344 短窗守卫基准） */
+  lastEnterRoleAt?: number;
   monsters: Map<string, MonsterState>;
   /** r301：官方实例图「已下发实体描述」的怪 id 集（官服 17 是增量流：进入视野才推一次）。 */
   announced?: Set<string>;
@@ -5533,9 +5545,28 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.log('HG 1351 rows=' + panel.taskData.length + ' stage=' + panel.serProgress);
   },
-  1336: (d, ctx, uuid) => ctx.send(1336, hgGiftPayload(d?.it), 0, uuid),
+  1336: (d, ctx, uuid) => {
+    // r314 Stage 3：请求回包计入登录批去重（客户端冷启动 _init 会发 it:1/it:2 两次 ⇒ 2 帧回包，
+    // 与官服冷启动 1336×2 一致；登录批见 pushLoginBatch，按号去重后跳过）。
+    ctx.loginBatchDone?.add(1336);
+    ctx.send(1336, hgGiftPayload(d?.it), 0, uuid);
+  },
   1340: (_d, ctx, uuid) => ctx.send(1340, hgNewYearPayload(ctx.player), 0, uuid),
-  1344: (_d, ctx, uuid) => ctx.send(1344, { it: hgStartType() }, 0, uuid),
+  1344: (_d, ctx, uuid) => {
+    // r314 Stage 1：C2S_1344 是客户端「冷启动」标记 —— 全客户端只有 ReturnActivityManager._init→initEvent
+    // 与 GuideManager._init 两个发送点（单例首次 getInstance 时无条件发，重连不重建单例 ⇒ 重连不发；
+    // 回归活动面板开合走 1331/1336/1340/1349，不会误发 1344）。官服 32 连接闭环（去重后口径）：
+    // 49>0 ⟺ 出现过 1344，且冷启动 1344 在 enterRole 后 +0.4~0.7s 到达。这里只记账不回推 49：
+    // 49 的排定在 enterRole 批（见 enterRole 尾部的 Stage 1 块），锚定 1344 到达后 +500ms
+    // （官服实测 1344 → 49 = +0.47~0.51s）。
+    ctx.coldStartSeen = true;
+    ctx.coldStartAt = Date.now();
+    ctx.send(1344, { it: hgStartType() }, 0, uuid);
+    // 短窗守卫（r314 确认项①）：1344 全客户端仅单例 _init 两个发送点、无 UI 触发，但为防客户端
+    // 改版后出现别的触发点，只认「紧随本次 enterRole（≤15s）到达」的 1344 为登录引导批；
+    // 迟到的 1344 只记账、不排 49。
+    if (ctx.lastEnterRoleAt && Date.now() - ctx.lastEnterRoleAt <= 15000) scheduleVersionInfo(ctx);
+  },
   1349: (_d, ctx, uuid) => ctx.send(1349, hgInvitePayload(), 0, uuid),
   // ---- 第 130 轮：回归活动 ReturnActivity 剩余 13 号（1332/1333/1335/1337/1338/1339/1341/1343/1345/1346/1347/1348/1350，只读）----
   // 1337/1338 复用 hgGiftPayload（2=充值档 HuiGuiActRYData / 1=货币档 HuiGuiActCQData），1350 复用 hgInvitePayload；
@@ -9136,6 +9167,8 @@ const handlers: Record<number, Handler> = {
   },
   // 1867 -> DianFengRankList：页签（intValue=1 表示该榜有可领任务，页面红点）
   1867: (_d, ctx, uuid) => {
+    // r314 Stage 3：请求回包计入登录批去重（官服冷启动 1867 恰 1 帧）。
+    ctx.loginBatchDone?.add(1867);
     ctx.send(1867, rkTabList(ctx.player, world.allPlayers()), 0, uuid);
   },
   // 1868 IdMsg{str:榜单 id} -> DianFengRankInfo
@@ -11048,6 +11081,8 @@ const handlers: Record<number, Handler> = {
     if (!isHot()) return ackCode(ctx, 482, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 482, -1, uuid);
+    // r314 Stage 3：请求回包计入登录批去重（官服冷启动 482 恰 1 帧）。
+    ctx.loginBatchDone?.add(482);
     ctx.send(482, dgMingWangList(p), 0, uuid);
     ctx.log('DASHIGUAN 482 mingwang list');
   },
@@ -14959,10 +14994,9 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) return;
     if (!isHot()) return ackCode(ctx, 72, 0, uuid);
-    const equips = p.items
-      .filter((it) => it.bag === 2 || it.bag === 3)
-      .map((it) => bagItemInfoOf(it, it.bag ?? 3, it.slot ?? 0, p.createdAt, { forList: true }));
-    ctx.send(72, csStrengthVerList({ playerId: p.id, strengLvs: p.strengLvs, equips }), 0, uuid);
+    // r314 Stage 3：请求回包计入本次 enterRole 的登录批去重（官服冷启动 72 恰 1 帧，批不再补推）。
+    ctx.loginBatchDone?.add(72);
+    ctx.send(72, strengthVerPayload(p), 0, uuid);
   },
   86: (d, ctx, uuid) => {
     // Batch-A2：藏品属性汇总（AttrStatisticsResp），只算已激活卡（status=2）的等级成长。
@@ -17589,6 +17623,82 @@ function equipLvOf(p: PlayerRecord): number {
   return Math.floor(sum / worn.length);
 }
 
+// ---- r314 Stage 1 / Stage 3：冷启动 49 门控与登录批推送（口径见 docs/official-login-bootstrap.md）----
+
+/** r314 Stage 3：StrengthVerList 载荷（72 请求回包与登录批共用，单一事实源）。 */
+function strengthVerPayload(p: PlayerRecord) {
+  const equips = p.items
+    .filter((it) => it.bag === 2 || it.bag === 3)
+    .map((it) => bagItemInfoOf(it, it.bag ?? 3, it.slot ?? 0, p.createdAt, { forList: true }));
+  return csStrengthVerList({ playerId: p.id, strengLvs: p.strengLvs, equips });
+}
+
+/** r314：清掉本次 enterRole 的 Stage 1/3 定时器（重入 enterRole / 断线时调用，防泄漏与串帧）。 */
+function clearLoginTimers(ctx: Ctx) {
+  if (ctx.pendingVerInfo) { clearTimeout(ctx.pendingVerInfo); ctx.pendingVerInfo = undefined; }
+  for (const t of ctx.pendingBatch ?? []) clearTimeout(t);
+  ctx.pendingBatch = undefined;
+}
+
+/**
+ * r314 Stage 1：冷启动（本连接出现过 C2S_1344）时排定 S2C_49 VersionInfo。
+ * 幂等三重门：isHot / versionInfoPushed（已推即跳）/ coldStartSeen（重连连接恒 false ⇒ 永不排）。
+ * 不设任何时间兜底：官服 32 连接里重连段（有 enterRole 无 1344，1902 #7-#13 等 10 条）一个 49 都不发，
+ * 时间兜底会让局中重连误推 49 触发客户端 ENTER_GAME 抢走重连流程（r314-plan Stage 1 裁定）。
+ * VERINFO_DELAY_MS 保留为真机延迟标定入口；官服实测 1344 → 49 = +0.47~0.51s。
+ */
+function scheduleVersionInfo(ctx: Ctx, delayMs = Number(process.env.VERINFO_DELAY_MS ?? 500) || 500) {
+  if (!isHot() || ctx.versionInfoPushed || !ctx.coldStartSeen) return;
+  if (ctx.pendingVerInfo) clearTimeout(ctx.pendingVerInfo);
+  ctx.pendingVerInfo = setTimeout(() => {
+    ctx.pendingVerInfo = undefined;
+    pushVersionInfo(ctx);
+  }, delayMs);
+}
+
+/**
+ * r314 Stage 3：登录批 72/482/1336/1867。官服 relogin #7-#12 纯重连无请求仍在 enterRole 后
+ * +0.9~2.9s 主动推这四号（冷启动有请求时被请求回包覆盖，每号每登录恰 1 帧，1336 是 it:1/it:2 两帧）。
+ * 延迟 1200ms 取官服窗下沿：TIME_SCALE=3 回放里 ≈ 官服 +3.6s，冷启动/重连两态都能落在
+ * e2e 尾部 4s 静默窗内；LOGIN_BATCH_DELAY_MS 可调。去重按单次 enterRole 生命周期：
+ * scheduleLoginBatch 重置 loginBatchDone —— 连接内已请求过的号走请求回包、批跳过（防冷启动双推），
+ * 玩家进游戏后主动打开面板的请求不受影响（下次 enterRole 才重置）。
+ */
+function scheduleLoginBatch(ctx: Ctx) {
+  const BATCH_DELAY_MS = Number(process.env.LOGIN_BATCH_DELAY_MS ?? 1200) || 1200;
+  const p = ctx.player;
+  if (!p) return;
+  ctx.loginBatchDone = new Set();
+  for (const t of ctx.pendingBatch ?? []) clearTimeout(t);
+  ctx.pendingBatch = [
+    setTimeout(() => {
+      if (ctx.loginBatchDone?.has(72) || !ctx.player) return;
+      ctx.loginBatchDone.add(72);
+      ctx.send(72, strengthVerPayload(ctx.player), 0, 0);
+      ctx.log('BATCH S2C_72');
+    }, BATCH_DELAY_MS),
+    setTimeout(() => {
+      if (ctx.loginBatchDone?.has(482) || !ctx.player) return;
+      ctx.loginBatchDone.add(482);
+      ctx.send(482, dgMingWangList(ctx.player), 0, 0);
+      ctx.log('BATCH S2C_482');
+    }, BATCH_DELAY_MS + 200),
+    setTimeout(() => {
+      if (ctx.loginBatchDone?.has(1336) || !ctx.player) return;
+      ctx.loginBatchDone.add(1336);
+      ctx.send(1336, hgGiftPayload(1), 0, 0);
+      ctx.send(1336, hgGiftPayload(2), 0, 0);
+      ctx.log('BATCH S2C_1336 x2');
+    }, BATCH_DELAY_MS + 600),
+    setTimeout(() => {
+      if (ctx.loginBatchDone?.has(1867) || !ctx.player) return;
+      ctx.loginBatchDone.add(1867);
+      ctx.send(1867, rkTabList(ctx.player, world.allPlayers()), 0, 0);
+      ctx.log('BATCH S2C_1867');
+    }, BATCH_DELAY_MS + 600),
+  ];
+}
+
 /**
  * HOT 1.0.482 的 S2C_49 VersionInfo：热更表把强化/藏品/篝火/天赋数据从 S2C_4 挪到了
  * VersionInfo{versionDataList:[{verDataInfo, verNum}]}，本服下发的等价内容为强化等级
@@ -18021,7 +18131,25 @@ function pushExtend(ctx: Ctx) {
   // LoadingUI 不销毁、MainUI 不 showDlg，玩家永久停在加载页（且客户端日志全静音，零报错）。
   // 先把它做成可配延迟，便于真机标定；正式值见 VERINFO_DELAY_MS 的实测结论。
   const verDelayMs = Number(process.env.VERINFO_DELAY_MS ?? 700) || 700;
-  if (isHot()) setTimeout(() => pushVersionInfo(ctx), verDelayMs);
+  // r314 Stage 1（冷启动门控）：enterRole 不再固定延时推 49。官服口径（32 连接，去重后）：
+  // 49>0 ⟺ 该连接出现过 C2S_1344（冷启动单例标记），重连连接（1902 #7-#13 等 10 条有 enterRole
+  // 无 1344 的连接）官服一个 49 都不发 —— 固定延时会在重连时多推，触发 ENTER_GAME 抢走重连流程。
+  // 冷启动时 1344 在 enterRole 后 +0.4~0.7s 到达（早于 49 的 +0.5~1.0s），见 1344 handler 的
+  // scheduleVersionInfo；真机兜底标定仍保留 VERINFO_DELAY_MS（当前语义见 scheduleVersionInfo）。
+  ctx.lastEnterRoleAt = Date.now();
+  // r314 Stage 1（冷启动门控）：enterRole 不再固定延时推 49。官服口径（32 连接，去重后）：
+  // 49>0 ⟺ 该连接出现过 C2S_1344（冷启动单例标记），重连连接（1902 #7-#13 等 10 条有 enterRole
+  // 无 1344 的连接）官服一个 49 都不发 —— 固定延时会在重连时多推，触发 ENTER_GAME 抢走重连流程。
+  // 常规冷启动的 49 由 1344 handler（1344 在 enterRole 后 +0.4~0.7s 到达）排定；这里只兜
+  // 「1344 先于 enterRole 到达」的异常顺序（15s 窗内才认），且冷连接二次 enterRole 因
+  // coldStartAt 已超窗不会误排 —— 不设任何时间兜底。
+  if (ctx.coldStartSeen && ctx.coldStartAt && Date.now() - ctx.coldStartAt <= 15000) {
+    scheduleVersionInfo(ctx, verDelayMs);
+  }
+  // r314 Stage 3：登录批 72/482/1336/1867（官服 relogin #7-#12 无请求仍在 enterRole 后 +0.9~2.9s
+  // 主动推；冷启动有请求时被请求回包覆盖，每号每登录恰 1 帧）。连接内已请求过的号走请求回包，
+  // 批跳过（防冷启动双推）；玩家进游戏后主动打开面板的请求不受影响（去重按 enterRole 生命周期重置）。
+  if (isHot()) scheduleLoginBatch(ctx);
 }
 
 const wss = new WebSocketServer({ port: PORT, host: '0.0.0.0' });
@@ -18172,6 +18300,8 @@ wss.on('connection', (ws, req) => {
     const wasPlayer = !!ctx.player;
     const gone = ctx.player;
     liveCtxs.delete(ctx);
+    // r314 Stage 1/3：断线必须清掉排定的 49/登录批定时器，避免向已关闭的 ws 写帧（泄漏/串帧）。
+    clearLoginTimers(ctx);
     // 第 284 轮：断线即落档。此前 close 只清 AI 定时器 + 踢出 liveCtxs，玩家在内存里的
     // 最新坐标/背包/任务进度全丢；实测「走到 68,47 后强杀进程」重登回到 68,43（save 只发生在
     // 特定业务回执里）⇒ 违反「退出重登后状态变更 100% 保留」的切片 DoD。

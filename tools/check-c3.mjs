@@ -53,6 +53,8 @@ await c.opened;
 if (c.netError()) { console.log('FAIL c3 (ws connect error ' + HOST + ':' + PORT + ')'); process.exit(1); }
 await c.send(1, { accId: 'test1' });
 await c.send(3, { str: ME.id });
+// r314 Stage 1：S2C_49 改为冷启动门控 —— 探针需先模拟客户端冷启动标记（C2S_1344）再取 49 帧。
+if (TABLE === 'hot') await c.send(1344, null);
 await sleep(2100); // 612 snapshot timer at +1500ms
 
 // 篝火随 S2C_49 VersionInfo 下发（两个 verNum 条目都要有 gouhuoSkill），不是 S2C_4。

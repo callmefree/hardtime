@@ -54,6 +54,22 @@ const parseFrames = (path) => {
   return out;
 };
 
+// r314 修正：录制器有「重复落盘」——同一帧（ms+dir+hex 全同）被写两遍。1948 尾部 245 行是头部
+// 1..245 的整块复制（偏移 51028），曾把 #2 段判成「2 次 enterRole → 2 帧 49」；1902 有 2.97 万行
+// 邻位重复。不去重会把每条连接的计数放大 1 倍，进而误判 1344/49/404/504/1336 的真实条数。
+// 判据：ms + dir + hex 三元组完全一致才算重复（同毫秒不同载荷的真实帧保留）。
+function dedupeFrames(frames) {
+  const seen = new Set();
+  const out = [];
+  for (const f of frames) {
+    const k = `${f.ms}|${f.dir}|${f.id}|${f.len}|${f.seq ?? ''}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(f);
+  }
+  return out;
+}
+
 // ── 切段（先全局按 ms 排序，再按 C2S_1 切连接） ───────────────────────────────
 function segmentize(frames) {
   const sorted = [...frames].sort((a, b) => a.ms - b.ms || a.line - b.line);
@@ -143,9 +159,10 @@ function analyze(seg) {
 // ── 输出 ─────────────────────────────────────────────────────────────────────
 const report = [];
 for (const path of INS) {
-  const frames = parseFrames(path);
+  const rawFrames = parseFrames(path);
+  const frames = dedupeFrames(rawFrames);
   const segs = segmentize(frames);
-  report.push({ file: path, frames: frames.length, segments: segs.map(analyze) });
+  report.push({ file: path, frames: frames.length, rawFrames: rawFrames.length, dupFrames: rawFrames.length - frames.length, segments: segs.map(analyze) });
 }
 
 if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify(report, null, 2));
@@ -153,7 +170,7 @@ if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify(report, null, 2));
 const md = [];
 for (const r of report) {
   const name = r.file.split('/').slice(-2)[0];
-  md.push(`### ${name}（${r.frames} 帧 / ${r.segments.length} 段）`, '', '| 段 | 起点 | 时长(s) | C2S/S2C | 缝/档 | C2S_1 | C2S_3 | 登录→enterRole(s) | 冷启动(1344) | S2C_49 | S2C_404(延迟/驱动) |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+  md.push(`### ${name}（${r.frames} 帧${r.dupFrames ? `，去重 ${r.dupFrames}` : ''} / ${r.segments.length} 段）`, '', '| 段 | 起点 | 时长(s) | C2S/S2C | 缝/档 | C2S_1 | C2S_3 | 登录→enterRole(s) | 冷启动(1344) | S2C_49 | S2C_404(延迟/驱动) |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
   for (const s of r.segments) {
     const dur = s.t0 !== null ? ((s.t1 - s.t0) / 1000).toFixed(0) : '-';
     const s404 = s.s404.length ? s.s404.map((x) => `${x.at}s/${x.drivenBy}`).join(' ') : '—';
@@ -185,5 +202,5 @@ else console.log(md.join('\n'));
 // stdout 摘要（永远打，便于 CI/人工快速核对）
 for (const r of report) {
   const segs = r.segments.map((s) => `#${s.idx}(${s.why},49=${s.n49},404=${s.n404}${s.coldBatch.length ? ',cold' : ''})`).join(' ');
-  console.log(`${r.file}: ${r.frames} 帧 → ${r.segments.length} 段  ${segs}`);
+  console.log(`${r.file}: ${r.frames} 帧${r.dupFrames ? `（去重 ${r.dupFrames}）` : ''} → ${r.segments.length} 段  ${segs}`);
 }

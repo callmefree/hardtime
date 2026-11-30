@@ -53,7 +53,7 @@ function table(root, map) {
 }
 
 // 登录序列与 tools/check-hot-client.mjs 一致：C2S_1{accId} 300ms → C2S_3{str:角色id} → 等 4s 收推送
-async function session(host, port, tb, label) {
+async function session(host, port, tb, label, opts = {}) {
   return new Promise((resolve) => {
     const ws = new WebSocket('ws://' + host + ':' + port);
     const frames = [];
@@ -74,6 +74,13 @@ async function session(host, port, tb, label) {
       ws.send(c2sFrame(1, seq++, tb.encReq(1, { accId: 'test1' })));
       await wait(300);
       ws.send(c2sFrame(3, seq++, tb.encReq(3, { str: ROLE_ID })));
+      await wait(300);
+      // r314 Stage 1：S2C_49 改为冷启动门控（客户端单例 _init 才发 C2S_1344 ⇒ 才推 49）。
+      // 探针模拟冷启动标记后等 49；重连语义反证见底部 hotReconnSess（不发 1344 ⇒ 0 帧 49）。
+      const isHotTable = opts.hot === true;
+      if (isHotTable && !opts.reconn) {
+        ws.send(c2sFrame(1344, seq++, tb.encReq(1344, null)));
+      }
       await wait(4200);
       finish();
     });
@@ -94,7 +101,9 @@ function report(sess, tb) {
 }
 
 const oldSess = await session(OLD_HOST, OLD_PORT, table(oldRoot, oldMap), 'old-svc@' + OLD_PORT);
-const hotSess = await session(HOT_HOST, HOT_PORT, table(hotRoot, hotMap), 'hot-svc@' + HOT_PORT);
+const hotSess = await session(HOT_HOST, HOT_PORT, table(hotRoot, hotMap), 'hot-svc@' + HOT_PORT, { hot: true });
+// r314 Stage 1 反证会话：重连语义（登录但不发 C2S_1344）⇒ 官服口径一个 S2C_49 都不发。
+const hotReconnSess = await session(HOT_HOST, HOT_PORT, table(hotRoot, hotMap), 'hot-reconn@' + HOT_PORT, { hot: true, reconn: true });
 const oldTb = table(oldRoot, oldMap);
 const hotTb = table(hotRoot, hotMap);
 const oldRep = report(oldSess, oldTb);
@@ -144,6 +153,10 @@ chkHot = chk('HOT_ZBSTRENGSUITS_7', !!vdi && (vdi.zbStrengSuits || []).length ==
 chkHot = chk('HOT_CARDS_ARRAY', !!vdi && Array.isArray(vdi.cards), 'type=' + (vdi ? typeof vdi.cards : 'null')) && chkHot;
 chkHot = chk('HOT_CARDSJ_PRESENT', !!vdi && vdi.cardsj !== undefined, 'entries=' + (vdi && vdi.cardsj ? Object.keys(vdi.cardsj).length : 'null')) && chkHot;
 chkHot = chk('HOT_DECODE_ERR_ZERO', hotRep.bad.length === 0, hotRep.bad.join(';')) && chkHot;
+// r314 Stage 1 反证：不发 1344 的连接（重连语义）必须收不到 49 —— 这是本轮修的行为本体。
+const reconnIds = hotReconnSess.frames.filter((f) => !f._err).map((f) => f.id);
+chkHot = chk('HOT_RECONN_NO_S2C_49', reconnIds.indexOf(49) < 0, 'count=' + reconnIds.filter((i) => i === 49).length) && chkHot;
+chkHot = chk('HOT_RECONN_S2C_4_PRESENT', reconnIds.indexOf(4) >= 0, 'idx=' + reconnIds.indexOf(4)) && chkHot;
 
 // ---- OLD 侧：行为必须与切表前一致 ----
 const f4o = oldSess.frames.find((f) => f.id === 4);
