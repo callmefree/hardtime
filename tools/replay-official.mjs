@@ -41,6 +41,14 @@ const SEED_DROPS = arg('seed-drops', '1') !== '0';
 const statSegs = (arg('stats', '') || '').split(';').map((seg) => seg.split(',').map((x) => Number(x.trim())).filter((n) => n > 0)).filter((a) => a.length);
 // r311 自适应目标选择：怪死即换活怪目标（模拟官服客户端行为，不再向已死 targetId 连续空放）。
 const AUTO_TARGET = arg('auto-target', '1') !== '0';
+// r314 Stage 4 托管夹具：--hosting 1 时钉位后发 C2S_403（官服 GuaJiSet 实帧）+ C2S_402{it:0} 开托管，
+// 让回放期间 406/407 与官服同构下发。--hosting-age <秒> 预置「已挂秒数」（407 的 rate 分母），
+// 走 GM tuoguanSeed（服务端需 REPLAY_HOSTING_SEED=1 才生效，默认关 —— 测试钩子不污染线上开托管逻辑）。
+// --hosting 0（默认）一字节不发，s1 负向基线 406=0/407=0 不受影响。
+const HOSTING = arg('hosting', '0') === '1';
+const HOSTING_AGE = Math.max(0, Number(arg('hosting-age', '0')) || 0);
+// --hosting-seed money,exp,mons,boss：官服窗口起点累计基线（407 的 money/exp/monsterNum 起点）。
+const HOSTING_SEED = (arg('hosting-seed', '0,0,0,0').split(',').map((s) => Number(s.trim()) || 0)).slice(0, 4);
 if (!IN || !OUT) { console.error('need --in --out'); process.exit(2); }
 
 const root = protobuf.loadSync('proto/hot/gamepb.proto');
@@ -332,6 +340,49 @@ for (const rawF of c2sFrames) {
       }
       console.log(`seeded drops=${offDrops.length}`);
       await sleep(400);
+    }
+    // r314 Stage 4 托管夹具：钉位/等级/装备/血蓝/掉落复原完成之后、官服 C2S 时间轴开始之前，
+    // 把角色置成「托管运行中」（403 设定 → 402 开 → GM 预置分母/基线）。仅 --hosting 1 时发送。
+    if (HOSTING) {
+      const gmSend = async (str) => {
+        const t9 = root.lookupType(msgmap.req['9']);
+        const body9 = Buffer.from(t9.encode(t9.fromObject({ str })).finish());
+        const head9 = Buffer.alloc(8);
+        head9.writeInt16LE(body9.length + 6, 0);
+        head9.writeInt16LE(3, 2);
+        head9.writeInt16LE(9, 4);
+        head9.writeInt16LE(0, 6);
+        const full9 = Buffer.concat([head9, body9]);
+        out.push({ t: new Date().toISOString(), ms: Date.now(), dir: 'C2S', seq: ourSeq, len: full9.length, hex: full9.toString('hex') });
+        ws.send(full9);
+      };
+      // C2S_403：官服 20261123-1902 实帧（行 1122）：{autoTransfer:1,autoBuyDrug:1,monsterId:["Xy1005102"]}
+      const t403 = root.lookupType(msgmap.req['403']);
+      const b403 = Buffer.from(t403.encode(t403.fromObject({ autoTransfer: 1, autoBuyDrug: 1, monsterId: ['Xy1005102'] })).finish());
+      const h403 = Buffer.alloc(8);
+      h403.writeInt16LE(b403.length + 6, 0);
+      h403.writeInt16LE(3, 2);
+      h403.writeInt16LE(403, 4);
+      h403.writeInt16LE(0, 6);
+      out.push({ t: new Date().toISOString(), ms: Date.now(), dir: 'C2S', seq: ourSeq, len: b403.length + 8, hex: Buffer.concat([h403, b403]).toString('hex') });
+      ws.send(Buffer.concat([h403, b403]));
+      await sleep(120);
+      // C2S_402{it:0} 开托管
+      const t402 = root.lookupType(msgmap.req['402']);
+      const b402 = Buffer.from(t402.encode(t402.fromObject({ it: 0 })).finish());
+      const h402 = Buffer.alloc(8);
+      h402.writeInt16LE(b402.length + 6, 0);
+      h402.writeInt16LE(3, 2);
+      h402.writeInt16LE(402, 4);
+      h402.writeInt16LE(0, 6);
+      const full402 = Buffer.concat([h402, b402]);
+      out.push({ t: new Date().toISOString(), ms: Date.now(), dir: 'C2S', seq: ourSeq, len: full402.length, hex: full402.toString('hex') });
+      ws.send(full402);
+      await sleep(100);
+      // GM tuoguanSeed：预置已挂秒数 + 累计基线（服务端 REPLAY_HOSTING_SEED=1 才生效）
+      if (HOSTING_AGE > 0 || HOSTING_SEED.some((v) => v > 0)) {
+        await gmSend(`tuoguanSeed,${HOSTING_AGE},${HOSTING_SEED.join(',')}`);
+      }
     }
     continue;
   }

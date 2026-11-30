@@ -14789,6 +14789,21 @@ const handlers: Record<number, Handler> = {
           world.save();
           act = `wear ${eqId} bag${bagW}#${slot} lv${itemLvW} atk${minAtkW}~${maxAtkW} def${defW}`;
         } else act = `fail wear ${eqId}`;
+      } else if (cmd.cmd === 'tuoguanSeed') {
+        // tuoguanSeed,<ageSec>[,<money>,<exp>,<mons>,<boss>]（r314 Stage 4）：回放态预置「托管已挂秒数 + 累计基线」，
+        // 让 407 的 moneyRate/expRate 分母与官服一致（官服 20261123-1902 窗口起点已挂 ≈158905s ≈ 44h，跨会话累计）。
+        // ⚠ 测试钩子边界：只在 REPLAY_HOSTING_SEED=1 时生效（默认关）。只预置 ctx 态（断线即清），不置
+        // tuoGuanOn —— 开托管仍只认产品路径 C2S_402{it:0}（它会把起点清零），所以夹具顺序是 402 → 本命令覆盖分母/基线。
+        // 线上开托管永远从 0 起算，不调本命令时 402/403/406/407 行为完全不变。
+        if (process.env.REPLAY_HOSTING_SEED !== '1') {
+          act = 'deny#tuoguanSeed-not-enabled';
+        } else {
+          const seedAge = Math.max(0, Math.trunc(Number(cmd.args[0]) || 0));
+          const num = (i: number) => Math.max(0, Math.trunc(Number(cmd.args[i]) || 0));
+          ctx.tuoGuanAt = Date.now() - seedAge * 1000;
+          ctx.tuoGuanStats = { money: num(1), exp: num(2), monsterNum: num(3), bossNum: num(4) };
+          act = `tuoguanSeed age=${seedAge} stats=${JSON.stringify(ctx.tuoGuanStats)}`;
+        }
       } else if (cmd.cmd === 'setstat') {
         // setstat,<maxHp>,<maxMp>[,<defense>]（r310/r311）：回放态把血蓝上限与护甲钉到官服真值（官服 lv16 = 1488/1000/418）。
         // 产品成长公式不动；不调本命令时行为完全不变。

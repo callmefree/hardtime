@@ -455,7 +455,10 @@ export function ssGuaJiLog(type: number, parts: string[], atMs = Date.now()) {
     throw new SocialStateError('406 type=' + ty + ' 的文案要 ' + want + ' 个参数（不含时间），收到 ' + arr.length + '：' + des.replace(/<[^>]*>/g, ''));
   if (arr.some((s) => s === '') && want > 0)
     throw new SocialStateError('406 type=' + ty + ' 的参数不能有空串（tbFormat 会取名字/拼坐标）');
-  return { time: hhmmss(atMs), type: ty, log: [hhmmss(atMs), ...arr].join('@') };
+  // r314 Stage 4：官服 406 帧从不发 time 字段（20261123-1902 全段 5934 条 type=15 实测 fields 只有
+  // type,log）—— 时间在 log 首段里，客户端 tbFormat 的 des 首个 %s 吃的是 log[0]。多发的 time 是
+  // 字段级失真，去掉后官我 406 字段集完全一致。
+  return { type: ty, log: [hhmmss(atMs), ...arr].join('@') };
 }
 
 /** 406 便利版：按玩家等级取推荐挂机点，产出一条 23「跑图前往挂机点：<mapId>」（客户端 tbFormat 会把 mapId 换成地图名）。 */
