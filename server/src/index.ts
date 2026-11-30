@@ -35,6 +35,10 @@ import {
   teApplySet, teBagItems, teBZuanExchange, teClueEcho, teClueKnown, teConstantNum, teCostRows,
   teDianJinFree, teDianJinReq, teGuaJiInfoResp, teShouChongReq,
 } from './tuoguanex.ts';
+// r315：S2C_404 托管三态状态机（纯逻辑层；本文件只做接线 / 持久化 / 推送时序）
+import {
+  gjBlankSetMapId, gjCapDefaultMs, gjInfoFields, gjLeftMs, gjNoteKill, gjRunOf, gjSettle, gjSettleExpired, gjStart, gjState, gjStatsBody,
+} from './tuoguanstate.ts';
 import {
   allRooms, applicantsOf, applyToRoom, createRoom, dealApplies, getRoom, groupPlayers, isMember,
   kickFromRoom, leaveRoom, memberOf, partnerCatalog, partnerPlayers, removeRoom, removeRobotFromRoom,
@@ -726,12 +730,17 @@ interface Ctx {
   taskTickAt?: number;
   /** r313：上次定期下发 S2C_531 活动红点时间 */
   redAt?: number;
-  /** r313（Stage 3b）：托管是否运行中（C2S_402 it=0 开 / it=1 关）。406/407 只在运行中下发。 */
+  /**
+   * 托管是否运行中（C2S_402 it=0 开 / it=1 关 + 上限到点自动停）。**只是加速缓存**：
+   * r315 起状态真相在存档 `p.tuoguan.run`（见 server/src/tuoguanstate.ts），406/407 记账前仍要复核 state。
+   */
   tuoGuanOn?: boolean;
-  /** r313：本次托管开始时刻（官方 404 startTime 口径） */
-  tuoGuanAt?: number;
-  /** r313：托管累计统计（官方 407 GuJiStatistics 口径：钱/经验/怪数/boss 数） */
-  tuoGuanStats?: { money: number; exp: number; monsterNum: number; bossNum: number };
+  /** r315：本连接已经回过一次 C2S_404（客户端主动请求）⇒ enterRole 后那帧主动推取消，避免双帧 */
+  guaJiInfoServed?: boolean;
+  /** r315：enterRole 后 +8.5s 的 S2C_404 主动推（重入 enterRole / 断线时清理） */
+  pendingGuaJiInfo?: NodeJS.Timeout;
+  /** r315：托管上限到点定时器（先落盘 state=2，再主动推 S2C_402{it:1}） */
+  pendingGuaJiStop?: NodeJS.Timeout;
   /** r313：上次任务进度推送时的等级/战力（变更才推 1062/1532/1867） */
   lastTaskLv?: number;
   lastTaskZhanli?: number;
@@ -11147,29 +11156,30 @@ const handlers: Record<number, Handler> = {
     ctx.log('AD DATA slots=' + list.length + ' left=' + list.map((x) => x.intValue).join(','));
   },
   // ---- 404 挂机面板 GuaJiInfoResp ----
-  // r313（Stage 3b）：404 的 status 就是客户端的托管状态权威（AIManager.updateGuajiInfo 里
-  //   `p.playerData.tuoGuanStatus = t.status`，只有 1 才视为「托管中」）。所以这里如实给
-  //   ctx.tuoGuanOn ? 1 : 0，不再固定 0，也不再凭空给 2（官服的 2 是「上一段托管已结束」的历史态，
-  //   本仓库没有持久化托管历史，给 2 就是编造）。
-  // 406/407 严格门控：官服 20261124-s1（全段没发过 C2S_402/403）里 406/407 恒 0 帧；而
-  //   20261123-1902（有 402 开托管）里 406 x5935 / 407 x6694。未开托管时多发一帧都是失真。
+  // r315：状态真相在存档 `p.tuoguan.run`（0 未托管 / 1 托管中 / 2 已结束待结算），不再读连接内存。
+  //   `status` 由 run 直接映射；`state=0` 时保留 r313 的老载荷（teGuaJiInfoResp 默认值），
+  //   保证「从未托管 / 老 world.json」的 404 与 r314 逐字节一致。
+  // 406/407 严格门控（r313 实证）：官服 20261124-s1（全段没发过 C2S_402/403）里 406/407 恒 0 帧；
+  //   20261123-1902（有 402 开托管）里 406 x5935 / 407 x6694。所以只在 `state=1` 补这两帧。
+  // 应答延迟：官服对 C2S_404 的应答迟到 7.5~9.6s（s1 三次登录实测），我们默认**立即回**
+  //   （真机 8s 白屏不可接受，客户端对早到/晚到无状态依赖）；GUAJI_REPLY_DELAY_MS 可复现官服时序。
   404: (_d, ctx, uuid) => {
     const p = ctx.player;
-    const on = !!ctx.tuoGuanOn && !!p;
-    const st = ctx.tuoGuanStats ?? { money: 0, exp: 0, monsterNum: 0, bossNum: 0 };
-    if (on) {
+    const now = Date.now();
+    const run = gjRunOf(p, now);
+    const body = guaJiInfoBody(ctx, run, now);
+    if (run.state === 1) {
       // 官方打开面板时会补一条「开始托管」日志（type=1，文案只有时间一个占位）。
       ctx.send(406, ssGuaJiLog(1, []), 0, 0);
-      ctx.send(407, ssGuaJiStatistics(guaJiStatsBody(ctx, st)), 0, 0);
+      ctx.send(407, ssGuaJiStatistics(gjStatsBody(run, now)), 0, 0);
     }
-    // 第 189 轮 Batch-B2：guajiSet 必须是完整 6 字段 GuaJiSet（原 {} 会让客户端 AIManager 的
-    // .sort()/.indexOf/.push 直接崩），统一由 tuoguanex.ts 的 teGuaJiInfoResp 兜默认值。
-    ctx.send(404, teGuaJiInfoResp(p?.tuoGuanSet, {
-      player: p,
-      now: ctx.tuoGuanAt ?? Date.now(),
-      mapId: String(p?.mapId ?? ''),
-      status: on ? 1 : 0,
-    }), 0, uuid);
+    // 本连接已经拿到过面板 ⇒ 取消 enterRole 后那次主动推，避免「请求回包 + 主动推」双帧。
+    ctx.guaJiInfoServed = true;
+    clearGuaJiInfo(ctx);
+    const replyDelay = Number(process.env.GUAJI_REPLY_DELAY_MS ?? 0) || 0;
+    if (replyDelay > 0) setTimeout(() => ctx.send(404, body, 0, uuid), replyDelay);
+    else ctx.send(404, body, 0, uuid);
+    ctx.log(`TUOGUAN 404 status=${run.state} logs=${(run.logs ?? []).length} loot=${Object.keys(run.loot ?? {}).length} left=${gjLeftMs(run, now)}`);
   },
   // 321 副本 Boss 面板：客户端要读 bossInfo[0].tId，空数组会抛 TypeError
   // ([PAT]dispatch 321 Cannot read properties of undefined (reading 'tId'))。
@@ -14146,17 +14156,32 @@ const handlers: Record<number, Handler> = {
     // 官方 20261123-1902 / 1920-relogin 的实录里 C2S_402{it:0} 之前 406/407 一帧都没有，之后
     // 406 随每次击杀一条、407 每刀一条地喷出来（x5935 / x6694）；而没开过托管的 20261124-s1
     // 全段 406/407 恒 0 帧。⇒ 406/407 必须严格由本开关门控，否则「未开托管多喷帧」。
+    //
+    // r315：状态落存档（`p.tuoguan.run`），三态转移见 server/src/tuoguanstate.ts：
+    //   it=0 ⇒ 0→1（全量清零重开：stats/loot/logs 全空，不并入上一轮；官服 1902 stop→start 口径）
+    //   it=1 ⇒ 1→2（结算：endMs=now 且夹到 startMs+capMs；mapId 置空，官服 status=2 帧省略该字段）
+    // `2` 本轮**没有**回 0 的入口（无官服 C2S_409 实录 + 不动 bag7），只能被 it=0 覆盖成 1。
     const v = d ? d.it : undefined;
     const cancel = v === 1 ? 1 : 0;
-    if (ctx.player) {
+    const p = ctx.player;
+    const now = Date.now();
+    if (p) {
       if (cancel) {
+        const run = gjSettle(p, { now });
+        if (run.state === 2) {
+          world.save();
+          ctx.log(`TUOGUAN 402 stop -> state=2 endMs=${run.endMs} stats=${JSON.stringify(run.stats ?? {})}`);
+        } else {
+          ctx.log('TUOGUAN 402 stop (no active run)');
+        }
         ctx.tuoGuanOn = false;
-        ctx.log('TUOGUAN 402 stop ' + ctx.player.name + ' stats=' + JSON.stringify(ctx.tuoGuanStats ?? {}));
+        clearGuaJiStop(ctx);
       } else {
+        const run = gjStart(p, { now, mapId: String(p.mapId ?? ''), x: ctx.px, y: ctx.py });
+        world.save();
         ctx.tuoGuanOn = true;
-        ctx.tuoGuanAt = Date.now();
-        ctx.tuoGuanStats = { money: 0, exp: 0, monsterNum: 0, bossNum: 0 };
-        ctx.log('TUOGUAN 402 start ' + ctx.player.name);
+        armGuaJiStop(ctx, run);
+        ctx.log(`TUOGUAN 402 start -> state=1 capMs=${run.capMs} map=${run.mapId} at ${run.beforeMap?.x},${run.beforeMap?.y}`);
       }
     }
     ctx.send(402, { it: cancel }, 0, uuid);
@@ -14855,9 +14880,16 @@ const handlers: Record<number, Handler> = {
         } else {
           const seedAge = Math.max(0, Math.trunc(Number(cmd.args[0]) || 0));
           const num = (i: number) => Math.max(0, Math.trunc(Number(cmd.args[i]) || 0));
-          ctx.tuoGuanAt = Date.now() - seedAge * 1000;
-          ctx.tuoGuanStats = { money: num(1), exp: num(2), monsterNum: num(3), bossNum: num(4) };
-          act = `tuoguanSeed age=${seedAge} stats=${JSON.stringify(ctx.tuoGuanStats)}`;
+          // r315：状态真相已搬到存档 run ⇒ 夹具必须写 run（把 startMs 回拨 seedAge、stats 预置官服基线），
+          // 否则 407 的速率分母仍按「刚开托管」算、404 也会回 status=0。
+          const seedRun = gjStart(p, { now: Date.now() - seedAge * 1000, mapId: String(p.mapId ?? ''), x: ctx.px, y: ctx.py });
+          seedRun.stats = { money: num(1), exp: num(2), monsterNum: num(3), bossNum: num(4) };
+          // 回拨 startMs 会立刻越过 2h 上限 ⇒ 上限到点定时器会 0ms 开火把 run 结算成 state=2
+          //（实测：不扩 capMs 时 406/407 一帧都不发）。夹具必须同时把 capMs 撑到「回拨 + 一个完整上限」。
+          seedRun.capMs = Math.max(Number(seedRun.capMs) || 0, seedAge * 1000 + gjCapDefaultMs());
+          ctx.tuoGuanOn = true;
+          armGuaJiStop(ctx, seedRun);
+          act = `tuoguanSeed age=${seedAge} stats=${JSON.stringify(seedRun.stats)}`;
         }
       } else if (cmd.cmd === 'setstat') {
         // setstat,<maxHp>,<maxMp>[,<defense>]（r310/r311）：回放态把血蓝上限与护甲钉到官服真值（官服 lv16 = 1488/1000/418）。
@@ -17456,7 +17488,17 @@ function enterRole(ctx: Ctx, id: string, uuid: number, opts?: { viaReconnect?: b
     const sameRole = ctx.player?.id === p.id;
     ctx.player = p;
     ctx.viaReconnect = !!opts?.viaReconnect;
+    ctx.guaJiInfoServed = false;
     if (ctx.viaReconnect) ctx.coldStartSeen = false;
+    // r315：离线到期先结算再继续登录（state=1 且已过 startMs+capMs ⇒ state=2，endMs=startMs+capMs）。
+    // 不做这步，`leftTime` 会算成负数、面板把「早已到点的托管」当成还在挂，且永远等不到停止定时器
+    //（定时器只在连接内存在，进程早退时已经没了）。
+    const gjExpire = gjSettleExpired(p, { now: Date.now() });
+    if (gjExpire.settled) {
+      world.save();
+      ctx.log(`TUOGUAN offline settle endMs=${gjExpire.run.endMs} stats=${JSON.stringify(gjExpire.run.stats ?? {})} role=${p.id}`);
+    }
+    ctx.tuoGuanOn = gjExpire.run.state === 1;
     // 第 223 轮：惰性清洗旧存档里的假好友/已删玩家 id（幂等，changed 才写盘）
     const socialClean = cleanupSocial(p);
     if (socialClean.changed) {
@@ -17710,11 +17752,17 @@ function strengthVerPayload(p: PlayerRecord) {
   return csStrengthVerList({ playerId: p.id, strengLvs: p.strengLvs, equips });
 }
 
-/** r314：清掉本次 enterRole 的 Stage 1/3 定时器（重入 enterRole / 断线时调用，防泄漏与串帧）。 */
+/**
+ * r314：清掉本次 enterRole 的 Stage 1/3 定时器（重入 enterRole / 断线时调用，防泄漏与串帧）。
+ * r315：一并清托管相关的两个定时器（`enterRole+8.5s` 的 404 主动推、上限到点自动停）。
+ * 注意**不**清 `guaJiInfoServed`：那是「本连接是否已回包」的事实，由 enterRole 显式复位。
+ */
 function clearLoginTimers(ctx: Ctx) {
   if (ctx.pendingVerInfo) { clearTimeout(ctx.pendingVerInfo); ctx.pendingVerInfo = undefined; }
   for (const t of ctx.pendingBatch ?? []) clearTimeout(t);
   ctx.pendingBatch = undefined;
+  clearGuaJiInfo(ctx);
+  clearGuaJiStop(ctx);
 }
 
 /**
@@ -17892,26 +17940,101 @@ function pushRedPoint(ctx: Ctx): void {
 }
 
 /**
- * r313（Stage 3b）：407 GuJiStatistics 的载荷口径，与官服实录对齐。
- * 官服 20261123-1902 的样本（money/exp/monsterNum 与 moneyRate/expRate）满足
- *   rate = 累计值 / 已挂秒数 × 3600（每小时效率）
- * 例：exp=7 → expRate=3500/h（7 值对应 7.2s）；exp=14 → 1750/h（14 值对应 28.8s）。
- * 所以这里用「本次托管开始的真实经过秒数」算效率，不套任何拟合常数。
- * expString/expRateString 必须是可 Number 的字符串（客户端 MyUtils.formatNum2 直接转万/亿）。
+ * r315：`S2C_404` 载荷（`GuaJiInfoResp`）的唯一构造点 —— 请求回包与 enterRole 后主动推共用。
+ *
+ * `state=0`：完全走 `teGuaJiInfoResp` 的默认值（r313 口径），与 r314 逐字节一致；
+ * `state=1/2`：用 `gjInfoFields` 覆盖 status/items/logs/startTime/logtj/mapId/leftTime/beforeMap，
+ *   `status=2` 时还把 `guajiSet.mapId` 清空（官服该帧确实省略，`p.tuoGuanSet` 本体不动）。
  */
-function guaJiStatsBody(ctx: Ctx, st: { money: number; exp: number; monsterNum: number; bossNum: number }) {
-  const elapsedSec = Math.max(1, (Date.now() - (ctx.tuoGuanAt ?? Date.now())) / 1000);
-  const perHour = (v: number) => Math.round((v / elapsedSec) * 3600);
+function guaJiInfoBody(ctx: Ctx, run: ReturnType<typeof gjRunOf>, now: number) {
+  const p = ctx.player;
+  // 第 189 轮 Batch-B2：guajiSet 必须是完整 6 字段 GuaJiSet（原 {} 会让客户端 AIManager 的
+  // .sort()/.indexOf/.push 直接崩），统一由 tuoguanex.ts 的 teGuaJiInfoResp 兜默认值。
+  const base = teGuaJiInfoResp(p?.tuoGuanSet, {
+    player: p,
+    now: run.startMs || now,
+    mapId: String(p?.mapId ?? ''),
+    status: 0,
+  });
+  const extra = gjInfoFields(run, { now });
+  if (!extra) return base;
   return {
-    money: st.money,
-    moneyRate: perHour(st.money),
-    exp: st.exp,
-    expRate: perHour(st.exp),
-    monsterNum: st.monsterNum,
-    bossNum: st.bossNum,
-    expString: String(st.exp),
-    expRateString: String(perHour(st.exp)),
+    ...base,
+    ...extra,
+    ...(gjBlankSetMapId(run) ? { guajiSet: { ...base.guajiSet, mapId: '' } } : {}),
   };
+}
+
+/** r315：主动推的 `S2C_404`（uuid=0；与客户端 `C2S_404` 回包同构）。 */
+function pushGuaJiInfo(ctx: Ctx): void {
+  const p = ctx.player;
+  if (!p) return;
+  const now = Date.now();
+  const run = gjRunOf(p, now);
+  if (run.state === 0) return;
+  const body = guaJiInfoBody(ctx, run, now);
+  ctx.send(404, body, 0, 0);
+  ctx.log(`TUOGUAN push 404 status=${(body as { status?: number }).status} logs=${(run.logs ?? []).length} left=${gjLeftMs(run, now)}`);
+}
+
+/** r315：清掉 enterRole 后那次 404 主动推（重入 enterRole / 已请求过 404 / 断线时调）。 */
+function clearGuaJiInfo(ctx: Ctx): void {
+  if (ctx.pendingGuaJiInfo) {
+    clearTimeout(ctx.pendingGuaJiInfo);
+    ctx.pendingGuaJiInfo = undefined;
+  }
+}
+
+/**
+ * r315：`enterRole` 后 +8.5s 主动推一帧 `S2C_404`。
+ *
+ * 官服实证（docs/r315-plan.md §2.2）：1902 #13 在 enterRole **+8.38s** 主动推（此前无 `C2S_404`）；
+ * s1 三次登录是客户端先问（+0.30~0.60s）、应答迟到到 **+7.78~10.17s**。两者落点同区间，
+ * 所以这里统一成「一次登录恰一帧，落点 +8.5s」；客户端若已主动问到（`guaJiInfoServed`）则取消，
+ * 保证不会「请求回包 + 主动推」双帧。重连也照推（1902 #13 就是重连连接）。
+ */
+function scheduleGuaJiInfo(ctx: Ctx, delayMs = Number(process.env.GUAJI_INFO_DELAY_MS ?? 8500) || 8500): void {
+  clearGuaJiInfo(ctx);
+  if (!isHot() || !ctx.player || gjState(ctx.player) === 0) return;
+  ctx.pendingGuaJiInfo = setTimeout(() => {
+    ctx.pendingGuaJiInfo = undefined;
+    if (ctx.guaJiInfoServed || !ctx.player || !liveCtxs.has(ctx)) return;
+    ctx.guaJiInfoServed = true;
+    pushGuaJiInfo(ctx);
+  }, Math.max(0, delayMs));
+}
+
+/** r315：清掉托管上限定时器（手动停止 / 重入 enterRole / 断线时调）。 */
+function clearGuaJiStop(ctx: Ctx): void {
+  if (ctx.pendingGuaJiStop) {
+    clearTimeout(ctx.pendingGuaJiStop);
+    ctx.pendingGuaJiStop = undefined;
+  }
+}
+
+/**
+ * r315：按 run 的剩余时长排定「上限到点 → 自动停止托管」。
+ *
+ * 官服实证：`startTime=1795431844407`，`S2C_402{it:1}` 出现在 `start+7,199,613ms`（2h 预算到点），
+ * 且**客户端没有发过 `C2S_402{it:1}`** ⇒ 这是服务端主动推。
+ * 顺序必须是「先落盘 `state=2`，再推 `S2C_402{it:1}`」：客户端一收到 402 就立刻发 `C2S_404`，
+ * 反序会让它拿到一份 `status=1` 的旧快照。
+ */
+function armGuaJiStop(ctx: Ctx, run: ReturnType<typeof gjRunOf> = gjRunOf(ctx.player)): void {
+  clearGuaJiStop(ctx);
+  if (!isHot() || !ctx.player || run.state !== 1) return;
+  const left = gjLeftMs(run, Date.now());
+  ctx.pendingGuaJiStop = setTimeout(() => {
+    ctx.pendingGuaJiStop = undefined;
+    const p = ctx.player;
+    if (!p || !liveCtxs.has(ctx)) return;
+    const settled = gjSettle(p, { now: Date.now() });
+    if (settled.state !== 2) return;
+    world.save();
+    ctx.tuoGuanOn = false;
+    ctx.log(`TUOGUAN cap reached -> state=2 endMs=${settled.endMs} stats=${JSON.stringify(settled.stats ?? {})}`);
+    ctx.send(402, { it: 1 }, 0, 0);
+  }, Math.max(0, left));
 }
 
 /**
@@ -17920,19 +18043,24 @@ function guaJiStatsBody(ctx: Ctx, st: { money: number; exp: number; monsterNum: 
  *   时间 @ 怪物 tId @ 收益串，收益串第一项固定 `10010,{经验}`（ItemData.10010 = 经验），
  *   随后是 `10002,{绑金}` 与每件掉落 `{tempId},{count}`。
  * 全部数字取自本次击杀的真实结算（expGain / rollDrops），不补零不编造。
+ *
+ * r315：累计与 `logtj` 的计算搬到 `tuoguanstate.gjNoteKill/gjStatsBody`（与 404 结算同源），
+ * 这里只负责「拼 406 文案 → 记账 → 下发 406/407」；`state≠1` 时既不记账也不喷帧。
  */
 function tuoguanKillReport(ctx: Ctx, tId: string, expGain: number, money: number, items: { tempId: string; count: number }[]): void {
-  if (!ctx.tuoGuanOn || !ctx.player) return;
-  const st = ctx.tuoGuanStats ?? (ctx.tuoGuanStats = { money: 0, exp: 0, monsterNum: 0, bossNum: 0 });
-  st.monsterNum += 1;
-  st.exp += Math.max(0, expGain);
-  st.money += Math.max(0, money);
+  const p = ctx.player;
+  if (!ctx.tuoGuanOn || !p) return;
+  const now = Date.now();
   const gains: string[] = [`10010,${Math.max(0, expGain)}`];
   if (money > 0) gains.push(`10002,${money}`);
   for (const it of items) gains.push(`${it.tempId},${it.count}`);
   try {
-    ctx.send(406, ssGuaJiLog(15, [tId, gains.join(';')]), 0, 0);
-    ctx.send(407, ssGuaJiStatistics(guaJiStatsBody(ctx, st)), 0, 0);
+    const lg = ssGuaJiLog(15, [tId, gains.join(';')], now);
+    const rec = gjNoteKill(p, { now, type: lg.type, log: lg.log, money, exp: expGain, items });
+    if (!rec) return;
+    ctx.send(406, lg, 0, 0);
+    ctx.send(407, ssGuaJiStatistics(gjStatsBody(rec.run, now)), 0, 0);
+    if (rec.droppedLoot) ctx.log('TUOGUAN loot full, dropped=' + rec.droppedLoot + ' (cap 60)');
   } catch (e) {
     ctx.log('TUOGUAN 406/407 skip: ' + (e instanceof Error ? e.message : String(e)));
   }
@@ -18243,7 +18371,12 @@ function pushExtend(ctx: Ctx) {
   // r314 Stage 3：登录批 72/482/1336/1867（官服 relogin #7-#12 无请求仍在 enterRole 后 +0.9~2.9s
   // 主动推；冷启动有请求时被请求回包覆盖，每号每登录恰 1 帧）。连接内已请求过的号走请求回包，
   // 批跳过（防冷启动双推）；玩家进游戏后主动打开面板的请求不受影响（去重按 enterRole 生命周期重置）。
-  if (isHot()) scheduleLoginBatch(ctx);
+  if (isHot()) {
+    scheduleLoginBatch(ctx);
+    // r315：托管会话在 enterRole 后 +8.5s 补一帧 404（官服 7.8~10.2s 实测）；上限到点自动停。
+    scheduleGuaJiInfo(ctx);
+    armGuaJiStop(ctx);
+  }
 }
 
 const wss = new WebSocketServer({ port: PORT, host: '0.0.0.0' });
