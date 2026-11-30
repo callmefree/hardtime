@@ -25,6 +25,13 @@ const cfgUrl = (name: string) => new URL('../data/config/' + name, import.meta.u
 
 /** 一页签的槽位数（客户端 orderMap 预分配 [null,null,null]） */
 export const HZ_SLOTS = 3;
+/**
+ * 每页签「推荐订单」条数 = 4（官服实证：四样本 22 帧 S2C_504 的 goodOrders[].list 恒 4 条，
+ * 且逐日换池 —— 1902 是 oeder_1_125/118/121/137，s1 是 oeder_1_125/130/119/136）。
+ * 说明：不是客户端硬需求（HuozhanDlg.updateBetter 按 betterEquipNode.children 长度循环，
+ * 缺项只是不显示），但官服恒 4，按官服口径补满。
+ */
+export const HZ_GOOD_ORDERS = 4;
 /** 页签数（客户端 _orderMap 只 set 1..3） */
 export const HZ_TABS = 3;
 /** 每日免费（广告）刷新次数：ConstantData 无对应键，取客户端页面默认展示上限 3（合成值，见文件头诚实边界） */
@@ -279,7 +286,9 @@ export function hzState(p: PlayerRecord): HzState {
     ads: emptyAds(),
     finish: [0, 0, 0],
   };
-  for (let t = 1; t <= HZ_TABS; t++) for (let s = 0; s < HZ_SLOTS; s++) st.slots[t - 1][s] = hzPick(st, p.id, t, s, 0);
+  // 订单板初始为空板（不预填）：官服四样本 22 帧 S2C_504 全部只有 goodOrders + leftRefreshCount、
+  // 无 orderInfos，说明官方开局九格都是空格，订单只由 C2S_501 搜索 / C2S_502 刷新生成。
+  // 老存档里已有的非空格保持原样（真实订单），继续按 orderInfos 下发。
   (p as { huozhan?: HzState }).huozhan = st;
   return st;
 }
@@ -305,17 +314,31 @@ export function hzStr3Of(slot: HzSlot | null): { strValue1: string; strValue2: s
   return { strValue1: slot.cfgId, strValue2: slot.uid, strValue3: hzTimeStr(slot.cfgId) };
 }
 
-/** S2C_504 HuoZhanInfo：三页签 × 三格 + 页签成交数 + 三页签刷新次数 */
+/**
+ * S2C_504 HuoZhanInfo：三页签 × 推荐订单 + 页签订单格 + 页签成交数 + 三页签刷新次数。
+ *
+ * 官服口径（四样本 22 帧 S2C_504 实测，见 docs/r314-plan.md §7）：
+ *  - `goodOrders` 恒 3 组 × **4 条**（HZ_GOOD_ORDERS），按日换池；
+ *  - **整包无 `orderInfos`** —— 官方开局九格全空，订单只由 501/502 生成后再随请求回包下发。
+ * 客户端安全性已实测：`HuoZhanInfo` 生成的 decoder 把 `orderInfos` 初始化为 `[]`
+ * （`this.orderInfos=[]` + `emptyArray` 原型默认），缺失字段解出来是空数组而非 undefined，
+ * `processOrderInfos` / `HuoZhanManager.onCheckHuoZhanFinish` 的 `for...of` 安全。
+ *
+ * 因此这里**不阉割功能**：只有板面上真有一张订单（槽位非空）时才带 `orderInfos`，
+ * 把订单实例 id / 配置 id / 倒计时 / 格子广告次数 / 页签成交数如实下发；
+ * 空板时按官服口径省略该字段。501/502/503 的生成、接取、刷新、成交链路一行未改。
+ */
 export function hzInfoPayload(p: PlayerRecord): {
   goodOrders: Array<{ key: number; list: string[] }>;
-  orderInfos: Array<{ type: number; infos: Array<{ strValue: string; strValue2: string; strValue3: string; intValue: number }>; orderCount: number }>;
+  orderInfos?: Array<{ type: number; infos: Array<{ strValue: string; strValue2: string; strValue3: string; intValue: number }>; orderCount: number }>;
   leftRefreshCount: Array<{ it1: number; it2: number }>;
 } {
   const st = hzState(p);
   const goodOrders = [1, 2, 3].map((k) => ({
     key: k,
-    list: hzRowsOf(k).slice(0, 3).map((r) => r.id),
+    list: hzRowsOf(k).slice(0, HZ_GOOD_ORDERS).map((r) => r.id),
   }));
+  const hasOrder = st.slots.some((row) => row.some((o) => !!o));
   const orderInfos = [0, 1, 2].map((i) => {
     const tab = i + 1;
     const infos = [0, 1, 2].map((s) => {
@@ -326,7 +349,7 @@ export function hzInfoPayload(p: PlayerRecord): {
     return { type: tab, infos, orderCount: st.finish[i] ?? 0 };
   });
   const leftRefreshCount = [0, 1, 2].map((i) => ({ it1: st.refresh[i]?.free ?? 0, it2: st.refresh[i]?.paid ?? 0 }));
-  return { goodOrders, orderInfos, leftRefreshCount };
+  return hasOrder ? { goodOrders, orderInfos, leftRefreshCount } : { goodOrders, leftRefreshCount };
 }
 
 /** 按订单实例 id 定位槽位（找不到返回 null） */

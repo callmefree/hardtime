@@ -63,8 +63,10 @@ if (UNIT) {
   ck('1346 组内战力递减', sev.oldPlayerInfo.filter((r) => r.serId === '1_1').every((r, i, a) => i === 0 || a[i - 1].zhanli > r.zhanli));
   ck('1346 字段类型（count/lv/zhanli/qian 都是 number）', sev.oldPlayerInfo.every((r) => typeof r.count === 'number' && typeof r.lv === 'number' && typeof r.zhanli === 'number' && typeof r.qian === 'number'));
 
-  ck('1337 走 HuiGuiActRYData（type=2）', m.hgGiftPayload(2).type === 2 && m.hgGiftPayload(2).gift.length > 0);
-  ck('1338 走 HuiGuiActCQData（type=1）', m.hgGiftPayload(1).type === 1 && m.hgGiftPayload(1).gift.length > 0);
+  // r314 Stage 5：hgGiftPayload 改成双态（活动开/关由配置窗口 + 显式开关决定）。
+  // 单测里显式传 forceOpen=true 才能稳定拿到「开启态」的 gift 行；关闭态见 check-returnactivity.mjs。
+  ck('1337 走 HuiGuiActRYData（type=2）', m.hgGiftPayload(2, Date.now(), true).type === 2 && m.hgGiftPayload(2, Date.now(), true).gift.length > 0);
+  ck('1338 走 HuiGuiActCQData（type=1）', m.hgGiftPayload(1, Date.now(), true).type === 1 && m.hgGiftPayload(1, Date.now(), true).gift.length > 0);
 
   // Str2Msg 序号倒置：strValue2 是 1 号字段、strValue 是 2 号字段，编解码后不许串味
   const t2 = pb.lookupType('Str2Msg');
@@ -97,7 +99,7 @@ const frame = (id, uuid, body) => {
 };
 const enc = (id, o) => { const n = msgmap.req[String(id)]; if (!n || o === null) return Buffer.alloc(0); const t = root.lookupType(n); return Buffer.from(t.encode(t.fromObject(o)).finish()); };
 const dec = (id, buf) => { const n = msgmap.resp[String(id)]; if (!n) return null; const t = root.lookupType(n); return t.toObject(t.decode(buf), { longs: Number, defaults: false }); };
-const WATCH = new Set([3, 4, 44, 1332, 1333, 1335, 1337, 1338, 1339, 1341, 1343, 1345, 1346, 1347, 1348, 1350]);
+const WATCH = new Set([3, 4, 44, 1332, 1333, 1335, 1336, 1337, 1338, 1339, 1341, 1343, 1345, 1346, 1347, 1348, 1350]);
 
 function client() {
   const ws = new WebSocket('ws://' + HOST + ':' + PORT);
@@ -182,14 +184,45 @@ const r1335 = await waitF(c, 1335, u1335, 8000);
 ck('1335 未知任务 code=-1', r1335 && r1335.code === -1);
 
 // 4) 1337 充值档礼包 / 1338 货币档礼包（整包 TuanBenGiftResp）
+// r314 Stage 5：与 1336 同口径双态 —— 关闭态 {type,endTime:0} 无 gift；开启态带 gift + endTime 毫秒。
+// 注意 1337/1338 **本身就是领取**（不是只读查询），所以「领取前」的红点态必须先用只读的 1336 观察。
+const ACT_OPEN = process.env.HG_ACT_OPEN === '1';
+if (ACT_OPEN) {
+  const uPanel0 = c.send(1336, { it: 1 });
+  const rPanel0 = await waitF(c, 1336, uPanel0, 8000);
+  const gPre = (rPanel0?.obj?.gift || []).find((x) => Number(x.it1) === 1);
+  ck('1336 只读面板免费档 it2=1（点亮红点）', !!gPre && Number(gPre.it2) === 1);
+  ck('1336 只读面板免费档 it3 起始 0', !!gPre && Number(gPre.it3) === 0);
+}
 const u1337 = c.send(1337, { str: '1' });
 const r1337 = await waitF(c, 1337, u1337, 8000);
 ck('1337 code=0 type=2', r1337 && r1337.code === 0 && r1337.obj?.type === 2);
-ck('1337 gift 非空且 endTime 毫秒 > now', (r1337?.obj?.gift || []).length > 0 && Number(r1337?.obj?.endTime) > now);
+if (ACT_OPEN) {
+  ck('1337 开启态 gift 非空且 endTime 毫秒 > now', (r1337?.obj?.gift || []).length > 0 && Number(r1337?.obj?.endTime) > now);
+  const g1 = (r1337?.obj?.gift || []).find((x) => Number(x.it1) === 1);
+  ck('1337 领取后台账 it3=1 且转 it2=2（红点熄灭）', !!g1 && Number(g1.it3) === 1 && Number(g1.it2) === 2);
+  const uAgain = c.send(1337, { str: '1' });
+  const rAgain = await waitF(c, 1337, uAgain, 8000);
+  ck('1337 重复领取被拒（code!=0）', !!rAgain && rAgain.code !== 0);
+} else {
+  ck('1337 关闭态 endTime=0 且无 gift', Number(r1337?.obj?.endTime) === 0 && !('gift' in (r1337?.obj ?? {})));
+}
 const u1338 = c.send(1338, { str: '1' });
 const r1338 = await waitF(c, 1338, u1338, 8000);
 ck('1338 code=0 type=1', r1338 && r1338.code === 0 && r1338.obj?.type === 1);
-ck('1338 gift 非空', (r1338?.obj?.gift || []).length > 0);
+if (ACT_OPEN) {
+  const gAfter = (r1338?.obj?.gift || []).find((x) => Number(x.it1) === 1);
+  ck('1338 领取后台账 it3=1 且转 it2=2（红点熄灭）', !!gAfter && Number(gAfter.it3) === 1 && Number(gAfter.it2) === 2);
+  const uAgain2 = c.send(1338, { str: '1' });
+  const rAgain2 = await waitF(c, 1338, uAgain2, 8000);
+  ck('1338 重复领取被拒（code!=0）', !!rAgain2 && rAgain2.code !== 0);
+  const uPanel2 = c.send(1336, { it: 1 });
+  const rPanel2 = await waitF(c, 1336, uPanel2, 8000);
+  const g2 = (rPanel2?.obj?.gift || []).find((x) => Number(x.it1) === 1);
+  ck('1336 重复领取后台账仍为 1（未重复发）', !!g2 && Number(g2.it3) === 1);
+} else {
+  ck('1338 关闭态 endTime=0 且无 gift', Number(r1338?.obj?.endTime) === 0 && !('gift' in (r1338?.obj ?? {})));
+}
 
 // 5) 1339 单抽 / 十连 / 预览（并推 S2C_44）
 let from = c.got.length;

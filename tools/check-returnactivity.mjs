@@ -22,7 +22,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- 纯逻辑单测 ----
 if (UNIT) {
-  const { hgStatePayload, hgGiftPayload, hgNewYearPayload, hgStartType, hgInvitePayload } = await import('../server/src/returnactivity.ts');
+  const { hgStatePayload, hgGiftPayload, hgGiftClaim, hgNewYearPayload, hgStartType, hgInvitePayload, hgActOpen } = await import('../server/src/returnactivity.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const NOW = 1760000000000;
@@ -31,12 +31,44 @@ if (UNIT) {
   ck('1331 strValue 绝对毫秒(13位)', /^\d{13}$/.test(st.strValue) && Number(st.strValue) === 1759075200000);
   ck('1331 strValue2 > strValue', Number(st.strValue2) > Number(st.strValue));
   ck('1331 strValue2=huiguiEndDate*1000', Number(st.strValue2) === 1760198399000);
+  // r314 Stage 5：1336 双态。NOW 在配置窗口内 => 开启态（带 gift + endTime 毫秒）
+  ck('1336 NOW 判为活动开启', hgActOpen(NOW) === true);
   const g1 = hgGiftPayload(1, NOW), g2 = hgGiftPayload(2, NOW);
   ck('1336 type 跟随 it', g1.type === 1 && g2.type === 2);
-  ck('1336 gift 非空', g1.gift.length > 0 && g2.gift.length > 0);
-  ck('1336 gift[0].it2=2 免费档', g1.gift[0].it2 === 2);
+  ck('1336 开启态 gift 非空', g1.gift.length > 0 && g2.gift.length > 0);
+  // r314 Stage 5：it2 语义修正为 1=免费可领（点亮红点）/ 2=免费已领满 / 0=付费可买 / 3=付费已满。
+  // 无玩家台账时免费档必须是 1（客户端 onSetGift1Red/2Red 判据是 currPrice==0 && it2==1）。
+  ck('1336 免费档 it2=1（可领，点亮红点）', g1.gift[0].it2 === 1);
+  ck('1336 付费行 it2=0（走充值）', g1.gift.filter((x, i) => i > 0).every((x) => x.it2 === 0 || x.it2 === 3));
+  // 领满后转 2 并带真台账 it3（用假玩家台账驱动）
+  const fakeP = { hgAct: { gift1: { 1: 1 } } };
+  const gMax = hgGiftPayload(1, NOW, false, fakeP);
+  ck('1336 免费行领满后 it2=2 且 it3=1', gMax.gift[0].it2 === 2 && gMax.gift[0].it3 === 1);
+  // 真实领取结算：免费档可领、领后台账 +1、重复领被拒
+  const claim1 = hgGiftClaim({ hgAct: {} }, 1, 1);
+  ck('1337/1338 免费档领取成功并给奖励', claim1.ok === true && claim1.grants.length > 0);
+  const claimP = { hgAct: {} };
+  hgGiftClaim(claimP, 1, 1);
+  const claim2 = hgGiftClaim(claimP, 1, 1);
+  ck('1337/1338 重复领取被拒（buyNum=1 已满）', claim2.ok === false && claim2.reason === 'maxed');
+  ck('1337/1338 付费档不走免费领取', hgGiftClaim({ hgAct: {} }, 1, 2).ok === false);
   ck('1336 gift it1/it2/it3 字段齐', g1.gift.every((x) => Number.isInteger(x.it1) && Number.isInteger(x.it2) && Number.isInteger(x.it3)));
-  ck('1336 endTime 毫秒', Number(g1.endTime) > 1e12);
+  ck('1336 开启态 endTime 毫秒', Number(g1.endTime) > 1e12);
+  // 关闭态（配置窗口已过期，NOW2 远在未来）：官服口径 {type, endTime:0} 且不带 gift
+  const NOW2 = 1800000000000;
+  ck('1336 窗口外判为活动关闭', hgActOpen(NOW2) === false);
+  const c1 = hgGiftPayload(1, NOW2), c2 = hgGiftPayload(2, NOW2);
+  ck('1336 关闭态 type 仍跟随 it', c1.type === 1 && c2.type === 2);
+  ck('1336 关闭态 endTime=0', c1.endTime === 0 && c2.endTime === 0);
+  ck('1336 关闭态不带 gift 字段', c1.gift === undefined && c2.gift === undefined);
+  ck('1336 关闭态字段集 = {type,endTime}', Object.keys(c1).sort().join(',') === 'endTime,type');
+  // 显式开启钩子（探针/运营复现开启态）：forceOpen 与 HG_ACT_OPEN 都要生效
+  const f1 = hgGiftPayload(1, NOW2, true);
+  ck('1336 forceOpen 在窗口外仍给 gift', (f1.gift ?? []).length > 0 && Number(f1.endTime) > 1e12);
+  process.env.HG_ACT_OPEN = '1';
+  const f2 = hgGiftPayload(2, NOW2);
+  ck('1336 HG_ACT_OPEN=1 环境开关生效', (f2.gift ?? []).length > 0 && f2.type === 2);
+  delete process.env.HG_ACT_OPEN;
   const ny = hgNewYearPayload({ items: [{ tempId: 'I0120020', count: 12 }], hgAct: {} }, NOW);
   ck('1340 huodongdata 非空且 strValue=配置id', ny.huodongdata.length > 0 && ny.huodongdata.every((x) => x.strValue && Number.isInteger(x.intValue)));
   ck('1340 ydAllcount = 背包里真实货币数（I0120020）', ny.ydAllcount === 12);
@@ -111,15 +143,25 @@ ck('1331 intValue=1', d1331?.intValue === 1);
 ck('1331 strValue ms', Number(d1331?.strValue) > 1e12);
 ck('1331 strValue2 > strValue', Number(d1331?.strValue2) > Number(d1331?.strValue));
 
-// 1336 礼包面板（it=1 货币档 / it=2 充值档）
+// 1336 礼包面板（it=1 货币档 / it=2 充值档）—— r314 Stage 5 双态断言：
+//   关闭态（默认，配置窗口已过期）= 官服口径 {type, endTime:0} 且无 gift；
+//   开启态（HG_ACT_OPEN=1 起服时）        = 带 gift + endTime 毫秒。
+const ACT_OPEN = process.env.HG_ACT_OPEN === '1';
 a.clear(); await a.send(1336, { it: 1 });
 const d1336a = await waitF(() => resps(a, 1336)[0]?.d);
 ck('1336 it=1 resp TuanBenGiftResp', !!d1336a && d1336a.type === 1);
-ck('1336 gift 非空', (d1336a?.gift ?? []).length > 0);
-ck('1336 gift 字段齐 it1/it2/it3', (d1336a?.gift ?? []).every((x) => Number.isInteger(x.it1) && Number.isInteger(x.it2) && Number.isInteger(x.it3)));
+if (ACT_OPEN) {
+  ck('1336 开启态 gift 非空', (d1336a?.gift ?? []).length > 0);
+  ck('1336 开启态 gift 字段齐 it1/it2/it3', (d1336a?.gift ?? []).every((x) => Number.isInteger(x.it1) && Number.isInteger(x.it2) && Number.isInteger(x.it3)));
+  ck('1336 开启态 endTime 毫秒', Number(d1336a?.endTime) > 1e12);
+} else {
+  ck('1336 关闭态 endTime=0', Number(d1336a?.endTime) === 0);
+  ck('1336 关闭态无 gift 字段（官服口径）', !('gift' in (d1336a ?? {})));
+}
 a.clear(); await a.send(1336, { it: 2 });
 const d1336b = await waitF(() => resps(a, 1336)[0]?.d);
 ck('1336 it=2 type=2', d1336b?.type === 2);
+ck('1336 it=2 endTime 与 it=1 同口径', ACT_OPEN ? Number(d1336b?.endTime) > 1e12 : Number(d1336b?.endTime) === 0);
 
 // 1340 兑换面板
 a.clear(); await a.send(1340, null);

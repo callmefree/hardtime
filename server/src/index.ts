@@ -202,6 +202,7 @@ import {
   hgDhApply,
   hgDhCurrency,
   hgDrawPayload,
+  hgGiftClaim,
   hgGiftPayload,
   hgInvitePayload,
   hgNewYearPayload,
@@ -690,6 +691,13 @@ interface Ctx {
   pendingBatch?: ReturnType<typeof setTimeout>[];
   /** r314 Stage 3：本次 enterRole 登录批已覆盖的号——连接内已请求过的号走请求回包，批跳过（防双推） */
   loginBatchDone?: Set<number>;
+  /**
+   * r314 Stage 5：`1336` 的去重粒度细化为「协议号:type」。客户端 type=1（货币档 HuiGuiActCQData）与
+   * type=2（充值档 HuiGuiActRYData）是两个独立页签，`ReturnActivityManager` 分别用
+   * `onSetGift1Red` / `onSetGift2Red` 消费、各自发 `C2S_1336{it:1}` / `{it:2}`，互不依赖。
+   * 因此只回了 it:1 的请求不该把批里的 it:2 也一起压掉（旧按协议号去重会压掉两帧）。
+   */
+  loginBatchGiftType?: Set<number>;
   /** r314 Stage 1：本次 enterRole 时刻（1344 短窗守卫基准） */
   lastEnterRoleAt?: number;
   monsters: Map<string, MonsterState>;
@@ -5546,10 +5554,12 @@ const handlers: Record<number, Handler> = {
     ctx.log('HG 1351 rows=' + panel.taskData.length + ' stage=' + panel.serProgress);
   },
   1336: (d, ctx, uuid) => {
-    // r314 Stage 3：请求回包计入登录批去重（客户端冷启动 _init 会发 it:1/it:2 两次 ⇒ 2 帧回包，
-    // 与官服冷启动 1336×2 一致；登录批见 pushLoginBatch，按号去重后跳过）。
-    ctx.loginBatchDone?.add(1336);
-    ctx.send(1336, hgGiftPayload(d?.it), 0, uuid);
+    // r314 Stage 3+5：请求回包按 **type 粒度** 计入登录批去重。客户端冷启动 _init 会发 it:1/it:2 两次
+    // ⇒ 两帧回包（与官服冷启动 1336×2 一致）；type=1/2 是两个独立页签（onSetGift1Red/2Red 各管一个），
+    // 所以只把「本次请求的那个 type」标记为已覆盖，批里另一个 type 仍然补推（见 scheduleLoginBatch）。
+    const ty = Number(d?.it ?? 1) === 2 ? 2 : 1;
+    ctx.loginBatchGiftType?.add(ty);
+    ctx.send(1336, hgGiftPayload(ty, Date.now(), false, ctx.player), 0, uuid);
   },
   1340: (_d, ctx, uuid) => ctx.send(1340, hgNewYearPayload(ctx.player), 0, uuid),
   1344: (_d, ctx, uuid) => {
@@ -5616,8 +5626,36 @@ const handlers: Record<number, Handler> = {
     pushHgReady(ctx, hgHydTick(p, now), now);
     ctx.log('HG 1335 claim id=' + r.id + ' awards=' + String(r.awards?.length ?? 0));
   },
-  1337: (_d, ctx, uuid) => ctx.send(1337, hgGiftPayload(2), 0, uuid),
-  1338: (_d, ctx, uuid) => ctx.send(1338, hgGiftPayload(1), 0, uuid),
+  // r314 Stage 5：1337/1338 从「只读回整包」升级为**真领取**（否则 1336 开启态点亮红点后点领取领不到东西）。
+  // 客户端 ReturnActivityLBView 点「领取」：货币档(it=1) 发 C2S_1338{str:id}、充值档(it=2) 发 C2S_1337{str:id}，
+  // 两者回包都是整包 TuanBenGiftResp（客户端拿回包直接 showPanelData 刷新面板），所以结算后回最新整包。
+  // 只结算免费档（currPrice==0），付费档由 sendRechargeById 走充值链路，这里拒绝并回 -1。
+  1337: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!isHot()) return ackCode(ctx, 1337, 0, uuid);
+    const r = hgGiftClaim(p, 2, d?.str);
+    if (!p || !r.ok) {
+      ctx.log('HG 1337 reject ' + (p?.name ?? '-') + ' id=' + String(d?.str ?? '') + ' reason=' + (r.reason ?? '?'));
+      return ctx.send(1337, hgGiftPayload(2, Date.now(), false, p), -1, uuid);
+    }
+    if (r.grants.length) grantSignItems(ctx, p, { items: r.grants.map((g) => [g.tempId, g.count] as [string, number]) });
+    world.save();
+    ctx.send(1337, hgGiftPayload(2, Date.now(), false, p), 0, uuid);
+    ctx.log('HG 1337 claim ' + p.name + ' id=' + String(d?.str ?? '') + ' grants=' + JSON.stringify(r.grants));
+  },
+  1338: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!isHot()) return ackCode(ctx, 1338, 0, uuid);
+    const r = hgGiftClaim(p, 1, d?.str);
+    if (!p || !r.ok) {
+      ctx.log('HG 1338 reject ' + (p?.name ?? '-') + ' id=' + String(d?.str ?? '') + ' reason=' + (r.reason ?? '?'));
+      return ctx.send(1338, hgGiftPayload(1, Date.now(), false, p), -1, uuid);
+    }
+    if (r.grants.length) grantSignItems(ctx, p, { items: r.grants.map((g) => [g.tempId, g.count] as [string, number]) });
+    world.save();
+    ctx.send(1338, hgGiftPayload(1, Date.now(), false, p), 0, uuid);
+    ctx.log('HG 1338 claim ' + p.name + ' id=' + String(d?.str ?? '') + ' grants=' + JSON.stringify(r.grants));
+  },
   1339: (d, ctx, uuid) => {
     ctx.send(1339, hgCJDrawPayload(d?.it), 0, uuid);
     ctx.push(44, hgCJRewardItemsPayload(), 0, 0);
@@ -17684,6 +17722,7 @@ function scheduleLoginBatch(ctx: Ctx) {
   const p = ctx.player;
   if (!p) return;
   ctx.loginBatchDone = new Set();
+  ctx.loginBatchGiftType = new Set();
   for (const t of ctx.pendingBatch ?? []) clearTimeout(t);
   ctx.pendingBatch = [
     setTimeout(() => {
@@ -17699,11 +17738,15 @@ function scheduleLoginBatch(ctx: Ctx) {
       ctx.log('BATCH S2C_482');
     }, BATCH_DELAY_MS + 200),
     setTimeout(() => {
-      if (ctx.loginBatchDone?.has(1336) || !ctx.player) return;
-      ctx.loginBatchDone.add(1336);
-      ctx.send(1336, hgGiftPayload(1), 0, 0);
-      ctx.send(1336, hgGiftPayload(2), 0, 0);
-      ctx.log('BATCH S2C_1336 x2');
+      // r314 Stage 5：1336 按 type 粒度去重 —— 冷启动只请求了 it:1 时，批里仍补推 it:2（反之亦然），
+      // 两个 type 都请求过则两帧都不补（官服冷启动恰 2 帧、无重复）。
+      if (!ctx.player) return;
+      for (const ty of [1, 2]) {
+        if (ctx.loginBatchGiftType?.has(ty)) continue;
+        ctx.loginBatchGiftType?.add(ty);
+        ctx.send(1336, hgGiftPayload(ty, Date.now(), false, ctx.player), 0, 0);
+        ctx.log('BATCH S2C_1336 type=' + String(ty));
+      }
     }, BATCH_DELAY_MS + 600),
     setTimeout(() => {
       if (ctx.loginBatchDone?.has(1867) || !ctx.player) return;

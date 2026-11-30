@@ -84,24 +84,130 @@ function windowMs(now: number): { startMs: number; endMs: number } {
   return { startMs, endMs: Math.max(endMs, startMs + 86400000) };
 }
 
+/**
+ * 活动「真实」窗口（配置原值，**不做顺延**）：只用于判定活动是否真的开着。
+ * 与 windowMs 的区别：windowMs 为了让面板倒计时恒有效会把过期窗口顺延到 now+7d，
+ * 那是「展示可用性」口径，不能当作「活动开启」的证据。
+ */
+export function hgRealWindow(): { startMs: number; endMs: number; configured: boolean } {
+  const startSec = intOf(cl('huiguiStartDate'), 0);
+  const endSec = intOf(cl('huiguiEndDate'), 0);
+  const configured = startSec > 0 && endSec > startSec;
+  return { startMs: startSec * 1000, endMs: endSec * 1000, configured };
+}
+
+/**
+ * 回归活动开关（r314 Stage 5）。三态判定，优先级从高到低：
+ *  1. 显式打开：`HG_ACT_OPEN=1` 环境变量，或 HuiGuiActCLData 里 `huiguiForceOpen=1`（配置表驱动，线上可开）；
+ *  2. 配置窗口真的有效（now ∈ [huiguiStartDate, huiguiEndDate]）；
+ *  3. 否则关闭。
+ *
+ * 为什么需要它：官服四样本 22 帧 S2C_504 / 8 帧 S2C_1336 实测，活动**关闭态**是
+ *   `1336 -> {type, endTime:0}` 且 gift 为空；配置快照窗口（2025-09-29~10-11）在当前时钟下已过期，
+ *   按真实口径就是关闭。而 windowMs 的顺延只解决倒计时展示，不应被当成「活动开着」的证据，
+ *   否则 1336 会永远带 gift、永远对不上官服。显式开关让「开启态」仍可一键复现（探针/运营）。
+ */
+export function hgActOpen(now = Date.now(), forceOpen = false): boolean {
+  if (forceOpen) return true;
+  if (process.env.HG_ACT_OPEN === '1') return true;
+  if (intOf(cl('huiguiForceOpen'), 0) === 1) return true;
+  const w = hgRealWindow();
+  return w.configured && now >= w.startMs && now <= w.endMs;
+}
+
+/**
+ * 回归礼包已购台账 `p.hgAct.gift{1,2}{配置id: 已购次数}`（type1=货币档 / type2=充值档）。
+ * 与 `hgDhBoughtMap`（1340/1341 兑换）分开存，互不影响。
+ */
+export function hgGiftBoughtMap(p: any, type: number): Record<string, number> {
+  if (!p || typeof p !== 'object') return {};
+  const st = (p.hgAct ?? (p.hgAct = {})) as { gift1?: Record<string, number>; gift2?: Record<string, number> };
+  if (type === 2) st.gift2 = st.gift2 ?? {};
+  else st.gift1 = st.gift1 ?? {};
+  return (type === 2 ? st.gift2 : st.gift1) as Record<string, number>;
+}
+
+export function hgGiftBought(p: any, type: number, idRaw: unknown): number {
+  const map = hgGiftBoughtMap(p, type);
+  return Math.max(0, Math.floor(Number(map[String(idRaw ?? '')]) || 0));
+}
+
+/**
+ * 1337/1338 领取结算（r314 Stage 5 新增）：只结算**免费档**（currPrice == 0）；
+ * 付费档客户端走 sendRechargeById，服务端不碰（与 tuanben.ts tbGiftClaim 同口径）。
+ * 返回 ok + 本次应发的 award 行；购买次数写台账、不重复发。
+ */
+export function hgGiftClaim(p: any, typeRaw: unknown, idRaw: unknown): {
+  ok: boolean;
+  type: number;
+  reason?: string;
+  grants: Array<{ tempId: string; count: number }>;
+} {
+  const type = intOf(typeRaw as string | undefined, 1) === 2 ? 2 : 1;
+  const empty = { ok: false, type, grants: [] as Array<{ tempId: string; count: number }> };
+  if (!p) return { ...empty, reason: 'no-player' };
+  const id = String(idRaw ?? '').trim();
+  const rows = readTable(type === 2 ? 'HuiGuiActRYData' : 'HuiGuiActCQData');
+  const row = rows.find((r) => String(r.id ?? '').trim() === id);
+  if (!row) return { ...empty, reason: 'unknown-id' };
+  if (intOf(row.currPrice, 0) > 0) return { ...empty, reason: 'paid-tier' };
+  const buyNum = intOf(row.buyNum, -1);
+  const map = hgGiftBoughtMap(p, type);
+  const have = Math.max(0, Math.floor(Number(map[id]) || 0));
+  if (buyNum >= 0 && have >= buyNum) return { ...empty, reason: 'maxed' };
+  map[id] = have + 1;
+  // awards 列形如 "I0120020,2;10004,20"（复用 hgact.parseAwards 的解析口径）
+  const grants: Array<{ tempId: string; count: number }> = [];
+  for (const part of String(row.awards ?? '').split(';')) {
+    const cols = part.split(',');
+    const tempId = String(cols[0] ?? '').trim();
+    const count = Math.floor(Number(cols[1] ?? 0) || 0);
+    if (tempId && count > 0) grants.push({ tempId, count });
+  }
+  return { ok: true, type, grants };
+}
+
 /** 1331 IntStr2Msg：活动总状态。形态恒 1（回归活动），时间为绝对毫秒。 */
 export function hgStatePayload(now = Date.now()) {
   const { startMs, endMs } = windowMs(now);
   return { intValue: 1, strValue: String(startMs), strValue2: String(endMs) };
 }
 
-/** 1336 TuanBenGiftResp：type=1 货币档(HuiGuiActCQData) / 2 充值档(HuiGuiActRYData)。 */
-export function hgGiftPayload(typeRaw: unknown, now = Date.now()) {
+/**
+ * 1336 / 1337 / 1338 TuanBenGiftResp：type=1 货币档(HuiGuiActCQData) / 2 充值档(HuiGuiActRYData)。
+ *
+ * 双态（r314 Stage 5，官服四样本实证）：
+ *  - **关闭态**：`{type, endTime: 0}`，**不带 gift**（官服 8 帧 S2C_1336 全部长这样）。
+ *    客户端安全：gamepb 的 `TuanBenGiftResp` 生成 decoder 把 `gift` 初始化为 `[]`，
+ *    缺字段解出来是空数组，`showPanelData` 的 `for` 与 `onSetGift1Red/2Red` 的 `for` 都不会抛。
+ *  - **开启态**：带 gift 全量行 + endTime 真值（毫秒，顺延后保证倒计时可用）。
+ *
+ * it2 语义（r314 Stage 5 修正，与 `tuanben.ts tbGiftPayload` 的 0/1/2/3 口径对齐）：
+ *   0 = 付费档（客户端走 sendRechargeById）
+ *   1 = 免费**可领**（客户端 `onSetGift1Red/2Red` 的判据是 `currPrice==0 && it2==1`，只有这里会点亮红点）
+ *   2 = 免费且**已领满**
+ *   3 = 付费且已领满
+ * 修正原因：旧实现对免费行恒给 `it2=2`，红点永不点亮，与「开启态红点链路照常工作」的验收要求不符；
+ * 现在红点点亮后玩家点「领取」会走 C2S_1338/C2S_1337 → `hgGiftClaim` 真发奖励并写台账
+ * （`p.hgAct.gift1/gift2`），领满后该行转 it2=2、红点自然熄灭，不会出现「亮了却领不到」。
+ */
+export function hgGiftPayload(typeRaw: unknown, now = Date.now(), forceOpen = false, p: any = null) {
   const type = intOf(typeRaw as string | undefined, 1) === 2 ? 2 : 1;
+  if (!hgActOpen(now, forceOpen)) return { type, endTime: 0 };
   const rows = readTable(type === 2 ? 'HuiGuiActRYData' : 'HuiGuiActCQData');
   const gift = rows.map((r) => {
     const id = intOf(r.id, 0);
     const free = intOf(r.currPrice, 0) === 0;
-    return { it1: id, it2: free ? 2 : 0, it3: 0 };
+    const buyNum = intOf(r.buyNum, -1);
+    const have = hgGiftBought(p, type, id);
+    const maxed = buyNum >= 0 && have >= buyNum;
+    // it3 = 已购次数（真台账）；it2 见函数头：免费 1=可领 / 2=已领满，付费 0=可买 / 3=已满
+    if (free) return { it1: id, it2: maxed ? 2 : 1, it3: have };
+    return { it1: id, it2: maxed ? 3 : 0, it3: have };
   });
   return {
     type,
-    // 客户端 showPanelData 直接遍历 e.gift[]，空表给占位行
+    // 活动开着但配置表空：仍给一行占位，避免面板空白（客户端 showPanelData 直接遍历 gift[]）
     gift: gift.length ? gift : [{ it1: 1, it2: 0, it3: 0 }],
     endTime: windowMs(now).endMs,
   };

@@ -66,16 +66,23 @@ if (UNIT) {
   ck('页签3 付费扣金币 100', c31.currency === 'money' && c31.amount === 100);
   const st = m.hzState(fake);
   ck('初始刷新 3/0 × 3', st.refresh.length === 3 && st.refresh.every((r) => r.free === 3 && r.paid === 0));
-  ck('初始 9 格全部有单', st.slots.length === 3 && st.slots.every((row) => row.length === 3 && row.every((o) => !!o)));
+  // r314 Stage 5：订单板初始为**空板**（官服 22 帧 504 均无 orderInfos，订单只由 501/502 生成）
+  ck('初始 9 格全空（空板，不预填）', st.slots.length === 3 && st.slots.every((row) => row.length === 3 && row.every((o) => o === null)));
   const info = m.hzInfoPayload(fake);
   ck('信息 leftRefreshCount 3 条', info.leftRefreshCount.length === 3 && info.leftRefreshCount.every((r) => r.it1 === 3));
-  ck('信息 orderInfos 3 条 type 1/2/3', info.orderInfos.length === 3 && info.orderInfos.map((r) => r.type).join(',') === '1,2,3');
-  ck('信息每页签 infos 3 格', info.orderInfos.every((r) => r.infos.length === 3));
-  ck('信息 goodOrders 3 组 × 3 条', info.goodOrders.length === 3 && info.goodOrders.every((g) => g.list.length === 3));
-  ck('信息 cfgId 均在表内', info.orderInfos.every((r) => r.infos.every((x) => !!m.hzDefOf(x.strValue))));
-  ck('同页签三格不重复', info.orderInfos.every((r) => new Set(r.infos.map((x) => x.strValue)).size === 3));
-  ck('倒计时仅 classify==2', info.orderInfos.every((r) => r.infos.every((x) => (m.hzDefOf(x.strValue).classify === 2) === (x.strValue3 !== ''))));
-  const cell = info.orderInfos[0].infos[0];
+  ck('空板 504 不带 orderInfos（官服口径）', info.orderInfos === undefined);
+  ck('空板 goodOrders 3 组 × 4 条', info.goodOrders.length === 3 && info.goodOrders.every((g) => g.list.length === 4));
+  ck('goodOrders cfg 均在表内且分类对齐', info.goodOrders.every((g) => g.list.every((id) => m.hzDefOf(id)?.classify === g.key)));
+  // 生成订单后必须照常下发 orderInfos（不阉割）
+  const g1 = m.hzRegen(fake, st, 1, 0);
+  ck('501 生成订单返回槽位', !!g1 && !!m.hzDefOf(g1.cfgId));
+  const info2 = m.hzInfoPayload(fake);
+  ck('有订单 504 带 orderInfos 3 条', Array.isArray(info2.orderInfos) && info2.orderInfos.length === 3);
+  ck('有订单 504 types 1/2/3', (info2.orderInfos ?? []).map((r) => r.type).join(',') === '1,2,3');
+  ck('有订单 504 每页签 3 格', (info2.orderInfos ?? []).every((r) => r.infos.length === 3));
+  ck('有订单 504 该格 cfg/uid 真实', String((info2.orderInfos ?? [])[0].infos[0].strValue) === g1.cfgId && String((info2.orderInfos ?? [])[0].infos[0].strValue2) === g1.uid);
+  ck('有订单 504 其余格为空串', (info2.orderInfos ?? [])[0].infos.slice(1).every((x) => x.strValue === '' && x.strValue2 === ''));
+  const cell = (info2.orderInfos ?? [])[0].infos[0];
   const hit = m.hzFindSlot(st, cell.strValue2);
   ck('hzFindSlot 命中页签1格0', !!hit && hit.tab === 1 && hit.slot === 0 && hit.def.id === cell.strValue);
   ck('hzFindSlot 未知 id 返回 null', m.hzFindSlot(st, 'hz-nope') === null);
@@ -163,17 +170,40 @@ let b0 = await board();
 ck('504 code=0', !!b0);
 ck('504 leftRefreshCount 3 条', (b0?.leftRefreshCount ?? []).length === 3);
 ck('504 刷新次数非负', (b0?.leftRefreshCount ?? []).every((r) => Number(r.it1) >= 0 && Number(r.it2) >= 0));
-ck('504 orderInfos types 1/2/3', (b0?.orderInfos ?? []).map((r) => r.type).join(',') === '1,2,3');
-ck('504 每页签 infos 3 格', (b0?.orderInfos ?? []).every((r) => (r.infos ?? []).length === 3));
-ck('504 每格 cfg 在表内（空格允许为空串）', (b0?.orderInfos ?? []).every((r) => (r.infos ?? []).every((x) => String(x.strValue ?? '') === '' || cfg.has(String(x.strValue)))));
-ck('504 同页签非空格不重复', (b0?.orderInfos ?? []).every((r) => {
-  const ids = (r.infos ?? []).map((x) => String(x.strValue)).filter((s) => s !== '');
-  return new Set(ids).size === ids.length;
-}));
-ck('504 goodOrders 3 组 × 3 条', (b0?.goodOrders ?? []).length === 3 && (b0?.goodOrders ?? []).every((g) => (g.list ?? []).length === 3 && (g.list ?? []).every((id) => cfg.has(String(id)))));
-ck('504 orderCount 非负', (b0?.orderInfos ?? []).every((r) => Number(r.orderCount) >= 0));
+// r314 Stage 5：官服 22 帧 504 恒为 goodOrders 3×4 + leftRefreshCount，无 orderInfos（开局空板）。
+// 订单靠 501/502 生成后再随请求下发 —— 这里断言两条：空板符合官服、生成后回包带完整 orderInfos。
+ck('504 goodOrders 3 组 × 4 条', (b0?.goodOrders ?? []).length === 3 && (b0?.goodOrders ?? []).every((g) => (g.list ?? []).length === 4 && (g.list ?? []).every((id) => cfg.has(String(id)))));
+ck('504 goodOrders 分类与 key 对齐', (b0?.goodOrders ?? []).every((g) => (g.list ?? []).every((id) => Number(cfg.get(String(id))?.classify) === Number(g.key))));
+const emptyBoard = (b0?.orderInfos ?? []).every((r) => (r.infos ?? []).every((x) => String(x.strValue ?? '') === ''));
+ck('504 开局空板（无实时订单则无 orderInfos 或全空）', (b0?.orderInfos ?? []).length === 0 || emptyBoard);
+if ((b0?.orderInfos ?? []).length) {
+  ck('504 有板时 types 1/2/3', (b0?.orderInfos ?? []).map((r) => r.type).join(',') === '1,2,3');
+  ck('504 有板时每页签 3 格', (b0?.orderInfos ?? []).every((r) => (r.infos ?? []).length === 3));
+  ck('504 每格 cfg 在表内（空格允许为空串）', (b0?.orderInfos ?? []).every((r) => (r.infos ?? []).every((x) => String(x.strValue ?? '') === '' || cfg.has(String(x.strValue)))));
+  ck('504 orderCount 非负', (b0?.orderInfos ?? []).every((r) => Number(r.orderCount) >= 0));
+}
 
-// —— 503 成交（优先挑一单 type1 且背包材料足量的）——
+// —— 501 生成订单（官服开局空板：订单必须由搜索生成，随后 504 才带 orderInfos）——
+// 每页签只搜 1 格（免费次数 3/页签，留 2 次给后面的刷新用例）。
+const gen = {};
+for (const tab of [1, 2, 3]) {
+  a.clear();
+  const u = await a.send(501, { it1: tab, it2: 0 });
+  const f = await waitF(() => resp(a, 501, u));
+  ck('501 搜索生成订单 tab' + tab + ' code=0', !!f);
+  ck('501 回包 cfg 分类与页签一致 tab' + tab, !!f && Number(cfg.get(String(f.d.strValue1))?.classify ?? -1) === tab);
+  gen[tab] = f ? String(f.d.strValue2) : '';
+}
+const bGen = await board();
+ck('生成后 504 带 orderInfos 3 条', (bGen?.orderInfos ?? []).length === 3);
+ck('生成后 504 types 1/2/3', (bGen?.orderInfos ?? []).map((r) => r.type).join(',') === '1,2,3');
+ck('生成后 504 每页签 3 格', (bGen?.orderInfos ?? []).every((r) => (r.infos ?? []).length === 3));
+ck('生成后 504 该格 = 501 回包订单实例', [1, 2, 3].every((tab) => String(cell(bGen, tab, 0)?.strValue2 ?? '') === gen[tab]));
+ck('生成后 504 空格仍为空串', [1, 2, 3].every((tab) => String(cell(bGen, tab, 1)?.strValue ?? '') === '' && String(cell(bGen, tab, 1)?.strValue2 ?? '') === ''));
+ck('生成后 504 cfg 均在表内', (bGen?.orderInfos ?? []).every((r) => (r.infos ?? []).every((x) => String(x.strValue ?? '') === '' || cfg.has(String(x.strValue)))));
+ck('生成后 504 倒计时仅 classify==2', (bGen?.orderInfos ?? []).every((r) => (r.infos ?? []).every((x) => String(x.strValue ?? '') === '' || (Number(cfg.get(String(x.strValue))?.classify) === 2) === (String(x.strValue3 ?? '') !== ''))));
+ck('生成后 504 orderCount 非负', (bGen?.orderInfos ?? []).every((r) => Number(r.orderCount) >= 0));
+b0 = bGen;
 let cand = null;
 for (const r of b0?.orderInfos ?? []) {
   const limit = r.type === 1 ? 10 : 20;
@@ -253,18 +283,34 @@ const fBad = await waitF(() => anyOf(a, 501, uBad));
 ck('501 非法页签被拒', !!fBad && fBad.code !== 0);
 
 // —— 502 广告刷新 / 付费刷新 / 放弃订单 ——
+// r314 Stage 5：开局空板 ⇒ 目标格可能没单。选页签规则（注意 502 广告刷新与 501 搜索**共用同一个
+// free 计数**，见 handlers/文档）：优先「已有订单且 free>0」；否则「free>=2」（留 1 次给生成、1 次给广告），
+// 先用 501 生成再用**同一次快照**的 uid 发 502；都不满足则跳过（不是缺陷，是次数用尽）。
 let b4 = await board();
-const rcAd = b4?.leftRefreshCount ?? [];
-const adTab = 1 + rcAd.findIndex((r) => Number(r.it1) > 0);
-if (adTab >= 1 && Number(rcAd[adTab - 1]?.it1 ?? 0) > 0) {
-  const target = cell(b4, adTab, 2);
+let adTab = 0;
+let target = null;
+const freeOf = (b, t) => Number((b?.leftRefreshCount ?? [])[t - 1]?.it1 ?? 0);
+for (const t of [1, 2, 3]) {
+  if (freeOf(b4, t) > 0 && String(cell(b4, t, 2)?.strValue2 ?? '') !== '') { adTab = t; target = cell(b4, t, 2); break; }
+}
+if (!adTab) {
+  const t = [1, 2, 3].find((x) => freeOf(b4, x) >= 2);
+  if (t) {
+    a.clear();
+    const uGen = await a.send(501, { it1: t, it2: 2 });
+    const fGen = await waitF(() => resp(a, 501, uGen));
+    if (fGen) { adTab = t; b4 = await board(); target = cell(b4, t, 2); }
+  }
+}
+if (adTab && String(target?.strValue2 ?? '') !== '' && freeOf(b4, adTab) > 0) {
+  const rcNow = b4?.leftRefreshCount ?? [];
   a.clear();
-  const u = await a.send(502, { intValue: 0, strValue: String(target?.strValue2 ?? ''), strValue2: '1' });
+  const u = await a.send(502, { intValue: 0, strValue: String(target.strValue2), strValue2: '1' });
   const f = await waitF(() => resp(a, 502, u));
   ck('502 广告刷新 code=0', !!f);
   ck('502 广告回包 cfg 在表内', !!f && cfg.has(String(f.d.strValue1 ?? '')));
   const b5 = await board();
-  ck('502 广告次数 -1', Number((b5?.leftRefreshCount ?? [])[adTab - 1]?.it1 ?? -1) === Number(rcAd[adTab - 1].it1) - 1);
+  ck('502 广告次数 -1', Number((b5?.leftRefreshCount ?? [])[adTab - 1]?.it1 ?? -1) === Number(rcNow[adTab - 1]?.it1 ?? -1) - 1);
   ck('502 广告计数记在格子上', Number(cell(b5, adTab, 2)?.intValue ?? 0) >= 1);
 } else {
   ck('502 广告刷新次数耗尽时跳过', true);
