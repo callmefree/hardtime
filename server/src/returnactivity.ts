@@ -167,9 +167,33 @@ export function hgGiftClaim(p: any, typeRaw: unknown, idRaw: unknown): {
   return { ok: true, type, grants };
 }
 
-/** 1331 IntStr2Msg：活动总状态。形态恒 1（回归活动），时间为绝对毫秒。 */
-export function hgStatePayload(now = Date.now()) {
+/**
+ * 1331 IntStr2Msg：活动总状态。
+ *
+ * 与 `hgActOpen()` 同口径（r314 真机热修统一）：**只要活动算开着**——`HG_ACT_OPEN=1`、配置
+ * `huiguiForceOpen=1`、或配置窗口真的覆盖 now，三条路径一律下发开启态
+ * `{intValue: 2, strValue: 活动结束毫秒, strValue2: 兑换结束毫秒}`。
+ *
+ * 为什么必须三条路径统一（不再只看 env）：`ReturnActivityDlg.refresh(t)` 的判据是
+ *   `tab.node.active = (2 == t)` / `1 == t ? YJView : ...`，即 **intValue=1 只渲染引荐单页**，
+ *   只有 2 才出 5 页签（签到/任务/抽奖/礼包/兑换）。历史上这里额外卡了 `env === '1'`，
+ *   结果「按真实时间窗口开启（人工改 huiguiStartDate/EndDate 或 huiguiForceOpen=1）」时
+ *   1336/1337/1338 是开启态（`hgActOpen` 真）而 1331 退回 1 —— 礼包能领但面板只剩单页，
+ *   属于同一状态机里的自相矛盾，已随本次热修消除。
+ *
+ * 关闭态仍沿用既有基线 `{intValue: 1, strValue: 配置开始毫秒, strValue2: 配置结束毫秒}`：
+ *   - 官服关闭态实测是**全 0**（`S2C_1331` hex `08001201301a0130` = intValue 0 / "0" / "0"），
+ *     我们没照抄是因为 0 会让客户端走 `ACT_endTimer - now <= 0` 分支只留兑换页、其余页签全隐藏；
+ *     保留 1/毫秒值的口径让「关闭态也有可用面板」且不破坏既有 17/31 项基线（关闭态 e2e 17 项 + unit 31 项）。
+ *   - 这是**已知的、有意的官服偏差**，与 1336 关闭态 `{type,endTime:0}` 的严格照抄不同；
+ *     若后续要严格对齐官方 0 值，需连带改 `ReturnActivityDlg` 关闭态的可达性验收。
+ */
+export function hgStatePayload(now = Date.now(), forceOpen = false) {
   const { startMs, endMs } = windowMs(now);
+  if (hgActOpen(now, forceOpen)) {
+    const exDay = Math.max(1, intOf(cl('exChangeDay'), 8));
+    return { intValue: 2, strValue: String(endMs), strValue2: String(endMs + exDay * 86400000) };
+  }
   return { intValue: 1, strValue: String(startMs), strValue2: String(endMs) };
 }
 

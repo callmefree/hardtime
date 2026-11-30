@@ -683,6 +683,10 @@ interface Ctx {
   versionInfoPushed?: boolean;
   /** r314 Stage 1：本连接出现过 C2S_1344（客户端冷启动标记）⇒ enterRole 后推 S2C_49；重连连接恒 false */
   coldStartSeen?: boolean;
+  /** r314：本次 enterRole 来自 C2S_38 重连握手（ReLoginManager）⇒ 永不推 S2C_49，也不接受 lookPlot 兜底 */
+  viaReconnect?: boolean;
+  /** r314：C2S_35 校验通过的角色 id（新 WS 重连上紧跟 C2S_38 若未带 str 的兜底） */
+  reconnectRoleId?: string;
   /** r314 Stage 1：最近一次 C2S_1344 到达时刻（1344→49 短窗守卫基准） */
   coldStartAt?: number;
   /** r314 Stage 1：本次 enterRole 排定的 S2C_49 延时推送（重入 enterRole/断线时清理，防泄漏/串帧） */
@@ -5569,13 +5573,8 @@ const handlers: Record<number, Handler> = {
     // 49>0 ⟺ 出现过 1344，且冷启动 1344 在 enterRole 后 +0.4~0.7s 到达。这里只记账不回推 49：
     // 49 的排定在 enterRole 批（见 enterRole 尾部的 Stage 1 块），锚定 1344 到达后 +500ms
     // （官服实测 1344 → 49 = +0.47~0.51s）。
-    ctx.coldStartSeen = true;
-    ctx.coldStartAt = Date.now();
+    noteColdStart(ctx, '1344');
     ctx.send(1344, { it: hgStartType() }, 0, uuid);
-    // 短窗守卫（r314 确认项①）：1344 全客户端仅单例 _init 两个发送点、无 UI 触发，但为防客户端
-    // 改版后出现别的触发点，只认「紧随本次 enterRole（≤15s）到达」的 1344 为登录引导批；
-    // 迟到的 1344 只记账、不排 49。
-    if (ctx.lastEnterRoleAt && Date.now() - ctx.lastEnterRoleAt <= 15000) scheduleVersionInfo(ctx);
   },
   1349: (_d, ctx, uuid) => ctx.send(1349, hgInvitePayload(), 0, uuid),
   // ---- 第 130 轮：回归活动 ReturnActivity 剩余 13 号（1332/1333/1335/1337/1338/1339/1341/1343/1345/1346/1347/1348/1350，只读）----
@@ -11121,6 +11120,7 @@ const handlers: Record<number, Handler> = {
     if (!p) return ackCode(ctx, 482, -1, uuid);
     // r314 Stage 3：请求回包计入登录批去重（官服冷启动 482 恰 1 帧）。
     ctx.loginBatchDone?.add(482);
+    if (Number(p.plotDone) !== 2) noteColdStart(ctx, 'lookPlot');
     ctx.send(482, dgMingWangList(p), 0, uuid);
     ctx.log('DASHIGUAN 482 mingwang list');
   },
@@ -12499,9 +12499,26 @@ const handlers: Record<number, Handler> = {
     if (rid && ctxsOfPlayer(rid).some((c) => c !== ctx)) ctx.send(37, wvMapChangeRes(), 0, 0);
     return enterRole(ctx, rid, uuid);
   },
-  // C2S_35 / C2S_38：重连（服务端重启后客户端会自动发），按登录重放让会话恢复
-  35: (d, ctx, uuid) => enterRole(ctx, String(d?.reconnetUseId ?? d?.str ?? ''), uuid),
-  38: (d, ctx, uuid) => enterRole(ctx, String(d?.str ?? ''), uuid),
+  // C2S_35：断线/切后台恢复握手（ReLoginManager 订阅 S2C_37 code==0 后才发 C2S_38 全量恢复）。
+  // 先回 S2C_37 并在新 WS 上补齐 ctx.accountId，不提前 enterRole（避免与紧随其后的 C2S_38 双重进入）。
+  35: (d, ctx, uuid) => {
+    const rid = String(d?.reconnetUseId || ctx.player?.id || '');
+    const p = rid ? world.byId(rid) : undefined;
+    if (!p) {
+      ctx.log(`RELOGIN 35 reject unknown role=${rid}`);
+      return ctx.send(37, wvMapChangeRes(), -4, uuid);
+    }
+    if (!ctx.accountId) ctx.accountId = String(d?.accId || p.accountId || '');
+    ctx.reconnectRoleId = p.id;
+    ctx.log(`RELOGIN 35 ok role=${p.id} ${p.name} conn=#${ctx.connId} -> S2C_37`);
+    ctx.send(37, wvMapChangeRes(), 0, 0);
+  },
+  // C2S_38：ReLoginManager.requestResetData() 回调帧；重放 enterRole(viaReconnect=true，不推 S2C_49) 后再回 ack。
+  38: (d, ctx, uuid) => {
+    const rid = String(d?.str || ctx.player?.id || ctx.reconnectRoleId || '');
+    enterRole(ctx, rid, 0, { viaReconnect: true });
+    ackCode(ctx, 38, ctx.player ? 0 : -4, uuid);
+  },
 
   // C2S_8 IntMsg{it: bagId} -> S2C_8 ItemsResp
   8: (d, ctx, uuid) => {
@@ -15049,6 +15066,7 @@ const handlers: Record<number, Handler> = {
     if (!isHot()) return ackCode(ctx, 72, 0, uuid);
     // r314 Stage 3：请求回包计入本次 enterRole 的登录批去重（官服冷启动 72 恰 1 帧，批不再补推）。
     ctx.loginBatchDone?.add(72);
+    if (Number(p.plotDone) !== 2) noteColdStart(ctx, 'lookPlot');
     ctx.send(72, strengthVerPayload(p), 0, uuid);
   },
   86: (d, ctx, uuid) => {
@@ -17428,13 +17446,17 @@ function spawnForMap(ctx: Ctx) {
   }
 }
 
-function enterRole(ctx: Ctx, id: string, uuid: number) {
+function enterRole(ctx: Ctx, id: string, uuid: number, opts?: { viaReconnect?: boolean }) {
     const p = world.byId(id);
     if (!p) {
       ctx.log(`login for unknown role ${id}`);
       return ctx.send(3, null, -4, uuid);
     }
+    clearLoginTimers(ctx);
+    const sameRole = ctx.player?.id === p.id;
     ctx.player = p;
+    ctx.viaReconnect = !!opts?.viaReconnect;
+    if (ctx.viaReconnect) ctx.coldStartSeen = false;
     // 第 223 轮：惰性清洗旧存档里的假好友/已删玩家 id（幂等，changed 才写盘）
     const socialClean = cleanupSocial(p);
     if (socialClean.changed) {
@@ -17442,9 +17464,11 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
       ctx.log('SOCIAL CLEAN removed=' + socialClean.removed.join(','));
     }
     // 第 103 轮：连接坐标从存档坐标起算，保证 1426（我的位置）与 1427（目标坐标）同源；
-    // 客户端正常流程登录后立刻发 209 进图，此后以 201 下发的坐标为准。
-    if (Number.isFinite(p.mapX) && Number(p.mapX) > 0) ctx.px = Number(p.mapX);
-    if (Number.isFinite(p.mapY) && Number(p.mapY) > 0) ctx.py = Number(p.mapY);
+    // 客户端正常流程登录后立刻发 209 进图，此后以 201 下发的坐标为准。同连接重连（doResumeGame）保留实时坐标。
+    if (!sameRole || !Number.isFinite(ctx.px) || ctx.px <= 0) {
+      if (Number.isFinite(p.mapX) && Number(p.mapX) > 0) ctx.px = Number(p.mapX);
+      if (Number.isFinite(p.mapY) && Number(p.mapY) > 0) ctx.py = Number(p.mapY);
+    }
     ctx.bagsAnswered.clear();
     ctx.log(`enter role ${p.id} ${p.name}`);
     // 签到：每天第一次登录 +1 天（同一天重连不重复计）
@@ -17701,12 +17725,24 @@ function clearLoginTimers(ctx: Ctx) {
  * VERINFO_DELAY_MS 保留为真机延迟标定入口；官服实测 1344 → 49 = +0.47~0.51s。
  */
 function scheduleVersionInfo(ctx: Ctx, delayMs = Number(process.env.VERINFO_DELAY_MS ?? 500) || 500) {
-  if (!isHot() || ctx.versionInfoPushed || !ctx.coldStartSeen) return;
+  if (!isHot() || ctx.versionInfoPushed || ctx.viaReconnect || !ctx.coldStartSeen) return;
   if (ctx.pendingVerInfo) clearTimeout(ctx.pendingVerInfo);
   ctx.pendingVerInfo = setTimeout(() => {
     ctx.pendingVerInfo = undefined;
     pushVersionInfo(ctx);
   }, delayMs);
+}
+
+/** 标记冷启动门控并在 ≤15s 登录窗内排定 S2C_49（C2S_1344 主路径 + lookPlot=1 首进图兜底）。 */
+function noteColdStart(ctx: Ctx, source: '1344' | 'lookPlot') {
+  if (ctx.viaReconnect) return;
+  if (source === 'lookPlot' && ctx.coldStartSeen) return;
+  ctx.coldStartSeen = true;
+  ctx.coldStartAt = Date.now();
+  if (ctx.lastEnterRoleAt && Date.now() - ctx.lastEnterRoleAt <= 15000) {
+    if (source === 'lookPlot') ctx.log('PLOT COLD-START GATE -> schedule 49 (lookPlot=1)');
+    scheduleVersionInfo(ctx);
+  }
 }
 
 /**
@@ -18201,7 +18237,7 @@ function pushExtend(ctx: Ctx) {
   // 常规冷启动的 49 由 1344 handler（1344 在 enterRole 后 +0.4~0.7s 到达）排定；这里只兜
   // 「1344 先于 enterRole 到达」的异常顺序（15s 窗内才认），且冷连接二次 enterRole 因
   // coldStartAt 已超窗不会误排 —— 不设任何时间兜底。
-  if (ctx.coldStartSeen && ctx.coldStartAt && Date.now() - ctx.coldStartAt <= 15000) {
+  if (!ctx.viaReconnect && ctx.coldStartSeen && ctx.coldStartAt && Date.now() - ctx.coldStartAt <= 15000) {
     scheduleVersionInfo(ctx, verDelayMs);
   }
   // r314 Stage 3：登录批 72/482/1336/1867（官服 relogin #7-#12 无请求仍在 enterRole 后 +0.9~2.9s

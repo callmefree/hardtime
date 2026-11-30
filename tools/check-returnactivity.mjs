@@ -27,10 +27,11 @@ if (UNIT) {
   const ck = (n, c) => checks.push([n, !!c]);
   const NOW = 1760000000000;
   const st = hgStatePayload(NOW);
-  ck('1331 intValue=1', st.intValue === 1);
-  ck('1331 strValue 绝对毫秒(13位)', /^\d{13}$/.test(st.strValue) && Number(st.strValue) === 1759075200000);
-  ck('1331 strValue2 > strValue', Number(st.strValue2) > Number(st.strValue));
-  ck('1331 strValue2=huiguiEndDate*1000', Number(st.strValue2) === 1760198399000);
+  // r314 真机热修：NOW 落在配置窗口内 => 活动开启态（三条开启路径统一），1331 必须下发 2，
+  // 否则客户端 ReturnActivityDlg.refresh(1) 只渲染引荐单页，与 1336 开启态自相矛盾。
+  ck('1331 开启态 intValue=2（5 页签）', st.intValue === 2);
+  ck('1331 开启态 strValue=huiguiEndDate*1000 且>now（ACT_endTimer 判据）', /^\d{13}$/.test(st.strValue) && Number(st.strValue) === 1760198399000 && Number(st.strValue) > NOW);
+  ck('1331 开启态 strValue2 晚于 strValue 且按整天顺延', Number(st.strValue2) > Number(st.strValue) && (Number(st.strValue2) - Number(st.strValue)) % 86400000 === 0);
   // r314 Stage 5：1336 双态。NOW 在配置窗口内 => 开启态（带 gift + endTime 毫秒）
   ck('1336 NOW 判为活动开启', hgActOpen(NOW) === true);
   const g1 = hgGiftPayload(1, NOW), g2 = hgGiftPayload(2, NOW);
@@ -57,6 +58,11 @@ if (UNIT) {
   // 关闭态（配置窗口已过期，NOW2 远在未来）：官服口径 {type, endTime:0} 且不带 gift
   const NOW2 = 1800000000000;
   ck('1336 窗口外判为活动关闭', hgActOpen(NOW2) === false);
+  // 1331 关闭态：沿用既有基线（intValue=1 + 毫秒值），有意不照抄官服全 0（见 returnactivity.ts 函数头）
+  const st2 = hgStatePayload(NOW2);
+  ck('1331 关闭态 intValue=1（基线）', st2.intValue === 1);
+  ck('1331 关闭态 strValue 仍 13 位毫秒', /^\d{13}$/.test(st2.strValue));
+  ck('1331 关闭态 strValue2 > strValue', Number(st2.strValue2) > Number(st2.strValue));
   const c1 = hgGiftPayload(1, NOW2), c2 = hgGiftPayload(2, NOW2);
   ck('1336 关闭态 type 仍跟随 it', c1.type === 1 && c2.type === 2);
   ck('1336 关闭态 endTime=0', c1.endTime === 0 && c2.endTime === 0);
@@ -138,15 +144,20 @@ await sleep(150);
 // 1331 活动总状态（绝对毫秒）
 a.clear(); await a.send(1331, null);
 const d1331 = await waitF(() => resps(a, 1331)[0]?.d);
+const ACT_OPEN = process.env.HG_ACT_OPEN === '1';
 ck('1331 resp IntStr2Msg', !!d1331);
-ck('1331 intValue=1', d1331?.intValue === 1);
+// r314 真机热修：1331 与 1336 同口径双态 —— 2 = 开启态（客户端出 5 页签，strValue 必须 > 现在），
+// 1 = 关闭态基线（单页）。这里按响应自洽判定，避免「未来按真实时间窗口开启」时断言写死 env。
+const i1331 = Number(d1331?.intValue);
+ck('1331 intValue ∈ {1,2}（' + i1331 + '）', i1331 === 1 || i1331 === 2);
+if (ACT_OPEN) ck('1331 强开时 intValue=2', i1331 === 2);
+if (i1331 === 2) ck('1331 开启态 strValue 是未来的毫秒（ACT_endTimer>now）', Number(d1331?.strValue) > Date.now());
 ck('1331 strValue ms', Number(d1331?.strValue) > 1e12);
 ck('1331 strValue2 > strValue', Number(d1331?.strValue2) > Number(d1331?.strValue));
 
 // 1336 礼包面板（it=1 货币档 / it=2 充值档）—— r314 Stage 5 双态断言：
 //   关闭态（默认，配置窗口已过期）= 官服口径 {type, endTime:0} 且无 gift；
 //   开启态（HG_ACT_OPEN=1 起服时）        = 带 gift + endTime 毫秒。
-const ACT_OPEN = process.env.HG_ACT_OPEN === '1';
 a.clear(); await a.send(1336, { it: 1 });
 const d1336a = await waitF(() => resps(a, 1336)[0]?.d);
 ck('1336 it=1 resp TuanBenGiftResp', !!d1336a && d1336a.type === 1);
