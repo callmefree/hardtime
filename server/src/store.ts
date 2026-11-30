@@ -600,6 +600,31 @@ export interface PlayerRecord {
     claimed?: Record<string, number>;
     addMs?: number;
     kills?: Record<string, number>;
+    /**
+     * r315：托管运行态（`S2C_404` 三态状态机唯一真相；缺省 = state 0 = 未托管）。
+     * 纯增量字段：老档缺它时读侧 `gjRunOf()` 归一化为 state 0，404 行为与 r314 逐字节一致。
+     * 语义与上限见 `server/src/tuoguanstate.ts` 头注释（logs ≤100、loot ≤60 键、stats 4 个累计数）。
+     */
+    run?: {
+      /** 0 未托管 / 1 托管中 / 2 已结束待结算 */
+      state: 0 | 1 | 2;
+      /** 本次托管开始毫秒（= 404.startTime 来源） */
+      startMs: number;
+      /** state=2 时写：结束毫秒（手动停止 = now；上限/离线到期 = startMs+capMs） */
+      endMs?: number;
+      /** 开托管所在图（state=2 时置空，官服该帧省略 mapId） */
+      mapId?: string;
+      /** = 404.beforeMap（托管前所在地） */
+      beforeMap?: { mapId: string; x: number; y: number };
+      /** 本次上限毫秒（robotBossFreeTime + 特权 + 加时）* 3600000 */
+      capMs?: number;
+      /** 累计收益（= 407 末值；state=2 时冻结） */
+      stats?: { money: number; exp: number; monsterNum: number; bossNum: number };
+      /** tempId -> count 聚合（= 404.items 来源，仅展示台账、不落 bag7） */
+      loot?: Record<string, number>;
+      /** 最近战报环形缓冲（≤100 条，与 406 下发内容同源） */
+      logs?: Array<{ type: number; log: string }>;
+    };
   };
   /** 第 189 轮 Batch-B2：托管挂机设置（GuaJiSet 的 1:1 落库形态；404 回带，403 整体覆盖） */
   tuoGuanSet?: {
