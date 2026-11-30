@@ -248,12 +248,12 @@ tuoguan?: {
 
 ---
 
-## 八、验证矩阵
+## 八、验证矩阵（含实测结果）
 
 | 门 | 命令 | 期望 |
 | --- | --- | --- |
 | unit | `node tools/check-tuoguanstate.mjs --unit` | 三态转移 / 归一化 / 上限截断 全绿 |
-| e2e | `TABLE=hot PORT=<p> GUAJI_CAP_MS=6000 node tools/check-tuoguan404.mjs` | `0→402{it:0}→status=1`（`leftTime`>0）、`402{it:1}→status=2`（`mapId`/`leftTime` 空、`items/logs` 冻结）、重登仍 `status=2`、`402{it:0}` 覆盖回 1 且 `items/logs` 清零、上限到点自动 `status=2` + 收到 `S2C_402{it:1}`、离线到期 `endMs=startMs+capMs`、重复 404 幂等 |
+| e2e | `bash tools/run-tuoguan404-e2e.sh`（自起隔离服，cap=12s） | **31/31 PASS**：`0→1→2` 全链、主动推落点 `enterRole+800ms±`、先问则不推、上限 `+12s` 推 `S2C_402{it:1}`、离线到期仍 `status=2`、`402{it:0}` 覆盖回 1 且 `items/logs/logtj` 清零 |
 | 老探针 | `check-tuoguanex` / `check-b2batch` | 404 字段集与 r314 逐字节一致（state=0 路径） |
 | 协议 | `check-proto-compat-full` / `check-coverage-hot` | 仍 `blocked_signals=0` / `GREEN` |
 | 对拍 | `replay-official`（1902 48163..52000 含 `402` 开托管段） | `406/407` 帧数与 status 序列零差异 |
@@ -286,3 +286,50 @@ tuoguan?: {
 | 边界② | 新 run 清零 | `2 → 402{it:0} → 1` 按官服 1902 stop→start 口径：`items=[]`、`logs=[]`、`logtj` 全 0 |
 
 **执行顺序**：S1（纯逻辑层，本步开工）→ S2（接线）→ S4（门禁）→ S5（官服对拍），每步先跑对应单测/探针再进下一步。
+
+---
+
+## 十一、实施结果（2026-12-01，S1→S2→S4→S5 已完成）
+
+| 步骤 | 提交 | 内容 | 验证 |
+| --- | --- | --- | --- |
+| S1 | `b45c02e` | `server/src/tuoguanstate.ts` 纯逻辑层 + `store.ts` 字段 + `tools/check-tuoguanstate.mjs` | unit **41/41**；老档探针 `check-tuoguanex` 78/78、`check-b2batch` --unit 13/13、`check-tuoguanzhushou` 57/57 |
+| S2 | `61268f3` | `index.ts` 接线（402/404/406/407 + enterRole + 定时器 + seed 夹具） | 隔离服实测：`0→1→2`、push404 落点 +1190ms、cap +4003ms 推 `it=1`、离线到期 `endMs=startMs+4000`、`404` 跨会话保持 `items/logs=100`；`check-b2batch` 404 四项全过（31/33 与基线同） |
+| S4 | 本提交 | `tools/check-tuoguan404.mjs`（31 项 e2e）+ `tools/run-tuoguan404-e2e.sh`（自起隔离服）+ 注册进 `tools/acceptance.sh` | `TUOGUAN404_GREEN` 31/31 |
+| S5 | 本提交 | 官服对拍复核 + `--hosting-age` **重标定** | 406/407 字段集与官服**逐字相同**；`407` 速率与官服窗口首帧对齐（我方 39/273 vs 官服 39/274） |
+
+### 11.1 `--hosting-age` 为什么要重标定（rate 单位换成 per-minute 的连带）
+
+旧夹具用 `--hosting-age 158905`（≈44h）+ `--hosting-seed 1774,12264,1752,0`，那是为了在 **per-hour** 公式下
+凑出官服的 rate。S1 把公式改成 per-minute 后，同样的 age 会让速率塌成 1~4。按官服元数据反解：
+
+- 窗口起点官服 `404.logtj = {money:1570, moneyRate:39, exp:10857, expRate:274, monsterNum:1551}`；
+- `1570/39 ≈ 40.3min`、`10857/274 ≈ 39.6min` ⇒ 已挂 **≈2376s**；
+- ⇒ 重标定为 `--hosting-age 2376 --hosting-seed 1570,10857,1551,0`，复跑后我方首帧 `407` 为
+  `moneyRate=39 / expRate=273`（与官服 39/274 差 1，来自种子时间取整）。
+
+**406/407 字段集**（1902 全段 vs 我方回放）：
+`406 = {log,type}`、`407 = {bossNum,exp,expRate,expRateString,expString,money,moneyRate,monsterNum}` —— 两侧 `SAME`。
+
+### 11.2 本轮已知偏差（有意保留，均已在代码注释里标注）
+
+1. `C2S_404` **立即回**（官服迟到 7.5~9.6s）：`GUAJI_REPLY_DELAY_MS` 可复现，默认关（Q4 拍板）。
+2. `loot` 只做台账、不落 bag7、不发 `S2C_10`、`C2S_409` 不改状态（Q2/Q1 拍板）；`2→0` 无入口。
+3. 单杀收益公式差异（官 7exp/1money/0.37 件 vs 我 2exp/6money/1.2 件）是 r313 遗留，本轮不动。
+4. `logs`/`loot` 在运行期只进内存，随既有 `world.save()` 落盘（不在每次击杀强制刷盘，避免 2h 内每 1s 写满盘）。
+
+### 11.3 复跑命令
+
+```bash
+# 单测（纯逻辑，41 项）
+node tools/check-tuoguanstate.mjs
+# 端到端（自起隔离服 :9331，cap 12s，31 项；跑完即杀）
+bash tools/run-tuoguan404-e2e.sh
+# 老档兼容（共享 HOT 服即可，state=0 路径）
+TABLE=hot PORT=9100 WORLD_FILE=<world 副本> node tools/check-b2batch.mjs
+# 官服对拍（1902 托管窗口，重标定后的夹具）
+REPLAY_HOSTING_SEED=1 PORT=9331 PROTO_DIR=hot TIME_SCALE=3 WORLD_FILE=<副本> node server/src/index.ts &
+node tools/replay-official.mjs --in captures/official/20261123-1902/frames.jsonl --out <out>.jsonl \
+  --url ws://127.0.0.1:9331 --acc test1 --role pmwfpcy8646b --pin m1003,149,8 --lv 16 --stats 1488,1000,418 \
+  --hosting 1 --hosting-age 2376 --hosting-seed 1570,10857,1551,0 --from 48163 --to 52000 --speed 3
+```

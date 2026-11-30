@@ -76,12 +76,18 @@ run official_parity    node tools/check-official-parity.mjs --in ${PARITY_IN:-/d
 # 判据：actors ≥0.75（官服 0.892）/ 四态分布 ±8pp / SUCCESS hurt 中位 [100,500] / 13 单点帧 / 111 startSing 值域。
 # 与上面 official_parity 是两套语境：探针流量判不了四态/hurt，回放流量才同构。
 run official_replay    bash tools/run-official-replay-e2e.sh
+# r315 托管三态门禁（隔离端口 9331 + 秒级 cap）：`S2C_404` 0/1/2 状态机端到端
+#（0→1→2、enterRole+delay 主动推、去重、上限自动停、离线到期、402{it:0} 覆盖回 1）。
+# 起自己的服并把 cap 压到 12s，所以不能并进上面那两个共享服。
+run tuoguan404_e2e    bash tools/run-tuoguan404-e2e.sh
 # 交付链门禁（第 258 轮）：官方热更基线 size/md5、补丁 spec 锚点、bundle 上游锚点、交付脚本齐备、
 # 参数化未回退。只读已入库基线，不碰设备也不碰 input/ ⇒ 基线一升级/锚点一漂移，先红在这里，
 # 不用等人手动跑到构建腿才发现（此前 build.sh / repack.py / rd-build-bundle.mjs 的锚点断言没有任何门禁覆盖）。
 run delivery          node tools/check-delivery.mjs
 # 第 269 轮：任务条件解析（TaskData 1005 行的 goalOf 分类 + kill-filter 选怪约束 + state 进度夹取）
 run task_conditions   node tools/check-task-conditions.mjs
+# r315：托管三态纯逻辑（上限口径 / 脏档归一化 / 离线到期 / 404 载荷 / logtj per-minute）
+run tuoguanstate_unit node tools/check-tuoguanstate.mjs
 # 夹具污染守卫：captures/ 里有 2 小时内被改写的 *.jsonl，说明有服务把 TRAFFIC_LOG 落在夹具目录，
 # coverage_gate 的 CAPTURED_C2S_HANDLED 可能因此假红（第 220 轮实测）。只告警，不改变退出码。
 if [ -n "$(find captures -maxdepth 1 -name '*.jsonl' -newermt '-2 hours' -print -quit 2>/dev/null)" ]; then
