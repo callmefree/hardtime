@@ -78,10 +78,11 @@ export function combatStatsOf(p: PlayerRecord): CombatStats {
     }
   }
   const base = s.attack + stren.atk;
+  const ovDef = Number((p as { statOverride?: { defense?: number } }).statOverride?.defense);
   return {
     minAtk: base + eqAtkMin,
     maxAtk: base + Math.max(eqAtkMax, eqAtkMin),
-    defense: s.defense + eqDef,
+    defense: Number.isFinite(ovDef) && ovDef > 0 ? ovDef : s.defense + eqDef,
     equips,
     eqAtkMin,
     eqAtkMax,
@@ -97,11 +98,13 @@ export function rollPlayerAttack(c: CombatStats): number {
   return lo + Math.floor(Math.random() * (hi - lo + 1));
 }
 
-/** 护甲减伤：defense/(defense+K) 线性占比（K 为本地设计值，护甲 300 时减伤 50%）。 */
-const ARMOR_K = 300;
+/** 护甲减伤：defense/(defense+K)，K=max(12, round(hit*0.075))。
+ *  r311 官服校准（20261124-s1 实测）：lv16 defense=418 对 Mb1003001(155~167) 实测 hurt=4~5（中位 4.46 ≈ 2.77%）；
+ *  旧设计值 K=300 算出 67 伤（偏高 15 倍，3 秒把挂机号打死）。新曲线对官服点位命中 4~5 伤且保持 lv1/后期合理梯度。 */
 export function mitigate(hit: number, defense: number): number {
   const d = Math.max(0, Number(defense) || 0);
-  const cut = d / (d + ARMOR_K);
+  const k = Math.max(12, Math.round(Math.max(1, hit) * 0.075));
+  const cut = d / (d + k);
   return Math.max(1, Math.round(hit * (1 - cut)));
 }
 

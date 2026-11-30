@@ -39,6 +39,8 @@ const SEED_DROPS = arg('seed-drops', '1') !== '0';
 // r310 血蓝上限复原：官服 lv16 实测 maxHp=1488 / maxMp=1000（lv17 → 1550/1000）。我方成长公式给 400/200
 //（官方曲线缺样本，不拿单点猜公式），回放用 GM setstat 钉到官服真值，否则怪物伤害/死亡密度全对不上。
 const STATS = (arg('stats', '') || '').split(',').map((x) => Number(x.trim())).filter((n) => n > 0);
+// r311 自适应目标选择：怪死即换活怪目标（模拟官服客户端行为，不再向已死 targetId 连续空放）。
+const AUTO_TARGET = arg('auto-target', '1') !== '0';
 if (!IN || !OUT) { console.error('need --in --out'); process.exit(2); }
 
 const root = protobuf.loadSync('proto/hot/gamepb.proto');
@@ -101,6 +103,27 @@ let ourSeq = 0;
 const t0Wall = Date.now();
 const t0Cap = norm[0]?.ms ?? Date.now();
 
+const liveMonsters = new Map(); // id -> { x, y, dead }
+let playerPos = { x: 85, y: 27 };
+const singTarget = new Map(); // skillId -> remapped targetId for startSing=1->0 pair
+const t17s = root.lookupType(msgmap.resp['17']);
+const t13s = root.lookupType(msgmap.resp['13']);
+const t19s = root.lookupType(msgmap.resp['19']);
+const t22s = root.lookupType(msgmap.resp['22']);
+const t111s = root.lookupType(msgmap.resp['111']);
+const t111q = root.lookupType(msgmap.req['111']);
+const t13q = root.lookupType(msgmap.req['13']);
+
+const pickAliveMonster = (nearPos, maxDist = 16, exclude = null) => {
+  let best = null, bestD = Infinity;
+  for (const [id, m] of liveMonsters) {
+    if (m.dead || (exclude && exclude.has(id))) continue;
+    const d = Math.hypot(m.x - nearPos.x, m.y - nearPos.y);
+    if (d <= maxDist && d < bestD) { bestD = d; best = id; }
+  }
+  return best;
+};
+
 const ws = new WebSocket(URL);
 const pending = [];
 let openResolve;
@@ -113,6 +136,40 @@ ws.on('message', (rawMsg) => {
   if (b.length >= 14 && b.readUInt16LE(4) === 3) {
     ourSeq++;
     out.push({ t: new Date().toISOString(), ms: Date.now(), dir: 'S2C', seq: ourSeq, len: b.length, hex: b.toString('hex') });
+    if (AUTO_TARGET) {
+      const mid = b.readUInt16LE(6);
+      const body = b.subarray(14);
+      try {
+        if (mid === 17) {
+          const o = t17s.toObject(t17s.decode(body), { longs: Number, defaults: false });
+          for (const m of o.monsterMsgList ?? []) {
+            if (m.id) liveMonsters.set(String(m.id), { x: Number(m.x ?? 0), y: Number(m.y ?? 0), dead: Number(m.death ?? 0) === 1 });
+          }
+        } else if (mid === 22) {
+          const o = t22s.toObject(t22s.decode(body), { longs: Number, defaults: false });
+          if (o.id) liveMonsters.set(String(o.id), { x: Number(o.x ?? 0), y: Number(o.y ?? 0), dead: Number(o.death ?? 0) === 1 });
+        } else if (mid === 19) {
+          const o = t19s.toObject(t19s.decode(body), { longs: Number, defaults: false });
+          const m = o.id && liveMonsters.get(String(o.id));
+          if (m) { m.x = Number(o.x ?? m.x); m.y = Number(o.y ?? m.y); }
+        } else if (mid === 13) {
+          const o = t13s.toObject(t13s.decode(body), { longs: Number, defaults: false });
+          const m = o.id && liveMonsters.get(String(o.id));
+          const pts = o.points ?? [];
+          if (m && pts.length) {
+            const last = pts[pts.length - 1];
+            m.x = Number(last.x ?? m.x); m.y = Number(last.y ?? m.y);
+          }
+        } else if (mid === 111) {
+          const o = t111s.toObject(t111s.decode(body), { longs: Number, defaults: false });
+          for (const a of o.actors ?? []) {
+            if (Number(a.death) === 1 && a.id && liveMonsters.has(String(a.id))) {
+              liveMonsters.get(String(a.id)).dead = true;
+            }
+          }
+        }
+      } catch {}
+    }
   }
 });
 
@@ -135,11 +192,62 @@ const pinSegs = PIN.split(';').map((x) => x.trim()).filter(Boolean);
 const lvSegs = (arg('lv', '') || '').split(';').map((x) => Number(x.trim())).filter((n) => n > 0);
 let loginCount = 0;
 let lastMs = null;
+let inCombat = false;
 let pinSent = -1; // 已完成钉位的会话序号（loginCount-1）
+const adaptTarget = (f) => {
+  if (!AUTO_TARGET) return f;
+  if (f.id === 13) {
+    try {
+      const o = t13q.toObject(t13q.decode(f.body), { longs: Number, defaults: false });
+      const pts = o.points ?? [];
+      if (pts.length) playerPos = { x: Number(pts[pts.length - 1].x ?? playerPos.x), y: Number(pts[pts.length - 1].y ?? playerPos.y) };
+    } catch {}
+    return f;
+  }
+  if (f.id !== 111) return f;
+  try {
+    const o = t111q.toObject(t111q.decode(f.body), { longs: Number, defaults: false });
+    const orig = String(o.targetId ?? '');
+    if (!orig.startsWith('M')) return f;
+    let chosen = orig;
+    if (Number(o.startSing) === 0 && singTarget.has(o.skillId)) {
+      const paired = singTarget.get(o.skillId);
+      const pm = liveMonsters.get(paired);
+      if (pm && !pm.dead) chosen = paired;
+    }
+    const cur = liveMonsters.get(chosen);
+    if (!cur || cur.dead) {
+      const alt = pickAliveMonster(playerPos, 16);
+      if (alt) chosen = alt;
+    }
+    if (Number(o.startSing) === 1) singTarget.set(o.skillId, chosen);
+    else singTarget.delete(o.skillId);
+    o.targetId = chosen;
+    const mpos = liveMonsters.get(chosen);
+    if (mpos) { o.targetX = Math.round((mpos.x + 0.5) * 60); o.targetY = Math.round((mpos.y + 0.5) * 60); }
+    if (Array.isArray(o.targetList) && o.targetList.length) {
+      const want = o.targetList.length;
+      const alive = [];
+      const used = new Set();
+      if (liveMonsters.get(chosen) && !liveMonsters.get(chosen).dead) { alive.push(chosen); used.add(chosen); }
+      for (const tid of o.targetList) {
+        const s = String(tid);
+        if (!used.has(s) && liveMonsters.get(s) && !liveMonsters.get(s).dead) { alive.push(s); used.add(s); }
+      }
+      while (alive.length < want) {
+        const extra = pickAliveMonster(playerPos, 10, used);
+        if (!extra) break;
+        alive.push(extra); used.add(extra);
+      }
+      if (alive.length) o.targetList = alive;
+    }
+    return { ...f, body: Buffer.from(t111q.encode(t111q.fromObject(o)).finish()) };
+  } catch { return f; }
+};
 for (const rawF of c2sFrames) {
   const f = remap(rawF);
   // 新会话开始（C2S_1）：每段会话都要重新钉位/对等级
-  if (f.id === 1) loginCount++;
+  if (f.id === 1) { loginCount++; liveMonsters.clear(); singTarget.clear(); }
   // r292 世界态复原：官方会话开始时玩家已在官服起始位；镜像角色默认落 m1001，
   // 必须在 C2S_3（enterRole）之后补发 C2S_201 钉位，否则官服 targetId 命不中我方世界。
   if (pinSent < loginCount - 1 && pinSegs.length && f.id === 3) {
@@ -147,18 +255,10 @@ for (const rawF of c2sFrames) {
     pinSent = loginCount - 1;
     const segIdx = Math.min(pinSent, pinSegs.length - 1);
     const [pm, px, py] = pinSegs[segIdx].split(',');
+    playerPos = { x: Number(px), y: Number(py) };
     const LV = lvSegs[segIdx] ?? lvSegs[lvSegs.length - 1] ?? LV0;
-    const t201 = root.lookupType(msgmap.req['201']);
-    const body = Buffer.from(t201.encode(t201.fromObject({ strValue: pm, intValue: Number(px), intValue2: Number(py) })).finish());
-    const head = Buffer.alloc(8);
-    head.writeInt16LE(body.length + 6, 0);
-    head.writeInt16LE(3, 2);
-    head.writeInt16LE(201, 4);
-    head.writeInt16LE(0, 6);
-    const full = Buffer.concat([head, body]);
-    out.push({ t: new Date().toISOString(), ms: Date.now(), dir: 'C2S', seq: ourSeq, len: full.length, hex: full.toString('hex') });
-    ws.send(full);
-    await sleep(3000); // 等切图 + spawnForMap
+    await sleep(400); // 等 enterRole 完成
+    // r311：先对齐等级/装备/血蓝护甲，再 C2S_201 进图刷怪，避免 lv1 裸号在 wait(3000) 期间被怪秒杀
     if (LV > 0) {
       const t9 = root.lookupType(msgmap.req['9']);
       const body9 = Buffer.from(t9.encode(t9.fromObject({ str: `setlv,${LV}` })).finish());
@@ -170,7 +270,7 @@ for (const rawF of c2sFrames) {
       const full9 = Buffer.concat([head9, body9]);
       out.push({ t: new Date().toISOString(), ms: Date.now(), dir: 'C2S', seq: ourSeq, len: full9.length, hex: full9.toString('hex') });
       ws.send(full9);
-      await sleep(600);
+      await sleep(300);
     }
     for (const eqSpec of EQUIP) {
       const parts = eqSpec.split(':');
@@ -184,11 +284,11 @@ for (const rawF of c2sFrames) {
       const full9 = Buffer.concat([head9, body9]);
       out.push({ t: new Date().toISOString(), ms: Date.now(), dir: 'C2S', seq: ourSeq, len: full9.length, hex: full9.toString('hex') });
       ws.send(full9);
-      await sleep(120);
+      await sleep(80);
     }
     if (STATS.length) {
       const t9 = root.lookupType(msgmap.req['9']);
-      const body9 = Buffer.from(t9.encode(t9.fromObject({ str: `setstat,${STATS[0] ?? 0},${STATS[1] ?? 0}` })).finish());
+      const body9 = Buffer.from(t9.encode(t9.fromObject({ str: `setstat,${STATS[0] ?? 0},${STATS[1] ?? 0},${STATS[2] ?? 0}` })).finish());
       const head9 = Buffer.alloc(8);
       head9.writeInt16LE(body9.length + 6, 0);
       head9.writeInt16LE(3, 2);
@@ -196,9 +296,19 @@ for (const rawF of c2sFrames) {
       head9.writeInt16LE(0, 6);
       out.push({ t: new Date().toISOString(), ms: Date.now(), dir: 'C2S', seq: ourSeq, len: body9.length + 8, hex: Buffer.concat([head9, body9]).toString('hex') });
       ws.send(Buffer.concat([head9, body9]));
-      await sleep(400);
+      await sleep(200);
     }
-    if (EQUIP.length) await sleep(600);
+    const t201 = root.lookupType(msgmap.req['201']);
+    const body = Buffer.from(t201.encode(t201.fromObject({ strValue: pm, intValue: Number(px), intValue2: Number(py) })).finish());
+    const head = Buffer.alloc(8);
+    head.writeInt16LE(body.length + 6, 0);
+    head.writeInt16LE(3, 2);
+    head.writeInt16LE(201, 4);
+    head.writeInt16LE(0, 6);
+    const full = Buffer.concat([head, body]);
+    out.push({ t: new Date().toISOString(), ms: Date.now(), dir: 'C2S', seq: ourSeq, len: full.length, hex: full.toString('hex') });
+    ws.send(full);
+    await sleep(3000); // 等切图 + spawnForMap
     // r309：把官服公告过的掉落物灌进我方世界（GM addDrop），让官服 C2S_55 的 uuid 能命中
     if (SEED_DROPS && offDrops.length) {
       const t9 = root.lookupType(msgmap.req['9']);
@@ -218,13 +328,14 @@ for (const rawF of c2sFrames) {
     }
     continue;
   }
+  if (f.id === 111) inCombat = true;
   if (lastMs !== null) {
     let gap = f.ms - lastMs;
-    gap = Math.min(gap / SPEED, MAX_GAP);
+    gap = Math.min(gap / SPEED, inCombat ? 2000 : MAX_GAP);
     if (gap > 1) await sleep(gap);
   }
   lastMs = rawF.ms;
-  sendFrame(f);
+  sendFrame(adaptTarget(f));
 }
 // 尾部静默窗：让推送风暴落完（官服登录后推送密集）
 await sleep(4000);

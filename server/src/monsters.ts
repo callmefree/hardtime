@@ -29,6 +29,8 @@ export interface MonsterDef {
   shanBi: number;
   /** r294：官方招架率（zhaoJia 列，0.1=10%）—— 111 战斗判定链 ZHAOJIA 概率 */
   zhaoJia: number;
+  /** r311：官方暴击率（baoJi 列，如 Mb1003001 为 0） */
+  baoJi: number;
 }
 
 let cache: Map<string, MonsterDef> | null = null;
@@ -101,6 +103,7 @@ export function loadMonsters(): Map<string, MonsterDef> {
   const iSw = col('shengWang');
   const iShanBi = col('shanBi');
   const iZhaoJia = col('zhaoJia');
+  const iBaoJi = col('baoJi');
   const map = new Map<string, MonsterDef>();
   // 前两行是列名与类型声明
   for (let i = 2; i < lines.length; i++) {
@@ -128,6 +131,7 @@ export function loadMonsters(): Map<string, MonsterDef> {
       quality: String(c[iQuality] ?? '').replace(/\r$/, '').trim(),
       shanBi: Number(c[iShanBi]) || 0,
       zhaoJia: Number(c[iZhaoJia]) || 0,
+      baoJi: iBaoJi >= 0 ? (Number(c[iBaoJi]) || 0) : 0,
     });
   }
   cache = map;

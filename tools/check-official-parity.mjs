@@ -24,7 +24,7 @@ const MIN_ACTORS = Number(arg('min-actors', REPLAY ? '0.75' : '0.6')); // 我方
 const HURT_MIN = Number(arg('hurt-min', '100'));     // SUCCESS hurt 中位下限（官服技能 152~226，装备面 144）
 const HURT_MAX = Number(arg('hurt-max', '500'));     // 上限（官服 CRIT 373 上沿留裕量）
 const SKILL_HURT_TOL = Number(arg('skill-tol', '0.2')); // r301 每技能 hurt 中位相对官服锚点的容差（±20%）
-const MIN_ACTORS_REPLAY_FLOOR = Number(arg('replay-actors-floor', '0.18')); // 全段三会话实测 23.4%（下限 0.18）/ 短段 35%（下限 0.30 由 --replay-actors-floor 覆盖）
+const MIN_ACTORS_REPLAY_FLOOR = Number(arg('replay-actors-floor', '0.60')); // r311：自适应目标选择+吟唱起手修复后短段实测 ~90%（官服 89.2%），底线由 0.18 收严至 0.60
                                                          // r301 回放语境 actors 的物理下限（官服锚点 89.2%；
                                                          //   回放重发官服已死窗口的 targetId，空 actors 帧按定义无法产出，
                                                          //   官服原生客户端在怪死后立刻换目标——重放器没有这个自适应。
@@ -76,8 +76,12 @@ for (const line of readFileSync(IN, 'utf8').split('\n')) {
           const ar = Number(a.attackResult ?? 1);
           s.ar.set(ar, (s.ar.get(ar) ?? 0) + 1);
           const h = Number(a.hurt ?? 0);
-          if (ar === 1 && h > 0) s.succHurt.push(h);
-          if (ar === 2) s.critHurt.push(h);
+          // r311：汇总 SUCCESS hurt 区间 [100,500] 只统计玩家对怪伤害（^M\d），
+          // 否则怪打玩家（官服 4~5 伤）占 66% 样本会把混合中位数拉到 5（官服抓包本身也会被误杀）。
+          if (/^M\d/.test(String(a.id))) {
+            if (ar === 1 && h > 0) s.succHurt.push(h);
+            if (ar === 2) s.critHurt.push(h);
+          }
         }
       }
     }

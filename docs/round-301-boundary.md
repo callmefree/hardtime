@@ -122,3 +122,33 @@ HOT_PORT=9100 OLD_PORT=19100 LOG_DIR=$LOGDIR bash tools/acceptance.sh
 - **已知方法学边界**：回放时间压缩 3× ⇒ 施法密度是官服 3 倍，回蓝按真实时间结算跟不上，
   MP 呈锯齿下降（50→950→750→600…）而官服是完整锯齿循环。属回放方法学边界，非产品缺陷；
   收严路线 = 回放时钟与回蓝同源（需改回放器时间模型，非服务端）。
+
+## r311 追加：时间模型同源 + 吟唱起手 + AI 解耦 + 护甲/自动进食官服化
+
+- **C2S_111 `startSing=1` 吟唱起手修复**：官服实录 `20015001`（火球术）/ `20017001`（炎爆术）每次施法发
+  两帧：`startSing=1` 起手读条（官服 43/43 帧均回空 `actors=[]`、不扣蓝、不结算伤害、不触发 CD），
+  `startSing=0` 结束才结算。我方此前对 `startSing=1` 照常扣血扣蓝，导致双倍伤害与提前打死目标。
+  同步补齐玩家与怪物 `S2C_111` 的官服线形字段（`needChong/targetPixesX/targetPixesY/attackType/skillEffectId`），
+  `diff-report` 中 `S2C_111` 与 `S2C_13` 字段差异双双清零。
+- **AI_TICK 解耦 + 多步巡逻 + 怪物暴击率**：
+  - `AI_TICK` 从 8000ms 拆分为 1000ms（按 `TIME_SCALE` 缩放），解除对怪物普攻 CD（`MonsterData.attackSpeed=1.5s`，
+    官服实测中位 1601ms）的 8 秒节流；巡逻改独立 `nextPatrolAt`（6.5~10s，官服 p25=7.05s/med=8.37s/p75=9.41s）
+    且在 `PATROL_RADIUS=4` 内随机走 1~4 步（`S2C_13` 点数 `2:134 / 3:129 / 4:34 / 5:32`，官服 `2:88/3:86/4:58/5:14`）；
+    追击走独立 `nextChaseAt`，脱战回血走独立 `hpAt` 5s 节流。
+  - 怪物暴击率改读 `MonsterData.baoJi`（`Mb1003001` 为 0，官服零暴击），不再硬编码 10%。
+- **护甲减伤曲线与自动进食官服化**：
+  - 官服 `lv16`（`defense=418`）对 `Mb1003001`（`minAttack=155~167`）实测 `ar=1` 恒打 `4`（140 次）或 `5`（121 次）；
+    旧设计值 `ARMOR_K=300` 算出 67 伤（3 秒打死挂机号）。`mitigate()` 校准为 `K=max(12, round(hit*0.075))`，
+    命中官服 4~5 伤（`setstat` 同步支持可选第 3 参 `defense` 覆盖）。
+  - 回蓝实测修正：官服 lv16 `maxMp=1000` 战斗中每 ~1000ms 固定回 `+75`（7.5%/s，138 样本实测），
+    并补 `setlv`/`setstat` 对 `ctx.maxMp` 的同步更新。
+  - 自动进食实现：`jinshiBloodPercent=0.8` 触发消耗 `zidongjinshiId`（`I0050001` `ItemRecoveryHpBuff` 6000,1000,0,25），
+    推 `S2C_10 uptList` + `S2C_112 itemRecoveryHp` + 每秒 +25 HP（`S2C_11`）。
+  - `spawnForMap` 下发 `S2C_17` 后立即置 `ctx.bcastAt=Date.now()`，修复 `AI_TICK=1000` 下 200ms 提前重播导致 `plot1395` 首帧落点漂移。
+- **回放器同源时间模型 + 自适应目标选择 + 门禁收严**：
+  - `replay-official.mjs` 战斗段按 `gap / SPEED` 均匀缩放（仅登录预备期保留 `MAX_GAP` 折叠），`run-official-replay-e2e.sh`
+    向隔离服传 `TIME_SCALE=$SPEED`（产品默认 `TIME_SCALE=1` 不变），`MP` 锯齿恢复周期回满（1000 命中 17 次）。
+  - 新增 `--auto-target 1`：跟踪 `S2C_17/22/19/13/111` 怪存活态，目标已死即切最近活怪，短段 `actors` 由 39.9% 升至 **92.9%**（官服 89.2%）；
+    `REPLAY_MIN_ACTORS` 从 0.30 收严到 **0.75**，`MIN_ACTORS_REPLAY_FLOOR` 从 0.18 收严到 **0.60**；
+    `check-official-parity.mjs` 的 `SUCCESS hurt` 区间校验过滤为 `^M\d`（玩家对怪伤害，避免官服/本地大量 4~5 伤怪普攻拉偏聚合中位）。
+- **全量验收 159/159 ALL GREEN**（`acc-r311c`）：`official_replay` 四技能偏差 2.2%~4.9%，服务进程全停，工作树整洁。

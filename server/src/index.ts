@@ -687,6 +687,10 @@ interface Ctx {
   announcedMap?: string;
   /** r310：上次法力结算时刻（回蓝按经过秒数连续结算）。 */
   mpAt?: number;
+  /** r311：上次脱战回血结算时刻（解耦 AI_TICK 后仍保持 5s 节流）。 */
+  hpAt?: number;
+  /** r311：自动进食持续回复（ItemRecoveryHpBuff，jinshiBloodPercent=0.8）。 */
+  foodHeal?: { perTick: number; intervalMs: number; until: number; nextAt: number };
   drops: Map<string, { tId: string; count: number; x: number; y: number }>;
   /** 玩家当前位置（逻辑格），由 C2S_13 MoveReq 更新 */
   px: number;
@@ -758,6 +762,10 @@ interface MonsterState {
   homeKey?: string;
   /** 下一次可以攻击的时间戳（ms）：由 MonsterData.attackSpeed 决定间隔 */
   nextAttackAt?: number;
+  /** r311：下一次巡逻移动时间戳（与攻击 CD 解耦，官服同怪移动中位 8.4s） */
+  nextPatrolAt?: number;
+  /** r311：下一次追击移动时间戳（与 AI_TICK 解耦） */
+  nextChaseAt?: number;
   /** 被玩家打过的仇恨截止时间（ms）：期间即使超出索敌半径也会追过来 */
   hateUntil?: number;
 }
@@ -14279,6 +14287,25 @@ const handlers: Record<number, Handler> = {
     // 第 194 轮 M1-a：客户端传的 skillId 就是 realId（formatStr('%s%s', id, pad3(lv))）。
     // 先落 CD 台账，再把 120 推给同一请求；不拦截施法（服务端原本不校验 CD）。
     const castSkillId = String((d as any).skillId ?? '').trim();
+    const sing = Number((d as any).startSing ?? -1);
+    // r311 官服吟唱起手（20261124-s1 20015001/20017001 43/43 样本实测）：
+    //   startSing=1 是客户端起手读条请求，官服仅回显 S2C_111（actors=[]、不扣蓝、不结算伤害、不入 CD）；
+    //   读条结束发 startSing=0（或瞬发 startSing=-1）才真正扣蓝、算伤、触发 CD。
+    if (sing === 1) {
+      ctx.send(111, {
+        ...(respOnly(111, d) ?? {}),
+        id: ctx.player.id,
+        startSing: 1,
+        transient: Number((d as any).transient ?? 1),
+        needChong: Number((d as any).needChong ?? 0),
+        targetPixesX: Number((d as any).targetPixesX ?? 0),
+        targetPixesY: Number((d as any).targetPixesY ?? 0),
+        skillEffectId: '',
+        time: Date.now(),
+        actors: [],
+      }, 0, uuid);
+      return;
+    }
     const castCdMs = scOnCast(ctx.player, castSkillId);
     // r310 官服蓝耗（20261124-s1 实测 S2C_11 的 currMp 轨迹）：官服 lv16 maxMp=1000，每次施法扣
     // SkillData.expend 的「类型1;数量」（奥术风暴 150 / 烈焰冲击 100 / 火球 50 / 炎爆 150），
@@ -14381,6 +14408,12 @@ const handlers: Record<number, Handler> = {
       // 官服 111 每一帧都带 startSing（7292/7292，值域 -1/0/1）；请求没带时默认 -1（Normal），
       // 否则客户端 SkillControl.useSkillResp 首行 setValue(net_skill_status, undefined) 会把动作整包丢掉。
       startSing: Number(d?.startSing ?? -1),
+      transient: Number((d as any).transient ?? 0),
+      needChong: Number((d as any).needChong ?? 0),
+      targetPixesX: Number((d as any).targetPixesX ?? 0),
+      targetPixesY: Number((d as any).targetPixesY ?? 0),
+      skillEffectId: '',
+      ...(actors.length ? { attackType: targets.some((id) => ctx.monsters.has(id)) ? 1 : 0 } : {}),
       time: Date.now(),
       actors,
     }, 0, uuid);
@@ -14572,9 +14605,13 @@ const handlers: Record<number, Handler> = {
         p.lv = n0;
         p.exp = 0;
         const s0 = statsOf(p.lv);
+        ctx.maxHp = s0.maxHp;
         ctx.hp = s0.maxHp;
         p.hp = s0.maxHp;
-        ctx.send(11, { id: p.id, attrs: [{ key: ATT.lv, value: String(n0) }, { key: ATT.currHp, value: String(s0.maxHp) }] }, 0, 0);
+        ctx.maxMp = s0.maxMp;
+        ctx.mp = s0.maxMp;
+        p.mp = s0.maxMp;
+        pushAttrs(ctx, p.id, [{ key: ATT.lv, value: String(n0) }, { key: ATT.currHp, value: String(s0.maxHp) }]);
         world.save();
         act = 'setlv ' + n0;
       } else if (cmd.cmd === 'tanSum') {
@@ -14673,17 +14710,26 @@ const handlers: Record<number, Handler> = {
           act = `wear ${eqId} bag${bagW}#${slot} lv${itemLvW} atk${minAtkW}~${maxAtkW} def${defW}`;
         } else act = `fail wear ${eqId}`;
       } else if (cmd.cmd === 'setstat') {
-        // setstat,<maxHp>,<maxMp>（r310）：回放态把血蓝上限钉到官服真值（官服 lv16 = 1488/1000）。
+        // setstat,<maxHp>,<maxMp>[,<defense>]（r310/r311）：回放态把血蓝上限与护甲钉到官服真值（官服 lv16 = 1488/1000/418）。
         // 产品成长公式不动；不调本命令时行为完全不变。
         const mh = Math.trunc(Number(cmd.args[0]) || 0);
         const mm2 = Math.trunc(Number(cmd.args[1]) || 0);
-        if (mh > 0 || mm2 > 0) {
-          p.statOverride = { ...(mh > 0 ? { maxHp: mh } : {}), ...(mm2 > 0 ? { maxMp: mm2 } : {}) };
+        const df = Math.trunc(Number(cmd.args[2]) || 0);
+        if (mh > 0 || mm2 > 0 || df > 0) {
+          p.statOverride = {
+            ...(mh > 0 ? { maxHp: mh } : {}),
+            ...(mm2 > 0 ? { maxMp: mm2 } : {}),
+            ...(df > 0 ? { defense: df } : {}),
+          };
           const r0 = applyExp(p, 0);
-          if (mh > 0) { ctx.maxHp = mh; ctx.hp = mh; p.hp = mh; }
-          if (mm2 > 0) { ctx.mp = mm2; p.mp = mm2; }
+          if (mh > 0) { if (ctx.dead) revivePlayer(ctx, 'gm setstat'); ctx.maxHp = mh; ctx.hp = mh; p.hp = mh; delete ctx.foodHeal; }
+          if (mm2 > 0) { ctx.maxMp = mm2; ctx.mp = mm2; p.mp = mm2; ctx.mpAt = Date.now(); }
           pushAttrs(ctx, p.id, attrsOf(r0, { money: p.money, gold: p.gold, equipLv: equipLvOf(p) }));
-          act = `setstat hp=${mh || '-'} mp=${mm2 || '-'}`;
+          if (df > 0) {
+            ctx.combatSig = undefined;
+            pushAttrs(ctx, p.id, combatAttrsOf(p));
+          }
+          act = `setstat hp=${mh || '-'} mp=${mm2 || '-'} def=${df || '-'}`;
         } else act = 'fail setstat';
       } else if (cmd.cmd === 'addDrop') {
         // addDrop,<uuId>,<tId>,<count>,<x>,<y>（r309）：把「官服 S2C_18 公告过的掉落物」按官服原 uuid/坐标
@@ -15859,13 +15905,14 @@ function pushBuff(ctx: Ctx, tId: string, ms: number) {
   }, ms);
 }
 
-const AI_TICK = Number(process.env.AI_TICK ?? 8000);
+const TIME_SCALE = Math.max(0.1, Number(process.env.TIME_SCALE ?? 1));
+const AI_TICK = Number(process.env.AI_TICK ?? 1000);
 // 索敌半径取 MonsterData.alertDistance，但夹在 2.5~5 格：官方表里 lv1 怪 alertDistance=10（单位应比格子大），
 // 直接照搬会让一进图的怪全部冲过来。视觉距离用 AGGRO_VISION 控制「多远的怪才会被推送移动」。
 const AGGRO_MIN = 2.5;
 const AGGRO_MAX = 5;
 const AGGRO_VISION = 12;
-const PATROL_RADIUS = 3;
+const PATROL_RADIUS = 4;
 const ATTACK_RANGE = 1.6;
 // 战斗状态维持时间：打人或被打都续期，期间跑出索敌半径仍会追
 const HATE_MS = 30000;
@@ -15911,14 +15958,15 @@ const MONSTER_SPEED_WIRE = 3;
 const MONSTER_SPEED_WIRE_OFFICIAL = 25;
 let aoiSeq = 0;
 
-function startMonsterAI(ctx: Ctx) { // r295: AI_TICK 2s→8s（官服同怪移动帧间隔中位 8.4s，20261124-s1 实测）
+function startMonsterAI(ctx: Ctx) { // r311: AI_TICK=1000ms 解耦攻击CD(1.5s)与巡逻(8.4s)，按 TIME_SCALE 缩放
   if (ctx.aiTimer) return;
   let busy = false;
+  const tickMs = Math.max(100, Math.round(AI_TICK / TIME_SCALE));
   ctx.aiTimer = setInterval(() => {
     if (busy || !ctx.player) return;
     busy = true;
     try { aiStep(ctx); } catch (e) { ctx.log('AI ERROR', (e as Error).message); } finally { busy = false; }
-  }, AI_TICK);
+  }, tickMs);
 }
 
 function aggroOf(mdef: MonsterDef | undefined): number {
@@ -15970,31 +16018,74 @@ function aiStep(ctx: Ctx) {
     ctx.taskTickAt = now;
     refreshStateTasks(ctx, 'tick');
   }
-  // r310 官服回蓝（20261124-s1 S2C_11 currMp 轨迹：1000→950→925→850→…→1000 锯齿）：
-  //   官服战斗中也在回蓝，且回得很快（两刀之间 +75）；我方按「距上次更新经过的秒数 × 2%/s」连续结算，
-  //   不依赖脱战状态（旧实现挂在 lastHurtAt>2s 上，挂机时永远不回）。
+  // r310/r311 官服回蓝（20261124-s1 lv16 maxMp=1000，138 样本实测：每 ~1000ms 回 +75 = 7.5%/s）：
+  //   官服战斗中也在回蓝，不依赖脱战状态；按游戏经过整秒数（dtMs * TIME_SCALE）步进结算。
   if (!ctx.dead && ctx.mp < ctx.maxMp) {
-    const dtMs = now - (ctx.mpAt ?? now);
-    if (dtMs > 0) {
-      const gain = Math.floor((dtMs / 1000) * ctx.maxMp * 0.02);
-      if (gain > 0) {
-        ctx.mp = Math.min(ctx.maxMp, ctx.mp + gain);
-        p.mp = ctx.mp;
-        ctx.mpAt = now;
-        ctx.send(11, { id: p.id, attrs: [{ key: ATT.currMp, value: String(ctx.mp) }] }, 0, 0);
-      }
+    const baseAt = ctx.mpAt ?? now;
+    const dtMs = (now - baseAt) * TIME_SCALE;
+    const steps = Math.floor(dtMs / 1000);
+    if (steps > 0) {
+      const perSec = Math.max(1, Math.round(ctx.maxMp * 0.075));
+      ctx.mp = Math.min(ctx.maxMp, ctx.mp + steps * perSec);
+      p.mp = ctx.mp;
+      ctx.mpAt = baseAt + Math.round((steps * 1000) / TIME_SCALE);
+      ctx.send(11, { id: p.id, attrs: [{ key: ATT.currMp, value: String(ctx.mp) }] }, 0, 0);
     }
   } else if (ctx.mp >= ctx.maxMp) {
     ctx.mpAt = now;
   }
-  // 第 268 轮：脱战自然回血。玩家挂机吃药/回血全靠道具太憋屈，5 秒没挨打就按上限 2%/tick 回血。
-  if (!ctx.dead && ctx.hp > 0 && ctx.hp < ctx.maxHp && now - (p.lastHurtAt ?? 0) > 5000) {
-    ctx.hp = Math.min(ctx.maxHp, ctx.hp + Math.ceil(ctx.maxHp * 0.02));
-    p.hp = ctx.hp;
-    ctx.send(11, { id: p.id, attrs: [
-      { key: ATT.currHp, value: String(ctx.hp) },
-      { key: ATT.currMp, value: String(ctx.mp) },
-    ] }, 0, 0);
+  // r311 官服自动进食（ConstantData.jinshiBloodPercent=0.8 + ItemData ItemRecoveryHpBuff 6000,1000,0,25）：
+  //   HP < 80% 时自动消耗 zidongjinshiId（缺省 I0050001），推 S2C_10 uptList + S2C_112 itemRecoveryHp，每秒回血。
+  if (!ctx.dead && ctx.hp > 0 && ctx.foodHeal) {
+    const stepMs = Math.max(100, Math.round(ctx.foodHeal.intervalMs / TIME_SCALE));
+    let healed = false;
+    while (ctx.foodHeal && now >= ctx.foodHeal.nextAt && ctx.foodHeal.nextAt <= ctx.foodHeal.until + 50) {
+      ctx.hp = Math.min(ctx.maxHp, ctx.hp + ctx.foodHeal.perTick);
+      p.hp = ctx.hp;
+      ctx.foodHeal.nextAt += stepMs;
+      healed = true;
+    }
+    if (healed) ctx.send(11, { id: p.id, attrs: [{ key: ATT.currHp, value: String(ctx.hp) }] }, 0, 0);
+    if (ctx.foodHeal && now > ctx.foodHeal.until) delete ctx.foodHeal;
+  }
+  if (!ctx.dead && ctx.hp > 0 && ctx.hp < ctx.maxHp * 0.8 && !ctx.foodHeal && !hasBuff(ctx, 'itemRecoveryHp')) {
+    const foodTid = p.zidongjinshiId || 'I0050001';
+    const fit = p.items.find((x) => x.tempId === foodTid && x.count > 0 && (x.bag ?? 0) === 0);
+    const fdef = fit ? getItem(fit.tempId) : null;
+    if (fit && fdef && fdef.cmd === 'ItemRecoveryHpBuff' && fdef.par) {
+      const [dur, iv, , per] = fdef.par.split(',').map((x) => Number(x));
+      if (dur > 0 && iv > 0 && per > 0) {
+        fit.count -= 1;
+        const slot = typeof fit.slot === 'number' ? fit.slot : firstFreeSlot(p.items, fit.bag ?? 0);
+        const removed = fit.count <= 0;
+        if (removed) p.items = p.items.filter((x) => x !== fit);
+        world.save();
+        const durScaled = Math.max(200, Math.round(dur / TIME_SCALE));
+        const ivScaled = Math.max(100, Math.round(iv / TIME_SCALE));
+        pushBuff(ctx, 'itemRecoveryHp', durScaled);
+        ctx.foodHeal = { perTick: per, intervalMs: iv, until: now + durScaled, nextAt: now + ivScaled };
+        ctx.send(10, {
+          addList: [],
+          delList: removed ? [{ uuid: fit.uuid, tempId: fit.tempId, count: 1, currIndexX: effectiveBag(fit), currIndexY: slot }] : [],
+          uptList: removed ? [] : [{ uuid: fit.uuid, tempId: fit.tempId, count: fit.count, currIndexX: effectiveBag(fit), currIndexY: slot, tarIndexX: effectiveBag(fit), tarIndexY: slot, isBind: 0 }],
+          operate: 0,
+        }, 0, 0);
+      }
+    }
+  }
+  // 第 268 轮：脱战自然回血。5 秒没挨打就每 5 秒按上限 2% 回血（r311：独立 hpAt 节流，不受 AI_TICK 影响）。
+  if (!ctx.dead && ctx.hp > 0 && ctx.hp < ctx.maxHp && (now - (p.lastHurtAt ?? 0)) * TIME_SCALE > 5000) {
+    if ((now - (ctx.hpAt ?? 0)) * TIME_SCALE >= 5000) {
+      ctx.hpAt = now;
+      ctx.hp = Math.min(ctx.maxHp, ctx.hp + Math.ceil(ctx.maxHp * 0.02));
+      p.hp = ctx.hp;
+      ctx.send(11, { id: p.id, attrs: [
+        { key: ATT.currHp, value: String(ctx.hp) },
+        { key: ATT.currMp, value: String(ctx.mp) },
+      ] }, 0, 0);
+    }
+  } else {
+    ctx.hpAt = now;
   }
   // 第 282 轮：剧本战斗时间轴（血线驱动，见 plot.ts PLOT_SCRIPT）
   plotScriptStep(ctx, now);
@@ -16032,6 +16123,11 @@ function aiStep(ctx: Ctx) {
       //   我方 AGGRO_VISION=12 只覆盖一半可见区（AOI 16），官方实例图放大到 16 对齐帧频。
       const vision = OFFICIAL_SPAWNS.instances[String(p.mapId ?? '')]?.length ? OFFICIAL_AOI_RADIUS : AGGRO_VISION;
       if (dist > vision) continue;
+      const hx = m.homeX ?? m.x;
+      const hy = m.homeY ?? m.y;
+      if (now < (m.nextPatrolAt ?? 0)) continue;
+      // r311 官服同怪移动帧间隔实测：p25=7051 / med=8368 / p75=9406ms；点数分布 2:88 / 3:86 / 4:58 / 5:14（1~4 步）。
+      m.nextPatrolAt = now + Math.round((6500 + Math.floor(Math.random() * 3500)) / TIME_SCALE);
       // 不主动贴脸：靠得太近就往反方向退一格，避免一堆怪叠在玩家身上挡视线
       if (dist < 2.0 && dist > 0.01) {
         const ax = Math.round(m.x + (-dx / dist) * 1);
@@ -16039,37 +16135,50 @@ function aiStep(ctx: Ctx) {
         if (ax !== m.x || ay !== m.y) sendMonsterStep(ctx, m, ax, ay);
         continue;
       }
-      const hx = m.homeX ?? m.x;
-      const hy = m.homeY ?? m.y;
-      const wander = m.nextAttackAt ?? 0;
-      if (now < wander) continue;
-      m.nextAttackAt = now + 4000 + Math.floor(Math.random() * 4000);
       const offX = m.x - hx;
       const offY = m.y - hy;
+      const rStep = Math.random();
+      const patrolSteps = rStep < 0.36 ? 1 : rStep < 0.71 ? 2 : rStep < 0.94 ? 3 : 4;
       let tx = m.x;
       let ty = m.y;
       if (Math.hypot(offX, offY) > PATROL_RADIUS) {
-        tx = hx + Math.sign(offX);
-        ty = hy + Math.sign(offY);
+        const dHome = Math.hypot(offX, offY);
+        const back = Math.min(patrolSteps, Math.ceil(dHome));
+        tx = Math.round(m.x + (-offX / dHome) * back);
+        ty = Math.round(m.y + (-offY / dHome) * back);
       } else {
-        const dir = Math.floor(Math.random() * 4);
-        tx = m.x + (dir === 0 ? 1 : dir === 1 ? -1 : 0);
-        ty = m.y + (dir === 2 ? 1 : dir === 3 ? -1 : 0);
+        const ang = Math.random() * Math.PI * 2;
+        const cx = Math.round(m.x + Math.cos(ang) * patrolSteps);
+        const cy = Math.round(m.y + Math.sin(ang) * patrolSteps);
+        if (Math.hypot(cx - hx, cy - hy) <= PATROL_RADIUS) {
+          tx = cx; ty = cy;
+        } else {
+          // 朝出生点附近挑一个半径内的落点，保持 1~4 步
+          const hang = Math.random() * Math.PI * 2;
+          const hrad = 1 + Math.random() * (PATROL_RADIUS - 1);
+          tx = Math.round(hx + Math.cos(hang) * hrad);
+          ty = Math.round(hy + Math.sin(hang) * hrad);
+        }
+      }
+      if (Math.max(Math.abs(tx - m.x), Math.abs(ty - m.y)) > 4) {
+        tx = m.x + Math.max(-4, Math.min(4, tx - m.x));
+        ty = m.y + Math.max(-4, Math.min(4, ty - m.y));
       }
       if (tx !== m.x || ty !== m.y) sendMonsterStep(ctx, m, tx, ty);
       continue;
     }
 
     if (dist <= ATTACK_RANGE) {
-      // 相邻：按 MonsterData.attackSpeed 决定出手间隔
-      const cd = Math.max(600, (mdef?.attackSpeed ?? 2) * 1000);
+      // 相邻：按 MonsterData.attackSpeed 决定出手间隔（按 TIME_SCALE 缩放）
+      const cd = Math.max(600, (mdef?.attackSpeed ?? 2) * 1000) / TIME_SCALE;
       if (now < (m.nextAttackAt ?? 0)) continue;
       m.nextAttackAt = now + cd;
-      // 进入战斗状态：怪出手后同样续 15 秒仇恨，玩家跑开一段距离不会立刻脱战
-      m.hateUntil = now + HATE_MS;
+      // 进入战斗状态：怪出手后同样续仇恨，玩家跑开一段距离不会立刻脱战
+      m.hateUntil = now + Math.round(HATE_MS / TIME_SCALE);
       // 被打进战斗状态：给玩家挂 combatState（BuffData 里 5 秒），客户端会显示战斗图标
-      if (!hasBuff(ctx, 'combatState')) pushBuff(ctx, 'combatState', 5000);
-      const monCrit = Math.random() < CRIT_RATE_MONSTER;
+      if (!hasBuff(ctx, 'combatState')) pushBuff(ctx, 'combatState', Math.max(400, Math.round(5000 / TIME_SCALE)));
+      const monCritRate = mdef ? mdef.baoJi : CRIT_RATE_MONSTER;
+      const monCrit = Math.random() < monCritRate;
       // 伤害取 MonsterData 的 minAttack~maxAttack
       // 第 267 轮：玩家护甲参与减伤（mitigate：def/(def+300)），否则穿防具毫无意义
       const rawHit = mdef ? rollAttack(mdef) : MONSTER_HIT;
@@ -16177,12 +16286,16 @@ function aiStep(ctx: Ctx) {
         return ((Math.round(deg / 45) % 8) + 8) % 8;
       })();
       ctx.send(111, {
-        // r301 官服 wire 形状：怪出手帧同样不用 blankResp（官服 111 无 source/isTrigger/buffCount）
         id: m.id,
         skillId: MONSTER_SKILL,
         time: Date.now(),
         dir: monDir,
         startSing: -1,
+        transient: 0,
+        attackType: 0,
+        needChong: 0,
+        targetPixesX: 0,
+        targetPixesY: 0,
         // SkillData 23001001「近身攻击」castingTime 为空、actionTime=1000ms：瞬发，给 0。
         castingTime: 0,
         selfX: mpx, selfY: mpy, releaseX: mpx, releaseY: mpy,
@@ -16197,10 +16310,10 @@ function aiStep(ctx: Ctx) {
       }, 0, 0);
       continue;
     }
-    // 靠近：moveSpeed 快的怪一步走两格
-    // r296：官服 13 帧一帧 2~4 步（点数 2/3/4/5 = 步数 1/2/3/4，官服 tick 8.4s × 速度）。
-    // 我方 AI_TICK=8000 对齐后步长上限 2→4，且把整段路径排进 points（sendMonsterStep 逐点插帧）。
-    const stepLen = Math.min(4, Math.max(2, Math.round((mdef?.moveSpeed ?? 1) * 8)));
+    // 靠近：moveSpeed 快的怪一步走两格（r311：独立 nextChaseAt 节流，不受 AI_TICK=1000 加速瞬移）
+    if (now < (m.nextChaseAt ?? 0)) continue;
+    m.nextChaseAt = now + Math.round(2000 / TIME_SCALE);
+    const stepLen = Math.min(3, Math.max(1, Math.round((mdef?.moveSpeed ?? 0.25) * 8)));
     const step = Math.min(stepLen, Math.ceil(dist));
     const nx = Math.round(m.x + (dx / dist) * step);
     const ny = Math.round(m.y + (dy / dist) * step);
@@ -16413,6 +16526,8 @@ function onMonsterDead(ctx: Ctx, id: string) {
       m.x = pos.x; m.y = pos.y; m.homeX = pos.x; m.homeY = pos.y;
     }
     m.nextAttackAt = 0;
+    m.nextPatrolAt = 0;
+    m.nextChaseAt = 0;
     ctx.monsters.set(nid, m);
     // r301 官服重生帧形实测（20261124-s1 全量）：怪重生**不走 S2C_17**（进图段行 290 之后 17 帧恒 0），
     //   同 id 复活直接发 S2C_19 PositionResp{id,x,y,dir}（6 个死亡样本 100% 一致，重生帧 599/738/919/…）。
@@ -16445,7 +16560,7 @@ function onMonsterDead(ctx: Ctx, id: string) {
         }],
       }, 0, 0);
     }
-  }, (m.respawnSec ?? 8) * 1000);
+  }, Math.max(200, Math.round(((m.respawnSec ?? 8) * 1000) / TIME_SCALE)));
 }
 
 // 刷怪点从 server/data/spawns.json 读（官方刷怪表在服务端，客户端配置里没有）
@@ -16956,6 +17071,7 @@ function spawnForMap(ctx: Ctx) {
   });
   if (aoiMode) {
     const n = aoiTopUp(ctx);
+    ctx.bcastAt = Date.now();
     // 维护脚本 rd-enter-game.sh 等的是 `SPAWN <mapId> ` 前缀，格式保持不变
     ctx.log(`SPAWN ${p.mapId} ${n} monsters aoi=1`);
   } else {
@@ -16981,6 +17097,7 @@ function spawnForMap(ctx: Ctx) {
       ctx.log(`SPAWN ${p.mapId} ${list.length} monsters (visible ${vis.length} framed)`);
     } else if (list.length) {
       ctx.send(17, { monsterMsgList: list }, 0, 0);
+      ctx.bcastAt = Date.now();
       ctx.log(`SPAWN ${p.mapId} ${list.length} monsters`);
     }
   }

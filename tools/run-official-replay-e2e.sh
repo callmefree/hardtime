@@ -24,12 +24,12 @@ FROM="${REPLAY_FROM:-1}"
 TO="${REPLAY_TO:-3000}"
 SPEED="${REPLAY_SPEED:-3}"
 MAXGAP="${REPLAY_MAX_GAP:-400}"
-MIN_ACTORS="${REPLAY_MIN_ACTORS:-0.30}"           # 短段回放 actors 下限（全段 23.4% / 短段 35%；官服原生 89.2% 见门禁注释）
+MIN_ACTORS="${REPLAY_MIN_ACTORS:-0.75}"           # r311：自适应目标+吟唱起手对齐后短段实测 ~90%（官服 89.2%），收严到 0.75
 ACC="${REPLAY_ACC:-test1}"
 ROLE="${REPLAY_ROLE:-pmwoe916243a}"          # 官服公平基线：lv1 新号（不是 lv149 大号）
 PIN="${REPLAY_PIN:-m1003,85,27}"             # 官服会话起始位（20261124-s1）
 LV="${REPLAY_LV:-16}"                        # 官服 lv16
-STATS="${REPLAY_STATS:-1488,1000}"           # 官服 lv16 血蓝上限（S2C_3 attrs 18/23 实测）
+STATS="${REPLAY_STATS:-1488,1000,418}"           # 官服 lv16 血蓝上限与护甲（S2C_3 attrs 18/23/2 实测）
 # 官服 lv16 装备实例（S2C_1 players[0].items[].mainAttr 实测值，见 docs/official-parity-diff.md §四）：
 # 法杖 minAtk53/maxAtk80 itemLv8、新兵防具 def35 itemLv8、腰带/短裤 def41 itemLv9。
 EQUIP="${REPLAY_EQUIP:-F02000005:3:8:53:80:0,F02000008:3:8:0:0:35,F02000009:3:8:0:0:35,F02000010:3:8:0:0:35,F02000011:3:8:0:0:35,F02000014:3:8:0:0:35,F03000012:3:9:0:0:41,F03000013:3:9:0:0:41}"
@@ -38,7 +38,7 @@ EQUIP="${REPLAY_EQUIP:-F02000005:3:8:53:80:0,F02000008:3:8:0:0:35,F02000009:3:8:
 rm -rf "$BASE"; mkdir -p "$BASE" || exit 1
 cp server/data/world.json "$BASE/world.json" || exit 1
 
-PORT="$PORT" PROTO_DIR=hot WORLD_FILE="$BASE/world.json" TRAFFIC_LOG="$BASE/server-traffic.jsonl" \
+TIME_SCALE="$SPEED" PORT="$PORT" PROTO_DIR=hot WORLD_FILE="$BASE/world.json" TRAFFIC_LOG="$BASE/server-traffic.jsonl" \
   node server/src/index.ts >"$BASE/server.log" 2>&1 &
 SRV=$!
 cleanup() { kill "$SRV" 2>/dev/null; wait "$SRV" 2>/dev/null; }
@@ -53,7 +53,7 @@ done
 
 node tools/replay-official.mjs --in "$CAP" --out "$BASE/replay.jsonl" --url "ws://127.0.0.1:$PORT" \
   --acc "$ACC" --role "$ROLE" --pin "$PIN" --lv "$LV" --equip "$EQUIP" --stats "$STATS" \
-  --from "$FROM" --to "$TO" --speed "$SPEED" --max-gap "$MAXGAP" >"$BASE/replay.log" 2>&1
+  --auto-target "${REPLAY_AUTO_TARGET:-1}" --from "$FROM" --to "$TO" --speed "$SPEED" --max-gap "$MAXGAP" >"$BASE/replay.log" 2>&1
 rc=$?
 tail -3 "$BASE/replay.log"
 if [ "$rc" != "0" ]; then echo "FAIL official-replay: replay-official 退出码 $rc"; exit 1; fi
