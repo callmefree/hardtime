@@ -169,8 +169,15 @@ if (UNIT) {
     /message IntStrMsg {\s*int32 intValue = 1;\s*string strValue = 2;/.test(protoHot));
 
   // ---- 11. 发奖通道不依赖 ItemData ---------------------------------------------------------
+  // r313 修夹具：旧实现按「pushBag0 起点 + 定长 1400 字符」切片，r313 在 pushBag0 后面紧接了
+  //   pushCardItemCount（注释里带 ItemData.mainType===13），切片溢出到注释就假红。
+  //   改为按函数边界切（下一个顶层 \nfunction 之前）并剥掉注释，只检查 pushBag0 自己的代码体。
   const idxSrc = readFileSync('server/src/index.ts', 'utf8');
-  const push0 = idxSrc.slice(idxSrc.indexOf('function pushBag0('), idxSrc.indexOf('function pushBag0(') + 1400);
+  const bag0At = idxSrc.indexOf('function pushBag0(');
+  const bag0End = bag0At < 0 ? -1 : idxSrc.indexOf('\nfunction ', bag0At + 10);
+  const push0 = (bag0At < 0 ? '' : idxSrc.slice(bag0At, bag0End < 0 ? idxSrc.length : bag0End))
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/[^\n]*/g, '');
   ck('pushBag0 不查 ItemData（服务端表缺 I0120061 不阻断发货）', push0.length > 100 && !push0.includes('ItemData'));
 
   const pass = checks.filter(([, v]) => v).length;
