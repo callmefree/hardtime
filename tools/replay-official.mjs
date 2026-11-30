@@ -186,14 +186,18 @@ const sendFrame = (f) => {
   ws.send(full);
 };
 
-// r301 分段钉位：--pin 支持分号分隔多段（m1003,85,27;m1003,86,27），按 C2S_1 出现序取第 n 段；
-//   不足段沿用最后一段。单段写法完全兼容。--lv 同理可分号多值（与 pin 段一一对应，缺省沿用）。
+// r301 分段钉位：--pin 支持分号分隔多段（m1003,85,27;m1003,86,27），**按 C2S_3（enterRole）出现序取第 n 段**；
+//   不足段沿用最后一段。单段写法完全兼容。--lv / --stats 同理可分号多值（与 pin 段一一对应，缺省沿用）。
+// r314 修错位：旧实现按 C2S_1 计数取段，但一条连接里 C2S_1 可能发多次（重连重发 auth），
+//   而真正进游戏的是 C2S_3 —— 20261123-1920-relogin 窗口里 C2S_1=10 / C2S_3=5，
+//   按 C2S_1 取段会让第 2..5 次登录全部落到最后一段（位置全错）。
 const pinSegs = PIN.split(';').map((x) => x.trim()).filter(Boolean);
 const lvSegs = (arg('lv', '') || '').split(';').map((x) => Number(x.trim())).filter((n) => n > 0);
 let loginCount = 0;
+let enterRoleCount = 0;   // r314：C2S_3 出现次数，分段钉位/等级/血蓝按它取段
 let lastMs = null;
 let inCombat = false;
-let pinSent = -1; // 已完成钉位的会话序号（loginCount-1）
+let pinSent = -1; // 已完成钉位的会话序号（enterRoleCount-1）
 const adaptTarget = (f) => {
   if (!AUTO_TARGET) return f;
   if (f.id === 13) {
@@ -250,10 +254,12 @@ for (const rawF of c2sFrames) {
   if (f.id === 1) { loginCount++; liveMonsters.clear(); singTarget.clear(); inCombat = false; }
   // r292 世界态复原：官方会话开始时玩家已在官服起始位；镜像角色默认落 m1001，
   // 必须在 C2S_3（enterRole）之后补发 C2S_201 钉位，否则官服 targetId 命不中我方世界。
-  if (pinSent < loginCount - 1 && pinSegs.length && f.id === 3) {
+  if (f.id === 3) enterRoleCount++;
+  if (pinSegs.length && f.id === 3 && pinSent < enterRoleCount - 1) {
     sendFrame(f);
-    pinSent = loginCount - 1;
+    pinSent = enterRoleCount - 1;
     const segIdx = Math.min(pinSent, pinSegs.length - 1);
+    if (process.env.REPLAY_DEBUG_PIN === '1') console.error(`[pin] enterRole#${enterRoleCount} seg=${segIdx} -> ${pinSegs[segIdx]}`);
     const [pm, px, py] = pinSegs[segIdx].split(',');
     playerPos = { x: Number(px), y: Number(py) };
     const LV = lvSegs[segIdx] ?? lvSegs[lvSegs.length - 1] ?? LV0;
