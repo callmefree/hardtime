@@ -117,3 +117,53 @@ export function combatAttrsOf(p: PlayerRecord): Array<{ key: number; value: stri
     { key: 2, value: String(c.defense) },
   ];
 }
+
+/** 官服全量战斗属性快照（S2C_11 34 键，登录/Buff 变化/拾取时同步，对齐 20261124-s1）。 */
+export function fullCombatAttrsOf(
+  p: PlayerRecord,
+  curHp: number,
+  curMp: number,
+  maxHp: number,
+  maxMp: number,
+  equipLv: number,
+  stren: { atk: number; mag: number } = { atk: 0, mag: 0 },
+): Array<{ key: number; value: string }> {
+  const c = combatStatsOf(p);
+  return [
+    { key: 1, value: String(c.minAtk) },
+    { key: 2, value: String(c.defense) },
+    { key: 3, value: String(c.maxAtk) },
+    { key: 4, value: '0.0' },
+    { key: 5, value: String(19 + p.lv * 10) },
+    { key: 6, value: String(15 + p.lv) },
+    { key: 7, value: String(10 + Math.floor(p.lv / 2)) },
+    { key: 8, value: String(20 + p.lv * 6) },
+    { key: 9, value: '0.0' },
+    { key: 10, value: '0.0' },
+    { key: 11, value: '0.0' },
+    { key: 12, value: '0.0' },
+    { key: 13, value: '0.0' },
+    { key: 14, value: '0.0' },
+    { key: 15, value: '0.0' },
+    { key: 17, value: String(stren.mag) },
+    { key: 18, value: String(maxHp) },
+    { key: 20, value: '0.0' },
+    { key: 23, value: String(maxMp) },
+    { key: 24, value: String(curHp) },
+    { key: 25, value: String(curMp) },
+    { key: 26, value: '3.0' },
+    { key: 28, value: '0.0' },
+    { key: 29, value: '0.0' },
+    { key: 30, value: '0.0' },
+    { key: 32, value: '40' },
+    { key: 33, value: '0.0' },
+    { key: 50, value: '0' },
+    { key: 507, value: '0' },
+    { key: 508, value: '0' },
+    { key: 3016, value: String(equipLv) },
+    { key: 3017, value: String(equipLv) },
+    { key: 3023, value: '0' },
+    { key: 3024, value: '0' },
+    { key: 100026, value: '0.0' },
+  ];
+}

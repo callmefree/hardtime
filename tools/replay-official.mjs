@@ -38,7 +38,7 @@ const EQUIP = (arg('equip', '') || '').split(',').map((s) => s.trim()).filter(Bo
 const SEED_DROPS = arg('seed-drops', '1') !== '0';
 // r310 血蓝上限复原：官服 lv16 实测 maxHp=1488 / maxMp=1000（lv17 → 1550/1000）。我方成长公式给 400/200
 //（官方曲线缺样本，不拿单点猜公式），回放用 GM setstat 钉到官服真值，否则怪物伤害/死亡密度全对不上。
-const STATS = (arg('stats', '') || '').split(',').map((x) => Number(x.trim())).filter((n) => n > 0);
+const statSegs = (arg('stats', '') || '').split(';').map((seg) => seg.split(',').map((x) => Number(x.trim())).filter((n) => n > 0)).filter((a) => a.length);
 // r311 自适应目标选择：怪死即换活怪目标（模拟官服客户端行为，不再向已死 targetId 连续空放）。
 const AUTO_TARGET = arg('auto-target', '1') !== '0';
 if (!IN || !OUT) { console.error('need --in --out'); process.exit(2); }
@@ -247,7 +247,7 @@ const adaptTarget = (f) => {
 for (const rawF of c2sFrames) {
   const f = remap(rawF);
   // 新会话开始（C2S_1）：每段会话都要重新钉位/对等级
-  if (f.id === 1) { loginCount++; liveMonsters.clear(); singTarget.clear(); }
+  if (f.id === 1) { loginCount++; liveMonsters.clear(); singTarget.clear(); inCombat = false; }
   // r292 世界态复原：官方会话开始时玩家已在官服起始位；镜像角色默认落 m1001，
   // 必须在 C2S_3（enterRole）之后补发 C2S_201 钉位，否则官服 targetId 命不中我方世界。
   if (pinSent < loginCount - 1 && pinSegs.length && f.id === 3) {
@@ -286,6 +286,7 @@ for (const rawF of c2sFrames) {
       ws.send(full9);
       await sleep(80);
     }
+    const STATS = statSegs[segIdx] ?? statSegs[statSegs.length - 1] ?? [];
     if (STATS.length) {
       const t9 = root.lookupType(msgmap.req['9']);
       const body9 = Buffer.from(t9.encode(t9.fromObject({ str: `setstat,${STATS[0] ?? 0},${STATS[1] ?? 0},${STATS[2] ?? 0}` })).finish());
@@ -321,7 +322,7 @@ for (const rawF of c2sFrames) {
         head9.writeInt16LE(0, 6);
         out.push({ t: new Date().toISOString(), ms: Date.now(), dir: 'C2S', seq: ourSeq, len: body9.length + 8, hex: Buffer.concat([head9, body9]).toString('hex') });
         ws.send(Buffer.concat([head9, body9]));
-        await sleep(8);
+        await sleep(1);
       }
       console.log(`seeded drops=${offDrops.length}`);
       await sleep(400);

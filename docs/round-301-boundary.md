@@ -152,3 +152,20 @@ HOT_PORT=9100 OLD_PORT=19100 LOG_DIR=$LOGDIR bash tools/acceptance.sh
     `REPLAY_MIN_ACTORS` 从 0.30 收严到 **0.75**，`MIN_ACTORS_REPLAY_FLOOR` 从 0.18 收严到 **0.60**；
     `check-official-parity.mjs` 的 `SUCCESS hurt` 区间校验过滤为 `^M\d`（玩家对怪伤害，避免官服/本地大量 4~5 伤怪普攻拉偏聚合中位）。
 - **全量验收 159/159 ALL GREEN**（`acc-r311c`）：`official_replay` 四技能偏差 2.2%~4.9%，服务进程全停，工作树整洁。
+
+## r312 追加（全段复测 + 高频通道清零 + 多样本泛化）
+
+- **阶段 A — `20261124-s1` 全段 49,283 帧三会话复测与高频差异收敛**：
+  - `replay-official.mjs` 支持分号多段 `--stats`（`1488,1000,418;1550,1000,423;1550,1000,423`）及重登重置 `inCombat`、`addDrop` 间隔缩至 1ms；全段 49,283 帧（10×，5218 C2S / 42347 S2C）实测 `actors=85.9%`（9434/10979 ≥ 0.75），`OFFICIAL_REPLAY_GREEN`。
+  - 修复 `enterRole` 未重置 `ctx.extPushed`，恢复重登会话 `S2C_4`（1→3）/ `S2C_49`（1→3）正常下发并清零 `ctx.foodHeal`。
+  - **`S2C_112`（BuffResp）**：`pushBuff` 补齐 `skillId`/`skillUUID`/`skillEffectId`/`layer=1`/`releaserId`，`C2S_111` 接 `BuffData.txt` + `SkillData.txt`（`20005001 aszh`、`20007001 ryhj` 含 `actors` 自身实体、`letfTime=120100`）、`itemRecoveryHp` 线上 `letfTime=6100`、登录推 `pvp_jianshang(-1)`；`diff-report` 中 `S2C_112` 字段差异清零。
+  - **`S2C_11` / `S2C_24`**：新增 `combatstat.ts` `fullCombatAttrsOf`（35 键战斗快照）与 `progress.ts` `fullParamAttrsOf`（27 键参数快照），`aiStep` 回蓝推 `24+25`、杀怪/Buff/拾取同步推送；`diff-report` 中 `S2C_11`（原缺 90 字段）与 `S2C_24`（原缺 69 字段）缺失字段均清零。
+  - **`S2C_572` / `S2C_411`**：`onMonsterDead` 野外掉落按 `gouHuoData2.txt` 推进 `20000`（绑金）/ `30000..60000` 篝火每日计数并推 `S2C_572`；`C2S_410` 与 `C2S_55` 拾取补推 `S2C_411`；二者在 `diff-report` 缺失列表清零（同号数 107→109，有差异 66→64）。
+- **阶段 B — 多官方样本泛化（全部 `OFFICIAL_REPLAY_GREEN`）**：
+  - `20261124-1948-session`（1..3000）：`actors=92.9%`（589/634），四技能中位偏差 0.7%~4.0%。
+  - `20261123-1920-relogin`（17694..18575，5 次连续重登 @ `m1003,148,7`）：`actors=99.9%`（4069/4072），`S2C_3 x5 / S2C_4 x5`，`S2C_11`/`24` 零缺失。
+  - `20261123-1902`（48163..52000 @ `m1003,149,8`）：`actors=98.7%`（2335/2365），四技能中位偏差 1.3%~4.9%。
+- **阶段 C — 分级验证实测（禁盲跑全量）**：
+  - 快速回放门禁（1..3000）：`actors=92.8%`（579/624），四技能中位偏差 1.3%~3.9%，`OFFICIAL_REPLAY_GREEN`。
+  - 受影响单跑探针：`plot1395`（unit 35/35 + e2e 18/18）、`tbcrelive`（unit 26/26 + e2e 11/11）、`wallet_attrs`（39/39）。
+

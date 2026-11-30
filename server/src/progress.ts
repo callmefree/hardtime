@@ -84,6 +84,44 @@ export function attrsOf(r: ExpResult, extra: { hp?: number; mp?: number; money?:
   return a;
 }
 
+/** 官服 S2C_24 27 键参数快照（登录/杀怪经验变更/Buff 变更同步，对齐 20261124-s1）。 */
+export function fullParamAttrsOf(
+  p: PlayerRecord,
+  r: ExpResult,
+  zhanli = 0,
+): Array<{ key: number; value: string }> {
+  const rec = p as PlayerRecord & { tbcLv?: number; tbcExp?: number; tbcMaxExp?: number; talentPoint?: number; verNum?: number };
+  return [
+    { key: 20004, value: '0' },
+    { key: 20005, value: '0' },
+    { key: 20006, value: String(r.exp) },
+    { key: 20007, value: String(r.maxExp) },
+    { key: 20008, value: String(p.guild ? 0 : -1) },
+    { key: 20012, value: String(p.vocation ?? 1) },
+    { key: 20013, value: String(rec.talentPoint ?? 0) },
+    { key: 20014, value: '0' },
+    { key: 20016, value: String(r.lv) },
+    { key: 20024, value: String(zhanli) },
+    { key: 20026, value: '0' },
+    { key: 20027, value: '0' },
+    { key: 20029, value: '3' },
+    { key: 20048, value: '1' },
+    { key: 20049, value: '0' },
+    { key: 20051, value: '0' },
+    { key: 20052, value: '0' },
+    { key: 20055, value: '' },
+    { key: 20059, value: '0' },
+    { key: 20063, value: '' },
+    { key: 20068, value: String(rec.tbcExp ?? 0) },
+    { key: 20069, value: String(rec.tbcMaxExp ?? 4200) },
+    { key: 20070, value: String(rec.verNum ?? 0) },
+    { key: 20071, value: String(zhanli) },
+    { key: 20085, value: '0' },
+    { key: 20091, value: '' },
+    { key: 20092, value: '0' },
+  ];
+}
+
 /**
  * 击杀经验：以 MonsterData.exp 为基数，按「怪物等级 - 玩家等级」调整。
  * 519 张配置表里没有玩家经验表（只有强化/坐骑/声望等子系统 lv 表），所以曲线自拟；

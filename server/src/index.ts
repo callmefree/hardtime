@@ -8,7 +8,7 @@ import { upgradeRow } from './upgrade.ts';
 import { allShop, getShop, purseOf, isVirtualItem, allSwShop, getSwShop, allSmShop, getSmShop } from './shop.ts';
 import { getMap, getTransfer, isDungeonMap } from './maps.ts';
 import { parseC2S, buildS2C } from './frame.ts';
-import { applyExp, attrsOf, expGain, maxExpOf, statsOf } from './progress.ts';
+import { applyExp, attrsOf, expGain, fullParamAttrsOf, maxExpOf, statsOf } from './progress.ts';
 import { viewPlayerOf, zhanliOf, skillListOf, equipListOf } from './playerview.ts';
 import { World, type PlayerRecord, type TaskState, type MailRecord } from './store.ts';
 import { getEquip, isEquipId } from './equips.ts';
@@ -69,7 +69,7 @@ import { getBox, rollBox } from './boxes.ts';
 import { getItem, healOf, buffHealOf } from './items.ts';
 import { costOf, STREN_PARTS, strenBonus } from './strengthen.ts';
 // 第 267 轮：装备参与攻防 + 面板 net_minAttack/net_maxAttack/net_defense
-import { combatAttrsOf, combatStatsOf, mitigate, rollPlayerAttack } from './combatstat.ts';
+import { combatAttrsOf, combatStatsOf, fullCombatAttrsOf, mitigate, rollPlayerAttack } from './combatstat.ts';
 import { getMount, loadMaJiuLv } from './mounts.ts';
 import { hcCheck, hcCostIds, hcCurrencyField, hcMaxCount, hcSpend } from './hecheng.ts';
 import { mountActivate, mountInfoPayload, mountSetRiding, mountUpgrade } from './mountride.ts';
@@ -157,7 +157,7 @@ import {
 import { hjFloorOf, hjMonsterPayload, hjRows } from './huanjing.ts';
 import { hjBoxClaim, hjChallengeRow, hjRankPayload, tfClaim, tfShouTongRows } from './hjx.ts';
 // 第 167 轮：托管加时间 TuoGuan 410/412 + 一键助手 yiJianZhuShou 1771/1772/413
-import { tgClaim, tgKillNote, tgPayload, tgTaskBody } from './tuoguan.ts';
+import { tgClaim, tgKillNote, tgPayload, tgRowOf, tgRows, tgTaskBody } from './tuoguan.ts';
 import { zsClaim, zsPayload, zsPreviewPayload } from './zhushou.ts';
 // 第 168 轮：副本奖励 FubenReward 半族（331 团本额外奖励面板 / 332 领取 / 318 结算面板）
 import { fwClaimKey, fwClaimed, fwDay, fwIsTeamMap, fwMarkClaimed, fwOtherRewardPayload, fwRewardItems, fwSettlePayload } from './fubenewai.ts';
@@ -545,7 +545,7 @@ import { asProgram, asSignUp, asUsedPayload } from './arenasignup.ts';
 // 第 189 轮 Batch-A4：纯 S2C 推送批（红点/器灵/大厅/圣痕/名人堂/春节版本号）
 import { a4RedInt4, a4SpringVer } from './a4push.ts';
 // 第 189 轮 Batch-C3：组队招募收藏 / HJZC 伙伴方案 / 篝火 / 冒险任务 / 打断采集 纯逻辑
-import { bcParse, gouExpPayload, gouLootPayload, gouParseUpgrade, gouPayload, gouSkillPayload, gouUpgrade, hjParseJoin, hjParseProgram, hjValidMap, mxAwardList, mxClaim, mxConfigRows, mxBuLuoConfigRows, mxSnapshotPayload, mxStateOf, mxTaskPayload, trIsCollected, trParse, trPayload, trRosterSize, trSetCollect } from './miscact.ts';
+import { bcParse, gouExpPayload, gouLootPayload, gouParseUpgrade, gouPayload, gouSkillPayload, gouStateOf, gouUpgrade, hjParseJoin, hjParseProgram, hjValidMap, mxAwardList, mxClaim, mxConfigRows, mxBuLuoConfigRows, mxSnapshotPayload, mxStateOf, mxTaskPayload, trIsCollected, trParse, trPayload, trRosterSize, trSetCollect } from './miscact.ts';
 // 第 189 轮 Batch-B1：13 个 C2S 缺口号的纯逻辑（归一化 / 校验 / 载荷形状 / 表访问）
 import { gmParseCommand, gmCommandAllow, gmKnownCommands, gmIsLocalAddr, gmEquipTabValid, gmNameCheck, gmNameTypeValid, gmGiftCodeCheck, gmFeedbackCheck, gmFeedbackTypeValid, gmLockToggleReq, gmMoveParse, gmMoveApply, gmCardCollectState, gmDecomposeItems, gmDeathSnapshot, gmAuctionServerIds, gmBossStatus, gmSweepCheck } from './gmisc.ts';
 // 第 189 轮 Batch-A2：15 个角色状态 / 技能状态构造器（本轮接 46/72/86/90/113）
@@ -11685,6 +11685,11 @@ const handlers: Record<number, Handler> = {
     if (!p) return ackCode(ctx, 410, -1, uuid);
     const body = tgPayload(p);
     ctx.send(410, body, 0, uuid);
+    // 官服 C2S_410 后同步推未完成托管加时间任务 S2C_411（1/2/5/6）
+    for (const r of tgRows()) {
+      const tb = tgTaskBody(p, r);
+      if (tb.status !== 3) ctx.push(411, tb, 0, 0);
+    }
     ctx.log("TUOGUAN 410 tasks=" + body.robotTask.length + " claimable=" + body.robotTask.filter((t) => t.status === 2).length);
   },
   // 412 领取加时间档：先落档再回 IdMsg{str:id}（客户端 onUpdateTask 用 i.str 回定位并置 status=3），
@@ -12874,6 +12879,11 @@ const handlers: Record<number, Handler> = {
     if (gotMoney > 0) {
       pushCurrencyPack(ctx, p);
       ctx.send(33, wvInt2Msg(0, 13), 0, 0);
+    }
+    if ((removed.length || addList.length || gotMoney > 0) && isHot()) {
+      const row6 = tgRowOf('6');
+      if (row6) ctx.push(411, tgTaskBody(p, row6), 0, 0);
+      pushFullPlayerSnapshot(ctx);
     }
     ctx.send(55, { uuid: [] }, 0, uuid);
     // 第 289 轮：「交物品」类任务（F_SubmitItem）以前只能等 aiStep 的 2 秒节流 tick 复核，
@@ -14326,6 +14336,18 @@ const handlers: Record<number, Handler> = {
       : primary ? [primary] : []).filter((x) => !!x);
     if (primary && !targets.includes(primary)) targets.unshift(primary);
     const actors = targets.map((id) => {
+      if (id === ctx.player!.id) {
+        return {
+          id: ctx.player!.id,
+          death: 0,
+          attackResult: 0,
+          curHp: ctx.hp,
+          hurt: 0,
+          hatredName: '',
+          status: 1,
+          monsterExp: 0,
+        };
+      }
       const m = ctx.monsters.get(id);
       if (!m || m.dead) return null;
       const p2 = ctx.player!;
@@ -14417,6 +14439,16 @@ const handlers: Record<number, Handler> = {
       time: Date.now(),
       actors,
     }, 0, uuid);
+    // 技能增益 buff（如 20005001 aszh / 20007001 ryhj）：无怪物目标的增益释放推 S2C_112 + 属性快照
+    if (!targets.some((id) => ctx.monsters.has(id))) {
+      const sbf = skillBuffInfo(castSkillId);
+      if (sbf) {
+        const wireMs = sbf.durationMs > 0 ? sbf.durationMs + 100 : 120100;
+        const timerMs = Math.max(200, Math.round(wireMs / TIME_SCALE));
+        pushBuff(ctx, sbf.tId, wireMs, sbf.baseSkillId, castSkillId, timerMs);
+        pushFullPlayerSnapshot(ctx);
+      }
+    }
     // 第 194 轮 M1-a：120 当前剩余 CD（旧表没有 resp，只能 HOT 下发）
     if (isHot() && castCdMs > 0) {
       ctx.push(120, { strValue: castSkillId, intValue: castCdMs }, 0, uuid);
@@ -15882,6 +15914,61 @@ function pushAttrs(ctx: Ctx, id: string, attrs: { key: number; value: string }[]
 
 // ── 玩家 buff：S2C_112 BuffResp（type 0 添加 / 1 移除），客户端 BuffManager.updateBuff 直接吃
 const playerBuffs = new WeakMap<Ctx, Map<string, { tId: string; until: number }>>();
+const SKILL_BUFF_CACHE = new Map<string, { tId: string; baseSkillId: string; durationMs: number } | null>();
+let buffBySkillCache: Map<string, { tId: string; lastTime: number }> | null = null;
+let skillDurCache: Map<string, { baseId: string; duration: number }> | null = null;
+
+function skillBuffInfo(castSkillId: string): { tId: string; baseSkillId: string; durationMs: number } | null {
+  const key = String(castSkillId ?? '').trim();
+  if (!key) return null;
+  if (SKILL_BUFF_CACHE.has(key)) return SKILL_BUFF_CACHE.get(key) ?? null;
+  if (!buffBySkillCache) {
+    buffBySkillCache = new Map();
+    try {
+      const lines = readFileSync(new URL('../data/config/BuffData.txt', import.meta.url).pathname, 'utf8').split('\n');
+      const hdr = (lines[0] ?? '').replace(/\r$/, '').split('\u0060');
+      const iId = hdr.indexOf('id'), iSk = hdr.indexOf('skillId'), iLast = hdr.indexOf('lastTime');
+      for (let i = 2; i < lines.length; i++) {
+        const c = (lines[i] ?? '').replace(/\r$/, '').split('\u0060');
+        const sk = String(c[iSk] ?? '').trim();
+        const tid = String(c[iId] ?? '').trim();
+        if (sk && tid && !buffBySkillCache.has(sk)) buffBySkillCache.set(sk, { tId: tid, lastTime: Number(c[iLast]) || 0 });
+      }
+    } catch { /* ignore */ }
+  }
+  if (!skillDurCache) {
+    skillDurCache = new Map();
+    try {
+      const lines = readFileSync(new URL('../data/config/SkillData.txt', import.meta.url).pathname, 'utf8').split('\n');
+      const hdr = (lines[0] ?? '').replace(/\r$/, '').split('\u0060');
+      const iReal = hdr.indexOf('realId'), iId = hdr.indexOf('id'), iDur = hdr.indexOf('duration');
+      for (let i = 2; i < lines.length; i++) {
+        const c = (lines[i] ?? '').replace(/\r$/, '').split('\u0060');
+        const real = String(c[iReal] ?? '').trim();
+        if (real) skillDurCache.set(real, { baseId: String(c[iId] ?? '').trim(), duration: Number(c[iDur]) || 0 });
+      }
+    } catch { /* ignore */ }
+  }
+  const sd = skillDurCache.get(key);
+  const baseId = sd?.baseId || (key.length > 3 ? key.slice(0, -3) : key);
+  const bf = buffBySkillCache.get(baseId);
+  const res = bf ? { tId: bf.tId, baseSkillId: baseId, durationMs: (sd?.duration ?? 0) > 0 ? sd!.duration : bf.lastTime } : null;
+  SKILL_BUFF_CACHE.set(key, res);
+  return res;
+}
+
+function pushFullPlayerSnapshot(ctx: Ctx) {
+  const p = ctx.player;
+  if (!p) return;
+  const r = applyExp(p, 0);
+  const zhanli = zhanliOf(p);
+  ctx.send(11, {
+    id: p.id,
+    attrs: fullCombatAttrsOf(p, ctx.hp, ctx.mp, ctx.maxHp, ctx.maxMp, equipLvOf(p), strenBonus(p.strengLvs)),
+  }, 0, 0);
+  ctx.send(24, wvParamChangeResp(p.id, fullParamAttrsOf(p, r, zhanli)), 0, 0);
+}
+
 function hasBuff(ctx: Ctx, tId: string) {
   const m = playerBuffs.get(ctx);
   if (!m) return false;
@@ -15889,20 +15976,32 @@ function hasBuff(ctx: Ctx, tId: string) {
   for (const b of m.values()) if (b.tId === tId && b.until > now) return true;
   return false;
 }
-function pushBuff(ctx: Ctx, tId: string, ms: number) {
+function pushBuff(ctx: Ctx, tId: string, wireMs: number, skillId = '', skillUUID = '', timerMs = wireMs) {
   const pid = ctx.player?.id ?? '';
   const m = playerBuffs.get(ctx) ?? new Map<string, { tId: string; until: number }>();
   playerBuffs.set(ctx, m);
+  // 同一 tId 续放时先覆盖旧计时器（仅保留最新条目）
+  for (const [oldUuid, old] of m) {
+    if (old.tId === tId) m.delete(oldUuid);
+  }
   const uuid = `b-${tId}-${Date.now().toString(36)}`;
-  m.set(uuid, { tId, until: Date.now() + ms });
-  ctx.send(112, { id: pid, buffs: [{ uuid, tId, type: 0, layer: 1, letfTime: String(ms), skillId: '', releaserId: pid }] }, 0, 0);
-  ctx.log(`BUFF ADD ${tId} ${ms}ms`);
-  setTimeout(() => {
-    if (!m.has(uuid)) return;
-    m.delete(uuid);
-    ctx.send(112, { id: pid, buffs: [{ uuid, tId, type: 1, layer: 0, letfTime: '0', skillId: '', releaserId: pid }] }, 0, 0);
-    ctx.log(`BUFF EXPIRE ${tId}`);
-  }, ms);
+  m.set(uuid, { tId, until: timerMs > 0 ? Date.now() + timerMs : Number.MAX_SAFE_INTEGER });
+  ctx.send(112, {
+    id: pid,
+    buffs: [{ layer: 1, uuid, tId, letfTime: String(wireMs), type: 0, skillId, releaserId: pid, skillUUID, skillEffectId: '' }],
+  }, 0, 0);
+  ctx.log(`BUFF ADD ${tId} ${wireMs}ms`);
+  if (timerMs > 0) {
+    setTimeout(() => {
+      if (!m.has(uuid)) return;
+      m.delete(uuid);
+      ctx.send(112, {
+        id: pid,
+        buffs: [{ layer: 1, uuid, tId, type: 1, skillId, releaserId: pid, skillUUID, skillEffectId: '' }],
+      }, 0, 0);
+      ctx.log(`BUFF EXPIRE ${tId}`);
+    }, timerMs);
+  }
 }
 
 const TIME_SCALE = Math.max(0.1, Number(process.env.TIME_SCALE ?? 1));
@@ -16029,7 +16128,10 @@ function aiStep(ctx: Ctx) {
       ctx.mp = Math.min(ctx.maxMp, ctx.mp + steps * perSec);
       p.mp = ctx.mp;
       ctx.mpAt = baseAt + Math.round((steps * 1000) / TIME_SCALE);
-      ctx.send(11, { id: p.id, attrs: [{ key: ATT.currMp, value: String(ctx.mp) }] }, 0, 0);
+      ctx.send(11, { id: p.id, attrs: [
+        { key: ATT.currHp, value: String(ctx.hp) },
+        { key: ATT.currMp, value: String(ctx.mp) },
+      ] }, 0, 0);
     }
   } else if (ctx.mp >= ctx.maxMp) {
     ctx.mpAt = now;
@@ -16062,7 +16164,7 @@ function aiStep(ctx: Ctx) {
         world.save();
         const durScaled = Math.max(200, Math.round(dur / TIME_SCALE));
         const ivScaled = Math.max(100, Math.round(iv / TIME_SCALE));
-        pushBuff(ctx, 'itemRecoveryHp', durScaled);
+        pushBuff(ctx, 'itemRecoveryHp', dur + 100, '', '', durScaled);
         ctx.foodHeal = { perTick: per, intervalMs: iv, until: now + durScaled, nextAt: now + ivScaled };
         ctx.send(10, {
           addList: [],
@@ -16439,7 +16541,10 @@ function onMonsterDead(ctx: Ctx, id: string) {
   const def = getMonster(m.tId);
   const gain = expGain(p.lv, def?.lv ?? p.lv, def?.exp ?? 1);
   const r = applyExp(p, gain);
-  pushAttrs(ctx, p.id, attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }));
+  pushAttrs(ctx, p.id, [
+    ...attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }),
+    ...fullParamAttrsOf(p, r, zhanliOf(p)),
+  ]);
   // 第 193 轮：声望。MonsterData.shengWang 是官方列（`type,amount,chance`），chance 为百分比；
   // 只有真的掉了点才推 S2C_11（10011.. 不在 pushAttrs 的货币白名单里，会走通用属性通道），
   // 升级时再补 S2C_225 单行（客户端 netFun[S2C_225] 按 it1 替换行并触发 SHENGWANG_LV_CHANGE）。
@@ -16497,6 +16602,21 @@ function onMonsterDead(ctx: Ctx, id: string) {
   if (droppedItems.length) {
     ctx.send(18, { mapId: String(p.mapId), itemList: droppedItems }, 0, 0);
     ctx.log(`DROP ${m.tId} money=${roll.money} items=${roll.items.map((d) => `${d.tempId}x${d.count}`).join(',') || '(none)'} drops=${droppedItems.length}`);
+    // r312：官服野外杀怪掉落触发篝火每日计数推送 S2C_572（20000 绑金 / 30000 黑铁残片 / 40000 精造石 / 50000 蓝水晶 / 60000 丝线）
+    if (isHot() && !isCopyMap(dmjMap) && !isActFuBen(dmjMap) && dmjMap !== PLOT_MAP) {
+      const WILD_BONFIRE_DROP_SKILLS: Record<string, string> = {
+        '10002': '20000', I0020004: '30000', I0020005: '40000', I0030012: '50000', I0030010: '60000',
+      };
+      const st = gouStateOf(String(p.id)).get(0)!;
+      const bumped = new Set<string>();
+      for (const di of droppedItems) {
+        const sk = WILD_BONFIRE_DROP_SKILLS[di.tId];
+        if (!sk || bumped.has(sk)) continue;
+        bumped.add(sk);
+        st.loot[sk] = (st.loot[sk] ?? 0) + 1;
+        ctx.push(572, gouLootPayload(sk, st.loot[sk], 0), 0, 0);
+      }
+    }
   } else {
     ctx.log(`DROP ${m.tId} money=0 items=(none)`);
   }
@@ -17290,6 +17410,10 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
       ],
     }, 0, 0);
     ctx.bagsAnswered.clear();
+    ctx.extPushed = false;
+    delete ctx.foodHeal;
+    pushFullPlayerSnapshot(ctx);
+    pushBuff(ctx, 'pvp_jianshang', -1);
     pushExtend(ctx);
     pushRedPoint(ctx);
     mpJoin(ctx);
