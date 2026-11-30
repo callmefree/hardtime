@@ -1,4 +1,4 @@
-// tools/check-redpoint.mjs - 第 200 轮：531 活动红点聚合（18 格快照 + 五个真实来源）
+// tools/check-redpoint.mjs - 第 200 轮 / r313：531 活动红点聚合（22 格快照 + 真实来源）
 // 用法：node --experimental-strip-types tools/check-redpoint.mjs --unit
 const rp = await import('../server/src/redpoint.ts');
 const ad = await import('../server/src/adlw.ts');
@@ -9,6 +9,7 @@ const ht = await import('../server/src/hunter.ts');
 const fund = await import('../server/src/fund.ts');
 
 const NOW = Date.parse('2026-11-19T12:00:00Z');
+const WYHD_OPEN_NOW = Date.parse('2026-01-15T12:00:00Z');
 const checks = [];
 const ck = (n, c) => checks.push([n, !!c]);
 const mk = (o = {}) => ({ id: 'p1', lv: 52, loginDays: 52, qdClaimed: [], fundClaimed: [], points: 0, ...o });
@@ -17,8 +18,10 @@ const mk = (o = {}) => ({ id: 'p1', lv: 52, loginDays: 52, qdClaimed: [], fundCl
 const b = rp.rpBody(mk(), NOW);
 ck('payload 只有一条 RedList', Array.isArray(b.list) && b.list.length === 1);
 ck('type==1（活动 tab）', b.list[0].type === rp.RP_KIND_ACTIVITY && b.list[0].type === 1);
-ck('18 格整数', b.list[0].list.length === rp.RP_SLOTS && b.list[0].list.length === 18);
-ck('每格只有 it 字段且取 0/1', b.list[0].list.every((x) => Object.keys(x).join(',') === 'it' && (x.it === 0 || x.it === 1)));
+ck('22 格整数', b.list[0].list.length === rp.RP_SLOTS && b.list[0].list.length === 22);
+// r313 逐字对齐官服 wire：0..20 带 it（0/1），第 21 格是空 IntMsg `{}`（官方 `…{"it":0},{}`）
+ck('前 21 格只有 it 字段且取 0/1', b.list[0].list.slice(0, 21).every((x) => Object.keys(x).join(',') === 'it' && (x.it === 0 || x.it === 1)));
+ck('第 22 格是空 IntMsg（与官服 wire 一致）', Object.keys(b.list[0].list[21]).length === 0);
 ck('null 玩家全 0', rp.rpSlots(null, NOW).every((v) => v === 0));
 ck('undefined 玩家全 0', rp.rpSlots(undefined, NOW).every((v) => v === 0));
 
@@ -61,10 +64,15 @@ for (const t of types) {
 }
 ck('CAREER 全领完 → 灭', rp.rpSlots(p4, NOW)[11] === 0);
 
-// ---- 7. 没有台账的格子恒 0（不猜基金 type 与红点下标的对应） ----
-const idle = [0, 1, 2, 3, 4, 5, 9, 12, 13, 14, 15, 16, 17];
+// ---- 7. WYHD 基金 16..19（活动开启且有未领才亮）与无台账/预留格子恒 0 ----
+const wyhdSlots = rp.rpSlots(mk({ lv: 52, fundClaimed: [] }), WYHD_OPEN_NOW);
+ck('WYHD 窗口内 16..19 按 fundData 亮起', wyhdSlots[16] === 1 && wyhdSlots[17] === 1 && wyhdSlots[18] === 1 && wyhdSlots[19] === 1);
+const wyhdClaimed = fund.loadFundData().filter((r) => [2001, 2002, 5001, 6001].includes(r.type)).map((r) => `${r.type}:${r.id}`);
+const wyhdDone = rp.rpSlots(mk({ lv: 52, fundClaimed: wyhdClaimed }), WYHD_OPEN_NOW);
+ck('WYHD 基金全领完 → 16..19 灭', wyhdDone[16] === 0 && wyhdDone[17] === 0 && wyhdDone[18] === 0 && wyhdDone[19] === 0);
+const idle = [0, 1, 2, 3, 4, 5, 9, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
 const lit = rp.rpSummary(mk(), NOW);
-ck('无台账格子恒 0', idle.every((i) => lit.slots[i] === 0));
+ck('窗口关闭或无台账格子恒 0', idle.every((i) => lit.slots[i] === 0));
 ck('summary 只报真实来源', lit.lit.every((n) => ['QIANDAO', 'AD', 'ZHANLING', 'LIEREN_BUJI', 'CAREER_STATION_ORDER'].includes(n)));
 
 let pass = 0;

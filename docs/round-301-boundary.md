@@ -169,3 +169,100 @@ HOT_PORT=9100 OLD_PORT=19100 LOG_DIR=$LOGDIR bash tools/acceptance.sh
   - 快速回放门禁（1..3000）：`actors=92.8%`（579/624），四技能中位偏差 1.3%~3.9%，`OFFICIAL_REPLAY_GREEN`。
   - 受影响单跑探针：`plot1395`（unit 35/35 + e2e 18/18）、`tbcrelive`（unit 26/26 + e2e 11/11）、`wallet_attrs`（39/39）。
 
+
+## r313 追加（Stage 1–3b：重登补漏 / 登录态任务推进 / 面板形状 / 托管推送门控）
+
+> 全部以官服实录为唯一准绳。同号字段级差异（`20261124-s1` 行 1..3000）**64 → 58**，
+> 目标协议 `401/402/406/407/482/531/657/658/1062/1521/1532/1533/1867` 全部退出差异清单。
+
+### Stage 1 — 重登补漏与高频背包流
+
+- **重登漏推 `S2C_49`**：`enterRole` 之前只重置 `ctx.extPushed`，漏了 `ctx.versionInfoPushed`
+  ⇒ 全段 3 次登录里 `S2C_4` x3 而 `S2C_49` x1。现 `enterRole` 一并重置
+  （`versionInfoPushed=false` / `redAt=now`），`20261123-1920-relogin` 5 次重登实测
+  `S2C_3 x5 / S2C_4 x5 / S2C_49 x5`，`actors=99.9%`。
+- **背包/增量 ItemInfo 统一序列化**（`bagItemInfoOf`）：
+  - `S2C_8`（全量）带 `createTime`、**不带** `tarIndexX/Y`；非装备只发基础 8 字段；
+    装备补 `mainAttr/specificAttr/appAttr/itemLv/zhanli/isRandomAttr/upgradeJieji/refineJieji/
+    upgradeEquipLv/huanHEquipId/reForgeCount/needLv/leapEquipLv/source/start/fuhuaType`。
+  - `S2C_10`（增量）不带 `createTime`、`tar == curr` 且 `uptList` 显式带 `isLock`/`isRandomAttr`
+    （官服 465 条 upt 样本全是这 10 个字段）；拾取链路 `operate=0`。
+  - `delList` 保留：官服 1128 帧里 `delList` 只在**背包/银行内移动**（`operate` 语义）出现，
+    删除物品走「数量归零的 uptList」而不是 delList ⇒ 我们的 delList 是移动/卸下路径在用的，
+    与官服同语义，**没有盲目删除**。
+- **`S2C_531`（活动红点）**：官服快照是 **22 格**，0..20 带 `it`、第 21 格是空 `IntMsg{}`；
+  我们原来发 18 格 `{it}`。现按 `HuoDongType`（client-hot/Const.ts）铺到 19
+  （18=WYHD_JINRONG_JIJIN/fund 5001、19=WYHD_FUBEN_JIJIN/fund 6001），20/21 为官服扩展位；
+  第 21 格按要求发空对象（多发 `it` 会报「我方多字段」）。红点来源全部真台账：
+  16..19 走 `WYHDFundDlg.fundTypeArr=[2001,2002,5001,6001]` + `activityOpenTimeData` 窗口 +
+  `fundData.conditionPara` 达标未领，**没有补 0 拟合**。周期推送按官服实测 ~22s
+  （`20261124-s1` 147 帧相邻间隔中位 22.1s）。
+
+### Stage 2 — 登录态/进度驱动任务推送（全部由配置 + 玩家进度驱动）
+
+- `S2C_1062`（道士 `DaoShiRenWuData`）：`dspDaoshiProgressPushes` 逐行按 `finishCondition`
+  （`F_PlayerLv`/`F_PlayerFight`…）+ 真实进度生成；登录、升级、战力变化三处触发。
+- `S2C_657/658`（轮值 `LbXiaoFeiData`/`LbLeijiData`）：`lzLoginTaskPushes` 按本活动子表
+  （`huoDongType=laobing_01`）+ 领取台账过滤。
+- `S2C_1532`（命运序章 `FateChessboardRwData`）：`fateTaskPushes` 按 `finishCondition`
+  （`F_PlayerFight` 用 `zhanliOf` 真战力、`F_EverydaySignin` 用签到台账）生成，
+  `list[0]` 带真实进度 it2（官服样本 it2=1181 就是战力值）。
+- `S2C_90`（藏品卡数量增量）：`ItemData.mainType===13` 的入包/变更即推，数量取 `countItem`。
+- `S2C_1867`（巅峰榜页签）：补 `strValue2` = 本期结束毫秒（`rkEndMs`），升级时复推。
+- 收口效果：以上 5 号在 `diff-report` 中**完全消失**（同号数 109→113，有差异 64→58）。
+
+### Stage 3a — 面板形状（7 号，逐个对官服载荷）
+
+| 号 | 官服实测形状 | 本轮动作 |
+| --- | --- | --- |
+| `401` | `{list:[…16 条], type:0}` / `{list:[…8 条], type:1}` | 补 `type`（HOT），`it=1` 走 `TbcMonsterPointData`（新增 `loadTbcBossPoints`）；`405` 只在 `it=0` 推 |
+| `482` | `mingwang` **4 行** = id('1'/'2') × (type 3 英雄 + type 2 自身) | 由 2 行扩到 4 行，id/type/playerId 与 `initDshiGuanData` 的 id→type→playerId 三层 Map 对齐 |
+| `72` | `list[].list[].ItemsResp.items[]` 带 8 件已穿戴实例 | 补 `ItemsResp`（bag 2/3 装备，走统一 `bagItemInfoOf`） |
+| `1336` | `{type, endTime:0}`，**无 gift** | 见「未收口」 |
+| `504` | `goodOrders` 每档 **4 条**，**无 orderInfos** | 见「未收口」 |
+| `1533` | `robotTask[].list[0].it2` = 真实进度（1181/0） | `fateTaskPayload` 每行补 `list[0]`（`it1=0`，`it2=进度`） |
+| `1521` | 只有 `loginDays/awards/hdEndTime` | 去掉 `difday` |
+
+### Stage 3b — 托管推送严格门控（404/406/407）
+
+- **官服证据**：`20261124-s1` 全段（从未发 `C2S_402/403`）`S2C_406/407 = 0 帧`；
+  `20261123-1902`（`C2S_403` 存设置 → `C2S_402{it:0}` 开托管）`406 x5935 / 407 x6694`，
+  且 `406` 与每次击杀成对出现。⇒ 这两个号**必须由托管开关门控**。
+- **实现**：`C2S_402` 现在真正落状态 —— `it=0` 开（`ctx.tuoGuanOn=true`，记 `tuoGuanAt`、
+  清零统计）、`it=1` 停；`404` 的 `status` 改为 `tuoGuanOn ? 1 : 0`
+  （客户端 `AIManager.updateGuajiInfo` 里 `playerData.tuoGuanStatus = t.status`，只有 1 算托管中）；
+  `406/407` 只在开托管时发；击杀时 `tuoguanKillReport` 逐刀推
+  `406(type=15: 时间@怪物tId@10010,exp;10002,money;item,count)` + `407`。
+- `407` 的 `moneyRate/expRate` 用官服同款口径 `累计 / 已挂秒数 × 3600`（实录三条样本
+  `exp=7→3500/h`、`14→1750/h` 完全吻合），不套拟合常数。
+- **门禁实测**：`20261124-s1` 1..3000 回放 `S2C_404 x1 / 406 x0 / 407 x0`，与官服
+  （`404 x1`、`406/407 x0`）**逐帧一致**；`check-a3social` 新增三条断言锁死
+  「未开托管不发 → 开托管发 → 停托管又不发」。
+
+### 未收口（各自独立取证项，禁止盲改）
+
+1. **`S2C_504`**：官服 `goodOrders` 每档 4 条且**整包没有 `orderInfos`**；我们的 `orderInfos`
+   是本仓库订单板的唯一数据源（`501/502/503` 全链依赖它）。删掉会让面板空板 ⇒ 需要先把
+   「官服订单板从哪条帧填充」取证清楚（候选：`501` 回包逐格填）。**未改**。
+2. **`S2C_1336`**：官服只回 `{type,endTime}`（0 行 gift），我们的 `gift` 是礼包页唯一数据源；
+   `ReturnActivityLBView.showPanelData` 直接 `e.gift` 遍历，删字段会让真机面板空 ⇒ 需先取证
+   礼包行来源（`1337/1338`）。**未改**。
+3. **`S2C_72` 的 `specificAttr/appAttr` 缺口 = 回放夹具缺口**（不是协议形状问题）：
+   官服 8 件实例的洗练值在 `S2C_1/72` 帧里（如 `F02000005` `specificAttr=18/13`、
+   `appAttr=14/16`），而 `replay-official --equip` 规格只带 `minAtk/maxAtk/def`。
+   收口动作：把 `--equip` 规格扩成带 `specificAttr/appAttr`，值从官服帧提取。
+4. **`S2C_404` 的 `items/logs/logtj`**：官服该帧承载的是**历史托管台账**（本仓库尚无托管背包
+   bag 7 的产出链），当前我们如实给空。属「未实现功能」而非协议形状偏差。
+
+### 分级验证（本轮实测）
+
+- 快速回放门禁（`1..3000`）：`actors=92.9%`（585/630），四技能中位偏差 0.5%~4.0%，
+  `OFFICIAL_REPLAY_GREEN`；同号字段差异 **64 → 58**。
+- 单跑探针：`plot1395` 18/18、`tbcrelive` 11/11、`wallet_attrs` 39/39、`slot_sync` 71/71、
+  `a3social` 26/27、`b2batch` 34/36；单元：`redpoint` 23/23、`fate` 95/95、`dashiguan` 27/27、
+  `charstate` 15/15、`socialstate` 15/15、`tuoguanex` 78/78、`miscact` 70/70、`fwdsp` 110/110、
+  `rank` 76/76、`lunzhi` 51/51、`m1a` 44/44；静态：`COVERAGE_GATE_GREEN`（1002/1007 C2S、
+  822/846 S2C）、`PROTO_COMPAT_FULL_OK`。
+- **两处既有假红（与 r313 无关，已用 `git stash` 在 HEAD 复现）**：`a3social` 的
+  `272 回显刷新地图`（`gbBox` 只认公会 BOSS 图，探针用 `MonsterPointData[0]=m1003`）、
+  `b2batch` 的 `472 绑定金入账` 与 `477 code=0`（共享 `world.json` 已被历轮消耗）。

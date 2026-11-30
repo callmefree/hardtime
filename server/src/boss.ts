@@ -10,10 +10,10 @@ export interface BossPoint {
 }
 
 let cache: BossPoint[] | null = null;
+let tbcCache: BossPoint[] | null = null;
 
-export function loadBossPoints(): BossPoint[] {
-  if (cache) return cache;
-  const p = new URL('../data/config/MonsterPointData.txt', import.meta.url).pathname;
+function parseBossTable(file: string, defaultType: number): BossPoint[] {
+  const p = new URL(`../data/config/${file}`, import.meta.url).pathname;
   const lines = readFileSync(p, 'utf8').split(/\r?\n/).filter(Boolean);
   const head = lines[0].split('`');
   const idx = (name: string) => head.indexOf(name);
@@ -22,14 +22,24 @@ export function loadBossPoints(): BossPoint[] {
     const cols = line.split('`');
     const id = cols[idx('id')];
     if (!id) continue;
+    const typeIdx = idx('type');
     out.push({
       id,
       bossId: cols[idx('bossId')] ?? '',
       mapId: cols[idx('mapId')] ?? '',
       openLv: Number(cols[idx('openLv')] || 0),
-      type: Number(cols[idx('type')] || 0),
+      type: typeIdx >= 0 ? Number(cols[typeIdx] || defaultType) : defaultType,
     });
   }
-  cache = out;
   return out;
+}
+
+export function loadBossPoints(): BossPoint[] {
+  if (!cache) cache = parseBossTable('MonsterPointData.txt', 0);
+  return cache;
+}
+
+export function loadTbcBossPoints(): BossPoint[] {
+  if (!tbcCache) tbcCache = parseBossTable('TbcMonsterPointData.txt', 1);
+  return tbcCache;
 }

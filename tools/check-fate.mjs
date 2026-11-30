@@ -72,7 +72,7 @@ if (UNIT) {
   ck('1521 第 1 天可领（state 2）', s1.awards[0].state === 2);
   ck('1521 第 2 天未到（state 5）', s1.awards[1].state === 5);
   ck('1521 hdEndTime 是毫秒字符串', typeof s1.hdEndTime === 'string' && Number(s1.hdEndTime) > 1e12);
-  ck('1521 loginDays=1 / difday=6', s1.loginDays === 1 && s1.difday === 6);
+  ck('1521 loginDays=1 且不下发 difday（官服 wire 无该字段）', s1.loginDays === 1 && s1.difday === undefined);
   const c1 = F.fateSigninClaim(p0, '1');
   ck('1522 领第 1 天成功', c1.ok === true && c1.id === 1 && c1.strs[0] === '1');
   ck('1522 奖励带 3 件（含 10004 绑钻）', c1.grants.length === 3 && c1.grants.some((g) => g[0] === '10004'));

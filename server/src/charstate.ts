@@ -292,6 +292,7 @@ export const CS_STRENGTH_HERO = 3;
 export interface CsStrengthInput {
   playerId: string;
   strengLvs?: Record<string, number>;
+  equips?: Record<string, unknown>[];
 }
 
 function strenLevel(p: CsStrengthInput, weidu: number, part: number): number {
@@ -326,9 +327,9 @@ export function csStrengthVerList(p: CsStrengthInput, opts?: { verNums?: number[
   const hero = !(opts && opts.hero === false);
   const list = verNums.map((verNum) => {
     const one: Record<string, unknown>[] = [
-      { type: CS_STRENGTH_ADV, playerId, zbStrengLvs: strenGroups(p), suitLv: 0 },
+      { type: CS_STRENGTH_ADV, playerId, zbStrengLvs: strenGroups(p), suitLv: 0, ItemsResp: { items: verNum === 0 ? (p.equips ?? []) : [] } },
     ];
-    if (hero) one.push({ type: CS_STRENGTH_HERO, playerId, zbStrengLvs: strenGroups(null), suitLv: 0 });
+    if (hero) one.push({ type: CS_STRENGTH_HERO, playerId, zbStrengLvs: strenGroups(null), suitLv: 0, ItemsResp: { items: [] } });
     return { verNum: i32(verNum), list: one };
   });
   return { list };

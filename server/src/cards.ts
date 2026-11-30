@@ -77,8 +77,7 @@ export function cardsPayload(
       status,
       lv: s?.lv ?? 0,
       star: s?.star ?? 0,
-      num: String(s?.num ?? 0),
-      sum: String(1),
+      ...(s?.num ? { num: String(s.num) } : {}),
     };
   });
 }

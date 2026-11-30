@@ -93,7 +93,7 @@ const f531 = await A.waitFor(531, 4000);
 const slots = slotsOf(f531);
 ck('登录后收到 S2C_531', !!f531);
 ck('531 只有一条 RedList 且 type==1', !!f531 && Array.isArray(f531.d.list) && f531.d.list.length === 1 && Number(f531.d.list[0].type) === 1);
-ck('531 是完整的 18 格快照', !!slots && slots.length === 18);
+ck('531 是完整的 22 格快照', !!slots && slots.length === 22);
 ck('18 格取值只有 0/1', !!slots && slots.every((v) => v === 0 || v === 1));
 ck('531 不带错误码', !!f531 && f531.code === 0);
 
@@ -155,7 +155,7 @@ if (!adTarget) {
   const f497 = await A.waitFor(531, 3000);
   ck('497 领奖后补推 S2C_531（广告位 ' + adTarget + '）', !!f497);
   const slots2 = slotsOf(f497);
-  ck('补推的 531 仍是 18 格', !!slots2 && slots2.length === 18);
+  ck('补推的 531 仍是 22 格', !!slots2 && slots2.length === 22);
   ck('补推的 531 type 仍为 1', !!f497 && Number(f497.d.list[0].type) === 1);
 }
 

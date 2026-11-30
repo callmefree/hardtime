@@ -25,7 +25,7 @@ import {
   bindSocial, blacklistIds, buildBuilder, cleanupSocial, friendApplyIds, friendIds, friendPayloadOf, onlineIds,
   pushFriendApply, takeFriendApply,
 } from './social.ts';
-import { loadBossPoints } from './boss.ts';
+import { loadBossPoints, loadTbcBossPoints } from './boss.ts';
 import {
   fcClaimFirstClear, fcQingJiaoClaim, fcQingJiaoClaimAll, fcQingJiaoList, fcYiJianQingJiaoPayload,
 } from './fubenclaim.ts';
@@ -219,7 +219,7 @@ import { bsActivate, bsDuoForceUnlock, bsDuoPanel, bsDuoRemold, bsDuoRemoldSave,
 import { fsBody, fsDie, fsHit, fsReset } from './fubenstat.ts';
 import { alipayActivitiesPayload, alipayPcRewardPayload, dxActivitiesPayload, wxActivitiesPayload } from './platformactivities.ts';
 import { adReceiptPayload, alipayClaim, alipayPcClaim, dxDesktopClaim, wxClubClaim, wxInviteBind, zunxiangPayload as zunxiangListPayload } from './platad.ts';
-import { dspAwardsOf, dspBindInvite, dspChooseVocation, dspDaoshiClaim, dspDaoshiPayload, dspDaoshiRowPayload, dspFuliClaim, dspFuliPayload, dspInviteCode, dspInviteCodeValid, dspInvitePayload, dspInvitedCountOf, dspResolveCode } from './fwdsp.ts';
+import { dspAwardsOf, dspBindInvite, dspChooseVocation, dspDaoshiClaim, dspDaoshiPayload, dspDaoshiProgressPushes, dspDaoshiRowPayload, dspFuliClaim, dspFuliPayload, dspInviteCode, dspInviteCodeValid, dspInvitePayload, dspInvitedCountOf, dspResolveCode } from './fwdsp.ts';
 import { prizeIdPayload, zhuanPanPayload, zhuanPanResetPayload } from './springprize.ts';
 import { dreamPanelPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } from './mainmanager.ts';
 import { corraActivatePayload, corraCarryPayload, corraListPayload, daTingRolePayload } from './qqhall.ts';
@@ -348,7 +348,7 @@ import { tbcGuiNaRankPayload } from './tbcrank.ts';
 // 注意：lzInfoPayload / lzGuiNaPayload / lzFishCountPayload 在 tbclunzhi.ts（第 151 轮 TBC 换皮）里已有同名导出，这里必须用别名避免重复声明（node 语法检查查不出，只有真启动才报 SyntaxError）。
 import {
   lzClaim, lzFishCountPayload as lzXhFishCount, lzFishShopList,
-  lzGuiNaPayload as lzXhGuiNa, lzInfoPayload as lzhPanelPayload,
+  lzGuiNaPayload as lzXhGuiNa, lzInfoPayload as lzhPanelPayload, lzLoginTaskPushes,
 } from './lunzhi.ts';
 import {
   gmBuildCtx, gmCancelSign, gmClaimHof, gmHofPayload, gmInfoPayload, gmMonthActive, gmMonthMapId,
@@ -454,7 +454,7 @@ import {
 import {
   fateActStatePayload, fateGiftBuy, fateGiftPayload, fateMibaoOpen, fateMibaoPayload, fateMibaoPick,
   fateMibaoReset, fateQipanDice, fateQipanMove, fateQipanPayload, fateQipanSurprise, fateShopBuy,
-  fateShopPayload, fateSigninClaim, fateSigninPayload, fateTaskClaim, fateTaskPayload, fateTaskPush,
+  fateShopPayload, fateSigninClaim, fateSigninPayload, fateTaskClaim, fateTaskPayload, fateTaskPush, fateTaskPushes,
 } from './fate.ts';
 import {
   tbCostItems, tbDonate, tbGiftClaim, tbGiftPayload, tbOpenPayload, tbPanelPayload, tbRankClaim,
@@ -700,6 +700,17 @@ interface Ctx {
   maxHp: number;
   /** 第 269 轮：state 类任务上次复核时间（aiStep 里 2 秒一次） */
   taskTickAt?: number;
+  /** r313：上次定期下发 S2C_531 活动红点时间 */
+  redAt?: number;
+  /** r313（Stage 3b）：托管是否运行中（C2S_402 it=0 开 / it=1 关）。406/407 只在运行中下发。 */
+  tuoGuanOn?: boolean;
+  /** r313：本次托管开始时刻（官方 404 startTime 口径） */
+  tuoGuanAt?: number;
+  /** r313：托管累计统计（官方 407 GuJiStatistics 口径：钱/经验/怪数/boss 数） */
+  tuoGuanStats?: { money: number; exp: number; monsterNum: number; bossNum: number };
+  /** r313：上次任务进度推送时的等级/战力（变更才推 1062/1532/1867） */
+  lastTaskLv?: number;
+  lastTaskZhanli?: number;
   /** 玩家是否处于死亡状态（死亡时不再被怪追打） */
   dead?: boolean;
   /** 第 267 轮：上一次下发的战斗属性指纹（minAtk/maxAtk/defense），变了才补推 1/3/2 三键 */
@@ -9992,18 +10003,20 @@ const handlers: Record<number, Handler> = {
     ctx.log("PARTNER 1841 " + p.name + " id=" + id + " ok=" + ok);
   },
   // ---- 收尾：最后几条「客户端会发」的消息 ----
-  // 401 稀有 Boss 面板 BossPanelResp{list:Int3StrMsg{intValue=状态(0 存活),intValue2=刷新秒,intValue3=次数,strValue=点位 id}}
+  // 401 稀有 Boss 面板 BossPanelResp{list:Int3StrMsg{intValue=状态(0 存活),intValue2=刷新秒,intValue3=次数,strValue=点位 id}, type=页签}
   401: (_d, ctx, uuid) => {
-    const list = loadBossPoints().map((b) => ({ strValue: b.id, intValue: 0, intValue2: 0, intValue3: 1 }));
-    ctx.send(401, { list }, 0, uuid);
+    const tabType = Number((_d as { it?: number } | undefined)?.it ?? 0);
+    const pts = tabType === 1 ? loadTbcBossPoints() : loadBossPoints();
+    const list = pts.map((b) => ({ strValue: b.id, intValue: 0, intValue2: 0, intValue3: 1 }));
+    ctx.send(401, { list, ...(isHot() ? { type: tabType } : {}) }, 0, uuid);
     // 第 189 轮 Batch-A3：S2C_405 稀有精英刷新（Int2StrMsg）。客户端 BossManager.refreshBoss
     // 按 strValue=MonsterPointData.id 更新存活状态（intValue 0=存活）、intValue2 是**秒**（自己 ×1000）。
     // 服务端没有 BOSS 重生计时器，就按面板同一份事实（全部存活、剩余 0 秒）逐点同步一帧；
     // 只在 it=0 的那次请求发（客户端初始化会连发 it=0 / it=1 两次，避免重复 16 帧）。
-    if (Number((_d as { it?: number } | undefined)?.it ?? 0) === 0) {
+    if (tabType === 0) {
       for (const b of loadBossPoints()) ctx.send(405, ssBossRefresh(b.id, true, 0), 0, 0);
     }
-    ctx.log(`BOSS PANEL n=${list.length}`);
+    ctx.log(`BOSS PANEL type=${tabType} n=${list.length}`);
   },
   // 217 跨服经验加成提示（无请求体 → Int2Str2Msg，HOT-only）
   // 客户端 MainMiniMap.btnexpkf：默认区读 intValue/strValue，TBC 区读 intValue2/strValue2；
@@ -11061,16 +11074,29 @@ const handlers: Record<number, Handler> = {
     ctx.log('AD DATA slots=' + list.length + ' left=' + list.map((x) => x.intValue).join(','));
   },
   // ---- 404 挂机面板 GuaJiInfoResp ----
-  404: (d, ctx, uuid) => {
+  // r313（Stage 3b）：404 的 status 就是客户端的托管状态权威（AIManager.updateGuajiInfo 里
+  //   `p.playerData.tuoGuanStatus = t.status`，只有 1 才视为「托管中」）。所以这里如实给
+  //   ctx.tuoGuanOn ? 1 : 0，不再固定 0，也不再凭空给 2（官服的 2 是「上一段托管已结束」的历史态，
+  //   本仓库没有持久化托管历史，给 2 就是编造）。
+  // 406/407 严格门控：官服 20261124-s1（全段没发过 C2S_402/403）里 406/407 恒 0 帧；而
+  //   20261123-1902（有 402 开托管）里 406 x5935 / 407 x6694。未开托管时多发一帧都是失真。
+  404: (_d, ctx, uuid) => {
     const p = ctx.player;
-    // 第 189 轮 Batch-A3：406 挂机日志 + 407 挂机统计，随面板一起下发。
-    // 406 的 des 首个 %s 被时间吃掉，type=1（开始托管）文案只剩 0 个参数，正好与空 parts 对齐。
-    // 407 没有挂机会话，全部字段如实给 0（客户端 MyUtils.formatNum2 只要求可转数字的字符串）。
-    ctx.send(406, ssGuaJiLog(1, []), 0, 0);
-    ctx.send(407, ssGuaJiStatistics({}), 0, 0);
+    const on = !!ctx.tuoGuanOn && !!p;
+    const st = ctx.tuoGuanStats ?? { money: 0, exp: 0, monsterNum: 0, bossNum: 0 };
+    if (on) {
+      // 官方打开面板时会补一条「开始托管」日志（type=1，文案只有时间一个占位）。
+      ctx.send(406, ssGuaJiLog(1, []), 0, 0);
+      ctx.send(407, ssGuaJiStatistics(guaJiStatsBody(ctx, st)), 0, 0);
+    }
     // 第 189 轮 Batch-B2：guajiSet 必须是完整 6 字段 GuaJiSet（原 {} 会让客户端 AIManager 的
     // .sort()/.indexOf/.push 直接崩），统一由 tuoguanex.ts 的 teGuaJiInfoResp 兜默认值。
-    ctx.send(404, teGuaJiInfoResp(p?.tuoGuanSet, { player: p, now: Date.now() }), 0, uuid);
+    ctx.send(404, teGuaJiInfoResp(p?.tuoGuanSet, {
+      player: p,
+      now: ctx.tuoGuanAt ?? Date.now(),
+      mapId: String(p?.mapId ?? ''),
+      status: on ? 1 : 0,
+    }), 0, uuid);
   },
   // 321 副本 Boss 面板：客户端要读 bossInfo[0].tId，空数组会抛 TypeError
   // ([PAT]dispatch 321 Cannot read properties of undefined (reading 'tId'))。
@@ -12404,49 +12430,16 @@ const handlers: Record<number, Handler> = {
   35: (d, ctx, uuid) => enterRole(ctx, String(d?.reconnetUseId ?? d?.str ?? ''), uuid),
   38: (d, ctx, uuid) => enterRole(ctx, String(d?.str ?? ''), uuid),
 
-  // C2S_8 IntMsg{it: bagId} -> S2C_8 ItemsResp (empty bag for now)
+  // C2S_8 IntMsg{it: bagId} -> S2C_8 ItemsResp
   8: (d, ctx, uuid) => {
     const it = Number(d?.it ?? 0);
     ctx.bagsAnswered.add(it);
-    // weidu 0 = 主背包；其余（装备包/仓库/...）先回空表
     const bagItems = ctx.player ? ctx.player.items.filter((it2) => effectiveBag(it2) === it) : [];
-    // 第244轮：食物(packageType=5)下发到 weidu=5，与客户端 getAllItemCountById/useItemById 的查询维度一致。
-    // 第 225 轮：非银行背包也回真实格子号（savefix 已把 slot 修成容量内唯一），
-    // 再统一经 slotViewOf 保证不撞格、越界件不覆盖可见格。
-    // 第244轮：食物必须沿用存档原始 slot —— 客户端 changeItemInfo 按 [currIndexX][currIndexY]
-    // 定位道具，登录全量(S2C_8)与增量(S2C_10)坐标必须同源，否则同一 tempId 落两格、数量翻倍。
-    // 食物存 bag=0（cap 560），slot 对主背包合法；slotViewOf 会按食物包 cap=48 重映射(295→4)
-    // 导致与增量的原始 slot 不一致，故食物直接用原始 slot。
     const bagView = it === 5
       ? bagItems.map((it2) => (typeof it2.slot === 'number' && it2.slot >= 0 ? it2.slot : 0))
       : slotViewOf(bagItems, it);
     const items = ctx.player
-      ? bagItems.map((it2, i) => {
-        const equipInfo = isEquipId(it2.tempId) ? getEquip(it2.tempId) : null;
-        return ({
-          tempId: it2.tempId,
-          uuid: it2.uuid,
-          count: it2.count,
-          createTime: String(ctx.player!.createdAt),
-          // initItemInfo 用 itemsInfo[currIndexX][currIndexY] 存放，
-          // 所以 currIndexX 是背包维度、currIndexY 才是格子序号。
-          // 银行（6）必须回真实 slot：BankDlg.updateBank() 把道具按全局格子序号摆好后
-          // 按 [页起点, +页容量) 切片，用稠密下标会让所有道具都挤到第 0 页。
-          // 第244轮：食物下发到 effectiveBag(it)=5，与上面的过滤一致；存档 bag 不变。
-          currIndexX: effectiveBag(it2),
-          currIndexY: bagView[i],
-          tarIndexX: effectiveBag(it2),
-          tarIndexY: bagView[i],
-          // 装备一律按「已绑定」下发：ItemManager.putOnEquip 里 isBind != 1 会先弹
-          // 「装备后将与你绑定…」确认框，单机环境没有交易，直接走直通发送 C2S_52。
-          isBind: equipInfo ? 1 : 0,
-          isLock: 0,
-          itemLv: equipInfo?.needLv || 1,
-          zhanli: equipInfo?.zhanli || 0,
-          // 装备配置里 zhanli 列是空的（随机属性装备由实例决定），不置 isRandomAttr=1 客户端会拿空串求和 → 战力显示 NaN
-          isRandomAttr: 1,
-          mainAttr: equipInfo?.mainAttr ?? [],
-        }); })
+      ? bagItems.map((it2, i) => bagItemInfoOf(it2, effectiveBag(it2), bagView[i], ctx.player!.createdAt, { forList: true }))
       : [];
     ctx.send(8, { weidu: it, items }, 0, uuid);
     if (ctx.bagsAnswered.size >= BAG_IDS.length && !ctx.extPushed) pushExtend(ctx);
@@ -12843,6 +12836,7 @@ const handlers: Record<number, Handler> = {
     if (!p) return;
     const want = (Array.isArray(d?.uuid) ? d.uuid : []) as string[];
     const addList: Record<string, unknown>[] = [];
+    const uptList: Record<string, unknown>[] = [];
     const removed: string[] = [];
     let gotMoney = 0;
     for (const id of want) {
@@ -12856,31 +12850,40 @@ const handlers: Record<number, Handler> = {
         gotMoney += drop.count;
         continue;
       }
-      let rec = p.items.find((it) => it.tempId === drop.tId && (it.bag ?? 0) === 0);
-      if (rec) rec.count += drop.count;
-      else {
-        rec = { uuid: id, tempId: drop.tId, count: drop.count, bag: 0, slot: firstFreeSlot(p.items, 0) };
+      if (isEquipId(drop.tId)) {
+        const slot = firstFreeSlot(p.items, 4);
+        const rec = { uuid: id, tempId: drop.tId, count: drop.count, bag: 4, slot };
         p.items.push(rec);
+        addList.push(bagItemInfoOf(rec, 4, slot, p.createdAt, { withTar: true }));
+        continue;
       }
-      // 第 225 轮：原来用 p.items.length-1 / 全局 findIndex 当格子号（稠密序号 ≠ 格子号）。
-      const slot = typeof rec.slot === 'number' ? rec.slot : firstFreeSlot(p.items, 0);
-      addList.push({
-        tempId: rec.tempId, uuid: rec.uuid, count: rec.count,
-        createTime: String(p.createdAt),
-        // currIndexX = 背包维度(0=主背包)，currIndexY = 格子序号
-        currIndexX: 0, currIndexY: slot, tarIndexX: 0, tarIndexY: slot,
-        isBind: 0, isLock: 0, itemLv: 1, zhanli: 0,
-      });
+      let rec = p.items.find((it) => it.tempId === drop.tId && (it.bag ?? 0) === 0);
+      if (rec) {
+        rec.count += drop.count;
+        uptList.push(itemEntry(rec, { isBind: 1, isLock: Number(rec.lock ?? 0), isRandomAttr: 0 }));
+      } else {
+        const slot = firstFreeSlot(p.items, 0);
+        rec = { uuid: id, tempId: drop.tId, count: drop.count, bag: 0, slot };
+        p.items.push(rec);
+        addList.push(bagItemInfoOf(rec, effectiveBag(rec), slot, p.createdAt, { withTar: true }));
+      }
     }
     world.save();
     // 官服拾取四连帧顺序（20261124-s1 三次拾取实测）：21（移除地上实体）→ 10（入包）→ 15（货币）→ 55（回执）
     if (removed.length) ctx.send(21, { strs: removed }, 0, 0);
-    if (addList.length) ctx.send(10, { addList, delList: [], uptList: [], operate: 1 }, 0, 0);
+    if (addList.length || uptList.length) {
+      ctx.send(10, { addList, delList: [], uptList, operate: 0 }, 0, 0);
+      const cardIds = new Set<string>();
+      for (const e of [...addList, ...uptList]) {
+        const tid = String(e.tempId ?? '');
+        if (tid && !cardIds.has(tid)) { cardIds.add(tid); pushCardItemCount(ctx, p, tid); }
+      }
+    }
     if (gotMoney > 0) {
       pushCurrencyPack(ctx, p);
       ctx.send(33, wvInt2Msg(0, 13), 0, 0);
     }
-    if ((removed.length || addList.length || gotMoney > 0) && isHot()) {
+    if ((removed.length || addList.length || uptList.length || gotMoney > 0) && isHot()) {
       const row6 = tgRowOf('6');
       if (row6) ctx.push(411, tgTaskBody(p, row6), 0, 0);
       pushFullPlayerSnapshot(ctx);
@@ -12888,7 +12891,7 @@ const handlers: Record<number, Handler> = {
     ctx.send(55, { uuid: [] }, 0, uuid);
     // 第 289 轮：「交物品」类任务（F_SubmitItem）以前只能等 aiStep 的 2 秒节流 tick 复核，
     //   拾取后进度条要延迟 0~2s 才动。这里拾到东西立刻复核一次（没变化的不会推帧）。
-    if (addList.length) refreshStateTasks(ctx, 'pickup');
+    if (addList.length || uptList.length) refreshStateTasks(ctx, 'pickup');
   },
 
   // C2S_6 UseItemReq{tid, count, uuid, indexNum}：使用道具（无配对响应，
@@ -12937,7 +12940,7 @@ const handlers: Record<number, Handler> = {
         : [],
       uptList: removed
         ? []
-        : [{ uuid: it.uuid, tempId: it.tempId, count: it.count, currIndexX: effectiveBag(it), currIndexY: slot, tarIndexX: effectiveBag(it), tarIndexY: slot, isBind: 0 }],
+        : [itemEntry(it, { isBind: 1, isLock: Number(it.lock ?? 0), isRandomAttr: 0 })],
       operate: 1,
     }, 0, 0);
   },
@@ -14045,18 +14048,28 @@ const handlers: Record<number, Handler> = {
     ctx.log(`FORGE 62 jicheng ${ia.tempId}(${a}) <-> ${ib.tempId}(${b}) stone=${ia.stone ?? 0}/${ib.stone ?? 0}`);
   },
   402: (d, ctx, uuid) => {
-    // 第 219 轮定性：托管开关确认，不是状态查询。本仓库没有服务端托管会话 ——
-    //   * 404 的 status 由 teGuaJiInfoResp 恒给 0（server/src/tuoguanex.ts），store.ts 没有「托管运行中」字段；
-    //   * 全仓没有往 bag 7（TE_TUOGUAN_BAG）写产出的地方，tuoguanex.ts 只在 teBagItems 里读它。
-    // 客户端契约：AIManager 的 S2C_402 只在 1==e.it 时把 playerData.tuoGuanStatus 置 0（取消托管）；
-    // TuoGuanInfoDlg 也只在 1==e.it 时收托管背包；it=0 只表示「设置已保存」（403 已落库），无副作用。
-    // 所以只回 1 / 0 两个语义值：1 = 确认取消，其它与缺值 = 不取消。原来把任意数原样回显，
-    // 会让客户端收到无意义的 it（落进 1==e.it 之外的死分支）；仍保持「零值非空帧」——
-    // addEvent 层回调直接解引用 body（e.it），空 ack 会让 body=null 触发 TypeError（见上方注释）。
+    // 第 219 轮定性：托管开关确认，不是状态查询。
+    // 客户端契约（client-hot/AIManager.ts 的 S2C_402 消费点，逐字）：
+    //   if (1==e.it) { playerData.tuoGuanStatus=0; … resetData(); }
+    //   else        { playerData.tuoGuanStatus=1; 记录 mapId/gjPoint; startGuaJi(); }
+    // 所以 it=0 是**开启托管**、it=1 是**停止托管**。r313（Stage 3b）把这条状态真正落到 session 上：
+    // 官方 20261123-1902 / 1920-relogin 的实录里 C2S_402{it:0} 之前 406/407 一帧都没有，之后
+    // 406 随每次击杀一条、407 每刀一条地喷出来（x5935 / x6694）；而没开过托管的 20261124-s1
+    // 全段 406/407 恒 0 帧。⇒ 406/407 必须严格由本开关门控，否则「未开托管多喷帧」。
     const v = d ? d.it : undefined;
     const cancel = v === 1 ? 1 : 0;
+    if (ctx.player) {
+      if (cancel) {
+        ctx.tuoGuanOn = false;
+        ctx.log('TUOGUAN 402 stop ' + ctx.player.name + ' stats=' + JSON.stringify(ctx.tuoGuanStats ?? {}));
+      } else {
+        ctx.tuoGuanOn = true;
+        ctx.tuoGuanAt = Date.now();
+        ctx.tuoGuanStats = { money: 0, exp: 0, monsterNum: 0, bossNum: 0 };
+        ctx.log('TUOGUAN 402 start ' + ctx.player.name);
+      }
+    }
     ctx.send(402, { it: cancel }, 0, uuid);
-    if (cancel) ctx.log('TUOGUAN 402 cancel ' + (ctx.player?.name ?? '?'));
   },
   498: (d, ctx, uuid) => {
     const v = d ? d.it : undefined;
@@ -14732,10 +14745,10 @@ const handlers: Record<number, Handler> = {
           if (minAtkW > 0) mainAttrW.push({ strValue: 'minAttackVal', strValue2: String(minAtkW) });
           if (maxAtkW > 0) mainAttrW.push({ strValue: 'maxAttackVal', strValue2: String(maxAtkW) });
           if (defW > 0) mainAttrW.push({ strValue: 'defenseVal', strValue2: String(defW) });
-          p.items.push({ uuid, tempId: eqId, count: 1, bag: bagW, slot, itemLv: itemLvW || undefined, mainAttr: mainAttrW.length ? mainAttrW : undefined });
-          const info = getEquip(eqId);
+          const rec: ItemRecord = { uuid, tempId: eqId, count: 1, bag: bagW, slot, itemLv: itemLvW || undefined, mainAttr: mainAttrW.length ? mainAttrW : undefined };
+          p.items.push(rec);
           ctx.send(10, {
-            addList: [{ tempId: eqId, uuid, count: 1, createTime: String(Date.now()), currIndexX: bagW, currIndexY: slot, tarIndexX: bagW, tarIndexY: slot, isBind: 1, isLock: 0, itemLv: itemLvW || info?.needLv || 1, zhanli: info?.zhanli || 0, isRandomAttr: 1, mainAttr: mainAttrW.length ? mainAttrW : (info?.mainAttr ?? []) }],
+            addList: [bagItemInfoOf(rec, bagW, slot, p.createdAt, { withTar: true })],
             delList: [], uptList: [], operate: 1,
           }, 0, 0);
           world.save();
@@ -14946,7 +14959,10 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) return;
     if (!isHot()) return ackCode(ctx, 72, 0, uuid);
-    ctx.send(72, csStrengthVerList({ playerId: p.id, strengLvs: p.strengLvs }), 0, uuid);
+    const equips = p.items
+      .filter((it) => it.bag === 2 || it.bag === 3)
+      .map((it) => bagItemInfoOf(it, it.bag ?? 3, it.slot ?? 0, p.createdAt, { forList: true }));
+    ctx.send(72, csStrengthVerList({ playerId: p.id, strengLvs: p.strengLvs, equips }), 0, uuid);
   },
   86: (d, ctx, uuid) => {
     // Batch-A2：藏品属性汇总（AttrStatisticsResp），只算已激活卡（status=2）的等级成长。
@@ -15530,6 +15546,51 @@ function fundRows(type: number) {
   }));
 }
 
+/** r313：统一的背包/增量 ItemInfo 序列化（S2C_8 不带 tarIndexX/Y 且非装备仅基础字段；S2C_10 不带 createTime 且带 tar==curr） */
+function bagItemInfoOf(
+  it: ItemRecord,
+  bag: number,
+  slot: number,
+  createdAt: number | string,
+  opts?: { forList?: boolean; withTar?: boolean },
+): Record<string, unknown> {
+  const equipInfo = isEquipId(it.tempId) ? getEquip(it.tempId) : null;
+  const base: Record<string, unknown> = {
+    tempId: it.tempId,
+    uuid: it.uuid,
+    count: it.count,
+    ...(opts?.forList ? { createTime: String(createdAt) } : {}),
+    currIndexX: bag,
+    currIndexY: slot,
+    ...(opts?.withTar ? { tarIndexX: bag, tarIndexY: slot } : {}),
+    isBind: equipInfo ? 1 : 1,
+    isLock: Number(it.lock ?? 0),
+  };
+  if (!equipInfo) return base;
+  const mainAttr = it.random?.mainAttr?.length ? it.random.mainAttr : (it.mainAttr?.length ? it.mainAttr : (equipInfo.mainAttr ?? []));
+  const specificAttr = it.random?.specificAttr?.length ? it.random.specificAttr : (equipInfo.specificAttr ?? []);
+  const appAttr = it.random?.appAttr?.length ? it.random.appAttr : (it.appAttr?.length ? it.appAttr : (equipInfo.appAttr ?? []));
+  return {
+    ...base,
+    mainAttr,
+    specificAttr,
+    appAttr,
+    itemLv: it.itemLv ?? equipInfo.itemLv ?? equipInfo.needLv ?? 1,
+    zhanli: equipInfo.zhanli ?? 0,
+    isRandomAttr: equipInfo.random ? 1 : 0,
+    upgradeJieji: it.upLv ?? 0,
+    refineJieji: it.refineJieji ?? 0,
+    upgradeEquipLv: 0,
+    huanHEquipId: it.huanHEquipId ?? '',
+    reForgeCount: it.reForgeCount ?? 0,
+    needLv: equipInfo.needLv ?? 1,
+    leapEquipLv: it.leapEquipLv ?? 0,
+    source: 0,
+    start: { it1: it.star ?? 0, it2: it.starProgress ?? 0 },
+    fuhuaType: it.fuhua?.type ?? 0,
+  };
+}
+
 /** 0 号背包入包 + S2C_10 回执（I 前缀物品与 SC 前缀藏品共用） */
 function pushBag0(ctx: Ctx, tempId: string, count: number): void {
   const p = ctx.player;
@@ -15539,15 +15600,25 @@ function pushBag0(ctx: Ctx, tempId: string, count: number): void {
   if (rec) {
     rec.count += count;
     // 第 225 轮：加 tar==curr，客户端走原地 count 分支（原来会被当成移动到 (0,0)）。
-    ctx.send(10, { uptList: [itemEntry(rec)], addList: [], delList: [], operate: 1 }, 0, 0);
+    ctx.send(10, { uptList: [itemEntry(rec, { isBind: 1, isLock: Number(rec.lock ?? 0), isRandomAttr: 0 })], addList: [], delList: [], operate: 1 }, 0, 0);
   } else {
     const slot = firstFreeSlot(p.items, 0);
     const uuid = `it-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
-    p.items.push({ uuid, tempId, count, bag: 0, slot });
-    ctx.send(10, { addList: [{ tempId, uuid, count, createTime: String(Date.now()), currIndexX: x, currIndexY: slot, tarIndexX: x, tarIndexY: slot, isBind: 1, isLock: 0 }], delList: [], uptList: [], operate: 1 }, 0, 0);
+    const itemRec: ItemRecord = { uuid, tempId, count, bag: 0, slot };
+    p.items.push(itemRec);
+    ctx.send(10, { addList: [bagItemInfoOf(itemRec, x, slot, p.createdAt, { withTar: true })], delList: [], uptList: [], operate: 1 }, 0, 0);
   }
   // 第 189 轮：获得道具提示 S2C_33（客户端只判 it2 > 0 并拼文案，it1 不读）。
   ctx.send(33, wvInt2Msg(0, count), 0, 0);
+  pushCardItemCount(ctx, p, tempId);
+}
+
+/** r313：藏品道具（ItemData.mainType===13，如 I0110108）入包/变更时推 S2C_90 数量增量 */
+function pushCardItemCount(ctx: Ctx, p: PlayerRecord, tempId: string): void {
+  if (!isHot()) return;
+  const def = getItem(tempId);
+  if (!def || def.mainType !== 13) return;
+  ctx.send(90, { list: [{ intValue: countItem(p, tempId), strValue: tempId }] }, 0, 0);
 }
 
 /** 第 168 轮：团本奖励发货。10002 → 钱、10004 → 金（与 943 幻境宝箱同口径），其余数字 id 跳过，
@@ -15614,16 +15685,11 @@ function addItemToBag0(ctx: Ctx, tempId: string, count: number): boolean {
     const bag = 4;
     const uuid = `eq-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
     const slot = firstFreeSlot(p.items, bag);
-    p.items.push({ uuid, tempId, count, bag, slot });
+    const rec: ItemRecord = { uuid, tempId, count, bag, slot };
+    p.items.push(rec);
     const info = getEquip(tempId);
     ctx.send(10, {
-      addList: [{
-        tempId, uuid, count, createTime: String(Date.now()),
-        currIndexX: bag, currIndexY: slot, tarIndexX: bag, tarIndexY: slot,
-        isBind: 1, isLock: 0,
-        itemLv: info?.needLv || 1, zhanli: info?.zhanli || 0, isRandomAttr: 1,
-        mainAttr: info?.mainAttr ?? [],
-      }],
+      addList: [bagItemInfoOf(rec, bag, slot, p.createdAt, { withTar: true })],
       delList: [], uptList: [], operate: 1,
     }, 0, 0);
     ctx.log(`ADD EQUIP ${tempId} ${info?.name ?? '?'} -> bag4#${slot}`);
@@ -15967,6 +16033,35 @@ function pushFullPlayerSnapshot(ctx: Ctx) {
     attrs: fullCombatAttrsOf(p, ctx.hp, ctx.mp, ctx.maxHp, ctx.maxMp, equipLvOf(p), strenBonus(p.strengLvs)),
   }, 0, 0);
   ctx.send(24, wvParamChangeResp(p.id, fullParamAttrsOf(p, r, zhanli)), 0, 0);
+  pushProgressTasks(ctx);
+}
+
+/** r313：由配置表与玩家进度驱动推送 1062（道士）/ 657·658（轮值）/ 1532（命运序章）/ 1867（巅峰榜） */
+function pushProgressTasks(ctx: Ctx, forceLogin = false): void {
+  const p = ctx.player;
+  if (!p) return;
+  const lv = Number(p.lv ?? 1);
+  const zl = zhanliOf(p);
+  const lvChanged = forceLogin || (ctx.lastTaskLv !== undefined && ctx.lastTaskLv !== lv);
+  const zlChanged = forceLogin || (ctx.lastTaskZhanli !== undefined && ctx.lastTaskZhanli !== zl);
+  ctx.lastTaskLv = lv;
+  ctx.lastTaskZhanli = zl;
+  if (forceLogin) {
+    for (const pu of lzLoginTaskPushes(p)) ctx.send(pu.id, pu.body as Record<string, unknown>, 0, 0);
+    if (isHot()) {
+      for (const row of fateTaskPushes(p, ['F_YuanjingRechargeReward', 'F_EverydaySignin'])) {
+        ctx.push(1532, row, 0, 0);
+      }
+    }
+  }
+  if (lvChanged && isHot()) {
+    for (const row of dspDaoshiProgressPushes(p, ['F_PlayerLv'])) ctx.push(1062, row, 0, 0);
+    if (!forceLogin) ctx.send(1867, rkTabList(p, world.allPlayers()), 0, 0);
+  }
+  if (zlChanged && isHot()) {
+    for (const row of dspDaoshiProgressPushes(p, ['F_PlayerFight'])) ctx.push(1062, row, 0, 0);
+    for (const row of fateTaskPushes(p, ['F_PlayerFight'])) ctx.push(1532, row, 0, 0);
+  }
 }
 
 function hasBuff(ctx: Ctx, tId: string) {
@@ -16169,7 +16264,7 @@ function aiStep(ctx: Ctx) {
         ctx.send(10, {
           addList: [],
           delList: removed ? [{ uuid: fit.uuid, tempId: fit.tempId, count: 1, currIndexX: effectiveBag(fit), currIndexY: slot }] : [],
-          uptList: removed ? [] : [{ uuid: fit.uuid, tempId: fit.tempId, count: fit.count, currIndexX: effectiveBag(fit), currIndexY: slot, tarIndexX: effectiveBag(fit), tarIndexY: slot, isBind: 0 }],
+          uptList: removed ? [] : [itemEntry(fit, { isBind: 1, isLock: Number(fit.lock ?? 0), isRandomAttr: 0 })],
           operate: 0,
         }, 0, 0);
       }
@@ -16191,6 +16286,11 @@ function aiStep(ctx: Ctx) {
   }
   // 第 282 轮：剧本战斗时间轴（血线驱动，见 plot.ts PLOT_SCRIPT）
   plotScriptStep(ctx, now);
+  // r313：官服 ~22s 周期推 S2C_531 活动红点快照（按 TIME_SCALE 缩放）
+  if ((now - (ctx.redAt ?? 0)) * TIME_SCALE >= 22000) {
+    ctx.redAt = now;
+    pushRedPoint(ctx);
+  }
   // 本轮已经进入战斗（含仇恨续期）的怪数量，用于 AGGRO_MAX_HOSTILE 上限
   let hostiles = 0;
   for (const m of ctx.monsters.values()) {
@@ -16572,6 +16672,7 @@ function onMonsterDead(ctx: Ctx, id: string) {
     // 第 289 轮：F_PlayerLevel 类任务（TaskData 里只有 TH015「分享1次游戏」，pars=34）
     //   以前升级后要等 2 秒 tick 才复核；升级当帧立刻算一次。
     refreshStateTasks(ctx, 'levelup');
+    pushProgressTasks(ctx);
   }
   // 掉落：按 server/data/drops.json 的怪物分级表掷（官方 lootId 在客户端配置里无表可查）
   const roll = rollDrops(m.tId);
@@ -16620,6 +16721,9 @@ function onMonsterDead(ctx: Ctx, id: string) {
   } else {
     ctx.log(`DROP ${m.tId} money=0 items=(none)`);
   }
+  // r313（Stage 3b）：托管运行中逐刀推 406(type=15)/407。开关关闭时本函数首行直接 return，
+  // 所以未开托管的回放（20261124-s1）这两号仍是 0 帧 —— 与官服实录一致。
+  tuoguanKillReport(ctx, m.tId, gain, roll.money, roll.items);
   world.save();
   // 副本：清光当前地图所有怪就结算
   maybeFubenClear(ctx);
@@ -17411,6 +17515,8 @@ function enterRole(ctx: Ctx, id: string, uuid: number) {
     }, 0, 0);
     ctx.bagsAnswered.clear();
     ctx.extPushed = false;
+    ctx.versionInfoPushed = false;
+    ctx.redAt = Date.now();
     delete ctx.foodHeal;
     pushFullPlayerSnapshot(ctx);
     pushBuff(ctx, 'pvp_jianshang', -1);
@@ -17579,6 +17685,53 @@ function pushRedPoint(ctx: Ctx): void {
   const p = ctx.player;
   if (!p) return;
   ctx.push(531, rpBody(p), 0, 0);
+}
+
+/**
+ * r313（Stage 3b）：407 GuJiStatistics 的载荷口径，与官服实录对齐。
+ * 官服 20261123-1902 的样本（money/exp/monsterNum 与 moneyRate/expRate）满足
+ *   rate = 累计值 / 已挂秒数 × 3600（每小时效率）
+ * 例：exp=7 → expRate=3500/h（7 值对应 7.2s）；exp=14 → 1750/h（14 值对应 28.8s）。
+ * 所以这里用「本次托管开始的真实经过秒数」算效率，不套任何拟合常数。
+ * expString/expRateString 必须是可 Number 的字符串（客户端 MyUtils.formatNum2 直接转万/亿）。
+ */
+function guaJiStatsBody(ctx: Ctx, st: { money: number; exp: number; monsterNum: number; bossNum: number }) {
+  const elapsedSec = Math.max(1, (Date.now() - (ctx.tuoGuanAt ?? Date.now())) / 1000);
+  const perHour = (v: number) => Math.round((v / elapsedSec) * 3600);
+  return {
+    money: st.money,
+    moneyRate: perHour(st.money),
+    exp: st.exp,
+    expRate: perHour(st.exp),
+    monsterNum: st.monsterNum,
+    bossNum: st.bossNum,
+    expString: String(st.exp),
+    expRateString: String(perHour(st.exp)),
+  };
+}
+
+/**
+ * r313（Stage 3b）：托管运行中的击杀战报 —— 官方 406(type=15) + 407 逐刀下发。
+ * 官服实录 `19:04:04@Mb1003025@10010,13;10002,1;F02000009,1` 的形状是
+ *   时间 @ 怪物 tId @ 收益串，收益串第一项固定 `10010,{经验}`（ItemData.10010 = 经验），
+ *   随后是 `10002,{绑金}` 与每件掉落 `{tempId},{count}`。
+ * 全部数字取自本次击杀的真实结算（expGain / rollDrops），不补零不编造。
+ */
+function tuoguanKillReport(ctx: Ctx, tId: string, expGain: number, money: number, items: { tempId: string; count: number }[]): void {
+  if (!ctx.tuoGuanOn || !ctx.player) return;
+  const st = ctx.tuoGuanStats ?? (ctx.tuoGuanStats = { money: 0, exp: 0, monsterNum: 0, bossNum: 0 });
+  st.monsterNum += 1;
+  st.exp += Math.max(0, expGain);
+  st.money += Math.max(0, money);
+  const gains: string[] = [`10010,${Math.max(0, expGain)}`];
+  if (money > 0) gains.push(`10002,${money}`);
+  for (const it of items) gains.push(`${it.tempId},${it.count}`);
+  try {
+    ctx.send(406, ssGuaJiLog(15, [tId, gains.join(';')]), 0, 0);
+    ctx.send(407, ssGuaJiStatistics(guaJiStatsBody(ctx, st)), 0, 0);
+  } catch (e) {
+    ctx.log('TUOGUAN 406/407 skip: ' + (e instanceof Error ? e.message : String(e)));
+  }
 }
 
 /** 第 269 轮：任务进度需要的服务器状态快照（state 类条件用）。
@@ -17790,6 +17943,7 @@ function pushExtend(ctx: Ctx) {
   // 第 288 轮（Slice 4）：主线任务由服务端接好再推（官服口径 C2S_421 恒 0 帧，主线走 Accepttask 家族下发）。
   // 必须排在 S2C_4 之后：客户端 TaskManager.addTask 要靠 initTask 建好的 config/Map 才能落列表。
   setTimeout(() => autoAcceptMainlineTasks(ctx, p), 1200);
+  setTimeout(() => pushProgressTasks(ctx, true), 900);
   // 客户端要等 S2C_4 处理完才建场景，怪物必须晚一点推
   setTimeout(() => pushSkills(ctx), 800);
   setTimeout(() => pushMaoXian(ctx), 1500);   // 第 189 轮 Batch-C3：612 全量快照

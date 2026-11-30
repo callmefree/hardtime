@@ -92,18 +92,27 @@ export function dgUpgrade(p: { id: string; vocation?: number; lv?: number; dashi
   return { ok: true, payload: domateReturn(p, st, ver, d) };
 }
 
-/** 482：MingWangList.mingwang 必须 >=1 行，含自身 type=2 与英雄 type=3 两行（客户端按 type 建二级 map）。 */
+/** 482：MingWangList.mingwang 按 DaShiGuanUpLvData 主键('1'/'2') × (英雄 type=3 + 自身 type=2) 输出 4 行，对齐官服与客户端 initDshiGuanData(id -> type -> playerId)。 */
 export function dgMingWangList(p: { id: string; vocation?: number; lv?: number; dashiguan?: Record<string, DgState> }) {
   const st0 = dgState(p, 0);
   const st1 = dgState(p, 1);
-  const base = { id: '1', vocation: intOf(p.vocation, 1) };
-  const self = {
-    ...base, lv: st0.lv, domate: st0.domate || dgDomate(p, 0), playerId: String(p.id ?? ''),
-    type: 2, typeLv: Math.max(80, st0.lv),
+  const voc = intOf(p.vocation, 1);
+  const pid = String(p.id ?? '');
+  const mk = (id: string, st: DgState, ver: number, type: number) => ({
+    id,
+    vocation: voc,
+    lv: st.lv,
+    domate: st.domate || dgDomate(p, ver),
+    playerId: pid,
+    type,
+    typeLv: Math.max(80, st.lv),
+  });
+  return {
+    mingwang: [
+      mk('1', st0, 0, 3),
+      mk('2', st1, 1, 3),
+      mk('1', st0, 0, 2),
+      mk('2', st1, 1, 2),
+    ],
   };
-  const hero = {
-    ...base, lv: st1.lv, domate: st1.domate || dgDomate(p, 1), playerId: String(p.id ?? ''),
-    type: 3, typeLv: Math.max(80, st1.lv),
-  };
-  return { mingwang: [self, hero] };
 }

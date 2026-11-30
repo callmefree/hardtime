@@ -278,3 +278,19 @@ export function lzClaim(p: PlayerRecord | null | undefined, kindRaw: unknown, id
   pushes.push({ id: 660, body: lzCoinPayload(st) });
   return { ok: true, kind, id, pushes };
 }
+
+/** 登录态轮值累计消费(657)/累计赞助(658)未领任务进度推送，由 LbXiaoFeiData/LbLeijiData 真实配置驱动。 */
+export function lzLoginTaskPushes(p: PlayerRecord | null | undefined): LzPush[] {
+  if (!p) return [];
+  const st = lzStateOf(p);
+  const out: LzPush[] = [];
+  for (const [table, pushId] of [['LbXiaoFeiData', 657], ['LbLeijiData', 658]] as const) {
+    for (const r of sub(table)) {
+      const id = String(r[0] ?? '');
+      if (!id || numOf(r[4]) <= 0) continue;
+      if ((st.claims[table + '|' + id] ?? 0) > 0) continue;
+      out.push({ id: pushId, body: { id, status: 1, list: [{ it1: 0, it2: 0 }] } });
+    }
+  }
+  return out;
+}

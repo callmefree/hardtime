@@ -241,6 +241,13 @@ export function gouPayload(playerId: string, ver: number) {
   const rows = gouRows(ver);
   const cur = rows.find((r) => r.lv === st.lv);
   const skills = cur ? cur.skIds.map((id, i) => ({ skillId: id, skillLv: cur.skillLvs[i] ?? 1, loot: st.loot[id] ?? 0, verNum: ver })) : [];
+  // 官服 gouHuoData2.txt 中存在同版本扩展技能（如 ver=0 的 70000/80000/90000），合并进初始技能列表
+  const seen = new Set(skills.map((s) => s.skillId));
+  for (const [id, meta] of gouSkillMap()) {
+    if (meta.ver !== ver || seen.has(id)) continue;
+    seen.add(id);
+    skills.push({ skillId: id, skillLv: 1, loot: st.loot[id] ?? 0, verNum: ver });
+  }
   if (skills.length === 0) skills.push({ skillId: '', skillLv: 0, loot: 0, verNum: ver }); // 占位
   return { players: [{}], gouhuoLv: st.lv, gouhuoSkill: skills, gouHuoExp: st.exp, verNum: ver };
 }

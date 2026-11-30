@@ -46,6 +46,7 @@
  * 进程内固定的 14 天窗口（FateConstantData 里没有结束时间列，重启会重新计时）。
  */
 import { readFileSync } from 'node:fs';
+import { zhanliOf } from './playerview.ts';
 
 const SEP = '\u0060';
 
@@ -231,8 +232,8 @@ export function fateSigninPayload(p: FatePlayer | null | undefined) {
     });
     return {
         loginDays: day,
-        // 客户端不看 difday（FateSigninView 只读 awards/loginDays/hdEndTime），这里给「还剩几天」
-        difday: Math.max(0, rows.length - day),
+        // r313：官服 20261124-s1 的 S2C_1521 实测只有 loginDays/awards/hdEndTime 三个字段，
+        // 没有 difday（客户端 FateSigninView 也只读这三个）⇒ 不再下发 difday，避免 wire 多字段。
         awards,
         leiJiAwards: [] as { id: string; state: number }[],
         hdEndTime: FATE_END_TEXT,
@@ -421,8 +422,19 @@ export function fateTaskStatus(p: FatePlayer | null | undefined, row: Row): numb
     const kind = strOf(row.finishCondition);
     const pars = strOf(row.finishConditionPars);
     if (kind === 'F_EverydaySignin') return (s.signinClaimed ?? []).length > 0 ? 2 : 1;
-    if (kind === 'F_PlayerFight') return 1000 + intOf(p?.lv, 1) * 20 >= intOf(pars, 1e9) ? 2 : 1;
+    if (kind === 'F_PlayerFight') {
+        const zl = p ? zhanliOf({ lv: intOf(p.lv, 1) } as any) : 0;
+        return zl >= intOf(pars, 1e9) ? 2 : 1;
+    }
     return 1;
+}
+
+/** 骰子任务当前进度（it2）。 */
+export function fateTaskProgress(p: FatePlayer | null | undefined, row: Row): number {
+    const kind = strOf(row.finishCondition);
+    if (kind === 'F_PlayerFight') return p ? zhanliOf({ lv: intOf(p.lv, 1) } as any) : 0;
+    if (kind === 'F_EverydaySignin') return (fateStateOf(p).signinClaimed ?? []).length;
+    return 0;
 }
 
 /** 1533 RobotAccepttask。 */
@@ -430,7 +442,7 @@ export function fateTaskPayload(p: FatePlayer | null | undefined) {
     const robotTask = fateTaskRows().map((r) => ({
         id: fateTaskIdOf(r),
         status: fateTaskStatus(p, r),
-        list: [] as { it1: number; it2: number }[],
+        list: [{ it1: 0, it2: fateTaskProgress(p, r) }],
     }));
     return { robotTask };
 }
@@ -449,8 +461,21 @@ export function fateTaskClaim(p: FatePlayer | null | undefined, taskId: unknown)
 }
 
 /** 1532 Accepttask 推送（status 2 亮红点、3 收灯）。 */
-export function fateTaskPush(taskId: unknown, status: number) {
-    return { id: strOf(taskId), status, list: [] as { it1: number; it2: number }[] };
+export function fateTaskPush(taskId: unknown, status: number, progress = 0) {
+    return { id: strOf(taskId), status, list: [{ it1: 0, it2: progress }] };
+}
+
+/** 依 FateChessboardRwData 配置驱动生成未领任务推送列表（可按 finishCondition 过滤）。 */
+export function fateTaskPushes(p: FatePlayer | null | undefined, condFilter?: string[]) {
+    const out: Array<{ id: string; status: number; list: Array<{ it1: number; it2: number }> }> = [];
+    for (const r of fateTaskRows()) {
+        const cond = strOf(r.finishCondition);
+        if (condFilter && !condFilter.includes(cond)) continue;
+        const st = fateTaskStatus(p, r);
+        if (st === 3) continue;
+        out.push(fateTaskPush(fateTaskIdOf(r), st, fateTaskProgress(p, r)));
+    }
+    return out;
 }
 
 /** 1531 Int2Msg 推送：it1 = 活动页开关，it2 = 兑换页开关。 */

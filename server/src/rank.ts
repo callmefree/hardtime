@@ -372,7 +372,7 @@ export function rkTabList(p: PlayerRecord | null, players: PlayerRecord[], now =
   const ids = rkOpenIds(now);
   const list = ids.map((id) => {
     const info = rkInfoPayload(p, id, players, now);
-    return { intValue: info.taskStatus === 1 ? 1 : 0, strValue: id };
+    return { intValue: info.taskStatus === 1 ? 1 : 0, strValue: id, strValue2: String(rkEndMs(id, now)) };
   });
   return { list };
 }

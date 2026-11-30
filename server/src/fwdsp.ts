@@ -457,6 +457,24 @@ export function dspDaoshiRowPayload(p: PlayerRecord, id: string, facts?: DspDaos
   return { id, status: dspDaoshiStatusOf(p, row, facts), list: [{ it1: cond.need, it2: cond.progress }] };
 }
 
+/** 依 DaoShiRenWuData 配置驱动生成未领进度推送（F_PlayerLv / F_PlayerFight 等）。 */
+export function dspDaoshiProgressPushes(
+  p: PlayerRecord,
+  condFilter?: string[],
+  facts?: DspDaoshiFacts,
+): Array<{ id: string; status: number; list: Array<{ it1: number; it2: number }> }> {
+  const out: Array<{ id: string; status: number; list: Array<{ it1: number; it2: number }> }> = [];
+  for (const row of readTable('DaoShiRenWuData')) {
+    if (intOf(row.group, 0) !== 3) continue;
+    const cond = (row.finishCondition ?? '').trim();
+    if (!cond || (condFilter && !condFilter.includes(cond))) continue;
+    if (dspDaoshiStatusOf(p, row, facts) === 3) continue;
+    const body = dspDaoshiRowPayload(p, row.id ?? '', facts);
+    if (body) out.push(body);
+  }
+  return out;
+}
+
 // =====================================================================
 // 1131 / 1132：邀请码（1131 IntStrMsgList；1132 IdMsg → 无 resp）
 // =====================================================================

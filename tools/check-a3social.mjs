@@ -162,17 +162,39 @@ await sleep(400);
 ck('405 it=1 那次不重复推', a.got.filter((x) => x.id === 405).length === 0);
 a.clear();
 
-// 406 / 407 挂机日志与统计随 404 下发
+// 406 / 407 挂机日志与统计：r313 起严格由托管开关（C2S_402)门控 —— 官服 20261124-s1 全段
+// 没发过 402/403，406/407 恒 0 帧；20261123-1902 开了托管才 406x5935/407x6694 地喷。
+// 先验「未开托管不发」，再 402 开托管验「发了」，最后 402 停托管验「停了又不发」。
+a.clear();
+await a.send(404, null);
+await a.waitLast(404);
+await sleep(300);
+ck('未开托管：404 只回面板，406/407 一帧都不发', a.got.filter((x) => x.id === 406).length === 0 && a.got.filter((x) => x.id === 407).length === 0);
+ck('未开托管：404 的 status 如实给 0（客户端只把 1 当托管中）', Number(a.got.filter((x) => x.id === 404).slice(-1)[0]?.d?.status ?? -1) === 0);
+a.clear();
+await a.send(402, { it: 0 });
+await a.waitLast(402);
+a.clear();
 await a.send(404, null);
 const f406 = await a.waitLast(406);
 const f407 = await a.waitLast(407);
+const f404on = await a.waitLast(404);
+ck('开托管后 404 的 status=1', Number(f404on?.d?.status ?? -1) === 1);
 ck('406 挂机日志 type=1 且 log 是时间串', f406?.code === 0 && Number(f406?.d?.type) === 1 && /^\d\d:\d\d:\d\d$/.test(String(f406?.d?.log ?? '')));
 // OLD 的 GuJiStatistics 只有 6 个字段（money/moneyRate/exp/expRate/monsterNum/bossNum），
 // expString/expRateString 是热更新增的，旧表解不出来 → 按表分支断言。
 if (TABLE === 'hot')
-  ck('407 挂机统计 8 字段全 0 且 expString 可转数字', f407?.code === 0 && Number(f407?.d?.money) === 0 && String(f407?.d?.expString) === '0' && Number.isFinite(Number(f407?.d?.expString)));
+  ck('407 挂机统计 8 字段齐全且 expString 可转数字', f407?.code === 0 && Number(f407?.d?.money) === 0 && String(f407?.d?.expString) === '0' && Number.isFinite(Number(f407?.d?.expString)));
 else
   ck('407 挂机统计 6 字段全 0（旧表无 expString）', f407?.code === 0 && Number(f407?.d?.money) === 0 && Number(f407?.d?.exp) === 0 && Number(f407?.d?.monsterNum) === 0 && Number(f407?.d?.bossNum) === 0);
+a.clear();
+await a.send(402, { it: 1 });
+await a.waitLast(402);
+a.clear();
+await a.send(404, null);
+await a.waitLast(404);
+await sleep(300);
+ck('停托管后 406/407 又不下发（开关是唯一门控）', a.got.filter((x) => x.id === 406).length === 0 && a.got.filter((x) => x.id === 407).length === 0);
 a.clear(); b.clear();
 
 // 第 223 轮：world.json 里 test1/test2 本来就是好友，先清成已知初值，否则 371 会走 already 分支回 -1
