@@ -21,47 +21,24 @@
  *     的低层数（HuanjingPassRewardData type=1/3/5 ceng=1），避免 updateHuanJingModel 空指针。
  *  4. 1368 回显请求 d?.it（IntMsg.it），不是 ackCode；客户端直接读 t.it。
  */
-import { readFileSync } from 'node:fs';
 import { qsPayload } from './qshuanhua.ts';
-
-const SEP = '\u0060';
-type Row = Record<string, string>;
-const cache = new Map<string, Row[]>();
-
-/** 读 server/data/config/<name>.txt：首行表头、第二行类型、其余按反引号切列。 */
-function readTable(name: string): Row[] {
-  const hit = cache.get(name);
-  if (hit) return hit;
-  let rows: Row[] = [];
-  try {
-    const txt = readFileSync(new URL('../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-    const lines = txt.split('\n').filter((l) => l.length > 0);
-    const head = (lines[0] ?? '').split(SEP);
-    rows = lines.slice(2).map((line) => {
-      const parts = line.split(SEP);
-      const o: Row = {};
-      for (let i = 0; i < head.length; i++) o[head[i]] = parts[i] ?? '';
-      return o;
-    });
-  } catch {
-    rows = [];
-  }
-  cache.set(name, rows);
-  return rows;
-}
+import { hjBoxConst, hjParseStr2List } from './hjx.ts';
 
 /**
  * 699 全身幻化列表的**无玩家兜底**（第 143 轮起 699 handler 直接用 qshuanhua.ts 的 qsPayload(p)，
  * 会按真实解锁表算 Locked/UnLocked/CanUnlock/Using 四态）。这里保留导出给第 110 轮单测与
- * 「没有 player 上下文」的路径：整表 12 行一律 Locked(0)，绝不假解锁。
+ * 「没有 player 上下文」的路径：整表全部行一律 Locked(0)，绝不假解锁。
  */
 export function qsHuanHuaPayload() {
   return qsPayload(undefined);
 }
 
-/** 941 幻境面板：三层低层存在配置；宝箱/离线时间为未来毫秒，items/profitPreview 非空。 */
+/** 941 幻境面板：三层低层存在配置；宝箱/离线时间为未来毫秒，items/profitPreview 由 HuanjingConst 真实驱动。 */
 export function dreamPanelPayload() {
   const future = Date.now() + 86400000;
+  const c = hjBoxConst();
+  const items = hjParseStr2List(c.offlineItem);
+  const profitPreview = hjParseStr2List(c.offlineItemRate);
   return {
     one: 1,
     three: 1,
@@ -69,8 +46,8 @@ export function dreamPanelPayload() {
     boxStatus: 0,
     boxTime: future,
     offlineTime: 0,
-    items: [{ strValue: 'I0020005', strValue2: '5' }],
-    profitPreview: [{ strValue: 'I0020005', strValue2: '1' }],
+    items: items.length ? items : [{ strValue: '10002', strValue2: '2000' }, { strValue: 'I0020005', strValue2: '50' }],
+    profitPreview: profitPreview.length ? profitPreview : [{ strValue: '10002', strValue2: '0' }, { strValue: 'I0020005', strValue2: '0' }],
   };
 }
 

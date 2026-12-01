@@ -54,17 +54,28 @@ function at(t: RawTable, row: string[], f: string): string {
   return i >= 0 ? String(row[i] ?? '') : '';
 }
 
-/** "10002,2000;I0020005,50" -> [{tempId,count}]（只收 count>0 的段）。 */
-export function hjParseItems(raw: string): { tempId: string; count: number }[] {
-  const out: { tempId: string; count: number }[] = [];
+/** 把 "id1,v1;id2,v2" 解析成 Str2Msg[]（保留 0 值，供 941 items / profitPreview 复用）。 */
+export function hjParseStr2List(raw: string): { strValue: string; strValue2: string }[] {
+  const out: { strValue: string; strValue2: string }[] = [];
   for (const seg of String(raw ?? '').split(';')) {
     const s = seg.trim();
     if (!s) continue;
     const parts = s.split(',');
-    const tempId = String(parts[0] ?? '').trim();
-    const count = Number(String(parts[1] ?? '').trim());
-    if (!tempId || !Number.isFinite(count) || count <= 0) continue;
-    out.push({ tempId, count: Math.round(count) });
+    const strValue = String(parts[0] ?? '').trim();
+    const strValue2 = String(parts[1] ?? '').trim();
+    if (!strValue || !strValue2) continue;
+    out.push({ strValue, strValue2 });
+  }
+  return out;
+}
+
+/** "10002,2000;I0020005,50" -> [{tempId,count}]（只收 count>0 的段）。 */
+export function hjParseItems(raw: string): { tempId: string; count: number }[] {
+  const out: { tempId: string; count: number }[] = [];
+  for (const { strValue, strValue2 } of hjParseStr2List(raw)) {
+    const count = Number(strValue2);
+    if (!Number.isFinite(count) || count <= 0) continue;
+    out.push({ tempId: strValue, count: Math.round(count) });
   }
   return out;
 }
@@ -204,8 +215,8 @@ export function hjRankPayload(p: PlayerRecord | null, rawIt: unknown): Record<st
 
 // ---------------------------------------------------------------- 943 幻境宝箱
 
-/** HuanjingConst：key,value —— maxOfflineTime=24（小时）、offlineItem、offlineTime=7200000（毫秒）。 */
-export function hjBoxConst(): { maxOfflineTime: number; offlineItem: string; offlineTime: number } {
+/** HuanjingConst：key,value —— maxOfflineTime=24（小时）、offlineItem、offlineItemRate、offlineTime=7200000（毫秒）。 */
+export function hjBoxConst(): { maxOfflineTime: number; offlineItem: string; offlineItemRate: string; offlineTime: number } {
   const t = readTable('HuanjingConst.txt');
   const get = (k: string, d: string) => {
     for (const r of t.rows) if (String(r[0] ?? '').trim() === k) return String(r[1] ?? '').trim() || d;
@@ -214,6 +225,7 @@ export function hjBoxConst(): { maxOfflineTime: number; offlineItem: string; off
   return {
     maxOfflineTime: Number(get('maxOfflineTime', '24')) || 24,
     offlineItem: get('offlineItem', '10002,2000;I0020005,50'),
+    offlineItemRate: get('offlineItemRate', '10002,0;I0020005,0'),
     offlineTime: Math.max(60000, Number(get('offlineTime', '7200000')) || 7200000),
   };
 }

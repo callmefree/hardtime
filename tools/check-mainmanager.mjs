@@ -25,15 +25,19 @@ if (UNIT) {
   const { qsHuanHuaPayload, dreamPanelPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } = await import('../server/src/mainmanager.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
+  const { hjBoxConst, hjParseStr2List } = await import('../server/src/hjx.ts');
   const h = qsHuanHuaPayload();
-  ck('699 huanHua 非空', Array.isArray(h.huanHua) && h.huanHua.length > 0);
+  ck('699 huanHua 非空', Array.isArray(h.huanHua) && h.huanHua.length === 14);
   ck('699 huanHua[].id 非空', h.huanHua.every((x) => String(x.id ?? '') !== ''));
   ck('699 state=0 Locked 不假解锁', h.huanHua.every((x) => x.state === 0));
   const d = dreamPanelPayload();
+  const hjc = hjBoxConst();
   ck('941 one/three/five=1 存在配置层', d.one === 1 && d.three === 1 && d.five === 1);
   ck('941 boxTime 未来毫秒', Number(d.boxTime) > Date.now());
   ck('941 items 非空字段齐', Array.isArray(d.items) && d.items.length > 0 && d.items.every((x) => x.strValue !== undefined && x.strValue2 !== undefined));
+  ck('941 items 与 HuanjingConst.offlineItem 同源', JSON.stringify(d.items) === JSON.stringify(hjParseStr2List(hjc.offlineItem)));
   ck('941 profitPreview 非空字段齐', Array.isArray(d.profitPreview) && d.profitPreview.length > 0 && d.profitPreview.every((x) => x.strValue !== undefined && x.strValue2 !== undefined));
+  ck('941 profitPreview 与 HuanjingConst.offlineItemRate 同源', JSON.stringify(d.profitPreview) === JSON.stringify(hjParseStr2List(hjc.offlineItemRate)));
   ck('941 boxStatus 整数', Number.isInteger(d.boxStatus));
   const q = qqAwardPayload();
   ck('1364 xinshou/everyday=0 未领', q.xinshou === 0 && q.everyday === 0);
@@ -114,8 +118,8 @@ const d941 = await waitF(() => resps(a, 941)[0]?.d);
 ck('941 resp DreamPanelInfo', !!d941 && d941.one === 1);
 ck('941 one/three/five 齐', !!d941 && d941.one === 1 && d941.three === 1 && d941.five === 1);
 ck('941 boxTime 未来毫秒', Number(d941?.boxTime ?? 0) > Date.now());
-ck('941 items 非空', (d941?.items ?? []).length > 0);
-ck('941 profitPreview 非空', (d941?.profitPreview ?? []).length > 0);
+ck('941 items 非空', (d941?.items ?? []).length >= 2 && d941.items.some((x) => x.strValue === '10002' && x.strValue2 === '2000') && d941.items.some((x) => x.strValue === 'I0020005' && x.strValue2 === '50'));
+ck('941 profitPreview 非空', (d941?.profitPreview ?? []).length >= 2 && d941.profitPreview.some((x) => x.strValue === '10002') && d941.profitPreview.some((x) => x.strValue === 'I0020005'));
 
 // 1364 QQ 特权奖励
 a.clear(); await a.send(1364, null);

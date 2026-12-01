@@ -1,7 +1,7 @@
 {
   "tool": "fit-config.py",
   "sources": {
-    "ItemData_EquipsData_union_ids": 8428,
+    "ItemData_EquipsData_union_ids": 8430,
     "MonsterData_rows": 2413,
     "MonsterData_embedded_loot_tids": 92,
     "baoXiangLvData_real_drops_by_grade": {

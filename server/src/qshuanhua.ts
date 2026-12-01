@@ -18,7 +18,7 @@
  *   面板按钮：btnHuanhua 仅 state==1 显示、btnCancel 仅 state==4、btnUnlock 见 0 或 2、
  *   "ban" 遮罩仅 state==0、红点仅 state==2 —— 所以四态必须给准，不能像第 110 轮那样一律 Locked。
  *
- * 数据（server/data/config/SpecialHuanhuaData.txt，13 列 12 行，place 全 99 = WholeBodyIdx）：
+ * 数据（server/data/config/SpecialHuanhuaData.txt，13 列 14 行，place 全 99 = WholeBodyIdx）：
  *   huanHuaId / modelId / vocation(ints,) / place(ints,) / tempIds / itemId / unlockCost(int)
  *   / getWayDesc / showEquipId / suitName / canShow2(int) / isRaceSkin(int) / race(int)
  *   解锁消耗 = 1 件 itemId 道具 + unlockCost 点幻化币（COST_MONEY_TYPE.HUAN = net_huanCoin = 10023）
@@ -187,7 +187,7 @@ export function qsUnlockedCount(p: PlayerRecord): number {
   return Object.keys(qsStateOf(p).unlocked).length;
 }
 
-/** S2C_697 / 698 / 699 / 700 的统一载荷 WholeHuanHuaResp{huanHua:[{id,state}]}（12 行全给，锁定也显示） */
+/** S2C_697 / 698 / 699 / 700 的统一载荷 WholeHuanHuaResp{huanHua:[{id,state}]}（全表 14 行全给，锁定也显示） */
 export function qsPayload(p: PlayerRecord | undefined) {
   // 空表兜底：repeated 空会被 protobufjs 省略成 undefined，客户端 qsHuanhuaInfos 变空面板
   if (!ROWS.length) return { huanHua: [{ id: '1000100', state: QS_LOCKED }] };

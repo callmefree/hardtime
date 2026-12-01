@@ -48,6 +48,7 @@ if (UNIT) {
   const bc = hj.hjBoxConst();
   ck('宝箱离线窗口 7200000ms', bc.offlineTime === 7200000);
   ck('宝箱离线物品含 10002', bc.offlineItem.includes('10002'));
+  ck('宝箱离线预览速率含 10002 与 I0020005', bc.offlineItemRate.includes('10002') && bc.offlineItemRate.includes('I0020005'));
   const now = 1790000000000;
   ck('首次宝箱按整窗计', hj.hjBoxPendingMs(null, now) === bc.offlineTime);
   ck('首次宝箱收益非空', hj.hjBoxItems(null, now).length >= 2);

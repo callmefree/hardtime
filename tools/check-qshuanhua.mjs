@@ -32,12 +32,34 @@ if (UNIT) {
 
   // —— 表解析 ——
   const rows = m.qsRows();
-  ck('SpecialHuanhuaData 解析出 12 行', rows.length === 12);
+  ck('SpecialHuanhuaData 解析出 14 行（v115 整表）', rows.length === 14);
   const r0 = m.qsRowById('1000100');
   ck('1000100 材料 I0140140 / 解锁价 15', !!r0 && r0.itemId === 'I0140140' && r0.unlockCost === 15);
   ck('1000100 只给 1 职业且 place=99（WholeBodyIdx）', !!r0 && r0.vocation.join(',') === '1' && r0.place.includes(99));
   const rSkin = m.qsRowById('1000111');
   ck('1000111 是种族皮肤（isRaceSkin=1 race=7）', !!rSkin && rSkin.isRaceSkin === 1 && rSkin.race === 7);
+  ck('v115 职业放宽 1000106/1000107/1000110/1000111 含 9/10',
+    !!m.qsRowById('1000106')?.vocation.includes(10) &&
+    !!m.qsRowById('1000107')?.vocation.includes(9) &&
+    !!m.qsRowById('1000110')?.vocation.includes(10) &&
+    !!m.qsRowById('1000111')?.vocation.includes(9));
+  const r112 = m.qsRowById('1000112');
+  const r113 = m.qsRowById('1000113');
+  ck('1000112 神龙尊者（I0140213 / 15 币 / 种族 6）', !!r112 && r112.itemId === 'I0140213' && r112.unlockCost === 15 && r112.isRaceSkin === 1 && r112.race === 6);
+  ck('1000113 魂蔷薇（I0140214 / 15 币 / 种族 1）', !!r113 && r113.itemId === 'I0140214' && r113.unlockCost === 15 && r113.isRaceSkin === 1 && r113.race === 1);
+  const itemIds = new Set(
+    readFileSync('server/data/config/ItemData.txt', 'utf8')
+      .replace(/\r\n/g, '\n')
+      .split('\n')
+      .slice(2)
+      .map((l) => l.split(String.fromCharCode(96))[0]?.trim())
+      .filter(Boolean)
+  );
+  ck('全部 14 行解锁材料/展示道具均存在于 ItemData', rows.every((r) =>
+    (!r.itemId || itemIds.has(r.itemId)) &&
+    (!r.showEquipId || itemIds.has(r.showEquipId)) &&
+    r.tempIds.every((t) => itemIds.has(t))
+  ));
   ck('未知 id 查不到', m.qsRowById('nope') === undefined);
 
   // —— 使用费：max(0, lv-25) * HuanhuaCostData[99]=200 ——
@@ -54,7 +76,7 @@ if (UNIT) {
   const noItem = mk({ items: [] });
   ck('没材料 = Locked(0)', m.qsState(noItem, r0) === m.QS_LOCKED);
   const pl = m.qsPayload(p);
-  ck('载荷 12 行（锁定的也要下发，面板才有格子）', pl.huanHua.length === 12);
+  ck('载荷 14 行（锁定的也要下发，面板才有格子）', pl.huanHua.length === 14);
   ck('无 player 兜底全 Locked', m.qsPayload(undefined).huanHua.every((x) => x.state === 0));
 
   // —— 697 解锁 ——
@@ -184,7 +206,7 @@ ck('登录包 code=0', !!loginF);
 const coin0 = Number((loginF?.d?.attrs ?? []).find((x) => Number(x.key) === 10023)?.value ?? -1);
 ck('登录包带幻化币 10023', coin0 >= 0);
 const login699 = a.got.find((f) => f.id === 699);
-ck('登录补推 S2C_699（面板数据来源）', !!login699 && login699.d?.huanHua?.length === 12);
+ck('登录补推 S2C_699（面板数据来源）', !!login699 && login699.d?.huanHua?.length === 14);
 
 // 699 请求：全量列表，id 集合与配置一致
 a.clear();
@@ -192,8 +214,8 @@ let u = await a.send(699, null);
 const listF = await waitF(() => resp(a, 699, u), 5000);
 ck('699 回包 code=0', !!listF);
 const list = listF?.d?.huanHua ?? [];
-ck('699 返回 12 行', list.length === 12);
-ck('699 id 覆盖全部配置号', cfgIds.length === 12 && cfgIds.every((id) => list.some((x) => String(x.id) === id)));
+ck('699 返回 14 行', list.length === 14);
+ck('699 id 覆盖全部配置号', cfgIds.length === 14 && cfgIds.every((id) => list.some((x) => String(x.id) === id)));
 ck('699 state 只取 0/1/2/4', list.every((x) => [0, 1, 2, 4].includes(Number(x.state))));
 const stateOf = (arr, id) => Number((arr ?? []).find((x) => String(x.id) === id)?.state ?? -1);
 
@@ -225,10 +247,12 @@ a.clear();
 u = await a.send(698, { str: TARGET });
 const useF = await waitF(() => a.got.find((x) => x.id === 698 && x.uuid === u), 4000);
 ck('698 回 code=0', !!useF && useF.code === 0);
-ck('698 回包带 12 行列表', (useF?.d?.huanHua ?? []).length === 12);
+ck('698 回包带 14 行列表', (useF?.d?.huanHua ?? []).length === 14);
 ck('698 之后目标状态 Using(4)', stateOf(useF?.d?.huanHua, TARGET) === 4);
 const coin2 = attrOf(a, 10023);
-ck('698 扣掉的正是 max(0,51-25)*200 = 5200', coin2 !== null && coin2 === coin0 - (unlockChanged ? 15 : 0) - 5200);
+const useCost = Math.max(0, Number(hero.lv ?? 1) - 25) * 200;
+ck('698 扣掉的正是 max(0,' + Number(hero.lv ?? 1) + '-25)*200 = ' + useCost,
+  st0 === 4 ? (coin2 === null || coin2 === coin0) : (coin2 !== null && coin2 === coin0 - (unlockChanged ? 15 : 0) - useCost));
 
 // 700 取消使用
 a.clear();
