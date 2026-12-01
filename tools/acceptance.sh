@@ -81,6 +81,15 @@ run configfit         python3 tools/fit-config.py --verify
 # 实测池（期望件数 0.28~0.42 / count 恒 1 / ⊆ 官服 20 件族）、monster_* tier 外推池带自己的 lootId
 # 卡尾缀、default 收敛 0.35×[1,1]、MC 12 万杀带宽、装备实例掷属性（六槽位官服校准 zhanli 公式）。
 run droploot_unit     node --experimental-strip-types tools/check-droploot.mjs --unit
+# r317 S0/S1：装备实例属性 → 战斗聚合（防御）。**攻击侧刻意不接**（拍板 D1=B）：基础攻击 55 是本地拟合值，
+# 直接叠加官服实例攻击（法杖 53~80）会把 lv16 面板从 66~77 推到 108~135（官服 58~90，+64%），
+# 四技能 hurt 中位门禁全破。本门禁把「攻击 66~77 不许动」机械钉死，同时钉住防御接入（实例 defenseVal）、
+# 老档零迁移、以及 4088 行 random=1 装备表 mainAttr 全空这一配置事实。
+run equipstat_unit    node --experimental-strip-types tools/check-equipstat.mjs --unit
+# r317 S1 端到端（隔离端口 9347）：往 world 副本注入「带 random 的实例 + 老档形状装备」，真穿真脱 ——
+#   S2C_10 必须带 itemLv/zhanli/mainAttr/specificAttr/appAttr（改前取表值 ⇒ lv9 实例被刷成「Lv.1/战力 0/无属性」），
+#   且 S2C_11 的下发护甲必须**恰好 +41 / 精确回落**并与落盘重算值一致。
+run equipstat_e2e     bash tools/run-equipstat-e2e.sh
 # r292 官服对拍门禁（探针语境）：官服抓包规则（server/data/official-rules.json）离线不变式检查。
 # 只校验结构不变式（111 startSing 值域 / actors 比例 / 13 单点帧），缺号仅 WARN；
 # 四态分布与 SUCCESS hurt 区间是「回放语境」判据，探针流量（lv1 裸号 hurt=9）不判（r301 红线 10 拆分），
@@ -116,6 +125,16 @@ run delivery          node tools/check-delivery.mjs
 run task_conditions   node tools/check-task-conditions.mjs
 # r315：托管三态纯逻辑（上限口径 / 脏档归一化 / 离线到期 / 404 载荷 / logtj per-minute）
 run tuoguanstate_unit node tools/check-tuoguanstate.mjs
+# r317 D6：407 速率的**数值**门禁（compare-official 只比字段路径集合、不比数值，「零差异」证明不了速率对）。
+# 官服 1902 首帧锚 moneyRate=39 / expRate=274；旧夹具 age=158905 在 per-minute 下必须塌成 0/4；
+# state=2 用 endMs 冻结；0 秒兜底不出 NaN。文档里的托管参数被抄回旧值会先红在这里。
+run tuoguan407_unit   node --experimental-strip-types tools/check-tuoguan407.mjs --unit
+# r317 D6：r316 Stage 3 的 699/941/主界面三套成果此前**没有任何常驻门禁**（只有一次性脚本 + 真机人工复核）。
+# 这三条都是自包含离线 unit，不依赖外部 v115 提取目录（`sync-huanhua-tables.py --verify` 依赖
+# /workspace/.tmp/v115-tables，换机/清 tmp 后必红，故不挂）。
+run qshuanhua_unit    node --experimental-strip-types tools/check-qshuanhua.mjs --unit
+run hjx_unit          node --experimental-strip-types tools/check-hjx.mjs --unit
+run mainmanager_unit  node --experimental-strip-types tools/check-mainmanager.mjs --unit
 # 夹具污染守卫：captures/ 里有 2 小时内被改写的 *.jsonl，说明有服务把 TRAFFIC_LOG 落在夹具目录，
 # coverage_gate 的 CAPTURED_C2S_HANDLED 可能因此假红（第 220 轮实测）。只告警，不改变退出码。
 if [ -n "$(find captures -maxdepth 1 -name '*.jsonl' -newermt '-2 hours' -print -quit 2>/dev/null)" ]; then

@@ -330,8 +330,12 @@ TABLE=hot PORT=9100 WORLD_FILE=<world 副本> node tools/check-b2batch.mjs
 # 官服对拍（1902 托管窗口，重标定后的夹具）
 REPLAY_HOSTING_SEED=1 PORT=9331 PROTO_DIR=hot TIME_SCALE=3 WORLD_FILE=<副本> node server/src/index.ts &
 node tools/replay-official.mjs --in captures/official/20261123-1902/frames.jsonl --out <out>.jsonl \
-  --url ws://127.0.0.1:9331 --acc test1 --role pmwfpcy8646b --pin m1003,149,8 --lv 16 --stats 1488,1000,418 \
+  --url ws://127.0.0.1:9331 --acc test1 --role pmwoe916243a --pin m1003,149,8 --lv 16 --stats 1488,1000,418 \
+  --equip "F02000005:3:8:53:80:0,F02000008:3:8:0:0:35,F02000009:3:8:0:0:35,F02000010:3:8:0:0:35,F02000011:3:8:0:0:35,F02000014:3:8:0:0:35,F03000012:3:9:0:0:41,F03000013:3:9:0:0:41" \
   --hosting 1 --hosting-age 2376 --hosting-seed 1570,10857,1551,0 --from 48163 --to 52000 --speed 3
+# r317 订正：① 上面这条**必须带 `--equip`**（漏了会 equip=0、攻击退化成平砍 55，四技能 dev 一致偏 −25%）；
+#   ② `--role` 用 lv1 干净号 `pmwoe916243a`（r315 原文写 `pmwfpcy8646b` = lv149 有强化号，攻击被强化加成推到 434，
+#   四技能 dev 会一致偏 +494%，与 lv16 锚点不可比）。用本轮参数实测 dev 2.4 / 2.6 / 2.7 / 6.2%、actors 98.7%。
 ```
 
 ## 十二、收尾封版（2026-12-01：假红清理 + 落盘加固 + 真机冒烟）

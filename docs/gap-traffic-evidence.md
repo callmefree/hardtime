@@ -23,6 +23,11 @@
 
 ⇒ **这份抓包是我们自己服务端写的，不是官方服务器样本。** 其中 `kind=s2c` 是本服发出的帧，`kind=c2s` 是连到本服的客户端请求（含探针脚本会话，例如 `payload: "no-such-task"`、`IdMsg{str:"I9999999"}`）。
 
+> ⚠ **r317 纪律（当前 844 个 / 5.3 GB，比本文统计时又长了）**：`captures/traffic-*.jsonl` **只可作「客户端会发什么」的流程参考，
+> 严禁作为 parity 锚**。它的 `kind=s2c` 全部是本服 stub 的产物，用它判「像不像官服」是自证循环；
+> 唯一保真锚是 `captures/official/` 的 4 个样本（`stats.json` 带 `serial: 192.168.1.223:5555` +
+> `conns: m21-yxmxtwx.hardtime.cn:8866`）。
+
 ## 3. 全量统计：74 个缺口号中 21 个在真实流量里出现过
 
 扫描脚本 `/workspace/.tmp/scan_gap_captures.mjs`（流式 readline，未入库），结果落 `/workspace/.tmp/gap-capture.json`。

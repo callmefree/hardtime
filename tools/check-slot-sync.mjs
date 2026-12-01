@@ -70,7 +70,14 @@ for (const [needle, why] of forbidden) {
 ok('源码守卫：登录全量走 slotViewOf', idx.includes('slotViewOf(bagItems, it)'));
 // 第 225 轮 P0 回归守卫：脱装备/换装必须显式分配装备包空位，不能硬编码 slot=0。
 ok('源码守卫：C2S_51 脱装备走 firstFreeSlot(4)', idx.includes('firstFreeSlot(p.items.filter((x) => x !== it), 4)'));
-ok('源码守卫：C2S_52 换下的装备分配空位并下发同一坐标', idx.includes('firstFreeSlot(p.items.filter((x) => x !== occupied), 4)') && idx.includes('currIndexY: occupiedSlot, tarIndexX: 4, tarIndexY: occupiedSlot'));
+// r317：C2S_52 的 addList 改走 bagItemInfoOf（回包要带实例属性 itemLv/zhanli/mainAttr…），
+// 于是「同一坐标」不再表现为字面量 currIndexY/tarIndexX，而表现为 bagItemInfoOf(occupied, 4, occupiedSlot, …)
+// —— 语义要求不变：空位由 firstFreeSlot 分配，且下发的 bag/slot 就是那个空位。
+const PUTON_SLOT_LITERAL = 'currIndexY: occupiedSlot, tarIndexX: 4, tarIndexY: occupiedSlot';
+const PUTON_SLOT_HELPER = 'bagItemInfoOf(occupied, 4, occupiedSlot';
+ok('源码守卫：C2S_52 换下的装备分配空位并下发同一坐标',
+  idx.includes('firstFreeSlot(p.items.filter((x) => x !== occupied), 4)')
+  && (idx.includes(PUTON_SLOT_LITERAL) || idx.includes(PUTON_SLOT_HELPER)));
 ok('源码守卫：禁止把装备包格子写死成 4#0', idx.indexOf('it.slot = 0;') < 0);
 
 // uptList 每条都必须带 tar（空数组除外）

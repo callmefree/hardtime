@@ -5,6 +5,15 @@
  * 服务端从不下发 ⇒ 面板「伤害 0-0」「护甲 0」，穿装备对战斗零影响。
  *
  * 取值顺序（R5：仓库内推导优先，缺列才用本地设计值并显式标注）：
+ *   0) r317：**装备实例属性优先** —— `ItemRecord.random.mainAttr`（野外掉落/洗练的真实洗出值）
+ *      → `ItemRecord.mainAttr`（GM/回放夹具的实例真值）→ `EquipsData.mainAttr_*` → 本地设计值。
+ *      为什么必须有这一层：`EquipsData` 里 `random=1` 的 4088 行 `mainAttr_*` **全为空**，
+ *      而官服 `S2C_1 players[].items[].mainAttr` 给的是**这件装备**的真值（法杖 minAtk53/maxAtk80、
+ *      防具 defenseVal35、腰带/短裤 41）⇒ 只读配置表等于永远看不到玩家的真实护甲（r317 前的实况）。
+ *      ⚠ 本轮（r317，拍板 D1=B）**只接防御**：攻击仍只读配置表 + 设计兜底，实例攻击不参与。
+ *      理由：基础攻击 `statsOf().attack`（lv16=55）是本地拟合值、不是官服值，直接叠加官服实例攻击
+ *      （53~80）会把 lv16 面板从 66~77 推到 108~135（官服 58~90，+64%），四个技能的 hurt 中位门禁全破。
+ *      攻击接入要等官服 `S2C_11` 脱穿差值标定完 base 再单独做（docs/r317-plan.md §二.2）。
  *   1) EquipsData.mainAttr_*（4779 行里 632 行有真值，键名见 ItemAttData.txt：
  *      minAttackVal=最小攻击 / maxAttackVal=最大攻击 / defenseVal=护甲）；
  *   2) 该行 mainAttr 为空且 random=1（实例随机属性，EquipRandomData.txt 只给属性名
@@ -53,16 +62,27 @@ export function combatStatsOf(p: PlayerRecord): CombatStats {
     const def = lookupEquip(String(it.tempId ?? ''));
     if (!def) continue;
     equips += 1;
-    let touched = false;
+    // r317：实例属性优先。存档里 random 是掉落/洗练的真实值；it.mainAttr 是 GM/回放夹具的实例真值
+    //（形状与 bagItemInfoOf 的取值链一致：random → ItemRecord.mainAttr → 配置表）。
+    const instMain = it.random?.mainAttr?.length ? it.random.mainAttr : (it.mainAttr?.length ? it.mainAttr : null);
+    // 攻击：本轮**仍只读配置表**（D1=B，实例攻击不参与，见文件头）。
+    let atkTouched = false;
     for (const pair of def.mainAttr ?? []) {
       const v = Number(pair.strValue2);
       if (!Number.isFinite(v) || v === 0) continue;
-      if (pair.strValue === 'minAttackVal') { eqAtkMin += v; touched = true; }
-      else if (pair.strValue === 'maxAttackVal') { eqAtkMax += v; touched = true; }
-      else if (pair.strValue === 'defenseVal') { eqDef += v; touched = true; }
+      if (pair.strValue === 'minAttackVal') { eqAtkMin += v; atkTouched = true; }
+      else if (pair.strValue === 'maxAttackVal') { eqAtkMax += v; atkTouched = true; }
       // 百分比类（minAttackRate / maxAttackRate / defenseRate …）暂不参与，避免与基础值重复放大
     }
-    if (touched) continue;
+    // 防御：实例 defenseVal 优先（无实例的老档仍按表；表空再走设计兜底）。
+    // 回放安全性来源：`statOverride.defense`（setstat 418）在下方短路掉 base+eqDef，故本行对 parity 零影响。
+    let defTouched = false;
+    for (const pair of instMain ?? def.mainAttr ?? []) {
+      const v = Number(pair.strValue2);
+      if (!Number.isFinite(v) || v === 0) continue;
+      if (pair.strValue === 'defenseVal') { eqDef += v; defTouched = true; }
+    }
+    if (atkTouched || defTouched) continue;
     // 本地设计值·非官方还原：random=1 的装备在配置里没有可查的属性区间。
     // r295：装备实例的 itemLv（存档/官服帧实测 lv8~9）优先于表模板 itemLv=1 ——
     // 官服帧 zhanli 28~60 对应 lv8~9 实例，模板 lv1 会把攻击算低一半。

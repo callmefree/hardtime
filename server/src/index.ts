@@ -12607,25 +12607,15 @@ const handlers: Record<number, Handler> = {
     }
     world.save();
     ctx.log(`EQUIP PUTON ${it.tempId} ${info?.name ?? ''} bag ${cx}#${cy} -> ${tx}#${ty}`);
-    const infoOut = {
-      tempId: it.tempId,
-      uuid: it.uuid,
-      count: it.count,
-      createTime: String(p.createdAt),
-      currIndexX: tx,
-      currIndexY: ty,
-      tarIndexX: tx,
-      tarIndexY: ty,
-      isBind: 1,
-      isLock: 0,
-      itemLv: info?.needLv || 1,
-      zhanli: info?.zhanli || 0,
-      isRandomAttr: 1,
-      mainAttr: info?.mainAttr ?? [],
-    };
+    // r317：回包必须带**这件装备**的实例属性，不能只发表值。改前这里取 info.needLv/zhanli/mainAttr，
+    // 而 random=1 的 4088 行表里 needLv=1、zhanli 空、mainAttr 空 ⇒ 一件 lv9/战力 40 的掉落实例，
+    // 客户端收到的 S2C_10 会把它刷成「Lv.1 / 战力 0 / 无属性」空壳（真机详情页回退）。
+    // 统一走 bagItemInfoOf（r313 就有的正确优先级：random → ItemRecord.mainAttr → 表）。
+    const infoOut = bagItemInfoOf(it, tx, ty, p.createdAt, { forList: true, withTar: true });
     const delList = [{ uuid: it.uuid, tempId: it.tempId, count: it.count, currIndexX: cx, currIndexY: cy }];
     const addList: Record<string, unknown>[] = [infoOut];
-    if (occupied) addList.push({ tempId: occupied.tempId, uuid: occupied.uuid, count: occupied.count, currIndexX: 4, currIndexY: occupiedSlot, tarIndexX: 4, tarIndexY: occupiedSlot, isBind: 1, mainAttr: [] });
+    // 换下的旧件同样要带实例属性（改前只有 mainAttr: []，旧件在装备包里会显示成无属性）
+    if (occupied) addList.push(bagItemInfoOf(occupied, 4, occupiedSlot, p.createdAt, { withTar: true }));
     ctx.send(10, { addList, delList, uptList: [], operate: 1 }, 0, 0);
     // 战力/属性回流（客户端会用 S2C_11 刷新 HUD）
     const r = applyExp(p, 0);
@@ -12647,8 +12637,9 @@ const handlers: Record<number, Handler> = {
     it.slot = slot4;
     world.save();
     ctx.log(`EQUIP TAKEOFF ${it.tempId} bag ${cx}#${cy} -> 4#${slot4}`);
+    // r317：脱装回包同样要带实例属性（改前 mainAttr: [] ⇒ 脱下的实例在装备包里变空壳）
     ctx.send(10, {
-      addList: [{ tempId: it.tempId, uuid: it.uuid, count: it.count, currIndexX: 4, currIndexY: slot4, tarIndexX: 4, tarIndexY: slot4, isBind: 1, mainAttr: [] }],
+      addList: [bagItemInfoOf(it, 4, slot4, p.createdAt, { withTar: true })],
       delList: [{ uuid: it.uuid, tempId: it.tempId, count: it.count, currIndexX: cx, currIndexY: cy }],
       uptList: [], operate: 1,
     }, 0, 0);
@@ -14886,7 +14877,9 @@ const handlers: Record<number, Handler> = {
         } else act = `fail wear ${eqId}`;
       } else if (cmd.cmd === 'tuoguanSeed') {
         // tuoguanSeed,<ageSec>[,<money>,<exp>,<mons>,<boss>]（r314 Stage 4）：回放态预置「托管已挂秒数 + 累计基线」，
-        // 让 407 的 moneyRate/expRate 分母与官服一致（官服 20261123-1902 窗口起点已挂 ≈158905s ≈ 44h，跨会话累计）。
+        // 让 407 的 moneyRate/expRate 分母与官服一致（官服 20261123-1902 窗口起点反解已挂 ≈2376s ≈ 40min，跨会话累计）。
+        // r317 订正：原注释写 ≈158905s≈44h，那是 r315 之前 per-hour 公式下的凑值；速率口径改 per-minute 后
+        // 旧值会让速率塌成 0/4（docs/r315-plan.md §11.1），数值口径由 tools/check-tuoguan407.mjs --unit 锁定。
         // ⚠ 测试钩子边界：只在 REPLAY_HOSTING_SEED=1 时生效（默认关）。只预置 ctx 态（断线即清），不置
         // tuoGuanOn —— 开托管仍只认产品路径 C2S_402{it:0}（它会把起点清零），所以夹具顺序是 402 → 本命令覆盖分母/基线。
         // 线上开托管永远从 0 起算，不调本命令时 402/403/406/407 行为完全不变。
