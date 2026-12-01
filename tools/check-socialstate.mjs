@@ -222,8 +222,10 @@ SUITE.set(405, () => {
 SUITE.set(406, () => {
   const at = 1763500000000;
   const r = m.ssGuaJiLog(11, ['Xy1003101'], at);
-  ck(406, 'log 用 @ 分隔且首段是时间', r.log.split('@')[0] === r.time && r.log.split('@').length === 2);
-  ck(406, 'time 是 HH:mm:ss', /^\d{2}:\d{2}:\d{2}$/.test(r.time));
+  ck(406, 'log 用 @ 分隔且首段是时间', /^\d{2}:\d{2}:\d{2}$/.test(r.log.split('@')[0]) && r.log.split('@').length === 2);
+  // r314 Stage 4 去掉了多余的 time 字段（官服 20261123-1902 全段 5934 条 type=15 实测只有 type,log），
+  // 旧断言读 r.time 已失效，改为反向钉住「不发 time」这名额，防止有人把字段加回来。
+  ck(406, '不发 time 字段（字段集只有 type,log）', r.time === undefined && Object.keys(r).sort().join(',') === 'log,type');
   ck(406, 'type 原样', r.type === 11);
   ck(406, '参数个数 = %s 个数 - 1（首个 %s 吃时间）', m.ssGuaJiLog(15, ['Xy1003101', 'I1001;1,I1002;2'], at).log.split('@').length === 3);
   ckThrow(406, '参数多给要抛', () => m.ssGuaJiLog(11, ['a', 'b'], at));
