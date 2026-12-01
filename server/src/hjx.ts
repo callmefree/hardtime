@@ -258,7 +258,7 @@ export function hjBoxClaim(p: PlayerRecord, now: number): HjBoxResult {
 
 export interface TfRow { id: string; mapId: string; layerNum: number; layerName: string; reward: string; }
 
-/** TuanBenCengData：id(=mapId_layerNum),mapId,name,layerNum,needPreLayer,layerName,...（269 行 / 18 张图）。 */
+/** TuanBenCengData：id(=mapId_layerNum),mapId,name,layerNum,needPreLayer,layerName,...（r316 起为 v115 的 360 行 / 24 张图）。 */
 export function tfRows(): TfRow[] {
   const t = readTable('TuanBenCengData.txt');
   const out: TfRow[] = [];

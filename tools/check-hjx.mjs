@@ -58,13 +58,13 @@ if (UNIT) {
   ck('943 hdEndTime 可 Number', Number.isFinite(Number(cl.hdEndTime)) && Number(cl.hdEndTime) > now);
   ck('943 紧接再领 too-early', hj.hjBoxClaim(p2, now + 1000).ok === false);
   const tf = hj.tfRows();
-  ck('团本层表 270 行', tf.length === 270);
-  ck('团本 18 张图', new Set(tf.map((r) => r.mapId)).size === 18);
+  ck('团本层表 360 行（v115 表 270→360：补 T_f1026~T_f1031 六图 ×15 层）', tf.length === 360);
+  ck('团本 24 张图（v115 表 18→24）', new Set(tf.map((r) => r.mapId)).size === 24);
   ck('团本层名非空', tf.every((r) => !!r.layerName));
   const st = hj.tfShouTongRows(null);
   ck('首通行数 = 层表行数', st.length === tf.length);
   ck('首通状态只有 0/1/2', st.every((r) => [0, 1, 2].includes(r.intValue2)));
-  ck('未claim 时每图仅第 1 层可领', st.filter((r) => r.intValue2 === 1).length === 18 && st.filter((r) => r.intValue2 === 1).every((r) => r.intValue === 1));
+  ck('未claim 时每图仅第 1 层可领', st.filter((r) => r.intValue2 === 1).length === 24 && st.filter((r) => r.intValue2 === 1).every((r) => r.intValue === 1));
   ck('首通行 strValue=mapId', st.every((r) => /^T_f\d+$/.test(r.strValue)));
   const p3 = { id: 'p3', accountId: 'test1', lv: 51, name: 'n', vocation: 1, items: [], skills: [], cards: {}, mounts: [] };
   ck('1514 越权未开放层被拒', hj.tfClaim(p3, 'T_f1001', 3).ok === false);
@@ -159,7 +159,7 @@ if (TABLE === 'hot') {
   const r13 = await waitF(() => resp(1513, u13));
   ck('1513 回帧 code=0', !!r13 && r13.code === 0);
   const stList = (r13 && r13.d && r13.d.list) || [];
-  ck('1513 行数 = 270', stList.length === 270);
+  ck('1513 行数 = 360', stList.length === 360);
   ck('1513 状态只有 0/1/2', stList.length > 0 && stList.every((x) => [0, 1, 2].includes(Number(x.intValue2))));
   ck('1513 strValue 是 T_f 图 id', stList.length > 0 && stList.every((x) => /^T_f\d+$/.test(String(x.strValue))));
   ck('1513 层名非空', stList.length > 0 && stList.every((x) => String(x.strValue2 || '').length > 0));

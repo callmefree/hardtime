@@ -23,7 +23,7 @@
  *  - 309 两表 resp=null ⇒ 只能 ctx.ack/ackCode；本模块只回 ack 决策，不构造 payload。
  */
 import { readFileSync } from 'node:fs';
-import { ffPicksOfRow, type FfAllocState, type FfAllocPick } from './fubenflow.ts';
+import { ffPicksOfRow, teamFubenIds, type FfAllocState, type FfAllocPick } from './fubenflow.ts';
 import { fwIsTeamMap, fwRewardItems, fwSettlePayload } from './fubenewai.ts';
 import { getItem } from './items.ts';
 import { fubenRowOf } from './copyscene.ts';
@@ -401,8 +401,10 @@ export function fpRoom(room: RoomState | null, viewerId?: string): FpResult {
 }
 
 /**
- * S2C_722 Int4StrMsg：strValue 必须是 721 已下发的 fubenIds() 之一（客户端按 strValue 命中替换 teamFubenStatus 行，
- * 未命中即静默丢弃），所以这里先按 server/data/fuben.json 的真实 key 校验。
+ * S2C_722 Int4StrMsg：strValue 必须是 721 已下发的行之一（客户端按 strValue 命中后**整行替换** teamFubenStatus
+ * 行，未命中即静默丢弃）。校验源必须与 721 同源 ⇒ 用 `fubenflow.teamFubenStatusRows()` 的 id 集，
+ * **不能**再用 `server/data/fuben.json` 的键：那是单人副本命名空间（`f1001..f1033` 裸前缀），
+ * 与客户端组队/双倍行（`T_f1001..T_f1031` / `T_syf1001..T_syf1031`）零重叠，会让 722 全被 no-data 拒发。
  * intValue5/intValue6 是 HOT 独有字段；OLD 表传了会被 coerce 丢弃，故按 hot 条件省略。
  */
 export function fpTeamFubenStatus(
@@ -411,7 +413,7 @@ export function fpTeamFubenStatus(
   hot = isHot(),
 ): FpResult {
   const id = String(fbId ?? '');
-  if (!readJsonKeys('fuben.json').includes(id)) return { ok: false, reason: 'no-data' };
+  if (!teamFubenIds().includes(id)) return { ok: false, reason: 'no-data' };
   const body: Record<string, unknown> = {
     intValue2: numOf(value.intValue2, 0), intValue3: numOf(value.intValue3, 0),
     intValue: numOf(value.intValue, 0), strValue: id,

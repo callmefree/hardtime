@@ -810,6 +810,80 @@ export function ffMainTypeOf(mapId: string): number | null {
   return null;
 }
 
+/* ------------------------------------------------- 721 / 722 组队副本状态（配表驱动） */
+
+export interface TeamFubenStatusRow {
+  /** 副本 id（FubenConfig.id：`T_f1001` 组队 / `T_syf1001` 双倍） */
+  strValue: string;
+  /** FubenConfig.challengeCount */
+  intValue: number;
+  /** FubenConfig.isTeamJdbyBuff（置信度低，见下） */
+  intValue2: number;
+  /** FubenConfig.mainType */
+  intValue3: number;
+  /** TuanBenCengData 是否有该 mapId 的层行 ⇒ 1 / 0 */
+  intValue4: number;
+}
+
+/**
+ * 721 `teamFubenlist` 的权威行集与 4 个 int 的取值口径（**全部由配表驱动，无任何硬编码**）。
+ *
+ * 口径来源：官服四样本的 S2C_721 载荷**逐字节相同**（⇒ 与玩家无关，是纯配置投影），
+ * 与客户端 v115 `FubenConfig` / `TuanBenCengData` 逐行反解，50 行 × 4 字段**全部相等**：
+ *   intValue  = `FubenConfig.challengeCount`
+ *   intValue3 = `FubenConfig.mainType`
+ *   intValue4 = `TuanBenCengData` 有该 mapId 的层行 ⇒ 1，否则 0
+ *   intValue2 = `FubenConfig.isTeamJdbyBuff`
+ *
+ * ⚠️ intValue2 的置信度**低（inferred）**：`isTeamJdbyBuff` 在这 50 行上恒为 0（该列唯一一个全 0 的列），
+ * 与「服务端恒发 0」不可区分。本实现按配表真实值发（当前也是 0，与官服一致），
+ * 但**不宣称语义已证**；待拿到 `isTeamJdbyBuff=1` 的官服样本再复核。
+ *
+ * 行集 = `FubenConfig` 里 `mainType` 非 0 的**全部**行（官服实测 50 = 26 组队 `T_f*` + 24 双倍 `T_syf*`）。
+ * 客户端 `TeamFubenManager.getAllTeamFuBen()` 两个分组（`!isTuanBenSy` 的 `typeTeam` 与 `isTuanBenSy`
+ * 的 `syTypeTeam`）都会调 `getSingFuBenStatus()` 裸读 `.intValue`，两组都必须下发；
+ * 只发 `T_f*` 会让双倍页签/建房面板同样抛 TypeError。
+ *
+ * 与 `fubenIds()`（`server/data/fuben.json` 的键，单人副本命名空间 `f1001..f1033`）**严格隔离**：
+ * 亲交 326/337/339 用的是 fuben.json 那套 mapId，两者不可合并或互相替换
+ * （`f1001` = 狱火裂隙，`T_f1001` = 火焰之心(一区)，是两条完全不同的配置行）。
+ */
+export function teamFubenStatusRows(): TeamFubenStatusRow[] {
+  const fb = readTable('FubenConfig.txt');
+  if (!fb || fb.head.indexOf('id') < 0 || fb.head.indexOf('mainType') < 0) return [];
+  const idCol = fb.head.indexOf('id');
+  // intValue4 的唯一依据：TuanBenCengData.mapId 是否出现
+  const layerMaps = new Set<string>();
+  const tb = readTable('TuanBenCengData.txt');
+  if (tb && tb.head.indexOf('mapId') >= 0) {
+    const mapCol = tb.head.indexOf('mapId');
+    for (const row of tb.rows) {
+      const m = String(row[mapCol] ?? '').trim();
+      if (m) layerMaps.add(m);
+    }
+  }
+  const out: TeamFubenStatusRow[] = [];
+  for (const row of fb.rows) {
+    const id = String(row[idCol] ?? '').trim();
+    if (!id) continue;
+    const mainType = intOf(field(row, fb.head, 'mainType'), 0);
+    if (mainType === 0) continue;
+    out.push({
+      strValue: id,
+      intValue: intOf(field(row, fb.head, 'challengeCount'), 0),
+      intValue2: intOf(field(row, fb.head, 'isTeamJdbyBuff'), 0),
+      intValue3: mainType,
+      intValue4: layerMaps.has(id) ? 1 : 0,
+    });
+  }
+  return out;
+}
+
+/** 721 已下发的副本 id 列表。722 的校验源必须与 721 同源，否则客户端按 strValue 命中不了、静默丢弃。 */
+export function teamFubenIds(): string[] {
+  return teamFubenStatusRows().map((r) => r.strValue);
+}
+
 /* ------------------------------------------------- 第228轮：314 扫荡奖励表 */
 export interface FfSweepReward { exp: number; money: number; rewards: [string, number][]; }
 

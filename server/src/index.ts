@@ -46,7 +46,8 @@ import {
 } from './rooms.ts';
 import {
   ff203Kind, ffAllocApply, ffKuafuExpPayload, ffAllocStateOf, ffFollowTarget, ffMapVerNum, ffMinRoom, ffParse342,
-  ff348Plan, ffParse347, ffParse348, ffReadyTeamPayload, ffStartRoomCheck, ffSweepReward, ffZhanlingRedList, type FfAllocState,
+  ff348Plan, ffParse347, ffParse348, ffReadyTeamPayload, ffStartRoomCheck, ffSweepReward, ffZhanlingRedList,
+  teamFubenStatusRows, type FfAllocState,
 } from './fubenflow.ts';
 import {
   mjMaxCeng, mzAdd, mzEnd, mzRemove, mzStart, mzTeamPayload, partnersPayload, setProgramIndex,
@@ -10110,15 +10111,22 @@ const handlers: Record<number, Handler> = {
     ctx.log("KUAFU EXP 217 " + p.name + " map=" + mapId + " lv=" + p.lv + " -> " + body.intValue + "/" + body.strValue + " " + body.intValue2 + "/" + body.strValue2);
   },
   // 721 组队副本状态 TeamFuBenStatus{teamFubenlist:Int4StrMsg}（strValue=副本 id）
+  // ⚠️ 绝不能用 fubenIds()：那是 server/data/fuben.json 的单人副本命名空间（f1001..f1033 裸前缀），
+  // 而客户端 TeamFubenManager.getSingFuBenStatus() 按 strValue==配置 id 匹配，组队行全是 `T_f1001..T_f1031`
+  // 与 `T_syf1001..T_syf1031` ⇒ 两套命名空间零重叠，getSingFuBenStatus() 恒返回 null，
+  // TeamFuBenView / TeamFubenAgainDlg / TeamFubenCengDlg 裸读 `.intValue` 抛 TypeError，
+  // cc.EventTarget.emit 不 try/catch ⇒ showSubView 链断掉，真机点「团本」页签直接关面板（r316 Stage 0 实证 P0）。
+  // 行集与 4 个 int 全由 FubenConfig / TuanBenCengData 驱动，见 fubenflow.teamFubenStatusRows()。
   721: (_d, ctx, uuid) => {
-    const list = fubenIds().map((id) => ({ strValue: id }));
-    ctx.send(721, { teamFubenlist: list }, 0, uuid);
-    // 第 189 轮 Batch-A5：721 之后按同一份列表逐行推 722 TeamFuBenStatus（fbId 不在 fuben.json 的会被构造器拒发）。
-    for (const row of list) {
-      const st = fpTeamFubenStatus(row.strValue, {}, isHot());
+    const rows = teamFubenStatusRows();
+    ctx.send(721, { teamFubenlist: rows }, 0, uuid);
+    // 第 189 轮 Batch-A5：721 之后按同一份行逐行推 722。客户端 S2C_722 按 strValue 命中后**整行替换**
+    // teamFubenStatus[i]，所以 722 必须带与 721 相同的 4 个 int；给 {} 会把刚设的 intValue 覆盖成 0。
+    for (const row of rows) {
+      const st = fpTeamFubenStatus(row.strValue, row, isHot());
       if (st.ok && st.body) ctx.push(722, st.body, 0, 0);
     }
-    ctx.log("TEAM FUBEN LIST 721 " + list.length + " rows -> 722");
+    ctx.log("TEAM FUBEN LIST 721 " + rows.length + " rows -> 722");
   },
   // 726 团本许愿列表（C2S_726 无请求体；HOT 才有 IntStrMsgList resp）。
   // 本服无许愿台账（TeamFubenWishList 恒 no-data）⇒ 只回空 ack，绝不发 {list:[]}（OLD 无 resp 会抛）。

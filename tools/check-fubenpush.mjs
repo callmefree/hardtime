@@ -30,7 +30,7 @@ function round(msgId, result) {
 
 /* ---------------------------------------------------------------- 配表实测规模（证明没有硬编码假数据） */
 const sizes = m.fpTableSizes();
-ck('cfg', 'FubenBossConfig 556 数据行 / ItemData 3649 行 / FubenConfig 134 行', sizes.fubenBossRows === 556 && sizes.itemRows === 3649 && sizes.fubenConfigRows === 134);
+ck('cfg', 'FubenBossConfig 556 数据行 / ItemData 3649 行 / FubenConfig 157 行（v115 表 134→157）', sizes.fubenBossRows === 556 && sizes.itemRows === 3649 && sizes.fubenConfigRows === 157);
 ck('cfg', 'fuben.json 17 个副本 key；fubenZhuFuData 0 数据行（726 的真实阻塞）', sizes.fubenJsonKeys === 17 && sizes.fubenZhuFuRows === 0);
 
 const view = m.fpAllocView({ picks: [] }, 'f1001');
@@ -151,12 +151,12 @@ const d711e = round(711, m.fpRoom(emptyRoom));
 ck(711, '空房（无成员无佣兵）也补 1 行 ginfoList，不让客户端拿到 undefined', !!d711e && d711e.ginfoList.length >= 1);
 
 /* ---------------------------------------------------------------- 722 Int4StrMsg */
-const r722 = m.fpTeamFubenStatus('f1001', { intValue: 2, intValue4: 1 }, HOT);
+const r722 = m.fpTeamFubenStatus('T_f1001', { intValue: 2, intValue4: 1 }, HOT);
 const d722 = round(722, r722);
-ck(722, 'strValue 必须命中 721 已下发的 fuben.json key（否则客户端静默丢弃）', !!d722 && d722.strValue === 'f1001' && d722.intValue === 2 && d722.intValue4 === 1);
+ck(722, 'strValue 必须命中 721 已下发的组队行（T_f/T_syf 命名空间，否则客户端静默丢弃）', !!d722 && d722.strValue === 'T_f1001' && d722.intValue === 2 && d722.intValue4 === 1);
 if (HOT) ck(722, 'HOT：带 intValue5/intValue6（HOT 独有字段）', !!d722 && d722.intValue5 === 0 && d722.intValue6 === 0);
 else ck(722, 'OLD：不带 intValue5/6（OLD 表无该字段）', !!d722 && d722.intValue5 === undefined);
-ck(722, '非法：不在 fuben.json 的 fbId / 空串回 no-data', m.fpTeamFubenStatus('f9999', {}, HOT).reason === 'no-data' && m.fpTeamFubenStatus('', {}, HOT).reason === 'no-data');
+ck(722, '非法：单人副本命名空间 f1001 / 未知 id / 空串都回 no-data', m.fpTeamFubenStatus('f1001', {}, HOT).reason === 'no-data' && m.fpTeamFubenStatus('f9999', {}, HOT).reason === 'no-data' && m.fpTeamFubenStatus('', {}, HOT).reason === 'no-data');
 
 /* ---------------------------------------------------------------- 726 IntStrMsgList（无真实等级源） */
 ck(726, '恒 no-data（fubenZhuFuData 0 数据行，无真实祝福等级可发）', m.fpTeamFubenWishList().reason === 'no-data');

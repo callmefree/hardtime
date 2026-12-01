@@ -557,7 +557,7 @@ export function gmBossStatus(xiyouRows: unknown, bossIdStr: unknown): GmBossStat
 
 // ── 314 IdMsg{str} 副本扫荡 ────────────────────────────────────────────────
 // 第 189 轮 Batch-B1：客户端 client-hot/FubenSweepDlg.ts:1 onBtnClick 发 C2S_314 {str:this.mapId}（refresh(mapId) 由外层带入），
-// 第 189 轮 Batch-B1：mapId 必须真在 FubenConfig.txt 里（134 行，普通副本是 f1001..f1033 这类 f+数字 id），
+// 第 189 轮 Batch-B1：mapId 必须真在 FubenConfig.txt 里（r316 起为 v115 的 157 行；普通副本是 f1001..f1033 这类 f+数字 id），
 // 第 189 轮 Batch-B1：且以 f 开头 —— S_f1001 这类分组行（34 行）不算副本，直接拒。
 export interface GmSweepResult {
   ok: boolean;

@@ -13,10 +13,11 @@
  * 覆盖：203 竞价/放弃/掷点、217 跨服经验提示、218 已落定名单、342 跟随寻路、
  *       347 进房准入、348 准备/拒绝、431 战令红点，以及全部配表读取的「缺表 / 缺列」降级。
  */
+import { readFileSync } from "node:fs";
+
 const UNIT = process.argv.includes("--unit");
 
-if (!UNIT) {
-  console.log("check-fubenflow: 需要 --unit 才跑单元测试");
+if (!UNIT) {  console.log("check-fubenflow: 需要 --unit 才跑单元测试");
   console.log("  node --experimental-strip-types tools/check-fubenflow.mjs --unit");
   process.exit(0);
 }
@@ -163,8 +164,8 @@ eq("348 计划：无房 code=-1", M.ff348Plan(M.ffParse348({ type: 0, roomId: "r
 
 /* ---------------------------------------------------------------- 431 */
 const groups = M.ffZhanlingGroups();
-eq("431 战令组数（FubenConfig.teamZhanling 去重）", groups.length, 6);
-eq("431 组 id 升序", groups.map((g) => g.group), ["3001", "3002", "3003", "3004", "4001", "4002"]);
+eq("431 战令组数（FubenConfig.teamZhanling 去重）", groups.length, 7);
+eq("431 组 id 升序", groups.map((g) => g.group), ["3001", "3002", "3003", "3004", "4001", "4002", "4003"]);
 eq("431 组商品 id", groups[0].goods, "305000");
 ck("431 组 verNum 0/1 两档都在", groups.some((g) => g.verNum === 0) && groups.some((g) => g.verNum === 1));
 eq("431 fundData 3001 档位数", M.ffFundRows(3001).length, 15);
@@ -208,6 +209,60 @@ ck("431 空 list 保护（客户端会遍历）", (() => {
 })());
 eq("ffMainTypeOf 真实映射", [M.ffMainTypeOf("T_f1001"), M.ffMainTypeOf("T_f1021")], [2, 6]);
 ck("ffMainTypeOf 未知地图 null", M.ffMainTypeOf("nope-404") === null);
+
+/* ---------------------------------------------------------------- 721 / 722 组队副本状态（配表驱动） */
+// 口径：官服四样本 S2C_721 载荷逐字节相同，与 v115 FubenConfig/TuanBenCengData 反解 50 行 × 4 字段全等。
+// 这里钉的是「行集与 4 个 int 必须来自配表」这个结构，不是把某一版数值抄死：
+// 行数自洽比对「FubenConfig 里 mainType 非 0 的行数」，即使将来配表再升级也不会假红。
+const tfRows721 = M.teamFubenStatusRows();
+const fbText = readFileSync(new URL("../server/data/config/FubenConfig.txt", import.meta.url), "utf8");
+const fbLines = fbText.replace(/\r\n/g, "\n").split("\n");
+const fbHead = fbLines[0].split("`");
+const fbData = fbLines.slice(2).filter((l) => l.trim()).map((l) => l.split("`"));
+const mtCol = fbHead.indexOf("mainType");
+const ccCol = fbHead.indexOf("challengeCount");
+const jdCol = fbHead.indexOf("isTeamJdbyBuff");
+const mainTypeRows = fbData.filter((r) => Number(String(r[mtCol] ?? "").trim() || 0) !== 0);
+eq("721 行数 == FubenConfig 里 mainType 非 0 的行数（配表驱动，不写死）", tfRows721.length, mainTypeRows.length);
+eq("721 行数 = 50（v115：26 组队 T_f* + 24 双倍 T_syf*）", tfRows721.length, 50);
+eq("721 组队/双倍分组", [
+  tfRows721.filter((r) => r.strValue.startsWith("T_f")).length,
+  tfRows721.filter((r) => r.strValue.startsWith("T_syf")).length,
+], [26, 24]);
+ck("721 strValue 全部是 T_ 命名空间（客户端 getSingFuBenStatus 按 strValue==配置 id 匹配）", tfRows721.every((r) => r.strValue.startsWith("T_")));
+ck("721 与 fubenIds()（fuben.json 单人副本命名空间）零重叠 —— 亲交 326/337/339 不受影响", (() => {
+  const solo = new Set(Object.keys(JSON.parse(readFileSync(new URL("../server/data/fuben.json", import.meta.url), "utf8"))));
+  return tfRows721.every((r) => !solo.has(r.strValue));
+})());
+ck("721 intValue == FubenConfig.challengeCount（逐行）", mainTypeRows.every((r) => {
+  const hit = tfRows721.find((x) => x.strValue === String(r[0]).trim());
+  return !!hit && hit.intValue === Number(String(r[ccCol] ?? "").trim() || 0);
+}));
+ck("721 intValue3 == FubenConfig.mainType（逐行）", mainTypeRows.every((r) => {
+  const hit = tfRows721.find((x) => x.strValue === String(r[0]).trim());
+  return !!hit && hit.intValue3 === Number(String(r[mtCol] ?? "").trim() || 0);
+}));
+ck("721 intValue2 == FubenConfig.isTeamJdbyBuff（低置信 inferred：该列当前恒 0，与官服一致）", mainTypeRows.every((r) => {
+  const hit = tfRows721.find((x) => x.strValue === String(r[0]).trim());
+  return !!hit && hit.intValue2 === Number(String(r[jdCol] ?? "").trim() || 0);
+}) && tfRows721.every((r) => r.intValue2 === 0));
+ck("721 intValue4 == TuanBenCengData 是否有该 mapId 的层行（24 有 / 26 无）", (() => {
+  const tbLines = readFileSync(new URL("../server/data/config/TuanBenCengData.txt", import.meta.url), "utf8").replace(/\r\n/g, "\n").split("\n");
+  const tbHead = tbLines[0].split("`");
+  const mapCol = tbHead.indexOf("mapId");
+  const maps = new Set(tbLines.slice(2).filter((l) => l.trim()).map((l) => l.split("`")[mapCol]).map((s) => String(s ?? "").trim()));
+  return tfRows721.every((r) => r.intValue4 === (maps.has(r.strValue) ? 1 : 0))
+    && tfRows721.filter((r) => r.intValue4 === 1).length === 24;
+})());
+ck("721 六个新增团本图（T_f1026~T_f1031）都在行集里且有层数据", ["T_f1026", "T_f1027", "T_f1028", "T_f1029", "T_f1030", "T_f1031"]
+  .every((id) => { const hit = tfRows721.find((r) => r.strValue === id); return !!hit && hit.intValue4 === 1; }));
+ck("teamFubenIds() 与行集同序同源", M.teamFubenIds().join(",") === tfRows721.map((r) => r.strValue).join(","));
+ck("721 缺表：返回空数组不抛", (() => {
+  M.ffPrimeTable("FubenConfig.txt", null);
+  const v = M.teamFubenStatusRows();
+  M.ffClearTables();
+  return Array.isArray(v) && v.length === 0;
+})());
 
 /* ---------------------------------------------------------------- 配表降级总检 */
 eq("ffParsePairs 正常", M.ffParsePairs("I0020002,1;10002,200"), [["I0020002", 1], ["10002", 200]]);

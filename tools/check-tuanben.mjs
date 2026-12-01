@@ -46,7 +46,7 @@ if (UNIT) {
   ck('签到表 7 天', F.tbSignRows().length === 7);
   ck('累计签到表 5 档', F.tbSignAwardRows().length === 5);
   ck('累计签到档期是 1/2/3/5/7 天', F.tbSignAwardRows().map((r) => Number(r.day)).join(',') === '1,2,3,5,7');
-  ck('团本图 18 张（isTuanBenSy=1）', F.tbCopyMaps().length === 18);
+  ck('团本图 24 张（isTuanBenSy=1；v115 表 18→24，补 T_syf1026~T_syf1031）', F.tbCopyMaps().length === 24);
   ck('团本图 id 形如 T_syf*', F.tbCopyMaps().every((r) => String(r.id).startsWith('T_syf')));
   ck('嘉奖等级 ≥ 25 档', F.tbJuanxianRows(1).length >= 25);
   ck('劫境等级 ≥ 25 档', F.tbJuanxianRows(2).length >= 25);
@@ -181,7 +181,7 @@ if (UNIT) {
 
   // ---- 副本开放状态 ----
   const op = F.tbOpenPayload();
-  ck('1216 status 18 张图', op.status.length === 18);
+  ck('1216 status 24 张图', op.status.length === 24);
   ck('1216 每张图 openState=1', op.status.every((x) => x.intValue === 1));
   ck('1216 openEndTime 是数字秒', op.status.every((x) => typeof x.intValue2 === 'number' && x.intValue2 > 1e9));
   ck('1216 huodongTime 是字符串秒', typeof op.huodongTime === 'string' && Number(op.huodongTime) > 1e9);
@@ -276,7 +276,7 @@ ck('C 未登录 1201 awards 仍是 7 档', c1201 && c1201.d && c1201.d.awards.le
 C.clear();
 await C.send(1216, null);
 const c1216 = last(C, 1216);
-ck('C 未登录 1216 code=0 且 18 张图', c1216 && c1216.code === 0 && c1216.d.status.length === 18);
+ck('C 未登录 1216 code=0 且 24 张图', c1216 && c1216.code === 0 && c1216.d.status.length === 24);
 
 // 1) 1201 签到面板
 A.clear();
@@ -502,7 +502,7 @@ ck('A 1213 付费充值档 code=-1', last(A, 1213) !== null && last(A, 1213).cod
 A.clear();
 await A.send(1216, null);
 const op = last(A, 1216);
-ck('A 1216 code=0 且 18 张图', op && op.code === 0 && op.d.status.length === 18);
+ck('A 1216 code=0 且 24 张图', op && op.code === 0 && op.d.status.length === 24);
 ck('A 1216 每张图 strValue 非空（FubenConfig.mapId）', op && (op.d.status ?? []).every((x) => String(x.strValue).length > 0));
 ck('A 1216 每张图 openState=1', op && (op.d.status ?? []).every((x) => x.intValue === 1));
 ck('A 1216 openEndTime 是数字秒', op && (op.d.status ?? []).every((x) => typeof x.intValue2 === 'number' && x.intValue2 > 1e9));
@@ -523,7 +523,7 @@ ck('B 1206 捐献值仍是 0（A 的捐献不串档）', bn && bn.code === 0 && 
 B.clear();
 await B.send(1216, null);
 const bop = last(B, 1216);
-ck('B 1216 与 A 结构一致（全局开关）', bop && bop.code === 0 && bop.d.status.length === 18);
+ck('B 1216 与 A 结构一致（全局开关）', bop && bop.code === 0 && bop.d.status.length === 24);
 
 let pass = 0;
 for (const [, v] of checks) { if (v) pass++; }

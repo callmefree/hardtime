@@ -134,7 +134,7 @@ const st = m.gmConfigStats();
 ck('cfg', 'GameData 29 行', st.gameData === 29);
 ck('cfg', 'UserName1 1784 / UserName2 10604 行', st.userName1 === 1784 && st.userName2 === 10604);
 ck('cfg', '敏感词去重 15431 个', st.sensitiveWords === 15431);
-ck('cfg', 'CangPin 1038 / xiyou 32 / Fuben 134 / Gift 432 行', st.cangPin === 1038 && st.xiyou === 32 && st.fuben === 134 && st.gift === 432);
+ck('cfg', 'CangPin 1038 / xiyou 32 / Fuben 157 / Gift 432 行', st.cangPin === 1038 && st.xiyou === 32 && st.fuben === 157 && st.gift === 432);
 ck('cfg', 'GiftData 无 code 列（-1）', st.giftCodeCol === -1);
 
 let pass = 0;

@@ -1,8 +1,15 @@
 # r316 方案：野外收益口径对齐 + 组队副本状态修复 + 面板差异收口
 
 > 基线：`HEAD 7e83068`（r315 封版，162/162 全绿）。
-> 本文分两部分：**§二 Stage 0 取证结论**（已完成，0 改产品代码）与 **§三 Stage 1–4 实施计划**（待批准后动码）。
+> 本文分三部分：**§二 Stage 0 取证结论**（已交付 `44bf5b4`，0 改产品代码）、
+> **§二·补 Stage 0.5 组队副本状态（P0，已实施）**、**§三 Stage 1–4 实施计划**。
 > 前序：`docs/r315-plan.md` §12、`docs/HANDOVER-20261130.md` §五（未收口 4/6 项）。
+
+> **排期（2026-12-01 拍板，替代原 0→1→2→3→4）**
+>
+> `Stage 0`（取证，只读）→ **`Stage 0.5`（721 独立提交，P0 先修）** → `Stage 1`（经验/绑金）→ `Stage 2`（掉落）→ `Stage 3`（941/699 收口）→ `Stage 4`（门禁与封版）。
+> 理由：721 是**真机功能不可用**（团本页签闪关），与收益改动的经济影响性质不同，必须独立提交、独立回滚点；
+> 收益与掉落仍留在 r316 内，不顺延成 r317。
 
 ---
 
@@ -110,10 +117,11 @@ Stage 0 复查了官服四样本全部 `S2C_11`（属性流）/ `S2C_112`（buff
 
 1. 我方 `index.ts:10112-10120`：`const list = fubenIds().map((id) => ({ strValue: id }))`，
    `fubenIds()` = `server/data/fuben.json` 的键 = **`f1001…f1033`（裸前缀，17 个）**。
-2. 客户端 `TeamFubenManager.getAllTeamFuBen()` 遍历 `FubenConfig` 里 `mainType && !isTuanBenSy` 的行来建面板，
-   这些行在配置文件里**全部带 `T_` 前缀**（v115 bin 实测：50 个带 `mainType` 的 id，`T_` 前缀 50/50，裸前缀 0 个）。
+2. 客户端 `TeamFubenManager.getAllTeamFuBen()` 遍历 `FubenConfig` 里 `mainType` 非 0 的行来建面板（两个分组：
+   `!isTuanBenSy` → `typeTeam`，`isTuanBenSy` → `syTypeTeam`），这些行在配置文件里**全部带 `T_` 前缀**
+   （v115 bin 实测：50 个带 `mainType` 的 id，`T_` 前缀 50/50，裸前缀 0 个）。
 3. 客户端 `getSingFuBenStatus(t)` 按 `strValue==t` 查 `teamFubenStatus` ⇒ 我方下发的 `f1001` 永远匹配不到 `T_f1001`，
-   **恒返回 `null`**。实测我方 721 帧 17 行全部是裸前缀、`T_` 前缀 0 行；客户端 26 条组队行全部带 `T_`、裸前缀 0 条
+   **恒返回 `null`**。实测我方 721 帧 17 行全部是裸前缀、`T_` 前缀 0 行；客户端行全部带 `T_`、裸前缀 0 条
    ⇒ **两边命名空间零重叠**（不是部分缺失）。
 4. 消费方直接解引用：`TeamFuBenView.ts` `let Q=I.getInstance().getSingFuBenStatus(e.id); … let J=Q.intValue`、
    `TeamFubenAgainDlg.ts` `getSingFuBenStatus(this.roomData.mapId).intValue`、`TeamFubenCengDlg.ts` `statusSing.intValue4`
@@ -122,23 +130,28 @@ Stage 0 复查了官服四样本全部 `S2C_11`（属性流）/ `S2C_112`（buff
    点「副本」/「大秘境」标签切换正常；点「团本」标签 → **面板整体关闭**，可稳定复现 3 次。
    同期 logcat 无输出（发行包 `MyLog` 静音，`tools/realdevice/rd-common.sh:9`），故判据只认「面板可见性 + 帧」。
 
-**4 个 int 字段的语义**（用官方 50 行 × 客户端 v115 `FubenConfig` 反解，非拟合）：
+**行集与 4 个 int 字段的语义（Stage 0.5 已用官方 721 载荷逐字段复核，非拟合）**
+
+官服四样本（`s1` / `1948` / `1902` / `relogin`）共 16 帧 `S2C_721`，**载荷逐字节相同**（⇒ 与玩家/进度无关，是纯配置投影），
+行数 **50**：`T_f1001..T_f1031`（26 行）+ `T_syf1001..T_syf1031`（24 行）。
+⚠️ 原 §2.4 写的「26 条组队行」是**只数了 `typeTeam` 分组**，`syTypeTeam`（双倍/英雄副本页签）同样调
+`getSingFuBenStatus()` 裸读 `.intValue` ⇒ 少发 24 行会让双倍页签/建房面板照样抛 `TypeError`。**必须发满 50 行。**
 
 | 字段 | 官方值来源 | 验证 | 置信 |
 | --- | --- | --- | --- |
 | `intValue` | `FubenConfig.challengeCount` | 50/50 行全等（取值 {0,1,2}，非恒定列） | **高** |
 | `intValue3` | `FubenConfig.mainType` | 50/50 行全等（取值 1..9，非恒定列） | **高** |
 | `intValue4` | `TuanBenCengData` 有该 `mapId` 的层行 ⇒ 1，否则 0 | 50/50 行全等（24 有 / 26 无） | **高** |
-| `intValue2` | `FubenConfig.isTeamJdbyBuff` | 50/50 行全等，但**该列在 26 条组队行上恒为 0**（唯一一个全 0 列）⇒ 与「恒发 0」不可区分 | **低（inferred）** |
+| `intValue2` | `FubenConfig.isTeamJdbyBuff` | 50/50 行全等，但**该列在这 50 行上恒为 0**（配置里唯一一个全 0 的列）⇒ 与「恒发 0」不可区分 | **低（inferred）** |
 
 `intValue2` 的置信问题必须在实现里如实标注：本轮按 `isTeamJdbyBuff` 取配置真实值（当前恒 0，与官服一致），
 但**不能宣称语义已证**；若后续拿到 `isTeamJdbyBuff=1` 的官服样本再复核。
 
 `intValue5/intValue6` 官方恒 0（HOT-only 字段，`fubenpush.ts:408-422` 已按 hot 条件省略/补 0）。
 
-**修复要点**（Stage 3 必须按这个顺序，不能图省事直接改 `fubenIds()`）：
+**修复要点**（Stage 0.5 已按这个顺序实施，不能图省事直接改 `fubenIds()`）：
 
-1. 新增独立函数 `teamFubenIds()`（`FubenConfig` 里 `mainType && !isTuanBenSy` 的行，26 条），
+1. 新增独立函数 `teamFubenStatusRows()` / `teamFubenIds()`（`FubenConfig` 里 `mainType` 非 0 的行，**50 条**），
    **不要改 `fubenIds()`**：它被 326/337/339 亲交接线复用（`index.ts:3916 / 3930 / 10400`），
    那条链用的是单人副本 `mapId` 命名空间（`f1001` = 狱火裂隙），与组队行（`T_f1001` = 火焰之心(一区)）
    是**两条不同的配置行**，改共享函数会连带打断亲交。
@@ -201,7 +214,15 @@ Stage 2 的目标值定 **~0.35 件/杀、count=1**，比实测中位数略保�
 列顺序在 0..47 区间逐列一致（只有尾部 `tafang` 列缺失 + 我方文件是 CRLF），所以**按列名取值的代码不受影响**，
 但**缺行**会直接影响：`intValue4` 对这 6 个副本会算成 0（客户端有层数据应为 1）。
 
-⇒ Stage 3 的子步骤顺序必须是：**先补两张表到 v115 → 再改 721 的驱动逻辑 → 再改 722 校验源**。
+**补表时又挖出两个 schema/依赖问题（Stage 0.5 实测，必须在同一步一起处理）**
+
+| 问题 | 事实 | 处理 |
+| --- | --- | --- |
+| `TuanBenCengData.pDefense` 重名 | v115 里 `pDefense` 出现**两次**（第 33/34 列，取值不同：`T_f1026_5` 是 `0.4` / `0.2`） | 列名→下标必须**按出现序配对并占用下标**，不能用 dict（后者覆盖前者） |
+| `TuanBenCengData` 列集不同 | v115 有 `clearance`（第 26 列）；我方**没有**该列，却在第 24 列多一个 v115 全库不存在的 `luckyReward`（值全是 `TFX_*`）。按位置拼行会把 `clearance` 错填进 `reward`、整体左移一列 | 拼行**按列名**（`pDefense` 重名按出现序处理）；`luckyReward` 留空、`clearance` 投影掉（我方无消费方） |
+| `fundData.txt` 也缺行 | v115 887 行 / 我方 812 行，缺的 75 行正是新增的**战令组 4003**（`T_f1026~T_f1028` 的 `teamZhanling=4003,305006` 带出来的新组） | 一并补到 887 行，否则 `S2C_431` 会多出一个「0 档位」的组（`check-fubenflow` 的「满级未购买 → 全组红点」立刻红） |
+
+⇒ 子步骤顺序：**先补三张表到 v115（FubenConfig / TuanBenCengData / fundData）→ 再改 721 的驱动逻辑 → 再改 722 校验源**。
 
 ### 2.7 `S2C_941` 的数据源已证（可真实驱动，不必拟合）
 
@@ -226,6 +247,121 @@ maxOfflineTime   24
 账本上「多一条绑金」也让 941 的奖励格从 1 变 2、预览行从 1 变 2，与官服对齐。
 
 ---
+
+## 二·补 Stage 0.5：`S2C_721` 组队副本状态（P0，已实施）
+
+> 独立提交、独立回滚点。只做 721，不碰经验/绑金/掉落（那些留在 Stage 1/2）。
+
+### 2.8.1 一句结论
+
+**我方 721 载荷现在与官服四样本逐字段完全相同**：50 行 × 4 个 int，行集也不多不少。
+门禁 `tools/check-teamfuben721.mjs` 直接拿官服原始帧当锚点（不是自证自洽）。
+
+### 2.8.2 表数据同步（三张，全部从 `client-hot` v115 bin 程序化提取，无手编）
+
+提取源：`backups/official-full-20261123/files/gamecaches/17954311104472.bin`（601 张表）
+→ `tools/extract-cache-tables.py` → 逐行按**列名**拼进我方表（`pDefense` 重名按出现序处理）。
+
+| 表 | 前 | 后 | 增量 | 说明 |
+| --- | --- | --- | --- | --- |
+| `FubenConfig.txt` | 134 | **157** | +23 | 其中 12 行是组队/双倍页（`T_f1026~T_f1031` / `T_syf1026~T_syf1031`），其余是 `f2001` / `S_f200*` / `fhjzc*` / `fwlkqx001` 活动行 |
+| `TuanBenCengData.txt` | 270 | **360** | +90 | 正好是 `T_f1026~T_f1031` 六图 × 15 层 ⇒ 这 6 个副本 `intValue4` 由 0 变 1 |
+| `fundData.txt` | 812 | **887** | +75 | **依赖补表**：新增行带出新的战令组 `4003`，不补就会出现「有组无档位」 |
+
+**两处 schema 投影（如实记录，不是丢失）**
+
+- `FubenConfig.tafang`（v115 尾部第 49 列）：我方表没有该列，也不补——服务端无消费方，客户端读自己内置表；
+- `TuanBenCengData.clearance`（v115 第 26 列）：我方表同样没有；反向地，我方第 24 列有个 v115 全库不存在的
+  `luckyReward`（值全是 `TFX_*`）。两边列集不同 ⇒ **按位置拼行必然错位**（`clearance` 会被填进 `reward`），
+  所以拼行一律按列名，新行的 `luckyReward` 留空。
+
+**补表过程里我自己犯过一个错，已自查纠正（留档以免重犯）**
+
+第一版拼行脚本的「列名→v115 下标」解析有 bug：查表时没有真正占用已用下标，导致
+`pDefense` 这个**在 v115 里重名两次**的列（第 33/34 列，取值不同）两次都解析到第 33 列。
+后果是 `TuanBenCengData` 新增的 84 行里第 34 列（第二个 `pDefense`）被填成了第一个的值（如 `T_f1026_5` 应为 `0.2`，被写成 `0.4`）。
+
+发现方式：把补表逻辑重写成可复跑的 `tools/sync-fuben-tables.py` 之后，用「先回退到补表前状态再重跑」的
+方式做幂等校验，脚本产出与磁盘不一致 ⇒ 逐列 diff 定位到第 34 列。修正后 360 行里只剩
+`newItem`(36 行) / `lootIdPerson`(28 行) 两类**已知**值差（见 §2.8.5 边界 4），`pDefense` 全部与 v115 对齐。
+
+这件事的意义不在这个字段本身（`pDefense` 在服务端零消费方，不影响本轮 721），而在于：
+**手工/一次性拼表不可验证**。所以本轮把补表固化成脚本，并让它的判据包含「存量行一个字节都不改」。
+
+### 2.8.3 代码改动（2 个源码文件 + 1 个补表脚本）
+
+| 文件 | 改动 |
+| --- | --- |
+| `tools/sync-fuben-tables.py`（**新增**） | 补表的唯一可执行记录。`server/data/` 整体在 `.gitignore` 里（配置层是本地运行产物），若只把结果留在磁盘上，换机/回滚就不可复现。脚本按**列名出现序**把 v115 缺失行投影进我方表，只追加不改存量，自带 `--dry-run` 与行数/存量不变自检 |
+| `server/src/fubenflow.ts` | 新增 `TeamFubenStatusRow` / `teamFubenStatusRows()` / `teamFubenIds()`：行集 = `FubenConfig.mainType != 0` 的全部行（50），4 个 int 分别取 `challengeCount` / `isTeamJdbyBuff` / `mainType` / `TuanBenCengData 有无 mapId`。**不写任何常数**，配表一升级自动跟随 |
+| `server/src/index.ts` | 721 handler 改用 `teamFubenStatusRows()`；722 逐行推**同一份 4 个 int**（原先传 `{}` 会把 721 刚设的值覆盖成 0） |
+| `server/src/fubenpush.ts` | `fpTeamFubenStatus()` 的 `strValue` 校验源从 `fuben.json`（`f1001..f1033`）换成 `teamFubenIds()` |
+
+**`fubenIds()` 一行未动**：它被 326/337/339 亲交链复用（`index.ts:3916 / 3930 / 10400`），
+`f1001`（狱火裂隙）与 `T_f1001`（火焰之心(一区)）是两条不同配置行，合并即打断亲交。
+
+### 2.8.4 验收（三级，全部通过）
+
+| 级 | 内容 | 结果 |
+| --- | --- | --- |
+| 官服对拍 | `tools/check-teamfuben721.mjs`（**新增**）：4 样本 16 帧 721 → 载荷去重 1 种 / 50 行 / 行集相等 / 4 个 int 逐行相等 / `intValue5/6` 恒 0 | **14/14** |
+| 单测 | `check-fubenflow --unit`（+12 条 721 断言：行数自洽配表、26+24 分组、与 `fuben.json` 零重叠、4 个 int 逐行比对、缺表降级）、`check-fubenpush`、`check-fubenpush-e2e`（+5 条真帧断言）、`check-hjx`、`check-tuanben`、`check-fuben-room`、`check-copy-scene`、`check-tbcgate`、`check-actfuben`、`check-tbcrelive`、`check-plot1395`、`check-redpoint`、`check-careerleichong` | 全绿 |
+| 隔离 | `check-fubenclaim`（326/337/339 共 122 断言） | **PASS** |
+| 协议 | `check-proto-compat-full` | `PROTO_COMPAT_FULL_OK` |
+| 真机 | MuMu + v115 客户端：点「团本」页签不再关面板；「副本」「大秘境」无回归 | 见 §2.8.6 |
+
+因补表而必须同步更新的**快照型断言**（都是「表行数 / 图数」这类，不是行为改变）：
+`check-hjx`（层表 270→360、图 18→24、1513 行数）、`check-tuanben`（团本图 18→24、1216 status 18→24 ×3）、
+`check-fubenpush`（FubenConfig 134→157、722 的 id 命名空间）、`check-fubenflow`（431 组 6→7，新增 `4003`）。
+
+### 2.8.5 已知边界（记账，不掩盖）
+
+1. **`intValue2` 语义仍未证**：`isTeamJdbyBuff` 在 50 行上恒 0，与「恒发 0」不可区分。代码里按配表真实值发（当前 0），
+   注释明确标注 `低置信（inferred）`，门禁里也钉的是「全 0」而不是「等于某列」。
+2. **`ItemData` 陈旧**：我方 3648 行 / v115 4370 行。新补的 6 条 `S_f200*` 活动行 `tickets=I0020146`，
+   而 `I0020146` 不在我方 `ItemData`（**组队行 `T_f1026~T_f1031` 的票是 `I0020015/I0020012/I0020017/I0020016`，全部存在**）。
+   影响面仅限尚未实现的 200* 活动副本，不进 721。整表同步 `ItemData` 单列 r317。
+3. **`RechargeData` 缺 `305006`**（v115 有）：战令组 `4003` 的充值商品。我方无真实充值链路，431 只发光点，
+   不构造购买 ⇒ 本轮不动。
+4. **`TuanBenCengData` 存量 45 行与 v115 有值差**（只差 `newItem` / `lootIdPerson`，如 `I0045098` vs `I0030098`）。
+   讽刺的是**旧值更悬空**：我方存量的 `I0045098/I0045099/I0045100/I0045101/I0045102/I0045103/I0045104`
+   这 7 个 id 在**我方 `ItemData` 里全都不存在**，而 v115 的值只引用 1 个我方缺的 `I0030106`。
+   本轮仍只补行、不改存量值——因为 `newItem` / `lootIdPerson` 在 `server/src` 里**零消费方**（`hjx.tfRows` 只读 `reward`），
+   改它没有行为收益，却会让 diff 从「23+90 行纯新增」变成「45 行改值」，不利于独立回滚；
+   等 `ItemData` 整表升版时一起对齐。
+
+### 2.8.6 真机复验（MuMu / SDY-AN00 / v115 客户端 / `:9100` 隔离服）
+
+**设备**：`192.168.1.223:5555`（720×1280，包 `com.yxmxt.hardtime.tt`）。
+**登录方式**：LoginTest 调试场景，参数栏填 `192.168.1.36:9100&tok&xgame&1`（客户端 `LoginTest.ts` 里
+`isLocalTest() && ip.includes("192.168") → enterScene(main)` 才连自服；不填参数会去连 `192.168.5.155:8869` 超时）。
+
+| # | 动作 | 判据 | 结果 |
+| --- | --- | --- | --- |
+| 1 | 进「战斗 → 集合石」 | 面板正常打开（普通副本列表） | ✅ `e1` |
+| 2 | 点「团本」页签 | **面板不关**、3 个章节 + 区服行渲染 | ✅ `e2`/`e3`（Stage 0 时同一动作必关面板，复现 3/3） |
+| 3 | 展开「火焰之心」 | 两个区服行，挑战次数显示 **`2/3`**（= `challengeCount 2` + VIP 1） | ✅ `e3` |
+| 4 | 切「副本」页签 | 无回归 | ✅ `e4` |
+| 5 | 切「大秘境」页签 | 无回归（S1 赛季条 + 4 个秘境 + 最高层数） | ✅ `e5` |
+| 6 | 切「英雄」页签（`T_syf*` 双倍组） | 无回归 —— 这一组是 Stage 0 分析里漏掉的 24 行，同样裸读 `.intValue` | ✅ `e6` |
+
+**服务端同期帧**（真机 `:9100` 日志）：
+
+```
+03:51:43.965 [#3] <- C2S_721 ?? uuid=0 bytes=0
+03:51:43.976 [#3] -> S2C_721 TeamFuBenStatus code=0 uuid=0 bytes=998
+03:51:44.003 [#3] TEAM FUBEN LIST 721 50 rows -> 722
+```
+
+`bytes=998` 与官服四样本的 `len=998` **逐字节同长**，50 行；对照 Stage 0 修复前是 17 行裸前缀。
+
+截图：`/workspace/.tmp/r316-device/evidence/e1..e6`。
+
+### 2.8.7 一句话验收结论
+
+**721 P0 已修复**：真机「团本」页签从「点开必关面板」变成正常渲染章节/层数/挑战次数，
+并且载荷与官服 50 行 × 4 字段逐字段相同；「副本」「大秘境」「英雄」三个相邻页签均无回归；
+亲交 326/337/339 的 122 条断言全绿（`fubenIds()` 未被污染）。
 
 ## 三、Stage 1–4 实施计划
 
@@ -275,12 +411,12 @@ maxOfflineTime   24
 | `20261123-1902` | 406 | 4346 | 7 | 1.009 | 0.3948 |
 | `20261123-1920-relogin` | 406 | 721 | 7 | 1.0139 | 0.3994 |
 
-### Stage 3 — 面板差异（721 / 941 / 699）
+### Stage 3 — 面板差异（941 / 699）
+
+> **721 / 722 已提前到 Stage 0.5 独立完成并提交**（见 §二·补）。本节只剩 941 / 699。
 
 | 项 | 改动 | 判据 |
 | --- | --- | --- |
-| **721（P0）** | ① 先把 `FubenConfig`/`TuanBenCengData` 补到 v115（§2.6）；② id 源改 `FubenConfig` 的 `T_` 组队行；③ 4 个 int 由 `challengeCount / isTeamJdbyBuff / mainType / TuanBenCengData 有无` 驱动 | 真机「团本」标签**不再关面板**；`teamFubenlist` 行数 = 客户端 `FubenConfig` 组队行数（26）；新号 `challengeCount` 从配置取而非硬编码 |
-| **722** | 跟随 721 的 id 列表（`fubenpush.ts:404` 现在按 `fuben.json` 的键校验，`f1001` 不在客户端 `T_f1001` 命名空间里 ⇒ 需一起换源） | 722 每行能被客户端命中替换 |
 | **941** | `dreamPanelPayload` 的 `items`/`profitPreview` 改由 `HuanjingConst.offlineItem`（`10002,2000;I0020005,50`）真实驱动，**不写死两行** | 官服 941 实测 `items=[{10002,2000},{I0020005,50}]`，与配置逐字相同（已证，见 §2.7） |
 | **699** | 整表换 v115 的 14 行（含 4 行 `vocation` 放宽）+ `ItemData` 补 `I0140213/I0140214` | `699` 下发 14 行；4 处探针断言 12→14（`check-qshuanhua.mjs:35/57/195/228`） |
 
@@ -300,9 +436,10 @@ maxOfflineTime   24
 | Stage | 判据 | 复跑命令 |
 | --- | --- | --- |
 | 0 | 单变量对照 2/2 vs 0/2；`+1` 无机制证据；699 档位 B；721 命名空间 0/17 重叠 | `tools/official-kill-stats.mjs`（已固化） |
+| **0.5** | 721 载荷与官服**逐字段相同**（50 行 × 4 int）；真机「团本」页签不再关面板；326/337/339 零污染 | `node --experimental-strip-types tools/check-teamfuben721.mjs` |
 | 1 | `exp/杀 == 表值`；`绑金/杀 == 1.0` | `bash tools/run-official-replay-e2e.sh` |
 | 2 | `道具/杀` 区间；`count` 恒 1 | 同上 + `tools/official-kill-stats.mjs` |
-| 3 | 团本面板可开；941 绑金格；699 14 行 | 真机 4 步 + `node tools/check-qshuanhua.mjs` |
+| 3 | 941 绑金格；699 14 行 | 真机 + `node tools/check-qshuanhua.mjs` |
 | 4 | `ACCEPTANCE_ALL_GREEN` 162/162 | `bash tools/acceptance.sh` |
 
 ---
@@ -317,4 +454,14 @@ maxOfflineTime   24
 | ④ | `S2C_699` | 先核后定 ⇒ 已核为档位 B（不崩）且属**配置陈旧**（非存档差）⇒ **本轮做**，整表 14 行 |
 | ⑤ | 文档与节奏 | 方案落盘 → Stage 0 提交 → 汇报 → 批准后进 Stage 1 |
 
+**2026-12-01 第二次拍板（排期）**
+
+| # | 决策 | 结论 |
+| --- | --- | --- |
+| ⑥ | Stage 0.5 插队 | **721 单独提前做、独立提交、独立回滚点**（采纳「Stage 0.5」建议）；收益与掉落仍留在 r316 内，不顺延 r317 |
+| ⑦ | 表同步纪律 | `FubenConfig` 23 行 / `TuanBenCengData` 90 行**严格从 `client-hot` v115 提取，不手编**；`teamFubenIds()` 与 `fubenIds()` **严格隔离**，不得污染 326/337/339、单人副本、大秘境探针 |
+| ⑧ | 字段口径 | `challengeCount` / `mainType` / 层数据标志按真实数据驱动；`intValue2` **保持 0 并在注释标注 inferred**，不做无证据推测 |
+| ⑨ | 双验收 | 先跑相关单测 + 协议兼容门禁 + 副本探针，再上真机复验「团本不闪关 / 章节层数正常 / 副本·大秘境无回归」 |
+
 **Stage 0 交付**：本文 + `tools/official-kill-stats.mjs`（只读工具）。
+**Stage 0.5 交付**：§二·补 + 三张 v115 表 + `server/src/{fubenflow,index,fubenpush}.ts` 改动 + `tools/check-teamfuben721.mjs`（官服对拍门禁）。

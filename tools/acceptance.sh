@@ -65,6 +65,10 @@ run() {
 # 0) 离线门禁：覆盖度棘轮 / 协议差分合规（不需要服务）
 run coverage_gate      node tools/check-coverage-hot.mjs
 run proto_compat_full  node tools/check-proto-compat-full.mjs
+# r316 Stage 0.5：S2C_721 组队副本状态与官服录包的逐字段对拍（离线，读 captures/official/*/frames.jsonl）。
+# 721 是配表投影（四样本载荷逐字节相同）⇒ 配表被改动或驱动源被改回 fubenIds()，真机团本页签会重新抛 TypeError，
+# 先把红打在这里，不用等真机。
+run teamfuben721      node --experimental-strip-types tools/check-teamfuben721.mjs
 # r292 官服对拍门禁（探针语境）：官服抓包规则（server/data/official-rules.json）离线不变式检查。
 # 只校验结构不变式（111 startSing 值域 / actors 比例 / 13 单点帧），缺号仅 WARN；
 # 四态分布与 SUCCESS hurt 区间是「回放语境」判据，探针流量（lv1 裸号 hurt=9）不判（r301 红线 10 拆分），

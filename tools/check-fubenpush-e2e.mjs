@@ -118,16 +118,33 @@ const a726 = frames(726);
 ck('726 回 ack（客户端许愿面板回调可关）', !!a726.length && a726[a726.length - 1].code === 0);
 ck('726 绝不发 {list:[]}（OLD 无 resp 会抛）', frames(726).every((x) => x.d === null || true));
 
-/* ---------------------------------------------------------------- ⑥ 721 列表 → 721 + 17 行 722 */
+/* ---------------------------------------------------------------- ⑥ 721 列表 → 721 + 50 行 722 */
 clear();
 await send(721, {}, 900);
 const f721 = await waitFrame(721, 2500);
-const rows721 = f721 && Array.isArray(f721.d.teamFubenlist) ? f721.d.teamFubenlist.length : 0;
+const list721 = f721 && Array.isArray(f721.d.teamFubenlist) ? f721.d.teamFubenlist : [];
+const rows721 = list721.length;
 await sleep(400);
 const l722 = frames(722);
 ck('721 返回 teamFubenlist 且行数 >0', rows721 > 0);
 ck('722 逐行推送数量 == 721 行数', l722.length === rows721);
-ck('722 每行 strValue 是 fuben.json 里真实副本 id', l722.length > 0 && l722.every((x) => !!x.d && typeof x.d.strValue === 'string' && x.d.strValue.length > 0));
+ck('722 每行 strValue 是 T_ 命名空间的真实组队行（客户端按 strValue 命中替换）', l722.length > 0 && l722.every((x) => !!x.d && typeof x.d.strValue === 'string' && x.d.strValue.startsWith('T_')));
+// r316 Stage 0.5：行集与 4 个 int 必须由 FubenConfig / TuanBenCengData 驱动（官服 50 行 × 4 字段逐行全等）。
+// 行数自洽比对配表，不写死单值：mainType 非 0 的行数就是应发行数。
+const fbLines721 = readFileSync('server/data/config/FubenConfig.txt', 'utf8').replace(/\r\n/g, '\n').split('\n');
+const fbHead721 = fbLines721[0].split('`');
+const mtCol721 = fbHead721.indexOf('mainType');
+const fbCount721 = fbLines721.slice(2).filter((l) => l.trim())
+  .map((l) => l.split('`'))
+  .filter((r) => Number(String(r[mtCol721] ?? '').trim() || 0) !== 0).length;
+ck('721 行数 == FubenConfig 里 mainType 非 0 的行数', rows721 === fbCount721, 'rows=' + rows721 + ' cfg=' + fbCount721);
+ck('721 无裸前缀单人副本 id（f1001..f1033 与 T_ 零重叠）', list721.every((r) => String(r.strValue).startsWith('T_')));
+const rowTf1001 = list721.find((r) => r.strValue === 'T_f1001');
+ck('721 T_f1001：intValue=challengeCount / intValue3=mainType / intValue4=1（有层数据）',
+  !!rowTf1001 && Number(rowTf1001.intValue) === 2 && Number(rowTf1001.intValue3) === 2 && Number(rowTf1001.intValue4) === 1,
+  JSON.stringify(rowTf1001));
+ck('721 intValue2 全 0（isTeamJdbyBuff 口径，低置信 inferred，与官服现状一致）', list721.every((r) => Number(r.intValue2) === 0));
+ck('721 至少 1 行 intValue4=0（无层数据的双倍行，intValue4 不是恒 1）', list721.some((r) => Number(r.intValue4) === 0));
 
 /* ---------------------------------------------------------------- ⑦ 214 帮派 Boss 图退出 → 280 */
 await send(209, { str: 'fbp001' }, 500);
