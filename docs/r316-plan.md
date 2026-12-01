@@ -436,11 +436,11 @@ maxOfflineTime   24
 | Stage | 判据 | 复跑命令 |
 | --- | --- | --- |
 | 0 | 单变量对照 2/2 vs 0/2；`+1` 无机制证据；699 档位 B；721 命名空间 0/17 重叠 | `tools/official-kill-stats.mjs`（已固化） |
-| **0.5** | 721 载荷与官服**逐字段相同**（50 行 × 4 int）；真机「团本」页签不再关面板；326/337/339 零污染 | `node --experimental-strip-types tools/check-teamfuben721.mjs` |
+| **0.5** ✅ | 721 载荷与官服**逐字段相同**（50 行 × 4 int，14/14）；真机「团本」不再关面板且三页签无回归；326/337/339 零污染；全量 163/163 全绿 | `node --experimental-strip-types tools/check-teamfuben721.mjs` |
 | 1 | `exp/杀 == 表值`；`绑金/杀 == 1.0` | `bash tools/run-official-replay-e2e.sh` |
 | 2 | `道具/杀` 区间；`count` 恒 1 | 同上 + `tools/official-kill-stats.mjs` |
 | 3 | 941 绑金格；699 14 行 | 真机 + `node tools/check-qshuanhua.mjs` |
-| 4 | `ACCEPTANCE_ALL_GREEN` 162/162 | `bash tools/acceptance.sh` |
+| 4 | `ACCEPTANCE_ALL_GREEN` **163/163**（原 162 + 本轮新增 `teamfuben721`） | `bash tools/acceptance.sh` |
 
 ---
 
