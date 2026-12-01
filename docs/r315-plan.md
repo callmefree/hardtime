@@ -333,3 +333,99 @@ node tools/replay-official.mjs --in captures/official/20261123-1902/frames.jsonl
   --url ws://127.0.0.1:9331 --acc test1 --role pmwfpcy8646b --pin m1003,149,8 --lv 16 --stats 1488,1000,418 \
   --hosting 1 --hosting-age 2376 --hosting-seed 1570,10857,1551,0 --from 48163 --to 52000 --speed 3
 ```
+
+## 十二、收尾封版（2026-12-01：假红清理 + 落盘加固 + 真机冒烟）
+
+### 12.1 `check-socialstate.mjs` 的 r314 滞后断言（假红，非本轮回归）
+
+| 项 | 内容 |
+| --- | --- |
+| 现象 | `node tools/check-socialstate.mjs --unit` = 14/15，红两项：`406 log 用 @ 分隔且首段是时间`、`406 time 是 HH:mm:ss` |
+| 根因 | r314 Stage 4 按官服实测去掉了 `406.time`（1902 全段 5934 条 `type=15` 的 fields 只有 `type,log`，时间在 `log` 首段），单测断言仍在读 `r.time` ⇒ 断言与实现脱节 |
+| 改法 | **只改断言**（零产品代码改动）：①首段改判 `HH:mm:ss` 正则；②新增反向断言「字段集只有 `type,log`」，把「不发 time」这名额钉住，防有人把字段加回来 |
+| 结果 | **15/15 PASS**（406 仍是 12 项，未减少覆盖） |
+
+### 12.2 状态切换点必须「真落盘」（`world.save()` 已是 1s debounce 的连带）
+
+P0-1 之后 `world.save()` 的语义是 `markDirty + 1s debounce 异步原子写`。运行期每杀**不**额外刷盘是对的
+（2h 内每秒写盘没必要），但**状态切换点**若只 markDirty，进程被硬杀就会丢托管状态。
+新增探针 [`tools/check-tuoguanpersist.mjs`](../tools/check-tuoguanpersist.mjs)：在切换点后 **120ms** 用
+`SIGKILL`（不给 `SIGTERM` 钩子里 `flushSync` 的机会）打掉进程，再重启重登读 `S2C_404`。
+
+| 探针项 | 改前 | 改后 |
+| --- | --- | --- |
+| P1 `0→1` 硬杀后存档 `state=1` | 侥幸通过（登录期的 markDirty 定时器恰好落在切换后） | 通过 |
+| P2 `1→2` 手动停 硬杀后 `state=2` + `endMs` | **FAIL**（存档仍是 `state=1`、无 `endMs`） | 通过 |
+| P3 `1→2` 上限到点 硬杀后 `state=2` + `endMs=start+cap` | **FAIL**（同上） | 通过 |
+| P4 离线到期重登后结算落盘 + `TUOGUAN offline settle` 日志 | **FAIL**（读到的还是上一轮的旧 `state`） | 通过 |
+| P5 战报路径不含 `world.save/flush`（每杀不强刷盘） | 通过 | 通过 |
+| 合计 | **10/19** | **19/19 `TUOGUANPERSIST_GREEN`** |
+
+改法：4 个切换点在 `save()` 后补 `flushNow()`（只此一处风险面，低频人工/定时动作，多一次原子写无成本）：
+
+1. `C2S_402{it:1}` 手动停 → `gjSettle` 后；
+2. `C2S_402{it:0}` 开托管 → `gjStart` 后；
+3. `armGuaJiStop` 到点自动停（**先落盘再推 `S2C_402{it:1}`**，客户端一收 402 就发 404，反序会拿到旧快照）；
+4. `enterRole` 里的 `gjSettleExpired`（离线到期）。
+
+已注册进 [`tools/acceptance.sh`](../tools/acceptance.sh) 作为常驻项 `tuoguanpersist`。
+
+### 12.3 MuMu 真机冒烟（`GUAJI_CAP_MS=60000`）
+
+环境：MuMu `192.168.1.223:5555`（SDY-AN00 / Android，包 `com.yxmxt.hardtime.tt` v115）；隔离调试服
+容器 `:9100`（`PROTO_DIR=hot`、世界副本 `/workspace/.tmp/r315-device/world.json`、`GUAJI_CAP_MS=60000`）；
+宿主中继 `0.0.0.0:9100 → 172.27.0.2:9100`（`curl` 得 426 已验）。
+
+**连服方式（本轮新增的可复现做法，零设备侧改动）**：客户端原生 `loginTest` 场景的「参数」框按
+`onEnterGame` 的契约填 `192.168.1.36:9100&tok&xgame&1`（`I.ip=t[0]`，`isCorrectIp` 命中 IPv4 ⇒ 走明文
+`ws://`），账号框 `test1`。**没有**改 prefab、没有重打 APK、没有写设备上的任何文件 —— 真机连本地服的
+最小代价路径。
+
+| 步骤 | 帧级证据（服务端日志） | 客户端画面 |
+| --- | --- | --- |
+| ① 开托管 → `status=1` | `23:17:09.130 TUOGUAN 402 start -> state=1 capMs=60000 map=m1001 at 50,29` → `C2S_404` → `404 status=1 logs=0 loot=0 left=59935` | `托管信息` 面板：地图 `森林小教堂`、两条日志（`07:17:11` 紫尾猪 经验+1/绑金+9/森林蜘蛛×1、`07:17:12` 疲倦鼠人 经验+1/绑金+7/金尼亚斯兵×2）、`统计信息 金币16 / 经验2 / 普通怪2`、**`金币效率 260/分` / `经验效率 32/分`**（per-minute 口径在客户端侧显示自洽；旧 per-hour 公式会显示 ×60） |
+| ② 杀客户端 → 重启 → 重登 | `23:31:11` force-stop；`23:31:37.627 [#4] C2S_3` → 服务端**主动推** `404 status=1 logs=1 loot=1 left=8191`（不是 60000，说明**续算**）；另一轮 `23:34:58.015 C2S_3` → `404 status=1 logs=2 loot=2 left=54169` | 重登后 `托管信息` 面板：`07:38:51`/`07:38:52` 两条日志仍在、`统计 金币17/经验3/普通怪3`、右上角计时 `15:28:18 → 15:27:51` 继续走 |
+| ③ 上限到点 → `status=2` | `23:18:09.138 TUOGUAN cap reached -> state=2 endMs=1796080689131` → `-> S2C_402 IntMsg`（主动推 `it=1`）→ 客户端 `404 status=2 logs=2 loot=2 left=0`。**60s 上限三次复现**（23:18:09 / 23:31:46 / 23:35:53，均 = `startMs+capMs`） | 托管态被踢出；回主城再开面板，`托管挂机` 弹窗出现 **`上次挂机点: 森林小教堂(50,29)  立即前往`** —— 这是 `status=2` 载荷里 `beforeMap` 的冻结值 |
+| ④ 再开托管（`2→1`）清零重开 | `23:43:16.734 C2S_402{it:0}` → `402 start -> state=1` → `404 status=1 logs=0 loot=0 left=299939` | `托管信息` 面板只剩新的一行 `07:43:17` 击杀，统计从 `7/1/1` 重新起算；上一轮 `17/3/3` 与三条日志**没有并入** |
+| 补充：离线到期（客户端已杀、cap 已过再进服） | `23:22:04` / `23:25:14` / `23:27:29` 三次 `TUOGUAN offline settle endMs=…`，`endMs` 均 = `startMs + capMs`，且**不给客户端补推 `S2C_402`** | 进服即 `status=2`，`leftTime` 是 `0`（不是负数） |
+
+**真机侧未取到的一条（如实记录）**：面板上的 `取消托管` 按钮（客户端 `onQuXiaoAIClick` → `C2S_402{it:1}`）
+在 MuMu 上多次 `input tap`/`swipe` 都不触发，服务端收不到 `C2S_402{it:1}`。因此**手动停**的真机帧证据仍缺
+一条；该路径由 `check-tuoguan404.mjs`（`1→2 手动停`）与 `check-tuoguanpersist.mjs` P2（硬杀下 `state=2`
+落盘）覆盖，真机侧 `1→2` 只有「上限到点」与「离线到期」两条。**这是待查项，不是已修项**（未定位是
+坐标/层级还是按钮在 `status=1` 下被禁用；下轮真机再跟）。
+
+另两条口径说明：
+
+- 面板右上角的计时是客户端自己按 `startTime` 算的「剩余可托管时长」，**不消费**我们 `404.leftTime` 字段
+  （r315 §2.3 已核）；所以「`leftTime` 接着倒数」的真值证据是服务端帧里的 `left=8191 / 54169`。
+- 为在 60s 窗口内完成「杀 → 冷启动 → 重登 → 截图」，第 ② 轮把调试服的 `GUAJI_INFO_DELAY_MS` 从默认
+  8500 调到 2000（**只改调试服 env，60s cap 未改**）；默认 8500 的推送时序由 `check-tuoguan404.mjs` 守着。
+
+### 12.4 全量验收（封版口径）
+
+`HOT :9100`（`PROTO_DIR=hot PROTO_DROP_AUDIT=1`）+ `OLD :19100` **全新起服**、各自世界副本、
+`LOG_DIR=/workspace/.tmp/r315-s6/acc`：
+
+```
+SUMMARY pass=162 fail=0 failed:
+ACCEPTANCE_ALL_GREEN
+```
+
+本轮新增/相关的常驻项（均在全量里绿）：
+
+| 项 | 耗时 | 判定 |
+| --- | --- | --- |
+| `tuoguanstate_unit` | 0s | 41/41（纯逻辑） |
+| `tuoguan404_e2e` | 39s | `TUOGUAN404_GREEN port=9331 cap=12000ms`（31/31） |
+| `tuoguanpersist` | 27s | `TUOGUANPERSIST_GREEN`（19/19，SIGKILL 落盘） |
+| `official_replay` | 75s | `OFFICIAL_REPLAY_GREEN from=1 to=3000 min-actors=0.75` |
+
+**s1 负向基线（未开托管不发 406/407）无回归**：`tools/check-a3social.mjs`（不在全量套件内，单独跑）
+→ `ok 未开托管：404 只回面板，406/407 一帧都不发`、`ok 停托管后 406/407 又不下发（开关是唯一门控）`；
+整体 26/27，唯一红项是 `272 回显刷新地图` —— 该假红 `docs/round-301-boundary.md:266` 已用 `git stash`
+在 HEAD 复现并归档（与本轮无关）。
+
+顺带修掉该探针里一条因 r315 变语义而恒假的断言：原 `未开托管：404 的 status 如实给 0` 在「这个号托管过
+一次」的世界恒红（Q1 拍板 `2` 没有回 `0` 的入口）⇒ 改为 `status 不是 1`（「1 才是客户端认定的托管中」
+才是这条断言的本意），并注明理由。
