@@ -223,7 +223,7 @@ REPLAY_FROM=1 REPLAY_TO=49283 bash tools/run-official-replay-e2e.sh       # s1 �
 | 样本 | 窗口 | actors | 四技能 hurt dev | r316 对照 | 结论 |
 | --- | --- | --- | --- | --- | --- |
 | `20261124-s1` | `1..49283`（全段） | **89.2%**（6821） | 9.8 / 9.2 / 9.3 / 9.9% | 89.0% / 同量级 | `VERDICT=OFFICIAL_PARITY_WARN fail=0` |
-| `20261124-1948-*` | `1..3000` | **92.8%**（581） | 3.4 / 3.9 / 2.7 / 0.5% | 92.9% | 同上 `fail=0` |
+| `20261124-1948-session` | `1..3000` | **92.8%**（581） | 3.4 / 3.9 / 2.7 / 0.5% | 92.9% | 同上 `fail=0` |
 | `20261123-1920-relogin` | `17694..18575`（纯重连窗） | **99.8%**（1598） | 官服窗口 `C2S_111=0` ⇒ 四项 WARN | 99.9% | 同上 `fail=0`（WARN 结构性，非回归） |
 | `20261123-1902` | `48163..52000`（托管窗） | **98.7%**（2342） | 2.4 / 2.6 / 2.7 / 6.2% | 98.7% | 同上 `fail=0`；407 首帧 **39/273**（官服 39/274）、406 `type=15` |
 
@@ -240,20 +240,66 @@ COMBAT ATTR min=66 max=77 def=418 equips=8 eqAtk=11~22 eqDef=257
 > 照抄它跑出来 `equips=0`、攻击退化成平砍 55，四个技能 dev 一致偏 **−25%**（153/113/168/301），看起来像「r317 打坏了伤害」。
 > 补上 8 件官服夹具后立刻回到 2.4~6.2%。本轮已在该节补上 `--equip` 与说明 —— 这正是「文档里的命令必须能原样复现门禁」的价值。
 
-### 7.4 MuMu 实机：**未完成（blocked）**
+### 7.4 MuMu 实机：**仍未完成（第二轮尝试，blocked 原因已换）**
+
+#### 7.4.1 第一次（2026-12-01 20:20，结论：adbd 掉线）
+
+设备 `192.168.1.223:5555`（**720×1280**，`docs/real-device-acceptance.md` 记的 `192.168.1.221` / 900×1600 已过期，
+`rd-common.sh` 里那套点按坐标整体偏 20%）。装上 private-playable 包、起隔离服 `:9100` 后，客户端**确实连上我方服**：
+`C2S_1 LoginAuthReq{accId:"test1"}` → `S2C_1 code=0 bytes=1158` → 59 次 `C2S_5` 心跳 → 无 `C2S_3` → `CLOSE`。
+随后 MuMu adbd 掉线（`adb devices` 空），点按与截图全断。
+
+#### 7.4.2 第二次（2026-12-01 22:00–23:20，设备恢复后）
 
 | 项 | 实测 |
 | --- | --- |
-| 设备 | MuMu `192.168.1.223:5555`，**720×1280**（`docs/real-device-acceptance.md` 记的是 `192.168.1.221` / 900×1600，`rd-common.sh` 的默认点按坐标整套偏 20%） |
-| 已完成 | ① `rd-mode.sh private` 装 private-playable 包；② 起隔离服 `:9100`（world 副本里注入 `mumu-rnd-1`：`F02000010` / `itemLv 9` / `defenseVal 41` / `specific×2` / `app×2` / `zhanli 37`）；③ 客户端点「登录」后**真的连上了我方服** |
-| 客户端到服证据 | `C2S_1 LoginAuthReq{accId:"test1"}` → `S2C_1 LoginAuthRes code=0 bytes=1158`（3 个角色）→ **59 次 `C2S_5` 心跳（3 分钟）** → 无 `C2S_3` → `CLOSE`；抓包 120 行 |
-| 阻塞点 | 此后 **MuMu 的 adbd 掉线**（`adb connect 192.168.1.223:5555` 返回 no devices / `adb devices` 空），点按与截图全部无法继续；容器侧无手段恢复模拟器 |
-| 结论 | **视觉项未验证**：详情/装备栏是否仍显示 `Lv.9`+实例属性、面板护甲是否 +41，均**未取得截图**。服务端侧同一条链路已由 `equipstat_e2e` 19/19 证明（含「回包带全实例字段」与「护甲恰好 +41」） |
-| 复验清单（设备恢复后约 3 分钟） | ① `RD_BASE=/workspace/.tmp/r317-mumu/serve RD_SRC_WORLD=/workspace/.tmp/r317-mumu/world.json PORT=9100 bash tools/realdevice/rd-serve.sh start`；② `adb connect <设备>`；③ 720×1280 下点按坐标：隐私弹窗「同意并进入」(467,1082)、账号框 (360,1028)、`input text test1`、登录 (360,1084)；④ 进世界后开背包 → 点 `mumu-rnd-1`（`F02000010` 新兵护甲）→ 详情应显示 `Lv.9` 与四行属性 → 点「穿戴」→ 装备栏详情仍为 `Lv.9`（**不是 Lv.1 空壳**）、面板护甲 +41 |
+| 设备 | 已恢复：`adb connect` 成功、`wm size` = `Physical size: 720x1280`、adbd root 可用（`DR_MODE=adbd-root`） |
+| 隔离服 | `RD_BASE=/workspace/.tmp/r317-mumu/serve RD_SRC_WORLD=<注入 mumu-rnd-1 的副本> PORT=9100 bash tools/realdevice/rd-serve.sh start` → `RD_SERVE_OK`，`PINPOS match=1` |
+| 夹具 | world 副本注入 `mumu-rnd-1`：`F02000010` / `bag0` / `itemLv 9` / `random.mainAttr=[defenseVal:41]` / `specificAttr×2` / `appAttr×2` / `zhanli 37`（三个角色各一份） |
+| 登录链 | **成功**：`C2S_1` → `S2C_1`（3 个角色）→ 点「进入游戏」→ `C2S_3{str:"pmwfpcy8646b"}` → `M3 join map=m1001` → `SPAWN m1001 5 monsters`；换 lv1 角色 `pmwoe916243a` 同样进得去 |
+| **卡点** | 客户端进不去世界：**永久停在加载页**（Tips 轮播 + 进度条），3 次冷启动 × 2 个角色 × 2 个世界副本（pre-seeded / 原生 private 存档）全部复现；logcat 里 `总共初始化了新怪：5` 只在 22:39 出现过 1 次，其余全 0 |
 
-> 设备当前装的是 **private-playable 包**（不是官方包）。r318 补录 C1/C5 前必须先 `bash tools/realdevice/rd-mode.sh official` 切回官服包，
-> 否则官服实录无从录起。
+**卡死的两个客户端异常（都不是 r317 引入的，见 7.4.3 的 A/B 证据）**
 
+```
+E Cocos  JS: [PAT]dispatch 4 code 0  invalid wire type 6 at offset 2858
+E Cocos  JS: [PAT]stack TypeError: Cannot read properties of null (reading 'length')
+           at y.getShowCfgByType      (assets/script/index.js:1143:3967)
+           at Y.checkWaiguan          (assets/script/index.js:795:29992)
+           at Y.checkTouXiang         (assets/script/index.js:795:29562)
+           at Y.dealWaiGuanChange     (assets/script/index.js:795:30646)
+           at Y.dealItemChange        (assets/script/index.js:795:14959)
+           at e.emit → fn.onDealMessage → t.onMessage      ← 由 S2C_8(ItemsResp) 触发
+```
+
+- **异常 2（外观点）**：`dealItemChange`（S2C_8 背包/物品变更）→ `dealWaiGuanChange` → `checkTouXiang` → `checkWaiguan` →
+  `getShowCfgByType` 对 null 取 `length`。`docs/protocol.md:86` 记的正是这条契约（「`waiGuans` 必须按 type 分桶给齐，
+  缺桶 → `getShowCfgByType` 里对 null 取 `length` 崩溃，背包初始化时触发」）。我方 `S2C_4.waiGuans` **六个桶齐全**
+  （实测 `0(90) 1(122) 2(81) 3(6) 4(5) 5(11)`），但官服同帧是 `0(104) 1(157) 2(99) 3(11) 4(10) 5(18)` ——
+  我方行数**系统性偏少**，且本地 `TouXiangData.txt` 只有 90 行。⇒ 疑点在**配置表行数与客户端期望不一致**，不在桶是否缺。
+- **异常 1（协议点）**：`dispatch 4` = `S2C_4`，客户端解到 `offset 2858` 报 `invalid wire type 6`。
+  同一条 body 用我方 `proto/hot` 解**完全正常**（`bodyLen 20805`、64 个字段、`hgHuoDongTask×162`/`shiKongShaLouInfo×169`/
+  `maoxianInfo×224`/`s2c_611 xbTargetInfo×70`…）；官服同帧（`20261124-s1` 3 帧）用同一份 proto 也是 `decode-ok=3/3`。
+  ⇒ 客户端手里的 proto 与我方 `proto/hot` 在某个字段类型上**分叉**（编号相同、wire type 不同），不是载荷拼错。
+
+#### 7.4.3 为什么可以断定「不是 r317 打坏的」
+
+1. **A/B 逐字节对照**：同一份 world 副本，分别起 r316（`git archive fe172bc` 解出的基线树，`:9348`）与 r317（`:9349`），
+   用同一段假客户端只做 `C2S_1`+`C2S_3`，抓 `S2C_4`：
+   `r316: len 20805 md5 b5d9ba01b506` / `r317: len 20805 md5 b5d9ba01b506` —— **完全相同**。
+2. **r317 的 diff 只碰三处**：`combatStatsOf` 的防御取值链、`C2S_52/51` 的 `S2C_10` 回包、`tuoguanSeed` 注释；
+   上面两个异常一个在 `S2C_4`、一个在 `S2C_8` 的**外观点**，都不在改动面内。
+3. 失败栈里没有任何 `S2C_10` / `S2C_11` / 装备相关帧。
+
+#### 7.4.4 结论与复验清单
+
+- **视觉项仍未验证**：装备详情是否显示 `Lv.9`+实例属性、面板护甲是否 `+41`、脱下是否回落 —— **没有截到**。
+  服务端侧同一链路已由 `equipstat_e2e` **19/19** 证明（回包带全实例字段 / 护甲恰好 +41 / 精确回落 / 下发==落盘重算）。
+- **本轮新增的两个真机缺陷（独立于 r317，建议单独立项修）**：
+  ① `S2C_4` 在客户端 `offset 2858` 处 wire-type 分叉（proto 版本口径要重新对齐）；
+  ② `waiGuans` 行数与客户端配置期望不一致导致 `getShowCfgByType` 空指针（`TouXiangData` 90 行 vs 官服 104 行级）。
+  这两条任一不修，**r318 的 C1/C5 补录在私服侧同样进不去世界**（官服侧不受影响，可直接录）。
+- **设备当前状态**：`rd-mode.sh official` 已切回官服包（`versionName=115`），停在官方登录弹窗（手机号/验证码/游客登录）。
 ### 7.5 收口后的已知边界（更新 §六）
 
 1. 攻击仍未接实例（D1=B），lv16 面板 66~77 属「基础偏高 + 兜底偏低」的巧合对齐，**接真装备会 +64%**，重标定 base 前不动；
