@@ -1,14 +1,14 @@
 # r316 方案：野外收益口径对齐 + 组队副本状态修复 + 面板差异收口
 
 > 基线：`HEAD 7e83068`（r315 封版，162/162 全绿）。
-> 本文分四部分：**§二 Stage 0 取证结论**（已交付 `44bf5b4`，0 改产品代码）、
+> 本文分六部分：**§二 Stage 0 取证结论**（已交付 `44bf5b4`，0 改产品代码）、
 > **§二·补 Stage 0.5 组队副本状态（P0，已实施）**、**§二·补2 Stage 1 野外收益（已实施）**、**§二·补3 Stage 2 掉落池+装备实例（已实施）**、
-> **§三 Stage 2–4 实施计划**。
-> 前序：`docs/r315-plan.md` §12、`docs/HANDOVER-20261130.md` §五（未收口 4/6 项）。
+> **§三 Stage 2–4 实施计划（Stage 3/4 已实施并封版）**、**§四 验收总表**。
+> 前序：`docs/r315-plan.md` §12、`docs/HANDOVER-20261130.md` §五（未收口 4/6 项）；封版交接见 `docs/HANDOVER-20261201.md`。
 
 > **排期（2026-12-01 拍板，替代原 0→1→2→3→4）**
 >
-> `Stage 0`（取证，只读）→ **`Stage 0.5`（721 独立提交，P0 先修）✅** → **`Stage 1`（经验/绑金）✅** → **`Stage 2`（掉落池+装备实例）✅** → `Stage 3`（941/699 收口）→ `Stage 4`（门禁与封版）。
+> `Stage 0`（取证，只读）✅ → **`Stage 0.5`（721 独立提交，P0 先修）✅** → **`Stage 1`（经验/绑金）✅** → **`Stage 2`（掉落池+装备实例）✅** → **`Stage 3`（941/699 收口）✅** → **`Stage 4`（门禁与封版）✅**。
 > 理由：721 是**真机功能不可用**（团本页签闪关），与收益改动的经济影响性质不同，必须独立提交、独立回滚点；
 > 收益与掉落仍留在 r316 内，不顺延成 r317。
 
@@ -595,23 +595,23 @@ money 恒 1）；装备掉落从零属性空壳变为官服口径实例（itemLv
 0.35×[1,1]；装备掉落掷官服口径实例（itemLv=怪lv / main / specific×2 / app×2 / zhanli 六槽位校准）；
 藏品卡 S2C_90 联动 e2e 核实。新增 `droploot_unit`(36) / `droploot_e2e`(27) 两项门禁（总 168）。
 
-### Stage 3 — 面板差异（941 / 699）
+### Stage 3 — 面板差异（941 / 699）✅ 已实施
 
-> **721 / 722 已提前到 Stage 0.5 独立完成并提交**（见 §二·补）。本节只剩 941 / 699。
+> **721 / 722 已提前到 Stage 0.5 独立完成并提交**（见 §二·补）。本节完成 941 / 699，提交 `13906d6`。
 
 | 项 | 改动 | 判据 |
 | --- | --- | --- |
-| **941** | `dreamPanelPayload` 的 `items`/`profitPreview` 改由 `HuanjingConst.offlineItem`（`10002,2000;I0020005,50`）真实驱动，**不写死两行** | 官服 941 实测 `items=[{10002,2000},{I0020005,50}]`，与配置逐字相同（已证，见 §2.7） |
-| **699** | 整表换 v115 的 14 行（含 4 行 `vocation` 放宽）+ `ItemData` 补 `I0140213/I0140214` | `699` 下发 14 行；4 处探针断言 12→14（`check-qshuanhua.mjs:35/57/195/228`） |
+| **941** | `hjx.ts` 新增 `hjParseStr2List` 并在 `hjBoxConst()` 补读 `offlineItemRate`；`mainmanager.ts` 的 `dreamPanelPayload()` 直接复用 `hjBoxConst()` 真实驱动 `items`/`profitPreview`（保留 `HuanjingConst` 原始值 `'0'`，不硬编码拟合 `'0.0'`） | 官服 941 字段全齐（`items[0..1]`、`profitPreview[0..1]`），四样本 `compare-official` 零差异；MuMu 实机 `HuanJingBoxDlg` 渲染 2 格奖励（绑金 2000 / 精造石 50）+ 2 行预览（0.00/时）无报错 |
+| **699** | 新增 `tools/sync-huanhua-tables.py`（可复现脚本，含 `--dry-run`/`--verify`）：`SpecialHuanhuaData.txt` 整表同步 v115 的 14 行（补齐 `1000112` 神龙尊者、`1000113` 魂蔷薇及 4 行 `vocation` 放宽），`ItemData.txt` 仅追加引用的 `I0140213`/`I0140214`（3649→3651，不整表同步 `ItemData`）；`fit-report.json` 更新 `8428→8430` | `699` 下发 14 行且全部解锁/展示道具在 `ItemData` 内；`check-qshuanhua`（40/40 unit、22/22 e2e）、`check-fubenpush`（50/50 unit）全绿；MuMu 特殊幻化面板 14 格渲染完整无报错 |
 
-**699 的探针同步**是必须项：`ck('SpecialHuanhuaData 解析出 12 行', rows.length === 12)` 会直接红。
+**699 的探针同步**：已同步 `check-qshuanhua.mjs`（12→14 断言、补 `1000112/1000113` 与 `ItemData` 全引用校验，动态按 `hero.lv` 计算 698 费用）及 `check-fubenpush.mjs:33`（`ItemData 3649→3651`）。
 
-### Stage 4 — 门禁与封版
+### Stage 4 — 门禁与封版 ✅ 已实施
 
-- 回放四样本 `OFFICIAL_REPLAY_GREEN`（`504/1336/1337/1338` 四样本零差异不得回归）；
-- 全量 `bash tools/acceptance.sh` **166 项**（HOT `:9100` + OLD `:19100` 全新起服、独立世界副本）；
-- 真机冒烟：取消托管（`366,1076`）→ 开托管 → 团本标签 → 幻化面板 14 格；
-- 文档：`docs/HANDOVER-20261201.md` + 本文件转「已实施」状态。
+- 回放四样本 `OFFICIAL_REPLAY_GREEN`：`20261124-s1`（`1..49283` 全段，actors **89.0%**）、`20261124-1948`（`1..3000`，actors **92.9%**）、`20261123-1920-relogin`（`17694..18575`，actors **99.9%**）、`20261123-1902`（`48163..52000` 托管夹具，actors **98.7%**）四样本 `fail=0`，且 `721 / 941 / 699 / 504 / 1336 / 1337 / 1338 / 406 / 407` **全部不在 `compare-official` 缺号与字段差异清单**；
+- 全量 `bash tools/acceptance.sh` **168/168 `ACCEPTANCE_ALL_GREEN`**（HOT `:9100` + OLD `:19100` 全新起服、独立世界副本）；
+- 真机冒烟（MuMu `192.168.1.223:5555` / 隔离服 `:9100`）：特殊幻化 14 格、幻境宝箱 941（2 格奖励 + 2 行预览）、托管开/停（`366,1076` 命中）与 `经验+6 / 绑金+1`、野外 `m1003` 新兵装备 `F01/F02` 掉落入包 `S2C_10`（11 件带 `itemLv`/`mainAttr`/`specificAttr`/`appAttr`/`zhanli` 且 `count=1`）全部实证通过；
+- 文档：`docs/HANDOVER-20261201.md` 落盘 + 本文件转「已实施」封版，明确记录留待后续拍板的边界（穿戴战斗聚合 / 双件掉落尾 / 高阶怪绑金与装备族 / 整表同步 ItemData 等）。
 
 ---
 
@@ -619,12 +619,12 @@ money 恒 1）；装备掉落从零属性空壳变为官服口径实例（itemLv
 
 | Stage | 判据 | 复跑命令 |
 | --- | --- | --- |
-| 0 | 单变量对照 2/2 vs 0/2；`+1` 无机制证据；699 档位 B；721 命名空间 0/17 重叠 | `tools/official-kill-stats.mjs`（已固化） |
+| **0** ✅ | 单变量对照 2/2 vs 0/2；`+1` 无机制证据；699 档位 B；721 命名空间 0/17 重叠 | `tools/official-kill-stats.mjs`（已固化） |
 | **0.5** ✅ | 721 载荷与官服**逐字段相同**（50 行 × 4 int，14/14）；真机「团本」不再关面板且三页签无回归；326/337/339 零污染；全量 163/163 全绿 | `node --experimental-strip-types tools/check-teamfuben721.mjs` |
 | **1** ✅ | `exp/杀 == MonsterData.exp`（lv1/lv20 同值 12，与等级无关）；`绑金/杀 == 1`；406/407 与野外结算同源；全量 **166/166** 全绿 | `bash tools/run-killreward-e2e.sh` / `python3 tools/fit-config.py --verify` |
 | **2** ✅ | `期望件数/杀` ∈ **[0.28,0.42]**（官服 0.306/0.396，MC 12 万杀 + e2e 20 杀双口径）；`count` 恒 1；装备实例 28 键不缺字段、不堆叠、zhanli 六槽位命中；`droploot` 36+27 全绿 | `bash tools/run-droploot-e2e.sh` |
-| 3 | 941 绑金格；699 14 行 | 真机 + `node tools/check-qshuanhua.mjs` |
-| 4 | `ACCEPTANCE_ALL_GREEN` **168/168**（原 162 + `teamfuben721` + `killreward_unit/e2e` + `configfit` + `droploot_unit/e2e`） | `bash tools/acceptance.sh` |
+| **3** ✅ | 941 由 `HuanjingConst` 真实驱动（2 格奖励 + 2 行预览）；699 同步 v115 14 行 + `I0140213/I0140214`；探针/协议兼容/配置漂移/快速回放全绿 | `python3 tools/sync-huanhua-tables.py --src /workspace/.tmp/v115-tables --verify` / `node --experimental-strip-types tools/check-qshuanhua.mjs --unit` / `node --experimental-strip-types tools/check-hjx.mjs --unit` |
+| **4** ✅ | 四样本对拍 `721/941/699` 零差异；MuMu 实机面板与掉落正常；`ACCEPTANCE_ALL_GREEN` **168/168**（原 162 + `teamfuben721` + `killreward_unit/e2e` + `configfit` + `droploot_unit/e2e`） | `bash tools/acceptance.sh` |
 
 ---
 
@@ -668,3 +668,6 @@ money 恒 1）；装备掉落从零属性空壳变为官服口径实例（itemLv
 **Stage 0 交付**：本文 + `tools/official-kill-stats.mjs`（只读工具）。
 **Stage 0.5 交付**：§二·补 + 三张 v115 表 + `server/src/{fubenflow,index,fubenpush}.ts` 改动 + `tools/check-teamfuben721.mjs`（官服对拍门禁）。
 **Stage 1 交付**：§二·补2 + `server/src/{progress,index,drops}.ts` 改动 + `tools/config-fit-baseline.json`（`[3,9]→[1,1]`）+ `tools/fit-config.py`（`MONEY_PER_KILL` / `default` 池校验 / `--verify`）+ `tools/check-killreward.mjs` + `tools/run-killreward-e2e.sh` + acceptance 3 项。
+**Stage 2 交付**：§二·补3 + `server/src/{drops,equiprandom,equips,store,index}.ts` 改动 + `tools/fit-config.py`（精确/外推池）+ `tools/config-fit-baseline.json` + `tools/check-droploot.mjs` + `tools/run-droploot-e2e.sh` + acceptance 2 项（166→168）。
+**Stage 3 交付**：`server/src/{hjx,mainmanager,qshuanhua}.ts` 改动 + `tools/sync-huanhua-tables.py`（v115 `SpecialHuanhuaData` 14 行 + `ItemData` 仅补 `I0140213/I0140214`）+ `tools/{check-qshuanhua,check-hjx,check-mainmanager,check-fubenpush}.mjs` + `tools/fit-report.json`。
+**Stage 4 交付**：四样本回放对拍 + MuMu ADB 实机复核 + 全量 `acceptance.sh` 168/168 全绿 + `docs/HANDOVER-20261201.md` + 本文封版。
