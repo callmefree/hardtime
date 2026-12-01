@@ -16826,8 +16826,11 @@ function onMonsterDead(ctx: Ctx, id: string) {
   }
   // 掉落：按 server/data/drops.json 的怪物分级表掷（官方 lootId 在客户端配置里无表可查）
   const roll = rollDrops(m.tId);
-  // 第 267 轮：drops.json 的 money 区间是自拟分级值，高等级怪单只 8000~24000 绑金
-  //（而 197 级强化一次才 4966）⇒ 按怪物等级封顶，避免经济被灌穿。
+  // 第 267 轮的护栏，r316 Stage 1 后仍**保留但已不触发**：drops.json 的 money 现在是官服口径恒 1/杀
+  //（四样本实测 1.009~1.0139，与怪物等级无关，见 docs/r316-plan.md §2.5/§2.9.4），
+  // 而 moneyCap = 10+lv*3 最小也是 13 ⇒ 正常情况下永远不会 clamp。
+  // 留着它的理由：drops.json 由 tools/fit-config.py 自动生成，一旦有人把某个怪写成高额固定值，
+  // 这里就是最后一道「单只怪别灌爆经济」的护栏。真触发时会打 `DROP money clamp` 日志。
   const moneyCap = 10 + (def?.lv ?? 1) * 3;
   if (roll.money > moneyCap) {
     ctx.log(`DROP money clamp ${roll.money} -> ${moneyCap} (monLv=${def?.lv ?? 1})`);

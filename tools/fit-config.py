@@ -6,6 +6,21 @@ DATA = os.path.join(ROOT, 'server', 'data')
 CFG = os.path.join(DATA, 'config')
 BASELINE = os.path.join(ROOT, 'tools', 'config-fit-baseline.json')
 
+# —— r316 Stage 1：击杀绑金口径 ——
+# 官服四样本实测「绑金/杀」= 1.009 / 1.0111 / 1.0115 / 1.0139，且与怪物等级无关：
+#   Mb1003025 lv4（表内 exp 6）→ 1.0139 / 1.009；Mb1003001 lv9（表内 exp 12）→ 1.0115 / 1.0111。
+# 两只怪经验差 2 倍而绑金差 0.4%（噪声），⇒ 官服的钱**不是**按 exp/等级派生的。
+# M2 当年用的 [max(1,exp), max(2,exp*3)] 是纯自拟分级（69 条 byMonster 覆盖 3~24771 绑金/杀，
+# 而 197 级强化一次才 4966），与服务端真实经济差 3 个数量级，故整条 exp→money 派生废弃。
+MONEY_PER_KILL = 1
+
+DROPS_COMMENT = (
+    'r316 Stage 1 官服口径：money 恒 MONEY_PER_KILL=1/杀（四样本实测 1.009~1.0139，与怪物等级无关；'
+    'M2 的「按 MonsterData.exp 派生分级」已废弃，见 docs/r316-plan.md §2.5/§2.9.4）；'
+    'rolls 由 dropCreateRule 派生、pool.tempId 由 MonsterData.lootId 内嵌真实道具派生；'
+    'chance/count 仍保留自拟（掉落概率私有，r316 Stage 2 再收）。'
+)
+
 def read_text(fn):
     return open(fn, encoding='utf-8').read()
 
@@ -137,7 +152,7 @@ def fit_fuben(base):
     return out
 
 def fit_drops(base, spawns_raw):
-    out = {'_comment': 'M2 拟合：money 由 MonsterData.exp 派生、rolls 由 dropCreateRule 派生、pool.tempId 由 MonsterData.lootId 内嵌真实道具派生；chance/count 保留自拟（掉落概率私有）。', 'default': base['default']}
+    out = {'_comment': DROPS_COMMENT, 'default': base['default']}
     spawn_tids = set()
     for k, arr in spawns_raw.items():
         if k == '_comment' or not isinstance(arr, list):
@@ -149,14 +164,10 @@ def fit_drops(base, spawns_raw):
     for tid in sorted(spawn_tids):
         m = MONSTER.get(tid, {})
         try:
-            exp = int(m.get('exp', '') or 1)
-        except ValueError:
-            exp = 1
-        try:
             rule = int(m.get('dropCreateRule', '') or 1)
         except ValueError:
             rule = 1
-        money = [max(1, exp), max(2, exp * 3)]
+        money = [MONEY_PER_KILL, MONEY_PER_KILL]
         rolls = min(3, max(1, rule))
         picks = stable_pick(tid, 2, src)
         pool = [{'tempId': t, 'count': [1, 2], 'chance': 0.85} for t in picks]
@@ -187,12 +198,23 @@ def validate(out):
         for r in v.get('firstClear', []):
             if r['tId'] not in ITEM:
                 errs.append('fuben firstClear ' + k + ' ' + r['tId'])
+    # r316 Stage 1：`default` 兜底池以前**没有**做 tId 校验（只校验 byMonster）——
+    #   而 default 恰好是「未单列怪」的唯一出口，Stage 2 要改的就是它的池子，
+    #   所以把 default 一并纳入「掉落的每个 tempId 必须存在于 ItemData∪EquipsData」这条硬约束。
+    dflt = out['drops']['default']
+    for p in dflt['pool']:
+        if p['tempId'] not in ITEM:
+            errs.append('drops default ' + p['tempId'])
+    if list(dflt['money']) != [MONEY_PER_KILL, MONEY_PER_KILL]:
+        errs.append('drops default money %r != [%d,%d]' % (dflt['money'], MONEY_PER_KILL, MONEY_PER_KILL))
     for k, v in out['drops']['byMonster'].items():
         if k not in MONSTER:
             errs.append('drops unknown monster ' + k)
         for p in v['pool']:
             if p['tempId'] not in ITEM:
                 errs.append('drops ' + k + ' ' + p['tempId'])
+        if list(v['money']) != [MONEY_PER_KILL, MONEY_PER_KILL]:
+            errs.append('drops ' + k + ' money %r != [%d,%d]' % (v['money'], MONEY_PER_KILL, MONEY_PER_KILL))
     for k, arr in out['spawns'].items():
         if k == '_comment':
             continue
@@ -209,6 +231,7 @@ def main():
     ap.add_argument('--init-baseline', action='store_true')
     ap.add_argument('--out', default=DATA)
     ap.add_argument('--check-only', action='store_true')
+    ap.add_argument('--verify', action='store_true', help='断言 --out 目录下的 5 个 json 与可复现结果逐字节相同（漂移门禁）')
     ap.add_argument('--report', default=os.path.join(ROOT, 'tools', 'fit-report.json'))
     a = ap.parse_args()
     if a.init_baseline:
@@ -229,9 +252,11 @@ def main():
     if errs:
         print('ABORT validate illegal tIds:', errs[:12])
         sys.exit(2)
+    texts = {}
     outs = {}
     for name in ['boxes', 'fuben', 'drops', 'spawns', 'auction']:
         s = json.dumps(out[name], ensure_ascii=False, indent=2) + NL
+        texts[name] = s
         outs[name] = {'sha256': sha(s), 'entries': len(out[name])}
     report = {
         'tool': 'fit-config.py',
@@ -245,15 +270,30 @@ def main():
         },
         'outputs': outs,
         'validation': {'tids_all_legal': True, 'errors': []},
-        'honest_boundary': '拟合值只保证协议合法与客户端不崩，不宣称与官方数值一致；掉落概率/刷怪坐标/玩家经验曲线/成交行情为服务端私有，保留自拟。',
+        'honest_boundary': '拟合值只保证协议合法与客户端不崩，不宣称与官方数值一致；掉落概率/刷怪坐标/玩家升级曲线/成交行情为服务端私有，保留自拟。r316 Stage 1 例外：击杀绑金已按官服实测恒 1/杀（四样本 1.009~1.0139，与怪物等级无关），不再自拟。',
     }
+    if a.verify:
+        # r316 Stage 1 漂移门禁：磁盘上的 5 个 json 必须**逐字节等于**「tracked 基线 + 配置表」跑出来的结果。
+        # 为什么需要它：server/data/ 整体在 .gitignore 里（配置层是本地运行产物，只入工具+基线+报告），
+        # 所以任何「只改磁盘、不改基线」的手改都会在换机/回滚/git clean 后凭空消失。这里把
+        # 「磁盘 == 可复现结果」钉成断言：改值先改 tools/config-fit-baseline.json，再跑本工具落地。
+        drift = []
+        for name in texts:
+            fn = os.path.join(a.out, name + '.json')
+            cur = read_text(fn) if os.path.exists(fn) else None
+            if cur != texts[name]:
+                drift.append(name + ('(missing)' if cur is None else ''))
+        if drift:
+            print('CONFIGFIT_VERIFY_DRIFT', ' '.join(drift), '-> 改 tools/config-fit-baseline.json 后重跑 tools/fit-config.py')
+            sys.exit(2)
+        print('CONFIGFIT_VERIFY_OK', ' '.join('%s:%s' % (n, outs[n]['sha256'][:16]) for n in outs))
+        return
     if a.check_only:
         print('CHECK_ONLY_OK', json.dumps(report, ensure_ascii=False)[:900])
         return
     os.makedirs(a.out, exist_ok=True)
-    for name in ['boxes', 'fuben', 'drops', 'spawns', 'auction']:
-        s = json.dumps(out[name], ensure_ascii=False, indent=2) + NL
-        open(os.path.join(a.out, name + '.json'), 'w', encoding='utf-8').write(s)
+    for name in texts:
+        open(os.path.join(a.out, name + '.json'), 'w', encoding='utf-8').write(texts[name])
     open(a.report, 'w', encoding='utf-8').write(json.dumps(report, ensure_ascii=False, indent=2) + NL)
     print('FIT_OK out=' + a.out)
     for name, v in outs.items():

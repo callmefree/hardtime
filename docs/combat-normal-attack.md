@@ -43,6 +43,8 @@
   + 强化加成 + 等级基础；面板 net_minAttack(1)/net_maxAttack(3)/net_defense(2) 由 combatAttrsOf 下发。
   EquipsData random=1 的行没有数值列 ⇒ 本地设计值兜底（非官方还原，量级刻意压小）。
 - drops.json 的 money 是自拟分级值，按怪物等级封顶 10 + lv*3，避免经济被灌穿。
+  > r316 Stage 1 更新：money 已改为**官服口径恒 1/杀**（四样本实测 1.009~1.0139，与怪物等级无关），
+  > 该封顶现在不会触发、仅作护栏保留；drops.json 由 `tools/fit-config.py` 生成，别手改磁盘。
 - 怪物被一击必杀时客户端不播血条动画（伤害远大于血量），属正常表现，不是「没打中」。
 
 ## 4. 真机操作口径（MuMu 192.168.1.221:5555）

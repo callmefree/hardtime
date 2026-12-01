@@ -68,6 +68,10 @@ export function expGain(playerLv, monsterLv, baseExp) {
 
 实测：lv50 打 lv1 的疲倦鼠人（exp 3）→ `2171 -> 2172 (+1)`，即 3 × 0.25 取整后夹到下限 1。
 
+> r316 Stage 1 更新：上面这条「按等级差缩放」的公式**已被删除**（`0.25` 惩罚与 2 倍越级加成都没有官服证据，
+> 官服四样本 3021 次击杀单杀经验恒等于表值、不随玩家等级变化）。现在 `expGain` 直接返回
+> `max(1, MonsterData.exp)`：上面那只怪现在给 `+3` 而非 `+1`。详见 `docs/r316-plan.md` §2.2/§三 Stage 1。
+
 ## 战斗手感：暴击与击退
 
 客户端 `SkillControl.useSkillResp` 里两个分支决定了表现：

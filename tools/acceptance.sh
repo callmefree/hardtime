@@ -69,6 +69,14 @@ run proto_compat_full  node tools/check-proto-compat-full.mjs
 # 721 是配表投影（四样本载荷逐字节相同）⇒ 配表被改动或驱动源被改回 fubenIds()，真机团本页签会重新抛 TypeError，
 # 先把红打在这里，不用等真机。
 run teamfuben721      node --experimental-strip-types tools/check-teamfuben721.mjs
+# r316 Stage 1：野外收益口径（离线部分）。expGain 必须与玩家/怪等级**无关**（旧公式 lv16 打 lv9 怪只发 6，
+# 官服恒 13）；drops.json 全表 money 必须恒 1/杀；掉落池与 MonsterData.lootId 的每个 id 必须存在于
+# ItemData∪EquipsData（这条同时是 Stage 2 的硬约束）；S2C_406 必须与击杀结算用同一份 gain/roll.money（静态）。
+run killreward_unit   node --experimental-strip-types tools/check-killreward.mjs --unit
+# r316 Stage 1：配置层漂移门禁。server/data/ 整体在 .gitignore 里（只入工具+基线+报告），所以
+# 「只改磁盘、不改基线」的手改会在换机/回滚后消失。这里断言磁盘上的 5 个 json == 由 tracked 基线
+# tools/config-fit-baseline.json 跑出来的结果（逐字节）。改值请改基线再跑 tools/fit-config.py。
+run configfit         python3 tools/fit-config.py --verify
 # r292 官服对拍门禁（探针语境）：官服抓包规则（server/data/official-rules.json）离线不变式检查。
 # 只校验结构不变式（111 startSing 值域 / actors 比例 / 13 单点帧），缺号仅 WARN；
 # 四态分布与 SUCCESS hurt 区间是「回放语境」判据，探针流量（lv1 裸号 hurt=9）不判（r301 红线 10 拆分），
@@ -84,6 +92,10 @@ run official_replay    bash tools/run-official-replay-e2e.sh
 #（0→1→2、enterRole+delay 主动推、去重、上限自动停、离线到期、402{it:0} 覆盖回 1）。
 # 起自己的服并把 cap 压到 12s，所以不能并进上面那两个共享服。
 run tuoguan404_e2e    bash tools/run-tuoguan404-e2e.sh
+# r316 Stage 1 端到端（隔离端口 9332）：真杀两只 Mb1003001 —— lv1 得 12（旧公式 18）、lv20 托管态得 12
+#（旧公式 3），绑金恒 1，且 S2C_406 文案/407 统计块与 111/18 同源。会改号的等级与装备，
+# 共享 HOT 服上还有 35 个探针复用同一个号，所以必须自己起服（理由同 tuoguan404）。
+run killreward_e2e    bash tools/run-killreward-e2e.sh
 # r315 收尾门禁（隔离端口 9341）：托管状态切换点「必须真落盘」。用 SIGKILL（不给 SIGTERM 的
 # flushSync 机会）打在切换点后 120ms，再重启重登读 404 ⇒ 0→1 / 1→2(手动·上限·离线到期)
 # 四个节点都要活下来；同时静态钉住「战报路径不含 save/flush」（每杀不强刷盘）。

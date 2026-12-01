@@ -1,13 +1,14 @@
 # r316 方案：野外收益口径对齐 + 组队副本状态修复 + 面板差异收口
 
 > 基线：`HEAD 7e83068`（r315 封版，162/162 全绿）。
-> 本文分三部分：**§二 Stage 0 取证结论**（已交付 `44bf5b4`，0 改产品代码）、
-> **§二·补 Stage 0.5 组队副本状态（P0，已实施）**、**§三 Stage 1–4 实施计划**。
+> 本文分四部分：**§二 Stage 0 取证结论**（已交付 `44bf5b4`，0 改产品代码）、
+> **§二·补 Stage 0.5 组队副本状态（P0，已实施）**、**§二·补2 Stage 1 野外收益（已实施）**、
+> **§三 Stage 2–4 实施计划**。
 > 前序：`docs/r315-plan.md` §12、`docs/HANDOVER-20261130.md` §五（未收口 4/6 项）。
 
 > **排期（2026-12-01 拍板，替代原 0→1→2→3→4）**
 >
-> `Stage 0`（取证，只读）→ **`Stage 0.5`（721 独立提交，P0 先修）** → `Stage 1`（经验/绑金）→ `Stage 2`（掉落）→ `Stage 3`（941/699 收口）→ `Stage 4`（门禁与封版）。
+> `Stage 0`（取证，只读）→ **`Stage 0.5`（721 独立提交，P0 先修）✅** → **`Stage 1`（经验/绑金）✅** → `Stage 2`（掉落）→ `Stage 3`（941/699 收口）→ `Stage 4`（门禁与封版）。
 > 理由：721 是**真机功能不可用**（团本页签闪关），与收益改动的经济影响性质不同，必须独立提交、独立回滚点；
 > 收益与掉落仍留在 r316 内，不顺延成 r317。
 
@@ -363,31 +364,117 @@ maxOfflineTime   24
 并且载荷与官服 50 行 × 4 字段逐字段相同；「副本」「大秘境」「英雄」三个相邻页签均无回归；
 亲交 326/337/339 的 122 条断言全绿（`fubenIds()` 未被污染）。
 
-## 三、Stage 1–4 实施计划
+## 二·补2 Stage 1：野外收益口径（经验 / 绑金，已实施）
 
-### Stage 1 — 野外收益公式（经验 + 绑金）
+> 独立提交、独立回滚点。只做收益公式与绑金口径，**不碰掉落池**（池子在 Stage 2）。
 
-**改点**
+### 2.9.1 一句结论
+
+单杀经验 = `MonsterData.exp` **原值**，与玩家等级、怪等级都无关；单杀绑金 = **1**。
+野外击杀与托管 `S2C_406/407` 走的是**同一个结算结果**（不是两套公式），e2e 用真帧钉住了这件事。
+
+### 2.9.2 改了什么
 
 | 文件 | 改动 |
 | --- | --- |
-| `server/src/progress.ts:130` | `expGain` 去掉 `Math.max(0.25, 1+diff/15)` 的低级怪惩罚，统一按 `baseExp` 原值（保留 `Math.max(1, …)` 兜底） |
-| `server/data/drops.json` `default.money` | `[3,9]` → **`[1,1]`**（官服恒 1.00/杀） |
-| `index.ts:16823` `moneyCap` | 保留（`10+lv*3` 对新 `[1,1]` 不构成约束，但删掉会让高等级怪失去护栏） |
+| `server/src/progress.ts` | `expGain` 删掉 `Math.min(2, Math.max(0.25, 1 + diff/15))`，直接返回 `Math.max(1, Math.round(baseExp))`。**两头都删**：0.25 的惩罚与 2 倍的越级加成同样没有官服证据（见 §2.2），留下的效果是「收益只由怪决定」 |
+| `tools/fit-config.py` | 新增 `MONEY_PER_KILL = 1`；`fit_drops` 不再用 `exp` 派生 money（`[max(1,exp), exp*3]` → `[1,1]`）；`validate()` 增加 ① `default` 池的 tempId 校验（**以前只校验 byMonster，而 default 恰是未单列怪的唯一出口**）② 全表 money 必须是 `[1,1]`；新增 `--verify` 漂移门禁 |
+| `tools/config-fit-baseline.json` | `drops.default.money` `[3,9]` → **`[1,1]`**（这是 tracked 的输入源，见 §2.9.3） |
+| `server/src/index.ts` | `moneyCap` 的注释改写：护栏**保留但已不触发**（`10+lv*3` 最小 13 > 1），并说明留着是为了挡「将来有人把某只怪写成高额固定值」 |
+| `server/src/drops.ts` | 头注释：「按分级自拟」的表述修正 + 声明该文件由 `fit-config.py` 生成、禁止手改磁盘 |
+| `tools/check-killreward.mjs`（新增） | 21 项离线断言 + 8 项 e2e：`expGain` 等级无关性、drops 全表 money、池子/lootId 的 id 合法性、406 同源（静态 + 真帧） |
+| `tools/run-killreward-e2e.sh`（新增） | 隔离服（:9332）+ 真杀两只 `Mb1003001`（lv1 一刀 → 12；lv20 托管态一刀 → 12） |
+| `tools/acceptance.sh` | 注册 `killreward_unit` / `killreward_e2e` / `configfit` 三项 |
 
-**口径声明（重要，避免自欺）**：官服实际发的是「表值 +1」（13 / 7），我方改完发的是**表值原值**（12 / 6）。
-按拍板 ① 这是**有意的已知残差 Δ=−1**，写进边界而不是假装对齐。判据因此定为
-`exp/杀 == MonsterData.exp`（Δ=0 对表值），**不是** Δ=0 对官服。
+### 2.9.3 「配置文件是不是 git 孤本」的核查结论：**没有入库，但比入库更严**
 
-**验收**
+先给事实，再给选择：
 
-- `node tools/official-kill-stats.mjs` 我方回放后 `exp/杀 == MonsterData.exp`（对表值 Δ=0；对官服 Δ=−1，已记证）；
-- `expGain` 的唯一调用点是 `index.ts:16784`（已核，无第二处），`18057 tuoguanKillReport` 只是转发同一数值；
-- 真机托管面板日志「经验+1/绑金+8」→「经验+6~13/绑金+1」；
-- 现有经济探针核查（**拍板 ②**）：`check-bank` / `check-wallet-attrs` / `check-shop*` 不依赖击杀产出；
-  `check-tuoguan404` 的 `logtj` 断言只校验类型不校验数值（`tools/check-tuoguan404.mjs:129-130`、`:226` 只判 `===0`）⇒ 无假红风险。
+- `server/data/` **整体**在 `.gitignore:9`，从第一个 P1 提交 `aac416e` 起就是这样，`drops.json` 从未被跟踪；
+- 但它**不是孤本**：`drops.json` 等 5 个 json 全部由 `python3 tools/fit-config.py` 从 **tracked 的**
+  `tools/config-fit-baseline.json` + `server/data/config/*.txt`（v115 表，由 tracked 的 `tools/extract-cache-tables.py` 提取）
+  生成。本轮实测：**重新生成的 5 个文件与磁盘逐字节相同**（`boxes/fuben/drops/spawns/auction` 全 IDENTICAL）。
+- `server/data/` 里唯一不可复现的是 `world.json`（玩家存档），它必须永远留在 git 外。
 
-**风险**：绑金 6→1 使玩家收入收紧 6 倍。**回滚点**：单个 commit，`git revert` 即回到 `[3,9]`。
+所以本轮**没有**去改 `.gitignore` 把 `drops.json` 塞进 git（那会推翻 `docs/config-fit-m2.md` 里
+「工具+基线+报告入库、产物复现」的既有约定，并制造双份真相），而是：
+
+1. 把数值改动做进 **tracked 的基线**（`config-fit-baseline.json` 的 diff 就是这次经济改动的 review 面）；
+2. 新增 `--verify` 漂移门禁并进 acceptance（`configfit`）：断言磁盘上的 5 个 json **逐字节等于**可复现结果。
+   手改磁盘、回滚基线、忘了重跑工具 —— 三种情况都会被当场判红。
+
+> 判断依据：**「能不能重建」比「在不在 git 里」更本质**。入库只保证「有一份副本」，
+> 门禁保证「唯有一份真相」。前者防丢失，后者防漂移；这轮两个都拿到了，代价是 0 行 `.gitignore` 改动。
+
+### 2.9.4 绑金为什么改成**全表** 1，而不是只改 `default`
+
+原计划只写 `default.money [3,9] → [1,1]`，因为两只实测怪都不在 `byMonster` 里。但那样会留下一个自相矛盾的表：
+
+| 事实 | 数值 |
+| --- | --- |
+| 官服 `Mb1003025` lv4（表内 exp 6） | 绑金/杀 **1.0139 / 1.009** |
+| 官服 `Mb1003001` lv9（表内 exp 12） | 绑金/杀 **1.0115 / 1.0111** |
+| 经验差 **2 倍**，绑金差 **0.4%**（噪声量级） | ⇒ 官服的钱**不按经验/等级派生** |
+| 我方剩余 69 条 `byMonster`（旧拟合） | **3 ~ 24771** 绑金/杀（高等级怪就是 `[8257,24771]`；`moneyCap` 封到 10+3lv） |
+
+只改 `default` = 让「未单列的怪给 1、单列的怪给几百」并存。既然 `exp → money` 这条派生链本身就是 M2 的
+自拟拟合、且已被两个不同等级的样本直接否证，就把整条链废弃（`MONEY_PER_KILL`），**用一个口径覆盖全表**。
+
+**这不是「拿 2 只怪覆盖表」**（红线）：没有为某只怪写任何常数，改的是**公式**（钱不再来自 exp），
+2 只怪只是提供了「钱与等级无关」这一条否证。反过来说，`byMonster` 的旧值**从来就没有任何官服样本**，
+它们才是无证据的那一侧。
+
+### 2.9.5 已知边界（如实记账）
+
+1. **对官服 Δ = −1**：官服发「表值+1」（13 / 7），我方发**表值原值**（12 / 6）。按拍板 ① 不写覆盖表，判据定为
+   `exp/杀 == MonsterData.exp`（对表值 Δ=0），**不是**对官服 Δ=0。
+2. **越级加成也一并去掉**：`min(2, …)` 的上限同样无证据。后果是打高级怪不再有额外收益 —— 这是有意的行为变更，
+   不是遗漏。
+3. **绑金收紧是真实的经济变更**：低等级怪从 3~9 降到 1/杀，`byMonster` 的怪从数百降到 1。回滚点 = 单个 commit。
+4. **`Mb1003025` 的 lv4 口径只有 unit 覆盖**：它在 m1003 的 (119,7)，不在登录点 AOI 帧里（实测 AOI 只有 5 种 tId，
+   含 `Mb1003001`×20、不含 `Mb1003025`），e2e 用 `Mb1003001` 的 lv1 / lv20 两个方向覆盖「无越级加成 / 无低级惩罚」，
+   lv4 那一档由 `expGain(20,4,6)===6` 的纯函数断言兜住。
+5. **`moneyCap` 变成死代码路径**：保留为护栏。money 恒 1，而 cap 最小 13 ⇒ 结构性不可能触发；
+   真触发会打 `DROP money clamp` 日志，便于日后有人改表时立刻发现。
+
+### 2.9.6 托管 406/407 同源（用户点名要核的那条）
+
+结构上早就是同源：`index.ts` 的击杀结算算出 `gain` 与 `roll.money`，`S2C_111/18` 用它们，
+`tuoguanKillReport(ctx, m.tId, gain, roll.money, roll.items)` 也用它们 —— 全仓**只有 1 个调用点**，
+且 `expGain` 在 `index.ts` 里**只有 1 处调用**（两条都进了 `killreward_unit` 的静态断言，防止将来被拆成两套）。
+
+e2e 真帧（`:9332` 隔离服，lv20 托管态一刀杀 `Mb1003001`）：
+
+```
+[lv1]      monsterExp=12 money=1 406=""                                        ← 未托管严格不发 406
+[lv20 托管] monsterExp=12 money=1 406="13:13:46@Mb1003001@10010,12;10002,1"
+           407 logtj = {"money":1,"exp":12,"monsterNum":1,...}
+```
+
+即：111 的 `monsterExp`、18 的 `money`、406 的 `10010,12;10002,1`、407 的 `logtj` 是**同一个 12 与 1**。
+
+### 2.9.7 给 Stage 2 的硬约束（已机械化，不靠自觉）
+
+> **所有进入掉落池、或由 `MonsterData.lootId` 解析出的物品 ID，必须存在于当前 `ItemData ∪ EquipsData`。**
+
+这条已经在**两条路径**上钉住：
+
+1. `tools/fit-config.py` 的 `validate()`：`byMonster` 池 + **`default` 池**（本轮补上，之前是漏的）逐条查 `tempId ∈ ITEM`；
+2. `tools/check-killreward.mjs --unit`：实测覆盖 drops 表全部 **139** 个池内 tempId + `MonsterData.lootId` 内嵌的
+   **496** 个 id，全部命中（`Mb1003001 → monster_1_I0110108`、`Mb1003025 → monster_1_I0110101` 均可解析且在表内）。
+
+**但要说清它的边界**：这条是**必要非充分**。它防的是「掉出客户端查不到的空道具」，
+不保证「掉出的是官服同款」——`ItemData` 仍滞后 v115（我方 3648 / v115 4370，见 §2.8.5），
+所以 Stage 2 若要从 v115 新引入 item，必须先补表再进池，否则门禁会（正确地）判红。
+
+---
+
+## 三、Stage 2–4 实施计划
+
+### Stage 1 — 野外收益公式（经验 + 绑金）✅ 已实施
+
+见 **§二·补2**（`2.9.1 ~ 2.9.7`）。一句话：`expGain` 改为表值原值（与等级无关）、绑金全表 `1/杀`、
+托管 406/407 与野外结算同源，新增 `killreward_unit`(21) / `killreward_e2e`(8) / `configfit`(漂移) 三项门禁。
 
 ### Stage 2 — 掉落表（池子 + 兜底）
 
@@ -397,6 +484,10 @@ maxOfflineTime   24
 - `default.pool` 的 `I0050001`（硬肉干）`chance 0.85 × count[1,2]` → **收敛到官服量级**：
   `count [1,1]`、总掉率 ~0.35；
 - 未测怪优先走 `MonsterData.lootId` 尾缀映射的候选池，`default` 只做兜底。
+
+**硬约束（Stage 1 已机械化，别绕过）**：所有进入池子或由 `lootId` 解析出的物品 ID，
+必须存在于当前 `ItemData ∪ EquipsData`。`tools/fit-config.py validate()` 与
+`tools/check-killreward.mjs --unit` 都会在缺表时判红；要从 v115 引入新 item，**先补表再进池**（见 §2.9.7）。
 
 **口径已定**（§2.5）：按帧统计，两语境实测 0.39 / 0.31，同一个量级。
 
@@ -425,7 +516,7 @@ maxOfflineTime   24
 ### Stage 4 — 门禁与封版
 
 - 回放四样本 `OFFICIAL_REPLAY_GREEN`（`504/1336/1337/1338` 四样本零差异不得回归）；
-- 全量 `bash tools/acceptance.sh` 162 项（HOT `:9100` + OLD `:19100` 全新起服、独立世界副本）；
+- 全量 `bash tools/acceptance.sh` **166 项**（HOT `:9100` + OLD `:19100` 全新起服、独立世界副本）；
 - 真机冒烟：取消托管（`366,1076`）→ 开托管 → 团本标签 → 幻化面板 14 格；
 - 文档：`docs/HANDOVER-20261201.md` + 本文件转「已实施」状态。
 
@@ -437,10 +528,10 @@ maxOfflineTime   24
 | --- | --- | --- |
 | 0 | 单变量对照 2/2 vs 0/2；`+1` 无机制证据；699 档位 B；721 命名空间 0/17 重叠 | `tools/official-kill-stats.mjs`（已固化） |
 | **0.5** ✅ | 721 载荷与官服**逐字段相同**（50 行 × 4 int，14/14）；真机「团本」不再关面板且三页签无回归；326/337/339 零污染；全量 163/163 全绿 | `node --experimental-strip-types tools/check-teamfuben721.mjs` |
-| 1 | `exp/杀 == 表值`；`绑金/杀 == 1.0` | `bash tools/run-official-replay-e2e.sh` |
+| **1** ✅ | `exp/杀 == MonsterData.exp`（lv1/lv20 同值 12，与等级无关）；`绑金/杀 == 1`；406/407 与野外结算同源；全量 **166/166** 全绿 | `bash tools/run-killreward-e2e.sh` / `python3 tools/fit-config.py --verify` |
 | 2 | `道具/杀` 区间；`count` 恒 1 | 同上 + `tools/official-kill-stats.mjs` |
 | 3 | 941 绑金格；699 14 行 | 真机 + `node tools/check-qshuanhua.mjs` |
-| 4 | `ACCEPTANCE_ALL_GREEN` **163/163**（原 162 + 本轮新增 `teamfuben721`） | `bash tools/acceptance.sh` |
+| 4 | `ACCEPTANCE_ALL_GREEN` **166/166**（原 162 + `teamfuben721` + `killreward_unit` / `killreward_e2e` / `configfit`） | `bash tools/acceptance.sh` |
 
 ---
 
@@ -463,5 +554,15 @@ maxOfflineTime   24
 | ⑧ | 字段口径 | `challengeCount` / `mainType` / 层数据标志按真实数据驱动；`intValue2` **保持 0 并在注释标注 inferred**，不做无证据推测 |
 | ⑨ | 双验收 | 先跑相关单测 + 协议兼容门禁 + 副本探针，再上真机复验「团本不闪关 / 章节层数正常 / 副本·大秘境无回归」 |
 
+**2026-12-01 第三次拍板（Stage 1 执行约束）**
+
+| # | 决策 | 结论 |
+| --- | --- | --- |
+| ⑩ | 经验口径 | 去掉 `progress.ts` 的 0.25 惩罚，**统一按表值原值**；接受对官服 Δ=−1，**不写 2 只怪覆盖表**；同时确认不影响越级打怪/升级链路 |
+| ⑪ | 托管联动 | 野外击杀与托管 `S2C_406/407` 必须**同一套收益口径**；改前先查经济/背包/托管/回放探针，区分「真回归」与「旧高产出断言」 |
+| ⑫ | 文件边界 | 核实改动的配置（如 `drops.json`）**不是 `.gitignore` 落盘孤本**；结论见 §2.9.3（改为「基线 + 漂移门禁」而非入库） |
+| ⑬ | Stage 2 硬约束 | 进池或由 `lootId` 解析出的 item 必须存在于当前 `ItemData`，**禁止掉出缺表物品**（已机械化为两道门禁，见 §2.9.7） |
+
 **Stage 0 交付**：本文 + `tools/official-kill-stats.mjs`（只读工具）。
 **Stage 0.5 交付**：§二·补 + 三张 v115 表 + `server/src/{fubenflow,index,fubenpush}.ts` 改动 + `tools/check-teamfuben721.mjs`（官服对拍门禁）。
+**Stage 1 交付**：§二·补2 + `server/src/{progress,index,drops}.ts` 改动 + `tools/config-fit-baseline.json`（`[3,9]→[1,1]`）+ `tools/fit-config.py`（`MONEY_PER_KILL` / `default` 池校验 / `--verify`）+ `tools/check-killreward.mjs` + `tools/run-killreward-e2e.sh` + acceptance 3 项。

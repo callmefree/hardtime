@@ -123,12 +123,17 @@ export function fullParamAttrsOf(
 }
 
 /**
- * 击杀经验：以 MonsterData.exp 为基数，按「怪物等级 - 玩家等级」调整。
- * 519 张配置表里没有玩家经验表（只有强化/坐骑/声望等子系统 lv 表），所以曲线自拟；
- * 但涨落规则跟原版直觉一致：打高于自己的怪更划算，打低很多的怪收益锐减（下限 25%，不至于卡死）。
+ * 击杀经验：直接取 `MonsterData.exp` 原值。
+ *
+ * r316 Stage 1 改掉了原来的「按等级差缩放」`Math.min(2, Math.max(0.25, 1 + diff / 15))`：
+ *   那条公式两头都没有官服证据，而且**主要效果是惩罚**——玩家 lv16 打 lv9 的 `Mb1003001`
+ *   算 1+(9-16)/15 = 0.533，表值 12 只发 6；官服同一只怪（3021 次击杀）恒发 13。
+ *   官服四样本里单杀经验既不随玩家等级变化、也不随等级差衰减（见 docs/r316-plan.md §2.2）。
+ *   越级加成的 **2 倍上限** 同样没有证据，一并去掉 ⇒ 收益只由怪本身决定（level-independent）。
+ *   官服比表值恒定多 1（13/12、7/6，机制未证），按拍板**不做覆盖表**，记入边界 Δ=−1。
+ * 保留 `Math.max(1, …)`：表值缺省/为 0 的怪不该发 0 经验（任务链与升级链路依赖 gain>0）。
+ * 参数 `playerLv/monsterLv` 保留只为兼容调用点与日后若拿到真实衰减曲线（当前未使用）。
  */
-export function expGain(playerLv: number, monsterLv: number, baseExp: number): number {
-  const diff = monsterLv - playerLv;
-  const factor = Math.min(2, Math.max(0.25, 1 + diff / 15));
-  return Math.max(1, Math.round(baseExp * factor));
+export function expGain(_playerLv: number, _monsterLv: number, baseExp: number): number {
+  return Math.max(1, Math.round(baseExp));
 }
