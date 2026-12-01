@@ -698,6 +698,8 @@ export interface PlayerRecord {
     limitLv?: number;
     applies?: { id: string; name: string; lv: number; zhanli: number; vocation: number; touxiang: string }[];
     donate?: { money: number; gold: number };
+    /** r318 Stage 2a：**当日**捐献次数（键 = Familydonateitem.id）。老档没有该字段 ⇒ 读时按今日 0 次重建。 */
+    donateDay?: { dayKey: string; counts: Record<string, number> };
     /** 帮派仓库（268 存取、270 列表） */
     store?: ItemRecord[];
     /** 第 189 轮 Batch-B5：帮派技能（262 学等级 / 283 升品阶），键是 FamilySkillCfg.id */

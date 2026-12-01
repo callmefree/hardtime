@@ -122,13 +122,21 @@ if (!String(info.guildId ?? '').length) {
 }
 ck('创建/加入帮派后有 guildId', String(info.guildId ?? '').length > 0);
 let money = Number(info.money ?? 0);
-let donates = 0;
 let cost = famCost(Number(info.lv ?? 1));
-while (money < cost && donates < 400) {
-  await a.send(239, { it: 10002 });
-  const f = await a.waitLast(234, 1500);
-  if (f?.d) money = Number(f.d.money ?? money);
-  donates++;
+// r318 Stage 2a：捐献改成 Familydonateitem 驱动（每日 10 次、每次 +100 资金）后，
+// 「连捐几百次把资金刷到 4 万」这条探测路径不再成立 —— 官服本身就是 10 次/日，升级资金要跨天攒。
+// 这里改成：先用真捐献验一次 239 链路（数值 = 表的 500/100），资金不足的部分用 GM gbFund 补
+// （与 check-guildboss.mjs 同一脚手架，正式玩法不经过 GM）。
+await a.send(239, { it: 10002 });
+const f0 = await a.waitLast(234, 1500);
+if (f0?.d) money = Number(f0.d.money ?? money);
+ck('239 真捐献一次成功且资金按表 +100', money >= 100);
+if (money < cost) {
+  await a.send(9, { str: 'gbFund,' + (cost - money) });
+  await sleep(400);
+  await a.send(233, null);
+  const fx = (await a.waitLast(233))?.d ?? {};
+  money = Number(fx.money ?? money);
 }
 await a.send(233, null);
 const base = (await a.waitLast(233))?.d ?? {};

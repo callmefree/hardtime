@@ -11,6 +11,7 @@
  */
 import { readFileSync } from 'node:fs';
 import type { ItemRecord, PlayerRecord } from './store.ts';
+import { gsFamilyConst } from './guildskill.ts';
 
 export interface GuildMember {
   id: string;
@@ -39,8 +40,11 @@ export interface GuildState {
   limitLv?: number;
   /** 待审批的入会申请 */
   applies?: { id: string; name: string; lv: number; zhanli: number; vocation: number; touxiang: string }[];
-  /** 本周捐献次数（绑金 / 绑钻） */
+  /** 历史捐献次数（绑金 / 绑钻；240/258 的 moneyJXNum/goldJXNum 仍读它，保持老语义） */
   donate?: { money: number; gold: number };
+  /** r318 Stage 2a：**当日**捐献次数台账（键 = Familydonateitem.id）。
+   *  向后兼容：老 world.json 里没有这个字段 ⇒ 读时惰性按「今日 0 次」重建（不升版本号、不迁移老档）。 */
+  donateDay?: { dayKey: string; counts: Record<string, number> };
   /** 帮派仓库 */
   store?: ItemRecord[];
   /** 帮派技能等级（266：strValue=技能id, intValue=已学等级） */
@@ -123,10 +127,98 @@ export function newGuild(p: PlayerRecord, name: string, notice: string): GuildSt
   };
 }
 
-/** 捐献：10002 绑金 / 10004 绑钻（`C2S_239 IntMsg{it}`）；返回是否成功 */
-export const DONATE_COST: Record<number, number> = { 10002: 1000, 10004: 100 };
-export const DONATE_CONTRIB: Record<number, number> = { 10002: 100, 10004: 200 };
+/** 捐献配置行：`Familydonateitem.txt` = id`type`count`contribute`money`everyCount。
+ *  type = 消耗货币 id（10002 绑金 / 10004 绑钻）；count=扣多少；contribute=贡献；
+ *  money=帮派资金增量；everyCount=每日次数上限。
+ *
+ *  r318 Stage 2a（r290 §5 P0-3）：此前这里是写死的 DONATE_COST{10002:1000,10004:100} /
+ *  DONATE_CONTRIB{10002:100,10004:200}，与表里「捐 500 / 贡献 +50 / 资金 +100 / 每日 10 次」不符，
+ *  且没有每日次数与资金上限 ⇒ 帮派资金可无限刷；客户端 GuildJuanXianUI 按表显示「捐 500/+50」，
+ *  前后端也就一直对不上（P1-10）。现在数值、上限、次数全部只从表里取。 */
+export interface DonateRow { id: number; type: number; count: number; contribute: number; money: number; everyCount: number }
+const DN_SEP = String.fromCharCode(96);
+let DN_ROWS: DonateRow[] | null = null;
+export function donateRows(): DonateRow[] {
+  if (DN_ROWS) return DN_ROWS;
+  let txt = '';
+  try { txt = readFileSync(new URL('../data/config/Familydonateitem.txt', import.meta.url), 'utf8'); } catch { DN_ROWS = []; return DN_ROWS; }
+  DN_ROWS = txt.replace(/\r\n/g, '\n').split('\n').filter((x) => x.length).slice(2)
+    .map((line) => {
+      const c = line.split(DN_SEP);
+      return {
+        id: Number(c[0] ?? 0) || 0, type: Number(c[1] ?? 0) || 0, count: Number(c[2] ?? 0) || 0,
+        contribute: Number(c[3] ?? 0) || 0, money: Number(c[4] ?? 0) || 0, everyCount: Number(c[5] ?? 0) || 0,
+      };
+    })
+    .filter((r) => r.id > 0 && r.type > 0);
+  return DN_ROWS;
+}
+export function donateRowOf(type: number): DonateRow | null {
+  return donateRows().find((r) => r.type === Number(type)) ?? null;
+}
+/** 货币 id → 玩家字段（10002 绑金 / 10004 绑钻）。 */
 export const DONATE_CURRENCY: Record<number, 'money' | 'gold'> = { 10002: 'money', 10004: 'gold' };
+/** 本地日键（与 dailytask 的 dailyDayKey 同口径：服务器本地 00:00 重置）。 */
+function donateDayKeyOf(now: number): string {
+  const d = new Date(now);
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+}
+/** 当日捐献台账（缺失/跨日 ⇒ 按今日 0 次重建；老档无该字段也不会报错）。 */
+export function donateDayOf(g: GuildState, now: number): { dayKey: string; counts: Record<string, number> } {
+  const dk = donateDayKeyOf(now);
+  const cur = g.donateDay;
+  if (!cur || cur.dayKey !== dk || typeof cur.counts !== 'object' || !cur.counts) {
+    g.donateDay = { dayKey: dk, counts: {} };
+  }
+  return g.donateDay!;
+}
+/** 帮派资金上限 FamilyConstData.maxMoney（缺表 ⇒ 0 表示不夹）。 */
+export function familyMaxMoney(): number {
+  const raw = Number(gsFamilyConst('maxMoney'));
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0;
+}
+
+export interface GuildDonateResult {
+  ok: boolean; reason?: string; row?: DonateRow;
+  used?: number; limit?: number; currency?: 'money' | 'gold';
+  money?: number; gold?: number; gongXian?: number; guildMoney?: number;
+}
+
+/** C2S_239 捐献：读表 → 校验每日次数 → 扣货币 → 加资金（夹上限）→ 加贡献与当日次数。
+ *  r318 Stage 2a：`inferred` —— 「每日次数」用的是自然日（服务器本地 00:00），
+ *  官服样本里没有跨日捐献反例，重置口径按本地日推断（与日常/活跃度同口径）。 */
+export function guildDonate(p: PlayerRecord, typeRaw: unknown, now: number): GuildDonateResult {
+  const g = p.guild;
+  if (!g) return { ok: false, reason: 'no-guild' };
+  const row = donateRowOf(Number(typeRaw));
+  if (!row) return { ok: false, reason: 'bad-type' };
+  const currency: 'money' | 'gold' = DONATE_CURRENCY[row.type] ?? 'money';
+  const day = donateDayOf(g, now);
+  const used = Number(day.counts[String(row.id)] ?? 0);
+  if (row.everyCount > 0 && used >= row.everyCount) return { ok: false, reason: 'day-limit', row, used, limit: row.everyCount, currency };
+  const cur = Number((p as unknown as Record<string, unknown>)[currency] ?? 0);
+  if (cur < row.count) return { ok: false, reason: 'currency', row, used, limit: row.everyCount, currency };
+  (p as unknown as Record<string, number>)[currency] = cur - row.count;
+  const cap = familyMaxMoney();
+  const next = Number(g.money ?? 0) + row.money;
+  g.money = cap > 0 ? Math.min(cap, next) : next;
+  g.donate ??= { money: 0, gold: 0 };
+  if (currency === 'money') g.donate.money += 1; else g.donate.gold += 1;
+  day.counts[String(row.id)] = used + 1;
+  const me = g.members.find((m) => m.id === p.id);
+  if (me) {
+    me.weekCount += row.contribute;
+    me.tatalContributor += row.contribute;
+    me.gongXian = (me.gongXian ?? 0) + row.contribute;
+  }
+  return {
+    ok: true, row, used: used + 1, limit: row.everyCount, currency,
+    money: Number((p as unknown as Record<string, number>).money ?? 0),
+    gold: Number((p as unknown as Record<string, number>).gold ?? 0),
+    gongXian: me?.gongXian ?? 0, guildMoney: g.money,
+  };
+}
 
 export function addGuildLog(g: GuildState, eventId: string, params: string) {
   g.log ??= [];

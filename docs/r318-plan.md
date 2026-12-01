@@ -78,7 +78,61 @@ OFFICIAL_REPLAY_GREEN profile=1902 ...
 
 ---
 
-## 二、Stage 2 只读评估（待拍板，拍板后在 r318 内做完 + 单开 ADB 验证）
+## 一之二、Stage 2a（已交付：425 验证 + 6 条日常接线 + 公会捐献 P0-3）
+
+### 2a.1 `C2S_425` 领奖后补推 424（真 bug）
+
+领活跃度档位后服务端只回 `S2C_425{strs:[档位 id]}`，但面板的「已领」形态（档位图标/进度条）**只认 424 的
+`dayIndex/weekIndex`** —— 领完不重开面板仍显示「可领」，真机上表现为可以反复点。现在与 422 领取日常同一套做法：
+回包后推 424。探针 E 组（`check-daily-task.mjs`）12 条断言，第一条就是
+**无可领档位时必须回拒绝帧、且绝不能回空 `strs` 的成功帧**（proto3 下 0 字节 ⇒ 客户端 body=null ⇒
+`MeiRiRenWuDlg.getPanelReward` 在 `.strs.length` 抛 TypeError，第 222 轮红过）：
+
+```text
+E1 无可领档位时回 S2C_20 拒绝（不回空 strs 成功帧）        ok
+E1 无可领档位时绝不能收 S2C_425                           ok
+E3 strs 只含已达标的日档（第一档 hyd=20）                  strs=[1]
+E3 424.dayIndex = 已领档位最大 id（与 425 自洽）           dayIndex=1
+E4 重复领取不产生第二个 425（不重复发奖）                  ok
+重登后重复领取同档仍被拒（跨连接幂等）                      ok
+```
+
+### 2a.2 6 条日常接线
+
+`index.ts` 新增 `dailyPush(ctx, key)`，把此前散在强化/购买/竞技场三处的 4 行内联块收敛成一处，事件键 → 行：
+
+| 行 | 事件键 | 挂点 | 备注 |
+| --- | --- | --- | --- |
+| TH001 签到 1 次 | `signin` | `C2S_452` 领取每日签到（与追赶助力共用事件源） | |
+| TH008 公会捐献 1 次 | `donate` | `C2S_239` 捐献成功（与 P0-3 同一链路，一起验） | |
+| TH009 点石成金 5 次 | `dianjin` | `C2S_472` 真扣费成功 | |
+| TH011 大使馆升名望 1 次 | `embassy` | `C2S_481` `dgUpgrade` 成功 | **`inferred`**：`F_EmbassyTypeVer` 无官服轨迹，按「本人 481 = 1 次」，483 不计 |
+| TH012 货栈成交 1 次 | `huozhan` | `C2S_503` 成交成功 | |
+| TH013 精造 3 次 | `forge` | `C2S_61` **`type=1` 落库分支** | 只挂落库：`type=0` 是扣费重掷，挂上会被重掷刷次数 |
+
+**顺带修掉的落盘时序问题**：这 6 处以及原有的强化/购买都写在 `world.save()` **之后**，等于进度要等下一次存档才落盘
+（竞技场那条路径自己根本不全量落盘）。现在统一改成「先推进台账 → 再 save」。
+
+### 2a.3 公会捐献 P0-3 改读表
+
+- 数值：`Familydonateitem` = 绑金 `500/贡献 50/资金 100/每日 10`、绑钻 `50/250/500/8`（原写死 `1000/100`、`100/200`）；
+- 上限：`FamilyConstData.maxMoney=6720000` 夹住 `guild.money`；
+- 每日次数：`GuildState.donateDay = {dayKey, counts}` **惰性初始化** —— 老 `world.json` 没有该字段时按「今日 0 次」重建，
+  **不升 store 版本号、不迁移老档**（同一套做法见 `huoYue`）；
+- `258` 剩余次数同步改按表（此前写死 `MAX=5`），顺手修掉 P1-10（客户端显示 500/+50 与服务端 1000/100 不一致）。
+
+### 2a.4 门禁与验证
+
+| 项 | 结果 |
+| --- | --- |
+| `tools/check-guilddonate.mjs --unit`（新增，34 断言） | `GUILD_DONATE_UNIT OK pass=34 fail=0` |
+| `bash tools/run-daily-task-e2e.sh`（含 E 组） | `DAILY_TASK OK pass=46 fail=0`（原 33 条） |
+| `TABLE=hot PORT=9100 node tools/check-guild-sync.mjs` | `checks 31/31`（新增 258 剩余次数 + TH008/423 联动） |
+| huozhan / dashiguan / springdaily / guildboss / guild_long / guildmine / r186 / empty_payload | 40/40、17/17、12/12、PASS、PASS、56/56、16/16、20/20 |
+| `check-forge` 36/38、`probe-guild` 崩、`b1push-e2e` 23/24、`b2batch` | **在 `1ec0e0e` 基线上同样红**（pristine worktree 对照复现），与本轮无关，未修 |
+| `acceptance.sh` | 176 → **177 项**（新增 `guilddonate_unit`）；**全量留到 Stage 2b 封版** |
+
+## 二、Stage 2 评估（2a 已交付；2b 待口径确认后开工）
 
 ### 2.1 活跃度档位领取（C2S_425 / `dayIndex` / `weekIndex`）
 
@@ -118,17 +172,55 @@ OFFICIAL_REPLAY_GREEN profile=1902 ...
 不新增台账、不改表、不动 424/425。**验证**：隔离服探针逐条打真帧断言 `S2C_423` 进度 +1（可挂进 `check-daily-task.mjs` 的 E 组），
 再 MuMu 单开抽 2~3 条看面板进度变化。
 
-### 2.3 公会 / 帮派 3 处 P0
+### 2.3 公会 / 帮派 3 处 P0（P0-3 ⇒ Stage 2a 已交付；P0-2 / P0-1 ⇒ Stage 2b）
 
 出处：`/workspace/.tmp/r290/guild.md`（r290 只读取证，行号仍有效）。
 
 | # | 问题 | 证据 | 改法 | 风险 |
 | --- | --- | --- | --- | --- |
-| P0-1 | 帮派 BOSS 永远打不死 ⇒ `273` 领奖 / `272` 开箱永久不可达 | `GuildBossData.fbp001 needDamage=4200000`，而全帮 8 人合计 ≈11 万，差 38 倍 | **不改表**（表是官服真值）：改 `guildboss.ts` 的 `gbKilled` 判据为按 `bossHp` 比例，或把 `gbHarmFor` 基数提到伤害量级 | 中：动的是「结算口径」，必须标 `inferred` 并留 GM 直改通道复核 |
-| P0-2 | 进 `fbp001` 不校验召唤态/门票，且图内无怪 | `index.ts:13010` 只做 `fbFreeConsume`+`enterMapAt`；`MapConfig.conditionMagicList=checkGuildBoss` 服务端 0 命中；`guildboss.ts` 解析出的 `bossTid` 无任何刷怪使用点 | 进图前加 `guildBossRowFor(p)` 校验（未召唤/已击杀回 `S2C_20`），并在 `copyscene.ts` 进图钩子按 `row.bossTid` 刷 Boss | 中：跨模块（进图 + 刷怪），需 e2e 覆盖「未召唤被拒 / 已召唤可打」 |
-| P0-3 | 捐献数值写死 + 无每日次数 + 无资金上限 ⇒ 资金可无限刷 | `guild.ts:127-129` 写死 `1000/100`；`index.ts:2153` 不查次数；`Familydonateitem` 真值「扣 500 / 贡献 +50 / 资金 +100 / 每日 10 次」，`FamilyConstData.maxMoney=6720000` 零引用 | 改读 `Familydonateitem`（type→cost/contribute/money/everyCount），`GuildState` 加 `donatedDay` 做每日限额，`g.money` 夹 `maxMoney` | **低-中**：纯本地表驱动，顺手修掉 P1-10（客户端 `GuildJuanXianUI` 显示「捐 500/+50」与服务端 1000/100 不一致） |
+| P0-1（Stage 2b） | 帮派 BOSS 永远打不死 ⇒ `273` 领奖 / `272` 开箱永久不可达 | `GuildBossData.fbp001 needDamage=4200000`，而全帮 8 人合计 ≈11 万，差 38 倍 | **不改表**（表是官服真值）：改 `guildboss.ts` 的 `gbKilled` 判据为按 `bossHp` 比例，或把 `gbHarmFor` 基数提到伤害量级 | 中：动的是「结算口径」，必须标 `inferred` 并留 GM 直改通道复核 |
+| P0-2（Stage 2b） | 进 `fbp001` 不校验召唤态/门票，且图内无怪 | `index.ts:13010` 只做 `fbFreeConsume`+`enterMapAt`；`MapConfig.conditionMagicList=checkGuildBoss` 服务端 0 命中；`guildboss.ts` 解析出的 `bossTid` 无任何刷怪使用点 | 进图前加 `guildBossRowFor(p)` 校验（未召唤/已击杀回 `S2C_20`），并在 `copyscene.ts` 进图钩子按 `row.bossTid` 刷 Boss | 中：跨模块（进图 + 刷怪），需 e2e 覆盖「未召唤被拒 / 已召唤可打」 |
+| ~~P0-3~~ | **已交付（Stage 2a，见 §一之二.2a.3）**：改读 Familydonateitem + maxMoney 夹取 + 每日次数 + 老档惰性初始化 | `guild.ts:127-129` 写死 `1000/100`；`index.ts:2153` 不查次数；`Familydonateitem` 真值「扣 500 / 贡献 +50 / 资金 +100 / 每日 10 次」，`FamilyConstData.maxMoney=6720000` 零引用 | 改读 `Familydonateitem`（type→cost/contribute/money/everyCount），`GuildState` 加 `donatedDay` 做每日限额，`g.money` 夹 `maxMoney` | **低-中**：纯本地表驱动，顺手修掉 P1-10（客户端 `GuildJuanXianUI` 显示「捐 500/+50」与服务端 1000/100 不一致） |
 
 **建议顺序**：P0-3（最安全、真机立刻可见、顺手消一条 P1）→ P0-2（面板/进图能验）→ P0-1（结算口径，最容易过拟合，最后做且标 `inferred`）。
+
+### 2.3b Stage 2b 口径（P0-2 刷怪血量 ↔ P0-1 结算）—— 待拍板
+
+先摆实测事实（`GuildBossData.txt` 表头 + `fbp001` 行 + `guildboss.ts` 现状）：
+
+| 字段 | fbp001 值 | 现在被谁用 |
+| --- | --- | --- |
+| `bossTid` / `bossRid` | `G_bp001001` / `G_Rbbp001001` | 只被解析进 payload，**没有任何刷怪使用点**（P0-2 的根因） |
+| `bossHp` | **1,050,000** | 解析了但**从不参与判死** |
+| `needDamage` | **4,200,000**（= 4 × bossHp） | `gbKilled()` 拿它当「血量」判死（`guildboss.ts:186`、`:197`） |
+| `maxDamage` | `40;10` | 未用（推断是单次伤害上限/百分比档，官服无样本） |
+| `maxChest` = 60 / `box` 串 | 60 个宝箱档 | 272 开箱按已开个数取档 |
+| 伤害来源 | `gbHarmFor()` 确定性模型（单人约 1.4 万） | 275 榜 / 276 战报 / 判死全用它 |
+
+⇒ **割裂的确切成因**：判死门槛用的是「领奖线 `needDamage`」而不是「实体血量 `bossHp`」，同时伤害来自
+「模型估算 `gbHarmFor`」而不是「真实战斗扣血」。于是 P0-1（38 倍打不死）与 P0-2（进图没怪）其实是同一个坑的两端。
+
+Stage 2b 的打通方案（**三条必须同时成立，缺一条就会出现你担心的割裂**）：
+
+1. **血量唯一来源 = `bossHp`**：进图按 `bossTid` 刷一只 Boss，血量取 `bossHp`（1.05M），不取 `needDamage`。
+2. **伤害唯一来源 = 真实战斗**：`C2S_111` 命中 `bossTid` ⇒ 真实扣血 ⇒ 记入**公会级累加器 `slot.dmg`**（已存在，
+   现在只给 GM `gbDamage` 用）⇒ 推 `S2C_46` 血条 + `274` 进度。判死判据同步改为 `slot.dmg >= bossHp`。
+   `gbHarmFor` 退为「离线成员的榜单估算」，**不再进判死**、也**不再叠加进血量**。
+3. **领奖线与血条解耦**：272/273 的前置统一成「实体血量归零（`slot.dmg >= bossHp`）」，
+   `needDamage` 只作 273 的「伤害达标」附加判断（不达标回「伤害不足」，而不是「未击杀」）。
+
+需要你在下面两条里选一条（**这是唯一需要拍板的点**）：
+
+| 选项 | 做法 | 后果 |
+| --- | --- | --- |
+| **A 忠于官服表** | 实体血量就是 1.05M，不加任何缩放 | 单人 MuMu 打不死（lv16 一下几百伤，要打上万下）；验收只能靠 GM `gbDamage` 冲伤害验 272/273，真机只能看「有 Boss / 会掉血 / 血条同步」 |
+| **B 私服可玩性缩放（推荐）** | 新增 `GUILD_BOSS_HP_SCALE`（默认 0.02 ⇒ 约 2.1 万血，单人 lv16 数分钟可杀），`needDamage` 按**同一比例**折算，血条与领奖线永远同尺度 | 能完整走通「召唤 → 进图 → 打 → 死 → 272 开箱 → 273 领奖」；缩放系数标 `inferred`（本地设计值·非官方还原），官服样本回来看只需改这一个常量 |
+
+两条都必须诚实标注的边界：
+
+- **多人不共享 Boss 实体**：`ctx.monsters` 是 per-connection，A 打的 Boss 在 B 那边不掉血。r318 Stage 2b 的验收口径明确是
+  **单人/单实例**；多人共享实体属 r319 联机主干（见会话里的联机缺口清单），不在 r318 假装完成。
+- 若走 B，则在 `docs/status.md` 与本文件同标 `inferred`，且 GM `gbDamage` 保留（回归用）。
 
 ### 2.4 Stage 2 总工作量与验证方式
 

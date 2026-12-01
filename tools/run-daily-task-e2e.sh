@@ -9,7 +9,8 @@ PORT="${DAILY_E2E_PORT:-9117}"
 BASE="${DAILY_E2E_DIR:-/workspace/.tmp/daily-task-e2e}"
 rm -rf "$BASE"; mkdir -p "$BASE" || exit 1
 cp server/data/world.json "$BASE/world.json" || exit 1
-WORLD="$BASE/world.json" node tools/seed-daily-task.mjs || exit 1
+CLAMT2="${CLAIM_TASK2:-TH009}"
+WORLD="$BASE/world.json" CLAIM_TASK2="$CLAMT2" node tools/seed-daily-task.mjs || exit 1
 # PROTO_DIR=hot 必须显式给（同 F-s4：不带它服务端用旧表编码，探针按热更表解码会解不出来）。
 PORT="$PORT" PROTO_DIR=hot WORLD_FILE="$BASE/world.json" TRAFFIC_LOG="$BASE/traffic.jsonl" node server/src/index.ts >"$BASE/server.log" 2>&1 &
 SRV=$!
@@ -21,7 +22,7 @@ for _ in $(seq 1 60); do
   sleep 0.25
 done
 if [ "$ready" != "1" ]; then echo "FAIL daily-task-e2e: 服务未在 15s 内监听 $PORT"; tail -20 "$BASE/server.log"; exit 1; fi
-PORT="$PORT" WORLD="$BASE/world.json" node tools/check-daily-task.mjs
+PORT="$PORT" WORLD="$BASE/world.json" CLAIM_TASK2="$CLAMT2" node tools/check-daily-task.mjs
 rc=$?
 grep -E "DAILY (CLAIM|PROGRESS)" "$BASE/server.log" | head -20
 exit "$rc"

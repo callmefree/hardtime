@@ -20,6 +20,8 @@ const HOST = process.env.HOST ?? '127.0.0.1';
 const WORLD = (process.env.WORLD ?? process.env.WORLD_FILE) ?? 'server/data/world.json';
 const ACC = process.env.ACC ?? 'test1';
 const CLAIM_ID = process.env.CLAIM_TASK ?? 'TH001';
+// r318 Stage 2a：第二条可领日常（默认 TH009，hyd=20）—— 只为把 dayHyd 顶到日档第一档（20）以验证 425。
+const CLAIM2 = process.env.CLAIM_TASK2 ?? '';
 const fails = [];
 let pass = 0;
 const ok = (name, cond, extra = '') => {
@@ -155,7 +157,8 @@ ok('424 行 id 与静态表一致', JSON.stringify(rows1.map((r) => r.id)) === J
 ok('424 每行带 list[{it1:0,it2:进度}]', rows1.every((r) => Array.isArray(r.list) && r.list.length === 1 && r.list[0].it1 === 0), JSON.stringify(rows1[0]?.list ?? null));
 const claimRow = rows1.find((r) => r.id === CLAIM_ID);
 ok('夹具日常 ' + CLAIM_ID + ' 在 424 里处于可领（status=2）', Number(claimRow?.status) === TASK_COMPLETE, 'status=' + claimRow?.status);
-ok('其余日常都是已接（status=1）', rows1.filter((r) => r.id !== CLAIM_ID).every((r) => Number(r.status) === TASK_ACCEPTED));
+ok('其余日常都是已接（status=1）', rows1.filter((r) => r.id !== CLAIM_ID && r.id !== CLAIM2).every((r) => Number(r.status) === TASK_ACCEPTED),
+  'claim2=' + (CLAIM2 || '-') + ' status=' + rows1.filter((r) => r.id === CLAIM2).map((r) => r.status).join(','));
 const leftMs = Number(p1?.data?.time);
 ok('424 time = 距重置的剩余毫秒（0 < t <= 86400000）', Number.isFinite(leftMs) && leftMs > 0 && leftMs <= 86400000, 'time=' + p1?.data?.time);
 ok('424 dayHyd 起点为 0（不再按 doneTasks 种子化）', Number(p1?.data?.dayHyd) === 0, 'dayHyd=' + p1?.data?.dayHyd);
@@ -190,6 +193,70 @@ w = await waitWorld((x) => { const q = findPlayer(x, PID); return !!q && Number(
 p = findPlayer(w, PID);
 ok('重复领取后活跃度未变（无重复累加）', Number(p?.huoYue?.day) === hyd, 'day=' + p?.huoYue?.day);
 
+// ── E) C2S_425 活跃度档位领取（r318 Stage 2a）──────────────────────────────────
+// 客户端契约：MeiRiRenWuDlg.getPanelReward 在 code=0 时直接读 body.strs.length ——
+// 「无可领」若回成功帧且 strs 为空，proto3 编码 0 字节 ⇒ 客户端 body=null ⇒ TypeError（第 222 轮红过）。
+// 所以第一条断言就是：没达标时**必须回拒绝帧，且不能出现 425 帧**。
+api.inbox.length = 0;
+await api.send(425, { it: 1 });
+const none20 = await api.waitFor(20, 3000);
+const none425 = await api.waitFor(425, 900);
+ok('E1 无可领档位时回 S2C_20 拒绝（不回空 strs 成功帧）', !!none20 && Number(none20.data?.errorNum) !== 0, none20 ? 'errorNum=' + none20.data?.errorNum : 'no frame');
+ok('E1 无可领档位时绝不能收 S2C_425（防空 strs ⇒ 客户端 TypeError）', !none425);
+
+// 把 dayHyd 顶到 30（TH001=10 + TH009=20）⇒ 日档第一档（hyd 20）可领
+const hyd2 = dailyHydOf(defs.find((d) => d.id === CLAIM2));
+api.inbox.length = 0;
+await api.send(422, { str: CLAIM2 });
+const e422b = await api.waitFor(422, 3000);
+const p4 = await api.waitFor(424, 3000);
+const totalHyd = hyd + hyd2;
+ok('E2 领取第二条日常成功（' + CLAIM2 + ' +' + hyd2 + '）', !!e422b && e422b.code === 0, e422b ? 'code=' + e422b.code : 'no frame');
+ok('E2 dayHyd=' + totalHyd, Number(p4?.data?.dayHyd) === totalHyd, 'dayHyd=' + p4?.data?.dayHyd);
+ok('E2 达标但未领取时 dayIndex=0（面板档位仍「未领取」形态）', Number(p4?.data?.dayIndex) === 0, 'dayIndex=' + p4?.data?.dayIndex);
+
+// 真领一次日档
+api.inbox.length = 0;
+await api.send(425, { it: 1 });
+const e425 = await api.waitFor(425, 3000);
+const granted = (e425?.data?.strs ?? []).map(String);
+ok('E3 有可领档位时回 S2C_425 code=0', !!e425 && e425.code === 0, e425 ? 'code=' + e425.code : 'no frame');
+ok('E3 strs 非空（客户端 getData(HuoYueDuData, id) 要能查到行）', granted.length >= 1, 'strs=[' + granted.join(',') + ']');
+ok('E3 strs 只含已达标的日档（第一档 hyd=20）', granted.includes('1') && !granted.includes('2'), 'strs=[' + granted.join(',') + ']');
+const p5 = await api.waitFor(424, 3000);
+ok('E3 领取后服务端推 424', !!p5);
+ok('E3 424.dayIndex = 已领档位最大 id（与 425 自洽）', Number(p5?.data?.dayIndex) === 1, 'dayIndex=' + p5?.data?.dayIndex);
+ok('E3 领奖后活跃度不倒退（dayHyd 仍 ' + totalHyd + '）', Number(p5?.data?.dayHyd) === totalHyd, 'dayHyd=' + p5?.data?.dayHyd);
+
+// 幂等：再领同档必须被拒且不重复发奖
+api.inbox.length = 0;
+await api.send(425, { it: 1 });
+const dup425_20 = await api.waitFor(20, 3000);
+const dup425 = await api.waitFor(425, 900);
+ok('E4 重复领取同档回 S2C_20 拒绝', !!dup425_20 && Number(dup425_20.data?.errorNum) !== 0);
+ok('E4 重复领取不产生第二个 425（不重复发奖）', !dup425);
+
+// 周档：30 < 第一档 120 ⇒ 必须拒绝且无 425 帧
+api.inbox.length = 0;
+await api.send(425, { it: 2 });
+const week20 = await api.waitFor(20, 3000);
+const week425 = await api.waitFor(425, 900);
+ok('E5 周活跃度未达标时回拒绝帧且无 425', !!week20 && !week425);
+
+// 非法 it
+api.inbox.length = 0;
+await api.send(425, { it: 3 });
+const badIt = await api.waitFor(20, 3000);
+ok('E6 it=3（非法档位类型）回拒绝帧', !!badIt && Number(badIt.data?.errorNum) !== 0);
+
+// 落盘：claimedDay 记下档位 id
+w = await waitWorld((x) => {
+  const q = findPlayer(x, PID);
+  return !!q && Array.isArray(q?.huoYue?.claimedDay) && q.huoYue.claimedDay.includes('1');
+});
+p = findPlayer(w, PID);
+ok('E7 存档 huoYue.claimedDay 记下已领档位', Array.isArray(p?.huoYue?.claimedDay) && p.huoYue.claimedDay.includes('1'), JSON.stringify(p?.huoYue?.claimedDay ?? null));
+
 // ── D) 断线重登：日常状态与活跃度 100% 保留 ─────────────────────────────────
 await api.close();
 await sleep(300);
@@ -199,8 +266,14 @@ api2.inbox.length = 0;
 await api2.send(424, {});
 const p3 = await api2.waitFor(424, 4000);
 ok('重登后 424 仍回 12 行', ((p3?.data?.listMeiri) ?? []).length === 12);
-ok('重登后 dayHyd 保留（' + hyd + '）', Number(p3?.data?.dayHyd) === hyd, 'dayHyd=' + p3?.data?.dayHyd);
+ok('重登后 dayHyd 保留（' + totalHyd + '）', Number(p3?.data?.dayHyd) === totalHyd, 'dayHyd=' + p3?.data?.dayHyd);
 ok('重登后已领行仍为 status=3', Number((p3?.data?.listMeiri ?? []).find((r) => r.id === CLAIM_ID)?.status) === TASK_PASSED);
+ok('重登后 dayIndex 保留（活跃度档位已领状态 100% 保留）', Number(p3?.data?.dayIndex) === 1, 'dayIndex=' + p3?.data?.dayIndex);
+api2.inbox.length = 0;
+await api2.send(425, { it: 1 });
+const re425_20 = await api2.waitFor(20, 3000);
+const re425 = await api2.waitFor(425, 900);
+ok('重登后重复领取同档仍被拒（跨连接幂等）', !!re425_20 && !re425);
 await api2.close();
 
 console.log(fails.length ? 'DAILY_TASK FAIL pass=' + pass + ' fail=' + fails.length + ' :: ' + fails.join(' | ') : 'DAILY_TASK OK pass=' + pass + ' fail=0');

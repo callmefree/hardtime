@@ -12,6 +12,9 @@ import { TASK_ACCEPTED, TASK_COMPLETE } from '../server/src/tasks.ts';
 const WORLD = (process.env.WORLD ?? process.env.WORLD_FILE) ?? 'server/data/world.json';
 const ACC = process.env.ACC ?? 'test1';
 const CLAIM_ID = process.env.CLAIM_TASK ?? 'TH001';
+// r318 Stage 2a：活跃度档位（425）需要 dayHyd 达到第一档（HuoYueDuData 日档最低 20）才可领，
+// 一条日常只给 10 ⇒ 再种一条可领日常（默认 TH009，hyd=20），让 E 组能走到「真领取」分支。
+const CLAIM_ID2 = process.env.CLAIM_TASK2 ?? '';
 
 const defs = dailyDefs();
 if (defs.length === 0) { console.error('seed-daily-task: TaskData 里没有 type=3 的日常'); process.exit(1); }
@@ -27,6 +30,7 @@ const p = cands[0];
 const rows = {};
 for (const def of defs) rows[def.id] = { status: TASK_ACCEPTED, count: 0 };
 rows[CLAIM_ID] = { status: TASK_COMPLETE, count: 1 };
+if (CLAIM_ID2 && defs.some((d) => d.id === CLAIM_ID2)) rows[CLAIM_ID2] = { status: TASK_COMPLETE, count: 1 };
 p.daily = { dayKey: dailyDayKey(Date.now()), rows };
 
 // ② 活跃度台账清空（hyStateOf 会按本地日重建，day/week 归 0）—— 断言「hyd 是本次领出来的」
@@ -41,4 +45,4 @@ if (process.env.SEED_CLEAR_TASKS !== '0') {
 }
 
 writeFileSync(WORLD, JSON.stringify(w));
-console.log('SEED daily-task player=' + p.id + ' claim=' + CLAIM_ID + ' rows=' + defs.length);
+console.log('SEED daily-task player=' + p.id + ' claim=' + CLAIM_ID + (CLAIM_ID2 ? '+' + CLAIM_ID2 : '') + ' rows=' + defs.length);

@@ -25,7 +25,7 @@ node --experimental-strip-types server/src/index.ts   # 默认监听 9100（PORT
 node tools/check-coverage-hot.mjs          # 覆盖率门禁 → COVERAGE_GATE_GREEN
 node tools/check-proto-compat-full.mjs     # 双表协议兼容 → PROTO_COMPAT_FULL_OK
 bash tools/regress.sh                      # 默认表全量回归（需先起 9100）
-HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh   # 完整八步 176 项
+HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh   # 完整八步 177 项
 bash tools/run-official-replay-all.sh                     # 官服四样本回放一次跑完（独立起服，不需要 9100/19100）
 ```
 

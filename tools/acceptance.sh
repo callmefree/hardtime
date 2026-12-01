@@ -329,6 +329,10 @@ run s3_items_e2e      bash tools/run-s3-items-e2e.sh
 # 官服 C2S_421 恒 0 帧 ⇒ 主线必须由服务端自动接取（S2C_421 推送），这条门禁锁的就是这个口径。
 run s4_task_e2e       bash tools/run-s4-task-e2e.sh
 run daily_task_e2e    bash tools/run-daily-task-e2e.sh
+# r318 Stage 2a：帮派捐献（C2S_239）改读 Familydonateitem 后的**纯逻辑**门禁（离线，不起服）。
+# 钉住：表值 500/50/100/10 与 50/250/500/8、每日次数上限（第 11 次必拒且不扣钱）、跨日重置、
+# 老档缺 donateDay/donate 的向后兼容、FamilyConstData.maxMoney 夹上限、以及 TH008 的 'donate' 事件键映射。
+run guilddonate_unit  node --experimental-strip-types tools/check-guilddonate.mjs --unit
 # 第 234 轮：rd-check 判据反例夹具集（21 组合成证据，断言每条硬判据都能被反例证伪）。
 run rd_revcheck       bash tools/realdevice/rd-revcheck.sh
 # 第 235 轮：SPAWN 必须按登录连接标签统计（裸全文件计数会把旧连接的 SPAWN 算进本次登录 ⇒ 假绿）。

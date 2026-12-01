@@ -64,7 +64,7 @@ import {
   type CopyViewBody, type CopyViewOpts, type ScenePeer,
 } from './copyscene.ts';
 import { rollDrops } from './drops.ts';
-import { DONATE_CONTRIB, DONATE_COST, DONATE_CURRENCY, addGuildLog, guildInfoPayload, guildUpLv, memberBuilder, newGuild } from './guild.ts';
+import { addGuildLog, donateDayOf, donateRowOf, guildDonate, guildInfoPayload, guildUpLv, memberBuilder, newGuild } from './guild.ts';
 import { guildLogPayload, guildLongInfoPayload, guildLongReadyPayload, guildWarDetailPayload } from './guildinfo.ts';
 import { cardsPayload, getCard, lvCostOf } from './cards.ts';
 import { loadFundData } from './fund.ts';
@@ -638,6 +638,20 @@ mpSetEmit((t, id, body) => {
   else if (id === 36) t.send(36, body as Record<string, unknown>, 0, 0);
   else t.send(id, body as Record<string, unknown>, 0, 0);
 });
+
+/** r318 Stage 2a：日常事件 → S2C_423 逐行进度推送（客户端 MeiRiRenWuDlg 靠它刷新进度）。
+ *  统一成一个函数是因为 6 类事件（含已有的强化/购买/竞技场/捐献）此前各写一遍同样的 4 行；
+ *  将来加事件只加 `dailyPush(ctx, '<key>')` 一行，判据与日志格式不会漂。 */
+function dailyPush(ctx: Ctx, key: string): number {
+  if (!ctx.player) return 0;
+  let n = 0;
+  for (const drow of dailyOnEvent(ctx.player, key, Date.now())) {
+    n++;
+    ctx.send(423, { id: drow.id, status: drow.status, list: drow.list }, 0, 0);
+    ctx.log('DAILY PROGRESS ' + drow.id + ' ' + drow.list[0].it2 + (drow.status === TASK_COMPLETE ? ' COMPLETE' : ''));
+  }
+  return n;
+}
 
 const world = new World(WORLDFILE);
 /** 第 189 轮 Batch-B1：C2S_89（无 req 类型）从原始帧捞出的 uuid 列表，供 89 handler 消费。 */
@@ -2151,36 +2165,33 @@ const handlers: Record<number, Handler> = {
     ctx.log(`GUILD SET auto=${g.auto} limitLv=${g.limitLv}`);
   },
   // 239 IntMsg{it:10002 绑金 / 10004 绑钻} 捐献
+  // r318 Stage 2a（r290 §5 P0-3）：数值/每日次数/资金上限全部改由 Familydonateitem + FamilyConstData.maxMoney 驱动，
+  //   写死的 DONATE_COST{1000,100} / DONATE_CONTRIB{100,200} 与「无每日次数、无资金上限」已删。
+  //   顺手修掉 P1-10：客户端 GuildJuanXianUI 按表显示「捐 500 / +50」，此前服务端扣 1000 / 给 100。
+  //   TH008（公会捐献 1 次）在这里推进 —— 与 P0-3 同一条链路，一起验。
   239: (d, ctx, uuid) => {
     const p = ctx.player;
     const g = p?.guild;
     if (!p || !g) return ctx.send(20, { errorNum: -1, param: ['未加入帮派'] }, 0, uuid);
-    const cur = Number(d?.it ?? 10002);
-    const cost = DONATE_COST[cur] ?? 1000;
-    const key = DONATE_CURRENCY[cur] ?? 'money';
-    if ((p[key] ?? 0) < cost) return ctx.send(20, { errorNum: -1, param: ['货币不足'] }, 0, uuid);
-    p[key] -= cost;
-    g.money += cost;
-    g.donate ??= { money: 0, gold: 0 };
-    if (key === 'money') g.donate.money += 1; else g.donate.gold += 1;
-    const me = g.members.find((m) => m.id === p.id);
-    if (me) {
-      const gain = DONATE_CONTRIB[cur] ?? 100;
-      me.weekCount += gain;
-      me.tatalContributor += gain;
-      // 第 189 轮 Batch-B5：可用贡献（net_guild_gongxian=20001）从这里进，262 学技能从这里扣。
-      me.gongXian = (me.gongXian ?? 0) + gain;
+    const r = guildDonate(p, d?.it, Date.now());
+    if (!r.ok) {
+      const why = r.reason === 'day-limit' ? '今日捐献次数已用完' : r.reason === 'currency' ? '货币不足' : '参数错误';
+      ctx.log(`GUILD 239 reject reason=${r.reason} used=${r.used ?? '-'}/${r.limit ?? '-'} player=${p.name}`);
+      return ctx.send(20, { errorNum: -1, param: [why] }, 0, uuid);
     }
-    addGuildLog(g, 'bangpai_e170', `${p.name},${cost},${cur},${g.money}`);
+    const row = r.row!;
+    addGuildLog(g, 'bangpai_e170', `${p.name},${row.count},${row.type},${g.money}`);
+    // r318 Stage 2a：TH008 日常进度（Familydonateitem 捐献成功 = 1 次）
+    dailyPush(ctx, 'donate');
     world.save();
     ctx.ack(239, uuid);
     ctx.send(234, { otherCount: 0, lv: g.lv, info: g.notice, money: String(g.money) }, 0, 0);
     ctx.send(11, {
       id: p.id,
-      attrs: [{ key: 20002, value: g.id }, { key: 20003, value: g.name }, { key: 20001, value: String(me?.gongXian ?? 0) }, { key: ATT.money, value: String(p.money) }, { key: ATT.gold, value: String(p.gold) }],
+      attrs: [{ key: 20002, value: g.id }, { key: 20003, value: g.name }, { key: 20001, value: String(r.gongXian ?? 0) }, { key: ATT.money, value: String(p.money) }, { key: ATT.gold, value: String(p.gold) }],
     }, 0, 0);
     broadcastGuildState(g.id, ctx);
-    ctx.log(`GUILD DONATE ${cur} cost=${cost} money=${p.money} gold=${p.gold} guildMoney=${g.money}`);
+    ctx.log(`GUILD DONATE ${row.type} cost=${row.count} contribute=${row.contribute} money=${p.money} gold=${p.gold} guildMoney=${g.money} used=${r.used}/${r.limit}`);
   },
   // 第 186 轮：238（无包体）帮派升级 —— 扣帮派资金（FamilyUpLv.cost）、lv+1，成功后回 IntStrMsg{intValue:1, strValue:新资金}
   // 并给同帮在线成员各推一帧 238（客户端 GuildInfoView / GuildUpLvUI 的 refreshLv 只认 code=0 且 intValue==1）。
@@ -2205,13 +2216,20 @@ const handlers: Record<number, Handler> = {
     const g = p?.guild;
     if (!g) return ctx.send(258, { money: '0', count: [{ it1: 10002, it2: 0 }, { it1: 10004, it2: 0 }], list: [{ strValue: p?.name ?? '冒险者', intValue: 0, intValue2: 10002 }] }, 0, uuid);
     const don = g.donate ?? { money: 0, gold: 0 };
-    const MAX = 5;
+    // r318 Stage 2a：剩余次数 = Familydonateitem.everyCount - 当日已捐（此前写死 MAX=5，与表的 10/8 不符）
+    const day = donateDayOf(g, Date.now());
+    const left = (type: number) => {
+      const row = donateRowOf(type);
+      if (!row) return 0;
+      const used = Number(day.counts[String(row.id)] ?? 0);
+      return Math.max(0, row.everyCount - used);
+    };
     ctx.send(258, {
       money: String(g.money),
-      count: [{ it1: 10002, it2: MAX - don.money }, { it1: 10004, it2: MAX - don.gold }],
+      count: [{ it1: 10002, it2: left(10002) }, { it1: 10004, it2: left(10004) }],
       list: [{ strValue: p?.name ?? '冒险者', intValue: don.money * 1000, intValue2: 10002 }],
     }, 0, uuid);
-    ctx.log(`GUILD DONATE LOG money=${don.money} gold=${don.gold}`);
+    ctx.log(`GUILD DONATE LOG money=${don.money} gold=${don.gold} left=${left(10002)}/${left(10004)}`);
   },
   // 259 捐献排行 Str2MsgList{list:[{strValue:名字, strValue2:贡献}]}
   259: (_d, ctx, uuid) => {
@@ -8709,6 +8727,8 @@ const handlers: Record<number, Handler> = {
     st.finish[tab - 1] = (st.finish[tab - 1] ?? 0) + 1;
     st.slots[tab - 1][slot] = null;
     st.ads[tab - 1][slot] = 0;
+    // r318 Stage 2a：TH012（完成 1 次货栈订单）—— 只在成交成功（已扣料、已发奖）路径推进。
+    dailyPush(ctx, 'huozhan');
     world.save();
     const body = { it1: tab, it2: st.finish[tab - 1] };
     if (isHot()) ctx.send(503, body, 0, uuid);
@@ -10902,6 +10922,10 @@ const handlers: Record<number, Handler> = {
       it.forgeAttr = committed.map((a) => ({ attrName: a.attrName, attrParam: a.attrParam, quality: a.quality }));
       it.forgeScore = fgScoreOf(it.forgeAttr, it.tempId);
       delete it.pendingForge;
+      // r318 Stage 2a：TH013（完成 3 次装备精造）—— **只挂 type=1 落库分支**。
+      //   type=0 是「扣费重掷」，结果只进 pendingForge，玩家可以重掷 N 次再落库一次，
+      //   挂在重掷上会把次数刷成 N；官服「完成 3 次精造」语义是 3 次真正被采纳的精造。
+      dailyPush(ctx, 'forge');
       world.save();
       ctx.send(61, { type: 1, forgeAttr: it.forgeAttr, lucky: it.lucky ?? 0, stone: it.stone ?? 0, equipUUID: it.uuid, score: it.forgeScore }, 0, uuid);
       ctx.log('FORGE 61 save ' + it.tempId + ' attrs=' + it.forgeAttr.length + ' lucky=' + (it.lucky ?? 0));
@@ -11125,6 +11149,11 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 481, -1, uuid);
     const r = dgUpgrade(p, d);
+    // r318 Stage 2a：TH011（大使馆处升级 1 次名望）。
+    // inferred：条件是 F_EmbassyTypeVer（pars=1,2,1），官服样本里没有这条日常的进度轨迹，
+    //   这里按「本人 481 升级成功 = 1 次」计；483（带 playerId，帮他人/英雄升级）不计。
+    //   若将来对拍发现官方按 (type,ver) 分档计数，只改这一处判据。
+    if (r.ok) dailyPush(ctx, 'embassy');
     if (r.ok) world.save();
     // 旧表 DomateReturn 只有 id/lv/domate 三字段，多余键会被 check-proto-compat-full 记 SEND_KEY_DROP_OLD。
     const body = isHot() ? r.payload : { id: r.payload.id, lv: r.payload.lv, domate: r.payload.domate };
@@ -11222,6 +11251,10 @@ const handlers: Record<number, Handler> = {
     for (const rw of r.rewards) grantFwItem(ctx, rw.id, rw.count);
     world.save();
     ctx.send(425, { strs: r.granted }, 0, uuid);
+    // r318 Stage 2a：领完必须回推 424 —— 面板的「已领」形态（档位图标/进度条）只认 424 的 dayIndex/weekIndex，
+    // 而 425 回包本身不带这两个字段。422 领取日常已经是「回包 + 推 424」的同一套做法，425 此前漏了这一步：
+    // 领完不重开面板就仍显示「可领」，玩家会以为没领到（真机上表现为可重复点）。
+    ctx.send(424, hyPanel(p, Date.now()), 0, 0);
     ctx.log('SPRING DAILY 425 it=' + r.type + ' granted=[' + r.granted.join(',') + '] rewards=' + r.rewards.length);
     pushRedPoint(ctx);
   },
@@ -11934,6 +11967,8 @@ const handlers: Record<number, Handler> = {
     p.money = r.state.money;
     p.gold = r.state.gold;
     p.dianjin = r.state.dianjin;
+    // r318 Stage 2a：TH009（点石成金 5 次）—— 只在真扣费成功路径推进，拒绝路径不记。
+    dailyPush(ctx, 'dianjin');
     world.save();
     const m = r.bindMoneyInfo;
     if (isHot()) ctx.send(472, m, 0, uuid);
@@ -12345,10 +12380,8 @@ const handlers: Record<number, Handler> = {
     broadcastArenaRank();
     ctx.log('ARENA PVP duel ' + p.id + ' vs ' + r.defenderId + ' winner=' + r.winnerId);
     // 第 290 轮：每日任务 F_ArenaChallengeNum（TH016，3 次竞技场挑战）推进。
-    for (const drow of dailyOnEvent(p, 'arena', Date.now())) {
-      ctx.send(423, { id: drow.id, status: drow.status, list: drow.list }, 0, 0);
-      ctx.log('DAILY PROGRESS ' + drow.id + ' ' + drow.list[0].it2 + (drow.status === TASK_COMPLETE ? ' COMPLETE' : ''));
-    }
+    // r318 Stage 2a：这条路径本身不落盘（pvpState 是进程级），日常进度必须自己 save，否则强退即丢。
+    if (dailyPush(ctx, 'arena') > 0) world.save();
   },
   // 640 ArenaRankStatus：挑战次数/胜场读共享 pvpState。
   640: (_d, ctx, uuid) => {
@@ -12911,12 +12944,10 @@ const handlers: Record<number, Handler> = {
     p.money -= row.gold;
     p.strengLvs = p.strengLvs ?? {};
     p.strengLvs[`${weidu}:${buwei}`] = cur + 1;
-    world.save();
     // 第 290 轮：每日任务 F_EquipStreng（TH005，5 次装备强化）推进。
-    for (const drow of dailyOnEvent(p, 'strengthen', Date.now())) {
-      ctx.send(423, { id: drow.id, status: drow.status, list: drow.list }, 0, 0);
-      ctx.log('DAILY PROGRESS ' + drow.id + ' ' + drow.list[0].it2 + (drow.status === TASK_COMPLETE ? ' COMPLETE' : ''));
-    }
+    // r318 Stage 2a：提到 world.save() 之前 —— 之前挂在 save 之后，进度要等下一次存档才落盘。
+    dailyPush(ctx, 'strengthen');
+    world.save();
     pushAttrs(ctx, p.id, attrsOf(applyExp(p, 0), { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }));
     ctx.send(10, {
       addList: [],
@@ -13786,6 +13817,8 @@ const handlers: Record<number, Handler> = {
     p.qdClaimed = [...claimed, id];
     // 第 195 轮：任意一次签到领取计入追赶助力 F_EverydaySignin（当日只记 1 次）。
     zgOnSignin(p);
+    // r318 Stage 2a：TH001（每日签到 1 次）。与追赶助力 2061 的 F_EverydaySignin 是同一事件源，各自记一份。
+    dailyPush(ctx, 'signin');
     world.save();
     ctx.send(452, { strs: [id] }, 0, uuid);
     ctx.log(`QD CLAIM ${makeup ? '(makeup) ' : ''}id=${id} day=${row.day} items=${row.items.map(([t, n]) => `${t}x${n}`).join(',')}`);
@@ -13986,13 +14019,10 @@ const handlers: Record<number, Handler> = {
     p.shopBought[shopId] = bought + count;
     const got = isVirtualItem(row.itemId) ? false : addItemToBag(ctx, row.itemId, row.itemCount * count);
     if (!got) ctx.log(`SHOP virtual item ${row.itemId} (${row.itemName}) x${row.itemCount * count} — 未入包`);
+    // 第 290 轮：每日任务 F_ShopItem（TH006，1 次商店购买）推进。
+    dailyPush(ctx, 'shop');
     world.save();
     ctx.log(`SHOP BUY ${shopId} ${row.itemName} x${count} cost=${total}${purse}`);
-    // 第 290 轮：每日任务 F_ShopItem（TH006，1 次商店购买）推进。
-    for (const row2 of dailyOnEvent(p, 'shop', Date.now())) {
-      ctx.send(423, { id: row2.id, status: row2.status, list: row2.list }, 0, 0);
-      ctx.log('DAILY PROGRESS ' + row2.id + ' ' + row2.list[0].it2 + (row2.status === TASK_COMPLETE ? ' COMPLETE' : ''));
-    }
     const left = row.personLimit < 0 ? -1 : Math.max(0, row.personLimit - p.shopBought[shopId]);
     ctx.send(11, {
       attrs: [

@@ -88,7 +88,9 @@ const world = JSON.parse(readFileSync(WORLD, 'utf8'));
 const p1 = world.players.find((p) => p.accountId === 'test1');
 const p2 = world.players.find((p) => p.accountId === 'test2');
 if (!p1 || !p2) { console.log('FAIL guild-sync (missing test1/test2 in ' + WORLD + ')'); process.exit(1); }
-const WATCH = new Set([233, 234, 240, 250, 253, 11, 20, 232, 251, 248, 267]);
+// r318 Stage 2a：加 258（捐献日志/剩余次数）与 423（日常进度）—— 探针只收集白名单内的号，
+// 不在名单里的回包会被静默丢弃，看起来像「服务端没发」。
+const WATCH = new Set([233, 234, 240, 250, 253, 11, 20, 232, 251, 248, 267, 258, 423, 424]);
 const frame = (id, uuid, body) => {
   const b = Buffer.alloc(8 + body.length);
   b.writeInt16LE(body.length + 6, 0); b.writeInt16LE(3, 2); b.writeInt16LE(id, 4); b.writeInt16LE(uuid, 6);
@@ -188,11 +190,32 @@ await b.send(233, null);
 ck('B direct 233 sees same guildId', resps(b, 233).some((f) => f.d?.guildId === gid && Number(f.d?.count) >= 2));
 
 // step6：A 239 捐献 → 共享资金 + B 收 233/250/240 扇出（状态隔离：B 自己的 11 帧不发）
+// r318 Stage 2a：先读一次 424 拿 TH008 的当前状态 —— 日常进度只对「已接(1)」的行推进，
+// 复跑时 TH008 已变可领(2)，此时本步**不应**再推 423；用状态分支断言，避免复跑假红。
+a.clear(); b.clear(); c.clear();
+await a.send(424, {});
+for (let i = 0; i < 25 && resps(a, 424).length < 1; i++) await sleep(40);
+const th8Before = Number(((resps(a, 424)[0]?.d?.listMeiri) ?? []).find((r) => r.id === 'TH008')?.status ?? -1);
 a.clear(); b.clear(); c.clear();
 await a.send(239, { it: 10002 });
 await sleep(400);
 ck('239 -> B gets 233 push (guild state broadcast)', pushes(b, 233).length >= 1);
-ck('239 -> B 233 shows shared guild money > 0', pushes(b, 233).some((f) => Number(f.d?.money) > 0));
+// r318 Stage 2a（P0-3）：资金增量必须严格等于 Familydonateitem.money(100)，不再是写死的 1000/100
+ck('239 -> B 233 shows shared guild money (fresh guild: 0 -> 100)', pushes(b, 233).some((f) => Number(f.d?.money) === 100), 'money=' + pushes(b, 233).map((f) => f.d?.money).join(','));
+// r318 Stage 2a：P0-3 每日次数 + TH008 联动
+if (th8Before === 1) {
+  ck('239 -> TH008 日常进度推进（S2C_423 it2>=1）', of(a, 423).some((f) => f.d?.id === 'TH008' && Number(f.d?.list?.[0]?.it2) >= 1), 'got=' + of(a, 423).map((f) => f.d?.id + ':' + f.d?.list?.[0]?.it2).join(','));
+} else {
+  ck('239 -> TH008 已非「已接」状态时不重复推进（th8Before=' + th8Before + '）', of(a, 423).filter((f) => f.d?.id === 'TH008').length === 0);
+}
+a.clear();
+await a.send(258, null);
+// 258 与 239 的回包/扇出是两个独立帧，负载高时可能晚到上百毫秒 —— 有界轮询，不放宽断言。
+for (let i = 0; i < 50 && resps(a, 258).length < 1; i++) await sleep(40);
+const leftCnt = resps(a, 258)[0]?.d?.count ?? [];
+const leftMoney = Number((leftCnt.find((x) => x.it1 === 10002) ?? {}).it2);
+const leftGold = Number((leftCnt.find((x) => x.it1 === 10004) ?? {}).it2);
+ck('258 剩余次数按 Familydonateitem.everyCount（10002 剩 9 / 10004 剩 8；实测 ' + leftMoney + '/' + leftGold + '，raw=' + JSON.stringify(leftCnt).slice(0, 120) + '）', leftMoney === 9 && leftGold === 8);
 ck('239 -> B gets 240 sync push', pushes(b, 240).length >= 1);
 ck('239 -> B gets no 11 attrs (A money isolated)', of(b, 11).length === 0);
 ck('239 -> C gets no frames', c.got.length === 0);
