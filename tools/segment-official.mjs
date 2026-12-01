@@ -20,6 +20,11 @@
 //   node tools/segment-official.mjs --in captures/official/20261123-1902/frames.jsonl \
 //     --json /workspace/.tmp/seg/1902.json --md /workspace/.tmp/seg/1902.md
 //   node tools/segment-official.mjs --in <cap1> --in <cap2> ... --md docs/xxx.md
+//
+// r318 Stage 1 新增 --window <from>-<to>：校验回放行窗口（replay-official.mjs 的 --from/--to）
+//   是否落在**同一条连接段**内。跨段窗口会把两次不同连接的帧混着灌进一个会话，parity 结果没有意义
+//   （r313 Stage 4 判 49/404 触发条件时踩过；r317 手抄 1902 窗口时也只是看着像同段）。
+//   退出码：0 = 单段；1 = 跨段/窗口为空（调用方 run-official-replay-e2e.sh 会据此拒跑）。
 
 import { readFileSync, writeFileSync } from 'node:fs';
 
@@ -33,6 +38,8 @@ const JSON_OUT = arg('json', '');
 const MD_OUT = arg('md', '');
 const BACK_MS = Number(arg('split-back-ms', '5000'));
 const GAP_MS = Number(arg('split-gap-ms', '60000'));
+// --window <from>-<to>：只校验「行窗口是否单段」，命中时不打印整张 md（给门禁/回放前自检用）
+const WINDOW = arg('window', '');
 
 // 关注的号：登录链 / 启动面板批 / 服务端主动推
 const LOGIN_REQ = { 1: 'C2S_1 login', 3: 'C2S_3 enterRole' };
@@ -58,11 +65,12 @@ const parseFrames = (path) => {
 // 1..245 的整块复制（偏移 51028），曾把 #2 段判成「2 次 enterRole → 2 帧 49」；1902 有 2.97 万行
 // 邻位重复。不去重会把每条连接的计数放大 1 倍，进而误判 1344/49/404/504/1336 的真实条数。
 // 判据：ms + dir + hex 三元组完全一致才算重复（同毫秒不同载荷的真实帧保留）。
+const frameKey = (f) => `${f.ms}|${f.dir}|${f.id}|${f.len}|${f.seq ?? ''}`;
 function dedupeFrames(frames) {
   const seen = new Set();
   const out = [];
   for (const f of frames) {
-    const k = `${f.ms}|${f.dir}|${f.id}|${f.len}|${f.seq ?? ''}`;
+    const k = frameKey(f);
     if (seen.has(k)) continue;
     seen.add(k);
     out.push(f);
@@ -77,6 +85,7 @@ function segmentize(frames) {
   for (const f of sorted) {
     const isLogin = f.dir === 'C2S' && f.id === 1;
     if (!segs.length || isLogin) segs.push({ idx: segs.length + 1, why: segs.length ? 'login' : 'head', frames: [] });
+    f.seg = segs[segs.length - 1].idx;
     segs[segs.length - 1].frames.push(f);
   }
   // 段内录制缝/空档统计（仅标注，不切）
@@ -158,11 +167,54 @@ function analyze(seg) {
 
 // ── 输出 ─────────────────────────────────────────────────────────────────────
 const report = [];
+// --window：行号 → 段号 的反查表（按文件）
+const windowResults = [];
 for (const path of INS) {
   const rawFrames = parseFrames(path);
   const frames = dedupeFrames(rawFrames);
   const segs = segmentize(frames);
+  // 行窗口按「帧键」反查段号：去重会丢掉重复落盘那几行的 line，键反查才能把窗口内每一行都归段
+  const segOfKey = new Map();
+  for (const s of segs) for (const f of s.frames) segOfKey.set(frameKey(f), s.idx);
   report.push({ file: path, frames: frames.length, rawFrames: rawFrames.length, dupFrames: rawFrames.length - frames.length, segments: segs.map(analyze) });
+  if (WINDOW) {
+    const m = /^(\d+)[-:](\d+)$/.exec(WINDOW.trim());
+    if (!m) { console.error(`--window 需形如 48163-52000，收到 ${WINDOW}`); process.exit(2); }
+    const [from, to] = [Number(m[1]), Number(m[2])].sort((a, b) => a - b);
+    const hits = new Map();   // segIdx -> 命中行数
+    let missing = 0;
+    for (const f of rawFrames) {
+      if (f.line < from || f.line > to) continue;
+      const s = segOfKey.get(frameKey(f));
+      if (s === undefined) { missing++; continue; }
+      hits.set(s, (hits.get(s) ?? 0) + 1);
+    }
+    const segIdxs = [...hits.keys()].sort((a, b) => a - b);
+    const segMeta = segIdxs.map((i) => report[report.length - 1].segments.find((s) => s.idx === i));
+    windowResults.push({
+      file: path, from, to, segs: segIdxs, missing,
+      ok: segIdxs.length === 1 && missing === 0,
+      detail: segMeta.map((s) => `#${s.idx}(C2S_1=${s.loginReqAt ?? '—'},${s.nC2S}/${s.nS2C},缝${s.backJumps}/档${s.idleGaps})`).join(' '),
+    });
+  }
+}
+
+if (WINDOW) {
+  let bad = 0;
+  for (const w of windowResults) {
+    if (w.ok) {
+      console.log(`SEGMENT_WINDOW_OK ${w.file} lines=${w.from}..${w.to} segment=${w.detail}`);
+    } else {
+      bad++;
+      console.log(`SEGMENT_WINDOW_SPLIT ${w.file} lines=${w.from}..${w.to} segments=${w.detail || '（窗口内无帧）'} missing=${w.missing}`);
+    }
+  }
+  // 默认只报告不判红（跨段对 relogin 这类多连接窗口是**预期**的，策略由
+  // tools/check-official-segment.mjs 按 profile 的 windowCheck 决定）；--strict 才在这里就判红。
+  const strict = argv.includes('--strict');
+  if (bad && strict) { console.log(`SEGMENT_WINDOW_FAIL bad=${bad}/${windowResults.length}`); process.exit(1); }
+  console.log(`SEGMENT_WINDOW_REPORT bad=${bad}/${windowResults.length}${bad && !strict ? '（未判红）' : ''}`);
+  process.exit(0);
 }
 
 if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify(report, null, 2));

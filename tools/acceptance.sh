@@ -101,6 +101,16 @@ run official_parity    node tools/check-official-parity.mjs --in ${PARITY_IN:-/d
 # 判据：actors ≥0.75（官服 0.892）/ 四态分布 ±8pp / SUCCESS hurt 中位 [100,500] / 13 单点帧 / 111 startSing 值域。
 # 与上面 official_parity 是两套语境：探针流量判不了四态/hurt，回放流量才同构。
 run official_replay    bash tools/run-official-replay-e2e.sh
+# r318 Stage 1：1902 托管窗（行 48163..52000）此前**只能手抄**三条 --hosting* 参数手跑，所以从未进过常驻门禁。
+# 现在参数来自 tools/official-replay-profiles.json 单一真源，脚本自己开服务端 GM 钩子（REPLAY_HOSTING_SEED=1）
+# 并发 C2S_403 设定 + C2S_402{it:0} 开托管。托管底座（403/402/GM tuoguanSeed/406/407 分母）一旦坏，
+# 或有人把文档里的参数抄回旧值（age=158905 之类），先红在这里。隔离端口 9323，自建 world 副本。
+run official_replay_1902 env REPLAY_PROFILE=1902 bash tools/run-official-replay-e2e.sh
+# r318 Stage 1：四样本「回放行窗口 ↔ 连接段」完整性（纯离线，读 captures/official/*/frames.jsonl）。
+# 四个官方样本都是多次录制拼接（1902 有 13 处时间戳整体回退、relogin 同一行窗口横跨 11 条连接），
+# 行窗口一旦跨段，回放就是把两条不同连接的帧灌进一个会话 —— 钉位/怪物态/回包顺序全对不上。
+# 断言：窗口内每行都能归段；single 样本必须单段；multi 样本（relogin）段数必须等于冻结值。
+run official_segment  node tools/check-official-segment.mjs
 # r315 托管三态门禁（隔离端口 9331 + 秒级 cap）：`S2C_404` 0/1/2 状态机端到端
 #（0→1→2、enterRole+delay 主动推、去重、上限自动停、离线到期、402{it:0} 覆盖回 1）。
 # 起自己的服并把 cap 压到 12s，所以不能并进上面那两个共享服。

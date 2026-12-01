@@ -1,0 +1,76 @@
+{
+  "_comment": [
+    "r318 Stage 1：官服四样本回放参数的单一真源（shell 门禁与 node 门禁都读这一份）。",
+    "为什么要这份文件：r317 前这些参数只存在于 docs/HANDOVER 的表格与 §七.5 的手抄命令里，",
+    "  抄漏 --equip 会让攻击退化成平砍 55（四技能 dev 一致偏 -25%），抄成 lv149 号会偏 +494%（r317 实测）。",
+    "  1902 托管窗此前完全靠手抄三条 --hosting* 参数，因此从未进过常驻门禁。",
+    "字段：cap/from/to = frames.jsonl 的行窗口（回放器按行取帧）；pin/lv/stats = 官服会话起始位与面板；",
+    "  hosting/hostingAge/hostingSeed = 是否在钉位后注入 C2S_403+C2S_402 开托管及 406/407 的分母基线。",
+    "equip 共用 tools/run-official-replay-e2e.sh 里的 8 件官服 lv16 实例（S2C_1 players[0].items[] 实测值）。",
+    "windowCheck：single = 回放行窗口必须落在同一条连接段（跨段把两条连接的帧灌进一个会话，parity 无意义）；multi = 允许跨多条连接（relogin 窗 10 次重连登录是预期形态，r318 实测 11 段）。"
+  ],
+  "equip": "F02000005:3:8:53:80:0,F02000008:3:8:0:0:35,F02000009:3:8:0:0:35,F02000010:3:8:0:0:35,F02000011:3:8:0:0:35,F02000014:3:8:0:0:35,F03000012:3:9:0:0:41,F03000013:3:9:0:0:41",
+  "profiles": {
+    "s1": {
+      "name": "20261124-s1",
+      "cap": "captures/official/20261124-s1/frames.jsonl",
+      "from": 1,
+      "to": 3000,
+      "pin": "m1003,85,27",
+      "lv": 16,
+      "stats": "1488,1000,418",
+      "hosting": 0,
+      "hostingAge": 0,
+      "hostingSeed": "0,0,0,0",
+      "port": 9320,
+      "note": "门禁常驻段（1..3000 = 66.5s 官服窗口）；全段 1..49283 见 run-official-replay-all.sh",
+      "windowCheck": "single"
+    },
+    "1948": {
+      "name": "20261124-1948-session",
+      "cap": "captures/official/20261124-1948-session/frames.jsonl",
+      "from": 1,
+      "to": 3000,
+      "pin": "m1003,85,27",
+      "lv": 16,
+      "stats": "1488,1000,418",
+      "hosting": 0,
+      "hostingAge": 0,
+      "hostingSeed": "0,0,0,0",
+      "port": 9321,
+      "note": "最干净的冷启动样本（r312 判定）",
+      "windowCheck": "single"
+    },
+    "relogin": {
+      "name": "20261123-1920-relogin",
+      "cap": "captures/official/20261123-1920-relogin/frames.jsonl",
+      "from": 17694,
+      "to": 18575,
+      "pin": "m1003,148,7",
+      "lv": 16,
+      "stats": "1488,1000,418",
+      "hosting": 0,
+      "hostingAge": 0,
+      "hostingSeed": "0,0,0,0",
+      "port": 9322,
+      "note": "纯重连窗（actors 99.8%）",
+      "windowCheck": "multi",
+      "expectedSegments": 11
+    },
+    "1902": {
+      "name": "20261123-1902",
+      "cap": "captures/official/20261123-1902/frames.jsonl",
+      "from": 48163,
+      "to": 52000,
+      "pin": "m1003,149,8",
+      "lv": 16,
+      "stats": "1488,1000,418",
+      "hosting": 1,
+      "hostingAge": 2376,
+      "hostingSeed": "1570,10857,1551,0",
+      "port": 9323,
+      "note": "托管窗：必须带 --hosting 1 --hosting-age 2376 --hosting-seed 1570,10857,1551,0 才是同构流量",
+      "windowCheck": "single"
+    }
+  }
+}

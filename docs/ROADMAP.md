@@ -1,7 +1,7 @@
 # 项目路线图与现状（ROADMAP）
 
 > 本文件由 `node tools/roadmap.mjs` 生成，**请勿手改**；数字全部来自 `tools/coverage-hot.mjs` 实测。
-> 生成时间：2026-11-29 08:34:07 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
+> 生成时间：2026-12-01 17:45:42 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
 
 ## 一句话现状
 
@@ -15,7 +15,7 @@ C2S 已实现 **1002/1007**（99.5%），S2C 已下发 **822/846**（97.2%）；
 | S2C 有消费者 / 已下发 / 缺口 | 846 / **822**（97.2%） / 24 |
 | S2C 协议不可下发 / 可下发缺口 | 0 / **24**（可下发口径已下发 97.2%） |
 | keyed handler 数 | 1065 |
-| 字面量下发点数 | 1197 |
+| 字面量下发点数 | 1198 |
 | 未实现唯一号（去重） | 25 |
 | 已完成 A 类（第 191 轮 B1） | 8 |
 | 后续补模型已完成（第 192–211 轮） | 44 |
@@ -210,7 +210,8 @@ C 类客户端 `netFun` 是空函数或只 log，接了对玩家零收益；若�
 node tools/check-coverage-hot.mjs                            # 期望 COVERAGE_GATE_GREEN
 node tools/check-proto-compat-full.mjs                        # 期望 PROTO_COMPAT_FULL_OK
 bash tools/regress.sh                                         # 默认表全量回归 40/0（需先起 9100）
-HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh          # 完整八步 153 项
+HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh          # 完整八步 176 项
+bash tools/run-official-replay-all.sh                          # 官服四样本回放（s1/1948/relogin/1902，各自隔离端口）
 node tools/coverage-hot.mjs --md docs/proto-coverage-hot.md    # 再生覆盖率文档
 node tools/roadmap.mjs                                        # 再生本文件与 issue 草稿
 ```
