@@ -720,7 +720,7 @@ interface Ctx {
   hpAt?: number;
   /** r311：自动进食持续回复（ItemRecoveryHpBuff，jinshiBloodPercent=0.8）。 */
   foodHeal?: { perTick: number; intervalMs: number; until: number; nextAt: number };
-  drops: Map<string, { tId: string; count: number; x: number; y: number }>;
+  drops: Map<string, { tId: string; count: number; x: number; y: number; itemLv?: number; random?: ItemRecord['random'] }>;
   /** 玩家当前位置（逻辑格），由 C2S_13 MoveReq 更新 */
   px: number;
   py: number;
@@ -12960,7 +12960,9 @@ const handlers: Record<number, Handler> = {
       }
       if (isEquipId(drop.tId)) {
         const slot = firstFreeSlot(p.items, 4);
-        const rec = { uuid: id, tempId: drop.tId, count: drop.count, bag: 4, slot };
+        // r316 Stage 2：把击杀时掷出的装备实例属性落进存档（random/ itemLv/ zhanli），
+        // bagItemInfoOf 优先读实例属性；没有实例（GM addDrop 回放夹具）时仍回落配置表。
+        const rec: ItemRecord = { uuid: id, tempId: drop.tId, count: drop.count, bag: 4, slot, itemLv: drop.itemLv, random: drop.random };
         p.items.push(rec);
         addList.push(bagItemInfoOf(rec, 4, slot, p.createdAt, { withTar: true }));
         continue;
@@ -15726,7 +15728,8 @@ function bagItemInfoOf(
     specificAttr,
     appAttr,
     itemLv: it.itemLv ?? equipInfo.itemLv ?? equipInfo.needLv ?? 1,
-    zhanli: equipInfo.zhanli ?? 0,
+    // r316 Stage 2：随机实例的 zhanli 随装备一起掷（官服 lv9 实例 29~51），优先于配置表（表列对 random=1 恒空）。
+    zhanli: it.random?.zhanli ?? equipInfo.zhanli ?? 0,
     isRandomAttr: equipInfo.random ? 1 : 0,
     upgradeJieji: it.upLv ?? 0,
     refineJieji: it.refineJieji ?? 0,
@@ -16825,7 +16828,8 @@ function onMonsterDead(ctx: Ctx, id: string) {
     pushProgressTasks(ctx);
   }
   // 掉落：按 server/data/drops.json 的怪物分级表掷（官方 lootId 在客户端配置里无表可查）
-  const roll = rollDrops(m.tId);
+  // r316 Stage 2：传入怪等级 monLv —— 装备实例 itemLv = 怪等级（官服拾取帧实测 8~9，模板恒 1）。
+  const roll = rollDrops(m.tId, Number(def?.lv) || 1);
   // 第 267 轮的护栏，r316 Stage 1 后仍**保留但已不触发**：drops.json 的 money 现在是官服口径恒 1/杀
   //（四样本实测 1.009~1.0139，与怪物等级无关，见 docs/r316-plan.md §2.5/§2.9.4），
   // 而 moneyCap = 10+lv*3 最小也是 13 ⇒ 正常情况下永远不会 clamp。
@@ -16850,7 +16854,9 @@ function onMonsterDead(ctx: Ctx, id: string) {
     const d = roll.items[i];
     const dropId = `drop-${id}-${i}-${Date.now().toString(36)}`;
     const x = m.x + (i === 0 ? 0 : i);
-    ctx.drops.set(dropId, { tId: d.tempId, count: d.count, x, y: m.y });
+    // r316 Stage 2：装备实例属性随掉落物一起进 ctx.drops（地面帧 S2C_18 只有基本字段，
+    // 属性在拾取时才写进 ItemRecord 并下发 S2C_10，与官服拾取链一致）。
+    ctx.drops.set(dropId, { tId: d.tempId, count: d.count, x, y: m.y, itemLv: d.itemLv, random: d.random });
     droppedItems.push({ uuId: dropId, tId: d.tempId, count: d.count, x, y: m.y, canPickup: 0, owner: '', protectedTime: '0' });
   }
   if (droppedItems.length) {

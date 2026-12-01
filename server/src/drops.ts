@@ -12,6 +12,7 @@
  * 所以这里的 `money` 区间不再是「分级值」；`pool` 的 chance/count 仍是自拟（掉落概率私有）。
  */
 import { readFileSync } from 'node:fs';
+import { rollEquipInstance } from './equiprandom.ts';
 
 interface PoolEntry { tempId: string; count: [number, number]; chance: number }
 interface DropTable { money: [number, number]; rolls: number; pool: PoolEntry[] }
@@ -23,20 +24,38 @@ const TABLES: { default: DropTable; byMonster: Record<string, DropTable> } = JSO
 const between = (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1));
 
 export interface DropResult {
-  items: { tempId: string; count: number }[];
+  /** r316 Stage 2：每件独立掷（不再「每轮取一」，官服 406 实测 0/1/2 件分布同此），
+   *  monLv 用于装备实例的 itemLv（官服拾取帧实测 itemLv ≈ 怪等级 8~9，模板恒 1）。 */
+  items: Array<{ tempId: string; count: number; itemLv?: number; random?: EquipInstance }>;
   money: number;
 }
 
+/** r316 Stage 2：随机属性装备实例（store.ts ItemRecord.random 同形）。 */
+export interface EquipInstance {
+  mainAttr: Array<{ strValue: string; strValue2: string }>;
+  specificAttr: Array<{ strValue: string; strValue2: string }>;
+  appAttr: Array<{ strValue: string; strValue2: string }>;
+  zhanli?: number;
+}
+
 /** 按怪物 tid 掷一次掉落（同一 tid 多次击杀会得到不同结果） */
-export function rollDrops(tId: string): DropResult {
+export function rollDrops(tId: string, monLv = 1): DropResult {
   const t = TABLES.byMonster[tId] ?? TABLES.default;
   const items: DropResult['items'] = [];
-  for (let i = 0; i < t.rolls; i++) {
-    for (const e of t.pool) {
-      if (Math.random() > e.chance) continue;
-      items.push({ tempId: e.tempId, count: between(e.count[0], e.count[1]) });
-      break; // 每一轮最多掉一件，避免同一次击杀刷出一堆
+  for (const e of t.pool) {
+    if (Math.random() > e.chance) continue;
+    const n = between(e.count[0], e.count[1]);
+    if (n <= 0) continue;
+    const d: DropResult['items'][number] = { tempId: e.tempId, count: n };
+    // 装备 F/E 前缀：按官服实例口径掷随机属性 + itemLv（数据来自 EquipRandomData + 官服四样本校准）。
+    if (e.tempId.startsWith('F') || e.tempId.startsWith('E')) {
+      const inst = rollEquipInstance(e.tempId, monLv);
+      if (inst) {
+        d.itemLv = inst.itemLv;
+        d.random = inst.random;
+      }
     }
+    items.push(d);
   }
   return { items, money: between(t.money[0], t.money[1]) };
 }

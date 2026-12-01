@@ -17,9 +17,47 @@ MONEY_PER_KILL = 1
 DROPS_COMMENT = (
     'r316 Stage 1 官服口径：money 恒 MONEY_PER_KILL=1/杀（四样本实测 1.009~1.0139，与怪物等级无关；'
     'M2 的「按 MonsterData.exp 派生分级」已废弃，见 docs/r316-plan.md §2.5/§2.9.4）；'
-    'rolls 由 dropCreateRule 派生、pool.tempId 由 MonsterData.lootId 内嵌真实道具派生；'
-    'chance/count 仍保留自拟（掉落概率私有，r316 Stage 2 再收）。'
+    'r316 Stage 2 掉落池：Mb1003001/Mb1003025 用官服四样本逐 tempId 实测每杀概率（docs/r316-plan.md §2.10.2），'
+    '其余 monster_N 前缀怪按 tier 映射同款池形（材料+藏品卡+装备），chance 是自拟外推（无官服样本）；'
+    '每件 chance 独立掷、count 恒 1、rolls 恒 1（官服 406 段数分布 0件61%/1件37%/2件1.4%）。'
 )
+
+# —— r316 Stage 2：官服实测掉落池（四样本 7898 杀逐 tempId 每杀概率，生成脚本见 docs/r316-plan.md §2.10.2）——
+# Mb1003001（lv9，111 口径 2831 杀）：sum=0.3058；Mb1003025（lv4，406 口径 5067 杀）：sum=0.3954。
+# 差异只有藏品卡尾缀（I0110108 vs I0110101）与各件的 ±0.01 抖动 —— 池形完全同构。
+OFFICIAL_POOL_MB1003001 = [
+    ('I0020004', 0.046), ('I0110108', 0.0155), ('I0030012', 0.0007),
+    ('F01000005', 0.027), ('F01000008', 0.024), ('F01000009', 0.028), ('F01000010', 0.022),
+    ('F01000011', 0.020), ('F01000012', 0.022), ('F01000013', 0.023), ('F01000014', 0.018),
+    ('F02000005', 0.007), ('F02000008', 0.009), ('F02000009', 0.011), ('F02000010', 0.005),
+    ('F02000011', 0.006), ('F02000012', 0.006), ('F02000013', 0.008), ('F02000014', 0.009),
+]
+OFFICIAL_POOL_MB1003025 = [
+    ('I0020004', 0.041), ('I0110101', 0.0096), ('I0030012', 0.0006),
+    ('F01000005', 0.030), ('F01000008', 0.028), ('F01000009', 0.031), ('F01000010', 0.035),
+    ('F01000011', 0.029), ('F01000012', 0.026), ('F01000013', 0.028), ('F01000014', 0.035),
+    ('F02000005', 0.016), ('F02000008', 0.013), ('F02000009', 0.012), ('F02000010', 0.013),
+    ('F02000011', 0.014), ('F02000012', 0.010), ('F02000013', 0.011), ('F02000014', 0.014),
+]
+# monster_N 前缀 → 装备池的 tier 权重（单件 chance）。
+# tier1 锚定官服实测：Mb1003001/Mb1003025 四样本 F01 合计 0.221/8≈0.0276、F02 合计 0.088/8≈0.011，
+# 池子合计（含材料/卡/蓝）= 0.306~0.396（官服带内）。其余 tier 无样本，按「F01 缓升、F02 更快升」
+# 向上外推并显式标注自拟（docs §2.10.4 边界 ②）；总期望从 0.31 升到 0.42（仍≤验收带上限）。
+TIER_EQUIP_WEIGHTS = {
+    1: (0.0275, 0.0110),
+    5: (0.0285, 0.0130),
+    10: (0.0295, 0.0150),
+    15: (0.0305, 0.0170),
+    20: (0.0315, 0.0190),
+    25: (0.0325, 0.0210),
+    30: (0.0335, 0.0230),
+    55: (0.0345, 0.0250),
+}
+MATERIAL_CHANCE = 0.045   # 黑铁残片 I0020004：两怪实测 0.0456/0.0406
+CARD_CHANCE = 0.012       # 藏品卡：两怪实测 0.0155/0.0096（取中位；尾缀按怪自己的 lootId）
+BLUE_CHANCE = 0.0007      # 蓝水晶 I0030012：两怪实测 0.0007/0.0006
+# validate() 用的「官服精确池怪」集合（与 PRECISE 保持同步）
+PRECISE_MONSTERS = ('Mb1003001', 'Mb1003025')
 
 def read_text(fn):
     return open(fn, encoding='utf-8').read()
@@ -151,6 +189,29 @@ def fit_fuben(base):
         out[mid] = row
     return out
 
+def official_pool_entries(card_id, weights):
+    """tier 装备池：8 件 F01 + 8 件 F02（官服 16 件新兵装备按 EquipRandomData/EquipsData 全在表内）。"""
+    f01 = ['F01000005', 'F01000008', 'F01000009', 'F01000010', 'F01000011', 'F01000012', 'F01000013', 'F01000014']
+    f02 = ['F02000005', 'F02000008', 'F02000009', 'F02000010', 'F02000011', 'F02000012', 'F02000013', 'F02000014']
+    w01, w02 = weights
+    out = [(t, w01) for t in f01] + [(t, w02) for t in f02]
+    return out
+
+def precise_pool(src):
+    """官服精确池 → json 条目（count 恒 1，独立掷）。"""
+    return [{'tempId': t, 'count': [1, 1], 'chance': c} for (t, c) in src]
+
+def tier_pool(tid, card_id):
+    """monster_N 怪的池子：材料 + 本怪 lootId 卡尾缀 + 蓝 + tier 权重装备池。
+    chance 是自拟外推（这些怪没有官服样本），但**池形/道具集**与官服同构。"""
+    import re as _re
+    m = _re.match(r'monster_(\d+)_', card_id or '')
+    tier = int(m.group(1)) if m else 1
+    weights = TIER_EQUIP_WEIGHTS.get(tier, TIER_EQUIP_WEIGHTS[max(TIER_EQUIP_WEIGHTS)])
+    entries = [('I0020004', MATERIAL_CHANCE), (card_id, CARD_CHANCE), ('I0030012', BLUE_CHANCE)]
+    entries += official_pool_entries(card_id, weights)
+    return precise_pool(entries)
+
 def fit_drops(base, spawns_raw):
     out = {'_comment': DROPS_COMMENT, 'default': base['default']}
     spawn_tids = set()
@@ -159,9 +220,12 @@ def fit_drops(base, spawns_raw):
             continue
         for p in arr:
             spawn_tids.add(p['tId'])
-    src = EMB if EMB else ['I0050001']
+    # r316 Stage 2：两只官服实测怪用精确池。⚠ 它们**不在 spawns.json**（官服实例怪，由 AOI 重放刷出），
+    # 所以精确池按 PRECISE 生成、不依赖刷怪点集合；其余 monster_* 怪按 tier 池形外推；
+    # lootId 为空或非 monster_ 前缀的怪继续走旧生成（0.85 自拟，default 兜底在 Stage 1 已纳入校验）。
+    PRECISE = {'Mb1003001': OFFICIAL_POOL_MB1003001, 'Mb1003025': OFFICIAL_POOL_MB1003025}
     bm = {}
-    for tid in sorted(spawn_tids):
+    for tid in sorted(spawn_tids | set(PRECISE)):
         m = MONSTER.get(tid, {})
         try:
             rule = int(m.get('dropCreateRule', '') or 1)
@@ -169,8 +233,20 @@ def fit_drops(base, spawns_raw):
             rule = 1
         money = [MONEY_PER_KILL, MONEY_PER_KILL]
         rolls = min(3, max(1, rule))
-        picks = stable_pick(tid, 2, src)
-        pool = [{'tempId': t, 'count': [1, 2], 'chance': 0.85} for t in picks]
+        if tid in PRECISE:
+            pool = precise_pool(PRECISE[tid])
+            rolls = 1
+        else:
+            card = (m.get('lootId', '') or '')
+            card_id = next((x for x in PAT.findall(card) if x.startswith('I011')), '')
+            if card_id:
+                pool = tier_pool(tid, card_id)
+                rolls = 1
+            else:
+                # 空 lootId / 非 monster_ 前缀（boss_/TbcMonster_/aihaodongxue_ 等）：保持旧生成
+                src = EMB if EMB else ['I0050001']
+                picks = stable_pick(tid, 2, src)
+                pool = [{'tempId': t, 'count': [1, 2], 'chance': 0.85} for t in picks]
         bm[tid] = {'money': money, 'rolls': rolls, 'pool': pool}
     out['byMonster'] = bm
     return out
@@ -215,6 +291,15 @@ def validate(out):
                 errs.append('drops ' + k + ' ' + p['tempId'])
         if list(v['money']) != [MONEY_PER_KILL, MONEY_PER_KILL]:
             errs.append('drops ' + k + ' money %r != [%d,%d]' % (v['money'], MONEY_PER_KILL, MONEY_PER_KILL))
+        # r316 Stage 2：官服实测怪的池子必须满足「count 恒 1 / chance ∈ (0,1] / 期望件数落在官服带宽」。
+        # 期望带宽 0.28~0.42 是 Stage 2 的验收判据（四样本权威值 0.3055/0.3063/0.3948/0.3994）。
+        if k in PRECISE_MONSTERS:
+            bad = [p for p in v['pool'] if list(p['count']) != [1, 1] or not (0 < p['chance'] <= 1)]
+            if bad:
+                errs.append('drops %s pool shape %s' % (k, [(p['tempId'], p['count'], p['chance']) for p in bad[:3]]))
+            exp = sum(p['chance'] for p in v['pool'])
+            if not (0.28 <= exp <= 0.42):
+                errs.append('drops %s expected items/kill %.4f outside [0.28,0.42]' % (k, exp))
     for k, arr in out['spawns'].items():
         if k == '_comment':
             continue

@@ -77,6 +77,10 @@ run killreward_unit   node --experimental-strip-types tools/check-killreward.mjs
 # 「只改磁盘、不改基线」的手改会在换机/回滚后消失。这里断言磁盘上的 5 个 json == 由 tracked 基线
 # tools/config-fit-baseline.json 跑出来的结果（逐字节）。改值请改基线再跑 tools/fit-config.py。
 run configfit         python3 tools/fit-config.py --verify
+# r316 Stage 2：掉落池官服标定 + 装备实例 + 藏品卡联动（离线部分）。Mb1003001/Mb1003025 逐 tempId
+# 实测池（期望件数 0.28~0.42 / count 恒 1 / ⊆ 官服 20 件族）、monster_* tier 外推池带自己的 lootId
+# 卡尾缀、default 收敛 0.35×[1,1]、MC 12 万杀带宽、装备实例掷属性（六槽位官服校准 zhanli 公式）。
+run droploot_unit     node --experimental-strip-types tools/check-droploot.mjs --unit
 # r292 官服对拍门禁（探针语境）：官服抓包规则（server/data/official-rules.json）离线不变式检查。
 # 只校验结构不变式（111 startSing 值域 / actors 比例 / 13 单点帧），缺号仅 WARN；
 # 四态分布与 SUCCESS hurt 区间是「回放语境」判据，探针流量（lv1 裸号 hurt=9）不判（r301 红线 10 拆分），
@@ -96,6 +100,10 @@ run tuoguan404_e2e    bash tools/run-tuoguan404-e2e.sh
 #（旧公式 3），绑金恒 1，且 S2C_406 文案/407 统计块与 111/18 同源。会改号的等级与装备，
 # 共享 HOT 服上还有 35 个探针复用同一个号，所以必须自己起服（理由同 tuoguan404）。
 run killreward_e2e    bash tools/run-killreward-e2e.sh
+# r316 Stage 2：掉落链路 e2e（隔离端口 9338）：真杀 Mb1003001 → S2C_18 ⊆ 官服 20 件族 → 拾取
+# S2C_10 装备实例（itemLv=怪lv / main / specific×2 / app / zhanli / 28 键无缺字段 / 不堆叠）
+# → 406 收益串同源；藏品卡拾取 → S2C_90 数量增量。
+run droploot_e2e      bash tools/run-droploot-e2e.sh
 # r315 收尾门禁（隔离端口 9341）：托管状态切换点「必须真落盘」。用 SIGKILL（不给 SIGTERM 的
 # flushSync 机会）打在切换点后 120ms，再重启重登读 404 ⇒ 0→1 / 1→2(手动·上限·离线到期)
 # 四个节点都要活下来；同时静态钉住「战报路径不含 save/flush」（每杀不强刷盘）。

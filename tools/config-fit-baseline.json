@@ -152,7 +152,7 @@
   "_comment": "宝箱奖励池：官方 lootId(muzhibaoxiang_1 等) 是服务端私有表，这里自定义。tId 指向 ItemData(含 mainType 13 的 IE 藏品道具) 与 EquipsData(F/E 装备)"
  },
  "drops": {
-  "_comment": "掉落表。官方 lootId（如 monster_1）在客户端 519 张配置表里没有任何引用，掉落表在服务端私有，这里按怪物分级自拟。chance 是 0..1 的概率，count 是 [最小, 最大]。",
+  "_comment": "r316 Stage 2：掉落兜底池。I0050001（硬肉干）0.85×[1,2]≈1.275 件/杀 与官服 0.28~0.42 差一个数量级，收敛到 0.35×[1,1]。byMonster 由 fit-config.py 生成，见 docs/r316-plan.md §2.10。",
   "byMonster": {
    "Mb1001001": {
     "money": [
@@ -286,10 +286,10 @@
    ],
    "pool": [
     {
-     "chance": 0.85,
+     "chance": 0.35,
      "count": [
       1,
-      2
+      1
      ],
      "tempId": "I0050001"
     }

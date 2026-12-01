@@ -34,6 +34,9 @@ export interface EquipDef {
   otherPlace: number;
   quality: number;
   zhanli: number;
+  /** 装备部位（胸部/背部/腕部/手部/腰部/腿部/脚部/双手…，EquipsData.equipType1 原文）。
+   *  r316 Stage 2：装备实例 specific/app 的槽位基准表按此键查（官服六槽位实测）。 */
+  equipType1: string;
   /** EquipsData.jingZao / jingZaoCost / jingZaoLucky（列 52-54；真正生效的是 EquipsStageData 的同名列） */
   jingZao: number;
   jingZaoCost: number;
@@ -102,6 +105,7 @@ function load(): void {
       otherPlace: num('otherPlace'),
       quality: num('quality', 1) || 1,
       zhanli: num('zhanli'),
+      equipType1: cols[idx.get('equipType1')!] ?? '',
       jingZao: num('jingZao'),
       jingZaoCost: num('jingZaoCost'),
       jingZaoLucky: num('jingZaoLucky'),

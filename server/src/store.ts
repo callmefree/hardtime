@@ -776,11 +776,14 @@ export interface ItemRecord {
    * 第 214 轮：随机属性装备实例（魔盒族 1291/1292 的基础）。
    * mainAttr/specificAttr/appAttr 是「这件装备」实际洗出的属性，键=属性名、值=数值字符串（Str2Msg 口径）。
    * 老存档没有该字段时视为「没有随机实例」，下发仍回落到配置表的固定属性（等价于旧行为）。
+   * r316 Stage 2：野外掉落的装备在击杀时就掷好实例（rollDrops → ctx.drops → 拾取落盘），
+   * zhanli 是随实例一起的战力折算（官服 lv9 实例 29~51）。
    */
   random?: {
     mainAttr: Array<{ strValue: string; strValue2: string }>;
     specificAttr: Array<{ strValue: string; strValue2: string }>;
     appAttr: Array<{ strValue: string; strValue2: string }>;
+    zhanli?: number;
   };
   /**
    * 第 214 轮：魔盒腐化结果（C2S_1303 写入 / C2S_1304 清除）。
