@@ -170,7 +170,10 @@ await a.send(404, null);
 await a.waitLast(404);
 await sleep(300);
 ck('未开托管：404 只回面板，406/407 一帧都不发', a.got.filter((x) => x.id === 406).length === 0 && a.got.filter((x) => x.id === 407).length === 0);
-ck('未开托管：404 的 status 如实给 0（客户端只把 1 当托管中）', Number(a.got.filter((x) => x.id === 404).slice(-1)[0]?.d?.status ?? -1) === 0);
+// r315 起 `status` 是三态（0=从未托管 / 1=托管中 / 2=已结算冻结，且 `2` 没有回 `0` 的入口，见
+// docs/r315-plan.md §十 Q1）。所以「未开托管」这个断言只能钉「不是 1」——它才是客户端判托管中的唯一值；
+// 钉 `===0` 在「这个号托管过一次」的世界上恒假（会随夹具状态假红）。
+ck('未开托管：404 的 status 不是 1（客户端只把 1 当托管中）', Number(a.got.filter((x) => x.id === 404).slice(-1)[0]?.d?.status ?? -1) !== 1);
 a.clear();
 await a.send(402, { it: 0 });
 await a.waitLast(402);

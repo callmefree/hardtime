@@ -14169,7 +14169,11 @@ const handlers: Record<number, Handler> = {
       if (cancel) {
         const run = gjSettle(p, { now });
         if (run.state === 2) {
+          // r315 收尾：状态切换点必须「立刻落盘」，不能只 markDirty 等 1s debounce ——
+          // 实测 SIGKILL 打在切换点后 120ms 时，存档里还是旧的 state=1（见 tools/check-tuoguanpersist.mjs
+          // P2 的失败基线）。停托管是低频人工动作，多一次原子写没有成本。
           world.save();
+          world.flushNow();
           ctx.log(`TUOGUAN 402 stop -> state=2 endMs=${run.endMs} stats=${JSON.stringify(run.stats ?? {})}`);
         } else {
           ctx.log('TUOGUAN 402 stop (no active run)');
@@ -14179,6 +14183,7 @@ const handlers: Record<number, Handler> = {
       } else {
         const run = gjStart(p, { now, mapId: String(p.mapId ?? ''), x: ctx.px, y: ctx.py });
         world.save();
+        world.flushNow(); // r315 收尾：0→1 是切换点，立刻落盘（理由同上面的 it=1 分支）
         ctx.tuoGuanOn = true;
         armGuaJiStop(ctx, run);
         ctx.log(`TUOGUAN 402 start -> state=1 capMs=${run.capMs} map=${run.mapId} at ${run.beforeMap?.x},${run.beforeMap?.y}`);
@@ -17496,6 +17501,7 @@ function enterRole(ctx: Ctx, id: string, uuid: number, opts?: { viaReconnect?: b
     const gjExpire = gjSettleExpired(p, { now: Date.now() });
     if (gjExpire.settled) {
       world.save();
+      world.flushNow(); // r315 收尾：1→2（离线到期）同样是切换点，进服即落盘，别留 1s 窗口
       ctx.log(`TUOGUAN offline settle endMs=${gjExpire.run.endMs} stats=${JSON.stringify(gjExpire.run.stats ?? {})} role=${p.id}`);
     }
     ctx.tuoGuanOn = gjExpire.run.state === 1;
@@ -18031,6 +18037,7 @@ function armGuaJiStop(ctx: Ctx, run: ReturnType<typeof gjRunOf> = gjRunOf(ctx.pl
     const settled = gjSettle(p, { now: Date.now() });
     if (settled.state !== 2) return;
     world.save();
+    world.flushNow(); // r315 收尾：1→2（上限到点）也是切换点，先落盘再推 402（见下方顺序说明）
     ctx.tuoGuanOn = false;
     ctx.log(`TUOGUAN cap reached -> state=2 endMs=${settled.endMs} stats=${JSON.stringify(settled.stats ?? {})}`);
     ctx.send(402, { it: 1 }, 0, 0);

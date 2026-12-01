@@ -80,6 +80,10 @@ run official_replay    bash tools/run-official-replay-e2e.sh
 #（0→1→2、enterRole+delay 主动推、去重、上限自动停、离线到期、402{it:0} 覆盖回 1）。
 # 起自己的服并把 cap 压到 12s，所以不能并进上面那两个共享服。
 run tuoguan404_e2e    bash tools/run-tuoguan404-e2e.sh
+# r315 收尾门禁（隔离端口 9341）：托管状态切换点「必须真落盘」。用 SIGKILL（不给 SIGTERM 的
+# flushSync 机会）打在切换点后 120ms，再重启重登读 404 ⇒ 0→1 / 1→2(手动·上限·离线到期)
+# 四个节点都要活下来；同时静态钉住「战报路径不含 save/flush」（每杀不强刷盘）。
+run tuoguanpersist    node tools/check-tuoguanpersist.mjs
 # 交付链门禁（第 258 轮）：官方热更基线 size/md5、补丁 spec 锚点、bundle 上游锚点、交付脚本齐备、
 # 参数化未回退。只读已入库基线，不碰设备也不碰 input/ ⇒ 基线一升级/锚点一漂移，先红在这里，
 # 不用等人手动跑到构建腿才发现（此前 build.sh / repack.py / rd-build-bundle.mjs 的锚点断言没有任何门禁覆盖）。
