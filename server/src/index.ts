@@ -47,7 +47,7 @@ import {
 import {
   allRooms, applicantsOf, applyToRoom, createRoom, dealApplies, disconnectFromRoom, getRoom, groupPlayers, isAllReady, isMember,
   kickFromRoom, leaveRoom, memberOf, partnerCatalog, partnerPlayers, removeRoom, removeRobotFromRoom,
-  addRobotToRoom, roomPayload, setFollow, setReadyOf, type RoomPlayerDetail, type RoomState,
+  addRobotToRoom, roomPayload, setFollow, setReadyOf, setRoomDetailResolver, type RoomPlayerDetail, type RoomState,
 } from './rooms.ts';
 import {
   ff203Kind, ffAllocApply, ffKuafuExpPayload, ffAllocStateOf, ffFollowTarget, ffMapVerNum, ffMinRoom, ffParse342,
@@ -2853,14 +2853,14 @@ const handlers: Record<number, Handler> = {
     });
     ctx.roomId = room.roomId;
     mpJoin(ctx);
-    ctx.send(302, roomPayload(room, undefined, roomMemberDetail), 0, uuid);
+    ctx.send(302, roomPayload(room), 0, uuid);
     ctx.log(`ROOM CREATE ${room.roomId} map=${room.mapId} leader=${p.name}`);
   },
   // 303 查房间
   303: (d, ctx, uuid) => {
     const room = getRoom(String(d?.str ?? ctx.roomId ?? ''));
     if (!room) return ctx.send(303, null, -1, uuid);
-    ctx.send(303, roomPayload(room, undefined, roomMemberDetail), 0, uuid);
+    ctx.send(303, roomPayload(room), 0, uuid);
   },
   // 304 加入房间（无配对响应 → 推 S2C_303 给申请者与房主）
   304: (d, ctx, uuid) => {
@@ -2921,14 +2921,14 @@ const handlers: Record<number, Handler> = {
     const room = createRoom(mapId, memberOf(p), { join: 0 });
     ctx.roomId = room.roomId;
     mpJoin(ctx);
-    ctx.send(310, roomPayload(room, undefined, roomMemberDetail), 0, uuid);
+    ctx.send(310, roomPayload(room), 0, uuid);
     ctx.log(`ROOM MATCH ${mapId} -> ${room.roomId}`);
   },
   // 311 当前房间
   311: (_d, ctx, uuid) => {
     const room = getRoom(String(ctx.roomId ?? ''));
     if (!room) return ctx.send(311, null, -1, uuid);
-    ctx.send(311, roomPayload(room, undefined, roomMemberDetail), 0, uuid);
+    ctx.send(311, roomPayload(room), 0, uuid);
   },
   // 312 申请/取消申请（intValue 0 申请 / 1 取消；带 strValue 时操作指定玩家）
   312: (d, ctx, uuid) => {
@@ -2979,14 +2979,14 @@ const handlers: Record<number, Handler> = {
     });
     ctx.roomId = room.roomId;
     mpJoin(ctx);
-    ctx.send(702, roomPayload(room, p.id, roomMemberDetail), 0, uuid);
+    ctx.send(702, roomPayload(room, p.id), 0, uuid);
     ctx.log(`TEAM ROOM CREATE ${room.roomId} map=${room.mapId} teamMode=${room.teamMode} join=${room.join} pwd=${room.pwd.length}`);
   },
   // 703 查房（IdMsg → Room）：TeamFubenManager.openFBRoom 用它决定 viewType（自己房=1 / 观战=0）
   703: (d, ctx, uuid) => {
     const room = getRoom(String(d?.str ?? ctx.roomId ?? ''));
     if (!room) return ctx.send(703, null, -1, uuid);
-    ctx.send(703, roomPayload(room, String(ctx.player?.id ?? ''), roomMemberDetail), 0, uuid);
+    ctx.send(703, roomPayload(room, String(ctx.player?.id ?? '')), 0, uuid);
   },
   // 704 申请/加入（JoinRoom）：join==0 或自动同意 → 直接入队；否则进申请列表等房主 712
   704: (d, ctx, uuid) => {
@@ -16447,6 +16447,9 @@ function roomMemberDetail(id: string): RoomPlayerDetail | null {
     currEquipUse: use === 3 ? 3 : 2,
   };
 }
+
+// 启动即注入：房间载荷（302/303/310/311/702/703 + fubenpush 的团队房间）统一带成员装备/外观明细。
+setRoomDetailResolver(roomMemberDetail);
 
 function pushMoneyAll(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
   pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }, { key: 10002, value: String(p.money) }], uuid);

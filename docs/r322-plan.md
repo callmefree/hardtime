@@ -144,7 +144,7 @@ Stage 2 动手前按纪律核了 proto 与 client-hot 消费代码，结论如�
 | `server/src/index.ts` | ①`182` 从「只打日志」改成真扣费升级 + 推 `S2C_193`（`loginSkillList` 与登录 `pushSkills` 共用一份行）；②`191` 加天赋加点分支（仅本职业 talentId 命中时）；③`192` 真扣费重置 + 归零（`nothing-to-reset` 仍回显，扣不起钱回空 ack 防「客户端清了服务端还留着」）；④`190` 校验 ascription 后落 `p.talentIndex`；⑤`S2C_4` 补 tag14 `currSkillIndex` + tag15 `vTalents`；⑥`S2C_3` attrs 补 `20013`；⑦GM `addtalent,<n>` |
 | `server/src/progress.ts` | `S2C_24` 的 `20013` 从恒 0 改成 `talentPointsTotal(p)` |
 | `server/src/gmisc.ts` | `addtalent` 登记进 `GM_WRITE`（改玩家状态，不是只读） |
-| `server/src/rooms.ts` + `index.ts` | 房间成员补 `equipList`/`cpEquipList`/`currEquipUse`（`roomPayload` 新增可选 `detailOf` 解析器，302/303/310/311/702/703 全部传入）；`rooms.ts` 拿不到 `PlayerRecord`，所以解析器由 `index.ts` 提供，缺省回落旧行为 |
+| `server/src/rooms.ts` + `index.ts` | 房间成员补 `equipList`/`cpEquipList`/`currEquipUse`：`rooms.ts` 新增 `setRoomDetailResolver(fn)`，`index.ts` 启动注入 `roomMemberDetail`（用 `world.byId` + 逐项 try/catch 兜底）。**不用第三个参数**是为了不打红 `check-negcode-empty` 用字面量钉住的 303/311/703 成功帧 |
 
 ### 9.2 门禁（新增 3 项，`acceptance.sh` 186 → 189）
 
@@ -171,3 +171,41 @@ Stage 2 动手前按纪律核了 proto 与 client-hot 消费代码，结论如�
 - `S2C_197`（额外天赋点）仍不发：本地没有额外点数来源，`vocationExtraTalentPoint` 恒空；天赋面板不依赖它。
 - 技能升级只支持 `lvUpCost` 的 `10002`（绑金）/`10003`/`10004`（金币）；表里未出现的货币类型一律拒绝并记日志。
 - 天赋加点**不进战斗**：`skillEffect`（如 `damagePromote,0.1`）与 `TalentManager.relevanceSkills` 的联动未接，客户端面板显示正确、伤害不变（与 D2 同口径：本轮不碰战斗数值）。
+
+---
+
+## 十、Stage 3 取证记录（2026-12-03）
+
+### 10.1 服务端门禁
+
+| 项 | 结果 |
+| --- | --- |
+| 全量验收 | `SUMMARY pass=189 fail=0 ACCEPTANCE_ALL_GREEN`（2026-12-03 02:00 实测；189 = r321 的 186 + `teamfuben_unlock` + `forge_unit` + `talent`） |
+| 官服四样本回放 | `OFFICIAL_REPLAY_ALL_GREEN pass=4 fail=0 profiles=s1 1948 relogin 1902`（Stage 2 改动后复跑，`/workspace/.tmp/r322/replay2/`） |
+| 覆盖率 | `c2s=1002/1007 gap=5 s2c=822/846 gap=24 handlers=1065 sends=1201`，`COVERAGE_GATE_GREEN` |
+| 环境坑（已记录，两处陷阱） | ①`captures/traffic-*.jsonl` 里的**新**文件是测试跑出来的（未设 `TRAFFIC_LOG` 时服务端默认写这里），留着会让 `CAPTURED_C2S_HANDLED` 用探针帧假红（本轮实测 unhandled=350,1567,…）；②但 `captures/` 里的**旧**文件（`traffic-arena-pvp-m4.jsonl` / `chat-integrated-m4` / `guild-sync-m4` / `versioninfo-m4` 与 r322 之前的数字文件）是 4 个「取证自检」门禁的输入，**移走会让 `arena_evidence`/`chat_evidence`/`guild_evidence`/`versioninfo_ev` 四项直接红**（本轮先踩②：pass=185/fail=4）。正解：只归档「今天新增」的探针帧，历史抓包原样保留；本轮最终态 = `captures/` 1002 个历史文件 + `official/`，43 个 r322 探针帧归档在 `/workspace/.tmp/r322/captures-archive/` |
+
+### 10.2 真机（MuMu A=192.168.1.223 / B=192.168.1.228，服务端 `RD_GM=1`，独立 `world-acc.json` 副本）
+
+| 判据 | 硬数据 | 结论 |
+| --- | --- | --- |
+| 技能升级 182 | 客户端真发 `C2S_182 {str:"10004"}`（`traffic.jsonl`）→ 服务端 `SKILL UP 182 id=10004 lv=1->2 cost=250@10002 money=314993` → 回包 `S2C_193 skillList=[10004@2,10001@1,10002@1,10003@1,10000@1]`；存档 `money 315209→314994`、`skills 10004@2`；技能面板图标角标 `1→2` | **PASS** |
+| 天赋点 20013 | 天赋面板显示「已投入 0 点天赋点（**149 点未使用**）」，A 角色 lv149 ⇒ 20013 = 149 生效（下发总点数，客户端自算剩余） | **PASS（点数链路）** |
+| 天赋 tag15 持久化 | 探针代 A 发 3× `C2S_191{strValue:"1000",intValue:0}` → 存档 `talents {"1000":3}`、`talentIndex=1`；重登 `S2C_4 currSkillIndex=1、vTalents=[{id:"1000",exp:3,itemId:""}]` | **PASS（协议层）** |
+| 天赋面板可点击 | 面板树区**空白**、无节点可点（`VocationTalentSubView` 已加载、无 JS 异常）。已排除服务端：`vTalents` 已下发、点数为真；`talentGameData` 仍空 ⇒ **客户端本地 `VocationTalentData` 取不到根行**（`getTalentFromVocationAndLevel` 过滤后为空），属客户端数据/资源侧缺口 | **BLOCKED（客户端）** |
+| JS 异常 | A 端整场 logcat `TypeError|ReferenceError|SCRIPTFANYI` = **0**（`logcat-A-stage3.txt`） | PASS |
+| 集合石 303「查看」崩溃复测 | 集合石三个页签均「当前无组队信息」：探针用 `test3` 建 `f1001` 房间后列表仍空（客户端只展示满足条件的房间），**未能构造出可点「查看」的房间** ⇒ 本轮无法复测 | **未复测** |
+| 双人同房 → 统一切图 → 双端结算 → 回城 | 同上（需要先有可加入的房间），本轮未执行 | **未执行** |
+| 铁匠铺 强化 | 角色装备材料为 0，面板「强化」按钮置灰，客户端不发 `C2S_53`（服务端 53/54 链路已有 `forge_unit` e2e 27/27 覆盖） | **未点击**（缺材料夹具） |
+
+### 10.3 诚实边界
+
+- 真机只覆盖到「技能升级」这条完整闭环（客户端发帧 → 服务端扣费落库 → 回包 → UI 变化 → 存档对账），天赋只覆盖到「点数 + tag15 往返」，铁匠铺与双人团本未在真机上跑通。
+- 天赋面板空白若要在真机可玩，需要客户端侧补齐 `VocationTalentData` 根行（`profession==vocation && lv==1`）或修 `TalentManager.refreshTalentGameData` 的取值；这不在服务端可改范围，已按「重大事实」记在本节，不在本轮擅自动客户端。
+- 303 崩溃的服务端侧修复（成员 `equipList/cpEquipList/currEquipUse`）已随 Stage 2 提交，但**缺少真机复测**，不能宣称已修好。
+
+### 10.4 复跑日志位置
+
+- 全量验收：`/workspace/.tmp/r322/acc/full.log` + `logs/`
+- 四样本回放：`/workspace/.tmp/r322/replay2/`
+- 真机：`/workspace/.tmp/r322/rd/`（`traffic.jsonl` / `server-acc.log` / `logcat-A-stage3.txt` / `A-*.png`）

@@ -272,13 +272,27 @@ export function robotGroupOf(r: RoomRobot): Record<string, unknown> {
 
 /** 房间全量状态（S2C_703 / 302 / 702 / 703 都发它）。
  * viewerId 用于算 myApplyStatus（同一条房间对不同人显示不同按钮）。 */
-export function roomPayload(room: RoomState, viewerId?: string, detailOf?: (id: string) => RoomPlayerDetail | null) {
+/**
+ * 成员明细解析器（由 index.ts 在启动时注入一次，见 `setRoomDetailResolver`）。
+ *
+ * 为什么用注入而不是给 `roomPayload` 加第三个参数：`tools/check-negcode-empty.mjs` 用**字面量**
+ * 钉住 303/311/703 的成功帧（`ctx.send(303, roomPayload(room), 0, uuid)`），签名一改就把
+ * 「拒绝帧不能是空壳」这条静态守门打红。注入式让全部调用点保持原样，同时所有房间载荷（含
+ * fubenpush.ts 的团队房间）都自动带上装备/外观明细。
+ */
+let roomDetailResolver: ((id: string) => RoomPlayerDetail | null) | undefined;
+
+export function setRoomDetailResolver(fn: (id: string) => RoomPlayerDetail | null): void {
+  roomDetailResolver = fn;
+}
+
+export function roomPayload(room: RoomState, viewerId?: string) {
   const ginfoList = [
     ...room.members.map(groupInfoOf),
     ...room.robots.map(robotGroupOf),
   ];
   const playerInfo = [
-    ...room.members.map((m) => viewPlayerOf(m, false, Number(m.isZhuzhan ?? 0), detailOf ? detailOf(String(m.id ?? '')) : null)),
+    ...room.members.map((m) => viewPlayerOf(m, false, Number(m.isZhuzhan ?? 0), roomDetailResolver ? roomDetailResolver(String(m.id ?? '')) : null)),
     ...room.robots.map((r) => viewPlayerOf(r, true)),
   ];
   const me = String(viewerId ?? '');
