@@ -110,8 +110,13 @@ ALLOW_ACC 是 v0.1 的实际门禁；enterRole 归属校验只阻断「同一进
      否则内存态把文件覆盖回去）后，角色面板「装备」页已显示 2 件（剩余空间 2/48，截图 46）。
    - 仍空：12 个装备槽与角色模型。用 C2S_52 真穿（tools/release/equip-kit.mjs：
      kit-w 从 (4,0)->(2,0)、kit-s 从 (4,1)->(2,11)）返回 EQUIP_OK，服务端 bag2 已有两件，
-     重登后装备页回到 0/48、模型仍裸。说明客户端装备槽读的是登录 AuthPlayer.items 的槽位映射，
-     不是 S2C_8 bag4；下一轮需按 AuthPlayer.items 数组下标=槽位 的假设重排（含空槽占位）再验。
+     重登后装备页回到 0/48、模型仍裸。
+   - 已试且无效：AuthPlayer.items 改为 12 槽下标数组（空槽 {} 占位）+ currEquipUse=2；
+     itemInfoOf 带 currEquip/currIndexX=bag；bagItemInfoOf 带 currEquip。均未改变 UI，
+     已回退这些未验证改动，避免污染 189/回放基线。
+   - 下一步（P0）：在客户端 PlayerData/EquipRoleSelector 打点，确认自身装备槽到底读
+     S2C_1 AuthPlayer.items 还是 S2C_8 it=2 的 itemsInfo[2]；再用官服 20261124-s1 的
+     S2C_1 players[0].items 原始帧逐字段比对（这是仓库里唯一可信的槽位形状真值）。
 2. **自动战斗会持续送死**：即使有 starter kit + shield，AFK 仍会被 1 级怪磨死；
    验收时需手动移动/喝药。是否把「自动战斗默认关」或「低血自动喝药」纳入 v0.1 需拍板。
 3. **弹窗噪音**：每次登录/复活弹「元旦限时礼包」「冒险指南」，自动化验收会被遮挡；
