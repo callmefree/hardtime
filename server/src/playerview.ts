@@ -147,12 +147,16 @@ function itemInfoOf(it: ItemLike) {
   const forgeAttr = it.forgeAttr && it.forgeAttr.length ? it.forgeAttr : fgDefaultForge(it.tempId, it.uuid);
   const forgeScore = it.forgeScore && it.forgeScore.length ? it.forgeScore : fgScoreOf(forgeAttr, it.tempId);
   const appAttr = it.appAttr && it.appAttr.length ? it.appAttr : (cfg?.appAttr ?? []);
+  // v0.1：装备页(bag 2/3)必须带 currEquip/currIndexX=bag，客户端才会把物品挂到
+  // 角色装备槽并渲染模型；旧实现恒 0 ⇒ 服务端算得出攻防、客户端却是裸模、装备栏全空。
+  const isEquipBag = it.bag === 2 || it.bag === 3;
   const base = {
     tempId: it.tempId,
     uuid: it.uuid,
     count: it.count,
-    currIndexX: 0,
+    currIndexX: isEquipBag ? it.bag : 0,
     currIndexY: it.slot ?? 0,
+    currEquip: isEquipBag ? (it.slot ?? 0) : 0,
     isBind: 0,
     // 第 189 轮 Batch-B1：装备锁状态（EquipTipsBodyView 的锁图标读这个字段）
     isLock: it.lock ?? 0,

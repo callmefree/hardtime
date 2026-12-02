@@ -1,6 +1,6 @@
 # R323 / Release v0.1 发布方案与施工记录
 
-状态：S1 完成；S2 完成（189/189 + 17/17）；S3/S4 进行中。
+状态：S1/S2 完成；S3 完成（APK + Docker + 真机进世界）；S4 部分完成，因「背包/装备 UI 不显示」未封版。
 基线：da6ad87（R322，189/189 + 回放 4/4）。
 
 ## 1. 拍板（D1-D6）
@@ -77,7 +77,47 @@ C2S_1 的 accId 仍是客户端明文、无签名：能拿到某个 accId 的人
 ALLOW_ACC 是 v0.1 的实际门禁；enterRole 归属校验只阻断「同一进程内跨号」与重连握手洗白，
 不构成对公网陌生人的认证。公网发布前需加账号票据/口令（不在 v0.1 范围）。
 
-## 4. S3/S4 执行清单
+## 4. S3 结果（已完成）
+
+- APK：build/release/hardtime-v0.1-lan.apk，150,210,066 B，v1/v2/v3 签名 verified。
+- MuMu（192.168.1.223:5555，Android 15）：adb uninstall -> adb install -r 成功；未 push
+  jsb.sqlite / HDSDK.SpCache.xml，未使用 su。
+- 首次启动：原生「个人信息保护指引」弹窗 -> 手点「同意并进入」；随后 LoginTest 自动填
+  v01、自动登录（Patch I/J），服务端 19:39:26 auth account=v01。
+- 进世界：S2C_3.lookPlot=2 -> MainUI；m1001 森林小教堂渲染正常，SPAWN m1001 4 monsters。
+- 战斗/掉落：击杀 Mb1001003，服务端 DROP Mb1001003 money=1 items=I0110507x1,I0110606x1，
+  任务进度 1/3，客户端飘字「获得：金币X1/经验X13」。
+- Docker（fn36）：/vol2/hardtime-v01/{data,backups,cdnroot}；server + backup 均 Up；
+  9100 健康，config.ver=94730，已知资源 200、缺失资源 404（RES_PROXY_NO_UPSTREAM=1）。
+- 离线快照：verify-cdnroot 通过（1499 文件 / 77.3MB，remote_res 1494 / 69.4MB）。
+
+### 4.1 为可玩性追加的 beta 开关（默认在 compose 打开）
+
+- NEW_ROLE_STARTER_KIT=1：新号直接穿 训练用剑 E01000001（30~55 攻）+ 小盾牌 E00000004（4 防），
+  否则裸装攻击仅 10，1 级鼠人 30HP 要打 3 下、3 只围殴必死。
+- NEWBIE_SHIELD=1：1~3 级受伤 x0.25，避免出生点/自动战斗连续死亡。
+- tools/release/patch-m1001-spawns.py：m1001 出生点 7 格内不再放 4 级狼，5 只怪改为
+  2 只 1 级在 9 格外 + 2 只 16~20 格外；否则 1 级新号出生 2 秒被围死（MuMu 实测）。
+
+## 5. S4 结果与阻塞（未封版）
+
+已完成：隐私弹窗手点、自动填号、自动进 1 级角色、m1001 主城渲染、野外击杀与掉落。
+
+未通过：
+1. **背包/装备 UI 空**：角色面板 12 个装备槽全空、角色裸模；背包三页（装备/共享/个人）
+   全空。服务端日志显示 S2C_8 weidu=2 已回 349B、COMBAT ATTR min=40 max=65 def=6 equips=2，
+   说明服务端属性与下发都在，问题在客户端 ItemManager 对 equip bag 的格子/currEquip 解释。
+   已试 currIndexX=bag、currEquip=slot（playerview + bagItemInfoOf）均无效；需单独排查
+   客户端 ItemsResp 消费路径（下一轮）。
+2. **自动战斗会持续送死**：即使有 starter kit + shield，AFK 仍会被 1 级怪磨死；
+   验收时需手动移动/喝药。是否把「自动战斗默认关」或「低血自动喝药」纳入 v0.1 需拍板。
+3. **弹窗噪音**：每次登录/复活弹「元旦限时礼包」「冒险指南」，自动化验收会被遮挡；
+   建议 v0.1 服务端关闭 601/指南推送，或在客户端加 beta 关闭开关。
+4. 原生隐私弹窗无 root 必须手点一次（已按预期执行）。
+
+结论：v0.1 **未打 tag、未发布**。需先修 1（背包/装备 UI），2/3 做产品取舍。
+
+## 6. 原 S3/S4 执行清单（留档）
 
 1) 构建：python3 tools/release/build-apk-1b.py（默认 LAN）。
 2) 部署：tools/release/deploy-fn36.sh；健康检查返回 94730。
@@ -87,7 +127,7 @@ ALLOW_ACC 是 v0.1 的实际门禁；enterRole 归属校验只阻断「同一进
    强杀重登验证持久化；logcat 无 FATAL/AndroidRuntime/TypeError。
 5) 离线校验：容器保持 RES_PROXY_NO_UPSTREAM=1，断外网仍能进图；缺资源日志应为 404 offline。
 
-## 5. 回滚
+## 7. 回滚
 
 - 容器：cd /vol2/hardtime-v01/src && docker compose -f docker/docker-compose.yml down
 - 存档：/vol2/hardtime-v01/backups/world-*.json 覆盖 data/world.json 后重启

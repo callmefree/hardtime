@@ -2,8 +2,8 @@
 # v0.1 存档轮转备份（宿主 cron / 手动；compose 内已有等价 sidecar）
 # 用法：tools/release/backup-world.sh [data_dir] [backup_dir]
 set -euo pipefail
-DATA_DIR="${1:-/opt/hardtime-v01/data}"
-BK_DIR="${2:-/opt/hardtime-v01/backups}"
+DATA_DIR="${1:-/vol2/hardtime-v01/data}"
+BK_DIR="${2:-/vol2/hardtime-v01/backups}"
 INTERVAL="${INTERVAL:-600}"
 KEEP="${KEEP:-24}"
 mkdir -p "$BK_DIR"

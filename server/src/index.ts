@@ -12724,6 +12724,17 @@ const handlers: Record<number, Handler> = {
       world.save();
       ctx.log(`NEW ROLE skip plot ${p.id}`);
     }
+    // v0.1：1 级新号出生即穿训练用剑 + 小盾牌，否则裸装攻击 10 打不过出生点外的 1 级怪
+    //（MuMu 实测 2026-12-03：裸装 100HP 被 3 只鼠人围死）。只在 beta 环境变量开启，不碰 189 门禁。
+    if (process.env.NEW_ROLE_STARTER_KIT === '1') {
+      p.items.push(
+        { uuid: `kit-w-${p.id}`, tempId: 'E01000001', count: 1, bag: 2, slot: 1 },
+        { uuid: `kit-s-${p.id}`, tempId: 'E00000004', count: 1, bag: 2, slot: 15 },
+      );
+      (p as PlayerRecord & { equipUse?: number }).equipUse = 2;
+      world.save();
+      ctx.log(`NEW ROLE starter kit ${p.id} weapon=E01000001 shield=E00000004`);
+    }
     ctx.log(`created ${p.id} ${p.name} race=${p.race} voc=${p.vocation}`);
     // 第 189 轮 Batch-B3c：创角请求自带邀请码（CreatePlayerReq.yqm），角色建好后落绑定。
     const yqmCode = String((d as { yqm?: unknown })?.yqm ?? '').trim().toUpperCase();
@@ -16149,6 +16160,8 @@ function bagItemInfoOf(
     ...(opts?.withTar ? { tarIndexX: bag, tarIndexY: slot } : {}),
     isBind: equipInfo ? 1 : 1,
     isLock: Number(it.lock ?? 0),
+    // v0.1：装备页回包必须带 currEquip，否则客户端只把物品塞进背包格、不挂装备槽（裸模）。
+    currEquip: equipInfo && (bag === 2 || bag === 3) ? slot : 0,
   };
   if (!equipInfo) return base;
   const mainAttr = it.random?.mainAttr?.length ? it.random.mainAttr : (it.mainAttr?.length ? it.mainAttr : (equipInfo.mainAttr ?? []));
@@ -17003,6 +17016,11 @@ function sceneStep(scene: SceneInstance) {
       // 第 267 轮：玩家护甲参与减伤（mitigate：def/(def+300)），否则穿防具毫无意义
       const rawHit = mdef ? rollAttack(mdef) : MONSTER_HIT;
       let hit = mitigate(rawHit, combatStatsOf(p).defense);
+      // v0.1 新手保护（仅 beta 环境变量开启）：1-3 级受伤压到 25%，避免裸装/低装新号
+      // 在出生点被 2-3 只 1 级怪连续围死（MuMu 2026-12-03 实测）。
+      if (process.env.NEWBIE_SHIELD === '1' && Number(p.lv) <= 3) {
+        hit = Math.max(1, Math.round(hit * 0.25));
+      }
       // 第 282 轮：剧情图护体（本地设计值·非官方还原）。jq1001 是过场战斗，客户端 showSecondStage
       //   会强写 net_dead=false，服务端真把玩家打死只会弹 953 复活面板、把过场卡死；这里把每击伤害
       //   压到「最多掉到 1 点」，玩家不会死亡，过场照常推进。

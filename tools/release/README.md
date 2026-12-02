@@ -8,7 +8,7 @@
 - D3 enterRole 强制归属校验；ALLOW_ACC 留空=自由建号，非空=白名单。
 - D4 NEW_ROLE_SKIP_PLOT=1，新号 plotDone=2。
 - D5 接受约 150MB（143MiB），走 1B：assets/update_res/ + 改 assets/main.js。
-- D6 fn36，数据根 /opt/hardtime-v01/{data,backups,cdnroot}。
+- D6 fn36，数据根 /vol2/hardtime-v01/{data,backups,cdnroot}。
 
 ## 文件
 - build-apk-1b.py      免 root 自包含 APK（调用 build-private-hotfix.py，再嵌 update_res、改 main.js、签名）
@@ -35,7 +35,8 @@
       --server 'game.example.com:443&tok&xgame&1' --cdn 'https://game.example.com/'
 
 产物：build/release/hardtime-v0.1-<tag>.apk 与同名 .json（server/cdn/md5/size）。
-脚本会：校验 1.0.486 index.js 基线 -> 打 A/B/C/D/E/F/G 补丁 -> 把整棵 update_res
+脚本会：校验 1.0.486 index.js 基线 -> 打 A/B/C/D/E/F/G 补丁 -> 追加 H/I/J/K
+（公网进 main / 默认号 v01 / 自动登录 / 自动选首个角色，--no-auto-enter 可关）-> 把整棵 update_res
 以 assets/update_res/ 嵌入 -> main.js 无条件 setSearchPaths -> 去旧 HDGAME 签名 ->
 zipalign + apksigner(debug.keystore) -> 回读校验。
 
@@ -49,7 +50,7 @@ http://192.168.1.36:9100/remote_data/config.ver 返回 94730。
 1) adb uninstall com.yxmxt.hardtime.tt（签名不同，必须卸载）
 2) adb install -r build/release/hardtime-v0.1-lan.apk（普通安装，无 root、不 push 任何文件）
 3) 启动后手点一次原生隐私弹窗（无 root 无法预置 SpCache）
-4) 自动填号 -> 1 级新号 -> 跳过剧情 -> m1001 主城
+4) 自动填号 v01 -> 自动进首个 1 级角色（角色可用 seed-account.mjs 预置）-> 跳过剧情 -> m1001 主城
 5) 野外打怪掉落到背包、穿装备
 6) 强杀进程重登，确认等级/背包/坐标持久化
 7) logcat 无阻塞报错：
@@ -58,7 +59,7 @@ http://192.168.1.36:9100/remote_data/config.ver 返回 94730。
 ## 环境变量（compose）
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
-| HT_HOME | /opt/hardtime-v01 | 数据根（data/backups/cdnroot） |
+| HT_HOME | /vol2/hardtime-v01 | 数据根（data/backups/cdnroot） |
 | HT_PORT | 9100 | 宿主端口 |
 | ALLOW_GM | 0 | GM 总开关 |
 | GM_ACCS | 空 | GM accId 白名单（逗号分隔） |
@@ -67,13 +68,14 @@ http://192.168.1.36:9100/remote_data/config.ver 返回 94730。
 | TRAFFIC_LOG | off | off 直接跳过帧序列化与写盘 |
 | RES_PROXY_NO_UPSTREAM | 1 | 禁止回源官方 CDN，缺资源 404 |
 
-## S1 阶段边界
-- compose 中的 ALLOW_GM / GM_ACCS / ALLOW_ACC / NEW_ROLE_SKIP_PLOT /
-  TRAFFIC_LOG=off / RES_PROXY_NO_UPSTREAM 目前只是声明，S2 在 server 实现并跑门禁；
-  在 S2 之前不要用这份 compose 起生产容器。
+## S2 状态（已实现）
+- ALLOW_GM / GM_ACCS / ALLOW_ACC / NEW_ROLE_SKIP_PLOT / TRAFFIC_LOG=off /
+  RES_PROXY_NO_UPSTREAM 已在 server 落地。S2 专项门禁：
+      bash tools/run-v01-guards-e2e.sh                     # 15/15
+      node --experimental-strip-types tools/check-gmisc.mjs # 含 v01 6 条
 - 无 root 时隐私弹窗只能手点一次；MuMu 自动化验收按坐标点击。
 - APK 未上架、未混淆，仅内测分发；build/release/ 不入库。
 
 ## 回滚
-    cd /opt/hardtime-v01/src && docker compose -f docker/docker-compose.yml down
-数据在 /opt/hardtime-v01，容器重建不丢；恢复存档用 backups/world-*.json 覆盖 data/world.json 后重启。
+    cd /vol2/hardtime-v01/src && docker compose -f docker/docker-compose.yml down
+数据在 /vol2/hardtime-v01，容器重建不丢；恢复存档用 backups/world-*.json 覆盖 data/world.json 后重启。

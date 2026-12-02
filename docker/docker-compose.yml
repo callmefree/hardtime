@@ -1,5 +1,5 @@
 # v0.1 单机部署：server + 存档轮转备份 sidecar。
-# 数据卷（D6）：${HT_HOME:-/opt/hardtime-v01}/{data,backups,cdnroot}
+# 数据卷（D6）：${HT_HOME:-/vol2/hardtime-v01}/{data,backups,cdnroot}
 name: hardtime-v01
 
 services:
@@ -29,12 +29,14 @@ services:
       ALLOW_ACC: "${ALLOW_ACC:-}"
       # D4：新号默认跳过剧情（plotDone=2）
       NEW_ROLE_SKIP_PLOT: "1"
+      NEW_ROLE_STARTER_KIT: "1"
+      NEWBIE_SHIELD: "1"
       # 验收/离线：禁止回源官方 CDN，缺资源直接 404（S2 实现）
       RES_PROXY_NO_UPSTREAM: "1"
     volumes:
-      - "${HT_HOME:-/opt/hardtime-v01}/data:/data"
-      - "${HT_HOME:-/opt/hardtime-v01}/backups:/backups"
-      - "${HT_HOME:-/opt/hardtime-v01}/cdnroot:/cdnroot:ro"
+      - "${HT_HOME:-/vol2/hardtime-v01}/data:/data"
+      - "${HT_HOME:-/vol2/hardtime-v01}/backups:/backups"
+      - "${HT_HOME:-/vol2/hardtime-v01}/cdnroot:/cdnroot:ro"
     logging:
       driver: json-file
       options:
@@ -46,6 +48,8 @@ services:
     container_name: hardtime-v01-backup
     restart: unless-stopped
     user: "0:0"
+    healthcheck:
+      disable: true
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -57,8 +61,8 @@ services:
           sleep 600
         done
     volumes:
-      - "${HT_HOME:-/opt/hardtime-v01}/data:/data:ro"
-      - "${HT_HOME:-/opt/hardtime-v01}/backups:/backups"
+      - "${HT_HOME:-/vol2/hardtime-v01}/data:/data:ro"
+      - "${HT_HOME:-/vol2/hardtime-v01}/backups:/backups"
     depends_on:
       server:
         condition: service_healthy

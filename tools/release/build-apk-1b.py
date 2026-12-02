@@ -38,6 +38,11 @@ MAIN_PATCH = '''        var hotUpdateSearchPaths = null; // v0.1 1B: self-contai
 
 STORE_EXT = {'.png', '.jpg', '.jpeg', '.webp', '.mp3', '.ogg', '.zip', '.so', '.astc', '.pkm', '.cconb'}
 
+ANCHOR_PUBLIC = 'e.includes("192.168")?L.enterScene(v.main):L.enterScene(v.hot)'
+ANCHOR_ACCOUNT = 'S.isNotEmpty(t)?this.txtAccount.string=t:this.txtAccount.string=""'
+ANCHOR_ONLOAD = 'onLoad(){I.init(),this.btnLogin=this.node.getChildByName("btnLogin").getComponent(o),this.lbError.node.active=!1;'
+ANCHOR_ROLE = 'enterRoleDlg(){l.selectedRoleList.length>0?n.instance.showDlg(c.HomeEnterDlg):n.instance.showDlg(c.CreateRolesDlg)}'
+
 
 def md5_bytes(data: bytes) -> str:
     return hashlib.md5(data).hexdigest()
@@ -60,6 +65,45 @@ def is_old_signature(name: str) -> bool:
 
 def compression_for(name: str) -> int:
     return zipfile.ZIP_STORED if Path(name).suffix.lower() in STORE_EXT else zipfile.ZIP_DEFLATED
+
+
+def apply_extra(hotfix_dir: Path, account: str, auto_enter: bool) -> None:
+    """在 R319 的 7 处补丁之上再打 4 处 v0.1 补丁（H/I/J/K），并同步 manifest。"""
+    js = hotfix_dir / 'assets' / 'script' / 'index.js'
+    text = js.read_text(encoding='utf-8')
+
+    def rep(anchor: str, repl: str, label: str) -> None:
+        nonlocal text
+        n = text.count(anchor)
+        if n != 1:
+            raise SystemExit('[FAIL] %s 锚点命中 %d 次（期望 1 次）' % (label, n))
+        text = text.replace(anchor, repl, 1)
+
+    # H：公网/域名下也直接进 main，避免 isLocalTest 分支把非 192.168 地址送进 HotUpdateView。
+    rep(ANCHOR_PUBLIC, 'L.enterScene(v.main)', 'Patch H (public domain -> main)')
+    # I：无 lastAccount 时填唯一内测号，保证「自动填号」。
+    rep(ANCHOR_ACCOUNT, 'this.txtAccount.string=S.isNotEmpty(t)?t:' + json.dumps(account, ensure_ascii=False),
+        'Patch I (default account)')
+    if auto_enter:
+        # J：LoginTest.onLoad 末尾自动点登录（1.2s 等 txtPar/txtAccount 落位）。
+        rep(ANCHOR_ONLOAD, 'onLoad(){setTimeout(()=>{this.onEnterGame(null)},1200),'
+            'I.init(),this.btnLogin=this.node.getChildByName("btnLogin").getComponent(o),this.lbError.node.active=!1;',
+            'Patch J (auto enter)')
+        # K：已有角色时自动选第一个并 C2S_3，省掉 HomeEnterDlg 一次点击。
+        rep(ANCHOR_ROLE, 'enterRoleDlg(){if(l.selectedRoleList.length>0){'
+            'l.selectedRoleId=l.selectedRoleList[0].id,this.login()}else n.instance.showDlg(c.CreateRolesDlg)}',
+            'Patch K (auto first role)')
+    js.write_text(text, encoding='utf-8')
+    subprocess.run(['node', '--check', str(js)], check=True)
+    man_path = hotfix_dir / 'project.manifest'
+    man = json.loads(man_path.read_text(encoding='utf-8'))
+    entry = man.get('assets', {}).get('assets/script/index.js')
+    if not isinstance(entry, dict):
+        raise SystemExit('[FAIL] hotfix project.manifest 缺少 assets/script/index.js')
+    body = js.read_bytes()
+    entry['md5'] = md5_bytes(body)
+    entry['size'] = len(body)
+    man_path.write_text(json.dumps(man, ensure_ascii=False, indent=4) + chr(10), encoding='utf-8')
 
 
 def build_unsigned(base: Path, res_dir: Path, hotfix_dir: Path, out: Path) -> int:
@@ -173,6 +217,8 @@ def main() -> int:
     ap.add_argument('--ks-alias', default='hardtime')
     ap.add_argument('--ks-pass', default='android')
     ap.add_argument('--key-pass', default='android')
+    ap.add_argument('--account', default='v01', help='无 lastAccount 时自动填入的 accId')
+    ap.add_argument('--no-auto-enter', action='store_true', help='不自动点登录/不自动选首个角色')
     ap.add_argument('--no-sign', action='store_true')
     ap.add_argument('--skip-hotfix-check', action='store_true')
     a = ap.parse_args()
@@ -195,6 +241,7 @@ def main() -> int:
     if a.skip_hotfix_check:
         cmd.append('--skip-check')
     subprocess.run(cmd, check=True)
+    apply_extra(hotfix_dir, a.account, not a.no_auto_enter)
 
     unsigned = work / (out.stem + '-unsigned.apk')
     added = build_unsigned(base, res_dir, hotfix_dir, unsigned)
@@ -208,7 +255,8 @@ def main() -> int:
         sign(unsigned, out, Path(a.ks), a.ks_alias, a.ks_pass, a.key_pass, JAVA)
 
     info = verify(out, res_dir, hotfix_dir)
-    info.update({'server': a.server, 'cdn': cdn, 'base': str(base), 'out': str(out)})
+    info.update({'server': a.server, 'cdn': cdn, 'base': str(base), 'out': str(out),
+                 'account': a.account, 'auto_enter': not a.no_auto_enter})
     out.with_suffix('.json').write_text(json.dumps(info, ensure_ascii=False, indent=2) + chr(10), encoding='utf-8')
     print('APK_OK path=%s size=%d md5=%s update_res=%d server=%s cdn=%s' % (
         info['out'], info['size'], info['md5'], info['update_res_files'], a.server, cdn))
