@@ -25,7 +25,7 @@ if (UNIT) {
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
 
-  ck('六表行数 90/122/81/6/5/11', [0, 1, 2, 3, 4, 5].map((t) => m.wgRows(t).length).join(',') === '90,122,81,6,5,11');
+  ck('六表行数 104/157/99/11/10/18', [0, 1, 2, 3, 4, 5].map((t) => m.wgRows(t).length).join(',') === '104,157,99,11,10,18');
   ck('WG_TYPES 0..5', m.WG_TYPES.join(',') === '0,1,2,3,4,5');
   const tx3 = m.wgRow(0, 'TXID0003');
   ck('TXID0003 消耗 I0070001x1 maxLv10', tx3.cost.tempId === 'I0070001' && tx3.cost.count === 1 && tx3.maxLv === 10);
@@ -46,7 +46,7 @@ if (UNIT) {
   ck('种子：气泡 QPKID0001 已穿', s1[4].using === 'QPKID0001');
   ck('种子：技能特效无拥有', s1[5].owned === 0);
   const pay0 = m.wgPayload(p1, 0);
-  ck('S2C_524 头像全量 90 行', pay0.type === 0 && pay0.waiGuan.length === 90);
+  ck('S2C_524 头像全量 104 行', pay0.type === 0 && pay0.waiGuan.length === 104);
   ck('未拥有发 Locked(0)、已穿发 Using(3)', usingOf(pay0, 'TXID0003').status === 0 && usingOf(pay0, 'TXID0022').status === 3);
   ck('每个 type 只有一个 status=3', m.WG_TYPES.every((t) => m.wgPayload(p1, t).waiGuan.filter((r) => r.status === 3).length <= 1));
   ck('已拥有未穿的 lv 从 1 起', usingOf(pay0, 'TXID0022').lv === 1);
@@ -74,6 +74,17 @@ if (UNIT) {
   ck('头像框可卸下且 using 清空', unTk.ok === true && m.wgUsingId(p2, 3) === '' && m.wgStateOf(p2).items.TXKID0001.status === 1);
   ck('再卸一次 -> not-using', m.wgUnequip(p2, 'TXKID0001').reason === 'not-using');
   ck('重穿头像框成功', m.wgWear(p2, 3, 'TXKID0001').ok === true);
+
+  // r319 方案 2：v115 补齐行与 ItemData 外键自包含离线校验（不依赖 .tmp）
+  ck('v115 补齐样本行齐全',
+    !!m.wgRow(0, 'TXID0113') && !!m.wgRow(1, 'CHID0156') && !!m.wgRow(2, 'PFID9999')
+    && !!m.wgRow(3, 'TXKID0011') && !!m.wgRow(4, 'QPKID0010') && !!m.wgRow(5, 'JNTX10018')
+    && !!m.wgUpgradeCost(1, 'CHID0145', 3) && !!m.wgUpgradeCost(2, 'PFID9999', 4));
+  const itemIds = new Set(readFileSync(new URL('../server/data/config/ItemData.txt', import.meta.url), 'utf8')
+    .split(/\r?\n/).slice(2).filter((l) => l.trim()).map((l) => l.split('\u0060')[0]));
+  const missingItemCosts = m.WG_TYPES.flatMap((t) => m.wgRows(t))
+    .filter((r) => r.cost && r.cost.tempId !== 'I9999999' && !itemIds.has(r.cost.tempId));
+  ck('外观解锁道具均在 ItemData 内', missingItemCosts.length === 0);
 
   const pass = checks.filter((x) => x[1]).length;
   for (const [n, ok] of checks) if (!ok) console.log('FAIL ' + n);
@@ -161,7 +172,7 @@ const scene = await waitF(c, 4, undefined, 8000);
 ck('登录下发 S2C_4', !!scene && scene.code === 0);
 const buckets = (scene && scene.obj && scene.obj.waiGuans) || [];
 ck('登录下发六个外观桶', buckets.length === 6 && buckets.map((b) => b.type).join(',') === '0,1,2,3,4,5');
-ck('登录头像桶 90 行 / 称号桶 122 行', buckets[0] && buckets[0].waiGuan.length === 90 && buckets[1] && buckets[1].waiGuan.length === 122);
+ck('登录头像桶 104 行 / 称号桶 157 行', buckets[0] && buckets[0].waiGuan.length === 104 && buckets[1] && buckets[1].waiGuan.length === 157);
 
 // 1) 521 解锁 TXID0003（消耗 I0070001x1）
 let from = c.got.length;
@@ -230,7 +241,7 @@ ck('重穿后 524 type=3 TXKID0001 Using', p524f && usingOf(p524f.obj, 'TXKID000
 
 // 9) 材料真的扣了（解锁 1 + 升级 1 = 2 个 I0070001）
 c.close();
-await sleep(300);
+await sleep(1300);
 const after = JSON.parse(readFileSync(WORLD, 'utf8')).players.find((p) => p.accountId === 'test1');
 const afterI0070001 = (after.items || []).filter((i) => i.tempId === 'I0070001').reduce((n, i) => n + i.count, 0);
 ck('I0070001 扣 2（解锁+升级）', beforeI0070001 - afterI0070001 === 2);

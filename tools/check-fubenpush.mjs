@@ -30,7 +30,7 @@ function round(msgId, result) {
 
 /* ---------------------------------------------------------------- 配表实测规模（证明没有硬编码假数据） */
 const sizes = m.fpTableSizes();
-ck('cfg', 'FubenBossConfig 556 数据行 / ItemData 3651 行（补 I0140213/I0140214）/ FubenConfig 157 行（v115 表 134→157）', sizes.fubenBossRows === 556 && sizes.itemRows === 3651 && sizes.fubenConfigRows === 157);
+ck('cfg', 'FubenBossConfig 556 数据行 / ItemData 3727 行（r316 3651 + r319 WaiGuan 76）/ FubenConfig 157 行（v115 表 134→157）', sizes.fubenBossRows === 556 && sizes.itemRows === 3727 && sizes.fubenConfigRows === 157);
 ck('cfg', 'fuben.json 17 个副本 key；fubenZhuFuData 0 数据行（726 的真实阻塞）', sizes.fubenJsonKeys === 17 && sizes.fubenZhuFuRows === 0);
 
 const view = m.fpAllocView({ picks: [] }, 'f1001');

@@ -145,6 +145,8 @@ run tuoguan407_unit   node --experimental-strip-types tools/check-tuoguan407.mjs
 run qshuanhua_unit    node --experimental-strip-types tools/check-qshuanhua.mjs --unit
 run hjx_unit          node --experimental-strip-types tools/check-hjx.mjs --unit
 run mainmanager_unit  node --experimental-strip-types tools/check-mainmanager.mjs --unit
+# r319 方案 2：外观 6 主表 + 2 子表 v115 同步与解锁道具存在性（自包含离线 unit，不依赖 .tmp）
+run waiguan_unit      node --experimental-strip-types tools/check-waiguan.mjs --unit
 # 夹具污染守卫：captures/ 里有 2 小时内被改写的 *.jsonl，说明有服务把 TRAFFIC_LOG 落在夹具目录，
 # coverage_gate 的 CAPTURED_C2S_HANDLED 可能因此假红（第 220 轮实测）。只告警，不改变退出码。
 if [ -n "$(find captures -maxdepth 1 -name '*.jsonl' -newermt '-2 hours' -print -quit 2>/dev/null)" ]; then
