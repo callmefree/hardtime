@@ -23,7 +23,8 @@ HDSDK.SpCache.xml，不需要 root、不需要 adb push。
     adb shell am start -n com.yxmxt.hardtime.tt/com.hd.gamesdk.common.utils_ui.activity.SplashActivity
 
 1. 首次启动手点一次原生隐私弹窗「同意并进入」（无 root 无法预置）。
-2. 客户端自动填 accId=v01 并自动登录、自动进首个 1 级角色（Patch I/J/K）。
+2. v0.1 内测采用发号制：accId=v01 与 1 级角色由服务端预置（tools/release/seed-account.mjs），
+   客户端自动填号、自动登录、自动进首个角色（Patch I/J/K）；本轮未验收客户端创角 UI。
 3. 主线剧情默认跳过（NEW_ROLE_SKIP_PLOT=1，plotDone=2），直接进 m1001 森林小教堂。
 
 ## 3. 服务端部署
@@ -50,6 +51,7 @@ NEW_ROLE_STARTER_KIT=1、NEWBIE_SHIELD=1、TRAFFIC_LOG=off、RES_PROXY_NO_UPSTRE
 3. 无 root 时隐私弹窗必须手点一次。
 4. accId 仍是客户端明文、无签名；ALLOW_ACC 是 v0.1 的实际门禁，公网发布前需加票据/签名。
 5. 新手礼包当前在装备背包(4)，需要玩家在角色面板点穿；点穿后模型/装备槽正常（已实测）。
+6. 客户端创角 UI（CreateRolesDlg）本轮未纳入验收；v0.1 只支持服务端发号。
 
 ## 6. 回滚
 

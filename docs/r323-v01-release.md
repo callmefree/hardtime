@@ -121,6 +121,7 @@ ALLOW_ACC 是 v0.1 的实际门禁；enterRole 归属校验只阻断「同一进
 
 **最终门禁（2026-12-03）**：189/189 ACCEPTANCE_ALL_GREEN；官服回放 4/4；S2 专项 17/17。
 v0.1.0 已打 tag 并发布内测说明 docs/release-v0.1.md。剩余 2/3 作为已知问题带入内测。
+v0.1 采用发号制（服务端预置 v01 1 级角色）；客户端创角 UI 未纳入本轮验收。
 
 证据目录：/workspace/.tmp/release-v01/shots/（01 隐私、03 进世界、11 战斗、13 掉落、
 20 击杀、46 装备包 2 件可见、53~56 穿后装备槽仍空）；日志 /workspace/.tmp/release-v01/logs/。
