@@ -184,13 +184,26 @@ await login(B, 'test2', p2.id);
 ck('A 登录拿到玩家', !!A.last(3)?.d);
 ck('B 登录拿到玩家', !!B.last(3)?.d);
 
-// 进副本：A 先进，B 后进 → A 应收到 S2C_320 扇出（在场名单）
+// r321：无房间 209 单人进本按 #p:<id> 隔离（互不可见）；同房 302/304/309/305 才共进 f1001#r:<roomId> 互见
 await A.send(209, { str: 'f1001' });
 await A.waitF(201, (f) => f.d?.mapId === 'f1001', 5000);
-ck('A 进入副本（201 回图号）', A.last(201)?.d?.mapId === 'f1001');
-A.clear();
 await B.send(209, { str: 'f1001' });
 await B.waitF(201, (f) => f.d?.mapId === 'f1001', 5000);
+A.clear();
+await A.send(320, { str: 'f1001' });
+ck('单人 209 进 f1001 互不串入 320（solo #p 隔离）', (A.last(320)?.d?.players ?? []).length === 1);
+
+A.clear(); B.clear();
+await A.send(302, { mapId: 'f1001', zhanli: 5000, pwd: '', allocationType: 0, join: 0 });
+const fRoom = String(A.last(302)?.d?.roomId ?? '');
+await B.send(304, { mapId: 'f1001', roomId: fRoom, pwd: '', type: 0 });
+await A.send(309, { mapId: 'f1001', roomId: fRoom });
+A.clear(); B.clear();
+await A.send(305, { mapId: 'f1001', roomId: fRoom, type: 0 });
+await B.send(305, { mapId: 'f1001', roomId: fRoom, type: 0 });
+await A.waitF(201, (f) => f.d?.mapId === 'f1001', 5000);
+await B.waitF(201, (f) => f.d?.mapId === 'f1001', 5000);
+ck('A 进入副本（201 回图号）', A.last(201)?.d?.mapId === 'f1001');
 ck('B 进入副本', B.last(201)?.d?.mapId === 'f1001');
 await waitUntil(() => A.pushes(320).some((f) => (f.d?.players ?? []).length >= 2), 5000);
 const enterPush = A.pushes(320);
@@ -337,7 +350,10 @@ A.clear();
 await A.send(2053, { str: 'I0020004' });
 ck('S2C_2053 只回空 ack（code=0）', A.last(2053)?.code === 0);
 
-// 大秘境图：进 fmj1001 应推 S2C_789（不是 320）
+// 大秘境图：单人 209 隔离；同房 782/783/797/793 进 fmj1001 推 S2C_789 互见；A 退出 → B 收到 789 缩回自己
+await A.send(214, { str: 'f1001' });
+await B.send(214, { str: 'f1001' });
+await sleep(300);
 A.clear();
 await A.send(209, { str: 'fmj1001' });
 await A.waitF(201, (f) => f.d?.mapId === 'fmj1001', 5000);
@@ -348,15 +364,21 @@ A.clear();
 await A.send(789, { str: 'fmj1001' });
 ck('大秘境 789 回包含自己', A.last(789)?.d?.players?.[0]?.playerMsg?.id === p1.id);
 
-// 跨连接：B 也进同一张大秘境图 → A 收到 789 扇出；A 退出 → B 收到 789 扇出（名单缩回自己）
-A.clear();
-B.clear();
-await B.send(209, { str: 'fmj1001' });
+A.clear(); B.clear();
+await A.send(214, { str: 'fmj1001' });
+await sleep(250);
+await A.send(782, { mapId: 'fmj1001', ceng: 1, allocationType: 0, teamMode: 0, join: 0 });
+const mjRoom = String(A.last(782)?.d?.roomId ?? '');
+await B.send(783, { mapId: 'fmj1001', roomId: mjRoom, pwd: '' });
+await A.send(797, { mapId: 'fmj1001', roomId: mjRoom });
+A.clear(); B.clear();
+await A.send(793, { mapId: 'fmj1001', roomId: mjRoom, pwd: '', type: 0 });
+await B.send(793, { mapId: 'fmj1001', roomId: mjRoom, pwd: '', type: 0 });
 await B.waitF(201, (f) => f.d?.mapId === 'fmj1001', 5000);
-await waitUntil(() => (A.pushes(789)[0]?.d?.players ?? []).length >= 2, 5000);
+await waitUntil(() => (A.pushes(789).at(-1)?.d?.players ?? []).length >= 2, 5000);
 ck('B 也进入大秘境图', B.last(201)?.d?.mapId === 'fmj1001');
 ck('A 收到 B 进本的 S2C_789 扇出', A.pushes(789).length >= 1);
-ck('扇出名单含 2 人', (A.pushes(789)[0]?.d?.players ?? []).length >= 2);
+ck('扇出名单含 2 人', (A.pushes(789).at(-1)?.d?.players ?? []).length >= 2);
 B.clear();
 await A.send(214, { str: 'fmj1001' });
 await A.waitF(201, (f) => f.d?.mapId !== 'fmj1001', 4000);
@@ -365,6 +387,8 @@ ck('A 退出副本回主城', A.last(201)?.d?.mapId !== 'fmj1001');
 ck('B 收到 A 离开的 S2C_789 扇出', B.pushes(789).length >= 1);
 const bView = B.pushes(789);
 ck('扇出名单里已无 A', (bView[bView.length - 1]?.d?.players ?? []).every((v) => v.playerMsg?.id !== p1.id));
+await B.send(214, { str: 'fmj1001' });
+await sleep(250);
 
 // 收尾归位：把两个角色放回普通副本 f1001，避免改变后续探针（check-scene-instance）的基线前置
 await A.send(209, { str: 'f1001' });

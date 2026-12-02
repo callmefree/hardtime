@@ -49,9 +49,9 @@ if (UNIT) {
   ck('同意后 ginfoList 2 组', R.roomPayload(room, 'p1').ginfoList.length === 2);
   ck('同意后 myApplyStatus 归零', R.roomPayload(room, 'p2').myApplyStatus === 0);
 
-  // 705 准备
-  ck('setReadyOf type=1 -> ready', R.setReadyOf(room, 'p2', 1) === true && room.ready.includes('p2'));
-  ck('setReadyOf type=0 -> 取消', R.setReadyOf(room, 'p2', 0) === false && !room.ready.includes('p2'));
+  // 705 准备（与 1.0.486 真客户端对齐：type=0 准备 / type=1 取消）
+  ck('setReadyOf type=0 -> ready', R.setReadyOf(room, 'p2', 0) === true && room.ready.includes('p2'));
+  ck('setReadyOf type=1 -> 取消', R.setReadyOf(room, 'p2', 1) === false && !room.ready.includes('p2'));
   ck('setReadyOf 无 type 取反', R.setReadyOf(room, 'p2') === true && R.setReadyOf(room, 'p2') === false);
 
   // 721/709 开始后拒绝新申请
@@ -214,14 +214,14 @@ ck('712 同意 B 侧收到 703 且含自己组', !!b703j && (b703j.d?.ginfoList 
 ck('712 同意 B 侧 myApplyStatus 归零', Number(b703j?.d?.myApplyStatus ?? -1) === 0);
 ck('712 同意后 A 收 713 空列表', (last(A, 713)?.d?.playerInfo ?? []).length === 0);
 
-// 6) 705 准备 / 取消准备（跨连接 ready 列表）
-clearAll();
-await B.send(705, { mapId: 'tf1001', roomId, type: 1 });
-ck('705 准备 -> code=0', Number(last(B, 705)?.code ?? -1) === 0);
-ck('705 准备 A 侧 ready 含 B', (last(A, 703)?.d?.ready ?? []).map(String).includes(p2.id));
+// 6) 705 准备 / 取消准备（跨连接 ready 列表；与 1.0.486 对齐：type=0 准备 / type=1 取消）
 clearAll();
 await B.send(705, { mapId: 'tf1001', roomId, type: 0 });
-ck('705 取消准备 A 侧 ready 清空', (last(A, 703)?.d?.ready ?? []).length === 0);
+ck('705 准备(type=0) -> code=0', Number(last(B, 705)?.code ?? -1) === 0);
+ck('705 准备 A 侧 ready 含 B', (last(A, 703)?.d?.ready ?? []).map(String).includes(p2.id));
+clearAll();
+await B.send(705, { mapId: 'tf1001', roomId, type: 1 });
+ck('705 取消准备(type=1) A 侧 ready 清空', (last(A, 703)?.d?.ready ?? []).length === 0);
 
 // 7) 717 伙伴/佣兵列表
 clearAll();

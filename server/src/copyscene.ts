@@ -200,12 +200,19 @@ export interface TeamFubenBody {
 /** TeamFuBenPlayer：FuBenTeam{teamGroup: FuBenTeamSing[], iszhuzhan}，一车最多 5 人。 */
 export function teamFubenBody(self: ScenePeer, peers: ScenePeer[], leaderId: string, opts: { zhuZhan?: boolean } = {}): TeamFubenBody {
   const me = self.player;
+  const range2 = COPY_VIEW_RANGE * COPY_VIEW_RANGE;
   const others = peers.filter((q) => q !== self && q.player);
   const ordered = me ? [self, ...others] : others;
   const group = ordered.slice(0, 5).filter((q) => q.player).map((q) => {
     const p = q.player!;
+    let dis = 1;
+    if (q !== self) {
+      const dx = (q.px ?? 0) - (self.px ?? 0);
+      const dy = (q.py ?? 0) - (self.py ?? 0);
+      dis = dx * dx + dy * dy <= range2 ? 1 : 2;
+    }
     return {
-      dis: q === self ? 1 : 2,
+      dis,
       name: p.name,
       id: p.id,
       vocation: p.vocation,

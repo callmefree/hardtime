@@ -40,7 +40,7 @@ import {
   gjBlankSetMapId, gjCapDefaultMs, gjInfoFields, gjLeftMs, gjNoteKill, gjRunOf, gjSettle, gjSettleExpired, gjStart, gjState, gjStatsBody,
 } from './tuoguanstate.ts';
 import {
-  allRooms, applicantsOf, applyToRoom, createRoom, dealApplies, getRoom, groupPlayers, isMember,
+  allRooms, applicantsOf, applyToRoom, createRoom, dealApplies, disconnectFromRoom, getRoom, groupPlayers, isAllReady, isMember,
   kickFromRoom, leaveRoom, memberOf, partnerCatalog, partnerPlayers, removeRoom, removeRobotFromRoom,
   addRobotToRoom, roomPayload, setFollow, setReadyOf, type RoomState,
 } from './rooms.ts';
@@ -84,7 +84,7 @@ import { getMount, loadMaJiuLv } from './mounts.ts';
 import { hcCheck, hcCostIds, hcCurrencyField, hcMaxCount, hcSpend } from './hecheng.ts';
 import { mountActivate, mountInfoPayload, mountSetRiding, mountUpgrade } from './mountride.ts';
 import { loadAuctionSeeds, listingInfo, type Listing } from './auction.ts';
-import { AOI_RADIUS, mpClamp, mpJoin, mpLeave, mpRoster, mpSetEmit, mpSetKeyResolver, mpTargets, mpTargetsOf, sceneKeyOf } from './multiplayer.ts';
+import { AOI_RADIUS, mpClamp, mpJoin, mpLeave, mpRoster, mpSetEmit, mpSetKeyResolver, mpTargets, mpTargetsOf } from './multiplayer.ts';
 // 第 189 轮 Batch-A1：世界视图与角色状态推送载荷（14/16/19/21/24/28/31/32/33/34/37）
 import { wvAroundTrap, wvIdMsg, wvInt2Msg, wvItemsResp, wvMapChangeRes, wvMoveReq, wvParamChangeResp, wvPlayerStyle, wvPositionResp } from './worldview.ts';
 import { chatRecipients, CHAT } from './chat.ts';
@@ -1457,20 +1457,63 @@ function fubenExit(ctx: Ctx, room: RoomState, targetId: string, msgId: number, u
     mpLeave(ctx);
   }
   broadcastRoom(room, ctx);
+  maybeLaunchRoom(room, ctx);
   ctx.log("FUBEN ROOM " + msgId + " LEAVE " + room.roomId + " " + target + " (" + room.members.length + "/" + room.playersNum + ")");
 }
 
-/** 开始副本（797 StartGame）：置 startedAt + join=1，扇 S2C_797 后刷一次房态。 */
+/** 房内全员准备就绪后统一切入 `${mapId}#r:${roomId}`（保留 c.roomId）。 */
+function maybeLaunchRoom(room: RoomState, trigger?: Ctx): boolean {
+  if (!room.startedAt || room.launchedAt) return false;
+  const def = getMap(room.mapId);
+  if (!def) return false;
+  if (!isAllReady(room, onlineIds())) return false;
+  room.launchedAt = Date.now();
+  const peers = roomPeers(liveCtxs, room.roomId, trigger ? [trigger] : []);
+  for (const c of peers) {
+    c.roomId = room.roomId;
+    enterMapAt(c, room.mapId, def.x, def.y, 0);
+  }
+  trigger?.log(`ROOM LAUNCH ${room.roomId} map=${room.mapId} peers=${peers.length}`);
+  return true;
+}
+
+/** 退出副本场景时清理房态：全部成员离开后回收房间，避免幽灵房残留。 */
+function leaveRoomInstanceOnExit(ctx: Ctx, oldRoomId: string): void {
+  const rid = String(oldRoomId ?? '').trim();
+  if (!rid) return;
+  const room = getRoom(rid);
+  if (!room) return;
+  const p = ctx.player;
+  if (p) leaveRoom(room, p.id);
+  const stillIn = roomPeers(liveCtxs, rid);
+  if (!stillIn.length || !room.members.length) {
+    removeRoom(rid);
+    ctx.log(`ROOM CLEANUP ${rid} (all exited)`);
+  } else {
+    if (p && room.leaderId === p.id) room.leaderId = room.members[0].id;
+    broadcastRoom(room);
+  }
+}
+
+/** 开始副本（309/709/797 StartGame）：清准备列表并置 startedAt + join=1，扇通知后刷房态，等全员点准备切图。 */
 function fubenStart(ctx: Ctx, room: RoomState, msgId: number, uuid: number): void {
   const meId = String(ctx.player?.id ?? '');
   if (ctx.player && room.leaderId !== meId) return ackCode(ctx, msgId, -1, uuid);
   room.startedAt = Date.now();
+  room.launchedAt = 0;
   room.join = 1;
+  room.ready = [];
   ackCode(ctx, msgId, 0, uuid);
   const peers = roomPeers(liveCtxs, room.roomId, [ctx]);
-  for (const c of peers) c.push(797, { mapId: room.mapId, roomId: room.roomId }, 0, 0);
+  if (msgId === 309) {
+    for (const c of peers) c.push(309, { mapId: room.mapId, roomId: room.roomId }, 0, 0);
+  } else if (msgId === 709) {
+    for (const c of peers) c.push(709, { mapId: room.mapId, roomId: room.roomId }, 0, 0);
+  } else {
+    for (const c of peers) c.push(797, { mapId: room.mapId, roomId: room.roomId }, 0, 0);
+  }
   broadcastRoom(room, ctx);
-  ctx.log("FUBEN ROOM START " + room.roomId + " map=" + room.mapId + " ceng=" + Number(room.ceng ?? 0) + " peers=" + peers.length);
+  ctx.log("FUBEN ROOM START " + room.roomId + " msg=" + msgId + " map=" + room.mapId + " ceng=" + Number(room.ceng ?? 0) + " peers=" + peers.length);
 }
 
 /** 申请/加入（783 带密码加入、785 大秘境申请、322 普通房申请共用）：走 applyToRoom 的统一校验链。
@@ -2827,31 +2870,41 @@ const handlers: Record<number, Handler> = {
     broadcastRoom(room, ctx);
     ctx.log(`ROOM JOIN ${room.roomId} ${p.name}（${room.members.length}/${room.playersNum}）`);
   },
-  // 305 准备/取消准备（客户端 {str:roomId?, it:0/1}）——按 ready 列表记录
-  305: (d, ctx, _uuid) => {
+  // 305 准备/取消准备（JoinRoom{mapId,roomId,type}；1.0.486 语义 0=准备 / 1=取消；proto3 省略 0）
+  305: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (!p) return;
-    const room = getRoom(String(d?.str ?? d?.roomId ?? ctx.roomId ?? ''));
-    if (!room) return;
-    const i = room.ready.indexOf(p.id);
-    if (i >= 0) room.ready.splice(i, 1); else room.ready.push(p.id);
+    if (!p) return ackCode(ctx, 305, -1, uuid);
+    const room = getRoom(String(d?.roomId ?? d?.str ?? ctx.roomId ?? ''));
+    if (!room || !isMember(room, p.id)) return ackCode(ctx, 305, -1, uuid);
+    const rawType = d?.type !== undefined ? Number(d.type) : (d?.it !== undefined ? Number(d.it) : 0);
+    const ready = setReadyOf(room, p.id, rawType);
+    ackCode(ctx, 305, 0, uuid);
     broadcastRoom(room, ctx);
-    ctx.log(`ROOM READY ${room.roomId} ${p.name} -> ${room.ready.includes(p.id)}`);
+    ctx.log(`ROOM READY ${room.roomId} ${p.name} -> ${ready}`);
+    maybeLaunchRoom(room, ctx);
   },
-  // 306/307 踢人
-  306: (d, ctx, _uuid) => kickRoom(d, ctx),
-  307: (d, ctx, _uuid) => kickRoom(d, ctx),
+  // 306/307 退出/踢人/解散（与 791 共用 fubenExit / fubenDissolve）
+  306: (d, ctx, uuid) => {
+    const room = getRoom(String(d?.roomId ?? ctx.roomId ?? ''));
+    if (!room) return ackCode(ctx, 306, -1, uuid);
+    const target = String(d?.playerId ?? '');
+    if (!target) fubenDissolve(ctx, room, 306, uuid);
+    else fubenExit(ctx, room, target, 306, uuid);
+  },
+  307: (d, ctx, uuid) => {
+    const room = getRoom(String(d?.roomId ?? ctx.roomId ?? ''));
+    if (!room) return ackCode(ctx, 307, -1, uuid);
+    const target = String(d?.playerId ?? '');
+    if (!target) fubenDissolve(ctx, room, 307, uuid);
+    else fubenExit(ctx, room, target, 307, uuid);
+  },
   // 308 是服务端推送（被踢通知），客户端不会发；保留空实现避免落进通用兜底
   308: (_d, ctx, uuid) => ctx.send(308, { mapId: '', roomId: '', playerId: '' }, 0, uuid),
-  // 309 开始副本 → 房间置 join=1
+  // 309 开始副本 → 清准备并置 join=1，扇 S2C_309 给全房打开准备确认框
   309: (d, ctx, uuid) => {
     const room = getRoom(String(d?.roomId ?? ctx.roomId ?? ''));
-    // 第 189 轮 Batch-A5：无房间时必须回码，否则客户端 FubenRoomDlg 的 startGame 回调永远等不到。
     if (!room) return ackCode(ctx, 309, -1, uuid);
-    room.join = 1;
-    broadcastRoom(room, ctx);
-    ctx.log(`ROOM START ${room.roomId} map=${room.mapId}`);
-    ctx.ack(309, uuid);
+    fubenStart(ctx, room, 309, uuid);
   },
   // 310 匹配（单机：直接建一个房间当成匹配成功）
   310: (d, ctx, uuid) => {
@@ -2951,16 +3004,17 @@ const handlers: Record<number, Handler> = {
     if (!res.joined) pushApplyList(room);
     ctx.log(`TEAM ROOM APPLY ${room.roomId} ${p.name} -> ${res.reason}（${room.members.length}/${room.playersNum}）`);
   },
-  // 705 准备/取消准备（JoinRoom{type 0 取消 / 1 准备}）
+  // 705 准备/取消准备（JoinRoom{type 0 准备 / 1 取消准备}；proto3 省略 type=0 为 undefined）
   705: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return;
     const room = getRoom(String(d?.roomId ?? ctx.roomId ?? ''));
     if (!room || !isMember(room, p.id)) return ackCode(ctx, 705, -1, uuid);
-    const ready = setReadyOf(room, p.id, d?.type === undefined ? undefined : Number(d.type));
+    const ready = setReadyOf(room, p.id, d?.type === undefined ? 0 : Number(d.type));
     ackCode(ctx, 705, 0, uuid);
     broadcastRoom(room, ctx);
     ctx.log(`TEAM ROOM READY ${room.roomId} ${p.name} -> ${ready}`);
+    maybeLaunchRoom(room, ctx);
   },
   // 706 退出房间（KickRoom{playerId}）：当事人收 S2C_708 关界面
   706: (d, ctx, uuid) => {
@@ -2984,6 +3038,7 @@ const handlers: Record<number, Handler> = {
       ctx.log(`TEAM ROOM DISSOLVE ${room.roomId}（房主离队）peers=${peers.length}`);
     } else {
       broadcastRoom(room, ctx);
+      maybeLaunchRoom(room, ctx);
       ctx.log(`TEAM ROOM LEAVE ${room.roomId} ${target}（${room.members.length}/${room.playersNum}）`);
     }
   },
@@ -3019,22 +3074,11 @@ const handlers: Record<number, Handler> = {
     broadcastRoom(room, ctx);
     ctx.log(`TEAM ROOM KICK ${room.roomId} ${targetId} ok=${ok}`);
   },
-  // 709 开始副本（StartGame → 无响应类型，S2C_709 通知全房，客户端 0==code 关界面）
+  // 709 开始副本（StartGame → 无响应类型，S2C_709 通知全房，客户端 0==code 打开准备倒计时框）
   709: (d, ctx, uuid) => {
-    const p = ctx.player;
     const room = getRoom(String(d?.roomId ?? ctx.roomId ?? ''));
     if (!room) return ackCode(ctx, 709, -1, uuid);
-    if (p && room.leaderId !== p.id) {
-      ctx.log(`TEAM ROOM 709 DENY ${room.roomId} ${p.name}（非房主）`);
-      return ackCode(ctx, 709, -1, uuid);
-    }
-    room.startedAt = Date.now();
-    room.join = 1; // 开始后不再自由加入
-    const peers = roomPeers(liveCtxs, room.roomId, [ctx]);
-    for (const c of peers) c.push(709, { mapId: room.mapId, roomId: room.roomId }, 0, 0);
-    // 同步一次房间状态：客户端靠 canReady=0 把「准备/开始」按钮置灰
-    broadcastRoom(room, ctx);
-    ctx.log(`TEAM ROOM START ${room.roomId} map=${room.mapId} peers=${peers.length} ready=${room.ready.length}`);
+    fubenStart(ctx, room, 709, uuid);
   },
   // 710 组队副本匹配 / 取消（RoomMatch{mapId, types[], type}；msgmap 无 resp 类型 ⇒ ack）
   //   type 0 开始：登记匹配态 + 本地建单人大厅（本服无跨玩家撮合引擎，与已实现的 C2S_310 同口径）
@@ -4058,6 +4102,10 @@ const handlers: Record<number, Handler> = {
       ctx.log("FUBEN REPLAY 347 " + p.name + " reject=" + (chk.reason ?? "-") + " room=" + room.roomId);
       return;
     }
+    if (room.launchedAt && chk.action === "enter") {
+      room.launchedAt = 0;
+      room.ready = [];
+    }
     ctx.send(347, roomPayload(room, String(p.id)), 0, uuid);
     ctx.log("FUBEN REPLAY 347 " + p.name + " room=" + room.roomId + " action=" + chk.action + " alloc=" + room.allocationType);
   },
@@ -4071,9 +4119,8 @@ const handlers: Record<number, Handler> = {
     if (!room || plan.code !== 0) return ackCode(ctx, 348, -1, uuid);
     let dissolved = false;
     if (plan.action === "ready") {
-      // ⚠ 348 的 type 与 705 语义相反：705 是 0=取消/1=准备，348 是 0=准备/1=拒绝。
-      //   必须硬写 1（置为已准备），不能把 348 的 type 直接透传给 setReadyOf。
-      setReadyOf(room, String(p.id), 1);
+      // r321：与 705/305/793 统一为 0=准备 / 1=拒绝
+      setReadyOf(room, String(p.id), 0);
     } else if (plan.leave) {
       if (!room.rejects.includes(String(p.id))) room.rejects.push(String(p.id));
       dissolved = leaveRoom(room, String(p.id)).dissolved;
@@ -4082,7 +4129,10 @@ const handlers: Record<number, Handler> = {
       if (dissolved) removeRoom(room.roomId);
     }
     ackCode(ctx, 348, 0, uuid);
-    if (plan.broadcast && !dissolved) broadcastRoom(room, ctx);
+    if (plan.broadcast && !dissolved) {
+      broadcastRoom(room, ctx);
+      maybeLaunchRoom(room, ctx);
+    }
     ctx.log("FUBEN READY 348 " + p.name + " " + (plan.action ?? "-") + " room=" + room.roomId + " ready=" + room.ready.length + " dissolved=" + (dissolved ? 1 : 0));
   },
   // 346 再来一次 / 战斗回放（无请求体 → Room）：有房回房态，单刷回最小可用 Room
@@ -4198,18 +4248,18 @@ const handlers: Record<number, Handler> = {
     ctx.push(792, null, 0, uuid);
     ctx.log("DAMIJING BOSS 792 ack");
   },
-  // 793 准备/取消准备（JoinRoom{mapId,roomId,type}）：无响应类型 → 空帧 + 全房广播
+  // 793 准备/取消准备（JoinRoom{mapId,roomId,type}；0=准备 / 1=取消；proto3 省略 0）：无响应类型 → 空帧 + 全房广播
   793: (d, ctx, uuid) => {
     if (!isHot()) return ackCode(ctx, 793, 0, uuid);
     const pl = ctx.player;
     if (!pl) return ackCode(ctx, 793, -1, uuid);
     const room = getRoom(String(d?.roomId ?? ctx.roomId ?? ""));
-    if (!room) return ackCode(ctx, 793, -1, uuid);
-    const i = room.ready.indexOf(pl.id);
-    if (i >= 0) room.ready.splice(i, 1); else room.ready.push(pl.id);
+    if (!room || !isMember(room, pl.id)) return ackCode(ctx, 793, -1, uuid);
+    const ready = setReadyOf(room, pl.id, d?.type === undefined ? 0 : Number(d.type));
     ctx.push(793, null, 0, uuid);
     broadcastRoom(room, ctx);
-    ctx.log("DAMIJING READY 793 " + room.roomId + " " + pl.name + " -> " + room.ready.includes(pl.id));
+    ctx.log("DAMIJING READY 793 " + room.roomId + " " + pl.name + " -> " + ready);
+    maybeLaunchRoom(room, ctx);
   },
   // 798 BOSS 实时血量（IdMsg{str: mapId} → DmjCopyMapMonster）：bossInfo 必须 >= 1 行
   // （FubenView 直接读 bossInfo[0].death），leftime 必须是能 Number 的字符串
@@ -12598,11 +12648,14 @@ const handlers: Record<number, Handler> = {
     const mapId = String(p.mapId ?? '');
     // 第 269 轮：安全复活（type!=0）在副本里必须「复活 + 离开副本」，否则回到首领堆里 2 秒再死，
     // 形成死亡循环（真机实测：暗熔之国 f1011 原地复活 3 次全部秒死）。原地复活（type==0）保持原地。
-    if (type !== 0 && (isCopyMap(mapId) || isActFuBen(mapId))) {
+    if (type !== 0 && (isCopyMap(mapId) || isActFuBen(mapId) || fwIsTeamMap(mapId))) {
       revivePlayer(ctx, `client type=${type} exit`, undefined);
       const back = getMap(String(p.returnMapId ?? '')) ? String(p.returnMapId) : 'm1001';
+      const oldRoom = String(ctx.roomId ?? '');
       ctx.roomId = undefined;
       enterMapAt(ctx, back, NaN, NaN, uuid);
+      leaveRoomInstanceOnExit(ctx, oldRoom);
+      if (oldRoom && mapId !== back) broadcastCopyViewAt(mapId, oldRoom, String(p.id), String(p.guild?.id ?? ''));
       ctx.log(`RELIVE EXIT ${mapId} -> ${back}`);
       return;
     }
@@ -13357,8 +13410,11 @@ const handlers: Record<number, Handler> = {
     // returnMapId 可能是历史遗留的未知地图（例如活动图未登记进 MapConfig）→ 回主城兜底
     const back = getMap(String(p.returnMapId ?? '')) ? String(p.returnMapId) : 'm1001';
     ctx.log(`FUBEN LEAVE ${String(d?.str ?? '')} -> ${back}`);
+    const oldRoom = String(ctx.roomId ?? '');
     ctx.roomId = undefined;
     enterMapAt(ctx, back, NaN, NaN, uuid);
+    leaveRoomInstanceOnExit(ctx, oldRoom);
+    if (oldRoom && from !== back) broadcastCopyViewAt(from, oldRoom, String(p.id), String(p.guild?.id ?? ''));
   },
   // C2S_331 IdMsg{str:itemid}：团本额外奖励面板（客户端收到 202/216/799 且当前图是团本时自动发一次）
   // 注意：绝不能在这里回推 202/216/799 —— 客户端会再发 331，形成无限回环。
@@ -17480,7 +17536,7 @@ function sceneTierOf(mapId: string, roomId: string, playerId: string, guildId: s
   const rid = String(roomId ?? '').trim();
   const pid = String(playerId ?? '');
   const gid = String(guildId ?? '').trim();
-  const copyLike = isCopyMap(mid) || isActFuBen(mid) || isMoTaMap(mid) || mid === PLOT_MAP;
+  const copyLike = isCopyMap(mid) || isActFuBen(mid) || isMoTaMap(mid) || fwIsTeamMap(mid) || mid === PLOT_MAP;
   if (copyLike) {
     if (rid) return { tier: 'room', key: `${mid}#r:${rid}` };
     return { tier: 'solo', key: `${mid}#p:${pid}` };
@@ -17559,10 +17615,10 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
   if (fubenRowOf(mapId)) fsReset(p, mapId);
   // 第 207 轮：公会龙 / 终极 Boss 图同样要记住回城图（它们不是 isCopyMap）
   if (glSceneOfMap(mapId) && !glSceneOfMap(prevMap)) p.returnMapId = prevMap || 'm1001';
-  // 第 259 轮：TBC 活动副本（S_f1019/20/21）不是 isCopyMap（前缀 S_ 不匹配 /^f\d+/），
+  // 第 259 轮：TBC 活动副本（S_f1019/20/21）与团本（T_f*/T_syf*）不是 isCopyMap（前缀不匹配 /^f\d+/），
   //   但同样要记回城图、复位通关标记与计时，否则打完不结算、退出回不去。
-  if (isCopyMap(mapId) || isActFuBen(mapId)) {
-    if (!isCopyMap(prevMap) && !isActFuBen(prevMap)) p.returnMapId = prevMap || 'm1001';
+  if (isCopyMap(mapId) || isActFuBen(mapId) || fwIsTeamMap(mapId)) {
+    if (!isCopyMap(prevMap) && !isActFuBen(prevMap) && !fwIsTeamMap(prevMap)) p.returnMapId = prevMap || 'm1001';
     // r320：fubenCleared 仍是「本连接已领过本次进图奖励」的缓存，真源在 scene.clearedBy
     //（同房间两人各领一次、同一实例不重复领）。
     ctx.fubenCleared = false;
@@ -17636,10 +17692,10 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
   }
   mpJoin(ctx);
   ctx.log(`ENTER MAP ${mapId} ${def.name} res=${def.resId} at ${px},${py}`);
-  // 第 82 轮：进副本立刻把在场名单扇给同实例的伙伴（普通图 320 / 大秘境 789）；
+  // 第 82 轮：进副本立刻把在场名单扇给同实例的伙伴（普通图 320 / 大秘境 789 / 团本 330）；
   // 若上一张图也是副本，再扇一次旧场景，让留下的人看到自己离开
-  if (isCopyMap(mapId)) broadcastCopyView(ctx);
-  if (prevMap && prevMap !== mapId) broadcastCopyViewAt(prevMap, prevRoom);
+  if (isCopyMap(mapId) || fwIsTeamMap(mapId)) broadcastCopyView(ctx);
+  if (prevMap && prevMap !== mapId) broadcastCopyViewAt(prevMap, prevRoom, String(p.id), String(p.guild?.id ?? ''));
   ctx.bcastUntil = Date.now() + 40000;
   ctx.bcastAt = 0;
   const spawnT = setTimeout(() => spawnForMap(ctx), 1600);
@@ -18149,6 +18205,15 @@ function enterRole(ctx: Ctx, id: string, uuid: number, opts?: { viaReconnect?: b
     pushBuff(ctx, 'pvp_jianshang', -1);
     pushExtend(ctx);
     pushRedPoint(ctx);
+    if (opts?.viaReconnect && !ctx.roomId) {
+      const activeRoom = allRooms().find(
+        (r) => (r.launchedAt ?? 0) > 0 && r.mapId === String(p.mapId ?? '') && r.members.some((m) => m.id === p.id),
+      );
+      if (activeRoom) {
+        ctx.roomId = activeRoom.roomId;
+        ctx.log(`RECONNECT ROOM RESTORE ${activeRoom.roomId} map=${activeRoom.mapId} player=${p.id}`);
+      }
+    }
     mpJoin(ctx);
     broadcastArenaRank();
     socialBroadcastOnline(p, true);
@@ -18202,8 +18267,11 @@ function tbReliveExit(msgId: number, ctx: Ctx, uuid: number): void {
   const from = String(p.mapId ?? '');
   if (ctx.dead) revivePlayer(ctx, 'tb-relive ' + msgId);
   const back = getMap(String(p.returnMapId ?? '')) ? String(p.returnMapId) : 'm1001';
+  const oldRoom = String(ctx.roomId ?? '');
   ctx.roomId = undefined;
   enterMapAt(ctx, back, NaN, NaN, uuid);
+  leaveRoomInstanceOnExit(ctx, oldRoom);
+  if (oldRoom && from !== back) broadcastCopyViewAt(from, oldRoom, String(p.id), String(p.guild?.id ?? ''));
   ctx.log(`TB RELIVE EXIT ${msgId} from=${from} -> ${back}`);
 }
 
@@ -19027,6 +19095,24 @@ wss.on('connection', (ws, req) => {
       }
     }
     mpLeave(ctx);
+    // r321 Stage 1：断线按房态分流 —— 未进本的大厅/准备窗踢出离线者并移交房主/复检准备；
+    // 已进本时若尚有在线队友则保留占位供重连，全员均离线则回收房间。
+    if (gone && ctx.roomId) {
+      const rid = String(ctx.roomId).trim();
+      const room = getRoom(rid);
+      if (room) {
+        const res = disconnectFromRoom(room, gone.id, onlineIds());
+        if (!res.launched) ctx.roomId = '';
+        if (res.empty) {
+          removeRoom(rid);
+          ctx.log(`ROOM CLOSE CLEANUP ${rid} gone=${gone.id} launched=${res.launched ? 1 : 0}`);
+        } else {
+          broadcastRoom(room);
+          if (!res.launched && room.startedAt > 0) maybeLaunchRoom(room);
+          ctx.log(`ROOM CLOSE HANDOFF ${rid} gone=${gone.id} leader=${room.leaderId} members=${room.members.length}`);
+        }
+      }
+    }
     // 第 82 轮：退出副本后让留下的伙伴刷新在场名单（ctx 已出 liveCtxs，不会算进 peers）
     broadcastCopyView(ctx);
     if (wasPlayer) broadcastArenaRank();
@@ -19182,24 +19268,23 @@ function roomPushId(): number {
 }
 
 /** 某个玩家 id 当前在线的所有连接（同一账号可能多开，全部要通知） */
-/** 第 82 轮：同场景在线连接。副本（f 前缀图）按 roomId 拆实例，与 AOI 广播同口径。 */
+/** r321 Stage 1：同场景在线连接，改走四层 sceneKeyFor（修复 fmj* 跨房串人与 T_f* 不互通）。 */
 function scenePeersOf(ctx: Ctx): Ctx[] {
-  const key = sceneKeyOf(String(ctx.player?.mapId ?? ''), String(ctx.roomId ?? ''));
-  return [...liveCtxs].filter((c) => {
-    if (!c.player) return false;
-    return sceneKeyOf(String(c.player.mapId ?? ''), String(c.roomId ?? '')) === key;
-  });
+  const key = sceneKeyFor(ctx);
+  return [...liveCtxs].filter((c) => !!c.player && sceneKeyFor(c) === key);
 }
 
-/** 视野载荷的上下文参数：楼层/队长/挑战标记来自房间态，击杀数取自本连接活怪表。 */
+/** 视野载荷的上下文参数：楼层/队长/挑战标记来自房间态，击杀数取自场景共享怪表。 */
 function copyViewOptsOf(ctx: Ctx): CopyViewOpts {
   const room = ctx.roomId ? getRoom(ctx.roomId) : null;
+  const mapId = String(ctx.player?.mapId ?? '');
+  const bossSet = new Set(fubenRowOf(mapId)?.boss ?? []);
   const dead = [...ctx.monsters.values()].filter((m) => m.dead);
   return {
     floor: Number(room?.ceng ?? 0) || 0,
     leaderId: String(room?.leaderId ?? ctx.player?.id ?? ''),
     isChallenge: Number(room?.isChallenge ?? 0) || 0,
-    bossKill: dead.filter((m) => /^Bs/.test(String(m.tId ?? ''))).length,
+    bossKill: dead.filter((m) => (bossSet.size ? bossSet.has(String(m.tId ?? '')) : /^Bs/.test(String(m.tId ?? '')))).length,
     monsterKill: dead.length,
   };
 }
@@ -19215,15 +19300,21 @@ function isCopyMap(mapId: string): boolean {
   return isDungeonMap(id) || isBigMiJingMap(id);
 }
 
-/** 按场景键扇出副本视野：普通图推 S2C_320，大秘境图推 S2C_789（客户端两号都挂同一个 updatePlayers）。 */
-function broadcastCopyViewAt(mapId: string, roomId: string): void {
-  if (!isCopyMap(mapId)) return;
-  const key = sceneKeyOf(String(mapId ?? ''), String(roomId ?? ''));
-  const peers = [...liveCtxs].filter((c) => {
-    if (!c.player) return false;
-    return sceneKeyOf(String(c.player.mapId ?? ''), String(c.roomId ?? '')) === key;
-  });
+/** 按四层场景键扇出副本视野：普通图推 S2C_320，大秘境推 S2C_789，团本推 S2C_330。 */
+function broadcastCopyViewAt(mapId: string, roomId: string, playerId = '', guildId = ''): void {
+  const isTeam = fwIsTeamMap(mapId);
+  if (!isCopyMap(mapId) && !isTeam) return;
+  const rid = String(roomId ?? '').trim();
+  if (!rid && !playerId) return;
+  const key = sceneTierOf(mapId, rid, playerId, guildId).key;
+  const peers = [...liveCtxs].filter((c) => !!c.player && sceneKeyFor(c) === key);
   if (!peers.length) return;
+  if (isTeam) {
+    const leaderId = String(getRoom(rid)?.leaderId ?? peers[0].player?.id ?? '');
+    for (const c of peers) c.push(330, teamFubenBody(c as unknown as ScenePeer, peers as unknown as ScenePeer[], leaderId), 0, 0);
+    peers[0].log("COPY VIEW SYNC 330 map=" + mapId + " peers=" + peers.length);
+    return;
+  }
   const msgId = isBigMiJingMap(mapId) ? 789 : 320;
   for (const c of peers) c.push(msgId, copyViewBody(c as unknown as ScenePeer, peers as unknown as ScenePeer[], copyViewOptsOf(c)), 0, 0);
   peers[0].log("COPY VIEW SYNC " + msgId + " map=" + mapId + " peers=" + peers.length);
@@ -19232,7 +19323,7 @@ function broadcastCopyViewAt(mapId: string, roomId: string): void {
 function broadcastCopyView(trigger: Ctx): void {
   const p = trigger.player;
   if (!p) return;
-  broadcastCopyViewAt(String(p.mapId ?? ''), String(trigger.roomId ?? ''));
+  broadcastCopyViewAt(String(p.mapId ?? ''), String(trigger.roomId ?? ''), String(p.id ?? ''), String(p.guild?.id ?? ''));
 }
 
 /** 年兽/特殊副本倒计时族（752/1417/1496/1642/1786/1822/1843）：载荷同构，只是 msgId 不同。 */
@@ -19422,12 +19513,12 @@ function pushApplyList(room: RoomState): void {
 
 /** 把一次房间状态变更扇出给同房间的所有在线连接（外加触发者，例如还没入队的申请人）。
  * 每个连接拿到的载荷是「按自己算的」——myApplyStatus 只有申请者本人是 1。 */
-function broadcastRoom(room: RoomState, trigger: Ctx): void {
-  const peers = roomPeers(liveCtxs, room.roomId, [trigger]);
+function broadcastRoom(room: RoomState, trigger?: Ctx): void {
+  const peers = roomPeers(liveCtxs, room.roomId, trigger ? [trigger] : []);
   // 房态推送号：大秘境/普通副本房（782 建的）写死 303，其余按协议表选（HOT 703 / OLD 303）
   const msgId = room.pushId ?? roomPushId();
   for (const c of peers) c.push(msgId, roomPayload(room, String(c.player?.id ?? '')), 0, 0);
-  trigger.log(`ROOM SYNC ${room.roomId} -> ${peers.length} peer(s) via S2C_${msgId}`);
+  trigger?.log(`ROOM SYNC ${room.roomId} -> ${peers.length} peer(s) via S2C_${msgId}`);
 }
 
 function sendRoomList(ctx: Ctx, uuid: number, mapId: string): void {
@@ -19440,17 +19531,6 @@ function sendRoomList(ctx: Ctx, uuid: number, mapId: string): void {
   if (msgId === 701) ctx.send(701, body, 0, uuid);
   else ctx.send(301, body, 0, uuid);
   ctx.log(`ROOM LIST ${msgId} map=${mapId || '*'} n=${list.length}`);
-}
-
-function kickRoom(d: Record<string, unknown> | null, ctx: Ctx): void {
-  const room = getRoom(String((d as any)?.roomId ?? ctx.roomId ?? ''));
-  if (!room) return;
-  const target = String((d as any)?.playerId ?? '');
-  room.members = room.members.filter((m) => m.id !== target);
-  ctx.send(308, { mapId: room.mapId, roomId: room.roomId, playerId: target }, 0, 0);
-  broadcastRoom(room, ctx);
-  if (!room.members.length) removeRoom(room.roomId);
-  ctx.log(`ROOM KICK ${room.roomId} ${target}`);
 }
 
 function fubenRewards(mapId: string): { exp: number; money: number; rewards: { tId: string; count: number }[] } {

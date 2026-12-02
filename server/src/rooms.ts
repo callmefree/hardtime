@@ -13,7 +13,7 @@
  *   702 CreateRoom → Room（TeamFubenCreateRoomDlg 建房后写 myRoomData 并开 TeamFubenRoomDlg）
  *   703 IdMsg → Room（TeamFubenManager.openFBRoom 查房；同 id 也是房间全量推送 S2C_703）
  *   704 JoinRoom 申请/直接加入（join==0 直接入队，join==1 进申请列表，等 712 处理）
- *   705 JoinRoom{type 0/1} 取消准备/准备
+ *   705 JoinRoom{type 0/1} 准备/取消准备（与客户端 1.0.486 对齐：0=准备，1=取消）
  *   706 KickRoom 退出房间（回包 706，S2C_708 通知被踢/房员变动）
  *   707 KickRoom 解散（无 playerId）或踢人（带 playerId），S2C_708 通知当事人
  *   709 StartGame 开始副本 → S2C_709 通知全房
@@ -89,6 +89,8 @@ export interface RoomState {
   rejects: string[];
   /** 开始时间戳（0 = 未开始；非 0 后拒绝新申请） */
   startedAt: number;
+  /** 全员准备后统一切图时间戳（0 = 尚未进本；>0 = 已全员进本） */
+  launchedAt?: number;
   /** 第 81 轮：大秘境层数（Room.ceng；FubenConfig.maxCeng>0 的图才用） */
   ceng?: number;
   /** 第 81 轮：大秘境挑战模式（Room.isChallenge，0 普通 / 1 挑战；客户端 title 文案二选一） */
@@ -149,6 +151,7 @@ export function createRoom(
     invites: [],
     rejects: [],
     startedAt: 0,
+    launchedAt: 0,
     ceng: Number(opts.ceng ?? 0),
     isChallenge: Number(opts.isChallenge ?? 0),
     miJingSeason: Number(opts.miJingSeason ?? 0),
@@ -351,13 +354,70 @@ export function dealApplies(room: RoomState, targetId: string, agree: boolean): 
   return n;
 }
 
-/** 705：准备/取消准备。type 缺省时按取反处理（OLD 305 的老语义）。 */
+/** 705/305/793/348：准备/取消准备。与 1.0.486 真客户端对齐：0=准备，1=取消；缺省时按取反处理。 */
 export function setReadyOf(room: RoomState, playerId: string, type?: number): boolean {
   const idx = room.ready.indexOf(playerId);
-  const want = type === undefined ? idx < 0 : Number(type) === 1;
+  const want = type === undefined ? idx < 0 : Number(type) === 0;
   if (want && idx < 0) room.ready.push(playerId);
   if (!want && idx >= 0) room.ready.splice(idx, 1);
   return want;
+}
+
+/** 房内当前在线人类成员是否全部已准备（佣兵 isrobot=1 不参与准备）。 */
+export function isAllReady(room: RoomState, onlineIds?: Set<string>): boolean {
+  const active = onlineIds
+    ? room.members.filter((m) => onlineIds.has(m.id))
+    : room.members;
+  if (!active.length) return false;
+  return active.every((m) => room.ready.includes(m.id));
+}
+
+/**
+ * 断线处理：
+ * - 大厅/准备窗（!launchedAt）：移除离线成员；空房返回 empty=true；房主掉线则移交给下一位成员。
+ * - 已进本（launchedAt>0）：若全员均已离线返回 empty=true（回收房间）；否则保留离线者占位以便 C2S_38 重连，
+ *   并在房主离线时将房主权移交给首位在线队友，防止在线队友卡死。
+ */
+export function disconnectFromRoom(
+  room: RoomState,
+  playerId: string,
+  onlineIds?: Set<string>,
+): { empty: boolean; removed: boolean; leaderChanged: boolean; launched: boolean } {
+  const pid = String(playerId ?? '');
+  const launched = Number(room.launchedAt ?? 0) > 0;
+  if (!pid) return { empty: room.members.length === 0, removed: false, leaderChanged: false, launched };
+  const oldLeader = room.leaderId;
+  if (!launched) {
+    const before = room.members.length;
+    room.members = room.members.filter((m) => m.id !== pid);
+    room.ready = room.ready.filter((x) => x !== pid);
+    room.applies.delete(pid);
+    room.invites = room.invites.filter((x) => x !== pid);
+    if (room.members.length === 0) {
+      return { empty: true, removed: before > 0, leaderChanged: false, launched: false };
+    }
+    if (room.leaderId === pid) room.leaderId = room.members[0].id;
+    return {
+      empty: false,
+      removed: room.members.length < before,
+      leaderChanged: room.leaderId !== oldLeader,
+      launched: false,
+    };
+  }
+  room.ready = room.ready.filter((x) => x !== pid);
+  const onlineMembers = onlineIds
+    ? room.members.filter((m) => m.id !== pid && onlineIds.has(m.id))
+    : room.members.filter((m) => m.id !== pid);
+  if (onlineMembers.length === 0) {
+    return { empty: true, removed: false, leaderChanged: false, launched: true };
+  }
+  if (room.leaderId === pid) room.leaderId = onlineMembers[0].id;
+  return {
+    empty: false,
+    removed: false,
+    leaderChanged: room.leaderId !== oldLeader,
+    launched: true,
+  };
 }
 
 /** 706/707：离队；房主离队 = 解散（dissolved=true）。 */

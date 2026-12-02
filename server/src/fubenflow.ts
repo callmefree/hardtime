@@ -632,7 +632,8 @@ export function ffParse348(d: unknown): Ff348Req {
   const body = (d ?? {}) as Record<string, unknown>;
   const roomId = String(body.roomId ?? '').trim();
   const mapId = String(body.mapId ?? '').trim();
-  const type = intOf(body.type, -1);
+  // proto3 defaults:false 下 type=0 会省略为 undefined，需按 0（准备）解析；显式传入非 0/1 仍拒。
+  const type = body.type === undefined ? 0 : intOf(body.type, -1);
   const action = ff348ActionOf(type);
   if (!roomId) return { ok: false, roomId, mapId, type, action, reason: 'bad_room' };
   if (!action) return { ok: false, roomId, mapId, type, action, reason: 'bad_type' };
