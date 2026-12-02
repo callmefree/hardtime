@@ -6,6 +6,7 @@
  * 内置公式，这里按手感自拟一条。
  */
 import type { PlayerRecord } from './store.ts';
+import { talentPointsTotal } from './talent.ts';
 
 /** 升到下一级需要的经验。 */
 export function maxExpOf(lv: number): number {
@@ -93,7 +94,7 @@ export function fullParamAttrsOf(
   r: ExpResult,
   zhanli = 0,
 ): Array<{ key: number; value: string }> {
-  const rec = p as PlayerRecord & { tbcLv?: number; tbcExp?: number; tbcMaxExp?: number; talentPoint?: number; verNum?: number };
+  const rec = p as PlayerRecord & { tbcLv?: number; tbcExp?: number; tbcMaxExp?: number; verNum?: number };
   return [
     { key: 20004, value: '0' },
     { key: 20005, value: '0' },
@@ -101,7 +102,9 @@ export function fullParamAttrsOf(
     { key: 20007, value: String(r.maxExp) },
     { key: 20008, value: String(p.guild ? 0 : -1) },
     { key: 20012, value: String(p.vocation ?? 1) },
-    { key: 20013, value: String(rec.talentPoint ?? 0) },
+    // r322 Stage 2：20013 = **总**天赋点（等级 × 1 + GM 追加），客户端自己减 getTalentPointFromAscription()
+    // 得剩余；旧值恒 0 会让 VocationTalentDlgUI 的加点按钮永久灰（getAllTalentPNum()-spent<=0）。
+    { key: 20013, value: String(talentPointsTotal(p)) },
     { key: 20014, value: '0' },
     { key: 20016, value: String(r.lv) },
     { key: 20024, value: String(zhanli) },

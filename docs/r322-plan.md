@@ -111,7 +111,63 @@ Stage 2 动手前按纪律核了 proto 与 client-hot 消费代码，结论如�
 | `S2C_4` tag14/15 | `LoginPlayerExtendRes`：14 = `int32 currSkillIndex`、15 = `repeated TalentMsg vTalents`（HOT/OLD **同形**，不存在两表差异） | 补齐不会打爆 `check-hot-login-extend`；空 repeated / 0 值在 protobufjs `defaults:false` 下不下发 ⇒ 四样本字段集零差异 |
 | `C2S_200` | 现状 = **伙伴技能预设**（req `IntMsg{it scene}` → `SkillYuSheList`，已实现并有日志），与天赋无关 | D3 里「200」按伙伴预设保持现状，不改语义 |
 
+**拍板结论（2026-12-03，用户逐条确认）**：
+1. `C2S_191` **授权新增天赋加点分支**：原前提「天赋侧无消费者」被实证推翻 —— `VocationTalentDlgUI.onUpgradeBtnClick()` 发的就是
+   `C2S_191{strValue:talentId,intValue:0}`，`NetClient[S2C_191]` 在 `intValue==0` 时交 `TalentManager.talentUpgrade(t)` 用 `strValue` 当 talentId 加 1 级。
+   分支只在 `strValue` 命中**本职业** `VocationTalentData.id` 时进入；`leaveMap` 的 `{strValue:mapId}` 与非天赋 id 仍走原回显。
+2. **20013 下发总点数**（不是剩余）：客户端 `initTalentData` 把 20013 直接赋给 `TotalTalentPointNum`，剩余由它自己 `总−getTalentPointFromAscription()` 算；
+   下发剩余会被二次扣减、加点按钮永久灰。
+3. `S2C_4` **tag15 `vTalents` 必须写已学天赋**（不能发空）：`TalentManager.initTalentData(res)` → `refreshTalentGameData()` 用
+   `getTalentMsgFromId(id)` 在 `res.vTalents` 里找同 id 的 `TalentMsg`，把 `lv = msg.exp` 回填 ⇒ 发空 = 重登天赋全丢。
+   TBC 天赋走 `TBCTalentManager` 的 `currOneTalents`（S2C_49 侧），与 tag15 无关，不存在「两套台账抢字段」。
+4. `talentIndex` = **ascription（天赋方案序号，`TalentOpenData.sort` 的档位）**，不是节点下标：`190 {it}` / `192 {it1}` 都是它，
+   `TalentManager.talentUse` 只切 `currentTalentIndex`；落库键用 `VocationTalentData.id`（节点）+ `p.talentIndex`（方案）。
+5. 天赋点来源 = **等级 × 1（inferred）** + GM `addtalent`；节点门槛 `needPoint` 按客户端语义当「该 ascription 累计投入门槛」，不是单次消耗。
+6. `C2S_200` 维持伙伴技能预设语义不动（无天赋消费点）。
+
 **待确认口径（阻塞 Stage 2 建模）**：
 1. 天赋点（talentPoint）获取：三张表都**没有**「按级给点」列 ⇒ 只能按级给（建议每级 1 点，**inferred**）+ GM `addtalent`；是否接受？
 2. `talentIndex` 是「职业天赋树的第 N 个节点」还是「该职业已解锁节点列表的下标」？两种映射的落库键不同（`id` vs `index`），需按 `VocationTalentData.row/col` 与客户端 `VocationTalentSubView` 的取值方式定。建议落库用 **talent id**（`VocationTalentData.id`），登录时按 `row/col` 顺序还原成客户端要的下标。
 3. `S2C_4` tag15 `vTalents` 与 tag12 `talents` 是否同一份数据的两个视图（冒险 / TBC）？本地无 TBC 天赋台账，建议 tag15 发空（不下发），只补 tag14。
+
+---
+
+## 九、Stage 2 落地记录（2026-12-03）
+
+### 9.1 代码
+
+| 文件 | 改动 |
+| --- | --- |
+| `server/src/talent.ts`（新） | 天赋表装载（`VocationTalentData` / `TalentOpenData` / `ConstantData`，CRLF 洗列名）；`talentPointsTotal`（等级×1 + extra）、`talentSpentIn`、`talentAdd`（六类拒绝：未知 id / 职业不符 / 满级 / 前置天赋 / needPoint / 点数或等级门槛 / huchi）、`talentReset`（`2×max(spent−20,0)` 封 `resetTianfu_Cost=50`，扣 `p.money` 并归零）、`talentListOf`（TalentMsg{id, exp=等级}） |
+| `server/src/skillup.ts`（新） | `SkillData` 逐级行装载；`skillUpPlan`（当前等级行的 `roleLv` 门槛 + `lvUpCostPars="10002,250"` 真花费 + `maxLv` 封顶 + 下一级行必须存在） |
+| `server/src/store.ts` | `PlayerRecord` 增 `talents` / `talentIndex` / `talentExtra` |
+| `server/src/index.ts` | ①`182` 从「只打日志」改成真扣费升级 + 推 `S2C_193`（`loginSkillList` 与登录 `pushSkills` 共用一份行）；②`191` 加天赋加点分支（仅本职业 talentId 命中时）；③`192` 真扣费重置 + 归零（`nothing-to-reset` 仍回显，扣不起钱回空 ack 防「客户端清了服务端还留着」）；④`190` 校验 ascription 后落 `p.talentIndex`；⑤`S2C_4` 补 tag14 `currSkillIndex` + tag15 `vTalents`；⑥`S2C_3` attrs 补 `20013`；⑦GM `addtalent,<n>` |
+| `server/src/progress.ts` | `S2C_24` 的 `20013` 从恒 0 改成 `talentPointsTotal(p)` |
+| `server/src/gmisc.ts` | `addtalent` 登记进 `GM_WRITE`（改玩家状态，不是只读） |
+| `server/src/rooms.ts` + `index.ts` | 房间成员补 `equipList`/`cpEquipList`/`currEquipUse`（`roomPayload` 新增可选 `detailOf` 解析器，302/303/310/311/702/703 全部传入）；`rooms.ts` 拿不到 `PlayerRecord`，所以解析器由 `index.ts` 提供，缺省回落旧行为 |
+
+### 9.2 门禁（新增 3 项，`acceptance.sh` 186 → 189）
+
+- `tools/check-talent.mjs`：`--unit` **25/25**（点数曲线 / 方案清单 openLv / 六类加点拒绝 / 重置计费与归零 / vTalents 形状 / SkillData 计费与 roleLv 门槛）；
+  `--e2e` **16/16**（20013=等级×1、tag14=默认方案、191 落库+封顶 3 级+前置拒绝仍回包、190 落库 talentIndex=3、192 归零、
+  182 真扣 250 绑金 + 193 新等级、断线重登后 tag15 带 `{id:1001,exp:1}` 且 `currSkillIndex=3`）。
+- `tools/run-talent-e2e.sh`：独立 9354 端口 + `/workspace/.tmp/r322/talent/world.json` 副本，`TALENT_GREEN`。
+- `acceptance.sh` 挂入 `teamfuben_unlock` / `forge_unit` / `talent`（前两项是 Stage 0/1 落地但当时未挂，D7 一并补齐）。
+
+### 9.3 回归取证（本轮实跑）
+
+| 项 | 结果 |
+| --- | --- |
+| `check-hot-login-extend` | PASS（hot frames=320 / old 269，`HOT_VERSIONINFO_CHANNEL_OK`）⇒ 补 tag14/15 后字段集仍与 OLD 侧零差异 |
+| `check-talent-echo` HOT / OLD | 双表 PASS（190 `{it:3}`、191 `{strValue:'10004'}` 非天赋 id 仍原样回显、192 `{it1:2}`、null 帧仍是 0 字节 ack） |
+| `check-fuben-room` | PASS 84/84（房间载荷加装备明细后结构不变） |
+| 官服四样本回放 | 见 §9.4 |
+
+### 9.4 诚实边界
+
+- `talentPointsTotal = lv × 1` 是 **inferred**（三张天赋表都没有「按级给点」列）；官方曲线未还原。
+- 加点余量按**客户端同一条式子**（总点数 − 该 ascription 已投入）校验，等于继承了客户端「每棵树的余量各自算」的语义；服务端没有另造全局池约束。
+- `needPoint` 当「该树累计投入门槛」用（客户端按钮放行条件就是这么判的），不是单次加点消耗。
+- `S2C_197`（额外天赋点）仍不发：本地没有额外点数来源，`vocationExtraTalentPoint` 恒空；天赋面板不依赖它。
+- 技能升级只支持 `lvUpCost` 的 `10002`（绑金）/`10003`/`10004`（金币）；表里未出现的货币类型一律拒绝并记日志。
+- 天赋加点**不进战斗**：`skillEffect`（如 `damagePromote,0.1`）与 `TalentManager.relevanceSkills` 的联动未接，客户端面板显示正确、伤害不变（与 D2 同口径：本轮不碰战斗数值）。

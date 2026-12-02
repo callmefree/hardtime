@@ -13,6 +13,11 @@ import { viewPlayerOf, zhanliOf, skillListOf, equipListOf, equipUseBags } from '
 import { World, type PlayerRecord, type TaskState, type MailRecord } from './store.ts';
 import { getEquip, isEquipId } from './equips.ts';
 import { decAggregate, decCommit, decGuardReason } from './decompose.ts';
+import {
+  talentAdd, talentDefaultIndex, talentListOf, talentOpenAscriptions, talentPointsTotal, talentReset,
+  talentRow, talentUnlockLevel,
+} from './talent.ts';
+import { skillUpPlan } from './skillup.ts';
 import { fgChongZhuCost, fgDefaultForge, fgInheritCost, fgItemLv, fgLeapCost, fgLeapMax, fgPlan, fgReforgeRoll, fgResetCost, fgRoll, fgScoreOf, fgSwapForge, fgZeroScore } from './forge.ts';
 import {
   BANK_BAG, bankIconIds, bankPages, bankStateOf, bankTabList, clearBankPage,
@@ -42,7 +47,7 @@ import {
 import {
   allRooms, applicantsOf, applyToRoom, createRoom, dealApplies, disconnectFromRoom, getRoom, groupPlayers, isAllReady, isMember,
   kickFromRoom, leaveRoom, memberOf, partnerCatalog, partnerPlayers, removeRoom, removeRobotFromRoom,
-  addRobotToRoom, roomPayload, setFollow, setReadyOf, type RoomState,
+  addRobotToRoom, roomPayload, setFollow, setReadyOf, type RoomPlayerDetail, type RoomState,
 } from './rooms.ts';
 import {
   ff203Kind, ffAllocApply, ffKuafuExpPayload, ffAllocStateOf, ffFollowTarget, ffMapVerNum, ffMinRoom, ffParse342,
@@ -2848,14 +2853,14 @@ const handlers: Record<number, Handler> = {
     });
     ctx.roomId = room.roomId;
     mpJoin(ctx);
-    ctx.send(302, roomPayload(room), 0, uuid);
+    ctx.send(302, roomPayload(room, undefined, roomMemberDetail), 0, uuid);
     ctx.log(`ROOM CREATE ${room.roomId} map=${room.mapId} leader=${p.name}`);
   },
   // 303 查房间
   303: (d, ctx, uuid) => {
     const room = getRoom(String(d?.str ?? ctx.roomId ?? ''));
     if (!room) return ctx.send(303, null, -1, uuid);
-    ctx.send(303, roomPayload(room), 0, uuid);
+    ctx.send(303, roomPayload(room, undefined, roomMemberDetail), 0, uuid);
   },
   // 304 加入房间（无配对响应 → 推 S2C_303 给申请者与房主）
   304: (d, ctx, uuid) => {
@@ -2916,14 +2921,14 @@ const handlers: Record<number, Handler> = {
     const room = createRoom(mapId, memberOf(p), { join: 0 });
     ctx.roomId = room.roomId;
     mpJoin(ctx);
-    ctx.send(310, roomPayload(room), 0, uuid);
+    ctx.send(310, roomPayload(room, undefined, roomMemberDetail), 0, uuid);
     ctx.log(`ROOM MATCH ${mapId} -> ${room.roomId}`);
   },
   // 311 当前房间
   311: (_d, ctx, uuid) => {
     const room = getRoom(String(ctx.roomId ?? ''));
     if (!room) return ctx.send(311, null, -1, uuid);
-    ctx.send(311, roomPayload(room), 0, uuid);
+    ctx.send(311, roomPayload(room, undefined, roomMemberDetail), 0, uuid);
   },
   // 312 申请/取消申请（intValue 0 申请 / 1 取消；带 strValue 时操作指定玩家）
   312: (d, ctx, uuid) => {
@@ -2974,14 +2979,14 @@ const handlers: Record<number, Handler> = {
     });
     ctx.roomId = room.roomId;
     mpJoin(ctx);
-    ctx.send(702, roomPayload(room, p.id), 0, uuid);
+    ctx.send(702, roomPayload(room, p.id, roomMemberDetail), 0, uuid);
     ctx.log(`TEAM ROOM CREATE ${room.roomId} map=${room.mapId} teamMode=${room.teamMode} join=${room.join} pwd=${room.pwd.length}`);
   },
   // 703 查房（IdMsg → Room）：TeamFubenManager.openFBRoom 用它决定 viewType（自己房=1 / 观战=0）
   703: (d, ctx, uuid) => {
     const room = getRoom(String(d?.str ?? ctx.roomId ?? ''));
     if (!room) return ctx.send(703, null, -1, uuid);
-    ctx.send(703, roomPayload(room, String(ctx.player?.id ?? '')), 0, uuid);
+    ctx.send(703, roomPayload(room, String(ctx.player?.id ?? ''), roomMemberDetail), 0, uuid);
   },
   // 704 申请/加入（JoinRoom）：join==0 或自动同意 → 直接入队；否则进申请列表等房主 712
   704: (d, ctx, uuid) => {
@@ -10517,7 +10522,36 @@ const handlers: Record<number, Handler> = {
   // 7 / 23 / 182：没有配对响应类型，仅记录（客户端发了不等回包）
   7: (_d, ctx) => ctx.log('C2S_7 (无响应类型)'),
   23: (_d, ctx) => ctx.log('C2S_23 (无响应类型)'),
-  182: (d, ctx) => ctx.log(`C2S_182 ${JSON.stringify(d ?? {})}`),
+  // C2S_182 IdMsg{str: 技能id}（req 无 resp 字段）—— r322 Stage 2：真扣费升级 + 推 S2C_193。
+  // 客户端 SkillInfoDlgUI.onSkillUpBtnClick 先按 `playerData.level < model.roleLv` 拦一次（roleLv 取**当前等级行**），
+  // 花费在 SkillData 的「每技能 × 每级一行」里（lvUpCostPars = "10002,250"；lv 行描述「升到 lv+1」）。
+  // 回包只发 S2C_193 全量技能表（客户端 initSkillUp 就地更新技能等级），不带别的帧。
+  182: (d, ctx, uuid) => {
+    const sid = String((d as any)?.str ?? (d as any)?.strValue ?? '').trim();
+    const p = ctx.player;
+    if (!p || !sid) { ctx.log(`C2S_182 ${JSON.stringify(d ?? {})} (no player/skill)`); return; }
+    const sk = (p.skills ?? []).find((s) => String(s?.id) === sid);
+    if (!sk) { ctx.log(`SKILL UP 182 reject not-learned id=${sid}`); return; }
+    const cur = Number(sk.lv ?? 1);
+    const plan = skillUpPlan(sid, cur, Number(p.lv));
+    if (!plan.ok) { ctx.log(`SKILL UP 182 reject ${plan.reason} id=${sid} lv=${cur} playerLv=${p.lv}`); return; }
+    if (plan.currency === 10002) {
+      if (Number(p.money) < plan.amount) { ctx.log(`SKILL UP 182 reject no-money id=${sid} need=${plan.amount} money=${p.money}`); return; }
+      p.money = Number(p.money) - plan.amount;
+      pushMoneyAll(ctx, p, 0);
+    } else if (plan.currency === 10003 || plan.currency === 10004) {
+      if (Number(p.gold) < plan.amount) { ctx.log(`SKILL UP 182 reject no-gold id=${sid} need=${plan.amount} gold=${p.gold}`); return; }
+      p.gold = Number(p.gold) - plan.amount;
+      pushAttrs(ctx, p.id, [{ key: 10003, value: String(p.gold) }, { key: 10004, value: String(p.gold) }], 0);
+    } else {
+      ctx.log(`SKILL UP 182 reject unsupported-currency id=${sid} cur=${plan.currency}`);
+      return;
+    }
+    sk.lv = plan.nextLv;
+    world.save();
+    ctx.send(193, { skillList: loginSkillList(p) }, 0, uuid);
+    ctx.log(`SKILL UP 182 id=${sid} lv=${cur}->${plan.nextLv} cost=${plan.amount}@${plan.currency} money=${p.money}`);
+  },
 
   // ---- 社交：好友（client-hot/SocialManager.ts）；第 223 轮起只存真实玩家 id ----
   // 377 好友列表 HaoYouListResp{blacklist,friendlist,LianxiRen}
@@ -14280,10 +14314,11 @@ const handlers: Record<number, Handler> = {
     ctx.send(27, { players: r }, 0, uuid);
   },
 
-  // C2S_190/191/192：天赋三件套，请求与响应同号（IntMsg / IdMsg / IntMsg）。
-  // 客户端 VocationTalentView / VocationTalentDlgUI 带 {it} / {str} 发请求，
-  // 服务端必须原样回显，TalentManager 的 talentUse / talentUpgrade / talentReset
-  // 才会真刷新面板；此前无 handler → generic 兜底回 {it:0} / {str:''}（各 2 字节），
+  // C2S_190/191/192：天赋三件套（r322 Stage 2 起带真校验与落库），请求与响应同号。
+  // 实证链路（client-hot）：190 = VocationTalentView.onUseBtnClick {it:ascription}、191 =
+  // VocationTalentDlgUI.onUpgradeBtnClick {strValue:talentId,intValue:0}、192 = onResetBtnClick
+  // {it1:ascription,it2:0}。回包必须原样回显合法值，TalentManager 的 talentUse / talentUpgrade /
+  // talentReset 才会真刷新面板；此前无 handler → generic 兜底回 {it:0} / {str:''}（各 2 字节），
   // 其中 191 的 {str:''} 会让 this.talentGameData[''].lv+=1 抛 TypeError。
   // 另一路 MapManager.enterMap / leaveMap / onAreaChange 发的是 {strValue}/{intValue}，
   // 被 protobufjs fromObject 丢键后载荷为 0 字节，decodeReq 返回 null；
@@ -14291,6 +14326,21 @@ const handlers: Record<number, Handler> = {
   190: (d, ctx, uuid) => {
     const v = d ? d.it : undefined;
     if (typeof v !== 'number') { ctx.ack(190, uuid); return; }
+    // 天赋方案切换：it = ascription（TalentOpenData.sort 的档位），只对「本职业 + 等级已开启」的档位落库。
+    // 不合法仍原样回显（历史契约：190 在 OLD 表也是 MapManager 入口，回显不影响天赋状态）。
+    const p = ctx.player;
+    if (p) {
+      const open = talentOpenAscriptions(Number(p.vocation));
+      const hit = open.find((a) => a.ascription === v);
+      if (!hit) ctx.log(`TALENT 190 ignore ascription=${v} voc=${p.vocation}`);
+      else if (Number(p.lv) < talentUnlockLevel()) ctx.log(`TALENT 190 locked lv=${p.lv} < ${talentUnlockLevel()}`);
+      else if (Number(p.lv) < hit.openLv) ctx.log(`TALENT 190 ascription=${v} openLv=${hit.openLv} lv=${p.lv}`);
+      else {
+        p.talentIndex = v;
+        world.save();
+        ctx.log(`TALENT USE 190 ascription=${v} player=${p.id}`);
+      }
+    }
     ctx.send(190, { it: v }, 0, uuid);
   },
   // M4 hot table: S2C_191 is IdMsg{str} in the APK table but IntStrMsg
@@ -14301,11 +14351,45 @@ const handlers: Record<number, Handler> = {
   191: (d, ctx, uuid) => {
     const v = d ? (d.str ?? d.strValue) : undefined;
     if (typeof v !== 'string' || !v) { ctx.ack(191, uuid); return; }
+    // r322 Stage 2：191 是**天赋唯一加点入口**（不是只有 leaveMap）。strValue 命中本职业
+    // VocationTalentData.id 时走真加点；否则保持原样回显（leaveMap 的 strValue=mapId 走这条）。
+    // 加点失败也回显同 id：客户端 talentUpgrade 只做 lv+1，服务器不落库时下轮 S2C_4 会纠正，
+    // 但不回包会让 VocationTalentDlgUI 的 upgradeBtn 卡在按下态。
+    const p = ctx.player;
+    const tid = Number(v);
+    const trow = Number.isFinite(tid) && tid > 0 ? talentRow(tid, 1) : undefined;
+    if (p && trow && trow.profession === Number(p.vocation)) {
+      const r = talentAdd(p, tid);
+      if (r.ok) {
+        world.save();
+        ctx.log(`TALENT UP 191 id=${tid} lv=${r.lv}/${r.maxLv} player=${p.id}`);
+      } else {
+        ctx.log(`TALENT 191 reject ${r.reason} id=${tid} lv=${r.lv}/${r.maxLv} player=${p.id}`);
+      }
+    }
     ctx.send(191, isHot() ? { intValue: 0, strValue: v } : { str: v }, 0, uuid);
   },
   192: (d, ctx, uuid) => {
     const v = d ? (d.it ?? d.it1) : undefined;
     if (typeof v !== 'number') { ctx.ack(192, uuid); return; }
+    // 重置：按客户端公式扣绑金（2 × max(spent−20,0)，上限 resetTianfu_Cost），把该方案所有节点归零。
+    // `nothing-to-reset` 仍回显（spent=0 ⇒ 客户端本来就没有可归零的状态，无漂移风险，且保住历史回显契约）；
+    // 扣不起钱等真失败回空 ack，避免「客户端清了、服务端还留着」的错位。
+    const p = ctx.player;
+    if (p) {
+      const r = talentReset(p, v);
+      if (r.ok) {
+        world.save();
+        pushMoneyAll(ctx, p, 0);
+        ctx.log(`TALENT RESET 192 ascription=${v} spent=${r.spent} cost=${r.cost} money=${p.money}`);
+      } else if (r.reason !== 'nothing-to-reset') {
+        ctx.log(`TALENT 192 reject ${r.reason} ascription=${v} cost=${r.cost} money=${p.money}`);
+        ctx.ack(192, uuid);
+        return;
+      } else {
+        ctx.log(`TALENT 192 nothing-to-reset ascription=${v}`);
+      }
+    }
     ctx.send(192, isHot() ? { it1: v, it2: 0 } : { it: v }, 0, uuid);
   },
 
@@ -15051,6 +15135,15 @@ const handlers: Record<number, Handler> = {
           stren: strenBonusSplit(p.strengLvs, equipUseBags(p)),
         }), 0);
         act = `setstren ${wd}:${bw} = ${lv}`;
+      } else if (cmd.cmd === 'addtalent') {
+        // addtalent,<n>（r322 Stage 2 新增）：追加天赋点。默认曲线是「等级 × 1（inferred）」，
+        // 这个 GM 只动 p.talentExtra（总点数 = 等级 × 1 + extra），不碰已加点数，
+        // 用来验证「点数够就能加、加到上限 / needPoint 门槛会拒」。
+        const n0 = Math.max(0, Math.min(999, Math.trunc(Number(cmd.args[0]) || 0)));
+        p.talentExtra = Math.max(0, Math.trunc(Number(p.talentExtra) || 0)) + n0;
+        world.save();
+        pushAttrs(ctx, p.id, [{ key: 20013, value: String(talentPointsTotal(p)) }]);
+        act = `addtalent +${n0} total=${talentPointsTotal(p)}`;
       } else if (cmd.cmd === 'setlv') {
         // setlv,<n>（r292 新增，GM_WRITE 白名单外补登记）：把等级直接置成 n（官服回放对拍用——
         // 官服样本是 lv16/17，镜像角色 lv110 一刀秒怪 ⇒ 111 targetId 永远打在 dead 怪上，
@@ -15880,6 +15973,23 @@ function ensureVocationSkills(p: PlayerRecord): void {
   if (at >= 0 && at !== p.skills.length - 1) p.skills.push(p.skills.splice(at, 1)[0]);
 }
 
+/**
+ * S2C_193 `SkillsMsg` 的技能行（登录 pushSkills 与 r322 Stage 2 的 C2S_182 升级回包共用一份）。
+ * `type=1` 是客户端的「可自动施放」标记（SkillManager.checkSKillIsAuto 判 type==1）；
+ * `cdTime` 按 skillcd 台账填真实剩余毫秒（客户端 initSkill 直接加到 cdEndTime）。
+ */
+function loginSkillList(p: PlayerRecord) {
+  return (p.skills ?? []).map((s) => ({
+    id: String(s.id),
+    lv: Number(s.lv ?? 1),
+    exp: 0,
+    talentPoint: 0,
+    type: 1,
+    cdTime: scRemaining(p, String(s.id), Number(s.lv ?? 1)),
+    releaseNum: 1,
+  }));
+}
+
 /** 学会 1 级技能并把技能放进快捷栏。必须在 S2C_4 建好主界面之后推，否则 UI 读到的是空表。 */
 function pushSkills(ctx: Ctx) {
   const p = ctx.player;
@@ -15889,17 +15999,7 @@ function pushSkills(ctx: Ctx) {
   // 10000 与本职业技能全部冲掉，客户端 skillInfo 里就只剩一个战士技能 ⇒ 法系永不出手。
   if (p) ensureVocationSkills(p);
   {
-    const list = (p?.skills ?? []).map((s) => ({
-      id: String(s.id),
-      lv: Number(s.lv ?? 1),
-      exp: 0,
-      talentPoint: 0,
-      // type=1 是客户端的「可自动施放」标记（SkillManager.checkSKillIsAuto 判 type==1）。
-      type: 1,
-      // 第 194 轮 M1-a：cdTime 按 skillcd 台账填真实剩余毫秒（客户端 initSkill 直接加到 cdEndTime）。
-      cdTime: p ? scRemaining(p, String(s.id), Number(s.lv ?? 1)) : 0,
-      releaseNum: 1,
-    }));
+    const list = p ? loginSkillList(p) : [];
     ctx.send(193, { skillList: list }, 0, 0);
     ctx.log('SKILL PUSH n=' + list.length);
   }
@@ -16322,6 +16422,32 @@ const CURRENCY_KEYS = new Set([
 // 10001 钻石 / 10002 绑钻 / 10003 金币 / 10004 绑金。历史上扣费别名被复用到显示键，
 // 出现过「扣金币只推绑金键(10004)」「扣钻石只推绑钻键(10002)」⇒ HUD 半边不刷新。
 // 这里统一成「同值双键」，扣费与存档一律不动（经济零变化），只改显示键的选择。
+/**
+ * r322 Stage 2：房间成员装备/外观明细（rooms.ts `RoomPlayerDetail` 的实现侧）。
+ *
+ * 为什么必须补：房间条目点「查看」→ `FubenRoomDlg` → `UserModelComp.showPlayer` 裸解 `equipList/cpEquipList`
+ * 并按 modelId 拼 `uiplayer/*_L|_R` Spine；旧载荷这两张表是空 repeated（0 字节 ⇒ 客户端 undefined）+
+ * `currEquipUse=0` ⇒ 模型 id 落空，双 MuMu 100% 原生 SIGSEGV。这里按玩家真实穿戴页下发，
+ * 与 playerview.viewPlayerOf（「查看玩家」面板同源）保持同一口径：equipList=bag2、cpEquipList=bag3、currEquipUse=当前页。
+ */
+function roomMemberDetail(id: string): RoomPlayerDetail | null {
+  const who = world.byId(id);
+  if (!who) return null;
+  // 房间是**热路径**（309/709 开本、303 广播都走它）：一条 throw 就会让整帧消失，
+  // 表现为「309 收不到 / 201 不切图」（r322 Stage 2 实测过：成员 items 缺字段时就是这样）。
+  // 所以这里逐项兜底，任何一项取不到就退回空表，绝不让异常冒到 handler 外面。
+  const rowsOf = (bag: number) => {
+    if (!Array.isArray(who.items) || !who.items.length) return [];
+    try { return equipListOf(who, bag); } catch { return []; }
+  };
+  const use = Number((who as { equipUse?: number }).equipUse);
+  return {
+    equipList: rowsOf(2),
+    cpEquipList: rowsOf(3),
+    currEquipUse: use === 3 ? 3 : 2,
+  };
+}
+
 function pushMoneyAll(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
   pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }, { key: 10002, value: String(p.money) }], uuid);
 }
@@ -18289,6 +18415,10 @@ function enterRole(ctx: Ctx, id: string, uuid: number, opts?: { viaReconnect?: b
           { key: 20001, value: String(p.guild?.members?.find((m) => m.id === p.id)?.gongXian ?? 0) },
           // 第 141 轮：幻化币（NetAttConst net_huanCoin=10023），HuanhuaView 的解锁/幻化消耗读它
           { key: 10023, value: String(p.huanCoin ?? 0) },
+          // r322 Stage 2：天赋总点数（net_talent_point=20013）。S2C_3 是客户端建 NetData 的唯一入口，
+          // TalentManager.initTalentData 读 netData.getNumber(20013) 当 TotalTalentPointNum，
+          // 缺键/恒 0 ⇒ getAllTalentPNum()-spent() <= 0 ⇒ 加点按钮永久灰（天赋界面能开但点不动）。
+          { key: 20013, value: String(talentPointsTotal(p)) },
         ];
       })(),
       backageNum: 60,
@@ -18931,6 +19061,12 @@ function pushExtend(ctx: Ctx) {
   ctx.send(4, {
     ...(blankResp(4) ?? {}),
     skills: skillListOf(p),
+    // r322 Stage 2：职业天赋（tag14 currSkillIndex / tag15 vTalents，两表同形）。
+    // 客户端 `TalentManager.initTalentData(res)` 直接用 `res.currSkillIndex` 当当前方案、
+    // 用 `res.vTalents`（TalentMsg{id, exp=等级, itemId}）回填每个节点的 lv ⇒ **发空 = 重登后已学天赋全丢**。
+    // TBC 天赋走另一条链路（TBCTalentManager 读 S2C_49 的 currOneTalents），与本字段无关。
+    currSkillIndex: talentDefaultIndex(p),
+    vTalents: talentListOf(p),
     // 第 192 轮：副本免费次数（repeated SImap，两表 tag 16）。当前 FubenConfig.freeTimes 全 0，
     // 普通玩家拿到空数组就是真实状态；GM fbFree 授予后这里会带 {key:mapId,value:left}。
     fbFreeEnterCount: fbFreeRows(p),

@@ -52,6 +52,16 @@ export interface PlayerRecord {
   };
   /** 已学技能（id/lv）——为空才下发 S2C_193，避免每次登录都弹「新技能」 */
   skills?: { id: string; lv: number }[];
+  /**
+   * r322 Stage 2：职业天赋台账，key = VocationTalentData.id，value = 已加点数（0/缺省 = 未学）。
+   * 客户端 `TalentManager` 只认 `S2C_4.vTalents`（TalentMsg{id, exp=等级}）与 20013 总点数，
+   * 语义与校验见 server/src/talent.ts。
+   */
+  talents?: Record<string, number>;
+  /** 当前天赋方案（ascription，= 客户端 currSkillIndex / C2S_190 的 it）。 */
+  talentIndex?: number;
+  /** GM `addtalent` 追加的天赋点（总点数 = 等级 × 1 + 本值，见 talent.talentPointsTotal）。 */
+  talentExtra?: number;
   items: ItemRecord[];
   /** 已接任务；count 是每个击杀目标各自的进度 */
   tasks: TaskState[];

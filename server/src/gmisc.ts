@@ -73,6 +73,8 @@ const GM_WRITE = new Set([
   'addItem', 'addItem1', 'addResource', 'clearCD', 'date', 'lv', 'loot', 'hpChange', 'hpmpfull',
   'refreshBoss', 'hydChange', 'finishOtherTask', 'addAtt', 'addBuff', 'huanhua', 'setArenaScore',
   'playerChange', 'reTask', 'openAllSys', 'setlv', 'wearEquip', 'addDrop', 'setstat', 'setatk',
+  // r322 Stage 2：天赋点追加（改玩家状态，不是只读）
+  'addtalent',
 ]);
 const GM_READONLY = new Set(['hh', 'hideRed']);
 

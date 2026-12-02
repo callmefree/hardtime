@@ -69,6 +69,17 @@ run proto_compat_full  node tools/check-proto-compat-full.mjs
 # 721 是配表投影（四样本载荷逐字节相同）⇒ 配表被改动或驱动源被改回 fubenIds()，真机团本页签会重新抛 TypeError，
 # 先把红打在这里，不用等真机。
 run teamfuben721      node --experimental-strip-types tools/check-teamfuben721.mjs
+# r322 Stage 0：组队副本 intValue2 解锁口径（D1+D8）。单元 17 项（三项判据逐条 / 低号全 0 / 无 MapConfig 行跳过等级项）
+# + 隔离服 e2e 7 项（721 与逐行 722 同值覆写、达标号才 1）。止损点：解锁判断被改回「配置存在即报错」会当场红。
+run teamfuben_unlock  bash tools/run-teamfuben-unlock-e2e.sh
+# r322 Stage 1：铁匠铺养成闭环（53/54/58/59/61/68）。内含 strengthen 42 项 + decompose 25 项离线单元，
+# 再跑隔离服 e2e 27 项（连升/满级拦截/16 部位逐级真扣费/equipUse 落库且护甲按页/分解守卫+delList/预览真值）。
+# 独立 9353 端口与独立 world 副本 ⇒ 不污染 186 项基线存档。
+run forge_unit        bash tools/run-forge-unit-e2e.sh
+# r322 Stage 2：技能升级（182→193）与职业天赋（190/191/192 + S2C_4 tag14/15 + 20013）。
+# 单元 25 项（点数曲线/六类加点拒绝/重置计费与归零/vTalents 形状/SkillData 计费）+ 隔离服 e2e 16 项
+# （含「杀端重登后 tag15 仍在」——发空 vTalents 会让重登丢天赋，这条就是防它回退）。
+run talent            bash tools/run-talent-e2e.sh
 # r316 Stage 1：野外收益口径（离线部分）。expGain 必须与玩家/怪等级**无关**（旧公式 lv16 打 lv9 怪只发 6，
 # 官服恒 13）；drops.json 全表 money 必须恒 1/杀；掉落池与 MonsterData.lootId 的每个 id 必须存在于
 # ItemData∪EquipsData（这条同时是 Stage 2 的硬约束）；S2C_406 必须与击杀结算用同一份 gain/roll.money（静态）。

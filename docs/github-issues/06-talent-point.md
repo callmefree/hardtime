@@ -1,7 +1,7 @@
 <!-- GitHub Issue 草稿（由 tools/roadmap.mjs 生成，勿手改）。
      标题：职业天赋点缺台账与学习协议（197）（1 号）
      建议标签：blocked, protocol, family:talent-point
-     归类：条件在仓库外
+     归类：已解除
 -->
 
 # 职业天赋点缺台账与学习协议（197）（1 号）
@@ -14,7 +14,7 @@
 
 ## 归类（第 213 轮复审）
 
-**条件在仓库外**。配置齐全（本仓 VocationTalentData 副本 1,233 行含 needPoint、官方 1,369 行；TalentOpenData 9 行），但本服没有任何天赋点台账：net_talent_point 在 server/src 零命中、190/191/192 三个 handler 全为原样回显、ssTalentChange 零调用。
+**已解除**。**r322 Stage 2 已落地**：server/src/talent.ts（点数曲线 + 加点六类校验 + 重置计费）+ server/src/skillup.ts（SkillData 逐级计费）；190/191/192 从「原样回显」改成真校验真落库（191 = 加点入口、192 = 重置扣费、190 = 方案切换），S2C_4 tag14/15 与 20013 真下发，门禁 tools/check-talent.mjs unit 25/25 + e2e 16/16（含杀端重登 tag15 持久）。旧记录依据（「net_talent_point 零命中 + 三 handler 全回显」）已随之失效。
 
 ## 为什么现在做不了
 
@@ -22,11 +22,11 @@ S2C_197 是 TalentManager.updateExtraTalent：把 {it1:职业, it2:额外点数}
 
 ## 解锁条件
 
-天赋点来源（升级/任务/道具）与天赋学习台账（已学节点 + 已用点数），并把 190/191/192 从回显改成真校验。
+天赋点来源与天赋学习台账（已学节点 + 已用点数），并把 190/191/192 从回显改成真校验。
 
 ## 解锁后要做什么
 
-解锁 197，并让天赋面板的三件套具备真实状态。
+已交付：点数 = 等级×1（inferred）+ GM addtalent；台账 PlayerRecord.talents/talentIndex/talentExtra；S2C_197 仍按「额外点数」语义不发（本地无额外来源），但 20013 已下发真实总点数，天赋面板可加点/可重置/可重登恢复。
 
 ## 验收
 

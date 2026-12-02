@@ -1,7 +1,7 @@
 # 项目路线图与现状（ROADMAP）
 
 > 本文件由 `node tools/roadmap.mjs` 生成，**请勿手改**；数字全部来自 `tools/coverage-hot.mjs` 实测。
-> 生成时间：2026-12-01 23:40:37 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
+> 生成时间：2026-12-02 16:54:58 UTC · 生成器：`tools/roadmap.mjs`（`--check` 可校验是否过期）
 
 ## 一句话现状
 
@@ -15,7 +15,7 @@ C2S 已实现 **1002/1007**（99.5%），S2C 已下发 **822/846**（97.2%）；
 | S2C 有消费者 / 已下发 / 缺口 | 846 / **822**（97.2%） / 24 |
 | S2C 协议不可下发 / 可下发缺口 | 0 / **24**（可下发口径已下发 97.2%） |
 | keyed handler 数 | 1065 |
-| 字面量下发点数 | 1198 |
+| 字面量下发点数 | 1201 |
 | 未实现唯一号（去重） | 25 |
 | 已完成 A 类（第 191 轮 B1） | 8 |
 | 后续补模型已完成（第 192–211 轮） | 44 |
@@ -46,7 +46,7 @@ C2S 已实现 **1002/1007**（99.5%），S2C 已下发 **822/846**（97.2%）；
 | 归类 | 族数 | 号数（含跨族重复） | 含义 |
 | --- | --- | --- | --- |
 | 用户明确不做 / 纪律禁止（`out-of-scope`） | 2 | 2 | 无真实数据源或纪律禁止：无来源的运营弹窗/客服码（779/1795）、1703/1761 已于第 265 轮真接通（dead-functions 族 done）；充值族与 36 已于第 226 轮解禁，967 已于第 229 轮本服化落地（done）；42/43/45 仍属 deferred-external |
-| 条件在仓库外（`deferred-external`） | 6 | 17 | 缺官方配置表/玩法实体/客户端常量/真机双开条件，拿到条件即可开工 |
+| 条件在仓库外（`deferred-external`） | 5 | 16 | 缺官方配置表/玩法实体/客户端常量/真机双开条件，拿到条件即可开工 |
 | 条件在仓库内、后续可做（`deferred-internal`） | 0 | 0 | 数据源与客户端契约都在仓库，阻塞点是内部模型改造或多轮工程 |
 | C 类无行为号（`out-of-scope`） | — | 5 | 客户端不发该号，ack 即正确；按口径②纪律禁止，归入 `out-of-scope` |
 
@@ -61,7 +61,7 @@ C2S 已实现 **1002/1007**（99.5%），S2C 已下发 **822/846**（97.2%）；
 | [年兽结算缺事件源（751）](github-issues/03-nianshou.md) | 条件在仓库外 | 1 | 0 | 1 | 年兽玩法本体（刷怪/伤害累计/结算触发点），或明确放弃该玩法。 |
 | [跨服/顶号族（36 已解禁；42/43 需跨服链路；45 归档）](github-issues/04-forbidden.md) | 条件在仓库外 | 3 | 0 | 2 | 42/43 需跨服第二会话架构（独立 KU_PORT 监听 + 单次票据 + 回迁协议 43），属于多轮工程；在此之前只保留 tools/check-cross42-guard.mjs 守卫，绝不发 code=0 + 空 address 那种会让客户端永久卡 _connected_kuafu 的帧。 |
 | [技能运行时改造无发放源（114–122 七号）](github-issues/05-skill-runtime.md) | 条件在仓库外 | 7 | 0 | 7 | 技能改造系统本体：改造道具或天赋来源 + 改造效果表 + 玩家改造记录（吟唱缩短/消耗改变/CD 重置/无视条件/无视血量），以及龙技能的路径数据。 |
-| [职业天赋点缺台账与学习协议（197）](github-issues/06-talent-point.md) | 条件在仓库外 | 1 | 0 | 1 | 天赋点来源（升级/任务/道具）与天赋学习台账（已学节点 + 已用点数），并把 190/191/192 从回显改成真校验。 |
+| [职业天赋点缺台账与学习协议（197）](github-issues/06-talent-point.md) | 已解除 | 1 | 0 | 1 | 天赋点来源与天赋学习台账（已学节点 + 已用点数），并把 190/191/192 从回显改成真校验。 |
 | [主线剧情战斗 1395 触发链（S2C_3.lookPlot + 血线 1395 + 1392/1393；1504 判定不该发）](github-issues/07-plot-content.md) | 已解除 | 2 | 0 | 1 | 第 260 轮已落地：①S2C_3 补 lookPlot（plotDone==2 ? 2 : 1）；②plotPushOnHp 用左开右闭区间推 1395 并自带去重（ctx.plotRate），只推客户端认的 10009/10010/10011；③BOSS 死亡推 1392、补 1393（置 plotDone=2）/1394（空 ack）；④jq1001 刷怪走 server/src/plot.ts 的 plotSpawns（FubenConfig.boss 官方 id + MapConfig.inPoints 官方落点，+y 偏移为本地设计值）。 |
 | [通用 i18n 弹窗无配置源（1795）](github-issues/08-i18n-pop.md) | 用户明确不做 | 1 | 0 | 1 | 该弹窗的真实触发场景（运营公告表 / 活动开启提示 / 系统维护通知等）。 |
 | [团本许愿配置表 0 数据行（724 725）](github-issues/09-team-wish.md) | 条件在仓库外 | 2 | 2 | 1 | 团本许愿的真实配置（可许愿的 Boss/掉落池与许愿次数规则），或确认该玩法不在本版本开放。 |
@@ -112,10 +112,10 @@ C2S 已实现 **1002/1007**（99.5%），S2C 已下发 **822/846**（97.2%）；
 ### 职业天赋点缺台账与学习协议（197）
 
 - 缺口号：`197`（C2S 0 个 / S2C 1 个）
-- 归类：**条件在仓库外**。配置齐全（本仓 VocationTalentData 副本 1,233 行含 needPoint、官方 1,369 行；TalentOpenData 9 行），但本服没有任何天赋点台账：net_talent_point 在 server/src 零命中、190/191/192 三个 handler 全为原样回显、ssTalentChange 零调用。
+- 归类：**已解除**。**r322 Stage 2 已落地**：server/src/talent.ts（点数曲线 + 加点六类校验 + 重置计费）+ server/src/skillup.ts（SkillData 逐级计费）；190/191/192 从「原样回显」改成真校验真落库（191 = 加点入口、192 = 重置扣费、190 = 方案切换），S2C_4 tag14/15 与 20013 真下发，门禁 tools/check-talent.mjs unit 25/25 + e2e 16/16（含杀端重登 tag15 持久）。旧记录依据（「net_talent_point 零命中 + 三 handler 全回显」）已随之失效。
 - 为什么现在做不了：S2C_197 是 TalentManager.updateExtraTalent：把 {it1:职业, it2:额外点数} 写进 vocationExtraTalentPoint（it3 非 0 走 TBC 那套）。服务端有 C2S_190/191/192 天赋三件套 handler，但三个 handler 都是**原样回显**（index.ts:13704/13714/13719，注释写明是为了让客户端面板不崩；第 264 轮复核：旧记的 13630/13640/13645 已漂移 74 行），PlayerRecord 里没有天赋点字段，playerview.ts:141 的 talentPoint: 0 是 SkillMsg 里逐技能字段、与 197 无关；也没有「学习/重置天赋」的 C2S。唯一含 talentPoint 列的 ShenqiData/ShenqiPiFuData 走 ShenQiManager 另一套 Map（shenqi.ts:465-471 不读该列），不能复用。
-- 解锁条件：天赋点来源（升级/任务/道具）与天赋学习台账（已学节点 + 已用点数），并把 190/191/192 从回显改成真校验。
-- 解锁后：解锁 197，并让天赋面板的三件套具备真实状态。
+- 解锁条件：天赋点来源与天赋学习台账（已学节点 + 已用点数），并把 190/191/192 从回显改成真校验。
+- 解锁后：已交付：点数 = 等级×1（inferred）+ GM addtalent；台账 PlayerRecord.talents/talentIndex/talentExtra；S2C_197 仍按「额外点数」语义不发（本地无额外来源），但 20013 已下发真实总点数，天赋面板可加点/可重置/可重登恢复。
 
 ### 主线剧情战斗 1395 触发链（S2C_3.lookPlot + 血线 1395 + 1392/1393；1504 判定不该发）
 
@@ -210,7 +210,7 @@ C 类客户端 `netFun` 是空函数或只 log，接了对玩家零收益；若�
 node tools/check-coverage-hot.mjs                            # 期望 COVERAGE_GATE_GREEN
 node tools/check-proto-compat-full.mjs                        # 期望 PROTO_COMPAT_FULL_OK
 bash tools/regress.sh                                         # 默认表全量回归 40/0（需先起 9100）
-HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh          # 完整八步 177 项
+HOT_PORT=9100 OLD_PORT=19100 bash tools/acceptance.sh          # 完整八步 189 项
 bash tools/run-official-replay-all.sh                          # 官服四样本回放（s1/1948/relogin/1902，各自隔离端口）
 node tools/coverage-hot.mjs --md docs/proto-coverage-hot.md    # 再生覆盖率文档
 node tools/roadmap.mjs                                        # 再生本文件与 issue 草稿

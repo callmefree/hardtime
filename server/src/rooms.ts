@@ -191,15 +191,45 @@ export function isFull(room: RoomState): boolean {
   return room.members.length + room.robots.length >= room.playersNum;
 }
 
+/**
+ * 房间成员的「装备/外观明细」解析器（r322 Stage 2 新增，可选）。
+ *
+ * 背景：房间条目的「查看」→ `FubenRoomDlg` → `FubenRoomListItem.initData` → `D.showPlayer(e)`
+ * （client-hot/UserModelComp.showPlayer）第一句就是
+ * `let v = e.currEquipUse == bodyEquip1 ? e.equipList : e.cpEquipList;` 然后 `v[TOUKUI]` 裸取，
+ * 再按 `uiplayer/${modelId}_${race}_L|_R` 拼 16 路 Spine。旧载荷把 `equipList/cpEquipList` 发成
+ * 空 repeated（proto3 下 0 字节 ⇒ 客户端解成 undefined）且 `currEquipUse = 0`，模型 id 随之落空，
+ * 点「查看」必现原生 SIGSEGV（双 MuMu 223/228 100% 复现，libcocos.so，无 JS 前兆）。
+ *
+ * 解析器由 index.ts 传入（rooms.ts 拿不到 PlayerRecord），拿不到就退回旧行为（空表 + 0），
+ * 保证隔离服/离线单测里没有世界态时行为不变。
+ */
+export type RoomPlayerDetail = {
+  attrs?: unknown[];
+  equipList?: unknown[];
+  cpEquipList?: unknown[];
+  skillList?: unknown[];
+  currEquipUse?: number;
+};
+
 /** ViewPlayer：客户端 playerInfo / AroundPlayer / ApplyRoom 都吃这个结构 */
-function viewPlayerOf(who: { id?: string; gid?: string; name: string; lv: number; vocation: number; sex?: number; zhanli: number; serverId?: string }, isRobot = false, isZhuzhan = 0) {
+function viewPlayerOf(
+  who: { id?: string; gid?: string; name: string; lv: number; vocation: number; sex?: number; zhanli: number; serverId?: string },
+  isRobot = false,
+  isZhuzhan = 0,
+  detail?: RoomPlayerDetail | null,
+) {
   return {
     playerMsg: {
       lv: who.lv, race: 1, vocation: who.vocation, sex: who.sex ?? 1,
       id: who.id ?? who.gid ?? '', name: who.name, zhanli: who.zhanli,
       serverId: who.serverId ?? '1', group: '',
     },
-    attrs: [], equipList: [], skillList: [], cpEquipList: [], currEquipUse: 0,
+    attrs: detail?.attrs ?? [],
+    equipList: detail?.equipList ?? [],
+    skillList: detail?.skillList ?? [],
+    cpEquipList: detail?.cpEquipList ?? [],
+    currEquipUse: detail?.currEquipUse ?? 0,
     masterName: isRobot ? '佣兵' : '',
     iszhuzhan: isZhuzhan,
   };
@@ -242,13 +272,13 @@ export function robotGroupOf(r: RoomRobot): Record<string, unknown> {
 
 /** 房间全量状态（S2C_703 / 302 / 702 / 703 都发它）。
  * viewerId 用于算 myApplyStatus（同一条房间对不同人显示不同按钮）。 */
-export function roomPayload(room: RoomState, viewerId?: string) {
+export function roomPayload(room: RoomState, viewerId?: string, detailOf?: (id: string) => RoomPlayerDetail | null) {
   const ginfoList = [
     ...room.members.map(groupInfoOf),
     ...room.robots.map(robotGroupOf),
   ];
   const playerInfo = [
-    ...room.members.map((m) => viewPlayerOf(m, false, Number(m.isZhuzhan ?? 0))),
+    ...room.members.map((m) => viewPlayerOf(m, false, Number(m.isZhuzhan ?? 0), detailOf ? detailOf(String(m.id ?? '')) : null)),
     ...room.robots.map((r) => viewPlayerOf(r, true)),
   ];
   const me = String(viewerId ?? '');
