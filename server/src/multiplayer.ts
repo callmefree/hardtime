@@ -27,17 +27,27 @@ export function mpSetEmit(fn: MpEmit): void { emit = fn; }
 const byMap = new Map<string, Set<MpPeer>>();
 const loc = new Map<number, string>();
 
-/** Scene-instance key: dungeon maps (f-prefixed) split by roomId so different
- *  parties never see each other; cities/fields and solo dungeons keep the plain
- *  mapId, byte-for-byte compatible with the pre-instance behavior. */
+/** 第 73 轮的默认场景键：只有 f 前缀副本 + 非空 roomId 才拆实例。
+ *  r320 起真实分层由 index.ts 的 sceneTierOf 决定（通过 mpSetKeyResolver 注入）——
+ *  它还覆盖 fbp / fns / fmj 前缀图、单人副本 `#p:` 隔离等本函数认不出的形态。
+ *  保留本函数原样是为了 `--unit` 单测与「未注入时的退化行为」都仍然可跑。 */
 export function sceneKeyOf(mapId: string, roomId: string): string {
   const m = String(mapId ?? 'm1001');
   const r = String(roomId ?? '').trim();
   return r && /^f[0-9]+/.test(m) ? m + '#' + r : m;
 }
 
+/** r320：index.ts 注入真实场景键解析器（含 guild/solo 分层）。未注入时退化为 sceneKeyOf。 */
+export type MpKeyResolver = (peer: MpPeer) => string;
+let keyResolver: MpKeyResolver = (peer) => sceneKeyOf(String(peer.player?.mapId ?? 'm1001'), peer.roomId ?? '');
+export function mpSetKeyResolver(fn: MpKeyResolver): void { keyResolver = fn; }
+
 function mapOf(peer: MpPeer): string {
-  return sceneKeyOf(String(peer.player?.mapId ?? 'm1001'), peer.roomId ?? '');
+  try {
+    return keyResolver(peer);
+  } catch {
+    return sceneKeyOf(String(peer.player?.mapId ?? 'm1001'), peer.roomId ?? '');
+  }
 }
 
 function clamp(n: number): number {

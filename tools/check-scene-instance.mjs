@@ -115,9 +115,12 @@ await sleep(900);
 const checks = []; const ck = (n, c) => checks.push([n, !!c]);
 const sees = (c, id) => c.hits(16).some((f) => (f.d?.players ?? []).some((v) => v.playerMsg?.id === id));
 
-// 基线：都在 f1001（roomId 空），互见
-ck('baseline: A sees B in plain f1001', sees(A, p2.id));
-ck('baseline: B sees A in plain f1001', sees(B, p1.id));
+// r320 语义变更：两人都**无房间**用 209 进 f1001 时，各自是独立的单人副本实例（`f1001#p:<id>`），
+// 必须互不可见。r319 之前他们把同一张单人副本挤在一个 byMap['f1001'] 里互相可见 —— 那正是本轮
+// 修掉的缺陷（抢怪、串剧情进度）。所以这里的基线断言从「互见」翻转为「互不可见」。
+ck('baseline(r320): A does NOT see B in solo f1001', !sees(A, p2.id));
+ck('baseline(r320): B does NOT see A in solo f1001', !sees(B, p1.id));
+ck('baseline(r320): no cross 16 in solo f1001', A.hits(16).length === 0 && B.hits(16).length === 0);
 
 // Phase 1: 各建一队 -> 迁移到两个实例
 A.clear(); B.clear();
@@ -127,7 +130,9 @@ const rA = A.hits(302)[0]?.d?.roomId ?? '';
 const rB = B.hits(302)[0]?.d?.roomId ?? '';
 ck('302 A got roomId', !!rA);
 ck('302 B got distinct roomId', !!rB && rA !== rB);
-ck('migration emits S2C_21 to old-instance peers', B.hits(21).some((f) => (f.d?.strs ?? []).includes(p1.id)));
+// r320：两人原本都在各自的 solo 实例里，建房只是把场景键从 `#p:` 换成 `#r:`，场景里没有别人，
+// 所以这里不再有 S2C_21 离场广播（r319 的 21 是「从共享 f1001 挤出来」的副产物）。
+ck('r320: solo -> room migration emits no 21 (nobody else in scene)', B.hits(21).length === 0);
 
 // Phase 1 isolation：清屏后各发 27 / 13，验证不互见、不扇出
 A.clear(); B.clear();

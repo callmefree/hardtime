@@ -342,8 +342,14 @@ if (bossMon) {
     await A.send(111, { skillId: '20002001', targetId: String(bossMon.id), startSing: 0, targetList: [String(bossMon.id)] });
   }
   await sleep(300);
-  const last111 = [...A.resps].reverse().find((r) => r.id === 111);
-  const d111 = last111 ? dec(111, last111.body) : null;
+  // r320：Boss 现在真的会反击（sceneStep 的 hateTargetId 生效），场景里会同时出现
+  // 「玩家打 Boss」和「Boss 打玩家」两种 S2C_111。旧写法取「最后一帧 111」会随机命中后者
+  // （其 actors[0].id 是玩家），断言就假红了。这里改为取**actors 里带该 Boss** 的那一帧。
+  const f111 = [...A.resps].reverse()
+    .filter((r) => r.id === 111)
+    .map((r) => dec(111, r.body))
+    .find((d) => (d?.actors ?? []).some((a) => String(a.id) === String(bossMon.id)));
+  const d111 = f111 ?? null;
   A.clear();
   const r274h = await A.send(274, {});
   const bh = (r274h?.d?.bossInfo ?? [])[0] ?? {};

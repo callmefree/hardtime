@@ -59,10 +59,15 @@ import {
   tfbMatchCancel, tfbMatchStart, tfbProgramOf, tfbReadyMs, tfbSetProgram, tfbStatusPayload,
 } from './teamfb.ts';
 import {
-  boxListBody, copyViewBody, curSeason, daMiJingBody, fubenRowOf, guildBossMapBody, isBigMiJingMap,
+  boxListBody, copyViewBody, curSeason, daMiJingBody, fubenRowOf, isBigMiJingMap,
   miJingFubenIds, nianShouBody, seasonBody, teamFubenBody,
   type CopyViewBody, type CopyViewOpts, type ScenePeer,
 } from './copyscene.ts';
+import {
+  SCENE_DROP_TTL_MS, attackersOf, sceneAddTimer, sceneCount, sceneDestroy, sceneEnsure, sceneExpireDrops,
+  sceneGet, sceneKeys, sceneMonster, sceneReset,
+  type MonsterState, type SceneDrop, type SceneInstance, type SceneTier,
+} from './scene.ts';
 import { rollDrops } from './drops.ts';
 import { addGuildLog, donateDayOf, donateRowOf, guildDonate, guildInfoPayload, guildUpLv, memberBuilder, newGuild } from './guild.ts';
 import { guildLogPayload, guildLongInfoPayload, guildLongReadyPayload, guildWarDetailPayload } from './guildinfo.ts';
@@ -79,7 +84,7 @@ import { getMount, loadMaJiuLv } from './mounts.ts';
 import { hcCheck, hcCostIds, hcCurrencyField, hcMaxCount, hcSpend } from './hecheng.ts';
 import { mountActivate, mountInfoPayload, mountSetRiding, mountUpgrade } from './mountride.ts';
 import { loadAuctionSeeds, listingInfo, type Listing } from './auction.ts';
-import { mpClamp, mpJoin, mpLeave, mpRoster, mpSetEmit, mpTargets, mpTargetsOf, sceneKeyOf } from './multiplayer.ts';
+import { AOI_RADIUS, mpClamp, mpJoin, mpLeave, mpRoster, mpSetEmit, mpSetKeyResolver, mpTargets, mpTargetsOf, sceneKeyOf } from './multiplayer.ts';
 // 第 189 轮 Batch-A1：世界视图与角色状态推送载荷（14/16/19/21/24/28/31/32/33/34/37）
 import { wvAroundTrap, wvIdMsg, wvInt2Msg, wvItemsResp, wvMapChangeRes, wvMoveReq, wvParamChangeResp, wvPlayerStyle, wvPositionResp } from './worldview.ts';
 import { chatRecipients, CHAT } from './chat.ts';
@@ -116,7 +121,7 @@ import { pmAlipayClub825, pmCrossLogin41, pmHwPaySign822, pmRechargeOrder474, pm
 import { RC_GIFT_VER, rcApply, rcClaimSlot, rcGiftBuy, rcGiftListPayload, rcGiftRow, rcSignClaim, rcSignPayload, rcSlotsOf, rcStateOf, rcTotalClaim, rcTotalPayload, rcUsedIds } from './recharge.ts';
 // 第 145 轮：帮派 Boss 伤害榜/战报/详情（276 / 281，275 复用同一合成器）+ 活动小游戏与广告回执
 import { gbAccBody, gbLogBody, gbMapIdOf, gbRankBody } from './guildbossharm.ts';
-import { gbAddDamage, gbAward, gbBox, gbDamage, gbEnterGate, gbFund, gbJx, gbListBody, gbReset, gbRowOfMap, gbRungsUnlocked, gbSummon } from './guildboss.ts';
+import { gbAddDamage, gbAward, gbBox, gbDamage, gbEnterGate, gbFund, gbJx, gbListBody, gbMapState, gbReset, gbRowOfMap, gbRungsUnlocked, gbSummon } from './guildboss.ts';
 import { actFubenSpawns, isActFuBen } from './actfuben.ts';
 // 第 260 轮：主线剧情战斗（jq1001 诺克蒂丝）——血线对白纯函数 + 剧本刷怪点
 import { PLOT_MAP, PLOT_SCRIPT, plotBossOf, plotCrossed, plotSpawns } from './plot.ts';
@@ -639,6 +644,10 @@ mpSetEmit((t, id, body) => {
   else t.send(id, body as Record<string, unknown>, 0, 0);
 });
 
+// r320：AOI 分组与场景实体表共用同一套场景键（否则会出现「实体共享但视野不共享」的错位）。
+// 注意 resolver 在模块加载后立即注册，但真正生效要等 ctx.player 就位（enterMapAt / enterRole 之后）。
+mpSetKeyResolver((peer) => sceneKeyFor(peer as unknown as Ctx));
+
 /** r318 Stage 2a：日常事件 → S2C_423 逐行进度推送（客户端 MeiRiRenWuDlg 靠它刷新进度）。
  *  统一成一个函数是因为 6 类事件（含已有的强化/购买/竞技场/捐献）此前各写一遍同样的 4 行；
  *  将来加事件只加 `dailyPush(ctx, '<key>')` 一行，判据与日志格式不会漂。 */
@@ -723,6 +732,13 @@ interface Ctx {
   loginBatchGiftType?: Set<number>;
   /** r314 Stage 1：本次 enterRole 时刻（1344 短窗守卫基准） */
   lastEnterRoleAt?: number;
+  /**
+   * r320：**当前所在场景实例**。`ctx.monsters` / `ctx.drops` 不再是每连接一份，
+   * 而是与同场景所有人共享（scene.monsters / scene.drops）。保留 `ctx.monsters` 作为
+   * 只读转发属性（见文件末尾 defineProperties），让 r319 的 14 处调用点零改动即可编译，
+   * 语义从「我的怪」变成「我们场景的怪」——这正是本轮的修复目标。
+   */
+  scene?: SceneInstance;
   monsters: Map<string, MonsterState>;
   /** r301：官方实例图「已下发实体描述」的怪 id 集（官服 17 是增量流：进入视野才推一次）。 */
   announced?: Set<string>;
@@ -791,7 +807,8 @@ interface Ctx {
   /** 最近一条收到的 msgId（少数共享结构的响应要据此决定回哪个 id） */
   lastMsgId?: number;
   /** 怪物 AI 定时器 */
-  aiTimer: NodeJS.Timeout | null;
+  /** r320：玩家自身 Tick（回蓝/进食/回血/任务/剧情/红点）。怪物 AI 已上提到 scene.aiTimer。 */
+  playerTimer: NodeJS.Timeout | null;
   send(msgId: number, body: Record<string, unknown> | null, code?: number, uuid?: number): void;
   /**
    * 服务端主动推送：msgId 在 msgmap 里只有请求类型时（如 S2C_554）回退用请求类型编码。
@@ -803,31 +820,7 @@ interface Ctx {
   log(...args: unknown[]): void;
 }
 
-interface MonsterState {
-  id: string;
-  tId: string;
-  lv: number;
-  hp: number;
-  maxHp: number;
-  x: number;
-  y: number;
-  dead: boolean;
-  /** 死亡后多少秒重生 */
-  respawnSec?: number;
-  /** 出生点：巡逻半径以它为圆心 */
-  homeX?: number;
-  homeY?: number;
-  /** r292：官服实例 id（M787382 等）。重生时用它恢复原 id，保持官服「同 id 同点位」节奏 */
-  homeKey?: string;
-  /** 下一次可以攻击的时间戳（ms）：由 MonsterData.attackSpeed 决定间隔 */
-  nextAttackAt?: number;
-  /** r311：下一次巡逻移动时间戳（与攻击 CD 解耦，官服同怪移动中位 8.4s） */
-  nextPatrolAt?: number;
-  /** r311：下一次追击移动时间戳（与 AI_TICK 解耦） */
-  nextChaseAt?: number;
-  /** 被玩家打过的仇恨截止时间（ms）：期间即使超出索敌半径也会追过来 */
-  hateUntil?: number;
-}
+// r320：MonsterState 已迁到 server/src/scene.ts（场景级实体表），并新增 attackers/hateTargetId。
 
 interface SpawnPoint { tId: string; x: number; y: number; respawnSec: number; /** r292：官服实例 id（M787388 等），回放对拍用 */ instId?: string }
 
@@ -4149,11 +4142,19 @@ const handlers: Record<number, Handler> = {
   1822: (_d, ctx, uuid) => replyNianShou(ctx, 1822, uuid),
   1843: (_d, ctx, uuid) => replyNianShou(ctx, 1843, uuid),
   // 277 帮派 Boss 地图页（无请求体 → BangPaiBossMap）：currHp 按公会等级取 GuildBossData 行
+  // r320 Stage 1（拍板 4）：277 改读该公会自己的真实台账 —— 旧实现用 guildBossMapBody(lv)
+  // 恒返回满血/满宝箱，且倒计时走 copyscene 的全局 eventDeadlines['gboss:<rowId>']，
+  // 公会 A 的场次窗口会被公会 B 复用（跨公会串扰）。现在 currHp = bossHp - slot.dmg、
+  // surplusBoxNum = maxChest - slot.box、lefttime 按 `guildId:rowId` 独立记账。
   277: (_d, ctx, uuid) => {
-    const lv = Number(ctx.player?.guild?.lv ?? 0) || 0;
-    const body = guildBossMapBody(lv);
+    const p = ctx.player;
+    const lv = Number(p?.guild?.lv ?? 0) || 0;
+    const mapId = String(p?.mapId ?? '') || undefined;
+    // 未进 Boss 图时按「当前图 → 兜底第一行」取；进了 fbp00X 就精确到那张图
+    const body = gbMapState(p, mapId);
     ctx.send(277, body, 0, uuid);
-    ctx.log("GUILD BOSS MAP lv=" + lv + " box=" + body.boxNum + " left=" + body.lefttime);
+    ctx.log("GUILD BOSS MAP lv=" + lv + " hp=" + body.currHp + " box=" + body.boxNum
+      + " surplus=" + body.surplusBoxNum + " left=" + body.lefttime);
   },
   // 781 大秘境面板（IntMsg{it: verNumTab} → DaMiJingInfo）
   781: (d, ctx, uuid) => {
@@ -14560,7 +14561,18 @@ const handlers: Record<number, Handler> = {
             m.hp = Math.max(0, hr.hp - hr.dmg);
             m.maxHp = hr.hp;
             // 274 只在「打过一档血条」或「击杀」时推，避免每刀一帧把面板刷爆（60 档 ⇒ 最多 60 帧/轮）
-            if (hr.unlocked > prevUnlocked || hr.killed) ctx.send(274, gbListBody(p2), 0, 0);
+            // r320（拍板 4）：274 是**同公会共享**进度条，跨档/击杀时向同公会在线成员广播，
+            // 而不是只回给击杀者自己 —— 否则队友面板上的血条与宝箱解锁数不会跟着动。
+            if (hr.unlocked > prevUnlocked || hr.killed) {
+              const gid = String(p2.guild?.id ?? '');
+              let pushed = 0;
+              for (const c of liveCtxs) {
+                if (!c.player || String(c.player.guild?.id ?? '') !== gid) continue;
+                c.send(274, gbListBody(c.player), 0, 0);
+                pushed += 1;
+              }
+              if (!pushed) ctx.send(274, gbListBody(p2), 0, 0);
+            }
             if (hr.killed) ctx.log(`GUILD BOSS KILLED ${gbRowHit.id} dmg=${hr.dmg}/${hr.hp} week=${hr.weekDmg}`);
           }
         }
@@ -14583,6 +14595,9 @@ const handlers: Record<number, Handler> = {
       }
       // 被打就记仇恨：15 秒内即使跑出索敌半径也会继续追
       m.hateUntil = Date.now() + HATE_MS;
+      // r320（拍板 2）：记仇恨目标与伤害贡献者。attackers 只增不清，重生时清空。
+      m.hateTargetId = String(p2.id);
+      attackersOf(m).add(String(p2.id));
       if (process.env.AI_DEBUG) ctx.log(`HIT ${m.id} hp=${m.hp} hate=${m.hateUntil}`);
       // 第 260 轮：主线剧情战斗血线对白（PoltConstantData 的 0.6/0.4/0.2 → 10009/10010/10011，只推客户端认的三条）。
       if (String(p2.mapId ?? '') === PLOT_MAP && m.maxHp > 0) plotPushOnHp(ctx, p2, m.hp / m.maxHp);
@@ -14611,7 +14626,7 @@ const handlers: Record<number, Handler> = {
         monsterExp: death ? (mdef111?.exp ?? 0) : 0,
       };
     }).filter(Boolean);
-    ctx.send(111, {
+    const castBody = {
       // r301 官服 wire 形状（7292 帧全量字段普查）：官服 111 只写
       //   id/skillId/actors/selfX/selfY/releaseX/releaseY/targetX/targetY/dir/time/attackType/
       //   startSing/transient/targetId/castingTime/needChong/targetPixesX/targetPixesY/skillEffectId，
@@ -14631,7 +14646,11 @@ const handlers: Record<number, Handler> = {
       ...(actors.length ? { attackType: targets.some((id) => ctx.monsters.has(id)) ? 1 : 0 } : {}),
       time: Date.now(),
       actors,
-    }, 0, uuid);
+    };
+    // r320：施法者**只收一帧**（客户端 doRequestSkill 不本地预播动作，重复帧会重播 VFX/CD/音效）。
+    // 同场景旁观者收同一份 body（uuid=0），他们靠这一帧播对手技能 + 刷怪物血条。
+    ctx.send(111, castBody, 0, uuid);
+    for (const q of sceneOthers(ctx, ctx.px, ctx.py)) q.send(111, castBody, 0, 0);
     // 技能增益 buff（如 20005001 aszh / 20007001 ryhj）：无怪物目标的增益释放推 S2C_112 + 属性快照
     if (!targets.some((id) => ctx.monsters.has(id))) {
       const sbf = skillBuffInfo(castSkillId);
@@ -16357,15 +16376,51 @@ const MONSTER_SPEED_WIRE = 3;
 const MONSTER_SPEED_WIRE_OFFICIAL = 25;
 let aoiSeq = 0;
 
-function startMonsterAI(ctx: Ctx) { // r311: AI_TICK=1000ms 解耦攻击CD(1.5s)与巡逻(8.4s)，按 TIME_SCALE 缩放
-  if (ctx.aiTimer) return;
+/** r320：玩家自身 Tick（回蓝/进食/回血/任务/剧情/红点/AOI 补怪/视野增量）。与怪物 AI 解耦。 */
+function startPlayerTick(ctx: Ctx) {
+  if (ctx.playerTimer) return;
   let busy = false;
   const tickMs = Math.max(100, Math.round(AI_TICK / TIME_SCALE));
-  ctx.aiTimer = setInterval(() => {
+  ctx.playerTimer = setInterval(() => {
     if (busy || !ctx.player) return;
     busy = true;
-    try { aiStep(ctx); } catch (e) { ctx.log('AI ERROR', (e as Error).message); } finally { busy = false; }
+    try { playerTick(ctx); } catch (e) { ctx.log('AI ERROR', (e as Error).message); } finally { busy = false; }
   }, tickMs);
+}
+
+/**
+ * r320：场景怪物 AI Tick。每场景一个定时器（不再每连接一个），驱动该场景内**全部**怪物。
+ * 单连接时 peers 恰为 {ctx}，行为与 r319 的 aiStep 逐字节等价。
+ */
+function startSceneAI(scene: SceneInstance) {
+  if (scene.aiTimer) return;
+  let busy = false;
+  const tickMs = Math.max(100, Math.round(AI_TICK / TIME_SCALE));
+  scene.aiTimer = setInterval(() => {
+    if (busy) return;
+    busy = true;
+    try { sceneStep(scene); } catch (e) {
+      const any = [...scene.peers][0];
+      if (any) any.log('SCENE AI ERROR', (e as Error).message);
+    } finally { busy = false; }
+  }, tickMs);
+}
+
+/** 场景内可见该坐标的连接（AOI 半径内；单连接时恒为自己）。 */
+function sceneAudience(scene: SceneInstance, x: number, y: number, except?: Ctx): Ctx[] {
+  const out: Ctx[] = [];
+  for (const q of scene.peers as unknown as Set<Ctx>) {
+    if (q === except || !q.player) continue;
+    if (Math.hypot(q.px - x, q.py - y) > AOI_RADIUS) continue;
+    out.push(q);
+  }
+  return out;
+}
+
+/** r320：场景内除自己以外的可见连接（S2C_111 扇出用；施法者自己由调用方单独发一帧）。 */
+function sceneOthers(ctx: Ctx, x: number, y: number): Ctx[] {
+  const sc = ctx.scene;
+  return sc ? sceneAudience(sc, x, y, ctx) : [];
 }
 
 function aggroOf(mdef: MonsterDef | undefined): number {
@@ -16400,17 +16455,292 @@ function sendMonsterStep(ctx: Ctx, m: MonsterState, nx: number, ny: number) {
     const iy = Math.round(fy + ((ny - fy) * s) / steps);
     pts.push(pt(ix, iy));
   }
-  ctx.send(13, {
+  // r320：怪物移动帧扇给同场景 AOI 内所有人（单连接时集合恰为 {ctx}，帧与 r319 完全一致）。
+  const body = {
     ...(blankResp(13) ?? {}),
     id: m.id,
     mapId: String(ctx.player!.mapId),
     points: pts,
-  }, 0, 0);
+  };
+  ctx.send(13, body, 0, 0);
+  for (const q of sceneOthers(ctx, m.x, m.y)) q.send(13, body, 0, 0);
 }
 
-function aiStep(ctx: Ctx) {
+/**
+ * r320：场景怪物 AI。r319 的 aiStep 怪物段原样搬来，只把「唯一玩家 ctx」换成「按仇恨/距离选出的目标 tc」，
+ * 并把单播帧（S2C_13 移动 / S2C_111 出招）改成「同场景 AOI 内扇出」。
+ *
+ * 单连接等价性（零回归的关键）：
+ *   · 场景里只有一个存活 peer 时，目标恒为它，dist/aggroR/provoked/hostiles 全部与原逻辑同值；
+ *   · 无存活 peer（原 r319 的 `ctx.dead` 早退）时整只怪 `continue`，连巡逻都不跑 —— 与旧行为逐帧一致；
+ *   · 扇出集合在单连接下恰为 `{ctx}`，帧内容与顺序不变。
+ */
+function sceneStep(scene: SceneInstance) {
+  const now = Date.now();
+  const alive: Ctx[] = [];
+  for (const q of scene.peers as unknown as Set<Ctx>) if (q.player && !q.dead) alive.push(q);
+  // r319 的 `if (ctx.dead) return`：没有可攻击目标时怪物完全静止（不巡逻、不出招）
+  if (!alive.length) return;
+  const mapId = String(scene.mapId ?? '');
+  const officialMap = !!OFFICIAL_SPAWNS.instances[mapId]?.length;
+  const aoi = !officialMap && aoiEnabledFor(mapId);
+  const vision = officialMap ? OFFICIAL_AOI_RADIUS : AGGRO_VISION;
+  // AGGRO_MAX_HOSTILE 按「目标玩家」分别计数（单连接时与全局计数等价）
+  const hostiles = new Map<number, number>();
+  const hostileOf = (c: Ctx) => hostiles.get(c.connId) ?? 0;
+
+  for (const m of scene.monsters.values()) {
+    if (m.dead) continue;
+    const mdef = getMonster(m.tId);
+    // ── 目标选择：仇恨目标优先，其次最近的可攻击玩家 ──
+    let tc: Ctx | null = null;
+    if (m.hateTargetId) {
+      tc = alive.find((q) => String(q.player!.id) === m.hateTargetId) ?? null;
+      // 仇恨目标已离场/倒地：清掉，回落最近目标
+      if (!tc) m.hateTargetId = undefined;
+    }
+    let best = Infinity;
+    if (!tc) {
+      for (const q of alive) {
+        const d = Math.hypot(q.px - m.x, q.py - m.y);
+        if (d < best) { best = d; tc = q; }
+      }
+    }
+    if (!tc) continue;
+    const p = tc.player!;
+    const dx = tc.px - m.x;
+    const dy = tc.py - m.y;
+    const dist = Math.hypot(dx, dy);
+    // 第 267 轮：未被打过的怪只在贴身（AGGRO_MIN=2.5 格）才主动咬人；
+    // 只有被玩家打过（hateUntil 续期）的怪才按 aggroOf() 的 3.5~5 格追人。
+    const provoked = (m.hateUntil ?? 0) > now;
+    const aggroR = officialMap ? aggroOf(mdef) : aoi ? Math.min(aggroOf(mdef), AOI_AGGRO_R) : aggroOf(mdef);
+    let hostile = provoked || dist <= aggroR;
+    // 同时索敌上限：超出的怪留在原地巡逻（第 266 轮一进图被整圈怪围死的主因）。
+    // 只在 AOI 野外图限制；副本首领必须能全部一起上手，否则 S2C_1501 阵亡复活链路断。
+    if (hostile && aoi && !provoked && hostileOf(tc) >= AGGRO_MAX_HOSTILE) hostile = false;
+    if (hostile) hostiles.set(tc.connId, hostileOf(tc) + 1);
+
+    if (!hostile) {
+      // 未索敌：远离出生点就走回去，否则小范围巡逻（只在玩家视野内推送，避免刷屏）
+      if (dist > vision) continue;
+      const hx = m.homeX ?? m.x;
+      const hy = m.homeY ?? m.y;
+      if (now < (m.nextPatrolAt ?? 0)) continue;
+      // r311 官服同怪移动帧间隔实测：p25=7051 / med=8368 / p75=9406ms；点数分布 2:88 / 3:86 / 4:58 / 5:14（1~4 步）。
+      m.nextPatrolAt = now + Math.round((6500 + Math.floor(Math.random() * 3500)) / TIME_SCALE);
+      // 不主动贴脸：靠得太近就往反方向退一格，避免一堆怪叠在玩家身上挡视线
+      if (dist < 2.0 && dist > 0.01) {
+        const ax = Math.round(m.x + (-dx / dist) * 1);
+        const ay = Math.round(m.y + (-dy / dist) * 1);
+        if (ax !== m.x || ay !== m.y) sendMonsterStep(tc, m, ax, ay);
+        continue;
+      }
+      const offX = m.x - hx;
+      const offY = m.y - hy;
+      const rStep = Math.random();
+      const patrolSteps = rStep < 0.36 ? 1 : rStep < 0.71 ? 2 : rStep < 0.94 ? 3 : 4;
+      let tx = m.x;
+      let ty = m.y;
+      if (Math.hypot(offX, offY) > PATROL_RADIUS) {
+        const dHome = Math.hypot(offX, offY);
+        const back = Math.min(patrolSteps, Math.ceil(dHome));
+        tx = Math.round(m.x + (-offX / dHome) * back);
+        ty = Math.round(m.y + (-offY / dHome) * back);
+      } else {
+        const ang = Math.random() * Math.PI * 2;
+        const cx = Math.round(m.x + Math.cos(ang) * patrolSteps);
+        const cy = Math.round(m.y + Math.sin(ang) * patrolSteps);
+        if (Math.hypot(cx - hx, cy - hy) <= PATROL_RADIUS) {
+          tx = cx; ty = cy;
+        } else {
+          // 朝出生点附近挑一个半径内的落点，保持 1~4 步
+          const hang = Math.random() * Math.PI * 2;
+          const hrad = 1 + Math.random() * (PATROL_RADIUS - 1);
+          tx = Math.round(hx + Math.cos(hang) * hrad);
+          ty = Math.round(hy + Math.sin(hang) * hrad);
+        }
+      }
+      if (Math.max(Math.abs(tx - m.x), Math.abs(ty - m.y)) > 4) {
+        tx = m.x + Math.max(-4, Math.min(4, tx - m.x));
+        ty = m.y + Math.max(-4, Math.min(4, ty - m.y));
+      }
+      if (tx !== m.x || ty !== m.y) sendMonsterStep(tc, m, tx, ty);
+      continue;
+    }
+
+    if (dist <= ATTACK_RANGE) {
+      // 相邻：按 MonsterData.attackSpeed 决定出手间隔（按 TIME_SCALE 缩放）
+      const cd = Math.max(600, (mdef?.attackSpeed ?? 2) * 1000) / TIME_SCALE;
+      if (now < (m.nextAttackAt ?? 0)) continue;
+      m.nextAttackAt = now + cd;
+      // 进入战斗状态：怪出手后同样续仇恨，玩家跑开一段距离不会立刻脱战
+      m.hateUntil = now + Math.round(HATE_MS / TIME_SCALE);
+      m.hateTargetId = String(p.id);
+      // 被打进战斗状态：给玩家挂 combatState（BuffData 里 5 秒），客户端会显示战斗图标
+      if (!hasBuff(tc, 'combatState')) pushBuff(tc, 'combatState', Math.max(400, Math.round(5000 / TIME_SCALE)));
+      const monCritRate = mdef ? mdef.baoJi : CRIT_RATE_MONSTER;
+      const monCrit = Math.random() < monCritRate;
+      // 伤害取 MonsterData 的 minAttack~maxAttack
+      // 第 267 轮：玩家护甲参与减伤（mitigate：def/(def+300)），否则穿防具毫无意义
+      const rawHit = mdef ? rollAttack(mdef) : MONSTER_HIT;
+      let hit = mitigate(rawHit, combatStatsOf(p).defense);
+      // 第 282 轮：剧情图护体（本地设计值·非官方还原）。jq1001 是过场战斗，客户端 showSecondStage
+      //   会强写 net_dead=false，服务端真把玩家打死只会弹 953 复活面板、把过场卡死；这里把每击伤害
+      //   压到「最多掉到 1 点」，玩家不会死亡，过场照常推进。
+      if (String(p.mapId ?? '') === PLOT_MAP) {
+        const floorKeep = Math.max(0, tc.hp - 1);
+        if (hit > floorKeep) {
+          tc.log(`PLOT GUARD dmg ${hit} -> ${floorKeep} hp=${tc.hp}`);
+          hit = floorKeep;
+        }
+      }
+      tc.hp = Math.max(0, tc.hp - hit);
+      p.lastHurtAt = now; // 脱战回血计时（见 playerTick 开头）
+      if (tc.hp === 0 && !tc.dead) {
+        // 进入死亡：血量归零 + net_dead=1，客户端会弹复活面板（ReliveBianQiangDlg）
+        tc.dead = true;
+        p.hp = 0;
+        // 第 197 轮：S2C_340 死亡次数（只统计当前副本图）。
+        fsDie(p, String(p.mapId ?? ''));
+        // 第 189 轮 Batch-B1：落下最后一次死亡快照，C2S_123（复活变强面板）从这里取值。
+        // damageInfo 必须至少 1 行（客户端 showDieInfo 裸读 [length-1].targetId）。
+        p.lastDeath = {
+          totalDamage: hit,
+          overDamage: 0,
+          skillId: MONSTER_SKILL,
+          skillName: String(mdef?.name ?? ''),
+          damageInfo: [{ time: String(Date.now()), targetId: m.id, hurtHPNum: hit, targetName: String(mdef?.name ?? m.id), curHp: 0, type: 0, attackResult: monCrit ? 2 : 1, skillId: MONSTER_SKILL }],
+        };
+        world.save();
+        tc.log('PLAYER DEAD');
+        // r320：倒地状态要扇给同场景其他人（他们头顶血条 + ReliveWaitEff 依赖这条）。
+        // 但 953/1501/1791 三条死亡弹窗**绝不扇出**：它们无条件把收到者的 net_dead 置 true 并弹复活框。
+        const deathBody = { id: p.id, attrs: [{ key: ATT.currHp, value: '0' }, { key: ATT.dead, value: '1' }] };
+        tc.send(11, deathBody, 0, 0);
+        for (const q of sceneAudience(scene, tc.px, tc.py, tc)) q.send(11, deathBody, 0, 0);
+        // 第 191 轮：953 复活变强弹窗（通用）。客户端 showDlg(ReliveBianQiangDlg, t) 只把 t 当 data 透传，
+        // 真正的死亡快照走已在实现的 C2S_123；OLD 表没有 953 resp ⇒ 仅 HOT 下发。
+        // 第 261 轮：TBC 活动图（S_f1019/20/21）与世界 Boss 图（shiJieBossData.mapId=fns005）改弹
+        //   TBCEveReliveDlg 族（1501 / 1791）——两种面板互斥，否则客户端会同时弹两个复活面板。
+        //   击杀者名取 MonsterData.name、伤害取本次 hit；老表没有 1501/1791 的 resp ⇒ isHot() 门控，
+        //   老表下既不弹 TBC 面板也不弹 953（953 老表同样没有 resp），只留日志。
+        // 第 261 轮记账：推送点写成字面量（1501/1791）而不是 ids.push 变量 ——
+        //   覆盖率门禁 check-coverage-hot.mjs 是按字面量 msgId 静态扫描 send/push 的，
+        //   写成变量会被算成「未下发」，S2C 缺口数字就不会跟着真实现下降。
+        const tbKind = tbReliveKindOf(String(p.mapId ?? ''));
+        if (tbKind) {
+          const tbBody = tbReliveBody(String(p.mapId ?? ''), String(mdef?.name ?? m.id), hit);
+          if (isHot() && tbKind === 'tbceve') {
+            tc.push(1501, tbBody, 0, 0);
+            tc.log(`TB RELIVE 1501 kind=${tbKind} map=${String(p.mapId ?? '')} killer=${String(mdef?.name ?? m.id)} dmg=${hit}`);
+          } else if (isHot() && tbKind === 'worldboss') {
+            tc.push(1791, tbBody, 0, 0);
+            tc.log(`TB RELIVE 1791 kind=${tbKind} map=${String(p.mapId ?? '')} killer=${String(mdef?.name ?? m.id)} dmg=${hit}`);
+          } else {
+            tc.log(`TB RELIVE skip(old proto) kind=${tbKind} map=${String(p.mapId ?? '')} exitIds=${TB_RELIVE_IDS[tbKind].exit}`);
+          }
+        } else if (isHot()) {
+          // 第 285 轮：客户端 `buildDisplayText(t)` 对「对象体」走
+          //   `E.getText('SCRIPTFANYI001209', t.strValue, t.intValue2)`，模板是 `%s[%s级] 击杀了您` ⇒
+          //   strValue 必须是击杀者名、intValue2 必须是击杀者等级。此前填 mapId + 0，真机渲染成
+          //   「m1003[0级] 击杀了您」（同弹窗的「伤害来源」用的是 lastDeath.damageInfo，所以是对的）。
+          //   intValue 是复活等待秒数（客户端 getReviveConfig 按 1e3*t.intValue 取），留 0 表示走表配置。
+          tc.push(953, { intValue: 0, intValue2: Number(mdef?.lv ?? 0), strValue: String(mdef?.name ?? m.id) }, 0, 0);
+        }
+        // 兜底：没收到 C2S_22 就自动复活，避免卡在死亡面板。
+        // 第 269 轮：客户端面板的「安全复活」倒计时是 60 秒，服务端 12 秒就复活会造成
+        // 「面板还在倒计时、人已经站起来再被打死」的观感；副本内超时按安全复活处理（回城），
+        // 野外图仍 12 秒原地复活。
+        // r320：定时器登记进场景，场景销毁（断线/切图/无人）时统一取消，避免向已关闭连接写状态。
+        sceneAddTimer(scene, setTimeout(() => {
+          if (!tc.dead) return;
+          const m2 = String(tc.player?.mapId ?? '');
+          if (isCopyMap(m2) || isActFuBen(m2)) {
+            revivePlayer(tc, 'auto-timeout exit');
+            const back = getMap(String(tc.player?.returnMapId ?? '')) ? String(tc.player?.returnMapId) : 'm1001';
+            tc.roomId = undefined;
+            enterMapAt(tc, back, NaN, NaN, 0);
+            tc.log(`RELIVE AUTO EXIT ${m2} -> ${back}`);
+          } else {
+            revivePlayer(tc, 'auto-timeout');
+          }
+        }, 60000));
+      } else {
+        p.hp = tc.hp;
+      }
+      // 第 271 轮（真机取证根因）：客户端 SkillControl.useSkillResp 第一行就是
+      //   r.getData().setValue(net_skill_status, e.startSing)
+      // 而 Thing.doMulAction 开头是
+      //   let n=getAttValue(net_skill_status); if(n==EndSing(0)||n==Interrupted(2)) return;
+      // ⇒ 以前这里不写 startSing，protobuf 默认 0=EndSing，怪物每一刀都在「播动作」这一步被整包丢掉：
+      // 血照掉、双方全程站桩（真机 [DMA] status=0 已实证）。官方近身攻击是瞬发动作，
+      // 必须 startSing=Normal(-1)，并按玩家所在方向给 dir、给 targetX/Y 格心 px，怪物才会转身出招。
+      const mpx = Math.round((m.x + 0.5) * 60);
+      const mpy = Math.round((m.y + 0.5) * 60);
+      const ppx = Math.round(((Number(tc.px) || 0) + 0.5) * 60);
+      const ppy = Math.round(((Number(tc.py) || 0) + 0.5) * 60);
+      // DIR: 0=上 1=右上 2=右 3=右下 4=下 5=左下 6=左 7=左上，顺时针从「上」起算。
+      // 线上 py 越大＝屏幕越靠下（客户端 logicPos2PixesPos 把世界 y 取负成 Cocos y），
+      // 所以方向角要从「下」算起再回绕：deg = atan2(dx, -dy)，dy>0（目标在下方）⇒ 180° ⇒ dir=4。
+      const monDir = (() => {
+        const ddx = Number(tc.px) - m.x;
+        const ddy = Number(tc.py) - m.y;
+        const deg = (Math.atan2(ddx, -ddy) * 180) / Math.PI;
+        return ((Math.round(deg / 45) % 8) + 8) % 8;
+      })();
+      const atkBody = {
+        id: m.id,
+        skillId: MONSTER_SKILL,
+        time: Date.now(),
+        dir: monDir,
+        startSing: -1,
+        transient: 0,
+        attackType: 0,
+        needChong: 0,
+        targetPixesX: 0,
+        targetPixesY: 0,
+        // SkillData 23001001「近身攻击」castingTime 为空、actionTime=1000ms：瞬发，给 0。
+        castingTime: 0,
+        selfX: mpx, selfY: mpy, releaseX: mpx, releaseY: mpy,
+        targetId: p.id,
+        targetX: ppx, targetY: ppy,
+        actors: [{
+          id: p.id, curHp: tc.hp, hurt: hit,
+          attackResult: monCrit ? 2 : 1, status: 1, death: 0,
+          // r294 官服契约：hatredName 显式空串、无 disp、monsterExp 只在死亡帧
+          hatredName: '', monsterExp: 0,
+        }],
+      };
+      // 目标自己必收（驱动掉血飘字 + 头顶血条），旁观者同收（看怪物出招与队友掉血）
+      tc.send(111, atkBody, 0, 0);
+      for (const q of sceneAudience(scene, tc.px, tc.py, tc)) q.send(111, atkBody, 0, 0);
+      continue;
+    }
+    // 靠近：moveSpeed 快的怪一步走两格（r311：独立 nextChaseAt 节流，不受 AI_TICK=1000 加速瞬移）
+    if (now < (m.nextChaseAt ?? 0)) continue;
+    m.nextChaseAt = now + Math.round(2000 / TIME_SCALE);
+    const stepLen = Math.min(3, Math.max(1, Math.round((mdef?.moveSpeed ?? 0.25) * 8)));
+    const step = Math.min(stepLen, Math.ceil(dist));
+    const nx = Math.round(m.x + (dx / dist) * step);
+    const ny = Math.round(m.y + (dy / dist) * step);
+    if (nx === m.x && ny === m.y) continue;
+    // 追击时不受巡逻节流限制，但每只怪每 tick 最多一步
+    if (process.env.AI_DEBUG) tc.log(`CHASE ${m.id} ${m.x},${m.y} -> ${nx},${ny} dist=${dist.toFixed(1)} px=${tc.px},${tc.py}`);
+    sendMonsterStep(tc, m, nx, ny);
+  }
+}
+
+/**
+ * r320：玩家自身 Tick。r319 的 aiStep 里「玩家相关」的部分原样搬过来，怪物 AI 部分移到 sceneStep。
+ *
+ * `ctx.dead` 早退与 r319 完全一致（r319 的 aiStep 首行就是它）。怪物侧不受影响：
+ * sceneStep 的 `alive` 只收 `!dead` 的 peer，全场都倒地时 `alive.length === 0` 直接 return，
+ * 与 r319「死亡期间怪不再追打」是同一效果。
+ */
+function playerTick(ctx: Ctx) {
   const p = ctx.player!;
-  if (ctx.dead) return; // 死亡期间怪不再追打，等客户端发 C2S_22 复活
+  if (ctx.dead) return;
   const now = Date.now();
   // 第 269 轮：state 类任务（交物品 / 等级 / 活跃度）每 2 秒复核一次，进度变了才推 S2C_423。
   if (now - (ctx.taskTickAt ?? 0) > 2000) {
@@ -16496,239 +16826,7 @@ function aiStep(ctx: Ctx) {
     ctx.redAt = now;
     pushRedPoint(ctx);
   }
-  // 本轮已经进入战斗（含仇恨续期）的怪数量，用于 AGGRO_MAX_HOSTILE 上限
-  let hostiles = 0;
-  for (const m of ctx.monsters.values()) {
-    if (m.dead) continue;
-    const mdef = getMonster(m.tId);
-    const dx = ctx.px - m.x;
-    const dy = ctx.py - m.y;
-    const dist = Math.hypot(dx, dy);
-    // 第 267 轮：未被打过的怪只在贴身（AGGRO_MIN=2.5 格）才主动咬人；
-    // 只有被玩家打过（hateUntil 续期）的怪才按 aggroOf() 的 3.5~5 格追人。
-    // 原来「5 格内主动索敌」会让玩家站着做别的事也被整圈怪咬死（真机实测 HP 2200 → 150）。
-    // 玩家不先动手，怪绝不主动咬人（连贴身也不咬）：这样「站着被怪咬死」这条不可玩
-    // 反馈彻底消失。想让怪打你，只有一种方式——你打它（C2S_111 会写 hateUntil）。
-    const provoked = (m.hateUntil ?? 0) > now;
-    // r301 官服锚点（20261124-s1 全量 0 死亡 + 窗口 HP 1323→1182 最低 1182）：官服怪走 MonsterData
-    //   原生索敌半径（alertDistance=25 ⇒ aggroOf 折算 5 格封顶），玩家站桩挂机 6 分钟不被围死，
-    //   「贴身才咬人」是我们自己的可玩性补丁，只该用于 AOI 合成图；官方实例图照表索敌。
-    //   同时索敌上限 AGGRO_MAX_HOSTILE 同理不适用于官方实例图（官服怪主动聚拢围攻）。
-    const officialMap = !!OFFICIAL_SPAWNS.instances[String(p.mapId ?? '')]?.length;
-    const aoi = !officialMap && aoiEnabledFor(String(p.mapId ?? ''));
-    const aggroR = officialMap ? aggroOf(mdef) : aoi ? Math.min(aggroOf(mdef), AOI_AGGRO_R) : aggroOf(mdef);
-    let hostile = provoked || dist <= aggroR;
-    // 同时索敌上限：超出的怪留在原地巡逻（第 266 轮一进图被整圈怪围死的主因）。
-    // 只在 AOI 野外图限制；副本首领必须能全部一起上手，否则 S2C_1501 阵亡复活链路断。
-    if (hostile && aoi && !provoked && hostiles >= AGGRO_MAX_HOSTILE) hostile = false; // 仅 AOI 合成图限流
-    if (hostile) hostiles += 1;
-
-    if (!hostile) {
-      // 未索敌：远离出生点就走回去，否则小范围巡逻（只在玩家视野内推送，避免刷屏）
-      // r301 官服 13 帧实测：官服怪移动中位 8.4s/只、覆盖到 AOI 半径 16 格内的怪（怪距玩家
-      //   中位 11.4/p90 15.3），官服 171s 窗口 246 帧 ≈ 每 8.4s 12 只可见怪同时走一步。
-      //   我方 AGGRO_VISION=12 只覆盖一半可见区（AOI 16），官方实例图放大到 16 对齐帧频。
-      const vision = OFFICIAL_SPAWNS.instances[String(p.mapId ?? '')]?.length ? OFFICIAL_AOI_RADIUS : AGGRO_VISION;
-      if (dist > vision) continue;
-      const hx = m.homeX ?? m.x;
-      const hy = m.homeY ?? m.y;
-      if (now < (m.nextPatrolAt ?? 0)) continue;
-      // r311 官服同怪移动帧间隔实测：p25=7051 / med=8368 / p75=9406ms；点数分布 2:88 / 3:86 / 4:58 / 5:14（1~4 步）。
-      m.nextPatrolAt = now + Math.round((6500 + Math.floor(Math.random() * 3500)) / TIME_SCALE);
-      // 不主动贴脸：靠得太近就往反方向退一格，避免一堆怪叠在玩家身上挡视线
-      if (dist < 2.0 && dist > 0.01) {
-        const ax = Math.round(m.x + (-dx / dist) * 1);
-        const ay = Math.round(m.y + (-dy / dist) * 1);
-        if (ax !== m.x || ay !== m.y) sendMonsterStep(ctx, m, ax, ay);
-        continue;
-      }
-      const offX = m.x - hx;
-      const offY = m.y - hy;
-      const rStep = Math.random();
-      const patrolSteps = rStep < 0.36 ? 1 : rStep < 0.71 ? 2 : rStep < 0.94 ? 3 : 4;
-      let tx = m.x;
-      let ty = m.y;
-      if (Math.hypot(offX, offY) > PATROL_RADIUS) {
-        const dHome = Math.hypot(offX, offY);
-        const back = Math.min(patrolSteps, Math.ceil(dHome));
-        tx = Math.round(m.x + (-offX / dHome) * back);
-        ty = Math.round(m.y + (-offY / dHome) * back);
-      } else {
-        const ang = Math.random() * Math.PI * 2;
-        const cx = Math.round(m.x + Math.cos(ang) * patrolSteps);
-        const cy = Math.round(m.y + Math.sin(ang) * patrolSteps);
-        if (Math.hypot(cx - hx, cy - hy) <= PATROL_RADIUS) {
-          tx = cx; ty = cy;
-        } else {
-          // 朝出生点附近挑一个半径内的落点，保持 1~4 步
-          const hang = Math.random() * Math.PI * 2;
-          const hrad = 1 + Math.random() * (PATROL_RADIUS - 1);
-          tx = Math.round(hx + Math.cos(hang) * hrad);
-          ty = Math.round(hy + Math.sin(hang) * hrad);
-        }
-      }
-      if (Math.max(Math.abs(tx - m.x), Math.abs(ty - m.y)) > 4) {
-        tx = m.x + Math.max(-4, Math.min(4, tx - m.x));
-        ty = m.y + Math.max(-4, Math.min(4, ty - m.y));
-      }
-      if (tx !== m.x || ty !== m.y) sendMonsterStep(ctx, m, tx, ty);
-      continue;
-    }
-
-    if (dist <= ATTACK_RANGE) {
-      // 相邻：按 MonsterData.attackSpeed 决定出手间隔（按 TIME_SCALE 缩放）
-      const cd = Math.max(600, (mdef?.attackSpeed ?? 2) * 1000) / TIME_SCALE;
-      if (now < (m.nextAttackAt ?? 0)) continue;
-      m.nextAttackAt = now + cd;
-      // 进入战斗状态：怪出手后同样续仇恨，玩家跑开一段距离不会立刻脱战
-      m.hateUntil = now + Math.round(HATE_MS / TIME_SCALE);
-      // 被打进战斗状态：给玩家挂 combatState（BuffData 里 5 秒），客户端会显示战斗图标
-      if (!hasBuff(ctx, 'combatState')) pushBuff(ctx, 'combatState', Math.max(400, Math.round(5000 / TIME_SCALE)));
-      const monCritRate = mdef ? mdef.baoJi : CRIT_RATE_MONSTER;
-      const monCrit = Math.random() < monCritRate;
-      // 伤害取 MonsterData 的 minAttack~maxAttack
-      // 第 267 轮：玩家护甲参与减伤（mitigate：def/(def+300)），否则穿防具毫无意义
-      const rawHit = mdef ? rollAttack(mdef) : MONSTER_HIT;
-      let hit = mitigate(rawHit, combatStatsOf(p).defense);
-      // 第 282 轮：剧情图护体（本地设计值·非官方还原）。jq1001 是过场战斗，客户端 showSecondStage
-      //   会强写 net_dead=false，服务端真把玩家打死只会弹 953 复活面板、把过场卡死；这里把每击伤害
-      //   压到「最多掉到 1 点」，玩家不会死亡，过场照常推进。
-      if (String(p.mapId ?? '') === PLOT_MAP) {
-        const floorKeep = Math.max(0, ctx.hp - 1);
-        if (hit > floorKeep) {
-          ctx.log(`PLOT GUARD dmg ${hit} -> ${floorKeep} hp=${ctx.hp}`);
-          hit = floorKeep;
-        }
-      }
-      ctx.hp = Math.max(0, ctx.hp - hit);
-      p.lastHurtAt = now; // 脱战回血计时（见 aiStep 开头）
-      if (ctx.hp === 0 && !ctx.dead) {
-        // 进入死亡：血量归零 + net_dead=1，客户端会弹复活面板（ReliveBianQiangDlg）
-        ctx.dead = true;
-        p.hp = 0;
-        // 第 197 轮：S2C_340 死亡次数（只统计当前副本图）。
-        fsDie(p, String(p.mapId ?? ''));
-        // 第 189 轮 Batch-B1：落下最后一次死亡快照，C2S_123（复活变强面板）从这里取值。
-        // damageInfo 必须至少 1 行（客户端 showDieInfo 裸读 [length-1].targetId）。
-        p.lastDeath = {
-          totalDamage: hit,
-          overDamage: 0,
-          skillId: MONSTER_SKILL,
-          skillName: String(mdef?.name ?? ''),
-          damageInfo: [{ time: String(Date.now()), targetId: m.id, hurtHPNum: hit, targetName: String(mdef?.name ?? m.id), curHp: 0, type: 0, attackResult: monCrit ? 2 : 1, skillId: MONSTER_SKILL }],
-        };
-        world.save();
-        ctx.log('PLAYER DEAD');
-        ctx.send(11, {
-          id: p.id,
-          attrs: [{ key: ATT.currHp, value: '0' }, { key: ATT.dead, value: '1' }],
-        }, 0, 0);
-        // 第 191 轮：953 复活变强弹窗（通用）。客户端 showDlg(ReliveBianQiangDlg, t) 只把 t 当 data 透传，
-        // 真正的死亡快照走已在实现的 C2S_123；OLD 表没有 953 resp ⇒ 仅 HOT 下发。
-        // 第 261 轮：TBC 活动图（S_f1019/20/21）与世界 Boss 图（shiJieBossData.mapId=fns005）改弹
-        //   TBCEveReliveDlg 族（1501 / 1791）——两种面板互斥，否则客户端会同时弹两个复活面板。
-        //   击杀者名取 MonsterData.name、伤害取本次 hit；老表没有 1501/1791 的 resp ⇒ isHot() 门控，
-        //   老表下既不弹 TBC 面板也不弹 953（953 老表同样没有 resp），只留日志。
-        // 第 261 轮记账：推送点写成字面量（1501/1791）而不是 ids.push 变量 ——
-        //   覆盖率门禁 check-coverage-hot.mjs 是按字面量 msgId 静态扫描 send/push 的，
-        //   写成变量会被算成「未下发」，S2C 缺口数字就不会跟着真实现下降。
-        const tbKind = tbReliveKindOf(String(p.mapId ?? ''));
-        if (tbKind) {
-          const tbBody = tbReliveBody(String(p.mapId ?? ''), String(mdef?.name ?? m.id), hit);
-          if (isHot() && tbKind === 'tbceve') {
-            ctx.push(1501, tbBody, 0, 0);
-            ctx.log(`TB RELIVE 1501 kind=${tbKind} map=${String(p.mapId ?? '')} killer=${String(mdef?.name ?? m.id)} dmg=${hit}`);
-          } else if (isHot() && tbKind === 'worldboss') {
-            ctx.push(1791, tbBody, 0, 0);
-            ctx.log(`TB RELIVE 1791 kind=${tbKind} map=${String(p.mapId ?? '')} killer=${String(mdef?.name ?? m.id)} dmg=${hit}`);
-          } else {
-            ctx.log(`TB RELIVE skip(old proto) kind=${tbKind} map=${String(p.mapId ?? '')} exitIds=${TB_RELIVE_IDS[tbKind].exit}`);
-          }
-        } else if (isHot()) {
-          // 第 285 轮：客户端 `buildDisplayText(t)` 对「对象体」走
-          //   `E.getText('SCRIPTFANYI001209', t.strValue, t.intValue2)`，模板是 `%s[%s级] 击杀了您` ⇒
-          //   strValue 必须是击杀者名、intValue2 必须是击杀者等级。此前填 mapId + 0，真机渲染成
-          //   「m1003[0级] 击杀了您」（同弹窗的「伤害来源」用的是 lastDeath.damageInfo，所以是对的）。
-          //   intValue 是复活等待秒数（客户端 getReviveConfig 按 1e3*t.intValue 取），留 0 表示走表配置。
-          ctx.push(953, { intValue: 0, intValue2: Number(mdef?.lv ?? 0), strValue: String(mdef?.name ?? m.id) }, 0, 0);
-        }
-        // 兜底：没收到 C2S_22 就自动复活，避免卡在死亡面板。
-        // 第 269 轮：客户端面板的「安全复活」倒计时是 60 秒，服务端 12 秒就复活会造成
-        // 「面板还在倒计时、人已经站起来再被打死」的观感；副本内超时按安全复活处理（回城），
-        // 野外图仍 12 秒原地复活。
-        setTimeout(() => {
-          if (!ctx.dead) return;
-          const m2 = String(ctx.player?.mapId ?? '');
-          if (isCopyMap(m2) || isActFuBen(m2)) {
-            revivePlayer(ctx, 'auto-timeout exit');
-            const back = getMap(String(ctx.player?.returnMapId ?? '')) ? String(ctx.player?.returnMapId) : 'm1001';
-            ctx.roomId = undefined;
-            enterMapAt(ctx, back, NaN, NaN, 0);
-            ctx.log(`RELIVE AUTO EXIT ${m2} -> ${back}`);
-          } else {
-            revivePlayer(ctx, 'auto-timeout');
-          }
-        }, 60000);
-      } else {
-        p.hp = ctx.hp;
-      }
-      // 第 271 轮（真机取证根因）：客户端 SkillControl.useSkillResp 第一行就是
-      //   r.getData().setValue(net_skill_status, e.startSing)
-      // 而 Thing.doMulAction 开头是
-      //   let n=getAttValue(net_skill_status); if(n==EndSing(0)||n==Interrupted(2)) return;
-      // ⇒ 以前这里不写 startSing，protobuf 默认 0=EndSing，怪物每一刀都在「播动作」这一步被整包丢掉：
-      // 血照掉、双方全程站桩（真机 [DMA] status=0 已实证）。官方近身攻击是瞬发动作，
-      // 必须 startSing=Normal(-1)，并按玩家所在方向给 dir、给 targetX/Y 格心 px，怪物才会转身出招。
-      const mpx = Math.round((m.x + 0.5) * 60);
-      const mpy = Math.round((m.y + 0.5) * 60);
-      const ppx = Math.round(((Number(ctx.px) || 0) + 0.5) * 60);
-      const ppy = Math.round(((Number(ctx.py) || 0) + 0.5) * 60);
-      // DIR: 0=上 1=右上 2=右 3=右下 4=下 5=左下 6=左 7=左上，顺时针从「上」起算。
-      // 线上 py 越大＝屏幕越靠下（客户端 logicPos2PixesPos 把世界 y 取负成 Cocos y），
-      // 所以方向角要从「下」算起再回绕：deg = atan2(dx, -dy)，dy>0（目标在下方）⇒ 180° ⇒ dir=4。
-      const monDir = (() => {
-        const dx = Number(ctx.px) - m.x;
-        const dy = Number(ctx.py) - m.y;
-        const deg = (Math.atan2(dx, -dy) * 180) / Math.PI;
-        return ((Math.round(deg / 45) % 8) + 8) % 8;
-      })();
-      ctx.send(111, {
-        id: m.id,
-        skillId: MONSTER_SKILL,
-        time: Date.now(),
-        dir: monDir,
-        startSing: -1,
-        transient: 0,
-        attackType: 0,
-        needChong: 0,
-        targetPixesX: 0,
-        targetPixesY: 0,
-        // SkillData 23001001「近身攻击」castingTime 为空、actionTime=1000ms：瞬发，给 0。
-        castingTime: 0,
-        selfX: mpx, selfY: mpy, releaseX: mpx, releaseY: mpy,
-        targetId: p.id,
-        targetX: ppx, targetY: ppy,
-        actors: [{
-          id: p.id, curHp: ctx.hp, hurt: hit,
-          attackResult: monCrit ? 2 : 1, status: 1, death: 0,
-          // r294 官服契约：hatredName 显式空串、无 disp、monsterExp 只在死亡帧
-          hatredName: '', monsterExp: 0,
-        }],
-      }, 0, 0);
-      continue;
-    }
-    // 靠近：moveSpeed 快的怪一步走两格（r311：独立 nextChaseAt 节流，不受 AI_TICK=1000 加速瞬移）
-    if (now < (m.nextChaseAt ?? 0)) continue;
-    m.nextChaseAt = now + Math.round(2000 / TIME_SCALE);
-    const stepLen = Math.min(3, Math.max(1, Math.round((mdef?.moveSpeed ?? 0.25) * 8)));
-    const step = Math.min(stepLen, Math.ceil(dist));
-    const nx = Math.round(m.x + (dx / dist) * step);
-    const ny = Math.round(m.y + (dy / dist) * step);
-    if (nx === m.x && ny === m.y) continue;
-    // 追击时不受巡逻节流限制，但每只怪每 tick 最多一步
-    if (process.env.AI_DEBUG) ctx.log(`CHASE ${m.id} ${m.x},${m.y} -> ${nx},${ny} dist=${dist.toFixed(1)} px=${ctx.px},${ctx.py}`);
-    sendMonsterStep(ctx, m, nx, ny);
-  }
+  // r320：怪物 AI 已移到 sceneStep（每场景一个定时器），玩家 Tick 不再遍历怪物。
   // 第 267 轮：装备/等级/强化任一变化后补发面板三键（net_minAttack=1 / net_defense=2 / net_maxAttack=3），
   // 客户端 RoleMainView 的「伤害 x-y / 护甲 z」读的就是这三个键，缺了就显示 0-0。
   try {
@@ -16780,10 +16878,44 @@ function aiStep(ctx: Ctx) {
 }
 
 /** 怪物死亡结算：掉钱 + 给经验 + 8 秒后原地重生。 */
+/**
+ * r320：击杀贡献者（拍板 2）。返回「同场景内、仍然在线且存活、对这只怪造成过伤害」的连接；
+ * 击杀者自己一定在内（`C2S_111` 命中时会写 attackers）。单人场景恒为 `[ctx]`，与 r319 等价。
+ */
+function killContributors(ctx: Ctx, m: MonsterState): Ctx[] {
+  const killer = String(ctx.player?.id ?? '');
+  const skey = String(ctx.scene?.key ?? '');
+  const out: Ctx[] = [];
+  // 用 liveCtxs（活跃连接的真源）而不是 sc.peers（可能残留顶号/重连的旧 Ctx 实例）：
+  // 击杀者必须用当前 ctx 本身，否则 applyExp 会写到失效的旧 player 对象上。
+  for (const q of liveCtxs) {
+    if (!q.player || String(q.scene?.key ?? '') !== skey) continue;
+    const qid = String(q.player.id ?? '');
+    if (qid === killer) {
+      // r319：击杀者死亡时 onMonsterDead 仍照常结算（不判 ctx.dead）—— 保持逐帧同构，
+      // 所以击杀者无条件入列，且用当前 ctx（不是 peers 里的旧实例）。
+      if (!out.includes(ctx)) out.push(ctx);
+      continue;
+    }
+    // 其余贡献者按拍板 2「同场景存活的伤害贡献者」筛选
+    if (q.dead) continue;
+    if (attackersOf(m).has(qid)) out.push(q);
+  }
+  if (!out.includes(ctx) && ctx.player) out.push(ctx);
+  return out;
+}
+
 function onMonsterDead(ctx: Ctx, id: string) {
   const m = ctx.monsters.get(id);
   const p = ctx.player;
   if (!m || !p) return;
+  // r320 幂等：多人同帧命中同一只怪时 C2S_111 会对每个 death actor 调一次本函数。
+  // 没有这道闸，掉落/经验/任务会被结算 N 次（装备直接复制）。重生时清回 false。
+  if (m.settled) {
+    ctx.log(`KILL skip(dup) ${m.id} by ${p.id}`);
+    return;
+  }
+  m.settled = true;
   // 第 260 轮：剧情战斗 BOSS 死亡 → S2C_1392（客户端 showOverDlg，2 tick 后弹结局框，随后才发 C2S_1393）。
   //   1392 在 msgmap 里没有 resp 类型 ⇒ 只能发空载荷帧；只认 FubenConfig.boss 那一只，避免杂怪误触。
   if (String(p.mapId ?? '') === PLOT_MAP && m.tId === plotBossOf(PLOT_MAP)) {
@@ -16804,80 +16936,96 @@ function onMonsterDead(ctx: Ctx, id: string) {
     else ctx.dmjKills.mob += 1;
     ctx.push(806, dmjKillPayload(ctx.dmjKills.boss, ctx.dmjKills.mob), 0, 0);
   }
-  // 任务进度：同 tid 的击杀任务累加
-  // 第 269 轮：kill-filter（F_KillMonsterSType/MType/ByQuality）按怪物表列比对，
-  //   这类条件只有一个计数器（count[0]），与 kill 的多目标并列不冲突。
-  for (const t of p.tasks ?? []) {
-    const def = getTask(t.id);
-    if (!def) continue;
-    const goal = goalOf(def);
-    let idx = -1;
-    if (goal.kind === 'kill') {
-      idx = goal.tids.indexOf(m.tId);
-      if (idx < 0) continue;
-    } else if (goal.kind === 'kill-filter' && goal.filter) {
-      const md = getMonster(m.tId) as unknown as Record<string, string> | undefined;
-      const v = String(md?.[goal.filter.field] ?? '').trim();
-      if (!v || v !== goal.filter.value) continue;
-      idx = 0;
-    } else continue;
-    if (!Array.isArray(t.count) || t.count.length <= idx) t.count = new Array(Math.max(1, idx + 1)).fill(0);
-    // 第 269 轮：计数夹到 need。原来会一路涨到 99/10、15/1，客户端任务栏显示成 99/10 很奇怪。
-    const before = t.count[idx] ?? 0;
-    if (before >= goal.need && t.status === TASK_COMPLETE) continue; // 已满且已置可提交：不再累加也不再推
-    t.count[idx] = Math.min(goal.need, before + 1);
-    const done = t.count[idx] >= goal.need;
-    if (done) t.status = TASK_COMPLETE;
-    ctx.send(423, {
-      id: t.id,
-      status: t.status,
-      list: t.count.map((v, i) => ({ it1: i, it2: v })),
-    }, 0, 0);
-    ctx.log(`TASK PROGRESS ${t.id} ${t.count[idx]}/${goal.need}${done ? ' COMPLETE' : ''}${goal.kind === 'kill-filter' ? ` [${goal.filter?.field}=${goal.filter?.value}]` : ''}`);
-  }
-  // 第 290 轮（Slice 5）：每日任务击杀推进（TH002 普通怪 1200 / TH003 稀有 8）。
-  //   每日任务不在 p.tasks 里（由 dailytask.ts 台账管理），所以单独推 S2C_423；官服也是普通 Accepttask。
-  for (const row of dailyOnKill(p, m.tId, Date.now())) {
-    ctx.send(423, { id: row.id, status: row.status, list: row.list }, 0, 0);
-    ctx.log('DAILY PROGRESS ' + row.id + ' ' + row.list[0].it2 + (row.status === TASK_COMPLETE ? ' COMPLETE' : ''));
-  }
-
-  // 经验（服务端权威，等级/经验写回本地存档）——数值取 MonsterData.exp
+  // r320（拍板 2）：击杀奖励对「同场景存活且造成过伤害」的每个连接各结算一次。
+  //   单人场景下 contributors 恰为 [ctx]，逐行与 r319 等价（含 pushAttrs / S2C_423 / 1889 的收件人）。
+  //   注意：掉落（rollDrops/S2C_18）与托管 406/407 不进这个循环 —— 掉落实体是场景级的、只能掷一次，
+  //   托管统计只认击杀连接（否则旁观者的托管台账会被别人的击杀污染）。
+  // 怪定义只取一次（掉落 rollDrops 要用）。`gain` 保存击杀者那份经验给托管 406/407 ——
+  // 托管统计只认击杀连接，所以必须在循环里单独记住 ctx 自己的结果，不能用别人的。
+  // 保持 expGain 全文件只调用一次（check-killreward 的静态门禁：禁止两套经验口径）。
   const def = getMonster(m.tId);
-  const gain = expGain(p.lv, def?.lv ?? p.lv, def?.exp ?? 1);
-  const r = applyExp(p, gain);
-  pushAttrs(ctx, p.id, [
-    ...attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }),
-    ...fullParamAttrsOf(p, r, zhanliOf(p)),
-  ]);
-  // 第 193 轮：声望。MonsterData.shengWang 是官方列（`type,amount,chance`），chance 为百分比；
-  // 只有真的掉了点才推 S2C_11（10011.. 不在 pushAttrs 的货币白名单里，会走通用属性通道），
-  // 升级时再补 S2C_225 单行（客户端 netFun[S2C_225] 按 it1 替换行并触发 SHENGWANG_LV_CHANGE）。
-  const swKill = swApplyKill(p, m.tId);
-  if (swKill.ok) {
-    if (swKill.attrs.length) pushAttrs(ctx, p.id, swKill.attrs, 0);
-    for (const row of swKill.levelUps) ctx.push(225, row, 0, 0);
-    ctx.log(`SHENGWANG ${m.tId} ` + swKill.gains.map((g) => `${g.type}+${g.amount}`).join(',') +
-      (swKill.levelUps.length ? ` levelup=${swKill.levelUps.map((u) => `${u.it1}->${u.it2}`).join(',')}` : ''));
-  }
-  // 第 195 轮：追赶助力击杀进度（F_KillMonsterByTid）。只记当日 tid 次数，不重复发奖；
-  // 进度在 C2S_2062 时按 TbJiaSuTaskData 的 finishConditionPars 汇总。
-  zgOnKill(p, m.tId);
-  // 第 201 轮：团本战备击杀台账（F_KillMonsterByTid 按 tid、F_KillMonsterMType 按 MonsterData.mainType）。
-  zqtOnKill(p, m.tId, m.mainType);
-  // 第208轮：半周年 F_KillMonsterMType 台账（按 mainType），新可领任务补推 1889。
-  for (const rid of hytOnKill(p, m.tId, m.mainType)) {
-    const body = hytRow(p, rid);
-    if (body && isHot()) ctx.push(1889, body, 0, 0);
-  }
-  if (r.leveled) {
-    ctx.maxHp = r.maxHp;
-    ctx.hp = r.maxHp;
-    ctx.log(`LEVEL UP -> lv ${r.lv} maxHp ${r.maxHp}`);
-    // 第 289 轮：F_PlayerLevel 类任务（TaskData 里只有 TH015「分享1次游戏」，pars=34）
-    //   以前升级后要等 2 秒 tick 才复核；升级当帧立刻算一次。
-    refreshStateTasks(ctx, 'levelup');
-    pushProgressTasks(ctx);
+  let gain = 0;
+  const contributors = killContributors(ctx, m);
+  for (const qc of contributors) {
+    const qp = qc.player!;
+    // 任务进度：同 tid 的击杀任务累加
+    // 第 269 轮：kill-filter（F_KillMonsterSType/MType/ByQuality）按怪物表列比对，
+    //   这类条件只有一个计数器（count[0]），与 kill 的多目标并列不冲突。
+    for (const t of qp.tasks ?? []) {
+      const def = getTask(t.id);
+      if (!def) continue;
+      const goal = goalOf(def);
+      let idx = -1;
+      if (goal.kind === 'kill') {
+        idx = goal.tids.indexOf(m.tId);
+        if (idx < 0) continue;
+      } else if (goal.kind === 'kill-filter' && goal.filter) {
+        const md = getMonster(m.tId) as unknown as Record<string, string> | undefined;
+        const v = String(md?.[goal.filter.field] ?? '').trim();
+        if (!v || v !== goal.filter.value) continue;
+        idx = 0;
+      } else continue;
+      if (!Array.isArray(t.count) || t.count.length <= idx) t.count = new Array(Math.max(1, idx + 1)).fill(0);
+      // 第 269 轮：计数夹到 need。原来会一路涨到 99/10、15/1，客户端任务栏显示成 99/10 很奇怪。
+      const before = t.count[idx] ?? 0;
+      if (before >= goal.need && t.status === TASK_COMPLETE) continue; // 已满且已置可提交：不再累加也不再推
+      t.count[idx] = Math.min(goal.need, before + 1);
+      const done = t.count[idx] >= goal.need;
+      if (done) t.status = TASK_COMPLETE;
+      qc.send(423, {
+        id: t.id,
+        status: t.status,
+        list: t.count.map((v, i) => ({ it1: i, it2: v })),
+      }, 0, 0);
+      qc.log(`TASK PROGRESS ${t.id} ${t.count[idx]}/${goal.need}${done ? ' COMPLETE' : ''}${goal.kind === 'kill-filter' ? ` [${goal.filter?.field}=${goal.filter?.value}]` : ''}`);
+    }
+    // 第 290 轮（Slice 5）：每日任务击杀推进（TH002 普通怪 1200 / TH003 稀有 8）。
+    //   每日任务不在 qp.tasks 里（由 dailytask.ts 台账管理），所以单独推 S2C_423；官服也是普通 Accepttask。
+    for (const row of dailyOnKill(qp, m.tId, Date.now())) {
+      qc.send(423, { id: row.id, status: row.status, list: row.list }, 0, 0);
+      qc.log('DAILY PROGRESS ' + row.id + ' ' + row.list[0].it2 + (row.status === TASK_COMPLETE ? ' COMPLETE' : ''));
+    }
+
+    // 经验（服务端权威，等级/经验写回本地存档）——数值取 MonsterData.exp。
+    // r320：按各自等级独立结算（`inferred`：官服无多人合击样本，沿用单人公式）。
+    const qg = expGain(qp.lv, def?.lv ?? qp.lv, def?.exp ?? 1);
+    // 击杀者自己那份经验留给托管 406/407。用 playerId 判定而不是 qc === ctx：
+    // 场景 peers 里可能残留同玩家的旧 Ctx 实例（顶号/重连），引用相等不可靠。
+    if (String(qp.id) === String(p.id)) gain = qg;
+    const qr = applyExp(qp, qg);
+    pushAttrs(qc, qp.id, [
+      ...attrsOf(qr, { money: qp.money, gold: qp.gold, equipLv: equipLvOf(qp), stren: strenBonus(qp.strengLvs) }),
+      ...fullParamAttrsOf(qp, qr, zhanliOf(qp)),
+    ]);
+    // 第 193 轮：声望。MonsterData.shengWang 是官方列（`type,amount,chance`），chance 为百分比；
+    // 只有真的掉了点才推 S2C_11（10011.. 不在 pushAttrs 的货币白名单里，会走通用属性通道），
+    // 升级时再补 S2C_225 单行（客户端 netFun[S2C_225] 按 it1 替换行并触发 SHENGWANG_LV_CHANGE）。
+    const swKill = swApplyKill(qp, m.tId);
+    if (swKill.ok) {
+      if (swKill.attrs.length) pushAttrs(qc, qp.id, swKill.attrs, 0);
+      for (const row of swKill.levelUps) qc.push(225, row, 0, 0);
+      qc.log(`SHENGWANG ${m.tId} ` + swKill.gains.map((g) => `${g.type}+${g.amount}`).join(',') +
+        (swKill.levelUps.length ? ` levelup=${swKill.levelUps.map((u) => `${u.it1}->${u.it2}`).join(',')}` : ''));
+    }
+    // 第 195 轮：追赶助力击杀进度（F_KillMonsterByTid）。只记当日 tid 次数，不重复发奖；
+    // 进度在 C2S_2062 时按 TbJiaSuTaskData 的 finishConditionPars 汇总。
+    zgOnKill(qp, m.tId);
+    // 第 201 轮：团本战备击杀台账（F_KillMonsterByTid 按 tid、F_KillMonsterMType 按 MonsterData.mainType）。
+    zqtOnKill(qp, m.tId, m.mainType);
+    // 第208轮：半周年 F_KillMonsterMType 台账（按 mainType），新可领任务补推 1889。
+    for (const rid of hytOnKill(qp, m.tId, m.mainType)) {
+      const body = hytRow(qp, rid);
+      if (body && isHot()) qc.push(1889, body, 0, 0);
+    }
+    if (qr.leveled) {
+      qc.maxHp = qr.maxHp;
+      qc.hp = qr.maxHp;
+      qc.log(`LEVEL UP -> lv ${qr.lv} maxHp ${qr.maxHp}`);
+      // 第 289 轮：F_PlayerLevel 类任务（TaskData 里只有 TH015「分享1次游戏」，pars=34）
+      //   以前升级后要等 2 秒 tick 才复核；升级当帧立刻算一次。
+      refreshStateTasks(qc, 'levelup');
+      pushProgressTasks(qc);
+    }
   }
   // 掉落：按 server/data/drops.json 的怪物分级表掷（官方 lootId 在客户端配置里无表可查）
   // r316 Stage 2：传入怪等级 monLv —— 装备实例 itemLv = 怪等级（官服拾取帧实测 8~9，模板恒 1）。
@@ -16939,10 +17087,10 @@ function onMonsterDead(ctx: Ctx, id: string) {
   // 副本：清光当前地图所有怪就结算
   maybeFubenClear(ctx);
   // 重生（用新 id：客户端移除过的实体 id 不会被重新添加）
-  setTimeout(() => {
+  const respawnTimer = setTimeout(() => {
     if (!ctx.monsters.has(id)) return;
     // 副本已结算就不再重生，避免通关后场上又冒出怪
-    if (ctx.fubenCleared && (isCopyMap(String(ctx.player?.mapId ?? '')) || isActFuBen(String(ctx.player?.mapId ?? '')))) return;
+    if ((ctx.fubenCleared || !!ctx.scene?.clearedBy.size) && (isCopyMap(String(ctx.player?.mapId ?? '')) || isActFuBen(String(ctx.player?.mapId ?? '')))) return;
     // r292：官服实例怪（instId 记录在 homeKey）重生保留官服原 id —— 官服同实例重现中位 5.45s
     //（20261124-s1 实测），即官服死后就是同一个 id 复活；换合成 id 会让回放 targetId 永远命不中。
     // 非官方实例怪仍走 tId-rXXXX 合成 id（客户端对移除过的 id 不重加的语义由 S2C_17 重播兜底）。
@@ -16963,6 +17111,11 @@ function onMonsterDead(ctx: Ctx, id: string) {
     m.nextAttackAt = 0;
     m.nextPatrolAt = 0;
     m.nextChaseAt = 0;
+    // r320：重生即新的一轮生命周期 —— 清死亡结算标记与伤害贡献者（拍板 2 要求「重生清空」）。
+    m.settled = false;
+    attackersOf(m).clear();
+    m.hateTargetId = undefined;
+    m.hateUntil = 0;
     ctx.monsters.set(nid, m);
     // r301 官服重生帧形实测（20261124-s1 全量）：怪重生**不走 S2C_17**（进图段行 290 之后 17 帧恒 0），
     //   同 id 复活直接发 S2C_19 PositionResp{id,x,y,dir}（6 个死亡样本 100% 一致，重生帧 599/738/919/…）。
@@ -16976,26 +17129,38 @@ function onMonsterDead(ctx: Ctx, id: string) {
       const dy = Number(ctx.py) - m.y;
       const deg = (Math.atan2(dx, -dy) * 180) / Math.PI;
       const rdir = ((Math.round(deg / 45) % 8) + 8) % 8;
-      ctx.send(19, { id: m.id, x: m.x, y: m.y, dir: rdir }, 0, 0);
+      // r320：重生帧同样扇给同场景（否则队友那边这只怪永远躺在地上）。
+      const r19 = { id: m.id, x: m.x, y: m.y, dir: rdir };
       // ReliveResp 的 curHp/maxHp/curMp/maxMp 是 int64（官服 wire 是 varint），必须传数字：
       // 传字符串会被 verify 拒（实测 !! encode S2C_22 failed: curHp: integer|Long expected）。
-      ctx.send(22, {
+      const r22 = {
         id: m.id, death: 0, x: m.x, y: m.y,
         curHp: Number(m.hp), maxHp: Number(m.maxHp),
         group: 'm', curMp: 0, maxMp: Number(m.maxHp),
         moveSpeed: MONSTER_SPEED_WIRE_OFFICIAL,
-      }, 0, 0);
+      };
+      ctx.send(19, r19, 0, 0);
+      ctx.send(22, r22, 0, 0);
+      for (const q of sceneOthers(ctx, m.x, m.y)) {
+        q.send(19, r19, 0, 0);
+        q.send(22, r22, 0, 0);
+        // 旁观者的 S2C_17 视野去重集合要放行这个 id，否则下一次增量推送会漏掉它
+        if (q.announced) q.announced.delete(String(m.id));
+      }
     } else {
-      ctx.send(17, {
+      const r17 = {
         monsterMsgList: [{
           id: m.id, tId: m.tId, x: m.x, y: m.y, dir: 4, moveSpeed: MONSTER_SPEED_WIRE, lv: m.lv,
           death: 0, canRelive: 0, curHp: String(m.hp), maxHp: String(m.maxHp),
           reliveTime: 0, monsterName: '', group: '', belongTo: '',
           buffs: [], canSeenPlayerIds: [], points: [],
         }],
-      }, 0, 0);
+      };
+      ctx.send(17, r17, 0, 0);
+      for (const q of sceneOthers(ctx, m.x, m.y)) q.send(17, r17, 0, 0);
     }
   }, Math.max(200, Math.round(((m.respawnSec ?? 8) * 1000) / TIME_SCALE)));
+  if (ctx.scene) sceneAddTimer(ctx.scene, respawnTimer);
 }
 
 // 刷怪点从 server/data/spawns.json 读（官方刷怪表在服务端，客户端配置里没有）
@@ -17113,6 +17278,27 @@ function aoiTopUp(ctx: Ctx): number {
       }
     }
   }
+  // r320：任务怪池要合并**同场景所有人**的进行中击杀任务（单连接时集合恰为 {ctx}，池子不变）。
+  // 不合并的话，第二个玩家的任务目标怪不会出现在场景里 —— 他会一直打不到自己的任务怪。
+  {
+    const seen = new Set(questTids);
+    for (const q of (ctx.scene?.peers ?? new Set<Ctx>()) as unknown as Set<Ctx>) {
+      if (q === ctx || !q.player) continue;
+      for (const t of q.player.tasks ?? []) {
+        const qd = getTask(t.id);
+        if (!qd) continue;
+        const qg = goalOf(qd);
+        if (qg.kind === 'kill') {
+          for (const tid of qg.tids) if (getMonster(tid) && !seen.has(tid)) { seen.add(tid); questTids.push(tid); }
+        } else if (qg.kind === 'kill-filter' && qg.filter) {
+          const qmax = Math.max(5, Math.ceil((q.maxHp || 100) / 40));
+          for (const tid of pickMonstersBy(qg.filter.field, qg.filter.value, q.player.lv, 2, qmax)) {
+            if (!seen.has(tid)) { seen.add(tid); questTids.push(tid); }
+          }
+        }
+      }
+    }
+  }
   const pool = [...new Set([...tids, ...questTids])];
   if (!pool.length) return 0;
   const qSig = mapId + ':' + questTids.join(',');
@@ -17152,11 +17338,11 @@ function aoiTopUp(ctx: Ctx): number {
     const def = getMonster(tId)!;
     const pos = aoiRingPos(ctx);
     const id = `${tId}-a${++aoiSeq}`;
-    const m: MonsterState = {
+    const m: MonsterState = sceneMonster({
       id, tId, lv: def.lv, hp: def.maxHp, maxHp: def.maxHp,
       x: pos.x, y: pos.y, dead: false, respawnSec: 30,
       homeX: pos.x, homeY: pos.y,
-    };
+    });
     ctx.monsters.set(id, m);
     out.push(monsterMsg(m));
     need -= 1;
@@ -17257,6 +17443,88 @@ function bossListFromBossTable(mapId: string): string[] {
   return fubenBossCache.get(mapId) ?? [];
 }
 
+/**
+ * r320：场景键分层（docs/r320-plan.md §3.2）。
+ *
+ *   public —— 主城/野外，键 = mapId（进程内共享，无人即销毁）
+ *   guild  —— 帮派 Boss（GuildBossData.mapId）/ 公会龙 fns003,fns004 / 终极 Boss fbp006
+ *             键 = `mapId#g:<guildId>`；无公会退化成 `#p:<playerId>`（与单人副本同构）
+ *   room   —— 有 roomId 的副本/活动本/魔塔，键 = `mapId#r:<roomId>`
+ *   solo   —— 无 roomId 的副本/活动本/剧情图/魔塔，键 = `mapId#p:<playerId>`
+ *
+ * 为什么 solo 必须按玩家拆：r319 的 sceneKeyOf 只对 `/^f\d+/` 且 roomId 非空的图拼 `#roomId`，
+ * 于是两个各自用 C2S_209 进 f1001 的玩家会落在同一个 `byMap['f1001']` 里互相可见（S2C_16/320），
+ * 抢怪、串剧情进度。本轮把它们彻底隔开。
+ */
+function sceneTierOf(mapId: string, roomId: string, playerId: string, guildId: string): { tier: SceneTier; key: string } {
+  const mid = String(mapId ?? 'm1001');
+  const rid = String(roomId ?? '').trim();
+  const pid = String(playerId ?? '');
+  const gid = String(guildId ?? '').trim();
+  const copyLike = isCopyMap(mid) || isActFuBen(mid) || isMoTaMap(mid) || mid === PLOT_MAP;
+  if (copyLike) {
+    if (rid) return { tier: 'room', key: `${mid}#r:${rid}` };
+    return { tier: 'solo', key: `${mid}#p:${pid}` };
+  }
+  // 帮派 Boss / 公会龙 / 终极 Boss：同公会共享同一只 Boss 实体
+  if (gbRowOfMap(mid) || glSceneOfMap(mid)) {
+    if (gid) return { tier: 'guild', key: `${mid}#g:${gid}` };
+    return { tier: 'solo', key: `${mid}#p:${pid}` };
+  }
+  return { tier: 'public', key: mid };
+}
+
+/** 本连接的场景键（对外唯一入口；multiplayer.ts 的 AOI 分组也注入它）。 */
+function sceneKeyFor(ctx: Ctx): string {
+  return sceneTierOf(
+    String(ctx.player?.mapId ?? 'm1001'),
+    String(ctx.roomId ?? ''),
+    String(ctx.player?.id ?? ''),
+    String(ctx.player?.guild?.id ?? ''),
+  ).key;
+}
+
+/** 进入场景（引用计数 +1）。已经在同一场景则只刷新引用，不重复登记。 */
+function joinScene(ctx: Ctx): SceneInstance | null {
+  const p = ctx.player;
+  if (!p) return null;
+  const { tier, key } = sceneTierOf(String(p.mapId ?? 'm1001'), String(ctx.roomId ?? ''), String(p.id ?? ''), String(p.guild?.id ?? ''));
+  if (ctx.scene && ctx.scene.key === key) {
+    ctx.scene.peers.add(ctx);
+    ctx.monsters = ctx.scene.monsters;
+    ctx.drops = ctx.scene.drops;
+    return ctx.scene;
+  }
+  leaveScene(ctx);
+  const sc = sceneEnsure(key, String(p.mapId ?? 'm1001'), tier);
+  sc.peers.add(ctx);
+  ctx.scene = sc;
+  ctx.monsters = sc.monsters;
+  ctx.drops = sc.drops;
+  startSceneAI(sc);
+  return sc;
+}
+
+/**
+ * 离开场景（引用计数 -1）。拍板 1：`peers.size === 0` 时**立即**停 AI 定时器并销毁实例，
+ * 保证单连接官服回放/断线重连（relogin 样本）与重构前逐帧同构，也不留僵尸内存。
+ */
+function leaveScene(ctx: Ctx): void {
+  const sc = ctx.scene;
+  if (!sc) return;
+  sc.peers.delete(ctx);
+  // 清掉指向该玩家的仇恨，避免怪继续追一个已离场的人
+  const pid = String(ctx.player?.id ?? '');
+  if (pid) {
+    for (const m of sc.monsters.values()) if (m.hateTargetId === pid) m.hateTargetId = undefined;
+  }
+  ctx.scene = undefined;
+  ctx.monsters = new Map();
+  ctx.drops = new Map();
+  ctx.log(`SCENE LEAVE ${sc.key} peers=${sc.peers.size}`);
+  if (!sc.peers.size) sceneDestroy(sc.key);
+}
+
 function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): void {
   const p = ctx.player;
   if (!p) return;
@@ -17276,6 +17544,8 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
   //   但同样要记回城图、复位通关标记与计时，否则打完不结算、退出回不去。
   if (isCopyMap(mapId) || isActFuBen(mapId)) {
     if (!isCopyMap(prevMap) && !isActFuBen(prevMap)) p.returnMapId = prevMap || 'm1001';
+    // r320：fubenCleared 仍是「本连接已领过本次进图奖励」的缓存，真源在 scene.clearedBy
+    //（同房间两人各领一次、同一实例不重复领）。
     ctx.fubenCleared = false;
     ctx.fubenEnterAt = Date.now();
     // 第 140 轮：大秘境进图复位本轮击杀计数与层数（806 击杀进度 / 800 结算层数用）
@@ -17301,7 +17571,14 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
   world.save();
   ctx.px = px;
   ctx.py = py;
-  ctx.monsters.clear();
+  // r320：进图即切场景（先离旧场景再进新场景，引用计数归零时旧场景立刻销毁）。
+  // 注意：这里不再 `ctx.monsters.clear()` —— 清表语义改为「换一个场景实例」，
+  // 同场景其他人（同房间副本/同公会 Boss/野外）的怪不能被单个玩家进图清掉。
+  // 单人副本/剧情图因为键带 `#p:<playerId>`，每次进图必然是全新实例，等价于旧 clear()。
+  const prevSceneKey = ctx.scene?.key;
+  const sc = joinScene(ctx);
+  ctx.log(`SCENE ${sc ? sc.key + ' tier=' + sc.tier + ' peers=' + sc.peers.size : '(none)'}`
+    + (prevSceneKey && prevSceneKey !== sc?.key ? ` from=${prevSceneKey}` : ''));
   ctx.send(201, { mapId, x: px, y: py }, 0, uuid);
   // 第 204 轮：魔塔层图（fzmtzs_00N，regex /^f\d+/ 不匹配，故 spawnForMap 无自动刷怪）由 FubenConfig.boss 真实配置刷怪，
   //   C2S_111 对这里的怪实际扣血才能累计 1412 伤害；不凭战力合成。
@@ -17346,7 +17623,8 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
   if (prevMap && prevMap !== mapId) broadcastCopyViewAt(prevMap, prevRoom);
   ctx.bcastUntil = Date.now() + 40000;
   ctx.bcastAt = 0;
-  setTimeout(() => spawnForMap(ctx), 1600);
+  const spawnT = setTimeout(() => spawnForMap(ctx), 1600);
+  if (ctx.scene) sceneAddTimer(ctx.scene, spawnT);
 }
 
 
@@ -17404,19 +17682,53 @@ function gateSummon(ctx: Ctx): void {
     return;
   }
   const id = sp.tId + '-g0';
-  const m: MonsterState = {
+  const m: MonsterState = sceneMonster({
     id, tId: sp.tId, lv: def.lv, hp: def.maxHp, maxHp: def.maxHp,
     x: sp.x, y: sp.y, dead: false, respawnSec: sp.respawnSec,
     homeX: sp.x, homeY: sp.y,
-  };
+  });
   ctx.monsters.set(id, m);
   ctx.send(17, { monsterMsgList: [monsterMsg(m)] }, 0, 0);
   ctx.log('GATE SUMMON ' + mapId + ' ' + sp.tId + '@' + sp.x + ',' + sp.y + ' hp=' + def.maxHp + ' def=' + id);
 }
 
+/**
+ * r320：把玩家接进一个**已经刷过怪**的场景（后进场/重连）。
+ *
+ * 官服 17 是增量流（进入视野才推一次），所以我方也按 `ctx.announced` 去重补发：
+ *   · 官方实例图（OFFICIAL_SPAWNS.instances）——只推视野半径内的怪，与 spawnForMap 的进图批同口径；
+ *   · 其余图（副本/活动/公会 Boss/剧情）——全量补发，官服副本也是全量进场景。
+ * 不重刷、不动场景里的怪，只补客户端实体。
+ */
+function resyncSceneTo(ctx: Ctx): void {
+  const p = ctx.player;
+  const sc = ctx.scene;
+  if (!p || !sc) return;
+  const mapId = String(p.mapId ?? '');
+  const official = !!OFFICIAL_SPAWNS.instances[mapId]?.length;
+  if (!ctx.announced) ctx.announced = new Set<string>();
+  const alive = [...sc.monsters.values()].filter((m) => !m.dead);
+  const vis = official
+    ? alive.filter((m) => Math.hypot(m.x - ctx.px, m.y - ctx.py) <= OFFICIAL_AOI_RADIUS)
+    : alive;
+  const fresh = official ? vis.filter((m) => !ctx.announced!.has(String(m.id))) : vis;
+  for (const m of fresh) ctx.send(17, { monsterMsgList: [monsterMsg(m, official)] }, 0, 0);
+  if (official) for (const m of fresh) ctx.announced!.add(String(m.id));
+  ctx.log(`SCENE RESYNC ${sc.key} peers=${sc.peers.size} monsters=${alive.length} sent=${fresh.length}`);
+}
+
 function spawnForMap(ctx: Ctx) {
   const p = ctx.player;
   if (!p) return;
+  // r320：刷怪是**场景级**动作。场景里已经刷过就不再重复刷（后进玩家只补快照）——
+  // 否则第二个玩家进野外会把第一个人正在打的怪全部清空重刷（残血白打、仇恨丢失）。
+  // 单人副本/剧情图的场景键带 `#p:<playerId>`，每次进图都是新实例 ⇒ 仍然每次清表重刷，与 r319 等价。
+  const sc = ctx.scene;
+  if (sc?.spawned) {
+    ctx.log(`SPAWN ${String(p.mapId)} skip(already spawned) scene=${sc.key}`);
+    resyncSceneTo(ctx);
+    return;
+  }
   ctx.monsters.clear();
   let pts = SPAWNS[String(p.mapId)] ?? [];
   // 第 207 轮：公会龙 / 终极 Boss 图（fns003/fns004/fbp006，`/^f\d+/` 不匹配 ⇒ 不是 isCopyMap）
@@ -17517,13 +17829,13 @@ function spawnForMap(ctx: Ctx) {
     const gbGate = gbSpawnOn ? gbEnterGate(p, String(p.mapId)) : null;
     const mHp = gbSpawnOn && gbGate?.ok ? Math.max(0, gbGate.hp - gbGate.dmg) : def.maxHp;
     const mMaxHp = gbSpawnOn && gbGate?.ok ? gbGate.hp : def.maxHp;
-    const m: MonsterState = {
+    const m: MonsterState = sceneMonster({
       id, tId: pt.tId, lv: def.lv, hp: mHp, maxHp: mMaxHp,
       x: pt.x, y: pt.y, dead: false, respawnSec: pt.respawnSec,
       homeX: pt.x, homeY: pt.y,
       // r292：官服实例怪重生时恢复原 id（onMonsterDead 的 nid 逻辑读这个键）
       homeKey: pt.instId,
-    };
+    });
     ctx.monsters.set(id, m);
     list.push(monsterMsg(m, true));
   });
@@ -17557,6 +17869,19 @@ function spawnForMap(ctx: Ctx) {
       ctx.send(17, { monsterMsgList: list }, 0, 0);
       ctx.bcastAt = Date.now();
       ctx.log(`SPAWN ${p.mapId} ${list.length} monsters`);
+    }
+  }
+  // r320：刷怪帧只发给了触发者；同场景其他人（同房间副本/同公会 Boss/野外）也要拿到这批实体。
+  // 用 resyncSceneTo 而不是重发同一份 list：官方实例图按各自坐标算视野，别人该看到的是他那一段。
+  // r320：`spawned` 只在**真的刷出了怪**时置位。以前无条件置位会踩到一个真实缺陷：
+  // 玩家上次下线时停在帮派 Boss 图 → 登录时 enterRole 先 joinScene + spawnForMap，
+  // 此刻 Boss 还没召唤（gate=not-summoned）⇒ 刷出 0 只却把场景标成「已刷」，
+  // 之后再召唤并 209 进图就会走 skip 分支，永远看不到 Boss（实测复现）。
+  if (sc) sc.spawned = sc.monsters.size > 0;
+  if (ctx.scene) {
+    for (const q of ctx.scene.peers as unknown as Set<Ctx>) {
+      if (q === ctx || !q.player) continue;
+      resyncSceneTo(q);
     }
   }
   // 第 263 轮：TBC 活动副本的传送门（S2C_1503，热更表独占号）。
@@ -17799,14 +18124,18 @@ function revivePlayer(ctx: Ctx, reason: string, uuid?: number) {
       moveSpeed: 100,
     }, 0, uuid);
   }
-  ctx.send(11, {
+  const reliveAttrs = {
     id: p.id,
     attrs: [
       { key: ATT.currHp, value: String(ctx.hp) },
       { key: ATT.currMp, value: String(r.maxMp) },
       { key: ATT.dead, value: '0' },
     ],
-  }, 0, 0);
+  };
+  ctx.send(11, reliveAttrs, 0, 0);
+  // r320：复活同样要扇给同场景旁观者 —— 客户端 thingReliveResp / notifyRelive 靠它清掉
+  // 别人头顶的 ReliveWaitEff 并恢复站立（只发自己会让队友一直显示「等待复活」）。
+  for (const q of sceneOthers(ctx, ctx.px, ctx.py)) q.send(11, reliveAttrs, 0, 0);
   ctx.log(`PLAYER RELIVE (${reason}) at ${ctx.px},${ctx.py}`);
 }
 
@@ -18439,8 +18768,12 @@ function pushExtend(ctx: Ctx) {
   }
   ctx.bcastUntil = Date.now() + 40000;
   ctx.bcastAt = 0;
-  setTimeout(() => spawnForMap(ctx), 1500);
-  setTimeout(() => startMonsterAI(ctx), 2000);
+  // r320：进图后切场景（enterRole 也可能先于 209 进图；joinScene 幂等，同 key 只刷新引用）。
+  joinScene(ctx);
+  // 这两个定时器登记进场景，断线/切图时统一取消（r319 是裸 setTimeout，会向旧场景写状态）。
+  const spawnT = setTimeout(() => spawnForMap(ctx), 1500);
+  const tickT = setTimeout(() => startPlayerTick(ctx), 2000);
+  if (ctx.scene) { sceneAddTimer(ctx.scene, spawnT); sceneAddTimer(ctx.scene, tickT); }
   // 热更表：S2C_49 必须在 S2C_4 之后（客户端要靠它的尾部 emit 关加载界面/开 MainUI），
   // 但又要在 pushSkills(800) 之前，避免 MainUI 起来时技能数据还没到。
   //
@@ -18581,10 +18914,12 @@ wss.on('connection', (ws, req) => {
   const ctx: Ctx = {
     ws, connId: nextConnId++, accountId: '', player: null, bagsAnswered: new Set(),
     peer: String(req.socket.remoteAddress ?? ''),
+    // r320：monsters/drops 不再每连接一份 —— 由 scene 提供（见 joinScene）。这里占位为空表，
+    // 真正生效前 joinScene 一定会先调一次（enterMapAt / enterRole 都走它）。
     monsters: new Map(),
     drops: new Map(),
     px: 50, py: 29, hp: 100, mp: 100, maxHp: 100,
-    aiTimer: null,
+    playerTimer: null,
     announced: new Set<string>(),
     log: (...a) => console.log(ts(), `[#${nextConnId - 1}]`, ...a),
     send(msgId, body, code = 0, uuid = 0) {
@@ -18722,7 +19057,9 @@ wss.on('connection', (ws, req) => {
   });
 
   ws.on('close', () => {
-    if (ctx.aiTimer) { clearInterval(ctx.aiTimer); ctx.aiTimer = null; }
+    if (ctx.playerTimer) { clearInterval(ctx.playerTimer); ctx.playerTimer = null; }
+    // r320：离开场景（引用计数 -1；场景无人时停 AI 并销毁，拍板 1）
+    leaveScene(ctx);
     ctx.log('CLOSE');
   });
   ws.on('error', (e) => ctx.log('ERR', e.message));
@@ -19086,7 +19423,13 @@ function pushHgReady(ctx: Ctx, ids: string[], now: number): void {
 
 function maybeFubenClear(ctx: Ctx): void {
   const p = ctx.player;
-  if (!p || ctx.fubenCleared) return;
+  if (!p) return;
+  // r320：通关判定改为「场景级」——
+  //   · 清怪状态看场景共享怪表（同房间谁打死最后一只都算通关）；
+  //   · 结算发奖仍按玩家各发一次（用 scene.clearedBy 记录，而不是每连接的布尔），
+  //     这样同房间两人都能拿到奖励，但同一个人退出重进同一实例不能刷第二遍。
+  const sc = ctx.scene;
+  if (ctx.fubenCleared || (sc && sc.clearedBy.has(String(p.id)))) return;
   const mapId = String(p.mapId ?? '');
   // 第 140 轮：大秘境（isBigMiJingMap）也走同一套通关结算 —— 原来只判 isDungeonMap，
   // 导致 fmj* 打完不清图、也永远不发 202/799/800。
@@ -19094,6 +19437,7 @@ function maybeFubenClear(ctx: Ctx): void {
   for (const m of ctx.monsters.values()) if (!m.dead) return;
 
   ctx.fubenCleared = true;
+  if (sc) sc.clearedBy.add(String(p.id));
   // 第269轮：副本通关次数台账（任务条件 F_CopyMapSucc 的真实数据源，按 mapId 计数）。
   if (!p.fubenClears) p.fubenClears = {};
   p.fubenClears[mapId] = (p.fubenClears[mapId] ?? 0) + 1;

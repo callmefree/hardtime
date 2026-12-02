@@ -482,3 +482,58 @@ export function gbReset(p: PlayerRecord | null | undefined): number {
   g.boss = {};
   return n;
 }
+
+/**
+ * r320 Stage 1（拍板 4 附带修复）：帮派 Boss 地图页的真实状态（S2C_277 BangPaiBossMap）。
+ *
+ * 修复两个 r319 遗留缺陷：
+ *  ① `copyscene.guildBossMapBody(lv)` 用的是**全局** `eventDeadlines['gboss:' + row.id]`，
+ *     公会 A 开打的场次窗口会被公会 B 直接复用（跨公会串扰）；这里改成按 `guildId:rowId`
+ *     记账的进程内窗口，每个公会各自一套倒计时。
+ *  ② 旧实现恒返回**满血 + 满宝箱**（currHp = bossHp、surplusBoxNum = maxChest），
+ *     与 GuildBossDlg 的进度条、272 的开箱判定都对不上。这里读真实 slot：
+ *     currHp = bossHp - slot.dmg，surplusBoxNum = maxChest - slot.box。
+ *
+ * `lefttime` 是**剩余秒数**（客户端直接倒计），未召唤时也给一个满窗口 —— 与旧行为一致，
+ * 因为官服没召唤时该面板仍显示倒计时（GuildBossDlg 只把它当展示）。
+ */
+const gbMapWindows = new Map<string, number>();
+export const GB_MAP_WINDOW_MS = 30 * 60 * 1000;
+
+/** 测试用：清掉场次窗口缓存（`check-guildboss --unit` 的隔离断言用）。 */
+export function gbMapResetWindows(): void { gbMapWindows.clear(); }
+
+export interface GbMapState {
+  currHp: number;
+  surplusBoxNum: number;
+  boxNum: number;
+  lefttime: number;
+}
+
+export function gbMapState(
+  p: PlayerRecord | null | undefined,
+  mapIdRaw?: unknown,
+  now = Date.now(),
+): GbMapState {
+  const row = gbRowOfMap(mapIdRaw) ?? gbRows()[0] ?? null;
+  if (!row) return { currHp: 1, surplusBoxNum: 0, boxNum: 0, lefttime: Math.round(GB_MAP_WINDOW_MS / 1000) };
+  const g = gbGuildOf(p);
+  const slot = g ? gbSlotOf(g, row.id, false) : null;
+  const hp = gbBossHp(row);
+  const maxChest = Math.max(0, row.maxChest);
+  const dmg = Math.max(0, intOf(slot?.dmg, 0));
+  const box = Math.max(0, intOf(slot?.box, 0));
+  // 场次窗口按「公会 + Boss」隔离，绝不跨公会复用
+  const key = `${String(g?.id ?? '')}:${row.id}`;
+  let until = gbMapWindows.get(key) ?? 0;
+  if (until <= now) {
+    until = now + GB_MAP_WINDOW_MS;
+    gbMapWindows.set(key, until);
+  }
+  return {
+    currHp: Math.max(0, hp - dmg),
+    surplusBoxNum: Math.max(0, maxChest - box),
+    boxNum: maxChest,
+    lefttime: Math.max(1, Math.round((until - now) / 1000)),
+  };
+}
