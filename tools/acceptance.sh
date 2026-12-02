@@ -216,6 +216,11 @@ run player_menu       node tools/check-player-menu.mjs
 run room_sync         node tools/check-room-sync.mjs
 run team_fuben        node tools/check-team-fuben.mjs
 run scene_instance    node tools/check-scene-instance.mjs
+# r320 Stage 3：双 WS 同场景联机战斗（共享怪 / 111 扇出 / 18 掉落可见 / 原子拾取）
+run coop_combat       node tools/check-coop-combat.mjs
+run coop_drop         node tools/check-coop-drop.mjs
+run coop_combat_unit  node tools/check-coop-combat.mjs --unit
+run coop_drop_unit    node tools/check-coop-drop.mjs --unit
 run m4_tail           node tools/check-m4-tail-adapter.mjs
 run talent_echo       node tools/check-talent-echo.mjs
 run team_fuben_unit   node tools/check-team-fuben.mjs --unit
