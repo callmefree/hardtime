@@ -1,0 +1,14 @@
+.git
+node_modules
+captures
+backups
+input
+build
+client-js
+client-hot
+docs/.tmp
+server/data/world.json
+tools
+docker/.env
+**/*.apk
+**/__pycache__

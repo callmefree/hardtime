@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""v0.1 方案 1B：免 root 自包含 APK。
+
+把 1.0.486 官方热更包整树嵌进 APK 的 assets/update_res/，并改写 assets/main.js，
+启动时无条件把 @assets/update_res/ 放到 searchPaths 首位。不依赖 jsb.sqlite /
+HDSDK.SpCache.xml，不需要 root、不需要 adb push。
+
+用法：
+  python3 tools/release/build-apk-1b.py \
+      --server '192.168.1.36:9100&tok&xgame&1' \
+      --cdn 'http://192.168.1.36:9100/'
+
+产物：build/release/hardtime-v0.1-lan.apk（约 150MB/143MiB，.gitignore 已排除）。
+"""
+import argparse
+import hashlib
+import json
+import shutil
+import subprocess
+import sys
+import time
+import zipfile
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+DEFAULT_BASE = REPO / 'input' / 'yxmxt-base.apk'
+DEFAULT_RES = REPO / 'backups' / 'official-full-20261123' / 'files' / 'update_res'
+DEFAULT_WORK = Path('/workspace/.tmp/release-v01/apk')
+SIGNER = REPO / 'tools' / 'bin' / 'uber-apk-signer.jar'
+JAVA = Path('/home/dsh/.dsh/plugins/rea-bundle/vendor/jdk/bin/java')
+
+ANCHOR_MAIN = "var hotUpdateSearchPaths = localStorage.getItem('HotUpdateSearchPaths');"
+MAIN_PATCH = '''        var hotUpdateSearchPaths = null; // v0.1 1B: self-contained, no jsb.sqlite
+        if (typeof window.jsb === 'object') {
+            jsb.fileUtils.setSearchPaths(["@assets/update_res/", "@assets/assets/resources/native/cd/", "@assets/data/", "@assets/Resources/", "@assets/"]);
+        }'''
+
+STORE_EXT = {'.png', '.jpg', '.jpeg', '.webp', '.mp3', '.ogg', '.zip', '.so', '.astc', '.pkm', '.cconb'}
+
+
+def md5_bytes(data: bytes) -> str:
+    return hashlib.md5(data).hexdigest()
+
+
+def patch_main_js(raw: bytes) -> bytes:
+    text = raw.decode('utf-8')
+    n = text.count(ANCHOR_MAIN)
+    if n != 1:
+        raise SystemExit('[FAIL] main.js 锚点命中 %d 次（期望 1 次）' % n)
+    return text.replace(ANCHOR_MAIN, MAIN_PATCH, 1).encode('utf-8')
+
+
+def is_old_signature(name: str) -> bool:
+    if not name.startswith('META-INF/'):
+        return False
+    up = name.upper()
+    return up == 'META-INF/MANIFEST.MF' or up.endswith(('.SF', '.RSA', '.DSA', '.EC'))
+
+
+def compression_for(name: str) -> int:
+    return zipfile.ZIP_STORED if Path(name).suffix.lower() in STORE_EXT else zipfile.ZIP_DEFLATED
+
+
+def build_unsigned(base: Path, res_dir: Path, hotfix_dir: Path, out: Path) -> int:
+    patched_js = (hotfix_dir / 'assets' / 'script' / 'index.js').read_bytes()
+    patched_man = (hotfix_dir / 'project.manifest').read_bytes()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(out.suffix + '.part')
+    if tmp.exists():
+        tmp.unlink()
+    names = set()
+    added = 0
+    with zipfile.ZipFile(base) as zin, zipfile.ZipFile(
+            tmp, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=True) as zout:
+        for info in zin.infolist():
+            name = info.filename
+            if name.endswith('/'):
+                continue
+            if is_old_signature(name):
+                continue
+            if name == 'assets/main.js':
+                data = patch_main_js(zin.read(info))
+                ctype = zipfile.ZIP_DEFLATED
+            else:
+                data = zin.read(info)
+                ctype = info.compress_type
+            zi = zipfile.ZipInfo(name, date_time=info.date_time)
+            zi.compress_type = ctype
+            zi.external_attr = info.external_attr
+            zi.internal_attr = info.internal_attr
+            zi.create_system = info.create_system
+            zout.writestr(zi, data)
+            names.add(name)
+        for src in sorted(res_dir.rglob('*')):
+            if not src.is_file():
+                continue
+            rel = src.relative_to(res_dir).as_posix()
+            arc = 'assets/update_res/' + rel
+            if arc in names:
+                continue
+            if rel == 'assets/script/index.js':
+                data = patched_js
+            elif rel == 'project.manifest':
+                data = patched_man
+            else:
+                data = src.read_bytes()
+            zi = zipfile.ZipInfo(arc, date_time=time.localtime(src.stat().st_mtime)[:6])
+            zi.compress_type = compression_for(arc)
+            zi.external_attr = 0o644 << 16
+            zout.writestr(zi, data)
+            names.add(arc)
+            added += 1
+    tmp.replace(out)
+    return added
+
+
+def sign(unsigned: Path, out: Path, ks: Path, alias: str, ks_pass: str, key_pass: str, java: Path) -> None:
+    if not SIGNER.is_file():
+        raise SystemExit('[FAIL] 缺少签名器：%s' % SIGNER)
+    if not java.is_file():
+        raise SystemExit('[FAIL] 缺少 java：%s' % java)
+    signed_dir = out.parent / 'signed'
+    if signed_dir.exists():
+        shutil.rmtree(signed_dir)
+    signed_dir.mkdir(parents=True, exist_ok=True)
+    cmd = [str(java), '-jar', str(SIGNER), '-a', str(unsigned),
+           '--ks', str(ks), '--ksAlias', alias, '--ksPass', ks_pass, '--ksKeyPass', key_pass,
+           '--allowResign', '-o', str(signed_dir)]
+    print('[SIGN]', ' '.join(cmd[:6]), '...')
+    subprocess.run(cmd, check=True)
+    cands = sorted(signed_dir.glob('*-signed.apk'), key=lambda p: p.stat().st_mtime)
+    if not cands:
+        raise SystemExit('[FAIL] 签名器未产出 *-signed.apk')
+    shutil.move(str(cands[-1]), str(out))
+
+
+def verify(out: Path, res_dir: Path, hotfix_dir: Path) -> dict:
+    src_files = sum(1 for p in res_dir.rglob('*') if p.is_file())
+    with zipfile.ZipFile(out) as z:
+        names = set(z.namelist())
+        embedded = sum(1 for n in names if n.startswith('assets/update_res/'))
+        if embedded != src_files:
+            raise SystemExit('[FAIL] update_res 嵌入数 %d != 源 %d' % (embedded, src_files))
+        if 'assets/update_res/assets/script/index.js' not in names:
+            raise SystemExit('[FAIL] 缺少 assets/update_res/assets/script/index.js')
+        if 'assets/update_res/project.manifest' not in names:
+            raise SystemExit('[FAIL] 缺少 assets/update_res/project.manifest')
+        hot_js = (hotfix_dir / 'assets' / 'script' / 'index.js').read_bytes()
+        if z.read('assets/update_res/assets/script/index.js') != hot_js:
+            raise SystemExit('[FAIL] 嵌入的 index.js 与 hotfix 产物不一致')
+        main_js = z.read('assets/main.js').decode('utf-8')
+        if '@assets/update_res/' not in main_js or 'jsb.fileUtils.setSearchPaths' not in main_js:
+            raise SystemExit('[FAIL] assets/main.js 未写入 searchPaths 补丁')
+        sigs = [n for n in names if n.upper().startswith('META-INF/') and n.upper().endswith(('.RSA', '.DSA', '.EC'))]
+        if not sigs:
+            raise SystemExit('[FAIL] 产物没有 v1 签名条目')
+        if any('HDGAME' in n.upper() for n in sigs):
+            raise SystemExit('[FAIL] 旧 HDGAME 签名未被替换')
+    return {'update_res_files': embedded, 'size': out.stat().st_size, 'md5': md5_bytes(out.read_bytes()),
+            'sig': sigs[0] if sigs else ''}
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--base', default=str(DEFAULT_BASE))
+    ap.add_argument('--update-res', default=str(DEFAULT_RES))
+    ap.add_argument('--out', default=str(REPO / 'build' / 'release' / 'hardtime-v0.1-lan.apk'))
+    ap.add_argument('--work', default=str(DEFAULT_WORK))
+    ap.add_argument('--server', default='192.168.1.36:9100&tok&xgame&1')
+    ap.add_argument('--cdn', default='http://192.168.1.36:9100/')
+    ap.add_argument('--ks', default=str(REPO / 'build' / 'debug.keystore'))
+    ap.add_argument('--ks-alias', default='hardtime')
+    ap.add_argument('--ks-pass', default='android')
+    ap.add_argument('--key-pass', default='android')
+    ap.add_argument('--no-sign', action='store_true')
+    ap.add_argument('--skip-hotfix-check', action='store_true')
+    a = ap.parse_args()
+
+    base = Path(a.base)
+    res_dir = Path(a.update_res)
+    out = Path(a.out)
+    work = Path(a.work)
+    cdn = a.cdn if a.cdn.endswith('/') else a.cdn + '/'
+    if not base.is_file():
+        raise SystemExit('[FAIL] 基础 APK 不存在：%s' % base)
+    if not res_dir.is_dir():
+        raise SystemExit('[FAIL] update_res 不存在：%s' % res_dir)
+    work.mkdir(parents=True, exist_ok=True)
+    hotfix_dir = work / 'hotfix'
+
+    cmd = [sys.executable, str(REPO / 'tools' / 'realdevice' / 'build-private-hotfix.py'),
+           '--src-dir', str(res_dir), '--out-dir', str(hotfix_dir),
+           '--cdn', cdn, '--server', a.server]
+    if a.skip_hotfix_check:
+        cmd.append('--skip-check')
+    subprocess.run(cmd, check=True)
+
+    unsigned = work / (out.stem + '-unsigned.apk')
+    added = build_unsigned(base, res_dir, hotfix_dir, unsigned)
+    print('[ZIP] base=%s + update_res=%d files -> %s (%.1f MB)' % (
+        base.name, added, unsigned.name, unsigned.stat().st_size / 1e6))
+
+    if a.no_sign:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(unsigned, out)
+    else:
+        sign(unsigned, out, Path(a.ks), a.ks_alias, a.ks_pass, a.key_pass, JAVA)
+
+    info = verify(out, res_dir, hotfix_dir)
+    info.update({'server': a.server, 'cdn': cdn, 'base': str(base), 'out': str(out)})
+    out.with_suffix('.json').write_text(json.dumps(info, ensure_ascii=False, indent=2) + chr(10), encoding='utf-8')
+    print('APK_OK path=%s size=%d md5=%s update_res=%d server=%s cdn=%s' % (
+        info['out'], info['size'], info['md5'], info['update_res_files'], a.server, cdn))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

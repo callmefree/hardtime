@@ -1,0 +1,64 @@
+# v0.1 单机部署：server + 存档轮转备份 sidecar。
+# 数据卷（D6）：${HT_HOME:-/opt/hardtime-v01}/{data,backups,cdnroot}
+name: hardtime-v01
+
+services:
+  server:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: hardtime-server:v0.1
+    container_name: hardtime-v01
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    ports:
+      - "${HT_PORT:-9100}:9100"
+    environment:
+      PORT: "9100"
+      PROTO_DIR: hot
+      WORLD_FILE: /data/world.json
+      RES_PROXY_ROOT: /cdnroot
+      RES_CONFIG_VER: "94730"
+      # S2 起：off 直接跳过帧序列化与写盘；此前的旧代码会写成名为 off 的文件
+      TRAFFIC_LOG: "off"
+      # D2：GM 默认关；GM_ACCS 命中的 accId 即使在 ALLOW_GM=0 下也可用 GM
+      ALLOW_GM: "0"
+      GM_ACCS: "${GM_ACCS:-}"
+      # D3：留空=局域网自由建号；非空=仅放行白名单 accId
+      ALLOW_ACC: "${ALLOW_ACC:-}"
+      # D4：新号默认跳过剧情（plotDone=2）
+      NEW_ROLE_SKIP_PLOT: "1"
+      # 验收/离线：禁止回源官方 CDN，缺资源直接 404（S2 实现）
+      RES_PROXY_NO_UPSTREAM: "1"
+    volumes:
+      - "${HT_HOME:-/opt/hardtime-v01}/data:/data"
+      - "${HT_HOME:-/opt/hardtime-v01}/backups:/backups"
+      - "${HT_HOME:-/opt/hardtime-v01}/cdnroot:/cdnroot:ro"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  backup:
+    image: hardtime-server:v0.1
+    container_name: hardtime-v01-backup
+    restart: unless-stopped
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while :; do
+          if [ -f /data/world.json ]; then
+            cp -f /data/world.json "/backups/world-$$(date +%Y%m%d-%H%M%S).json" || true
+            ls -1t /backups/world-*.json 2>/dev/null | tail -n +25 | xargs -r rm -f
+          fi
+          sleep 600
+        done
+    volumes:
+      - "${HT_HOME:-/opt/hardtime-v01}/data:/data:ro"
+      - "${HT_HOME:-/opt/hardtime-v01}/backups:/backups"
+    depends_on:
+      server:
+        condition: service_healthy
