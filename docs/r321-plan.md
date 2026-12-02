@@ -110,6 +110,21 @@
 - 刷新 [docs/status.md](file:///workspace/hardtime/docs/status.md) 与最新交接文档（`docs/HANDOVER-20261202.md` 或新交接节）至最终全绿门禁数。
 - **提交**：独立提交 `r321 Stage 3: ...` 并推送。
 
+## 五·补、Stage 3 实测记录（2026-12-02 封版）
+
+| 门禁 | 实测 | 证据 |
+| --- | --- | --- |
+| 全量验收 | **186/186 `ACCEPTANCE_ALL_GREEN`**（HOT 9100 + OLD 19100 全新起服，含新增 4 项 coop 门禁） | `/workspace/.tmp/r321/acc-stage2b.out`、`acc-stage2/logs/` |
+| 覆盖率 | `c2s=1002/1007`、`s2c=822/846`、`handlers=1065 sends=1201`，`COVERAGE_GATE_GREEN` | `node tools/check-coverage-hot.mjs` |
+| 协议兼容 | `blocked_signals=0`、`PROTO_COMPAT_FULL_OK`（Stage 2 曾因 C2S_305 读旧键 `d.str/d.it` 触发 READ_KEY_MISSING_HOT=1，已改为只读 HOT JoinRoom 的 `roomId/type`，见提交 `1c1122b`） | `node tools/check-proto-compat-full.mjs` |
+| 四样本回放 | `OFFICIAL_REPLAY_ALL_GREEN pass=4 fail=0`（s1 75s / 1948 75s / relogin 86s / 1902 110s） | `/workspace/.tmp/r321/replay-all.out` |
+| 双 WS 副本闭环 | `check-coop-fuben` e2e 13/13 + unit 10/10；`check-coop-room` e2e 8/8 + unit 14/14 | 工具输出及 `acc-stage2b.out` |
+| 双 MuMu 真机 | `192.168.1.223` / `192.168.1.228` 同服 `9100` 登录 test1/test2 → 剧情跳过 → `m1001` 同图**互见**（双方屏幕各显示对方角色与血条）；自动战斗帧在服务端 `S2C_111` `uuid=0` 广播，双端 logcat 各 827 行、**JS 异常 0** | `/workspace/.tmp/r321/rd/mutual-223.png`、`mutual-228.png`、`logcat-223.txt`、`logcat-228.txt` |
+
+**真机诚实边界**：`m1001` 双端互见与帧广播已验证；团本「创建队伍」按钮在真机 `test1`（装等 3980 < 门槛 18000/30000）不触发 C2S_702，属客户端装等门槛，链路本体由双 WS 探针在 `f1001`/`fmj1001`/`T_f1001` 三图完整覆盖（含全员准备、统一切图、击杀→双端 202/318/728/799/800、退图幂等、掉线不阻塞）。FB 倒计时真机复核被装等门槛挡住，在 `check-guildboss` e2e 34/34 与 `check-huanjing` 15/15 中已覆盖毫秒口径。
+
+**提交**：`2fcbce0`（Stage 0）、`aee0462`（Stage 1）、`f51ad29`（Stage 2）、`1c1122b`（Stage 2 proto 修复）；Stage 3 文档与门禁登记随本文件同提交推送。
+
 ---
 
 ## 六、`inferred` 口径说明（仓内无官服对应抓包）
