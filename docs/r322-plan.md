@@ -92,3 +92,26 @@
 | `equipLv` 口径 | 用当前已穿均值（3016/3017 同源）；官服 `net_historyEquipLv` 可能是「历史最高」，本地无历史台账，**inferred** |
 | 精造/重铸进战斗 | 本轮不接（D2），`combat` 开关默认 false |
 | talentPoint 曲线 | 无配表列则按级给，**inferred** |
+
+---
+
+## 八、Stage 2 前置核对结论（本会话只读取证，2026-12-03）
+
+Stage 2 动手前按纪律核了 proto 与 client-hot 消费代码，结论如下（**与 D3 的假设有重大出入，需先确认口径**）：
+
+| 项 | 实测结论 | 影响 |
+| --- | --- | --- |
+| `C2S_182` | `msgmap` req = **`IdMsg{str}`**（str = 技能 id），无 resp；`S2C_193` = `SkillsMsg`（技能列表）。两表一致 | ���法可行：182 按 `SkillData` 真扣费升级 + 推 193 |
+| `SkillData` 花费 | 表是「每技能 × 每级一行」：`id` `lv` `maxLv` `lvUpCost=consumeBindMoney` `lvUpCostPars=10002,250`；每行是**当前级 → 下一级**的花费（lv1 250 → lv2 500 → …） | 可精确计费，无需猜 |
+| `C2S_190` | **双用途**：`MapManager.enterMap()` 发 `{strValue: mapId}`；`VocationTalentView.onTalentClick` 发 **`{it: talentIndex}`**（学/升级天赋，前置门槛 `getTalentUnlockLevel()`） | 现有 handler 用 `typeof d.it === 'number'` 分流已足够，但语义是「天赋加点」，不是「地图」 |
+| `C2S_192` | `VocationTalentView.onResetBtnClick` 发 **`{it1: talentIndex, it2: verNum(0)}`**，客户端本地算重置花费 `2 × max(lv−20, 0)`（上限 `resetMaxCost`）并提示扣绑金 | 重置语义明确，但要按 `talentIndex` 定位**哪一棵天赋树** |
+| `C2S_191` | `msgmap` req = `IntStrMsg`；`MapManager.leaveMap()` 发 `{strValue: mapId}`；**未在 client-hot 找到天赋侧消费者** | 191 的天赋语义 = **未证实**，按 D3 只做「合法值回显 / 缺值空 ack」 |
+| 天赋表 | `VocationTalentData`：`id` `lv` `profession` `preTelent`/`preTelentLv` `needPoint` `maxLv` `skillId` `skillEffect` `row`/`col`；`TalentOpenData`：`vocation|sort|openLv`（三档 1/16/999）；`TBCTalentData` 另有 `cost` | `needPoint` 是**加点消耗**，不是等级门槛；天赋点来源仍需定 |
+| `TalentMsg` | proto = `{string id, int32 exp, string itemId}` —— **没有 lv 字段**（exp 很可能是等级/进度） | `S2C_4` 的 tag12 `talents` / tag15 `vTalents` 形状按 `TalentMsg` 发 |
+| `S2C_4` tag14/15 | `LoginPlayerExtendRes`：14 = `int32 currSkillIndex`、15 = `repeated TalentMsg vTalents`（HOT/OLD **同形**，不存在两表差异） | 补齐不会打爆 `check-hot-login-extend`；空 repeated / 0 值在 protobufjs `defaults:false` 下不下发 ⇒ 四样本字段集零差异 |
+| `C2S_200` | 现状 = **伙伴技能预设**（req `IntMsg{it scene}` → `SkillYuSheList`，已实现并有日志），与天赋无关 | D3 里「200」按伙伴预设保持现状，不改语义 |
+
+**待确认口径（阻塞 Stage 2 建模）**：
+1. 天赋点（talentPoint）获取：三张表都**没有**「按级给点」列 ⇒ 只能按级给（建议每级 1 点，**inferred**）+ GM `addtalent`；是否接受？
+2. `talentIndex` 是「职业天赋树的第 N 个节点」还是「该职业已解锁节点列表的下标」？两种映射的落库键不同（`id` vs `index`），需按 `VocationTalentData.row/col` 与客户端 `VocationTalentSubView` 的取值方式定。建议落库用 **talent id**（`VocationTalentData.id`），登录时按 `row/col` 顺序还原成客户端要的下标。
+3. `S2C_4` tag15 `vTalents` 与 tag12 `talents` 是否同一份数据的两个视图（冒险 / TBC）？本地无 TBC 天赋台账，建议 tag15 发空（不下发），只补 tag14。
