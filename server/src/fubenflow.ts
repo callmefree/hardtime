@@ -885,6 +885,83 @@ export function teamFubenIds(): string[] {
   return teamFubenStatusRows().map((r) => r.strValue);
 }
 
+/* ------------------------------------------------- r322 Stage 0：721 intValue2 解锁态（D1 + D8） */
+
+/** 解锁判定所需的玩家侧状态（由 index.ts 接线层从 `PlayerRecord` 摊平，本模块不 import store）。 */
+export interface TeamFubenUnlockState {
+  /** 经典等级 p.lv */
+  lv: number;
+  /** TBC 等级 p.tbcLv（本地无 TBC 台账时恒 0） */
+  tbcLv: number;
+  /** 装等：与 S2C_11 的 3016/3017 同源（index.ts `equipLvOf`，已穿 bag 2/3 的 itemLv 均值） */
+  equipLv: number;
+  /** 副本通关台账 p.fubenClears（mapId -> 次数） */
+  clears: Record<string, number>;
+}
+
+/**
+ * r322 Stage 0（D1 + D8）：某条组队副本对当前玩家是否「已解锁」。
+ *
+ * **为什么需要**：客户端 `TeamFuBenView.refreshSingleItem` 里 `at = 0 == Q.intValue2`，
+ * `at` 为真时按钮整片置灰（`setAllGray`）且 `rt()` 走「未解锁」分支逐项弹
+ * `SCRIPTFANYI002273..002280`；`intValue2 != 0` 才允许直接进建房/层数面板。
+ * 官服四样本的 721 载荷 intValue2 恒 0，是因为样本号都没达标 —— 不是「恒 0 的配置投影」。
+ * 所以本函数只负责算「该号此刻解锁没」，行集与另外 3 个 int 仍由 `teamFubenStatusRows()` 给（保 721 对拍）。
+ *
+ * 判据逐条对齐客户端 `TeamFuBenView.rt()`（D8）：
+ *   ① `MapConfig.lv`：客户端 `let [req, cur, type] = getShowVerNumLv(n.lv); if (cur < req) fail`，
+ *      其中 `getShowVerNumLv(v)` 对 `v >= 1000` 取 TBC 线（req = v-1000，cur = net_tbc_lv）。
+ *      **缺 MapConfig 行时跳过等级项**（`T_f1029`/`T_f1031` 就没有行，不能当 0 级要求把整族锁死）。
+ *   ② `FubenConfig.equipLv`：客户端 `getNetNumber(net_historyEquipLv) < e.equipLv` 则拒。
+ *      本公用 `state.equipLv`（3016/3017 同源）。官服的 historyEquipLv 可能是「历史最高」，
+ *      本地无历史台账 ⇒ **标 inferred**。
+ *   ③ `FubenConfig.checkMapId`：客户端只有「配置存在 ⇒ 弹错」一条判断（无通关台账），
+ *      照抄会把 47/50 行永久锁死；本地用 `p.fubenClears[checkMapId] > 0` 表达「前置副本已通关」，
+ *      与 r321 起团本通关按 mapId 落盘的口径同源 ⇒ **标 inferred**。
+ */
+export function teamFubenUnlocked(mapId: string, state: TeamFubenUnlockState): boolean {
+  const id = String(mapId ?? '').trim();
+  if (!id) return false;
+  const fb = readTable('FubenConfig.txt');
+  if (!fb || fb.head.indexOf('id') < 0) return false;
+  const idCol = fb.head.indexOf('id');
+  const row = fb.rows.find((r) => String(r[idCol] ?? '').trim() === id);
+  if (!row) return false;
+
+  // ① MapConfig.lv（缺行 ⇒ 无等级门槛）
+  const mc = readTable('MapConfig.txt');
+  if (mc && mc.head.indexOf('id') >= 0 && mc.head.indexOf('lv') >= 0) {
+    const mIdCol = mc.head.indexOf('id');
+    const mRow = mc.rows.find((r) => String(r[mIdCol] ?? '').trim() === id);
+    if (mRow) {
+      const need = intOf(field(mRow, mc.head, 'lv'), 0);
+      if (need >= 1000) {
+        if (intOf(state.tbcLv, 0) < need - 1000) return false;
+      } else if (intOf(state.lv, 0) < need) {
+        return false;
+      }
+    }
+  }
+
+  // ② FubenConfig.equipLv（0 / 缺列 ⇒ 无装等门槛）
+  const needEq = intOf(field(row, fb.head, 'equipLv'), 0);
+  if (needEq > 0 && intOf(state.equipLv, 0) < needEq) return false;
+
+  // ③ checkMapId（前置副本必须已通关；空串 / '0' ⇒ 无前置）
+  const pre = String(field(row, fb.head, 'checkMapId') ?? '').trim();
+  if (pre && pre !== '0' && intOf(state.clears?.[pre], 0) <= 0) return false;
+
+  return true;
+}
+
+/** r322 Stage 0：按玩家解锁态覆写整批行的 `intValue2`（721 与随后逐行 722 必须用同一份结果）。 */
+export function teamFubenStatusRowsFor(state: TeamFubenUnlockState): TeamFubenStatusRow[] {
+  return teamFubenStatusRows().map((r) => ({
+    ...r,
+    intValue2: teamFubenUnlocked(r.strValue, state) ? 1 : 0,
+  }));
+}
+
 /* ------------------------------------------------- 第228轮：314 扫荡奖励表 */
 export interface FfSweepReward { exp: number; money: number; rewards: [string, number][]; }
 

@@ -47,7 +47,7 @@ import {
 import {
   ff203Kind, ffAllocApply, ffKuafuExpPayload, ffAllocStateOf, ffFollowTarget, ffMapVerNum, ffMinRoom, ffParse342,
   ff348Plan, ffParse347, ffParse348, ffReadyTeamPayload, ffStartRoomCheck, ffSweepReward, ffZhanlingRedList,
-  teamFubenStatusRows, type FfAllocState,
+  teamFubenStatusRowsFor, type FfAllocState,
 } from './fubenflow.ts';
 import {
   mjMaxCeng, mzAdd, mzEnd, mzRemove, mzStart, mzTeamPayload, partnersPayload, setProgramIndex,
@@ -10191,8 +10191,20 @@ const handlers: Record<number, Handler> = {
   // TeamFuBenView / TeamFubenAgainDlg / TeamFubenCengDlg 裸读 `.intValue` 抛 TypeError，
   // cc.EventTarget.emit 不 try/catch ⇒ showSubView 链断掉，真机点「团本」页签直接关面板（r316 Stage 0 实证 P0）。
   // 行集与 4 个 int 全由 FubenConfig / TuanBenCengData 驱动，见 fubenflow.teamFubenStatusRows()。
+  //
+  // r322 Stage 0（D1 + D8）：**只有 intValue2 按玩家解锁态覆写**，行集与另外 3 个 int 仍是纯配置投影
+  // （`teamFubenStatusRows()` 一行不改 ⇒ `tools/check-teamfuben721.mjs` 的官服逐字段对拍继续成立）。
+  // 客户端 `TeamFuBenView.refreshSingleItem` 里 `at = 0 == Q.intValue2`：at 为真 ⇒ 按钮整片置灰
+  // （`setAllGray`）+ `rt()` 走未解锁分支弹 SCRIPTFANYI002273..002280；intValue2 != 0 才放行建房。
+  // 官服 50 行恒 0 是「样本号都没达标」，不是「恒 0 的配置投影」。解锁口径见 fubenflow.teamFubenUnlocked()。
   721: (_d, ctx, uuid) => {
-    const rows = teamFubenStatusRows();
+    const p = ctx.player;
+    const rows = teamFubenStatusRowsFor({
+      lv: Number(p?.lv ?? 0),
+      tbcLv: Number((p as { tbcLv?: number } | null)?.tbcLv ?? 0),
+      equipLv: p ? equipLvOf(p) : 0,
+      clears: p?.fubenClears ?? {},
+    });
     ctx.send(721, { teamFubenlist: rows }, 0, uuid);
     // 第 189 轮 Batch-A5：721 之后按同一份行逐行推 722。客户端 S2C_722 按 strValue 命中后**整行替换**
     // teamFubenStatus[i]，所以 722 必须带与 721 相同的 4 个 int；给 {} 会把刚设的 intValue 覆盖成 0。
