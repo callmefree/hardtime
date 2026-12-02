@@ -107,8 +107,10 @@ ALLOW_ACC 是 v0.1 的实际门禁；enterRole 归属校验只阻断「同一进
 1. **背包/装备 UI 空**：角色面板 12 个装备槽全空、角色裸模；背包三页（装备/共享/个人）
    全空。服务端日志显示 S2C_8 weidu=2 已回 349B、COMBAT ATTR min=40 max=65 def=6 equips=2，
    说明服务端属性与下发都在，问题在客户端 ItemManager 对 equip bag 的格子/currEquip 解释。
-   已试 currIndexX=bag、currEquip=slot（playerview + bagItemInfoOf）均无效；需单独排查
-   客户端 ItemsResp 消费路径（下一轮）。
+   已试：currIndexX=bag、currEquip=slot（playerview + bagItemInfoOf）、把 starter kit 的
+   slot 从 1/15 改成合法槽 0/11（对照 test1 的 0/5/7/9/10/11）——UI 仍全空、角色仍裸模。
+   服务端 S2C_8 weidu=2 确有 349B 回包，问题在客户端 ItemsResp 消费/装备槽映射，需单独排查
+   （下一轮，优先级 P0）。
 2. **自动战斗会持续送死**：即使有 starter kit + shield，AFK 仍会被 1 级怪磨死；
    验收时需手动移动/喝药。是否把「自动战斗默认关」或「低血自动喝药」纳入 v0.1 需拍板。
 3. **弹窗噪音**：每次登录/复活弹「元旦限时礼包」「冒险指南」，自动化验收会被遮挡；
@@ -116,6 +118,9 @@ ALLOW_ACC 是 v0.1 的实际门禁；enterRole 归属校验只阻断「同一进
 4. 原生隐私弹窗无 root 必须手点一次（已按预期执行）。
 
 结论：v0.1 **未打 tag、未发布**。需先修 1（背包/装备 UI），2/3 做产品取舍。
+
+证据目录：/workspace/.tmp/release-v01/shots/（01 隐私、03 进世界、11 战斗、13 掉落、
+20 击杀、34~40 角色面板空装备）；日志 /workspace/.tmp/release-v01/logs/。
 
 ## 6. 原 S3/S4 执行清单（留档）
 
