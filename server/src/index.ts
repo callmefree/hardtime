@@ -12816,16 +12816,23 @@ const handlers: Record<number, Handler> = {
   // C2S_8 IntMsg{it: bagId} -> S2C_8 ItemsResp
   8: (d, ctx, uuid) => {
     const it = Number(d?.it ?? 0);
+    // v0.1：登录首批 C2S_8 在 ItemManager._init() 之前到达会被清空（装备/背包全空）。
+    // 首批延迟 1.2s 再回，保证 initItemInfo 落在 _init 之后；后续翻包/变更立即回。
+    const first = !ctx.bagsAnswered.has(it);
     ctx.bagsAnswered.add(it);
-    const bagItems = ctx.player ? ctx.player.items.filter((it2) => effectiveBag(it2) === it) : [];
-    const bagView = it === 5
-      ? bagItems.map((it2) => (typeof it2.slot === 'number' && it2.slot >= 0 ? it2.slot : 0))
-      : slotViewOf(bagItems, it);
-    const items = ctx.player
-      ? bagItems.map((it2, i) => bagItemInfoOf(it2, effectiveBag(it2), bagView[i], ctx.player!.createdAt, { forList: true }))
-      : [];
-    ctx.send(8, { weidu: it, items }, 0, uuid);
-    if (ctx.bagsAnswered.size >= BAG_IDS.length && !ctx.extPushed) pushExtend(ctx);
+    const reply = () => {
+      const bagItems = ctx.player ? ctx.player.items.filter((it2) => effectiveBag(it2) === it) : [];
+      const bagView = it === 5
+        ? bagItems.map((it2) => (typeof it2.slot === 'number' && it2.slot >= 0 ? it2.slot : 0))
+        : slotViewOf(bagItems, it);
+      const items = ctx.player
+        ? bagItems.map((it2, i) => bagItemInfoOf(it2, effectiveBag(it2), bagView[i], ctx.player!.createdAt, { forList: true }))
+        : [];
+      ctx.send(8, { weidu: it, items }, 0, uuid);
+      if (ctx.bagsAnswered.size >= BAG_IDS.length && !ctx.extPushed) pushExtend(ctx);
+    };
+    if (first) setTimeout(reply, 1200);
+    else reply();
   },
 
   // C2S_22 ReliveReq{type}：客户端复活面板按钮（0=原地复活 / 其他=付费/回城）
