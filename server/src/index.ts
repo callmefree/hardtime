@@ -10446,8 +10446,8 @@ const handlers: Record<number, Handler> = {
         } as MonsterState);
       });
     }
-    if (!list.length) { ctx.log(`321 skip: ${mapId} 没有刷怪配置`); return; }
-    ctx.send(321, { bossInfo: list, leftime: '600', boxCount: 1 }, 0, uuid);
+    if (list.length === 0) { ctx.log(`321 skip: ${mapId} 没有刷怪配置`); return; }
+    ctx.send(321, { bossInfo: list, leftime: '600000', boxCount: 1 }, 0, uuid);
     ctx.log(`COPY MAP MONSTER ${mapId} n=${list.length}`);
   },
   // 7 / 23 / 182：没有配对响应类型，仅记录（客户端发了不等回包）
@@ -17661,7 +17661,21 @@ function doTransfer(ctx: Ctx, msgId: number, mapIdRaw: unknown, transferIdRaw: u
   }
   const row = getTransfer(mapId, transferId);
   if (!row) {
-    ctx.log(`TRANSFER ${msgId} unknown map=${mapId} id=${transferId}`);
+    // r321 Stage 0：世界地图 MapWorldDlg.sendMapFly 直接传 transferId=目标 mapId。
+    // 仅放行 C2S_210 且目标在 MapConfig 存在并属于常规公共图（special=2，禁止直传副本/公会Boss/活动受限图）。
+    const direct = msgId === 210 ? getMap(transferId) : undefined;
+    const isPublicTarget = !!direct && direct.special === 2
+      && !isDungeonMap(direct.id) && !isActFuBen(direct.id) && !fwIsTeamMap(direct.id) && !gbRowOfMap(direct.id);
+    if (!isPublicTarget) {
+      ctx.log(`TRANSFER ${msgId} unknown map=${mapId} id=${transferId}`);
+      return ctx.ack(msgId, uuid);
+    }
+    if (String(p.mapId) === direct.id && Number(p.mapX) === direct.x && Number(p.mapY) === direct.y) {
+      ctx.log(`TRANSFER ${msgId} skip already at ${direct.id} ${direct.x},${direct.y}`);
+      return ctx.ack(msgId, uuid);
+    }
+    ctx.log(`TRANSFER ${msgId} world ${mapId} -> ${direct.id} ${direct.x},${direct.y}${bossId ? ' boss=' + bossId : ''}`);
+    enterMapAt(ctx, direct.id, direct.x, direct.y, uuid);
     return ctx.ack(msgId, uuid);
   }
   const target = getMap(row.targetId);
@@ -18059,7 +18073,7 @@ function enterRole(ctx: Ctx, id: string, uuid: number, opts?: { viaReconnect?: b
         { key: 10066, value: '0' },
       ],
       mapId: String(p.mapId), mapX: p.mapX, mapY: p.mapY,
-      group: 0, gm: process.env.RD_GM === "1" ? 1 : 0, buffs: [],
+      group: '', gm: process.env.RD_GM === "1" ? 1 : 0, buffs: [],
       roleCreateTime: String(p.createdAt), serverId: 1,
     }, 0, uuid);
     // 第 189 轮：服务器时间同步 S2C_28（毫秒串）。客户端收到即 triggerByOpenDay/triggerByTimeQuJian，

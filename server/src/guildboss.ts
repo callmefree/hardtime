@@ -494,7 +494,8 @@ export function gbReset(p: PlayerRecord | null | undefined): number {
  *     与 GuildBossDlg 的进度条、272 的开箱判定都对不上。这里读真实 slot：
  *     currHp = bossHp - slot.dmg，surplusBoxNum = maxChest - slot.box。
  *
- * `lefttime` 是**剩余秒数**（客户端直接倒计），未召唤时也给一个满窗口 —— 与旧行为一致，
+ * `lefttime` 是**剩余毫秒数**（客户端 FubenView.showGuildBossInfo 直接传给 TimerComp.startTimer(ms)），
+ * 未召唤时也给一个满窗口（1800000 ms）—— 与旧行为一致，
  * 因为官服没召唤时该面板仍显示倒计时（GuildBossDlg 只把它当展示）。
  */
 const gbMapWindows = new Map<string, number>();
@@ -516,7 +517,7 @@ export function gbMapState(
   now = Date.now(),
 ): GbMapState {
   const row = gbRowOfMap(mapIdRaw) ?? gbRows()[0] ?? null;
-  if (!row) return { currHp: 1, surplusBoxNum: 0, boxNum: 0, lefttime: Math.round(GB_MAP_WINDOW_MS / 1000) };
+  if (!row) return { currHp: 1, surplusBoxNum: 0, boxNum: 0, lefttime: GB_MAP_WINDOW_MS };
   const g = gbGuildOf(p);
   const slot = g ? gbSlotOf(g, row.id, false) : null;
   const hp = gbBossHp(row);
@@ -534,6 +535,6 @@ export function gbMapState(
     currHp: Math.max(0, hp - dmg),
     surplusBoxNum: Math.max(0, maxChest - box),
     boxNum: maxChest,
-    lefttime: Math.max(1, Math.round((until - now) / 1000)),
+    lefttime: Math.max(1000, Math.round(until - now)),
   };
 }

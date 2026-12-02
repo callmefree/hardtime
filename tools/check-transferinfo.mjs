@@ -104,6 +104,25 @@ if (TABLE === 'hot') {
   ck('211 未知图只 ack', !!m6 && m6.code === 0);
   await sleep(250);
   ck('211 未知图不换图', n201() === before2);
+  // r321 Stage 0：世界地图 C2S_210 直接传目标公共图 mapId；禁止直传副本/公会Boss，且 211 不走直传
+  await send(201, { strValue: 'm1001', intValue: 50, intValue2: 29 });
+  await waitF(() => last201()?.d?.mapId === 'm1001');
+  const beforeWorld = n201();
+  const u210w = await send(210, { currMapId: 'm1001', transferId: 'm1003', bossId: '' });
+  const mWorld = await waitF(() => resp(210, u210w));
+  ck('210 世界地图传 m1003 回 ack code=0', !!mWorld && mWorld.code === 0);
+  const tWorld = await waitF(() => n201() > beforeWorld ? last201() : null);
+  ck('210 世界地图触发 S2C_201 到 m1003(inPoints 147,22)', !!tWorld && tWorld.d?.mapId === 'm1003' && Number(tWorld.d?.x) === 147 && Number(tWorld.d?.y) === 22);
+  const afterWorld = n201();
+  for (const blocked of ['f1001', 'fbp001', 'T_f1001']) {
+    const ub = await send(210, { currMapId: 'm1003', transferId: blocked, bossId: '' });
+    const mb = await waitF(() => resp(210, ub));
+    ck('210 禁止直传受限图 ' + blocked + ' 只 ack 不换图', !!mb && mb.code === 0);
+  }
+  const u211d = await send(211, { strValue: 'm1003', strValue2: 'm1001' });
+  const m211d = await waitF(() => resp(211, u211d));
+  await sleep(250);
+  ck('211 禁止直传 mapId 只 ack 不换图', !!m211d && m211d.code === 0 && n201() === afterWorld);
   const u103a = await send(103, { it1: 0, it2: -1 });
   const r103a = await waitF(() => resp(103, u103a));
   ck('103 读请求回 IntMsg', !!r103a && r103a.code === 0 && (r103a.d?.it === 0 || r103a.d?.it === 1));

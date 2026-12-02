@@ -112,6 +112,10 @@ async function e2e() {
   const b = conn('B', ACC_B, ROLE_B);
   await Promise.all([a.open(), b.open()]);
   await Promise.all([a.login(), b.login()]);
+  // r321 Stage 0：S2C_3.group 必须为空串（与 S2C_16 对齐，避免客户端判成 ENEMY 互打）
+  const a3 = a.got.find((f) => f.id === 3)?.d;
+  const b3 = b.got.find((f) => f.id === 3)?.d;
+  ck('S2C_3.group 为空串（公共/公会Boss不互打）', !!a3 && !!b3 && !a3.group && !b3.group, `a=${JSON.stringify(a3?.group)} b=${JSON.stringify(b3?.group)}`);
   // 一刀秒怪夹具（两边都穿高攻武器），让「B 看到 A 的击杀帧」稳定。
   await Promise.all([a.gm('wearEquip,F02000005,3,8,5000,9000,0'), b.gm('wearEquip,F02000005,3,8,5000,9000,0')]);
   // 两人进同一张 public 图（m1003），共享同一个场景实例

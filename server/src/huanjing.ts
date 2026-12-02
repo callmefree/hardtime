@@ -79,12 +79,12 @@ export function hjMonsterViews(mapId: string, cengRaw: unknown): DmjMonsterView[
   });
 }
 
-/** CopyMapMonster 载荷：bossInfo >=1，leftime 为可 Number 秒数，boxCount >=1。 */
+/** CopyMapMonster 载荷：bossInfo >=1，leftime 为可 Number 毫秒数，boxCount >=1。 */
 export function hjMonsterPayload(mapId: string, cengRaw: unknown, leaderId: string): Record<string, unknown> {
   const ceng = Number(cengRaw) || hjFloorOf(mapId);
   return {
     ...dmjBossInfoPayload(mapId, hjMonsterViews(mapId, ceng), {
-      leftime: 300, boxCount: 1, allocationType: 4, teamMode: 0, leaderId: String(leaderId ?? ''), rewardStatus: 0,
+      leftime: 300000, boxCount: 1, allocationType: 4, teamMode: 0, leaderId: String(leaderId ?? ''), rewardStatus: 0,
     }),
     ceng,
   };

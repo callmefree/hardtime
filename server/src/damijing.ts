@@ -355,7 +355,7 @@ function monsterRow(m: DmjMonsterView): Record<string, unknown> {
 }
 
 export interface DmjBossOpts {
-  /** 剩余时间（秒），客户端按秒倒计 */
+  /** 剩余时间（毫秒），客户端 TimerComp.startTimer 按毫秒倒计 */
   leftime?: number;
   boxCount?: number;
   time?: number;
@@ -374,7 +374,7 @@ export function dmjBossInfoPayload(
   const rows = live && live.length ? live : dmjBossRows(mapId);
   return {
     bossInfo: rows.map(monsterRow),
-    leftime: String(Math.max(1, Math.round(Number(opts.leftime ?? 600) || 600))),
+    leftime: String(Math.max(1000, Math.round(Number(opts.leftime ?? 600000) || 600000))),
     boxCount: Number(opts.boxCount ?? 1) || 0,
     time: Number(opts.time ?? 0) || 0,
     allocationType: Number(opts.allocationType ?? 0) || 0,

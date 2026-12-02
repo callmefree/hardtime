@@ -89,7 +89,7 @@ if (UNIT) {
   ck('BOSS tId 来自 FubenConfig.boss', brows.every((b) => b.tId.startsWith('Dmj_Bs')));
   const binfo = D.dmjBossInfoPayload('fmj1001', null, { allocationType: 4, teamMode: 0 });
   ck('798 bossInfo >= 1 行（FubenView 读 bossInfo[0].death）', binfo.bossInfo.length === 4);
-  ck('798 leftime 是能 Number 的字符串', Number.isFinite(Number(binfo.leftime)));
+  ck('798 leftime 是能 Number 的毫秒字符串', Number.isFinite(Number(binfo.leftime)) && Number(binfo.leftime) >= 60000);
   ck('798 boxCount >= 1', Number(binfo.boxCount) >= 1);
   ck('798 每条怪物带 curHp/maxHp 字符串', binfo.bossInfo.every((m) => typeof m.curHp === 'string' && typeof m.maxHp === 'string'));
 
@@ -216,7 +216,7 @@ a.clear(); u = await a.send(798, { str: 'fmj1001' });
 f = await waitF(() => resp(a, 798, u));
 ck('798 code=0', !!f);
 ck('798 bossInfo >= 1 行', (f?.d?.bossInfo ?? []).length >= 1);
-ck('798 leftime 可 Number', Number.isFinite(Number(f?.d?.leftime)));
+ck('798 leftime 可 Number 且为毫秒', Number.isFinite(Number(f?.d?.leftime)) && Number(f?.d?.leftime) >= 60000);
 ck('798 boxCount >= 1', Number(f?.d?.boxCount ?? 0) >= 1);
 
 // 801 成就面板

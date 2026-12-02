@@ -80,7 +80,7 @@ if (UNIT) {
   const gb = C.guildBossMapBody(1);
   ck('帮派 Boss currHp > 0', Number(gb.currHp) > 0);
   ck('帮派 Boss boxNum >= surplusBoxNum', Number(gb.boxNum) >= Number(gb.surplusBoxNum));
-  ck('帮派 Boss lefttime 是秒（<= 1800）', Number(gb.lefttime) > 0 && Number(gb.lefttime) <= 1800);
+  ck('帮派 Boss lefttime 是毫秒（<= 1800000）', Number(gb.lefttime) >= 60000 && Number(gb.lefttime) <= 1800000);
 
   const dm = C.daMiJingBody(0);
   ck('DaMiJingInfo 一张列表', dm.damijinglist.length === 1);
@@ -287,7 +287,7 @@ await A.send(277, null);
 const gb = A.last(277)?.d;
 ck('S2C_277 currHp > 0', Number(gb?.currHp) > 0);
 ck('S2C_277 boxNum >= surplusBoxNum', Number(gb?.boxNum) >= Number(gb?.surplusBoxNum));
-ck('S2C_277 lefttime 是秒', Number(gb?.lefttime) > 0 && Number(gb?.lefttime) <= 1800);
+ck('S2C_277 lefttime 是毫秒（<= 1800000）', Number(gb?.lefttime) >= 60000 && Number(gb?.lefttime) <= 1800000);
 
 // 781 / 803 / 337 / 338
 A.clear();

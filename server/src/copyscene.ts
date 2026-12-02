@@ -331,7 +331,7 @@ export function guildBossRowFor(guildLv: number): GuildBossRow | null {
   return pick ?? rows[0] ?? null;
 }
 
-/** BangPaiBossMap{currHp, surplusBoxNum, boxNum, lefttime(剩余秒)}。 */
+/** BangPaiBossMap{currHp, surplusBoxNum, boxNum, lefttime(剩余毫秒)}。 */
 export function guildBossMapBody(guildLv: number, now = Date.now()): Record<string, unknown> {
   const row = guildBossRowFor(guildLv);
   const hp = row?.bossHp ?? 1050000;
@@ -341,7 +341,7 @@ export function guildBossMapBody(guildLv: number, now = Date.now()): Record<stri
     currHp: hp,
     surplusBoxNum: chest,
     boxNum: chest,
-    lefttime: Math.max(1, Math.round((until - now) / 1000)),
+    lefttime: Math.max(1000, Math.round(until - now)),
   };
 }
 

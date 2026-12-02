@@ -25,7 +25,7 @@ if (UNIT) {
   ck('未知图回退占位 >=1', mvFallback.length >= 1 && !!mvFallback[0].tId);
   const pay = hj.hjMonsterPayload('fhj10001', 3, 'p1');
   ck('payload bossInfo >=1', Array.isArray(pay.bossInfo) && pay.bossInfo.length >= 1);
-  ck('payload leftime Number-able', Number.isFinite(Number(pay.leftime)) && Number(pay.leftime) > 0);
+  ck('payload leftime Number-able(ms)', Number.isFinite(Number(pay.leftime)) && Number(pay.leftime) >= 60000);
   ck('payload boxCount >=1', Number(pay.boxCount) >= 1);
   ck('payload ceng=3', pay.ceng === 3);
   ck('payload leaderId', pay.leaderId === 'p1');
@@ -104,7 +104,7 @@ if (TABLE === 'hot') {
   ck('951 回帧', !!r51);
   ck('951 code=0', !!r51 && r51.code === 0);
   ck('951 bossInfo>=1', !!r51 && Array.isArray(r51.d?.bossInfo) && r51.d.bossInfo.length >= 1);
-  ck('951 leftime Number-able', !!r51 && Number.isFinite(Number(r51.d?.leftime)) && Number(r51.d.leftime) > 0);
+  ck('951 leftime Number-able(ms)', !!r51 && Number.isFinite(Number(r51.d?.leftime)) && Number(r51.d.leftime) >= 60000);
   ck('951 boxCount>=1', !!r51 && Number(r51.d?.boxCount) >= 1);
   ck('951 leaderId', !!r51 && r51.d.leaderId === hero.id);
   ck('951 boss lv 数字', !!r51 && r51.d.bossInfo.every((m) => typeof m.lv === 'number' && m.lv > 0));
