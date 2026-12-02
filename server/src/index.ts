@@ -13347,22 +13347,25 @@ const handlers: Record<number, Handler> = {
     // 因此在「退出副本」这条唯一出口上补一次 S2C_318 结算面板；同一张图同一自然日只发一次物品。
     const from = String(p.mapId ?? '');
     if (fwIsTeamMap(from)) {
-      const day = fwDay();
-      const st = (p.fubenSettle ??= {});
-      const fresh = String(st[from] ?? '') !== day;
-      const granted: string[] = [];
-      if (fresh) {
-        for (const it of fwRewardItems(from)) if (grantFwItem(ctx, it.tempId, it.count)) granted.push(it.tempId + 'x' + it.count);
-        st[from] = day;
-        world.save();
-      }
-      const settle = fwSettlePayload(from, isHot(), fresh);
-      ctx.send(318, settle, 0, 0);
-      ctx.log(`FUBEN SETTLE 318 ${from} fresh=${fresh ? 1 : 0} items=${granted.join(',')}`);
-      // 第 189 轮 Batch-A5：团本通关结算 → 728 CopyMapResultResp（HOT-only，OLD 两表无此 resp）。
-      if (isHot()) {
-        const cs = fpCopyMapSettle(from, true);
-        if (cs.ok && cs.body) ctx.push(728, cs.body, 0, 0);
+      const alreadySettled = !!ctx.scene?.clearedBy.has(String(p.id));
+      const inRoom = !!String(ctx.roomId ?? '').trim();
+      if (!alreadySettled && !inRoom) {
+        const day = fwDay();
+        const st = (p.fubenSettle ??= {});
+        const fresh = String(st[from] ?? '') !== day;
+        const granted: string[] = [];
+        if (fresh) {
+          for (const it of fwRewardItems(from)) if (grantFwItem(ctx, it.tempId, it.count)) granted.push(it.tempId + 'x' + it.count);
+          st[from] = day;
+          world.save();
+        }
+        const settle = fwSettlePayload(from, isHot(), fresh);
+        ctx.send(318, settle, 0, 0);
+        ctx.log(`FUBEN SETTLE 318 ${from} fresh=${fresh ? 1 : 0} items=${granted.join(',')}`);
+        if (isHot()) {
+          const cs = fpCopyMapSettle(from, true);
+          if (cs.ok && cs.body) ctx.push(728, cs.body, 0, 0);
+        }
       }
     } else if (isCopyMap(from) && isHot()) {
       // 非团队普通/英雄副本离开 → 349（同一份结算模型的 OLD 侧副本）——无奖励行时构造器返回 no-data，整帧不发。
@@ -15060,6 +15063,16 @@ const handlers: Record<number, Handler> = {
           }
           act = `setstat hp=${mh || '-'} mp=${mm2 || '-'} def=${df || '-'}`;
         } else act = 'fail setstat';
+      } else if (cmd.cmd === 'setatk') {
+        // setatk,<n>（r321）：把玩家攻击钉到 n（仅内网闸门内）。多 Boss 副本/团本验收要一刀秒，
+        // 否则 400 万血首领要打上百刀。只写 statOverride.attack，不碰等级/装备/成长公式。
+        const n0 = Math.max(0, Math.min(999999999, Math.trunc(Number(cmd.args[0]) || 0)));
+        if (n0 > 0) {
+          p.statOverride = { ...(p.statOverride ?? {}), attack: n0 };
+          ctx.combatSig = undefined;
+          world.save();
+          act = 'setatk ' + n0;
+        } else act = 'fail setatk';
       } else if (cmd.cmd === 'addDrop') {
         // addDrop,<uuId>,<tId>,<count>,<x>,<y>（r309）：把「官服 S2C_18 公告过的掉落物」按官服原 uuid/坐标
         // 注入我方世界。回放器只重放 C2S，官服 C2S_55 拾取的 uuid 在我方世界里本不存在 ⇒ 拾取链
@@ -16688,6 +16701,7 @@ function sceneStep(scene: SceneInstance) {
         const deathBody = { id: p.id, attrs: [{ key: ATT.currHp, value: '0' }, { key: ATT.dead, value: '1' }] };
         tc.send(11, deathBody, 0, 0);
         for (const q of sceneAudience(scene, tc.px, tc.py, tc)) q.send(11, deathBody, 0, 0);
+        if (isCopyMap(String(p.mapId ?? '')) || fwIsTeamMap(String(p.mapId ?? ''))) broadcastCopyView(tc);
         // 第 191 轮：953 复活变强弹窗（通用）。客户端 showDlg(ReliveBianQiangDlg, t) 只把 t 当 data 透传，
         // 真正的死亡快照走已在实现的 C2S_123；OLD 表没有 953 resp ⇒ 仅 HOT 下发。
         // 第 261 轮：TBC 活动图（S_f1019/20/21）与世界 Boss 图（shiJieBossData.mapId=fns005）改弹
@@ -16996,14 +17010,23 @@ function onMonsterDead(ctx: Ctx, id: string) {
       ctx.log('PLOT 1392 boss dead map=' + PLOT_MAP + ' tId=' + m.tId);
     }
   }
-  // 第 140 轮：大秘境击杀进度（806，Int2Msg{it1: 已杀 BOSS, it2: 已杀小怪}）。
-  // BOSS 用 FubenConfig.boss 列判定（客户端拿它比 bossInfo.length 染色），其余一律算小怪。
+  // r321 Stage 2：大秘境击杀进度上提至场景级 sc.dmjKills，击杀时向同场景全员推送 S2C_806。
   const dmjMap = String(p.mapId ?? '');
   if (isBigMiJingMap(dmjMap)) {
-    if (!ctx.dmjKills) ctx.dmjKills = { boss: 0, mob: 0 };
-    if (fubenRowOf(dmjMap).boss.includes(m.tId)) ctx.dmjKills.boss += 1;
-    else ctx.dmjKills.mob += 1;
-    ctx.push(806, dmjKillPayload(ctx.dmjKills.boss, ctx.dmjKills.mob), 0, 0);
+    const sc = ctx.scene;
+    const kills = sc ? (sc.dmjKills ??= { boss: 0, mob: 0 }) : (ctx.dmjKills ??= { boss: 0, mob: 0 });
+    if (fubenRowOf(dmjMap)?.boss.includes(m.tId)) kills.boss += 1;
+    else kills.mob += 1;
+    ctx.dmjKills = { ...kills };
+    const kBody = dmjKillPayload(kills.boss, kills.mob);
+    if (sc) {
+      for (const qc of sc.peers) {
+        const q = qc as unknown as Ctx;
+        if (liveCtxs.has(q)) q.push(806, kBody, 0, 0);
+      }
+    } else {
+      ctx.push(806, kBody, 0, 0);
+    }
   }
   // r320（拍板 2）：击杀奖励对「同场景存活且造成过伤害」的每个连接各结算一次。
   //   单人场景下 contributors 恰为 [ctx]，逐行与 r319 等价（含 pushAttrs / S2C_423 / 1889 的收件人）。
@@ -17161,6 +17184,12 @@ function onMonsterDead(ctx: Ctx, id: string) {
   world.save();
   // 副本：清光当前地图所有怪就结算
   maybeFubenClear(ctx);
+  // r321 Stage 2：副本 / 团本图内怪物一经击杀不重生（含 spawns.json 配了 respawnSec 的 f1001），并同步视野击杀计数。
+  if (isCopyMap(dmjMap) || fwIsTeamMap(dmjMap)) {
+    broadcastCopyView(ctx);
+    return;
+  }
+  if ((gbRowOfMap(dmjMap) || glSceneOfMap(dmjMap)) && m.respawnSec === 0) return;
   // 重生（用新 id：客户端移除过的实体 id 不会被重新添加）
   const respawnTimer = setTimeout(() => {
     if (!ctx.monsters.has(id)) return;
@@ -17880,7 +17909,7 @@ function spawnForMap(ctx: Ctx) {
       ctx.log('GUILD BOSS SPAWN SKIP ' + String(p.mapId) + ' reason=' + gate.reason);
     }
   }
-  if (!pts.length && isCopyMap(String(p.mapId))) {
+  if (!pts.length && (isCopyMap(String(p.mapId)) || fwIsTeamMap(String(p.mapId)))) {
     // 副本没手工配刷怪点时，用 FubenConfig 的首领列表按行列自动摆位
     const def = getMap(String(p.mapId));
     const bosses = bossListOf(String(p.mapId));
@@ -17890,7 +17919,7 @@ function spawnForMap(ctx: Ctx) {
       tId,
       x: bx + (i % 3) * 3,
       y: by - 3 - Math.floor(i / 3) * 3,
-      respawnSec: 30,
+      respawnSec: 0,
     }));
   }
   // r292：官方刷怪表（官服抓包 S2C_17 提取，tools/extract-official-spawns.mjs 生成）。
@@ -17899,7 +17928,7 @@ function spawnForMap(ctx: Ctx) {
   {
     const mid = String(p.mapId);
     const inst = OFFICIAL_SPAWNS.instances[mid];
-    const fieldLike = !isCopyMap(mid) && !isActFuBen(mid) && mid !== PLOT_MAP && !glMapScene && !isMoTaMap(mid);
+    const fieldLike = !isCopyMap(mid) && !isActFuBen(mid) && !fwIsTeamMap(mid) && mid !== PLOT_MAP && !glMapScene && !isMoTaMap(mid);
     if (fieldLike && inst?.length) {
       pts = inst
         .filter((r) => getMonster(r.tId))
@@ -17911,7 +17940,7 @@ function spawnForMap(ctx: Ctx) {
   {
     const mid = String(p.mapId);
     const op = pts.length ? [] : (OFFICIAL_POINTS[mid] ?? []);
-    const fieldLike = !isCopyMap(mid) && !isActFuBen(mid) && mid !== PLOT_MAP && !glMapScene && !isMoTaMap(mid);
+    const fieldLike = !isCopyMap(mid) && !isActFuBen(mid) && !fwIsTeamMap(mid) && mid !== PLOT_MAP && !glMapScene && !isMoTaMap(mid);
     if (fieldLike && op.length) {
       pts = op.map((r) => ({ tId: r.tId, x: r.x, y: r.y, respawnSec: OFFICIAL_RESPAWN_SEC }));
       ctx.log('OFFICIAL POINTS ' + mid + ' n=' + pts.length + ' respawn=' + OFFICIAL_RESPAWN_SEC);
@@ -18252,6 +18281,7 @@ function revivePlayer(ctx: Ctx, reason: string, uuid?: number) {
   // r320：复活同样要扇给同场景旁观者 —— 客户端 thingReliveResp / notifyRelive 靠它清掉
   // 别人头顶的 ReliveWaitEff 并恢复站立（只发自己会让队友一直显示「等待复活」）。
   for (const q of sceneOthers(ctx, ctx.px, ctx.py)) q.send(11, reliveAttrs, 0, 0);
+  if (isCopyMap(String(p.mapId ?? '')) || fwIsTeamMap(String(p.mapId ?? ''))) broadcastCopyView(ctx);
   ctx.log(`PLAYER RELIVE (${reason}) at ${ctx.px},${ctx.py}`);
 }
 
@@ -19555,82 +19585,120 @@ function pushHgReady(ctx: Ctx, ids: string[], now: number): void {
 function maybeFubenClear(ctx: Ctx): void {
   const p = ctx.player;
   if (!p) return;
-  // r320：通关判定改为「场景级」——
-  //   · 清怪状态看场景共享怪表（同房间谁打死最后一只都算通关）；
-  //   · 结算发奖仍按玩家各发一次（用 scene.clearedBy 记录，而不是每连接的布尔），
-  //     这样同房间两人都能拿到奖励，但同一个人退出重进同一实例不能刷第二遍。
-  const sc = ctx.scene;
-  if (ctx.fubenCleared || (sc && sc.clearedBy.has(String(p.id)))) return;
   const mapId = String(p.mapId ?? '');
-  // 第 140 轮：大秘境（isBigMiJingMap）也走同一套通关结算 —— 原来只判 isDungeonMap，
-  // 导致 fmj* 打完不清图、也永远不发 202/799/800。
-  if (!isCopyMap(mapId) && !isActFuBen(mapId)) return;
-  for (const m of ctx.monsters.values()) if (!m.dead) return;
+  const teamMap = fwIsTeamMap(mapId);
+  // 第 140 轮：大秘境（isBigMiJingMap）也走同一套通关结算；r321 Stage 2 纳入团本（fwIsTeamMap）。
+  if (!isCopyMap(mapId) && !isActFuBen(mapId) && !teamMap) return;
+  const sc = ctx.scene;
+  const mons = sc ? sc.monsters : ctx.monsters;
+  for (const m of mons.values()) if (!m.dead) return;
 
-  ctx.fubenCleared = true;
-  if (sc) sc.clearedBy.add(String(p.id));
-  // 第269轮：副本通关次数台账（任务条件 F_CopyMapSucc 的真实数据源，按 mapId 计数）。
-  if (!p.fubenClears) p.fubenClears = {};
-  p.fubenClears[mapId] = (p.fubenClears[mapId] ?? 0) + 1;
-  // 第208轮：半周年 F_CopyMapSucc 台账（真实首通），新可领任务补推 1889。
-  for (const rid of hytOnCopy(p)) {
-    const body = hytRow(p, rid);
-    if (body && isHot()) ctx.push(1889, body, 0, 0);
-  }
-  // 第209轮：回归活动 F_CopyMapSuccType / F_CopyMapSucc（mainType 2=英雄副本、4=大秘境）。
+  // r321 Stage 2：同场景全员独立结算（sc.clearedBy 严格幂等防重复领取，掉线队友不卡死其余人）。
+  const peers = sc ? ([...liveCtxs].filter((q) => !!q.player && q.scene === sc)) : [ctx];
   const fubenCfg = fubenRowOf(mapId);
-  pushHgReady(ctx, hgOnCopy(p, mapId, fubenCfg?.mainType ?? 0, Date.now()), Date.now());
-  const bigMj = isBigMiJingMap(mapId);
-  const clearSecs = ctx.fubenEnterAt ? Math.round((Date.now() - ctx.fubenEnterAt) / 1000) : 0;
-  // 大秘境：层数取自进图时记的 dmjCeng（房间 ceng 或单人 1），击杀数落成成就进度
-  if (bigMj) dmjAddClear(p, mapId, Number(ctx.dmjCeng ?? 1) || 1, clearSecs, 0);
-  const cfg = fubenRewards(mapId);
-  const items: Record<string, unknown>[] = [];
+  let settledAny = false;
 
-  const r = applyExp(p, cfg.exp);
-  p.money += cfg.money;
-  ctx.send(11, {
-    id: p.id,
-    attrs: attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }),
-  }, 0, 0);
-  if (r.leveled) { ctx.maxHp = r.maxHp; ctx.hp = r.maxHp; }
+  for (const qc of peers) {
+    const qp = qc.player;
+    if (!qp || String(qp.mapId ?? '') !== mapId) continue;
+    const pid = String(qp.id);
+    if (qc.fubenCleared || (sc && sc.clearedBy.has(pid))) continue;
 
-  for (const rw of cfg.rewards) {
-    if (!addItemToBag(ctx, rw.tId, rw.count)) continue;
-    items.push({ tempId: rw.tId, count: rw.count, uuid: `fb-${mapId}-${rw.tId}`, isBind: 1, itemLv: 1 });
-  }
-  items.push({ tempId: '10001', count: cfg.money, uuid: `fb-money-${Date.now()}`, isBind: 1, itemLv: 1 });
+    qc.fubenCleared = true;
+    if (sc) sc.clearedBy.add(pid);
+    settledAny = true;
 
-  world.save();
-  const cost = ctx.fubenEnterAt ? Math.round((Date.now() - ctx.fubenEnterAt) / 1000) : 0;
-  ctx.log(`FUBEN CLEAR ${mapId} exp=${cfg.exp} money=${cfg.money} items=${cfg.rewards.map((x) => `${x.tId}x${x.count}`).join(',')} time=${cost}s clears=${p.fubenClears[mapId]}`);
-  // 第269轮：通关后立刻刷一次 state 类任务（F_CopyMapSucc 这类进度要即时可见）。
-  refreshStateTasks(ctx, 'fuben-clear');
-  ctx.send(202, { items, type: 1, curIndex: 0, monsterId: '', msg: [], playerMsg: [] }, 0, 0);
-  // 第 189 轮 Batch-A5：通关后的 213 分配汇总（AllocationRewardsResp）——无赢家时构造器返回 no-data，整帧不发。
-  {
-    const av = fpAllocView(fbAllocStateFresh(fbAllocBattleKey(ctx, p)), mapId, fbPlayerOf);
-    const rw = fpAllocationRewards(av, fbPlayerOf, isHot());
-    if (rw.ok && rw.body) {
-      ctx.push(213, rw.body, 0, 0);
-      ctx.log("FUBEN ALLOC 213 " + mapId + " rows=" + av.items.length + " winner=" + av.items.filter((x) => x.winner.value !== "").length);
+    // 第269轮：副本通关次数台账（任务条件 F_CopyMapSucc 的真实数据源，按 mapId 计数）。
+    if (!qp.fubenClears) qp.fubenClears = {};
+    qp.fubenClears[mapId] = (qp.fubenClears[mapId] ?? 0) + 1;
+    // 第208轮：半周年 F_CopyMapSucc 台账（真实首通），新可领任务补推 1889。
+    for (const rid of hytOnCopy(qp)) {
+      const body = hytRow(qp, rid);
+      if (body && isHot()) qc.push(1889, body, 0, 0);
+    }
+    // 第209轮：回归活动 F_CopyMapSuccType / F_CopyMapSucc（mainType 2=英雄副本、4=大秘境）。
+    pushHgReady(qc, hgOnCopy(qp, mapId, fubenCfg?.mainType ?? 0, Date.now()), Date.now());
+
+    if (teamMap) {
+      const day = fwDay();
+      const st = (qp.fubenSettle ??= {});
+      const fresh = String(st[mapId] ?? '') !== day;
+      const items: Record<string, unknown>[] = [];
+      const granted: string[] = [];
+      if (fresh) {
+        for (const it of fwRewardItems(mapId)) {
+          if (grantFwItem(qc, it.tempId, it.count)) {
+            granted.push(it.tempId + 'x' + it.count);
+            items.push({ tempId: it.tempId, count: it.count, uuid: `fb-${mapId}-${it.tempId}`, isBind: 1, itemLv: 1 });
+          }
+        }
+        st[mapId] = day;
+      }
+      refreshStateTasks(qc, 'fuben-clear');
+      qc.send(202, { items, type: 1, curIndex: 0, monsterId: '', msg: [], playerMsg: [] }, 0, 0);
+      const settle = fwSettlePayload(mapId, isHot(), fresh);
+      qc.send(318, settle, 0, 0);
+      qc.log(`TEAM FUBEN CLEAR ${mapId} fresh=${fresh ? 1 : 0} items=${granted.join(',')} clears=${qp.fubenClears[mapId]}`);
+      if (isHot()) {
+        const cs = fpCopyMapSettle(mapId, true);
+        if (cs.ok && cs.body) qc.push(728, cs.body, 0, 0);
+      }
+      continue;
+    }
+
+    const bigMj = isBigMiJingMap(mapId);
+    const enterAt = qc.fubenEnterAt || ctx.fubenEnterAt || 0;
+    const clearSecs = enterAt ? Math.round((Date.now() - enterAt) / 1000) : 0;
+    const ceng = Number(qc.dmjCeng ?? ctx.dmjCeng ?? 1) || 1;
+    // 大秘境：层数取自进图时记的 dmjCeng（房间 ceng 或单人 1），击杀数落成成就进度
+    if (bigMj) dmjAddClear(qp, mapId, ceng, clearSecs, 0);
+    const cfg = fubenRewards(mapId);
+    const items: Record<string, unknown>[] = [];
+
+    const r = applyExp(qp, cfg.exp);
+    qp.money += cfg.money;
+    qc.send(11, {
+      id: qp.id,
+      attrs: attrsOf(r, { money: qp.money, gold: qp.gold, equipLv: equipLvOf(qp), stren: strenBonus(qp.strengLvs) }),
+    }, 0, 0);
+    if (r.leveled) { qc.maxHp = r.maxHp; qc.hp = r.maxHp; }
+
+    for (const rw of cfg.rewards) {
+      if (!addItemToBag(qc, rw.tId, rw.count)) continue;
+      items.push({ tempId: rw.tId, count: rw.count, uuid: `fb-${mapId}-${rw.tId}`, isBind: 1, itemLv: 1 });
+    }
+    items.push({ tempId: '10001', count: cfg.money, uuid: `fb-money-${Date.now()}`, isBind: 1, itemLv: 1 });
+
+    qc.log(`FUBEN CLEAR ${mapId} exp=${cfg.exp} money=${cfg.money} items=${cfg.rewards.map((x) => `${x.tId}x${x.count}`).join(',')} time=${clearSecs}s clears=${qp.fubenClears[mapId]}`);
+    // 第269轮：通关后立刻刷一次 state 类任务（F_CopyMapSucc 这类进度要即时可见）。
+    refreshStateTasks(qc, 'fuben-clear');
+    qc.send(202, { items, type: 1, curIndex: 0, monsterId: '', msg: [], playerMsg: [] }, 0, 0);
+    // 第 189 轮 Batch-A5：通关后的 213 分配汇总（AllocationRewardsResp）——无赢家时构造器返回 no-data，整帧不发。
+    {
+      const av = fpAllocView(fbAllocStateFresh(fbAllocBattleKey(qc, qp)), mapId, fbPlayerOf);
+      const rw = fpAllocationRewards(av, fbPlayerOf, isHot());
+      if (rw.ok && rw.body) {
+        qc.push(213, rw.body, 0, 0);
+        qc.log("FUBEN ALLOC 213 " + mapId + " rows=" + av.items.length + " winner=" + av.items.filter((x) => x.winner.value !== "").length);
+      }
+    }
+    // 第 189 轮 Batch-A7：952 幻境通关结算（(type,ceng) 必须命中 HuanjingPassRewardData 真实行，否则客户端 previewList 崩）
+    if (isHot()) {
+      const hceng = Number(qc.hjCeng ?? 0) >= 1 ? Number(qc.hjCeng) : hjFloorOf(mapId);
+      const hrow = hjRows().find((x) => x.mapId === mapId && x.ceng === hceng) ?? null;
+      const st952 = a7HjSettleRowPayload(hrow, true, false);
+      if (st952.ok) qc.push(952, st952.body, 0, 0);
+      else qc.log('A7 952 skip map=' + mapId + ' ceng=' + hceng + ' ' + st952.reason);
+    }
+    // 第 140 轮：大秘境结算三连 —— 800 通关信息（MjPassInfo）/ 799 奖励待领（HeroDWLootList）/
+    // 806 击杀进度末帧（取场景级 dmjKills）。客户端 FubenMJPassInfoDlg、FubenReward1Dlg 分别监听 800/799。
+    if (bigMj) {
+      const kills = sc?.dmjKills ?? qc.dmjKills ?? { boss: 0, mob: 0 };
+      qc.push(800, dmjPassPayload(qp, { mapId, ceng, timeMs: clearSecs * 1000, deaths: 0, isChallenge: 0 }), 0, 0);
+      qc.push(799, dmjLootPayload(qp, cfg.rewards), 0, 0);
+      qc.push(806, dmjKillPayload(kills.boss, kills.mob), 0, 0);
+      qc.log('DAMIJING CLEAR ' + mapId + ' ceng=' + ceng + ' kills=' + kills.boss + '/' + kills.mob + ' time=' + clearSecs + 's');
     }
   }
-  // 第 189 轮 Batch-A7：952 幻境通关结算（(type,ceng) 必须命中 HuanjingPassRewardData 真实行，否则客户端 previewList 崩）
-  if (isHot()) {
-    const hceng = Number(ctx.hjCeng ?? 0) >= 1 ? Number(ctx.hjCeng) : hjFloorOf(mapId);
-    const hrow = hjRows().find((x) => x.mapId === mapId && x.ceng === hceng) ?? null;
-    const st952 = a7HjSettleRowPayload(hrow, true, false);
-    if (st952.ok) ctx.push(952, st952.body, 0, 0);
-    else ctx.log('A7 952 skip map=' + mapId + ' ceng=' + hceng + ' ' + st952.reason);
-  }
-  // 第 140 轮：大秘境结算三连 —— 800 通关信息（MjPassInfo）/ 799 奖励待领（HeroDWLootList）/
-  // 806 击杀进度末帧。客户端 FubenMJPassInfoDlg、FubenReward1Dlg 分别监听 800/799。
-  if (bigMj) {
-    const kills = ctx.dmjKills ?? { boss: 0, mob: 0 };
-    ctx.push(800, dmjPassPayload(p, { mapId, ceng: Number(ctx.dmjCeng ?? 1) || 1, timeMs: clearSecs * 1000, deaths: 0, isChallenge: 0 }), 0, 0);
-    ctx.push(799, dmjLootPayload(p, cfg.rewards), 0, 0);
-    ctx.push(806, dmjKillPayload(kills.boss, kills.mob), 0, 0);
-    ctx.log('DAMIJING CLEAR ' + mapId + ' ceng=' + (Number(ctx.dmjCeng ?? 1) || 1) + ' kills=' + kills.boss + '/' + kills.mob + ' time=' + clearSecs + 's');
-  }
+  if (settledAny) world.save();
 }

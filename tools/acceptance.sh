@@ -219,8 +219,13 @@ run scene_instance    node tools/check-scene-instance.mjs
 # r320 Stage 3：双 WS 同场景联机战斗（共享怪 / 111 扇出 / 18 掉落可见 / 原子拾取）
 run coop_combat       node tools/check-coop-combat.mjs
 run coop_drop         node tools/check-coop-drop.mjs
+# r321 Stage 1/2：组队准备→统一切图→断线重连/房态生命周期；副本/大秘境/团本共斗→全员独立结算→防重刷/防卡死
+run coop_room         node tools/check-coop-room.mjs
+run coop_fuben        node tools/check-coop-fuben.mjs
 run coop_combat_unit  node tools/check-coop-combat.mjs --unit
 run coop_drop_unit    node tools/check-coop-drop.mjs --unit
+run coop_room_unit    node tools/check-coop-room.mjs --unit
+run coop_fuben_unit   node tools/check-coop-fuben.mjs --unit
 run m4_tail           node tools/check-m4-tail-adapter.mjs
 run talent_echo       node tools/check-talent-echo.mjs
 run team_fuben_unit   node tools/check-team-fuben.mjs --unit

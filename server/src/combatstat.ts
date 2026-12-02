@@ -99,6 +99,16 @@ export function combatStatsOf(p: PlayerRecord): CombatStats {
   }
   const base = s.attack + stren.atk;
   const ovDef = Number((p as { statOverride?: { defense?: number } }).statOverride?.defense);
+  // r321 Stage 2：测试钩子 —— GM setatk 把攻击钉到指定值（多 Boss 副本验收要一刀秒，否则上百刀才清图）。
+  // 只有显式写过 statOverride.attack 才生效，默认 undefined ⇒ 产品伤害公式与官服对拍口径完全不变。
+  const ovAtk = Number((p as { statOverride?: { attack?: number } }).statOverride?.attack);
+  if (Number.isFinite(ovAtk) && ovAtk > 0) {
+    return {
+      minAtk: ovAtk, maxAtk: ovAtk,
+      defense: Number.isFinite(ovDef) && ovDef > 0 ? ovDef : s.defense + eqDef,
+      equips, eqAtkMin, eqAtkMax, eqDef,
+    };
+  }
   return {
     minAtk: base + eqAtkMin,
     maxAtk: base + Math.max(eqAtkMax, eqAtkMin),

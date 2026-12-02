@@ -72,7 +72,7 @@ const GM_DANGER = new Set(['clearItem', 'resetArenaCount', 'kickOneself']);
 const GM_WRITE = new Set([
   'addItem', 'addItem1', 'addResource', 'clearCD', 'date', 'lv', 'loot', 'hpChange', 'hpmpfull',
   'refreshBoss', 'hydChange', 'finishOtherTask', 'addAtt', 'addBuff', 'huanhua', 'setArenaScore',
-  'playerChange', 'reTask', 'openAllSys', 'setlv', 'wearEquip', 'addDrop', 'setstat',
+  'playerChange', 'reTask', 'openAllSys', 'setlv', 'wearEquip', 'addDrop', 'setstat', 'setatk',
 ]);
 const GM_READONLY = new Set(['hh', 'hideRed']);
 

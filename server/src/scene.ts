@@ -128,6 +128,8 @@ export interface SceneInstance {
    *   · 场景无人销毁后自然清空，单人副本重进可再领 —— 与 r319 的 per-connection 行为一致。
    */
   clearedBy: Set<string>;
+  /** r321 Stage 2：大秘境场景级击杀计数（跨队友共享，S2C_806/800 共用） */
+  dmjKills?: { boss: number; mob: number };
   createdAt: number;
 }
 
@@ -164,6 +166,7 @@ export function sceneEnsure(key: string, mapId: string, tier: SceneTier): SceneI
       spawned: false,
       lastDropScanAt: 0,
       clearedBy: new Set(),
+      dmjKills: { boss: 0, mob: 0 },
       createdAt: Date.now(),
     };
     scenes.set(k, sc);
