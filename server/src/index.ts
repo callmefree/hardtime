@@ -2874,9 +2874,11 @@ const handlers: Record<number, Handler> = {
   305: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 305, -1, uuid);
-    const room = getRoom(String(d?.roomId ?? d?.str ?? ctx.roomId ?? ''));
+    // 两表的 305 请求类型都是 JoinRoom{mapId,roomId,pwd,type}：只读 roomId/type，
+    // 没带 roomId 时按本连接当前房兜底（客户端正常路径一定带）。
+    const room = getRoom(String(d?.roomId ?? ctx.roomId ?? ''));
     if (!room || !isMember(room, p.id)) return ackCode(ctx, 305, -1, uuid);
-    const rawType = d?.type !== undefined ? Number(d.type) : (d?.it !== undefined ? Number(d.it) : 0);
+    const rawType = d?.type !== undefined ? Number(d.type) : 0;
     const ready = setReadyOf(room, p.id, rawType);
     ackCode(ctx, 305, 0, uuid);
     broadcastRoom(room, ctx);
