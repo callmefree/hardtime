@@ -51,7 +51,8 @@ NEW_ROLE_STARTER_KIT=1、NEWBIE_SHIELD=1、TRAFFIC_LOG=off、RES_PROXY_NO_UPSTRE
 3. 无 root 时隐私弹窗必须手点一次。
 4. accId 仍是客户端明文、无签名；ALLOW_ACC 是 v0.1 的实际门禁，公网发布前需加票据/签名。
 5. 新手礼包当前在装备背包(4)，需要玩家在角色面板点穿；点穿后模型/装备槽正常（已实测）。
-6. 客户端创角 UI（CreateRolesDlg）本轮未纳入验收；v0.1 只支持服务端发号。
+6. 创角 UI 已实测可创建角色（v09 人类 Lv1，进入 m1001）；但 starter kit 的训练用剑/小盾牌
+   仅战士/圣骑士可用，其他职业新号初始无装备（需掉落/商店），选择职业时需注意。
 
 ## 6. 回滚
 
