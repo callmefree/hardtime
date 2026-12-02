@@ -94,6 +94,30 @@ export function decPreviewPayload(tempIds: string[]) {
   return { list: decAggregate(tempIds), hdEndTime: '' };
 }
 
+/**
+ * r322 Stage 1（P0-6）：分解守卫（纯函数，便于单测）。
+ *
+ * 客户端只按「自动分解设置」在本地筛一遍，**服务端必须自己挡**：装备一旦分解成材料不可恢复，
+ * 而 `C2S_59` 的 items 是客户端自由填的 uuid 数组（改包 / 旧版客户端 / 连点都能越过本地筛选）。
+ * 四类禁分解：
+ *   ① `worn`   —— 已穿（bag 2 bodyEquip1 / 3 bodyEquip2）
+ *   ② `locked` —— 上锁（ItemRecord.lock>0，客户端锁图标）
+ *   ③ `gem`    —— 镶过宝石（宝石台账 `p.baoshi` 里出现过该 uuid）
+ *   ④ `forge`  —— 精造过（stone>0）或升过星（star>0），拆了等于白烧材料
+ * 返回 null = 可以分解；否则返回原因码（调用方只跳过该件，其余照分解）。
+ */
+export function decGuardReason(
+  it: { uuid: string; bag?: number; lock?: number; stone?: number; star?: number },
+  gemLedger = '',
+): 'worn' | 'locked' | 'gem' | 'forge' | null {
+  const bag = Number(it.bag ?? 0);
+  if (bag === 2 || bag === 3) return 'worn';
+  if (Number(it.lock ?? 0) > 0) return 'locked';
+  if (gemLedger && gemLedger.includes(String(it.uuid))) return 'gem';
+  if (Number(it.stone ?? 0) > 0 || Number(it.star ?? 0) > 0) return 'forge';
+  return null;
+}
+
 export interface DecCommitResult {
   ok: boolean;
   removed: string[];

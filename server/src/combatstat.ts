@@ -43,6 +43,14 @@ export interface CombatStats {
 /** 已穿装备的袋位：bag=3 是身上栏位，bag=2 是另一套装备页（客户端 bodyEquip1/2）。 */
 const EQUIPPED_BAGS = new Set([2, 3]);
 
+/** r322 Stage 1（P0-5）：只在**当前装备页**生效 —— `p.equipUse` 由 C2S_58 落库（2/3），
+ * 客户端切页后只展示该页装备，两页装备同时计攻防会让「切页」变成纯视觉操作（护甲翻倍）。
+ * 老存档没有 equipUse ⇒ 退回两页都算（等价旧行为，防老号属性凭空消失）。 */
+function equippedBags(p: PlayerRecord): Set<number> {
+  const use = Number((p as { equipUse?: number }).equipUse);
+  return use === 2 || use === 3 ? new Set([use]) : EQUIPPED_BAGS;
+}
+
 /** tempId 可能带实例后缀（存档里见过 F03000001a）——表里只有 F03000001。 */
 function lookupEquip(tempId: string) {
   const id = String(tempId ?? '');
@@ -52,13 +60,15 @@ function lookupEquip(tempId: string) {
 
 export function combatStatsOf(p: PlayerRecord): CombatStats {
   const s = statsOf(p.lv);
-  const stren = strenBonus(p.strengLvs ?? {});
+  const bags = equippedBags(p);
+  // r322 Stage 1（D6/P0-5）：强化加成同样只算当前装备页（与上面装备循环同一份 bag 集合）
+  const stren = strenBonus(p.strengLvs ?? {}, [...bags]);
   let eqAtkMin = 0;
   let eqAtkMax = 0;
   let eqDef = 0;
   let equips = 0;
   for (const it of p.items ?? []) {
-    if (!EQUIPPED_BAGS.has(Number(it.bag))) continue;
+    if (!bags.has(Number(it.bag))) continue;
     const def = lookupEquip(String(it.tempId ?? ''));
     if (!def) continue;
     equips += 1;

@@ -14,9 +14,36 @@ import { isHot } from './proto.ts';
 import { csState } from './chenshan.ts';
 import type { PlayerRecord } from './store.ts';
 
-/** 战力：与 621 名人堂/好友列表保持同一条曲线（index.ts:1110 处的 1000 + lv*20）。 */
+/** 战力：与 621 名人堂/好友列表保持同一条曲线（index.ts:1110 处的 1000 + lv*20）。
+ *
+ * r322 Stage 1（D4）：在基础斜率上**加装备实例战力**（`ItemRecord.random.zhanli`，掉落/洗练时掷好的
+ * 实例折算值）。基础斜率本身留到 C5 标定，不在这里动 —— `check-social`/`check-lookup`/`check-fwdsp`
+ * 的字面量夹具都是 `{lv}` 形状（无 items），故本改动对那三处断言零影响。
+ * 只算**当前装备页**（`p.equipUse`，C2S_58 落库；缺省两页都算，兼容老存档）。
+ */
+/** 当前生效的装备页（C2S_58 落库的 `p.equipUse`：2=冒险套装 / 3=挑战套装）。
+ *
+ * r322 Stage 1（P0-5）：客户端 `RoleZhuangBeiView.reqUseEquip()` 发 `{it: selectIndex+2}` 切页，
+ * 之后自己只把**那一页**的装备发给面板（`2==t ? {equipList} : {cpEquipList}`）。
+ * 老存档没有 equipUse ⇒ 回两页都算（等价旧行为，避免老号属性凭空消失）。
+ */
+export function equipUseBags(p: PlayerRecord): number[] {
+  const use = Number((p as { equipUse?: number }).equipUse);
+  return use === 2 || use === 3 ? [use] : [2, 3];
+}
+
+export function equipZhanliOf(p: PlayerRecord): number {
+  const bags = equipUseBags(p);
+  let sum = 0;
+  for (const it of p.items ?? []) {
+    if (!bags.includes(Number(it.bag))) continue;
+    sum += Number(it.random?.zhanli ?? 0) || 0;
+  }
+  return sum;
+}
+
 export function zhanliOf(p: PlayerRecord): number {
-  return 1000 + p.lv * 20;
+  return 1000 + Number(p.lv ?? 0) * 20 + equipZhanliOf(p);
 }
 
 /** PlayerMsg：跨连接展示用的最小角色快照（不含钱/物品等私有状态）。 */
@@ -130,7 +157,10 @@ function itemInfoOf(it: ItemLike) {
     // 第 189 轮 Batch-B1：装备锁状态（EquipTipsBodyView 的锁图标读这个字段）
     isLock: it.lock ?? 0,
     itemLv: it.itemLv ?? cfg?.itemLv ?? 1,
-    zhanli: cfg?.zhanli ?? 0,
+    // r322 Stage 1（P0-7）：实例战力优先（掉落/洗练掷出的 random.zhanli），缺省才回表值。
+    // 改前只读表 —— `EquipsData` 里随机属性的行 zhanli 列为空 ⇒ 背包/穿戴回包战力恒 0，
+    // 客户端「装备详情」与铁匠铺面板都显示 0，穿装备战力不涨。
+    zhanli: Number(it.random?.zhanli ?? 0) || (cfg?.zhanli ?? 0),
     isRandomAttr: 1,
     // 第 214 轮：优先用「这件装备实例」洗出的随机属性；老存档没有实例数据时回落到配置表固定值（等价旧行为）。
     mainAttr: it.random?.mainAttr?.length ? it.random.mainAttr : (cfg?.mainAttr ?? []),

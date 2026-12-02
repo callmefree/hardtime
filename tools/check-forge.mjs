@@ -174,13 +174,21 @@ if (TABLE === 'hot') {
     } else {
       ck('67 次数达上限回 -1（reForgeCount=' + rc + '）', !!r67 && r67.code === -1);
     }
-    // 68 预览（safe 空数组，leapEquipLv+1）
+    // 68 预览：r322 Stage 1（P1-2）起回**实例真值**（改前一律空数组，面板显示「突魄后无变化」）。
+    // 判据改成「与服务端同一取值链算出来的期望值逐字段相等」，比「空数组」强得多：
+    // 实例 random → ItemRecord.mainAttr → EquipsData.mainAttr_*。
     const u68p = await send(68, { strValue: eqUuid, intValue: 0, intValue2: 0 });
     const r68p = await waitF(() => resp(68, u68p));
+    const eqNow = diskItem(eqUuid) ?? {};
+    const EQCFG = (await import('../server/src/equips.ts')).getEquip(String(eqNow.tempId ?? 'E03030007'));
+    const wantMain = eqNow.random?.mainAttr?.length ? eqNow.random.mainAttr : (eqNow.mainAttr?.length ? eqNow.mainAttr : (EQCFG?.mainAttr ?? []));
     ck('68 预览 code=0', !!r68p && r68p.code === 0);
-    ck('68 预览三数组空', (r68p?.d?.mainAttr ?? []).length === 0 && (r68p?.d?.appAttr ?? []).length === 0 && (r68p?.d?.specificAttr ?? []).length === 0);
+    ck('68 预览 mainAttr = 实例真值（不再是空数组）',
+      JSON.stringify((r68p?.d?.mainAttr ?? []).map((a) => [a.strValue, a.strValue2])) === JSON.stringify((wantMain ?? []).map((a) => [a.strValue, a.strValue2])),
+      `resp=${JSON.stringify((r68p?.d?.mainAttr ?? []).length)} want=${(wantMain ?? []).length}`);
     ck('68 不可突魄装备回 isMaxLv=1', Number(r68p?.d?.isMaxLv ?? -1) === 1);
-    ck('68 不可突魄三数组全空', (r68p?.d?.appAttr ?? []).length === 0);
+    ck('68 预览 specificAttr/appAttr 与实例一致（不丢字段）',
+      (r68p?.d?.specificAttr ?? []).length === ((eqNow.random?.specificAttr?.length ? eqNow.random.specificAttr : (EQCFG?.specificAttr ?? [])) ?? []).length);
     // 68 真突魄与满级（用专门的 maxTzUpgrade>0 装备）
     if (leapUuid) {
       const beforeLeap = Number(leapEq.leapEquipLv ?? 0);
@@ -198,13 +206,33 @@ if (TABLE === 'hot') {
     ck('69 lucky/stone 归零', Number(r69?.d?.lucky ?? -1) === 0 && Number(r69?.d?.stone ?? -1) === 0);
     // 62 精造继承（第 218 轮）：两件装备互换精造石与精造属性，并真落盘
     if (leapUuid) {
+      // 读基线前先等磁盘追上 69 的重置结果（异步 flush；不然后面的「互换」比对是拿旧快照当基线）
+      await waitF(() => JSON.stringify(diskItem(eqUuid)?.forgeAttr ?? null) === JSON.stringify(r69?.d?.forgeAttr ?? null), 4000);
       const a0 = diskItem(eqUuid) ?? {};
       const b0 = diskItem(leapUuid) ?? {};
+      // 钱基线必须取「与服务端一致」的那一刻：68 突魄/69 重置的扣费可能还在异步 flush，
+      // 直接读盘会把基线读成扣费前的旧值（本轮实测差 3900 = 68 的突魄花费）。
+      // 判据：磁盘钱 == 服务端最后一次推给客户端的 10002（S2C_15/11 的 money 键）。
+      const moneyPushed = () => {
+        const vals = c.got.filter((f) => f.id === 15 || f.id === 11)
+          .flatMap((f) => f.d?.attrs ?? [])
+          .filter((a) => Number(a.key) === 10002).map((a) => Number(a.value));
+        return vals.length ? vals[vals.length - 1] : null;
+      };
+      await waitF(() => moneyPushed() !== null && diskMoney() === moneyPushed(), 6000);
       const m0 = diskMoney();
       const { r: r62 } = await jc62(eqUuid, leapUuid, 'hot');
       ck('62 继承 code=0', !!r62 && r62.code === 0);
-      ck('62 扣 500 金钱落盘', m0 >= 0 && diskMoney() === m0 - 500);
+      // 落盘是异步 flush（store.flush），回包会比磁盘早一拍 ⇒ 轮询到一致再断言（r317 check-equipstat 同口径）
+      const okMoney = await waitF(() => diskMoney() === m0 - 500, 4000);
+      ck('62 扣 500 金钱落盘', okMoney, `disk=${diskMoney()} want=${m0 - 500}`);
       ck('62 回显两 uuid', r62?.d?.str1 === eqUuid && r62?.d?.str2 === leapUuid);
+      await waitF(() => {
+        const x = diskItem(eqUuid) ?? {};
+        const y = diskItem(leapUuid) ?? {};
+        return JSON.stringify(x.forgeAttr ?? null) === JSON.stringify(b0.forgeAttr ?? null)
+          && JSON.stringify(y.forgeAttr ?? null) === JSON.stringify(a0.forgeAttr ?? null);
+      }, 4000);
       const a1 = diskItem(eqUuid) ?? {};
       const b1 = diskItem(leapUuid) ?? {};
       ck('62 落盘 stone 互换', Number(a1.stone ?? 0) === Number(b0.stone ?? 0) && Number(b1.stone ?? 0) === Number(a0.stone ?? 0));

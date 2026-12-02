@@ -97,18 +97,175 @@ export function strenPairOf(weidu: number, lv: number, part: number): { atk: num
   return { atk: Number(a) || 0, mag: Number(b) || 0 };
 }
 
-/** 已穿部位的强化总加成（只算 2 冒险 / 3 挑战 两套装备栏） */
-export function strenBonus(levels: Record<string, number> | undefined): { atk: number; mag: number } {
-  let atk = 0;
-  let mag = 0;
-  for (const weidu of [2, 3]) {
+/**
+ * StrenPlaceData：每个 (weiDu, 部位) 的两条属性名（`attributeId` 形如 `attackStrenVal;magicStrenVal`）。
+ *
+ * r322 Stage 1（D6）：`StrenLvData.partN` 的两个值**不是恒定的「攻击;法术」** —— 部位属性由本表决定：
+ *   0/1/3/6/12/13/14/15 → attackStrenVal;magicStrenVal
+ *   2/4/5/10           → naiLiVal;defenseVal
+ *   7/8/9/11           → hpVal;defenseVal
+ * 旧实现把第二个值一律加进「法术强度」、第一个一律加进「攻击」，等于把耐力/生命/护甲全算成攻击
+ * （16 部位满级时攻击被虚增近一倍）。本表 32 行 = 16 部位 × 2 个 verNum(0/1)，verNum=1 那套是
+ * needLv 1001+ 的线（玩家够不到），取值用 verNum=0。
+ */
+let placeCache: Map<string, string[]> | null = null;
+
+function loadPlace(): Map<string, string[]> {
+  if (placeCache) return placeCache;
+  const text = readFileSync(
+    new URL('../data/config/StrenPlaceData.txt', import.meta.url).pathname,
+    'utf8',
+  );
+  const rows = text.split('\n').filter((l) => l.trim());
+  const map = new Map<string, string[]>();
+  for (const line of rows.slice(2)) {
+    const r = line.split('`');
+    const part = Number(r[1]);
+    const weidu = Number(r[2]);
+    if (!Number.isFinite(part) || !Number.isFinite(weidu)) continue;
+    if (Number(r[4]) !== 0) continue; // verNum=1 是 1001+ 那条线
+    const names = String(r[3] ?? '').split(';').map((s) => s.trim()).filter(Boolean);
+    map.set(`${weidu}:${part}`, names);
+  }
+  placeCache = map;
+  return map;
+}
+
+/** 某部位的两条属性名（缺表 → 回落旧的「攻击;法术」口径，保持老行为不崩）。 */
+export function strenAttrNames(weidu: number, part: number): string[] {
+  const hit = loadPlace().get(`${weidu}:${part}`);
+  if (hit && hit.length >= 2) return hit;
+  return ['attackStrenVal', 'magicStrenVal'];
+}
+
+/** 强化加成的分流结果（键 = StrenPlaceData.attributeId 的属性名）。 */
+export interface StrenBonus {
+  /** net_attackStren(16)：attackStrenVal 之和 */
+  atk: number;
+  /** net_magicStren(17)：magicStrenVal 之和 */
+  mag: number;
+  /** defenseVal 之和（本轮只做面板，**不进战斗**，见 docs/r322-plan.md D2/D6） */
+  def: number;
+  /** hpVal 之和（同上） */
+  hp: number;
+  /** naiLiVal 之和（同上） */
+  naiLi: number;
+  /** 逐属性名的完整求和（面板/调试用） */
+  byName: Record<string, number>;
+}
+
+/**
+ * 已穿部位的强化总加成（只算 2 冒险 / 3 挑战 两套装备栏），**按 StrenPlaceData.attributeId 分流**。
+ *
+ * `weiduFilter` 用于「只算当前装备页」（C2S_58 落库的 p.equipUse）：传 [2] 或 [3] 时只算那一页。
+ */
+export function strenBonusSplit(
+  levels: Record<string, number> | undefined,
+  weiduFilter?: number[],
+): StrenBonus {
+  const out: StrenBonus = { atk: 0, mag: 0, def: 0, hp: 0, naiLi: 0, byName: {} };
+  const wand = weiduFilter && weiduFilter.length ? weiduFilter : [2, 3];
+  for (const weidu of wand) {
     for (let part = 0; part < STREN_PARTS; part++) {
       const lv = levels?.[`${weidu}:${part}`] ?? 0;
       if (lv <= 0) continue;
-      const p = strenPairOf(weidu, lv, part);
-      atk += p.atk;
-      mag += p.mag;
+      const pair = strenPairOf(weidu, lv, part);
+      const names = strenAttrNames(weidu, part);
+      const vals = [pair.atk, pair.mag];
+      for (let i = 0; i < 2; i++) {
+        const name = names[i] ?? '';
+        const v = vals[i] ?? 0;
+        if (!name || !v) continue;
+        out.byName[name] = (out.byName[name] ?? 0) + v;
+      }
     }
   }
-  return { atk, mag };
+  out.atk = out.byName.attackStrenVal ?? 0;
+  out.mag = out.byName.magicStrenVal ?? 0;
+  out.def = out.byName.defenseVal ?? 0;
+  out.hp = out.byName.hpVal ?? 0;
+  out.naiLi = out.byName.naiLiVal ?? 0;
+  return out;
+}
+
+/** 兼容入口：只回 net_attackStren(16)/net_magicStren(17) 两个面板键（D6 后口径已按部位属性分流）。 */
+export function strenBonus(levels: Record<string, number> | undefined, weiduFilter?: number[]): { atk: number; mag: number } {
+  const b = strenBonusSplit(levels, weiduFilter);
+  return { atk: b.atk, mag: b.mag };
+}
+
+/* ------------------------------------------------- r322 Stage 1（D5）：一键强化的阶阈值 */
+
+export interface StrenTaoZhuangRow {
+  /** 阶（1..30） */
+  suitLv: number;
+  /** 该阶要求的最低强化等级（= suitLv × 20） */
+  strengLv: number;
+  /** 该阶奖励的属性名与数值（面板展示用，本轮不进战斗） */
+  magics: string[];
+  magicsPars: number[];
+  /** 每多 1 级强化的额外系数（0.01 = 每级 +1%） */
+  strengVal: number;
+}
+
+let taoCache: Map<number, StrenTaoZhuangRow[]> | null = null;
+
+function loadTao(): Map<number, StrenTaoZhuangRow[]> {
+  if (taoCache) return taoCache;
+  const text = readFileSync(
+    new URL('../data/config/StrenTaoZhuangData.txt', import.meta.url).pathname,
+    'utf8',
+  );
+  const rows = text.split('\n').filter((l) => l.trim());
+  const map = new Map<number, StrenTaoZhuangRow[]>();
+  for (const line of rows.slice(2)) {
+    const r = line.split('`');
+    const suitLv = Number(r[0]);
+    const strengLv = Number(r[1]);
+    const weidu = Number(r[2]);
+    if (!Number.isFinite(suitLv) || !Number.isFinite(strengLv) || !Number.isFinite(weidu)) continue;
+    if (Number(r[6]) !== 0) continue; // verNum=1 那条 1001+ 线
+    const list = map.get(weidu) ?? [];
+    list.push({
+      suitLv,
+      strengLv,
+      magics: String(r[3] ?? '').split(';').map((s) => s.trim()).filter(Boolean),
+      magicsPars: String(r[4] ?? '').split(';').map((s) => Number(s) || 0),
+      strengVal: Number(r[5]) || 0,
+    });
+    map.set(weidu, list);
+  }
+  for (const list of map.values()) list.sort((a, b) => a.strengLv - b.strengLv);
+  taoCache = map;
+  return map;
+}
+
+/** 某维度的阶阈值表（按 strengLv 升序）。 */
+export function taoZhuangRows(weidu: number): StrenTaoZhuangRow[] {
+  return loadTao().get(weidu) ?? [];
+}
+
+/**
+ * 当前已达的套装阶数（**inferred**）：取 16 部位里的**最低**强化等级，找 `strengLv <= 该值` 的最大阶。
+ * 客户端 `QiangHuaLianSuoDlg` 只用回包 `level` 显示当前阶，真实口径（是否看最低级还是看平均）无官服样本，
+ * 本地按「全套都达标才算这一阶」的保守口径实现。
+ */
+export function suitLvOf(levels: Record<string, number> | undefined, weidu: number): number {
+  let min = Infinity;
+  for (let part = 0; part < STREN_PARTS; part++) min = Math.min(min, levels?.[`${weidu}:${part}`] ?? 0);
+  if (!Number.isFinite(min)) min = 0;
+  let hit = 0;
+  for (const row of taoZhuangRows(weidu)) if (row.strengLv <= min) hit = row.suitLv;
+  return hit;
+}
+
+/** 下一阶的门槛等级（已到顶 → null）。一键强化只推到这一档，绝不越阶白送。 */
+export function nextSuitThreshold(levels: Record<string, number> | undefined, weidu: number): number | null {
+  let min = Infinity;
+  for (let part = 0; part < STREN_PARTS; part++) min = Math.min(min, levels?.[`${weidu}:${part}`] ?? 0);
+  if (!Number.isFinite(min)) min = 0;
+  for (const row of taoZhuangRows(weidu)) {
+    if (row.strengLv > min) return Math.min(row.strengLv, MAX_STREN_LV);
+  }
+  return null;
 }

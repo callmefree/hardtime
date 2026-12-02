@@ -33,6 +33,17 @@ if (UNIT) {
   ck('重复 uuid 只算一次', m.decCommit(items, ['u1', 'u1']).removed.length === 1);
   ck('空列表不通过', m.decCommit(items, []).ok === false);
   ck('失败结果带 reason', m.decCommit(items, []).reason === 'no-item');
+
+  // r322 Stage 1（P0-6）：分解守卫（分解不可恢复，服务端必须自己挡，不能只信客户端的自动分解筛选）
+  const g = m.decGuardReason;
+  ck('守卫：bag2（冒险页已穿）→ worn', g({ uuid: 'a', bag: 2 }) === 'worn');
+  ck('守卫：bag3（挑战页已穿）→ worn', g({ uuid: 'a', bag: 3 }) === 'worn');
+  ck('守卫：上锁 → locked', g({ uuid: 'a', bag: 4, lock: 1 }) === 'locked');
+  ck('守卫：宝石台账含该 uuid → gem', g({ uuid: 'gem-1', bag: 4 }, JSON.stringify({ slots: [{ uuid: 'gem-1' }] })) === 'gem');
+  ck('守卫：精造过（stone>0）→ forge', g({ uuid: 'a', bag: 4, stone: 3 }) === 'forge');
+  ck('守卫：升过星（star>0）→ forge', g({ uuid: 'a', bag: 4, star: 2 }) === 'forge');
+  ck('守卫：普通背包件（bag4 / 无锁 / 无宝石 / 无精造）→ 放行', g({ uuid: 'ok-1', bag: 4 }, JSON.stringify({ slots: [{ uuid: 'other' }] })) === null);
+  ck('守卫：缺 bag 字段的老档按 0 处理并放行', g({ uuid: 'ok-2' }) === null);
   let n = 0;
   for (const [k, v] of checks) { n += v ? 1 : 0; console.log((v ? '  ok ' : 'FAIL ') + k); }
   console.log('unit ' + n + '/' + checks.length);

@@ -197,6 +197,18 @@ export function fgItemLv(it: { itemLv?: number; upLv?: number; leapEquipLv?: num
   return Math.max(1, base + (it.upLv ?? 0) + (it.leapEquipLv ?? 0));
 }
 
+/**
+ * r322 Stage 1（P1-1）：**客户端面板等级** —— `JingzaoDlg` 的消耗是用 `itemInfo.itemLv` 算的
+ * （`getItemStageBylV()` → `jingZaoCost` 档位 + `floor(lv/10+1)` 倍率），而 `itemInfo.itemLv`
+ * 由 `bagItemInfoOf` 下发成 `it.itemLv ?? cfg.itemLv`。改前 fgPlan 用 `fgItemLv`（再叠 upLv + leapEquipLv），
+ * 装备升级/突魄过的件会**比面板显示的等级高**，服务端多扣钱、客户端显示的消耗对不上（真机表现为「点了扣的钱比面板多」）。
+ * 计费一律按面板等级；`fgItemLv` 仍保留给「装备实际等级」语义（68 突魄花费等）。
+ */
+export function fgPanelLv(it: { itemLv?: number }, cfg: EquipDef | null): number {
+  const base = cfg && cfg.random === 1 ? (it.itemLv ?? cfg.itemLv) : (cfg?.itemLv ?? 1);
+  return Math.max(1, Number(base) || 1);
+}
+
 /** 精造候选属性池：place 交集 + 等级区间（vocation 传 0 表示不过滤）。 */
 export function fgCandidates(itemLv: number, place: number[], vocation: number): JingzaoRow[] {
   const t = loadTable('JingzaoData.txt');
@@ -274,7 +286,8 @@ function pickQuality(): number {
 
 /** 装备的精造花费方案（锁的条数影响石头数量：每锁一次翻倍） */
 export function fgPlan(cfg: EquipDef | null, it: { itemLv?: number; upLv?: number; leapEquipLv?: number; lucky?: number }, lockCount: number, prevRows: number): ForgePlan {
-  const lv = fgItemLv(it, cfg);
+  // P1-1：计费按**客户端面板等级**（见 fgPanelLv 注释），不再叠 upLv/leapEquipLv
+  const lv = fgPanelLv(it, cfg);
   const stage = fgStageOf(lv);
   const ratio = cfg && cfg.otherPlace === 1 ? 2 : 1;
   const quality = cfg?.quality ?? 1;

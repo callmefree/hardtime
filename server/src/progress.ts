@@ -60,7 +60,10 @@ export function attrsOf(r: ExpResult, extra: { hp?: number; mp?: number; money?:
     { key: 18, value: String(r.maxHp) },            // net_maxHp
     { key: 23, value: String(r.maxMp) },            // net_maxMp
     // net_zhanli(20024) 战力
-    { key: 20024, value: String(extra.zhanli ?? 0) },
+    // r322 Stage 1（D4）：**缺省不许刷成 0** —— 旧实现 `extra.zhanli ?? 0` 让所有没显式传值的
+    // 属性通道（升级 / 杀怪 / Buff / 拾取…）把客户端面板战力打成 0，而 zhanliOf 的基线是
+    // `1000 + lv*20`。这里缺省按同一斜率给，显式传值仍优先（装备/铁匠铺面板传的是含实例战力的真值）。
+    { key: 20024, value: String(extra.zhanli ?? (1000 + r.lv * 20)) },
     // net_EquipLv(3016)：RoleZhuangBeiView.showEquipLv 用 GetPreciseDecimal(getNetValue(3016))
     // 直接格式化，缺这个 key 就是 undefined → NaN（角色面板「装备: NaN」的真凶）
     { key: 3016, value: String(extra.equipLv ?? 0) },
