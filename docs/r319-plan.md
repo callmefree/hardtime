@@ -73,3 +73,25 @@
    5. r318 公会捐献（扣绑金 500、个人贡献 +50、公会资金 +100、次数递减）；
    6. r318 `fbp001` 进图刷 `G_bp001001`（`maxHp=1,050,000`）与技能命中掉血 / `S2C_274` 累计。
 3. **封版**：跑全量 `bash tools/acceptance.sh` 确认全绿、清理临时隔离服进程、刷新交接文档（`docs/HANDOVER-20261202.md`）并提交推送 `origin/master`。
+
+---
+
+## 五、实测结果与真机证据（2026-12-02）
+
+### 5.1 全量门禁与单测
+- `bash tools/acceptance.sh`（HOT `:9100` + OLD `:19100` 全新起服）：**`178/178 ACCEPTANCE_ALL_GREEN`**（`SUMMARY pass=178 fail=0`，含新增 `waiguan_unit` 36/36；`fit-config --verify`、`check-delivery` 42/42、`check-fubenpush --unit` 50/50、`check-waiguan` e2e 24/24、`rd_revcheck` 24/24 全绿）。
+- `python3 tools/sync-waiguan-tables.py --src /workspace/.tmp/r319/v115-tables --verify`：`VERIFY_WAIGUAN_OK tables=8 refs=290`。
+
+### 5.2 MuMu 单开六项真机实测（`192.168.1.223:5555` / `720×1280` / `PORT=9100 PROTO_DIR=hot`）
+
+| 项 | 实测现象与服务端/设备证据 | 结果 |
+| --- | --- | --- |
+| 1. 正常进世界（解 N1/N2） | `rd-mode.sh private` 推入 `1.0.486` 热更（`9,958,833 B`，md5 `20c193457a92d01c0c8905e60a4d473c`）+ `jsb.sqlite` `HotUpdateSearchPaths`。登录后 `S2C_4`（`bytes=22326`）一次过、`SPAWN m1001 5 monsters`、logcat 命中 `enter game call back, load main ui`，**0 条** `invalid wire type 6` / `getShowCfgByType` / `[PAT]dispatch` 报错；`m1001` 主城（`森林小教堂 (50,29)`）与中文译文渲染正常（`01b-logintest.png` / `06-player-menu.png`） | ✅ |
+| 2. 外观 / 头像框零报错 | 进角色头像面板依次切换 `头像` / `称号` / `皮肤` / `头像框`（`初始头像框` 等）/ `气泡框` / `技能特效`，logcat 加载 `TouXiangViewUI`、`TouXiangKuangViewUI`、`ChatQiPaoViewUI`、`ChengHaoViewUI` 正常，0 条 `getShowCfgByType` 报错（`07-avatar-tap.png` / `08f-frame.png`）。*注：快切关闭 `ChengHaoViewUI` 时异步图片回调有 1 处客户端原生缺失 `isValid` 守卫日志（`ChengHao.ts` / `index.js:359:2038`），不阻断面板也不涉 `waiGuans`* | ✅ |
+| 3. r317 装备穿脱与护甲 `+41` | `mumu-rnd-1`（`F02000023` 新兵链甲披风，`bag=4 slot=0`）详情显示 `物品等级: 9`、`战力: 37`、`+41 护甲`、`+18 耐力`、`+13 智力`、`+9 招架`、`+8 韧性`（`18b-equip-detail.png`）。穿戴 `C2S_52` → `S2C_10(operate=1, itemLv=9, zhanli=37, currIndexX=3, currIndexY=6)`，面板护甲 **`126 → 167`（精确 `+41`）**（`18a` vs `18c`）。重开角色面板 `Lv.9` 披风在身（`18h`）；卸下 `C2S_51` → `S2C_10` 回 `bag=4 slot=0`，护甲 **`167 → 126`（精确回落）**（`18j`） | ✅ |
+| 4. r318 活跃度 `425` 领取与持久化 | `每日任务` 面板点「全部领取」→ `C2S_425{it:1}` → `S2C_425` + `S2C_424(227B)`，`SPRING DAILY 425 it=1 granted=[1,2,3] rewards=3`，20/40/60 档转绿勾、活跃度稳在 60（`11d`/`11e`/`11f`）；`am force-stop` 重启重登后 `S2C_424` 仍为 `227B`，`world.json` 留存 `claimedDay:["1","2","3"]` | ✅ |
+| 5. r318 公会捐献（`Familydonateitem`） | 公会详情点「公会捐献」→「绑金捐献」→ `C2S_239{it:10002}` → `GUILD DONATE 10002 cost=500 contribute=50 money=326912 gold=193130 guildMoney=200100 used=1/10`，界面显示绑金 `32.7万→32.6万`、个人贡献 `0→50`、今日绑金捐献次数 `10→9`（`13` vs `13b`） | ✅ |
+| 6. r318 `fbp001` 刷 Boss 掉血 | 「公会活动 → 公会BOSS → 资金开启」→ `C2S_271(fbp001, pay=1, cost=10000)` → `guildMoney 200100→190100`；点「挑战」→ `C2S_209(fbp001)` → `GUILD BOSS SPAWN fbp001 tid=G_bp001001 hp=1050000 dmg=0/1050000 scale=1`，真刷出 `呼唤者拉格玛`，技能命中掉血（血条降至 `15%`、飘字 `-722`/`-719`），`S2C_274` 连续递增推送（`122→123→124B`），落盘 `dmg=46802` / `weekDmg=46802`（`15b` / `16`） | ✅ |
+
+证据归档目录（本地临时）：`/workspace/.tmp/r319/mumu/`、`/workspace/.tmp/r319/acc/logs/`。
+

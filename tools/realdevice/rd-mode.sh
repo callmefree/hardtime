@@ -64,17 +64,18 @@ case "$MODE" in
     export ADB DR_DEV="$DEV" DR_PKG="$PKG"
     . tools/deliver/device-rw.sh
     dr_detect || { echo "ABORT root/run-as unavailable for $DEV" >&2; exit 3; }
+    APP_IDS=$(dr_app_ids)
 
-    # 首次拉起生成 /data/data/$PKG/databases/jsb.sqlite
-    adbc shell am start -n $ACT >/dev/null 2>&1
-    SQL_REMOTE="/data/data/$PKG/databases/jsb.sqlite"
-    for _ in $(seq 1 20); do
-      if dr_shell "test -s $SQL_REMOTE && echo yes" 2>/dev/null | grep -q yes; then break; fi
-      sleep 1
-    done
-    dr_shell "test -s $SQL_REMOTE && echo yes" 2>/dev/null | grep -q yes || { echo "ABORT jsb.sqlite not created" >&2; exit 4; }
-    adbc shell am force-stop $PKG >/dev/null 2>&1
-    sleep 1
+    # 预置隐私已同意标记，避免 SplashActivity 首次弹窗卡住启动
+    cat > "$HOTFIX_STAGE/HDSDK.SpCache.xml" << 'XMLEOF'
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="IsStartApp">1</string>
+    <string name="channelid"></string>
+</map>
+XMLEOF
+    dr_push "$HOTFIX_STAGE/HDSDK.SpCache.xml" "/data/data/$PKG/shared_prefs/HDSDK.SpCache.xml" || { echo "ABORT push HDSDK.SpCache.xml" >&2; exit 4; }
+    dr_shell "chmod 771 /data/data/$PKG/shared_prefs && chmod 660 /data/data/$PKG/shared_prefs/HDSDK.SpCache.xml" >/dev/null 2>&1 || true
 
     # 打包并推送完整 1.0.486 update_res + 私服补丁（tar 单包推送，避免 2500 次 adb push）
     UR_BASE_TAR="$HOTFIX_STAGE/update_res_base.tar.gz"
@@ -84,17 +85,18 @@ case "$MODE" in
     adbc shell mkdir -p /sdcard/tmp >/dev/null 2>&1
     adbc push "$UR_BASE_TAR" /sdcard/tmp/ur_base.tar.gz >/dev/null || { echo "ABORT push ur_base" >&2; exit 4; }
     adbc push "$UR_PATCH_TAR" /sdcard/tmp/ur_patch.tar.gz >/dev/null || { echo "ABORT push ur_patch" >&2; exit 4; }
-    APP_IDS=$(dr_app_ids)
     UR_REMOTE="/data/data/$PKG/files/update_res"
     dr_shell "rm -rf $UR_REMOTE && mkdir -p $UR_REMOTE && tar -xzf /sdcard/tmp/ur_base.tar.gz -C $UR_REMOTE && tar -xzf /sdcard/tmp/ur_patch.tar.gz -C $UR_REMOTE && rm -f /sdcard/tmp/ur_base.tar.gz /sdcard/tmp/ur_patch.tar.gz" || { echo "ABORT unpack update_res" >&2; exit 4; }
     if [ -n "$APP_IDS" ]; then
-      dr_shell "chown -R $APP_IDS $UR_REMOTE" >/dev/null 2>&1 || true
+      dr_shell "chown -R $APP_IDS /data/data/$PKG/files" >/dev/null 2>&1 || true
     fi
     DEV_MD5=$(dr_shell "md5sum $UR_REMOTE/assets/script/index.js" 2>/dev/null | tr -d '\r' | awk '{print $1}')
     [ "$DEV_MD5" = "$HOTFIX_JS_MD5" ] || { echo "ABORT device index.js md5 $DEV_MD5 != $HOTFIX_JS_MD5" >&2; exit 4; }
 
-    # 更新 jsb.sqlite：注入 HotUpdateSearchPaths + lastupdatever + 默认账号
-    dr_pull "$SQL_REMOTE" "$HOTFIX_STAGE/jsb.sqlite" || { echo "ABORT pull jsb.sqlite" >&2; exit 5; }
+    # 生成或更新 jsb.sqlite：注入 HotUpdateSearchPaths + lastupdatever + 默认账号
+    SQL_REMOTE="/data/data/$PKG/databases/jsb.sqlite"
+    rm -f "$HOTFIX_STAGE/jsb.sqlite"
+    dr_pull "$SQL_REMOTE" "$HOTFIX_STAGE/jsb.sqlite" >/dev/null 2>&1 || true
     python3 - "$HOTFIX_STAGE/jsb.sqlite" "$PRIV_ACC" << 'PYEOF'
 import json, sqlite3, sys
 db_path, acc = sys.argv[1], sys.argv[2]
@@ -106,7 +108,10 @@ search_paths = json.dumps([
     "@assets/",
 ], separators=(',', ':'))
 con = sqlite3.connect(db_path)
-con.execute("CREATE TABLE IF NOT EXISTS data(key TEXT UNIQUE ON CONFLICT REPLACE, value TEXT)")
+con.execute("CREATE TABLE IF NOT EXISTS android_metadata (locale TEXT)")
+if not con.execute("SELECT 1 FROM android_metadata LIMIT 1").fetchone():
+    con.execute("INSERT INTO android_metadata(locale) VALUES ('en_US')")
+con.execute("CREATE TABLE IF NOT EXISTS data(key TEXT PRIMARY KEY, value TEXT)")
 con.execute("INSERT OR REPLACE INTO data(key, value) VALUES (?, ?)", ("HotUpdateSearchPaths", search_paths))
 con.execute("INSERT OR REPLACE INTO data(key, value) VALUES (?, ?)", ("lastupdatever", "1.0.486"))
 cur_acc = con.execute("SELECT value FROM data WHERE key='lastAccount'").fetchone()
@@ -116,6 +121,7 @@ con.commit()
 con.close()
 PYEOF
     dr_push "$HOTFIX_STAGE/jsb.sqlite" "$SQL_REMOTE" || { echo "ABORT push jsb.sqlite" >&2; exit 5; }
+    dr_shell "chmod 771 /data/data/$PKG/databases && chmod 660 $SQL_REMOTE && rm -f ${SQL_REMOTE}-journal" >/dev/null 2>&1 || true
     echo "hotfix 1.0.486 deployed: md5=$DEV_MD5"
 
     mkdir -p /workspace/.tmp/rdserve
