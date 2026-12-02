@@ -119,6 +119,8 @@ export interface SceneInstance {
   timers: Set<ReturnType<typeof setTimeout>>;
   /** 首次刷怪是否已完成（后进玩家走「补快照」分支，不重复刷） */
   spawned: boolean;
+  /** r320 Stage 2：上次扫过期掉落的时间戳（sceneStep 里每 5s 扫一次） */
+  lastDropScanAt: number;
   /**
    * 本场景实例里已经拿过通关结算的玩家 id。用它而不是单个布尔：
    *   · 同房间两人都该各拿一次奖励（布尔会让第二个人拿不到）；
@@ -160,6 +162,7 @@ export function sceneEnsure(key: string, mapId: string, tier: SceneTier): SceneI
       aiTimer: null,
       timers: new Set(),
       spawned: false,
+      lastDropScanAt: 0,
       clearedBy: new Set(),
       createdAt: Date.now(),
     };

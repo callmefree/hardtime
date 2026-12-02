@@ -94,7 +94,9 @@ ck('静态：grantDropRows 改完钱袋会推送', dropBlock.includes('pushWalle
 // r309 官服掉落口径：钱不再杀怪即入账，而是作为 tId 10002 的地上掉落物（S2C_18）下发，
 // 客户端 C2S_55 拾取时才入账并推 28 键货币包。静态断言随之改判「拾取路径补推货币」。
 ck('静态：拾取钱后补推货币包（官服 15 帧 28 键，r309 起走 C2S_55→入账→pushCurrencyPack）', /gotMoney > 0\)[\s\S]{0,200}pushCurrencyPack\(ctx, p\);/.test(idx));
-ck('静态：杀怪掉落钱走地上实体 tId 10002（官服 S2C_18 形状）', /tId: '10002'/.test(idx) && /canPickup: 0, owner: ''/.test(idx));
+// r320 Stage 2 拍板 3：掉落改为 Free-for-All（先到先得），canPickup 由 0 → 1；
+// owner 仍为空串（不设归属/保护期）。静态断言随语义更新，钱仍走地上实体 tId 10002。
+ck('静态：杀怪掉落钱走地上实体 tId 10002（r320 canPickup=1 先到先得）', /tId: '10002'/.test(idx) && /canPickup: 1, owner: ''/.test(idx));
 ck('静态：全仓不再有「else p.money += n」式兜底吞掉 10004', !/else p\.money \+= n;/.test(idx));
 
 // ---------- 运行时（可选，连指定端口） ----------

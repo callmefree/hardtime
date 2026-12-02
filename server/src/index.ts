@@ -750,7 +750,8 @@ interface Ctx {
   hpAt?: number;
   /** r311：自动进食持续回复（ItemRecoveryHpBuff，jinshiBloodPercent=0.8）。 */
   foodHeal?: { perTick: number; intervalMs: number; until: number; nextAt: number };
-  drops: Map<string, { tId: string; count: number; x: number; y: number; itemLv?: number; random?: ItemRecord['random'] }>;
+  /** r320 Stage 2：地面掉落上提到场景，与同场景所有人共享（先到先得，120s TTL） */
+  drops: Map<string, SceneDrop>;
   /** 玩家当前位置（逻辑格），由 C2S_13 MoveReq 更新 */
   px: number;
   py: number;
@@ -12971,6 +12972,8 @@ const handlers: Record<number, Handler> = {
     const removed: string[] = [];
     let gotMoney = 0;
     for (const id of want) {
+      // r320 Stage 2（拍板 3）：单线程同步 get + delete 原子摘除。
+      // 两连接并发拾同一 uuid 时，只有先到者能拿到 drop，后到者 get 落空直接 continue —— 从根上杜绝复制。
       const drop = ctx.drops.get(id);
       if (!drop) continue;
       ctx.drops.delete(id);
@@ -13002,8 +13005,10 @@ const handlers: Record<number, Handler> = {
       }
     }
     world.save();
-    // 官服拾取四连帧顺序（20261124-s1 三次拾取实测）：21（移除地上实体）→ 10（入包）→ 15（货币）→ 55（回执）
-    if (removed.length) ctx.send(21, { strs: removed }, 0, 0);
+    // 官服拾取四连帧顺序（20261124-s1 三次拾取实测）：21（移除地上实体）→ 10（入包）→ 15（货币）→ 55（回执）。
+    // r320 Stage 2：地面掉落场景共享 —— 移除帧要广播给同场景所有人，否则别人屏幕上还留着已捡走的掉落物。
+    // 拾取者本人仍在最前面收到 21，四连帧顺序不变。
+    if (removed.length) broadcastDropRemoval(ctx, removed);
     if (addList.length || uptList.length) {
       ctx.send(10, { addList, delList: [], uptList, operate: 0 }, 0, 0);
       const cardIds = new Set<string>();
@@ -15010,6 +15015,7 @@ const handlers: Record<number, Handler> = {
             count: Math.max(1, Math.trunc(Number(dc) || 1)),
             x: Math.trunc(Number(dx) || 0),
             y: Math.trunc(Number(dy) || 0),
+            expireAt: Date.now() + SCENE_DROP_TTL_MS,
           });
           act = `addDrop ${du} ${dt}x${dc || 1}@${dx},${dy}`;
         } else act = 'fail addDrop';
@@ -16479,6 +16485,13 @@ function sceneStep(scene: SceneInstance) {
   const now = Date.now();
   const alive: Ctx[] = [];
   for (const q of scene.peers as unknown as Set<Ctx>) if (q.player && !q.dead) alive.push(q);
+  // r320 Stage 2（拍板 3）：120s 过期掉落每 5 秒扫一次（用任意在线 peer 的 ctx 广播 S2C_21）。
+  // 没有在线 peer 的场景由 sceneDestroy 直接清表，不需要跑过期。
+  if (now - scene.lastDropScanAt >= 5000) {
+    scene.lastDropScanAt = now;
+    const expired = sceneExpireDrops(scene, now);
+    if (expired.length && alive.length) broadcastDropRemoval(alive[0], expired);
+  }
   // r319 的 `if (ctx.dead) return`：没有可攻击目标时怪物完全静止（不巡逻、不出招）
   if (!alive.length) return;
   const mapId = String(scene.mapId ?? '');
@@ -17047,8 +17060,9 @@ function onMonsterDead(ctx: Ctx, id: string) {
   const droppedItems: Array<{ uuId: string; tId: string; count: number; x: number; y: number; canPickup: number; owner: string; protectedTime: string }> = [];
   if (roll.money > 0) {
     const moneyDropId = `money-${id}-${Date.now().toString(36)}`;
-    ctx.drops.set(moneyDropId, { tId: '10002', count: roll.money, x: m.x, y: m.y });
-    droppedItems.push({ uuId: moneyDropId, tId: '10002', count: roll.money, x: m.x, y: m.y, canPickup: 0, owner: '', protectedTime: '0' });
+    ctx.drops.set(moneyDropId, { tId: '10002', count: roll.money, x: m.x, y: m.y, expireAt: Date.now() + SCENE_DROP_TTL_MS });
+    // r320 Stage 2（拍板 3）：先到先得 —— canPickup=1 / owner=''，不设保护期
+    droppedItems.push({ uuId: moneyDropId, tId: '10002', count: roll.money, x: m.x, y: m.y, canPickup: 1, owner: '', protectedTime: '0' });
   }
   for (let i = 0; i < roll.items.length; i++) {
     const d = roll.items[i];
@@ -17056,11 +17070,16 @@ function onMonsterDead(ctx: Ctx, id: string) {
     const x = m.x + (i === 0 ? 0 : i);
     // r316 Stage 2：装备实例属性随掉落物一起进 ctx.drops（地面帧 S2C_18 只有基本字段，
     // 属性在拾取时才写进 ItemRecord 并下发 S2C_10，与官服拾取链一致）。
-    ctx.drops.set(dropId, { tId: d.tempId, count: d.count, x, y: m.y, itemLv: d.itemLv, random: d.random });
-    droppedItems.push({ uuId: dropId, tId: d.tempId, count: d.count, x, y: m.y, canPickup: 0, owner: '', protectedTime: '0' });
+    ctx.drops.set(dropId, { tId: d.tempId, count: d.count, x, y: m.y, itemLv: d.itemLv, random: d.random, expireAt: Date.now() + SCENE_DROP_TTL_MS });
+    // r320 Stage 2（拍板 3）：同上，先到先得
+    droppedItems.push({ uuId: dropId, tId: d.tempId, count: d.count, x, y: m.y, canPickup: 1, owner: '', protectedTime: '0' });
   }
   if (droppedItems.length) {
-    ctx.send(18, { mapId: String(p.mapId), itemList: droppedItems }, 0, 0);
+    const dropBody = { mapId: String(p.mapId), itemList: droppedItems };
+    ctx.send(18, dropBody, 0, 0);
+    // r320 Stage 2：地面掉落是场景共享实体 —— 击杀者收到帧还不够，
+    // 同场景其他人也要看到这批掉落物，否则他们看不见、也拾不到（拍板 3 先到先得）。
+    for (const q of sceneOthers(ctx, m.x, m.y)) q.send(18, dropBody, 0, 0);
     ctx.log(`DROP ${m.tId} money=${roll.money} items=${roll.items.map((d) => `${d.tempId}x${d.count}`).join(',') || '(none)'} drops=${droppedItems.length}`);
     // r312：官服野外杀怪掉落触发篝火每日计数推送 S2C_572（20000 绑金 / 30000 黑铁残片 / 40000 精造石 / 50000 蓝水晶 / 60000 丝线）
     if (isHot() && !isCopyMap(dmjMap) && !isActFuBen(dmjMap) && dmjMap !== PLOT_MAP) {
@@ -17714,7 +17733,25 @@ function resyncSceneTo(ctx: Ctx): void {
   const fresh = official ? vis.filter((m) => !ctx.announced!.has(String(m.id))) : vis;
   for (const m of fresh) ctx.send(17, { monsterMsgList: [monsterMsg(m, official)] }, 0, 0);
   if (official) for (const m of fresh) ctx.announced!.add(String(m.id));
-  ctx.log(`SCENE RESYNC ${sc.key} peers=${sc.peers.size} monsters=${alive.length} sent=${fresh.length}`);
+  // r320 Stage 2：后进场玩家也要看到场上还没被捡走的掉落物（否则永远拾不到）。
+  // 先清掉已过期的，再按 S2C_18 原形状补发一份全量快照。
+  const expiredHere = sceneExpireDrops(sc);
+  if (expiredHere.length) broadcastDropRemoval(ctx, expiredHere);
+  if (sc.drops.size) {
+    const itemList = [...sc.drops.entries()].map(([uuId, d]) => ({
+      uuId, tId: d.tId, count: d.count, x: d.x, y: d.y, canPickup: 1, owner: '', protectedTime: '0',
+    }));
+    ctx.send(18, { mapId, itemList }, 0, 0);
+  }
+  ctx.log(`SCENE RESYNC ${sc.key} peers=${sc.peers.size} monsters=${alive.length} sent=${fresh.length} drops=${sc.drops.size}`);
+}
+
+/** r320 Stage 2：S2C_21 地面掉落移除广播（拾取者已在 C2S_55 自己发过，这里只扇给其他人）。 */
+function broadcastDropRemoval(picker: Ctx, ids: string[]): void {
+  if (!ids.length) return;
+  const body = { strs: ids };
+  picker.send(21, body, 0, 0);
+  for (const q of sceneOthers(picker, picker.px, picker.py)) q.send(21, body, 0, 0);
 }
 
 function spawnForMap(ctx: Ctx) {
@@ -18917,7 +18954,7 @@ wss.on('connection', (ws, req) => {
     // r320：monsters/drops 不再每连接一份 —— 由 scene 提供（见 joinScene）。这里占位为空表，
     // 真正生效前 joinScene 一定会先调一次（enterMapAt / enterRole 都走它）。
     monsters: new Map(),
-    drops: new Map(),
+    drops: new Map<string, SceneDrop>(),
     px: 50, py: 29, hp: 100, mp: 100, maxHp: 100,
     playerTimer: null,
     announced: new Set<string>(),
