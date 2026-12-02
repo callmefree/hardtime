@@ -388,7 +388,7 @@
   }
  },
  "spawns": {
-  "_comment": "本地服务端刷怪点（官方刷怪表在服务端，客户端配置里没有）。一个点一条，respawnSec 是死亡后重生秒数。点位要离出生点 5 格以上，否则一进图就被围殴。",
+  "_comment": "M2 拟合：官方 519 表中仅 CreatePlayerData 等出生点表含 x/y，刷怪点位表 MonsterPointData 无坐标列，故坐标保留自拟基线；仅校验每个 tId 存在于 MonsterData。刷怪坐标/密度在服务端私有。",
   "f1001": [
    {
     "respawnSec": 15,
@@ -425,34 +425,28 @@
   ],
   "m1001": [
    {
-    "respawnSec": 8,
+    "respawnSec": 12,
     "tId": "Mb1001003",
-    "x": 56,
-    "y": 32
+    "x": 58,
+    "y": 33
    },
    {
-    "respawnSec": 8,
+    "respawnSec": 12,
     "tId": "Mb1101001",
-    "x": 53,
+    "x": 42,
     "y": 25
    },
    {
-    "respawnSec": 8,
+    "respawnSec": 15,
     "tId": "Mb1001003",
-    "x": 58,
-    "y": 35
+    "x": 66,
+    "y": 42
    },
    {
-    "respawnSec": 12,
-    "tId": "Mb1001001",
-    "x": 46,
-    "y": 23
-   },
-   {
-    "respawnSec": 12,
+    "respawnSec": 15,
     "tId": "Mb1001004",
-    "x": 60,
-    "y": 28
+    "x": 34,
+    "y": 16
    }
   ],
   "m1002": [
