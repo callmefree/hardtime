@@ -27,6 +27,24 @@
  *    未召唤恒 0、未击杀恒 0，不做「看起来能领」的假状态。
  *  - GM gbFund / gbDamage / gbReset 只是联调脚手架（与 zqReset 同级），把帮派资金与伤害推到可测初值，
  *    不参与任何正式判定。
+ *
+ * r318 Stage 2b（P0-1 结算口径重订；证据逐条可反查，详见 docs/r318-plan.md §2.3b）：
+ *  ① **bossHp 与 needDamage 不是同一个东西**，此前 gbKilled() 用 needDamage 判死是错位：
+ *     - `bossHp` = **单只 Boss 的血量**。`box` 阶梯第一列是「每条血/每档的累计伤害阈值」，
+ *       60 档累加恰好 == bossHp（fbp001：Σbox = 1,050,000 = bossHp），与 `maxChest=60` 一一对应；
+ *       客户端 `TargetHeadView.getCurHpIdx(掉血量, box)` 就是对这些阈值做累加比较、`guildBossHp[a[0]%3]`
+ *       轮换血条贴图、`lbHpCount = "a<n>"`，掉血超过 bossHp 才隐藏 Boss 背景 ⇒ 一管血的终点就是 bossHp。
+ *     - `needDamage` = **本周累计伤害领奖线**（=4×bossHp），是 GuildBossDlg 进度条分母 `sumDamage/needDamage`
+ *       与 273 的领奖门槛，不是一场的击杀线。此前两者混用导致「永远打不死」（r290 P0-1 的 38 倍差）。
+ *  ② `box` 第一列**不是帮派资金消耗**（r257 的读法），而是伤害阈值 ⇒ 272 开宝箱改成「已打掉的血条档数」
+ *     解锁，不再扣帮派资金，物品仍是该档第 2 列。
+ *  ③ 伤害唯一来源是**真实战斗扣血**（index.ts 的 C2S_111 命中 Boss）⇒ 记进 `slot.dmg`（本轮）/ `slot.weekDmg`
+ *     （本周累计）。`gbHarmFor()` 估算模型退出判死与 274 进度条，只保留在 275/276/281 的「榜单估算」上。
+ *  ④ 击杀判据 = `slot.dmg >= bossHp`；273 判据 = `slot.weekDmg >= needDamage`（可跨多轮召唤累计），
+ *     两条线尺度一致，不会出现「打死不能领 / 领奖要求超过血量」的死锁。
+ *  ⑤ `GUILD_BOSS_HP_SCALE`（默认 1）同时缩放 bossHp / needDamage / 血条阈值，供自动化 E2E 的隔离服
+ *     秒测完整击杀链路（同 r315 的 GUAJI_CAP_MS 做法）；**生产默认 1 = 忠于官服表原值**。
+ *  ⑥ 单连接/单实例：`ctx.monsters` 是 per-connection，多人共享 Boss 实体不在本轮（属 r319 联机主干）。
  */
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from './store.ts';
@@ -48,7 +66,8 @@ export interface GbRow {
   awards: Array<[string, number]>;
   cost1: number;
   cost2: number;
-  box: Array<{ cost: number; itemId: string }>;
+  /** 宝箱/血条阶梯：`dmg` = 该档的累计伤害阈值（不是资金），`itemId` = 该档物品 */
+  box: Array<{ dmg: number; itemId: string }>;
 }
 
 const ROW_CACHE: { rows: GbRow[] | null } = { rows: null };
@@ -84,14 +103,19 @@ export function gbItems(spec: unknown): Array<[string, number]> {
   return out;
 }
 
-/** '7500,I0040025;...' 形状的宝箱阶梯（第 n 个宝箱要多少帮派资金 + 开什么）。 */
-export function gbBoxLadder(spec: unknown): Array<{ cost: number; itemId: string }> {
-  const out: Array<{ cost: number; itemId: string }> = [];
+/**
+ * '7500,I0040025;...' 形状的宝箱/血条阶梯。
+ * r318 Stage 2b 订正：第一列是**累计伤害阈值**（每满一档 = 打掉一条血 = 可开一个宝箱），不是资金消耗。
+ * 证据：`Σ第一列 == bossHp`（fbp001 60 档合计 1,050,000）且客户端 `TargetHeadView.getCurHpIdx`
+ * 把掉血量与这些阈值累加比较来切血条/宝箱档。r257 把它当 cost 扣帮派资金属误读。
+ */
+export function gbBoxLadder(spec: unknown): Array<{ dmg: number; itemId: string }> {
+  const out: Array<{ dmg: number; itemId: string }> = [];
   for (const part of String(spec ?? '').split(';')) {
     const seg = part.split(',');
-    const cost = intOf(seg[0], 0);
+    const dmg = intOf(seg[0], 0);
     const itemId = strOf(seg[1]);
-    if (cost > 0 && itemId) out.push({ cost, itemId });
+    if (dmg > 0 && itemId) out.push({ dmg, itemId });
   }
   return out;
 }
@@ -133,11 +157,36 @@ export function gbRowOf(raw?: unknown): GbRow | null {
   return rows.find((r) => r.id === key) ?? rows.find((r) => r.mapId === key) ?? null;
 }
 
+/** 按地图 id 反查帮派 Boss 配置行（GuildBossData.mapId == 进图用的 mapId）。 */
+export function gbRowOfMap(mapIdRaw?: unknown): GbRow | null {
+  const key = strOf(mapIdRaw);
+  if (!key) return null;
+  return gbRows().find((r) => r.mapId === key) ?? null;
+}
+
+/** 进图闸门（C2S_209）：未召唤 / 本轮已击杀 一律拒进，避免「空图无怪」或「打死了还能进」。 */
+export function gbEnterGate(
+  p: PlayerRecord | null | undefined,
+  mapIdRaw?: unknown,
+): { ok: boolean; reason: string; row: GbRow | null; hp: number; dmg: number } {
+  const row = gbRowOfMap(mapIdRaw);
+  if (!row) return { ok: false, reason: 'not-guild-boss-map', row: null, hp: 0, dmg: 0 };
+  const g = gbGuildOf(p);
+  const slot = g ? gbSlotOf(g, row.id, false) : null;
+  const hp = gbBossHp(row);
+  const dmg = Math.max(0, intOf(slot?.dmg, 0));
+  if (!slot?.on) return { ok: false, reason: 'not-summoned', row, hp, dmg };
+  if (dmg >= hp) return { ok: false, reason: 'already-killed', row, hp, dmg };
+  return { ok: true, reason: '', row, hp, dmg };
+}
+
 export interface GbSlot {
   /** 1 = 已召唤（Boss 活着或已击杀待领奖），0 缺省 = 未召唤 */
   on?: number;
-  /** 本轮累计伤害（guildbossharm.gbHarmFor 口径） */
+  /** 本轮（本次召唤）的真实累计伤害 —— C2S_111 命中 Boss 的实际扣血，击杀判据用它 */
   dmg?: number;
+  /** r318 Stage 2b：**本周**累计真实伤害（跨多次召唤不清零，周键隔离），274 进度条与 273 领奖线用它 */
+  weekDmg?: { key: string; dmg: number };
   /** 已领伤害奖励的周键（guildmine.gmWeekOf().key） */
   claim?: string;
   /* box：已开宝箱个数，对应 GuildBossData.box 阶梯下标 */
@@ -156,6 +205,89 @@ function gbSlots(g: GuildLike): Record<string, GbSlot> {
   return g.boss;
 }
 
+/** r318 Stage 2b：血量/领奖线缩放。默认 1 = 忠于官服表；自动化 E2E 可设 0.001 秒测完整链路。 */
+export function gbScale(): number {
+  const raw = Number(process.env.GUILD_BOSS_HP_SCALE ?? 1);
+  return Number.isFinite(raw) && raw > 0 && raw <= 1000 ? raw : 1;
+}
+
+/** 单只 Boss 血量（bossHp × scale，至少 1）。 */
+export function gbBossHp(row: GbRow): number {
+  return Math.max(1, Math.round(row.bossHp * gbScale()));
+}
+
+/** 本周累计伤害领奖线（needDamage × scale，与血量同尺度）。 */
+export function gbNeedDamage(row: GbRow): number {
+  return Math.max(1, Math.round(row.needDamage * gbScale()));
+}
+
+/** 血条/宝箱阶梯的缩放后阈值：末档强制等于血量，保证「打满血量 = 解锁全部档」。 */
+export function gbRungs(row: GbRow): number[] {
+  const hp = gbBossHp(row);
+  const scale = gbScale();
+  const out = row.box.map((b) => Math.max(1, Math.round(b.dmg * scale)));
+  if (out.length) out[out.length - 1] = hp;
+  return out;
+}
+
+/** 已打掉的血条档数（= 可开宝箱数上限）。 */
+export function gbRungsUnlocked(row: GbRow, dmg: number): number {
+  const rungs = gbRungs(row);
+  let acc = 0;
+  let k = 0;
+  for (const r of rungs) {
+    acc += r;
+    if (dmg >= acc) k++;
+    else break;
+  }
+  return Math.min(k, Math.max(0, row.maxChest));
+}
+
+/** 本周累计伤害台账（周键隔离；老档缺字段 ⇒ 按本周 0 重建，不升版本号）。 */
+export function gbWeekDmgOf(g: GuildLike, row: GbRow, now = Date.now()): number {
+  const slot = gbSlotOf(g, row.id, true);
+  const key = gmWeekOf(now).key;
+  if (!slot) return 0;
+  if (!slot.weekDmg || slot.weekDmg.key !== key) slot.weekDmg = { key, dmg: 0 };
+  return Math.max(0, intOf(slot.weekDmg.dmg, 0));
+}
+
+export interface GbHitResult {
+  ok: boolean;
+  dmg: number;
+  weekDmg: number;
+  hp: number;
+  killed: boolean;
+  unlocked: number;
+}
+
+/**
+ * r318 Stage 2b：真实扣血入口（C2S_111 命中 Boss 时调用）。
+ * 同时累加「本轮」与「本周」两个台账，超过血量后不再增长（Boss 已死，伤害不虚记）。
+ */
+export function gbAddDamage(p: PlayerRecord | null | undefined, row: GbRow, hurt: number, now = Date.now()): GbHitResult {
+  const g = gbGuildOf(p);
+  const zero: GbHitResult = { ok: false, dmg: 0, weekDmg: 0, hp: gbBossHp(row), killed: false, unlocked: 0 };
+  if (!g) return zero;
+  const slot = gbSlotOf(g, row.id, true);
+  if (!slot || !slot.on) return zero;
+  const hp = gbBossHp(row);
+  const week = gmWeekOf(now).key;
+  if (!slot.weekDmg || slot.weekDmg.key !== week) slot.weekDmg = { key: week, dmg: 0 };
+  const add = Math.max(0, Math.trunc(Number(hurt) || 0));
+  const cur = Math.max(0, intOf(slot.dmg, 0));
+  slot.dmg = Math.min(hp, cur + add);
+  slot.weekDmg.dmg = Math.max(0, intOf(slot.weekDmg.dmg, 0)) + add;
+  return {
+    ok: true,
+    dmg: slot.dmg,
+    weekDmg: slot.weekDmg.dmg,
+    hp,
+    killed: slot.dmg >= hp,
+    unlocked: gbRungsUnlocked(row, slot.dmg),
+  };
+}
+
 function gbSlotOf(g: GuildLike, id: string, create = false): GbSlot | null {
   const slots = gbSlots(g);
   const cur = slots[id];
@@ -166,24 +298,24 @@ function gbSlotOf(g: GuildLike, id: string, create = false): GbSlot | null {
   return fresh;
 }
 
-/** 本公会该 Boss 的累计伤害：召唤后按成员逐个 gbHarmFor 求和（与 275/276/281 同源）。 */
-export function gbSumDamage(g: GuildLike | null, row: GbRow): number {
+/**
+ * r318 Stage 2b：本公会该 Boss 的**本周累计真实伤害**（274 进度条 `sumDamage` / 273 判据）。
+ * 与 r257 的区别：不再叠加 `gbHarmFor()` 的估算模型 —— 那个模型只给 275 榜单/276 战报/281 详情用
+ * （`inferred` 本地设计值），混进判据就会出现「没打过也算伤害」+「按血量判不死」的双重错位。
+ */
+export function gbSumDamage(g: GuildLike | null, row: GbRow, now = Date.now()): number {
   if (!g) return 0;
   const slot = gbSlotOf(g, row.id, false);
   if (!slot?.on) return 0;
-  const base = Math.max(0, intOf(slot.dmg, 0));
-  const fromMembers = (g.members ?? []).reduce(
-    (n, m) => n + gbHarmFor(String(m.id ?? ''), intOf(m.lv, 1), Math.max(1, intOf(g.lv, 1)), row.id),
-    0,
-  );
-  return base + fromMembers;
+  return gbWeekDmgOf(g, row, now);
 }
 
-function gbKilled(g: GuildLike | null, row: GbRow): boolean {
+/** 击杀判据：**本轮真实累计伤害 ≥ 单只血量**（以前错用 needDamage，差 4 倍 ⇒ 永远打不死）。 */
+export function gbKilled(g: GuildLike | null, row: GbRow): boolean {
   if (!g) return false;
   const slot = gbSlotOf(g, row.id, false);
   if (!slot?.on) return false;
-  return gbSumDamage(g, row) >= Math.max(1, row.needDamage);
+  return Math.max(0, intOf(slot.dmg, 0)) >= gbBossHp(row);
 }
 
 /** 274 BangPaiBossListResp：每条 config 行一行 bossInfo，mapId = GuildBossData.id。 */
@@ -193,10 +325,14 @@ export function gbListBody(p: PlayerRecord | null | undefined, now = Date.now())
   const bossInfo = gbRows().map((row) => {
     const slot = g ? gbSlotOf(g, row.id, false) : null;
     const on = slot?.on ? 1 : 0;
-    const sum = gbSumDamage(g, row);
-    const killed = on === 1 && sum >= Math.max(1, row.needDamage);
+    // sumDamage = 本周累计真实伤害（进度条分母 = needDamage，见客户端 GuildBossDlg m.progress）
+    const sum = gbSumDamage(g, row, now);
+    const killed = gbKilled(g, row);
     const claimed = String(slot?.claim ?? '') === week.key;
-    const status = on !== 1 ? 0 : claimed ? 2 : killed ? 1 : 0;
+    // r318 Stage 2b：myAwardStatus=1「可领」的判据是**本周累计伤害达标**（273 的门槛），
+    // 不是「本轮击杀」—— 官方 leaderboard 口径就是累计伤害，用击杀判会永远到不了 1（needDamage=4×bossHp）。
+    const awardReady = on === 1 && sum >= gbNeedDamage(row);
+    const status = on !== 1 ? 0 : claimed ? 2 : awardReady ? 1 : 0;
     // 剩余可开宝箱数（客户端 lbBoxCount 显示 lefttimeBox/maxChest，见文件头 ②）
     const leftBox = Math.max(0, Math.max(0, row.maxChest) - Math.max(0, intOf(slot?.box, 0)));
     return {
@@ -246,8 +382,9 @@ export function gbSummon(p: PlayerRecord | null | undefined, payKind: unknown, m
     }
   }
   slot.on = 1;
-  slot.dmg = 0;
-  slot.box = 0;
+  slot.dmg = 0;   // 本轮伤害清零
+  slot.box = 0;   // 本轮已开宝箱数清零
+  // weekDmg 不清（本周累计跨轮叠加，否则 needDamage=4×bossHp 在数学上永远不可达 —— 这就是 r318 解开的死锁）
   // claim 不清：周键是本周唯一性凭证，重新召唤不能把「本周已领」抹掉（否则可重复领奖）。
   return { ok: true, reason: '', cost, id: row.id };
 }
@@ -262,7 +399,13 @@ export function gbAward(p: PlayerRecord | null | undefined, mapIdRaw: unknown, n
   if (!slot?.on) return { ok: false, reason: 'not-summoned' };
   const week = gmWeekOf(now);
   if (String(slot.claim ?? '') === week.key) return { ok: false, reason: 'done' };
-  if (!gbKilled(g, row)) return { ok: false, reason: 'not-killed' };
+  // r318 Stage 2b：273 的门槛是「本周累计伤害 ≥ needDamage」，不是「本轮击杀」。
+  // 单轮最多打掉一只 Boss 的血量（bossHp），needDamage = 4×bossHp ⇒ 官方设计要 4 轮/多人累计
+  // （`inferred`：官服无帮派 BOSS 样本，可对拍的只有「needDamage 恰好 4×bossHp」与进度条分母这两条）。
+  const weekDmg = gbSumDamage(g, row, now);
+  if (weekDmg < gbNeedDamage(row)) {
+    return { ok: false, reason: 'not-enough-damage', cost: Math.max(0, gbNeedDamage(row) - weekDmg) };
+  }
   const weekJX = intOf(g.donate?.money, 0) + intOf(g.donate?.gold, 0);
   if (weekJX < row.awardsCondition) {
     return { ok: false, reason: 'week-jx', cost: Math.max(0, row.awardsCondition - weekJX) };
@@ -286,10 +429,12 @@ export function gbBox(p: PlayerRecord | null | undefined, mapIdRaw: unknown): Gb
   if (row.maxChest > 0 && idx >= row.maxChest) return { ok: false, reason: 'max' };
   const step = row.box[idx];
   if (!step) return { ok: false, reason: 'no-ladder' };
-  if (intOf(g.money, 0) < step.cost) return { ok: false, reason: 'guild-money', cost: step.cost };
-  g.money = intOf(g.money, 0) - step.cost;
+  // r318 Stage 2b：宝箱按「已打掉的血条档数」解锁（`box` 第一列是伤害阈值，不是帮派资金）——
+  // 击杀即打满全部档，这里只是防止「没打到那一档就提前开」；不再扣帮派资金（r257 的 cost 读法已纠正）。
+  const unlocked = gbRungsUnlocked(row, Math.max(0, intOf(slot.dmg, 0)));
+  if (idx + 1 > unlocked) return { ok: false, reason: 'not-unlocked', cost: 0 };
   slot.box = idx + 1;
-  return { ok: true, reason: '', cost: step.cost, boxItem: step.itemId, id: row.id };
+  return { ok: true, reason: '', cost: 0, boxItem: step.itemId, id: row.id };
 }
 
 /** 联调脚手架：直接给帮派资金 / 直接给某 Boss 记伤害（GM gbFund / gbDamage）。 */
@@ -307,7 +452,12 @@ export function gbDamage(p: PlayerRecord | null | undefined, mapIdRaw: unknown, 
   if (!row) return -1;
   const slot = gbSlotOf(g, row.id, true)!;
   if (!slot.on) slot.on = 1;
-  slot.dmg = Math.max(0, intOf(slot.dmg, 0) + intOf(n, 0));
+  const add = Math.max(0, intOf(n, 0));
+  slot.dmg = Math.max(0, intOf(slot.dmg, 0) + add);
+  // r318 Stage 2b：GM 补伤害必须同时进「本周累计」，否则 273（needDamage=4×bossHp）在联调里不可达。
+  const key = gmWeekOf(Date.now()).key;
+  if (!slot.weekDmg || slot.weekDmg.key !== key) slot.weekDmg = { key, dmg: 0 };
+  slot.weekDmg.dmg = Math.max(0, intOf(slot.weekDmg.dmg, 0) + add);
   return slot.dmg;
 }
 

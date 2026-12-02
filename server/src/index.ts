@@ -116,7 +116,7 @@ import { pmAlipayClub825, pmCrossLogin41, pmHwPaySign822, pmRechargeOrder474, pm
 import { RC_GIFT_VER, rcApply, rcClaimSlot, rcGiftBuy, rcGiftListPayload, rcGiftRow, rcSignClaim, rcSignPayload, rcSlotsOf, rcStateOf, rcTotalClaim, rcTotalPayload, rcUsedIds } from './recharge.ts';
 // 第 145 轮：帮派 Boss 伤害榜/战报/详情（276 / 281，275 复用同一合成器）+ 活动小游戏与广告回执
 import { gbAccBody, gbLogBody, gbMapIdOf, gbRankBody } from './guildbossharm.ts';
-import { gbAward, gbBox, gbDamage, gbFund, gbJx, gbListBody, gbReset, gbSummon } from './guildboss.ts';
+import { gbAddDamage, gbAward, gbBox, gbDamage, gbEnterGate, gbFund, gbJx, gbListBody, gbReset, gbRowOfMap, gbRungsUnlocked, gbSummon } from './guildboss.ts';
 import { actFubenSpawns, isActFuBen } from './actfuben.ts';
 // 第 260 轮：主线剧情战斗（jq1001 诺克蒂丝）——血线对白纯函数 + 剧本刷怪点
 import { PLOT_MAP, PLOT_SCRIPT, plotBossOf, plotCrossed, plotSpawns } from './plot.ts';
@@ -13257,6 +13257,18 @@ const handlers: Record<number, Handler> = {
     ctx.roomId = undefined;
     const p = ctx.player;
     const mapId = String(d?.str ?? '');
+    // r318 Stage 2b（P0-2）：帮派 BOSS 图（GuildBossData.mapId）进图前必须校验召唤态。
+    //   此前 209 只做免费次数 + enterMapAt ⇒ 没召唤也能进「空图」，且图内根本没刷 Boss。
+    {
+      const gate = gbEnterGate(p, mapId);
+      if (gate.row) {
+        if (!gate.ok) {
+          const why = gate.reason === 'not-summoned' ? '帮派 BOSS 尚未召唤' : gate.reason === 'already-killed' ? '本周 BOSS 已击杀' : '不可进入';
+          ctx.log(`GUILD BOSS 209 reject reason=${gate.reason} map=${mapId} hp=${gate.hp} dmg=${gate.dmg}`);
+          return ctx.send(20, { errorNum: -1, param: [why] }, -1, uuid);
+        }
+      }
+    }
     // 第 192 轮：只对 getMap 认识的图扣免费次数；无效地图仍交给 enterMapAt 回 S2C_20，不白扣。
     if (p && mapId && getMap(mapId)) {
       const left = fbFreeConsume(p, mapId);
@@ -14536,6 +14548,23 @@ const handlers: Record<number, Handler> = {
       const skillCoef = SKILL_DMG_COEF[castSkillId] ?? 1;
       const hurt = Math.round(atk * hurtMul * skillCoef);
       m.hp = Math.max(0, m.hp - hurt);
+      // r318 Stage 2b（P0-1）：帮派 BOSS 的真实扣血进公会台账 —— 判死/进度条/宝箱解锁的唯一数据源。
+      //   血量以服务端台账为准（m.hp 由「单只血量 - 本轮累计伤害」重算），避免客户端本地扣血与台账漂移。
+      {
+        const gbRowHit = gbRowOfMap(String(p2.mapId ?? ''));
+        if (gbRowHit && String(gbRowHit.bossTid) === String(m.tId)) {
+          const hr = gbAddDamage(p2, gbRowHit, hurt);
+          if (hr.ok) {
+            const prevDmg = Math.max(0, hr.dmg - Math.min(hurt, hr.dmg));
+            const prevUnlocked = gbRungsUnlocked(gbRowHit, prevDmg);
+            m.hp = Math.max(0, hr.hp - hr.dmg);
+            m.maxHp = hr.hp;
+            // 274 只在「打过一档血条」或「击杀」时推，避免每刀一帧把面板刷爆（60 档 ⇒ 最多 60 帧/轮）
+            if (hr.unlocked > prevUnlocked || hr.killed) ctx.send(274, gbListBody(p2), 0, 0);
+            if (hr.killed) ctx.log(`GUILD BOSS KILLED ${gbRowHit.id} dmg=${hr.dmg}/${hr.hp} week=${hr.weekDmg}`);
+          }
+        }
+      }
       // r301 官服战斗流锚点：官服每刀必推 S2C_11{currHp/currMp}（20261124-s1 全量 attrs[24]x3449 /
       // attrs[25]x4415，窗口 42888 行内 111 x6498 同量级）—— 我方此前只在脱战回血/死亡/GM 改档时推 11，
       // 挂机 HP/MP 流整段缺失（S2C_11 官服 x4755 vs 我方 x384）。攻击结算处同步补推。
@@ -17036,6 +17065,8 @@ function aoiEnabledFor(mapId: string): boolean {
   if (isCopyMap(mapId) || isActFuBen(mapId)) return false;
   if (mapId === PLOT_MAP) return false;
   if (glSceneOfMap(mapId) || isMoTaMap(mapId)) return false;
+  // r318 Stage 2b：帮派 BOSS 图必须走自己那唯一的 Boss 点位，被 AOI 环清掉就变「进图无怪」。
+  if (gbRowOfMap(mapId)) return false;
   return true;
 }
 
@@ -17416,6 +17447,20 @@ function spawnForMap(ctx: Ctx) {
     if (pts.length) ctx.log('PLOT SPAWN ' + PLOT_MAP + ' n=' + pts.length + ' tids=' + plotRows.map((r) => r.tId + '@' + r.x + ',' + r.y).join(','));
     else ctx.log('PLOT SPAWN ' + PLOT_MAP + ' n=0 (FubenConfig.boss / MapConfig.inPoints 缺行)');
   }
+  // r318 Stage 2b（P0-2）：帮派 BOSS 图 —— 用 GuildBossData.bossTid 刷一只真 Boss，血量取 bossHp（不是 needDamage）。
+  //   落点取 MapConfig 的 x/y（与公会龙/剧情图同一套做法），坐标偏移属本地设计值。
+  if (!pts.length && gbRowOfMap(String(p.mapId))) {
+    const row = gbRowOfMap(String(p.mapId))!;
+    const gate = gbEnterGate(p, String(p.mapId));
+    if (gate.ok) {
+      const def = getMap(String(p.mapId));
+      pts = [{ tId: row.bossTid, x: def?.x ?? 20, y: def?.y ?? 20, respawnSec: 0 }];
+      ctx.log('GUILD BOSS SPAWN ' + row.id + ' tid=' + row.bossTid + ' hp=' + gate.hp + ' dmg=' + gate.dmg
+        + '/' + gate.hp + ' scale=' + String(process.env.GUILD_BOSS_HP_SCALE ?? 1));
+    } else {
+      ctx.log('GUILD BOSS SPAWN SKIP ' + String(p.mapId) + ' reason=' + gate.reason);
+    }
+  }
   if (!pts.length && isCopyMap(String(p.mapId))) {
     // 副本没手工配刷怪点时，用 FubenConfig 的首领列表按行列自动摆位
     const def = getMap(String(p.mapId));
@@ -17465,8 +17510,15 @@ function spawnForMap(ctx: Ctx) {
     // 其余点位怪 id 用「点位序号」稳定生成（M<300000+i>）：spawnForMap 一次进图链路会触发
     // 2~3 次（status.md 踩坑记录），MON_SEQ 自增会让每批 id 漂移 ⇒ 探针/客户端引用旧 id 失效。
     const id = pt.instId ?? (/^M\d+$/.test(pt.tId) ? pt.tId : `M${300000 + i}`);
+    // r318 Stage 2b：帮派 BOSS 的血量以 GuildBossData.bossHp（×scale）为准，不用 MonsterData.maxHp；
+    //   本轮已打掉的伤害要续上（中途退出再进图，血条接着掉，不是满血重来）。
+    const gbSpawn = gbRowOfMap(String(p.mapId));
+    const gbSpawnOn = !!gbSpawn && String(gbSpawn.bossTid) === String(pt.tId);
+    const gbGate = gbSpawnOn ? gbEnterGate(p, String(p.mapId)) : null;
+    const mHp = gbSpawnOn && gbGate?.ok ? Math.max(0, gbGate.hp - gbGate.dmg) : def.maxHp;
+    const mMaxHp = gbSpawnOn && gbGate?.ok ? gbGate.hp : def.maxHp;
     const m: MonsterState = {
-      id, tId: pt.tId, lv: def.lv, hp: def.maxHp, maxHp: def.maxHp,
+      id, tId: pt.tId, lv: def.lv, hp: mHp, maxHp: mMaxHp,
       x: pt.x, y: pt.y, dead: false, respawnSec: pt.respawnSec,
       homeX: pt.x, homeY: pt.y,
       // r292：官服实例怪重生时恢复原 id（onMonsterDead 的 nid 逻辑读这个键）

@@ -31,6 +31,7 @@ const cfgRows = () =>
       const c = l.split(BT);
       return {
         id: c[0], name: c[1], level: Number(c[2] ?? 0), mapId: c[3],
+        bossTid: c[5], bossHp: Number(c[7] ?? 0),
         maxChest: Number(c[8] ?? 0), needDamage: Number(c[9] ?? 0),
         awardsCondition: Number(c[12] ?? 0), cost1: Number(c[14] ?? 0), cost2: Number(c[15] ?? 0),
       };
@@ -60,7 +61,12 @@ if (UNIT) {
   ck('gbItems 解析 11002,500;10002,10000;I0020005,20 得 3 项', G.gbItems('11002,500;10002,10000;I0020005,20').length === 3);
   ck('gbItems 丢弃非法段（x,0 / 空段 / 负数量）', G.gbItems('x,0;;10002,-5').length === 0);
   const ladder = G.gbBoxLadder('7500,I0040025;11250,I0040026;22500,I0040027');
-  ck('gbBoxLadder 3 阶且成本递增', ladder.length === 3 && ladder[1].cost > ladder[0].cost && ladder[2].cost > ladder[1].cost);
+  // r318 Stage 2b：第一列是「累计伤害阈值」，不是帮派资金（客户端 getCurHpIdx 对它累加比较切血条）
+  ck('gbBoxLadder 3 阶且阈值递增', ladder.length === 3 && ladder[1].dmg > ladder[0].dmg && ladder[2].dmg > ladder[1].dmg);
+  ck('box 阶梯阈值的末档 == bossHp（打满血量 = 解锁全部档）', G.gbRungs(row)[G.gbRungs(row).length - 1] === G.gbBossHp(row));
+  ck('box 阶梯阈值累加 == bossHp（fbp001：60 档合计 1,050,000）', row.box.reduce((n, b) => n + b.dmg, 0) === row.bossHp);
+  ck('bossHp 与 needDamage 是两条线（needDamage = 4×bossHp，不是同一字段）', G.gbNeedDamage(row) === 4 * G.gbBossHp(row));
+  ck('GUILD_BOSS_HP_SCALE 默认 1（生产忠于官服表）', G.gbScale() === 1);
   ck('gbRowOf 认配置 id', G.gbRowOf('fbp002')?.id === 'fbp002');
   ck('gbRowOf 未知 id 返回 null', G.gbRowOf('zzz') === null);
 
@@ -95,28 +101,38 @@ if (UNIT) {
   ck('召唤成功：帮派资金精确扣 cost1', g1.money === 500);
   const bl1 = G.gbListBody(p1).bossInfo[0];
   ck('召唤后 enable=1 / myAwardStatus=0 / myFreeCount=1', bl1.enable === 1 && bl1.myAwardStatus === 0 && bl1.myFreeCount === 1);
-  ck('sumDamage == gbSumDamage(guild,row)', bl1.sumDamage === G.gbSumDamage(g1, row) && bl1.sumDamage > 0);
+  // r318 Stage 2b：进度条 sumDamage 现在只统计**真实战斗伤害**，刚召唤时必须是 0
+  //（r257 把 gbHarmFor 的估算叠进去 ⇒ 没打也显示十几万，是「打不死」错觉的另一半来源）
+  ck('召唤后 sumDamage=0（真实伤害未产生，不再叠 gbHarmFor 估算）', bl1.sumDamage === 0 && G.gbSumDamage(g1, row) === 0);
   ck('重复召唤 → alive', G.gbSummon(p1, 1, 'fbp001').reason === 'alive');
   ck('未击杀开箱 → not-killed', G.gbBox(p1, 'fbp001').reason === 'not-killed');
-  ck('未击杀领奖 → not-killed', G.gbAward(p1, 'fbp001').reason === 'not-killed');
+  ck('伤害未达标领奖 → not-enough-damage（273 门槛是本周累计 ≥ needDamage）', G.gbAward(p1, 'fbp001').reason === 'not-enough-damage');
 
-  // ---- 击杀 ----
+  // ---- 真实扣血入口（C2S_111 走的同一条路） ----
+  const hit1 = G.gbAddDamage(p1, row, 1000);
+  ck('gbAddDamage 记本轮+本周伤害（hp 未变时 killed=false）', hit1.dmg === 1000 && hit1.weekDmg === 1000 && hit1.killed === false);
+  ck('只打 1000 伤害时不能开箱（档位未解锁）', G.gbBox(p1, 'fbp001').reason === 'not-killed');
+  ck('只打 1000 伤害时 273 拒绝（not-enough-damage）', G.gbAward(p1, 'fbp001').reason === 'not-enough-damage');
+
+  // ---- 击杀（判据 = bossHp，不是 needDamage） ----
+  G.gbDamage(p1, 'fbp001', G.gbBossHp(row));
+  ck('打满 bossHp 即击杀（此前要 needDamage ⇒ 4 倍差 ⇒ 永远打不死）', !!p1.guild.boss['fbp001'] && p1.guild.boss['fbp001'].dmg >= G.gbBossHp(row));
+  ck('只打满一只 Boss 时 273 仍不可领（本周线是 4×bossHp，官方设计要 4 轮/多人）', G.gbAward(p1, 'fbp001').reason === 'not-enough-damage');
+  // 补足本周累计伤害到 needDamage（相当于打满 4 轮；GM 脚手架，正式玩法靠真实战斗累计）
   G.gbDamage(p1, 'fbp001', row.needDamage);
   const bl2 = G.gbListBody(p1).bossInfo[0];
   ck('击杀后 myAwardStatus=1 / myFreeCount=0', bl2.myAwardStatus === 1 && bl2.myFreeCount === 0);
-  ck('击杀后 sumDamage >= needDamage', bl2.sumDamage >= row.needDamage);
+  ck('击杀后 sumDamage >= needDamage（本周累计已达标）', bl2.sumDamage >= row.needDamage);
 
-  // ---- 272 宝箱阶梯 ----
-  g1.money = row.box[0].cost + row.box[1].cost + 10;
+  // ---- 272 宝箱阶梯（按已打掉档数解锁，不扣资金） ----
+  const moneyBefore = g1.money;
   const b1 = G.gbBox(p1, 'fbp001');
-  ck('开箱1：ok + cost=阶梯0 + boxItem=阶梯0 物品', b1.ok && b1.cost === row.box[0].cost && b1.boxItem === row.box[0].itemId);
+  ck('开箱1：ok + boxItem=阶梯0 物品', b1.ok && b1.boxItem === row.box[0].itemId);
+  ck('开箱1：不扣帮派资金（box 第一列是伤害阈值，不是价格）', g1.money === moneyBefore && Number(b1.cost ?? 0) === 0);
   ck('开箱1：lefttimeBox = maxChest-1', G.gbListBody(p1).bossInfo[0].lefttimeBox === row.maxChest - 1);
   const b2 = G.gbBox(p1, 'fbp001');
-  ck('开箱2：cost 走阶梯下标 1（递增）', b2.ok && b2.cost === row.box[1].cost);
+  ck('开箱2：走阶梯下标 1 的物品', b2.ok && b2.boxItem === row.box[1].itemId);
   ck('开箱2：lefttimeBox = maxChest-2', G.gbListBody(p1).bossInfo[0].lefttimeBox === row.maxChest - 2);
-  g1.money = 0;
-  const bPoor = G.gbBox(p1, 'fbp001');
-  ck('资金不足开箱 → guild-money 且不越扣', bPoor.reason === 'guild-money' && g1.money === 0);
 
   // ---- 273 奖励（周贡献门槛 + 每周一次） ----
   g1.donate = { money: 0, gold: 0 };
@@ -133,6 +149,9 @@ if (UNIT) {
   g1.boss['fbp001'].dmg = 0;
   const rs2 = G.gbSummon(p1, 1, 'fbp001');
   ck('窗口关闭后可重新召唤', rs2.ok === true);
+  // r318 Stage 2b：重召唤只清「本轮」伤害，本周累计必须保留 —— 否则 needDamage=4×bossHp 永远不可达
+  ck('重召唤后本轮伤害清零（dmg=0，新的血条）', Number(p1.guild.boss['fbp001'].dmg ?? -1) === 0);
+  ck('重召唤后本周累计伤害保留（weekDmg 不清零）', G.gbSumDamage(g1, row) >= row.needDamage);
   // claim 判定在 killed 之前（guildboss.ts:264 先判 claim，265 才判 killed），所以重召唤后仍是 done
   ck('重新召唤不抹周键（273 仍判 done，不能重复领）', G.gbAward(p1, 'fbp001').reason === 'done');
   G.gbDamage(p1, 'fbp001', row.needDamage);
@@ -272,7 +291,7 @@ r274 = await A.send(274, {});
 list = r274?.d ?? {};
 let b0 = (list.bossInfo ?? [])[0] ?? {};
 ck('274 fbp001 enable=1', b0.enable === 1);
-ck('274 sumDamage>0（进度条分母 needDamage 已在配置里）', Number(b0.sumDamage) > 0);
+ck('274 刚召唤 sumDamage=0（只统计真实战斗伤害）', Number(b0.sumDamage) === 0);
 ck('274 召唤后 myFreeCount=1 / myAwardStatus=0', b0.myFreeCount === 1 && b0.myAwardStatus === 0);
 ck('271 成功回 strValue=fbp001', r271?.d?.strValue === 'fbp001');
 
@@ -287,6 +306,52 @@ A.clear();
 const r273b = await A.send(273, { str: 'fbp001' });
 ck('未击杀领奖 code=-1', r273b?.code === -1);
 
+// ---- 3b. r318 Stage 2b：进图闸门 + 真刷 Boss + 真实扣血 ----
+// 先复位，验证「未召唤进 fbp001 必须被拒」（P0-2：此前没召唤也能进空图）
+await A.send(9, { str: 'gbReset' });
+A.clear();
+const n20before = A.resps.length;
+await A.send(209, { str: 'fbp001' });
+await sleep(400);
+// 拒绝出口与「无效地图」一致：S2C_20 errorNum=-1（209 本身没有 resp 类型，不能用 code 判）
+const rejected20 = A.resps.slice(n20before).some((r) => r.id === 20 && r.code === -1);
+const switched201 = A.resps.slice(n20before).some((r) => r.id === 201);
+ck('未召唤进 fbp001 被拒（S2C_20 errorNum=-1 且没有换图 201）', rejected20 && !switched201);
+// 重新召唤后进图：S2C_17 里必须出现 GuildBossData.bossTid，且 maxHp == bossHp（不是 needDamage）
+await A.send(9, { str: 'gbFund,30000' });
+await A.send(271, { intValue: 1, strValue: 'fbp001' });
+A.clear();
+const before17 = A.resps.length;
+await A.send(209, { str: 'fbp001' });
+let bossMon = null;
+for (let i = 0; i < 100 && !bossMon; i++) {
+  await sleep(40);
+  for (const r of A.resps.slice(before17)) {
+    if (r.id !== 17) continue;
+    const d = dec(17, r.body);
+    const hit = (d?.monsterMsgList ?? []).find((m) => String(m.tId) === String(ROW.bossTid));
+    if (hit) { bossMon = hit; break; }
+  }
+}
+ck('进图 fbp001 真刷出 Boss（S2C_17 里有 bossTid ' + ROW.bossTid + '）', !!bossMon);
+ck('Boss maxHp == GuildBossData.bossHp（1,050,000，不是 needDamage）', Number(bossMon?.maxHp) === Number(ROW.bossHp), 'maxHp=' + bossMon?.maxHp);
+// 真实技能扣血：打若干刀，命中即应让 274 的 sumDamage 增长、怪物 curHp 下降
+if (bossMon) {
+  A.clear();
+  for (let i = 0; i < 6; i++) {
+    await A.send(111, { skillId: '20002001', targetId: String(bossMon.id), startSing: 0, targetList: [String(bossMon.id)] });
+  }
+  await sleep(300);
+  const last111 = [...A.resps].reverse().find((r) => r.id === 111);
+  const d111 = last111 ? dec(111, last111.body) : null;
+  A.clear();
+  const r274h = await A.send(274, {});
+  const bh = (r274h?.d?.bossInfo ?? [])[0] ?? {};
+  ck('普通技能真扣血 → 274 sumDamage > 0（判死/进度只认真实战斗）', Number(bh.sumDamage) > 0, 'sumDamage=' + bh.sumDamage);
+  const actor = (d111?.actors ?? []).find((a) => String(a.id) === String(bossMon.id));
+  ck('S2C_111 actor 带该 Boss 且 curHp 已下降', !!actor && Number(actor.curHp) < Number(ROW.bossHp), 'curHp=' + actor?.curHp + ' hurt=' + actor?.hurt);
+}
+
 // ---- 4. 打到击杀 ---------------------------------------
 await A.send(9, { str: 'gbDamage,fbp001,5000000' });
 A.clear();
@@ -297,8 +362,10 @@ ck('击杀后 myAwardStatus=1（宝箱帧 guild_boss_box5 可领）', b0.myAward
 ck('击杀后 myFreeCount=0', b0.myFreeCount === 0);
 
 // ---- 5. 272 开宝箱 -------------------------------------
-await A.send(9, { str: 'gbFund,30000' });
 const beforeBox = Number(b0.lefttimeBox ?? -1);
+A.clear();
+await A.send(233, {});
+const moneyBeforeBox = Number(A.lastOf(233)?.d?.money ?? 0);
 A.clear();
 const r272 = await A.send(272, { str: 'fbp001' });
 ck('272 开箱 code=0 且回 str=fbp001', r272?.code === 0 && r272?.d?.str === 'fbp001');
@@ -307,6 +374,9 @@ r274 = await A.send(274, {});
 list = r274?.d ?? {};
 b0 = (list.bossInfo ?? [])[0] ?? {};
 ck('开箱后 lefttimeBox 精确减 1', Number(b0.lefttimeBox) === beforeBox - 1);
+A.clear();
+await A.send(233, {});
+ck('272 开箱不再扣帮派资金（box 第一列是伤害阈值）', Number(A.lastOf(233)?.d?.money ?? 0) === moneyBeforeBox);
 
 // ---- 6. 273 领伤害奖励（周贡献门槛） -------------------
 // 先归零周贡献（GM gbJx，等价于 donate.money+gold），再验证拒绝路径，然后拉到门槛

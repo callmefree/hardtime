@@ -688,9 +688,12 @@ export function zqPassBuy(p: PlayerRecord | null | undefined, pointsRaw: unknown
 }
 
 /** GM 测试钩子：只清任务/礼包台账，保留签到记录。 */
-export function zqtReset(p: PlayerRecord | null | undefined): number {
+export function zqtReset(p: PlayerRecord | null | undefined, now = Date.now()): number {
     if (!p) return 0;
-    const st = zqStateOf(p);
+    // r318 Stage 2b：`now` 可注入 —— 否则探针用固定 NOW 造状态、这里却按真实时钟取窗口，
+    // 一过 14 天战前签到窗口边界（同一段 NOW 与今天的窗口不同）就会把状态当成跨窗重置，
+    // 表现为「zqtReset 返回 0 / 签到记录丢失」的假红（r318 实测：UTC 零点边界前后结论翻转）。
+    const st = zqStateOf(p, now);
     let n = (st.dayClaim?.length ?? 0) + (st.seasonClaim?.length ?? 0) + Object.keys(st.gift ?? {}).length;
     st.dayClaim = [];
     st.seasonClaim = [];

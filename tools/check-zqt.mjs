@@ -131,7 +131,8 @@ ck('重置前领任务 5', Z.zqtClaim(p3, '5', 1, NOW).ok);
 ck('重置前领任务 1', Z.zqtClaim(p3, '1', 1, NOW).ok);
 ck('重置前买免费礼包', Z.zqtGiftBuy(p3, 0, '1', NOW).ok);
 // zqtReset 的返回值口径 = 每日任务数 + 战备任务数 + 礼包 tab 数（2 + 0 + 1）
-ck('zqtReset 清理每日任务 + 礼包', Z.zqtReset(p3) === 3);
+// r318 Stage 2b：zqtReset 显式传 NOW —— 不传会按真实时钟取 14 天窗口，窗口边界一过就假红
+ck('zqtReset 清理每日任务 + 礼包', Z.zqtReset(p3, NOW) === 3);
 ck('zqtReset 后任务 5 进行中', Z.zqtPanel(p3, NOW).robotTask.find((r) => r.id === '5').status === 1);
 ck('zqtReset 后礼包可再买', Z.zqtPanel(p3, NOW).robotTask.find((r) => r.id === '5').status === 1 && Z.zqtGiftList(p3, 0).list.every((r) => r.intValue === 0));
 ck('zqtReset 保留签到记录', (p3.zhanQian?.sign ?? []).length === 1);
