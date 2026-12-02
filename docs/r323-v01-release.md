@@ -93,8 +93,8 @@ ALLOW_ACC 是 v0.1 的实际门禁；enterRole 归属校验只阻断「同一进
 
 ### 4.1 为可玩性追加的 beta 开关（默认在 compose 打开）
 
-- NEW_ROLE_STARTER_KIT=1：新号直接穿 训练用剑 E01000001（30~55 攻）+ 小盾牌 E00000004（4 防），
-  否则裸装攻击仅 10，1 级鼠人 30HP 要打 3 下、3 只围殴必死。
+- NEW_ROLE_STARTER_KIT=1：新号装备包(4)自带 训练用剑 E01000001（30~55 攻）+ 小盾牌 E00000004
+  （4 防），需玩家在角色面板点穿；裸装攻击仅 10，1 级鼠人 30HP 要打 3 下。
 - NEWBIE_SHIELD=1：1~3 级受伤 x0.25，避免出生点/自动战斗连续死亡。
 - tools/release/patch-m1001-spawns.py：m1001 出生点 7 格内不再放 4 级狼，5 只怪改为
   2 只 1 级在 9 格外 + 2 只 16~20 格外；否则 1 级新号出生 2 秒被围死（MuMu 实测）。
@@ -104,13 +104,14 @@ ALLOW_ACC 是 v0.1 的实际门禁；enterRole 归属校验只阻断「同一进
 已完成：隐私弹窗手点、自动填号、自动进 1 级角色、m1001 主城渲染、野外击杀与掉落。
 
 未通过：
-1. **背包/装备 UI 空**：角色面板 12 个装备槽全空、角色裸模；背包三页（装备/共享/个人）
-   全空。服务端日志显示 S2C_8 weidu=2 已回 349B、COMBAT ATTR min=40 max=65 def=6 equips=2，
-   说明服务端属性与下发都在，问题在客户端 ItemManager 对 equip bag 的格子/currEquip 解释。
-   已试：currIndexX=bag、currEquip=slot（playerview + bagItemInfoOf）、把 starter kit 的
-   slot 从 1/15 改成合法槽 0/11（对照 test1 的 0/5/7/9/10/11）——UI 仍全空、角色仍裸模。
-   服务端 S2C_8 weidu=2 确有 349B 回包，问题在客户端 ItemsResp 消费/装备槽映射，需单独排查
-   （下一轮，优先级 P0）。
+1. **背包已修、装备槽仍空**：
+   - 定位：客户端装备背包维度是 pteEquipBag=4（2/3 是 bodyEquip1/2 已穿页）。新手礼包原先放
+     bag 2，C2S_8 it=4 自然空；改放 bag 4 并重启服务端（直接改 world.json 必须 stop->edit->up，
+     否则内存态把文件覆盖回去）后，角色面板「装备」页已显示 2 件（剩余空间 2/48，截图 46）。
+   - 仍空：12 个装备槽与角色模型。用 C2S_52 真穿（tools/release/equip-kit.mjs：
+     kit-w 从 (4,0)->(2,0)、kit-s 从 (4,1)->(2,11)）返回 EQUIP_OK，服务端 bag2 已有两件，
+     重登后装备页回到 0/48、模型仍裸。说明客户端装备槽读的是登录 AuthPlayer.items 的槽位映射，
+     不是 S2C_8 bag4；下一轮需按 AuthPlayer.items 数组下标=槽位 的假设重排（含空槽占位）再验。
 2. **自动战斗会持续送死**：即使有 starter kit + shield，AFK 仍会被 1 级怪磨死；
    验收时需手动移动/喝药。是否把「自动战斗默认关」或「低血自动喝药」纳入 v0.1 需拍板。
 3. **弹窗噪音**：每次登录/复活弹「元旦限时礼包」「冒险指南」，自动化验收会被遮挡；
@@ -120,7 +121,10 @@ ALLOW_ACC 是 v0.1 的实际门禁；enterRole 归属校验只阻断「同一进
 结论：v0.1 **未打 tag、未发布**。需先修 1（背包/装备 UI），2/3 做产品取舍。
 
 证据目录：/workspace/.tmp/release-v01/shots/（01 隐私、03 进世界、11 战斗、13 掉落、
-20 击杀、34~40 角色面板空装备）；日志 /workspace/.tmp/release-v01/logs/。
+20 击杀、46 装备包 2 件可见、53~56 穿后装备槽仍空）；日志 /workspace/.tmp/release-v01/logs/。
+
+补充测试口径：189/189 跑在 S2 代码上；S3 后 starter kit/shield/spawn 均为 beta 开关或数据，
+官服回放 4/4 与 equipstat/charstate 单测在最终代码上补跑通过；**全量 189 尚未在最终代码复跑**。
 
 ## 6. 原 S3/S4 执行清单（留档）
 

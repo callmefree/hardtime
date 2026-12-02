@@ -12728,8 +12728,10 @@ const handlers: Record<number, Handler> = {
     //（MuMu 实测 2026-12-03：裸装 100HP 被 3 只鼠人围死）。只在 beta 环境变量开启，不碰 189 门禁。
     if (process.env.NEW_ROLE_STARTER_KIT === '1') {
       p.items.push(
-        { uuid: `kit-w-${p.id}`, tempId: 'E01000001', count: 1, bag: 2, slot: 1 },
-        { uuid: `kit-s-${p.id}`, tempId: 'E00000004', count: 1, bag: 2, slot: 15 },
+        // 客户端装备背包维度是 pteEquipBag=4（不是 2/3；2/3 是 bodyEquip1/2 已穿页）。
+        // 放 bag 4 才会被 C2S_8 it=4 取到并在角色面板「装备」页显示，玩家再点穿。
+        { uuid: `kit-w-${p.id}`, tempId: 'E01000001', count: 1, bag: 4, slot: 0 },
+        { uuid: `kit-s-${p.id}`, tempId: 'E00000004', count: 1, bag: 4, slot: 1 },
       );
       (p as PlayerRecord & { equipUse?: number }).equipUse = 2;
       world.save();
@@ -16160,8 +16162,6 @@ function bagItemInfoOf(
     ...(opts?.withTar ? { tarIndexX: bag, tarIndexY: slot } : {}),
     isBind: equipInfo ? 1 : 1,
     isLock: Number(it.lock ?? 0),
-    // v0.1：装备页回包必须带 currEquip，否则客户端只把物品塞进背包格、不挂装备槽（裸模）。
-    currEquip: equipInfo && (bag === 2 || bag === 3) ? slot : 0,
   };
   if (!equipInfo) return base;
   const mainAttr = it.random?.mainAttr?.length ? it.random.mainAttr : (it.mainAttr?.length ? it.mainAttr : (equipInfo.mainAttr ?? []));
