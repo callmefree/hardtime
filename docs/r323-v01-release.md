@@ -99,25 +99,21 @@ ALLOW_ACC 是 v0.1 的实际门禁；enterRole 归属校验只阻断「同一进
 - tools/release/patch-m1001-spawns.py：m1001 出生点 7 格内不再放 4 级狼，5 只怪改为
   2 只 1 级在 9 格外 + 2 只 16~20 格外；否则 1 级新号出生 2 秒被围死（MuMu 实测）。
 
-## 5. S4 结果与阻塞（未封版）
+## 5. S4 结果（P0 已解，待全量门禁）
 
 已完成：隐私弹窗手点、自动填号、自动进 1 级角色、m1001 主城渲染、野外击杀与掉落。
 
 未通过：
-1. **背包已修、装备槽仍空**：
-   - 定位：客户端装备背包维度是 pteEquipBag=4（2/3 是 bodyEquip1/2 已穿页）。新手礼包原先放
-     bag 2，C2S_8 it=4 自然空；改放 bag 4 并重启服务端（直接改 world.json 必须 stop->edit->up，
-     否则内存态把文件覆盖回去）后，角色面板「装备」页已显示 2 件（剩余空间 2/48，截图 46）。
-   - 仍空：12 个装备槽与角色模型。用 C2S_52 真穿（tools/release/equip-kit.mjs：
-     kit-w 从 (4,0)->(2,0)、kit-s 从 (4,1)->(2,11)）返回 EQUIP_OK，服务端 bag2 已有两件，
-     重登后装备页回到 0/48、模型仍裸。
-   - 已试且无效：AuthPlayer.items 改为 12 槽下标数组（空槽 {} 占位）+ currEquipUse=2；
-     itemInfoOf 带 currEquip/currIndexX=bag；bagItemInfoOf 带 currEquip。均未改变 UI，
-     已回退这些未验证改动，避免污染 189/回放基线。
-   - 下一步（P0）：在客户端 PlayerData/EquipRoleSelector 打点，确认自身装备槽到底读
-     S2C_1 AuthPlayer.items 还是 S2C_8 it=2 的 itemsInfo[2]；再用官服 20261124-s1 的
-     S2C_1 players[0].items 原始帧逐字段比对（这是仓库里唯一可信的槽位形状真值）。
-2. **自动战斗会持续送死**：即使有 starter kit + shield，AFK 仍会被 1 级怪磨死；
+1. **背包/装备槽 P0 已解**：
+   - 客户端装备背包维度是 pteEquipBag=4（2/3 是 bodyEquip1/2 已穿页）。新手礼包原先放
+     bag 2，C2S_8 it=4 自然空；改放 bag 4 并 stop->edit->up 后，装备页显示 2 件（截图 46）。
+   - 根因：登录首批 C2S_8 在 ItemManager._init() 之前到达，initItemInfo 写入的 itemsInfo[2]
+     随后被 _init 清空；客户端打点确认 S2C_8 it=2 本身带 E01000001:2,0 与 E00000004:2,11。
+     修复：首批 C2S_8 延迟 1200ms 回包（后续翻包立即回）。
+   - 验证：C2S_52 将两件从 (4,0)/(4,1) 穿到 (2,0)/(2,11)，重登后角色模型持剑+盾、
+     装备槽显示 Lv1 两件（截图 71 / 74），装备持久化成立。
+   - 已回退：AuthPlayer.items 12 槽下标数组、currEquip/currIndexX 变体（均无必要）。
+2. **自动战斗会持续送死**：即使有 starter kit + shield，长时间 AFK 仍会被 1 级怪磨死；
    验收时需手动移动/喝药。是否把「自动战斗默认关」或「低血自动喝药」纳入 v0.1 需拍板。
 3. **弹窗噪音**：每次登录/复活弹「元旦限时礼包」「冒险指南」，自动化验收会被遮挡；
    建议 v0.1 服务端关闭 601/指南推送，或在客户端加 beta 关闭开关。

@@ -42,6 +42,11 @@ ANCHOR_PUBLIC = 'e.includes("192.168")?L.enterScene(v.main):L.enterScene(v.hot)'
 ANCHOR_ACCOUNT = 'S.isNotEmpty(t)?this.txtAccount.string=t:this.txtAccount.string=""'
 ANCHOR_ONLOAD = 'onLoad(){I.init(),this.btnLogin=this.node.getChildByName("btnLogin").getComponent(o),this.lbError.node.active=!1;'
 ANCHOR_ROLE = 'enterRoleDlg(){l.selectedRoleList.length>0?n.instance.showDlg(c.HomeEnterDlg):n.instance.showDlg(c.CreateRolesDlg)}'
+ANCHOR_ITEM_INIT = 'initItemInfo(t){this.itemsInfo[t.weidu]=new Array(k.getCountByIndexX(t.weidu)),t.items.forEach((t=>{this.setItemInfo(t.currIndexX,t.currIndexY,t)}))'
+ANCHOR_ITEM_ROLE = '2==this.weidu?t.equipList=D.getItemsInfo(this.weidu)'
+ANCHOR_ITEM_ROLE_Y = '2==this.weidu?t.equipList=y.getItemsInfo(this.weidu)'
+ANCHOR_EQUIP_CELL = 'updateEquipCell(){this.loadRemoteImg(Tt[this.weidu-2],this.bgSp);const t=D.getItemsInfo(this.weidu);'
+ANCHOR_EQUIP_CELL_B = 'updateEquipCell(){const t=B.getItemsInfo(this.weidu);this.changeBg();'
 
 
 def md5_bytes(data: bytes) -> str:
@@ -67,7 +72,7 @@ def compression_for(name: str) -> int:
     return zipfile.ZIP_STORED if Path(name).suffix.lower() in STORE_EXT else zipfile.ZIP_DEFLATED
 
 
-def apply_extra(hotfix_dir: Path, account: str, auto_enter: bool) -> None:
+def apply_extra(hotfix_dir: Path, account: str, auto_enter: bool, debug_items: bool = False) -> None:
     """在 R319 的 7 处补丁之上再打 4 处 v0.1 补丁（H/I/J/K），并同步 manifest。"""
     js = hotfix_dir / 'assets' / 'script' / 'index.js'
     text = js.read_text(encoding='utf-8')
@@ -93,6 +98,12 @@ def apply_extra(hotfix_dir: Path, account: str, auto_enter: bool) -> None:
         rep(ANCHOR_ROLE, 'enterRoleDlg(){if(l.selectedRoleList.length>0){'
             'l.selectedRoleId=l.selectedRoleList[0].id,this.login()}else n.instance.showDlg(c.CreateRolesDlg)}',
             'Patch K (auto first role)')
+    if debug_items:
+        rep(ANCHOR_ITEM_INIT, 'initItemInfo(t){console.log("[V01DBG] init bag",t.weidu,"n",t.items.length,t.items.slice(0,4).map(x=>x.tempId+":"+x.currIndexX+","+x.currIndexY)),this.itemsInfo[t.weidu]=new Array(k.getCountByIndexX(t.weidu)),t.items.forEach((t=>{this.setItemInfo(t.currIndexX,t.currIndexY,t)}))', 'Patch DBG items')
+        rep(ANCHOR_ITEM_ROLE, '2==this.weidu?(console.log("[V01DBG] role weidu",this.weidu,"eq2",(D.getItemsInfo(2)||[]).filter(Boolean).length),t.equipList=D.getItemsInfo(this.weidu))', 'Patch DBG role')
+        rep(ANCHOR_ITEM_ROLE_Y, '2==this.weidu?(console.log("[V01DBG] roleY weidu",this.weidu,"eq2",(y.getItemsInfo(2)||[]).filter(Boolean).length),t.equipList=y.getItemsInfo(this.weidu))', 'Patch DBG roleY')
+        rep(ANCHOR_EQUIP_CELL, 'updateEquipCell(){this.loadRemoteImg(Tt[this.weidu-2],this.bgSp);console.log("[V01DBG] cell weidu",this.weidu,"n",(D.getItemsInfo(this.weidu)||[]).filter(Boolean).length);const t=D.getItemsInfo(this.weidu);', 'Patch DBG cell')
+        rep(ANCHOR_EQUIP_CELL_B, 'updateEquipCell(){console.log("[V01DBG] cellB weidu",this.weidu,"n",(B.getItemsInfo(this.weidu)||[]).filter(Boolean).length);const t=B.getItemsInfo(this.weidu);this.changeBg();', 'Patch DBG cellB')
     js.write_text(text, encoding='utf-8')
     subprocess.run(['node', '--check', str(js)], check=True)
     man_path = hotfix_dir / 'project.manifest'
@@ -219,6 +230,7 @@ def main() -> int:
     ap.add_argument('--key-pass', default='android')
     ap.add_argument('--account', default='v01', help='无 lastAccount 时自动填入的 accId')
     ap.add_argument('--no-auto-enter', action='store_true', help='不自动点登录/不自动选首个角色')
+    ap.add_argument('--debug-items', action='store_true', help='客户端背包/装备槽打点（只用于排查）')
     ap.add_argument('--no-sign', action='store_true')
     ap.add_argument('--skip-hotfix-check', action='store_true')
     a = ap.parse_args()
@@ -241,7 +253,7 @@ def main() -> int:
     if a.skip_hotfix_check:
         cmd.append('--skip-check')
     subprocess.run(cmd, check=True)
-    apply_extra(hotfix_dir, a.account, not a.no_auto_enter)
+    apply_extra(hotfix_dir, a.account, not a.no_auto_enter, a.debug_items)
 
     unsigned = work / (out.stem + '-unsigned.apk')
     added = build_unsigned(base, res_dir, hotfix_dir, unsigned)
