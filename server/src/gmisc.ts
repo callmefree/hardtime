@@ -108,6 +108,25 @@ export function gmIsLocalAddr(addr: unknown): boolean {
   return false;
 }
 
+/**
+ * v0.1 D2：GM 发令口总开关 + accId 白名单。
+ *  - GM_ACCS 逗号分隔；命中即放行，**不受** ALLOW_GM / 对端网段影响（Docker NAT 后自测用）。
+ *  - ALLOW_GM=0 关闭网段放行；缺省视为 1，保持本地开发与 189/189 门禁旧行为。
+ *  - 网段判据仍走 gmIsLocalAddr（仅内网/本机）。
+ */
+export function gmAllowed(addr: unknown, accountId: unknown): boolean {
+  const acc = String(accountId ?? '').trim();
+  if (acc) {
+    const list = String(process.env.GM_ACCS ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (list.includes(acc)) return true;
+  }
+  if (String(process.env.ALLOW_GM ?? '1').trim() === '0') return false;
+  return gmIsLocalAddr(addr);
+}
+
 export function gmKnownCommands(): string[] {
   if (_gmCommands) return _gmCommands;
   const t = readTable('GameData.txt');

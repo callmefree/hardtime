@@ -147,6 +147,12 @@ export function attachResourceProxy(wss: { _server?: http.Server }): void {
     const file = localFor(urlPath);
     if (!file) { res.writeHead(403); return void res.end('forbidden'); }
     if (fs.existsSync(file) && fs.statSync(file).isFile()) return void serveFile(res, file, req, urlPath);
+    // v0.1：验收要求「断外网」也能证明快照自洽 —— 缺资源直接 404，绝不回源。
+    if (process.env.RES_PROXY_NO_UPSTREAM === '1') {
+      console.log(`[RES] 404 offline ${urlPath}`);
+      res.writeHead(404, { 'Content-Type': 'text/plain' });
+      return void res.end('404');
+    }
     fetchUpstream(ups, file, res, req, urlPath);
   });
   console.log(`[RES] proxy on (root=${ROOT})`);

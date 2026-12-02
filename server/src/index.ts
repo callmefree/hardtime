@@ -563,7 +563,7 @@ import { a4RedInt4, a4SpringVer } from './a4push.ts';
 // 第 189 轮 Batch-C3：组队招募收藏 / HJZC 伙伴方案 / 篝火 / 冒险任务 / 打断采集 纯逻辑
 import { bcParse, gouExpPayload, gouLootPayload, gouParseUpgrade, gouPayload, gouSkillPayload, gouStateOf, gouUpgrade, hjParseJoin, hjParseProgram, hjValidMap, mxAwardList, mxClaim, mxConfigRows, mxBuLuoConfigRows, mxSnapshotPayload, mxStateOf, mxTaskPayload, trIsCollected, trParse, trPayload, trRosterSize, trSetCollect } from './miscact.ts';
 // 第 189 轮 Batch-B1：13 个 C2S 缺口号的纯逻辑（归一化 / 校验 / 载荷形状 / 表访问）
-import { gmParseCommand, gmCommandAllow, gmKnownCommands, gmIsLocalAddr, gmEquipTabValid, gmNameCheck, gmNameTypeValid, gmGiftCodeCheck, gmFeedbackCheck, gmFeedbackTypeValid, gmLockToggleReq, gmMoveParse, gmMoveApply, gmCardCollectState, gmDecomposeItems, gmDeathSnapshot, gmAuctionServerIds, gmBossStatus, gmSweepCheck } from './gmisc.ts';
+import { gmParseCommand, gmCommandAllow, gmKnownCommands, gmAllowed, gmEquipTabValid, gmNameCheck, gmNameTypeValid, gmGiftCodeCheck, gmFeedbackCheck, gmFeedbackTypeValid, gmLockToggleReq, gmMoveParse, gmMoveApply, gmCardCollectState, gmDecomposeItems, gmDeathSnapshot, gmAuctionServerIds, gmBossStatus, gmSweepCheck } from './gmisc.ts';
 // 第 189 轮 Batch-A2：15 个角色状态 / 技能状态构造器（本轮接 46/72/86/90/113）
 import { csAttrStatistics, csCardAttrEntries, csCardItemList, csCardSj, csEyePets, csReleaseCondSkill, csStrengthVerList } from './charstate.ts';
 // 第 189 轮 Batch-A3：13 个「客户端有消费者但服务端不发」的 S2C 缺口载荷构造器
@@ -587,9 +587,12 @@ const GENERIC_SKIP = new Set([321, 401, 621, 696, 734]);
 
 const PORT = Number(process.env.PORT ?? 9100);
 const ROOT = '/workspace/hardtime';
-const LOGFILE = process.env.TRAFFIC_LOG ?? join(ROOT, 'captures', `traffic-${Date.now()}.jsonl`);
+const TRAFFIC_LOG_RAW = String(process.env.TRAFFIC_LOG ?? '').trim();
+/** v0.1：off / none / 0 / /dev/null 视为关闭 —— record() 直接返回，不序列化、不写盘。 */
+const TRAFFIC_OFF = ['off', 'none', '0', '/dev/null'].includes(TRAFFIC_LOG_RAW.toLowerCase());
+const LOGFILE = TRAFFIC_OFF ? '' : (TRAFFIC_LOG_RAW || join(ROOT, 'captures', `traffic-${Date.now()}.jsonl`));
 const WORLDFILE = process.env.WORLD_FILE ?? join(ROOT, 'server', 'data', 'world.json');
-mkdirSync(dirname(LOGFILE), { recursive: true });
+if (LOGFILE) mkdirSync(dirname(LOGFILE), { recursive: true });
 
 let nextConnId = 1;
 /** 领取邮件附件：写入背包并返回 ItemsResp.items 用的 ItemInfo 列表。 */
@@ -681,6 +684,7 @@ savefixStartup(world, WORLDFILE);
 const ts = () => new Date().toISOString().slice(11, 23);
 
 function record(kind: string, msgId: number, uuid: number, code: number | null, payload: Buffer, data: unknown) {
+  if (TRAFFIC_OFF || !LOGFILE) return;
   appendFileSync(LOGFILE, JSON.stringify({
     t: new Date().toISOString(), kind, msgId, uuid, code,
     name: kind === 'c2s' ? reqName(msgId) : respName(msgId),
@@ -12673,6 +12677,15 @@ const handlers: Record<number, Handler> = {
   // C2S_1 LoginAuthReq -> S2C_1 LoginAuthRes {openTime, serverTime, players[]}
   1: (d, ctx, uuid) => {
     const accountId = String(d?.accId ?? '');
+    // v0.1 D3：ALLOW_ACC 留空=局域网自由建号；非空=仅放行白名单 accId。
+    const allowAcc = String(process.env.ALLOW_ACC ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (allowAcc.length && !allowAcc.includes(accountId)) {
+      ctx.log(`auth deny account=${accountId || '-'} (ALLOW_ACC)`);
+      return ctx.send(1, null, -4, uuid);
+    }
     ctx.accountId = accountId;
     const players = world.listByAccount(accountId);
     // 第 282 轮：兜底救出卡在剧情图的存档。剧情看完（plotDone=2）却仍停在 jq1001 的档
@@ -12705,6 +12718,12 @@ const handlers: Record<number, Handler> = {
       vocation: Number(d?.vocation ?? 1),
       sex: Number(d?.sex ?? 1),
     });
+    // v0.1 D4：新号默认跳过主线剧情（plotDone=2），S2C_3.lookPlot 直接给 2。
+    if (process.env.NEW_ROLE_SKIP_PLOT === '1') {
+      p.plotDone = 2;
+      world.save();
+      ctx.log(`NEW ROLE skip plot ${p.id}`);
+    }
     ctx.log(`created ${p.id} ${p.name} race=${p.race} voc=${p.vocation}`);
     // 第 189 轮 Batch-B3c：创角请求自带邀请码（CreatePlayerReq.yqm），角色建好后落绑定。
     const yqmCode = String((d as { yqm?: unknown })?.yqm ?? '').trim().toUpperCase();
@@ -12749,7 +12768,27 @@ const handlers: Record<number, Handler> = {
       ctx.log(`RELOGIN 35 reject unknown role=${rid}`);
       return ctx.send(37, wvMapChangeRes(), -4, uuid);
     }
-    if (!ctx.accountId) ctx.accountId = String(d?.accId || p.accountId || '');
+    // v0.1 D3：重连握手必须与存档归属一致，且同样受 ALLOW_ACC 约束；
+    // 客户端 d.accId 只用于一致性校验，绝不作为新的身份来源。
+    const owner = String(p.accountId ?? '');
+    const claim = String(d?.accId ?? '');
+    const allowAcc = String(process.env.ALLOW_ACC ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (claim && claim !== owner) {
+      ctx.log(`RELOGIN 35 reject account mismatch claim=${claim} owner=${owner}`);
+      return ctx.send(37, wvMapChangeRes(), -4, uuid);
+    }
+    if (allowAcc.length && !allowAcc.includes(owner)) {
+      ctx.log(`RELOGIN 35 reject account=${owner} (ALLOW_ACC)`);
+      return ctx.send(37, wvMapChangeRes(), -4, uuid);
+    }
+    if (ctx.accountId && ctx.accountId !== owner) {
+      ctx.log(`RELOGIN 35 reject cross-account ${ctx.accountId} -> ${owner}`);
+      return ctx.send(37, wvMapChangeRes(), -4, uuid);
+    }
+    if (!ctx.accountId) ctx.accountId = owner;
     ctx.reconnectRoleId = p.id;
     ctx.log(`RELOGIN 35 ok role=${p.id} ${p.name} conn=#${ctx.connId} -> S2C_37`);
     ctx.send(37, wvMapChangeRes(), 0, 0);
@@ -14980,7 +15019,8 @@ const handlers: Record<number, Handler> = {
     const known = gmKnownCommands().includes(cmd.cmd) ? 1 : 0;
     // 第 190 轮：发令口只对内网/本机开放（用户口径）。非内网连接一律只记日志、不执行、不回错帧
     //（GmDlg 只上行不读回执，回 -1 也没有意义）。act=deny#<peer> 便于事后审计。
-    const local = gmIsLocalAddr(ctx.peer);
+    // v0.1 D2：ALLOW_GM=0 关网段放行；GM_ACCS 命中的 accId 例外放行（Docker NAT 后仍可自测）。
+    const local = gmAllowed(ctx.peer, ctx.accountId);
     let act = local ? 'log' : 'deny#' + (ctx.peer || '-');
     if (p && local) {
       const n = Math.max(0, Math.min(1_000_000, Math.trunc(Number(cmd.args[1] ?? cmd.args[0]) || 0)));
@@ -18336,6 +18376,16 @@ function enterRole(ctx: Ctx, id: string, uuid: number, opts?: { viaReconnect?: b
     const p = world.byId(id);
     if (!p) {
       ctx.log(`login for unknown role ${id}`);
+      return ctx.send(3, null, -4, uuid);
+    }
+    // v0.1 D3：角色归属校验 —— 当前连接必须先用 C2S_1/C2S_35 建立 accountId，
+    // 且只能进入该 accountId 名下的角色（防同进程内跨号enterRole）。
+    if (!ctx.accountId) {
+      ctx.log(`enter role ${id} denied: no account`);
+      return ctx.send(3, null, -4, uuid);
+    }
+    if (String(p.accountId ?? '') !== String(ctx.accountId)) {
+      ctx.log(`enter role ${id} denied: account ${ctx.accountId} != owner ${String(p.accountId ?? '-')}`);
       return ctx.send(3, null, -4, uuid);
     }
     clearLoginTimers(ctx);

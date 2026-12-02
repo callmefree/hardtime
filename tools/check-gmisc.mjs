@@ -129,6 +129,22 @@ ck('peer', '公网地址一律拒绝（8.8.8.8 / 2001:db8::1）', m.gmIsLocalAdd
 ck('peer', '空值/未定义/null 拒绝（拿不到对端就不放行）', m.gmIsLocalAddr('') === false && m.gmIsLocalAddr(undefined) === false && m.gmIsLocalAddr(null) === false);
 ck('peer', 'IPv6 链路本地/ULA 放行，公网 v6 拒绝', m.gmIsLocalAddr('fe80::1') === true && m.gmIsLocalAddr('fd00::abcd') === true && m.gmIsLocalAddr('2408:8000::1') === false);
 
+// ── v0.1 D2：ALLOW_GM / GM_ACCS（读进程 env，调用时求值） ──
+const envBak = { allow: process.env.ALLOW_GM, accs: process.env.GM_ACCS };
+process.env.ALLOW_GM = '0';
+process.env.GM_ACCS = 'test1, test2';
+ck('v01', 'ALLOW_GM=0：内网 + accId 空也拒', m.gmAllowed('192.168.1.5', '') === false);
+ck('v01', 'ALLOW_GM=0：GM_ACCS 命中时公网也放行', m.gmAllowed('8.8.8.8', 'test1') === true);
+ck('v01', 'ALLOW_GM=0：GM_ACCS 未命中时内网也拒', m.gmAllowed('192.168.1.5', 'other') === false);
+ck('v01', 'ALLOW_GM=0：GM_ACCS 精确匹配（前缀不算）', m.gmAllowed('192.168.1.5', 'test1x') === false);
+process.env.ALLOW_GM = '1';
+delete process.env.GM_ACCS;
+ck('v01', 'ALLOW_GM=1：内网放行、公网拒', m.gmAllowed('10.0.0.1', '') === true && m.gmAllowed('8.8.8.8', '') === false);
+delete process.env.ALLOW_GM;
+ck('v01', '缺省 ALLOW_GM=1（兼容旧门禁）', m.gmAllowed('127.0.0.1', '') === true && m.gmAllowed('1.1.1.1', '') === false);
+if (envBak.allow === undefined) delete process.env.ALLOW_GM; else process.env.ALLOW_GM = envBak.allow;
+if (envBak.accs === undefined) delete process.env.GM_ACCS; else process.env.GM_ACCS = envBak.accs;
+
 // ── 配置真读校验（证明没有硬编码假数据） ──
 const st = m.gmConfigStats();
 ck('cfg', 'GameData 29 行', st.gameData === 29);
