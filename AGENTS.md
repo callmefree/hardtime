@@ -1,0 +1,78 @@
+# AGENTS.md — hardtime 工程宪章（硬规则，无需解释即执行）
+
+> 本文件是仓库内的最高施工纪律，与用户口述指令冲突时以用户为准，其余情况以本文件为准。
+> 违反其中任何一条，改动一律视为未完成（哪怕门禁是绿的）。
+
+## 0. 三条总则
+
+1. **一次只做一件事**：1 个模块 = 1 次独立 git commit；不夹带无关改动（格式化、顺手修 Bug、注释重排）。
+2. **零行为变更**：结构搬运不改协议号、不改字段、不改发包顺序、不改数值判断。要改逻辑，另开一轮并写清依据。
+3. **先证据后动手**：任何「客户端会/不会这么做」的判断，必须先给出 `client-hot/` 的**文件名 + 行号**；给不出就是假设，按推断标注。
+
+## 1. 目录与环境隔离
+
+1. 临时日志、隔离服存档副本、抓包、截图一律写 `/workspace/.tmp/<任务名>/`；**严禁写入 `captures/` 与 `backups/`**。
+2. 起隔离服必须显式指定 `WORLD_FILE=<副本>` 与 `TRAFFIC_LOG=/workspace/.tmp/<任务名>/traffic.jsonl`；默认端口只用 9100(HOT)/19100(OLD) 或 9350+ 隔离段。
+3. **全量 `tools/acceptance.sh` 运行期间，严禁并发手工跑任何 e2e 探针**：会争抢共享端口，并搅乱共享 HOT 服里的公会/房间/组队状态，制造假红（r324 已实测两次）。
+4. 收尾清理：停掉所有 `server/src/index.ts` 进程、删临时 worktree、`git status` 必须干净再汇报。
+5. 容器内 `pgrep -x node` 不可靠（进程名是 `MainThread`）：按 `/proc/*/cmdline` 匹配，并**先排除 `$$`**，否则 kill 循环会杀掉自己。
+
+## 2. 模块化拆分铁律
+
+1. 新模块统一导出 `const handlers: Record<number, Handler> = { ... }`，并在 `export function registerXxx(deps: ServerDeps)` 里 `registerHandlers(handlers, 'modules/xxx.ts')`。
+2. 共享能力一律 `let foo = null as unknown as ServerDeps['foo'];` 在 `registerXxx` 里赋值；**处理器体与原 `index.ts` 逐字 0 差异**。
+3. **严禁 `D.xxx` 前缀改写**：会改动处理器体，且打红按原文匹配的源码守卫探针（`check-negcode-empty`、`check-chathist` 等）。
+4. **可变状态禁按值绑定**：凡 `index.ts` 里会被重新赋值的 `let`（如 `lastRawIds`），不得在 `register()` 时按值拷贝，必须经 `deps` 访问器函数读取（参考 `takeLastRawIds()`，这是 997 的唯一例外）。
+5. **import 别名必须保留**：`import { a as b }` 要生成 `import { a as b }`，不能按本地名直写（否则启动即 `does not provide an export named`）。
+6. 导出名用标准驼峰：`skill_talent` → `registerSkillTalent`（不是 `registerSkill_talent`）。
+7. `core/deps.ts`：只加**显式类型**字段，禁 `any`；禁把辅助函数复制粘贴进模块（要么进 deps，要么抽到 `core/`）。
+8. 依赖方向只能是 `modules -> core <- index`；模块**不得 import `index.ts`**。
+9. 搬完立刻从 `index.ts` 删除旧条目；同一号不得两处注册（router 遇到重复 msgId 直接抛错终止启动）。
+
+## 3. 逆向与改动纪律
+
+1. 协议/UI 行为改动前，先在 `client-hot/` 定位**精确行号**并在提交说明里写出；禁止「猜客户端会怎么处理」。
+2. 官方样本没有覆盖到的数值/文案，一律标注「本地设计值·非官方还原」；无样本的逻辑标 `inferred`。
+3. **严禁破坏四样本官服回放锚点**（`s1 / 1948 / relogin / 1902`）：改一处帧序就要跑 `tools/run-official-replay-all.sh` 证明 4/4。
+4. 源码守卫探针按「原文匹配」断言，改文案/改调用形态都会红；**先改探针再改代码**，不许为了变绿删断言。
+
+## 4. 强制门禁（每一步都要真跑，不许口头声称）
+
+### 4.1 单个模块搬完（缺一不可）
+
+1. `node --experimental-strip-types --check` 或 strip 全量（当前 203/203 全过）；
+2. `node tools/check-modules-wiring.mjs` → `MODULE_WIRING_OK`；
+3. `node tools/check-coverage-hot.mjs` → `VERDICT=COVERAGE_GATE_GREEN`（handlers 1065 / sends 1201 不得变）；
+4. `node tools/check-refactor-map.mjs` → `REFACTOR_MAP_OK`；
+5. `node tools/check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK`；
+6. 该模块的专项探针全绿；
+7. 逐字校验：模块内 handler 文本 vs 迁移前 `HEAD:index.ts`，差异必须为 0（例外须单独说明并写入文档）。
+
+### 4.2 每 2～3 个模块（批次关口）
+
+1. 起干净 HOT/OLD 服（各自独立 world 副本）后跑全量：
+   `RELAY_URL=ws://127.0.0.1:9100 HOT_PORT=9100 OLD_PORT=19100 LOG_DIR=/workspace/.tmp/<任务名>/acc bash tools/acceptance.sh`，必须 **189/189 且 `ACCEPTANCE_ALL_GREEN`**；
+2. `REPLAY_LOG_DIR=/workspace/.tmp/<任务名>/replay bash tools/run-official-replay-all.sh`，必须 **4/4**；
+3. 两项都绿才允许 push；红项必须定位到「回归 / 基线既有 / 环境」之一并写进汇报。
+
+### 4.3 真机口径
+
+1. **禁止只靠静态截图判通过**。真机结论必须同时具备：
+   - 流量序列（`TRAFFIC_LOG` 里的 c2s/s2c 帧序列）或 `captures/` 对照；
+   - `logcat` 零异常（无 JS TypeError / 无 SIGSEGV）；
+   - 重登 / 冷启动后的存档对账（`world.json` 字段与客户端显示一致）。
+2. 真机不通过就如实报「未复测/未通过」，不许用「应该没问题」结案。
+
+## 5. 汇报与文档
+
+1. 每轮汇报 ≤1000 字（防上游截断）：只写结论、commit、门禁数字、风险与下一步；细节进 `docs/`。
+2. 每批收尾只原地更新 `docs/STATUS.md`（唯一实时看板），不新开多份进度文档。
+3. 提交信息格式：`rNNN Sx: <动词> <对象> (<规模>), <保证>`，例：
+   `r324 S1: move shop module (91 handlers) out of index.ts, zero behavior change`。
+4. 发现新的踩坑结论（工具坑、探针假红、命名坑）→ 追加到 `docs/refactor-modules-plan.md` 对应批次小节，并在 `AGENTS.md` 里补一条硬规则。
+
+## 6. 已知不可做（冻结，不许「顺手」试试）
+
+1. 魔盒随机属性、年兽结算、跨服 42/43、技能改造 114-122、i18n 1795、客服码 779、团本许愿 724/725：**条件在仓库外或用户明确不做**，保持沉默即正确。
+2. 客户端天赋树空白、集合石 303「查看」：服务端已尽力，属客户端/样本侧限制，见 `docs/STATUS.md`「冻结边界」。
+3. `1833` 重复 handler：留到 `combat_scene` 批次统一处理，此前不许动。
