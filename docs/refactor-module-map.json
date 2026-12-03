@@ -1,6 +1,6 @@
 {
   "generatedAt": "2026-12-03T12:56:11.966Z",
-  "note": "Stage 0 机械清点：每个 C2S handler 归属唯一模块（对象字面量重复键按 last-wins 取生效项）。迁移时以本文件为准。",
+  "note": "Stage 0 机械清点：每个 C2S handler 归属唯一模块（对象字面量重复键按 last-wins 取生效项）。迁移时以本文件为准。（r324 Batch 3A：activity 245 → recharge_gift 61 + activity 184，共 14 个模块）",
   "duplicateHandlerIds": [
     {
       "id": 1833,
@@ -169,31 +169,23 @@
       ]
     },
     "activity": {
-      "handlerCount": 245,
-      "handlerLines": 2339,
+      "handlerCount": 184,
+      "handlerLines": 1702,
       "ids": [
         162,
-        426,
-        427,
-        430,
         451,
         452,
         453,
         481,
         482,
         483,
-        491,
-        492,
         495,
         496,
-        498,
         541,
         543,
         571,
         581,
         582,
-        603,
-        604,
         611,
         651,
         652,
@@ -201,31 +193,19 @@
         663,
         664,
         665,
-        666,
         669,
         670,
-        672,
-        673,
-        675,
-        676,
         731,
         732,
-        734,
-        735,
-        736,
-        737,
         738,
         740,
         741,
         742,
         743,
-        744,
         746,
         748,
         749,
         750,
-        756,
-        757,
         761,
         773,
         777,
@@ -233,10 +213,6 @@
         828,
         901,
         902,
-        903,
-        904,
-        905,
-        906,
         907,
         908,
         909,
@@ -247,11 +223,7 @@
         914,
         916,
         917,
-        918,
-        919,
         920,
-        921,
-        922,
         923,
         924,
         926,
@@ -259,15 +231,9 @@
         942,
         943,
         949,
-        995,
         1011,
         1311,
-        1313,
-        1314,
-        1315,
-        1316,
         1317,
-        1318,
         1319,
         1320,
         1321,
@@ -301,13 +267,8 @@
         1373,
         1431,
         1432,
-        1433,
-        1434,
         1435,
-        1436,
-        1437,
         1438,
-        1439,
         1441,
         1442,
         1443,
@@ -320,13 +281,8 @@
         1473,
         1481,
         1482,
-        1483,
-        1484,
         1485,
-        1486,
-        1487,
         1488,
-        1489,
         1490,
         1491,
         1492,
@@ -340,10 +296,6 @@
         1524,
         1525,
         1526,
-        1527,
-        1528,
-        1529,
-        1530,
         1533,
         1534,
         1535,
@@ -352,17 +304,12 @@
         1538,
         1571,
         1572,
-        1573,
-        1574,
-        1576,
-        1577,
         1578,
         1579,
         1581,
         1582,
         1583,
         1585,
-        1588,
         1651,
         1652,
         1653,
@@ -378,18 +325,14 @@
         1663,
         1664,
         1665,
-        1666,
         1667,
         1668,
         1669,
         1670,
         1689,
-        1751,
-        1752,
         1753,
         1754,
         1755,
-        1763,
         1857,
         1858,
         1859,
@@ -412,76 +355,71 @@
         2142,
         2143,
         2144,
-        2145,
-        2146,
-        2147,
-        2148,
         2149
       ],
       "ranges": [
         "162",
-        "426-427",
-        "430",
         "451-453",
         "481-483",
-        "491-492",
         "495-496",
-        "498",
         "541",
         "543",
         "571",
         "581-582",
-        "603-604",
         "611",
         "651-652",
-        "662-666",
+        "662-665",
         "669-670",
-        "672-673",
-        "675-676",
         "731-732",
-        "734-738",
-        "740-744",
+        "738",
+        "740-743",
         "746",
         "748-750",
-        "756-757",
         "761",
         "773",
         "777",
         "824",
         "828",
-        "901-914",
-        "916-924",
+        "901-902",
+        "907-914",
+        "916-917",
+        "920",
+        "923-924",
         "926-927",
         "942-943",
         "949",
-        "995",
         "1011",
         "1311",
-        "1313-1325",
+        "1317",
+        "1319-1325",
         "1328-1333",
         "1335-1341",
         "1343",
         "1345-1350",
         "1363",
         "1371-1373",
-        "1431-1439",
+        "1431-1432",
+        "1435",
+        "1438",
         "1441-1445",
         "1450",
         "1461",
         "1471-1473",
-        "1481-1494",
+        "1481-1482",
+        "1485",
+        "1488",
+        "1490-1494",
         "1513-1514",
-        "1521-1530",
+        "1521-1526",
         "1533-1538",
-        "1571-1574",
-        "1576-1579",
+        "1571-1572",
+        "1578-1579",
         "1581-1583",
         "1585",
-        "1588",
-        "1651-1670",
+        "1651-1665",
+        "1667-1670",
         "1689",
-        "1751-1755",
-        "1763",
+        "1753-1755",
         "1857-1859",
         "1861-1862",
         "1881-1883",
@@ -491,7 +429,108 @@
         "2044",
         "2046-2047",
         "2062-2064",
-        "2141-2149"
+        "2141-2144",
+        "2149"
+      ]
+    },
+    "recharge_gift": {
+      "handlerCount": 61,
+      "handlerLines": 637,
+      "ids": [
+        426,
+        427,
+        430,
+        491,
+        492,
+        498,
+        603,
+        604,
+        666,
+        672,
+        673,
+        675,
+        676,
+        734,
+        735,
+        736,
+        737,
+        744,
+        756,
+        757,
+        903,
+        904,
+        905,
+        906,
+        918,
+        919,
+        921,
+        922,
+        995,
+        1313,
+        1314,
+        1315,
+        1316,
+        1318,
+        1433,
+        1434,
+        1436,
+        1437,
+        1439,
+        1483,
+        1484,
+        1486,
+        1487,
+        1489,
+        1527,
+        1528,
+        1529,
+        1530,
+        1573,
+        1574,
+        1576,
+        1577,
+        1588,
+        1666,
+        1751,
+        1752,
+        1763,
+        2145,
+        2146,
+        2147,
+        2148
+      ],
+      "ranges": [
+        "426-427",
+        "430",
+        "491-492",
+        "498",
+        "603-604",
+        "666",
+        "672-673",
+        "675-676",
+        "734-737",
+        "744",
+        "756-757",
+        "903-906",
+        "918-919",
+        "921-922",
+        "995",
+        "1313-1316",
+        "1318",
+        "1433-1434",
+        "1436-1437",
+        "1439",
+        "1483-1484",
+        "1486-1487",
+        "1489",
+        "1527-1530",
+        "1573-1574",
+        "1576-1577",
+        "1588",
+        "1666",
+        "1751-1752",
+        "1763",
+        "2145-2148"
       ]
     },
     "shop": {
@@ -2818,19 +2857,19 @@
     },
     {
       "id": 426,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 11336,
       "lines": 4
     },
     {
       "id": 427,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 11340,
       "lines": 17
     },
     {
       "id": 430,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 11357,
       "lines": 19
     },
@@ -2914,13 +2953,13 @@
     },
     {
       "id": 491,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 13833,
       "lines": 25
     },
     {
       "id": 492,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 13858,
       "lines": 29
     },
@@ -2956,7 +2995,7 @@
     },
     {
       "id": 498,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 14455,
       "lines": 10
     },
@@ -3136,13 +3175,13 @@
     },
     {
       "id": 603,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 11415,
       "lines": 26
     },
     {
       "id": 604,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 11441,
       "lines": 9
     },
@@ -3298,7 +3337,7 @@
     },
     {
       "id": 666,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 5488,
       "lines": 8
     },
@@ -3316,25 +3355,25 @@
     },
     {
       "id": 672,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 5468,
       "lines": 1
     },
     {
       "id": 673,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 5469,
       "lines": 11
     },
     {
       "id": 675,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 5480,
       "lines": 4
     },
     {
       "id": 676,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 5484,
       "lines": 4
     },
@@ -3598,25 +3637,25 @@
     },
     {
       "id": 734,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 13735,
       "lines": 11
     },
     {
       "id": 735,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 13746,
       "lines": 30
     },
     {
       "id": 736,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 13776,
       "lines": 24
     },
     {
       "id": 737,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 13800,
       "lines": 21
     },
@@ -3658,7 +3697,7 @@
     },
     {
       "id": 744,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 10728,
       "lines": 19
     },
@@ -3694,13 +3733,13 @@
     },
     {
       "id": 756,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 10747,
       "lines": 18
     },
     {
       "id": 757,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 10765,
       "lines": 10
     },
@@ -3946,25 +3985,25 @@
     },
     {
       "id": 903,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 5366,
       "lines": 1
     },
     {
       "id": 904,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 4861,
       "lines": 5
     },
     {
       "id": 905,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 5367,
       "lines": 1
     },
     {
       "id": 906,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 4866,
       "lines": 5
     },
@@ -4030,13 +4069,13 @@
     },
     {
       "id": 918,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 7582,
       "lines": 6
     },
     {
       "id": 919,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 7588,
       "lines": 17
     },
@@ -4048,13 +4087,13 @@
     },
     {
       "id": 921,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 7617,
       "lines": 6
     },
     {
       "id": 922,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 7623,
       "lines": 19
     },
@@ -4330,7 +4369,7 @@
     },
     {
       "id": 995,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 5500,
       "lines": 6
     },
@@ -5188,25 +5227,25 @@
     },
     {
       "id": 1313,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 6388,
       "lines": 6
     },
     {
       "id": 1314,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 6394,
       "lines": 16
     },
     {
       "id": 1315,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 6410,
       "lines": 6
     },
     {
       "id": 1316,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 6416,
       "lines": 17
     },
@@ -5218,7 +5257,7 @@
     },
     {
       "id": 1318,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 6439,
       "lines": 21
     },
@@ -5638,13 +5677,13 @@
     },
     {
       "id": 1433,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 5434,
       "lines": 1
     },
     {
       "id": 1434,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 5446,
       "lines": 5
     },
@@ -5656,13 +5695,13 @@
     },
     {
       "id": 1436,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 5435,
       "lines": 1
     },
     {
       "id": 1437,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 5456,
       "lines": 5
     },
@@ -5674,7 +5713,7 @@
     },
     {
       "id": 1439,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 5461,
       "lines": 7
     },
@@ -5764,13 +5803,13 @@
     },
     {
       "id": 1483,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 7015,
       "lines": 6
     },
     {
       "id": 1484,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 7021,
       "lines": 14
     },
@@ -5782,13 +5821,13 @@
     },
     {
       "id": 1486,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 7044,
       "lines": 6
     },
     {
       "id": 1487,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 7050,
       "lines": 14
     },
@@ -5800,7 +5839,7 @@
     },
     {
       "id": 1489,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 7070,
       "lines": 14
     },
@@ -5926,25 +5965,25 @@
     },
     {
       "id": 1527,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 6759,
       "lines": 2
     },
     {
       "id": 1528,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 6761,
       "lines": 13
     },
     {
       "id": 1529,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 6774,
       "lines": 2
     },
     {
       "id": 1530,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 6776,
       "lines": 10
     },
@@ -6112,25 +6151,25 @@
     },
     {
       "id": 1573,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 6212,
       "lines": 3
     },
     {
       "id": 1574,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 6215,
       "lines": 5
     },
     {
       "id": 1576,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 6200,
       "lines": 1
     },
     {
       "id": 1577,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 6220,
       "lines": 5
     },
@@ -6178,7 +6217,7 @@
     },
     {
       "id": 1588,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 6272,
       "lines": 8
     },
@@ -6448,7 +6487,7 @@
     },
     {
       "id": 1666,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 5496,
       "lines": 4
     },
@@ -6658,13 +6697,13 @@
     },
     {
       "id": 1751,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 5314,
       "lines": 7
     },
     {
       "id": 1752,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 5321,
       "lines": 14
     },
@@ -6694,7 +6733,7 @@
     },
     {
       "id": 1763,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 7715,
       "lines": 7
     },
@@ -7930,25 +7969,25 @@
     },
     {
       "id": 2145,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 5888,
       "lines": 7
     },
     {
       "id": 2146,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 5895,
       "lines": 23
     },
     {
       "id": 2147,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 5918,
       "lines": 7
     },
     {
       "id": 2148,
-      "module": "activity",
+      "module": "recharge_gift",
       "line": 5925,
       "lines": 14
     },

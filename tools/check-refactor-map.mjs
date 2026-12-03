@@ -8,14 +8,14 @@
 //   1. 清单里每个 id 都必须是当前真实存在的 handler（不能提前登记未迁移的号）；
 //   2. 真实 handler 不能漏登记（新加 handler 必须同步清单）；
 //   3. 同一 id 在清单里只能出现一次；
-//   4. 模块名必须属于约定的 13 个模块。
+//   4. 模块名必须属于约定的 14 个模块（r324 Batch 3A 起把 activity 拆成 recharge_gift + activity）。
 import fs from 'fs';
 import path from 'path';
 import { scanHandlerTable } from './lib/server-src.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const MAP_FILE = path.join(ROOT, 'docs/refactor-module-map.json');
-const MODULES = ['auth', 'gm', 'social', 'activity', 'shop', 'blacksmith', 'skill_talent', 'bag_equip', 'guild', 'task', 'fuben_room', 'combat_scene', 'misc'];
+const MODULES = ['auth', 'gm', 'social', 'activity', 'recharge_gift', 'shop', 'blacksmith', 'skill_talent', 'bag_equip', 'guild', 'task', 'fuben_room', 'combat_scene', 'misc'];
 
 const map = JSON.parse(fs.readFileSync(MAP_FILE, "utf8"));
 const real = scanHandlerTable();

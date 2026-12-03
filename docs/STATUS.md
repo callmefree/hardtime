@@ -8,7 +8,7 @@
 |---|---|---|
 | HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r324 Batch 2 收尾 |
 | 本地服 `index.ts` 行数 | 15,237 | r324 Batch 2 |
-| 模块化进度 | 6 / 13 模块已搬（306 / 1065 handler，28.7%） | r324 Batch 2 |
+| 模块化进度 | 6 / 14 模块已搬（306 / 1065 handler，28.7%）；activity 已拆为 recharge_gift(61) + activity(184) | r324 Batch 3A 前置 |
 | 覆盖率 | C2S 1002/1007（99.5%）、S2C 822/846（97.2%），handlers 1065 / sends 1201 | r324 Batch 2 |
 | 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN` | r324 Batch 2 |
 | 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（s1 / 1948 / relogin / 1902） | r324 Batch 2 |
@@ -21,13 +21,13 @@
 | 语法/类型剥离 | 逐文件 `stripTypeScriptTypes` | 全过（当前 203/203） |
 | 模块接线 | `node tools/check-modules-wiring.mjs` | `MODULE_WIRING_OK` |
 | 覆盖率 | `node tools/check-coverage-hot.mjs` | `VERDICT=COVERAGE_GATE_GREEN`，handlers 1065 / sends 1201 |
-| 拆分清单 | `node tools/check-refactor-map.mjs` | `REFACTOR_MAP_OK handlers=1065 modules=13` |
+| 拆分清单 | `node tools/check-refactor-map.mjs` | `REFACTOR_MAP_OK handlers=1065 modules=14` |
 | 协议兼容 | `node tools/check-proto-compat-full.mjs` | `PROTO_COMPAT_FULL_OK blocked_signals=0` |
 | 负数/空帧 | `check-negcode-empty` / `check-empty-payload` | 162/162、20/20 |
 | 全量联机 | `bash tools/acceptance.sh`（`RELAY_URL=ws://127.0.0.1:9100`） | 189/189 |
 | 回放 | `bash tools/run-official-replay-all.sh` | 4/4 |
 
-## 3. 模块拆分进度（13 模块 / 1065 handler）
+## 3. 模块拆分进度（14 模块 / 1065 handler）
 
 | 模块 | handler | 状态 | commit / 备注 |
 |---|---:|---|---|
@@ -38,7 +38,8 @@
 | shop | 91 | ✅ 已搬 | `63bf1b2`（997 `lastRawIds` 唯一例外） |
 | blacksmith | 27 | ✅ 已搬 | `103d91d` |
 | skill_talent | 52 | ✅ 已搬 | `5a9f569` |
-| activity | 245 | 待搬 | 日常、签到、节日与运营活动（计划下一步再拆出 recharge_gift） |
+| activity | 184 | 待搬 | 日常、签到、节日与运营活动（r324 已从 245 拆出付费面） |
+| recharge_gift | 61 | 待搬 | 充值/首充/累充/VIP/尊享/限时礼包/战令/基金/购买次数 |
 | bag_equip | 80 | 待搬 | 下一批起点（51/52 已在 blacksmith，此模块是格子/背包/穿戴） |
 | guild | 148 | 待搬 | Batch 3A 第二棒 |
 | task | 32 | 待搬 | |
@@ -61,9 +62,9 @@
 
 ## 5. 下一步（入口）
 
-1. 先把 `activity`（245）拆成 `recharge_gift` + `activity`，再开始 `bag_equip`（80）→ `guild`（148）；每个模块独立 commit + 单模块门禁链。
+1. **Batch 3A**：`bag_equip`（80）→ `guild`（148），每个模块独立 commit + 单模块门禁链。
 2. 两者搬完 → 全量 `acceptance.sh`（189/189）+ 四样本回放（4/4）→ 回填本表 → push。
-3. **Batch 3B**：`recharge_gift` → `activity`。
+3. **Batch 3B**：`recharge_gift`（61）→ `activity`（184）。
 4. 之后：`task`（32）→ `fuben_room`（165）→ `combat_scene`（78，含 1833）→ `auth`（11，最敏感，最后做）。
 
 ## 6. 复跑命令（复制即用）
