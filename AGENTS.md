@@ -24,7 +24,7 @@
 3. **严禁 `D.xxx` 前缀改写**：会改动处理器体，且打红按原文匹配的源码守卫探针（`check-negcode-empty`、`check-chathist` 等）。
 4. **可变状态禁按值绑定**：凡 `index.ts` 里会被重新赋值的 `let`（如 `lastRawIds`），不得在 `register()` 时按值拷贝，必须经 `deps` 访问器函数读取（参考 `takeLastRawIds()`，这是 997 的唯一例外）。
 5. **import 别名必须保留**：`import { a as b }` 要生成 `import { a as b }`，不能按本地名直写（否则启动即 `does not provide an export named`）。
-6. 导出名用标准驼峰：`skill_talent` → `registerSkillTalent`（不是 `registerSkill_talent`）。
+6. 导出名用标准驼峰：`skill_talent` → `registerSkillTalent`（不是 `registerSkill_talent`）；若与既有导出重名（如 `guildsync.registerGuild`），改用 `registerXxxHandlers` 并在文件头注释写明原因。
 7. `core/deps.ts`：只加**显式类型**字段，禁 `any`；禁把辅助函数复制粘贴进模块（要么进 deps，要么抽到 `core/`）。
 8. 依赖方向只能是 `modules -> core <- index`；模块**不得 import `index.ts`**。
 9. 搬完立刻从 `index.ts` 删除旧条目；同一号不得两处注册（router 遇到重复 msgId 直接抛错终止启动）。

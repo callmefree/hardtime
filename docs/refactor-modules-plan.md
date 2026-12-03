@@ -368,3 +368,38 @@ Stage 0 结果记录：
 
 同步改动：`docs/refactor-module-map.json`（modules 13 → 14、handlers[].module 逐号改挂）、`tools/check-refactor-map.mjs` 的 `MODULES` 常量、`docs/STATUS.md` 的进度表。门禁 `REFACTOR_MAP_OK handlers=1065 modules=14`。
 
+## 11. Batch 3A 执行记录（bag_equip / guild，r324）
+
+前置：`activity`（245）已按「客户端消费面」拆成 `recharge_gift`（61）+ `activity`（184），模块数 13 → 14（见 §10）。
+
+| 模块 | commit | handler | 模块行数 | 迁移后 index.ts | deps.ts 行数 |
+|---|---|---:|---:|---:|---:|
+| `modules/bag_equip.ts` | `35c70d9` | 80 | 1,559 | 13,863 | 184 |
+| `modules/guild.ts` | `f7a7c90` | 148 | 1,890 | 12,274 | 212 |
+
+- `index.ts`：15,237 → **12,274**（本批 -2,963）；Stage 0 起 **19,974 → 12,274（-7,700，-38.5%）**。
+- `core/deps.ts`：153 → 212 行（本批 +28 个字段：bag_equip 15、guild 13，全部显式类型、无 `any`）。
+- 逐字校验（对上一提交的 `HEAD:index.ts`）：bag_equip 1,300 行（唯一例外 89，见下）、guild 1,423 行（差异 0）。
+- 模块进度：**8 / 14**（534 / 1065 handler，50.1%）。
+
+### 11.1 第二处 `lastRawIds` 例外（89 批量分解）
+
+`89` 与 997 同源：原实现 `const rawIds = lastRawIds; lastRawIds = [];`。同样不能按值绑定，改成 `const rawIds = takeLastRawIds();`（取整个数组后清空，语义等价）。这是全仓最后一处直接读 `lastRawIds` 的 handler，其余号不受影响。
+
+### 11.2 新增坑：导出名与既有导出冲突
+
+`guild` 模块按规范导出 `registerGuild`，但 `index.ts` 已经从 `guildsync.ts` 引入了同名函数 ⇒ 启动即 `Identifier 'registerGuild' has already been declared`（`node --check` 也拦不住跨文件重名，只有真启动才炸）。修法：模块导出改 `registerGuildHandlers`，并在文件头写明原因；该条已写进 `AGENTS.md §2.6`。
+
+### 11.3 探针口径补充
+
+- `check-bank`：本树 35/39，**基线（`0c9c324`）同样 35/39**，红在「551 存入 bag=6 / slot 全局序号」「555 清空页 del+add」四项 —— 依赖 `world.json` 里的仓库页解锁态，属夹具既有红，非回归。
+- `check-guildskill`：默认按 OLD 表连 9100，需自备 OLD 服（`TABLE=old PORT=19100`）；不在 acceptance 套件内。
+- 其余 guild/bag 专项全绿：`check-guild` / `check-guildmine` / `check-guildboss` / `check-guildwar` / `check-guild-long` / `check-guildlong2` / `check-guildlongdmg`(37/37) / `check-guildroompush` / `check-guildjintie` / `check-guilddonate`(34/34) / `check-baoshi-e2e`(59/59) / `check-slot-sync`(71/71) / `check-equip-slot`(24/24) / `check-equiprandom`(16/16) / `check-equipcompare` / `check-quickbar` / `check-decompose` / `check-baoshi`(84/84)。
+
+### 11.4 本批门禁结果
+
+- `stripTypeScriptTypes`：205/205（含 8 个模块）。
+- `COVERAGE_GATE_GREEN`：c2s 1002/1007、s2c 822/846、handlers **1065**、sends 1201。
+- `REFACTOR_MAP_OK handlers=1065 modules=14`；`PROTO_COMPAT_FULL_OK blocked_signals=0`；`MODULE_WIRING_OK modules=8`。
+- `acceptance.sh`：**189/189 `ACCEPTANCE_ALL_GREEN`**。
+- 四样本回放：**`OFFICIAL_REPLAY_ALL_GREEN pass=4 fail=0 profiles=s1 1948 relogin 1902`**。
