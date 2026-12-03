@@ -132,4 +132,15 @@ export interface ServerDeps extends SendApi {
   zunXiangIds(): string[];
   /** 帧解析时捞到的原始 id 列表（无 req 体型的号靠它取参）；取出后清空 index 侧副本。 */
   takeLastRawIds(): string[];
+  // ── Batch 2 / blacksmith 起用：强化/锻造/分解/坐骑信息 ──────────────────────────
+  /** 冷启动提示（source 区分入口：1344 主界面 / lookPlot 查看他人）。 */
+  noteColdStart(ctx: Ctx, source: '1344' | 'lookPlot'): void;
+  /** 锻造回显：把当前装备的锻造/继承状态推回客户端。 */
+  pushForgeEcho(ctx: Ctx, p: PlayerRecord, it: ItemRecord, uuid?: number): void;
+  /** 坐骑信息推送（S2C 号与时序由 index.ts 决定）。 */
+  pushMountInfo(ctx: Ctx, p: PlayerRecord, uuid?: number): void;
+  /** 某维度/部位的当前强化等级。 */
+  strengthLvOf(p: PlayerRecord, weidu: number, part: number): number;
+  /** 强化总览载荷（S2C_72）。 */
+  strengthVerPayload(p: PlayerRecord): Record<string, unknown>;
 }
