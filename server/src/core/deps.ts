@@ -1,17 +1,19 @@
-// 服务端共享能力接口（Stage 0 只定义形状，不接线）。
+// 服务端共享能力接口（Stage 1 起按模块实际用量逐批扩充）。
 //
 // 目标：modules/*.ts 不再直接 import index.ts（那会形成循环），而是由 index.ts 在启动时
 // 构造一个 ServerDeps 传进每个模块的 register(deps)。模块内所有「跨模块能力」都从这里取：
 //   - world / liveCtxs：存档与在线连接集合；
-//   - send / push / ack：单连接回包三件套（rollback 点：转发到 Ctx 上的同名方法）；
+//   - send / push / ack / ackCode：单连接回包四件套（rollback 点：转发到 Ctx 上的同名方法）；
 //   - pushAttrs / addItems / enterMapAt：属性变更、入包、换图的公共后置动作；
 //   - broadcast*：房间/公会/场景的扇出。
 //
 // 约束：本文件不允许 import 任何 server/src 下的实现文件（只用 import type），否则依赖图会
 // 从「modules -> core <- index」退化成「modules <-> index」。
 import type { Ctx } from './types.ts';
-import type { PlayerRecord, World } from '../store.ts';
+import type { ItemRecord, PlayerRecord, World } from '../store.ts';
 import type { RoomState } from '../rooms.ts';
+import type { GjRun } from '../tuoguanstate.ts';
+import type { MotaState } from '../mota.ts';
 
 /** 单连接回包/推送/空 ack：等价于 ctx.send / ctx.push / ctx.ack，抽出来是为了模块不依赖 Ctx 类。 */
 export interface SendApi {
@@ -42,4 +44,40 @@ export interface ServerDeps extends SendApi {
   broadcast(msgId: number, body: Record<string, unknown> | null, filter?: (c: Ctx) => boolean): number;
   /** 存档落盘（等价 world.save()；单独列出来是为了模块不直接拿 world 时也能存档）。 */
   save(): void;
+
+  // ── Batch 1 / gm 起用：带 code 的回执与钱包/背包后置推送 ──────────────────────────
+  /** 带 code 的回执：code=0 等价 ctx.ack，非 0 走 ctx.push(msgId, null, code, uuid)（index.ts 的 ackCode）。 */
+  ackCode(ctx: Ctx, msgId: number, code: number, uuid?: number): void;
+  /** 背包里某 tempId 的总数量（跨所有背包维度）。 */
+  countItem(p: PlayerRecord, tempId: string): number;
+  /** 批量扣道具：任一项不足则整体失败并返回 false（不改动存档）。 */
+  consumeItems(p: PlayerRecord, need: Array<{ tempId: string; count: number }>): boolean;
+  /** 按 tempId 推 S2C_33 入包/出包行（addList/delList/uptList）。 */
+  pushItemStock(ctx: Ctx, p: PlayerRecord, tempId: string): void;
+  /** 背包行 ItemInfo 组装（含装备明细/锁/绑定等），opts.forList 决定是否带 createTime。 */
+  bagItemInfoOf(
+    it: ItemRecord,
+    bag: number,
+    slot: number,
+    createdAt: number | string,
+    opts?: { forList?: boolean; withTar?: boolean },
+  ): Record<string, unknown>;
+  /** 入包到 0 号背包并推 S2C_33（等价 addItemToBag 的 0 号分支）。 */
+  pushBag0(ctx: Ctx, tempId: string, count: number): void;
+  /** 代金券/源晶等「框架发放」入包口：10002/10004 走货币，I 前缀装备走背包，其余拒绝。 */
+  grantFwItem(ctx: Ctx, tempId: string, count: number): boolean;
+  /** 通用入包口（含羁绊等 onGet 钩子），返回是否成功。 */
+  addItemToBag(ctx: Ctx, tempId: string, count: number): boolean;
+  /** 推 money 双键（10001/10002）。 */
+  pushMoneyAll(ctx: Ctx, p: PlayerRecord, uuid?: number): void;
+  /** 推 gold 双键（10003/10004）。 */
+  pushGoldAll(ctx: Ctx, p: PlayerRecord, uuid?: number): void;
+  /** 已穿装备（bag 2/3）的平均等级，用于属性面板 equipLv。 */
+  equipLvOf(p: PlayerRecord): number;
+  /** 复活并重推血量（reason 只进日志）。 */
+  revivePlayer(ctx: Ctx, reason: string, uuid?: number): void;
+  /** 停挂机（run 缺省取当前玩家托管状态）。 */
+  armGuaJiStop(ctx: Ctx, run?: GjRun): void;
+  /** 魔塔 tick 并推公告，返回状态是否变化。 */
+  motaTickNotice(st: MotaState, trigger: Ctx): boolean;
 }
