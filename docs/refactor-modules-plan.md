@@ -462,3 +462,79 @@ Stage 0 结果记录：
 | 第 2 轮（`/workspace/.tmp/b3b/acc3`，全新 HOT/OLD + 全新 world 副本） | **189/189 `ACCEPTANCE_ALL_GREEN`** | 无 | 收尾基准 |
 
 复跑命令（本轮实跑）：`RELAY_URL=ws://127.0.0.1:9100 HOT_PORT=9100 OLD_PORT=19100 LOG_DIR=/workspace/.tmp/b3b/acc3 bash tools/acceptance.sh`；回放 `REPLAY_LOG_DIR=/workspace/.tmp/b3b/replay bash tools/run-official-replay-all.sh`。
+## 13. Batch 4A 执行记录（task / fuben_room，r326–r327）
+
+| 模块 | commit | handler | 模块行数 | 迁移后 index.ts | deps.ts 行数 |
+|---|---|---:|---:|---:|---:|
+| `modules/task.ts` | `9377228` | 32 | 582 | 9,470 | 254 |
+| `modules/fuben_room.ts` | `ed07da3` | 165 | 2,244 | 7,545 | 316 |
+
+- `index.ts`：9,948 → **7,545**（本批 -2,403）；Stage 0 起 **19,974 → 7,545（-12,429，-62.2%）**。
+- `core/deps.ts`：242 → 316 行（+34 字段：task 5、fuben_room 29，全部显式类型、无 `any`）。
+- `core/types.ts`：143 → 152 行（`SpawnPoint` 从 index.ts 移入，纯类型；index.ts 改为 import type）。
+- 逐字校验：task 484 行、fuben_room 1,950 行，差异 **0**（fuben_room 的 1833 见 13.2）。
+- 注册集核对：task 32/32、fuben_room 165/165；`MODULE_WIRING_OK modules=12`。
+- 模块进度：**12 / 14**（976 / 1065 handler，91.6%）。
+
+### 13.1 fuben_room ↔ combat_scene 边界（搬迁前梳理）
+
+两个模块的 handler 依赖集合（生成器实测）交集 **13 个**，全部经 `core/deps.ts` 注入，两边都不 import 对方：
+
+`ackCode addItemToBag broadcastCopyViewAt consumeItems countItem ctxsOfPlayer enterMapAt grantFwItem grantSignItems isCopyMap leaveRoomInstanceOnExit liveCtxs world`
+
+分工口径（本轮落地）：
+
+| 能力 | 归属 | 说明 |
+|---|---|---|
+| 地图实例 / AOI / 刷怪 / 击杀结算 / 掉落归属 | `combat_scene`（Batch 4B 搬） | 仍在 index.ts，本批不动 |
+| 房间生命周期（建/申/入/踢/散/开本）、房态扇出、副本视图载荷 | `fuben_room`（本批已搬） | `fubenJoin/fubenStart/fubenExit/fubenDissolve/maybeLaunchRoom/broadcastCopyViewAt` 经 deps 调用 |
+| 切图入口 `enterMapAt`、离开房间实例 `leaveRoomInstanceOnExit` | index.ts（deps） | 两模块共用，单一实现 |
+| 魔塔（`broadcastMota/motaPeerList/motaViewsByIds/motaNoticeOne`）、年兽 `replyNianShou`、战利品台账 `fbAlloc*` | index.ts（deps） | fuben_room 只调不实现 |
+
+结论：**没有把任何辅助函数复制进模块**；共享函数一律由 index.ts 实现、经 `ServerDeps` 显式类型暴露。Batch 4B 搬 `combat_scene` 时，这 13 个字段继续复用，不需要二次改动 `fuben_room`。
+
+### 13.2 `1833` 重复键（按计划在本批处理）
+
+`1833` 在旧 handlers 表里有两处（对象字面量 last-wins ⇒ 第 1 处不可达）：
+
+- 第 1 处（WorldBoss 红点，`wbRedPayload`）：死代码，随本次迁移**删除**；
+- 第 2 处（主界面红点，`isHot()` + `mhWordBossPayload`）：生效项，搬进 `modules/fuben_room.ts`。
+
+迁移后 `router` 只注册一份（启动验证 `listening` 正常，`MODULE_WIRING_OK` 与 `COVERAGE handlers=1065` 均未变）。
+
+### 13.3 本批踩到的两个坑
+
+1. **`const` 声明顺序 / TDZ**：`PLOT_HOME_MAP` 原本声明在 `serverDeps` 构造点之后，handler 里惰性引用没事，一旦变成 `deps.PLOT_HOME_MAP` 就在启动时抛 `ReferenceError: Cannot access 'PLOT_HOME_MAP' before initialization`。修法是把这行 `const` 上移到 `serverDeps` 之前（纯字面量，零行为变更）。后续任何「常量进 deps」都要先看声明位置。
+2. **切片脚本按 id 建 end 表**：`1833` 两处同 id 时，第一处的切片被拉到第二处末尾（多出 3 行 `1833`），生成器随后会重复注册。修法：`end` 按「表项序号」而不是按 id 记；重复 id 另走「保留生效项、删除死代码」的白名单步骤。
+
+### 13.4 探针口径（基线既有红，非回归）
+
+基线 = `a077b30` 独立 worktree（`node_modules` 软链 + `server/data` 副本）同命令复跑：
+
+| 探针 | 当前树 | 基线 `a077b30` |
+|---|---|---|
+| `check-damijing` | 26/28 | 26/28 |
+| `check-fubenewai` | 24/25 | 24/25 |
+| `check-teamfbactivity` | 11/12 | 11/12 |
+
+`check-fubenflow` 需 `--unit`（127/127 绿）；`check-tuoguan404` 裸跑 18/31 是因为缺 `GUAJI_CAP_MS/GUAJI_INFO_DELAY_MS`，权威跑法 `run-tuoguan404-e2e.sh` 为 **31/31**。
+
+### 13.5 本批门禁结果
+
+- `stripTypeScriptTypes`：209/209（含 12 个模块）。
+- `COVERAGE_GATE_GREEN`：c2s 1002/1007、s2c 822/846、handlers **1065**、sends 1201。
+- `REFACTOR_MAP_OK handlers=1065 modules=14`；`PROTO_COMPAT_FULL_OK blocked_signals=0`；`MODULE_WIRING_OK modules=12`。
+- 全量 `acceptance.sh`：**189/189 `ACCEPTANCE_ALL_GREEN`**（全新 HOT/OLD + 全新 world 副本，一次通过）。
+- 四样本回放：见 13.6。
+
+### 13.6 关口验收
+
+复跑命令（本轮实跑）：
+
+```bash
+RELAY_URL=ws://127.0.0.1:9100 HOT_PORT=9100 OLD_PORT=19100 LOG_DIR=/workspace/.tmp/b4a/acc bash tools/acceptance.sh
+REPLAY_LOG_DIR=/workspace/.tmp/b4a/replay bash tools/run-official-replay-all.sh
+```
+
+- 全量：`SUMMARY pass=189 fail=0` → `ACCEPTANCE_ALL_GREEN`（日志 `/workspace/.tmp/b4a/acc`）。
+- 回放：**`OFFICIAL_REPLAY_ALL_GREEN pass=4 fail=0 profiles=s1 1948 relogin 1902`**（日志 `/workspace/.tmp/b4a/replay`）。
