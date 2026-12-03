@@ -15,6 +15,8 @@ import type { RoomState } from '../rooms.ts';
 import type { GjRun } from '../tuoguanstate.ts';
 import type { MotaState } from '../mota.ts';
 import type { LookupPlayer } from '../lookup.ts';
+import type { Listing } from '../auction.ts';
+import type { B4Result } from '../b4misc.ts';
 
 /** 单连接回包/推送/空 ack：等价于 ctx.send / ctx.push / ctx.ack，抽出来是为了模块不依赖 Ctx 类。 */
 export interface SendApi {
@@ -101,4 +103,33 @@ export interface ServerDeps extends SendApi {
   lookupRows(): LookupPlayer[];
   /** 邮件附件入包，返回发放明细行（形状由 index.ts 决定，模块只做透传）。 */
   mailClaimItems(ctx: Ctx, m: MailRecord): unknown[];
+  // ── Batch 2 / shop 起用：商城/拍卖/仓库/日常事件/累充钱包 ────────────────────────
+  /** 仓库存入（addCangPinItem）：写进仓库维度，返回是否成功。 */
+  addCangPinItem(ctx: Ctx, tempId: string, count: number): boolean;
+  /** 拍卖行当前挂牌（world.auction() 的活引用；调用方可直接 push 新挂牌）。 */
+  auctionAll(): Listing[];
+  /** 我的出售载荷（S2C_166/164/161 的 pmList 部分）。 */
+  auctionMine(ctx: Ctx): Record<string, unknown>;
+  /** 拍卖分页载荷（S2C_163/171 的 pmList/pmUnionList/totalCount）。 */
+  auctionPage(ctx: Ctx, d: unknown): Record<string, unknown>;
+  /** 市场变更扇出：给其他在线连接各推一帧 S2C_163（载荷按各自 player.id 单独算）。 */
+  broadcastAuction(trigger: Ctx): void;
+  /** B4 事务提交（账本/发放/状态落库 + 后续推送），等价 index.ts 的 b4Commit。 */
+  b4Commit(ctx: Ctx, p: PlayerRecord, r: B4Result): void;
+  /** 日常事件 → S2C_423 逐行进度推送，返回命中的行数。 */
+  dailyPush(ctx: Ctx, key: string): number;
+  /** 红点刷新扇出。 */
+  pushRedPoint(ctx: Ctx): void;
+  /** 推 wallet 四键（10001/10002 同值、10003/10004 同值）。 */
+  pushWalletAll(ctx: Ctx, p: PlayerRecord, uuid?: number): void;
+  /** 玩家某 tempId 的现存数量（充值礼包 countOf 注入用）。 */
+  rcCountOf(p: PlayerRecord, tempId: string): number;
+  /** 本地模拟充值成功后的同步推送：475 → 478/1612 槽位 → 479 角标。 */
+  rcPushRechargeOk(ctx: Ctx, p: PlayerRecord, giftId: number): void;
+  /** 充值钱包落账：p.money/p.gold 实加 + 10001..10004 四键推送。 */
+  rcWalletCommit(ctx: Ctx, p: PlayerRecord, w?: { money?: number; gold?: number }): void;
+  /** 尊享档位 id 列表（zunXiangData 表，进程内缓存）。 */
+  zunXiangIds(): string[];
+  /** 帧解析时捞到的原始 id 列表（无 req 体型的号靠它取参）；取出后清空 index 侧副本。 */
+  takeLastRawIds(): string[];
 }
