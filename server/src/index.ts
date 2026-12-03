@@ -11,6 +11,7 @@ import { registerMisc } from './modules/misc.ts';
 import { registerShop } from './modules/shop.ts';
 import { registerBlacksmith } from './modules/blacksmith.ts';
 import { registerSkillTalent } from './modules/skill_talent.ts';
+import { registerBagEquip } from './modules/bag_equip.ts';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { blankResp, decodeReq, encodePush, encodeResp, reqName, respName, respOnly, isHot } from './proto.ts';
@@ -2045,39 +2046,6 @@ const handlers: Record<number, Handler> = {
     }
     ctx.ack(267, uuid);
     ctx.log('GUILD AUTO APPLY');
-  },
-  // 268 帮派仓库存取 MoveEquipReq{Id:装备uuid, type:0 存入 / 1 取出}
-  268: (d, ctx, uuid) => {
-    const p = ctx.player;
-    const g = p?.guild;
-    if (!p || !g) return ctx.send(20, { errorNum: -1, param: ['未加入帮派'] }, 0, uuid);
-    g.store ??= [];
-    const id = String(d?.Id ?? '');
-    const type = Number(d?.type ?? 0);
-    if (type === 0) {
-      const it = p.items.find((x) => x.uuid === id);
-      if (!it) return ctx.send(20, { errorNum: -1, param: ['背包里没有这件装备'] }, 0, uuid);
-      p.items = p.items.filter((x) => x.uuid !== id);
-      g.store.push({ ...it, bag: 8, slot: g.store.length });
-      world.save();
-      ctx.send(268, { Id: id, type }, 0, uuid);
-      ctx.send(10, { addList: [], delList: [{ uuid: id, currIndexX: 0, currIndexY: it.slot ?? 0 }], uptList: [], operate: 1 }, 0, 0);
-      ctx.log(`GUILD STORE IN ${it.tempId} n=${g.store.length}`);
-    } else {
-      const it = g.store.find((x) => x.uuid === id);
-      if (!it) return ctx.send(20, { errorNum: -1, param: ['仓库里没有这件装备'] }, 0, uuid);
-      g.store = g.store.filter((x) => x.uuid !== id);
-      const slot = firstFreeSlot(p.items, 0);
-      p.items.push({ ...it, bag: 0, slot });
-      world.save();
-      ctx.send(268, { Id: id, type }, 0, uuid);
-      ctx.send(10, {
-        addList: [{ tempId: it.tempId, uuid: it.uuid, count: it.count, currIndexX: 0, currIndexY: slot, isBind: 1 }],
-        delList: [], uptList: [], operate: 1,
-      }, 0, 0);
-      ctx.log(`GUILD STORE OUT ${it.tempId} n=${g.store.length}`);
-    }
-    ctx.send(270, { weidu: 0, items: g.store.map((x, i) => ({ tempId: x.tempId, uuid: x.uuid, count: x.count, currIndexX: 0, currIndexY: i })) }, 0, 0);
   },
   // 269 摧毁装备 IdMsg{str:uuid}
   269: (d, ctx, uuid) => {
@@ -4393,148 +4361,6 @@ const handlers: Record<number, Handler> = {
   /** 第 189 轮：战令商店购买 229（SImap{key=shopId,value=count,verNum} → Int4StrMsg）。
    * 客户端只认回调 code==0；扣款走背包账（战令币 I0030041），发货 addItemToBag + pushItemStock。
    * OLD 表 req/resp 全无 → isHot gate 走空 ack，绝不 literal send。 */
-  // ---- 第 156 轮：神器 ShenQi 族 2071/2072/2077/2078/2079/2085/2086（纯 HOT）----
-  2071: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2071, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 2071, -1, uuid);
-    ctx.send(2071, sqInfoPayload(p), 0, uuid);
-    ctx.log('SHENQI 2071 info');
-  },
-  2072: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2072, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 2072, -1, uuid);
-    const r = sqOperate(p, d?.strValue, d?.intValue);
-    if (!r.ok) return ackCode(ctx, 2072, -1, uuid);
-    world.save();
-    ctx.send(2072, r.payload, 0, uuid);
-    ctx.log('SHENQI 2072 op=' + String(d?.intValue ?? '-') + ' id=' + String(d?.strValue ?? '-'));
-  },
-  2077: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2077, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 2077, -1, uuid);
-    const r = sqTalentReset(p, d?.str);
-    world.save();
-    ctx.send(2077, r, 0, uuid);
-    ctx.log('SHENQI 2077 reset type=' + String(d?.str ?? '-'));
-  },
-  2078: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2078, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 2078, -1, uuid);
-    const r = sqTalentUpgrade(p, d?.strValue, d?.strValue2);
-    world.save();
-    ctx.send(2078, r, 0, uuid);
-    ctx.log('SHENQI 2078 talent ' + String(d?.strValue ?? '-') + '/' + String(d?.strValue2 ?? '-'));
-  },
-  2079: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2079, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 2079, -1, uuid);
-    ctx.send(2079, sqCorePayload(p), 0, uuid);
-    // 2083 插槽表：客户端 updateSlotData(t,e) 按 id 写 _shenqiSlotData，2071/2069 面板从这里取插槽。
-    for (const s of sqSlotList(p)) ctx.send(2083, s, 0, 0);
-    ctx.log('SHENQI 2079 cores');
-  },
-  2085: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2085, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 2085, -1, uuid);
-    ctx.send(2085, sqPifuPayload(p, d?.strValue, d?.strValue2), 0, uuid);
-    world.save();
-    ctx.log('SHENQI 2085 pifu ' + String(d?.strValue ?? '-') + '/' + String(d?.strValue2 ?? '-'));
-  },
-  2086: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2086, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 2086, -1, uuid);
-    ctx.send(2086, sqPifuPayload(p, d?.strValue, d?.strValue2), 0, uuid);
-    world.save();
-    ctx.log('SHENQI 2086 pifu ' + String(d?.strValue ?? '-') + '/' + String(d?.strValue2 ?? '-'));
-  },
-  // ---- 第 183 轮：神器 ShenQi 器灵续族 2073/2074/2075/2081/2087/2088 + S2C 2089（纯 HOT）----
-  // 2074/2075/2087 的 HOT msgmap 无 resp 类型：只能 ctx.push(字面量 id,null,0,uuid) 回 code-only，
-  // 不能用 ackCode（其 msgId 是变量，覆盖率扫描器看不见），也不能 ctx.send（会触发 no response type）。
-  2073: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2073, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 2073, -1, uuid);
-    const r = sqCoreEquip(p, d?.intValue, d?.strValue);
-    if (!r.ok) return ackCode(ctx, 2073, -1, uuid);
-    world.save();
-    ctx.send(2079, sqCorePayload(p), 0, uuid);
-    ctx.log('SHENQI 2073 equip slot=' + String(d?.intValue ?? '-') + ' uuid=' + String(d?.strValue ?? '-'));
-  },
-  2074: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2074, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 2074, -1, uuid);
-    const r = sqHeCheng(p, d?.intValue, d?.strValue);
-    if (!r.ok) return ackCode(ctx, 2074, -1, uuid);
-    const ok = consumeItems(p, r.materials);
-    if (!ok) return ackCode(ctx, 2074, -1, uuid);
-    for (const m of r.materials) pushItemStock(ctx, p, m.tempId);
-    world.save();
-    ctx.push(2074, null, 0, uuid);
-    ctx.send(2079, sqCorePayload(p), 0, uuid);
-    // 2082 新器灵展示：客户端 ShenQiCoreRewardDlg 读 coreData.list 与 items（两者都必须非空）。
-    if (r.uuid) ctx.send(2082, sqCoreNewPayload(p, r.uuid), 0, 0);
-    ctx.log('SHENQI 2074 hecheng recipe=' + String(d?.strValue ?? '-') + ' n=' + String(d?.intValue ?? '-'));
-  },
-  2075: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2075, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 2075, -1, uuid);
-    const r = sqJiCheng(p, d?.strValue, d?.strValue2);
-    if (!r.ok) return ackCode(ctx, 2075, -1, uuid);
-    world.save();
-    ctx.push(2075, null, 0, uuid);
-    ctx.send(2079, sqCorePayload(p), 0, uuid);
-    if (r.uuid) ctx.send(2082, sqCoreNewPayload(p, r.uuid), 0, 0);
-    ctx.log('SHENQI 2075 jicheng a=' + String(d?.strValue ?? '-') + ' b=' + String(d?.strValue2 ?? '-'));
-  },
-  2081: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2081, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 2081, -1, uuid);
-    const r = sqCoreDecompose(p, d?.str);
-    if (!r.ok) return ackCode(ctx, 2081, -1, uuid);
-    for (const it of r.items) grantFwItem(ctx, it.tempId, it.count);
-    world.save();
-    ctx.send(2079, sqCorePayload(p), 0, uuid);
-    ctx.log('SHENQI 2081 dec uuid=' + String(d?.str ?? '-'));
-  },
-  2087: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2087, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 2087, -1, uuid);
-    const toggles = [d?.intValue, d?.intValue2, d?.intValue3, d?.intValue4].map((x) => Number(x ?? 0));
-    const r = sqCoreDecompose(p, d?.strValue, toggles);
-    if (!r.ok) return ackCode(ctx, 2087, -1, uuid);
-    for (const it of r.items) grantFwItem(ctx, it.tempId, it.count);
-    world.save();
-    ctx.push(2087, null, 0, uuid);
-    ctx.send(2079, sqCorePayload(p), 0, uuid);
-    ctx.log('SHENQI 2087 dec uuid=' + String(d?.strValue ?? '-'));
-  },
-  2088: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2088, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 2088, -1, uuid);
-    const r = sqCoreLock(p, d?.strValue, d?.intValue);
-    ctx.send(2088, { intValue: r.val, strValue: r.uuid }, r.ok ? 0 : -1, uuid);
-    if (r.ok) world.save();
-    ctx.log('SHENQI 2088 lock uuid=' + String(d?.strValue ?? '-') + ' val=' + String(r.val));
-  },
-  2089: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2089, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 2089, -1, uuid);
-    ctx.send(2089, sqTalentPointPayload(p, d?.str), 0, uuid);
-    ctx.log('SHENQI 2089 talent point');
-  },
   // ---- 第 157 轮：海外首通/首杀 ShouTongJingZhu 1471/1472/1473（纯 HOT）----
   1473: (_d, ctx, uuid) => {
     if (!isHot()) return ackCode(ctx, 1473, 0, uuid);
@@ -4946,194 +4772,6 @@ const handlers: Record<number, Handler> = {
   1347: (_d, ctx, uuid) => ctx.ack(1347, uuid),
   1348: (_d, ctx, uuid) => ctx.ack(1348, uuid),
   1350: (_d, ctx, uuid) => ctx.send(1350, hgInvitePayload(), 0, uuid),
-  // ---- 第 210 轮：宝石系统 1961–1977（BaoShi* 14 张表；HOT-only，旧表全部空 ack）----
-  1961: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1961, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 1961, -1, uuid);
-    const snap = bsSnap(p);
-    const r = bsActivate(p, d?.strs);
-    if (!r.ok) { ctx.log('BAOSHI 1961 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1961, -1, uuid); }
-    if (!bsSpend(ctx, p, r.costs)) { bsRestore(p, snap); return ackCode(ctx, 1961, -1, uuid); }
-    world.save();
-    ctx.send(1961, r.body, 0, uuid);
-    ctx.push(1966, bsPanel(p), 0, 0);
-    ctx.log('BAOSHI 1961 slots=' + JSON.stringify(d?.strs ?? []) + ' cost=' + JSON.stringify(r.costs ?? []));
-  },
-  1962: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1962, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 1962, -1, uuid);
-    const snap = bsSnap(p);
-    const r = bsInlay(p, d?.str1, d?.str2, 'inlay');
-    if (!r.ok) { ctx.log('BAOSHI 1962 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1962, -1, uuid); }
-    if (!bsSpend(ctx, p, r.costs)) { bsRestore(p, snap); return ackCode(ctx, 1962, -1, uuid); }
-    world.save();
-    ctx.send(1962, r.body, 0, uuid);
-    ctx.push(1966, bsPanel(p), 0, 0);
-    ctx.log('BAOSHI 1962 inlay slot=' + String(d?.str1 ?? '-') + ' gem=' + String(d?.str2 ?? '-'));
-  },
-  1963: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1963, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 1963, -1, uuid);
-    const slot = bsSlotOfGem(p, d?.str);
-    if (!slot) { ctx.log('BAOSHI 1963 no-slot gem=' + String(d?.str ?? '-')); return ackCode(ctx, 1963, -1, uuid); }
-    const snap = bsSnap(p);
-    const r = bsInlay(p, slot, d?.str, 'upgrade');
-    if (!r.ok) { ctx.log('BAOSHI 1963 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1963, -1, uuid); }
-    if (!bsSpend(ctx, p, r.costs)) { bsRestore(p, snap); return ackCode(ctx, 1963, -1, uuid); }
-    world.save();
-    ctx.send(1963, r.body, 0, uuid);
-    ctx.push(1966, bsPanel(p), 0, 0);
-    ctx.log('BAOSHI 1963 upgrade slot=' + slot + ' gem=' + String(d?.str ?? '-'));
-  },
-  1964: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1964, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 1964, -1, uuid);
-    const snap = bsSnap(p);
-    const r = bsInlay(p, d?.str1, d?.str2, 'replace');
-    if (!r.ok) { ctx.log('BAOSHI 1964 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1964, -1, uuid); }
-    if (!bsSpend(ctx, p, r.costs)) { bsRestore(p, snap); return ackCode(ctx, 1964, -1, uuid); }
-    bsRefund(ctx, p, r.refunds);
-    world.save();
-    ctx.send(1964, r.body, 0, uuid);
-    ctx.push(1966, bsPanel(p), 0, 0);
-    ctx.log('BAOSHI 1964 replace slot=' + String(d?.str1 ?? '-') + ' gem=' + String(d?.str2 ?? '-'));
-  },
-  1965: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1965, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 1965, -1, uuid);
-    const snap = bsSnap(p);
-    const r = bsGemRefine(p, d?.strValue, false);
-    if (!r.ok) { ctx.log('BAOSHI 1965 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1965, -1, uuid); }
-    if (!bsSpend(ctx, p, r.costs)) { bsRestore(p, snap); return ackCode(ctx, 1965, -1, uuid); }
-    world.save();
-    ctx.send(1965, r.body, 0, uuid);
-    ctx.log('BAOSHI 1965 preview slot=' + String(d?.strValue ?? '-'));
-  },
-  1966: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1966, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 1966, -1, uuid);
-    ctx.send(1966, bsPanel(p), 0, uuid);
-  },
-  1967: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1967, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 1967, -1, uuid);
-    const r = bsRemove(p, d?.str);
-    if (!r.ok) { ctx.log('BAOSHI 1967 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1967, -1, uuid); }
-    world.save();
-    ctx.ack(1967, uuid);
-    ctx.push(1966, bsPanel(p), 0, 0);
-    ctx.log('BAOSHI 1967 remove slot=' + String(d?.str ?? '-'));
-  },
-  1968: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1968, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 1968, -1, uuid);
-    const r = bsGemRefine(p, d?.strValue, true);
-    if (!r.ok) { ctx.log('BAOSHI 1968 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1968, -1, uuid); }
-    world.save();
-    ctx.send(1968, r.body, 0, uuid);
-    ctx.push(1966, bsPanel(p), 0, 0);
-    ctx.log('BAOSHI 1968 save slot=' + String(d?.strValue ?? '-'));
-  },
-  1970: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1970, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 1970, -1, uuid);
-    const snap = bsSnap(p);
-    const r = bsPartRoll(p, d?.strValue);
-    if (!r.ok) { ctx.log('BAOSHI 1970 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1970, -1, uuid); }
-    if (!bsSpend(ctx, p, r.costs)) { bsRestore(p, snap); return ackCode(ctx, 1970, -1, uuid); }
-    world.save();
-    ctx.send(1970, r.body, 0, uuid);
-    ctx.log('BAOSHI 1970 roll part=' + String(d?.strValue ?? '-') + ' skip=' + String(d?.intValue2 ?? 0) + ' cost=' + JSON.stringify(r.costs ?? []));
-  },
-  1971: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1971, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 1971, -1, uuid);
-    const r = bsPartSave(p, d?.strValue);
-    if (!r.ok) { ctx.log('BAOSHI 1971 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1971, -1, uuid); }
-    world.save();
-    ctx.send(1971, r.body, 0, uuid);
-    ctx.push(1966, bsPanel(p), 0, 0);
-    ctx.log('BAOSHI 1971 save part=' + String(d?.strValue ?? '-'));
-  },
-  1972: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1972, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 1972, -1, uuid);
-    const snap = bsSnap(p);
-    const r = bsPartActivate(p, d?.strValue);
-    if (!r.ok) { ctx.log('BAOSHI 1972 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1972, -1, uuid); }
-    if (!bsSpend(ctx, p, r.costs)) { bsRestore(p, snap); return ackCode(ctx, 1972, -1, uuid); }
-    world.save();
-    ctx.send(1972, r.body, 0, uuid);
-    ctx.push(1966, bsPanel(p), 0, 0);
-    ctx.log('BAOSHI 1972 activate part=' + String(d?.strValue ?? '-'));
-  },
-  1973: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1973, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 1973, -1, uuid);
-    const snap = bsSnap(p);
-    const r = bsDuoUnlock(p, d?.str);
-    if (!r.ok) { ctx.log('BAOSHI 1973 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1973, -1, uuid); }
-    if (!bsSpend(ctx, p, r.costs)) { bsRestore(p, snap); return ackCode(ctx, 1973, -1, uuid); }
-    world.save();
-    ctx.send(1973, r.body, 0, uuid);
-    ctx.push(1977, bsDuoPanel(p), 0, 0);
-    ctx.log('BAOSHI 1973 unlock duo=' + String(d?.str ?? '-'));
-  },
-  1974: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1974, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 1974, -1, uuid);
-    const snap = bsSnap(p);
-    const r = bsDuoUpgrade(p, d?.strValue, Number(d?.intValue) === 1);
-    if (!r.ok) { ctx.log('BAOSHI 1974 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1974, -1, uuid); }
-    if (!bsSpend(ctx, p, r.costs)) { bsRestore(p, snap); return ackCode(ctx, 1974, -1, uuid); }
-    world.save();
-    ctx.send(1974, r.body, 0, uuid);
-    ctx.push(1977, bsDuoPanel(p), 0, 0);
-    ctx.log('BAOSHI 1974 upgrade duo=' + String(d?.strValue ?? '-') + ' keep=' + String(d?.intValue ?? 0));
-  },
-  1975: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1975, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 1975, -1, uuid);
-    const snap = bsSnap(p);
-    const r = bsDuoRemold(p, d?.strValue, Number(d?.intValue ?? -1));
-    if (!r.ok) { ctx.log('BAOSHI 1975 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1975, -1, uuid); }
-    if (!bsSpend(ctx, p, r.costs)) { bsRestore(p, snap); return ackCode(ctx, 1975, -1, uuid); }
-    world.save();
-    ctx.send(1975, r.body, 0, uuid);
-    // 这里不能推 1977：客户端 BaoShiGaiZaoDlg 正在用 S2C_1975 的 tempAttr 做预览，全量面板会把它冲掉。
-    ctx.log('BAOSHI 1975 remold duo=' + String(d?.strValue ?? '-') + ' lock=' + String(d?.intValue ?? -1) + ' lucky=' + String(r.guaranteed ? 'hit' : '-'));
-  },
-  1976: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1976, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 1976, -1, uuid);
-    const r = bsDuoRemoldSave(p, d?.str);
-    if (!r.ok) { ctx.log('BAOSHI 1976 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1976, -1, uuid); }
-    world.save();
-    ctx.send(1976, r.body, 0, uuid);
-    ctx.push(1977, bsDuoPanel(p), 0, 0);
-    ctx.log('BAOSHI 1976 save duo=' + String(d?.str ?? '-'));
-  },
-  1977: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1977, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 1977, -1, uuid);
-    ctx.send(1977, bsDuoPanel(p), 0, uuid);
-  },
   // ---- 第 108 轮：跨服活动/战前红点 TeamFbActivityManager 族 2141/2143/2145/2147（只读红点，见 server/src/teamfbactivity.ts）----
   // 由 S2C_1216（tbOpenPayload，已有 handler）getActivityOpen() 门槛拉起，四个号只推导布尔红点、不写存档。
   2141: (_d, ctx, uuid) => {
@@ -5252,13 +4890,6 @@ const handlers: Record<number, Handler> = {
   824: (_d, ctx, uuid) => ctx.send(824, alipayActivitiesPayload(), 0, uuid),
   828: (_d, ctx, uuid) => ctx.send(828, alipayPcRewardPayload(), 0, uuid),
 
-  // ---- 第 110 轮：MainManager 登录态查询族 699/941/1364/1366/1368（只读，见 server/src/mainmanager.ts）----
-  // EnterGameSuc 登录帧拉起；699/941 全渠道，1364/1366/1368 仅 QQ 渠道。五号全无请求体（1368 带 IntMsg.it 回显）。
-  // 699 全身幻化列表（第 143 轮实化）：bodyless -> WholeHuanHuaResp{huanHua:[{id,state}]}
-  // 客户端 HuanhuaManager 在 ITEM_CHANGE 命中 qs 锁道具时补发，面板靠它初始化 qsHuanhuaInfos。
-  // 旧表 msgmap 连 699 的 resp 类型都没有（proto/gamepb.proto 里没有 WholeHuanHuaResp），
-  // 带包体会撞 "no response type for msgId 699"，所以旧表只回空 ack。
-  699: (_d, ctx, uuid) => (isHot() ? ctx.send(699, qsPayload(ctx.player), 0, uuid) : ctx.ack(699, uuid)),
   1363: (d, ctx, uuid) => ctx.send(1363, daTingRolePayload(), 0, uuid),
   1371: (_d, ctx, uuid) => ctx.send(1371, corraListPayload(), 0, uuid),
   1372: (d, ctx, uuid) => ctx.send(1372, corraActivatePayload(d?.str), 0, uuid),
@@ -6878,79 +6509,6 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.log('HEX 1992 enter ' + p.name + ' frames=' + frames.map((f) => String(f.id)).join(','));
   },
-  // C2S_566 英雄圣痕列表（无 body）-> S2C_566 ShengHenList{list[ShengHenInfo]}。
-  // typeLv 必须 >= ConstantData.heroShengHenOpen 的第二列（180），否则 ChenyiDlg 不显示圣痕页签。
-  566: (_d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) {
-      ctx.send(566, null, -1, uuid);
-      return;
-    }
-    ctx.send(566, shengHenListPayload(p), 0, uuid);
-    ctx.log('SHENGHEN 566 list lv=' + String(shengHenLevelOf(p)));
-  },
-  // C2S_567 IdMsg{str:playerId} -> S2C_567 ShengHenInfo：升 1 级，扣「当前等级那一行」的 costItem/costCurrency。
-  567: (d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    const id = String(d?.str ?? '');
-    if (id && id !== p.id) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    const cur = shengHenLevelOf(p);
-    const cost = shengHenUpCost(p);
-    if (!cost) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    const lackItem = cost.costItems.find((c) => countItem(p, c.tempId) < c.count);
-    const lackCur = cost.currencies.find((c) => (c.id === 10003 ? p.gold : p.money) < c.count);
-    if (lackItem || lackCur) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    if (cost.costItems.length) consumeItems(p, cost.costItems);
-    for (const c of cost.currencies) {
-      if (c.id === 10003) p.gold -= c.count;
-      else p.money -= c.count;
-    }
-    p.shenghen = { level: cur + 1 };
-    world.save();
-    const body = shengHenInfo(p);
-    ctx.send(567, body, 0, uuid);
-    ctx.log('SHENGHEN 567 uplv ' + p.name + ' ' + cur + '->' + String(body.level) + ' cost=' + JSON.stringify(cost.costItems) + JSON.stringify(cost.currencies));
-  },
-  // C2S_568 IdMsg{str:playerId} -> S2C_568 ChenyiResetItems：重置预览，退还 1..(level-1) 的升阶材料。
-  // 客户端只有在 playerData.level > chenyi_chongzhi2(45) 时才显示重置按钮，服务端同口径校验。
-  568: (d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) {
-      ctx.send(568, null, -1, uuid);
-      return;
-    }
-    const id = String(d?.str ?? '');
-    if ((id && id !== p.id) || p.lv <= shengHenResetUnlockLv()) {
-      ctx.send(568, null, -1, uuid);
-      return;
-    }
-    const items = shengHenResetRefund(p).map((it, i) => ({
-      tempId: it.tempId,
-      uuid: 'shenghen-reset-' + String(i + 1),
-      count: it.count,
-      createTime: String(Date.now()),
-    }));
-    ctx.send(568, { items }, 0, uuid);
-    ctx.log('SHENGHEN 568 reset preview ' + p.name + ' items=' + String(items.length));
-  },
-  // C2S_569 IdMsg{str:playerId} -> S2C_569 ShengHenInfo：重置确认，扣 ConstantData.chenyi_chongzhi 后等级回 1 级并退材料。
-  569: (d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    const id = String(d?.str ?? '');
-    if ((id && id !== p.id) || p.lv <= shengHenResetUnlockLv()) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    const fee = shengHenResetCost();
-    if (!fee.length || !consumeItems(p, fee)) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    const refund = shengHenResetRefund(p);
-    for (const it of refund) addItemToBag(ctx, it.tempId, it.count);
-    const before = shengHenLevelOf(p);
-    p.shenghen = { level: 1 };
-    world.save();
-    const body = shengHenInfo(p);
-    ctx.send(569, body, 0, uuid);
-    ctx.log('SHENGHEN 569 reset ' + p.name + ' ' + before + '->1 refund=' + JSON.stringify(refund) + ' fee=' + JSON.stringify(fee));
-  },
   // 第 146 轮：训练营（XunlianDlg / XunlianItem / XunlianUpDlg）两号族。
   // 客户端口径（client-hot/XunlianUpDlg.ts sendActive）：组 {it: verNum} 发 581（等级页）或 582（阶级页），
   // 回调里一律读响应的 it1 写回 xunliandata.it1 / .it2 —— 所以 582 也必须把「新阶级」放在 it1。
@@ -7039,159 +6597,6 @@ const handlers: Record<number, Handler> = {
     ctx.send(2018, gmSkillsPayload(), 0, uuid);
   },
 
-  // ---- 符文（FuWen，server/src/fuwen.ts）第 96 轮：981–988 八号 ----
-  // 981 -> FuWenChouJiangInfo：免费/广告次数 + 每个奖池的累计/今日计数（FuwenCallDlg.refresh 一进来就发）
-  981: (_d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) {
-      ctx.send(981, null, -1, uuid);
-      return;
-    }
-    ctx.send(981, fwInfoPayload(p, (id) => countItem(p, id)), 0, uuid);
-    ctx.log('Fuwen 981 ' + p.name);
-  },
-  // 982 Int2StrMsg{strValue:奖池id, intValue:十连?, intValue2:0免费/1道具/2广告/3绑金} -> FuWenChouJiangRes
-  982: (d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) {
-      ctx.send(982, { zhjCount: 0, zhaoHuanCount: 0, freeCount: 0, adCount: 0, prizeId: '1', itemList: [], bindGoldCount: 0, csCount: 0, totalCount: 0, todayCount: 0 }, -1, uuid);
-      return;
-    }
-    const ten = Number(d?.intValue ?? 0) === 1;
-    const kind = Number(d?.intValue2 ?? 1);
-    const r = fwDraw(p, String(d?.strValue ?? '1'), ten, kind, (id) => countItem(p, id));
-    if (!r.ok) {
-      ctx.send(982, r.body, -1, uuid);
-      ctx.log('Fuwen 982 REJECT ' + p.name + ' prize=' + r.body.prizeId + ' kind=' + kind + ' ten=' + (ten ? 1 : 0));
-      return;
-    }
-    if (r.scroll) {
-      consumeItems(p, [{ tempId: r.scroll.id, count: r.scroll.n }]);
-      pushItemStock(ctx, p, r.scroll.id);
-    }
-    for (const g of r.gained) addItemToBag(ctx, g, 1);
-    world.save();
-    ctx.send(982, r.body, 0, uuid);
-    ctx.log('Fuwen 982 ' + p.name + ' prize=' + r.body.prizeId + ' n=' + r.body.itemList.length + ' total=' + r.body.totalCount);
-  },
-  // 983 IdMsg{str:skillId} -> FuWenInfoList（skillId = FuWenData.skill 列，如 10008；空 list 让客户端隐藏整块）
-  983: (d, ctx, uuid) => {
-    const p = ctx.player;
-    const skillId = String(d?.str ?? '');
-    if (!p) {
-      ctx.send(983, { list: [] }, -1, uuid);
-      return;
-    }
-    const body = fwListPayload(p, skillId, (id) => countItem(p, id));
-    // 空 repeated 编码 0 字节 ⇒ 客户端 body=null；SkillInfoDlgUI.onGetFuWenInfo 的 `e && 0==e.list.length` 短路失效后会读 e.list 抛 TypeError ⇒ 该技能没有符文时回 code=-1。
-    if (body.list.length === 0) {
-      ctx.send(983, { list: [] }, -1, uuid);
-      ctx.log('Fuwen 983 ' + p.name + ' skill=' + skillId + ' empty');
-      return;
-    }
-    ctx.send(983, body, 0, uuid);
-    ctx.log('Fuwen 983 ' + p.name + ' skill=' + skillId + ' n=' + body.list.length);
-  },
-  // 984 IdMsg{str:fuwenId} -> FuWenInfo：激活吃掉背包里 1 个该符文本体
-  984: (d, ctx, uuid) => {
-    const p = ctx.player;
-    const id = String(d?.str ?? '');
-    if (!p) return ackCode(ctx, 984, -1, uuid);
-    const r = fwActivate(p, id, (x) => countItem(p, x));
-    if (!r.ok || !r.info) {
-      if (r.info) ctx.send(984, r.info, -1, uuid);
-      else ackCode(ctx, 984, -1, uuid);
-      ctx.log('Fuwen 984 REJECT ' + p.name + ' id=' + id);
-      return;
-    }
-    if (r.cost) {
-      consumeItems(p, [{ tempId: r.cost.id, count: r.cost.n }]);
-      pushItemStock(ctx, p, r.cost.id);
-    }
-    world.save();
-    ctx.send(984, r.info, 0, uuid);
-    pushFw989(ctx, p, id);
-    ctx.log('Fuwen 984 ACTIVATE ' + p.name + ' id=' + id);
-  },
-  // 985 IntStrMsg{intValue:0 单件(strValue=fuwenId) / 1 一键(strValue=skillId)} -> FuWenInfo
-  985: (d, ctx, uuid) => {
-    const p = ctx.player;
-    const str = String(d?.strValue ?? '');
-    const all = Number(d?.intValue ?? 0) === 1;
-    if (!p) return ackCode(ctx, 985, -1, uuid);
-    const r = fwUpgrade(p, str, all, (x) => countItem(p, x));
-    if (!r.ok || !r.info) {
-      if (r.info) ctx.send(985, r.info, -1, uuid);
-      else ackCode(ctx, 985, -1, uuid);
-      ctx.log('Fuwen 985 REJECT ' + p.name + ' key=' + str + ' all=' + (all ? 1 : 0));
-      return;
-    }
-    for (const c of r.costs ?? (r.cost ? [r.cost] : [])) {
-      consumeItems(p, [{ tempId: c.id, count: c.n }]);
-      pushItemStock(ctx, p, c.id);
-    }
-    world.save();
-    ctx.send(985, r.info, 0, uuid);
-    pushFw989(ctx, p, String(r.info.id ?? ''));
-    ctx.log('Fuwen 985 UPGRADE ' + p.name + ' id=' + r.info.id + ' lv=' + r.info.lv);
-  },
-  // 986 IdMsg{str:fuwenId} -> FuWenInfo：升阶（jieji+1）
-  986: (d, ctx, uuid) => {
-    const p = ctx.player;
-    const id = String(d?.str ?? '');
-    if (!p) return ackCode(ctx, 986, -1, uuid);
-    const r = fwRankUp(p, id, (x) => countItem(p, x));
-    if (!r.ok || !r.info) {
-      if (r.info) ctx.send(986, r.info, -1, uuid);
-      else ackCode(ctx, 986, -1, uuid);
-      ctx.log('Fuwen 986 REJECT ' + p.name + ' id=' + id);
-      return;
-    }
-    if (r.cost) {
-      consumeItems(p, [{ tempId: r.cost.id, count: r.cost.n }]);
-      pushItemStock(ctx, p, r.cost.id);
-    }
-    world.save();
-    ctx.send(986, r.info, 0, uuid);
-    ctx.log('Fuwen 986 RANKUP ' + p.name + ' id=' + id + ' jieji=' + r.info.jieji);
-  },
-  // 987 IntStrMsg{strValue:fuwenId, intValue:0 启用 / 1 卸下} -> FuWenInfo
-  987: (d, ctx, uuid) => {
-    const p = ctx.player;
-    const id = String(d?.strValue ?? '');
-    const off = Number(d?.intValue ?? 0) === 1;
-    if (!p) return ackCode(ctx, 987, -1, uuid);
-    const r = fwEnable(p, id, off, (x) => countItem(p, x));
-    if (!r.ok || !r.info) {
-      if (r.info) ctx.send(987, r.info, -1, uuid);
-      else ackCode(ctx, 987, -1, uuid);
-      ctx.log('Fuwen 987 REJECT ' + p.name + ' id=' + id);
-      return;
-    }
-    world.save();
-    ctx.send(987, r.info, 0, uuid);
-    ctx.log('Fuwen 987 ENABLE ' + p.name + ' id=' + id + ' off=' + (off ? 1 : 0));
-  },
-  // 988 IdMsg{str:fuwenId} -> FuWenInfo：突破（吃同 type quality+1 的符文本体）
-  988: (d, ctx, uuid) => {
-    const p = ctx.player;
-    const id = String(d?.str ?? '');
-    if (!p) return ackCode(ctx, 988, -1, uuid);
-    const r = fwBreak(p, id, (x) => countItem(p, x));
-    if (!r.ok || !r.info) {
-      if (r.info) ctx.send(988, r.info, -1, uuid);
-      else ackCode(ctx, 988, -1, uuid);
-      ctx.log('Fuwen 988 REJECT ' + p.name + ' id=' + id);
-      return;
-    }
-    if (r.cost) {
-      consumeItems(p, [{ tempId: r.cost.id, count: r.cost.n }]);
-      pushItemStock(ctx, p, r.cost.id);
-    }
-    world.save();
-    ctx.send(988, r.info, 0, uuid);
-    ctx.log('Fuwen 988 BREAK ' + p.name + ' id=' + id + ' -> ' + r.info.id);
-  },
 // ---- 烤肉（KaoRou，server/src/kaorou.ts）第 97 轮：1901–1924 二十号 ----
   // 1901 IdMsg{str:目标玩家id} -> GrillMeatInfo（主界面/布阵/详情三处都会发，回的是「该玩家所在烤位」）
   1834: (_d, ctx, uuid) => {
@@ -7927,185 +7332,6 @@ const handlers: Record<number, Handler> = {
     ctx.send(431, { list: res.list, hdEndTime: res.hdEndTime }, 0, uuid);
     ctx.log("TEAM ZHANLING 431 " + (p?.name ?? "-") + " red=" + (res.detail.filter((x) => x.red).map((x) => x.group).join(",") || "-") + " n=" + res.list.length);
   },
-  // ---- 第 141 轮：幻化 HuanHua 族 691/692/693/694/695 + 696 面板同步（语义见 server/src/huanhua.ts）----
-  // 幻化币走属性通道 10023（CURRENCY_KEYS 已收录 → S2C_15），面板与按钮状态都读它。
-  // 696 面板同步：huanHua 全表 1430 行（state 0 未解锁 / 1 已解锁 / 2 可解锁）+ 44 个宝箱状态 + 8 个自定义方案。
-  696: (_d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) {
-      return ctx.send(696, {
-        huanHua: [],
-        lockNum: 0,
-        rewardState: [{ strValue: '1', intValue: 0 }],
-        huanHuaSuit: [{ id: '1', name: '方案1', suit: [{ intValue: 0, strValue: '' }] }],
-        gatherState: [],
-      }, 0, uuid);
-    }
-    ctx.send(696, hhInfoPayload(p), 0, uuid);
-  },
-  // 691 解锁：扣 1 件解锁材料（HuanhuaData.itemId 或 tempIds 之一）+ unlockCost 幻化币 -> S2C_691 IdMsg{str}
-  691: (d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) return ctx.ack(691, uuid);
-    const want = String(d?.huanHuaId ?? '');
-    const r = hhUnlock(p, want);
-    if (!r.ok) {
-      ctx.log(`HUANHUA 691 fail ${want} reason=${r.reason} need=${r.cost ?? 0} coin=${p.huanCoin ?? 0}`);
-      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    }
-    world.save();
-    pushAttrs(ctx, p.id, [{ key: 10023, value: String(p.huanCoin ?? 0) }], uuid);
-    ctx.push(696, hhInfoPayload(p), 0, 0);
-    ctx.log(`HUANHUA 691 unlock ${want} cost=${r.cost ?? 0} item=${r.consumed?.tempId ?? '-'} coin=${p.huanCoin ?? 0}`);
-    ctx.send(691, { str: want }, 0, uuid);
-  },
-  // 692 应用外观：equipList[{uuid,huanhuaId,huanHEquipId}] 写到装备记录上（ItemInfo.huanHEquipId），
-  // 只在映射变化时按 max(0,lv-25)*huanHuaCostBase 收费（重复下发同一次外观不扣费）
-  692: (d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) return ctx.ack(692, uuid);
-    const raw = Array.isArray(d?.equipList) ? (d?.equipList as Array<Record<string, unknown>>) : [];
-    const list = raw.map((x) => ({
-      uuid: String(x?.uuid ?? ''),
-      huanhuaId: String(x?.huanhuaId ?? ''),
-      huanHEquipId: String(x?.huanHEquipId ?? ''),
-    }));
-    const r = hhApply(p, list);
-    if (!r.ok) {
-      ctx.log(`HUANHUA 692 fail cost=${r.cost ?? 0} coin=${p.huanCoin ?? 0}`);
-      return ctx.send(20, { errorNum: -1, param: ['幻化币不足'] }, -1, 0);
-    }
-    if (r.changed) {
-      world.save();
-      const upt = list
-        .map((x) => p.items.find((it) => it.uuid === x.uuid))
-        .filter((it): it is NonNullable<typeof it> => !!it)
-        // 第 225 轮：原来不带 curr/tar 坐标 → 客户端按 (0,0) 处理并清空原格。
-        .map((it) => itemEntry(it, {
-          isBind: 0, isLock: 0, itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [],
-          huanHEquipId: it.huanHEquipId ?? '',
-        }));
-      if (upt.length) ctx.send(10, { addList: [], delList: [], uptList: upt, operate: 1 }, 0, 0);
-      pushAttrs(ctx, p.id, [{ key: 10023, value: String(p.huanCoin ?? 0) }], uuid);
-    }
-    ctx.log(`HUANHUA 692 apply parts=${list.length} changed=${r.changed ?? 0} cost=${r.cost ?? 0} coin=${p.huanCoin ?? 0}`);
-    ctx.ack(692, uuid);
-  },
-  // 693 领宝箱：门槛 = 已解锁幻化数量 >= HuanhuaBoxData.unlockNum -> 发奖（10004 绑钻 / 10023 幻化币 / 其余入包）
-  693: (d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) return ctx.ack(693, uuid);
-    const boxId = String(d?.str ?? '');
-    const r = hhClaimBox(p, boxId);
-    if (!r.ok) {
-      ctx.log(`HUANHUA 693 fail box=${boxId} reason=${r.reason} unlocked=${Object.keys(p.huanhua?.unlocked ?? {}).length}`);
-      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    }
-    const got: string[] = [];
-    for (const rw of r.rewards ?? []) {
-      if (rw.tempId === '10023') p.huanCoin = (p.huanCoin ?? 0) + rw.count;
-      else if (rw.tempId === '10004') p.gold = (p.gold ?? 0) + rw.count;
-      else if (rw.tempId === '10002') p.money = (p.money ?? 0) + rw.count;
-      else addCangPinItem(ctx, rw.tempId, rw.count);
-      got.push(`${rw.tempId}x${rw.count}`);
-    }
-    world.save();
-    pushAttrs(ctx, p.id, [
-      { key: 10001, value: String(p.money ?? 0) },
-      { key: 10002, value: String(p.money ?? 0) },
-      { key: 10003, value: String(p.gold ?? 0) },
-      { key: 10004, value: String(p.gold ?? 0) },
-      { key: 10023, value: String(p.huanCoin ?? 0) },
-    ], uuid);
-    ctx.push(696, hhInfoPayload(p), 0, 0);
-    ctx.log(`HUANHUA 693 claim box=${boxId} rewards=${got.join(',') || '-'} coin=${p.huanCoin ?? 0}`);
-    ctx.send(693, { str: boxId }, 0, uuid);
-  },
-  // 694 保存方案：IntStrList{str:planId, list:[{intValue:部位,strValue:幻化装备id}]} -> S2C_694 IdMsg{str:planId}
-  694: (d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) return ctx.ack(694, uuid);
-    const planId = String(d?.str ?? '');
-    const raw = Array.isArray(d?.list) ? (d?.list as Array<Record<string, unknown>>) : [];
-    const list = raw.map((x) => ({ intValue: Number(x?.intValue ?? 0) || 0, strValue: String(x?.strValue ?? '') }));
-    const r = hhSavePlan(p, planId, list);
-    if (!r.ok) {
-      ctx.log(`HUANHUA 694 fail plan=${planId} reason=${r.reason}`);
-      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    }
-    world.save();
-    ctx.push(696, hhInfoPayload(p), 0, 0);
-    ctx.log(`HUANHUA 694 save plan=${planId} parts=${list.length}`);
-    ctx.send(694, { str: planId }, 0, uuid);
-  },
-  // 695 方案改名：Str2Msg{strValue:planId, strValue2:新名字} -> 回显 Str2Msg（客户端 sendPbMsgCallBack 直接取 strValue2）
-  695: (d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) return ctx.ack(695, uuid);
-    const planId = String(d?.strValue ?? '');
-    const r = hhRenamePlan(p, planId, String(d?.strValue2 ?? ''));
-    if (!r.ok) {
-      ctx.log(`HUANHUA 695 fail plan=${planId} reason=${r.reason}`);
-      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    }
-    world.save();
-    ctx.log(`HUANHUA 695 rename plan=${planId} name=${r.name ?? ''}`);
-    ctx.send(695, { strValue: planId, strValue2: r.name ?? '' }, 0, uuid);
-  },
-  // ---- 第 143 轮：全身幻化 WholeHuanHua 族 697 / 698 / 700（hot-only；旧表 msgmap 连请求类型都没有，只回空 ack）----
-  // 697 解锁：IdMsg{str: huanHuaId}。扣 1 件 SpecialHuanhuaData.itemId 材料 + unlockCost 点幻化币(10023)。
-  //   客户端 UnlockQSHuanDlg.onClick 上报后立刻关窗，且 client-hot/NetClient.ts **没有 netFun[697]**，
-  //   列表刷新只能靠服务端补推 S2C_699（netFun[699] => initQSHuanhuaInfos），否则解锁后条目还是 Locked。
-  697: (d, ctx, uuid) => {
-    if (!isHot()) return ctx.ack(697, uuid);
-    const p = ctx.player;
-    if (!p) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    const want = String(d?.str ?? '').trim();
-    const r = qsUnlock(p, want);
-    if (!r.ok) {
-      ctx.log(`QSHUANHUA 697 fail id=${want} reason=${r.reason} need=${r.cost ?? 0} coin=${p.huanCoin ?? 0}`);
-      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    }
-    if (r.changed) {
-      world.save();
-      if (r.consumed) pushItemStock(ctx, p, r.consumed.tempId);
-      pushAttrs(ctx, p.id, [{ key: 10023, value: String(p.huanCoin ?? 0) }], uuid);
-    }
-    ctx.push(699, qsPayload(p), 0, 0);
-    ctx.log(`QSHUANHUA 697 unlock id=${want} cost=${r.cost ?? 0} item=${r.consumed?.tempId ?? '-'} coin=${p.huanCoin ?? 0} changed=${r.changed ? 1 : 0}`);
-    ctx.send(697, qsPayload(p), 0, uuid);
-  },
-  // 698 使用全身幻化：IdMsg{str: id}。要求已解锁 + 职业/种族匹配，扣 max(0, lv-25)*huanHuaCostBase(99) 幻化币。
-  //   客户端 EventProxy.addEvent(S2C_698) => HuanhuaManager.initQSHuanhuaInfos(resp)，所以回包就是全量列表。
-  698: (d, ctx, uuid) => {
-    if (!isHot()) return ctx.ack(698, uuid);
-    const p = ctx.player;
-    if (!p) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    const want = String(d?.str ?? '').trim();
-    const r = qsUse(p, want);
-    if (!r.ok) {
-      ctx.log(`QSHUANHUA 698 fail id=${want} reason=${r.reason} need=${r.cost ?? 0} coin=${p.huanCoin ?? 0} lv=${p.lv}`);
-      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    }
-    if (r.changed) {
-      world.save();
-      pushAttrs(ctx, p.id, [{ key: 10023, value: String(p.huanCoin ?? 0) }], uuid);
-    }
-    const row = qsRowById(want);
-    ctx.log(`QSHUANHUA 698 use id=${want} model=${row?.modelId ?? '-'} cost=${r.cost ?? 0} coin=${p.huanCoin ?? 0} changed=${r.changed ? 1 : 0}`);
-    ctx.send(698, qsPayload(p), 0, uuid);
-  },
-  // 700 取消使用：IdMsg{str: id}。客户端 showPop(qsHuanhua_cancel_tip) 确认后上报，回包同样全量列表。
-  700: (d, ctx, uuid) => {
-    if (!isHot()) return ctx.ack(700, uuid);
-    const p = ctx.player;
-    if (!p) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    const want = String(d?.str ?? '').trim();
-    const r = qsCancel(p, want);
-    if (r.changed) world.save();
-    ctx.log(`QSHUANHUA 700 cancel id=${want} changed=${r.changed ? 1 : 0}`);
-    ctx.send(700, qsPayload(p), 0, uuid);
-  },
     // 187 公会召集（SkillQuick → SkillQuick）：客户端 onBtnClickGo 发的是
   // {strValue:召集id,strValue2:当前地图,strValue3:坐标}，但 reqProtoMap 是 SkillQuick
   // → 三个 str* 全被 protobufjs 丢掉，服务端恒定收到空包（d=null）。
@@ -8124,32 +7350,6 @@ const handlers: Record<number, Handler> = {
     ctx.log("GUILD ZHAOJI 187 " + p.name + " wire=" + (req.wireEmpty ? 'empty' : req.skillId) + " map=" + (req.mapId || '-') + " at=" + (req.xy || '-'));
   },
 // 188 快捷技能 QuickMoveResp{skillQuick:[{index,skillId,auto}]}：第228轮改成真台账。
-  // 客户端 PlayerData 用登录载荷 skillQuick 建栏位，QuickBarManager 每次改动上传全量，
-  // 回包又会被 initSkillQuickData 覆盖 ⇒ 服务端必须存下来原样回显，否则玩家每次重登丢栏位、
-  // 且任何一次上传都会被旧的硬编码 [{index:0,skillId:'10004'}] 顶掉第 0 格。
-  // 本地取舍：index 收 0..15、skillId 只收 1..8 位数字、同 index 后者覆盖、最多 16 条；
-  // 空列表回 code=-1（客户端只处理 code==0，本地已清空；同时避免 code=0 + 0 字节空帧）。
-  188: (d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 188, -1, uuid);
-    const raw = Array.isArray(d?.skillQuick) ? d.skillQuick : [];
-    const byIndex = new Map<number, { index: number; skillId: string; auto: number }>();
-    for (const x of raw) {
-      const idx = Math.trunc(Number(x?.index) || 0);
-      const sid = String(x?.skillId ?? '').trim();
-      if (!(idx >= 0 && idx <= 15)) continue;
-      if (!/^[0-9]{1,8}$/.test(sid)) continue;
-      byIndex.set(idx, { index: idx, skillId: sid, auto: Math.trunc(Number(x?.auto) || 0) });
-    }
-    const rows = Array.from(byIndex.values()).sort((a, b) => a.index - b.index).slice(0, 16);
-    // 第 228 轮复核修正：空栏必须「先拒绝后写盘」——旧顺序是先 p.skillQuick = rows 再 world.save()
-    // 才判空，等于被拒的请求把玩家已有栏位清空并落盘（失败分支半写入）。
-    if (rows.length === 0) { ctx.log('SKILLQUICK 188 reject empty'); return ackCode(ctx, 188, -1, uuid); }
-    p.skillQuick = rows;
-    world.save();
-    ctx.log('SKILLQUICK 188 n=' + rows.length);
-    ctx.send(188, { skillQuick: rows }, 0, uuid);
-  },
   // 189 副本 BOSS 首杀奖励：C2S_324 Id2Msg{str1:mapId, str2:bossId}
   // 两套表 resp 都是 null（OLD/HOT 同）→ 只能 ack；发奖在服务端内部按 FubenBossConfig.firstDrops 完成。
   // 客户端 FubenDropsDlg 只关心 code==0，重复领取也回 ack，避免点了没反应。
@@ -8334,25 +7534,6 @@ const handlers: Record<number, Handler> = {
     const body = jhzPayload();
     ctx.send(1461, body, 0, uuid);
     ctx.log('JIHZ 1461 open=' + body.intValue + ' end=' + body.strValue);
-  },
-  // ---- 461 自动进食道具选择：第 220 轮真实化（落库，重登不丢）----
-  461: (d, ctx, uuid) => {
-    // 合法候选来自 ShopData type=4 的普通商城行（buylv 第一段 0 = SHANGCHENG_NOMAL，
-    // 第二段 = needLv），与客户端 ZiDongJinShiBtnView.autoSetFood() 的筛选口径一致。
-    // 选中 id 必须落库，否则重登时 S2C_4 写死 I0050001 会把选择打回默认
-    // （第 218 轮 62 同形态假完成）。非法值仍回零值非空帧（addEvent 回调读 e.str）但 code=-1。
-    const want = String(d?.str ?? '');
-    const p = ctx.player;
-    const legal = want && p && [...allShop().values()].some((r) => {
-      if (r.type !== 4) return false;
-      const seg = String(r.raw[12] ?? '').split(',');
-      return Number(seg[0]) === 0 && r.needLv <= (p.lv ?? 1) && r.itemId === want;
-    });
-    if (!legal) { ctx.send(461, { str: '' }, -1, uuid); return; }
-    p.zidongjinshiId = want;
-    world.save();
-    ctx.send(461, { str: want }, 0, uuid);
-    ctx.log('ZIDONGJINSHI 461 set ' + want);
   },
   39: (d, ctx, uuid) => ctx.send(39, { str: String(d?.str ?? '') }, 0, uuid),
   // ---- 第 150 轮：大使馆 DaShiGuan 481/482/483（481 双表、482/483 仅 HOT）----
@@ -9054,85 +8235,6 @@ const handlers: Record<number, Handler> = {
     ctx.send(972, acReplayPayload(id), 0, uuid);
     ctx.log("ACROSS 972 " + String(ctx.player?.name ?? "?") + " huifang=" + id);
   },
-  // ---- 第 129 轮：外观 WaiGuan 族 521 解锁 / 523 穿戴 / 525 升级 / 526 卸下 + 推送 524 ----
-  // 框架在 server/src/waiguan.ts；客户端逐条契约（S2C_524 与登录扩展都是整桶替换、头像必须常穿、
-  // 面板可见行 = 配置行 与 下发条目 的交集）见该文件头注释。
-  // 三个改状态号在 msgmap 里都没有 resp 类型，成功失败都只回 code，随后按 type 推一份 S2C_524。
-  521: (d, ctx, uuid) => {
-    const p = ctx.player;
-    const type = Number(d?.intValue ?? -1);
-    const id = String(d?.strValue ?? "");
-    if (!p) { ackCode(ctx, 521, -1, uuid); return; }
-    const plan = wgUnlockPlan(p, type, id);
-    if (!plan.ok || (plan.cost && !consumeItems(p, [plan.cost]))) {
-      ackCode(ctx, 521, -1, uuid);
-      ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-      ctx.log("WG 521 " + String(p.name) + " type=" + String(type) + " id=" + id + " reject=" + (plan.ok ? "no-item:" + String(plan.cost?.tempId) : plan.reason));
-      pushWaiGuan(p, type);
-      return;
-    }
-    wgUnlockApply(p, type, id);
-    world.save();
-    ackCode(ctx, 521, 0, uuid);
-    pushWaiGuan(p, type);
-    ctx.log("WG 521 " + String(p.name) + " unlock type=" + String(type) + " id=" + id + " cost=" + (plan.cost ? plan.cost.tempId + "x" + String(plan.cost.count) : "-"));
-  },
-  523: (d, ctx, uuid) => {
-    const p = ctx.player;
-    const type = Number(d?.intValue ?? -1);
-    const id = String(d?.strValue ?? "");
-    if (!p) { ackCode(ctx, 523, -1, uuid); return; }
-    const plan = wgWear(p, type, id);
-    if (!plan.ok) {
-      ackCode(ctx, 523, -1, uuid);
-      ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-      ctx.log("WG 523 " + String(p.name) + " type=" + String(type) + " id=" + id + " reject=" + plan.reason);
-      pushWaiGuan(p, type);
-      return;
-    }
-    world.save();
-    ackCode(ctx, 523, 0, uuid);
-    pushWaiGuan(p, type);
-    ctx.log("WG 523 " + String(p.name) + " wear type=" + String(type) + " id=" + id);
-  },
-  525: (d, ctx, uuid) => {
-    const p = ctx.player;
-    const type = Number(d?.intValue ?? -1);
-    const id = String(d?.strValue ?? "");
-    if (!p) { ackCode(ctx, 525, -1, uuid); return; }
-    const plan = wgUpgradePlan(p, type, id);
-    if (!plan.ok || !plan.cost || !consumeItems(p, [plan.cost])) {
-      ackCode(ctx, 525, -1, uuid);
-      ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-      ctx.log("WG 525 " + String(p.name) + " type=" + String(type) + " id=" + id + " reject=" + (plan.ok ? "no-item:" + String(plan.cost?.tempId) : plan.reason));
-      pushWaiGuan(p, type);
-      return;
-    }
-    wgUpgradeApply(p, type, id);
-    world.save();
-    ackCode(ctx, 525, 0, uuid);
-    pushWaiGuan(p, type);
-    ctx.log("WG 525 " + String(p.name) + " up type=" + String(type) + " id=" + id + " cost=" + plan.cost.tempId + "x" + String(plan.cost.count) + " lv=" + String(wgStateOf(p).items[id]?.lv ?? -1));
-  },
-  // 526 IdMsg{str:id} 卸下：头像拒绝（ChatManager 与 MTClueDialogueDlg 对 getUseingCfgByType(0) 无守卫）。
-  526: (d, ctx, uuid) => {
-    const p = ctx.player;
-    const id = String(d?.str ?? "");
-    if (!p) { ackCode(ctx, 526, -1, uuid); return; }
-    const type = wgStateOf(p).items[id]?.type ?? -1;
-    const plan = wgUnequip(p, id);
-    if (!plan.ok) {
-      ackCode(ctx, 526, -1, uuid);
-      ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-      ctx.log("WG 526 " + String(p.name) + " id=" + id + " reject=" + plan.reason);
-      pushWaiGuan(p, type);
-      return;
-    }
-    world.save();
-    ackCode(ctx, 526, 0, uuid);
-    pushWaiGuan(p, type);
-    ctx.log("WG 526 " + String(p.name) + " unequip type=" + String(type) + " id=" + id);
-  },
   // 634 ArenaRankInfo：ArenaFightDlg 刷新对手 / ArenaBattleView 战后刷新。
   634: (_d, ctx, uuid) => {
     ctx.send(634, arenaRankBody(ctx, liveCtxs, isHot(), world.allPlayers()), 0, uuid);
@@ -9411,27 +8513,6 @@ const handlers: Record<number, Handler> = {
     ackCode(ctx, 38, ctx.player ? 0 : -4, uuid);
   },
 
-  // C2S_8 IntMsg{it: bagId} -> S2C_8 ItemsResp
-  8: (d, ctx, uuid) => {
-    const it = Number(d?.it ?? 0);
-    // v0.1：登录首批 C2S_8 在 ItemManager._init() 之前到达会被清空（装备/背包全空）。
-    // 首批延迟 1.2s 再回，保证 initItemInfo 落在 _init 之后；后续翻包/变更立即回。
-    const first = !ctx.bagsAnswered.has(it);
-    ctx.bagsAnswered.add(it);
-    const reply = () => {
-      const bagItems = ctx.player ? ctx.player.items.filter((it2) => effectiveBag(it2) === it) : [];
-      const bagView = it === 5
-        ? bagItems.map((it2) => (typeof it2.slot === 'number' && it2.slot >= 0 ? it2.slot : 0))
-        : slotViewOf(bagItems, it);
-      const items = ctx.player
-        ? bagItems.map((it2, i) => bagItemInfoOf(it2, effectiveBag(it2), bagView[i], ctx.player!.createdAt, { forList: true }))
-        : [];
-      ctx.send(8, { weidu: it, items }, 0, uuid);
-      if (ctx.bagsAnswered.size >= BAG_IDS.length && !ctx.extPushed) pushExtend(ctx);
-    };
-    if (first) setTimeout(reply, 1200);
-    else reply();
-  },
 
   // C2S_22 ReliveReq{type}：客户端复活面板按钮（0=原地复活 / 其他=付费/回城）
   // 客户端 ReliveBianQiangDlg.sendRelive 用 sendMsgCallBack 发，回调按 uuid 匹配，
@@ -9459,125 +8540,6 @@ const handlers: Record<number, Handler> = {
 
 
 
-  // ── 银行/仓库（第 78 轮）──────────────────────────────────────────────
-  // 551 bankCQ{type:1 存入 / 0 取出, id:itemUuid, tabIndex:页}：银行只收装备，位移走 S2C_10。
-  551: (d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) return ctx.ack(551, uuid);
-    const id = String(d?.id ?? '');
-    const deposit = Number(d?.type ?? 1) === 1;
-    const page = Number(d?.tabIndex ?? 0);
-    const r = deposit ? depositToBank(p, id, page) : withdrawFromBank(p, id);
-    if (!r.ok) {
-      ctx.log(`BANK 551 ${deposit ? '存入' : '取出'} 拒绝: ${r.reason}`);
-      return ctx.ack(551, uuid);
-    }
-    world.save();
-    ctx.send(10, moveFrame(r.item, r.fromBag, r.fromSlot), 0, 0);
-    ctx.log(`BANK ${deposit ? '存入' : '取出'} ${r.item.tempId} ${r.fromBag}#${r.fromSlot} -> ${r.toBag}#${r.toSlot} (页 ${page})`);
-    ctx.ack(551, uuid);
-  },
-  // 552（无载荷）→ BankTabList{list:IntStr2Msg[]}：只回已解锁页，客户端自己补「锁着的那一页」占位
-  552: (_d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) return ctx.send(552, { list: [] }, 0, uuid);
-    const list = bankTabList(p);
-    ctx.send(552, { list }, 0, uuid);
-    ctx.log(`BANK 页列表 ${list.length} 页: ${list.map((x) => `${x.intValue}=${x.strValue}/${x.strValue2}`).join(' ')}`);
-  },
-  // 553 IntStrMsg{intValue:页}：解锁下一页，代价取 yinHangData（type 0 绑钻 10004 / type 1 储物契约）
-  553: (d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) return ctx.ack(553, uuid);
-    const st = bankStateOf(p);
-    const defs = bankPages();
-    const page = Number(d?.intValue ?? st.unlocked);
-    if (page !== st.unlocked || page >= defs.length) {
-      ctx.log(`BANK 553 解锁拒绝: 请求页 ${page}，下一未解锁页 ${st.unlocked}，总页数 ${defs.length}`);
-      return ctx.ack(553, uuid);
-    }
-    const def = defs[page];
-    if (def.costGold > 0) {
-      if (p.gold < def.costGold) {
-        ctx.log(`BANK 553 解锁拒绝: 绑钻不足 ${p.gold} < ${def.costGold}`);
-        ctx.send(20, { errorNum: -1, param: ['绑钻不足'] }, 0, 0);
-        return ctx.ack(553, uuid);
-      }
-      p.gold -= def.costGold;
-      pushAttrs(ctx, p.id, [{ key: ATT.gold, value: String(p.gold) }]);
-    }
-    if (def.costItemId && def.costItemCount > 0) {
-      if (!consumeItems(p, [{ tempId: def.costItemId, count: def.costItemCount }])) {
-        ctx.log(`BANK 553 解锁拒绝: 道具不足 ${def.costItemId} x${def.costItemCount}`);
-        ctx.send(20, { errorNum: -1, param: ['储物契约不足'] }, 0, 0);
-        return ctx.ack(553, uuid);
-      }
-      pushItemStock(ctx, p, def.costItemId);
-    }
-    st.unlocked = page + 1;
-    setBankState(p, st);
-    world.save();
-    ctx.log(`BANK 解锁第 ${page} 页「${def.name}」 -> 已解锁 ${st.unlocked} 页（花费 绑钻${def.costGold} / ${def.costItemId || '-'}x${def.costItemCount}）`);
-    ctx.ack(553, uuid);
-  },
-  // 554 IntStr2Msg{intValue:页, strValue:新页名, strValue2:图标id}：改名/改图标。
-  // 同一 id 也用于服务端 → 客户端的「刷新页列表」通知（S2C_554{intValue:0}），
-  // msgmap 里 554 没有响应类型，所以推送走 ctx.push（encodePush 回退请求类型）。
-  554: (d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) return ctx.ack(554, uuid);
-    const st = bankStateOf(p);
-    const page = Number(d?.intValue ?? 0);
-    const name = String(d?.strValue ?? '').trim();
-    const iconId = String(d?.strValue2 ?? '').trim();
-    if (!Number.isFinite(page) || page < 0 || page >= st.unlocked) {
-      ctx.log(`BANK 554 改名拒绝: 页 ${page} 未解锁（已解锁 ${st.unlocked}）`);
-      ctx.send(20, { errorNum: -1, param: ['该页未解锁'] }, 0, 0);
-      return ctx.ack(554, uuid);
-    }
-    if (!name || name.length > 12) {
-      ctx.log(`BANK 554 改名拒绝: 页名长度 ${name.length}（要求 1..12）`);
-      ctx.send(20, { errorNum: -1, param: ['页名需 1-12 个字'] }, 0, 0);
-      return ctx.ack(554, uuid);
-    }
-    if (!bankIconIds().has(iconId)) {
-      ctx.log(`BANK 554 改名拒绝: 图标 id ${iconId} 不在 yinHangIconData`);
-      ctx.send(20, { errorNum: -1, param: ['图标不存在'] }, 0, 0);
-      return ctx.ack(554, uuid);
-    }
-    st.pages[page] = { name, iconId };
-    setBankState(p, st);
-    world.save();
-    ctx.log(`BANK 改名 页${page} -> 「${name}」 图标 ${iconId}`);
-    ctx.ack(554, uuid);
-    // 通知同一个 BankDlg 刷新页列表（客户端 S2C_554 处理器：0==intValue → getPageData()）
-    ctx.push(554, { intValue: 0, strValue: '', strValue2: '' });
-  },
-  // 555 Int2Msg{it1:bank(6), it2:页}：一键清空该页（全部搬回装备包/背包）
-  555: (d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) return ctx.ack(555, uuid);
-    const page = Number(d?.it2 ?? 0);
-    const bankBag = Number(d?.it1 ?? BANK_BAG);
-    if (bankBag !== BANK_BAG) ctx.log(`BANK 555 注意: it1=${bankBag}（客户端传${BANK_BAG}）`);
-    const { moved, blocked } = clearBankPage(p, page);
-    if (!moved.length) {
-      ctx.log(`BANK 555 清空页${page}: 该页没有可搬走的道具（受阻 ${blocked.length}）`);
-      return ctx.ack(555, uuid);
-    }
-    world.save();
-    ctx.send(10, {
-      addList: moved.map(({ item: it }) => ({
-        tempId: it.tempId, uuid: it.uuid, count: it.count, createTime: String(Date.now()),
-        currIndexX: it.bag ?? 0, currIndexY: it.slot ?? 0,
-        tarIndexX: it.bag ?? 0, tarIndexY: it.slot ?? 0, isBind: 1, isLock: 0,
-      })),
-      delList: moved.map(({ item: it, fromSlot }) => ({ tempId: it.tempId, uuid: it.uuid, count: it.count, currIndexX: BANK_BAG, currIndexY: fromSlot })),
-      uptList: [], operate: 1,
-    }, 0, 0);
-    ctx.log(`BANK 555 清空页${page}: 搬回 ${moved.length} 件${blocked.length ? `，背包满留下 ${blocked.length} 件` : ''}`);
-    ctx.ack(555, uuid);
-  },
 
   // C2S_421 IdMsg{str:taskId}：在 NPC 那里接任务（手动接支线/重复任务；主线由服务端自动接，见 autoAcceptMainlineTasks）
   421: (d, ctx) => {
@@ -9681,194 +8643,9 @@ const handlers: Record<number, Handler> = {
   },
 
 
-  55: (d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) return;
-    const want = (Array.isArray(d?.uuid) ? d.uuid : []) as string[];
-    const addList: Record<string, unknown>[] = [];
-    const uptList: Record<string, unknown>[] = [];
-    const removed: string[] = [];
-    let gotMoney = 0;
-    for (const id of want) {
-      // r320 Stage 2（拍板 3）：单线程同步 get + delete 原子摘除。
-      // 两连接并发拾同一 uuid 时，只有先到者能拿到 drop，后到者 get 落空直接 continue —— 从根上杜绝复制。
-      const drop = ctx.drops.get(id);
-      if (!drop) continue;
-      ctx.drops.delete(id);
-      removed.push(id);
-      // r309 官服：钱是可拾取掉落物（tId 10002 绑钻 / 10003 金币），拾取时才入账
-      if (drop.tId === '10002' || drop.tId === '10003') {
-        if (drop.tId === '10002') p.money += drop.count; else p.gold += drop.count;
-        gotMoney += drop.count;
-        continue;
-      }
-      if (isEquipId(drop.tId)) {
-        const slot = firstFreeSlot(p.items, 4);
-        // r316 Stage 2：把击杀时掷出的装备实例属性落进存档（random/ itemLv/ zhanli），
-        // bagItemInfoOf 优先读实例属性；没有实例（GM addDrop 回放夹具）时仍回落配置表。
-        const rec: ItemRecord = { uuid: id, tempId: drop.tId, count: drop.count, bag: 4, slot, itemLv: drop.itemLv, random: drop.random };
-        p.items.push(rec);
-        addList.push(bagItemInfoOf(rec, 4, slot, p.createdAt, { withTar: true }));
-        continue;
-      }
-      let rec = p.items.find((it) => it.tempId === drop.tId && (it.bag ?? 0) === 0);
-      if (rec) {
-        rec.count += drop.count;
-        uptList.push(itemEntry(rec, { isBind: 1, isLock: Number(rec.lock ?? 0), isRandomAttr: 0 }));
-      } else {
-        const slot = firstFreeSlot(p.items, 0);
-        rec = { uuid: id, tempId: drop.tId, count: drop.count, bag: 0, slot };
-        p.items.push(rec);
-        addList.push(bagItemInfoOf(rec, effectiveBag(rec), slot, p.createdAt, { withTar: true }));
-      }
-    }
-    world.save();
-    // 官服拾取四连帧顺序（20261124-s1 三次拾取实测）：21（移除地上实体）→ 10（入包）→ 15（货币）→ 55（回执）。
-    // r320 Stage 2：地面掉落场景共享 —— 移除帧要广播给同场景所有人，否则别人屏幕上还留着已捡走的掉落物。
-    // 拾取者本人仍在最前面收到 21，四连帧顺序不变。
-    if (removed.length) broadcastDropRemoval(ctx, removed);
-    if (addList.length || uptList.length) {
-      ctx.send(10, { addList, delList: [], uptList, operate: 0 }, 0, 0);
-      const cardIds = new Set<string>();
-      for (const e of [...addList, ...uptList]) {
-        const tid = String(e.tempId ?? '');
-        if (tid && !cardIds.has(tid)) { cardIds.add(tid); pushCardItemCount(ctx, p, tid); }
-      }
-    }
-    if (gotMoney > 0) {
-      pushCurrencyPack(ctx, p);
-      ctx.send(33, wvInt2Msg(0, 13), 0, 0);
-    }
-    if ((removed.length || addList.length || uptList.length || gotMoney > 0) && isHot()) {
-      const row6 = tgRowOf('6');
-      if (row6) ctx.push(411, tgTaskBody(p, row6), 0, 0);
-      pushFullPlayerSnapshot(ctx);
-    }
-    ctx.send(55, { uuid: [] }, 0, uuid);
-    // 第 289 轮：「交物品」类任务（F_SubmitItem）以前只能等 aiStep 的 2 秒节流 tick 复核，
-    //   拾取后进度条要延迟 0~2s 才动。这里拾到东西立刻复核一次（没变化的不会推帧）。
-    if (addList.length || uptList.length) refreshStateTasks(ctx, 'pickup');
-  },
 
-  // C2S_6 UseItemReq{tid, count, uuid, indexNum}：使用道具（无配对响应，
-  // 结果靠 S2C_10 改数量 + S2C_11 改属性回流）。
-  6: (d, ctx) => {
-    const p = ctx.player;
-    if (!p) return;
-    const tid = String(d?.tid ?? '');
-    const want = Math.max(1, Number(d?.count ?? 1));
-    const uuid = String(d?.uuid ?? '');
-    const it = p.items.find((x) => (uuid ? x.uuid === uuid : x.tempId === tid));
-    if (!it) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    const def = getItem(it.tempId);
-    if (!def) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    if (def.needLv > p.lv) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    const n = Math.min(want, it.count);
-    it.count -= n;
-    const slot = typeof it.slot === 'number' ? it.slot : firstFreeSlot(p.items, it.bag ?? 0);
-    const removed = it.count <= 0;
-    if (removed) p.items = p.items.filter((x) => x !== it);
 
-    // 效果：治疗药水立即回血，食物按持续时间折算成即时回血（暂不实现 buff 条）
-    const heal = healOf(def) + buffHealOf(def);
-    const isBuff = buffHealOf(def) > 0;
-    if (heal > 0) {
-      ctx.hp = Math.min(ctx.maxHp, ctx.hp + heal);
-      p.hp = ctx.hp;
-    }
-    // 持续恢复类食物（ItemRecoveryHpBuff）挂上 recoveryHpMp buff（BuffData 里「定时回血回蓝」，6 秒）
-    if (isBuff) pushBuff(ctx, 'recoveryHpMp', 6000);
-    world.save();
-    ctx.log(`ITEM USE ${it.tempId} ${def.name} x${n} heal=${heal} hp=${ctx.hp}/${ctx.maxHp}`);
 
-    if (heal > 0) {
-      const r = applyExp(p, 0);
-      ctx.send(11, { id: p.id, attrs: [
-        ...attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }),
-        { key: ATT.currHp, value: String(ctx.hp) },
-        { key: ATT.currMp, value: String(ctx.mp) },
-      ] }, 0, 0);
-    }
-    ctx.send(10, {
-      addList: [],
-      delList: removed
-        ? [{ uuid: it.uuid, tempId: it.tempId, count: 1, currIndexX: effectiveBag(it), currIndexY: slot }]
-        : [],
-      uptList: removed
-        ? []
-        : [itemEntry(it, { isBind: 1, isLock: Number(it.lock ?? 0), isRandomAttr: 0 })],
-      operate: 1,
-    }, 0, 0);
-  },
-
-  // C2S_81 IdMsg{str: cardId} 激活藏品：无配对响应，结果靠 S2C_84(CardInfo) 回流。
-  81: (d, ctx) => {
-    const p = ctx.player;
-    if (!p) return;
-    const id = String(d?.str ?? '');
-    const def = getCard(id);
-    if (!def) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    if (def.playerLv > p.lv) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    if (p.cards?.[id]?.status === 2) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    // 激活需要背包里有对应藏品道具（ItemData 里 mainType 13「藏品」，id 形如 IE…），激活即消耗
-    const src = p.items.find((x) => x.tempId === def.equipId);
-    if (!src) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    src.count -= 1;
-    const removed = src.count <= 0;
-    if (removed) p.items = p.items.filter((x) => x !== src);
-    p.cards = p.cards ?? {};
-    p.cards[id] = { status: 2, lv: p.cards[id]?.lv ?? 0, star: p.cards[id]?.star ?? 0, num: p.cards[id]?.num ?? 0 };
-    world.save();
-    ctx.log(`CARD ACTIVATE ${id} ${def.name} type=${def.type} consume=${def.equipId}`);
-    if (removed) {
-      ctx.send(10, {
-        addList: [], uptList: [], operate: 1,
-        delList: [{ uuid: src.uuid, tempId: src.tempId, count: 1, currIndexX: 0, currIndexY: src.slot ?? 0 }],
-      }, 0, 0);
-    }
-    ctx.send(84, { uuid: id, status: 2, lv: p.cards[id].lv, star: p.cards[id].star, num: String(p.cards[id].num), sum: '1' }, 0, 0);
-  },
-  // C2S_82 升级 / C2S_83 升星
-  82: (d, ctx) => {
-    const p = ctx.player;
-    if (!p) return;
-    const id = String(d?.str ?? '');
-    const st = p.cards?.[id];
-    if (!st || st.status !== 2) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    // 消耗校验：CangPinLvData 的 (id, lv) 行给出升级材料与货币
-    const cost = lvCostOf(id, st.lv);
-    if (cost) {
-      const lackItem = cost.items.find((c) => (p.items.find((x) => x.tempId === c.tempId)?.count ?? 0) < c.count);
-      const lackCur = cost.currencies.find((c) => (c.id === 10003 ? p.gold : p.money) < c.count);
-      if (lackItem || lackCur) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-      for (const c of cost.items) {
-        const it = p.items.find((x) => x.tempId === c.tempId)!;
-        it.count -= c.count;
-        if (it.count <= 0) p.items = p.items.filter((x) => x !== it);
-      }
-      for (const c of cost.currencies) {
-        if (c.id === 10003) p.gold -= c.count;
-        else p.money -= c.count;
-      }
-    }
-    st.lv += 1;
-    world.save();
-    ctx.log(`CARD UPLV ${id} -> lv ${st.lv} cost=${cost ? JSON.stringify(cost.items) + JSON.stringify(cost.currencies) : 'none'}`);
-    ctx.send(84, { uuid: id, status: st.status, lv: st.lv, star: st.star, num: String(st.num), sum: '1' }, 0, 0);
-  },
-  83: (d, ctx) => {
-    const p = ctx.player;
-    if (!p) return;
-    const id = String(d?.str ?? '');
-    const st = p.cards?.[id];
-    if (!st || st.status !== 2) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    st.star += 1;
-    world.save();
-    ctx.log(`CARD UPSTAR ${id} -> star ${st.star}`);
-    ctx.send(84, { uuid: id, status: st.status, lv: st.lv, star: st.star, num: String(st.num), sum: '1' }, 0, 0);
-  },
-
-  101: (_d, ctx, uuid) => ctx.send(101, { uuid: 0, status: 0, num: 0, index: 0 }, 0, uuid),
 
   // C2S_209 IdMsg{str:dungeonId}：副本大厅「免费进入」
   209: (d, ctx, uuid) => {
@@ -10077,46 +8854,7 @@ const handlers: Record<number, Handler> = {
   // C2S_210 TransferResp{currMapId, transferId, bossId}：界面/NPC 传送（无 resp 类型 → 只 ack）
   210: (d, ctx, uuid) =>
     doTransfer(ctx, 210, d?.currMapId, d?.transferId, d?.bossId, uuid),
-  // C2S_103 Int2Msg{it1,it2}：装备信息显隐开关（热更表独有；it2=-1 是读，it1=1 是写）
-  103: (d, ctx, uuid) => {
-    if (!isHot()) return ctx.ack(103, uuid);
-    const p = ctx.player;
-    if (!p) return;
-    const it1 = Number(d?.it1 ?? 0);
-    const it2 = Number(d?.it2 ?? -1);
-    if (it1 === 1 && (it2 === 0 || it2 === 1)) {
-      p.showViewInfo = it2;
-      world.save();
-    }
-    const it = Number(p.showViewInfo ?? 0) ? 1 : 0;
-    ctx.send(103, { it }, 0, uuid);
-    ctx.log(`VIEW INFO it1=${it1} it2=${it2} -> ${it}`);
-  },
 
-  // C2S_70 IdMsg{str:装备 tempId}：装备对比（热更表独有，返回"谁穿着/穿过这件装备"的候选角色）
-  70: (d, ctx, uuid) => {
-    if (!isHot()) return ctx.ack(70, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 70, -1, uuid);
-    const tempId = String(d?.str ?? '');
-    const seen = new Set<string>();
-    const viewPlayer: ReturnType<typeof viewPlayerOf>[] = [];
-    const add = (pp: typeof p | null | undefined) => {
-      if (!pp || seen.has(pp.id)) return;
-      seen.add(pp.id);
-      const v = viewPlayerOf(pp);
-      // 客户端 EquipCompareManager.getRoleItemInfo 直接读 equipList/cpEquipList 的 .length，
-      // defaults:false 下空 repeated 会被编码成 undefined —— 两个列表都必须至少 1 行。
-      if (!v.equipList.length) v.equipList = [EQUIP_COMPARE_PLACEHOLDER] as unknown as typeof v.equipList;
-      if (!v.cpEquipList.length) v.cpEquipList = [EQUIP_COMPARE_PLACEHOLDER] as unknown as typeof v.cpEquipList;
-      viewPlayer.push(v);
-    };
-    // 本人必须在列表里（roleSelector 会给本人职业补一条 roleId=自己，找不到就直接空白）
-    add(p);
-    for (const c of liveCtxs) add(c.player);
-    ctx.send(70, { viewPlayer }, 0, uuid);
-    ctx.log(`EQUIP COMPARE ${tempId} candidates=${viewPlayer.length}`);
-  },
 
 
 
@@ -10458,12 +9196,6 @@ const handlers: Record<number, Handler> = {
 
 
 
-  189: (d, ctx, uuid) => {
-    const iv = d ? d.intValue : undefined;
-    const sv = d ? d.strValue : undefined;
-    if (typeof iv !== 'number' || typeof sv !== 'string' || !sv) { ctx.ack(189, uuid); return; }
-    ctx.send(189, { intValue: iv, strValue: sv }, 0, uuid);
-  },
 
   402: (d, ctx, uuid) => {
     // 第 219 轮定性：托管开关确认，不是状态查询。
@@ -10565,99 +9297,12 @@ const handlers: Record<number, Handler> = {
     ctx.log('ARENA 642 replay ' + rid + ' viewer=' + p.id);
   },
 
-  // C2S_682 IntMsg{it}：坐骑列表（MountManager.initData 每次进游戏都发）
-  682: (d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) return;
-    // 第 142 轮：热更表 StablesInfoResp.mountIds 是 repeated IntStrMsg{strValue,intValue}，
-    // 旧表（proto/gamepb.proto:1609）还是 IdsMsg{strs}，所以按表分流。
-    if (isHot()) return ctx.send(682, mountInfoPayload(p), 0, uuid);
-    ctx.send(682, {
-      typeAttrs: [],
-      mountIds: { strs: p.mounts ?? [] },
-      showId: p.mountShowId ?? '',
-    }, 0, uuid);
-  },
-
-  // C2S_684（无载荷）：坐骑栏位信息，stablesLv 就是坐骑等级
-  684: (d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) return;
-    const ids = p.mounts ?? [];
-    ctx.send(684, { mountIds: { strs: ids }, haveCount: ids.length, stablesLv: p.maJiuLv ?? 0 }, 0, uuid);
-  },
-
-  // C2S_683 IntStrMsg{strValue:mountId, intValue:1 展示 / 0 取消}
-  683: (d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) return;
-    const id = String(d?.strValue ?? '');
-    const show = Number(d?.intValue ?? 0) === 1;
-    if (show) {
-      if (!getMount(id)) return ctx.send(20, { errorNum: 0, param: [] }, 0, uuid);
-      p.mounts = p.mounts ?? [];
-      if (!p.mounts.includes(id)) p.mounts.push(id);
-      p.mountShowId = id;
-    } else if (p.mountShowId === id) {
-      p.mountShowId = '';
-    }
-    world.save();
-    ctx.log(`MOUNT ${show ? 'SHOW' : 'HIDE'} ${id} ${getMount(id)?.name ?? ''}`);
-    ctx.send(11, {
-      id: p.id,
-      attrs: attrsOf(applyExp(p, 0), {
-        money: p.money, gold: p.gold, equipLv: equipLvOf(p),
-        stren: strenBonus(p.strengLvs),
-        extraAttrs: [{ key: 20054, value: p.mountShowId ?? '' }],
-      }),
-    }, 0, 0);
-    pushMountInfo(ctx, p);
-    // 第 215 轮：补 S2C_683 空帧。客户端 MountTipDlg.onUpdateMountShow(t,e) 只读 code（e 未用），
-    //   服务端此前完整处理了展示/取消却不回包，回调永远等不到 → 界面卡在 showTag 状态。
-    //   该号两表均无 resp 类型，只能走 ctx.ack（无 body）。
-    ctx.ack(683, uuid);
-  },
 
 
 
-  // C2S_686（无包体）：上骑。S2C_686 IdsMsg{strs:[实体 id]}，NetClient 遍历 strs 让对应 Thing 播上骑。
-  686: (_d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) return;
-    const r = mountSetRiding(p, true);
-    if (!r.ok) {
-      ctx.log(`MOUNT 686 ride fail ${r.reason}`);
-      return ctx.send(20, { errorNum: -1, param: [] }, -1, uuid);
-    }
-    world.save();
-    ctx.log(`MOUNT 686 ride ${r.id} ${getMount(r.id)?.name ?? ''}`);
-    if (!isHot()) return ctx.ack(686, uuid);
-    const body = { strs: [p.id] };
-    ctx.send(686, body, 0, uuid);
-    // 同图其它连接也要看到这匹马（无 AOI 精算，按 mapId 全量广播，见 mountride.ts 诚实边界 ③）
-    for (const c of liveCtxs) {
-      if (c.connId === ctx.connId) continue;
-      if (!c.player || c.player.mapId !== p.mapId) continue;
-      c.send(686, body, 0, 0);
-    }
-  },
 
-  // C2S_687（无包体）：下骑，回包同 686。
-  687: (_d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) return;
-    const r = mountSetRiding(p, false);
-    world.save();
-    ctx.log(`MOUNT 687 unride was=${r.id}`);
-    if (!isHot()) return ctx.ack(687, uuid);
-    const body = { strs: [p.id] };
-    ctx.send(687, body, 0, uuid);
-    for (const c of liveCtxs) {
-      if (c.connId === ctx.connId) continue;
-      if (!c.player || c.player.mapId !== p.mapId) continue;
-      c.send(687, body, 0, 0);
-    }
-  },
+
+
 
 
   // C2S_111 ReleaseSkill -> S2C_111 ReleaseSkillResp（伤害与死亡都走 actors）
@@ -10881,24 +9526,6 @@ const handlers: Record<number, Handler> = {
     }
   },
 
-  89: (d, ctx, uuid) => {
-    // 分解预览：客户端列表空就关窗 ⇒ 空输入直接 -1；只预览，不扣不加。
-    if (!isHot()) return ackCode(ctx, 89, 0, uuid);
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 89, -1, uuid);
-    // HOT/OLD 表里 89 都没有 req 类型 ⇒ decodeReq(89) 恒 null，客户端实际把 uuid 列表塞在
-    // 一个通用 IdMsg{str} 里上行（check-batch189b 探针照此模拟）；这里从 raw C2S 帧兜底取值。
-    const rawIds = lastRawIds;
-    lastRawIds = [];
-    const rows: Array<{ tempId: string; count: number }> = [];
-    for (const u of rawIds) {
-      const x = p.items.find((v) => v.uuid === String(u));
-      if (x) rows.push({ tempId: x.tempId, count: x.count });
-    }
-    const out = gmDecomposeItems({ items: rows });
-    if (out.empty) return ackCode(ctx, 89, -1, uuid);
-    ctx.send(89, { list: out.rows, hdEndTime: '' }, 0, uuid);
-  },
   314: (d, ctx, uuid) => {
     const p = ctx.player;
     const mapId = String(d?.str ?? '');
@@ -14575,6 +13202,22 @@ const serverDeps: ServerDeps = {
   hjViewPlayer,
   loginSkillList,
   scenePeersOf,
+  // ── Batch 3A / bag_equip：背包维度/外观/掉落/任务/宝石回滚 ──
+  BAG_IDS,
+  EQUIP_COMPARE_PLACEHOLDER,
+  broadcastDropRemoval,
+  bsRefund,
+  bsSnap,
+  bsRestore,
+  bsSpend,
+  pushBuff,
+  pushCardItemCount,
+  pushCurrencyPack,
+  pushExtend,
+  pushFullPlayerSnapshot,
+  pushFw989,
+  pushWaiGuan,
+  refreshStateTasks,
 };
 registerGm(serverDeps);
 registerSocial(serverDeps);
@@ -14582,6 +13225,7 @@ registerMisc(serverDeps);
 registerShop(serverDeps);
 registerBlacksmith(serverDeps);
 registerSkillTalent(serverDeps);
+registerBagEquip(serverDeps);
 // Stage 0 防重复注册：router（modules/*.ts 的新注册表）与 index.ts 旧 handlers 表必须互斥。
 // 同一 msgId 两边都注册 = 迁移事故（新旧实现并存，回包可能双发），启动即抛错终止，便于秒回滚。
 for (const msgId of routerIds()) {

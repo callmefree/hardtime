@@ -150,4 +150,35 @@ export interface ServerDeps extends SendApi {
   loginSkillList(p: PlayerRecord): Array<Record<string, unknown>>;
   /** 同一场景的在线连接（含自己）；用于场景内广播，调用方自己判 c !== ctx。 */
   scenePeersOf(ctx: Ctx): Ctx[];
+  // ── Batch 3A / bag_equip 起用：背包维度、外观/掉落/任务扇出、宝石事务回滚 ─────────
+  /** 背包维度编号表（1..8，与客户端 ItemManager 的维度一致）。 */
+  BAG_IDS: number[];
+  /** 装备对比占位行（equipList 为空时客户端对比面板要有一行）。 */
+  EQUIP_COMPARE_PLACEHOLDER: Record<string, unknown>;
+  /** 掉落物被拾取后，把 S2C_90 删除帧扇出给同场景其他连接。 */
+  broadcastDropRemoval(picker: Ctx, ids: string[]): void;
+  /** 宝石事务回滚（退回已扣成本）。 */
+  bsRefund(ctx: Ctx, p: PlayerRecord, refunds?: Array<{ tempId: string; count: number }>): void;
+  /** 宝石钱包快照（失败回滚用）；无宝石态返回 undefined。 */
+  bsSnap(p: PlayerRecord): unknown;
+  /** 宝石钱包回滚到快照。 */
+  bsRestore(p: PlayerRecord, snap: unknown): void;
+  /** 宝石事务扣费：任一项不足返回 false 且不改存档。 */
+  bsSpend(ctx: Ctx, p: PlayerRecord, costs?: Array<{ tempId: string; count: number }>): boolean;
+  /** 战斗 buff 推送（tId/wireMs 来自技能表）。 */
+  pushBuff(ctx: Ctx, tId: string, wireMs: number, skillId?: string, skillUUID?: string, timerMs?: number): void;
+  /** 单张卡牌道具的数量推送。 */
+  pushCardItemCount(ctx: Ctx, p: PlayerRecord, tempId: string): void;
+  /** 货币包一次性多键推送。 */
+  pushCurrencyPack(ctx: Ctx, p: PlayerRecord, uuid?: number): void;
+  /** 扩展属性（经验等）增量推送，带 extPushed 去重。 */
+  pushExtend(ctx: Ctx): void;
+  /** 全量玩家快照（换装/装扮后整体重推 S2C_4 增量）。 */
+  pushFullPlayerSnapshot(ctx: Ctx): void;
+  /** 符文（福文）持有态推送 S2C_989。 */
+  pushFw989(ctx: Ctx, p: PlayerRecord, runeId: string): void;
+  /** 外观推送（type 决定时装/坐骑等类别）。 */
+  pushWaiGuan(p: PlayerRecord, type: number): void;
+  /** 状态机任务刷新（why 只进日志）。 */
+  refreshStateTasks(ctx: Ctx, why: string): void;
 }
