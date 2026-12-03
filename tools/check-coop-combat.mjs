@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readServerSource } from './lib/server-src.mjs';
 /**
  * r320 Stage 3 门禁：双 WS 同场景联机战斗（共享怪 / 扇出 / 贡献者 / 掉落）。
  *
@@ -45,7 +46,7 @@ async function unit() {
   ck('attackers 重生可清空', S.attackersOf(m).size === 0);
   S.sceneReset();
 
-  const idx = readFileSync('server/src/index.ts', 'utf8');
+  const idx = readServerSource();
   ck('C2S_111 扇出旁观者（q.send(111 …) 字面量）', /q\.send\(111, castBody, 0, 0\)/.test(idx));
   ck('S2C_13 移动扇出（sendMonsterStep 内字面量 13）', /\.send\(13,/.test(idx));
   ck('S2C_18 掉落扇出（q.send(18 …) 字面量）', /q\.send\(18, dropBody, 0, 0\)/.test(idx));

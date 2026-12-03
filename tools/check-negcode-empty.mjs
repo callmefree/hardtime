@@ -1,10 +1,11 @@
+import { readServerSource } from './lib/server-src.mjs';
 // tools/check-negcode-empty.mjs — 负 code 带体帧空帧化防回归守门（第246轮 Wave1 + 第247轮 Wave2）。
 // 背景：verify-proto §8 item3 —— 9,327 帧 code<0 带自身响应体，客户端一律按 S2C_20=ErrorMsg
 // 解、errorNum 缺省 0、showErrorByCode(0) 立即 return ⇒ 载荷静默丢弃；F91 已立样板（1210）。
 // 每处 -1 帧的 body 从「空壳对象」改成 null，code=-1 与成功帧不动。
 // 静态字面量锁住：①每处 -1 帧 body=null；②该 id 的旧空壳串不复现；③同 id 成功帧仍在。
 import { readFileSync } from 'node:fs';
-const SRC = readFileSync('server/src/index.ts', 'utf8');
+const SRC = readServerSource();
 let pass = 0, fail = 0;
 const t = (name, cond) => { if (cond) pass++; else { fail++; console.log('FAIL ' + name); } };
 

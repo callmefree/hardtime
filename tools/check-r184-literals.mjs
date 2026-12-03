@@ -1,3 +1,4 @@
+import { readServerSource } from './lib/server-src.mjs';
 // 第 184 轮探针：24 个既有 S2C 推送号的门禁字面量化 + 运行时防重复帧。
 // unit: node tools/check-r184-literals.mjs --unit
 // e2e : TABLE=hot PORT=9106 WORLD_FILE=<fixture> node tools/check-r184-literals.mjs
@@ -10,7 +11,7 @@ const IDS = [752, 1417, 1496, 1642, 1786, 1822, 1843, 653, 654, 655, 656, 657, 6
 const NIAN = [752, 1417, 1496, 1642, 1786, 1822, 1843];
 const HOT_ONLY = [1417, 1496, 1642, 1786, 1822, 1843, 1988, 1991, 1999, 2004, 2024, 1633, 1813];
 if (UNIT) {
-  const src = readFileSync("server/src/index.ts", "utf8");
+  const src = readServerSource();
   const checks = [];
   const ck = (n, v) => checks.push([n, !!v]);
   for (const id of IDS) {

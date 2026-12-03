@@ -1,10 +1,11 @@
+import { readServerSource } from './lib/server-src.mjs';
 // 生成 P2 待办清单：把未实现的 C2S 按「客户端哪个模块在发」归类
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = process.cwd();
 const mm = JSON.parse(readFileSync('proto/msgmap.json', 'utf8'));
-const src = readFileSync('server/src/index.ts', 'utf8');
+const src = readServerSource();
 const handled = new Set([...src.matchAll(/^\s{2}(\d+):\s*\(/gm)].map((m) => Number(m[1])));
 
 // traffic 统计

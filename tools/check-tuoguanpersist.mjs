@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readServerSource } from './lib/server-src.mjs';
 // tools/check-tuoguanpersist.mjs —— r315 收尾：托管三态「关键切换点必须落盘」的硬证据。
 //
 // 为什么单独一条探针：`world.save()` 在 P0-1 之后语义是 markDirty + 1s debounce 异步原子写。
@@ -247,7 +248,7 @@ try {
     readFileSync(`${DIR}/server-p4b.log`, 'utf8').includes('TUOGUAN offline settle'), '');
 
   /* ---------- P5：运行期每杀不强刷盘（静态钉住：战报路径里不许出现 save/flush） ---------- */
-  const src = readFileSync('server/src/index.ts', 'utf8');
+  const src = readServerSource();
   const fn = src.slice(src.indexOf('function tuoguanKillReport'), src.indexOf('function taskEnvOf'));
   ck('P5 战报路径不含 world.save / flush（每杀不额外刷盘）', !/world\.(save|flushNow|flushSync)\(/.test(fn),
     'len=' + fn.length);

@@ -1,3 +1,4 @@
+import { readServerSource } from './lib/server-src.mjs';
 // tools/check-springreal.mjs - 第 228 轮：1340/1341 回归兑换、2042/2044 巅峰榜任务、2047 巅峰榜礼包的真实化验证
 //   node tools/check-springreal.mjs --unit          离线纯函数 + 源码守卫
 //   SPRINGREAL_E2E=1 PORT=9118 WORLD_FILE=... node tools/check-springreal.mjs   连隔离服跑 e2e
@@ -58,7 +59,7 @@ if (UNIT) {
   ck('2046 领取后 intValue=1', SH.springPeakGiftPayload(gp).list.find((x) => x.strValue === 'hd_chongqian').intValue === 1);
 
   // 源码守卫：假完成回归
-  const idx = readFileSync(new URL('../server/src/index.ts', import.meta.url), 'utf8');
+  const idx = readServerSource();
   const code = idx.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
   ck('源码：1341 走 hgDhApply', /1341: \(d, ctx, uuid\) => \{[\s\S]{0,900}hgDhApply\(p, id, d\?\.intValue\)/.test(code));
   ck('源码：1341 真发货 + 落盘', /hgDhApply\(p, id, d\?\.intValue\)[\s\S]{0,900}springGrantAwards\(ctx, r\.grants[\s\S]{0,300}world\.save\(\)/.test(code));

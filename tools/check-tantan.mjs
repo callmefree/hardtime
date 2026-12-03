@@ -1,3 +1,4 @@
+import { readServerSource } from './lib/server-src.mjs';
 // tools/check-tantan.mjs - 第 262 轮：弹珠小游戏 1852 / 1853 真账本（TanTanView 抽奖 + 累计档）
 // 用法：
 //   node tools/check-tantan.mjs --unit        纯逻辑单测 server/src/tantan.ts（不起服务）
@@ -172,7 +173,7 @@ if (UNIT) {
   // r313 修夹具：旧实现按「pushBag0 起点 + 定长 1400 字符」切片，r313 在 pushBag0 后面紧接了
   //   pushCardItemCount（注释里带 ItemData.mainType===13），切片溢出到注释就假红。
   //   改为按函数边界切（下一个顶层 \nfunction 之前）并剥掉注释，只检查 pushBag0 自己的代码体。
-  const idxSrc = readFileSync('server/src/index.ts', 'utf8');
+  const idxSrc = readServerSource();
   const bag0At = idxSrc.indexOf('function pushBag0(');
   const bag0End = bag0At < 0 ? -1 : idxSrc.indexOf('\nfunction ', bag0At + 10);
   const push0 = (bag0At < 0 ? '' : idxSrc.slice(bag0At, bag0End < 0 ? idxSrc.length : bag0End))

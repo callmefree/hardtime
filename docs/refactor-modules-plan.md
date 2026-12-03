@@ -1,0 +1,271 @@
+# 服务端模块化拆分清单（Stage 0 交付）
+
+> 状态：**Stage 0 完成** —— 只搭脚手架、升级扫描门禁、做完整清点；**未搬运任何业务逻辑**，未改任何协议字段/发包顺序/数值。
+> 机读清单：[docs/refactor-module-map.json](</workspace/hardtime/docs/refactor-module-map.json>)（1065 个 handler 逐号归属，`node tools/check-refactor-map.mjs` 校验）。
+> 生成日期：2026-12-03
+
+## 0. 结论速览
+
+- `server/src/index.ts` 现况：**19,974 行 / 1065 个 handler**（handler 表约 14,069 行 + 顶层辅助函数约 5,500 行 + 启动样板约 400 行）。
+- 拆分目标：13 个 `server/src/modules/*.ts` + 3 个 `server/src/core/*.ts`，`index.ts` 收敛为 **≤400 行纯启动入口**（env/世界/连接/分发/信号）。
+- 迁移顺序按「从最独立到最核心」排：先叶子功能（gm/misc/social），最后 auth（登录批与 enterRole 是所有人的入口）。
+
+| 模块 | 责任 | handler 数 | handler 行数 | 预估搬迁总行数 | C2S 主号段 | 批次 |
+|---|---|---:|---:|---:|---|---:|
+| `core/types.ts` | Ctx / Handler / ReqBody 与实体类型转发 | — | — | 143 | — | 0（已完成） |
+| `core/router.ts` | msgId → handler 注册表（重复注册抛错） | — | — | 72 | — | 0（已完成） |
+| `core/deps.ts` | ServerDeps 共享能力接口（纯类型） | — | — | 45 | — | 0（已完成） |
+| `modules/auth.ts` | 登录/建角/重连/心跳/登录批/托管登录推 | 11 | 153 | ≈1,250 | 1-3,5,7,23,35,38-39,41,1344 | 5 |
+| `modules/gm.ts` | GM 指令/调试/属性统计/主界面运维口 | 24 | 709 | ≈770 | 9,12,29-30,40,56-57,71,86-87,123,172,215,338,591,941,990,1051-1053,1364,1366,1368,1428 | 1 |
+| `modules/social.ts` | 聊天/私聊/好友/黑名单/排行/名人堂/查看他人/邮件 | 50 | 722 | ≈750 | 25,151-155,251,264,351,355-356,359-360,362-363,371,373-378,380,391,413,621-622,624,1193,1771-1772,1851-1853,1866-1873,2121-2128 | 1 |
+| `modules/activity.ts` | 节日/轮值/签到/战令/回归/基金/累充回执/平台活动 | 245 | 2,339 | ≈2,840 | 162,426-427,430,451-453,481-483,491-492,495-496,498,541,543,571,581-582,603-604,611,651-652,662-666,669-670,672-673,675-676,731-732,734-738,740-744,746,748-750,756-757,761,773,777,824,828,901-914,916-924,926-927,942-943,949,995,1011,1311,1313-1325,1328-1333,1335-1341,1343,1345-1350,1363,1371-1373,1431-1439,1441-1445,1450,1461,1471-1473,1481-1494,1513-1514,1521-1530,1533-1538,1571-1574,1576-1579,1581-1583,1585,1588,1651-1670,1689,1751-1755,1763,1857-1859,1861-1862,1881-1883,1886,1941-1942,2042,2044,2046-2047,2062-2064,2141-2149 | 3 |
+| `modules/shop.ts` | 商店/拍卖/充值/礼包/基金/合成/宝箱/特权 | 91 | 1,180 | ≈1,470 | 102,161,163-164,166,169-171,221-224,226-229,474,476-477,493-494,739,771-772,775,778,811-812,821-823,825,829,931-932,991-992,994,996-997,1054,1061,1091-1093,1131-1132,1281-1289,1293-1299,1301-1302,1304,1361,1365,1367,1369,1381-1382,1415,1447-1448,1587,1611,1704,1762,1856,1863,1865,1969,2031-2032,2131-2134,2137-2138 | 2 |
+| `modules/blacksmith.ts` | 铁匠铺：强化/锻造/分解/装备升级洗练/自动分解/货栈 | 27 | 864 | ≈900 | 51-54,58-64,66-69,72,501-504,561-562,564-565,681,685,688 | 2 |
+| `modules/skill_talent.ts` | 技能/天赋/圣主/星图/沙漏/伙伴技能方案/佣兵/职业皮肤 | 52 | 647 | ≈670 | 27,124,182,190-192,196,198-199,934-936,944-948,974-975,1001-1007,1009-1010,1261-1265,1267-1269,1271-1272,1300,1591-1594,1601,1603-1606,1839-1841,2097 | 2 |
+| `modules/bag_equip.ts` | 背包/银行/装备穿脱/坐骑/外观/幻化/圣痕/卡片/符文/宝石/神器 | 80 | 1,408 | ≈1,650 | 6,8,55,70,81-83,89,101,103,188-189,268,461,521,523,525-526,551-555,566-569,682-684,686-687,691-700,981-988,1961-1968,1970-1977,2071-2075,2077-2079,2081,2085-2089 | 3 |
+| `modules/guild.ts` | 公会/公会战/矿场/长队/终极 BOSS/金帖/旗帜/跨服矿场 Hex | 148 | 1,615 | ≈2,000 | 187,209,231-233,237-241,243,245,247-250,253-254,256,258-259,262-263,265-267,269-277,279,281-285,1101-1112,1114-1123,1194,1405-1408,1410,1425,1427,1561-1565,1621-1622,1624-1634,1637-1639,1641,1773,1801-1802,1804-1814,1817-1819,1821,1823-1824,1951-1955,1981-1987,1992-1997,2000,2002,2006,2009-2010,2012-2021,2025-2026 | 3 |
+| `modules/task.ts` | 任务/主线/支线/每日/新手/剧情推进 | 32 | 477 | ≈830 | 319,421-422,424-425,497,1171-1188,1312,1326-1327,1391,1393,1884,1887-1888 | 4 |
+| `modules/fuben_room.ts` | 副本/房间/组队/团本/秘境/幻境/魔塔/年兽/奖励领取 | 165 | 1,956 | ≈2,450 | 200,203,214,217-218,301-314,316-317,320,322,324-332,334,337,339,341-343,346-348,431,701-707,709-710,712-721,723,726-727,730,752,781-787,789-798,801-805,950-951,1012-1013,1063,1071-1078,1080-1081,1164,1201-1203,1205-1213,1215-1216,1394,1401-1404,1413,1417-1418,1420,1422-1424,1426,1496-1500,1502,1512,1623,1642,1698,1786,1788-1790,1792,1803,1822,1833,1843,2051-2053,2091,2093-2096,2098-2102,2104-2105 | 4 |
+| `modules/combat_scene.ts` | 场景/AI/移动/技能/复活/击杀/掉落/AOI/竞技场/战场/世界 BOSS/托管 C2S | 78 | 1,319 | ≈3,240 | 13-14,22,111,201,210-211,321,323,336,401-404,409-410,412,471-472,500,542,631-645,961-966,968-969,971-973,1141,1143,1145-1149,1151-1156,1159,1161,1163,1191-1192,1782,1784,1787,1793-1794,1831-1832,1834-1838,1842 | 4 |
+| `modules/misc.ts` | 英雄羁绊/魔塔烤肉小游戏/MT/残差系统 | 62 | 663 | ≈720 | 1541-1553,1556,1681-1688,1690,1692,1694-1696,1699-1700,1702,1705,1711-1713,1721-1722,1724-1728,1901-1903,1905-1907,1909-1918,1920-1924 | 1 |
+
+数字口径：`handler 行数` 按 handler 表项「本项起点 → 下一项起点」切片统计；`预估搬迁总行数` = handler 切片 + 该模块对应顶层辅助函数（含常量）+ 约 50 行模块样板（imports/register/表头）。全部 1065 个 handler 的行号与归属见 `docs/refactor-module-map.json` 的 `handlers[]`。
+
+## 1. 全程铁律
+
+1. **零行为变更**：只做代码搬运。禁止顺手修 Bug、禁止改协议字段名/号/顺序、禁止改数值与随机数、禁止改日志文案（日志顺序也尽量保持）。
+2. **单模块独立提交**：一次只搬 1 个模块；搬完立刻跑该模块探针 + `check-coverage-hot` + `check-refactor-map`，全绿后独立 `git commit`，出错可单点回滚。
+3. **防重复注册**：`router.on(msgId, fn)` 遇到重复 msgId **直接抛错**；`index.ts` 启动时还校验「router 与旧 handlers 表互斥」，同一号两边都有也抛错终止启动。
+4. **分发路径唯一**：迁移期 `index.ts` 的 `ws.on(message)` 先查 router、未命中回退旧表；同一 msgId 永远不会走两条路。
+5. **每 3 个模块**跑一次全量 `tools/acceptance.sh`（189 项）+ 四样本官服回放；不在中间批次跳过。
+
+## 2. Stage 0 已完成的三件事
+
+### 2.1 静态扫描门禁升级（server/src/**/*.ts）
+
+新增 `tools/lib/server-src.mjs` 作为**唯一源码入口**：
+
+- `serverSrcFiles()`：递归列出 `server/src/**/*.ts`（稳定排序）；
+- `readServerSource()`：按文件拼接全文，不插入额外标记行，保持原有正则/needle 口径；
+- `scanHandlerTable()` / `scanHandlerIds()`：只扫描声明了 `Record<number, Handler>` 的文件里「缩进 2 空格 + `123: (`」的表项——迁移后的 `modules/*.ts` 必须保留同一字面量布局，否则覆盖率会掉（棘轮会立刻红）；
+- 下发点（`ctx.send(` / `sendAs(` / `ctx.push(` / `<x>.send(<id>,` / `<x>.push(<id>,` / `ackCode(ctx, <id>` / `ctx.ack(<id>`）正则与 `tools/coverage-hot.mjs` 原实现逐字一致。
+
+改造清单（所有硬编码只读 `server/src/index.ts` 的位置）：
+
+| 脚本 | 用途 |
+|---|---|
+| `tools/coverage-hot.mjs` | 热更表覆盖率测绘（handler 表 + 下发点） |
+| `tools/check-coverage-hot.mjs` | 覆盖率棘轮门禁（captures 交叉校验也走同一 handler 集合） |
+| `tools/coverage.mjs` / `tools/backlog.mjs` | 旧表覆盖度 / 待办清单 |
+| `tools/check-proto-compat-full.mjs` | 协议差分（SECTION 3/4 读服务端 handler 与 send 字面量） |
+| `tools/check-negcode-empty.mjs` / `check-empty-payload.mjs` / `check-r184-literals.mjs` / `check-cross42-guard.mjs` | 负码/空载荷/字面量/42 守卫的静态断言 |
+| `tools/check-chathist.mjs` / `check-spring-donate.mjs` / `check-springreal.mjs` / `check-tantan.mjs` / `check-sweep.mjs` / `check-quickbar.mjs` / `check-tbcgate.mjs` / `check-gift3.mjs` / `check-yuanjing.mjs` | 各玩法「源码守卫」切片 |
+| `tools/check-combatlog.mjs` / `check-coop-combat.mjs` / `check-coop-fuben.mjs` / `check-killreward.mjs` | 战斗/协作/击杀静态断言 |
+| `tools/check-wallet-attrs.mjs` / `check-m4-tail-adapter.mjs` / `check-recharge-unit.mjs` / `check-gift2133-unit.mjs` / `check-tuoguanpersist.mjs` | 钱包属性/尾部适配/充值/礼盒/托管持久化 |
+
+补充：`readHandlerTables()` 只拼接「声明了 handler 表」的文件（index.ts + modules/*.ts），供「handler 接线」类断言使用（`check-killreward` / `check-recharge-unit` / `check-wallet-attrs` 的接线与四键对称计数）。这样既能在迁移后看到模块文件，又不会把 `progress.ts / store.ts / recharge.ts` 里的同名函数定义或字面量算进来、改变原有口径。
+
+改造前后口径对照（同一份代码、只换扫描入口）：
+
+| 指标 | 改造前（index.ts only） | 改造后（server/src/**/*.ts） | 是否参与门禁 |
+|---|---:|---:|---|
+| handlers | 1065 | 1065 | 是（棘轮/表外号） |
+| C2S handled | 1002 / 1007 | 1002 / 1007 | 是 |
+| S2C sent | 822 / 846 | 822 / 846 | 是 |
+| SEND_LITERAL_IDS | 1201 | 1201 | 否 |
+| 带 body 下发号 | 1027 | 1028 | 否 |
+
+唯一差异是 `paymisc.ts` 注释里出现了一次 `ctx.send(41, …)` 的文案，被判成「带 body 下发点」（41 不在任何 S2C 消费者集合里，不参与 s2cSent）。已在脚本注释与本文件记录；`VERDICT=COVERAGE_GATE_GREEN` 保持绿。
+
+### 2.2 核心骨架（拆分的落点）
+
+- `server/src/core/types.ts`（143 行）：`Ctx` 接口从 index.ts **原样**抽出，`Handler` / `ReqBody` 一并收口，并转发 `PlayerRecord / SceneInstance / SceneDrop / MonsterState / SceneTier` 类型；纯类型文件，Node type-stripping 后为空模块。
+- `server/src/core/router.ts`（72 行）：`registerHandler(msgId, fn, origin)`、`registerHandlers(table, origin)`、`resolveHandler(msgId)`、`router.on/onAll/get`。重复 msgId、非法 msgId、非函数 handler 一律 `throw`（模块求值期即退出，杜绝新旧并存）。
+- `server/src/core/deps.ts`（45 行）：`ServerDeps` 接口，收纳 `world / liveCtxs / send / push / ack / pushAttrs / enterMapAt / addItems / addItemsBag0 / pushMoney / broadcastRoom / broadcast / save`；纯类型，不 import 任何实现文件，从根上避免循环依赖。
+- `index.ts` 接线（约 12 行）：分发改为 `resolveHandler(f.msgId) ?? handlers[f.msgId]`；`wss.on(connection)` 之前校验 router 与旧表互斥。router 当前为空，行为与改造前逐字节一致（已用 9381 端口启动验证 `listening`）。
+
+### 2.3 清点结论与一处已知隐患
+
+- 1065 个 handler 全部有唯一模块归属；每模块的号段、行号、行数在 `docs/refactor-module-map.json`。
+- **重复键发现**：`1833` 在 handlers 表出现两次（第 9338 行 WorldBoss 红点、第 11775 行主界面 WorldBoss 红点）。JS 对象字面量 last-wins，**9338 那一段是死代码**。Stage 0 遵守「零行为变更」不删除；迁移 `combat_scene` 批次时必须只搬生效项（11775），并在 commit message 里注明。迁移后若两份都被搬进 router，启动会因重复注册直接失败——这正是防重复注册要拦住的事故。
+- 其余 `7 / 23 / 248 / 265 / 633 / 997 / 1107 / 1154 / 1161 / 1348 / 1393 / 1394 / 1492 / 1502 / 1699 / 1755 / 1792 / 1836 / 1913 / 1969 / 1992` 的无包体白名单与表外下发白名单维持原样，不在本轮改动。
+
+## 3. 各模块明细
+
+依赖列来自 handler 体的实际调用统计（数字=命中 handler 数）；探针列只列真实存在的脚本。
+
+### 3.1 `modules/gm.ts`（批次 1，最独立）
+
+- 职责：GM 指令（发货币/道具）、GM 权限网段判定、属性统计、主界面运维口、死亡/强化版本查询等调试面。
+- 体量：24 handler / 709 行；辅助面主要在 `gmisc.ts / charstate.ts / attrstat.ts / mainmanager.ts / mainuihand.ts`（index 侧样板很少）→ 预估 ≈770 行。
+- 依赖：`world`(7)、`send/push/ack`(21/2/18)、`pushAttrs`(1)、`addItems`(1)、`pushBag0`(1)、`pushMoney`(2)。
+- 探针：`node tools/check-gmisc.mjs`、`check-charstate.mjs`、`check-mainmanager.mjs`、`check-mainuihand.mjs`、`node tools/realdevice/rdcases/p2-gm.mjs`（真机 GM 侧）。
+- 注意：handler 9 是 438 行巨型项，先原样切片；不要顺手整理其中的命令分支。
+
+### 3.2 `modules/misc.ts`（批次 1）
+
+- 职责：英雄羁绊、魔塔/烤肉/MT 小游戏、`hjx / adlw / zgzl` 等残差系统。
+- 体量：62 handler / 663 行 + 少量 index 侧 helper → 预估 ≈720 行。
+- 依赖：`world`(31)、`send/push/ack`(49/20/30)、`addItems`(1)。
+- 探针：`check-herojiyuan.mjs`、`check-hjz` 族（`check-hjzc.mjs`）、`check-hjx.mjs`、`check-adlw.mjs`、`check-zgzl.mjs`、`check-kaorou.mjs`、`check-mt.mjs`、`check-mt-favor.mjs`、`check-tantan.mjs`。
+
+### 3.3 `modules/social.ts`（批次 1）
+
+- 职责：世界/私聊/公会频道聊天、历史会话、好友申请与删除、黑名单、在线状态、排行榜、名人堂、查看他人、邮件列表/详情/领取。
+- 体量：50 handler / 722 行 + 聊天环 `chatHist*`、`lookupRows` 等 ≈19 行 → ≈750 行。
+- 依赖：`world`(25)、`liveCtxs`(5)、`send/push/ack`(41/2/16)、`addItems`(2)。
+- 探针：`check-a3social.mjs`、`check-social.mjs`、`check-socialstate.mjs`、`check-liaotian.mjs`、`check-chathist.mjs`、`check-chat-integrated.mjs`、`check-chat-routing.mjs`、`check-friend-apply.mjs`、`check-rank.mjs`、`check-hof.mjs`、`check-lookup.mjs`、`check-likedao.mjs`。
+- 注意：邮件 151-155 与好友共用大量 Ctx 字段；聊天广播依赖 `liveCtxs`，需从 deps 注入，禁止直接 import index。
+
+### 3.4 `modules/shop.ts`（批次 2）
+
+- 职责：普通/神秘/战令商店、拍卖行、充值回执、礼包、累充/基金、合成、宝箱/藏宝、特权/尊享。
+- 体量：91 handler / 1,180 行 + `auction* / rc* / bs* / pushCurrencyPack / pushMoneyAll` 等 ≈290 行 → ≈1,470 行。
+- 依赖：`world`(52)、`send/push/ack`(83/10/57)、`addItems`(12)、`pushMoney`(1)、`pushAttrs`(1)。
+- 探针：`check-auction-sync.mjs`、`check-recharge-unit.mjs` + `run-recharge-e2e.sh`、`check-gift2133-unit.mjs` + `run-gift2133-e2e.sh`、`check-gift3.mjs`、`check-zhanlingshop.mjs`、`check-magicbox.mjs` / `check-magicbox-1304.mjs`、`check-hecheng-e2e`、`check-treasure.mjs`、`check-smshopinfo.mjs`、`check-careerleichong.mjs`、`check-b4misc.mjs`、`check-paymisc.mjs`、`check-platad.mjs`、`check-fwdsp.mjs`。
+- 注意：`rc*/bs*` 是充值与货币账本，迁移时保持函数体逐字不动；`pushMoneyAll/pushGoldAll` 会被其他模块调用，后续通过 deps 暴露而不是反向 import。
+
+### 3.5 `modules/blacksmith.ts`（批次 2）
+
+- 职责：装备升级/洗练/强化/锻造/重铸/分解/自动分解设置/货栈（huozhan）/沉山衬衣等装备养成入口。
+- 体量：27 handler / 864 行 + `strengthLvOf / strengthVerPayload` 等 ≈33 行 → ≈900 行。
+- 依赖：`world`(22)、`send/push/ack`(26/2/12)、`pushAttrs`(6)、`addItems`(2)、`pushBag0`(1)、`pushMoney`(5)。
+- 探针：`check-strengthen.mjs`、`check-forge.mjs`、`check-forge-unit.mjs` + `run-forge-unit-e2e.sh`、`check-decompose.mjs`、`check-equiprandom.mjs`、`check-equipstat.mjs`、`check-huozhan.mjs`、`check-chenshan.mjs`、`check-zidongjinshi-unit.mjs`。
+
+### 3.6 `modules/skill_talent.ts`（批次 2）
+
+- 职责：技能升级/技能方案/天赋加点与重置/圣主（zhanlu）/星图/时空沙漏/伙伴技能方案/佣兵/职业皮肤引导。
+- 体量：52 handler / 647 行 + `talent*/skill*` 等 ≈24 行 → ≈670 行。
+- 依赖：`world`(33)、`send/push/ack`(47/7/30)、`pushAttrs`(1)、`addItems`(1)、`pushMoney`(4)。
+- 探针：`check-talent.mjs`、`check-talent-echo.mjs`、`check-skillpreset.mjs`、`check-zhanlu.mjs`、`check-xingtu-sandclock.mjs`、`check-partner.mjs`、`check-partnerslot.mjs`、`check-yongbing.mjs`、`check-jobskin.mjs`。
+- 注意：命运 Fate 16 个号（1521-1538）按实际依赖被归到 `activity`；若后续想跟技能侧合并，必须整族一次性搬，不能拆半。
+
+### 3.7 `modules/bag_equip.ts`（批次 3）
+
+- 职责：背包/银行、装备穿脱与对比、自动进食、坐骑、外观/幻化/全身幻化、圣痕、卡牌、符文、宝石、神器、藏宝。
+- 体量：80 handler / 1,408 行 + `addItemToBag*/bagItemInfoOf/pushBag0/grantFwItem/pushMountInfo/CURRENCY_KEYS` ≈213 行 → ≈1,650 行。
+- 依赖：`world`(61)、`send/push/ack`(79/21/42)、`pushAttrs`(6)、`addItems`(2)、`liveCtxs`(3)。
+- 探针：`check-bank.mjs`、`check-wallet-attrs.mjs`、`check-slot-sync.mjs` + `run-slot-sync-e2e.sh`、`check-equip-slot.mjs` / `run-equip-slot-e2e.sh`、`check-equipcompare.mjs`、`check-baoshi.mjs` / `check-baoshi-e2e.mjs`、`check-shenqi.mjs` / `check-shenqicore.mjs`、`check-fuwen.mjs`、`check-huanhua.mjs`、`check-qshuanhua.mjs`、`check-waiguan.mjs`、`check-mounts.mjs`、`check-mountride.mjs`、`check-shenghen.mjs`。
+- 注意：`addItemToBag*` 是全局入包口，被 task/activity/shop 复用；本批先搬 handler，入包函数留在 index 由 deps 暴露，等 `task` 批次再收口，避免一次跨模块改调用点。
+
+### 3.8 `modules/activity.ts`（批次 3）
+
+- 职责：春节/国庆/半周年/愚人节/劳动节/元旦新春/回流召回/周年寻宝、轮值活动（XunHuan/TBCLunZhi）、七日签到、战令、职业基金、累充、平台活动（QQ/微信/支付宝）、外域 WYHD、海归首杀、活动小游戏（钓鱼/整理）。
+- 体量：245 handler / 2,339 行 + `zhanLingBody`(265)、`springGrantAwards`(44)、`nyClaimReward`(48)、`fishShopBuy`(45)、`afExchangeBuyHandler`(43)、签到/红点推送 ≈498 行 → ≈2,840 行。
+- 依赖：`world`(98)、`send/push/ack`(222/25/130)、`pushAttrs`(4)、`addItems`(9)、`pushBag0`(3)、`pushMoney`(1)、`liveCtxs`(1)、`enterMapAt`(1)。
+- 探针（按子族分批跑）：`check-activities.mjs`、`check-actpush.mjs` + `check-actpush-e2e.mjs`、`check-actpush7.mjs` + `check-actpush7-e2e.mjs`、`check-springfest.mjs` / `check-springdaily.mjs` / `check-springprize.mjs` / `check-springharm.mjs` / `check-springpeak.mjs`、`check-newyear-activity.mjs`、`check-labourday.mjs`、`check-eleven-activity.mjs`、`check-halfyear.mjs` / `check-halfyearcangpin.mjs`、`check-returnactivity.mjs` / `check-returnactivity2.mjs`、`check-zhaohui.mjs`、`check-aprilfools.mjs` / `check-april-remain.mjs`、`check-hgact.mjs` / `check-hgact-e2e.mjs`、`check-wyhd.mjs` / `check-wyhd2.mjs`、`check-dashiguan.mjs`、`check-haiwai.mjs`、`check-qiriqiandao.mjs`、`check-timegift.mjs`、`check-tbc.mjs` / `check-tbcgate.mjs` / `check-tbcminigame.mjs` / `check-tbcrank.mjs`、`check-tbclunzhi.mjs`、`check-lunzhi.mjs`、`check-xunlianying.mjs`、`check-fate.mjs`、`check-zhanqian.mjs` / `run-zhanqian-e2e`、`check-miscact.mjs`、`check-zhanling.mjs`、`check-careerleichong.mjs`、`check-platformactivities.mjs`、`check-qqhall.mjs`。
+- 注意：这是最大模块。迁移时按「handler 号段整段切」而不是按活动名重排；`zhanLingBody` 265 行随战令 426/427/430 一起搬。
+
+### 3.9 `modules/guild.ts`（批次 3）
+
+- 职责：公会创建/申请/职位/捐献/技能/仓库/旗帜/日志、公会战（1101-1122）、跨服矿场与 Hex 战场（1981-2026）、公会长队（1621-1641）、终极 BOSS（1801-1824）、金帖、组队公会副本、公会 BOSS 与伤害榜。
+- 体量：148 handler / 1,615 行 + `guildViews/mota*/broadcastGuild*/gl*Req/changeGuildRank` ≈379 行 → ≈2,000 行。
+- 依赖：`world`(57)、`send/push/ack`(112/12/65)、`liveCtxs`(4)、`pushAttrs`(3)、`enterMapAt`(1)。
+- 探针：`check-guild-war.mjs`、`check-guildboss.mjs`、`check-guildbossharm.mjs`、`check-guildmine.mjs`、`check-guildminehex.mjs`、`check-hexfield.mjs` / `check-hexmove.mjs` / `check-hexpush.mjs`、`check-guild-long.mjs` / `check-guildlong2.mjs` / `check-guildlongdmg.mjs`、`check-guildult.mjs`、`check-guildjintie.mjs` / `check-jintie.mjs`、`check-guildskill.mjs`、`check-guildsync.mjs` / `check-guild-sync.mjs`、`check-guildact.mjs`、`check-guildroompush.mjs`、`check-guilddonate.mjs`、`check-guild-evidence.mjs`、`check-guildmotarank.mjs` / `check-guildmotamore.mjs`、`check-zhantuan.mjs`。
+- 注意：`guildViews` 与 `roomPayload` 存在互引，必须经 deps 注入；广播函数保留在 guild 模块内部，index 只在登录/断线时调用。
+
+### 3.10 `modules/task.ts`（批次 4）
+
+- 职责：任务接取/提交/放弃、每日任务、新手引导链、主线自动接取、剧情战斗推进（1391/1393）、任务奖励发放。
+- 体量：32 handler / 477 行 + `grantReward(83) / acceptTaskCore(53) / autoAcceptMainlineTasks / pushProgressTasks / taskEnvOf / plot*` ≈324 行 → ≈830 行。
+- 依赖：`world`(19)、`send/push/ack`(28/4/26)、`grantReward`(1)、`enterMapAt`(2)。
+- 探针：`check-s4-task` 族（`run-s4-task-e2e.sh`）、`check-daily-task.mjs` / `run-daily-task-e2e.sh`、`check-hytask.mjs` / `check-hytask-e2e`、`check-plot.mjs`、`check-plot1395.mjs`、`check-xinshou.mjs`、`check-taskconditions.mjs`。
+- 注意：`grantReward` 同时被 activity 用，先留在 index 由 deps 暴露；建议在 task 批次把它搬进 `task.ts` 后，activity 改调 deps（单独一个小 commit 验证）。
+
+### 3.11 `modules/fuben_room.ts`（批次 4）
+
+- 职责：副本列表/房间创建加入踢出、准备/开始/结算、组队与团本匹配、秘境/幻境/魔塔/年兽/大秘境、奖励领取（324/325/326/339）、视野与房间广播。
+- 体量：165 handler / 1,956 行 + `fb* / fuben* / room* / broadcastCopyView* / maybeFubenClear(120)` ≈373 行 → ≈2,450 行。
+- 依赖：`world`(27)、`send/push/ack`(101/13/70)、`liveCtxs`(5)、`enterMapAt`(1)、`addItems`(4)、`pushBag0`(1)、`broadcastRoom`(18)。
+- 探针：`check-fuben-room.mjs`、`check-room-sync.mjs`、`check-team-fuben.mjs` / `check-teamfb.mjs` / `check-teamfbactivity.mjs` / `check-teamfuben721.mjs`、`run-teamfuben-unlock-e2e.sh`、`check-fubenflow.mjs`、`check-fubenclaim.mjs`、`check-fubenpush.mjs`、`check-fubenewai.mjs`、`check-actfuben.mjs`、`check-damijing.mjs`、`check-hjzc.mjs`、`check-huanjing.mjs`、`check-mota.mjs`、`check-copy-scene.mjs`、`check-coop-room.mjs`、`check-coop-fuben.mjs`、`check-muzhuang.mjs`、`check-fbfree-e2e`。
+- 注意：`broadcastRoom` 被大厅/副本/公会多处调用，保留在 index 并由 deps 暴露，fuben 模块只调用不实现。
+
+### 3.12 `modules/combat_scene.ts`（批次 4）
+
+- 职责：移动/施法/复活/死亡、场景实例与 AOI、怪物 AI 与巡逻、击杀/掉落/归属、竞技场 PVP/跨服/排行、前线战场、世界 BOSS、托管 C2S（401-412）。
+- 体量：78 handler / 1,319 行 + `sceneStep(276) / onMonsterDead(280) / playerTick(144) / spawnForMap(183) / enterMapAt(105) / aoiTopUp(104) / pushBuff(82)` 等 ≈1,771 行 → ≈3,240 行（最大模块）。
+- 依赖：`world`(32)、`send/push/ack`(61/11/23)、`liveCtxs`(13)、`pushAttrs`(1)、`enterMapAt`(2)、`addItems`(1)、`pushMoney`(1)、`scene`。
+- 探针：`check-combatlog.mjs`、`check-coop-combat.mjs`、`check-coop-drop.mjs`、`check-killreward.mjs` + `run-killreward-e2e.sh`、`check-arena-pvp.mjs` / `check-arena-rank.mjs` / `check-arena-signup.mjs`、`check-arenacross.mjs`、`check-battlefront.mjs`、`check-bfscene.mjs`、`check-worldboss.mjs`、`check-tuoguan404.mjs` / `check-tuoguan407.mjs` / `check-tuoguanex.mjs` / `check-tuoguanstate.mjs` / `check-tuoguanpersist.mjs`、`check-scene-instance.mjs`、`check-m1a.mjs` / `check-m1a-e2e`、`check-transferinfo.mjs`。
+- 注意：**本模块是死重复键 1833 的所在地**：只搬生效的 11775 版本，死代码在迁移 commit 中一并删除并说明（删除的是不可达分支，行为不变）；若保留两份，router 会拒绝启动。`sceneStep/onMonsterDead` 等大函数建议先整函数平移、不做拆分。
+
+### 3.13 `modules/auth.ts`（批次 5，最后搬）
+
+- 职责：登录校验/建角/重连握手/心跳、C2S_3 进角色、登录批推送（S2C_49/货币/背包/技能/红点等）、托管登录态补推、冷启动 1344 标记。
+- 体量：11 handler / 153 行 + `enterRole(228) / pushExtend(281) / noteEmpty0(215) / pushVersionInfo(54) / scheduleLoginBatch(49) / pushSkills(45)` 等 ≈1,095 行 → ≈1,250 行。
+- 依赖：`world`(4)、`send/push/ack`(7/—/2)；实际还会调用 `enterMapAt` 与大部分 push*（通过 deps 注入）。
+- 探针：`check-hot-client.mjs`、`check-hot-login-extend.mjs`、`check-versioninfo-evidence.mjs`、`check-savefix.mjs`、`node tools/realdevice/rdcases/p1-basic.mjs`。
+- 注意：auth 放最后，因为 `enterRole` 里的登录批会调用各模块的 push*；等其它模块的 deps 面稳定后再搬，可避免反复改签名。`pushExtend(281)` 与 `noteEmpty0(215)` 也随这一批走。
+
+## 4. 迁移节奏（Stage 1+）
+
+| 批次 | 模块（顺序） | 批次后必跑 |
+|---|---|---|
+| 1 | gm → misc → social | 全量 `tools/acceptance.sh` + 四样本回放 |
+| 2 | shop → blacksmith → skill_talent | 全量 + 回放 |
+| 3 | bag_equip → activity → guild | 全量 + 回放 |
+| 4 | task → fuben_room → combat_scene | 全量 + 回放 |
+| 5 | auth（收口） | 全量 + 回放 + index.ts ≤400 行检查 |
+
+单个模块的标准动作（每一步都可单独回滚）：
+
+1. `mkdir modules` 后新建 `modules/<name>.ts`，导出 `register<Name>(deps: ServerDeps)`，内部保留**同样的字面量表布局**：
+   ```ts
+   const handlers: Record<number, Handler> = {
+     123: (d, ctx, uuid) => { /* 原样切片 */ },
+   };
+   export function registerGm(deps: ServerDeps): void { registerHandlers(handlers, "modules/gm.ts"); }
+   ```
+   `Record<number, Handler>` 这行注解不能省：覆盖率扫描器靠它识别 handler 表。
+2. 从 index.ts 的 handlers 表删除同一批 msgId（用 `docs/refactor-module-map.json` 的 ids 清单对照）。清单**不需要改**：这些 id 只是换了文件，`check-refactor-map` 会自动从 modules/*.ts 扫到；如果它报 missing，说明切片没贴进模块的 handler 表（或忘了 `Record<number, Handler>` 注解）。
+3. 跑该模块探针（见 3.x）+ `node tools/check-coverage-hot.mjs` + `node tools/check-refactor-map.mjs` + `node tools/check-proto-compat-full.mjs`。
+4. `git add -A && git commit -m "r324 S0: move <name> module (N handlers) out of index.ts, zero behavior change"`。
+
+回滚：每个模块一个独立 commit，`git revert <sha>` 即可；不要在同一 commit 里混两个模块。
+
+## 5. 验收命令（Stage 0 已执行）
+
+```bash
+# 启动（HOT 9100 / OLD 19100，世界副本独立，TRAFFIC_LOG 必须在 /workspace/.tmp 下）
+PORT=9100 PROTO_DIR=hot PROTO_DROP_AUDIT=1 WORLD_FILE=/workspace/.tmp/<dir>/world-hot.json \
+  TRAFFIC_LOG=/workspace/.tmp/<dir>/hot-traffic.jsonl node server/src/index.ts
+PORT=19100 WORLD_FILE=/workspace/.tmp/<dir>/world-old.json \
+  TRAFFIC_LOG=/workspace/.tmp/<dir>/old-traffic.jsonl node server/src/index.ts
+
+node tools/check-coverage-hot.mjs          # 覆盖率棘轮 → COVERAGE_GATE_GREEN
+node tools/check-proto-compat-full.mjs     # 协议差分 → PROTO_COMPAT_FULL_OK
+node tools/check-refactor-map.mjs          # 拆分清单一致性 → REFACTOR_MAP_OK
+bash tools/acceptance.sh                   # 189 项全量 → ACCEPTANCE_ALL_GREEN
+bash tools/run-official-replay-all.sh      # 四样本官服回放（acceptance 已单列 official_replay）
+```
+
+Stage 0 结果记录：
+
+- 启动：`PORT=9381` 冷启动日志出现 `listening 0.0.0.0:9381`（无 router 注册时行为不变）。
+- `check-coverage-hot`：`PASS TABLE_SIZE / DEAD_SENDS / C2S_RATCHET 1002>=998 / S2C_RATCHET 822>=807 / BODYLESS_HANDLERS / CAPTURED_C2S_HANDLED` → `VERDICT=COVERAGE_GATE_GREEN`。
+- `check-refactor-map`：`REFACTOR_MAP_OK handlers=1065 modules=13`。
+- `check-proto-compat-full`：`VERDICT=PROTO_COMPAT_FULL_OK blocked_signals=0`。
+- TS 校验：`stripTypeScriptTypes` 覆盖 `server/src/**/*.ts` 196/196 通过；`tsc --noEmit` 对 `core/*.ts` 零错误（仅 `playerview.ts` 4 处历史错误）。
+- `acceptance.sh`：`SUMMARY pass=189 fail=0` → `ACCEPTANCE_ALL_GREEN`（日志 `/workspace/.tmp/r-stage0/acc2/acceptance.out`）。首轮 `acc/` 曾因扫描口径把 `progress.ts/recharge.ts` 的定义算进「handler 接线」断言而红 3 项（killreward/recharge/wallet），修正为 `readHandlerTables()` 后全绿。
+- `relay_chain` 环境说明：该探针默认连宿主 relay（`ws://192.168.1.36:9100`）。本轮实测宿主 relay 的转发目标已漂移——连接没有到达本容器 9100（服务端日志里没有对应的 C2S_1），属环境问题而非代码回归；用 `RELAY_URL=ws://127.0.0.1:9100` 直连本服复跑为 `PASS relay-chain`。全量验收因此以 `RELAY_URL=ws://127.0.0.1:9100` 运行，其余 188 项不受影响。
+
+## 6. 风险与边界
+
+1. **扫描器识别规则**：模块里的 handler 表必须继续用「缩进 2 空格 + `123: (`」且文件含 `Record<number, Handler>`；换成 `router.on(123, …)` 逐个注册虽然更清晰，但会让覆盖率扫描看不见这批号（棘轮掉 = 立刻红）。若确需 `router.on`，必须先把扫描器扩展为识别该调用形态，再迁移。
+2. **注释误命中**：静态下发点扫描按字面量匹配，源码注释里写 `ctx.send(123, …)` 会被计入。拆分时不要在模块注释里写完整的 `ctx.send(<数字>,` 片段（已有 `paymisc.ts:191` 一处历史命中，只影响 body 统计，不影响门禁）。
+3. **重复键**：迁移后 router 会拒绝重复号。1833 的双份定义必须在 combat_scene 批次处理（删除不可达的一份），不能带进新模块。
+4. **依赖方向**：只允许 `modules -> core <- index`；模块之间不得互相 import。共享行为一律进 `ServerDeps`，由 index 在启动时构造一次。
+5. **大模块**：activity ≈2,840 行、combat_scene ≈3,240 行仍偏大；Stage 1 完成后如仍难维护，可再按「节日活动 / 常驻活动」「战斗 / 场景」二次拆分，但不在本轮范围。
+6. **TypeScript 校验口径**：仓库没有 tsconfig、也没有 tsc 依赖，运行期靠 Node type-stripping。Stage 0 实际执行了两层校验：
+   - `node:module` 的 `stripTypeScriptTypes` 对 `server/src/**/*.ts` 全部 196 个文件通过（0 个不可擦除语法）；
+   - `npx -p typescript@5.7.3 tsc --noEmit --allowImportingTsExtensions --module nodenext --moduleResolution nodenext --target es2022 --skipLibCheck --types node` 对新增的 `core/types.ts / core/router.ts / core/deps.ts` 零错误（输出里仅剩 `playerview.ts` 的 4 处历史错误，与本次改动无关）。
+   后续模块继续遵守「只写可擦除语法」，不引入 enum/namespace；若要上 tsc 门禁，应另起一轮先修 `playerview.ts` 的历史错误。
+
+## 7. 附：机读清单结构
+
+`docs/refactor-module-map.json`：
+
+- `modules.<name>.{handlerCount, handlerLines, ids[], ranges[]}`：13 个模块的汇总与完整号表；
+- `handlers[]`：`{ id, module, line, lines }`，按 msgId 升序，`line` 为当前 index.ts 行号（迁移后应更新）；
+- `duplicateHandlerIds[]`：当前发现的重复键（1833：9338 死代码 / 11775 生效）。
+
+`tools/check-refactor-map.mjs` 保证清单与代码双向一致：清单里不能有源码不存在的号，源码里的 handler 也不能漏登记。

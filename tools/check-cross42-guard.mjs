@@ -1,3 +1,4 @@
+import { readServerSource } from './lib/server-src.mjs';
 // 第 226 轮：跨服（C2S_42 / S2C_43）与 36 顶号交叉的守卫探针。
 // 依据：子代理 cross42-audit（/workspace/.tmp/r227/cross42-audit.md）的取证结论——
 //   ① 42=CrossRequest{tchToken,address,port}，客户端只有 code==0 且 body!=null 才 destroyInstance + connectKuaFu；
@@ -15,7 +16,7 @@ const ok = (name, cond, extra = '') => {
   console.log((cond ? 'ok   ' : 'FAIL ') + name + (extra ? '  ' + extra : ''));
 };
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
-const idx = read('server/src/index.ts');
+const idx = readServerSource();
 
 // A) 不得出现 42/43 的 handler（一旦有人加上，就可能触发上面 ③ 的致命变体）
 ok('index.ts 没有 42 handler', !/^  42: \(/m.test(idx));

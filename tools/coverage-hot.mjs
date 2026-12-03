@@ -6,7 +6,8 @@
 //    本身的枚举定义，把 1101 个 C2S_* / 1329 个 S2C_* 全列了一遍，算进来的话可达面恒等于全表）。
 //  - 「无请求体的 C2S」不在 proto/hot/msgmap.json 的 req 里（req 只收有请求类型的号）；这类号
 //    客户端照样会发，因此判定 handler 是否合法时用 req ∪ resp 的并集，而不是只用 req。
-//  - 「已下发」= server/src/index.ts 里 ctx.send(<字面量 id>) / sendAs(<字面量 id>)。
+//  - 「已下发」= server/src/**/*.ts 里 ctx.send(<字面量 id>) / sendAs(<字面量 id>)。
+//  - 源码统一走 tools/lib/server-src.mjs（server/src 全量拼接），搬模块不再影响统计口径。
 //
 // 用法：
 //   node tools/coverage-hot.mjs                 # 摘要 + 缺口清单
@@ -14,6 +15,7 @@
 //   node tools/coverage-hot.mjs --md docs/proto-coverage-hot.md  # 生成文档表格
 import fs from 'fs';
 import path from 'path';
+import { readServerSource, scanHandlerTable } from './lib/server-src.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const argv = process.argv.slice(2);
@@ -36,22 +38,11 @@ const oldMap = (() => {
 })();
 const oldRespMap = oldMap.resp || {};
 
-const src = fs.readFileSync(path.join(ROOT, 'server/src/index.ts'), 'utf8');
-const srcLines = src.split(NL);
+const src = readServerSource();
 
-// ---- handler 表：缩进 2 空格的 "id: (" ----
+// ---- handler 表：缩进 2 空格的 "id: ("（index.ts + modules/*.ts 全量） ----
 const handled = new Map();
-for (let i = 0; i < srcLines.length; i++) {
-  const line = srcLines[i];
-  let p = 0;
-  while (p < line.length && line[p] === ' ') p++;
-  if (p !== 2) continue;
-  const st = p;
-  while (p < line.length && line[p] >= '0' && line[p] <= '9') p++;
-  if (p === st) continue;
-  if (line.slice(p, p + 3) !== ': (') continue;
-  handled.set(Number(line.slice(st, p)), i + 1);
-}
+for (const [id, loc] of scanHandlerTable()) handled.set(id, loc.line);
 
 // ---- 服务端下发点 ----
 const sent = new Map();
@@ -231,7 +222,7 @@ if (mdOut) {
   L.push('| 维度 | 数值 | 口径 |');
   L.push('|---|---|---|');
   L.push('| 热更表消息号 | req ' + reqIds.size + ' / resp ' + respIds.size + ' / 并集 ' + allIds.size + ' | `proto/hot/msgmap.json` |');
-  L.push('| 服务端 handler | **' + handled.size + '** | `server/src/index.ts` handler 表 |');
+  L.push('| 服务端 handler | **' + handled.size + '** | `server/src/**/*.ts` handler 表（index + modules） |');
   L.push('| 服务端字面量下发号 | **' + sent.size + '** | `ctx.send(<id>)` / `sendAs(<id>)` |');
   L.push('| C2S 客户端可达 | **' + c2sReachable.length + '**（有请求体 ' + (c2sReachable.length - bodyless.length) + ' + 无请求体 ' + bodyless.length + '） | client-hot 源码引用 ∩ 热更表 |');
   L.push('| C2S 已实现 / 缺口 | **' + c2sHandled.length + ' / ' + c2sGap.length + '**（' + pct(c2sHandled.length, c2sReachable.length) + '%） | 可达 ∩ handler |');

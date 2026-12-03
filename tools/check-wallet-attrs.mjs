@@ -1,3 +1,4 @@
+import { readHandlerTables, readServerSource } from './lib/server-src.mjs';
 // 第 226 轮：货币推送口径探针（方案 A：一袋双键镜像）。
 // 依据 /workspace/.tmp/r226/currency-push-audit.md：store 只有 money/gold 两袋，客户端却是四个独立字段
 //   10001 钻石 / 10002 绑钻 / 10003 金币 / 10004 绑金。历史上「扣费别名」被复用到「显示键」，
@@ -13,7 +14,7 @@ let pass = 0;
 const fails = [];
 const ck = (name, ok, extra = '') => { if (ok) pass++; else fails.push(name); console.log((ok ? 'ok   ' : 'FAIL ') + name + (extra ? '  ' + extra : '')); };
 
-const idx = read('server/src/index.ts');
+const idx = readServerSource();
 const progress = read('server/src/progress.ts');
 
 /** 取从 start 起、括号配平的一段源码（用于整体检查一次 pushAttrs 调用的实参）。 */
@@ -52,7 +53,10 @@ ck('静态：没有 10004←p.money 交叉配错', !/key: 10004, value: String\(
 ck('静态：没有 10002←p.gold 交叉配错', !/key: 10002, value: String\([^)]*gold/.test(idx));
 
 // ---------- 静态 3：四键出现次数对称（镜像口径的最稳指纹） ----------
-const countOf = (k) => [...idx.matchAll(new RegExp('key: ' + k, 'g'))].length;
+// Stage 0：只在 handler 表文件（index + modules）里数，避免把 progress.ts / store.ts 里的
+// 同名字面量算进来（原口径就是只看 index.ts 的 handler 接线）。
+const handlerSrc = readHandlerTables();
+const countOf = (k) => [...handlerSrc.matchAll(new RegExp('key: ' + k, 'g'))].length;
 const [c1, c2, c3, c4] = ['10001', '10002', '10003', '10004'].map(countOf);
 ck('静态：10001 与 10002 出现次数相等', c1 === c2, c1 + ' vs ' + c2);
 ck('静态：10003 与 10004 出现次数相等', c3 === c4, c3 + ' vs ' + c4);

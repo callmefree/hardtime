@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readHandlerTables } from './lib/server-src.mjs';
 /**
  * r316 Stage 1 门禁：野外收益（经验 / 绑金）口径 + 「野外击杀与托管 406/407 同源」。
  *
@@ -124,7 +125,7 @@ function unitDrops() {
 
 /* ══════════════════ 3) 静态：406/407 与野外击杀同源 ══════════════════ */
 function unitWiring() {
-  const idx = readFileSync('server/src/index.ts', 'utf8');
+  const idx = readHandlerTables();
   // 只取「调用」，排除函数声明（声明里有类型标注 `ctx: Ctx`）。
   const calls = (idx.match(/tuoguanKillReport\([^):]*\)/g) ?? []);
   ck('tuoguanKillReport 只有 1 个调用点', calls.length === 1, calls.join(' | '));
@@ -132,7 +133,7 @@ function unitWiring() {
     calls[0] === 'tuoguanKillReport(ctx, m.tId, gain, roll.money, roll.items)', calls[0] ?? '(none)');
   // expGain 只允许在击杀结算处被调用一次（多一处就会出现「两套经验口径」）。
   const eg = (idx.match(/\bexpGain\(/g) ?? []).length;
-  ck('expGain 在 index.ts 里只有 1 处调用', eg === 1, String(eg));
+  ck('expGain 在 handler 接线里只有 1 处调用', eg === 1, String(eg));
   // 只看**函数体**：文档注释里引用旧公式是合理的，不能因此判红。
   const p = readFileSync('server/src/progress.ts', 'utf8');
   const at = p.indexOf('export function expGain');

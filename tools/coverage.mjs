@@ -1,14 +1,15 @@
+import { readServerSource } from './lib/server-src.mjs';
 /**
  * 生成 P2 覆盖度报告：docs/p2-coverage.md
  *
- * - 已实现 handler：扫 `server/src/index.ts` 里 `  <数字>: (` 形式的表项
+ * - 已实现 handler：扫 `server/src/**/*.ts`（index + modules）里 `  <数字>: (` 形式的表项
  * - 实测次数：扫 `captures/traffic-*.jsonl` 里 kind=c2s 的 msgId
  * - 类型/名称：来自 proto/msgmap.json
  */
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 
 const msgmap = JSON.parse(readFileSync('proto/msgmap.json', 'utf8'));
-const src = readFileSync('server/src/index.ts', 'utf8');
+const src = readServerSource();
 const handlers = new Set([...src.matchAll(/^\s{2}(\d+):\s*\(/gm)].map((m) => Number(m[1])));
 
 const seen = new Map();

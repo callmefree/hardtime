@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readServerSource } from './lib/server-src.mjs';
 // 第 228 轮：聊天历史去伪造探针（264 帮派频道历史 / 356 世界频道历史）。
 // 背景：两个 handler 原来硬编码一条 senderId:'sys' 的「欢迎回来，…频道已开启。」，
 // 客户端 ChatManager 会把它当真消息写进玩家聊天历史（R5：不为覆盖率编造数据）。
@@ -15,7 +16,7 @@ function ok(name, cond, extra) {
   fail++; console.log('FAIL ' + name + (extra ? '  ' + extra : '')); return false;
 }
 const eq = (name, got, want) => ok(name, JSON.stringify(got) === JSON.stringify(want), 'got=' + JSON.stringify(got) + ' want=' + JSON.stringify(want));
-const SRC = readFileSync(new URL('../server/src/index.ts', import.meta.url), 'utf8');
+const SRC = readServerSource();
 // 注释里允许写「原来伪造了什么」，但代码里一个都不许留。
 const CODE = SRC.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
 

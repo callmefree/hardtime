@@ -1,3 +1,4 @@
+import { readServerSource } from './lib/server-src.mjs';
 // tools/check-tbcgate.mjs - 第 263 轮：TBC 传送门（S2C_1503）+ 542 采集召唤首领 + 1697 魔塔开门广播
 // 用法：
 //   node tools/check-tbcgate.mjs --unit         纯逻辑单测 server/src/tbcgate.ts（不起服务）
@@ -86,7 +87,7 @@ if (UNIT) {
   ck('S_f1022 不在 actFubenIds（三图集合不许被并进来）', !AF.actFubenIds().has('S_f1022') && AF.actFubenIds().size === 3);
 
   // ---- 服务端接线静态断言（防「写了分支但条件被改掉」） ----------------
-  const src = readFileSync('server/src/index.ts', 'utf8');
+  const src = readServerSource();
   const i1697 = src.indexOf('MOTA 1697 gate');
   const blk1697 = i1697 < 0 ? '' : src.slice(Math.max(0, i1697 - 700), i1697 + 240);
   ck('index.ts 有 1697 推送块', i1697 > 0);

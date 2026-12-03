@@ -1,3 +1,4 @@
+import { readServerSource } from './lib/server-src.mjs';
 // tools/check-yuanjing.mjs - 第 264 轮：源晶累充礼包 1446/1447/1448（十一活动）+ 1864/1865/1856（愚人节）
 // 用法：
 //   node tools/check-yuanjing.mjs --unit      纯逻辑单测 server/src/yuanjing.ts（不起服务）
@@ -134,7 +135,7 @@ if (UNIT) {
   ck('RobotAccepttask 字段 robotTask（客户端 yuanJingInfo = e.robotTask）', rt.slice(0, 200).includes('robotTask = 1'));
 
   // ---- 9. 服务端接线静态断言 ----------------------------------------------------
-  const idxSrc = readFileSync('server/src/index.ts', 'utf8');
+  const idxSrc = readServerSource();
   ck('1448/1856 用真台账快照（不再是 actRobotPayload 桩）',
     idxSrc.includes("ctx.send(1448, yjSnapshot('eve', ctx.player), 0, uuid)") &&
       idxSrc.includes("ctx.send(1856, yjSnapshot('apr', ctx.player), 0, uuid)") &&

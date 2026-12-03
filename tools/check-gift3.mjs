@@ -1,3 +1,4 @@
+import { readServerSource } from './lib/server-src.mjs';
 // tools/check-gift3.mjs - 第 265 轮：累充礼包四族（1446/1864/1703/1761 + 对应领取号）
 // 用法：
 //   node tools/check-gift3.mjs --unit      纯逻辑单测 server/src/yuanjing.ts 的四族解析与台账（不起服务）
@@ -130,7 +131,7 @@ if (UNIT) {
       ['1704', '1762'].every((k) => hotMap.req[k] === 'IntStrMsg' && hotMap.resp[k] === 'IntStrMsg'));
   ck('老表对六号全缺（req 与 resp 都没有）=> handler 必须 isHot 门控',
     SIX.every((k) => !oldMap.req[k] && !oldMap.resp[k]));
-  const idxSrc = readFileSync('server/src/index.ts', 'utf8');
+  const idxSrc = readServerSource();
   ck('1705/1763 用真台账快照（传入 ctx.player，不再是空 list 的桩）',
     idxSrc.includes('ctx.send(1705, mtGift3Payload(ctx.player), 0, uuid)') &&
       idxSrc.includes('ctx.send(1763, labourGift3Payload(p), 0, uuid)'));

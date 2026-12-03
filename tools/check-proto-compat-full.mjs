@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readServerSource } from './lib/server-src.mjs';
 // tools/check-proto-compat-full.mjs
 // 全表兼容审计（第 75 轮固化）：把上轮 4 个一次性脚本 tools/_r75_*.mjs 的结论做成可复跑工具，
 // 并补上 tools/check-proto-compat.mjs 的盲区（那个只比同 id 改名的类型，看不到同名类型丢字段）。
@@ -20,7 +21,6 @@ const OLD_PROTO = 'proto/gamepb.proto';
 const HOT_PROTO = 'proto/hot/gamepb.proto';
 const OLD_MAP = 'proto/msgmap.json';
 const HOT_MAP = 'proto/hot/msgmap.json';
-const SERVER = 'server/src/index.ts';
 
 const NL = String.fromCharCode(10);
 const BS = String.fromCharCode(92);
@@ -32,7 +32,7 @@ const oldRoot = protobuf.loadSync(OLD_PROTO);
 const hotRoot = protobuf.loadSync(HOT_PROTO);
 const oldMap = JSON.parse(readFileSync(OLD_MAP, 'utf8'));
 const hotMap = JSON.parse(readFileSync(HOT_MAP, 'utf8'));
-const src = readFileSync(SERVER, 'utf8');
+const src = readServerSource();
 
 const lines = [];
 const out = (s) => { console.log(s); lines.push(s); };

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readServerSource } from './lib/server-src.mjs';
 // 第 227 轮：充值礼包族（2133 列表 / 2134 购买 / 2135 版本标记）纯逻辑单测 + 接线源码守卫。
 // 离线：不连服、不写共享存档。表源 server/data/config/ChongZhiGift1Data.txt / ChongZhiGift2Data.txt。
 // 口径：verNum 固定 0 = 本地设计值·非官方还原（仓库内无「当前活动版本」来源，见 docs/status.md 第 227 轮）。
@@ -11,7 +12,7 @@ import {
 } from '../server/src/recharge.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const idx = readFileSync(join(ROOT, 'server/src/index.ts'), 'utf8');
+const idx = readServerSource();
 let pass = 0;
 let fail = 0;
 function ok(cond, msg) {

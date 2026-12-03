@@ -1,3 +1,4 @@
+import { readServerSource } from './lib/server-src.mjs';
 // tools/check-quickbar.mjs — 第228轮 C2S_188 快捷技能栏真实化探针（单元 + 隔离 e2e）。
 // 单元：node tools/check-quickbar.mjs --unit
 // e2e ：QUICKBAR_E2E=1 PORT=9120 PROTO_DIR=hot WORLD_FILE=<副本> node tools/check-quickbar.mjs
@@ -14,7 +15,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let pass = 0, fail = 0;
 const t = (name, cond, extra) => { if (cond) pass++; else { fail++; console.log('FAIL ' + name + (extra ? ' :: ' + extra : '')); } };
 
-const SRC = readFileSync('server/src/index.ts', 'utf8');
+const SRC = readServerSource();
 const at = SRC.indexOf('  188: (d, ctx, uuid) => {');
 const end = at < 0 ? -1 : SRC.indexOf('\n  },', at);
 const body = at < 0 || end < 0 ? '' : SRC.slice(at, end);

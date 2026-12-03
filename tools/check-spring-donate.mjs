@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readServerSource } from './lib/server-src.mjs';
 // 第 228 轮：748 年兽捐献真实化探针。
 // 背景：748 原来只把请求 {it} 原样回传（点一次显示 N%，实际没扣料也没发奖）；746 的 donate 硬编码 0。
 // 现在走 SpringConstData 真值：juanXianCost=I0120051,1 扣料 / juanXianReward=I0090165,1 发奖 /
@@ -15,7 +16,7 @@ function ok(name, cond, extra) {
   fail++; console.log('FAIL ' + name + (extra ? '  ' + extra : '')); return false;
 }
 const eq = (n, got, want) => ok(n, JSON.stringify(got) === JSON.stringify(want), 'got=' + JSON.stringify(got) + ' want=' + JSON.stringify(want));
-const SRC = readFileSync(new URL('../server/src/index.ts', import.meta.url), 'utf8');
+const SRC = readServerSource();
 const CODE = SRC.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
 const SPF = readFileSync(new URL('../server/src/springfest.ts', import.meta.url), 'utf8');
 

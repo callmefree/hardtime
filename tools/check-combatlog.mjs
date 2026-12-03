@@ -1,3 +1,4 @@
+import { readServerSource } from './lib/server-src.mjs';
 // tools/check-combatlog.mjs — 第 229 轮：967 CombatLogList（竞技场/3v3 逐帧战斗载荷）验证
 // 用法：
 //   node tools/check-combatlog.mjs --unit            # 离线：纯函数语义 + 源码守卫 + proto 形状
@@ -9,7 +10,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const checks = [];
 const ck = (n, c) => checks.push([n, !!c]);
 
-const SRC = readFileSync(new URL('../server/src/index.ts', import.meta.url), 'utf8');
+const SRC = readServerSource();
 const AC = readFileSync(new URL('../server/src/arenacross.ts', import.meta.url), 'utf8');
 
 if (UNIT) {

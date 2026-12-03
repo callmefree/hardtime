@@ -1,3 +1,4 @@
+import { readServerSource } from './lib/server-src.mjs';
 // tools/check-coop-fuben.mjs - r321 Stage 2：多人组队副本/大秘境/团本战斗→独立结算→防重刷/防卡死闭环门禁
 // 用法：
 //   node tools/check-coop-fuben.mjs --unit
@@ -32,7 +33,7 @@ if (UNIT) {
   ck('fwSettlePayload 构造 T_f1001 有效 318 载荷',
     Array.isArray(pl.items) && pl.items.length > 0 && pl.rlt === 0);
 
-  const idx = readFileSync('server/src/index.ts', 'utf8');
+  const idx = readServerSource();
   ck('C2S_214 团本兜底保留 (!alreadySettled && !inRoom) 防跳 Boss 刷奖',
     /if \(!alreadySettled && !inRoom\)/.test(idx));
   ck('spawnForMap 纳入 fwIsTeamMap 且副本/团本重生间隔为 0',

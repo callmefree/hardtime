@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readHandlerTables } from './lib/server-src.mjs';
 // 第 226 轮：充值族「本地模拟充值」纯逻辑单测 + 接线源码守卫（离线，不连服、不写共享存档）。
 // 覆盖：476 真扣真发台账 / 幂等窗口 / 拒绝路径 / 477+1611 槽位领取 / 2131+2132 充值签到 /
 //       2137+2138 累计充值 / 货币四键同推的新增代码是否存在。
@@ -12,7 +13,7 @@ import {
 } from '../server/src/recharge.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const idx = readFileSync(join(ROOT, 'server/src/index.ts'), 'utf8');
+const idx = readHandlerTables();
 const store = readFileSync(join(ROOT, 'server/src/store.ts'), 'utf8');
 let pass = 0;
 let fail = 0;

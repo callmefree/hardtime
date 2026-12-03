@@ -12,6 +12,7 @@ import fs from 'fs';
 import { StringDecoder } from 'string_decoder';
 import os from 'os';
 import path from 'path';
+import { scanHandlerIds } from './lib/server-src.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 // 中间产物写持久卷 /workspace/.tmp（容器 /tmp 在 overlay 根层，AGENTS.md 磁盘边界要求），没有则退回系统临时目录
@@ -508,20 +509,8 @@ const unexpected = cov.deadHandlers.filter((id) => !BODYLESS_KNOWN.includes(id))
 ok(unexpected.length === 0, 'BODYLESS_HANDLERS', unexpected.join(',') || 'only ' + BODYLESS_KNOWN.join('/'));
 
 // 真机抓包里出现过的 C2S 号必须有 handler
-const handledIds = new Set();
-{
-  const src = fs.readFileSync(path.join(ROOT, 'server/src/index.ts'), 'utf8');
-  for (const line of src.split(String.fromCharCode(10))) {
-    let p = 0;
-    while (p < line.length && line[p] === ' ') p++;
-    if (p !== 2) continue;
-    const st = p;
-    while (p < line.length && line[p] >= '0' && line[p] <= '9') p++;
-    if (p === st) continue;
-    if (line.slice(p, p + 3) !== ': (') continue;
-    handledIds.add(Number(line.slice(st, p)));
-  }
-}
+// Stage 0：handler 表已可能分布在 server/src/modules/*.ts，统一用 server-src 扫描器（index+modules）。
+const handledIds = scanHandlerIds();
 const capDir = path.join(ROOT, 'captures');
 const seen = new Set();
 let files = 0;

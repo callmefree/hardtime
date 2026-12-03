@@ -1,6 +1,8 @@
 // Hardtime local server — P1 (single player, local save).
 // Speaks the client's WebSocket + protobuf protocol (see docs/p1-login-flow.md).
-import { WebSocketServer, WebSocket } from 'ws';
+import { WebSocketServer } from 'ws';
+import { type Ctx, type Handler } from './core/types.ts';
+import { resolveHandler, routerIds } from './core/router.ts';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { blankResp, decodeReq, encodePush, encodeResp, reqName, respName, respOnly, isHot } from './proto.ts';
@@ -707,134 +709,11 @@ const ATT = {
 /** Bags the client asks for right after S2C_3; we answer each with an empty bag. */
 const BAG_IDS = [1, 2, 3, 4, 5, 6, 7, 8];
 
-interface Ctx {
-  ws: WebSocket;
-  connId: number;
-  /** 第 190 轮：连接对端地址（GM 指令只对内网/本机开放，判定见 server/src/gmisc.ts 的 gmIsLocalAddr） */
-  peer?: string;
-  accountId: string;
-  player: PlayerRecord | null;
-  bagsAnswered: Set<number>;
-  extPushed: boolean;
-  /** 第 75 轮：S2C_49 VersionInfo 是否已推（HOT 表专用，pushVersionInfo 幂等用） */
-  versionInfoPushed?: boolean;
-  /** r314 Stage 1：本连接出现过 C2S_1344（客户端冷启动标记）⇒ enterRole 后推 S2C_49；重连连接恒 false */
-  coldStartSeen?: boolean;
-  /** r314：本次 enterRole 来自 C2S_38 重连握手（ReLoginManager）⇒ 永不推 S2C_49，也不接受 lookPlot 兜底 */
-  viaReconnect?: boolean;
-  /** r314：C2S_35 校验通过的角色 id（新 WS 重连上紧跟 C2S_38 若未带 str 的兜底） */
-  reconnectRoleId?: string;
-  /** r314 Stage 1：最近一次 C2S_1344 到达时刻（1344→49 短窗守卫基准） */
-  coldStartAt?: number;
-  /** r314 Stage 1：本次 enterRole 排定的 S2C_49 延时推送（重入 enterRole/断线时清理，防泄漏/串帧） */
-  pendingVerInfo?: ReturnType<typeof setTimeout>;
-  /** r314 Stage 3：本次 enterRole 排定的登录批推送定时器（同上清理） */
-  pendingBatch?: ReturnType<typeof setTimeout>[];
-  /** r314 Stage 3：本次 enterRole 登录批已覆盖的号——连接内已请求过的号走请求回包，批跳过（防双推） */
-  loginBatchDone?: Set<number>;
-  /**
-   * r314 Stage 5：`1336` 的去重粒度细化为「协议号:type」。客户端 type=1（货币档 HuiGuiActCQData）与
-   * type=2（充值档 HuiGuiActRYData）是两个独立页签，`ReturnActivityManager` 分别用
-   * `onSetGift1Red` / `onSetGift2Red` 消费、各自发 `C2S_1336{it:1}` / `{it:2}`，互不依赖。
-   * 因此只回了 it:1 的请求不该把批里的 it:2 也一起压掉（旧按协议号去重会压掉两帧）。
-   */
-  loginBatchGiftType?: Set<number>;
-  /** r314 Stage 1：本次 enterRole 时刻（1344 短窗守卫基准） */
-  lastEnterRoleAt?: number;
-  /**
-   * r320：**当前所在场景实例**。`ctx.monsters` / `ctx.drops` 不再是每连接一份，
-   * 而是与同场景所有人共享（scene.monsters / scene.drops）。保留 `ctx.monsters` 作为
-   * 只读转发属性（见文件末尾 defineProperties），让 r319 的 14 处调用点零改动即可编译，
-   * 语义从「我的怪」变成「我们场景的怪」——这正是本轮的修复目标。
-   */
-  scene?: SceneInstance;
-  monsters: Map<string, MonsterState>;
-  /** r301：官方实例图「已下发实体描述」的怪 id 集（官服 17 是增量流：进入视野才推一次）。 */
-  announced?: Set<string>;
-  /** r301：进图批已推过的地图（同一次进图 spawnForMap 会重复触发，17 要去重）。 */
-  announcedMap?: string;
-  /** r310：上次法力结算时刻（回蓝按经过秒数连续结算）。 */
-  mpAt?: number;
-  /** r311：上次脱战回血结算时刻（解耦 AI_TICK 后仍保持 5s 节流）。 */
-  hpAt?: number;
-  /** r311：自动进食持续回复（ItemRecoveryHpBuff，jinshiBloodPercent=0.8）。 */
-  foodHeal?: { perTick: number; intervalMs: number; until: number; nextAt: number };
-  /** r320 Stage 2：地面掉落上提到场景，与同场景所有人共享（先到先得，120s TTL） */
-  drops: Map<string, SceneDrop>;
-  /** 玩家当前位置（逻辑格），由 C2S_13 MoveReq 更新 */
-  px: number;
-  py: number;
-  hp: number;
-  mp: number;
-  maxHp: number;
-  /** 第 269 轮：state 类任务上次复核时间（aiStep 里 2 秒一次） */
-  taskTickAt?: number;
-  /** r313：上次定期下发 S2C_531 活动红点时间 */
-  redAt?: number;
-  /**
-   * 托管是否运行中（C2S_402 it=0 开 / it=1 关 + 上限到点自动停）。**只是加速缓存**：
-   * r315 起状态真相在存档 `p.tuoguan.run`（见 server/src/tuoguanstate.ts），406/407 记账前仍要复核 state。
-   */
-  tuoGuanOn?: boolean;
-  /** r315：本连接已经回过一次 C2S_404（客户端主动请求）⇒ enterRole 后那帧主动推取消，避免双帧 */
-  guaJiInfoServed?: boolean;
-  /** r315：enterRole 后 +8.5s 的 S2C_404 主动推（重入 enterRole / 断线时清理） */
-  pendingGuaJiInfo?: NodeJS.Timeout;
-  /** r315：托管上限到点定时器（先落盘 state=2，再主动推 S2C_402{it:1}） */
-  pendingGuaJiStop?: NodeJS.Timeout;
-  /** r313：上次任务进度推送时的等级/战力（变更才推 1062/1532/1867） */
-  lastTaskLv?: number;
-  lastTaskZhanli?: number;
-  /** 玩家是否处于死亡状态（死亡时不再被怪追打） */
-  dead?: boolean;
-  /** 第 267 轮：上一次下发的战斗属性指纹（minAtk/maxAtk/defense），变了才补推 1/3/2 三键 */
-  combatSig?: string;
-  /** 第 267 轮：进图后重播 S2C_17 的截止时间（加载幕期间的怪物帧会被客户端丢弃） */
-  bcastUntil?: number;
-  /** 第 267 轮：上一次重播 S2C_17 的时间 */
-  bcastAt?: number;
-  /** 第 267 轮：任务怪池指纹（变了才打日志，否则每 2 秒刷一行） */
-  questPoolSig?: string;
-  /** 当前副本是否已结算过（防止重复发奖） */
-  fubenCleared?: boolean;
-  /** 第 260 轮：剧情战斗已推到的血线（1 = 满血；进 jq1001 时复位）。用严格不等式去重，保证同一血线只推一次。 */
-  plotRate?: number;
-  /** 第 260 轮：剧情 BOSS 的 S2C_1392（结局框）是否已推过。BOSS 的 respawnSec=0 会重生，
-   *  不去重就会二次弹结局框；进/出 jq1001 时复位。 */
-  plotOverPushed?: boolean;
-  /** 第 282 轮：剧本战斗时间轴（见 plot.ts PLOT_SCRIPT）。玩家在剧情图里点「攻击」后才起跑。 */
-  plotScript?: { startedAt: number; step: number; bossId: string };
-  /** 本次进副本的时间戳（用于结算展示耗时） */
-  fubenEnterAt?: number;
-  /** 第 140 轮：大秘境本次进图后的击杀计数（806 用；BOSS 由 FubenConfig.boss 判定） */
-  dmjKills?: { boss: number; mob: number };
-  /** 第 140 轮：大秘境当前层数（进图时取自房间 ceng，单人无房间记 1） */
-  dmjCeng?: number;
-  /** 第 166 轮：幻境当前挑战层数（949 选层后写入，950/951 面板读取） */
-  hjCeng?: number;
-  /** 当前所在组队房间 id（多连接广播按它筛选同房间成员） */
-  roomId?: string;
-  /** 最近一条收到的 msgId（少数共享结构的响应要据此决定回哪个 id） */
-  lastMsgId?: number;
-  /** 怪物 AI 定时器 */
-  /** r320：玩家自身 Tick（回蓝/进食/回血/任务/剧情/红点）。怪物 AI 已上提到 scene.aiTimer。 */
-  playerTimer: NodeJS.Timeout | null;
-  send(msgId: number, body: Record<string, unknown> | null, code?: number, uuid?: number): void;
-  /**
-   * 服务端主动推送：msgId 在 msgmap 里只有请求类型时（如 S2C_554）回退用请求类型编码。
-   * 与 send 的唯一区别是编码调用 encodePush；有响应类型的 id 走 push 也等价。
-   */
-  push(msgId: number, body: Record<string, unknown> | null, code?: number, uuid?: number): void;
-  /** 只回一个空载荷的 ack 帧（msgId 在 msgmap 里没有响应类型时用，客户端只需 code=0 触发回调） */
-  ack(msgId: number, uuid?: number): void;
-  log(...args: unknown[]): void;
-}
 
 // r320：MonsterState 已迁到 server/src/scene.ts（场景级实体表），并新增 attackers/hateTargetId。
 
 interface SpawnPoint { tId: string; x: number; y: number; respawnSec: number; /** r292：官服实例 id（M787388 等），回放对拍用 */ instId?: string }
 
-type Handler = (data: Record<string, unknown> | null, ctx: Ctx, uuid: number) => void;
 
 const authPlayer = (p: PlayerRecord) => ({
   lv: p.lv, race: p.race, vocation: p.vocation, sex: p.sex, id: p.id, name: p.name,
@@ -19440,6 +19319,14 @@ process.on('SIGINT', () => { flushOnExit(); process.exit(0); });
 process.on('beforeExit', () => flushOnExit());
 
 
+// Stage 0 防重复注册：router（modules/*.ts 的新注册表）与 index.ts 旧 handlers 表必须互斥。
+// 同一 msgId 两边都注册 = 迁移事故（新旧实现并存，回包可能双发），启动即抛错终止，便于秒回滚。
+for (const msgId of routerIds()) {
+  if (Object.prototype.hasOwnProperty.call(handlers, msgId)) {
+    throw new Error(`[router] C2S_${msgId} is registered both in modules (router) and index.ts handlers table`);
+  }
+}
+
 wss.on('connection', (ws, req) => {
   const ctx: Ctx = {
     ws, connId: nextConnId++, accountId: '', player: null, bagsAnswered: new Set(),
@@ -19566,7 +19453,9 @@ wss.on('connection', (ws, req) => {
         if (n > 0 && o + n <= f.payload.length) { lastRawIds.push(f.payload.toString('utf8', o, o + n)); o += n; }
       }
     }
-    const h = handlers[f.msgId];
+    // Stage 0 迁移期分发：先查集中式 router（modules/*.ts 注册），未命中回退 index.ts 旧表。
+    // router 与旧表在启动时已做互斥校验，两边不可能同时命中同一个 msgId。
+    const h = resolveHandler(f.msgId) ?? handlers[f.msgId];
     if (!h) {
       ctx.log(`no handler for C2S_${f.msgId} ${reqName(f.msgId) ?? '??'}`);
       // 通用兜底（P2 铺开用）：只要该请求在 msgmap 里有配对响应，就用反射生成一份

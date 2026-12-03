@@ -1,3 +1,4 @@
+import { readServerSource } from './lib/server-src.mjs';
 // tools/check-sweep.mjs — 第228轮 C2S_314 副本扫荡真实化探针（单元 + 隔离 e2e）。
 // 单元：node tools/check-sweep.mjs --unit
 // e2e ：SWEEP_E2E=1 PORT=9119 PROTO_DIR=hot WORLD_FILE=<副本> node tools/check-sweep.mjs
@@ -42,7 +43,7 @@ const g1 = fbf.fbFreeGate(bare, MAP);
 t('U8 授予 2 次后门禁通过 left=2', grant.ok === true && g1.ok === true && g1.left === 2, JSON.stringify(g1));
 
 // 源码守卫：314 必须走真结算，不得退回「只 ack」或走 fubenRewards 兜底。
-const SRC = readFileSync('server/src/index.ts', 'utf8');
+const SRC = readServerSource();
 const at = SRC.indexOf('  314: (d, ctx, uuid) => {');
 const end = at < 0 ? -1 : SRC.indexOf('\n  },', at);
 const body = at < 0 || end < 0 ? '' : SRC.slice(at, end);

@@ -1,3 +1,4 @@
+import { readServerSource } from './lib/server-src.mjs';
 // tools/check-empty-payload.mjs — 第 222 轮：code=0 且载荷 0 字节（客户端 body=null）的审计与回归守门。
 // 用法：
 //   node tools/check-empty-payload.mjs                              # 静态守门，无需起服
@@ -12,7 +13,7 @@ import { readFileSync } from 'node:fs';
 
 let pass = 0, fail = 0;
 const t = (name, cond, extra) => { if (cond) pass++; else { fail++; console.log('FAIL ' + name + (extra ? ' :: ' + extra : '')); } };
-const SRC = readFileSync('server/src/index.ts', 'utf8');
+const SRC = readServerSource();
 const LINES = SRC.split('\n');
 
 /* ---------- ① 静态守门：字面量「全空 repeated + code=0」只允许两类豁免 ---------- */

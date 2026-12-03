@@ -1,3 +1,4 @@
+import { readServerSource } from './lib/server-src.mjs';
 // tools/check-m4-tail-adapter.mjs — M4 长尾 53/54/266/621 双表适配验证（只读、可复跑）
 // 故意不叫 probe-*.mjs，避免被 tools/regress.sh 收录。
 // 用法：
@@ -25,7 +26,7 @@ if (AUDIT) {
   const hotMap = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
   const oldRoot = protobuf.loadSync('proto/gamepb.proto');
   const hotRoot = protobuf.loadSync('proto/hot/gamepb.proto');
-  const idx = readFileSync('server/src/index.ts', 'utf8').split(String.fromCharCode(10));
+  const idx = readServerSource().split(String.fromCharCode(10));
   const sig = (root, name) => {
     if (!name) return '<none>';
     try { return root.lookupType(name).fieldsArray.map((f) => f.id + ':' + f.name + ':' + f.type + (f.repeated ? '[]' : '')).sort().join(','); }
