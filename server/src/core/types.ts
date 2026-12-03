@@ -141,3 +141,12 @@ export type Handler = (data: Record<string, unknown> | null, ctx: Ctx, uuid: num
 
 // 请求体类型（少数 handler 需要显式标注）。
 export type ReqBody = Record<string, unknown> | null;
+
+/** 刷怪点（`server/data/spawns.json` 的条目）；`instId` 是 r292 起的官服实例 id（M787388 等），回放对拍用。 */
+export interface SpawnPoint {
+  tId: string;
+  x: number;
+  y: number;
+  respawnSec: number;
+  instId?: string;
+}

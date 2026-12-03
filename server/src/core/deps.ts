@@ -9,7 +9,8 @@
 //
 // 约束：本文件不允许 import 任何 server/src 下的实现文件（只用 import type），否则依赖图会
 // 从「modules -> core <- index」退化成「modules <-> index」。
-import type { Ctx, ReqBody } from './types.ts';
+import type { Ctx, ReqBody, SpawnPoint } from './types.ts';
+import type { TaskDef } from '../tasks.ts';
 import type { ItemRecord, MailRecord, PlayerRecord, World } from '../store.ts';
 import type { RoomState } from '../rooms.ts';
 import type { GjRun } from '../tuoguanstate.ts';
@@ -239,4 +240,15 @@ export interface ServerDeps extends SendApi {
   pushHgReady(ctx: Ctx, ids: string[], now: number): void;
   /** 签到信息推送（S2C 号与时序由 index.ts 决定）。 */
   pushQdInfo(ctx: Ctx): void;
+  // ── Batch 4A / task 起用：任务奖励/接取/主线自动接取、刷怪表与剧情家园图 ──
+  /** 刷怪点表（server/data/spawns.json，按 mapId 分组）。 */
+  SPAWNS: Record<string, SpawnPoint[]>;
+  /** 剧情「家园图」id（主线 1391/1393 的家园传送点）。 */
+  PLOT_HOME_MAP: string;
+  /** 任务奖励发放（exp/money/道具 + 状态推进）。 */
+  grantReward(ctx: Ctx, def: TaskDef | undefined): void;
+  /** 接取任务核心（422/421 共用；why 只进日志）。 */
+  acceptTaskCore(ctx: Ctx, p: PlayerRecord, id: string, why?: string): boolean;
+  /** 主线自动接取（状态机推进后补接后续主线）。 */
+  autoAcceptMainlineTasks(ctx: Ctx, p: PlayerRecord): void;
 }
