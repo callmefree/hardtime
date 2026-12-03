@@ -269,3 +269,37 @@ Stage 0 结果记录：
 - `duplicateHandlerIds[]`：当前发现的重复键（1833：9338 死代码 / 11775 生效）。
 
 `tools/check-refactor-map.mjs` 保证清单与代码双向一致：清单里不能有源码不存在的号，源码里的 handler 也不能漏登记。
+
+## 8. Batch 1 执行记录（gm / misc / social，2026-12-04）
+
+| 模块 | commit | handler | 模块行数 | 迁移后 index.ts |
+|---|---|---:|---:|---:|
+| `modules/gm.ts` | `5d0bdf8` | 24 | 798 | 19,293 |
+| `modules/misc.ts` | `0fa3542` | 62 | 703 | 18,635 |
+| `modules/social.ts` | `5194671` | 50 | 779 | 17,920 |
+| README 刷新 / 接线门禁 | `f5d8ffc` / `3f34748` | — | — | — |
+
+- 验收：`stripTypeScriptTypes` 200/200；`COVERAGE_GATE_GREEN`（c2s 1002/1007、s2c 822/846、handlers 1065、sends 1201）；`REFACTOR_MAP_OK handlers=1065 modules=13`；`PROTO_COMPAT_FULL_OK blocked_signals=0`；`acceptance.sh` **189/189**；四样本回放 **4/4**（s1 / 1948 / relogin / 1902）。
+- `1833` 重复键按计划未动，仍留到 `combat_scene` 批次处理。
+
+### 8.1 本批定型的两条手法
+
+1. **处理器体逐字搬运**：按行切片搬运，搬完逐行与迁移前 `index.ts` 比对（gm 709 / misc 663 / social 722 行，差异 0）。
+2. **共享能力注入，不改写调用点**：模块顶部声明 `let world = null as unknown as ServerDeps['world'];` 一类绑定，`register(deps)` 里统一赋值；处理器体保持 `world.xxx()` / `ackCode(...)` 原样。
+   - 不用 `D.` 前缀改写的原因：会改到处理器体，且打红两条源码守卫探针（`check-negcode-empty` 的 1917、`check-chathist` 的 351）。
+
+### 8.2 新增门禁 `tools/check-modules-wiring.mjs`
+
+`index.ts` 顶层符号 ∩ 模块体（去注释/字符串）引用 → 必须已 import 或已注入绑定，否则红。
+
+本批它抓到的真实事故：`social` 154 的 `...mailClaimItems(ctx, m)` 属**展开调用**，被切片脚本的 `(?<![\w.$])` 正则当成属性访问漏掉，启动与静态门禁都不报，只有真跑到「一键领取」才 `ReferenceError`（`s3_items_e2e` 首轮因此红）。修法是补绑定，防法是本门禁（已验证「删绑定→红、还原→绿」）。
+
+### 8.3 `core/deps.ts` 扩容
+
+新增 22 个字段：gm 14 个（`ackCode countItem consumeItems pushItemStock bagItemInfoOf pushBag0 grantFwItem addItemToBag pushMoneyAll pushGoldAll equipLvOf revivePlayer armGuaJiStop motaTickNotice`）、misc 3 个（`grantSignItems springGrantAwards krChallengeReqOf`）、social 5 个（`broadcastGuildState claimMail ctxsOfPlayer lookupRows mailClaimItems`）。
+
+### 8.4 后续批次的注意
+
+- **可变 `let` 状态不能按值绑定**：注入绑定是 `register` 时的快照；像 `lastRawIds` 这种会被 index 重新赋值的变量，模块里必须经 deps 访问器读取，不能直接绑定（本批三个模块未用到）。
+- 每个模块搬完跑：`check-modules-wiring` + 模块专项探针 + `check-coverage-hot` + `check-refactor-map` + `check-proto-compat-full`；满 3 个模块再跑全量 `acceptance.sh` + 四样本回放。
+
