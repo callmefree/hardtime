@@ -10,10 +10,11 @@
 // 约束：本文件不允许 import 任何 server/src 下的实现文件（只用 import type），否则依赖图会
 // 从「modules -> core <- index」退化成「modules <-> index」。
 import type { Ctx } from './types.ts';
-import type { ItemRecord, PlayerRecord, World } from '../store.ts';
+import type { ItemRecord, MailRecord, PlayerRecord, World } from '../store.ts';
 import type { RoomState } from '../rooms.ts';
 import type { GjRun } from '../tuoguanstate.ts';
 import type { MotaState } from '../mota.ts';
+import type { LookupPlayer } from '../lookup.ts';
 
 /** 单连接回包/推送/空 ack：等价于 ctx.send / ctx.push / ctx.ack，抽出来是为了模块不依赖 Ctx 类。 */
 export interface SendApi {
@@ -88,4 +89,16 @@ export interface ServerDeps extends SendApi {
   springGrantAwards(ctx: Ctx, list: Array<{ tempId: string; count: number }>): string[];
   /** 跨服挑战请求体归一化（teamInfo/id/type/yingDiId）。 */
   krChallengeReqOf(d: unknown): { team: Array<{ playerId: string; skillIdx: number }>; id: string; type: number; yingdiId: string };
+
+  // ── Batch 1 / social 起用：公会扇出、邮件领取、多端连接、查看他人 ────────────────
+  /** 公会状态扇出（S2C_233/250 等），trigger 是发起者连接（不会重复发给自己）。 */
+  broadcastGuildState(guildId: string, trigger: Ctx): void;
+  /** 邮件附件领取（含 S2C_10 增量与回执），msgId 决定回哪个号。 */
+  claimMail(ctx: Ctx, id: string, uuid: number, msgId: number): void;
+  /** 同一玩家的所有在线连接（多端同步用）。 */
+  ctxsOfPlayer(playerId: string): Ctx[];
+  /** 查看他人列表（全服玩家 + 在线标记）。 */
+  lookupRows(): LookupPlayer[];
+  /** 邮件附件入包，返回发放明细行（形状由 index.ts 决定，模块只做透传）。 */
+  mailClaimItems(ctx: Ctx, m: MailRecord): unknown[];
 }
