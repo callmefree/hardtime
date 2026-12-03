@@ -209,4 +209,27 @@ export interface ServerDeps extends SendApi {
   glStartReq(scene: GlScene, msgId: number, d: ReqBody, ctx: Ctx, uuid: number): void;
   /** 公会成员视图（真实档案 + 在线标记），扇出与列表共用。 */
   guildViews(ctx: Ctx): Record<string, unknown>[];
+  // ── Batch 3B / recharge_gift 起用：基金档位、战令面板体、春节/新年版面与 0 号背包回滚 ──
+  /** 基金档位行（fundData 按 type 过滤、按 id 升序；items/superItems 为 [tempId, count] 对）。 */
+  fundRows(type: number): Array<{
+    idx: number;
+    id: number;
+    cfgId: string;
+    conditionPara: number;
+    items: [string, number][];
+    superItems: [string, number][];
+    state: number;
+  }>;
+  /** 离线替代：等级达到该基金最低档要求即视为已购买。 */
+  boughtFund(p: PlayerRecord, type: number): boolean;
+  /** 战令面板体（426 回包；老表按 isHot 裁掉 period 键）。 */
+  zhanLingBody(p: PlayerRecord): Record<string, unknown>;
+  /** 鱼店购买（qingRen 区分新年 / 春节两套号段与回执）。 */
+  fishShopBuy(d: ReqBody, ctx: Ctx, uuid: number, qingRen: boolean): void;
+  /** 新年/春节兑换奖励领取（qingRen 区分号段）。 */
+  nyClaimReward(d: ReqBody, ctx: Ctx, uuid: number, qingRen: boolean): void;
+  /** 0 号背包某 tempId 的当前行快照（发放前取，失败时用于回滚）。 */
+  springBag0Snapshot(p: PlayerRecord, tempId: string): Array<{ uuid: string; count: number; slot?: number }>;
+  /** 按快照把 0 号背包多发的部分扣回（差额回滚）。 */
+  springPushBag0Spend(ctx: Ctx, tempId: string, snap: Array<{ uuid: string; count: number; slot?: number }>): void;
 }
