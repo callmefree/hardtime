@@ -303,3 +303,50 @@ Stage 0 结果记录：
 - **可变 `let` 状态不能按值绑定**：注入绑定是 `register` 时的快照；像 `lastRawIds` 这种会被 index 重新赋值的变量，模块里必须经 deps 访问器读取，不能直接绑定（本批三个模块未用到）。
 - 每个模块搬完跑：`check-modules-wiring` + 模块专项探针 + `check-coverage-hot` + `check-refactor-map` + `check-proto-compat-full`；满 3 个模块再跑全量 `acceptance.sh` + 四样本回放。
 
+## 9. Batch 2 执行记录（shop / blacksmith / skill_talent，2026-12-04）
+
+| 模块 | commit | handler | 模块行数 | 迁移后 index.ts | deps.ts 行数 |
+|---|---|---:|---:|---:|---:|
+| `modules/shop.ts` | `63bf1b2` | 91 | 1,342 | 16,772 | 135 |
+| `modules/blacksmith.ts` | `103d91d` | 27 | 1,024 | 15,867 | 146 |
+| `modules/skill_talent.ts` | `5a9f569` | 52 | 754 | 15,237 | 153 |
+
+- `index.ts`：17,920 → **15,237**（本批 -2,683）；从 Stage 0 算起 **19,974 → 15,237（-4,737）**。
+- `core/deps.ts`：104 → 153 行（本批 +22 个显式字段，全部带类型、无 `any`）：shop 14（`addCangPinItem auctionAll auctionMine auctionPage broadcastAuction b4Commit dailyPush pushRedPoint pushWalletAll rcCountOf rcPushRechargeOk rcWalletCommit zunXiangIds takeLastRawIds`）、blacksmith 5（`noteColdStart pushForgeEcho pushMountInfo strengthLvOf strengthVerPayload`）、skill_talent 3（`hjViewPlayer loginSkillList scenePeersOf`）。
+- 逐字校验（模块内 handler 文本 vs 迁移前 `HEAD:index.ts`）：shop 1,066 行、blacksmith 822 行、skill_talent 570 行，差异 **0**，唯一例外见 9.1。
+- 注册集核对：shop 91/91、blacksmith 27/27、skill_talent 52/52，无漏号无串号；`MODULE_WIRING_OK modules=6`。
+
+### 9.1 唯一一处两行的等价改写（997）
+
+`997`（福文福利领取）读的是 `index.ts` 帧解析器维护的 `lastRawIds`，原实现两行：`const id = lastRawIds[0] ?? '';` / `lastRawIds = [];`。
+
+- 不能按值绑定：`lastRawIds` 是被 index **重新赋值**的 `let`，模块绑定只是 register 时刻的快照 —— 之后永远读到注册时那份空数组，997 会恒 `-1`（功能坏，但不报错）。
+- 模块也改不到 index 的变量（跨文件无可变引用），所以抽成 deps 访问器 `takeLastRawIds(): string[]`（实现 `() => { const v = lastRawIds; lastRawIds = []; return v; }`）。
+- 模块里只改一行：`const id = takeLastRawIds()[0] ?? '';`（原「取首元素 + 清空」合并成一次原子调用，语义等价），其余行逐字不动。
+- 已登记在 `modules/shop.ts` 头部注释、本节与提交说明，便于复核。
+
+### 9.2 本批踩到的三个真实坑
+
+1. **import 别名不能丢**：`index.ts` 用 `import { zunxiangPayload as zunxiangListPayload } from './platad.ts'`。生成器起初按本地名直写 `import { zunxiangListPayload }`，服务端**启动即死**（`does not provide an export named`），验收第一项就红。现在按「原始名 as 本地名」生成。
+2. **导出名要 PascalCase 转写**：`skill_talent` 直拼成 `registerSkill_talent` 时，`run-talent-e2e.sh` 报「服务端启动失败」——`static import` 阶段就失败，报错点离真因很远。
+3. **容器里 `pgrep -x node` 查不到服务进程**（进程 comm 是 `MainThread`），要扫 `/proc/*/cmdline`；且 kill 循环里的匹配串会出现在自己的 `bash -c` 命令行里，必须先排除 `$$`，否则把自己杀掉（本轮实测两次：一次返回 null、一次被 SIGTERM 直接中断）。
+
+### 9.3 探针口径（别把「裸跑红」当回归）
+
+- **权威跑法是 acceptance 里的包装脚本**：`run-forge-unit-e2e.sh`（内含 strengthen 42 项 + decompose 25 项 + forge unit/e2e，**27/27**）、`run-equipstat-e2e.sh`（**19/19**）、`run-talent-e2e.sh`（unit 25 + e2e 16 全绿）、`run-recharge-e2e.sh`、`run-magicbox1304-e2e.sh`。它们自己造夹具、自己起隔离端口。
+- 裸跑 `check-forge.mjs` / `check-forge-unit.mjs --unit` / `check-equipstat.mjs` / `check-decompose.mjs`（e2e） 在现存 `server/data/world.json` 上本就是红的（36/38、13/27、`slot` 空指针、7/14）。已在基线 worktree（`207df3d`）复跑同一批命令，**结果逐项一致** —— 与搬迁无关。
+- 同为基线既有红、且不在 acceptance 内：`check-b4misc.mjs`（`HalfYearTaskData.txt` 已随数据更新存在，「缺表放行」前置不成立）、`check-actpush.mjs`（J11）、`check-guildskill.mjs`（默认按 OLD 表连 9100，需自备 OLD 服）。
+- **验收期间不要手动跑探针**：本轮第一次 acceptance 的 `player_menu` 红，就是并发跑了 `check-guild-sync` / `check-fuben-room` 把共享 HOT 服的公会态搅了；`tuoguanpersist` 那次红是同机负载下的定时器竞态（单独复跑 19/19 绿）。
+
+### 9.4 本批新增的门禁修正
+
+`tools/check-slot-sync.mjs` 的两条源码守卫原先只读 `index.ts`；`51/52` 搬到 `modules/blacksmith.ts` 后随即假红（`slot_sync_unit` / `slot_sync_e2e` 2 项）。修法：源码守卫把 `server/src/modules/*.ts` 一并纳入扫描（守卫用的源码文本改成「index.ts + modules/*.ts」拼接），语义不变、覆盖面反而更全。`SLOT_SYNC OK pass=40 fail=0`。
+
+### 9.5 本批门禁结果
+
+- `stripTypeScriptTypes`：203/203（含 6 个模块）。
+- `COVERAGE_GATE_GREEN`：c2s 1002/1007 gap 5、s2c 822/846 gap 24、handlers **1065**、sends 1201 —— 与 Batch 1 完全一致。
+- `REFACTOR_MAP_OK handlers=1065 modules=13`（`gm=24 social=50 shop=91 blacksmith=27 skill_talent=52`）；`PROTO_COMPAT_FULL_OK blocked_signals=0`；`NEGCODE_EMPTY 162/162`；`EMPTY_PAYLOAD 20/20`；`MODULE_WIRING_OK modules=6`。
+- `acceptance.sh`：**189/189 `ACCEPTANCE_ALL_GREEN`**。前两次全量分别红在 2 项：第一次是并发手动探针搅动共享 HOT 服公会态（player_menu）+ 同机负载下的 tuoguanpersist 定时器竞态（单独复跑 19/19 绿），第二次是 slot-sync 源码守卫未覆盖 modules/，均已定位并修正。
+- 四样本官服回放：**`OFFICIAL_REPLAY_ALL_GREEN pass=4 fail=0 profiles=s1 1948 relogin 1902`**。
+- `1833` 重复键仍未动，留给 `combat_scene` 批次。
