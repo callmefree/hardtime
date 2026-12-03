@@ -80,4 +80,12 @@ export interface ServerDeps extends SendApi {
   armGuaJiStop(ctx: Ctx, run?: GjRun): void;
   /** 魔塔 tick 并推公告，返回状态是否变化。 */
   motaTickNotice(st: MotaState, trigger: Ctx): boolean;
+
+  // ── Batch 1 / misc 起用：签到发奖、春节发奖、跨服挑战请求归一化 ──────────────────
+  /** 签到奖励发放（虚拟币进钱包、实物进背包，末尾统一补推钱包四键）。 */
+  grantSignItems(ctx: Ctx, p: PlayerRecord, row: { items: [string, number][] }): void;
+  /** 活动发奖（exp/money/gold/道具混发），返回实际发放明细串。 */
+  springGrantAwards(ctx: Ctx, list: Array<{ tempId: string; count: number }>): string[];
+  /** 跨服挑战请求体归一化（teamInfo/id/type/yingDiId）。 */
+  krChallengeReqOf(d: unknown): { team: Array<{ playerId: string; skillIdx: number }>; id: string; type: number; yingdiId: string };
 }
