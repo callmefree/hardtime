@@ -56,7 +56,14 @@ ok('itemEntry 食物 currIndexX=5', itemEntry({ bag: 0, slot: 18, tempId: 'I0050
 const SRC = 'server/src/';
 const files = readdirSync(SRC).filter((f) => f.endsWith('.ts'));
 const text = new Map(files.map((f) => [f, readFileSync(SRC + f, 'utf8')]));
-const idx = text.get('index.ts') ?? '';
+// r324 S1：handler 已按模块搬到 server/src/modules/，源码守卫必须把模块一并扫描，
+// 否则「C2S_51/52 走 firstFreeSlot(4)」「登录走 slotViewOf」这类断言会因为代码搬走而假红。
+for (const f of readdirSync(SRC + 'modules').filter((x) => x.endsWith('.ts')).sort()) {
+  if (files.includes('modules/' + f)) continue;
+  files.push('modules/' + f);
+  text.set('modules/' + f, readFileSync(SRC + 'modules/' + f, 'utf8'));
+}
+const idx = [...text.values()].join('\n');
 const forbidden = [
   ['const slot = p.items.length', 'p.items.length 当 bag0 格子号'],
   ['const slot = p.items.filter(', 'filter().length 当格子号'],
