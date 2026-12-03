@@ -403,3 +403,62 @@ Stage 0 结果记录：
 - `REFACTOR_MAP_OK handlers=1065 modules=14`；`PROTO_COMPAT_FULL_OK blocked_signals=0`；`MODULE_WIRING_OK modules=8`。
 - `acceptance.sh`：**189/189 `ACCEPTANCE_ALL_GREEN`**。
 - 四样本回放：**`OFFICIAL_REPLAY_ALL_GREEN pass=4 fail=0 profiles=s1 1948 relogin 1902`**。
+## 12. Batch 3B 执行记录（recharge_gift / activity，r325）
+
+前置：`activity`(245) 已按「客户端消费面」拆成 `recharge_gift`(61) + `activity`(184)（见 §10）。
+
+| 模块 | commit | handler | 模块行数 | 迁移后 index.ts | deps.ts 行数 |
+|---|---|---:|---:|---:|---:|
+| `modules/recharge_gift.ts` | `0db90dc` | 61 | 755 | 11,644 | 235 |
+| `modules/activity.ts` | `ec067d5` | 184 | 2,002 | 9,948 | 242 |
+
+- `index.ts`：12,274 → **9,948**（本批 -2,326）；Stage 0 起 **19,974 → 9,948（-10,026，-50.2%）**。
+- `core/deps.ts`：212 → 242 行（本批 +10 个字段，全部显式类型、无 `any`）。
+- 逐字校验（模块内 handler 文本 vs 上一提交的 `HEAD:index.ts`）：recharge_gift 640 行、activity 1,702 行，差异 **0**（无例外；本批没有第三处 `lastRawIds`）。
+- 注册集核对：recharge_gift 61/61、activity 184/184，无漏号无串号；`MODULE_WIRING_OK modules=10`。
+- 模块进度：**10 / 14**（779 / 1065 handler，73.1%）。
+
+### 12.1 deps 扩容（10 个字段）
+
+- recharge_gift 7：`fundRows boughtFund zhanLingBody fishShopBuy nyClaimReward springBag0Snapshot springPushBag0Spend`
+- activity 3：`afExchangeBuyHandler pushHgReady pushQdInfo`
+
+### 12.2 新坑：嵌套模板字符串让标识符扫描失真
+
+生成器靠「去注释/去字面量」后的文本扫标识符来定 deps。原实现一遇反引号就整段跳到下一个反引号，嵌套模板（如 `` `${t}x${c}` ``）里的 `${t}` 会以代码片段形式露出来，`t`/`c` 被误判成 index.ts 顶层符号，生成器直接报 `UNKNOWN IDENTIFIERS: t x3`。
+
+修法：改成「保长度空白化」扫描器 —— 模板里的 `${…}` 递归按表达式处理（内部字符串/注释照样清空），字面量内容不再泄进代码区；另补一条 `([a, b]) => …` 数组解构形参的声明规则。判据是生成结果里 import/deps 清单与 `check-modules-wiring` 一致。
+
+### 12.3 探针口径（基线既有红，非回归）
+
+基线用 `6aeaf9f` 的独立 worktree（补 `node_modules` 软链 + `server/data` 副本，否则服务起不来）同命令复跑，结果逐项一致：
+
+| 探针 | 当前树 | 基线 `6aeaf9f` |
+|---|---|---|
+| `check-april-remain` | 24/28 | 24/28 |
+| `check-wyhd` | 12/13 | 12/13 |
+| `check-springpeak` | 19/22 | 19/22 |
+| `check-haiwai` | 12/13 | 12/13 |
+| `check-xunlianying` | 21/35 | 21/35 |
+| `check-returnactivity2` | 27/28 | 27/28 |
+| `check-daily-task` | 抛错（`dailytask.ts:56 dailyHydOf`） | 同错 |
+
+- `check-actpush`（J11）、`check-b4misc`、`check-bank` 35/39 等既有红沿用 §9.3 / §11.3 的结论，本批未动。
+- `coop_combat` / `coop_fuben` 属**共享服状态 + RNG 抖动**：全量首轮各红 1 项（掉落 S2C_18 双方可见 / 清光 Boss 结算 202+318+728），新起干净服单跑 6/6、13/13 全绿；同一轮里并发跑两次 `coop_fuben` 会退化成 10/13（互相抢同一只 Boss）。验收期间严禁并发探针这条（AGENTS §1.3）对它尤其成立。
+
+### 12.4 本批门禁结果
+
+- `stripTypeScriptTypes`：207/207（含 10 个模块）。
+- `COVERAGE_GATE_GREEN`：c2s 1002/1007、s2c 822/846、handlers **1065**、sends 1201。
+- `REFACTOR_MAP_OK handlers=1065 modules=14`；`PROTO_COMPAT_FULL_OK blocked_signals=0`；`MODULE_WIRING_OK modules=10`。
+- `acceptance.sh`：**189/189 `ACCEPTANCE_ALL_GREEN`**（第二轮干净服；首轮 187/189 的两项见 §12.3）。
+- 四样本回放：**`OFFICIAL_REPLAY_ALL_GREEN pass=4 fail=0 profiles=s1 1948 relogin 1902`**。
+
+### 12.5 全量验收两轮记录
+
+| 轮次 | 结果 | 红项 | 处置 |
+|---|---|---|---|
+| 第 1 轮（`/workspace/.tmp/b3b/acc`） | 187/189 | `coop_combat`（掉落 S2C_18 双方可见）、`coop_fuben`（清光 Boss 结算 202+318+728） | 新起干净服单跑 6/6、13/13 全绿 → 判「共享服状态 + RNG 抖动」，非回归 |
+| 第 2 轮（`/workspace/.tmp/b3b/acc3`，全新 HOT/OLD + 全新 world 副本） | **189/189 `ACCEPTANCE_ALL_GREEN`** | 无 | 收尾基准 |
+
+复跑命令（本轮实跑）：`RELAY_URL=ws://127.0.0.1:9100 HOT_PORT=9100 OLD_PORT=19100 LOG_DIR=/workspace/.tmp/b3b/acc3 bash tools/acceptance.sh`；回放 `REPLAY_LOG_DIR=/workspace/.tmp/b3b/replay bash tools/run-official-replay-all.sh`。
