@@ -57,11 +57,11 @@ import type { LookupPlayer } from './lookup.ts';
 import {
   teApplySet, teBagItems, teBZuanExchange, teClueEcho, teClueKnown, teConstantNum, teCostRows,
   teDianJinFree, teDianJinReq, teGuaJiInfoResp, teShouChongReq,
-} from './tuoguanex.ts';
+} from './modules/tuoguan/tuoguanex.ts';
 // r315：S2C_404 托管三态状态机（纯逻辑层；本文件只做接线 / 持久化 / 推送时序）
 import {
   gjBlankSetMapId, gjCapDefaultMs, gjInfoFields, gjLeftMs, gjNoteKill, gjRunOf, gjSettle, gjSettleExpired, gjStart, gjState, gjStatsBody,
-} from './tuoguanstate.ts';
+} from './modules/tuoguan/tuoguanstate.ts';
 import {
   allRooms, applicantsOf, applyToRoom, createRoom, dealApplies, disconnectFromRoom, getRoom, groupPlayers, isAllReady, isMember,
   kickFromRoom, leaveRoom, memberOf, partnerCatalog, partnerPlayers, removeRoom, removeRobotFromRoom,
@@ -190,7 +190,7 @@ import {
 import { hjFloorOf, hjMonsterPayload, hjRows } from './huanjing.ts';
 import { hjBoxClaim, hjChallengeRow, hjRankPayload, tfClaim, tfShouTongRows } from './hjx.ts';
 // 第 167 轮：托管加时间 TuoGuan 410/412 + 一键助手 yiJianZhuShou 1771/1772/413
-import { tgClaim, tgKillNote, tgPayload, tgRowOf, tgRows, tgTaskBody } from './tuoguan.ts';
+import { tgClaim, tgKillNote, tgPayload, tgRowOf, tgRows, tgTaskBody } from './modules/tuoguan/tuoguan.ts';
 import { zsClaim, zsPayload, zsPreviewPayload } from './zhushou.ts';
 // 第 168 轮：副本奖励 FubenReward 半族（331 团本额外奖励面板 / 332 领取 / 318 结算面板）
 import { fwClaimKey, fwClaimed, fwDay, fwIsTeamMap, fwMarkClaimed, fwOtherRewardPayload, fwRewardItems, fwSettlePayload } from './modules/fuben_room/fubenewai.ts';

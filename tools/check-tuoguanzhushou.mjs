@@ -6,7 +6,7 @@ import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
 const UNIT = process.argv.includes('--unit');
 if (UNIT) {
-  const tg = await import('../server/src/tuoguan.ts');
+  const tg = await import('../server/src/modules/tuoguan/tuoguan.ts');
   const zs = await import('../server/src/zhushou.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);

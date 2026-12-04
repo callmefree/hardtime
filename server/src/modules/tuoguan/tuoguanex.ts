@@ -44,7 +44,7 @@ function cfgRows(name: string): CfgRow[] {
   if (hit) return hit;
   let rows: CfgRow[] = [];
   try {
-    const txt = readFileSync(new URL('../data/config/' + name, import.meta.url).pathname, 'utf8').replace(/\r/g, '');
+    const txt = readFileSync(new URL('../../../data/config/' + name, import.meta.url).pathname, 'utf8').replace(/\r/g, '');
     const all = txt.split('\n').filter((l) => l.length > 0);
     const head = (all[0] ?? '').split(SEP);
     rows = all.slice(2).map((l) => {

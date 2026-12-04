@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const G = await import(path.join(HERE, '..', 'server', 'src', 'tuoguanstate.ts'));
+const G = await import(path.join(HERE, '..', 'server', 'src', 'modules', 'tuoguan', 'tuoguanstate.ts'));
 
 const checks = [];
 const ck = (name, cond, extra = '') => checks.push([name, !!cond, extra]);

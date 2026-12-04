@@ -104,7 +104,7 @@ import {
   tgPayload,
   tgRows,
   tgTaskBody,
-} from '../tuoguan.ts';
+} from './tuoguan/tuoguan.ts';
 import {
   teApplySet,
   teBZuanExchange,
@@ -115,14 +115,14 @@ import {
   teCostRows,
   teDianJinFree,
   teDianJinReq,
-} from '../tuoguanex.ts';
+} from './tuoguan/tuoguanex.ts';
 import {
   gjLeftMs,
   gjRunOf,
   gjSettle,
   gjStart,
   gjStatsBody,
-} from '../tuoguanstate.ts';
+} from './tuoguan/tuoguanstate.ts';
 import {
   sjGiftBuy,
   sjGiftPayload,

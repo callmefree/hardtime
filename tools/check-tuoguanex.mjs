@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const G = await import(path.join(HERE, '..', 'server', 'src', 'tuoguanex.ts'));
+const G = await import(path.join(HERE, '..', 'server', 'src', 'modules', 'tuoguan', 'tuoguanex.ts'));
 
 const checks = [];
 const ck = (name, fn) => {

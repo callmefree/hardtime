@@ -25,7 +25,7 @@ import { gbDamage, gbFund, gbJx, gbReset } from './guild/guildboss.ts';
 import { getEquip, isEquipId } from '../equips.ts';
 import { getItem } from '../items.ts';
 import { getMonster } from '../monsters.ts';
-import { gjCapDefaultMs, gjStart } from '../tuoguanstate.ts';
+import { gjCapDefaultMs, gjStart } from './tuoguan/tuoguanstate.ts';
 import { gmAllowed, gmAuctionServerIds, gmBossStatus, gmCardCollectState, gmCommandAllow, gmDeathSnapshot, gmEquipTabValid, gmFeedbackCheck, gmFeedbackTypeValid, gmGiftCodeCheck, gmKnownCommands, gmLockToggleReq, gmMoveApply, gmMoveParse, gmNameCheck, gmNameTypeValid, gmParseCommand } from '../gmisc.ts';
 import { hgAdd } from '../hgact.ts';
 import { hyAddTask } from './shared/springdaily.ts';

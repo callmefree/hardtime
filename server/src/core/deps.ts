@@ -17,7 +17,7 @@ import type { CopyViewBody, CopyViewOpts } from '../copyscene.ts';
 import type { MonsterState } from '../scene.ts';
 import type { FfAllocState } from '../modules/fuben_room/fubenflow.ts';
 import type { MotaPeer } from '../mota.ts';
-import type { GjRun } from '../tuoguanstate.ts';
+import type { GjRun } from '../modules/tuoguan/tuoguanstate.ts';
 import type { MotaState } from '../mota.ts';
 import type { LookupPlayer } from '../lookup.ts';
 import type { Listing } from '../auction.ts';

@@ -106,7 +106,7 @@ import {
 } from '../shenqi.ts';
 import { type ItemRecord } from '../store.ts';
 import { strenBonus } from '../strengthen.ts';
-import { tgRowOf, tgTaskBody } from '../tuoguan.ts';
+import { tgRowOf, tgTaskBody } from './tuoguan/tuoguan.ts';
 import {
   wgStateOf,
   wgUnequip,
