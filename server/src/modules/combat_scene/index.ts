@@ -78,6 +78,7 @@ import { combatStatsOf, rollPlayerAttack } from '../shared/combat/combatstat.ts'
 import { fubenRowOf } from '../shared/fuben/copyscene.ts';
 import { ATT } from '../../core/attrs.ts';
 import { type Ctx } from '../../core/types.ts';
+import { readFileSync } from 'node:fs';
 import { fwIsTeamMap } from '../fuben_room/fubenewai.ts';
 import { fsHit } from '../fuben_room/fubenstat.ts';
 import {
@@ -115,8 +116,11 @@ import {
   teCostRows,
   teDianJinFree,
   teDianJinReq,
+  teGuaJiInfoResp,
 } from '../tuoguan/tuoguanex.ts';
 import {
+  gjBlankSetMapId,
+  gjInfoFields,
   gjLeftMs,
   gjRunOf,
   gjSettle,
@@ -163,7 +167,6 @@ function rng(): number {
 let CRIT_MUL = null as unknown as ServerDeps['CRIT_MUL'];
 let CRIT_RATE = null as unknown as ServerDeps['CRIT_RATE'];
 let HATE_MS = null as unknown as ServerDeps['HATE_MS'];
-let SKILL_DMG_COEF = null as unknown as ServerDeps['SKILL_DMG_COEF'];
 let SPAWNS = null as unknown as ServerDeps['SPAWNS'];
 let TIME_SCALE = null as unknown as ServerDeps['TIME_SCALE'];
 let ackCode = null as unknown as ServerDeps['ackCode'];
@@ -173,8 +176,6 @@ let bfScenePeers = null as unknown as ServerDeps['bfScenePeers'];
 let bossListOf = null as unknown as ServerDeps['bossListOf'];
 let broadcastArenaRank = null as unknown as ServerDeps['broadcastArenaRank'];
 let broadcastCopyViewAt = null as unknown as ServerDeps['broadcastCopyViewAt'];
-let clearGuaJiInfo = null as unknown as ServerDeps['clearGuaJiInfo'];
-let clearGuaJiStop = null as unknown as ServerDeps['clearGuaJiStop'];
 let consumeItems = null as unknown as ServerDeps['consumeItems'];
 let countItem = null as unknown as ServerDeps['countItem'];
 let ctxsOfPlayer = null as unknown as ServerDeps['ctxsOfPlayer'];
@@ -184,7 +185,6 @@ let enterMapAt = null as unknown as ServerDeps['enterMapAt'];
 let gateSummon = null as unknown as ServerDeps['gateSummon'];
 let grantFwItem = null as unknown as ServerDeps['grantFwItem'];
 let grantSignItems = null as unknown as ServerDeps['grantSignItems'];
-let guaJiInfoBody = null as unknown as ServerDeps['guaJiInfoBody'];
 let hjHarvestTick = null as unknown as ServerDeps['hjHarvestTick'];
 let isCopyMap = null as unknown as ServerDeps['isCopyMap'];
 let leaveRoomInstanceOnExit = null as unknown as ServerDeps['leaveRoomInstanceOnExit'];
@@ -199,15 +199,137 @@ let pushGoldAll = null as unknown as ServerDeps['pushGoldAll'];
 let pushMoneyAll = null as unknown as ServerDeps['pushMoneyAll'];
 let pushWalletAll = null as unknown as ServerDeps['pushWalletAll'];
 let pvpCombatPreview = null as unknown as ServerDeps['pvpCombatPreview'];
-let pvpReplayCombat = null as unknown as ServerDeps['pvpReplayCombat'];
 let revivePlayer = null as unknown as ServerDeps['revivePlayer'];
 let sceneOthers = null as unknown as ServerDeps['sceneOthers'];
-let skillBuffInfo = null as unknown as ServerDeps['skillBuffInfo'];
 let skillMpCost = null as unknown as ServerDeps['skillMpCost'];
 let world = null as unknown as ServerDeps['world'];
 
 /** 击杀存档节流时间戳（毫秒）。迁移前全仓仅本模块 1 个处理器读写，故随模块搬为模块内活绑定（非按值快照）。 */
 let tgKillSaveAt = 0;
+
+// ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
+
+// r301：官服技能伤害系数（tools/extract-skill-coef.mjs 从官服实录反解，勿手改）。
+//   官服同一把法杖、同一等级，四个技能对怪 SUCCESS 伤害中位分别是 152 / 206 / 226 / 405，
+//   而我方 r300 之前 hurt = 攻击掷值 × 状态倍率（中位 72）—— 技能系数根本没进公式，差 2~5 倍。
+//   系数表 = 官服该技能中位伤害 / 官服攻击面板中值（net_minAttack 58 / net_maxAttack 90 ⇒ 74）。
+//   表里没有的技能按 1 处理（官服实录未出现 ⇒ 无可反解样本，宁可不猜）。
+const SKILL_DMG_COEF: Record<string, number> = (() => {
+  try {
+    const j = JSON.parse(readFileSync(new URL('../../../data/skill-damage-coef.json', import.meta.url).pathname, 'utf8')) as {
+      skills?: Record<string, { coef?: number }>;
+    };
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(j.skills ?? {})) {
+      const c = Number(v?.coef);
+      if (Number.isFinite(c) && c > 0) out[k] = c;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+})();
+
+const SKILL_BUFF_CACHE = new Map<string, { tId: string; baseSkillId: string; durationMs: number } | null>();
+
+let buffBySkillCache: Map<string, { tId: string; lastTime: number }> | null = null;
+
+let skillDurCache: Map<string, { baseId: string; duration: number }> | null = null;
+
+function skillBuffInfo(castSkillId: string): { tId: string; baseSkillId: string; durationMs: number } | null {
+  const key = String(castSkillId ?? '').trim();
+  if (!key) return null;
+  if (SKILL_BUFF_CACHE.has(key)) return SKILL_BUFF_CACHE.get(key) ?? null;
+  if (!buffBySkillCache) {
+    buffBySkillCache = new Map();
+    try {
+      const lines = readFileSync(new URL('../../../data/config/BuffData.txt', import.meta.url).pathname, 'utf8').split('\n');
+      const hdr = (lines[0] ?? '').replace(/\r$/, '').split('\u0060');
+      const iId = hdr.indexOf('id'), iSk = hdr.indexOf('skillId'), iLast = hdr.indexOf('lastTime');
+      for (let i = 2; i < lines.length; i++) {
+        const c = (lines[i] ?? '').replace(/\r$/, '').split('\u0060');
+        const sk = String(c[iSk] ?? '').trim();
+        const tid = String(c[iId] ?? '').trim();
+        if (sk && tid && !buffBySkillCache.has(sk)) buffBySkillCache.set(sk, { tId: tid, lastTime: Number(c[iLast]) || 0 });
+      }
+    } catch { /* ignore */ }
+  }
+  if (!skillDurCache) {
+    skillDurCache = new Map();
+    try {
+      const lines = readFileSync(new URL('../../../data/config/SkillData.txt', import.meta.url).pathname, 'utf8').split('\n');
+      const hdr = (lines[0] ?? '').replace(/\r$/, '').split('\u0060');
+      const iReal = hdr.indexOf('realId'), iId = hdr.indexOf('id'), iDur = hdr.indexOf('duration');
+      for (let i = 2; i < lines.length; i++) {
+        const c = (lines[i] ?? '').replace(/\r$/, '').split('\u0060');
+        const real = String(c[iReal] ?? '').trim();
+        if (real) skillDurCache.set(real, { baseId: String(c[iId] ?? '').trim(), duration: Number(c[iDur]) || 0 });
+      }
+    } catch { /* ignore */ }
+  }
+  const sd = skillDurCache.get(key);
+  const baseId = sd?.baseId || (key.length > 3 ? key.slice(0, -3) : key);
+  const bf = buffBySkillCache.get(baseId);
+  const res = bf ? { tId: bf.tId, baseSkillId: baseId, durationMs: (sd?.duration ?? 0) > 0 ? sd!.duration : bf.lastTime } : null;
+  SKILL_BUFF_CACHE.set(key, res);
+  return res;
+}
+
+/** r315：清掉 enterRole 后那次 404 主动推（重入 enterRole / 已请求过 404 / 断线时调）。 */
+function clearGuaJiInfo(ctx: Ctx): void {
+  if (ctx.pendingGuaJiInfo) {
+    clearTimeout(ctx.pendingGuaJiInfo);
+    ctx.pendingGuaJiInfo = undefined;
+  }
+}
+
+/** r315：清掉托管上限定时器（手动停止 / 重入 enterRole / 断线时调）。 */
+function clearGuaJiStop(ctx: Ctx): void {
+  if (ctx.pendingGuaJiStop) {
+    clearTimeout(ctx.pendingGuaJiStop);
+    ctx.pendingGuaJiStop = undefined;
+  }
+}
+
+/**
+ * r315：`S2C_404` 载荷（`GuaJiInfoResp`）的唯一构造点 —— 请求回包与 enterRole 后主动推共用。
+ *
+ * `state=0`：完全走 `teGuaJiInfoResp` 的默认值（r313 口径），与 r314 逐字节一致；
+ * `state=1/2`：用 `gjInfoFields` 覆盖 status/items/logs/startTime/logtj/mapId/leftTime/beforeMap，
+ *   `status=2` 时还把 `guajiSet.mapId` 清空（官服该帧确实省略，`p.tuoGuanSet` 本体不动）。
+ */
+function guaJiInfoBody(ctx: Ctx, run: ReturnType<typeof gjRunOf>, now: number) {
+  const p = ctx.player;
+  // 第 189 轮 Batch-B2：guajiSet 必须是完整 6 字段 GuaJiSet（原 {} 会让客户端 AIManager 的
+  // .sort()/.indexOf/.push 直接崩），统一由 tuoguanex.ts 的 teGuaJiInfoResp 兜默认值。
+  const base = teGuaJiInfoResp(p?.tuoGuanSet, {
+    player: p,
+    now: run.startMs || now,
+    mapId: String(p?.mapId ?? ''),
+    status: 0,
+  });
+  const extra = gjInfoFields(run, { now });
+  if (!extra) return base;
+  return {
+    ...base,
+    ...extra,
+    ...(gjBlankSetMapId(run) ? { guajiSet: { ...base.guajiSet, mapId: '' } } : {}),
+  };
+}
+
+/**
+ * 第 256 轮：642 回放用的逐帧载荷——出场名单来自结算留档（FightResult 里没有双方 id），
+ * 胜负用留档的 aWins，保证「回放看到的胜负」与「当年那场结算」一致，不会重算。
+ */
+function pvpReplayCombat(arc: { a: { id: string; name: string; lv: number; vocation: number }; b: { id: string; name: string; lv: number; vocation: number }; aWins: boolean; id: string }): Record<string, unknown> {
+  const log = {
+    id: arc.id,
+    res: arc.aWins ? 1 : 2,
+    playerInfo: [arc.a],
+    playerInfotarget: [arc.b],
+  };
+  return clCombatLogListOf(log, { resolve: (id: string) => world.byId(id), winner: arc.aWins ? 1 : 2 });
+}
 
 const handlers: Record<number, Handler> = {
   336: (_d, ctx, uuid) => {
@@ -1537,7 +1659,6 @@ export function registerCombatScene(deps: ServerDeps): void {
   CRIT_MUL = deps.CRIT_MUL;
   CRIT_RATE = deps.CRIT_RATE;
   HATE_MS = deps.HATE_MS;
-  SKILL_DMG_COEF = deps.SKILL_DMG_COEF;
   SPAWNS = deps.SPAWNS;
   TIME_SCALE = deps.TIME_SCALE;
   ackCode = deps.ackCode;
@@ -1547,8 +1668,6 @@ export function registerCombatScene(deps: ServerDeps): void {
   bossListOf = deps.bossListOf;
   broadcastArenaRank = deps.broadcastArenaRank;
   broadcastCopyViewAt = deps.broadcastCopyViewAt;
-  clearGuaJiInfo = deps.clearGuaJiInfo;
-  clearGuaJiStop = deps.clearGuaJiStop;
   consumeItems = deps.consumeItems;
   countItem = deps.countItem;
   ctxsOfPlayer = deps.ctxsOfPlayer;
@@ -1558,7 +1677,6 @@ export function registerCombatScene(deps: ServerDeps): void {
   gateSummon = deps.gateSummon;
   grantFwItem = deps.grantFwItem;
   grantSignItems = deps.grantSignItems;
-  guaJiInfoBody = deps.guaJiInfoBody;
   hjHarvestTick = deps.hjHarvestTick;
   isCopyMap = deps.isCopyMap;
   leaveRoomInstanceOnExit = deps.leaveRoomInstanceOnExit;
@@ -1573,10 +1691,8 @@ export function registerCombatScene(deps: ServerDeps): void {
   pushMoneyAll = deps.pushMoneyAll;
   pushWalletAll = deps.pushWalletAll;
   pvpCombatPreview = deps.pvpCombatPreview;
-  pvpReplayCombat = deps.pvpReplayCombat;
   revivePlayer = deps.revivePlayer;
   sceneOthers = deps.sceneOthers;
-  skillBuffInfo = deps.skillBuffInfo;
   skillMpCost = deps.skillMpCost;
   world = deps.world;
   registerHandlers(handlers, 'modules/combat_scene.ts');

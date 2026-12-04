@@ -17,7 +17,7 @@ import { registerRechargeGift, fundRows } from './modules/recharge_gift/index.ts
 import { registerActivity, pushHgReady } from './modules/activity/index.ts';
 import { registerTask } from './modules/task/index.ts';
 import { registerFubenRoom, copyViewOptsOf, fbAllocBattleKey, roomPushId } from './modules/fuben_room/index.ts';
-import { registerCombatScene } from './modules/combat_scene/index.ts';
+import { registerCombatScene, clearGuaJiInfo, clearGuaJiStop, guaJiInfoBody } from './modules/combat_scene/index.ts';
 import { registerAuth } from './modules/auth/index.ts';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -56,11 +56,11 @@ import { lkChatTarget, lkRank, lkSearchFriends } from './modules/social/lookup.t
 import type { LookupPlayer } from './modules/social/lookup.ts';
 import {
   teApplySet, teBagItems, teBZuanExchange, teClueEcho, teClueKnown, teConstantNum, teCostRows,
-  teDianJinFree, teDianJinReq, teGuaJiInfoResp, teShouChongReq,
+  teDianJinFree, teDianJinReq, teShouChongReq,
 } from './modules/tuoguan/tuoguanex.ts';
 // r315：S2C_404 托管三态状态机（纯逻辑层；本文件只做接线 / 持久化 / 推送时序）
 import {
-  gjBlankSetMapId, gjCapDefaultMs, gjInfoFields, gjLeftMs, gjNoteKill, gjRunOf, gjSettle, gjSettleExpired, gjStart, gjState, gjStatsBody,
+  gjCapDefaultMs, gjLeftMs, gjNoteKill, gjRunOf, gjSettle, gjSettleExpired, gjStart, gjState, gjStatsBody,
 } from './modules/tuoguan/tuoguanstate.ts';
 import {
   allRooms, applicantsOf, applyToRoom, createRoom, dealApplies, disconnectFromRoom, getRoom, groupPlayers, isAllReady, isMember,
@@ -881,20 +881,6 @@ function broadcastArenaRank(): void {
  * 逐帧数值是本地设计值·非官方还原（血线按 statsOf 的 maxHp 线性下降）；
  * 未命中存档的对手（机器人陪练）按 lv 合成快照。
  */
-/**
- * 第 256 轮：642 回放用的逐帧载荷——出场名单来自结算留档（FightResult 里没有双方 id），
- * 胜负用留档的 aWins，保证「回放看到的胜负」与「当年那场结算」一致，不会重算。
- */
-function pvpReplayCombat(arc: { a: { id: string; name: string; lv: number; vocation: number }; b: { id: string; name: string; lv: number; vocation: number }; aWins: boolean; id: string }): Record<string, unknown> {
-  const log = {
-    id: arc.id,
-    res: arc.aWins ? 1 : 2,
-    playerInfo: [arc.a],
-    playerInfotarget: [arc.b],
-  };
-  return clCombatLogListOf(log, { resolve: (id: string) => world.byId(id), winner: arc.aWins ? 1 : 2 });
-}
-
 function pvpCombatPreview(p: PlayerRecord, targetId: string): Record<string, unknown> {
   const def = targetId ? world.byId(targetId) : undefined;
   const self = { id: String(p.id), name: String(p.name ?? ''), lv: Number(p.lv ?? 1), vocation: Number(p.vocation ?? 1) };
@@ -2262,48 +2248,6 @@ setWalletPushAttrs(pushAttrs);
 
 // ── 玩家 buff：S2C_112 BuffResp（type 0 添加 / 1 移除），客户端 BuffManager.updateBuff 直接吃
 const playerBuffs = new WeakMap<Ctx, Map<string, { tId: string; until: number }>>();
-const SKILL_BUFF_CACHE = new Map<string, { tId: string; baseSkillId: string; durationMs: number } | null>();
-let buffBySkillCache: Map<string, { tId: string; lastTime: number }> | null = null;
-let skillDurCache: Map<string, { baseId: string; duration: number }> | null = null;
-
-function skillBuffInfo(castSkillId: string): { tId: string; baseSkillId: string; durationMs: number } | null {
-  const key = String(castSkillId ?? '').trim();
-  if (!key) return null;
-  if (SKILL_BUFF_CACHE.has(key)) return SKILL_BUFF_CACHE.get(key) ?? null;
-  if (!buffBySkillCache) {
-    buffBySkillCache = new Map();
-    try {
-      const lines = readFileSync(new URL('../data/config/BuffData.txt', import.meta.url).pathname, 'utf8').split('\n');
-      const hdr = (lines[0] ?? '').replace(/\r$/, '').split('\u0060');
-      const iId = hdr.indexOf('id'), iSk = hdr.indexOf('skillId'), iLast = hdr.indexOf('lastTime');
-      for (let i = 2; i < lines.length; i++) {
-        const c = (lines[i] ?? '').replace(/\r$/, '').split('\u0060');
-        const sk = String(c[iSk] ?? '').trim();
-        const tid = String(c[iId] ?? '').trim();
-        if (sk && tid && !buffBySkillCache.has(sk)) buffBySkillCache.set(sk, { tId: tid, lastTime: Number(c[iLast]) || 0 });
-      }
-    } catch { /* ignore */ }
-  }
-  if (!skillDurCache) {
-    skillDurCache = new Map();
-    try {
-      const lines = readFileSync(new URL('../data/config/SkillData.txt', import.meta.url).pathname, 'utf8').split('\n');
-      const hdr = (lines[0] ?? '').replace(/\r$/, '').split('\u0060');
-      const iReal = hdr.indexOf('realId'), iId = hdr.indexOf('id'), iDur = hdr.indexOf('duration');
-      for (let i = 2; i < lines.length; i++) {
-        const c = (lines[i] ?? '').replace(/\r$/, '').split('\u0060');
-        const real = String(c[iReal] ?? '').trim();
-        if (real) skillDurCache.set(real, { baseId: String(c[iId] ?? '').trim(), duration: Number(c[iDur]) || 0 });
-      }
-    } catch { /* ignore */ }
-  }
-  const sd = skillDurCache.get(key);
-  const baseId = sd?.baseId || (key.length > 3 ? key.slice(0, -3) : key);
-  const bf = buffBySkillCache.get(baseId);
-  const res = bf ? { tId: bf.tId, baseSkillId: baseId, durationMs: (sd?.duration ?? 0) > 0 ? sd!.duration : bf.lastTime } : null;
-  SKILL_BUFF_CACHE.set(key, res);
-  return res;
-}
 
 function pushFullPlayerSnapshot(ctx: Ctx) {
   const p = ctx.player;
@@ -3269,27 +3213,6 @@ const OFFICIAL_SPAWNS: { maps: Record<string, Record<string, { x: number; y: num
     return { maps: j.maps ?? {}, instances: j.instances ?? {} };
   } catch {
     return { maps: {}, instances: {} };
-  }
-})();
-
-// r301：官服技能伤害系数（tools/extract-skill-coef.mjs 从官服实录反解，勿手改）。
-//   官服同一把法杖、同一等级，四个技能对怪 SUCCESS 伤害中位分别是 152 / 206 / 226 / 405，
-//   而我方 r300 之前 hurt = 攻击掷值 × 状态倍率（中位 72）—— 技能系数根本没进公式，差 2~5 倍。
-//   系数表 = 官服该技能中位伤害 / 官服攻击面板中值（net_minAttack 58 / net_maxAttack 90 ⇒ 74）。
-//   表里没有的技能按 1 处理（官服实录未出现 ⇒ 无可反解样本，宁可不猜）。
-const SKILL_DMG_COEF: Record<string, number> = (() => {
-  try {
-    const j = JSON.parse(readFileSync(new URL('../data/skill-damage-coef.json', import.meta.url).pathname, 'utf8')) as {
-      skills?: Record<string, { coef?: number }>;
-    };
-    const out: Record<string, number> = {};
-    for (const [k, v] of Object.entries(j.skills ?? {})) {
-      const c = Number(v?.coef);
-      if (Number.isFinite(c) && c > 0) out[k] = c;
-    }
-    return out;
-  } catch {
-    return {};
   }
 })();
 
@@ -4514,32 +4437,6 @@ function pushRedPoint(ctx: Ctx): void {
   ctx.push(531, rpBody(p), 0, 0);
 }
 
-/**
- * r315：`S2C_404` 载荷（`GuaJiInfoResp`）的唯一构造点 —— 请求回包与 enterRole 后主动推共用。
- *
- * `state=0`：完全走 `teGuaJiInfoResp` 的默认值（r313 口径），与 r314 逐字节一致；
- * `state=1/2`：用 `gjInfoFields` 覆盖 status/items/logs/startTime/logtj/mapId/leftTime/beforeMap，
- *   `status=2` 时还把 `guajiSet.mapId` 清空（官服该帧确实省略，`p.tuoGuanSet` 本体不动）。
- */
-function guaJiInfoBody(ctx: Ctx, run: ReturnType<typeof gjRunOf>, now: number) {
-  const p = ctx.player;
-  // 第 189 轮 Batch-B2：guajiSet 必须是完整 6 字段 GuaJiSet（原 {} 会让客户端 AIManager 的
-  // .sort()/.indexOf/.push 直接崩），统一由 tuoguanex.ts 的 teGuaJiInfoResp 兜默认值。
-  const base = teGuaJiInfoResp(p?.tuoGuanSet, {
-    player: p,
-    now: run.startMs || now,
-    mapId: String(p?.mapId ?? ''),
-    status: 0,
-  });
-  const extra = gjInfoFields(run, { now });
-  if (!extra) return base;
-  return {
-    ...base,
-    ...extra,
-    ...(gjBlankSetMapId(run) ? { guajiSet: { ...base.guajiSet, mapId: '' } } : {}),
-  };
-}
-
 /** r315：主动推的 `S2C_404`（uuid=0；与客户端 `C2S_404` 回包同构）。 */
 function pushGuaJiInfo(ctx: Ctx): void {
   const p = ctx.player;
@@ -4550,14 +4447,6 @@ function pushGuaJiInfo(ctx: Ctx): void {
   const body = guaJiInfoBody(ctx, run, now);
   ctx.send(404, body, 0, 0);
   ctx.log(`TUOGUAN push 404 status=${(body as { status?: number }).status} logs=${(run.logs ?? []).length} left=${gjLeftMs(run, now)}`);
-}
-
-/** r315：清掉 enterRole 后那次 404 主动推（重入 enterRole / 已请求过 404 / 断线时调）。 */
-function clearGuaJiInfo(ctx: Ctx): void {
-  if (ctx.pendingGuaJiInfo) {
-    clearTimeout(ctx.pendingGuaJiInfo);
-    ctx.pendingGuaJiInfo = undefined;
-  }
 }
 
 /**
@@ -4577,14 +4466,6 @@ function scheduleGuaJiInfo(ctx: Ctx, delayMs = Number(process.env.GUAJI_INFO_DEL
     ctx.guaJiInfoServed = true;
     pushGuaJiInfo(ctx);
   }, Math.max(0, delayMs));
-}
-
-/** r315：清掉托管上限定时器（手动停止 / 重入 enterRole / 断线时调）。 */
-function clearGuaJiStop(ctx: Ctx): void {
-  if (ctx.pendingGuaJiStop) {
-    clearTimeout(ctx.pendingGuaJiStop);
-    ctx.pendingGuaJiStop = undefined;
-  }
 }
 
 /**
@@ -5160,23 +5041,17 @@ const serverDeps: ServerDeps = {
   CRIT_MUL,
   HATE_MS,
   TIME_SCALE,
-  SKILL_DMG_COEF,
   bfScenePeers,
   bossListOf,
   broadcastArenaRank,
-  clearGuaJiInfo,
-  clearGuaJiStop,
   doTransfer,
   gateSummon,
-  guaJiInfoBody,
   hjHarvestTick,
   monsterMsg,
   onMonsterDead,
   plotPushOnHp,
   pvpCombatPreview,
-  pvpReplayCombat,
   sceneOthers,
-  skillBuffInfo,
   skillMpCost,
 };
 // 模块注册表（顺序即启动注册顺序，与迁移前逐模块调用等价）。

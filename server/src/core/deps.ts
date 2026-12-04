@@ -249,24 +249,16 @@ export interface ServerDeps {
   HATE_MS: number;
   /** 全局时间缩放（环境变量 TIME_SCALE，默认 1）。 */
   TIME_SCALE: number;
-  /** 技能伤害系数表（skillId → 系数）。 */
-  SKILL_DMG_COEF: Record<string, number>;
   /** 战场同图连接（except 为排除者）。 */
   bfScenePeers(mapId: string, except?: Ctx): Ctx[];
   /** 当前图存活 boss 的 id 列表。 */
   bossListOf(mapId: string): string[];
   /** 竞技场排行扇出。 */
   broadcastArenaRank(): void;
-  /** 清掉 enterRole 后那次挂机信息主动推。 */
-  clearGuaJiInfo(ctx: Ctx): void;
-  /** 清托管（停挂机并回执）。 */
-  clearGuaJiStop(ctx: Ctx): void;
   /** 传送落地（msgId 决定回哪个号；bossId 决定副本实例）。 */
   doTransfer(ctx: Ctx, msgId: number, mapIdRaw: unknown, transferIdRaw: unknown, bossIdRaw: unknown, uuid: number): void;
   /** 传送门召唤（同图玩家一起过图）。 */
   gateSummon(ctx: Ctx): void;
-  /** 挂机信息回包体（S2C_404）。 */
-  guaJiInfoBody(ctx: Ctx, run: GjRun, now: number): Record<string, unknown>;
   /** 幻境战场收割 tick（reqMapId 为空按玩家当前图）。 */
   hjHarvestTick(ctx: Ctx, reqMapId?: string): void;
   /** 怪物上线/移动的 S2C_17 体。 */
@@ -277,12 +269,8 @@ export interface ServerDeps {
   plotPushOnHp(ctx: Ctx, p: PlayerRecord, cur: number): void;
   /** PK 战斗预览体。 */
   pvpCombatPreview(p: PlayerRecord, targetId: string): Record<string, unknown>;
-  /** PK 回放体（arena 战报）。 */
-  pvpReplayCombat(arc: { a: { id: string; name: string; lv: number; vocation: number }; b: { id: string; name: string; lv: number; vocation: number }; aWins: boolean; id: string }): Record<string, unknown>;
   /** 同屏其他玩家（按坐标半径过滤）。 */
   sceneOthers(ctx: Ctx, x: number, y: number): Ctx[];
-  /** 技能 buff 静态信息（castSkillId 决定基础技能与时长）。 */
-  skillBuffInfo(castSkillId: string): { tId: string; baseSkillId: string; durationMs: number } | null;
   /** 技能蓝耗。 */
   skillMpCost(skillId: string): number;
   // ── Batch 4B / auth 起用：登录/创角/断线重登的玩家摘要与进角色 ──
