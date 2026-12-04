@@ -4,13 +4,13 @@
 // 职责：英雄羁绊（hjx）、魔塔/烤肉/MT 小游戏、跨服挑战（kr*）与 adlw / zgzl 等残差系统。
 // 迁移纪律：处理器体逐字搬运（共享能力经 register 注入、沿用原符号名），逻辑/数值/发包顺序未动。
 // 依赖方向：modules -> core <- index；本文件不 import index.ts，共享能力由 registerMisc(deps) 注入。
-import { type Handler } from '../core/types.ts';
-import type { ServerDeps } from '../core/deps.ts';
-import { registerHandlers } from '../core/router.ts';
+import { type Handler } from '../../core/types.ts';
+import type { ServerDeps } from '../../core/deps.ts';
+import { registerHandlers } from '../../core/router.ts';
 import { join } from 'node:path';
-import { hjyActStatePayload, hjyDrawCost, hjyEggAdd, hjyEggClaim, hjyEggClaimCommit, hjyEggCollectPayload, hjyEggDraw, hjyExchangeBuy, hjyExchangeCommit, hjyExchangePayload, hjyGiftBuyPayload, hjyGiftPayload, hjyGoldPayload, hjyRankPayload, hjyShopBuyPayload, hjyShopPayload, hjySignedPayload, hjySignedRewardPayload, hjyTaskClaimPayload, hjyTokenItem } from '../herojiyuan.ts';
-import { krBagPayload, krBuy, krBuyInfo, krChallenge, krClaim, krCombatLogOf, krFightPayload, krHarvestIds, krHarvestPayload, krInfoPayload, krKick, krLogPayload, krNeighbors, krPartnerPayload, krPreviewPayload, krReplayRankOf, krSetDefense, krSetTeam, krTakeItems } from '../kaorou.ts';
-import { mtClaimFavor, mtCoinId, mtDraw, mtDrawAwardClaim, mtDrawCost, mtDrawPayload, mtEnterGame, mtExchangeBuy, mtExchangePayload, mtFavorRank, mtFindClue, mtFinishGame, mtGift3Payload, mtGiftBuy, mtGiftPayload, mtGiveFavor, mtHgdPayload, mtOpenPayload, mtPassClaim, mtPassPayload, mtSearchPayload, mtSignClaim, mtSignPayload, mtSmallGamePayload, mtTaskClaim, mtTaskOne, mtTaskPayload, mtUnlockRole, mtVerPayload, mtVitalityBuy, mtVitalityCost } from '../mt.ts';
+import { hjyActStatePayload, hjyDrawCost, hjyEggAdd, hjyEggClaim, hjyEggClaimCommit, hjyEggCollectPayload, hjyEggDraw, hjyExchangeBuy, hjyExchangeCommit, hjyExchangePayload, hjyGiftBuyPayload, hjyGiftPayload, hjyGoldPayload, hjyRankPayload, hjyShopBuyPayload, hjyShopPayload, hjySignedPayload, hjySignedRewardPayload, hjyTaskClaimPayload, hjyTokenItem } from '../../herojiyuan.ts';
+import { krBagPayload, krBuy, krBuyInfo, krChallenge, krClaim, krCombatLogOf, krFightPayload, krHarvestIds, krHarvestPayload, krInfoPayload, krKick, krLogPayload, krNeighbors, krPartnerPayload, krPreviewPayload, krReplayRankOf, krSetDefense, krSetTeam, krTakeItems } from '../../kaorou.ts';
+import { mtClaimFavor, mtCoinId, mtDraw, mtDrawAwardClaim, mtDrawCost, mtDrawPayload, mtEnterGame, mtExchangeBuy, mtExchangePayload, mtFavorRank, mtFindClue, mtFinishGame, mtGift3Payload, mtGiftBuy, mtGiftPayload, mtGiveFavor, mtHgdPayload, mtOpenPayload, mtPassClaim, mtPassPayload, mtSearchPayload, mtSignClaim, mtSignPayload, mtSmallGamePayload, mtTaskClaim, mtTaskOne, mtTaskPayload, mtUnlockRole, mtVerPayload, mtVitalityBuy, mtVitalityCost } from '../../mt.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此保持逐字不变。 */
 let ackCode = null as unknown as ServerDeps['ackCode'];

@@ -4,18 +4,18 @@
 // 为什么最后迁：1/3 是进角色主链路，触达几乎所有 push API（属性/背包/任务/红点/场景），
 // 其余 13 个模块的 deps 先落地后，这里才能只补 authPlayer / enterRole 两个入口。
 // 迁移纪律：处理器体逐字搬运（共享能力经 register 注入、沿用原符号名），逻辑/数值/发包顺序未动。
-import { type Handler } from '../core/types.ts';
-import type { ServerDeps } from '../core/deps.ts';
-import { registerHandlers } from '../core/router.ts';
-import { type B4Result } from '../b4misc.ts';
-import { dspBindInvite } from '../fwdsp.ts';
-import { getMap } from '../maps.ts';
-import { pmCrossLogin41 } from '../paymisc.ts';
-import { PLOT_MAP } from '../plot.ts';
-import { isHot } from '../proto.ts';
-import { hgStartType } from '../returnactivity.ts';
-import { type PlayerRecord } from '../store.ts';
-import { wvMapChangeRes } from '../worldview.ts';
+import { type Handler } from '../../core/types.ts';
+import type { ServerDeps } from '../../core/deps.ts';
+import { registerHandlers } from '../../core/router.ts';
+import { type B4Result } from '../../b4misc.ts';
+import { dspBindInvite } from '../../fwdsp.ts';
+import { getMap } from '../../maps.ts';
+import { pmCrossLogin41 } from '../../paymisc.ts';
+import { PLOT_MAP } from '../../plot.ts';
+import { isHot } from '../../proto.ts';
+import { hgStartType } from '../../returnactivity.ts';
+import { type PlayerRecord } from '../../store.ts';
+import { wvMapChangeRes } from '../../worldview.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
 let PLOT_HOME_MAP = null as unknown as ServerDeps['PLOT_HOME_MAP'];

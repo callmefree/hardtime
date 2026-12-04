@@ -5,11 +5,11 @@
 // 本模块只经 deps 调 broadcastCopyViewAt / isCopyMap / leaveRoomInstanceOnExit；两模块互不 import。
 // 迁移纪律：处理器体逐字搬运（共享能力经 register 注入、沿用原符号名），逻辑/数值/发包顺序未动。
 // 1833 重复键已在 Batch 4A 随 fuben_room 处理（对象字面量 last-wins，死代码已删），本模块不含 1833。
-import { type Handler } from '../core/types.ts';
-import type { ServerDeps } from '../core/deps.ts';
-import { registerHandlers } from '../core/router.ts';
-import { isActFuBen } from '../actfuben.ts';
-import { a7BfMatchEndPayload, a7BfNoticePayload } from '../actpush7.ts';
+import { type Handler } from '../../core/types.ts';
+import type { ServerDeps } from '../../core/deps.ts';
+import { registerHandlers } from '../../core/router.ts';
+import { isActFuBen } from '../../actfuben.ts';
+import { a7BfMatchEndPayload, a7BfNoticePayload } from '../../actpush7.ts';
 import {
   acBattleStartPayload,
   acClaimReward,
@@ -22,7 +22,7 @@ import {
   acResultPayload,
   acStatusPayload,
   acTakePending,
-} from './arena/arenacross.ts';
+} from '../arena/arenacross.ts';
 import {
   arenaRewardList,
   arenaStatusFor,
@@ -37,9 +37,9 @@ import {
   setChallenge,
   shengyaFor,
   takeChallenge,
-} from './arena/arenapvp.ts';
-import { arenaRankBody } from './arena/arenarank.ts';
-import { asProgram, asSignUp, asUsedPayload } from './arena/arenasignup.ts';
+} from '../arena/arenapvp.ts';
+import { arenaRankBody } from '../arena/arenarank.ts';
+import { asProgram, asSignUp, asUsedPayload } from '../arena/arenasignup.ts';
 import {
   bfCancel,
   bfClaimTask,
@@ -61,7 +61,7 @@ import {
   bfStatePayload,
   bfTaskPayload,
   bfTeamPayload,
-} from '../battlefront.ts';
+} from '../../battlefront.ts';
 import {
   bfBattleDataPayload,
   bfEnterScene,
@@ -71,40 +71,40 @@ import {
   bfSceneMove,
   bfSceneSa,
   bfStrongholdPayload,
-} from '../bfscene.ts';
-import { loadBossPoints, loadTbcBossPoints } from '../boss.ts';
-import { clCombatLogListOf } from '../combatlog.ts';
-import { combatStatsOf, rollPlayerAttack } from '../combatstat.ts';
-import { fubenRowOf } from '../copyscene.ts';
-import { ATT } from '../core/attrs.ts';
-import { type Ctx } from '../core/types.ts';
-import { fwIsTeamMap } from './fuben_room/fubenewai.ts';
-import { fsHit } from './fuben_room/fubenstat.ts';
+} from '../../bfscene.ts';
+import { loadBossPoints, loadTbcBossPoints } from '../../boss.ts';
+import { clCombatLogListOf } from '../../combatlog.ts';
+import { combatStatsOf, rollPlayerAttack } from '../../combatstat.ts';
+import { fubenRowOf } from '../../copyscene.ts';
+import { ATT } from '../../core/attrs.ts';
+import { type Ctx } from '../../core/types.ts';
+import { fwIsTeamMap } from '../fuben_room/fubenewai.ts';
+import { fsHit } from '../fuben_room/fubenstat.ts';
 import {
   gbAddDamage,
   gbListBody,
   gbRowOfMap,
   gbRungsUnlocked,
-} from './guild/guildboss.ts';
-import { glDmgAdd, glSceneOfMap } from './guild/guildlong.ts';
-import { getMap } from '../maps.ts';
-import { getMonster } from '../monsters.ts';
-import { isMoTaMap, motaPreHurtAdd } from '../mota.ts';
-import { mpClamp, mpTargets } from '../multiplayer.ts';
-import { PLOT_MAP } from '../plot.ts';
-import { isHot, respOnly } from '../proto.ts';
-import { attackersOf, type MonsterState } from '../scene.ts';
-import { scOnCast } from './skill_talent/skillcd.ts';
-import { ssBossRefresh, ssGuaJiLog, ssGuaJiStatistics } from '../socialstate.ts';
-import { isGateCollect } from './tbc/tbcgate.ts';
-import { tpAdd } from '../trappush.ts';
+} from '../guild/guildboss.ts';
+import { glDmgAdd, glSceneOfMap } from '../guild/guildlong.ts';
+import { getMap } from '../../maps.ts';
+import { getMonster } from '../../monsters.ts';
+import { isMoTaMap, motaPreHurtAdd } from '../../mota.ts';
+import { mpClamp, mpTargets } from '../../multiplayer.ts';
+import { PLOT_MAP } from '../../plot.ts';
+import { isHot, respOnly } from '../../proto.ts';
+import { attackersOf, type MonsterState } from '../../scene.ts';
+import { scOnCast } from '../skill_talent/skillcd.ts';
+import { ssBossRefresh, ssGuaJiLog, ssGuaJiStatistics } from '../../socialstate.ts';
+import { isGateCollect } from '../tbc/tbcgate.ts';
+import { tpAdd } from '../../trappush.ts';
 import {
   tgClaim,
   tgKillNote,
   tgPayload,
   tgRows,
   tgTaskBody,
-} from './tuoguan/tuoguan.ts';
+} from '../tuoguan/tuoguan.ts';
 import {
   teApplySet,
   teBZuanExchange,
@@ -115,14 +115,14 @@ import {
   teCostRows,
   teDianJinFree,
   teDianJinReq,
-} from './tuoguan/tuoguanex.ts';
+} from '../tuoguan/tuoguanex.ts';
 import {
   gjLeftMs,
   gjRunOf,
   gjSettle,
   gjStart,
   gjStatsBody,
-} from './tuoguan/tuoguanstate.ts';
+} from '../tuoguan/tuoguanstate.ts';
 import {
   sjGiftBuy,
   sjGiftPayload,
@@ -140,8 +140,8 @@ import {
   wbRedPayload,
   wbTeamPayload,
   wbTicketId,
-} from '../worldboss.ts';
-import { wvAroundTrap, wvMoveReq, wvPositionResp } from '../worldview.ts';
+} from '../../worldboss.ts';
+import { wvAroundTrap, wvMoveReq, wvPositionResp } from '../../worldview.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
 let CRIT_MUL = null as unknown as ServerDeps['CRIT_MUL'];

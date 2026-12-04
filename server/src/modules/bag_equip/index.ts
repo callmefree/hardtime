@@ -7,15 +7,15 @@
 // 依赖方向：modules -> core <- index；本文件不 import index.ts，共享能力由 registerBagEquip(deps) 注入。
 // 唯一例外：89（批量分解）读 lastRawIds 改成 takeLastRawIds()——该数组由 index.ts 的帧解析器维护，
 //   模块不能按值持有（否则永远读到注册时那份空数组）；语义等价：原实现取整个数组后清空。
-import { type Handler } from '../core/types.ts';
-import type { ServerDeps } from '../core/deps.ts';
-import { registerHandlers } from '../core/router.ts';
+import { type Handler } from '../../core/types.ts';
+import type { ServerDeps } from '../../core/deps.ts';
+import { registerHandlers } from '../../core/router.ts';
 import {
   effectiveBag,
   firstFreeSlot,
   itemEntry,
   slotViewOf,
-} from '../bagslot.ts';
+} from '../../bagslot.ts';
 import {
   BANK_BAG,
   bankIconIds,
@@ -27,7 +27,7 @@ import {
   moveFrame,
   setBankState,
   withdrawFromBank,
-} from '../bank.ts';
+} from '../../bank.ts';
 import {
   bsActivate,
   bsDuoPanel,
@@ -43,10 +43,10 @@ import {
   bsPartSave,
   bsRemove,
   bsSlotOfGem,
-} from '../baoshi.ts';
-import { getCard, lvCostOf } from '../cards.ts';
-import { ATT } from '../core/attrs.ts';
-import { isEquipId } from '../equips.ts';
+} from '../../baoshi.ts';
+import { getCard, lvCostOf } from '../../cards.ts';
+import { ATT } from '../../core/attrs.ts';
+import { isEquipId } from '../../equips.ts';
 import {
   fwActivate,
   fwBreak,
@@ -56,8 +56,8 @@ import {
   fwListPayload,
   fwRankUp,
   fwUpgrade,
-} from '../fuwen.ts';
-import { gmDecomposeItems } from '../gmisc.ts';
+} from '../../fuwen.ts';
+import { gmDecomposeItems } from '../../gmisc.ts';
 import {
   hhApply,
   hhClaimBox,
@@ -65,20 +65,20 @@ import {
   hhRenamePlan,
   hhSavePlan,
   hhUnlock,
-} from '../huanhua.ts';
-import { buffHealOf, getItem, healOf } from '../items.ts';
-import { mountInfoPayload, mountSetRiding } from './shared/mountride.ts';
-import { getMount } from './shared/mounts.ts';
-import { viewPlayerOf } from '../playerview.ts';
-import { applyExp, attrsOf } from '../progress.ts';
-import { isHot } from '../proto.ts';
+} from '../../huanhua.ts';
+import { buffHealOf, getItem, healOf } from '../../items.ts';
+import { mountInfoPayload, mountSetRiding } from '../shared/mountride.ts';
+import { getMount } from '../shared/mounts.ts';
+import { viewPlayerOf } from '../../playerview.ts';
+import { applyExp, attrsOf } from '../../progress.ts';
+import { isHot } from '../../proto.ts';
 import {
   qsCancel,
   qsPayload,
   qsRowById,
   qsUnlock,
   qsUse,
-} from '../qshuanhua.ts';
+} from '../../qshuanhua.ts';
 import {
   shengHenInfo,
   shengHenLevelOf,
@@ -87,7 +87,7 @@ import {
   shengHenResetRefund,
   shengHenResetUnlockLv,
   shengHenUpCost,
-} from '../shenghen.ts';
+} from '../../shenghen.ts';
 import {
   sqCoreDecompose,
   sqCoreEquip,
@@ -103,10 +103,10 @@ import {
   sqTalentPointPayload,
   sqTalentReset,
   sqTalentUpgrade,
-} from '../shenqi.ts';
-import { type ItemRecord } from '../store.ts';
-import { strenBonus } from '../strengthen.ts';
-import { tgRowOf, tgTaskBody } from './tuoguan/tuoguan.ts';
+} from '../../shenqi.ts';
+import { type ItemRecord } from '../../store.ts';
+import { strenBonus } from '../../strengthen.ts';
+import { tgRowOf, tgTaskBody } from '../tuoguan/tuoguan.ts';
 import {
   wgStateOf,
   wgUnequip,
@@ -115,8 +115,8 @@ import {
   wgUpgradeApply,
   wgUpgradePlan,
   wgWear,
-} from '../waiguan.ts';
-import { wvInt2Msg } from '../worldview.ts';
+} from '../../waiguan.ts';
+import { wvInt2Msg } from '../../worldview.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
 let BAG_IDS = null as unknown as ServerDeps['BAG_IDS'];

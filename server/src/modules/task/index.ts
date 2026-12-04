@@ -3,14 +3,14 @@
 //
 // 迁移纪律：处理器体逐字搬运（共享能力经 register 注入、沿用原符号名），逻辑/数值/发包顺序未动。
 // 依赖方向：modules -> core <- index；本文件不 import index.ts，共享能力由 registerTask(deps) 注入。
-import { type Handler } from '../core/types.ts';
-import type { ServerDeps } from '../core/deps.ts';
-import { registerHandlers } from '../core/router.ts';
-import { adFinished } from '../actplay.ts';
-import { adClaim } from '../adlw.ts';
-import { b4PlotBattleEnter, b4TanBaoDraw } from '../b4misc.ts';
-import { dailyClaim } from '../dailytask.ts';
-import { hySign } from './activity/halfyear.ts';
+import { type Handler } from '../../core/types.ts';
+import type { ServerDeps } from '../../core/deps.ts';
+import { registerHandlers } from '../../core/router.ts';
+import { adFinished } from '../../actplay.ts';
+import { adClaim } from '../../adlw.ts';
+import { b4PlotBattleEnter, b4TanBaoDraw } from '../../b4misc.ts';
+import { dailyClaim } from '../../dailytask.ts';
+import { hySign } from '../activity/halfyear.ts';
 import {
   hytClaim,
   hytHydTick,
@@ -19,27 +19,27 @@ import {
   hytPanel,
   hytReadyRows,
   hytRow,
-} from '../hytask.ts';
-import { getMap } from '../maps.ts';
+} from '../../hytask.ts';
+import { getMap } from '../../maps.ts';
 import {
   PLOT_MAP,
   PLOT_SCRIPT,
   plotBossOf,
   plotSpawns,
-} from '../plot.ts';
-import { isHot } from '../proto.ts';
+} from '../../plot.ts';
+import { isHot } from '../../proto.ts';
 import {
   hyAddHyd,
   hyAddTask,
   hyClaim,
   hyPanel,
-} from './shared/springdaily.ts';
+} from '../shared/springdaily.ts';
 import {
   TASK_COMPLETE,
   TASK_PASSED,
   getTask,
   goalOf,
-} from '../tasks.ts';
+} from '../../tasks.ts';
 import {
   xsBigPrizePayload,
   xsChooseBigPrize,
@@ -57,8 +57,8 @@ import {
   xsSignedPayload,
   xsTaskPayload,
   xsTaskRedPayload,
-} from '../xinshou.ts';
-import { zlAddPoints as zhanLingAddPoints } from './recharge_gift/zhanling.ts';
+} from '../../xinshou.ts';
+import { zlAddPoints as zhanLingAddPoints } from '../recharge_gift/zhanling.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
 let PLOT_HOME_MAP = null as unknown as ServerDeps['PLOT_HOME_MAP'];
