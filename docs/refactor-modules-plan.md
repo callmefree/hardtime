@@ -641,3 +641,28 @@ Stage 0 结果记录：
 - **首轮不是一次绿（如实记录）**：① 第一轮并行验收 `tuoguanpersist` 红——`check-tuoguanpersist` 的 P5 尾锚点仍指向已下沉的 `pushExtend`，`sliceBetween` 吃到文件尾；改锚点 `eacf95c` 后 20/20。② 第二轮 `recharge_unit` 红——源守卫只搜 handler 表（index+模块 handler 表），`apShouChongLogin(rcLoginLedger(p))` 已搬进 loginbatch；改搜全 `server/src` 后 132/132。两项都是探针锚点/口径适配，不改产品逻辑；第三轮 189/189。
 - **与 22.1.4 的偏差**：S4 设计预计 `index.ts` −207 行，实测 −314（12 个函数含注释共 230 行 + 12 条 deps 字面量 + 旧 import 清理 + 空行）；S6 `pushExtend` 280 行不在原 S1–S8 表内，是 9D 遗留的 P5-5，本次按「shared 登录批服务对象」落地，deps 字段净 0。
 - **剩余 P5**：S5 副本房间 18 / S6 战斗场景 16 / S7 域接口纯类型拆分 / S8 窄接口下发均为机械搬迁，不需用户拍板；P5-2 的 G2（handler 体内 394 处）与 G3–G5 需用户先定 OLD 协议表/口径。
+
+### 22.12 r344 Batch 9F 实际执行（P5-4 续 2 = 22.1.4 S5 + S6）
+
+- **结果**：`ServerDeps` 80 → **46** 字段（S5 −18、S6 −16，正好落到 22.1.4 设计终点）；`core/deps.ts` 209 → **136** 行；`server/src/index.ts` 4,200 → **3,113** 行（−1,087）；`modules/fuben_room/index.ts` 2,123 → **2,589** 行；`modules/combat_scene/index.ts` 1,567 → **2,432** 行；新增 `core/combat-consts.ts` 55 行、`core/spawn-official.ts` 36 行、`modules/shared/fuben/copyview.ts` 86 行、`test/unit/spawn-official.test.mjs` 21 行；`npm test` 481 → **482**。
+- **8 个 commit**（5 个搬迁组 + 3 个 fix，均未 push）：
+
+| 组 | commit | 字段 | 内容 / 新绑定 |
+|---|---|---:|---|
+| S5 副本房间 | `41d2ac8` | 18 | broadcastRoom / broadcastMota / copyViewPayloadFor / fbAllocLedger(+FB_ALLOC_TTL_MS) / fbAllocStateFresh / fbPlayerOf / fubenDissolve / fubenExit / fubenJoin / fubenStart / hjTeamBody / maybeLaunchRoom / motaNoticeOne / motaPeerList / motaViewsByIds / pushApplyList / pushFubenApply / tbReliveExit → `modules/fuben_room/index.ts`；新增既有字段 `revivePlayer` 绑定；index 反向 import broadcastRoom/maybeLaunchRoom/fbAllocStateFresh/fbPlayerOf |
+| S6 常量簇 | `e95ee94` | 4 | CRIT_RATE / CRIT_MUL / HATE_MS / TIME_SCALE + 同簇 18 个 AI/AOI 常量 → `core/combat-consts.ts`（声明行逐字，末尾统一 export） |
+| S6 战斗场景 | `506d7fa` | 8 | bfScenePeers / bossListOf / doTransfer / gateSummon / hjHarvestTick / monsterMsg / plotPushOnHp / pvpCombatPreview → `modules/combat_scene/index.ts`；index 反向 import monsterMsg/plotPushOnHp |
+| S6 共用视野 | `7558207` | 3 | broadcastCopyViewAt / broadcastCopyView / isCopyMap / leaveRoomInstanceOnExit → `modules/shared/fuben/copyview.ts`，`registerCopyView({ liveCtxs, sceneKeyFor, sceneTierOf, copyViewOptsOf, broadcastRoom })` 注入 index 私有能力；fuben_room 与 combat_scene 直接 import（两模块仍互不 import） |
+| S6 击杀链 | `22058a5` | 1 | onMonsterDead（278 行）+ killContributors / pushProgressTasks / tuoguanKillReport / aoiEnabledFor / aoiRingPos / fubenRewards / maybeFubenClear → `modules/combat_scene/index.ts`；OFFICIAL_SPAWNS / OFFICIAL_POINTS / OFFICIAL_RESPAWN_SEC / OFFICIAL_AOI_RADIUS → `core/spawn-official.ts`（仅 `../data` → `../../data` 深度 +1，§2.10）；新增既有字段 `equipLvOf` 绑定；index 反向 import onMonsterDead/aoiEnabledFor/aoiRingPos/pushProgressTasks |
+| fix | `206b01f` | — | `core/spawn-official.ts` 补 `import { readFileSync } from 'node:fs'`：漏了它 → 两个 `readFileSync` 被 try/catch 吞掉 → 官服表全空 → 回放 s2c111 actors 0.20/0.12（<0.6）红；新增 `test/unit/spawn-official.test.mjs` 钉住「表非空」（干净树 skip），反证：删 import ⇒ 单测红 |
+| fix | `191a4ab` | — | `modules/combat_scene/index.ts` 补 `fullParamAttrsOf` import：onMonsterDead 的 `pushAttrs` 展开用它，缺失 ⇒ C2S_111 每次 `ReferenceError`（掉落/绑金/托管统计全 0；killreward 4/8、droploot 5/8、coop_combat 5/6、tuoguanpersist 17/20 红） |
+| fix | `9f9c0c4` | — | `pushHgReady` / `refreshStateTasks` 改为直接 import（二者已在 9D/9E 从 deps 移除，不是字段）+ 两模块头注释同步 |
+
+- **逐字校验**：`/workspace/.tmp/b9f/check-verbatim.mjs` 以各组 `HEAD:index.ts` 为基线，S5 19 块（18 函数 + FB_ALLOC_TTL_MS）**19/19 VERBATIM_OK**；S6 三组 **8/8 + 4/4 + 8/8 VERBATIM_OK**（合计 39 块，差异 0）。`core/spawn-official.ts` 两个数据表只有 `new URL('../data/…')` → `new URL('../../data/…')` 两处变化（脚本规范化后 `normalized_equal=true`），两个常量逐字相同。
+- **骰点块不变**：`modules/combat_scene/index.ts` 的 r338 回放播种块（`REPLAY_RNG_SEED` / mulberry32 `rng()`）搬前（`97c0e33`）与搬后 md5 **`495cc19f5cf9a99952976d835ee935ab`**（627 字节，`IDENTICAL=true`），`rng()` 调用点 4 → 4。
+- **自由标识符审计（§2.12）**：`/workspace/.tmp/b9f/audit2.mjs` 对每块做「函数体标识符 − 目标文件 import/顶层声明/deps 绑定/参数」，S5 **19/19 OK**、S6 **16/16 OK**、copyview **4/4 OK**。审计脚本本轮修掉一个假绿：属性访问正则把展开 `...foo(...)` 当成 `.foo` 剥掉，导致 `fullParamAttrsOf` 漏检（改为 `(?<!\.)\.` 后立刻报红）。
+- **探针适配（非放宽）**：`check-tuoguanpersist` 的 P5 战报体原用 `sliceBetween(src, 'function tuoguanKillReport', 'const wss = new WebSocketServer')`，函数下沉后切片长度 0（负向断言会假红）⇒ 改为 `sourceBySuffix('modules/combat_scene/index.ts') + functionBody(src,'tuoguanKillReport')`，断言（长度>100 / ctx.log / TUOGUAN 指纹 / 不含 world.save|flush）一条未删；反证：把后缀改成不存在的文件 ⇒ 两条断言红并打印 `file missing`，恢复后 20/20。**本批没有需要扩大扫描范围的探针**（`check-coop-fuben` 的三条正则走 `readServerSource()` 全 server/src 拼接，`check-combatlog`/`test/unit/combatlog.test.mjs` 用 `sourceDefining('function pvpCombatPreview')` 本就位置无关）。
+- **门禁**：每 commit §4.1 七项 + `gate:static` + `npm test` + 启动烟测（`WORLD_FILE=/workspace/.tmp/b9f/world-smoke.json`，`listening 0.0.0.0:9100`）。最终数字：`STRIP_TYPES_OK 221/221`、`MODULE_WIRING_OK modules=14`、`COVERAGE_GATE_GREEN handlers=1065 sends=1201`、`REFACTOR_MAP_OK handlers=1065 modules=14`、`PROTO_COMPAT_FULL_OK blocked_signals=0`、`PROTO_ADAPTER_OK ISHOT_RATCHET direct=394 baseline=394`、`DEP_SURFACE fields=46 dead=0 one_use=0 multi=46 refs=443 deps_lines=136`、`npm test 482/482`。
+- **批次关口**：并行验收 **189/189 ACCEPTANCE_ALL_GREEN**（`/workspace/.tmp/b9f/acc-parallel3`，wall 315s / 4 分片，无红项）；回放 **4/4 OFFICIAL_REPLAY_ALL_GREEN**（seed 42，`/workspace/.tmp/b9f/replay`）。
+- **踩坑（本批全部由运行期/回放暴露，静态门禁与单测全绿）**：① 漏 `node:fs` ⇒ 官服表静默为空，只有回放 actors 比例能看出；② 漏 `fullParamAttrsOf` ⇒ 只有 e2e 击杀结算能看出；③ `pushHgReady`/`refreshStateTasks` 误当 deps 字段（9D/9E 已移除）；④ `roomPeers` 在 `shared/room/roomsync.ts` 而非 `rooms.ts`。结论：§2.12 审计要配合「启动烟测 + 至少一条击杀 e2e + 回放」，纯静态不够。
+- **剩余 P5**：S7 域接口纯类型拆分 / S8 窄接口下发（下一批）；P5-2 的 G2（handler 体内 394 处）与 G3–G5 待用户裁定。
