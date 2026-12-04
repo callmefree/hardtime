@@ -1,10 +1,22 @@
-import { readHandlerTables, readServerSource } from './lib/server-src.mjs';
+import { serverSources } from './lib/server-src.mjs';
 // 第 226 轮：货币推送口径探针（方案 A：一袋双键镜像）。
 // 依据 /workspace/.tmp/r226/currency-push-audit.md：store 只有 money/gold 两袋，客户端却是四个独立字段
 //   10001 钻石 / 10002 绑钻 / 10003 金币 / 10004 绑金。历史上「扣费别名」被复用到「显示键」，
 //   导致把 p.gold 推到 10004、把 p.money 推到 10002 ⇒ HUD 半边不刷新。
 // 方案 A：只改显示键的选择 —— attrsOf 补镜像键，推送点统一走 pushMoneyAll/pushGoldAll/pushWalletAll；
 //   扣费别名（shop.ts purseOf / bsCurrencyOf / DONATE / hecheng / tuoguanex）一律不动，经济零变化。
+//
+// r340（Batch 7C / §21.14.3 第 4 行）改造，逐条对应计划里的三个脆点：
+//   ① 计数阈值（pushGoldAll ≥10 / pushMoneyAll ≥11）是**计数快照**：一次合法的「两个 pushGoldAll 合并成
+//      一个 pushWalletAll」就会假红。换成结构不变量：每个入口在全树**唯一实现**（杜绝模块私自定义同名
+//      捷径）+ 每个调用点都能解析到所属函数/handler 上下文（口径失明即红）。
+//   ② sliceBetween 锚点找不到时返回 ''（负向断言恒真、正向断言恒假）。换成 functionBody/tableEntryBody：
+//      括号配平取体，取不到体 ⇒ 该条断言直接 fail，extra 写 `anchor missing: <name>`。
+//   ③ 口径从 readHandlerTables()（声明 Record<number,Handler> 的文件 + index.ts）换成 serverSources() 全树：
+//      辅助函数一下沉到 core/** 或 modules/shared/** 就掉出口径的问题不复存在。
+//   ④ 「键与取值来源不得错配」的行为版在 test/behavior/wallet-attrs.test.mjs（直接 import progress.ts 的
+//      attrsOf 驱动断言）；本探针保留实现体的**解析后**断言（键集 + 取值来源），不做整帧字面量匹配。
+//
 // 用法：node tools/check-wallet-attrs.mjs（只做静态）；PORT=9130 时追加运行时断言（连该端口的 HOT 服）。
 import { readFileSync } from 'node:fs';
 
@@ -14,95 +26,267 @@ let pass = 0;
 const fails = [];
 const ck = (name, ok, extra = '') => { if (ok) pass++; else fails.push(name); console.log((ok ? 'ok   ' : 'FAIL ') + name + (extra ? '  ' + extra : '')); };
 
-const idx = readServerSource();
-const progress = read('server/src/core/progress.ts');
-
-/** 取从 start 起、括号配平的一段源码（用于整体检查一次 pushAttrs 调用的实参）。 */
-function callAt(src, start) {
-  const open = src.indexOf('(', start);
-  let depth = 0;
-  for (let i = open; i < src.length; i += 1) {
-    if (src[i] === '(') depth += 1;
-    else if (src[i] === ')') { depth -= 1; if (depth === 0) return src.slice(start, i + 1); }
+// ---------- 0. 源码口径：serverSources() 全树（server/src/**/*.ts），按文件保留 rel/src/code ----------
+// code = 去注释、去字符串内容（长度不变）的副本：括号配平与键解析只在 code 上做，避免注释里的示例代码误判；
+// 取值来源要看字符串内容（如 String(extra['money'])），所以那部分回到 src 上做。
+function codeOnly(src) {
+  const out = src.split('');
+  let i = 0; const n = src.length;
+  while (i < n) {
+    const c = src[i], d = src[i + 1];
+    if (c === '/' && d === '/') { while (i < n && src[i] !== '\n') { out[i] = ' '; i += 1; } continue; }
+    if (c === '/' && d === '*') {
+      out[i] = ' '; out[i + 1] = ' '; i += 2;
+      while (i < n && !(src[i] === '*' && src[i + 1] === '/')) { if (src[i] !== '\n') out[i] = ' '; i += 1; }
+      if (i < n) { out[i] = ' '; out[i + 1] = ' '; i += 2; }
+      continue;
+    }
+    if (c === "'" || c === '"' || c === '`') {
+      const q = c; out[i] = ' '; i += 1;
+      while (i < n && src[i] !== q) {
+        if (src[i] === '\\') { out[i] = ' '; i += 1; }
+        if (i < n) { if (src[i] !== '\n') out[i] = ' '; i += 1; }
+      }
+      if (i < n) { out[i] = ' '; i += 1; }
+      continue;
+    }
+    i += 1;
   }
-  return src.slice(start, start + 400);
+  return out.join('');
 }
-const attrCalls = [];
-for (let i = idx.indexOf('pushAttrs('); i >= 0; i = idx.indexOf('pushAttrs(', i + 1)) attrCalls.push(callAt(idx, i));
-
-// ---------- 静态 1：同一帧里不许出现「只有 10004 没有 10003」（反之亦然） ----------
-const lone = attrCalls.filter((c) => {
-  const has3 = /key: 10003/.test(c); const has4 = /key: 10004/.test(c);
-  return has3 !== has4;
-});
-ck('静态：pushAttrs 帧里 10003/10004 必须成对出现', lone.length === 0, 'lone=' + lone.length + ' ' + (lone[0] ?? '').slice(0, 90));
-const loneM = attrCalls.filter((c) => {
-  const has1 = /key: 10001/.test(c); const has2 = /key: 10002/.test(c);
-  return has1 !== has2;
-});
-ck('静态：pushAttrs 帧里 10001/10002 必须成对出现', loneM.length === 0, 'lone=' + loneM.length + ' ' + (loneM[0] ?? '').slice(0, 90));
-
-// ---------- 静态 2：键与取值来源不得错配（String(value) 是 bsPushMoney 的值路由，键成对、允许） ----------
-const pairs = [...idx.matchAll(/key:\s*(1000[1-4]),\s*value:\s*([^,\n}]+)/g)].map((m) => ({ key: m[1], val: m[2].trim() }));
-ck('静态：能解析到货币推送点', pairs.length >= 20, 'pairs=' + pairs.length);
-const badGold = pairs.filter((x) => x.key === '10004' && !/gold|value/i.test(x.val));
-ck('静态：10004 的取值来自 gold（或值路由）', badGold.length === 0, JSON.stringify(badGold.slice(0, 3)));
-const badMoney = pairs.filter((x) => x.key === '10002' && !/money|value/i.test(x.val));
-ck('静态：10002 的取值来自 money（或值路由）', badMoney.length === 0, JSON.stringify(badMoney.slice(0, 3)));
-ck('静态：没有 10004←p.money 交叉配错', !/key: 10004, value: String\([^)]*money/.test(idx));
-ck('静态：没有 10002←p.gold 交叉配错', !/key: 10002, value: String\([^)]*gold/.test(idx));
-
-// ---------- 静态 3：四键出现次数对称（镜像口径的最稳指纹） ----------
-// Stage 0：只在 handler 表文件（index + modules）里数，避免把 progress.ts / store.ts 里的
-// 同名字面量算进来（原口径就是只看 index.ts 的 handler 接线）。
-const handlerSrc = readHandlerTables();
-const countOf = (k) => [...handlerSrc.matchAll(new RegExp('key: ' + k, 'g'))].length;
-const [c1, c2, c3, c4] = ['10001', '10002', '10003', '10004'].map(countOf);
-ck('静态：10001 与 10002 出现次数相等', c1 === c2, c1 + ' vs ' + c2);
-ck('静态：10003 与 10004 出现次数相等', c3 === c4, c3 + ' vs ' + c4);
-ck('静态：四键都出现在源码里', c1 > 0 && c3 > 0, [c1, c2, c3, c4].join('/'));
-
-// ---------- 静态 4：attrsOf 通道四键齐全且镜像 ----------
-const aStart = progress.indexOf('export function attrsOf');
-const aEnd = progress.indexOf('export function', aStart + 10);
-const attrsBlock = progress.slice(aStart, aEnd > aStart ? aEnd : aStart + 4000);
-for (const k of ['10001', '10002', '10003', '10004']) {
-  ck('静态：progress.ts attrsOf 含货币键 ' + k, new RegExp('key: ' + k + '\\b').test(attrsBlock));
+// 只去注释、保留字符串内容：注释里的示例代码（如「10004 落进 p.money += n」）不该参与顺序判定。
+function noComments(src) {
+  const out = src.split('');
+  let i = 0; const n = src.length;
+  while (i < n) {
+    const c = src[i], d = src[i + 1];
+    if (c === '/' && d === '/') { while (i < n && src[i] !== '\n') { out[i] = ' '; i += 1; } continue; }
+    if (c === '/' && d === '*') {
+      out[i] = ' '; out[i + 1] = ' '; i += 2;
+      while (i < n && !(src[i] === '*' && src[i + 1] === '/')) { if (src[i] !== '\n') out[i] = ' '; i += 1; }
+      if (i < n) { out[i] = ' '; out[i + 1] = ' '; i += 2; }
+      continue;
+    }
+    i += 1;
+  }
+  return out.join('');
 }
-ck('静态：attrsOf 的 10002 用同一位 money 值', /10001[\s\S]{0,120}?10002[\s\S]{0,120}?extra\.money/.test(attrsBlock));
-ck('静态：attrsOf 的 10004 用同一位 gold 值', /10003[\s\S]{0,120}?10004[\s\S]{0,120}?extra\.gold/.test(attrsBlock));
+const SRC = serverSources().map((f) => ({ rel: f.rel, src: f.src, code: codeOnly(f.src) }));
+const idx = SRC.map((f) => f.src).join('\n');
 
-// ---------- 静态 5：三个统一入口存在且各自成对 ----------
-// 取函数体：从 function 关键字到下一个行首 '}'（这三个入口都是单层实现，不能用 callAt——那只会取到形参表）
-const helper = (name) => { const i = idx.indexOf('function ' + name); if (i < 0) return ''; const j = idx.indexOf('\n}', i); return idx.slice(i, j < 0 ? i + 700 : j + 2); };
-ck('静态：pushMoneyAll 推 10001+10002', /10001[\s\S]{0,160}?10002/.test(helper('pushMoneyAll')));
-ck('静态：pushGoldAll 推 10003+10004', /10003[\s\S]{0,160}?10004/.test(helper('pushGoldAll')));
-ck('静态：pushWalletAll 推四键', /10001[\s\S]{0,300}?10004/.test(helper('pushWalletAll')));
-ck('静态：调用点已统一（pushGoldAll ≥ 9）', (idx.match(/pushGoldAll\(/g) ?? []).length >= 10);
-ck('静态：调用点已统一（pushMoneyAll ≥ 10）', (idx.match(/pushMoneyAll\(/g) ?? []).length >= 11);
+const lineAt = (src, off) => src.slice(0, off).split('\n').length;
+function matchParen(code, open) {
+  let depth = 0;
+  for (let i = open; i < code.length; i += 1) {
+    if (code[i] === '(') depth += 1;
+    else if (code[i] === ')') { depth -= 1; if (depth === 0) return i; }
+  }
+  return -1;
+}
+/** 从声明起点取函数/表项的 { } 体：先跨过形参表（其中可能含对象字面量类型），再配平花括号。 */
+function bodyAfter(code, from) {
+  const p = code.indexOf('(', from);
+  if (p < 0) return null;
+  const pe = matchParen(code, p);
+  if (pe < 0) return null;
+  let i = pe + 1;
+  while (i < code.length && code[i] !== '{') { if (code[i] === ';') return null; i += 1; }
+  if (i >= code.length) return null;
+  let depth = 0;
+  for (let j = i; j < code.length; j += 1) {
+    if (code[j] === '{') depth += 1;
+    else if (code[j] === '}') { depth -= 1; if (depth === 0) return { start: from, braceStart: i, end: j + 1 }; }
+  }
+  return null;
+}
+/** 全文件的「函数体 + handler 表项体」跨度表（名字用于报错定位，不作为判定依据）。 */
+const spanCache = new Map();
+function spansOf(rel, code) {
+  const hit = spanCache.get(rel);
+  if (hit) return hit;
+  const out = [];
+  const reFn = /(?:^|\n)[ \t]*(?:export[ \t]+)?(?:async[ \t]+)?function[ \t]+([A-Za-z_$][\w$]*)[ \t]*\(/g;
+  let m;
+  while ((m = reFn.exec(code))) { const b = bodyAfter(code, m.index); if (b) out.push({ name: m[1], start: b.start, end: b.end }); }
+  const reTab = /\n  (\d+): \(/g;
+  while ((m = reTab.exec(code))) { const b = bodyAfter(code, m.index); if (b) out.push({ name: 'handler:' + m[1], start: b.start, end: b.end }); }
+  spanCache.set(rel, out);
+  return out;
+}
+/** 按名字取函数体（全树唯一实现）；返回 null 表示锚点缺失 —— 调用方必须判红。 */
+function functionBody(name) {
+  const hits = [];
+  for (const f of SRC) for (const s of spansOf(f.rel, f.code)) if (s.name === name) hits.push({ rel: f.rel, ...s, src: f.src.slice(s.start, s.end), code: f.code.slice(s.start, s.end) });
+  return { hits, one: hits.length === 1 ? hits[0] : null };
+}
+/** 按 msgId 取 handler 表项体。 */
+function tableEntryBody(msgId) {
+  const hits = [];
+  for (const f of SRC) for (const s of spansOf(f.rel, f.code)) if (s.name === 'handler:' + msgId) hits.push({ rel: f.rel, ...s, src: f.src.slice(s.start, s.end), code: f.code.slice(s.start, s.end) });
+  return { hits, one: hits.length === 1 ? hits[0] : null };
+}
+/** 取某函数名的体；锚点缺失/重复都判红并返回 null。 */
+function needFunction(name) {
+  const { hits, one } = functionBody(name);
+  ck('锚点：' + name + ' 函数体可解析（全树唯一）', !!one, one ? one.rel : (hits.length ? 'duplicate defs=' + hits.length + ' ' + hits.map((h) => h.rel).join(',') : 'anchor missing: ' + name));
+  return one;
+}
 
+// ---------- 静态 1：三个统一入口在全树唯一实现，且实现体键集/取值来源正确（解析后断言） ----------
+const moneyBody = needFunction('pushMoneyAll');
+const goldBody = needFunction('pushGoldAll');
+const walletBody = needFunction('pushWalletAll');
 
-// ---------- 静态 6：虚拟货币 id → 钱袋的映射口径（第 228 轮 wallet-push-gap 修完后的守卫） ----------
-// 背景：store 只有 money/gold 两袋，但配置表里货币 id 有四个：10001/10002 → money，10003/10004 → gold。
-// 历史上 732 签到只判 10003，10004（绑钻）落进 p.money（金币袋）——玩家领到的钱进错袋子且重登也改不回来。
-const sliceBetween = (src, from, to) => { const a = src.indexOf(from); if (a < 0) return ''; const b = src.indexOf(to, a + from.length); return b < 0 ? src.slice(a) : src.slice(a, b); };
-const signBlock = sliceBetween(idx, '  732: (d, ctx, uuid) => {', '  223: (_d, ctx, uuid) => {');
-ck('静态：732 签到把 10004 归 gold（不再落进金币袋）', /'10003' \|\| tid === '10004'/.test(signBlock));
-ck('静态：732 签到落库后有货币推送', signBlock.includes('pushWalletAll(ctx, p)'));
-const signItemsBlock = sliceBetween(idx, 'function grantSignItems(', 'function pushQdInfo(');
-ck('静态：grantSignItems 有货币推送（60+ 调用点共用）', signItemsBlock.includes('pushWalletAll(ctx, p)'));
-ck('静态：grantSignItems 的 10004 归 gold', /tid === '10004'\).*p\.gold \+= n/.test(signItemsBlock));
-const dropBlock = sliceBetween(idx, 'function grantDropRows(', 'function fubenIds(');
-ck('静态：grantDropRows 认 10004 且归 gold', /tempId === '10003' \|\| tempId === '10004'/.test(dropBlock));
-ck('静态：grantDropRows 改完钱袋会推送', dropBlock.includes('pushWalletAll(ctx, p)'));
-// r309 官服掉落口径：钱不再杀怪即入账，而是作为 tId 10002 的地上掉落物（S2C_18）下发，
-// 客户端 C2S_55 拾取时才入账并推 28 键货币包。静态断言随之改判「拾取路径补推货币」。
+const pairsOf = (src) => [...src.matchAll(/key:\s*(\d+)\s*,\s*value:\s*([^,}\n]+)/g)].map((m) => ({ key: m[1], val: m[2].trim() }));
+const currencyKeysOf = (src) => [...src.matchAll(/key:\s*(1000[1-4])\b/g)].map((m) => m[1]);
+const uniq = (a) => [...new Set(a)].sort().join('+');
+/** 取值来源：value 里直接出现钱袋名，或出现「在体内由 p.<bag> 赋值的局部别名」。 */
+function valueFrom(body, key, bag) {
+  const ps = pairsOf(body.src).filter((p) => p.key === key);
+  if (!ps.length) return { ok: false, why: 'no {key:' + key + '} pair' };
+  const alias = body.src.match(new RegExp('(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*[^;]*\\bp\\.' + bag + '\\b'));
+  const aliasName = alias ? alias[1] : '';
+  const bad = ps.filter((p) => !new RegExp('\\b' + bag + '\\b').test(p.val) && !(aliasName && new RegExp('\\b' + aliasName + '\\b').test(p.val)));
+  return { ok: bad.length === 0, why: bad.map((p) => p.key + '←' + p.val).join(' , ') };
+}
+if (moneyBody) {
+  ck('结构：pushMoneyAll 只推 10001+10002', uniq(currencyKeysOf(moneyBody.src)) === '10001+10002', 'keys=' + uniq(currencyKeysOf(moneyBody.src)));
+  const a = valueFrom(moneyBody, '10001', 'money'); const b = valueFrom(moneyBody, '10002', 'money');
+  ck('结构：pushMoneyAll 的 10001 取值来自 money', a.ok, a.why);
+  ck('结构：pushMoneyAll 的 10002 取值来自 money', b.ok, b.why);
+}
+if (goldBody) {
+  ck('结构：pushGoldAll 只推 10003+10004', uniq(currencyKeysOf(goldBody.src)) === '10003+10004', 'keys=' + uniq(currencyKeysOf(goldBody.src)));
+  const a = valueFrom(goldBody, '10003', 'gold'); const b = valueFrom(goldBody, '10004', 'gold');
+  ck('结构：pushGoldAll 的 10003 取值来自 gold', a.ok, a.why);
+  ck('结构：pushGoldAll 的 10004 取值来自 gold', b.ok, b.why);
+}
+if (walletBody) {
+  ck('结构：pushWalletAll 推四键', uniq(currencyKeysOf(walletBody.src)) === '10001+10002+10003+10004', 'keys=' + uniq(currencyKeysOf(walletBody.src)));
+  const a = valueFrom(walletBody, '10001', 'money'); const b = valueFrom(walletBody, '10002', 'money');
+  const c = valueFrom(walletBody, '10003', 'gold'); const d = valueFrom(walletBody, '10004', 'gold');
+  ck('结构：pushWalletAll 的 10001/10002 取值来自 money', a.ok && b.ok, a.why + ' ' + b.why);
+  ck('结构：pushWalletAll 的 10003/10004 取值来自 gold', c.ok && d.ok, c.why + ' ' + d.why);
+}
+
+// ---------- 静态 2：attrsOf 通道（progress.ts）四键成对 ----------
+// 取值来源的正确性由 test/behavior/wallet-attrs.test.mjs 行为驱动；这里只保证「成对」且锚点必中。
+const attrsBody = needFunction('attrsOf');
+if (attrsBody) {
+  const ks = currencyKeysOf(attrsBody.src);
+  ck('结构：attrsOf 成对推 10001+10002', ks.includes('10001') && ks.includes('10002'), 'keys=' + uniq(ks));
+  ck('结构：attrsOf 成对推 10003+10004', ks.includes('10003') && ks.includes('10004'), 'keys=' + uniq(ks));
+}
+
+// ---------- 静态 3：全树 pushAttrs 调用点（结构不变量，不再数个数） ----------
+// 规则：① 调用点集合非空（口径没失明）；② 每个调用点都能解析到所属函数/handler 上下文；
+//       ③ 字面量帧里**镜像键不得孤立**（10002 必须配 10001、10004 必须配 10003；
+//          反向不要求 —— pushCurrencyPack 的官服 28 键包只发 10001/10003 主键，是合法的）。
+//       ④ 非字面量帧（传变量/attrsOf(...)）→ 看所属函数体里有没有孤立镜像字面量。
+// ATT.money/ATT.gold 一并解析（core/attrs.ts），否则 10001/10003 走常量就绕过了口径。
+const attSrc = SRC.find((f) => f.rel.endsWith('core/attrs.ts'));
+const ATT = {};
+if (attSrc) {
+  const m = attSrc.src.match(/export const ATT = \{([\s\S]*?)\} as const/);
+  if (m) for (const kv of m[1].matchAll(/(\w+):\s*(\d+)/g)) ATT[kv[1]] = kv[2];
+}
+const attOk = !!attSrc && ATT.money === '10001' && ATT.gold === '10003';
+ck('结构：ATT.money/ATT.gold 可解析（10001/10003）', attOk, JSON.stringify(ATT));
+function callSites(name) {
+  const out = [];
+  for (const f of SRC) {
+    const re = new RegExp('\\b' + name + '\\(', 'g');
+    let m;
+    while ((m = re.exec(f.code))) {
+      if (/(?:function|const|let|var)[ \t]+$/.test(f.code.slice(Math.max(0, m.index - 12), m.index))) continue;
+      const open = m.index + name.length;
+      const close = matchParen(f.code, open);
+      if (close < 0) continue;
+      if (/^[ \t]*:[ \t]*[A-Za-z_$]/.test(f.code.slice(close + 1, close + 40))) continue; // 接口/类型声明
+      const spans = spansOf(f.rel, f.code);
+      const owner = spans.filter((s) => m.index > s.start && m.index < s.end).sort((a, b) => b.start - a.start)[0];
+      out.push({ rel: f.rel, line: lineAt(f.src, m.index), owner: owner ? owner.name : null, ownerSpan: owner ?? null, args: f.src.slice(open + 1, close), file: f });
+    }
+  }
+  return out;
+}
+const attrCalls = callSites('pushAttrs');
+ck('结构：全树能扫到 pushAttrs 调用点（口径非空）', attrCalls.length > 0, 'calls=' + attrCalls.length);
+const orphan = attrCalls.filter((c) => !c.owner);
+ck('结构：每个 pushAttrs 调用点都能定位到所属函数/handler', orphan.length === 0, orphan.slice(0, 3).map((c) => c.rel + ':' + c.line).join(' | '));
+
+const keysInCall = (args) => {
+  const out = [];
+  for (const m of args.matchAll(/key:\s*(\d+)/g)) out.push(m[1]);
+  for (const m of args.matchAll(/key:\s*ATT\.(\w+)/g)) if (ATT[m[1]]) out.push(ATT[m[1]]);
+  return out;
+};
+const loneMirror = (keys) => {
+  const bad = [];
+  if (keys.includes('10002') && !keys.includes('10001')) bad.push('10002 无 10001');
+  if (keys.includes('10004') && !keys.includes('10003')) bad.push('10004 无 10003');
+  return bad;
+};
+const literalCalls = attrCalls.filter((c) => /key:\s*(\d+|ATT\.)/.test(c.args));
+ck('结构：能解析到字面量货币帧（口径非空）', literalCalls.length > 0, 'literal=' + literalCalls.length);
+const loneCalls = literalCalls.filter((c) => loneMirror(keysInCall(c.args)).length > 0);
+ck('结构：字面量 pushAttrs 帧里镜像键不孤立（10002⇒10001 / 10004⇒10003）', loneCalls.length === 0, loneCalls.slice(0, 3).map((c) => c.rel + ':' + c.line + ' keys=' + keysInCall(c.args).join('/')).join(' | '));
+const varCalls = attrCalls.filter((c) => !/key:\s*(\d+|ATT\.)/.test(c.args));
+const loneBodies = [];
+for (const c of varCalls) {
+  if (!c.ownerSpan) continue;
+  const body = c.file.src.slice(c.ownerSpan.start, c.ownerSpan.end);
+  const ks = [...body.matchAll(/key:\s*(1000[1-4])\b/g)].map((m) => m[1]);
+  const bad = loneMirror([...new Set(ks)]);
+  if (bad.length) loneBodies.push(c.rel + ':' + c.line + ' owner=' + c.owner + ' ' + bad.join(','));
+}
+ck('结构：变量帧所属函数体内也不出现孤立镜像键', loneBodies.length === 0, loneBodies.slice(0, 3).join(' | '));
+
+// ---------- 静态 4：三个入口的调用点（替代原「pushGoldAll ≥10 / pushMoneyAll ≥11」计数快照） ----------
+// 结构不变量：调用点非空 + 每个调用点都能解析到所属函数/handler（口径失明即红）+ 实参形态为 (ctx, p…)。
+for (const name of ['pushMoneyAll', 'pushGoldAll', 'pushWalletAll']) {
+  const calls = callSites(name);
+  const badCtx = calls.filter((c) => !c.owner);
+  ck('结构：' + name + ' 调用点非空且都在可解析上下文内', calls.length > 0 && badCtx.length === 0, 'calls=' + calls.length + ' orphan=' + badCtx.slice(0, 3).map((c) => c.rel + ':' + c.line).join(','));
+  const badArgs = calls.filter((c) => !/^\s*ctx\s*,\s*[A-Za-z_$][\w$.]*\s*(,|$)/.test(c.args));
+  ck('结构：' + name + ' 调用点实参是 (ctx, <玩家>…)', badArgs.length === 0, badArgs.slice(0, 3).map((c) => c.rel + ':' + c.line + ' args=' + c.args.slice(0, 40)).join(' | '));
+}
+
+// ---------- 静态 5：732 签到（锚点必中，取体不再用 sliceBetween） ----------
+const sign732 = tableEntryBody(732);
+ck('锚点：handler 732 表项体可解析', !!sign732.one, sign732.one ? sign732.one.rel : (sign732.hits.length ? 'duplicate=' + sign732.hits.length : 'anchor missing: 732'));
+if (sign732.one) {
+  ck('静态：732 签到把 10004 归 gold（不再落进金币袋）', /'10003' \|\| tid === '10004'/.test(sign732.one.src));
+  ck('静态：732 签到落库后有货币推送', sign732.one.src.includes('pushWalletAll(ctx, p)'));
+  // 钱袋变更必须同分支置「已动」标志，否则末尾的 pushWalletAll 不会执行（HUD 停在旧值）。
+  ck('静态：732 的 gold 变更同分支置 walletTouched', /p\.gold \+= n;\s*walletTouched = true/.test(sign732.one.src));
+  ck('静态：732 的 money 变更同分支置 walletTouched', /p\.money \+= n;\s*walletTouched = true/.test(sign732.one.src));
+  // 10004 分支必须早于 money 兜底：把 10004 吞进 money 袋的唯一写法就是把兜底提到前面。
+  const nc732 = noComments(sign732.one.src);
+  const i4 = nc732.indexOf("'10004'"); const im = nc732.indexOf('p.money += n');
+  ck('静态：732 的 10004 分支早于 p.money 兜底（否则绑钻进金币袋）', i4 >= 0 && (im < 0 || i4 < im), 'i10004=' + i4 + ' imoney=' + im);
+}
+
+const signItems = needFunction('grantSignItems');
+if (signItems) {
+  ck('静态：grantSignItems 有货币推送（60+ 调用点共用）', signItems.src.includes('pushWalletAll(ctx, p)'));
+  ck('静态：grantSignItems 的 gold 变更同分支置 touched', /p\.gold \+= n;\s*touched = true/.test(signItems.src));
+  ck('静态：grantSignItems 的 money 变更同分支置 touched', /p\.money \+= n;\s*touched = true/.test(signItems.src));
+  ck('静态：grantSignItems 的 10004 归 gold', /tid === '10004'\)\s*\{?\s*p\.gold \+= n/.test(signItems.src));
+  const ncSi = noComments(signItems.src);
+  const i4 = ncSi.indexOf("'10004'"); const im = ncSi.indexOf('p.money += n');
+  ck('静态：grantSignItems 的 10004 分支早于 p.money 兜底', i4 >= 0 && (im < 0 || i4 < im), 'i10004=' + i4 + ' imoney=' + im);
+}
+
+const dropRows = needFunction('grantDropRows');
+if (dropRows) {
+  ck('静态：grantDropRows 认 10004 且归 gold', /tempId === '10003' \|\| tempId === '10004'/.test(dropRows.src));
+  ck('静态：grantDropRows 改完钱袋会推送', dropRows.src.includes('pushWalletAll(ctx, p)'));
+}
+
+// ---------- 静态 6：掉落/拾取链路（r309/r320 口径，正负成对） ----------
 ck('静态：拾取钱后补推货币包（官服 15 帧 28 键，r309 起走 C2S_55→入账→pushCurrencyPack）', /gotMoney > 0\)[\s\S]{0,200}pushCurrencyPack\(ctx, p\);/.test(idx));
-// r320 Stage 2 拍板 3：掉落改为 Free-for-All（先到先得），canPickup 由 0 → 1；
-// owner 仍为空串（不设归属/保护期）。静态断言随语义更新，钱仍走地上实体 tId 10002。
 ck('静态：杀怪掉落钱走地上实体 tId 10002（r320 canPickup=1 先到先得）', /tId: '10002'/.test(idx) && /canPickup: 1, owner: ''/.test(idx));
-ck('静态：全仓不再有「else p.money += n」式兜底吞掉 10004', !/else p\.money \+= n;/.test(idx));
-
 // ---------- 运行时（可选，连指定端口） ----------
 const PORT = Number(process.env.PORT ?? 0);
 if (!PORT) {
