@@ -603,51 +603,9 @@ const WORLDFILE = process.env.WORLD_FILE ?? join(ROOT, 'server', 'data', 'world.
 if (LOGFILE) mkdirSync(dirname(LOGFILE), { recursive: true });
 
 let nextConnId = 1;
-/** 领取邮件附件：写入背包并返回 ItemsResp.items 用的 ItemInfo 列表。 */
-function mailClaimItems(ctx: Ctx, m: MailRecord): any[] {
-  const p = ctx.player!;
-  const out: any[] = [];
-  for (const r of m.items) {
-    const isEquip = /^[EF]/.test(r.tempId);
-    // 第 287 轮（Slice 3，P1）：装备附件必须落装备包（weidu 4），和 addItemToBag0 一致。
-    // 客户端 ItemManager.getItemsByType 按 isEquipment(tempId) 分流：装备页签只读装备包那一行，
-    // 道具页签只收非装备。装备塞进 0 号包 = 两个页签都不显示 ⇒ 邮件领到的装备在 UI 里不存在。
-    const bag = isEquip ? 4 : 0;
-    const exist = isEquip ? undefined : p.items.find((x) => x.tempId === r.tempId && (x.bag ?? 0) === 0);
-    if (exist) {
-      exist.count += r.count;
-      out.push({ tempId: r.tempId, uuid: exist.uuid, count: r.count, currIndexX: 0, currIndexY: exist.slot ?? 0, isBind: 0, itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [] });
-    } else {
-      const slot = firstFreeSlot(p.items, bag);
-      const it = { uuid: `it-${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`, tempId: r.tempId, count: r.count, bag, slot };
-      p.items.push(it);
-      out.push({ tempId: r.tempId, uuid: it.uuid, count: r.count, currIndexX: bag, currIndexY: slot, isBind: isEquip ? 1 : 0, itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [] });
-    }
-  }
-  m.claimed = true;
-  ctx.log(`MAIL CLAIM ${m.id} ${m.title} -> ${m.items.map((i) => `${i.tempId}x${i.count}`).join(',')}`);
-  world.save();
-  return out;
-}
 
-function claimMail(ctx: Ctx, id: string, uuid: number, msgId: number) {
-  const p = ctx.player;
-  if (!p) return;
-  const m = (p.mails ?? []).find((x) => x.id === id);
-  if (!m || m.claimed) return ctx.send(msgId, { weidu: 0, items: [] }, 0, uuid);
-  const items = mailClaimItems(ctx, m);
-  // 第 287 轮（Slice 3，P1）：领附件原来只回 ItemsResp（那是奖励弹窗的载荷），
-  // 背包行不会刷新 —— 客户端背包只认 S2C_8 建行 + S2C_10 增量（client-hot/ItemsManager
-  // 的 changeItemInfo），所以必须在回包前把每件附件作为 addList 推一帧 S2C_10，
-  // 否则「领了邮件背包里看不到」，只有重登（重拉 S2C_8）才出现。
-  if (items.length) {
-    ctx.send(10, {
-      addList: items.map((x) => ({ ...x, tarIndexX: x.currIndexX, tarIndexY: x.currIndexY })),
-      delList: [], uptList: [], operate: 1,
-    }, 0, 0);
-  }
-  ctx.send(msgId, { weidu: 0, items }, 0, uuid);
-}
+
+
 
 // 第 189 轮 覆盖修复：把多人场景的进出场帧（S2C_16 视野内出现 / S2C_21 离场）
 // 的实际发送收回到本文件，协议号在此以字面量出现 —— 之前写在 multiplayer.ts 里，
@@ -4593,10 +4551,7 @@ const serverDeps: ServerDeps = {
   grantSignItems,
   springGrantAwards,
   broadcastGuildState,
-  claimMail,
   ctxsOfPlayer,
-  lookupRows,
-  mailClaimItems,
   // ── Batch 2 / shop：商城/拍卖/仓库/日常/累充钱包 ──
   addCangPinItem,
   auctionAll,
@@ -4901,24 +4856,7 @@ wss.on('connection', (ws, req) => {
 });
 
 
-/**
- * 副本通关结算（m1001 等野外图不触发）。
- *
- * 触发条件：当前地图是副本（MapConfig 里 f 开头），且场上没有活着的怪。
- * 奖励表在 `server/data/fuben.json`（官方 FubenConfig 的 `reward`/`clearanceReward`
- * 指向服务端私有掉落表 `nuyanliegu_js_0`，客户端配置里没有）。
- * 结算走 `S2C_202 LootAllocationList`：客户端 `FubenManager` 收到后
- * `items.length>0` 就弹「恭喜获得」面板，否则弹 `FubenNotRewardDlg`/`FubenRewardDlg`。
- */
-/** 189：把存档玩家转成 lookup.ts 需要的行，并带上真实在线标记（liveCtxs 里存在连接即在线）。 */
-function lookupRows(): LookupPlayer[] {
-  const online = new Set<string>();
-  for (const c of liveCtxs) { const id = String(c.player?.id ?? ''); if (id) online.add(id); }
-  return world.allPlayers().map((p) => ({
-    ...(p as unknown as Record<string, unknown>),
-    isOnLine: online.has(String(p.id)) ? 1 : 0,
-  }) as unknown as LookupPlayer);
-}
+
 
 /** 某个玩家 id 当前在线的所有连接（同一账号可能多开，全部要通知） */
 /** r321 Stage 1：同场景在线连接，改走四层 sceneKeyFor（修复 fmj* 跨房串人与 T_f* 不互通）。 */

@@ -5,7 +5,9 @@
 // 名人堂、查看他人、邮件列表/详情/领取。
 // 迁移纪律：处理器体逐字搬运（共享能力经 register 注入、沿用原符号名），逻辑/数值/发包顺序未动。
 // 依赖方向：modules -> core <- index；本文件不 import index.ts，共享能力由 registerSocial(deps) 注入。
-import { type Handler } from '../../core/types.ts';
+import { type Ctx, type Handler } from '../../core/types.ts';
+import type { MailRecord } from '../../core/store.ts';
+import { firstFreeSlot } from '../../core/bagslot.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { addGuildLog, memberBuilder } from '../guild/guild.ts';
@@ -15,7 +17,7 @@ import { blankResp, isHot } from '../../core/proto.ts';
 import { CHAT, chatRecipients } from './chat.ts';
 import { chatHistKeyOf, chatHistPush, chatHistRows } from './chathist.ts';
 import { hofClaim, hofInfoPayload, hofPayload, hofViewPayload } from './hof.ts';
-import { lkChatTarget, lkRank, lkSearchFriends } from './lookup.ts';
+import { lkChatTarget, lkRank, lkSearchFriends, type LookupPlayer } from './lookup.ts';
 import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from './liaotian.ts';
 import { rkCurrentId, rkGiftClaim, rkGiftPayload, rkHdClosePayload, rkHdState, rkInfoPayload, rkNoticePayload, rkPeakState, rkTabList, rkTaskClaim } from './rank.ts';
 import { ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildJoinResult, ssGuildPostSignal, ssMemberRankChange, ssTvBroadcast } from '../shared/social/socialstate.ts';
@@ -25,17 +27,79 @@ import { zsClaim, zsPayload, zsPreviewPayload } from './zhushou.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此保持逐字不变。 */
 let ackCode = null as unknown as ServerDeps['ackCode'];
-let mailClaimItems = null as unknown as ServerDeps['mailClaimItems'];
 let addItemToBag = null as unknown as ServerDeps['addItemToBag'];
 let broadcastGuildState = null as unknown as ServerDeps['broadcastGuildState'];
-let claimMail = null as unknown as ServerDeps['claimMail'];
 let consumeItems = null as unknown as ServerDeps['consumeItems'];
 let ctxsOfPlayer = null as unknown as ServerDeps['ctxsOfPlayer'];
 let grantFwItem = null as unknown as ServerDeps['grantFwItem'];
 let grantSignItems = null as unknown as ServerDeps['grantSignItems'];
 let liveCtxs = null as unknown as ServerDeps['liveCtxs'];
-let lookupRows = null as unknown as ServerDeps['lookupRows'];
 let world = null as unknown as ServerDeps['world'];
+
+// ── P5-4 S2/S3：从 index.ts 下沉（逐字搬运，共享依赖经 register 注入）──
+
+/** 领取邮件附件：写入背包并返回 ItemsResp.items 用的 ItemInfo 列表。 */
+function mailClaimItems(ctx: Ctx, m: MailRecord): any[] {
+  const p = ctx.player!;
+  const out: any[] = [];
+  for (const r of m.items) {
+    const isEquip = /^[EF]/.test(r.tempId);
+    // 第 287 轮（Slice 3，P1）：装备附件必须落装备包（weidu 4），和 addItemToBag0 一致。
+    // 客户端 ItemManager.getItemsByType 按 isEquipment(tempId) 分流：装备页签只读装备包那一行，
+    // 道具页签只收非装备。装备塞进 0 号包 = 两个页签都不显示 ⇒ 邮件领到的装备在 UI 里不存在。
+    const bag = isEquip ? 4 : 0;
+    const exist = isEquip ? undefined : p.items.find((x) => x.tempId === r.tempId && (x.bag ?? 0) === 0);
+    if (exist) {
+      exist.count += r.count;
+      out.push({ tempId: r.tempId, uuid: exist.uuid, count: r.count, currIndexX: 0, currIndexY: exist.slot ?? 0, isBind: 0, itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [] });
+    } else {
+      const slot = firstFreeSlot(p.items, bag);
+      const it = { uuid: `it-${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`, tempId: r.tempId, count: r.count, bag, slot };
+      p.items.push(it);
+      out.push({ tempId: r.tempId, uuid: it.uuid, count: r.count, currIndexX: bag, currIndexY: slot, isBind: isEquip ? 1 : 0, itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [] });
+    }
+  }
+  m.claimed = true;
+  ctx.log(`MAIL CLAIM ${m.id} ${m.title} -> ${m.items.map((i) => `${i.tempId}x${i.count}`).join(',')}`);
+  world.save();
+  return out;
+}
+function claimMail(ctx: Ctx, id: string, uuid: number, msgId: number) {
+  const p = ctx.player;
+  if (!p) return;
+  const m = (p.mails ?? []).find((x) => x.id === id);
+  if (!m || m.claimed) return ctx.send(msgId, { weidu: 0, items: [] }, 0, uuid);
+  const items = mailClaimItems(ctx, m);
+  // 第 287 轮（Slice 3，P1）：领附件原来只回 ItemsResp（那是奖励弹窗的载荷），
+  // 背包行不会刷新 —— 客户端背包只认 S2C_8 建行 + S2C_10 增量（client-hot/ItemsManager
+  // 的 changeItemInfo），所以必须在回包前把每件附件作为 addList 推一帧 S2C_10，
+  // 否则「领了邮件背包里看不到」，只有重登（重拉 S2C_8）才出现。
+  if (items.length) {
+    ctx.send(10, {
+      addList: items.map((x) => ({ ...x, tarIndexX: x.currIndexX, tarIndexY: x.currIndexY })),
+      delList: [], uptList: [], operate: 1,
+    }, 0, 0);
+  }
+  ctx.send(msgId, { weidu: 0, items }, 0, uuid);
+}
+/**
+ * 副本通关结算（m1001 等野外图不触发）。
+ *
+ * 触发条件：当前地图是副本（MapConfig 里 f 开头），且场上没有活着的怪。
+ * 奖励表在 `server/data/fuben.json`（官方 FubenConfig 的 `reward`/`clearanceReward`
+ * 指向服务端私有掉落表 `nuyanliegu_js_0`，客户端配置里没有）。
+ * 结算走 `S2C_202 LootAllocationList`：客户端 `FubenManager` 收到后
+ * `items.length>0` 就弹「恭喜获得」面板，否则弹 `FubenNotRewardDlg`/`FubenRewardDlg`。
+ */
+/** 189：把存档玩家转成 lookup.ts 需要的行，并带上真实在线标记（liveCtxs 里存在连接即在线）。 */
+function lookupRows(): LookupPlayer[] {
+  const online = new Set<string>();
+  for (const c of liveCtxs) { const id = String(c.player?.id ?? ''); if (id) online.add(id); }
+  return world.allPlayers().map((p) => ({
+    ...(p as unknown as Record<string, unknown>),
+    isOnLine: online.has(String(p.id)) ? 1 : 0,
+  }) as unknown as LookupPlayer);
+}
 
 const handlers: Record<number, Handler> = {
   351: (d, ctx, uuid) => {
@@ -766,14 +830,11 @@ export function registerSocial(deps: ServerDeps): void {
   ackCode = deps.ackCode;
   addItemToBag = deps.addItemToBag;
   broadcastGuildState = deps.broadcastGuildState;
-  claimMail = deps.claimMail;
   consumeItems = deps.consumeItems;
   ctxsOfPlayer = deps.ctxsOfPlayer;
   grantFwItem = deps.grantFwItem;
   grantSignItems = deps.grantSignItems;
   liveCtxs = deps.liveCtxs;
-  lookupRows = deps.lookupRows;
   world = deps.world;
-  mailClaimItems = deps.mailClaimItems;
   registerHandlers(handlers, 'modules/social.ts');
 }
