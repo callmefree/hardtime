@@ -4,7 +4,10 @@
 // 本模块是 r324 从 activity(245) 按「客户端消费模块」拆出的付费面（见 docs/refactor-modules-plan.md §10）。
 // 迁移纪律：处理器体逐字搬运（共享能力经 register 注入、沿用原符号名），逻辑/数值/发包顺序未动。
 // 依赖方向：modules -> core <- index；本文件不 import index.ts，共享能力由 registerRechargeGift(deps) 注入。
-import { type Handler } from '../../core/types.ts';
+import { join } from 'node:path';
+import { type Ctx, type Handler } from '../../core/types.ts';
+import { nyCoinId, nyFishBuy, nyFishCostIds } from './newyearactivity.ts';
+import { lzFishShopPayload } from '../tbc/tbclunzhi.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { actPayload } from '../shared/activity/activities.ts';

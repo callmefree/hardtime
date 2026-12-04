@@ -8,7 +8,7 @@
 // 唯一例外：997 的 lastRawIds 读取改成 takeLastRawIds()——该数组由 index.ts 的帧解析器维护，
 //   模块不能按值持有（否则永远读到注册时那份空数组），语义等价：原实现取首元素后清空。
 // 依赖方向：modules -> core <- index；本文件不 import index.ts，共享能力由 registerShop(deps) 注入。
-import { type Handler } from '../../core/types.ts';
+import { type Ctx, type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { apShouChongSlotPush } from '../shared/activity/actpush.ts';

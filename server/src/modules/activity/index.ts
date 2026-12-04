@@ -5,7 +5,9 @@
 // 付费面（充值/首充/累充/礼包/战令/基金）已拆到 modules/recharge_gift.ts（见 docs/refactor-modules-plan.md §10）。
 // 迁移纪律：处理器体逐字搬运（共享能力经 register 注入、沿用原符号名），逻辑/数值/发包顺序未动。
 // 依赖方向：modules -> core <- index；本文件不 import index.ts，共享能力由 registerActivity(deps) 注入。
-import { type Handler } from '../../core/types.ts';
+import { join } from 'node:path';
+import { type Ctx, type Handler } from '../../core/types.ts';
+import { afExchangeBuy, afExchangeCoinId } from '../shared/activity/aprilremain.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { actFundPayload, actIntPayload, actPayload } from '../shared/activity/activities.ts';

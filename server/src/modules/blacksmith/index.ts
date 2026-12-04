@@ -4,7 +4,7 @@
 // equips.ts（装备明细）、bagslot.ts（空格位）、progress.ts（属性重算）；本文件只保留「取字段 + 回执 + 落库」的接线。
 // 迁移纪律：处理器体逐字搬运（共享能力经 register 注入、沿用原符号名），逻辑/数值/发包顺序未动。
 // 依赖方向：modules -> core <- index；本文件不 import index.ts，共享能力由 registerBlacksmith(deps) 注入。
-import { type Handler } from '../../core/types.ts';
+import { type Ctx, type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { firstFreeSlot } from '../../core/bagslot.ts';
@@ -23,6 +23,7 @@ import {
   csState,
 } from './chenshan.ts';
 import { decAggregate, decCommit, decGuardReason } from './decompose.ts';
+import { csStrengthVerList } from '../gm/charstate.ts';
 import { getEquip, isEquipId } from '../shared/equip/equips.ts';
 import {
   fgChongZhuCost,
