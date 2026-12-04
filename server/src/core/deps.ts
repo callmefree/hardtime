@@ -10,7 +10,6 @@
 // 约束：本文件不允许 import 任何 server/src 下的实现文件（只用 import type），否则依赖图会
 // 从「modules -> core <- index」退化成「modules <-> index」。
 import type { Ctx, ReqBody, SpawnPoint } from './types.ts';
-import type { TaskDef } from '../modules/shared/task/tasks.ts';
 import type { ItemRecord, PlayerRecord, World } from './store.ts';
 import type { RoomState } from '../modules/shared/room/rooms.ts';
 import type { CopyViewBody } from '../modules/shared/fuben/copyscene.ts';
@@ -158,12 +157,6 @@ export interface ServerDeps {
   SPAWNS: Record<string, SpawnPoint[]>;
   /** 剧情「家园图」id（主线 1391/1393 的家园传送点）。 */
   PLOT_HOME_MAP: string;
-  /** 任务奖励发放（exp/money/道具 + 状态推进）。 */
-  grantReward(ctx: Ctx, def: TaskDef | undefined): void;
-  /** 接取任务核心（422/421 共用；why 只进日志）。 */
-  acceptTaskCore(ctx: Ctx, p: PlayerRecord, id: string, why?: string): boolean;
-  /** 主线自动接取（状态机推进后补接后续主线）。 */
-  autoAcceptMainlineTasks(ctx: Ctx, p: PlayerRecord): void;
   // ── Batch 4A / fuben_room 起用：房间生命周期、副本视图扇出、魔塔/年兽/战利品台账 ──
   /** 副本视图扇出到指定房间（playerId/guildId 为空表示全房间/全公会）。 */
   broadcastCopyViewAt(mapId: string, roomId: string, playerId?: string, guildId?: string): void;

@@ -15,7 +15,7 @@ import { registerBagEquip, broadcastDropRemoval, pushCardItemCount, refreshState
 import { registerGuildHandlers } from './modules/guild/index.ts';
 import { registerRechargeGift, fundRows } from './modules/recharge_gift/index.ts';
 import { registerActivity, pushHgReady } from './modules/activity/index.ts';
-import { registerTask } from './modules/task/index.ts';
+import { registerTask, acceptTaskCore, autoAcceptMainlineTasks } from './modules/task/index.ts';
 import { registerFubenRoom, copyViewOptsOf, fbAllocBattleKey, roomPushId } from './modules/fuben_room/index.ts';
 import { bossListFromBossTable, bossListOf } from './modules/fuben_room/fubenconfig.ts';
 import { registerCombatScene, clearGuaJiInfo, clearGuaJiStop, guaJiInfoBody } from './modules/combat_scene/index.ts';
@@ -1699,155 +1699,11 @@ function addCangPinItem(ctx: Ctx, tempId: string, count: number): boolean {
   return true;
 }
 
-function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
-  const p = ctx.player;
-  if (!p || !def) return;
-  // 第 189 轮：真正入库的行收进 S2C_32 奖励面板（10010/10011/10002/10003 是伪 tempId，不进面板）。
-  const granted: Array<{ tempId: string; count: number }> = [];
-  // 第 288 轮（Slice 4）：任务奖励里的经验/货币以前只改存档不推帧、更不走 applyExp
-  //   ⇒ 交完「剿灭鼠人」经验条不动、10010 经验堆在 p.exp 里永远不升级（客户端只认 net_lv/net_exp/net_maxExp）。
-  //   这里改成和击杀经验同一条通道：先记账，函数结尾统一 applyExp + pushAttrs（顺带补 10001/10002/10003/10004 镜像键）。
-  let rewardExp = 0;
-  let walletDirty = false;
-  const kinds = (def.finishResult || '').split(';');
-  const pars = (def.finishResultPars || '').split(';');
-  for (let i = 0; i < kinds.length; i++) {
-    const kind = kinds[i].trim();
-    const par = (pars[i] ?? '').trim();
-    if (!kind || !par) continue;
-    const cols = par.split(',');
-    if (kind === 'addItem' || kind === 'addItem_Vocation' || kind === 'addVocationItem') {
-      let tempId = cols[0];
-      if (kind !== 'addItem') {
-        const arr = tempId.split(kind === 'addItem_Vocation' ? '&' : '#');
-        tempId = arr[(p.vocation || 1) - 1] ?? arr[0];
-      }
-      const count = Number(cols[1] || 1) || 1;
-      if (tempId.startsWith('I')) {
-        // 第 189 轮：统一走 pushBag0 入包（它会推 S2C_10 增量 + S2C_33 获得提示）。
-        // 原先这里手工改档不推帧，客户端要等下一次背包刷新才看得到任务奖励。
-        pushBag0(ctx, tempId, count);
-        granted.push({ tempId, count });
-      } else if (isEquipId(tempId)) {
-        // 装备进「装备包」（维度 4），带 mainAttr 让客户端能算属性
-        const bag = 4;
-        const uuid = `eq-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
-        const slot = firstFreeSlot(p.items, bag);
-        p.items.push({ uuid, tempId, count, bag, slot });
-        const info = getEquip(tempId);
-        ctx.send(10, {
-          addList: [{
-            tempId, uuid, count, createTime: String(Date.now()),
-            currIndexX: bag, currIndexY: slot, tarIndexX: bag, tarIndexY: slot,
-            isBind: 1, isLock: 0,
-            itemLv: info?.needLv || 1, zhanli: info?.zhanli || 0,
-      isRandomAttr: 1,
-            mainAttr: info?.mainAttr ?? [],
-          }],
-          delList: [], uptList: [], operate: 1,
-        }, 0, 0);
-        granted.push({ tempId, count });
-        ctx.log(`GRANT EQUIP ${tempId} ${info?.name ?? '?'} -> bag4#${slot}`);
-      } else if (tempId === '10010') {
-        rewardExp += count; // 经验：函数结尾统一 applyExp
-      } else if (tempId === '10011' || tempId === '10002') {
-        p.money += count;
-        walletDirty = true;
-      } else if (tempId === '10003' || tempId === '10004') {
-        p.gold += count;
-        walletDirty = true;
-      }
-    } else if (kind === 'gold') {
-      p.gold += Number(cols[0] || 0);
-      walletDirty = true;
-    } else if (kind === 'money' || kind === 'addBindMoney') {
-      p.money += Number(cols[0] || 0);
-      walletDirty = true;
-    }
-  }
-  // 第 288 轮：经验走 applyExp（连续升级 + 升级回满血蓝），属性一帧推给客户端。
-  if (rewardExp > 0 || walletDirty) {
-    const r = applyExp(p, rewardExp);
-    pushAttrs(ctx, p.id, attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }));
-    ctx.log('TASK REWARD ' + def.id + ' exp+' + rewardExp + ' -> lv=' + r.lv + ' exp=' + r.exp + '/' + r.maxExp + ' money=' + p.money + ' gold=' + p.gold + (r.leveled ? ' LEVELUP' : ''));
-  }
-  // 第 189 轮：奖励面板 S2C_32（只含真正入包/入装备包的行）。
-  const panel = wvItemsResp(granted);
-  if (panel.items.length) ctx.send(32, panel, 0, 0);
-}
 
-/** 接取一条任务并把状态机初值推给客户端。C2S_421 与「主线自动接取」共用同一段逻辑，
- *  避免两条入口的状态机漂移。返回 false 表示这条任务当前不可接（id 无效 / 已做过 / 已在列表）。
- *
- *  r288（Slice 4）新增的第二条调用链见 autoAcceptMainlineTasks：官服 4 份抓包里 C2S_421 是 0 帧，
- *  但玩家始终有主线任务 —— 主线是服务端接好后用 Accepttask 家族推下来，不是玩家点出来的。
- */
-function acceptTaskCore(ctx: Ctx, p: PlayerRecord, id: string, why = 'C2S_421'): boolean {
-  const def = getTask(id);
-  if (!def) return false;
-  // 已完成的任务不能再接一次（否则 doneTasks 会堆重复项，实测出现过 TM1001003 ×3）
-  if ((p.doneTasks ?? []).includes(id)) return false;
-  p.acceptable = (p.acceptable ?? []).filter((x) => x !== id);
-  if (!p.tasks) p.tasks = [];
-  // 第 288 轮：重复接取要回包。以前直接 return，客户端 addTask 回调永远等不到 → 接取按钮转圈。
-  const ex = p.tasks.find((t) => t.id === id);
-  if (ex) {
-    ctx.send(421, { intValue: ex.status, strValue: id, strValue2: '' }, 0, 0);
-    ctx.log('TASK ACCEPT dup ' + id + ' status=' + ex.status);
-    return false;
-  }
-  const goal = goalOf(def);
-  const t: TaskState = { id, status: TASK_ACCEPTED, count: new Array(Math.max(1, goal.tids.length)).fill(0) };
-  p.tasks.push(t);
-  world.save();
-  ctx.log(`TASK ACCEPT ${id} ${def.name} via=${why}`);
-  // 客户端 addTask 吃 IntStr2Msg：strValue=任务 id，intValue=状态
-  ctx.send(421, { intValue: t.status, strValue: id, strValue2: '' }, 0, 0);
-  // 第 269 轮：接任务时按条件类型决定初值。
-  //   talk  —— 无条件，接了就算可提交（单机版没有 NPC 对话链路，客户端靠 S2C_423 切可提交态）；
-  //   state —— 立刻用服务端状态算一次（交物品 / 等级 / 副本通关 / 活跃度），够了直接可提交；
-  //   auto  —— 条件在仓库里没有可复算数据源：兜底置可提交，但日志留 TASK READY(auto) 审计行。
-  if (goal.kind === 'state') {
-    const env = taskEnvOf(ctx);
-    const cur = stateProgressOf(goal, env);
-    t.count = [cur];
-    if (goal.need > 0 && cur >= goal.need) t.status = TASK_COMPLETE;
-    world.save();
-    ctx.send(423, { id, status: t.status, list: [{ it1: 0, it2: cur }] }, 0, 0);
-    ctx.log(`TASK READY(state) ${id} ${cur}/${goal.need} ${goal.state}=${goal.arg ?? ''}`);
-  } else if (goal.kind === 'talk' || goal.kind === 'auto') {
-    t.status = TASK_COMPLETE;
-    t.count = [1];
-    world.save();
-    ctx.send(423, { id, status: TASK_COMPLETE, list: [{ it1: 0, it2: 1 }] }, 0, 0);
-    ctx.log(goal.kind === 'talk'
-      ? `TASK READY(talk) ${id}`
-      : `TASK READY(auto) ${id} cond=${def.finishCondition} pars=${def.finishConditionPars}`);
-  }
-  return true;
-}
 
-/** 主线任务（TaskData.type=1）服务端自动接取并推 S2C_421。
- *
- *  依据：官服 4 份抓包（20261123-1902 / 20261124-s1 等）里 **C2S_421 = 0 帧**，但主线任务一直在玩家列表里，
- *  推送走的是 Accepttask 家族（respProtoMap 411/423）；客户端 TaskDlg 的「可接任务」页签只是给
- *  NPC 手动接支线用的。r288 真机实证：canAcceptTasks 有 1 条（TM1001002）、客户端 playerData 里也读到了，
- *  但「已接任务」页为空、HUD 追踪条空白 —— 因为服务端从来没替玩家接。
- *  这里在登录载荷之后、以及每次提交任务之后跑一遍，只吃 type=1 的主线；支线/重复任务仍由 C2S_421 手动接。
- */
-function autoAcceptMainlineTasks(ctx: Ctx, p: PlayerRecord): void {
-  let n = 0;
-  for (const id of [...(p.acceptable ?? [])]) {
-    const def = getTask(id);
-    if (!def) continue;
-    if (String(def.type) !== '1') continue;
-    if (acceptTaskCore(ctx, p, id, 'mainline-auto')) n++;
-  }
-  if (n > 0) {
-    world.save();
-    ctx.log(`TASK AUTOTAKE mainline n=${n} left=${(p.acceptable ?? []).join(',') || '-'}`);
-  }
-}
+
+
+
 
 /** 怪物 AI：索敌（3 格内）→ 靠近（一格一跳）→ 相邻就砍。客户端只管播动作。 */
 
@@ -4339,9 +4195,6 @@ const serverDeps: ServerDeps = {
   // ── Batch 4A / task：刷怪表、剧情家园图、任务奖励/接取 ──
   SPAWNS,
   PLOT_HOME_MAP,
-  grantReward,
-  acceptTaskCore,
-  autoAcceptMainlineTasks,
   // ── Batch 4A / fuben_room：房间生命周期、副本视图扇出、魔塔/年兽/战利品台账 ──
   broadcastCopyViewAt,
   broadcastMota,
