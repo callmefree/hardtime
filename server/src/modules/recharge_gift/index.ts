@@ -61,7 +61,8 @@ import {
   passPayload,
   zunBuyPayload,
 } from '../shared/activity/wyhd.ts';
-import { zlApplyBuy as zhanLingApplyBuy, zlBuyCheck as zhanLingBuyCheck, zlClaim as zhanLingClaim } from './zhanling.ts';
+import { zlApplyBuy as zhanLingApplyBuy, zlBuyCheck as zhanLingBuyCheck, zlClaim as zhanLingClaim, zlPanel as zhanLingPanel } from './zhanling.ts';
+import { loadFundData } from '../shared/recharge/fund.ts';
 import {
   zqPassClaim,
   zqPassPayload,
@@ -76,7 +77,6 @@ let addItemToBag = null as unknown as ServerDeps['addItemToBag'];
 let boughtFund = null as unknown as ServerDeps['boughtFund'];
 let consumeItems = null as unknown as ServerDeps['consumeItems'];
 let fishShopBuy = null as unknown as ServerDeps['fishShopBuy'];
-let fundRows = null as unknown as ServerDeps['fundRows'];
 let grantFwItem = null as unknown as ServerDeps['grantFwItem'];
 let grantSignItems = null as unknown as ServerDeps['grantSignItems'];
 let nyClaimReward = null as unknown as ServerDeps['nyClaimReward'];
@@ -88,7 +88,31 @@ let springBag0Snapshot = null as unknown as ServerDeps['springBag0Snapshot'];
 let springGrantAwards = null as unknown as ServerDeps['springGrantAwards'];
 let springPushBag0Spend = null as unknown as ServerDeps['springPushBag0Spend'];
 let world = null as unknown as ServerDeps['world'];
-let zhanLingBody = null as unknown as ServerDeps['zhanLingBody'];
+
+// ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
+
+/** 基金（fundData）：type 分组，id 升序给出档位序号 */
+function fundRows(type: number) {
+  const rows = loadFundData().filter((r) => r.type === type).sort((a, b) => a.id - b.id);
+  return rows.map((r, i) => ({
+    idx: i,
+    id: r.id,
+    cfgId: String(r.id),
+    conditionPara: r.conditionPara,
+    items: r.rewards,
+    superItems: r.superRewards,
+    // 用 conditionPara（需充值额）判断档位是否解锁：0 视为无条件
+    state: r.conditionPara <= 0 ? 1 : 0,
+  }));
+}
+
+/** 第 188 轮：426 回包体。period 是热更表新增字段（APK 表 ZhanLingPanel 只有 status/time/zlHyd/list），
+ *  老表按 isHot 裁掉，避免 SEND_KEY_DROP_OLD 静默丢键。 */
+function zhanLingBody(p: any) {
+  const body = zhanLingPanel(p, Date.now()) as Record<string, unknown>;
+  if (!isHot()) delete body.period;
+  return body;
+}
 
 const handlers: Record<number, Handler> = {
   904: (d, ctx, uuid) => {
@@ -739,7 +763,6 @@ export function registerRechargeGift(deps: ServerDeps): void {
   boughtFund = deps.boughtFund;
   consumeItems = deps.consumeItems;
   fishShopBuy = deps.fishShopBuy;
-  fundRows = deps.fundRows;
   grantFwItem = deps.grantFwItem;
   grantSignItems = deps.grantSignItems;
   nyClaimReward = deps.nyClaimReward;
@@ -751,6 +774,5 @@ export function registerRechargeGift(deps: ServerDeps): void {
   springGrantAwards = deps.springGrantAwards;
   springPushBag0Spend = deps.springPushBag0Spend;
   world = deps.world;
-  zhanLingBody = deps.zhanLingBody;
   registerHandlers(handlers, 'modules/recharge_gift.ts');
 }

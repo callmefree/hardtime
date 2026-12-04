@@ -13,7 +13,7 @@ import { registerBlacksmith, strengthLvOf } from './modules/blacksmith/index.ts'
 import { registerSkillTalent, loginSkillList } from './modules/skill_talent/index.ts';
 import { registerBagEquip } from './modules/bag_equip/index.ts';
 import { registerGuildHandlers } from './modules/guild/index.ts';
-import { registerRechargeGift } from './modules/recharge_gift/index.ts';
+import { registerRechargeGift, fundRows } from './modules/recharge_gift/index.ts';
 import { registerActivity } from './modules/activity/index.ts';
 import { registerTask } from './modules/task/index.ts';
 import { registerFubenRoom } from './modules/fuben_room/index.ts';
@@ -95,7 +95,6 @@ import { rollDrops } from './core/drops.ts';
 import { addGuildLog, donateDayOf, donateRowOf, guildDonate, guildInfoPayload, guildUpLv, memberBuilder, newGuild } from './modules/guild/guild.ts';
 import { guildLogPayload, guildLongInfoPayload, guildLongReadyPayload, guildWarDetailPayload } from './modules/guild/guildinfo.ts';
 import { cardsPayload, getCard, lvCostOf } from './modules/bag_equip/cards.ts';
-import { loadFundData } from './modules/shared/recharge/fund.ts';
 // 第 226 轮 / Batch 7B：充值钱包落账与充值成功推送搬进 modules/shared/recharge/wallet.ts（零行为）。
 import { setWalletPushAttrs } from './modules/shared/recharge/wallet.ts';
 import { springGifts, passRows } from './modules/recharge_gift/springgift.ts';
@@ -327,16 +326,9 @@ import { zgClaim, zgClaimGift, zgOnKill, zgOnSignin, zgPanel, zgReset, zgVisible
 // 第 188 轮：战令（活跃度战令）426 面板 / 427 领取 / 430 买活跃度
 import {
   zlAddPoints as zhanLingAddPoints, zlApplyBuy as zhanLingApplyBuy, zlBuyCheck as zhanLingBuyCheck,
-  zlClaim as zhanLingClaim, zlPanel as zhanLingPanel,
+  zlClaim as zhanLingClaim,
 } from './modules/recharge_gift/zhanling.ts';
 
-/** 第 188 轮：426 回包体。period 是热更表新增字段（APK 表 ZhanLingPanel 只有 status/time/zlHyd/list），
- *  老表按 isHot 裁掉，避免 SEND_KEY_DROP_OLD 静默丢键。 */
-function zhanLingBody(p: any) {
-  const body = zhanLingPanel(p, Date.now()) as Record<string, unknown>;
-  if (!isHot()) delete body.period;
-  return body;
-}
 import { springHarmBody, springPeakGiftGrant, springPeakGiftPayload } from './modules/activity/springharm.ts';
 // 第 175 轮：名人堂 Hof 621 / 622 / 624
 import { hofClaim, hofInfoPayload, hofPayload, hofViewPayload } from './modules/social/hof.ts';
@@ -1793,21 +1785,6 @@ function boughtFund(p: PlayerRecord, type: number): boolean {
   const rows = fundRows(type);
   const minLv = rows.length ? Math.min(...rows.map((r) => r.conditionPara)) : 0;
   return p.lv >= minLv;
-}
-
-/** 基金（fundData）：type 分组，id 升序给出档位序号 */
-function fundRows(type: number) {
-  const rows = loadFundData().filter((r) => r.type === type).sort((a, b) => a.id - b.id);
-  return rows.map((r, i) => ({
-    idx: i,
-    id: r.id,
-    cfgId: String(r.id),
-    conditionPara: r.conditionPara,
-    items: r.rewards,
-    superItems: r.superRewards,
-    // 用 conditionPara（需充值额）判断档位是否解锁：0 视为无条件
-    state: r.conditionPara <= 0 ? 1 : 0,
-  }));
 }
 
 /** r313：统一的背包/增量 ItemInfo 序列化（S2C_8 不带 tarIndexX/Y 且非装备仅基础字段；S2C_10 不带 createTime 且带 tar==curr） */
@@ -5177,9 +5154,7 @@ const serverDeps: ServerDeps = {
   glStartReq,
   guildViews,
   // ── Batch 3B / recharge_gift：基金档位、战令面板体、春节/新年版面 ──
-  fundRows,
   boughtFund,
-  zhanLingBody,
   fishShopBuy,
   nyClaimReward,
   springBag0Snapshot,
