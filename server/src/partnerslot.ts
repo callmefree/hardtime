@@ -18,7 +18,7 @@
  *     S2C_200 查询能读到同一个方案序号；魔核方案（kind=moneng）只有本台账（本地无魔核表）。
  *   - 伙伴 id 必须属于 rooms.partnerCatalog()（S2C_327/974 下发的就是这批 id）。
  */
-import { partnerCatalog } from './rooms.ts';
+import { partnerCatalog } from './modules/shared/rooms.ts';
 import { setProgramIndex } from './modules/fuben_room/fubenroom.ts';
 import type { PlayerRecord } from './store.ts';
 

@@ -14,7 +14,7 @@ const UNIT = process.argv.includes('--unit');
 
 // ---- 纯逻辑单测：不连服务，直接验证收件人筛选矩阵 ----
 if (UNIT) {
-  const { roomPeers } = await import('../server/src/roomsync.ts');
+  const { roomPeers } = await import('../server/src/modules/shared/roomsync.ts');
   const mk = (connId, room) => ({ connId, roomId: room, send() {}, log() {} });
   const A = mk(1, 'r1'), B = mk(2, 'r1'), C = mk(3, 'r2'), D = mk(4, '');
   const all = [A, B, C, D];

@@ -66,7 +66,7 @@ import {
   allRooms, applicantsOf, applyToRoom, createRoom, dealApplies, disconnectFromRoom, getRoom, groupPlayers, isAllReady, isMember,
   kickFromRoom, leaveRoom, memberOf, partnerCatalog, partnerPlayers, removeRoom, removeRobotFromRoom,
   addRobotToRoom, roomPayload, setFollow, setReadyOf, setRoomDetailResolver, type RoomPlayerDetail, type RoomState,
-} from './rooms.ts';
+} from './modules/shared/rooms.ts';
 import {
   ff203Kind, ffAllocApply, ffKuafuExpPayload, ffAllocStateOf, ffFollowTarget, ffMapVerNum, ffMinRoom, ffParse342,
   ff348Plan, ffParse347, ffParse348, ffReadyTeamPayload, ffStartRoomCheck, ffSweepReward, ffZhanlingRedList,
@@ -113,7 +113,7 @@ import { wvAroundTrap, wvIdMsg, wvInt2Msg, wvItemsResp, wvMapChangeRes, wvMoveRe
 import { chatRecipients, CHAT } from './chat.ts';
 import { chatHistKeyOf, chatHistPush, chatHistRows } from './chathist.ts';
 import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from './liaotian.ts';
-import { roomPeers } from './roomsync.ts';
+import { roomPeers } from './modules/shared/roomsync.ts';
 import { auctionPeers } from './auctionsync.ts';
 import { arenaRankBody, arenaRankOfficialBody, arenaRankPeers } from './modules/arena/arenarank.ts';
 import { rechainGuilds, sanitizeLegacyGuilds, registerGuild, findGuild, allGuilds, dropGuild, guildPeers, guildListBody, applyToGuild, cancelApply, approveIntoGuild, quitGuild } from './modules/guild/guildsync.ts';

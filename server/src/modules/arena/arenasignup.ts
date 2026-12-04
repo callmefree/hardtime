@@ -13,7 +13,7 @@
 //
 // 本模块只维护「报名类型 + 三人队伍 + 各人方案」的内存态，载荷复用 partner.ts / arenarank.ts，
 // 不依赖 world 存档、纯函数可 --unit 单测。不碰 HANDOVER §6 已知阻塞项。
-import { partnerCatalog } from '../../rooms.ts';
+import { partnerCatalog } from '../shared/rooms.ts';
 import { setProgramIndex } from '../fuben_room/fubenroom.ts';
 
 /** PARTNER_SCENE.Arena = 6（client-hot/Const.ts）；199 / 1300 的 intValue2 用它区分面板。 */

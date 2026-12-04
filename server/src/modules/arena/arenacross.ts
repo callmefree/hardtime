@@ -23,7 +23,7 @@
 // （次数/胜场）、rooms.partnerCatalog（佣兵模板）。诚实边界：官方跨服积分/赛季表未建模，
 // score 由 fitScore + 胜负增量派生，rank 由该派生的分数排名得出，不宣称与官方数值一致。
 import { readFileSync } from 'node:fs';
-import { partnerCatalog } from '../../rooms.ts';
+import { partnerCatalog } from '../shared/rooms.ts';
 import { asStateOf } from './arenasignup.ts';
 import { fitScore } from './arenarank.ts';
 import { arenaStatusFor, canBuyCountOf } from './arenapvp.ts';
