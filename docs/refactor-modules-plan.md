@@ -608,3 +608,68 @@ REPLAY_LOG_DIR=/workspace/.tmp/b4a/replay bash tools/run-official-replay-all.sh
 - `SUMMARY pass=189 fail=0` → **`ACCEPTANCE_ALL_GREEN`**（日志 `/workspace/.tmp/b4b/acc3`）。
 - 四样本回放：**`OFFICIAL_REPLAY_ALL_GREEN pass=4 fail=0`**（s1 75s / 1948 76s / relogin 85s / 1902 111s，
   日志 `/workspace/.tmp/b4b/replay-final`）。
+
+## 15. Batch 6A 执行记录（P3 归位第一批：guild / fuben_room / spring，r331）
+
+**范围与决定**：计划 P3「平铺文件按玩法归位」的第一批，纯搬家零行为变更。用户已拍板：`backups/` 不移出 git、
+不改写历史（留 P6）；冻结边界（§4 / AGENTS §6）一律不动；不重启 9100/19100 主服、不动真机；门禁用新起的干净服与隔离端口。
+
+**一域一 commit**
+
+| commit | 领域 | 搬迁 | 引用改写 |
+|---|---|---|---|
+| `d1a0dc1` | guild | `server/src/guild*.ts` ×15 → `modules/guild/`；`modules/guild.ts` → `modules/guild/index.ts` | `server/src` 内 8 文件 + 21 个探针；`check-modules-wiring` 支持目录化；`check-slot-sync` 改递归 |
+| `d2f9cd7` | fuben | `server/src/fuben{claim,ewai,flow,npc,push,room,stat}.ts` ×7 → `modules/fuben_room/`；`modules/fuben_room.ts` → `modules/fuben_room/index.ts` | `server/src` 内 9 文件 + 16 个探针 |
+| `1c2c506` | spring | 6 文件按 import 归属分散（见下表） | `server/src` 内 8 文件 + 9 个探针 + `check-springfest` 的 `path.join` 口径 |
+
+**spring 归属（按「谁 import 它」定，避免模块之间互相 import）**
+
+| 文件 | 归属 | 依据 |
+|---|---|---|
+| `springharm` / `springpeak` / `springprize` | `modules/activity/` | 只有 `modules/activity.ts` 一个模块 import（`springharm` 另 import `springpeak`，同目录） |
+| `springgift` | `modules/recharge_gift/` | 只有 `modules/recharge_gift.ts` import |
+| `springdaily` | `modules/shared/` | `modules/gm.ts` + `modules/task.ts` 两个模块共用 |
+| `springfest` | `modules/shared/` | `modules/activity.ts` + `modules/recharge_gift.ts` 两个模块共用 |
+
+`modules/activity/`、`modules/recharge_gift/` 目前是「入口仍是 `modules/xxx.ts` + 同域逻辑目录」；等这两个模块自己目录化时
+把入口换成 `index.ts` 即收敛，本批不为统一形态再动它们的入口（那属于后续批次）。
+
+**本批唯一的非 import 改动（必做，否则行为就变了）**：配置表路径字面量 `new URL('../data/config/…', import.meta.url)`
+在文件下沉一层后全部指向 `server/src/modules/data/…`（ENOENT）。guild 10 处、fuben 7 处、spring 5 处把深度 +1，
+指向的仍是 `server/data/…`。修前 `check-guildboss --unit` / `check-guild-war --unit` 实测红，修后 54/54、89/89；
+springdaily 表加载与基线逐字对账一致（`hyRows()` = 36 行、`hyTiers()` = 0）。
+
+**探针口径适配（AGENTS §3.4 先改探针）**
+
+- `check-modules-wiring`：模块单元 = `modules/<名>/index.ts`（未目录化的仍是 `modules/<名>.ts`），仍 `modules=14`；
+  同目录逻辑文件不参与（与目录化前口径一致）。
+- `check-slot-sync`：源码守卫原来平铺扫 `server/src/*.ts` + `modules/*.ts`，目录化后会静默失明，改递归遍历 `server/src`。
+- 其余按路径直接读源码的探针（`check-sweep`、`check-coop-combat`、`check-springfest`、`check-spring-donate`）只改路径串。
+
+**门禁（每域 commit 后各跑一遍，数值全未变）**
+
+- `STRIP_TYPES_OK 211/211`、`MODULE_WIRING_OK modules=14`、`REFACTOR_MAP_OK handlers=1065 modules=14`、
+  `NEGCODE_EMPTY pass=162 fail=0`、`PROTO_COMPAT_FULL_OK blocked_signals=0`、
+  `COVERAGE c2s=1002/1007 s2c=822/846 handlers=1065 sends=1201` + `VERDICT=COVERAGE_GATE_GREEN`、`SLOT_SYNC OK`。
+- 逐字校验：`server/src` 侧 diff 只有 import 行 + 上述 22 处路径字面量（脚本判定「非 import 行」= 22）。
+
+**基线既有红（非本批回归，`e72fc90` worktree 复现）**：`check-guildjintie --unit` 9/11（1952 `intValue`/`reCount`）、
+`check-springdaily --unit` 22/34（首访种子化与 424 口径）。两者都不在全量验收 189 项里。
+
+**未搬 / 保持原样**：`server/src` 根目录仍 **165** 个 `.ts`（本批前 193）；`backups/`、`docs/`、`client-*` 未动；
+`registerHandlers(handlers, 'modules/guild.ts')` 这类注册标签串保持原样（只用于日志/报错定位，改它等于改非 import 字节）；
+`tools/roadmap.mjs` 与探针注释里的历史路径叙述保持原文（属文档文本，不是 import 路径）。
+
+**已知遗留（不阻塞）**：`core/deps.ts` 只 `import type` 了 `FfAllocState`（fuben_room）与 `GlScene`（guild），
+是类型层 `core → modules` 的既有依赖；本批只改路径，未做分层重构。
+
+### 15.1 批次关口（r331，全新隔离 HOT 9100 / OLD 19100，各自独立 world 副本）
+
+- 全量验收：`SUMMARY pass=189 fail=0` → **`ACCEPTANCE_ALL_GREEN`**（189 项全 OK，日志 `/workspace/.tmp/b6a/acc`，
+  `LOG_DIR=/workspace/.tmp/b6a/acc/logs`）。
+- 四样本回放：**`OFFICIAL_REPLAY_ALL_GREEN pass=4 fail=0`**（s1 76s / 1948 75s / relogin 86s / 1902 110s，
+  日志 `/workspace/.tmp/b6a/replay`，各自隔离端口 9320–9323）。
+- WARN 逐行对比 `/workspace/.tmp/b4b/replay-final`：基线 **8** 行 / 本次 **8** 行，**新增 0、消失 0**
+  （s1 / 1948 / 1902 各 1 条 `official-s2c missing in ours`，relogin 1 条同名 + 4 条 `skill … samples in ours n=0`）。
+- 收尾：9100/19100 验收服按 `/proc/<pid>/environ` 的 `PORT=` 精确停掉，无残留 `server/src/index.ts` 进程；
+  `git status` 干净。

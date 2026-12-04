@@ -6,12 +6,13 @@
 
 | 项 | 值 | 更新于 |
 |---|---|---|
-| HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r329 Batch 4B 收官 |
+| HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r331 Batch 6A |
 | 本地服 `index.ts` 行数 | 6,101 | r329 Batch 4B |
-| 模块化进度 | **14 / 14 模块已搬（1065 / 1065 handler，100%）**；`index.ts` 旧 handlers 表已删除，全量走 router | r329 Batch 4B |
+| 模块化进度 | **14 / 14 模块已搬（1065 / 1065 handler，100%）**；`index.ts` 旧 handlers 表已删除，全量走 router；r331 起按玩法目录化 | r331 Batch 6A |
+| 源码布局 | `modules/<域>/index.ts` + 同域逻辑文件：`guild/`（15 逻辑 + 入口）、`fuben_room/`（7 + 入口）已归位；spring 6 个按 import 归属散到 `activity/`3 + `recharge_gift/`1 + `shared/`2；`server/src` 根 `.ts` **165**（r330 前 193） | r331 Batch 6A |
 | 覆盖率 | C2S 1002/1007（99.5%）、S2C 822/846（97.2%），handlers 1065 / sends 1201 | r329（数值未变） |
-| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r329 收官实跑，日志 `/workspace/.tmp/b4b/acc3`） | r329 Batch 4B |
-| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（s1 / 1948 / relogin / 1902，日志 `/workspace/.tmp/b4b/replay-final`） | r329 Batch 4B |
+| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r331 Batch 6A 关口实跑，日志 `/workspace/.tmp/b6a/acc`） | r331 Batch 6A |
+| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（s1 / 1948 / relogin / 1902，日志 `/workspace/.tmp/b6a/replay`；WARN 与 `/workspace/.tmp/b4b/replay-final` 逐行一致，新增 0） | r331 Batch 6A |
 | 未实现唯一号 | 25（其中硬阻塞 20，C 类无行为 5） | r323 基线 |
 
 ## 2. 门禁基线（这几项绿 = 重构健康）
@@ -45,6 +46,11 @@
 | guild | 148 | 1890 | ✅ 已搬 | `f7a7c90`（导出名 `registerGuildHandlers` 避重名） |
 | activity | 184 | 2002 | ✅ 已搬 | `ec067d5` |
 | fuben_room | 165 | 2244 | ✅ 已搬 | `ed07da3`（`1833` 死代码已删，last-wins） |
+
+> r331 Batch 6A 起模块目录化：`modules/<域>/index.ts`（原 `modules/<域>.ts` 整体 git mv）+ 同域逻辑文件。
+> 已归位：`guild/`（`d1a0dc1`，15 个 `guild*.ts`）、`fuben_room/`（`d2f9cd7`，7 个 `fuben*.ts`）、spring 6 个（`1c2c506`，按 import 归属：
+> `activity/`springharm·springpeak·springprize、`recharge_gift/`springgift、`shared/`springdaily·springfest）。纯搬家：handler 体逐字 0 差异，
+> 唯一非 import 改动是 22 处 `new URL('../data/config/…', import.meta.url)` 深度 +1（见 plan §15）。
 
 ## 4. 冻结边界（已知不做 / 做不了，别顺手试）
 
