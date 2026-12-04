@@ -122,7 +122,7 @@ import { isHot, respOnly } from '../../core/proto.ts';
 import { P } from '../../core/proto-adapter.ts';
 import { type PlayerRecord } from '../../core/store.ts';
 import { SCENE_DROP_TTL_MS, attackersOf, sceneAddTimer, sceneMonster, type MonsterState } from '../../core/scene.ts';
-import { applyExp, attrsOf, expGain } from '../../core/progress.ts';
+import { applyExp, attrsOf, expGain, fullParamAttrsOf } from '../../core/progress.ts';
 import { zhanliOf } from '../../core/playerview.ts';
 import { rollDrops } from '../../core/drops.ts';
 import { strenBonus } from '../shared/equip/strengthen.ts';
