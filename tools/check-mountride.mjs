@@ -15,7 +15,7 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const m = await import('../server/src/modules/shared/mountride.ts');
+  const m = await import('../server/src/modules/shared/mount/mountride.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const mk = (over = {}) => ({
@@ -34,11 +34,11 @@ if (UNIT) {
   // —— 表解析（MountSystemData 尾段列序 25 isRide / 27 term / 20 zuoQiRepGet）——
   const all = m.mountRows(mk({ mounts: [] }));
   ck('空坐骑玩家 mountRows 是空数组', Array.isArray(all) && all.length === 0);
-  const goat = (await import('../server/src/modules/shared/mounts.ts')).getMount('5000001');
+  const goat = (await import('../server/src/modules/shared/mount/mounts.ts')).getMount('5000001');
   ck('5000001 可骑（isRide=1）', goat.isRide === 1);
   ck('5000001 永久（term=-1）', goat.term === -1);
   ck('5000001 重复返还 10004x300', !!goat.repGet && goat.repGet.tempId === '10004' && goat.repGet.count === 300);
-  const temp = (await import('../server/src/modules/shared/mounts.ts')).getMount('5000065');
+  const temp = (await import('../server/src/modules/shared/mount/mounts.ts')).getMount('5000065');
   ck('5000065 是 30 天体验坐骑', temp.term === 30);
 
   // —— 等级与载荷 ——

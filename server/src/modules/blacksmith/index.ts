@@ -51,8 +51,8 @@ import {
   hzState,
   hzStr3Of,
 } from './huozhan.ts';
-import { mountActivate, mountUpgrade } from '../shared/mountride.ts';
-import { loadMaJiuLv } from '../shared/mounts.ts';
+import { mountActivate, mountUpgrade } from '../shared/mount/mountride.ts';
+import { loadMaJiuLv } from '../shared/mount/mounts.ts';
 import { equipUseBags, zhanliOf } from '../../core/playerview.ts';
 import { applyExp, attrsOf } from '../../core/progress.ts';
 import { isHot } from '../../core/proto.ts';

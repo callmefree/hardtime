@@ -29,7 +29,7 @@ export interface MountDef {
 }
 
 function readTable(name: string): string[][] {
-  const text = readFileSync(new URL(`../../../data/config/${name}`, import.meta.url).pathname, 'utf8');
+  const text = readFileSync(new URL(`../../../../data/config/${name}`, import.meta.url).pathname, 'utf8');
   const rows = text.split('\n').filter((l) => l.trim());
   return rows.slice(2).map((l) => l.split('`'));
 }
