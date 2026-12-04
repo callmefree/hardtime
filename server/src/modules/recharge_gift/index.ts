@@ -776,3 +776,6 @@ export function registerRechargeGift(deps: ServerDeps): void {
   world = deps.world;
   registerHandlers(handlers, 'modules/recharge_gift.ts');
 }
+
+// P5-1：index 仍需调用，文件末尾 export 保持函数声明行逐字不变。
+export { fundRows };

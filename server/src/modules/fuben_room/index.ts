@@ -2352,3 +2352,6 @@ export function registerFubenRoom(deps: ServerDeps): void {
   world = deps.world;
   registerHandlers(handlers, 'modules/fuben_room.ts');
 }
+
+// P5-1：index 仍需调用，文件末尾 export 保持函数声明行逐字不变。
+export { copyViewOptsOf, fbAllocBattleKey, roomPushId };

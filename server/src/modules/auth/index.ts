@@ -491,3 +491,7 @@ export function registerAuth(deps: ServerDeps): void {
   world = deps.world;
   registerHandlers(handlers, 'modules/auth.ts');
 }
+
+// P5-1：clearLoginTimers/socialBroadcastOnline 仍被 index 的连接关闭路径调用，
+// 以文件末尾 export 保持两个函数声明行逐字不变。
+export { clearLoginTimers, socialBroadcastOnline };
