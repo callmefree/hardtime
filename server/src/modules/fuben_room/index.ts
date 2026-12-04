@@ -22,6 +22,7 @@ import {
   nianShouBody,
   seasonBody,
   teamFubenBody,
+  type CopyViewBody,
   type CopyViewOpts,
   type ScenePeer,
 } from '../shared/fuben/copyscene.ts';
@@ -55,6 +56,7 @@ import {
 import {
   ff348Plan,
   ffAllocApply,
+  ffAllocStateOf,
   ffFollowTarget,
   ffKuafuExpPayload,
   ffMapVerNum,
@@ -67,6 +69,7 @@ import {
   ffSweepReward,
   ffZhanlingRedList,
   teamFubenStatusRowsFor,
+  type FfAllocState,
 } from './fubenflow.ts';
 import { npcStatusPayload } from './fubennpc.ts';
 import {
@@ -95,6 +98,7 @@ import {
 import { fsBody } from './fubenstat.ts';
 import { gmSweepCheck } from '../shared/misc/gmisc.ts';
 import { glDmgOf, glSceneOfMap } from '../guild/guildlong.ts';
+import { guildPeers } from '../guild/guildsync.ts';
 import {
   hjEnter,
   hjInfoPayload,
@@ -103,6 +107,7 @@ import {
   hjOpenNow,
   hjPlayerMap,
   hjPosPayload,
+  hjSceneLeft,
   hjPowerPayload,
   hjSetScene,
   hjTaskClaim,
@@ -128,6 +133,8 @@ import {
   motaBossPayload,
   motaBroadcastPayload,
   motaEmptyState,
+  motaMemberView,
+  motaNoticePayload,
   motaKillRankPayload,
   motaPlayerInfoPayload,
   motaPosPayload,
@@ -135,10 +142,12 @@ import {
   motaSign,
   motaStateOf,
   motaTeamPayload,
+  type MotaPeer,
 } from '../shared/guild/mota.ts';
 import { mpJoin, mpLeave } from '../../core/multiplayer.ts';
 import { mzStatPayload } from './mzstat.ts';
 import { psSet } from '../shared/partner/partnerslot.ts';
+import { onlineIds } from '../social/logic.ts';
 import { applyExp, attrsOf } from '../../core/progress.ts';
 import { isHot } from '../../core/proto.ts';
 import { P } from '../../core/proto-adapter.ts';
@@ -151,6 +160,7 @@ import {
   dealApplies,
   getRoom,
   groupPlayers,
+  isAllReady,
   isMember,
   kickFromRoom,
   leaveRoom,
@@ -196,42 +206,25 @@ let ackCode = null as unknown as ServerDeps['ackCode'];
 let addCangPinItem = null as unknown as ServerDeps['addCangPinItem'];
 let addItemToBag = null as unknown as ServerDeps['addItemToBag'];
 let pushWalletAll = null as unknown as ServerDeps['pushWalletAll'];
+let revivePlayer = null as unknown as ServerDeps['revivePlayer'];
 let boughtFund = null as unknown as ServerDeps['boughtFund'];
 let broadcastCopyViewAt = null as unknown as ServerDeps['broadcastCopyViewAt'];
-let broadcastMota = null as unknown as ServerDeps['broadcastMota'];
-let broadcastRoom = null as unknown as ServerDeps['broadcastRoom'];
 let consumeItems = null as unknown as ServerDeps['consumeItems'];
-let copyViewPayloadFor = null as unknown as ServerDeps['copyViewPayloadFor'];
 let countItem = null as unknown as ServerDeps['countItem'];
 let ctxsOfPlayer = null as unknown as ServerDeps['ctxsOfPlayer'];
 let enterMapAt = null as unknown as ServerDeps['enterMapAt'];
 let equipLvOf = null as unknown as ServerDeps['equipLvOf'];
-let fbAllocLedger = null as unknown as ServerDeps['fbAllocLedger'];
-let fbAllocStateFresh = null as unknown as ServerDeps['fbAllocStateFresh'];
-let fbPlayerOf = null as unknown as ServerDeps['fbPlayerOf'];
-let fubenDissolve = null as unknown as ServerDeps['fubenDissolve'];
-let fubenExit = null as unknown as ServerDeps['fubenExit'];
-let fubenJoin = null as unknown as ServerDeps['fubenJoin'];
-let fubenStart = null as unknown as ServerDeps['fubenStart'];
 let grantFwItem = null as unknown as ServerDeps['grantFwItem'];
 let grantSignItems = null as unknown as ServerDeps['grantSignItems'];
 let guildViews = null as unknown as ServerDeps['guildViews'];
-let hjTeamBody = null as unknown as ServerDeps['hjTeamBody'];
 let hjViewPlayer = null as unknown as ServerDeps['hjViewPlayer'];
 let isCopyMap = null as unknown as ServerDeps['isCopyMap'];
 let leaveRoomInstanceOnExit = null as unknown as ServerDeps['leaveRoomInstanceOnExit'];
 let liveCtxs = null as unknown as ServerDeps['liveCtxs'];
-let maybeLaunchRoom = null as unknown as ServerDeps['maybeLaunchRoom'];
-let motaNoticeOne = null as unknown as ServerDeps['motaNoticeOne'];
-let motaPeerList = null as unknown as ServerDeps['motaPeerList'];
 let motaTickNotice = null as unknown as ServerDeps['motaTickNotice'];
-let motaViewsByIds = null as unknown as ServerDeps['motaViewsByIds'];
-let pushApplyList = null as unknown as ServerDeps['pushApplyList'];
 let pushBag0 = null as unknown as ServerDeps['pushBag0'];
-let pushFubenApply = null as unknown as ServerDeps['pushFubenApply'];
 let pushItemStock = null as unknown as ServerDeps['pushItemStock'];
 let scenePeersOf = null as unknown as ServerDeps['scenePeersOf'];
-let tbReliveExit = null as unknown as ServerDeps['tbReliveExit'];
 let world = null as unknown as ServerDeps['world'];
 
 // ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
@@ -354,6 +347,263 @@ function sendRoomList(ctx: Ctx, uuid: number, mapId: string): void {
   if (msgId === 701) ctx.send(701, body, 0, uuid);
   else ctx.send(301, body, 0, uuid);
   ctx.log(`ROOM LIST ${msgId} map=${mapId || '*'} n=${list.length}`);
+}
+
+// ── P5-4 S5：副本房间域从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
+
+/** 第 83 轮：魔塔同会在线成员（含自己）——1403/1418/1422/1424/1164 的名册与位置来源 */
+function motaPeerList(ctx: Ctx): MotaPeer[] {
+  const gid = ctx.player?.guild?.id ?? '';
+  const peers = gid ? guildPeers(liveCtxs, gid, [ctx]) : [ctx];
+  const out: MotaPeer[] = [];
+  for (const c of peers) {
+    const q = c.player;
+    if (!q) continue;
+    out.push({ player: q as unknown as MotaPeer['player'], x: Number(c.px ?? 0), y: Number(c.py ?? 0), itemFlag: 0 });
+  }
+  return out;
+}
+
+/** 第 170 轮：按 id 取 ViewPlayer——在线用真实视图，离线名册成员用公会成员记录拼最小视图。
+ *  1403{it:1} 只发待审申请人、{it:0} 只发名册，不再把整个在线公会成员都当申请列表
+ *  （旧实现在 >=2 人同时在线时申请红点恒亮）。 */
+function motaViewsByIds(ctx: Ctx, ids: string[]): Record<string, unknown>[] {
+  const want = ids.map(String).filter((x) => x !== '');
+  if (!want.length) return [];
+  const online = guildViews(ctx);
+  const members = ctx.player?.guild?.members ?? [];
+  const out: Record<string, unknown>[] = [];
+  for (const id of want) {
+    const v = online.find((x) => String((x as any)?.playerMsg?.id ?? '') === id);
+    if (v) {
+      out.push(v);
+      continue;
+    }
+    const m = members.find((x) => x.id === id);
+    if (m) out.push(motaMemberView(m) as unknown as Record<string, unknown>);
+  }
+  return out;
+}
+
+/** 第 83 轮：魔塔报名/阶段变化后按公会扇出 1401（GuildMoTaManager.dealMsg_1401 只吃 code=0） */
+function broadcastMota(guildId: string, trigger: Ctx): void {
+  const peers = guildPeers(liveCtxs, guildId);
+  let n = 0;
+  for (const c of peers) {
+    const q = c.player;
+    if (!q) continue;
+    const st = motaStateOf(q);
+    if (!st) continue;
+    c.send(1401, motaActivityPayload(q, st, q.guild?.members.length ?? 1), 0, 0);
+    n++;
+  }
+  if (n) trigger.log('MOTA SYNC -> ' + n + ' peer(s) guild=' + guildId);
+}
+
+/** 1416 只发给当事人（入队成功 / 被拒 / 被移出三类走这里）。 */
+function motaNoticeOne(playerId: string, kind: number, trigger?: Ctx): void {
+  const sid = String(playerId ?? '');
+  if (!P.isHot() || !sid) return;
+  const body = motaNoticePayload(kind, 0);
+  let n = 0;
+  for (const c of ctxsOfPlayer(sid)) if (c.player) { c.push(1416, body, 0, 0); n++; }
+  if (trigger) trigger.log('MOTA NOTICE 1416 one kind=' + kind + ' pid=' + sid + ' -> ' + n);
+}
+
+/** 第 81 轮：副本房间家族的共用动作（784/791/797 在 msgmap 里都没有响应类型，客户端只看 code）。
+ * FubenRoomDlg 监听 S2C_308/309/797 的 0==code 关界面，所以当事人一律补推 S2C_308。 */
+function fubenDissolve(ctx: Ctx, room: RoomState, msgId: number, uuid: number): void {
+  const meId = String(ctx.player?.id ?? '');
+  if (ctx.player && room.leaderId !== meId) return ackCode(ctx, msgId, -1, uuid);
+  ackCode(ctx, msgId, 0, uuid);
+  const peers = roomPeers(liveCtxs, room.roomId, [ctx]);
+  for (const c of peers) {
+    c.roomId = '';
+    c.push(308, { mapId: room.mapId, roomId: room.roomId, playerId: '' }, 0, 0);
+  }
+  removeRoom(room.roomId);
+  ctx.roomId = '';
+  mpLeave(ctx);
+  ctx.log("FUBEN ROOM DISSOLVE " + room.roomId + " by " + (ctx.player?.name ?? '?') + " peers=" + peers.length);
+}
+
+/** 退出房间（自己）或踢人（房主）：离开者收 S2C_308 关界面，房主离队则整房解散。 */
+function fubenExit(ctx: Ctx, room: RoomState, targetId: string, msgId: number, uuid: number): void {
+  const meId = String(ctx.player?.id ?? '');
+  const target = String(targetId || meId);
+  if (!target) return ackCode(ctx, msgId, -1, uuid);
+  if (target !== meId && ctx.player && room.leaderId !== meId) return ackCode(ctx, msgId, -1, uuid);
+  ackCode(ctx, msgId, 0, uuid);
+  const peers = roomPeers(liveCtxs, room.roomId, [ctx]);
+  const { dissolved } = leaveRoom(room, target);
+  for (const c of ctxsOfPlayer(target)) {
+    c.roomId = '';
+    c.push(308, { mapId: room.mapId, roomId: room.roomId, playerId: target }, 0, 0);
+  }
+  if (dissolved) {
+    for (const c of peers) {
+      c.roomId = '';
+      c.push(308, { mapId: room.mapId, roomId: room.roomId, playerId: '' }, 0, 0);
+    }
+    removeRoom(room.roomId);
+    ctx.roomId = '';
+    mpLeave(ctx);
+    ctx.log("FUBEN ROOM DISSOLVE " + room.roomId + " (leader left) peers=" + peers.length);
+    return;
+  }
+  if (target === meId) {
+    ctx.roomId = '';
+    mpLeave(ctx);
+  }
+  broadcastRoom(room, ctx);
+  maybeLaunchRoom(room, ctx);
+  ctx.log("FUBEN ROOM " + msgId + " LEAVE " + room.roomId + " " + target + " (" + room.members.length + "/" + room.playersNum + ")");
+}
+
+/** 房内全员准备就绪后统一切入 `${mapId}#r:${roomId}`（保留 c.roomId）。 */
+function maybeLaunchRoom(room: RoomState, trigger?: Ctx): boolean {
+  if (!room.startedAt || room.launchedAt) return false;
+  const def = getMap(room.mapId);
+  if (!def) return false;
+  if (!isAllReady(room, onlineIds())) return false;
+  room.launchedAt = Date.now();
+  const peers = roomPeers(liveCtxs, room.roomId, trigger ? [trigger] : []);
+  for (const c of peers) {
+    c.roomId = room.roomId;
+    enterMapAt(c, room.mapId, def.x, def.y, 0);
+  }
+  trigger?.log(`ROOM LAUNCH ${room.roomId} map=${room.mapId} peers=${peers.length}`);
+  return true;
+}
+
+/** 开始副本（309/709/797 StartGame）：清准备列表并置 startedAt + join=1，扇通知后刷房态，等全员点准备切图。 */
+function fubenStart(ctx: Ctx, room: RoomState, msgId: number, uuid: number): void {
+  const meId = String(ctx.player?.id ?? '');
+  if (ctx.player && room.leaderId !== meId) return ackCode(ctx, msgId, -1, uuid);
+  room.startedAt = Date.now();
+  room.launchedAt = 0;
+  room.join = 1;
+  room.ready = [];
+  ackCode(ctx, msgId, 0, uuid);
+  const peers = roomPeers(liveCtxs, room.roomId, [ctx]);
+  if (msgId === 309) {
+    for (const c of peers) c.push(309, { mapId: room.mapId, roomId: room.roomId }, 0, 0);
+  } else if (msgId === 709) {
+    for (const c of peers) c.push(709, { mapId: room.mapId, roomId: room.roomId }, 0, 0);
+  } else {
+    for (const c of peers) c.push(797, { mapId: room.mapId, roomId: room.roomId }, 0, 0);
+  }
+  broadcastRoom(room, ctx);
+  ctx.log("FUBEN ROOM START " + room.roomId + " msg=" + msgId + " map=" + room.mapId + " ceng=" + Number(room.ceng ?? 0) + " peers=" + peers.length);
+}
+
+/** 申请/加入（783 带密码加入、785 大秘境申请、322 普通房申请共用）：走 applyToRoom 的统一校验链。
+ * 客户端这三个号都不带响应类型，只判 code；成功后再靠 S2C_303（myApplyStatus）刷按钮态。 */
+function fubenJoin(ctx: Ctx, room: RoomState, d: Record<string, unknown> | null, msgId: number, uuid: number): void {
+  const p = ctx.player;
+  if (!p) return ackCode(ctx, msgId, -1, uuid);
+  const res = applyToRoom(room, p, {
+    pwd: String(d?.pwd ?? ''),
+    iszhuzhan: Number(d?.iszhuzhan ?? 0),
+    magnificationCount: Number(d?.magnificationCount ?? 0),
+  });
+  if (res.code !== 0) {
+    ctx.log("FUBEN ROOM " + msgId + " DENY " + room.roomId + " " + p.name + " reason=" + res.reason);
+    return ackCode(ctx, msgId, res.code, uuid);
+  }
+  if (res.joined) {
+    ctx.roomId = room.roomId;
+    mpJoin(ctx);
+  }
+  ackCode(ctx, msgId, 0, uuid);
+  broadcastRoom(room, ctx);
+  if (!res.joined) pushFubenApply(room);
+  ctx.log("FUBEN ROOM " + msgId + " " + room.roomId + " " + p.name + " -> " + res.reason);
+}
+
+/** 大秘境/普通副本的申请红点走 S2C_786（FubenApplyDlg 只听 786；713 是组队副本那条线）。 */
+function pushFubenApply(room: RoomState): void {
+  const body = { playerInfo: applicantsOf(room) };
+  for (const c of ctxsOfPlayer(room.leaderId)) c.push(786, body, 0, 0);
+}
+
+/**
+ * 第 261 轮：TBC 阵亡面板的「离开」出口（C2S_1502 / C2S_1792，两表都无 req/resp 类型）。
+ * 客户端 TBCEveReliveDlg.onExitClick 在 code==0 时把 net_dead 置回 0 并关面板，所以出口必须
+ * 带 uuid 回一帧（这里复用 enterMapAt 的 S2C_201，与 C2S_214「退出副本」同一条路径）；
+ * 复活本身不带 uuid，避免 22 帧抢走 1502 的回调。
+ */
+function tbReliveExit(msgId: number, ctx: Ctx, uuid: number): void {
+  const p = ctx.player;
+  if (!p) return ackCode(ctx, msgId, -1, uuid);
+  const from = String(p.mapId ?? '');
+  if (ctx.dead) revivePlayer(ctx, 'tb-relive ' + msgId);
+  const back = getMap(String(p.returnMapId ?? '')) ? String(p.returnMapId) : 'm1001';
+  const oldRoom = String(ctx.roomId ?? '');
+  ctx.roomId = undefined;
+  enterMapAt(ctx, back, NaN, NaN, uuid);
+  leaveRoomInstanceOnExit(ctx, oldRoom);
+  if (oldRoom && from !== back) broadcastCopyViewAt(from, oldRoom, String(p.id), String(p.guild?.id ?? ''));
+  ctx.log(`TB RELIVE EXIT ${msgId} from=${from} -> ${back}`);
+}
+
+/** 203 战利品分配台账（第 189 轮 Batch-C2）：一次副本战斗一个 key。
+ *  团队 → room:<roomId>；单刷 → solo:<playerId>:<mapId>。
+ *  只服务 218 的「谁已落定」；真发奖走既有 202，不持久化、重启即清。 */
+const fbAllocLedger = new Map<string, FfAllocState>();
+
+const FB_ALLOC_TTL_MS = 30 * 60 * 1000;
+
+/** 最后一次选择超过 30 分钟就当新战斗（避免上一局残留把 218 点亮）。 */
+function fbAllocStateFresh(key: string): FfAllocState {
+  const st = ffAllocStateOf(fbAllocLedger.get(key));
+  const last = st.picks.reduce((m, x) => (x.at > m ? x.at : m), 0);
+  if (last && Date.now() - last > FB_ALLOC_TTL_MS) {
+    fbAllocLedger.delete(key);
+    return { picks: [] };
+  }
+  return st;
+}
+
+/** A5 接线用：分配面板里的 playerMsg 要走真实玩家档案（world 只有 byId，没有 players Map）。 */
+const fbPlayerOf = (id: string): PlayerRecord | null => world.byId(String(id)) ?? null;
+
+function copyViewPayloadFor(ctx: Ctx): CopyViewBody {
+  return copyViewBody(ctx as unknown as ScenePeer, scenePeersOf(ctx) as unknown as ScenePeer[], copyViewOptsOf(ctx));
+}
+
+/** 幻境战场队伍载荷（S2C_2099 MzTeam）：playerInfo 按队伍顺序取在线成员的 ViewPlayer，
+ * leaderId 恒为队首，time 是本场剩余秒数（客户端 showTeam 直接 setTeamPlayer(e.playerInfo)），mzId = 战场 mapId。 */
+function hjTeamBody(mapId: string, self: PlayerRecord | null | undefined): Record<string, unknown> {
+  const team = hjTeamOf(mapId);
+  const info: unknown[] = [];
+  for (const id of team) {
+    const c = ctxsOfPlayer(id)[0];
+    if (c && c.player) info.push(hjViewPlayer(c.player));
+  }
+  if (!info.length && self) info.push(hjViewPlayer(self));
+  return {
+    playerInfo: info,
+    leaderId: String(team[0] ?? (self ? self.id : '')),
+    time: String(hjSceneLeft(mapId)),
+    mzId: mapId,
+  };
+}
+
+/** 申请列表红点：S2C_713 ApplyRoom 的 playerInfo 非空 → 客户端亮 fubenApply 红点 */
+function pushApplyList(room: RoomState): void {
+  const body = { playerInfo: applicantsOf(room) };
+  for (const c of ctxsOfPlayer(room.leaderId)) c.push(713, body, 0, 0);
+}
+
+/** 把一次房间状态变更扇出给同房间的所有在线连接（外加触发者，例如还没入队的申请人）。
+ * 每个连接拿到的载荷是「按自己算的」——myApplyStatus 只有申请者本人是 1。 */
+function broadcastRoom(room: RoomState, trigger?: Ctx): void {
+  const peers = roomPeers(liveCtxs, room.roomId, trigger ? [trigger] : []);
+  // 房态推送号：大秘境/普通副本房（782 建的）写死 303，其余按协议表选（HOT 703 / OLD 303）
+  const msgId = room.pushId ?? roomPushId();
+  for (const c of peers) c.push(msgId, roomPayload(room, String(c.player?.id ?? '')), 0, 0);
+  trigger?.log(`ROOM SYNC ${room.roomId} -> ${peers.length} peer(s) via S2C_${msgId}`);
 }
 
 const handlers: Record<number, Handler> = {
@@ -2314,45 +2564,31 @@ export function registerFubenRoom(deps: ServerDeps): void {
   addCangPinItem = deps.addCangPinItem;
   addItemToBag = deps.addItemToBag;
   pushWalletAll = deps.pushWalletAll;
+  revivePlayer = deps.revivePlayer;
   boughtFund = deps.boughtFund;
   broadcastCopyViewAt = deps.broadcastCopyViewAt;
-  broadcastMota = deps.broadcastMota;
-  broadcastRoom = deps.broadcastRoom;
   consumeItems = deps.consumeItems;
-  copyViewPayloadFor = deps.copyViewPayloadFor;
   countItem = deps.countItem;
   ctxsOfPlayer = deps.ctxsOfPlayer;
   enterMapAt = deps.enterMapAt;
   equipLvOf = deps.equipLvOf;
-  fbAllocLedger = deps.fbAllocLedger;
-  fbAllocStateFresh = deps.fbAllocStateFresh;
-  fbPlayerOf = deps.fbPlayerOf;
-  fubenDissolve = deps.fubenDissolve;
-  fubenExit = deps.fubenExit;
-  fubenJoin = deps.fubenJoin;
-  fubenStart = deps.fubenStart;
   grantFwItem = deps.grantFwItem;
   grantSignItems = deps.grantSignItems;
   guildViews = deps.guildViews;
-  hjTeamBody = deps.hjTeamBody;
   hjViewPlayer = deps.hjViewPlayer;
   isCopyMap = deps.isCopyMap;
   leaveRoomInstanceOnExit = deps.leaveRoomInstanceOnExit;
   liveCtxs = deps.liveCtxs;
-  maybeLaunchRoom = deps.maybeLaunchRoom;
-  motaNoticeOne = deps.motaNoticeOne;
-  motaPeerList = deps.motaPeerList;
   motaTickNotice = deps.motaTickNotice;
-  motaViewsByIds = deps.motaViewsByIds;
-  pushApplyList = deps.pushApplyList;
   pushBag0 = deps.pushBag0;
-  pushFubenApply = deps.pushFubenApply;
   pushItemStock = deps.pushItemStock;
   scenePeersOf = deps.scenePeersOf;
-  tbReliveExit = deps.tbReliveExit;
   world = deps.world;
   registerHandlers(handlers, 'modules/fuben_room.ts');
 }
 
 // P5-1：index 仍需调用，文件末尾 export 保持函数声明行逐字不变。
 export { copyViewOptsOf, fbAllocBattleKey, roomPushId };
+
+// P5-4 S5：index 仍需调用（连接关闭扇出 / 副本通关结算），文件末尾 export 保持声明行逐字不变。
+export { broadcastRoom, fbAllocStateFresh, fbPlayerOf, maybeLaunchRoom };

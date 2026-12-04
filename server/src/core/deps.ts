@@ -11,11 +11,7 @@
 // 从「modules -> core <- index」退化成「modules <-> index」。
 import type { Ctx, SpawnPoint } from './types.ts';
 import type { ItemRecord, PlayerRecord, World } from './store.ts';
-import type { RoomState } from '../modules/shared/room/rooms.ts';
-import type { CopyViewBody } from '../modules/shared/fuben/copyscene.ts';
 import type { MonsterState } from './scene.ts';
-import type { FfAllocState } from '../modules/fuben_room/fubenflow.ts';
-import type { MotaPeer } from '../modules/shared/guild/mota.ts';
 import type { GjRun } from '../modules/tuoguan/tuoguanstate.ts';
 import type { MotaState } from '../modules/shared/guild/mota.ts';
 import type { Listing } from '../modules/shop/auction.ts';
@@ -31,8 +27,6 @@ export interface ServerDeps {
   pushAttrs(ctx: Ctx, id: string, attrs: { key: number; value: string }[], uuid?: number): void;
   /** 换图/传送统一入口（含场景加入、S2C_201、视野重播等后置动作）。 */
   enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid?: number): void;
-  /** 房间扇出：房间成员全体推 S2C_303/304 等（index.ts 的 broadcastRoom）。 */
-  broadcastRoom(room: RoomState, trigger?: Ctx): void;
 
   // ── Batch 1 / gm 起用：带 code 的回执与钱包/背包后置推送 ──────────────────────────
   /** 带 code 的回执：code=0 等价 ctx.ack，非 0 走 ctx.push(msgId, null, code, uuid)（index.ts 的 ackCode）。 */
@@ -137,44 +131,10 @@ export interface ServerDeps {
   // ── Batch 4A / fuben_room 起用：房间生命周期、副本视图扇出、魔塔/年兽/战利品台账 ──
   /** 副本视图扇出到指定房间（playerId/guildId 为空表示全房间/全公会）。 */
   broadcastCopyViewAt(mapId: string, roomId: string, playerId?: string, guildId?: string): void;
-  /** 魔塔状态扇出（guildId 为空时按全局）。 */
-  broadcastMota(guildId: string, trigger: Ctx): void;
-  /** 副本视野载荷（S2C_200/203 的 body）。 */
-  copyViewPayloadFor(ctx: Ctx): CopyViewBody;
-  /** 战利品分配台账（进程内，重启即清）。 */
-  fbAllocLedger: Map<string, FfAllocState>;
-  /** 取台账并按 30 分钟 TTL 判新战斗。 */
-  fbAllocStateFresh(key: string): FfAllocState;
-  /** 分配面板用的真实玩家档案（world 只有 byId）。 */
-  fbPlayerOf(id: string): PlayerRecord | null;
-  /** 副本解散（清房间 + 扇出）。 */
-  fubenDissolve(ctx: Ctx, room: RoomState, msgId: number, uuid: number): void;
-  /** 退出副本房间（targetId 为空表示自己退）。 */
-  fubenExit(ctx: Ctx, room: RoomState, targetId: string, msgId: number, uuid: number): void;
-  /** 加入副本房间（含申请/直入两条路径）。 */
-  fubenJoin(ctx: Ctx, room: RoomState, d: Record<string, unknown> | null, msgId: number, uuid: number): void;
-  /** 开本（全员就绪后切图）。 */
-  fubenStart(ctx: Ctx, room: RoomState, msgId: number, uuid: number): void;
-  /** 幻境战场队伍载荷（S2C_2099 MzTeam）。 */
-  hjTeamBody(mapId: string, self: PlayerRecord | null | undefined): Record<string, unknown>;
   /** 副本图判定（f1001 普通副本 / fmj1001 大秘境）。 */
   isCopyMap(mapId: string): boolean;
   /** 离开房间实例（切图/退本时清实例与视野）。 */
   leaveRoomInstanceOnExit(ctx: Ctx, oldRoomId: string): void;
-  /** 房间到齐后统一切图，返回是否真的开本。 */
-  maybeLaunchRoom(room: RoomState, trigger?: Ctx): boolean;
-  /** 魔塔公告单发（kind 决定文案）。 */
-  motaNoticeOne(playerId: string, kind: number, trigger?: Ctx): void;
-  /** 魔塔同场对手列表。 */
-  motaPeerList(ctx: Ctx): MotaPeer[];
-  /** 按 id 批量取魔塔对手视图。 */
-  motaViewsByIds(ctx: Ctx, ids: string[]): Record<string, unknown>[];
-  /** 申请列表扇出（房主视角）。 */
-  pushApplyList(room: RoomState): void;
-  /** 副本申请列表扇出。 */
-  pushFubenApply(room: RoomState): void;
-  /** TBC 复活退出（msgId 决定回哪个号）。 */
-  tbReliveExit(msgId: number, ctx: Ctx, uuid: number): void;
   // ── Batch 4B / combat_scene 起用：战斗结算常量、场景同屏扇出、托管/挂机、PK 回放 ──
   /** 暴击率（环境变量 CRIT_RATE，默认 0.007）。 */
   CRIT_RATE: number;
