@@ -35,7 +35,7 @@ function pairs(cell: string): [string, number][] {
 }
 
 function readRows(file: string, skipVer = false): string[][] {
-  const raw = readFileSync(new URL(`../data/config/${file}`, import.meta.url).pathname, 'utf8');
+  const raw = readFileSync(new URL(`../../../data/config/${file}`, import.meta.url).pathname, 'utf8');
   const lines = raw.split('\n').filter((l) => l.trim());
   const header = lines[0].split('`').map((h) => h.trim());
   const rows = lines.slice(2).map((l) => l.split('`'));

@@ -96,7 +96,7 @@ import { addGuildLog, donateDayOf, donateRowOf, guildDonate, guildInfoPayload, g
 import { guildLogPayload, guildLongInfoPayload, guildLongReadyPayload, guildWarDetailPayload } from './modules/guild/guildinfo.ts';
 import { cardsPayload, getCard, lvCostOf } from './cards.ts';
 import { loadFundData } from './fund.ts';
-import { springGifts, passRows } from './springgift.ts';
+import { springGifts, passRows } from './modules/recharge_gift/springgift.ts';
 import { signDaily, signTotal, dailyState, totalState, maxSignDay, today, qdDailyRows, qdTotalRows } from './signin.ts';
 import { getBox, rollBox } from './boxes.ts';
 import { getItem, healOf, buffHealOf } from './items.ts';
@@ -254,7 +254,7 @@ import { fsBody, fsDie, fsHit, fsReset } from './modules/fuben_room/fubenstat.ts
 import { alipayActivitiesPayload, alipayPcRewardPayload, dxActivitiesPayload, wxActivitiesPayload } from './platformactivities.ts';
 import { adReceiptPayload, alipayClaim, alipayPcClaim, dxDesktopClaim, wxClubClaim, wxInviteBind, zunxiangPayload as zunxiangListPayload } from './platad.ts';
 import { dspAwardsOf, dspBindInvite, dspChooseVocation, dspDaoshiClaim, dspDaoshiPayload, dspDaoshiProgressPushes, dspDaoshiRowPayload, dspFuliClaim, dspFuliPayload, dspInviteCode, dspInviteCodeValid, dspInvitePayload, dspInvitedCountOf, dspResolveCode } from './fwdsp.ts';
-import { prizeIdPayload, zhuanPanPayload, zhuanPanResetPayload } from './springprize.ts';
+import { prizeIdPayload, zhuanPanPayload, zhuanPanResetPayload } from './modules/activity/springprize.ts';
 import { dreamPanelPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } from './mainmanager.ts';
 import { corraActivatePayload, corraCarryPayload, corraListPayload, daTingRolePayload } from './qqhall.ts';
 import { afBody, afDrawApply, afDrawPlan, afLeijiClaim, afReset, afStarApply, afStarPlan, afStateOf } from './aprilfools.ts';
@@ -315,9 +315,9 @@ import {
 import {
   zhBind, zhBindPayload, zhClaim, zhInfoPayload, zhReward,
 } from './zhaohui.ts';
-import { springPeakTaskClaim, springRankPayload } from './springpeak.ts';
-import { sfAccepttask, sfCjbCostOf, sfCjbResp, sfCjbUnlock, sfDonateApply, sfDonateQuote, sfExchangeApply, sfExchangeCurrency, sfGiftClaim756, sfGrantKind, sfNewYearInfo, sfQuestList757, sfRechargeOf } from './springfest.ts';
-import { hyAddHyd, hyAddTask, hyClaim, hyPanel } from './springdaily.ts';
+import { springPeakTaskClaim, springRankPayload } from './modules/activity/springpeak.ts';
+import { sfAccepttask, sfCjbCostOf, sfCjbResp, sfCjbUnlock, sfDonateApply, sfDonateQuote, sfExchangeApply, sfExchangeCurrency, sfGiftClaim756, sfGrantKind, sfNewYearInfo, sfQuestList757, sfRechargeOf } from './modules/shared/springfest.ts';
+import { hyAddHyd, hyAddTask, hyClaim, hyPanel } from './modules/shared/springdaily.ts';
 // 第 290 轮（Slice 5）：每日任务（TaskData.type=3）台账，独立于 p.tasks，见 server/src/dailytask.ts。
 import { dailyClaim, dailyOnEvent, dailyOnKill } from './dailytask.ts';
 // 第 195 轮：追赶助力 2061–2064（TbJiaSuTaskData 35 行 + TbMeiRiGiftData 7 档，仅 HOT 有 resp）
@@ -335,7 +335,7 @@ function zhanLingBody(p: any) {
   if (!isHot()) delete body.period;
   return body;
 }
-import { springHarmBody, springPeakGiftGrant, springPeakGiftPayload } from './springharm.ts';
+import { springHarmBody, springPeakGiftGrant, springPeakGiftPayload } from './modules/activity/springharm.ts';
 // 第 175 轮：名人堂 Hof 621 / 622 / 624
 import { hofClaim, hofInfoPayload, hofPayload, hofViewPayload } from './hof.ts';
 // 第 182 轮：技能方案（SkillOrderData typeValue=2 / Custom）切换 196 + 改名 198 + 登录 skillTalentSet

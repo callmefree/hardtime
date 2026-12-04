@@ -18,7 +18,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- 纯逻辑单测 ----
 if (UNIT) {
-  const { zhuanPanPayload, prizeIdPayload, zhuanPanResetPayload } = await import('../server/src/springprize.ts');
+  const { zhuanPanPayload, prizeIdPayload, zhuanPanResetPayload } = await import('../server/src/modules/activity/springprize.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const p = zhuanPanPayload();

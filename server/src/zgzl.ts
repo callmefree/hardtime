@@ -25,7 +25,7 @@
  */
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from './store.ts';
-import { hyStateOf } from './springdaily.ts';
+import { hyStateOf } from './modules/shared/springdaily.ts';
 
 const SEP = String.fromCharCode(96);
 const CN_OFFSET = 8 * 3600 * 1000;

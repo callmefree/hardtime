@@ -25,7 +25,7 @@
  * 仍全部只读；这些号的载荷不变量见文件末尾「第 130 轮」注释块。
  */
 import { readFileSync } from 'node:fs';
-import { sfBagCount, sfBagSpend } from './springfest.ts';
+import { sfBagCount, sfBagSpend } from './modules/shared/springfest.ts';
 
 const SEP = '\u0060';
 type Row = Record<string, string>;

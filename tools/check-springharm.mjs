@@ -22,7 +22,7 @@ function fakePlayer(id, lv, extra) {
 }
 
 if (UNIT) {
-  const { springHarmRows, springHarmBody, springPeakGiftPayload, springPeakGiftClaim, SPRING_RANK_IDS } = await import('../server/src/springharm.ts');
+  const { springHarmRows, springHarmBody, springPeakGiftPayload, springPeakGiftClaim, SPRING_RANK_IDS } = await import('../server/src/modules/activity/springharm.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const peers = [

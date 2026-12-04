@@ -13,15 +13,15 @@
 // 榜单行必须非空（SpringManager.dealMsg_2042 直接遍历 n.rankList）；
 // topData 必须非空（refreshTopThree 会 .find + 读 playerMsg.name）。
 import fs from 'node:fs';
-import { rcStateOf } from './recharge.ts';
-import type { PlayerRecord } from './store.ts';
+import { rcStateOf } from '../../recharge.ts';
+import type { PlayerRecord } from '../../store.ts';
 
 const SEP = '\u0060';
 const tableCache: Record<string, string[][]> = {};
 
 function readTable(name: string): string[][] {
   if (tableCache[name]) return tableCache[name];
-  const url = new URL('../data/config/' + name + '.txt', import.meta.url);
+  const url = new URL('../../../data/config/' + name + '.txt', import.meta.url);
   const text = fs.readFileSync(url, 'utf8').replace(/\r\n/g, '\n');
   const rows = text.split('\n').filter((l) => l.length > 0).slice(2).map((l) => l.split(SEP));
   tableCache[name] = rows;

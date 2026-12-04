@@ -6,8 +6,8 @@ import { readFileSync } from 'node:fs';
 
 const UNIT = process.argv.includes('--unit');
 const R = await import('../server/src/returnactivity.ts');
-const SP = await import('../server/src/springpeak.ts');
-const SH = await import('../server/src/springharm.ts');
+const SP = await import('../server/src/modules/activity/springpeak.ts');
+const SH = await import('../server/src/modules/activity/springharm.ts');
 
 if (UNIT) {
   const checks = [];

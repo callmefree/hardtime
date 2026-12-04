@@ -14,7 +14,7 @@ const UNIT = process.argv.includes('--unit');
 const NOW = Date.UTC(2026, 10, 18, 6, 0, 0);
 
 if (UNIT) {
-  const S = await import('../server/src/springdaily.ts');
+  const S = await import('../server/src/modules/shared/springdaily.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
 

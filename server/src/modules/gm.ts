@@ -28,7 +28,7 @@ import { getMonster } from '../monsters.ts';
 import { gjCapDefaultMs, gjStart } from '../tuoguanstate.ts';
 import { gmAllowed, gmAuctionServerIds, gmBossStatus, gmCardCollectState, gmCommandAllow, gmDeathSnapshot, gmEquipTabValid, gmFeedbackCheck, gmFeedbackTypeValid, gmGiftCodeCheck, gmKnownCommands, gmLockToggleReq, gmMoveApply, gmMoveParse, gmNameCheck, gmNameTypeValid, gmParseCommand } from '../gmisc.ts';
 import { hgAdd } from '../hgact.ts';
-import { hyAddTask } from '../springdaily.ts';
+import { hyAddTask } from './shared/springdaily.ts';
 import { hytAdd, hytReset } from '../hytask.ts';
 import { isHot } from '../proto.ts';
 import { MAX_STREN_LV, STREN_PARTS, strenBonusSplit } from '../strengthen.ts';

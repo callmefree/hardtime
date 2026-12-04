@@ -44,8 +44,8 @@ import {
   sfGiftClaim756,
   sfQuestList757,
   sfRechargeOf,
-} from '../springfest.ts';
-import { passRows, springGifts } from '../springgift.ts';
+} from './shared/springfest.ts';
+import { passRows, springGifts } from './recharge_gift/springgift.ts';
 import {
   tbcExchangeBuy,
   tbcGiftBuy,

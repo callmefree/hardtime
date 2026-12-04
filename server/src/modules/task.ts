@@ -33,7 +33,7 @@ import {
   hyAddTask,
   hyClaim,
   hyPanel,
-} from '../springdaily.ts';
+} from './shared/springdaily.ts';
 import {
   TASK_COMPLETE,
   TASK_PASSED,

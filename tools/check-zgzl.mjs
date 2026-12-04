@@ -6,7 +6,7 @@ if (!process.argv.includes('--unit') && process.argv.length > 2) {
 }
 
 const m = await import('../server/src/zgzl.ts');
-const hy = await import('../server/src/springdaily.ts');
+const hy = await import('../server/src/modules/shared/springdaily.ts');
 const checks = [];
 const ck = (tag, name, cond) => checks.push([tag, name, !!cond]);
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);

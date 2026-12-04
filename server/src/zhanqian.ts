@@ -247,7 +247,7 @@ export function zqReset(p: PlayerRecord | null | undefined): number {
  *    证明购买，宁可让玩家充值链路走不通，也不凭空发奖。
  * ==========================================================================*/
 
-import { hyStateOf } from './springdaily.ts';
+import { hyStateOf } from './modules/shared/springdaily.ts';
 
 export interface ZqTaskRow {
     id: string;

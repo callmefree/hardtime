@@ -14,7 +14,7 @@
  *   - 签到第 N 天同样按首次进入起算的自然日解锁（1..7）。
  */
 import { readFileSync } from 'node:fs';
-import { hyStateOf } from './springdaily.ts';
+import { hyStateOf } from './modules/shared/springdaily.ts';
 
 const SEP = '\u0060';
 type Row = Record<string, string>;

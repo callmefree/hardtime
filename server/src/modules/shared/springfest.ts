@@ -46,7 +46,7 @@ function table(name: string): Tbl {
   const cols = new Map<string, number>();
   const rows: string[][] = [];
   try {
-    const lines = readFileSync(new URL('../data/config/' + name + '.txt', import.meta.url), 'utf8').split(NL);
+    const lines = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8').split(NL);
     (lines[0] || '').split(SEP).forEach((h, i) => cols.set(h.trim(), i));
     for (let i = 2; i < lines.length; i++) {
       const f = lines[i].replace(CR, '').split(SEP);

@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const MOD = path.join(HERE, '..', 'server', 'src', 'springfest.ts');
+const MOD = path.join(HERE, '..', 'server', 'src', 'modules', 'shared', 'springfest.ts');
 const SRC = fs.readFileSync(MOD, 'utf8');
 const G = await import(MOD);
 

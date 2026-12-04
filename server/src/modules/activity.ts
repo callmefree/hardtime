@@ -170,10 +170,10 @@ import {
   sfDonateApply,
   sfDonateQuote,
   sfNewYearInfo,
-} from '../springfest.ts';
-import { springHarmBody, springPeakGiftGrant, springPeakGiftPayload } from '../springharm.ts';
-import { springPeakTaskClaim, springRankPayload } from '../springpeak.ts';
-import { prizeIdPayload, zhuanPanPayload, zhuanPanResetPayload } from '../springprize.ts';
+} from './shared/springfest.ts';
+import { springHarmBody, springPeakGiftGrant, springPeakGiftPayload } from './activity/springharm.ts';
+import { springPeakTaskClaim, springRankPayload } from './activity/springpeak.ts';
+import { prizeIdPayload, zhuanPanPayload, zhuanPanResetPayload } from './activity/springprize.ts';
 import {
   tbcExchangePayload,
   tbcNianDonate,

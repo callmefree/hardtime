@@ -10,7 +10,7 @@
  * 日切（UTC+8）重置当日台账但保留本轮累计。
  */
 import * as Z from '../server/src/zhanqian.ts';
-import { hyAddTask } from '../server/src/springdaily.ts';
+import { hyAddTask } from '../server/src/modules/shared/springdaily.ts';
 
 const NOW = Date.UTC(2026, 10, 19, 12, 0, 0);
 const DAY = 86400e3;
