@@ -136,14 +136,6 @@ export interface ServerDeps {
   /** 离开房间实例（切图/退本时清实例与视野）。 */
   leaveRoomInstanceOnExit(ctx: Ctx, oldRoomId: string): void;
   // ── Batch 4B / combat_scene 起用：战斗结算常量、场景同屏扇出、托管/挂机、PK 回放 ──
-  /** 暴击率（环境变量 CRIT_RATE，默认 0.007）。 */
-  CRIT_RATE: number;
-  /** 暴击倍率（固定 1.5）。 */
-  CRIT_MUL: number;
-  /** 仇恨超时毫秒（固定 30000）。 */
-  HATE_MS: number;
-  /** 全局时间缩放（环境变量 TIME_SCALE，默认 1）。 */
-  TIME_SCALE: number;
   /** 战场同图连接（except 为排除者）。 */
   bfScenePeers(mapId: string, except?: Ctx): Ctx[];
   /** 当前图存活 boss 的 id 列表。 */

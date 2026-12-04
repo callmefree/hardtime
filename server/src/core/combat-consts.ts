@@ -1,0 +1,55 @@
+// 战斗/AI 常量簇（P5-4 S6：从 index.ts 原样下沉，index 与 modules/combat_scene 共用同一份）。
+// 声明行逐字保留，末尾统一 export（AGENTS §2.11）。
+const TIME_SCALE = Math.max(0.1, Number(process.env.TIME_SCALE ?? 1));
+const AI_TICK = Number(process.env.AI_TICK ?? 1000);
+// 索敌半径取 MonsterData.alertDistance，但夹在 2.5~5 格：官方表里 lv1 怪 alertDistance=10（单位应比格子大），
+// 直接照搬会让一进图的怪全部冲过来。视觉距离用 AGGRO_VISION 控制「多远的怪才会被推送移动」。
+const AGGRO_MIN = 2.5;
+const AGGRO_MAX = 5;
+const AGGRO_VISION = 12;
+const PATROL_RADIUS = 4;
+const ATTACK_RANGE = 1.6;
+// 战斗状态维持时间：打人或被打都续期，期间跑出索敌半径仍会追
+const HATE_MS = 30000;
+// 战斗手感：暴击倍率/概率与击退像素
+// r294：官服实测 CRIT 率 0.65%（48/7398 actor，20261124-s1）；旧值 0.2 是本地设计值。CRIT_RATE=1 仍可强制暴击自测
+const CRIT_RATE = Number(process.env.CRIT_RATE ?? 0.007);
+const CRIT_RATE_MONSTER = Number(process.env.CRIT_RATE_MONSTER ?? 0.1);
+const CRIT_MUL = 1.5;
+// KNOCK_DISP 已废弃（r294 官服对拍：官服 Actor 从不发 dispX/dispY，击退表现官服不存在）
+const MONSTER_SKILL = '23001001'; // SkillData 里「近身攻击（怪物近身攻击）」
+const MONSTER_HIT = 4;
+// r292：官服风格怪实例 id 序号（M900001 起，避开官服抓包见过的 787388 等）
+// MON_SEQ 已废弃（r292：合成怪 id 改为点位稳定序号 M<300000+i>，见 spawnForMap）
+
+/* ================= 第 266 轮：AOI 刷怪（可玩性硬伤） =================
+ * 问题（真机实测）：server/data/spawns.json 的坐标是自拟的（MonsterPointData 没有坐标列），
+ *   与玩家真实落点相差 20~40 格；屏幕半宽只有 ~7.5 格、半高 ~13 格 ⇒ 进图看不到任何野怪，
+ *   而那些怪在远处照常索敌追打，玩家只看到自己莫名掉血。
+ * 改法：野外图（spawns.json 有键、且不是副本/活动/剧情/公会龙/魔塔）不再按固定点位摆怪，
+ *   改成围绕玩家环形刷新 + 每 AI tick 按需补怪 + 杀完在玩家附近重生，保证「屏幕里始终有怪」。
+ * 所有半径单位为逻辑格（1 格 = 60px，见 client-js/GlobalConfig 的 CELL_WIDTH）。
+ */
+const AOI_KEEP = 3;         // 玩家周围要维持的活怪数量（3 只够打，不再一进图被 5 只围死）
+const AOI_NEAR = 9;         // 计入「附近」的判定半径（≈ 可见范围）
+// 环半径按「真机相机可视范围」定：玩家精灵在屏幕上偏上，可视约 ±5.5 格（横）/±6.5 格（纵）。
+// 5.5~8.5 时怪的坐标落在可视边界外（日志 AOI MON … d=6.1 却看不到），所以收到 3.0~5.0；
+// 主动索敌已改成「贴身 2.5 格或被打过」才追人（见 aiStep），3 格环不会再一进图被围死。
+const AOI_RING_MIN = 3.0;   // 刷新环内半径（别刷在脸上）
+const AOI_RING_MAX = 5.0;   // 刷新环外半径（保证在屏幕内可见）
+// 同时索敌的怪物上限：超过这个数量的怪保持巡逻，不一起扑上来
+const AGGRO_MAX_HOSTILE = 2;
+// 第 267 轮修正：AOI 野外图的「贴身索敌」半径（格）。怪已经被刷在 3~5 格、屏内可见，
+// 走到 2.5 格内就会被咬——这是「看得见的怪才会咬人」的可玩口径；非 AOI 图（副本/活动/
+// 剧情/公会龙/魔塔）仍按 MonsterData 的配置射程索敌，否则 Boss 永远不出手。
+const AOI_AGGRO_R = 2.5;
+const AOI_RECYCLE = 22;     // 更远的怪直接搬到玩家身边复用，不新增实体
+// 客户端量纲（client-js/MapManager.ts addMonster：setValue(net_speed, moveSpeed/100)；
+// Thing.ts doAction：时长 = 像素距离 / net_speed）⇒ 线上值 100 = 1 格/60ms 级别，
+// 之前写死 100 让怪像瞬移；服务端 AI 每 2s 走 1 格（60px）⇒ 线上值 3 才与 AI 步长同步。
+const MONSTER_SPEED_WIRE = 3;
+// r301 官服实测：官方实例图怪 moveSpeed=25（MonsterData.moveSpeed 0.25 × 100，17/22 帧全部 25/32 样本）。
+//   AOI 合成图怪走 AOI 环节流（AI 步长同步口径）保持 3；官方实例图的 17/22 帧按官服值发。
+const MONSTER_SPEED_WIRE_OFFICIAL = 25;
+
+export { TIME_SCALE, AI_TICK, AGGRO_MIN, AGGRO_MAX, AGGRO_VISION, PATROL_RADIUS, ATTACK_RANGE, HATE_MS, CRIT_RATE, CRIT_RATE_MONSTER, CRIT_MUL, MONSTER_SKILL, MONSTER_HIT, AOI_KEEP, AOI_NEAR, AOI_RING_MIN, AOI_RING_MAX, AGGRO_MAX_HOSTILE, AOI_AGGRO_R, AOI_RECYCLE, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL };

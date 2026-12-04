@@ -8,6 +8,7 @@
 import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
+import { CRIT_MUL, CRIT_RATE, HATE_MS, TIME_SCALE } from '../../core/combat-consts.ts';
 import { isActFuBen } from '../shared/activity/actfuben.ts';
 import { a7BfMatchEndPayload, a7BfNoticePayload } from '../shared/activity/actpush7.ts';
 import {
@@ -165,11 +166,7 @@ function rng(): number {
 }
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
-let CRIT_MUL = null as unknown as ServerDeps['CRIT_MUL'];
-let CRIT_RATE = null as unknown as ServerDeps['CRIT_RATE'];
-let HATE_MS = null as unknown as ServerDeps['HATE_MS'];
 let SPAWNS = null as unknown as ServerDeps['SPAWNS'];
-let TIME_SCALE = null as unknown as ServerDeps['TIME_SCALE'];
 let ackCode = null as unknown as ServerDeps['ackCode'];
 let addItemToBag = null as unknown as ServerDeps['addItemToBag'];
 let armGuaJiStop = null as unknown as ServerDeps['armGuaJiStop'];
@@ -1656,11 +1653,7 @@ const handlers: Record<number, Handler> = {
 };
 
 export function registerCombatScene(deps: ServerDeps): void {
-  CRIT_MUL = deps.CRIT_MUL;
-  CRIT_RATE = deps.CRIT_RATE;
-  HATE_MS = deps.HATE_MS;
   SPAWNS = deps.SPAWNS;
-  TIME_SCALE = deps.TIME_SCALE;
   ackCode = deps.ackCode;
   addItemToBag = deps.addItemToBag;
   armGuaJiStop = deps.armGuaJiStop;
