@@ -618,3 +618,26 @@ Stage 0 结果记录：
 - **踩坑（已写入 AGENTS §2.12）**：① 搬迁审计只比「index 顶层声明」，漏了 index 从别处 import 的符号 → 首轮 acceptance 4 片全崩（173/189；`strengthVerPayload` 运行期 `csStrengthVerList is not defined`）。新增 `/workspace/.tmp/b9d/check-imports.mjs` 对 22 块做自由标识符审计，`IMPORT_AUDIT_OK` 后才复跑。② 搬走 `taskEnvOf` 打断了 `check-tuoguanpersist` 的切片尾锚点（2.2MB 假红），改锚点后 20/20。③ `check-move.mjs` 的 commentStart 会把插入段头并进函数块 ⇒ 段头后必须留空行。
 - **门禁**：每 commit §4.1 七项 + `gate:static` + `npm test` 477/477 + 启动烟测（HOT，world 副本 `/workspace/.tmp/b9d/world-smoke.json`，`listening 0.0.0.0:9399`）。批次并行验收 **189/189 ACCEPTANCE_ALL_GREEN**（`/workspace/.tmp/b9d/acc-parallel3`，wall 315s）；回放 **4/4 OFFICIAL_REPLAY_ALL_GREEN**（seed 42，`/workspace/.tmp/b9d/replay`）；WARN 行与 `/workspace/.tmp/b6a/replay` 逐行相同（1/1/5/1 条，WARN 段 md5 `4d338fe9`/`4d338fe9`/`6e4d3c80`/`549eceef`，diff 为空）。
 - **数字**：`STRIP_TYPES_OK 217/217`、`MODULE_WIRING_OK modules=14`、`COVERAGE_GATE_GREEN handlers=1065 sends=1201`、`REFACTOR_MAP_OK handlers=1065 modules=14`、`PROTO_COMPAT_FULL_OK blocked_signals=0`、`PROTO_ADAPTER_OK ISHOT_RATCHET direct=394 baseline=394`、`DEP_SURFACE fields=92 dead=0 one_use=43 multi=49 refs=536 deps_lines=231`。
+
+### 22.11 r344 Batch 9E 实际执行（P5-4 续 = S4 + pushExtend 服务化）
+
+- **结果**：`ServerDeps` 92 → **80** 字段（S4 −12；S6 `pushExtend` → `loginBatch` 净 0）；`core/deps.ts` 231 → **209** 行；`server/src/index.ts` 4,770 → **4,200** 行（−570）；`modules/guild/index.ts` 1,890 → **2,123** 行；新增 `modules/shared/auth/loginbatch.ts` **439** 行；`npm test` 477 → **481**。
+- **5 个 commit**（一组一个 commit）：
+
+| 组 | commit | 内容 | 规模 |
+|---|---|---|---|
+| S4 公会 | `4bf7ada` | 12 个公会域 dep 下沉 `modules/guild/index.ts`：broadcastGuildLong / broadcastGuildMine / broadcastGuildRoomDetail / broadcastGuildWar / changeGuildRank / glAroundReq / glJoinReq / glKickReq / glPartnerReq / glQuitReq / glRoomReq / glStartReq；逐字搬，deps 92→80 | index 4,770→4,456（−314），guild +233 |
+| S6 登录批 | `bfafe63` | `pushExtend` + `scheduleLoginBatch` 下沉 `modules/shared/auth/loginbatch.ts`，导出 `loginBatch` 服务对象；`registerLoginBatch(api)` 注入 21 个 index 私有 helper；auth/bag_equip 改调 `deps.loginBatch.pushExtend`；新增 4 条 node:test + 改前基线 fixture | index 4,456→4,200（−256），deps 209 行，loginbatch 439 行 |
+| 探针适配 | `eacf95c` | `check-tuoguanpersist` P5 尾锚点 `pushExtend` → `const wss = new WebSocketServer`（pushExtend 已不在 index） | 3 行 |
+| 探针/测试适配 | `7dcc264` | `check-recharge-unit` 登录首充台账守卫从 handler 表扩到全 `server/src`（`apShouChongLogin(rcLoginLedger(p))` 已进 loginbatch）；login-batch 测试在无 `server/data` 的干净树 skip | 17+/10− |
+
+- **逐字校验**：`/workspace/.tmp/b9e/check-guild-move.mjs` 以 `1fba80b:index.ts` 为基线，12 个公会函数 **12/12 VERBATIM_OK**；`/workspace/.tmp/b9e/check-login-verbatim.mjs` 以 `4bf7ada:index.ts` 为基线，`scheduleLoginBatch`（39 行）/`pushExtend`（280 行）**2/2 VERBATIM_OK**。
+- **自由标识符审计（§2.12）**：`/workspace/.tmp/b9e/audit-guild.mjs` → `GUILD_AUDIT_OK 12/12`；`/workspace/.tmp/b9e/audit-loginbatch.mjs` → `LOGINBATCH_AUDIT_OK 2/2`。审计把属性名、对象字面量键、TS 类型关键字、箭头/解构参数剔除后，未解析标识符为 0。
+- **S4 边界**：`guildViews` 与 `broadcastGuildState` 仍留 deps（fuben_room/social 也在用）；12 个函数改住 `guild/index.ts` 末尾，直接使用模块内既有 dep 绑定（ackCode/liveCtxs/world/enterMapAt/guildViews/broadcastGuildState），不新增字段。index 侧只保留 `glSceneOfMap` 一个 guildlong import。
+- **S6 帧不变**：`pushExtend` 的 280 行函数体逐字搬运；`scheduleLoginBatch` 的 4 个定时器（1200/1400/1800/1800ms）与 5 帧（72 / 482 / 1336×2 / 1867）逐字保留。`test/unit/login-batch.test.mjs` 以改前录制的 `test/fixtures/login-batch-baseline.json` 为基线，断言 msgId/body/code/uuid/delay 全等，并覆盖「请求已覆盖的号/type 跳过」「无 player 不排批」「重排先清 pendingBatch」；干净树 4 条自动 skip（与 behavior 测试同口径）。
+- **门禁**：每 commit §4.1 七项 + `gate:static` + `npm test` + 启动烟测（HOT/OLD 均 `listening`，world 副本 `/workspace/.tmp/b9e/world-smoke*.json`）。最终数字：`STRIP_TYPES_OK 218/218`、`MODULE_WIRING_OK modules=14`、`COVERAGE_GATE_GREEN handlers=1065 sends=1201`、`REFACTOR_MAP_OK handlers=1065 modules=14`、`PROTO_COMPAT_FULL_OK blocked_signals=0`、`PROTO_ADAPTER_OK ISHOT_RATCHET direct=394 baseline=394`、`DEP_SURFACE fields=80 dead=0 one_use=31 multi=49 refs=512 deps_lines=209`、`npm test 481/481`（干净树 346 pass / 9 skip / 0 fail）。
+- **专项**：`check-hot-login-extend` → `HOT_VERSIONINFO_CHANNEL_OK`（HOT/OLD 双表登录、S2C_49 在 S2C_4 后、1867 登录批帧存在）；`check-guild-sync` / `check-guild-war` / `check-guild-long` / `check-guildmine` / `check-guildroompush` 全绿；`check-tuoguanpersist` 20/20；`check-recharge-unit` 132/132。
+- **批次关口**：并行验收 **189/189 ACCEPTANCE_ALL_GREEN**（`/workspace/.tmp/b9e/acc-parallel`，wall 317s / 4 分片）；回放 **4/4 OFFICIAL_REPLAY_ALL_GREEN**（seed 42，`/workspace/.tmp/b9e/replay`，wall 112s）；WARN 行与 `/workspace/.tmp/b6a/replay` **逐行相同**（1/1/5/1 条，WARN 段 md5 `4d338fe9`/`4d338fe9`/`6e4d3c80`/`549eceef`，diff 为空）。
+- **首轮不是一次绿（如实记录）**：① 第一轮并行验收 `tuoguanpersist` 红——`check-tuoguanpersist` 的 P5 尾锚点仍指向已下沉的 `pushExtend`，`sliceBetween` 吃到文件尾；改锚点 `eacf95c` 后 20/20。② 第二轮 `recharge_unit` 红——源守卫只搜 handler 表（index+模块 handler 表），`apShouChongLogin(rcLoginLedger(p))` 已搬进 loginbatch；改搜全 `server/src` 后 132/132。两项都是探针锚点/口径适配，不改产品逻辑；第三轮 189/189。
+- **与 22.1.4 的偏差**：S4 设计预计 `index.ts` −207 行，实测 −314（12 个函数含注释共 230 行 + 12 条 deps 字面量 + 旧 import 清理 + 空行）；S6 `pushExtend` 280 行不在原 S1–S8 表内，是 9D 遗留的 P5-5，本次按「shared 登录批服务对象」落地，deps 字段净 0。
+- **剩余 P5**：S5 副本房间 18 / S6 战斗场景 16 / S7 域接口纯类型拆分 / S8 窄接口下发均为机械搬迁，不需用户拍板；P5-2 的 G2（handler 体内 394 处）与 G3–G5 需用户先定 OLD 协议表/口径。
