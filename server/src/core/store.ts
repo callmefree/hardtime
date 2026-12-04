@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync } from 'node:fs';
 import { writeFile as writeAsync, rename as renameAsync } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { performance } from 'node:perf_hooks';
 import type { HexSave } from '../modules/hex/hexfield.ts';
 
 export interface MailRecord {
@@ -818,6 +819,62 @@ interface WorldFile {
   auction?: unknown[];
 }
 
+/**
+ * P5-3 / §22.3：写盘观测口径。默认只累计在内存里（不打印、不改变写盘策略）；
+ * STORE_STATS=1 时由 maybeStartStoreStats() 周期性输出一行，并在进程退出时补一行。
+ * 所有耗时单位均为毫秒；bytes 是 UTF-8 字节数。
+ */
+export interface StoreStatsSnapshot {
+  dirty: boolean;
+  flushing: boolean;
+  saveCount: number;
+  flushCount: number;
+  flushFailCount: number;
+  flushSyncCount: number;
+  /** 当前排队等待落盘的 save() 次数（尚未被一次成功 flush 消化的累计值）。 */
+  pendingSaves: number;
+  /** 最近一次 flush 启动时看到的排队深度。 */
+  lastQueueDepth: number;
+  maxQueueDepth: number;
+  lastBytes: number;
+  totalBytes: number;
+  lastStringifyMs: number;
+  totalStringifyMs: number;
+  lastWriteMs: number;
+  totalWriteMs: number;
+  lastRenameMs: number;
+  totalRenameMs: number;
+  lastFlushMs: number;
+  totalFlushMs: number;
+  lastFlushAt: number;
+  avgFlushMs: number;
+  p50FlushMs: number;
+  p95FlushMs: number;
+  maxFlushMs: number;
+}
+
+const FLUSH_SAMPLES = 512;
+
+function pct(samples: number[], p: number): number {
+  if (!samples.length) return 0;
+  const sorted = [...samples].sort((a, b) => a - b);
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
+  return sorted[idx];
+}
+
+/** 一行可被日志采集的统计（仅 STORE_STATS=1 时被调用）。 */
+export function formatStoreStats(s: StoreStatsSnapshot): string {
+  const f = (n: number) => n.toFixed(3);
+  return `[STORE_STATS] save=${s.saveCount} flush=${s.flushCount} fail=${s.flushFailCount} sync=${s.flushSyncCount}`
+    + ` pending=${s.pendingSaves} queue=${s.lastQueueDepth}/${s.maxQueueDepth}`
+    + ` bytes=${s.lastBytes}/${s.totalBytes}`
+    + ` avg=${f(s.avgFlushMs)} p50=${f(s.p50FlushMs)} p95=${f(s.p95FlushMs)} max=${f(s.maxFlushMs)}`
+    + ` stringify_avg=${f(s.flushCount ? s.totalStringifyMs / s.flushCount : 0)}`
+    + ` write_avg=${f(s.flushCount ? s.totalWriteMs / s.flushCount : 0)}`
+    + ` rename_avg=${f(s.flushCount ? s.totalRenameMs / s.flushCount : 0)}`
+    + ` dirty=${s.dirty ? 1 : 0} flushing=${s.flushing ? 1 : 0}`;
+}
+
 export class World {
   private file: string;
   private data: WorldFile;
@@ -832,6 +889,22 @@ export class World {
   private lastFlushMs = 0;
   private saveCount = 0;
   private flushCount = 0;
+  private flushFailCount = 0;
+  private flushSyncCount = 0;
+  private pendingSaves = 0;
+  private lastQueueDepth = 0;
+  private maxQueueDepth = 0;
+  private lastBytes = 0;
+  private totalBytes = 0;
+  private lastStringifyMs = 0;
+  private totalStringifyMs = 0;
+  private lastWriteMs = 0;
+  private totalWriteMs = 0;
+  private lastRenameMs = 0;
+  private totalRenameMs = 0;
+  private totalFlushMs = 0;
+  private flushSamples: number[] = [];
+  private statsTimer: ReturnType<typeof setInterval> | null = null;
   private static DEBOUNCE_MS = 1000;
 
   constructor(file: string) {
@@ -844,6 +917,21 @@ export class World {
     // 以前靠「起服前手动 cp server/data/world.json」的纪律，漏 cp 会让 186 个读盘探针全部 ENOENT 假红——
     // 2026-11-29 acc-1201 实测 56 红。空世界落盘比隐式依赖纪律稳：登录创建角色时不会覆盖已有档）。
     if (!existsSync(file)) void this.flush();
+    this.maybeStartStoreStats();
+  }
+
+  /** 只有显式 STORE_STATS=1 才输出；默认零日志、零定时器、零 exit 钩子。 */
+  private maybeStartStoreStats(): void {
+    if (process.env.STORE_STATS !== '1') return;
+    const raw = Number(process.env.STORE_STATS_INTERVAL_MS ?? 60_000);
+    const intervalMs = Number.isFinite(raw) && raw > 0 ? raw : 60_000;
+    this.statsTimer = setInterval(() => {
+      console.log(formatStoreStats(this.storeStats()));
+    }, intervalMs);
+    this.statsTimer.unref?.();
+    process.once('exit', () => {
+      console.log(formatStoreStats(this.storeStats()));
+    });
   }
 
   listByAccount(accountId: string): PlayerRecord[] {
@@ -926,6 +1014,8 @@ export class World {
   markDirty(): void {
     this.dirty = true;
     this.saveCount++;
+    this.pendingSaves++;
+    if (this.pendingSaves > this.maxQueueDepth) this.maxQueueDepth = this.pendingSaves;
     if (this.saveTimer) return;
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
@@ -952,24 +1042,31 @@ export class World {
       return;
     }
     this.flushing = true;
-    const t0 = Date.now();
+    const t0 = performance.now();
+    const queued = this.pendingSaves;
+    this.lastQueueDepth = queued;
+    let tStringify = t0;
+    let tWrite = t0;
+    let tRename = t0;
     try {
       const tmp = `${this.file}.tmp`;
       const body = JSON.stringify(this.data); // P0-1：去缩进（477KB→约 1/3），语义等价
+      tStringify = performance.now();
       await writeAsync(tmp, body);
+      tWrite = performance.now();
       try {
         await renameAsync(tmp, this.file);
       } catch (e) {
         // flushSync 并发兜底：SIGTERM 钩子可能已把同一 tmp 换名（内容更新、文件已落盘），按已收敛处理
         if ((e as NodeJS.ErrnoException)?.code !== 'ENOENT') throw e;
       }
+      tRename = performance.now();
       // 先写后清（镇邪人 saver.go 语义）：rename 成功才算落盘，之后才清脏
       this.dirty = false;
-      this.flushCount++;
-      this.lastFlushAt = Date.now();
-      this.lastFlushMs = Date.now() - t0;
-
+      this.pendingSaves = Math.max(0, this.pendingSaves - queued);
+      this.recordFlush(body, tStringify - t0, tWrite - tStringify, tRename - tWrite, tRename - t0);
     } catch (e) {
+      this.flushFailCount++;
       // 落盘失败：保持 dirty 并重新起 debounce 重试（否则脏数据永久滞留内存）。
       // 失败时 tmp 可能残留半截，下一轮重写覆盖；rename 失败同理由。控制台显式告警。
       console.error(`${new Date().toISOString()} WORLD FLUSH RETRY`, (e as Error)?.message);
@@ -988,6 +1085,24 @@ export class World {
     }
   }
 
+  /** 一次成功写盘后统一记账（异步/同步两条路径共用，避免口径漂移）。 */
+  private recordFlush(body: string, stringifyMs: number, writeMs: number, renameMs: number, totalMs: number): void {
+    this.flushCount++;
+    this.lastFlushAt = Date.now();
+    this.lastFlushMs = totalMs;
+    this.totalFlushMs += totalMs;
+    this.lastBytes = Buffer.byteLength(body, 'utf8');
+    this.totalBytes += this.lastBytes;
+    this.lastStringifyMs = stringifyMs;
+    this.totalStringifyMs += stringifyMs;
+    this.lastWriteMs = writeMs;
+    this.totalWriteMs += writeMs;
+    this.lastRenameMs = renameMs;
+    this.totalRenameMs += renameMs;
+    this.flushSamples.push(totalMs);
+    if (this.flushSamples.length > FLUSH_SAMPLES) this.flushSamples.shift();
+  }
+
   /** 同步兜底：仅用于 SIGTERM/exit 钩子与测试显式调用，其余路径一律走 flush()。 */
   flushSync(): void {
     if (this.saveTimer) {
@@ -996,24 +1111,55 @@ export class World {
     }
     if (!this.dirty && !this.flushing) return;
     // 异步 flush 已在写 tmp：等价处理为同步重写（tmp 换名前内容一致或更新，安全）
+    const t0 = performance.now();
+    const queued = this.pendingSaves;
+    this.lastQueueDepth = queued;
     const tmp = `${this.file}.tmp`;
-    writeFileSync(tmp, JSON.stringify(this.data));
+    const body = JSON.stringify(this.data);
+    const tStringify = performance.now();
+    writeFileSync(tmp, body);
+    const tWrite = performance.now();
     renameSync(tmp, this.file);
+    const tRename = performance.now();
     this.dirty = false;
     this.dirtyDuringFlush = false;
-    this.flushCount++;
-    this.lastFlushAt = Date.now();
+    this.pendingSaves = Math.max(0, this.pendingSaves - queued);
+    this.flushSyncCount++;
+    this.recordFlush(body, tStringify - t0, tWrite - tStringify, tRename - tWrite, tRename - t0);
   }
 
-  /** 观测口（验收/探针/诊断用，不参与玩法）。 */
-  saveStats(): { dirty: boolean; flushing: boolean; saveCount: number; flushCount: number; lastFlushAt: number; lastFlushMs: number } {
+  /** 观测口（验收/探针/诊断用，不参与玩法；默认仅内存累计）。 */
+  saveStats(): StoreStatsSnapshot {
+    return this.storeStats();
+  }
+
+  /** P5-3 命名入口：与 saveStats() 同一份快照（saveStats 保留给旧调用方）。 */
+  storeStats(): StoreStatsSnapshot {
     return {
       dirty: this.dirty,
       flushing: this.flushing,
       saveCount: this.saveCount,
       flushCount: this.flushCount,
-      lastFlushAt: this.lastFlushAt,
+      flushFailCount: this.flushFailCount,
+      flushSyncCount: this.flushSyncCount,
+      pendingSaves: this.pendingSaves,
+      lastQueueDepth: this.lastQueueDepth,
+      maxQueueDepth: this.maxQueueDepth,
+      lastBytes: this.lastBytes,
+      totalBytes: this.totalBytes,
+      lastStringifyMs: this.lastStringifyMs,
+      totalStringifyMs: this.totalStringifyMs,
+      lastWriteMs: this.lastWriteMs,
+      totalWriteMs: this.totalWriteMs,
+      lastRenameMs: this.lastRenameMs,
+      totalRenameMs: this.totalRenameMs,
       lastFlushMs: this.lastFlushMs,
+      totalFlushMs: this.totalFlushMs,
+      lastFlushAt: this.lastFlushAt,
+      avgFlushMs: this.flushCount ? this.totalFlushMs / this.flushCount : 0,
+      p50FlushMs: pct(this.flushSamples, 50),
+      p95FlushMs: pct(this.flushSamples, 95),
+      maxFlushMs: this.flushSamples.length ? Math.max(...this.flushSamples) : 0,
     };
   }
 
