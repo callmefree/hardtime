@@ -113,8 +113,11 @@ export interface ServerDeps {
   // ── Batch 3A / bag_equip 起用：背包维度、外观/掉落/任务扇出、宝石事务回滚 ─────────
   /** 战斗 buff 推送（tId/wireMs 来自技能表）。 */
   pushBuff(ctx: Ctx, tId: string, wireMs: number, skillId?: string, skillUUID?: string, timerMs?: number): void;
-  /** 扩展属性（经验等）增量推送，带 extPushed 去重。 */
-  pushExtend(ctx: Ctx): void;
+  /** 登录批推送服务：pushExtend 入口 + scheduleLoginBatch（72/482/1336/1867 定时批）。 */
+  loginBatch: {
+    pushExtend(ctx: Ctx): void;
+    scheduleLoginBatch(ctx: Ctx): void;
+  };
   /** 全量玩家快照（换装/装扮后整体重推 S2C_4 增量）。 */
   pushFullPlayerSnapshot(ctx: Ctx): void;
   // ── Batch 3A / guild 起用：公会成员视图（公会域内部能力已下沉 modules/guild） ──

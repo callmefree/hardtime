@@ -142,7 +142,7 @@ let liveCtxs = null as unknown as ServerDeps['liveCtxs'];
 let pushAttrs = null as unknown as ServerDeps['pushAttrs'];
 let pushBag0 = null as unknown as ServerDeps['pushBag0'];
 let pushBuff = null as unknown as ServerDeps['pushBuff'];
-let pushExtend = null as unknown as ServerDeps['pushExtend'];
+let loginBatch = null as unknown as ServerDeps['loginBatch'];
 let pushFullPlayerSnapshot = null as unknown as ServerDeps['pushFullPlayerSnapshot'];
 let pushItemStock = null as unknown as ServerDeps['pushItemStock'];
 let pushMountInfo = null as unknown as ServerDeps['pushMountInfo'];
@@ -1237,7 +1237,7 @@ const handlers: Record<number, Handler> = {
         ? bagItems.map((it2, i) => bagItemInfoOf(it2, effectiveBag(it2), bagView[i], ctx.player!.createdAt, { forList: true }))
         : [];
       ctx.send(8, { weidu: it, items }, 0, uuid);
-      if (ctx.bagsAnswered.size >= BAG_IDS.length && !ctx.extPushed) pushExtend(ctx);
+      if (ctx.bagsAnswered.size >= BAG_IDS.length && !ctx.extPushed) loginBatch.pushExtend(ctx);
     };
     if (first) setTimeout(reply, 1200);
     else reply();
@@ -1712,7 +1712,7 @@ export function registerBagEquip(deps: ServerDeps): void {
   pushAttrs = deps.pushAttrs;
   pushBag0 = deps.pushBag0;
   pushBuff = deps.pushBuff;
-  pushExtend = deps.pushExtend;
+  loginBatch = deps.loginBatch;
   pushFullPlayerSnapshot = deps.pushFullPlayerSnapshot;
   pushItemStock = deps.pushItemStock;
   pushMountInfo = deps.pushMountInfo;

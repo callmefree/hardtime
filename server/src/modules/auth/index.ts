@@ -47,7 +47,7 @@ let liveCtxs = null as unknown as ServerDeps['liveCtxs'];
 let equipLvOf = null as unknown as ServerDeps['equipLvOf'];
 let pushFullPlayerSnapshot = null as unknown as ServerDeps['pushFullPlayerSnapshot'];
 let pushBuff = null as unknown as ServerDeps['pushBuff'];
-let pushExtend = null as unknown as ServerDeps['pushExtend'];
+let loginBatch = null as unknown as ServerDeps['loginBatch'];
 let pushRedPoint = null as unknown as ServerDeps['pushRedPoint'];
 let broadcastArenaRank = null as unknown as ServerDeps['broadcastArenaRank'];
 let b4Commit = null as unknown as ServerDeps['b4Commit'];
@@ -281,7 +281,7 @@ function enterRole(ctx: Ctx, id: string, uuid: number, opts?: { viaReconnect?: b
     delete ctx.foodHeal;
     pushFullPlayerSnapshot(ctx);
     pushBuff(ctx, 'pvp_jianshang', -1);
-    pushExtend(ctx);
+    loginBatch.pushExtend(ctx);
     pushRedPoint(ctx);
     if (opts?.viaReconnect && !ctx.roomId) {
       const activeRoom = allRooms().find(
@@ -483,7 +483,7 @@ export function registerAuth(deps: ServerDeps): void {
   equipLvOf = deps.equipLvOf;
   pushFullPlayerSnapshot = deps.pushFullPlayerSnapshot;
   pushBuff = deps.pushBuff;
-  pushExtend = deps.pushExtend;
+  loginBatch = deps.loginBatch;
   pushRedPoint = deps.pushRedPoint;
   broadcastArenaRank = deps.broadcastArenaRank;
   b4Commit = deps.b4Commit;
