@@ -13,7 +13,7 @@ import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { apShouChongSlotPush } from '../../actpush.ts';
 import { afEggsRecord } from '../../aprilremain.ts';
-import { type Listing } from '../../auction.ts';
+import { type Listing } from './auction.ts';
 import {
   b4DiJingBuy,
   b4MotaPreHurtQuit,

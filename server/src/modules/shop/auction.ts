@@ -18,7 +18,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const seedFile = resolve(here, '../data/auction.json');
+const seedFile = resolve(here, '../../../data/auction.json');
 
 export interface Listing {
   /** 挂牌 id，客户端拿它买卖/下架 */

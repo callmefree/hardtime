@@ -20,7 +20,7 @@ import type { MotaPeer } from '../mota.ts';
 import type { GjRun } from '../modules/tuoguan/tuoguanstate.ts';
 import type { MotaState } from '../mota.ts';
 import type { LookupPlayer } from '../lookup.ts';
-import type { Listing } from '../auction.ts';
+import type { Listing } from '../modules/shop/auction.ts';
 import type { B4Result } from '../b4misc.ts';
 import type { GlScene } from '../modules/guild/guildlong.ts';
 

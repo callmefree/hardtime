@@ -14,7 +14,7 @@ const UNIT = process.argv.includes('--unit');
 
 // ---- 纯逻辑单测：不连服务，直接验证收件人筛选矩阵 ----
 if (UNIT) {
-  const { auctionPeers } = await import('../server/src/auctionsync.ts');
+  const { auctionPeers } = await import('../server/src/modules/shop/auctionsync.ts');
   const mk = (connId, player) => ({ connId, player, send() {}, log() {} });
   const P = { id: 'p' };
   const A = mk(1, P), B = mk(2, P), C = mk(3, null), D = mk(4, P);
