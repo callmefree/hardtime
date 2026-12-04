@@ -6,14 +6,14 @@
 
 | 项 | 值 | 更新于 |
 |---|---|---|
-| HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r344 Batch 9H |
+| HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r345 Batch 10A |
 | 本地服 `index.ts` 行数 | **3,114**（r344 Batch 9G：`ts()` 下沉 `core/time.ts` 后 +1 行；9G S7 五组纯类型与 9H S8 四组窄接口都只动类型，index 不变）；`core/proto-adapter.ts` **86** 行；`core/deps.ts` 136 行 / **46** 字段；新增 `core/combat-consts.ts` 55 行、`core/spawn-official.ts` 36 行、`modules/shared/fuben/copyview.ts` 86 行；`modules/shared/auth/loginbatch.ts` 439 行 | r344 Batch 9H |
 | 模块化进度 | **14 / 14 模块已搬（1065 / 1065 handler，100%）**；`index.ts` 旧 handlers 表已删除，全量走 router；r331–r335 全部入口目录化：**14/14 模块 = `modules/<名>/index.ts`**（r332 `activity/ recharge_gift/`，r334 `social/ skill_talent/ shop/ guild/ fuben_room/`，r335 `bag_equip/ blacksmith/ misc/ task/ combat_scene/ gm/ auth/`）；r336 根目录归位：新增 `core/`（15 个基础设施）+ `shared/`（+24）+ 各域目录（+41），**根目录 `.ts` 82 → 2**；r337 `shared/` 按主题拆 **13** 个子目录（r344 新增 `auth/` → **14**），**`shared/` 根 `.ts` 52 → 0** | r337 Batch 6G |
 | 源码布局 | `modules/<域>/index.ts` + 同域逻辑文件：`guild/`（+zhantuan）、`fuben_room/`、`tbc/`、`arena/`、`hex/`、`tuoguan/`、`activity/`（+signin/qiriqiandao/platformactivities/haiwaiactive/halfyear…）、`recharge_gift/`（+timegift/zhanling/newyearactivity）、`shop/`（+hecheng/leichong/auction…）、`social/`、`skill_talent/`（+partner/yongbing/jobskin/skillcd…）、`bag_equip/`（+fuwen/waiguan/huanhua/qshuanhua）、`blacksmith/`（+forge/decompose/upgrade/huozhan）、`gm/`（+starup）、`misc/`（+herojiyuan）、`shared/`（r337 起按主题分 13 个子目录、r344 新增 `auth/` → **14**、子目录内无 `index.ts`：`activity/`22 `recharge/`5 `combat/`4 `task/`4 `misc/`4 `equip/`3 `room/`2 `mount/`2 `fuben/`2 `guild/`1 `social/`1 `shop/`1 `partner/`1 `auth/`1）；`core/`（r336 新增：attrs/deps/router/types + proto/store/items/maps/monsters/drops/equiprandom/progress/bagslot/scene/multiplayer/playerview/frame/resproxy/savefix）；`server/src` 根 `.ts` **2**（仅 `index.ts` + `teamfbactivity.ts` 待定；r336 前 82、r334 前 124、r332 前 149、r331 前 165、r330 前 193） | r336 Batch 6E |
 | 覆盖率 | C2S 1002/1007（99.5%）、S2C 822/846（97.2%），handlers 1065 / sends 1201 | r329（数值未变） |
-| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r344 Batch 9H 并行关口实跑，日志 `/workspace/.tmp/b9h/acc-parallel`，wall 316s / 4 分片；**首轮即绿**，无红项） | r344 Batch 9H |
-| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（r344 Batch 9H 并行 wall 112s，日志 `/workspace/.tmp/b9h/replay`）。`REPLAY_RNG_SEED=42`：**四个 profile 的 WARN 行与 `/workspace/.tmp/b6a/replay` 逐行相同**（含 VERDICT 行 2/2/6/2 行，WARN 段 md5 `1b949c56`/`1b949c56`/`4424ce0c`/`467bb8a7`，逐行 diff 为空）；骰点块 md5 `495cc19f5cf9a99952976d835ee935ab` 与 9F/9G 一致 | r344 Batch 9H |
-| 单元测试 | `npm test`（Node 24 内置 `node:test`）**485/485**，16 个 `test/unit/*.test.mjs` + 9 个 `test/behavior/*.test.mjs`；干净树（无 `server/data`）**346 pass / 13 skip / 0 fail**；CI 已加一步。r344 Batch 9H S34 新增 3 条潜伏 ReferenceError 回归钉（461/688/53） | r344 Batch 9H |
+| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r345 Batch 10A 并行关口实跑，日志 `/workspace/.tmp/b10a/acc3`，wall 315s / 4 分片；首轮与 `npm test` 撞车致 `fate` 假红，清场复跑即绿——已补 AGENTS §1.3） | r345 Batch 10A |
+| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（r345 Batch 10A 并行 wall 112s，日志 `/workspace/.tmp/b10a/replay`）。`REPLAY_RNG_SEED=42`：**四个 profile 的 WARN 行与 `/workspace/.tmp/b6a/replay` 逐行相同**（含 VERDICT 行 2/2/6/2 行，WARN 段 md5 `1b949c56`/`1b949c56`/`4424ce0c`/`467bb8a7`，逐行 diff 为空） | r345 Batch 10A |
+| 单元测试 | `npm test`（Node 24 内置 `node:test`）**1553/1553**，16 个 `test/unit/*.test.mjs` + 9 个 `test/behavior/*.test.mjs` + 1 个 `test/smoke/*.test.mjs`；干净树（无 `server/data`）**346 pass / 15 skip / 0 fail**；CI 已加一步。r344 Batch 9H S34 新增 3 条潜伏 ReferenceError 回归钉（461/688/53）；r345 Batch 10A 新增全 handler 冒烟（1065 号 × 2 载荷变体，崩溃 0，见 plan §22.15） | r345 Batch 10A |
 | 未实现唯一号 | 25（其中硬阻塞 20，C 类无行为 5） | r323 基线 |
 | P5 进展 | **P5-1 / P5-2 G1 / P5-3 / P5-4 / P5-5 / P5-6(S7) / S8 已完成**：9F S5 副本房间 18 + S6 战斗场景 16（deps 80→46）；9G **S7 域接口纯类型拆分 5 组**（§22.13）+ 漏引用静态门禁；9H **S8 窄接口 4 组**（14 个模块入口全部改为本地 `Pick<ServerDeps,…>`，`deps: ServerDeps` 残留 0，编译产物 227/227 逐字节一致，§22.14）。**P5-4 全部收官**；P5-2 的 G2（handler 体内 394 处）/ G3–G5 待用户裁定 | r344 Batch 9H |
 | 写盘采样 | `STORE_STATS=1` 并行验收 **189/189**（`/workspace/.tmp/b9c/acc-stats`）：save 575 / flush 215（1.82 /s、0.68 /s），平均 **248,221 B/次**，flush 加权平均 **18.91 ms** / p95 最高 56.49 ms / max **102.42 ms**；fail=0 | r343 Batch 9C |
@@ -29,7 +29,8 @@
 | 拆分清单 | `node tools/check-refactor-map.mjs` | `REFACTOR_MAP_OK handlers=1065 modules=14` |
 | 协议兼容 | `node tools/check-proto-compat-full.mjs` | `PROTO_COMPAT_FULL_OK blocked_signals=0` |
 | 协议适配层 | `node tools/check-proto-adapter.mjs` | `VERDICT=PROTO_ADAPTER_OK`（表 2596 / 字段 5192 / flow 11 / `ISHOT_RATCHET direct=394 baseline=394`） |
-| 单元测试 | `npm test`（`node --test "test/**/*.test.mjs"`，Node 24 内置，无第三方框架） | **485/485**（有数据）；干净树 346 + 13 skip；CI 同款 |
+| 单元测试 | `npm test`（`node --test "test/**/*.test.mjs"`，Node 24 内置，无第三方框架） | **1553/1553**（有数据）；干净树 346 + 15 skip；CI 同款 |
+| 全 handler 冒烟（r345 10A 新增） | `node --test test/smoke/handlers.test.mjs`（或随 `npm test`） | **1068 用例绿**：1065 号 × 2 载荷变体零崩溃 + 帧可编码/解码回读 + 源码表/router 一一对应 + `MODULE_REGISTRY` 对账；干净树 2 skip；单文件 10.4s；`npm test` +9.3s |
 | 负数/空帧 | `check-negcode-empty` / `check-empty-payload` | 56/56（r340 收窄为号集合+负向，正向交行为版）、20/20 |
 | 全量联机 | `bash tools/acceptance.sh`（`RELAY_URL=ws://127.0.0.1:9100`）；并行 `LOG_DIR=… bash tools/acceptance-parallel.sh`（4 分片） | 189/189；串行 wall 1175s / **并行 wall 314–316s**（r333 6P 对照实测，逐项一致） |
 | 回放 | `bash tools/run-official-replay-all.sh`；并行 `REPLAY_LOG_DIR=… bash tools/run-official-replay-parallel.sh` | 4/4；串行 347s / **并行 wall 111–112s**（r333 6P 对照实测，WARN 逐行一致） |

@@ -815,3 +815,62 @@ Stage 0 结果记录：
 - **批次关口（首轮即绿）**：并行验收 **189/189 `ACCEPTANCE_ALL_GREEN`**（`/workspace/.tmp/b9h/acc-parallel`，wall **316s** / 4 分片）；官服回放 **4/4 `OFFICIAL_REPLAY_ALL_GREEN`**（`REPLAY_RNG_SEED=42`，`/workspace/.tmp/b9h/replay`，wall **112s**）；四个 profile 的 WARN 行与 `/workspace/.tmp/b6a/replay` **逐行相同**（2/2/6/2 行，逐行 diff 为空）。
 - **本批未改产品逻辑**：S34 只加测试；S35–S38 只改类型（编译产物逐字节一致）。无协议号/字段/发包顺序/数值变更。
 - **剩余 P5**：S8 已完成，P5-4 全部收官；P5-2 的 G2（handler 体内 394 处）与 G3–G5 仍待用户裁定（本批未动）。
+
+### 22.15 r345 Batch 10A：全 handler「能跑不崩」冒烟（1065 × 2 载荷变体）
+
+#### 22.15.1 口径与实现
+
+- **目的**：把 §22.14.2 的 482 条零覆盖路径纳入一张最小网——每个 handler 至少被真实调用一次，崩就红。**本批不改 `server/src`**。
+- **文件**：`test/smoke/_harness.mjs`（夹具）+ `test/smoke/handlers.test.mjs`（用例），只进 `npm test`。
+- **覆盖**：`router.ids()` **1065** 条 × 2 个载荷变体 = 2130 次调用；另有 2 条结构对账用例：① 源码 handler 表（`tools/lib/server-src.mjs` 的 `scanHandlerTable`，1065）与 router 注册表**双向逐号**一致（少注册/多注册都红）；② 冒烟注册的 14 个模块集合与 `index.ts` 的 `MODULE_REGISTRY` 原文一致（冒烟自己调 `registerXxx`，不查这条就看不见「index.ts 里删掉一行注册」；锚点取不到同样红）。
+- **载荷**：变体一 `defaults` = 该号 req 类型的 protobuf 默认值（`core/proto.ts` 的 `blank`：全 0 / 空串 / [] / {}）；变体二 `common` = 把载荷里所有 string 字段（嵌套 ≤3 层）填成真实 id `5000001`（MountSystemData 坐骑）。370 个号在 msgmap 里没有 req 类型（纯推送 / 无表号），按空帧 `null` 调用（等价于客户端发空载荷）。
+- **断言三条**：① 调用不抛异常（ReferenceError / TypeError / 其它）；② 下发帧能按 resp 类型编码（`encodeResp`，与 `index.ts` 的 `send` 同一条路径）并能解码回读（push 帧允许回退 req 类型，与 `encodePush` 同口径）；③ 结构对账（源码表 ↔ router ↔ `MODULE_REGISTRY`）。业务拒绝（负码 / 空状态 / 直接 return）算通过——本用例测的是「能跑不崩」，不是业务正确性。注意：解码回读是**同类型编解码的往返自检**（证明帧字节能被客户端同款 decoder 读出），真正有判别力的是「`encodeResp` 是否抛错」。
+- **环境**：独立 world 副本（`server/data/world.json` → `mkdtemp` 临时目录后 `new World`，真实存档零写入，用完删除）；**不起网络服务**（只 import `modules/*` 的 `registerXxx` + `core/router`，绝不 import `index.ts`）；`PROTO_DIR=hot`（与 9100 验收服一致，688 的 `isHot()` 分支才可达）。
+- **deps**：46 个字段全部显式给「类型正确的空实现」（数组/布尔/对象形状必须对，否则会把桩返回的 `undefined` 误报成 handler 的 TypeError）；`consumeItems` / `addItemToBag` 恒 `true`，只为让「材料/背包充足」的成功分支可达。未列字段由 Proxy 直接抛错（`core/deps.ts` 扩字段而夹具没跟 ⇒ 当场红，不静默 undefined）。
+- **夹具玩家**：存档副本里等级最高的角色（lv149，真实 2059 件道具 / 坐骑 / 技能 / 任务状态），`money` / `gold` 抬到 ≥1e9、`mounts` 补 `5000001`；每个变体前用 `structuredClone` 快照原地还原（保持 `world.byId` 的对象身份）。
+- **干净树**（无 `server/data`）：整个文件 skip（2 条 skip），与 `test/behavior` 同口径；CI 走的正是这条路。
+
+#### 22.15.2 结果：崩溃 0（如实登记）
+
+- 本批起点 HEAD（`f0446e3`）全量跑：**1068 用例全绿、1065/1065 号调用、2130 次变体调用、崩溃 0**（`ReferenceError` / `TypeError` / 未捕获异常均为 0）。按任务要求「崩 0 也如实写」。
+- 唯一**非崩溃**缺陷（只登记，不修）：**310 / 312 的 `ctx.send` 帧在 msgmap 里没有 resp 类型**（`proto/hot` 与 APK 表都只有 req），生产环境 `index.ts` 的 `send` 会 `encodeResp` 抛错后**吞掉整帧**（只打 `!! encode S2C_310 failed` 日志）：
+  - `310`（fuben_room，RoomMatch）建好房间后 `send(310, roomPayload(room))`；
+  - `312`（fuben_room，IntStrMsg）在 `uuid != 0` 时 `send(312, { intValue: 0, strValue })`。
+  - 两者都在 §22.14.2 的 482 条零覆盖清单里（该清单第 73 / 75 行），所以 189 项验收从未暴露。严重程度：**中**（客户端收不到房间匹配/申请回包，但不崩、不影响存档）。冒烟把这两个号冻结成 `KNOWN_NO_RESP`，新增同类号会让用例红（强制登记）。
+
+#### 22.15.3 回退反证（证明能抓真崩）
+
+- 临时 worktree（`/workspace/.tmp/b10a/wt-revert`，`git revert --no-commit 6399c32`）跑**同一个测试文件**：**3 红**，正是 §22.14.1 那三处：
+
+| 号 | 模块 | 栈顶（回退树） | 异常 | 命中的变体 |
+|---:|---|---|---|---|
+| 53 | blacksmith | `modules/blacksmith/index.ts:889` | `ReferenceError: ts is not defined` | defaults + common |
+| 461 | bag_equip | `modules/bag_equip/index.ts:1158` | `ReferenceError: allShop is not defined` | 仅 common |
+| 688 | blacksmith | `modules/blacksmith/index.ts:1032` | `ReferenceError: getMount is not defined` | 仅 common |
+
+- 461 / 688 只有 `common` 变体能抓到：`defaults` 的 `str=''` 会停在 `if (!want)` / `no-cfg` 早退——这正是「一组默认值不够、必须加一组常见值」的实测依据。
+- **基线对照（56f1b7d 搬迁前）**：`index.ts` 同时有 `allShop` / `getMount` 的 import（26 / 108 行）与 `const ts`（701 行）⇒ 三处都是**搬迁引入**（`35c70d9` / `103d91d`），不是旧代码自带；HEAD 上崩溃 0，故本批无「旧代码就有」的项。
+- 证据：`/workspace/.tmp/b10a/revert-smoke-final2.log`（3 红 + 三条 ReferenceError 原文），HEAD 同文件 **1068/1068** 绿。
+- **锚点自检**：新增的 `MODULE_REGISTRY` 对账第一版正则写错（类型里的 `=>` 吞掉了锚点），测试当场红并打印 `anchor missing`，改正后绿——符合 §4.1.8「锚点失败必须红」。
+
+#### 22.15.4 运行时长
+
+- 单文件：**10.4s**（**1068** 用例 = 1065 号 + 3 条结构对账，2130 次调用，Node 24 `node --test`）。
+- `npm test` 总时长：**1.8s → 11.1s**（+9.3s；用例 485 → 1553），远低于「总时长 +60s」上限，**无需分片**。
+- 干净树：`npm test` **361 用例 / 346 pass / 15 skip / 0 fail**（新增 2 条 skip；CI 走的正是这条路，故 CI 侧冒烟覆盖为 0，属任务要求的口径）。
+
+#### 22.15.5 局限（下一批可补）
+
+- **deps 是桩**：不复制 `index.ts` 的业务逻辑——`consumeItems` / `addItemToBag` 恒 true（「材料不足 / 背包满」分支不覆盖）、`hjViewPlayer` 只返回浅拷贝（与 `index.ts:3053` 的真实 ViewPlayer 形状不同）、`takeLastRawIds` 恒 `[]`（依赖原始 id 的 89 / 997 会提前返回）。
+- **载荷比生产更「满」**：`blank()` 给全量默认值（`list: []`、嵌套 `{}`），而生产 `decodeReq` 用 `{ defaults: false }` 返回**稀疏对象**（客户端没设的键根本不存在）⇒ `d.list.map(...)` 这类「没判空」的崩溃测不到。下一批可加 `null` / 稀疏变体（本轮未加，避免把「非法载荷」误判成崩溃）。
+- **帧统计**（2130 次调用）：**2383 帧 / 772 帧空载荷**（空帧只验「不发坏帧」，不做解码回读）；**20 个号两个变体都不回帧**：7 / 8 / 13 / 14 / 22 / 23 / 64 / 182 / 201 / 209 / 214 / 250 / 304 / 310 / 312 / 321 / 1502 / 1792 / 1821 / 2025——其中 310 / 312 是「有 send 但无 resp 类型」，其余是业务拒绝走 `ack` 或不回。
+- **解码回读是往返自检**（同类型编解码），不是独立 schema 校验；`coerce()` 会静默丢响应类型没有的键，而 `PROTO_DROP_AUDIT` 默认关闭 ⇒ 「服务端算了却发不出去」的**字段级**丢弃本冒烟不查（只查「整帧发不出去」）。
+- **状态边界**：只还原 `player`（`structuredClone` 原地回填）；`world.auction` 活引用、房间 Map、登录批定时器等 world/模块级状态跨用例累积，等价于「一台已经处理完全部请求的服务器」；用例顺序固定为 msgId 升序，结果可复现。
+- **干净树整文件 skip** ⇒ CI 侧冒烟覆盖 0（与 `test/behavior` 同口径，任务要求）。
+- 只测「不崩 + 帧可编码」，不测业务正确性——业务覆盖仍以 189 项验收为准；§22.14.2 的 482 条现在是「至少被调用一次」，不等于「有验收」。
+
+#### 22.15.6 踩坑（三条，第 1 条已回写 AGENTS.md）
+
+1. **验收期间并发跑 `npm test` = 假红**：首轮并行验收与 `npm test` 撞车，`fate` 探针的 1524 断言读帧**没有等待窗口**（`await send` 后立刻 `last()`），CPU 抢占下拿到空帧 ⇒ `FAIL A 1524 定制骰` ⇒ 4 分片 faststop（189 项只剩 104 pass / 85 fail，其余 85 条全是「没跑就被标 FAIL」）。清场单跑同一分片 `fate` 12s 绿、整套复跑 **189/189**。已补进 `AGENTS.md` §1.3：验收期间 `npm test` 也不许并发。
+2. **`World.save()` 是 1s debounce**：测试收尾若先 `rmSync` 临时目录，那次 flush 会 ENOENT 失败并**重新排队重试**（无限重试 ⇒ 进程不退出）；改为在 `process.once('exit')` 里删临时目录，正常退出前不碰它。
+3. **faststop 后必须清端口再复跑**：首轮分片 faststop 后残留的 92x0 HOT 服没被回收，第二轮 shard-1 启动即 `EADDRINUSE: 9210`（新服死、旧服应答），`wait_port` 仍判 READY，直到旧服被上一轮清理杀掉才集体 `ECONNREFUSED` ⇒ 假红。复跑前按 `/proc/*/cmdline` 清干净并确认 92x0 / 192x0 无监听。

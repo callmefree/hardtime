@@ -13,7 +13,7 @@
 
 1. 临时日志、隔离服存档副本、抓包、截图一律写 `/workspace/.tmp/<任务名>/`；**严禁写入 `captures/` 与 `backups/`**。
 2. 起隔离服必须显式指定 `WORLD_FILE=<副本>` 与 `TRAFFIC_LOG=/workspace/.tmp/<任务名>/traffic.jsonl`；默认端口只用 9100(HOT)/19100(OLD) 或 9350+ 隔离段。
-3. **全量 `tools/acceptance.sh` 运行期间，严禁并发手工跑任何 e2e 探针**：会争抢共享端口，并搅乱共享 HOT 服里的公会/房间/组队状态，制造假红（r324 已实测两次）。
+3. **全量 `tools/acceptance.sh` 运行期间，严禁并发手工跑任何 e2e 探针**：会争抢共享端口，并搅乱共享 HOT 服里的公会/房间/组队状态，制造假红（r324 已实测两次）。**`npm test` 同样不许并发**：r345 Batch 10A 实测，验收与 `npm test` 同时跑时 CPU 抢占让 `fate` 探针的 1524（读帧无等待窗口）拿到空帧 ⇒ 假红 + 4 分片 faststop（189 项只剩 104 pass / 85 fail）；清场复跑 189/189。
 4. 收尾清理：停掉所有 `server/src/index.ts` 进程、删临时 worktree、`git status` 必须干净再汇报。
 5. 容器内 `pgrep -x node` 不可靠（进程名是 `MainThread`）：按 `/proc/*/cmdline` 匹配，并**先排除 `$$`**，否则 kill 循环会杀掉自己。
 
