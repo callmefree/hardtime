@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readServerSource } from './lib/server-src.mjs';
+import { sliceBetween } from './lib/probe-anchor.mjs';
 // tools/check-tuoguanpersist.mjs —— r315 收尾：托管三态「关键切换点必须落盘」的硬证据。
 //
 // 为什么单独一条探针：`world.save()` 在 P0-1 之后语义是 markDirty + 1s debounce 异步原子写。
@@ -250,10 +251,16 @@ try {
     readFileSync(`${DIR}/server-p4b.log`, 'utf8').includes('TUOGUAN offline settle'), '');
 
   /* ---------- P5：运行期每杀不强刷盘（静态钉住：战报路径里不许出现 save/flush） ---------- */
+  // r340（§21.14.3 第 5 行）：旧写法两锚点任一失配 ⇒ slice 得到 ''/1 字符 ⇒ 负向断言恒真（假绿）。
+  // 现在先证明「取到的是真函数体」：两锚点都命中 + 长度 > 100 + 指纹（ctx.log / TUOGUAN），
+  // 任一条不满足则下面的负向断言直接判 fail（extra 带 ok/len/reason）。
   const src = readServerSource();
-  const fn = src.slice(src.indexOf('function tuoguanKillReport'), src.indexOf('function taskEnvOf'));
-  ck('P5 战报路径不含 world.save / flush（每杀不额外刷盘）', !/world\.(save|flushNow|flushSync)\(/.test(fn),
-    'len=' + fn.length);
+  const fn = sliceBetween(src, 'function tuoguanKillReport', 'function taskEnvOf', { minLength: 100 });
+  const fnReal = fn.ok && fn.body.length > 100 && fn.body.includes('ctx.log') && /tuoguan|TUOGUAN/i.test(fn.body);
+  ck('P5 战报函数体锚点必中（两锚点 + 长度>100 + 指纹 ctx.log/TUOGUAN）', fnReal,
+    'ok=' + fn.ok + ' len=' + fn.body.length + (fn.reason ? ' reason=' + fn.reason : ''));
+  ck('P5 战报路径不含 world.save / flush（每杀不额外刷盘）', fnReal && !/world\.(save|flushNow|flushSync)\(/.test(fn.body),
+    'len=' + fn.body.length);
 } finally {
   await hardKill();
 }

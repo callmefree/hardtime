@@ -1,4 +1,10 @@
-// 迁移自 tools/check-quickbar.mjs（原探针保留，Batch 7A / P4 第一片）
+// test/unit/quickbar.test.mjs —— 188 快捷技能栏的**残余静态守卫**（Batch 7A 迁移版 → Batch 7C / r340 改写）
+//
+// r340 变更：原 U1–U6 逐字复制了 tools/check-quickbar.mjs 的源码文本断言（`codeOnly.includes('p.skillQuick = rows')`、
+// `!includes('10004')`、`includes('world.save()')` …）。这些断言只证明「字面量还在」，且切片失败时负向恒真；
+// 行为版已迁到 test/behavior/quickbar188.test.mjs（注册 bag_equip → resolveHandler(188) → 驱动 → 断言回包/副作用），
+// 本文件只保留离线行为层驱动不到的部分：store 字段、登录载荷接线、196 下发、两版 proto 定义。
+// 原探针 tools/check-quickbar.mjs 保留（U1–U6 已加「锚点必中」自检）。
 import { readFileSync } from 'node:fs';
 import { readServerSource } from '../../tools/lib/server-src.mjs';
 import { reportUnit } from './_harness.mjs';
@@ -7,16 +13,6 @@ const checks = [];
 const t = (name, cond, extra) => checks.push([name, !!cond, extra]);
 
 const SRC = readServerSource();
-const at = SRC.indexOf('  188: (d, ctx, uuid) => {');
-const end = at < 0 ? -1 : SRC.indexOf('\n  },', at);
-const body = at < 0 || end < 0 ? '' : SRC.slice(at, end);
-const codeOnly = body.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
-t('U1 188 handler 存在且不是单行回显', at > 0 && body.split('\n').length > 5, 'lines=' + body.split('\n').length);
-t('U2 不再硬编码 skillId 10004', !codeOnly.includes("'10004'") && !codeOnly.includes('\"10004\"'));
-t('U3 写入真存档 p.skillQuick', codeOnly.includes('p.skillQuick = rows'));
-t('U4 上传值参与过滤（不再只用 _d）', codeOnly.includes('d?.skillQuick') && !body.includes('(_d,'));
-t('U5 落盘 world.save', codeOnly.includes('world.save()'));
-t('U6 空列表只回 code=-1（不发 0 字节 code=0 帧）', codeOnly.includes('ackCode(ctx, 188, -1, uuid)'));
 const store = readFileSync('server/src/core/store.ts', 'utf8');
 t('U7 store 有 skillQuick 字段', store.includes('skillQuick?:'));
 t('U8 登录载荷带 skillQuick', SRC.includes('skillQuick: p.skillQuick ?? []'));

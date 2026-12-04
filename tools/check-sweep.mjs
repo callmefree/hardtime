@@ -1,4 +1,5 @@
 import { readServerSource } from './lib/server-src.mjs';
+import { functionBody, guarded, handlerBody } from './lib/probe-anchor.mjs';
 // tools/check-sweep.mjs — 第228轮 C2S_314 副本扫荡真实化探针（单元 + 隔离 e2e）。
 // 单元：node tools/check-sweep.mjs --unit
 // e2e ：SWEEP_E2E=1 PORT=9119 PROTO_DIR=hot WORLD_FILE=<副本> node tools/check-sweep.mjs
@@ -43,28 +44,36 @@ const g1 = fbf.fbFreeGate(bare, MAP);
 t('U8 授予 2 次后门禁通过 left=2', grant.ok === true && g1.ok === true && g1.left === 2, JSON.stringify(g1));
 
 // 源码守卫：314 必须走真结算，不得退回「只 ack」或走 fubenRewards 兜底。
+// r340（§21.14.3 第 5 行）：切片统一走 tools/lib/probe-anchor.mjs 的「锚点必中」。
+// 旧写法 at/end 任一为 -1 ⇒ body='' ⇒ 下面 7 条负向断言（不 fubenRewards / 不 addItemToBag …）恒真。
+// 现在：锚点没命中 / 终点没命中 / 切片过短 ⇒ 每条依赖该体的断言都判 fail（extra=anchor missing）。
+// 行为化的 314 断言见 test/behavior/sweep314.test.mjs（驱动 resolveHandler(314) 真跑）。
 const SRC = readServerSource();
-const at = SRC.indexOf('  314: (d, ctx, uuid) => {');
-const end = at < 0 ? -1 : SRC.indexOf('\n  },', at);
-const body = at < 0 || end < 0 ? '' : SRC.slice(at, end);
+const a314 = handlerBody(SRC, '  314: (d, ctx, uuid) => {', { minLines: 10 });
+const body = a314.body;
 const codeOnly = body.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
-t('源码 314 存在', at > 0);
-t('源码 314 走 fbFreeGate + ffSweepReward', codeOnly.includes('fbFreeGate(') && codeOnly.includes('ffSweepReward('));
-t('源码 314 真扣次数（fbFreeConsume）', codeOnly.includes('fbFreeConsume('));
-t('源码 314 不走 fubenRewards 兜底', !codeOnly.includes('fubenRewards('));
+const tb = guarded(t);
+t('源码 314 锚点必中（切片非空）', a314.ok, a314.reason || '');
+tb(a314, '源码 314 走 fbFreeGate + ffSweepReward', codeOnly.includes('fbFreeGate(') && codeOnly.includes('ffSweepReward('));
+tb(a314, '源码 314 真扣次数（fbFreeConsume）', codeOnly.includes('fbFreeConsume('));
+tb(a314, '源码 314 不走 fubenRewards 兜底', !codeOnly.includes('fubenRewards('));
 // 第 228 轮复核 P1：奖励表里可能是 SC 前缀藏品（f1013 的 SC0000044/SC0000045），
 // addItemToBag 对 SC 返回 false 会 continue 静默丢弃，而 fbFreeConsume 已扣次数 ⇒ 必须走 addCangPinItem。
-t('源码 314 真发奖（addCangPinItem，兼容 SC/I/E/F）', codeOnly.includes('addCangPinItem('));
-t('源码 314 不直接用 addItemToBag 发奖（SC 藏品会被静默丢弃）', !codeOnly.includes('addItemToBag('));
-t('源码 314 发奖失败会记 DROP-SKIP 日志', codeOnly.includes('SWEEP DROP-SKIP'));
-t('源码 314 落盘（world.save）', codeOnly.includes('world.save()'));
-t('源码 314 推 315 与 202', codeOnly.includes('ctx.push(315') && codeOnly.includes('ctx.send(202'));
-t('源码 314 拒绝时只回 code（ackCode(...,-1,...)）', codeOnly.includes('ackCode(ctx, 314, -1, uuid)'));
+tb(a314, '源码 314 真发奖（addCangPinItem，兼容 SC/I/E/F）', codeOnly.includes('addCangPinItem('));
+tb(a314, '源码 314 不直接用 addItemToBag 发奖（SC 藏品会被静默丢弃）', !codeOnly.includes('addItemToBag('));
+tb(a314, '源码 314 发奖失败会记 DROP-SKIP 日志', codeOnly.includes('SWEEP DROP-SKIP'));
+tb(a314, '源码 314 落盘（world.save）', codeOnly.includes('world.save()'));
+tb(a314, '源码 314 推 315 与 202', codeOnly.includes('ctx.push(315') && codeOnly.includes('ctx.send(202'));
+tb(a314, '源码 314 拒绝时只回 code（ackCode(...,-1,...)）', codeOnly.includes('ackCode(ctx, 314, -1, uuid)'));
+// 同型脆点（r340 顺手收口）：旧写法 indexOf 失配时 slice(-1) 只剩 1 个字符 ⇒ 负向断言恒真。
 const fbSrc = readFileSync('server/src/modules/shared/fuben/fbfree.ts', 'utf8');
-t('源码 fbFreeGate 只读（体内无 fbFreeConsume）', fbSrc.slice(fbSrc.indexOf('export function fbFreeGate')).split('export function')[0].includes('fbFreeConsume') === false);
+const gateFn = functionBody(fbSrc, 'fbFreeGate', { minLength: 100 });
+t('源码 fbFreeGate 锚点必中（取到真函数体）', gateFn.ok, gateFn.reason || '');
+t('源码 fbFreeGate 只读（体内无 fbFreeConsume）', gateFn.ok && !gateFn.body.includes('fbFreeConsume'));
 const fwSrc = readFileSync('server/src/modules/fuben_room/fubenflow.ts', 'utf8');
-const fwBody = fwSrc.slice(fwSrc.indexOf('export function ffSweepReward'));
-t('源码 ffSweepReward 缺键返回 null 且不兜底', fwBody.includes('return null;') && !fwBody.slice(0, 900).includes('I0050001'));
+const fwFn = functionBody(fwSrc, 'ffSweepReward', { minLength: 100 });
+t('源码 ffSweepReward 锚点必中（取到真函数体）', fwFn.ok, fwFn.reason || '');
+t('源码 ffSweepReward 缺键返回 null 且不兜底', fwFn.ok && fwFn.body.includes('return null;') && !fwFn.body.slice(0, 900).includes('I0050001'));
 
 if (UNIT) { console.log((fail === 0 ? 'SWEEP_UNIT OK' : 'SWEEP_UNIT FAIL') + ' pass=' + pass + ' fail=' + fail); process.exit(fail === 0 ? 0 : 1); }
 if (process.env.SWEEP_E2E !== '1') { console.log('SWEEP_UNIT OK pass=' + pass + ' fail=' + fail + ' (e2e SKIP)'); process.exit(fail === 0 ? 0 : 1); }

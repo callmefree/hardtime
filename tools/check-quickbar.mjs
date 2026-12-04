@@ -1,4 +1,5 @@
 import { readServerSource } from './lib/server-src.mjs';
+import { guarded, handlerBody } from './lib/probe-anchor.mjs';
 // tools/check-quickbar.mjs — 第228轮 C2S_188 快捷技能栏真实化探针（单元 + 隔离 e2e）。
 // 单元：node tools/check-quickbar.mjs --unit
 // e2e ：QUICKBAR_E2E=1 PORT=9120 PROTO_DIR=hot WORLD_FILE=<副本> node tools/check-quickbar.mjs
@@ -15,17 +16,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let pass = 0, fail = 0;
 const t = (name, cond, extra) => { if (cond) pass++; else { fail++; console.log('FAIL ' + name + (extra ? ' :: ' + extra : '')); } };
 
+// r340（§21.14.3 第 5 行）：切片统一走 tools/lib/probe-anchor.mjs 的「锚点必中」。
+// 旧写法 at/end 任一为 -1 ⇒ body='' ⇒ U2（!includes '10004'）等负向断言恒真（假绿）。
+// 现在：锚点/终点失配或切片过短 ⇒ 每条依赖该体的断言判 fail（extra=anchor missing）。
+// 行为化的 188 断言见 test/behavior/quickbar188.test.mjs（驱动 resolveHandler(188) 真跑）。
 const SRC = readServerSource();
-const at = SRC.indexOf('  188: (d, ctx, uuid) => {');
-const end = at < 0 ? -1 : SRC.indexOf('\n  },', at);
-const body = at < 0 || end < 0 ? '' : SRC.slice(at, end);
+const a188 = handlerBody(SRC, '  188: (d, ctx, uuid) => {', { minLines: 6 });
+const body = a188.body;
 const codeOnly = body.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
-t('U1 188 handler 存在且不是单行回显', at > 0 && body.split('\n').length > 5, 'lines=' + body.split('\n').length);
-t('U2 不再硬编码 skillId 10004', !codeOnly.includes("'10004'") && !codeOnly.includes('\"10004\"'));
-t('U3 写入真存档 p.skillQuick', codeOnly.includes('p.skillQuick = rows'));
-t('U4 上传值参与过滤（不再只用 _d）', codeOnly.includes('d?.skillQuick') && !body.includes('(_d,'));
-t('U5 落盘 world.save', codeOnly.includes('world.save()'));
-t('U6 空列表只回 code=-1（不发 0 字节 code=0 帧）', codeOnly.includes('ackCode(ctx, 188, -1, uuid)'));
+const tb = guarded(t);
+t('U1 188 handler 锚点必中且不是单行回显', a188.ok, a188.reason || ('lines=' + body.split('\n').length));
+tb(a188, 'U2 不再硬编码 skillId 10004', !codeOnly.includes("'10004'") && !codeOnly.includes('\"10004\"'));
+tb(a188, 'U3 写入真存档 p.skillQuick', codeOnly.includes('p.skillQuick = rows'));
+tb(a188, 'U4 上传值参与过滤（不再只用 _d）', codeOnly.includes('d?.skillQuick') && !body.includes('(_d,'));
+tb(a188, 'U5 落盘 world.save', codeOnly.includes('world.save()'));
+tb(a188, 'U6 空列表只回 code=-1（不发 0 字节 code=0 帧）', codeOnly.includes('ackCode(ctx, 188, -1, uuid)'));
 const store = readFileSync('server/src/core/store.ts', 'utf8');
 t('U7 store 有 skillQuick 字段', store.includes('skillQuick?:'));
 t('U8 登录载荷带 skillQuick', SRC.includes('skillQuick: p.skillQuick ?? []'));
