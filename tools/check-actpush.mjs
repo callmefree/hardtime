@@ -5,9 +5,27 @@
  * 断言覆盖：表规模实测值 / 正常路径 / 非法输入 / “客户端会直接读的字段必须非空”不变量。
  * 不联网、不连端口、不起服务：纯函数调用。
  */
-import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { serverSources } from './lib/server-src.mjs';
 
-const m = await import('../server/src/modules/shared/activity/actpush.ts');
+// ── 定位：按 rel 后缀在 server/src 全树里找，不写死路径（6E 根目录下沉实测假红）──────────
+// 先精确后缀（当前布局），找不到再退到 basename（文件再下沉/改名目录时仍能命中）；
+// 两种都命中不到 / 命中多个 ⇒ 直接红，绝不静默跳过（旧版 readFileSync 硬路径在搬家后抛 ENOENT 或读错文件）。
+const ACTPUSH_REL = 'modules/shared/activity/actpush.ts';
+const ACTPUSH_BASE = '/actpush.ts';
+function locateActpush(sources) {
+  const exact = sources.filter((s) => s.rel.endsWith(ACTPUSH_REL));
+  if (exact.length === 1) return exact[0];
+  const byBase = sources.filter((s) => s.rel.endsWith(ACTPUSH_BASE));
+  if (byBase.length === 1) return byBase[0];
+  return null;
+}
+const actpushFile = locateActpush(serverSources());
+if (!actpushFile) {
+  console.log('FAIL actpush-unit: server/src 下无法唯一定位 actpush.ts（rel 后缀 / basename 均未命中）');
+  process.exit(1);
+}
+const m = await import(pathToFileURL(actpushFile.file).href);
 
 const rows = [];
 const ck = (name, cond) => rows.push([name, !!cond]);
@@ -175,11 +193,12 @@ const r1584miss = m.apWyhdAdvRowPush({}, 'NOPE');
 ck('I06 非法：未知 id ⇒ no-row（id 必须已在 maoxianInfo 里）', r1584miss.ok === false && r1584miss.reason === 'no-row');
 
 // ── J. 1703 / 1761 / 1864 / 1889（Accepttask 单行） ─────────────────────
-const mt = m.apMtLeiChongRow('a001', 2);
-ck('J01 1703(a001,2) ok 且 id = LeiChongData.awardId', mt.ok && mt.payload.id === 'a001' && mt.payload.status === 2);
+// 1703 读 MTLeiChongData（yjTaskRowOf('mt')），不是通用 LeiChongData（a001 那套）—— 旧版断 a001 是预存假红。
+const mt = m.apMtLeiChongRow('1', 2);
+ck('J01 1703("1",2) ok 且 id = MTLeiChongData.id', mt.ok && mt.payload.id === '1' && mt.payload.status === 2);
 const mtMiss = m.apMtLeiChongRow('zzz', 2);
-ck('J02 非法：1703("zzz") 不在 LeiChongData ⇒ no-row（findIndex -1 整帧丢弃）', mtMiss.ok === false && mtMiss.reason === 'no-row');
-const mtStat = m.apMtLeiChongRow('a001', 9);
+ck('J02 非法：1703("zzz") 不在 MTLeiChongData ⇒ no-row（findIndex -1 整帧丢弃）', mtMiss.ok === false && mtMiss.reason === 'no-row');
+const mtStat = m.apMtLeiChongRow('1', 9);
 ck('J03 非法：1703 status 9 ⇒ bad-status', mtStat.ok === false && mtStat.reason === 'bad-status');
 const lb = m.apLabourGift3Row('1', 3);
 ck('J04 1761("1",3) ok', lb.ok && lb.payload.id === '1' && lb.payload.status === 3);
@@ -210,9 +229,16 @@ ck('K05 非法：空串 playerId ⇒ bad-id', c1908blank.ok === false && c1908bl
 ck('K06 1908 不伪造日志：list 内 CombatLog 数组恒空', c1908.ok && c1908.payload.list.every((p) => Array.isArray(p.list) && p.list.length === 0));
 
 // ── L. 结构性不变量 ─────────────────────────────────────────────────────
-const src = readFileSync(new URL('../server/src/modules/shared/activity/actpush.ts', import.meta.url), 'utf8');
-ck('L01 actpush.ts 不 import ./index.ts（避免成环）', !/from\s+'\.\/index\.ts'/.test(src));
-ck('L02 actpush.ts 只 import node:fs 与既有纯逻辑模块', (src.match(/^import .*$/gm) || []).every((l) => /'node:fs'|'[^']*\/(wyhd|mt|labourday|activities|store)\.ts'/.test(l)));
+// 源文本来自上面按 rel 后缀定位到的同一份文件（不再 readFileSync 硬路径）。
+const src = actpushFile.src;
+// 解析 import 语句取模块说明符：支持多行 import 与 import type。旧版按 ^import .*$ 逐行匹配：
+// 多行 import 的首行「import {」必不命中白名单 ⇒ 假红；0 条 import 时 .every 恒真 ⇒ 假绿。
+const importSpecs = [...src.matchAll(/^import\s+(?:type\s+)?(?:[^'";]*?\bfrom\s+)?'([^']+)'/gm)].map((x) => x[1]);
+const ALLOWED_IMPORT = /^node:fs$|(?:^|\/)(wyhd|mt|labourday|activities|store)\.ts$/;
+const badImports = importSpecs.filter((s) => !ALLOWED_IMPORT.test(s));
+ck('L02a actpush.ts 至少 1 条 import（0 条 ⇒ 白名单断言恒真；专抓「搬成 re-export 空壳」）', importSpecs.length > 0);
+ck('L01 actpush.ts 不 import index.ts（避免成环；前置 importSpecs 非空）', importSpecs.length > 0 && !importSpecs.some((s) => /(^|\/)index\.ts$/.test(s)));
+ck('L02 actpush.ts 只 import node:fs 与既有纯逻辑模块（' + importSpecs.length + ' 条全部命中允许清单）', importSpecs.length > 0 && badImports.length === 0);
 ck('L03 actpush.ts 无网络/端口调用（不 import node:net/ws/http）', !/node:(net|http|https)|\bnew WebSocket\b/.test(src));
 ck('L04 所有构造器失败时返回 reason 而不是抛错', [m.apRechargeOkPush(1), m.apShouChongSlotPush(201, 9, 1), m.apRechargeGiftStatePush(['12345']), m.apCombatLogListPush([])].every((r) => r.ok === false && typeof r.reason === 'string'));
 ck('L05 失败载荷不带 payload 字段（调用方不会误发）', [m.apRechargeOkPush(1), m.apCombatLogListPush([])].every((r) => !('payload' in r)));

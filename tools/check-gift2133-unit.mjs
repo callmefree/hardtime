@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readServerSource } from './lib/server-src.mjs';
+import { readServerSource, scanHandlerIds, serverSources } from './lib/server-src.mjs';
 // 第 227 轮：充值礼包族（2133 列表 / 2134 购买 / 2135 版本标记）纯逻辑单测 + 接线源码守卫。
 // 离线：不连服、不写共享存档。表源 server/data/config/ChongZhiGift1Data.txt / ChongZhiGift2Data.txt。
 // 口径：verNum 固定 0 = 本地设计值·非官方还原（仓库内无「当前活动版本」来源，见 docs/status.md 第 227 轮）。
@@ -128,14 +128,49 @@ eq(rcGiftBought(rt2, 0, 'bad'), 0, '脏值归一：负数被 digitsOf 滤掉');
 ok('gift1' in rcDefaultState() && 'gift2' in rcDefaultState(), 'rcDefaultState 带 gift1/gift2 键');
 eq(rcGiftBought(rcDefaultState(), 0, '1'), 0, '默认状态已购 0');
 
-// ── 8. index.ts 接线源码守卫 ────────────────────────────────────────────────
-ok(/\n  2133: \(d, ctx, uuid\) => \{/.test(idx), 'handlers 表有 2133（2 空格缩进 + 数字键，覆盖率扫描依赖）');
-ok(/\n  2134: \(d, ctx, uuid\) => \{/.test(idx), 'handlers 表有 2134');
-ok(idx.includes('rcGiftListPayload(rcStateOf(p.recharge)'), '2133 用 rcGiftListPayload 出载荷');
-ok(idx.includes('rcGiftBuy('), '2134 调 rcGiftBuy');
-ok(idx.includes('send(2135, { it: RC_GIFT_VER }'), '登录/购买后推 2135 且带非空 body（0 字节帧会 TypeError）');
-ok(!/\n  2135: \(/.test(idx), '2135 不注册 handler（客户端从不下发）');
-ok(!/\n  2136: \(/.test(idx), '2136 不注册 handler（客户端从不下发）');
+// ── 8. shop 模块接线源码守卫（按号定位 handler 体，不钉缩进/形参名/箭头体） ─────────
+// 旧写法 /\n  2133: \(d, ctx, uuid\) => \{/ 同时钉死 2 空格缩进、形参名 d 与箭头体：
+// 改成 (_d, ctx, uuid) 或 function 体就假红；而 2135/2136 的负向在表项形态变化后恒真。
+const HANDLER_HEAD = /^(\s*)(\d+):\s*\(/;
+/** 按 msgId 定位 handler 体：从表项行切到「下一个同缩进（或更浅）的表项行 / 同缩进的收尾 }」，与形参名无关。 */
+function handlerBodyOf(src, msgId) {
+  const lines = src.split('\n');
+  let start = -1;
+  let indent = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const h = HANDLER_HEAD.exec(lines[i]);
+    if (h && Number(h[2]) === msgId) { start = i; indent = h[1].length; break; }
+  }
+  if (start < 0) return null;
+  const body = [lines[start]];
+  for (let i = start + 1; i < lines.length; i++) {
+    const line = lines[i];
+    const h = HANDLER_HEAD.exec(line);
+    if (h && h[1].length <= indent) break;
+    const lead = line.length - line.trimStart().length;
+    if (lead <= indent && /^\s*\}\s*;?\s*,?\s*$/.test(line)) break;
+    body.push(line);
+  }
+  return body.join('\n');
+}
+
+const sources = serverSources();
+const shopFile = sources.find((s) => s.rel.endsWith('modules/shop/index.ts'));
+const ids = scanHandlerIds();
+ok(!!shopFile, '按 rel 后缀定位 shop 模块（找不到即红，不静默跳过）');
+ok(ids.has(2133), '注册表有 2133（scanHandlerIds 按号判定，不依赖缩进/形参名）');
+ok(ids.has(2134), '注册表有 2134');
+const body2133 = shopFile ? handlerBodyOf(shopFile.src, 2133) : null;
+ok(!!body2133 && body2133.length > 0, '2133 handler 体定位成功（按号定位，切到下一个同缩进表项）');
+ok(!!body2133 && /ctx\.send\(\s*2133\s*,\s*rcGiftListPayload\(\s*rcStateOf\(\s*p\.recharge\s*\)/.test(body2133), '2133 用 rcGiftListPayload(rcStateOf(p.recharge)) 出载荷');
+ok(!!body2133 && /if\s*\(\s*!isHot\(\)\s*\)/.test(body2133), '2133 有 isHot 守卫（OLD 表无该 resp）');
+ok(!!body2133 && /ackCode\([^)]*\b2133\b[^)]*-\d/.test(body2133), '2133 有拒绝分支（ackCode 2133 负码；删掉分支即红）');
+const body2134 = shopFile ? handlerBodyOf(shopFile.src, 2134) : null;
+ok(!!body2134 && /rcGiftBuy\(/.test(body2134), '2134 调 rcGiftBuy');
+ok(/send\(\s*2135\s*,\s*\{\s*it:\s*RC_GIFT_VER\s*\}/.test(idx), '登录/购买后推 2135 且带非空 body（0 字节帧会 TypeError）');
+// 负向前置：注册表扫描必须活着（2133/2134 都在），否则「2135 不在」在表项形态变化后恒真。
+ok(ids.has(2133) && ids.has(2134) && !ids.has(2135), '2135 不注册 handler（前置：2133/2134 已在注册表）');
+ok(ids.has(2133) && ids.has(2134) && !ids.has(2136), '2136 不注册 handler（同一前置）');
 
 console.log(fail === 0 ? 'GIFT2133_UNIT OK pass=' + pass : 'GIFT2133_UNIT FAIL pass=' + pass + ' fail=' + fail);
 process.exit(fail === 0 ? 0 : 1);
