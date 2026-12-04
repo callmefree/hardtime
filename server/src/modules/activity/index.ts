@@ -133,6 +133,7 @@ import {
 } from './platformactivities.ts';
 import { applyExp, attrsOf } from '../../core/progress.ts';
 import { blankResp, isHot } from '../../core/proto.ts';
+import { P } from '../../core/proto-adapter.ts';
 import { qdClaim, qdInfoPayload } from './qiriqiandao.ts';
 import {
   corraActivatePayload,
@@ -269,7 +270,7 @@ let world = null as unknown as ServerDeps['world'];
 /** 第209轮：把回归任务新增可领行推 1342（客户端 updateTask 只按 id 替换）。 */
 function pushHgReady(ctx: Ctx, ids: string[], now: number): void {
   const p = ctx.player;
-  if (!p || !isHot() || !ids.length) return;
+  if (!p || !P.isHot() || !ids.length) return;
   for (const id of ids) {
     const row = hgRowOf(id);
     if (row) ctx.push(1342, hgRowBody(p, row, now), 0, 0);

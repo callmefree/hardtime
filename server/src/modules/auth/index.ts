@@ -17,6 +17,7 @@ import { getMap } from '../../core/maps.ts';
 import { pmCrossLogin41 } from '../shared/recharge/paymisc.ts';
 import { PLOT_MAP } from '../shared/task/plot.ts';
 import { blankResp, isHot } from '../../core/proto.ts';
+import { P } from '../../core/proto-adapter.ts';
 import { hgStartType } from '../shared/activity/returnactivity.ts';
 import { type PlayerRecord } from '../../core/store.ts';
 import { wvIdMsg, wvMapChangeRes } from '../shared/combat/worldview.ts';
@@ -214,7 +215,7 @@ function enterRole(ctx: Ctx, id: string, uuid: number, opts?: { viaReconnect?: b
     ctx.send(28, wvIdMsg(), 0, 0);
     // 第 189 轮 Batch-A2：召唤物（眼位宠物）视野 S2C_46。服务端目前没有召唤物实体，如实推一帧空列表
     // （客户端 addEyePets 对 monsterMsgList for 0 次，是合法空态）。OLD 表连映射都没有，必须 isHot 拦。
-    if (isHot()) ctx.push(46, csEyePets([]), 0, 0);
+    if (P.isHot()) ctx.push(46, csEyePets([]), 0, 0);
     // 第 189 轮 Batch-A3：邮件列表 S2C_156 YJListInfo。客户端 SocialManager.handleNewMailData 按 mailType
     // 存 mailInfoMap（MailDlg 只从这里取数），登录补一帧，否则「新邮件」红点要等玩家手动打开邮件面板才出现。
     // 两表同形；空箱不发（空 repeated 被 defaults:false 解成 undefined，客户端 concat 会崩）。
@@ -230,23 +231,23 @@ function enterRole(ctx: Ctx, id: string, uuid: number, opts?: { viaReconnect?: b
     // ---- 第 189 轮 Batch-A4：登录补推的纯状态帧（红点/大厅/圣痕/春节版本号）----
     // 1362 大厅角色奖励态：客户端 DaTingManager 对 S2C_1362 与 S2C_1363 共用同一 handler，
     // getIsShowRed/getSingDataStatus 都靠 rewardData.list（空表会让 .find 返回 undefined 后取 .intValue 崩）。
-    if (isHot()) ctx.send(1362, daTingRolePayload(), 0, 0);
+    if (P.isHot()) ctx.send(1362, daTingRolePayload(), 0, 0);
     // 570 圣痕列表：客户端 ChenyiManager S2C_570 与 S2C_566 共用 dealMsg_566（e.list 必须有）。
-    if (isHot()) ctx.send(570, shengHenListPayload(p), 0, 0);
+    if (P.isHot()) ctx.send(570, shengHenListPayload(p), 0, 0);
     // 671/674 春节·情人签到红点：Int4StrMsg 四位分别对应签到/惊喜/祝福/兑换，数值取自真实台账
     // （NewYearQianDao/NewYearDuiHuan 等的 buyNum 与已领次数），不造假红点。674 旧表无 resp，仅热更推。
     ctx.send(671, a4RedInt4(p, false), 0, 0);
-    if (isHot()) ctx.send(674, a4RedInt4(p, true), 0, 0);
+    if (P.isHot()) ctx.send(674, a4RedInt4(p, true), 0, 0);
     // 754 春节内容版本号：客户端 SpringManager.dealMsg_754 写 openVerNum=N.it，未推则活动面板全锁。
-    if (isHot()) ctx.send(754, a4SpringVer(), 0, 0);
+    if (P.isHot()) ctx.send(754, a4SpringVer(), 0, 0);
       // 跨服三人竞技场（第 127 轮）：登录补 961 榜 + 970 报名/次数/奖励态。
       // ArenaCrossServerManager.isBaoMing 初值是 -1，ArenaCrossServerView 的 challenge 按钮据此判定
       // 「未报名」，不推 970 会让已报名玩家永远被弹回报名面板。
       // 旧表 proto/msgmap.json 里 961 / 970 / 1001 / 1003 / 1007 连 resp 类型都没有，
       // 无条件推送会打 「!! encode S2C_xxx failed: no response type」（第 144 轮旧表冒烟抓到的噪声），故按表分流。
-    if (isHot()) {
+    if (P.isHot()) {
       ctx.send(961, acRankPayload(ctx, liveCtxs), 0, 0);
-      ctx.send(970, acStatusPayload(p.id, isHot()), 0, 0);
+      ctx.send(970, acStatusPayload(p.id, P.isHot()), 0, 0);
       // 佣兵（第 128 轮）：面板顶部好友币/招募次数只由 S2C_1001 写入（ybFriendCoinMax 初值 0），
       // 且 YongbingManager 的 _initMsg 闩要靠首帧 1001 触发客户端补发 1003/1007；
       // 服务端登录就推 1001 + 1003 + 1007，进面板时数据已就位。
@@ -257,7 +258,7 @@ function enterRole(ctx: Ctx, id: string, uuid: number, opts?: { viaReconnect?: b
     // 全身幻化（第 143 轮）：客户端只在 ITEM_CHANGE 时发 C2S_699，打开面板本身不发请求，
     // 所以登录必须补推一帧列表，否则 QuanShenHuanhua 的 qsHuanhuaInfos 是空 Map、面板全空。
     // 旧表没有 WholeHuanHuaResp 类型（热更专属），只有热更表才推。
-    if (isHot()) ctx.send(699, qsPayload(p), 0, 0);
+    if (P.isHot()) ctx.send(699, qsPayload(p), 0, 0);
     // 真实服在角色登录后立刻下发扩展数据；客户端收到 S2C_3 后马上发 8 次 C2S_8，
     // 若 S2C_4 排在背包之后，背包初始化路径会因外观/技能数据缺失而崩溃。
     // 运行时属性只能靠 S2C_11 写进客户端的 playerData.netData：

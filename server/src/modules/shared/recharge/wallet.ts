@@ -11,7 +11,7 @@
 import type { ServerDeps } from '../../../core/deps.ts';
 import type { Ctx } from '../../../core/types.ts';
 import type { PlayerRecord } from '../../../core/store.ts';
-import { isHot } from '../../../core/proto.ts';
+import { P } from '../../../core/proto-adapter.ts';
 import { apRechargeGiftStatePush, apRechargeOkPush, apShouChongSlotPush } from '../activity/actpush.ts';
 import { rcGiftRow, rcSlotsOf, rcStateOf, rcUsedIds } from './recharge.ts';
 
@@ -52,7 +52,7 @@ function rcPushRechargeOk(ctx: Ctx, p: PlayerRecord, giftId: number): void {
   const g = rcGiftRow(giftId);
   if (!g) return;
   const tbc = g.type === 38;
-  if (!(tbc && !isHot())) {
+  if (!(tbc && !P.isHot())) {
     const st = rcStateOf(p.recharge);
     const slots = rcSlotsOf(st, giftId, tbc);
     for (let i = 0; i < slots.length; i++) {

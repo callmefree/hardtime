@@ -141,6 +141,7 @@ import { mzStatPayload } from './mzstat.ts';
 import { psSet } from '../shared/partner/partnerslot.ts';
 import { applyExp, attrsOf } from '../../core/progress.ts';
 import { isHot } from '../../core/proto.ts';
+import { P } from '../../core/proto-adapter.ts';
 import {
   addRobotToRoom,
   allRooms,
@@ -326,7 +327,7 @@ function replyNianShou(ctx: Ctx, msgId: number, uuid: number): void {
   }
   // 第 189 轮 Batch-A7：1796 副本结束时间（客户端 Number(str) - 1e3*svrSec，str 必须 13 位毫秒）。
   // nianShouBody.closeTime 是「剩余秒数」，这里换算成绝对毫秒；取不到正数就不发（不编倒计时）。
-  if (isHot()) {
+  if (P.isHot()) {
     const closeSec = Number((body as { closeTime?: unknown }).closeTime ?? 0);
     if (Number.isFinite(closeSec) && closeSec > 0) {
       const end = a7FubenEndTimePayload(Date.now() + closeSec * 1000);
@@ -340,7 +341,7 @@ function replyNianShou(ctx: Ctx, msgId: number, uuid: number): void {
 /** 房间状态推送用的 msgId：OLD 表是 S2C_303，HOT 表（TeamFuben 家族）是 S2C_703。
  * 客户端两套监听不同（TeamFubenManager 只听 703），所以不能混发。 */
 function roomPushId(): number {
-  return isHot() ? 703 : 303;
+  return P.isHot() ? 703 : 303;
 }
 
 function sendRoomList(ctx: Ctx, uuid: number, mapId: string): void {

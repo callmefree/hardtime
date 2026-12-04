@@ -21,7 +21,8 @@ import { registerCombatScene, clearGuaJiInfo, clearGuaJiStop, guaJiInfoBody } fr
 import { registerAuth, clearLoginTimers, socialBroadcastOnline } from './modules/auth/index.ts';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { blankResp, decodeReq, encodePush, encodeResp, reqName, respName, respOnly, isHot } from './core/proto.ts';
+import { blankResp, decodeReq, encodePush, encodeResp, reqName, respName, respOnly } from './core/proto.ts';
+import { P } from './core/proto-adapter.ts';
 import { upgradeRow } from './modules/blacksmith/upgrade.ts';
 import { allShop, getShop, purseOf, isVirtualItem, allSwShop, getSwShop, allSmShop, getSmShop } from './modules/shared/shop/shop.ts';
 import { getMap, getTransfer, isDungeonMap } from './core/maps.ts';
@@ -714,7 +715,7 @@ function countItem(p: PlayerRecord, tempId: string): number {
 
 /** 第 191 轮：989 FuWenInfo 单行推送（HOT only）。激活/升级/登录后按 skillId 分桶同步客户端。 */
 function pushFw989(ctx: Ctx, p: PlayerRecord, runeId: string): void {
-  if (!isHot()) return;
+  if (!P.isHot()) return;
   const row = fwRow(runeId);
   if (!row) return;
   ctx.send(989, fwInfoOf(p, row, (id) => countItem(p, id)), 0, 0);
@@ -741,7 +742,7 @@ function consumeItems(p: PlayerRecord, need: Array<{ tempId: string; count: numb
 
 /** 第 142 轮：682 坐骑面板推送（热更表 mountIds 是 repeated IntStrMsg，旧表是 IdsMsg） */
 function pushMountInfo(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
-  if (isHot()) {
+  if (P.isHot()) {
     ctx.send(682, mountInfoPayload(p), 0, uuid);
     return;
   }
@@ -849,7 +850,7 @@ function broadcastArenaRank(): void {
   if (!peers.length) return;
   // 第 277 轮：官服口径下 myRank/myScore/maxRank 恒 -1（官服三帧实测），body 与视角无关，
   // 所以 200 行 × ≈6.4KB 的 body 只构造/编码一次，再逐个连接发，避免 O(N²) 字节。
-  const body = arenaRankOfficialBody(world.allPlayers(), isHot());
+  const body = arenaRankOfficialBody(world.allPlayers(), P.isHot());
   for (const c of peers) c.send(631, body, 0, 0);
   peers[0].log('ARENA RANK SYNC -> ' + peers.length + ' peer(s)');
 }
@@ -974,7 +975,7 @@ function broadcastMota(guildId: string, trigger: Ctx): void {
 /** 第 198 轮：1416 纷争魔塔跑马灯（五类事件全部来自真实阶段跃迁与审批结果）。
  *  type=1 的 strValue 必须是毫秒串（客户端 /1e3/60 取整成分钟），空串会变 NaN 分钟。 */
 function motaNoticeAll(guildId: string, kind: number, leftMs: number, trigger: Ctx): void {
-  if (!isHot() || !guildId) return;
+  if (!P.isHot() || !guildId) return;
   const body = motaNoticePayload(kind, leftMs);
   let n = 0;
   for (const c of guildPeers(liveCtxs, guildId)) {
@@ -988,7 +989,7 @@ function motaNoticeAll(guildId: string, kind: number, leftMs: number, trigger: C
 /** 1416 只发给当事人（入队成功 / 被拒 / 被移出三类走这里）。 */
 function motaNoticeOne(playerId: string, kind: number, trigger?: Ctx): void {
   const sid = String(playerId ?? '');
-  if (!isHot() || !sid) return;
+  if (!P.isHot() || !sid) return;
   const body = motaNoticePayload(kind, 0);
   let n = 0;
   for (const c of ctxsOfPlayer(sid)) if (c.player) { c.push(1416, body, 0, 0); n++; }
@@ -1003,7 +1004,7 @@ function motaTickNotice(st: MotaState, trigger: Ctx): boolean {
   if (st.phase === MOTA_SIGN) motaNoticeAll(st.guildId, MOTA_NOTICE_SIGN_OPEN, 0, trigger);
   else if (st.phase === MOTA_REST) motaNoticeAll(st.guildId, MOTA_NOTICE_REMIND, Math.max(0, st.phaseEndsAt - Date.now()), trigger);
   // 第 199 轮：1421 晋级弹窗 = 一场打完（MATCH→REST）且层数递增。3→1 是新周期回绕，不算晋级，不弹。
-  if (isHot() && before === MOTA_MATCH && st.phase === MOTA_REST && st.ceng >= 2) {
+  if (P.isHot() && before === MOTA_MATCH && st.phase === MOTA_REST && st.ceng >= 2) {
     const body = motaPromotePayload(motaRankOf(st), st.ceng);
     let n = 0;
     for (const c of guildPeers(liveCtxs, st.guildId)) if (c.player) { c.push(1421, body, 0, 0); n++; }
@@ -1014,7 +1015,7 @@ function motaTickNotice(st: MotaState, trigger: Ctx): boolean {
   //   client-hot/MTManager.ts 的 dealMsg_1697 只把 mt_chuansongmen 播成 TOP_BROADCAST toast。
   //   触发条件 = 一场打完（MATCH→REST）**但不要求 ceng>=2**：3→1 回绕同样是「新一场可开门」，1421 才排它。
   //   图 id 读 MTConstData.huodongfuben（= S_f1022），非空才推 —— encodePush 对「有载荷 + 无类型」会抛错。
-  if (isHot() && before === MOTA_MATCH && st.phase === MOTA_REST) {
+  if (P.isHot() && before === MOTA_MATCH && st.phase === MOTA_REST) {
     const gateMap = mtGateFubenMapId();
     if (gateMap) {
       let gn = 0;
@@ -1054,7 +1055,7 @@ function broadcastGuildLong(guildId: string, scene: GlScene, trigger: Ctx): void
  * 当前在房内的成员；dealMsg_1636 在 e.playerId == selfId 时收起面板并弹 000951，故只推给当事人。
  * 1640/1820（GuildLongPopDlg 把 strValue 当伤害数字）没有真实战斗结算，留到有结算的轮次。 */
 function broadcastGuildRoomDetail(guildId: string, scene: GlScene, kind: 'room' | 'kick', trigger: Ctx, kickedId = ''): void {
-  if (!guildId || !isHot()) return;
+  if (!guildId || !P.isHot()) return;
   const peers = guildPeers(liveCtxs, guildId);
   const views = guildViews(trigger);
   const cfgMap = glCfg(scene).mapId;
@@ -1106,7 +1107,7 @@ function glRoomReq(scene: GlScene, msgId: number, d: ReqBody, ctx: Ctx, uuid: nu
   // 第 181 轮：旧表 proto/msgmap.json 里 1622/1802/1633/1813 连 resp 类型都没有，
   // 原实现直接 ctx.send 会打 "encode S2C_1622 failed: no response type for msgId 1622"（客户端永远等不到回包），
   // 故旧表只回空 ack。
-  if (!isHot()) return ackCode(ctx, msgId, 0, uuid);
+  if (!P.isHot()) return ackCode(ctx, msgId, 0, uuid);
   const p = ctx.player;
   if (!p?.guild) {
     ctx.send(msgId, glEmptyRoom(String(d?.str ?? '')), 0, uuid);
@@ -1552,7 +1553,7 @@ function fishShopBuy(d: any, ctx: Ctx, uuid: number, qingRen: boolean): void {
 
 // ── 第 241 轮：908 愚人节兑换真实化 ──
 function afExchangeBuyHandler(d: any, ctx: Ctx, uuid: number): void {
-  if (!isHot()) return ackCode(ctx, 908, 0, uuid);
+  if (!P.isHot()) return ackCode(ctx, 908, 0, uuid);
   const p = ctx.player;
   if (!p) return ackCode(ctx, 908, -1, uuid);
   const payId = afExchangeCoinId();
@@ -1812,7 +1813,7 @@ function pushBag0(ctx: Ctx, tempId: string, count: number): void {
 
 /** r313：藏品道具（ItemData.mainType===13，如 I0110108）入包/变更时推 S2C_90 数量增量 */
 function pushCardItemCount(ctx: Ctx, p: PlayerRecord, tempId: string): void {
-  if (!isHot()) return;
+  if (!P.isHot()) return;
   const def = getItem(tempId);
   if (!def || def.mainType !== 13) return;
   ctx.send(90, { list: [{ intValue: countItem(p, tempId), strValue: tempId }] }, 0, 0);
@@ -1866,7 +1867,7 @@ function addItemToBag(ctx: Ctx, tempId: string, count: number): boolean {
   if (!ok || !ctx.player) return ok;
   for (const rid of hytOnGet(ctx.player, tempId, count)) {
     const body = hytRow(ctx.player, rid);
-    if (body && isHot()) ctx.push(1889, body, 0, 0);
+    if (body && P.isHot()) ctx.push(1889, body, 0, 0);
   }
   return ok;
 }
@@ -2257,17 +2258,17 @@ function pushProgressTasks(ctx: Ctx, forceLogin = false): void {
   ctx.lastTaskZhanli = zl;
   if (forceLogin) {
     for (const pu of lzLoginTaskPushes(p)) ctx.send(pu.id, pu.body as Record<string, unknown>, 0, 0);
-    if (isHot()) {
+    if (P.isHot()) {
       for (const row of fateTaskPushes(p, ['F_YuanjingRechargeReward', 'F_EverydaySignin'])) {
         ctx.push(1532, row, 0, 0);
       }
     }
   }
-  if (lvChanged && isHot()) {
+  if (lvChanged && P.isHot()) {
     for (const row of dspDaoshiProgressPushes(p, ['F_PlayerLv'])) ctx.push(1062, row, 0, 0);
     if (!forceLogin) ctx.send(1867, rkTabList(p, world.allPlayers()), 0, 0);
   }
-  if (zlChanged && isHot()) {
+  if (zlChanged && P.isHot()) {
     for (const row of dspDaoshiProgressPushes(p, ['F_PlayerFight'])) ctx.push(1062, row, 0, 0);
     for (const row of fateTaskPushes(p, ['F_PlayerFight'])) ctx.push(1532, row, 0, 0);
   }
@@ -2629,16 +2630,16 @@ function sceneStep(scene: SceneInstance) {
         const tbKind = tbReliveKindOf(String(p.mapId ?? ''));
         if (tbKind) {
           const tbBody = tbReliveBody(String(p.mapId ?? ''), String(mdef?.name ?? m.id), hit);
-          if (isHot() && tbKind === 'tbceve') {
+          if (P.isHot() && tbKind === 'tbceve') {
             tc.push(1501, tbBody, 0, 0);
             tc.log(`TB RELIVE 1501 kind=${tbKind} map=${String(p.mapId ?? '')} killer=${String(mdef?.name ?? m.id)} dmg=${hit}`);
-          } else if (isHot() && tbKind === 'worldboss') {
+          } else if (P.isHot() && tbKind === 'worldboss') {
             tc.push(1791, tbBody, 0, 0);
             tc.log(`TB RELIVE 1791 kind=${tbKind} map=${String(p.mapId ?? '')} killer=${String(mdef?.name ?? m.id)} dmg=${hit}`);
           } else {
             tc.log(`TB RELIVE skip(old proto) kind=${tbKind} map=${String(p.mapId ?? '')} exitIds=${TB_RELIVE_IDS[tbKind].exit}`);
           }
-        } else if (isHot()) {
+        } else if (P.isHot()) {
           // 第 285 轮：客户端 `buildDisplayText(t)` 对「对象体」走
           //   `E.getText('SCRIPTFANYI001209', t.strValue, t.intValue2)`，模板是 `%s[%s级] 击杀了您` ⇒
           //   strValue 必须是击杀者名、intValue2 必须是击杀者等级。此前填 mapId + 0，真机渲染成
@@ -3022,7 +3023,7 @@ function onMonsterDead(ctx: Ctx, id: string) {
     // 第208轮：半周年 F_KillMonsterMType 台账（按 mainType），新可领任务补推 1889。
     for (const rid of hytOnKill(qp, m.tId, m.mainType)) {
       const body = hytRow(qp, rid);
-      if (body && isHot()) qc.push(1889, body, 0, 0);
+      if (body && P.isHot()) qc.push(1889, body, 0, 0);
     }
     if (qr.leveled) {
       qc.maxHp = qr.maxHp;
@@ -3076,7 +3077,7 @@ function onMonsterDead(ctx: Ctx, id: string) {
     for (const q of sceneOthers(ctx, m.x, m.y)) q.send(18, dropBody, 0, 0);
     ctx.log(`DROP ${m.tId} money=${roll.money} items=${roll.items.map((d) => `${d.tempId}x${d.count}`).join(',') || '(none)'} drops=${droppedItems.length}`);
     // r312：官服野外杀怪掉落触发篝火每日计数推送 S2C_572（20000 绑金 / 30000 黑铁残片 / 40000 精造石 / 50000 蓝水晶 / 60000 丝线）
-    if (isHot() && !isCopyMap(dmjMap) && !isActFuBen(dmjMap) && dmjMap !== PLOT_MAP) {
+    if (P.isHot() && !isCopyMap(dmjMap) && !isActFuBen(dmjMap) && dmjMap !== PLOT_MAP) {
       const WILD_BONFIRE_DROP_SKILLS: Record<string, string> = {
         '10002': '20000', I0020004: '30000', I0020005: '40000', I0030012: '50000', I0030010: '60000',
       };
@@ -3593,7 +3594,7 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
   // 第 204 轮：1412 魔塔预伤害弹窗（HOT-only，resp=IntStrMsg）。
   //   strValue = 本阶段在魔塔层图里累计的真实扣血（C2S_111 实际 hurt），intValue = 当前魔塔阶段剩余秒数。
   //   两者都是服务端自有事实：伤害来自真实战斗事件，倒计时来自 MotaState.phaseEndsAt，不引入任何自拟阈值。
-  if (isHot() && isMoTaMap(mapId) && /^fzmtzs/i.test(mapId)) {
+  if (P.isHot() && isMoTaMap(mapId) && /^fzmtzs/i.test(mapId)) {
     const mst = motaStateOf(p);
     if (mst) {
       const nowMs = Date.now();
@@ -3921,7 +3922,7 @@ function spawnForMap(ctx: Ctx) {
   //   1503 只有热更表有 resp 类型 ⇒ 旧表跳过（对齐 plotPushOnHp 的 isHot 守卫）。
   const gateId = gateForMap(String(p.mapId));
   if (gateId) {
-    if (isHot()) {
+    if (P.isHot()) {
       ctx.send(1503, { str: gateId }, 0, 0);
       ctx.log('GATE 1503 ' + String(p.mapId) + ' id=' + gateId);
     } else {
@@ -4015,7 +4016,7 @@ function strengthVerPayload(p: PlayerRecord) {
  * VERINFO_DELAY_MS 保留为真机延迟标定入口；官服实测 1344 → 49 = +0.47~0.51s。
  */
 function scheduleVersionInfo(ctx: Ctx, delayMs = Number(process.env.VERINFO_DELAY_MS ?? 500) || 500) {
-  if (!isHot() || ctx.versionInfoPushed || ctx.viaReconnect || !ctx.coldStartSeen) return;
+  if (!P.isHot() || ctx.versionInfoPushed || ctx.viaReconnect || !ctx.coldStartSeen) return;
   if (ctx.pendingVerInfo) clearTimeout(ctx.pendingVerInfo);
   ctx.pendingVerInfo = setTimeout(() => {
     ctx.pendingVerInfo = undefined;
@@ -4094,7 +4095,7 @@ function scheduleLoginBatch(ctx: Ctx) {
  */
 function pushVersionInfo(ctx: Ctx) {
   const p = ctx.player;
-  if (!p || !isHot() || ctx.versionInfoPushed) return;
+  if (!p || !P.isHot() || ctx.versionInfoPushed) return;
   ctx.versionInfoPushed = true;
   // verNum 0 = 经典服，verNum 1 = TBC 页（客户端 XunlianDlg.tabVer 的两个页签，tabVer 自己按角色等级上锁）。
   // 两个条目都是必须的：NetClient 的 S2C_49 handler 对每个条目都依次跑
@@ -4129,7 +4130,7 @@ function pushVersionInfo(ctx: Ctx) {
   ctx.send(49, { versionDataList: [verEntry(0, false), verEntry(1, true)] }, 0, 0);
   // 第 189 轮 Batch-A7：活动窗口已过期的关闭通知（客户端回调只判 code，载荷 IntMsg{it:0}）。
   // 闸门 closed = now >= endtime*1000 且 now >= opentime：开播前/进行中一律不推，避免把入口掐掉。
-  if (isHot()) {
+  if (P.isHot()) {
     const zero = a7ActivityClosedPayload();
     if (zero.ok) {
       const g753 = a7ActivityClosedGate(753);
@@ -4203,7 +4204,7 @@ function pushGuaJiInfo(ctx: Ctx): void {
  */
 function scheduleGuaJiInfo(ctx: Ctx, delayMs = Number(process.env.GUAJI_INFO_DELAY_MS ?? 8500) || 8500): void {
   clearGuaJiInfo(ctx);
-  if (!isHot() || !ctx.player || gjState(ctx.player) === 0) return;
+  if (!P.isHot() || !ctx.player || gjState(ctx.player) === 0) return;
   ctx.pendingGuaJiInfo = setTimeout(() => {
     ctx.pendingGuaJiInfo = undefined;
     if (ctx.guaJiInfoServed || !ctx.player || !liveCtxs.has(ctx)) return;
@@ -4222,7 +4223,7 @@ function scheduleGuaJiInfo(ctx: Ctx, delayMs = Number(process.env.GUAJI_INFO_DEL
  */
 function armGuaJiStop(ctx: Ctx, run: ReturnType<typeof gjRunOf> = gjRunOf(ctx.player)): void {
   clearGuaJiStop(ctx);
-  if (!isHot() || !ctx.player || run.state !== 1) return;
+  if (!P.isHot() || !ctx.player || run.state !== 1) return;
   const left = gjLeftMs(run, Date.now());
   ctx.pendingGuaJiStop = setTimeout(() => {
     ctx.pendingGuaJiStop = undefined;
@@ -4318,19 +4319,19 @@ function pushExtend(ctx: Ctx) {
   // 第 209 轮：回归活动登录载荷（HOT tag3 hgHuoDongTask / tag4 hgSerProgress）。
   // 客户端 ReturnActivityManager.initReturnActivityTask 在 S2C_4 时直接读这两个字段；
   // 缺字段会让 taskData=undefined，之后任何 1342 单行推送 updateTask 都会取 .length 崩掉。
-  const hgLogin = isHot() ? hgLoginPanel(p, Date.now()) : null;
+  const hgLogin = P.isHot() ? hgLoginPanel(p, Date.now()) : null;
   // 第 194 轮 M1-a：429 猎人补给横幅（旧表没有 resp ⇒ 仅 HOT；当前配置窗口 2025-02-20 已过期，
   // 所以生产表现是 intValue=1 隐藏，strValue 仍给结束毫秒供客户端复用）。
-  if (isHot()) ctx.send(429, htBanner(p), 0, 0);
+  if (P.isHot()) ctx.send(429, htBanner(p), 0, 0);
   // 第 211 轮：933 职业战令开启通知（IntStrMsg）。客户端 SysOpenManager 对 so_zhiyezhanling
   // 要求 playerData.zhiyeZhanlingOver 为真才显示系统，而该字段默认 false，且只由 S2C_933 写入
   // ⇒ 不发 933 时职业基金 931/932 面板永远没有入口。intValue!=1 表示「开启中」（=1 表示结束并关面板）；
   // 本仓库没有职业战令赛季窗口配置，strValue 给空串（客户端 if(endTime) 不成立 ⇒ 无倒计时）。
-  if (isHot()) ctx.send(933, cfEndNotice(), 0, 0);
+  if (P.isHot()) ctx.send(933, cfEndNotice(), 0, 0);
   // 第 211 轮：1781 TBC 世界 Boss 开闭播报（Int2StrMsg）。服务端原本零 push 站点，
   // 客户端 ActManager 只在收到 1781 且 intValue=1 && (intValue2=1|2) 时才把 so_anyingzhizhan
   // 置为开放并发 C2S_1793 拉商店；状态源取 worldboss.ts 的 sjPhase（真实当日开闭窗口）。
-  if (isHot()) ctx.send(1781, wb1781Notice(), 0, 0);
+  if (P.isHot()) ctx.send(1781, wb1781Notice(), 0, 0);
   // 第 266 轮：登录必须下发已学技能（LoginPlayerExtendRes tag9 repeated SkillMsg）。
   // 客户端 SkillManager.initSkill(t) 用 t.skills 建 playerData.skillInfo[key=SkillData.id]，
   // 而 SkillControl 的公共技能 defaultSkillId=1e4（普通攻击 SkillData id=10000）——skillInfo 空
@@ -4415,7 +4416,7 @@ function pushExtend(ctx: Ctx) {
     // 第 75 轮：热更表（proto/hot）的 LoginPlayerExtendRes 已删掉这四个字段，
     // 数据改由 S2C_49 VersionInfo 下发（见 pushVersionInfo）。按表分支既保住
     // OLD 表 S2C_4 的字节不变，也让 HOT 表下没有「算了却被 coerce 静默丢掉」的字段。
-    ...(isHot() ? {} : {
+    ...(P.isHot() ? {} : {
       // 强化红点：RedPointManager.checkStrengthen 直接 zbStrengLvMap.get(bodyEquip1).length，
       // 缺 weidu 条目就是 undefined.length → 每次属性变更都报一次 TypeError。
       // 强化等级：客户端 getEquipStrengthLv 依赖 lvs 数组存在，且每个部位都要有条目
@@ -4431,11 +4432,11 @@ function pushExtend(ctx: Ctx) {
     // 第 137 轮：ZhanLu 圣主初始状态走登录载荷（HOT 表 LoginPlayerExtendRes tag56 zhanluData /
     // tag57 sjList）：client-hot 的 NetClient[S2C_4] 里 initData(t.zhanluData)，PlayerData.initOther
     // 按 CardSj.uuid 建 zhCardsj 索引 —— 两个字段缺任一个，圣主面板与纪念红点都起不来。
-    ...(isHot() ? { zhanluData: zlPayload(p), sjList: zlLoginCardsj(p) } : {}),
+    ...(P.isHot() ? { zhanluData: zlPayload(p), sjList: zlLoginCardsj(p) } : {}),
     // 第 138 轮：星图 + 时空沙漏初始状态（HOT 表 LoginPlayerExtendRes tag5 IdsMsg xingTuInfo /
     // tag6 repeated Accepttask shiKongShaLouInfo）：NetClient 里 initXingTuInfo(t.xingTuInfo) 建星图节点图
     // （缺 strs 则整张星图空白），xn.initData(t.shiKongShaLouInfo) 建任务进度表后自己再发 C2S_1603。
-    ...(isHot() ? { xingTuInfo: xtInitPayload(p), shiKongShaLouInfo: scLoginRows(p) } : {}),
+    ...(P.isHot() ? { xingTuInfo: xtInitPayload(p), shiKongShaLouInfo: scLoginRows(p) } : {}),
     boxs: Object.entries(p.boxes ?? {}).map(([key, value]) => ({ key, value })),
     boxjf: [{ uuid: 0, status: 0, num: 0, index: 0 }],
     // 自动进食：空串会让 ZiDongJinShiBtnView 调 getCfgById('') 后读 packageType 报错
@@ -4450,7 +4451,7 @@ function pushExtend(ctx: Ctx) {
     ...(apShouChong.ok ? { shouChongStatus: apShouChong.payload.shouChongStatus } : {}),
     // TBC 首充页（tag 59，仅 HOT 表有）：1612 的槽位回包作用在 playerData.tbcShouChongStatus 上，
     // 这份行不存在则 1612 无处可写（onUpdateTbcShouChongGiftStatus 遍历空数组）。
-    ...(isHot() && apShouChong.ok ? { tbcShouChongStatus: apShouChong.payload.tbcShouChongStatus } : {}),
+    ...(P.isHot() && apShouChong.ok ? { tbcShouChongStatus: apShouChong.payload.tbcShouChongStatus } : {}),
     // 外观管理器按 type 分桶，缺桶会让 getWaiGuanInfoByType 返回 null 并在
     // getShowCfgByType 里对 null 取 length 崩掉；第 129 轮起六个 type 全下发，
     // 面板可见行 = 配置行 与 下发条目 的交集，所以这里必须是该 type 的全部条目（未拥有 status=0）。
@@ -4492,11 +4493,11 @@ function pushExtend(ctx: Ctx) {
   setTimeout(() => pushXbTrain(ctx), 1200);
   // 第 227 轮：充值礼包页版本标记（客户端 RechargeHuoDongDlg 读 S2C_2135 的 it；该号没有请求帧 ⇒ 必须服务端推。
   // 0 字节帧会让 dealMsg_1861 直接读 e.it 抛 TypeError，所以必须带非空 body）。
-  if (isHot()) setTimeout(() => ctx.send(2135, { it: RC_GIFT_VER }, 0, 0), 850);
+  if (P.isHot()) setTimeout(() => ctx.send(2135, { it: RC_GIFT_VER }, 0, 0), 850);
   // 第 178 轮：集结远征开放态（客户端 MainUI.updateJiheyuanzheng 靠 S2C_1461 的 intValue 决定入口显示，
   // 不推就得等玩家自己打开一次弹窗；1461 只在热更表存在，旧表推送会 encode 失败）。
-  setTimeout(() => { if (isHot()) ctx.send(1461, jhzPayload(), 0, 0); }, 1000);
-  if (isHot()) {
+  setTimeout(() => { if (P.isHot()) ctx.send(1461, jhzPayload(), 0, 0); }, 1000);
+  if (P.isHot()) {
     for (const pu of loginPushes(p)) ctx.send(pu.id, pu.body, 0, 0);
     // 第 195 轮：追赶助力入口。客户端 S2C_2061 收到 it=1 会显示主界面 ZG 按钮并自动拉 C2S_2062；
     // 全部 7 个 Stage 领完后推 0 隐藏入口。
@@ -4512,7 +4513,7 @@ function pushExtend(ctx: Ctx) {
   // 第 191 轮：989 符文（HOT only：OLD 表没有 FuWenInfo resp）。客户端 netFun[S2C_989] →
   // SkillManager.updateSkillFuWenInfo(t.skillId, t) 按 skillId 分桶，所以每帧只带一个符文行；
   // 只推玩家真正拥有过的符文（p.fuwen.runes 台账），不虚构未获得的符文。
-  if (isHot()) {
+  if (P.isHot()) {
     const fwSt = fwStateOf(p);
     for (const runeId of Object.keys(fwSt.runes ?? {})) {
       const fwOwned = fwRow(runeId);
@@ -4531,7 +4532,7 @@ function pushExtend(ctx: Ctx) {
   // 第 189 轮 Batch-A6：外域活动登录补推（1575 入口 → 1586 探险全量 → 1580 每日红点，顺序敏感）。
   // 1575 的 it1 由 activityOpenTimeData 的 yuanzhengwaiyu_huodong 窗口真实推出（opentime/endtime 是 Unix 秒）；
   // 当前 2026-11 在窗口外 ⇒ it1=0 是真实关闭态，此时 1586/1580 一律不发（客户端 initMaoXian 要求 list 非空）。
-  if (isHot()) {
+  if (P.isHot()) {
     const wyhdWin = apWyhdOpenPush();
     if (wyhdWin.ok) {
       ctx.send(1575, wyhdWin.payload, 0, 0);
@@ -4582,7 +4583,7 @@ function pushExtend(ctx: Ctx) {
   // r314 Stage 3：登录批 72/482/1336/1867（官服 relogin #7-#12 无请求仍在 enterRole 后 +0.9~2.9s
   // 主动推；冷启动有请求时被请求回包覆盖，每号每登录恰 1 帧）。连接内已请求过的号走请求回包，
   // 批跳过（防冷启动双推）；玩家进游戏后主动打开面板的请求不受影响（去重按 enterRole 生命周期重置）。
-  if (isHot()) {
+  if (P.isHot()) {
     scheduleLoginBatch(ctx);
     // r315：托管会话在 enterRole 后 +8.5s 补一帧 404（官服 7.8~10.2s 实测）；上限到点自动停。
     scheduleGuaJiInfo(ctx);
@@ -5153,7 +5154,7 @@ function plotPushOnHp(ctx: Ctx, p: PlayerRecord, cur: number): void {
   ctx.plotRate = rate;
   // 1395 只有热更表有 resp 类型（proto/hot/gamepb.proto），旧表 encodePush 会抛错再被吞。
   //   台账照常推进（血线语义与表无关），只是旧表不下发无效帧。
-  if (!isHot()) {
+  if (!P.isHot()) {
     if (ids.length) ctx.log('PLOT 1395 skip(old proto) ids=' + ids.join(',') + ' hpRate=' + rate.toFixed(3));
     return;
   }
@@ -5261,7 +5262,7 @@ function maybeFubenClear(ctx: Ctx): void {
     // 第208轮：半周年 F_CopyMapSucc 台账（真实首通），新可领任务补推 1889。
     for (const rid of hytOnCopy(qp)) {
       const body = hytRow(qp, rid);
-      if (body && isHot()) qc.push(1889, body, 0, 0);
+      if (body && P.isHot()) qc.push(1889, body, 0, 0);
     }
     // 第209轮：回归活动 F_CopyMapSuccType / F_CopyMapSucc（mainType 2=英雄副本、4=大秘境）。
     pushHgReady(qc, hgOnCopy(qp, mapId, fubenCfg?.mainType ?? 0, Date.now()), Date.now());
@@ -5283,10 +5284,10 @@ function maybeFubenClear(ctx: Ctx): void {
       }
       refreshStateTasks(qc, 'fuben-clear');
       qc.send(202, { items, type: 1, curIndex: 0, monsterId: '', msg: [], playerMsg: [] }, 0, 0);
-      const settle = fwSettlePayload(mapId, isHot(), fresh);
+      const settle = fwSettlePayload(mapId, P.isHot(), fresh);
       qc.send(318, settle, 0, 0);
       qc.log(`TEAM FUBEN CLEAR ${mapId} fresh=${fresh ? 1 : 0} items=${granted.join(',')} clears=${qp.fubenClears[mapId]}`);
-      if (isHot()) {
+      if (P.isHot()) {
         const cs = fpCopyMapSettle(mapId, true);
         if (cs.ok && cs.body) qc.push(728, cs.body, 0, 0);
       }
@@ -5323,14 +5324,14 @@ function maybeFubenClear(ctx: Ctx): void {
     // 第 189 轮 Batch-A5：通关后的 213 分配汇总（AllocationRewardsResp）——无赢家时构造器返回 no-data，整帧不发。
     {
       const av = fpAllocView(fbAllocStateFresh(fbAllocBattleKey(qc, qp)), mapId, fbPlayerOf);
-      const rw = fpAllocationRewards(av, fbPlayerOf, isHot());
+      const rw = fpAllocationRewards(av, fbPlayerOf, P.isHot());
       if (rw.ok && rw.body) {
         qc.push(213, rw.body, 0, 0);
         qc.log("FUBEN ALLOC 213 " + mapId + " rows=" + av.items.length + " winner=" + av.items.filter((x) => x.winner.value !== "").length);
       }
     }
     // 第 189 轮 Batch-A7：952 幻境通关结算（(type,ceng) 必须命中 HuanjingPassRewardData 真实行，否则客户端 previewList 崩）
-    if (isHot()) {
+    if (P.isHot()) {
       const hceng = Number(qc.hjCeng ?? 0) >= 1 ? Number(qc.hjCeng) : hjFloorOf(mapId);
       const hrow = hjRows().find((x) => x.mapId === mapId && x.ceng === hceng) ?? null;
       const st952 = a7HjSettleRowPayload(hrow, true, false);

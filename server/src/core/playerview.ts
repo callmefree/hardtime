@@ -10,7 +10,7 @@
 import { attrsOf, maxExpOf, statsOf } from './progress.ts';
 import { getEquip } from '../modules/shared/equip/equips.ts';
 import { fgDefaultForge, fgScoreOf } from '../modules/blacksmith/forge.ts';
-import { isHot } from './proto.ts';
+import { P } from './proto-adapter.ts';
 import { csState } from '../modules/blacksmith/chenshan.ts';
 import type { PlayerRecord } from './store.ts';
 
@@ -177,7 +177,7 @@ function itemInfoOf(it: ItemLike) {
     // 第 141 轮：幻化外观（客户端 HuanhuaManager._playCurrentHuanHuaEffects 读装备上的 huanHEquipId）
     huanHEquipId: it.huanHEquipId ?? '',
   };
-  if (!isHot()) return base;
+  if (!P.isHot()) return base;
   return {
     ...base,
     reForgeCount: it.reForgeCount ?? 0,

@@ -37,6 +37,7 @@ import {
   nyPanelPayload,
 } from './newyearactivity.ts';
 import { blankResp, isHot } from '../../core/proto.ts';
+import { P } from '../../core/proto-adapter.ts';
 import {
   sfAccepttask,
   sfExchangeApply,
@@ -110,7 +111,7 @@ function fundRows(type: number) {
  *  老表按 isHot 裁掉，避免 SEND_KEY_DROP_OLD 静默丢键。 */
 function zhanLingBody(p: any) {
   const body = zhanLingPanel(p, Date.now()) as Record<string, unknown>;
-  if (!isHot()) delete body.period;
+  if (!P.isHot()) delete body.period;
   return body;
 }
 

@@ -28,7 +28,7 @@ import { fwIsTeamMap, fwRewardItems, fwSettlePayload } from './fubenewai.ts';
 import { getItem } from '../../core/items.ts';
 import { fubenRowOf } from '../shared/fuben/copyscene.ts';
 import { gbHarmOf } from '../guild/guildbossharm.ts';
-import { isHot } from '../../core/proto.ts';
+import { P } from '../../core/proto-adapter.ts';
 import { groupInfoOf, roomPayload, type RoomState } from '../shared/room/rooms.ts';
 import { playerMsgOf, viewPlayerOf } from '../../core/playerview.ts';
 import type { PlayerRecord } from '../../core/store.ts';
@@ -267,7 +267,7 @@ export function fpAllocationItem(view: FpAllocView, index: number): FpResult {
  * specialItemIds 的真实语义（分组/专属标签）本仓库没有数据源：这里只给 id=0（客户端 tagSp.active = a>0 ⇒ 不显示标签）
  * 且 strs = 该行首个物品 tempId，仅用于满足「不能是 undefined」的解码约束，不冒充任何分类。
  */
-export function fpAllocationRewards(view: FpAllocView, playerOf?: (id: string) => PlayerRecord | null, hot = isHot()): FpResult {
+export function fpAllocationRewards(view: FpAllocView, playerOf?: (id: string) => PlayerRecord | null, hot = P.isHot()): FpResult {
   if (!view.items.length) return { ok: false, reason: 'no-data' };
   const order: string[] = [];
   const byPlayer = new Map<string, { items: Record<string, unknown>[]; first: string }>();
@@ -309,7 +309,7 @@ export function fpAllocationRewards(view: FpAllocView, playerOf?: (id: string) =
  * itemid 只对 team map 有用（客户端 H.isTeamFuBenMap(mapId) 时回 C2S_331{str:itemid} 拉「额外战利品」），
  * 本模块没有额外战利品数据源 ⇒ 传空串并由接线层对 team map 自行决定是否发 216。
  */
-export function fpHeroDWLoot(view: FpAllocView, leftimeSec = 0, allocType = 0, playerOf?: (id: string) => PlayerRecord | null, hot = isHot()): FpResult {
+export function fpHeroDWLoot(view: FpAllocView, leftimeSec = 0, allocType = 0, playerOf?: (id: string) => PlayerRecord | null, hot = P.isHot()): FpResult {
   if (!hot) return { ok: false, reason: 'no-payload' };
   if (!view.items.length) return { ok: false, reason: 'no-data' };
   const type = numOf(allocType, 0);
@@ -368,7 +368,7 @@ export function fpGuildBossEnd(p: PlayerRecord | null, mapId: string, boxAward =
  * 客户端 e.items.length 裸读 ⇒ items 必须 ≥1；无真实掉落时如实 no-data，不伪造奖励。
  * 728 是 HOT-only（OLD resp 无该号），349 也是 HOT-only；OLD 表调用一律 no-payload。
  */
-export function fpCopyMapSettle(mapId: string, hot = isHot()): FpResult {
+export function fpCopyMapSettle(mapId: string, hot = P.isHot()): FpResult {
   if (!hot) return { ok: false, reason: 'no-payload' };
   const id = String(mapId ?? '');
   if (!fubenRowOf(id)) return { ok: false, reason: 'unknown-map' };
@@ -410,7 +410,7 @@ export function fpRoom(room: RoomState | null, viewerId?: string): FpResult {
 export function fpTeamFubenStatus(
   fbId: string,
   value: { intValue?: number; intValue2?: number; intValue3?: number; intValue4?: number; intValue5?: number; intValue6?: number } = {},
-  hot = isHot(),
+  hot = P.isHot(),
 ): FpResult {
   const id = String(fbId ?? '');
   if (!teamFubenIds().includes(id)) return { ok: false, reason: 'no-data' };
