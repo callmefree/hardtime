@@ -240,31 +240,59 @@ import {
 } from '../shared/activity/zhanqian.ts';
 import { zhBind, zhBindPayload, zhReward } from '../shared/activity/zhaohui.ts';
 
+/** S8 窄接口：本模块只依赖 ServerDeps 的下列 24 个字段（register 参数类型；纯类型，零运行时）。 */
+type ActivityDeps = Pick<ServerDeps,
+  | 'ackCode'
+  | 'addCangPinItem'
+  | 'addItemToBag'
+  | 'auctionAll'
+  | 'auctionPage'
+  | 'broadcastAuction'
+  | 'consumeItems'
+  | 'countItem'
+  | 'dailyPush'
+  | 'enterMapAt'
+  | 'grantFwItem'
+  | 'grantSignItems'
+  | 'liveCtxs'
+  | 'noteColdStart'
+  | 'pushAttrs'
+  | 'pushBag0'
+  | 'pushItemStock'
+  | 'pushMoneyAll'
+  | 'pushRedPoint'
+  | 'pushWalletAll'
+  | 'springBag0Snapshot'
+  | 'springGrantAwards'
+  | 'springPushBag0Spend'
+  | 'world'
+>;
+
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
-let ackCode = null as unknown as ServerDeps['ackCode'];
-let addCangPinItem = null as unknown as ServerDeps['addCangPinItem'];
-let addItemToBag = null as unknown as ServerDeps['addItemToBag'];
-let auctionAll = null as unknown as ServerDeps['auctionAll'];
-let auctionPage = null as unknown as ServerDeps['auctionPage'];
-let broadcastAuction = null as unknown as ServerDeps['broadcastAuction'];
-let consumeItems = null as unknown as ServerDeps['consumeItems'];
-let countItem = null as unknown as ServerDeps['countItem'];
-let dailyPush = null as unknown as ServerDeps['dailyPush'];
-let enterMapAt = null as unknown as ServerDeps['enterMapAt'];
-let grantFwItem = null as unknown as ServerDeps['grantFwItem'];
-let grantSignItems = null as unknown as ServerDeps['grantSignItems'];
-let liveCtxs = null as unknown as ServerDeps['liveCtxs'];
-let noteColdStart = null as unknown as ServerDeps['noteColdStart'];
-let pushAttrs = null as unknown as ServerDeps['pushAttrs'];
-let pushBag0 = null as unknown as ServerDeps['pushBag0'];
-let pushItemStock = null as unknown as ServerDeps['pushItemStock'];
-let pushMoneyAll = null as unknown as ServerDeps['pushMoneyAll'];
-let pushRedPoint = null as unknown as ServerDeps['pushRedPoint'];
-let pushWalletAll = null as unknown as ServerDeps['pushWalletAll'];
-let springBag0Snapshot = null as unknown as ServerDeps['springBag0Snapshot'];
-let springGrantAwards = null as unknown as ServerDeps['springGrantAwards'];
-let springPushBag0Spend = null as unknown as ServerDeps['springPushBag0Spend'];
-let world = null as unknown as ServerDeps['world'];
+let ackCode = null as unknown as ActivityDeps['ackCode'];
+let addCangPinItem = null as unknown as ActivityDeps['addCangPinItem'];
+let addItemToBag = null as unknown as ActivityDeps['addItemToBag'];
+let auctionAll = null as unknown as ActivityDeps['auctionAll'];
+let auctionPage = null as unknown as ActivityDeps['auctionPage'];
+let broadcastAuction = null as unknown as ActivityDeps['broadcastAuction'];
+let consumeItems = null as unknown as ActivityDeps['consumeItems'];
+let countItem = null as unknown as ActivityDeps['countItem'];
+let dailyPush = null as unknown as ActivityDeps['dailyPush'];
+let enterMapAt = null as unknown as ActivityDeps['enterMapAt'];
+let grantFwItem = null as unknown as ActivityDeps['grantFwItem'];
+let grantSignItems = null as unknown as ActivityDeps['grantSignItems'];
+let liveCtxs = null as unknown as ActivityDeps['liveCtxs'];
+let noteColdStart = null as unknown as ActivityDeps['noteColdStart'];
+let pushAttrs = null as unknown as ActivityDeps['pushAttrs'];
+let pushBag0 = null as unknown as ActivityDeps['pushBag0'];
+let pushItemStock = null as unknown as ActivityDeps['pushItemStock'];
+let pushMoneyAll = null as unknown as ActivityDeps['pushMoneyAll'];
+let pushRedPoint = null as unknown as ActivityDeps['pushRedPoint'];
+let pushWalletAll = null as unknown as ActivityDeps['pushWalletAll'];
+let springBag0Snapshot = null as unknown as ActivityDeps['springBag0Snapshot'];
+let springGrantAwards = null as unknown as ActivityDeps['springGrantAwards'];
+let springPushBag0Spend = null as unknown as ActivityDeps['springPushBag0Spend'];
+let world = null as unknown as ActivityDeps['world'];
 
 // ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
 
@@ -2041,7 +2069,7 @@ const handlers: Record<number, Handler> = {
   // ---- 第 189 轮 Batch-B4：1698 乱入奖励量（只读，近似：min(50, ΣMotaState.kills)） ----
 };
 
-export function registerActivity(deps: ServerDeps): void {
+export function registerActivity(deps: ActivityDeps): void {
   ackCode = deps.ackCode;
   addCangPinItem = deps.addCangPinItem;
   addItemToBag = deps.addItemToBag;

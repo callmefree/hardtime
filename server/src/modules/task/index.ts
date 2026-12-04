@@ -69,21 +69,39 @@ import {
 } from './xinshou.ts';
 import { zlAddPoints as zhanLingAddPoints } from '../recharge_gift/zhanling.ts';
 
+/** S8 窄接口：本模块只依赖 ServerDeps 的下列 14 个字段（register 参数类型；纯类型，零运行时）。 */
+type TaskDeps = Pick<ServerDeps,
+  | 'PLOT_HOME_MAP'
+  | 'SPAWNS'
+  | 'ackCode'
+  | 'b4Commit'
+  | 'consumeItems'
+  | 'countItem'
+  | 'enterMapAt'
+  | 'equipLvOf'
+  | 'grantFwItem'
+  | 'grantSignItems'
+  | 'pushAttrs'
+  | 'pushBag0'
+  | 'pushRedPoint'
+  | 'world'
+>;
+
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
-let PLOT_HOME_MAP = null as unknown as ServerDeps['PLOT_HOME_MAP'];
-let SPAWNS = null as unknown as ServerDeps['SPAWNS'];
-let ackCode = null as unknown as ServerDeps['ackCode'];
-let b4Commit = null as unknown as ServerDeps['b4Commit'];
-let consumeItems = null as unknown as ServerDeps['consumeItems'];
-let countItem = null as unknown as ServerDeps['countItem'];
-let enterMapAt = null as unknown as ServerDeps['enterMapAt'];
-let equipLvOf = null as unknown as ServerDeps['equipLvOf'];
-let grantFwItem = null as unknown as ServerDeps['grantFwItem'];
-let grantSignItems = null as unknown as ServerDeps['grantSignItems'];
-let pushAttrs = null as unknown as ServerDeps['pushAttrs'];
-let pushBag0 = null as unknown as ServerDeps['pushBag0'];
-let pushRedPoint = null as unknown as ServerDeps['pushRedPoint'];
-let world = null as unknown as ServerDeps['world'];
+let PLOT_HOME_MAP = null as unknown as TaskDeps['PLOT_HOME_MAP'];
+let SPAWNS = null as unknown as TaskDeps['SPAWNS'];
+let ackCode = null as unknown as TaskDeps['ackCode'];
+let b4Commit = null as unknown as TaskDeps['b4Commit'];
+let consumeItems = null as unknown as TaskDeps['consumeItems'];
+let countItem = null as unknown as TaskDeps['countItem'];
+let enterMapAt = null as unknown as TaskDeps['enterMapAt'];
+let equipLvOf = null as unknown as TaskDeps['equipLvOf'];
+let grantFwItem = null as unknown as TaskDeps['grantFwItem'];
+let grantSignItems = null as unknown as TaskDeps['grantSignItems'];
+let pushAttrs = null as unknown as TaskDeps['pushAttrs'];
+let pushBag0 = null as unknown as TaskDeps['pushBag0'];
+let pushRedPoint = null as unknown as TaskDeps['pushRedPoint'];
+let world = null as unknown as TaskDeps['world'];
 
 // ── P5-4 S2/S3：从 index.ts 下沉（逐字搬运，共享依赖经 register 注入）──
 
@@ -722,7 +740,7 @@ const handlers: Record<number, Handler> = {
   // 41 与 825 两表都没有 resp 类型，只能 ack；474/476/739/775/821/822 有 resp，回包走字面量 ctx.send。
 };
 
-export function registerTask(deps: ServerDeps): void {
+export function registerTask(deps: TaskDeps): void {
   PLOT_HOME_MAP = deps.PLOT_HOME_MAP;
   SPAWNS = deps.SPAWNS;
   ackCode = deps.ackCode;

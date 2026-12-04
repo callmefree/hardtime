@@ -128,27 +128,51 @@ import { P } from '../../core/proto-adapter.ts';
 import { getTask, goalOf, stateProgressOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from '../shared/task/tasks.ts';
 import { taskEnvOf } from '../shared/task/taskenv.ts';
 
+/** S8 窄接口：本模块只依赖 ServerDeps 的下列 20 个字段（register 参数类型；纯类型，零运行时）。 */
+type BagEquipDeps = Pick<ServerDeps,
+  | 'takeLastRawIds'
+  | 'ackCode'
+  | 'addCangPinItem'
+  | 'addItemToBag'
+  | 'bagItemInfoOf'
+  | 'consumeItems'
+  | 'countItem'
+  | 'ctxsOfPlayer'
+  | 'equipLvOf'
+  | 'grantFwItem'
+  | 'liveCtxs'
+  | 'pushAttrs'
+  | 'pushBag0'
+  | 'pushBuff'
+  | 'loginBatch'
+  | 'pushFullPlayerSnapshot'
+  | 'pushItemStock'
+  | 'pushMountInfo'
+  | 'sceneOthers'
+  | 'world'
+>;
+
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
-let takeLastRawIds = null as unknown as ServerDeps['takeLastRawIds'];
-let ackCode = null as unknown as ServerDeps['ackCode'];
-let addCangPinItem = null as unknown as ServerDeps['addCangPinItem'];
-let addItemToBag = null as unknown as ServerDeps['addItemToBag'];
-let bagItemInfoOf = null as unknown as ServerDeps['bagItemInfoOf'];
-let consumeItems = null as unknown as ServerDeps['consumeItems'];
-let countItem = null as unknown as ServerDeps['countItem'];
-let ctxsOfPlayer = null as unknown as ServerDeps['ctxsOfPlayer'];
-let equipLvOf = null as unknown as ServerDeps['equipLvOf'];
-let grantFwItem = null as unknown as ServerDeps['grantFwItem'];
-let liveCtxs = null as unknown as ServerDeps['liveCtxs'];
-let pushAttrs = null as unknown as ServerDeps['pushAttrs'];
-let pushBag0 = null as unknown as ServerDeps['pushBag0'];
-let pushBuff = null as unknown as ServerDeps['pushBuff'];
-let loginBatch = null as unknown as ServerDeps['loginBatch'];
-let pushFullPlayerSnapshot = null as unknown as ServerDeps['pushFullPlayerSnapshot'];
-let pushItemStock = null as unknown as ServerDeps['pushItemStock'];
-let pushMountInfo = null as unknown as ServerDeps['pushMountInfo'];
-let sceneOthers = null as unknown as ServerDeps['sceneOthers'];
-let world = null as unknown as ServerDeps['world'];
+let takeLastRawIds = null as unknown as BagEquipDeps['takeLastRawIds'];
+let ackCode = null as unknown as BagEquipDeps['ackCode'];
+let addCangPinItem = null as unknown as BagEquipDeps['addCangPinItem'];
+let addItemToBag = null as unknown as BagEquipDeps['addItemToBag'];
+let bagItemInfoOf = null as unknown as BagEquipDeps['bagItemInfoOf'];
+let consumeItems = null as unknown as BagEquipDeps['consumeItems'];
+let countItem = null as unknown as BagEquipDeps['countItem'];
+let ctxsOfPlayer = null as unknown as BagEquipDeps['ctxsOfPlayer'];
+let equipLvOf = null as unknown as BagEquipDeps['equipLvOf'];
+let grantFwItem = null as unknown as BagEquipDeps['grantFwItem'];
+let liveCtxs = null as unknown as BagEquipDeps['liveCtxs'];
+let pushAttrs = null as unknown as BagEquipDeps['pushAttrs'];
+let pushBag0 = null as unknown as BagEquipDeps['pushBag0'];
+let pushBuff = null as unknown as BagEquipDeps['pushBuff'];
+let loginBatch = null as unknown as BagEquipDeps['loginBatch'];
+let pushFullPlayerSnapshot = null as unknown as BagEquipDeps['pushFullPlayerSnapshot'];
+let pushItemStock = null as unknown as BagEquipDeps['pushItemStock'];
+let pushMountInfo = null as unknown as BagEquipDeps['pushMountInfo'];
+let sceneOthers = null as unknown as BagEquipDeps['sceneOthers'];
+let world = null as unknown as BagEquipDeps['world'];
 
 // ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
 
@@ -1698,7 +1722,7 @@ const handlers: Record<number, Handler> = {
   },
 };
 
-export function registerBagEquip(deps: ServerDeps): void {
+export function registerBagEquip(deps: BagEquipDeps): void {
   takeLastRawIds = deps.takeLastRawIds;
   ackCode = deps.ackCode;
   addCangPinItem = deps.addCangPinItem;
