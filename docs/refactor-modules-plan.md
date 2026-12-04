@@ -869,3 +869,39 @@ plan 里用 `dependsOn: "coop_combat"` 显式登记，守卫会校验其与 `coo
 **新增踩坑**：`tools/check-forge-unit.mjs` 无 `--unit` 模式、默认即连 `127.0.0.1:9353`（ECONNREFUSED），逐 commit 门禁跳过、由批次关口覆盖；`check-gift2133-unit`/`check-recharge-unit`/`check-hgact`/`check-zqt`/`check-spring-donate`/`check-worldview` 属「默认即 unit，`--unit` 无效」，裸跑判定。
 
 **顺序副作用（已知并接受）**：跨主题边在依赖方先搬时会先写成 `../<平铺文件>.ts`，等目标主题再搬时二次改为 `../<主题>/x.ts`（如 `misc/b4misc.ts` 的 `../shop.ts` → `../shop/shop.ts`）。每步自洽且逐字校验覆盖，属可接受的重复改行。
+
+### 20.12 Batch 6G 执行记录（r337，11 个 commit：10 个搬迁 + 1 个 docs）
+
+| commit | 内容 | 文件 |
+|---|---|---|
+| `edffad5` | S1 `shared/misc/`：b4misc / fwdsp / gmisc / mainuihand | 4 |
+| `9932d72` | S2 `shared/activity/`：actfuben / activities / actplay / actpush / actpush7 / aprilremain / battlefront / bfscene / hgact / miscact / returnactivity / springdaily / springfest / zhanqian / adlw / fate / hjx / mt / tantan / wyhd / zgzl / zhaohui | 22 |
+| `e4332bf` | S3 `shared/recharge/`：careerfund / paymisc / recharge / fund / yuanjing | 5 |
+| `c96f0cf` | S4 `shared/combat/`：combatlog / combatstat / worldboss / worldview | 4 |
+| `c0b5b84` | docs：§20.11 执行前复核 + §20.8 深度表述勘误 | 0 |
+| `9886fb0` | S5 `shared/equip/`：baoshi / equips / strengthen | 3 |
+| `7eedf44` | S6 `shared/task/`：dailytask / hytask / tasks / plot | 4 |
+| `478790a` | S7 `shared/room/`：rooms / roomsync | 2 |
+| `08acd09` | S8 `shared/mount/`：mounts / mountride | 2 |
+| `746a874` | S9 `shared/fuben/`：copyscene / fbfree | 2 |
+| `e21c360` | S10 单文件主题：`shared/guild/mota`、`shared/social/socialstate`、`shared/shop/shop`、`shared/partner/partnerslot` | 4 |
+
+**结果**：`server/src/modules/shared/` 平铺 `.ts` **52 → 0**，13 个主题子目录合计 52 个文件（activity 22 / recharge 5 / combat 4 / task 4 / misc 4 / equip 3 / room 2 / mount 2 / fuben 2 / guild 1 / social 1 / shop 1 / partner 1）；子目录内无 `index.ts`，`check-modules-wiring` 口径不变（modules=14）。
+
+**每 commit 门禁（10 个全跑）**：`STRIP_TYPES_OK 211/211`、`MODULE_WIRING_OK modules=14`、`COVERAGE_GATE_GREEN handlers=1065 sends=1201`、`REFACTOR_MAP_OK handlers=1065`、`PROTO_COMPAT_FULL_OK blocked_signals=0`、`NEGCODE_EMPTY pass=162 fail=0`、`npm run gate:static` 全绿（日志 `/workspace/.tmp/b6g/gate-<组>.log`）；逐字校验 `verify.mjs` 每 commit `VERBATIM_OK`（`UNRESOLVED 0`）。
+
+**逐 commit 专项 unit 探针**（按被搬文件自动检出，全 PASS，既有红未变差）：actfuben 17/17、activities 67/67、actpush7 124/124、adlw 35/35、april-remain 31/31、b3b4 17/17、battlefront 114/114、bfscene 60/60、fate 95/95、gift3 40/40、guildbossharm 61/61、hjx 53/53、mainmanager 17/17、miscact 70/70、mt-favor 78/78、mt 122/122、redpoint 23/23、returnactivity 31/31、springreal 37/37、tantan 60/60、tbcgate 39/39、wyhd 20/20、wyhd2 40/40、zgzl 66/66、zhanqian 97/97、zhaohui 28/28、careerleichong 24/24、paymisc 40/40、yuanjing 49/49、gift2133 65、recharge-unit 109、a1 12/12、combatlog 65/65、equipstat 14/14、partner 43/43、strengthen 42/42、worldboss 127/127、worldview 11/11、forge 40/40、baoshi 84、forge-unit 40/40、coop-room 14/14、copy-scene 46/46、damijing 56/56、fbfree 21/21、huanjing 27/27、sweep 23/23、guild-long 53/53、likedao 12/12、muzhuang 19/19、room-sync 8/8、team-fuben 36/36、mountride 36/36、a3social 30/30、mota 55/55、mota-promote 18/18、motapply 34/34、motaprehurt 34/34、mota-notice 29/29、partnerslot 23/23、socialstate 15/15、hytask 72、taskconditions 2787/2787、guilddonate 34/34、plot1395 35/35、gmisc 78/78、mainuihand 31/31、batch189b 25/25、fwdsp 110、b3b4。
+
+> **既有红（与基线同点同错，非本轮引入）**：`check-b4misc`（第 106 行 `r1888.ledger` TypeError）、`check-actpush 116/120`、`check-springdaily 22/34`、`check-returnactivity2 24/25`——四条在 `bfa638d` 基线上先跑一遍存档（`/workspace/.tmp/b6g/base/`）后逐条比对，结论一致。
+
+**批次关口（并行入口）**
+
+- 全量验收：`LOG_DIR=/workspace/.tmp/b6g/acc bash tools/acceptance-parallel.sh` → **`SUMMARY pass=189 fail=0` + `ACCEPTANCE_ALL_GREEN`**，wall **315s**（分片 100/28/32/29）。
+- 四样本回放（并行）：`REPLAY_LOG_DIR=/workspace/.tmp/b6g/replay bash tools/run-official-replay-parallel.sh` → **`OFFICIAL_REPLAY_ALL_GREEN pass=4 fail=0`**，wall **112s**。
+- **WARN 对拍**：`s1` / `1948` / `1902` / `relogin` 四份的 `official-s2c missing in ours` 行与 `/workspace/.tmp/b6a/replay` **逐行完全一致**（`relogin` 本轮未出现 6E 那 5 个边缘号抖动，无需重跑仲裁）。
+
+**独立核查（子代理，只读）**：S1/S2、S3/S4/S6、S7–S10 三批分别由独立子代理自写脚本复核——文件行数一致、遮蔽字面量后逐行相同、非路径改动 0、路径目标漂移 0、全量 import 解析失败 0、`import.meta.url` 深度实跑全部落 `server/data/config`。
+
+**一处过程事故（已修，未 push）**：S5 首次提交时，equip 三个文件的 `git mv` 被误并入夹在中间的 docs commit（`3080ab7`），导致该 commit 树有 33 处 import 断裂、S5 自身 0 rename——由子代理独立核查发现。因尚未 push，按「不改写已发布历史」原则在本地重建提交链（`commit-tree` 逐条复用原 tree/消息/时间，仅把 3 个 rename 归回 S5、docs commit 改为纯 docs），最终树哈希 `633fd59e` 与重建前**完全一致**，故各 commit 的门禁与探针结论全部沿用有效；新哈希见上表。
+
+**未动**：`server/src/index.ts` 只改 import 行（4 组 `./modules/shared/x.ts` → `…/misc/x.ts` 等），无结构/逻辑改动；`teamfbactivity.ts`、冻结边界、`backups/` 零改动。

@@ -8,8 +8,8 @@
 |---|---|---|
 | HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r336 Batch 6E |
 | 本地服 `index.ts` 行数 | 6,101 | r329 Batch 4B |
-| 模块化进度 | **14 / 14 模块已搬（1065 / 1065 handler，100%）**；`index.ts` 旧 handlers 表已删除，全量走 router；r331–r335 全部入口目录化：**14/14 模块 = `modules/<名>/index.ts`**（r332 `activity/ recharge_gift/`，r334 `social/ skill_talent/ shop/ guild/ fuben_room/`，r335 `bag_equip/ blacksmith/ misc/ task/ combat_scene/ gm/ auth/`）；r336 根目录归位：新增 `core/`（15 个基础设施）+ `shared/`（+24）+ 各域目录（+41），**根目录 `.ts` 82 → 2** | r336 Batch 6E |
-| 源码布局 | `modules/<域>/index.ts` + 同域逻辑文件：`guild/`（+zhantuan）、`fuben_room/`、`tbc/`、`arena/`、`hex/`、`tuoguan/`、`activity/`（+signin/qiriqiandao/platformactivities/haiwaiactive/halfyear…）、`recharge_gift/`（+timegift/zhanling/newyearactivity）、`shop/`（+hecheng/leichong/auction…）、`social/`、`skill_talent/`（+partner/yongbing/jobskin/skillcd…）、`bag_equip/`（+fuwen/waiguan/huanhua/qshuanhua）、`blacksmith/`（+forge/decompose/upgrade/huozhan）、`gm/`（+starup）、`misc/`（+herojiyuan）、`shared/`（+equips/strengthen/baoshi/partnerslot/battlefront/bfscene/zhanqian/recharge/careerfund/paymisc/dailytask/tasks/hytask/act* 等）；`core/`（r336 新增：attrs/deps/router/types + proto/store/items/maps/monsters/drops/equiprandom/progress/bagslot/scene/multiplayer/playerview/frame/resproxy/savefix）；`server/src` 根 `.ts` **2**（仅 `index.ts` + `teamfbactivity.ts` 待定；r336 前 82、r334 前 124、r332 前 149、r331 前 165、r330 前 193） | r336 Batch 6E |
+| 模块化进度 | **14 / 14 模块已搬（1065 / 1065 handler，100%）**；`index.ts` 旧 handlers 表已删除，全量走 router；r331–r335 全部入口目录化：**14/14 模块 = `modules/<名>/index.ts`**（r332 `activity/ recharge_gift/`，r334 `social/ skill_talent/ shop/ guild/ fuben_room/`，r335 `bag_equip/ blacksmith/ misc/ task/ combat_scene/ gm/ auth/`）；r336 根目录归位：新增 `core/`（15 个基础设施）+ `shared/`（+24）+ 各域目录（+41），**根目录 `.ts` 82 → 2**；r337 `shared/` 按主题拆 **13** 个子目录，**`shared/` 根 `.ts` 52 → 0** | r337 Batch 6G |
+| 源码布局 | `modules/<域>/index.ts` + 同域逻辑文件：`guild/`（+zhantuan）、`fuben_room/`、`tbc/`、`arena/`、`hex/`、`tuoguan/`、`activity/`（+signin/qiriqiandao/platformactivities/haiwaiactive/halfyear…）、`recharge_gift/`（+timegift/zhanling/newyearactivity）、`shop/`（+hecheng/leichong/auction…）、`social/`、`skill_talent/`（+partner/yongbing/jobskin/skillcd…）、`bag_equip/`（+fuwen/waiguan/huanhua/qshuanhua）、`blacksmith/`（+forge/decompose/upgrade/huozhan）、`gm/`（+starup）、`misc/`（+herojiyuan）、`shared/`（r337 起按主题分 13 个子目录、子目录内无 `index.ts`：`activity/`22 `recharge/`5 `combat/`4 `task/`4 `misc/`4 `equip/`3 `room/`2 `mount/`2 `fuben/`2 `guild/`1 `social/`1 `shop/`1 `partner/`1）；`core/`（r336 新增：attrs/deps/router/types + proto/store/items/maps/monsters/drops/equiprandom/progress/bagslot/scene/multiplayer/playerview/frame/resproxy/savefix）；`server/src` 根 `.ts` **2**（仅 `index.ts` + `teamfbactivity.ts` 待定；r336 前 82、r334 前 124、r332 前 149、r331 前 165、r330 前 193） | r336 Batch 6E |
 | 覆盖率 | C2S 1002/1007（99.5%）、S2C 822/846（97.2%），handlers 1065 / sends 1201 | r329（数值未变） |
 | 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r336 Batch 6E 并行关口实跑，日志 `/workspace/.tmp/b6e/acc`，wall 313s / 4 分片 100+28+32+29） | r336 Batch 6E |
 | 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（并行 wall 112s，日志 `/workspace/.tmp/b6e/replay`；串行仲裁 4/4 见 `/workspace/.tmp/b6e/replay-serial`）。WARN 对拍：s1/1948/1902 与 `/workspace/.tmp/b6a/replay` 逐行一致；relogin 多 5 个边缘号（18/19/22/423/572），已证为回放抖动（基线 `5b7f0b7` 单跑第二次同样全 0），fail=0 不变 | r336 Batch 6E |
@@ -66,6 +66,11 @@
 > B 类 24 个进 `shared/`，A 类 41 个进各自模块目录（`social.ts` → `social/logic.ts`）。**根目录 `.ts` 82 → 2**（仅 `index.ts` + 待定 `teamfbactivity.ts`）。
 > 14 个 commit，每 commit 七项门禁 + 专项 unit 探针全绿；逐字校验非 import/非路径行差异 0；探针 113 个文件 170 行改动全是路径替换。
 > 回放 WARN 的 relogin 5 个边缘号差异已仲裁为抖动（基线自身单跑第二次同样全 0）。见 plan §20。
+>
+> r337 Batch 6G 第六批（`shared/` 主题化）：执行 plan §20.8 的 13 主题方案，10 个搬迁 commit（misc 4 → activity 22 → recharge 5 → combat 4 →
+> equip 3 → task 4 → room 2 → mount 2 → fuben 2 → guild/social/shop/partner 4），**`shared/` 平铺 `.ts` 52 → 0**，13 子目录合计 52 文件、无 `index.ts`（wiring 口径不变 modules=14）。
+> 纯搬家：非路径改动 0；每个 commit 七项门禁 + `gate:static` + 专项 unit 探针全绿（既有红 4 条与基线同点同错）；
+> 并行验收 **189/189**（315s）、回放 **4/4**（112s），四样本 WARN 与 `/workspace/.tmp/b6a/replay` 逐行一致。见 plan §20.11–§20.12。
 
 ## 4. 冻结边界（已知不做 / 做不了，别顺手试）
 
