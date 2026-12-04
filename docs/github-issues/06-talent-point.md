@@ -14,7 +14,7 @@
 
 ## 归类（第 213 轮复审）
 
-**已解除**。**r322 Stage 2 已落地**：server/src/talent.ts（点数曲线 + 加点六类校验 + 重置计费）+ server/src/skillup.ts（SkillData 逐级计费）；190/191/192 从「原样回显」改成真校验真落库（191 = 加点入口、192 = 重置扣费、190 = 方案切换），S2C_4 tag14/15 与 20013 真下发，门禁 tools/check-talent.mjs unit 25/25 + e2e 16/16（含杀端重登 tag15 持久）。旧记录依据（「net_talent_point 零命中 + 三 handler 全回显」）已随之失效。
+**已解除**。**r322 Stage 2 已落地**：server/src/modules/skill_talent/talent.ts（点数曲线 + 加点六类校验 + 重置计费）+ server/src/modules/skill_talent/skillup.ts（SkillData 逐级计费）；190/191/192 从「原样回显」改成真校验真落库（191 = 加点入口、192 = 重置扣费、190 = 方案切换），S2C_4 tag14/15 与 20013 真下发，门禁 tools/check-talent.mjs unit 25/25 + e2e 16/16（含杀端重登 tag15 持久）。旧记录依据（「net_talent_point 零命中 + 三 handler 全回显」）已随之失效。
 
 ## 为什么现在做不了
 
