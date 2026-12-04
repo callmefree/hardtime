@@ -14,6 +14,7 @@ import { registerHandlers } from '../../core/router.ts';
 import { apShouChongSlotPush } from '../shared/activity/actpush.ts';
 import { afEggsRecord } from '../shared/activity/aprilremain.ts';
 import { type Listing } from './auction.ts';
+import { zunXiangIds } from './zunxiang.ts';
 import { type PlayerRecord } from '../../core/store.ts';
 import { rcPushRechargeOk, rcWalletCommit } from '../shared/recharge/wallet.ts';
 import {
@@ -143,7 +144,6 @@ let pushItemStock = null as unknown as ServerDeps['pushItemStock'];
 let pushRedPoint = null as unknown as ServerDeps['pushRedPoint'];
 let pushWalletAll = null as unknown as ServerDeps['pushWalletAll'];
 let world = null as unknown as ServerDeps['world'];
-let zunXiangIds = null as unknown as ServerDeps['zunXiangIds'];
 let takeLastRawIds = null as unknown as ServerDeps['takeLastRawIds'];
 
 // ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
@@ -1341,7 +1341,6 @@ export function registerShop(deps: ServerDeps): void {
   pushRedPoint = deps.pushRedPoint;
   pushWalletAll = deps.pushWalletAll;
   world = deps.world;
-  zunXiangIds = deps.zunXiangIds;
   takeLastRawIds = deps.takeLastRawIds;
   registerHandlers(handlers, 'modules/shop.ts');
 }

@@ -99,6 +99,7 @@ import { scOnCast } from '../skill_talent/skillcd.ts';
 import { ssBossRefresh, ssGuaJiLog, ssGuaJiStatistics } from '../shared/social/socialstate.ts';
 import { isGateCollect } from '../tbc/tbcgate.ts';
 import { tpAdd } from './trappush.ts';
+import { skillMpCost } from './skillmp.ts';
 import {
   tgClaim,
   tgKillNote,
@@ -201,7 +202,6 @@ let pushWalletAll = null as unknown as ServerDeps['pushWalletAll'];
 let pvpCombatPreview = null as unknown as ServerDeps['pvpCombatPreview'];
 let revivePlayer = null as unknown as ServerDeps['revivePlayer'];
 let sceneOthers = null as unknown as ServerDeps['sceneOthers'];
-let skillMpCost = null as unknown as ServerDeps['skillMpCost'];
 let world = null as unknown as ServerDeps['world'];
 
 /** 击杀存档节流时间戳（毫秒）。迁移前全仓仅本模块 1 个处理器读写，故随模块搬为模块内活绑定（非按值快照）。 */
@@ -1693,7 +1693,6 @@ export function registerCombatScene(deps: ServerDeps): void {
   pvpCombatPreview = deps.pvpCombatPreview;
   revivePlayer = deps.revivePlayer;
   sceneOthers = deps.sceneOthers;
-  skillMpCost = deps.skillMpCost;
   world = deps.world;
   registerHandlers(handlers, 'modules/combat_scene.ts');
 }

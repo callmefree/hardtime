@@ -17,6 +17,7 @@ import { registerRechargeGift, fundRows } from './modules/recharge_gift/index.ts
 import { registerActivity, pushHgReady } from './modules/activity/index.ts';
 import { registerTask } from './modules/task/index.ts';
 import { registerFubenRoom, copyViewOptsOf, fbAllocBattleKey, roomPushId } from './modules/fuben_room/index.ts';
+import { bossListFromBossTable, bossListOf } from './modules/fuben_room/fubenconfig.ts';
 import { registerCombatScene, clearGuaJiInfo, clearGuaJiStop, guaJiInfoBody } from './modules/combat_scene/index.ts';
 import { registerAuth, clearLoginTimers, socialBroadcastOnline } from './modules/auth/index.ts';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
@@ -747,19 +748,6 @@ function pushMountInfo(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
     return;
   }
   ctx.send(682, { typeAttrs: [], mountIds: { strs: p.mounts ?? [] }, showId: p.mountShowId ?? '' }, 0, uuid);
-}
-
-let _zunXiangIds: string[] | null = null;
-/** zunXiangData 配置里的尊享档位 id（客户端会按 id 回查该表） */
-function zunXiangIds(): string[] {
-  if (_zunXiangIds) return _zunXiangIds;
-  try {
-    const raw = readFileSync(new URL('../data/config/zunXiangData.txt', import.meta.url).pathname, 'utf8');
-    _zunXiangIds = raw.split('\n').filter((l) => l.trim()).slice(2).map((l) => l.split('`')[0].trim()).filter(Boolean);
-  } catch {
-    _zunXiangIds = ['1'];
-  }
-  return _zunXiangIds;
 }
 
 
@@ -2173,37 +2161,6 @@ function pushWalletAll(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
     { key: 10004, value: String(p.gold) },
   ], uuid);
 }
-/** r310：技能蓝耗。SkillData.expend 形如「1;150」（类型1=法力;数量），空串=不耗。 */
-const SKILL_MP_CACHE = new Map<string, number>();
-function skillMpCost(skillId: string): number {
-  const key = String(skillId ?? '').trim();
-  if (!key) return 0;
-  const hit = SKILL_MP_CACHE.get(key);
-  if (hit !== undefined) return hit;
-  let cost = 0;
-  try {
-    const txt = readFileSync(new URL('../data/config/SkillData.txt', import.meta.url).pathname, 'utf8').replace(/\r\n/g, '\n');
-    const lines = txt.split('\n');
-    const head = (lines[0] ?? '').split('\u0060').map((x) => x.trim());
-    const iId = head.indexOf('realId');
-    const iExp = head.indexOf('expend');
-    if (iId >= 0 && iExp >= 0) {
-      for (let i = 2; i < lines.length; i++) {
-        const c = (lines[i] ?? '').split('\u0060');
-        if (c[iId] !== key) continue;
-        const raw = String(c[iExp] ?? '').trim();
-        if (raw) {
-          const [type, n] = raw.split(';');
-          if (String(type) === '1') cost = Math.max(0, Math.trunc(Number(n) || 0));
-        }
-        break;
-      }
-    }
-  } catch { cost = 0; }
-  SKILL_MP_CACHE.set(key, cost);
-  return cost;
-}
-
 function pushAttrs(ctx: Ctx, id: string, attrs: { key: number; value: string }[], uuid = 0) {
   const cur = attrs.filter((a) => CURRENCY_KEYS.has(a.key));
   const rest = attrs.filter((a) => !CURRENCY_KEYS.has(a.key));
@@ -3393,55 +3350,6 @@ function monsterMsg(m: MonsterState, officialMap = false) {
  * 换地图（副本进入 / 传送 / fly）。
  * 客户端侧由 `S2C_201 {mapId,x,y}` 触发 `MapManager.doEnterMap`；MapConfig 缺行会崩在 `o.resId`。
  */
-let fubenCache: Map<string, string[]> | null = null;
-
-/** FubenConfig.txt 的 boss 列（`;` 分隔的 Bs… id） */
-function bossListOf(mapId: string): string[] {
-  if (!fubenCache) {
-    fubenCache = new Map();
-    const lines = readFileSync(new URL('../data/config/FubenConfig.txt', import.meta.url).pathname, 'utf8').split('\n');
-    const header = lines[0].split('`');
-    const iId = header.indexOf('id');
-    const iBoss = header.indexOf('boss');
-    for (let i = 2; i < lines.length; i++) {
-      const line = lines[i];
-      if (!line.trim()) continue;
-      const c = line.split('`');
-      if (!c[iId]) continue;
-      fubenCache.set(c[iId], (c[iBoss] ?? '').split(';').filter(Boolean));
-    }
-  }
-  return fubenCache.get(mapId) ?? [];
-}
-
-/**
- * 第 207 轮：`FubenBossConfig.txt` 里某张图的真实 boss id（按 mapId 列聚合，保持表内顺序）。
- * 公会龙（fns003/fns004）与终极 Boss（fbp006）在 `FubenConfig.boss` 列全空，只能走这张表刷怪；
- * 客户端 `GuildLongManager` / `GuildUltBossManager` 也按 `FubenBossConfig.mapId` 查 boss，属同一份官方配置。
- */
-let fubenBossCache: Map<string, string[]> | null = null;
-function bossListFromBossTable(mapId: string): string[] {
-  if (!fubenBossCache) {
-    fubenBossCache = new Map();
-    const lines = readFileSync(new URL('../data/config/FubenBossConfig.txt', import.meta.url).pathname, 'utf8').split('\n');
-    const header = lines[0].split('`');
-    const iId = header.indexOf('id');
-    const iMap = header.indexOf('mapId');
-    for (let i = 2; i < lines.length; i++) {
-      const line = lines[i];
-      if (!line.trim()) continue;
-      const c = line.split('`');
-      const id = (c[iId] ?? '').trim();
-      const mp = (c[iMap] ?? '').trim();
-      if (!id || !mp) continue;
-      const arr = fubenBossCache.get(mp) ?? [];
-      arr.push(id);
-      fubenBossCache.set(mp, arr);
-    }
-  }
-  return fubenBossCache.get(mapId) ?? [];
-}
-
 /**
  * r320：场景键分层（docs/r320-plan.md §3.2）。
  *
@@ -4699,7 +4607,6 @@ const serverDeps: ServerDeps = {
   dailyPush,
   pushRedPoint,
   pushWalletAll,
-  zunXiangIds,
   takeLastRawIds: () => { const v = lastRawIds; lastRawIds = []; return v; },
   // ── Batch 2 / blacksmith：强化/锻造/分解/坐骑信息 ──
   noteColdStart,
@@ -4786,7 +4693,6 @@ const serverDeps: ServerDeps = {
   plotPushOnHp,
   pvpCombatPreview,
   sceneOthers,
-  skillMpCost,
 };
 // 模块注册表（顺序即启动注册顺序，与迁移前逐模块调用等价）。
 const MODULE_REGISTRY: Array<[string, (deps: ServerDeps) => void]> = [

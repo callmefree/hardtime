@@ -109,8 +109,6 @@ export interface ServerDeps {
   pushRedPoint(ctx: Ctx): void;
   /** 推 wallet 四键（10001/10002 同值、10003/10004 同值）。 */
   pushWalletAll(ctx: Ctx, p: PlayerRecord, uuid?: number): void;
-  /** 尊享档位 id 列表（zunXiangData 表，进程内缓存）。 */
-  zunXiangIds(): string[];
   /** 帧解析时捞到的原始 id 列表（无 req 体型的号靠它取参）；取出后清空 index 侧副本。 */
   takeLastRawIds(): string[];
   // ── Batch 2 / blacksmith 起用：强化/锻造/分解/坐骑信息 ──────────────────────────
@@ -271,6 +269,4 @@ export interface ServerDeps {
   pvpCombatPreview(p: PlayerRecord, targetId: string): Record<string, unknown>;
   /** 同屏其他玩家（按坐标半径过滤）。 */
   sceneOthers(ctx: Ctx, x: number, y: number): Ctx[];
-  /** 技能蓝耗。 */
-  skillMpCost(skillId: string): number;
 }
