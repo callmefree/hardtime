@@ -4,39 +4,39 @@
 // 本模块是 r324 从 activity(245) 按「客户端消费模块」拆出的付费面（见 docs/refactor-modules-plan.md §10）。
 // 迁移纪律：处理器体逐字搬运（共享能力经 register 注入、沿用原符号名），逻辑/数值/发包顺序未动。
 // 依赖方向：modules -> core <- index；本文件不 import index.ts，共享能力由 registerRechargeGift(deps) 注入。
-import { type Handler } from '../core/types.ts';
-import type { ServerDeps } from '../core/deps.ts';
-import { registerHandlers } from '../core/router.ts';
-import { actPayload } from '../activities.ts';
-import { afGiftAck, afPassStrs } from '../aprilremain.ts';
-import { elevenGiftAckPayload, elevenPassRewardPayload } from '../elevenactivity.ts';
+import { type Handler } from '../../core/types.ts';
+import type { ServerDeps } from '../../core/deps.ts';
+import { registerHandlers } from '../../core/router.ts';
+import { actPayload } from '../../activities.ts';
+import { afGiftAck, afPassStrs } from '../../aprilremain.ts';
+import { elevenGiftAckPayload, elevenPassRewardPayload } from '../../elevenactivity.ts';
 import {
   fateGiftBuy,
   fateGiftPayload,
   fateShopBuy,
   fateShopPayload,
-} from '../fate.ts';
+} from '../../fate.ts';
 import {
   hyExchangeBuy,
   hyGiftClaim,
   hyGiftPayload,
   hyPassClaim,
   hyPassPayload,
-} from '../halfyear.ts';
+} from '../../halfyear.ts';
 import {
   labourGift3Payload,
   labourGiftBuy,
   labourGiftPayload,
   labourPassClaim,
   labourPassPayload,
-} from '../labourday.ts';
+} from '../../labourday.ts';
 import {
   nyClaim,
   nyFishValid,
   nyFuwenPayload,
   nyPanelPayload,
-} from '../newyearactivity.ts';
-import { blankResp, isHot } from '../proto.ts';
+} from '../../newyearactivity.ts';
+import { blankResp, isHot } from '../../proto.ts';
 import {
   sfAccepttask,
   sfExchangeApply,
@@ -44,31 +44,31 @@ import {
   sfGiftClaim756,
   sfQuestList757,
   sfRechargeOf,
-} from './shared/springfest.ts';
-import { passRows, springGifts } from './recharge_gift/springgift.ts';
+} from '../shared/springfest.ts';
+import { passRows, springGifts } from './springgift.ts';
 import {
   tbcExchangeBuy,
   tbcGiftBuy,
   tbcGiftPayload,
   tbcPassClaim,
   tbcPassPayload,
-} from './tbc/tbc.ts';
-import { tgVotClaim, tgVotInfo, tgVotRowFor } from '../timegift.ts';
+} from '../tbc/tbc.ts';
+import { tgVotClaim, tgVotInfo, tgVotRowFor } from '../../timegift.ts';
 import {
   giftBuyPayload,
   giftListPayload,
   passClaimPayload,
   passPayload,
   zunBuyPayload,
-} from '../wyhd.ts';
-import { zlApplyBuy as zhanLingApplyBuy, zlBuyCheck as zhanLingBuyCheck, zlClaim as zhanLingClaim } from '../zhanling.ts';
+} from '../../wyhd.ts';
+import { zlApplyBuy as zhanLingApplyBuy, zlBuyCheck as zhanLingBuyCheck, zlClaim as zhanLingClaim } from '../../zhanling.ts';
 import {
   zqPassClaim,
   zqPassPayload,
   zqtGiftBuy,
   zqtGiftList,
-} from '../zhanqian.ts';
-import { zhClaim, zhInfoPayload } from '../zhaohui.ts';
+} from '../../zhanqian.ts';
+import { zhClaim, zhInfoPayload } from '../../zhaohui.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
 let ackCode = null as unknown as ServerDeps['ackCode'];

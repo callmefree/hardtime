@@ -5,20 +5,20 @@
 // 付费面（充值/首充/累充/礼包/战令/基金）已拆到 modules/recharge_gift.ts（见 docs/refactor-modules-plan.md §10）。
 // 迁移纪律：处理器体逐字搬运（共享能力经 register 注入、沿用原符号名），逻辑/数值/发包顺序未动。
 // 依赖方向：modules -> core <- index；本文件不 import index.ts，共享能力由 registerActivity(deps) 注入。
-import { type Handler } from '../core/types.ts';
-import type { ServerDeps } from '../core/deps.ts';
-import { registerHandlers } from '../core/router.ts';
-import { actFundPayload, actIntPayload, actPayload } from '../activities.ts';
+import { type Handler } from '../../core/types.ts';
+import type { ServerDeps } from '../../core/deps.ts';
+import { registerHandlers } from '../../core/router.ts';
+import { actFundPayload, actIntPayload, actPayload } from '../../activities.ts';
 import {
   adPlayStatus,
   fishFinish,
   fishStart,
   guiNaFinish,
   guiNaStart,
-} from '../actplay.ts';
-import { apWyhdAdvRowPush, apWyhdDailyRedPush } from '../actpush.ts';
-import { a7GouExpPayload, a7GouLootPayload } from '../actpush7.ts';
-import { adRemaining, adRowsForLevel } from '../adlw.ts';
+} from '../../actplay.ts';
+import { apWyhdAdvRowPush, apWyhdDailyRedPush } from '../../actpush.ts';
+import { a7GouExpPayload, a7GouLootPayload } from '../../actpush7.ts';
+import { adRemaining, adRowsForLevel } from '../../adlw.ts';
 import {
   afBody,
   afDrawApply,
@@ -26,12 +26,12 @@ import {
   afLeijiClaim,
   afStarApply,
   afStarPlan,
-} from '../aprilfools.ts';
-import { afEggsDraw, afSignedStrs } from '../aprilremain.ts';
-import { b4TbcLunZhi } from '../b4misc.ts';
-import { dgMingWangList, dgUpgrade } from '../dashiguan.ts';
-import { elevenFundPayload, elevenSignedRewardPayload } from '../elevenactivity.ts';
-import { xunBaoPayload as elevenXunBaoPayload } from '../elevenxunbao.ts';
+} from '../../aprilfools.ts';
+import { afEggsDraw, afSignedStrs } from '../../aprilremain.ts';
+import { b4TbcLunZhi } from '../../b4misc.ts';
+import { dgMingWangList, dgUpgrade } from '../../dashiguan.ts';
+import { elevenFundPayload, elevenSignedRewardPayload } from '../../elevenactivity.ts';
+import { xunBaoPayload as elevenXunBaoPayload } from '../../elevenxunbao.ts';
 import {
   fateActStatePayload,
   fateMibaoOpen,
@@ -47,13 +47,13 @@ import {
   fateTaskClaim,
   fateTaskPayload,
   fateTaskPush,
-} from '../fate.ts';
+} from '../../fate.ts';
 import {
   haiWaiClaim,
   haiWaiEnsure,
   haiWaiStatusOf,
   shoutongPayload,
-} from '../haiwaiactive.ts';
+} from '../../haiwaiactive.ts';
 import {
   hyCangPinTaskPayload,
   hyChooseBig,
@@ -66,13 +66,13 @@ import {
   hyQdPayload,
   hyResetRound,
   hyZhuanPayload,
-} from '../halfyear.ts';
+} from '../../halfyear.ts';
 import {
   hcBlankInfo,
   hcClaim,
   hcDraw,
   hcInfoPayload,
-} from '../halfyearcangpin.ts';
+} from '../../halfyearcangpin.ts';
 import {
   hgClaim,
   hgHydTick,
@@ -81,15 +81,15 @@ import {
   hgSign,
   hgSignPanel,
   parseAwards,
-} from '../hgact.ts';
+} from '../../hgact.ts';
 import {
   hjBoxClaim,
   hjChallengeRow,
   hjRankPayload,
   tfClaim,
   tfShouTongRows,
-} from '../hjx.ts';
-import { jhzPayload } from '../jiheyuanzheng.ts';
+} from '../../hjx.ts';
+import { jhzPayload } from '../../jiheyuanzheng.ts';
 import {
   labourExchangeBuy,
   labourExchangePayload,
@@ -101,15 +101,15 @@ import {
   labourXunBaoCost,
   labourXunBaoDraw,
   labourXunBaoPayload,
-} from '../labourday.ts';
+} from '../../labourday.ts';
 import {
   lzClaim,
   lzFishShopList,
   lzFishCountPayload as lzXhFishCount,
   lzGuiNaPayload as lzXhGuiNa,
   lzInfoPayload as lzhPanelPayload,
-} from '../lunzhi.ts';
-import { getMap } from '../maps.ts';
+} from '../../lunzhi.ts';
+import { getMap } from '../../maps.ts';
 import {
   bcParse,
   gouParseUpgrade,
@@ -123,22 +123,22 @@ import {
   trPayload,
   trRosterSize,
   trSetCollect,
-} from '../miscact.ts';
+} from '../../miscact.ts';
 import {
   alipayActivitiesPayload,
   alipayPcRewardPayload,
   dxActivitiesPayload,
   wxActivitiesPayload,
-} from '../platformactivities.ts';
-import { applyExp, attrsOf } from '../progress.ts';
-import { blankResp, isHot } from '../proto.ts';
-import { qdClaim, qdInfoPayload } from '../qiriqiandao.ts';
+} from '../../platformactivities.ts';
+import { applyExp, attrsOf } from '../../progress.ts';
+import { blankResp, isHot } from '../../proto.ts';
+import { qdClaim, qdInfoPayload } from '../../qiriqiandao.ts';
 import {
   corraActivatePayload,
   corraCarryPayload,
   corraListPayload,
   daTingRolePayload,
-} from '../qqhall.ts';
+} from '../../qqhall.ts';
 import {
   hgCJDrawPayload,
   hgCJExchangeWindow,
@@ -152,8 +152,8 @@ import {
   hgNewYearPayload,
   hgSeverListPayload,
   hgStatePayload,
-} from '../returnactivity.ts';
-import { isVirtualItem, purseOf } from '../shop.ts';
+} from '../../returnactivity.ts';
+import { isVirtualItem, purseOf } from '../../shop.ts';
 import {
   dailyState,
   maxSignDay,
@@ -162,7 +162,7 @@ import {
   signDaily,
   signTotal,
   totalState,
-} from '../signin.ts';
+} from '../../signin.ts';
 import {
   sfCjbCostOf,
   sfCjbResp,
@@ -170,10 +170,10 @@ import {
   sfDonateApply,
   sfDonateQuote,
   sfNewYearInfo,
-} from './shared/springfest.ts';
-import { springHarmBody, springPeakGiftGrant, springPeakGiftPayload } from './activity/springharm.ts';
-import { springPeakTaskClaim, springRankPayload } from './activity/springpeak.ts';
-import { prizeIdPayload, zhuanPanPayload, zhuanPanResetPayload } from './activity/springprize.ts';
+} from '../shared/springfest.ts';
+import { springHarmBody, springPeakGiftGrant, springPeakGiftPayload } from './springharm.ts';
+import { springPeakTaskClaim, springRankPayload } from './springpeak.ts';
+import { prizeIdPayload, zhuanPanPayload, zhuanPanResetPayload } from './springprize.ts';
 import {
   tbcExchangePayload,
   tbcNianDonate,
@@ -184,8 +184,8 @@ import {
   tbcRankPayload,
   tbcSignClaim,
   tbcSignPayload,
-} from './tbc/tbc.ts';
-import { collectExists } from './tbc/tbcgate.ts';
+} from '../tbc/tbc.ts';
+import { collectExists } from '../tbc/tbcgate.ts';
 import {
   lzAcceptRows,
   lzCoinPayload,
@@ -193,7 +193,7 @@ import {
   lzInfoPayload,
   lzIntStrRows,
   lzShopRows,
-} from './tbc/tbclunzhi.ts';
+} from '../tbc/tbclunzhi.ts';
 import {
   lmFishFinish,
   lmFishStart,
@@ -201,8 +201,8 @@ import {
   lmGuiNaFinish,
   lmGuiNaStart,
   lmGuiNaStatus,
-} from './tbc/tbcminigame.ts';
-import { tbcGuiNaRankPayload } from './tbc/tbcrank.ts';
+} from '../tbc/tbcminigame.ts';
+import { tbcGuiNaRankPayload } from '../tbc/tbcrank.ts';
 import {
   advClaimPayload,
   dailyClaimPayload,
@@ -212,20 +212,20 @@ import {
   signAllPayload,
   signClaimPayload,
   signPayload,
-} from '../wyhd.ts';
+} from '../../wyhd.ts';
 import {
   xyCanAfford,
   xyInfo,
   xyLvPlan,
   xyRankPlan,
   xyState,
-} from '../xunlianying.ts';
+} from '../../xunlianying.ts';
 import {
   zgClaim,
   zgClaimGift,
   zgOnSignin,
   zgPanel,
-} from '../zgzl.ts';
+} from '../../zgzl.ts';
 import {
   zqClaim,
   zqPassBuy,
@@ -233,8 +233,8 @@ import {
   zqSignPayload,
   zqtClaim,
   zqtPanel,
-} from '../zhanqian.ts';
-import { zhBind, zhBindPayload, zhReward } from '../zhaohui.ts';
+} from '../../zhanqian.ts';
+import { zhBind, zhBindPayload, zhReward } from '../../zhaohui.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
 let ackCode = null as unknown as ServerDeps['ackCode'];
