@@ -14,7 +14,7 @@ const SRC = readServerSource();
 const AC = readFileSync(new URL('../server/src/modules/arena/arenacross.ts', import.meta.url), 'utf8');
 
 if (UNIT) {
-  const m = await import('../server/src/modules/shared/combatlog.ts');
+  const m = await import('../server/src/modules/shared/combat/combatlog.ts');
   const protobuf = (await import('protobufjs')).default;
   const root = protobuf.loadSync(new URL('../proto/hot/gamepb.proto', import.meta.url).pathname);
 
@@ -181,7 +181,7 @@ if (UNIT) {
   ck('acSettle 的 pending 只在 markPending 时写', /if \(opts\.markPending !== false\) pending\.set\(ownerId, log\.id\)/.test(AC));
   ck('快速挑战不留 pending（不吞下一次结算）', AC.includes('{ markPending: false }'));
   ck('acSettle 跨队 id 去重（965 body 与 967 共用一套 id）', /clDedupeTeamIds\(selfTeam, targetTeam\)/.test(AC));
-  ck('combatlog 里标注本地设计值', /本地设计值/.test(readFileSync(new URL('../server/src/modules/shared/combatlog.ts', import.meta.url), 'utf8')));
+  ck('combatlog 里标注本地设计值', /本地设计值/.test(readFileSync(new URL('../server/src/modules/shared/combat/combatlog.ts', import.meta.url), 'utf8')));
 
   // ---- 本服 1v1（635/637）也用同一份 CombatLogList：客户端 netFun[S2C_637] 先 initCombatLit 再 onQuickChallenge，
   //      而 635 的 onTZSuccess 打开 ArenaBattleView 立刻 playBattle ⇒ 637 必须先于 635 下发。

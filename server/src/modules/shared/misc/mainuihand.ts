@@ -15,7 +15,7 @@
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from '../../../core/store.ts';
 import { motaStateOf } from '../mota.ts';
-import { wbSaveOf, wbConstInt } from '../worldboss.ts';
+import { wbSaveOf, wbConstInt } from '../combat/worldboss.ts';
 
 const SEP = String.fromCharCode(96);
 const cfgPath = (name: string) => new URL('../../../../data/config/' + name, import.meta.url).pathname;

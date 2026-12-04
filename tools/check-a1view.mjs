@@ -3,7 +3,7 @@
 //   node --experimental-strip-types tools/check-a1view.mjs --unit
 //   TABLE=hot PORT=9106 WORLD_FILE=/workspace/.tmp/r189/world.json node tools/check-a1view.mjs
 //   TABLE=old PORT=9107 WORLD_FILE=/workspace/.tmp/r189/world-old.json node tools/check-a1view.mjs
-// 覆盖的号（详见 server/src/modules/shared/worldview.ts 与 /workspace/.tmp/r189/impl-a1-wiring.md）：
+// 覆盖的号（详见 server/src/modules/shared/combat/worldview.ts 与 /workspace/.tmp/r189/impl-a1-wiring.md）：
 //   14 MoveReq(路径起点) 16 AroundPlayer(互见) 19 PositionResp(终点校正) 21 IdsMsg(离场)
 //   24 ParamChangeResp(属性变化) 28 IdMsg(开服时间/毫秒) 31 AroundTrap(无数据源，未接)
 //   32 ItemsResp(任务奖励面板) 33 Int2Msg(入包提示) 34 PlayerStyle(外观扇出) 37 MapChangeRes(顶号)
@@ -22,7 +22,7 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const W = await import('../server/src/modules/shared/worldview.ts');
+  const W = await import('../server/src/modules/shared/combat/worldview.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
 

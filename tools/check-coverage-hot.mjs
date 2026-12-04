@@ -398,7 +398,7 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // C2S +1（879→880 实测）：229 SImap{key=shopId,value=count,verNum}（ZhanlingShopBuyDlg.onBuy），HOT-only，OLD 表 req/resp 全无 -> isHot 空 ack。
 // S2C 不涨（仍 647）：客户端 229 只认回调 code（无 addEvent(S2C_229) 消费者），回包体是 Int4StrMsg 占位；
 // 228 的 SMshopInfo 字面量原本就在，只把 payload 改成带玩家余量（type=终身剩余、currentPeriodLimit=本期剩余），不涨计数。
-// 第 189 轮 Batch-A1：世界视野族 11 号接线（server/src/modules/shared/worldview.ts + index.ts 字面量下发）。
+// 第 189 轮 Batch-A1：世界视野族 11 号接线（server/src/modules/shared/combat/worldview.ts + index.ts 字面量下发）。
 // S2C +8（647→655 实测）：14 MoveReq / 19 PositionResp（mpTargets 扇出）、24 ParamChangeResp（pushAttrs 旁路）、
 // 28 IdMsg（登录毫秒串）、32 ItemsResp（grantReward 奖励面板）、33 Int2Msg（pushBag0 入包提示）、
 // 34 PlayerStyle（pushWaiGuan 外貌扇出）、37 MapChangeRes（同角色二次登录顶号提示）。

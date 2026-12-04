@@ -20,10 +20,10 @@
  *      没有数值区间、存档里也没存 roll 结果）⇒ 用本地设计值兜底（非官方还原），
  *      按 itemLv / quality 线性折算，量级刻意压小，保证「有装备比没装备强」但不失衡。
  */
-import { getEquip } from './equips.ts';
-import { statsOf } from '../../core/progress.ts';
-import { strenBonus } from './strengthen.ts';
-import type { PlayerRecord } from '../../core/store.ts';
+import { getEquip } from '../equips.ts';
+import { statsOf } from '../../../core/progress.ts';
+import { strenBonus } from '../strengthen.ts';
+import type { PlayerRecord } from '../../../core/store.ts';
 
 export interface CombatStats {
   /** 单次攻击伤害下限 */

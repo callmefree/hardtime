@@ -12,9 +12,9 @@
 // 客户端裸 .length / [0] 就 TypeError），所以反复出现的字段一律是真实数组，
 // 语义上「没有内容」时返回空数组，由调用方决定不发这一帧（见 tools/check-worldview.mjs 与 wiring 文档）。
 import { readFileSync } from 'node:fs';
-import { isEquipId } from './equips.ts';
-import { viewPlayerOf } from '../../core/playerview.ts';
-import type { PlayerRecord } from '../../core/store.ts';
+import { isEquipId } from '../equips.ts';
+import { viewPlayerOf } from '../../../core/playerview.ts';
+import type { PlayerRecord } from '../../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
 const NL = String.fromCharCode(10);
@@ -29,7 +29,7 @@ function table(name: string): Tbl {
   const cols = new Map<string, number>();
   const rows: string[][] = [];
   try {
-    const lines = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8').split(NL);
+    const lines = readFileSync(new URL('../../../../data/config/' + name + '.txt', import.meta.url), 'utf8').split(NL);
     (lines[0] || '').split(SEP).forEach((h, i) => cols.set(h.trim(), i));
     for (let i = 2; i < lines.length; i++) {
       const f = lines[i].replace(CR, '').split(SEP);

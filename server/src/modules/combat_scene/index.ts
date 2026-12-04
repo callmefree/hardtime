@@ -73,8 +73,8 @@ import {
   bfStrongholdPayload,
 } from '../shared/activity/bfscene.ts';
 import { loadBossPoints, loadTbcBossPoints } from './boss.ts';
-import { clCombatLogListOf } from '../shared/combatlog.ts';
-import { combatStatsOf, rollPlayerAttack } from '../shared/combatstat.ts';
+import { clCombatLogListOf } from '../shared/combat/combatlog.ts';
+import { combatStatsOf, rollPlayerAttack } from '../shared/combat/combatstat.ts';
 import { fubenRowOf } from '../shared/copyscene.ts';
 import { ATT } from '../../core/attrs.ts';
 import { type Ctx } from '../../core/types.ts';
@@ -140,8 +140,8 @@ import {
   wbRedPayload,
   wbTeamPayload,
   wbTicketId,
-} from '../shared/worldboss.ts';
-import { wvAroundTrap, wvMoveReq, wvPositionResp } from '../shared/worldview.ts';
+} from '../shared/combat/worldboss.ts';
+import { wvAroundTrap, wvMoveReq, wvPositionResp } from '../shared/combat/worldview.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
 let CRIT_MUL = null as unknown as ServerDeps['CRIT_MUL'];

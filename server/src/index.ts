@@ -102,14 +102,14 @@ import { getBox, rollBox } from './modules/shop/boxes.ts';
 import { getItem, healOf, buffHealOf } from './core/items.ts';
 import { costOf, MAX_STREN_LV, STREN_PARTS, strenBonus, strenBonusSplit, suitLvOf, nextSuitThreshold } from './modules/shared/strengthen.ts';
 // 第 267 轮：装备参与攻防 + 面板 net_minAttack/net_maxAttack/net_defense
-import { combatAttrsOf, combatStatsOf, fullCombatAttrsOf, mitigate, rollPlayerAttack } from './modules/shared/combatstat.ts';
+import { combatAttrsOf, combatStatsOf, fullCombatAttrsOf, mitigate, rollPlayerAttack } from './modules/shared/combat/combatstat.ts';
 import { getMount, loadMaJiuLv } from './modules/shared/mounts.ts';
 import { hcCheck, hcCostIds, hcCurrencyField, hcMaxCount, hcSpend } from './modules/shop/hecheng.ts';
 import { mountActivate, mountInfoPayload, mountSetRiding, mountUpgrade } from './modules/shared/mountride.ts';
 import { loadAuctionSeeds, listingInfo, type Listing } from './modules/shop/auction.ts';
 import { AOI_RADIUS, mpClamp, mpJoin, mpLeave, mpRoster, mpSetEmit, mpSetKeyResolver, mpTargets, mpTargetsOf } from './core/multiplayer.ts';
 // 第 189 轮 Batch-A1：世界视图与角色状态推送载荷（14/16/19/21/24/28/31/32/33/34/37）
-import { wvAroundTrap, wvIdMsg, wvInt2Msg, wvItemsResp, wvMapChangeRes, wvMoveReq, wvParamChangeResp, wvPlayerStyle, wvPositionResp } from './modules/shared/worldview.ts';
+import { wvAroundTrap, wvIdMsg, wvInt2Msg, wvItemsResp, wvMapChangeRes, wvMoveReq, wvParamChangeResp, wvPlayerStyle, wvPositionResp } from './modules/shared/combat/worldview.ts';
 import { chatRecipients, CHAT } from './modules/social/chat.ts';
 import { chatHistKeyOf, chatHistPush, chatHistRows } from './modules/social/chathist.ts';
 import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from './modules/social/liaotian.ts';
@@ -424,7 +424,7 @@ import {
   wgWear, wgUpgradePlan, wgUpgradeApply, wgUnequip,
 } from './modules/bag_equip/waiguan.ts';
 import { acRankPayload, acStatusPayload, acBattleStartPayload, acResultPayload, acOwnResult, acQuickChallenge, acLogPayload, acReplayPayload, acClaimReward, acParseRewards, acTakePending } from './modules/arena/arenacross.ts';
-import { clCombatLogListOf } from './modules/shared/combatlog.ts';
+import { clCombatLogListOf } from './modules/shared/combat/combatlog.ts';
 import {
   ybApply, ybInfoPayload, ybListPayload, ybPartnersPayload, ybRankPayload,
   ybRecruitPayload, ybReRegAll, ybRewardPayload, ybStateOf,
@@ -551,7 +551,7 @@ import {
   sjGiftBuy, sjGiftPayload, sjInfoPayload, sjJoin, sjRankPayload, wb1781Notice,
   wbBuyApply, wbBuyCost, wbChallenge, wbInfoPayload, wbListPayload, wbLogPayload,
   wbOpenRow, wbRankPayload, wbRedPayload, wbTeamPayload, wbTicketId,
-} from './modules/shared/worldboss.ts';
+} from './modules/shared/combat/worldboss.ts';
 import {
   bfCancel, bfClaimTask, bfCloseMatch, bfHonorPayload, bfInfoPayload, bfJunXianPayload,
   bfJunXianRewardPayload, bfKillFlagPayload, bfLogPayload, bfMatchPayload, bfPartnersPayload,

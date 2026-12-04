@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const T = (rel) => path.join(HERE, '..', rel);
-const C = await import(T('server/src/modules/shared/combatstat.ts'));
+const C = await import(T('server/src/modules/shared/combat/combatstat.ts'));
 const P = await import(T('server/src/core/progress.ts'));
 
 const UNIT = process.argv.includes('--unit');

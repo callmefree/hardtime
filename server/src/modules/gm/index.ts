@@ -15,7 +15,7 @@ import { applyExp, attrsOf, statsOf } from '../../core/progress.ts';
 import { attrStatPayload } from './attrstat.ts';
 import { bsDuoForceUnlock, bsGrant } from '../shared/baoshi.ts';
 import { cfReset } from '../shared/recharge/careerfund.ts';
-import { combatAttrsOf } from '../shared/combatstat.ts';
+import { combatAttrsOf } from '../shared/combat/combatstat.ts';
 import { csAttrStatistics, csCardAttrEntries, csCardItemList } from './charstate.ts';
 import { dreamPanelPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } from './mainmanager.ts';
 import { equipUseBags, zhanliOf } from '../../core/playerview.ts';

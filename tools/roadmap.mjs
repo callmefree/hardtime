@@ -138,7 +138,7 @@ const FAMILIES = [
   {
     slug: 'combat-replay',
     status: 'done',
-    basis: '**第 260 轮订正：本族已全部落地（1113 + 1908）**。1908 的日志源不是跨服，而是烤肉活动（server/src/modules/misc/kaorou.ts 的 krCombatLogOf/krReplayRankOf 从 KrLog 快照生成 CombatLogList，index.ts 1907 先推 1908 再回 1907、1918 同样推 1908+1907），第 256 轮 check-kaorou.mjs unit 90/90 + e2e 74/74 已覆盖；1113 由 gwCombatLogListOf 在 1109 结算时真推。**第 256 轮已解 1113**：`server/src/modules/shared/combatlog.ts` 落战斗内核 v0（PLAYER+MOVE+SKILL+STATE 四型帧，复用 967 播放器契约），`server/src/guildwar.ts` 的 `gwCombatLogListOf` 把 GwLog 转成 GuildCombatLogList，1109 结算时先推 1113 再回 1109（顺序不可换：客户端 dealMsg_1109 立刻 showDlg），所以公会 PK 战报已有真实事件流。**仍剩 1908**：`server/src/actpush.ts` 只有形状校验构造器 `apCombatLogListPush`，没有调用方，注释明写「本仓库无日志源 ⇒ 只做形状校验，让调用方不发送，而不是发一帧假状态」。当初的阻塞理由是「战斗内核缺失」（合成假帧违反 R5、客户端上传需改客户端），内核 v0 已在第 256 轮落地，因此 1113 不再阻塞；1908 的阻塞点已从「内核」变成「日志源/触发点」。',
+    basis: '**第 260 轮订正：本族已全部落地（1113 + 1908）**。1908 的日志源不是跨服，而是烤肉活动（server/src/modules/misc/kaorou.ts 的 krCombatLogOf/krReplayRankOf 从 KrLog 快照生成 CombatLogList，index.ts 1907 先推 1908 再回 1907、1918 同样推 1908+1907），第 256 轮 check-kaorou.mjs unit 90/90 + e2e 74/74 已覆盖；1113 由 gwCombatLogListOf 在 1109 结算时真推。**第 256 轮已解 1113**：`server/src/modules/shared/combat/combatlog.ts` 落战斗内核 v0（PLAYER+MOVE+SKILL+STATE 四型帧，复用 967 播放器契约），`server/src/guildwar.ts` 的 `gwCombatLogListOf` 把 GwLog 转成 GuildCombatLogList，1109 结算时先推 1113 再回 1109（顺序不可换：客户端 dealMsg_1109 立刻 showDlg），所以公会 PK 战报已有真实事件流。**仍剩 1908**：`server/src/actpush.ts` 只有形状校验构造器 `apCombatLogListPush`，没有调用方，注释明写「本仓库无日志源 ⇒ 只做形状校验，让调用方不发送，而不是发一帧假状态」。当初的阻塞理由是「战斗内核缺失」（合成假帧违反 R5、客户端上传需改客户端），内核 v0 已在第 256 轮落地，因此 1113 不再阻塞；1908 的阻塞点已从「内核」变成「日志源/触发点」。',
     title: '战斗回放/战报存储（1113 公会 PK + 1908 烤肉回放）',
     ids: [1908],
     why: '1908 是「战斗回放/战报列表」的主动推送（AP 通道），客户端收到会把 combatList 覆盖掉，推空数组等于删数据 ⇒ 没有真实日志源就必须不发（现在就是这样：AP_MSG_IDS/AP_HOT_ONLY 里有 1908，但只有形状校验构造器，调用点为 0）。它要的不是新内核（内核 v0 已随 1113/637 落地），而是「谁在什么时候把哪场战斗推给哪个人」的触发点决策：本服没有逐场对局录制台账（GwLog 只在结算时批量写、没有中途快照），且 1908 主要服务跨服/团本这类本服不产生的对局。',
@@ -180,7 +180,7 @@ const FAMILIES = [
   {
     slug: 'quick3v3',
     status: 'done',
-    basis: '第 229 轮按 P7/R4 本服化：967 已作为本服 3v3 竞技场的逐帧战斗载荷落地（server/src/modules/shared/combatlog.ts），名单来自 arenacross 的真实 acBattleStartPayload，胜负与 acSettle 同规则；逐 tick 血线属本地设计值·非官方还原，代码与文档均已标注。',
+    basis: '第 229 轮按 P7/R4 本服化：967 已作为本服 3v3 竞技场的逐帧战斗载荷落地（server/src/modules/shared/combat/combatlog.ts），名单来自 arenacross 的真实 acBattleStartPayload，胜负与 acSettle 同规则；逐 tick 血线属本地设计值·非官方还原，代码与文档均已标注。',
     title: '跨服 3v3 快速挑战战斗日志（967，本服化落地）',
     ids: [967],
     why: '第 226 轮判据：client-hot/NetClient.ts 的 S2C_967 处理是 initCombatLit(t) 后立刻发 C2S_968/C2S_964；本服竞技场 961/964/965/968/969/972 已真实结算（arenacross.ts），只缺 967 逐帧载荷导致 playBattle 见空 CombatList 关界面。第 229 轮已按 R4 本服化补上。',
