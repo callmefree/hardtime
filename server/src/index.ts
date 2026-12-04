@@ -110,9 +110,9 @@ import { loadAuctionSeeds, listingInfo, type Listing } from './modules/shop/auct
 import { AOI_RADIUS, mpClamp, mpJoin, mpLeave, mpRoster, mpSetEmit, mpSetKeyResolver, mpTargets, mpTargetsOf } from './multiplayer.ts';
 // 第 189 轮 Batch-A1：世界视图与角色状态推送载荷（14/16/19/21/24/28/31/32/33/34/37）
 import { wvAroundTrap, wvIdMsg, wvInt2Msg, wvItemsResp, wvMapChangeRes, wvMoveReq, wvParamChangeResp, wvPlayerStyle, wvPositionResp } from './worldview.ts';
-import { chatRecipients, CHAT } from './chat.ts';
-import { chatHistKeyOf, chatHistPush, chatHistRows } from './chathist.ts';
-import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from './liaotian.ts';
+import { chatRecipients, CHAT } from './modules/social/chat.ts';
+import { chatHistKeyOf, chatHistPush, chatHistRows } from './modules/social/chathist.ts';
+import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from './modules/social/liaotian.ts';
 import { roomPeers } from './modules/shared/roomsync.ts';
 import { auctionPeers } from './modules/shop/auctionsync.ts';
 import { arenaRankBody, arenaRankOfficialBody, arenaRankPeers } from './modules/arena/arenarank.ts';

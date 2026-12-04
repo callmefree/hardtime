@@ -22,7 +22,7 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const w = await import('../server/src/liaotian.ts');
+  const w = await import('../server/src/modules/social/liaotian.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const mk = (id, name, lv) => ({ id, accountId: id, name, lv: lv ?? 50, race: 1, vocation: 1, sex: 1, items: [], skills: [], tasks: [], acceptable: [], doneTasks: [] });

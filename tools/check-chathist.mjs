@@ -8,7 +8,7 @@ import { readServerSource } from './lib/server-src.mjs';
 import WebSocket from 'ws';
 import { readFileSync } from 'node:fs';
 import protobuf from 'protobufjs';
-import { chatHistClear, chatHistKeyOf, chatHistPush, chatHistRows, CHATHIST_MAX } from '../server/src/chathist.ts';
+import { chatHistClear, chatHistKeyOf, chatHistPush, chatHistRows, CHATHIST_MAX } from '../server/src/modules/social/chathist.ts';
 
 let pass = 0; let fail = 0;
 function ok(name, cond, extra) {

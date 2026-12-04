@@ -21,7 +21,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- 纯逻辑单测：不连服务，直接验证收件人筛选矩阵（覆盖端到端测不到的同 guild/room 正向路径） ----
 if (UNIT) {
-  const { chatRecipients, CHAT } = await import('../server/src/chat.ts');
+  const { chatRecipients, CHAT } = await import('../server/src/modules/social/chat.ts');
   const mk = (connId, id, opts = {}) => ({ connId, player: { id, guild: opts.guild }, roomId: opts.room, send() {}, log() {} });
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);

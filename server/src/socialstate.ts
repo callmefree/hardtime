@@ -21,7 +21,7 @@ import { readFileSync } from 'node:fs';
 import { loadBossPoints } from './boss.ts';
 import { getMonster } from './monsters.ts';
 import { zhanliOf } from './playerview.ts';
-import type { LtMsg } from './liaotian.ts';
+import type { LtMsg } from './modules/social/liaotian.ts';
 import type { MailRecord, PlayerRecord } from './store.ts';
 
 /** 构造器入参不合法（缺 id / 时间不是秒 / 配置表没有该行）。index.ts 分发处已 try/catch，只会记日志不断连接。 */
