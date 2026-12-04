@@ -35,8 +35,8 @@
  *   VIP 充值体系（不在本仓库）。见 docs/status.md 第 226 轮。
  */
 import { readFileSync } from 'node:fs';
-import { gmParseRewards } from '../../gmisc.ts';
-import type { B4Grant, B4Result, B4Spend } from '../../b4misc.ts';
+import { gmParseRewards } from './gmisc.ts';
+import type { B4Grant, B4Result, B4Spend } from './b4misc.ts';
 
 const SEP = String.fromCharCode(96);
 type Row = Record<string, string>;

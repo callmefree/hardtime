@@ -23,7 +23,7 @@
 import { readFileSync } from 'node:fs';
 
 const SEP = String.fromCharCode(96);
-const CONFIG = (name: string): URL => new URL('../data/config/' + name, import.meta.url);
+const CONFIG = (name: string): URL => new URL('../../../data/config/' + name, import.meta.url);
 
 /** 剧本 BOSS 地图（MapConfig.txt:157 / FubenConfig.txt:130 都存在）。 */
 export const PLOT_MAP = 'jq1001';

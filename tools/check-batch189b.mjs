@@ -27,7 +27,7 @@ const tableRows = (n) => {
 };
 
 if (UNIT) {
-  const G = await import('../server/src/gmisc.ts');
+  const G = await import('../server/src/modules/shared/gmisc.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   // 123：damageInfo 必须有至少 1 行，否则客户端 showDieInfo 裸读 [length-1] 崩

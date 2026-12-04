@@ -21,7 +21,7 @@ import type { GjRun } from '../modules/tuoguan/tuoguanstate.ts';
 import type { MotaState } from '../modules/shared/mota.ts';
 import type { LookupPlayer } from '../modules/social/lookup.ts';
 import type { Listing } from '../modules/shop/auction.ts';
-import type { B4Result } from '../b4misc.ts';
+import type { B4Result } from '../modules/shared/b4misc.ts';
 import type { GlScene } from '../modules/guild/guildlong.ts';
 
 /** 单连接回包/推送/空 ack：等价于 ctx.send / ctx.push / ctx.ack，抽出来是为了模块不依赖 Ctx 类。 */

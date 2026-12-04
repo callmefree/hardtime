@@ -6,7 +6,7 @@ import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
 const UNIT = process.argv.includes('--unit');
 if (UNIT) {
-  const mh = await import('../server/src/mainuihand.ts');
+  const mh = await import('../server/src/modules/shared/mainuihand.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const defs = mh.mhPreDefs();

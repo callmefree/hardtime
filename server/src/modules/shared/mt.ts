@@ -50,9 +50,9 @@
  *  - 机缘段 1711–1728（好感度 / 线索 / 钓鱼）留给下一轮，1721 恒回空结构。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './core/store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 // 第 265 轮：累充礼包（1703/1704/1705）与 1446/1864 共用 yuanjing 引擎，MTLeiChongData 是 gift3 结构。
-import { yjClaim, yjSnapshot, yjTaskRowOf } from './modules/shared/yuanjing.ts';
+import { yjClaim, yjSnapshot, yjTaskRowOf } from './yuanjing.ts';
 
 const SEP = '\u0060';
 
@@ -65,7 +65,7 @@ function readTable(name: string): Row[] {
     if (hit) return hit;
     let rows: Row[] = [];
     try {
-        const txt = readFileSync(new URL('../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+        const txt = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
         const lines = txt.split('\n').filter((l) => l.length > 0);
         const head = (lines[0] ?? '').split(SEP);
         rows = lines.slice(2).map((line) => {

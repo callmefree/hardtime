@@ -10,7 +10,7 @@ import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { a7GuildLongPopPayload, a7MotaKickPayload } from '../shared/actpush7.ts';
-import { b4MotaLuanRuAmount } from '../../b4misc.ts';
+import { b4MotaLuanRuAmount } from '../shared/b4misc.ts';
 import { bfEnterScene, bfKillPayload } from '../shared/bfscene.ts';
 import {
   boxListBody,
@@ -90,7 +90,7 @@ import {
   skillYuShePayload,
 } from './fubenroom.ts';
 import { fsBody } from './fubenstat.ts';
-import { gmSweepCheck } from '../../gmisc.ts';
+import { gmSweepCheck } from '../shared/gmisc.ts';
 import { glDmgOf, glSceneOfMap } from '../guild/guildlong.ts';
 import {
   hjEnter,
@@ -112,7 +112,7 @@ import {
   hjXianPayload,
 } from './hjzc.ts';
 import { hjFloorOf, hjMonsterPayload } from './huanjing.ts';
-import { mhWordBossPayload } from '../../mainuihand.ts';
+import { mhWordBossPayload } from '../shared/mainuihand.ts';
 import { getMap } from '../../core/maps.ts';
 import { hjParseJoin, hjValidMap } from '../shared/miscact.ts';
 import {

@@ -1,4 +1,4 @@
-// 第 189 轮 Batch-B1：server/src/gmisc.ts 的单测（默认 unit，不起服、不联网、不写文件）。
+// 第 189 轮 Batch-B1：server/src/modules/shared/gmisc.ts 的单测（默认 unit，不起服、不联网、不写文件）。
 // 第 189 轮 Batch-B1：跑法 node --experimental-strip-types tools/check-gmisc.mjs（等价于末尾加 --unit）。
 // 第 189 轮 Batch-B1：每个号至少 2 条断言，且至少一条是非法输入；配置类断言全部读真实 server/data/config/*.txt。
 const UNIT = !process.argv.includes('--e2e');
@@ -7,7 +7,7 @@ if (!UNIT) {
   process.exit(2);
 }
 
-const m = await import('../server/src/gmisc.ts');
+const m = await import('../server/src/modules/shared/gmisc.ts');
 const checks = [];
 const ck = (tag, name, cond) => checks.push([tag, name, !!cond]);
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);

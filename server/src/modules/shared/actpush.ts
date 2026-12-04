@@ -56,7 +56,7 @@
  */
 import { readFileSync } from 'node:fs';
 import type { WyhdPlayer } from './wyhd.ts';
-import { mtGift3One } from '../../mt.ts';
+import { mtGift3One } from './mt.ts';
 import { labourGift3Rows } from '../activity/labourday.ts';
 import { actRobotPayload } from './activities.ts';
 

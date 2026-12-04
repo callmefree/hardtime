@@ -57,7 +57,7 @@ import {
   fwRankUp,
   fwUpgrade,
 } from './fuwen.ts';
-import { gmDecomposeItems } from '../../gmisc.ts';
+import { gmDecomposeItems } from '../shared/gmisc.ts';
 import {
   hhApply,
   hhClaimBox,

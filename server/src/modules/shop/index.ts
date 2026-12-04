@@ -22,7 +22,7 @@ import {
   b4RaceChange,
   b4SanDuanClaim,
   type B4Result,
-} from '../../b4misc.ts';
+} from '../shared/b4misc.ts';
 import { firstFreeSlot } from '../../core/bagslot.ts';
 import { getBox, rollBox } from './boxes.ts';
 import { cfClaim, cfInfoPayload } from '../shared/careerfund.ts';
@@ -38,7 +38,7 @@ import {
   dspInvitePayload,
   dspInvitedCountOf,
   dspResolveCode,
-} from '../../fwdsp.ts';
+} from '../shared/fwdsp.ts';
 import {
   hcCheck,
   hcCostIds,

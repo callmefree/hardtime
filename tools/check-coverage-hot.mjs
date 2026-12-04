@@ -404,7 +404,7 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 34 PlayerStyle（pushWaiGuan 外貌扇出）、37 MapChangeRes（同角色二次登录顶号提示）。
 // 16/21 的帧在 multiplayer.ts 里下发（mpJoin/announceLeave），工具只扫 index.ts 故不计入；31 未接（TrapData 无 mapId/skillid 列）。
 // 另修 grantReward 的 I 前缀分支：原来手改存档不推帧，客户端要等下次背包刷新才看得到任务奖励，现改走 pushBag0。
-// 第 189 轮 Batch-B1：15 个 C2S 缺口号 + 5 个 A2 号（server/src/gmisc.ts / charstate.ts 纯逻辑，handler 在 index.ts 字面量下发）。
+// 第 189 轮 Batch-B1：15 个 C2S 缺口号 + 5 个 A2 号（server/src/modules/shared/gmisc.ts / charstate.ts 纯逻辑，handler 在 index.ts 字面量下发）。
 // C2S +15（880→895 实测）：9/12/29/30/40/56/57/72/86/87/89/123/172/215/314。
 // S2C +6（655→661 实测）：72 AttrStatisticsResp / 86 AttrStatisticsResp / 87 CardSjResp / 89 IntStrMsgList / 123 DeathInfo / 172 StrengthVerList；
 // 46 AroundMonster（登录空召唤物）是 isHot 推送，OLD 表无该 resp 类型故不计入 OLD；90 IntMsg 只在 87 有卡片时才推，属条件推送不计入静态计数。

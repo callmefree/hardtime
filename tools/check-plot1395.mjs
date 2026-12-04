@@ -1,6 +1,6 @@
 // tools/check-plot1395.mjs - 第 260 轮：主线剧情战斗（jq1001 诺克蒂丝 / S2C_1395 血线对白）
 // 用法：
-//   node tools/check-plot1395.mjs --unit          纯逻辑单测 server/src/plot.ts（不起服务）
+//   node tools/check-plot1395.mjs --unit          纯逻辑单测 server/src/modules/shared/plot.ts（不起服务）
 //   PORT=9100 node tools/check-plot1395.mjs       端到端（HOT 9100，world 默认 server/data/world.json）
 //
 // 为什么有这个模块（第 259 轮取证，见 /workspace/.tmp/r259/story-1395.md）：
@@ -19,7 +19,7 @@ import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
 
 const UNIT = process.argv.includes('--unit');
-const F = UNIT ? await import('../server/src/plot.ts') : null;
+const F = UNIT ? await import('../server/src/modules/shared/plot.ts') : null;
 const BT = String.fromCharCode(96);
 const TBL = (name) =>
   readFileSync('server/data/config/' + name, 'utf8')
