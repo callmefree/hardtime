@@ -452,7 +452,7 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 双表差异：203/348 两表无 resp → 只 ackCode；217/218/342/347/431 HOT-only → isHot() 守卫 + OLD 空 ack。
 // S2C +3（688→691 实测）：217/218/342/347/431 五号中 literal send 的 217/218/342/347/431 均计入；
 // （实际本批新增 3 个独立 S2C 号 217/218/347，342/431 此前已由其它路径计入）。
-// 第 189 轮 Batch-A4：纯 S2C 推送批 1362/1885/2082/2083/570/623/671/674/754（server/src/a4push.ts + shenqi/hof 补构造器）。
+// 第 189 轮 Batch-A4：纯 S2C 推送批 1362/1885/2082/2083/570/623/671/674/754（server/src/modules/activity/a4push.ts + shenqi/hof 补构造器）。
 // 这批全部「客户端有真实消费者、但没有 C2S 请求」→ C2S 计数不变（958），S2C +9（691→700 实测）：
 // 1362 大厅奖励态（DaTingManager 与 1363 共用 handler）、1885 十连寻宝面板（HalfYearXunBaoDlg.showTenReward）、
 // 2082 新器灵展示、2083 插槽表、570 圣痕列表（与 566 共用 dealMsg）、623 名人堂单行状态、

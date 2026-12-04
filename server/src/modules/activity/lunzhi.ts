@@ -6,7 +6,7 @@
 // LbXiaoFeiData / LbLeijiData / LbLaoDaiXinData / LbFishData / LbFishShopData。
 // 与第 151 轮 TBC 版的差异：表名无 Tbc 后缀，且子表必须按 huoDongType 过滤（同一张表跨多个活动）。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './core/store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
 const NL = String.fromCharCode(10);
@@ -18,7 +18,7 @@ function rows(name: string): string[][] {
   if (hit) return hit;
   let r: string[][] = [];
   try {
-    r = readFileSync(new URL('../data/config/' + name + '.txt', import.meta.url), 'utf8')
+    r = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8')
       .split(NL).slice(2).filter((l) => l.trim().length > 0)
       .map((l) => l.replace(CR, '').split(SEP));
   } catch { r = []; }

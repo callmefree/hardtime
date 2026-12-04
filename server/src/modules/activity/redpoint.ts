@@ -8,14 +8,14 @@
 //   8 ZHANLING 9 BUJI_JIJIN 10 LIEREN_BUJI 11 CAREER_STATION_ORDER 12 RESHA_JIJIN
 //   13 HUANJING_ZHANLING1 14 HUANJING_ZHANLING3 15 HUANJING_ZHANLING5
 //   16 WYHD_GROWUP_JIJIN 17 WYHD_LIEREN_JIJIN 18 WYHD_JINRONG_JIJIN 19 WYHD_FUBEN_JIJIN
-import type { PlayerRecord } from './core/store.ts';
-import { adRemaining, adRowsForLevel } from './adlw.ts';
-import { qdDailyRows } from './modules/activity/signin.ts';
-import { zlPanel } from './modules/recharge_gift/zhanling.ts';
-import { cfInfoPayload } from './modules/shared/careerfund.ts';
-import { loadFundData } from './fund.ts';
+import type { PlayerRecord } from '../../core/store.ts';
+import { adRemaining, adRowsForLevel } from '../../adlw.ts';
+import { qdDailyRows } from './signin.ts';
+import { zlPanel } from '../recharge_gift/zhanling.ts';
+import { cfInfoPayload } from '../shared/careerfund.ts';
+import { loadFundData } from '../../fund.ts';
 import { htBanner } from './hunter.ts';
-import { apWyhdWindow } from './modules/shared/actpush.ts';
+import { apWyhdWindow } from '../shared/actpush.ts';
 
 /** 官服 S2C_531 快照长度（0..19 HuoDongType + 20..21 服务端扩展预留位） */
 export const RP_SLOTS = 22;

@@ -29,7 +29,7 @@ import {
 } from './aprilfools.ts';
 import { afEggsDraw, afSignedStrs } from '../shared/aprilremain.ts';
 import { b4TbcLunZhi } from '../../b4misc.ts';
-import { dgMingWangList, dgUpgrade } from '../../dashiguan.ts';
+import { dgMingWangList, dgUpgrade } from './dashiguan.ts';
 import { elevenFundPayload, elevenSignedRewardPayload } from './elevenactivity.ts';
 import { xunBaoPayload as elevenXunBaoPayload } from './elevenxunbao.ts';
 import {
@@ -89,7 +89,7 @@ import {
   tfClaim,
   tfShouTongRows,
 } from '../../hjx.ts';
-import { jhzPayload } from '../../jiheyuanzheng.ts';
+import { jhzPayload } from './jiheyuanzheng.ts';
 import {
   labourExchangeBuy,
   labourExchangePayload,
@@ -108,7 +108,7 @@ import {
   lzFishCountPayload as lzXhFishCount,
   lzGuiNaPayload as lzXhGuiNa,
   lzInfoPayload as lzhPanelPayload,
-} from '../../lunzhi.ts';
+} from './lunzhi.ts';
 import { getMap } from '../../core/maps.ts';
 import {
   bcParse,
@@ -138,7 +138,7 @@ import {
   corraCarryPayload,
   corraListPayload,
   daTingRolePayload,
-} from '../../qqhall.ts';
+} from './qqhall.ts';
 import {
   hgCJDrawPayload,
   hgCJExchangeWindow,
@@ -219,7 +219,7 @@ import {
   xyLvPlan,
   xyRankPlan,
   xyState,
-} from '../../xunlianying.ts';
+} from './xunlianying.ts';
 import {
   zgClaim,
   zgClaimGift,

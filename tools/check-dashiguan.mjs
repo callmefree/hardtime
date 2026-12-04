@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 
 const UNIT = process.argv.includes('--unit');
 if (UNIT) {
-  const m = await import('../server/src/dashiguan.ts');
+  const m = await import('../server/src/modules/activity/dashiguan.ts');
   const fake = { id: 'p1', vocation: 1, lv: 51, dashiguan: {} };
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);

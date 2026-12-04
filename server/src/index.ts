@@ -208,13 +208,13 @@ import {
 } from './modules/shared/actpush7.ts';
 // 第 192 轮：副本次数（FubenConfig.freeTimes + GM 授予；登录 fbFreeEnterCount / S2C_315 / C2S_209 消费）
 import { fbFreeConsume, fbFreeGate, fbFreeGrant, fbFreeRows } from './fbfree.ts';
-import { rpBody } from './redpoint.ts';
+import { rpBody } from './modules/activity/redpoint.ts';
 // 第 193 轮：声望（MonsterData.shengWang 击杀掉落 + ShengWangData 等级阈值；登录 shengWangLv / S2C_225）
 import { swAdd, swApplyKill, swAttrs, swPointsOf, swReset, swRows } from './shengwang.ts';
 // 第 194 轮 M1-a：31 陷阱台账 / 120 技能 CD 台账 / 429 猎人补给横幅
 import { tpAdd, tpList } from './trappush.ts';
 import { scOnCast, scRemaining, scReset, scSet } from './modules/skill_talent/skillcd.ts';
-import { htBanner } from './hunter.ts';
+import { htBanner } from './modules/activity/hunter.ts';
 // 第 169 轮：战团 ZhanTuan 族（1561 角色列表 / 1562 卡片加成 / 1563 领卡 / 1564 机器人任务 / 1565 领任务）
 import { ztClaimCard, ztClaimTask, ztJiachengPayload, ztRewardPayload, ztRoleListPayload, ztSummary } from './modules/guild/zhantuan.ts';
 import {
@@ -256,7 +256,7 @@ import { adReceiptPayload, alipayClaim, alipayPcClaim, dxDesktopClaim, wxClubCla
 import { dspAwardsOf, dspBindInvite, dspChooseVocation, dspDaoshiClaim, dspDaoshiPayload, dspDaoshiProgressPushes, dspDaoshiRowPayload, dspFuliClaim, dspFuliPayload, dspInviteCode, dspInviteCodeValid, dspInvitePayload, dspInvitedCountOf, dspResolveCode } from './fwdsp.ts';
 import { prizeIdPayload, zhuanPanPayload, zhuanPanResetPayload } from './modules/activity/springprize.ts';
 import { dreamPanelPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } from './mainmanager.ts';
-import { corraActivatePayload, corraCarryPayload, corraListPayload, daTingRolePayload } from './qqhall.ts';
+import { corraActivatePayload, corraCarryPayload, corraListPayload, daTingRolePayload } from './modules/activity/qqhall.ts';
 import { afBody, afDrawApply, afDrawPlan, afLeijiClaim, afReset, afStarApply, afStarPlan, afStateOf } from './modules/activity/aprilfools.ts';
 import { xunBaoPayload as elevenXunBaoPayload } from './modules/activity/elevenxunbao.ts';
 // 第 147 轮：国庆活动 Eleven 族 1432 / 1434 / 1435 / 1437 / 1439（HOT-only 动作帧 + payload）
@@ -288,7 +288,7 @@ import {
   afEggsRecord,
   afYuanJingGift,
 } from './modules/shared/aprilremain.ts';
-import { dgDomate, dgMaxLv, dgMingWangList, dgState, dgUpgrade } from './dashiguan.ts';
+import { dgDomate, dgMaxLv, dgMingWangList, dgState, dgUpgrade } from './modules/activity/dashiguan.ts';
 import { qdClaim, qdInfoPayload } from './modules/activity/qiriqiandao.ts';
 // 第 154 轮：SMshopInfo 商店信息族 228/994/2031 + QDInfo 2131
 import { payload228, payload994, payload2031, fuwenRedPayload } from './smshopinfo.ts';
@@ -345,7 +345,7 @@ import { tgLoginPayloads, tgNormalPayload, tgSpecialPayload, tgVotClaim, tgVotIn
 import { xbAction, xbInfoPayload, xbLoginPayloads } from './xbtrain.ts';
 // 第 178 轮：装备升星 71 / 符文属性统计 990 / 集结远征开放态 1461（三个号都只在热更表里）
 import { attrStatPayload } from './attrstat.ts';
-import { jhzPayload } from './jiheyuanzheng.ts';
+import { jhzPayload } from './modules/activity/jiheyuanzheng.ts';
 import { STAR_MAX, starCostOf, starNext } from './modules/gm/starup.ts';
 import {
   advClaimPayload,
@@ -383,7 +383,7 @@ import { tbcGuiNaRankPayload } from './modules/tbc/tbcrank.ts';
 import {
   lzClaim, lzFishCountPayload as lzXhFishCount, lzFishShopList,
   lzGuiNaPayload as lzXhGuiNa, lzInfoPayload as lzhPanelPayload, lzLoginTaskPushes,
-} from './lunzhi.ts';
+} from './modules/activity/lunzhi.ts';
 import {
   gmBuildCtx, gmCancelSign, gmClaimHof, gmHofPayload, gmInfoPayload, gmMonthActive, gmMonthMapId,
   gmPlayerRankPayload, gmRankPayload, gmSchedulePayload, gmSeasons, gmSeasonListPayload, gmSign,
@@ -542,7 +542,7 @@ import {
   csStarUpPlan,
   csState,
 } from './chenshan.ts';
-import { xyCanAfford, xyInfo, xyLvPlan, xyRankPlan, xyState } from './xunlianying.ts';
+import { xyCanAfford, xyInfo, xyLvPlan, xyRankPlan, xyState } from './modules/activity/xunlianying.ts';
 import {
   mbActivate, mbAttrsPayload, mbClear, mbCuiShengItem, mbCuiShengPayload, mbFangAnPayload, mbRename, mbSchemePayload,
   mbSetSlot, mbSetUse, mbSlotOf, mbUpgrade,
@@ -577,7 +577,7 @@ import {
 } from './modules/skill_talent/partner.ts';
 import { asProgram, asSignUp, asUsedPayload } from './modules/arena/arenasignup.ts';
 // 第 189 轮 Batch-A4：纯 S2C 推送批（红点/器灵/大厅/圣痕/名人堂/春节版本号）
-import { a4RedInt4, a4SpringVer } from './a4push.ts';
+import { a4RedInt4, a4SpringVer } from './modules/activity/a4push.ts';
 // 第 189 轮 Batch-C3：组队招募收藏 / HJZC 伙伴方案 / 篝火 / 冒险任务 / 打断采集 纯逻辑
 import { bcParse, gouExpPayload, gouLootPayload, gouParseUpgrade, gouPayload, gouSkillPayload, gouStateOf, gouUpgrade, hjParseJoin, hjParseProgram, hjValidMap, mxAwardList, mxClaim, mxConfigRows, mxBuLuoConfigRows, mxSnapshotPayload, mxStateOf, mxTaskPayload, trIsCollected, trParse, trPayload, trRosterSize, trSetCollect } from './modules/shared/miscact.ts';
 // 第 189 轮 Batch-B1：13 个 C2S 缺口号的纯逻辑（归一化 / 校验 / 载荷形状 / 表访问）

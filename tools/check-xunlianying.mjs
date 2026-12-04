@@ -17,7 +17,7 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const xy = await import('../server/src/xunlianying.ts');
+  const xy = await import('../server/src/modules/activity/xunlianying.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const mk = (items) => ({ id: 'p1', name: '测试', lv: 51, items: items ?? [] });

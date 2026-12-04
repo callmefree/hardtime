@@ -11,10 +11,10 @@
 //   2) magicAttrs 训练属性不参与角色面板计算（这里只做等级/阶级台账）；
 //   3) ver1（TBC 页）的强化/藏品进度不建模，S2C_49 里由 index.ts 下发全 0 占位壳，仅 xunLianYingInfo 是真实台账。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './core/store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
-const tableUrl = (name: string) => new URL('../data/config/' + name, import.meta.url).pathname;
+const tableUrl = (name: string) => new URL('../../../data/config/' + name, import.meta.url).pathname;
 
 export const XY_DEFAULT_VER = 0;
 export const XY_TBC_VER = 1;

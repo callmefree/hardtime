@@ -7,7 +7,7 @@ if (!process.argv.includes('--unit') && process.argv.length > 2) {
 
 const tp = await import('../server/src/trappush.ts');
 const sc = await import('../server/src/modules/skill_talent/skillcd.ts');
-const ht = await import('../server/src/hunter.ts');
+const ht = await import('../server/src/modules/activity/hunter.ts');
 const checks = [];
 const ck = (tag, name, cond) => checks.push([tag, name, !!cond]);
 

@@ -8,7 +8,7 @@
  * 口径：窗口内且等级够才显示（intValue=0）；否则隐藏（1）。strValue 始终给结束毫秒，便于客户端复用。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './core/store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
 
@@ -23,7 +23,7 @@ let win: HunterWindow | null = null;
 function load(): HunterWindow {
   const out: HunterWindow = { beginMs: 0, endMs: 0, lvMin: 0 };
   try {
-    const text = readFileSync(new URL('../data/config/lieRenConfigData.txt', import.meta.url), 'utf8');
+    const text = readFileSync(new URL('../../../data/config/lieRenConfigData.txt', import.meta.url), 'utf8');
     const lines = text.replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim() !== '');
     for (let i = 2; i < lines.length; i++) {
       const r = lines[i].split(SEP);

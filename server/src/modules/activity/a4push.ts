@@ -5,9 +5,9 @@
  * 因此只能在登录/事件后主动 push。本轮只做能从现有台账诚实地算出来的号，
  * 不伪造任何玩家进度：671/674 的四个红点严格由 NewYear/QingRen 表的「还有可领/可买行」推出。
  */
-import { nyRows, nyUsed } from './modules/recharge_gift/newyearactivity.ts';
-import { actOpenVerNum } from './modules/shared/activities.ts';
-import type { PlayerRecord } from './core/store.ts';
+import { nyRows, nyUsed } from '../recharge_gift/newyearactivity.ts';
+import { actOpenVerNum } from '../shared/activities.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 type Row = Record<string, string>;
 
