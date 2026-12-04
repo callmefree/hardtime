@@ -18,23 +18,13 @@ import { dirname, resolve } from 'node:path';
 import { getItem } from '../../core/items.ts';
 import { getEquip } from '../shared/equip/equips.ts';
 import { fileURLToPath } from 'node:url';
+import type { Listing } from './types.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const seedFile = resolve(here, '../../../data/auction.json');
 
-export interface Listing {
-  /** 挂牌 id，客户端拿它买卖/下架 */
-  id: string;
-  sellerId: string;
-  tempId: string;
-  count: number;
-  /** 单价 */
-  price: number;
-  /** 0 = 金币，1 = 钻石（客户端 AuctionBuyItem 里 type==0 显示金币图标） */
-  currency: 0 | 1;
-  /** 上架时间（ms） */
-  date: number;
-}
+// S7：纯类型已搬去 ./types.ts（本文件继续 re-export，既有 import 点零改动）。
+export type { Listing };
 
 let seeds: Listing[] = [];
 
