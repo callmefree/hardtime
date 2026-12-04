@@ -4,7 +4,7 @@
 //   GuildMoTaPreHurtDlg.refresh 用 lbHurt.string = t.strValue（累计伤害），
 //   t.intValue>0 时 timerComp.startTimer(t.intValue) 秒倒计时，到点 onQuit 发 C2S_1415。
 // 口径：strValue = 本阶段在魔塔层图内的真实 C2S_111 扣血累计；intValue = MotaState.phaseEndsAt 剩余秒数。
-const m = await import('../server/src/mota.ts');
+const m = await import('../server/src/modules/shared/mota.ts');
 
 const checks = [];
 const ck = (name, cond) => checks.push([name, !!cond]);

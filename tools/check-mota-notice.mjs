@@ -8,7 +8,7 @@ import {
   MOTA_NOTICE_REMIND, MOTA_NOTICE_SIGN_OPEN, MOTA_NOTICE_JOIN_OK,
   MOTA_NOTICE_JOIN_REJECT, MOTA_NOTICE_JOIN_REMOVE,
   MOTA_SIGN, MOTA_PRE, MOTA_MATCH, MOTA_REST, MOTA_READY,
-} from '../server/src/mota.ts';
+} from '../server/src/modules/shared/mota.ts';
 
 const checks = [];
 const ck = (tag, name, cond) => checks.push({ tag, name, ok: !!cond });

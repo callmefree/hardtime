@@ -73,9 +73,9 @@ import {
   bfStrongholdPayload,
 } from '../shared/bfscene.ts';
 import { loadBossPoints, loadTbcBossPoints } from './boss.ts';
-import { clCombatLogListOf } from '../../combatlog.ts';
-import { combatStatsOf, rollPlayerAttack } from '../../combatstat.ts';
-import { fubenRowOf } from '../../copyscene.ts';
+import { clCombatLogListOf } from '../shared/combatlog.ts';
+import { combatStatsOf, rollPlayerAttack } from '../shared/combatstat.ts';
+import { fubenRowOf } from '../shared/copyscene.ts';
 import { ATT } from '../../core/attrs.ts';
 import { type Ctx } from '../../core/types.ts';
 import { fwIsTeamMap } from '../fuben_room/fubenewai.ts';
@@ -89,13 +89,13 @@ import {
 import { glDmgAdd, glSceneOfMap } from '../guild/guildlong.ts';
 import { getMap } from '../../core/maps.ts';
 import { getMonster } from '../../core/monsters.ts';
-import { isMoTaMap, motaPreHurtAdd } from '../../mota.ts';
+import { isMoTaMap, motaPreHurtAdd } from '../shared/mota.ts';
 import { mpClamp, mpTargets } from '../../core/multiplayer.ts';
 import { PLOT_MAP } from '../../plot.ts';
 import { isHot, respOnly } from '../../core/proto.ts';
 import { attackersOf, type MonsterState } from '../../core/scene.ts';
 import { scOnCast } from '../skill_talent/skillcd.ts';
-import { ssBossRefresh, ssGuaJiLog, ssGuaJiStatistics } from '../../socialstate.ts';
+import { ssBossRefresh, ssGuaJiLog, ssGuaJiStatistics } from '../shared/socialstate.ts';
 import { isGateCollect } from '../tbc/tbcgate.ts';
 import { tpAdd } from './trappush.ts';
 import {
@@ -140,8 +140,8 @@ import {
   wbRedPayload,
   wbTeamPayload,
   wbTicketId,
-} from '../../worldboss.ts';
-import { wvAroundTrap, wvMoveReq, wvPositionResp } from '../../worldview.ts';
+} from '../shared/worldboss.ts';
+import { wvAroundTrap, wvMoveReq, wvPositionResp } from '../shared/worldview.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
 let CRIT_MUL = null as unknown as ServerDeps['CRIT_MUL'];

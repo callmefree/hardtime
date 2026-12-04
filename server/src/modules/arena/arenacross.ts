@@ -27,7 +27,7 @@ import { partnerCatalog } from '../shared/rooms.ts';
 import { asStateOf } from './arenasignup.ts';
 import { fitScore } from './arenarank.ts';
 import { arenaStatusFor, canBuyCountOf } from './arenapvp.ts';
-import { clDedupeTeamIds } from '../../combatlog.ts';
+import { clDedupeTeamIds } from '../shared/combatlog.ts';
 
 const SEP = String.fromCharCode(96);
 const cfgUrl = (name: string) => new URL('../../../data/config/' + name, import.meta.url).pathname;

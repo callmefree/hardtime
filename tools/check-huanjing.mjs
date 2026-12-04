@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 const UNIT = process.argv.includes('--unit');
 if (UNIT) {
   const hj = await import('../server/src/modules/fuben_room/huanjing.ts');
-  const cs = await import('../server/src/copyscene.ts');
+  const cs = await import('../server/src/modules/shared/copyscene.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const rows = hj.hjRows();

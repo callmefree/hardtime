@@ -18,11 +18,11 @@
 //  空 repeated 会变成 undefined（protobufjs defaults:false）：有内容的字段一律给真数组；语义上空的时候返回空数组，
 //  由调用方决定这一帧不发（见 /workspace/.tmp/r189/impl-a3-wiring.md）。
 import { readFileSync } from 'node:fs';
-import { loadBossPoints } from './modules/combat_scene/boss.ts';
-import { getMonster } from './core/monsters.ts';
-import { zhanliOf } from './core/playerview.ts';
-import type { LtMsg } from './modules/social/liaotian.ts';
-import type { MailRecord, PlayerRecord } from './core/store.ts';
+import { loadBossPoints } from '../combat_scene/boss.ts';
+import { getMonster } from '../../core/monsters.ts';
+import { zhanliOf } from '../../core/playerview.ts';
+import type { LtMsg } from '../social/liaotian.ts';
+import type { MailRecord, PlayerRecord } from '../../core/store.ts';
 
 /** 构造器入参不合法（缺 id / 时间不是秒 / 配置表没有该行）。index.ts 分发处已 try/catch，只会记日志不断连接。 */
 export class SocialStateError extends Error {
@@ -46,7 +46,7 @@ function table(name: string): Tbl {
   const cols = new Map<string, number>();
   const rows: string[][] = [];
   try {
-    const lines = readFileSync(new URL('../data/config/' + name + '.txt', import.meta.url), 'utf8').split(NL);
+    const lines = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8').split(NL);
     (lines[0] || '').split(SEP).forEach((h, i) => cols.set(h.trim(), i));
     for (let i = 2; i < lines.length; i++) {
       const f = lines[i].replace(CR, '').split(SEP);

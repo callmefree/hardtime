@@ -26,7 +26,7 @@ import { readFileSync } from 'node:fs';
 import { ffPicksOfRow, teamFubenIds, type FfAllocState, type FfAllocPick } from './fubenflow.ts';
 import { fwIsTeamMap, fwRewardItems, fwSettlePayload } from './fubenewai.ts';
 import { getItem } from '../../core/items.ts';
-import { fubenRowOf } from '../../copyscene.ts';
+import { fubenRowOf } from '../shared/copyscene.ts';
 import { gbHarmOf } from '../guild/guildbossharm.ts';
 import { isHot } from '../../core/proto.ts';
 import { groupInfoOf, roomPayload, type RoomState } from '../shared/rooms.ts';

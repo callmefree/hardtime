@@ -12,7 +12,7 @@ const ck = (name, ok, extra = '') => checks.push([name, !!ok, extra]);
 
 if (UNIT) {
   const R = await import('../server/src/modules/shared/rooms.ts');
-  const C = await import('../server/src/copyscene.ts');
+  const C = await import('../server/src/modules/shared/copyscene.ts');
   const F = await import('../server/src/modules/fuben_room/fubenflow.ts');
   const T = await import('../server/src/modules/fuben_room/teamfb.ts');
 

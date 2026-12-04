@@ -14,7 +14,7 @@
  *   突然拦截会改变既有可玩性。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './core/store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
 
@@ -34,7 +34,7 @@ let cfgFree: Map<string, number> | null = null;
 function loadCfg(): Map<string, number> {
   const m = new Map<string, number>();
   try {
-    const text = readFileSync(new URL('../data/config/FubenConfig.txt', import.meta.url), 'utf8');
+    const text = readFileSync(new URL('../../../data/config/FubenConfig.txt', import.meta.url), 'utf8');
     const lines = text.replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim() !== '');
     if (lines.length < 2) return m;
     const head = lines[0].split(SEP).map((s) => s.trim());

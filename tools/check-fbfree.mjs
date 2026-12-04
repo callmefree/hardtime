@@ -1,11 +1,11 @@
-// 第 192 轮：server/src/fbfree.ts 单测（unit，不起服、不联网、不写盘）。
+// 第 192 轮：server/src/modules/shared/fbfree.ts 单测（unit，不起服、不联网、不写盘）。
 // 跑法：node --experimental-strip-types tools/check-fbfree.mjs --unit
 if (!process.argv.includes('--unit') && process.argv.length > 2) {
   console.log('check-fbfree: 只提供 --unit 模式');
   process.exit(2);
 }
 
-const m = await import('../server/src/fbfree.ts');
+const m = await import('../server/src/modules/shared/fbfree.ts');
 const checks = [];
 const ck = (tag, name, cond) => checks.push([tag, name, !!cond]);
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);

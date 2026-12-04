@@ -21,7 +21,7 @@ import {
   seasonBody,
   teamFubenBody,
   type ScenePeer,
-} from '../../copyscene.ts';
+} from '../shared/copyscene.ts';
 import {
   dmjAchClaim,
   dmjAchPayload,
@@ -31,7 +31,7 @@ import {
   dmjReadyMs,
   dmjWeekPayload,
 } from './damijing.ts';
-import { fbFreeConsume, fbFreeGate } from '../../fbfree.ts';
+import { fbFreeConsume, fbFreeGate } from '../shared/fbfree.ts';
 import {
   fcClaimFirstClear,
   fcQingJiaoClaim,
@@ -132,7 +132,7 @@ import {
   motaSign,
   motaStateOf,
   motaTeamPayload,
-} from '../../mota.ts';
+} from '../shared/mota.ts';
 import { mpJoin, mpLeave } from '../../core/multiplayer.ts';
 import { mzStatPayload } from './mzstat.ts';
 import { psSet } from '../shared/partnerslot.ts';

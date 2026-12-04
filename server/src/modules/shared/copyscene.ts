@@ -23,9 +23,9 @@
  *      客户端 timer.startTimer(n, -1, true) 直接当秒数倒计。
  */
 import { readFileSync } from 'node:fs';
-import { viewPlayerOf } from './core/playerview.ts';
-import { getMap } from './core/maps.ts';
-import type { PlayerRecord } from './core/store.ts';
+import { viewPlayerOf } from '../../core/playerview.ts';
+import { getMap } from '../../core/maps.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 /** 视野半径（逻辑格）。copyViewBody 用它把同伴标成 1（视野内）/ 2（视野外）。 */
 export const COPY_VIEW_RANGE = Number(process.env.COPY_VIEW_RANGE ?? 12);
@@ -38,7 +38,7 @@ interface Table {
 }
 
 function readTable(name: string): Table {
-  const raw = readFileSync(new URL('../data/config/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const raw = readFileSync(new URL('../../../data/config/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const lines = raw.split('\n');
   const head = (lines[0] ?? '').split(SEP);
   const rows = lines.slice(2).filter((l) => l.trim().length > 0).map((l) => l.split(SEP));

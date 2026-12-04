@@ -11,7 +11,7 @@
  *   台账按地图保存、按 TrapData.delayTime 过期；delayTime<=0 视为不过期（与客户端 lefttime=0 一致）。
  *   同一张图最多保留 64 个，防止长时间挂机累积。
  */
-import { wvTrapDelayOf, type WvTrapSpawn } from '../../worldview.ts';
+import { wvTrapDelayOf, type WvTrapSpawn } from '../shared/worldview.ts';
 
 export interface TrapRec {
   id: string;

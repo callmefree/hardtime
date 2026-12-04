@@ -14,8 +14,8 @@
 //   3) status 语义 1 = 未达成（置灰）、2 = 可领（红点 + 可点）、3 = 已领（显「前往」）。
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from './core/store.ts';
-import { motaStateOf } from './mota.ts';
-import { wbSaveOf, wbConstInt } from './worldboss.ts';
+import { motaStateOf } from './modules/shared/mota.ts';
+import { wbSaveOf, wbConstInt } from './modules/shared/worldboss.ts';
 
 const SEP = String.fromCharCode(96);
 const cfgPath = (name: string) => new URL('../data/config/' + name, import.meta.url).pathname;

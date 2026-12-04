@@ -29,7 +29,7 @@ const tableRows = (n) => {
 };
 
 if (UNIT) {
-  const S = await import('../server/src/socialstate.ts');
+  const S = await import('../server/src/modules/shared/socialstate.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const bad = (fn, tag) => { try { fn(); return false; } catch { return true; } };

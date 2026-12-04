@@ -19,7 +19,7 @@
  *   - 两条面板都只在热更表存在（proto/hot/msgmap.json resp 1501/1791 = Str3Msg；老表两号皆无）⇒ 调用方 isHot() 门控。
  */
 import { isActFuBen } from '../shared/actfuben.ts';
-import { sjRow } from '../../worldboss.ts';
+import { sjRow } from '../shared/worldboss.ts';
 
 /** 面板种类：'tbceve' = TBC 活动副本阵亡；'worldboss' = TBC 世界 Boss 阵亡。 */
 export type TbReliveKind = 'tbceve' | 'worldboss';

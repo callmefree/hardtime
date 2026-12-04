@@ -29,7 +29,7 @@ import { readFileSync } from 'node:fs';
 import { partnerCatalog, partnerPlayers } from '../shared/rooms.ts';
 import { playerMsgOf, viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
 import type { PlayerRecord } from '../../core/store.ts';
-import { clCombatLogListOf, type ClCombatLogList } from '../../combatlog.ts';
+import { clCombatLogListOf, type ClCombatLogList } from '../shared/combatlog.ts';
 
 const SEP = '\u0060';
 const CONFIG = '../../../data/config/';

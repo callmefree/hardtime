@@ -1,6 +1,6 @@
 // tools/check-mota.mjs - 第 83 轮：纷争魔塔（HOT 表 GuildMoTa 家族）端到端验证
 // 用法：
-//   node tools/check-mota.mjs --unit          纯逻辑单测 server/src/mota.ts（不起服务）
+//   node tools/check-mota.mjs --unit          纯逻辑单测 server/src/modules/shared/mota.ts（不起服务）
 //   PROTO_DIR=hot PORT=9100 node tools/check-mota.mjs
 // 断言依据（都是 client-hot bundle 里抠出来的消费者）：
 //   GuildMoTaItem.setData  → 1401 的 phase 必须落在 GuildMoTaStage 枚举（0 sign /1 preMatch /2 mainMatch /3 rest /4 mainReady）
@@ -18,7 +18,7 @@ const UNIT = process.argv.includes('--unit');
 
 // ---- 纯逻辑单测 ----
 if (UNIT) {
-  const M = await import('../server/src/mota.ts');
+  const M = await import('../server/src/modules/shared/mota.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const vp = (id, name, lv, vocation) => ({ playerMsg: { id, name, lv, vocation: vocation ?? 1, sex: 1, serverId: '1' } });

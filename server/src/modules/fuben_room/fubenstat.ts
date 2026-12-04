@@ -12,7 +12,7 @@
  * 死亡来自玩家 HP 归零，全部是真实事件，不做战力合成。
  */
 import type { PlayerRecord } from '../../core/store.ts';
-import { fubenRowOf } from '../../copyscene.ts';
+import { fubenRowOf } from '../shared/copyscene.ts';
 
 export interface FsState {
   mapId?: string;

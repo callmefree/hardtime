@@ -31,10 +31,10 @@
 // 世界 Boss 的 HP 与击杀是**进程内跨连接共享态**（SjShared）：1782 的 HP 百分比与 1784 的排行都读它，
 // 因此 A 连接参加战斗后 B 连接立刻能看到血量下降与排行变化——这是本轮「跨连接同步」的落点。
 import fs from 'node:fs';
-import type { PlayerRecord } from './core/store.ts';
-import { viewPlayerOf, zhanliOf } from './core/playerview.ts';
-import { partnerPlayers } from './modules/shared/rooms.ts';
-import { PK_WB_KEY, pkTeamViewPlayers } from './modules/skill_talent/partner.ts';
+import type { PlayerRecord } from '../../core/store.ts';
+import { viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
+import { partnerPlayers } from './rooms.ts';
+import { PK_WB_KEY, pkTeamViewPlayers } from '../skill_talent/partner.ts';
 
 const SEP = '\u0060';
 const WEEK = 7 * 86400000;
@@ -47,7 +47,7 @@ const cache: Cache = {};
 /** 配置表读取：Tab 分行 / 反引号分列 / 前两行是表头与类型行（与仓库其它模块一致）。 */
 function readTable(name: string): string[][] {
   if (cache[name]) return cache[name];
-  const url = new URL('../data/config/' + name + '.txt', import.meta.url);
+  const url = new URL('../../../data/config/' + name + '.txt', import.meta.url);
   const text = fs.readFileSync(url, 'utf8').replace(/\r\n/g, '\n');
   const rows = text
     .split('\n')

@@ -116,7 +116,7 @@ import {
   wgUpgradePlan,
   wgWear,
 } from './waiguan.ts';
-import { wvInt2Msg } from '../../worldview.ts';
+import { wvInt2Msg } from '../shared/worldview.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
 let BAG_IDS = null as unknown as ServerDeps['BAG_IDS'];

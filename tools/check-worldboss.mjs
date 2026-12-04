@@ -1,5 +1,5 @@
 // tools/check-worldboss.mjs - 第 99 轮：世界 Boss 双族（试炼 WorldBoss 1831–1844 / TBC 世界 Boss 1782–1794）
-//   node tools/check-worldboss.mjs --unit      纯逻辑单测 server/src/worldboss.ts（不起服务）
+//   node tools/check-worldboss.mjs --unit      纯逻辑单测 server/src/modules/shared/worldboss.ts（不起服务）
 //   PROTO_DIR=hot PORT=9100 WORLD_FILE=... node tools/check-worldboss.mjs
 // 断言依据（client-hot 抠出来的消费者）：
 //   worldBossDlg.refresh        -> 1834；worldBossData.bossId[0].indexOf(strValue) 反查行；按 intValue==1 优先、strValue3 升序排
@@ -28,7 +28,7 @@ const mk = (id, lv = 80, gold = 0, items = []) => ({
 });
 
 if (UNIT) {
-  const M = await import('../server/src/worldboss.ts');
+  const M = await import('../server/src/modules/shared/worldboss.ts');
 
   // 1) 配置表
   const rows = M.wbRows();

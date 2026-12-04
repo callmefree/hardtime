@@ -30,7 +30,7 @@
  *     不等于「Boss 全灭实时结算」；rlt 恒 0、retry/retryStatus 恒 0。
  */
 import { readFileSync } from 'node:fs';
-import { fubenRowOf } from '../../copyscene.ts';
+import { fubenRowOf } from '../shared/copyscene.ts';
 import { tfbIsTeamMap } from './teamfb.ts';
 import { tbItems } from './tuanben.ts';
 import type { PlayerRecord } from '../../core/store.ts';

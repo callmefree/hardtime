@@ -85,7 +85,7 @@ import {
   boxListBody, copyViewBody, curSeason, daMiJingBody, fubenRowOf, isBigMiJingMap,
   miJingFubenIds, nianShouBody, seasonBody, teamFubenBody,
   type CopyViewBody, type CopyViewOpts, type ScenePeer,
-} from './copyscene.ts';
+} from './modules/shared/copyscene.ts';
 import {
   SCENE_DROP_TTL_MS, attackersOf, sceneAddTimer, sceneCount, sceneDestroy, sceneEnsure, sceneExpireDrops,
   sceneGet, sceneKeys, sceneMonster, sceneReset,
@@ -102,14 +102,14 @@ import { getBox, rollBox } from './modules/shop/boxes.ts';
 import { getItem, healOf, buffHealOf } from './core/items.ts';
 import { costOf, MAX_STREN_LV, STREN_PARTS, strenBonus, strenBonusSplit, suitLvOf, nextSuitThreshold } from './modules/shared/strengthen.ts';
 // 第 267 轮：装备参与攻防 + 面板 net_minAttack/net_maxAttack/net_defense
-import { combatAttrsOf, combatStatsOf, fullCombatAttrsOf, mitigate, rollPlayerAttack } from './combatstat.ts';
+import { combatAttrsOf, combatStatsOf, fullCombatAttrsOf, mitigate, rollPlayerAttack } from './modules/shared/combatstat.ts';
 import { getMount, loadMaJiuLv } from './modules/shared/mounts.ts';
 import { hcCheck, hcCostIds, hcCurrencyField, hcMaxCount, hcSpend } from './modules/shop/hecheng.ts';
 import { mountActivate, mountInfoPayload, mountSetRiding, mountUpgrade } from './modules/shared/mountride.ts';
 import { loadAuctionSeeds, listingInfo, type Listing } from './modules/shop/auction.ts';
 import { AOI_RADIUS, mpClamp, mpJoin, mpLeave, mpRoster, mpSetEmit, mpSetKeyResolver, mpTargets, mpTargetsOf } from './core/multiplayer.ts';
 // 第 189 轮 Batch-A1：世界视图与角色状态推送载荷（14/16/19/21/24/28/31/32/33/34/37）
-import { wvAroundTrap, wvIdMsg, wvInt2Msg, wvItemsResp, wvMapChangeRes, wvMoveReq, wvParamChangeResp, wvPlayerStyle, wvPositionResp } from './worldview.ts';
+import { wvAroundTrap, wvIdMsg, wvInt2Msg, wvItemsResp, wvMapChangeRes, wvMoveReq, wvParamChangeResp, wvPlayerStyle, wvPositionResp } from './modules/shared/worldview.ts';
 import { chatRecipients, CHAT } from './modules/social/chat.ts';
 import { chatHistKeyOf, chatHistPush, chatHistRows } from './modules/social/chathist.ts';
 import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from './modules/social/liaotian.ts';
@@ -136,7 +136,7 @@ import {
   MOTA_NOTICE_JOIN_OK, MOTA_NOTICE_JOIN_REJECT, MOTA_NOTICE_JOIN_REMOVE, MOTA_NOTICE_REMIND, MOTA_NOTICE_SIGN_OPEN,
   MOTA_REST, MOTA_SIGN, MOTA_MATCH, motaRankOf, motaPromotePayload, type MotaPeer, type MotaState,
   isMoTaMap, motaPreHurtAdd, motaPreHurtPayload, motaPreHurtTouch, mtGateFubenMapId,
-} from './mota.ts';
+} from './modules/shared/mota.ts';
 import { motaHarmGuildRankPayload, motaHarmPlayerRankPayload } from './modules/guild/guildmotarank.ts';
 // 第 170 轮：木桩伤害统计 1080（MzHarmInfo，复用 fubenroom 的木桩队态）
 import { mzStatPayload, vocationSkillIds } from './modules/fuben_room/mzstat.ts';
@@ -207,7 +207,7 @@ import {
   a7ActivityWindow, a7GuildLongPopPayload,
 } from './modules/shared/actpush7.ts';
 // 第 192 轮：副本次数（FubenConfig.freeTimes + GM 授予；登录 fbFreeEnterCount / S2C_315 / C2S_209 消费）
-import { fbFreeConsume, fbFreeGate, fbFreeGrant, fbFreeRows } from './fbfree.ts';
+import { fbFreeConsume, fbFreeGate, fbFreeGrant, fbFreeRows } from './modules/shared/fbfree.ts';
 import { rpBody } from './modules/activity/redpoint.ts';
 // 第 193 轮：声望（MonsterData.shengWang 击杀掉落 + ShengWangData 等级阈值；登录 shengWangLv / S2C_225）
 import { swAdd, swApplyKill, swAttrs, swPointsOf, swReset, swRows } from './modules/gm/shengwang.ts';
@@ -424,7 +424,7 @@ import {
   wgWear, wgUpgradePlan, wgUpgradeApply, wgUnequip,
 } from './modules/bag_equip/waiguan.ts';
 import { acRankPayload, acStatusPayload, acBattleStartPayload, acResultPayload, acOwnResult, acQuickChallenge, acLogPayload, acReplayPayload, acClaimReward, acParseRewards, acTakePending } from './modules/arena/arenacross.ts';
-import { clCombatLogListOf } from './combatlog.ts';
+import { clCombatLogListOf } from './modules/shared/combatlog.ts';
 import {
   ybApply, ybInfoPayload, ybListPayload, ybPartnersPayload, ybRankPayload,
   ybRecruitPayload, ybReRegAll, ybRewardPayload, ybStateOf,
@@ -551,7 +551,7 @@ import {
   sjGiftBuy, sjGiftPayload, sjInfoPayload, sjJoin, sjRankPayload, wb1781Notice,
   wbBuyApply, wbBuyCost, wbChallenge, wbInfoPayload, wbListPayload, wbLogPayload,
   wbOpenRow, wbRankPayload, wbRedPayload, wbTeamPayload, wbTicketId,
-} from './worldboss.ts';
+} from './modules/shared/worldboss.ts';
 import {
   bfCancel, bfClaimTask, bfCloseMatch, bfHonorPayload, bfInfoPayload, bfJunXianPayload,
   bfJunXianRewardPayload, bfKillFlagPayload, bfLogPayload, bfMatchPayload, bfPartnersPayload,
@@ -585,7 +585,7 @@ import { gmParseCommand, gmCommandAllow, gmKnownCommands, gmAllowed, gmEquipTabV
 // 第 189 轮 Batch-A2：15 个角色状态 / 技能状态构造器（本轮接 46/72/86/90/113）
 import { csAttrStatistics, csCardAttrEntries, csCardItemList, csCardSj, csEyePets, csReleaseCondSkill, csStrengthVerList } from './modules/gm/charstate.ts';
 // 第 189 轮 Batch-A3：13 个「客户端有消费者但服务端不发」的 S2C 缺口载荷构造器
-import { ssBossRefresh, ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildBossRefresh, ssGuildInvitesOf, ssGuildJoinResult, ssGuildPostSignal, ssGuaJiLog, ssGuaJiStatistics, ssMailList, ssMemberRankChange, ssTvBroadcast } from './socialstate.ts';
+import { ssBossRefresh, ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildBossRefresh, ssGuildInvitesOf, ssGuildJoinResult, ssGuildPostSignal, ssGuaJiLog, ssGuaJiStatistics, ssMailList, ssMemberRankChange, ssTvBroadcast } from './modules/shared/socialstate.ts';
 import { savefixStartup } from './core/savefix.ts';
 import { attachResourceProxy } from './core/resproxy.ts';
 import { effectiveBag, firstFreeSlot, itemEntry, slotViewOf } from './core/bagslot.ts';

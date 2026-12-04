@@ -12,7 +12,7 @@ import { b4CorssServerIdsRes } from '../../b4misc.ts';
 import { firstFreeSlot } from '../../core/bagslot.ts';
 import { bfSceneActorOf } from '../shared/bfscene.ts';
 import { ATT } from '../../core/attrs.ts';
-import { fbFreeConsume } from '../../fbfree.ts';
+import { fbFreeConsume } from '../shared/fbfree.ts';
 import {
   addGuildLog,
   donateDayOf,
@@ -188,10 +188,10 @@ import {
   hexPlayerInfoPayload,
 } from '../hex/hexpush.ts';
 import { getMap } from '../../core/maps.ts';
-import { motaTargetPayload } from '../../mota.ts';
+import { motaTargetPayload } from '../shared/mota.ts';
 import { viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
 import { isHot } from '../../core/proto.ts';
-import { ssGuildInvitesOf } from '../../socialstate.ts';
+import { ssGuildInvitesOf } from '../shared/socialstate.ts';
 import { type PlayerRecord } from '../../core/store.ts';
 import { lmFlagValidate } from '../tbc/tbcminigame.ts';
 import {

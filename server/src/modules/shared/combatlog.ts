@@ -31,9 +31,9 @@
  *  - 帧里仍不含 BUFF / TRAP / FOLLOWER / REMOVEOBJ 与真实技能 CD / 暴击公式，留 v0.1。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './core/store.ts';
-import { statsOf } from './core/progress.ts';
-import { playerMsgOf, viewPlayerOf } from './core/playerview.ts';
+import type { PlayerRecord } from '../../core/store.ts';
+import { statsOf } from '../../core/progress.ts';
+import { playerMsgOf, viewPlayerOf } from '../../core/playerview.ts';
 
 /** 客户端 LOG_TYPE 枚举（ArenaPkManager.ts）。 */
 export const CL_TYPE = { MOVE: 1, SKILL: 2, BUFF: 3, TRAP: 4, REMOVEOBJ: 5, PLAYER: 6, STATE: 7, FOLLOWER: 8 };
@@ -161,7 +161,7 @@ export function clAtkSkillOf(vocation: number): string {
     const m = new Map<number, string>();
     const isoNorm = new Map<number, boolean>();
     try {
-      const raw = readFileSync(new URL('../data/config/SkillData.txt', import.meta.url), 'utf8')
+      const raw = readFileSync(new URL('../../../data/config/SkillData.txt', import.meta.url), 'utf8')
         .replace(/\r\n/g, '\n').replace(/\r/g, '\n');
       const lines = raw.split('\n');
       const head = lines[0].split(String.fromCharCode(96));

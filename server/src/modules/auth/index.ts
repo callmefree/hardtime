@@ -15,7 +15,7 @@ import { PLOT_MAP } from '../../plot.ts';
 import { isHot } from '../../core/proto.ts';
 import { hgStartType } from '../shared/returnactivity.ts';
 import { type PlayerRecord } from '../../core/store.ts';
-import { wvMapChangeRes } from '../../worldview.ts';
+import { wvMapChangeRes } from '../shared/worldview.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
 let PLOT_HOME_MAP = null as unknown as ServerDeps['PLOT_HOME_MAP'];
