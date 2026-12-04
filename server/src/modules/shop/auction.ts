@@ -15,6 +15,8 @@
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { getItem } from '../../core/items.ts';
+import { getEquip } from '../shared/equip/equips.ts';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -67,3 +69,17 @@ export function listingInfo(l: Listing, name: string) {
     name,
   };
 }
+
+// ── P5-4 S2/S3：从 index.ts 下沉（逐字搬运，共享依赖经 register 注入）──
+
+// ---------------- 拍卖行 ----------------
+// 官方行情/成交表拿不到：市场挂牌来自 `server/data/auction.json`（可编辑），
+// 玩家上下架直接增删 `world.auction()`。金额单位沿用客户端约定：currency 0=金币 1=钻石。
+function auctionItemName(tid: string): string {
+  return getItem(tid)?.name ?? getEquip(tid)?.name ?? tid;
+}
+function auctionInfo(l: Listing) {
+  return listingInfo(l, auctionItemName(l.tempId));
+}
+
+export { auctionInfo, auctionItemName };

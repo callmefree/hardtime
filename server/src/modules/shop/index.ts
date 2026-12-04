@@ -13,7 +13,7 @@ import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { apShouChongSlotPush } from '../shared/activity/actpush.ts';
 import { afEggsRecord } from '../shared/activity/aprilremain.ts';
-import { type Listing } from './auction.ts';
+import { auctionInfo, type Listing } from './auction.ts';
 import { zunXiangIds } from './zunxiang.ts';
 import { type PlayerRecord } from '../../core/store.ts';
 import { rcPushRechargeOk, rcWalletCommit } from '../shared/recharge/wallet.ts';
@@ -131,7 +131,6 @@ let ackCode = null as unknown as ServerDeps['ackCode'];
 let addCangPinItem = null as unknown as ServerDeps['addCangPinItem'];
 let addItemToBag = null as unknown as ServerDeps['addItemToBag'];
 let auctionAll = null as unknown as ServerDeps['auctionAll'];
-let auctionMine = null as unknown as ServerDeps['auctionMine'];
 let auctionPage = null as unknown as ServerDeps['auctionPage'];
 let b4Commit = null as unknown as ServerDeps['b4Commit'];
 let broadcastAuction = null as unknown as ServerDeps['broadcastAuction'];
@@ -153,6 +152,15 @@ function rcCountOf(p: PlayerRecord, tempId: string): number {
   let n = 0;
   for (const it of p.items ?? []) if (it.tempId === tempId) n += it.count;
   return n;
+}
+
+// ── P5-4 S2/S3：从 index.ts 下沉（逐字搬运，共享依赖经 register 注入）──
+
+/** 166/161/164：我的出售 */
+function auctionMine(ctx: Ctx) {
+  const me = ctx.player?.id ?? '';
+  const list = auctionAll().filter((l) => l.sellerId === me);
+  return { pmList: list.map(auctionInfo), totalCount: list.length, pmUnionList: [] };
 }
 
 const handlers: Record<number, Handler> = {
@@ -1328,7 +1336,6 @@ export function registerShop(deps: ServerDeps): void {
   addCangPinItem = deps.addCangPinItem;
   addItemToBag = deps.addItemToBag;
   auctionAll = deps.auctionAll;
-  auctionMine = deps.auctionMine;
   auctionPage = deps.auctionPage;
   b4Commit = deps.b4Commit;
   broadcastAuction = deps.broadcastAuction;

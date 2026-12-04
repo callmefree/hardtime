@@ -88,8 +88,6 @@ export interface ServerDeps {
   addCangPinItem(ctx: Ctx, tempId: string, count: number): boolean;
   /** 拍卖行当前挂牌（world.auction() 的活引用；调用方可直接 push 新挂牌）。 */
   auctionAll(): Listing[];
-  /** 我的出售载荷（S2C_166/164/161 的 pmList 部分）。 */
-  auctionMine(ctx: Ctx): Record<string, unknown>;
   /** 拍卖分页载荷（S2C_163/171 的 pmList/pmUnionList/totalCount）。 */
   auctionPage(ctx: Ctx, d: unknown): Record<string, unknown>;
   /** 市场变更扇出：给其他在线连接各推一帧 S2C_163（载荷按各自 player.id 单独算）。 */

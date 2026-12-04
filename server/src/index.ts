@@ -109,7 +109,7 @@ import { combatAttrsOf, combatStatsOf, fullCombatAttrsOf, mitigate, rollPlayerAt
 import { getMount, loadMaJiuLv } from './modules/shared/mount/mounts.ts';
 import { hcCheck, hcCostIds, hcCurrencyField, hcMaxCount, hcSpend } from './modules/shop/hecheng.ts';
 import { mountActivate, mountInfoPayload, mountSetRiding, mountUpgrade } from './modules/shared/mount/mountride.ts';
-import { loadAuctionSeeds, listingInfo, type Listing } from './modules/shop/auction.ts';
+import { auctionInfo, auctionItemName, loadAuctionSeeds, listingInfo, type Listing } from './modules/shop/auction.ts';
 import { AOI_RADIUS, mpClamp, mpJoin, mpLeave, mpRoster, mpSetEmit, mpSetKeyResolver, mpTargets, mpTargetsOf } from './core/multiplayer.ts';
 // 第 189 轮 Batch-A1：世界视图与角色状态推送载荷（14/16/19/21/24/28/31/32/33/34/37）
 import { wvAroundTrap, wvInt2Msg, wvItemsResp, wvMapChangeRes, wvMoveReq, wvParamChangeResp, wvPlayerStyle, wvPositionResp } from './modules/shared/combat/worldview.ts';
@@ -709,12 +709,7 @@ function pushMountInfo(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
 }
 
 
-// ---------------- 拍卖行 ----------------
-// 官方行情/成交表拿不到：市场挂牌来自 `server/data/auction.json`（可编辑），
-// 玩家上下架直接增删 `world.auction()`。金额单位沿用客户端约定：currency 0=金币 1=钻石。
-function auctionItemName(tid: string): string {
-  return getItem(tid)?.name ?? getEquip(tid)?.name ?? tid;
-}
+
 
 function auctionAll(): Listing[] {
   const list = world.auction() as Listing[];
@@ -734,9 +729,7 @@ function auctionAll(): Listing[] {
   return list;
 }
 
-function auctionInfo(l: Listing) {
-  return listingInfo(l, auctionItemName(l.tempId));
-}
+
 
 /** 163/171：浏览。客户端只用 pmList（成交/在售混排）与 totalCount */
 function auctionPage(ctx: Ctx, d: any) {
@@ -772,12 +765,7 @@ function auctionPage(ctx: Ctx, d: any) {
   return { pmList: slice.map(auctionInfo), totalCount: list.length, pmUnionList: [...groups.values()] };
 }
 
-/** 166/161/164：我的出售 */
-function auctionMine(ctx: Ctx) {
-  const me = ctx.player?.id ?? '';
-  const list = auctionAll().filter((l) => l.sellerId === me);
-  return { pmList: list.map(auctionInfo), totalCount: list.length, pmUnionList: [] };
-}
+
 
 /** 把一次市场状态变更（164 上架 / 161 下架 / 162 购买）扇出 S2C_163 给其他在线连接。
  * 旧实现只把结果回给触发动作的单连接，其他玩家的市场页（163 buyInfoListUpdate）不刷新。
@@ -4530,7 +4518,6 @@ const serverDeps: ServerDeps = {
   // ── Batch 2 / shop：商城/拍卖/仓库/日常/累充钱包 ──
   addCangPinItem,
   auctionAll,
-  auctionMine,
   auctionPage,
   broadcastAuction,
   b4Commit,
