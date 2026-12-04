@@ -29,6 +29,7 @@
 8. 依赖方向只能是 `modules -> core <- index`；模块**不得 import `index.ts`**。
 9. 搬完立刻从 `index.ts` 删除旧条目；同一号不得两处注册（router 遇到重复 msgId 直接抛错终止启动）。
 10. **文件下沉一层 = 所有「以文件自身位置为锚」的路径一起重算**：除 import 外，`new URL('../data/config/…', import.meta.url)`、`path.join(HERE, …)` 这类字面量必须同步改深度（r331 Batch 6A 实测：漏改则配置表读到 `server/src/modules/data/…` 直接 ENOENT，静态门禁全绿但 unit 探针红）。r335 Batch 6D 补充：root → `modules/<域>/` 是**两层**（`../data` → `../../../data`），别机械 +1；反引号模板 URL 与 `T('server/src/x.ts')` / `new URL('../server/src/x.ts', import.meta.url)` 这类探针引用也要同步，改完必须真跑该探针（e2e 探针到 connect 阶段才算 import 解析通过）。
+11. **模块末尾 export + 启动烟测**：index 反向 import 的下沉函数/常量，必须在目标模块文件末尾 `export { … }`（不改声明行）；strip / wiring / coverage 都不解析 ESM 命名导出，静态全绿也可能启动即 `SyntaxError: does not provide an export named`。每次搬完用 `WORLD_FILE=/workspace/.tmp/<任务>/world-smoke.json timeout 8 node server/src/index.ts` 确认输出 `listening` 后再 commit（r342 Batch 9A 实测：acceptance 首跑 4/4 shard boot 失败，`9689f1a` 修复）。
 
 ## 3. 逆向与改动纪律
 
