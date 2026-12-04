@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { readServerSource } from './lib/server-src.mjs';
-import { sliceBetween } from './lib/probe-anchor.mjs';
+import { sourceBySuffix } from './lib/server-src.mjs';
+import { functionBody } from './lib/probe-anchor.mjs';
 // tools/check-tuoguanpersist.mjs —— r315 收尾：托管三态「关键切换点必须落盘」的硬证据。
 //
 // 为什么单独一条探针：`world.save()` 在 P0-1 之后语义是 markDirty + 1s debounce 异步原子写。
@@ -254,10 +254,14 @@ try {
   // r340（§21.14.3 第 5 行）：旧写法两锚点任一失配 ⇒ slice 得到 ''/1 字符 ⇒ 负向断言恒真（假绿）。
   // 现在先证明「取到的是真函数体」：两锚点都命中 + 长度 > 100 + 指纹（ctx.log / TUOGUAN），
   // 任一条不满足则下面的负向断言直接判 fail（extra 带 ok/len/reason）。
-  const src = readServerSource();
   // r344 P5-5：pushExtend 已下沉到 modules/shared/auth/loginbatch.ts，旧尾锚点在 index 里不存在了
   // （sliceBetween 会一路吃到文件尾 ⇒ len=2.2MB 假红）。尾锚点改成紧随其后的启动骨架 const wss。
-  const fn = sliceBetween(src, 'function tuoguanKillReport', 'const wss = new WebSocketServer', { minLength: 100 });
+  // r344 S6：tuoguanKillReport 随 onMonsterDead 下沉到 modules/combat_scene/index.ts，
+  // 改为按 rel 后缀定位文件 + 顶层函数体切片（functionBody），锚点/切片失败一律红。
+  const csFile = sourceBySuffix('modules/combat_scene/index.ts');
+  const fn = csFile
+    ? functionBody(csFile.src, 'tuoguanKillReport', { minLength: 100 })
+    : { ok: false, body: '', reason: 'file missing: modules/combat_scene/index.ts' };
   const fnReal = fn.ok && fn.body.length > 100 && fn.body.includes('ctx.log') && /tuoguan|TUOGUAN/i.test(fn.body);
   ck('P5 战报函数体锚点必中（两锚点 + 长度>100 + 指纹 ctx.log/TUOGUAN）', fnReal,
     'ok=' + fn.ok + ' len=' + fn.body.length + (fn.reason ? ' reason=' + fn.reason : ''));

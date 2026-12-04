@@ -131,8 +131,6 @@ export interface ServerDeps {
   // ── Batch 4B / combat_scene 起用：战斗结算常量、场景同屏扇出、托管/挂机、PK 回放 ──
   /** 竞技场排行扇出。 */
   broadcastArenaRank(): void;
-  /** 怪物死亡结算（掉落/经验/任务推进）。 */
-  onMonsterDead(ctx: Ctx, id: string): void;
   /** 同屏其他玩家（按坐标半径过滤）。 */
   sceneOthers(ctx: Ctx, x: number, y: number): Ctx[];
 }
