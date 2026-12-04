@@ -3,7 +3,7 @@
 // 口径：默认只累计在内存里，不打印；STORE_STATS=1 才由 World 构造器挂定时器 + exit 钩子。
 // 本测试直接驱动 World 的 save()/flush()/flushSync()，断言统计值而不是日志文本；
 // 另有一条子进程用例证明 STORE_STATS=1 时确实输出且默认不输出。
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -12,7 +12,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const ROOT = new URL('../../', import.meta.url);
-const BASE = process.env.STORE_STATS_TMP || '/workspace/.tmp';
+// 本地仓库把临时件放 /workspace/.tmp（全局磁盘纪律 C）；GitHub Actions 干净 runner 没有该目录，退回系统 tmp。
+const BASE = process.env.STORE_STATS_TMP || (existsSync('/workspace/.tmp') ? '/workspace/.tmp' : tmpdir());
 const { World, formatStoreStats } = await import('../../server/src/core/store.ts');
 
 function makeWorld(tag) {
