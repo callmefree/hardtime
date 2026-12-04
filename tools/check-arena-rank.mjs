@@ -21,7 +21,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- 纯逻辑单测：不连服务，直接验证聚合/排序/去重/机器人补齐/双表 maxRank/收件人 ----
 if (UNIT) {
-  const { arenaRankRows, arenaRankBody, arenaRankPeers, fitScore } = await import('../server/src/arenarank.ts');
+  const { arenaRankRows, arenaRankBody, arenaRankPeers, fitScore } = await import('../server/src/modules/arena/arenarank.ts');
   const mk = (connId, id, lv, opts = {}) => ({ connId, player: opts.noPlayer ? null : { id, name: 'n' + id, lv, vocation: 1 }, send() {}, log() {} });
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);

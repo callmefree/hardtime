@@ -26,7 +26,7 @@ const BUY_SLOTS = 10;
 
 function cfgRows(name: string): string[][] {
   try {
-    const lines = readFileSync(new URL('../data/config/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n').split('\n');
+    const lines = readFileSync(new URL('../../../data/config/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n').split('\n');
     const out: string[][] = [];
     for (let i = 2; i < lines.length; i++) {
       const f = lines[i].split(SEP);

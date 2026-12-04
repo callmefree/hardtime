@@ -22,7 +22,7 @@ import {
   acResultPayload,
   acStatusPayload,
   acTakePending,
-} from '../arenacross.ts';
+} from './arena/arenacross.ts';
 import {
   arenaRewardList,
   arenaStatusFor,
@@ -37,9 +37,9 @@ import {
   setChallenge,
   shengyaFor,
   takeChallenge,
-} from '../arenapvp.ts';
-import { arenaRankBody } from '../arenarank.ts';
-import { asProgram, asSignUp, asUsedPayload } from '../arenasignup.ts';
+} from './arena/arenapvp.ts';
+import { arenaRankBody } from './arena/arenarank.ts';
+import { asProgram, asSignUp, asUsedPayload } from './arena/arenasignup.ts';
 import {
   bfCancel,
   bfClaimTask,

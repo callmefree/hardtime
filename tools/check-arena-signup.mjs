@@ -21,7 +21,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- 纯逻辑单测 ----
 if (UNIT) {
-  const { AS_SCENE_ARENA, asProgram, asSignUp, asStateOf, asUsedPayload, asReset } = await import('../server/src/arenasignup.ts');
+  const { AS_SCENE_ARENA, asProgram, asSignUp, asStateOf, asUsedPayload, asReset } = await import('../server/src/modules/arena/arenasignup.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const owner = 'unit-owner';

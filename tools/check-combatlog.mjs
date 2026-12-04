@@ -11,7 +11,7 @@ const checks = [];
 const ck = (n, c) => checks.push([n, !!c]);
 
 const SRC = readServerSource();
-const AC = readFileSync(new URL('../server/src/arenacross.ts', import.meta.url), 'utf8');
+const AC = readFileSync(new URL('../server/src/modules/arena/arenacross.ts', import.meta.url), 'utf8');
 
 if (UNIT) {
   const m = await import('../server/src/combatlog.ts');
@@ -185,7 +185,7 @@ if (UNIT) {
 
   // ---- 本服 1v1（635/637）也用同一份 CombatLogList：客户端 netFun[S2C_637] 先 initCombatLit 再 onQuickChallenge，
   //      而 635 的 onTZSuccess 打开 ArenaBattleView 立刻 playBattle ⇒ 637 必须先于 635 下发。
-  const AVP = readFileSync(new URL('../server/src/arenapvp.ts', import.meta.url), 'utf8');
+  const AVP = readFileSync(new URL('../server/src/modules/arena/arenapvp.ts', import.meta.url), 'utf8');
   const i637push = SRC.indexOf('c.push(637, pvpCombatPreview(p, targetId)');
   const i635send = SRC.indexOf('ctx.send(635, arenaRankBody');
   ck('635 先推 637 再回 635 开战名单', i637push > 0 && i635send > i637push);

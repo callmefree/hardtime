@@ -12,7 +12,7 @@
 // 台账 springPeakGift 落存档；第 228 轮起 2047 真发 SpringLiBaoData.dailyGift（每榜 1 次，本地设计值）。
 
 import type { PlayerRecord } from '../../store.ts';
-import { fitScore } from '../../arenarank.ts';
+import { fitScore } from '../arena/arenarank.ts';
 import { viewPlayerOf } from '../../playerview.ts';
 import { springPeakGiftGrants } from './springpeak.ts';
 

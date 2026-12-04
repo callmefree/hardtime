@@ -24,8 +24,8 @@
 //   - 机器人名字照抄官服实测字面量 SCRIPTFANYI002480（客户端无对应 i18n key，官方原样显示）；
 //   - hurtString / skillPrograms / monengPrograms / fan / tbcLv / monengId / skillOpen / moheOpen
 //     官服也全空/全 0（实测），本文件同样不填。
-import { viewPlayerOf, zhanliOf } from './playerview.ts';
-import type { PlayerRecord } from './store.ts';
+import { viewPlayerOf, zhanliOf } from '../../playerview.ts';
+import type { PlayerRecord } from '../../store.ts';
 
 /** 竞技场榜单所需的玩家字段最小子集（index.ts 的 PlayerRecord 结构上满足）。 */
 export interface ArenaPlayer {

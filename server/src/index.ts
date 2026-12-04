@@ -115,10 +115,10 @@ import { chatHistKeyOf, chatHistPush, chatHistRows } from './chathist.ts';
 import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from './liaotian.ts';
 import { roomPeers } from './roomsync.ts';
 import { auctionPeers } from './auctionsync.ts';
-import { arenaRankBody, arenaRankOfficialBody, arenaRankPeers } from './arenarank.ts';
+import { arenaRankBody, arenaRankOfficialBody, arenaRankPeers } from './modules/arena/arenarank.ts';
 import { rechainGuilds, sanitizeLegacyGuilds, registerGuild, findGuild, allGuilds, dropGuild, guildPeers, guildListBody, applyToGuild, cancelApply, approveIntoGuild, quitGuild } from './modules/guild/guildsync.ts';
 import { gsCreateGate, gsGradePayload, gsGradePlan, gsInviteAnswer, gsOneKeyPick, gsOneKeyThresholdOf, gsNameCheck, gsSkillKnown, gsSkillUpPayload, gsSkillUpgradePlan } from './modules/guild/guildskill.ts';
-import { setChallenge, takeChallenge, peekChallenge, pvpPreviewWin, resolveDuel, challengeLogFor, arenaStatusFor, shengyaFor, claimMilestone, claimShengya, buyChallenge, arenaRewardList, duelArchiveOf, pvpSignUp } from './arenapvp.ts';
+import { setChallenge, takeChallenge, peekChallenge, pvpPreviewWin, resolveDuel, challengeLogFor, arenaStatusFor, shengyaFor, claimMilestone, claimShengya, buyChallenge, arenaRewardList, duelArchiveOf, pvpSignUp } from './modules/arena/arenapvp.ts';
 import {
   gwAccPayload, gwActivityPayload, gwAssignLane, gwAutoAllocate, gwBattleFieldPayload, gwBattleLogPayload,
   gwBoxPayload, gwChallenge, gwCombatLogListOf, gwCrossRankPayload, gwDatePayload, gwEmptyState, gwFightResultPayload,
@@ -423,7 +423,7 @@ import {
   WG_TYPES, wgAllPayloads, wgPayload, wgStateOf, wgUnlockPlan, wgUnlockApply,
   wgWear, wgUpgradePlan, wgUpgradeApply, wgUnequip,
 } from './waiguan.ts';
-import { acRankPayload, acStatusPayload, acBattleStartPayload, acResultPayload, acOwnResult, acQuickChallenge, acLogPayload, acReplayPayload, acClaimReward, acParseRewards, acTakePending } from './arenacross.ts';
+import { acRankPayload, acStatusPayload, acBattleStartPayload, acResultPayload, acOwnResult, acQuickChallenge, acLogPayload, acReplayPayload, acClaimReward, acParseRewards, acTakePending } from './modules/arena/arenacross.ts';
 import { clCombatLogListOf } from './combatlog.ts';
 import {
   ybApply, ybInfoPayload, ybListPayload, ybPartnersPayload, ybRankPayload,
@@ -575,7 +575,7 @@ import {
   PK_MAX_HJ, PK_MAX_WB, PK_SCENE_HJ, PK_SCENE_WB, PK_WB_KEY,
   pkHjKey, pkJoin, pkRemove, pkRosterPayload, pkTeamPayload, pkUseProgram, pkUsedPayload,
 } from './partner.ts';
-import { asProgram, asSignUp, asUsedPayload } from './arenasignup.ts';
+import { asProgram, asSignUp, asUsedPayload } from './modules/arena/arenasignup.ts';
 // 第 189 轮 Batch-A4：纯 S2C 推送批（红点/器灵/大厅/圣痕/名人堂/春节版本号）
 import { a4RedInt4, a4SpringVer } from './a4push.ts';
 // 第 189 轮 Batch-C3：组队招募收藏 / HJZC 伙伴方案 / 篝火 / 冒险任务 / 打断采集 纯逻辑

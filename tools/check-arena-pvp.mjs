@@ -20,7 +20,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- 纯逻辑单测：不连服务，直接验证 arenapvp.ts ----
 if (UNIT) {
-  const U = await import('../server/src/arenapvp.ts');
+  const U = await import('../server/src/modules/arena/arenapvp.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const A = { id: 'pA', name: '阿尔法', lv: 50, vocation: 1 };

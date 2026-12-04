@@ -19,8 +19,8 @@ const peer = (id, lv, vocation) => ({
 });
 
 if (UNIT) {
-  const m = await import('../server/src/arenacross.ts');
-  const su = await import('../server/src/arenasignup.ts');
+  const m = await import('../server/src/modules/arena/arenacross.ts');
+  const su = await import('../server/src/modules/arena/arenasignup.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
 

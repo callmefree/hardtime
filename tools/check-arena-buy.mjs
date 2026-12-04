@@ -20,7 +20,7 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const U = await import('../server/src/arenapvp.ts');
+  const U = await import('../server/src/modules/arena/arenapvp.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   U.resetPvp();
