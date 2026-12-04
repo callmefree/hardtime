@@ -13,14 +13,14 @@
  * 采集用玩家真实坐标（C2S_13/14 写入的 mapX/mapY，第 103 轮已统一坐标来源）：走到节点 2 格内即采集。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './core/store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
 
 function readTable(name: string): string[][] {
   let text = '';
   try {
-    text = readFileSync(new URL('../data/config/' + name, import.meta.url), 'utf8');
+    text = readFileSync(new URL('../../../data/config/' + name, import.meta.url), 'utf8');
   } catch {
     return [];
   }

@@ -14,7 +14,7 @@
 // 配置：HuanjingPassRewardData.txt 按反引号分列，type=1 行有 ceng / mapId / monsterArr / monsterScale。
 // 用 monsterArr 里的真实怪物 id 经 getMonster 取等级/血量，合成 DmjMonsterView 交给 dmjBossInfoPayload。
 import { readFileSync } from 'node:fs';
-import { getMonster } from './core/monsters.ts';
+import { getMonster } from '../../core/monsters.ts';
 import { dmjBossInfoPayload, type DmjMonsterView } from './damijing.ts';
 
 const SEP = String.fromCharCode(96);
@@ -34,7 +34,7 @@ export function hjRows(): HjRow[] {
   if (cache) return cache;
   let rows: HjRow[] = [];
   try {
-    const text = readFileSync(new URL('../data/config/HuanjingPassRewardData.txt', import.meta.url), 'utf8')
+    const text = readFileSync(new URL('../../../data/config/HuanjingPassRewardData.txt', import.meta.url), 'utf8')
       .replace(/\r\n/g, '\n').replace(/\r/g, '\n');
     const lines = text.split('\n').filter((l) => l.length > 0);
     const head = (lines[0] ?? '').split(SEP);

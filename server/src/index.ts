@@ -139,7 +139,7 @@ import {
 } from './mota.ts';
 import { motaHarmGuildRankPayload, motaHarmPlayerRankPayload } from './modules/guild/guildmotarank.ts';
 // 第 170 轮：木桩伤害统计 1080（MzHarmInfo，复用 fubenroom 的木桩队态）
-import { mzStatPayload, vocationSkillIds } from './mzstat.ts';
+import { mzStatPayload, vocationSkillIds } from './modules/fuben_room/mzstat.ts';
 import { pmAlipayClub825, pmCrossLogin41, pmHwPaySign822, pmRechargeOrder474, pmSpringBigPrize739, pmWxClub775, pmWxSignature821 } from './modules/shared/paymisc.ts';
 import { RC_GIFT_VER, rcApply, rcClaimSlot, rcGiftBuy, rcGiftListPayload, rcGiftRow, rcSignClaim, rcSignPayload, rcSlotsOf, rcStateOf, rcTotalClaim, rcTotalPayload, rcUsedIds } from './modules/shared/recharge.ts';
 // 第 145 轮：帮派 Boss 伤害榜/战报/详情（276 / 281，275 复用同一合成器）+ 活动小游戏与广告回执
@@ -185,9 +185,9 @@ import {
 import {
   dmjAchClaim, dmjAchPayload, dmjAddClear, dmjBossInfoPayload, dmjBossRows, dmjKillPayload,
   dmjLootPayload, dmjParseRewards, dmjPassPayload, dmjRankPayload, dmjReadyMs, dmjWeekPayload,
-} from './damijing.ts';
+} from './modules/fuben_room/damijing.ts';
 // 第 159 轮：幻境副本 HuanJingFubenView 950 / 951 面板
-import { hjFloorOf, hjMonsterPayload, hjRows } from './huanjing.ts';
+import { hjFloorOf, hjMonsterPayload, hjRows } from './modules/fuben_room/huanjing.ts';
 import { hjBoxClaim, hjChallengeRow, hjRankPayload, tfClaim, tfShouTongRows } from './hjx.ts';
 // 第 167 轮：托管加时间 TuoGuan 410/412 + 一键助手 yiJianZhuShou 1771/1772/413
 import { tgClaim, tgKillNote, tgPayload, tgRowOf, tgRows, tgTaskBody } from './modules/tuoguan/tuoguan.ts';
@@ -570,7 +570,7 @@ import {
   hjOpenNow, hjSceneLeft, hjSetScene, hjTaskClaim, hjTaskOnePayload, hjTaskPayload, hjTasks, hjTeamDrop,
   hjTeamJoin, hjTeamOf, hjXianPayload,
   hjToggleGuildAtt,
-} from './hjzc.ts';
+} from './modules/fuben_room/hjzc.ts';
 import {
   PK_MAX_HJ, PK_MAX_WB, PK_SCENE_HJ, PK_SCENE_WB, PK_WB_KEY,
   pkHjKey, pkJoin, pkRemove, pkRosterPayload, pkTeamPayload, pkUseProgram, pkUsedPayload,

@@ -39,13 +39,13 @@
 //   ④ 成就进度按「累计通关层数」记账（官方成就条件 conditionPara 只有 7/12/16 三个档，语义未公开）。
 //   ⑤ 门票（FubenConfig.tickets=I0020001,35）本轮不扣，留 TODO；通关奖励沿用 server/data/fuben.json 的副本奖励表。
 import { readFileSync } from 'node:fs';
-import { getMap } from './core/maps.ts';
-import { getMonster } from './core/monsters.ts';
-import { playerMsgOf, viewPlayerOf, zhanliOf } from './core/playerview.ts';
-import type { PlayerRecord } from './core/store.ts';
+import { getMap } from '../../core/maps.ts';
+import { getMonster } from '../../core/monsters.ts';
+import { playerMsgOf, viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
-const url = (name: string) => new URL('../data/config/' + name, import.meta.url).pathname;
+const url = (name: string) => new URL('../../../data/config/' + name, import.meta.url).pathname;
 
 interface RawTable {
   cols: Map<string, number>;

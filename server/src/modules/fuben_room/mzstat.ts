@@ -13,9 +13,9 @@
 // 诚实边界：本地服务端没有真实战斗结算，伤害数字是按战力/等级推导的确定性合成值（同一玩家多次请求一致），
 // 不写背包、不发奖励；技能 id 取 SkillData 里该职业的第一批 id（客户端会再拼 "001" 查 realId）。
 import { readFileSync } from 'node:fs';
-import { mzTeamPayload } from './modules/fuben_room/fubenroom.ts';
-import { getMonster, type MonsterDef } from './core/monsters.ts';
-import type { PlayerRecord } from './core/store.ts';
+import { mzTeamPayload } from './fubenroom.ts';
+import { getMonster, type MonsterDef } from '../../core/monsters.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
 
@@ -45,7 +45,7 @@ function skillIdsByVocation(): Map<number, string[]> {
   if (skillCache) return skillCache;
   const m = new Map<number, string[]>();
   try {
-    const raw = readFileSync(new URL('../data/config/SkillData.txt', import.meta.url), 'utf8')
+    const raw = readFileSync(new URL('../../../data/config/SkillData.txt', import.meta.url), 'utf8')
       .replace(/\r\n/g, '\n').replace(/\r/g, '\n');
     const lines = raw.split('\n');
     if (lines.length > 3) {

@@ -1,6 +1,6 @@
 // tools/check-hjzc.mjs - 第 104 轮：幻境战场 HJZC（2091/2094/2096/2098/2099/2100/2101/2102/2104）
 // 第 174 轮补：2093 任务领奖、2105 选服列表、2102 的 it3 改为「关闭标记」语义
-//   node tools/check-hjzc.mjs --unit      纯逻辑单测 server/src/hjzc.ts（不起服务）
+//   node tools/check-hjzc.mjs --unit      纯逻辑单测 server/src/modules/fuben_room/hjzc.ts（不起服务）
 //   PORT=9100 WORLD_FILE=... node tools/check-hjzc.mjs
 // 断言依据（client-hot 抠出来的消费者）：
 //   HJZCView                 -> 2102：it1 与 HJZCConstData.power 拼成能量；2101：leftime 直接喂 startTimer
@@ -27,7 +27,7 @@ const nodeY = (i) => 260 + Math.floor(i / 8) * 24;
 const TARGET = { HJ0001: 10, HJ0002: 10, HJ0003: 10, HJ0004: 20, HJ0005: 10 };
 
 if (UNIT) {
-  const M = await import('../server/src/hjzc.ts');
+  const M = await import('../server/src/modules/fuben_room/hjzc.ts');
 
   // 1) 配置表
   ck('power = 100', M.hjzcConstInt('power', 0) === 100);

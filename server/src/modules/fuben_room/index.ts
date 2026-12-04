@@ -30,7 +30,7 @@ import {
   dmjRankPayload,
   dmjReadyMs,
   dmjWeekPayload,
-} from '../../damijing.ts';
+} from './damijing.ts';
 import { fbFreeConsume, fbFreeGate } from '../../fbfree.ts';
 import {
   fcClaimFirstClear,
@@ -110,8 +110,8 @@ import {
   hjTeamOf,
   hjToggleGuildAtt,
   hjXianPayload,
-} from '../../hjzc.ts';
-import { hjFloorOf, hjMonsterPayload } from '../../huanjing.ts';
+} from './hjzc.ts';
+import { hjFloorOf, hjMonsterPayload } from './huanjing.ts';
 import { mhWordBossPayload } from '../../mainuihand.ts';
 import { getMap } from '../../core/maps.ts';
 import { hjParseJoin, hjValidMap } from '../shared/miscact.ts';
@@ -134,7 +134,7 @@ import {
   motaTeamPayload,
 } from '../../mota.ts';
 import { mpJoin, mpLeave } from '../../core/multiplayer.ts';
-import { mzStatPayload } from '../../mzstat.ts';
+import { mzStatPayload } from './mzstat.ts';
 import { psSet } from '../shared/partnerslot.ts';
 import { applyExp, attrsOf } from '../../core/progress.ts';
 import { isHot } from '../../core/proto.ts';

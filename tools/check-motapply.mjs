@@ -17,7 +17,7 @@ const UNIT = process.argv.includes('--unit');
 
 if (UNIT) {
   const M = await import('../server/src/mota.ts');
-  const Z = await import('../server/src/mzstat.ts');
+  const Z = await import('../server/src/modules/fuben_room/mzstat.ts');
   const G = await import('../server/src/core/monsters.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);

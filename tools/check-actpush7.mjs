@@ -127,7 +127,7 @@ ck('活动关闭号段映射到 3 个活动窗口 id', G.A7_ACTIVITY_CLOSED_IDS[
 
 // ---- 6. 952 幻境结算 ----
 {
-  const rows = (await import('../server/src/huanjing.ts')).hjRows();
+  const rows = (await import('../server/src/modules/fuben_room/huanjing.ts')).hjRows();
   ck('HuanjingPassRewardData 有 type=1 层行（952 校验源）', rows.length > 0);
   const row = rows[0];
   const r = G.a7HjSettlePayload(row.type, row.ceng, true, false);

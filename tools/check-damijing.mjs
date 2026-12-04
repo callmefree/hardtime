@@ -22,7 +22,7 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const D = await import('../server/src/damijing.ts');
+  const D = await import('../server/src/modules/fuben_room/damijing.ts');
   const C = await import('../server/src/copyscene.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);

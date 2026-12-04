@@ -75,7 +75,7 @@
 import { readFileSync } from 'node:fs';
 import { gouLootPayload, gouExpPayload } from './miscact.ts';
 import { bfNoticePayload } from './battlefront.ts';
-import { hjRows } from '../../huanjing.ts';
+import { hjRows } from '../fuben_room/huanjing.ts';
 
 const SEP = String.fromCharCode(96);
 
