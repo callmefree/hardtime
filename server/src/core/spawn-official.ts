@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 // 官服刷怪/点位数据表（P5-4 S6：从 index.ts 原样下沉，index 与 modules/combat_scene 共用）。
 // 只改 import.meta.url 深度：server/src/core/ → ../../data/（AGENTS §2.10）。
 // r292：官方刷怪表（官服抓包 S2C_17 提取，tools/extract-official-spawns.mjs 生成）。
