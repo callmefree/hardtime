@@ -7,22 +7,23 @@
 | 项 | 值 | 更新于 |
 |---|---|---|
 | HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r344 Batch 9F |
-| 本地服 `index.ts` 行数 | **3,113**（r344 P5-4 续 2：S5 副本房间 18 dep + S6 战斗场景 16 dep，−1,087 行）；`core/proto-adapter.ts` **86** 行；`core/deps.ts` 136 行 / **46** 字段；新增 `core/combat-consts.ts` 55 行、`core/spawn-official.ts` 36 行、`modules/shared/fuben/copyview.ts` 86 行；`modules/shared/auth/loginbatch.ts` 439 行 | r344 Batch 9F |
+| 本地服 `index.ts` 行数 | **3,114**（r344 Batch 9G：`ts()` 下沉 `core/time.ts` 后 +1 行；S7 五组纯类型只动 types 文件，index 不变）；`core/proto-adapter.ts` **86** 行；`core/deps.ts` 136 行 / **46** 字段；新增 `core/combat-consts.ts` 55 行、`core/spawn-official.ts` 36 行、`modules/shared/fuben/copyview.ts` 86 行；`modules/shared/auth/loginbatch.ts` 439 行 | r344 Batch 9F |
 | 模块化进度 | **14 / 14 模块已搬（1065 / 1065 handler，100%）**；`index.ts` 旧 handlers 表已删除，全量走 router；r331–r335 全部入口目录化：**14/14 模块 = `modules/<名>/index.ts`**（r332 `activity/ recharge_gift/`，r334 `social/ skill_talent/ shop/ guild/ fuben_room/`，r335 `bag_equip/ blacksmith/ misc/ task/ combat_scene/ gm/ auth/`）；r336 根目录归位：新增 `core/`（15 个基础设施）+ `shared/`（+24）+ 各域目录（+41），**根目录 `.ts` 82 → 2**；r337 `shared/` 按主题拆 **13** 个子目录（r344 新增 `auth/` → **14**），**`shared/` 根 `.ts` 52 → 0** | r337 Batch 6G |
 | 源码布局 | `modules/<域>/index.ts` + 同域逻辑文件：`guild/`（+zhantuan）、`fuben_room/`、`tbc/`、`arena/`、`hex/`、`tuoguan/`、`activity/`（+signin/qiriqiandao/platformactivities/haiwaiactive/halfyear…）、`recharge_gift/`（+timegift/zhanling/newyearactivity）、`shop/`（+hecheng/leichong/auction…）、`social/`、`skill_talent/`（+partner/yongbing/jobskin/skillcd…）、`bag_equip/`（+fuwen/waiguan/huanhua/qshuanhua）、`blacksmith/`（+forge/decompose/upgrade/huozhan）、`gm/`（+starup）、`misc/`（+herojiyuan）、`shared/`（r337 起按主题分 13 个子目录、r344 新增 `auth/` → **14**、子目录内无 `index.ts`：`activity/`22 `recharge/`5 `combat/`4 `task/`4 `misc/`4 `equip/`3 `room/`2 `mount/`2 `fuben/`2 `guild/`1 `social/`1 `shop/`1 `partner/`1 `auth/`1）；`core/`（r336 新增：attrs/deps/router/types + proto/store/items/maps/monsters/drops/equiprandom/progress/bagslot/scene/multiplayer/playerview/frame/resproxy/savefix）；`server/src` 根 `.ts` **2**（仅 `index.ts` + `teamfbactivity.ts` 待定；r336 前 82、r334 前 124、r332 前 149、r331 前 165、r330 前 193） | r336 Batch 6E |
 | 覆盖率 | C2S 1002/1007（99.5%）、S2C 822/846（97.2%），handlers 1065 / sends 1201 | r329（数值未变） |
-| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r344 Batch 9F 并行关口实跑，日志 `/workspace/.tmp/b9f/acc-parallel3`，wall 315s / 4 分片；无红项。前三轮红项均为搬迁漏 import（`node:fs` / `fullParamAttrsOf` / `pushHgReady`+`refreshStateTasks`），见 §22.12） | r344 Batch 9F |
-| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（r344 Batch 9F 并行 wall 112s，日志 `/workspace/.tmp/b9f/replay`）。`REPLAY_RNG_SEED=42`：**四个 profile 的 WARN 行与 `/workspace/.tmp/b6a/replay` 逐行相同**（1/1/5/1 行，WARN 段 md5 `4d338fe9`/`4d338fe9`/`6e4d3c80`/`549eceef`，diff 为空）；骰点块 md5 `495cc19f5cf9a99952976d835ee935ab` 搬前搬后一致 | r344 Batch 9F |
+| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r344 Batch 9G 并行关口实跑，日志 `/workspace/.tmp/b9g/acc-parallel`，wall 317s / 4 分片；**首轮即绿**，无红项） | r344 Batch 9G |
+| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（r344 Batch 9G 并行 wall 112s，日志 `/workspace/.tmp/b9g/replay`）。`REPLAY_RNG_SEED=42`：**四个 profile 的 WARN 行与 `/workspace/.tmp/b6a/replay` 逐行相同**（1/1/5/1 行，WARN 段 md5 `4d338fe9`/`4d338fe9`/`6e4d3c80`/`549eceef`，diff 为空）；骰点块 md5 `495cc19f5cf9a99952976d835ee935ab` 搬前搬后一致 | r344 Batch 9F |
 | 单元测试 | `npm test`（Node 24 内置 `node:test`）**482/482**，16 个 `test/unit/*.test.mjs` + 6 个 `test/behavior/*.test.mjs`；干净树（无 `server/data`）**346 pass / 10 skip / 0 fail**（5 个行为测试 + 4 条 login-batch + 新增 spawn-official 1 条自动 skip；pass 数与 9E 相同，只多 1 条 skip）；CI 已加一步。r344 S22 新增 spawn-official 1 条 | r344 Batch 9F |
 | 未实现唯一号 | 25（其中硬阻塞 20，C 类无行为 5） | r323 基线 |
-| P5 进展 | **P5-1 / P5-2 G1 / P5-3 / P5-4 / P5-5 已完成**：P5-4 续 2 完成 S5 副本房间 18 + S6 战斗场景 16（deps 80→46，`index.ts` −1,087，见 §22.12）。剩余 **S7 域接口纯类型拆分 / S8 窄接口下发**（下一批，纯类型/窄接口）；P5-2 的 G2（handler 体内 394 处）/ G3–G5 待用户裁定 | r344 Batch 9F |
+| P5 进展 | **P5-1 / P5-2 G1 / P5-3 / P5-4 / P5-5 / P5-6(S7) 已完成**：9F 完成 S5 副本房间 18 + S6 战斗场景 16（deps 80→46）；9G 完成 **S7 域接口纯类型拆分 5 组**（tuoguan/guild-mota/shop/shared-misc/hex 各 `types.ts`，core 对 modules 的类型依赖全指向纯类型文件，见 §22.13）+ 新增漏引用静态门禁。剩余 **S8 窄接口下发**（下一批）；P5-2 的 G2（handler 体内 394 处）/ G3–G5 待用户裁定 | r344 Batch 9G |
 | 写盘采样 | `STORE_STATS=1` 并行验收 **189/189**（`/workspace/.tmp/b9c/acc-stats`）：save 575 / flush 215（1.82 /s、0.68 /s），平均 **248,221 B/次**，flush 加权平均 **18.91 ms** / p95 最高 56.49 ms / max **102.42 ms**；fail=0 | r343 Batch 9C |
 
 ## 2. 门禁基线（这几项绿 = 重构健康）
 
 | 门禁 | 命令 | 期望 |
 |---|---|---|
-| 语法/类型剥离 | 逐文件 `stripTypeScriptTypes` | 全过（当前 221/221） |
+| 语法/类型剥离 | 逐文件 `stripTypeScriptTypes` | 全过（当前 227/227） |
+| 未解析符号（r344 9G 新增） | `node tools/check-unresolved-symbols.mjs`（tsc 5.9 `--noEmit`，只取 TS2304/2305/2307/2614/2724 + `ServerDeps` 失效字段） | `UNRESOLVED_SYMBOLS_OK files=227`；历史五个坏点（22058a5/206b01f/ee8b86c/8806054/191a4ab）逐个 RED，误报 0 |
 | 模块接线 | `node tools/check-modules-wiring.mjs` | `MODULE_WIRING_OK modules=14` |
 | 覆盖率 | `node tools/check-coverage-hot.mjs` | `VERDICT=COVERAGE_GATE_GREEN`，handlers 1065 / sends 1201 |
 | 拆分清单 | `node tools/check-refactor-map.mjs` | `REFACTOR_MAP_OK handlers=1065 modules=14` |

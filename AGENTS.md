@@ -31,7 +31,13 @@
 10. **文件下沉一层 = 所有「以文件自身位置为锚」的路径一起重算**：除 import 外，`new URL('../data/config/…', import.meta.url)`、`path.join(HERE, …)` 这类字面量必须同步改深度（r331 Batch 6A 实测：漏改则配置表读到 `server/src/modules/data/…` 直接 ENOENT，静态门禁全绿但 unit 探针红）。r335 Batch 6D 补充：root → `modules/<域>/` 是**两层**（`../data` → `../../../data`），别机械 +1；反引号模板 URL 与 `T('server/src/x.ts')` / `new URL('../server/src/x.ts', import.meta.url)` 这类探针引用也要同步，改完必须真跑该探针（e2e 探针到 connect 阶段才算 import 解析通过）。
 11. **模块末尾 export + 启动烟测**：index 反向 import 的下沉函数/常量，必须在目标模块文件末尾 `export { … }`（不改声明行）；strip / wiring / coverage 都不解析 ESM 命名导出，静态全绿也可能启动即 `SyntaxError: does not provide an export named`。每次搬完用 `WORLD_FILE=/workspace/.tmp/<任务>/world-smoke.json timeout 8 node server/src/index.ts` 确认输出 `listening` 后再 commit（r342 Batch 9A 实测：acceptance 首跑 4/4 shard boot 失败，`9689f1a` 修复）。
 
-12. **下沉函数必须做自由标识符审计（r344 Batch 9D）**：只比对「index.ts 顶层声明」会漏掉 index 从别处 import 的名字。实测 `strengthVerPayload` 依赖的 `csStrengthVerList`、`afExchangeBuyHandler` 的 `afExchange*/join`、`fishShopBuy` 的 `nyFish*/lzFishShopPayload` 都属此类：静态门禁全绿、8s 启动烟测也没走到这些路径，acceptance 四片全崩（173/189）。规则：每搬一块，收集函数体标识符，减去目标模块的 import/顶层声明/deps 绑定，必须为空（脚本样例 `/workspace/.tmp/b9d/check-imports.mjs` 输出 `IMPORT_AUDIT_OK`），再跑启动烟测与全量。搬迁还会打断探针切片锚点（r344：`taskEnvOf` 搬走后 `check-tuoguanpersist` 的尾锚点一路吃到文件尾，负向断言假红）——搬完先 `grep` 被搬符号在 `tools/` 的锚点并逐个真跑。
+    r344 Batch 9G 起 `gate:static` 增加 `tools/check-unresolved-symbols.mjs`（tsc --noEmit）：漏 export 在静态阶段就以 TS2305 红，漏 import 以 TS2304 红，不用等启动/全量。**启动烟测仍保留**——它验的是注册顺序与运行期依赖（名字解析正确 ≠ 注册进 router），两者互补。
+
+12. **下沉函数必须做自由标识符审计（r344 Batch 9D）**：只比对「index.ts 顶层声明」会漏掉 index 从别处 import 的名字。实测 `strengthVerPayload` 依赖的 `csStrengthVerList`、`afExchangeBuyHandler` 的 `afExchange*/join`、`fishShopBuy` 的 `nyFish*/lzFishShopPayload` 都属此类：静态门禁全绿、8s 启动烟测也没走到这些路径，acceptance 四片全崩（173/189）。规则：每搬一块，收集函数体标识符，减去目标模块的 import/顶层声明/deps 绑定，必须为空（脚本样例 `/workspace/.tmp/b9d/check-imports.mjs` 输出 `IMPORT_AUDIT_OK`），再跑启动烟测与全量。
+
+    搬迁还会打断探针切片锚点（r344：`taskEnvOf` 搬走后 `check-tuoguanpersist` 的尾锚点一路吃到文件尾，负向断言假红）——搬完先 `grep` 被搬符号在 `tools/` 的锚点并逐个真跑。
+
+    **r344 Batch 9G 起本条已自动化**：`tools/check-unresolved-symbols.mjs`（tsc --noEmit，只取 TS2304/2305/2307/2614/2724 + `Property 'x' does not exist on type 'ServerDeps'`）已接入 `gate:static` 与 CI，覆盖「漏 import / 漏 export / 路径错 / deps 字段已删还按字段取」四类，取代手工自由标识符审计。手工脚本只剩机器判不了的语义（deps 绑定值语义、运行期注册顺序）。首跑在 HEAD 上抓到 11 处真漏引用（其中 3 处是运行期 ReferenceError 隐患），见 `docs/refactor-modules-plan.md` §22.13。
 
 ## 3. 逆向与改动纪律
 

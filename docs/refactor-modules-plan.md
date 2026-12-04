@@ -640,7 +640,7 @@ Stage 0 结果记录：
 - **批次关口**：并行验收 **189/189 ACCEPTANCE_ALL_GREEN**（`/workspace/.tmp/b9e/acc-parallel`，wall 317s / 4 分片）；回放 **4/4 OFFICIAL_REPLAY_ALL_GREEN**（seed 42，`/workspace/.tmp/b9e/replay`，wall 112s）；WARN 行与 `/workspace/.tmp/b6a/replay` **逐行相同**（1/1/5/1 条，WARN 段 md5 `4d338fe9`/`4d338fe9`/`6e4d3c80`/`549eceef`，diff 为空）。
 - **首轮不是一次绿（如实记录）**：① 第一轮并行验收 `tuoguanpersist` 红——`check-tuoguanpersist` 的 P5 尾锚点仍指向已下沉的 `pushExtend`，`sliceBetween` 吃到文件尾；改锚点 `eacf95c` 后 20/20。② 第二轮 `recharge_unit` 红——源守卫只搜 handler 表（index+模块 handler 表），`apShouChongLogin(rcLoginLedger(p))` 已搬进 loginbatch；改搜全 `server/src` 后 132/132。两项都是探针锚点/口径适配，不改产品逻辑；第三轮 189/189。
 - **与 22.1.4 的偏差**：S4 设计预计 `index.ts` −207 行，实测 −314（12 个函数含注释共 230 行 + 12 条 deps 字面量 + 旧 import 清理 + 空行）；S6 `pushExtend` 280 行不在原 S1–S8 表内，是 9D 遗留的 P5-5，本次按「shared 登录批服务对象」落地，deps 字段净 0。
-- **剩余 P5**：S5 副本房间 18 / S6 战斗场景 16 / S7 域接口纯类型拆分 / S8 窄接口下发均为机械搬迁，不需用户拍板；P5-2 的 G2（handler 体内 394 处）与 G3–G5 需用户先定 OLD 协议表/口径。
+- **剩余 P5**：S5 副本房间 18 / S6 战斗场景 16 已随 9F 完成；S7 域接口纯类型拆分已随 9G 完成（见 §22.13）；**只剩 S8 窄接口下发**（下一批，机械搬迁，不需用户拍板）。P5-2 的 G2（handler 体内 394 处）与 G3–G5 需用户先定 OLD 协议表/口径。
 
 ### 22.12 r344 Batch 9F 实际执行（P5-4 续 2 = 22.1.4 S5 + S6）
 
@@ -665,4 +665,82 @@ Stage 0 结果记录：
 - **门禁**：每 commit §4.1 七项 + `gate:static` + `npm test` + 启动烟测（`WORLD_FILE=/workspace/.tmp/b9f/world-smoke.json`，`listening 0.0.0.0:9100`）。最终数字：`STRIP_TYPES_OK 221/221`、`MODULE_WIRING_OK modules=14`、`COVERAGE_GATE_GREEN handlers=1065 sends=1201`、`REFACTOR_MAP_OK handlers=1065 modules=14`、`PROTO_COMPAT_FULL_OK blocked_signals=0`、`PROTO_ADAPTER_OK ISHOT_RATCHET direct=394 baseline=394`、`DEP_SURFACE fields=46 dead=0 one_use=0 multi=46 refs=443 deps_lines=136`、`npm test 482/482`。
 - **批次关口**：并行验收 **189/189 ACCEPTANCE_ALL_GREEN**（`/workspace/.tmp/b9f/acc-parallel3`，wall 315s / 4 分片，无红项）；回放 **4/4 OFFICIAL_REPLAY_ALL_GREEN**（seed 42，`/workspace/.tmp/b9f/replay`）。
 - **踩坑（本批全部由运行期/回放暴露，静态门禁与单测全绿）**：① 漏 `node:fs` ⇒ 官服表静默为空，只有回放 actors 比例能看出；② 漏 `fullParamAttrsOf` ⇒ 只有 e2e 击杀结算能看出；③ `pushHgReady`/`refreshStateTasks` 误当 deps 字段（9D/9E 已移除）；④ `roomPeers` 在 `shared/room/roomsync.ts` 而非 `rooms.ts`。结论：§2.12 审计要配合「启动烟测 + 至少一条击杀 e2e + 回放」，纯静态不够。
-- **剩余 P5**：S7 域接口纯类型拆分 / S8 窄接口下发（下一批）；P5-2 的 G2（handler 体内 394 处）与 G3–G5 待用户裁定。
+### 22.13 r344 Batch 9G 实际执行（P5-6 = 22.1.4 S7 域接口纯类型拆分 + 漏引用静态门禁）
+
+背景：9A/9D/9E/9F 四批第一轮验收全部大面积红，根因清一色是「搬家后漏 import / 漏 export」；
+而 strip / wiring / coverage 三个静态门禁都只做语法与表结构对账，不做名字解析——wiring 甚至按反引号
+整段跳过模板串（模板里的引用看不见），且只对账 index.ts 顶层声明。所以每批都要拿 5 分钟全量验收兜底。
+
+#### 22.13.1 新门禁：`tools/check-unresolved-symbols.mjs`（`gate:static` 第 7 项）
+
+- **方案**：`tsc --noEmit`（typescript 5.9.3，devDependency）+ `tsconfig.gate.json`（只 include `server/src/**/*.ts`），
+  只取五类诊断：`TS2304`（找不到名字）/ `TS2305` + `TS2614`（目标模块没有该命名导出）/ `TS2724`（导出改名）/
+  `TS2307`（模块路径解析不到），外加一条窄口径 `TS2339 Property 'x' does not exist on type 'ServerDeps'`
+  （deps 字段删了但模块还按字段取，9f9c0c4 那一类）。其余类型诊断（TS2345/2339 等）不参与，避免历史类型噪音变假红。
+- **为什么不写轻量扫描器**：漏 import 的判定需要完整作用域语义（形参/解构/catch/块级 let）、模板串 `${}` 递归、
+  对象字面量键 vs 引用、标签、可选链；手写一遍就是把 wiring 的假绿风险再抄一遍。tsc 是唯一同时给出
+  「自由标识符」与「命名导出是否存在」的成熟实现，且不需要 `server/data`（干净检出可跑）。
+- **成本**：typescript 5.9.3 = 132 文件 / 23.6MB 解包（tarball ~4MB），`npm ci` 多 1 个包；
+  本地 `gate:static` **4.0s → 10.6s**（tsc 本体 5.9s）；CI 同一 job，不新增步骤（`ci.yml` 只加注释说明）。
+- **误报 0**：HEAD 首跑 11 条命中全部人工确认为真漏引用（见 22.13.2），修完后 `UNRESOLVED_SYMBOLS_OK files=222`。
+- **反证（自检必须能红）**：注入 `notImportedAnywhere(1)` ⇒ `TS2304` 红；`import { ts, tsMissingExport }` ⇒ `TS2305` 红；
+  tsc 退出码非 0 且解析不到任何诊断（配置错/编译器崩）⇒ 直接红，不把「0 命中」当绿；`server/src` 下 `.ts` 数为 0 ⇒ 红（锚点失效）。
+
+#### 22.13.2 历史坏点反证（临时 worktree + `--root`，五个全部 RED）
+
+| 修复 commit | 还原到的坏点 | 新门禁命中 |
+|---|---|---|
+| `206b01f` | `22058a5` | `core/spawn-official.ts:8/20 TS2304 readFileSync`（漏 `node:fs`） |
+| `191a4ab` | `206b01f` | `modules/combat_scene/index.ts:508 TS2304 fullParamAttrsOf` |
+| `31eddf5` | `ee8b86c` | `csStrengthVerList` / `Ctx` / `afExchangeCoinId` / `afExchangeBuy` / `nyFishCostIds` / `nyFishBuy` / `lzFishShopPayload` / `nyCoinId`（25 条） |
+| `9689f1a` | `8806054` | `modules/activity/index.ts:270/280/296 TS2304 Ctx`（模块末尾漏 export） |
+| `9f9c0c4` | `191a4ab` | `combat_scene/index.ts:209/210/2408/2409 TS2339 ServerDeps 无 pushHgReady/refreshStateTasks` |
+
+#### 22.13.3 首跑在 HEAD 上抓到的 11 处真漏引用（commit `6399c32` 全部修复）
+
+| 类 | 位置 | 缺失符号 | 影响 |
+|---|---|---|---|
+| 运行期 | `modules/bag_equip/index.ts:1134` | `allShop`（定义在 `shared/shop/shop.ts`） | 命中即 `ReferenceError`（拍卖/商店合法性判定） |
+| 运行期 | `modules/blacksmith/index.ts:1014`（688 坐骑进阶） | `getMount`（`shared/mount/mounts.ts`） | `world.save()` 之后、`send(688)` 之前抛错 ⇒ 客户端收不到进阶回包 |
+| 运行期 | `modules/blacksmith/index.ts:871`（强化日志） | `ts`（index.ts 私有 const） | 模板串里 `${ts()}`，命中即抛错；按 §2.8 不能 import index ⇒ 原样下沉 `core/time.ts` |
+| 类型位 | `index.ts` ×4、`blacksmith`、`gm` | `ItemRecord` / `MonsterDef` | strip 后擦除，运行期无影响；但类型保护失效 |
+| 类型位 | `modules/arena/arenacross.ts:349` | `AcRankRow`（全仓无定义） | 真实类型是同文件 `AcRow` ⇒ 改用它 |
+| 类型位 | `modules/task/index.ts:51` | `type TaskState`（`tasks.ts` 只导出 TaskDef/TaskGoal） | 改从 `core/store.ts` 取（与 index.ts 同一份） |
+
+#### 22.13.4 S7 域接口纯类型拆分（5 组，一组一 commit）
+
+判据：`core/deps.ts`（以及 `core/store.ts`）里 `import type ... from '../modules/**'` 的每一处 = 一个「域接口」。
+搬完后 **core 对 modules 的类型依赖全部指向各域 `types.ts`**；实现文件保留 `import type` + `export type` 两行 re-export，
+既有 import 点零改动。
+
+| 组 | commit | 新增类型文件 | 搬走的声明 |
+|---|---|---|---|
+| 1 tuoguan | `784fdae` | `modules/tuoguan/types.ts` | `GjState` / `GjLog` / `GjStats` / `GjBeforeMap` / `GjRun` |
+| 2 guild/mota | `11beb9e` | `modules/shared/guild/types.ts` | `MotaState` |
+| 3 shop | `baed5d5` | `modules/shop/types.ts` | `Listing` |
+| 4 shared/misc | `b7d90b7` | `modules/shared/misc/types.ts` | `B4Spend` / `B4Grant` / `B4Result` |
+| 5 hex | `c4e5116` | `modules/hex/types.ts` | `HexMark` / `HexSave`（`core/store.ts` 的那处） |
+
+- **零运行时证明（逐字节）**：Node 的 `stripTypeScriptTypes` 是「保长度空白化」，类型擦除会留下等长空白，
+  所以「strip 后逐字节」按 **tsc `--removeComments` 编译产物** 比对（编译产物是纯代码，格式化由编译器统一）：
+  每组都把 HEAD 与工作区各编译一次（`/workspace/.tmp/b9g/proof-emit.sh`），**既有 222/223/224/225/226 个 `.js` 逐字节一致**，
+  唯一差异是每组新增的 `types.js`，内容只有 `export {};`（无任何运行时语句）。
+- `HexPhase` 不跨域，留在 `hexfield.ts`；`core/{playerview,progress,equiprandom,multiplayer,savefix}.ts` 对 modules 的**运行期函数**依赖不在 S7 范围（属 S8/后续）。
+
+- **门禁（每 commit 真跑）**：§4.1 七项 + `gate:static`（含新门禁）+ `npm test` + 启动烟测（`WORLD_FILE=/workspace/.tmp/b9g/smoke/world-smoke.json`，`listening 0.0.0.0:9391`）。
+  最终数字：`STRIP_TYPES_OK 227/227`、`UNRESOLVED_SYMBOLS_OK files=227`、`MODULE_WIRING_OK modules=14`、
+  `COVERAGE_GATE_GREEN handlers=1065 sends=1201`、`REFACTOR_MAP_OK handlers=1065 modules=14`、`PROTO_COMPAT_FULL_OK blocked_signals=0`、
+  `PROTO_ADAPTER_OK ISHOT_RATCHET direct=394 baseline=394`、`npm test 482/482`。
+- **批次关口**：并行验收 **189/189 `ACCEPTANCE_ALL_GREEN`**（`/workspace/.tmp/b9g/acc-parallel`，wall **317s** / 4 分片，**首轮即绿**、无红项）；
+  官服回放 **4/4 `OFFICIAL_REPLAY_ALL_GREEN`**（`REPLAY_RNG_SEED=42`，`/workspace/.tmp/b9g/replay`，wall **112s**）；
+  四个 profile 的 WARN 行与 `/workspace/.tmp/b6a/replay` **逐行相同**（1/1/5/1 行，md5 `4d338fe9`/`4d338fe9`/`6e4d3c80`/`549eceef`，逐行 diff 为空）。
+- **首轮一次绿**：是。9A/9D/9E/9F 那种「静态全绿、5 分钟全量才红」的漏引用本批没有复现——新门禁在 commit 前就红了 11 处并当场修完。
+- **踩坑（本批三条，全部关于「零运行时」怎么证）**：
+  ① Node 的 `stripTypeScriptTypes` 是**保长度空白化**，类型搬走 / `import type` 增删都会改变 strip 输出的空白，
+     「strip 后逐字节一致」按字面不可能成立；正确口径是 **tsc `--removeComments` 的编译产物**（纯代码 + 编译器统一格式化），
+     本批每组都用它证明「既有 .js 逐字节一致，只多一个 `export {};`」。
+  ② `check-modules-wiring` 的 `stripLiterals` 按反引号整段跳过，模板串里的 `${ts()}` / `${getMount(id)}` 对它是不可见的——
+     这正是 9A~9F 假绿的直接原因之一（`ts` 还是 index.ts 顶层声明，wiring 本该对账到却看不见）。
+  ③ 类型搬运必须写 `import type` / `export type`：strip 会把它们擦成空白；写成普通 `import { SomeType }` 则保留成运行期 import，
+     目标文件是纯类型文件时启动即 `does not provide an export named`。
+- **剩余 P5**：S8 窄接口下发（下一批）；P5-2 的 G2（handler 体内 394 处）与 G3–G5 待用户裁定。
