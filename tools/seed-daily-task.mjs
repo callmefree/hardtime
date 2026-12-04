@@ -6,8 +6,8 @@
 //
 // 用法： WORLD=/path/world.json ACC=test1 node tools/seed-daily-task.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
-import { dailyDayKey, dailyDefs } from '../server/src/modules/shared/dailytask.ts';
-import { TASK_ACCEPTED, TASK_COMPLETE } from '../server/src/modules/shared/tasks.ts';
+import { dailyDayKey, dailyDefs } from '../server/src/modules/shared/task/dailytask.ts';
+import { TASK_ACCEPTED, TASK_COMPLETE } from '../server/src/modules/shared/task/tasks.ts';
 
 const WORLD = (process.env.WORLD ?? process.env.WORLD_FILE) ?? 'server/data/world.json';
 const ACC = process.env.ACC ?? 'test1';

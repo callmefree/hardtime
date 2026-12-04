@@ -8,7 +8,7 @@
  * F_KillMonsterMType）；其余条件族恒 0；hytClaim 的 unknown-id/bad-type/not-ready/already；
  * UTC+8 日切只重置每日桶；hytAdd/hytReset。
  */
-import * as H from '../server/src/modules/shared/hytask.ts';
+import * as H from '../server/src/modules/shared/task/hytask.ts';
 
 const NOW = Date.UTC(2026, 10, 19, 12, 0, 0);
 const DAY = 86400e3;

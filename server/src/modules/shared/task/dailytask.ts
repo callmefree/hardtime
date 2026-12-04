@@ -12,7 +12,7 @@
  * - 每条任务的活跃度 = `finishResultPars`（表里就是 `hyd` 的数值，10/20/100），目标数 = `finishResultCount`。
  */
 import { loadTasks, goalOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED, type TaskDef } from './tasks.ts';
-import { getMonster } from '../../core/monsters.ts';
+import { getMonster } from '../../../core/monsters.ts';
 
 /** TaskData.lv 用这个值表示「该日常未上线」，官服永不下发。 */
 const HIDDEN_LV = 99999999;

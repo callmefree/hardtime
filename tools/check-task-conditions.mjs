@@ -4,7 +4,7 @@
 //       state 类（交物品/等级/副本通关/活跃度）的进度计算与夹取。
 // 用法：node tools/check-task-conditions.mjs
 import { readFileSync } from 'node:fs';
-import { goalOf, stateProgressOf } from '../server/src/modules/shared/tasks.ts';
+import { goalOf, stateProgressOf } from '../server/src/modules/shared/task/tasks.ts';
 import { loadMonsters, pickMonstersBy } from '../server/src/core/monsters.ts';
 
 let pass = 0;

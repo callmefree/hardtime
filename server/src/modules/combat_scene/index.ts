@@ -91,7 +91,7 @@ import { getMap } from '../../core/maps.ts';
 import { getMonster } from '../../core/monsters.ts';
 import { isMoTaMap, motaPreHurtAdd } from '../shared/mota.ts';
 import { mpClamp, mpTargets } from '../../core/multiplayer.ts';
-import { PLOT_MAP } from '../shared/plot.ts';
+import { PLOT_MAP } from '../shared/task/plot.ts';
 import { isHot, respOnly } from '../../core/proto.ts';
 import { attackersOf, type MonsterState } from '../../core/scene.ts';
 import { scOnCast } from '../skill_talent/skillcd.ts';

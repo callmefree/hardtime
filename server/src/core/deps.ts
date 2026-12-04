@@ -10,7 +10,7 @@
 // 约束：本文件不允许 import 任何 server/src 下的实现文件（只用 import type），否则依赖图会
 // 从「modules -> core <- index」退化成「modules <-> index」。
 import type { Ctx, ReqBody, SpawnPoint } from './types.ts';
-import type { TaskDef } from '../modules/shared/tasks.ts';
+import type { TaskDef } from '../modules/shared/task/tasks.ts';
 import type { ItemRecord, MailRecord, PlayerRecord, World } from './store.ts';
 import type { RoomState } from '../modules/shared/rooms.ts';
 import type { CopyViewBody, CopyViewOpts } from '../modules/shared/copyscene.ts';

@@ -32,7 +32,7 @@ export interface TaskDef {
   raw: Record<string, string>;
 }
 
-const TASKFILE = new URL('../../../data/config/TaskData.txt', import.meta.url).pathname;
+const TASKFILE = new URL('../../../../data/config/TaskData.txt', import.meta.url).pathname;
 let TASKS: Map<string, TaskDef> | null = null;
 
 function splitRows(path: string): Record<string, string>[] {

@@ -9,7 +9,7 @@ import { registerHandlers } from '../../core/router.ts';
 import { adFinished } from '../shared/activity/actplay.ts';
 import { adClaim } from '../shared/activity/adlw.ts';
 import { b4PlotBattleEnter, b4TanBaoDraw } from '../shared/misc/b4misc.ts';
-import { dailyClaim } from '../shared/dailytask.ts';
+import { dailyClaim } from '../shared/task/dailytask.ts';
 import { hySign } from '../activity/halfyear.ts';
 import {
   hytClaim,
@@ -19,14 +19,14 @@ import {
   hytPanel,
   hytReadyRows,
   hytRow,
-} from '../shared/hytask.ts';
+} from '../shared/task/hytask.ts';
 import { getMap } from '../../core/maps.ts';
 import {
   PLOT_MAP,
   PLOT_SCRIPT,
   plotBossOf,
   plotSpawns,
-} from '../shared/plot.ts';
+} from '../shared/task/plot.ts';
 import { isHot } from '../../core/proto.ts';
 import {
   hyAddHyd,
@@ -39,7 +39,7 @@ import {
   TASK_PASSED,
   getTask,
   goalOf,
-} from '../shared/tasks.ts';
+} from '../shared/task/tasks.ts';
 import {
   xsBigPrizePayload,
   xsChooseBigPrize,

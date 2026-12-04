@@ -16,7 +16,7 @@
 //
 // 用法：node --experimental-strip-types tools/check-guilddonate.mjs --unit
 import { donateDayOf, donateRowOf, donateRows, familyMaxMoney, guildDonate } from '../server/src/modules/guild/guild.ts';
-import { dailyDefs, dailyOnEvent } from '../server/src/modules/shared/dailytask.ts';
+import { dailyDefs, dailyOnEvent } from '../server/src/modules/shared/task/dailytask.ts';
 
 const fails = [];
 let pass = 0;
