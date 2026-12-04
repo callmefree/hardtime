@@ -13,7 +13,7 @@ import type { Ctx, ReqBody, SpawnPoint } from './types.ts';
 import type { TaskDef } from '../modules/shared/task/tasks.ts';
 import type { ItemRecord, MailRecord, PlayerRecord, World } from './store.ts';
 import type { RoomState } from '../modules/shared/room/rooms.ts';
-import type { CopyViewBody, CopyViewOpts } from '../modules/shared/copyscene.ts';
+import type { CopyViewBody, CopyViewOpts } from '../modules/shared/fuben/copyscene.ts';
 import type { MonsterState } from './scene.ts';
 import type { FfAllocState } from '../modules/fuben_room/fubenflow.ts';
 import type { MotaPeer } from '../modules/shared/mota.ts';

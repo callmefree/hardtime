@@ -12,7 +12,7 @@ import { b4CorssServerIdsRes } from '../shared/misc/b4misc.ts';
 import { firstFreeSlot } from '../../core/bagslot.ts';
 import { bfSceneActorOf } from '../shared/activity/bfscene.ts';
 import { ATT } from '../../core/attrs.ts';
-import { fbFreeConsume } from '../shared/fbfree.ts';
+import { fbFreeConsume } from '../shared/fuben/fbfree.ts';
 import {
   addGuildLog,
   donateDayOf,

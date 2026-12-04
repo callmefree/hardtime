@@ -75,7 +75,7 @@ import {
 import { loadBossPoints, loadTbcBossPoints } from './boss.ts';
 import { clCombatLogListOf } from '../shared/combat/combatlog.ts';
 import { combatStatsOf, rollPlayerAttack } from '../shared/combat/combatstat.ts';
-import { fubenRowOf } from '../shared/copyscene.ts';
+import { fubenRowOf } from '../shared/fuben/copyscene.ts';
 import { ATT } from '../../core/attrs.ts';
 import { type Ctx } from '../../core/types.ts';
 import { fwIsTeamMap } from '../fuben_room/fubenewai.ts';

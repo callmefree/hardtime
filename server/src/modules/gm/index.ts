@@ -19,7 +19,7 @@ import { combatAttrsOf } from '../shared/combat/combatstat.ts';
 import { csAttrStatistics, csCardAttrEntries, csCardItemList } from './charstate.ts';
 import { dreamPanelPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } from './mainmanager.ts';
 import { equipUseBags, zhanliOf } from '../../core/playerview.ts';
-import { fbFreeGrant } from '../shared/fbfree.ts';
+import { fbFreeGrant } from '../shared/fuben/fbfree.ts';
 import { firstFreeSlot } from '../../core/bagslot.ts';
 import { gbDamage, gbFund, gbJx, gbReset } from '../guild/guildboss.ts';
 import { getEquip, isEquipId } from '../shared/equip/equips.ts';

@@ -21,7 +21,7 @@ import {
   seasonBody,
   teamFubenBody,
   type ScenePeer,
-} from '../shared/copyscene.ts';
+} from '../shared/fuben/copyscene.ts';
 import {
   dmjAchClaim,
   dmjAchPayload,
@@ -31,7 +31,7 @@ import {
   dmjReadyMs,
   dmjWeekPayload,
 } from './damijing.ts';
-import { fbFreeConsume, fbFreeGate } from '../shared/fbfree.ts';
+import { fbFreeConsume, fbFreeGate } from '../shared/fuben/fbfree.ts';
 import {
   fcClaimFirstClear,
   fcQingJiaoClaim,

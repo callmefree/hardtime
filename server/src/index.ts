@@ -85,7 +85,7 @@ import {
   boxListBody, copyViewBody, curSeason, daMiJingBody, fubenRowOf, isBigMiJingMap,
   miJingFubenIds, nianShouBody, seasonBody, teamFubenBody,
   type CopyViewBody, type CopyViewOpts, type ScenePeer,
-} from './modules/shared/copyscene.ts';
+} from './modules/shared/fuben/copyscene.ts';
 import {
   SCENE_DROP_TTL_MS, attackersOf, sceneAddTimer, sceneCount, sceneDestroy, sceneEnsure, sceneExpireDrops,
   sceneGet, sceneKeys, sceneMonster, sceneReset,
@@ -207,7 +207,7 @@ import {
   a7ActivityWindow, a7GuildLongPopPayload,
 } from './modules/shared/activity/actpush7.ts';
 // 第 192 轮：副本次数（FubenConfig.freeTimes + GM 授予；登录 fbFreeEnterCount / S2C_315 / C2S_209 消费）
-import { fbFreeConsume, fbFreeGate, fbFreeGrant, fbFreeRows } from './modules/shared/fbfree.ts';
+import { fbFreeConsume, fbFreeGate, fbFreeGrant, fbFreeRows } from './modules/shared/fuben/fbfree.ts';
 import { rpBody } from './modules/activity/redpoint.ts';
 // 第 193 轮：声望（MonsterData.shengWang 击杀掉落 + ShengWangData 等级阈值；登录 shengWangLv / S2C_225）
 import { swAdd, swApplyKill, swAttrs, swPointsOf, swReset, swRows } from './modules/gm/shengwang.ts';

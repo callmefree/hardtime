@@ -24,7 +24,7 @@
  *   - 724 / 725（祝福技能）受 fubenZhuFuData.txt 空表阻塞；726 客户端 S2C 回调是空函数，均不在本轮。
  */
 import { readFileSync } from 'node:fs';
-import { fubenRowOf } from '../shared/copyscene.ts';
+import { fubenRowOf } from '../shared/fuben/copyscene.ts';
 import { programIndexOf, setProgramIndex } from './fubenroom.ts';
 import type { PlayerRecord } from '../../core/store.ts';
 

@@ -1,6 +1,6 @@
 // tools/check-copy-scene.mjs - 第 82 轮：副本内视野与宝箱（AOI 深化）验证
 // 用法：
-//   node tools/check-copy-scene.mjs --unit       纯逻辑单测 server/src/modules/shared/copyscene.ts（不起服务）
+//   node tools/check-copy-scene.mjs --unit       纯逻辑单测 server/src/modules/shared/fuben/copyscene.ts（不起服务）
 //   PROTO_DIR=hot PORT=9100 node tools/check-copy-scene.mjs
 // 客户端消费者（client-hot，断言按它们的读取点写）：
 //   FubenView.ts → 320/789（updatePlayers）、319（gotoTarget）、277、343、346、541、803、
@@ -14,7 +14,7 @@ const UNIT = process.argv.includes('--unit');
 
 // ---- 纯逻辑单测 ----
 if (UNIT) {
-  const C = await import('../server/src/modules/shared/copyscene.ts');
+  const C = await import('../server/src/modules/shared/fuben/copyscene.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const mkPlayer = (id, name, lv) => ({
