@@ -60,7 +60,7 @@ fi
 tail -2 "$BASE/unit.log"
 
 echo "== e2e: :$PORT role=$ROLE =="
-PORT="$PORT" PROTO_DIR=hot WORLD_FILE="$BASE/world.json" \
+PORT="$PORT" PROTO_DIR=hot WORLD_FILE="$BASE/world.json" TRAFFIC_LOG="$BASE/traffic.jsonl" \
   node server/src/index.ts > "$BASE/server.log" 2>&1 &
 SRV_PID=$!
 for _ in $(seq 1 150); do

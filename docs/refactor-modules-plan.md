@@ -528,3 +528,56 @@ tuoguan 78/41/14/19/57（`check-tuoguan404` 是 e2e-only，需 9331 活服，未
 - WARN 逐行对比 `/workspace/.tmp/b6a/replay`（6A 基线）：基线 **8** 行 / 本次 **8** 行，**新增 0、消失 0**
   （s1 / 1948 / 1902 各 1 条 `official-s2c missing in ours`，relogin 1 条同名 + 4 条 `skill … samples in ours n=0`）。
 - 收尾：9100/19100 验收服按 `/proc/<pid>/environ` 的 `PORT=` 精确停掉，无残留 `server/src/index.ts` 进程；`git status` 干净。
+
+## 17. Batch 6P 执行记录（验收 / 回放并行化，计划 P4 提前落地）
+
+**范围与决定**：只改 `tools/` 与文档，不动 `server/src`、不改任何探针断言；用户照旧：`backups/` 留到 P6、冻结边界不动、不 force-push、不动真机与 hardtime-v01。
+目标：把 189 项全量验收（串行实测 ~20 min）与四样本回放（串行 347s）改成可并行，且**逐项结论与串行一致**。
+
+**新增入口（5 个文件）**
+
+| 文件 | 作用 |
+|---|---|
+| `tools/acceptance-parallel.sh` | 并行验收入口：默认 4 分片（`SHARDS=N` 可调），每分片自起 92x0/192x0 独立 HOT/OLD 对；汇总同格式 `SUMMARY`/`ACCEPTANCE_ALL_GREEN`；任一分片 FAIL 快停其余分片并退出 1；无论成败回收进程与端口 |
+| `tools/acceptance-shard.sh` | 单分片驱动：独立 world 副本 + 独立 TRAFFIC_LOG + 独立 RES 缓存（全在 `LOG_DIR/shard-N/`，不写 captures/）；按 TSV 顺序串行跑；SIGTERM→SIGKILL 整组回收 + `/proc` environ 兜底 |
+| `tools/plan-parallel-acceptance.json` | 189 项 → 分片 / 旋钮的单一真源（A/B/C 三类 + 分组依据 + `dependsOn` 登记） |
+| `tools/parallel-acceptance.mjs` | 计划守卫（与 `acceptance.sh` 逐项对拍，漂移即红）/ 分片命令发射 / 串行顺序汇总 |
+| `tools/run-official-replay-parallel.sh` | 四样本回放并行（各自 profile 端口 9320–9323 + 独立 `REPLAY_DIR`），输出布局与串行版一致 |
+
+**分组方案（189 = A 25 + B 160 + C 4）**
+
+- **A 自起服 25 项**：脚本自带端口/目录旋钮（`TEAMFUBEN_PORT`/`FORGE_PORT`/`REPLAY_PORT`/`RD_ITEMS_E2E_PORT`/`TUOGUAN404_PORT` 等，另有 `*_DIR`），
+  驱动按分片注入 `9360+S*10+i` 端口与 `<LOG>/shard-S/acc/<name>` 目录；`sweep_e2e`/`quickbar_e2e` 的 TMP 目录写死（无旋钮），靠「同名探针全局唯一 + 同分片顺序执行」保证不并发。
+- **B 共享服 160 项**：只读 `env.PORT/TABLE/WORLD` 的联机探针；各分片自起服彻底隔离（独立 world 副本、TRAFFIC_LOG、RES 缓存），分片内保持串行原顺序 ⇒ 不存在跨分片共享状态。
+- **C 双表对比 4 项**：`hot_client`/`hot_table`/`hot_login_extend`/`proto_compat` 读 `HOT_PORT+OLD_PORT`，固定 shard0 尾部。
+- **负载均衡**：按串行实测逐项耗时做 LPT，理论 293s/分片（实测见下）。
+
+**隐式依赖（实测发现 → 修分组、不改断言）**：`coop_drop` 在 shard1 单跑红（`A=false B=true`）。最小序列实验（独立 9210 服）：
+`T1` 单跑 **FAIL**、`T2` tbcrelive 前缀 FAIL、`T3` tbcgate+tbcrelive 前缀 FAIL、`T4` coop_combat 前缀 **PASS** ——
+串行里 `coop_combat` 恰是它的紧邻前驱（m1003 场景预热），故把 `coop_drop` 绑回 shard0 **紧跟 `coop_combat`（同分片原序）**，
+plan 里用 `dependsOn: "coop_combat"` 显式登记，守卫会校验其与 `coop_combat` 同分片。
+
+**对照验证（当前 HEAD `0ba505e`，2026-12-04）**
+
+首次并行 run1 暴露 12 FAIL（coop_drop 真红 + 快停连带 11 项）→ 最小序列实验定位 → 修分组 → run2 起 4 轮全绿：
+
+- 串行原版 1 次：`SUMMARY pass=189 fail=0`，**wall 1175s**（探针净耗时 1171s），日志 `/workspace/.tmp/b6p/serial/acc`；
+- 并行 4 次（全部 189/189）：run2 **315s** / run3 **314s**（coop_drop 修分组后），run4 **314s** / run5 **315s**（TRAFFIC_LOG 修复后终版文本），日志 `/workspace/.tmp/b6p/run2..run5`；
+- 逐项 pass/fail 集合：**串行 1 次 × 并行 4 次全部 189/189 完全相同，diffs=[]**（`compare.mjs` 逐项对拍、串行顺序对齐）；首轮 run1（177/12）即发现 coop_drop 依赖并按任务书流程修分组后连续 4 轮全绿；
+- 回放并行 2 次：`OFFICIAL_REPLAY_ALL_GREEN pass=4 fail=0`，**wall 112s / 111s**（串行 347s，加速 ~3.1×），日志 `/workspace/.tmp/b6p/replay-par-1|2`；
+  WARN 与 `/workspace/.tmp/b6a/replay` **逐行一致**（s1/1948/1902 各 1 条 `official-s2c missing in ours`，relogin 1 条同名 + 4 条 `skill … n=0`；新增 0、消失 0）；
+- 每次运行后：8 个分片端口 + A 类端口全无监听、无 `server/src/index.ts` 残留（端口级复检 + `/proc` environ 扫描）。
+
+**踩坑（供后续批次）**
+
+1. **快停广播正则**：`SHARD_SUMMARY pass=[1-9][0-9]*` 在 pass<10 的分片会漏判 → 改 `pass=[0-9]+ fail=[1-9]`。
+2. **coop_drop 的固定 sleep 对前驱预热敏感**：不是并发冲突，是探针隐式依赖（串行靠紧邻前驱满足）；修分组（同分片原序）即绿，**勿改断言**。
+3. **并行分片目录必须避开 `acc-*` 命名**：串行版 `official_parity` 用 `ls -t /workspace/.tmp/acc-*/hot-traffic.jsonl | head -1` 取最新流量；
+   并行版固定 `--in /dev/null`（分片目录不匹配 → 恒空），两者 verdict 相同（OK），仅 OBSERVE 行不同。
+4. **缺省端口撞号**：`s4_task_e2e`/`magicbox1304_e2e`（9114）、`gift2133_e2e`/`chathist_e2e`（9115）、`herojiyuan_e2e`/`daily_task_e2e`（9117）、`rd_items_e2e`/`sweep_e2e`（9119）——并行必须用旋钮重定向，不能依赖缺省值。
+5. **分片清理要按 `/proc/<pid>/environ` 的 `WORLD_FILE` 精确匹配**（AGENTS §1.5 的 cmdline 匹配会把别的分片/别的任务的服一起算进来）。
+
+6. **TRAFFIC_LOG 缺省回退**：`index.ts:611` 起服未给 `TRAFFIC_LOG` 会写 `captures/traffic-<ts>.jsonl` —— 5 个 A 类脚本
+   （teamfuben_unlock/forge_unit/talent/equipstat_e2e/tuoguan404_e2e）与 `check-tuoguanpersist.mjs` 的 spawn 都漏了（串行时代即存在，
+   是 acceptance.sh 那条 WARN 的根因；并行 4 服把它放大到 48 个文件/轮）。本批已全部补显式 `TRAFFIC_LOG=<各自目录>`，
+   误写的 48 个文件移到 `/workspace/.tmp/b6p/captures-stray/` 备查（captures/ 本就 gitignore，仓库无污染），run4/run5 实测零新增。

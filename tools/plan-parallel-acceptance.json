@@ -1,0 +1,1672 @@
+{
+  "_comment": [
+    "Batch 6P：189 项验收的 4 分片计划（tools/acceptance-parallel.sh 的单一真源，静态守卫 tools/check-parallel-plan.mjs 读它对拍 acceptance.sh）。",
+    "分组依据（三类）：",
+    "  A 自起服（25 项）：脚本自带独立端口+独立 world 副本，驱动按 plan.probes[].knobs 用分片后缀旋钮（PORT_*/DIR_*）重定向端口与落盘目录（<LOG>/shard-N/），分片间零共享；单项端口 = 9360 + shard*10 + 序号。",
+    "  B 共享服（160 项）：探针只读 env.PORT/TABLE/WORLD(+RELAY_URL)。各分片起自己的 HOT/OLD 一对服（HOT=92x0 / OLD=192x0，独立 world 副本 + 独立 TRAFFIC_LOG + 独立 RES_PROXY_ROOT），探针仅与本分片内状态交互 = 无跨分片共享；分片内保持 acceptance.sh 原顺序串行。",
+    "  C 固定分片（4 项）：hot_client/hot_table/hot_login_extend/proto_compat 读 env.HOT_PORT+OLD_PORT 双表对比，固定 shard0 尾部。",
+    "状态探针（公会/房间/组队/排行/世界态）全部是 B 类：它们只动各自分片自起服里的 test1/test2，跨分片不存在共享状态；A 类用独立副本；故无需把任何有状态探针绑定到特定分片，顺序依赖仅存在于分片内部（保持原序即可）。已知隐式依赖：coop_drop 必须紧跟 coop_combat（最小序列实验：全新服单跑 FAIL、coop_combat 前缀 PASS、tbcgate/tbcrelive 前缀 FAIL —— 串行恰好由紧邻前驱满足，故绑定同分片原序）",
+    "与串行版的命令差异（唯一一处，结论等价）：official_parity 的 --in 固定为 ${PARITY_IN:-/dev/null}（串行是 ls -t /workspace/.tmp/acc-*/hot-traffic.jsonl 取最新；并行分片目录不匹配 acc-*，恒空 → /dev/null；verdict 均 OK，不影响 pass/fail）。",
+    "captures/ 冻结：并行驱动不写 captures/（world 副本/日志/TRAFFIC_LOG 全部落 <LOG>/shard-N/）。"
+  ],
+  "shards": [
+    {
+      "id": 0,
+      "hotPort": 9200,
+      "oldPort": 19200
+    },
+    {
+      "id": 1,
+      "hotPort": 9210,
+      "oldPort": 19210
+    },
+    {
+      "id": 2,
+      "hotPort": 9220,
+      "oldPort": 19220
+    },
+    {
+      "id": 3,
+      "hotPort": 9230,
+      "oldPort": 19230
+    }
+  ],
+  "probes": [
+    {
+      "name": "coverage_gate",
+      "cmd": "node tools/check-coverage-hot.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 0,
+      "spawnServer": false
+    },
+    {
+      "name": "proto_compat_full",
+      "cmd": "node tools/check-proto-compat-full.mjs",
+      "cat": "B",
+      "shard": 1,
+      "serialIndex": 1,
+      "spawnServer": false
+    },
+    {
+      "name": "teamfuben721",
+      "cmd": "node --experimental-strip-types tools/check-teamfuben721.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 2,
+      "spawnServer": false
+    },
+    {
+      "name": "teamfuben_unlock",
+      "cmd": "bash tools/run-teamfuben-unlock-e2e.sh",
+      "cat": "A",
+      "shard": 1,
+      "serialIndex": 3,
+      "knobs": {
+        "port": "TEAMFUBEN_PORT",
+        "dir": "TEAMFUBEN_DIR"
+      },
+      "basePort": 9351,
+      "spawnServer": false
+    },
+    {
+      "name": "forge_unit",
+      "cmd": "bash tools/run-forge-unit-e2e.sh",
+      "cat": "A",
+      "shard": 2,
+      "serialIndex": 4,
+      "knobs": {
+        "port": "FORGE_PORT",
+        "dir": "FORGE_DIR"
+      },
+      "basePort": 9353,
+      "spawnServer": false
+    },
+    {
+      "name": "talent",
+      "cmd": "bash tools/run-talent-e2e.sh",
+      "cat": "A",
+      "shard": 3,
+      "serialIndex": 5,
+      "knobs": {
+        "port": "TALENT_PORT",
+        "dir": "TALENT_DIR"
+      },
+      "basePort": 9354,
+      "spawnServer": false
+    },
+    {
+      "name": "killreward_unit",
+      "cmd": "node --experimental-strip-types tools/check-killreward.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 6,
+      "spawnServer": false
+    },
+    {
+      "name": "configfit",
+      "cmd": "python3 tools/fit-config.py --verify",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 7,
+      "spawnServer": false
+    },
+    {
+      "name": "droploot_unit",
+      "cmd": "node --experimental-strip-types tools/check-droploot.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 8,
+      "spawnServer": false
+    },
+    {
+      "name": "equipstat_unit",
+      "cmd": "node --experimental-strip-types tools/check-equipstat.mjs --unit",
+      "cat": "B",
+      "shard": 1,
+      "serialIndex": 9,
+      "spawnServer": false
+    },
+    {
+      "name": "equipstat_e2e",
+      "cmd": "bash tools/run-equipstat-e2e.sh",
+      "cat": "A",
+      "shard": 1,
+      "serialIndex": 10,
+      "knobs": {
+        "port": "EQUIPSTAT_PORT",
+        "dir": "EQUIPSTAT_DIR"
+      },
+      "basePort": 9347,
+      "spawnServer": false
+    },
+    {
+      "name": "official_parity",
+      "cmd": "node tools/check-official-parity.mjs --in /dev/null",
+      "cat": "B",
+      "shard": 2,
+      "serialIndex": 11,
+      "spawnServer": false
+    },
+    {
+      "name": "official_replay",
+      "cmd": "bash tools/run-official-replay-e2e.sh",
+      "cat": "A",
+      "shard": 2,
+      "serialIndex": 12,
+      "knobs": {
+        "port": "REPLAY_PORT",
+        "dir": "REPLAY_DIR"
+      },
+      "basePort": 9320,
+      "spawnServer": true
+    },
+    {
+      "name": "official_replay_1902",
+      "cmd": "env REPLAY_PROFILE=1902 bash tools/run-official-replay-e2e.sh",
+      "cat": "A",
+      "shard": 3,
+      "serialIndex": 13,
+      "knobs": {
+        "port": "REPLAY_PORT",
+        "dir": "REPLAY_DIR"
+      },
+      "basePort": 9323,
+      "spawnServer": true
+    },
+    {
+      "name": "official_segment",
+      "cmd": "node tools/check-official-segment.mjs",
+      "cat": "B",
+      "shard": 3,
+      "serialIndex": 14,
+      "spawnServer": false
+    },
+    {
+      "name": "tuoguan404_e2e",
+      "cmd": "bash tools/run-tuoguan404-e2e.sh",
+      "cat": "A",
+      "shard": 1,
+      "serialIndex": 15,
+      "knobs": {
+        "port": "TUOGUAN404_PORT",
+        "dir": "TUOGUAN404_DIR"
+      },
+      "basePort": 9331,
+      "spawnServer": false
+    },
+    {
+      "name": "killreward_e2e",
+      "cmd": "bash tools/run-killreward-e2e.sh",
+      "cat": "A",
+      "shard": 2,
+      "serialIndex": 16,
+      "knobs": {
+        "port": "KILLREWARD_PORT",
+        "dir": "KILLREWARD_DIR"
+      },
+      "basePort": 9332,
+      "spawnServer": false
+    },
+    {
+      "name": "droploot_e2e",
+      "cmd": "bash tools/run-droploot-e2e.sh",
+      "cat": "A",
+      "shard": 3,
+      "serialIndex": 17,
+      "knobs": {
+        "port": "DROPLOOT_PORT",
+        "dir": "DROPLOOT_DIR"
+      },
+      "basePort": 9338,
+      "spawnServer": false
+    },
+    {
+      "name": "tuoguanpersist",
+      "cmd": "node tools/check-tuoguanpersist.mjs",
+      "cat": "A",
+      "shard": 1,
+      "serialIndex": 18,
+      "knobs": {
+        "port": "PORT",
+        "dir": "DIR"
+      },
+      "basePort": 9341,
+      "spawnServer": true
+    },
+    {
+      "name": "delivery",
+      "cmd": "node tools/check-delivery.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 19,
+      "spawnServer": false
+    },
+    {
+      "name": "task_conditions",
+      "cmd": "node tools/check-task-conditions.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 20,
+      "spawnServer": false
+    },
+    {
+      "name": "tuoguanstate_unit",
+      "cmd": "node tools/check-tuoguanstate.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 21,
+      "spawnServer": false
+    },
+    {
+      "name": "tuoguan407_unit",
+      "cmd": "node --experimental-strip-types tools/check-tuoguan407.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 22,
+      "spawnServer": false
+    },
+    {
+      "name": "qshuanhua_unit",
+      "cmd": "node --experimental-strip-types tools/check-qshuanhua.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 23,
+      "spawnServer": false
+    },
+    {
+      "name": "hjx_unit",
+      "cmd": "node --experimental-strip-types tools/check-hjx.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 24,
+      "spawnServer": false
+    },
+    {
+      "name": "mainmanager_unit",
+      "cmd": "node --experimental-strip-types tools/check-mainmanager.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 25,
+      "spawnServer": false
+    },
+    {
+      "name": "waiguan_unit",
+      "cmd": "node --experimental-strip-types tools/check-waiguan.mjs --unit",
+      "cat": "B",
+      "shard": 1,
+      "serialIndex": 26,
+      "spawnServer": false
+    },
+    {
+      "name": "arena_pvp",
+      "cmd": "node tools/check-arena-pvp.mjs",
+      "cat": "B",
+      "shard": 3,
+      "serialIndex": 27,
+      "spawnServer": false
+    },
+    {
+      "name": "arena_rank",
+      "cmd": "node tools/check-arena-rank.mjs",
+      "cat": "B",
+      "shard": 3,
+      "serialIndex": 28,
+      "spawnServer": false
+    },
+    {
+      "name": "combatlog_unit",
+      "cmd": "node tools/check-combatlog.mjs --unit",
+      "cat": "B",
+      "shard": 2,
+      "serialIndex": 29,
+      "spawnServer": false
+    },
+    {
+      "name": "combatlog_e2e",
+      "cmd": "node tools/check-combatlog.mjs",
+      "cat": "B",
+      "shard": 3,
+      "serialIndex": 30,
+      "spawnServer": false
+    },
+    {
+      "name": "s2c_addevent",
+      "cmd": "env S2C_ADDEVENT_STRICT=1 node tools/probe-s2c-addevent.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 31,
+      "spawnServer": false
+    },
+    {
+      "name": "friend",
+      "cmd": "node tools/probe-friend.mjs",
+      "cat": "B",
+      "shard": 1,
+      "serialIndex": 32,
+      "spawnServer": false
+    },
+    {
+      "name": "friend_apply",
+      "cmd": "node tools/check-friend-apply.mjs",
+      "cat": "B",
+      "shard": 2,
+      "serialIndex": 33,
+      "spawnServer": false
+    },
+    {
+      "name": "empty_payload",
+      "cmd": "node tools/check-empty-payload.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 34,
+      "spawnServer": false
+    },
+    {
+      "name": "negcode_empty",
+      "cmd": "node tools/check-negcode-empty.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 35,
+      "spawnServer": false
+    },
+    {
+      "name": "activities",
+      "cmd": "node tools/check-activities.mjs",
+      "cat": "B",
+      "shard": 2,
+      "serialIndex": 36,
+      "spawnServer": false
+    },
+    {
+      "name": "herojiyuan",
+      "cmd": "node tools/check-herojiyuan.mjs",
+      "cat": "B",
+      "shard": 3,
+      "serialIndex": 37,
+      "spawnServer": false
+    },
+    {
+      "name": "fate",
+      "cmd": "node tools/check-fate.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 38,
+      "spawnServer": false
+    },
+    {
+      "name": "tuanben",
+      "cmd": "node tools/check-tuanben.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 39,
+      "spawnServer": false
+    },
+    {
+      "name": "tbc",
+      "cmd": "node tools/check-tbc.mjs",
+      "cat": "B",
+      "shard": 2,
+      "serialIndex": 40,
+      "spawnServer": false
+    },
+    {
+      "name": "smbz",
+      "cmd": "node tools/check-smbz.mjs",
+      "cat": "B",
+      "shard": 1,
+      "serialIndex": 41,
+      "spawnServer": false
+    },
+    {
+      "name": "magicbox",
+      "cmd": "node tools/check-magicbox.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 42,
+      "spawnServer": false
+    },
+    {
+      "name": "mt",
+      "cmd": "node tools/check-mt.mjs",
+      "cat": "B",
+      "shard": 3,
+      "serialIndex": 43,
+      "spawnServer": false
+    },
+    {
+      "name": "mt_favor",
+      "cmd": "node tools/check-mt-favor.mjs",
+      "cat": "B",
+      "shard": 1,
+      "serialIndex": 44,
+      "spawnServer": false
+    },
+    {
+      "name": "labourday",
+      "cmd": "node tools/check-labourday.mjs",
+      "cat": "B",
+      "shard": 3,
+      "serialIndex": 45,
+      "spawnServer": false
+    },
+    {
+      "name": "xinshou",
+      "cmd": "node tools/check-xinshou.mjs",
+      "cat": "B",
+      "shard": 2,
+      "serialIndex": 46,
+      "spawnServer": false
+    },
+    {
+      "name": "halfyear",
+      "cmd": "node tools/check-halfyear.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 47,
+      "spawnServer": false
+    },
+    {
+      "name": "guild_mine",
+      "cmd": "node tools/check-guildmine.mjs",
+      "cat": "B",
+      "shard": 2,
+      "serialIndex": 48,
+      "spawnServer": false
+    },
+    {
+      "name": "fuwen",
+      "cmd": "node tools/check-fuwen.mjs",
+      "cat": "B",
+      "shard": 3,
+      "serialIndex": 49,
+      "spawnServer": false
+    },
+    {
+      "name": "kaorou",
+      "cmd": "node tools/check-kaorou.mjs",
+      "cat": "B",
+      "shard": 3,
+      "serialIndex": 50,
+      "spawnServer": false
+    },
+    {
+      "name": "rank",
+      "cmd": "node tools/check-rank.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 51,
+      "spawnServer": false
+    },
+    {
+      "name": "worldboss",
+      "cmd": "node tools/check-worldboss.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 52,
+      "spawnServer": false
+    },
+    {
+      "name": "careerleichong",
+      "cmd": "node tools/check-careerleichong.mjs",
+      "cat": "B",
+      "shard": 2,
+      "serialIndex": 53,
+      "spawnServer": false
+    },
+    {
+      "name": "battlefront",
+      "cmd": "node tools/check-battlefront.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 54,
+      "spawnServer": false
+    },
+    {
+      "name": "bfscene",
+      "cmd": "node tools/check-bfscene.mjs",
+      "cat": "B",
+      "shard": 1,
+      "serialIndex": 55,
+      "spawnServer": false
+    },
+    {
+      "name": "hjzc",
+      "cmd": "node tools/check-hjzc.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 56,
+      "spawnServer": false
+    },
+    {
+      "name": "partner",
+      "cmd": "node tools/check-partner.mjs",
+      "cat": "B",
+      "shard": 1,
+      "serialIndex": 57,
+      "spawnServer": false
+    },
+    {
+      "name": "auction_sync",
+      "cmd": "node tools/check-auction-sync.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 58,
+      "spawnServer": false
+    },
+    {
+      "name": "bank",
+      "cmd": "node tools/check-bank.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 59,
+      "spawnServer": false
+    },
+    {
+      "name": "chat_integrated",
+      "cmd": "node tools/check-chat-integrated.mjs",
+      "cat": "B",
+      "shard": 3,
+      "serialIndex": 60,
+      "spawnServer": false
+    },
+    {
+      "name": "chat_routing",
+      "cmd": "node tools/check-chat-routing.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 61,
+      "spawnServer": false
+    },
+    {
+      "name": "copy_scene",
+      "cmd": "node tools/check-copy-scene.mjs",
+      "cat": "B",
+      "shard": 2,
+      "serialIndex": 62,
+      "spawnServer": false
+    },
+    {
+      "name": "fuben_room",
+      "cmd": "node tools/check-fuben-room.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 63,
+      "spawnServer": false
+    },
+    {
+      "name": "guild_long",
+      "cmd": "node tools/check-guild-long.mjs",
+      "cat": "B",
+      "shard": 2,
+      "serialIndex": 64,
+      "spawnServer": false
+    },
+    {
+      "name": "guild_sync",
+      "cmd": "node tools/check-guild-sync.mjs",
+      "cat": "B",
+      "shard": 1,
+      "serialIndex": 65,
+      "spawnServer": false
+    },
+    {
+      "name": "guild_war",
+      "cmd": "node tools/check-guild-war.mjs",
+      "cat": "B",
+      "shard": 1,
+      "serialIndex": 66,
+      "spawnServer": false
+    },
+    {
+      "name": "guild_boss",
+      "cmd": "node tools/check-guildboss.mjs",
+      "cat": "B",
+      "shard": 2,
+      "serialIndex": 67,
+      "spawnServer": false
+    },
+    {
+      "name": "act_fuben",
+      "cmd": "node tools/check-actfuben.mjs",
+      "cat": "B",
+      "shard": 2,
+      "serialIndex": 68,
+      "spawnServer": false
+    },
+    {
+      "name": "tbcgate",
+      "cmd": "node tools/check-tbcgate.mjs",
+      "cat": "B",
+      "shard": 1,
+      "serialIndex": 69,
+      "spawnServer": false
+    },
+    {
+      "name": "plot1395",
+      "cmd": "node tools/check-plot1395.mjs",
+      "cat": "B",
+      "shard": 3,
+      "serialIndex": 70,
+      "spawnServer": false
+    },
+    {
+      "name": "tbcrelive",
+      "cmd": "node tools/check-tbcrelive.mjs",
+      "cat": "B",
+      "shard": 1,
+      "serialIndex": 71,
+      "spawnServer": false
+    },
+    {
+      "name": "tantan",
+      "cmd": "node tools/check-tantan.mjs",
+      "cat": "B",
+      "shard": 2,
+      "serialIndex": 72,
+      "spawnServer": false
+    },
+    {
+      "name": "yuanjing",
+      "cmd": "node tools/check-yuanjing.mjs",
+      "cat": "B",
+      "shard": 2,
+      "serialIndex": 73,
+      "spawnServer": false
+    },
+    {
+      "name": "gift3",
+      "cmd": "node tools/check-gift3.mjs",
+      "cat": "B",
+      "shard": 3,
+      "serialIndex": 74,
+      "spawnServer": false
+    },
+    {
+      "name": "mota",
+      "cmd": "node tools/check-mota.mjs",
+      "cat": "B",
+      "shard": 2,
+      "serialIndex": 75,
+      "spawnServer": false
+    },
+    {
+      "name": "player_menu",
+      "cmd": "node tools/check-player-menu.mjs",
+      "cat": "B",
+      "shard": 2,
+      "serialIndex": 76,
+      "spawnServer": false
+    },
+    {
+      "name": "room_sync",
+      "cmd": "node tools/check-room-sync.mjs",
+      "cat": "B",
+      "shard": 3,
+      "serialIndex": 77,
+      "spawnServer": false
+    },
+    {
+      "name": "team_fuben",
+      "cmd": "node tools/check-team-fuben.mjs",
+      "cat": "B",
+      "shard": 2,
+      "serialIndex": 78,
+      "spawnServer": false
+    },
+    {
+      "name": "scene_instance",
+      "cmd": "node tools/check-scene-instance.mjs",
+      "cat": "B",
+      "shard": 2,
+      "serialIndex": 79,
+      "spawnServer": false
+    },
+    {
+      "name": "coop_combat",
+      "cmd": "node tools/check-coop-combat.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 80,
+      "spawnServer": false
+    },
+    {
+      "name": "coop_drop",
+      "cmd": "node tools/check-coop-drop.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 81,
+      "spawnServer": false,
+      "dependsOn": "coop_combat"
+    },
+    {
+      "name": "coop_room",
+      "cmd": "node tools/check-coop-room.mjs",
+      "cat": "B",
+      "shard": 3,
+      "serialIndex": 82,
+      "spawnServer": false
+    },
+    {
+      "name": "coop_fuben",
+      "cmd": "node tools/check-coop-fuben.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 83,
+      "spawnServer": false
+    },
+    {
+      "name": "coop_combat_unit",
+      "cmd": "node tools/check-coop-combat.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 84,
+      "spawnServer": false
+    },
+    {
+      "name": "coop_drop_unit",
+      "cmd": "node tools/check-coop-drop.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 85,
+      "spawnServer": false
+    },
+    {
+      "name": "coop_room_unit",
+      "cmd": "node tools/check-coop-room.mjs --unit",
+      "cat": "B",
+      "shard": 1,
+      "serialIndex": 86,
+      "spawnServer": false
+    },
+    {
+      "name": "coop_fuben_unit",
+      "cmd": "node tools/check-coop-fuben.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 87,
+      "spawnServer": false
+    },
+    {
+      "name": "m4_tail",
+      "cmd": "node tools/check-m4-tail-adapter.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 88,
+      "spawnServer": false
+    },
+    {
+      "name": "talent_echo",
+      "cmd": "node tools/check-talent-echo.mjs",
+      "cat": "B",
+      "shard": 1,
+      "serialIndex": 89,
+      "spawnServer": false
+    },
+    {
+      "name": "team_fuben_unit",
+      "cmd": "node tools/check-team-fuben.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 90,
+      "spawnServer": false
+    },
+    {
+      "name": "guild_war_unit",
+      "cmd": "node tools/check-guild-war.mjs --unit",
+      "cat": "B",
+      "shard": 2,
+      "serialIndex": 91,
+      "spawnServer": false
+    },
+    {
+      "name": "mota_unit",
+      "cmd": "node tools/check-mota.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 92,
+      "spawnServer": false
+    },
+    {
+      "name": "fuben_room_unit",
+      "cmd": "node tools/check-fuben-room.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 93,
+      "spawnServer": false
+    },
+    {
+      "name": "copy_scene_unit",
+      "cmd": "node tools/check-copy-scene.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 94,
+      "spawnServer": false
+    },
+    {
+      "name": "guild_long_unit",
+      "cmd": "node tools/check-guild-long.mjs --unit",
+      "cat": "B",
+      "shard": 3,
+      "serialIndex": 95,
+      "spawnServer": false
+    },
+    {
+      "name": "activities_unit",
+      "cmd": "node tools/check-activities.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 96,
+      "spawnServer": false
+    },
+    {
+      "name": "herojiyuan_unit",
+      "cmd": "node tools/check-herojiyuan.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 97,
+      "spawnServer": false
+    },
+    {
+      "name": "herojiyuan_e2e",
+      "cmd": "bash tools/run-herojiyuan-e2e.sh",
+      "cat": "A",
+      "shard": 2,
+      "serialIndex": 98,
+      "knobs": {
+        "port": "HJY_E2E_PORT",
+        "dir": "HJY_E2E_DIR"
+      },
+      "basePort": 9117,
+      "spawnServer": false
+    },
+    {
+      "name": "fate_unit",
+      "cmd": "node tools/check-fate.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 99,
+      "spawnServer": false
+    },
+    {
+      "name": "tuanben_unit",
+      "cmd": "node tools/check-tuanben.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 100,
+      "spawnServer": false
+    },
+    {
+      "name": "tbc_unit",
+      "cmd": "node tools/check-tbc.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 101,
+      "spawnServer": false
+    },
+    {
+      "name": "smbz_unit",
+      "cmd": "node tools/check-smbz.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 102,
+      "spawnServer": false
+    },
+    {
+      "name": "magicbox_unit",
+      "cmd": "node tools/check-magicbox.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 103,
+      "spawnServer": false
+    },
+    {
+      "name": "magicbox1304_unit",
+      "cmd": "node tools/check-magicbox-1304-unit.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 104,
+      "spawnServer": false
+    },
+    {
+      "name": "mt_unit",
+      "cmd": "node tools/check-mt.mjs --unit",
+      "cat": "B",
+      "shard": 1,
+      "serialIndex": 105,
+      "spawnServer": false
+    },
+    {
+      "name": "mt_favor_unit",
+      "cmd": "node tools/check-mt-favor.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 106,
+      "spawnServer": false
+    },
+    {
+      "name": "labourday_unit",
+      "cmd": "node tools/check-labourday.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 107,
+      "spawnServer": false
+    },
+    {
+      "name": "xinshou_unit",
+      "cmd": "node tools/check-xinshou.mjs --unit",
+      "cat": "B",
+      "shard": 2,
+      "serialIndex": 108,
+      "spawnServer": false
+    },
+    {
+      "name": "halfyear_unit",
+      "cmd": "node tools/check-halfyear.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 109,
+      "spawnServer": false
+    },
+    {
+      "name": "guild_mine_unit",
+      "cmd": "node tools/check-guildmine.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 110,
+      "spawnServer": false
+    },
+    {
+      "name": "guildboss_unit",
+      "cmd": "node tools/check-guildboss.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 111,
+      "spawnServer": false
+    },
+    {
+      "name": "actfuben_unit",
+      "cmd": "node tools/check-actfuben.mjs --unit",
+      "cat": "B",
+      "shard": 3,
+      "serialIndex": 112,
+      "spawnServer": false
+    },
+    {
+      "name": "tbcgate_unit",
+      "cmd": "node tools/check-tbcgate.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 113,
+      "spawnServer": false
+    },
+    {
+      "name": "plot1395_unit",
+      "cmd": "node tools/check-plot1395.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 114,
+      "spawnServer": false
+    },
+    {
+      "name": "tbcrelive_unit",
+      "cmd": "node tools/check-tbcrelive.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 115,
+      "spawnServer": false
+    },
+    {
+      "name": "tantan_unit",
+      "cmd": "node tools/check-tantan.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 116,
+      "spawnServer": false
+    },
+    {
+      "name": "yuanjing_unit",
+      "cmd": "node tools/check-yuanjing.mjs --unit",
+      "cat": "B",
+      "shard": 1,
+      "serialIndex": 117,
+      "spawnServer": false
+    },
+    {
+      "name": "gift3_unit",
+      "cmd": "node tools/check-gift3.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 118,
+      "spawnServer": false
+    },
+    {
+      "name": "fuwen_unit",
+      "cmd": "node tools/check-fuwen.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 119,
+      "spawnServer": false
+    },
+    {
+      "name": "kaorou_unit",
+      "cmd": "node tools/check-kaorou.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 120,
+      "spawnServer": false
+    },
+    {
+      "name": "rank_unit",
+      "cmd": "node tools/check-rank.mjs --unit",
+      "cat": "B",
+      "shard": 2,
+      "serialIndex": 121,
+      "spawnServer": false
+    },
+    {
+      "name": "worldboss_unit",
+      "cmd": "node tools/check-worldboss.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 122,
+      "spawnServer": false
+    },
+    {
+      "name": "battlefront_unit",
+      "cmd": "node tools/check-battlefront.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 123,
+      "spawnServer": false
+    },
+    {
+      "name": "bfscene_unit",
+      "cmd": "node tools/check-bfscene.mjs --unit",
+      "cat": "B",
+      "shard": 3,
+      "serialIndex": 124,
+      "spawnServer": false
+    },
+    {
+      "name": "hjzc_unit",
+      "cmd": "node tools/check-hjzc.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 125,
+      "spawnServer": false
+    },
+    {
+      "name": "partner_unit",
+      "cmd": "node tools/check-partner.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 126,
+      "spawnServer": false
+    },
+    {
+      "name": "adlw_unit",
+      "cmd": "node tools/check-adlw.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 127,
+      "spawnServer": false
+    },
+    {
+      "name": "fbfree_unit",
+      "cmd": "node tools/check-fbfree.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 128,
+      "spawnServer": false
+    },
+    {
+      "name": "shengwang_unit",
+      "cmd": "node tools/check-shengwang.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 129,
+      "spawnServer": false
+    },
+    {
+      "name": "zgzl_unit",
+      "cmd": "node tools/check-zgzl.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 130,
+      "spawnServer": false
+    },
+    {
+      "name": "zhanqian_unit",
+      "cmd": "node tools/check-zhanqian.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 131,
+      "spawnServer": false
+    },
+    {
+      "name": "zqt_unit",
+      "cmd": "node tools/check-zqt.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 132,
+      "spawnServer": false
+    },
+    {
+      "name": "mota_notice_unit",
+      "cmd": "node tools/check-mota-notice.mjs",
+      "cat": "B",
+      "shard": 1,
+      "serialIndex": 133,
+      "spawnServer": false
+    },
+    {
+      "name": "mota_promote_unit",
+      "cmd": "node tools/check-mota-promote.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 134,
+      "spawnServer": false
+    },
+    {
+      "name": "mota_prehurt_unit",
+      "cmd": "node tools/check-motaprehurt.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 135,
+      "spawnServer": false
+    },
+    {
+      "name": "fubenstat_unit",
+      "cmd": "node tools/check-fubenstat.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 136,
+      "spawnServer": false
+    },
+    {
+      "name": "redpoint_unit",
+      "cmd": "node tools/check-redpoint.mjs --unit",
+      "cat": "B",
+      "shard": 2,
+      "serialIndex": 137,
+      "spawnServer": false
+    },
+    {
+      "name": "aprilfools_unit",
+      "cmd": "node tools/check-aprilfools.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 138,
+      "spawnServer": false
+    },
+    {
+      "name": "m1a_unit",
+      "cmd": "node tools/check-m1a.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 139,
+      "spawnServer": false
+    },
+    {
+      "name": "gmisc_unit",
+      "cmd": "node tools/check-gmisc.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 140,
+      "spawnServer": false
+    },
+    {
+      "name": "hytask_unit",
+      "cmd": "node tools/check-hytask.mjs",
+      "cat": "B",
+      "shard": 3,
+      "serialIndex": 141,
+      "spawnServer": false
+    },
+    {
+      "name": "hgact_unit",
+      "cmd": "node tools/check-hgact.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 142,
+      "spawnServer": false
+    },
+    {
+      "name": "baoshi_unit",
+      "cmd": "node tools/check-baoshi.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 143,
+      "spawnServer": false
+    },
+    {
+      "name": "careerleichong_unit",
+      "cmd": "node tools/check-careerleichong.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 144,
+      "spawnServer": false
+    },
+    {
+      "name": "equiprandom_unit",
+      "cmd": "node tools/check-equiprandom.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 145,
+      "spawnServer": false
+    },
+    {
+      "name": "hecheng_unit",
+      "cmd": "node tools/check-hecheng.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 146,
+      "spawnServer": false
+    },
+    {
+      "name": "zidongjinshi_unit",
+      "cmd": "node tools/check-zidongjinshi-unit.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 147,
+      "spawnServer": false
+    },
+    {
+      "name": "timegift_unit",
+      "cmd": "node tools/check-timegift.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 148,
+      "spawnServer": false
+    },
+    {
+      "name": "savefix_unit",
+      "cmd": "node tools/check-savefix.mjs",
+      "cat": "B",
+      "shard": 1,
+      "serialIndex": 149,
+      "spawnServer": false
+    },
+    {
+      "name": "slot_sync_unit",
+      "cmd": "env SLOT_SYNC_E2E=0 node tools/check-slot-sync.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 150,
+      "spawnServer": false
+    },
+    {
+      "name": "slot_sync_e2e",
+      "cmd": "bash tools/run-slot-sync-e2e.sh",
+      "cat": "A",
+      "shard": 3,
+      "serialIndex": 151,
+      "knobs": {
+        "port": "SLOT_E2E_PORT",
+        "dir": "SLOT_E2E_DIR"
+      },
+      "basePort": 9110,
+      "spawnServer": false
+    },
+    {
+      "name": "equip_slot_e2e",
+      "cmd": "bash tools/run-equip-slot-e2e.sh",
+      "cat": "A",
+      "shard": 1,
+      "serialIndex": 152,
+      "knobs": {
+        "port": "EQUIP_E2E_PORT",
+        "dir": "EQUIP_E2E_DIR"
+      },
+      "basePort": 9111,
+      "spawnServer": false
+    },
+    {
+      "name": "kick36_unit",
+      "cmd": "node tools/check-kick36-unit.mjs",
+      "cat": "B",
+      "shard": 2,
+      "serialIndex": 153,
+      "spawnServer": false
+    },
+    {
+      "name": "recharge_unit",
+      "cmd": "node tools/check-recharge-unit.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 154,
+      "spawnServer": false
+    },
+    {
+      "name": "gift2133_unit",
+      "cmd": "node tools/check-gift2133-unit.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 155,
+      "spawnServer": false
+    },
+    {
+      "name": "recharge_e2e",
+      "cmd": "bash tools/run-recharge-e2e.sh",
+      "cat": "A",
+      "shard": 2,
+      "serialIndex": 156,
+      "knobs": {
+        "port": "RECHARGE_E2E_PORT",
+        "dir": "RECHARGE_E2E_DIR"
+      },
+      "basePort": 9112,
+      "spawnServer": false
+    },
+    {
+      "name": "gift2133_e2e",
+      "cmd": "bash tools/run-gift2133-e2e.sh",
+      "cat": "A",
+      "shard": 3,
+      "serialIndex": 157,
+      "knobs": {
+        "port": "GIFT2133_E2E_PORT",
+        "dir": "GIFT2133_E2E_DIR"
+      },
+      "basePort": 9115,
+      "spawnServer": false
+    },
+    {
+      "name": "magicbox1304_e2e",
+      "cmd": "bash tools/run-magicbox1304-e2e.sh",
+      "cat": "A",
+      "shard": 1,
+      "serialIndex": 158,
+      "knobs": {
+        "port": "MB1304_E2E_PORT",
+        "dir": "MB1304_E2E_DIR"
+      },
+      "basePort": 9114,
+      "spawnServer": false
+    },
+    {
+      "name": "wallet_attrs",
+      "cmd": "env PORT=$PORT PROTO_DIR=hot WORLD=$WORLD_FILE node tools/check-wallet-attrs.mjs",
+      "cat": "B",
+      "shard": 3,
+      "serialIndex": 159,
+      "spawnServer": false
+    },
+    {
+      "name": "cross42_guard",
+      "cmd": "node tools/check-cross42-guard.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 160,
+      "spawnServer": false
+    },
+    {
+      "name": "chathist_unit",
+      "cmd": "node tools/check-chathist.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 161,
+      "spawnServer": false
+    },
+    {
+      "name": "chathist_e2e",
+      "cmd": "bash tools/run-chathist-e2e.sh",
+      "cat": "A",
+      "shard": 2,
+      "serialIndex": 162,
+      "knobs": {
+        "port": "CHATHIST_E2E_PORT",
+        "dir": "CHATHIST_E2E_DIR"
+      },
+      "basePort": 9115,
+      "spawnServer": false
+    },
+    {
+      "name": "spring_donate_unit",
+      "cmd": "node tools/check-spring-donate.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 163,
+      "spawnServer": false
+    },
+    {
+      "name": "spring_donate_e2e",
+      "cmd": "bash tools/run-spring-donate-e2e.sh",
+      "cat": "A",
+      "shard": 3,
+      "serialIndex": 164,
+      "knobs": {
+        "port": "SPRING_DONATE_E2E_PORT",
+        "dir": "SPRING_DONATE_E2E_DIR"
+      },
+      "basePort": 9116,
+      "spawnServer": false
+    },
+    {
+      "name": "springreal_unit",
+      "cmd": "node tools/check-springreal.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 165,
+      "spawnServer": false
+    },
+    {
+      "name": "springreal_e2e",
+      "cmd": "bash tools/run-springreal-e2e.sh",
+      "cat": "A",
+      "shard": 1,
+      "serialIndex": 166,
+      "knobs": {
+        "port": "SPRINGREAL_E2E_PORT",
+        "dir": "SPRINGREAL_E2E_DIR"
+      },
+      "basePort": 9118,
+      "spawnServer": false
+    },
+    {
+      "name": "sweep_unit",
+      "cmd": "node tools/check-sweep.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 167,
+      "spawnServer": false
+    },
+    {
+      "name": "sweep_e2e",
+      "cmd": "bash tools/run-sweep-e2e.sh",
+      "cat": "A",
+      "shard": 2,
+      "serialIndex": 168,
+      "knobs": {
+        "port": "SWEEP_E2E_PORT"
+      },
+      "basePort": 9119,
+      "spawnServer": false
+    },
+    {
+      "name": "quickbar_unit",
+      "cmd": "node tools/check-quickbar.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 169,
+      "spawnServer": false
+    },
+    {
+      "name": "quickbar_e2e",
+      "cmd": "bash tools/run-quickbar-e2e.sh",
+      "cat": "A",
+      "shard": 3,
+      "serialIndex": 170,
+      "knobs": {
+        "port": "QUICKBAR_E2E_PORT"
+      },
+      "basePort": 9120,
+      "spawnServer": false
+    },
+    {
+      "name": "rd_items_e2e",
+      "cmd": "bash tools/run-rd-items-e2e.sh",
+      "cat": "A",
+      "shard": 1,
+      "serialIndex": 171,
+      "knobs": {
+        "port": "RD_ITEMS_E2E_PORT",
+        "dir": "RD_ITEMS_E2E_DIR"
+      },
+      "basePort": 9119,
+      "spawnServer": false
+    },
+    {
+      "name": "s3_items_e2e",
+      "cmd": "bash tools/run-s3-items-e2e.sh",
+      "cat": "A",
+      "shard": 2,
+      "serialIndex": 172,
+      "knobs": {
+        "port": "S3_E2E_PORT",
+        "dir": "S3_E2E_DIR"
+      },
+      "basePort": 9113,
+      "spawnServer": false
+    },
+    {
+      "name": "s4_task_e2e",
+      "cmd": "bash tools/run-s4-task-e2e.sh",
+      "cat": "A",
+      "shard": 3,
+      "serialIndex": 173,
+      "knobs": {
+        "port": "S4_E2E_PORT",
+        "dir": "S4_E2E_DIR"
+      },
+      "basePort": 9114,
+      "spawnServer": false
+    },
+    {
+      "name": "daily_task_e2e",
+      "cmd": "bash tools/run-daily-task-e2e.sh",
+      "cat": "A",
+      "shard": 1,
+      "serialIndex": 174,
+      "knobs": {
+        "port": "DAILY_E2E_PORT",
+        "dir": "DAILY_E2E_DIR"
+      },
+      "basePort": 9117,
+      "spawnServer": false
+    },
+    {
+      "name": "guilddonate_unit",
+      "cmd": "node --experimental-strip-types tools/check-guilddonate.mjs --unit",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 175,
+      "spawnServer": false
+    },
+    {
+      "name": "rd_revcheck",
+      "cmd": "bash tools/realdevice/rd-revcheck.sh",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 176,
+      "spawnServer": false
+    },
+    {
+      "name": "rd_tagtest",
+      "cmd": "bash tools/realdevice/rd-tagtest.sh",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 177,
+      "spawnServer": false
+    },
+    {
+      "name": "rd_worldjudge",
+      "cmd": "node tools/realdevice/rd-worldjudge.mjs --selftest",
+      "cat": "B",
+      "shard": 1,
+      "serialIndex": 178,
+      "spawnServer": false
+    },
+    {
+      "name": "rd_pinpos",
+      "cmd": "node tools/realdevice/rd-pinpos.mjs --selftest",
+      "cat": "B",
+      "shard": 3,
+      "serialIndex": 179,
+      "spawnServer": false
+    },
+    {
+      "name": "hot_client",
+      "cmd": "node tools/check-hot-client.mjs",
+      "cat": "C",
+      "shard": 0,
+      "serialIndex": 180,
+      "spawnServer": false
+    },
+    {
+      "name": "hot_table",
+      "cmd": "node tools/check-hot-table.mjs",
+      "cat": "C",
+      "shard": 0,
+      "serialIndex": 181,
+      "spawnServer": false
+    },
+    {
+      "name": "hot_login_extend",
+      "cmd": "node tools/check-hot-login-extend.mjs",
+      "cat": "C",
+      "shard": 0,
+      "serialIndex": 182,
+      "spawnServer": false
+    },
+    {
+      "name": "proto_compat",
+      "cmd": "node tools/check-proto-compat.mjs",
+      "cat": "C",
+      "shard": 0,
+      "serialIndex": 183,
+      "spawnServer": false
+    },
+    {
+      "name": "relay_chain",
+      "cmd": "node tools/check-relay-chain.mjs",
+      "cat": "B",
+      "shard": 2,
+      "serialIndex": 184,
+      "spawnServer": false
+    },
+    {
+      "name": "arena_evidence",
+      "cmd": "node tools/check-arena-pvp-evidence.mjs",
+      "cat": "B",
+      "shard": 3,
+      "serialIndex": 185,
+      "spawnServer": false
+    },
+    {
+      "name": "chat_evidence",
+      "cmd": "node tools/check-chat-integrated-evidence.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 186,
+      "spawnServer": false
+    },
+    {
+      "name": "guild_evidence",
+      "cmd": "node tools/check-guild-evidence.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 187,
+      "spawnServer": false
+    },
+    {
+      "name": "versioninfo_ev",
+      "cmd": "node tools/check-versioninfo-evidence.mjs",
+      "cat": "B",
+      "shard": 0,
+      "serialIndex": 188,
+      "spawnServer": false
+    }
+  ]
+}

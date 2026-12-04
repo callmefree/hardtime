@@ -40,7 +40,7 @@ tail -2 "$LOG_DIR/unit.log"
 
 echo "== e2e: :$PORT cap=${CAP}ms infoDelay=${DELAY}ms =="
 GUAJI_CAP_MS="$CAP" GUAJI_INFO_DELAY_MS="$DELAY" PORT="$PORT" PROTO_DIR=hot \
-  WORLD_FILE="$BASE/world.json" node server/src/index.ts > "$BASE/server.log" 2>&1 &
+  WORLD_FILE="$BASE/world.json" TRAFFIC_LOG="$BASE/traffic.jsonl" node server/src/index.ts > "$BASE/server.log" 2>&1 &
 SRV_PID=$!
 for _ in $(seq 1 150); do
   grep -q "listening 0.0.0.0:$PORT" "$BASE/server.log" 2>/dev/null && break

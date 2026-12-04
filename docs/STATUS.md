@@ -25,8 +25,8 @@
 | 拆分清单 | `node tools/check-refactor-map.mjs` | `REFACTOR_MAP_OK handlers=1065 modules=14` |
 | 协议兼容 | `node tools/check-proto-compat-full.mjs` | `PROTO_COMPAT_FULL_OK blocked_signals=0` |
 | 负数/空帧 | `check-negcode-empty` / `check-empty-payload` | 162/162、20/20 |
-| 全量联机 | `bash tools/acceptance.sh`（`RELAY_URL=ws://127.0.0.1:9100`） | 189/189 |
-| 回放 | `bash tools/run-official-replay-all.sh` | 4/4 |
+| 全量联机 | `bash tools/acceptance.sh`（`RELAY_URL=ws://127.0.0.1:9100`）；并行 `LOG_DIR=… bash tools/acceptance-parallel.sh`（4 分片） | 189/189；串行 wall 1175s / **并行 wall 314–315s**（r333 6P 对照实测，逐项一致） |
+| 回放 | `bash tools/run-official-replay-all.sh`；并行 `REPLAY_LOG_DIR=… bash tools/run-official-replay-parallel.sh` | 4/4；串行 347s / **并行 wall 111–112s**（r333 6P 对照实测，WARN 逐行一致） |
 
 ## 3. 模块拆分进度（✅ 14/14 完成）
 

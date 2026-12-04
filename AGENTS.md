@@ -55,6 +55,7 @@
    `RELAY_URL=ws://127.0.0.1:9100 HOT_PORT=9100 OLD_PORT=19100 LOG_DIR=/workspace/.tmp/<任务名>/acc bash tools/acceptance.sh`，必须 **189/189 且 `ACCEPTANCE_ALL_GREEN`**；
 2. `REPLAY_LOG_DIR=/workspace/.tmp/<任务名>/replay bash tools/run-official-replay-all.sh`，必须 **4/4**；
 3. 两项都绿才允许 push；红项必须定位到「回归 / 基线既有 / 环境」之一并写进汇报。
+4. **并行入口（Batch 6P 起，可选加速）**：`LOG_DIR=/workspace/.tmp/<任务名>/acc-parallel bash tools/acceptance-parallel.sh`（默认 4 分片，可 `SHARDS=N`；各分片自起 92x0/192x0 独立 HOT/OLD 对 + 独立 world 副本与 TRAFFIC_LOG，全部落在 LOG_DIR 下）；回放并行：`REPLAY_LOG_DIR=… bash tools/run-official-replay-parallel.sh`。计划单一真源 `tools/plan-parallel-acceptance.json`，由 `node tools/parallel-acceptance.mjs check` 守卫（acceptance.sh 增删探针/计划漂移即红，拒跑）。**串行版 `tools/acceptance.sh` / `run-official-replay-all.sh` 仍保留作仲裁**：并行与串行逐项结论不一致时以串行为准；两者都绿才允许 push。
 
 ### 4.3 真机口径
 

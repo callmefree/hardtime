@@ -46,6 +46,8 @@ async function boot(capMs, tag) {
       PORT: String(PORT),
       PROTO_DIR: 'hot',
       WORLD_FILE: WORLD,
+      // AGENTS §1.2：起服必须显式指定 TRAFFIC_LOG，否则 index.ts 回退写 captures/（第 6P 轮实测）
+      TRAFFIC_LOG: `${DIR}/traffic.jsonl`,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
