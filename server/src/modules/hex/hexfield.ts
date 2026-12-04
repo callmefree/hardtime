@@ -41,46 +41,10 @@
 //   ③ 体力 regen 是本地模型（6 秒 1 点、上限 aliveMaxHp），官方体力恢复曲线未在配置表中给出。
 import type { PlayerRecord } from '../../core/store.ts';
 import { gmConst } from '../guild/guildmine.ts';
+import type { HexMark, HexSave } from './types.ts';
 
-export interface HexMark {
-  markId: string;
-  buildId: string;
-  markText: string;
-  markColor: string;
-  buildX: number;
-  buildY: number;
-}
-
-export interface HexSave {
-  deathCount?: number;
-  /** 复活结束时刻（毫秒时间戳，0 = 不需要复活） */
-  reliveEndTime?: number;
-  curTili?: number;
-  /** 上次体力结算时刻（毫秒），用于本地 regen */
-  tiliAt?: number;
-  /** 非 0 = 已淘汰（客户端弹 HexTaoTaiDlg） */
-  order?: number;
-  /** 撤退次数 */
-  exitCount?: number;
-  /** 布阵列表（Int2StrMsg：intValue2 位置，strValue 伙伴/队伍 id） */
-  buzhen?: { intValue: number; strValue: string }[];
-  /** 已选技能 id（GuildMineSkill.mySkills） */
-  mySkills?: string[];
-  /** 可选技能槽（GuildMineSkill.skillInfos；isChange 1 时客户端显示「更换」按钮） */
-  skillInfos?: { skillId: string; isChange: number }[];
-  skillRefTime?: string;
-  marks?: HexMark[];
-  markSeq?: number;
-  battle?: { type?: number; buildingId?: string; teamId?: string; endTime?: number };
-  /** 第 134 轮：行军队伍台账（1993 路径点 / 1997 加速 CD），语义见 server/src/hexmove.ts */
-  team?: { id?: string; points?: { x: number; y: number }[]; moveSpeed?: number; startBuildId?: string; speedUpCD?: number };
-  /** 第 134 轮：布阵台账（1996 保存的伙伴 + 技能/魔能方案序号），1994.buzhenList 由它派生 */
-  buzhenTeam?: { playerId: string; skillIdx: number; nomengIdx: number }[];
-  /** 第 135 轮：建筑血量台账（buildingId -> curHp），1988/2003 下发前先读它 */
-  buildHp?: Record<string, number>;
-  /** 第 135 轮：建筑归属台账（buildingId -> guildId），攻破后易主写这里 */
-  buildOwner?: Record<string, string>;
-}
+// S7：纯类型已搬去 ./types.ts（本文件继续 re-export，既有 import 点零改动）。
+export type { HexMark, HexSave };
 
 // ---------------- 配置 ----------------
 
