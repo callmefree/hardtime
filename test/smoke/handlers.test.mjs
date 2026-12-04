@@ -23,11 +23,17 @@ const moduleOf = (id) => {
   return m ? m[1] : '?';
 };
 
-// 已知「send 的号在 msgmap 里没有 resp 类型」：生产环境 index.ts 的 send 会吞掉这帧（只打日志）。
-// 310/312 是 fuben_room 的房间匹配/申请回包，属潜伏缺陷（见 §22.15），本批只登记不修；
-// 将来新增同类别必须在这里显式登记，否则本用例红 —— 免得「服务端算了却发不出去」再次隐形。
-const KNOWN_NO_RESP = new Set([310, 312]);
+// 编码层丢弃冻结清单（Batch 10B）：
+//   - noResp：send 的号在 msgmap 里没有 resp 类型，生产 index.ts 的 send 会 encodeResp 抛错后吞掉整帧；
+//   - fieldDrops：帧能发，但 coerce() 静默丢掉了响应类型没有的键（PROTO_DROP_AUDIT 记录）。
+// 310/312（整帧吞）与 951/1831（字段丢）都是既有缺陷，本批只登记不修（§22.15）；
+// 新增 (msgId,kind,type,keys) 或新增 noResp 号 ⇒ 本用例红，强制登记，免得「服务端算了却发不出去」再次隐形。
+const DROP_BASELINE = JSON.parse(readFileSync(new URL('../fixtures/proto-drop-baseline.json', import.meta.url), 'utf8'));
+const KNOWN_NO_RESP = new Set(DROP_BASELINE.noResp.map((e) => e.msgId));
+const dropKey = (d) => `${d.msgId}|${d.kind}|${d.type}|${[...d.keys].sort().join(',')}`;
+const KNOWN_DROPS = new Set(DROP_BASELINE.fieldDrops.map(dropKey));
 const seenNoResp = new Set();
+const seenDrops = new Map();
 
 // 模块注册对账：冒烟自己调 registerXxx，所以「index.ts 里删掉一行注册」本文件是看不见的。
 // 这里直接对 index.ts 的 MODULE_REGISTRY 取原文比对，删/加/改名都会红（锚点取不到也红）。
@@ -58,11 +64,22 @@ for (const id of fx?.routerIds ?? []) {
       fx.restore();
       const payload = fx.payloadOf(id, variant);
       const { ctx, frames, encodeErrors } = fx.makeCtx();
+      fx.primeRawIds(id);
+      let thrown = null;
       try {
         fx.resolve(id)(payload, ctx, 7);
       } catch (e) {
-        const top = String(e?.stack ?? e).split('\n').slice(0, 5).join('\n');
-        failures.push(`[${variant}] ${e?.name ?? 'Error'}: ${e?.message ?? e}\n${top}`);
+        thrown = e;
+      }
+      // 审计队列必须每轮排空（即使 handler 抛错），否则丢弃记录会串到下一个号。
+      for (const d of fx.proto.takeDrops()) {
+        const key = dropKey(d);
+        seenDrops.set(key, d);
+        if (!KNOWN_DROPS.has(key)) failures.push(`[${variant}] 编码层丢弃未登记 S2C_${d.msgId} ${d.kind} ${d.type} keys=${[...d.keys].sort().join(',')}（登记到 test/fixtures/proto-drop-baseline.json 与 plan §22.15）`);
+      }
+      if (thrown) {
+        const top = String(thrown?.stack ?? thrown).split('\n').slice(0, 5).join('\n');
+        failures.push(`[${variant}] ${thrown?.name ?? 'Error'}: ${thrown?.message ?? thrown}\n${top}`);
         continue;
       }
       for (const f of encodeErrors) {
@@ -83,5 +100,12 @@ for (const id of fx?.routerIds ?? []) {
 
 test('smoke :: send 帧缺 resp 类型的号与登记表一致（新增必须显式登记）', { skip: SKIP }, () => {
   const extra = [...seenNoResp].filter((id) => !KNOWN_NO_RESP.has(id)).sort((a, b) => a - b);
-  assert.deepEqual(extra, [], '这些号 send 的帧在 msgmap 里没有 resp 类型（生产环境会被吞），请登记到 §22.15');
+  assert.deepEqual(extra, [], '这些号 send 的帧在 msgmap 里没有 resp 类型（生产环境会被吞），请登记到 test/fixtures/proto-drop-baseline.json 与 §22.15');
+  const missing = [...KNOWN_NO_RESP].filter((id) => !seenNoResp.has(id)).sort((a, b) => a - b);
+  assert.deepEqual(missing, [], '冻结清单里的 noResp 号本批未复现（若已修复，请删掉 baseline 条目并更新 §22.15）');
+});
+
+test('smoke :: 编码层字段丢弃与冻结清单一致（新增即红）', { skip: SKIP }, () => {
+  const missing = [...KNOWN_DROPS].filter((k) => !seenDrops.has(k)).sort();
+  assert.deepEqual(missing, [], '冻结清单里的字段丢弃本批未复现（若已修复，请删掉 baseline 条目并更新 §22.15）');
 });

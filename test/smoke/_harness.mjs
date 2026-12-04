@@ -12,6 +12,11 @@ import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+// PROTO_DROP_AUDIT 必须在 core/proto.ts 求值前设置：本文件顶层的 buildFixture() 才动态 import proto，
+// 所以在这里设置能覆盖到（test/behavior/_env.mjs 只设 PROTO_DIR）。开启后 coerce() 丢字段会进 takeDrops()，
+// 供 handlers.test.mjs 对冻结清单做「新增即红」断言；它只记录，不改编码字节。
+process.env.PROTO_DROP_AUDIT = '1';
+
 const DATA = new URL('../../server/data/', import.meta.url);
 /** server/data 是否就绪（CI 干净树没有游戏数据；需要读配置表的冒烟据此 skip）。 */
 export const HAS_DATA = existsSync(new URL('config/RechargeData.txt', DATA));
@@ -42,8 +47,57 @@ function fillStrings(obj, val, depth = 0) {
   }
 }
 
-/** 载荷变体：protobuf 默认值 + 一组「常见值」（见 COMMON_STR 注释）。 */
-export const VARIANTS = ['defaults', 'common'];
+/** 载荷变体：默认值 / 常见值 / 稀疏（缺一半字段、数组为空）/ 边界值（0、负数、超大 id、空串）。 */
+export const VARIANTS = ['defaults', 'common', 'sparse', 'boundary'];
+
+/** protobufjs 的 message 字段带 fields；enum 字段只有 resolvedType 没有 fields。 */
+const isMessageField = (f) => !!(f.resolvedType && f.resolvedType.fields);
+const isEnumField = (f) => !!(f.resolvedType && !f.resolvedType.fields);
+
+/** 稀疏变体：每层只保留一半字段（偶数下标），repeated/map 一律空数组/空对象。
+ *  生产 decodeReq 用 { defaults: false }，客户端没发的键根本不存在；blank() 的「全量默认值」测不到
+ *  `d.list.map(...)` 这类没判空的崩溃，故补这一组。 */
+function sparseBody(t, depth = 0) {
+  const out = {};
+  Object.keys(t.fields).forEach((name, i) => {
+    if (i % 2 === 1) return;
+    const f = t.fields[name];
+    if (f.map) out[name] = {};
+    else if (f.repeated) out[name] = [];
+    else if (isMessageField(f)) out[name] = depth > 2 ? {} : sparseBody(f.resolvedType, depth + 1);
+    else if (f.type === 'string') out[name] = '';
+    else if (f.type === 'bool') out[name] = false;
+    else if (f.type === 'bytes') out[name] = Buffer.alloc(0);
+    else out[name] = 0;
+  });
+  return out;
+}
+
+const SIGNED_INTS = new Set(['int32', 'int64', 'sint32', 'sint64', 'sfixed32', 'sfixed64']);
+const UINT32 = new Set(['uint32', 'fixed32']);
+const UINT64 = new Set(['uint64', 'fixed64']);
+
+/** 边界变体：有符号整型填 -1、uint32 填 2^31-1、uint64 填 Number.MAX_SAFE_INTEGER，
+ *  string 空串、bool false、enum 0；repeated/map 仍为空。0/空串已在 defaults 覆盖。
+ *  只对「客户端确实能发」的取值做边界：uint32/uint64 不给负数（protobuf verify 会拒），
+ *  避免把「非法载荷」误判成服务端崩溃。 */
+function boundaryBody(t, depth = 0) {
+  const out = {};
+  for (const [name, f] of Object.entries(t.fields)) {
+    if (f.map) out[name] = {};
+    else if (f.repeated) out[name] = [];
+    else if (isMessageField(f)) out[name] = depth > 2 ? {} : boundaryBody(f.resolvedType, depth + 1);
+    else if (isEnumField(f)) out[name] = 0;
+    else if (f.type === 'string') out[name] = '';
+    else if (f.type === 'bool') out[name] = false;
+    else if (f.type === 'bytes') out[name] = Buffer.alloc(0);
+    else if (SIGNED_INTS.has(f.type)) out[name] = -1;
+    else if (UINT32.has(f.type)) out[name] = 2147483647;
+    else if (UINT64.has(f.type)) out[name] = 9007199254740991;
+    else out[name] = -1;
+  }
+  return out;
+}
 
 export async function buildFixture() {
   const { World } = await import('../../server/src/core/store.ts');
@@ -61,6 +115,11 @@ export async function buildFixture() {
   const spawnsFile = new URL('spawns.json', DATA);
   const SPAWNS = existsSync(spawnsFile) ? JSON.parse(readFileSync(spawnsFile, 'utf8')) : {};
 
+  // 89/997 的 takeLastRawIds：生产由 index.ts 的帧解析器从 C2S 原始帧 field1 string 填入并取后清空
+  // （index.ts:2978-2987）；冒烟直接调 handler，没有帧解析器，故由 primeRawIds() 按号预置真实值。
+  let rawIds = [];
+  const takeLastRawIds = () => { const v = rawIds; rawIds = []; return v; };
+
   // deps 桩：46 个字段全部显式给出「类型正确的空实现」。刻意不复制 index.ts 的业务逻辑——
   // 冒烟只关心 handler 体自身是否崩；但返回值形状必须对（数组/布尔/对象），否则会把
   // 「桩返回 undefined」误报成 handler 的 TypeError。consumeItems 恒 true、addItemToBag 恒 true：
@@ -77,7 +136,7 @@ export async function buildFixture() {
     motaTickNotice: () => false, grantSignItems: noop, springGrantAwards: () => [],
     broadcastGuildState: noop, ctxsOfPlayer: () => [], addCangPinItem: () => true,
     auctionAll: () => world.auction(), auctionPage: () => ({}), broadcastAuction: noop, b4Commit: noop,
-    dailyPush: () => 0, pushRedPoint: noop, pushWalletAll: noop, takeLastRawIds: () => [],
+    dailyPush: () => 0, pushRedPoint: noop, pushWalletAll: noop, takeLastRawIds,
     noteColdStart: noop, pushMountInfo: noop, hjViewPlayer: (p) => ({ ...p }), scenePeersOf: () => [],
     pushBuff: noop, loginBatch: { pushExtend: noop, scheduleLoginBatch: noop }, pushFullPlayerSnapshot: noop,
     guildViews: () => [], boughtFund: () => false, springBag0Snapshot: () => [], springPushBag0Spend: noop,
@@ -101,11 +160,23 @@ export async function buildFixture() {
   player.gold = Math.max(Number(player.gold ?? 0), 1e9);
   player.mounts = [...new Set([...(player.mounts ?? []), COMMON_STR])];
   player.mountLvs = { ...(player.mountLvs ?? {}) };
+  // 997 的「真实值路径」：取 FuWenFuliData 表第一行的真实 id（生产由客户端 C2S_997{str:id} 带上行）。
+  // 存档里该角色 fuwen.total=2674，足够越过 finishConditionPars 的进度门槛，能走到领取成功分支。
+  const { dspFuliRows } = await import('../../server/src/modules/shared/misc/fwdsp.ts');
+  const FULI_ID = dspFuliRows(player)[0]?.id ?? '';
   const pristine = structuredClone(player);
 
   const restore = () => {
     for (const k of Object.keys(player)) delete player[k];
     Object.assign(player, structuredClone(pristine));
+  };
+
+  /** 按号预置 takeLastRawIds 的真实值（89=背包真实 uuid 前 3 个，997=FuWenFuliData 真实 id）。
+   *  其它号清空，避免上一号的值泄漏到下一号（生产里每次 C2S 都会重填/清空）。 */
+  const primeRawIds = (msgId) => {
+    if (msgId === 89) rawIds = (player.items ?? []).map((i) => String(i?.uuid ?? '')).filter(Boolean).slice(0, 3);
+    else if (msgId === 997) rawIds = FULI_ID ? [FULI_ID] : [];
+    else rawIds = [];
   };
 
   const makeCtx = () => {
@@ -138,6 +209,8 @@ export async function buildFixture() {
   const payloadOf = (msgId, variant) => {
     const name = proto.reqName(msgId);
     if (!name) return null;
+    if (variant === 'sparse') return sparseBody(proto.reqType(msgId));
+    if (variant === 'boundary') return boundaryBody(proto.reqType(msgId));
     const body = proto.blank(name);
     if (variant === 'common') fillStrings(body, COMMON_STR);
     return body;
@@ -158,6 +231,6 @@ export async function buildFixture() {
 
   return {
     world, player, routerIds: router.ids(), resolve: (id) => router.get(id),
-    payloadOf, makeCtx, restore, proto, decodeFrame, COMMON_STR,
+    payloadOf, makeCtx, restore, primeRawIds, proto, decodeFrame, COMMON_STR, FULI_ID,
   };
 }
