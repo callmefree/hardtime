@@ -16,7 +16,7 @@ import { registerGuildHandlers } from './modules/guild/index.ts';
 import { registerRechargeGift } from './modules/recharge_gift.ts';
 import { registerActivity } from './modules/activity.ts';
 import { registerTask } from './modules/task.ts';
-import { registerFubenRoom } from './modules/fuben_room.ts';
+import { registerFubenRoom } from './modules/fuben_room/index.ts';
 import { registerCombatScene } from './modules/combat_scene.ts';
 import { registerAuth } from './modules/auth.ts';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
@@ -51,7 +51,7 @@ import {
 import { loadBossPoints, loadTbcBossPoints } from './boss.ts';
 import {
   fcClaimFirstClear, fcQingJiaoClaim, fcQingJiaoClaimAll, fcQingJiaoList, fcYiJianQingJiaoPayload,
-} from './fubenclaim.ts';
+} from './modules/fuben_room/fubenclaim.ts';
 import { lkChatTarget, lkRank, lkSearchFriends } from './lookup.ts';
 import type { LookupPlayer } from './lookup.ts';
 import {
@@ -71,11 +71,11 @@ import {
   ff203Kind, ffAllocApply, ffKuafuExpPayload, ffAllocStateOf, ffFollowTarget, ffMapVerNum, ffMinRoom, ffParse342,
   ff348Plan, ffParse347, ffParse348, ffReadyTeamPayload, ffStartRoomCheck, ffSweepReward, ffZhanlingRedList,
   teamFubenStatusRowsFor, type FfAllocState,
-} from './fubenflow.ts';
+} from './modules/fuben_room/fubenflow.ts';
 import {
   mjMaxCeng, mzAdd, mzEnd, mzRemove, mzStart, mzTeamPayload, partnersPayload, setProgramIndex,
   skillYuShePayload,
-} from './fubenroom.ts';
+} from './modules/fuben_room/fubenroom.ts';
 // 第 171 轮：伙伴技能/魔核方案上场（199 / 1300）
 import { psPayload, psSet } from './partnerslot.ts';
 import {
@@ -193,13 +193,13 @@ import { hjBoxClaim, hjChallengeRow, hjRankPayload, tfClaim, tfShouTongRows } fr
 import { tgClaim, tgKillNote, tgPayload, tgRowOf, tgRows, tgTaskBody } from './tuoguan.ts';
 import { zsClaim, zsPayload, zsPreviewPayload } from './zhushou.ts';
 // 第 168 轮：副本奖励 FubenReward 半族（331 团本额外奖励面板 / 332 领取 / 318 结算面板）
-import { fwClaimKey, fwClaimed, fwDay, fwIsTeamMap, fwMarkClaimed, fwOtherRewardPayload, fwRewardItems, fwSettlePayload } from './fubenewai.ts';
+import { fwClaimKey, fwClaimed, fwDay, fwIsTeamMap, fwMarkClaimed, fwOtherRewardPayload, fwRewardItems, fwSettlePayload } from './modules/fuben_room/fubenewai.ts';
 // 第 189 轮 Batch-A5：副本战利品分配 / 帮派 Boss 结算 / 团本大厅的纯 S2C 推送构造器（见 server/src/fubenpush.ts）
 import {
   fpAllocView, fpAllocationLog, fpAllocationRst, fpAllocationItem, fpAllocationRewards,
   fpHeroDWLoot, fpGuildBossEnd, fpCopyMapSettle, fpRoom, fpTeamFubenStatus,
   fpIsGuildBossMap,
-} from './fubenpush.ts';
+} from './modules/fuben_room/fubenpush.ts';
 // 第 189 轮 Batch-A7：篝火增量 / 魔塔踢人 / 战场公告 / 幻境结算 / 活动关闭 / 副本计时 / 回归任务（见 server/src/actpush7.ts）
 import {
   a7GouLootPayload, a7GouExpPayload, a7MotaKickPayload, a7BfNoticePayload, a7BfMatchEndPayload,
@@ -250,7 +250,7 @@ import { hytAdd, hytClaim, hytHydTick, hytOnAdvert, hytOnCopy, hytOnCost, hytOnG
 import { hgAdd, hgClaim, hgHydTick, hgLoginPanel, hgOnCopy, hgPanel, hgRowBody, hgRowOf, hgSign, hgSignPanel, parseAwards } from './hgact.ts';
 // 第210轮：宝石系统 1961–1977（BaoShi* 14 张表；HOT-only，旧表全部空 ack）
 import { bsActivate, bsDuoForceUnlock, bsDuoPanel, bsDuoRemold, bsDuoRemoldSave, bsDuoUnlock, bsDuoUpgrade, bsGemRefine, bsGrant, bsInlay, bsPanel, bsPartActivate, bsPartRoll, bsPartSave, bsRemove, bsSlotOfGem } from './baoshi.ts';
-import { fsBody, fsDie, fsHit, fsReset } from './fubenstat.ts';
+import { fsBody, fsDie, fsHit, fsReset } from './modules/fuben_room/fubenstat.ts';
 import { alipayActivitiesPayload, alipayPcRewardPayload, dxActivitiesPayload, wxActivitiesPayload } from './platformactivities.ts';
 import { adReceiptPayload, alipayClaim, alipayPcClaim, dxDesktopClaim, wxClubClaim, wxInviteBind, zunxiangPayload as zunxiangListPayload } from './platad.ts';
 import { dspAwardsOf, dspBindInvite, dspChooseVocation, dspDaoshiClaim, dspDaoshiPayload, dspDaoshiProgressPushes, dspDaoshiRowPayload, dspFuliClaim, dspFuliPayload, dspInviteCode, dspInviteCodeValid, dspInvitePayload, dspInvitedCountOf, dspResolveCode } from './fwdsp.ts';
@@ -293,7 +293,7 @@ import { qdClaim, qdInfoPayload } from './qiriqiandao.ts';
 // 第 154 轮：SMshopInfo 商店信息族 228/994/2031 + QDInfo 2131
 import { payload228, payload994, payload2031, fuwenRedPayload } from './smshopinfo.ts';
 import { zlShopApply } from './zhanlingshop.ts';
-import { npcStatusPayload } from './fubennpc.ts';
+import { npcStatusPayload } from './modules/fuben_room/fubennpc.ts';
 // 第 155 轮：职业基金 CareerStation 931/932 + 累充 LeiChong 1091/1092/1093
 import { cfEndNotice, cfInfoPayload, cfClaim, cfReset } from './careerfund.ts';
 import { lcInfoPayload, lcClaimDay, lcClaimSum } from './leichong.ts';

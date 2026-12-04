@@ -19,7 +19,7 @@
  *   - 伙伴 id 必须属于 rooms.partnerCatalog()（S2C_327/974 下发的就是这批 id）。
  */
 import { partnerCatalog } from './rooms.ts';
-import { setProgramIndex } from './fubenroom.ts';
+import { setProgramIndex } from './modules/fuben_room/fubenroom.ts';
 import type { PlayerRecord } from './store.ts';
 
 /** 方案序号上限：客户端 fanganList 目前 2 条（1/2），跨服竞技场 645/973 收 1..9，这里统一放宽到 0..9。 */

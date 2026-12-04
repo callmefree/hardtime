@@ -24,7 +24,7 @@ const report = (tag) => {
 };
 
 if (UNIT) {
-  const F = await import('../server/src/fubenroom.ts');
+  const F = await import('../server/src/modules/fuben_room/fubenroom.ts');
   const R = await import('../server/src/rooms.ts');
   const p = { id: 'test1', name: 'test1', accountId: 'test1', lv: 51, vocation: 1, sex: 1, items: [], money: 0, gold: 0, skills: [] };
   const cat = R.partnerCatalog();

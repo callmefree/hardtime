@@ -36,7 +36,7 @@ const checks = [];
 const ck = (name, cond, extra = '') => checks.push([name, !!cond, extra]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const F = await import(T('server/src/fubenflow.ts'));
+const F = await import(T('server/src/modules/fuben_room/fubenflow.ts'));
 
 /** 夹具口径（与 run-teamfuben-unlock-e2e.sh 的注入一致）：lv60 / 装等 64（4×159 + 6×1）/ tbcLv 0。 */
 const state = (o = {}) => ({ lv: 0, tbcLv: 0, equipLv: 0, clears: {}, ...o });

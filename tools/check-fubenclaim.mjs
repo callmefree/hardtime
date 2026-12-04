@@ -13,7 +13,7 @@ import {
   fcQingJiaoClaim, fcQingJiaoClaimAll, fcQingJiaoList, fcYiJianQingJiaoList,
   fcYiJianQingJiaoPayload, fcBossDropsOf, fcMapIds, fcIsLegalBoss, fcIsLegalMap,
   fcFirstClearKey, fcQingJiaoKey, fcPrimeTable, fcClearTables,
-} from '../server/src/fubenclaim.ts';
+} from '../server/src/modules/fuben_room/fubenclaim.ts';
 
 let pass = 0;
 const fails = [];

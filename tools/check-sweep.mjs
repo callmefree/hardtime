@@ -19,7 +19,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let pass = 0, fail = 0;
 const t = (name, cond, extra) => { if (cond) pass++; else { fail++; console.log('FAIL ' + name + (extra ? ' :: ' + extra : '')); } };
 
-const ff = await import('../server/src/fubenflow.ts');
+const ff = await import('../server/src/modules/fuben_room/fubenflow.ts');
 const fbf = await import('../server/src/fbfree.ts');
 
 /* ---------------------------------------------------------------- 单元段 */
@@ -62,7 +62,7 @@ t('源码 314 推 315 与 202', codeOnly.includes('ctx.push(315') && codeOnly.in
 t('源码 314 拒绝时只回 code（ackCode(...,-1,...)）', codeOnly.includes('ackCode(ctx, 314, -1, uuid)'));
 const fbSrc = readFileSync('server/src/fbfree.ts', 'utf8');
 t('源码 fbFreeGate 只读（体内无 fbFreeConsume）', fbSrc.slice(fbSrc.indexOf('export function fbFreeGate')).split('export function')[0].includes('fbFreeConsume') === false);
-const fwSrc = readFileSync('server/src/fubenflow.ts', 'utf8');
+const fwSrc = readFileSync('server/src/modules/fuben_room/fubenflow.ts', 'utf8');
 const fwBody = fwSrc.slice(fwSrc.indexOf('export function ffSweepReward'));
 t('源码 ffSweepReward 缺键返回 null 且不兜底', fwBody.includes('return null;') && !fwBody.slice(0, 900).includes('I0050001'));
 

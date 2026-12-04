@@ -27,7 +27,7 @@
 import { readFileSync } from 'node:fs';
 
 const SEP = '`';
-const CONFIG_DIR = new URL('../data/config/', import.meta.url);
+const CONFIG_DIR = new URL('../../../data/config/', import.meta.url);
 const BOSS_TABLE = 'FubenBossConfig.txt';
 const MAP_TABLE = 'MapConfig.txt';
 const FUBEN_TABLE = 'FubenConfig.txt';

@@ -13,7 +13,7 @@ const ck = (name, ok, extra = '') => checks.push([name, !!ok, extra]);
 
 if (UNIT) {
   const S = await import('../server/src/scene.ts');
-  const F = await import('../server/src/fubenewai.ts');
+  const F = await import('../server/src/modules/fuben_room/fubenewai.ts');
 
   S.sceneReset();
   const sc1 = S.sceneEnsure('fmj1001#r:r1', 'fmj1001', 'room');

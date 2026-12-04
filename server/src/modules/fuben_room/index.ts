@@ -6,12 +6,12 @@
 // broadcastCopyViewAt / maybeLaunchRoom 等；两模块互不 import，共享能力一律走 core/deps.ts。
 // 迁移纪律：处理器体逐字搬运（共享能力经 register 注入、沿用原符号名），逻辑/数值/发包顺序未动。
 // 1833 重复键：只搬生效项（原 index.ts 表内第 2 处），第 1 处死代码在本次迁移中删除（对象字面量 last-wins，不可达）。
-import { type Handler } from '../core/types.ts';
-import type { ServerDeps } from '../core/deps.ts';
-import { registerHandlers } from '../core/router.ts';
-import { a7GuildLongPopPayload, a7MotaKickPayload } from '../actpush7.ts';
-import { b4MotaLuanRuAmount } from '../b4misc.ts';
-import { bfEnterScene, bfKillPayload } from '../bfscene.ts';
+import { type Handler } from '../../core/types.ts';
+import type { ServerDeps } from '../../core/deps.ts';
+import { registerHandlers } from '../../core/router.ts';
+import { a7GuildLongPopPayload, a7MotaKickPayload } from '../../actpush7.ts';
+import { b4MotaLuanRuAmount } from '../../b4misc.ts';
+import { bfEnterScene, bfKillPayload } from '../../bfscene.ts';
 import {
   boxListBody,
   copyViewBody,
@@ -21,7 +21,7 @@ import {
   seasonBody,
   teamFubenBody,
   type ScenePeer,
-} from '../copyscene.ts';
+} from '../../copyscene.ts';
 import {
   dmjAchClaim,
   dmjAchPayload,
@@ -30,15 +30,15 @@ import {
   dmjRankPayload,
   dmjReadyMs,
   dmjWeekPayload,
-} from '../damijing.ts';
-import { fbFreeConsume, fbFreeGate } from '../fbfree.ts';
+} from '../../damijing.ts';
+import { fbFreeConsume, fbFreeGate } from '../../fbfree.ts';
 import {
   fcClaimFirstClear,
   fcQingJiaoClaim,
   fcQingJiaoClaimAll,
   fcQingJiaoList,
   fcYiJianQingJiaoPayload,
-} from '../fubenclaim.ts';
+} from './fubenclaim.ts';
 import {
   fwClaimKey,
   fwClaimed,
@@ -48,7 +48,7 @@ import {
   fwOtherRewardPayload,
   fwRewardItems,
   fwSettlePayload,
-} from '../fubenewai.ts';
+} from './fubenewai.ts';
 import {
   ff348Plan,
   ffAllocApply,
@@ -64,8 +64,8 @@ import {
   ffSweepReward,
   ffZhanlingRedList,
   teamFubenStatusRowsFor,
-} from '../fubenflow.ts';
-import { npcStatusPayload } from '../fubennpc.ts';
+} from './fubenflow.ts';
+import { npcStatusPayload } from './fubennpc.ts';
 import {
   fpAllocView,
   fpAllocationItem,
@@ -77,7 +77,7 @@ import {
   fpIsGuildBossMap,
   fpRoom,
   fpTeamFubenStatus,
-} from '../fubenpush.ts';
+} from './fubenpush.ts';
 import {
   mjMaxCeng,
   mzAdd,
@@ -88,10 +88,10 @@ import {
   partnersPayload,
   setProgramIndex,
   skillYuShePayload,
-} from '../fubenroom.ts';
-import { fsBody } from '../fubenstat.ts';
-import { gmSweepCheck } from '../gmisc.ts';
-import { glDmgOf, glSceneOfMap } from './guild/guildlong.ts';
+} from './fubenroom.ts';
+import { fsBody } from './fubenstat.ts';
+import { gmSweepCheck } from '../../gmisc.ts';
+import { glDmgOf, glSceneOfMap } from '../guild/guildlong.ts';
 import {
   hjEnter,
   hjInfoPayload,
@@ -110,11 +110,11 @@ import {
   hjTeamOf,
   hjToggleGuildAtt,
   hjXianPayload,
-} from '../hjzc.ts';
-import { hjFloorOf, hjMonsterPayload } from '../huanjing.ts';
-import { mhWordBossPayload } from '../mainuihand.ts';
-import { getMap } from '../maps.ts';
-import { hjParseJoin, hjValidMap } from '../miscact.ts';
+} from '../../hjzc.ts';
+import { hjFloorOf, hjMonsterPayload } from '../../huanjing.ts';
+import { mhWordBossPayload } from '../../mainuihand.ts';
+import { getMap } from '../../maps.ts';
+import { hjParseJoin, hjValidMap } from '../../miscact.ts';
 import {
   MOTA_NOTICE_JOIN_OK,
   MOTA_NOTICE_JOIN_REJECT,
@@ -132,12 +132,12 @@ import {
   motaSign,
   motaStateOf,
   motaTeamPayload,
-} from '../mota.ts';
-import { mpJoin, mpLeave } from '../multiplayer.ts';
-import { mzStatPayload } from '../mzstat.ts';
-import { psSet } from '../partnerslot.ts';
-import { applyExp, attrsOf } from '../progress.ts';
-import { isHot } from '../proto.ts';
+} from '../../mota.ts';
+import { mpJoin, mpLeave } from '../../multiplayer.ts';
+import { mzStatPayload } from '../../mzstat.ts';
+import { psSet } from '../../partnerslot.ts';
+import { applyExp, attrsOf } from '../../progress.ts';
+import { isHot } from '../../proto.ts';
 import {
   addRobotToRoom,
   allRooms,
@@ -158,11 +158,11 @@ import {
   roomPayload,
   setFollow,
   setReadyOf,
-} from '../rooms.ts';
-import { roomPeers } from '../roomsync.ts';
-import { isVirtualItem } from '../shop.ts';
-import { type PlayerRecord } from '../store.ts';
-import { strenBonus } from '../strengthen.ts';
+} from '../../rooms.ts';
+import { roomPeers } from '../../roomsync.ts';
+import { isVirtualItem } from '../../shop.ts';
+import { type PlayerRecord } from '../../store.ts';
+import { strenBonus } from '../../strengthen.ts';
 import {
   tfbMatchCancel,
   tfbMatchStart,
@@ -170,7 +170,7 @@ import {
   tfbReadyMs,
   tfbSetProgram,
   tfbStatusPayload,
-} from '../teamfb.ts';
+} from '../../teamfb.ts';
 import {
   tbDonate,
   tbGiftClaim,
@@ -184,7 +184,7 @@ import {
   tbSignPayload,
   tbTaskClaim,
   tbZhanlingClaim,
-} from '../tuanben.ts';
+} from '../../tuanben.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
 let ackCode = null as unknown as ServerDeps['ackCode'];

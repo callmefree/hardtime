@@ -13,7 +13,7 @@
 // 诚实边界：本地服务端没有真实战斗结算，伤害数字是按战力/等级推导的确定性合成值（同一玩家多次请求一致），
 // 不写背包、不发奖励；技能 id 取 SkillData 里该职业的第一批 id（客户端会再拼 "001" 查 realId）。
 import { readFileSync } from 'node:fs';
-import { mzTeamPayload } from './fubenroom.ts';
+import { mzTeamPayload } from './modules/fuben_room/fubenroom.ts';
 import { getMonster, type MonsterDef } from './monsters.ts';
 import type { PlayerRecord } from './store.ts';
 

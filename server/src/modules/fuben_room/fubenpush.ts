@@ -25,17 +25,17 @@
 import { readFileSync } from 'node:fs';
 import { ffPicksOfRow, teamFubenIds, type FfAllocState, type FfAllocPick } from './fubenflow.ts';
 import { fwIsTeamMap, fwRewardItems, fwSettlePayload } from './fubenewai.ts';
-import { getItem } from './items.ts';
-import { fubenRowOf } from './copyscene.ts';
-import { gbHarmOf } from './modules/guild/guildbossharm.ts';
-import { isHot } from './proto.ts';
-import { groupInfoOf, roomPayload, type RoomState } from './rooms.ts';
-import { playerMsgOf, viewPlayerOf } from './playerview.ts';
-import type { PlayerRecord } from './store.ts';
+import { getItem } from '../../items.ts';
+import { fubenRowOf } from '../../copyscene.ts';
+import { gbHarmOf } from '../guild/guildbossharm.ts';
+import { isHot } from '../../proto.ts';
+import { groupInfoOf, roomPayload, type RoomState } from '../../rooms.ts';
+import { playerMsgOf, viewPlayerOf } from '../../playerview.ts';
+import type { PlayerRecord } from '../../store.ts';
 
 const SEP = String.fromCharCode(96);
-const CONFIG_DIR = new URL('../data/config/', import.meta.url);
-const DATA_DIR = new URL('../data/', import.meta.url);
+const CONFIG_DIR = new URL('../../../data/config/', import.meta.url);
+const DATA_DIR = new URL('../../../data/', import.meta.url);
 
 export type FpReason =
   | 'no-table' | 'no-player' | 'no-room' | 'unknown-map' | 'no-data'

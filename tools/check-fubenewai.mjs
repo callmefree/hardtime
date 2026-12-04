@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 const UNIT = process.argv.includes('--unit');
 const sleep0 = (ms) => new Promise((r) => setTimeout(r, ms));
 if (UNIT) {
-  const fw = await import('../server/src/fubenewai.ts');
+  const fw = await import('../server/src/modules/fuben_room/fubenewai.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const fake = (o) => ({ id: 'p1', accountId: 'test1', lv: 51, name: 'n', vocation: 1, items: [], skills: [], cards: {}, mounts: [], ...o });

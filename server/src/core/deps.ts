@@ -15,7 +15,7 @@ import type { ItemRecord, MailRecord, PlayerRecord, World } from '../store.ts';
 import type { RoomState } from '../rooms.ts';
 import type { CopyViewBody, CopyViewOpts } from '../copyscene.ts';
 import type { MonsterState } from '../scene.ts';
-import type { FfAllocState } from '../fubenflow.ts';
+import type { FfAllocState } from '../modules/fuben_room/fubenflow.ts';
 import type { MotaPeer } from '../mota.ts';
 import type { GjRun } from '../tuoguanstate.ts';
 import type { MotaState } from '../mota.ts';

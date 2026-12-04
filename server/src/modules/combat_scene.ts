@@ -78,8 +78,8 @@ import { combatStatsOf, rollPlayerAttack } from '../combatstat.ts';
 import { fubenRowOf } from '../copyscene.ts';
 import { ATT } from '../core/attrs.ts';
 import { type Ctx } from '../core/types.ts';
-import { fwIsTeamMap } from '../fubenewai.ts';
-import { fsHit } from '../fubenstat.ts';
+import { fwIsTeamMap } from './fuben_room/fubenewai.ts';
+import { fsHit } from './fuben_room/fubenstat.ts';
 import {
   gbAddDamage,
   gbListBody,

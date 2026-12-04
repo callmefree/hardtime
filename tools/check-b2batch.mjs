@@ -22,7 +22,7 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const F = await import('../server/src/fubenclaim.ts');
+  const F = await import('../server/src/modules/fuben_room/fubenclaim.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   // 324 首杀账本

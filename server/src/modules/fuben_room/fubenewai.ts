@@ -30,10 +30,10 @@
  *     不等于「Boss 全灭实时结算」；rlt 恒 0、retry/retryStatus 恒 0。
  */
 import { readFileSync } from 'node:fs';
-import { fubenRowOf } from './copyscene.ts';
-import { tfbIsTeamMap } from './teamfb.ts';
-import { tbItems } from './tuanben.ts';
-import type { PlayerRecord } from './store.ts';
+import { fubenRowOf } from '../../copyscene.ts';
+import { tfbIsTeamMap } from '../../teamfb.ts';
+import { tbItems } from '../../tuanben.ts';
+import type { PlayerRecord } from '../../store.ts';
 
 const SEP = String.fromCharCode(96);
 
@@ -50,7 +50,7 @@ function bossMap(): Map<string, FwBossRow> {
   if (_boss) return _boss;
   _boss = new Map();
   try {
-    const lines = readFileSync(new URL('../data/config/FubenBossConfig.txt', import.meta.url).pathname, 'utf8').split('\n');
+    const lines = readFileSync(new URL('../../../data/config/FubenBossConfig.txt', import.meta.url).pathname, 'utf8').split('\n');
     const head = (lines[0] ?? '').split(SEP).map((s) => s.trim());
     const iId = head.indexOf('id');
     const iMap = head.indexOf('mapId');

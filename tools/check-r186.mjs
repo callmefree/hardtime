@@ -23,7 +23,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (UNIT) {
   const G = await import('../server/src/modules/guild/guild.ts');
   const S = await import('../server/src/smshopinfo.ts');
-  const N = await import('../server/src/fubennpc.ts');
+  const N = await import('../server/src/modules/fuben_room/fubennpc.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const rows = G.familyUpRows();

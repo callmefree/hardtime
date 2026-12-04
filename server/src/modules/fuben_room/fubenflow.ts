@@ -40,7 +40,7 @@
 import { readFileSync } from 'node:fs';
 
 const SEP = String.fromCharCode(96);
-const CONFIG_DIR = new URL('../data/config/', import.meta.url);
+const CONFIG_DIR = new URL('../../../data/config/', import.meta.url);
 
 /* ------------------------------------------------------------------ 配表层 */
 
@@ -970,7 +970,7 @@ let sweepTable: Record<string, unknown> | null = null;
 function sweepRaw(): Record<string, unknown> {
   if (sweepTable) return sweepTable;
   try {
-    sweepTable = JSON.parse(readFileSync(new URL('../data/fuben.json', import.meta.url), 'utf8')) as Record<string, unknown>;
+    sweepTable = JSON.parse(readFileSync(new URL('../../../data/fuben.json', import.meta.url), 'utf8')) as Record<string, unknown>;
   } catch {
     sweepTable = {};
   }

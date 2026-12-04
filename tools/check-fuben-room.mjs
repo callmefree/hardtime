@@ -14,7 +14,7 @@ const UNIT = process.argv.includes('--unit');
 
 // ---- 纯逻辑单测：大秘境层数 / 伙伴方案 / 木桩队伍 ----
 if (UNIT) {
-  const F = await import('../server/src/fubenroom.ts');
+  const F = await import('../server/src/modules/fuben_room/fubenroom.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const player = { id: 'p1', name: '甲', lv: 10, race: 1, vocation: 1, sex: 1, items: [], skills: [], cards: {}, mounts: [] };

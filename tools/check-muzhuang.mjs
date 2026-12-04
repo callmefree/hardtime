@@ -6,7 +6,7 @@ import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
 const UNIT = process.argv.includes('--unit');
 if (UNIT) {
-  const fr = await import('../server/src/fubenroom.ts');
+  const fr = await import('../server/src/modules/fuben_room/fubenroom.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const p = { id: 'p1', accountId: 'test1', lv: 51, name: 'n', vocation: 1, race: 1, sex: 1, items: [], skills: [], cards: {}, mounts: [] };

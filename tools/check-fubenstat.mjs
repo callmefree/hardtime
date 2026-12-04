@@ -1,7 +1,7 @@
 // tools/check-fubenstat.mjs — 第 197 轮 副本伤害统计 340 单元探针。
 // 纯逻辑：非副本图不记 / 进图复位 / 伤害与 BOSS 伤害累加 / 死亡计数 / fsBody 分组与过滤。
 // 用法：node --experimental-strip-types tools/check-fubenstat.mjs --unit
-const m = await import('../server/src/fubenstat.ts');
+const m = await import('../server/src/modules/fuben_room/fubenstat.ts');
 
 let pass = 0, fail = 0;
 const t = (name, cond, extra) => { if (cond) pass++; else { fail++; console.log('FAIL ' + name + (extra ? ' :: ' + extra : '')); } };

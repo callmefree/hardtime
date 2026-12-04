@@ -112,7 +112,7 @@ if (variants.size !== 1) {
 const official = variants.size ? [...variants.values()][0].list : [];
 
 // ---- 我方（真代码路径）----
-const M = await import('../server/src/fubenflow.ts');
+const M = await import('../server/src/modules/fuben_room/fubenflow.ts');
 const mine = M.teamFubenStatusRows();
 
 ck('官方行数 == 我方 teamFubenStatusRows() 行数', official.length === mine.length,

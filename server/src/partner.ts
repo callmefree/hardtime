@@ -21,7 +21,7 @@
 //   ③ 方案序号 1 基（客户端 getCustomProgramName 用 intValue 匹配后显示 strValue）。
 import type { PlayerRecord } from './store.ts';
 import { partnerCatalog, partnerPlayers } from './rooms.ts';
-import { programIndexOf, setProgramIndex } from './fubenroom.ts';
+import { programIndexOf, setProgramIndex } from './modules/fuben_room/fubenroom.ts';
 
 /** 幻境每队可带伙伴数（3 个佣兵里挑 2 个）；世界 Boss 的 partnerNum 见 shiJieBossData.txt = 2。 */
 export const PK_MAX_HJ = 2;

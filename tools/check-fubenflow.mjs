@@ -22,7 +22,7 @@ if (!UNIT) {  console.log("check-fubenflow: 需要 --unit 才跑单元测试");
   process.exit(0);
 }
 
-const M = await import("../server/src/fubenflow.ts");
+const M = await import("../server/src/modules/fuben_room/fubenflow.ts");
 
 const checks = [];
 const ck = (name, cond) => checks.push([name, !!cond]);

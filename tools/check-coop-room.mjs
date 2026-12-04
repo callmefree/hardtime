@@ -13,7 +13,7 @@ const ck = (name, ok, extra = '') => checks.push([name, !!ok, extra]);
 if (UNIT) {
   const R = await import('../server/src/rooms.ts');
   const C = await import('../server/src/copyscene.ts');
-  const F = await import('../server/src/fubenflow.ts');
+  const F = await import('../server/src/modules/fuben_room/fubenflow.ts');
   const T = await import('../server/src/teamfb.ts');
 
   const p1 = { id: 'p1', name: '甲', lv: 65, vocation: 1, sex: 1 };

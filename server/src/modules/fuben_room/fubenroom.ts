@@ -28,15 +28,15 @@
  *   · 大秘境层数上限取 FubenConfig.maxCeng；客户端用「maxCeng 非空」判断是否大秘境房。
  */
 import { readFileSync } from 'node:fs';
-import { partnerCatalog, partnerPlayers } from './rooms.ts';
-import { viewPlayerOf } from './playerview.ts';
-import type { PlayerRecord } from './store.ts';
+import { partnerCatalog, partnerPlayers } from '../../rooms.ts';
+import { viewPlayerOf } from '../../playerview.ts';
+import type { PlayerRecord } from '../../store.ts';
 
 const SEP = String.fromCharCode(96);
 
 /** 读配置表：\r\n 归一 + 跳两行表头 + 反引号切列（与 bank.ts/mounts.ts 同款私有实现）。 */
 function readTable(name: string): string[][] {
-  const text = readFileSync(new URL('../data/config/' + name, import.meta.url), 'utf8');
+  const text = readFileSync(new URL('../../../data/config/' + name, import.meta.url), 'utf8');
   return text
     .replace(/\r\n/g, '\n')
     .split('\n')
