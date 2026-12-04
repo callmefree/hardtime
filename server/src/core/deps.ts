@@ -9,7 +9,7 @@
 //
 // 约束：本文件不允许 import 任何 server/src 下的实现文件（只用 import type），否则依赖图会
 // 从「modules -> core <- index」退化成「modules <-> index」。
-import type { Ctx, ReqBody, SpawnPoint } from './types.ts';
+import type { Ctx, SpawnPoint } from './types.ts';
 import type { ItemRecord, PlayerRecord, World } from './store.ts';
 import type { RoomState } from '../modules/shared/room/rooms.ts';
 import type { CopyViewBody } from '../modules/shared/fuben/copyscene.ts';
@@ -20,7 +20,6 @@ import type { GjRun } from '../modules/tuoguan/tuoguanstate.ts';
 import type { MotaState } from '../modules/shared/guild/mota.ts';
 import type { Listing } from '../modules/shop/auction.ts';
 import type { B4Result } from '../modules/shared/misc/b4misc.ts';
-import type { GlScene } from '../modules/guild/guildlong.ts';
 
 /** 服务端在启动时注入给每个模块的共享能力集合（只增不改语义；新增字段必须同步 index.ts 的构造点）。 */
 export interface ServerDeps {
@@ -118,31 +117,7 @@ export interface ServerDeps {
   pushExtend(ctx: Ctx): void;
   /** 全量玩家快照（换装/装扮后整体重推 S2C_4 增量）。 */
   pushFullPlayerSnapshot(ctx: Ctx): void;
-  // ── Batch 3A / guild 起用：公会扇出、公会龙/矿战/战场房间、官职变更 ──────────────
-  /** 公会龙（GuildLong）状态扇出；scene 区分 long（公会龙）/ ult（终极 BOSS）。 */
-  broadcastGuildLong(guildId: string, scene: GlScene, trigger: Ctx): void;
-  /** 公会矿战状态扇出。 */
-  broadcastGuildMine(guildId: string, trigger: Ctx): void;
-  /** 公会战场房间/踢人扇出（kind 决定是推房间还是踢人；kickedId 只在 kick 时有值）。 */
-  broadcastGuildRoomDetail(guildId: string, scene: GlScene, kind: 'room' | 'kick', trigger: Ctx, kickedId?: string): void;
-  /** 公会战状态扇出。 */
-  broadcastGuildWar(guildId: string, trigger: Ctx): void;
-  /** 官职变更：落库 + 扇出（posRaw 按客户端语义夹取）。 */
-  changeGuildRank(ctx: Ctx, msgId: number, uuid: number, targetId: string, posRaw: number): void;
-  /** 公会龙「周围玩家」查询回包（msgId 决定推 1634/1814）。 */
-  glAroundReq(scene: GlScene, msgId: number, d: ReqBody, ctx: Ctx, uuid: number): void;
-  /** 公会龙入场（join）。 */
-  glJoinReq(scene: GlScene, msgId: number, d: ReqBody, ctx: Ctx, uuid: number): void;
-  /** 公会龙踢人。 */
-  glKickReq(scene: GlScene, msgId: number, d: ReqBody, ctx: Ctx, uuid: number): void;
-  /** 公会龙伙伴上场/下场（add=true 加，false 移除）。 */
-  glPartnerReq(scene: GlScene, msgId: number, d: ReqBody, ctx: Ctx, uuid: number, add: boolean): void;
-  /** 公会龙退出。 */
-  glQuitReq(scene: GlScene, msgId: number, d: ReqBody, ctx: Ctx, uuid: number): void;
-  /** 公会龙房间信息（房间/成员/准备态）。 */
-  glRoomReq(scene: GlScene, msgId: number, d: ReqBody, ctx: Ctx, uuid: number): void;
-  /** 公会龙开战。 */
-  glStartReq(scene: GlScene, msgId: number, d: ReqBody, ctx: Ctx, uuid: number): void;
+  // ── Batch 3A / guild 起用：公会成员视图（公会域内部能力已下沉 modules/guild） ──
   /** 公会成员视图（真实档案 + 在线标记），扇出与列表共用。 */
   guildViews(ctx: Ctx): Record<string, unknown>[];
   /** 离线替代：等级达到该基金最低档要求即视为已购买。 */
