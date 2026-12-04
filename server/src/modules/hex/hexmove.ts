@@ -31,8 +31,8 @@
 //   ④ 布阵只落档（1994 回读），不参与 2000 开战的战力计算。
 import type { PlayerRecord } from '../../core/store.ts';
 import { gmConst } from '../guild/guildmine.ts';
-import { partnerCatalog } from '../shared/rooms.ts';
-import type { RoomRobot } from '../shared/rooms.ts';
+import { partnerCatalog } from '../shared/room/rooms.ts';
+import type { RoomRobot } from '../shared/room/rooms.ts';
 import { viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
 import { hexStateOf, hexTiliNow } from './hexfield.ts';
 

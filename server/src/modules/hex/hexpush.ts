@@ -52,7 +52,7 @@ import {
   hexSkillPayload,
 } from './hexfield.ts';
 import { hexTeamOf, hexTeamPayload } from './hexmove.ts';
-import { partnerCatalog } from '../shared/rooms.ts';
+import { partnerCatalog } from '../shared/room/rooms.ts';
 
 /** 合成建筑目录（官方建筑表缺失，见文件头诚实边界 ①） */
 export interface HexBuilding {

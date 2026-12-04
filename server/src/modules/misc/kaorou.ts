@@ -26,7 +26,7 @@
 //   4. state 是 3 条 Int2StrMsg，下标 = 烤位序号：intValue2 = 1/2/3 对应客户端绿/蓝/红三种文案，
 //      strValue = 该烤位占领者 playerId（空串表示无人，客户端点击只在非空时才发 1901）。
 import { readFileSync } from 'node:fs';
-import { partnerCatalog, partnerPlayers } from '../shared/rooms.ts';
+import { partnerCatalog, partnerPlayers } from '../shared/room/rooms.ts';
 import { playerMsgOf, viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
 import type { PlayerRecord } from '../../core/store.ts';
 import { clCombatLogListOf, type ClCombatLogList } from '../shared/combat/combatlog.ts';

@@ -22,7 +22,7 @@ if (UNIT) {
   ck('playerMsg vocation 数字', typeof v0.vocation === 'number' && v0.vocation > 0);
   ck('playerMsg touxiangId 字符串', typeof v0.touxiangId === 'string');
   ck('playerMsg touxiangKuangId 字符串', typeof v0.touxiangKuangId === 'string');
-  const partner = (await import('../server/src/modules/shared/rooms.ts')).partnerCatalog()[0];
+  const partner = (await import('../server/src/modules/shared/room/rooms.ts')).partnerCatalog()[0];
   ck('partner 存在', !!partner?.gid);
   ck('mzAdd 合法', fr.mzAdd(p, partner.gid) === true);
   ck('mzAdd 幂等', fr.mzAdd(p, partner.gid) === true && fr.mzTeamPayload(p).playerInfo.length === 2);

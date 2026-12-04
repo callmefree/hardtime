@@ -12,7 +12,7 @@
 import WebSocket from 'ws';
 import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
-import { partnerCatalog } from '../server/src/modules/shared/rooms.ts';
+import { partnerCatalog } from '../server/src/modules/shared/room/rooms.ts';
 
 const UNIT = process.argv.includes('--unit');
 

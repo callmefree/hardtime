@@ -29,7 +29,7 @@ import { getItem } from '../../core/items.ts';
 import { fubenRowOf } from '../shared/copyscene.ts';
 import { gbHarmOf } from '../guild/guildbossharm.ts';
 import { isHot } from '../../core/proto.ts';
-import { groupInfoOf, roomPayload, type RoomState } from '../shared/rooms.ts';
+import { groupInfoOf, roomPayload, type RoomState } from '../shared/room/rooms.ts';
 import { playerMsgOf, viewPlayerOf } from '../../core/playerview.ts';
 import type { PlayerRecord } from '../../core/store.ts';
 

@@ -29,7 +29,7 @@
  * rb-tf-* 佣兵），没有真实跨服匹配；startedAt 只用于把 canReady 置 0，不驱动任何战斗。
  */
 import { readFileSync } from 'node:fs';
-import { partnerCatalog, partnerPlayers } from '../shared/rooms.ts';
+import { partnerCatalog, partnerPlayers } from '../shared/room/rooms.ts';
 import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);

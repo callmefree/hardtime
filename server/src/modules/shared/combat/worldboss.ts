@@ -33,7 +33,7 @@
 import fs from 'node:fs';
 import type { PlayerRecord } from '../../../core/store.ts';
 import { viewPlayerOf, zhanliOf } from '../../../core/playerview.ts';
-import { partnerPlayers } from '../rooms.ts';
+import { partnerPlayers } from '../room/rooms.ts';
 import { PK_WB_KEY, pkTeamViewPlayers } from '../../skill_talent/partner.ts';
 
 const SEP = '\u0060';

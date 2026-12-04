@@ -158,8 +158,8 @@ import {
   roomPayload,
   setFollow,
   setReadyOf,
-} from '../shared/rooms.ts';
-import { roomPeers } from '../shared/roomsync.ts';
+} from '../shared/room/rooms.ts';
+import { roomPeers } from '../shared/room/roomsync.ts';
 import { isVirtualItem } from '../shared/shop.ts';
 import { type PlayerRecord } from '../../core/store.ts';
 import { strenBonus } from '../shared/equip/strengthen.ts';

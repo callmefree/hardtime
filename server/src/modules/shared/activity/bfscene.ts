@@ -27,7 +27,7 @@
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from '../../../core/store.ts';
 import { viewPlayerOf } from '../../../core/playerview.ts';
-import { partnerPlayers } from '../rooms.ts';
+import { partnerPlayers } from '../room/rooms.ts';
 import { bfInfo, bfConstNums } from './battlefront.ts';
 
 /** 据点漂移与资源增长的节拍（秒）。客户端只读 leftime 倒计时，不感知这个节拍。 */

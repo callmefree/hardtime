@@ -14,7 +14,7 @@ const UNIT = process.argv.includes('--unit');
 
 // ---- 纯逻辑单测：房间状态机（不需要服务进程） ----
 if (UNIT) {
-  const R = await import('../server/src/modules/shared/rooms.ts');
+  const R = await import('../server/src/modules/shared/room/rooms.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const leader = { id: 'p1', name: '队长', lv: 10, vocation: 1, sex: 1 };

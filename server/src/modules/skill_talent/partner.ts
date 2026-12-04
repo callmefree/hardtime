@@ -20,7 +20,7 @@
 //   ② 只接受 partnerCatalog() 里存在的伙伴 id，其余一律 code=-1（客户端拿 id 反查不到会崩）；
 //   ③ 方案序号 1 基（客户端 getCustomProgramName 用 intValue 匹配后显示 strValue）。
 import type { PlayerRecord } from '../../core/store.ts';
-import { partnerCatalog, partnerPlayers } from '../shared/rooms.ts';
+import { partnerCatalog, partnerPlayers } from '../shared/room/rooms.ts';
 import { programIndexOf, setProgramIndex } from '../fuben_room/fubenroom.ts';
 
 /** 幻境每队可带伙伴数（3 个佣兵里挑 2 个）；世界 Boss 的 partnerNum 见 shiJieBossData.txt = 2。 */

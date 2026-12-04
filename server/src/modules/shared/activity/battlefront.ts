@@ -31,7 +31,7 @@
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from '../../../core/store.ts';
 import { viewPlayerOf, zhanliOf } from '../../../core/playerview.ts';
-import { partnerPlayers } from '../rooms.ts';
+import { partnerPlayers } from '../room/rooms.ts';
 
 const SEP = '\u0060';
 

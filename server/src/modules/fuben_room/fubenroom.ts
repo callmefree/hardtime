@@ -28,7 +28,7 @@
  *   · 大秘境层数上限取 FubenConfig.maxCeng；客户端用「maxCeng 非空」判断是否大秘境房。
  */
 import { readFileSync } from 'node:fs';
-import { partnerCatalog, partnerPlayers } from '../shared/rooms.ts';
+import { partnerCatalog, partnerPlayers } from '../shared/room/rooms.ts';
 import { viewPlayerOf } from '../../core/playerview.ts';
 import type { PlayerRecord } from '../../core/store.ts';
 
