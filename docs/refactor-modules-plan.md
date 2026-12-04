@@ -1435,4 +1435,326 @@ modules-wiring → negcode 收尾 → wallet-attrs → sweep 组（sweep+quickba
 
 **遗留**：①X 类 16 个待用户批准删除（§21.15）；②`roadmap.mjs` 的 14 处死路径需修或退役；③跨服 42/43 解冻后再按 §21.7 方案 3 改 `check-cross42-guard`；④`check-actpush` 的 tab 实参只有行为测试覆盖（已登记）。
 
+## 22. P5 设计（只出方案，不改 server/src）—— r341 Batch 8A
 
+> 本节是**方案**，不是施工记录：r341 只修了 `tools/roadmap.mjs` 的 14 处死路径（§21.18 遗留②）并新增本文档，`server/src` 零改动。
+> 数据来源：三只**只读**子代理并行实测（`deps-audit` / `ishot-audit` / `state-store-audit`），脚本与原始 JSON 全在 `/workspace/.tmp/r341-p5/`（untracked，可重跑）；基线 `64920aa`，审计期间 HEAD 前进到 `afa5cfc`（只动 `tools/roadmap.mjs` + `docs/`，`git diff --stat 64920aa..afa5cfc -- server/src` 为空）。
+
+### 22.0 口径与结论速览
+
+| 主题 | 一句话结论 | 关键数字 |
+|---|---|---|
+| deps 瘦身 | 头部只有两个原语，肥肉是 66% 的单模块长尾 | 367 行 / 153 字段；99 个单模块字段；8 个死 dep；目标 46 字段 / ≤120 行 |
+| isHot 收敛 | 68% 是同一句「OLD 没这个号 ⇒ 只回空 ack」的模板 | 460 代码点 / 45 文件；A 390 / B 56 / C 11 / D 2 |
+| 全局状态 | index.ts 已不是状态集中地 | 顶层状态 22 条；模块级 `let` 497 条（index 仅 9） |
+| 写盘 | 全量 stringify 248KB，flush 6.4ms（空闲）/ 25ms（压测排队） | save 508 处；合并比 3.4:1；sqlite 可用但当前规模不划算 |
+
+**口径提醒**（三份草稿的原始 grep 与代码点计数不一致处，以本表为准）：
+
+| 指标 | 原始 grep | 本文采用 | 差异原因 |
+|---|---|---|---|
+| `ServerDeps` 字段 | 150 | **153** | 150 自有 + `SendApi` 3 个继承（`send/push/ack`） |
+| `isHot()` 出现 | 497 行（server/src） | **460 代码点** | 537 行含 60 行纯注释 + 17 行 import；tools 另 78 行 / test 1 行 |
+| `save()` 调用点 | 528 行（`.save()` 原始命中） | **508** | 20 行是注释；另有 1 处 `this.save()` 在 store 内部 |
+| `index.ts` 顶层 `let` | 9 | **9**（状态条目 22） | 59 个 `const` 里只有 13 条承载运行期状态 |
+
+### 22.1 core/deps.ts 瘦身
+
+#### 22.1.1 规模（实测）
+
+`ServerDeps` 在 `server/src/core/deps.ts:35`（`extends SendApi`，`:28-32`），全文件 367 行。
+
+| 指标 | 值 |
+|---|---|
+| 字段总数 | **153**（150 自有 + 3 继承） |
+| 模块侧绑定面 | **612** 次 = 307 个 `ServerDeps['x']` 注解 + 305 个 `x = deps.x` 赋值 |
+| 别名真实引用 | **2465** 次（模块内没有一处 `deps.x(...)` 直接调用，305 次全是注册期绑定） |
+| 引用该文件的模块 | **15**（14 个注册模块入口 + `modules/shared/recharge/wallet.ts`） |
+| `modules/**` 下 `.ts` 文件 | 191（14 个注册模块 + `shared` + `arena/hex/tbc/tuoguan` 4 个纯逻辑目录） |
+
+#### 22.1.2 三类清单
+
+**(a) 只被 1 个模块使用：99 个（自有字段的 66%）**——应下沉到该模块，对应 `index.ts` 里 **2110 行**函数体；97 个可搬函数里 **73 个搬迁 0 新增绑定**（依赖的符号该模块早已绑过）。
+
+| 模块 | 单模块字段 | `index.ts` 可减行 | 字段 |
+|---|---:|---:|---|
+| combat_scene | 22 | 767 | CRIT_RATE CRIT_MUL HATE_MS TIME_SCALE SKILL_DMG_COEF bfScenePeers bossListOf broadcastArenaRank clearGuaJiInfo clearGuaJiStop doTransfer gateSummon guaJiInfoBody hjHarvestTick monsterMsg onMonsterDead plotPushOnHp pvpCombatPreview pvpReplayCombat sceneOthers skillBuffInfo skillMpCost |
+| fuben_room | 27 | 317 | broadcastRoom broadcastMota claimStateOf copyViewOptsOf copyViewPayloadFor fbAlloc* fbPlayerOf fbRoomSlim fubenDissolve fubenExit fubenIds fubenJoin fubenStart grantDropRows hjTeamBody maybeLaunchRoom motaNoticeOne motaPeerList motaViewsByIds pushApplyList pushFubenApply replyNianShou roomPushId sendRoomList tbReliveExit |
+| bag_equip | 13 | 389 | BAG_IDS EQUIP_COMPARE_PLACEHOLDER broadcastDropRemoval bsRefund bsSnap bsRestore bsSpend pushCardItemCount pushCurrencyPack pushExtend pushFw989 pushWaiGuan refreshStateTasks |
+| guild | 12 | 207 | broadcastGuildLong broadcastGuildMine broadcastGuildRoomDetail broadcastGuildWar changeGuildRank glAroundReq glJoinReq glKickReq glPartnerReq glQuitReq glRoomReq glStartReq |
+| shop | 5 | 20 | auctionMine rcCountOf rcPushRechargeOk rcWalletCommit zunXiangIds |
+| recharge_gift | 4 | 108 | fundRows zhanLingBody fishShopBuy nyClaimReward |
+| task / activity / social / blacksmith / auth / misc / skill_talent | 3/3/3/3/2/1/1 | 133/60/51/21/14/12/11 | grantReward acceptTaskCore autoAcceptMainlineTasks；afExchangeBuyHandler pushHgReady pushQdInfo；claimMail lookupRows mailClaimItems；pushForgeEcho strengthLvOf strengthVerPayload；authPlayer enterRole；krChallengeReqOf；loginSkillList |
+
+**(b) 0 个模块使用：8 个（死 dep，可删）**——`addItems / addItemsBag0 / pushMoney / broadcast / save / send / push / ack`（`modules/**` 0 命中；模块直接用 `ctx.send/push/ack` 与 `world.save()`）。
+
+**(c) 其实是共享状态读写：5 个（不能按值下沉）**
+
+| 字段 | 锚点 | 使用面 | 为什么不能按值下沉 |
+|---|---|---|---|
+| `world` | `index.ts:690` | 14 模块 / 562 引用 | 存档单例，拷贝 = 两份 store，落盘/回档分叉 |
+| `liveCtxs` | `index.ts:5126` | 6 / 32 | 增删由 index 连接生命周期管，拷贝 = 广播漏发 |
+| `takeLastRawIds` | `index.ts:692/5273` | 2 / 4 | 每次调用清空 index 侧副本（AGENTS §2.4 点名的唯一例外） |
+| `fbAllocLedger` | `index.ts:5149` | 1 / 1 | 进程内可变台账 + 30min TTL，拷贝 = 分账分裂 |
+| `auctionAll` | `index.ts:801` | 2 / 3 | 返回 `world.auction()` **活引用**，按值缓存会丢写 |
+
+附带 9 个只读共享常量（`SPAWNS / BAG_IDS / EQUIP_COMPARE_PLACEHOLDER / SKILL_DMG_COEF / CRIT_RATE / CRIT_MUL / HATE_MS / TIME_SCALE / PLOT_HOME_MAP`）下沉时应移到 `core/` 并 `Object.freeze`，避免模块就地改常量污染全局。
+
+#### 22.1.3 使用面 Top 15 与「按域接口」
+
+| 字段 | 模块数 | 引用次数 | 占比 |
+|---|---:|---:|---:|
+| ackCode | 14 | 1062 | 43.1% |
+| world | 14 | 562 | 22.8% |
+| grantSignItems | 9 | 65 | 2.6% |
+| consumeItems | 13 | 56 | 2.3% |
+| countItem | 11 | 48 | 1.9% |
+| addItemToBag | 11 | 37 | 1.5% |
+| pushAttrs | 10 | 35 | 1.4% |
+| liveCtxs / pushItemStock | 6 / 10 | 32 / 32 | 1.3% |
+| grantFwItem | 9 | 30 | 1.2% |
+| ctxsOfPlayer | 6 | 27 | 1.1% |
+| b4Commit / broadcastRoom / equipLvOf / guildViews | 3/1/4/2 | 25/18/15/15 | 1.0/0.7/0.6/0.6% |
+
+解读：**头部没有大对象，只有两个原语**（`ackCode` 43.1% + `world` 22.8%），任何按域拆分都不该复制它们；真正的收益在长尾——99 个单模块字段合计仅 259 次引用（平均 2.6 次/字段），却占了 66% 的字段数。现成的域边界就是文件里的 Batch 注释段，实测与「谁在用」高度吻合（`fuben_room` 段 29 个字段里 27 个只有它在用，`combat_scene` 段 22 个里 22 个）。
+
+清理后的目标形态（**46 字段**）与拆法：`core/deps.ts` 退化为 barrel，`ServerDeps` 符号名不变 ⇒ 15 个模块的 import 一行不改。
+
+| 拟拆文件 | 清理后字段 | 引用次数 |
+|---|---:|---:|
+| core/send.ts | 1（ackCode） | 1062 |
+| core/state.ts | 2（world liveCtxs） | 594 |
+| core/item.ts | 18 | 317 |
+| core/common.ts | 15 | 161 |
+| core/shop.ts | 5 | 37 |
+| core/guild.ts / core/room.ts / core/social.ts | 1 / 3 / 1 | 15 / 12 / 8 |
+
+```ts
+// core/deps.ts（路径保留，15 个模块 import 不动）
+export type { SendApi } from './deps/send.ts';
+export type { StateApi } from './deps/state.ts';
+import type { StateApi } from './deps/state.ts';
+export interface ServerDeps extends StateApi, SendApi, ItemApi, CommonApi, RoomApi, GuildApi, ShopApi, SocialApi {}
+```
+
+#### 22.1.4 分步拆法（每步可单独验收）
+
+每步都跑 §4.1 七项（G1 strip 212/212、G2 wiring modules=14、G3 coverage handlers=1065/sends=1201 不变、G4 refactor-map、G5 proto-compat、G6 本步专项、G7 逐字 0 差异），外加新的面探针 `tools/check-deps-surface.mjs`（草案已可跑：`DEP_SURFACE fields=153 dead=8 one_use=99 multi=46 refs=612 deps_lines=367`，带反证——把死字段加回必红）。
+
+| 步 | 范围 | 规模（预计） | 验收增量 |
+|---|---|---|---|
+| **S1** | 删 8 个死 dep + 下沉 32 个「函数体对 index 顶层符号 0 引用」的单模块字段 | deps 153→113 字段、367→≈278 行；`index.ts` −233 行；模块侧 +230 行 | `--expect-fields=113 --expect-dead=0 --max-lines=285` |
+| S2 | 小模块收口（social/blacksmith/shop/activity/recharge_gift，10 字段） | `index.ts` −214 行；字段 113→103 | `--expect-fields=103` |
+| S3 | 背包域（bag_equip 8 + task 3） | `index.ts` −514 行；103→92 | `--expect-fields=92`；`pushExtend`（280 行/19 依赖）单独 commit |
+| S4 | 公会域 12 个同构 req 转发 | `index.ts` −207 行；92→80 | `--expect-fields=80` |
+| S5 | 副本房间域 18 | `index.ts` −235 行；80→62 | `fbAllocLedger` 不搬，改访问器 `fbLedger()` |
+| S6 | 战斗场景域 16（最大一批） | `index.ts` −720 行；62→46 | 常量簇先抽 `core/combat-consts.ts` |
+| S7 | 剩余 46 字段拆 8 个域接口文件（纯类型） | 1 文件 → 9 文件，净行数持平 | 七项里 G3/G5 完全不受影响；`tsc --noEmit` 零新增错误 |
+| S8 | 窄接口下发（`registerX(deps: GuildApi & …)`） | 14 个 register 签名 | `tsc --noEmit` 漏字段即暴露 |
+
+S1 的 32 个字段（每个函数体对 index 顶层符号引用数 = 0，实测）：`krChallengeReqOf rcCountOf rcPushRechargeOk rcWalletCommit strengthLvOf loginSkillList EQUIP_COMPARE_PLACEHOLDER bsRefund bsSnap bsRestore bsSpend fundRows zhanLingBody pushHgReady pushQdInfo claimStateOf copyViewOptsOf fbAllocBattleKey fbRoomSlim fubenIds grantDropRows replyNianShou roomPushId sendRoomList SKILL_DMG_COEF clearGuaJiInfo clearGuaJiStop guaJiInfoBody pvpReplayCombat skillBuffInfo authPlayer enterRole`。
+### 22.2 isHot() 收敛
+
+#### 22.2.1 现状实测
+
+| 区域 | 行数 | 文件数 | 说明 |
+|---|---:|---:|---|
+| `server/src/**` | 537 | 45 | 去掉 60 行纯注释 + 17 行 import ⇒ **460 代码点**（459 使用 + 1 定义） |
+| `tools/**` | 78 | 20 | 探针；其中 **4 个按「原文含 isHot()」断言** |
+| `test/**` | 1 | 1 | 仅注释（`test/unit/gift2133.test.mjs:8`） |
+| `docs/**` + README | 303 | 23 | 文档叙述，不计入 |
+
+定义在 `server/src/core/proto.ts:16`：`export function isHot(): boolean { return PROTO_DIR === 'hot'; }`——**只读环境变量 `PROTO_DIR`**，不读协议表；同一变量同时决定 `protoRoot`（`:18-19`），所以「表」与「开关」天然一致，不存在半开状态。模块一律直接 `import`，**不经 `core/deps.ts` 注入**（原因见 22.2.6）。
+
+门控形状（460 处）：`if (!isHot()) return …` **313 处（68%）**；复合条件 44；`if (isHot()) {…}` 块 40；实参/默认参数 33；三元 12；赋值 11；`else if` 3；其它 4。
+
+**两表是严格包含**：HOT req 727 / resp 1064，OLD req 226 / resp 303；`only-in-OLD = 0`，`only-in-HOT = 911 个号`。这是 A 类可机械判定的根基。
+
+每文件 Top（代码点）：activity 74、index.ts 59、guild 52、fuben_room 51、shop 49、bag_equip 41、combat_scene 31、skill_talent 28、recharge_gift 22，其余 ≤13。
+
+#### 22.2.2 按用途分类（459 处使用）
+
+| 类 | 处数 | 占比 | 判据 |
+|---|---:|---:|---|
+| **A 协议号差异** | **390** | 85.0% | 被门控的号在 OLD 表 req∪resp 皆无 ⇒ 去掉门控 `encodeResp` 会抛 `no response type for msgId`（`core/proto.ts:159`） |
+| **B 字段差异** | **56** | 12.2% | 同号两侧都发，但载荷键/类型不同（287 个两表都有的号存在字段差异） |
+| **C 流程差异** | **11** | 2.4% | 同号但帧的有无/时序/条数/业务分支不同 |
+| **D 死分支** | **2** | 0.4% | 门控对线上字节无影响（两侧等价，或 hot 只进日志/flags） |
+| 未分类 | 0 | — | 79 处 B/C/D 候选全部人工判读过 |
+
+另一维度：**394 处在 handler 体内**（其中 **330 处所在 handler 的请求号在 OLD 表连 req 类型都没有** = 「准死分支」，属推断，依据 `proto/msgmap.json` 的 req 集合），**65 处在 handler 体外**（helper / payload 构造器 / 默认参数）。
+
+判定方法可复现（写进文档免得下次重造）：①逐文件抽 `\bisHot\b`，剔注释与 import；②定位「决定性 msgId」——门控行上的 `ackCode(ctx, N` / `ctx.ack(N`，否则 `ctx.send/push(N`，再否则向后 ≤14 行取第一条 send/push（用 ±15 行窗口会把无关的 20/10 号算进来，噪声 118 → 49）；③按号状态定 A；④剩 79 处人工判读 B/C/D（结论存 `verdicts.json`）。
+
+样例（各类 3 条，完整表在 `/workspace/.tmp/r341-p5/B-ishot.md` §3.4）：A 类 `modules/activity/index.ts:349`（572/573 热更独有号）、`modules/guild/index.ts:1691`（1992 进场帧族）；B 类 `core/playerview.ts:180`（`itemInfoOf` 按表裁字段）、`modules/combat_scene/index.ts` 的 18 处属性/技能字段差异；C 类 `index.ts:4719/4746`（托管 402/404 定时器与推送时序）、`modules/shop/index.ts:652/1245`（997 真领取 / 476 走 yuanjing）；D 类 `modules/auth/index.ts` 与 `modules/shop/index.ts` 各 1 处。
+
+#### 22.2.3 协议适配层接口（建议 `server/src/core/proto-adapter.ts`）
+
+四条设计约束：①不改 handler 体（AGENTS §2.2/§2.3）；②不依赖删 OLD——OLD 模式下所有查询退化成「不存在」，与今天逐字节一致；③查询结果必须能由 `proto/*/msgmap.json` 复算，禁止手写常量表；④**保留 `isHot` 这个名字**：`check-proto-compat-full.mjs:261/294`、`check-m4-tail-adapter.mjs:40`、`check-tbcgate.mjs:94` 都按子串 `isHot()` 判「已适配」。
+
+```ts
+// server/src/core/proto-adapter.ts
+import { isHot, reqType, respType } from './proto.ts';
+export interface ProtoAdapter {
+  isHot(): boolean;                       // 同义；保留名字让原文匹配探针继续命中
+  hasReq(id: number): boolean;            // ① 号是否存在（req 方向）
+  hasResp(id: number): boolean;           // ① 号是否存在（resp 方向）
+  hasMsg(id: number): boolean;            // ① 任一方向
+  hasField(id: number, dir: Dir, f: string): boolean;  // ② 字段是否存在
+  fieldsOf(id: number, dir: Dir): readonly string[];   // ② 该号该方向全部键
+  flow<T>(name: FlowName, hot: T, old: T): T;          // ③ 流程变体（11 条白名单）
+}
+export const P = protoAdapter; // handler 侧少写前缀
+```
+
+| API | 替换掉的用法 | 处数 |
+|---|---|---:|
+| `P.isHot()` | 同义替换（G1/G2 两步都用） | 459（分批） |
+| `P.hasResp(N)` / `P.hasMsg(N)` | A 类 handler 桩：把「按表名分支」写成「按号能力分支」 | 390 |
+| `P.hasReq(N)` | A 类里「OLD 客户端根本不会发这个号」的守卫 | 330（子集） |
+| `P.hasField(N,'resp',k)` / `P.fieldsOf(N,'resp')` | B 类载荷裁剪 | 56 |
+| `P.flow('name', hotVal, oldVal)` | C 类 11 处（含 3 处「号选择」） | 11 |
+
+`flow()` 的名字是**封闭白名单**（新增必须登记，否则运行期 throw + 探针红），当前 11 条：`recharge.673.real-grant`、`recharge.666.real-grant`、`tuoguan.cap-timer`、`tuoguan.info-push`、`bonfire.wild-drop-count`、`bonfire.572-573-push`、`recharge.476.via-yuanjing`、`hex.1992-enter-frames`、`shop.997.real-claim`、`activity.1755.real-reward`、`gui.login-batch`。
+
+配套探针 `tools/check-proto-adapter.mjs`（5 条，全部带反证）：`ADAPTER_TABLE_CONSISTENT`（911+529 号逐个对 msgmap）、`ADAPTER_FIELD_CONSISTENT`（287 个有字段差异的号）、`FLOW_REGISTRY_CLOSED`（每个名字恰好被引用 1 次）、`ISHOT_RATCHET`（裸 `isHot()` 调用数只降不升，基线 459）、`ANCHOR_SELFTEST`（按 §4.1-8 锚点缺失必红）。
+
+#### 22.2.4 第一步可收敛的低风险组（G1）
+
+只动 **handler 体外 65 处**、只做 `isHot()` → `P.isHot()` 的同义替换（`isHot` 直接引用，非包装，布尔值恒等）。
+
+| 文件 | 处数 | 性质 |
+|---|---:|---|
+| `server/src/index.ts` | 59 | 全部 helper：载荷裁剪、`pushMountInfo`、`broadcastArenaRank`、`glRoomReq`、`pushVersionInfo`、`plotPushOnHp` 等 |
+| `modules/fuben_room/fubenpush.ts` | 4 | 默认参数 `hot = isHot()`（:270/:312/:371/:413） |
+| `core/playerview.ts` | 1 | `itemInfoOf` 字段裁剪 |
+| `modules/shared/recharge/wallet.ts` | 1 | `rcPushGiftSlots` 的 TBC 分支 |
+
+**预计改动行数：新增 37（adapter 文件）/ 删 0 / 改 69**（65 处调用 + 4 个 import 行），一个 commit。
+
+兜底：`npm test`（473 例）、`check-proto-compat-full`（`SEND_KEY_DROP_HOT=0/3`、`SEND_KEY_DROP_OLD=3/2` 逐项不变）、**4/4 回放**（index.ts 里 17 处落在登录帧序路径：`:4497 :4576 :4611 :4842-4854 :4939-4974 :5016-5055 :5106`，文本替换不改帧序但仍须跑）、189/189 验收。
+
+#### 22.2.5 沙箱反证：机械替换真的零风险吗
+
+在副本上（`/workspace/.tmp/r341-p5/sim/`，未触碰工作树）做全树替换 37 文件 / 496 处，结果：
+
+| 探针 | 正树 | 沙箱 | 结论 |
+|---|---|---|---|
+| check-proto-compat-full | 六项数字 | **逐项相同**（仅行号漂移） | 子串判定对 `X.isHot()` 免疫 |
+| check-modules-wiring | MODULE_WIRING_OK | 同 | ✅ |
+| check-gift2133-unit | pass=69 | **pass=68 fail=1** | 正则 `if\s*\(\s*!isHot\(\)` 不认 `!P.isHot()` ⇒ 必须先改探针（AGENTS §3.4） |
+
+结论：静态门禁安全（除 2133 一条正则），但**不等于可以一次改 459 处**——handler 体改动会打破 §4.1-7「逐字 0 差异」口径，所以仍按 G1 起步。
+
+#### 22.2.6 路线与「不做的事」
+
+| 步 | 内容 | 处数 | 风险 | 前置 |
+|---|---|---:|---|---|
+| G1 | 非 handler 体 → `P.isHot()` | 65 | 极低 | 4/4 回放 + 189/189 |
+| G1.5 | 落库 `check-proto-adapter.mjs` + `ISHOT_RATCHET` 基线 459 | — | 低 | 无 |
+| G2 | handler 体内 → `P.isHot()` | 394 | 中（撞逐字口径） | 用户裁定 + 4 探针改造 |
+| G3 | A 类 → `hasResp/hasReq` 语义化 | 390 | 中高（`NO-isHot` 翻红） | G2 + 探针改造 |
+| G4 | B 类 → `hasField/fieldsOf` | 56 | 中（coerce 静默丢键） | G3 + `SEND_KEY_DROP_*` 逐项对照 |
+| G5 | C 类 → `flow('name', …)` | 11 | 高（业务分支） | 每处单独 commit + 专项探针 |
+
+**不做**：用「注册期门控」（`registerHotOnly(msgId, handler)`）替代 330 处 handler 桩——它把空 ack 的发出时机从 handler 挪到 router 层，直接改登录期帧序，撞 22.4.3 的锚点风险。
+
+**也不做**：把 `isHot` 改成 deps 注入。理由：`fubenpush.ts` 的 4 个默认参数在 `registerXxx` 之前就求值，注入会拿到 `undefined`；表开关是进程常量，直接 import 反而更安全。
+### 22.3 全局状态与 store 写盘
+
+#### 22.3.1 index.ts 顶层状态清单（6,061 行）
+
+顶层绑定 68 条（9 `let` + 59 `const`），承载运行期状态 **22 条**：可写 16 + 只读/一次性 6。
+
+| 域 | 条数 | 名单 |
+|---|---:|---|
+| 会话/连接 | 3 | `nextConnId`(614)、`liveCtxs`(5126)、`playerBuffs`(2410 WeakMap) |
+| 场景与刷怪 | 1 | `aoiSeq`(2581) |
+| 副本 | 3 | `fubenCache`(3635)、`fubenBossCache`(3661)、`fbAllocLedger`(5149，TTL 30min 不落盘) |
+| 公会 / 活动计时 / 聊天 / GM | **0 / 0 / 0 / 0** | 状态都在存档与 `modules/*`；全服只有 2 个 `setInterval`（2588 ctx.playerTimer、2603 scene.aiTimer） |
+| 其它/基础设施 | 15 | `world`(690)、`lastRawIds`(692)、`_zunXiangIds`(780)、`SKILL_MP_CACHE`(2353)、`SKILL_BUFF_CACHE`(2411)、`buffBySkillCache`(2412)、`skillDurCache`(2413)、`EMPTY0_SEEN`(5191)、`genericLogged`(598)、`flushOnExit`(5205，从未重赋值可降 const)、`wss`(5114)、`serverDeps`(5219)、`MODULE_REGISTRY`(5390)、`DISABLED_MODULES`(5408)、`EQUIP_COMPARE_PLACEHOLDER`(5120，**未 freeze**) |
+
+**跨请求可变的共享状态 9 条**（并发/重登风险面）：`world`、`liveCtxs`、`fbAllocLedger`、`lastRawIds`（单槽跨连接：任何连接的 89/997 帧都会覆盖它，当前安全是因为「解析 → handler 首行 takeLastRawIds()」在同一同步 tick 内，一旦引入 await 就串号）、`nextConnId`、`aoiSeq`、`genericLogged`、`EMPTY0_SEEN`、`playerBuffs`。
+
+**只写一次的配置缓存 7 条**（`_zunXiangIds`、`SKILL_MP_CACHE`、`SKILL_BUFF_CACHE`、`buffBySkillCache`、`skillDurCache`、`fubenCache`、`fubenBossCache`，合计约 40 行）：全是「读 data/config/*.txt → 建 Map → 命中即返回」，与 `core/items.ts:24`、`core/equiprandom.ts:25` 同构 ⇒ 可平移到 `core/` 做成同一套 lazyTable()，index 侧只剩 import。
+
+#### 22.3.2 主战场不在 index.ts
+
+`grep -rc '^let ' server/src` = **497 条模块级 `let`**，`grep -rn '^const .*new (Map|Set|WeakMap)'` = **134 条模块级容器**；分布前列：fuben_room 64、shared 54、combat_scene 50、bag_equip 48、guild 42、activity 37、shop 28、blacksmith 28；**index.ts 只剩 9 条**。
+
+⇒ 结论：P5 若以「清理全局状态」为目标，index.ts 顶层只覆盖约 4% 的可变状态，96%（479/488）在 `modules/*` 里；治并发/重登脏值的主战场是模块级 `let`，不是 index.ts。
+
+#### 22.3.3 store.ts 写盘实测
+
+实现事实（`core/store.ts`，1024 行）：`DEBOUNCE_MS=1000`（`:835`）；`save()` 只调 `markDirty()`（`:922`）；`markDirty()` **若已有定时器直接返回** ⇒ 是「首个脏写起算的 1s 固定节流」，不是尾随 debounce；`flush()` = 全量 `JSON.stringify(this.data)`（`:958`，无缩进）→ `writeAsync(tmp)` → `renameAsync`，成功才清 dirty；失败保持 dirty 并重起 1s 重试；`flushSync()` 更新 `flushCount/lastFlushAt` 但**不更新 `lastFlushMs`**；`saveStats()`（`:1009`）**全仓无消费者**（故用 `--import` 打桩包 `World.prototype.flush` 取数）。
+
+| 指标 | 实测 |
+|---|---|
+| `save()` 代码调用点 | **508 处 / 17 文件**（activity 73、bag_equip 62、shop 50、guild 49、gm 47、skill_talent 33、index.ts 27、fuben_room 27、blacksmith 26、misc 26、recharge_gift 24、combat_scene 22、social 18、task 18、auth 4、store 内部 1、savefix 1）；注释里的「506」已过期 |
+| 存档规模 | 248,416 B；players 99.3%；**单角色 test1 228,903 B = 92.5%（2058 件道具）** |
+| `JSON.stringify` 248KB | median **2.82 ms** / p95 2.94 / max 3.14（n=30）；`JSON.parse` 2.57 ms |
+| 一次 flush（脚本等价，独立进程） | median **6.39 ms** / p95 66.4 / max 105.2（n=30）；分解：stringify 3.77 + writeFile 1.37 + rename 0.31 |
+| 一次 flush（隔离服进程内压测） | median **24.7~25.2 ms** / p95 41.6~75.2（n=16/34）；**空闲单次 6.54 ms** |
+| flush 次数 / save 次数 / 合并比 | 34 / 115 = **3.4:1**（另一轮 16 / 49 = 3.1:1） |
+| 每次写盘字节 | 247,044 ~ 249,488 B |
+| 尾部抖动来源 | rename 中位 0.31ms 但 p95 60~88ms（与数据量无关，是 fs 抖动） |
+
+口径提醒：进程内的 25ms **包含 libuv/fs 排队**（同进程还在写 24MB TRAFFIC_LOG；事件循环 lag p50 仅 0.22ms），不能当 CPU 成本；CPU 成本看 stringify 3.8ms。`flushSync()` 不更新 `lastFlushMs`，量退出路径必须自己包一层。
+
+#### 22.3.4 可选方向利弊（只分析，不选定）
+
+| 方向 | 改动面 | 存档兼容风险 | 实测支撑的收益 |
+|---|---|---|---|
+| **a) 分片写**（按 PlayerRecord/Guild/Scene 拆多文件） | 4-6 文件 + 1 次格式迁移 | 高（多文件非原子；rechainGuilds 依赖 `allPlayers()` 活引用） | **低**：全量 2.82ms vs 单大角色 2.59ms（−8%）——大角色本身就是 92.5% 的体积；只有「改小角色」才从 2.82→0.17ms |
+| **b) 脏标记 + 增量写**（现状已有 1s 节流） | 1-2 文件 | 中（漏标脏 = 静默丢档，比慢更严重） | **中**：①按角色脏集合只 stringify 脏子树（CPU 3.8→0.2ms，仍全量落盘）；②节流改「尾随 1s + 上限 5s」可降 flush 次数（当前 0.17 次/秒）；③压缩不划算（I/O 只占 1.4ms） |
+| **c) node:sqlite** | 数据层重写（byId/allPlayers/auction 返回活引用 → 查询/缓存层） | 最高（迁移 + 双写验证 + identity map，否则等于重写 479 处模块直接改 `p.xxx` 的代码） | 当前规模**不成立**：Node 24.22 可用无需 flag，整世界单 blob 事务写 median 1.80ms，但**单角色行写反而 5.78ms**（commit/fsync 固定开销主导），端到端不会低于现状 6.4ms |
+
+三者都不是本轮结论；选择取决于后续是否出现「多人 + 大背包」的真实规模数据（本机夹具 92.5% 体积集中在单角色，外推需重测）。
+
+### 22.4 风险与门禁
+
+#### 22.4.1 现有测试能兜住哪一类
+
+| 改动类 | 现有兜底 | 强度 |
+|---|---|---|
+| deps 字段删除 / 下沉 | §4.1 G1-G5（strip 212/212、wiring modules=14、coverage 1065/1201 不变、refactor-map、proto-compat）+ G7 逐字 0 差异 + 各模块专项探针 | **强**：handler 表体逐字比对，任何「顺手改写」立刻红 |
+| isHot 同义替换 | `check-proto-compat-full`（六项数字逐项对照）+ 4/4 回放 + 189/189 验收 + `npm test` 473 | **中强**：静态数字不变 + 帧序锚点；但「门控语义写错」只能靠 4/4 与探针 |
+| isHot 语义化（A/B/C） | 同上 + `SEND_KEY_DROP_HOT/OLD` 逐项 | **中**：B 类错键会被 `coerce()` 静默吞掉，只有探针能看见 |
+| store / 写盘 | 189/189（508 处 save 遍布所有模块）+ 各探针读 `WORLD_FILE` 对账 | **中**：只覆盖「写进去了」，不覆盖「写得多慢/丢没丢」 |
+| 全局状态搬迁 | 189/189 + `tuoguanpersist`（重登持久）+ `check-*` 重登断言 | **中**：单连接场景强，并发场景无覆盖 |
+
+#### 22.4.2 测试不足，必须先补（与 §21 对齐）
+
+§21.18 已确立两条硬规则：探针切片必须 `anchor missing` 即红；新探针必须附「改坏锚点 ⇒ 必红」的反证。下面 5 项按同一纪律补：
+
+| # | 缺什么 | 建议形态 | 反证 |
+|---|---|---|---|
+| 1 | 没有 deps 面探针（字段数/死字段/单模块字段） | `tools/check-deps-surface.mjs`（草案已跑通：`fields=153 dead=8 one_use=99 multi=46 refs=612`） | 把死字段加回 ⇒ `DEP_SURFACE_RED` |
+| 2 | 没有适配层探针 | `tools/check-proto-adapter.mjs`（22.2.3 的 5 条 + `ISHOT_RATCHET` 459） | `hasResp` 恒 true ⇒ 红 |
+| 3 | `saveStats()` 零消费者，写盘无回归网 | `tools/check-world-save.mjs`（行为测试：markDirty 合并、dirtyDuringFlush 补写、写失败重试、flushSync 计时）+ 验收里输出 flush p95 预算 | 把节流改 0 ⇒ 合并比断言红 |
+| 4 | `lastRawIds` 单槽跨连接无测试 | `test/unit/rawids.test.mjs`：两个连接交错 89/997 帧，断言不串号 | 把 take 改成不清空 ⇒ 红 |
+| 5 | 多连接并发写同一 PlayerRecord 无测试 | 行为测试：两条连接并发扣同一道具，断言总量守恒 | 去掉校验 ⇒ 红 |
+
+#### 22.4.3 绝对不能动的锚点（改文本也要先跑 4/4 回放）
+
+`index.ts:4497/4576`（S2C_49 版本信息，官服 +0.47~0.51s 锚点）、`:5106`（登录批/托管入口，relogin #7-#12 与 1902 #13 的帧位）、`:4719/4746`（托管 402/404 定时器 arm 点，先落盘 state=2 再推 402）、`:4939/4955/4959/4974`（S2C_4 扩展字段裁剪，缺键客户端直接 TypeError）、`modules/guild/index.ts:1691`（1992 进场帧族顺序）、`modules/fuben_room/index.ts:1905`（721 后逐行 722 的同源 4 个 int）。
+
+另：`tools/check-gift2133-unit.mjs:166` 的正则必须先改（`/if\s*\(\s*!\s*(?:[\w.]+\.)?isHot\(\)\s*\)/`）再动 2133；**不许删断言**。跨服 42/43（`check-cross42-guard`）、1833 重复 handler、冻结族（魔盒/年兽/114-122/1795/779/724-725）本轮与 P5 均不碰。
+
+### 22.5 P5 前三批拆分建议
+
+| 批 | 范围 | 预计规模 | 验收口径 |
+|---|---|---|---|
+| **P5-1** deps 零风险清理（= 22.1.4 的 S1） | 删 8 个死 dep + 下沉 32 个零依赖单模块字段；落库 `check-deps-surface.mjs` | deps 153→113 字段 / 367→≈278 行；`index.ts` −233 行；模块侧 +230 行；1-2 个 commit | §4.1 七项全绿（G3 handlers 1065 / sends 1201 不变、G7 逐字 diff=0）+ `--expect-fields=113 --expect-dead=0` + `npm test` 473 + 189/189 + 4/4 回放 |
+| **P5-2** isHot G1 + 适配层落地 | 新建 `core/proto-adapter.ts`（37 行）+ 65 处 `P.isHot()` 同义替换 + `check-proto-adapter.mjs`（含 ratchet 459） | 4 文件、+37 / 改 69 行、1 commit（探针 1 commit） | §4.1 七项 + `PROTO_COMPAT_FULL` 六项数字**逐项不变** + **4/4 回放**（登录帧序 17 处）+ 189/189 + `ISHOT_RATCHET 459` |
+| **P5-3** 写盘可观测化 + 7 个配置缓存下沉 | `saveStats()` 接一个消费者（验收汇总行 / 退出日志）+ `tools/check-world-save.mjs` + 7 个懒加载缓存平移到 `core/lazyTable` | 约 6 文件、−40 行 index.ts、+1 探针、2 commit | §4.1 七项 + `npm test`（新增写盘行为用例）+ 189/189 + 4/4 回放 + 验收日志出现 `flush p50/p95` 实测值 |
+
+后续（不在前三批）：P5-4 = deps S2/S3（小模块 + 背包域收口，`index.ts` 再 −700 行）；P5-5 = deps S4-S6（公会/副本/战斗域）；P5-6 = S7/S8 域接口与窄接口（纯类型）；isHot 的 G2-G5 需用户先裁定「是否允许改 handler 体」（会撞 §4.1-7 逐字口径）。
+
+**P5 全程不依赖删除 OLD 分支**：适配层的 OLD 侧语义与今天 `isHot()===false` 逐字节一致，OLD 表冻结或删除都只是「A 类站点退化成恒定分支」，不需要重写方案。
+
+### 22.6 r341 本批实际改动（只记录，不含设计）
+
+- `tools/roadmap.mjs`：14 个已搬走文件的路径改到新位置，共 **21 处**（recharge 3、tbcgate 3、labourday 2、tbcrelive 2、actfuben 2，其余各 1）；随后重生成 `docs/ROADMAP.md` + `docs/github-issues/*.md`（32 行改动，逐行比对「只差路径与生成时间」）。
+- 断言改动：**0 处**（roadmap 无测试断言，`--check` 仅比对生成物）。
+- 门禁：`STRIP_TYPES_OK 212/212`、`MODULE_WIRING_OK modules=14`、`COVERAGE_GATE_GREEN handlers=1065 sends=1201`、`REFACTOR_MAP_OK`、`PROTO_COMPAT_FULL_OK blocked_signals=0`、`npm test 473/473`、`roadmap.mjs --check` = `ROADMAP_UP_TO_DATE`。
