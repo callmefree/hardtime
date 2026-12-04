@@ -538,3 +538,73 @@ REPLAY_LOG_DIR=/workspace/.tmp/b4a/replay bash tools/run-official-replay-all.sh
 
 - 全量：`SUMMARY pass=189 fail=0` → `ACCEPTANCE_ALL_GREEN`（日志 `/workspace/.tmp/b4a/acc`）。
 - 回放：**`OFFICIAL_REPLAY_ALL_GREEN pass=4 fail=0 profiles=s1 1948 relogin 1902`**（日志 `/workspace/.tmp/b4a/replay`）。
+## 14. Batch 4B 收官执行记录（combat_scene / auth，r328–r329）
+
+### 14.1 combat_scene（78 handler，`2820439`）
+
+- 切片 1,321 行（非空 1,295），处理器体对 `14185c8:index.ts` 逐字 0 差异（verify-verbatim）。
+- deps +22：`CRIT_RATE/CRIT_MUL/HATE_MS/TIME_SCALE/SKILL_DMG_COEF`（结算常量，按值快照安全：
+  迁移后全仓无写点）、`sceneOthers/bfScenePeers/bossListOf/broadcastArenaRank`、
+  `monsterMsg/onMonsterDead/doTransfer/gateSummon`、`clearGuaJiInfo/clearGuaJiStop/guaJiInfoBody/hjHarvestTick`、
+  `pvpCombatPreview/pvpReplayCombat/plotPushOnHp/skillBuffInfo/skillMpCost`。
+- 可变顶层状态清点：78 handler 引用的顶层符号中唯一 `let` 是 `tgKillSaveAt`（击杀台账落档节流，
+  grep 全仓仅 1 处读写），随模块搬为模块内活绑定 let（非按值解构），`index.ts` 原声明删除。
+- `1833`：已在 r327 随 fuben_room 处理（last-wins，死代码已删），本模块不含 1833。
+
+### 14.2 auth（11 handler + 路由收口，`49c4d15`）
+
+- 切片 153 行（非空 147），处理器体对 `14185c8:index.ts` 逐字 0 差异。
+- deps +2：`authPlayer`（S2C_1/3 players[] 摘要）、`enterRole`（进角色主链路）。
+- 路由收口：`index.ts` 旧 `handlers` 表删空移除；dispatch `resolveHandler(id) ?? handlers[id]` 收敛为
+  `resolveHandler(id)`；Stage 0 双表互斥校验随旧表删除（已无第二张表）。
+- `DISABLED_MODULES` 开关（默认空，14 模块全注册，行为 100% 不变；启动日志打印注册数与 handler 数）。
+- 收官边界：公共辅助函数、tick 循环、HTTP/WS 启动骨架全部保留在 `index.ts`（6,101 行）。
+
+### 14.3 专项探针（独立服 + world 副本）
+
+| 探针 | 结果 | 备注 |
+|---|---|---|
+| `check-coop-combat` | 6/6 | 双 WS 同场景共享怪/扇出/掉落 |
+| `check-copy-scene` | 69/69 | 副本内 AOI 视野 |
+| `check-scene-instance` | 14/14 | 多实例隔离 |
+| `check-hexmove` | 31/31 | 1993/1995/1996/1997/2006 |
+| `check-skillpreset` | 21/21 | 技能方案 196/198 |
+| `check-combatlog` | 23/23 | 967 逐帧战斗载荷 |
+| `run-tuoguan404-e2e` | 31/31 | 托管三态（权威 wrapper） |
+| `run-droploot-e2e` | 25/25 unit+e2e | 掉落链路真杀怪 |
+| `check-coop-drop` | 2/3（基线同红） | `14185c8` worktree 同命令 2/3，注入时序竞态为存量 |
+| 自建 auth 探针 | 17/17 | 登录/创角/进角色/心跳/1344→49 冷启动/断线重登 |
+| `check-hot-login-extend` | 全绿 | HOT+OLD 双服对照，decodeERR=0 |
+| `probe-multi` | 1/7（基线同红） | `14185c8` 同命令 1/7，探针硬编码 `:9100` 且依赖 seed 语义，存量问题 |
+
+### 14.4 本批门禁结果
+
+- `stripTypeScriptTypes`：**211/211**（含 14 个模块）。
+- `MODULE_WIRING_OK modules=14`；`REFACTOR_MAP_OK handlers=1065 modules=14`。
+- `COVERAGE_GATE_GREEN`：c2s 1002/1007、s2c 822/846、handlers 1065、sends 1201（数值未变）。
+- `PROTO_COMPAT_FULL_OK blocked_signals=0`。
+- 全量 `acceptance.sh`：**189/189 `ACCEPTANCE_ALL_GREEN`**。
+- 四样本回放：**`OFFICIAL_REPLAY_ALL_GREEN pass=4 fail=0`（s1 / 1948 / relogin / 1902）**。
+
+### 14.5 收官体检摘要（r329）
+
+- `index.ts` 6,102 行 ≈ imports/配置头 606 + 公共辅助函数与游戏逻辑 4,652（含 tick/结算/扇出，收官边界保留）
+  + serverDeps 组装 ~261 + 模块注册与开关 ~31 + WS 连接骨架 642。
+- `modules/*.ts` 合计 16,195 行 / 1,065 handler；全部经 `core/deps.ts`（367 行，无 any）注入，模块互不 import。
+- `docker/`：`.env.example`、`Dockerfile`、`docker-compose.yml`。
+- `tools/release/`：`README.md`、`backup-world.sh`、`build-apk-1b.py`、`deploy-fn36.sh`、`device.sh`、
+  `equip-kit.mjs`、`patch-m1001-spawns.py`、`prewarm-cdnroot.py`、`seed-account.mjs`、`verify-cdnroot.py`。
+
+
+### 14.6 收官全量验收实跑（docs 提交前最终轮）
+
+首轮 acc2 出现 3 个顺序相关假红（arena_pvp / kaorou / coop_fuben，共享 HOT 状态污染）；
+三探针在干净隔离服复跑全部通过（42/42、74/74、13/13），且基线 `14185c8` 同环境全量跑为 180/189
+（9 个失败同样集中在 coverage/replay/evidence 基建项，三探针亦全绿）⇒ 判定为基建顺序问题，非迁移回归。
+另：killreward/recharge 两组 --unit 假红由 r329-fix（扫描口径补 index.ts）修正。
+
+最终轮（`1cba037` 后，全新隔离 HOT/OLD，顺序执行）：
+
+- `SUMMARY pass=189 fail=0` → **`ACCEPTANCE_ALL_GREEN`**（日志 `/workspace/.tmp/b4b/acc3`）。
+- 四样本回放：**`OFFICIAL_REPLAY_ALL_GREEN pass=4 fail=0`**（s1 75s / 1948 76s / relogin 85s / 1902 111s，
+  日志 `/workspace/.tmp/b4b/replay-final`）。

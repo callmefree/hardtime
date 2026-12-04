@@ -6,20 +6,20 @@
 
 | 项 | 值 | 更新于 |
 |---|---|---|
-| HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r327 Batch 4A 收尾 |
-| 本地服 `index.ts` 行数 | 7,545 | r327 Batch 4A |
-| 模块化进度 | 12 / 14 模块已搬（976 / 1065 handler，91.6%）；剩 `combat_scene`(78) + `auth`(11) | r327 Batch 4A |
-| 覆盖率 | C2S 1002/1007（99.5%）、S2C 822/846（97.2%），handlers 1065 / sends 1201 | r327 Batch 4A（数值未变） |
-| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN` | r327 Batch 4A |
-| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（s1 / 1948 / relogin / 1902） | r327 Batch 4A |
+| HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r329 Batch 4B 收官 |
+| 本地服 `index.ts` 行数 | 6,101 | r329 Batch 4B |
+| 模块化进度 | **14 / 14 模块已搬（1065 / 1065 handler，100%）**；`index.ts` 旧 handlers 表已删除，全量走 router | r329 Batch 4B |
+| 覆盖率 | C2S 1002/1007（99.5%）、S2C 822/846（97.2%），handlers 1065 / sends 1201 | r329（数值未变） |
+| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r329 收官实跑，日志 `/workspace/.tmp/b4b/acc3`） | r329 Batch 4B |
+| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（s1 / 1948 / relogin / 1902，日志 `/workspace/.tmp/b4b/replay-final`） | r329 Batch 4B |
 | 未实现唯一号 | 25（其中硬阻塞 20，C 类无行为 5） | r323 基线 |
 
-## 2. 门禁基线（这几项绿 = 可以继续搬）
+## 2. 门禁基线（这几项绿 = 重构健康）
 
 | 门禁 | 命令 | 期望 |
 |---|---|---|
-| 语法/类型剥离 | 逐文件 `stripTypeScriptTypes` | 全过（当前 209/209） |
-| 模块接线 | `node tools/check-modules-wiring.mjs` | `MODULE_WIRING_OK` |
+| 语法/类型剥离 | 逐文件 `stripTypeScriptTypes` | 全过（当前 211/211） |
+| 模块接线 | `node tools/check-modules-wiring.mjs` | `MODULE_WIRING_OK modules=14` |
 | 覆盖率 | `node tools/check-coverage-hot.mjs` | `VERDICT=COVERAGE_GATE_GREEN`，handlers 1065 / sends 1201 |
 | 拆分清单 | `node tools/check-refactor-map.mjs` | `REFACTOR_MAP_OK handlers=1065 modules=14` |
 | 协议兼容 | `node tools/check-proto-compat-full.mjs` | `PROTO_COMPAT_FULL_OK blocked_signals=0` |
@@ -27,24 +27,24 @@
 | 全量联机 | `bash tools/acceptance.sh`（`RELAY_URL=ws://127.0.0.1:9100`） | 189/189 |
 | 回放 | `bash tools/run-official-replay-all.sh` | 4/4 |
 
-## 3. 模块拆分进度（14 模块 / 1065 handler）
+## 3. 模块拆分进度（✅ 14/14 完成）
 
-| 模块 | handler | 状态 | commit / 备注 |
-|---|---:|---|---|
-| auth | 11 | 待搬 | 登录/建号主线，需与 kick/多端语义一起看 |
-| gm | 24 | ✅ 已搬 | `5d0bdf8` |
-| social | 50 | ✅ 已搬 | `5194671`（含 154 展开调用补绑定事故） |
-| misc | 62 | ✅ 已搬 | `0fa3542` |
-| shop | 91 | ✅ 已搬 | `63bf1b2`（997 `lastRawIds` 唯一例外） |
-| blacksmith | 27 | ✅ 已搬 | `103d91d` |
-| skill_talent | 52 | ✅ 已搬 | `5a9f569` |
-| activity | 184 | ✅ 已搬 | `ec067d5`（r324 已从 245 拆出付费面） |
-| recharge_gift | 61 | ✅ 已搬 | `0db90dc`（充值/首充/累充/VIP/尊享/限时礼包/战令/基金/购买次数） |
-| bag_equip | 80 | ✅ 已搬 | `35c70d9`（89 `lastRawIds` 例外；51/52 在 blacksmith） |
-| guild | 148 | ✅ 已搬 | `f7a7c90`（导出名 `registerGuildHandlers` 避重名） |
-| task | 32 | ✅ 已搬 | `9377228`（含 `PLOT_HOME_MAP` 上移避 TDZ） |
-| fuben_room | 165 | ✅ 已搬 | `ed07da3`（边界见 plan §13.1；`1833` 死代码已删） |
-| combat_scene | 78 | 待搬 | `1833` 已在 fuben_room 批次处理完毕；本模块只剩地图/战斗本体 |
+| 模块 | handler | 行数 | 状态 | commit / 备注 |
+|---|---:|---:|---|---|
+| auth | 11 | 196 | ✅ 已搬 | `49c4d15`（收官：进角色主链路；含路由收口 + `DISABLED_MODULES` 开关） |
+| task | 32 | 582 | ✅ 已搬 | `9377228`（含 `PLOT_HOME_MAP` 上移避 TDZ） |
+| misc | 62 | 703 | ✅ 已搬 | `0fa3542` |
+| skill_talent | 52 | 754 | ✅ 已搬 | `5a9f569` |
+| recharge_gift | 61 | 755 | ✅ 已搬 | `0db90dc` |
+| social | 50 | 779 | ✅ 已搬 | `5194671`（含 154 展开调用补绑定事故） |
+| gm | 24 | 798 | ✅ 已搬 | `5d0bdf8` |
+| blacksmith | 27 | 1024 | ✅ 已搬 | `103d91d` |
+| shop | 91 | 1342 | ✅ 已搬 | `63bf1b2`（997 `lastRawIds` 唯一例外） |
+| bag_equip | 80 | 1559 | ✅ 已搬 | `35c70d9`（89 `lastRawIds` 例外；51/52 在 blacksmith） |
+| combat_scene | 78 | 1567 | ✅ 已搬 | `2820439`（`tgKillSaveAt` 随模块搬为模块内活绑定；`1833` 已在 fuben_room 批处理） |
+| guild | 148 | 1890 | ✅ 已搬 | `f7a7c90`（导出名 `registerGuildHandlers` 避重名） |
+| activity | 184 | 2002 | ✅ 已搬 | `ec067d5` |
+| fuben_room | 165 | 2244 | ✅ 已搬 | `ed07da3`（`1833` 死代码已删，last-wins） |
 
 ## 4. 冻结边界（已知不做 / 做不了，别顺手试）
 
@@ -59,14 +59,13 @@
 | 客户端天赋树空白 | 服务端已下发 `S2C_4.vTalents` + 20013 生效；`VocationTalentData` 缺 `profession==vocation && lv==1` 根行 ⇒ **服务端改不动** | `docs/r322-plan.md §10.2` |
 | 集合石 303「查看」 | 无法构造可点「查看」的房间（列表只显示满足条件的房间）⇒ **未复测**，不等于已修 | `docs/r322-plan.md:197` |
 | `1833` 重复 handler | ✅ 已处理（`ed07da3`）：死代码删除、生效项搬入 `modules/fuben_room.ts`，router 只注册一份 | `docs/refactor-modules-plan.md` §13.2 |
+| `index.ts` 收官边界 | 公共辅助函数、tick 循环、HTTP/WS 启动骨架**不再拆**（用户裁定收官范围） | r329 Batch 4B |
 
-## 5. 下一步（入口）
+## 5. 模块开关（运维入口）
 
-1. ~~Batch 3B~~：`recharge_gift`（61）+ `activity`（184）已搬完（`0db90dc` / `ec067d5`），全量 189/189、回放 4/4。
-2. **Batch 4A 已完成**：`task`（32）+ `fuben_room`（165），见 `9377228` / `ed07da3` 与 plan §13。
-3. **Batch 4B**：`combat_scene`（78）→ `auth`（11，最敏感，最后做）；搬完 `index.ts` 只剩启动样板。
-4. 每批收尾照旧：单模块门禁 → 全量 `acceptance.sh` + 四样本回放 → 回填本表 → push。
-5. 收尾：`auth` 最后搬，搬完再统一刷新本表的门禁基线。
+- `DISABLED_MODULES=gm,shop`（逗号分隔模块名）跳过对应模块注册，用于线上二分定位；
+  **默认留空 ⇒ 14 模块全注册，行为与迁移前 100% 一致**（启动日志 `modules registered: 14 modules, 1065 handlers`）。
+- 分发收口：`index.ts` 只调 `resolveHandler(msgId)`（`core/router.ts`），旧表回退逻辑已随收官删除。
 
 ## 6. 复跑命令（复制即用）
 
