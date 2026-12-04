@@ -188,10 +188,6 @@ export interface ServerDeps {
   // ── Batch 3B / activity 起用：活动兑换购买、HG 红点、签到信息推送 ──
   /** 活动兑换购买（愚人节/春节等共用，d 为原始请求体）。 */
   afExchangeBuyHandler(d: ReqBody, ctx: Ctx, uuid: number): void;
-  /** HG/海归红点就绪推送（ids 为可领条目，now 为服务器毫秒）。 */
-  pushHgReady(ctx: Ctx, ids: string[], now: number): void;
-  /** 签到信息推送（S2C 号与时序由 index.ts 决定）。 */
-  pushQdInfo(ctx: Ctx): void;
   // ── Batch 4A / task 起用：任务奖励/接取/主线自动接取、刷怪表与剧情家园图 ──
   /** 刷怪点表（server/data/spawns.json，按 mapId 分组）。 */
   SPAWNS: Record<string, SpawnPoint[]>;

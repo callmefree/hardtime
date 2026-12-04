@@ -78,6 +78,7 @@ import {
   hgHydTick,
   hgPanel,
   hgRowBody,
+  hgRowOf,
   hgSign,
   hgSignPanel,
   parseAwards,
@@ -254,16 +255,40 @@ let liveCtxs = null as unknown as ServerDeps['liveCtxs'];
 let noteColdStart = null as unknown as ServerDeps['noteColdStart'];
 let pushAttrs = null as unknown as ServerDeps['pushAttrs'];
 let pushBag0 = null as unknown as ServerDeps['pushBag0'];
-let pushHgReady = null as unknown as ServerDeps['pushHgReady'];
 let pushItemStock = null as unknown as ServerDeps['pushItemStock'];
 let pushMoneyAll = null as unknown as ServerDeps['pushMoneyAll'];
-let pushQdInfo = null as unknown as ServerDeps['pushQdInfo'];
 let pushRedPoint = null as unknown as ServerDeps['pushRedPoint'];
 let pushWalletAll = null as unknown as ServerDeps['pushWalletAll'];
 let springBag0Snapshot = null as unknown as ServerDeps['springBag0Snapshot'];
 let springGrantAwards = null as unknown as ServerDeps['springGrantAwards'];
 let springPushBag0Spend = null as unknown as ServerDeps['springPushBag0Spend'];
 let world = null as unknown as ServerDeps['world'];
+
+// ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
+
+/** 第209轮：把回归任务新增可领行推 1342（客户端 updateTask 只按 id 替换）。 */
+function pushHgReady(ctx: Ctx, ids: string[], now: number): void {
+  const p = ctx.player;
+  if (!p || !isHot() || !ids.length) return;
+  for (const id of ids) {
+    const row = hgRowOf(id);
+    if (row) ctx.push(1342, hgRowBody(p, row, now), 0, 0);
+  }
+}
+
+/** 领完奖励推一帧最新的 451，红点/按钮立刻刷新 */
+function pushQdInfo(ctx: Ctx) {
+  const p = ctx.player;
+  if (!p) return;
+  const days = p.loginDays ?? 0;
+  ctx.send(451, {
+    ...(blankResp(451) ?? {}),
+    loginDays: days,
+    difday: Math.max(0, 31 - days),
+    awards: qdDailyRows().map((r) => ({ qdIndex: r.day, state: dailyState(r, days, p.qdClaimed ?? []) })),
+    leiJiAwards: qdTotalRows().map((r) => ({ id: r.id, state: totalState(r, days, p.qdTotalClaimed ?? []) })),
+  }, 0, 0);
+}
 
 const handlers: Record<number, Handler> = {
   663: (d, ctx, uuid) => {
@@ -1988,10 +2013,8 @@ export function registerActivity(deps: ServerDeps): void {
   noteColdStart = deps.noteColdStart;
   pushAttrs = deps.pushAttrs;
   pushBag0 = deps.pushBag0;
-  pushHgReady = deps.pushHgReady;
   pushItemStock = deps.pushItemStock;
   pushMoneyAll = deps.pushMoneyAll;
-  pushQdInfo = deps.pushQdInfo;
   pushRedPoint = deps.pushRedPoint;
   pushWalletAll = deps.pushWalletAll;
   springBag0Snapshot = deps.springBag0Snapshot;

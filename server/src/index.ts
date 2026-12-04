@@ -14,7 +14,7 @@ import { registerSkillTalent, loginSkillList } from './modules/skill_talent/inde
 import { registerBagEquip } from './modules/bag_equip/index.ts';
 import { registerGuildHandlers } from './modules/guild/index.ts';
 import { registerRechargeGift, fundRows } from './modules/recharge_gift/index.ts';
-import { registerActivity } from './modules/activity/index.ts';
+import { registerActivity, pushHgReady } from './modules/activity/index.ts';
 import { registerTask } from './modules/task/index.ts';
 import { registerFubenRoom } from './modules/fuben_room/index.ts';
 import { registerCombatScene } from './modules/combat_scene/index.ts';
@@ -248,7 +248,7 @@ import { zqClaim, zqPassBuy, zqPassClaim, zqPassPayload, zqReset, zqSignPayload,
 // 第208轮：半周年任务 1887/1888/1889（HalfYearTaskData 54 行真配置 + 事件台账）
 import { hytAdd, hytClaim, hytHydTick, hytOnAdvert, hytOnCopy, hytOnCost, hytOnGet, hytOnKill, hytOnSign, hytPanel, hytReadyRows, hytReset, hytRow } from './modules/shared/task/hytask.ts';
 // 第209轮：回归活动 HuiGui 任务 1351 + 签到 1332/1333 + 领取 1335（HuiGuiActRWData 162 行真配置）
-import { hgAdd, hgClaim, hgHydTick, hgLoginPanel, hgOnCopy, hgPanel, hgRowBody, hgRowOf, hgSign, hgSignPanel, parseAwards } from './modules/shared/activity/hgact.ts';
+import { hgAdd, hgClaim, hgHydTick, hgLoginPanel, hgOnCopy, hgPanel, hgSign, hgSignPanel, parseAwards } from './modules/shared/activity/hgact.ts';
 // 第210轮：宝石系统 1961–1977（BaoShi* 14 张表；HOT-only，旧表全部空 ack）
 import { bsActivate, bsDuoForceUnlock, bsDuoPanel, bsDuoRemold, bsDuoRemoldSave, bsDuoUnlock, bsDuoUpgrade, bsGemRefine, bsGrant, bsInlay, bsPanel, bsPartActivate, bsPartRoll, bsPartSave, bsRemove, bsSlotOfGem } from './modules/shared/equip/baoshi.ts';
 import { fsBody, fsDie, fsHit, fsReset } from './modules/fuben_room/fubenstat.ts';
@@ -1763,20 +1763,6 @@ function grantSignItems(ctx: Ctx, p: PlayerRecord, row: { items: [string, number
     }
   }
   if (touched) pushWalletAll(ctx, p);
-}
-
-/** 领完奖励推一帧最新的 451，红点/按钮立刻刷新 */
-function pushQdInfo(ctx: Ctx) {
-  const p = ctx.player;
-  if (!p) return;
-  const days = p.loginDays ?? 0;
-  ctx.send(451, {
-    ...(blankResp(451) ?? {}),
-    loginDays: days,
-    difday: Math.max(0, 31 - days),
-    awards: qdDailyRows().map((r) => ({ qdIndex: r.day, state: dailyState(r, days, p.qdClaimed ?? []) })),
-    leiJiAwards: qdTotalRows().map((r) => ({ id: r.id, state: totalState(r, days, p.qdTotalClaimed ?? []) })),
-  }, 0, 0);
 }
 
 /** 离线替代：没有充值通道，玩家等级达到该基金最低档要求即视为已购买 */
@@ -5161,8 +5147,6 @@ const serverDeps: ServerDeps = {
   springPushBag0Spend,
   // ── Batch 3B / activity：活动兑换购买、HG 红点、签到信息推送 ──
   afExchangeBuyHandler,
-  pushHgReady,
-  pushQdInfo,
   // ── Batch 4A / task：刷怪表、剧情家园图、任务奖励/接取 ──
   SPAWNS,
   PLOT_HOME_MAP,
@@ -5764,16 +5748,6 @@ function fubenRewards(mapId: string): { exp: number; money: number; rewards: { t
     if (row) return { exp: Number(row.exp ?? 0), money: Number(row.money ?? 0), rewards: Array.isArray(row.rewards) ? row.rewards : [] };
   } catch { /* 表缺失时走兜底 */ }
   return { exp: 50, money: 200, rewards: [{ tId: 'I0050001', count: 3 }] };
-}
-
-/** 第209轮：把回归任务新增可领行推 1342（客户端 updateTask 只按 id 替换）。 */
-function pushHgReady(ctx: Ctx, ids: string[], now: number): void {
-  const p = ctx.player;
-  if (!p || !isHot() || !ids.length) return;
-  for (const id of ids) {
-    const row = hgRowOf(id);
-    if (row) ctx.push(1342, hgRowBody(p, row, now), 0, 0);
-  }
 }
 
 function maybeFubenClear(ctx: Ctx): void {
