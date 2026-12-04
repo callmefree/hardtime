@@ -14,7 +14,7 @@ import type { ItemRecord, PlayerRecord, World } from './store.ts';
 import type { GjRun } from '../modules/tuoguan/types.ts';
 import type { MotaState } from '../modules/shared/guild/types.ts';
 import type { Listing } from '../modules/shop/types.ts';
-import type { B4Result } from '../modules/shared/misc/b4misc.ts';
+import type { B4Result } from '../modules/shared/misc/types.ts';
 
 /** 服务端在启动时注入给每个模块的共享能力集合（只增不改语义；新增字段必须同步 index.ts 的构造点）。 */
 export interface ServerDeps {

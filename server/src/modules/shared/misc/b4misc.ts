@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { gmAuctionServerIds, gmParseRewards } from './gmisc.ts';
 import { isVirtualItem, purseOf } from '../shop/shop.ts';
+import type { B4Grant, B4Result, B4Spend } from './types.ts';
 
 // 第 189 轮 Batch-B4：配置表分隔符是反引号 U+0060，行尾 CRLF（与 gmisc.ts / decompose.ts 一致）。
 const SEP = '\u0060';
@@ -82,41 +83,8 @@ function asTable(rows: unknown, name: string): B4Table | null {
 }
 
 // ── 计划结果：接线层照着执行，本模块不直接动 store ─────────────────────────
-export interface B4Spend {
-  /** 道具 tempId；'money' / 'gold' 是本模块对两种货币钱包的保留标记。 */
-  tempId: string;
-  count: number;
-}
-
-export interface B4Grant {
-  tempId: string;
-  count: number;
-  uuid: string;
-}
-
-export interface B4Result {
-  ok: boolean;
-  /** 回执码：0 成功，-1 失败（接线时直接 ackCode(ctx, id, code, uuid)）。 */
-  code: number;
-  /** 失败原因，只用于日志与单测，不进回包。 */
-  reason?: string;
-  /** 回包 body（IntMsg / IdMsg / IntStrMsg / Int2Msg / TanBaoInfo / Int4StrMsg …）；无 resp 的号不给。 */
-  payload?: any;
-  /** 需要写进 p.* 台账的键值（字符串键，值为计数或标记）。 */
-  ledger?: Record<string, number>;
-  /** 需要从背包/钱包扣掉的量。 */
-  spend?: B4Spend[];
-  /** 需要发放的奖励。 */
-  grants?: B4Grant[];
-  /** 需要直接覆盖到 p.* 的结构化字段（如 tbcFirstCharge / tanbao 状态）。 */
-  state?: Record<string, unknown>;
-  /** 需要从 p.* 上删除的字段名（如 preHurt 标记）。 */
-  clear?: string[];
-  /** 附带布尔标记，便于单测与日志。 */
-  flags?: Record<string, boolean>;
-  /** 需要原样转发出去的推送（1651 复用 lunzhi 的 65x）。 */
-  pushes?: Array<{ id: number; body: unknown }>;
-}
+// S7：纯类型已搬去 ./types.ts（本文件继续 re-export，既有 import 点零改动）。
+export type { B4Grant, B4Result, B4Spend };
 
 function okRes(extra: Partial<B4Result> = {}): B4Result {
   return { ok: true, code: 0, ...extra };
