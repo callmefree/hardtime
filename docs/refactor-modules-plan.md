@@ -806,3 +806,43 @@ plan 里用 `dependsOn: "coop_combat"` 显式登记，守卫会校验其与 `coo
 | **合计** | **52** | 28 存量 + 24 本批新增 |
 
 拆分顺序建议（下批执行）：`misc` → `activity` → `recharge` → `combat` → 余下；每组一个 commit，import 深度 **+1 层**（`../shared/x.ts` → `../../shared/<主题>/x.ts`），探针引用同步（`server/src/modules/shared/x.ts` → `…/shared/<主题>/x.ts`）。
+### 20.9 执行记录（14 个 commit，r336）
+
+| commit | 内容 | 规模 |
+|---|---|---|
+| `2f3ccd5` | 本盘点结论（§20.1–20.8） | docs |
+| `3608b9b` | C1 基础设施 → `core/`：proto / store / items / maps / monsters / drops / equiprandom / progress / bagslot / scene | 10 |
+| `0ccc66b` | C2 接线与视图 → `core/`：multiplayer / playerview / frame / resproxy / savefix | 5 |
+| `b9e0260` | A1 activity：a4push / dashiguan / jiheyuanzheng / lunzhi / qqhall / redpoint / hunter / xunlianying | 8 |
+| `9cc503c` | A2 shop：boxes / magicbox / platad / smbz / smshopinfo / treasure | 6 |
+| `4e0c15e` | A3 bag_equip：bank / cang / cards / shenghen / shenqi | 5 |
+| `b06c8f0` | A4 gm：attrstat / charstate / mainmanager / shengwang / xbtrain | 5 |
+| `a716eeb` | A5 fuben_room：damijing / hjzc / huanjing / mzstat | 4 |
+| `3582192` | A6 social：hof / lookup / rank / zhushou + `social.ts`→`logic.ts` | 5 |
+| `c7a409c` | A7 skill_talent：sandclock / xingtu / zhanlu | 3 |
+| `55bbeea` | A8 小域：boss / trappush → combat_scene，chenshan → blacksmith，xinshou → task，kaorou → misc | 5 |
+| `785e15d` | B1 shared：adlw / fate / fund / hjx / shop / tantan / wyhd / yuanjing / zgzl / zhaohui | 10 |
+| `dc762cb` | B2 shared：combatlog / combatstat / copyscene / fbfree / mota / socialstate / worldboss / worldview | 8 |
+| `dca9f25` | B3 shared：b4misc / fwdsp / gmisc / mainuihand / mt / plot | 6 |
+
+**逐字校验（自动化）**：每个 commit 跑 `verify.mjs`，按「解析后绝对路径不变」判据逐行对拍 `HEAD:<旧路径>` —— 改动行只允许 import/export specifier 与 URL/join 深度；所有被改写的路径字面量 `resolve()` 后与旧目标同一绝对路径且存在；`server/src` 全量 import 解析失败 **0**。
+
+**路径深度改动**：root → `core/` 为 **+1 层**（`../data` → `../../data`），root → `modules/<域>/` 与 `modules/shared/` 为 **+2 层**；`proto.ts`/`savefix.ts` 的 `join(here,'..','..')` 段数按 `path.relative(repoRoot, fileDir)` 深度校验（core 下为 3 段），并用 `fileURLToPath` 实跑验证：`protoRoot` 存在、`savefix` root 指回仓库根。
+
+**探针引用**：113 个 `tools/*.mjs` 共 170 行改动，全部是 `server/src/<旧路径>` → 新路径的字符串替换（含 `../server/src/…`、`T('server/src/…')`、`new URL('../server/src/…', import.meta.url)`、模板串内提示文案），**非路径改动 0 处**（归一化后多重集逐文件相等）。
+
+### 20.10 门禁与批次关口
+
+**每个 commit（14 个全跑）**：`STRIP_TYPES_OK 211/211`、`MODULE_WIRING_OK modules=14`、`COVERAGE_GATE_GREEN handlers=1065 sends=1201`、`REFACTOR_MAP_OK handlers=1065`、`PROTO_COMPAT_FULL_OK`、`NEGCODE_EMPTY pass=162 fail=0`、`npm run gate:static` 全绿（每 commit 日志 `/workspace/.tmp/b6e/gate-<组>.log`）。
+
+**逐 commit 专项 unit 探针**（按被搬文件自动检出，全部 PASS，既有红未变差）：transferinfo 9/9、motapply 34/34、droploot 36/36、equipstat 14/14、killreward 21/21、savefix 47、equipcompare 8/8、coop_combat 14/14、a4 24/24、dashiguan 27/27、lunzhi 51/51、qqhall 14/14、redpoint 23/23、xunlianying 34/34、starstat 33/33、m1a 44/44、magicbox 107/107、b3b4 17/17、platad 69/69、smbz 78/78、r186 16/16、smshopinfo 15/15、treasure 14/14、shenghen 20/20、shenqi 26/26、shenqicore 31/31、mainmanager 17/17、shengwang 46/46、xbtrain 31/31、cs-unit 15/15、damijing 56/56、hjzc 88/88、actpush7 124/124、huanjing 27/27、hof 27/27、lookup 66/66、rank 76/76、tuoguanzhushou 57/57、xingtu-sandclock 75/75、zhanlu 57/57、chenshan 36/36、xinshou 69/69、kaorou 90/90、hjx 53/53、adlw 35/35、fate 95/95、wyhd 20/20、wyhd2 40/40、activities 67/67、gift3 40/40、yuanjing 49/49、zgzl 66/66、zhaohui 28/28、tantan 60/60、combatlog 65/65、strengthen 42/42、coop_room 14/14、copy-scene 46/46、partner 43/43、worldboss 127/127、a1 12/12、a3social 30/30、fbfree 21/21、sweep 23/23、mota-promote 18/18、mota 55/55、motaprehurt 34/34、tbcgate 39/39、fwdsp 110、batch189b 25/25、gmisc 78/78、mainuihand 31/31、mt-favor 78/78、mt 122/122、plot1395 35/35。
+
+> **既有红（与基线一致，非本轮引入）**：`tools/check-b4misc.mjs --unit` 在 `5b7f0b7` 与本批 HEAD 上**同点同错**（`r1888.ledger` undefined，第 106 行 TypeError），已用 `5b7f0b7` worktree + 真实 `server/data` 复现确认；该探针不在 189 项验收计划内。
+
+**批次关口（并行入口）**
+
+- 全量验收：`LOG_DIR=/workspace/.tmp/b6e/acc bash tools/acceptance-parallel.sh` → **`SUMMARY pass=189 fail=0` + `ACCEPTANCE_ALL_GREEN`**，wall **313s**，4 分片 100/28/32/29 全绿。
+- 四样本回放（并行）：`REPLAY_LOG_DIR=/workspace/.tmp/b6e/replay bash tools/run-official-replay-parallel.sh` → **`OFFICIAL_REPLAY_ALL_GREEN pass=4 fail=0`**，wall **112s**。
+- 回放串行仲裁：`REPLAY_LOG_DIR=/workspace/.tmp/b6e/replay-serial bash tools/run-official-replay-all.sh` → **4/4 GREEN**（75+76+86+110s）。
+- **WARN 对拍**：`s1` / `1948` / `1902` 与 `/workspace/.tmp/b6a/replay` **逐行一致**；`relogin` 多出 5 个「official-s2c missing in ours」边缘号（`18` AroundItem / `19` PositionResp / `22` ReliveResp / `423` Accepttask / `572` Int2StrMsg，官服各 1.4k~10k 帧，我方常态只有 1~3 帧）。
+  归因为**回放抖动，非回归**：① 同批代码单跑 relogin（`replay-relogin2`）这 5 号齐全（3/1/1/1/2）；② 基线 `5b7f0b7` 在独立 worktree 单跑两次，**第二次同样全 0**（`replay-base` 3/1/1/1/1、`base-relogin-2` 0/0/0/0/0）。即该 WARN 行在基线自身就不稳定，`fail=0` 不变。
