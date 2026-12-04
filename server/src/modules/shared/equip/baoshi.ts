@@ -15,8 +15,8 @@
  *    net 键映射沿用客户端 NetAttConst，未登记词条不进 net 属性（不编造数字）。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from '../../core/store.ts';
-import { firstFreeSlot } from '../../core/bagslot.ts';
+import type { PlayerRecord } from '../../../core/store.ts';
+import { firstFreeSlot } from '../../../core/bagslot.ts';
 
 const SEP = '\u0060';
 type Row = Record<string, string>;
@@ -27,7 +27,7 @@ function readTable(name: string): Row[] {
   if (hit) return hit;
   let rows: Row[] = [];
   try {
-    const txt = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const txt = readFileSync(new URL('../../../../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     const lines = txt.split('\n').filter((l) => l.length > 0);
     const head = (lines[0] ?? '').split(SEP);
     rows = lines.slice(2).map((line) => {

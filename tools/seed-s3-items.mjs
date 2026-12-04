@@ -8,7 +8,7 @@
 //
 // 用法： WORLD=/path/world.json ACC=test1 node tools/seed-s3-items.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
-import { getEquip } from '../server/src/modules/shared/equips.ts';
+import { getEquip } from '../server/src/modules/shared/equip/equips.ts';
 
 const WORLD = (process.env.WORLD ?? process.env.WORLD_FILE) ?? 'server/data/world.json';
 const ACC = process.env.ACC ?? 'test1';

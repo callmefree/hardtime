@@ -22,7 +22,7 @@ import {
   csState,
 } from './chenshan.ts';
 import { decAggregate, decCommit, decGuardReason } from './decompose.ts';
-import { getEquip, isEquipId } from '../shared/equips.ts';
+import { getEquip, isEquipId } from '../shared/equip/equips.ts';
 import {
   fgChongZhuCost,
   fgDefaultForge,
@@ -64,7 +64,7 @@ import {
   strenBonus,
   strenBonusSplit,
   suitLvOf,
-} from '../shared/strengthen.ts';
+} from '../shared/equip/strengthen.ts';
 import { upgradeRow } from './upgrade.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */

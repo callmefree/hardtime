@@ -39,7 +39,7 @@
  */
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from '../../core/store.ts';
-import { getEquip } from '../shared/equips.ts';
+import { getEquip } from '../shared/equip/equips.ts';
 import { fgItemLv, fgStageOf } from '../blacksmith/forge.ts';
 
 const SEP = '\u0060';

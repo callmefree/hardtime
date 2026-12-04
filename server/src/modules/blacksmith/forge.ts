@@ -12,7 +12,7 @@
 // （最多 2 锁且至少保留 2 个未锁位）反推的；重铸只重掷数值、不换属性键；
 // 属性值 = round(qualityParam_4 * 品质 / 4 * 特殊位倍率)。
 import { readFileSync } from 'node:fs';
-import { getEquip, type EquipDef } from '../shared/equips.ts';
+import { getEquip, type EquipDef } from '../shared/equip/equips.ts';
 
 const SEP = String.fromCharCode(96);
 const NL = String.fromCharCode(10);

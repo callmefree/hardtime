@@ -5,7 +5,7 @@
 // 由调用方决定取精造池（JingzaoData）还是同族等级阶梯的固定行，本模块不猜数值。
 import { readFileSync } from 'node:fs';
 import { fgHash32 } from '../modules/blacksmith/forge.ts';
-import { getEquip } from '../modules/shared/equips.ts';
+import { getEquip } from '../modules/shared/equip/equips.ts';
 
 const SEP = String.fromCharCode(96);
 const file = new URL('../../data/config/EquipRandomData.txt', import.meta.url).pathname;

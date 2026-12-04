@@ -27,7 +27,7 @@
 //     「清剿收益预览」通过 S2C_413 弹面板，同样不落包（避免污染共享验收 fixture 的背包/钱包）。
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from '../../core/store.ts';
-import { isEquipId } from '../shared/equips.ts';
+import { isEquipId } from '../shared/equip/equips.ts';
 
 const SEP = String.fromCharCode(96);
 const cfgUrl = (name: string): string => new URL('../../../data/config/' + name, import.meta.url).pathname;

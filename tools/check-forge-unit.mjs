@@ -26,7 +26,7 @@ const ACC = process.env.ACC ?? 'test2';
 const ROLE = process.env.ROLE ?? 'pm3test2';
 const WORLD = process.env.WORLD_FILE ?? '/workspace/.tmp/r322/forge/world.json';
 
-const S = await import(T('server/src/modules/shared/strengthen.ts'));
+const S = await import(T('server/src/modules/shared/equip/strengthen.ts'));
 const F = await import(T('server/src/modules/blacksmith/forge.ts'));
 const C = await import(T('server/src/modules/shared/combat/combatstat.ts'));
 const PV = await import(T('server/src/core/playerview.ts'));

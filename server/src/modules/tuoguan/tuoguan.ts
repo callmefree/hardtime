@@ -25,7 +25,7 @@
 //   F_GetEquip          pars='1'                 → 背包/身上的装备件数
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from '../../core/store.ts';
-import { getEquip, isEquipId } from '../shared/equips.ts';
+import { getEquip, isEquipId } from '../shared/equip/equips.ts';
 
 const SEP = String.fromCharCode(96);
 const cfgUrl = (name: string): string => new URL('../../../data/config/' + name, import.meta.url).pathname;

@@ -29,7 +29,7 @@ import { parseC2S, buildS2C } from './core/frame.ts';
 import { applyExp, attrsOf, expGain, fullParamAttrsOf, maxExpOf, statsOf } from './core/progress.ts';
 import { viewPlayerOf, zhanliOf, skillListOf, equipListOf, equipUseBags } from './core/playerview.ts';
 import { World, type PlayerRecord, type TaskState, type MailRecord } from './core/store.ts';
-import { getEquip, isEquipId } from './modules/shared/equips.ts';
+import { getEquip, isEquipId } from './modules/shared/equip/equips.ts';
 import { decAggregate, decCommit, decGuardReason } from './modules/blacksmith/decompose.ts';
 import {
   talentAdd, talentDefaultIndex, talentListOf, talentOpenAscriptions, talentPointsTotal, talentReset,
@@ -100,7 +100,7 @@ import { springGifts, passRows } from './modules/recharge_gift/springgift.ts';
 import { signDaily, signTotal, dailyState, totalState, maxSignDay, today, qdDailyRows, qdTotalRows } from './modules/activity/signin.ts';
 import { getBox, rollBox } from './modules/shop/boxes.ts';
 import { getItem, healOf, buffHealOf } from './core/items.ts';
-import { costOf, MAX_STREN_LV, STREN_PARTS, strenBonus, strenBonusSplit, suitLvOf, nextSuitThreshold } from './modules/shared/strengthen.ts';
+import { costOf, MAX_STREN_LV, STREN_PARTS, strenBonus, strenBonusSplit, suitLvOf, nextSuitThreshold } from './modules/shared/equip/strengthen.ts';
 // 第 267 轮：装备参与攻防 + 面板 net_minAttack/net_maxAttack/net_defense
 import { combatAttrsOf, combatStatsOf, fullCombatAttrsOf, mitigate, rollPlayerAttack } from './modules/shared/combat/combatstat.ts';
 import { getMount, loadMaJiuLv } from './modules/shared/mounts.ts';
@@ -249,7 +249,7 @@ import { hytAdd, hytClaim, hytHydTick, hytOnAdvert, hytOnCopy, hytOnCost, hytOnG
 // 第209轮：回归活动 HuiGui 任务 1351 + 签到 1332/1333 + 领取 1335（HuiGuiActRWData 162 行真配置）
 import { hgAdd, hgClaim, hgHydTick, hgLoginPanel, hgOnCopy, hgPanel, hgRowBody, hgRowOf, hgSign, hgSignPanel, parseAwards } from './modules/shared/activity/hgact.ts';
 // 第210轮：宝石系统 1961–1977（BaoShi* 14 张表；HOT-only，旧表全部空 ack）
-import { bsActivate, bsDuoForceUnlock, bsDuoPanel, bsDuoRemold, bsDuoRemoldSave, bsDuoUnlock, bsDuoUpgrade, bsGemRefine, bsGrant, bsInlay, bsPanel, bsPartActivate, bsPartRoll, bsPartSave, bsRemove, bsSlotOfGem } from './modules/shared/baoshi.ts';
+import { bsActivate, bsDuoForceUnlock, bsDuoPanel, bsDuoRemold, bsDuoRemoldSave, bsDuoUnlock, bsDuoUpgrade, bsGemRefine, bsGrant, bsInlay, bsPanel, bsPartActivate, bsPartRoll, bsPartSave, bsRemove, bsSlotOfGem } from './modules/shared/equip/baoshi.ts';
 import { fsBody, fsDie, fsHit, fsReset } from './modules/fuben_room/fubenstat.ts';
 import { alipayActivitiesPayload, alipayPcRewardPayload, dxActivitiesPayload, wxActivitiesPayload } from './modules/activity/platformactivities.ts';
 import { adReceiptPayload, alipayClaim, alipayPcClaim, dxDesktopClaim, wxClubClaim, wxInviteBind, zunxiangPayload as zunxiangListPayload } from './modules/shop/platad.ts';

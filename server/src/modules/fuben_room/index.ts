@@ -162,7 +162,7 @@ import {
 import { roomPeers } from '../shared/roomsync.ts';
 import { isVirtualItem } from '../shared/shop.ts';
 import { type PlayerRecord } from '../../core/store.ts';
-import { strenBonus } from '../shared/strengthen.ts';
+import { strenBonus } from '../shared/equip/strengthen.ts';
 import {
   tfbMatchCancel,
   tfbMatchStart,

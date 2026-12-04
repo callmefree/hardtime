@@ -28,9 +28,9 @@ cp server/data/world.json "$BASE/world.json" || { echo "FAIL forge-unit: 无法�
 node --experimental-strip-types --input-type=module - "$BASE/world.json" "$ROLE" <<'JS' || { echo "FAIL forge-unit: 夹具注入失败"; exit 1; }
 import fs from 'node:fs';
 const [file, role] = process.argv.slice(2);
-const S = await import('./server/src/modules/shared/strengthen.ts');
+const S = await import('./server/src/modules/shared/equip/strengthen.ts');
 const T = await import('./server/src/modules/blacksmith/forge.ts');
-const E = await import('./server/src/modules/shared/equips.ts');
+const E = await import('./server/src/modules/shared/equip/equips.ts');
 
 const w = JSON.parse(fs.readFileSync(file, 'utf8'));
 const p = (w.players ?? []).find((x) => x.id === role);
