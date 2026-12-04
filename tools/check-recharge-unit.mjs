@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-import { readHandlerTables } from './lib/server-src.mjs';
-// 第 226 轮：充值族「本地模拟充值」纯逻辑单测 + 接线源码守卫（离线，不连服、不写共享存档）。
+// 第 226 轮：充值族「本地模拟充值」纯逻辑单测 + 逐流程行为断言（离线，不连服、不写共享存档）。
 // 覆盖：476 真扣真发台账 / 幂等窗口 / 拒绝路径 / 477+1611 槽位领取 / 2131+2132 充值签到 /
-//       2137+2138 累计充值 / 货币四键同推的新增代码是否存在。
+//       2137+2138 累计充值 / 六处入口的钱包落账与下发帧（§9 走 tools/lib/recharge-flows.mjs 的行为断言）。
+// §9 的实现会先把 PROTO_DIR 设成 hot，所以它必须排在 server/src 的任何 import 之前。
+import { runRechargeFlows } from './lib/recharge-flows.mjs';
+import { readHandlerTables } from './lib/server-src.mjs';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -173,27 +175,20 @@ ok((tct.grants || []).some((g) => g.tempId === '10202' && g.count === 80), 'TBC 
 eq(tct.wallet && tct.wallet.gold, 0, '10202 不是 p.gold，不写钱包（避免把 TBC 绑钻当主钻）');
 eq(tct.ledger['2137|2|tbc'], 1, 'TBC 领取 ledger 带 tbc 标记');
 
-// ── 9. 接线源码守卫（index.ts / store.ts） ────────────────────────────────
-ok(idx.indexOf('rcApply(') > 0, 'index.ts 476 走 rcApply');
-ok(idx.indexOf('pmRechargeConfirm476') < 0, '旧的只回执实现已从 handler 移除');
-ok(idx.indexOf('const order: string | undefined = undefined;') > 0, '474 仍然不生成真实订单（硬纪律：不进支付 SDK）');
-// 第 227 轮把 2134 礼包购买也接进同一条钱包落账链（476/477/1611/2132/2134/2137 六处）。
-eq((idx.match(/rcWalletCommit\(ctx, p, r\.wallet\)/g) || []).length, 6, '货币落账在 476/477/1611/2132/2134/2137 六处接线');
-ok(idx.indexOf('rcClaimSlot({ state: p.recharge }, { giftId, slot, tbc: true })') > 0, '1611 走 tbc 分支领取');
-ok(idx.indexOf('if (tbc) ctx.send(1612, push.payload, 0, 0);') > 0, 'TBC 槽位迁移推 1612');
-ok(idx.indexOf('else ctx.send(478, push.payload, 0, 0);') > 0, '首充槽位迁移推 478');
-ok(idx.indexOf('ctx.send(479, used.payload, 0, 0);') > 0, '折扣角标推 479');
-ok(idx.indexOf('ctx.send(2132, r.payload, 0, uuid);') > 0, '2132 回执接线');
-ok(idx.indexOf('ctx.send(2137, r.payload, 0, uuid);') > 0, '2137 回执接线');
-ok(idx.indexOf('ctx.send(2138, rcTotalPayload(rcStateOf(p.recharge)), 0, 0);') > 0, '2138 全量推送接线');
-ok(idx.indexOf('ctx.send(2131, rcSignPayload(rcStateOf(p.recharge))') > 0, '2131 改用充值签到真表');
-ok(idx.indexOf('attrs.push({ key: 10001, value: String(p.money) }, { key: 10002, value: String(p.money) });') > 0, '货币四键同推（money 10001+10002）');
-ok(idx.indexOf('attrs.push({ key: 10003, value: String(p.gold) }, { key: 10004, value: String(p.gold) });') > 0, '货币四键同推（gold 10003+10004）');
-ok(store.indexOf('recharge?: unknown;') > 0, 'store.PlayerRecord 有 recharge 字段');
-// 第 226 轮 e2e 反推的三条硬约束（子代理 recharge-frame-contract 的取证结论）：
+// ── 9. 逐流程行为断言（Batch 7B / P4 第二片：注册 shop → 从 router 取 handler → 假 deps/ctx 驱动）──
+// 原「接线源码守卫」在这里按 index.ts 字面量断言（ctx.send(475…)/attrs.push(10001…)/rcWalletCommit 出现 6 次），
+// 搬家、改名、局部变量重命名都会假红；现改为断言真实下发帧与钱包落账（实现在 tools/lib/recharge-flows.mjs），
+// 同一批语义由行为层覆盖，且比字面量更强（帧数、code、body、落账参数都在断言里）。
+// 数据缺失（干净树没有 server/data）时 runRechargeFlows() 返回 []，此时本脚本照常 fail（验收环境有数据）。
+const flowChecks = runRechargeFlows();
+if (flowChecks.length === 0) ok(false, '§9 行为断言需要 server/data 配置表（rcRechargeRow(2406) 为 null）');
+for (const [name, okv, extra] of flowChecks) ok(okv, name + (extra ? ' :: ' + extra : ''));
+
+// ── 10. 残余静态守卫（仅 2 条，都是「类型/登录接线」不变量，离线行为层驱动不到；不是搬家脆点）──
+// 登录 S2C_4 首充台账：起服登录链路才能验，这里只钉「enterRole 里把台账塞进 S2C_4」这一个接线点。
+// store.PlayerRecord.recharge：类型字段，行为层构造 p.recharge 不能证明声明还在。
 ok(idx.indexOf('apShouChongLogin(rcLoginLedger(p))') > 0, '登录 S2C_4 带玩家首充台账（否则重启后已买槽回到 -1）');
-ok(idx.indexOf('ok.payload.intValue > 0) ctx.send(475') > 0, '475 空载荷不发（0 字节帧会让客户端 dealRechargeOkMsg 读 null.intValue 崩）');
-ok(idx.indexOf('used.payload.strs.length > 0) ctx.send(479') > 0, '479 空列表不发（客户端 handler 无 e 判空）');
+ok(store.indexOf('recharge?: unknown;') > 0, 'store.PlayerRecord 有 recharge 字段');
 
 if (fail === 0) console.log('RECHARGE_UNIT OK pass=' + pass + ' fail=0');
 else console.log('RECHARGE_UNIT FAIL pass=' + pass + ' fail=' + fail);

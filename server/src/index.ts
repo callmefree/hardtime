@@ -96,6 +96,8 @@ import { addGuildLog, donateDayOf, donateRowOf, guildDonate, guildInfoPayload, g
 import { guildLogPayload, guildLongInfoPayload, guildLongReadyPayload, guildWarDetailPayload } from './modules/guild/guildinfo.ts';
 import { cardsPayload, getCard, lvCostOf } from './modules/bag_equip/cards.ts';
 import { loadFundData } from './modules/shared/recharge/fund.ts';
+// 第 226 轮 / Batch 7B：充值钱包落账与充值成功推送搬进 modules/shared/recharge/wallet.ts（零行为）。
+import { rcPushRechargeOk, rcWalletCommit, setWalletPushAttrs } from './modules/shared/recharge/wallet.ts';
 import { springGifts, passRows } from './modules/recharge_gift/springgift.ts';
 import { signDaily, signTotal, dailyState, totalState, maxSignDay, today, qdDailyRows, qdTotalRows } from './modules/activity/signin.ts';
 import { getBox, rollBox } from './modules/shop/boxes.ts';
@@ -141,7 +143,7 @@ import { motaHarmGuildRankPayload, motaHarmPlayerRankPayload } from './modules/g
 // 第 170 轮：木桩伤害统计 1080（MzHarmInfo，复用 fubenroom 的木桩队态）
 import { mzStatPayload, vocationSkillIds } from './modules/fuben_room/mzstat.ts';
 import { pmAlipayClub825, pmCrossLogin41, pmHwPaySign822, pmRechargeOrder474, pmSpringBigPrize739, pmWxClub775, pmWxSignature821 } from './modules/shared/recharge/paymisc.ts';
-import { RC_GIFT_VER, rcApply, rcClaimSlot, rcGiftBuy, rcGiftListPayload, rcGiftRow, rcSignClaim, rcSignPayload, rcSlotsOf, rcStateOf, rcTotalClaim, rcTotalPayload, rcUsedIds } from './modules/shared/recharge/recharge.ts';
+import { RC_GIFT_VER, rcApply, rcClaimSlot, rcGiftBuy, rcGiftListPayload, rcSignClaim, rcSignPayload, rcStateOf, rcTotalClaim, rcTotalPayload } from './modules/shared/recharge/recharge.ts';
 // 第 145 轮：帮派 Boss 伤害榜/战报/详情（276 / 281，275 复用同一合成器）+ 活动小游戏与广告回执
 import { gbAccBody, gbLogBody, gbMapIdOf, gbRankBody } from './modules/guild/guildbossharm.ts';
 import { gbAddDamage, gbAward, gbBox, gbDamage, gbEnterGate, gbFund, gbJx, gbListBody, gbMapState, gbReset, gbRowOfMap, gbRungsUnlocked, gbSummon } from './modules/guild/guildboss.ts';
@@ -368,10 +370,7 @@ import { jinTieListPayload, myJinTieListPayload, jtInfoPayload, jtRowOf, jtSend 
 import { introPayload, loginPushes, markConfirm, panelPush } from './modules/skill_talent/jobskin.ts';
 // 第 189 轮 Batch-A6：活动/充值方向纯 S2C（1575/1580/1584/1586 已接；475/478/479/1612/1703/1761/1864/1889/1908 只留构造器不接假事件）
 import {
-  apRechargeGiftStatePush,
-  apRechargeOkPush,
   apShouChongLogin,
-  apShouChongSlotPush,
   apWyhdOpenPush,
   apWyhdAdvSnapshot,
   apWyhdAdvRowPush,
@@ -1557,25 +1556,6 @@ function b4Commit(ctx: Ctx, p: PlayerRecord, r: B4Result): void {
   for (const pu of r.pushes ?? []) ctx.send(pu.id, pu.body, 0, 0);
 }
 
-/** 第 226 轮：充值钱包落账。p.money/p.gold 真实加值，并四键同推（10001/10002 同值、10003/10004 同值）。
- *  客户端 MoneyTopView 有 4 个独立显示位（NetAttConst 10001..10004），服务端只有一袋 money/gold；
- *  只推 10001/10003 会让 44 行绑定价商店（ShopData moneyType 10002/10004）与 JingzaoDlg 的 MONEY_B 持有额恒 0 ⇒
- *  双键镜像是唯一零显示回退的本地方案（HUD 会出现同值的绑金/绑钻，已记入 docs/status.md 的诚实边界）。 */
-function rcWalletCommit(ctx: Ctx, p: PlayerRecord, w?: { money?: number; gold?: number }): void {
-  const attrs: Array<{ key: number; value: string }> = [];
-  const mv = w?.money ?? 0;
-  const gv = w?.gold ?? 0;
-  if (mv) {
-    p.money = Math.max(0, p.money + mv);
-    attrs.push({ key: 10001, value: String(p.money) }, { key: 10002, value: String(p.money) });
-  }
-  if (gv) {
-    p.gold = Math.max(0, p.gold + gv);
-    attrs.push({ key: 10003, value: String(p.gold) }, { key: 10004, value: String(p.gold) });
-  }
-  if (attrs.length) pushAttrs(ctx, p.id, attrs, 0);
-}
-
 /** 第 226 轮：玩家某 tempId 的现存量（给 recharge.ts 的 countOf 注入用）。 */
 function rcCountOf(p: PlayerRecord, tempId: string): number {
   let n = 0;
@@ -1583,30 +1563,6 @@ function rcCountOf(p: PlayerRecord, tempId: string): number {
   return n;
 }
 
-/** 第 226 轮：本地模拟充值成功后的同步推送：475 充值成功 → 478/1612 槽位迁移 → 479 折扣角标已用列表。
- *  帧序与客户端消费点对应（ShouChongDlg 的 -1/1/2 三态、TbcShouChongDlg 的 1612 分支）。 */
-function rcPushRechargeOk(ctx: Ctx, p: PlayerRecord, giftId: number): void {
-  const ok = apRechargeOkPush(giftId);
-  // giftId=0 时 apRechargeOkPush 给出的 {intValue:0,strValue:''} 编码成 0 字节 ⇒ 客户端
-  // dealRechargeOkMsg 直接读 e.intValue 抛 TypeError，所以空载荷一律不发。
-  if (ok.ok && ok.payload.intValue > 0) ctx.send(475, ok.payload, 0, 0);
-  const g = rcGiftRow(giftId);
-  if (!g) return;
-  const tbc = g.type === 38;
-  if (!(tbc && !isHot())) {
-    const st = rcStateOf(p.recharge);
-    const slots = rcSlotsOf(st, giftId, tbc);
-    for (let i = 0; i < slots.length; i++) {
-      const push = apShouChongSlotPush(giftId, i, slots[i], tbc);
-      if (!push.ok) continue;
-      if (tbc) ctx.send(1612, push.payload, 0, 0);
-      else ctx.send(478, push.payload, 0, 0);
-    }
-    const used = apRechargeGiftStatePush(rcUsedIds(rcStateOf(p.recharge)));
-    // 479 的 handler 是 `0==t&&(rechargeGiftStatus=e.strs)`，没有 e 判空 ⇒ 空列表不能发（0 字节帧）。
-    if (used.ok && used.payload.strs.length > 0) ctx.send(479, used.payload, 0, 0);
-  }
-}
 /** 第 226 轮：登录 S2C_4 的首充三行三槽必须带玩家台账（否则重启后所有槽回到 -1，已买的又变未购）。 */
 function rcLoginLedger(p: PlayerRecord): { slots: Record<string, number[]>; tbcSlots: Record<string, number[]> } {
   const st = rcStateOf(p.recharge);
@@ -2444,6 +2400,10 @@ function pushAttrs(ctx: Ctx, id: string, attrs: { key: number; value: string }[]
   }
   if (cur.length) ctx.send(15, { id, attrs: cur }, 0, uuid);
 }
+
+// 第 226 轮 / Batch 7B：wallet.ts 的 rcWalletCommit 走同一条属性下发通道；
+// 这里在模块求值期注入一次（等价于原先的闭包捕获，任何 handler 之前完成）。
+setWalletPushAttrs(pushAttrs);
 
 
 // ── 玩家 buff：S2C_112 BuffResp（type 0 添加 / 1 移除），客户端 BuffManager.updateBuff 直接吃
