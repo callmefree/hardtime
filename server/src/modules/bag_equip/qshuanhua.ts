@@ -29,7 +29,7 @@
  * 别人看我时的 qsHuanHuaId 由 playerview.ts 的 playerMsgOf 带出（PlayerMsg.qsHuanHuaId = 37）。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from '../../store.ts';
 import { hhCostBase } from './huanhua.ts';
 
 const SEP = '\u0060';
@@ -42,7 +42,7 @@ function readTable(name: string): Row[] {
   if (hit) return hit;
   let rows: Row[] = [];
   try {
-    const txt = readFileSync(new URL('../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const txt = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     const lines = txt.split('\n').filter((l) => l.length > 0);
     const head = (lines[0] ?? '').split(SEP);
     rows = lines.slice(2).map((line) => {

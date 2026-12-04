@@ -10,7 +10,7 @@
 //
 // 本仓库没有选角流程，台账只记录玩家确认过引导，不改职业、不发皮肤道具。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from '../../store.ts';
 
 const SEP = String.fromCharCode(96);
 const TABLE = 'ChuanShuoPFData.txt';
@@ -31,7 +31,7 @@ export function skinRows(job: number): SkinRow[] {
   if (hit) return hit.slice();
   let rows: SkinRow[] = [];
   try {
-    const text = readFileSync(new URL('../data/config/' + TABLE, import.meta.url), 'utf8');
+    const text = readFileSync(new URL('../../../data/config/' + TABLE, import.meta.url), 'utf8');
     const lines = text.split(/\r?\n/);
     rows = lines.slice(2).filter(Boolean).map((line) => {
       const c = line.split(SEP);

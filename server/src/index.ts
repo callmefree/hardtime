@@ -224,9 +224,9 @@ import {
   hhRenamePlan,
   hhSavePlan,
   hhUnlock,
-} from './huanhua.ts';
+} from './modules/bag_equip/huanhua.ts';
 // 第 143 轮：全身幻化 WholeHuanHua 族（697 / 698 / 700 + 699 实化）
-import { qsPayload, qsRowById, qsUnlock, qsUse, qsCancel, qsUseCost } from './qshuanhua.ts';
+import { qsPayload, qsRowById, qsUnlock, qsUse, qsCancel, qsUseCost } from './modules/bag_equip/qshuanhua.ts';
 import { actFundPayload, actIntPayload, actPayload } from './activities.ts';
 import {
   hgCJDrawPayload,
@@ -365,7 +365,7 @@ import {
 } from './wyhd.ts';
 import { missRewardsPayload, updateTreasurePayload } from './treasure.ts';
 import { jinTieListPayload, myJinTieListPayload, jtInfoPayload, jtRowOf, jtSend } from './modules/guild/guildjintie.ts';
-import { introPayload, loginPushes, markConfirm, panelPush } from './jobskin.ts';
+import { introPayload, loginPushes, markConfirm, panelPush } from './modules/skill_talent/jobskin.ts';
 // 第 189 轮 Batch-A6：活动/充值方向纯 S2C（1575/1580/1584/1586 已接；475/478/479/1612/1703/1761/1864/1889/1908 只留构造器不接假事件）
 import {
   apRechargeGiftStatePush,
@@ -422,7 +422,7 @@ import {
 import {
   WG_TYPES, wgAllPayloads, wgPayload, wgStateOf, wgUnlockPlan, wgUnlockApply,
   wgWear, wgUpgradePlan, wgUpgradeApply, wgUnequip,
-} from './waiguan.ts';
+} from './modules/bag_equip/waiguan.ts';
 import { acRankPayload, acStatusPayload, acBattleStartPayload, acResultPayload, acOwnResult, acQuickChallenge, acLogPayload, acReplayPayload, acClaimReward, acParseRewards, acTakePending } from './modules/arena/arenacross.ts';
 import { clCombatLogListOf } from './combatlog.ts';
 import {

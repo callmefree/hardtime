@@ -5,7 +5,7 @@
 ----
 `server/data/` 整体在 .gitignore 里（配置层是本地运行产物），所以：
   1. 六张外观主表按列名投影追加 v115 缺失行（保留我方表头、行尾风格与存量行逐字节不变，
-     不破坏 server/src/waiguan.ts 的 SPECS 固定列下标）：
+     不破坏 server/src/modules/bag_equip/waiguan.ts 的 SPECS 固定列下标）：
        TouXiangData      90 -> 104（+14；v115 多 group 列，按列名丢弃）
        ChengHaoData     122 -> 157（+35；v115 多 group 列）
        PiFuData          81 ->  99（+18；v115 多 group 列）

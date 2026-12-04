@@ -20,7 +20,7 @@
  *   本轮按配置列的字面含义限制，拒绝原因回 job-mismatch / race-mismatch。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from '../../store.ts';
 
 export const WG_TOUXIANG = 0;
 export const WG_CHENGHAO = 1;
@@ -116,7 +116,7 @@ const tableCache = new Map<string, string[][]>();
 function readTable(name: string): string[][] {
   const hit = tableCache.get(name);
   if (hit) return hit;
-  const text = readFileSync(new URL('../data/config/' + name, import.meta.url).pathname, 'utf8');
+  const text = readFileSync(new URL('../../../data/config/' + name, import.meta.url).pathname, 'utf8');
   const lines = text.split('\n').filter((l) => l.trim());
   const rows = lines.slice(2).map((l) => l.split('\u0060'));
   tableCache.set(name, rows);

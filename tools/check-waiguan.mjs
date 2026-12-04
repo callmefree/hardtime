@@ -21,7 +21,7 @@ const sumTemp = (p, tid) => (p.items || []).filter((i) => i.tempId === tid).redu
 const usingOf = (payload, id) => (payload.waiGuan || []).find((r) => r.id === id);
 
 if (UNIT) {
-  const m = await import('../server/src/waiguan.ts');
+  const m = await import('../server/src/modules/bag_equip/waiguan.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
 

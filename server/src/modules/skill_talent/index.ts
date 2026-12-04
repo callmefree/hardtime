@@ -7,7 +7,7 @@
 import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
-import { introPayload, markConfirm, panelPush } from '../../jobskin.ts';
+import { introPayload, markConfirm, panelPush } from './jobskin.ts';
 import { hjParseProgram, trIsCollected } from '../../miscact.ts';
 import { mpRoster } from '../../multiplayer.ts';
 import {

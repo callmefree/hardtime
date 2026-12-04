@@ -15,7 +15,7 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const { skinRows, introPayload, panelPush, markConfirm, loginPushes } = await import('../server/src/jobskin.ts');
+  const { skinRows, introPayload, panelPush, markConfirm, loginPushes } = await import('../server/src/modules/skill_talent/jobskin.ts');
   const fakePlayer = (vocation) => ({ id: 'p-' + vocation, name: 'p', lv: 52, vocation, items: [] });
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);

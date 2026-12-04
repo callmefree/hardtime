@@ -65,7 +65,7 @@ import {
   hhRenamePlan,
   hhSavePlan,
   hhUnlock,
-} from '../../huanhua.ts';
+} from './huanhua.ts';
 import { buffHealOf, getItem, healOf } from '../../items.ts';
 import { mountInfoPayload, mountSetRiding } from '../shared/mountride.ts';
 import { getMount } from '../shared/mounts.ts';
@@ -78,7 +78,7 @@ import {
   qsRowById,
   qsUnlock,
   qsUse,
-} from '../../qshuanhua.ts';
+} from './qshuanhua.ts';
 import {
   shengHenInfo,
   shengHenLevelOf,
@@ -115,7 +115,7 @@ import {
   wgUpgradeApply,
   wgUpgradePlan,
   wgWear,
-} from '../../waiguan.ts';
+} from './waiguan.ts';
 import { wvInt2Msg } from '../../worldview.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
