@@ -3,7 +3,7 @@
 // 依据：客户端 GuildMoTaJinJiPopDlg.refresh 用 guild_mota_txt1 = SCRIPTFANYI000540
 //   「恭喜您的公会积分位于第 %s 名，成功晋级即将前往第 %s 层」，
 //   formatStr(t.intValue, t.strValue) ⇒ intValue=名次，strValue=层数。
-const m = await import('../server/src/modules/shared/mota.ts');
+const m = await import('../server/src/modules/shared/guild/mota.ts');
 
 const checks = [];
 const ck = (name, cond) => checks.push([name, !!cond]);

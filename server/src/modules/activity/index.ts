@@ -153,7 +153,7 @@ import {
   hgSeverListPayload,
   hgStatePayload,
 } from '../shared/activity/returnactivity.ts';
-import { isVirtualItem, purseOf } from '../shared/shop.ts';
+import { isVirtualItem, purseOf } from '../shared/shop/shop.ts';
 import {
   dailyState,
   maxSignDay,

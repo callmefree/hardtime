@@ -188,10 +188,10 @@ import {
   hexPlayerInfoPayload,
 } from '../hex/hexpush.ts';
 import { getMap } from '../../core/maps.ts';
-import { motaTargetPayload } from '../shared/mota.ts';
+import { motaTargetPayload } from '../shared/guild/mota.ts';
 import { viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
 import { isHot } from '../../core/proto.ts';
-import { ssGuildInvitesOf } from '../shared/socialstate.ts';
+import { ssGuildInvitesOf } from '../shared/social/socialstate.ts';
 import { type PlayerRecord } from '../../core/store.ts';
 import { lmFlagValidate } from '../tbc/tbcminigame.ts';
 import {

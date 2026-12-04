@@ -99,7 +99,7 @@ import {
   getSwShop,
   isVirtualItem,
   purseOf,
-} from '../shared/shop.ts';
+} from '../shared/shop/shop.ts';
 import {
   smbzCoinId,
   smbzExchangeBuy,

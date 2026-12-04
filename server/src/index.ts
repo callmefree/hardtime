@@ -23,7 +23,7 @@ import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { blankResp, decodeReq, encodePush, encodeResp, reqName, respName, respOnly, isHot } from './core/proto.ts';
 import { upgradeRow } from './modules/blacksmith/upgrade.ts';
-import { allShop, getShop, purseOf, isVirtualItem, allSwShop, getSwShop, allSmShop, getSmShop } from './modules/shared/shop.ts';
+import { allShop, getShop, purseOf, isVirtualItem, allSwShop, getSwShop, allSmShop, getSmShop } from './modules/shared/shop/shop.ts';
 import { getMap, getTransfer, isDungeonMap } from './core/maps.ts';
 import { parseC2S, buildS2C } from './core/frame.ts';
 import { applyExp, attrsOf, expGain, fullParamAttrsOf, maxExpOf, statsOf } from './core/progress.ts';
@@ -77,7 +77,7 @@ import {
   skillYuShePayload,
 } from './modules/fuben_room/fubenroom.ts';
 // 第 171 轮：伙伴技能/魔核方案上场（199 / 1300）
-import { psPayload, psSet } from './modules/shared/partnerslot.ts';
+import { psPayload, psSet } from './modules/shared/partner/partnerslot.ts';
 import {
   tfbMatchCancel, tfbMatchStart, tfbProgramOf, tfbReadyMs, tfbSetProgram, tfbStatusPayload,
 } from './modules/fuben_room/teamfb.ts';
@@ -136,7 +136,7 @@ import {
   MOTA_NOTICE_JOIN_OK, MOTA_NOTICE_JOIN_REJECT, MOTA_NOTICE_JOIN_REMOVE, MOTA_NOTICE_REMIND, MOTA_NOTICE_SIGN_OPEN,
   MOTA_REST, MOTA_SIGN, MOTA_MATCH, motaRankOf, motaPromotePayload, type MotaPeer, type MotaState,
   isMoTaMap, motaPreHurtAdd, motaPreHurtPayload, motaPreHurtTouch, mtGateFubenMapId,
-} from './modules/shared/mota.ts';
+} from './modules/shared/guild/mota.ts';
 import { motaHarmGuildRankPayload, motaHarmPlayerRankPayload } from './modules/guild/guildmotarank.ts';
 // 第 170 轮：木桩伤害统计 1080（MzHarmInfo，复用 fubenroom 的木桩队态）
 import { mzStatPayload, vocationSkillIds } from './modules/fuben_room/mzstat.ts';
@@ -585,7 +585,7 @@ import { gmParseCommand, gmCommandAllow, gmKnownCommands, gmAllowed, gmEquipTabV
 // 第 189 轮 Batch-A2：15 个角色状态 / 技能状态构造器（本轮接 46/72/86/90/113）
 import { csAttrStatistics, csCardAttrEntries, csCardItemList, csCardSj, csEyePets, csReleaseCondSkill, csStrengthVerList } from './modules/gm/charstate.ts';
 // 第 189 轮 Batch-A3：13 个「客户端有消费者但服务端不发」的 S2C 缺口载荷构造器
-import { ssBossRefresh, ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildBossRefresh, ssGuildInvitesOf, ssGuildJoinResult, ssGuildPostSignal, ssGuaJiLog, ssGuaJiStatistics, ssMailList, ssMemberRankChange, ssTvBroadcast } from './modules/shared/socialstate.ts';
+import { ssBossRefresh, ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildBossRefresh, ssGuildInvitesOf, ssGuildJoinResult, ssGuildPostSignal, ssGuaJiLog, ssGuaJiStatistics, ssMailList, ssMemberRankChange, ssTvBroadcast } from './modules/shared/social/socialstate.ts';
 import { savefixStartup } from './core/savefix.ts';
 import { attachResourceProxy } from './core/resproxy.ts';
 import { effectiveBag, firstFreeSlot, itemEntry, slotViewOf } from './core/bagslot.ts';

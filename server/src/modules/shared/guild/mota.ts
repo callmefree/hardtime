@@ -14,7 +14,7 @@
 //     GuildMoTaDataDlg 读 1424.guildHramRank。
 //  ⑥ 1164 PVPKillRankList 给 PVPKillMostView 显示击杀榜（playerId / name / killCount）。
 import { readFileSync } from 'node:fs';
-import { playerMsgOf, viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
+import { playerMsgOf, viewPlayerOf, zhanliOf } from '../../../core/playerview.ts';
 
 const SEP = String.fromCharCode(96);
 
@@ -28,7 +28,7 @@ const tableCache = new Map<string, Table>();
 function table(name: string): Table {
   const hit = tableCache.get(name);
   if (hit) return hit;
-  const url = new URL('../../../data/config/' + name, import.meta.url);
+  const url = new URL('../../../../data/config/' + name, import.meta.url);
   const raw = readFileSync(url, 'utf8').replace(/\r\n/g, '\n');
   const lines = raw.split('\n').filter((l) => l.length > 0);
   const head = (lines[0] ?? '').split(SEP);

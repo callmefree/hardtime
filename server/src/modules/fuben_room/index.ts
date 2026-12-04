@@ -132,10 +132,10 @@ import {
   motaSign,
   motaStateOf,
   motaTeamPayload,
-} from '../shared/mota.ts';
+} from '../shared/guild/mota.ts';
 import { mpJoin, mpLeave } from '../../core/multiplayer.ts';
 import { mzStatPayload } from './mzstat.ts';
-import { psSet } from '../shared/partnerslot.ts';
+import { psSet } from '../shared/partner/partnerslot.ts';
 import { applyExp, attrsOf } from '../../core/progress.ts';
 import { isHot } from '../../core/proto.ts';
 import {
@@ -160,7 +160,7 @@ import {
   setReadyOf,
 } from '../shared/room/rooms.ts';
 import { roomPeers } from '../shared/room/roomsync.ts';
-import { isVirtualItem } from '../shared/shop.ts';
+import { isVirtualItem } from '../shared/shop/shop.ts';
 import { type PlayerRecord } from '../../core/store.ts';
 import { strenBonus } from '../shared/equip/strengthen.ts';
 import {

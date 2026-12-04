@@ -24,7 +24,7 @@ const GATE_MAPS = ['S_f1019', 'S_f1020', 'S_f1021'];
 
 if (UNIT) {
   const F = await import('../server/src/modules/tbc/tbcgate.ts');
-  const MO = await import('../server/src/modules/shared/mota.ts');
+  const MO = await import('../server/src/modules/shared/guild/mota.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const defs = [...F.gateDefs().values()];

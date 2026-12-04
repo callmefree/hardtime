@@ -89,13 +89,13 @@ import {
 import { glDmgAdd, glSceneOfMap } from '../guild/guildlong.ts';
 import { getMap } from '../../core/maps.ts';
 import { getMonster } from '../../core/monsters.ts';
-import { isMoTaMap, motaPreHurtAdd } from '../shared/mota.ts';
+import { isMoTaMap, motaPreHurtAdd } from '../shared/guild/mota.ts';
 import { mpClamp, mpTargets } from '../../core/multiplayer.ts';
 import { PLOT_MAP } from '../shared/task/plot.ts';
 import { isHot, respOnly } from '../../core/proto.ts';
 import { attackersOf, type MonsterState } from '../../core/scene.ts';
 import { scOnCast } from '../skill_talent/skillcd.ts';
-import { ssBossRefresh, ssGuaJiLog, ssGuaJiStatistics } from '../shared/socialstate.ts';
+import { ssBossRefresh, ssGuaJiLog, ssGuaJiStatistics } from '../shared/social/socialstate.ts';
 import { isGateCollect } from '../tbc/tbcgate.ts';
 import { tpAdd } from './trappush.ts';
 import {
