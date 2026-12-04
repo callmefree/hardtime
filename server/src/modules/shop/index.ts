@@ -126,24 +126,45 @@ import { zunxiangPayload } from '../shared/activity/wyhd.ts';
 import { yjClaim, yjSnapshot, yjTaskRowOf } from '../shared/recharge/yuanjing.ts';
 import { zlShopApply } from './zhanlingshop.ts';
 
+/** S8 窄接口：本模块只依赖 ServerDeps 的下列 17 个字段（register 参数类型；纯类型，零运行时）。 */
+type ShopDeps = Pick<ServerDeps,
+  | 'ackCode'
+  | 'addCangPinItem'
+  | 'addItemToBag'
+  | 'auctionAll'
+  | 'auctionPage'
+  | 'b4Commit'
+  | 'broadcastAuction'
+  | 'consumeItems'
+  | 'countItem'
+  | 'dailyPush'
+  | 'grantSignItems'
+  | 'pushAttrs'
+  | 'pushItemStock'
+  | 'pushRedPoint'
+  | 'pushWalletAll'
+  | 'world'
+  | 'takeLastRawIds'
+>;
+
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
-let ackCode = null as unknown as ServerDeps['ackCode'];
-let addCangPinItem = null as unknown as ServerDeps['addCangPinItem'];
-let addItemToBag = null as unknown as ServerDeps['addItemToBag'];
-let auctionAll = null as unknown as ServerDeps['auctionAll'];
-let auctionPage = null as unknown as ServerDeps['auctionPage'];
-let b4Commit = null as unknown as ServerDeps['b4Commit'];
-let broadcastAuction = null as unknown as ServerDeps['broadcastAuction'];
-let consumeItems = null as unknown as ServerDeps['consumeItems'];
-let countItem = null as unknown as ServerDeps['countItem'];
-let dailyPush = null as unknown as ServerDeps['dailyPush'];
-let grantSignItems = null as unknown as ServerDeps['grantSignItems'];
-let pushAttrs = null as unknown as ServerDeps['pushAttrs'];
-let pushItemStock = null as unknown as ServerDeps['pushItemStock'];
-let pushRedPoint = null as unknown as ServerDeps['pushRedPoint'];
-let pushWalletAll = null as unknown as ServerDeps['pushWalletAll'];
-let world = null as unknown as ServerDeps['world'];
-let takeLastRawIds = null as unknown as ServerDeps['takeLastRawIds'];
+let ackCode = null as unknown as ShopDeps['ackCode'];
+let addCangPinItem = null as unknown as ShopDeps['addCangPinItem'];
+let addItemToBag = null as unknown as ShopDeps['addItemToBag'];
+let auctionAll = null as unknown as ShopDeps['auctionAll'];
+let auctionPage = null as unknown as ShopDeps['auctionPage'];
+let b4Commit = null as unknown as ShopDeps['b4Commit'];
+let broadcastAuction = null as unknown as ShopDeps['broadcastAuction'];
+let consumeItems = null as unknown as ShopDeps['consumeItems'];
+let countItem = null as unknown as ShopDeps['countItem'];
+let dailyPush = null as unknown as ShopDeps['dailyPush'];
+let grantSignItems = null as unknown as ShopDeps['grantSignItems'];
+let pushAttrs = null as unknown as ShopDeps['pushAttrs'];
+let pushItemStock = null as unknown as ShopDeps['pushItemStock'];
+let pushRedPoint = null as unknown as ShopDeps['pushRedPoint'];
+let pushWalletAll = null as unknown as ShopDeps['pushWalletAll'];
+let world = null as unknown as ShopDeps['world'];
+let takeLastRawIds = null as unknown as ShopDeps['takeLastRawIds'];
 
 // ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
 
@@ -1331,7 +1352,7 @@ const handlers: Record<number, Handler> = {
   },
 };
 
-export function registerShop(deps: ServerDeps): void {
+export function registerShop(deps: ShopDeps): void {
   ackCode = deps.ackCode;
   addCangPinItem = deps.addCangPinItem;
   addItemToBag = deps.addItemToBag;

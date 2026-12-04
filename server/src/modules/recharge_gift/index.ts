@@ -75,22 +75,41 @@ import {
 } from '../shared/activity/zhanqian.ts';
 import { zhClaim, zhInfoPayload } from '../shared/activity/zhaohui.ts';
 
+/** S8 窄接口：本模块只依赖 ServerDeps 的下列 15 个字段（register 参数类型；纯类型，零运行时）。 */
+type RechargeGiftDeps = Pick<ServerDeps,
+  | 'ackCode'
+  | 'addItemToBag'
+  | 'boughtFund'
+  | 'consumeItems'
+  | 'grantFwItem'
+  | 'grantSignItems'
+  | 'pushAttrs'
+  | 'pushGoldAll'
+  | 'pushMoneyAll'
+  | 'pushItemStock'
+  | 'pushRedPoint'
+  | 'springBag0Snapshot'
+  | 'springGrantAwards'
+  | 'springPushBag0Spend'
+  | 'world'
+>;
+
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
-let ackCode = null as unknown as ServerDeps['ackCode'];
-let addItemToBag = null as unknown as ServerDeps['addItemToBag'];
-let boughtFund = null as unknown as ServerDeps['boughtFund'];
-let consumeItems = null as unknown as ServerDeps['consumeItems'];
-let grantFwItem = null as unknown as ServerDeps['grantFwItem'];
-let grantSignItems = null as unknown as ServerDeps['grantSignItems'];
-let pushAttrs = null as unknown as ServerDeps['pushAttrs'];
-let pushGoldAll = null as unknown as ServerDeps['pushGoldAll'];
-let pushMoneyAll = null as unknown as ServerDeps['pushMoneyAll'];
-let pushItemStock = null as unknown as ServerDeps['pushItemStock'];
-let pushRedPoint = null as unknown as ServerDeps['pushRedPoint'];
-let springBag0Snapshot = null as unknown as ServerDeps['springBag0Snapshot'];
-let springGrantAwards = null as unknown as ServerDeps['springGrantAwards'];
-let springPushBag0Spend = null as unknown as ServerDeps['springPushBag0Spend'];
-let world = null as unknown as ServerDeps['world'];
+let ackCode = null as unknown as RechargeGiftDeps['ackCode'];
+let addItemToBag = null as unknown as RechargeGiftDeps['addItemToBag'];
+let boughtFund = null as unknown as RechargeGiftDeps['boughtFund'];
+let consumeItems = null as unknown as RechargeGiftDeps['consumeItems'];
+let grantFwItem = null as unknown as RechargeGiftDeps['grantFwItem'];
+let grantSignItems = null as unknown as RechargeGiftDeps['grantSignItems'];
+let pushAttrs = null as unknown as RechargeGiftDeps['pushAttrs'];
+let pushGoldAll = null as unknown as RechargeGiftDeps['pushGoldAll'];
+let pushMoneyAll = null as unknown as RechargeGiftDeps['pushMoneyAll'];
+let pushItemStock = null as unknown as RechargeGiftDeps['pushItemStock'];
+let pushRedPoint = null as unknown as RechargeGiftDeps['pushRedPoint'];
+let springBag0Snapshot = null as unknown as RechargeGiftDeps['springBag0Snapshot'];
+let springGrantAwards = null as unknown as RechargeGiftDeps['springGrantAwards'];
+let springPushBag0Spend = null as unknown as RechargeGiftDeps['springPushBag0Spend'];
+let world = null as unknown as RechargeGiftDeps['world'];
 
 // ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
 
@@ -855,7 +874,7 @@ const handlers: Record<number, Handler> = {
   // 进度落 p.spring.nianDonate（sfDonateApply），746 的 donate 字段同口径读它。
 };
 
-export function registerRechargeGift(deps: ServerDeps): void {
+export function registerRechargeGift(deps: RechargeGiftDeps): void {
   ackCode = deps.ackCode;
   addItemToBag = deps.addItemToBag;
   boughtFund = deps.boughtFund;

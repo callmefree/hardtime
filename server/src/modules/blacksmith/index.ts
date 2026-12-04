@@ -71,21 +71,39 @@ import {
 } from '../shared/equip/strengthen.ts';
 import { upgradeRow } from './upgrade.ts';
 
+/** S8 窄接口：本模块只依赖 ServerDeps 的下列 14 个字段（register 参数类型；纯类型，零运行时）。 */
+type BlacksmithDeps = Pick<ServerDeps,
+  | 'ackCode'
+  | 'addItemToBag'
+  | 'bagItemInfoOf'
+  | 'consumeItems'
+  | 'countItem'
+  | 'dailyPush'
+  | 'equipLvOf'
+  | 'noteColdStart'
+  | 'pushAttrs'
+  | 'pushBag0'
+  | 'pushItemStock'
+  | 'pushMoneyAll'
+  | 'pushMountInfo'
+  | 'world'
+>;
+
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
-let ackCode = null as unknown as ServerDeps['ackCode'];
-let addItemToBag = null as unknown as ServerDeps['addItemToBag'];
-let bagItemInfoOf = null as unknown as ServerDeps['bagItemInfoOf'];
-let consumeItems = null as unknown as ServerDeps['consumeItems'];
-let countItem = null as unknown as ServerDeps['countItem'];
-let dailyPush = null as unknown as ServerDeps['dailyPush'];
-let equipLvOf = null as unknown as ServerDeps['equipLvOf'];
-let noteColdStart = null as unknown as ServerDeps['noteColdStart'];
-let pushAttrs = null as unknown as ServerDeps['pushAttrs'];
-let pushBag0 = null as unknown as ServerDeps['pushBag0'];
-let pushItemStock = null as unknown as ServerDeps['pushItemStock'];
-let pushMoneyAll = null as unknown as ServerDeps['pushMoneyAll'];
-let pushMountInfo = null as unknown as ServerDeps['pushMountInfo'];
-let world = null as unknown as ServerDeps['world'];
+let ackCode = null as unknown as BlacksmithDeps['ackCode'];
+let addItemToBag = null as unknown as BlacksmithDeps['addItemToBag'];
+let bagItemInfoOf = null as unknown as BlacksmithDeps['bagItemInfoOf'];
+let consumeItems = null as unknown as BlacksmithDeps['consumeItems'];
+let countItem = null as unknown as BlacksmithDeps['countItem'];
+let dailyPush = null as unknown as BlacksmithDeps['dailyPush'];
+let equipLvOf = null as unknown as BlacksmithDeps['equipLvOf'];
+let noteColdStart = null as unknown as BlacksmithDeps['noteColdStart'];
+let pushAttrs = null as unknown as BlacksmithDeps['pushAttrs'];
+let pushBag0 = null as unknown as BlacksmithDeps['pushBag0'];
+let pushItemStock = null as unknown as BlacksmithDeps['pushItemStock'];
+let pushMoneyAll = null as unknown as BlacksmithDeps['pushMoneyAll'];
+let pushMountInfo = null as unknown as BlacksmithDeps['pushMountInfo'];
+let world = null as unknown as BlacksmithDeps['world'];
 
 // ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
 
@@ -1039,7 +1057,7 @@ const handlers: Record<number, Handler> = {
   },
 };
 
-export function registerBlacksmith(deps: ServerDeps): void {
+export function registerBlacksmith(deps: BlacksmithDeps): void {
   ackCode = deps.ackCode;
   addItemToBag = deps.addItemToBag;
   bagItemInfoOf = deps.bagItemInfoOf;
