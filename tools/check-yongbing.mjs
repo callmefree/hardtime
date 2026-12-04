@@ -22,7 +22,7 @@ const FIVE = ['rb-tf-1', 'rb-tf-2', 'rb-tf-3', 'rb-tf-4', 'rb-tf-5'];
 const slot = (id, i) => ({ intValue: i + 1, strValue: id });
 
 if (UNIT) {
-  const m = await import('../server/src/yongbing.ts');
+  const m = await import('../server/src/modules/skill_talent/yongbing.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
 

@@ -8,7 +8,7 @@ import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { join } from 'node:path';
-import { hjyActStatePayload, hjyDrawCost, hjyEggAdd, hjyEggClaim, hjyEggClaimCommit, hjyEggCollectPayload, hjyEggDraw, hjyExchangeBuy, hjyExchangeCommit, hjyExchangePayload, hjyGiftBuyPayload, hjyGiftPayload, hjyGoldPayload, hjyRankPayload, hjyShopBuyPayload, hjyShopPayload, hjySignedPayload, hjySignedRewardPayload, hjyTaskClaimPayload, hjyTokenItem } from '../../herojiyuan.ts';
+import { hjyActStatePayload, hjyDrawCost, hjyEggAdd, hjyEggClaim, hjyEggClaimCommit, hjyEggCollectPayload, hjyEggDraw, hjyExchangeBuy, hjyExchangeCommit, hjyExchangePayload, hjyGiftBuyPayload, hjyGiftPayload, hjyGoldPayload, hjyRankPayload, hjyShopBuyPayload, hjyShopPayload, hjySignedPayload, hjySignedRewardPayload, hjyTaskClaimPayload, hjyTokenItem } from './herojiyuan.ts';
 import { krBagPayload, krBuy, krBuyInfo, krChallenge, krClaim, krCombatLogOf, krFightPayload, krHarvestIds, krHarvestPayload, krInfoPayload, krKick, krLogPayload, krNeighbors, krPartnerPayload, krPreviewPayload, krReplayRankOf, krSetDefense, krSetTeam, krTakeItems } from '../../kaorou.ts';
 import { mtClaimFavor, mtCoinId, mtDraw, mtDrawAwardClaim, mtDrawCost, mtDrawPayload, mtEnterGame, mtExchangeBuy, mtExchangePayload, mtFavorRank, mtFindClue, mtFinishGame, mtGift3Payload, mtGiftBuy, mtGiftPayload, mtGiveFavor, mtHgdPayload, mtOpenPayload, mtPassClaim, mtPassPayload, mtSearchPayload, mtSignClaim, mtSignPayload, mtSmallGamePayload, mtTaskClaim, mtTaskOne, mtTaskPayload, mtUnlockRole, mtVerPayload, mtVitalityBuy, mtVitalityCost } from '../../mt.ts';
 

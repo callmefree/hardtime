@@ -135,7 +135,7 @@ import {
 } from '../../mota.ts';
 import { mpJoin, mpLeave } from '../../multiplayer.ts';
 import { mzStatPayload } from '../../mzstat.ts';
-import { psSet } from '../../partnerslot.ts';
+import { psSet } from '../shared/partnerslot.ts';
 import { applyExp, attrsOf } from '../../progress.ts';
 import { isHot } from '../../proto.ts';
 import {

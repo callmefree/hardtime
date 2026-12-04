@@ -24,7 +24,7 @@ const UNIT = process.argv.includes('--unit');
 
 // ---- 纯逻辑单测 ----
 if (UNIT) {
-  const M = await import('../server/src/herojiyuan.ts');
+  const M = await import('../server/src/modules/misc/herojiyuan.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
 

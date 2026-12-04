@@ -23,8 +23,8 @@ import {
   pkTeamPayload,
   pkUseProgram,
   pkUsedPayload,
-} from '../../partner.ts';
-import { psPayload, psSet } from '../../partnerslot.ts';
+} from './partner.ts';
+import { psPayload, psSet } from '../shared/partnerslot.ts';
 import { isHot } from '../../proto.ts';
 import {
   scClaim,
@@ -67,7 +67,7 @@ import {
   ybRecruitPayload,
   ybRewardPayload,
   ybStateOf,
-} from '../../yongbing.ts';
+} from './yongbing.ts';
 import {
   zlClaim,
   zlHunStarUp,

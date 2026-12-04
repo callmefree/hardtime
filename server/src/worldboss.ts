@@ -34,7 +34,7 @@ import fs from 'node:fs';
 import type { PlayerRecord } from './store.ts';
 import { viewPlayerOf, zhanliOf } from './playerview.ts';
 import { partnerPlayers } from './modules/shared/rooms.ts';
-import { PK_WB_KEY, pkTeamViewPlayers } from './partner.ts';
+import { PK_WB_KEY, pkTeamViewPlayers } from './modules/skill_talent/partner.ts';
 
 const SEP = '\u0060';
 const WEEK = 7 * 86400000;

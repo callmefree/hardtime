@@ -18,9 +18,9 @@
  *     S2C_200 查询能读到同一个方案序号；魔核方案（kind=moneng）只有本台账（本地无魔核表）。
  *   - 伙伴 id 必须属于 rooms.partnerCatalog()（S2C_327/974 下发的就是这批 id）。
  */
-import { partnerCatalog } from './modules/shared/rooms.ts';
-import { setProgramIndex } from './modules/fuben_room/fubenroom.ts';
-import type { PlayerRecord } from './store.ts';
+import { partnerCatalog } from './rooms.ts';
+import { setProgramIndex } from '../fuben_room/fubenroom.ts';
+import type { PlayerRecord } from '../../store.ts';
 
 /** 方案序号上限：客户端 fanganList 目前 2 条（1/2），跨服竞技场 645/973 收 1..9，这里统一放宽到 0..9。 */
 export const PS_MAX_IDX = 9;

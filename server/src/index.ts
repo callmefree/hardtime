@@ -77,7 +77,7 @@ import {
   skillYuShePayload,
 } from './modules/fuben_room/fubenroom.ts';
 // 第 171 轮：伙伴技能/魔核方案上场（199 / 1300）
-import { psPayload, psSet } from './partnerslot.ts';
+import { psPayload, psSet } from './modules/shared/partnerslot.ts';
 import {
   tfbMatchCancel, tfbMatchStart, tfbProgramOf, tfbReadyMs, tfbSetProgram, tfbStatusPayload,
 } from './modules/fuben_room/teamfb.ts';
@@ -428,7 +428,7 @@ import { clCombatLogListOf } from './combatlog.ts';
 import {
   ybApply, ybInfoPayload, ybListPayload, ybPartnersPayload, ybRankPayload,
   ybRecruitPayload, ybReRegAll, ybRewardPayload, ybStateOf,
-} from './yongbing.ts';
+} from './modules/skill_talent/yongbing.ts';
 import {
   shengHenInfo,
   shengHenLevelOf,
@@ -484,7 +484,7 @@ import {
   hjySignedRewardPayload,
   hjyTaskClaimPayload,
   hjyTokenItem,
-} from './herojiyuan.ts';
+} from './modules/misc/herojiyuan.ts';
 import {
   fateActStatePayload, fateGiftBuy, fateGiftPayload, fateMibaoOpen, fateMibaoPayload, fateMibaoPick,
   fateMibaoReset, fateQipanDice, fateQipanMove, fateQipanPayload, fateQipanSurprise, fateShopBuy,
@@ -574,7 +574,7 @@ import {
 import {
   PK_MAX_HJ, PK_MAX_WB, PK_SCENE_HJ, PK_SCENE_WB, PK_WB_KEY,
   pkHjKey, pkJoin, pkRemove, pkRosterPayload, pkTeamPayload, pkUseProgram, pkUsedPayload,
-} from './partner.ts';
+} from './modules/skill_talent/partner.ts';
 import { asProgram, asSignUp, asUsedPayload } from './modules/arena/arenasignup.ts';
 // 第 189 轮 Batch-A4：纯 S2C 推送批（红点/器灵/大厅/圣痕/名人堂/春节版本号）
 import { a4RedInt4, a4SpringVer } from './a4push.ts';

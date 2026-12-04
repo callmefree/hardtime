@@ -21,7 +21,7 @@ const mk = (id) => ({
 });
 
 if (UNIT) {
-  const M = await import('../server/src/partner.ts');
+  const M = await import('../server/src/modules/skill_talent/partner.ts');
   const R = await import('../server/src/modules/shared/rooms.ts');
   const W = await import('../server/src/worldboss.ts');
   const ids = R.partnerCatalog().map((r) => r.gid);
