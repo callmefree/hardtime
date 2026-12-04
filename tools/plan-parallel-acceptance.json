@@ -1289,7 +1289,7 @@
       "spawnServer": false
     },
     {
-      "name": "slot_sync_unit",
+      "name": "slot_sync_offline",
       "cmd": "env SLOT_SYNC_E2E=0 node tools/check-slot-sync.mjs",
       "cat": "B",
       "shard": 0,
@@ -1402,7 +1402,7 @@
       "spawnServer": false
     },
     {
-      "name": "chathist_unit",
+      "name": "chathist_probe",
       "cmd": "node tools/check-chathist.mjs",
       "cat": "B",
       "shard": 0,
@@ -1423,7 +1423,7 @@
       "spawnServer": false
     },
     {
-      "name": "spring_donate_unit",
+      "name": "spring_donate_probe",
       "cmd": "node tools/check-spring-donate.mjs",
       "cat": "B",
       "shard": 0,

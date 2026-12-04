@@ -313,7 +313,7 @@ run timegift_unit      node tools/check-timegift.mjs --unit
 run savefix_unit        node tools/check-savefix.mjs
 # ！E2E 分支会真用一件道具消耗共享存档，门禁里强制只跑离线部分：env 前置必须是命令的一部分。
 # 同上，但 e2e 分支要真连服务 + 真用一件道具：复制存档起独立端口（9110），不碰共享 HOT 存档。
-run slot_sync_unit     env SLOT_SYNC_E2E=0 node tools/check-slot-sync.mjs
+run slot_sync_offline env SLOT_SYNC_E2E=0 node tools/check-slot-sync.mjs
 run slot_sync_e2e      bash tools/run-slot-sync-e2e.sh
 # 第 225 轮：装备穿/脱（C2S_52/C2S_51）格子号回归 —— 复制存档起独立端口（9111）真穿真脱，不碰共享 HOT 存档。
 run equip_slot_e2e     bash tools/run-equip-slot-e2e.sh
@@ -333,9 +333,9 @@ run magicbox1304_e2e  bash tools/run-magicbox1304-e2e.sh
 # WORLD 必须跟着服务端实际存档走（$WORLD_FILE 已在文件头按端口反查得到），否则货币基线永远对不上。
 run wallet_attrs      env PORT="$HOT_PORT" PROTO_DIR=hot WORLD="$WORLD_FILE" node tools/check-wallet-attrs.mjs
 run cross42_guard     node tools/check-cross42-guard.mjs
-run chathist_unit     node tools/check-chathist.mjs
+run chathist_probe    node tools/check-chathist.mjs
 run chathist_e2e      bash tools/run-chathist-e2e.sh
-run spring_donate_unit node tools/check-spring-donate.mjs
+run spring_donate_probe node tools/check-spring-donate.mjs
 run spring_donate_e2e bash tools/run-spring-donate-e2e.sh
 run springreal_unit   node tools/check-springreal.mjs --unit
 run springreal_e2e    bash tools/run-springreal-e2e.sh
