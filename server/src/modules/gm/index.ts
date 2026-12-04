@@ -34,17 +34,17 @@ import { isHot } from '../../core/proto.ts';
 import { MAX_STREN_LV, STREN_PARTS, strenBonusSplit } from '../shared/strengthen.ts';
 import { mhClaimPre, mhCleanPayload, mhMotaPayload, mhPreOnePayload, mhPrePayload } from '../../mainuihand.ts';
 import { motaStateOf } from '../../mota.ts';
-import { purseOf } from '../../shop.ts';
+import { purseOf } from '../shared/shop.ts';
 import { rcStateOf } from '../shared/recharge.ts';
 import { SCENE_DROP_TTL_MS } from '../../core/scene.ts';
 import { scReset, scSet } from '../skill_talent/skillcd.ts';
 import { STAR_MAX, starCostOf, starNext } from './starup.ts';
 import { swAdd, swReset } from './shengwang.ts';
 import { talentPointsTotal } from '../skill_talent/talent.ts';
-import { tanReset, tanSetSum } from '../../tantan.ts';
+import { tanReset, tanSetSum } from '../shared/tantan.ts';
 import { xbAction } from './xbtrain.ts';
-import { yjReset } from '../../yuanjing.ts';
-import { zgOnKill, zgOnSignin, zgReset } from '../../zgzl.ts';
+import { yjReset } from '../shared/yuanjing.ts';
+import { zgOnKill, zgOnSignin, zgReset } from '../shared/zgzl.ts';
 import { zqReset, zqtHydTick, zqtOnKill, zqtReset } from '../shared/zhanqian.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此保持逐字不变。 */

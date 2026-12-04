@@ -21,7 +21,7 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const w = await import('../server/src/wyhd.ts');
+  const w = await import('../server/src/modules/shared/wyhd.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const mk = () => ({ lv: 51, money: 500000 });

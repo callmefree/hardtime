@@ -43,7 +43,7 @@ let cache: Map<string, ShopRow> | null = null;
 
 export function loadShop(): Map<string, ShopRow> {
   if (cache) return cache;
-  const text = readFileSync(new URL('../data/config/ShopData.txt', import.meta.url).pathname, 'utf8');
+  const text = readFileSync(new URL('../../../data/config/ShopData.txt', import.meta.url).pathname, 'utf8');
   const rows = text.split('\n').filter((l) => l.trim());
   const map = new Map<string, ShopRow>();
   for (const line of rows.slice(2)) {
@@ -132,7 +132,7 @@ let swMap: Map<string, SwShopRow> | null = null;
 
 export function loadShengWang(): SwShopRow[] {
   if (swRows) return swRows;
-  const text = readFileSync(new URL('../data/config/ShengWangShopData.txt', import.meta.url).pathname, 'utf8');
+  const text = readFileSync(new URL('../../../data/config/ShengWangShopData.txt', import.meta.url).pathname, 'utf8');
   const lines = text.split('\n');
   const head = (lines[0] ?? '').split('`').map((x) => x.trim());
   const idx = (name: string) => head.indexOf(name);
@@ -206,7 +206,7 @@ let smMap: Map<string, SmShopRow> | null = null;
 
 export function loadShenMi(): SmShopRow[] {
   if (smRows) return smRows;
-  const text = readFileSync(new URL('../data/config/ShenMiShopData.txt', import.meta.url).pathname, 'utf8');
+  const text = readFileSync(new URL('../../../data/config/ShenMiShopData.txt', import.meta.url).pathname, 'utf8');
   const lines = text.split('\n');
   const head = (lines[0] ?? '').split('`').map((x) => x.trim());
   const idx = (name: string) => head.indexOf(name);

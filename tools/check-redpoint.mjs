@@ -1,12 +1,12 @@
 // tools/check-redpoint.mjs - 第 200 轮 / r313：531 活动红点聚合（22 格快照 + 真实来源）
 // 用法：node --experimental-strip-types tools/check-redpoint.mjs --unit
 const rp = await import('../server/src/modules/activity/redpoint.ts');
-const ad = await import('../server/src/adlw.ts');
+const ad = await import('../server/src/modules/shared/adlw.ts');
 const zl = await import('../server/src/modules/recharge_gift/zhanling.ts');
 const cf = await import('../server/src/modules/shared/careerfund.ts');
 const sg = await import('../server/src/modules/activity/signin.ts');
 const ht = await import('../server/src/modules/activity/hunter.ts');
-const fund = await import('../server/src/fund.ts');
+const fund = await import('../server/src/modules/shared/fund.ts');
 
 const NOW = Date.parse('2026-11-19T12:00:00Z');
 const WYHD_OPEN_NOW = Date.parse('2026-01-15T12:00:00Z');

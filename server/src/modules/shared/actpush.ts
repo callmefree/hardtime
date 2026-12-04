@@ -55,7 +55,7 @@
  *   **绝对毫秒**（*1000）。本文件所有带 now 的函数都吃毫秒（Date.now()）。
  */
 import { readFileSync } from 'node:fs';
-import type { WyhdPlayer } from '../../wyhd.ts';
+import type { WyhdPlayer } from './wyhd.ts';
 import { mtGift3One } from '../../mt.ts';
 import { labourGift3Rows } from '../activity/labourday.ts';
 import { actRobotPayload } from './activities.ts';

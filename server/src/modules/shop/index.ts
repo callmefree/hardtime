@@ -99,7 +99,7 @@ import {
   getSwShop,
   isVirtualItem,
   purseOf,
-} from '../../shop.ts';
+} from '../shared/shop.ts';
 import {
   smbzCoinId,
   smbzExchangeBuy,
@@ -119,8 +119,8 @@ import {
   payload994,
 } from './smshopinfo.ts';
 import { missRewardsPayload, updateTreasurePayload } from './treasure.ts';
-import { zunxiangPayload } from '../../wyhd.ts';
-import { yjClaim, yjSnapshot, yjTaskRowOf } from '../../yuanjing.ts';
+import { zunxiangPayload } from '../shared/wyhd.ts';
+import { yjClaim, yjSnapshot, yjTaskRowOf } from '../shared/yuanjing.ts';
 import { zlShopApply } from './zhanlingshop.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */

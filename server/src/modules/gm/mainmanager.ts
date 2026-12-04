@@ -22,7 +22,7 @@
  *  4. 1368 回显请求 d?.it（IntMsg.it），不是 ackCode；客户端直接读 t.it。
  */
 import { qsPayload } from '../bag_equip/qshuanhua.ts';
-import { hjBoxConst, hjParseStr2List } from '../../hjx.ts';
+import { hjBoxConst, hjParseStr2List } from '../shared/hjx.ts';
 
 /**
  * 699 全身幻化列表的**无玩家兜底**（第 143 轮起 699 handler 直接用 qshuanhua.ts 的 qsPayload(p)，

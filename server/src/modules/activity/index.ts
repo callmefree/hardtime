@@ -18,7 +18,7 @@ import {
 } from '../shared/actplay.ts';
 import { apWyhdAdvRowPush, apWyhdDailyRedPush } from '../shared/actpush.ts';
 import { a7GouExpPayload, a7GouLootPayload } from '../shared/actpush7.ts';
-import { adRemaining, adRowsForLevel } from '../../adlw.ts';
+import { adRemaining, adRowsForLevel } from '../shared/adlw.ts';
 import {
   afBody,
   afDrawApply,
@@ -47,7 +47,7 @@ import {
   fateTaskClaim,
   fateTaskPayload,
   fateTaskPush,
-} from '../../fate.ts';
+} from '../shared/fate.ts';
 import {
   haiWaiClaim,
   haiWaiEnsure,
@@ -88,7 +88,7 @@ import {
   hjRankPayload,
   tfClaim,
   tfShouTongRows,
-} from '../../hjx.ts';
+} from '../shared/hjx.ts';
 import { jhzPayload } from './jiheyuanzheng.ts';
 import {
   labourExchangeBuy,
@@ -153,7 +153,7 @@ import {
   hgSeverListPayload,
   hgStatePayload,
 } from '../shared/returnactivity.ts';
-import { isVirtualItem, purseOf } from '../../shop.ts';
+import { isVirtualItem, purseOf } from '../shared/shop.ts';
 import {
   dailyState,
   maxSignDay,
@@ -212,7 +212,7 @@ import {
   signAllPayload,
   signClaimPayload,
   signPayload,
-} from '../../wyhd.ts';
+} from '../shared/wyhd.ts';
 import {
   xyCanAfford,
   xyInfo,
@@ -225,7 +225,7 @@ import {
   zgClaimGift,
   zgOnSignin,
   zgPanel,
-} from '../../zgzl.ts';
+} from '../shared/zgzl.ts';
 import {
   zqClaim,
   zqPassBuy,
@@ -234,7 +234,7 @@ import {
   zqtClaim,
   zqtPanel,
 } from '../shared/zhanqian.ts';
-import { zhBind, zhBindPayload, zhReward } from '../../zhaohui.ts';
+import { zhBind, zhBindPayload, zhReward } from '../shared/zhaohui.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
 let ackCode = null as unknown as ServerDeps['ackCode'];

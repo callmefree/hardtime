@@ -11,7 +11,7 @@
 import WebSocket from 'ws';
 import { readFileSync } from 'node:fs';
 import protobuf from 'protobufjs';
-import { allShop, purseOf, isVirtualItem } from '../server/src/shop.ts';
+import { allShop, purseOf, isVirtualItem } from '../server/src/modules/shared/shop.ts';
 
 const PORT = Number(process.env.PORT ?? 0);
 const HOST = process.env.HOST ?? '127.0.0.1';

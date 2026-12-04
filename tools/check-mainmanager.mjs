@@ -25,7 +25,7 @@ if (UNIT) {
   const { qsHuanHuaPayload, dreamPanelPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } = await import('../server/src/modules/gm/mainmanager.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
-  const { hjBoxConst, hjParseStr2List } = await import('../server/src/hjx.ts');
+  const { hjBoxConst, hjParseStr2List } = await import('../server/src/modules/shared/hjx.ts');
   const h = qsHuanHuaPayload();
   ck('699 huanHua 非空', Array.isArray(h.huanHua) && h.huanHua.length === 14);
   ck('699 huanHua[].id 非空', h.huanHua.every((x) => String(x.id ?? '') !== ''));

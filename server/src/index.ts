@@ -23,7 +23,7 @@ import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { blankResp, decodeReq, encodePush, encodeResp, reqName, respName, respOnly, isHot } from './core/proto.ts';
 import { upgradeRow } from './modules/blacksmith/upgrade.ts';
-import { allShop, getShop, purseOf, isVirtualItem, allSwShop, getSwShop, allSmShop, getSmShop } from './shop.ts';
+import { allShop, getShop, purseOf, isVirtualItem, allSwShop, getSwShop, allSmShop, getSmShop } from './modules/shared/shop.ts';
 import { getMap, getTransfer, isDungeonMap } from './core/maps.ts';
 import { parseC2S, buildS2C } from './core/frame.ts';
 import { applyExp, attrsOf, expGain, fullParamAttrsOf, maxExpOf, statsOf } from './core/progress.ts';
@@ -95,7 +95,7 @@ import { rollDrops } from './core/drops.ts';
 import { addGuildLog, donateDayOf, donateRowOf, guildDonate, guildInfoPayload, guildUpLv, memberBuilder, newGuild } from './modules/guild/guild.ts';
 import { guildLogPayload, guildLongInfoPayload, guildLongReadyPayload, guildWarDetailPayload } from './modules/guild/guildinfo.ts';
 import { cardsPayload, getCard, lvCostOf } from './modules/bag_equip/cards.ts';
-import { loadFundData } from './fund.ts';
+import { loadFundData } from './modules/shared/fund.ts';
 import { springGifts, passRows } from './modules/recharge_gift/springgift.ts';
 import { signDaily, signTotal, dailyState, totalState, maxSignDay, today, qdDailyRows, qdTotalRows } from './modules/activity/signin.ts';
 import { getBox, rollBox } from './modules/shop/boxes.ts';
@@ -151,13 +151,13 @@ import { PLOT_MAP, PLOT_SCRIPT, plotBossOf, plotCrossed, plotSpawns } from './pl
 // 第 261 轮：TBC 阵亡面板（1501/1502 活动副本、1791/1792 世界 Boss），见 server/src/tbcrelive.ts
 import { TB_RELIVE_IDS, tbReliveBody, tbReliveKindOf } from './modules/tbc/tbcrelive.ts';
 // 第 262 轮：弹珠小游戏 1852/1853 真账本（TanTanView 的抽奖 + 累计档），见 server/src/tantan.ts
-import { tanBody, tanDrawApply, tanDrawPlan, tanLJClaim, tanReset, tanSetSum } from './tantan.ts';
+import { tanBody, tanDrawApply, tanDrawPlan, tanLJClaim, tanReset, tanSetSum } from './modules/shared/tantan.ts';
 // 第 264 轮：源晶累充礼包（1446/1447 十一活动 ElevenGift3Data、1864/1865 愚人节 AprilFoolsYuanJingData）。
-import { yjClaim, yjReset, yjSnapshot, yjTaskRowOf } from './yuanjing.ts';
+import { yjClaim, yjReset, yjSnapshot, yjTaskRowOf } from './modules/shared/yuanjing.ts';
 // 第 263 轮：TBC 传送门（S2C_1503）+ 542 采集完成召唤首领，见 server/src/tbcgate.ts
 import { collectExists, gateForMap, gateSpawn, isGateCollect } from './modules/tbc/tbcgate.ts';
 import { adFinished, adPlayStatus, fishFinish, fishStart, guiNaFinish, guiNaStart } from './modules/shared/actplay.ts';
-import { adClaim, adRemaining, adRowsForLevel } from './adlw.ts';
+import { adClaim, adRemaining, adRowsForLevel } from './modules/shared/adlw.ts';
 import { guildMoTaLogPayload } from './modules/guild/guildmotamore.ts';
 import {
   glAddPartner, glBuffInfoPayload, glBuffPayload, glBuffUp, glCfg, glEmptyRoom, glEnsureRoom, glKick,
@@ -188,7 +188,7 @@ import {
 } from './modules/fuben_room/damijing.ts';
 // 第 159 轮：幻境副本 HuanJingFubenView 950 / 951 面板
 import { hjFloorOf, hjMonsterPayload, hjRows } from './modules/fuben_room/huanjing.ts';
-import { hjBoxClaim, hjChallengeRow, hjRankPayload, tfClaim, tfShouTongRows } from './hjx.ts';
+import { hjBoxClaim, hjChallengeRow, hjRankPayload, tfClaim, tfShouTongRows } from './modules/shared/hjx.ts';
 // 第 167 轮：托管加时间 TuoGuan 410/412 + 一键助手 yiJianZhuShou 1771/1772/413
 import { tgClaim, tgKillNote, tgPayload, tgRowOf, tgRows, tgTaskBody } from './modules/tuoguan/tuoguan.ts';
 import { zsClaim, zsPayload, zsPreviewPayload } from './modules/social/zhushou.ts';
@@ -314,14 +314,14 @@ import {
 } from './modules/tbc/tbcminigame.ts';
 import {
   zhBind, zhBindPayload, zhClaim, zhInfoPayload, zhReward,
-} from './zhaohui.ts';
+} from './modules/shared/zhaohui.ts';
 import { springPeakTaskClaim, springRankPayload } from './modules/activity/springpeak.ts';
 import { sfAccepttask, sfCjbCostOf, sfCjbResp, sfCjbUnlock, sfDonateApply, sfDonateQuote, sfExchangeApply, sfExchangeCurrency, sfGiftClaim756, sfGrantKind, sfNewYearInfo, sfQuestList757, sfRechargeOf } from './modules/shared/springfest.ts';
 import { hyAddHyd, hyAddTask, hyClaim, hyPanel } from './modules/shared/springdaily.ts';
 // 第 290 轮（Slice 5）：每日任务（TaskData.type=3）台账，独立于 p.tasks，见 server/src/dailytask.ts。
 import { dailyClaim, dailyOnEvent, dailyOnKill } from './modules/shared/dailytask.ts';
 // 第 195 轮：追赶助力 2061–2064（TbJiaSuTaskData 35 行 + TbMeiRiGiftData 7 档，仅 HOT 有 resp）
-import { zgClaim, zgClaimGift, zgOnKill, zgOnSignin, zgPanel, zgReset, zgVisible } from './zgzl.ts';
+import { zgClaim, zgClaimGift, zgOnKill, zgOnSignin, zgPanel, zgReset, zgVisible } from './modules/shared/zgzl.ts';
 // 第 188 轮：战令（活跃度战令）426 面板 / 427 领取 / 430 买活跃度
 import {
   zlAddPoints as zhanLingAddPoints, zlApplyBuy as zhanLingApplyBuy, zlBuyCheck as zhanLingBuyCheck,
@@ -362,7 +362,7 @@ import {
   signPayload,
   zunBuyPayload,
   zunxiangPayload,
-} from './wyhd.ts';
+} from './modules/shared/wyhd.ts';
 import { missRewardsPayload, updateTreasurePayload } from './modules/shop/treasure.ts';
 import { jinTieListPayload, myJinTieListPayload, jtInfoPayload, jtRowOf, jtSend } from './modules/guild/guildjintie.ts';
 import { introPayload, loginPushes, markConfirm, panelPush } from './modules/skill_talent/jobskin.ts';
@@ -489,7 +489,7 @@ import {
   fateActStatePayload, fateGiftBuy, fateGiftPayload, fateMibaoOpen, fateMibaoPayload, fateMibaoPick,
   fateMibaoReset, fateQipanDice, fateQipanMove, fateQipanPayload, fateQipanSurprise, fateShopBuy,
   fateShopPayload, fateSigninClaim, fateSigninPayload, fateTaskClaim, fateTaskPayload, fateTaskPush, fateTaskPushes,
-} from './fate.ts';
+} from './modules/shared/fate.ts';
 import {
   tbCostItems, tbDonate, tbGiftClaim, tbGiftPayload, tbOpenPayload, tbPanelPayload, tbRankClaim,
   tbRankPayload, tbSignAwardClaim, tbSignClaim, tbSignPayload, tbTaskClaim, tbZhanlingClaim,

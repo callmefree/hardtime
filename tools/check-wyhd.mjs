@@ -17,7 +17,7 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const { signPayload, passPayload, dailyPayload, zunxiangPayload } = await import('../server/src/wyhd.ts');
+  const { signPayload, passPayload, dailyPayload, zunxiangPayload } = await import('../server/src/modules/shared/wyhd.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const s = signPayload(), p = passPayload(), d = dailyPayload(), z = zunxiangPayload(1);

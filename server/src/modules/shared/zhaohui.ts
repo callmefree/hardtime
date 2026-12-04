@@ -2,8 +2,8 @@
 // 客户端：ZhaoHuiManager.addEvent(S2C_1751/S2C_1753)，ZhaoHuiActDlg 用 sendMsgCallBack 读 isRecall。
 // 配置：MTRecallData.txt（id/taskNum/taskdes/item）、MTRecallConstData.txt（activityTime/bindReward/accountBind）。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './core/store.ts';
-import { playerMsgOf } from './core/playerview.ts';
+import type { PlayerRecord } from '../../core/store.ts';
+import { playerMsgOf } from '../../core/playerview.ts';
 
 const SEP = String.fromCharCode(96);
 type Row = Record<string, string>;
@@ -14,7 +14,7 @@ function readTable(name: string): Row[] {
   if (hit) return hit;
   let rows: Row[] = [];
   try {
-    const txt = readFileSync(new URL('../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const txt = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     const lines = txt.split('\n').filter((l) => l.length > 0);
     const head = (lines[0] ?? '').split(SEP);
     rows = lines.slice(2).map((line) => {

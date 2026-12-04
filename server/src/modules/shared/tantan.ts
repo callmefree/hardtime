@@ -38,7 +38,7 @@
  * 未建模（deferred-external，无线上样本）：官方 RNG 权重归一方式、十连保底序列、稀有投放上限 ——
  *   captures/ 里 1852/1853 样本为 0，只能等真机抓包（弹珠页在整包内无 showDlg 入口）。
  */
-import { constOf, parsePair, readTable } from './modules/activity/aprilfools.ts';
+import { constOf, parsePair, readTable } from '../activity/aprilfools.ts';
 
 const VER = '0';
 

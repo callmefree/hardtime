@@ -160,7 +160,7 @@ import {
   setReadyOf,
 } from '../shared/rooms.ts';
 import { roomPeers } from '../shared/roomsync.ts';
-import { isVirtualItem } from '../../shop.ts';
+import { isVirtualItem } from '../shared/shop.ts';
 import { type PlayerRecord } from '../../core/store.ts';
 import { strenBonus } from '../shared/strengthen.ts';
 import {

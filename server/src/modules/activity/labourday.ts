@@ -43,7 +43,7 @@
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from '../../core/store.ts';
 // 第 265 轮：循环礼包（1762/1763）与 1446/1864 共用 yuanjing 引擎（family 'ld'）。
-import { yjClaim, yjSnapshot, yjTaskRowOf } from '../../yuanjing.ts';
+import { yjClaim, yjSnapshot, yjTaskRowOf } from '../shared/yuanjing.ts';
 
 const SEP = '\u0060';
 

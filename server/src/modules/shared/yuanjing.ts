@@ -41,13 +41,13 @@
  *   全量快照 = RobotAccepttask{robotTask: Accepttask[]}，客户端直接 this.yuanJingInfo = e.robotTask。
  */
 import { readFileSync } from 'node:fs';
-import { rcStateOf } from './modules/shared/recharge.ts';
+import { rcStateOf } from './recharge.ts';
 
 const SEP = String.fromCharCode(96);
 
 function configText(name: string): string {
   try {
-    return readFileSync(new URL('../data/config/' + name, import.meta.url), 'utf8');
+    return readFileSync(new URL('../../../data/config/' + name, import.meta.url), 'utf8');
   } catch {
     return '';
   }

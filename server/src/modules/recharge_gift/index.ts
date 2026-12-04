@@ -15,7 +15,7 @@ import {
   fateGiftPayload,
   fateShopBuy,
   fateShopPayload,
-} from '../../fate.ts';
+} from '../shared/fate.ts';
 import {
   hyExchangeBuy,
   hyGiftClaim,
@@ -60,7 +60,7 @@ import {
   passClaimPayload,
   passPayload,
   zunBuyPayload,
-} from '../../wyhd.ts';
+} from '../shared/wyhd.ts';
 import { zlApplyBuy as zhanLingApplyBuy, zlBuyCheck as zhanLingBuyCheck, zlClaim as zhanLingClaim } from './zhanling.ts';
 import {
   zqPassClaim,
@@ -68,7 +68,7 @@ import {
   zqtGiftBuy,
   zqtGiftList,
 } from '../shared/zhanqian.ts';
-import { zhClaim, zhInfoPayload } from '../../zhaohui.ts';
+import { zhClaim, zhInfoPayload } from '../shared/zhaohui.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
 let ackCode = null as unknown as ServerDeps['ackCode'];
