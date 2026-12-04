@@ -591,3 +591,30 @@ Stage 0 结果记录：
 - **门禁**：每 commit §4.1 七项 + `gate:static` + `npm test`；`STRIP_TYPES_OK 216/216`、`MODULE_WIRING_OK modules=14`、`COVERAGE_GATE_GREEN handlers=1065 sends=1201`、`REFACTOR_MAP_OK`、`PROTO_COMPAT_FULL_OK blocked_signals=0`、`PROTO_ADAPTER_OK`（ratchet 394）、`DEP_SURFACE fields=111 dead=0 deps_lines=272`；启动烟测 OLD 模式 `listening 0.0.0.0:9199`（world 副本 `/workspace/.tmp/b9c/world-smoke.json`）。
 - **批次关口**：并行验收 **189/189 ACCEPTANCE_ALL_GREEN**（`/workspace/.tmp/b9c/acc-parallel`，wall 320s）、回放 **4/4 OFFICIAL_REPLAY_ALL_GREEN**（seed 42，wall 112s，`/workspace/.tmp/b9c/replay`）；WARN 行与 `/workspace/.tmp/b6a/replay` **逐行相同**（1/1/5/1 条，md5 `1b949c56`/`1b949c56`/`4424ce0c`/`467bb8a7`）。
 - **`STORE_STATS=1` 并行验收采样**（`/workspace/.tmp/b9c/acc-stats`，189/189 全绿，wall 316s；4 分片 8 个主服进程的末行快照聚合）：save **575** / flush **215**（合并比 **2.67:1**；≈**1.82 save/s**、**0.68 flush/s**），fail **0** / sync 1；写盘总字节 **53,367,518 B**，平均 **248,221 B/次**（热服 247,028–253,974 B）；flush 加权平均 **18.91 ms**、p95 最高 **56.49 ms**、max **102.42 ms**；分解 stringify 平均 **3.60–3.76 ms**、write 平均 **2.14–3.44 ms**、rename 平均 **7.78–17.02 ms**（rename 抖动仍是尾部主因）。单热服最快/最慢：shard-0 avg 17.28ms / max 55.99ms；shard-1 avg 24.06ms / max 62.87ms；shard-2 avg 18.89ms / max 41.02ms；shard-3 avg 18.36ms / max 102.42ms。
+
+### 22.10 r344 Batch 9D 实际执行（P5-4 = 22.1.4 S2 + S3）
+
+- **结果**：`ServerDeps` 111 → **92** 字段（−19）；`core/deps.ts` 272 → **231** 行（−41）；`server/src/index.ts` 5,258 → **4,770** 行（−488）；`modules/**` +614/−606（含新增 `shared/task/taskenv.ts`）。
+- **10 个 commit**（同一目标模块/服务一组）：
+
+| 组 | commit | 字段 | 下沉内容 / 新绑定 |
+|---|---|---:|---|
+| social | `60f86f9` | 3 | claimMail / lookupRows / mailClaimItems |
+| blacksmith | `b21b5cb` | 2 | pushForgeEcho / strengthVerPayload（index 反向 import 后者） |
+| shop | `1490ca3` | 1 | auctionMine；auctionInfo/auctionItemName 一并进 `modules/shop/auction.ts`，index 的 auctionPage 反向 import |
+| activity | `b505687` | 1 | afExchangeBuyHandler |
+| recharge_gift | `576cab8` | 2 | fishShopBuy / nyClaimReward（新增既有字段 pushMoneyAll 绑定） |
+| shared/task | `aab865d` | 0 | taskEnvOf → `modules/shared/task/taskenv.ts`（index/task/bag_equip 三处共用） |
+| bag_equip | `05bd945` | 7 | BAG_IDS / broadcastDropRemoval / pushCardItemCount / pushCurrencyPack / pushFw989 / pushWaiGuan / refreshStateTasks（新增既有字段 ctxsOfPlayer、sceneOthers 绑定；3 个函数 index 反向 import） |
+| task | `ee8b86c` | 3 | grantReward / acceptTaskCore / autoAcceptMainlineTasks（新增既有字段 pushAttrs/pushBag0/equipLvOf 绑定；后两个 index 反向 import） |
+| fix | `31eddf5` | — | 补模块 import（csStrengthVerList / afExchange* / nyFish* / lzFishShopPayload / join / Ctx），无逻辑改动 |
+| fix | `8ffb227` | — | check-tuoguanpersist P5 尾锚点 taskEnvOf → pushExtend；deps.ts 删空段头 |
+
+- **逐字校验**：`/workspace/.tmp/b9a/check-move.mjs` 以每组 `HEAD:index.ts` 为基线，22 个函数/常量块（social 3、blacksmith 2、shop 3、activity 1、recharge 2、taskenv 1、bag 7、task 3）全部 `VERBATIM_OK`，差异 0；`REMOVED_LINES_ALL_PRESENT`（除 import / deps 注入 / 注册赋值外全部出现在新位置）。
+- **与 22.1.4 的偏差（实测修正）**：
+  - S2 设计 10 字段，实测只剩 9：S1 已提前搬走 `rcCountOf / rcPushRechargeOk / rcWalletCommit / strengthLvOf / pushHgReady / pushQdInfo`（§22.7 的 32 字段集合与本表重叠）⇒ S2 段 111 → 102。
+  - S3 设计 bag_equip 8 + task 3；本批 bag_equip 搬 7（不含 pushExtend）、task 3 + 共享 taskEnvOf，102 → **92**，与设计终点 92 一致。
+  - **pushExtend 未搬**（280 行 / 16 个未解析符号）：同时被 auth 与 bag_equip 使用，依赖链含 auth 的 scheduleVersionInfo/scheduleLoginBatch 与 index 登录批（rcLoginLedger/ensureVocationSkills/joinScene/spawnForMap/startPlayerTick…）。搬它要么让 bag_equip↔auth 交叉 import，要么按 §22.1.4 S6 建 shared 登录批服务对象；留 P5-5。
+- **踩坑（已写入 AGENTS §2.12）**：① 搬迁审计只比「index 顶层声明」，漏了 index 从别处 import 的符号 → 首轮 acceptance 4 片全崩（173/189；`strengthVerPayload` 运行期 `csStrengthVerList is not defined`）。新增 `/workspace/.tmp/b9d/check-imports.mjs` 对 22 块做自由标识符审计，`IMPORT_AUDIT_OK` 后才复跑。② 搬走 `taskEnvOf` 打断了 `check-tuoguanpersist` 的切片尾锚点（2.2MB 假红），改锚点后 20/20。③ `check-move.mjs` 的 commentStart 会把插入段头并进函数块 ⇒ 段头后必须留空行。
+- **门禁**：每 commit §4.1 七项 + `gate:static` + `npm test` 477/477 + 启动烟测（HOT，world 副本 `/workspace/.tmp/b9d/world-smoke.json`，`listening 0.0.0.0:9399`）。批次并行验收 **189/189 ACCEPTANCE_ALL_GREEN**（`/workspace/.tmp/b9d/acc-parallel3`，wall 315s）；回放 **4/4 OFFICIAL_REPLAY_ALL_GREEN**（seed 42，`/workspace/.tmp/b9d/replay`）；WARN 行与 `/workspace/.tmp/b6a/replay` 逐行相同（1/1/5/1 条，WARN 段 md5 `4d338fe9`/`4d338fe9`/`6e4d3c80`/`549eceef`，diff 为空）。
+- **数字**：`STRIP_TYPES_OK 217/217`、`MODULE_WIRING_OK modules=14`、`COVERAGE_GATE_GREEN handlers=1065 sends=1201`、`REFACTOR_MAP_OK handlers=1065 modules=14`、`PROTO_COMPAT_FULL_OK blocked_signals=0`、`PROTO_ADAPTER_OK ISHOT_RATCHET direct=394 baseline=394`、`DEP_SURFACE fields=92 dead=0 one_use=43 multi=49 refs=536 deps_lines=231`。
