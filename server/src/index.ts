@@ -216,7 +216,7 @@ import { tpAdd, tpList } from './trappush.ts';
 import { scOnCast, scRemaining, scReset, scSet } from './modules/skill_talent/skillcd.ts';
 import { htBanner } from './hunter.ts';
 // 第 169 轮：战团 ZhanTuan 族（1561 角色列表 / 1562 卡片加成 / 1563 领卡 / 1564 机器人任务 / 1565 领任务）
-import { ztClaimCard, ztClaimTask, ztJiachengPayload, ztRewardPayload, ztRoleListPayload, ztSummary } from './zhantuan.ts';
+import { ztClaimCard, ztClaimTask, ztJiachengPayload, ztRewardPayload, ztRoleListPayload, ztSummary } from './modules/guild/zhantuan.ts';
 import {
   hhApply,
   hhClaimBox,

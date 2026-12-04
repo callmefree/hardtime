@@ -21,8 +21,8 @@
  *  - 角色列表恒只有本职业一个真实角色（建号槽由客户端自己补）。
  */
 import { readFileSync } from 'node:fs';
-import { viewPlayerOf } from './playerview.ts';
-import type { PlayerRecord } from './store.ts';
+import { viewPlayerOf } from '../../playerview.ts';
+import type { PlayerRecord } from '../../store.ts';
 
 const SEP = String.fromCharCode(96);
 
@@ -44,7 +44,7 @@ export function ztRows(): ZtRow[] {
   if (_rows) return _rows;
   const out: ZtRow[] = [];
   try {
-    const url = new URL('../data/config/ZhanTuanData.txt', import.meta.url);
+    const url = new URL('../../../data/config/ZhanTuanData.txt', import.meta.url);
     const lines = readFileSync(url.pathname, 'utf8').split(String.fromCharCode(10));
     const head = (lines[0] ?? '').split(SEP).map((s) => s.trim());
     const idx = (k: string) => head.indexOf(k);

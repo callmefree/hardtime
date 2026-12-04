@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 const UNIT = process.argv.includes('--unit');
 const sleep0 = (ms) => new Promise((r) => setTimeout(r, ms));
 if (UNIT) {
-  const zt = await import('../server/src/zhantuan.ts');
+  const zt = await import('../server/src/modules/guild/zhantuan.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const fake = (o) => ({ id: 'p1', accountId: 'test1', lv: 51, name: 'n', vocation: 2, zhanli: 1234, items: [], skills: [], cards: {}, mounts: [], ...o });
