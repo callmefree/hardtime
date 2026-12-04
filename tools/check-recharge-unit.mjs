@@ -4,7 +4,7 @@
 //       2137+2138 累计充值 / 六处入口的钱包落账与下发帧（§9 走 tools/lib/recharge-flows.mjs 的行为断言）。
 // §9 的实现会先把 PROTO_DIR 设成 hot，所以它必须排在 server/src 的任何 import 之前。
 import { runRechargeFlows } from './lib/recharge-flows.mjs';
-import { readHandlerTables } from './lib/server-src.mjs';
+import { readServerSource } from './lib/server-src.mjs';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +15,7 @@ import {
 } from '../server/src/modules/shared/recharge/recharge.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const idx = readHandlerTables();
+const idx = readServerSource();
 const store = readFileSync(join(ROOT, 'server/src/core/store.ts'), 'utf8');
 let pass = 0;
 let fail = 0;
@@ -185,7 +185,8 @@ if (flowChecks.length === 0) ok(false, '§9 行为断言需要 server/data 配�
 for (const [name, okv, extra] of flowChecks) ok(okv, name + (extra ? ' :: ' + extra : ''));
 
 // ── 10. 残余静态守卫（仅 2 条，都是「类型/登录接线」不变量，离线行为层驱动不到；不是搬家脆点）──
-// 登录 S2C_4 首充台账：起服登录链路才能验，这里只钉「enterRole 里把台账塞进 S2C_4」这一个接线点。
+// 登录 S2C_4 首充台账：起服登录链路才能验，这里只钉「登录批里把台账塞进 S2C_4」这一个接线点。
+// r344 P5-5：pushExtend 已下沉 modules/shared/auth/loginbatch.ts，口径从 handler 表扩到全 server/src。
 // store.PlayerRecord.recharge：类型字段，行为层构造 p.recharge 不能证明声明还在。
 ok(idx.indexOf('apShouChongLogin(rcLoginLedger(p))') > 0, '登录 S2C_4 带玩家首充台账（否则重启后已买槽回到 -1）');
 ok(store.indexOf('recharge?: unknown;') > 0, 'store.PlayerRecord 有 recharge 字段');

@@ -3,10 +3,16 @@
 // 基线 test/fixtures/login-batch-baseline.json 是在 P5-5 服务化之前，从 index.ts 的
 // scheduleLoginBatch 原文抽出、用同一组假 payload 录制的；服务化后必须逐帧一致
 // （msgId / body / code / uuid / delay）。
-import fs from 'node:fs';
+import fs, { existsSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { registerLoginBatch, loginBatch } from '../../server/src/modules/shared/auth/loginbatch.ts';
+
+// CI 干净树没有 server/data（gitignored）；loginbatch 的依赖模块在 import 期会读配置表。
+// 与 test/behavior 的口径一致：无数据时整组 skip，本地/验收树照常跑。
+const HAS_DATA = existsSync(new URL('../../server/data/config', import.meta.url));
+const { registerLoginBatch, loginBatch } = HAS_DATA
+  ? await import('../../server/src/modules/shared/auth/loginbatch.ts')
+  : { registerLoginBatch: () => {}, loginBatch: null };
 
 const baseline = JSON.parse(fs.readFileSync(new URL('../fixtures/login-batch-baseline.json', import.meta.url), 'utf8'));
 
@@ -85,9 +91,9 @@ function fireAll(timers, frames) {
   return frames;
 }
 
-registerLoginBatch(makeApi());
+if (HAS_DATA) registerLoginBatch(makeApi());
 
-test('login-batch :: 基线帧序列逐字节一致（72/482/1336x2/1867 + 1200/1400/1800/1800ms）', () => {
+test('login-batch :: 基线帧序列逐字节一致（72/482/1336x2/1867 + 1200/1400/1800/1800ms）', { skip: !HAS_DATA && 'no server/data' }, () => {
   const { ctx, frames } = makeCtx();
   runWithFakeTimers((timers) => {
     loginBatch.scheduleLoginBatch(ctx);
@@ -98,7 +104,7 @@ test('login-batch :: 基线帧序列逐字节一致（72/482/1336x2/1867 + 1200/
   assert.deepEqual(frames, baseline.frames, '登录批帧序列与改前基线必须一致');
 });
 
-test('login-batch :: 请求已覆盖的号/type 在批内跳过（72/1336 type1/1867）', () => {
+test('login-batch :: 请求已覆盖的号/type 在批内跳过（72/1336 type1/1867）', { skip: !HAS_DATA && 'no server/data' }, () => {
   const { ctx, frames } = makeCtx();
   runWithFakeTimers((timers) => {
     loginBatch.scheduleLoginBatch(ctx);
@@ -111,7 +117,7 @@ test('login-batch :: 请求已覆盖的号/type 在批内跳过（72/1336 type1/
   assert.equal(frames[1].body.ty, 2, '1336 只发未请求过的 type=2');
 });
 
-test('login-batch :: 无 player 时不排任何定时器', () => {
+test('login-batch :: 无 player 时不排任何定时器', { skip: !HAS_DATA && 'no server/data' }, () => {
   const { ctx } = makeCtx();
   ctx.player = null;
   runWithFakeTimers((timers) => {
@@ -120,7 +126,7 @@ test('login-batch :: 无 player 时不排任何定时器', () => {
   });
 });
 
-test('login-batch :: 重新排批会先清掉上一轮 pendingBatch', () => {
+test('login-batch :: 重新排批会先清掉上一轮 pendingBatch', { skip: !HAS_DATA && 'no server/data' }, () => {
   const { ctx } = makeCtx();
   runWithFakeTimers((timers) => {
     loginBatch.scheduleLoginBatch(ctx);
