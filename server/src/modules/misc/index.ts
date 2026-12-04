@@ -12,15 +12,27 @@ import { hjyActStatePayload, hjyDrawCost, hjyEggAdd, hjyEggClaim, hjyEggClaimCom
 import { krBagPayload, krBuy, krBuyInfo, krChallenge, krClaim, krCombatLogOf, krFightPayload, krHarvestIds, krHarvestPayload, krInfoPayload, krKick, krLogPayload, krNeighbors, krPartnerPayload, krPreviewPayload, krReplayRankOf, krSetDefense, krSetTeam, krTakeItems } from './kaorou.ts';
 import { mtClaimFavor, mtCoinId, mtDraw, mtDrawAwardClaim, mtDrawCost, mtDrawPayload, mtEnterGame, mtExchangeBuy, mtExchangePayload, mtFavorRank, mtFindClue, mtFinishGame, mtGift3Payload, mtGiftBuy, mtGiftPayload, mtGiveFavor, mtHgdPayload, mtOpenPayload, mtPassClaim, mtPassPayload, mtSearchPayload, mtSignClaim, mtSignPayload, mtSmallGamePayload, mtTaskClaim, mtTaskOne, mtTaskPayload, mtUnlockRole, mtVerPayload, mtVitalityBuy, mtVitalityCost } from '../shared/activity/mt.ts';
 
+/** S8 窄接口：本模块只依赖 ServerDeps 的下列 8 个字段（register 参数类型；纯类型，零运行时）。 */
+type MiscDeps = Pick<ServerDeps,
+  | 'ackCode'
+  | 'addItemToBag'
+  | 'consumeItems'
+  | 'countItem'
+  | 'grantSignItems'
+  | 'pushItemStock'
+  | 'springGrantAwards'
+  | 'world'
+>;
+
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此保持逐字不变。 */
-let ackCode = null as unknown as ServerDeps['ackCode'];
-let addItemToBag = null as unknown as ServerDeps['addItemToBag'];
-let consumeItems = null as unknown as ServerDeps['consumeItems'];
-let countItem = null as unknown as ServerDeps['countItem'];
-let grantSignItems = null as unknown as ServerDeps['grantSignItems'];
-let pushItemStock = null as unknown as ServerDeps['pushItemStock'];
-let springGrantAwards = null as unknown as ServerDeps['springGrantAwards'];
-let world = null as unknown as ServerDeps['world'];
+let ackCode = null as unknown as MiscDeps['ackCode'];
+let addItemToBag = null as unknown as MiscDeps['addItemToBag'];
+let consumeItems = null as unknown as MiscDeps['consumeItems'];
+let countItem = null as unknown as MiscDeps['countItem'];
+let grantSignItems = null as unknown as MiscDeps['grantSignItems'];
+let pushItemStock = null as unknown as MiscDeps['pushItemStock'];
+let springGrantAwards = null as unknown as MiscDeps['springGrantAwards'];
+let world = null as unknown as MiscDeps['world'];
 
 // ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
 
@@ -704,7 +716,7 @@ const handlers: Record<number, Handler> = {
   // 1866 -> IntStr2Msg{intValue:1=开启, strValue:当前榜, strValue2:本期结束毫秒}
 };
 
-export function registerMisc(deps: ServerDeps): void {
+export function registerMisc(deps: MiscDeps): void {
   ackCode = deps.ackCode;
   addItemToBag = deps.addItemToBag;
   consumeItems = deps.consumeItems;

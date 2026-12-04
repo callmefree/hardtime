@@ -48,23 +48,43 @@ import { yjReset } from '../shared/recharge/yuanjing.ts';
 import { zgOnKill, zgOnSignin, zgReset } from '../shared/activity/zgzl.ts';
 import { zqReset, zqtHydTick, zqtOnKill, zqtReset } from '../shared/activity/zhanqian.ts';
 
+/** S8 窄接口：本模块只依赖 ServerDeps 的下列 16 个字段（register 参数类型；纯类型，零运行时）。 */
+type GmDeps = Pick<ServerDeps,
+  | 'ackCode'
+  | 'addItemToBag'
+  | 'armGuaJiStop'
+  | 'bagItemInfoOf'
+  | 'consumeItems'
+  | 'countItem'
+  | 'equipLvOf'
+  | 'grantFwItem'
+  | 'motaTickNotice'
+  | 'pushAttrs'
+  | 'pushBag0'
+  | 'pushGoldAll'
+  | 'pushItemStock'
+  | 'pushMoneyAll'
+  | 'revivePlayer'
+  | 'world'
+>;
+
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此保持逐字不变。 */
-let ackCode = null as unknown as ServerDeps['ackCode'];
-let addItemToBag = null as unknown as ServerDeps['addItemToBag'];
-let armGuaJiStop = null as unknown as ServerDeps['armGuaJiStop'];
-let bagItemInfoOf = null as unknown as ServerDeps['bagItemInfoOf'];
-let consumeItems = null as unknown as ServerDeps['consumeItems'];
-let countItem = null as unknown as ServerDeps['countItem'];
-let equipLvOf = null as unknown as ServerDeps['equipLvOf'];
-let grantFwItem = null as unknown as ServerDeps['grantFwItem'];
-let motaTickNotice = null as unknown as ServerDeps['motaTickNotice'];
-let pushAttrs = null as unknown as ServerDeps['pushAttrs'];
-let pushBag0 = null as unknown as ServerDeps['pushBag0'];
-let pushGoldAll = null as unknown as ServerDeps['pushGoldAll'];
-let pushItemStock = null as unknown as ServerDeps['pushItemStock'];
-let pushMoneyAll = null as unknown as ServerDeps['pushMoneyAll'];
-let revivePlayer = null as unknown as ServerDeps['revivePlayer'];
-let world = null as unknown as ServerDeps['world'];
+let ackCode = null as unknown as GmDeps['ackCode'];
+let addItemToBag = null as unknown as GmDeps['addItemToBag'];
+let armGuaJiStop = null as unknown as GmDeps['armGuaJiStop'];
+let bagItemInfoOf = null as unknown as GmDeps['bagItemInfoOf'];
+let consumeItems = null as unknown as GmDeps['consumeItems'];
+let countItem = null as unknown as GmDeps['countItem'];
+let equipLvOf = null as unknown as GmDeps['equipLvOf'];
+let grantFwItem = null as unknown as GmDeps['grantFwItem'];
+let motaTickNotice = null as unknown as GmDeps['motaTickNotice'];
+let pushAttrs = null as unknown as GmDeps['pushAttrs'];
+let pushBag0 = null as unknown as GmDeps['pushBag0'];
+let pushGoldAll = null as unknown as GmDeps['pushGoldAll'];
+let pushItemStock = null as unknown as GmDeps['pushItemStock'];
+let pushMoneyAll = null as unknown as GmDeps['pushMoneyAll'];
+let revivePlayer = null as unknown as GmDeps['revivePlayer'];
+let world = null as unknown as GmDeps['world'];
 
 const handlers: Record<number, Handler> = {
   9: (d, ctx, uuid) => {
@@ -778,7 +798,7 @@ const handlers: Record<number, Handler> = {
   },
 };
 
-export function registerGm(deps: ServerDeps): void {
+export function registerGm(deps: GmDeps): void {
   ackCode = deps.ackCode;
   addItemToBag = deps.addItemToBag;
   armGuaJiStop = deps.armGuaJiStop;

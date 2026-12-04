@@ -86,18 +86,33 @@ import {
   zlWuHunUp,
 } from './zhanlu.ts';
 
+/** S8 窄接口：本模块只依赖 ServerDeps 的下列 11 个字段（register 参数类型；纯类型，零运行时）。 */
+type SkillTalentDeps = Pick<ServerDeps,
+  | 'ackCode'
+  | 'addItemToBag'
+  | 'consumeItems'
+  | 'countItem'
+  | 'ctxsOfPlayer'
+  | 'hjViewPlayer'
+  | 'pushAttrs'
+  | 'pushItemStock'
+  | 'pushMoneyAll'
+  | 'scenePeersOf'
+  | 'world'
+>;
+
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
-let ackCode = null as unknown as ServerDeps['ackCode'];
-let addItemToBag = null as unknown as ServerDeps['addItemToBag'];
-let consumeItems = null as unknown as ServerDeps['consumeItems'];
-let countItem = null as unknown as ServerDeps['countItem'];
-let ctxsOfPlayer = null as unknown as ServerDeps['ctxsOfPlayer'];
-let hjViewPlayer = null as unknown as ServerDeps['hjViewPlayer'];
-let pushAttrs = null as unknown as ServerDeps['pushAttrs'];
-let pushItemStock = null as unknown as ServerDeps['pushItemStock'];
-let pushMoneyAll = null as unknown as ServerDeps['pushMoneyAll'];
-let scenePeersOf = null as unknown as ServerDeps['scenePeersOf'];
-let world = null as unknown as ServerDeps['world'];
+let ackCode = null as unknown as SkillTalentDeps['ackCode'];
+let addItemToBag = null as unknown as SkillTalentDeps['addItemToBag'];
+let consumeItems = null as unknown as SkillTalentDeps['consumeItems'];
+let countItem = null as unknown as SkillTalentDeps['countItem'];
+let ctxsOfPlayer = null as unknown as SkillTalentDeps['ctxsOfPlayer'];
+let hjViewPlayer = null as unknown as SkillTalentDeps['hjViewPlayer'];
+let pushAttrs = null as unknown as SkillTalentDeps['pushAttrs'];
+let pushItemStock = null as unknown as SkillTalentDeps['pushItemStock'];
+let pushMoneyAll = null as unknown as SkillTalentDeps['pushMoneyAll'];
+let scenePeersOf = null as unknown as SkillTalentDeps['scenePeersOf'];
+let world = null as unknown as SkillTalentDeps['world'];
 
 // ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
 
@@ -757,7 +772,7 @@ const handlers: Record<number, Handler> = {
   },
 };
 
-export function registerSkillTalent(deps: ServerDeps): void {
+export function registerSkillTalent(deps: SkillTalentDeps): void {
   ackCode = deps.ackCode;
   addItemToBag = deps.addItemToBag;
   consumeItems = deps.consumeItems;

@@ -25,16 +25,29 @@ import { tanBody, tanDrawApply, tanDrawPlan, tanLJClaim } from '../shared/activi
 import { viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
 import { zsClaim, zsPayload, zsPreviewPayload } from './zhushou.ts';
 
+/** S8 窄接口：本模块只依赖 ServerDeps 的下列 9 个字段（register 参数类型；纯类型，零运行时）。 */
+type SocialDeps = Pick<ServerDeps,
+  | 'ackCode'
+  | 'addItemToBag'
+  | 'broadcastGuildState'
+  | 'consumeItems'
+  | 'ctxsOfPlayer'
+  | 'grantFwItem'
+  | 'grantSignItems'
+  | 'liveCtxs'
+  | 'world'
+>;
+
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此保持逐字不变。 */
-let ackCode = null as unknown as ServerDeps['ackCode'];
-let addItemToBag = null as unknown as ServerDeps['addItemToBag'];
-let broadcastGuildState = null as unknown as ServerDeps['broadcastGuildState'];
-let consumeItems = null as unknown as ServerDeps['consumeItems'];
-let ctxsOfPlayer = null as unknown as ServerDeps['ctxsOfPlayer'];
-let grantFwItem = null as unknown as ServerDeps['grantFwItem'];
-let grantSignItems = null as unknown as ServerDeps['grantSignItems'];
-let liveCtxs = null as unknown as ServerDeps['liveCtxs'];
-let world = null as unknown as ServerDeps['world'];
+let ackCode = null as unknown as SocialDeps['ackCode'];
+let addItemToBag = null as unknown as SocialDeps['addItemToBag'];
+let broadcastGuildState = null as unknown as SocialDeps['broadcastGuildState'];
+let consumeItems = null as unknown as SocialDeps['consumeItems'];
+let ctxsOfPlayer = null as unknown as SocialDeps['ctxsOfPlayer'];
+let grantFwItem = null as unknown as SocialDeps['grantFwItem'];
+let grantSignItems = null as unknown as SocialDeps['grantSignItems'];
+let liveCtxs = null as unknown as SocialDeps['liveCtxs'];
+let world = null as unknown as SocialDeps['world'];
 
 // ── P5-4 S2/S3：从 index.ts 下沉（逐字搬运，共享依赖经 register 注入）──
 
@@ -826,7 +839,7 @@ const handlers: Record<number, Handler> = {
   // C2S_102 开宝箱：str = boxId（baoXiangData.id），奖励池见 server/data/boxes.json
 };
 
-export function registerSocial(deps: ServerDeps): void {
+export function registerSocial(deps: SocialDeps): void {
   ackCode = deps.ackCode;
   addItemToBag = deps.addItemToBag;
   broadcastGuildState = deps.broadcastGuildState;
