@@ -1485,47 +1485,7 @@ function fishShopBuy(d: any, ctx: Ctx, uuid: number, qingRen: boolean): void {
     + ' cost=' + r.cost.map((c) => c.tempId + 'x' + c.count).join(',') + ' awards=' + r.awards.map((a) => a.tempId + 'x' + a.count).join(','));
 }
 
-// ── 第 241 轮：908 愚人节兑换真实化 ──
-function afExchangeBuyHandler(d: any, ctx: Ctx, uuid: number): void {
-  if (!P.isHot()) return ackCode(ctx, 908, 0, uuid);
-  const p = ctx.player;
-  if (!p) return ackCode(ctx, 908, -1, uuid);
-  const payId = afExchangeCoinId();
-  // 扣前快照：支付币摞的 uuid -> 数量/槽位（1054 同口径，扣完只发变化项）
-  const snap = new Map<string, { count: number; bag: number; slot: number }>();
-  for (const it of p.items) {
-    if (it.tempId !== payId) continue;
-    snap.set(it.uuid, { count: Number(it.count) || 0, bag: Number(it.bag ?? 0) || 0, slot: Number(it.slot ?? 0) || 0 });
-  }
-  const r = afExchangeBuy(p, d?.strValue, d?.intValue); // 客户端只发 {intValue:数量, strValue:id}
-  if (!r.ok) {
-    ctx.log('APRIL 908 reject id=' + String(d?.strValue ?? '-') + ' reason=' + r.reason);
-    return ackCode(ctx, 908, -1, uuid);
-  }
-  // 1) 支付币扣减增量：整摞消失进 delList、数量变化进 uptList
-  const delList: Array<Record<string, unknown>> = [];
-  const uptList: Array<Record<string, unknown>> = [];
-  const alive = new Map(p.items.map((it) => [it.uuid, Number(it.count) || 0] as [string, number]));
-  for (const [u, s] of snap) {
-    const c = alive.get(u);
-    if (c === undefined) delList.push({ uuid: u, tempId: payId, count: s.count, currIndexX: s.bag, currIndexY: s.slot });
-    else if (c !== s.count) uptList.push({ uuid: u, tempId: payId, count: c, currIndexX: s.bag, currIndexY: s.slot, tarIndexX: s.bag, tarIndexY: s.slot });
-  }
-  if (delList.length || uptList.length) ctx.send(10, { addList: [], delList, uptList, operate: 1 }, 0, 0);
-  // 2) 产物发放：10002→money、10023→幻化币属性、10001/10004→对应钱包，其余 I/SC→背包
-  for (const a of r.awards) {
-    if (a.tempId === '10023') {
-      p.huanCoin = (p.huanCoin ?? 0) + a.count;
-      pushAttrs(ctx, p.id, [{ key: 10023, value: String(p.huanCoin) }], 0);
-    } else {
-      grantFwItem(ctx, a.tempId, a.count);
-    }
-  }
-  world.save();
-  ackCode(ctx, 908, 0, uuid);
-  ctx.log('APRIL 908 ok id=' + String(d?.strValue ?? '-') + ' cost=' + r.cost + ' pay=' + payId
-    + ' awards=' + r.awards.map((a) => a.tempId + 'x' + a.count).join(',') + ' used=' + r.used);
-}
+
 
 
 // ── 第 242 轮：673/676 元旦/新春领取真实化（扣费由 nyClaim 完成，这里补快照扣减增量 + 发奖 + 落盘）──
@@ -4564,7 +4524,6 @@ const serverDeps: ServerDeps = {
   springBag0Snapshot,
   springPushBag0Spend,
   // ── Batch 3B / activity：活动兑换购买、HG 红点、签到信息推送 ──
-  afExchangeBuyHandler,
   // ── Batch 4A / task：刷怪表、剧情家园图、任务奖励/接取 ──
   SPAWNS,
   PLOT_HOME_MAP,
