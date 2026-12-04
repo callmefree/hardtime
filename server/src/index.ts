@@ -19,7 +19,7 @@ import { registerActivity, pushHgReady } from './modules/activity/index.ts';
 import { registerTask, acceptTaskCore, autoAcceptMainlineTasks } from './modules/task/index.ts';
 import { registerFubenRoom, broadcastRoom, copyViewOptsOf, fbAllocBattleKey, fbAllocStateFresh, fbPlayerOf, maybeLaunchRoom, roomPushId } from './modules/fuben_room/index.ts';
 import { bossListFromBossTable, bossListOf } from './modules/fuben_room/fubenconfig.ts';
-import { registerCombatScene, clearGuaJiInfo, clearGuaJiStop, guaJiInfoBody } from './modules/combat_scene/index.ts';
+import { registerCombatScene, clearGuaJiInfo, clearGuaJiStop, guaJiInfoBody, monsterMsg, plotPushOnHp } from './modules/combat_scene/index.ts';
 import { registerAuth, clearLoginTimers, socialBroadcastOnline } from './modules/auth/index.ts';
 import { registerLoginBatch, loginBatch } from './modules/shared/auth/loginbatch.ts';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
@@ -781,28 +781,6 @@ function broadcastArenaRank(): void {
 }
 
 
-/**
- * 第 229 轮（P7 / R4 本服化）：本服 1v1 的逐帧战斗载荷（S2C_637 CombatLogList）。
- * 客户端 netFun[S2C_637] = initCombatLit(body) 然后立刻 onQuickChallenge() 发 C2S_638，
- * 而 635 的 netFun onTZSuccess 会打开 ArenaBattleView 并 playBattle —— playBattle 读的是
- * 此前 initCombatLit 写下的 CombatList，为空就 closeDlg。所以 637 必须先于 635 下发。
- * 胜方用 pvpPreviewWin（与 resolveDuel 同规则），保证播放出的胜负与 638 结算一致。
- * 逐帧数值是本地设计值·非官方还原（血线按 statsOf 的 maxHp 线性下降）；
- * 未命中存档的对手（机器人陪练）按 lv 合成快照。
- */
-function pvpCombatPreview(p: PlayerRecord, targetId: string): Record<string, unknown> {
-  const def = targetId ? world.byId(targetId) : undefined;
-  const self = { id: String(p.id), name: String(p.name ?? ''), lv: Number(p.lv ?? 1), vocation: Number(p.vocation ?? 1) };
-  const other = def ? { id: String(def.id), name: String(def.name ?? ''), lv: Number(def.lv ?? 1), vocation: Number(def.vocation ?? 1) } : null;
-  const win = pvpPreviewWin(self, other);
-  const log = {
-    id: 'pvp-preview-' + self.id,
-    res: win ? 1 : 2,
-    playerInfo: [self],
-    playerInfotarget: [other ?? { id: 'pvp-robot', name: '竞技场陪练', lv: 5, vocation: 1 }],
-  };
-  return clCombatLogListOf(log, { resolve: (id: string) => world.byId(id) });
-}
 /** 第 71 轮：公会状态变化（入会申请/审批/退出/改公告/捐献）后把 233/250/240
  * 扇出给同 guild 的其他在线成员；触发连接自己已有 handler 响应，不重复推。
  * 每帧 guildInfoPayload 按各自 c.player 算，共享 canon 保证内容一致。 */
@@ -2455,39 +2433,6 @@ function aoiTopUp(ctx: Ctx): number {
   return out.length;
 }
 
-/** 组装一条 S2C_17 用的 MonsterMsg */
-function monsterMsg(m: MonsterState, officialMap = false) {
-  return {
-    id: m.id,
-    tId: m.tId,
-    x: m.x,
-    y: m.y,
-    dir: 4,
-    // 第 266 轮：原来是写死的 100 ⇒ 客户端 net_speed=1px/s，怪走一格要 60s，实际表现为「瞬移/滑行」。
-    // r301：官方实例图按官服实测 25（MonsterData.moveSpeed 0.25×100，官服 17 帧 32/32 样本全 25）。
-    moveSpeed: officialMap ? MONSTER_SPEED_WIRE_OFFICIAL : MONSTER_SPEED_WIRE,
-    lv: m.lv,
-    death: 0,
-    // r309 官服 S2C_17 逐字段实测（20261124-s1 全部 32 个 monsterMsg 样本）：
-    //   canRelive=1（不是 0）、group='3'、reliveTime=0、maxMp=maxHp、currMp=0、curEnergy=maxEnergy=0。
-    //   我方此前 canRelive=0/group=''/maxMp=0 三处与官服不同；energy 官服本身就是 0（MonsterData.energy 列
-    //   在官方表里也是空值），所以「能量待接表」这条其实是伪缺口，按实测写 0 即可。
-    canRelive: 1,
-    curHp: String(m.hp),
-    maxHp: String(m.maxHp),
-    reliveTime: 0,
-    monsterName: '',
-    group: '3',
-    belongTo: '',
-    buffs: [],
-    canSeenPlayerIds: [],
-    points: [],
-    curEnergy: 0,
-    maxEnergy: 0,
-    currMp: 0,
-    maxMp: Number(m.maxHp),
-  };
-}
 
 /** 进图刷怪：按 spawns.json 里该地图的点位生成，数值取 MonsterData.txt */
 /**
@@ -2679,83 +2624,7 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
 }
 
 
-/** 第 163 轮：210（界面/飞行传送）与 211（踩点传送）共用。MapTransferData 以 (mapId,id) 为键，
- *  换图效果只能靠 S2C_201 推（两个号都没有 resp 类型，ctx.send(210/211) 会 encode 失败）。 */
-function doTransfer(ctx: Ctx, msgId: number, mapIdRaw: unknown, transferIdRaw: unknown, bossIdRaw: unknown, uuid: number): void {
-  const p = ctx.player;
-  if (!p) return;
-  const mapId = String(mapIdRaw ?? '');
-  const transferId = String(transferIdRaw ?? '');
-  const bossId = String(bossIdRaw ?? '');
-  if (!transferId) {
-    ctx.log(`TRANSFER ${msgId} skip empty transferId map=${mapId} boss=${bossId}`);
-    return ctx.ack(msgId, uuid);
-  }
-  const row = getTransfer(mapId, transferId);
-  if (!row) {
-    // r321 Stage 0：世界地图 MapWorldDlg.sendMapFly 直接传 transferId=目标 mapId。
-    // 仅放行 C2S_210 且目标在 MapConfig 存在并属于常规公共图（special=2，禁止直传副本/公会Boss/活动受限图）。
-    const direct = msgId === 210 ? getMap(transferId) : undefined;
-    const isPublicTarget = !!direct && direct.special === 2
-      && !isDungeonMap(direct.id) && !isActFuBen(direct.id) && !fwIsTeamMap(direct.id) && !gbRowOfMap(direct.id);
-    if (!isPublicTarget) {
-      ctx.log(`TRANSFER ${msgId} unknown map=${mapId} id=${transferId}`);
-      return ctx.ack(msgId, uuid);
-    }
-    if (String(p.mapId) === direct.id && Number(p.mapX) === direct.x && Number(p.mapY) === direct.y) {
-      ctx.log(`TRANSFER ${msgId} skip already at ${direct.id} ${direct.x},${direct.y}`);
-      return ctx.ack(msgId, uuid);
-    }
-    ctx.log(`TRANSFER ${msgId} world ${mapId} -> ${direct.id} ${direct.x},${direct.y}${bossId ? ' boss=' + bossId : ''}`);
-    enterMapAt(ctx, direct.id, direct.x, direct.y, uuid);
-    return ctx.ack(msgId, uuid);
-  }
-  const target = getMap(row.targetId);
-  if (!target) {
-    ctx.log(`TRANSFER ${msgId} target map missing ${row.targetId}`);
-    return ctx.ack(msgId, uuid);
-  }
-  if (bossId && !getMonster(bossId)) ctx.log(`TRANSFER ${msgId} unknown bossId=${bossId} (仅记录，不建房间)`);
-  // 防回环：已在目标格上就不要再发 201，否则 PlayerControl 每步都会重复触发
-  if (String(p.mapId) === row.targetId && Number(p.mapX) === row.targetX && Number(p.mapY) === row.targetY) {
-    ctx.log(`TRANSFER ${msgId} skip already at ${row.targetId} ${row.targetX},${row.targetY}`);
-    return ctx.ack(msgId, uuid);
-  }
-  ctx.log(`TRANSFER ${msgId} ${mapId}#${transferId} -> ${row.targetId} ${row.targetX},${row.targetY}${bossId ? ' boss=' + bossId : ''}`);
-  enterMapAt(ctx, row.targetId, row.targetX, row.targetY, uuid);
-  ctx.ack(msgId, uuid);
-}
 
-/*** 第 263 轮：采集完成落在传送门上时召唤 TBC 首领（S2C_17）。幂等按 tId 扫 ctx.monsters
- * （键是实例 id，不是 tId），坐标与重生秒数见 server/src/tbcgate.ts 头注释（本地设计值）。 */
-function gateSummon(ctx: Ctx): void {
-  const p = ctx.player;
-  if (!p) return;
-  const mapId = String(p.mapId ?? '');
-  const sp = gateSpawn(mapId);
-  if (!sp) {
-    ctx.log('GATE SUMMON skip(not-gate-map) ' + mapId);
-    return;
-  }
-  if ([...ctx.monsters.values()].some((m) => String(m.tId) === sp.tId)) {
-    ctx.log('GATE SUMMON skip(dup) ' + mapId + ' ' + sp.tId);
-    return;
-  }
-  const def = getMonster(sp.tId);
-  if (!def) {
-    ctx.log('GATE SUMMON skip(no MonsterData) ' + sp.tId);
-    return;
-  }
-  const id = sp.tId + '-g0';
-  const m: MonsterState = sceneMonster({
-    id, tId: sp.tId, lv: def.lv, hp: def.maxHp, maxHp: def.maxHp,
-    x: sp.x, y: sp.y, dead: false, respawnSec: sp.respawnSec,
-    homeX: sp.x, homeY: sp.y,
-  });
-  ctx.monsters.set(id, m);
-  ctx.send(17, { monsterMsgList: [monsterMsg(m)] }, 0, 0);
-  ctx.log('GATE SUMMON ' + mapId + ' ' + sp.tId + '@' + sp.x + ',' + sp.y + ' hp=' + def.maxHp + ' def=' + id);
-}
 
 /**
  * r320：把玩家接进一个**已经刷过怪**的场景（后进场/重连）。
@@ -3377,16 +3246,8 @@ const serverDeps: ServerDeps = {
   isCopyMap,
   leaveRoomInstanceOnExit,
   // ── Batch 4B / combat_scene：战斗结算常量、场景同屏扇出、托管/挂机、PK 回放 ──
-  bfScenePeers,
-  bossListOf,
   broadcastArenaRank,
-  doTransfer,
-  gateSummon,
-  hjHarvestTick,
-  monsterMsg,
   onMonsterDead,
-  plotPushOnHp,
-  pvpCombatPreview,
   sceneOthers,
 };
 // 模块注册表（顺序即启动注册顺序，与迁移前逐模块调用等价）。
@@ -3639,19 +3500,6 @@ function broadcastCopyView(trigger: Ctx): void {
   broadcastCopyViewAt(String(p.mapId ?? ''), String(trigger.roomId ?? ''), String(p.id ?? ''), String(p.guild?.id ?? ''));
 }
 
-/** 同一个战场场景里的其它连接（AOI 广播用；不含触发者自己）。 */
-function bfScenePeers(mapId: string, except?: Ctx): Ctx[] {
-  const key = String(mapId ?? "");
-  const out: Ctx[] = [];
-  for (const c of liveCtxs) {
-    if (c === except) continue;
-    const p = c.player;
-    if (!p) continue;
-    if (bfSceneKeyOf(p) !== key) continue;
-    out.push(c);
-  }
-  return out;
-}
 
 /** 跨服展示用 ViewPlayer：serverId 统一成 sN（playerview.playerMsgOf 给的是裸 '1'，
  * 而客户端多处写 serverId.match(/s?(\d+)/) 的形态判断，幻境战场与公会战统一走 sN）。 */
@@ -3662,29 +3510,6 @@ function hjViewPlayer(p: PlayerRecord) {
 }
 
 
-/** 幻境战场采集钩子（C2S_13/14 写入新坐标后调用）：走到宝箱/矿石节点 2 格内即采集（每节点 60 秒冷却），
- * 命中则推进当日任务进度并补推 2092（单条任务，客户端 updateTaskData 按 id 覆盖）、
- * 2102（能量）、2100（节点刷新，MapShowDlg 的采集物消失/倒计时重来）。 */
-function hjHarvestTick(ctx: Ctx, reqMapId = ''): void {
-  const p = ctx.player;
-  if (!p) return;
-  // 场景图以「请求里的 mapId」为准（C2S_13/14 的载荷带 mapId），其次取登记的场景标记；
-  // 不用 p.mapId：客户端在幻境战场里走动时服务端并未做真实换图（fhjzc* 不在 MapConfig）。
-  const mapId = hjIsSceneMap(reqMapId) ? reqMapId : hjPlayerMap(p);
-  if (!hjIsSceneMap(mapId)) return;
-  const hs = hjHarvest(p, Date.now(), mapId);
-  if (!hs.ok) return;
-  const one = hjTaskOnePayload(p, String(hs.taskId ?? ''));
-  for (const c of ctxsOfPlayer(p.id)) {
-    if (one) c.push(2092, one, 0, 0);
-    c.push(2102, hjPowerPayload(p), 0, 0);
-  }
-  for (const c of [...liveCtxs]) {
-    if (c === ctx || !c.player || hjPlayerMap(c.player) !== mapId) continue;
-    c.push(2100, hjPosPayload(mapId), 0, 0);
-  }
-  ctx.log('HJZC harvest ' + p.name + ' ' + String(hs.tid) + ' ' + String(hs.cond) + '=' + String(hs.count));
-}
 
 function ctxsOfPlayer(playerId: string): Ctx[] {
   const pid = String(playerId ?? '');
@@ -3694,29 +3519,7 @@ function ctxsOfPlayer(playerId: string): Ctx[] {
 
 
 
-/** 客户端 PlotMainUI.showFightDialogue2 只认这三条（其它 PoltConstantData 行由客户端本地 showFightDialogue 渲染，
- *  服务端推了也会被 switch 静默丢弃）⇒ 血线只推这三条，避免往链路上灌无效帧。 */
-const PLOT_CLIENT_DIALOGUES = new Set(['10009', '10010', '10011']);
 
-/** 第 260 轮：剧情战斗血线对白。prev = 上次推到的血线（1=满血），cur = 本次实时血量比。
- *  用严格不等式（cur <= blood < prev）保证「同一血线只推一次」，不需要额外的去重表。 */
-function plotPushOnHp(ctx: Ctx, p: PlayerRecord, cur: number): void {
-  const prev = Number(ctx.plotRate ?? 1);
-  const rate = Math.max(0, Math.min(1, Number.isFinite(cur) ? cur : 1));
-  if (!(rate < prev)) return;
-  const ids = plotCrossed(prev, rate).filter((id) => PLOT_CLIENT_DIALOGUES.has(id));
-  ctx.plotRate = rate;
-  // 1395 只有热更表有 resp 类型（proto/hot/gamepb.proto），旧表 encodePush 会抛错再被吞。
-  //   台账照常推进（血线语义与表无关），只是旧表不下发无效帧。
-  if (!P.isHot()) {
-    if (ids.length) ctx.log('PLOT 1395 skip(old proto) ids=' + ids.join(',') + ' hpRate=' + rate.toFixed(3));
-    return;
-  }
-  for (const id of ids) {
-    ctx.push(1395, { str: id }, 0, 0);
-    ctx.log('PLOT 1395 ' + id + ' hpRate=' + rate.toFixed(3) + ' map=' + String(p.mapId ?? ''));
-  }
-}
 
 /** 第 282 轮：剧本战斗时间轴推进（PLOT_SCRIPT）。到点把 BOSS 血量压到剧本档位（只降不升），
  *  逐档调用 plotPushOnHp 触发 S2C_1395 血线对白；最后一档 hpRate=0 直接判死 → onMonsterDead → S2C_1392 结局框。

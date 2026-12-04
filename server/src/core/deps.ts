@@ -11,7 +11,6 @@
 // 从「modules -> core <- index」退化成「modules <-> index」。
 import type { Ctx, SpawnPoint } from './types.ts';
 import type { ItemRecord, PlayerRecord, World } from './store.ts';
-import type { MonsterState } from './scene.ts';
 import type { GjRun } from '../modules/tuoguan/tuoguanstate.ts';
 import type { MotaState } from '../modules/shared/guild/mota.ts';
 import type { Listing } from '../modules/shop/auction.ts';
@@ -136,26 +135,10 @@ export interface ServerDeps {
   /** 离开房间实例（切图/退本时清实例与视野）。 */
   leaveRoomInstanceOnExit(ctx: Ctx, oldRoomId: string): void;
   // ── Batch 4B / combat_scene 起用：战斗结算常量、场景同屏扇出、托管/挂机、PK 回放 ──
-  /** 战场同图连接（except 为排除者）。 */
-  bfScenePeers(mapId: string, except?: Ctx): Ctx[];
-  /** 当前图存活 boss 的 id 列表。 */
-  bossListOf(mapId: string): string[];
   /** 竞技场排行扇出。 */
   broadcastArenaRank(): void;
-  /** 传送落地（msgId 决定回哪个号；bossId 决定副本实例）。 */
-  doTransfer(ctx: Ctx, msgId: number, mapIdRaw: unknown, transferIdRaw: unknown, bossIdRaw: unknown, uuid: number): void;
-  /** 传送门召唤（同图玩家一起过图）。 */
-  gateSummon(ctx: Ctx): void;
-  /** 幻境战场收割 tick（reqMapId 为空按玩家当前图）。 */
-  hjHarvestTick(ctx: Ctx, reqMapId?: string): void;
-  /** 怪物上线/移动的 S2C_17 体。 */
-  monsterMsg(m: MonsterState, officialMap?: boolean): Record<string, unknown>;
   /** 怪物死亡结算（掉落/经验/任务推进）。 */
   onMonsterDead(ctx: Ctx, id: string): void;
-  /** 血量变化后的剧情触发推送。 */
-  plotPushOnHp(ctx: Ctx, p: PlayerRecord, cur: number): void;
-  /** PK 战斗预览体。 */
-  pvpCombatPreview(p: PlayerRecord, targetId: string): Record<string, unknown>;
   /** 同屏其他玩家（按坐标半径过滤）。 */
   sceneOthers(ctx: Ctx, x: number, y: number): Ctx[];
 }
