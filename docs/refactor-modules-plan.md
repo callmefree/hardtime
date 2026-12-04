@@ -1086,7 +1086,7 @@ E 代表：`check-bank.mjs`、`check-guild-sync.mjs`、`check-scene-instance.mjs
 
 3. **U 类并不都能进 CI**：105 个 U 里只有 19 个在无 `server/data` 的干净树里跑通 —— 其余 import 时就 `ENOENT` 读配置表。CI 只能收这 19 个的子集（21.6）。
 
-4. **命名误导 3 项**：`slot_sync_unit` / `chathist_unit` / `spring_donate_unit` 在 `acceptance.sh` 里是**裸调用**（不带 `--unit`），实际跑的是 e2e 半截。建议 P4 下一片把名字改对（改名会动 `plan-parallel-acceptance.json`，需同步）。
+4. **命名误导 3 项**：`slot_sync_unit` / `chathist_unit` / `spring_donate_unit` 在 `acceptance.sh` 里是**裸调用**（不带 `--unit`），实际跑的是 e2e 半截。建议 P4 下一片把名字改对（改名会动 `plan-parallel-acceptance.json`，需同步）。→ **Batch 7B 已改**：`slot_sync_offline` / `chathist_probe` / `spring_donate_probe`（见 §21.11）。
 
 5. **X 类 16 个**零引用：先登记不删（删除需单独审批）。
 ### 21.6 node:test 起步（r338 S2）
@@ -1177,7 +1177,215 @@ E 代表：`check-bank.mjs`、`check-guild-sync.mjs`、`check-scene-instance.mjs
 
 **遗留（不属本片范围，登记待下一片）**：
 1. X 类 16 个只登记不删（删除属破坏性操作，需单独确认）；
-2. `slot_sync_unit` / `chathist_unit` / `spring_donate_unit` 三项名字与实跑模式不符（改名会动 `tools/plan-parallel-acceptance.json`，需同步改计划真源）；
+2. ~~`slot_sync_unit` / `chathist_unit` / `spring_donate_unit` 三项名字与实跑模式不符~~ → **Batch 7B 已改**（`slot_sync_offline` / `chathist_probe` / `spring_donate_probe`，计划真源同步，仍 189，见 §21.11）；
 3. 回放帧总数仍有 ±1.2% 抖动（时间驱动 AI tick + 未播种的巡逻/掉落）；判据不受影响，但**逐帧对拍**（若有此需求）需把 `index.ts:2782/2792/2802/2809/2810` 的巡逻与掉落一并纳入播种 —— 本批刻意不做，避免扩大 `server/src` 改动面；
-4. `check-kick36-unit` 是 19 个「无数据可跑」U 探针里唯一还没迁的一个。
+4. ~~`check-kick36-unit` 是 19 个「无数据可跑」U 探针里唯一还没迁的一个~~ → **Batch 7B 已迁**（`test/unit/kick36.test.mjs` 7 例，见 §21.10）。
+## 21.10 Batch 7B S1：check-kick36-unit 迁入 node:test（r339）
+
+**范围**：只动 `test/`，原探针 `tools/check-kick36-unit.mjs` 保留（仍 7/7 绿，acceptance 项 `kick36_unit` 不变）。
+
+| 原探针 | 新测试 | 用例数 | 迁移口径 |
+|---|---|---:|---|
+| `tools/check-kick36-unit.mjs` | `test/unit/kick36.test.mjs` | **7** | 断言逐字搬（mpSetEmit 记帧器 + 3 个假 peer）；只把自建 `ck` 收集换成 `reportUnit`，去掉 `process.exit` |
+
+- 断言内容未改：顶号恰好一帧 36、目标是旧连接、载荷 it=2、it 只能是 1/2、36 在 21 之前、异角色不误发、同连接重复进场不自踢。
+- 干净树（无 `server/data`）实跑 7/7：`core/multiplayer.ts` 求值期不读配置表。
+- 门禁：strip 211/211、wiring 14、coverage handlers 1065/sends 1201、refactor-map 1065、proto-compat-full blocked_signals=0、`npm test` 374/374（312 → 374 = +7 kick36 + 55 negcode）。
+
+## 21.11 Batch 7B S2：3 个名不副实的验收项改名（r339）
+
+**问题**（§21.5 遗留 2）：三个 `*_unit` 在 `acceptance.sh` 里不是 `--unit` 调用，名字与实跑模式不符。
+
+| 旧名 | 新名 | 实跑模式（证据） |
+|---|---|---|
+| `slot_sync_unit` | **`slot_sync_offline`** | `env SLOT_SYNC_E2E=0 node tools/check-slot-sync.mjs` —— e2e 分支被显式关闭（`check-slot-sync.mjs:140`），跑的是离线纯函数 + 源码守卫 + 真实存档只读不变量；叫 unit 会**高估**它的纯度（它读 `world.json`） |
+| `chathist_unit` | **`chathist_probe`** | 裸调用，脚本内 `new WebSocket(...)`（`check-chathist.mjs:84`）⇒ 离线半截 + 在线 e2e 两段都跑，不是 unit |
+| `spring_donate_unit` | **`spring_donate_probe`** | 同上（`check-spring-donate.mjs:98`） |
+
+**同步面**：`tools/acceptance.sh` 3 行（命令本体不变，只改 `run` 的名字）；`tools/plan-parallel-acceptance.json` 3 个 `name` 字段。`parallel-acceptance.mjs check` → `PARALLEL_PLAN_GATE_OK shards=4 probes=189 A=25 B=160 C=4 perShard=100/28/32/29`（**项数仍 189**，分片归属不变）。`bash -n tools/acceptance.sh` 通过。
+
+**副作用（如实）**：acceptance 日志文件名随名字变（`$LOG_DIR/<name>.log`）；历史文档 `docs/status.md` / `docs/manual-acceptance.md` 里的旧名属于当时记录，不改写。
+
+## 21.12 Batch 7B S3：check-negcode-empty 的行为版（r339）
+
+**原探针的问题**（§21.7 方案 1 落地）：162 条断言 100% 是「源码整帧字面量」，连局部变量名 `p`/`body`/`items` 都在断言里 —— 搬家/改名/换行就红，但真正的行为（负码帧是否带体）反而没被直接验证。
+
+**新测试** `test/behavior/negcode-empty.test.mjs`（**55 例**）：
+
+1. 注册 14 个模块（顺序同 `index.ts` 的 `MODULE_REGISTRY`）→ `core/router.ts resolveHandler(id)` → 假 ctx 驱动；
+2. 51 个号（与原探针 `WAVES` 逐号对应）各 1 例：空状态（`ctx.player=null`）必须**恰好一帧**该 id 的拒绝帧，且 `code<0`、`body===null`；
+3. **全局不变量**（比逐点字面量更强）：本次驱动产生的任何 `code<0` 帧都不得带 body —— 逐点断言只能守住已知的 51 个号，这条能守住同一 handler 里的次级负码分支；
+4. 4 个成功路径（566/974/1912/200）：空状态仍发 `code=0` 且带真实载荷，防「一律空帧化」的过度修正。
+
+**夹具**：`test/behavior/_harness.mjs`（`makeCtx`/`makeDeps`/`makeWorld`/`makePlayer`；`ackCode` 与 `index.ts:5930` 语义逐字等价）、`test/behavior/_env.mjs`（`PROTO_DIR=hot`，与 9100 验收服同表）。
+
+**结论一致性**：当前代码上旧探针 `NEGCODE_EMPTY pass=162 fail=0`，新测试 55/55 —— 两者都绿。**断样本验证**（只在临时 worktree `/workspace/.tmp/b7b/break`，已删）：把 566 的拒绝帧改成 `ctx.send(566, { list: [] }, -1, uuid)` 后，新测试精确红 566 一例（54/55），旧探针红 2 条（`566 拒绝帧 body=null`、`566 旧空壳串不复现`，160/162）⇒ 新测试确实能抓到同一类回归。
+
+**干净树（CI）行为**：`activity/battlefront.ts:59` 在求值期读 `moxiZhanChangConstData`，无 `server/data` 时 import 即 ENOENT ⇒ 本文件整文件 skip（1 条 skip 用例，写明原因），**不是删断言**。CI 的 `npm test` 因此显示 1 skipped；本地/验收（有数据）跑满 55。
+## 21.13 Batch 7B S4：check-recharge-unit §9 逐流程行为化 + 2 个纯函数零行为下沉（r339）
+
+**原 §9 的问题**：21 行 / 18 条全是源码字面量 —— `rcWalletCommit` 计数 == 6（实现快照）、`ctx.send(478, push.payload, 0, 0)` 整串、`attrs.push({ key: 10001 … })` 单行格式。搬家/下沉立刻假红；本轮实测：钱包函数一下沉，3 条当场假红 + 1 条转恒真（见 §21.14 附录的只读复算）。
+
+### 21.13.1 server/src 改动（全部在此，逐行）
+
+> 行号口径：**新增行按改动后的新文件、删除行按改动前的旧文件**（`git show a69595f:server/src/index.ts`）；旧文件即 Batch 7A 的 HEAD 6d432f1 + 本批 S1–S3。
+
+| # | 位置 | 改动 |
+|---|---|---|
+| 1 | 新增 `server/src/modules/shared/recharge/wallet.ts`（58 行） | `rcWalletCommit` / `rcPushRechargeOk` 连 JSDoc 逐字搬入；`pushAttrs` 改为模块级注入变量（**符号名不变**，函数体因此 0 改动）+ `setWalletPushAttrs()`；末尾 `export { rcPushRechargeOk, rcWalletCommit };`（避免改声明行） |
+| 2 | `index.ts:99-100` | 新增注释 + `import { rcPushRechargeOk, rcWalletCommit, setWalletPushAttrs } from './modules/shared/recharge/wallet.ts';` |
+| 3 | `index.ts:1560-1577` | 删除 `rcWalletCommit` + JSDoc（18 行） |
+| 4 | `index.ts:1586-1609` | 删除 `rcPushRechargeOk` + JSDoc（24 行） |
+| 5 | `index.ts:2404-2406` | 新增 `setWalletPushAttrs(pushAttrs);`（pushAttrs 定义之后、module 求值期、任何 handler 之前） |
+| 6 | `index.ts:146` | recharge.ts 的 import 去掉搬走后成死引用的 `rcGiftRow` / `rcSlotsOf` / `rcUsedIds` |
+| 7 | `index.ts:373` 起 | actpush 的 import 去掉 `apRechargeOkPush` / `apShouChongSlotPush` / `apRechargeGiftStatePush` |
+
+其余 `server/src` 一行未动；`serverDeps` 字面量里的 `rcPushRechargeOk` / `rcWalletCommit` 两行未动。**逐字校验**：`git show HEAD~1:server/src/index.ts` 的 1560-1577 / 1586-1609 与 wallet.ts 两段 `diff` 为空（18 + 24 行 IDENTICAL）。
+
+### 21.13.2 行为断言（39 条）
+
+实现放 `tools/lib/recharge-flows.mjs`，**两个入口共用同一份断言**：`tools/check-recharge-unit.mjs` §9（验收项 `recharge_unit`）与 `test/behavior/recharge-flows.test.mjs`（node:test）。做法：注册 shop 模块 → `resolveHandler(id)` → 假 deps/假 ctx 驱动 → 断言真实帧 + 钱包落账。
+
+| 流程 | 断言要点 |
+|---|---|
+| 476 本地模拟充值 | 恰好 1 帧 476 code=0 且 body.str 是 orderId（正则形状）；有 478 / 2131 / 2138；钱包落账**恰好 1 次**且 w.gold=60；成功推送恰好 1 次（giftId=201） |
+| 477 领首充槽 | ack 477 code=0（body=null）；有 478；钱包落账 1 次 |
+| 1611 TBC 首充 | ack 1611 code=0；有 1612；钱包落账 1 次 |
+| 2132 充值签到 | 2132 code=0；body.strs 只含本次领到的档（[2]）；有 2131；钱包落账 1 次 |
+| 2134 礼包购买 | 2134 code=0；有 2133 列表刷新；钱包落账 1 次 |
+| 2137 累计充值 | 2137 code=0；有 2138；钱包落账 1 次 |
+| 474 下单 | **没有 code=0 回执**、只有 code<0 拒绝帧（无平台订单号就不进支付路径） |
+| rcWalletCommit 四键镜像 | p.money/p.gold 真加；attrs 恰好 4 键 10001/10002 同值、10003/10004 同值；w 为空时钱包不动且不发 attrs |
+| rcPushRechargeOk 空载荷守卫 | giftId=0 不发 475；无已用折扣不发 479；**有已用折扣时发 479**（正控，证明守卫不是空断言） |
+
+> 「计数 == 6」换成「每条流水线各落一次钱包」：逐流程各断言 1 次，新增第 7 条入口若忘了落账，对应流程的 1 次断言会红；反过来把落账搬进 `core/` 也不会假红。
+
+### 21.13.3 用例数与门禁
+
+- `check-recharge-unit`：**109 → 132**（§1–§8 的 91 条一字未动；§9 由 18 条字面量换成 39 条行为；§10 保留 2 条残余静态守卫：登录 S2C_4 台账接线、`store.PlayerRecord.recharge` 字段 —— 这两条离线行为层驱动不到，且不属于搬家脆点）。
+- `npm test`：**374 → 413**（+39 流程用例）。
+- 干净树（无 `server/data`）：**319 pass / 2 skip / 0 fail**（recharge-flows 与 negcode 各 skip 1，原因写明）。
+- 变异测试（证明断言不空）：10002 的值 +1 → 红 1 条；`478` 改 `1612` → 红 2 条；复原后 sha256 与改前一致。
+
+## 21.14 Batch 7B：31 个含源码文本断言脚本的搬家脆性排序（只写，未改）
+
+**复算口径**（可重跑）：`readServerSource()` / `readHandlerTables()` / `serverSources()` / `scanHandlerTable()`；`readFileSync` 或 `new URL` 指向 `server/src/**/*.ts`；`path.join(..., server, src, ...)` 常量；`readdirSync` 全树 walk。命中 **31**，与 §21.2 的「S 类 11 + 夹带 20」逐名相等（差异 0）。
+
+两个口径事实决定脆性：
+1. `readServerSource()` 是**全树 .ts 按路径排序拼接、不插文件标记** ⇒ 路径/行号依赖消失（搬家安全），但跨文件顺序断言变成「按文件名排序」；同一字面量在别的文件出现即算命中（假绿）。
+2. `readHandlerTables()` 只拼「声明了 `Record<number, Handler>` 的文件 + 所有 index.ts」 ⇒ 辅助函数一旦下沉进 `modules/shared/**` 或 `core/**` 就**掉出扫描口径**：正向断言假红、负向/计数断言假绿。本轮 wallet.ts 下沉就是活样本。
+
+### 21.14.1 全表（31 行，按风险降序）
+
+风险分档：**高 12 / 中 13 / 低 6**（以逐行表为准）。「会绿」比「会红」危险：切片/锚点/口径失效后负向断言恒真，门禁静默放行。
+
+| # | 风险 | 脚本 | 类 | 脆点 | 会红（搬家/改名） | 会绿（恒真） |
+|---|---|---|---|---|---|---|
+| 1 | 高 | check-negcode-empty | S | 整帧字面量 100% + 局部变量名 | 任一处 ctx.send 帧变量名/排版/换行变化 | 反向 `!includes(旧串)` 在帧被删后恒真 |
+| 2 | 高 | check-actpush | S | 硬路径 + 白名单正则 + 逐字 import | 6E 实红：读死 `shared/activity/actpush.ts`、断旧 import 深度；多行 import 首行不匹配白名单 | L02 的 `.every` 在匹配 0 行时恒真 |
+| 3 | 高 | check-chathist | E | 整句字面量 + 跨文件 indexOf 顺序 | 6C/6D 实红（351）；`D.` 前缀改写打红 | 两串跨文件时顺序由路径排序决定；`SRC`/`CODE` 混用 |
+| 4 | 高 | check-combatlog | U+E | 硬路径 + 表项缩进/形参名 + 定长切片 | 6E 实红：`new URL(../server/src/…/combatlog.ts)`；`965: (d, ctx, uuid) =>` | `slice(i965, i965+2600)` 定长窗口：handler 变长后尾部负向断言恒真 |
+| 5 | 高 | check-recharge-unit | S | 计数快照 + 整帧字面量 | §9 的 `rcWalletCommit` 计数==6、`ctx.send(478…)` 全串（本轮已行为化，见 §21.13） | `pmRechargeConfirm476` 负向在 handler 搬走/口径外后恒真 |
+| 6 | 高 | check-cross42-guard | S | 表项缩进 + 文档 prose + indexOf 顺序 | 改 `docs/status.md` 散文即红；`42: (` 缩进依赖 | `iLeave<0` 时 `a<b` 恒真（静默失效） |
+| 7 | 高 | check-wallet-attrs | E | 调用点计数 + 切片锚点 + 口径 | `pushGoldAll(` ≥10 / `pushMoneyAll(` ≥11 是计数快照，下沉即假红 | 负向 `!regex` 恒真；`helper()` 取体截断 |
+| 8 | 高 | check-sweep | U+E | 硬路径 + 表项缩进 + 切片终点 | 6E 实红：`shared/fuben/fbfree.ts`；`314: (d, ctx, uuid) =>`；以单个 `},` 行作切片终点 | 切片失败 ⇒ body 空 ⇒ 7 条负向断言恒真 |
+| 9 | 高 | check-gift3 | U+E | 硬路径 + 整帧串 | 6E 实红：`shared/activity/mt.ts` / `labourday.ts` | 负向在文件搬走后 readFileSync 直接抛（不静默，但红） |
+| 10 | 高 | check-spring-donate | E | 硬路径 + 整行 | 6E 实红：`springfest.ts`；整行 `if (st.nianDonate !== undefined) …` | 剥注释后 includes 整句：重排即红；handler 帧搬走后恒真 |
+| 11 | 高 | check-modules-wiring | S | 只读 index.ts + 只认 14 个入口 | 模块把表搬进 `modules/x/handlers.ts` | **设计性假绿**：`start<0` ⇒ body 空 ⇒ 0 problem ⇒ OK；新目录无 index.ts 静默跳过 |
+| 12 | 高 | check-gift2133-unit | S | 表项缩进 + 形参名 + 参数表达式 | `
+  2133: (d, ctx, uuid) => {` 同时钉缩进/形参/箭头体 | `2135:` 负向在表项形态变化后恒真 |
+| 13 | 中 | check-tuoguanpersist | E | 函数体切片锚点 | `function taskEnvOf` 改名/搬走即锚点失配 | 锚点 -1 且顺序在前 ⇒ 空串 ⇒ `!/world.(save|flush)/` 恒真 |
+| 14 | 中 | check-quickbar | U+E | 表项缩进 + 硬路径 + 切片终点 | `188: (d, ctx, uuid) => {`、`core/store.ts` 硬路径 | 有自检（`body.split` 行数）兜底，不静默 |
+| 15 | 中 | check-yuanjing | U+E | 整帧 includes ×8 | 1448 等帧写法变化 | 负向在实现改写后恒真 |
+| 16 | 中 | check-springreal | U | 正则起手式 + 定长窗口 | `1341: (d, ctx, uuid) => {` 改名/缩进 | `[sS]{0,900}` 窗口：handler 变长后后半段看不到 |
+| 17 | 中 | check-tbcgate | U+E | 注释原文 + 整句 | `MOTA 1697 gate` 注释改动 | 定位失败后切片为空 ⇒ 负向恒真 |
+| 18 | 中 | check-coop-combat | U+E | 形参名 + 实参名 + 窗口 | `q.send(111, castBody, 0, 0)` 等 8 条正则 | 全树拼接 + 120 字符窗口可能命中别的文件（假绿） |
+| 19 | 中 | check-coop-fuben | U+E | 条件表达式 + 函数锚点 | 5 条正则断具体条件 | `maybeFubenClear` 锚点未命中 ⇒ slice 异常 ⇒ 负向恒真 |
+| 20 | 中 | check-empty-payload | E | 整帧正则成对 | 帧被删时正向红 | 纯负向条（`!/ctx.send(425…)/`）恒真 |
+| 21 | 中 | check-killreward | U+E | 计数唯一性 + 口径 + 硬路径 | 调用点搬进 core/shared ⇒ 计数 0 假红 | 口径外新增第二处调用 ⇒ 计数仍 1（假绿） |
+| 22 | 中 | check-springfest | S | import 逐字排版（仅 1 条） | 合并 import / 加 type 前缀即红 | 负向 `!/from…(index|store)/` 路径加深后恒真 |
+| 23 | 中 | check-proto-compat-full | S | 表项识别 + 体边界 | 表项缩进/形态变化 | 体被 `};` 提前截断 ⇒ 后半段读键不被检查 |
+| 24 | 中 | coverage-hot | S | 表项识别 + 数字棘轮 | 表项形态变化 ⇒ 少算 ⇒ 棘轮红 | `coverage-hot` 自身从不 exit 1（纯报告） |
+| 25 | 中 | check-m4-tail-adapter | E | 表项正则 | `^  <id>:` 找不到 | **从不失败**：AUDIT 分支只打印后 exit 0，NO_HANDLER 也 0 退出 |
+| 26 | 低 | check-r184-literals | U | 2 条正向 + 15 条负向 | 701 双分支整句变化 | 15 条负向在实现改写后恒真（不在 189） |
+| 27 | 低 | check-refactor-map | T | scanHandlerTable 口径 | 换表形态 ⇒ 清单号找不到 | 双向核对（map⊆real 且 real⊆map），不静默 |
+| 28 | 低 | check-tantan | U+E | 函数体锚点 | `function pushBag0(` 改名 | 有自检（`push0.length > 100`），锚点未命中即红 |
+| 29 | 低 | coverage | S | 2 空格口径 | 表项形态变化 ⇒ 少算 | 纯报告，无退出码 |
+| 30 | 低 | backlog | T | 2 空格口径 | 同上 | 纯报告，少算会把已实现号列成未实现 |
+| 31 | 低 | check-strip-types | S | 无（全树 walk） | — | `files` 为空会打印 0/0 并 0 退出（server/src 不可能为空） |
+
+### 21.14.2 结论
+
+1. **真正危险的是「会绿」**（7 个）：`check-modules-wiring`（`start<0 → OK`）、`check-sweep` / `check-quickbar` / `check-tuoguanpersist` / `check-wallet-attrs`（切片失败 ⇒ 负向恒真）、`check-killreward`（「只有 1 个调用点」只扫部分文件）、`check-proto-compat-full`（体被 `};` 截断）。它们能在无关改动后**静默通过**。
+2. **实证打红史 7 个**：硬路径 5 个（actpush / combatlog / sweep / gift3 / spring-donate，6E 根目录下沉）+ 整帧字面量 2 个（negcode-empty 的 1917、chathist 的 351，6C/6D）。
+3. **口径型脆点是系统性的**：`readHandlerTables()` 天生装不下被下沉的辅助函数。**下一片的硬规则**：凡是断言「某 handler / 某函数体里有什么」的探针，一律用 `serverSources()` 按文件定位，不要用 `readHandlerTables()` 的拼接文本。
+
+### 21.14.3 下一片改造顺序（7 项，只写不改）
+
+| # | 目标 | 改法 | 方式 | 验收 |
+|---|---|---|---|---|
+| 1 | check-modules-wiring | 加空集自检：任一模块 `start<0` 直接红并列出模块名；`used.size===0` 也红；新目录无 index.ts 从静默跳过改 `problems.push` | 静态 + 自检 | 注释掉某模块表 ⇒ 必须红 |
+| 2 | check-cross42-guard | 42/43 改 `!scanHandlerIds().has(42)`；顺序断言改 `mpSetEmit` 记录器 + 两假 peer；删 `docs/status.md` prose 断言 | 行为化（§21.7 方案 3） | 新用例 + `cross42_guard` 仍绿（**需用户先解除冻结**，见 §21.16） |
+| 3 | check-negcode-empty | 本轮已给行为版（`test/behavior/negcode-empty.test.mjs`）；下一片可把原脚本的 162 条缩到「号集合 + 负向」并由行为版接管正向 | 行为化收尾 | 新旧同结论 |
+| 4 | check-wallet-attrs | 计数阈值改结构不变量；`sliceBetween` 换按函数名取体 + `!found ⇒ 红`；口径换 `serverSources()` 全树 | 结构不变量 + 自检 | 把一处 pushGoldAll 搬进 core 后仍绿 |
+| 5 | check-sweep + quickbar + tuoguanpersist | 切片统一改「锚点必中」（`at<0 || end<0 ⇒ 红`），再逐步换 `makeDeps` 驱动 314/188 与 tuoguanKillReport（world.save 计数） | 自检 → 行为化 | 改 handler 结尾形态必须红 |
+| 6 | check-actpush + check-gift2133-unit | 去形参名/缩进依赖：表项存在性改 `scanHandlerIds().has(2133)`；L02 白名单改允许清单 + `imports.length===0 ⇒ 红` | 结构不变量 + 自检 | 6E 旧 import 深度场景不再红 |
+| 7 | check-combatlog + chathist + gift3 + spring-donate | 硬路径改 `serverSources()` 按 `rel` 后缀查找（找不到即红）；定长窗口改「到下一个表项」；顺序断言改同文件内相对顺序 | 结构不变量 | 搬家后无需改探针 |
+
+**不建议动**：check-refactor-map / check-strip-types / coverage / backlog / coverage-hot（结构不变量或报告）；check-proto-compat-full 建议单独加「体被 `};` 截断」自检（下一片可选项）。
+## 21.15 Batch 7B：X 类 16 个疑似废弃脚本的证据（只登记，未删除）
+
+**共同事实**：16 个 basename 在 `tools/acceptance.sh`、`tools/plan-parallel-acceptance.json`、全部 `tools/*.sh` 中 `grep -F` 命中 **0**；静态依赖（`../server/src/**`、`server/data/config/*.txt`、`proto/**`）**逐个存在**，没有一个是因为「import 断了」失效 —— 失效原因是「没人调用 + 默认 9100 端口族已废弃」。
+
+| # | 脚本 | 引用 | 依赖缺失 | 最后改动 | 结论 |
+|---|---|---|---|---|---|
+| 1 | check-adlw-e2e | 0 | 无（缺 9100 活服） | 832de8f 2026-11-19 第190轮 | 可删（待审批） |
+| 2 | check-b1push-e2e | 0 | 无（缺 9100 活服） | 5b5ddd1 2026-11-19 第191轮 | 可删（待审批） |
+| 3 | check-b3b4 | 0 | 无 | 9932d72 2026-12-04 r337（仅路径同步） | 可删（待审批） |
+| 4 | check-b6 | 0 | 无（缺 9100 活服） | 4a045eb 2026-11-19 第189轮 | 可删（待审批） |
+| 5 | check-batch189b | 1（`bag_equip/index.ts:1515` 注释） | 无 | edffad5 2026-12-04 r337（仅路径同步） | 可删（唯一引用是注释） |
+| 6 | check-c1 | 0 | 无（缺 9100 活服） | f96996f 2026-11-19 第189轮 | 可删（待审批） |
+| 7 | check-c2 | 0 | 无（缺 9100 活服） | e75149b 2026-11-19 第189轮 | 可删（待审批） |
+| 8 | check-c3 | 0 | 无（缺 9100 活服） | 474e892 2026-11-30 r314 | 可删（待审批） |
+| 9 | check-hytask-e2e | 0 | 无（缺 9100 活服） | 7eedf44 2026-12-04 r337（仅路径同步） | 可删（待审批；文件名含字面占位符，见下） |
+| 10 | check-motaprehurt-e2e | 0 | 无（缺 9100 活服） | 0cce64e 2026-11-19 第204轮 | 可删（待审批） |
+| 11 | check-redpoint-e2e | 0 | 无（缺 9100 活服） | 4c3e8bf 2026-11-30 r313 | 可删（待审批） |
+| 12 | gh-issues | 0 | 缺 `$GITHUB_TOKEN` / 凭证文件 | 96cfb8a 2026-11-19 | 暂留（一次性，已完成使命） |
+| 13 | pb-debug | 0 | 读仓外 `/workspace/.tmp/yxmxt/.../bundle.js` | aac416e 2026-11-14 | 暂留（建议 `tools/legacy/`） |
+| 14 | pb-debug2 | 0 | 同上 | aac416e 2026-11-14 | 暂留（同上） |
+| 15 | pb-probe | 0 | 同上（经 `tools/pb.mjs`） | aac416e 2026-11-14 | 暂留（同上） |
+| 16 | roadmap | 3（README:14 + 2 处注释） | **14 个 `server/src/*.ts` 路径已失效** | 7eedf44 2026-12-04 r337（仅路径文案） | 暂留但需修（README 仍把它当 `docs/ROADMAP.md` 生成器） |
+
+**三个附带发现**：
+1. **11 个 e2e 全部无启动器**：没有 `spawn()`、没有配套 `run-*-e2e.sh`，只连 `ws://127.0.0.1:${PORT}` 且默认 9100；当前验收已用 92x0/192x0 端口族 ⇒ 要跑必须手工起服 + 手工给端口，等同不可执行。
+2. **4 个探针的最后改动是 r337 的纯路径同步**（b3b4 / batch189b / hytask-e2e / roadmap）：它们唯一还在被动维护的理由就是「路径别断」，维护成本零收益。
+3. **`roadmap.mjs` 比「零引用脚本」更值得先处理**：README:14 把它作为 `docs/ROADMAP.md` 的唯一生成入口，但生成正文里 14 处 `server/src/*.ts` 已搬走 ⇒ 重跑会把死路径重新写进文档。要么修 14 处路径，要么在 README 标「已退役」。
+
+**删除建议（仅登记，未执行）**：可删 11 个（11 个早期 e2e）；暂留 4 个（pb-debug / pb-debug2 / pb-probe / gh-issues）；暂留但需修 1 个（roadmap）。删除属破坏性操作，需用户单独批准。
+
+## 21.16 冻结边界：跨服 42/43 与 check-cross42-guard（本批不动）
+
+- **本批零改动**：`tools/check-cross42-guard.mjs` 未修改，当前实跑 `CROSS42_GUARD OK pass=10 fail=0`；`server/src` 里与 42/43 相关的注册表/多人层一行未动。
+- **冻结依据**：AGENTS.md §6.1（跨服 42/43 条件在仓库外）与 `docs/STATUS.md` §4 冻结边界；42/43 需要第二进程/跨服网关，本仓库单进程无法自证。
+- **已知脆点已登记**（§21.14 第 6 行）：它断 `docs/status.md` 的散文、42/43 靠 `/^  42: (/m` 缩进、顺序断言 `iLeave<0` 时恒真（静默失效）。§21.7 方案 3 的改法（注册表级 `!scanHandlerIds().has(42)` + `mpSetEmit` 记录器 + 删 prose 断言）**留待用户解除冻结后**再实施；本批只写不做的原因不是成本，是边界。
+
+## 21.17 Batch 7B 门禁（r339 实跑）
+
+| 项 | 命令 | 结果 | 日志 |
+|---|---|---|---|
+| 静态七项 | `npm run gate:static` | `STRIP_TYPES_OK 212/212` / `MODULE_WIRING_OK modules=14` / `REFACTOR_MAP_OK handlers=1065` / `NEGCODE_EMPTY 162/162` / `PROTO_COMPAT_FULL_OK blocked_signals=0` | — |
+| 覆盖度 | `node tools/check-coverage-hot.mjs` | `VERDICT=COVERAGE_GATE_GREEN` handlers 1065 / sends 1201 | — |
+| 单元测试 | `npm test` | **413/413**（14 文件：12 个 `test/unit` + 2 个 `test/behavior`） | — |
+| 干净树 | 无 `server/data` 的 worktree `npm test` | **319 pass / 2 skip / 0 fail** | `/workspace/.tmp/b7b/clean` |
+| 专项探针 | recharge / kick36 / negcode / cross42 | `132` / `7` / `162` / `10`，全 fail=0 | — |
+| 并行验收 | `LOG_DIR=… bash tools/acceptance-parallel.sh` | **189/189 `ACCEPTANCE_ALL_GREEN`**，wall **314s**（分片 100+28+32+29） | `/workspace/.tmp/b7b/acc-parallel` |
+| 并行回放 | `REPLAY_LOG_DIR=… bash tools/run-official-replay-parallel.sh` | **4/4 `OFFICIAL_REPLAY_ALL_GREEN`**，wall **111s**（默认种子 42） | `/workspace/.tmp/b7b/replay` |
+| WARN 对拍 | 逐 profile `grep WARN` + diff | s1 / 1948 / relogin / 1902 与 `/workspace/.tmp/b6a/replay` **逐行相同**（2/2/6/2 行；`missing in ours` 行 md5 `4d338fe9` / `4d338fe9` / `543ebf3e` / `549eceef`） | — |
+| 断样本 | 临时 worktree 改坏 566 的拒绝帧 | 新测试 54/55（精确红 566），旧探针 160/162（红 2 条） | `/workspace/.tmp/b7b/break`（已删） |
+
+**commit 链**：S1 kick36 迁移 `15c4c23` → S2 三项改名 `e81981a` → S3 negcode 行为版 `a69595f` → S4 recharge 下沉 + 行为化 `a24127c` → S5 本文档。
+
+**未动（边界）**：`backups/`、`teamfbactivity.ts`、`tools/check-cross42-guard.mjs`、跨服 42/43 相关代码**零改动**；`server/src` 只有 S4 的 7 处零行为改动（§21.13.1），逐字校验 42/42 行 IDENTICAL。
+
+**遗留（下一片）**：①31 个源码断言脚本的改造顺序（§21.14.3，7 项）；②X 类 16 个待用户批准删除（§21.15）；③`roadmap.mjs` 的 14 处死路径需修或退役；④跨服 42/43 解冻后再按 §21.7 方案 3 改 `check-cross42-guard`。
 
