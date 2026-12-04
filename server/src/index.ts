@@ -34,8 +34,8 @@ import { decAggregate, decCommit, decGuardReason } from './decompose.ts';
 import {
   talentAdd, talentDefaultIndex, talentListOf, talentOpenAscriptions, talentPointsTotal, talentReset,
   talentRow, talentUnlockLevel,
-} from './talent.ts';
-import { skillUpPlan } from './skillup.ts';
+} from './modules/skill_talent/talent.ts';
+import { skillUpPlan } from './modules/skill_talent/skillup.ts';
 import { fgChongZhuCost, fgDefaultForge, fgInheritCost, fgItemLv, fgLeapCost, fgLeapMax, fgPlan, fgReforgeRoll, fgResetCost, fgRoll, fgScoreOf, fgSwapForge, fgZeroScore } from './forge.ts';
 import {
   BANK_BAG, bankIconIds, bankPages, bankStateOf, bankTabList, clearBankPage,
@@ -213,7 +213,7 @@ import { rpBody } from './redpoint.ts';
 import { swAdd, swApplyKill, swAttrs, swPointsOf, swReset, swRows } from './shengwang.ts';
 // 第 194 轮 M1-a：31 陷阱台账 / 120 技能 CD 台账 / 429 猎人补给横幅
 import { tpAdd, tpList } from './trappush.ts';
-import { scOnCast, scRemaining, scReset, scSet } from './skillcd.ts';
+import { scOnCast, scRemaining, scReset, scSet } from './modules/skill_talent/skillcd.ts';
 import { htBanner } from './hunter.ts';
 // 第 169 轮：战团 ZhanTuan 族（1561 角色列表 / 1562 卡片加成 / 1563 领卡 / 1564 机器人任务 / 1565 领任务）
 import { ztClaimCard, ztClaimTask, ztJiachengPayload, ztRewardPayload, ztRoleListPayload, ztSummary } from './zhantuan.ts';
@@ -339,7 +339,7 @@ import { springHarmBody, springPeakGiftGrant, springPeakGiftPayload } from './mo
 // 第 175 轮：名人堂 Hof 621 / 622 / 624
 import { hofClaim, hofInfoPayload, hofPayload, hofViewPayload } from './hof.ts';
 // 第 182 轮：技能方案（SkillOrderData typeValue=2 / Custom）切换 196 + 改名 198 + 登录 skillTalentSet
-import { spRename, spSelect, spTalentSet } from './skillpreset.ts';
+import { spRename, spSelect, spTalentSet } from './modules/skill_talent/skillpreset.ts';
 // 第 176 轮：限时礼包 TimeGift 601 / 602 / 603 / 604
 import { tgLoginPayloads, tgNormalPayload, tgSpecialPayload, tgVotClaim, tgVotInfo, tgVotRowFor } from './timegift.ts';
 import { xbAction, xbInfoPayload, xbLoginPayloads } from './xbtrain.ts';

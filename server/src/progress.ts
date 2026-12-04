@@ -6,7 +6,7 @@
  * 内置公式，这里按手感自拟一条。
  */
 import type { PlayerRecord } from './store.ts';
-import { talentPointsTotal } from './talent.ts';
+import { talentPointsTotal } from './modules/skill_talent/talent.ts';
 
 /** 升到下一级需要的经验。 */
 export function maxExpOf(lv: number): number {

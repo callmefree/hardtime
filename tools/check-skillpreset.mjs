@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 const UNIT = process.argv.includes('--unit');
 
 if (UNIT) {
-  const M = await import('../server/src/skillpreset.ts');
+  const M = await import('../server/src/modules/skill_talent/skillpreset.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const rows = M.spRows();

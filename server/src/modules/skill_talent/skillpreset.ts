@@ -49,7 +49,7 @@ export function spRows(): SpRow[] {
   if (rowsCache) return rowsCache;
   let raw = '';
   try {
-    raw = readFileSync(new URL('../data/config/' + TABLE, import.meta.url), 'utf8');
+    raw = readFileSync(new URL('../../../data/config/' + TABLE, import.meta.url), 'utf8');
   } catch {
     raw = '';
   }

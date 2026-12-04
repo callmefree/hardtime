@@ -37,15 +37,15 @@ import {
   scTaskPayload,
   scUpgradeStar,
 } from '../../sandclock.ts';
-import { spRename, spSelect } from '../../skillpreset.ts';
-import { skillUpPlan } from '../../skillup.ts';
+import { spRename, spSelect } from './skillpreset.ts';
+import { skillUpPlan } from './skillup.ts';
 import {
   talentAdd,
   talentOpenAscriptions,
   talentReset,
   talentRow,
   talentUnlockLevel,
-} from '../../talent.ts';
+} from './talent.ts';
 import {
   xtApplyUp,
   xtAttrsPayload,

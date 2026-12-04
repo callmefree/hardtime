@@ -11,7 +11,7 @@
  *   本模型只记账 + 推送，不做施法拦截：服务端原本不校验 CD，突然拒绝会改变既有可玩性。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from '../../store.ts';
 
 const SEP = String.fromCharCode(96);
 
@@ -26,7 +26,7 @@ let rows: Map<string, SkillCdRow> | null = null;
 function load(): Map<string, SkillCdRow> {
   const m = new Map<string, SkillCdRow>();
   try {
-    const text = readFileSync(new URL('../data/config/SkillData.txt', import.meta.url), 'utf8');
+    const text = readFileSync(new URL('../../../data/config/SkillData.txt', import.meta.url), 'utf8');
     const lines = text.replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim() !== '');
     if (lines.length < 3) return m;
     const head = lines[0].split(SEP).map((s) => s.trim());

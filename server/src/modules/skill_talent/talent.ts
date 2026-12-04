@@ -52,7 +52,7 @@ export type TalentRow = {
 
 function readTable(name: string): { head: string[]; rows: string[][] } {
   // CRLF：表头字段名会带尾部 `\r`（如 `openLv\r`），不洗掉会让 head.indexOf 全部落空。
-  const text = readFileSync(new URL(`../data/config/${name}.txt`, import.meta.url).pathname, 'utf8').replace(/\r/g, '');
+  const text = readFileSync(new URL(`../../../data/config/${name}.txt`, import.meta.url).pathname, 'utf8').replace(/\r/g, '');
   const lines = text.split('\n').filter((l) => l.trim());
   const head = (lines[0] ?? '').replace(/^\uFEFF/, '').split('`');
   return { head, rows: lines.slice(2).map((l) => l.split('`')) };
@@ -123,7 +123,7 @@ let _consts: Map<string, number> | null = null;
 export function talentConst(key: string, fallback: number): number {
   if (!_consts) {
     _consts = new Map();
-    const constText = readFileSync(new URL('../data/config/ConstantData.txt', import.meta.url).pathname, 'utf8').replace(/\r/g, '');
+    const constText = readFileSync(new URL('../../../data/config/ConstantData.txt', import.meta.url).pathname, 'utf8').replace(/\r/g, '');
     for (const line of constText.split('\n')) {
       const t = line.replace(/^\uFEFF/, '').trim();
       if (!t) continue;

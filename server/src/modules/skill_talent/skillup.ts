@@ -32,7 +32,7 @@ let _byKey: Map<string, SkillRow> | null = null;
 function rows(): Map<string, SkillRow> {
   if (_byKey) return _byKey;
   // CRLF：表头字段名会带尾部 `\r`，先洗掉再按名取列。
-  const text = readFileSync(new URL('../data/config/SkillData.txt', import.meta.url).pathname, 'utf8').replace(/\r/g, '');
+  const text = readFileSync(new URL('../../../data/config/SkillData.txt', import.meta.url).pathname, 'utf8').replace(/\r/g, '');
   const lines = text.split('\n').filter((l) => l.trim());
   const head = (lines[0] ?? '').replace(/^\uFEFF/, '').split('`');
   const ix = (k: string) => head.indexOf(k);

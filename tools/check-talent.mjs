@@ -27,8 +27,8 @@ const checks = [];
 const ck = (n, c, extra = '') => checks.push([n, !!c, extra]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const TL = await import(T('server/src/talent.ts'));
-const SU = await import(T('server/src/skillup.ts'));
+const TL = await import(T('server/src/modules/skill_talent/talent.ts'));
+const SU = await import(T('server/src/modules/skill_talent/skillup.ts'));
 
 if (MODE === 'unit') {
   /* ── 天赋点与表口径 ─────────────────────────────────────────── */
