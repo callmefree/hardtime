@@ -1,5 +1,5 @@
 // tools/check-kaorou.mjs - 第 97 轮：烤肉（KaoRou）二十号（1901/1902/1903/1905/1906/1907/1909/1910/1911/1912/1913/1914/1915/1916/1917/1918/1920/1921/1922/1923/1924）
-//   node tools/check-kaorou.mjs --unit      纯逻辑单测 server/src/kaorou.ts（不起服务）
+//   node tools/check-kaorou.mjs --unit      纯逻辑单测 server/src/modules/misc/kaorou.ts（不起服务）
 //   PROTO_DIR=hot PORT=9106 WORLD_FILE=... node tools/check-kaorou.mjs
 // 断言依据（client-hot 里抠出来的消费者）：
 //   KaoRouManager.initDatas     -> 1912 + 1901{str:myId} + 1920；S2C_1906 code 0 才关战场开结算
@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs';
 const UNIT = process.argv.includes('--unit');
 
 if (UNIT) {
-  const M = await import('../server/src/kaorou.ts');
+  const M = await import('../server/src/modules/misc/kaorou.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const mk = (id, lv = 80, items = []) => ({

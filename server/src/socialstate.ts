@@ -18,7 +18,7 @@
 //  空 repeated 会变成 undefined（protobufjs defaults:false）：有内容的字段一律给真数组；语义上空的时候返回空数组，
 //  由调用方决定这一帧不发（见 /workspace/.tmp/r189/impl-a3-wiring.md）。
 import { readFileSync } from 'node:fs';
-import { loadBossPoints } from './boss.ts';
+import { loadBossPoints } from './modules/combat_scene/boss.ts';
 import { getMonster } from './core/monsters.ts';
 import { zhanliOf } from './core/playerview.ts';
 import type { LtMsg } from './modules/social/liaotian.ts';

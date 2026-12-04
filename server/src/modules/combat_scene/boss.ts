@@ -13,7 +13,7 @@ let cache: BossPoint[] | null = null;
 let tbcCache: BossPoint[] | null = null;
 
 function parseBossTable(file: string, defaultType: number): BossPoint[] {
-  const p = new URL(`../data/config/${file}`, import.meta.url).pathname;
+  const p = new URL(`../../../data/config/${file}`, import.meta.url).pathname;
   const lines = readFileSync(p, 'utf8').split(/\r?\n/).filter(Boolean);
   const head = lines[0].split('`');
   const idx = (name: string) => head.indexOf(name);

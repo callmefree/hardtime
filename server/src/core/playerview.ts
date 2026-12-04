@@ -11,7 +11,7 @@ import { attrsOf, maxExpOf, statsOf } from './progress.ts';
 import { getEquip } from '../modules/shared/equips.ts';
 import { fgDefaultForge, fgScoreOf } from '../modules/blacksmith/forge.ts';
 import { isHot } from './proto.ts';
-import { csState } from '../chenshan.ts';
+import { csState } from '../modules/blacksmith/chenshan.ts';
 import type { PlayerRecord } from './store.ts';
 
 /** 战力：与 621 名人堂/好友列表保持同一条曲线（index.ts:1110 处的 1000 + lv*20）。

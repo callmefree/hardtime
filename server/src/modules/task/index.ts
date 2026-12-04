@@ -57,7 +57,7 @@ import {
   xsSignedPayload,
   xsTaskPayload,
   xsTaskRedPayload,
-} from '../../xinshou.ts';
+} from './xinshou.ts';
 import { zlAddPoints as zhanLingAddPoints } from '../recharge_gift/zhanling.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */

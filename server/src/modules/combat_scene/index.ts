@@ -72,7 +72,7 @@ import {
   bfSceneSa,
   bfStrongholdPayload,
 } from '../shared/bfscene.ts';
-import { loadBossPoints, loadTbcBossPoints } from '../../boss.ts';
+import { loadBossPoints, loadTbcBossPoints } from './boss.ts';
 import { clCombatLogListOf } from '../../combatlog.ts';
 import { combatStatsOf, rollPlayerAttack } from '../../combatstat.ts';
 import { fubenRowOf } from '../../copyscene.ts';
@@ -97,7 +97,7 @@ import { attackersOf, type MonsterState } from '../../core/scene.ts';
 import { scOnCast } from '../skill_talent/skillcd.ts';
 import { ssBossRefresh, ssGuaJiLog, ssGuaJiStatistics } from '../../socialstate.ts';
 import { isGateCollect } from '../tbc/tbcgate.ts';
-import { tpAdd } from '../../trappush.ts';
+import { tpAdd } from './trappush.ts';
 import {
   tgClaim,
   tgKillNote,

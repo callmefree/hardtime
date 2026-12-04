@@ -1,6 +1,6 @@
 // tools/check-xinshou.mjs - 第 100 轮：新手活动 XinShou（HOT 表 1171-1188 十八号）
 // 用法：
-//   node tools/check-xinshou.mjs --unit           纯逻辑单测 server/src/xinshou.ts（不起服务）
+//   node tools/check-xinshou.mjs --unit           纯逻辑单测 server/src/modules/task/xinshou.ts（不起服务）
 //   PROTO_DIR=hot PORT=9106 node tools/check-xinshou.mjs
 // 断言依据（client-hot bundle 抠出来的消费者）：
 //   XinShouActManager.initData 进界面发 1171 + 1175 + 1184 + 1187 + 1173{it:0} + 1173{it:1}。
@@ -29,7 +29,7 @@ const report = (checks, name) => {
 };
 
 if (UNIT) {
-  const F = await import('../server/src/xinshou.ts');
+  const F = await import('../server/src/modules/task/xinshou.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const mkP = (items) => ({

@@ -48,7 +48,7 @@ import {
   bindSocial, blacklistIds, buildBuilder, cleanupSocial, friendApplyIds, friendIds, friendPayloadOf, onlineIds,
   pushFriendApply, takeFriendApply,
 } from './modules/social/logic.ts';
-import { loadBossPoints, loadTbcBossPoints } from './boss.ts';
+import { loadBossPoints, loadTbcBossPoints } from './modules/combat_scene/boss.ts';
 import {
   fcClaimFirstClear, fcQingJiaoClaim, fcQingJiaoClaimAll, fcQingJiaoList, fcYiJianQingJiaoPayload,
 } from './modules/fuben_room/fubenclaim.ts';
@@ -212,7 +212,7 @@ import { rpBody } from './modules/activity/redpoint.ts';
 // 第 193 轮：声望（MonsterData.shengWang 击杀掉落 + ShengWangData 等级阈值；登录 shengWangLv / S2C_225）
 import { swAdd, swApplyKill, swAttrs, swPointsOf, swReset, swRows } from './modules/gm/shengwang.ts';
 // 第 194 轮 M1-a：31 陷阱台账 / 120 技能 CD 台账 / 429 猎人补给横幅
-import { tpAdd, tpList } from './trappush.ts';
+import { tpAdd, tpList } from './modules/combat_scene/trappush.ts';
 import { scOnCast, scRemaining, scReset, scSet } from './modules/skill_talent/skillcd.ts';
 import { htBanner } from './modules/activity/hunter.ts';
 // 第 169 轮：战团 ZhanTuan 族（1561 角色列表 / 1562 卡片加成 / 1563 领卡 / 1564 机器人任务 / 1565 领任务）
@@ -450,7 +450,7 @@ import {
   krHarvestIds, krHarvestPayload, krInfoPayload, krKick, krLogPayload, krNeighbors,
   krPartnerPayload, krPreviewPayload, krReplayRankOf, krSetDefense, krSetTeam, krSpotOfPlayer, krSpots,
   krStamina, krTakeItems, krTeamOf,
-} from './kaorou.ts';
+} from './modules/misc/kaorou.ts';
 import {
   rkCurrentId,
   rkGiftClaim,
@@ -519,7 +519,7 @@ import {
   xsBigPrizePayload, xsChooseBigPrize, xsClaimTask, xsEndMs, xsExchangeBuy, xsExchangePayload,
   xsFlip, xsFlipCost, xsGiftClaim, xsGiftPayload, xsOpenPayload, xsPrizePayload, xsResetRound,
   xsSign, xsSignedPayload, xsTaskPayload, xsTaskRedPayload,
-} from './xinshou.ts';
+} from './modules/task/xinshou.ts';
 import {
   hyCangPinTaskPayload, hyChooseBig, hyExchangeBuy, hyExchangePayload, hyFlip, hyFlipCost,
   hyGiftClaim, hyGiftPayload, hyOpenPayload, hyPassClaim, hyPassPayload, hyPrizeListPayload,
@@ -541,7 +541,7 @@ import {
   csResetUnlockLv,
   csStarUpPlan,
   csState,
-} from './chenshan.ts';
+} from './modules/blacksmith/chenshan.ts';
 import { xyCanAfford, xyInfo, xyLvPlan, xyRankPlan, xyState } from './modules/activity/xunlianying.ts';
 import {
   mbActivate, mbAttrsPayload, mbClear, mbCuiShengItem, mbCuiShengPayload, mbFangAnPayload, mbRename, mbSchemePayload,

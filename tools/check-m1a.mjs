@@ -5,7 +5,7 @@ if (!process.argv.includes('--unit') && process.argv.length > 2) {
   process.exit(2);
 }
 
-const tp = await import('../server/src/trappush.ts');
+const tp = await import('../server/src/modules/combat_scene/trappush.ts');
 const sc = await import('../server/src/modules/skill_talent/skillcd.ts');
 const ht = await import('../server/src/modules/activity/hunter.ts');
 const checks = [];

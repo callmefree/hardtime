@@ -20,7 +20,7 @@ import {
   csResetUnlockLv,
   csStarUpPlan,
   csState,
-} from '../../chenshan.ts';
+} from './chenshan.ts';
 import { decAggregate, decCommit, decGuardReason } from './decompose.ts';
 import { getEquip, isEquipId } from '../shared/equips.ts';
 import {

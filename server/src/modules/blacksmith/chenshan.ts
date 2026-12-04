@@ -10,10 +10,10 @@
 // 诚实边界：衬衣激活时机官方无独立协议（无 C2S 激活号），这里按 SystemOpenData.so_chenshan 的角色等级门槛自动激活为 lv=1/star=1；
 // 折扣属性 net_chenyizhekou / net_chenyistarzhekou 属于客户端展示用的 VIP 折扣，服务端不建模，按原价扣费。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './core/store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
-const url = (name: string) => new URL(`../data/config/${name}`, import.meta.url).pathname;
+const url = (name: string) => new URL(`../../../data/config/${name}`, import.meta.url).pathname;
 
 export interface CsCost {
   items: Array<{ tempId: string; count: number }>;
