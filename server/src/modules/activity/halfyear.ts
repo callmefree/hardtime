@@ -52,7 +52,7 @@
  *  - 活动的 1881/1883/1887/1889（藏品/探宝/源晶任务）仍是第 85 轮桩，不在本批范围。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from '../../store.ts';
 
 const SEP = String.fromCharCode(96);
 type Row = Record<string, string>;
@@ -64,7 +64,7 @@ function readTable(name: string): Row[] {
     if (hit) return hit;
     let rows: Row[] = [];
     try {
-        const txt = readFileSync(new URL('../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+        const txt = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
         const lines = txt.split('\n').filter((l) => l.length > 0);
         const head = (lines[0] ?? '').split(SEP);
         rows = lines.slice(2).map((line) => {

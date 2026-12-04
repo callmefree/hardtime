@@ -257,15 +257,15 @@ import { dspAwardsOf, dspBindInvite, dspChooseVocation, dspDaoshiClaim, dspDaosh
 import { prizeIdPayload, zhuanPanPayload, zhuanPanResetPayload } from './modules/activity/springprize.ts';
 import { dreamPanelPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } from './mainmanager.ts';
 import { corraActivatePayload, corraCarryPayload, corraListPayload, daTingRolePayload } from './qqhall.ts';
-import { afBody, afDrawApply, afDrawPlan, afLeijiClaim, afReset, afStarApply, afStarPlan, afStateOf } from './aprilfools.ts';
-import { xunBaoPayload as elevenXunBaoPayload } from './elevenxunbao.ts';
+import { afBody, afDrawApply, afDrawPlan, afLeijiClaim, afReset, afStarApply, afStarPlan, afStateOf } from './modules/activity/aprilfools.ts';
+import { xunBaoPayload as elevenXunBaoPayload } from './modules/activity/elevenxunbao.ts';
 // 第 147 轮：国庆活动 Eleven 族 1432 / 1434 / 1435 / 1437 / 1439（HOT-only 动作帧 + payload）
 import {
   elevenFundPayload,
   elevenGiftAckPayload,
   elevenPassRewardPayload,
   elevenSignedRewardPayload,
-} from './elevenactivity.ts';
+} from './modules/activity/elevenactivity.ts';
 // 第 148 轮：元旦/新春活动族 672/673/675/676/666/1666/995（面板 + 领取 + 购买回执，见 server/src/newyearactivity.ts）
 import {
   nyClaim,
@@ -275,7 +275,7 @@ import {
   nyFishValid,
   nyFuwenPayload,
   nyPanelPayload,
-} from './newyearactivity.ts';
+} from './modules/recharge_gift/newyearactivity.ts';
 // 第 149 轮：愚人节活动剩余族 902/904/906/908/911/1862/1863/1865（只读回执，见 server/src/aprilremain.ts）
 import {
   afSignedStrs,
@@ -287,7 +287,7 @@ import {
   afEggsDraw,
   afEggsRecord,
   afYuanJingGift,
-} from './aprilremain.ts';
+} from './modules/shared/aprilremain.ts';
 import { dgDomate, dgMaxLv, dgMingWangList, dgState, dgUpgrade } from './dashiguan.ts';
 import { qdClaim, qdInfoPayload } from './qiriqiandao.ts';
 // 第 154 轮：SMshopInfo 商店信息族 228/994/2031 + QDInfo 2131
@@ -514,7 +514,7 @@ import {
   labourEndMs, labourExchangeBuy, labourExchangePayload, labourFuId, labourGift3Claim, labourGift3Payload,
   labourGiftBuy, labourGiftPayload, labourHydBuy, labourPassClaim, labourPassPayload, labourSign,
   labourSignedPayload, labourXunBaoCost, labourXunBaoDraw, labourXunBaoPayload,
-} from './labourday.ts';
+} from './modules/activity/labourday.ts';
 import {
   xsBigPrizePayload, xsChooseBigPrize, xsClaimTask, xsEndMs, xsExchangeBuy, xsExchangePayload,
   xsFlip, xsFlipCost, xsGiftClaim, xsGiftPayload, xsOpenPayload, xsPrizePayload, xsResetRound,
@@ -524,10 +524,10 @@ import {
   hyCangPinTaskPayload, hyChooseBig, hyExchangeBuy, hyExchangePayload, hyFlip, hyFlipCost,
   hyGiftClaim, hyGiftPayload, hyOpenPayload, hyPassClaim, hyPassPayload, hyPrizeListPayload,
   hyQdPayload, hyResetRound, hySign, hyZhuanPayload,
-} from './halfyear.ts';
+} from './modules/activity/halfyear.ts';
 import {
   hcBlankInfo, hcClaim, hcDraw, hcInfoPayload,
-} from './halfyearcangpin.ts';
+} from './modules/activity/halfyearcangpin.ts';
 import {
   csApplyReset,
   csCanAfford,

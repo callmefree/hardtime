@@ -26,7 +26,7 @@
  */
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from './store.ts';
-import { hyStateOf } from './halfyear.ts';
+import { hyStateOf } from './modules/activity/halfyear.ts';
 
 const SEP = String.fromCharCode(96);
 

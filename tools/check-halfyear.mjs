@@ -30,7 +30,7 @@ const report = (checks, name) => {
 };
 
 if (UNIT) {
-  const F = await import('../server/src/halfyear.ts');
+  const F = await import('../server/src/modules/activity/halfyear.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const mkP = (items) => ({
@@ -304,7 +304,7 @@ await login(A, 'test1', p1.id);
 // F13②：翻牌要消耗 hyFlipCost() 道具，共享存档里可能已被前几轮吃空（第 227 轮实测 pos=18 被
 // 「HALFYEAR FLIP REJECT」拒掉，code=-1 让断言红）。先用 GM 指令把消耗品补到已知初值再断言。
 {
-  const hyMod = await import('../server/src/halfyear.ts');
+  const hyMod = await import('../server/src/modules/activity/halfyear.ts');
   const cost = hyMod.hyFlipCost();
   await A.send(9, { str: 'addItem,' + cost.tempId + ',60' });
   await sleep(200);

@@ -16,7 +16,7 @@ function readTable(name: string): Row[] {
   if (hit) return hit;
   let rows: Row[] = [];
   try {
-    const txt = readFileSync(new URL('../data/config/' + name + '.txt', import.meta.url), 'utf8')
+    const txt = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8')
       .split(String.fromCharCode(13) + String.fromCharCode(10)).join(String.fromCharCode(10));
     const lines = txt.split(String.fromCharCode(10)).filter((l) => l.length > 0);
     if (lines.length >= 3) {
@@ -73,7 +73,7 @@ export function afExchangeValid(idRaw: string | undefined): boolean {
 }
 
 // ── 第 241 轮：908 愚人节兑换真实化（R5/R6：支付币 id、扣费数量、产物全取仓库配置） ──
-import type { PlayerRecord as AfPlayer } from './store.ts';
+import type { PlayerRecord as AfPlayer } from '../../store.ts';
 export type AfBuy = { ok: boolean; reason?: string; used: number; payId: string; cost: number; awards: Array<{ tempId: string; count: number }> };
 
 /** 支付币 id：AprilFoolsConstData.duihuanItemId（仓库内真实配置，当前 I0120056）。 */

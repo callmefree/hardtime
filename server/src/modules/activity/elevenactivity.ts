@@ -11,7 +11,7 @@
  *  - 1439 无 resp：ctx.push 空帧（不是 ctx.ack，coverage 认 push 不认 ack）。
  */
 import { readFileSync } from 'node:fs';
-import { actFundPayload } from './activities.ts';
+import { actFundPayload } from '../../activities.ts';
 
 const SEP = '\u0060';
 type Row = Record<string, string>;
@@ -22,7 +22,7 @@ function readTable(name: string): Row[] {
   if (hit) return hit;
   let rows: Row[] = [];
   try {
-    const txt = readFileSync(new URL('../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const txt = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     const lines = txt.split('\n').filter((l) => l.length > 0);
     const head = (lines[0] ?? '').split(SEP);
     rows = lines.slice(2).map((line) => {

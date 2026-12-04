@@ -140,7 +140,7 @@ if (UNIT) {
       idxSrc.includes("const r = yjClaim('ld', p, d?.strValue, d?.intValue);") &&
       idxSrc.includes('ctx.push(1703, row, 0, 0);') && idxSrc.includes('ctx.push(1761, row, 0, 0);'));
   const mtSrc = readFileSync('server/src/mt.ts', 'utf8');
-  const ldSrc = readFileSync('server/src/labourday.ts', 'utf8');
+  const ldSrc = readFileSync('server/src/modules/activity/labourday.ts', 'utf8');
   ck('mt.ts 改读 MTLeiChongData（不再读 LeiChongData => 不再下发 a001..a006）',
     mtSrc.includes("readTable('MTLeiChongData')") && !mtSrc.includes("readTable('LeiChongData')"));
   ck('mt.ts / labourday.ts 的 gift3 入口全部委托 yuanjing（无自留台账）',

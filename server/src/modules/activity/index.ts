@@ -26,12 +26,12 @@ import {
   afLeijiClaim,
   afStarApply,
   afStarPlan,
-} from '../../aprilfools.ts';
-import { afEggsDraw, afSignedStrs } from '../../aprilremain.ts';
+} from './aprilfools.ts';
+import { afEggsDraw, afSignedStrs } from '../shared/aprilremain.ts';
 import { b4TbcLunZhi } from '../../b4misc.ts';
 import { dgMingWangList, dgUpgrade } from '../../dashiguan.ts';
-import { elevenFundPayload, elevenSignedRewardPayload } from '../../elevenactivity.ts';
-import { xunBaoPayload as elevenXunBaoPayload } from '../../elevenxunbao.ts';
+import { elevenFundPayload, elevenSignedRewardPayload } from './elevenactivity.ts';
+import { xunBaoPayload as elevenXunBaoPayload } from './elevenxunbao.ts';
 import {
   fateActStatePayload,
   fateMibaoOpen,
@@ -66,13 +66,13 @@ import {
   hyQdPayload,
   hyResetRound,
   hyZhuanPayload,
-} from '../../halfyear.ts';
+} from './halfyear.ts';
 import {
   hcBlankInfo,
   hcClaim,
   hcDraw,
   hcInfoPayload,
-} from '../../halfyearcangpin.ts';
+} from './halfyearcangpin.ts';
 import {
   hgClaim,
   hgHydTick,
@@ -101,7 +101,7 @@ import {
   labourXunBaoCost,
   labourXunBaoDraw,
   labourXunBaoPayload,
-} from '../../labourday.ts';
+} from './labourday.ts';
 import {
   lzClaim,
   lzFishShopList,

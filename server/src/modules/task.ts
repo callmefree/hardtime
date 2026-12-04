@@ -10,7 +10,7 @@ import { adFinished } from '../actplay.ts';
 import { adClaim } from '../adlw.ts';
 import { b4PlotBattleEnter, b4TanBaoDraw } from '../b4misc.ts';
 import { dailyClaim } from '../dailytask.ts';
-import { hySign } from '../halfyear.ts';
+import { hySign } from './activity/halfyear.ts';
 import {
   hytClaim,
   hytHydTick,

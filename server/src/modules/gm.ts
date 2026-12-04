@@ -10,7 +10,7 @@ import type { ServerDeps } from '../core/deps.ts';
 import { registerHandlers } from '../core/router.ts';
 import { ATT } from '../core/attrs.ts';
 import { join } from 'node:path';
-import { afReset, afStateOf } from '../aprilfools.ts';
+import { afReset, afStateOf } from './activity/aprilfools.ts';
 import { applyExp, attrsOf, statsOf } from '../progress.ts';
 import { attrStatPayload } from '../attrstat.ts';
 import { bsDuoForceUnlock, bsGrant } from '../baoshi.ts';

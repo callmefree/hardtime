@@ -57,7 +57,7 @@
 import { readFileSync } from 'node:fs';
 import type { WyhdPlayer } from './wyhd.ts';
 import { mtGift3One } from './mt.ts';
-import { labourGift3Rows } from './labourday.ts';
+import { labourGift3Rows } from './modules/activity/labourday.ts';
 import { actRobotPayload } from './activities.ts';
 
 const SEP = String.fromCharCode(96);

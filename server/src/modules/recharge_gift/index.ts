@@ -8,8 +8,8 @@ import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { actPayload } from '../../activities.ts';
-import { afGiftAck, afPassStrs } from '../../aprilremain.ts';
-import { elevenGiftAckPayload, elevenPassRewardPayload } from '../../elevenactivity.ts';
+import { afGiftAck, afPassStrs } from '../shared/aprilremain.ts';
+import { elevenGiftAckPayload, elevenPassRewardPayload } from '../activity/elevenactivity.ts';
 import {
   fateGiftBuy,
   fateGiftPayload,
@@ -22,20 +22,20 @@ import {
   hyGiftPayload,
   hyPassClaim,
   hyPassPayload,
-} from '../../halfyear.ts';
+} from '../activity/halfyear.ts';
 import {
   labourGift3Payload,
   labourGiftBuy,
   labourGiftPayload,
   labourPassClaim,
   labourPassPayload,
-} from '../../labourday.ts';
+} from '../activity/labourday.ts';
 import {
   nyClaim,
   nyFishValid,
   nyFuwenPayload,
   nyPanelPayload,
-} from '../../newyearactivity.ts';
+} from './newyearactivity.ts';
 import { blankResp, isHot } from '../../proto.ts';
 import {
   sfAccepttask,

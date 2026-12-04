@@ -41,9 +41,9 @@
  *  - 战令购买（FundInfo.status == 1）走客户端充值通道 sendRechargeById("4128")，服务端不处理。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from '../../store.ts';
 // 第 265 轮：循环礼包（1762/1763）与 1446/1864 共用 yuanjing 引擎（family 'ld'）。
-import { yjClaim, yjSnapshot, yjTaskRowOf } from './yuanjing.ts';
+import { yjClaim, yjSnapshot, yjTaskRowOf } from '../../yuanjing.ts';
 
 const SEP = '\u0060';
 
@@ -56,7 +56,7 @@ function readTable(name: string): Row[] {
     if (hit) return hit;
     let rows: Row[] = [];
     try {
-        const txt = readFileSync(new URL('../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+        const txt = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
         const lines = txt.split('\n').filter((l) => l.length > 0);
         const head = (lines[0] ?? '').split(SEP);
         rows = lines.slice(2).map((line) => {

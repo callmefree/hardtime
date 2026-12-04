@@ -15,7 +15,7 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const m = await import('../server/src/newyearactivity.ts');
+  const m = await import('../server/src/modules/recharge_gift/newyearactivity.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const fake = () => ({ id: 'p1', items: [{ tempId: 'I0120001', count: 5000 }], money: 100000, gold: 10000, newyear: {} });
