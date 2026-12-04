@@ -151,7 +151,6 @@ export interface ServerDeps {
   springBag0Snapshot(p: PlayerRecord, tempId: string): Array<{ uuid: string; count: number; slot?: number }>;
   /** 按快照把 0 号背包多发的部分扣回（差额回滚）。 */
   springPushBag0Spend(ctx: Ctx, tempId: string, snap: Array<{ uuid: string; count: number; slot?: number }>): void;
-  // ── Batch 3B / activity 起用：活动兑换购买、HG 红点、签到信息推送 ──
   // ── Batch 4A / task 起用：任务奖励/接取/主线自动接取、刷怪表与剧情家园图 ──
   /** 刷怪点表（server/data/spawns.json，按 mapId 分组）。 */
   SPAWNS: Record<string, SpawnPoint[]>;
