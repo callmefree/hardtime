@@ -1440,102 +1440,12 @@ function rcLoginLedger(p: PlayerRecord): { slots: Record<string, number[]>; tbcS
   return { slots: (st.gifts ?? {}) as Record<string, number[]>, tbcSlots: (st.tbcGifts ?? {}) as Record<string, number[]> };
 }
 
-// ── 第 241 轮：666/1666 鱼店购买真实化（F67 帧序：扣材料 S2C_10 增量 → 发奖 → world.save → ack → push 667/1667） ──
-function fishShopBuy(d: any, ctx: Ctx, uuid: number, qingRen: boolean): void {
-  const p = ctx.player;
-  if (!p) return ackCode(ctx, qingRen ? 1666 : 666, -1, uuid);
-  const id = qingRen ? 1666 : 666;
-  const idRaw = d?.strValue;
-  const qty = Math.max(1, Math.floor(Number(d?.intValue2 ?? 1) || 1));
-  // 扣前快照：材料摞的 uuid -> 数量/槽位，扣完只发变化项（与 1054 hcSpend 同口径）
-  const snap = new Map<string, Map<string, { count: number; bag: number; slot: number }>>();
-  for (const tid of nyFishCostIds(idRaw, qingRen)) {
-    const m = new Map<string, { count: number; bag: number; slot: number }>();
-    for (const it of p.items) {
-      if (it.tempId !== tid) continue;
-      m.set(it.uuid, { count: Number(it.count) || 0, bag: Number(it.bag ?? 0) || 0, slot: Number(it.slot ?? 0) || 0 });
-    }
-    snap.set(tid, m);
-  }
-  const r = nyFishBuy(p, idRaw, qingRen, qty);
-  if (!r.ok) {
-    ctx.log('FISH ' + id + ' reject id=' + String(idRaw ?? '-') + ' reason=' + r.reason);
-    return ackCode(ctx, id, -1, uuid);
-  }
-  // 1) 材料扣减增量：整摞消失进 delList、数量变化进 uptList
-  const delList: Array<Record<string, unknown>> = [];
-  const uptList: Array<Record<string, unknown>> = [];
-  const alive = new Map(p.items.map((it) => [it.uuid, Number(it.count) || 0] as [string, number]));
-  for (const [tid, m] of snap) {
-    for (const [u, s] of m) {
-      const c = alive.get(u);
-      if (c === undefined) delList.push({ uuid: u, tempId: tid, count: s.count, currIndexX: s.bag, currIndexY: s.slot });
-      else if (c !== s.count) uptList.push({ uuid: u, tempId: tid, count: c, currIndexX: s.bag, currIndexY: s.slot, tarIndexX: s.bag, tarIndexY: s.slot });
-    }
-  }
-  if (delList.length || uptList.length) ctx.send(10, { addList: [], delList, uptList, operate: 1 }, 0, 0);
-  // 2) 产物：10002→money、10023→幻化币属性、其余 I/SC→背包（grantFwItem 全口径）
-  for (const a of r.awards) grantFwItem(ctx, a.tempId, a.count);
-  world.save();
-  ackCode(ctx, id, 0, uuid);
-  // 3) 无 resp 号：push 667/1667 让客户端刷新鱼店（复用已下发号，覆盖率零漂移）
-  const payload = lzFishShopPayload(String(idRaw ?? ''), r.used); // 667/1667 同构 {intValue,strValue}
-  ctx.send(qingRen ? 1667 : 667, payload, 0, 0);
-  ctx.log('FISH ' + id + ' ok id=' + String(idRaw ?? '-') + ' qty=' + qty + ' used=' + r.used
-    + ' cost=' + r.cost.map((c) => c.tempId + 'x' + c.count).join(',') + ' awards=' + r.awards.map((a) => a.tempId + 'x' + a.count).join(','));
-}
 
 
 
 
-// ── 第 242 轮：673/676 元旦/新春领取真实化（扣费由 nyClaim 完成，这里补快照扣减增量 + 发奖 + 落盘）──
-function nyClaimReward(d: any, ctx: Ctx, uuid: number, qingRen: boolean): void {
-  const id = qingRen ? 676 : 673;
-  const p = ctx.player;
-  if (!p) return ackCode(ctx, id, -1, uuid);
-  const kind = Number(d?.intValue ?? 1);
-  const coin = nyCoinId(qingRen);
-  // 扣前快照：活动币摞 uuid -> 数量/槽位（1054/fishShopBuy 同口径，扣完只发变化项）
-  const snap = new Map<string, { count: number; bag: number; slot: number }>();
-  for (const it of p.items) {
-    if (it.tempId !== coin) continue;
-    snap.set(it.uuid, { count: Number(it.count) || 0, bag: Number(it.bag ?? 0) || 0, slot: Number(it.slot ?? 0) || 0 });
-  }
-  const beforeMoney = p.money ?? 0;
-  const beforeGold = p.gold ?? 0;
-  const r = nyClaim(p, kind, qingRen, d?.strValue, d?.intValue2);
-  if (!r.ok) {
-    ctx.log('NEWYEAR ' + id + ' reject kind=' + kind + ' id=' + String(d?.strValue ?? '-') + ' reason=' + r.reason);
-    return ackCode(ctx, id, -1, uuid);
-  }
-  // 1) 活动币扣减增量：整摞消失进 delList、数量变化进 uptList
-  const delList: Array<Record<string, unknown>> = [];
-  const uptList: Array<Record<string, unknown>> = [];
-  const alive = new Map(p.items.map((it) => [it.uuid, Number(it.count) || 0] as [string, number]));
-  for (const [u, s] of snap) {
-    const c = alive.get(u);
-    if (c === undefined) delList.push({ uuid: u, tempId: coin, count: s.count, currIndexX: s.bag, currIndexY: s.slot });
-    else if (c !== s.count) uptList.push({ uuid: u, tempId: coin, count: c, currIndexX: s.bag, currIndexY: s.slot, tarIndexX: s.bag, tarIndexY: s.slot });
-  }
-  if (delList.length || uptList.length) ctx.send(10, { addList: [], delList, uptList, operate: 1 }, 0, 0);
-  // 2) 产物发放：10002→money、10003/10004→gold、10023→幻化币、10201/10202→wallets、其余 I/SC→背包
-  for (const a of r.awards ?? []) {
-    if (a.tempId === '10003') { p.gold = (p.gold ?? 0) + a.count; }
-    else if (a.tempId === '10023') {
-      p.huanCoin = (p.huanCoin ?? 0) + a.count;
-      pushAttrs(ctx, p.id, [{ key: 10023, value: String(p.huanCoin) }], 0);
-    } else {
-      grantFwItem(ctx, a.tempId, a.count);
-    }
-  }
-  // 3) 货币变化补推送（nyClaim 直接改 p.money/p.gold，需显式推让 HUD 刷新）
-  if ((p.money ?? 0) !== beforeMoney) pushMoneyAll(ctx, p, 0);
-  if ((p.gold ?? 0) !== beforeGold) pushGoldAll(ctx, p, 0);
-  world.save();
-  ctx.send(id, { it: r.used }, 0, uuid);
-  ctx.log('NEWYEAR ' + id + ' ok kind=' + kind + ' id=' + String(d?.strValue ?? '-') + ' used=' + r.used
-    + ' awards=' + (r.awards ?? []).map((a) => a.tempId + 'x' + a.count).join(','));
-}
+
+
 
 /**
  * 第 286 轮：补齐该职业真实可用的 1 级技能（SkillData.txt 的 vocation 列驱动）。
@@ -4519,8 +4429,6 @@ const serverDeps: ServerDeps = {
   guildViews,
   // ── Batch 3B / recharge_gift：基金档位、战令面板体、春节/新年版面 ──
   boughtFund,
-  fishShopBuy,
-  nyClaimReward,
   springBag0Snapshot,
   springPushBag0Spend,
   // ── Batch 3B / activity：活动兑换购买、HG 红点、签到信息推送 ──

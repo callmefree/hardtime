@@ -162,10 +162,6 @@ export interface ServerDeps {
   guildViews(ctx: Ctx): Record<string, unknown>[];
   /** 离线替代：等级达到该基金最低档要求即视为已购买。 */
   boughtFund(p: PlayerRecord, type: number): boolean;
-  /** 鱼店购买（qingRen 区分新年 / 春节两套号段与回执）。 */
-  fishShopBuy(d: ReqBody, ctx: Ctx, uuid: number, qingRen: boolean): void;
-  /** 新年/春节兑换奖励领取（qingRen 区分号段）。 */
-  nyClaimReward(d: ReqBody, ctx: Ctx, uuid: number, qingRen: boolean): void;
   /** 0 号背包某 tempId 的当前行快照（发放前取，失败时用于回滚）。 */
   springBag0Snapshot(p: PlayerRecord, tempId: string): Array<{ uuid: string; count: number; slot?: number }>;
   /** 按快照把 0 号背包多发的部分扣回（差额回滚）。 */
