@@ -581,3 +581,34 @@ plan 里用 `dependsOn: "coop_combat"` 显式登记，守卫会校验其与 `coo
    （teamfuben_unlock/forge_unit/talent/equipstat_e2e/tuoguan404_e2e）与 `check-tuoguanpersist.mjs` 的 spawn 都漏了（串行时代即存在，
    是 acceptance.sh 那条 WARN 的根因；并行 4 服把它放大到 48 个文件/轮）。本批已全部补显式 `TRAFFIC_LOG=<各自目录>`，
    误写的 48 个文件移到 `/workspace/.tmp/b6p/captures-stray/` 备查（captures/ 本就 gitignore，仓库无污染），run4/run5 实测零新增。
+
+## 18. Batch 6C 执行记录（P3 归位第三批：8 组候选 + 入口目录化，r334）
+
+**范围与决定**：P3「平铺文件按玩法归位」第三批（加大批次 8 组 + 并行门禁）。纯搬家零行为变更；冻结边界不动、不 force-push、不动真机与 hardtime-v01。
+入口目录化先行（`e40c96f`：`social/`、`skill_talent/`、`shop/` 三个入口转 `index.ts`，61 行深度改写），再按 import 实际消费者归位 24 个文件。
+
+**一域一 commit（9 个）**
+
+| commit | 领域 | 搬迁 | 归属依据（import 实际消费者） | URL 深度处数 |
+|---|---|---|---|---|
+| `e40c96f` | 入口目录化 | `modules/{social,skill_talent,shop}.ts` → `*/index.ts` | 本批 helper 按归属落进这三个目录，入口先行目录化（同 6B `e2b4adf` 做法） | 0 |
+| `f957ef4` | 坐骑 | `mounts/mountride` → `modules/shared/` | 双消费者：bag_equip（682 面板+上下骑）+ blacksmith（activate/upgrade），无单一归属 → shared | 1 |
+| `b566e57` | 组队副本 | `teamfb/tuanben` → `modules/fuben_room/` | fuben_room 入口消费 tfb*/tb* 全部载荷 + fubenewai 同目录兄弟 | 3 |
+| `312257c` | 房间 | `rooms/roomsync` → `modules/shared/` | 6 个模块入口 + 8 个平铺 helper 共用（fuben_room 303/311/703、arena、hex、guildlong），无单一归属 → shared | 0 |
+| `04422f4` | 拍卖 | `auction/auctionsync` → `modules/shop/` | 161-171 PaiMai handler 全在 shop 入口；auctionPeers 喂 shop 登录载荷 | 1（here/resolve 锚） |
+| `bf8af5d` | 聊天 | `chat/chathist/liaotian` → `modules/social/` | 仅 social 入口运行时消费（25 发送 + 264/351-356/373-378 + 366-372 liaotian handler 都在那）；socialstate 仅类型 | 0 |
+| `67f40e1` | 战令 | `zhanling` → `modules/recharge_gift/`；`zhanlingshop` → `modules/shop/` | 426/427/430 在 recharge_gift 入口；228/229 ZhanlingShopView 在 shop 入口 + smshopinfo 消费 | 2 |
+| `b33fff4` | 技能 | `skillcd/skillpreset/skillup/talent` → `modules/skill_talent/` | skill_talent 入口（196/198/190-192/27）+ combat_scene（scOnCast）+ gm（scReset/scSet）+ progress | 5 |
+| `c13ed24` | 节日活动 | halfyear/halfyearcangpin/aprilfools/labourday/elevenactivity/elevenxunbao → `activity/`；newyearactivity → `recharge_gift/`；aprilremain → `shared/` | activity 入口宿主其 C2S handler；672/673/675/676 在 recharge_gift；aprilremain 被 activity+recharge_gift+shop 三入口共用（无归属）→ shared（镜像 6A springdaily/springfest） | 8 |
+
+**未搬（1 个，归属不清）**：`teamfbactivity.ts` —— 全仓 grep 零 import 消费者（唯一引用是 activity 入口一行**注释**），自身也无 handler 表（纯导出模块，探针直连 import）。按任务书口径「归属不清就不搬」，保持原位。
+
+**引用改写统计**：server/src 内 60 文件 ±178 行（import 行 + URL 深度行，逐字校验脚本 `non-import/non-url changed lines: 0`）；tools 内 31 文件 ±36 行（探针 import/路径引用）；数据表路径 `new URL('../data/config/…', import.meta.url)` 深度 +2 共 22 处（mounts1 + teamfb3 + auction here/resolve 锚1 + zhanling2 + skills5 + festival8 + 入口0），配对验证旧解析目标 === 新解析目标且文件存在；`registerHandlers` 的 label 串（`'modules/social.ts'` 等）保持原样（日志用途，非 import 字节）。
+
+**门禁（每 commit 后各跑一遍，数值全未变）**：STRIP 211/211、MODULE_WIRING_OK 14、REFACTOR_MAP_OK 1065/14、NEGCODE 162、PROTO_COMPAT_FULL_OK、COVERAGE handlers=1065 sends=1201 + VERDICT=COVERAGE_GATE_GREEN、SLOT_SYNC 41/41。专项 unit 探针（34 项全绿）：mountride 36、teamfb/tuanben/team-fuben/coop-room 14、room-sync、partner、guild-long、muzhuang、likedao、chathist 17、chat-routing、liaotian 31、social 20、socialstate 15、auction-sync 9、zhanling r188、zhanlingshop r189、redpoint 23、talent 25、skillpreset、m1a 44、halfyear、halfyearcangpin、aprilfools、april-remain、labourday、newyear-activity、eleven-activity、elevenxunbao、gift3、tantan、hytask 72、springfest、recharge-unit 109、a3social、quickbar 12。
+
+### 18.1 批次关口（并行入口，r334）
+
+- 全量验收：`LOG_DIR=/workspace/.tmp/acceptance-parallel-20261204-172523 bash tools/acceptance-parallel.sh` → **`SUMMARY pass=189 fail=0` + `ACCEPTANCE_ALL_GREEN`**，wall **314s** / 4 分片（shard0 100 + shard1 28 + shard2 32 + shard3 29，全部 SHARD_GREEN）。
+- 四样本回放：`REPLAY_LOG_DIR=/workspace/.tmp/b6c/replay-r2 bash tools/run-official-replay-parallel.sh` → **`OFFICIAL_REPLAY_ALL_GREEN pass=4 fail=0`**，wall **112s**；WARN 与 `/workspace/.tmp/b6a/replay` 逐行一致：基线 8 行 / 本次 8 行，**新增 0、消失 0**。
+- 过程说明：本批曾按「新目录」方案先做完 9 个 commit 并跑绿 189/189 + 4/4（日志 `/workspace/.tmp/acceptance-parallel-20261204-170949`、`/workspace/.tmp/b6c/replay`），随后按任务书「import 消费者归属」口径复核，发现 mounts/rooms/teamfb/auction/zhanling 落点不符（应为 shared / fuben_room / shop / recharge_gift），**本地未 push 即 reset 重做**，最终落点见上表；两次关口均全绿，以重做后为准。

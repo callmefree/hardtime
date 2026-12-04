@@ -6,13 +6,13 @@
 
 | 项 | 值 | 更新于 |
 |---|---|---|
-| HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r332 Batch 6B |
+| HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r334 Batch 6C |
 | 本地服 `index.ts` 行数 | 6,101 | r329 Batch 4B |
-| 模块化进度 | **14 / 14 模块已搬（1065 / 1065 handler，100%）**；`index.ts` 旧 handlers 表已删除，全量走 router；r331 起按玩法目录化，r332 起 14 个模块入口全部是 `modules/<域>/index.ts` | r332 Batch 6B |
-| 源码布局 | `modules/<域>/index.ts` + 同域逻辑文件：`guild/`（15+入口）、`fuben_room/`（7+入口）、`tbc/`（6）、`arena/`（4）、`hex/`（3）、`tuoguan/`（3）；`activity/`、`recharge_gift/` 入口已目录化（r332），spring 6 个按 import 归属散在 `activity/`3 + `recharge_gift/`1 + `shared/`2；`server/src` 根 `.ts` **149**（r331 前 165、r330 前 193） | r332 Batch 6B |
+| 模块化进度 | **14 / 14 模块已搬（1065 / 1065 handler，100%）**；`index.ts` 旧 handlers 表已删除，全量走 router；r331 起按玩法目录化，r332 起目录化入口 `activity/ recharge_gift/ guild/ fuben_room/`，r334 起 `social/ skill_talent/ shop/` 也目录化（共 7 个目录入口，其余 7 个仍为平铺 `modules/<名>.ts`） | r334 Batch 6C |
+| 源码布局 | `modules/<域>/index.ts` + 同域逻辑文件：`guild/`（15+入口）、`fuben_room/`（7+入口+teamfb/tuanben）、`tbc/`（6）、`arena/`（4）、`hex/`（3）、`tuoguan/`（3）、`activity/`（+halfyear/aprilfools/labourday/eleven*/halfyearcangpin）、`recharge_gift/`（+zhanling/newyearactivity）、`shop/`（+auction/auctionsync/zhanlingshop）、`social/`（+chat/chathist/liaotian）、`skill_talent/`（+skillcd/skillpreset/skillup/talent）、`shared/`（+mounts/mountride/rooms/roomsync/aprilremain）；`server/src` 根 `.ts` **124**（r332 前 149、r331 前 165、r330 前 193） | r334 Batch 6C |
 | 覆盖率 | C2S 1002/1007（99.5%）、S2C 822/846（97.2%），handlers 1065 / sends 1201 | r329（数值未变） |
-| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r332 Batch 6B 关口实跑，日志 `/workspace/.tmp/b6b/acc`） | r332 Batch 6B |
-| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（s1 75s / 1948 76s / relogin 86s / 1902 110s，日志 `/workspace/.tmp/b6b/replay`；WARN 与 `/workspace/.tmp/b6a/replay` 逐行一致 8/8，新增 0、消失 0） | r332 Batch 6B |
+| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r334 Batch 6C 并行关口实跑，日志 `/workspace/.tmp/acceptance-parallel-20261204-172523`，wall 314s / 4 分片） | r334 Batch 6C |
+| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（并行 wall 112s，日志 `/workspace/.tmp/b6c/replay-r2`；WARN 与 `/workspace/.tmp/b6a/replay` 逐行一致 8/8，新增 0、消失 0） | r334 Batch 6C |
 | 未实现唯一号 | 25（其中硬阻塞 20，C 类无行为 5） | r323 基线 |
 
 ## 2. 门禁基线（这几项绿 = 重构健康）
