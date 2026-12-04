@@ -11,7 +11,7 @@ import { registerMisc } from './modules/misc/index.ts';
 import { registerShop } from './modules/shop/index.ts';
 import { registerBlacksmith, strengthLvOf, strengthVerPayload } from './modules/blacksmith/index.ts';
 import { registerSkillTalent, loginSkillList } from './modules/skill_talent/index.ts';
-import { registerBagEquip } from './modules/bag_equip/index.ts';
+import { registerBagEquip, broadcastDropRemoval, pushCardItemCount, refreshStateTasks } from './modules/bag_equip/index.ts';
 import { registerGuildHandlers } from './modules/guild/index.ts';
 import { registerRechargeGift, fundRows } from './modules/recharge_gift/index.ts';
 import { registerActivity, pushHgReady } from './modules/activity/index.ts';
@@ -660,8 +660,7 @@ function record(kind: string, msgId: number, uuid: number, code: number | null, 
 }
 
 
-/** Bags the client asks for right after S2C_3; we answer each with an empty bag. */
-const BAG_IDS = [1, 2, 3, 4, 5, 6, 7, 8];
+
 
 
 // r320：MonsterState 已迁到 server/src/scene.ts（场景级实体表），并新增 attackers/hateTargetId。
@@ -673,13 +672,7 @@ function countItem(p: PlayerRecord, tempId: string): number {
   return (p.items ?? []).filter((i) => i.tempId === tempId).reduce((n, i) => n + (i.count ?? 0), 0);
 }
 
-/** 第 191 轮：989 FuWenInfo 单行推送（HOT only）。激活/升级/登录后按 skillId 分桶同步客户端。 */
-function pushFw989(ctx: Ctx, p: PlayerRecord, runeId: string): void {
-  if (!P.isHot()) return;
-  const row = fwRow(runeId);
-  if (!row) return;
-  ctx.send(989, fwInfoOf(p, row, (id) => countItem(p, id)), 0, 0);
-}
+
 
 /** 扣掉若干道具，返回是否成功（成功时才真的扣） */
 function consumeItems(p: PlayerRecord, need: Array<{ tempId: string; count: number }>): boolean {
@@ -1616,13 +1609,7 @@ function pushBag0(ctx: Ctx, tempId: string, count: number): void {
   pushCardItemCount(ctx, p, tempId);
 }
 
-/** r313：藏品道具（ItemData.mainType===13，如 I0110108）入包/变更时推 S2C_90 数量增量 */
-function pushCardItemCount(ctx: Ctx, p: PlayerRecord, tempId: string): void {
-  if (!P.isHot()) return;
-  const def = getItem(tempId);
-  if (!def || def.mainType !== 13) return;
-  ctx.send(90, { list: [{ intValue: countItem(p, tempId), strValue: tempId }] }, 0, 0);
-}
+
 
 /** 第 168 轮：团本奖励发货。10002 → 钱、10004 → 金（与 943 幻境宝箱同口径），其余数字 id 跳过，
  *  I 前缀入 0 号包、装备入 4 号包（addItemToBag 自己分流）。 */
@@ -1914,40 +1901,7 @@ function pushMoneyAll(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
 }
 
 
-// r301 官服货币包锚点：官服杀怪掉钱推的 S2C_15 是「28 键全包」（20261124-s1 段1 x2041 帧、
-// 每键 x2041 同序 = S2C_3 currencies 键序），不是单键增量。杀怪掉钱路径用它对齐帧形状。
-function pushCurrencyPack(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
-  pushAttrs(ctx, p.id, [
-    { key: 10011, value: String(swPointsOf(p, 10011)) },
-    { key: 10013, value: String(swPointsOf(p, 10013)) },
-    { key: 10056, value: '0' },
-    { key: 10012, value: String(swPointsOf(p, 10012)) },
-    { key: 10018, value: String(swPointsOf(p, 10018)) },
-    { key: 10057, value: '0' },
-    { key: 10015, value: String(swPointsOf(p, 10015)) },
-    { key: 10019, value: String(swPointsOf(p, 10019)) },
-    { key: 10055, value: '0' },
-    { key: 10020, value: String(swPointsOf(p, 10020)) },
-    { key: 10014, value: String(swPointsOf(p, 10014)) },
-    { key: 10054, value: '0' },
-    { key: 11005, value: '0' },
-    { key: 10061, value: '0' },
-    { key: 10060, value: '0' },
-    { key: 11004, value: '0' },
-    { key: 10039, value: '0' },
-    { key: 10062, value: '0' },
-    { key: 10034, value: '0' },
-    { key: ATT.money, value: String(p.money) },
-    { key: ATT.gold, value: String(p.gold) },
-    { key: 10201, value: String(p.wallets?.[10201] ?? 0) },
-    { key: 10040, value: '0' },
-    { key: 10065, value: '0' },
-    { key: 10036, value: '0' },
-    { key: 10037, value: '0' },
-    { key: 10202, value: String(p.wallets?.[10202] ?? 0) },
-    { key: 10066, value: '0' },
-  ], uuid);
-}
+
 function pushGoldAll(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
   pushAttrs(ctx, p.id, [{ key: 10003, value: String(p.gold) }, { key: 10004, value: String(p.gold) }], uuid);
 }
@@ -3446,13 +3400,7 @@ function resyncSceneTo(ctx: Ctx): void {
   ctx.log(`SCENE RESYNC ${sc.key} peers=${sc.peers.size} monsters=${alive.length} sent=${fresh.length} drops=${sc.drops.size}`);
 }
 
-/** r320 Stage 2：S2C_21 地面掉落移除广播（拾取者已在 C2S_55 自己发过，这里只扇给其他人）。 */
-function broadcastDropRemoval(picker: Ctx, ids: string[]): void {
-  if (!ids.length) return;
-  const body = { strs: ids };
-  picker.send(21, body, 0, 0);
-  for (const q of sceneOthers(picker, picker.px, picker.py)) q.send(21, body, 0, 0);
-}
+
 
 function spawnForMap(ctx: Ctx) {
   const p = ctx.player;
@@ -3970,30 +3918,7 @@ function tuoguanKillReport(ctx: Ctx, tId: string, expGain: number, money: number
 
 
 
-/** 第 269 轮：state 类任务的进度刷新——只有 status/count 真变了才推 S2C_423。 */
-function refreshStateTasks(ctx: Ctx, why: string): void {
-  const p = ctx.player;
-  if (!p || !p.tasks?.length) return;
-  const env = taskEnvOf(ctx);
-  for (const t of p.tasks) {
-    if (t.status === TASK_PASSED) continue;
-    const def = getTask(t.id);
-    if (!def) continue;
-    const g = goalOf(def);
-    if (g.kind !== 'state') continue;
-    const cur = stateProgressOf(g, env);
-    const prevStatus = t.status;
-    const prevCount = JSON.stringify(t.count ?? []);
-    if (!Array.isArray(t.count) || !t.count.length) t.count = [0];
-    t.count[0] = cur;
-    if (g.need > 0 && cur >= g.need) t.status = TASK_COMPLETE;
-    else if (t.status === TASK_COMPLETE) t.status = TASK_ACCEPTED;
-    if (t.status === prevStatus && JSON.stringify(t.count) === prevCount) continue;
-    world.save();
-    ctx.send(423, { id: t.id, status: t.status, list: [{ it1: 0, it2: cur }] }, 0, 0);
-    ctx.log(`TASK STATE ${t.id} ${cur}/${g.need} ${t.status === TASK_COMPLETE ? 'COMPLETE' : 'progress'} (${why})`);
-  }
-}
+
 
 function pushExtend(ctx: Ctx) {
   const p = ctx.player;
@@ -4389,16 +4314,9 @@ const serverDeps: ServerDeps = {
   hjViewPlayer,
   scenePeersOf,
   // ── Batch 3A / bag_equip：背包维度/外观/掉落/任务/宝石回滚 ──
-  BAG_IDS,
-  broadcastDropRemoval,
   pushBuff,
-  pushCardItemCount,
-  pushCurrencyPack,
   pushExtend,
   pushFullPlayerSnapshot,
-  pushFw989,
-  pushWaiGuan,
-  refreshStateTasks,
   // ── Batch 3A / guild：公会扇出、公会龙房间、官职 ──
   broadcastGuildLong,
   broadcastGuildMine,
@@ -4785,17 +4703,7 @@ function ctxsOfPlayer(playerId: string): Ctx[] {
   return [...liveCtxs].filter((c) => String(c.player?.id ?? '') === pid);
 }
 
-/** 第 129 轮：外观状态变更后按 type 推 S2C_524 WaiGuans（客户端 waiGuanChange 是整桶替换）。 */
-function pushWaiGuan(p: PlayerRecord, type: number): void {
-  if (!WG_TYPES.includes(type)) return;
-  const body = wgPayload(p, type);
-  for (const c of ctxsOfPlayer(p.id)) c.send(524, body, 0, 0);
-  // 第 189 轮：524 只刷新自己面板；别人眼里的模型要 S2C_34 PlayerStyle 扇出（武器/宠物 id 已按真表校验）。
-  if (p.mapId) {
-    const b34 = wvPlayerStyle(p);
-    for (const q of mpTargetsOf(p.id)) q.send(34, b34, 0, 0);
-  }
-}
+
 
 /** 客户端 PlotMainUI.showFightDialogue2 只认这三条（其它 PoltConstantData 行由客户端本地 showFightDialogue 渲染，
  *  服务端推了也会被 switch 静默丢弃）⇒ 血线只推这三条，避免往链路上灌无效帧。 */

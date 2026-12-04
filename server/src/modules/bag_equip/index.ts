@@ -52,9 +52,11 @@ import {
   fwBreak,
   fwDraw,
   fwEnable,
+  fwInfoOf,
   fwInfoPayload,
   fwListPayload,
   fwRankUp,
+  fwRow,
   fwUpgrade,
 } from './fuwen.ts';
 import { gmDecomposeItems } from '../shared/misc/gmisc.ts';
@@ -108,6 +110,8 @@ import { type ItemRecord, type PlayerRecord } from '../../core/store.ts';
 import { strenBonus } from '../shared/equip/strengthen.ts';
 import { tgRowOf, tgTaskBody } from '../tuoguan/tuoguan.ts';
 import {
+  WG_TYPES,
+  wgPayload,
   wgStateOf,
   wgUnequip,
   wgUnlockApply,
@@ -116,33 +120,33 @@ import {
   wgUpgradePlan,
   wgWear,
 } from './waiguan.ts';
-import { wvInt2Msg } from '../shared/combat/worldview.ts';
+import { wvInt2Msg, wvPlayerStyle } from '../shared/combat/worldview.ts';
+import { mpTargetsOf } from '../../core/multiplayer.ts';
+import { swPointsOf } from '../gm/shengwang.ts';
+import { P } from '../../core/proto-adapter.ts';
+import { getTask, goalOf, stateProgressOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from '../shared/task/tasks.ts';
+import { taskEnvOf } from '../shared/task/taskenv.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
-let BAG_IDS = null as unknown as ServerDeps['BAG_IDS'];
 let takeLastRawIds = null as unknown as ServerDeps['takeLastRawIds'];
 let ackCode = null as unknown as ServerDeps['ackCode'];
 let addCangPinItem = null as unknown as ServerDeps['addCangPinItem'];
 let addItemToBag = null as unknown as ServerDeps['addItemToBag'];
 let bagItemInfoOf = null as unknown as ServerDeps['bagItemInfoOf'];
-let broadcastDropRemoval = null as unknown as ServerDeps['broadcastDropRemoval'];
 let consumeItems = null as unknown as ServerDeps['consumeItems'];
 let countItem = null as unknown as ServerDeps['countItem'];
+let ctxsOfPlayer = null as unknown as ServerDeps['ctxsOfPlayer'];
 let equipLvOf = null as unknown as ServerDeps['equipLvOf'];
 let grantFwItem = null as unknown as ServerDeps['grantFwItem'];
 let liveCtxs = null as unknown as ServerDeps['liveCtxs'];
 let pushAttrs = null as unknown as ServerDeps['pushAttrs'];
 let pushBag0 = null as unknown as ServerDeps['pushBag0'];
 let pushBuff = null as unknown as ServerDeps['pushBuff'];
-let pushCardItemCount = null as unknown as ServerDeps['pushCardItemCount'];
-let pushCurrencyPack = null as unknown as ServerDeps['pushCurrencyPack'];
 let pushExtend = null as unknown as ServerDeps['pushExtend'];
 let pushFullPlayerSnapshot = null as unknown as ServerDeps['pushFullPlayerSnapshot'];
-let pushFw989 = null as unknown as ServerDeps['pushFw989'];
 let pushItemStock = null as unknown as ServerDeps['pushItemStock'];
 let pushMountInfo = null as unknown as ServerDeps['pushMountInfo'];
-let pushWaiGuan = null as unknown as ServerDeps['pushWaiGuan'];
-let refreshStateTasks = null as unknown as ServerDeps['refreshStateTasks'];
+let sceneOthers = null as unknown as ServerDeps['sceneOthers'];
 let world = null as unknown as ServerDeps['world'];
 
 // ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
@@ -221,6 +225,101 @@ const EQUIP_COMPARE_PLACEHOLDER = {
   tempId: '', uuid: '', count: 0, currIndexX: 0, currIndexY: 0,
   isBind: 0, itemLv: 0, zhanli: 0, isRandomAttr: 0, mainAttr: [],
 };
+
+// ── P5-4 S2/S3：从 index.ts 下沉（逐字搬运，共享依赖经 register 注入）──
+
+/** Bags the client asks for right after S2C_3; we answer each with an empty bag. */
+const BAG_IDS = [1, 2, 3, 4, 5, 6, 7, 8];
+/** r320 Stage 2：S2C_21 地面掉落移除广播（拾取者已在 C2S_55 自己发过，这里只扇给其他人）。 */
+function broadcastDropRemoval(picker: Ctx, ids: string[]): void {
+  if (!ids.length) return;
+  const body = { strs: ids };
+  picker.send(21, body, 0, 0);
+  for (const q of sceneOthers(picker, picker.px, picker.py)) q.send(21, body, 0, 0);
+}
+/** r313：藏品道具（ItemData.mainType===13，如 I0110108）入包/变更时推 S2C_90 数量增量 */
+function pushCardItemCount(ctx: Ctx, p: PlayerRecord, tempId: string): void {
+  if (!P.isHot()) return;
+  const def = getItem(tempId);
+  if (!def || def.mainType !== 13) return;
+  ctx.send(90, { list: [{ intValue: countItem(p, tempId), strValue: tempId }] }, 0, 0);
+}
+// r301 官服货币包锚点：官服杀怪掉钱推的 S2C_15 是「28 键全包」（20261124-s1 段1 x2041 帧、
+// 每键 x2041 同序 = S2C_3 currencies 键序），不是单键增量。杀怪掉钱路径用它对齐帧形状。
+function pushCurrencyPack(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
+  pushAttrs(ctx, p.id, [
+    { key: 10011, value: String(swPointsOf(p, 10011)) },
+    { key: 10013, value: String(swPointsOf(p, 10013)) },
+    { key: 10056, value: '0' },
+    { key: 10012, value: String(swPointsOf(p, 10012)) },
+    { key: 10018, value: String(swPointsOf(p, 10018)) },
+    { key: 10057, value: '0' },
+    { key: 10015, value: String(swPointsOf(p, 10015)) },
+    { key: 10019, value: String(swPointsOf(p, 10019)) },
+    { key: 10055, value: '0' },
+    { key: 10020, value: String(swPointsOf(p, 10020)) },
+    { key: 10014, value: String(swPointsOf(p, 10014)) },
+    { key: 10054, value: '0' },
+    { key: 11005, value: '0' },
+    { key: 10061, value: '0' },
+    { key: 10060, value: '0' },
+    { key: 11004, value: '0' },
+    { key: 10039, value: '0' },
+    { key: 10062, value: '0' },
+    { key: 10034, value: '0' },
+    { key: ATT.money, value: String(p.money) },
+    { key: ATT.gold, value: String(p.gold) },
+    { key: 10201, value: String(p.wallets?.[10201] ?? 0) },
+    { key: 10040, value: '0' },
+    { key: 10065, value: '0' },
+    { key: 10036, value: '0' },
+    { key: 10037, value: '0' },
+    { key: 10202, value: String(p.wallets?.[10202] ?? 0) },
+    { key: 10066, value: '0' },
+  ], uuid);
+}
+/** 第 191 轮：989 FuWenInfo 单行推送（HOT only）。激活/升级/登录后按 skillId 分桶同步客户端。 */
+function pushFw989(ctx: Ctx, p: PlayerRecord, runeId: string): void {
+  if (!P.isHot()) return;
+  const row = fwRow(runeId);
+  if (!row) return;
+  ctx.send(989, fwInfoOf(p, row, (id) => countItem(p, id)), 0, 0);
+}
+/** 第 129 轮：外观状态变更后按 type 推 S2C_524 WaiGuans（客户端 waiGuanChange 是整桶替换）。 */
+function pushWaiGuan(p: PlayerRecord, type: number): void {
+  if (!WG_TYPES.includes(type)) return;
+  const body = wgPayload(p, type);
+  for (const c of ctxsOfPlayer(p.id)) c.send(524, body, 0, 0);
+  // 第 189 轮：524 只刷新自己面板；别人眼里的模型要 S2C_34 PlayerStyle 扇出（武器/宠物 id 已按真表校验）。
+  if (p.mapId) {
+    const b34 = wvPlayerStyle(p);
+    for (const q of mpTargetsOf(p.id)) q.send(34, b34, 0, 0);
+  }
+}
+/** 第 269 轮：state 类任务的进度刷新——只有 status/count 真变了才推 S2C_423。 */
+function refreshStateTasks(ctx: Ctx, why: string): void {
+  const p = ctx.player;
+  if (!p || !p.tasks?.length) return;
+  const env = taskEnvOf(ctx);
+  for (const t of p.tasks) {
+    if (t.status === TASK_PASSED) continue;
+    const def = getTask(t.id);
+    if (!def) continue;
+    const g = goalOf(def);
+    if (g.kind !== 'state') continue;
+    const cur = stateProgressOf(g, env);
+    const prevStatus = t.status;
+    const prevCount = JSON.stringify(t.count ?? []);
+    if (!Array.isArray(t.count) || !t.count.length) t.count = [0];
+    t.count[0] = cur;
+    if (g.need > 0 && cur >= g.need) t.status = TASK_COMPLETE;
+    else if (t.status === TASK_COMPLETE) t.status = TASK_ACCEPTED;
+    if (t.status === prevStatus && JSON.stringify(t.count) === prevCount) continue;
+    world.save();
+    ctx.send(423, { id: t.id, status: t.status, list: [{ it1: 0, it2: cur }] }, 0, 0);
+    ctx.log(`TASK STATE ${t.id} ${cur}/${g.need} ${t.status === TASK_COMPLETE ? 'COMPLETE' : 'progress'} (${why})`);
+  }
+}
 
 const handlers: Record<number, Handler> = {
   // 268 帮派仓库存取 MoveEquipReq{Id:装备uuid, type:0 存入 / 1 取出}
@@ -1599,30 +1698,27 @@ const handlers: Record<number, Handler> = {
 };
 
 export function registerBagEquip(deps: ServerDeps): void {
-  BAG_IDS = deps.BAG_IDS;
   takeLastRawIds = deps.takeLastRawIds;
   ackCode = deps.ackCode;
   addCangPinItem = deps.addCangPinItem;
   addItemToBag = deps.addItemToBag;
   bagItemInfoOf = deps.bagItemInfoOf;
-  broadcastDropRemoval = deps.broadcastDropRemoval;
   consumeItems = deps.consumeItems;
   countItem = deps.countItem;
+  ctxsOfPlayer = deps.ctxsOfPlayer;
   equipLvOf = deps.equipLvOf;
   grantFwItem = deps.grantFwItem;
   liveCtxs = deps.liveCtxs;
   pushAttrs = deps.pushAttrs;
   pushBag0 = deps.pushBag0;
   pushBuff = deps.pushBuff;
-  pushCardItemCount = deps.pushCardItemCount;
-  pushCurrencyPack = deps.pushCurrencyPack;
   pushExtend = deps.pushExtend;
   pushFullPlayerSnapshot = deps.pushFullPlayerSnapshot;
-  pushFw989 = deps.pushFw989;
   pushItemStock = deps.pushItemStock;
   pushMountInfo = deps.pushMountInfo;
-  pushWaiGuan = deps.pushWaiGuan;
-  refreshStateTasks = deps.refreshStateTasks;
+  sceneOthers = deps.sceneOthers;
   world = deps.world;
   registerHandlers(handlers, 'modules/bag_equip.ts');
 }
+
+export { broadcastDropRemoval, pushCardItemCount, refreshStateTasks };
