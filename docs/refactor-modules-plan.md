@@ -612,3 +612,42 @@ plan 里用 `dependsOn: "coop_combat"` 显式登记，守卫会校验其与 `coo
 - 全量验收：`LOG_DIR=/workspace/.tmp/acceptance-parallel-20261204-172523 bash tools/acceptance-parallel.sh` → **`SUMMARY pass=189 fail=0` + `ACCEPTANCE_ALL_GREEN`**，wall **314s** / 4 分片（shard0 100 + shard1 28 + shard2 32 + shard3 29，全部 SHARD_GREEN）。
 - 四样本回放：`REPLAY_LOG_DIR=/workspace/.tmp/b6c/replay-r2 bash tools/run-official-replay-parallel.sh` → **`OFFICIAL_REPLAY_ALL_GREEN pass=4 fail=0`**，wall **112s**；WARN 与 `/workspace/.tmp/b6a/replay` 逐行一致：基线 8 行 / 本次 8 行，**新增 0、消失 0**。
 - 过程说明：本批曾按「新目录」方案先做完 9 个 commit 并跑绿 189/189 + 4/4（日志 `/workspace/.tmp/acceptance-parallel-20261204-170949`、`/workspace/.tmp/b6c/replay`），随后按任务书「import 消费者归属」口径复核，发现 mounts/rooms/teamfb/auction/zhanling 落点不符（应为 shared / fuben_room / shop / recharge_gift），**本地未 push 即 reset 重做**，最终落点见上表；两次关口均全绿，以重做后为准。
+
+## 19. Batch 6D 执行记录（P3 归位第四批：8 组候选 + 7 入口目录化，r335）
+
+**范围与决定**：P3 第四批（8 组候选 46 文件 + 入口目录化），纯搬家零行为变更；冻结边界不动、不 force-push、不动真机与 hardtime-v01。
+**先做归属盘点再动手**：对每个候选文件列出全部 import 消费者（`server/src/**/*.ts` + tools 探针），按「谁的模块入口 import 它就归谁」定落点：
+单入口 → 该模块目录；≥2 入口 → `modules/shared/`；无模块入口 → 归属不清不搬。
+
+**一域一 commit（9 个）**
+
+| commit | 领域 | 搬迁 | 归属依据 | URL 深度处数 |
+|---|---|---|---|---|
+| `c5c9527` | 入口目录化 | bag_equip/blacksmith/misc/task/combat_scene/gm/auth 7 个平铺入口 → `<module>/index.ts` | 本批 helper 落进这 7 个目录（同 6B `e2b4adf` / 6C `e40c96f`） | 0（160 行 import 深度） |
+| `143eeac` | 装备养成 | equips/strengthen/baoshi → shared；forge/decompose/upgrade → blacksmith；fuwen → bag_equip；starup → gm；hecheng → shop | 3/4/2 入口共用 → shared；单入口 → 对应模块 | 12 |
+| `d9768dc` | 伙伴/佣兵 | partner/yongbing → skill_talent；partnerslot → shared；herojiyuan → misc | skill_talent 入口；partnerslot 被 skill_talent+fuben_room 双入口 → shared | 2 |
+| `75b3cf1` | 外观 | waiguan/huanhua/qshuanhua → bag_equip；jobskin → skill_talent | 单入口 | 4 |
+| `b339e2c` | 战场 | battlefront/bfscene/zhanqian → shared；huozhan → blacksmith | 多入口共用 → shared | 4 |
+| `0cebdaa` | 战团 | zhantuan → guild | 单入口 | 1 |
+| `63a18e8` | 充值/基金 | recharge/careerfund/paymisc → shared；leichong → shop；timegift → recharge_gift | 多入口 → shared；单入口 → 模块 | 4 |
+| `b0b2edf` | 签到/日常 | signin/qiriqiandao → activity；dailytask/tasks/hytask → shared | task 入口 + shared/springdaily 共用 → shared | 4 |
+| `d26d4cf` | 活动与推送 | actfuben/actplay/actpush/actpush7/activities/returnactivity/miscact/hgact → shared；platformactivities/haiwaiactive → activity | 多入口共用 → shared | 9 |
+
+**未搬（4 个，归属不清/基础设施）**：`equiprandom.ts`（唯一消费者是平铺 `drops.ts`，无模块入口）；`frame.ts`（协议分帧层 parseC2S/buildS2C，唯一消费者 `index.ts`，不是外观头像框）；`fund.ts`（消费者 careerfund/redpoint/index，无模块入口）；`a4push.ts`（唯一消费者 `index.ts` 登录/推送管线）。`teamfbactivity.ts` 按任务书继续留原位。
+
+**逐字校验**：脚本按「解析后绝对路径不变」改写 specifier；每个 commit 非 import/非 URL 行差异 0（9 个 commit 共 42 文件 + 7 入口 + 消费者）。URL 深度 +2 共 **40 处**（S2 12 / S3 2 / S4 4 / S5 4 / S6 1 / S7 4 / S8 4 / S9 9），逐处解析目标与旧目标一致且存在（含模板字符串 URL 用真实表名验证）。
+
+**门禁（每 commit）**：STRIP 211/211、MODULE_WIRING_OK 14、REFACTOR_MAP_OK 1065/14、NEGCODE 162、PROTO_COMPAT_FULL_OK、COVERAGE handlers=1065 sends=1201、SLOT_SYNC 41/41；专项 unit 探针逐 commit 跑（equiprandom、hecheng、baoshi、magicbox-1304、worldview 11/11、strengthen 42/42、daily-task、hytask 72/72、s4-task、taskconditions 2787/2787、redpoint 23/23、guilddonate 34/34、zhanqian 97/97、zqt 75/75、recharge 109/109、gift2133 65、paymisc 40/40、miscact 70/70、hgact 61/61 等）。
+
+**批次关口（并行入口，r335）**
+
+- 全量验收：`LOG_DIR=/workspace/.tmp/b6d/acc bash tools/acceptance-parallel.sh` → **`SUMMARY pass=189 fail=0` + `ACCEPTANCE_ALL_GREEN`**，wall **314s** / 4 分片（100/28/32/29 全 SHARD_GREEN）。
+- 四样本回放：`REPLAY_LOG_DIR=/workspace/.tmp/b6d/replay bash tools/run-official-replay-parallel.sh` → **`OFFICIAL_REPLAY_ALL_GREEN pass=4 fail=0`**，wall **112s**；WARN 与 `/workspace/.tmp/b6a/replay` **逐行一致 8/8，新增 0、消失 0**。
+
+**踩坑（供后续批次）**
+
+1. root → `modules/<dir>/` 的 URL 深度是 **+2 层**（不是 +1）：必须按 `path.relative(oldDir, newDir)` 重算，机械 +1 会静默指向 `server/src/data`（本轮脚本首跑即抓到 12 处 drift）。
+2. 探针引用有三种机械替换会漏的形态：模板字符串 URL（反引号）、`T('server/src/x.ts')`、`new URL('../server/src/x.ts', import.meta.url)`；本轮已补进搬迁器。
+3. 源码守卫 `check-actpush.mjs` 直接读 actpush.ts 原文并按旧 import 深度断言：路径同步 + L02 正则改深度无关（模块集合不变）；基线 9a25d3f 本就红 115/120（J01/J03/J10/J11），本批 116/120，J 红不变。
+4. 探针 import 改完后 e2e 探针到 `connect` 阶段即证明 import 解析 OK；离线 unit 探针须逐个真跑，不能只看静态门禁。
+

@@ -6,13 +6,13 @@
 
 | 项 | 值 | 更新于 |
 |---|---|---|
-| HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r334 Batch 6C |
+| HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r335 Batch 6D |
 | 本地服 `index.ts` 行数 | 6,101 | r329 Batch 4B |
-| 模块化进度 | **14 / 14 模块已搬（1065 / 1065 handler，100%）**；`index.ts` 旧 handlers 表已删除，全量走 router；r331 起按玩法目录化，r332 起目录化入口 `activity/ recharge_gift/ guild/ fuben_room/`，r334 起 `social/ skill_talent/ shop/` 也目录化（共 7 个目录入口，其余 7 个仍为平铺 `modules/<名>.ts`） | r334 Batch 6C |
-| 源码布局 | `modules/<域>/index.ts` + 同域逻辑文件：`guild/`（15+入口）、`fuben_room/`（7+入口+teamfb/tuanben）、`tbc/`（6）、`arena/`（4）、`hex/`（3）、`tuoguan/`（3）、`activity/`（+halfyear/aprilfools/labourday/eleven*/halfyearcangpin）、`recharge_gift/`（+zhanling/newyearactivity）、`shop/`（+auction/auctionsync/zhanlingshop）、`social/`（+chat/chathist/liaotian）、`skill_talent/`（+skillcd/skillpreset/skillup/talent）、`shared/`（+mounts/mountride/rooms/roomsync/aprilremain）；`server/src` 根 `.ts` **124**（r332 前 149、r331 前 165、r330 前 193） | r334 Batch 6C |
+| 模块化进度 | **14 / 14 模块已搬（1065 / 1065 handler，100%）**；`index.ts` 旧 handlers 表已删除，全量走 router；r331–r335 全部入口目录化：**14/14 模块 = `modules/<名>/index.ts`**（r332 `activity/ recharge_gift/`，r334 `social/ skill_talent/ shop/ guild/ fuben_room/`，r335 `bag_equip/ blacksmith/ misc/ task/ combat_scene/ gm/ auth/`） | r335 Batch 6D |
+| 源码布局 | `modules/<域>/index.ts` + 同域逻辑文件：`guild/`（+zhantuan）、`fuben_room/`、`tbc/`、`arena/`、`hex/`、`tuoguan/`、`activity/`（+signin/qiriqiandao/platformactivities/haiwaiactive/halfyear…）、`recharge_gift/`（+timegift/zhanling/newyearactivity）、`shop/`（+hecheng/leichong/auction…）、`social/`、`skill_talent/`（+partner/yongbing/jobskin/skillcd…）、`bag_equip/`（+fuwen/waiguan/huanhua/qshuanhua）、`blacksmith/`（+forge/decompose/upgrade/huozhan）、`gm/`（+starup）、`misc/`（+herojiyuan）、`shared/`（+equips/strengthen/baoshi/partnerslot/battlefront/bfscene/zhanqian/recharge/careerfund/paymisc/dailytask/tasks/hytask/act* 等）；`server/src` 根 `.ts` **82**（r334 前 124、r332 前 149、r331 前 165、r330 前 193） | r335 Batch 6D |
 | 覆盖率 | C2S 1002/1007（99.5%）、S2C 822/846（97.2%），handlers 1065 / sends 1201 | r329（数值未变） |
-| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r334 Batch 6C 并行关口实跑，日志 `/workspace/.tmp/acceptance-parallel-20261204-172523`，wall 314s / 4 分片） | r334 Batch 6C |
-| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（并行 wall 112s，日志 `/workspace/.tmp/b6c/replay-r2`；WARN 与 `/workspace/.tmp/b6a/replay` 逐行一致 8/8，新增 0、消失 0） | r334 Batch 6C |
+| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r335 Batch 6D 并行关口实跑，日志 `/workspace/.tmp/b6d/acc`，wall 314s / 4 分片 100+28+32+29） | r335 Batch 6D |
+| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（并行 wall 112s，日志 `/workspace/.tmp/b6d/replay`；WARN 与 `/workspace/.tmp/b6a/replay` 逐行一致 8/8，新增 0、消失 0） | r335 Batch 6D |
 | 未实现唯一号 | 25（其中硬阻塞 20，C 类无行为 5） | r323 基线 |
 
 ## 2. 门禁基线（这几项绿 = 重构健康）
@@ -55,6 +55,11 @@
 > r332 Batch 6B 第二批：`tbc/`（`7cfd56b`，6 个 `tbc*.ts`）、`arena/`（`9468b5e`，4 个）、`hex/`（`7c369cd`，3 个）、
 > `tuoguan/`（`42d2f69`，3 个），并把 6A 留下的两个平铺入口目录化（`e2b4adf`：`modules/activity.ts` → `activity/index.ts`、
 > `modules/recharge_gift.ts` → `recharge_gift/index.ts`）。纯搬家：非 import 改动只有 8 处配置表路径深度 +2（见 plan §16）。
+>
+> r335 Batch 6D 第四批（8 组候选 46 文件）：按 import 实际消费者归位 42 个（单入口 → 该模块目录；≥2 入口 → `shared/`），
+> 并目录化最后 7 个平铺入口（`c5c9527`：bag_equip/blacksmith/misc/task/combat_scene/gm/auth → `index.ts`）。
+> 未搬 4 个：equiprandom（仅平铺 drops 消费）、frame（协议分帧层，仅 index 消费）、fund（无模块入口）、a4push（仅 index 消费）。
+> 纯搬家：非 import 改动只有 40 处配置表路径深度 +2（见 plan §19）。
 
 ## 4. 冻结边界（已知不做 / 做不了，别顺手试）
 
