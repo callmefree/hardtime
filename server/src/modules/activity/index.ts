@@ -28,7 +28,7 @@ import {
   afStarPlan,
 } from './aprilfools.ts';
 import { afEggsDraw, afSignedStrs } from '../shared/aprilremain.ts';
-import { b4TbcLunZhi } from '../shared/b4misc.ts';
+import { b4TbcLunZhi } from '../shared/misc/b4misc.ts';
 import { dgMingWangList, dgUpgrade } from './dashiguan.ts';
 import { elevenFundPayload, elevenSignedRewardPayload } from './elevenactivity.ts';
 import { xunBaoPayload as elevenXunBaoPayload } from './elevenxunbao.ts';

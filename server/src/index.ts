@@ -253,7 +253,7 @@ import { bsActivate, bsDuoForceUnlock, bsDuoPanel, bsDuoRemold, bsDuoRemoldSave,
 import { fsBody, fsDie, fsHit, fsReset } from './modules/fuben_room/fubenstat.ts';
 import { alipayActivitiesPayload, alipayPcRewardPayload, dxActivitiesPayload, wxActivitiesPayload } from './modules/activity/platformactivities.ts';
 import { adReceiptPayload, alipayClaim, alipayPcClaim, dxDesktopClaim, wxClubClaim, wxInviteBind, zunxiangPayload as zunxiangListPayload } from './modules/shop/platad.ts';
-import { dspAwardsOf, dspBindInvite, dspChooseVocation, dspDaoshiClaim, dspDaoshiPayload, dspDaoshiProgressPushes, dspDaoshiRowPayload, dspFuliClaim, dspFuliPayload, dspInviteCode, dspInviteCodeValid, dspInvitePayload, dspInvitedCountOf, dspResolveCode } from './modules/shared/fwdsp.ts';
+import { dspAwardsOf, dspBindInvite, dspChooseVocation, dspDaoshiClaim, dspDaoshiPayload, dspDaoshiProgressPushes, dspDaoshiRowPayload, dspFuliClaim, dspFuliPayload, dspInviteCode, dspInviteCodeValid, dspInvitePayload, dspInvitedCountOf, dspResolveCode } from './modules/shared/misc/fwdsp.ts';
 import { prizeIdPayload, zhuanPanPayload, zhuanPanResetPayload } from './modules/activity/springprize.ts';
 import { dreamPanelPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } from './modules/gm/mainmanager.ts';
 import { corraActivatePayload, corraCarryPayload, corraListPayload, daTingRolePayload } from './modules/activity/qqhall.ts';
@@ -560,7 +560,7 @@ import {
 } from './modules/shared/battlefront.ts';
 import {
   mhClaimPre, mhCleanPayload, mhMotaPayload, mhPreOnePayload, mhPrePayload, mhWordBossPayload,
-} from './modules/shared/mainuihand.ts';
+} from './modules/shared/misc/mainuihand.ts';
 import {
   bfBattleDataPayload, bfEnterScene, bfKillPayload, bfPosEntry, bfPosPayload,
   bfSceneActorOf, bfSceneKeyOf, bfSceneMove, bfSceneSa, bfStrongholdPayload,
@@ -581,7 +581,7 @@ import { a4RedInt4, a4SpringVer } from './modules/activity/a4push.ts';
 // 第 189 轮 Batch-C3：组队招募收藏 / HJZC 伙伴方案 / 篝火 / 冒险任务 / 打断采集 纯逻辑
 import { bcParse, gouExpPayload, gouLootPayload, gouParseUpgrade, gouPayload, gouSkillPayload, gouStateOf, gouUpgrade, hjParseJoin, hjParseProgram, hjValidMap, mxAwardList, mxClaim, mxConfigRows, mxBuLuoConfigRows, mxSnapshotPayload, mxStateOf, mxTaskPayload, trIsCollected, trParse, trPayload, trRosterSize, trSetCollect } from './modules/shared/miscact.ts';
 // 第 189 轮 Batch-B1：13 个 C2S 缺口号的纯逻辑（归一化 / 校验 / 载荷形状 / 表访问）
-import { gmParseCommand, gmCommandAllow, gmKnownCommands, gmAllowed, gmEquipTabValid, gmNameCheck, gmNameTypeValid, gmGiftCodeCheck, gmFeedbackCheck, gmFeedbackTypeValid, gmLockToggleReq, gmMoveParse, gmMoveApply, gmCardCollectState, gmDecomposeItems, gmDeathSnapshot, gmAuctionServerIds, gmBossStatus, gmSweepCheck } from './modules/shared/gmisc.ts';
+import { gmParseCommand, gmCommandAllow, gmKnownCommands, gmAllowed, gmEquipTabValid, gmNameCheck, gmNameTypeValid, gmGiftCodeCheck, gmFeedbackCheck, gmFeedbackTypeValid, gmLockToggleReq, gmMoveParse, gmMoveApply, gmCardCollectState, gmDecomposeItems, gmDeathSnapshot, gmAuctionServerIds, gmBossStatus, gmSweepCheck } from './modules/shared/misc/gmisc.ts';
 // 第 189 轮 Batch-A2：15 个角色状态 / 技能状态构造器（本轮接 46/72/86/90/113）
 import { csAttrStatistics, csCardAttrEntries, csCardItemList, csCardSj, csEyePets, csReleaseCondSkill, csStrengthVerList } from './modules/gm/charstate.ts';
 // 第 189 轮 Batch-A3：13 个「客户端有消费者但服务端不发」的 S2C 缺口载荷构造器
@@ -594,7 +594,7 @@ import {
   b4CorssServerIdsRes, b4RaceChange, b4PlatQqDaTing, b4PlatQqWanKa, b4SanDuanClaim, b4PlotBattleEnter,
   b4MotaPreHurtQuit, b4ElevenGiftClaim, b4TbcFirstCharge, b4TbcLunZhi, b4MotaLuanRuAmount,
   b4TanBaoDraw, b4DiJingBuy, type B4Result,
-} from './modules/shared/b4misc.ts';
+} from './modules/shared/misc/b4misc.ts';
 const GENERIC_RESP = process.env.GENERIC_RESP !== '0';
 const genericLogged = new Set<number>();
 // 部分响应体是「嵌套单体」而不是数组/标量（如 377 联系人、696 幻化），

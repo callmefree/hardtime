@@ -7,11 +7,11 @@
 // 每个函数上方的注释写明「客户端发送点 / 客户端读取点」，接线细则见 /workspace/.tmp/r189/impl-b4-wiring.md。
 import { readFileSync } from 'node:fs';
 import { gmAuctionServerIds, gmParseRewards } from './gmisc.ts';
-import { isVirtualItem, purseOf } from './shop.ts';
+import { isVirtualItem, purseOf } from '../shop.ts';
 
 // 第 189 轮 Batch-B4：配置表分隔符是反引号 U+0060，行尾 CRLF（与 gmisc.ts / decompose.ts 一致）。
 const SEP = '\u0060';
-const CONFIG_DIR = new URL('../../../data/config/', import.meta.url);
+const CONFIG_DIR = new URL('../../../../data/config/', import.meta.url);
 
 export interface B4Table {
   head: string[];

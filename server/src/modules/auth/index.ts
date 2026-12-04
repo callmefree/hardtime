@@ -7,8 +7,8 @@
 import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
-import { type B4Result } from '../shared/b4misc.ts';
-import { dspBindInvite } from '../shared/fwdsp.ts';
+import { type B4Result } from '../shared/misc/b4misc.ts';
+import { dspBindInvite } from '../shared/misc/fwdsp.ts';
 import { getMap } from '../../core/maps.ts';
 import { pmCrossLogin41 } from '../shared/paymisc.ts';
 import { PLOT_MAP } from '../shared/plot.ts';

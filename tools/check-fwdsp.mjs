@@ -33,7 +33,7 @@ if (!UNIT) {
   process.exit(0);
 }
 
-const M = await import('../server/src/modules/shared/fwdsp.ts');
+const M = await import('../server/src/modules/shared/misc/fwdsp.ts');
 const checks = [];
 const ck = (n, c) => checks.push([n, !!c]);
 

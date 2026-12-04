@@ -9,7 +9,7 @@
 import WebSocket from 'ws';
 import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
-import { dspInviteCodeOf } from '../server/src/modules/shared/fwdsp.ts';
+import { dspInviteCodeOf } from '../server/src/modules/shared/misc/fwdsp.ts';
 
 const UNIT = process.argv.includes('--unit');
 const TABLE = process.env.TABLE === 'hot' ? 'hot' : 'old';
@@ -34,10 +34,10 @@ function readTable(name) {
 }
 
 if (UNIT) {
-  const C = await import('../server/src/modules/shared/fwdsp.ts');
+  const C = await import('../server/src/modules/shared/misc/fwdsp.ts');
   const P = await import('../server/src/modules/shop/platad.ts');
   const S = await import('../server/src/modules/shared/springfest.ts');
-  const B4 = await import('../server/src/modules/shared/b4misc.ts');
+  const B4 = await import('../server/src/modules/shared/misc/b4misc.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const sizes = C.fwdspTableSizes();

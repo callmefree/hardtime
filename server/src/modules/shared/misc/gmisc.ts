@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 
 // 第 189 轮 Batch-B1：配置表分隔符是反引号 U+0060（与 server/src/decompose.ts 的 SEP 一致），行尾是 CRLF。
 const SEP = '\u0060';
-const CONFIG_DIR = new URL('../../../data/config/', import.meta.url);
+const CONFIG_DIR = new URL('../../../../data/config/', import.meta.url);
 
 export interface GmTable {
   head: string[];
