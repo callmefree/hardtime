@@ -346,7 +346,7 @@ export function acBattleStartPayload<T extends AcPeer>(self: T, accountId: strin
   const selfTeam = acTeamOf(pid, selfView);
   const targetTeam = acTeamOf(target.id, { id: target.id, name: target.name, lv: target.lv, vocation: target.vocation });
   const log = acSettle(pid, Number(selfView?.lv ?? 0), selfTeam, { id: target.id, name: target.name, lv: target.lv, vocation: target.vocation }, targetTeam, 1);
-  const selfRow: AcRankRow = rows.find((r) => r.id === pid) ?? {
+  const selfRow: AcRow = rows.find((r) => r.id === pid) ?? {
     id: pid,
     name: String(selfView?.name ?? ''),
     lv: Number(selfView?.lv ?? 0),

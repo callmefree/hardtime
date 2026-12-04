@@ -34,7 +34,7 @@ import { getMap, getTransfer, isDungeonMap } from './core/maps.ts';
 import { parseC2S, buildS2C } from './core/frame.ts';
 import { applyExp, attrsOf, expGain, fullParamAttrsOf, maxExpOf, statsOf } from './core/progress.ts';
 import { viewPlayerOf, zhanliOf, skillListOf, equipListOf, equipUseBags } from './core/playerview.ts';
-import { World, type PlayerRecord, type TaskState, type MailRecord } from './core/store.ts';
+import { World, type ItemRecord, type PlayerRecord, type TaskState, type MailRecord } from './core/store.ts';
 import { getEquip, isEquipId } from './modules/shared/equip/equips.ts';
 import { decAggregate, decCommit, decGuardReason } from './modules/blacksmith/decompose.ts';
 import {
@@ -47,7 +47,8 @@ import {
   BANK_BAG, bankIconIds, bankPages, bankStateOf, bankTabList, clearBankPage,
   depositToBank, moveFrame, setBankState, withdrawFromBank,
 } from './modules/bag_equip/bank.ts';
-import { getMonster, pickMonstersBy, rollAttack } from './core/monsters.ts';
+import { getMonster, pickMonstersBy, rollAttack, type MonsterDef } from './core/monsters.ts';
+import { ts } from './core/time.ts';
 import { getTask, goalOf, stateProgressOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './modules/shared/task/tasks.ts';
 import { taskEnvOf } from './modules/shared/task/taskenv.ts';
 import { blankCardsj } from './modules/bag_equip/cang.ts';
@@ -647,7 +648,7 @@ const legacyGuildsCleaned = sanitizeLegacyGuilds(world.allPlayers());
 if (legacyGuildsCleaned > 0) { world.save(); console.log(`GUILD SANITIZE legacy demo applies cleaned=${legacyGuildsCleaned}`); }
 // 第 225 轮：world.json 一致性自愈（默认只审计并打 SAVEFIX audit 日志；SAVEFIX=1 才备份+修复+落盘）
 savefixStartup(world, WORLDFILE);
-const ts = () => new Date().toISOString().slice(11, 23);
+// r344 Batch 9G：ts() 下沉到 core/time.ts（blacksmith 的强化日志要用它，模块不得 import index.ts）。
 
 function record(kind: string, msgId: number, uuid: number, code: number | null, payload: Buffer, data: unknown) {
   if (TRAFFIC_OFF || !LOGFILE) return;

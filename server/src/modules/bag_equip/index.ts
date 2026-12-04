@@ -108,6 +108,7 @@ import {
 } from './shenqi.ts';
 import { type ItemRecord, type PlayerRecord } from '../../core/store.ts';
 import { strenBonus } from '../shared/equip/strengthen.ts';
+import { allShop } from '../shared/shop/shop.ts';
 import { tgRowOf, tgTaskBody } from '../tuoguan/tuoguan.ts';
 import {
   WG_TYPES,
