@@ -48,6 +48,7 @@
 5. `node tools/check-proto-compat-full.mjs` → `PROTO_COMPAT_FULL_OK`；
 6. 该模块的专项探针全绿；
 7. 逐字校验：模块内 handler 文本 vs 迁移前 `HEAD:index.ts`，差异必须为 0（例外须单独说明并写入文档）。
+8. **探针切片必须自检**（r340 Batch 7C）：凡断言「某 handler / 某函数体里有什么」的探针，一律按 `rel` 后缀在 `serverSources()` 里定位文件 + 括号配平取体（`tools/lib/server-src.mjs` 的 `sourceBySuffix` / `findHandlerBody`，或 `tools/lib/probe-anchor.mjs` 的 `guarded`）；锚点/切片失败必须**红**并打印 `anchor missing`，禁止把空串喂给 `!includes(...)` 这类负向断言（空串上恒真 = 假绿）。新增/改动探针必须附「把锚点改坏 ⇒ 必须红」的反证。
 
 ### 4.2 每 2～3 个模块（批次关口）
 

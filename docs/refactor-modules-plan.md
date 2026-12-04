@@ -1389,3 +1389,50 @@ E 代表：`check-bank.mjs`、`check-guild-sync.mjs`、`check-scene-instance.mjs
 
 **遗留（下一片）**：①31 个源码断言脚本的改造顺序（§21.14.3，7 项）；②X 类 16 个待用户批准删除（§21.15）；③`roadmap.mjs` 的 14 处死路径需修或退役；④跨服 42/43 解冻后再按 §21.7 方案 3 改 `check-cross42-guard`。
 
+## 21.18 Batch 7C：P4 第三片 —— 7 个「会假绿」探针的行为化/自检化（r340 实跑）
+
+**范围**：§21.14.3 的 7 项，按顺序做成 6 组（第 2 项 `check-cross42-guard` 按 §21.16 冻结，跳过）：
+modules-wiring → negcode 收尾 → wallet-attrs → sweep 组（sweep+quickbar+tuoguanpersist）→ actpush 组（actpush+gift2133）→ 硬路径组（combatlog+chathist+gift3+spring-donate）。
+
+**统一判据**（每组证据落 `/workspace/.tmp/b7c/<组>/`）：
+1. 先在临时 worktree 里**故意改坏**被守护代码：旧探针仍绿（假绿证据）、新探针/新测试必须红；
+2. 复原后旧探针与新测试都绿；
+3. 再做**反证自检**：把新探针的锚点/期望值改坏，必须红（否则等于换了一种恒真）。
+
+### 21.18.1 逐组结果
+
+| # | 探针 | 坏样本（旧探针仍绿 = 假绿） | 新版抓到 | 断言数（前→后） |
+|---|---|---|---|---|
+| 1 | check-modules-wiring | ①gm 的 handler 表清空成 `{}`；②表搬进 `gm/handlers.ts` 且 `world/grantFwItem/…` 16 个符号漏绑；③新目录 `newmod/` 有表无 `index.ts`；④注释掉 `let ackCode = …` 绑定 | ①「表里解析不到任何表项」②逐符号「既没 import 也没注入绑定」③「目录里有 handler 表但缺 index.ts」④「ackCode 既没 import 也没注入绑定」（旧版把注释里的声明也算已绑定） | 67→96 行（新增 4 条自检） |
+| 2 | check-negcode-empty | 566 的 handler 加第二条拒绝帧 `ctx.send(566, {list:[],total:0}, -1, uuid)`（旧空壳的**变体**，原字面量负向抓不到） | 行为版「拒绝帧应恰好一帧且 body=null」（实际 2 帧） | 162→56（号集合 + 51 条带前置的负向 + 4 条自检；8 个保留点搬进行为版 +8 用例） |
+| 3 | check-wallet-attrs | ①`pushGoldAll` 的 10003←`p.money`；②`attrsOf` 的 10003←`extra.money`；③`grantSignItems` 删 `touched=true` | ①按名取体后「10003 取值来自 gold」红；②行为测试「10003 取 gold」「10004==10003」红；③「money 变更同分支置 touched」红。另：3 处 pushGoldAll 合并成 pushWalletAll（语义等价）旧探针**假红**、新探针绿 | 30→44 静态（验收里带 PORT 跑 53 条）；+13 行为用例 |
+| 4 | check-sweep / check-quickbar / check-tuoguanpersist | ①314 的 `if (!gate.ok)` 短路 + 188 的 `if (rows.length===0)` 短路；②315 的 `Math.max(0,left)`→`gate.left`；③`tuoguanKillReport` 改名（P5 锚点失配） | ①Q3「gate 的 no-count 分支」、QB Q5/Q6「空列表 code=-1 且零落盘」红；②Q8「315 应下发扣减后剩余次数」红；③P5「两锚点必中 + 长度>100 + 指纹」红 | sweep 25→25（新增 3 条锚点自检，负向全部 anchor-missing 即红）、quickbar 12→12、tuoguanpersist 19→20；+16 行为用例（314 十四例 / 188 八例） |
+| 5 | check-actpush / check-gift2133-unit | ①`actpush.ts` 改成 re-export 空壳（0 条 import）⇒ L02 的 `.every` 恒真；②2133 删 `!p` 拒绝分支 + tab 写死 0 | ①新增 L02a「至少 1 条 import」红、L01/L02 红；②「2133 有拒绝分支」红 + 行为测试（无 player 负码、tab1/tab2 负载）红 | actpush 120→121（另修 4 条**预存假红**：J01/J03 用了 `LeiChongData` 的 a001，1703 实际读 `MTLeiChongData`；基线实为 116/120）、gift2133 65→69；+9 行为用例 |
+| 6 | check-combatlog / chathist / gift3 / spring-donate | ①965 体内加 3000 字符 padding 后再 `c.send(968)`（定长 2600 窗口看不到）；②351 删记历史、字面量死副本留在排序更早的 chathist.ts；③1704 的 `push(1703)` 搬进 1762；④746 帧搬进 helper 且 `donate:0` | ①行为测试报「965:send,967:push,970:send,968:send」红；②同文件内顺序断言红；③按 1704 体取 push 点红；④「746 donate 读 nianDonate」红 | combatlog 65→72、chathist 17→21、gift3 40→43、spring-donate 23→26；+6 行为用例 |
+
+### 21.18.2 口径结论（本片新增的公共件）
+
+- `tools/lib/probe-anchor.mjs`（新）：`handlerBody` / `sliceBetween` / `functionBody` / `guarded` —— 取体失败一律 `{ok:false, reason}`，调用方必须把**所有依赖该体的断言**判 fail。
+- `tools/lib/server-src.mjs`（+5 只读助手）：`sourceBySuffix`（按 rel 后缀唯一定位，0/多 ⇒ null）、`sourceDefining`、`stripComments`（保留字符串/正则）、`handlerBodyOf` / `findHandlerBody`（按号定位 + 括号配平取体）。
+- **新硬规则**（已写入 AGENTS.md §4.1）：凡断言「某 handler/函数体里有什么」的探针，必须按 rel 后缀定位文件 + 括号配平取体；锚点/切片失败必须红，禁止把空串喂给负向断言。
+
+### 21.18.3 门禁（r340 实跑）
+
+| 项 | 命令 | 结果 | 日志 |
+|---|---|---|---|
+| 静态五项 | `npm run gate:static` | `STRIP_TYPES_OK 212/212` / `MODULE_WIRING_OK modules=14` / `REFACTOR_MAP_OK handlers=1065` / `NEGCODE_EMPTY 56/56` / `PROTO_COMPAT_FULL_OK blocked_signals=0` | — |
+| 单元测试 | `npm test` | **473/473**（13 个 `test/unit` + 6 个 `test/behavior`；413→473，+60 用例） | — |
+| 干净树 | 无 `server/data` 的 worktree `npm test` | **342 pass / 5 skip / 0 fail**（347 tests） | `/workspace/.tmp/b7c/clean` |
+| 并行验收 | `LOG_DIR=… bash tools/acceptance-parallel.sh` | **189/189 `ACCEPTANCE_ALL_GREEN`**，wall **315s**（分片 100+28+32+29） | `/workspace/.tmp/b7c/acc-parallel` |
+| 并行回放 | `REPLAY_LOG_DIR=… bash tools/run-official-replay-parallel.sh` | **4/4 `OFFICIAL_REPLAY_ALL_GREEN`**，wall **112s**（种子 42） | `/workspace/.tmp/b7c/replay` |
+| WARN 对拍 | 逐 profile `grep WARN` + diff | s1/1948/relogin/1902 与 `/workspace/.tmp/b6a/replay` **逐行相同**（2/2/6/2 行；行 md5 `4d338fe9`/`4d338fe9`/`543ebf3e`/`549eceef`） | — |
+
+**改动探针在验收里的实跑**：`wallet_attrs 53/0`（含 9 条运行时镜像断言）、`tuoguanpersist 20/20`、`negcode_empty 56/0`、`sweep_unit 25/0`、`quickbar_unit 12/0`、`gift2133_unit 69/0`、`chathist_probe 21/0`、`spring_donate_probe 26/0`、`combatlog_unit 72/72`。
+
+**commit 链**：S1 modules-wiring `112daec` → S2 negcode `b8e189b` → S3 wallet-attrs `e206844` → S4 sweep 组 `81f0213` → S5 actpush 组 `a6ac3ba` → S6 硬路径组 `6471fb9` → S7 本文档。
+
+**未动（边界）**：`server/src` **零改动**（无零行为导出，行为测试全部用现有导出/路由驱动）；`backups/`、`teamfbactivity.ts`、`tools/check-cross42-guard.mjs`、跨服 42/43 代码零改动；未删除任何探针；X 类 16 个未动。
+
+**遗留**：①X 类 16 个待用户批准删除（§21.15）；②`roadmap.mjs` 的 14 处死路径需修或退役；③跨服 42/43 解冻后再按 §21.7 方案 3 改 `check-cross42-guard`；④`check-actpush` 的 tab 实参只有行为测试覆盖（已登记）。
+
+

@@ -6,14 +6,14 @@
 
 | 项 | 值 | 更新于 |
 |---|---|---|
-| HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r339 Batch 7B |
+| HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r340 Batch 7C |
 | 本地服 `index.ts` 行数 | 6,061（r339 从 6,101 减 42 行钱包函数、加 3 行注入） | r339 Batch 7B |
 | 模块化进度 | **14 / 14 模块已搬（1065 / 1065 handler，100%）**；`index.ts` 旧 handlers 表已删除，全量走 router；r331–r335 全部入口目录化：**14/14 模块 = `modules/<名>/index.ts`**（r332 `activity/ recharge_gift/`，r334 `social/ skill_talent/ shop/ guild/ fuben_room/`，r335 `bag_equip/ blacksmith/ misc/ task/ combat_scene/ gm/ auth/`）；r336 根目录归位：新增 `core/`（15 个基础设施）+ `shared/`（+24）+ 各域目录（+41），**根目录 `.ts` 82 → 2**；r337 `shared/` 按主题拆 **13** 个子目录，**`shared/` 根 `.ts` 52 → 0** | r337 Batch 6G |
 | 源码布局 | `modules/<域>/index.ts` + 同域逻辑文件：`guild/`（+zhantuan）、`fuben_room/`、`tbc/`、`arena/`、`hex/`、`tuoguan/`、`activity/`（+signin/qiriqiandao/platformactivities/haiwaiactive/halfyear…）、`recharge_gift/`（+timegift/zhanling/newyearactivity）、`shop/`（+hecheng/leichong/auction…）、`social/`、`skill_talent/`（+partner/yongbing/jobskin/skillcd…）、`bag_equip/`（+fuwen/waiguan/huanhua/qshuanhua）、`blacksmith/`（+forge/decompose/upgrade/huozhan）、`gm/`（+starup）、`misc/`（+herojiyuan）、`shared/`（r337 起按主题分 13 个子目录、子目录内无 `index.ts`：`activity/`22 `recharge/`5 `combat/`4 `task/`4 `misc/`4 `equip/`3 `room/`2 `mount/`2 `fuben/`2 `guild/`1 `social/`1 `shop/`1 `partner/`1）；`core/`（r336 新增：attrs/deps/router/types + proto/store/items/maps/monsters/drops/equiprandom/progress/bagslot/scene/multiplayer/playerview/frame/resproxy/savefix）；`server/src` 根 `.ts` **2**（仅 `index.ts` + `teamfbactivity.ts` 待定；r336 前 82、r334 前 124、r332 前 149、r331 前 165、r330 前 193） | r336 Batch 6E |
 | 覆盖率 | C2S 1002/1007（99.5%）、S2C 822/846（97.2%），handlers 1065 / sends 1201 | r329（数值未变） |
-| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r339 Batch 7B 并行关口实跑，日志 `/workspace/.tmp/b7b/acc-parallel`，wall 314s / 4 分片 100+28+32+29） | r339 Batch 7B |
-| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（并行 wall 111s，日志 `/workspace/.tmp/b7b/replay`）。回放默认带 `REPLAY_RNG_SEED=42`：**四个 profile 的 WARN 行与 `/workspace/.tmp/b6a/replay` 逐字节一致**（含 relogin，5 号齐全） | r339 Batch 7B |
-| 单元测试 | `npm test`（Node 24 内置 `node:test`）**413/413**，12 个 `test/unit/*.test.mjs` + 2 个 `test/behavior/*.test.mjs`；干净树（无 `server/data`）**319 pass / 2 skip / 0 fail**（行为测试自动 skip）；CI 已加一步 | r339 Batch 7B |
+| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r340 Batch 7C 并行关口实跑，日志 `/workspace/.tmp/b7c/acc-parallel`，wall 315s / 4 分片 100+28+32+29） | r340 Batch 7C |
+| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（并行 wall 112s，日志 `/workspace/.tmp/b7c/replay`）。回放默认带 `REPLAY_RNG_SEED=42`：**四个 profile 的 WARN 行与 `/workspace/.tmp/b6a/replay` 逐字节一致**（2/2/6/2 行，行 md5 `4d338fe9`/`4d338fe9`/`543ebf3e`/`549eceef`） | r340 Batch 7C |
+| 单元测试 | `npm test`（Node 24 内置 `node:test`）**473/473**，13 个 `test/unit/*.test.mjs` + 6 个 `test/behavior/*.test.mjs`；干净树（无 `server/data`）**342 pass / 5 skip / 0 fail**（行为测试自动 skip）；CI 已加一步 | r340 Batch 7C |
 | 未实现唯一号 | 25（其中硬阻塞 20，C 类无行为 5） | r323 基线 |
 
 ## 2. 门禁基线（这几项绿 = 重构健康）
@@ -25,8 +25,8 @@
 | 覆盖率 | `node tools/check-coverage-hot.mjs` | `VERDICT=COVERAGE_GATE_GREEN`，handlers 1065 / sends 1201 |
 | 拆分清单 | `node tools/check-refactor-map.mjs` | `REFACTOR_MAP_OK handlers=1065 modules=14` |
 | 协议兼容 | `node tools/check-proto-compat-full.mjs` | `PROTO_COMPAT_FULL_OK blocked_signals=0` |
-| 单元测试 | `npm test`（`node --test "test/**/*.test.mjs"`，Node 24 内置，无第三方框架） | **413/413**（有数据）；干净树 319 + 2 skip；CI 同款 |
-| 负数/空帧 | `check-negcode-empty` / `check-empty-payload` | 162/162、20/20 |
+| 单元测试 | `npm test`（`node --test "test/**/*.test.mjs"`，Node 24 内置，无第三方框架） | **473/473**（有数据）；干净树 342 + 5 skip；CI 同款 |
+| 负数/空帧 | `check-negcode-empty` / `check-empty-payload` | 56/56（r340 收窄为号集合+负向，正向交行为版）、20/20 |
 | 全量联机 | `bash tools/acceptance.sh`（`RELAY_URL=ws://127.0.0.1:9100`）；并行 `LOG_DIR=… bash tools/acceptance-parallel.sh`（4 分片） | 189/189；串行 wall 1175s / **并行 wall 314–315s**（r333 6P 对照实测，逐项一致） |
 | 回放 | `bash tools/run-official-replay-all.sh`；并行 `REPLAY_LOG_DIR=… bash tools/run-official-replay-parallel.sh` | 4/4；串行 347s / **并行 wall 111–112s**（r333 6P 对照实测，WARN 逐行一致） |
 
@@ -85,6 +85,15 @@
 > ③`check-kick36-unit` 迁入 `test/unit/kick36.test.mjs`（7 例）；④3 个名不副实的验收项改名 `slot_sync_offline` / `chathist_probe` / `spring_donate_probe`，plan 真源同步，仍 189；
 > ⑤31 个含源码文本断言脚本的搬家脆性排序（高 12 / 中 13 / 低 6；7 个会「假绿」）+ 下一片 7 项改造顺序（只写不改），见 §21.14；⑥X 类 16 个证据登记（零引用、依赖存在性、最后改动），不删，见 §21.15；⑦跨服 42/43 与 `check-cross42-guard` 冻结不动，见 §21.16。
 > 门禁：gate:static + `npm test` **413/413**（干净树 319 + 2 skip）+ 并行验收 **189/189**（314s）+ 回放 **4/4**（111s，WARN 与 `/workspace/.tmp/b6a/replay` 逐行一致）。
+> r340 Batch 7C（P4 第三片）：§21.14.3 的 7 个「会假绿」探针按序做成 6 组（跨服 `check-cross42-guard` 冻结跳过）：
+> ①`check-modules-wiring` 加 4 条自检（表清空/表搬走/新目录缺 `index.ts`/注释掉的绑定 全部必红；模块内任意 `.ts` 声明表即参与对账），67→96 行；
+> ②`check-negcode-empty` 收窄为「号集合 + 负向」（162→56，每条负向带「该号仍在注册表」前置），8 个保留点改行为断言；
+> ③`check-wallet-attrs` 计数快照改结构不变量（入口唯一实现 / 调用点可解析 / 镜像键不孤立）、按函数名取体且缺失即红、口径换全树（30→44，验收带 PORT 跑 53）；
+> ④sweep/quickbar/tuoguanpersist 统一「锚点必中」（新 `tools/lib/probe-anchor.mjs`）+ 314/188 行为化（+16 例）；
+> ⑤actpush/gift2133 去硬路径与形参名依赖、import 白名单加「0 条即红」、2133 按号定位（+9 例，另修 4 条预存假红）；
+> ⑥combatlog/chathist/gift3/spring-donate 硬路径改 rel 后缀定位 + 定长窗口改括号配平取体 + 跨文件顺序改同文件相对顺序（+6 例）。
+> 证据（每组「旧探针在坏样本上仍绿 → 新探针/新测试红 → 复原全绿」）：`/workspace/.tmp/b7c/<组>/`；口径结论见 plan §21.18。
+> 门禁：gate:static + `npm test` **473/473**（413→473，+60 例；干净树 342 + 5 skip）+ 并行验收 **189/189**（315s）+ 回放 **4/4**（112s，WARN 与 `/workspace/.tmp/b6a/replay` 逐行一致）。`server/src` 零改动。
 
 ## 4. 冻结边界（已知不做 / 做不了，别顺手试）
 
