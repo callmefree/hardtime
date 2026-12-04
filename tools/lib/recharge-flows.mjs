@@ -26,11 +26,12 @@ import { makeCtx, makeDeps, makePlayer, makeWorld } from '../../test/behavior/_h
 
 const P1 = 'pmwfpcy8646b';
 
-// ── 记录器：deps 覆盖层把「真实实现 + 调用参数」一起留下 ─────────────────────
-const walletCalls = [];   // { flow, w }
-const okPushCalls = [];   // { flow, giftId }
+// ── 记录器：真实实现的下发副作用（帧 / wallet pushAttrs）就是观测点 ──────────
+// P5-1：rcWalletCommit/rcPushRechargeOk 已从 deps 下沉为模块内直接调用，不能再靠 deps 覆盖层计数；
+// 改为断言真实副作用：钱包落账 = setWalletPushAttrs 收到 10001/10003 键；充值成功 = 475 帧 body.intValue。
 const attrCalls = [];     // { flow, id, attrs } —— setWalletPushAttrs 注入的假 pushAttrs
 let flow = '';
+const walletCommitCount = () => attrCalls.filter((c) => (c.attrs ?? []).some((a) => a.key === 10001 || a.key === 10003)).length;
 
 /** 与 index.ts b4Commit 等价的落账桩：spend/grants/ledger/state/clear 五个分支都照做，
  *  只把「入包」简化成写 p.items（本片断言的是钱包与帧，不看 S2C_10 细节）。 */
@@ -66,15 +67,7 @@ function wire() {
   const world = makeWorld();
   const { deps } = makeDeps({
     world,
-    // 与 index.ts rcCountOf 逐字等价：按 tempId 累计背包持有量（476 的扣费依据）。
-    rcCountOf: (p, tempId) => {
-      let n = 0;
-      for (const it of p.items ?? []) if (it.tempId === tempId) n += it.count;
-      return n;
-    },
     b4Commit: b4CommitStub,
-    rcWalletCommit: (ctx, p, w) => { walletCalls.push({ flow, w }); return rcWalletCommit(ctx, p, w); },
-    rcPushRechargeOk: (ctx, p, giftId) => { okPushCalls.push({ flow, giftId }); return rcPushRechargeOk(ctx, p, giftId); },
   });
   // 假 pushAttrs：只记参数（四键镜像断言用），不发帧。
   setWalletPushAttrs((ctx, id, attrs, uuid) => { attrCalls.push({ flow, id, attrs, uuid }); });
@@ -113,9 +106,7 @@ export function runRechargeFlows() {
 
   // ── 1. 476 本地模拟充值成功：真扣代金券 → 真发 gold → 回执 + 475/478/2131/2138 ──
   flow = '476 成功';
-  walletCalls.length = 0;
   attrCalls.length = 0;
-  okPushCalls.length = 0;
   const c1 = collector();
   const p476 = makePlayer({ items: [{ tempId: RC_ITEM_RMB, count: 999 }], money: 0, gold: 0 });
   const f1 = drive(476, p476, { intValue: 2406, intValue2: 201, intValue3: 0 });
@@ -127,25 +118,26 @@ export function runRechargeFlows() {
   c1.ok('476 成功：有 478 首充槽位迁移推送', hasFrame(f1.frames, 478), 'frames=' + frameIds(f1.frames));
   c1.ok('476 成功：有 2131 充值签到推送', hasFrame(f1.frames, 2131), 'frames=' + frameIds(f1.frames));
   c1.ok('476 成功：有 2138 累计充值推送', hasFrame(f1.frames, 2138), 'frames=' + frameIds(f1.frames));
-  c1.eq('476 成功：钱包落账恰好 1 次', walletCalls.length, 1);
-  c1.eq('476 成功：落账 w.gold=60（2406 档 6 元 = 60 钻）', walletCalls[0] && walletCalls[0].w ? walletCalls[0].w.gold : null, 60);
-  c1.eq('476 成功：充值成功推送恰好 1 次（giftId=201）', okPushCalls.map((c) => c.giftId), [201]);
+  c1.eq('476 成功：钱包落账恰好 1 次', walletCommitCount(), 1);
+  c1.eq('476 成功：落账 w.gold=60（2406 档 6 元 = 60 钻）',
+    Number(((attrCalls[0] && attrCalls[0].attrs) || []).find((a) => a.key === 10004)?.value ?? NaN), 60);
+  c1.eq('476 成功：充值成功推送恰好 1 次（giftId=201）', f1.frames.filter((f) => f.id === 475).map((f) => f.body && f.body.intValue), [201]);
   checks.push(...c1.rows);
 
   // ── 2. 477 领首充槽（紧接 476 的玩家状态：201 已购、第 0 槽解锁） ──
   flow = '477 领槽';
-  walletCalls.length = 0;
+  attrCalls.length = 0;
   const c2 = collector();
   const f2 = drive(477, p476, { strValue: '201', intValue: 0 });
   const ack477 = okFramesOf(f2.frames, 477);
   c2.ok('477 领槽：ack 477 code=0', ack477.length === 1 && ack477[0].body === null, 'frames=' + frameIds(f2.frames));
   c2.ok('477 领槽：有 478 槽位迁移推送', hasFrame(f2.frames, 478), 'frames=' + frameIds(f2.frames));
-  c2.eq('477 领槽：钱包落账恰好 1 次', walletCalls.length, 1);
+  c2.eq('477 领槽：钱包落账恰好 1 次', walletCommitCount(), 1);
   checks.push(...c2.rows);
 
   // ── 3. 1611 TBC 首充（type=38 首行；先用 rcApply 造出「已买该档」的台账） ──
   flow = '1611 TBC 首充';
-  walletCalls.length = 0;
+  attrCalls.length = 0;
   const c3 = collector();
   const tbcGift = rcGiftRowsOfType(38)[0];
   const st1611 = tbcGift ? rcApply({ playerId: P1, countOf: () => 999 }, { rechargeId: 2407, giftId: tbcGift.id, via: 'rmb_item' }) : null;
@@ -157,13 +149,15 @@ export function runRechargeFlows() {
     const ack1611 = okFramesOf(f3.frames, 1611);
     c3.ok('1611 TBC 首充：ack 1611 code=0', ack1611.length === 1, 'frames=' + frameIds(f3.frames));
     c3.ok('1611 TBC 首充：有 1612 槽位迁移推送', hasFrame(f3.frames, 1612), 'frames=' + frameIds(f3.frames));
-    c3.eq('1611 TBC 首充：钱包落账恰好 1 次', walletCalls.length, 1);
+    // P5-1：1611 的奖励是道具，r.wallet 为空 ⇒ rcWalletCommit 是空操作；旧 deps 覆盖层能数到「调用 1 次」，
+    // 下沉为模块内直调后唯一可观测的是「0 次四键推送 + 钱包不变」。这不是放宽：空 w 本就没有可观测副作用。
+    c3.eq('1611 TBC 首充：钱包无货币变动（空 w 不推四键）', { commits: walletCommitCount(), attrs: attrCalls.length }, { commits: 0, attrs: 0 });
   }
   checks.push(...c3.rows);
 
   // ── 4. 2132 充值签到（total>=1 才解锁；回执 strs 只含本次领到的档） ──
   flow = '2132 充值签到';
-  walletCalls.length = 0;
+  attrCalls.length = 0;
   const c4 = collector();
   const st2132 = rcApply({ playerId: P1, countOf: () => 999 }, { rechargeId: 2406, giftId: 201, via: 'rmb_item' });
   const p2132 = makePlayer({ recharge: st2132.nextState });
@@ -172,12 +166,12 @@ export function runRechargeFlows() {
   c4.ok('2132 充值签到：code=0', ok2132.length === 1, 'frames=' + frameIds(f4.frames));
   c4.eq('2132 充值签到：body.strs 只含本次领到的档', ok2132.length === 1 && ok2132[0].body ? ok2132[0].body.strs : null, ['2']);
   c4.ok('2132 充值签到：有 2131 全量刷新推送', hasFrame(f4.frames, 2131), 'frames=' + frameIds(f4.frames));
-  c4.eq('2132 充值签到：钱包落账恰好 1 次', walletCalls.length, 1);
+  c4.eq('2132 充值签到：钱包落账恰好 1 次', walletCommitCount(), 1);
   checks.push(...c4.rows);
 
   // ── 5. 2134 礼包购买（ChongZhiGift1Data 第一行可买；价格需要货币时给足钱包） ──
   flow = '2134 礼包购买';
-  walletCalls.length = 0;
+  attrCalls.length = 0;
   const c5 = collector();
   const gift1 = rcGift1Rows()[0];
   c5.ok('2134 造夹具：ChongZhiGift1Data 有可买首行', !!gift1 && String(gift1.id) !== '', 'row=' + JSON.stringify(gift1 && gift1.id));
@@ -187,20 +181,21 @@ export function runRechargeFlows() {
     const ok2134 = okFramesOf(f5.frames, 2134);
     c5.ok('2134 礼包购买：code=0', ok2134.length === 1, 'frames=' + frameIds(f5.frames));
     c5.ok('2134 礼包购买：有 2133 列表刷新推送', hasFrame(f5.frames, 2133), 'frames=' + frameIds(f5.frames));
-    c5.eq('2134 礼包购买：钱包落账恰好 1 次', walletCalls.length, 1);
+    // 2134 是「花货币买礼包」：扣费走 b4Commit，r.wallet 为空 ⇒ 同上，断言无四键推送。
+    c5.eq('2134 礼包购买：钱包无货币变动（空 w 不推四键）', { commits: walletCommitCount(), attrs: attrCalls.length }, { commits: 0, attrs: 0 });
   }
   checks.push(...c5.rows);
 
   // ── 6. 2137 累计充值领取（total=100 ⇒ 第 1 档可领） ──
   flow = '2137 累计充值';
-  walletCalls.length = 0;
+  attrCalls.length = 0;
   const c6 = collector();
   const p2137 = makePlayer({ recharge: { ...rcStateOf(undefined), total: 100 } });
   const f6 = drive(2137, p2137, { strValue: '1' });
   const ok2137 = okFramesOf(f6.frames, 2137);
   c6.ok('2137 累计充值：code=0', ok2137.length === 1, 'frames=' + frameIds(f6.frames));
   c6.ok('2137 累计充值：有 2138 全量刷新推送', hasFrame(f6.frames, 2138), 'frames=' + frameIds(f6.frames));
-  c6.eq('2137 累计充值：钱包落账恰好 1 次', walletCalls.length, 1);
+  c6.eq('2137 累计充值：钱包落账恰好 1 次', walletCommitCount(), 1);
   checks.push(...c6.rows);
 
   // ── 7. rcWalletCommit 四键镜像（真实实现，假 pushAttrs 记 attrs） ──

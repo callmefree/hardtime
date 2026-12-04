@@ -14,6 +14,8 @@ import { registerHandlers } from '../../core/router.ts';
 import { apShouChongSlotPush } from '../shared/activity/actpush.ts';
 import { afEggsRecord } from '../shared/activity/aprilremain.ts';
 import { type Listing } from './auction.ts';
+import { type PlayerRecord } from '../../core/store.ts';
+import { rcPushRechargeOk, rcWalletCommit } from '../shared/recharge/wallet.ts';
 import {
   b4DiJingBuy,
   b4MotaPreHurtQuit,
@@ -140,12 +142,18 @@ let pushAttrs = null as unknown as ServerDeps['pushAttrs'];
 let pushItemStock = null as unknown as ServerDeps['pushItemStock'];
 let pushRedPoint = null as unknown as ServerDeps['pushRedPoint'];
 let pushWalletAll = null as unknown as ServerDeps['pushWalletAll'];
-let rcCountOf = null as unknown as ServerDeps['rcCountOf'];
-let rcPushRechargeOk = null as unknown as ServerDeps['rcPushRechargeOk'];
-let rcWalletCommit = null as unknown as ServerDeps['rcWalletCommit'];
 let world = null as unknown as ServerDeps['world'];
 let zunXiangIds = null as unknown as ServerDeps['zunXiangIds'];
 let takeLastRawIds = null as unknown as ServerDeps['takeLastRawIds'];
+
+// ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
+
+/** 第 226 轮：玩家某 tempId 的现存量（给 recharge.ts 的 countOf 注入用）。 */
+function rcCountOf(p: PlayerRecord, tempId: string): number {
+  let n = 0;
+  for (const it of p.items ?? []) if (it.tempId === tempId) n += it.count;
+  return n;
+}
 
 const handlers: Record<number, Handler> = {
   // ---- 第 189 轮 Batch-B3c：道士 1061 任务/身份/称号（IdMsg{str=DaoShiRenWuData.id} → IdMsg）----
@@ -1332,9 +1340,6 @@ export function registerShop(deps: ServerDeps): void {
   pushItemStock = deps.pushItemStock;
   pushRedPoint = deps.pushRedPoint;
   pushWalletAll = deps.pushWalletAll;
-  rcCountOf = deps.rcCountOf;
-  rcPushRechargeOk = deps.rcPushRechargeOk;
-  rcWalletCommit = deps.rcWalletCommit;
   world = deps.world;
   zunXiangIds = deps.zunXiangIds;
   takeLastRawIds = deps.takeLastRawIds;

@@ -97,7 +97,7 @@ import { guildLogPayload, guildLongInfoPayload, guildLongReadyPayload, guildWarD
 import { cardsPayload, getCard, lvCostOf } from './modules/bag_equip/cards.ts';
 import { loadFundData } from './modules/shared/recharge/fund.ts';
 // 第 226 轮 / Batch 7B：充值钱包落账与充值成功推送搬进 modules/shared/recharge/wallet.ts（零行为）。
-import { rcPushRechargeOk, rcWalletCommit, setWalletPushAttrs } from './modules/shared/recharge/wallet.ts';
+import { setWalletPushAttrs } from './modules/shared/recharge/wallet.ts';
 import { springGifts, passRows } from './modules/recharge_gift/springgift.ts';
 import { signDaily, signTotal, dailyState, totalState, maxSignDay, today, qdDailyRows, qdTotalRows } from './modules/activity/signin.ts';
 import { getBox, rollBox } from './modules/shop/boxes.ts';
@@ -1540,13 +1540,6 @@ function b4Commit(ctx: Ctx, p: PlayerRecord, r: B4Result): void {
   for (const k of Object.keys(r.state ?? {})) (p as unknown as Record<string, unknown>)[k] = (r.state as Record<string, unknown>)[k];
   for (const k of r.clear ?? []) delete (p as unknown as Record<string, unknown>)[k];
   for (const pu of r.pushes ?? []) ctx.send(pu.id, pu.body, 0, 0);
-}
-
-/** 第 226 轮：玩家某 tempId 的现存量（给 recharge.ts 的 countOf 注入用）。 */
-function rcCountOf(p: PlayerRecord, tempId: string): number {
-  let n = 0;
-  for (const it of p.items ?? []) if (it.tempId === tempId) n += it.count;
-  return n;
 }
 
 /** 第 226 轮：登录 S2C_4 的首充三行三槽必须带玩家台账（否则重启后所有槽回到 -1，已买的又变未购）。 */
@@ -5239,9 +5232,6 @@ const serverDeps: ServerDeps = {
   dailyPush,
   pushRedPoint,
   pushWalletAll,
-  rcCountOf,
-  rcPushRechargeOk,
-  rcWalletCommit,
   zunXiangIds,
   takeLastRawIds: () => { const v = lastRawIds; lastRawIds = []; return v; },
   // ── Batch 2 / blacksmith：强化/锻造/分解/坐骑信息 ──

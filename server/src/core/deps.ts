@@ -109,12 +109,6 @@ export interface ServerDeps {
   pushRedPoint(ctx: Ctx): void;
   /** 推 wallet 四键（10001/10002 同值、10003/10004 同值）。 */
   pushWalletAll(ctx: Ctx, p: PlayerRecord, uuid?: number): void;
-  /** 玩家某 tempId 的现存数量（充值礼包 countOf 注入用）。 */
-  rcCountOf(p: PlayerRecord, tempId: string): number;
-  /** 本地模拟充值成功后的同步推送：475 → 478/1612 槽位 → 479 角标。 */
-  rcPushRechargeOk(ctx: Ctx, p: PlayerRecord, giftId: number): void;
-  /** 充值钱包落账：p.money/p.gold 实加 + 10001..10004 四键推送。 */
-  rcWalletCommit(ctx: Ctx, p: PlayerRecord, w?: { money?: number; gold?: number }): void;
   /** 尊享档位 id 列表（zunXiangData 表，进程内缓存）。 */
   zunXiangIds(): string[];
   /** 帧解析时捞到的原始 id 列表（无 req 体型的号靠它取参）；取出后清空 index 侧副本。 */
