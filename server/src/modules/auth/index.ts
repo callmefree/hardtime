@@ -4,7 +4,11 @@
 // 为什么最后迁：1/3 是进角色主链路，触达几乎所有 push API（属性/背包/任务/红点/场景），
 // 其余 13 个模块的 deps 先落地后，这里才能只补 authPlayer / enterRole 两个入口。
 // 迁移纪律：处理器体逐字搬运（共享能力经 register 注入、沿用原符号名），逻辑/数值/发包顺序未动。
-import { type Handler } from '../../core/types.ts';
+import { type Ctx, type Handler } from '../../core/types.ts';
+import { ATT } from '../../core/attrs.ts';
+import { applyExp, attrsOf } from '../../core/progress.ts';
+import { mpJoin } from '../../core/multiplayer.ts';
+import { equipListOf } from '../../core/playerview.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { type B4Result } from '../shared/misc/b4misc.ts';
@@ -12,20 +16,308 @@ import { dspBindInvite } from '../shared/misc/fwdsp.ts';
 import { getMap } from '../../core/maps.ts';
 import { pmCrossLogin41 } from '../shared/recharge/paymisc.ts';
 import { PLOT_MAP } from '../shared/task/plot.ts';
-import { isHot } from '../../core/proto.ts';
+import { blankResp, isHot } from '../../core/proto.ts';
 import { hgStartType } from '../shared/activity/returnactivity.ts';
 import { type PlayerRecord } from '../../core/store.ts';
-import { wvMapChangeRes } from '../shared/combat/worldview.ts';
+import { wvIdMsg, wvMapChangeRes } from '../shared/combat/worldview.ts';
+import { gjSettleExpired } from '../tuoguan/tuoguanstate.ts';
+import { cleanupSocial, friendIds } from '../social/logic.ts';
+import { today } from '../activity/signin.ts';
+import { strenBonus } from '../shared/equip/strengthen.ts';
+import { swAttrs, swPointsOf } from '../gm/shengwang.ts';
+import { combatAttrsOf } from '../shared/combat/combatstat.ts';
+import { talentPointsTotal } from '../skill_talent/talent.ts';
+import { csEyePets } from '../gm/charstate.ts';
+import { ssMailList } from '../shared/social/socialstate.ts';
+import { csInfo } from '../blacksmith/chenshan.ts';
+import { daTingRolePayload } from '../activity/qqhall.ts';
+import { shengHenListPayload } from '../bag_equip/shenghen.ts';
+import { a4RedInt4, a4SpringVer } from '../activity/a4push.ts';
+import { acRankPayload, acStatusPayload } from '../arena/arenacross.ts';
+import { ybInfoPayload, ybListPayload, ybRewardPayload } from '../skill_talent/yongbing.ts';
+import { qsPayload } from '../bag_equip/qshuanhua.ts';
+import { allRooms } from '../shared/room/rooms.ts';
+import { clearGuaJiInfo, clearGuaJiStop } from '../combat_scene/index.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
 let PLOT_HOME_MAP = null as unknown as ServerDeps['PLOT_HOME_MAP'];
 let ackCode = null as unknown as ServerDeps['ackCode'];
-let authPlayer = null as unknown as ServerDeps['authPlayer'];
+let liveCtxs = null as unknown as ServerDeps['liveCtxs'];
+let equipLvOf = null as unknown as ServerDeps['equipLvOf'];
+let pushFullPlayerSnapshot = null as unknown as ServerDeps['pushFullPlayerSnapshot'];
+let pushBuff = null as unknown as ServerDeps['pushBuff'];
+let pushExtend = null as unknown as ServerDeps['pushExtend'];
+let pushRedPoint = null as unknown as ServerDeps['pushRedPoint'];
+let broadcastArenaRank = null as unknown as ServerDeps['broadcastArenaRank'];
 let b4Commit = null as unknown as ServerDeps['b4Commit'];
 let ctxsOfPlayer = null as unknown as ServerDeps['ctxsOfPlayer'];
-let enterRole = null as unknown as ServerDeps['enterRole'];
 let noteColdStart = null as unknown as ServerDeps['noteColdStart'];
 let world = null as unknown as ServerDeps['world'];
+
+// ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
+
+const authPlayer = (p: PlayerRecord) => ({
+  lv: p.lv, race: p.race, vocation: p.vocation, sex: p.sex, id: p.id, name: p.name,
+  // r298 官服对齐（20261124-s1 S2C_1 实测）：官服 players[0].items[] 带全部已穿装备明细
+  //（bag 2/3，ItemInfo 完整形状：tempId/uuid/count/createTime/currIndex/currEquip/mainAttr/
+  // specificAttr 等，实例洗练值即官方真值），客户端登录时直接建 NetData 装备表。
+  // currEquipUse 官服未发（undefined→0）；piFuId 官服有（PFID00067，角色皮肤）；
+  // tbcLv=0、qsHuanHuaId 空串。
+  items: [...equipListOf(p, 2), ...equipListOf(p, 3)],
+  currEquipUse: 2,
+  piFuId: p.waiGuan?.using?.['2'] ?? '',
+  tbcLv: 0,
+  qsHuanHuaId: p.qsHuanHua?.using ?? '',
+});
+
+function enterRole(ctx: Ctx, id: string, uuid: number, opts?: { viaReconnect?: boolean }) {
+    const p = world.byId(id);
+    if (!p) {
+      ctx.log(`login for unknown role ${id}`);
+      return ctx.send(3, null, -4, uuid);
+    }
+    // v0.1 D3：角色归属校验 —— 当前连接必须先用 C2S_1/C2S_35 建立 accountId，
+    // 且只能进入该 accountId 名下的角色（防同进程内跨号enterRole）。
+    if (!ctx.accountId) {
+      ctx.log(`enter role ${id} denied: no account`);
+      return ctx.send(3, null, -4, uuid);
+    }
+    if (String(p.accountId ?? '') !== String(ctx.accountId)) {
+      ctx.log(`enter role ${id} denied: account ${ctx.accountId} != owner ${String(p.accountId ?? '-')}`);
+      return ctx.send(3, null, -4, uuid);
+    }
+    clearLoginTimers(ctx);
+    const sameRole = ctx.player?.id === p.id;
+    ctx.player = p;
+    ctx.viaReconnect = !!opts?.viaReconnect;
+    ctx.guaJiInfoServed = false;
+    if (ctx.viaReconnect) ctx.coldStartSeen = false;
+    // r315：离线到期先结算再继续登录（state=1 且已过 startMs+capMs ⇒ state=2，endMs=startMs+capMs）。
+    // 不做这步，`leftTime` 会算成负数、面板把「早已到点的托管」当成还在挂，且永远等不到停止定时器
+    //（定时器只在连接内存在，进程早退时已经没了）。
+    const gjExpire = gjSettleExpired(p, { now: Date.now() });
+    if (gjExpire.settled) {
+      world.save();
+      world.flushNow(); // r315 收尾：1→2（离线到期）同样是切换点，进服即落盘，别留 1s 窗口
+      ctx.log(`TUOGUAN offline settle endMs=${gjExpire.run.endMs} stats=${JSON.stringify(gjExpire.run.stats ?? {})} role=${p.id}`);
+    }
+    ctx.tuoGuanOn = gjExpire.run.state === 1;
+    // 第 223 轮：惰性清洗旧存档里的假好友/已删玩家 id（幂等，changed 才写盘）
+    const socialClean = cleanupSocial(p);
+    if (socialClean.changed) {
+      world.save();
+      ctx.log('SOCIAL CLEAN removed=' + socialClean.removed.join(','));
+    }
+    // 第 103 轮：连接坐标从存档坐标起算，保证 1426（我的位置）与 1427（目标坐标）同源；
+    // 客户端正常流程登录后立刻发 209 进图，此后以 201 下发的坐标为准。同连接重连（doResumeGame）保留实时坐标。
+    if (!sameRole || !Number.isFinite(ctx.px) || ctx.px <= 0) {
+      if (Number.isFinite(p.mapX) && Number(p.mapX) > 0) ctx.px = Number(p.mapX);
+      if (Number.isFinite(p.mapY) && Number(p.mapY) > 0) ctx.py = Number(p.mapY);
+    }
+    ctx.bagsAnswered.clear();
+    ctx.log(`enter role ${p.id} ${p.name}`);
+    // 签到：每天第一次登录 +1 天（同一天重连不重复计）
+    const tday = today();
+    if (p.lastLoginDay !== tday) {
+      p.loginDays = (p.loginDays ?? 0) + 1;
+      p.lastLoginDay = tday;
+      world.save();
+      ctx.log(`SIGN LOGIN day=${p.loginDays} (${tday})`);
+    }
+    ctx.send(3, {
+      ...(blankResp(3) ?? {}),
+      lv: p.lv, race: p.race, vocation: p.vocation, sex: p.sex,
+      vipLv: undefined, // r297 官服对齐：官服 S2C_3 wire 无 field7（vipLv），blankResp 显式 0 会被编码
+      // PlayerData.init 用 name.split(".") 取 [1] 作为显示名，所以必须带前缀段
+      id: p.id, name: `.${p.name}`,
+      // 第 260 轮：主线剧情战斗开关（gamepb.proto:75 int32 lookPlot = 19）。
+      // 客户端 LoadingUI/MainManager 判 lookPlot != 1 才进 PlotMainUI ⇒ 不下发就永远看不到剧情（第 259 轮取证：
+      // 全仓 grep lookPlot 命中 0）。1=播剧情、2=已看完（客户端 plotOver 自己也会把 Msg.lookPlot 本地置 2）。
+      lookPlot: Number(p.plotDone) === 2 ? 2 : 1,
+      // 属性必须按等级算（之前硬编码 100/50，导致 lv3 还显示 x/100）
+      attrs: (() => {
+        const r0 = applyExp(p, 0);
+        ctx.maxHp = r0.maxHp;
+        ctx.hp = Math.min(p.hp ?? r0.maxHp, r0.maxHp) || r0.maxHp;
+        // r310 官服口径：maxMp 是 lv 相关值（官服 lv16 = 1000；我方 lv149 = 1530），
+        // 旧代码把 currMp 硬夹到 100 ⇒ 开局蓝条只有 maxMp 的 6%，且技能消耗永远打不出去（官服 currMp=maxMp）。
+        ctx.mp = Math.min(p.mp ?? r0.maxMp, r0.maxMp) || r0.maxMp;
+        return [
+          ...attrsOf(r0, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }),
+          // 第 193 轮：12 个声望点数（net key 10011..10057）。登录 S2C_3 是客户端建 NetData 的
+          // 唯一入口，缺这组 key 时 ShengWangShopDlg 的进度条会一直显示 0，直到打怪掉声望才被 S2C_11 补上。
+          ...swAttrs(p),
+          { key: ATT.currHp, value: String(ctx.hp) },
+          { key: ATT.nuQi, value: '100' },
+          { key: ATT.currMp, value: String(ctx.mp) },
+          // 第 267 轮：net_speed 的量纲按客户端真实代码校准（client-js/NetDataManager 里 u/=100，
+          //   Thing.doAction 用「像素距离 / net_speed」当移动时长）⇒ 线上值 100 已经是「1 格/60ms」量级。
+          //   第 266 轮写的 6000/3000 等于瞬移（差两个数量级），这里降到 40（≈0.4 格/100ms，走得动但不飞）。
+          { key: ATT.speed, value: '40' },
+          // 第 267 轮：角色面板「伤害 x-y / 护甲 z」读的三键，装备真参与后才不是 0-0
+          ...combatAttrsOf(p),
+          { key: ATT.name, value: p.name },
+          // net_mountId(20054)：正在展示的坐骑，缺了角色就不会骑上去
+          { key: 20054, value: p.mountShowId ?? '' },
+          // 帮派：hasGuild() 就是判 net_guild_id(20002) 是否非空，缺了会当成没帮派
+          { key: 20002, value: p.guild?.id ?? '' },
+          { key: 20003, value: p.guild?.name ?? '' },
+          // 第 189 轮 Batch-B5：可用帮派贡献（262 学技能的花费判定读 net_guild_gongxian）。
+          { key: 20001, value: String(p.guild?.members?.find((m) => m.id === p.id)?.gongXian ?? 0) },
+          // 第 141 轮：幻化币（NetAttConst net_huanCoin=10023），HuanhuaView 的解锁/幻化消耗读它
+          { key: 10023, value: String(p.huanCoin ?? 0) },
+          // r322 Stage 2：天赋总点数（net_talent_point=20013）。S2C_3 是客户端建 NetData 的唯一入口，
+          // TalentManager.initTalentData 读 netData.getNumber(20013) 当 TotalTalentPointNum，
+          // 缺键/恒 0 ⇒ getAllTalentPNum()-spent() <= 0 ⇒ 加点按钮永久灰（天赋界面能开但点不动）。
+          { key: 20013, value: String(talentPointsTotal(p)) },
+        ];
+      })(),
+      backageNum: 60,
+      // r297 官服对齐：currencies 按官服键序全键下发（28 键，20261124-s1 S2C_3 实测）——
+      // 声望系键值走 swPointsOf 真台账；钱包 10002/10004/10201/10202；其余官服占位键补 0。
+      currencies: [
+        { key: 10011, value: String(swPointsOf(p, 10011)) },
+        { key: 10013, value: String(swPointsOf(p, 10013)) },
+        { key: 10056, value: '0' },
+        { key: 10012, value: String(swPointsOf(p, 10012)) },
+        { key: 10018, value: String(swPointsOf(p, 10018)) },
+        { key: 10057, value: '0' },
+        { key: 10015, value: String(swPointsOf(p, 10015)) },
+        { key: 10019, value: String(swPointsOf(p, 10019)) },
+        { key: 10055, value: '0' },
+        { key: 10020, value: String(swPointsOf(p, 10020)) },
+        { key: 10014, value: String(swPointsOf(p, 10014)) },
+        { key: 10054, value: '0' },
+        { key: 11005, value: '0' },
+        { key: 10061, value: '0' },
+        { key: 10060, value: '0' },
+        { key: 11004, value: '0' },
+        { key: 10039, value: '0' },
+        { key: 10062, value: '0' },
+        { key: 10034, value: '0' },
+        { key: ATT.money, value: String(p.money) },
+        { key: ATT.gold, value: String(p.gold) },
+        { key: 10201, value: String(p.wallets?.[10201] ?? 0) },
+        { key: 10040, value: '0' },
+        { key: 10065, value: '0' },
+        { key: 10036, value: '0' },
+        { key: 10037, value: '0' },
+        { key: 10202, value: String(p.wallets?.[10202] ?? 0) },
+        { key: 10066, value: '0' },
+      ],
+      mapId: String(p.mapId), mapX: p.mapX, mapY: p.mapY,
+      group: '', gm: process.env.RD_GM === "1" ? 1 : 0, buffs: [],
+      roleCreateTime: String(p.createdAt), serverId: 1,
+    }, 0, uuid);
+    // 第 189 轮：服务器时间同步 S2C_28（毫秒串）。客户端收到即 triggerByOpenDay/triggerByTimeQuJian，
+    // 开服天数、时段活动、限时商店都靠它，缺帧就得等别的推送才刷新。
+    ctx.send(28, wvIdMsg(), 0, 0);
+    // 第 189 轮 Batch-A2：召唤物（眼位宠物）视野 S2C_46。服务端目前没有召唤物实体，如实推一帧空列表
+    // （客户端 addEyePets 对 monsterMsgList for 0 次，是合法空态）。OLD 表连映射都没有，必须 isHot 拦。
+    if (isHot()) ctx.push(46, csEyePets([]), 0, 0);
+    // 第 189 轮 Batch-A3：邮件列表 S2C_156 YJListInfo。客户端 SocialManager.handleNewMailData 按 mailType
+    // 存 mailInfoMap（MailDlg 只从这里取数），登录补一帧，否则「新邮件」红点要等玩家手动打开邮件面板才出现。
+    // 两表同形；空箱不发（空 repeated 被 defaults:false 解成 undefined，客户端 concat 会崩）。
+    // 156：空邮箱不发（空 repeated 被 defaults:false 解成 undefined，客户端 concat 会崩）
+    if ((p.mails ?? []).length) ctx.send(156, ssMailList(1, p.mails ?? []), 0, 0);
+    // 沉山·衬衣等级/星级：S2C_3 的类型是 LoginPlayerRes，里面没有 chenyiLvStar 字段（客户端 initChenyi(t.chenyiLvStar)
+    // 在登录这一步恒为 undefined），真正生效的是 S2C_563 —— NetClient netFun[563] 调 ChenyiManager.updateChenyi(t)
+    // 并 emit CHENYI_ACTIVE，面板与红点都靠它。所以登录后补一帧 563。
+    {
+      const cs = csInfo(p);
+      ctx.send(563, { it1: cs.it1, it2: cs.it2 });
+    }
+    // ---- 第 189 轮 Batch-A4：登录补推的纯状态帧（红点/大厅/圣痕/春节版本号）----
+    // 1362 大厅角色奖励态：客户端 DaTingManager 对 S2C_1362 与 S2C_1363 共用同一 handler，
+    // getIsShowRed/getSingDataStatus 都靠 rewardData.list（空表会让 .find 返回 undefined 后取 .intValue 崩）。
+    if (isHot()) ctx.send(1362, daTingRolePayload(), 0, 0);
+    // 570 圣痕列表：客户端 ChenyiManager S2C_570 与 S2C_566 共用 dealMsg_566（e.list 必须有）。
+    if (isHot()) ctx.send(570, shengHenListPayload(p), 0, 0);
+    // 671/674 春节·情人签到红点：Int4StrMsg 四位分别对应签到/惊喜/祝福/兑换，数值取自真实台账
+    // （NewYearQianDao/NewYearDuiHuan 等的 buyNum 与已领次数），不造假红点。674 旧表无 resp，仅热更推。
+    ctx.send(671, a4RedInt4(p, false), 0, 0);
+    if (isHot()) ctx.send(674, a4RedInt4(p, true), 0, 0);
+    // 754 春节内容版本号：客户端 SpringManager.dealMsg_754 写 openVerNum=N.it，未推则活动面板全锁。
+    if (isHot()) ctx.send(754, a4SpringVer(), 0, 0);
+      // 跨服三人竞技场（第 127 轮）：登录补 961 榜 + 970 报名/次数/奖励态。
+      // ArenaCrossServerManager.isBaoMing 初值是 -1，ArenaCrossServerView 的 challenge 按钮据此判定
+      // 「未报名」，不推 970 会让已报名玩家永远被弹回报名面板。
+      // 旧表 proto/msgmap.json 里 961 / 970 / 1001 / 1003 / 1007 连 resp 类型都没有，
+      // 无条件推送会打 「!! encode S2C_xxx failed: no response type」（第 144 轮旧表冒烟抓到的噪声），故按表分流。
+    if (isHot()) {
+      ctx.send(961, acRankPayload(ctx, liveCtxs), 0, 0);
+      ctx.send(970, acStatusPayload(p.id, isHot()), 0, 0);
+      // 佣兵（第 128 轮）：面板顶部好友币/招募次数只由 S2C_1001 写入（ybFriendCoinMax 初值 0），
+      // 且 YongbingManager 的 _initMsg 闩要靠首帧 1001 触发客户端补发 1003/1007；
+      // 服务端登录就推 1001 + 1003 + 1007，进面板时数据已就位。
+      ctx.send(1001, ybInfoPayload(p), 0, 0);
+      ctx.send(1003, ybListPayload(p), 0, 0);
+      ctx.send(1007, ybRewardPayload(p), 0, 0);
+    }
+    // 全身幻化（第 143 轮）：客户端只在 ITEM_CHANGE 时发 C2S_699，打开面板本身不发请求，
+    // 所以登录必须补推一帧列表，否则 QuanShenHuanhua 的 qsHuanhuaInfos 是空 Map、面板全空。
+    // 旧表没有 WholeHuanHuaResp 类型（热更专属），只有热更表才推。
+    if (isHot()) ctx.send(699, qsPayload(p), 0, 0);
+    // 真实服在角色登录后立刻下发扩展数据；客户端收到 S2C_3 后马上发 8 次 C2S_8，
+    // 若 S2C_4 排在背包之后，背包初始化路径会因外观/技能数据缺失而崩溃。
+    // 运行时属性只能靠 S2C_11 写进客户端的 playerData.netData：
+    // 登录包 S2C_3.attrs 走的是 updateAttrData（只刷新数值字段），
+    // 而 setMount()/setDead() 读的是 netData，所以进图前补一帧。
+    // 顺序很关键：必须在 S2C_4（doEnterMap → 创建角色节点 → UserModelComp.setMount）之前送达。
+    ctx.send(11, {
+      id: p.id,
+      attrs: [
+        { key: 20054, value: p.mountShowId ?? '' }, // net_mountId：坐骑外观
+        { key: 5011, value: '0' },                  // net_dead
+        { key: 24, value: String(ctx.hp) },         // net_currHp
+        { key: 25, value: String(ctx.mp) },         // net_currMp
+      ],
+    }, 0, 0);
+    ctx.bagsAnswered.clear();
+    ctx.extPushed = false;
+    ctx.versionInfoPushed = false;
+    ctx.redAt = Date.now();
+    delete ctx.foodHeal;
+    pushFullPlayerSnapshot(ctx);
+    pushBuff(ctx, 'pvp_jianshang', -1);
+    pushExtend(ctx);
+    pushRedPoint(ctx);
+    if (opts?.viaReconnect && !ctx.roomId) {
+      const activeRoom = allRooms().find(
+        (r) => (r.launchedAt ?? 0) > 0 && r.mapId === String(p.mapId ?? '') && r.members.some((m) => m.id === p.id),
+      );
+      if (activeRoom) {
+        ctx.roomId = activeRoom.roomId;
+        ctx.log(`RECONNECT ROOM RESTORE ${activeRoom.roomId} map=${activeRoom.mapId} player=${p.id}`);
+      }
+    }
+    mpJoin(ctx);
+    broadcastArenaRank();
+    socialBroadcastOnline(p, true);
+}
+
+/**
+ * r314：清掉本次 enterRole 的 Stage 1/3 定时器（重入 enterRole / 断线时调用，防泄漏与串帧）。
+ * r315：一并清托管相关的两个定时器（`enterRole+8.5s` 的 404 主动推、上限到点自动停）。
+ * 注意**不**清 `guaJiInfoServed`：那是「本连接是否已回包」的事实，由 enterRole 显式复位。
+ */
+function clearLoginTimers(ctx: Ctx) {
+  if (ctx.pendingVerInfo) { clearTimeout(ctx.pendingVerInfo); ctx.pendingVerInfo = undefined; }
+  for (const t of ctx.pendingBatch ?? []) clearTimeout(t);
+  ctx.pendingBatch = undefined;
+  clearGuaJiInfo(ctx);
+  clearGuaJiStop(ctx);
+}
+
+// 第 224 轮：371 的待处理申请从内存 Map 改为存档台账 PlayerRecord.friendApplyIn（social.ts 统一读写），
+// 重启后 377 的 friendShenhelist 仍能看到待处理行；出向申请不重复落库，由对方台账反查避免双写漂移。
+/** 380 上下线：只发给把 p 当好友且当前在线的连接；intValue=FriendType.MyFriend=1。 */
+function socialBroadcastOnline(p: { id: string }, online: boolean): void {
+  for (const c of liveCtxs) {
+    if (!c.player || !friendIds(c.player).includes(p.id)) continue;
+    c.send(380, { ...(blankResp(380) ?? {}), strValue: p.id, intValue: 1, intValue2: online ? 1 : 0 }, 0, 0);
+  }
+}
 
 const handlers: Record<number, Handler> = {
   1344: (_d, ctx, uuid) => {
@@ -186,10 +478,15 @@ const handlers: Record<number, Handler> = {
 export function registerAuth(deps: ServerDeps): void {
   PLOT_HOME_MAP = deps.PLOT_HOME_MAP;
   ackCode = deps.ackCode;
-  authPlayer = deps.authPlayer;
+  liveCtxs = deps.liveCtxs;
+  equipLvOf = deps.equipLvOf;
+  pushFullPlayerSnapshot = deps.pushFullPlayerSnapshot;
+  pushBuff = deps.pushBuff;
+  pushExtend = deps.pushExtend;
+  pushRedPoint = deps.pushRedPoint;
+  broadcastArenaRank = deps.broadcastArenaRank;
   b4Commit = deps.b4Commit;
   ctxsOfPlayer = deps.ctxsOfPlayer;
-  enterRole = deps.enterRole;
   noteColdStart = deps.noteColdStart;
   world = deps.world;
   registerHandlers(handlers, 'modules/auth.ts');

@@ -13,7 +13,7 @@ import type { Ctx, ReqBody, SpawnPoint } from './types.ts';
 import type { TaskDef } from '../modules/shared/task/tasks.ts';
 import type { ItemRecord, MailRecord, PlayerRecord, World } from './store.ts';
 import type { RoomState } from '../modules/shared/room/rooms.ts';
-import type { CopyViewBody, CopyViewOpts } from '../modules/shared/fuben/copyscene.ts';
+import type { CopyViewBody } from '../modules/shared/fuben/copyscene.ts';
 import type { MonsterState } from './scene.ts';
 import type { FfAllocState } from '../modules/fuben_room/fubenflow.ts';
 import type { MotaPeer } from '../modules/shared/guild/mota.ts';
@@ -273,9 +273,4 @@ export interface ServerDeps {
   sceneOthers(ctx: Ctx, x: number, y: number): Ctx[];
   /** 技能蓝耗。 */
   skillMpCost(skillId: string): number;
-  // ── Batch 4B / auth 起用：登录/创角/断线重登的玩家摘要与进角色 ──
-  /** S2C_1/3 的 players[] 元素（lv/race/vocation/sex/id/name + 已穿装备明细）。 */
-  authPlayer(p: PlayerRecord): Record<string, unknown>;
-  /** 进角色（登录/创角/断线重登共用；viaReconnect 只影响重连分支）。 */
-  enterRole(ctx: Ctx, id: string, uuid: number, opts?: { viaReconnect?: boolean }): void;
 }

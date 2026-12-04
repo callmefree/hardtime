@@ -1697,3 +1697,7 @@ export function registerCombatScene(deps: ServerDeps): void {
   world = deps.world;
   registerHandlers(handlers, 'modules/combat_scene.ts');
 }
+
+// P5-1：clearGuaJiInfo/clearGuaJiStop 同时被 index（定时器）与 auth（clearLoginTimers）调用，
+// 以文件末尾 export 保持两个函数声明行逐字不变（与 wallet.ts 同一做法）。
+export { clearGuaJiInfo, clearGuaJiStop };
