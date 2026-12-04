@@ -3,10 +3,10 @@
 // 触发点是 onMonsterDead 的唯一怪物死亡出口。等级按累计点数阈值换算：
 // lv1 need=100 表示「到 100 点升 lv2」，lv4 need=20000 表示「到 20000 点升 lv5」。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './core/store.ts';
-import { getMonster } from './core/monsters.ts';
+import type { PlayerRecord } from '../../core/store.ts';
+import { getMonster } from '../../core/monsters.ts';
 
-const FILE = new URL('../data/config/ShengWangData.txt', import.meta.url).pathname;
+const FILE = new URL('../../../data/config/ShengWangData.txt', import.meta.url).pathname;
 const SEP = String.fromCharCode(96);
 const MAX_POINTS = 1_000_000_000;
 

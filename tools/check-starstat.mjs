@@ -35,7 +35,7 @@ function readRows(name) {
 if (UNIT) {
   const { STAR_MAX, PROGRESS_MAX, STAR_ITEM, starRow, starRowCount, starCostOf, starNext } = await import('../server/src/modules/gm/starup.ts');
   const { jhzWindow, jhzPayload } = await import('../server/src/modules/activity/jiheyuanzheng.ts');
-  const { attrStatOfRune, attrStatPayload } = await import('../server/src/attrstat.ts');
+  const { attrStatOfRune, attrStatPayload } = await import('../server/src/modules/gm/attrstat.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
 

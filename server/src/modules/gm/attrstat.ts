@@ -16,7 +16,7 @@
 // repeated attrs 恒给 >=1 行——protobufjs defaults:false 下空 repeated 会被编码成 undefined，
 // 客户端 e.attrs.length 会直接 TypeError。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './core/store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
 
@@ -31,7 +31,7 @@ function readTable(name: string): Row[] {
   if (hit) return hit;
   let rows: Row[] = [];
   try {
-    const txt = readFileSync(new URL('../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const txt = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     const lines = txt.split('\n').filter((l) => l.length > 0);
     const head = (lines[0] ?? '').split(SEP);
     rows = lines.slice(2).map((line) => {

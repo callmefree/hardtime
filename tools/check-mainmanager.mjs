@@ -22,7 +22,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- 纯逻辑单测 ----
 if (UNIT) {
-  const { qsHuanHuaPayload, dreamPanelPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } = await import('../server/src/mainmanager.ts');
+  const { qsHuanHuaPayload, dreamPanelPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } = await import('../server/src/modules/gm/mainmanager.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const { hjBoxConst, hjParseStr2List } = await import('../server/src/hjx.ts');

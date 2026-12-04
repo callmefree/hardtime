@@ -208,7 +208,7 @@ const FAMILIES = [
     ids: [114, 115, 116, 117, 118, 119, 122],
     why: '客户端 NetClient 把这七号分别接到 onSingAttrChanged（114 吟唱）、resetCd（115 批量重置 CD）、onExpendChanged（116 消耗）、onCDChanged（117 冷却变更）、onDragonSkillPath（118 龙技能路径 PathReq）、onIgnoreCondition（119 无视条件）、onIgnoreHP（122 无视血量）。' +
       '服务端与配置侧**没有任何产生这些状态的来源**：server/src/*.ts 与 server/data/config 里 singChange / expendChange / ignoreCondition / ignoreHP 全部 0 命中（grep 实测），' +
-      'skillcd.ts 的台账只有单技能剩余毫秒，没有 115 的批量重置语义；118 的消费端已具备——第 264 轮复核发现 server/src/charstate.ts:485 的 csDragonSkillPath 已存在（PathReq 形状校验，目前只有 tools/check-charstate.mjs 调用），缺的是「谁在什么时候飞」这个产生源，本服无龙骑飞行玩法。',
+      'skillcd.ts 的台账只有单技能剩余毫秒，没有 115 的批量重置语义；118 的消费端已具备——第 264 轮复核发现 server/src/modules/gm/charstate.ts:485 的 csDragonSkillPath 已存在（PathReq 形状校验，目前只有 tools/check-charstate.mjs 调用），缺的是「谁在什么时候飞」这个产生源，本服无龙骑飞行玩法。',
     need: '技能改造系统本体：改造道具或天赋来源 + 改造效果表 + 玩家改造记录（吟唱缩短/消耗改变/CD 重置/无视条件/无视血量），以及龙技能的路径数据。',
     after: '解锁 7 个 S2C 下发点；在此之前这 7 号保持沉默即正确（客户端消费处都有 t&& 守卫，不发不会崩）。'
   },

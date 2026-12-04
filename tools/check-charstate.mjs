@@ -14,7 +14,7 @@
 import { readFileSync } from 'node:fs';
 import protobuf from 'protobufjs';
 
-const m = await import('../server/src/charstate.ts');
+const m = await import('../server/src/modules/gm/charstate.ts');
 const HOT = protobuf.loadSync('proto/hot/gamepb.proto');
 const OLD = protobuf.loadSync('proto/gamepb.proto');
 const MAP_HOT = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8')).resp;

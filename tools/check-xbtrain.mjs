@@ -35,7 +35,7 @@ if (UNIT) {
   const {
     xbAwards, xbRowCounts, xbCurDay, xbTargetPayload, xbSupplyPayload, xbGiftPayload,
     xbSponsorPayload, xbConsumePayload, xbInfoPayload, xbLoginPayloads, xbAction,
-  } = await import('../server/src/xbtrain.ts');
+  } = await import('../server/src/modules/gm/xbtrain.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const counts = xbRowCounts();

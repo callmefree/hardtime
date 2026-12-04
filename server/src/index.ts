@@ -210,7 +210,7 @@ import {
 import { fbFreeConsume, fbFreeGate, fbFreeGrant, fbFreeRows } from './fbfree.ts';
 import { rpBody } from './modules/activity/redpoint.ts';
 // 第 193 轮：声望（MonsterData.shengWang 击杀掉落 + ShengWangData 等级阈值；登录 shengWangLv / S2C_225）
-import { swAdd, swApplyKill, swAttrs, swPointsOf, swReset, swRows } from './shengwang.ts';
+import { swAdd, swApplyKill, swAttrs, swPointsOf, swReset, swRows } from './modules/gm/shengwang.ts';
 // 第 194 轮 M1-a：31 陷阱台账 / 120 技能 CD 台账 / 429 猎人补给横幅
 import { tpAdd, tpList } from './trappush.ts';
 import { scOnCast, scRemaining, scReset, scSet } from './modules/skill_talent/skillcd.ts';
@@ -255,7 +255,7 @@ import { alipayActivitiesPayload, alipayPcRewardPayload, dxActivitiesPayload, wx
 import { adReceiptPayload, alipayClaim, alipayPcClaim, dxDesktopClaim, wxClubClaim, wxInviteBind, zunxiangPayload as zunxiangListPayload } from './modules/shop/platad.ts';
 import { dspAwardsOf, dspBindInvite, dspChooseVocation, dspDaoshiClaim, dspDaoshiPayload, dspDaoshiProgressPushes, dspDaoshiRowPayload, dspFuliClaim, dspFuliPayload, dspInviteCode, dspInviteCodeValid, dspInvitePayload, dspInvitedCountOf, dspResolveCode } from './fwdsp.ts';
 import { prizeIdPayload, zhuanPanPayload, zhuanPanResetPayload } from './modules/activity/springprize.ts';
-import { dreamPanelPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } from './mainmanager.ts';
+import { dreamPanelPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } from './modules/gm/mainmanager.ts';
 import { corraActivatePayload, corraCarryPayload, corraListPayload, daTingRolePayload } from './modules/activity/qqhall.ts';
 import { afBody, afDrawApply, afDrawPlan, afLeijiClaim, afReset, afStarApply, afStarPlan, afStateOf } from './modules/activity/aprilfools.ts';
 import { xunBaoPayload as elevenXunBaoPayload } from './modules/activity/elevenxunbao.ts';
@@ -342,9 +342,9 @@ import { hofClaim, hofInfoPayload, hofPayload, hofViewPayload } from './hof.ts';
 import { spRename, spSelect, spTalentSet } from './modules/skill_talent/skillpreset.ts';
 // 第 176 轮：限时礼包 TimeGift 601 / 602 / 603 / 604
 import { tgLoginPayloads, tgNormalPayload, tgSpecialPayload, tgVotClaim, tgVotInfo, tgVotRowFor } from './modules/recharge_gift/timegift.ts';
-import { xbAction, xbInfoPayload, xbLoginPayloads } from './xbtrain.ts';
+import { xbAction, xbInfoPayload, xbLoginPayloads } from './modules/gm/xbtrain.ts';
 // 第 178 轮：装备升星 71 / 符文属性统计 990 / 集结远征开放态 1461（三个号都只在热更表里）
-import { attrStatPayload } from './attrstat.ts';
+import { attrStatPayload } from './modules/gm/attrstat.ts';
 import { jhzPayload } from './modules/activity/jiheyuanzheng.ts';
 import { STAR_MAX, starCostOf, starNext } from './modules/gm/starup.ts';
 import {
@@ -583,7 +583,7 @@ import { bcParse, gouExpPayload, gouLootPayload, gouParseUpgrade, gouPayload, go
 // 第 189 轮 Batch-B1：13 个 C2S 缺口号的纯逻辑（归一化 / 校验 / 载荷形状 / 表访问）
 import { gmParseCommand, gmCommandAllow, gmKnownCommands, gmAllowed, gmEquipTabValid, gmNameCheck, gmNameTypeValid, gmGiftCodeCheck, gmFeedbackCheck, gmFeedbackTypeValid, gmLockToggleReq, gmMoveParse, gmMoveApply, gmCardCollectState, gmDecomposeItems, gmDeathSnapshot, gmAuctionServerIds, gmBossStatus, gmSweepCheck } from './gmisc.ts';
 // 第 189 轮 Batch-A2：15 个角色状态 / 技能状态构造器（本轮接 46/72/86/90/113）
-import { csAttrStatistics, csCardAttrEntries, csCardItemList, csCardSj, csEyePets, csReleaseCondSkill, csStrengthVerList } from './charstate.ts';
+import { csAttrStatistics, csCardAttrEntries, csCardItemList, csCardSj, csEyePets, csReleaseCondSkill, csStrengthVerList } from './modules/gm/charstate.ts';
 // 第 189 轮 Batch-A3：13 个「客户端有消费者但服务端不发」的 S2C 缺口载荷构造器
 import { ssBossRefresh, ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildBossRefresh, ssGuildInvitesOf, ssGuildJoinResult, ssGuildPostSignal, ssGuaJiLog, ssGuaJiStatistics, ssMailList, ssMemberRankChange, ssTvBroadcast } from './socialstate.ts';
 import { savefixStartup } from './core/savefix.ts';

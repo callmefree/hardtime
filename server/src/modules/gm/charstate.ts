@@ -37,7 +37,7 @@ function table(name: string): Tbl {
   const cols = new Map<string, number>();
   const rows: string[][] = [];
   try {
-    const text = readFileSync(new URL('../data/config/' + name + '.txt', import.meta.url), 'utf8');
+    const text = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8');
     const all = text.split(NL);
     (all[0] || '').split(SEP).forEach((h, i) => cols.set(h.trim(), i));
     for (let i = 2; i < all.length; i++) {

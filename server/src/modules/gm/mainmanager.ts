@@ -21,8 +21,8 @@
  *     的低层数（HuanjingPassRewardData type=1/3/5 ceng=1），避免 updateHuanJingModel 空指针。
  *  4. 1368 回显请求 d?.it（IntMsg.it），不是 ackCode；客户端直接读 t.it。
  */
-import { qsPayload } from './modules/bag_equip/qshuanhua.ts';
-import { hjBoxConst, hjParseStr2List } from './hjx.ts';
+import { qsPayload } from '../bag_equip/qshuanhua.ts';
+import { hjBoxConst, hjParseStr2List } from '../../hjx.ts';
 
 /**
  * 699 全身幻化列表的**无玩家兜底**（第 143 轮起 699 handler 直接用 qshuanhua.ts 的 qsPayload(p)，
