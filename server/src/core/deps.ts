@@ -107,12 +107,8 @@ export interface ServerDeps {
   // ── Batch 2 / blacksmith 起用：强化/锻造/分解/坐骑信息 ──────────────────────────
   /** 冷启动提示（source 区分入口：1344 主界面 / lookPlot 查看他人）。 */
   noteColdStart(ctx: Ctx, source: '1344' | 'lookPlot'): void;
-  /** 锻造回显：把当前装备的锻造/继承状态推回客户端。 */
-  pushForgeEcho(ctx: Ctx, p: PlayerRecord, it: ItemRecord, uuid?: number): void;
   /** 坐骑信息推送（S2C 号与时序由 index.ts 决定）。 */
   pushMountInfo(ctx: Ctx, p: PlayerRecord, uuid?: number): void;
-  /** 强化总览载荷（S2C_72）。 */
-  strengthVerPayload(p: PlayerRecord): Record<string, unknown>;
   // ── Batch 2 / skill_talent 起用：技能列表与场景扇出 ──────────────────────────────
   /** 跨服展示用 ViewPlayer（playerMsg.serverId 统一成 sN 形态）。 */
   hjViewPlayer(p: PlayerRecord): unknown;

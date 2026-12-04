@@ -9,7 +9,7 @@ import { registerGm } from './modules/gm/index.ts';
 import { registerSocial } from './modules/social/index.ts';
 import { registerMisc } from './modules/misc/index.ts';
 import { registerShop } from './modules/shop/index.ts';
-import { registerBlacksmith, strengthLvOf } from './modules/blacksmith/index.ts';
+import { registerBlacksmith, strengthLvOf, strengthVerPayload } from './modules/blacksmith/index.ts';
 import { registerSkillTalent, loginSkillList } from './modules/skill_talent/index.ts';
 import { registerBagEquip } from './modules/bag_equip/index.ts';
 import { registerGuildHandlers } from './modules/guild/index.ts';
@@ -2054,26 +2054,7 @@ function pushMoneyAll(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
   pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }, { key: 10002, value: String(p.money) }], uuid);
 }
 
-/**
- * r322 Stage 1（P1-3）：铁匠铺 54/61/67/68/69 改完统一「回推这一件 + 回推属性」。
- *
- * 改前这些号只回业务帧（54 StrengSuitInfo / 61 ForgeResp / 67 ReforgeResp / 68 LeapResp / 69）：
- *   · 不推 S2C_10 ⇒ 背包/穿戴格里的 itemLv/zhanli/mainAttr 仍是改前的旧快照，要等下次登录才对；
- *   · 不推属性 ⇒ 角色面板的 20024 战力与 3016 装等停在旧值（真机表现为「强化了战力不涨」）。
- * 这里统一一份：`addList` 带 `withTar` 的实例真值 + `attrsOf`（含 streng/equipLv/zhanli）。
- */
-function pushForgeEcho(ctx: Ctx, p: PlayerRecord, it: ItemRecord, uuid = 0): void {
-  const bag = Number(it.bag ?? 3);
-  const slot = Number(it.slot ?? 0);
-  ctx.send(10, {
-    addList: [bagItemInfoOf(it, bag, slot, p.createdAt, { withTar: true })],
-    delList: [], uptList: [], operate: 1,
-  }, 0, uuid);
-  pushAttrs(ctx, p.id, attrsOf(applyExp(p, 0), {
-    money: p.money, gold: p.gold, equipLv: equipLvOf(p), zhanli: zhanliOf(p),
-    stren: strenBonus(p.strengLvs, equipUseBags(p)),
-  }), uuid);
-}
+
 // r301 官服货币包锚点：官服杀怪掉钱推的 S2C_15 是「28 键全包」（20261124-s1 段1 x2041 帧、
 // 每键 x2041 同序 = S2C_3 currencies 键序），不是单键增量。杀怪掉钱路径用它对齐帧形状。
 function pushCurrencyPack(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
@@ -3866,13 +3847,7 @@ function equipLvOf(p: PlayerRecord): number {
 
 // ---- r314 Stage 1 / Stage 3：冷启动 49 门控与登录批推送（口径见 docs/official-login-bootstrap.md）----
 
-/** r314 Stage 3：StrengthVerList 载荷（72 请求回包与登录批共用，单一事实源）。 */
-function strengthVerPayload(p: PlayerRecord) {
-  const equips = p.items
-    .filter((it) => it.bag === 2 || it.bag === 3)
-    .map((it) => bagItemInfoOf(it, it.bag ?? 3, it.slot ?? 0, p.createdAt, { forList: true }));
-  return csStrengthVerList({ playerId: p.id, strengLvs: p.strengLvs, equips });
-}
+
 
 /**
  * r314 Stage 1：冷启动（本连接出现过 C2S_1344）时排定 S2C_49 VersionInfo。
@@ -4566,9 +4541,7 @@ const serverDeps: ServerDeps = {
   // ── Batch 2 / blacksmith：强化/锻造/分解/坐骑信息 ──
   noteColdStart,
   // ── Batch 4B / auth：登录/创角/断线重登 ──
-  pushForgeEcho,
   pushMountInfo,
-  strengthVerPayload,
   // ── Batch 2 / skill_talent：技能行与场景扇出 ──
   hjViewPlayer,
   scenePeersOf,

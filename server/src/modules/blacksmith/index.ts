@@ -79,17 +79,45 @@ let equipLvOf = null as unknown as ServerDeps['equipLvOf'];
 let noteColdStart = null as unknown as ServerDeps['noteColdStart'];
 let pushAttrs = null as unknown as ServerDeps['pushAttrs'];
 let pushBag0 = null as unknown as ServerDeps['pushBag0'];
-let pushForgeEcho = null as unknown as ServerDeps['pushForgeEcho'];
 let pushItemStock = null as unknown as ServerDeps['pushItemStock'];
 let pushMoneyAll = null as unknown as ServerDeps['pushMoneyAll'];
 let pushMountInfo = null as unknown as ServerDeps['pushMountInfo'];
-let strengthVerPayload = null as unknown as ServerDeps['strengthVerPayload'];
 let world = null as unknown as ServerDeps['world'];
 
 // ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
 
 function strengthLvOf(p: PlayerRecord, weidu: number, part: number): number {
   return p.strengLvs?.[`${weidu}:${part}`] ?? 0;
+}
+
+// ── P5-4 S2/S3：从 index.ts 下沉（逐字搬运，共享依赖经 register 注入）──
+
+/**
+ * r322 Stage 1（P1-3）：铁匠铺 54/61/67/68/69 改完统一「回推这一件 + 回推属性」。
+ *
+ * 改前这些号只回业务帧（54 StrengSuitInfo / 61 ForgeResp / 67 ReforgeResp / 68 LeapResp / 69）：
+ *   · 不推 S2C_10 ⇒ 背包/穿戴格里的 itemLv/zhanli/mainAttr 仍是改前的旧快照，要等下次登录才对；
+ *   · 不推属性 ⇒ 角色面板的 20024 战力与 3016 装等停在旧值（真机表现为「强化了战力不涨」）。
+ * 这里统一一份：`addList` 带 `withTar` 的实例真值 + `attrsOf`（含 streng/equipLv/zhanli）。
+ */
+function pushForgeEcho(ctx: Ctx, p: PlayerRecord, it: ItemRecord, uuid = 0): void {
+  const bag = Number(it.bag ?? 3);
+  const slot = Number(it.slot ?? 0);
+  ctx.send(10, {
+    addList: [bagItemInfoOf(it, bag, slot, p.createdAt, { withTar: true })],
+    delList: [], uptList: [], operate: 1,
+  }, 0, uuid);
+  pushAttrs(ctx, p.id, attrsOf(applyExp(p, 0), {
+    money: p.money, gold: p.gold, equipLv: equipLvOf(p), zhanli: zhanliOf(p),
+    stren: strenBonus(p.strengLvs, equipUseBags(p)),
+  }), uuid);
+}
+/** r314 Stage 3：StrengthVerList 载荷（72 请求回包与登录批共用，单一事实源）。 */
+function strengthVerPayload(p: PlayerRecord) {
+  const equips = p.items
+    .filter((it) => it.bag === 2 || it.bag === 3)
+    .map((it) => bagItemInfoOf(it, it.bag ?? 3, it.slot ?? 0, p.createdAt, { forList: true }));
+  return csStrengthVerList({ playerId: p.id, strengLvs: p.strengLvs, equips });
 }
 
 const handlers: Record<number, Handler> = {
@@ -1019,14 +1047,12 @@ export function registerBlacksmith(deps: ServerDeps): void {
   noteColdStart = deps.noteColdStart;
   pushAttrs = deps.pushAttrs;
   pushBag0 = deps.pushBag0;
-  pushForgeEcho = deps.pushForgeEcho;
   pushItemStock = deps.pushItemStock;
   pushMoneyAll = deps.pushMoneyAll;
   pushMountInfo = deps.pushMountInfo;
-  strengthVerPayload = deps.strengthVerPayload;
   world = deps.world;
   registerHandlers(handlers, 'modules/blacksmith.ts');
 }
 
 // P5-1：index 仍需调用，文件末尾 export 保持函数声明行逐字不变。
-export { strengthLvOf };
+export { strengthLvOf, strengthVerPayload };
