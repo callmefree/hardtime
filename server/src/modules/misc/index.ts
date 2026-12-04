@@ -18,10 +18,25 @@ let addItemToBag = null as unknown as ServerDeps['addItemToBag'];
 let consumeItems = null as unknown as ServerDeps['consumeItems'];
 let countItem = null as unknown as ServerDeps['countItem'];
 let grantSignItems = null as unknown as ServerDeps['grantSignItems'];
-let krChallengeReqOf = null as unknown as ServerDeps['krChallengeReqOf'];
 let pushItemStock = null as unknown as ServerDeps['pushItemStock'];
 let springGrantAwards = null as unknown as ServerDeps['springGrantAwards'];
 let world = null as unknown as ServerDeps['world'];
+
+// ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
+
+/** 第 97 轮：1907/1909/1915 共用 —— 把 GrillTiaoZhanTeam 的 teamInfo 拆成布阵成员（intValue=技能方案序号，strValue=玩家/佣兵 id） */
+function krChallengeReqOf(d: any) {
+  const list = (d?.teamInfo ?? []) as Array<{ intValue?: number; strValue?: string }>;
+  return {
+    team: list
+      .map((x) => ({ playerId: String(x.strValue ?? ''), skillIdx: Number(x.intValue ?? 0) }))
+      .filter((x) => x.playerId.length > 0),
+    id: String(d?.id ?? ''),
+    type: Number(d?.type ?? 0),
+    // HOT proto 里是大写 D（string yingDiId = 4），写成 yingdiId 会被 protobufjs 静默丢掉
+    yingdiId: String(d?.yingDiId ?? d?.yingdiId ?? ''),
+  };
+}
 
 const handlers: Record<number, Handler> = {
   1541: (_d, ctx, uuid) => {
@@ -695,7 +710,6 @@ export function registerMisc(deps: ServerDeps): void {
   consumeItems = deps.consumeItems;
   countItem = deps.countItem;
   grantSignItems = deps.grantSignItems;
-  krChallengeReqOf = deps.krChallengeReqOf;
   pushItemStock = deps.pushItemStock;
   springGrantAwards = deps.springGrantAwards;
   world = deps.world;

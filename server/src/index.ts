@@ -1451,20 +1451,6 @@ function pushItemStock(ctx: Ctx, p: PlayerRecord, tempId: string) {
   ctx.send(10, { addList, delList, uptList, operate: 2 }, 0, 0);
 }
 
-/** 第 97 轮：1907/1909/1915 共用 —— 把 GrillTiaoZhanTeam 的 teamInfo 拆成布阵成员（intValue=技能方案序号，strValue=玩家/佣兵 id） */
-function krChallengeReqOf(d: any) {
-  const list = (d?.teamInfo ?? []) as Array<{ intValue?: number; strValue?: string }>;
-  return {
-    team: list
-      .map((x) => ({ playerId: String(x.strValue ?? ''), skillIdx: Number(x.intValue ?? 0) }))
-      .filter((x) => x.playerId.length > 0),
-    id: String(d?.id ?? ''),
-    type: Number(d?.type ?? 0),
-    // HOT proto 里是大写 D（string yingDiId = 4），写成 yingdiId 会被 protobufjs 静默丢掉
-    yingdiId: String(d?.yingDiId ?? d?.yingdiId ?? ''),
-  };
-}
-
 /** Batch-B3a：消耗类协议（744/761）扣道具前的 0 号背包快照，扣完拿它推 S2C_10 增量 */
 function springBag0Snapshot(p: PlayerRecord, tempId: string): Array<{ uuid: string; count: number; slot?: number }> {
   if (!tempId) return [];
@@ -5238,7 +5224,6 @@ const serverDeps: ServerDeps = {
   motaTickNotice,
   grantSignItems,
   springGrantAwards,
-  krChallengeReqOf,
   broadcastGuildState,
   claimMail,
   ctxsOfPlayer,

@@ -78,8 +78,6 @@ export interface ServerDeps {
   grantSignItems(ctx: Ctx, p: PlayerRecord, row: { items: [string, number][] }): void;
   /** 活动发奖（exp/money/gold/道具混发），返回实际发放明细串。 */
   springGrantAwards(ctx: Ctx, list: Array<{ tempId: string; count: number }>): string[];
-  /** 跨服挑战请求体归一化（teamInfo/id/type/yingDiId）。 */
-  krChallengeReqOf(d: unknown): { team: Array<{ playerId: string; skillIdx: number }>; id: string; type: number; yingdiId: string };
 
   // ── Batch 1 / social 起用：公会扇出、邮件领取、多端连接、查看他人 ────────────────
   /** 公会状态扇出（S2C_233/250 等），trigger 是发起者连接（不会重复发给自己）。 */
