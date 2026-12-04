@@ -125,8 +125,6 @@ export interface ServerDeps {
   // ── Batch 2 / skill_talent 起用：技能列表与场景扇出 ──────────────────────────────
   /** 跨服展示用 ViewPlayer（playerMsg.serverId 统一成 sN 形态）。 */
   hjViewPlayer(p: PlayerRecord): unknown;
-  /** 登录与技能升级共用的技能行（S2C_193 SkillsMsg 的 skillList）。 */
-  loginSkillList(p: PlayerRecord): Array<Record<string, unknown>>;
   /** 同一场景的在线连接（含自己）；用于场景内广播，调用方自己判 c !== ctx。 */
   scenePeersOf(ctx: Ctx): Ctx[];
   // ── Batch 3A / bag_equip 起用：背包维度、外观/掉落/任务扇出、宝石事务回滚 ─────────

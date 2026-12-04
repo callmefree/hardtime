@@ -10,7 +10,7 @@ import { registerSocial } from './modules/social/index.ts';
 import { registerMisc } from './modules/misc/index.ts';
 import { registerShop } from './modules/shop/index.ts';
 import { registerBlacksmith, strengthLvOf } from './modules/blacksmith/index.ts';
-import { registerSkillTalent } from './modules/skill_talent/index.ts';
+import { registerSkillTalent, loginSkillList } from './modules/skill_talent/index.ts';
 import { registerBagEquip } from './modules/bag_equip/index.ts';
 import { registerGuildHandlers } from './modules/guild/index.ts';
 import { registerRechargeGift } from './modules/recharge_gift/index.ts';
@@ -1775,23 +1775,6 @@ function ensureVocationSkills(p: PlayerRecord): void {
   // 老存档（被上一版 unshift 过的）会把 10000 排在队首，登录时挪到末尾一次，保证载荷顺序稳定。
   const at = p.skills.findIndex((s) => String(s?.id) === '10000');
   if (at >= 0 && at !== p.skills.length - 1) p.skills.push(p.skills.splice(at, 1)[0]);
-}
-
-/**
- * S2C_193 `SkillsMsg` 的技能行（登录 pushSkills 与 r322 Stage 2 的 C2S_182 升级回包共用一份）。
- * `type=1` 是客户端的「可自动施放」标记（SkillManager.checkSKillIsAuto 判 type==1）；
- * `cdTime` 按 skillcd 台账填真实剩余毫秒（客户端 initSkill 直接加到 cdEndTime）。
- */
-function loginSkillList(p: PlayerRecord) {
-  return (p.skills ?? []).map((s) => ({
-    id: String(s.id),
-    lv: Number(s.lv ?? 1),
-    exp: 0,
-    talentPoint: 0,
-    type: 1,
-    cdTime: scRemaining(p, String(s.id), Number(s.lv ?? 1)),
-    releaseNum: 1,
-  }));
 }
 
 /** 学会 1 级技能并把技能放进快捷栏。必须在 S2C_4 建好主界面之后推，否则 UI 读到的是空表。 */
@@ -5240,7 +5223,6 @@ const serverDeps: ServerDeps = {
   strengthVerPayload,
   // ── Batch 2 / skill_talent：技能行与场景扇出 ──
   hjViewPlayer,
-  loginSkillList,
   scenePeersOf,
   // ── Batch 3A / bag_equip：背包维度/外观/掉落/任务/宝石回滚 ──
   BAG_IDS,

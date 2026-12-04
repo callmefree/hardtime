@@ -7,6 +7,8 @@
 import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
+import { type PlayerRecord } from '../../core/store.ts';
+import { scRemaining } from './skillcd.ts';
 import { introPayload, markConfirm, panelPush } from './jobskin.ts';
 import { hjParseProgram, trIsCollected } from '../shared/activity/miscact.ts';
 import { mpRoster } from '../../core/multiplayer.ts';
@@ -91,12 +93,30 @@ let consumeItems = null as unknown as ServerDeps['consumeItems'];
 let countItem = null as unknown as ServerDeps['countItem'];
 let ctxsOfPlayer = null as unknown as ServerDeps['ctxsOfPlayer'];
 let hjViewPlayer = null as unknown as ServerDeps['hjViewPlayer'];
-let loginSkillList = null as unknown as ServerDeps['loginSkillList'];
 let pushAttrs = null as unknown as ServerDeps['pushAttrs'];
 let pushItemStock = null as unknown as ServerDeps['pushItemStock'];
 let pushMoneyAll = null as unknown as ServerDeps['pushMoneyAll'];
 let scenePeersOf = null as unknown as ServerDeps['scenePeersOf'];
 let world = null as unknown as ServerDeps['world'];
+
+// ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
+
+/**
+ * S2C_193 `SkillsMsg` 的技能行（登录 pushSkills 与 r322 Stage 2 的 C2S_182 升级回包共用一份）。
+ * `type=1` 是客户端的「可自动施放」标记（SkillManager.checkSKillIsAuto 判 type==1）；
+ * `cdTime` 按 skillcd 台账填真实剩余毫秒（客户端 initSkill 直接加到 cdEndTime）。
+ */
+function loginSkillList(p: PlayerRecord) {
+  return (p.skills ?? []).map((s) => ({
+    id: String(s.id),
+    lv: Number(s.lv ?? 1),
+    exp: 0,
+    talentPoint: 0,
+    type: 1,
+    cdTime: scRemaining(p, String(s.id), Number(s.lv ?? 1)),
+    releaseNum: 1,
+  }));
+}
 
 const handlers: Record<number, Handler> = {
   // 2097 切换伙伴出战方案（IntStrMsg{intValue 方案序号, strValue 伙伴id}，HOT 无 resp → 只回 code）。
@@ -744,7 +764,6 @@ export function registerSkillTalent(deps: ServerDeps): void {
   countItem = deps.countItem;
   ctxsOfPlayer = deps.ctxsOfPlayer;
   hjViewPlayer = deps.hjViewPlayer;
-  loginSkillList = deps.loginSkillList;
   pushAttrs = deps.pushAttrs;
   pushItemStock = deps.pushItemStock;
   pushMoneyAll = deps.pushMoneyAll;
