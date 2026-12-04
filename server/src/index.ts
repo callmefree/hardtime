@@ -5219,21 +5219,9 @@ const PLOT_HOME_MAP = 'm1001';
 const serverDeps: ServerDeps = {
   world,
   liveCtxs,
-  send: (ctx, msgId, body, code = 0, uuid = 0) => ctx.send(msgId, body, code, uuid),
-  push: (ctx, msgId, body, code = 0, uuid = 0) => ctx.push(msgId, body, code, uuid),
-  ack: (ctx, msgId, uuid = 0) => ctx.ack(msgId, uuid),
   pushAttrs,
   enterMapAt,
-  addItems: addItemToBag,
-  addItemsBag0: addItemToBag0,
-  pushMoney: pushMoneyAll,
   broadcastRoom,
-  broadcast(msgId, body, filter) {
-    let n = 0;
-    for (const c of liveCtxs) { if (filter && !filter(c)) continue; c.send(msgId, body, 0, 0); n++; }
-    return n;
-  },
-  save: () => world.save(),
   ackCode,
   countItem,
   consumeItems,
