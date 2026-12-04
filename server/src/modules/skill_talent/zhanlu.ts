@@ -35,7 +35,7 @@
  *   - 1261 的属性是**展示值**（按当前等级/星级查表累加），不写进角色战斗属性。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './core/store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
 
@@ -49,7 +49,7 @@ const cache = new Map<string, Table>();
 function table(name: string): Table {
   const hit = cache.get(name);
   if (hit) return hit;
-  const raw = readFileSync(new URL('../data/config/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const raw = readFileSync(new URL('../../../data/config/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const lines = raw.split('\n').filter((l) => l.length > 0);
   const t: Table = { head: (lines[0] ?? '').split(SEP), rows: lines.slice(2).map((l) => l.split(SEP)) };
   cache.set(name, t);

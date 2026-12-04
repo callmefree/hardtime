@@ -25,7 +25,7 @@
  *   - 1592 重置消耗取 XingTuResetData(xingtu_reset_1) = 10004,50 → 扣 p.gold（绑钻），与其它轮口径一致。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './core/store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
 
@@ -39,7 +39,7 @@ const cache = new Map<string, Table>();
 function table(name: string): Table {
   const hit = cache.get(name);
   if (hit) return hit;
-  const raw = readFileSync(new URL('../data/config/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const raw = readFileSync(new URL('../../../data/config/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const lines = raw.split('\n').filter((l) => l.length > 0);
   const t: Table = { head: (lines[0] ?? '').split(SEP), rows: lines.slice(2).map((l) => l.split(SEP)) };
   cache.set(name, t);

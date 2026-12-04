@@ -27,7 +27,7 @@
  *     星级上限取表内最大 lv（650），到顶后 1606 回 code -1（客户端按钮置灰）。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './core/store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
 
@@ -41,7 +41,7 @@ const cache = new Map<string, Table>();
 function table(name: string): Table {
   const hit = cache.get(name);
   if (hit) return hit;
-  const raw = readFileSync(new URL('../data/config/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const raw = readFileSync(new URL('../../../data/config/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const lines = raw.split('\n').filter((l) => l.length > 0);
   const t: Table = { head: (lines[0] ?? '').split(SEP), rows: lines.slice(2).map((l) => l.split(SEP)) };
   cache.set(name, t);

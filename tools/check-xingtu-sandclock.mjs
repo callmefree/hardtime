@@ -15,8 +15,8 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const X = await import('../server/src/xingtu.ts');
-  const S = await import('../server/src/sandclock.ts');
+  const X = await import('../server/src/modules/skill_talent/xingtu.ts');
+  const S = await import('../server/src/modules/skill_talent/sandclock.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
 

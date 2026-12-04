@@ -173,15 +173,15 @@ import {
   zlClaim, zlHunStarUp, zlHunUp, zlInfoPayload, zlLoginCardsj, zlPayload, zlRewards,
   zlShengHua, zlSjListPayload, zlSkillInfoPayload, zlSkillSlotsPayload, zlSkillUp, zlSkillWear,
   zlWuHunUp,
-} from './zhanlu.ts';
+} from './modules/skill_talent/zhanlu.ts';
 import {
   xtApplyUp, xtAttrsPayload, xtCanReset, xtInitPayload, xtLitCount, xtMaxLv, xtPlanUp,
   xtResetCost, xtResetPayload, xtUpPayload,
-} from './xingtu.ts';
+} from './modules/skill_talent/xingtu.ts';
 import {
   scClaim, scGrant, scLoginRows, scMenuVersion, scRewards, scStarLvOf, scStatsPayload,
   scTalentPayload, scTaskPayload, scUpgradeStar,
-} from './sandclock.ts';
+} from './modules/skill_talent/sandclock.ts';
 import {
   dmjAchClaim, dmjAchPayload, dmjAddClear, dmjBossInfoPayload, dmjBossRows, dmjKillPayload,
   dmjLootPayload, dmjParseRewards, dmjPassPayload, dmjRankPayload, dmjReadyMs, dmjWeekPayload,

@@ -36,7 +36,7 @@ import {
   scTalentPayload,
   scTaskPayload,
   scUpgradeStar,
-} from '../../sandclock.ts';
+} from './sandclock.ts';
 import { spRename, spSelect } from './skillpreset.ts';
 import { skillUpPlan } from './skillup.ts';
 import {
@@ -56,7 +56,7 @@ import {
   xtResetCost,
   xtResetPayload,
   xtUpPayload,
-} from '../../xingtu.ts';
+} from './xingtu.ts';
 import {
   ybApply,
   ybInfoPayload,
@@ -82,7 +82,7 @@ import {
   zlSkillUp,
   zlSkillWear,
   zlWuHunUp,
-} from '../../zhanlu.ts';
+} from './zhanlu.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
 let ackCode = null as unknown as ServerDeps['ackCode'];
