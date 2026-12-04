@@ -255,9 +255,9 @@ try {
   // 现在先证明「取到的是真函数体」：两锚点都命中 + 长度 > 100 + 指纹（ctx.log / TUOGUAN），
   // 任一条不满足则下面的负向断言直接判 fail（extra 带 ok/len/reason）。
   const src = readServerSource();
-  // r344 P5-4：taskEnvOf 已下沉到 modules/shared/task/taskenv.ts，旧的尾锚点在 index 里不存在了
-  // （sliceBetween 会一路吃到文件尾 ⇒ len=2.2MB 假红）。尾锚点改成紧随其后的 pushExtend。
-  const fn = sliceBetween(src, 'function tuoguanKillReport', 'function pushExtend', { minLength: 100 });
+  // r344 P5-5：pushExtend 已下沉到 modules/shared/auth/loginbatch.ts，旧尾锚点在 index 里不存在了
+  // （sliceBetween 会一路吃到文件尾 ⇒ len=2.2MB 假红）。尾锚点改成紧随其后的启动骨架 const wss。
+  const fn = sliceBetween(src, 'function tuoguanKillReport', 'const wss = new WebSocketServer', { minLength: 100 });
   const fnReal = fn.ok && fn.body.length > 100 && fn.body.includes('ctx.log') && /tuoguan|TUOGUAN/i.test(fn.body);
   ck('P5 战报函数体锚点必中（两锚点 + 长度>100 + 指纹 ctx.log/TUOGUAN）', fnReal,
     'ok=' + fn.ok + ' len=' + fn.body.length + (fn.reason ? ' reason=' + fn.reason : ''));
