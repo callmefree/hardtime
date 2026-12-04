@@ -7,7 +7,8 @@
     "doc": "docs"
   },
   "scripts": {
-    "start": "node server/src/index.ts"
+    "start": "node server/src/index.ts",
+    "gate:static": "node tools/check-strip-types.mjs && node tools/check-modules-wiring.mjs && node tools/check-refactor-map.mjs && node tools/check-negcode-empty.mjs && node tools/check-proto-compat-full.mjs"
   },
   "keywords": [],
   "author": "",

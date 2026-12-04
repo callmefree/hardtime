@@ -588,7 +588,7 @@ REPLAY_LOG_DIR=/workspace/.tmp/b4a/replay bash tools/run-official-replay-all.sh
 
 ### 14.5 收官体检摘要（r329）
 
-- `index.ts` 6,102 行 ≈ imports/配置头 606 + 公共辅助函数与游戏逻辑 4,652（含 tick/结算/扇出，收官边界保留）
+- `index.ts` 6,101 行（`wc -l` 实测，与 STATUS §1 一致）≈ imports/配置头 606 + 公共辅助函数与游戏逻辑 4,652（含 tick/结算/扇出，收官边界保留）
   + serverDeps 组装 ~261 + 模块注册与开关 ~31 + WS 连接骨架 642。
 - `modules/*.ts` 合计 16,195 行 / 1,065 handler；全部经 `core/deps.ts`（367 行，无 any）注入，模块互不 import。
 - `docker/`：`.env.example`、`Dockerfile`、`docker-compose.yml`。
