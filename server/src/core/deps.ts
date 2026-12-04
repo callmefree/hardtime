@@ -14,6 +14,7 @@ import type { TaskDef } from '../tasks.ts';
 import type { ItemRecord, MailRecord, PlayerRecord, World } from '../store.ts';
 import type { RoomState } from '../rooms.ts';
 import type { CopyViewBody, CopyViewOpts } from '../copyscene.ts';
+import type { MonsterState } from '../scene.ts';
 import type { FfAllocState } from '../fubenflow.ts';
 import type { MotaPeer } from '../mota.ts';
 import type { GjRun } from '../tuoguanstate.ts';
@@ -313,4 +314,49 @@ export interface ServerDeps extends SendApi {
   sendRoomList(ctx: Ctx, uuid: number, mapId: string): void;
   /** TBC 复活退出（msgId 决定回哪个号）。 */
   tbReliveExit(msgId: number, ctx: Ctx, uuid: number): void;
+  // ── Batch 4B / combat_scene 起用：战斗结算常量、场景同屏扇出、托管/挂机、PK 回放 ──
+  /** 暴击率（环境变量 CRIT_RATE，默认 0.007）。 */
+  CRIT_RATE: number;
+  /** 暴击倍率（固定 1.5）。 */
+  CRIT_MUL: number;
+  /** 仇恨超时毫秒（固定 30000）。 */
+  HATE_MS: number;
+  /** 全局时间缩放（环境变量 TIME_SCALE，默认 1）。 */
+  TIME_SCALE: number;
+  /** 技能伤害系数表（skillId → 系数）。 */
+  SKILL_DMG_COEF: Record<string, number>;
+  /** 战场同图连接（except 为排除者）。 */
+  bfScenePeers(mapId: string, except?: Ctx): Ctx[];
+  /** 当前图存活 boss 的 id 列表。 */
+  bossListOf(mapId: string): string[];
+  /** 竞技场排行扇出。 */
+  broadcastArenaRank(): void;
+  /** 清掉 enterRole 后那次挂机信息主动推。 */
+  clearGuaJiInfo(ctx: Ctx): void;
+  /** 清托管（停挂机并回执）。 */
+  clearGuaJiStop(ctx: Ctx): void;
+  /** 传送落地（msgId 决定回哪个号；bossId 决定副本实例）。 */
+  doTransfer(ctx: Ctx, msgId: number, mapIdRaw: unknown, transferIdRaw: unknown, bossIdRaw: unknown, uuid: number): void;
+  /** 传送门召唤（同图玩家一起过图）。 */
+  gateSummon(ctx: Ctx): void;
+  /** 挂机信息回包体（S2C_404）。 */
+  guaJiInfoBody(ctx: Ctx, run: GjRun, now: number): Record<string, unknown>;
+  /** 幻境战场收割 tick（reqMapId 为空按玩家当前图）。 */
+  hjHarvestTick(ctx: Ctx, reqMapId?: string): void;
+  /** 怪物上线/移动的 S2C_17 体。 */
+  monsterMsg(m: MonsterState, officialMap?: boolean): Record<string, unknown>;
+  /** 怪物死亡结算（掉落/经验/任务推进）。 */
+  onMonsterDead(ctx: Ctx, id: string): void;
+  /** 血量变化后的剧情触发推送。 */
+  plotPushOnHp(ctx: Ctx, p: PlayerRecord, cur: number): void;
+  /** PK 战斗预览体。 */
+  pvpCombatPreview(p: PlayerRecord, targetId: string): Record<string, unknown>;
+  /** PK 回放体（arena 战报）。 */
+  pvpReplayCombat(arc: { a: { id: string; name: string; lv: number; vocation: number }; b: { id: string; name: string; lv: number; vocation: number }; aWins: boolean; id: string }): Record<string, unknown>;
+  /** 同屏其他玩家（按坐标半径过滤）。 */
+  sceneOthers(ctx: Ctx, x: number, y: number): Ctx[];
+  /** 技能 buff 静态信息（castSkillId 决定基础技能与时长）。 */
+  skillBuffInfo(castSkillId: string): { tId: string; baseSkillId: string; durationMs: number } | null;
+  /** 技能蓝耗。 */
+  skillMpCost(skillId: string): number;
 }
