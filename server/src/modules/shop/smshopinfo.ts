@@ -6,8 +6,8 @@
 // 三处客户端都对 limitlist 直接 .filter/.sort/.setData，protobufjs defaults:false 下
 // 空 repeated = undefined 会 TypeError，因此 limitlist 恒 >=1 行。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './core/store.ts';
-import { zlShopRowsOf, zlShopScRow } from './modules/shop/zhanlingshop.ts';
+import type { PlayerRecord } from '../../core/store.ts';
+import { zlShopRowsOf, zlShopScRow } from './zhanlingshop.ts';
 
 const SEP = String.fromCharCode(96);
 const NL = String.fromCharCode(10);
@@ -20,7 +20,7 @@ function table(name: string): Tbl {
   const cols = new Map<string, number>();
   const rows: string[][] = [];
   try {
-    const lines = readFileSync(new URL('../data/config/' + name + '.txt', import.meta.url), 'utf8').split(NL);
+    const lines = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8').split(NL);
     (lines[0] || '').split(SEP).forEach((h, i) => cols.set(h.trim(), i));
     for (let i = 2; i < lines.length; i++) {
       const f = lines[i].replace(CR, '').split(SEP);

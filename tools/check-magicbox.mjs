@@ -1,6 +1,6 @@
 // tools/check-magicbox.mjs - 第 91 轮：魔盒（MagicBox）九号 1293-1302
 // 用法：
-//   node tools/check-magicbox.mjs --unit     纯逻辑单测 server/src/magicbox.ts（不起服务）
+//   node tools/check-magicbox.mjs --unit     纯逻辑单测 server/src/modules/shop/magicbox.ts（不起服务）
 //   PROTO_DIR=hot PORT=9108 WORLD_FILE=... node tools/check-magicbox.mjs
 // 断言依据（client-hot bundle 里抠出来的消费者）：
 //   MagicCuiShengView  -> 1293 MoHeCuiShengInfo.list 每项 CuiShengItemInfo，用 getData(moNengUpData, monengId+'00'+lv)
@@ -28,7 +28,7 @@ const report = (checks, name) => {
 };
 
 if (UNIT) {
-  const F = await import('../server/src/magicbox.ts');
+  const F = await import('../server/src/modules/shop/magicbox.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const mkP = (items, gold, lv, voc) => ({

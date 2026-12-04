@@ -38,9 +38,9 @@
  *  - 方案名字/槽位/已激活魔能存在玩家存档 p.magicbox 里，进程内共享；没有服务端推送（都是请求-应答号）。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './core/store.ts';
-import { getEquip } from './modules/shared/equips.ts';
-import { fgItemLv, fgStageOf } from './modules/blacksmith/forge.ts';
+import type { PlayerRecord } from '../../core/store.ts';
+import { getEquip } from '../shared/equips.ts';
+import { fgItemLv, fgStageOf } from '../blacksmith/forge.ts';
 
 const SEP = '\u0060';
 type Row = Record<string, string>;
@@ -52,7 +52,7 @@ function readTable(name: string): Row[] {
   if (hit) return hit;
   let rows: Row[] = [];
   try {
-    const txt = readFileSync(new URL('../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const txt = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     const lines = txt.split('\n').filter((l) => l.length > 0);
     const head = (lines[0] ?? '').split(SEP);
     rows = lines.slice(2).map((line) => {

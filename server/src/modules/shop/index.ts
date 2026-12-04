@@ -24,7 +24,7 @@ import {
   type B4Result,
 } from '../../b4misc.ts';
 import { firstFreeSlot } from '../../core/bagslot.ts';
-import { getBox, rollBox } from '../../boxes.ts';
+import { getBox, rollBox } from './boxes.ts';
 import { cfClaim, cfInfoPayload } from '../shared/careerfund.ts';
 import {
   dspChooseVocation,
@@ -60,7 +60,7 @@ import {
   mbSetUse,
   mbSlotOf,
   mbUpgrade,
-} from '../../magicbox.ts';
+} from './magicbox.ts';
 import {
   pmAlipayClub825,
   pmHwPaySign822,
@@ -77,7 +77,7 @@ import {
   wxClubClaim,
   wxInviteBind,
   zunxiangPayload as zunxiangListPayload,
-} from '../../platad.ts';
+} from './platad.ts';
 import { blankResp, isHot } from '../../core/proto.ts';
 import {
   rcApply,
@@ -111,14 +111,14 @@ import {
   smbzSignPayload,
   smbzVerListPayload,
   smbzVerPayload,
-} from '../../smbz.ts';
+} from './smbz.ts';
 import {
   fuwenRedPayload,
   payload2031,
   payload228,
   payload994,
-} from '../../smshopinfo.ts';
-import { missRewardsPayload, updateTreasurePayload } from '../../treasure.ts';
+} from './smshopinfo.ts';
+import { missRewardsPayload, updateTreasurePayload } from './treasure.ts';
 import { zunxiangPayload } from '../../wyhd.ts';
 import { yjClaim, yjSnapshot, yjTaskRowOf } from '../../yuanjing.ts';
 import { zlShopApply } from './zhanlingshop.ts';

@@ -9,7 +9,7 @@ if (!UNIT) {
   process.exit(0);
 }
 
-const G = await import('../server/src/platad.ts');
+const G = await import('../server/src/modules/shop/platad.ts');
 const checks = [];
 const ck = (n, c) => checks.push([n, !!c]);
 const DAY = 86400000;

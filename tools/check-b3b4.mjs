@@ -35,7 +35,7 @@ function readTable(name) {
 
 if (UNIT) {
   const C = await import('../server/src/fwdsp.ts');
-  const P = await import('../server/src/platad.ts');
+  const P = await import('../server/src/modules/shop/platad.ts');
   const S = await import('../server/src/modules/shared/springfest.ts');
   const B4 = await import('../server/src/b4misc.ts');
   const checks = [];

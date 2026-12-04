@@ -17,7 +17,7 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const { missRewardsPayload, updateTreasurePayload } = await import('../server/src/treasure.ts');
+  const { missRewardsPayload, updateTreasurePayload } = await import('../server/src/modules/shop/treasure.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const p = missRewardsPayload();

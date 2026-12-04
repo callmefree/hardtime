@@ -14,7 +14,7 @@ let cache: Record<string, BoxDef> | null = null;
 
 export function loadBoxes(): Record<string, BoxDef> {
   if (!cache) {
-    cache = JSON.parse(readFileSync(new URL('../data/boxes.json', import.meta.url).pathname, 'utf8')) as Record<string, BoxDef>;
+    cache = JSON.parse(readFileSync(new URL('../../../data/boxes.json', import.meta.url).pathname, 'utf8')) as Record<string, BoxDef>;
     delete (cache as Record<string, unknown>)._comment;
   }
   return cache!;

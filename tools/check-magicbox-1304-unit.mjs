@@ -2,7 +2,7 @@
 // 客户端 client-hot/MagicCorruptionView 的 mohe_btn_03 确认弹窗用 EquipsStageData.jinghua 列显示消耗，
 // S2C_1304 只读 code（0=成功）不读 body ⇒ 服务端必须真扣这笔消耗并删掉 ItemRecord.fuhua。
 // 腐化属性数值本身没有仓库内数据源（1303 生成侧仍 deferred-external），本测只验「清除 + 真扣费 + 幂等拒绝」。
-import { mbClear } from '../server/src/magicbox.ts';
+import { mbClear } from '../server/src/modules/shop/magicbox.ts';
 import { fgStageOf } from '../server/src/modules/blacksmith/forge.ts';
 
 const fails = [];

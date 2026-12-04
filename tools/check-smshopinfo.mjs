@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 
 const UNIT = process.argv.includes('--unit');
 if (UNIT) {
-  const m = await import('../server/src/smshopinfo.ts');
+  const m = await import('../server/src/modules/shop/smshopinfo.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   ck('ZhanlingShopData >0', m.zhanlingRows().length > 0);

@@ -1,6 +1,6 @@
 // tools/check-smbz.mjs - 第 90 轮 / 第 17 轮：神秘宝藏（HOT 表 1281-1289）
 // 用法：
-//   node tools/check-smbz.mjs --unit          纯逻辑单测 server/src/smbz.ts（不起服务）
+//   node tools/check-smbz.mjs --unit          纯逻辑单测 server/src/modules/shop/smbz.ts（不起服务）
 //   PROTO_DIR=hot PORT=9108 node tools/check-smbz.mjs
 // 断言依据（client-hot bundle 里抠出来的消费者）：
 //   ShenMiBaoZangManager -> 进界面连发 1288{str:'shenmibaozang_huodong'} / 1281 / 1283 / 1286；
@@ -29,7 +29,7 @@ const report = (checks, name) => {
 };
 
 if (UNIT) {
-  const F = await import('../server/src/smbz.ts');
+  const F = await import('../server/src/modules/shop/smbz.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const mkP = (items, gold) => ({
