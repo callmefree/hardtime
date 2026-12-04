@@ -8,8 +8,8 @@ import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
 const UNIT = process.argv.includes('--unit');
 if (UNIT) {
-  const f = await import('../server/src/forge.ts');
-  const e = await import('../server/src/equips.ts');
+  const f = await import('../server/src/modules/blacksmith/forge.ts');
+  const e = await import('../server/src/modules/shared/equips.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const cfg = e.getEquip('E03030001');
@@ -180,7 +180,7 @@ if (TABLE === 'hot') {
     const u68p = await send(68, { strValue: eqUuid, intValue: 0, intValue2: 0 });
     const r68p = await waitF(() => resp(68, u68p));
     const eqNow = diskItem(eqUuid) ?? {};
-    const EQCFG = (await import('../server/src/equips.ts')).getEquip(String(eqNow.tempId ?? 'E03030007'));
+    const EQCFG = (await import('../server/src/modules/shared/equips.ts')).getEquip(String(eqNow.tempId ?? 'E03030007'));
     const wantMain = eqNow.random?.mainAttr?.length ? eqNow.random.mainAttr : (eqNow.mainAttr?.length ? eqNow.mainAttr : (EQCFG?.mainAttr ?? []));
     ck('68 预览 code=0', !!r68p && r68p.code === 0);
     ck('68 预览 mainAttr = 实例真值（不再是空数组）',

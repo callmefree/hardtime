@@ -43,10 +43,10 @@ import {
   bsPartSave,
   bsRemove,
   bsSlotOfGem,
-} from '../../baoshi.ts';
+} from '../shared/baoshi.ts';
 import { getCard, lvCostOf } from '../../cards.ts';
 import { ATT } from '../../core/attrs.ts';
-import { isEquipId } from '../../equips.ts';
+import { isEquipId } from '../shared/equips.ts';
 import {
   fwActivate,
   fwBreak,
@@ -56,7 +56,7 @@ import {
   fwListPayload,
   fwRankUp,
   fwUpgrade,
-} from '../../fuwen.ts';
+} from './fuwen.ts';
 import { gmDecomposeItems } from '../../gmisc.ts';
 import {
   hhApply,
@@ -105,7 +105,7 @@ import {
   sqTalentUpgrade,
 } from '../../shenqi.ts';
 import { type ItemRecord } from '../../store.ts';
-import { strenBonus } from '../../strengthen.ts';
+import { strenBonus } from '../shared/strengthen.ts';
 import { tgRowOf, tgTaskBody } from '../tuoguan/tuoguan.ts';
 import {
   wgStateOf,

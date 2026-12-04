@@ -3,7 +3,7 @@
  * 第 216 轮：1054 装备合成探针（纯逻辑，不起服）。
  * 覆盖 HechengData 解析、次数上限口径（min(拥有/需求) + synthesisCeiling）、原子扣费、货币映射。
  */
-import * as H from '../server/src/hecheng.ts';
+import * as H from '../server/src/modules/shop/hecheng.ts';
 
 let pass = 0; let fail = 0;
 const ck = (name, ok) => { if (ok) pass++; else { fail++; console.log('FAIL ' + name); } };

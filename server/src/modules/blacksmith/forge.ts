@@ -12,7 +12,7 @@
 // （最多 2 锁且至少保留 2 个未锁位）反推的；重铸只重掷数值、不换属性键；
 // 属性值 = round(qualityParam_4 * 品质 / 4 * 特殊位倍率)。
 import { readFileSync } from 'node:fs';
-import { getEquip, type EquipDef } from './equips.ts';
+import { getEquip, type EquipDef } from '../shared/equips.ts';
 
 const SEP = String.fromCharCode(96);
 const NL = String.fromCharCode(10);
@@ -100,7 +100,7 @@ function loadTable(name: string): Table {
   if (hit) return hit;
   const empty: Table = { head: [], rows: [] };
   try {
-    const file = new URL('../data/config/' + name, import.meta.url).pathname;
+    const file = new URL('../../../data/config/' + name, import.meta.url).pathname;
     const lines = readFileSync(file, 'utf8').split(NL).map((x) => x.replace(/\r$/, ''));
     if (lines.length < 3) { cache.set(name, empty); return empty; }
     const head = lines[0].split(SEP);

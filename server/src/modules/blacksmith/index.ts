@@ -21,8 +21,8 @@ import {
   csStarUpPlan,
   csState,
 } from '../../chenshan.ts';
-import { decAggregate, decCommit, decGuardReason } from '../../decompose.ts';
-import { getEquip, isEquipId } from '../../equips.ts';
+import { decAggregate, decCommit, decGuardReason } from './decompose.ts';
+import { getEquip, isEquipId } from '../shared/equips.ts';
 import {
   fgChongZhuCost,
   fgDefaultForge,
@@ -36,7 +36,7 @@ import {
   fgRoll,
   fgScoreOf,
   fgSwapForge,
-} from '../../forge.ts';
+} from './forge.ts';
 import {
   hzAdCap,
   hzCheckSubmit,
@@ -64,8 +64,8 @@ import {
   strenBonus,
   strenBonusSplit,
   suitLvOf,
-} from '../../strengthen.ts';
-import { upgradeRow } from '../../upgrade.ts';
+} from '../shared/strengthen.ts';
+import { upgradeRow } from './upgrade.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
 let ackCode = null as unknown as ServerDeps['ackCode'];

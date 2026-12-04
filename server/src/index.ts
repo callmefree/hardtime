@@ -22,21 +22,21 @@ import { registerAuth } from './modules/auth/index.ts';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { blankResp, decodeReq, encodePush, encodeResp, reqName, respName, respOnly, isHot } from './proto.ts';
-import { upgradeRow } from './upgrade.ts';
+import { upgradeRow } from './modules/blacksmith/upgrade.ts';
 import { allShop, getShop, purseOf, isVirtualItem, allSwShop, getSwShop, allSmShop, getSmShop } from './shop.ts';
 import { getMap, getTransfer, isDungeonMap } from './maps.ts';
 import { parseC2S, buildS2C } from './frame.ts';
 import { applyExp, attrsOf, expGain, fullParamAttrsOf, maxExpOf, statsOf } from './progress.ts';
 import { viewPlayerOf, zhanliOf, skillListOf, equipListOf, equipUseBags } from './playerview.ts';
 import { World, type PlayerRecord, type TaskState, type MailRecord } from './store.ts';
-import { getEquip, isEquipId } from './equips.ts';
-import { decAggregate, decCommit, decGuardReason } from './decompose.ts';
+import { getEquip, isEquipId } from './modules/shared/equips.ts';
+import { decAggregate, decCommit, decGuardReason } from './modules/blacksmith/decompose.ts';
 import {
   talentAdd, talentDefaultIndex, talentListOf, talentOpenAscriptions, talentPointsTotal, talentReset,
   talentRow, talentUnlockLevel,
 } from './modules/skill_talent/talent.ts';
 import { skillUpPlan } from './modules/skill_talent/skillup.ts';
-import { fgChongZhuCost, fgDefaultForge, fgInheritCost, fgItemLv, fgLeapCost, fgLeapMax, fgPlan, fgReforgeRoll, fgResetCost, fgRoll, fgScoreOf, fgSwapForge, fgZeroScore } from './forge.ts';
+import { fgChongZhuCost, fgDefaultForge, fgInheritCost, fgItemLv, fgLeapCost, fgLeapMax, fgPlan, fgReforgeRoll, fgResetCost, fgRoll, fgScoreOf, fgSwapForge, fgZeroScore } from './modules/blacksmith/forge.ts';
 import {
   BANK_BAG, bankIconIds, bankPages, bankStateOf, bankTabList, clearBankPage,
   depositToBank, moveFrame, setBankState, withdrawFromBank,
@@ -100,11 +100,11 @@ import { springGifts, passRows } from './modules/recharge_gift/springgift.ts';
 import { signDaily, signTotal, dailyState, totalState, maxSignDay, today, qdDailyRows, qdTotalRows } from './signin.ts';
 import { getBox, rollBox } from './boxes.ts';
 import { getItem, healOf, buffHealOf } from './items.ts';
-import { costOf, MAX_STREN_LV, STREN_PARTS, strenBonus, strenBonusSplit, suitLvOf, nextSuitThreshold } from './strengthen.ts';
+import { costOf, MAX_STREN_LV, STREN_PARTS, strenBonus, strenBonusSplit, suitLvOf, nextSuitThreshold } from './modules/shared/strengthen.ts';
 // 第 267 轮：装备参与攻防 + 面板 net_minAttack/net_maxAttack/net_defense
 import { combatAttrsOf, combatStatsOf, fullCombatAttrsOf, mitigate, rollPlayerAttack } from './combatstat.ts';
 import { getMount, loadMaJiuLv } from './modules/shared/mounts.ts';
-import { hcCheck, hcCostIds, hcCurrencyField, hcMaxCount, hcSpend } from './hecheng.ts';
+import { hcCheck, hcCostIds, hcCurrencyField, hcMaxCount, hcSpend } from './modules/shop/hecheng.ts';
 import { mountActivate, mountInfoPayload, mountSetRiding, mountUpgrade } from './modules/shared/mountride.ts';
 import { loadAuctionSeeds, listingInfo, type Listing } from './modules/shop/auction.ts';
 import { AOI_RADIUS, mpClamp, mpJoin, mpLeave, mpRoster, mpSetEmit, mpSetKeyResolver, mpTargets, mpTargetsOf } from './multiplayer.ts';
@@ -249,7 +249,7 @@ import { hytAdd, hytClaim, hytHydTick, hytOnAdvert, hytOnCopy, hytOnCost, hytOnG
 // 第209轮：回归活动 HuiGui 任务 1351 + 签到 1332/1333 + 领取 1335（HuiGuiActRWData 162 行真配置）
 import { hgAdd, hgClaim, hgHydTick, hgLoginPanel, hgOnCopy, hgPanel, hgRowBody, hgRowOf, hgSign, hgSignPanel, parseAwards } from './hgact.ts';
 // 第210轮：宝石系统 1961–1977（BaoShi* 14 张表；HOT-only，旧表全部空 ack）
-import { bsActivate, bsDuoForceUnlock, bsDuoPanel, bsDuoRemold, bsDuoRemoldSave, bsDuoUnlock, bsDuoUpgrade, bsGemRefine, bsGrant, bsInlay, bsPanel, bsPartActivate, bsPartRoll, bsPartSave, bsRemove, bsSlotOfGem } from './baoshi.ts';
+import { bsActivate, bsDuoForceUnlock, bsDuoPanel, bsDuoRemold, bsDuoRemoldSave, bsDuoUnlock, bsDuoUpgrade, bsGemRefine, bsGrant, bsInlay, bsPanel, bsPartActivate, bsPartRoll, bsPartSave, bsRemove, bsSlotOfGem } from './modules/shared/baoshi.ts';
 import { fsBody, fsDie, fsHit, fsReset } from './modules/fuben_room/fubenstat.ts';
 import { alipayActivitiesPayload, alipayPcRewardPayload, dxActivitiesPayload, wxActivitiesPayload } from './platformactivities.ts';
 import { adReceiptPayload, alipayClaim, alipayPcClaim, dxDesktopClaim, wxClubClaim, wxInviteBind, zunxiangPayload as zunxiangListPayload } from './platad.ts';
@@ -346,7 +346,7 @@ import { xbAction, xbInfoPayload, xbLoginPayloads } from './xbtrain.ts';
 // 第 178 轮：装备升星 71 / 符文属性统计 990 / 集结远征开放态 1461（三个号都只在热更表里）
 import { attrStatPayload } from './attrstat.ts';
 import { jhzPayload } from './jiheyuanzheng.ts';
-import { STAR_MAX, starCostOf, starNext } from './starup.ts';
+import { STAR_MAX, starCostOf, starNext } from './modules/gm/starup.ts';
 import {
   advClaimPayload,
   dailyClaimPayload,
@@ -444,7 +444,7 @@ import {
 } from './huozhan.ts';
 import {
   fwActivate, fwBreak, fwDraw, fwEnable, fwInfoOf, fwInfoPayload, fwListPayload, fwRankUp, fwRow, fwStateOf, fwUpgrade,
-} from './fuwen.ts';
+} from './modules/bag_equip/fuwen.ts';
 import {
   KR_MAP, krBagPayload, krBuy, krBuyInfo, krChallenge, krClaim, krCombatLogOf, krDefenseOf, krFightPayload,
   krHarvestIds, krHarvestPayload, krInfoPayload, krKick, krLogPayload, krNeighbors,

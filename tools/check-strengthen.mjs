@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const T = (rel) => path.join(HERE, '..', rel);
-const S = await import(T('server/src/strengthen.ts'));
+const S = await import(T('server/src/modules/shared/strengthen.ts'));
 const C = await import(T('server/src/combatstat.ts'));
 const P = await import(T('server/src/playerview.ts'));
 

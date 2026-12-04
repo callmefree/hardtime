@@ -45,7 +45,7 @@ import {
   hcCurrencyField,
   hcMaxCount,
   hcSpend,
-} from '../../hecheng.ts';
+} from './hecheng.ts';
 import { lcClaimDay, lcClaimSum, lcInfoPayload } from '../../leichong.ts';
 import {
   mbActivate,

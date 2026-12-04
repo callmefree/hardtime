@@ -30,7 +30,7 @@ const key = (ver: number, weidu: number, lv: number) => `${ver}:${weidu}:${lv}`;
 export function loadStren(): Map<string, StrenCost> {
   if (cache) return cache;
   const text = readFileSync(
-    new URL('../data/config/StrenExpendLvData.txt', import.meta.url).pathname,
+    new URL('../../../data/config/StrenExpendLvData.txt', import.meta.url).pathname,
     'utf8',
   );
   const rows = text.split('\n').filter((l) => l.trim());
@@ -72,7 +72,7 @@ let lvCache: Map<string, string[]> | null = null;
 function loadStrenLv(): Map<string, string[]> {
   if (lvCache) return lvCache;
   const text = readFileSync(
-    new URL('../data/config/StrenLvData.txt', import.meta.url).pathname,
+    new URL('../../../data/config/StrenLvData.txt', import.meta.url).pathname,
     'utf8',
   );
   const rows = text.split('\n').filter((l) => l.trim());
@@ -113,7 +113,7 @@ let placeCache: Map<string, string[]> | null = null;
 function loadPlace(): Map<string, string[]> {
   if (placeCache) return placeCache;
   const text = readFileSync(
-    new URL('../data/config/StrenPlaceData.txt', import.meta.url).pathname,
+    new URL('../../../data/config/StrenPlaceData.txt', import.meta.url).pathname,
     'utf8',
   );
   const rows = text.split('\n').filter((l) => l.trim());
@@ -213,7 +213,7 @@ let taoCache: Map<number, StrenTaoZhuangRow[]> | null = null;
 function loadTao(): Map<number, StrenTaoZhuangRow[]> {
   if (taoCache) return taoCache;
   const text = readFileSync(
-    new URL('../data/config/StrenTaoZhuangData.txt', import.meta.url).pathname,
+    new URL('../../../data/config/StrenTaoZhuangData.txt', import.meta.url).pathname,
     'utf8',
   );
   const rows = text.split('\n').filter((l) => l.trim());

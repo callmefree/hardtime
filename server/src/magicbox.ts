@@ -39,8 +39,8 @@
  */
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from './store.ts';
-import { getEquip } from './equips.ts';
-import { fgItemLv, fgStageOf } from './forge.ts';
+import { getEquip } from './modules/shared/equips.ts';
+import { fgItemLv, fgStageOf } from './modules/blacksmith/forge.ts';
 
 const SEP = '\u0060';
 type Row = Record<string, string>;

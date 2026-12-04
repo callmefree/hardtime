@@ -49,7 +49,7 @@ export interface EquipDef {
   appAttr: AttrPair[];
 }
 
-const file = new URL('../data/config/EquipsData.txt', import.meta.url).pathname;
+const file = new URL('../../../data/config/EquipsData.txt', import.meta.url).pathname;
 const table = new Map<string, EquipDef>();
 let loaded = false;
 

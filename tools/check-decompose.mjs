@@ -8,7 +8,7 @@ import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
 const UNIT = process.argv.includes('--unit');
 if (UNIT) {
-  const m = await import('../server/src/decompose.ts');
+  const m = await import('../server/src/modules/blacksmith/decompose.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const row = m.decOf('E00000001');

@@ -12,7 +12,7 @@ let rows: UpgradeRow[] | null = null;
 
 export function upgradeRows(): UpgradeRow[] {
   if (rows) return rows;
-  const raw = readFileSync(new URL('../data/config/EquipsUpgradeData.txt', import.meta.url).pathname, 'utf8');
+  const raw = readFileSync(new URL('../../../data/config/EquipsUpgradeData.txt', import.meta.url).pathname, 'utf8');
   const lines = raw.split('\n').filter((l) => l.trim());
   rows = lines.slice(2).map((l) => {
     const c = l.split('`');

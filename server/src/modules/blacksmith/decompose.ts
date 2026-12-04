@@ -40,7 +40,7 @@ function loadIndex(): Map<string, { quality: number; materials: [string, number]
   if (index) return index;
   index = new Map();
   try {
-    const txt = readFileSync(new URL('../data/config/EquipsData.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const txt = readFileSync(new URL('../../../data/config/EquipsData.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     const lines = txt.split('\n');
     const head = (lines[0] ?? '').split(SEP);
     const iTemp = head.indexOf('tempId');

@@ -7,7 +7,7 @@
  * 的槽色、锁定、占用与累计差额成本；1965/1968 宝石洗练；1970/1971 部位洗练（exp 升级、事件减费、封顶）；
  * 1972 部位激活；1973/1974/1975/1976 多彩解锁、概率升级、保底、锁定改造；以及 bsReset。
  */
-import * as B from '../server/src/baoshi.ts';
+import * as B from '../server/src/modules/shared/baoshi.ts';
 
 let pass = 0;
 let fail = 0;

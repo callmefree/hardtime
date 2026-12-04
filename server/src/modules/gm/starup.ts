@@ -33,7 +33,7 @@ function rows(): StarRow[] {
   if (cache) return cache;
   const out: StarRow[] = [];
   try {
-    const txt = readFileSync(new URL('../data/config/EquipsStarUpData.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const txt = readFileSync(new URL('../../../data/config/EquipsStarUpData.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     const lines = txt.split('\n').filter((l) => l.length > 0);
     const head = (lines[0] ?? '').split(SEP);
     const col = (k: string) => head.indexOf(k);
