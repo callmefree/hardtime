@@ -27,7 +27,7 @@
 //   4. myRank=-1 表示未上榜（客户端滚到列表顶部）；myUpRank/myUpRankName/myUpRankScore 是「上一名」展示。
 //      注意 HuoDongRankSubView 会做 myUpRankName.split(".") 取第二段，所以这里**下发裸名字**（取不到就空串，不崩）。
 import fs from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 import { playerMsgOf } from './playerview.ts';
 
 const SEP = '\u0060';

@@ -29,7 +29,7 @@
 //   ② 加速没有真实扣道具（KuangChangConst.speedUpNeed = 10004,10 只记录在日志），speedUpCD 固定 60 秒；
 //   ③ 2006 的战报是按 logId 现场合成的单场日志（我方 + 佣兵），combatLogs 只有占位帧，不做真实战斗回放；
 //   ④ 布阵只落档（1994 回读），不参与 2000 开战的战力计算。
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 import { gmConst } from '../guild/guildmine.ts';
 import { partnerCatalog } from '../shared/rooms.ts';
 import type { RoomRobot } from '../shared/rooms.ts';

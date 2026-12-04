@@ -16,7 +16,7 @@
 // repeated attrs 恒给 >=1 行——protobufjs defaults:false 下空 repeated 会被编码成 undefined，
 // 客户端 e.attrs.length 会直接 TypeError。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 
 const SEP = String.fromCharCode(96);
 

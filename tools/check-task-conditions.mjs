@@ -5,7 +5,7 @@
 // 用法：node tools/check-task-conditions.mjs
 import { readFileSync } from 'node:fs';
 import { goalOf, stateProgressOf } from '../server/src/modules/shared/tasks.ts';
-import { loadMonsters, pickMonstersBy } from '../server/src/monsters.ts';
+import { loadMonsters, pickMonstersBy } from '../server/src/core/monsters.ts';
 
 let pass = 0;
 const fails = [];

@@ -16,7 +16,7 @@
 // 需要真实副本通关记录，服务端没有官方通关日志，一律按未达成处理（诚实边界）。
 
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 import { viewPlayerOf, zhanliOf } from './playerview.ts';
 
 const SEP = String.fromCharCode(96);

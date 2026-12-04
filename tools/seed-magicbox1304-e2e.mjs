@@ -2,7 +2,7 @@
 // 只改传进来的 WORLD_FILE 副本，绝不碰 server/data/world.json。
 // 用法：node tools/seed-magicbox1304-e2e.mjs <world.json> [accId]
 import { readFileSync, writeFileSync } from 'node:fs';
-import { firstFreeSlot } from '../server/src/bagslot.ts';
+import { firstFreeSlot } from '../server/src/core/bagslot.ts';
 
 const FILE = process.argv[2];
 const ACC = process.argv[3] ?? 'test1';

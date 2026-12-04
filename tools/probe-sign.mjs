@@ -1,7 +1,7 @@
 // 签到：C2S_731 拉信息 → C2S_732 领第一天的奖励 → 再拉一次看状态
 import { WebSocket } from 'ws';
 import { readFileSync } from 'node:fs';
-import { decodeResp, encodeAs, reqName } from '../server/src/proto.ts';
+import { decodeResp, encodeAs, reqName } from '../server/src/core/proto.ts';
 
 const frame = (id, uuid, obj) => {
   const body = obj === null ? Buffer.alloc(0) : Buffer.from(encodeAs(reqName(id) ?? '', obj));

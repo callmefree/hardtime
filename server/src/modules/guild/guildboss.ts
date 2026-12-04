@@ -47,7 +47,7 @@
  *  ⑥ 单连接/单实例：`ctx.monsters` 是 per-connection，多人共享 Boss 实体不在本轮（属 r319 联机主干）。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 import { gbHarmFor } from './guildbossharm.ts';
 import { gmWeekOf } from './guildmine.ts';
 

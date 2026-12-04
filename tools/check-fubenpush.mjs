@@ -10,7 +10,7 @@ if (!process.argv.includes('--unit') && process.argv.length > 2) {
 }
 
 const m = await import('../server/src/modules/fuben_room/fubenpush.ts');
-const p = await import('../server/src/proto.ts');
+const p = await import('../server/src/core/proto.ts');
 
 const HOT = p.isHot();
 const checks = [];

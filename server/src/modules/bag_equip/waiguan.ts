@@ -20,7 +20,7 @@
  *   本轮按配置列的字面含义限制，拒绝原因回 job-mismatch / race-mismatch。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 export const WG_TOUXIANG = 0;
 export const WG_CHENGHAO = 1;

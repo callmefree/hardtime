@@ -25,7 +25,7 @@ import {
   pkUsedPayload,
 } from './partner.ts';
 import { psPayload, psSet } from '../shared/partnerslot.ts';
-import { isHot } from '../../proto.ts';
+import { isHot } from '../../core/proto.ts';
 import {
   scClaim,
   scGrant,

@@ -18,7 +18,7 @@ import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
 
 const UNIT = process.argv.includes('--unit');
-// 只在 --unit 时 import 服务端模块：guildboss.ts 会连带加载 server/src/proto.ts，
+// 只在 --unit 时 import 服务端模块：guildboss.ts 会连带加载 server/src/core/proto.ts，
 // 而 proto.ts 也读 PROTO_DIR —— e2e 跑 OLD 表时两边会抢同一个环境变量（实测报
 // ENOENT proto/proto/gamepb.proto）。e2e 只用到 GuildBossData 的几列，直接解析文本即可。
 const G = UNIT ? await import('../server/src/modules/guild/guildboss.ts') : null;

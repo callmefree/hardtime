@@ -14,7 +14,7 @@
 // topData 必须非空（refreshTopThree 会 .find + 读 playerMsg.name）。
 import fs from 'node:fs';
 import { rcStateOf } from '../shared/recharge.ts';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = '\u0060';
 const tableCache: Record<string, string[][]> = {};

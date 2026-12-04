@@ -25,7 +25,7 @@
 //   - 场景里常驻 4 个合成佣兵（红 2 / 蓝 2）提供保底击杀与坐标，否则单机客户端看不到任何敌我单位。
 //   - 据点归属按战斗内 tick（每 20 秒一次）确定性漂移，双方资源随之增长，到 duration(600s) 自动开新一轮。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 import { viewPlayerOf } from '../../playerview.ts';
 import { partnerPlayers } from './rooms.ts';
 import { bfInfo, bfConstNums } from './battlefront.ts';

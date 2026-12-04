@@ -1,6 +1,6 @@
 // M3 多人世界：按 mapId 分场景实例的在线表 + AOI 视野广播 + 连接间状态隔离。
 // 只依赖 Ctx 的结构子集，避免与 index.ts 循环 import（运行时零耦合）。
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 import { wvAroundPlayer, wvIdsMsg, wvViewPlayer } from './worldview.ts';
 
 /** 视野半径（逻辑格）。可用 AOI_RADIUS 环境变量覆盖；探针把两客户端放在近处。 */

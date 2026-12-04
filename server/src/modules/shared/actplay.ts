@@ -12,7 +12,7 @@
 // 诚实边界：663/664/669/670/496/497 在两表都没有响应类型，服务端只做「受理 + 记账 + 回 code 0」，
 // 不发奖励、不改活动积分、不驱动客户端计时器（计时器是客户端本地的）；钓鱼与归纳的产出自
 // LbFishData / lunzhiData 驱动的其他协议负责，本轮不涉及。
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 export interface ActPlayRecord {
   /** 归纳小游戏：开始次数、最好成绩（秒）、最后一次开始时间 */

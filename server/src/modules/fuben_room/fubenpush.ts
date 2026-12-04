@@ -25,13 +25,13 @@
 import { readFileSync } from 'node:fs';
 import { ffPicksOfRow, teamFubenIds, type FfAllocState, type FfAllocPick } from './fubenflow.ts';
 import { fwIsTeamMap, fwRewardItems, fwSettlePayload } from './fubenewai.ts';
-import { getItem } from '../../items.ts';
+import { getItem } from '../../core/items.ts';
 import { fubenRowOf } from '../../copyscene.ts';
 import { gbHarmOf } from '../guild/guildbossharm.ts';
-import { isHot } from '../../proto.ts';
+import { isHot } from '../../core/proto.ts';
 import { groupInfoOf, roomPayload, type RoomState } from '../shared/rooms.ts';
 import { playerMsgOf, viewPlayerOf } from '../../playerview.ts';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
 const CONFIG_DIR = new URL('../../../data/config/', import.meta.url);

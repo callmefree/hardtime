@@ -26,7 +26,7 @@
  *    包含 TeamFbSignView，打开面板时 refresh() 会自己发 2141，功能仍可达。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
 const DAY_MS = 86400e3;

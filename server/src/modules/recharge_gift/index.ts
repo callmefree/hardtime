@@ -36,7 +36,7 @@ import {
   nyFuwenPayload,
   nyPanelPayload,
 } from './newyearactivity.ts';
-import { blankResp, isHot } from '../../proto.ts';
+import { blankResp, isHot } from '../../core/proto.ts';
 import {
   sfAccepttask,
   sfExchangeApply,

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 
 /**
  * 新兵训练营 XbTrain：C2S 591 -> S2C 592 / 593 / 594 / 595 / 596 / 597。

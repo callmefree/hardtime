@@ -31,8 +31,8 @@
  *  - 帧里仍不含 BUFF / TRAP / FOLLOWER / REMOVEOBJ 与真实技能 CD / 暴击公式，留 v0.1。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
-import { statsOf } from './progress.ts';
+import type { PlayerRecord } from './core/store.ts';
+import { statsOf } from './core/progress.ts';
 import { playerMsgOf, viewPlayerOf } from './playerview.ts';
 
 /** 客户端 LOG_TYPE 枚举（ArenaPkManager.ts）。 */

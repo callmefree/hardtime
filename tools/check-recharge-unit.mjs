@@ -14,7 +14,7 @@ import {
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const idx = readHandlerTables();
-const store = readFileSync(join(ROOT, 'server/src/store.ts'), 'utf8');
+const store = readFileSync(join(ROOT, 'server/src/core/store.ts'), 'utf8');
 let pass = 0;
 let fail = 0;
 function ok(cond, msg) {

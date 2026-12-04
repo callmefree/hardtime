@@ -34,7 +34,7 @@ function frame(id, uuid, body) {
 
 /* ══════ 1) 离线：分层 key + TTL 结构 ══════ */
 async function unit() {
-  const { sceneEnsure, sceneDestroy, sceneExpireDrops, sceneReset, SCENE_DROP_TTL_MS, sceneKeys } = await import('../server/src/scene.ts');
+  const { sceneEnsure, sceneDestroy, sceneExpireDrops, sceneReset, SCENE_DROP_TTL_MS, sceneKeys } = await import('../server/src/core/scene.ts');
   sceneReset();
   const a = sceneEnsure('m1003', 'm1003', 'public');
   const b = sceneEnsure('f1001#p:u1', 'f1001', 'solo');

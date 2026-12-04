@@ -20,14 +20,14 @@ import {
   hytReadyRows,
   hytRow,
 } from '../shared/hytask.ts';
-import { getMap } from '../../maps.ts';
+import { getMap } from '../../core/maps.ts';
 import {
   PLOT_MAP,
   PLOT_SCRIPT,
   plotBossOf,
   plotSpawns,
 } from '../../plot.ts';
-import { isHot } from '../../proto.ts';
+import { isHot } from '../../core/proto.ts';
 import {
   hyAddHyd,
   hyAddTask,

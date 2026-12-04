@@ -20,7 +20,7 @@ export interface ItemDef {
   des: string;
 }
 
-const file = new URL('../data/config/ItemData.txt', import.meta.url).pathname;
+const file = new URL('../../data/config/ItemData.txt', import.meta.url).pathname;
 const table = new Map<string, ItemDef>();
 let loaded = false;
 

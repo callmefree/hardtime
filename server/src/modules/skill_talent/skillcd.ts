@@ -11,7 +11,7 @@
  *   本模型只记账 + 推送，不做施法拦截：服务端原本不校验 CD，突然拒绝会改变既有可玩性。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
 

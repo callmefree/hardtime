@@ -49,7 +49,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { viewPlayerOf, zhanliOf } from '../../playerview.ts';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = '\u0060';
 

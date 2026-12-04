@@ -20,7 +20,7 @@
  */
 import { partnerCatalog } from './rooms.ts';
 import { setProgramIndex } from '../fuben_room/fubenroom.ts';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 /** 方案序号上限：客户端 fanganList 目前 2 条（1/2），跨服竞技场 645/973 收 1..9，这里统一放宽到 0..9。 */
 export const PS_MAX_IDX = 9;

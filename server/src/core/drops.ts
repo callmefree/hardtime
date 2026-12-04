@@ -18,7 +18,7 @@ interface PoolEntry { tempId: string; count: [number, number]; chance: number }
 interface DropTable { money: [number, number]; rolls: number; pool: PoolEntry[] }
 
 const TABLES: { default: DropTable; byMonster: Record<string, DropTable> } = JSON.parse(
-  readFileSync(new URL('../data/drops.json', import.meta.url).pathname, 'utf8'),
+  readFileSync(new URL('../../data/drops.json', import.meta.url).pathname, 'utf8'),
 );
 
 const between = (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1));

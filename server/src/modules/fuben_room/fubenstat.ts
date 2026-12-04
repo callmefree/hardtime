@@ -11,7 +11,7 @@
  * 统计口径：只统计 FubenConfig 里登记的副本图；伤害来自 C2S_111 服务端实际扣血的 hurt 值，
  * 死亡来自玩家 HP 归零，全部是真实事件，不做战力合成。
  */
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 import { fubenRowOf } from '../../copyscene.ts';
 
 export interface FsState {

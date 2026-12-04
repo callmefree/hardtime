@@ -11,7 +11,7 @@
 //      就会读到 isPlayerSignUp=1，与「窗口外未报名」的断言冲突 ⇒ 每轮起服前把报名态清掉。
 // 不修改任何服务端逻辑，也不改探针断言，只把夹具推回可复验的初值。
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
-import { firstFreeSlot } from '../server/src/bagslot.ts';
+import { firstFreeSlot } from '../server/src/core/bagslot.ts';
 
 const WORLD = (process.env.WORLD ?? process.env.WORLD_FILE) || process.argv[2];
 if (!WORLD) { console.log('SEED FAIL 缺少 WORLD 路径'); process.exit(1); }

@@ -6,7 +6,7 @@
 // 三处客户端都对 limitlist 直接 .filter/.sort/.setData，protobufjs defaults:false 下
 // 空 repeated = undefined 会 TypeError，因此 limitlist 恒 >=1 行。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 import { zlShopRowsOf, zlShopScRow } from './modules/shop/zhanlingshop.ts';
 
 const SEP = String.fromCharCode(96);

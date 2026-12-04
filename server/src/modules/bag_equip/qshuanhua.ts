@@ -29,7 +29,7 @@
  * 别人看我时的 qsHuanHuaId 由 playerview.ts 的 playerMsgOf 带出（PlayerMsg.qsHuanHuaId = 37）。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 import { hhCostBase } from './huanhua.ts';
 
 const SEP = '\u0060';

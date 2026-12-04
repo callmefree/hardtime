@@ -13,7 +13,7 @@
 //   2) 该行必须 isForetell（否则 renderItem 直接 return，白渲染）、且 foretellReward 非空（renderItem 读 foretellReward[0][0]/[0][1] 无判空）；
 //   3) status 语义 1 = 未达成（置灰）、2 = 可领（红点 + 可点）、3 = 已领（显「前往」）。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 import { motaStateOf } from './mota.ts';
 import { wbSaveOf, wbConstInt } from './worldboss.ts';
 

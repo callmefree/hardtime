@@ -2,7 +2,7 @@
 // 客户端：ZhaoHuiManager.addEvent(S2C_1751/S2C_1753)，ZhaoHuiActDlg 用 sendMsgCallBack 读 isRecall。
 // 配置：MTRecallData.txt（id/taskNum/taskdes/item）、MTRecallConstData.txt（activityTime/bindReward/accountBind）。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 import { playerMsgOf } from './playerview.ts';
 
 const SEP = String.fromCharCode(96);

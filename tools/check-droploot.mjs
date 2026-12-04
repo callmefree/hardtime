@@ -100,7 +100,7 @@ function unitPools() {
 
 /* ══════════ 2) 蒙特卡洛：rollDrops 真实口径的 items/kill 带宽 ══════════ */
 async function unitMonteCarlo() {
-  const { rollDrops } = await import('../server/src/drops.ts');
+  const { rollDrops } = await import('../server/src/core/drops.ts');
   for (const [tid, n] of [['Mb1003001', 60000], ['Mb1003025', 60000]]) {
     let items = 0, badCount = 0, badMoney = 0, equipSeen = 0, cardSeen = 0;
     for (let i = 0; i < n; i++) {
@@ -122,7 +122,7 @@ async function unitMonteCarlo() {
 
 /* ══════════ 3) 装备实例掷属性（官服六件样本校准） ══════════ */
 async function unitInstance() {
-  const { rollEquipInstance } = await import('../server/src/equiprandom.ts');
+  const { rollEquipInstance } = await import('../server/src/core/equiprandom.ts');
   ck('固定属性装备（E01010001）不掷实例（返回 null，保持配置表行为）', rollEquipInstance('E01010001', 9, 'x') === null);
   // 披风 F02000009：官服 main=41（8/8 恒定）、specific naiLi 11~12 / zhiLi 8~9、app 2 条 9~11、zhanli 29~31
   const back = rollEquipInstance('F02000009', 9, 'seed-back');

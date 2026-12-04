@@ -42,7 +42,7 @@
 //   ④ 2004 的战报通知是进场时现场合成的单条（我方攻城 vs 佣兵防守），不做真实结算；
 //   ⑤ 2003/2023 挂在 2000 攻城上（扣 aliveMaxHp*deductAliveHp 显示建筑掉血 + 播炸弹），
 //      仍然没有真正的建筑易主结算（1988 只下发一次，归属取自台账）。
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 import { gmConst } from '../guild/guildmine.ts';
 import {
   hexStateOf,

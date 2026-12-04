@@ -27,7 +27,7 @@
  *     星级上限取表内最大 lv（650），到顶后 1606 回 code -1（客户端按钮置灰）。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 
 const SEP = String.fromCharCode(96);
 

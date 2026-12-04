@@ -41,7 +41,7 @@
  *  - 战令购买（FundInfo.status == 1）走客户端充值通道 sendRechargeById("4128")，服务端不处理。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 // 第 265 轮：循环礼包（1762/1763）与 1446/1864 共用 yuanjing 引擎（family 'ld'）。
 import { yjClaim, yjSnapshot, yjTaskRowOf } from '../../yuanjing.ts';
 

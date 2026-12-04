@@ -14,8 +14,8 @@
 // 不写背包、不发奖励；技能 id 取 SkillData 里该职业的第一批 id（客户端会再拼 "001" 查 realId）。
 import { readFileSync } from 'node:fs';
 import { mzTeamPayload } from './modules/fuben_room/fubenroom.ts';
-import { getMonster, type MonsterDef } from './monsters.ts';
-import type { PlayerRecord } from './store.ts';
+import { getMonster, type MonsterDef } from './core/monsters.ts';
+import type { PlayerRecord } from './core/store.ts';
 
 const SEP = String.fromCharCode(96);
 

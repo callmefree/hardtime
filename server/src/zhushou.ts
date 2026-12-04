@@ -26,7 +26,7 @@
 //     真实结算分散在各自协议里；清剿(id1) 用 server/data/fuben.json 的 reward 列聚合成
 //     「清剿收益预览」通过 S2C_413 弹面板，同样不落包（避免污染共享验收 fixture 的背包/钱包）。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 import { isEquipId } from './modules/shared/equips.ts';
 
 const SEP = String.fromCharCode(96);

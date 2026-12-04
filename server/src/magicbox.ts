@@ -38,7 +38,7 @@
  *  - 方案名字/槽位/已激活魔能存在玩家存档 p.magicbox 里，进程内共享；没有服务端推送（都是请求-应答号）。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 import { getEquip } from './modules/shared/equips.ts';
 import { fgItemLv, fgStageOf } from './modules/blacksmith/forge.ts';
 

@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync } from 'node:fs';
 import { writeFile as writeAsync, rename as renameAsync } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import type { HexSave } from './modules/hex/hexfield.ts';
+import type { HexSave } from '../modules/hex/hexfield.ts';
 
 export interface MailRecord {
   id: string;

@@ -14,7 +14,7 @@
  *     类型，所以回包走 `ctx.ack` 空帧、推送走 `proto.encodePush`（resp 缺失时回退 req 类型）。
  */
 import { readFileSync } from 'node:fs';
-import type { ItemRecord, PlayerRecord } from './store.ts';
+import type { ItemRecord, PlayerRecord } from './core/store.ts';
 
 /** 银行/仓库背包维度（ItemConst.ItemIndex.bank）。 */
 export const BANK_BAG = 6;

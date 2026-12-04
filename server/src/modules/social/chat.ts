@@ -3,7 +3,7 @@
 // 客户端频道枚举来自 client-hot/Const.ts 的 CHANNEL_TAG：
 //   CURRENT=0 WORLD=1 GROUP=2 GUILD=3 PRIVATE=4 JIHESHI=5
 //   BATTLEFRONT=6 MOTA=7 ALL=8
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 /** index.ts 的 Ctx 结构上满足本接口（TypeScript 结构化类型，无需 extends）。 */
 export interface ChatPeer {

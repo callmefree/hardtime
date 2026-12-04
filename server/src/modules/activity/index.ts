@@ -109,7 +109,7 @@ import {
   lzGuiNaPayload as lzXhGuiNa,
   lzInfoPayload as lzhPanelPayload,
 } from '../../lunzhi.ts';
-import { getMap } from '../../maps.ts';
+import { getMap } from '../../core/maps.ts';
 import {
   bcParse,
   gouParseUpgrade,
@@ -130,8 +130,8 @@ import {
   dxActivitiesPayload,
   wxActivitiesPayload,
 } from './platformactivities.ts';
-import { applyExp, attrsOf } from '../../progress.ts';
-import { blankResp, isHot } from '../../proto.ts';
+import { applyExp, attrsOf } from '../../core/progress.ts';
+import { blankResp, isHot } from '../../core/proto.ts';
 import { qdClaim, qdInfoPayload } from './qiriqiandao.ts';
 import {
   corraActivatePayload,

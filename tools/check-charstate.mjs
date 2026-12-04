@@ -5,7 +5,7 @@
 // 末行汇总 PASS cs-unit n/15（进程退出码 0 才算过）。
 //
 // 编码侧与线上同一条路：先 t.verify(obj)（index.ts 的 ctx.send -> encodeResp 就是这么卡的），
-// 再 encode/decode。decode 用 defaults:false（与 server/src/proto.ts 同口径），
+// 再 encode/decode。decode 用 defaults:false（与 server/src/core/proto.ts 同口径），
 // 于是「字段缺席」和「字段值 0」在断言里是可区分的 —— 这一层正是 117/120 这类
 // 「客户端按 0==intValue2 分支」的协议最容易踩空的地方：0 必须是显式写进去的键。
 // 另外每个 id 都核对 OLD 表的 resp 映射：46/50/72/90/118/119/120/122 在旧表里根本没有映射

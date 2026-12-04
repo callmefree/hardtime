@@ -25,7 +25,7 @@
  *   - 1592 重置消耗取 XingTuResetData(xingtu_reset_1) = 10004,50 → 扣 p.gold（绑钻），与其它轮口径一致。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 
 const SEP = String.fromCharCode(96);
 

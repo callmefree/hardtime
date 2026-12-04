@@ -25,7 +25,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ════════ 1) 离线：场景隔离矩阵 + 静态接线 ════════ */
 async function unit() {
-  const S = await import('../server/src/scene.ts');
+  const S = await import('../server/src/core/scene.ts');
   S.sceneReset();
   const pub = S.sceneEnsure('m1003', 'm1003', 'public');
   const solo1 = S.sceneEnsure('f1001#p:u1', 'f1001', 'solo');

@@ -24,8 +24,8 @@
  */
 import { readFileSync } from 'node:fs';
 import { viewPlayerOf } from './playerview.ts';
-import { getMap } from './maps.ts';
-import type { PlayerRecord } from './store.ts';
+import { getMap } from './core/maps.ts';
+import type { PlayerRecord } from './core/store.ts';
 
 /** 视野半径（逻辑格）。copyViewBody 用它把同伴标成 1（视野内）/ 2（视野外）。 */
 export const COPY_VIEW_RANGE = Number(process.env.COPY_VIEW_RANGE ?? 12);

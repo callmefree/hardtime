@@ -24,7 +24,7 @@
 //   F_EquipLevels       pars='40'                → 已穿装备 itemLv 均值（与 index.ts equipLvOf 同口径）
 //   F_GetEquip          pars='1'                 → 背包/身上的装备件数
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 import { getEquip, isEquipId } from '../shared/equips.ts';
 
 const SEP = String.fromCharCode(96);

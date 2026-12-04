@@ -10,7 +10,7 @@
  *   274（无请求体）→ BangPaiBossListResp{bossInfo[BangPaiBossInfo]}
  */
 import { readFileSync } from 'node:fs';
-import type { ItemRecord, PlayerRecord } from '../../store.ts';
+import type { ItemRecord, PlayerRecord } from '../../core/store.ts';
 import { gsFamilyConst } from './guildskill.ts';
 
 export interface GuildMember {

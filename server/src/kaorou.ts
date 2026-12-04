@@ -28,7 +28,7 @@
 import { readFileSync } from 'node:fs';
 import { partnerCatalog, partnerPlayers } from './modules/shared/rooms.ts';
 import { playerMsgOf, viewPlayerOf, zhanliOf } from './playerview.ts';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 import { clCombatLogListOf, type ClCombatLogList } from './combatlog.ts';
 
 const SEP = '\u0060';

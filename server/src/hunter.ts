@@ -8,7 +8,7 @@
  * 口径：窗口内且等级够才显示（intValue=0）；否则隐藏（1）。strValue 始终给结束毫秒，便于客户端复用。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 
 const SEP = String.fromCharCode(96);
 

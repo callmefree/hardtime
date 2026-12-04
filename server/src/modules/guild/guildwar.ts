@@ -22,7 +22,7 @@
  *   时结算整轮 → 休战(truce,2)（战报/宝库/上届结果在此期可读）。休战 24h 后回到报名。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 import { playerMsgOf, viewPlayerOf, zhanliOf } from '../../playerview.ts';
 import { clCombatLogListOf } from '../../combatlog.ts';
 

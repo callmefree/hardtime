@@ -50,7 +50,7 @@
  *  - 机缘段 1711–1728（好感度 / 线索 / 钓鱼）留给下一轮，1721 恒回空结构。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 // 第 265 轮：累充礼包（1703/1704/1705）与 1446/1864 共用 yuanjing 引擎，MTLeiChongData 是 gift3 结构。
 import { yjClaim, yjSnapshot, yjTaskRowOf } from './yuanjing.ts';
 

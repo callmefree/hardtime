@@ -12,7 +12,7 @@
 // 方案列表先给 8 个 HuanHuaPlanData type=0 的自定义方案，方案 1 预置一行占位部位（客户端 initHuanSuitSelf 直接读 e.suit.length，
 // 空 repeated 被 protobuf 省略成 undefined 会抛 TypeError），占位行 strValue 为空串表示该部位没有幻化外观。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
 const url = (name: string) => new URL(`../../../data/config/${name}`, import.meta.url).pathname;

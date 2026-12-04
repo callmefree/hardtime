@@ -1,7 +1,7 @@
 // 春节礼包 734/735 + 战令 736/737/750
 import { WebSocket } from 'ws';
 import { readFileSync } from 'node:fs';
-import { decodeResp, encodeAs, reqName } from '../server/src/proto.ts';
+import { decodeResp, encodeAs, reqName } from '../server/src/core/proto.ts';
 const frame = (id, uuid, obj) => {
   const body = obj === null ? Buffer.alloc(0) : Buffer.from(encodeAs(reqName(id) ?? '', obj));
   const b = Buffer.alloc(8 + body.length);

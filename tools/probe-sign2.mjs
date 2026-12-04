@@ -1,6 +1,6 @@
 import { WebSocket } from 'ws';
 import { readFileSync } from 'node:fs';
-import { decodeResp, encodeAs, reqName } from '../server/src/proto.ts';
+import { decodeResp, encodeAs, reqName } from '../server/src/core/proto.ts';
 const frame=(id,uuid,obj)=>{const b0=obj===null?Buffer.alloc(0):Buffer.from(encodeAs(reqName(id)??'',obj));const b=Buffer.alloc(8+b0.length);b.writeInt16LE(b0.length+6,0);b.writeInt16LE(3,2);b.writeInt16LE(id,4);b.writeInt16LE(uuid,6);b0.copy(b,8);return b};
 const ws=new WebSocket('ws://127.0.0.1:9100');
 ws.on('message',(raw)=>{const b=Buffer.from(raw);const s=b.readInt32LE(0),id=b.readUInt16LE(6),code=b.readInt32LE(10);const pl=s>0?b.subarray(14):Buffer.alloc(0);let d=null;try{d=decodeResp(id,pl)}catch{}

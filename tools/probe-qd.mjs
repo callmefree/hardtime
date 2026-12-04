@@ -1,7 +1,7 @@
 // 福利「签到」：451 拉信息 → 452 领第 1 天 → 453 领 3 天累计
 import { WebSocket } from 'ws';
 import { readFileSync } from 'node:fs';
-import { decodeResp, encodeAs, reqName } from '../server/src/proto.ts';
+import { decodeResp, encodeAs, reqName } from '../server/src/core/proto.ts';
 
 const frame = (id, uuid, obj) => {
   const body = obj === null ? Buffer.alloc(0) : Buffer.from(encodeAs(reqName(id) ?? '', obj));

@@ -22,7 +22,7 @@
 //   * 1513/1514 行语义：strValue=mapId、intValue=层数、intValue2 0=未开放 1=可领 2=已领，
 //     TeamFuBenCengDlg.renderFloor 用 intValue2==1 决定首通宝箱红点，btn_tg 用它决定能否发 1514。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 import { viewPlayerOf, zhanliOf } from './playerview.ts';
 
 const SEP = String.fromCharCode(96);

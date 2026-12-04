@@ -113,7 +113,7 @@ import {
 } from '../../hjzc.ts';
 import { hjFloorOf, hjMonsterPayload } from '../../huanjing.ts';
 import { mhWordBossPayload } from '../../mainuihand.ts';
-import { getMap } from '../../maps.ts';
+import { getMap } from '../../core/maps.ts';
 import { hjParseJoin, hjValidMap } from '../shared/miscact.ts';
 import {
   MOTA_NOTICE_JOIN_OK,
@@ -136,8 +136,8 @@ import {
 import { mpJoin, mpLeave } from '../../multiplayer.ts';
 import { mzStatPayload } from '../../mzstat.ts';
 import { psSet } from '../shared/partnerslot.ts';
-import { applyExp, attrsOf } from '../../progress.ts';
-import { isHot } from '../../proto.ts';
+import { applyExp, attrsOf } from '../../core/progress.ts';
+import { isHot } from '../../core/proto.ts';
 import {
   addRobotToRoom,
   allRooms,
@@ -161,7 +161,7 @@ import {
 } from '../shared/rooms.ts';
 import { roomPeers } from '../shared/roomsync.ts';
 import { isVirtualItem } from '../../shop.ts';
-import { type PlayerRecord } from '../../store.ts';
+import { type PlayerRecord } from '../../core/store.ts';
 import { strenBonus } from '../shared/strengthen.ts';
 import {
   tfbMatchCancel,

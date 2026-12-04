@@ -19,10 +19,10 @@
 //  由调用方决定这一帧不发（见 /workspace/.tmp/r189/impl-a3-wiring.md）。
 import { readFileSync } from 'node:fs';
 import { loadBossPoints } from './boss.ts';
-import { getMonster } from './monsters.ts';
+import { getMonster } from './core/monsters.ts';
 import { zhanliOf } from './playerview.ts';
 import type { LtMsg } from './modules/social/liaotian.ts';
-import type { MailRecord, PlayerRecord } from './store.ts';
+import type { MailRecord, PlayerRecord } from './core/store.ts';
 
 /** 构造器入参不合法（缺 id / 时间不是秒 / 配置表没有该行）。index.ts 分发处已 try/catch，只会记日志不断连接。 */
 export class SocialStateError extends Error {

@@ -59,7 +59,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 import { zhanliOf } from './playerview.ts';
 
 const SEP = '\u0060';

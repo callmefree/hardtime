@@ -22,7 +22,7 @@
 //       refreshTopThree 读 playerInfo.playerMsg.chenghaoId/name；RankStrengthItem 只读
 //       name/zhanli/rank/talent（talent 拼 `pub_talentIcon_${vocation}${talent}`）。
 import { viewPlayerOf, zhanliOf } from './playerview.ts';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 
 /** 本模块认识的玩家最小子集（index.ts 的 PlayerRecord / world.json 的存档结构上都满足）。 */
 export interface LookupPlayer {

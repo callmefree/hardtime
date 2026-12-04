@@ -1,5 +1,5 @@
 /** 社交：好友/黑名单只存真实玩家 id；HaoYouBuilder 一律从 PlayerRecord 现算（第 223 轮去假数据）。 */
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 import { zhanliOf } from './playerview.ts';
 
 export type PlayerResolver = (id: string) => PlayerRecord | undefined;

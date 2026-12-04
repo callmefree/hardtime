@@ -41,7 +41,7 @@
  *  - 抽奖/翻牌奖励只进背包与 S2C_44 弹窗，不做保底与跨轮大奖池继承。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 
 const SEP = '\u0060';
 type Row = Record<string, string>;

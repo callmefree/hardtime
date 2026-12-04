@@ -15,8 +15,8 @@
  *    net 键映射沿用客户端 NetAttConst，未登记词条不进 net 属性（不编造数字）。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from '../../store.ts';
-import { firstFreeSlot } from '../../bagslot.ts';
+import type { PlayerRecord } from '../../core/store.ts';
+import { firstFreeSlot } from '../../core/bagslot.ts';
 
 const SEP = '\u0060';
 type Row = Record<string, string>;

@@ -14,7 +14,7 @@
 // Int3Str3Msg 一条私聊=  strValue=发件人 id / strValue2=正文 / intValue=时间(**秒**) / intValue2=status。
 // 时间是秒：客户端 formatChatTime 里是 new Date(1e3*e)，给毫秒会画成 55000 年。
 // 台账落在 PlayerRecord.liaotian，私聊是双向的：一次发送同时写发件人和收件人两本账。
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 import { playerMsgOf } from '../../playerview.ts';
 
 /** 一条私聊消息（服务端台账口径；下发时转成 Int3Str3Msg）。 */

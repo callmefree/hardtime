@@ -15,7 +15,7 @@ const fails = [];
 const ck = (name, ok, extra = '') => { if (ok) pass++; else fails.push(name); console.log((ok ? 'ok   ' : 'FAIL ') + name + (extra ? '  ' + extra : '')); };
 
 const idx = readServerSource();
-const progress = read('server/src/progress.ts');
+const progress = read('server/src/core/progress.ts');
 
 /** 取从 start 起、括号配平的一段源码（用于整体检查一次 pushAttrs 调用的实参）。 */
 function callAt(src, start) {

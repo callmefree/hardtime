@@ -14,7 +14,7 @@
 import { readFileSync } from 'node:fs';
 import { isEquipId } from './modules/shared/equips.ts';
 import { viewPlayerOf } from './playerview.ts';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 
 const SEP = String.fromCharCode(96);
 const NL = String.fromCharCode(10);

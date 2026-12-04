@@ -18,7 +18,7 @@
 //  - type=2/3 订单的物品校验做了近似：type3 的 tempId 白名单（param[1]）是精确校验；
 //    type2 只校验「装备类物品（tempId 以 E 开头）+ 数量」，等级/品质/部位区间未校验（ItemData 列映射未确证）。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
 const cfgUrl = (name: string) => new URL('../../../data/config/' + name, import.meta.url).pathname;

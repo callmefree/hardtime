@@ -30,7 +30,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { partnerCatalog, partnerPlayers } from '../shared/rooms.ts';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
 

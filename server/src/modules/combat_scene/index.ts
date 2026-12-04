@@ -87,13 +87,13 @@ import {
   gbRungsUnlocked,
 } from '../guild/guildboss.ts';
 import { glDmgAdd, glSceneOfMap } from '../guild/guildlong.ts';
-import { getMap } from '../../maps.ts';
-import { getMonster } from '../../monsters.ts';
+import { getMap } from '../../core/maps.ts';
+import { getMonster } from '../../core/monsters.ts';
 import { isMoTaMap, motaPreHurtAdd } from '../../mota.ts';
 import { mpClamp, mpTargets } from '../../multiplayer.ts';
 import { PLOT_MAP } from '../../plot.ts';
-import { isHot, respOnly } from '../../proto.ts';
-import { attackersOf, type MonsterState } from '../../scene.ts';
+import { isHot, respOnly } from '../../core/proto.ts';
+import { attackersOf, type MonsterState } from '../../core/scene.ts';
 import { scOnCast } from '../skill_talent/skillcd.ts';
 import { ssBossRefresh, ssGuaJiLog, ssGuaJiStatistics } from '../../socialstate.ts';
 import { isGateCollect } from '../tbc/tbcgate.ts';

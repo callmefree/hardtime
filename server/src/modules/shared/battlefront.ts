@@ -29,7 +29,7 @@
 //      proto3 + defaults:false 下空 repeated 根本不会落键，客户端读到 undefined 就崩。
 //      所以未参战时也下发一条**占位记录**（数值全 0，pvpStartTime=0），参战后按场次回放。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 import { viewPlayerOf, zhanliOf } from '../../playerview.ts';
 import { partnerPlayers } from './rooms.ts';
 

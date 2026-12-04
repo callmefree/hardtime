@@ -9,7 +9,7 @@
  * 与 QingRen* 镜像，opentime 取 SystemOpenData 对应 id 的第二段（秒）。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
 type Row = Record<string, string>;

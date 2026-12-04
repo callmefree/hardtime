@@ -18,7 +18,7 @@
  *     GuildPKResultInfoDlg.renderItem 读 outcome(1/2/3)、roundNumber、attackZhanliSum/defenseZhanliSum、
  *     attackPlayerIds/defensePlayerIds（GuildPlayerInfo）——两者都必须是 >=1 行的 repeated。
  */
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 import { glRoomOf } from './guildlong.ts';
 import { gwStateOf } from './guildwar.ts';
 

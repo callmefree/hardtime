@@ -11,7 +11,7 @@ import { registerHandlers } from '../../core/router.ts';
 import { addGuildLog, memberBuilder } from '../guild/guild.ts';
 import { approveIntoGuild } from '../guild/guildsync.ts';
 import { blacklistIds, buildBuilder, friendApplyIds, friendIds, friendPayloadOf, onlineIds, pushFriendApply, takeFriendApply } from '../../social.ts';
-import { blankResp, isHot } from '../../proto.ts';
+import { blankResp, isHot } from '../../core/proto.ts';
 import { CHAT, chatRecipients } from './chat.ts';
 import { chatHistKeyOf, chatHistPush, chatHistRows } from './chathist.ts';
 import { hofClaim, hofInfoPayload, hofPayload, hofViewPayload } from '../../hof.ts';

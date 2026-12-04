@@ -6,7 +6,7 @@
 // 诚实边界：只维护「单人本地拟合」的领取状态，无真实跨服队伍聚合、首通/首杀记录；
 // 奖励不写背包不加货币；旧表这三个号完全没有注册，统一空 ack。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 import { viewPlayerOf } from '../../playerview.ts';
 
 const SEP = String.fromCharCode(96);

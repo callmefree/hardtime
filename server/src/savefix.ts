@@ -5,7 +5,7 @@
 import { copyFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 import { bankPages, pageCapacity } from './bank.ts';
 
 export type SaveIssueKind = 'missing-slot' | 'dup-slot' | 'overflow-slot' | 'dangling-auction' | 'legacy-auctions';

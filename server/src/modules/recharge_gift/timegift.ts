@@ -17,7 +17,7 @@
 // 603 的 1 元特惠礼包按「可直接领取」建模（intValue=1），领取后置 2，不校验真实支付。
 
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
 

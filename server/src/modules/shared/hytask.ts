@@ -25,7 +25,7 @@
  *    （客户端只在活动开启时请求，服务端保证直接发帧也能返回结构合法数据）。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 import { hyStateOf } from '../activity/halfyear.ts';
 
 const SEP = String.fromCharCode(96);

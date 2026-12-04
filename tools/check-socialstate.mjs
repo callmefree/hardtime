@@ -14,7 +14,7 @@ const OLD = protobuf.loadSync('proto/gamepb.proto');
 const MAP_HOT = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8')).resp;
 const MAP_OLD = JSON.parse(readFileSync('proto/msgmap.json', 'utf8')).resp;
 
-/** 与 server/src/proto.ts encodeResp 同口径：verify -> encode -> decode（defaults:false）。 */
+/** 与 server/src/core/proto.ts encodeResp 同口径：verify -> encode -> decode（defaults:false）。 */
 const enc = (root, type, obj) => {
   const t = root.lookupType(type);
   const err = t.verify(obj);

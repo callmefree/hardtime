@@ -2,7 +2,7 @@
 // 客户端入口：ChenyiDlg「沉山·圣痕」页签 + ShengHenUpDlg；数据表 ShengHenData.txt（lv 1..125 一条阶梯）。
 // 等级只存在玩家记录上（p.shenghen.level），因为 PlayerMsg 里没有圣痕字段。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 
 const SEP = String.fromCharCode(96);
 const url = (name: string) => new URL(`../data/config/${name}`, import.meta.url).pathname;

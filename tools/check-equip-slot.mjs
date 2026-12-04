@@ -8,7 +8,7 @@
 import WebSocket from 'ws';
 import { readFileSync } from 'node:fs';
 import protobuf from 'protobufjs';
-import { firstFreeSlot } from '../server/src/bagslot.ts';
+import { firstFreeSlot } from '../server/src/core/bagslot.ts';
 
 const PORT = Number(process.env.PORT ?? 0);
 const HOST = process.env.HOST ?? '127.0.0.1';

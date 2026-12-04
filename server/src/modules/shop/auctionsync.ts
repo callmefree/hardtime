@@ -5,7 +5,7 @@
 //   为事件名 emit 到 EventCenter，uuid=0 的主动推送同样触发消费者。
 // GAP：旧实现 164 上架 / 161 下架 / 162 购买 只把结果回给触发动作的单连接，
 //   其他在线连接的市场页（163）不刷新，看不到新挂牌 / 下架 / 售出。
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 /** index.ts 的 Ctx 结构上满足本接口（TypeScript 结构化类型，无需 extends）。 */
 export interface AuctionPeer {

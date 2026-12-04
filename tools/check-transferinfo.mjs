@@ -6,7 +6,7 @@ import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
 const UNIT = process.argv.includes('--unit');
 if (UNIT) {
-  const maps = await import('../server/src/maps.ts');
+  const maps = await import('../server/src/core/maps.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const t = maps.loadMapTransfers();

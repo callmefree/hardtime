@@ -2,7 +2,7 @@
 // 1663/1664/1669/1670 在 HOT 表 req 有类型、resp=None —— 必须同 uuid ack。
 // 285 同样 resp=None；284 resp=IdMsg。纯 HOT，旧表 handler 空 ack。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
 const NL = String.fromCharCode(10);

@@ -21,9 +21,9 @@
  *      按 itemLv / quality 线性折算，量级刻意压小，保证「有装备比没装备强」但不失衡。
  */
 import { getEquip } from './modules/shared/equips.ts';
-import { statsOf } from './progress.ts';
+import { statsOf } from './core/progress.ts';
 import { strenBonus } from './modules/shared/strengthen.ts';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 
 export interface CombatStats {
   /** 单次攻击伤害下限 */

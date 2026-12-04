@@ -35,7 +35,7 @@
  *  - 兑换币数量来自背包实时统计，没有独立钱包；礼包/兑换的限购只记在本地存档里。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 
 const SEP = '\u0060';
 

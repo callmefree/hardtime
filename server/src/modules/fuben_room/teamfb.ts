@@ -26,7 +26,7 @@
 import { readFileSync } from 'node:fs';
 import { fubenRowOf } from '../../copyscene.ts';
 import { programIndexOf, setProgramIndex } from './fubenroom.ts';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
 

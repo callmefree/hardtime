@@ -9,12 +9,12 @@ import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { type B4Result } from '../../b4misc.ts';
 import { dspBindInvite } from '../../fwdsp.ts';
-import { getMap } from '../../maps.ts';
+import { getMap } from '../../core/maps.ts';
 import { pmCrossLogin41 } from '../shared/paymisc.ts';
 import { PLOT_MAP } from '../../plot.ts';
-import { isHot } from '../../proto.ts';
+import { isHot } from '../../core/proto.ts';
 import { hgStartType } from '../shared/returnactivity.ts';
-import { type PlayerRecord } from '../../store.ts';
+import { type PlayerRecord } from '../../core/store.ts';
 import { wvMapChangeRes } from '../../worldview.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */

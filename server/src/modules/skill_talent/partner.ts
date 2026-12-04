@@ -19,7 +19,7 @@
 //   ① skillPrograms 必须与 players 同长同序（客户端 renderListItem 用 skillPrograms[a]）；
 //   ② 只接受 partnerCatalog() 里存在的伙伴 id，其余一律 code=-1（客户端拿 id 反查不到会崩）；
 //   ③ 方案序号 1 基（客户端 getCustomProgramName 用 intValue 匹配后显示 strValue）。
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 import { partnerCatalog, partnerPlayers } from '../shared/rooms.ts';
 import { programIndexOf, setProgramIndex } from '../fuben_room/fubenroom.ts';
 

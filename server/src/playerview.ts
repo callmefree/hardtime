@@ -7,12 +7,12 @@
 //   playerMsg（11 次）、isLook、equipList、cpEquipList、currEquipUse 各 1 次
 //   （OtherRoleEquipInfoUI 用 currEquipUse/weidu 在 equipList 与 cpEquipList 之间切换）。
 // 其余字段按「有值就发、没有就 0」补齐，避免客户端解引用 undefined。
-import { attrsOf, maxExpOf, statsOf } from './progress.ts';
+import { attrsOf, maxExpOf, statsOf } from './core/progress.ts';
 import { getEquip } from './modules/shared/equips.ts';
 import { fgDefaultForge, fgScoreOf } from './modules/blacksmith/forge.ts';
-import { isHot } from './proto.ts';
+import { isHot } from './core/proto.ts';
 import { csState } from './chenshan.ts';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 
 /** 战力：与 621 名人堂/好友列表保持同一条曲线（index.ts:1110 处的 1000 + lv*20）。
  *

@@ -7,7 +7,7 @@
 import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
-import { firstFreeSlot } from '../../bagslot.ts';
+import { firstFreeSlot } from '../../core/bagslot.ts';
 import {
   csApplyReset,
   csCanAfford,
@@ -54,8 +54,8 @@ import {
 import { mountActivate, mountUpgrade } from '../shared/mountride.ts';
 import { loadMaJiuLv } from '../shared/mounts.ts';
 import { equipUseBags, zhanliOf } from '../../playerview.ts';
-import { applyExp, attrsOf } from '../../progress.ts';
-import { isHot } from '../../proto.ts';
+import { applyExp, attrsOf } from '../../core/progress.ts';
+import { isHot } from '../../core/proto.ts';
 import {
   MAX_STREN_LV,
   STREN_PARTS,

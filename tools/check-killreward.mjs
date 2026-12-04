@@ -61,9 +61,9 @@ async function unitExp() {
   // 而不是甩一个 ERR_UNKNOWN_FILE_EXTENSION。
   let progress;
   try {
-    progress = await import('../server/src/progress.ts');
+    progress = await import('../server/src/core/progress.ts');
   } catch (e) {
-    console.error(`FAIL 无法 import server/src/progress.ts（${e?.code ?? e}）\n` +
+    console.error(`FAIL 无法 import server/src/core/progress.ts（${e?.code ?? e}）\n` +
       '      --unit 模式需要 Node 的 type-stripping：node --experimental-strip-types tools/check-killreward.mjs --unit');
     process.exit(2);
   }
@@ -135,7 +135,7 @@ function unitWiring() {
   const eg = (idx.match(/\bexpGain\(/g) ?? []).length;
   ck('expGain 在 handler 接线里只有 1 处调用', eg === 1, String(eg));
   // 只看**函数体**：文档注释里引用旧公式是合理的，不能因此判红。
-  const p = readFileSync('server/src/progress.ts', 'utf8');
+  const p = readFileSync('server/src/core/progress.ts', 'utf8');
   const at = p.indexOf('export function expGain');
   const body = at >= 0 ? p.slice(at, p.indexOf('\n}', at) + 2) : '';
   ck('expGain 函数体不再有 0.25 惩罚 / diff 缩放', !!body && !/0\.25/.test(body) && !/diff/.test(body), body.replace(/\s+/g, ' ').slice(0, 120));

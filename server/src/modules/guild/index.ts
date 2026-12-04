@@ -9,7 +9,7 @@ import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { b4CorssServerIdsRes } from '../../b4misc.ts';
-import { firstFreeSlot } from '../../bagslot.ts';
+import { firstFreeSlot } from '../../core/bagslot.ts';
 import { bfSceneActorOf } from '../shared/bfscene.ts';
 import { ATT } from '../../core/attrs.ts';
 import { fbFreeConsume } from '../../fbfree.ts';
@@ -187,12 +187,12 @@ import {
   hexLogPayload,
   hexPlayerInfoPayload,
 } from '../hex/hexpush.ts';
-import { getMap } from '../../maps.ts';
+import { getMap } from '../../core/maps.ts';
 import { motaTargetPayload } from '../../mota.ts';
 import { viewPlayerOf, zhanliOf } from '../../playerview.ts';
-import { isHot } from '../../proto.ts';
+import { isHot } from '../../core/proto.ts';
 import { ssGuildInvitesOf } from '../../socialstate.ts';
-import { type PlayerRecord } from '../../store.ts';
+import { type PlayerRecord } from '../../core/store.ts';
 import { lmFlagValidate } from '../tbc/tbcminigame.ts';
 import {
   ztClaimCard,

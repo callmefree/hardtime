@@ -26,7 +26,7 @@ t('U3 写入真存档 p.skillQuick', codeOnly.includes('p.skillQuick = rows'));
 t('U4 上传值参与过滤（不再只用 _d）', codeOnly.includes('d?.skillQuick') && !body.includes('(_d,'));
 t('U5 落盘 world.save', codeOnly.includes('world.save()'));
 t('U6 空列表只回 code=-1（不发 0 字节 code=0 帧）', codeOnly.includes('ackCode(ctx, 188, -1, uuid)'));
-const store = readFileSync('server/src/store.ts', 'utf8');
+const store = readFileSync('server/src/core/store.ts', 'utf8');
 t('U7 store 有 skillQuick 字段', store.includes('skillQuick?:'));
 t('U8 登录载荷带 skillQuick', SRC.includes('skillQuick: p.skillQuick ?? []'));
 // 第 228 轮复核 P1：196 的 skillQuick 会被客户端 SkillManager.skillOrderUseResp 拿去 initSkillQuickData

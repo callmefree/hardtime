@@ -7,7 +7,7 @@
  */
 import { nyRows, nyUsed } from './modules/recharge_gift/newyearactivity.ts';
 import { actOpenVerNum } from './modules/shared/activities.ts';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 
 type Row = Record<string, string>;
 

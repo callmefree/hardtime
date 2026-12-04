@@ -6,8 +6,8 @@
 //
 // 约束：本文件只放类型，不放实现；Node 的 type stripping 会把整个文件擦成空模块。
 import type { WebSocket } from 'ws';
-import type { PlayerRecord } from '../store.ts';
-import type { MonsterState, SceneDrop, SceneInstance, SceneTier } from '../scene.ts';
+import type { PlayerRecord } from './store.ts';
+import type { MonsterState, SceneDrop, SceneInstance, SceneTier } from './scene.ts';
 
 // 场景 / 存档实体的类型转发：模块只从这里取，禁止各自 import 具体实现文件，
 // 否则以后拆 scene/store 时会出现第二份形状定义。

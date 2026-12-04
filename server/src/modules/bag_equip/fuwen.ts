@@ -45,7 +45,7 @@
  *  - FuWenDuihuanData（兑换）/ FuWenChooseData（职业池选择 991）不是本轮的号，991 是既有号，别动。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = '\u0060';
 type Row = Record<string, string>;

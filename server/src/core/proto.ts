@@ -15,8 +15,8 @@ const PROTO_DIR = process.env.PROTO_DIR ?? '';
 /** True when the server speaks the 1.0.482 hot-update table (proto/hot/, 727/1064). */
 export function isHot(): boolean { return PROTO_DIR === 'hot'; }
 export const protoRoot = PROTO_DIR
-  ? join(here, '..', '..', 'proto', PROTO_DIR)
-  : join(here, '..', '..', 'proto');
+  ? join(here, '..', '..', '..', 'proto', PROTO_DIR)
+  : join(here, '..', '..', '..', 'proto');
 
 const root = protobuf.loadSync(join(protoRoot, 'gamepb.proto'));
 const msgmap = JSON.parse(readFileSync(join(protoRoot, 'msgmap.json'), 'utf8')) as {

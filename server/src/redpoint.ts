@@ -8,7 +8,7 @@
 //   8 ZHANLING 9 BUJI_JIJIN 10 LIEREN_BUJI 11 CAREER_STATION_ORDER 12 RESHA_JIJIN
 //   13 HUANJING_ZHANLING1 14 HUANJING_ZHANLING3 15 HUANJING_ZHANLING5
 //   16 WYHD_GROWUP_JIJIN 17 WYHD_LIEREN_JIJIN 18 WYHD_JINRONG_JIJIN 19 WYHD_FUBEN_JIJIN
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 import { adRemaining, adRowsForLevel } from './adlw.ts';
 import { qdDailyRows } from './modules/activity/signin.ts';
 import { zlPanel } from './modules/recharge_gift/zhanling.ts';

@@ -46,7 +46,7 @@
 // 因此 1007 的 canReceive* 一律 0（没有到账通道），好友币只能靠出战到期结算累积。
 import { readFileSync } from 'node:fs';
 import { viewPlayerOf } from '../../playerview.ts';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
 

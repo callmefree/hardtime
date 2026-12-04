@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import protobuf from 'protobufjs';
 import { TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from '../server/src/modules/shared/tasks.ts';
 import { dailyDayKey, dailyDefs, dailyHydOf, dailyOnKill, dailyStateOf } from '../server/src/modules/shared/dailytask.ts';
-import { loadMonsters } from '../server/src/monsters.ts';
+import { loadMonsters } from '../server/src/core/monsters.ts';
 
 const PORT = Number(process.env.PORT ?? 0);
 const HOST = process.env.HOST ?? '127.0.0.1';

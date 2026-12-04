@@ -21,14 +21,14 @@ import { registerCombatScene } from './modules/combat_scene/index.ts';
 import { registerAuth } from './modules/auth/index.ts';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { blankResp, decodeReq, encodePush, encodeResp, reqName, respName, respOnly, isHot } from './proto.ts';
+import { blankResp, decodeReq, encodePush, encodeResp, reqName, respName, respOnly, isHot } from './core/proto.ts';
 import { upgradeRow } from './modules/blacksmith/upgrade.ts';
 import { allShop, getShop, purseOf, isVirtualItem, allSwShop, getSwShop, allSmShop, getSmShop } from './shop.ts';
-import { getMap, getTransfer, isDungeonMap } from './maps.ts';
+import { getMap, getTransfer, isDungeonMap } from './core/maps.ts';
 import { parseC2S, buildS2C } from './frame.ts';
-import { applyExp, attrsOf, expGain, fullParamAttrsOf, maxExpOf, statsOf } from './progress.ts';
+import { applyExp, attrsOf, expGain, fullParamAttrsOf, maxExpOf, statsOf } from './core/progress.ts';
 import { viewPlayerOf, zhanliOf, skillListOf, equipListOf, equipUseBags } from './playerview.ts';
-import { World, type PlayerRecord, type TaskState, type MailRecord } from './store.ts';
+import { World, type PlayerRecord, type TaskState, type MailRecord } from './core/store.ts';
 import { getEquip, isEquipId } from './modules/shared/equips.ts';
 import { decAggregate, decCommit, decGuardReason } from './modules/blacksmith/decompose.ts';
 import {
@@ -41,7 +41,7 @@ import {
   BANK_BAG, bankIconIds, bankPages, bankStateOf, bankTabList, clearBankPage,
   depositToBank, moveFrame, setBankState, withdrawFromBank,
 } from './bank.ts';
-import { getMonster, pickMonstersBy, rollAttack } from './monsters.ts';
+import { getMonster, pickMonstersBy, rollAttack } from './core/monsters.ts';
 import { getTask, goalOf, stateProgressOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED, type TaskEnv } from './modules/shared/tasks.ts';
 import { blankCardsj } from './cang.ts';
 import {
@@ -90,8 +90,8 @@ import {
   SCENE_DROP_TTL_MS, attackersOf, sceneAddTimer, sceneCount, sceneDestroy, sceneEnsure, sceneExpireDrops,
   sceneGet, sceneKeys, sceneMonster, sceneReset,
   type MonsterState, type SceneDrop, type SceneInstance, type SceneTier,
-} from './scene.ts';
-import { rollDrops } from './drops.ts';
+} from './core/scene.ts';
+import { rollDrops } from './core/drops.ts';
 import { addGuildLog, donateDayOf, donateRowOf, guildDonate, guildInfoPayload, guildUpLv, memberBuilder, newGuild } from './modules/guild/guild.ts';
 import { guildLogPayload, guildLongInfoPayload, guildLongReadyPayload, guildWarDetailPayload } from './modules/guild/guildinfo.ts';
 import { cardsPayload, getCard, lvCostOf } from './cards.ts';
@@ -99,7 +99,7 @@ import { loadFundData } from './fund.ts';
 import { springGifts, passRows } from './modules/recharge_gift/springgift.ts';
 import { signDaily, signTotal, dailyState, totalState, maxSignDay, today, qdDailyRows, qdTotalRows } from './modules/activity/signin.ts';
 import { getBox, rollBox } from './boxes.ts';
-import { getItem, healOf, buffHealOf } from './items.ts';
+import { getItem, healOf, buffHealOf } from './core/items.ts';
 import { costOf, MAX_STREN_LV, STREN_PARTS, strenBonus, strenBonusSplit, suitLvOf, nextSuitThreshold } from './modules/shared/strengthen.ts';
 // 第 267 轮：装备参与攻防 + 面板 net_minAttack/net_maxAttack/net_defense
 import { combatAttrsOf, combatStatsOf, fullCombatAttrsOf, mitigate, rollPlayerAttack } from './combatstat.ts';
@@ -588,7 +588,7 @@ import { csAttrStatistics, csCardAttrEntries, csCardItemList, csCardSj, csEyePet
 import { ssBossRefresh, ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildBossRefresh, ssGuildInvitesOf, ssGuildJoinResult, ssGuildPostSignal, ssGuaJiLog, ssGuaJiStatistics, ssMailList, ssMemberRankChange, ssTvBroadcast } from './socialstate.ts';
 import { savefixStartup } from './savefix.ts';
 import { attachResourceProxy } from './resproxy.ts';
-import { effectiveBag, firstFreeSlot, itemEntry, slotViewOf } from './bagslot.ts';
+import { effectiveBag, firstFreeSlot, itemEntry, slotViewOf } from './core/bagslot.ts';
 // 第 189 轮 Batch-B4：14 个 HOT-only 号的纯逻辑（校验 / 回包形状 / 台账键 / 花费与发放计划），见 server/src/b4misc.ts
 import {
   b4CorssServerIdsRes, b4RaceChange, b4PlatQqDaTing, b4PlatQqWanKa, b4SanDuanClaim, b4PlotBattleEnter,

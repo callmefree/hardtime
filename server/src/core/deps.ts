@@ -11,10 +11,10 @@
 // 从「modules -> core <- index」退化成「modules <-> index」。
 import type { Ctx, ReqBody, SpawnPoint } from './types.ts';
 import type { TaskDef } from '../modules/shared/tasks.ts';
-import type { ItemRecord, MailRecord, PlayerRecord, World } from '../store.ts';
+import type { ItemRecord, MailRecord, PlayerRecord, World } from './store.ts';
 import type { RoomState } from '../modules/shared/rooms.ts';
 import type { CopyViewBody, CopyViewOpts } from '../copyscene.ts';
-import type { MonsterState } from '../scene.ts';
+import type { MonsterState } from './scene.ts';
 import type { FfAllocState } from '../modules/fuben_room/fubenflow.ts';
 import type { MotaPeer } from '../mota.ts';
 import type { GjRun } from '../modules/tuoguan/tuoguanstate.ts';

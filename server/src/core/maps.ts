@@ -19,7 +19,7 @@ let cache: Map<string, MapDef> | null = null;
 
 export function loadMaps(): Map<string, MapDef> {
   if (cache) return cache;
-  const lines = readFileSync(new URL('../data/config/MapConfig.txt', import.meta.url).pathname, 'utf8').split('\n');
+  const lines = readFileSync(new URL('../../data/config/MapConfig.txt', import.meta.url).pathname, 'utf8').split('\n');
   const header = lines[0].split('`');
   const col = (n: string) => header.indexOf(n);
   const map = new Map<string, MapDef>();
@@ -66,7 +66,7 @@ export function loadMapTransfers(): Map<string, MapTransfer> {
   if (transferCache) return transferCache;
   const out = new Map<string, MapTransfer>();
   try {
-    const lines = readFileSync(new URL('../data/config/MapTransferData.txt', import.meta.url).pathname, 'utf8').split('\n');
+    const lines = readFileSync(new URL('../../data/config/MapTransferData.txt', import.meta.url).pathname, 'utf8').split('\n');
     const header = lines[0].split(String.fromCharCode(96));
     const col = (n: string) => header.indexOf(n);
     for (let i = 2; i < lines.length; i++) {

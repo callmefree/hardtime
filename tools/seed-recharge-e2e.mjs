@@ -2,7 +2,7 @@
 // 第 226 轮：给充值 e2e 的独立存档副本注射确定初值（删旧代金券 + 清空 recharge 台账 + 发 400 张 99999）。
 // 只在 tools/run-recharge-e2e.sh 复制出来的临时副本上跑，绝不动 server/data/world.json。
 import { readFileSync, writeFileSync } from 'node:fs';
-import { firstFreeSlot } from '../server/src/bagslot.ts';
+import { firstFreeSlot } from '../server/src/core/bagslot.ts';
 
 const file = process.argv[2];
 if (!file) { console.log('SEED_FAIL 缺少存档路径参数'); process.exit(1); }

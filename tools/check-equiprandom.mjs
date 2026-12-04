@@ -3,9 +3,9 @@
  * 第 214 轮：随机属性装备实例模型探针（纯逻辑，不起服）。
  * 覆盖 EquipRandomData 解析、确定性抽取（同 uuid 恒定、权重分布）、以及 itemInfoOf 的实例/配置回落口径。
  */
-import * as R from '../server/src/equiprandom.ts';
+import * as R from '../server/src/core/equiprandom.ts';
 import { equipListOf } from '../server/src/playerview.ts';
-import { isHot } from '../server/src/proto.ts';
+import { isHot } from '../server/src/core/proto.ts';
 
 let pass = 0; let fail = 0;
 const ck = (name, ok) => { if (ok) pass++; else { fail++; console.log('FAIL ' + name); } };

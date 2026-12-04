@@ -15,7 +15,7 @@ import {
   firstFreeSlot,
   itemEntry,
   slotViewOf,
-} from '../../bagslot.ts';
+} from '../../core/bagslot.ts';
 import {
   BANK_BAG,
   bankIconIds,
@@ -66,12 +66,12 @@ import {
   hhSavePlan,
   hhUnlock,
 } from './huanhua.ts';
-import { buffHealOf, getItem, healOf } from '../../items.ts';
+import { buffHealOf, getItem, healOf } from '../../core/items.ts';
 import { mountInfoPayload, mountSetRiding } from '../shared/mountride.ts';
 import { getMount } from '../shared/mounts.ts';
 import { viewPlayerOf } from '../../playerview.ts';
-import { applyExp, attrsOf } from '../../progress.ts';
-import { isHot } from '../../proto.ts';
+import { applyExp, attrsOf } from '../../core/progress.ts';
+import { isHot } from '../../core/proto.ts';
 import {
   qsCancel,
   qsPayload,
@@ -104,7 +104,7 @@ import {
   sqTalentReset,
   sqTalentUpgrade,
 } from '../../shenqi.ts';
-import { type ItemRecord } from '../../store.ts';
+import { type ItemRecord } from '../../core/store.ts';
 import { strenBonus } from '../shared/strengthen.ts';
 import { tgRowOf, tgTaskBody } from '../tuoguan/tuoguan.ts';
 import {

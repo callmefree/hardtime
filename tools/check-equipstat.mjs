@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const T = (rel) => path.join(HERE, '..', rel);
 const C = await import(T('server/src/combatstat.ts'));
-const P = await import(T('server/src/progress.ts'));
+const P = await import(T('server/src/core/progress.ts'));
 
 const UNIT = process.argv.includes('--unit');
 const PORT = Number(process.env.PORT ?? 9347);

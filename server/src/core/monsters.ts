@@ -2,7 +2,7 @@
 // 客户端手里有同一份表，服务端只用它算数值，不重复下发。
 import { readFileSync } from 'node:fs';
 
-const FILE = new URL('../data/config/MonsterData.txt', import.meta.url).pathname;
+const FILE = new URL('../../data/config/MonsterData.txt', import.meta.url).pathname;
 
 export interface MonsterDef {
   id: string;

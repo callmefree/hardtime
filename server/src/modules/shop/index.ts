@@ -23,7 +23,7 @@ import {
   b4SanDuanClaim,
   type B4Result,
 } from '../../b4misc.ts';
-import { firstFreeSlot } from '../../bagslot.ts';
+import { firstFreeSlot } from '../../core/bagslot.ts';
 import { getBox, rollBox } from '../../boxes.ts';
 import { cfClaim, cfInfoPayload } from '../shared/careerfund.ts';
 import {
@@ -78,7 +78,7 @@ import {
   wxInviteBind,
   zunxiangPayload as zunxiangListPayload,
 } from '../../platad.ts';
-import { blankResp, isHot } from '../../proto.ts';
+import { blankResp, isHot } from '../../core/proto.ts';
 import {
   rcApply,
   rcClaimSlot,

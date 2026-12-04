@@ -35,7 +35,7 @@
  *   - 1261 的属性是**展示值**（按当前等级/星级查表累加），不写进角色战斗属性。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 
 const SEP = String.fromCharCode(96);
 

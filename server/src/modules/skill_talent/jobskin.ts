@@ -10,7 +10,7 @@
 //
 // 本仓库没有选角流程，台账只记录玩家确认过引导，不改职业、不发皮肤道具。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from '../../store.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
 const TABLE = 'ChuanShuoPFData.txt';

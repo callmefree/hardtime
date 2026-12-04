@@ -13,7 +13,7 @@
 //   497 落一次使用，未超上限就把 awardPars 的物品/货币发进背包；超上限回 code -1（不发奖）。
 // 本文件不 import index.ts，发奖由调用侧用既有的 grantFwItem 完成（10002=money 钻石、10004=gold 绑钻、I*=背包）。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from './core/store.ts';
 
 // 配置表分隔符是反引号 U+0060（与 gmisc.ts / decompose.ts 一致），行尾 CRLF。
 const SEP = '\u0060';

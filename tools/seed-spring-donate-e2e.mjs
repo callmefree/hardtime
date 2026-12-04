@@ -3,7 +3,7 @@
 // F13②：探针依赖的状态必须是已知初值 —— 捐献材料与进度都在起服前写好，
 // 不靠 GM 补给（GM addItem 只改内存、不落盘，磁盘基线读不到，第一版就是这么假红的）。
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
-import { firstFreeSlot } from '../server/src/bagslot.ts';
+import { firstFreeSlot } from '../server/src/core/bagslot.ts';
 
 const WORLD = (process.env.WORLD ?? process.env.WORLD_FILE) || process.argv[2];
 if (!WORLD) { console.log('SEED FAIL 缺少 WORLD 路径'); process.exit(1); }
