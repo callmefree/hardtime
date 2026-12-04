@@ -16,7 +16,7 @@ import { registerGuildHandlers } from './modules/guild/index.ts';
 import { registerRechargeGift, fundRows } from './modules/recharge_gift/index.ts';
 import { registerActivity, pushHgReady } from './modules/activity/index.ts';
 import { registerTask } from './modules/task/index.ts';
-import { registerFubenRoom } from './modules/fuben_room/index.ts';
+import { registerFubenRoom, copyViewOptsOf, fbAllocBattleKey, roomPushId } from './modules/fuben_room/index.ts';
 import { registerCombatScene } from './modules/combat_scene/index.ts';
 import { registerAuth } from './modules/auth/index.ts';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
@@ -83,8 +83,8 @@ import {
 } from './modules/fuben_room/teamfb.ts';
 import {
   boxListBody, copyViewBody, curSeason, daMiJingBody, fubenRowOf, isBigMiJingMap,
-  miJingFubenIds, nianShouBody, seasonBody, teamFubenBody,
-  type CopyViewBody, type CopyViewOpts, type ScenePeer,
+  miJingFubenIds, seasonBody, teamFubenBody,
+  type CopyViewBody, type ScenePeer,
 } from './modules/shared/fuben/copyscene.ts';
 import {
   SCENE_DROP_TTL_MS, attackersOf, sceneAddTimer, sceneCount, sceneDestroy, sceneEnsure, sceneExpireDrops,
@@ -204,7 +204,7 @@ import {
 // 第 189 轮 Batch-A7：篝火增量 / 魔塔踢人 / 战场公告 / 幻境结算 / 活动关闭 / 副本计时 / 回归任务（见 server/src/actpush7.ts）
 import {
   a7GouLootPayload, a7GouExpPayload, a7MotaKickPayload, a7BfNoticePayload, a7BfMatchEndPayload,
-  a7HjSettleRowPayload, a7ActivityClosedPayload, a7ActivityClosedGate, a7FubenEndTimePayload,
+  a7HjSettleRowPayload, a7ActivityClosedPayload, a7ActivityClosedGate,
   a7ActivityWindow, a7GuildLongPopPayload,
 } from './modules/shared/activity/actpush7.ts';
 // 第 192 轮：副本次数（FubenConfig.freeTimes + GM 授予；登录 fbFreeEnterCount / S2C_315 / C2S_209 消费）
@@ -4997,25 +4997,6 @@ function socialBroadcastOnline(p: { id: string }, online: boolean): void {
 const fbAllocLedger = new Map<string, FfAllocState>();
 const FB_ALLOC_TTL_MS = 30 * 60 * 1000;
 
-/** RoomState.members 是 RoomMember[]，而 fubenflow 的 FfRoomSlim 要 string[]（成员 id）—— 必须适配，
- *  否则 includes(playerId) 恒 false，347 永远回 not_member、348 永远 code=-1。 */
-function fbRoomSlim(room: RoomState | null | undefined) {
-  if (!room) return null;
-  return {
-    roomId: room.roomId,
-    mapId: room.mapId,
-    leaderId: room.leaderId,
-    members: room.members.map((m) => String(m.id)),
-    rejects: room.rejects,
-    startedAt: room.startedAt,
-  };
-}
-
-function fbAllocBattleKey(ctx: Ctx, p: PlayerRecord): string {
-  const roomId = String(ctx.roomId ?? "");
-  return roomId ? "room:" + roomId : "solo:" + String(p.id) + ":" + String(p.mapId ?? "");
-}
-
 /** 最后一次选择超过 30 分钟就当新战斗（避免上一局残留把 218 点亮）。 */
 function fbAllocStateFresh(key: string): FfAllocState {
   const st = ffAllocStateOf(fbAllocLedger.get(key));
@@ -5156,20 +5137,14 @@ const serverDeps: ServerDeps = {
   // ── Batch 4A / fuben_room：房间生命周期、副本视图扇出、魔塔/年兽/战利品台账 ──
   broadcastCopyViewAt,
   broadcastMota,
-  claimStateOf,
-  copyViewOptsOf,
   copyViewPayloadFor,
-  fbAllocBattleKey,
   fbAllocLedger,
   fbAllocStateFresh,
   fbPlayerOf,
-  fbRoomSlim,
   fubenDissolve,
   fubenExit,
-  fubenIds,
   fubenJoin,
   fubenStart,
-  grantDropRows,
   hjTeamBody,
   isCopyMap,
   leaveRoomInstanceOnExit,
@@ -5179,9 +5154,6 @@ const serverDeps: ServerDeps = {
   motaViewsByIds,
   pushApplyList,
   pushFubenApply,
-  replyNianShou,
-  roomPushId,
-  sendRoomList,
   tbReliveExit,
   // ── Batch 4B / combat_scene：战斗结算常量、场景同屏扇出、托管/挂机、PK 回放 ──
   CRIT_RATE,
@@ -5433,71 +5405,11 @@ function lookupRows(): LookupPlayer[] {
   }) as unknown as LookupPlayer);
 }
 
-/** 189：玩家级副本领取账本（324 首杀 + 325/339 亲交）。老档没有该字段 → 惰性建空对象。 */
-function claimStateOf(p: PlayerRecord): {
-  claimed?: Record<string, true>;
-  qingjiao?: Record<string, { count: number; done: boolean }>;
-} {
-  if (!p.fubenClaim) p.fubenClaim = {};
-  return p.fubenClaim;
-}
-
-/** 189：把 fc* 得到的 {tempId,count} 行真正入库。口径与 grantReward 一致：
- *  I 前缀 / 装备 → addItemToBag（自动推 S2C_10 增量，I 还带 S2C_33 获得提示）；
- *  10010 → 经验；10011/10002 → 钱；10003 → 金；其余数字 id 跳过（10009 之类是伪 id，塞进背包会变砖）。 */
-function grantDropRows(ctx: Ctx, rows: Array<{ tempId: string; count: number }>): void {
-  const p = ctx.player;
-  if (!p) return;
-  let touched = false;
-  for (const row of rows) {
-    const tempId = String(row.tempId ?? '');
-    const count = Math.max(1, Math.floor(Number(row.count) || 0));
-    if (!tempId) continue;
-    if (addItemToBag(ctx, tempId, count)) continue;
-    if (tempId === '10010') p.exp += count;
-    else if (tempId === '10011' || tempId === '10002') { p.money += count; touched = true; }
-    else if (tempId === '10003' || tempId === '10004') { p.gold += count; touched = true; }
-  }
-  // 第 228 轮：原实现改完钱袋不推送（调用方 324/325/339 只回 ack），首杀/亲交领到 `10002,100` 时 HUD 不动。
-  if (touched) pushWalletAll(ctx, p);
-}
-
-/** 本地已配置的副本 id 列表（server/data/fuben.json 的键） */
-function fubenIds(): string[] {
-  try {
-    const raw = JSON.parse(readFileSync(new URL('../data/fuben.json', import.meta.url).pathname, 'utf8'));
-    return Object.keys(raw ?? {});
-  } catch {
-    return [];
-  }
-}
-
-/** 房间状态推送用的 msgId：OLD 表是 S2C_303，HOT 表（TeamFuben 家族）是 S2C_703。
- * 客户端两套监听不同（TeamFubenManager 只听 703），所以不能混发。 */
-function roomPushId(): number {
-  return isHot() ? 703 : 303;
-}
-
 /** 某个玩家 id 当前在线的所有连接（同一账号可能多开，全部要通知） */
 /** r321 Stage 1：同场景在线连接，改走四层 sceneKeyFor（修复 fmj* 跨房串人与 T_f* 不互通）。 */
 function scenePeersOf(ctx: Ctx): Ctx[] {
   const key = sceneKeyFor(ctx);
   return [...liveCtxs].filter((c) => !!c.player && sceneKeyFor(c) === key);
-}
-
-/** 视野载荷的上下文参数：楼层/队长/挑战标记来自房间态，击杀数取自场景共享怪表。 */
-function copyViewOptsOf(ctx: Ctx): CopyViewOpts {
-  const room = ctx.roomId ? getRoom(ctx.roomId) : null;
-  const mapId = String(ctx.player?.mapId ?? '');
-  const bossSet = new Set(fubenRowOf(mapId)?.boss ?? []);
-  const dead = [...ctx.monsters.values()].filter((m) => m.dead);
-  return {
-    floor: Number(room?.ceng ?? 0) || 0,
-    leaderId: String(room?.leaderId ?? ctx.player?.id ?? ''),
-    isChallenge: Number(room?.isChallenge ?? 0) || 0,
-    bossKill: dead.filter((m) => (bossSet.size ? bossSet.has(String(m.tId ?? '')) : /^Bs/.test(String(m.tId ?? '')))).length,
-    monsterKill: dead.length,
-  };
 }
 
 function copyViewPayloadFor(ctx: Ctx): CopyViewBody {
@@ -5535,35 +5447,6 @@ function broadcastCopyView(trigger: Ctx): void {
   const p = trigger.player;
   if (!p) return;
   broadcastCopyViewAt(String(p.mapId ?? ''), String(trigger.roomId ?? ''), String(p.id ?? ''), String(p.guild?.id ?? ''));
-}
-
-/** 年兽/特殊副本倒计时族（752/1417/1496/1642/1786/1822/1843）：载荷同构，只是 msgId 不同。 */
-function replyNianShou(ctx: Ctx, msgId: number, uuid: number): void {
-  const mapId = String(ctx.player?.mapId ?? '');
-  const body = nianShouBody(mapId);
-  // 第 184 轮：七个年兽/特殊副本号共用同一 body，但必须写字面量发送点，
-  // 否则覆盖率门禁看不到（变量 msgId 不计入 s2cSent）。
-  switch (msgId) {
-    case 752: ctx.send(752, body, 0, uuid); break;
-    case 1417: ctx.send(1417, body, 0, uuid); break;
-    case 1496: ctx.send(1496, body, 0, uuid); break;
-    case 1642: ctx.send(1642, body, 0, uuid); break;
-    case 1786: ctx.send(1786, body, 0, uuid); break;
-    case 1822: ctx.send(1822, body, 0, uuid); break;
-    case 1843: ctx.send(1843, body, 0, uuid); break;
-    default: ctx.send(msgId, body, 0, uuid); break;
-  }
-  // 第 189 轮 Batch-A7：1796 副本结束时间（客户端 Number(str) - 1e3*svrSec，str 必须 13 位毫秒）。
-  // nianShouBody.closeTime 是「剩余秒数」，这里换算成绝对毫秒；取不到正数就不发（不编倒计时）。
-  if (isHot()) {
-    const closeSec = Number((body as { closeTime?: unknown }).closeTime ?? 0);
-    if (Number.isFinite(closeSec) && closeSec > 0) {
-      const end = a7FubenEndTimePayload(Date.now() + closeSec * 1000);
-      if (end.ok) ctx.push(1796, end.body, 0, 0);
-      else ctx.log('A7 1796 skip map=' + mapId + ' ' + end.reason);
-    } else ctx.log('A7 1796 skip map=' + mapId + ' no-close-time');
-  }
-  ctx.log("NIANSHOU " + msgId + " map=" + mapId);
 }
 
 /** 同一个战场场景里的其它连接（AOI 广播用；不含触发者自己）。 */
@@ -5727,18 +5610,6 @@ function broadcastRoom(room: RoomState, trigger?: Ctx): void {
   const msgId = room.pushId ?? roomPushId();
   for (const c of peers) c.push(msgId, roomPayload(room, String(c.player?.id ?? '')), 0, 0);
   trigger?.log(`ROOM SYNC ${room.roomId} -> ${peers.length} peer(s) via S2C_${msgId}`);
-}
-
-function sendRoomList(ctx: Ctx, uuid: number, mapId: string): void {
-  const list = allRooms()
-    .filter((r) => !mapId || r.mapId === mapId)
-    .map((r) => roomPayload(r));
-  // 301 与 701 共用 RoomList 结构，按调用方 msgId 字面量回（第 184 轮门禁字面量化）。
-  const body = { mapId, room: list };
-  const msgId = ctx.lastMsgId === 701 ? 701 : 301;
-  if (msgId === 701) ctx.send(701, body, 0, uuid);
-  else ctx.send(301, body, 0, uuid);
-  ctx.log(`ROOM LIST ${msgId} map=${mapId || '*'} n=${list.length}`);
 }
 
 function fubenRewards(mapId: string): { exp: number; money: number; rewards: { tId: string; count: number }[] } {

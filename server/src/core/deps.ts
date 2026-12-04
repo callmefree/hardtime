@@ -204,34 +204,22 @@ export interface ServerDeps {
   broadcastCopyViewAt(mapId: string, roomId: string, playerId?: string, guildId?: string): void;
   /** 魔塔状态扇出（guildId 为空时按全局）。 */
   broadcastMota(guildId: string, trigger: Ctx): void;
-  /** 副本领取态（首通/亲交），按玩家懒初始化。 */
-  claimStateOf(p: PlayerRecord): { claimed?: Record<string, true>; qingjiao?: Record<string, { count: number; done: boolean }> };
-  /** 副本视野载荷的上下文参数（楼层/队长/挑战标记/击杀数）。 */
-  copyViewOptsOf(ctx: Ctx): CopyViewOpts;
   /** 副本视野载荷（S2C_200/203 的 body）。 */
   copyViewPayloadFor(ctx: Ctx): CopyViewBody;
-  /** 战利品分配台账 key（团队 room:<roomId> / 单刷 solo:<playerId>:<mapId>）。 */
-  fbAllocBattleKey(ctx: Ctx, p: PlayerRecord): string;
   /** 战利品分配台账（进程内，重启即清）。 */
   fbAllocLedger: Map<string, FfAllocState>;
   /** 取台账并按 30 分钟 TTL 判新战斗。 */
   fbAllocStateFresh(key: string): FfAllocState;
   /** 分配面板用的真实玩家档案（world 只有 byId）。 */
   fbPlayerOf(id: string): PlayerRecord | null;
-  /** RoomState → fubenflow 的 FfRoomSlim（members 收成 id 数组）。 */
-  fbRoomSlim(room: RoomState | null | undefined): { roomId: string; mapId: string; leaderId: string; members: string[]; rejects: string[]; startedAt: number } | null;
   /** 副本解散（清房间 + 扇出）。 */
   fubenDissolve(ctx: Ctx, room: RoomState, msgId: number, uuid: number): void;
   /** 退出副本房间（targetId 为空表示自己退）。 */
   fubenExit(ctx: Ctx, room: RoomState, targetId: string, msgId: number, uuid: number): void;
-  /** 本地已配置的副本 id 列表（server/data/fuben.json 的键）。 */
-  fubenIds(): string[];
   /** 加入副本房间（含申请/直入两条路径）。 */
   fubenJoin(ctx: Ctx, room: RoomState, d: Record<string, unknown> | null, msgId: number, uuid: number): void;
   /** 开本（全员就绪后切图）。 */
   fubenStart(ctx: Ctx, room: RoomState, msgId: number, uuid: number): void;
-  /** 副本掉落行入包（I 前缀/装备走背包，10010 经验、10011/10002 钱、10003/10004 金）。 */
-  grantDropRows(ctx: Ctx, rows: Array<{ tempId: string; count: number }>): void;
   /** 幻境战场队伍载荷（S2C_2099 MzTeam）。 */
   hjTeamBody(mapId: string, self: PlayerRecord | null | undefined): Record<string, unknown>;
   /** 副本图判定（f1001 普通副本 / fmj1001 大秘境）。 */
@@ -250,12 +238,6 @@ export interface ServerDeps {
   pushApplyList(room: RoomState): void;
   /** 副本申请列表扇出。 */
   pushFubenApply(room: RoomState): void;
-  /** 年兽回执（msgId 决定回哪个号）。 */
-  replyNianShou(ctx: Ctx, msgId: number, uuid: number): void;
-  /** 房态推送号（HOT 703 / OLD 303）。 */
-  roomPushId(): number;
-  /** 房间列表回包（按 mapId 过滤）。 */
-  sendRoomList(ctx: Ctx, uuid: number, mapId: string): void;
   /** TBC 复活退出（msgId 决定回哪个号）。 */
   tbReliveExit(msgId: number, ctx: Ctx, uuid: number): void;
   // ── Batch 4B / combat_scene 起用：战斗结算常量、场景同屏扇出、托管/挂机、PK 回放 ──
