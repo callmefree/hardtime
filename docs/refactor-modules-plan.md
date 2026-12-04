@@ -805,7 +805,7 @@ plan 里用 `dependsOn: "coop_combat"` 显式登记，守卫会校验其与 `coo
 | `shared/misc/` | 4 | `b4misc.ts` `fwdsp.ts` `gmisc.ts` `mainuihand.ts` |
 | **合计** | **52** | 28 存量 + 24 本批新增 |
 
-拆分顺序建议（下批执行）：`misc` → `activity` → `recharge` → `combat` → 余下；每组一个 commit，import 深度 **+1 层**（`../shared/x.ts` → `../../shared/<主题>/x.ts`），探针引用同步（`server/src/modules/shared/x.ts` → `…/shared/<主题>/x.ts`）。
+拆分顺序建议（下批执行）：`misc` → `activity` → `recharge` → `combat` → 余下；每组一个 commit，**消费者侧 import 前缀不变、只多一段 `<主题>/`**（`./modules/shared/x.ts` → `./modules/shared/<主题>/x.ts`、`../shared/x.ts` → `../shared/<主题>/x.ts`；写成 `../../shared/…` 会解析到不存在的 `server/src/shared/`），真正的 **+1 层只发生在被搬文件自身的出边**（`../../../data/config/` → `../../../../data/config/`、`../../core/x.ts` → `../../../core/x.ts`）；探针引用同步（`server/src/modules/shared/x.ts` → `…/shared/<主题>/x.ts`）。执行前复核见 §20.11。
 ### 20.9 执行记录（14 个 commit，r336）
 
 | commit | 内容 | 规模 |
@@ -846,3 +846,26 @@ plan 里用 `dependsOn: "coop_combat"` 显式登记，守卫会校验其与 `coo
 - 回放串行仲裁：`REPLAY_LOG_DIR=/workspace/.tmp/b6e/replay-serial bash tools/run-official-replay-all.sh` → **4/4 GREEN**（75+76+86+110s）。
 - **WARN 对拍**：`s1` / `1948` / `1902` 与 `/workspace/.tmp/b6a/replay` **逐行一致**；`relogin` 多出 5 个「official-s2c missing in ours」边缘号（`18` AroundItem / `19` PositionResp / `22` ReliveResp / `423` Accepttask / `572` Int2StrMsg，官服各 1.4k~10k 帧，我方常态只有 1~3 帧）。
   归因为**回放抖动，非回归**：① 同批代码单跑 relogin（`replay-relogin2`）这 5 号齐全（3/1/1/1/2）；② 基线 `5b7f0b7` 在独立 worktree 单跑两次，**第二次同样全 0**（`replay-base` 3/1/1/1/1、`base-relogin-2` 0/0/0/0/0）。即该 WARN 行在基线自身就不稳定，`fail=0` 不变。
+
+### 20.11 Batch 6G 执行前复核（r337，§20.8 方案的独立消费者普查）
+
+**复核方式**：6E 收尾后代码零变化，仍按任务书要求重核归属——由一个只读子代理独立重做「52 文件 × 全仓引用」普查（`git archive bfa638d` 快照，扫描 `server/src/**/*.ts` + `tools/*.mjs|*.sh`），主线程另跑脚本比对磁盘清单（52/52，无遗漏、无多余）。
+
+**归属结论**：45/52 无争议；7 条可争议（「按消费者归属」与「按玩法主题」两种口径的差异，非错误）：`worldview.ts`（消费者是 `core/multiplayer`+auth+bag_equip，偏 misc/core）、`battlefront.ts`/`bfscene.ts`（唯一模块消费者 combat_scene，零 activity 消费者，偏 combat）、`paymisc.ts`（41/775/821/822/825 与充值无关，偏 misc）、`actfuben.ts`（活动副本实质是副本刷怪，偏 fuben）、`socialstate.ts`（15 号覆盖社交/公会/成长/Boss，social 只占 1/3，偏 misc）、`springdaily.ts`（424 面板依赖 dailytask，偏 task）。
+
+**决定：保持 §20.8 表不变**。理由：① 6E 后代码零变化，方案已是消费者普查产物，两种口径都成立；② 13 个主题目录在 S1–S4 已落地并全绿，按审计建议再改要二次搬迁 + 二次改行，违背「一次只做一件事」并放大风险；③ 主题纯度是启发式而非正确性判据——决定正确性的是路径改写（见下）。7 条可争议项记此备查，后续若重划单独开一批。
+
+**4 个单文件主题**（`shared/guild/mota.ts`、`shared/social/socialstate.ts`、`shared/shop/shop.ts`、`shared/partner/partnerslot.ts`）**保留独立子目录、不合并**：与既有 `modules/<同名>/` 是不同目录（`shared/shop/` ≠ `modules/shop/`），并进 `misc/` 只会把「按主题可预测」变成「按杂项可预测」，收益为负，且更易与 `modules/social/` 等被 grep 混淆。
+
+**§20.8 深度表述勘误（已就地修正）**：原文「import 深度 +1 层（`../shared/x.ts` → `../../shared/<主题>/x.ts`）」是错的——**消费者侧前缀不变，只多一段 `<主题>/`**（`../shared/x.ts` → `../shared/<主题>/x.ts`），写成 `../../shared/` 会解析到不存在的 `server/src/shared/`；**+1 层只发生在被搬文件自身的出边**。
+
+**改写规模（普查实测，供后续批次复用）**：
+
+- 锚点 `new URL('../../../data/config/…', import.meta.url)`：**43 文件 / 48 行** → `../../../../data/config/`（漏改=静态门禁全绿、运行时 ENOENT，同 r331 事故）；无锚点的 9 个：actplay / careerfund / combatstat / dailytask / mountride / partnerslot / rooms / roomsync / tantan。
+- 自身出边 `../../core/*.ts`：**41 处 / 26 文件** → `../../../core/*`；`../<域>/*.ts`：**8 处** → `../../<域>/*`。
+- 主题切分切断的同目录 `./x.ts`：**14 条**（b4misc→shop、battlefront/bfscene/worldboss/partnerslot→rooms、combatstat→equips/strengthen、mainuihand→mota/worldboss、mt→yuanjing、recharge→gmisc/b4misc、springdaily→dailytask、worldview→equips），必须同步改成 `../<主题>/x.ts`；另 15 条同主题 `./` 保持。
+- 按源码路径读文件的探针 5 处（`check-actpush:213`、`check-combatlog:184`、`check-sweep:63`、`check-gift3:142`、`check-spring-donate:21`）+ `roadmap.mjs` 路径文案，随对应 commit 同步，属路径改动、非逻辑改动。
+
+**新增踩坑**：`tools/check-forge-unit.mjs` 无 `--unit` 模式、默认即连 `127.0.0.1:9353`（ECONNREFUSED），逐 commit 门禁跳过、由批次关口覆盖；`check-gift2133-unit`/`check-recharge-unit`/`check-hgact`/`check-zqt`/`check-spring-donate`/`check-worldview` 属「默认即 unit，`--unit` 无效」，裸跑判定。
+
+**顺序副作用（已知并接受）**：跨主题边在依赖方先搬时会先写成 `../<平铺文件>.ts`，等目标主题再搬时二次改为 `../<主题>/x.ts`（如 `misc/b4misc.ts` 的 `../shop.ts` → `../shop/shop.ts`）。每步自洽且逐字校验覆盖，属可接受的重复改行。
