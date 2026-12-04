@@ -1,4 +1,4 @@
-import { readServerSource } from './lib/server-src.mjs';
+import { sourceBySuffix, findHandlerBody } from './lib/server-src.mjs';
 // tools/check-gift3.mjs - 第 265 轮：累充礼包四族（1446/1864/1703/1761 + 对应领取号）
 // 用法：
 //   node tools/check-gift3.mjs --unit      纯逻辑单测 server/src/modules/shared/recharge/yuanjing.ts 的四族解析与台账（不起服务）
@@ -131,21 +131,39 @@ if (UNIT) {
       ['1704', '1762'].every((k) => hotMap.req[k] === 'IntStrMsg' && hotMap.resp[k] === 'IntStrMsg'));
   ck('老表对六号全缺（req 与 resp 都没有）=> handler 必须 isHot 门控',
     SIX.every((k) => !oldMap.req[k] && !oldMap.resp[k]));
-  const idxSrc = readServerSource();
+  // Batch 7C / r340：硬路径 + 整行字面量 → 按 rel 定位 + 表项体内正则断言。
+  //   mt.ts / labourday.ts 用 sourceBySuffix（找不到即红，extra 写 file missing）；
+  //   1705/1763/1704/1762 的接线一律锁在「该 handler 的整段函数体」里（全树 includes 会被别的文件满足）。
+  const H1705 = findHandlerBody(1705);
+  const H1763 = findHandlerBody(1763);
+  const H1704 = findHandlerBody(1704);
+  const H1762 = findHandlerBody(1762);
+  const missingH = [['1705', H1705], ['1763', H1763], ['1704', H1704], ['1762', H1762]]
+    .filter(([id, h]) => !h || !new RegExp('^\\s*' + id + ':').test(h.body)).map(([id]) => id);
+  ck('1705/1763/1704/1762 表项定位成功', missingH.length === 0, missingH.length ? 'handler missing: ' + missingH.join(',') : '');
+  const b1705 = H1705 ? H1705.body : '';
+  const b1763 = H1763 ? H1763.body : '';
+  const b1704 = H1704 ? H1704.body : '';
+  const b1762 = H1762 ? H1762.body : '';
   ck('1705/1763 用真台账快照（传入 ctx.player，不再是空 list 的桩）',
-    idxSrc.includes('ctx.send(1705, mtGift3Payload(ctx.player), 0, uuid)') &&
-      idxSrc.includes('ctx.send(1763, labourGift3Payload(p), 0, uuid)'));
+    /ctx\.send\(\s*1705\s*,\s*mtGift3Payload\(ctx\.player\)/.test(b1705) &&
+      /ctx\.send\(\s*1763\s*,\s*labourGift3Payload\(p\)/.test(b1763));
   ck('1704/1762 走 yjClaim 真判定并 push 单行 1703/1761',
-    idxSrc.includes("const r = yjClaim('mt', p, d?.strValue, d?.intValue);") &&
-      idxSrc.includes("const r = yjClaim('ld', p, d?.strValue, d?.intValue);") &&
-      idxSrc.includes('ctx.push(1703, row, 0, 0);') && idxSrc.includes('ctx.push(1761, row, 0, 0);'));
-  const mtSrc = readFileSync('server/src/modules/shared/activity/mt.ts', 'utf8');
-  const ldSrc = readFileSync('server/src/modules/activity/labourday.ts', 'utf8');
+    /const r = yjClaim\(\s*'mt'\s*,\s*p\s*,\s*d\?\.strValue\s*,\s*d\?\.intValue\s*\)/.test(b1704) &&
+      /const r = yjClaim\(\s*'ld'\s*,\s*p\s*,\s*d\?\.strValue\s*,\s*d\?\.intValue\s*\)/.test(b1762) &&
+      /ctx\.push\(\s*1703\s*,\s*row\s*,\s*0\s*,\s*0\s*\)/.test(b1704) &&
+      /ctx\.push\(\s*1761\s*,\s*row\s*,\s*0\s*,\s*0\s*\)/.test(b1762));
+  const MT = sourceBySuffix('modules/shared/activity/mt.ts');
+  const LD = sourceBySuffix('modules/activity/labourday.ts');
+  ck('mt.ts 定位成功', !!MT, MT ? 'rel=' + MT.rel : 'file missing: modules/shared/activity/mt.ts');
+  ck('labourday.ts 定位成功', !!LD, LD ? 'rel=' + LD.rel : 'file missing: modules/activity/labourday.ts');
+  const mtSrc = MT ? MT.src : '';
+  const ldSrc = LD ? LD.src : '';
   ck('mt.ts 改读 MTLeiChongData（不再读 LeiChongData => 不再下发 a001..a006）',
-    mtSrc.includes("readTable('MTLeiChongData')") && !mtSrc.includes("readTable('LeiChongData')"));
+    /readTable\(\s*'MTLeiChongData'\s*\)/.test(mtSrc) && !/readTable\(\s*'LeiChongData'\s*\)/.test(mtSrc));
   ck('mt.ts / labourday.ts 的 gift3 入口全部委托 yuanjing（无自留台账）',
-    mtSrc.includes("yjSnapshot('mt'") && mtSrc.includes("yjClaim('mt'") &&
-      ldSrc.includes("yjSnapshot('ld'") && ldSrc.includes("yjClaim('ld'"));
+    /yjSnapshot\(\s*'mt'/.test(mtSrc) && /yjClaim\(\s*'mt'/.test(mtSrc) &&
+      /yjSnapshot\(\s*'ld'/.test(ldSrc) && /yjClaim\(\s*'ld'/.test(ldSrc));
 
   const pass = checks.filter(([, v]) => v).length;
   for (const [n, v] of checks) console.log((v ? '  ok ' : 'FAIL ') + n);

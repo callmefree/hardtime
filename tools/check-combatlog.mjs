@@ -1,9 +1,10 @@
-import { readServerSource } from './lib/server-src.mjs';
+import { readServerSource, sourceBySuffix, sourceDefining, findHandlerBody } from './lib/server-src.mjs';
 // tools/check-combatlog.mjs — 第 229 轮：967 CombatLogList（竞技场/3v3 逐帧战斗载荷）验证
 // 用法：
 //   node tools/check-combatlog.mjs --unit            # 离线：纯函数语义 + 源码守卫 + proto 形状
 //   PORT=9100 PROTO_DIR=hot WORLD_FILE=... node tools/check-combatlog.mjs   # 连服 e2e
 import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 const UNIT = process.argv.includes('--unit');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -11,10 +12,12 @@ const checks = [];
 const ck = (n, c) => checks.push([n, !!c]);
 
 const SRC = readServerSource();
-const AC = readFileSync(new URL('../server/src/modules/arena/arenacross.ts', import.meta.url), 'utf8');
 
 if (UNIT) {
-  const m = await import('../server/src/modules/shared/combat/combatlog.ts');
+  // 模块按 rel 后缀定位（搬家安全）：找不到即红，不靠 `../server/src/...` 硬路径。
+  const CL_ENTRY = sourceBySuffix('modules/shared/combat/combatlog.ts');
+  if (!CL_ENTRY) { console.log('FAIL combatlog-unit file missing: modules/shared/combat/combatlog.ts'); process.exit(1); }
+  const m = await import(pathToFileURL(CL_ENTRY.file).href);
   const protobuf = (await import('protobufjs')).default;
   const root = protobuf.loadSync(new URL('../proto/hot/gamepb.proto', import.meta.url).pathname);
 
@@ -164,35 +167,56 @@ if (UNIT) {
   ck('回读后首帧仍是 PLAYER 且 6 人', back.list[0].list[0].type === 6 && back.list[0].list[0].player.players.length === 6);
   ck('回读后末帧 hp=0 且 intValue=1', (() => { const t = back.list[3].list; const z = t[t.length - 1]; return Number(z.hp) === 0 && z.state.intValue === 1; })());
 
-  // 源码守卫
-  const noCom = SRC.replace(/\/\/[^\n]*/g, '');
-  // 必须按行首锚定：裸 indexOf('965: (d, ctx, uuid) =>') 会命中 1965（宝石精造），
-  // 与「ackCode(ctx, 43 命中 430」同类的子串陷阱。
-  const i965 = noCom.search(/\n  965: \(d, ctx, uuid\) =>/);
-  const i967 = noCom.indexOf('c.push(967, clCombatLogListOf(out.log', i965);
-  const i970 = noCom.indexOf('c.send(970, acStatusPayload(p.id, isHot())', i965);
-  const tail965 = noCom.slice(i965, i965 + 2600);
-  ck('965 里有 967 下发点', i965 > 0 && i967 > i965);
-  ck('965 同批推 970 状态刷新', i970 > i967);
-  ck('965 不再主动推 968（结算等客户端 onFinish 发 968 取回）', !/c\.send\(968,/.test(tail965) && !/out\.log\.id\) \?\? out\.log/.test(tail965));
-  ck('965 的 967 载荷来自 clCombatLogListOf', i967 > 0);
-  ck('968 走 acTakePending 幂等回放', noCom.includes('acTakePending(p.id)'));
-  ck('arenacross 导出 acTakePending', /export function acTakePending/.test(AC));
-  ck('acSettle 的 pending 只在 markPending 时写', /if \(opts\.markPending !== false\) pending\.set\(ownerId, log\.id\)/.test(AC));
-  ck('快速挑战不留 pending（不吞下一次结算）', AC.includes('{ markPending: false }'));
-  ck('acSettle 跨队 id 去重（965 body 与 967 共用一套 id）', /clDedupeTeamIds\(selfTeam, targetTeam\)/.test(AC));
-  ck('combatlog 里标注本地设计值', /本地设计值/.test(readFileSync(new URL('../server/src/modules/shared/combat/combatlog.ts', import.meta.url), 'utf8')));
+  // ---- 源码守卫（Batch 7C / r340：硬路径 + 定长窗口 → 按 rel 定位 + 括号配平取体）----
+  // 旧版三个脆点：
+  //   1) `new URL('../server/src/modules/arena/arenacross.ts')` 硬路径（6E 实红）；
+  //   2) `965: (d, ctx, uuid) =>` 钉死缩进/形参名；
+  //   3) `slice(i965, i965 + 2600)` 定长窗口 —— handler 变长后尾部负向断言恒真（假绿）。
+  // 新口径：handler 一律用 findHandlerBody()（全树按 rel 定位 + 括号配平到函数体结束）；
+  //   文件一律用 sourceBySuffix()（找不到即红，extra 写 file missing）。负向断言前必须先「定位成功」，
+  //   body 为空直接红（不许把空串当「没命中所以没问题」）。
+  const H965 = findHandlerBody(965);
+  const b965 = H965 ? H965.body : '';
+  ck('965 表项定位成功（按 rel 后缀 + 括号配平取体，不依赖缩进/形参名）', !!H965 && /^\s*965:/.test(b965), H965 ? 'rel=' + H965.rel + ' len=' + b965.length : 'handler 965 missing');
+  const i967b = b965.search(/c\.push\(\s*967\s*,\s*clCombatLogListOf\(out\.log/);
+  const i970b = b965.search(/c\.send\(\s*970\s*,\s*acStatusPayload\(p\.id/);
+  ck('965 里有 967 下发点', i967b >= 0);
+  ck('965 同批推 970 状态刷新', i967b >= 0 && i970b > i967b);
+  ck('965 不再主动推 968（结算等客户端 onFinish 发 968 取回）', b965.length > 0 && !/c\.send\(\s*968\b/.test(b965) && !/out\.log\.id\) \?\? out\.log/.test(b965));
+  ck('965 的 967 载荷来自 clCombatLogListOf', /clCombatLogListOf\(out\.log/.test(b965));
+  const H968 = findHandlerBody(968);
+  ck('968 表项定位成功', !!H968 && /^\s*968:/.test(H968.body), H968 ? 'rel=' + H968.rel : 'handler 968 missing');
+  ck('968 走 acTakePending 幂等回放', !!H968 && /acTakePending\(p\.id\)/.test(H968.body));
+  const AC = sourceBySuffix('modules/arena/arenacross.ts');
+  const ACS = AC ? AC.src : '';
+  ck('arenacross.ts 定位成功', !!AC, AC ? 'rel=' + AC.rel : 'file missing: modules/arena/arenacross.ts');
+  ck('arenacross 导出 acTakePending', /export function acTakePending/.test(ACS));
+  ck('acSettle 的 pending 只在 markPending 时写', /if \(opts\.markPending !== false\) pending\.set\(ownerId, log\.id\)/.test(ACS));
+  ck('快速挑战不留 pending（不吞下一次结算）', ACS.includes('{ markPending: false }'));
+  ck('acSettle 跨队 id 去重（965 body 与 967 共用一套 id）', /clDedupeTeamIds\(selfTeam, targetTeam\)/.test(ACS));
+  ck('combatlog 里标注本地设计值', /本地设计值/.test(CL_ENTRY.src));
 
   // ---- 本服 1v1（635/637）也用同一份 CombatLogList：客户端 netFun[S2C_637] 先 initCombatLit 再 onQuickChallenge，
   //      而 635 的 onTZSuccess 打开 ArenaBattleView 立刻 playBattle ⇒ 637 必须先于 635 下发。
-  const AVP = readFileSync(new URL('../server/src/modules/arena/arenapvp.ts', import.meta.url), 'utf8');
-  const i637push = SRC.indexOf('c.push(637, pvpCombatPreview(p, targetId)');
-  const i635send = SRC.indexOf('ctx.send(635, arenaRankBody');
-  ck('635 先推 637 再回 635 开战名单', i637push > 0 && i635send > i637push);
-  ck('637 回逐帧载荷（不再回空时间线）', /ctx\.send\(637, pvpCombatPreview\(p, peekChallenge\(p\.id\)/.test(SRC));
-  ck('arenapvp 导出 peekChallenge（只读不消费）', /export function peekChallenge/.test(AVP));
-  ck('pvpPreviewWin 与 resolveDuel 同规则（fitScore 比较）', /export function pvpPreviewWin[\s\S]{0,400}fitScore\(a\)/.test(AVP));
-  ck('pvpCombatPreview 在函数头标注本地设计值', (() => { const i = SRC.indexOf('function pvpCombatPreview'); return i > 0 && SRC.slice(Math.max(0, i - 1200), i).includes('本地设计值'); })());
+  // 旧版用「全树 indexOf 比较」，跨文件时顺序由路径排序决定（假绿/假红）；新版锁在 635 表项体内比。
+  const H635 = findHandlerBody(635);
+  const b635 = H635 ? H635.body : '';
+  ck('635 表项定位成功', !!H635 && /^\s*635:/.test(b635), H635 ? 'rel=' + H635.rel : 'handler 635 missing');
+  const i637b = b635.search(/c\.push\(\s*637\s*,\s*pvpCombatPreview\(p,\s*targetId\)/);
+  const i635b = b635.search(/ctx\.send\(\s*635\s*,\s*arenaRankBody/);
+  ck('635 先推 637 再回 635 开战名单', i637b >= 0 && i635b > i637b);
+  const H637 = findHandlerBody(637);
+  ck('637 表项定位成功', !!H637 && /^\s*637:/.test(H637.body), H637 ? 'rel=' + H637.rel : 'handler 637 missing');
+  ck('637 回逐帧载荷（不再回空时间线）', !!H637 && /ctx\.send\(\s*637\s*,\s*pvpCombatPreview\(p,\s*peekChallenge\(p\.id\)/.test(H637.body));
+  const AVP = sourceBySuffix('modules/arena/arenapvp.ts');
+  const AVPS = AVP ? AVP.src : '';
+  ck('arenapvp.ts 定位成功', !!AVP, AVP ? 'rel=' + AVP.rel : 'file missing: modules/arena/arenapvp.ts');
+  ck('arenapvp 导出 peekChallenge（只读不消费）', /export function peekChallenge/.test(AVPS));
+  ck('pvpPreviewWin 与 resolveDuel 同规则（fitScore 比较）', /export function pvpPreviewWin[\s\S]{0,400}fitScore\(a\)/.test(AVPS));
+  // 函数定义所在文件不写死（pvpCombatPreview 住在 server/src/index.ts，搬家后仍能定位）。
+  const PV = sourceDefining('function pvpCombatPreview');
+  ck('pvpCombatPreview 定义文件定位成功', !!PV, PV ? 'rel=' + PV.rel : 'definition missing: function pvpCombatPreview');
+  ck('pvpCombatPreview 在函数头标注本地设计值', (() => { const i = PV ? PV.src.indexOf('function pvpCombatPreview') : -1; return i > 0 && PV.src.slice(Math.max(0, i - 1200), i).includes('本地设计值'); })());
 
   const pass = checks.filter(([, v]) => v).length;
   for (const [n, v] of checks) console.log((v ? '  ok ' : 'FAIL ') + n);

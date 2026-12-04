@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readServerSource } from './lib/server-src.mjs';
+import { readServerSource, stripComments, sourceBySuffix, findHandlerBody } from './lib/server-src.mjs';
 // 第 228 轮：748 年兽捐献真实化探针。
 // 背景：748 原来只把请求 {it} 原样回传（点一次显示 N%，实际没扣料也没发奖）；746 的 donate 硬编码 0。
 // 现在走 SpringConstData 真值：juanXianCost=I0120051,1 扣料 / juanXianReward=I0090165,1 发奖 /
@@ -17,8 +17,8 @@ function ok(name, cond, extra) {
 }
 const eq = (n, got, want) => ok(n, JSON.stringify(got) === JSON.stringify(want), 'got=' + JSON.stringify(got) + ' want=' + JSON.stringify(want));
 const SRC = readServerSource();
-const CODE = SRC.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
-const SPF = readFileSync(new URL('../server/src/modules/shared/activity/springfest.ts', import.meta.url), 'utf8');
+const SPF_ENTRY = sourceBySuffix('modules/shared/activity/springfest.ts');
+const SPF = SPF_ENTRY ? SPF_ENTRY.src : '';
 
 // ── A. 纯函数：报价与结算 ───────────────────────────────────────────────
 const mkP = (n, extra) => ({ items: [{ uuid: 'u1', tempId: 'I0120051', count: n, bag: 0, slot: 1 }], spring: extra ?? {} });
@@ -49,16 +49,27 @@ const p3 = mkP(20, { day: sfDayKey(), nianDonate: 42, dayCount: 3, exchange: { '
 sfDonateApply(p3, 1);
 eq('台账：已有 nianDonate 继续累加', p3.spring.nianDonate, 43);
 eq('台账：其它 spring 字段不丢', [p3.spring.dayCount, p3.spring.exchange], [3, { '1': 2 }]);
-ok('源码守卫：sfStateSave 白名单含 nianDonate', SPF.includes('if (st.nianDonate !== undefined) out.nianDonate = st.nianDonate;'));
-ok('源码守卫：sfStateOf 读回 nianDonate', SPF.includes('st.nianDonate = Math.max(0, Math.min(100, cur.nianDonate));'));
+// Batch 7C / r340：硬路径 + 整行字面量 → 按 rel 定位 + 表项体内正则断言。
+//   1) springfest.ts 用 sourceBySuffix（找不到即红，extra 写 file missing）；
+//   2) 748/746 的接线一律锁在「该 handler 的整段函数体」里：旧版全树 includes + 400 字符窗口，
+//      handler 一变长（或帧被搬进 helper）负向断言就恒真。
+ok('springfest.ts 定位成功', !!SPF_ENTRY, SPF_ENTRY ? 'rel=' + SPF_ENTRY.rel : 'file missing: modules/shared/activity/springfest.ts');
+ok('源码守卫：sfStateSave 白名单含 nianDonate', /if\s*\(\s*st\.nianDonate\s*!==\s*undefined\s*\)\s*out\.nianDonate\s*=\s*st\.nianDonate\s*;/.test(SPF));
+ok('源码守卫：sfStateOf 读回 nianDonate', /st\.nianDonate\s*=\s*Math\.max\(\s*0\s*,\s*Math\.min\(\s*100\s*,\s*cur\.nianDonate\s*\)\s*\)\s*;/.test(SPF));
 
 // ── B. 源码守卫：748 不许回显、746 不许硬编码 donate ────────────────────
-ok('748 走 sfDonateApply', CODE.includes('const q = sfDonateApply(p, d ? d.it : undefined);'));
-ok('748 不再把请求值原样回传', !CODE.includes('ctx.send(748, { it: v }, 0, uuid)'));
-ok('748 成功才扣料推送 + 发奖 + 落盘', CODE.includes('springPushBag0Spend(ctx, q.costTempId, snap)') && CODE.includes('springGrantAwards(ctx, q.grants)') && CODE.includes('world.save();'));
-ok('748 失败回真实进度而不是假百分比', CODE.includes("ctx.log('SPRING 748 reject reason='") || CODE.includes('SPRING 748 reject reason='));
-ok('746 donate 读 nianDonate', CODE.includes('Number(p?.spring?.nianDonate ?? 0)'));
-ok('746 不再硬编码 donate: 0', !/746: \(d, ctx, uuid\) => \{[\s\S]{0,400}?donate: 0,/.test(CODE));
+const H748 = findHandlerBody(748);
+const H746 = findHandlerBody(746);
+ok('748 表项定位成功', !!H748 && /^\s*748:/.test(H748.body), H748 ? 'rel=' + H748.rel : 'handler 748 missing');
+ok('746 表项定位成功', !!H746 && /^\s*746:/.test(H746.body), H746 ? 'rel=' + H746.rel : 'handler 746 missing');
+const b748 = H748 ? H748.body : '';
+const b746 = H746 ? H746.body : '';
+ok('748 走 sfDonateApply', /const q = sfDonateApply\(\s*p\s*,\s*d \? d\.it : undefined\s*\)/.test(b748));
+ok('748 不再把请求值原样回传', b748.length > 0 && !/ctx\.send\(\s*748\s*,\s*\{\s*it:\s*v\s*\}/.test(b748));
+ok('748 成功才扣料推送 + 发奖 + 落盘', /springPushBag0Spend\(\s*ctx\s*,\s*q\.costTempId\s*,\s*snap\s*\)/.test(b748) && /springGrantAwards\(\s*ctx\s*,\s*q\.grants\s*\)/.test(b748) && /world\.save\(\)/.test(b748));
+ok('748 失败回真实进度而不是假百分比', /SPRING 748 reject reason=/.test(b748));
+ok('746 donate 读 nianDonate', /Number\(\s*p\?\.spring\?\.nianDonate\s*\?\?\s*0\s*\)/.test(b746));
+ok('746 不再硬编码 donate: 0', b746.length > 0 && !/donate:\s*0\s*,/.test(b746));
 
 // ── C. e2e（需独立服 + 存档副本）─────────────────────────────────────────
 if (process.env.SPRING_DONATE_E2E !== '1') {

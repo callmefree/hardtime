@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readServerSource } from './lib/server-src.mjs';
+import { readServerSource, stripComments, findHandlerBody } from './lib/server-src.mjs';
 // 第 228 轮：聊天历史去伪造探针（264 帮派频道历史 / 356 世界频道历史）。
 // 背景：两个 handler 原来硬编码一条 senderId:'sys' 的「欢迎回来，…频道已开启。」，
 // 客户端 ChatManager 会把它当真消息写进玩家聊天历史（R5：不为覆盖率编造数据）。
@@ -17,8 +17,6 @@ function ok(name, cond, extra) {
 }
 const eq = (name, got, want) => ok(name, JSON.stringify(got) === JSON.stringify(want), 'got=' + JSON.stringify(got) + ' want=' + JSON.stringify(want));
 const SRC = readServerSource();
-// 注释里允许写「原来伪造了什么」，但代码里一个都不许留。
-const CODE = SRC.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
 
 // ── A. 纯函数语义 ──────────────────────────────────────────────────────────
 chatHistClear();
@@ -38,14 +36,33 @@ chatHistClear();
 eq('clear 清空', [chatHistRows('world').length, chatHistRows('guild:g1').length], [0, 0]);
 
 // ── B. 源码守卫：不许再伪造系统消息 ───────────────────────────────────────
-ok('index.ts 不再出现 senderId: \'sys\'', !CODE.includes("'sys'"));
-ok('index.ts 不再出现伪造欢迎语', !CODE.includes('欢迎回来'));
-ok('264 读真实帮派历史', SRC.includes("chatHistRows('guild:' + gid)"));
-ok('356 读真实世界历史', SRC.includes("chatHistRows('world')"));
-ok('264 无历史回 code=-1', SRC.includes('ackCode(ctx, 264, -1, uuid)'));
-ok('356 无历史回 code=-1', SRC.includes('ackCode(ctx, 356, -1, uuid)'));
-ok('351 广播前记历史', SRC.indexOf('chatHistPush(hk, body)') > 0 && SRC.indexOf('chatHistPush(hk, body)') < SRC.indexOf('for (const c of chatRecipients(ctx, liveCtxs, type, targetId))'));
-ok('历史里不掺系统行（仅记 351 的真实 body）', SRC.includes('if (hk) chatHistPush(hk, body);'));
+// Batch 7C / r340：整句字面量 + 跨文件 indexOf 顺序 → 解析后断言。
+//   1) 264/356/351 一律按「表项锚点 + 括号配平」取整段函数体再断言（缩进/形参名/搬家都不再假红）；
+//   2) 顺序断言锁在 351 表项体内（全树 indexOf 会被路径排序带偏：字面量在别的文件出现即算命中）；
+//   3) 负向断言前必须先「定位成功」——锚点未命中 ⇒ body 为空 ⇒ 直接红，不许恒真。
+const CODE = stripComments(SRC);
+ok('源码口径非空（自检：拼接文本至少 5 万字）', CODE.length > 50000, 'len=' + CODE.length);
+ok('代码里不再出现 senderId: \'sys\'', !CODE.includes("'sys'"));
+ok('代码里不再出现伪造欢迎语', !CODE.includes('欢迎回来'));
+const H264 = findHandlerBody(264);
+const H356 = findHandlerBody(356);
+const H351 = findHandlerBody(351);
+ok('264 表项定位成功', !!H264 && /^\s*264:/.test(H264.body), H264 ? 'rel=' + H264.rel : 'handler 264 missing');
+ok('356 表项定位成功', !!H356 && /^\s*356:/.test(H356.body), H356 ? 'rel=' + H356.rel : 'handler 356 missing');
+ok('351 表项定位成功', !!H351 && /^\s*351:/.test(H351.body), H351 ? 'rel=' + H351.rel : 'handler 351 missing');
+const b264 = H264 ? H264.body : '';
+const b356 = H356 ? H356.body : '';
+const b351 = H351 ? H351.body : '';
+ok('264 读真实帮派历史', /chatHistRows\(\s*'guild:'\s*\+\s*gid\s*\)/.test(b264));
+ok('356 读真实世界历史', /chatHistRows\(\s*'world'\s*\)/.test(b356));
+ok('264 无历史回 code=-1', /ackCode\(ctx,\s*264,\s*-1,\s*uuid\)/.test(b264));
+ok('356 无历史回 code=-1', /ackCode\(ctx,\s*356,\s*-1,\s*uuid\)/.test(b356));
+ok('351 广播前记历史', (() => {
+  const rec = b351.search(/\b[A-Za-z_$][\w$.]*\(\s*hk\s*,\s*body\s*\)/);
+  const loop = b351.search(/for \(const c of chatRecipients\(/);
+  return b351.length > 0 && rec >= 0 && loop > rec;
+})());
+ok('历史里不掺系统行（仅记 351 的真实 body）', /if \(hk\) [A-Za-z_$][\w$.]*\(hk, body\);/.test(b351));
 
 // ── C. e2e（需独立服）─────────────────────────────────────────────────────
 if (process.env.CHATHIST_E2E !== '1') {

@@ -87,3 +87,129 @@ export function scanHandlerTable() {
 export function scanHandlerIds() {
   return new Set(scanHandlerTable().keys());
 }
+/** 按 rel 后缀定位唯一服务端源码文件（搬家安全）：`sourceBySuffix('modules/social/index.ts')`。
+ *  命中 0 个或多个 => null（调用方必须判红并打印 `file missing: <suffix>`，不许静默跳过）。 */
+export function sourceBySuffix(suffix) {
+  const want = String(suffix).replace(/^\/+/, '');
+  const hit = serverSources().filter(({ rel }) => rel === want || rel.endsWith('/' + want));
+  return hit.length === 1 ? hit[0] : null;
+}
+
+/** 把 `//` 与 `/* *\/` 注释换成空格（保留换行与字符串内容），用于「代码里不许出现 X」类断言。
+ *  字符串/模板/正则里的 `//` 不当注释（旧探针用行级/正则剥注释，会误伤 URL 与正则字面量）。 */
+export function stripComments(src) {
+  const out = [];
+  const n = src.length;
+  let i = 0;
+  let prev = '';
+  const REGEX_LEAD = '(,=:[!&|?{};+-*%<>~^';
+  while (i < n) {
+    const ch = src[i];
+    const nx = src[i + 1];
+    if (ch === '/' && nx === '/') {
+      while (i < n && src[i] !== '\n') { out.push(' '); i++; }
+      continue;
+    }
+    if (ch === '/' && nx === '*') {
+      out.push('  '); i += 2;
+      while (i < n && !(src[i] === '*' && src[i + 1] === '/')) { out.push(src[i] === '\n' ? '\n' : ' '); i++; }
+      if (i < n) { out.push('  '); i += 2; }
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const q = ch;
+      out.push(ch); i++;
+      while (i < n) {
+        const c = src[i];
+        if (c === '\\') { out.push(c, src[i + 1] ?? ''); i += 2; continue; }
+        out.push(c); i++;
+        if (c === q) break;
+      }
+      prev = q;
+      continue;
+    }
+    if (ch === '/' && (prev === '' || REGEX_LEAD.includes(prev))) {
+      out.push(ch); i++;
+      let inClass = false;
+      while (i < n) {
+        const c = src[i];
+        if (c === '\\') { out.push(c, src[i + 1] ?? ''); i += 2; continue; }
+        if (c === '\n') break;
+        if (c === '[') inClass = true; else if (c === ']') inClass = false;
+        out.push(c); i++;
+        if (c === '/' && !inClass) break;
+      }
+      prev = '/';
+      continue;
+    }
+    out.push(ch);
+    if (!/\s/.test(ch)) prev = ch;
+    i++;
+  }
+  return out.join('');
+}
+
+/** 从 openIdx（指向 `{`）起配平括号，返回配对 `}` 的下标；字符串/模板里的括号不计数。找不到 => -1。 */
+export function matchBrace(src, openIdx) {
+  let depth = 0;
+  let i = openIdx;
+  const n = src.length;
+  while (i < n) {
+    const ch = src[i];
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const q = ch;
+      i++;
+      while (i < n) {
+        const c = src[i];
+        if (c === '\\') { i += 2; continue; }
+        i++;
+        if (c === q) break;
+      }
+      continue;
+    }
+    if (ch === '{') depth++;
+    else if (ch === '}') { depth--; if (depth === 0) return i; }
+    i++;
+  }
+  return -1;
+}
+
+/** 取 handler 表项的整段函数体（Batch 7C / r340）：
+ *  - 锚点 = 行首 `  965: (...) =>`（不依赖缩进宽度/形参名）；
+ *  - 体 = 从 `=>` 后的 `{` 到配平的 `}`（单表达式箭头体取到行尾）；
+ *  - 注释已剥（不影响定位，锚点在剥注释后的文本上找）；
+ *  - 锚点未命中 / 括号不配平 => null（调用方必须判红，不许把空串当「没问题」）。 */
+export function handlerBodyOf(src, id) {
+  const code = stripComments(src);
+  const re = new RegExp('(^|\\n)[ \\t]*' + String(id) + ':\\s*\\([^)]*\\)\\s*=>');
+  const m = re.exec(code);
+  if (!m) return null;
+  const start = m.index + m[1].length;
+  let j = m.index + m[0].length;
+  while (j < code.length && /\s/.test(code[j])) j++;
+  let end;
+  if (code[j] === '{') {
+    const close = matchBrace(code, j);
+    if (close < 0) return null;
+    end = close + 1;
+  } else {
+    const nl = code.indexOf('\n', j);
+    end = nl < 0 ? code.length : nl;
+  }
+  return { start, end, body: code.slice(start, end) };
+}
+
+/** 全树找 handler：返回 { rel, src, start, end, body } 或 null（跨文件搬家安全）。 */
+export function findHandlerBody(id) {
+  for (const { rel, src } of serverSources()) {
+    const hit = handlerBodyOf(src, id);
+    if (hit) return { rel, src, ...hit };
+  }
+  return null;
+}
+/** 全树找「包含某段定义文本」的唯一文件（如 `function pvpCombatPreview`）；0 个或多个 => null。
+ *  用途：断言某函数定义/注释，但函数住在哪个文件不该写死（搬家安全）。 */
+export function sourceDefining(needle) {
+  const hit = serverSources().filter(({ src }) => src.includes(needle));
+  return hit.length === 1 ? hit[0] : null;
+}
