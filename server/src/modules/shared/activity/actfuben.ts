@@ -19,7 +19,7 @@
 import { readFileSync } from 'node:fs';
 
 const SEP = String.fromCharCode(96);
-const CONFIG = (name: string): URL => new URL('../../../data/config/' + name, import.meta.url);
+const CONFIG = (name: string): URL => new URL('../../../../data/config/' + name, import.meta.url);
 
 function rows(name: string): string[][] {
   let text = '';

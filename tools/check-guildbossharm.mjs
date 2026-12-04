@@ -17,7 +17,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
   const gb = await import('../server/src/modules/guild/guildbossharm.ts');
-  const ap = await import('../server/src/modules/shared/actplay.ts');
+  const ap = await import('../server/src/modules/shared/activity/actplay.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const mk = (over = {}) => ({

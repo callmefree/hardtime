@@ -37,7 +37,7 @@ function readTable(name: string): Row[] {
   if (hit) return hit;
   let rows: Row[] = [];
   try {
-    const txt = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const txt = readFileSync(new URL('../../../../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     const lines = txt.split('\n').filter((l) => l.length > 0);
     const head = (lines[0] ?? '').split(SEP);
     rows = lines.slice(2).map((line) => {

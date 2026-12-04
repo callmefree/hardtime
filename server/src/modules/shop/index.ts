@@ -11,8 +11,8 @@
 import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
-import { apShouChongSlotPush } from '../shared/actpush.ts';
-import { afEggsRecord } from '../shared/aprilremain.ts';
+import { apShouChongSlotPush } from '../shared/activity/actpush.ts';
+import { afEggsRecord } from '../shared/activity/aprilremain.ts';
 import { type Listing } from './auction.ts';
 import {
   b4DiJingBuy,
@@ -119,7 +119,7 @@ import {
   payload994,
 } from './smshopinfo.ts';
 import { missRewardsPayload, updateTreasurePayload } from './treasure.ts';
-import { zunxiangPayload } from '../shared/wyhd.ts';
+import { zunxiangPayload } from '../shared/activity/wyhd.ts';
 import { yjClaim, yjSnapshot, yjTaskRowOf } from '../shared/yuanjing.ts';
 import { zlShopApply } from './zhanlingshop.ts';
 

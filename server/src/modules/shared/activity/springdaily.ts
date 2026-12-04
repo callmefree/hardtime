@@ -14,7 +14,7 @@
 // （已删除「首个访问按 doneTasks 完成数种子化」——doneTasks 是全量历史、跨日不清，
 //   会让面板首访虚高且过夜不归零；官服反证：TH002 已 1200/1200 而 dayHyd 仍 0。）
 import fs from 'node:fs';
-import { dailyMsToReset, dailyPanelRows } from './dailytask.ts';
+import { dailyMsToReset, dailyPanelRows } from '../dailytask.ts';
 
 const SEP = '\u0060';
 const tableCache: Record<string, string[][]> = {};
@@ -22,7 +22,7 @@ const tableCache: Record<string, string[][]> = {};
 function readTable(name: string): string[][] {
   if (tableCache[name]) return tableCache[name];
   try {
-    const url = new URL('../../../data/config/' + name + '.txt', import.meta.url);
+    const url = new URL('../../../../data/config/' + name + '.txt', import.meta.url);
     const text = fs.readFileSync(url, 'utf8').replace(/\r\n/g, '\n');
     tableCache[name] = text.split('\n').filter((l) => l.length > 0).slice(2).map((l) => l.split(SEP));
   } catch {

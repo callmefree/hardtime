@@ -6,7 +6,7 @@ import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
 const UNIT = process.argv.includes('--unit');
 if (UNIT) {
-  const hj = await import('../server/src/modules/shared/hjx.ts');
+  const hj = await import('../server/src/modules/shared/activity/hjx.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const rows = hj.hjPassRows();

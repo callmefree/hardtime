@@ -1,6 +1,6 @@
 // tools/check-mt-favor.mjs - 第 93 轮 / 第 20 轮：魔塔联动小游戏 + 机缘好感度（HOT 表 1711-1728）
 // 用法：
-//   node tools/check-mt-favor.mjs --unit   纯逻辑单测 server/src/modules/shared/mt.ts（不起服务）
+//   node tools/check-mt-favor.mjs --unit   纯逻辑单测 server/src/modules/shared/activity/mt.ts（不起服务）
 //   PROTO_DIR=hot PORT=9106 node tools/check-mt-favor.mjs
 // 断言依据（client-hot bundle 抠出来的消费者）：
 //   MTSamllGameDlg        refresh 只发 1713；1713 回 MTSmallGameInfo.gameInfo（3 行 Int3StrMsg）；
@@ -32,7 +32,7 @@ const report = (checks, name) => {
 };
 
 if (UNIT) {
-  const F = await import('../server/src/modules/shared/mt.ts');
+  const F = await import('../server/src/modules/shared/activity/mt.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const mkP = (items, gold) => ({

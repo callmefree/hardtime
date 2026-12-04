@@ -12,7 +12,7 @@ if (!UNIT) {
 
 import { readFileSync } from 'node:fs';
 
-const G = await import('../server/src/modules/shared/actpush7.ts');
+const G = await import('../server/src/modules/shared/activity/actpush7.ts');
 const checks = [];
 const ck = (n, c) => checks.push([n, !!c]);
 const SEP = String.fromCharCode(96);

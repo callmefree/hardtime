@@ -7,7 +7,7 @@
  * 1335 领取的 unknown/stage/not-ready/claimed；F_CopyMapSuccType(mainType 2/4)、
  * F_CopyMapSucc、F_HydCount 的真实台账；hgAdd 测试钩子。
  */
-import * as H from '../server/src/modules/shared/hgact.ts';
+import * as H from '../server/src/modules/shared/activity/hgact.ts';
 
 const NOW = Date.UTC(2026, 10, 19, 12, 0, 0);
 const DAY = 86400e3;

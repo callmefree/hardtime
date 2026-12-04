@@ -9,9 +9,9 @@
 import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
-import { a7GuildLongPopPayload, a7MotaKickPayload } from '../shared/actpush7.ts';
+import { a7GuildLongPopPayload, a7MotaKickPayload } from '../shared/activity/actpush7.ts';
 import { b4MotaLuanRuAmount } from '../shared/misc/b4misc.ts';
-import { bfEnterScene, bfKillPayload } from '../shared/bfscene.ts';
+import { bfEnterScene, bfKillPayload } from '../shared/activity/bfscene.ts';
 import {
   boxListBody,
   copyViewBody,
@@ -114,7 +114,7 @@ import {
 import { hjFloorOf, hjMonsterPayload } from './huanjing.ts';
 import { mhWordBossPayload } from '../shared/misc/mainuihand.ts';
 import { getMap } from '../../core/maps.ts';
-import { hjParseJoin, hjValidMap } from '../shared/miscact.ts';
+import { hjParseJoin, hjValidMap } from '../shared/activity/miscact.ts';
 import {
   MOTA_NOTICE_JOIN_OK,
   MOTA_NOTICE_JOIN_REJECT,

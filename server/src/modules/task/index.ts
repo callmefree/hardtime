@@ -6,8 +6,8 @@
 import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
-import { adFinished } from '../shared/actplay.ts';
-import { adClaim } from '../shared/adlw.ts';
+import { adFinished } from '../shared/activity/actplay.ts';
+import { adClaim } from '../shared/activity/adlw.ts';
 import { b4PlotBattleEnter, b4TanBaoDraw } from '../shared/misc/b4misc.ts';
 import { dailyClaim } from '../shared/dailytask.ts';
 import { hySign } from '../activity/halfyear.ts';
@@ -33,7 +33,7 @@ import {
   hyAddTask,
   hyClaim,
   hyPanel,
-} from '../shared/springdaily.ts';
+} from '../shared/activity/springdaily.ts';
 import {
   TASK_COMPLETE,
   TASK_PASSED,

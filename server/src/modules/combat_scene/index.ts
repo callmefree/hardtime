@@ -8,8 +8,8 @@
 import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
-import { isActFuBen } from '../shared/actfuben.ts';
-import { a7BfMatchEndPayload, a7BfNoticePayload } from '../shared/actpush7.ts';
+import { isActFuBen } from '../shared/activity/actfuben.ts';
+import { a7BfMatchEndPayload, a7BfNoticePayload } from '../shared/activity/actpush7.ts';
 import {
   acBattleStartPayload,
   acClaimReward,
@@ -61,7 +61,7 @@ import {
   bfStatePayload,
   bfTaskPayload,
   bfTeamPayload,
-} from '../shared/battlefront.ts';
+} from '../shared/activity/battlefront.ts';
 import {
   bfBattleDataPayload,
   bfEnterScene,
@@ -71,7 +71,7 @@ import {
   bfSceneMove,
   bfSceneSa,
   bfStrongholdPayload,
-} from '../shared/bfscene.ts';
+} from '../shared/activity/bfscene.ts';
 import { loadBossPoints, loadTbcBossPoints } from './boss.ts';
 import { clCombatLogListOf } from '../shared/combatlog.ts';
 import { combatStatsOf, rollPlayerAttack } from '../shared/combatstat.ts';

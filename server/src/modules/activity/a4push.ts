@@ -6,7 +6,7 @@
  * 不伪造任何玩家进度：671/674 的四个红点严格由 NewYear/QingRen 表的「还有可领/可买行」推出。
  */
 import { nyRows, nyUsed } from '../recharge_gift/newyearactivity.ts';
-import { actOpenVerNum } from '../shared/activities.ts';
+import { actOpenVerNum } from '../shared/activity/activities.ts';
 import type { PlayerRecord } from '../../core/store.ts';
 
 type Row = Record<string, string>;

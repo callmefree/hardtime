@@ -46,7 +46,7 @@
  * 进程内固定的 14 天窗口（FateConstantData 里没有结束时间列，重启会重新计时）。
  */
 import { readFileSync } from 'node:fs';
-import { zhanliOf } from '../../core/playerview.ts';
+import { zhanliOf } from '../../../core/playerview.ts';
 
 const SEP = '\u0060';
 
@@ -59,7 +59,7 @@ function readTable(name: string): Row[] {
     if (hit) return hit;
     let rows: Row[] = [];
     try {
-        const txt = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+        const txt = readFileSync(new URL('../../../../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
         const lines = txt.split('\n').filter((l) => l.length > 0);
         const head = (lines[0] ?? '').split(SEP);
         rows = lines.slice(2).map((line) => {

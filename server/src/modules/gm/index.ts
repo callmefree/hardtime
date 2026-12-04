@@ -27,8 +27,8 @@ import { getItem } from '../../core/items.ts';
 import { getMonster } from '../../core/monsters.ts';
 import { gjCapDefaultMs, gjStart } from '../tuoguan/tuoguanstate.ts';
 import { gmAllowed, gmAuctionServerIds, gmBossStatus, gmCardCollectState, gmCommandAllow, gmDeathSnapshot, gmEquipTabValid, gmFeedbackCheck, gmFeedbackTypeValid, gmGiftCodeCheck, gmKnownCommands, gmLockToggleReq, gmMoveApply, gmMoveParse, gmNameCheck, gmNameTypeValid, gmParseCommand } from '../shared/misc/gmisc.ts';
-import { hgAdd } from '../shared/hgact.ts';
-import { hyAddTask } from '../shared/springdaily.ts';
+import { hgAdd } from '../shared/activity/hgact.ts';
+import { hyAddTask } from '../shared/activity/springdaily.ts';
 import { hytAdd, hytReset } from '../shared/hytask.ts';
 import { isHot } from '../../core/proto.ts';
 import { MAX_STREN_LV, STREN_PARTS, strenBonusSplit } from '../shared/strengthen.ts';
@@ -41,11 +41,11 @@ import { scReset, scSet } from '../skill_talent/skillcd.ts';
 import { STAR_MAX, starCostOf, starNext } from './starup.ts';
 import { swAdd, swReset } from './shengwang.ts';
 import { talentPointsTotal } from '../skill_talent/talent.ts';
-import { tanReset, tanSetSum } from '../shared/tantan.ts';
+import { tanReset, tanSetSum } from '../shared/activity/tantan.ts';
 import { xbAction } from './xbtrain.ts';
 import { yjReset } from '../shared/yuanjing.ts';
-import { zgOnKill, zgOnSignin, zgReset } from '../shared/zgzl.ts';
-import { zqReset, zqtHydTick, zqtOnKill, zqtReset } from '../shared/zhanqian.ts';
+import { zgOnKill, zgOnSignin, zgReset } from '../shared/activity/zgzl.ts';
+import { zqReset, zqtHydTick, zqtOnKill, zqtReset } from '../shared/activity/zhanqian.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此保持逐字不变。 */
 let ackCode = null as unknown as ServerDeps['ackCode'];

@@ -7,15 +7,15 @@
 import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
-import { actPayload } from '../shared/activities.ts';
-import { afGiftAck, afPassStrs } from '../shared/aprilremain.ts';
+import { actPayload } from '../shared/activity/activities.ts';
+import { afGiftAck, afPassStrs } from '../shared/activity/aprilremain.ts';
 import { elevenGiftAckPayload, elevenPassRewardPayload } from '../activity/elevenactivity.ts';
 import {
   fateGiftBuy,
   fateGiftPayload,
   fateShopBuy,
   fateShopPayload,
-} from '../shared/fate.ts';
+} from '../shared/activity/fate.ts';
 import {
   hyExchangeBuy,
   hyGiftClaim,
@@ -44,7 +44,7 @@ import {
   sfGiftClaim756,
   sfQuestList757,
   sfRechargeOf,
-} from '../shared/springfest.ts';
+} from '../shared/activity/springfest.ts';
 import { passRows, springGifts } from './springgift.ts';
 import {
   tbcExchangeBuy,
@@ -60,15 +60,15 @@ import {
   passClaimPayload,
   passPayload,
   zunBuyPayload,
-} from '../shared/wyhd.ts';
+} from '../shared/activity/wyhd.ts';
 import { zlApplyBuy as zhanLingApplyBuy, zlBuyCheck as zhanLingBuyCheck, zlClaim as zhanLingClaim } from './zhanling.ts';
 import {
   zqPassClaim,
   zqPassPayload,
   zqtGiftBuy,
   zqtGiftList,
-} from '../shared/zhanqian.ts';
-import { zhClaim, zhInfoPayload } from '../shared/zhaohui.ts';
+} from '../shared/activity/zhanqian.ts';
+import { zhClaim, zhInfoPayload } from '../shared/activity/zhaohui.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
 let ackCode = null as unknown as ServerDeps['ackCode'];

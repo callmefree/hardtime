@@ -10,7 +10,7 @@ import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { b4CorssServerIdsRes } from '../shared/misc/b4misc.ts';
 import { firstFreeSlot } from '../../core/bagslot.ts';
-import { bfSceneActorOf } from '../shared/bfscene.ts';
+import { bfSceneActorOf } from '../shared/activity/bfscene.ts';
 import { ATT } from '../../core/attrs.ts';
 import { fbFreeConsume } from '../shared/fbfree.ts';
 import {

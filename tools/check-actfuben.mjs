@@ -19,7 +19,7 @@ import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
 
 const UNIT = process.argv.includes('--unit');
-const F = UNIT ? await import('../server/src/modules/shared/actfuben.ts') : null;
+const F = UNIT ? await import('../server/src/modules/shared/activity/actfuben.ts') : null;
 const BT = String.fromCharCode(96);
 const TBL = (name) =>
   readFileSync('server/data/config/' + name, 'utf8')

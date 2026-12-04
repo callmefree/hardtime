@@ -19,7 +19,7 @@ import { lkChatTarget, lkRank, lkSearchFriends } from './lookup.ts';
 import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from './liaotian.ts';
 import { rkCurrentId, rkGiftClaim, rkGiftPayload, rkHdClosePayload, rkHdState, rkInfoPayload, rkNoticePayload, rkPeakState, rkTabList, rkTaskClaim } from './rank.ts';
 import { ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildJoinResult, ssGuildPostSignal, ssMemberRankChange, ssTvBroadcast } from '../shared/socialstate.ts';
-import { tanBody, tanDrawApply, tanDrawPlan, tanLJClaim } from '../shared/tantan.ts';
+import { tanBody, tanDrawApply, tanDrawPlan, tanLJClaim } from '../shared/activity/tantan.ts';
 import { viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
 import { zsClaim, zsPayload, zsPreviewPayload } from './zhushou.ts';
 

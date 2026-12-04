@@ -8,7 +8,7 @@ import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { introPayload, markConfirm, panelPush } from './jobskin.ts';
-import { hjParseProgram, trIsCollected } from '../shared/miscact.ts';
+import { hjParseProgram, trIsCollected } from '../shared/activity/miscact.ts';
 import { mpRoster } from '../../core/multiplayer.ts';
 import {
   PK_MAX_HJ,

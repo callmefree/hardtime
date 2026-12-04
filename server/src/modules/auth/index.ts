@@ -13,7 +13,7 @@ import { getMap } from '../../core/maps.ts';
 import { pmCrossLogin41 } from '../shared/paymisc.ts';
 import { PLOT_MAP } from '../shared/plot.ts';
 import { isHot } from '../../core/proto.ts';
-import { hgStartType } from '../shared/returnactivity.ts';
+import { hgStartType } from '../shared/activity/returnactivity.ts';
 import { type PlayerRecord } from '../../core/store.ts';
 import { wvMapChangeRes } from '../shared/worldview.ts';
 

@@ -8,7 +8,7 @@ import { readServerSource } from './lib/server-src.mjs';
 import WebSocket from 'ws';
 import { readFileSync } from 'node:fs';
 import protobuf from 'protobufjs';
-import { sfDayKey, sfDonateApply, sfDonateQuote } from '../server/src/modules/shared/springfest.ts';
+import { sfDayKey, sfDonateApply, sfDonateQuote } from '../server/src/modules/shared/activity/springfest.ts';
 
 let pass = 0; let fail = 0;
 function ok(name, cond, extra) {
@@ -18,7 +18,7 @@ function ok(name, cond, extra) {
 const eq = (n, got, want) => ok(n, JSON.stringify(got) === JSON.stringify(want), 'got=' + JSON.stringify(got) + ' want=' + JSON.stringify(want));
 const SRC = readServerSource();
 const CODE = SRC.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
-const SPF = readFileSync(new URL('../server/src/modules/shared/springfest.ts', import.meta.url), 'utf8');
+const SPF = readFileSync(new URL('../server/src/modules/shared/activity/springfest.ts', import.meta.url), 'utf8');
 
 // ── A. 纯函数：报价与结算 ───────────────────────────────────────────────
 const mkP = (n, extra) => ({ items: [{ uuid: 'u1', tempId: 'I0120051', count: n, bag: 0, slot: 1 }], spring: extra ?? {} });

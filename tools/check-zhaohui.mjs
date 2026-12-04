@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const UNIT = process.argv.includes('--unit');
 if (UNIT) {
-  const m = await import('../server/src/modules/shared/zhaohui.ts');
+  const m = await import('../server/src/modules/shared/activity/zhaohui.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const rows = m.zhRows();

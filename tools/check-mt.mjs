@@ -1,6 +1,6 @@
 // tools/check-mt.mjs - 第 92 轮 / 第 19 轮：魔塔联动 MT（HOT 表 1681-1725）
 // 用法：
-//   node tools/check-mt.mjs --unit          纯逻辑单测 server/src/modules/shared/mt.ts（不起服务）
+//   node tools/check-mt.mjs --unit          纯逻辑单测 server/src/modules/shared/activity/mt.ts（不起服务）
 //   PROTO_DIR=hot PORT=9106 node tools/check-mt.mjs
 // 断言依据（client-hot bundle 抠出来的消费者）：
 //   MTManager.dealMsg_1702 只有 it==1 才批量拉 1681/1683/1687/1692/1721/1695{str:'1'}/1685{it:0}/1685{it:1}。
@@ -30,7 +30,7 @@ const report = (checks, name) => {
 };
 
 if (UNIT) {
-  const F = await import('../server/src/modules/shared/mt.ts');
+  const F = await import('../server/src/modules/shared/activity/mt.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const mkP = (items, gold) => ({

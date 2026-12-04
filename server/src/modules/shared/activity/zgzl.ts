@@ -24,7 +24,7 @@
  *     fubenOpenTime 也发下一个 UTC+8 午夜的 Unix 秒，保证客户端倒计时与 dayReward 同步刷新。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from '../../core/store.ts';
+import type { PlayerRecord } from '../../../core/store.ts';
 import { hyStateOf } from './springdaily.ts';
 
 const SEP = String.fromCharCode(96);
@@ -94,7 +94,7 @@ let stageCache: number[] | null = null;
 
 function readRows(name: string): string[][] {
   try {
-    const text = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8');
+    const text = readFileSync(new URL('../../../../data/config/' + name + '.txt', import.meta.url), 'utf8');
     return text.replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim() !== '');
   } catch {
     return [];

@@ -1,7 +1,7 @@
 import { readServerSource } from './lib/server-src.mjs';
 // tools/check-tantan.mjs - 第 262 轮：弹珠小游戏 1852 / 1853 真账本（TanTanView 抽奖 + 累计档）
 // 用法：
-//   node tools/check-tantan.mjs --unit        纯逻辑单测 server/src/modules/shared/tantan.ts（不起服务）
+//   node tools/check-tantan.mjs --unit        纯逻辑单测 server/src/modules/shared/activity/tantan.ts（不起服务）
 //   PORT=9100 node tools/check-tantan.mjs     端到端（HOT 9100，world 默认 server/data/world.json）
 //
 // 协议（proto/hot/msgmap.json，两号都只在热更表有类型）：
@@ -17,7 +17,7 @@ import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
 
 const UNIT = process.argv.includes('--unit');
-const M = UNIT ? await import('../server/src/modules/shared/tantan.ts') : null;
+const M = UNIT ? await import('../server/src/modules/shared/activity/tantan.ts') : null;
 const BT = String.fromCharCode(96);
 const TBL = (name) =>
   readFileSync('server/data/config/' + name, 'utf8')

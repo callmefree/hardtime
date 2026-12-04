@@ -19,14 +19,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const DAY = 86400000;
 
 if (UNIT) {
-  const m = await import('../server/src/modules/shared/returnactivity.ts');
+  const m = await import('../server/src/modules/shared/activity/returnactivity.ts');
   const pb = protobuf.loadSync('proto/hot/gamepb.proto');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   // 取活动窗口内的时间（HuiGuiActCLData: 1759075200 ~ 1760198399 秒），windowMs 不做「未来钳制」，与第 107 轮同口径
   const now = 1759500000000;
 
-  const HG = await import('../server/src/modules/shared/hgact.ts');
+  const HG = await import('../server/src/modules/shared/activity/hgact.ts');
   const hp = { id: 'ra-unit', lv: 60 };
   const qd = HG.hgSignPanel(hp, now);
   ck('1332 awards 7 条（HuiGuiActQDData 行数）', qd.awards.length === 7 && qd.loginDays === 1);

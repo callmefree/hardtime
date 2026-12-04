@@ -83,7 +83,7 @@ if (UNIT) {
   ck('S_f1022 的 FubenConfig.boss 5 个首领都在 MonsterData',
     String(fubenRows.get('S_f1022')?.[8] ?? '').split(';').filter(Boolean).length === 5 &&
     String(fubenRows.get('S_f1022')?.[8] ?? '').split(';').filter(Boolean).every((t) => monIds.has(t)));
-  const AF = await import('../server/src/modules/shared/actfuben.ts');
+  const AF = await import('../server/src/modules/shared/activity/actfuben.ts');
   ck('S_f1022 不在 actFubenIds（三图集合不许被并进来）', !AF.actFubenIds().has('S_f1022') && AF.actFubenIds().size === 3);
 
   // ---- 服务端接线静态断言（防「写了分支但条件被改掉」） ----------------

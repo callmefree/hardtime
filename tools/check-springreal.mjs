@@ -5,7 +5,7 @@ import { readServerSource } from './lib/server-src.mjs';
 import { readFileSync } from 'node:fs';
 
 const UNIT = process.argv.includes('--unit');
-const R = await import('../server/src/modules/shared/returnactivity.ts');
+const R = await import('../server/src/modules/shared/activity/returnactivity.ts');
 const SP = await import('../server/src/modules/activity/springpeak.ts');
 const SH = await import('../server/src/modules/activity/springharm.ts');
 

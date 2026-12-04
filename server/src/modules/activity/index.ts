@@ -8,17 +8,17 @@
 import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
-import { actFundPayload, actIntPayload, actPayload } from '../shared/activities.ts';
+import { actFundPayload, actIntPayload, actPayload } from '../shared/activity/activities.ts';
 import {
   adPlayStatus,
   fishFinish,
   fishStart,
   guiNaFinish,
   guiNaStart,
-} from '../shared/actplay.ts';
-import { apWyhdAdvRowPush, apWyhdDailyRedPush } from '../shared/actpush.ts';
-import { a7GouExpPayload, a7GouLootPayload } from '../shared/actpush7.ts';
-import { adRemaining, adRowsForLevel } from '../shared/adlw.ts';
+} from '../shared/activity/actplay.ts';
+import { apWyhdAdvRowPush, apWyhdDailyRedPush } from '../shared/activity/actpush.ts';
+import { a7GouExpPayload, a7GouLootPayload } from '../shared/activity/actpush7.ts';
+import { adRemaining, adRowsForLevel } from '../shared/activity/adlw.ts';
 import {
   afBody,
   afDrawApply,
@@ -27,7 +27,7 @@ import {
   afStarApply,
   afStarPlan,
 } from './aprilfools.ts';
-import { afEggsDraw, afSignedStrs } from '../shared/aprilremain.ts';
+import { afEggsDraw, afSignedStrs } from '../shared/activity/aprilremain.ts';
 import { b4TbcLunZhi } from '../shared/misc/b4misc.ts';
 import { dgMingWangList, dgUpgrade } from './dashiguan.ts';
 import { elevenFundPayload, elevenSignedRewardPayload } from './elevenactivity.ts';
@@ -47,7 +47,7 @@ import {
   fateTaskClaim,
   fateTaskPayload,
   fateTaskPush,
-} from '../shared/fate.ts';
+} from '../shared/activity/fate.ts';
 import {
   haiWaiClaim,
   haiWaiEnsure,
@@ -81,14 +81,14 @@ import {
   hgSign,
   hgSignPanel,
   parseAwards,
-} from '../shared/hgact.ts';
+} from '../shared/activity/hgact.ts';
 import {
   hjBoxClaim,
   hjChallengeRow,
   hjRankPayload,
   tfClaim,
   tfShouTongRows,
-} from '../shared/hjx.ts';
+} from '../shared/activity/hjx.ts';
 import { jhzPayload } from './jiheyuanzheng.ts';
 import {
   labourExchangeBuy,
@@ -123,7 +123,7 @@ import {
   trPayload,
   trRosterSize,
   trSetCollect,
-} from '../shared/miscact.ts';
+} from '../shared/activity/miscact.ts';
 import {
   alipayActivitiesPayload,
   alipayPcRewardPayload,
@@ -152,7 +152,7 @@ import {
   hgNewYearPayload,
   hgSeverListPayload,
   hgStatePayload,
-} from '../shared/returnactivity.ts';
+} from '../shared/activity/returnactivity.ts';
 import { isVirtualItem, purseOf } from '../shared/shop.ts';
 import {
   dailyState,
@@ -170,7 +170,7 @@ import {
   sfDonateApply,
   sfDonateQuote,
   sfNewYearInfo,
-} from '../shared/springfest.ts';
+} from '../shared/activity/springfest.ts';
 import { springHarmBody, springPeakGiftGrant, springPeakGiftPayload } from './springharm.ts';
 import { springPeakTaskClaim, springRankPayload } from './springpeak.ts';
 import { prizeIdPayload, zhuanPanPayload, zhuanPanResetPayload } from './springprize.ts';
@@ -212,7 +212,7 @@ import {
   signAllPayload,
   signClaimPayload,
   signPayload,
-} from '../shared/wyhd.ts';
+} from '../shared/activity/wyhd.ts';
 import {
   xyCanAfford,
   xyInfo,
@@ -225,7 +225,7 @@ import {
   zgClaimGift,
   zgOnSignin,
   zgPanel,
-} from '../shared/zgzl.ts';
+} from '../shared/activity/zgzl.ts';
 import {
   zqClaim,
   zqPassBuy,
@@ -233,8 +233,8 @@ import {
   zqSignPayload,
   zqtClaim,
   zqtPanel,
-} from '../shared/zhanqian.ts';
-import { zhBind, zhBindPayload, zhReward } from '../shared/zhaohui.ts';
+} from '../shared/activity/zhanqian.ts';
+import { zhBind, zhBindPayload, zhReward } from '../shared/activity/zhaohui.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
 let ackCode = null as unknown as ServerDeps['ackCode'];

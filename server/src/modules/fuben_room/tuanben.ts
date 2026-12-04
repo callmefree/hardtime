@@ -52,7 +52,7 @@
 import { readFileSync } from 'node:fs';
 import { viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
 import type { PlayerRecord } from '../../core/store.ts';
-import { zqWindow } from '../shared/zhanqian.ts';
+import { zqWindow } from '../shared/activity/zhanqian.ts';
 
 const SEP = '\u0060';
 

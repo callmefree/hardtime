@@ -6,7 +6,7 @@
 import WebSocket from 'ws';
 import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
-import { zqItems, zqRows, zqWindow } from '../server/src/modules/shared/zhanqian.ts';
+import { zqItems, zqRows, zqWindow } from '../server/src/modules/shared/activity/zhanqian.ts';
 
 const zqItemsOf = (spec) => zqItems(String(spec ?? ''));
 

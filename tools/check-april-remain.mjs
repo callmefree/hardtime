@@ -17,7 +17,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SEP = String.fromCharCode(96);
 
 if (UNIT) {
-  const m = await import('../server/src/modules/shared/aprilremain.ts');
+  const m = await import('../server/src/modules/shared/activity/aprilremain.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const cfgIds = (name) => readFileSync('server/data/config/' + name + '.txt', 'utf8')

@@ -1,7 +1,7 @@
-// tools/check-adlw.mjs — 广告福利白送（server/src/modules/shared/adlw.ts）的纯逻辑单测。
+// tools/check-adlw.mjs — 广告福利白送（server/src/modules/shared/activity/adlw.ts）的纯逻辑单测。
 // 用法：node --experimental-strip-types tools/check-adlw.mjs --unit
 // 口径：只测台账/上限/等级门禁/奖励解析，不连服务、不碰 store 运行态。
-import { adClaim, adParseItems, adRemaining, adRowOf, adRows, adRowsForLevel, adSnapshot } from '../server/src/modules/shared/adlw.ts';
+import { adClaim, adParseItems, adRemaining, adRowOf, adRows, adRowsForLevel, adSnapshot } from '../server/src/modules/shared/activity/adlw.ts';
 
 let pass = 0, fail = 0;
 const t = (name, cond) => { if (cond) pass++; else { fail++; console.log('FAIL ' + name); } };

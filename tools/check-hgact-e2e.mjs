@@ -6,7 +6,7 @@
 import WebSocket from 'ws';
 import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
-import { hgRows } from '../server/src/modules/shared/hgact.ts';
+import { hgRows } from '../server/src/modules/shared/activity/hgact.ts';
 
 const TABLE = process.env.TABLE === 'hot' ? 'hot' : 'old';
 const DIR = TABLE === 'hot' ? 'proto/hot/' : 'proto/';

@@ -1,6 +1,6 @@
 // tools/check-fate.mjs - 第 87 轮 / 第 14 轮：命运序章 Fate（HOT 表 1521-1538 + 1531/1532 只推号）
 // 用法：
-//   node tools/check-fate.mjs --unit        纯逻辑单测 server/src/modules/shared/fate.ts（不起服务）
+//   node tools/check-fate.mjs --unit        纯逻辑单测 server/src/modules/shared/activity/fate.ts（不起服务）
 //   PROTO_DIR=hot PORT=9100 node tools/check-fate.mjs
 // 断言依据（client-hot bundle 里抠出来的消费者）：
 //   FateActManager    -> 1521/1523/1533 初始化；监听 1531(it1/it2 页签)、1532(status==2 亮红点)、
@@ -30,7 +30,7 @@ const report = (checks, name) => {
 };
 
 if (UNIT) {
-  const F = await import('../server/src/modules/shared/fate.ts');
+  const F = await import('../server/src/modules/shared/activity/fate.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const P = (items, lv) => ({ id: 'u1', name: '记录者', lv: lv ?? 30, items: items.map((i) => ({ tempId: i[0], count: i[1] })), fate: undefined });
