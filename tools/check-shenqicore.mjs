@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 
 const UNIT = process.argv.includes("--unit");
 if (UNIT) {
-  const sq = await import("../server/src/shenqi.ts");
+  const sq = await import("../server/src/modules/bag_equip/shenqi.ts");
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const cnt = sq.sqCoreConfigCounts();

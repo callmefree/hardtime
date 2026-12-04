@@ -27,7 +27,7 @@ import {
   moveFrame,
   setBankState,
   withdrawFromBank,
-} from '../../bank.ts';
+} from './bank.ts';
 import {
   bsActivate,
   bsDuoPanel,
@@ -44,7 +44,7 @@ import {
   bsRemove,
   bsSlotOfGem,
 } from '../shared/baoshi.ts';
-import { getCard, lvCostOf } from '../../cards.ts';
+import { getCard, lvCostOf } from './cards.ts';
 import { ATT } from '../../core/attrs.ts';
 import { isEquipId } from '../shared/equips.ts';
 import {
@@ -87,7 +87,7 @@ import {
   shengHenResetRefund,
   shengHenResetUnlockLv,
   shengHenUpCost,
-} from '../../shenghen.ts';
+} from './shenghen.ts';
 import {
   sqCoreDecompose,
   sqCoreEquip,
@@ -103,7 +103,7 @@ import {
   sqTalentPointPayload,
   sqTalentReset,
   sqTalentUpgrade,
-} from '../../shenqi.ts';
+} from './shenqi.ts';
 import { type ItemRecord } from '../../core/store.ts';
 import { strenBonus } from '../shared/strengthen.ts';
 import { tgRowOf, tgTaskBody } from '../tuoguan/tuoguan.ts';

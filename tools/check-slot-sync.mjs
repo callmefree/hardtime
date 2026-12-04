@@ -14,7 +14,7 @@ import WebSocket from 'ws';
 import { readFileSync, readdirSync } from 'node:fs';
 import protobuf from 'protobufjs';
 import { firstFreeSlot, slotViewOf, itemEntry, bagCap, effectiveBag } from '../server/src/core/bagslot.ts';
-import { bankPages, pageCapacity } from '../server/src/bank.ts';
+import { bankPages, pageCapacity } from '../server/src/modules/bag_equip/bank.ts';
 
 const fails = [];
 let pass = 0;

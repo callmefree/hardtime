@@ -14,7 +14,7 @@
  *     类型，所以回包走 `ctx.ack` 空帧、推送走 `proto.encodePush`（resp 缺失时回退 req 类型）。
  */
 import { readFileSync } from 'node:fs';
-import type { ItemRecord, PlayerRecord } from './core/store.ts';
+import type { ItemRecord, PlayerRecord } from '../../core/store.ts';
 
 /** 银行/仓库背包维度（ItemConst.ItemIndex.bank）。 */
 export const BANK_BAG = 6;
@@ -39,7 +39,7 @@ export interface BankPageDef {
 
 function readTable(name: string): string[][] {
   // 表是 CRLF：先把 \r\n 归一，否则每行最后一列会带 \r（图标 id 变成 "1\r" 就匹配不上配置）
-  const text = readFileSync(new URL(`../data/config/${name}`, import.meta.url).pathname, 'utf8').replace(/\r\n/g, '\n');
+  const text = readFileSync(new URL(`../../../data/config/${name}`, import.meta.url).pathname, 'utf8').replace(/\r\n/g, '\n');
   return text.split('\n').filter((l) => l.trim()).slice(2).map((l) => l.split('`'));
 }
 

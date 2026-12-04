@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 
 const UNIT = process.argv.includes('--unit');
 if (UNIT) {
-  const sq = await import('../server/src/shenqi.ts');
+  const sq = await import('../server/src/modules/bag_equip/shenqi.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   // 第 235 轮：客户端 ShenqiTypeData 主键是 10001..10020（每职业 2 行），2071 必须只发本职业那 2 行，

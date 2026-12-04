@@ -6,7 +6,7 @@ import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { auditWorld, repairWorld, savefixStartup, knownItemIds, BAG_SLOT_CAP } from '../server/src/core/savefix.ts';
-import { bankPages, pageCapacity } from '../server/src/bank.ts';
+import { bankPages, pageCapacity } from '../server/src/modules/bag_equip/bank.ts';
 
 let pass = 0;
 let fail = 0;

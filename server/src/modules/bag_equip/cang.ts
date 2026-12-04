@@ -7,7 +7,7 @@ let ids: string[] | null = null;
 
 export function sjIds(): string[] {
   if (ids) return ids;
-  const raw = readFileSync(new URL('../data/config/CangPinShouJiData.txt', import.meta.url).pathname, 'utf8');
+  const raw = readFileSync(new URL('../../../data/config/CangPinShouJiData.txt', import.meta.url).pathname, 'utf8');
   ids = raw
     .split('\n')
     .slice(2)

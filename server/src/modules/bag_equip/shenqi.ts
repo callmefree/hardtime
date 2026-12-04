@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs';
 
 const SEP = String.fromCharCode(96);
 const NL = String.fromCharCode(10);
-const CFG = new URL('../data/config/', import.meta.url);
+const CFG = new URL('../../../data/config/', import.meta.url);
 
 export interface SqPlayer {
   lv: number;

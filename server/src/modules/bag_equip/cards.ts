@@ -17,7 +17,7 @@ export interface CardDef {
 }
 
 let cached: { all: CardDef[]; byId: Map<string, CardDef> } | null = null;
-const url = (name: string) => new URL(`../data/config/${name}`, import.meta.url).pathname;
+const url = (name: string) => new URL(`../../../data/config/${name}`, import.meta.url).pathname;
 
 function splitRows(file: string): { cols: Map<string, number>; rows: string[][] } {
   const lines = readFileSync(url(file), 'utf8').split('\n');

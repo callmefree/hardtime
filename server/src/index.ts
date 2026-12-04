@@ -40,10 +40,10 @@ import { fgChongZhuCost, fgDefaultForge, fgInheritCost, fgItemLv, fgLeapCost, fg
 import {
   BANK_BAG, bankIconIds, bankPages, bankStateOf, bankTabList, clearBankPage,
   depositToBank, moveFrame, setBankState, withdrawFromBank,
-} from './bank.ts';
+} from './modules/bag_equip/bank.ts';
 import { getMonster, pickMonstersBy, rollAttack } from './core/monsters.ts';
 import { getTask, goalOf, stateProgressOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED, type TaskEnv } from './modules/shared/tasks.ts';
-import { blankCardsj } from './cang.ts';
+import { blankCardsj } from './modules/bag_equip/cang.ts';
 import {
   bindSocial, blacklistIds, buildBuilder, cleanupSocial, friendApplyIds, friendIds, friendPayloadOf, onlineIds,
   pushFriendApply, takeFriendApply,
@@ -94,7 +94,7 @@ import {
 import { rollDrops } from './core/drops.ts';
 import { addGuildLog, donateDayOf, donateRowOf, guildDonate, guildInfoPayload, guildUpLv, memberBuilder, newGuild } from './modules/guild/guild.ts';
 import { guildLogPayload, guildLongInfoPayload, guildLongReadyPayload, guildWarDetailPayload } from './modules/guild/guildinfo.ts';
-import { cardsPayload, getCard, lvCostOf } from './cards.ts';
+import { cardsPayload, getCard, lvCostOf } from './modules/bag_equip/cards.ts';
 import { loadFundData } from './fund.ts';
 import { springGifts, passRows } from './modules/recharge_gift/springgift.ts';
 import { signDaily, signTotal, dailyState, totalState, maxSignDay, today, qdDailyRows, qdTotalRows } from './modules/activity/signin.ts';
@@ -300,7 +300,7 @@ import { lcInfoPayload, lcClaimDay, lcClaimSum } from './modules/shop/leichong.t
 // 第 156/183 轮：神器 ShenQi 族（纯 HOT）。第 183 轮补器灵穿戴/合成/继承/分解/锁定/天赋点。
 import { sqInfoPayload, sqOperate, sqTalentReset, sqTalentUpgrade, sqCorePayload, sqPifuPayload,
   sqCoreEquip, sqCoreLock, sqCoreDecompose, sqHeCheng, sqJiCheng, sqTalentPointPayload,
-  sqCoreNewPayload, sqSlotList } from './shenqi.ts';
+  sqCoreNewPayload, sqSlotList } from './modules/bag_equip/shenqi.ts';
 // 第 157 轮：海外首通/首杀 ShouTongJingZhu 1471/1472/1473（纯 HOT）
 import { shoutongPayload, haiWaiStatusOf, haiWaiEnsure, haiWaiClaim } from './modules/activity/haiwaiactive.ts';
 import {
@@ -437,7 +437,7 @@ import {
   shengHenResetRefund,
   shengHenResetUnlockLv,
   shengHenUpCost,
-} from './shenghen.ts';
+} from './modules/bag_equip/shenghen.ts';
 import {
   hzAdCap, hzCheckSubmit, hzCostOf, hzFinishLimit, hzFindSlot, hzInfoPayload, hzItemInfos,
   hzNeedOf, hzRegen, hzRewardOf, hzState, hzStr3Of,
