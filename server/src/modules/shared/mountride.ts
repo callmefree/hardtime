@@ -19,7 +19,7 @@
  *   ③ 686/687 的广播范围 = 同 mapId 的在线连接（不做 AOI 视野精算）。
  */
 import { allMounts, getMount, type MountDef } from './mounts.ts';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from '../../store.ts';
 
 /** 坐骑等级上限（本地模型，见文件头诚实边界 ①） */
 export const MR_MAX_LV = 10;

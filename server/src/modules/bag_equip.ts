@@ -67,8 +67,8 @@ import {
   hhUnlock,
 } from '../huanhua.ts';
 import { buffHealOf, getItem, healOf } from '../items.ts';
-import { mountInfoPayload, mountSetRiding } from '../mountride.ts';
-import { getMount } from '../mounts.ts';
+import { mountInfoPayload, mountSetRiding } from './shared/mountride.ts';
+import { getMount } from './shared/mounts.ts';
 import { viewPlayerOf } from '../playerview.ts';
 import { applyExp, attrsOf } from '../progress.ts';
 import { isHot } from '../proto.ts';

@@ -103,9 +103,9 @@ import { getItem, healOf, buffHealOf } from './items.ts';
 import { costOf, MAX_STREN_LV, STREN_PARTS, strenBonus, strenBonusSplit, suitLvOf, nextSuitThreshold } from './strengthen.ts';
 // 第 267 轮：装备参与攻防 + 面板 net_minAttack/net_maxAttack/net_defense
 import { combatAttrsOf, combatStatsOf, fullCombatAttrsOf, mitigate, rollPlayerAttack } from './combatstat.ts';
-import { getMount, loadMaJiuLv } from './mounts.ts';
+import { getMount, loadMaJiuLv } from './modules/shared/mounts.ts';
 import { hcCheck, hcCostIds, hcCurrencyField, hcMaxCount, hcSpend } from './hecheng.ts';
-import { mountActivate, mountInfoPayload, mountSetRiding, mountUpgrade } from './mountride.ts';
+import { mountActivate, mountInfoPayload, mountSetRiding, mountUpgrade } from './modules/shared/mountride.ts';
 import { loadAuctionSeeds, listingInfo, type Listing } from './auction.ts';
 import { AOI_RADIUS, mpClamp, mpJoin, mpLeave, mpRoster, mpSetEmit, mpSetKeyResolver, mpTargets, mpTargetsOf } from './multiplayer.ts';
 // 第 189 轮 Batch-A1：世界视图与角色状态推送载荷（14/16/19/21/24/28/31/32/33/34/37）
