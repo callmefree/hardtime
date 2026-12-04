@@ -120,8 +120,6 @@ export interface ServerDeps {
   pushForgeEcho(ctx: Ctx, p: PlayerRecord, it: ItemRecord, uuid?: number): void;
   /** 坐骑信息推送（S2C 号与时序由 index.ts 决定）。 */
   pushMountInfo(ctx: Ctx, p: PlayerRecord, uuid?: number): void;
-  /** 某维度/部位的当前强化等级。 */
-  strengthLvOf(p: PlayerRecord, weidu: number, part: number): number;
   /** 强化总览载荷（S2C_72）。 */
   strengthVerPayload(p: PlayerRecord): Record<string, unknown>;
   // ── Batch 2 / skill_talent 起用：技能列表与场景扇出 ──────────────────────────────

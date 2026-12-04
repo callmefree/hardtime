@@ -9,7 +9,7 @@ import { registerGm } from './modules/gm/index.ts';
 import { registerSocial } from './modules/social/index.ts';
 import { registerMisc } from './modules/misc/index.ts';
 import { registerShop } from './modules/shop/index.ts';
-import { registerBlacksmith } from './modules/blacksmith/index.ts';
+import { registerBlacksmith, strengthLvOf } from './modules/blacksmith/index.ts';
 import { registerSkillTalent } from './modules/skill_talent/index.ts';
 import { registerBagEquip } from './modules/bag_equip/index.ts';
 import { registerGuildHandlers } from './modules/guild/index.ts';
@@ -731,10 +731,6 @@ const authPlayer = (p: PlayerRecord) => ({
 });
 
 const STREN_WEIDUS = [1, 2, 3, 4, 5, 6, 7];
-
-function strengthLvOf(p: PlayerRecord, weidu: number, part: number): number {
-  return p.strengLvs?.[`${weidu}:${part}`] ?? 0;
-}
 
 /** 背包里某 tempId 的总数量（跨所有背包维度） */
 function countItem(p: PlayerRecord, tempId: string): number {
@@ -5241,7 +5237,6 @@ const serverDeps: ServerDeps = {
   enterRole,
   pushForgeEcho,
   pushMountInfo,
-  strengthLvOf,
   strengthVerPayload,
   // ── Batch 2 / skill_talent：技能行与场景扇出 ──
   hjViewPlayer,

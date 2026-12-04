@@ -8,6 +8,7 @@ import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { firstFreeSlot } from '../../core/bagslot.ts';
+import { type PlayerRecord } from '../../core/store.ts';
 import {
   csApplyReset,
   csCanAfford,
@@ -82,9 +83,14 @@ let pushForgeEcho = null as unknown as ServerDeps['pushForgeEcho'];
 let pushItemStock = null as unknown as ServerDeps['pushItemStock'];
 let pushMoneyAll = null as unknown as ServerDeps['pushMoneyAll'];
 let pushMountInfo = null as unknown as ServerDeps['pushMountInfo'];
-let strengthLvOf = null as unknown as ServerDeps['strengthLvOf'];
 let strengthVerPayload = null as unknown as ServerDeps['strengthVerPayload'];
 let world = null as unknown as ServerDeps['world'];
+
+// ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
+
+function strengthLvOf(p: PlayerRecord, weidu: number, part: number): number {
+  return p.strengLvs?.[`${weidu}:${part}`] ?? 0;
+}
 
 const handlers: Record<number, Handler> = {
   // 第 126 轮：沉山·衬衣（ChenYiDlg「衬衣」页 / ChenYiUpDlg）四号族 561/562/565/564。
@@ -1017,7 +1023,6 @@ export function registerBlacksmith(deps: ServerDeps): void {
   pushItemStock = deps.pushItemStock;
   pushMoneyAll = deps.pushMoneyAll;
   pushMountInfo = deps.pushMountInfo;
-  strengthLvOf = deps.strengthLvOf;
   strengthVerPayload = deps.strengthVerPayload;
   world = deps.world;
   registerHandlers(handlers, 'modules/blacksmith.ts');
