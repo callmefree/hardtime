@@ -2,7 +2,7 @@
 // 用法：node --experimental-strip-types tools/check-redpoint.mjs --unit
 const rp = await import('../server/src/redpoint.ts');
 const ad = await import('../server/src/adlw.ts');
-const zl = await import('../server/src/zhanling.ts');
+const zl = await import('../server/src/modules/recharge_gift/zhanling.ts');
 const cf = await import('../server/src/careerfund.ts');
 const sg = await import('../server/src/signin.ts');
 const ht = await import('../server/src/hunter.ts');

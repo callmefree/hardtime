@@ -7,7 +7,7 @@
 // 空 repeated = undefined 会 TypeError，因此 limitlist 恒 >=1 行。
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from './store.ts';
-import { zlShopRowsOf, zlShopScRow } from './zhanlingshop.ts';
+import { zlShopRowsOf, zlShopScRow } from './modules/shop/zhanlingshop.ts';
 
 const SEP = String.fromCharCode(96);
 const NL = String.fromCharCode(10);

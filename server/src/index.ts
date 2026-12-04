@@ -292,7 +292,7 @@ import { dgDomate, dgMaxLv, dgMingWangList, dgState, dgUpgrade } from './dashigu
 import { qdClaim, qdInfoPayload } from './qiriqiandao.ts';
 // 第 154 轮：SMshopInfo 商店信息族 228/994/2031 + QDInfo 2131
 import { payload228, payload994, payload2031, fuwenRedPayload } from './smshopinfo.ts';
-import { zlShopApply } from './zhanlingshop.ts';
+import { zlShopApply } from './modules/shop/zhanlingshop.ts';
 import { npcStatusPayload } from './modules/fuben_room/fubennpc.ts';
 // 第 155 轮：职业基金 CareerStation 931/932 + 累充 LeiChong 1091/1092/1093
 import { cfEndNotice, cfInfoPayload, cfClaim, cfReset } from './careerfund.ts';
@@ -326,7 +326,7 @@ import { zgClaim, zgClaimGift, zgOnKill, zgOnSignin, zgPanel, zgReset, zgVisible
 import {
   zlAddPoints as zhanLingAddPoints, zlApplyBuy as zhanLingApplyBuy, zlBuyCheck as zhanLingBuyCheck,
   zlClaim as zhanLingClaim, zlPanel as zhanLingPanel,
-} from './zhanling.ts';
+} from './modules/recharge_gift/zhanling.ts';
 
 /** 第 188 轮：426 回包体。period 是热更表新增字段（APK 表 ZhanLingPanel 只有 status/time/zlHyd/list），
  *  老表按 isHot 裁掉，避免 SEND_KEY_DROP_OLD 静默丢键。 */

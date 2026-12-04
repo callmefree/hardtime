@@ -30,7 +30,7 @@ const tableCache: Record<string, string[][]> = {};
 function readTable(name: string): string[][] {
   if (tableCache[name]) return tableCache[name];
   try {
-    const url = new URL('../data/config/' + name + '.txt', import.meta.url);
+    const url = new URL('../../../data/config/' + name + '.txt', import.meta.url);
     const text = fs.readFileSync(url, 'utf8').replace(/\r\n/g, '\n');
     tableCache[name] = text.split('\n').filter((l) => l.length > 0).slice(2).map((l) => l.split(SEP));
   } catch {

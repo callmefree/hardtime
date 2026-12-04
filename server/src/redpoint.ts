@@ -11,7 +11,7 @@
 import type { PlayerRecord } from './store.ts';
 import { adRemaining, adRowsForLevel } from './adlw.ts';
 import { qdDailyRows } from './signin.ts';
-import { zlPanel } from './zhanling.ts';
+import { zlPanel } from './modules/recharge_gift/zhanling.ts';
 import { cfInfoPayload } from './careerfund.ts';
 import { loadFundData } from './fund.ts';
 import { htBanner } from './hunter.ts';

@@ -61,7 +61,7 @@ import {
   passPayload,
   zunBuyPayload,
 } from '../../wyhd.ts';
-import { zlApplyBuy as zhanLingApplyBuy, zlBuyCheck as zhanLingBuyCheck, zlClaim as zhanLingClaim } from '../../zhanling.ts';
+import { zlApplyBuy as zhanLingApplyBuy, zlBuyCheck as zhanLingBuyCheck, zlClaim as zhanLingClaim } from './zhanling.ts';
 import {
   zqPassClaim,
   zqPassPayload,

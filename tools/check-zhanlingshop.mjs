@@ -20,7 +20,7 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const Z = await import('../server/src/zhanlingshop.ts');
+  const Z = await import('../server/src/modules/shop/zhanlingshop.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const mk = (over = {}) => ({ id: 'pm1', name: '.r189', lv: 52, gold: 1000, money: 0, items: [{ tempId: 'I0030041', count: 1000, bag: 0 }], ...over });

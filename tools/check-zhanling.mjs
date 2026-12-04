@@ -21,7 +21,7 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const Z = await import('../server/src/zhanling.ts');
+  const Z = await import('../server/src/modules/recharge_gift/zhanling.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const mk = (over = {}) => ({ id: 'pm1', accountId: 'test1', name: '.r188', lv: 50, zhanli: 1000, vocation: 1, gold: 100000, money: 0, items: [], partners: [], equips: [], skills: [], tasks: [], doneTasks: [], bag: {}, ...over });
