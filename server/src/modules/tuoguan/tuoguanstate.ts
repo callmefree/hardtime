@@ -27,6 +27,7 @@
  */
 
 import { teConstantNum } from './tuoguanex.ts';
+import type { GjBeforeMap, GjLog, GjRun, GjState, GjStats } from './types.ts';
 
 /** `logs` 环形缓冲上限：官服 `404.logs` 快照恒 ≤100（1902/s1 中段与结算都是 100 条）。 */
 export const GJ_LOG_MAX = 100;
@@ -43,47 +44,8 @@ export const GJ_NOTICE_MAX = 25;
  */
 export const GJ_MIN_ELAPSED_MS = 100;
 
-export type GjState = 0 | 1 | 2;
-
-export interface GjLog {
-  /** `TuoGuanNoticeData.id`（1..25） */
-  type: number;
-  /** 406 的 `log` 原文：`HH:MM:SS@arg1@arg2…` */
-  log: string;
-}
-
-export interface GjStats {
-  money: number;
-  exp: number;
-  monsterNum: number;
-  bossNum: number;
-}
-
-export interface GjBeforeMap {
-  mapId: string;
-  x: number;
-  y: number;
-}
-
-export interface GjRun {
-  state: GjState;
-  /** 本次托管开始毫秒（= 404.startTime 的来源）；state=0 时为 0 */
-  startMs: number;
-  /** state=2 时写：结束毫秒（手动停止 = now；上限/离线到期 = startMs+capMs） */
-  endMs?: number;
-  /** 开托管所在图（state=1 时 = 404.mapId / guajiSet.mapId）；state=2 时置空（官服省略） */
-  mapId?: string;
-  /** = 404.beforeMap（托管前所在地） */
-  beforeMap?: GjBeforeMap;
-  /** 本次上限毫秒（robotBossFreeTime + 特权 + 加时）* 3600000 */
-  capMs?: number;
-  /** 累计收益（= 407 末值；state=2 时冻结） */
-  stats?: GjStats;
-  /** tempId -> count 聚合（= 404.items 来源，仅台账） */
-  loot?: Record<string, number>;
-  /** 最近战报环形缓冲（≤100，与 406 下发内容同源） */
-  logs?: GjLog[];
-}
+// S7：纯类型已搬去 ./types.ts（本文件继续 re-export，既有 import 点零改动）。
+export type { GjBeforeMap, GjLog, GjRun, GjState, GjStats };
 
 /** 三态零值（不共享引用，调用方可以随便改）。 */
 export function gjEmptyRun(): GjRun {

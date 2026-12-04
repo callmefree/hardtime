@@ -11,7 +11,7 @@
 // 从「modules -> core <- index」退化成「modules <-> index」。
 import type { Ctx, SpawnPoint } from './types.ts';
 import type { ItemRecord, PlayerRecord, World } from './store.ts';
-import type { GjRun } from '../modules/tuoguan/tuoguanstate.ts';
+import type { GjRun } from '../modules/tuoguan/types.ts';
 import type { MotaState } from '../modules/shared/guild/mota.ts';
 import type { Listing } from '../modules/shop/auction.ts';
 import type { B4Result } from '../modules/shared/misc/b4misc.ts';
