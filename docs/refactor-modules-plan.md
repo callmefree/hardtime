@@ -905,3 +905,187 @@ plan 里用 `dependsOn: "coop_combat"` 显式登记，守卫会校验其与 `coo
 **一处过程事故（已修，未 push）**：S5 首次提交时，equip 三个文件的 `git mv` 被误并入夹在中间的 docs commit（`3080ab7`），导致该 commit 树有 33 处 import 断裂、S5 自身 0 rename——由子代理独立核查发现。因尚未 push，按「不改写已发布历史」原则在本地重建提交链（`commit-tree` 逐条复用原 tree/消息/时间，仅把 3 个 rename 归回 S5、docs commit 改为纯 docs），最终树哈希 `633fd59e` 与重建前**完全一致**，故各 commit 的门禁与探针结论全部沿用有效；新哈希见上表。
 
 **未动**：`server/src/index.ts` 只改 import 行（4 组 `./modules/shared/x.ts` → `…/misc/x.ts` 等），无结构/逻辑改动；`teamfbactivity.ts`、冻结边界、`backups/` 零改动。
+## 21. Batch 7A 执行记录（P4 第一片：tools/ 测试体系盘点 + node:test 起步 + 回放可播种，r338）
+
+**范围**：`tools/` 根目录 **394** 个脚本（`.mjs` 340 / `.sh` 39 / `.py` 15）。子目录 7 个共 42 个文件不计入（`lib/` 是共享库，`bin/` `deliver/` `release/` `realdevice/` `legacy/` 是工具簇）。本片**只读盘点**，不改任何脚本；随后才做 node:test 起步与回放播种。三个 commit 依次落：21.1–21.5 盘点 → 21.6 node:test 起步 + 21.7 S 类方案 → 21.8 回放可播种。
+
+### 21.1 判据
+
+| 类 | 定义 | 判定信号 |
+|---|---|---|
+| **U** 纯单元 | 不起服、不连网，`--unit` 或直接 `import` 服务端导出函数做断言 | `process.argv.includes('--unit')` / `import('../server/src/…')` 且无 socket |
+| **S** 源码文本守卫 | 读 `server/src/**.ts` **文本**做正则/字符串断言 | `readServerSource()` / `readHandlerTables()` / `readFileSync(*.ts)` / 路径常量指向 `.ts` |
+| **E** 端到端探针 | 要起服/连服（189 验收成员的主体） | `new WebSocket(` / `bash tools/run-*-e2e.sh` / 脚本内 spawn 服务 |
+| **R** 回放/对拍 | 官服帧序列回放、parity、分段、样本抽取 | 文件名含 replay/parity/segment/official 或读 `frames.jsonl` |
+| **T** 发版/生成/一次性 | 构建、热更、交付、seed 夹具、抽表/同步表、一次性调试 | 文件名前缀 build-/deliver-/hotpatch-/gen-/seed-/sync-/extract- |
+| **X** 疑似废弃 | 仓库内零引用，且被后续批次取代或纯一次性调试 | `git grep -F <basename>` 在自身之外 0 命中 |
+
+**判定顺序**：R → 验收调用形态（`--unit` → U；`bash run-*-e2e.sh` → E）→ E → S → U → T → X。**混合型按 acceptance 的实际调用形态归类**（例：`check-combatlog.mjs` 同时有 unit 半截与 e2e 半截，189 里 `combatlog_unit` 记 U、`combatlog_e2e` 记 E）。
+
+**数据来源**：静态扫描全部 394 个脚本（import 解析、`new WebSocket(`、`readServerSource/readHandlerTables`、`readFileSync(*.ts)`）+ 解析 `tools/acceptance.sh` 的 189 条 `run` 行 + 对争议项逐个读源码复核（`check-strengthen`/`check-fubenflow`/`check-tuoguanex`/`check-refactor-map` 等 7 个）。
+
+### 21.2 汇总
+
+| 类 | 个数 | 说明 |
+|---|---|---|
+| U 纯单元 | **105** | 189 里有 81 项；其中只有 **19** 个能在「无 `server/data`」的干净树里跑通（实测），其余 import 即读配置表 |
+| S 源码文本守卫 | **11** | 189 里有 6 项（`coverage_gate` 是结构扫描，另 5 个是字面量断言）|
+| E 端到端探针 | **195** | 189 里有 90 项；全量串行一次 ~30 分钟的主因 |
+| R 回放/对拍 | **22** | 189 里有 5 项（4 个样本 + parity + segment）|
+| T 发版/生成/一次性 | **45** | 构建/热更/交付/seed 夹具/抽表，不进测试体系 |
+| X 疑似废弃 | **16** | 11 个早期批次 e2e 探针（b3b4/b6/c1/c2/c3/batch189b/b1push/adlw/motaprehurt/redpoint/hytask-）+ 5 个一次性调试（pb*/gh-issues/roadmap）|
+| **合计** | **394** | — |
+
+**另一个更关键的计数**：**含「源码文本断言」的脚本共 31 个**（跨 U/S/E）。搬家易碎面 = 这 31 个，而不是 S 类的 11 个 —— 另外 20 个是 U/E 探针里夹带的源码守卫（`check-killreward` / `check-combatlog` / `check-quickbar` / `check-wallet-attrs` / `check-m4-tail-adapter` 等），它们平时跑 unit 绿，一改被守卫那行字面量就红。
+
+### 21.3 各类明细
+
+#### S 类（11，全表）
+
+```
+check-actpush.mjs
+check-cross42-guard.mjs
+check-gift2133-unit.mjs
+check-modules-wiring.mjs
+check-negcode-empty.mjs
+check-proto-compat-full.mjs
+check-recharge-unit.mjs
+check-springfest.mjs
+check-strip-types.mjs
+coverage-hot.mjs
+coverage.mjs```
+
+`coverage.mjs` / `coverage-hot.mjs` 是覆盖度扫描（结构不变量，应长期保留）；其余 9 个按字面量/正则断言，是 6D 的 `check-actpush` L02 同类。
+
+#### R 类（22，全表）
+
+```
+acceptance.sh
+analyze-official.mjs
+check-daily-task.mjs
+check-official-parity.mjs
+check-official-replay.mjs
+check-official-segment.mjs
+check-s4-task.mjs
+check-teamfuben721.mjs
+compare-official.mjs
+compare-traffic.mjs
+extract-official-spawns.mjs
+extract-skill-coef.mjs
+gen-official-rules.mjs
+official-kill-stats.mjs
+official-replay-profile.mjs
+proto-diff.mjs
+rec-decode.mjs
+replay-official.mjs
+run-official-replay-all.sh
+run-official-replay-e2e.sh
+run-official-replay-parallel.sh
+segment-official.mjs```
+
+#### T 类（45，全表）
+
+```
+acceptance-parallel.sh
+acceptance-shard.sh
+audit-evidence.py
+backlog.mjs
+build-hotpatch.py
+build.sh
+check-refactor-map.mjs
+deliver.sh
+deploy-m4-prepare.py
+deploy-m4.sh
+extract-cache-tables.py
+extract_modules.py
+extract_msgmap.py
+gen-points.mjs
+gen_proto.mjs
+gen_spawns.mjs
+hotpatch-preflight.sh
+hotpatch-verify-dryrun.sh
+hotpatch-verify.sh
+into-game.sh
+parallel-acceptance.mjs
+pb.mjs
+play.sh
+rebuild-hotpatch.py
+rec-patch.py
+regress-topup.mjs
+regress.sh
+repack.py
+restart-server.sh
+scan-s2c-consumers.py
+seed-acceptance-e2e.mjs
+seed-daily-task.mjs
+seed-magicbox1304-e2e.mjs
+seed-multiplayer.py
+seed-recharge-e2e.mjs
+seed-s3-items.mjs
+seed-s4-task.mjs
+seed-spring-donate-e2e.mjs
+seed-springreal-e2e.mjs
+seed-tantan-const.mjs
+sync-fuben-tables.py
+sync-huanhua-tables.py
+sync-waiguan-tables.py
+systemjs-lite.mjs
+verify_proto.mjs```
+
+#### X 类（16，全表 + 理由）
+
+```
+check-adlw-e2e.mjs
+check-b1push-e2e.mjs
+check-b3b4.mjs
+check-b6.mjs
+check-batch189b.mjs
+check-c1.mjs
+check-c2.mjs
+check-c3.mjs
+check-hytask-e2e.mjs
+check-motaprehurt-e2e.mjs
+check-redpoint-e2e.mjs
+gh-issues.mjs
+pb-debug.mjs
+pb-debug2.mjs
+pb-probe.mjs
+roadmap.mjs```
+
+- 早期批次一次性 e2e（已被后续批次探针取代）：`check-b3b4` `check-b6` `check-batch189b` `check-c1` `check-c2` `check-c3` `check-b1push-e2e` `check-adlw-e2e` `check-motaprehurt-e2e` `check-redpoint-e2e` `check-hytask-e2e`（11 个，全部零引用、无 acceptance 成员）；
+
+- 一次性调试/私有脚本：`pb-debug` `pb-debug2` `pb-probe` `gh-issues` `roadmap`（5 个，零引用）。
+
+- **本批不删**：删除属破坏性操作，需单独确认；仅登记为 X，P4 后续片再决定去留。
+
+#### U 类（105）与 E 类（195）代表
+
+U 代表：`check-killreward.mjs --unit`（纯函数+表+静态接线三判据）、`check-droploot.mjs`、`check-equipstat.mjs`、`check-combatlog.mjs`、`check-tuoguan407.mjs`、`check-mota-notice.mjs`、`check-quickbar.mjs`、`check-baoshi.mjs`、`check-team-fuben.mjs`、`check-coop-drop.mjs`、`check-tuoguanstate.mjs`、`check-proto-compat.mjs`。
+
+E 代表：`check-bank.mjs`、`check-guild-sync.mjs`、`check-scene-instance.mjs`、`check-chat-routing.mjs`、`check-player-menu.mjs`、`probe-friend.mjs`、`check-hot-client.mjs`、`check-relay-chain.mjs`、`check-empty-payload.mjs`、`check-m4-tail-adapter.mjs`、`run-*-e2e.sh` 38 个。
+
+> 完整 394 行清单不入库：判据可复算（静态扫描 + `acceptance.sh` 调用形态），本节的 S/R/T/X 已是全表，U/E 只差枚举。
+
+### 21.4 189 验收项分类（逐项）
+
+| 类 | 个数 | 项 |
+|---|---|---|
+| S | 6 | coverage_gate(check-coverage-hot)、proto_compat_full(check-proto-compat-full)、negcode_empty(check-negcode-empty)、recharge_unit(check-recharge-unit)、gift2133_unit(check-gift2133-unit)、cross42_guard(check-cross42-guard) |
+| R | 5 | teamfuben721(check-teamfuben721)、official_parity(check-official-parity)、official_replay(run-official-replay-e2e.sh)、official_replay_1902(run-official-replay-e2e.sh)、official_segment(check-official-segment) |
+| T | 7 | configfit(fit-config.py)、delivery(check-delivery)、proto_compat(check-proto-compat)、arena_evidence(check-arena-pvp-evidence)、chat_evidence(check-chat-integrated-evidence)、guild_evidence(check-guild-evidence)、versioninfo_ev(check-versioninfo-evidence) |
+| U | 81 | killreward_unit(check-killreward)、droploot_unit(check-droploot)、equipstat_unit(check-equipstat)、task_conditions(check-task-conditions)、tuoguanstate_unit(check-tuoguanstate)、tuoguan407_unit(check-tuoguan407)、qshuanhua_unit(check-qshuanhua)、hjx_unit(check-hjx)、mainmanager_unit(check-mainmanager)、waiguan_unit(check-waiguan)、combatlog_unit(check-combatlog)、coop_combat_unit(check-coop-combat)、coop_drop_unit(check-coop-drop)、coop_room_unit(check-coop-room)、coop_fuben_unit(check-coop-fuben)、team_fuben_unit(check-team-fuben)、guild_war_unit(check-guild-war)、mota_unit(check-mota)、fuben_room_unit(check-fuben-room)、copy_scene_unit(check-copy-scene)、guild_long_unit(check-guild-long)、activities_unit(check-activities)、herojiyuan_unit(check-herojiyuan)、fate_unit(check-fate)、tuanben_unit(check-tuanben)、tbc_unit(check-tbc)、smbz_unit(check-smbz)、magicbox_unit(check-magicbox)、magicbox1304_unit(check-magicbox-1304-unit)、mt_unit(check-mt)、mt_favor_unit(check-mt-favor)、labourday_unit(check-labourday)、xinshou_unit(check-xinshou)、halfyear_unit(check-halfyear)、guild_mine_unit(check-guildmine)、guildboss_unit(check-guildboss)、actfuben_unit(check-actfuben)、tbcgate_unit(check-tbcgate)、plot1395_unit(check-plot1395)、tbcrelive_unit(check-tbcrelive)、tantan_unit(check-tantan)、yuanjing_unit(check-yuanjing)、gift3_unit(check-gift3)、fuwen_unit(check-fuwen)、kaorou_unit(check-kaorou)、rank_unit(check-rank)、worldboss_unit(check-worldboss)、battlefront_unit(check-battlefront)、bfscene_unit(check-bfscene)、hjzc_unit(check-hjzc)、partner_unit(check-partner)、adlw_unit(check-adlw)、fbfree_unit(check-fbfree)、shengwang_unit(check-shengwang)、zgzl_unit(check-zgzl)、zhanqian_unit(check-zhanqian)、zqt_unit(check-zqt)、mota_notice_unit(check-mota-notice)、mota_promote_unit(check-mota-promote)、mota_prehurt_unit(check-motaprehurt)、fubenstat_unit(check-fubenstat)、redpoint_unit(check-redpoint)、aprilfools_unit(check-aprilfools)、m1a_unit(check-m1a)、gmisc_unit(check-gmisc)、hytask_unit(check-hytask)、hgact_unit(check-hgact)、baoshi_unit(check-baoshi)、careerleichong_unit(check-careerleichong)、equiprandom_unit(check-equiprandom)、hecheng_unit(check-hecheng)、zidongjinshi_unit(check-zidongjinshi-unit)、timegift_unit(check-timegift)、savefix_unit(check-savefix)、kick36_unit(check-kick36-unit)、springreal_unit(check-springreal)、sweep_unit(check-sweep)、quickbar_unit(check-quickbar)、guilddonate_unit(check-guilddonate)、rd_worldjudge(realdevice/rd-worldjudge)、rd_pinpos(realdevice/rd-pinpos) |
+| E | 90 | teamfuben_unlock(run-teamfuben-unlock-e2e.sh)、forge_unit(run-forge-unit-e2e.sh)、talent(run-talent-e2e.sh)、equipstat_e2e(run-equipstat-e2e.sh)、tuoguan404_e2e(run-tuoguan404-e2e.sh)、killreward_e2e(run-killreward-e2e.sh)、droploot_e2e(run-droploot-e2e.sh)、tuoguanpersist(check-tuoguanpersist)、arena_pvp(check-arena-pvp)、arena_rank(check-arena-rank)、combatlog_e2e(check-combatlog)、s2c_addevent(probe-s2c-addevent)、friend(probe-friend)、friend_apply(check-friend-apply)、empty_payload(check-empty-payload)、activities(check-activities)、herojiyuan(check-herojiyuan)、fate(check-fate)、tuanben(check-tuanben)、tbc(check-tbc)、smbz(check-smbz)、magicbox(check-magicbox)、mt(check-mt)、mt_favor(check-mt-favor)、labourday(check-labourday)、xinshou(check-xinshou)、halfyear(check-halfyear)、guild_mine(check-guildmine)、fuwen(check-fuwen)、kaorou(check-kaorou)、rank(check-rank)、worldboss(check-worldboss)、careerleichong(check-careerleichong)、battlefront(check-battlefront)、bfscene(check-bfscene)、hjzc(check-hjzc)、partner(check-partner)、auction_sync(check-auction-sync)、bank(check-bank)、chat_integrated(check-chat-integrated)、chat_routing(check-chat-routing)、copy_scene(check-copy-scene)、fuben_room(check-fuben-room)、guild_long(check-guild-long)、guild_sync(check-guild-sync)、guild_war(check-guild-war)、guild_boss(check-guildboss)、act_fuben(check-actfuben)、tbcgate(check-tbcgate)、plot1395(check-plot1395)、tbcrelive(check-tbcrelive)、tantan(check-tantan)、yuanjing(check-yuanjing)、gift3(check-gift3)、mota(check-mota)、player_menu(check-player-menu)、room_sync(check-room-sync)、team_fuben(check-team-fuben)、scene_instance(check-scene-instance)、coop_combat(check-coop-combat)、coop_drop(check-coop-drop)、coop_room(check-coop-room)、coop_fuben(check-coop-fuben)、m4_tail(check-m4-tail-adapter)、talent_echo(check-talent-echo)、herojiyuan_e2e(run-herojiyuan-e2e.sh)、slot_sync_unit(check-slot-sync)、slot_sync_e2e(run-slot-sync-e2e.sh)、equip_slot_e2e(run-equip-slot-e2e.sh)、recharge_e2e(run-recharge-e2e.sh)、gift2133_e2e(run-gift2133-e2e.sh)、magicbox1304_e2e(run-magicbox1304-e2e.sh)、wallet_attrs(check-wallet-attrs)、chathist_unit(check-chathist)、chathist_e2e(run-chathist-e2e.sh)、spring_donate_unit(check-spring-donate)、spring_donate_e2e(run-spring-donate-e2e.sh)、springreal_e2e(run-springreal-e2e.sh)、sweep_e2e(run-sweep-e2e.sh)、quickbar_e2e(run-quickbar-e2e.sh)、rd_items_e2e(run-rd-items-e2e.sh)、s3_items_e2e(run-s3-items-e2e.sh)、s4_task_e2e(run-s4-task-e2e.sh)、daily_task_e2e(run-daily-task-e2e.sh)、rd_revcheck(realdevice/rd-revcheck.sh)、rd_tagtest(realdevice/rd-tagtest.sh)、hot_client(check-hot-client)、hot_table(check-hot-table)、hot_login_extend(check-hot-login-extend)、relay_chain(check-relay-chain) |
+
+（U 81 + S 6 + R 5 + T 7 + E 90 = 189）
+
+### 21.5 盘点结论
+
+1. **S 类是搬家高危面**：189 里有 6 项，全量 394 里有 11 个主职 S + 20 个夹带源码守卫。6D 的 `check-actpush` L02 就属这类；本片给其中 3 个最易碎者写了改造方案（21.7），不实施。
+
+2. **E 类是时间大头**：90 项要起服，串行全量 ~30 分钟；6P 的并行分片已按 4 片切好，本片不动。
+
+3. **U 类并不都能进 CI**：105 个 U 里只有 19 个在无 `server/data` 的干净树里跑通 —— 其余 import 时就 `ENOENT` 读配置表。CI 只能收这 19 个的子集（21.6）。
+
+4. **命名误导 3 项**：`slot_sync_unit` / `chathist_unit` / `spring_donate_unit` 在 `acceptance.sh` 里是**裸调用**（不带 `--unit`），实际跑的是 e2e 半截。建议 P4 下一片把名字改对（改名会动 `plan-parallel-acceptance.json`，需同步）。
+
+5. **X 类 16 个**零引用：先登记不删（删除需单独审批）。
