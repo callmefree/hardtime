@@ -31,8 +31,8 @@
  */
 import { readFileSync } from 'node:fs';
 import { fubenRowOf } from '../../copyscene.ts';
-import { tfbIsTeamMap } from '../../teamfb.ts';
-import { tbItems } from '../../tuanben.ts';
+import { tfbIsTeamMap } from './teamfb.ts';
+import { tbItems } from './tuanben.ts';
 import type { PlayerRecord } from '../../store.ts';
 
 const SEP = String.fromCharCode(96);

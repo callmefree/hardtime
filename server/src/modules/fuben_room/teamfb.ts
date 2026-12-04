@@ -24,9 +24,9 @@
  *   - 724 / 725（祝福技能）受 fubenZhuFuData.txt 空表阻塞；726 客户端 S2C 回调是空函数，均不在本轮。
  */
 import { readFileSync } from 'node:fs';
-import { fubenRowOf } from './copyscene.ts';
-import { programIndexOf, setProgramIndex } from './modules/fuben_room/fubenroom.ts';
-import type { PlayerRecord } from './store.ts';
+import { fubenRowOf } from '../../copyscene.ts';
+import { programIndexOf, setProgramIndex } from './fubenroom.ts';
+import type { PlayerRecord } from '../../store.ts';
 
 const SEP = String.fromCharCode(96);
 
@@ -36,7 +36,7 @@ interface Table {
 }
 
 function readTable(name: string): Table {
-  const raw = readFileSync(new URL('../data/config/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const raw = readFileSync(new URL('../../../data/config/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const lines = raw.split('\n');
   const head = (lines[0] ?? '').split(SEP);
   const rows = lines.slice(2).filter((l) => l.trim().length > 0).map((l) => l.split(SEP));
@@ -54,7 +54,7 @@ function constMap(): Map<string, string> {
   if (_const) return _const;
   const m = new Map<string, string>();
   try {
-    const lines = readFileSync(new URL('../data/config/ConstantData.txt', import.meta.url), 'utf8')
+    const lines = readFileSync(new URL('../../../data/config/ConstantData.txt', import.meta.url), 'utf8')
       .replace(/\r\n/g, '\n')
       .split('\n');
     for (const line of lines) {

@@ -80,7 +80,7 @@ import {
 import { psPayload, psSet } from './partnerslot.ts';
 import {
   tfbMatchCancel, tfbMatchStart, tfbProgramOf, tfbReadyMs, tfbSetProgram, tfbStatusPayload,
-} from './teamfb.ts';
+} from './modules/fuben_room/teamfb.ts';
 import {
   boxListBody, copyViewBody, curSeason, daMiJingBody, fubenRowOf, isBigMiJingMap,
   miJingFubenIds, nianShouBody, seasonBody, teamFubenBody,
@@ -493,7 +493,7 @@ import {
 import {
   tbCostItems, tbDonate, tbGiftClaim, tbGiftPayload, tbOpenPayload, tbPanelPayload, tbRankClaim,
   tbRankPayload, tbSignAwardClaim, tbSignClaim, tbSignPayload, tbTaskClaim, tbZhanlingClaim,
-} from './tuanben.ts';
+} from './modules/fuben_room/tuanben.ts';
 import {
   tbcExchangeBuy, tbcExchangePayload, tbcGiftBuy, tbcGiftPayload, tbcNianDonate, tbcNianEnter,
   tbcNianPayload, tbcPassBuy, tbcPassClaim, tbcPassPayload, tbcRankPayload, tbcSignClaim,

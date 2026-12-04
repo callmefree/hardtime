@@ -170,7 +170,7 @@ import {
   tfbReadyMs,
   tfbSetProgram,
   tfbStatusPayload,
-} from '../../teamfb.ts';
+} from './teamfb.ts';
 import {
   tbDonate,
   tbGiftClaim,
@@ -184,7 +184,7 @@ import {
   tbSignPayload,
   tbTaskClaim,
   tbZhanlingClaim,
-} from '../../tuanben.ts';
+} from './tuanben.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
 let ackCode = null as unknown as ServerDeps['ackCode'];

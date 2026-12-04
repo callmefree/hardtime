@@ -29,7 +29,7 @@ const report = (checks, name) => {
 };
 
 if (UNIT) {
-  const F = await import('../server/src/tuanben.ts');
+  const F = await import('../server/src/modules/fuben_room/tuanben.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const mkP = (items) => ({

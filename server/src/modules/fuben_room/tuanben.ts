@@ -50,9 +50,9 @@
  *  - 1216 的 severPhase / otherSeverIndex 是常量，没有真实的跨服阶段机。
  */
 import { readFileSync } from 'node:fs';
-import { viewPlayerOf, zhanliOf } from './playerview.ts';
-import type { PlayerRecord } from './store.ts';
-import { zqWindow } from './zhanqian.ts';
+import { viewPlayerOf, zhanliOf } from '../../playerview.ts';
+import type { PlayerRecord } from '../../store.ts';
+import { zqWindow } from '../../zhanqian.ts';
 
 const SEP = '\u0060';
 
@@ -65,7 +65,7 @@ function readTable(name: string): Row[] {
     if (hit) return hit;
     let rows: Row[] = [];
     try {
-        const txt = readFileSync(new URL('../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+        const txt = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
         const lines = txt.split('\n').filter((l) => l.length > 0);
         const head = (lines[0] ?? '').split(SEP);
         rows = lines.slice(2).map((line) => {
