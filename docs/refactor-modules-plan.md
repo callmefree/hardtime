@@ -1089,3 +1089,48 @@ E 代表：`check-bank.mjs`、`check-guild-sync.mjs`、`check-scene-instance.mjs
 4. **命名误导 3 项**：`slot_sync_unit` / `chathist_unit` / `spring_donate_unit` 在 `acceptance.sh` 里是**裸调用**（不带 `--unit`），实际跑的是 e2e 半截。建议 P4 下一片把名字改对（改名会动 `plan-parallel-acceptance.json`，需同步）。
 
 5. **X 类 16 个**零引用：先登记不删（删除需单独审批）。
+### 21.6 node:test 起步（r338 S2）
+
+**入口**：`package.json` 加 `"test": "node --test \"test/**/*.test.mjs\""` —— 用 Node 24 内置 `node:test`，**不引第三方框架**（`dependencies` 仍只有 protobufjs + ws）。
+
+**外壳**：`test/unit/_harness.mjs` 提供 `reportUnit(checks,label)` / `reportNames(fails,label)`，把原探针自建 `ck/eq` 收集的断言行**逐条注册成 node:test 用例**（`[name, ok]` / `[name, ok, extra]` / `{tag,name,ok}` 三种行格式都支持）。断言逻辑逐字不动，只换外壳。
+
+**已迁移 11 个（312 条断言 → 312 个用例）**：
+
+| 原探针（保留不删） | 新测试 | 用例数 |
+|---|---|---|
+| `tools/check-combatlog.mjs` | `test/unit/combatlog.test.mjs` | 65 |
+| `tools/check-lookup.mjs` | `test/unit/lookup.test.mjs` | 66 |
+| `tools/check-team-fuben.mjs` | `test/unit/team-fuben.test.mjs` | 36 |
+| `tools/check-motaprehurt.mjs` | `test/unit/motaprehurt.test.mjs` | 34 |
+| `tools/check-mota-notice.mjs` | `test/unit/mota-notice.test.mjs` | 29 |
+| `tools/check-social.mjs` | `test/unit/social.test.mjs` | 20 |
+| `tools/check-mota-promote.mjs` | `test/unit/mota-promote.test.mjs` | 18 |
+| `tools/check-tuoguan407.mjs` | `test/unit/tuoguan407.test.mjs` | 14 |
+| `tools/check-coop-combat.mjs` | `test/unit/coop-combat.test.mjs` | 14 |
+| `tools/check-quickbar.mjs` | `test/unit/quickbar.test.mjs` | 12 |
+| `tools/check-coop-drop.mjs` | `test/unit/coop-drop.test.mjs` | 4 |
+
+迁移口径：①只改 import 路径（`../server/src` → `../../server/src`、`./lib` → `../../tools/lib`、`../proto` → `../../proto`）；②去掉 e2e 半截与 `process.exit`，尾部改 `reportUnit(...)`；③每条断言原文命中（脚本核对 0 差异）。
+
+**为什么只有 11 个**：105 个 U 类里，只有 **19 个**能在「无 `server/data`」的干净树里跑通（实测：其余 import 即 `ENOENT` 读配置表）。这 19 个中：11 个进 `test/unit/`；4 个（`check-strip-types` / `check-modules-wiring` / `check-proto-compat` / `check-proto-compat-full`）**已在 `gate:static`**，重复收无收益；2 个是 S 类（`check-negcode-empty` / `check-cross42-guard`）进 21.7 方案；`check-delivery` 属发版交付（T）；`check-kick36-unit` 留作下一片补迁。
+
+**CI**：`.github/workflows/ci.yml` 在 static gates 后加一步 `npm test`（不需要游戏数据；实测无 `server/data` 的干净树 312/312 全绿）。
+
+### 21.7 S 类最易碎 3 个：改行为测试的方案（只写方案，未实施）
+
+判据：①断言对源码字面量/行文/文件位置的依赖度；②最近搬迁轮次的实际打红史；③行为是否可离线驱动。三个当前都全绿 —— 它们不是坏探针，是**会因无关改动变红**的探针。
+
+| 探针 | 行数 | 文本类断言 | 脆点 | 行为可离线驱动 | 成本 |
+|---|---|---|---|---|---|
+| `check-negcode-empty.mjs` | 90 | 162/162（100%） | 逐字 `ctx.send(...)` 全文，连局部变量名 `p`/`body`/`items` 都在断言里 | 是（实测 51 个号里 44 个空状态即产出 `{code:-1,body:null}`）| 高（~180 行 + 7 个夹具）|
+| `check-recharge-unit.mjs` §9 | §9 21 行 | 18/109 | 调用形态、`rcWalletCommit` 计数 == 6（实现快照）、四键镜像的单行格式 | 接线层是；函数体需 1 处下沉 | 中（~140 行）|
+| `check-cross42-guard.mjs` | 57 | 10/10（100%） | 断 `docs/status.md` 的 prose；顺序断言靠 `indexOf`，改名后 `iLeave<0` **恒真（静默失效）** | 是（`mpSetEmit` 已存在，零新接缝）| 低（~40 行）|
+
+**共同改法**：不再读源码文本，改成「注册模块 → 从路由表取 handler → 假 deps/假 ctx 驱动 → 断言帧」：
+1. `check-negcode-empty`：用 `registerXxx(deps)`（如 `modules/bag_equip/index.ts:1528`）+ `core/router.ts:48 resolveHandler`，Proxy 假 deps + 空状态 ctx，断言 ①该 id 负码帧 `body === null`；②**全局不变量**「任何 `code<0` 帧都不得带 body」（比逐点字面量强）；③成功路径仍发 `code=0`。保留 51 个号的**号集合**与全部**负向** `!includes` 断言（负向不脆）。
+2. `check-recharge-unit` §9：`registerShop`（`modules/shop/index.ts:1318`）+ 记录器版 deps，逐流程断言 477→478、1611→1612、476→2131/2138，并把「计数 6」换成「每条流水线各落一次钱包」。函数体（`rcWalletCommit`/`rcPushRechargeOk`）需 1 处下沉到 `core/wallet.ts`（纯函数逐字搬，属零行为变更）。
+3. `check-cross42-guard`：42/43 的「不得注册」改成注册表级 `!scanHandlerIds().has(42)`；`emit(q,36,{it:2})` 与顺序断言改成 `mpSetEmit` 记录器 + 两个假 peer，断言 36 出现在所有 21 之前；**删掉** `docs/status.md` 的 prose 断言（文档职责不归探针）。
+
+**不建议动的**：`check-modules-wiring` / `check-proto-compat-full` / `coverage-hot` 是结构不变量（规模、注册表、覆盖棘轮），行为化收益为负，继续做静态守卫。
+

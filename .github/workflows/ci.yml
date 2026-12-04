@@ -24,3 +24,7 @@ jobs:
 
       - name: Static gates
         run: npm run gate:static
+
+      # Batch 7A（P4 第一片）：node:test 起步。只收 U 类纯单元（不引第三方框架、不需要游戏数据）。
+      - name: Unit tests (node:test, no game data)
+        run: npm test
