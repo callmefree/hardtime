@@ -49,7 +49,12 @@ HOSTING="${REPLAY_HOSTING:-$PROF_HOSTING}"
 HOSTING_AGE="${REPLAY_HOSTING_AGE:-$PROF_AGE}"
 HOSTING_SEED="${REPLAY_HOSTING_SEED:-$PROF_SEED}"
 
-echo "PROFILE=$PROFILE cap=$CAP window=$FROM..$TO pin=$PIN lv=$LV hosting=$HOSTING age=$HOSTING_AGE seed=$HOSTING_SEED"
+# r338 Batch 7A（P4 第一片）：回放确定性骰点。默认给固定种子 ⇒ 服务端 combat_scene 的
+# mdice/crit 走可播种 PRNG（mulberry32），relogin 不会再因 6.5% 的闪避/招架整串缺号而抖。
+# 显式传空串 `REPLAY_RNG_SEED= bash …` 可关闭播种，回到 Math.random 路径（对照用）。
+RNG_SEED="${REPLAY_RNG_SEED-42}"
+
+echo "PROFILE=$PROFILE cap=$CAP window=$FROM..$TO pin=$PIN lv=$LV hosting=$HOSTING age=$HOSTING_AGE seed=$HOSTING_SEED rng-seed=${RNG_SEED:-off}"
 
 [ -r "$CAP" ] || { echo "FAIL official-replay: 官方实录缺失 $CAP"; exit 1; }
 # 窗口完整性：先确认 from..to 落在允许的连接段形态里（single 必须单段），再起服。
@@ -60,7 +65,7 @@ cp server/data/world.json "$BASE/world.json" || exit 1
 
 # 托管时服务端必须开 GM 钩子（默认关，避免测试钩子污染线上开托管逻辑）：只有开了它，
 # 回放器发的 GM tuoguanSeed 才会预置「已挂秒数 + 累计基线」⇒ 406/407 与官服同构。
-SRV_ENV=(TIME_SCALE="$SPEED" PORT="$PORT" PROTO_DIR=hot WORLD_FILE="$BASE/world.json" TRAFFIC_LOG="$BASE/server-traffic.jsonl")
+SRV_ENV=(TIME_SCALE="$SPEED" PORT="$PORT" PROTO_DIR=hot WORLD_FILE="$BASE/world.json" TRAFFIC_LOG="$BASE/server-traffic.jsonl" REPLAY_RNG_SEED="$RNG_SEED")
 if [ "$HOSTING" = "1" ]; then SRV_ENV+=(REPLAY_HOSTING_SEED=1); fi
 env "${SRV_ENV[@]}" node server/src/index.ts >"$BASE/server.log" 2>&1 &
 SRV=$!

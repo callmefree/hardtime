@@ -6,13 +6,14 @@
 
 | 项 | 值 | 更新于 |
 |---|---|---|
-| HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r336 Batch 6E |
+| HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r338 Batch 7A |
 | 本地服 `index.ts` 行数 | 6,101 | r329 Batch 4B |
 | 模块化进度 | **14 / 14 模块已搬（1065 / 1065 handler，100%）**；`index.ts` 旧 handlers 表已删除，全量走 router；r331–r335 全部入口目录化：**14/14 模块 = `modules/<名>/index.ts`**（r332 `activity/ recharge_gift/`，r334 `social/ skill_talent/ shop/ guild/ fuben_room/`，r335 `bag_equip/ blacksmith/ misc/ task/ combat_scene/ gm/ auth/`）；r336 根目录归位：新增 `core/`（15 个基础设施）+ `shared/`（+24）+ 各域目录（+41），**根目录 `.ts` 82 → 2**；r337 `shared/` 按主题拆 **13** 个子目录，**`shared/` 根 `.ts` 52 → 0** | r337 Batch 6G |
 | 源码布局 | `modules/<域>/index.ts` + 同域逻辑文件：`guild/`（+zhantuan）、`fuben_room/`、`tbc/`、`arena/`、`hex/`、`tuoguan/`、`activity/`（+signin/qiriqiandao/platformactivities/haiwaiactive/halfyear…）、`recharge_gift/`（+timegift/zhanling/newyearactivity）、`shop/`（+hecheng/leichong/auction…）、`social/`、`skill_talent/`（+partner/yongbing/jobskin/skillcd…）、`bag_equip/`（+fuwen/waiguan/huanhua/qshuanhua）、`blacksmith/`（+forge/decompose/upgrade/huozhan）、`gm/`（+starup）、`misc/`（+herojiyuan）、`shared/`（r337 起按主题分 13 个子目录、子目录内无 `index.ts`：`activity/`22 `recharge/`5 `combat/`4 `task/`4 `misc/`4 `equip/`3 `room/`2 `mount/`2 `fuben/`2 `guild/`1 `social/`1 `shop/`1 `partner/`1）；`core/`（r336 新增：attrs/deps/router/types + proto/store/items/maps/monsters/drops/equiprandom/progress/bagslot/scene/multiplayer/playerview/frame/resproxy/savefix）；`server/src` 根 `.ts` **2**（仅 `index.ts` + `teamfbactivity.ts` 待定；r336 前 82、r334 前 124、r332 前 149、r331 前 165、r330 前 193） | r336 Batch 6E |
 | 覆盖率 | C2S 1002/1007（99.5%）、S2C 822/846（97.2%），handlers 1065 / sends 1201 | r329（数值未变） |
-| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r336 Batch 6E 并行关口实跑，日志 `/workspace/.tmp/b6e/acc`，wall 313s / 4 分片 100+28+32+29） | r336 Batch 6E |
-| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（并行 wall 112s，日志 `/workspace/.tmp/b6e/replay`；串行仲裁 4/4 见 `/workspace/.tmp/b6e/replay-serial`）。WARN 对拍：s1/1948/1902 与 `/workspace/.tmp/b6a/replay` 逐行一致；relogin 多 5 个边缘号（18/19/22/423/572），已证为回放抖动（基线 `5b7f0b7` 单跑第二次同样全 0），fail=0 不变 | r336 Batch 6E |
+| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r338 Batch 7A 并行关口实跑，日志 `/workspace/.tmp/b7a/acc-parallel`，wall 314s / 4 分片 100+28+32+29） | r338 Batch 7A |
+| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（并行 wall 112s，日志 `/workspace/.tmp/b7a/replay`）。r338 起回放默认带 `REPLAY_RNG_SEED=42`：**四个 profile 的 WARN 行与 `/workspace/.tmp/b6a/replay` 逐字节一致**（含 relogin，5 号齐全），relogin 连跑 5 次 verdict/WARN 全同（帧数 ±1.2% 属 AI tick 抖动） | r338 Batch 7A |
+| 单元测试 | `npm test`（Node 24 内置 `node:test`）**312/312**，11 个 `test/unit/*.test.mjs`，无需游戏数据；CI 已加一步 | r338 Batch 7A |
 | 未实现唯一号 | 25（其中硬阻塞 20，C 类无行为 5） | r323 基线 |
 
 ## 2. 门禁基线（这几项绿 = 重构健康）
@@ -24,6 +25,7 @@
 | 覆盖率 | `node tools/check-coverage-hot.mjs` | `VERDICT=COVERAGE_GATE_GREEN`，handlers 1065 / sends 1201 |
 | 拆分清单 | `node tools/check-refactor-map.mjs` | `REFACTOR_MAP_OK handlers=1065 modules=14` |
 | 协议兼容 | `node tools/check-proto-compat-full.mjs` | `PROTO_COMPAT_FULL_OK blocked_signals=0` |
+| 单元测试 | `npm test`（`node --test "test/**/*.test.mjs"`，Node 24 内置，无第三方框架） | **312/312**；不需 `server/data`，CI 同款 |
 | 负数/空帧 | `check-negcode-empty` / `check-empty-payload` | 162/162、20/20 |
 | 全量联机 | `bash tools/acceptance.sh`（`RELAY_URL=ws://127.0.0.1:9100`）；并行 `LOG_DIR=… bash tools/acceptance-parallel.sh`（4 分片） | 189/189；串行 wall 1175s / **并行 wall 314–315s**（r333 6P 对照实测，逐项一致） |
 | 回放 | `bash tools/run-official-replay-all.sh`；并行 `REPLAY_LOG_DIR=… bash tools/run-official-replay-parallel.sh` | 4/4；串行 347s / **并行 wall 111–112s**（r333 6P 对照实测，WARN 逐行一致） |
@@ -71,6 +73,12 @@
 > equip 3 → task 4 → room 2 → mount 2 → fuben 2 → guild/social/shop/partner 4），**`shared/` 平铺 `.ts` 52 → 0**，13 子目录合计 52 文件、无 `index.ts`（wiring 口径不变 modules=14）。
 > 纯搬家：非路径改动 0；每个 commit 七项门禁 + `gate:static` + 专项 unit 探针全绿（既有红 4 条与基线同点同错）；
 > 并行验收 **189/189**（315s）、回放 **4/4**（112s），四样本 WARN 与 `/workspace/.tmp/b6a/replay` 逐行一致。见 plan §20.11–§20.12。
+>
+> r338 Batch 7A（P4 第一片，非搬家）：①`tools/` 394 个脚本盘点成 U/S/E/R/T/X 六类（U 105 / S 11 / E 195 / R 22 / T 45 / X 16；189 验收项 = U 81 / E 90 / S 6 / R 5 / T 7），见 plan §21.1–§21.5；
+> ②`npm test` 起步（node:test，11 个 U 探针迁成 312 条用例，原探针保留），CI 加 `npm test`，见 §21.6；
+> ③S 类最易碎 3 个只写改造方案（negcode-empty / recharge-unit §9 / cross42-guard），见 §21.7；
+> ④回放可播种：`REPLAY_RNG_SEED`（仅设置时接管 `combat_scene` 的 mdice/crit，未设置仍走 `Math.random`），回放脚本默认 42，relogin 5 连跑不再抖，见 §21.8。
+> 门禁：gate:static + `npm test` 312 + 并行验收 189/189（314s）+ 回放 4/4（112s）。
 
 ## 4. 冻结边界（已知不做 / 做不了，别顺手试）
 

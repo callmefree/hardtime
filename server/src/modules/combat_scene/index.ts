@@ -143,6 +143,22 @@ import {
 } from '../shared/combat/worldboss.ts';
 import { wvAroundTrap, wvMoveReq, wvPositionResp } from '../shared/combat/worldview.ts';
 
+// r338 Batch 7A（P4 第一片）：回放确定性骰点。
+// 只有设置了 REPLAY_RNG_SEED 时，才把战斗骰点切到可播种 PRNG（mulberry32）；
+// 未设置时 rng() 直接返回 Math.random()，调用次数/顺序不变 ⇒ 生产与验收路径逐字节一致。
+// 起因：relogin 样本单刀被闪避/招架（6.5%）会让 18/19/22/423/572 整串缺号，
+// 见 /workspace/.tmp/b6f/REPORT.md §3。
+const RNG_SEED = process.env.REPLAY_RNG_SEED ?? '';
+let rngState = RNG_SEED === '' ? 0 : Number(RNG_SEED) >>> 0;
+function rng(): number {
+  if (RNG_SEED === '') return Math.random();
+  rngState = (rngState + 0x6d2b79f5) >>> 0;
+  let t = rngState;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
 let CRIT_MUL = null as unknown as ServerDeps['CRIT_MUL'];
 let CRIT_RATE = null as unknown as ServerDeps['CRIT_RATE'];
@@ -1363,12 +1379,12 @@ const handlers: Record<number, Handler> = {
       //   MISS(0)/DODGE(3) hurt=0 —— 官服 0.7%/2.1%，怪 shanBi=0.02 对上 DODGE；
       //   ZHAOJIA(6) 减伤后 hurt（官服 85~134 vs SUCCESS 151~404 ≈ -45%）—— 怪 zhaoJia=0.1；
       //   CRIT(2) 官服 0.65%（48/7398），倍率 279/151≈1.8；SUCCESS(1) 其余。
-      const mdice = Math.random();
+      const mdice = rng();
       let attackResult = 1; // SUCCESS
       let hurtMul = 1;
       if (mdice < Number(mdef111?.shanBi ?? 0)) { attackResult = 3; hurtMul = 0; } // DODGE
       else if (mdice < Number(mdef111?.shanBi ?? 0) + Number(mdef111?.zhaoJia ?? 0) * 0.45) { attackResult = 6; hurtMul = 0.55; } // ZHAOJIA（官服有效招架率≈表值 45%，20261124-s1 实测 4.5% vs 表 0.1）
-      const crit = attackResult === 1 && Math.random() < CRIT_RATE;
+      const crit = attackResult === 1 && rng() < CRIT_RATE;
       if (crit) { attackResult = 2; hurtMul = CRIT_MUL; }
       // r301 官服技能系数：官服四个技能中位 152/206/226/405 差异全部来自技能本身，
       // 不乘系数时我方所有技能都是 72（攻击掷值）。表见 server/data/skill-damage-coef.json。

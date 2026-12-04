@@ -1134,3 +1134,50 @@ E 代表：`check-bank.mjs`、`check-guild-sync.mjs`、`check-scene-instance.mjs
 
 **不建议动的**：`check-modules-wiring` / `check-proto-compat-full` / `coverage-hot` 是结构不变量（规模、注册表、覆盖棘轮），行为化收益为负，继续做静态守卫。
 
+### 21.8 回放可播种（r338 S3，6F 建议①）
+
+**问题**：relogin 的 5 个缺号（18/19/22/423/572）是**同一次击杀的下游级联**；唯一那一刀 `mdice` 落在 `[0, 0.065)`（闪避 0.02 + 招架 0.1×0.45）就打不死怪 ⇒ 5 号整串缺（6F REPORT §3，理论 6.5%/次）。
+
+**server/src 改动（全部在此，逐行）** —— `server/src/modules/combat_scene/index.ts`：
+
+| # | 位置 | 改动 |
+|---|---|---|
+| 1 | `:146-160`（新增 16 行，插在 `register()` 注入变量之前）| `const RNG_SEED = process.env.REPLAY_RNG_SEED ?? '';` + `let rngState` + `function rng()`（mulberry32）。**未设置时 `rng()` 第一行就 `return Math.random()`**，调用点与调用次数不变 |
+| 2 | `:1382` | `const mdice = Math.random();` → `const mdice = rng();` |
+| 3 | `:1387` | `const crit = attackResult === 1 && Math.random() < CRIT_RATE;` → `const crit = attackResult === 1 && rng() < CRIT_RATE;` |
+
+其余 `server/src` 一行未动。**未设置 `REPLAY_RNG_SEED` 时走原 `Math.random()` 路径**（不是「等价改写」，是同一个函数调用），线上与验收路径逐字节一致。
+
+**回放脚本** `tools/run-official-replay-e2e.sh`：
+- `:52-56` 新增 `RNG_SEED="${REPLAY_RNG_SEED-42}"` —— 未设置取 **42**；显式传空串（`REPLAY_RNG_SEED= bash …`）关闭播种，用于对照；头部 echo 打印 `rng-seed=`。
+- `:68` 起服的 `SRV_ENV` 追加 `REPLAY_RNG_SEED="$RNG_SEED"`（`env` 本就全继承，显式写是为了让日志可审计）。
+
+**验证**：
+1. **种子 42 连跑 5 次**（`/workspace/.tmp/b7a/det-{1..5}.log`）：5/5 `VERDICT=OFFICIAL_PARITY_WARN fail=0 warn=5`；`WARN official-s2c missing in ours` 行 **md5 全同** `543ebf3e…`；`18x7946` 缺号计数 **0/5** ⇒ 5 号齐全。
+2. **与 6A 基线逐行一致**：四个 profile 的 WARN 行与 `/workspace/.tmp/b6a/replay/{s1,1948,relogin,1902}.log` **md5 全等**（s1/1948 `4d338fe9…`、relogin `543ebf3e…`、1902 `549eceef…`），verdict 同为 `fail=0 warn=1/1/5/1`。
+3. **对照（种子确实接管了骰点）**：把种子设成 7 时，缺号表恰好出现 `18x7946 19x9677 22x9675 423x1464 572x10086`（与 6F 的 dodge 对照实验逐字一致，日志 `/workspace/.tmp/b7a/seed7-relogin.log`）；改成 42 后同位置不再缺号。
+4. **不设种子对照**：`REPLAY_RNG_SEED=` 显式关闭播种后跑 s1 / 1902 / relogin，3/3 `OFFICIAL_REPLAY_GREEN`，verdict 与种子路径完全相同（`warn=1/1/5`）⇒ 未设种子时行为与改动前一致。
+5. **帧总数仍会抖**（7554–7738，±1.2%）：来自时间驱动的 AI tick 与**未播种**的巡逻/掉落，不进入 parity 判据；判据（verdict / 缺号表 / 四态分布 / hurt 中位）逐次一致。**因此「结果一致」的口径 = 门禁结论逐字节一致，而不是帧数相等**。
+
+**为什么只播种 mdice/crit**：另外 47 处 `Math.random`（巡逻 2782/2792/2802/2809/2810、掉落、洗练、uuid）都不影响「这一刀是否击杀」这个判决点；全部播种只会扩大 `server/src` 改动面而收益为零（parity 判据不看帧数）。
+
+### 21.9 本批门禁（r338 Batch 7A 实跑）
+
+| 项 | 命令 | 结果 | 日志 |
+|---|---|---|---|
+| 静态七项 | `npm run gate:static` | `MODULE_WIRING_OK modules=14` / `REFACTOR_MAP_OK handlers=1065` / `PROTO_COMPAT_FULL_OK blocked_signals=0` / `NEGCODE 162/162` / strip 全过 | — |
+| 单元测试 | `npm test` | **312/312**（11 文件，无游戏数据） | — |
+| 并行验收 | `LOG_DIR=… bash tools/acceptance-parallel.sh` | **189/189 `ACCEPTANCE_ALL_GREEN`**，wall **314s**（分片 100+28+32+29） | `/workspace/.tmp/b7a/acc-parallel` |
+| 并行回放 | `REPLAY_LOG_DIR=… bash tools/run-official-replay-parallel.sh` | **4/4 `OFFICIAL_REPLAY_ALL_GREEN`**，wall **112s** | `/workspace/.tmp/b7a/replay` |
+| 种子确定性 | 种子 42 连跑 5 次 | 5/5 verdict + WARN 全同、5 号齐全 | `/workspace/.tmp/b7a/det-{1..5}.log` |
+| 不设种子对照 | `REPLAY_RNG_SEED=` 跑 s1 / 1902 / relogin | 3/3 GREEN，verdict 与种子路径相同（warn 1/1/5） | `/workspace/.tmp/b7a/unseeded-*.log` |
+| 骰点接管对照 | 种子 7 跑 relogin | 复现 6F 的 dodge 缺号表 `18x7946 19x9677 22x9675 423x1464 572x10086` | `/workspace/.tmp/b7a/seed7-relogin.log` |
+
+**WARN 逐行**：四 profile 与 `/workspace/.tmp/b6a/replay` 的 `WARN official-s2c missing in ours` 行 md5 全等（`4d338fe9…` / `4d338fe9…` / `543ebf3e…` / `549eceef…`），verdict 同为 `fail=0 warn=1/1/5/1`。
+
+**遗留（不属本片范围，登记待下一片）**：
+1. X 类 16 个只登记不删（删除属破坏性操作，需单独确认）；
+2. `slot_sync_unit` / `chathist_unit` / `spring_donate_unit` 三项名字与实跑模式不符（改名会动 `tools/plan-parallel-acceptance.json`，需同步改计划真源）；
+3. 回放帧总数仍有 ±1.2% 抖动（时间驱动 AI tick + 未播种的巡逻/掉落）；判据不受影响，但**逐帧对拍**（若有此需求）需把 `index.ts:2782/2792/2802/2809/2810` 的巡逻与掉落一并纳入播种 —— 本批刻意不做，避免扩大 `server/src` 改动面；
+4. `check-kick36-unit` 是 19 个「无数据可跑」U 探针里唯一还没迁的一个。
+
