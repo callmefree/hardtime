@@ -6,13 +6,13 @@
 
 | 项 | 值 | 更新于 |
 |---|---|---|
-| HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r331 Batch 6A |
+| HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r332 Batch 6B |
 | 本地服 `index.ts` 行数 | 6,101 | r329 Batch 4B |
-| 模块化进度 | **14 / 14 模块已搬（1065 / 1065 handler，100%）**；`index.ts` 旧 handlers 表已删除，全量走 router；r331 起按玩法目录化 | r331 Batch 6A |
-| 源码布局 | `modules/<域>/index.ts` + 同域逻辑文件：`guild/`（15 逻辑 + 入口）、`fuben_room/`（7 + 入口）已归位；spring 6 个按 import 归属散到 `activity/`3 + `recharge_gift/`1 + `shared/`2；`server/src` 根 `.ts` **165**（r330 前 193） | r331 Batch 6A |
+| 模块化进度 | **14 / 14 模块已搬（1065 / 1065 handler，100%）**；`index.ts` 旧 handlers 表已删除，全量走 router；r331 起按玩法目录化，r332 起 14 个模块入口全部是 `modules/<域>/index.ts` | r332 Batch 6B |
+| 源码布局 | `modules/<域>/index.ts` + 同域逻辑文件：`guild/`（15+入口）、`fuben_room/`（7+入口）、`tbc/`（6）、`arena/`（4）、`hex/`（3）、`tuoguan/`（3）；`activity/`、`recharge_gift/` 入口已目录化（r332），spring 6 个按 import 归属散在 `activity/`3 + `recharge_gift/`1 + `shared/`2；`server/src` 根 `.ts` **149**（r331 前 165、r330 前 193） | r332 Batch 6B |
 | 覆盖率 | C2S 1002/1007（99.5%）、S2C 822/846（97.2%），handlers 1065 / sends 1201 | r329（数值未变） |
-| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r331 Batch 6A 关口实跑，日志 `/workspace/.tmp/b6a/acc`） | r331 Batch 6A |
-| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（s1 / 1948 / relogin / 1902，日志 `/workspace/.tmp/b6a/replay`；WARN 与 `/workspace/.tmp/b4b/replay-final` 逐行一致，新增 0） | r331 Batch 6A |
+| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r332 Batch 6B 关口实跑，日志 `/workspace/.tmp/b6b/acc`） | r332 Batch 6B |
+| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（s1 75s / 1948 76s / relogin 86s / 1902 110s，日志 `/workspace/.tmp/b6b/replay`；WARN 与 `/workspace/.tmp/b6a/replay` 逐行一致 8/8，新增 0、消失 0） | r332 Batch 6B |
 | 未实现唯一号 | 25（其中硬阻塞 20，C 类无行为 5） | r323 基线 |
 
 ## 2. 门禁基线（这几项绿 = 重构健康）
@@ -51,6 +51,10 @@
 > 已归位：`guild/`（`d1a0dc1`，15 个 `guild*.ts`）、`fuben_room/`（`d2f9cd7`，7 个 `fuben*.ts`）、spring 6 个（`1c2c506`，按 import 归属：
 > `activity/`springharm·springpeak·springprize、`recharge_gift/`springgift、`shared/`springdaily·springfest）。纯搬家：handler 体逐字 0 差异，
 > 唯一非 import 改动是 22 处 `new URL('../data/config/…', import.meta.url)` 深度 +1（见 plan §15）。
+>
+> r332 Batch 6B 第二批：`tbc/`（`7cfd56b`，6 个 `tbc*.ts`）、`arena/`（`9468b5e`，4 个）、`hex/`（`7c369cd`，3 个）、
+> `tuoguan/`（`42d2f69`，3 个），并把 6A 留下的两个平铺入口目录化（`e2b4adf`：`modules/activity.ts` → `activity/index.ts`、
+> `modules/recharge_gift.ts` → `recharge_gift/index.ts`）。纯搬家：非 import 改动只有 8 处配置表路径深度 +2（见 plan §16）。
 
 ## 4. 冻结边界（已知不做 / 做不了，别顺手试）
 

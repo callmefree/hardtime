@@ -480,196 +480,51 @@ Stage 0 结果记录：
 
 两个模块的 handler 依赖集合（生成器实测）交集 **13 个**，全部经 `core/deps.ts` 注入，两边都不 import 对方：
 
-`ackCode addItemToBag broadcastCopyViewAt consumeItems countItem ctxsOfPlayer enterMapAt grantFwItem grantSignItems isCopyMap leaveRoomInstanceOnExit liveCtxs world`
+## 16. Batch 6B 执行记录（P3 归位第二批：tbc / arena / hex / tuoguan + 入口目录化，r332）
 
-分工口径（本轮落地）：
-
-| 能力 | 归属 | 说明 |
-|---|---|---|
-| 地图实例 / AOI / 刷怪 / 击杀结算 / 掉落归属 | `combat_scene`（Batch 4B 搬） | 仍在 index.ts，本批不动 |
-| 房间生命周期（建/申/入/踢/散/开本）、房态扇出、副本视图载荷 | `fuben_room`（本批已搬） | `fubenJoin/fubenStart/fubenExit/fubenDissolve/maybeLaunchRoom/broadcastCopyViewAt` 经 deps 调用 |
-| 切图入口 `enterMapAt`、离开房间实例 `leaveRoomInstanceOnExit` | index.ts（deps） | 两模块共用，单一实现 |
-| 魔塔（`broadcastMota/motaPeerList/motaViewsByIds/motaNoticeOne`）、年兽 `replyNianShou`、战利品台账 `fbAlloc*` | index.ts（deps） | fuben_room 只调不实现 |
-
-结论：**没有把任何辅助函数复制进模块**；共享函数一律由 index.ts 实现、经 `ServerDeps` 显式类型暴露。Batch 4B 搬 `combat_scene` 时，这 13 个字段继续复用，不需要二次改动 `fuben_room`。
-
-### 13.2 `1833` 重复键（按计划在本批处理）
-
-`1833` 在旧 handlers 表里有两处（对象字面量 last-wins ⇒ 第 1 处不可达）：
-
-- 第 1 处（WorldBoss 红点，`wbRedPayload`）：死代码，随本次迁移**删除**；
-- 第 2 处（主界面红点，`isHot()` + `mhWordBossPayload`）：生效项，搬进 `modules/fuben_room.ts`。
-
-迁移后 `router` 只注册一份（启动验证 `listening` 正常，`MODULE_WIRING_OK` 与 `COVERAGE handlers=1065` 均未变）。
-
-### 13.3 本批踩到的两个坑
-
-1. **`const` 声明顺序 / TDZ**：`PLOT_HOME_MAP` 原本声明在 `serverDeps` 构造点之后，handler 里惰性引用没事，一旦变成 `deps.PLOT_HOME_MAP` 就在启动时抛 `ReferenceError: Cannot access 'PLOT_HOME_MAP' before initialization`。修法是把这行 `const` 上移到 `serverDeps` 之前（纯字面量，零行为变更）。后续任何「常量进 deps」都要先看声明位置。
-2. **切片脚本按 id 建 end 表**：`1833` 两处同 id 时，第一处的切片被拉到第二处末尾（多出 3 行 `1833`），生成器随后会重复注册。修法：`end` 按「表项序号」而不是按 id 记；重复 id 另走「保留生效项、删除死代码」的白名单步骤。
-
-### 13.4 探针口径（基线既有红，非回归）
-
-基线 = `a077b30` 独立 worktree（`node_modules` 软链 + `server/data` 副本）同命令复跑：
-
-| 探针 | 当前树 | 基线 `a077b30` |
-|---|---|---|
-| `check-damijing` | 26/28 | 26/28 |
-| `check-fubenewai` | 24/25 | 24/25 |
-| `check-teamfbactivity` | 11/12 | 11/12 |
-
-`check-fubenflow` 需 `--unit`（127/127 绿）；`check-tuoguan404` 裸跑 18/31 是因为缺 `GUAJI_CAP_MS/GUAJI_INFO_DELAY_MS`，权威跑法 `run-tuoguan404-e2e.sh` 为 **31/31**。
-
-### 13.5 本批门禁结果
-
-- `stripTypeScriptTypes`：209/209（含 12 个模块）。
-- `COVERAGE_GATE_GREEN`：c2s 1002/1007、s2c 822/846、handlers **1065**、sends 1201。
-- `REFACTOR_MAP_OK handlers=1065 modules=14`；`PROTO_COMPAT_FULL_OK blocked_signals=0`；`MODULE_WIRING_OK modules=12`。
-- 全量 `acceptance.sh`：**189/189 `ACCEPTANCE_ALL_GREEN`**（全新 HOT/OLD + 全新 world 副本，一次通过）。
-- 四样本回放：见 13.6。
-
-### 13.6 关口验收
-
-复跑命令（本轮实跑）：
-
-```bash
-RELAY_URL=ws://127.0.0.1:9100 HOT_PORT=9100 OLD_PORT=19100 LOG_DIR=/workspace/.tmp/b4a/acc bash tools/acceptance.sh
-REPLAY_LOG_DIR=/workspace/.tmp/b4a/replay bash tools/run-official-replay-all.sh
-```
-
-- 全量：`SUMMARY pass=189 fail=0` → `ACCEPTANCE_ALL_GREEN`（日志 `/workspace/.tmp/b4a/acc`）。
-- 回放：**`OFFICIAL_REPLAY_ALL_GREEN pass=4 fail=0 profiles=s1 1948 relogin 1902`**（日志 `/workspace/.tmp/b4a/replay`）。
-## 14. Batch 4B 收官执行记录（combat_scene / auth，r328–r329）
-
-### 14.1 combat_scene（78 handler，`2820439`）
-
-- 切片 1,321 行（非空 1,295），处理器体对 `14185c8:index.ts` 逐字 0 差异（verify-verbatim）。
-- deps +22：`CRIT_RATE/CRIT_MUL/HATE_MS/TIME_SCALE/SKILL_DMG_COEF`（结算常量，按值快照安全：
-  迁移后全仓无写点）、`sceneOthers/bfScenePeers/bossListOf/broadcastArenaRank`、
-  `monsterMsg/onMonsterDead/doTransfer/gateSummon`、`clearGuaJiInfo/clearGuaJiStop/guaJiInfoBody/hjHarvestTick`、
-  `pvpCombatPreview/pvpReplayCombat/plotPushOnHp/skillBuffInfo/skillMpCost`。
-- 可变顶层状态清点：78 handler 引用的顶层符号中唯一 `let` 是 `tgKillSaveAt`（击杀台账落档节流，
-  grep 全仓仅 1 处读写），随模块搬为模块内活绑定 let（非按值解构），`index.ts` 原声明删除。
-- `1833`：已在 r327 随 fuben_room 处理（last-wins，死代码已删），本模块不含 1833。
-
-### 14.2 auth（11 handler + 路由收口，`49c4d15`）
-
-- 切片 153 行（非空 147），处理器体对 `14185c8:index.ts` 逐字 0 差异。
-- deps +2：`authPlayer`（S2C_1/3 players[] 摘要）、`enterRole`（进角色主链路）。
-- 路由收口：`index.ts` 旧 `handlers` 表删空移除；dispatch `resolveHandler(id) ?? handlers[id]` 收敛为
-  `resolveHandler(id)`；Stage 0 双表互斥校验随旧表删除（已无第二张表）。
-- `DISABLED_MODULES` 开关（默认空，14 模块全注册，行为 100% 不变；启动日志打印注册数与 handler 数）。
-- 收官边界：公共辅助函数、tick 循环、HTTP/WS 启动骨架全部保留在 `index.ts`（6,101 行）。
-
-### 14.3 专项探针（独立服 + world 副本）
-
-| 探针 | 结果 | 备注 |
-|---|---|---|
-| `check-coop-combat` | 6/6 | 双 WS 同场景共享怪/扇出/掉落 |
-| `check-copy-scene` | 69/69 | 副本内 AOI 视野 |
-| `check-scene-instance` | 14/14 | 多实例隔离 |
-| `check-hexmove` | 31/31 | 1993/1995/1996/1997/2006 |
-| `check-skillpreset` | 21/21 | 技能方案 196/198 |
-| `check-combatlog` | 23/23 | 967 逐帧战斗载荷 |
-| `run-tuoguan404-e2e` | 31/31 | 托管三态（权威 wrapper） |
-| `run-droploot-e2e` | 25/25 unit+e2e | 掉落链路真杀怪 |
-| `check-coop-drop` | 2/3（基线同红） | `14185c8` worktree 同命令 2/3，注入时序竞态为存量 |
-| 自建 auth 探针 | 17/17 | 登录/创角/进角色/心跳/1344→49 冷启动/断线重登 |
-| `check-hot-login-extend` | 全绿 | HOT+OLD 双服对照，decodeERR=0 |
-| `probe-multi` | 1/7（基线同红） | `14185c8` 同命令 1/7，探针硬编码 `:9100` 且依赖 seed 语义，存量问题 |
-
-### 14.4 本批门禁结果
-
-- `stripTypeScriptTypes`：**211/211**（含 14 个模块）。
-- `MODULE_WIRING_OK modules=14`；`REFACTOR_MAP_OK handlers=1065 modules=14`。
-- `COVERAGE_GATE_GREEN`：c2s 1002/1007、s2c 822/846、handlers 1065、sends 1201（数值未变）。
-- `PROTO_COMPAT_FULL_OK blocked_signals=0`。
-- 全量 `acceptance.sh`：**189/189 `ACCEPTANCE_ALL_GREEN`**。
-- 四样本回放：**`OFFICIAL_REPLAY_ALL_GREEN pass=4 fail=0`（s1 / 1948 / relogin / 1902）**。
-
-### 14.5 收官体检摘要（r329）
-
-- `index.ts` 6,101 行（`wc -l` 实测，与 STATUS §1 一致）≈ imports/配置头 606 + 公共辅助函数与游戏逻辑 4,652（含 tick/结算/扇出，收官边界保留）
-  + serverDeps 组装 ~261 + 模块注册与开关 ~31 + WS 连接骨架 642。
-- `modules/*.ts` 合计 16,195 行 / 1,065 handler；全部经 `core/deps.ts`（367 行，无 any）注入，模块互不 import。
-- `docker/`：`.env.example`、`Dockerfile`、`docker-compose.yml`。
-- `tools/release/`：`README.md`、`backup-world.sh`、`build-apk-1b.py`、`deploy-fn36.sh`、`device.sh`、
-  `equip-kit.mjs`、`patch-m1001-spawns.py`、`prewarm-cdnroot.py`、`seed-account.mjs`、`verify-cdnroot.py`。
-
-
-### 14.6 收官全量验收实跑（docs 提交前最终轮）
-
-首轮 acc2 出现 3 个顺序相关假红（arena_pvp / kaorou / coop_fuben，共享 HOT 状态污染）；
-三探针在干净隔离服复跑全部通过（42/42、74/74、13/13），且基线 `14185c8` 同环境全量跑为 180/189
-（9 个失败同样集中在 coverage/replay/evidence 基建项，三探针亦全绿）⇒ 判定为基建顺序问题，非迁移回归。
-另：killreward/recharge 两组 --unit 假红由 r329-fix（扫描口径补 index.ts）修正。
-
-最终轮（`1cba037` 后，全新隔离 HOT/OLD，顺序执行）：
-
-- `SUMMARY pass=189 fail=0` → **`ACCEPTANCE_ALL_GREEN`**（日志 `/workspace/.tmp/b4b/acc3`）。
-- 四样本回放：**`OFFICIAL_REPLAY_ALL_GREEN pass=4 fail=0`**（s1 75s / 1948 76s / relogin 85s / 1902 111s，
-  日志 `/workspace/.tmp/b4b/replay-final`）。
-
-## 15. Batch 6A 执行记录（P3 归位第一批：guild / fuben_room / spring，r331）
-
-**范围与决定**：计划 P3「平铺文件按玩法归位」的第一批，纯搬家零行为变更。用户已拍板：`backups/` 不移出 git、
-不改写历史（留 P6）；冻结边界（§4 / AGENTS §6）一律不动；不重启 9100/19100 主服、不动真机；门禁用新起的干净服与隔离端口。
+**范围与决定**：P3「平铺文件按玩法归位」第二批，纯搬家零行为变更。用户已拍板：`backups/` 不移出 git、不改写历史（留 P6）；
+冻结边界（§4 / AGENTS §6）一律不动；不 force-push、不改历史、不动真机、不动 hardtime-v01 容器。
 
 **一域一 commit**
 
 | commit | 领域 | 搬迁 | 引用改写 |
 |---|---|---|---|
-| `d1a0dc1` | guild | `server/src/guild*.ts` ×15 → `modules/guild/`；`modules/guild.ts` → `modules/guild/index.ts` | `server/src` 内 8 文件 + 21 个探针；`check-modules-wiring` 支持目录化；`check-slot-sync` 改递归 |
-| `d2f9cd7` | fuben | `server/src/fuben{claim,ewai,flow,npc,push,room,stat}.ts` ×7 → `modules/fuben_room/`；`modules/fuben_room.ts` → `modules/fuben_room/index.ts` | `server/src` 内 9 文件 + 16 个探针 |
-| `1c2c506` | spring | 6 文件按 import 归属分散（见下表） | `server/src` 内 8 文件 + 9 个探针 + `check-springfest` 的 `path.join` 口径 |
+| `7cfd56b` | tbc | `server/src/{tbc,tbcgate,tbclunzhi,tbcminigame,tbcrank,tbcrelive}.ts` → `modules/tbc/` | `server/src` 内 5 文件（index/activity/recharge_gift/combat_scene/guild）+ 6 探针 |
+| `9468b5e` | arena | `server/src/{arenacross,arenapvp,arenarank,arenasignup}.ts` → `modules/arena/` | `server/src` 内 4 文件（index/combat_scene/activity·springharm）+ 6 探针 |
+| `7c369cd` | hex | `server/src/{hexfield,hexmove,hexpush}.ts` → `modules/hex/` | `server/src` 内 3 文件（index/store/guild·index）+ 3 探针 |
+| `42d2f69` | tuoguan | `server/src/{tuoguan,tuoguanex,tuoguanstate}.ts` → `modules/tuoguan/` | `server/src` 内 6 处（index×3/core·deps/bag_equip/combat_scene×3/gm）+ 4 探针 |
+| `e2b4adf` | 入口目录化 | `modules/activity.ts` → `modules/activity/index.ts`；`modules/recharge_gift.ts` → `modules/recharge_gift/index.ts` | `index.ts` 2 行 + 两个入口内 66 行深度 |
 
-**spring 归属（按「谁 import 它」定，避免模块之间互相 import）**
+**归属判定（按 import 图，同 6A）**：四族都是「族内自洽、族外只由模块入口消费」的玩法簇，整族进 `modules/<域>/`；
+族内互相 import 的 specifier 因同目录而**逐字节不变**（tbc 族 6 个文件互不 import；arena 族 arenacross→arenapvp/arenarank/arenasignup 保持原样）。
+本批没有「多模块共用且无域归属」的文件，`modules/shared/` 未新增成员；没有归属不清的文件，故无「不搬」项。
 
-| 文件 | 归属 | 依据 |
-|---|---|---|
-| `springharm` / `springpeak` / `springprize` | `modules/activity/` | 只有 `modules/activity.ts` 一个模块 import（`springharm` 另 import `springpeak`，同目录） |
-| `springgift` | `modules/recharge_gift/` | 只有 `modules/recharge_gift.ts` import |
-| `springdaily` | `modules/shared/` | `modules/gm.ts` + `modules/task.ts` 两个模块共用 |
-| `springfest` | `modules/shared/` | `modules/activity.ts` + `modules/recharge_gift.ts` 两个模块共用 |
+**非 import 改动（必做）**：`new URL('../data/config/…', import.meta.url)` 下沉两层后指向 `server/src/data/…`（ENOENT）。
+tbc 4 处、arena 2 处、tuoguan 2 处共 8 处深度 +2；hex 3 个文件无路径字面量。
 
-`modules/activity/`、`modules/recharge_gift/` 目前是「入口仍是 `modules/xxx.ts` + 同域逻辑目录」；等这两个模块自己目录化时
-把入口换成 `index.ts` 即收敛，本批不为统一形态再动它们的入口（那属于后续批次）。
+**逐字校验**：脚本对比 `HEAD:<旧路径>` 与迁移后文件，差异只允许「import 行 + `import.meta.url` 行」：
+tbc import 8 / url 4、arena import 6 / url 2、hex import 10 / url 0、tuoguan import 2 / url 2、入口 import 66 / url 0，**其它差异 0**。
 
-**本批唯一的非 import 改动（必做，否则行为就变了）**：配置表路径字面量 `new URL('../data/config/…', import.meta.url)`
-在文件下沉一层后全部指向 `server/src/modules/data/…`（ENOENT）。guild 10 处、fuben 7 处、spring 5 处把深度 +1，
-指向的仍是 `server/data/…`。修前 `check-guildboss --unit` / `check-guild-war --unit` 实测红，修后 54/54、89/89；
-springdaily 表加载与基线逐字对账一致（`hyRows()` = 36 行、`hyTiers()` = 0）。
+**门禁（每域 commit 后各跑一遍，数值全未变）**：`STRIP_TYPES_OK 211/211`、`MODULE_WIRING_OK modules=14`、
+`REFACTOR_MAP_OK handlers=1065 modules=14`、`NEGCODE_EMPTY pass=162 fail=0`、`PROTO_COMPAT_FULL_OK blocked_signals=0`、
+`COVERAGE c2s=1002/1007 s2c=822/846 handlers=1065 sends=1201` + `VERDICT=COVERAGE_GATE_GREEN`、`SLOT_SYNC OK pass=41 fail=0`。
 
-**探针口径适配（AGENTS §3.4 先改探针）**
+**专项探针**：tbc 109/39/24/36/10/26、arena 44/21/16/13/38/65、hex 58/47/57/15、
+tuoguan 78/41/14/19/57（`check-tuoguan404` 是 e2e-only，需 9331 活服，未起服即 ECONNREFUSED，非本批回归）、入口 67/17/17/84/23/66/75。
 
-- `check-modules-wiring`：模块单元 = `modules/<名>/index.ts`（未目录化的仍是 `modules/<名>.ts`），仍 `modules=14`；
-  同目录逻辑文件不参与（与目录化前口径一致）。
-- `check-slot-sync`：源码守卫原来平铺扫 `server/src/*.ts` + `modules/*.ts`，目录化后会静默失明，改递归遍历 `server/src`。
-- 其余按路径直接读源码的探针（`check-sweep`、`check-coop-combat`、`check-springfest`、`check-spring-donate`）只改路径串。
+**未搬 / 保持原样**：`server/src` 根目录 `.ts` 165 → **149**（本批搬走 16 个）；`registerHandlers(handlers, 'modules/activity.ts')` 这类注册标签串保持原样
+（只用于日志/报错定位，改它等于改非 import 字节）；`tools/roadmap.mjs` 与 `docs/` 里的历史路径叙述保持原文（文档文本，不是 import 路径）。
 
-**门禁（每域 commit 后各跑一遍，数值全未变）**
+**踩坑（补进 AGENTS §2.10 的执行口径）**：路径字面量不止 `'../data/config/'` 一种写法 —— `'../../server/data/config/' + name`
+（6A 的 `guildboss` 唯一一处）与 `new URL('../data/config/' + name, import.meta.url)` 这种「目录字面量 + 字符串拼接」，
+都要按「解析后的绝对路径不变」重算深度，不能按字面量里 `../` 的个数机械 +1；另外「目录字面量带尾斜杠」在重算时必须保留，否则会拼出 `…/configXXX`。
 
-- `STRIP_TYPES_OK 211/211`、`MODULE_WIRING_OK modules=14`、`REFACTOR_MAP_OK handlers=1065 modules=14`、
-  `NEGCODE_EMPTY pass=162 fail=0`、`PROTO_COMPAT_FULL_OK blocked_signals=0`、
-  `COVERAGE c2s=1002/1007 s2c=822/846 handlers=1065 sends=1201` + `VERDICT=COVERAGE_GATE_GREEN`、`SLOT_SYNC OK`。
-- 逐字校验：`server/src` 侧 diff 只有 import 行 + 上述 22 处路径字面量（脚本判定「非 import 行」= 22）。
+### 16.1 批次关口（r332，全新隔离 HOT 9100 / OLD 19100，各自独立 world 副本）
 
-**基线既有红（非本批回归，`e72fc90` worktree 复现）**：`check-guildjintie --unit` 9/11（1952 `intValue`/`reCount`）、
-`check-springdaily --unit` 22/34（首访种子化与 424 口径）。两者都不在全量验收 189 项里。
-
-**未搬 / 保持原样**：`server/src` 根目录仍 **165** 个 `.ts`（本批前 193）；`backups/`、`docs/`、`client-*` 未动；
-`registerHandlers(handlers, 'modules/guild.ts')` 这类注册标签串保持原样（只用于日志/报错定位，改它等于改非 import 字节）；
-`tools/roadmap.mjs` 与探针注释里的历史路径叙述保持原文（属文档文本，不是 import 路径）。
-
-**已知遗留（不阻塞）**：`core/deps.ts` 只 `import type` 了 `FfAllocState`（fuben_room）与 `GlScene`（guild），
-是类型层 `core → modules` 的既有依赖；本批只改路径，未做分层重构。
-
-### 15.1 批次关口（r331，全新隔离 HOT 9100 / OLD 19100，各自独立 world 副本）
-
-- 全量验收：`SUMMARY pass=189 fail=0` → **`ACCEPTANCE_ALL_GREEN`**（189 项全 OK，日志 `/workspace/.tmp/b6a/acc`，
-  `LOG_DIR=/workspace/.tmp/b6a/acc/logs`）。
-- 四样本回放：**`OFFICIAL_REPLAY_ALL_GREEN pass=4 fail=0`**（s1 76s / 1948 75s / relogin 86s / 1902 110s，
-  日志 `/workspace/.tmp/b6a/replay`，各自隔离端口 9320–9323）。
-- WARN 逐行对比 `/workspace/.tmp/b4b/replay-final`：基线 **8** 行 / 本次 **8** 行，**新增 0、消失 0**
+- 全量验收：`SUMMARY pass=189 fail=0` → **`ACCEPTANCE_ALL_GREEN`**（189 项全 OK，日志 `/workspace/.tmp/b6b/acc`，
+  验收服 world 副本 `/workspace/.tmp/b6b/acc/world-hot.json` / `world-old.json`）。
+- 四样本回放：**`OFFICIAL_REPLAY_ALL_GREEN pass=4 fail=0`**（s1 75s / 1948 76s / relogin 86s / 1902 110s，
+  日志 `/workspace/.tmp/b6b/replay`，各自隔离端口 9320–9323）。
+- WARN 逐行对比 `/workspace/.tmp/b6a/replay`（6A 基线）：基线 **8** 行 / 本次 **8** 行，**新增 0、消失 0**
   （s1 / 1948 / 1902 各 1 条 `official-s2c missing in ours`，relogin 1 条同名 + 4 条 `skill … samples in ours n=0`）。
-- 收尾：9100/19100 验收服按 `/proc/<pid>/environ` 的 `PORT=` 精确停掉，无残留 `server/src/index.ts` 进程；
-  `git status` 干净。
+- 收尾：9100/19100 验收服按 `/proc/<pid>/environ` 的 `PORT=` 精确停掉，无残留 `server/src/index.ts` 进程；`git status` 干净。
