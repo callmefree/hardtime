@@ -22,6 +22,7 @@ import { bossListFromBossTable, bossListOf } from './modules/fuben_room/fubencon
 import { registerCombatScene, clearGuaJiInfo, clearGuaJiStop, guaJiInfoBody, monsterMsg, plotPushOnHp } from './modules/combat_scene/index.ts';
 import { registerAuth, clearLoginTimers, socialBroadcastOnline } from './modules/auth/index.ts';
 import { registerLoginBatch, loginBatch } from './modules/shared/auth/loginbatch.ts';
+import { broadcastCopyView, broadcastCopyViewAt, isCopyMap, leaveRoomInstanceOnExit, registerCopyView } from './modules/shared/fuben/copyview.ts';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { blankResp, decodeReq, encodePush, encodeResp, reqName, respName, respOnly } from './core/proto.ts';
@@ -865,23 +866,6 @@ function motaTickNotice(st: MotaState, trigger: Ctx): boolean {
 
 
 
-/** 退出副本场景时清理房态：全部成员离开后回收房间，避免幽灵房残留。 */
-function leaveRoomInstanceOnExit(ctx: Ctx, oldRoomId: string): void {
-  const rid = String(oldRoomId ?? '').trim();
-  if (!rid) return;
-  const room = getRoom(rid);
-  if (!room) return;
-  const p = ctx.player;
-  if (p) leaveRoom(room, p.id);
-  const stillIn = roomPeers(liveCtxs, rid);
-  if (!stillIn.length || !room.members.length) {
-    removeRoom(rid);
-    ctx.log(`ROOM CLEANUP ${rid} (all exited)`);
-  } else {
-    if (p && room.leaderId === p.id) room.leaderId = room.members[0].id;
-    broadcastRoom(room);
-  }
-}
 
 
 
@@ -3163,6 +3147,16 @@ process.on('beforeExit', () => flushOnExit());
  *  r325：随 task 模块上移到 deps 构造之前（serverDeps 要在启动时就取到它，const 在下方会落 TDZ）。 */
 const PLOT_HOME_MAP = 'm1001';
 
+// P5-4 S6：副本视野扇出/副本图判定/房间清理住 modules/shared/fuben/copyview.ts，
+// 这里把 index 私有能力（liveCtxs / 四层场景键 / 视野选项 / 房态扇出）注入进去。
+registerCopyView({
+  liveCtxs,
+  sceneKeyFor,
+  sceneTierOf,
+  copyViewOptsOf,
+  broadcastRoom,
+});
+
 registerLoginBatch({
   world,
   STREN_WEIDUS,
@@ -3242,9 +3236,6 @@ const serverDeps: ServerDeps = {
   SPAWNS,
   PLOT_HOME_MAP,
   // ── Batch 4A / fuben_room：房间生命周期、副本视图扇出、魔塔/年兽/战利品台账 ──
-  broadcastCopyViewAt,
-  isCopyMap,
-  leaveRoomInstanceOnExit,
   // ── Batch 4B / combat_scene：战斗结算常量、场景同屏扇出、托管/挂机、PK 回放 ──
   broadcastArenaRank,
   onMonsterDead,
@@ -3467,38 +3458,8 @@ function scenePeersOf(ctx: Ctx): Ctx[] {
 }
 
 
-/** 副本图判定：普通副本（f1001）或大秘境（fmj1001，MapConfig.special=8）。
- * 注意 maps.isDungeonMap 只认 /^f\d+/，fmj 前缀的秘境图不在其中。 */
-function isCopyMap(mapId: string): boolean {
-  const id = String(mapId ?? '');
-  return isDungeonMap(id) || isBigMiJingMap(id);
-}
 
-/** 按四层场景键扇出副本视野：普通图推 S2C_320，大秘境推 S2C_789，团本推 S2C_330。 */
-function broadcastCopyViewAt(mapId: string, roomId: string, playerId = '', guildId = ''): void {
-  const isTeam = fwIsTeamMap(mapId);
-  if (!isCopyMap(mapId) && !isTeam) return;
-  const rid = String(roomId ?? '').trim();
-  if (!rid && !playerId) return;
-  const key = sceneTierOf(mapId, rid, playerId, guildId).key;
-  const peers = [...liveCtxs].filter((c) => !!c.player && sceneKeyFor(c) === key);
-  if (!peers.length) return;
-  if (isTeam) {
-    const leaderId = String(getRoom(rid)?.leaderId ?? peers[0].player?.id ?? '');
-    for (const c of peers) c.push(330, teamFubenBody(c as unknown as ScenePeer, peers as unknown as ScenePeer[], leaderId), 0, 0);
-    peers[0].log("COPY VIEW SYNC 330 map=" + mapId + " peers=" + peers.length);
-    return;
-  }
-  const msgId = isBigMiJingMap(mapId) ? 789 : 320;
-  for (const c of peers) c.push(msgId, copyViewBody(c as unknown as ScenePeer, peers as unknown as ScenePeer[], copyViewOptsOf(c)), 0, 0);
-  peers[0].log("COPY VIEW SYNC " + msgId + " map=" + mapId + " peers=" + peers.length);
-}
 
-function broadcastCopyView(trigger: Ctx): void {
-  const p = trigger.player;
-  if (!p) return;
-  broadcastCopyViewAt(String(p.mapId ?? ''), String(trigger.roomId ?? ''), String(p.id ?? ''), String(p.guild?.id ?? ''));
-}
 
 
 /** 跨服展示用 ViewPlayer：serverId 统一成 sN（playerview.playerMsgOf 给的是裸 '1'，

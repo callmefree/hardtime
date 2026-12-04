@@ -36,6 +36,7 @@ import {
   dmjWeekPayload,
 } from './damijing.ts';
 import { fbFreeConsume, fbFreeGate } from '../shared/fuben/fbfree.ts';
+import { broadcastCopyViewAt, isCopyMap, leaveRoomInstanceOnExit } from '../shared/fuben/copyview.ts';
 import {
   fcClaimFirstClear,
   fcQingJiaoClaim,
@@ -208,7 +209,6 @@ let addItemToBag = null as unknown as ServerDeps['addItemToBag'];
 let pushWalletAll = null as unknown as ServerDeps['pushWalletAll'];
 let revivePlayer = null as unknown as ServerDeps['revivePlayer'];
 let boughtFund = null as unknown as ServerDeps['boughtFund'];
-let broadcastCopyViewAt = null as unknown as ServerDeps['broadcastCopyViewAt'];
 let consumeItems = null as unknown as ServerDeps['consumeItems'];
 let countItem = null as unknown as ServerDeps['countItem'];
 let ctxsOfPlayer = null as unknown as ServerDeps['ctxsOfPlayer'];
@@ -218,8 +218,6 @@ let grantFwItem = null as unknown as ServerDeps['grantFwItem'];
 let grantSignItems = null as unknown as ServerDeps['grantSignItems'];
 let guildViews = null as unknown as ServerDeps['guildViews'];
 let hjViewPlayer = null as unknown as ServerDeps['hjViewPlayer'];
-let isCopyMap = null as unknown as ServerDeps['isCopyMap'];
-let leaveRoomInstanceOnExit = null as unknown as ServerDeps['leaveRoomInstanceOnExit'];
 let liveCtxs = null as unknown as ServerDeps['liveCtxs'];
 let motaTickNotice = null as unknown as ServerDeps['motaTickNotice'];
 let pushBag0 = null as unknown as ServerDeps['pushBag0'];
@@ -2566,7 +2564,6 @@ export function registerFubenRoom(deps: ServerDeps): void {
   pushWalletAll = deps.pushWalletAll;
   revivePlayer = deps.revivePlayer;
   boughtFund = deps.boughtFund;
-  broadcastCopyViewAt = deps.broadcastCopyViewAt;
   consumeItems = deps.consumeItems;
   countItem = deps.countItem;
   ctxsOfPlayer = deps.ctxsOfPlayer;
@@ -2576,8 +2573,6 @@ export function registerFubenRoom(deps: ServerDeps): void {
   grantSignItems = deps.grantSignItems;
   guildViews = deps.guildViews;
   hjViewPlayer = deps.hjViewPlayer;
-  isCopyMap = deps.isCopyMap;
-  leaveRoomInstanceOnExit = deps.leaveRoomInstanceOnExit;
   liveCtxs = deps.liveCtxs;
   motaTickNotice = deps.motaTickNotice;
   pushBag0 = deps.pushBag0;

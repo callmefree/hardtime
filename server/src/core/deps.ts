@@ -128,12 +128,6 @@ export interface ServerDeps {
   /** 剧情「家园图」id（主线 1391/1393 的家园传送点）。 */
   PLOT_HOME_MAP: string;
   // ── Batch 4A / fuben_room 起用：房间生命周期、副本视图扇出、魔塔/年兽/战利品台账 ──
-  /** 副本视图扇出到指定房间（playerId/guildId 为空表示全房间/全公会）。 */
-  broadcastCopyViewAt(mapId: string, roomId: string, playerId?: string, guildId?: string): void;
-  /** 副本图判定（f1001 普通副本 / fmj1001 大秘境）。 */
-  isCopyMap(mapId: string): boolean;
-  /** 离开房间实例（切图/退本时清实例与视野）。 */
-  leaveRoomInstanceOnExit(ctx: Ctx, oldRoomId: string): void;
   // ── Batch 4B / combat_scene 起用：战斗结算常量、场景同屏扇出、托管/挂机、PK 回放 ──
   /** 竞技场排行扇出。 */
   broadcastArenaRank(): void;
