@@ -572,3 +572,22 @@ Stage 0 结果记录：
 | `server/src/modules/fuben_room/index.ts:344` | `return isHot() ? 703 : 303;` | `return P.isHot() ? 703 : 303;` |
 | `server/src/modules/recharge_gift/index.ts:114` | `if (!isHot()) delete body.period;` | `if (!P.isHot()) delete body.period;` |
 | `server/src/modules/shared/recharge/wallet.ts:55` | `if (!(tbc && !isHot())) {` | `if (!(tbc && !P.isHot())) {` |
+
+### 22.9 r343 Batch 9C 实际执行（P5-3 = 写盘可观测化 + 懒加载缓存下沉）
+
+- **写盘可观测化**（`core/store.ts`）：新增 `StoreStatsSnapshot` 与 `formatStoreStats()`，在 `markDirty()` / `flush()` / `flushSync()` 内累计 `saveCount`、`flushCount`、`flushFailCount`、`flushSyncCount`、`pendingSaves/lastQueueDepth/maxQueueDepth`、`lastBytes/totalBytes`、`lastStringifyMs/totalStringifyMs`、`lastWriteMs/totalWriteMs`、`lastRenameMs/totalRenameMs`、`lastFlushMs/totalFlushMs`、`avgFlushMs/p50FlushMs/p95FlushMs/maxFlushMs`（环形样本 512）。默认只在内存累计，**不打印、不加定时器、不加 exit 钩子**；仅 `STORE_STATS=1` 时构造器挂 `setInterval`（默认 60s，可用 `STORE_STATS_INTERVAL_MS` 覆盖）并在 `process.once('exit')` 补一行。写盘策略、`save()` 调用点、debounce 1000ms、tmp→rename 全未改。
+- **测试**：`test/unit/store-stats.test.mjs` 4 条（S1 save 只累计不落盘 / S2 flushSync 的字节与三段耗时 + p50/p95 / S3 异步 flush 合并比 3:1 / S4 子进程证明 `STORE_STATS=1` 输出且默认零输出）。`npm test` **477/477**。
+- **缓存下沉**（§22.3.1 的 7 个）：P5-1 已随 `skillBuffInfo` 下沉 `SKILL_BUFF_CACHE` / `buffBySkillCache` / `skillDurCache` 到 `modules/combat_scene/index.ts`；本批下沉剩余 4 个，均逐字搬运、路径按 §2.10 重算：
+
+| 缓存 | 新位置 | 路径重算 | 消费方 |
+|---|---|---|---|
+| `_zunXiangIds` + `zunXiangIds()` | `modules/shop/zunxiang.ts` | `../data` → `../../../data` | shop（原 deps 字段删除，改直接 import） |
+| `SKILL_MP_CACHE` + `skillMpCost()` | `modules/combat_scene/skillmp.ts` | 同上 | combat_scene（原 deps 字段删除，改直接 import） |
+| `fubenCache` + `bossListOf()` | `modules/fuben_room/fubenconfig.ts` | 同上 | index 刷怪 + combat_scene（经 deps 注入，跨模块保留） |
+| `fubenBossCache` + `bossListFromBossTable()` | 同上 | 同上 | index 刷怪 |
+
+- **规模**：`server/src/index.ts` 5,352 → **5,258**（−94）；`core/deps.ts` 276 → **272** 行 / 113 → **111** 字段；新增 3 个模块文件（`zunxiang.ts` 16 行、`skillmp.ts` 34 行、`fubenconfig.ts` 52 行）。
+- **逐字校验**：`/workspace/.tmp/b9c/check-cache-move.mjs` 以 `HEAD:index.ts` 为基线，对 4 个函数体 + 4 个缓存声明做括号配平比对（仅 `../../../data` 路径按 §2.10 归一化），**8/8 差异 0**；`INDEX_RESIDUE=0`，并确认 7 个缓存名全部不在 `index.ts` 顶层。
+- **门禁**：每 commit §4.1 七项 + `gate:static` + `npm test`；`STRIP_TYPES_OK 216/216`、`MODULE_WIRING_OK modules=14`、`COVERAGE_GATE_GREEN handlers=1065 sends=1201`、`REFACTOR_MAP_OK`、`PROTO_COMPAT_FULL_OK blocked_signals=0`、`PROTO_ADAPTER_OK`（ratchet 394）、`DEP_SURFACE fields=111 dead=0 deps_lines=272`；启动烟测 OLD 模式 `listening 0.0.0.0:9199`（world 副本 `/workspace/.tmp/b9c/world-smoke.json`）。
+- **批次关口**：并行验收 **189/189 ACCEPTANCE_ALL_GREEN**（`/workspace/.tmp/b9c/acc-parallel`，wall 320s）、回放 **4/4 OFFICIAL_REPLAY_ALL_GREEN**（seed 42，wall 112s，`/workspace/.tmp/b9c/replay`）；WARN 行与 `/workspace/.tmp/b6a/replay` **逐行相同**（1/1/5/1 条，md5 `1b949c56`/`1b949c56`/`4424ce0c`/`467bb8a7`）。
+- **`STORE_STATS=1` 并行验收采样**（`/workspace/.tmp/b9c/acc-stats`，189/189 全绿，wall 316s；4 分片 8 个主服进程的末行快照聚合）：save **575** / flush **215**（合并比 **2.67:1**；≈**1.82 save/s**、**0.68 flush/s**），fail **0** / sync 1；写盘总字节 **53,367,518 B**，平均 **248,221 B/次**（热服 247,028–253,974 B）；flush 加权平均 **18.91 ms**、p95 最高 **56.49 ms**、max **102.42 ms**；分解 stringify 平均 **3.60–3.76 ms**、write 平均 **2.14–3.44 ms**、rename 平均 **7.78–17.02 ms**（rename 抖动仍是尾部主因）。单热服最快/最慢：shard-0 avg 17.28ms / max 55.99ms；shard-1 avg 24.06ms / max 62.87ms；shard-2 avg 18.89ms / max 41.02ms；shard-3 avg 18.36ms / max 102.42ms。
