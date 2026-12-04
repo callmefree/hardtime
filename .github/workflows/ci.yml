@@ -22,6 +22,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # gate:static 自 r344 Batch 9G 起含 tools/check-unresolved-symbols.mjs：
+      # 用 tsc --noEmit 只取「名字/导出/路径解析不到」的诊断（TS2304/2305/2307/2614/2724 +
+      # ServerDeps 失效字段），把 9A/9D/9E/9F 那类「漏 import / 漏 export，5 分钟全量才红」
+      # 提前到秒级；不新增 job，tsc 在 ubuntu-latest 上约 6s。
       - name: Static gates
         run: npm run gate:static
 
