@@ -25,9 +25,9 @@
 //   - 场景里常驻 4 个合成佣兵（红 2 / 蓝 2）提供保底击杀与坐标，否则单机客户端看不到任何敌我单位。
 //   - 据点归属按战斗内 tick（每 20 秒一次）确定性漂移，双方资源随之增长，到 duration(600s) 自动开新一轮。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
-import { viewPlayerOf } from './playerview.ts';
-import { partnerPlayers } from './modules/shared/rooms.ts';
+import type { PlayerRecord } from '../../store.ts';
+import { viewPlayerOf } from '../../playerview.ts';
+import { partnerPlayers } from './rooms.ts';
 import { bfInfo, bfConstNums } from './battlefront.ts';
 
 /** 据点漂移与资源增长的节拍（秒）。客户端只读 leftime 倒计时，不感知这个节拍。 */
@@ -85,7 +85,7 @@ const cfg: SceneCfg = (() => {
   const row = (() => {
     try {
       const SEP = String.fromCharCode(96);
-      const lines = readFileSync(new URL('../data/config/moxiZhanChangInfoData.txt', import.meta.url), 'utf8')
+      const lines = readFileSync(new URL('../../../data/config/moxiZhanChangInfoData.txt', import.meta.url), 'utf8')
         .replace(/\r\n/g, '\n')
         .split('\n');
       return (lines[2] ?? '').split(SEP);

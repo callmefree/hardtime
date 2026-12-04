@@ -29,14 +29,14 @@
 //      proto3 + defaults:false 下空 repeated 根本不会落键，客户端读到 undefined 就崩。
 //      所以未参战时也下发一条**占位记录**（数值全 0，pvpStartTime=0），参战后按场次回放。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
-import { viewPlayerOf, zhanliOf } from './playerview.ts';
-import { partnerPlayers } from './modules/shared/rooms.ts';
+import type { PlayerRecord } from '../../store.ts';
+import { viewPlayerOf, zhanliOf } from '../../playerview.ts';
+import { partnerPlayers } from './rooms.ts';
 
 const SEP = '\u0060';
 
 function readTable(name: string): string[][] {
-  const txt = readFileSync(new URL('../data/config/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const txt = readFileSync(new URL('../../../data/config/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   return txt
     .split('\n')
     .slice(2)

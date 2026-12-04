@@ -22,7 +22,7 @@ const mk = (id, mapId = 'm1001', x = 0, y = 0) => ({
 });
 
 if (UNIT) {
-  const M = await import('../server/src/bfscene.ts');
+  const M = await import('../server/src/modules/shared/bfscene.ts');
 
   // 1) 配置与场景键
   const cfg = M.bfSceneCfg();

@@ -35,7 +35,7 @@ function hzTable() {
 }
 
 if (UNIT) {
-  const m = await import('../server/src/huozhan.ts');
+  const m = await import('../server/src/modules/blacksmith/huozhan.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const fake = {

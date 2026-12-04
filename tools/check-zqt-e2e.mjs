@@ -7,7 +7,7 @@
 import WebSocket from 'ws';
 import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
-import { zqRows, zqWindow, zqtGiftOf, zqtTaskOf, zqtTasks } from '../server/src/zhanqian.ts';
+import { zqRows, zqWindow, zqtGiftOf, zqtTaskOf, zqtTasks } from '../server/src/modules/shared/zhanqian.ts';
 
 const TABLE = process.env.TABLE === 'hot' ? 'hot' : 'old';
 const DIR = TABLE === 'hot' ? 'proto/hot/' : 'proto/';

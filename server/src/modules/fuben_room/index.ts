@@ -11,7 +11,7 @@ import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { a7GuildLongPopPayload, a7MotaKickPayload } from '../../actpush7.ts';
 import { b4MotaLuanRuAmount } from '../../b4misc.ts';
-import { bfEnterScene, bfKillPayload } from '../../bfscene.ts';
+import { bfEnterScene, bfKillPayload } from '../shared/bfscene.ts';
 import {
   boxListBody,
   copyViewBody,

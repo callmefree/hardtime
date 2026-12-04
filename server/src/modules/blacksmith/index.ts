@@ -50,7 +50,7 @@ import {
   hzRewardOf,
   hzState,
   hzStr3Of,
-} from '../../huozhan.ts';
+} from './huozhan.ts';
 import { mountActivate, mountUpgrade } from '../shared/mountride.ts';
 import { loadMaJiuLv } from '../shared/mounts.ts';
 import { equipUseBags, zhanliOf } from '../../playerview.ts';

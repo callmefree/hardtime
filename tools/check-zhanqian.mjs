@@ -1,7 +1,7 @@
 // tools/check-zhanqian.mjs — 第 196 轮 战前签到 2141/2142 单元探针。
 // 纯逻辑：ZhanQianSignData 14 行 / 14 天窗口 / QDInfo 状态机 / 2142 领取与补签 / 跨窗口重置。
 // 用法：node --experimental-strip-types tools/check-zhanqian.mjs --unit
-const m = await import('../server/src/zhanqian.ts');
+const m = await import('../server/src/modules/shared/zhanqian.ts');
 
 let pass = 0, fail = 0;
 const t = (name, cond, extra) => { if (cond) pass++; else { fail++; console.log('FAIL ' + name + (extra ? ' :: ' + extra : '')); } };

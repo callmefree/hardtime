@@ -61,7 +61,7 @@ import {
   bfStatePayload,
   bfTaskPayload,
   bfTeamPayload,
-} from '../../battlefront.ts';
+} from '../shared/battlefront.ts';
 import {
   bfBattleDataPayload,
   bfEnterScene,
@@ -71,7 +71,7 @@ import {
   bfSceneMove,
   bfSceneSa,
   bfStrongholdPayload,
-} from '../../bfscene.ts';
+} from '../shared/bfscene.ts';
 import { loadBossPoints, loadTbcBossPoints } from '../../boss.ts';
 import { clCombatLogListOf } from '../../combatlog.ts';
 import { combatStatsOf, rollPlayerAttack } from '../../combatstat.ts';

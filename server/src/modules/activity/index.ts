@@ -233,7 +233,7 @@ import {
   zqSignPayload,
   zqtClaim,
   zqtPanel,
-} from '../../zhanqian.ts';
+} from '../shared/zhanqian.ts';
 import { zhBind, zhBindPayload, zhReward } from '../../zhaohui.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */

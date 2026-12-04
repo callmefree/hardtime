@@ -9,7 +9,7 @@
  * 礼包 tab0 货币购买（扣款 / 售罄 / 没钱）与 tab1 免费档 / 付费档拒绝（paid）；
  * 日切（UTC+8）重置当日台账但保留本轮累计。
  */
-import * as Z from '../server/src/zhanqian.ts';
+import * as Z from '../server/src/modules/shared/zhanqian.ts';
 import { hyAddTask } from '../server/src/modules/shared/springdaily.ts';
 
 const NOW = Date.UTC(2026, 10, 19, 12, 0, 0);

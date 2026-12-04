@@ -243,7 +243,7 @@ import {
   hgStartType,
   hgStatePayload,
 } from './returnactivity.ts';
-import { zqClaim, zqPassBuy, zqPassClaim, zqPassPayload, zqReset, zqSignPayload, zqtClaim, zqtGiftBuy, zqtGiftList, zqtHydTick, zqtOnKill, zqtPanel, zqtReset } from './zhanqian.ts';
+import { zqClaim, zqPassBuy, zqPassClaim, zqPassPayload, zqReset, zqSignPayload, zqtClaim, zqtGiftBuy, zqtGiftList, zqtHydTick, zqtOnKill, zqtPanel, zqtReset } from './modules/shared/zhanqian.ts';
 // 第208轮：半周年任务 1887/1888/1889（HalfYearTaskData 54 行真配置 + 事件台账）
 import { hytAdd, hytClaim, hytHydTick, hytOnAdvert, hytOnCopy, hytOnCost, hytOnGet, hytOnKill, hytOnSign, hytPanel, hytReadyRows, hytReset, hytRow } from './hytask.ts';
 // 第209轮：回归活动 HuiGui 任务 1351 + 签到 1332/1333 + 领取 1335（HuiGuiActRWData 162 行真配置）
@@ -441,7 +441,7 @@ import {
 import {
   hzAdCap, hzCheckSubmit, hzCostOf, hzFinishLimit, hzFindSlot, hzInfoPayload, hzItemInfos,
   hzNeedOf, hzRegen, hzRewardOf, hzState, hzStr3Of,
-} from './huozhan.ts';
+} from './modules/blacksmith/huozhan.ts';
 import {
   fwActivate, fwBreak, fwDraw, fwEnable, fwInfoOf, fwInfoPayload, fwListPayload, fwRankUp, fwRow, fwStateOf, fwUpgrade,
 } from './modules/bag_equip/fuwen.ts';
@@ -557,14 +557,14 @@ import {
   bfJunXianRewardPayload, bfKillFlagPayload, bfLogPayload, bfMatchPayload, bfPartnersPayload,
   bfRankPayload, bfReady, bfSetTeam, bfSettleOne, bfSign, bfSignedIds, bfStatePayload,
   bfTaskPayload, bfTeamPayload,
-} from './battlefront.ts';
+} from './modules/shared/battlefront.ts';
 import {
   mhClaimPre, mhCleanPayload, mhMotaPayload, mhPreOnePayload, mhPrePayload, mhWordBossPayload,
 } from './mainuihand.ts';
 import {
   bfBattleDataPayload, bfEnterScene, bfKillPayload, bfPosEntry, bfPosPayload,
   bfSceneActorOf, bfSceneKeyOf, bfSceneMove, bfSceneSa, bfStrongholdPayload,
-} from './bfscene.ts';
+} from './modules/shared/bfscene.ts';
 import {
   hjEnter, hjHarvest, hjInfoPayload, hjIsSceneMap, hjMapName, hjPlayerMap, hjPosPayload, hjPowerPayload,
   hjOpenNow, hjSceneLeft, hjSetScene, hjTaskClaim, hjTaskOnePayload, hjTaskPayload, hjTasks, hjTeamDrop,

@@ -45,7 +45,7 @@ import { tanReset, tanSetSum } from '../../tantan.ts';
 import { xbAction } from '../../xbtrain.ts';
 import { yjReset } from '../../yuanjing.ts';
 import { zgOnKill, zgOnSignin, zgReset } from '../../zgzl.ts';
-import { zqReset, zqtHydTick, zqtOnKill, zqtReset } from '../../zhanqian.ts';
+import { zqReset, zqtHydTick, zqtOnKill, zqtReset } from '../shared/zhanqian.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此保持逐字不变。 */
 let ackCode = null as unknown as ServerDeps['ackCode'];

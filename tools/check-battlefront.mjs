@@ -24,7 +24,7 @@ const mk = (id, lv = 80, gold = 0, items = []) => ({
 });
 
 if (UNIT) {
-  const M = await import('../server/src/battlefront.ts');
+  const M = await import('../server/src/modules/shared/battlefront.ts');
 
   // 1) 配置表
   const info = M.bfInfo();
