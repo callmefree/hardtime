@@ -7,7 +7,7 @@
 // 依赖方向：modules -> core <- index；本文件不 import index.ts，共享能力由 registerBagEquip(deps) 注入。
 // 唯一例外：89（批量分解）读 lastRawIds 改成 takeLastRawIds()——该数组由 index.ts 的帧解析器维护，
 //   模块不能按值持有（否则永远读到注册时那份空数组）；语义等价：原实现取整个数组后清空。
-import { type Handler } from '../../core/types.ts';
+import { type Ctx, type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import {
@@ -104,7 +104,7 @@ import {
   sqTalentReset,
   sqTalentUpgrade,
 } from './shenqi.ts';
-import { type ItemRecord } from '../../core/store.ts';
+import { type ItemRecord, type PlayerRecord } from '../../core/store.ts';
 import { strenBonus } from '../shared/equip/strengthen.ts';
 import { tgRowOf, tgTaskBody } from '../tuoguan/tuoguan.ts';
 import {
@@ -120,23 +120,19 @@ import { wvInt2Msg } from '../shared/combat/worldview.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
 let BAG_IDS = null as unknown as ServerDeps['BAG_IDS'];
-let EQUIP_COMPARE_PLACEHOLDER = null as unknown as ServerDeps['EQUIP_COMPARE_PLACEHOLDER'];
 let takeLastRawIds = null as unknown as ServerDeps['takeLastRawIds'];
 let ackCode = null as unknown as ServerDeps['ackCode'];
 let addCangPinItem = null as unknown as ServerDeps['addCangPinItem'];
 let addItemToBag = null as unknown as ServerDeps['addItemToBag'];
 let bagItemInfoOf = null as unknown as ServerDeps['bagItemInfoOf'];
 let broadcastDropRemoval = null as unknown as ServerDeps['broadcastDropRemoval'];
-let bsRefund = null as unknown as ServerDeps['bsRefund'];
-let bsRestore = null as unknown as ServerDeps['bsRestore'];
-let bsSnap = null as unknown as ServerDeps['bsSnap'];
-let bsSpend = null as unknown as ServerDeps['bsSpend'];
 let consumeItems = null as unknown as ServerDeps['consumeItems'];
 let countItem = null as unknown as ServerDeps['countItem'];
 let equipLvOf = null as unknown as ServerDeps['equipLvOf'];
 let grantFwItem = null as unknown as ServerDeps['grantFwItem'];
 let liveCtxs = null as unknown as ServerDeps['liveCtxs'];
 let pushAttrs = null as unknown as ServerDeps['pushAttrs'];
+let pushBag0 = null as unknown as ServerDeps['pushBag0'];
 let pushBuff = null as unknown as ServerDeps['pushBuff'];
 let pushCardItemCount = null as unknown as ServerDeps['pushCardItemCount'];
 let pushCurrencyPack = null as unknown as ServerDeps['pushCurrencyPack'];
@@ -148,6 +144,83 @@ let pushMountInfo = null as unknown as ServerDeps['pushMountInfo'];
 let pushWaiGuan = null as unknown as ServerDeps['pushWaiGuan'];
 let refreshStateTasks = null as unknown as ServerDeps['refreshStateTasks'];
 let world = null as unknown as ServerDeps['world'];
+
+// ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
+
+/** 第210轮：宝石支付通道。10002=绑金(p.money)、10004=金币(p.gold)，wallets 里已存在的数字 id 走钱包，
+ *  其余（50001 宝石之尘、I0000001/I0000002/I0030108/I0030109 等）按背包 tempId 扣。
+ *  不能用 grantFwItem：它对纯数字 id 只认 10002/10004/10201/10202，会把 50001 静默吞掉。 */
+function bsCurrencyOf(p: PlayerRecord, id: string): number {
+  if (id === '10002') return Number(p.money ?? 0);
+  if (id === '10004') return Number(p.gold ?? 0);
+  if (/^[0-9]+$/.test(id)) {
+    const w = (p as any).wallets?.[id];
+    if (typeof w === 'number') return w;
+  }
+  return -1;
+}
+
+function bsPushMoney(ctx: Ctx, p: PlayerRecord, id: string, value: number): void {
+  if (id === '10002') pushAttrs(ctx, p.id, [{ key: 10001, value: String(value) }, { key: 10002, value: String(value) }], 0);
+  else if (id === '10004') pushAttrs(ctx, p.id, [{ key: 10003, value: String(value) }, { key: 10004, value: String(value) }], 0);
+  else pushAttrs(ctx, p.id, [{ key: Number(id), value: String(value) }], 0);
+}
+
+/** 先按 id 聚合全量校验，全部够才逐项扣；货币走 pushAttrs，道具走 consumeItems + pushItemStock。 */
+function bsSpend(ctx: Ctx, p: PlayerRecord, costs: Array<{ tempId: string; count: number }> = []): boolean {
+  const agg = new Map<string, number>();
+  for (const c of costs) {
+    const id = String(c?.tempId ?? '').trim();
+    const n = Math.max(0, Math.trunc(Number(c?.count) || 0));
+    if (!id || n <= 0) continue;
+    agg.set(id, (agg.get(id) ?? 0) + n);
+  }
+  for (const [id, n] of agg) {
+    const cur = bsCurrencyOf(p, id);
+    if (cur >= 0) { if (cur < n) return false; }
+    else if (countItem(p, id) < n) return false;
+  }
+  for (const [id, n] of agg) {
+    const cur = bsCurrencyOf(p, id);
+    if (cur >= 0) {
+      const left = cur - n;
+      if (id === '10002') p.money = left;
+      else if (id === '10004') p.gold = left;
+      else (p as any).wallets[id] = left;
+      bsPushMoney(ctx, p, id, left);
+    } else {
+      consumeItems(p, [{ tempId: id, count: n }]);
+      pushItemStock(ctx, p, id);
+    }
+  }
+  return true;
+}
+
+function bsRefund(ctx: Ctx, p: PlayerRecord, refunds: Array<{ tempId: string; count: number }> = []): void {
+  for (const c of refunds) {
+    const id = String(c?.tempId ?? '').trim();
+    const n = Math.max(0, Math.trunc(Number(c?.count) || 0));
+    if (!id || n <= 0) continue;
+    const cur = bsCurrencyOf(p, id);
+    if (cur >= 0) {
+      const left = cur + n;
+      if (id === '10002') p.money = left;
+      else if (id === '10004') p.gold = left;
+      else (p as any).wallets[id] = left;
+      bsPushMoney(ctx, p, id, left);
+    } else pushBag0(ctx, id, n);
+  }
+}
+
+function bsSnap(p: PlayerRecord): any { return p.baoshi ? JSON.parse(JSON.stringify(p.baoshi)) : undefined; }
+
+function bsRestore(p: PlayerRecord, snap: any): void { p.baoshi = snap; }
+
+/** 第 164 轮：装备对比的占位 ItemInfo —— 只为让 equipList/cpEquipList 不是 undefined，tempId 空字符串时客户端 getRoleItemInfo 返回 null。 */
+const EQUIP_COMPARE_PLACEHOLDER = {
+  tempId: '', uuid: '', count: 0, currIndexX: 0, currIndexY: 0,
+  isBind: 0, itemLv: 0, zhanli: 0, isRandomAttr: 0, mainAttr: [],
+};
 
 const handlers: Record<number, Handler> = {
   // 268 帮派仓库存取 MoveEquipReq{Id:装备uuid, type:0 存入 / 1 取出}
@@ -1527,23 +1600,19 @@ const handlers: Record<number, Handler> = {
 
 export function registerBagEquip(deps: ServerDeps): void {
   BAG_IDS = deps.BAG_IDS;
-  EQUIP_COMPARE_PLACEHOLDER = deps.EQUIP_COMPARE_PLACEHOLDER;
   takeLastRawIds = deps.takeLastRawIds;
   ackCode = deps.ackCode;
   addCangPinItem = deps.addCangPinItem;
   addItemToBag = deps.addItemToBag;
   bagItemInfoOf = deps.bagItemInfoOf;
   broadcastDropRemoval = deps.broadcastDropRemoval;
-  bsRefund = deps.bsRefund;
-  bsRestore = deps.bsRestore;
-  bsSnap = deps.bsSnap;
-  bsSpend = deps.bsSpend;
   consumeItems = deps.consumeItems;
   countItem = deps.countItem;
   equipLvOf = deps.equipLvOf;
   grantFwItem = deps.grantFwItem;
   liveCtxs = deps.liveCtxs;
   pushAttrs = deps.pushAttrs;
+  pushBag0 = deps.pushBag0;
   pushBuff = deps.pushBuff;
   pushCardItemCount = deps.pushCardItemCount;
   pushCurrencyPack = deps.pushCurrencyPack;

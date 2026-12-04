@@ -1543,73 +1543,6 @@ function rcLoginLedger(p: PlayerRecord): { slots: Record<string, number[]>; tbcS
   const st = rcStateOf(p.recharge);
   return { slots: (st.gifts ?? {}) as Record<string, number[]>, tbcSlots: (st.tbcGifts ?? {}) as Record<string, number[]> };
 }
-/** 第210轮：宝石支付通道。10002=绑金(p.money)、10004=金币(p.gold)，wallets 里已存在的数字 id 走钱包，
- *  其余（50001 宝石之尘、I0000001/I0000002/I0030108/I0030109 等）按背包 tempId 扣。
- *  不能用 grantFwItem：它对纯数字 id 只认 10002/10004/10201/10202，会把 50001 静默吞掉。 */
-function bsCurrencyOf(p: PlayerRecord, id: string): number {
-  if (id === '10002') return Number(p.money ?? 0);
-  if (id === '10004') return Number(p.gold ?? 0);
-  if (/^[0-9]+$/.test(id)) {
-    const w = (p as any).wallets?.[id];
-    if (typeof w === 'number') return w;
-  }
-  return -1;
-}
-
-function bsPushMoney(ctx: Ctx, p: PlayerRecord, id: string, value: number): void {
-  if (id === '10002') pushAttrs(ctx, p.id, [{ key: 10001, value: String(value) }, { key: 10002, value: String(value) }], 0);
-  else if (id === '10004') pushAttrs(ctx, p.id, [{ key: 10003, value: String(value) }, { key: 10004, value: String(value) }], 0);
-  else pushAttrs(ctx, p.id, [{ key: Number(id), value: String(value) }], 0);
-}
-
-/** 先按 id 聚合全量校验，全部够才逐项扣；货币走 pushAttrs，道具走 consumeItems + pushItemStock。 */
-function bsSpend(ctx: Ctx, p: PlayerRecord, costs: Array<{ tempId: string; count: number }> = []): boolean {
-  const agg = new Map<string, number>();
-  for (const c of costs) {
-    const id = String(c?.tempId ?? '').trim();
-    const n = Math.max(0, Math.trunc(Number(c?.count) || 0));
-    if (!id || n <= 0) continue;
-    agg.set(id, (agg.get(id) ?? 0) + n);
-  }
-  for (const [id, n] of agg) {
-    const cur = bsCurrencyOf(p, id);
-    if (cur >= 0) { if (cur < n) return false; }
-    else if (countItem(p, id) < n) return false;
-  }
-  for (const [id, n] of agg) {
-    const cur = bsCurrencyOf(p, id);
-    if (cur >= 0) {
-      const left = cur - n;
-      if (id === '10002') p.money = left;
-      else if (id === '10004') p.gold = left;
-      else (p as any).wallets[id] = left;
-      bsPushMoney(ctx, p, id, left);
-    } else {
-      consumeItems(p, [{ tempId: id, count: n }]);
-      pushItemStock(ctx, p, id);
-    }
-  }
-  return true;
-}
-
-function bsRefund(ctx: Ctx, p: PlayerRecord, refunds: Array<{ tempId: string; count: number }> = []): void {
-  for (const c of refunds) {
-    const id = String(c?.tempId ?? '').trim();
-    const n = Math.max(0, Math.trunc(Number(c?.count) || 0));
-    if (!id || n <= 0) continue;
-    const cur = bsCurrencyOf(p, id);
-    if (cur >= 0) {
-      const left = cur + n;
-      if (id === '10002') p.money = left;
-      else if (id === '10004') p.gold = left;
-      else (p as any).wallets[id] = left;
-      bsPushMoney(ctx, p, id, left);
-    } else pushBag0(ctx, id, n);
-  }
-}
-
-function bsSnap(p: PlayerRecord): any { return p.baoshi ? JSON.parse(JSON.stringify(p.baoshi)) : undefined; }
-function bsRestore(p: PlayerRecord, snap: any): void { p.baoshi = snap; }
 
 // ── 第 241 轮：666/1666 鱼店购买真实化（F67 帧序：扣材料 S2C_10 增量 → 发奖 → world.save → ack → push 667/1667） ──
 function fishShopBuy(d: any, ctx: Ctx, uuid: number, qingRen: boolean): void {
@@ -5074,12 +5007,6 @@ const wss = new WebSocketServer({ port: PORT, host: '0.0.0.0' });
 // 所以把客户端要的 /remote_data、/remote_res 静态资源就地接在同一个端口上。
 attachResourceProxy(wss as unknown as { _server?: import('node:http').Server });
 
-/** 第 164 轮：装备对比的占位 ItemInfo —— 只为让 equipList/cpEquipList 不是 undefined，tempId 空字符串时客户端 getRoleItemInfo 返回 null。 */
-const EQUIP_COMPARE_PLACEHOLDER = {
-  tempId: '', uuid: '', count: 0, currIndexX: 0, currIndexY: 0,
-  isBind: 0, itemLv: 0, zhanli: 0, isRandomAttr: 0, mainAttr: [],
-};
-
 /** 在线连接表：聊天广播要走它（单机里通常只有 1 个连接，探针会开 2 个） */
 const liveCtxs = new Set<Ctx>();
 // 第 223 轮：社交层只存真实玩家 id，这里把「玩家是否存在」与「谁在线」注入 social.ts。
@@ -5226,12 +5153,7 @@ const serverDeps: ServerDeps = {
   scenePeersOf,
   // ── Batch 3A / bag_equip：背包维度/外观/掉落/任务/宝石回滚 ──
   BAG_IDS,
-  EQUIP_COMPARE_PLACEHOLDER,
   broadcastDropRemoval,
-  bsRefund,
-  bsSnap,
-  bsRestore,
-  bsSpend,
   pushBuff,
   pushCardItemCount,
   pushCurrencyPack,
