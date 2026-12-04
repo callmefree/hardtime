@@ -15,6 +15,7 @@
 //  ⑥ 1164 PVPKillRankList 给 PVPKillMostView 显示击杀榜（playerId / name / killCount）。
 import { readFileSync } from 'node:fs';
 import { playerMsgOf, viewPlayerOf, zhanliOf } from '../../../core/playerview.ts';
+import type { MotaState } from './types.ts';
 
 const SEP = String.fromCharCode(96);
 
@@ -288,22 +289,8 @@ function nextPhase(phase: number): number {
   return MOTA_SIGN;
 }
 
-export interface MotaState {
-  guildId: string;
-  phase: number;
-  phaseEndsAt: number;
-  guildSign: boolean;
-  signPlayers: string[];
-  ceng: number;
-  guildScore: number;
-  kills: Map<string, number>;
-  collected: string[];
-  matchCount: number;
-  /** 第 170 轮：已批准入队的名册（上限 motaMaxTeam()，客户端按 5 人一车切页） */
-  roster: string[];
-  /** 第 170 轮：申请自动同意开关（C2S_1413 落档，1403.isAutoAgree 回显） */
-  autoAgree: number;
-}
+// S7：纯类型已搬去 ./types.ts（本文件继续 re-export，既有 import 点零改动）。
+export type { MotaState };
 
 function defaultState(guildId: string): MotaState {
   const now = Date.now();

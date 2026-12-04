@@ -12,7 +12,7 @@
 import type { Ctx, SpawnPoint } from './types.ts';
 import type { ItemRecord, PlayerRecord, World } from './store.ts';
 import type { GjRun } from '../modules/tuoguan/types.ts';
-import type { MotaState } from '../modules/shared/guild/mota.ts';
+import type { MotaState } from '../modules/shared/guild/types.ts';
 import type { Listing } from '../modules/shop/auction.ts';
 import type { B4Result } from '../modules/shared/misc/b4misc.ts';
 
