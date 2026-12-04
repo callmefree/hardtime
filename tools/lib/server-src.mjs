@@ -46,10 +46,15 @@ export function declaresHandlerTable(src) {
   return src.includes('Record<number, Handler>');
 }
 
-/** 只拼接「声明了 handler 表」的文件（index.ts + modules/*.ts）：断言 handler 接线用这个口径。 */
+/**
+ * 只拼接「handler 接线口径」的文件（index.ts + modules/*.ts）。
+ * r329 收官后 index.ts 旧表已删（不再含 Record<number, Handler>），但公共辅助函数
+ * （onMonsterDead / rcPushRechargeOk 等）仍住在 index.ts，check-killreward /
+ * check-recharge-unit 等静态接线守卫扫描的就是它们 —— 所以 index.ts 恒在口径内。
+ */
 export function readHandlerTables() {
   return serverSources()
-    .filter(({ src }) => declaresHandlerTable(src))
+    .filter(({ file, src }) => declaresHandlerTable(src) || file.endsWith('/index.ts'))
     .map(({ src }) => src)
     .join(String.fromCharCode(10));
 }
