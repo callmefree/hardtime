@@ -874,3 +874,44 @@ Stage 0 结果记录：
 1. **验收期间并发跑 `npm test` = 假红**：首轮并行验收与 `npm test` 撞车，`fate` 探针的 1524 断言读帧**没有等待窗口**（`await send` 后立刻 `last()`），CPU 抢占下拿到空帧 ⇒ `FAIL A 1524 定制骰` ⇒ 4 分片 faststop（189 项只剩 104 pass / 85 fail，其余 85 条全是「没跑就被标 FAIL」）。清场单跑同一分片 `fate` 12s 绿、整套复跑 **189/189**。已补进 `AGENTS.md` §1.3：验收期间 `npm test` 也不许并发。
 2. **`World.save()` 是 1s debounce**：测试收尾若先 `rmSync` 临时目录，那次 flush 会 ENOENT 失败并**重新排队重试**（无限重试 ⇒ 进程不退出）；改为在 `process.once('exit')` 里删临时目录，正常退出前不碰它。
 3. **faststop 后必须清端口再复跑**：首轮分片 faststop 后残留的 92x0 HOT 服没被回收，第二轮 shard-1 启动即 `EADDRINUSE: 9210`（新服死、旧服应答），`wait_port` 仍判 READY，直到旧服被上一轮清理杀掉才集体 `ECONNREFUSED` ⇒ 假红。复跑前按 `/proc/*/cmdline` 清干净并确认 92x0 / 192x0 无监听。
+
+#### 22.15.7 r346 Batch 10B：稀疏/边界变体 + 编码层丢帧审计（补 10A 的两条局限）
+
+##### 口径与实现
+
+- **载荷变体 2 → 4**：`defaults`（全量默认值）/ `common`（string 填真实 id `5000001`）/ `sparse`（每层只保留偶数下标字段、repeated/map 置空，模拟 `decodeReq({defaults:false})` 的稀疏对象）/ `boundary`（有符号整型 `-1`、uint32 `2^31-1`、uint64 `Number.MAX_SAFE_INTEGER`、string `''`、bool `false`、enum `0`）。1065 号 × 4 = **4260 次调用**；695 个有 req 类型的号，sparse 顶层字段合计 893，对照 blank 的 1346（约 66%）。
+- **边界取值只取客户端能发的值**：uint32/uint64 不给负数（`verify` 会拒），避免把非法载荷误判成服务端崩溃；0/空串已由 `defaults` 覆盖。
+- **89/997 真实值路径**：`takeLastRawIds` 不再是 `() => []`。`primeRawIds(id)` 按号预置真实值——89 = 存档背包前 3 个真实 uuid，997 = `FuWenFuliData` 第一行真实 id（`10001`，角色 `fuwen.total=2674` 足够过门槛）；取后清空，与 `index.ts:2978-2987` 的帧解析器语义一致。实测 89 下发 `S2C_89{list:[I0050001×204, I0020133×1, I0020102×928]}`（`resp=IntStrMsgList`），997 `ack code=0` 走到领取成功分支。
+- **编码层丢帧审计**：`_harness.mjs` 在 `proto.ts` 求值前设 `PROTO_DROP_AUDIT=1`；每个号每个变体调用后 `takeDrops()` 排空（handler 抛错也排空，防串号）。冻结清单 `test/fixtures/proto-drop-baseline.json` 分两段：`noResp`（整帧发不出去）+ `fieldDrops`（`coerce()` 静默丢键）。**新增 `(msgId,kind,type,keys)` 或新增 noResp 号 ⇒ 当场红**；清单条目本批未复现也红（强制同步，不养僵尸条目）。
+
+##### 结果：崩溃 0，字段丢弃 2 号（均为旧代码已有，只登记不修）
+
+- **崩溃 0**：4260 次调用中 `ReferenceError` / `TypeError` / 未捕获异常均为 0；`npm test` 1069 条冒烟用例全绿。
+- **整帧吞**：仍只有 **310 / 312**（fuben_room，`send` 无 resp 类型，`encodeResp` 抛错后生产 `index.ts` 吞帧）；4 个变体各命中 1 次。10A 已登记，`56f1b7d` 已有（`server/src/modules/fuben_room/index.ts` 310/312 与 `proto/hot/msgmap.json` 当时就无 resp）。严重度**中**。
+- **字段丢**（`PROTO_DROP_AUDIT` 首次接入冒烟后暴露）：
+
+| 严重度 | 号 | 模块 | 丢弃键 | 来源（栈顶/函数） | 56f1b7d 是否已有 |
+|---|---:|---|---|---|---|
+| 低 | 951 | fuben_room | `CopyMapMonster.time` | `dmjBossInfoPayload()`（`damijing.ts:379` 回 `time`）→ `hjMonsterPayload()` → `ctx.send(951)` | **是**（`huanjing.ts`/`damijing.ts` 自 56f1b7d 起零 diff） |
+| 低 | 1831 | combat_scene | `DreamRankResp.maxRank,myScore` | `wbRankPayload()`（`worldboss.ts:431-432` 回 `myScore/maxRank`）→ `ctx.send(1831)` | **是**（`worldboss.ts` 自 56f1b7d 起零 diff） |
+
+- 两条都只是「服务端算了但响应类型没有该字段」，整帧仍可编码/解码；客户端契约里 951 用 `leftime`/`boxCount`、1831 用 `myRank`/`sllyHurt`，故判**低**，本批不动 `server/src`。
+- **冻结清单**：`noResp` 2 条（310/312）+ `fieldDrops` 2 条（951/1831）；新增即红，已在 `test/fixtures/proto-drop-baseline.json` 固化。
+
+##### 回退反证（两条都实测红）
+
+- **丢帧审计**：临时删掉 baseline 的 951 条目，`node --test --test-name-pattern 'C2S_951 '` ⇒ **红**，四个变体各打印 `编码层丢弃未登记 S2C_951 resp CopyMapMonster keys=time`；恢复 baseline 后绿。证据 `/workspace/.tmp/b10b/revert-drop.log`。
+- **稀疏变体抓崩溃**：临时 worktree 把 164（shop）改成 `const __proof = d.count.length;`（`count` 是 sparse 丢掉的第 2 个字段）。`C2S_164` 只 **sparse 变体红**：`TypeError: Cannot read properties of undefined (reading 'length')`；defaults/common/boundary 绿（`count=0/-1` 时 `0.length` 不抛）。证明 sparse 确实比 blank 多抓一类「没判空」崩溃。证据 `/workspace/.tmp/b10b/revert-crash.log`。
+
+##### 时长与干净树
+
+- 冒烟单文件：**18.1s**（1069 用例，4260 次调用，4743 帧 / 1557 空帧）。
+- `npm test`：**19.2s**（基线 11.1s，**+8.1s**；用例 1553 → 1554，冒烟 1068 → 1069）。远低于本批「+30s」上限，无需分片。
+- 干净树（无 `server/data`）：`npm test` **363 用例 / 346 pass / 17 skip / 0 fail**（冒烟 4 条 skip）；CI 走的正是这条路。
+
+##### 仍存的局限
+
+- 仍是「直接调 handler + 同类型编解码往返」，不是真实客户端 wire 解码；`coerce()` 的字段丢弃现在能抓，但「字段值语义不对」仍不查。
+- 370 个无 req 类型的号仍按空帧 `null` 调用；sparse/boundary 对它们没有增量。
+- 只还原 `player`，world/模块级状态跨用例累积（与 10A 同口径）；用例顺序仍按 msgId 升序，可复现。
+- 业务正确性仍以 189 项验收为准；本批只是把「能跑不崩 + 帧能发出去」的网织密。
