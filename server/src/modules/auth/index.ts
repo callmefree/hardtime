@@ -40,20 +40,37 @@ import { qsPayload } from '../bag_equip/qshuanhua.ts';
 import { allRooms } from '../shared/room/rooms.ts';
 import { clearGuaJiInfo, clearGuaJiStop } from '../combat_scene/index.ts';
 
+/** S8 窄接口：本模块只依赖 ServerDeps 的下列 13 个字段（register 参数类型；纯类型，零运行时）。 */
+type AuthDeps = Pick<ServerDeps,
+  | 'PLOT_HOME_MAP'
+  | 'ackCode'
+  | 'liveCtxs'
+  | 'equipLvOf'
+  | 'pushFullPlayerSnapshot'
+  | 'pushBuff'
+  | 'loginBatch'
+  | 'pushRedPoint'
+  | 'broadcastArenaRank'
+  | 'b4Commit'
+  | 'ctxsOfPlayer'
+  | 'noteColdStart'
+  | 'world'
+>;
+
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
-let PLOT_HOME_MAP = null as unknown as ServerDeps['PLOT_HOME_MAP'];
-let ackCode = null as unknown as ServerDeps['ackCode'];
-let liveCtxs = null as unknown as ServerDeps['liveCtxs'];
-let equipLvOf = null as unknown as ServerDeps['equipLvOf'];
-let pushFullPlayerSnapshot = null as unknown as ServerDeps['pushFullPlayerSnapshot'];
-let pushBuff = null as unknown as ServerDeps['pushBuff'];
-let loginBatch = null as unknown as ServerDeps['loginBatch'];
-let pushRedPoint = null as unknown as ServerDeps['pushRedPoint'];
-let broadcastArenaRank = null as unknown as ServerDeps['broadcastArenaRank'];
-let b4Commit = null as unknown as ServerDeps['b4Commit'];
-let ctxsOfPlayer = null as unknown as ServerDeps['ctxsOfPlayer'];
-let noteColdStart = null as unknown as ServerDeps['noteColdStart'];
-let world = null as unknown as ServerDeps['world'];
+let PLOT_HOME_MAP = null as unknown as AuthDeps['PLOT_HOME_MAP'];
+let ackCode = null as unknown as AuthDeps['ackCode'];
+let liveCtxs = null as unknown as AuthDeps['liveCtxs'];
+let equipLvOf = null as unknown as AuthDeps['equipLvOf'];
+let pushFullPlayerSnapshot = null as unknown as AuthDeps['pushFullPlayerSnapshot'];
+let pushBuff = null as unknown as AuthDeps['pushBuff'];
+let loginBatch = null as unknown as AuthDeps['loginBatch'];
+let pushRedPoint = null as unknown as AuthDeps['pushRedPoint'];
+let broadcastArenaRank = null as unknown as AuthDeps['broadcastArenaRank'];
+let b4Commit = null as unknown as AuthDeps['b4Commit'];
+let ctxsOfPlayer = null as unknown as AuthDeps['ctxsOfPlayer'];
+let noteColdStart = null as unknown as AuthDeps['noteColdStart'];
+let world = null as unknown as AuthDeps['world'];
 
 // ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
 
@@ -476,7 +493,7 @@ const handlers: Record<number, Handler> = {
   },
 };
 
-export function registerAuth(deps: ServerDeps): void {
+export function registerAuth(deps: AuthDeps): void {
   PLOT_HOME_MAP = deps.PLOT_HOME_MAP;
   ackCode = deps.ackCode;
   liveCtxs = deps.liveCtxs;

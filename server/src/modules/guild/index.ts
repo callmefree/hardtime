@@ -218,22 +218,41 @@ import {
   ztSummary,
 } from './zhantuan.ts';
 
+/** S8 窄接口：本模块只依赖 ServerDeps 的下列 15 个字段（register 参数类型；纯类型，零运行时）。 */
+type GuildDeps = Pick<ServerDeps,
+  | 'ackCode'
+  | 'broadcastGuildState'
+  | 'consumeItems'
+  | 'countItem'
+  | 'ctxsOfPlayer'
+  | 'dailyPush'
+  | 'enterMapAt'
+  | 'grantFwItem'
+  | 'grantSignItems'
+  | 'guildViews'
+  | 'liveCtxs'
+  | 'pushAttrs'
+  | 'pushGoldAll'
+  | 'pushItemStock'
+  | 'world'
+>;
+
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
-let ackCode = null as unknown as ServerDeps['ackCode'];
-let broadcastGuildState = null as unknown as ServerDeps['broadcastGuildState'];
-let consumeItems = null as unknown as ServerDeps['consumeItems'];
-let countItem = null as unknown as ServerDeps['countItem'];
-let ctxsOfPlayer = null as unknown as ServerDeps['ctxsOfPlayer'];
-let dailyPush = null as unknown as ServerDeps['dailyPush'];
-let enterMapAt = null as unknown as ServerDeps['enterMapAt'];
-let grantFwItem = null as unknown as ServerDeps['grantFwItem'];
-let grantSignItems = null as unknown as ServerDeps['grantSignItems'];
-let guildViews = null as unknown as ServerDeps['guildViews'];
-let liveCtxs = null as unknown as ServerDeps['liveCtxs'];
-let pushAttrs = null as unknown as ServerDeps['pushAttrs'];
-let pushGoldAll = null as unknown as ServerDeps['pushGoldAll'];
-let pushItemStock = null as unknown as ServerDeps['pushItemStock'];
-let world = null as unknown as ServerDeps['world'];
+let ackCode = null as unknown as GuildDeps['ackCode'];
+let broadcastGuildState = null as unknown as GuildDeps['broadcastGuildState'];
+let consumeItems = null as unknown as GuildDeps['consumeItems'];
+let countItem = null as unknown as GuildDeps['countItem'];
+let ctxsOfPlayer = null as unknown as GuildDeps['ctxsOfPlayer'];
+let dailyPush = null as unknown as GuildDeps['dailyPush'];
+let enterMapAt = null as unknown as GuildDeps['enterMapAt'];
+let grantFwItem = null as unknown as GuildDeps['grantFwItem'];
+let grantSignItems = null as unknown as GuildDeps['grantSignItems'];
+let guildViews = null as unknown as GuildDeps['guildViews'];
+let liveCtxs = null as unknown as GuildDeps['liveCtxs'];
+let pushAttrs = null as unknown as GuildDeps['pushAttrs'];
+let pushGoldAll = null as unknown as GuildDeps['pushGoldAll'];
+let pushItemStock = null as unknown as GuildDeps['pushItemStock'];
+let world = null as unknown as GuildDeps['world'];
 
 const handlers: Record<number, Handler> = {
   // ---- 聊天（CHANNEL_TAG: 0 当前/1 世界/2 分组/3 公会/4 私聊/5 全部/6 市场）----
@@ -2103,7 +2122,7 @@ function changeGuildRank(ctx: Ctx, msgId: number, uuid: number, targetId: string
   ctx.log(`GUILD RANK ${tgt.name} ${before} -> ${pos} by ${p.name}${transfer ? ' (TRANSFER)' : ''}`);
 }
 
-export function registerGuildHandlers(deps: ServerDeps): void {
+export function registerGuildHandlers(deps: GuildDeps): void {
   ackCode = deps.ackCode;
   broadcastGuildState = deps.broadcastGuildState;
   consumeItems = deps.consumeItems;

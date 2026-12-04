@@ -202,28 +202,53 @@ import {
   tbZhanlingClaim,
 } from './tuanben.ts';
 
+/** S8 窄接口：本模块只依赖 ServerDeps 的下列 21 个字段（register 参数类型；纯类型，零运行时）。 */
+type FubenRoomDeps = Pick<ServerDeps,
+  | 'ackCode'
+  | 'addCangPinItem'
+  | 'addItemToBag'
+  | 'pushWalletAll'
+  | 'revivePlayer'
+  | 'boughtFund'
+  | 'consumeItems'
+  | 'countItem'
+  | 'ctxsOfPlayer'
+  | 'enterMapAt'
+  | 'equipLvOf'
+  | 'grantFwItem'
+  | 'grantSignItems'
+  | 'guildViews'
+  | 'hjViewPlayer'
+  | 'liveCtxs'
+  | 'motaTickNotice'
+  | 'pushBag0'
+  | 'pushItemStock'
+  | 'scenePeersOf'
+  | 'world'
+>;
+
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
-let ackCode = null as unknown as ServerDeps['ackCode'];
-let addCangPinItem = null as unknown as ServerDeps['addCangPinItem'];
-let addItemToBag = null as unknown as ServerDeps['addItemToBag'];
-let pushWalletAll = null as unknown as ServerDeps['pushWalletAll'];
-let revivePlayer = null as unknown as ServerDeps['revivePlayer'];
-let boughtFund = null as unknown as ServerDeps['boughtFund'];
-let consumeItems = null as unknown as ServerDeps['consumeItems'];
-let countItem = null as unknown as ServerDeps['countItem'];
-let ctxsOfPlayer = null as unknown as ServerDeps['ctxsOfPlayer'];
-let enterMapAt = null as unknown as ServerDeps['enterMapAt'];
-let equipLvOf = null as unknown as ServerDeps['equipLvOf'];
-let grantFwItem = null as unknown as ServerDeps['grantFwItem'];
-let grantSignItems = null as unknown as ServerDeps['grantSignItems'];
-let guildViews = null as unknown as ServerDeps['guildViews'];
-let hjViewPlayer = null as unknown as ServerDeps['hjViewPlayer'];
-let liveCtxs = null as unknown as ServerDeps['liveCtxs'];
-let motaTickNotice = null as unknown as ServerDeps['motaTickNotice'];
-let pushBag0 = null as unknown as ServerDeps['pushBag0'];
-let pushItemStock = null as unknown as ServerDeps['pushItemStock'];
-let scenePeersOf = null as unknown as ServerDeps['scenePeersOf'];
-let world = null as unknown as ServerDeps['world'];
+let ackCode = null as unknown as FubenRoomDeps['ackCode'];
+let addCangPinItem = null as unknown as FubenRoomDeps['addCangPinItem'];
+let addItemToBag = null as unknown as FubenRoomDeps['addItemToBag'];
+let pushWalletAll = null as unknown as FubenRoomDeps['pushWalletAll'];
+let revivePlayer = null as unknown as FubenRoomDeps['revivePlayer'];
+let boughtFund = null as unknown as FubenRoomDeps['boughtFund'];
+let consumeItems = null as unknown as FubenRoomDeps['consumeItems'];
+let countItem = null as unknown as FubenRoomDeps['countItem'];
+let ctxsOfPlayer = null as unknown as FubenRoomDeps['ctxsOfPlayer'];
+let enterMapAt = null as unknown as FubenRoomDeps['enterMapAt'];
+let equipLvOf = null as unknown as FubenRoomDeps['equipLvOf'];
+let grantFwItem = null as unknown as FubenRoomDeps['grantFwItem'];
+let grantSignItems = null as unknown as FubenRoomDeps['grantSignItems'];
+let guildViews = null as unknown as FubenRoomDeps['guildViews'];
+let hjViewPlayer = null as unknown as FubenRoomDeps['hjViewPlayer'];
+let liveCtxs = null as unknown as FubenRoomDeps['liveCtxs'];
+let motaTickNotice = null as unknown as FubenRoomDeps['motaTickNotice'];
+let pushBag0 = null as unknown as FubenRoomDeps['pushBag0'];
+let pushItemStock = null as unknown as FubenRoomDeps['pushItemStock'];
+let scenePeersOf = null as unknown as FubenRoomDeps['scenePeersOf'];
+let world = null as unknown as FubenRoomDeps['world'];
 
 // ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
 
@@ -2557,7 +2582,7 @@ const handlers: Record<number, Handler> = {
   // ---- 第 189 轮 Batch-B4：1884 半周年寻宝单抽/十连（三张真表齐全） ----
 };
 
-export function registerFubenRoom(deps: ServerDeps): void {
+export function registerFubenRoom(deps: FubenRoomDeps): void {
   ackCode = deps.ackCode;
   addCangPinItem = deps.addCangPinItem;
   addItemToBag = deps.addItemToBag;

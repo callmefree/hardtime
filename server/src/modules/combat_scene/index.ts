@@ -198,30 +198,57 @@ function rng(): number {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
+/** S8 窄接口：本模块只依赖 ServerDeps 的下列 23 个字段（register 参数类型；纯类型，零运行时）。 */
+type CombatSceneDeps = Pick<ServerDeps,
+  | 'SPAWNS'
+  | 'ackCode'
+  | 'addItemToBag'
+  | 'armGuaJiStop'
+  | 'broadcastArenaRank'
+  | 'consumeItems'
+  | 'countItem'
+  | 'ctxsOfPlayer'
+  | 'equipLvOf'
+  | 'dailyPush'
+  | 'enterMapAt'
+  | 'grantFwItem'
+  | 'grantSignItems'
+  | 'liveCtxs'
+  | 'pushAttrs'
+  | 'pushBuff'
+  | 'pushFullPlayerSnapshot'
+  | 'pushGoldAll'
+  | 'pushMoneyAll'
+  | 'pushWalletAll'
+  | 'revivePlayer'
+  | 'sceneOthers'
+  | 'world'
+>;
+
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
-let SPAWNS = null as unknown as ServerDeps['SPAWNS'];
-let ackCode = null as unknown as ServerDeps['ackCode'];
-let addItemToBag = null as unknown as ServerDeps['addItemToBag'];
-let armGuaJiStop = null as unknown as ServerDeps['armGuaJiStop'];
-let broadcastArenaRank = null as unknown as ServerDeps['broadcastArenaRank'];
-let consumeItems = null as unknown as ServerDeps['consumeItems'];
-let countItem = null as unknown as ServerDeps['countItem'];
-let ctxsOfPlayer = null as unknown as ServerDeps['ctxsOfPlayer'];
-let equipLvOf = null as unknown as ServerDeps['equipLvOf'];
-let dailyPush = null as unknown as ServerDeps['dailyPush'];
-let enterMapAt = null as unknown as ServerDeps['enterMapAt'];
-let grantFwItem = null as unknown as ServerDeps['grantFwItem'];
-let grantSignItems = null as unknown as ServerDeps['grantSignItems'];
-let liveCtxs = null as unknown as ServerDeps['liveCtxs'];
-let pushAttrs = null as unknown as ServerDeps['pushAttrs'];
-let pushBuff = null as unknown as ServerDeps['pushBuff'];
-let pushFullPlayerSnapshot = null as unknown as ServerDeps['pushFullPlayerSnapshot'];
-let pushGoldAll = null as unknown as ServerDeps['pushGoldAll'];
-let pushMoneyAll = null as unknown as ServerDeps['pushMoneyAll'];
-let pushWalletAll = null as unknown as ServerDeps['pushWalletAll'];
-let revivePlayer = null as unknown as ServerDeps['revivePlayer'];
-let sceneOthers = null as unknown as ServerDeps['sceneOthers'];
-let world = null as unknown as ServerDeps['world'];
+let SPAWNS = null as unknown as CombatSceneDeps['SPAWNS'];
+let ackCode = null as unknown as CombatSceneDeps['ackCode'];
+let addItemToBag = null as unknown as CombatSceneDeps['addItemToBag'];
+let armGuaJiStop = null as unknown as CombatSceneDeps['armGuaJiStop'];
+let broadcastArenaRank = null as unknown as CombatSceneDeps['broadcastArenaRank'];
+let consumeItems = null as unknown as CombatSceneDeps['consumeItems'];
+let countItem = null as unknown as CombatSceneDeps['countItem'];
+let ctxsOfPlayer = null as unknown as CombatSceneDeps['ctxsOfPlayer'];
+let equipLvOf = null as unknown as CombatSceneDeps['equipLvOf'];
+let dailyPush = null as unknown as CombatSceneDeps['dailyPush'];
+let enterMapAt = null as unknown as CombatSceneDeps['enterMapAt'];
+let grantFwItem = null as unknown as CombatSceneDeps['grantFwItem'];
+let grantSignItems = null as unknown as CombatSceneDeps['grantSignItems'];
+let liveCtxs = null as unknown as CombatSceneDeps['liveCtxs'];
+let pushAttrs = null as unknown as CombatSceneDeps['pushAttrs'];
+let pushBuff = null as unknown as CombatSceneDeps['pushBuff'];
+let pushFullPlayerSnapshot = null as unknown as CombatSceneDeps['pushFullPlayerSnapshot'];
+let pushGoldAll = null as unknown as CombatSceneDeps['pushGoldAll'];
+let pushMoneyAll = null as unknown as CombatSceneDeps['pushMoneyAll'];
+let pushWalletAll = null as unknown as CombatSceneDeps['pushWalletAll'];
+let revivePlayer = null as unknown as CombatSceneDeps['revivePlayer'];
+let sceneOthers = null as unknown as CombatSceneDeps['sceneOthers'];
+let world = null as unknown as CombatSceneDeps['world'];
 
 /** 击杀存档节流时间戳（毫秒）。迁移前全仓仅本模块 1 个处理器读写，故随模块搬为模块内活绑定（非按值快照）。 */
 let tgKillSaveAt = 0;
@@ -2395,7 +2422,7 @@ const handlers: Record<number, Handler> = {
 
 };
 
-export function registerCombatScene(deps: ServerDeps): void {
+export function registerCombatScene(deps: CombatSceneDeps): void {
   SPAWNS = deps.SPAWNS;
   ackCode = deps.ackCode;
   addItemToBag = deps.addItemToBag;
