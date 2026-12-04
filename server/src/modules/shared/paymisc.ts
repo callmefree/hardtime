@@ -63,7 +63,7 @@ import { readFileSync } from 'node:fs';
 
 // 配置表分隔符是反引号 U+0060，不是竖线；行尾可能是 CRLF（与 b4misc.ts / guildskill.ts 一致）。
 const SEP = String.fromCharCode(96);
-const CONFIG_DIR = new URL('../data/config/', import.meta.url);
+const CONFIG_DIR = new URL('../../../data/config/', import.meta.url);
 
 export interface PmTable {
   head: string[];

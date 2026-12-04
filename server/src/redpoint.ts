@@ -12,7 +12,7 @@ import type { PlayerRecord } from './store.ts';
 import { adRemaining, adRowsForLevel } from './adlw.ts';
 import { qdDailyRows } from './signin.ts';
 import { zlPanel } from './modules/recharge_gift/zhanling.ts';
-import { cfInfoPayload } from './careerfund.ts';
+import { cfInfoPayload } from './modules/shared/careerfund.ts';
 import { loadFundData } from './fund.ts';
 import { htBanner } from './hunter.ts';
 import { apWyhdWindow } from './actpush.ts';

@@ -41,7 +41,7 @@
  *   全量快照 = RobotAccepttask{robotTask: Accepttask[]}，客户端直接 this.yuanJingInfo = e.robotTask。
  */
 import { readFileSync } from 'node:fs';
-import { rcStateOf } from './recharge.ts';
+import { rcStateOf } from './modules/shared/recharge.ts';
 
 const SEP = String.fromCharCode(96);
 

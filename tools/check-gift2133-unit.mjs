@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   RC_GIFT_VER, rcDefaultState, rcGift1Rows, rcGift2Rows, rcGiftBought, rcGiftBuy, rcGiftListPayload,
   rcGiftRowOf, rcStateOf,
-} from '../server/src/recharge.ts';
+} from '../server/src/modules/shared/recharge.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const idx = readServerSource();

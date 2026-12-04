@@ -10,7 +10,7 @@ import {
   RC_DUP_WINDOW_MS, RC_ITEM_RMB, RC_ITEM_YUANJING, rcApply, rcClaimSlot, rcGiftRow, rcGiftRowsOfType,
   rcOrderId, rcRechargeRow, rcSignClaim, rcSignPayload, rcSignRows, rcSlotsOf, rcStateOf, rcTotalClaim,
   rcTotalPayload, rcTotalRows, rcUsedIds,
-} from '../server/src/recharge.ts';
+} from '../server/src/modules/shared/recharge.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const idx = readHandlerTables();

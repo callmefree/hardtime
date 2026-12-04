@@ -10,7 +10,7 @@ import { registerHandlers } from '../../core/router.ts';
 import { type B4Result } from '../../b4misc.ts';
 import { dspBindInvite } from '../../fwdsp.ts';
 import { getMap } from '../../maps.ts';
-import { pmCrossLogin41 } from '../../paymisc.ts';
+import { pmCrossLogin41 } from '../shared/paymisc.ts';
 import { PLOT_MAP } from '../../plot.ts';
 import { isHot } from '../../proto.ts';
 import { hgStartType } from '../../returnactivity.ts';

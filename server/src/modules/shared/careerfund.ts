@@ -2,7 +2,7 @@
 // 协议形状与已实现的 491/492 逐字段同构，配置同为 fundData.txt（fund.ts loadFundData）。
 // 客户端 CareerStationOrderDlg：931->{it: fundType} -> FundInfo；932->{it1: fundType, it2:-1, it3:tier} -> Int2Strs。
 // 注意客户端 it2 恒为 -1（不传档位 id），故 932 领取时按「第一个可领档」自动推进。
-import { loadFundData } from './fund.ts';
+import { loadFundData } from '../../fund.ts';
 
 export interface CfPlayer { lv: number; funds?: Record<string, boolean>; fundClaimed?: string[]; }
 

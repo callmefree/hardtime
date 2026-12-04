@@ -140,8 +140,8 @@ import {
 import { motaHarmGuildRankPayload, motaHarmPlayerRankPayload } from './modules/guild/guildmotarank.ts';
 // 第 170 轮：木桩伤害统计 1080（MzHarmInfo，复用 fubenroom 的木桩队态）
 import { mzStatPayload, vocationSkillIds } from './mzstat.ts';
-import { pmAlipayClub825, pmCrossLogin41, pmHwPaySign822, pmRechargeOrder474, pmSpringBigPrize739, pmWxClub775, pmWxSignature821 } from './paymisc.ts';
-import { RC_GIFT_VER, rcApply, rcClaimSlot, rcGiftBuy, rcGiftListPayload, rcGiftRow, rcSignClaim, rcSignPayload, rcSlotsOf, rcStateOf, rcTotalClaim, rcTotalPayload, rcUsedIds } from './recharge.ts';
+import { pmAlipayClub825, pmCrossLogin41, pmHwPaySign822, pmRechargeOrder474, pmSpringBigPrize739, pmWxClub775, pmWxSignature821 } from './modules/shared/paymisc.ts';
+import { RC_GIFT_VER, rcApply, rcClaimSlot, rcGiftBuy, rcGiftListPayload, rcGiftRow, rcSignClaim, rcSignPayload, rcSlotsOf, rcStateOf, rcTotalClaim, rcTotalPayload, rcUsedIds } from './modules/shared/recharge.ts';
 // 第 145 轮：帮派 Boss 伤害榜/战报/详情（276 / 281，275 复用同一合成器）+ 活动小游戏与广告回执
 import { gbAccBody, gbLogBody, gbMapIdOf, gbRankBody } from './modules/guild/guildbossharm.ts';
 import { gbAddDamage, gbAward, gbBox, gbDamage, gbEnterGate, gbFund, gbJx, gbListBody, gbMapState, gbReset, gbRowOfMap, gbRungsUnlocked, gbSummon } from './modules/guild/guildboss.ts';
@@ -295,8 +295,8 @@ import { payload228, payload994, payload2031, fuwenRedPayload } from './smshopin
 import { zlShopApply } from './modules/shop/zhanlingshop.ts';
 import { npcStatusPayload } from './modules/fuben_room/fubennpc.ts';
 // 第 155 轮：职业基金 CareerStation 931/932 + 累充 LeiChong 1091/1092/1093
-import { cfEndNotice, cfInfoPayload, cfClaim, cfReset } from './careerfund.ts';
-import { lcInfoPayload, lcClaimDay, lcClaimSum } from './leichong.ts';
+import { cfEndNotice, cfInfoPayload, cfClaim, cfReset } from './modules/shared/careerfund.ts';
+import { lcInfoPayload, lcClaimDay, lcClaimSum } from './modules/shop/leichong.ts';
 // 第 156/183 轮：神器 ShenQi 族（纯 HOT）。第 183 轮补器灵穿戴/合成/继承/分解/锁定/天赋点。
 import { sqInfoPayload, sqOperate, sqTalentReset, sqTalentUpgrade, sqCorePayload, sqPifuPayload,
   sqCoreEquip, sqCoreLock, sqCoreDecompose, sqHeCheng, sqJiCheng, sqTalentPointPayload,
@@ -341,7 +341,7 @@ import { hofClaim, hofInfoPayload, hofPayload, hofViewPayload } from './hof.ts';
 // 第 182 轮：技能方案（SkillOrderData typeValue=2 / Custom）切换 196 + 改名 198 + 登录 skillTalentSet
 import { spRename, spSelect, spTalentSet } from './modules/skill_talent/skillpreset.ts';
 // 第 176 轮：限时礼包 TimeGift 601 / 602 / 603 / 604
-import { tgLoginPayloads, tgNormalPayload, tgSpecialPayload, tgVotClaim, tgVotInfo, tgVotRowFor } from './timegift.ts';
+import { tgLoginPayloads, tgNormalPayload, tgSpecialPayload, tgVotClaim, tgVotInfo, tgVotRowFor } from './modules/recharge_gift/timegift.ts';
 import { xbAction, xbInfoPayload, xbLoginPayloads } from './xbtrain.ts';
 // 第 178 轮：装备升星 71 / 符文属性统计 990 / 集结远征开放态 1461（三个号都只在热更表里）
 import { attrStatPayload } from './attrstat.ts';

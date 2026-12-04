@@ -13,7 +13,7 @@
 // 榜单行必须非空（SpringManager.dealMsg_2042 直接遍历 n.rankList）；
 // topData 必须非空（refreshTopThree 会 .find + 读 playerMsg.name）。
 import fs from 'node:fs';
-import { rcStateOf } from '../../recharge.ts';
+import { rcStateOf } from '../shared/recharge.ts';
 import type { PlayerRecord } from '../../store.ts';
 
 const SEP = '\u0060';

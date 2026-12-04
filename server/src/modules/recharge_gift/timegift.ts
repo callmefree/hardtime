@@ -17,7 +17,7 @@
 // 603 的 1 元特惠礼包按「可直接领取」建模（intValue=1），领取后置 2，不校验真实支付。
 
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from '../../store.ts';
 
 const SEP = String.fromCharCode(96);
 
@@ -66,7 +66,7 @@ function parseAwards(raw: string): [string, number][] {
 
 function loadTable(name: string): string[][] {
   try {
-    const text = readFileSync(new URL('../data/config/' + name, import.meta.url), 'utf8');
+    const text = readFileSync(new URL('../../../data/config/' + name, import.meta.url), 'utf8');
     const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter((l) => l.trim() && !l.startsWith('//'));
     return lines.slice(2).map((l) => l.split(SEP));
   } catch {

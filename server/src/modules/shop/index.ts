@@ -25,7 +25,7 @@ import {
 } from '../../b4misc.ts';
 import { firstFreeSlot } from '../../bagslot.ts';
 import { getBox, rollBox } from '../../boxes.ts';
-import { cfClaim, cfInfoPayload } from '../../careerfund.ts';
+import { cfClaim, cfInfoPayload } from '../shared/careerfund.ts';
 import {
   dspChooseVocation,
   dspDaoshiClaim,
@@ -46,7 +46,7 @@ import {
   hcMaxCount,
   hcSpend,
 } from './hecheng.ts';
-import { lcClaimDay, lcClaimSum, lcInfoPayload } from '../../leichong.ts';
+import { lcClaimDay, lcClaimSum, lcInfoPayload } from './leichong.ts';
 import {
   mbActivate,
   mbAttrsPayload,
@@ -68,7 +68,7 @@ import {
   pmSpringBigPrize739,
   pmWxClub775,
   pmWxSignature821,
-} from '../../paymisc.ts';
+} from '../shared/paymisc.ts';
 import {
   adReceiptPayload,
   alipayClaim,
@@ -89,7 +89,7 @@ import {
   rcStateOf,
   rcTotalClaim,
   rcTotalPayload,
-} from '../../recharge.ts';
+} from '../shared/recharge.ts';
 import {
   allShop,
   allSmShop,

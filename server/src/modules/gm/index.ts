@@ -14,7 +14,7 @@ import { afReset, afStateOf } from '../activity/aprilfools.ts';
 import { applyExp, attrsOf, statsOf } from '../../progress.ts';
 import { attrStatPayload } from '../../attrstat.ts';
 import { bsDuoForceUnlock, bsGrant } from '../shared/baoshi.ts';
-import { cfReset } from '../../careerfund.ts';
+import { cfReset } from '../shared/careerfund.ts';
 import { combatAttrsOf } from '../../combatstat.ts';
 import { csAttrStatistics, csCardAttrEntries, csCardItemList } from '../../charstate.ts';
 import { dreamPanelPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } from '../../mainmanager.ts';
@@ -35,7 +35,7 @@ import { MAX_STREN_LV, STREN_PARTS, strenBonusSplit } from '../shared/strengthen
 import { mhClaimPre, mhCleanPayload, mhMotaPayload, mhPreOnePayload, mhPrePayload } from '../../mainuihand.ts';
 import { motaStateOf } from '../../mota.ts';
 import { purseOf } from '../../shop.ts';
-import { rcStateOf } from '../../recharge.ts';
+import { rcStateOf } from '../shared/recharge.ts';
 import { SCENE_DROP_TTL_MS } from '../../scene.ts';
 import { scReset, scSet } from '../skill_talent/skillcd.ts';
 import { STAR_MAX, starCostOf, starNext } from './starup.ts';

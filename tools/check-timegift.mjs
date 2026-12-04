@@ -21,7 +21,7 @@ function fakePlayer(extra) {
   }, extra ?? {});
 }
 
-const tg = await import('../server/src/timegift.ts');
+const tg = await import('../server/src/modules/recharge_gift/timegift.ts');
 
 if (UNIT) {
   const checks = [];

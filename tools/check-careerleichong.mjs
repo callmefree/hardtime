@@ -7,8 +7,8 @@ import { readFileSync } from 'node:fs';
 
 const UNIT = process.argv.includes('--unit');
 if (UNIT) {
-  const cf = await import('../server/src/careerfund.ts');
-  const lc = await import('../server/src/leichong.ts');
+  const cf = await import('../server/src/modules/shared/careerfund.ts');
+  const lc = await import('../server/src/modules/shop/leichong.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const p = { lv: 51, fundClaimed: [], leiChong109: {} };

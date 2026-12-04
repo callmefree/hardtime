@@ -8,7 +8,7 @@ if (!UNIT) {
   process.exit(2);
 }
 
-const m = await import('../server/src/paymisc.ts');
+const m = await import('../server/src/modules/shared/paymisc.ts');
 const checks = [];
 const ck = (tag, name, cond) => checks.push([tag, name, !!cond]);
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
