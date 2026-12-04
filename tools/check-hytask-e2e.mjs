@@ -7,7 +7,7 @@
 import WebSocket from 'ws';
 import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
-import { hytTasks } from '../server/src/hytask.ts';
+import { hytTasks } from '../server/src/modules/shared/hytask.ts';
 
 const TABLE = process.env.TABLE === 'hot' ? 'hot' : 'old';
 const DIR = TABLE === 'hot' ? 'proto/hot/' : 'proto/';

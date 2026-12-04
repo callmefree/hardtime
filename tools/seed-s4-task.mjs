@@ -10,7 +10,7 @@
 //
 // 用法： WORLD=/path/world.json ACC=test1 node tools/seed-s4-task.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
-import { getTask, goalOf } from '../server/src/tasks.ts';
+import { getTask, goalOf } from '../server/src/modules/shared/tasks.ts';
 
 const WORLD = (process.env.WORLD ?? process.env.WORLD_FILE) ?? 'server/data/world.json';
 const ACC = process.env.ACC ?? 'test1';

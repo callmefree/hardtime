@@ -25,8 +25,8 @@
  *    （客户端只在活动开启时请求，服务端保证直接发帧也能返回结构合法数据）。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
-import { hyStateOf } from './modules/activity/halfyear.ts';
+import type { PlayerRecord } from '../../store.ts';
+import { hyStateOf } from '../activity/halfyear.ts';
 
 const SEP = String.fromCharCode(96);
 
@@ -38,7 +38,7 @@ function readTable(name: string): Row[] {
     if (name === 'HalfYearTaskData' && cache) return cache;
     let rows: Row[] = [];
     try {
-        const txt = readFileSync(new URL('../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+        const txt = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
         const lines = txt.split('\n').filter((l) => l.length > 0);
         const head = (lines[0] ?? '').split(SEP);
         rows = lines.slice(2).map((line) => {

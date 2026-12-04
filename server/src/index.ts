@@ -42,7 +42,7 @@ import {
   depositToBank, moveFrame, setBankState, withdrawFromBank,
 } from './bank.ts';
 import { getMonster, pickMonstersBy, rollAttack } from './monsters.ts';
-import { getTask, goalOf, stateProgressOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED, type TaskEnv } from './tasks.ts';
+import { getTask, goalOf, stateProgressOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED, type TaskEnv } from './modules/shared/tasks.ts';
 import { blankCardsj } from './cang.ts';
 import {
   bindSocial, blacklistIds, buildBuilder, cleanupSocial, friendApplyIds, friendIds, friendPayloadOf, onlineIds,
@@ -97,7 +97,7 @@ import { guildLogPayload, guildLongInfoPayload, guildLongReadyPayload, guildWarD
 import { cardsPayload, getCard, lvCostOf } from './cards.ts';
 import { loadFundData } from './fund.ts';
 import { springGifts, passRows } from './modules/recharge_gift/springgift.ts';
-import { signDaily, signTotal, dailyState, totalState, maxSignDay, today, qdDailyRows, qdTotalRows } from './signin.ts';
+import { signDaily, signTotal, dailyState, totalState, maxSignDay, today, qdDailyRows, qdTotalRows } from './modules/activity/signin.ts';
 import { getBox, rollBox } from './boxes.ts';
 import { getItem, healOf, buffHealOf } from './items.ts';
 import { costOf, MAX_STREN_LV, STREN_PARTS, strenBonus, strenBonusSplit, suitLvOf, nextSuitThreshold } from './modules/shared/strengthen.ts';
@@ -245,7 +245,7 @@ import {
 } from './returnactivity.ts';
 import { zqClaim, zqPassBuy, zqPassClaim, zqPassPayload, zqReset, zqSignPayload, zqtClaim, zqtGiftBuy, zqtGiftList, zqtHydTick, zqtOnKill, zqtPanel, zqtReset } from './modules/shared/zhanqian.ts';
 // 第208轮：半周年任务 1887/1888/1889（HalfYearTaskData 54 行真配置 + 事件台账）
-import { hytAdd, hytClaim, hytHydTick, hytOnAdvert, hytOnCopy, hytOnCost, hytOnGet, hytOnKill, hytOnSign, hytPanel, hytReadyRows, hytReset, hytRow } from './hytask.ts';
+import { hytAdd, hytClaim, hytHydTick, hytOnAdvert, hytOnCopy, hytOnCost, hytOnGet, hytOnKill, hytOnSign, hytPanel, hytReadyRows, hytReset, hytRow } from './modules/shared/hytask.ts';
 // 第209轮：回归活动 HuiGui 任务 1351 + 签到 1332/1333 + 领取 1335（HuiGuiActRWData 162 行真配置）
 import { hgAdd, hgClaim, hgHydTick, hgLoginPanel, hgOnCopy, hgPanel, hgRowBody, hgRowOf, hgSign, hgSignPanel, parseAwards } from './hgact.ts';
 // 第210轮：宝石系统 1961–1977（BaoShi* 14 张表；HOT-only，旧表全部空 ack）
@@ -289,7 +289,7 @@ import {
   afYuanJingGift,
 } from './modules/shared/aprilremain.ts';
 import { dgDomate, dgMaxLv, dgMingWangList, dgState, dgUpgrade } from './dashiguan.ts';
-import { qdClaim, qdInfoPayload } from './qiriqiandao.ts';
+import { qdClaim, qdInfoPayload } from './modules/activity/qiriqiandao.ts';
 // 第 154 轮：SMshopInfo 商店信息族 228/994/2031 + QDInfo 2131
 import { payload228, payload994, payload2031, fuwenRedPayload } from './smshopinfo.ts';
 import { zlShopApply } from './modules/shop/zhanlingshop.ts';
@@ -319,7 +319,7 @@ import { springPeakTaskClaim, springRankPayload } from './modules/activity/sprin
 import { sfAccepttask, sfCjbCostOf, sfCjbResp, sfCjbUnlock, sfDonateApply, sfDonateQuote, sfExchangeApply, sfExchangeCurrency, sfGiftClaim756, sfGrantKind, sfNewYearInfo, sfQuestList757, sfRechargeOf } from './modules/shared/springfest.ts';
 import { hyAddHyd, hyAddTask, hyClaim, hyPanel } from './modules/shared/springdaily.ts';
 // 第 290 轮（Slice 5）：每日任务（TaskData.type=3）台账，独立于 p.tasks，见 server/src/dailytask.ts。
-import { dailyClaim, dailyOnEvent, dailyOnKill } from './dailytask.ts';
+import { dailyClaim, dailyOnEvent, dailyOnKill } from './modules/shared/dailytask.ts';
 // 第 195 轮：追赶助力 2061–2064（TbJiaSuTaskData 35 行 + TbMeiRiGiftData 7 档，仅 HOT 有 resp）
 import { zgClaim, zgClaimGift, zgOnKill, zgOnSignin, zgPanel, zgReset, zgVisible } from './zgzl.ts';
 // 第 188 轮：战令（活跃度战令）426 面板 / 427 领取 / 430 买活跃度

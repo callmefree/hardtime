@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 
 const UNIT = process.argv.includes('--unit');
 if (UNIT) {
-  const m = await import('../server/src/qiriqiandao.ts');
+  const m = await import('../server/src/modules/activity/qiriqiandao.ts');
   const fake = { id: 'p1', qiriqiandao: undefined };
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);

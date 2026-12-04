@@ -12,7 +12,7 @@ export interface SignRow {
 }
 
 function parse(file: string): SignRow[] {
-  const text = readFileSync(new URL(`../data/config/${file}`, import.meta.url).pathname, 'utf8');
+  const text = readFileSync(new URL(`../../../data/config/${file}`, import.meta.url).pathname, 'utf8');
   const lines = text.split('\n').filter((l) => l.trim());
   const out: SignRow[] = [];
   for (const line of lines.slice(2)) {

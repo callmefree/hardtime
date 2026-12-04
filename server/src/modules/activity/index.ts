@@ -132,7 +132,7 @@ import {
 } from '../../platformactivities.ts';
 import { applyExp, attrsOf } from '../../progress.ts';
 import { blankResp, isHot } from '../../proto.ts';
-import { qdClaim, qdInfoPayload } from '../../qiriqiandao.ts';
+import { qdClaim, qdInfoPayload } from './qiriqiandao.ts';
 import {
   corraActivatePayload,
   corraCarryPayload,
@@ -162,7 +162,7 @@ import {
   signDaily,
   signTotal,
   totalState,
-} from '../../signin.ts';
+} from './signin.ts';
 import {
   sfCjbCostOf,
   sfCjbResp,

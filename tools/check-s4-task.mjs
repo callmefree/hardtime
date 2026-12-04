@@ -12,7 +12,7 @@
 import WebSocket from 'ws';
 import { readFileSync } from 'node:fs';
 import protobuf from 'protobufjs';
-import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE } from '../server/src/tasks.ts';
+import { getTask, goalOf, TASK_ACCEPTED, TASK_COMPLETE } from '../server/src/modules/shared/tasks.ts';
 
 const PORT = Number(process.env.PORT ?? 0);
 const HOST = process.env.HOST ?? '127.0.0.1';

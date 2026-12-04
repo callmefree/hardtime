@@ -29,7 +29,7 @@ import { gjCapDefaultMs, gjStart } from '../tuoguan/tuoguanstate.ts';
 import { gmAllowed, gmAuctionServerIds, gmBossStatus, gmCardCollectState, gmCommandAllow, gmDeathSnapshot, gmEquipTabValid, gmFeedbackCheck, gmFeedbackTypeValid, gmGiftCodeCheck, gmKnownCommands, gmLockToggleReq, gmMoveApply, gmMoveParse, gmNameCheck, gmNameTypeValid, gmParseCommand } from '../../gmisc.ts';
 import { hgAdd } from '../../hgact.ts';
 import { hyAddTask } from '../shared/springdaily.ts';
-import { hytAdd, hytReset } from '../../hytask.ts';
+import { hytAdd, hytReset } from '../shared/hytask.ts';
 import { isHot } from '../../proto.ts';
 import { MAX_STREN_LV, STREN_PARTS, strenBonusSplit } from '../shared/strengthen.ts';
 import { mhClaimPre, mhCleanPayload, mhMotaPayload, mhPreOnePayload, mhPrePayload } from '../../mainuihand.ts';

@@ -14,7 +14,7 @@
 // （已删除「首个访问按 doneTasks 完成数种子化」——doneTasks 是全量历史、跨日不清，
 //   会让面板首访虚高且过夜不归零；官服反证：TH002 已 1200/1200 而 dayHyd 仍 0。）
 import fs from 'node:fs';
-import { dailyMsToReset, dailyPanelRows } from '../../dailytask.ts';
+import { dailyMsToReset, dailyPanelRows } from './dailytask.ts';
 
 const SEP = '\u0060';
 const tableCache: Record<string, string[][]> = {};
