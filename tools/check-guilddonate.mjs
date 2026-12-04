@@ -15,7 +15,7 @@
 //   ⑦ TH008 联动：'donate' 事件键必须命中 TH008（服务端 dailyPush(ctx,'donate') 依赖它）。
 //
 // 用法：node --experimental-strip-types tools/check-guilddonate.mjs --unit
-import { donateDayOf, donateRowOf, donateRows, familyMaxMoney, guildDonate } from '../server/src/guild.ts';
+import { donateDayOf, donateRowOf, donateRows, familyMaxMoney, guildDonate } from '../server/src/modules/guild/guild.ts';
 import { dailyDefs, dailyOnEvent } from '../server/src/dailytask.ts';
 
 const fails = [];

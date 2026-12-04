@@ -91,7 +91,7 @@ import {
 } from '../fubenroom.ts';
 import { fsBody } from '../fubenstat.ts';
 import { gmSweepCheck } from '../gmisc.ts';
-import { glDmgOf, glSceneOfMap } from '../guildlong.ts';
+import { glDmgOf, glSceneOfMap } from './guild/guildlong.ts';
 import {
   hjEnter,
   hjInfoPayload,

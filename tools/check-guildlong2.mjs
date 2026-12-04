@@ -31,7 +31,7 @@ const buffRows = (() => {
 })();
 
 if (UNIT) {
-  const L = await import('../server/src/guildlong.ts');
+  const L = await import('../server/src/modules/guild/guildlong.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   L.glReset();

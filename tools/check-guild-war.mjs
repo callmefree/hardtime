@@ -19,7 +19,7 @@ const UNIT = process.argv.includes('--unit');
 
 // ---- 纯逻辑单测 ----
 if (UNIT) {
-  const G = await import('../server/src/guildwar.ts');
+  const G = await import('../server/src/modules/guild/guildwar.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
 

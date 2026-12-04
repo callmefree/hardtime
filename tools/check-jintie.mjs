@@ -32,7 +32,7 @@ const fakeConsume = (p) => (need) => {
 };
 
 if (UNIT) {
-  const { jtRows, jtRowOf, jtStateOf, jtOwnedOf, jtRemainOf, myJinTieListPayload, jinTieListPayload, jtSend, jtInfoPayload } = await import('../server/src/guildjintie.ts');
+  const { jtRows, jtRowOf, jtStateOf, jtOwnedOf, jtRemainOf, myJinTieListPayload, jinTieListPayload, jtSend, jtInfoPayload } = await import('../server/src/modules/guild/guildjintie.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const rows = jtRows();
@@ -114,7 +114,7 @@ const msgmap = JSON.parse(readFileSync(DIR + 'msgmap.json', 'utf8'));
 const world = JSON.parse(readFileSync(WORLD, 'utf8'));
 const hero = world.players.find((p) => p.accountId === 'test1');
 if (!hero) { console.log('FAIL jintie (missing test1 in ' + WORLD + ')'); process.exit(1); }
-const { jtRows } = await import('../server/src/guildjintie.ts');
+const { jtRows } = await import('../server/src/modules/guild/guildjintie.ts');
 const jtRowsAll = jtRows();
 const owned = (hero.items ?? []).reduce((acc, it) => {
   const t = String(it.tempId ?? '');

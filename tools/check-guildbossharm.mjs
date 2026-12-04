@@ -16,7 +16,7 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const gb = await import('../server/src/guildbossharm.ts');
+  const gb = await import('../server/src/modules/guild/guildbossharm.ts');
   const ap = await import('../server/src/actplay.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);

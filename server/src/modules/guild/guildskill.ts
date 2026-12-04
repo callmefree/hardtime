@@ -23,7 +23,7 @@
 import { readFileSync } from 'node:fs';
 
 const SEP = '\u0060';
-const CONFIG_DIR = new URL('../data/config/', import.meta.url);
+const CONFIG_DIR = new URL('../../../data/config/', import.meta.url);
 
 export interface GsTable {
   head: string[];

@@ -15,8 +15,8 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const U = await import('../server/src/guildult.ts');
-  const L = await import('../server/src/guildlong.ts');
+  const U = await import('../server/src/modules/guild/guildult.ts');
+  const L = await import('../server/src/modules/guild/guildlong.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   L.glReset();

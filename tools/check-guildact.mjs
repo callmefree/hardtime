@@ -27,7 +27,7 @@ if (!UNIT) {
   process.exit(0);
 }
 
-const M = await import('../server/src/guildact.ts');
+const M = await import('../server/src/modules/guild/guildact.ts');
 const checks = [];
 const ck = (n, c) => checks.push([n, !!c]);
 

@@ -7,7 +7,7 @@
  * - world.save() 会把 canon 序列化进每个成员的 guild 字段，重启后 rechain 再合并（内容恒等）。
  * 纯逻辑模块：只依赖 store.ts / guild.ts 的类型与 memberOfPlayer，不 import index.ts，避免循环依赖。
  */
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from '../../store.ts';
 import { memberOfPlayer, type GuildMember } from './guild.ts';
 
 type PGuild = NonNullable<PlayerRecord['guild']>;

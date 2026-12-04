@@ -10,7 +10,7 @@
  *   274（无请求体）→ BangPaiBossListResp{bossInfo[BangPaiBossInfo]}
  */
 import { readFileSync } from 'node:fs';
-import type { ItemRecord, PlayerRecord } from './store.ts';
+import type { ItemRecord, PlayerRecord } from '../../store.ts';
 import { gsFamilyConst } from './guildskill.ts';
 
 export interface GuildMember {
@@ -141,7 +141,7 @@ let DN_ROWS: DonateRow[] | null = null;
 export function donateRows(): DonateRow[] {
   if (DN_ROWS) return DN_ROWS;
   let txt = '';
-  try { txt = readFileSync(new URL('../data/config/Familydonateitem.txt', import.meta.url), 'utf8'); } catch { DN_ROWS = []; return DN_ROWS; }
+  try { txt = readFileSync(new URL('../../../data/config/Familydonateitem.txt', import.meta.url), 'utf8'); } catch { DN_ROWS = []; return DN_ROWS; }
   DN_ROWS = txt.replace(/\r\n/g, '\n').split('\n').filter((x) => x.length).slice(2)
     .map((line) => {
       const c = line.split(DN_SEP);
@@ -233,7 +233,7 @@ export function familyUpRows(): FamilyUpLvRow[] {
   if (FUL_ROWS) return FUL_ROWS;
   const SEP = String.fromCharCode(96);
   let txt = '';
-  try { txt = readFileSync(new URL('../data/config/FamilyUpLv.txt', import.meta.url), 'utf8'); } catch { FUL_ROWS = []; return FUL_ROWS; }
+  try { txt = readFileSync(new URL('../../../data/config/FamilyUpLv.txt', import.meta.url), 'utf8'); } catch { FUL_ROWS = []; return FUL_ROWS; }
   FUL_ROWS = txt.split(/\r?\n/)
     .filter((x) => x.length)
     .slice(2)

@@ -43,7 +43,7 @@
 //   ⑤ 2003/2023 挂在 2000 攻城上（扣 aliveMaxHp*deductAliveHp 显示建筑掉血 + 播炸弹），
 //      仍然没有真正的建筑易主结算（1988 只下发一次，归属取自台账）。
 import type { PlayerRecord } from './store.ts';
-import { gmConst } from './guildmine.ts';
+import { gmConst } from './modules/guild/guildmine.ts';
 import {
   hexStateOf,
   hexCommonInfoPayload,

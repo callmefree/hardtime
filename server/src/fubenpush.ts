@@ -27,7 +27,7 @@ import { ffPicksOfRow, teamFubenIds, type FfAllocState, type FfAllocPick } from 
 import { fwIsTeamMap, fwRewardItems, fwSettlePayload } from './fubenewai.ts';
 import { getItem } from './items.ts';
 import { fubenRowOf } from './copyscene.ts';
-import { gbHarmOf } from './guildbossharm.ts';
+import { gbHarmOf } from './modules/guild/guildbossharm.ts';
 import { isHot } from './proto.ts';
 import { groupInfoOf, roomPayload, type RoomState } from './rooms.ts';
 import { playerMsgOf, viewPlayerOf } from './playerview.ts';

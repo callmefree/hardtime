@@ -40,7 +40,7 @@
 //   ② 死亡/复活由战斗结算驱动，本轮没有 CombatLog 结算，deathCount/reliveEndTime 恒 0，2009 it:1 只做清零；
 //   ③ 体力 regen 是本地模型（6 秒 1 点、上限 aliveMaxHp），官方体力恢复曲线未在配置表中给出。
 import type { PlayerRecord } from './store.ts';
-import { gmConst } from './guildmine.ts';
+import { gmConst } from './modules/guild/guildmine.ts';
 
 export interface HexMark {
   markId: string;

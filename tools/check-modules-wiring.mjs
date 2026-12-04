@@ -33,11 +33,22 @@ function stripLiterals(text) {
 
 const modDir = path.join(SRC, "modules");
 if (!fs.existsSync(modDir)) { console.log("MODULE_WIRING_OK modules=0"); process.exit(0); }
-const files = fs.readdirSync(modDir).filter((f) => f.endsWith(".ts")).sort();
+// r330 Batch 6A：模块目录化后，一个模块 = modules/<名>/index.ts（尚未目录化的仍是 modules/<名>.ts）。
+// 只认「模块入口文件」，同目录下的领域逻辑文件不参与本门禁（口径与目录化前一致：14 个模块）。
+const units = [];
+for (const e of fs.readdirSync(modDir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+  if (e.isDirectory()) {
+    const idx = path.join(modDir, e.name, "index.ts");
+    if (fs.existsSync(idx)) units.push({ label: e.name + "/index.ts", file: idx });
+  } else if (e.name.endsWith(".ts")) {
+    units.push({ label: e.name, file: path.join(modDir, e.name) });
+  }
+}
 const problems = [];
 let total = 0;
-for (const f of files) {
-  const src = fs.readFileSync(path.join(modDir, f), "utf8");
+for (const u of units) {
+  const f = u.label;
+  const src = fs.readFileSync(u.file, "utf8");
   const imported = new Set();
   for (const m of src.matchAll(/^import\s+(?:type\s+)?\{([\s\S]*?)\}\s*from/gm)) for (const raw of m[1].split(",")) { const t = raw.trim(); if (t) imported.add(t.split(/\s+as\s+/).pop().trim()); }
   const bound = new Set([...src.matchAll(/^let ([A-Za-z_$][A-Za-z0-9_$]*) = null as unknown as ServerDeps\[/gm)].map((m) => m[1]));

@@ -15,7 +15,7 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const { gmBattleLogPayload, gmEndPayload } = await import('../server/src/guildminehex.ts');
+  const { gmBattleLogPayload, gmEndPayload } = await import('../server/src/modules/guild/guildminehex.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const fake = { id: 'p1', accountId: 'acc1', name: '测试', lv: 10, vocation: 1, sex: 0, skills: [], items: [], cards: {}, mounts: [], guild: { id: 'g1', name: '测试公会', lv: 12 } };

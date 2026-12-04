@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 const UNIT = process.argv.includes('--unit');
 
 if (UNIT) {
-  const M = await import('../server/src/guildlong.ts');
+  const M = await import('../server/src/modules/guild/guildlong.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const vp = (id) => ({ playerMsg: { id, name: 'n-' + id, lv: 30, vocation: 1, race: 1, sex: 1, zhanli: 1600, serverId: 's1' } });

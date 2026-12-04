@@ -5,14 +5,14 @@
 // 迁移纪律：处理器体逐字搬运（共享能力经 register 注入、沿用原符号名），逻辑/数值/发包顺序未动。
 // 依赖方向：modules -> core <- index；本文件不 import index.ts，共享能力由 registerGuildHandlers(deps) 注入。
 // 导出名不叫 registerGuild：index.ts 已经从 guildsync.ts 引入了同名函数（会重复声明）。
-import { type Handler } from '../core/types.ts';
-import type { ServerDeps } from '../core/deps.ts';
-import { registerHandlers } from '../core/router.ts';
-import { b4CorssServerIdsRes } from '../b4misc.ts';
-import { firstFreeSlot } from '../bagslot.ts';
-import { bfSceneActorOf } from '../bfscene.ts';
-import { ATT } from '../core/attrs.ts';
-import { fbFreeConsume } from '../fbfree.ts';
+import { type Handler } from '../../core/types.ts';
+import type { ServerDeps } from '../../core/deps.ts';
+import { registerHandlers } from '../../core/router.ts';
+import { b4CorssServerIdsRes } from '../../b4misc.ts';
+import { firstFreeSlot } from '../../bagslot.ts';
+import { bfSceneActorOf } from '../../bfscene.ts';
+import { ATT } from '../../core/attrs.ts';
+import { fbFreeConsume } from '../../fbfree.ts';
 import {
   addGuildLog,
   donateDayOf,
@@ -22,7 +22,7 @@ import {
   guildUpLv,
   memberBuilder,
   newGuild,
-} from '../guild.ts';
+} from './guild.ts';
 import {
   ga1119Apply,
   ga1123Apply,
@@ -30,7 +30,7 @@ import {
   ga187Check,
   ga187NormalizeReq,
   ga187Resp,
-} from '../guildact.ts';
+} from './guildact.ts';
 import {
   gbAward,
   gbBox,
@@ -38,26 +38,26 @@ import {
   gbListBody,
   gbMapState,
   gbSummon,
-} from '../guildboss.ts';
+} from './guildboss.ts';
 import {
   gbAccBody,
   gbLogBody,
   gbMapIdOf,
   gbRankBody,
-} from '../guildbossharm.ts';
+} from './guildbossharm.ts';
 import {
   guildLogPayload,
   guildLongInfoPayload,
   guildLongReadyPayload,
   guildWarDetailPayload,
-} from '../guildinfo.ts';
+} from './guildinfo.ts';
 import {
   jinTieListPayload,
   jtInfoPayload,
   jtRowOf,
   jtSend,
   myJinTieListPayload,
-} from '../guildjintie.ts';
+} from './guildjintie.ts';
 import {
   glBuffInfoPayload,
   glBuffUp,
@@ -67,7 +67,7 @@ import {
   glRoomListPayload,
   glRoomOf,
   glSetPartnerProgram,
-} from '../guildlong.ts';
+} from './guildlong.ts';
 import {
   gmBuildCtx,
   gmCancelSign,
@@ -85,10 +85,10 @@ import {
   gmSignupPlayersPayload,
   gmSkillsPayload,
   gmWeekMapId,
-} from '../guildmine.ts';
-import { gmBattleLogPayload, gmEndPayload } from '../guildminehex.ts';
-import { guildMoTaLogPayload } from '../guildmotamore.ts';
-import { motaHarmGuildRankPayload, motaHarmPlayerRankPayload } from '../guildmotarank.ts';
+} from './guildmine.ts';
+import { gmBattleLogPayload, gmEndPayload } from './guildminehex.ts';
+import { guildMoTaLogPayload } from './guildmotamore.ts';
+import { motaHarmGuildRankPayload, motaHarmPlayerRankPayload } from './guildmotarank.ts';
 import {
   gsCreateGate,
   gsGradePayload,
@@ -100,7 +100,7 @@ import {
   gsSkillKnown,
   gsSkillUpPayload,
   gsSkillUpgradePlan,
-} from '../guildskill.ts';
+} from './guildskill.ts';
 import {
   allGuilds,
   applyToGuild,
@@ -112,7 +112,7 @@ import {
   guildPeers,
   quitGuild,
   registerGuild,
-} from '../guildsync.ts';
+} from './guildsync.ts';
 import {
   ultBossInfoPayload,
   ultBuffPayload,
@@ -124,7 +124,7 @@ import {
   ultReady,
   ultRoomListPayload,
   ultSkillProgram,
-} from '../guildult.ts';
+} from './guildult.ts';
 import {
   gwAccPayload,
   gwActivityPayload,
@@ -159,7 +159,7 @@ import {
   gwTeamsOf,
   gwTick,
   gwUnassignLane,
-} from '../guildwar.ts';
+} from './guildwar.ts';
 import {
   hexAction,
   hexBattleStart,
@@ -170,14 +170,14 @@ import {
   hexMarkOp,
   hexSelectSkill,
   hexSkillPayload,
-} from '../hexfield.ts';
+} from '../../hexfield.ts';
 import {
   hexBattleLogPayload,
   hexBuzhenSave,
   hexMoveStart,
   hexPartnersPayload,
   hexSpeedUp,
-} from '../hexmove.ts';
+} from '../../hexmove.ts';
 import {
   hexArrivalPayload,
   hexBombPayload,
@@ -186,14 +186,14 @@ import {
   hexLeavePayload,
   hexLogPayload,
   hexPlayerInfoPayload,
-} from '../hexpush.ts';
-import { getMap } from '../maps.ts';
-import { motaTargetPayload } from '../mota.ts';
-import { viewPlayerOf, zhanliOf } from '../playerview.ts';
-import { isHot } from '../proto.ts';
-import { ssGuildInvitesOf } from '../socialstate.ts';
-import { type PlayerRecord } from '../store.ts';
-import { lmFlagValidate } from '../tbcminigame.ts';
+} from '../../hexpush.ts';
+import { getMap } from '../../maps.ts';
+import { motaTargetPayload } from '../../mota.ts';
+import { viewPlayerOf, zhanliOf } from '../../playerview.ts';
+import { isHot } from '../../proto.ts';
+import { ssGuildInvitesOf } from '../../socialstate.ts';
+import { type PlayerRecord } from '../../store.ts';
+import { lmFlagValidate } from '../../tbcminigame.ts';
 import {
   ztClaimCard,
   ztClaimTask,
@@ -201,7 +201,7 @@ import {
   ztRewardPayload,
   ztRoleListPayload,
   ztSummary,
-} from '../zhantuan.ts';
+} from '../../zhantuan.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
 let ackCode = null as unknown as ServerDeps['ackCode'];

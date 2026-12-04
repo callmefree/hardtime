@@ -17,7 +17,7 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const { jinTieListPayload, myJinTieListPayload } = await import('../server/src/guildjintie.ts');
+  const { jinTieListPayload, myJinTieListPayload } = await import('../server/src/modules/guild/guildjintie.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const p = jinTieListPayload();

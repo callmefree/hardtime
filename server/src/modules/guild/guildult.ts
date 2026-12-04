@@ -30,8 +30,8 @@
  */
 import { readFileSync } from 'node:fs';
 import { glBuffRows, glCfg, glEnsureRoom, glRoomOf, type GlBuffRow, type GlRoom } from './guildlong.ts';
-import { playerMsgOf, viewPlayerOf } from './playerview.ts';
-import type { PlayerRecord } from './store.ts';
+import { playerMsgOf, viewPlayerOf } from '../../playerview.ts';
+import type { PlayerRecord } from '../../store.ts';
 
 const SEP = String.fromCharCode(96);
 
@@ -45,7 +45,7 @@ const tableCache = new Map<string, Table>();
 function table(name: string): Table {
   const hit = tableCache.get(name);
   if (hit) return hit;
-  const raw = readFileSync(new URL('../data/config/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const raw = readFileSync(new URL('../../../data/config/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const lines = raw.split('\n').filter((l) => l.length > 0);
   const t = { head: (lines[0] ?? '').split(SEP), rows: lines.slice(2).map((l) => l.split(SEP)) };
   tableCache.set(name, t);

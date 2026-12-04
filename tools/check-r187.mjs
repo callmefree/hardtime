@@ -23,9 +23,9 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const G = await import('../server/src/guildinfo.ts');
-  const GL = await import('../server/src/guildlong.ts');
-  const GW = await import('../server/src/guildwar.ts');
+  const G = await import('../server/src/modules/guild/guildinfo.ts');
+  const GL = await import('../server/src/modules/guild/guildlong.ts');
+  const GW = await import('../server/src/modules/guild/guildwar.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const mk = (over = {}) => ({ id: 'pm1', accountId: 'test1', name: '.r187', lv: 50, zhanli: 123456, vocation: 1, gold: 0, money: 0, items: [], partners: [], equips: [], skills: [], tasks: {}, bag: {}, ...over });

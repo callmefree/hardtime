@@ -22,9 +22,9 @@
  *   时结算整轮 → 休战(truce,2)（战报/宝库/上届结果在此期可读）。休战 24h 后回到报名。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
-import { playerMsgOf, viewPlayerOf, zhanliOf } from './playerview.ts';
-import { clCombatLogListOf } from './combatlog.ts';
+import type { PlayerRecord } from '../../store.ts';
+import { playerMsgOf, viewPlayerOf, zhanliOf } from '../../playerview.ts';
+import { clCombatLogListOf } from '../../combatlog.ts';
 
 export const GW_SIGN = 0;
 export const GW_BATTLE = 1;
@@ -41,7 +41,7 @@ const GW_BATTLE_MS = 2 * 3600e3;
 const GW_TRUCE_MS = 24 * 3600e3;
 
 function readTable(name: string): string[][] {
-  const text = readFileSync(new URL('../data/config/' + name, import.meta.url).pathname, 'utf8').replace(/\r\n/g, '\n');
+  const text = readFileSync(new URL('../../../data/config/' + name, import.meta.url).pathname, 'utf8').replace(/\r\n/g, '\n');
   return text.split('\n').filter((l) => l.trim()).slice(2).map((l) => l.split(SEP));
 }
 

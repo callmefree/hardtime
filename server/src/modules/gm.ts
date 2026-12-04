@@ -21,7 +21,7 @@ import { dreamPanelPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } fro
 import { equipUseBags, zhanliOf } from '../playerview.ts';
 import { fbFreeGrant } from '../fbfree.ts';
 import { firstFreeSlot } from '../bagslot.ts';
-import { gbDamage, gbFund, gbJx, gbReset } from '../guildboss.ts';
+import { gbDamage, gbFund, gbJx, gbReset } from './guild/guildboss.ts';
 import { getEquip, isEquipId } from '../equips.ts';
 import { getItem } from '../items.ts';
 import { getMonster } from '../monsters.ts';

@@ -19,7 +19,7 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const U = await import('../server/src/guildsync.ts');
+  const U = await import('../server/src/modules/guild/guildsync.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const A = { connId: 1, player: { id: 'pA', name: 'A', lv: 50, vocation: 1, guild: undefined }, send() {}, log() {} };

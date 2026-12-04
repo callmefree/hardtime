@@ -54,15 +54,20 @@ ok('itemEntry 食物 currIndexX=5', itemEntry({ bag: 0, slot: 18, tempId: 'I0050
 
 // ---------------- B) 源码守卫（防再写回稠密下标 / 少带 tar） ----------------
 const SRC = 'server/src/';
-const files = readdirSync(SRC).filter((f) => f.endsWith('.ts'));
-const text = new Map(files.map((f) => [f, readFileSync(SRC + f, 'utf8')]));
 // r324 S1：handler 已按模块搬到 server/src/modules/，源码守卫必须把模块一并扫描，
 // 否则「C2S_51/52 走 firstFreeSlot(4)」「登录走 slotViewOf」这类断言会因为代码搬走而假红。
-for (const f of readdirSync(SRC + 'modules').filter((x) => x.endsWith('.ts')).sort()) {
-  if (files.includes('modules/' + f)) continue;
-  files.push('modules/' + f);
-  text.set('modules/' + f, readFileSync(SRC + 'modules/' + f, 'utf8'));
-}
+// r330 Batch 6A：模块已目录化（modules/<域>/index.ts + 同域逻辑文件），平铺扫描会静默失明，
+// 改为递归遍历 server/src（口径与 tools/lib/server-src.mjs 一致）。
+const files = [];
+(function walk(dir, rel) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const r = rel ? rel + '/' + e.name : e.name;
+    if (e.isDirectory()) walk(dir + e.name + '/', r);
+    else if (e.name.endsWith('.ts')) files.push(r);
+  }
+})(SRC, '');
+files.sort();
+const text = new Map(files.map((f) => [f, readFileSync(SRC + f, 'utf8')]));
 const idx = [...text.values()].join('\n');
 const forbidden = [
   ['const slot = p.items.length', 'p.items.length 当 bag0 格子号'],

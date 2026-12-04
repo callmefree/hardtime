@@ -8,8 +8,8 @@
 import { type Handler } from '../core/types.ts';
 import type { ServerDeps } from '../core/deps.ts';
 import { registerHandlers } from '../core/router.ts';
-import { addGuildLog, memberBuilder } from '../guild.ts';
-import { approveIntoGuild } from '../guildsync.ts';
+import { addGuildLog, memberBuilder } from './guild/guild.ts';
+import { approveIntoGuild } from './guild/guildsync.ts';
 import { blacklistIds, buildBuilder, friendApplyIds, friendIds, friendPayloadOf, onlineIds, pushFriendApply, takeFriendApply } from '../social.ts';
 import { blankResp, isHot } from '../proto.ts';
 import { CHAT, chatRecipients } from '../chat.ts';

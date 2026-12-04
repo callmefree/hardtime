@@ -12,7 +12,7 @@ import { registerShop } from './modules/shop.ts';
 import { registerBlacksmith } from './modules/blacksmith.ts';
 import { registerSkillTalent } from './modules/skill_talent.ts';
 import { registerBagEquip } from './modules/bag_equip.ts';
-import { registerGuildHandlers } from './modules/guild.ts';
+import { registerGuildHandlers } from './modules/guild/index.ts';
 import { registerRechargeGift } from './modules/recharge_gift.ts';
 import { registerActivity } from './modules/activity.ts';
 import { registerTask } from './modules/task.ts';
@@ -92,8 +92,8 @@ import {
   type MonsterState, type SceneDrop, type SceneInstance, type SceneTier,
 } from './scene.ts';
 import { rollDrops } from './drops.ts';
-import { addGuildLog, donateDayOf, donateRowOf, guildDonate, guildInfoPayload, guildUpLv, memberBuilder, newGuild } from './guild.ts';
-import { guildLogPayload, guildLongInfoPayload, guildLongReadyPayload, guildWarDetailPayload } from './guildinfo.ts';
+import { addGuildLog, donateDayOf, donateRowOf, guildDonate, guildInfoPayload, guildUpLv, memberBuilder, newGuild } from './modules/guild/guild.ts';
+import { guildLogPayload, guildLongInfoPayload, guildLongReadyPayload, guildWarDetailPayload } from './modules/guild/guildinfo.ts';
 import { cardsPayload, getCard, lvCostOf } from './cards.ts';
 import { loadFundData } from './fund.ts';
 import { springGifts, passRows } from './springgift.ts';
@@ -116,8 +116,8 @@ import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload,
 import { roomPeers } from './roomsync.ts';
 import { auctionPeers } from './auctionsync.ts';
 import { arenaRankBody, arenaRankOfficialBody, arenaRankPeers } from './arenarank.ts';
-import { rechainGuilds, sanitizeLegacyGuilds, registerGuild, findGuild, allGuilds, dropGuild, guildPeers, guildListBody, applyToGuild, cancelApply, approveIntoGuild, quitGuild } from './guildsync.ts';
-import { gsCreateGate, gsGradePayload, gsGradePlan, gsInviteAnswer, gsOneKeyPick, gsOneKeyThresholdOf, gsNameCheck, gsSkillKnown, gsSkillUpPayload, gsSkillUpgradePlan } from './guildskill.ts';
+import { rechainGuilds, sanitizeLegacyGuilds, registerGuild, findGuild, allGuilds, dropGuild, guildPeers, guildListBody, applyToGuild, cancelApply, approveIntoGuild, quitGuild } from './modules/guild/guildsync.ts';
+import { gsCreateGate, gsGradePayload, gsGradePlan, gsInviteAnswer, gsOneKeyPick, gsOneKeyThresholdOf, gsNameCheck, gsSkillKnown, gsSkillUpPayload, gsSkillUpgradePlan } from './modules/guild/guildskill.ts';
 import { setChallenge, takeChallenge, peekChallenge, pvpPreviewWin, resolveDuel, challengeLogFor, arenaStatusFor, shengyaFor, claimMilestone, claimShengya, buyChallenge, arenaRewardList, duelArchiveOf, pvpSignUp } from './arenapvp.ts';
 import {
   gwAccPayload, gwActivityPayload, gwAssignLane, gwAutoAllocate, gwBattleFieldPayload, gwBattleLogPayload,
@@ -125,10 +125,10 @@ import {
   gwGuildRankPayload, gwJoinPayload, gwLaneSlots, gwLeaderArrayPayload, gwMaybeStartBattle, gwOpenBox,
   gwPartnersPayload, gwPlayerArrayPayload, gwRankOfScore, gwRankPayload, gwRemoveFromTeam, gwResultPayload,
   gwRoster, gwServerPayload, gwSetTeamSlot, gwSign, gwStateOf, gwTeamsOf, gwTick, gwUnassignLane,
-} from './guildwar.ts';
+} from './modules/guild/guildwar.ts';
 import {
   ga1119Apply, ga1123Apply, ga1123Resp, ga187Check, ga187NormalizeReq, ga187Resp,
-} from './guildact.ts';
+} from './modules/guild/guildact.ts';
 import {
   motaActivityPayload, motaBossPayload, motaBroadcastPayload, motaEmptyState, motaKillRankPayload,
   motaApply, motaApplyIds, motaMemberView, motaPlayerInfoPayload, motaPosPayload, motaSettlePayload,
@@ -137,14 +137,14 @@ import {
   MOTA_REST, MOTA_SIGN, MOTA_MATCH, motaRankOf, motaPromotePayload, type MotaPeer, type MotaState,
   isMoTaMap, motaPreHurtAdd, motaPreHurtPayload, motaPreHurtTouch, mtGateFubenMapId,
 } from './mota.ts';
-import { motaHarmGuildRankPayload, motaHarmPlayerRankPayload } from './guildmotarank.ts';
+import { motaHarmGuildRankPayload, motaHarmPlayerRankPayload } from './modules/guild/guildmotarank.ts';
 // 第 170 轮：木桩伤害统计 1080（MzHarmInfo，复用 fubenroom 的木桩队态）
 import { mzStatPayload, vocationSkillIds } from './mzstat.ts';
 import { pmAlipayClub825, pmCrossLogin41, pmHwPaySign822, pmRechargeOrder474, pmSpringBigPrize739, pmWxClub775, pmWxSignature821 } from './paymisc.ts';
 import { RC_GIFT_VER, rcApply, rcClaimSlot, rcGiftBuy, rcGiftListPayload, rcGiftRow, rcSignClaim, rcSignPayload, rcSlotsOf, rcStateOf, rcTotalClaim, rcTotalPayload, rcUsedIds } from './recharge.ts';
 // 第 145 轮：帮派 Boss 伤害榜/战报/详情（276 / 281，275 复用同一合成器）+ 活动小游戏与广告回执
-import { gbAccBody, gbLogBody, gbMapIdOf, gbRankBody } from './guildbossharm.ts';
-import { gbAddDamage, gbAward, gbBox, gbDamage, gbEnterGate, gbFund, gbJx, gbListBody, gbMapState, gbReset, gbRowOfMap, gbRungsUnlocked, gbSummon } from './guildboss.ts';
+import { gbAccBody, gbLogBody, gbMapIdOf, gbRankBody } from './modules/guild/guildbossharm.ts';
+import { gbAddDamage, gbAward, gbBox, gbDamage, gbEnterGate, gbFund, gbJx, gbListBody, gbMapState, gbReset, gbRowOfMap, gbRungsUnlocked, gbSummon } from './modules/guild/guildboss.ts';
 import { actFubenSpawns, isActFuBen } from './actfuben.ts';
 // 第 260 轮：主线剧情战斗（jq1001 诺克蒂丝）——血线对白纯函数 + 剧本刷怪点
 import { PLOT_MAP, PLOT_SCRIPT, plotBossOf, plotCrossed, plotSpawns } from './plot.ts';
@@ -158,17 +158,17 @@ import { yjClaim, yjReset, yjSnapshot, yjTaskRowOf } from './yuanjing.ts';
 import { collectExists, gateForMap, gateSpawn, isGateCollect } from './tbcgate.ts';
 import { adFinished, adPlayStatus, fishFinish, fishStart, guiNaFinish, guiNaStart } from './actplay.ts';
 import { adClaim, adRemaining, adRowsForLevel } from './adlw.ts';
-import { guildMoTaLogPayload } from './guildmotamore.ts';
+import { guildMoTaLogPayload } from './modules/guild/guildmotamore.ts';
 import {
   glAddPartner, glBuffInfoPayload, glBuffPayload, glBuffUp, glCfg, glEmptyRoom, glEnsureRoom, glKick,
   glKickPartner, glJoin, glQuit, glRankPayload, glReady, glRoomId, glRoomListPayload, glRoomOf, glRoomPayload,
   glSetPartnerProgram, glStart, glTeamPlayers, type GlScene,
   glDmgAdd, glDmgOf, glDmgReset, glSceneOfMap,
-} from './guildlong.ts';
+} from './modules/guild/guildlong.ts';
 import {
   ultBossInfoPayload, ultBuffPayload, ultBuffRecordPayload, ultBuffUp, ultClaim, ultLeftMs,
   ultRankPayload, ultReady, ultRoomListPayload, ultSkillProgram,
-} from './guildult.ts';
+} from './modules/guild/guildult.ts';
 import {
   zlClaim, zlHunStarUp, zlHunUp, zlInfoPayload, zlLoginCardsj, zlPayload, zlRewards,
   zlShengHua, zlSjListPayload, zlSkillInfoPayload, zlSkillSlotsPayload, zlSkillUp, zlSkillWear,
@@ -364,7 +364,7 @@ import {
   zunxiangPayload,
 } from './wyhd.ts';
 import { missRewardsPayload, updateTreasurePayload } from './treasure.ts';
-import { jinTieListPayload, myJinTieListPayload, jtInfoPayload, jtRowOf, jtSend } from './guildjintie.ts';
+import { jinTieListPayload, myJinTieListPayload, jtInfoPayload, jtRowOf, jtSend } from './modules/guild/guildjintie.ts';
 import { introPayload, loginPushes, markConfirm, panelPush } from './jobskin.ts';
 // 第 189 轮 Batch-A6：活动/充值方向纯 S2C（1575/1580/1584/1586 已接；475/478/479/1612/1703/1761/1864/1889/1908 只留构造器不接假事件）
 import {
@@ -388,8 +388,8 @@ import {
   gmBuildCtx, gmCancelSign, gmClaimHof, gmHofPayload, gmInfoPayload, gmMonthActive, gmMonthMapId,
   gmPlayerRankPayload, gmRankPayload, gmSchedulePayload, gmSeasons, gmSeasonListPayload, gmSign,
   gmSignupPlayersPayload, gmSkillsPayload, gmWeekMapId,
-} from './guildmine.ts';
-import { gmBattleLogPayload, gmEndPayload } from './guildminehex.ts';
+} from './modules/guild/guildmine.ts';
+import { gmBattleLogPayload, gmEndPayload } from './modules/guild/guildminehex.ts';
 import {
   hexAction,
   hexBattleStart,

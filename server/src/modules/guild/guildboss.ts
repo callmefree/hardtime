@@ -47,7 +47,7 @@
  *  ⑥ 单连接/单实例：`ctx.monsters` 是 per-connection，多人共享 Boss 实体不在本轮（属 r319 联机主干）。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from '../../store.ts';
 import { gbHarmFor } from './guildbossharm.ts';
 import { gmWeekOf } from './guildmine.ts';
 
@@ -73,7 +73,7 @@ export interface GbRow {
 const ROW_CACHE: { rows: GbRow[] | null } = { rows: null };
 
 function readTable(name: string): string[][] {
-  const txt = readFileSync(new URL('../../server/data/config/' + name + '.txt', import.meta.url), 'utf8');
+  const txt = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8');
   const lines = txt.split(/\r?\n/).filter((x) => x.length > 0);
   if (lines.length < 2) return [];
   const head = lines[0].split('`');

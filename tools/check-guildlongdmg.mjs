@@ -1,7 +1,7 @@
 // tools/check-guildlongdmg.mjs - 第 207 轮：公会龙 / 终极 Boss 伤害飘字 1640 / 1820 单测
 // 用法：node --experimental-strip-types tools/check-guildlongdmg.mjs --unit
 // 口径：伤害台账只累加真实 C2S_111 的实际扣血；地图归属只看配置里的 mapId（fns004/fns003 → long，fbp006 → ult）。
-import { glCfg, glDmgAdd, glDmgOf, glDmgReset, glDmgResetAll, glSceneOfMap } from '../server/src/guildlong.ts';
+import { glCfg, glDmgAdd, glDmgOf, glDmgReset, glDmgResetAll, glSceneOfMap } from '../server/src/modules/guild/guildlong.ts';
 
 const checks = [];
 const ck = (n, c) => checks.push([n, !!c]);

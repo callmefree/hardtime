@@ -45,13 +45,13 @@
  *  - 1123 只记录玩家选择，不改 gwState 的布阵/战报；真正开战仍走 1104/1109。
  */
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord } from '../../store.ts';
 
 const SEP = "`";
 /** 表名可带可不带 .txt（调用方习惯写全名），这里统一去掉后缀再拼路径。 */
 function tblPath(name: string): URL {
   const base = String(name ?? '').replace(/\.txt$/i, '');
-  return new URL('../data/config/' + base + '.txt', import.meta.url);
+  return new URL('../../../data/config/' + base + '.txt', import.meta.url);
 }
 type Row = Record<string, string>;
 const rowsCache = new Map<string, Row[]>();

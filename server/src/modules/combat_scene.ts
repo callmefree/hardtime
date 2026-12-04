@@ -85,8 +85,8 @@ import {
   gbListBody,
   gbRowOfMap,
   gbRungsUnlocked,
-} from '../guildboss.ts';
-import { glDmgAdd, glSceneOfMap } from '../guildlong.ts';
+} from './guild/guildboss.ts';
+import { glDmgAdd, glSceneOfMap } from './guild/guildlong.ts';
 import { getMap } from '../maps.ts';
 import { getMonster } from '../monsters.ts';
 import { isMoTaMap, motaPreHurtAdd } from '../mota.ts';

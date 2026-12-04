@@ -22,7 +22,7 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const G = await import('../server/src/guildskill.ts');
+  const G = await import('../server/src/modules/guild/guildskill.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const sz = G.gsTableSizes();
@@ -128,7 +128,7 @@ await sleep(700);
 
 // 第 189 轮 Batch-B5：服务端把 world 常驻内存，探针跑一次就会改状态（贡献、技能等级、品阶、仓库）。
 // 因此 e2e 一律「先读 live 状态 → 按表算期望 → 再断言」，重复跑仍然有意义。
-const G = await import('../server/src/guildskill.ts');
+const G = await import('../server/src/modules/guild/guildskill.ts');
 const attrsOfFrame = (c, sid) => c.got.filter((x) => x.id === sid).flatMap((x) => x.d?.attrs ?? []);
 const findAttr = (c, key, sid = 11) => attrsOfFrame(c, sid).find((x) => Number(x.key) === key);
 // 登录时 20001 随 S2C_3 的 attrs 下发（不是 S2C_11），之后变化才走 pushAttrs。

@@ -18,7 +18,7 @@ const UNIT = process.argv.includes('--unit');
 
 // ---- 纯逻辑单测 ----
 if (UNIT) {
-  const M = await import('../server/src/guildlong.ts');
+  const M = await import('../server/src/modules/guild/guildlong.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const vp = (id, name, lv, vocation, race) => ({ playerMsg: { id, name, lv, vocation: vocation ?? 1, race: race ?? 1, sex: 1, zhanli: 1000 + lv * 20, serverId: 's1' } });

@@ -30,7 +30,7 @@
 //   ③ 2006 的战报是按 logId 现场合成的单场日志（我方 + 佣兵），combatLogs 只有占位帧，不做真实战斗回放；
 //   ④ 布阵只落档（1994 回读），不参与 2000 开战的战力计算。
 import type { PlayerRecord } from './store.ts';
-import { gmConst } from './guildmine.ts';
+import { gmConst } from './modules/guild/guildmine.ts';
 import { partnerCatalog } from './rooms.ts';
 import type { RoomRobot } from './rooms.ts';
 import { viewPlayerOf, zhanliOf } from './playerview.ts';

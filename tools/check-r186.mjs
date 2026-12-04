@@ -21,7 +21,7 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const G = await import('../server/src/guild.ts');
+  const G = await import('../server/src/modules/guild/guild.ts');
   const S = await import('../server/src/smshopinfo.ts');
   const N = await import('../server/src/fubennpc.ts');
   const checks = [];

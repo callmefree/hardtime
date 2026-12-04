@@ -52,7 +52,7 @@ async function unit() {
   ck('S2C_18 掉落扇出（q.send(18 …) 字面量）', /q\.send\(18, dropBody, 0, 0\)/.test(idx));
   ck('S2C_21 移除广播（broadcastDropRemoval 内字面量 21）', /for \(const q of sceneOthers[\s\S]{0,120}q\.send\(21, body, 0, 0\)/.test(idx));
   ck('C2S_55 原子摘除（get + delete 相邻）', /const drop = ctx\.drops\.get\(id\);[\s\S]{0,160}ctx\.drops\.delete\(id\)/.test(idx));
-  ck('guild Boss 伤害/血量真源读 guild.boss slot（gbMapState）', readFileSync('server/src/guildboss.ts', 'utf8').includes('export function gbMapState'));
+  ck('guild Boss 伤害/血量真源读 guild.boss slot（gbMapState）', readFileSync('server/src/modules/guild/guildboss.ts', 'utf8').includes('export function gbMapState'));
   ck('贡献者归属只按 attackers（killContributors 内 attackersOf）', /function killContributors[\s\S]{0,900}attackersOf\(m\)\.has\(qid\)/.test(idx));
   ck('tuoguan 只击杀连接（tuoguanKillReport(ctx, m.tId, gain）', /tuoguanKillReport\(ctx, m\.tId, gain, roll\.money, roll\.items\)/.test(idx));
 }

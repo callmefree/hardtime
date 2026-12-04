@@ -33,13 +33,13 @@
 //   每周一 05:00 开报名 → 周六 12:00 截止 → 周六 20:00 开战 30 分钟 → 当周结束。
 //   月赛槽取当月最后一个周日 20:00（已过则取下月），只用于 timeList 展示与 1987 的 mapId 选择。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
-import { viewPlayerOf } from './playerview.ts';
+import type { PlayerRecord } from '../../store.ts';
+import { viewPlayerOf } from '../../playerview.ts';
 
 const SEP = String.fromCharCode(96);
 
 function readTable(name: string): string[][] {
-  const raw = readFileSync(new URL('../data/config/' + name, import.meta.url).pathname, 'utf8');
+  const raw = readFileSync(new URL('../../../data/config/' + name, import.meta.url).pathname, 'utf8');
   return raw
     .replace(/\r/g, '')
     .split('\n')

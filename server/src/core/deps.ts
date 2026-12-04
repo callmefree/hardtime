@@ -22,7 +22,7 @@ import type { MotaState } from '../mota.ts';
 import type { LookupPlayer } from '../lookup.ts';
 import type { Listing } from '../auction.ts';
 import type { B4Result } from '../b4misc.ts';
-import type { GlScene } from '../guildlong.ts';
+import type { GlScene } from '../modules/guild/guildlong.ts';
 
 /** 单连接回包/推送/空 ack：等价于 ctx.send / ctx.push / ctx.ack，抽出来是为了模块不依赖 Ctx 类。 */
 export interface SendApi {
