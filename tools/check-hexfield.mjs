@@ -16,7 +16,7 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const H = await import('../server/src/hexfield.ts');
+  const H = await import('../server/src/modules/hex/hexfield.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const fake = { id: 'p1', name: '测试', lv: 51, hexfield: {} };

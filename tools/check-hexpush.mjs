@@ -15,7 +15,7 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const H = await import('../server/src/hexpush.ts');
+  const H = await import('../server/src/modules/hex/hexpush.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const fake = { id: 'p1', accountId: 'acc1', name: '测试', lv: 50, vocation: 1, sex: 0, skills: [], items: [], cards: {}, mounts: [], guild: { id: 'g1', name: '测试公会' }, hexfield: {} };

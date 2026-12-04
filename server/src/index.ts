@@ -400,14 +400,14 @@ import {
   hexMarkOp,
   hexSelectSkill,
   hexSkillPayload,
-} from './hexfield.ts';
+} from './modules/hex/hexfield.ts';
 import {
   hexBattleLogPayload,
   hexBuzhenSave,
   hexMoveStart,
   hexPartnersPayload,
   hexSpeedUp,
-} from './hexmove.ts';
+} from './modules/hex/hexmove.ts';
 import {
   hexArrivalPayload,
   hexBombPayload,
@@ -418,7 +418,7 @@ import {
   hexLogPayload,
   hexMarqueePayload,
   hexPlayerInfoPayload,
-} from './hexpush.ts';
+} from './modules/hex/hexpush.ts';
 import {
   WG_TYPES, wgAllPayloads, wgPayload, wgStateOf, wgUnlockPlan, wgUnlockApply,
   wgWear, wgUpgradePlan, wgUpgradeApply, wgUnequip,

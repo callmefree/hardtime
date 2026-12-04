@@ -15,7 +15,7 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const mv = await import('../server/src/hexmove.ts');
+  const mv = await import('../server/src/modules/hex/hexmove.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const fake = { id: 'p1', accountId: 'acc1', name: '测试', lv: 10, vocation: 1, sex: 0, skills: [], items: [], cards: {}, mounts: [], hexfield: {} };

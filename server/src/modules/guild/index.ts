@@ -170,14 +170,14 @@ import {
   hexMarkOp,
   hexSelectSkill,
   hexSkillPayload,
-} from '../../hexfield.ts';
+} from '../hex/hexfield.ts';
 import {
   hexBattleLogPayload,
   hexBuzhenSave,
   hexMoveStart,
   hexPartnersPayload,
   hexSpeedUp,
-} from '../../hexmove.ts';
+} from '../hex/hexmove.ts';
 import {
   hexArrivalPayload,
   hexBombPayload,
@@ -186,7 +186,7 @@ import {
   hexLeavePayload,
   hexLogPayload,
   hexPlayerInfoPayload,
-} from '../../hexpush.ts';
+} from '../hex/hexpush.ts';
 import { getMap } from '../../maps.ts';
 import { motaTargetPayload } from '../../mota.ts';
 import { viewPlayerOf, zhanliOf } from '../../playerview.ts';
