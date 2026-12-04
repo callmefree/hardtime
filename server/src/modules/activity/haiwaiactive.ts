@@ -6,8 +6,8 @@
 // 诚实边界：只维护「单人本地拟合」的领取状态，无真实跨服队伍聚合、首通/首杀记录；
 // 奖励不写背包不加货币；旧表这三个号完全没有注册，统一空 ack。
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './store.ts';
-import { viewPlayerOf } from './playerview.ts';
+import type { PlayerRecord } from '../../store.ts';
+import { viewPlayerOf } from '../../playerview.ts';
 
 const SEP = String.fromCharCode(96);
 type Row = Record<string, string>;
@@ -20,7 +20,7 @@ export function shoutongRows(): Row[] {
   if (rowsCache) return rowsCache;
   let rows: Row[] = [];
   try {
-    const txt = readFileSync(new URL('../data/config/ShouTongJingZhu.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const txt = readFileSync(new URL('../../../data/config/ShouTongJingZhu.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     const lines = txt.split('\n').filter((l) => l.length > 0);
     const head = (lines[0] ?? '').split(SEP);
     rows = lines.slice(2).map((line) => {

@@ -22,7 +22,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- 纯逻辑单测 ----
 if (UNIT) {
-  const { hgStatePayload, hgGiftPayload, hgGiftClaim, hgNewYearPayload, hgStartType, hgInvitePayload, hgActOpen } = await import('../server/src/returnactivity.ts');
+  const { hgStatePayload, hgGiftPayload, hgGiftClaim, hgNewYearPayload, hgStartType, hgInvitePayload, hgActOpen } = await import('../server/src/modules/shared/returnactivity.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const NOW = 1760000000000;

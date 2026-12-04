@@ -21,7 +21,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- 纯逻辑单测 ----
 if (UNIT) {
-  const { wxActivitiesPayload, dxActivitiesPayload, alipayActivitiesPayload, alipayPcRewardPayload } = await import('../server/src/platformactivities.ts');
+  const { wxActivitiesPayload, dxActivitiesPayload, alipayActivitiesPayload, alipayPcRewardPayload } = await import('../server/src/modules/activity/platformactivities.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const wx = wxActivitiesPayload();

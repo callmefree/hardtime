@@ -30,7 +30,7 @@ const tableCache = new Map<string, Table | null>();
 function table(name: string): Table | null {
   if (tableCache.has(name)) return tableCache.get(name) ?? null;
   try {
-    const raw = readFileSync(new URL('../data/config/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const raw = readFileSync(new URL('../../../data/config/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     const lines = raw.split('\n').filter((l) => l.length > 0);
     const t: Table = { head: (lines[0] ?? '').split(SEP), rows: lines.slice(2).map((l) => l.split(SEP)) };
     tableCache.set(name, t);

@@ -7,7 +7,7 @@
  */
 import { readFileSync } from 'node:fs';
 
-const m = await import('../server/src/actpush.ts');
+const m = await import('../server/src/modules/shared/actpush.ts');
 
 const rows = [];
 const ck = (name, cond) => rows.push([name, !!cond]);
@@ -210,9 +210,9 @@ ck('K05 非法：空串 playerId ⇒ bad-id', c1908blank.ok === false && c1908bl
 ck('K06 1908 不伪造日志：list 内 CombatLog 数组恒空', c1908.ok && c1908.payload.list.every((p) => Array.isArray(p.list) && p.list.length === 0));
 
 // ── L. 结构性不变量 ─────────────────────────────────────────────────────
-const src = readFileSync(new URL('../server/src/actpush.ts', import.meta.url), 'utf8');
+const src = readFileSync(new URL('../server/src/modules/shared/actpush.ts', import.meta.url), 'utf8');
 ck('L01 actpush.ts 不 import ./index.ts（避免成环）', !/from\s+'\.\/index\.ts'/.test(src));
-ck('L02 actpush.ts 只 import node:fs 与既有纯逻辑模块', (src.match(/^import .*$/gm) || []).every((l) => /'node:fs'|'\.\/(wyhd|mt|labourday|activities|store)\.ts'/.test(l)));
+ck('L02 actpush.ts 只 import node:fs 与既有纯逻辑模块', (src.match(/^import .*$/gm) || []).every((l) => /'node:fs'|'[^']*\/(wyhd|mt|labourday|activities|store)\.ts'/.test(l)));
 ck('L03 actpush.ts 无网络/端口调用（不 import node:net/ws/http）', !/node:(net|http|https)|\bnew WebSocket\b/.test(src));
 ck('L04 所有构造器失败时返回 reason 而不是抛错', [m.apRechargeOkPush(1), m.apShouChongSlotPush(201, 9, 1), m.apRechargeGiftStatePush(['12345']), m.apCombatLogListPush([])].every((r) => r.ok === false && typeof r.reason === 'string'));
 ck('L05 失败载荷不带 payload 字段（调用方不会误发）', [m.apRechargeOkPush(1), m.apCombatLogListPush([])].every((r) => !('payload' in r)));

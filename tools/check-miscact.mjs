@@ -2,7 +2,7 @@
 // 用法：node --experimental-strip-types tools/check-miscact.mjs --unit
 // 覆盖 1011 收藏 / 2095+2097 伙伴方案 / 571–574 篝火 / 611+612 冒险 / 543 打断采集，
 // 每个导出函数至少一条正常路径 + 一条非法输入路径。
-const M = await import('../server/src/miscact.ts');
+const M = await import('../server/src/modules/shared/miscact.ts');
 
 const checks = [];
 const ck = (name, cond) => checks.push([name, !!cond]);

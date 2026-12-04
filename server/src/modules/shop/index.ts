@@ -11,7 +11,7 @@
 import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
-import { apShouChongSlotPush } from '../../actpush.ts';
+import { apShouChongSlotPush } from '../shared/actpush.ts';
 import { afEggsRecord } from '../shared/aprilremain.ts';
 import { type Listing } from './auction.ts';
 import {

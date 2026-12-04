@@ -145,7 +145,7 @@ import { RC_GIFT_VER, rcApply, rcClaimSlot, rcGiftBuy, rcGiftListPayload, rcGift
 // 第 145 轮：帮派 Boss 伤害榜/战报/详情（276 / 281，275 复用同一合成器）+ 活动小游戏与广告回执
 import { gbAccBody, gbLogBody, gbMapIdOf, gbRankBody } from './modules/guild/guildbossharm.ts';
 import { gbAddDamage, gbAward, gbBox, gbDamage, gbEnterGate, gbFund, gbJx, gbListBody, gbMapState, gbReset, gbRowOfMap, gbRungsUnlocked, gbSummon } from './modules/guild/guildboss.ts';
-import { actFubenSpawns, isActFuBen } from './actfuben.ts';
+import { actFubenSpawns, isActFuBen } from './modules/shared/actfuben.ts';
 // 第 260 轮：主线剧情战斗（jq1001 诺克蒂丝）——血线对白纯函数 + 剧本刷怪点
 import { PLOT_MAP, PLOT_SCRIPT, plotBossOf, plotCrossed, plotSpawns } from './plot.ts';
 // 第 261 轮：TBC 阵亡面板（1501/1502 活动副本、1791/1792 世界 Boss），见 server/src/tbcrelive.ts
@@ -156,7 +156,7 @@ import { tanBody, tanDrawApply, tanDrawPlan, tanLJClaim, tanReset, tanSetSum } f
 import { yjClaim, yjReset, yjSnapshot, yjTaskRowOf } from './yuanjing.ts';
 // 第 263 轮：TBC 传送门（S2C_1503）+ 542 采集完成召唤首领，见 server/src/tbcgate.ts
 import { collectExists, gateForMap, gateSpawn, isGateCollect } from './modules/tbc/tbcgate.ts';
-import { adFinished, adPlayStatus, fishFinish, fishStart, guiNaFinish, guiNaStart } from './actplay.ts';
+import { adFinished, adPlayStatus, fishFinish, fishStart, guiNaFinish, guiNaStart } from './modules/shared/actplay.ts';
 import { adClaim, adRemaining, adRowsForLevel } from './adlw.ts';
 import { guildMoTaLogPayload } from './modules/guild/guildmotamore.ts';
 import {
@@ -205,7 +205,7 @@ import {
   a7GouLootPayload, a7GouExpPayload, a7MotaKickPayload, a7BfNoticePayload, a7BfMatchEndPayload,
   a7HjSettleRowPayload, a7ActivityClosedPayload, a7ActivityClosedGate, a7FubenEndTimePayload,
   a7ActivityWindow, a7GuildLongPopPayload,
-} from './actpush7.ts';
+} from './modules/shared/actpush7.ts';
 // 第 192 轮：副本次数（FubenConfig.freeTimes + GM 授予；登录 fbFreeEnterCount / S2C_315 / C2S_209 消费）
 import { fbFreeConsume, fbFreeGate, fbFreeGrant, fbFreeRows } from './fbfree.ts';
 import { rpBody } from './redpoint.ts';
@@ -227,7 +227,7 @@ import {
 } from './modules/bag_equip/huanhua.ts';
 // 第 143 轮：全身幻化 WholeHuanHua 族（697 / 698 / 700 + 699 实化）
 import { qsPayload, qsRowById, qsUnlock, qsUse, qsCancel, qsUseCost } from './modules/bag_equip/qshuanhua.ts';
-import { actFundPayload, actIntPayload, actPayload } from './activities.ts';
+import { actFundPayload, actIntPayload, actPayload } from './modules/shared/activities.ts';
 import {
   hgCJDrawPayload,
   hgCJExchangeWindow,
@@ -242,16 +242,16 @@ import {
   hgSeverListPayload,
   hgStartType,
   hgStatePayload,
-} from './returnactivity.ts';
+} from './modules/shared/returnactivity.ts';
 import { zqClaim, zqPassBuy, zqPassClaim, zqPassPayload, zqReset, zqSignPayload, zqtClaim, zqtGiftBuy, zqtGiftList, zqtHydTick, zqtOnKill, zqtPanel, zqtReset } from './modules/shared/zhanqian.ts';
 // 第208轮：半周年任务 1887/1888/1889（HalfYearTaskData 54 行真配置 + 事件台账）
 import { hytAdd, hytClaim, hytHydTick, hytOnAdvert, hytOnCopy, hytOnCost, hytOnGet, hytOnKill, hytOnSign, hytPanel, hytReadyRows, hytReset, hytRow } from './modules/shared/hytask.ts';
 // 第209轮：回归活动 HuiGui 任务 1351 + 签到 1332/1333 + 领取 1335（HuiGuiActRWData 162 行真配置）
-import { hgAdd, hgClaim, hgHydTick, hgLoginPanel, hgOnCopy, hgPanel, hgRowBody, hgRowOf, hgSign, hgSignPanel, parseAwards } from './hgact.ts';
+import { hgAdd, hgClaim, hgHydTick, hgLoginPanel, hgOnCopy, hgPanel, hgRowBody, hgRowOf, hgSign, hgSignPanel, parseAwards } from './modules/shared/hgact.ts';
 // 第210轮：宝石系统 1961–1977（BaoShi* 14 张表；HOT-only，旧表全部空 ack）
 import { bsActivate, bsDuoForceUnlock, bsDuoPanel, bsDuoRemold, bsDuoRemoldSave, bsDuoUnlock, bsDuoUpgrade, bsGemRefine, bsGrant, bsInlay, bsPanel, bsPartActivate, bsPartRoll, bsPartSave, bsRemove, bsSlotOfGem } from './modules/shared/baoshi.ts';
 import { fsBody, fsDie, fsHit, fsReset } from './modules/fuben_room/fubenstat.ts';
-import { alipayActivitiesPayload, alipayPcRewardPayload, dxActivitiesPayload, wxActivitiesPayload } from './platformactivities.ts';
+import { alipayActivitiesPayload, alipayPcRewardPayload, dxActivitiesPayload, wxActivitiesPayload } from './modules/activity/platformactivities.ts';
 import { adReceiptPayload, alipayClaim, alipayPcClaim, dxDesktopClaim, wxClubClaim, wxInviteBind, zunxiangPayload as zunxiangListPayload } from './platad.ts';
 import { dspAwardsOf, dspBindInvite, dspChooseVocation, dspDaoshiClaim, dspDaoshiPayload, dspDaoshiProgressPushes, dspDaoshiRowPayload, dspFuliClaim, dspFuliPayload, dspInviteCode, dspInviteCodeValid, dspInvitePayload, dspInvitedCountOf, dspResolveCode } from './fwdsp.ts';
 import { prizeIdPayload, zhuanPanPayload, zhuanPanResetPayload } from './modules/activity/springprize.ts';
@@ -302,7 +302,7 @@ import { sqInfoPayload, sqOperate, sqTalentReset, sqTalentUpgrade, sqCorePayload
   sqCoreEquip, sqCoreLock, sqCoreDecompose, sqHeCheng, sqJiCheng, sqTalentPointPayload,
   sqCoreNewPayload, sqSlotList } from './shenqi.ts';
 // 第 157 轮：海外首通/首杀 ShouTongJingZhu 1471/1472/1473（纯 HOT）
-import { shoutongPayload, haiWaiStatusOf, haiWaiEnsure, haiWaiClaim } from './haiwaiactive.ts';
+import { shoutongPayload, haiWaiStatusOf, haiWaiEnsure, haiWaiClaim } from './modules/activity/haiwaiactive.ts';
 import {
   lzAcceptRows, lzCoinPayload, lzFishShopPayload,
   lzInfoPayload, lzIntStrRows, lzShopRows,
@@ -376,7 +376,7 @@ import {
   apWyhdAdvSnapshot,
   apWyhdAdvRowPush,
   apWyhdDailyRedPush,
-} from './actpush.ts';
+} from './modules/shared/actpush.ts';
 import { tbcGuiNaRankPayload } from './modules/tbc/tbcrank.ts';
 // 第 160 轮：轮制活动 XunHuan 非 TBC 族（651/652/662/665 + 653-661/667/668 推送）。
 // 注意：lzInfoPayload / lzGuiNaPayload / lzFishCountPayload 在 tbclunzhi.ts（第 151 轮 TBC 换皮）里已有同名导出，这里必须用别名避免重复声明（node 语法检查查不出，只有真启动才报 SyntaxError）。
@@ -579,7 +579,7 @@ import { asProgram, asSignUp, asUsedPayload } from './modules/arena/arenasignup.
 // 第 189 轮 Batch-A4：纯 S2C 推送批（红点/器灵/大厅/圣痕/名人堂/春节版本号）
 import { a4RedInt4, a4SpringVer } from './a4push.ts';
 // 第 189 轮 Batch-C3：组队招募收藏 / HJZC 伙伴方案 / 篝火 / 冒险任务 / 打断采集 纯逻辑
-import { bcParse, gouExpPayload, gouLootPayload, gouParseUpgrade, gouPayload, gouSkillPayload, gouStateOf, gouUpgrade, hjParseJoin, hjParseProgram, hjValidMap, mxAwardList, mxClaim, mxConfigRows, mxBuLuoConfigRows, mxSnapshotPayload, mxStateOf, mxTaskPayload, trIsCollected, trParse, trPayload, trRosterSize, trSetCollect } from './miscact.ts';
+import { bcParse, gouExpPayload, gouLootPayload, gouParseUpgrade, gouPayload, gouSkillPayload, gouStateOf, gouUpgrade, hjParseJoin, hjParseProgram, hjValidMap, mxAwardList, mxClaim, mxConfigRows, mxBuLuoConfigRows, mxSnapshotPayload, mxStateOf, mxTaskPayload, trIsCollected, trParse, trPayload, trRosterSize, trSetCollect } from './modules/shared/miscact.ts';
 // 第 189 轮 Batch-B1：13 个 C2S 缺口号的纯逻辑（归一化 / 校验 / 载荷形状 / 表访问）
 import { gmParseCommand, gmCommandAllow, gmKnownCommands, gmAllowed, gmEquipTabValid, gmNameCheck, gmNameTypeValid, gmGiftCodeCheck, gmFeedbackCheck, gmFeedbackTypeValid, gmLockToggleReq, gmMoveParse, gmMoveApply, gmCardCollectState, gmDecomposeItems, gmDeathSnapshot, gmAuctionServerIds, gmBossStatus, gmSweepCheck } from './gmisc.ts';
 // 第 189 轮 Batch-A2：15 个角色状态 / 技能状态构造器（本轮接 46/72/86/90/113）

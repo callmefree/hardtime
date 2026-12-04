@@ -25,7 +25,7 @@
  * 仍全部只读；这些号的载荷不变量见文件末尾「第 130 轮」注释块。
  */
 import { readFileSync } from 'node:fs';
-import { sfBagCount, sfBagSpend } from './modules/shared/springfest.ts';
+import { sfBagCount, sfBagSpend } from './springfest.ts';
 
 const SEP = '\u0060';
 type Row = Record<string, string>;
@@ -37,7 +37,7 @@ function readTable(name: string): Row[] {
   if (hit) return hit;
   let rows: Row[] = [];
   try {
-    const txt = readFileSync(new URL('../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const txt = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     const lines = txt.split('\n').filter((l) => l.length > 0);
     const head = (lines[0] ?? '').split(SEP);
     rows = lines.slice(2).map((line) => {

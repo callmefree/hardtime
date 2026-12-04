@@ -7,7 +7,7 @@
 import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
-import { actPayload } from '../../activities.ts';
+import { actPayload } from '../shared/activities.ts';
 import { afGiftAck, afPassStrs } from '../shared/aprilremain.ts';
 import { elevenGiftAckPayload, elevenPassRewardPayload } from '../activity/elevenactivity.ts';
 import {

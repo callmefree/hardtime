@@ -8,8 +8,8 @@
 import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
-import { isActFuBen } from '../../actfuben.ts';
-import { a7BfMatchEndPayload, a7BfNoticePayload } from '../../actpush7.ts';
+import { isActFuBen } from '../shared/actfuben.ts';
+import { a7BfMatchEndPayload, a7BfNoticePayload } from '../shared/actpush7.ts';
 import {
   acBattleStartPayload,
   acClaimReward,

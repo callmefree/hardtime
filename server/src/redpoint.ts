@@ -15,7 +15,7 @@ import { zlPanel } from './modules/recharge_gift/zhanling.ts';
 import { cfInfoPayload } from './modules/shared/careerfund.ts';
 import { loadFundData } from './fund.ts';
 import { htBanner } from './hunter.ts';
-import { apWyhdWindow } from './actpush.ts';
+import { apWyhdWindow } from './modules/shared/actpush.ts';
 
 /** 官服 S2C_531 快照长度（0..19 HuoDongType + 20..21 服务端扩展预留位） */
 export const RP_SLOTS = 22;

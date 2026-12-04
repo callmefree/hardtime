@@ -14,7 +14,7 @@
  *   - 签到第 N 天同样按首次进入起算的自然日解锁（1..7）。
  */
 import { readFileSync } from 'node:fs';
-import { hyStateOf } from './modules/shared/springdaily.ts';
+import { hyStateOf } from './springdaily.ts';
 
 const SEP = '\u0060';
 type Row = Record<string, string>;
@@ -25,7 +25,7 @@ function readTable(name: string): Row[] {
   if (hit) return hit;
   let rows: Row[] = [];
   try {
-    const txt = readFileSync(new URL('../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const txt = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     const lines = txt.split('\n').filter((l) => l.length > 0);
     const head = (lines[0] ?? '').split(SEP);
     rows = lines.slice(2).map((line) => {

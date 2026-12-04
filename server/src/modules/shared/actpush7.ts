@@ -74,8 +74,8 @@
  */
 import { readFileSync } from 'node:fs';
 import { gouLootPayload, gouExpPayload } from './miscact.ts';
-import { bfNoticePayload } from './modules/shared/battlefront.ts';
-import { hjRows } from './huanjing.ts';
+import { bfNoticePayload } from './battlefront.ts';
+import { hjRows } from '../../huanjing.ts';
 
 const SEP = String.fromCharCode(96);
 
@@ -97,7 +97,7 @@ function readTable(name: string): A7Row[] | null {
   if (hit !== undefined) return hit;
   let rows: A7Row[] | null = null;
   try {
-    const text = readFileSync(new URL('../data/config/' + name + '.txt', import.meta.url), 'utf8')
+    const text = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8')
       .replace(/\r\n/g, '\n')
       .replace(/\r/g, '\n');
     const lines = text.split('\n').filter((l) => l.length > 0);

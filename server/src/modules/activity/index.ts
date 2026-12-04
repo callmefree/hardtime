@@ -8,16 +8,16 @@
 import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
-import { actFundPayload, actIntPayload, actPayload } from '../../activities.ts';
+import { actFundPayload, actIntPayload, actPayload } from '../shared/activities.ts';
 import {
   adPlayStatus,
   fishFinish,
   fishStart,
   guiNaFinish,
   guiNaStart,
-} from '../../actplay.ts';
-import { apWyhdAdvRowPush, apWyhdDailyRedPush } from '../../actpush.ts';
-import { a7GouExpPayload, a7GouLootPayload } from '../../actpush7.ts';
+} from '../shared/actplay.ts';
+import { apWyhdAdvRowPush, apWyhdDailyRedPush } from '../shared/actpush.ts';
+import { a7GouExpPayload, a7GouLootPayload } from '../shared/actpush7.ts';
 import { adRemaining, adRowsForLevel } from '../../adlw.ts';
 import {
   afBody,
@@ -53,7 +53,7 @@ import {
   haiWaiEnsure,
   haiWaiStatusOf,
   shoutongPayload,
-} from '../../haiwaiactive.ts';
+} from './haiwaiactive.ts';
 import {
   hyCangPinTaskPayload,
   hyChooseBig,
@@ -81,7 +81,7 @@ import {
   hgSign,
   hgSignPanel,
   parseAwards,
-} from '../../hgact.ts';
+} from '../shared/hgact.ts';
 import {
   hjBoxClaim,
   hjChallengeRow,
@@ -123,13 +123,13 @@ import {
   trPayload,
   trRosterSize,
   trSetCollect,
-} from '../../miscact.ts';
+} from '../shared/miscact.ts';
 import {
   alipayActivitiesPayload,
   alipayPcRewardPayload,
   dxActivitiesPayload,
   wxActivitiesPayload,
-} from '../../platformactivities.ts';
+} from './platformactivities.ts';
 import { applyExp, attrsOf } from '../../progress.ts';
 import { blankResp, isHot } from '../../proto.ts';
 import { qdClaim, qdInfoPayload } from './qiriqiandao.ts';
@@ -152,7 +152,7 @@ import {
   hgNewYearPayload,
   hgSeverListPayload,
   hgStatePayload,
-} from '../../returnactivity.ts';
+} from '../shared/returnactivity.ts';
 import { isVirtualItem, purseOf } from '../../shop.ts';
 import {
   dailyState,

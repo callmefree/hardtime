@@ -11,7 +11,7 @@
  *  - 1439 无 resp：ctx.push 空帧（不是 ctx.ack，coverage 认 push 不认 ack）。
  */
 import { readFileSync } from 'node:fs';
-import { actFundPayload } from '../../activities.ts';
+import { actFundPayload } from '../shared/activities.ts';
 
 const SEP = '\u0060';
 type Row = Record<string, string>;

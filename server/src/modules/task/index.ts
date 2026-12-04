@@ -6,7 +6,7 @@
 import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
-import { adFinished } from '../../actplay.ts';
+import { adFinished } from '../shared/actplay.ts';
 import { adClaim } from '../../adlw.ts';
 import { b4PlotBattleEnter, b4TanBaoDraw } from '../../b4misc.ts';
 import { dailyClaim } from '../shared/dailytask.ts';

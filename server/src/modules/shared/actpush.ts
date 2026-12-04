@@ -55,9 +55,9 @@
  *   **绝对毫秒**（*1000）。本文件所有带 now 的函数都吃毫秒（Date.now()）。
  */
 import { readFileSync } from 'node:fs';
-import type { WyhdPlayer } from './wyhd.ts';
-import { mtGift3One } from './mt.ts';
-import { labourGift3Rows } from './modules/activity/labourday.ts';
+import type { WyhdPlayer } from '../../wyhd.ts';
+import { mtGift3One } from '../../mt.ts';
+import { labourGift3Rows } from '../activity/labourday.ts';
 import { actRobotPayload } from './activities.ts';
 
 const SEP = String.fromCharCode(96);
@@ -71,7 +71,7 @@ function table(name: string): Row[] | null {
   if (hit !== undefined) return hit;
   let rows: Row[] | null = null;
   try {
-    const txt = readFileSync(new URL('../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const txt = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     const lines = txt.split('\n').filter((l) => l.length > 0);
     const head = (lines[0] ?? '').split(SEP);
     rows = lines.slice(2).map((line) => {
