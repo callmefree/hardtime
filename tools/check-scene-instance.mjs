@@ -13,7 +13,7 @@ const UNIT = process.argv.includes('--unit');
 
 // ---- 纯逻辑单测：sceneKeyOf 矩阵 + mpJoin 假 peer 实例隔离 ----
 if (UNIT) {
-  const M = await import('../server/src/multiplayer.ts');
+  const M = await import('../server/src/core/multiplayer.ts');
   const { sceneKeyOf } = M;
   const checks = []; const ck = (n, c) => checks.push([n, !!c]);
   ck('city no room -> plain mapId', sceneKeyOf('m1001', '') === 'm1001');

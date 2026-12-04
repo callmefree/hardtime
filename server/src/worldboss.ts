@@ -32,7 +32,7 @@
 // 因此 A 连接参加战斗后 B 连接立刻能看到血量下降与排行变化——这是本轮「跨连接同步」的落点。
 import fs from 'node:fs';
 import type { PlayerRecord } from './core/store.ts';
-import { viewPlayerOf, zhanliOf } from './playerview.ts';
+import { viewPlayerOf, zhanliOf } from './core/playerview.ts';
 import { partnerPlayers } from './modules/shared/rooms.ts';
 import { PK_WB_KEY, pkTeamViewPlayers } from './modules/skill_talent/partner.ts';
 

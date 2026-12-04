@@ -8,7 +8,7 @@
 //
 // 分配纪律：slot 只能取同背包里没被占用的下标；件数超容量时续排在已用最大下标之后（客户端看不见，
 // 但至少不覆盖别人的格子）。绝不按 p.items.length 或 filter().length 当下标（那是稠密序号，不是格子号）。
-import { BAG_SLOT_CAP } from '../savefix.ts';
+import { BAG_SLOT_CAP } from './savefix.ts';
 import { getItem } from './items.ts';
 
 export interface BagItemLike { bag?: number; slot?: number; uuid?: string; tempId?: string; count?: number }

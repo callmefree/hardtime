@@ -33,7 +33,7 @@ import type { PlayerRecord } from '../../core/store.ts';
 import { gmConst } from '../guild/guildmine.ts';
 import { partnerCatalog } from '../shared/rooms.ts';
 import type { RoomRobot } from '../shared/rooms.ts';
-import { viewPlayerOf, zhanliOf } from '../../playerview.ts';
+import { viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
 import { hexStateOf, hexTiliNow } from './hexfield.ts';
 
 export interface HexPoint {

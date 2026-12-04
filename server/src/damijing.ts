@@ -41,7 +41,7 @@
 import { readFileSync } from 'node:fs';
 import { getMap } from './core/maps.ts';
 import { getMonster } from './core/monsters.ts';
-import { playerMsgOf, viewPlayerOf, zhanliOf } from './playerview.ts';
+import { playerMsgOf, viewPlayerOf, zhanliOf } from './core/playerview.ts';
 import type { PlayerRecord } from './core/store.ts';
 
 const SEP = String.fromCharCode(96);

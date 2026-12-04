@@ -25,9 +25,9 @@ import { blankResp, decodeReq, encodePush, encodeResp, reqName, respName, respOn
 import { upgradeRow } from './modules/blacksmith/upgrade.ts';
 import { allShop, getShop, purseOf, isVirtualItem, allSwShop, getSwShop, allSmShop, getSmShop } from './shop.ts';
 import { getMap, getTransfer, isDungeonMap } from './core/maps.ts';
-import { parseC2S, buildS2C } from './frame.ts';
+import { parseC2S, buildS2C } from './core/frame.ts';
 import { applyExp, attrsOf, expGain, fullParamAttrsOf, maxExpOf, statsOf } from './core/progress.ts';
-import { viewPlayerOf, zhanliOf, skillListOf, equipListOf, equipUseBags } from './playerview.ts';
+import { viewPlayerOf, zhanliOf, skillListOf, equipListOf, equipUseBags } from './core/playerview.ts';
 import { World, type PlayerRecord, type TaskState, type MailRecord } from './core/store.ts';
 import { getEquip, isEquipId } from './modules/shared/equips.ts';
 import { decAggregate, decCommit, decGuardReason } from './modules/blacksmith/decompose.ts';
@@ -107,7 +107,7 @@ import { getMount, loadMaJiuLv } from './modules/shared/mounts.ts';
 import { hcCheck, hcCostIds, hcCurrencyField, hcMaxCount, hcSpend } from './modules/shop/hecheng.ts';
 import { mountActivate, mountInfoPayload, mountSetRiding, mountUpgrade } from './modules/shared/mountride.ts';
 import { loadAuctionSeeds, listingInfo, type Listing } from './modules/shop/auction.ts';
-import { AOI_RADIUS, mpClamp, mpJoin, mpLeave, mpRoster, mpSetEmit, mpSetKeyResolver, mpTargets, mpTargetsOf } from './multiplayer.ts';
+import { AOI_RADIUS, mpClamp, mpJoin, mpLeave, mpRoster, mpSetEmit, mpSetKeyResolver, mpTargets, mpTargetsOf } from './core/multiplayer.ts';
 // 第 189 轮 Batch-A1：世界视图与角色状态推送载荷（14/16/19/21/24/28/31/32/33/34/37）
 import { wvAroundTrap, wvIdMsg, wvInt2Msg, wvItemsResp, wvMapChangeRes, wvMoveReq, wvParamChangeResp, wvPlayerStyle, wvPositionResp } from './worldview.ts';
 import { chatRecipients, CHAT } from './modules/social/chat.ts';
@@ -586,8 +586,8 @@ import { gmParseCommand, gmCommandAllow, gmKnownCommands, gmAllowed, gmEquipTabV
 import { csAttrStatistics, csCardAttrEntries, csCardItemList, csCardSj, csEyePets, csReleaseCondSkill, csStrengthVerList } from './charstate.ts';
 // 第 189 轮 Batch-A3：13 个「客户端有消费者但服务端不发」的 S2C 缺口载荷构造器
 import { ssBossRefresh, ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildBossRefresh, ssGuildInvitesOf, ssGuildJoinResult, ssGuildPostSignal, ssGuaJiLog, ssGuaJiStatistics, ssMailList, ssMemberRankChange, ssTvBroadcast } from './socialstate.ts';
-import { savefixStartup } from './savefix.ts';
-import { attachResourceProxy } from './resproxy.ts';
+import { savefixStartup } from './core/savefix.ts';
+import { attachResourceProxy } from './core/resproxy.ts';
 import { effectiveBag, firstFreeSlot, itemEntry, slotViewOf } from './core/bagslot.ts';
 // 第 189 轮 Batch-B4：14 个 HOT-only 号的纯逻辑（校验 / 回包形状 / 台账键 / 花费与发放计划），见 server/src/b4misc.ts
 import {

@@ -50,7 +50,7 @@
  *  - 1216 的 severPhase / otherSeverIndex 是常量，没有真实的跨服阶段机。
  */
 import { readFileSync } from 'node:fs';
-import { viewPlayerOf, zhanliOf } from '../../playerview.ts';
+import { viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
 import type { PlayerRecord } from '../../core/store.ts';
 import { zqWindow } from '../shared/zhanqian.ts';
 

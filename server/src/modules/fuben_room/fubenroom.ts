@@ -29,7 +29,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { partnerCatalog, partnerPlayers } from '../shared/rooms.ts';
-import { viewPlayerOf } from '../../playerview.ts';
+import { viewPlayerOf } from '../../core/playerview.ts';
 import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);

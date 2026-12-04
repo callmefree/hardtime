@@ -60,7 +60,7 @@
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import type { PlayerRecord } from './core/store.ts';
-import { zhanliOf } from './playerview.ts';
+import { zhanliOf } from './core/playerview.ts';
 
 const SEP = '\u0060';
 type Row = Record<string, string>;

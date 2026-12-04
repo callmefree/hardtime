@@ -30,7 +30,7 @@ import { fubenRowOf } from '../../copyscene.ts';
 import { gbHarmOf } from '../guild/guildbossharm.ts';
 import { isHot } from '../../core/proto.ts';
 import { groupInfoOf, roomPayload, type RoomState } from '../shared/rooms.ts';
-import { playerMsgOf, viewPlayerOf } from '../../playerview.ts';
+import { playerMsgOf, viewPlayerOf } from '../../core/playerview.ts';
 import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);

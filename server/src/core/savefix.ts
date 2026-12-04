@@ -5,8 +5,8 @@
 import { copyFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { PlayerRecord } from './core/store.ts';
-import { bankPages, pageCapacity } from './bank.ts';
+import type { PlayerRecord } from './store.ts';
+import { bankPages, pageCapacity } from '../bank.ts';
 
 export type SaveIssueKind = 'missing-slot' | 'dup-slot' | 'overflow-slot' | 'dangling-auction' | 'legacy-auctions';
 
@@ -36,7 +36,7 @@ function bagCapsFromConfig(): Record<number, number> {
   const SEP = String.fromCharCode(96);
   const vals = new Map<string, number>();
   try {
-    const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
+    const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', '..');
     const txt = readFileSync(join(root, 'server', 'data', 'config', 'ConstantData.txt'), 'utf8');
     for (const line of txt.replace(/\r\n/g, '\n').split('\n')) {
       const parts = line.split(SEP);
@@ -216,7 +216,7 @@ function worldLegacyAuctionCount(worldFile: string): number {
 
 /** 供探针复用：仓库根下已知物品表 id 集合（未知 id 只记录不删，R5）。 */
 export function knownItemIds(): Set<string> {
-  const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
+  const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', '..');
   const ids = new Set<string>();
   for (const f of ['server/data/config/ItemData.txt', 'server/data/config/EquipsData.txt', 'server/data/config/MountSystemData.txt']) {
     try {

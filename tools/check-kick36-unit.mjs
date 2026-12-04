@@ -3,7 +3,7 @@
 // 客户端收到 it=2 会自己 disconnect() 并关掉重连，所以服务端只需要「通知」，不要主动 ws.close()
 // （强关会让客户端走 onSocketConnectClosed(undefined) 的意外断线分支触发 doReconnect，与顶号意图相反）。
 // 本测用 mpSetEmit 注入记帧器，验证 kickSameRole 只对「同 roleId 的旧连接」发一帧 36{it:2}。
-import { mpJoin, mpSetEmit } from '../server/src/multiplayer.ts';
+import { mpJoin, mpSetEmit } from '../server/src/core/multiplayer.ts';
 
 const fails = [];
 let pass = 0;

@@ -13,7 +13,7 @@
 
 import type { PlayerRecord } from '../../core/store.ts';
 import { fitScore } from '../arena/arenarank.ts';
-import { viewPlayerOf } from '../../playerview.ts';
+import { viewPlayerOf } from '../../core/playerview.ts';
 import { springPeakGiftGrants } from './springpeak.ts';
 
 export interface HarmRow {

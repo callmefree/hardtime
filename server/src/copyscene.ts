@@ -23,7 +23,7 @@
  *      客户端 timer.startTimer(n, -1, true) 直接当秒数倒计。
  */
 import { readFileSync } from 'node:fs';
-import { viewPlayerOf } from './playerview.ts';
+import { viewPlayerOf } from './core/playerview.ts';
 import { getMap } from './core/maps.ts';
 import type { PlayerRecord } from './core/store.ts';
 

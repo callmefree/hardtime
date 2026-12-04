@@ -33,7 +33,7 @@
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from './core/store.ts';
 import { statsOf } from './core/progress.ts';
-import { playerMsgOf, viewPlayerOf } from './playerview.ts';
+import { playerMsgOf, viewPlayerOf } from './core/playerview.ts';
 
 /** 客户端 LOG_TYPE 枚举（ArenaPkManager.ts）。 */
 export const CL_TYPE = { MOVE: 1, SKILL: 2, BUFF: 3, TRAP: 4, REMOVEOBJ: 5, PLAYER: 6, STATE: 7, FOLLOWER: 8 };

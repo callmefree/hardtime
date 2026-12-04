@@ -189,7 +189,7 @@ import {
 } from '../hex/hexpush.ts';
 import { getMap } from '../../core/maps.ts';
 import { motaTargetPayload } from '../../mota.ts';
-import { viewPlayerOf, zhanliOf } from '../../playerview.ts';
+import { viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
 import { isHot } from '../../core/proto.ts';
 import { ssGuildInvitesOf } from '../../socialstate.ts';
 import { type PlayerRecord } from '../../core/store.ts';

@@ -15,7 +15,7 @@
 // 伤害模型（诚实边界）：服务端没有跨玩家帮派 Boss 战，伤害由「玩家战力 + 公会等级 + 按 mapId/玩家 id
 // 确定性抖动」合成；275 / 276 / 281 三处共用同一个 gbHarmFor()，榜单、战报、详情数值一致，可重复验证。
 import type { PlayerRecord } from '../../core/store.ts';
-import { zhanliOf } from '../../playerview.ts';
+import { zhanliOf } from '../../core/playerview.ts';
 import { gwRoster } from './guildwar.ts';
 
 /** 帮派 Boss 默认地图（与 277 的 guildBossMapBody 一致，客户端不传 mapId 时兜底）。 */

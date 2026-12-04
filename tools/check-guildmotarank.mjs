@@ -20,7 +20,7 @@ if (UNIT) {
   const { motaHarmPlayerRankPayload, motaHarmGuildRankPayload } = await import('../server/src/modules/guild/guildmotarank.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
-  const { viewPlayerOf } = await import('../server/src/playerview.ts');
+  const { viewPlayerOf } = await import('../server/src/core/playerview.ts');
   const fake = { id: 'p1', name: '测试', lv: 10, vocation: 1, sex: 0, zhanli: 5000, serverId: 3, guild: { id: 'g1', name: '测试公会' }, items: [], skills: [], cards: {}, mounts: [] };
   const views = [viewPlayerOf(fake)];
   views[0].playerMsg = { ...views[0].playerMsg, serverId: 3, touxiangId: 'h1', touxiangKuangId: 'k1' };

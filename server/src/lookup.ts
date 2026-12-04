@@ -21,7 +21,7 @@
 //       RankDlgUI.refreshView：rankPlayer 为空走 rank_no_ranking，否则 myRank<0 也走 rank_no_ranking，
 //       refreshTopThree 读 playerInfo.playerMsg.chenghaoId/name；RankStrengthItem 只读
 //       name/zhanli/rank/talent（talent 拼 `pub_talentIcon_${vocation}${talent}`）。
-import { viewPlayerOf, zhanliOf } from './playerview.ts';
+import { viewPlayerOf, zhanliOf } from './core/playerview.ts';
 import type { PlayerRecord } from './core/store.ts';
 
 /** 本模块认识的玩家最小子集（index.ts 的 PlayerRecord / world.json 的存档结构上都满足）。 */

@@ -23,7 +23,7 @@
 //     TeamFuBenCengDlg.renderFloor 用 intValue2==1 决定首通宝箱红点，btn_tg 用它决定能否发 1514。
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from './core/store.ts';
-import { viewPlayerOf, zhanliOf } from './playerview.ts';
+import { viewPlayerOf, zhanliOf } from './core/playerview.ts';
 
 const SEP = String.fromCharCode(96);
 const url = (name: string) => new URL('../data/config/' + name, import.meta.url).pathname;

@@ -48,7 +48,7 @@
  *  - 排行榜是确定性合成榜（自己固定第 7 名 + 8 个假玩家），不接真实排行服务。
  */
 import { readFileSync } from 'node:fs';
-import { viewPlayerOf, zhanliOf } from '../../playerview.ts';
+import { viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
 import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = '\u0060';

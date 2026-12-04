@@ -9,7 +9,7 @@ import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { introPayload, markConfirm, panelPush } from './jobskin.ts';
 import { hjParseProgram, trIsCollected } from '../shared/miscact.ts';
-import { mpRoster } from '../../multiplayer.ts';
+import { mpRoster } from '../../core/multiplayer.ts';
 import {
   PK_MAX_HJ,
   PK_MAX_WB,

@@ -5,7 +5,7 @@
 //   - serverId 必须 sN（match(/s(\d+)/)[1] 无守卫，JinJi 版 renderGuildItem 直接解引用）
 //   - players 必须是真 ViewPlayer（RankDlg.showGuildTop3 → showPlayer）
 //   - 字段拼写照抄：curTouxinag（非 touxiang）/ curTouXiangKuang / myGuilName
-import { viewPlayerOf } from '../../playerview.ts';
+import { viewPlayerOf } from '../../core/playerview.ts';
 
 function serverTag(v: unknown): string {
   const s = String(v ?? '').trim();

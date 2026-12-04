@@ -20,7 +20,7 @@ import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload,
 import { rkCurrentId, rkGiftClaim, rkGiftPayload, rkHdClosePayload, rkHdState, rkInfoPayload, rkNoticePayload, rkPeakState, rkTabList, rkTaskClaim } from '../../rank.ts';
 import { ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildJoinResult, ssGuildPostSignal, ssMemberRankChange, ssTvBroadcast } from '../../socialstate.ts';
 import { tanBody, tanDrawApply, tanDrawPlan, tanLJClaim } from '../../tantan.ts';
-import { viewPlayerOf, zhanliOf } from '../../playerview.ts';
+import { viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
 import { zsClaim, zsPayload, zsPreviewPayload } from '../../zhushou.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此保持逐字不变。 */

@@ -46,7 +46,7 @@
  * 进程内固定的 14 天窗口（FateConstantData 里没有结束时间列，重启会重新计时）。
  */
 import { readFileSync } from 'node:fs';
-import { zhanliOf } from './playerview.ts';
+import { zhanliOf } from './core/playerview.ts';
 
 const SEP = '\u0060';
 

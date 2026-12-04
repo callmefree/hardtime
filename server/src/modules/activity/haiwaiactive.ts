@@ -7,7 +7,7 @@
 // 奖励不写背包不加货币；旧表这三个号完全没有注册，统一空 ack。
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from '../../core/store.ts';
-import { viewPlayerOf } from '../../playerview.ts';
+import { viewPlayerOf } from '../../core/playerview.ts';
 
 const SEP = String.fromCharCode(96);
 type Row = Record<string, string>;

@@ -17,7 +17,7 @@
 
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from './core/store.ts';
-import { viewPlayerOf, zhanliOf } from './playerview.ts';
+import { viewPlayerOf, zhanliOf } from './core/playerview.ts';
 
 const SEP = String.fromCharCode(96);
 const TABLE = 'mingRenTangData.txt';

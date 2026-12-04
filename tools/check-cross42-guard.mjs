@@ -39,7 +39,7 @@ const kuaHits = idx.match(/KUA_|KU_PORT|kuaPort|connectKua/g) ?? [];
 ok('index.ts 没有自造 kua 端点（避免把跨服地址指回主端口被 kickSameRole 踢自己）', kuaHits.length === 0, JSON.stringify(kuaHits.slice(0, 4)));
 
 // E) 36 顶号通知仍在（跨服决策不影响已完成的本服顶号语义）
-const mp = read('server/src/multiplayer.ts');
+const mp = read('server/src/core/multiplayer.ts');
 ok('multiplayer.ts 仍发 36{it:2}（顶号通知）', /emit\(q, 36, \{ it: 2 \}\)/.test(mp));
 ok('36 发在 announceLeave 之前（客户端先断自己再收离场）', (() => {
   const i36 = mp.indexOf('emit(q, 36, { it: 2 })');

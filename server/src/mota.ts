@@ -14,7 +14,7 @@
 //     GuildMoTaDataDlg 读 1424.guildHramRank。
 //  ⑥ 1164 PVPKillRankList 给 PVPKillMostView 显示击杀榜（playerId / name / killCount）。
 import { readFileSync } from 'node:fs';
-import { playerMsgOf, viewPlayerOf, zhanliOf } from './playerview.ts';
+import { playerMsgOf, viewPlayerOf, zhanliOf } from './core/playerview.ts';
 
 const SEP = String.fromCharCode(96);
 

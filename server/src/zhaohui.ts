@@ -3,7 +3,7 @@
 // 配置：MTRecallData.txt（id/taskNum/taskdes/item）、MTRecallConstData.txt（activityTime/bindReward/accountBind）。
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from './core/store.ts';
-import { playerMsgOf } from './playerview.ts';
+import { playerMsgOf } from './core/playerview.ts';
 
 const SEP = String.fromCharCode(96);
 type Row = Record<string, string>;

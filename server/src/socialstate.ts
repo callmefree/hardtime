@@ -20,7 +20,7 @@
 import { readFileSync } from 'node:fs';
 import { loadBossPoints } from './boss.ts';
 import { getMonster } from './core/monsters.ts';
-import { zhanliOf } from './playerview.ts';
+import { zhanliOf } from './core/playerview.ts';
 import type { LtMsg } from './modules/social/liaotian.ts';
 import type { MailRecord, PlayerRecord } from './core/store.ts';
 

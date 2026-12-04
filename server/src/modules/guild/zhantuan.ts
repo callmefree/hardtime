@@ -21,7 +21,7 @@
  *  - 角色列表恒只有本职业一个真实角色（建号槽由客户端自己补）。
  */
 import { readFileSync } from 'node:fs';
-import { viewPlayerOf } from '../../playerview.ts';
+import { viewPlayerOf } from '../../core/playerview.ts';
 import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);

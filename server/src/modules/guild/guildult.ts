@@ -30,7 +30,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { glBuffRows, glCfg, glEnsureRoom, glRoomOf, type GlBuffRow, type GlRoom } from './guildlong.ts';
-import { playerMsgOf, viewPlayerOf } from '../../playerview.ts';
+import { playerMsgOf, viewPlayerOf } from '../../core/playerview.ts';
 import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);

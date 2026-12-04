@@ -34,7 +34,7 @@
 //   月赛槽取当月最后一个周日 20:00（已过则取下月），只用于 timeList 展示与 1987 的 mapId 选择。
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from '../../core/store.ts';
-import { viewPlayerOf } from '../../playerview.ts';
+import { viewPlayerOf } from '../../core/playerview.ts';
 
 const SEP = String.fromCharCode(96);
 

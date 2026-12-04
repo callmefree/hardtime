@@ -15,7 +15,7 @@
 // 时间是秒：客户端 formatChatTime 里是 new Date(1e3*e)，给毫秒会画成 55000 年。
 // 台账落在 PlayerRecord.liaotian，私聊是双向的：一次发送同时写发件人和收件人两本账。
 import type { PlayerRecord } from '../../core/store.ts';
-import { playerMsgOf } from '../../playerview.ts';
+import { playerMsgOf } from '../../core/playerview.ts';
 
 /** 一条私聊消息（服务端台账口径；下发时转成 Int3Str3Msg）。 */
 export interface LtMsg {

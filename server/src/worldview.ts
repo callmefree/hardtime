@@ -13,7 +13,7 @@
 // 语义上「没有内容」时返回空数组，由调用方决定不发这一帧（见 tools/check-worldview.mjs 与 wiring 文档）。
 import { readFileSync } from 'node:fs';
 import { isEquipId } from './modules/shared/equips.ts';
-import { viewPlayerOf } from './playerview.ts';
+import { viewPlayerOf } from './core/playerview.ts';
 import type { PlayerRecord } from './core/store.ts';
 
 const SEP = String.fromCharCode(96);

@@ -53,7 +53,7 @@ import {
 } from './huozhan.ts';
 import { mountActivate, mountUpgrade } from '../shared/mountride.ts';
 import { loadMaJiuLv } from '../shared/mounts.ts';
-import { equipUseBags, zhanliOf } from '../../playerview.ts';
+import { equipUseBags, zhanliOf } from '../../core/playerview.ts';
 import { applyExp, attrsOf } from '../../core/progress.ts';
 import { isHot } from '../../core/proto.ts';
 import {

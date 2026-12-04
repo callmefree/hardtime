@@ -30,7 +30,7 @@
 //      所以未参战时也下发一条**占位记录**（数值全 0，pvpStartTime=0），参战后按场次回放。
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from '../../core/store.ts';
-import { viewPlayerOf, zhanliOf } from '../../playerview.ts';
+import { viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
 import { partnerPlayers } from './rooms.ts';
 
 const SEP = '\u0060';

@@ -90,7 +90,7 @@ import { glDmgAdd, glSceneOfMap } from '../guild/guildlong.ts';
 import { getMap } from '../../core/maps.ts';
 import { getMonster } from '../../core/monsters.ts';
 import { isMoTaMap, motaPreHurtAdd } from '../../mota.ts';
-import { mpClamp, mpTargets } from '../../multiplayer.ts';
+import { mpClamp, mpTargets } from '../../core/multiplayer.ts';
 import { PLOT_MAP } from '../../plot.ts';
 import { isHot, respOnly } from '../../core/proto.ts';
 import { attackersOf, type MonsterState } from '../../core/scene.ts';

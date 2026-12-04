@@ -21,7 +21,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const T = (rel) => path.join(HERE, '..', rel);
 const S = await import(T('server/src/modules/shared/strengthen.ts'));
 const C = await import(T('server/src/combatstat.ts'));
-const P = await import(T('server/src/playerview.ts'));
+const P = await import(T('server/src/core/playerview.ts'));
 
 const checks = [];
 const ck = (n, c, extra = '') => checks.push([n, !!c, extra]);

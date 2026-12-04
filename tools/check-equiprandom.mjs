@@ -4,7 +4,7 @@
  * 覆盖 EquipRandomData 解析、确定性抽取（同 uuid 恒定、权重分布）、以及 itemInfoOf 的实例/配置回落口径。
  */
 import * as R from '../server/src/core/equiprandom.ts';
-import { equipListOf } from '../server/src/playerview.ts';
+import { equipListOf } from '../server/src/core/playerview.ts';
 import { isHot } from '../server/src/core/proto.ts';
 
 let pass = 0; let fail = 0;

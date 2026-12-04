@@ -6,7 +6,7 @@ import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
 const UNIT = process.argv.includes('--unit');
 if (UNIT) {
-  const pv = await import('../server/src/playerview.ts');
+  const pv = await import('../server/src/core/playerview.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const fake = { id: 'p1', accountId: 'a1', name: '甲', lv: 51, race: 1, vocation: 1, sex: 1, items: [], skills: [], cards: {}, mounts: [] };

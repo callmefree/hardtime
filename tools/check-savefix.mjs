@@ -1,11 +1,11 @@
-// tools/check-savefix.mjs — 第 225 轮：存档一致性自愈（server/src/savefix.ts）离线单测 + 真实存档副本守恒断言。
+// tools/check-savefix.mjs — 第 225 轮：存档一致性自愈（server/src/core/savefix.ts）离线单测 + 真实存档副本守恒断言。
 // 不依赖起服：直接 import .ts 纯函数（Node 24 类型剥离）；真实存档只操作 /workspace/.tmp 下的副本。
 // 覆盖：audit 四类识别 / repair 只动 slot 与挂牌指针 / 幂等 / 守恒（uuid、件数、count 总和、经济任务字段）/
 //       savefixStartup 的 SAVEFIX=0（不写盘）与 =1（备份 + 落盘 + 清 legacy 键）分支。
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { auditWorld, repairWorld, savefixStartup, knownItemIds, BAG_SLOT_CAP } from '../server/src/savefix.ts';
+import { auditWorld, repairWorld, savefixStartup, knownItemIds, BAG_SLOT_CAP } from '../server/src/core/savefix.ts';
 import { bankPages, pageCapacity } from '../server/src/bank.ts';
 
 let pass = 0;

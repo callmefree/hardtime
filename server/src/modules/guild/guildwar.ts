@@ -23,7 +23,7 @@
  */
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from '../../core/store.ts';
-import { playerMsgOf, viewPlayerOf, zhanliOf } from '../../playerview.ts';
+import { playerMsgOf, viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
 import { clCombatLogListOf } from '../../combatlog.ts';
 
 export const GW_SIGN = 0;

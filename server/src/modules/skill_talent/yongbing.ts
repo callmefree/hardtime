@@ -45,7 +45,7 @@
 // 诚实边界：1008（领好友币）在热更表与旧表都没有 req/resp 条目＝死号，本轮不做，
 // 因此 1007 的 canReceive* 一律 0（没有到账通道），好友币只能靠出战到期结算累积。
 import { readFileSync } from 'node:fs';
-import { viewPlayerOf } from '../../playerview.ts';
+import { viewPlayerOf } from '../../core/playerview.ts';
 import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);

@@ -18,7 +18,7 @@ import { cfReset } from '../shared/careerfund.ts';
 import { combatAttrsOf } from '../../combatstat.ts';
 import { csAttrStatistics, csCardAttrEntries, csCardItemList } from '../../charstate.ts';
 import { dreamPanelPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } from '../../mainmanager.ts';
-import { equipUseBags, zhanliOf } from '../../playerview.ts';
+import { equipUseBags, zhanliOf } from '../../core/playerview.ts';
 import { fbFreeGrant } from '../../fbfree.ts';
 import { firstFreeSlot } from '../../core/bagslot.ts';
 import { gbDamage, gbFund, gbJx, gbReset } from '../guild/guildboss.ts';

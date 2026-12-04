@@ -27,7 +27,7 @@
 //      strValue = 该烤位占领者 playerId（空串表示无人，客户端点击只在非空时才发 1901）。
 import { readFileSync } from 'node:fs';
 import { partnerCatalog, partnerPlayers } from './modules/shared/rooms.ts';
-import { playerMsgOf, viewPlayerOf, zhanliOf } from './playerview.ts';
+import { playerMsgOf, viewPlayerOf, zhanliOf } from './core/playerview.ts';
 import type { PlayerRecord } from './core/store.ts';
 import { clCombatLogListOf, type ClCombatLogList } from './combatlog.ts';
 
