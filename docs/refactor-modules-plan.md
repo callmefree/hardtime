@@ -651,3 +651,158 @@ plan 里用 `dependsOn: "coop_combat"` 显式登记，守卫会校验其与 `coo
 3. 源码守卫 `check-actpush.mjs` 直接读 actpush.ts 原文并按旧 import 深度断言：路径同步 + L02 正则改深度无关（模块集合不变）；基线 9a25d3f 本就红 115/120（J01/J03/J10/J11），本批 116/120，J 红不变。
 4. 探针 import 改完后 e2e 探针到 `connect` 阶段即证明 import 解析 OK；离线 unit 探针须逐个真跑，不能只看静态门禁。
 
+
+## 20. Batch 6E 执行记录（P3 第五批：根目录 81 文件四类归属盘点 + A/B/C 搬迁，r336）
+
+**范围**：`server/src` 根目录除 `index.ts` 外的 **81** 个 `.ts`（起点 HEAD `5b7f0b7`）。先全量盘点归属（本节 20.1–20.7），再按类搬家；纯搬家零行为变更，冻结边界不动、不 force-push、不动真机与 hardtime-v01。
+
+### 20.1 盘点口径与判据
+
+消费者统计：脚本递归扫 `server/src/**/*.ts`，解析所有 `from '…'` / `import('…')` / `require('…')` 的相对 specifier，解析失败 0 条（81 个文件全覆盖）。**`index.ts` 与 `core/` 不计入「模块入口数」**，`modules/shared/` 视为通用落点（只有一个真实模块 + shared 的仍算单入口）。
+
+- **A 领域文件（41）**：除 `index.ts` 外消费者集中在**一个**模块入口 → 搬进该模块目录。仅 `index.ts` 消费但领域明确（`a4push`/`redpoint`/`cang`，对应 handler 尚未迁移）也归 A，按领域落位；
+- **B 共用领域文件（24）**：**≥2** 个模块入口共用、且明显属于玩法 → `modules/shared/`（遵守 §2.8「模块之间不互相 import」，跨模块玩法只能走 shared）；
+- **C 基础设施（15）**：数据表底层 / 世界态 / 分帧 / 视图拼装 / 进程接线，被 `index.ts` 或大量文件直接用 → `server/src/core/`；
+- **D 不清（1）**：留原位，理由见 20.6。
+
+**与 6D 的衔接**：6D 判为「不清」的 4 个文件本轮全部落地 —— `frame`/`resproxy`/`savefix` 有 `core/` 可去（进程接线层）；`drops`/`equiprandom` 是纯数据表（`drops.json` / `EquipRandomData.txt`）→ C；`a4push` 领域明确（671/674 红点 + 754 春节版本号推送）→ activity。
+
+### 20.2 汇总
+
+| 类 | 个数 | 落点分布 |
+|---|---|---|
+| A | 41 | modules/activity 8 / modules/shop 6 / modules/bag_equip 5 / modules/gm 5 / modules/fuben_room 4 / modules/social 5 / modules/skill_talent 3 / modules/combat_scene 2 / modules/blacksmith 1 / modules/task 1 / modules/misc 1 |
+| B | 24 | modules/shared 24 |
+| C | 15 | core/proto.ts 1 / core/store.ts 1 / core/items.ts 1 / core/maps.ts 1 / core/monsters.ts 1 / core/drops.ts 1 / core/equiprandom.ts 1 / core/progress.ts 1 / core/bagslot.ts 1 / core/scene.ts 1 / core/multiplayer.ts 1 / core/playerview.ts 1 / core/frame.ts 1 / core/resproxy.ts 1 / core/savefix.ts 1 |
+| D | 1 | 原位 |
+
+### 20.3 A 类明细（41）
+
+| 文件 | 落点 | 主题 | 归属依据（非 index 消费者） |
+|---|---|---|---|
+| `a4push.ts` | `modules/activity/a4push.ts` | 671/674 红点状态 + 754 春节版本号推送 | index 671/674/754 handler 的活动推送载荷 |
+| `dashiguan.ts` | `modules/activity/dashiguan.ts` | 大使馆 481/482/483 | activity 入口 |
+| `jiheyuanzheng.ts` | `modules/activity/jiheyuanzheng.ts` | 集结远征 1461 | activity 入口 |
+| `lunzhi.ts` | `modules/activity/lunzhi.ts` | 轮制活动 651/652/662/665 | activity 入口 |
+| `qqhall.ts` | `modules/activity/qqhall.ts` | QQ 大厅坐骑/宠物 1363/1371-1373 | activity 入口 |
+| `redpoint.ts` | `modules/activity/redpoint.ts` | 531 活动红点聚合 | index 531 handler 的活动红点载荷 |
+| `hunter.ts` | `modules/activity/hunter.ts` | 429 猎人补给横幅 | 唯一消费者 redpoint.ts（同域） |
+| `xunlianying.ts` | `modules/activity/xunlianying.ts` | 训练营 581/582 | activity 入口 |
+| `boxes.ts` | `modules/shop/boxes.ts` | 宝箱 13 种定义 | shop 入口 |
+| `magicbox.ts` | `modules/shop/magicbox.ts` | 魔盒九号 1291-1304 | shop 入口 |
+| `platad.ts` | `modules/shop/platad.ts` | 平台推广 771/772/778/811/812/823/829 | shop 入口 |
+| `smbz.ts` | `modules/shop/smbz.ts` | 神秘宝藏 9 号 | shop 入口 |
+| `smshopinfo.ts` | `modules/shop/smshopinfo.ts` | 商店信息 228/994/2031 | shop 入口 |
+| `treasure.ts` | `modules/shop/treasure.ts` | 遗失的宝藏 1381/1382 | shop 入口 |
+| `bank.ts` | `modules/bag_equip/bank.ts` | 银行 551-555 | bag_equip 入口 |
+| `cang.ts` | `modules/bag_equip/cang.ts` | 藏品收集进度表（CangPinShouJiData） | index 下发；与 cards.ts（藏品）同域 |
+| `cards.ts` | `modules/bag_equip/cards.ts` | 藏品卡表 CangPinData/CangPinLvData | bag_equip 入口 |
+| `shenghen.ts` | `modules/bag_equip/shenghen.ts` | 英雄圣痕 566-569 | bag_equip 入口 |
+| `shenqi.ts` | `modules/bag_equip/shenqi.ts` | 神器 2071-2086 | bag_equip 入口 |
+| `attrstat.ts` | `modules/gm/attrstat.ts` | 990 符文属性统计 | gm 入口 |
+| `charstate.ts` | `modules/gm/charstate.ts` | 角色/技能状态 15 个 S2C 载荷 | gm 入口 |
+| `mainmanager.ts` | `modules/gm/mainmanager.ts` | 登录态查询 699/941/1364/1366/1368 | gm 入口 |
+| `shengwang.ts` | `modules/gm/shengwang.ts` | ShengWangData + 声望台账 | gm 入口 |
+| `xbtrain.ts` | `modules/gm/xbtrain.ts` | 新兵训练营 591-597 | gm 入口 |
+| `damijing.ts` | `modules/fuben_room/damijing.ts` | 大秘境 13 号族 | fuben_room 入口 |
+| `hjzc.ts` | `modules/fuben_room/hjzc.ts` | 幻境战场 HJZC 九号 | fuben_room 入口 |
+| `huanjing.ts` | `modules/fuben_room/huanjing.ts` | 幻境副本 950/951 | fuben_room 入口 |
+| `mzstat.ts` | `modules/fuben_room/mzstat.ts` | 1080 木桩伤害统计 | fuben_room 入口 |
+| `hof.ts` | `modules/social/hof.ts` | 名人堂 621/622/624 | social 入口 |
+| `lookup.ts` | `modules/social/lookup.ts` | 355/378/391 查找/排行 | social 入口（core/deps 只取类型） |
+| `rank.ts` | `modules/social/rank.ts` | 巅峰排行 1866-1873 / 活动排行 2121-2128 | social 入口 |
+| `social.ts` | `modules/social/logic.ts` | 好友/黑名单主逻辑 | social 入口；与 modules/social 同名 → 改名 logic.ts |
+| `zhushou.ts` | `modules/social/zhushou.ts` | 一键助手 1771/1772/413 | social 入口 |
+| `sandclock.ts` | `modules/skill_talent/sandclock.ts` | 时空沙漏 1601-1606 | skill_talent 入口（按 import 归属） |
+| `xingtu.ts` | `modules/skill_talent/xingtu.ts` | 星图 1591-1594 | skill_talent 入口 |
+| `zhanlu.ts` | `modules/skill_talent/zhanlu.ts` | 圣主整族 1261-1272 | skill_talent 入口 |
+| `boss.ts` | `modules/combat_scene/boss.ts` | 稀有 Boss 面板数据源 | combat_scene 入口 |
+| `trappush.ts` | `modules/combat_scene/trappush.ts` | 31 AroundTrap 陷阱台账 | combat_scene 入口 |
+| `chenshan.ts` | `modules/blacksmith/chenshan.ts` | 沉山·衬衣 561-565 | blacksmith 入口 |
+| `xinshou.ts` | `modules/task/xinshou.ts` | 新手活动 1171-1188 | task 入口 |
+| `kaorou.ts` | `modules/misc/kaorou.ts` | 烤肉 1901-1924 | misc 入口 |
+
+### 20.4 B 类明细（24）
+
+| 文件 | 落点 | 主题 | 归属依据（非 index 消费者） |
+|---|---|---|---|
+| `hjx.ts` | `modules/shared/hjx.ts` | 幻境/团本分层 942/943/949/1513/1514 | activity + gm（mainmanager）双入口共用 |
+| `shop.ts` | `modules/shared/shop.ts` | ShopData.txt 商店主逻辑 | activity/fuben_room/gm/shared/shop 五入口共用（与 modules/shop 同名但落 shared，不改名） |
+| `adlw.ts` | `modules/shared/adlw.ts` | 广告福利白送化 | activity + task + redpoint 三处共用 |
+| `fate.ts` | `modules/shared/fate.ts` | 命运序章 16 号族 | activity + recharge_gift |
+| `fund.ts` | `modules/shared/fund.ts` | fundData.txt 基金表 | shared/careerfund + redpoint + index |
+| `wyhd.ts` | `modules/shared/wyhd.ts` | 外域活动 1571-1587 | activity + recharge_gift + shared + shop |
+| `yuanjing.ts` | `modules/shared/yuanjing.ts` | 源晶累充礼包四族 | activity + gm + shop |
+| `zgzl.ts` | `modules/shared/zgzl.ts` | 追赶助力 2061-2064 | activity + gm |
+| `zhaohui.ts` | `modules/shared/zhaohui.ts` | 回流/召回 1751-1755 | activity + recharge_gift |
+| `tantan.ts` | `modules/shared/tantan.ts` | 弹珠小游戏 1852/1853 | gm + social |
+| `combatlog.ts` | `modules/shared/combatlog.ts` | 967 战报逐帧载荷 | arena + combat_scene + guild |
+| `combatstat.ts` | `modules/shared/combatstat.ts` | 战斗属性聚合 | combat_scene + gm |
+| `copyscene.ts` | `modules/shared/copyscene.ts` | 副本内视野/宝箱 | core/deps + combat_scene + fuben_room |
+| `worldboss.ts` | `modules/shared/worldboss.ts` | 世界 Boss 双族 1831-1844/1782-1794 | combat_scene + tbc |
+| `worldview.ts` | `modules/shared/worldview.ts` | 世界视图 11 个 S2C | auth + bag_equip + combat_scene |
+| `socialstate.ts` | `modules/shared/socialstate.ts` | 社交/邮件/公会 15 个 S2C | combat_scene + guild + social |
+| `fbfree.ts` | `modules/shared/fbfree.ts` | 副本次数 + GM 授予 | fuben_room + gm + guild |
+| `mota.ts` | `modules/shared/mota.ts` | 纷争魔塔 GuildMoTa | core/deps + 4 个模块入口 |
+| `b4misc.ts` | `modules/shared/b4misc.ts` | 14 个 HOT-only 号纯逻辑 | 7 个模块入口 + shared |
+| `fwdsp.ts` | `modules/shared/fwdsp.ts` | 991/992/1061/1131/1132 纯逻辑 | auth + shop |
+| `gmisc.ts` | `modules/shared/gmisc.ts` | 13 个缺失号纯逻辑 | bag_equip + fuben_room + gm + shared |
+| `mainuihand.ts` | `modules/shared/mainuihand.ts` | 主界面握手族 338/1051-1054/1145/1428/1833 | fuben_room + gm |
+| `mt.ts` | `modules/shared/mt.ts` | MT 联动活动 22 号 | misc + shared + tbc |
+| `plot.ts` | `modules/shared/plot.ts` | 主线剧情战斗 jq1001 | auth + combat_scene + task |
+
+### 20.5 C 类明细（15）
+
+| 文件 | 落点 | 主题 | 归属依据（非 index 消费者） |
+|---|---|---|---|
+| `proto.ts` | `core/proto.ts` | protobuf 编解码（msgmap id→类型） | 13 个模块入口 + index 直接编解码，最底层 |
+| `store.ts` | `core/store.ts` | world.json 持久化世界态 | 17 个模块入口 + index，全库最大共用面 |
+| `items.ts` | `core/items.ts` | ItemData.txt 道具表解析 | bag_equip/fuben_room/gm + bagslot 共用，纯数据表 |
+| `maps.ts` | `core/maps.ts` | MapConfig/MapTransferData 地图表 | 6 个模块入口 + copyscene/damijing 共用 |
+| `monsters.ts` | `core/monsters.ts` | MonsterData.txt 怪物模板 | 3 个模块入口 + 6 个根文件共用 |
+| `drops.ts` | `core/drops.ts` | 掉落表（drops.json 私有表） | 唯一消费者 index（掉落出口），6D 判为不清；本轮按『数据表底层』归 C |
+| `equiprandom.ts` | `core/equiprandom.ts` | EquipRandomData.txt 随机属性池 | 唯一消费者 drops.ts（同为数据表底层） |
+| `progress.ts` | `core/progress.ts` | 等级/经验成长曲线 | 5 个模块入口 + 3 个根文件共用 |
+| `bagslot.ts` | `core/bagslot.ts` | 背包格子号分配 + S2C_10 增量帧口径 | 6 个模块入口共用，属背包底层 |
+| `scene.ts` | `core/scene.ts` | 场景实体表 SceneInstance | core/deps + core/types + combat_scene + gm |
+| `multiplayer.ts` | `core/multiplayer.ts` | 按 mapId 的场景实例在线表 + AOI | combat_scene/fuben_room/skill_talent 共用 |
+| `playerview.ts` | `core/playerview.ts` | ViewPlayer(25) 拼装 | 12 个模块入口 + 16 个根文件，最广共用 |
+| `frame.ts` | `core/frame.ts` | WS 分帧 parseC2S/buildS2C | 唯一消费者 index（接线层）；6D 因无 core/ 判不清，本轮归 C |
+| `resproxy.ts` | `core/resproxy.ts` | 真机资源就地代理（HTTP+WS 同端口） | 唯一消费者 index（进程级接线） |
+| `savefix.ts` | `core/savefix.ts` | world.json 存档自愈 auditWorld/repairWorld | 唯一消费者 index（启动/落盘钩子） |
+
+### 20.6 D 类（1 个，留原位）
+
+| 文件 | 留原位理由 |
+|---|---|
+| `teamfbactivity.ts` | server/src 零消费者（仅 tools/check-teamfbactivity.mjs + activity/index.ts 注释引用），可能是历史死代码；删除/归位需单独确认，本批不动 |
+
+### 20.7 改名清单
+
+- `shop.ts` → **`modules/shared/shop.ts`**：5 个模块入口共用（activity / fuben_room / gm / shop / shared）→ 按判据归 B，落 `shared/`，与 `modules/shop/` **不同目录**，**不需要改名**；
+- `social.ts` → **`modules/social/logic.ts`**：单入口（social）→ A，落进 `modules/social/`，与目录同名 → 改名为 `logic.ts`（内容零变化，仅 import 路径变化）。
+
+> 任务书预判的两个同名文件，实际只有 `social.ts` 需要改名：`shop.ts` 按消费者判据属 B，落 `modules/shared/` 天然不撞名。
+
+### 20.8 `modules/shared/` 按主题拆子目录方案（**本批不执行**）
+
+现状：`modules/shared/` 28 个文件，活动 / 装备 / 任务 / 充值 / 房间 / 坐骑混在一起；本批再进 24 个 → 52 个。方案是按**玩法主题**拆 13 个子目录（保留 `shared/` 作为桶，子目录内不设 `index.ts`，故 `check-modules-wiring` 口径不变）：
+
+| 子目录 | 文件数 | 文件 |
+|---|---|---|
+| `shared/activity/` | 22 | `actfuben.ts` `activities.ts` `actplay.ts` `actpush.ts` `actpush7.ts` `aprilremain.ts` `battlefront.ts` `bfscene.ts` `hgact.ts` `miscact.ts` `returnactivity.ts` `springdaily.ts` `springfest.ts` `zhanqian.ts` `adlw.ts` `fate.ts` `hjx.ts` `mt.ts` `tantan.ts` `wyhd.ts` `zgzl.ts` `zhaohui.ts` |
+| `shared/equip/` | 3 | `baoshi.ts` `equips.ts` `strengthen.ts` |
+| `shared/task/` | 4 | `dailytask.ts` `hytask.ts` `tasks.ts` `plot.ts` |
+| `shared/recharge/` | 5 | `careerfund.ts` `paymisc.ts` `recharge.ts` `fund.ts` `yuanjing.ts` |
+| `shared/room/` | 2 | `rooms.ts` `roomsync.ts` |
+| `shared/mount/` | 2 | `mounts.ts` `mountride.ts` |
+| `shared/partner/` | 1 | `partnerslot.ts` |
+| `shared/combat/` | 4 | `combatlog.ts` `combatstat.ts` `worldboss.ts` `worldview.ts` |
+| `shared/fuben/` | 2 | `copyscene.ts` `fbfree.ts` |
+| `shared/guild/` | 1 | `mota.ts` |
+| `shared/social/` | 1 | `socialstate.ts` |
+| `shared/shop/` | 1 | `shop.ts` |
+| `shared/misc/` | 4 | `b4misc.ts` `fwdsp.ts` `gmisc.ts` `mainuihand.ts` |
+| **合计** | **52** | 28 存量 + 24 本批新增 |
+
+拆分顺序建议（下批执行）：`misc` → `activity` → `recharge` → `combat` → 余下；每组一个 commit，import 深度 **+1 层**（`../shared/x.ts` → `../../shared/<主题>/x.ts`），探针引用同步（`server/src/modules/shared/x.ts` → `…/shared/<主题>/x.ts`）。
