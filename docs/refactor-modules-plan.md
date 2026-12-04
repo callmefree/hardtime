@@ -743,4 +743,75 @@ Stage 0 结果记录：
      这正是 9A~9F 假绿的直接原因之一（`ts` 还是 index.ts 顶层声明，wiring 本该对账到却看不见）。
   ③ 类型搬运必须写 `import type` / `export type`：strip 会把它们擦成空白；写成普通 `import { SomeType }` 则保留成运行期 import，
      目标文件是纯类型文件时启动即 `does not provide an export named`。
-- **剩余 P5**：S8 窄接口下发（下一批）；P5-2 的 G2（handler 体内 394 处）与 G3–G5 待用户裁定。
+- **剩余 P5**：S8 窄接口已随 9H 完成（见 §22.14）；P5-2 的 G2（handler 体内 394 处）与 G3–G5 待用户裁定。
+
+### 22.14 r344 Batch 9H 实际执行（3 处潜伏崩溃补测试 + S8 窄接口）
+
+#### 22.14.1 3 处运行期 ReferenceError 的引入 commit（git log -S / blame 实证）
+
+| 位置 | 缺失符号 | 引入 commit（哪一批） | 机制 |
+|---|---|---|---|
+| `modules/bag_equip/index.ts:1134`（461 自动进食） | `allShop` | `35c70d9` r324 S1（bag_equip 80 handler 搬出 index.ts） | index 当时有 `import { allShop, … } from './shop.ts'`（`35c70d9:server/src/index.ts:19`）；handler 461 搬进模块时没带这行 import |
+| `modules/blacksmith/index.ts:1014`（688 坐骑进阶） | `getMount` | `103d91d` r324 S1（blacksmith 27 handler 搬出 index.ts） | index 当时有 `import { getMount, loadMaJiuLv } from './mounts.ts'`（`103d91d:server/src/index.ts:97`）；模块只 import 了 `loadMaJiuLv` |
+| `modules/blacksmith/index.ts:871`（53 强化日志） | `ts` | `103d91d` r324 S1（同上） | `ts` 是 index.ts 私有 `const`（`103d91d:server/src/index.ts:693`），模块不得 import index（§2.8），搬函数时模板串 `${ts()}` 原样留下 |
+
+- `c5c9527` r335 S1 只是把 7 个模块文件改名为 `index.ts`，不是引入点；三处都在 `6399c32` r344 S26 修复（前两处补 import，`ts` 原样下沉 `core/time.ts`）。
+- **新测试**（`npm test` 485/485，干净树 346 pass / 13 skip / 0 fail）：
+  - `test/behavior/bag-461-zidongjinshi.test.mjs`：registerBagEquip → resolveHandler(461) → 用 ShopData 的 type=4 普通商城行驱动，断言 code=0 / 回显 / `p.zidongjinshiId` 落库 / `world.save()` 一次；
+  - `test/behavior/blacksmith-mount688.test.mjs`：registerBlacksmith → 688，用 MountSystemData 真坐骑驱动，断言 `{strValue:id,intValue:2}` / 等级落库 / 进阶日志；
+  - `test/behavior/blacksmith-stren-log.test.mjs`：registerBlacksmith → 53，用 StrenExpendLvData 的 0 级行驱动，断言 53 回包 lv=1、部位等级落库、日志带 `ts()` 时间戳前缀。
+  三条都按 `test/behavior` 口径在无 `server/data` 的干净树 skip。
+- **回退反证**：临时 worktree（`/workspace/.tmp/b9h/wt-revert`）`git revert --no-commit 6399c32` 后，三条测试 **3/3 红**，异常正是 `ReferenceError: allShop / getMount / ts is not defined`，栈顶行号 1134 / 1014 / 871；HEAD 3/3 绿。证据 `/workspace/.tmp/b9h/revert-proof.log`。
+
+#### 22.14.2 P3/P5 搬迁后「无任何验收或测试覆盖」的 handler 路径普查（只登记，不补）
+
+- **口径**：handler 表 1065 条（`tools/lib/server-src.mjs` 的 `scanHandlerTable`，全部位于 P3 拆出的 `modules/**`；P5 下沉的辅助函数由这些 handler 调用）。
+  - 验收覆盖 = 本批 189/189 验收（4 分片 + 自起服 e2e）在 `/workspace/.tmp/b9h/acc-start` 之后写入 `/workspace/.tmp/**/*.jsonl` 的全部 c2s `msgId`（共 63 个 traffic 文件，含隔离端口 e2e 的固定目录）；
+  - 测试覆盖 = `test/**/*.mjs` 里 `resolveHandler(<id>)` / `handler<id>(…)` / `send(<id>,…)` 直接驱动的号。
+- **结果**：验收流量踩到 **579 / 1065**；测试额外覆盖 **4** 条（71 / 461 / 688 / 1788，其中 461、688 正是本批新增测试）；并集 **583**；**482 条（45.3%）没有任何验收或测试覆盖**。
+- **按模块**：activity 108、guild 75、bag_equip 57、fuben_room 53、shop 43、skill_talent 34、recharge_gift 34、combat_scene 21、gm 17、blacksmith 15、social 15、task 5、auth 3、misc 2。完整 482 行清单：`/workspace/.tmp/b9h/uncovered-handlers.txt`。
+- **前 20 个**（升序；req 列取自 `proto/hot/msgmap.json`）：
+
+| # | msgId | 模块 | req | 路径 |
+|---:|---:|---|---|---|
+| 1 | 2 | auth | CreatePlayerReq | 建号 |
+| 2 | 12 | gm | IntMsg | GM 子命令 |
+| 3 | 22 | combat_scene | ReliveReq | 复活 |
+| 4 | 29 | gm | IntStrMsg | GM 装备页签 |
+| 5 | 30 | gm | IdMsg | GM 子命令 |
+| 6 | 39 | auth | IdMsg | 原样回显 |
+| 7 | 40 | gm | IntStrMsg | GM 礼包兑换码 |
+| 8 | 41 | auth | CrossLoginMsg | 跨登录 |
+| 9 | 56 | gm | Int2StrMsg | GM 道具锁 |
+| 10 | 57 | gm | MoveItemReq | GM 移动道具 |
+| 11 | 60 | blacksmith | DecomposeSet | 自动分解设置 |
+| 12 | 63 | blacksmith | IntStrMsg | 装备升级 |
+| 13 | 64 | blacksmith | IntStrMsg | 装备洗练 |
+| 14 | 66 | blacksmith | DecomposeReq | 分解材料预览 |
+| 15 | 67 | blacksmith | ReforgeReq | 重铸 |
+| 16 | 69 | blacksmith | IdMsg | 精造重置 |
+| 17 | 70 | bag_equip | IdMsg | 装备对比 |
+| 18 | 81 | bag_equip | IdMsgVer | 藏品激活 |
+| 19 | 82 | bag_equip | IdMsgVer | 藏品升级 |
+| 20 | 83 | bag_equip | IdMsgVer | 藏品升星 |
+
+> 边界：只统计「客户端实际发出 c2s」的 handler 路径；服务端内部调用/纯推送路径不在口径内。本批按任务要求**不补**这 482 条，只登记。
+
+#### 22.14.3 S8 窄接口下发（4 组，一组一 commit）
+
+判据：14 个模块入口原来统一 `registerXxx(deps: ServerDeps)`，模块实际只用到 46 个字段中的 8–24 个。改为模块本地 `type XxxDeps = Pick<ServerDeps, …>`，register 参数与模块级 `let` 绑定都改用该类型；字段集由 `register()` 里的 `x = deps.x` 赋值块自动抽取，并与模块内 `ServerDeps['x']` 引用逐一核对（assignedNotRef=[]、refNotAssigned=[]）。
+
+| 组 | commit | 模块（字段数） | 合计 |
+|---|---|---|---:|
+| 1 | `863ec86` | misc 8 / gm 16 / social 9 / skill_talent 11 | 44 |
+| 2 | `dd3243c` | shop 17 / blacksmith 14 / recharge_gift 15 | 46 |
+| 3 | `a86fbe4` | bag_equip 20 / activity 24 / task 14 | 58 |
+| 4 | `1214229` | combat_scene 23 / fuben_room 21 / guild 15 / auth 13 | 72 |
+
+- **覆盖**：`deps: ServerDeps` 残留 **0**，`Pick<ServerDeps` **14** 个模块入口；共享子模块 `loginbatch` / `copyview` / `wallet` 原本就是本地 api 类型。`core/deps.ts` 仍 136 行 / 46 字段，`index.ts` 仍 3,114 行。
+- **零运行时证明（逐字节）**：每组都把 HEAD 与工作区各 `tsc --removeComments` 编译一次（`/workspace/.tmp/b9h/proof-emit.sh`），**227 / 227 个 `.js` 逐字节一致，`diff` 0 行**（四组均打印 `EMIT_JS_IDENTICAL`）。
+- **类型耦合数字**：`check-deps-surface` 的 `refs`（模块内 `ServerDeps['x']` 引用）**443 → 223**；fields=46 / dead=0 / deps_lines=136 不变。
+- **每 commit 门禁**：§4.1 七项 + `gate:static` + `npm test` + 启动烟测（`listening 0.0.0.0:9391`）。最终数字：`STRIP_TYPES_OK 227/227`、`MODULE_WIRING_OK modules=14`、`COVERAGE_GATE_GREEN handlers=1065 sends=1201`、`REFACTOR_MAP_OK handlers=1065 modules=14`、`PROTO_COMPAT_FULL_OK blocked_signals=0`、`PROTO_ADAPTER_OK ISHOT_RATCHET direct=394 baseline=394`、`UNRESOLVED_SYMBOLS_OK files=227`、`npm test 485/485`。
+- **批次关口（首轮即绿）**：并行验收 **189/189 `ACCEPTANCE_ALL_GREEN`**（`/workspace/.tmp/b9h/acc-parallel`，wall **316s** / 4 分片）；官服回放 **4/4 `OFFICIAL_REPLAY_ALL_GREEN`**（`REPLAY_RNG_SEED=42`，`/workspace/.tmp/b9h/replay`，wall **112s**）；四个 profile 的 WARN 行与 `/workspace/.tmp/b6a/replay` **逐行相同**（2/2/6/2 行，逐行 diff 为空）。
+- **本批未改产品逻辑**：S34 只加测试；S35–S38 只改类型（编译产物逐字节一致）。无协议号/字段/发包顺序/数值变更。
+- **剩余 P5**：S8 已完成，P5-4 全部收官；P5-2 的 G2（handler 体内 394 处）与 G3–G5 仍待用户裁定（本批未动）。
