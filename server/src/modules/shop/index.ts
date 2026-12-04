@@ -8,12 +8,12 @@
 // 唯一例外：997 的 lastRawIds 读取改成 takeLastRawIds()——该数组由 index.ts 的帧解析器维护，
 //   模块不能按值持有（否则永远读到注册时那份空数组），语义等价：原实现取首元素后清空。
 // 依赖方向：modules -> core <- index；本文件不 import index.ts，共享能力由 registerShop(deps) 注入。
-import { type Handler } from '../core/types.ts';
-import type { ServerDeps } from '../core/deps.ts';
-import { registerHandlers } from '../core/router.ts';
-import { apShouChongSlotPush } from '../actpush.ts';
-import { afEggsRecord } from '../aprilremain.ts';
-import { type Listing } from '../auction.ts';
+import { type Handler } from '../../core/types.ts';
+import type { ServerDeps } from '../../core/deps.ts';
+import { registerHandlers } from '../../core/router.ts';
+import { apShouChongSlotPush } from '../../actpush.ts';
+import { afEggsRecord } from '../../aprilremain.ts';
+import { type Listing } from '../../auction.ts';
 import {
   b4DiJingBuy,
   b4MotaPreHurtQuit,
@@ -22,10 +22,10 @@ import {
   b4RaceChange,
   b4SanDuanClaim,
   type B4Result,
-} from '../b4misc.ts';
-import { firstFreeSlot } from '../bagslot.ts';
-import { getBox, rollBox } from '../boxes.ts';
-import { cfClaim, cfInfoPayload } from '../careerfund.ts';
+} from '../../b4misc.ts';
+import { firstFreeSlot } from '../../bagslot.ts';
+import { getBox, rollBox } from '../../boxes.ts';
+import { cfClaim, cfInfoPayload } from '../../careerfund.ts';
 import {
   dspChooseVocation,
   dspDaoshiClaim,
@@ -38,15 +38,15 @@ import {
   dspInvitePayload,
   dspInvitedCountOf,
   dspResolveCode,
-} from '../fwdsp.ts';
+} from '../../fwdsp.ts';
 import {
   hcCheck,
   hcCostIds,
   hcCurrencyField,
   hcMaxCount,
   hcSpend,
-} from '../hecheng.ts';
-import { lcClaimDay, lcClaimSum, lcInfoPayload } from '../leichong.ts';
+} from '../../hecheng.ts';
+import { lcClaimDay, lcClaimSum, lcInfoPayload } from '../../leichong.ts';
 import {
   mbActivate,
   mbAttrsPayload,
@@ -60,7 +60,7 @@ import {
   mbSetUse,
   mbSlotOf,
   mbUpgrade,
-} from '../magicbox.ts';
+} from '../../magicbox.ts';
 import {
   pmAlipayClub825,
   pmHwPaySign822,
@@ -68,7 +68,7 @@ import {
   pmSpringBigPrize739,
   pmWxClub775,
   pmWxSignature821,
-} from '../paymisc.ts';
+} from '../../paymisc.ts';
 import {
   adReceiptPayload,
   alipayClaim,
@@ -77,8 +77,8 @@ import {
   wxClubClaim,
   wxInviteBind,
   zunxiangPayload as zunxiangListPayload,
-} from '../platad.ts';
-import { blankResp, isHot } from '../proto.ts';
+} from '../../platad.ts';
+import { blankResp, isHot } from '../../proto.ts';
 import {
   rcApply,
   rcClaimSlot,
@@ -89,7 +89,7 @@ import {
   rcStateOf,
   rcTotalClaim,
   rcTotalPayload,
-} from '../recharge.ts';
+} from '../../recharge.ts';
 import {
   allShop,
   allSmShop,
@@ -99,7 +99,7 @@ import {
   getSwShop,
   isVirtualItem,
   purseOf,
-} from '../shop.ts';
+} from '../../shop.ts';
 import {
   smbzCoinId,
   smbzExchangeBuy,
@@ -111,17 +111,17 @@ import {
   smbzSignPayload,
   smbzVerListPayload,
   smbzVerPayload,
-} from '../smbz.ts';
+} from '../../smbz.ts';
 import {
   fuwenRedPayload,
   payload2031,
   payload228,
   payload994,
-} from '../smshopinfo.ts';
-import { missRewardsPayload, updateTreasurePayload } from '../treasure.ts';
-import { zunxiangPayload } from '../wyhd.ts';
-import { yjClaim, yjSnapshot, yjTaskRowOf } from '../yuanjing.ts';
-import { zlShopApply } from '../zhanlingshop.ts';
+} from '../../smshopinfo.ts';
+import { missRewardsPayload, updateTreasurePayload } from '../../treasure.ts';
+import { zunxiangPayload } from '../../wyhd.ts';
+import { yjClaim, yjSnapshot, yjTaskRowOf } from '../../yuanjing.ts';
+import { zlShopApply } from '../../zhanlingshop.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
 let ackCode = null as unknown as ServerDeps['ackCode'];

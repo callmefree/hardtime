@@ -4,12 +4,12 @@
 // playerview.ts（ViewPlayer）、hjscene 系列（场景与采集）；本文件只保留「取字段 + 回执 + 落库」的接线。
 // 迁移纪律：处理器体逐字搬运（共享能力经 register 注入、沿用原符号名），逻辑/数值/发包顺序未动。
 // 依赖方向：modules -> core <- index；本文件不 import index.ts，共享能力由 registerSkillTalent(deps) 注入。
-import { type Handler } from '../core/types.ts';
-import type { ServerDeps } from '../core/deps.ts';
-import { registerHandlers } from '../core/router.ts';
-import { introPayload, markConfirm, panelPush } from '../jobskin.ts';
-import { hjParseProgram, trIsCollected } from '../miscact.ts';
-import { mpRoster } from '../multiplayer.ts';
+import { type Handler } from '../../core/types.ts';
+import type { ServerDeps } from '../../core/deps.ts';
+import { registerHandlers } from '../../core/router.ts';
+import { introPayload, markConfirm, panelPush } from '../../jobskin.ts';
+import { hjParseProgram, trIsCollected } from '../../miscact.ts';
+import { mpRoster } from '../../multiplayer.ts';
 import {
   PK_MAX_HJ,
   PK_MAX_WB,
@@ -23,9 +23,9 @@ import {
   pkTeamPayload,
   pkUseProgram,
   pkUsedPayload,
-} from '../partner.ts';
-import { psPayload, psSet } from '../partnerslot.ts';
-import { isHot } from '../proto.ts';
+} from '../../partner.ts';
+import { psPayload, psSet } from '../../partnerslot.ts';
+import { isHot } from '../../proto.ts';
 import {
   scClaim,
   scGrant,
@@ -36,16 +36,16 @@ import {
   scTalentPayload,
   scTaskPayload,
   scUpgradeStar,
-} from '../sandclock.ts';
-import { spRename, spSelect } from '../skillpreset.ts';
-import { skillUpPlan } from '../skillup.ts';
+} from '../../sandclock.ts';
+import { spRename, spSelect } from '../../skillpreset.ts';
+import { skillUpPlan } from '../../skillup.ts';
 import {
   talentAdd,
   talentOpenAscriptions,
   talentReset,
   talentRow,
   talentUnlockLevel,
-} from '../talent.ts';
+} from '../../talent.ts';
 import {
   xtApplyUp,
   xtAttrsPayload,
@@ -56,7 +56,7 @@ import {
   xtResetCost,
   xtResetPayload,
   xtUpPayload,
-} from '../xingtu.ts';
+} from '../../xingtu.ts';
 import {
   ybApply,
   ybInfoPayload,
@@ -67,7 +67,7 @@ import {
   ybRecruitPayload,
   ybRewardPayload,
   ybStateOf,
-} from '../yongbing.ts';
+} from '../../yongbing.ts';
 import {
   zlClaim,
   zlHunStarUp,
@@ -82,7 +82,7 @@ import {
   zlSkillUp,
   zlSkillWear,
   zlWuHunUp,
-} from '../zhanlu.ts';
+} from '../../zhanlu.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
 let ackCode = null as unknown as ServerDeps['ackCode'];

@@ -5,23 +5,23 @@
 // 名人堂、查看他人、邮件列表/详情/领取。
 // 迁移纪律：处理器体逐字搬运（共享能力经 register 注入、沿用原符号名），逻辑/数值/发包顺序未动。
 // 依赖方向：modules -> core <- index；本文件不 import index.ts，共享能力由 registerSocial(deps) 注入。
-import { type Handler } from '../core/types.ts';
-import type { ServerDeps } from '../core/deps.ts';
-import { registerHandlers } from '../core/router.ts';
-import { addGuildLog, memberBuilder } from './guild/guild.ts';
-import { approveIntoGuild } from './guild/guildsync.ts';
-import { blacklistIds, buildBuilder, friendApplyIds, friendIds, friendPayloadOf, onlineIds, pushFriendApply, takeFriendApply } from '../social.ts';
-import { blankResp, isHot } from '../proto.ts';
-import { CHAT, chatRecipients } from '../chat.ts';
-import { chatHistKeyOf, chatHistPush, chatHistRows } from '../chathist.ts';
-import { hofClaim, hofInfoPayload, hofPayload, hofViewPayload } from '../hof.ts';
-import { lkChatTarget, lkRank, lkSearchFriends } from '../lookup.ts';
-import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from '../liaotian.ts';
-import { rkCurrentId, rkGiftClaim, rkGiftPayload, rkHdClosePayload, rkHdState, rkInfoPayload, rkNoticePayload, rkPeakState, rkTabList, rkTaskClaim } from '../rank.ts';
-import { ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildJoinResult, ssGuildPostSignal, ssMemberRankChange, ssTvBroadcast } from '../socialstate.ts';
-import { tanBody, tanDrawApply, tanDrawPlan, tanLJClaim } from '../tantan.ts';
-import { viewPlayerOf, zhanliOf } from '../playerview.ts';
-import { zsClaim, zsPayload, zsPreviewPayload } from '../zhushou.ts';
+import { type Handler } from '../../core/types.ts';
+import type { ServerDeps } from '../../core/deps.ts';
+import { registerHandlers } from '../../core/router.ts';
+import { addGuildLog, memberBuilder } from '../guild/guild.ts';
+import { approveIntoGuild } from '../guild/guildsync.ts';
+import { blacklistIds, buildBuilder, friendApplyIds, friendIds, friendPayloadOf, onlineIds, pushFriendApply, takeFriendApply } from '../../social.ts';
+import { blankResp, isHot } from '../../proto.ts';
+import { CHAT, chatRecipients } from '../../chat.ts';
+import { chatHistKeyOf, chatHistPush, chatHistRows } from '../../chathist.ts';
+import { hofClaim, hofInfoPayload, hofPayload, hofViewPayload } from '../../hof.ts';
+import { lkChatTarget, lkRank, lkSearchFriends } from '../../lookup.ts';
+import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from '../../liaotian.ts';
+import { rkCurrentId, rkGiftClaim, rkGiftPayload, rkHdClosePayload, rkHdState, rkInfoPayload, rkNoticePayload, rkPeakState, rkTabList, rkTaskClaim } from '../../rank.ts';
+import { ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildJoinResult, ssGuildPostSignal, ssMemberRankChange, ssTvBroadcast } from '../../socialstate.ts';
+import { tanBody, tanDrawApply, tanDrawPlan, tanLJClaim } from '../../tantan.ts';
+import { viewPlayerOf, zhanliOf } from '../../playerview.ts';
+import { zsClaim, zsPayload, zsPreviewPayload } from '../../zhushou.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此保持逐字不变。 */
 let ackCode = null as unknown as ServerDeps['ackCode'];
