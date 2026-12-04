@@ -491,3 +491,84 @@ Stage 0 结果记录：
 - **探针适配（非放宽）**：`tools/lib/recharge-flows.mjs` 原靠 deps 覆盖层计 `rcWalletCommit/rcPushRechargeOk` 调用次数；下沉后改为断言真实副作用（475 帧 `body.intValue`、`setWalletPushAttrs` 四键）。1611/2134 的 `r.wallet` 为空，旧「调用 1 次」无可观测副作用，改为「0 次四键推送 + 钱包不变」；其余 476/477/2132/2137 仍断言恰好 1 次。
 - **门禁**：每 commit §4.1 七项 + `gate:static` + `npm test`；批次并行验收 **189/189 ACCEPTANCE_ALL_GREEN**（wall 315s，`/workspace/.tmp/b9a/acc-parallel`）、回放 **4/4 OFFICIAL_REPLAY_ALL_GREEN**（seed 42，wall 112s，`/workspace/.tmp/b9a/replay`）；WARN 行与 `/workspace/.tmp/b6a/replay` **逐行相同**（2/2/6/2，md5 `1b949c56`/`1b949c56`/`4424ce0c`/`467bb8a7`）。
 - **踩坑（已写入 AGENTS §2.11）**：strip / wiring / coverage 都不解析 ESM 命名导出；index 反向 import 的下沉函数若未在模块末尾 `export`，启动即 `SyntaxError: does not provide an export named`，而静态门禁全绿。acceptance 首跑 4 shard 全 boot 失败，`9689f1a` 修复。此后 commit 前必须做一次启动烟测（`WORLD_FILE` 用副本）。
+
+### 22.8 r343 Batch 9B 实际执行（P5-2 = 22.2 G1 + 适配层）
+
+- **适配层**：新建 `server/src/core/proto-adapter.ts`（86 行）：`ProtoAdapter` 七项 API（`isHot/hasReq/hasResp/hasMsg/hasField/fieldsOf/flow`）+ `FLOW_NAMES` 11 条封闭白名单 + `P` 别名；内部 `import { isHot, reqType, respType } from './proto.ts'`，node 实测 `protoAdapter.isHot === isHot` 为 true。OLD 模式下 `hasReq/hasResp` 退化为「号不存在」，与 `isHot()===false` 逐字节一致；`flow()` 未登记名字运行期 throw。
+- **3 个 commit**：`dd94eab` 适配层；`a9cc9b9` G1 65 处 `isHot()`→`P.isHot()`（8 文件，+74/−69）；`5ffeec8` 探针 + `gate:static`。
+- **G1 分布（替换后实测）**：`index.ts` 47 / `auth` 8 / `fubenpush` 4 / `fuben_room` 2 / `activity` 1 / `recharge_gift` 1 / `playerview` 1 / `wallet` 1 = **65**；handler 体内 **0** 处（4 个含 `Record<number, Handler>` 的文件共 421 条 handler 括号配平自检）。
+- **ratchet**：`ISHOT_RATCHET direct=394 baseline=394`（总 460 代码点 = 1 定义 + 459 使用；459−65=394）。`tools/check-proto-adapter.mjs` 五段实测：`ANCHOR_SELFTEST ok importers=8` / `ADAPTER_TABLE_CONSISTENT pass=2596 fail=0` / `ADAPTER_FIELD_CONSISTENT pass=5192 fail=0` / `FLOW_REGISTRY_CLOSED registry=11 refs=0 unknown_throws=1` / `ISHOT_RATCHET`。反证三组：多一处裸 `isHot()` ⇒ 395 红；`hasResp` 恒 true ⇒ `fail=2` 红；删 `P` 导出 ⇒ 打印 `anchor missing` 并红。
+- **门禁**：每 commit §4.1 七项 + `gate:static` + `npm test` **473/473** + 启动烟测（OLD/HOT 双模式均 `listening`，world 用 `/workspace/.tmp/b9b/` 副本）；批次并行验收 **189/189 ACCEPTANCE_ALL_GREEN**（wall 315s，`/workspace/.tmp/b9b/acc-parallel`）、回放 **4/4 OFFICIAL_REPLAY_ALL_GREEN**（seed 42，wall 112s，`/workspace/.tmp/b9b/replay`）；WARN 行与 `/workspace/.tmp/b6a/replay` 逐行相同（1/1/5/1，md5 `4d338fe9`/`4d338fe9`/`6e4d3c80`/`549eceef`）。
+- **协议数字逐项不变**：`PROTO_COMPAT_FULL_OK blocked_signals=0`；`SEND_SITES=1471` / `LITERAL_SITES=591` / `KEYS_CHECKED=1253` / `SEND_KEY_DROP_HOT=0/3` / `SEND_KEY_DROP_OLD=2/3`；coverage `c2s=1002/1007 s2c=822/846 handlers=1065 sends=1201`；strip `213/213`。
+- **独立核查**：subagent `g1-audit` 只读复核——65 处全在 handler 体外、逐 hunk 反变换后与 `dd94eab` 逐字节相同、421 条 handler 体跨 commit 0 差异、无 `P` 遮蔽 / 无 proto.ts↔adapter 循环；结论 **EQUIVALENT_OK**。
+- **未做**：handler 体内 394 处（G2）、C 类 `flow()` 站点（G5）、D 类死分支删除、OLD 路径删除/简化（用户未裁定）；`FLOW_NAMES` 已登记 11 条但 `refs=0`，等 G5 才接站点。
+
+#### 22.8.1 G1 逐处对照表（原表达式 → 新表达式，65 处）
+
+| 位置 | 原表达式 | 新表达式 |
+|---|---|---|
+| `server/src/core/playerview.ts:180` | `if (!isHot()) return base;` | `if (!P.isHot()) return base;` |
+| `server/src/index.ts:718` | `if (!isHot()) return;` | `if (!P.isHot()) return;` |
+| `server/src/index.ts:745` | `if (isHot()) {` | `if (P.isHot()) {` |
+| `server/src/index.ts:853` | `const body = arenaRankOfficialBody(world.allPlayers(), isHot());` | `const body = arenaRankOfficialBody(world.allPlayers(), P.isHot());` |
+| `server/src/index.ts:978` | `if (!isHot() \|\| !guildId) return;` | `if (!P.isHot() \|\| !guildId) return;` |
+| `server/src/index.ts:992` | `if (!isHot() \|\| !sid) return;` | `if (!P.isHot() \|\| !sid) return;` |
+| `server/src/index.ts:1007` | `if (isHot() && before === MOTA_MATCH && st.phase === MOTA_REST && st.ceng >= 2) {` | `if (P.isHot() && before === MOTA_MATCH && st.phase === MOTA_REST && st.ceng >= 2) {` |
+| `server/src/index.ts:1018` | `if (isHot() && before === MOTA_MATCH && st.phase === MOTA_REST) {` | `if (P.isHot() && before === MOTA_MATCH && st.phase === MOTA_REST) {` |
+| `server/src/index.ts:1058` | `if (!guildId \|\| !isHot()) return;` | `if (!guildId \|\| !P.isHot()) return;` |
+| `server/src/index.ts:1110` | `if (!isHot()) return ackCode(ctx, msgId, 0, uuid);` | `if (!P.isHot()) return ackCode(ctx, msgId, 0, uuid);` |
+| `server/src/index.ts:1556` | `if (!isHot()) return ackCode(ctx, 908, 0, uuid);` | `if (!P.isHot()) return ackCode(ctx, 908, 0, uuid);` |
+| `server/src/index.ts:1816` | `if (!isHot()) return;` | `if (!P.isHot()) return;` |
+| `server/src/index.ts:1870` | `if (body && isHot()) ctx.push(1889, body, 0, 0);` | `if (body && P.isHot()) ctx.push(1889, body, 0, 0);` |
+| `server/src/index.ts:2261` | `if (isHot()) {` | `if (P.isHot()) {` |
+| `server/src/index.ts:2267` | `if (lvChanged && isHot()) {` | `if (lvChanged && P.isHot()) {` |
+| `server/src/index.ts:2271` | `if (zlChanged && isHot()) {` | `if (zlChanged && P.isHot()) {` |
+| `server/src/index.ts:2633` | `if (isHot() && tbKind === 'tbceve') {` | `if (P.isHot() && tbKind === 'tbceve') {` |
+| `server/src/index.ts:2636` | `} else if (isHot() && tbKind === 'worldboss') {` | `} else if (P.isHot() && tbKind === 'worldboss') {` |
+| `server/src/index.ts:2642` | `} else if (isHot()) {` | `} else if (P.isHot()) {` |
+| `server/src/index.ts:3026` | `if (body && isHot()) qc.push(1889, body, 0, 0);` | `if (body && P.isHot()) qc.push(1889, body, 0, 0);` |
+| `server/src/index.ts:3080` | `if (isHot() && !isCopyMap(dmjMap) && !isActFuBen(dmjMap) && dmjMap !== PLOT_MAP) {` | `if (P.isHot() && !isCopyMap(dmjMap) && !isActFuBen(dmjMap) && dmjMap !== PLOT_MAP) {` |
+| `server/src/index.ts:3597` | `if (isHot() && isMoTaMap(mapId) && /^fzmtzs/i.test(mapId)) {` | `if (P.isHot() && isMoTaMap(mapId) && /^fzmtzs/i.test(mapId)) {` |
+| `server/src/index.ts:3925` | `if (isHot()) {` | `if (P.isHot()) {` |
+| `server/src/index.ts:4019` | `if (!isHot() \|\| ctx.versionInfoPushed \|\| ctx.viaReconnect \|\| !ctx.coldStartSeen) return;` | `if (!P.isHot() \|\| ctx.versionInfoPushed \|\| ctx.viaReconnect \|\| !ctx.coldStartSeen) return;` |
+| `server/src/index.ts:4098` | `if (!p \|\| !isHot() \|\| ctx.versionInfoPushed) return;` | `if (!p \|\| !P.isHot() \|\| ctx.versionInfoPushed) return;` |
+| `server/src/index.ts:4133` | `if (isHot()) {` | `if (P.isHot()) {` |
+| `server/src/index.ts:4207` | `if (!isHot() \|\| !ctx.player \|\| gjState(ctx.player) === 0) return;` | `if (!P.isHot() \|\| !ctx.player \|\| gjState(ctx.player) === 0) return;` |
+| `server/src/index.ts:4226` | `if (!isHot() \|\| !ctx.player \|\| run.state !== 1) return;` | `if (!P.isHot() \|\| !ctx.player \|\| run.state !== 1) return;` |
+| `server/src/index.ts:4322` | `const hgLogin = isHot() ? hgLoginPanel(p, Date.now()) : null;` | `const hgLogin = P.isHot() ? hgLoginPanel(p, Date.now()) : null;` |
+| `server/src/index.ts:4325` | `if (isHot()) ctx.send(429, htBanner(p), 0, 0);` | `if (P.isHot()) ctx.send(429, htBanner(p), 0, 0);` |
+| `server/src/index.ts:4330` | `if (isHot()) ctx.send(933, cfEndNotice(), 0, 0);` | `if (P.isHot()) ctx.send(933, cfEndNotice(), 0, 0);` |
+| `server/src/index.ts:4334` | `if (isHot()) ctx.send(1781, wb1781Notice(), 0, 0);` | `if (P.isHot()) ctx.send(1781, wb1781Notice(), 0, 0);` |
+| `server/src/index.ts:4419` | `...(isHot() ? {} : {` | `...(P.isHot() ? {} : {` |
+| `server/src/index.ts:4435` | `...(isHot() ? { zhanluData: zlPayload(p), sjList: zlLoginCardsj(p) } : {}),` | `...(P.isHot() ? { zhanluData: zlPayload(p), sjList: zlLoginCardsj(p) } : {}),` |
+| `server/src/index.ts:4439` | `...(isHot() ? { xingTuInfo: xtInitPayload(p), shiKongShaLouInfo: scLoginRows(p) } : {}),` | `...(P.isHot() ? { xingTuInfo: xtInitPayload(p), shiKongShaLouInfo: scLoginRows(p) } : {}),` |
+| `server/src/index.ts:4454` | `...(isHot() && apShouChong.ok ? { tbcShouChongStatus: apShouChong.payload.tbcShouChongStatus } : {}),` | `...(P.isHot() && apShouChong.ok ? { tbcShouChongStatus: apShouChong.payload.tbcShouChongStatus } : {}),` |
+| `server/src/index.ts:4496` | `if (isHot()) setTimeout(() => ctx.send(2135, { it: RC_GIFT_VER }, 0, 0), 850);` | `if (P.isHot()) setTimeout(() => ctx.send(2135, { it: RC_GIFT_VER }, 0, 0), 850);` |
+| `server/src/index.ts:4499` | `setTimeout(() => { if (isHot()) ctx.send(1461, jhzPayload(), 0, 0); }, 1000);` | `setTimeout(() => { if (P.isHot()) ctx.send(1461, jhzPayload(), 0, 0); }, 1000);` |
+| `server/src/index.ts:4500` | `if (isHot()) {` | `if (P.isHot()) {` |
+| `server/src/index.ts:4516` | `if (isHot()) {` | `if (P.isHot()) {` |
+| `server/src/index.ts:4535` | `if (isHot()) {` | `if (P.isHot()) {` |
+| `server/src/index.ts:4586` | `if (isHot()) {` | `if (P.isHot()) {` |
+| `server/src/index.ts:5157` | `if (!isHot()) {` | `if (!P.isHot()) {` |
+| `server/src/index.ts:5265` | `if (body && isHot()) qc.push(1889, body, 0, 0);` | `if (body && P.isHot()) qc.push(1889, body, 0, 0);` |
+| `server/src/index.ts:5287` | `const settle = fwSettlePayload(mapId, isHot(), fresh);` | `const settle = fwSettlePayload(mapId, P.isHot(), fresh);` |
+| `server/src/index.ts:5290` | `if (isHot()) {` | `if (P.isHot()) {` |
+| `server/src/index.ts:5327` | `const rw = fpAllocationRewards(av, fbPlayerOf, isHot());` | `const rw = fpAllocationRewards(av, fbPlayerOf, P.isHot());` |
+| `server/src/index.ts:5334` | `if (isHot()) {` | `if (P.isHot()) {` |
+| `server/src/modules/activity/index.ts:273` | `if (!p \|\| !isHot() \|\| !ids.length) return;` | `if (!p \|\| !P.isHot() \|\| !ids.length) return;` |
+| `server/src/modules/auth/index.ts:218` | `if (isHot()) ctx.push(46, csEyePets([]), 0, 0);` | `if (P.isHot()) ctx.push(46, csEyePets([]), 0, 0);` |
+| `server/src/modules/auth/index.ts:234` | `if (isHot()) ctx.send(1362, daTingRolePayload(), 0, 0);` | `if (P.isHot()) ctx.send(1362, daTingRolePayload(), 0, 0);` |
+| `server/src/modules/auth/index.ts:236` | `if (isHot()) ctx.send(570, shengHenListPayload(p), 0, 0);` | `if (P.isHot()) ctx.send(570, shengHenListPayload(p), 0, 0);` |
+| `server/src/modules/auth/index.ts:240` | `if (isHot()) ctx.send(674, a4RedInt4(p, true), 0, 0);` | `if (P.isHot()) ctx.send(674, a4RedInt4(p, true), 0, 0);` |
+| `server/src/modules/auth/index.ts:242` | `if (isHot()) ctx.send(754, a4SpringVer(), 0, 0);` | `if (P.isHot()) ctx.send(754, a4SpringVer(), 0, 0);` |
+| `server/src/modules/auth/index.ts:248` | `if (isHot()) {` | `if (P.isHot()) {` |
+| `server/src/modules/auth/index.ts:250` | `ctx.send(970, acStatusPayload(p.id, isHot()), 0, 0);` | `ctx.send(970, acStatusPayload(p.id, P.isHot()), 0, 0);` |
+| `server/src/modules/auth/index.ts:261` | `if (isHot()) ctx.send(699, qsPayload(p), 0, 0);` | `if (P.isHot()) ctx.send(699, qsPayload(p), 0, 0);` |
+| `server/src/modules/fuben_room/fubenpush.ts:270` | `export function fpAllocationRewards(view: FpAllocView, playerOf?: (id: string) => PlayerRecord \| null, hot = isHot()): FpResult {` | `export function fpAllocationRewards(view: FpAllocView, playerOf?: (id: string) => PlayerRecord \| null, hot = P.isHot()): FpResult {` |
+| `server/src/modules/fuben_room/fubenpush.ts:312` | `export function fpHeroDWLoot(view: FpAllocView, leftimeSec = 0, allocType = 0, playerOf?: (id: string) => PlayerRecord \| null, hot = isHot()): FpResult {` | `export function fpHeroDWLoot(view: FpAllocView, leftimeSec = 0, allocType = 0, playerOf?: (id: string) => PlayerRecord \| null, hot = P.isHot()): FpResult {` |
+| `server/src/modules/fuben_room/fubenpush.ts:371` | `export function fpCopyMapSettle(mapId: string, hot = isHot()): FpResult {` | `export function fpCopyMapSettle(mapId: string, hot = P.isHot()): FpResult {` |
+| `server/src/modules/fuben_room/fubenpush.ts:413` | `hot = isHot(),` | `hot = P.isHot(),` |
+| `server/src/modules/fuben_room/index.ts:330` | `if (isHot()) {` | `if (P.isHot()) {` |
+| `server/src/modules/fuben_room/index.ts:344` | `return isHot() ? 703 : 303;` | `return P.isHot() ? 703 : 303;` |
+| `server/src/modules/recharge_gift/index.ts:114` | `if (!isHot()) delete body.period;` | `if (!P.isHot()) delete body.period;` |
+| `server/src/modules/shared/recharge/wallet.ts:55` | `if (!(tbc && !isHot())) {` | `if (!(tbc && !P.isHot())) {` |

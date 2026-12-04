@@ -6,26 +6,27 @@
 
 | 项 | 值 | 更新于 |
 |---|---|---|
-| HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r342 Batch 9A |
-| 本地服 `index.ts` 行数 | **5,351**（r342 P5-1 deps S1：32 个单模块字段下沉 + 8 死 dep 删除，−710）；`core/deps.ts` 367→**276** 行 / 153→**113** 字段 | r342 Batch 9A |
+| HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r343 Batch 9B |
+| 本地服 `index.ts` 行数 | **5,352**（r343 P5-2 G1：65 处 isHot→P.isHot，+1 行 import）；`core/proto-adapter.ts` **86** 行；`core/deps.ts` 276 行 / 113 字段 | r343 Batch 9B |
 | 模块化进度 | **14 / 14 模块已搬（1065 / 1065 handler，100%）**；`index.ts` 旧 handlers 表已删除，全量走 router；r331–r335 全部入口目录化：**14/14 模块 = `modules/<名>/index.ts`**（r332 `activity/ recharge_gift/`，r334 `social/ skill_talent/ shop/ guild/ fuben_room/`，r335 `bag_equip/ blacksmith/ misc/ task/ combat_scene/ gm/ auth/`）；r336 根目录归位：新增 `core/`（15 个基础设施）+ `shared/`（+24）+ 各域目录（+41），**根目录 `.ts` 82 → 2**；r337 `shared/` 按主题拆 **13** 个子目录，**`shared/` 根 `.ts` 52 → 0** | r337 Batch 6G |
 | 源码布局 | `modules/<域>/index.ts` + 同域逻辑文件：`guild/`（+zhantuan）、`fuben_room/`、`tbc/`、`arena/`、`hex/`、`tuoguan/`、`activity/`（+signin/qiriqiandao/platformactivities/haiwaiactive/halfyear…）、`recharge_gift/`（+timegift/zhanling/newyearactivity）、`shop/`（+hecheng/leichong/auction…）、`social/`、`skill_talent/`（+partner/yongbing/jobskin/skillcd…）、`bag_equip/`（+fuwen/waiguan/huanhua/qshuanhua）、`blacksmith/`（+forge/decompose/upgrade/huozhan）、`gm/`（+starup）、`misc/`（+herojiyuan）、`shared/`（r337 起按主题分 13 个子目录、子目录内无 `index.ts`：`activity/`22 `recharge/`5 `combat/`4 `task/`4 `misc/`4 `equip/`3 `room/`2 `mount/`2 `fuben/`2 `guild/`1 `social/`1 `shop/`1 `partner/`1）；`core/`（r336 新增：attrs/deps/router/types + proto/store/items/maps/monsters/drops/equiprandom/progress/bagslot/scene/multiplayer/playerview/frame/resproxy/savefix）；`server/src` 根 `.ts` **2**（仅 `index.ts` + `teamfbactivity.ts` 待定；r336 前 82、r334 前 124、r332 前 149、r331 前 165、r330 前 193） | r336 Batch 6E |
 | 覆盖率 | C2S 1002/1007（99.5%）、S2C 822/846（97.2%），handlers 1065 / sends 1201 | r329（数值未变） |
-| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r342 Batch 9A 并行关口实跑，日志 `/workspace/.tmp/b9a/acc-parallel`，wall 315s / 4 分片 100+28+32+29；首跑因模块末尾漏 export 4/4 shard boot 失败，`9689f1a` 修复后复跑全绿） | r342 Batch 9A |
-| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（r342 并行 wall 112s，日志 `/workspace/.tmp/b9a/replay`）。`REPLAY_RNG_SEED=42`：**四个 profile 的 WARN 行与 `/workspace/.tmp/b6a/replay` 逐行相同**（2/2/6/2 行，WARN 段 md5 `1b949c56`/`1b949c56`/`4424ce0c`/`467bb8a7`） | r342 Batch 9A |
+| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r343 Batch 9B 并行关口实跑，日志 `/workspace/.tmp/b9b/acc-parallel`，wall 315s / 4 分片 100+28+32+29；无红项） | r343 Batch 9B |
+| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（r343 并行 wall 112s，日志 `/workspace/.tmp/b9b/replay`）。`REPLAY_RNG_SEED=42`：**四个 profile 的 WARN 行与 `/workspace/.tmp/b6a/replay` 逐行相同**（1/1/5/1 行，WARN 段 md5 `4d338fe9`/`4d338fe9`/`6e4d3c80`/`549eceef`） | r343 Batch 9B |
 | 单元测试 | `npm test`（Node 24 内置 `node:test`）**473/473**，13 个 `test/unit/*.test.mjs` + 6 个 `test/behavior/*.test.mjs`；干净树（无 `server/data`）**342 pass / 5 skip / 0 fail**（行为测试自动 skip）；CI 已加一步。r342 仅把 recharge-flows 的 deps 计数改为真实副作用，用例数不变 | r342 Batch 9A |
 | 未实现唯一号 | 25（其中硬阻塞 20，C 类无行为 5） | r323 基线 |
-| P5 进展 | **P5-1 已完成**：deps 153→113 字段 / 367→276 行，index 6,061→5,351（12 commit，逐字 37/37，189/189 + 4/4）。**P5-2 可开**（isHot G1 + adapter，见 §22.2/§22.5）；P5-3 未动 | r342 Batch 9A |
+| P5 进展 | **P5-1 已完成**；**P5-2 G1 已完成**：`core/proto-adapter.ts` 七项 API + 65 处 handler 体外 `isHot()`→`P.isHot()`（3 commit，ratchet 394，独立核查 EQUIVALENT_OK，189/189 + 4/4，见 §22.8）；P5-2 的 G2（handler 体内 394 处）/ G3–G5 待用户裁定；P5-3 未动 | r343 Batch 9B |
 
 ## 2. 门禁基线（这几项绿 = 重构健康）
 
 | 门禁 | 命令 | 期望 |
 |---|---|---|
-| 语法/类型剥离 | 逐文件 `stripTypeScriptTypes` | 全过（当前 211/211） |
+| 语法/类型剥离 | 逐文件 `stripTypeScriptTypes` | 全过（当前 213/213） |
 | 模块接线 | `node tools/check-modules-wiring.mjs` | `MODULE_WIRING_OK modules=14` |
 | 覆盖率 | `node tools/check-coverage-hot.mjs` | `VERDICT=COVERAGE_GATE_GREEN`，handlers 1065 / sends 1201 |
 | 拆分清单 | `node tools/check-refactor-map.mjs` | `REFACTOR_MAP_OK handlers=1065 modules=14` |
 | 协议兼容 | `node tools/check-proto-compat-full.mjs` | `PROTO_COMPAT_FULL_OK blocked_signals=0` |
+| 协议适配层 | `node tools/check-proto-adapter.mjs` | `VERDICT=PROTO_ADAPTER_OK`（表 2596 / 字段 5192 / flow 11 / `ISHOT_RATCHET direct=394 baseline=394`） |
 | 单元测试 | `npm test`（`node --test "test/**/*.test.mjs"`，Node 24 内置，无第三方框架） | **473/473**（有数据）；干净树 342 + 5 skip；CI 同款 |
 | 负数/空帧 | `check-negcode-empty` / `check-empty-payload` | 56/56（r340 收窄为号集合+负向，正向交行为版）、20/20 |
 | 全量联机 | `bash tools/acceptance.sh`（`RELAY_URL=ws://127.0.0.1:9100`）；并行 `LOG_DIR=… bash tools/acceptance-parallel.sh`（4 分片） | 189/189；串行 wall 1175s / **并行 wall 314–315s**（r333 6P 对照实测，逐项一致） |
