@@ -14,7 +14,7 @@ function rows(name: string): string[][] {
   let r = CACHE.get(name);
   if (r) return r;
   try {
-    r = readFileSync(new URL('../data/config/' + name + '.txt', import.meta.url), 'utf8')
+    r = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8')
       .split(NL).slice(2).filter((l) => l.trim().length > 0)
       .map((l) => l.replace(CR, '').split(SEP));
   } catch { r = []; }

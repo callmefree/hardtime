@@ -23,7 +23,7 @@ const GATES = ['Cj50050270', 'Cj50050271', 'Cj50050275'];
 const GATE_MAPS = ['S_f1019', 'S_f1020', 'S_f1021'];
 
 if (UNIT) {
-  const F = await import('../server/src/tbcgate.ts');
+  const F = await import('../server/src/modules/tbc/tbcgate.ts');
   const MO = await import('../server/src/mota.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);

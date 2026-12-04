@@ -16,7 +16,7 @@ import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
 
 const UNIT = process.argv.includes('--unit');
-const M = UNIT ? await import('../server/src/tbcrelive.ts') : null;
+const M = UNIT ? await import('../server/src/modules/tbc/tbcrelive.ts') : null;
 const BT = String.fromCharCode(96);
 const TBL = (name) =>
   readFileSync('server/data/config/' + name, 'utf8')

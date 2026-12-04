@@ -5,7 +5,7 @@ import protobuf from 'protobufjs';
 
 const UNIT = process.argv.includes('--unit');
 if (UNIT) {
-  const m = await import('../server/src/tbclunzhi.ts');
+  const m = await import('../server/src/modules/tbc/tbclunzhi.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const a = m.lzActive();

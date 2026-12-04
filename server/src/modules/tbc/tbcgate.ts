@@ -25,10 +25,10 @@
  *      本实现取「进 TBC 活动图后随 spawnForMap 推送」= **本地设计值·非官方还原**。
  */
 import { readFileSync } from 'node:fs';
-import { isActFuBen } from './actfuben.ts';
+import { isActFuBen } from '../../actfuben.ts';
 
 const SEP = String.fromCharCode(96);
-const CONFIG = (name: string): URL => new URL('../data/config/' + name, import.meta.url);
+const CONFIG = (name: string): URL => new URL('../../../data/config/' + name, import.meta.url);
 
 /** 第 0 行字段名、第 1 行类型、第 2 行起数据（与全仓其它配置表口径一致）。 */
 function rows(name: string): string[][] {

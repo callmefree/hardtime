@@ -149,13 +149,13 @@ import { actFubenSpawns, isActFuBen } from './actfuben.ts';
 // 第 260 轮：主线剧情战斗（jq1001 诺克蒂丝）——血线对白纯函数 + 剧本刷怪点
 import { PLOT_MAP, PLOT_SCRIPT, plotBossOf, plotCrossed, plotSpawns } from './plot.ts';
 // 第 261 轮：TBC 阵亡面板（1501/1502 活动副本、1791/1792 世界 Boss），见 server/src/tbcrelive.ts
-import { TB_RELIVE_IDS, tbReliveBody, tbReliveKindOf } from './tbcrelive.ts';
+import { TB_RELIVE_IDS, tbReliveBody, tbReliveKindOf } from './modules/tbc/tbcrelive.ts';
 // 第 262 轮：弹珠小游戏 1852/1853 真账本（TanTanView 的抽奖 + 累计档），见 server/src/tantan.ts
 import { tanBody, tanDrawApply, tanDrawPlan, tanLJClaim, tanReset, tanSetSum } from './tantan.ts';
 // 第 264 轮：源晶累充礼包（1446/1447 十一活动 ElevenGift3Data、1864/1865 愚人节 AprilFoolsYuanJingData）。
 import { yjClaim, yjReset, yjSnapshot, yjTaskRowOf } from './yuanjing.ts';
 // 第 263 轮：TBC 传送门（S2C_1503）+ 542 采集完成召唤首领，见 server/src/tbcgate.ts
-import { collectExists, gateForMap, gateSpawn, isGateCollect } from './tbcgate.ts';
+import { collectExists, gateForMap, gateSpawn, isGateCollect } from './modules/tbc/tbcgate.ts';
 import { adFinished, adPlayStatus, fishFinish, fishStart, guiNaFinish, guiNaStart } from './actplay.ts';
 import { adClaim, adRemaining, adRowsForLevel } from './adlw.ts';
 import { guildMoTaLogPayload } from './modules/guild/guildmotamore.ts';
@@ -306,12 +306,12 @@ import { shoutongPayload, haiWaiStatusOf, haiWaiEnsure, haiWaiClaim } from './ha
 import {
   lzAcceptRows, lzCoinPayload, lzFishShopPayload,
   lzInfoPayload, lzIntStrRows, lzShopRows,
-} from './tbclunzhi.ts';
+} from './modules/tbc/tbclunzhi.ts';
 // 第 162 轮：轮制小游戏（1663/1664/1669/1670 无 resp 类型）+ 公会旗帜（284/285）
 import {
   lmFishStatus, lmFishStart, lmFishFinish, lmGuiNaStatus, lmGuiNaStart,
   lmGuiNaFinish, lmFlagValidate,
-} from './tbcminigame.ts';
+} from './modules/tbc/tbcminigame.ts';
 import {
   zhBind, zhBindPayload, zhClaim, zhInfoPayload, zhReward,
 } from './zhaohui.ts';
@@ -377,7 +377,7 @@ import {
   apWyhdAdvRowPush,
   apWyhdDailyRedPush,
 } from './actpush.ts';
-import { tbcGuiNaRankPayload } from './tbcrank.ts';
+import { tbcGuiNaRankPayload } from './modules/tbc/tbcrank.ts';
 // 第 160 轮：轮制活动 XunHuan 非 TBC 族（651/652/662/665 + 653-661/667/668 推送）。
 // 注意：lzInfoPayload / lzGuiNaPayload / lzFishCountPayload 在 tbclunzhi.ts（第 151 轮 TBC 换皮）里已有同名导出，这里必须用别名避免重复声明（node 语法检查查不出，只有真启动才报 SyntaxError）。
 import {
@@ -498,7 +498,7 @@ import {
   tbcExchangeBuy, tbcExchangePayload, tbcGiftBuy, tbcGiftPayload, tbcNianDonate, tbcNianEnter,
   tbcNianPayload, tbcPassBuy, tbcPassClaim, tbcPassPayload, tbcRankPayload, tbcSignClaim,
   tbcSignPayload,
-} from './tbc.ts';
+} from './modules/tbc/tbc.ts';
 import {
   smbzCoinId, smbzExchangeBuy, smbzExchangePayload, smbzGiftClaim, smbzGiftPayload,
   smbzOpenPayload, smbzSignClaim, smbzSignPayload, smbzVerListPayload, smbzVerPayload,

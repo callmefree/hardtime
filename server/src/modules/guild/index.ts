@@ -193,7 +193,7 @@ import { viewPlayerOf, zhanliOf } from '../../playerview.ts';
 import { isHot } from '../../proto.ts';
 import { ssGuildInvitesOf } from '../../socialstate.ts';
 import { type PlayerRecord } from '../../store.ts';
-import { lmFlagValidate } from '../../tbcminigame.ts';
+import { lmFlagValidate } from '../tbc/tbcminigame.ts';
 import {
   ztClaimCard,
   ztClaimTask,

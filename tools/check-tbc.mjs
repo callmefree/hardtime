@@ -31,7 +31,7 @@ const report = (checks, name) => {
 };
 
 if (UNIT) {
-  const F = await import('../server/src/tbc.ts');
+  const F = await import('../server/src/modules/tbc/tbc.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const mkP = (items, gold, loginDays) => ({

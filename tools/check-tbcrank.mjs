@@ -17,7 +17,7 @@ const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (UNIT) {
-  const { tbcGuiNaRankPayload } = await import('../server/src/tbcrank.ts');
+  const { tbcGuiNaRankPayload } = await import('../server/src/modules/tbc/tbcrank.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const good = tbcGuiNaRankPayload(null);   // fallback row

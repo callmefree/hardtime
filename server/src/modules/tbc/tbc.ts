@@ -48,8 +48,8 @@
  *  - 排行榜是确定性合成榜（自己固定第 7 名 + 8 个假玩家），不接真实排行服务。
  */
 import { readFileSync } from 'node:fs';
-import { viewPlayerOf, zhanliOf } from './playerview.ts';
-import type { PlayerRecord } from './store.ts';
+import { viewPlayerOf, zhanliOf } from '../../playerview.ts';
+import type { PlayerRecord } from '../../store.ts';
 
 const SEP = '\u0060';
 
@@ -62,7 +62,7 @@ function readTable(name: string): Row[] {
     if (hit) return hit;
     let rows: Row[] = [];
     try {
-        const txt = readFileSync(new URL('../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+        const txt = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
         const lines = txt.split('\n').filter((l) => l.length > 0);
         const head = (lines[0] ?? '').split(SEP);
         rows = lines.slice(2).map((line) => {

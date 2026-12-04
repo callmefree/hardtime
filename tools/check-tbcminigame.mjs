@@ -6,7 +6,7 @@ import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
 const UNIT = process.argv.includes('--unit');
 if (UNIT) {
-  const lm = await import('../server/src/tbcminigame.ts');
+  const lm = await import('../server/src/modules/tbc/tbcminigame.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const NOW = Date.UTC(2026, 10, 18, 1, 0, 0);

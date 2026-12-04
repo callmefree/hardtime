@@ -52,7 +52,7 @@ import {
   tbcGiftPayload,
   tbcPassClaim,
   tbcPassPayload,
-} from '../tbc.ts';
+} from './tbc/tbc.ts';
 import { tgVotClaim, tgVotInfo, tgVotRowFor } from '../timegift.ts';
 import {
   giftBuyPayload,

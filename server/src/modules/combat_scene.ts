@@ -96,7 +96,7 @@ import { isHot, respOnly } from '../proto.ts';
 import { attackersOf, type MonsterState } from '../scene.ts';
 import { scOnCast } from '../skillcd.ts';
 import { ssBossRefresh, ssGuaJiLog, ssGuaJiStatistics } from '../socialstate.ts';
-import { isGateCollect } from '../tbcgate.ts';
+import { isGateCollect } from './tbc/tbcgate.ts';
 import { tpAdd } from '../trappush.ts';
 import {
   tgClaim,

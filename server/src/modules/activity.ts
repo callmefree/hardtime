@@ -184,8 +184,8 @@ import {
   tbcRankPayload,
   tbcSignClaim,
   tbcSignPayload,
-} from '../tbc.ts';
-import { collectExists } from '../tbcgate.ts';
+} from './tbc/tbc.ts';
+import { collectExists } from './tbc/tbcgate.ts';
 import {
   lzAcceptRows,
   lzCoinPayload,
@@ -193,7 +193,7 @@ import {
   lzInfoPayload,
   lzIntStrRows,
   lzShopRows,
-} from '../tbclunzhi.ts';
+} from './tbc/tbclunzhi.ts';
 import {
   lmFishFinish,
   lmFishStart,
@@ -201,8 +201,8 @@ import {
   lmGuiNaFinish,
   lmGuiNaStart,
   lmGuiNaStatus,
-} from '../tbcminigame.ts';
-import { tbcGuiNaRankPayload } from '../tbcrank.ts';
+} from './tbc/tbcminigame.ts';
+import { tbcGuiNaRankPayload } from './tbc/tbcrank.ts';
 import {
   advClaimPayload,
   dailyClaimPayload,
