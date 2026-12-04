@@ -14,7 +14,7 @@ import { afReset, afStateOf } from '../activity/aprilfools.ts';
 import { applyExp, attrsOf, statsOf } from '../../core/progress.ts';
 import { attrStatPayload } from './attrstat.ts';
 import { bsDuoForceUnlock, bsGrant } from '../shared/baoshi.ts';
-import { cfReset } from '../shared/careerfund.ts';
+import { cfReset } from '../shared/recharge/careerfund.ts';
 import { combatAttrsOf } from '../shared/combatstat.ts';
 import { csAttrStatistics, csCardAttrEntries, csCardItemList } from './charstate.ts';
 import { dreamPanelPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } from './mainmanager.ts';
@@ -35,7 +35,7 @@ import { MAX_STREN_LV, STREN_PARTS, strenBonusSplit } from '../shared/strengthen
 import { mhClaimPre, mhCleanPayload, mhMotaPayload, mhPreOnePayload, mhPrePayload } from '../shared/misc/mainuihand.ts';
 import { motaStateOf } from '../shared/mota.ts';
 import { purseOf } from '../shared/shop.ts';
-import { rcStateOf } from '../shared/recharge.ts';
+import { rcStateOf } from '../shared/recharge/recharge.ts';
 import { SCENE_DROP_TTL_MS } from '../../core/scene.ts';
 import { scReset, scSet } from '../skill_talent/skillcd.ts';
 import { STAR_MAX, starCostOf, starNext } from './starup.ts';
@@ -43,7 +43,7 @@ import { swAdd, swReset } from './shengwang.ts';
 import { talentPointsTotal } from '../skill_talent/talent.ts';
 import { tanReset, tanSetSum } from '../shared/activity/tantan.ts';
 import { xbAction } from './xbtrain.ts';
-import { yjReset } from '../shared/yuanjing.ts';
+import { yjReset } from '../shared/recharge/yuanjing.ts';
 import { zgOnKill, zgOnSignin, zgReset } from '../shared/activity/zgzl.ts';
 import { zqReset, zqtHydTick, zqtOnKill, zqtReset } from '../shared/activity/zhanqian.ts';
 

@@ -1,7 +1,7 @@
 import { readServerSource } from './lib/server-src.mjs';
 // tools/check-gift3.mjs - 第 265 轮：累充礼包四族（1446/1864/1703/1761 + 对应领取号）
 // 用法：
-//   node tools/check-gift3.mjs --unit      纯逻辑单测 server/src/modules/shared/yuanjing.ts 的四族解析与台账（不起服务）
+//   node tools/check-gift3.mjs --unit      纯逻辑单测 server/src/modules/shared/recharge/yuanjing.ts 的四族解析与台账（不起服务）
 //   PORT=9100 node tools/check-gift3.mjs   端到端（HOT 9100，world 默认 server/data/world.json）
 //
 // 四族表（结构完全同构：id|finishCondition|finishConditionPars|whetherCirculate|awards|describe，阈值单位=元）：
@@ -17,7 +17,7 @@ import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
 
 const UNIT = process.argv.includes('--unit');
-const M = UNIT ? await import('../server/src/modules/shared/yuanjing.ts') : null;
+const M = UNIT ? await import('../server/src/modules/shared/recharge/yuanjing.ts') : null;
 const BT = String.fromCharCode(96);
 const TBL = (name) =>
   readFileSync('server/data/config/' + name, 'utf8')

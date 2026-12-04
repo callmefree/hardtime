@@ -47,7 +47,7 @@ const SEP = String.fromCharCode(96);
 
 function configText(name: string): string {
   try {
-    return readFileSync(new URL('../../../data/config/' + name, import.meta.url), 'utf8');
+    return readFileSync(new URL('../../../../data/config/' + name, import.meta.url), 'utf8');
   } catch {
     return '';
   }

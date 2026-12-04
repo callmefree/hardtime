@@ -204,7 +204,7 @@ ck('1851 freeCount>0', Number(x1851.freeCount ?? 0) > 0);
 await A.send(1856, { it: 3 });
 const r1856 = last(A, 1856)?.d ?? {};
 ck('1856 robotTask 非空（客户端直接 sort）', Array.isArray(r1856.robotTask) && r1856.robotTask.length > 0);
-// 第 264 轮：1856/1448 从静态桩换成源晶累充礼包真台账（server/src/modules/shared/yuanjing.ts）
+// 第 264 轮：1856/1448 从静态桩换成源晶累充礼包真台账（server/src/modules/shared/recharge/yuanjing.ts）
 // ⇒ id 必须是配置里的纯数字 id（客户端 Number 排序 + ElevenGift3Data 反查，不判空），
 // status 只有 1=未完成 / 2=可领 / 3=已领 三种真实态（不再是恒 0 的假桩）。
 ck('1856 robotTask 项 id 为纯数字配置 id 且 status∈{1,2,3}', r1856.robotTask.every((t) => /^[0-9]+$/.test(String(t.id)) && [1, 2, 3].includes(Number(t.status))));

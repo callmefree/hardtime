@@ -3,10 +3,10 @@
 const rp = await import('../server/src/modules/activity/redpoint.ts');
 const ad = await import('../server/src/modules/shared/activity/adlw.ts');
 const zl = await import('../server/src/modules/recharge_gift/zhanling.ts');
-const cf = await import('../server/src/modules/shared/careerfund.ts');
+const cf = await import('../server/src/modules/shared/recharge/careerfund.ts');
 const sg = await import('../server/src/modules/activity/signin.ts');
 const ht = await import('../server/src/modules/activity/hunter.ts');
-const fund = await import('../server/src/modules/shared/fund.ts');
+const fund = await import('../server/src/modules/shared/recharge/fund.ts');
 
 const NOW = Date.parse('2026-11-19T12:00:00Z');
 const WYHD_OPEN_NOW = Date.parse('2026-01-15T12:00:00Z');

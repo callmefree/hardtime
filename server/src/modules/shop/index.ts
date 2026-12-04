@@ -25,7 +25,7 @@ import {
 } from '../shared/misc/b4misc.ts';
 import { firstFreeSlot } from '../../core/bagslot.ts';
 import { getBox, rollBox } from './boxes.ts';
-import { cfClaim, cfInfoPayload } from '../shared/careerfund.ts';
+import { cfClaim, cfInfoPayload } from '../shared/recharge/careerfund.ts';
 import {
   dspChooseVocation,
   dspDaoshiClaim,
@@ -68,7 +68,7 @@ import {
   pmSpringBigPrize739,
   pmWxClub775,
   pmWxSignature821,
-} from '../shared/paymisc.ts';
+} from '../shared/recharge/paymisc.ts';
 import {
   adReceiptPayload,
   alipayClaim,
@@ -89,7 +89,7 @@ import {
   rcStateOf,
   rcTotalClaim,
   rcTotalPayload,
-} from '../shared/recharge.ts';
+} from '../shared/recharge/recharge.ts';
 import {
   allShop,
   allSmShop,
@@ -120,7 +120,7 @@ import {
 } from './smshopinfo.ts';
 import { missRewardsPayload, updateTreasurePayload } from './treasure.ts';
 import { zunxiangPayload } from '../shared/activity/wyhd.ts';
-import { yjClaim, yjSnapshot, yjTaskRowOf } from '../shared/yuanjing.ts';
+import { yjClaim, yjSnapshot, yjTaskRowOf } from '../shared/recharge/yuanjing.ts';
 import { zlShopApply } from './zhanlingshop.ts';
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */

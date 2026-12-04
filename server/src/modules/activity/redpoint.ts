@@ -12,8 +12,8 @@ import type { PlayerRecord } from '../../core/store.ts';
 import { adRemaining, adRowsForLevel } from '../shared/activity/adlw.ts';
 import { qdDailyRows } from './signin.ts';
 import { zlPanel } from '../recharge_gift/zhanling.ts';
-import { cfInfoPayload } from '../shared/careerfund.ts';
-import { loadFundData } from '../shared/fund.ts';
+import { cfInfoPayload } from '../shared/recharge/careerfund.ts';
+import { loadFundData } from '../shared/recharge/fund.ts';
 import { htBanner } from './hunter.ts';
 import { apWyhdWindow } from '../shared/activity/actpush.ts';
 

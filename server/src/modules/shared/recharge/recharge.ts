@@ -35,8 +35,8 @@
  *   VIP 充值体系（不在本仓库）。见 docs/status.md 第 226 轮。
  */
 import { readFileSync } from 'node:fs';
-import { gmParseRewards } from './misc/gmisc.ts';
-import type { B4Grant, B4Result, B4Spend } from './misc/b4misc.ts';
+import { gmParseRewards } from '../misc/gmisc.ts';
+import type { B4Grant, B4Result, B4Spend } from '../misc/b4misc.ts';
 
 const SEP = String.fromCharCode(96);
 type Row = Record<string, string>;
@@ -48,7 +48,7 @@ function table(name: string): Row[] | null {
   if (hit !== undefined) return hit;
   let rows: Row[] | null = null;
   try {
-    const txt = readFileSync(new URL('../../../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const txt = readFileSync(new URL('../../../../data/config/' + name + '.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     const lines = txt.split('\n').filter((l) => l.length > 0);
     const head = (lines[0] ?? '').split(SEP);
     rows = lines.slice(2).map((line) => {

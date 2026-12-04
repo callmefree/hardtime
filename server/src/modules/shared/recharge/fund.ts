@@ -24,7 +24,7 @@ let cache: FundRow[] | null = null;
 
 export function loadFundData(): FundRow[] {
   if (cache) return cache;
-  const raw = readFileSync(new URL('../../../data/config/fundData.txt', import.meta.url).pathname, 'utf8');
+  const raw = readFileSync(new URL('../../../../data/config/fundData.txt', import.meta.url).pathname, 'utf8');
   const lines = raw.split('\n').filter((l) => l.trim());
   cache = lines.slice(2).map((line) => {
     const c = line.split('`');
