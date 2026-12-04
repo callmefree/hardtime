@@ -27,8 +27,8 @@
 //   4. myRank=-1 表示未上榜（客户端滚到列表顶部）；myUpRank/myUpRankName/myUpRankScore 是「上一名」展示。
 //      注意 HuoDongRankSubView 会做 myUpRankName.split(".") 取第二段，所以这里**下发裸名字**（取不到就空串，不崩）。
 import fs from 'node:fs';
-import type { PlayerRecord } from './core/store.ts';
-import { playerMsgOf } from './core/playerview.ts';
+import type { PlayerRecord } from '../../core/store.ts';
+import { playerMsgOf } from '../../core/playerview.ts';
 
 const SEP = '\u0060';
 const DAY = 86400000;
@@ -41,7 +41,7 @@ const tableCache: TableCache = {};
 /** 配置表读取：Tab 分行 / 反引号分列 / 前两行是表头与类型行（与本仓库其它模块一致）。 */
 function readTable(name: string): string[][] {
   if (tableCache[name]) return tableCache[name];
-  const url = new URL('../data/config/' + name + '.txt', import.meta.url);
+  const url = new URL('../../../data/config/' + name + '.txt', import.meta.url);
   const text = fs.readFileSync(url, 'utf8').replace(/\r\n/g, '\n');
   const rows = text
     .split('\n')

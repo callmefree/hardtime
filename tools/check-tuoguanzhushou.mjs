@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 const UNIT = process.argv.includes('--unit');
 if (UNIT) {
   const tg = await import('../server/src/modules/tuoguan/tuoguan.ts');
-  const zs = await import('../server/src/zhushou.ts');
+  const zs = await import('../server/src/modules/social/zhushou.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const fake = (o) => ({ id: 'p1', accountId: 'test1', lv: 51, name: 'n', vocation: 1, items: [], skills: [], cards: {}, mounts: [], ...o });

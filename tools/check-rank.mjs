@@ -1,5 +1,5 @@
 // tools/check-rank.mjs - 第 98 轮：排行榜（PeakRank 1866–1873 / HuoDongRank 2121–2128）十六号
-//   node tools/check-rank.mjs --unit      纯逻辑单测 server/src/rank.ts（不起服务）
+//   node tools/check-rank.mjs --unit      纯逻辑单测 server/src/modules/social/rank.ts（不起服务）
 //   PROTO_DIR=hot PORT=9100 WORLD_FILE=... node tools/check-rank.mjs
 // 断言依据（client-hot 里抠出来的消费者）：
 //   PeakRankManager.initData   -> 1866 + 1867 + 1872；S2C_1870 code0 重发 1867、S2C_1873 code0 重发 1872
@@ -16,7 +16,7 @@ const UNIT = process.argv.includes('--unit');
 const DAY = 86400000;
 
 if (UNIT) {
-  const M = await import('../server/src/rank.ts');
+  const M = await import('../server/src/modules/social/rank.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const mk = (id, lv = 80, gold = 0, money = 0, items = []) => ({

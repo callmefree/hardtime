@@ -22,7 +22,7 @@ function fakePlayer(id, lv, extra) {
 }
 
 if (UNIT) {
-  const { hofRows, hofRowById, hofQualified, hofStateOf, hofPayload, hofClaim, hofViewPayload } = await import('../server/src/hof.ts');
+  const { hofRows, hofRowById, hofQualified, hofStateOf, hofPayload, hofClaim, hofViewPayload } = await import('../server/src/modules/social/hof.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const rows = hofRows();

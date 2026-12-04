@@ -1,6 +1,6 @@
 // tools/check-social.mjs —— 好友/黑名单去假数据的离线单元探针（第 223 轮）
-// 只测 server/src/social.ts 的纯逻辑：旧对象数组兼容、假 id 过滤、去重、幂等清洗、真实资料拼装。
-import { bindSocial, blacklistIds, buildBuilder, cleanupSocial, friendIds, friendPayloadOf, isLegacyFakeId, normalize } from '../server/src/social.ts';
+// 只测 server/src/modules/social/logic.ts 的纯逻辑：旧对象数组兼容、假 id 过滤、去重、幂等清洗、真实资料拼装。
+import { bindSocial, blacklistIds, buildBuilder, cleanupSocial, friendIds, friendPayloadOf, isLegacyFakeId, normalize } from '../server/src/modules/social/logic.ts';
 
 let pass = 0; const fails = [];
 const ck = (name, cond) => { if (cond) { pass++; console.log('ok  ' + name); } else { fails.push(name); console.log('FAIL ' + name); } };

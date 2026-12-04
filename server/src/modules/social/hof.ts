@@ -16,8 +16,8 @@
 // 需要真实副本通关记录，服务端没有官方通关日志，一律按未达成处理（诚实边界）。
 
 import { readFileSync } from 'node:fs';
-import type { PlayerRecord } from './core/store.ts';
-import { viewPlayerOf, zhanliOf } from './core/playerview.ts';
+import type { PlayerRecord } from '../../core/store.ts';
+import { viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
 
 const SEP = String.fromCharCode(96);
 const TABLE = 'mingRenTangData.txt';
@@ -59,7 +59,7 @@ export function hofRows(): HofRow[] {
   if (cache) return cache;
   const out: HofRow[] = [];
   try {
-    const text = readFileSync(new URL('../data/config/' + TABLE, import.meta.url), 'utf8');
+    const text = readFileSync(new URL('../../../data/config/' + TABLE, import.meta.url), 'utf8');
     const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter((l) => l.trim() && !l.startsWith('//'));
     for (const line of lines.slice(2)) {
       const c = line.split(SEP);

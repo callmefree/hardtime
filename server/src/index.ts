@@ -47,13 +47,13 @@ import { blankCardsj } from './modules/bag_equip/cang.ts';
 import {
   bindSocial, blacklistIds, buildBuilder, cleanupSocial, friendApplyIds, friendIds, friendPayloadOf, onlineIds,
   pushFriendApply, takeFriendApply,
-} from './social.ts';
+} from './modules/social/logic.ts';
 import { loadBossPoints, loadTbcBossPoints } from './boss.ts';
 import {
   fcClaimFirstClear, fcQingJiaoClaim, fcQingJiaoClaimAll, fcQingJiaoList, fcYiJianQingJiaoPayload,
 } from './modules/fuben_room/fubenclaim.ts';
-import { lkChatTarget, lkRank, lkSearchFriends } from './lookup.ts';
-import type { LookupPlayer } from './lookup.ts';
+import { lkChatTarget, lkRank, lkSearchFriends } from './modules/social/lookup.ts';
+import type { LookupPlayer } from './modules/social/lookup.ts';
 import {
   teApplySet, teBagItems, teBZuanExchange, teClueEcho, teClueKnown, teConstantNum, teCostRows,
   teDianJinFree, teDianJinReq, teGuaJiInfoResp, teShouChongReq,
@@ -191,7 +191,7 @@ import { hjFloorOf, hjMonsterPayload, hjRows } from './modules/fuben_room/huanji
 import { hjBoxClaim, hjChallengeRow, hjRankPayload, tfClaim, tfShouTongRows } from './hjx.ts';
 // 第 167 轮：托管加时间 TuoGuan 410/412 + 一键助手 yiJianZhuShou 1771/1772/413
 import { tgClaim, tgKillNote, tgPayload, tgRowOf, tgRows, tgTaskBody } from './modules/tuoguan/tuoguan.ts';
-import { zsClaim, zsPayload, zsPreviewPayload } from './zhushou.ts';
+import { zsClaim, zsPayload, zsPreviewPayload } from './modules/social/zhushou.ts';
 // 第 168 轮：副本奖励 FubenReward 半族（331 团本额外奖励面板 / 332 领取 / 318 结算面板）
 import { fwClaimKey, fwClaimed, fwDay, fwIsTeamMap, fwMarkClaimed, fwOtherRewardPayload, fwRewardItems, fwSettlePayload } from './modules/fuben_room/fubenewai.ts';
 // 第 189 轮 Batch-A5：副本战利品分配 / 帮派 Boss 结算 / 团本大厅的纯 S2C 推送构造器（见 server/src/fubenpush.ts）
@@ -337,7 +337,7 @@ function zhanLingBody(p: any) {
 }
 import { springHarmBody, springPeakGiftGrant, springPeakGiftPayload } from './modules/activity/springharm.ts';
 // 第 175 轮：名人堂 Hof 621 / 622 / 624
-import { hofClaim, hofInfoPayload, hofPayload, hofViewPayload } from './hof.ts';
+import { hofClaim, hofInfoPayload, hofPayload, hofViewPayload } from './modules/social/hof.ts';
 // 第 182 轮：技能方案（SkillOrderData typeValue=2 / Custom）切换 196 + 改名 198 + 登录 skillTalentSet
 import { spRename, spSelect, spTalentSet } from './modules/skill_talent/skillpreset.ts';
 // 第 176 轮：限时礼包 TimeGift 601 / 602 / 603 / 604
@@ -462,7 +462,7 @@ import {
   rkPeakState,
   rkTabList,
   rkTaskClaim,
-} from './rank.ts';
+} from './modules/social/rank.ts';
 import {
   hjyActStatePayload,
   hjyDrawCost,

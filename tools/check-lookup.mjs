@@ -27,7 +27,7 @@ if (!UNIT) {
   process.exit(0);
 }
 
-const M = await import('../server/src/lookup.ts');
+const M = await import('../server/src/modules/social/lookup.ts');
 const checks = [];
 const ck = (n, c) => checks.push([n, !!c]);
 

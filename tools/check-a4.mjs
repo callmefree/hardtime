@@ -27,7 +27,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (UNIT) {
   const A = await import('../server/src/modules/activity/a4push.ts');
   const S = await import('../server/src/modules/bag_equip/shenqi.ts');
-  const H = await import('../server/src/hof.ts');
+  const H = await import('../server/src/modules/social/hof.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const sz = A.a4TableSizes();
