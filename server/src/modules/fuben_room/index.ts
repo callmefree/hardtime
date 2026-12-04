@@ -1,9 +1,9 @@
 // 副本/房间/组队模块（165 个 C2S 号）：副本列表与进入、房间创建/申请/加入/踢出/解散、准备/开本/结算、
 // 组队副本与团本匹配、大秘境/幻境/魔塔/年兽、首通与亲交领取、战利品分配（203/218）、幻境战场与多人联机房间。
 //
-// 与 combat_scene 的边界（见 docs/refactor-modules-plan.md §13）：地图实例/AOI/刷怪与击杀结算仍留在
-// index.ts（Batch 4B 随 combat_scene 搬），本模块只经 deps 调 enterMapAt / leaveRoomInstanceOnExit /
-// broadcastCopyViewAt / maybeLaunchRoom 等；两模块互不 import，共享能力一律走 core/deps.ts。
+// 与 combat_scene 的边界（见 docs/refactor-modules-plan.md §13）：地图实例/AOI/刷怪与击杀结算在 combat_scene，
+// 本模块只经 deps 调 enterMapAt，副本视野/副本图判定/房间清理直接 import modules/shared/fuben/copyview.ts；
+// 两模块互不 import（r344 S5/S6 起，房间生命周期与视图扇出都已在本模块内）。
 // 迁移纪律：处理器体逐字搬运（共享能力经 register 注入、沿用原符号名），逻辑/数值/发包顺序未动。
 // 1833 重复键：只搬生效项（原 index.ts 表内第 2 处），第 1 处死代码在本次迁移中删除（对象字面量 last-wins，不可达）。
 import { type Ctx, type Handler } from '../../core/types.ts';

@@ -1,8 +1,8 @@
 // 战斗与场景模块（78 个 C2S 号）：普攻/技能释放与结算、buff/蓝耗、怪物上线与移动、刷怪与击杀掉落、
 // 场景同屏与 AOI（S2C_13/14/15/16/17）、传送与传送门、复活、托管/挂机与幻境战场收割、竞技场 PK 预览与回放。
 //
-// 与 fuben_room 的边界（见 docs/refactor-modules-plan.md §13）：房间生命周期与副本视图扇出在 fuben_room，
-// 本模块只经 deps 调 broadcastCopyViewAt / isCopyMap / leaveRoomInstanceOnExit；两模块互不 import。
+// 与 fuben_room 的边界（见 docs/refactor-modules-plan.md §13）：房间生命周期在 fuben_room，副本视野扇出/
+// 副本图判定/房间清理在 modules/shared/fuben/copyview.ts；两模块互不 import（只 import 其子文件与 shared）。
 // 迁移纪律：处理器体逐字搬运（共享能力经 register 注入、沿用原符号名），逻辑/数值/发包顺序未动。
 // 1833 重复键已在 Batch 4A 随 fuben_room 处理（对象字面量 last-wins，死代码已删），本模块不含 1833。
 import { type Handler } from '../../core/types.ts';
@@ -83,6 +83,8 @@ import { ATT } from '../../core/attrs.ts';
 import { type Ctx } from '../../core/types.ts';
 import { readFileSync } from 'node:fs';
 import { fwDay, fwIsTeamMap, fwRewardItems, fwSettlePayload } from '../fuben_room/fubenewai.ts';
+import { pushHgReady } from '../activity/index.ts';
+import { refreshStateTasks } from '../bag_equip/index.ts';
 import { bossListOf } from '../fuben_room/fubenconfig.ts';
 import { fbAllocBattleKey, fbAllocStateFresh, fbPlayerOf } from '../fuben_room/index.ts';
 import { dmjAddClear, dmjKillPayload, dmjLootPayload, dmjPassPayload } from '../fuben_room/damijing.ts';
@@ -206,8 +208,6 @@ let consumeItems = null as unknown as ServerDeps['consumeItems'];
 let countItem = null as unknown as ServerDeps['countItem'];
 let ctxsOfPlayer = null as unknown as ServerDeps['ctxsOfPlayer'];
 let equipLvOf = null as unknown as ServerDeps['equipLvOf'];
-let pushHgReady = null as unknown as ServerDeps['pushHgReady'];
-let refreshStateTasks = null as unknown as ServerDeps['refreshStateTasks'];
 let dailyPush = null as unknown as ServerDeps['dailyPush'];
 let enterMapAt = null as unknown as ServerDeps['enterMapAt'];
 let grantFwItem = null as unknown as ServerDeps['grantFwItem'];
@@ -2405,8 +2405,6 @@ export function registerCombatScene(deps: ServerDeps): void {
   countItem = deps.countItem;
   ctxsOfPlayer = deps.ctxsOfPlayer;
   equipLvOf = deps.equipLvOf;
-  pushHgReady = deps.pushHgReady;
-  refreshStateTasks = deps.refreshStateTasks;
   dailyPush = deps.dailyPush;
   enterMapAt = deps.enterMapAt;
   grantFwItem = deps.grantFwItem;
