@@ -44,6 +44,11 @@ const AGGRO_MAX_HOSTILE = 2;
 // 剧情/公会龙/魔塔）仍按 MonsterData 的配置射程索敌，否则 Boss 永远不出手。
 const AOI_AGGRO_R = 2.5;
 const AOI_RECYCLE = 22;     // 更远的怪直接搬到玩家身边复用，不新增实体
+// r357 Batch 15A：官方点位图（TuiJianGuaJiData 四表的 (map,x,y,monsterId) 真值）在出生点周围
+//   保留的「净空半径」（格）。官方点位是**推荐挂机点**，绝大多数离出生点 20~40 格；但 1 级新号
+//   一旦出生就贴脸站怪会被围殴致死（tools/release/patch-m1001-spawns.py 的由来）。
+//   7 是本地设计值·非官方还原（沿用该脚本 2026-12-03 MuMu 实测结论），只影响出生点邻域，不改密度。
+const SPAWN_CLEARANCE = Number(process.env.SPAWN_CLEARANCE ?? 7);
 // 客户端量纲（client-js/MapManager.ts addMonster：setValue(net_speed, moveSpeed/100)；
 // Thing.ts doAction：时长 = 像素距离 / net_speed）⇒ 线上值 100 = 1 格/60ms 级别，
 // 之前写死 100 让怪像瞬移；服务端 AI 每 2s 走 1 格（60px）⇒ 线上值 3 才与 AI 步长同步。
@@ -52,4 +57,4 @@ const MONSTER_SPEED_WIRE = 3;
 //   AOI 合成图怪走 AOI 环节流（AI 步长同步口径）保持 3；官方实例图的 17/22 帧按官服值发。
 const MONSTER_SPEED_WIRE_OFFICIAL = 25;
 
-export { TIME_SCALE, AI_TICK, AGGRO_MIN, AGGRO_MAX, AGGRO_VISION, PATROL_RADIUS, ATTACK_RANGE, HATE_MS, CRIT_RATE, CRIT_RATE_MONSTER, CRIT_MUL, MONSTER_SKILL, MONSTER_HIT, AOI_KEEP, AOI_NEAR, AOI_RING_MIN, AOI_RING_MAX, AGGRO_MAX_HOSTILE, AOI_AGGRO_R, AOI_RECYCLE, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL };
+export { TIME_SCALE, AI_TICK, AGGRO_MIN, AGGRO_MAX, AGGRO_VISION, PATROL_RADIUS, ATTACK_RANGE, HATE_MS, CRIT_RATE, CRIT_RATE_MONSTER, CRIT_MUL, MONSTER_SKILL, MONSTER_HIT, AOI_KEEP, AOI_NEAR, AOI_RING_MIN, AOI_RING_MAX, AGGRO_MAX_HOSTILE, AOI_AGGRO_R, AOI_RECYCLE, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, SPAWN_CLEARANCE };

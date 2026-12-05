@@ -5,7 +5,7 @@ import { type Ctx, type SpawnPoint } from './core/types.ts';
 import { resolveHandler, routerIds } from './core/router.ts';
 import { type ServerDeps } from './core/deps.ts';
 import { ATT } from './core/attrs.ts';
-import { AI_TICK, AGGRO_MAX, AGGRO_MAX_HOSTILE, AGGRO_MIN, AGGRO_VISION, AOI_AGGRO_R, AOI_KEEP, AOI_NEAR, AOI_RING_MAX, AOI_RING_MIN, ATTACK_RANGE, CRIT_MUL, CRIT_RATE, CRIT_RATE_MONSTER, HATE_MS, MONSTER_HIT, MONSTER_SKILL, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, PATROL_RADIUS, TIME_SCALE } from './core/combat-consts.ts';
+import { AI_TICK, AGGRO_MAX, AGGRO_MAX_HOSTILE, AGGRO_MIN, AGGRO_VISION, AOI_AGGRO_R, AOI_KEEP, AOI_NEAR, AOI_RING_MAX, AOI_RING_MIN, ATTACK_RANGE, CRIT_MUL, CRIT_RATE, CRIT_RATE_MONSTER, HATE_MS, MONSTER_HIT, MONSTER_SKILL, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, PATROL_RADIUS, SPAWN_CLEARANCE, TIME_SCALE } from './core/combat-consts.ts';
 import { OFFICIAL_AOI_RADIUS, OFFICIAL_POINTS, OFFICIAL_RESPAWN_SEC, OFFICIAL_SPAWNS } from './core/spawn-official.ts';
 import { registerGm } from './modules/gm/index.ts';
 import { registerSocial } from './modules/social/index.ts';
@@ -2330,6 +2330,7 @@ function spawnForMap(ctx: Ctx) {
   // r292：官方刷怪表（官服抓包 S2C_17 提取，tools/extract-official-spawns.mjs 生成）。
   //   instances[mapId] = [{id,tId,x,y,obs}]——官服真实例：怪 id 用官服原值（M787388 等），
   //   保证回放官服 C2S_111 targetId 98.4% 直接命中我方世界；maps[mapId] 作点位补充。
+  let officialInstances = false;
   {
     const mid = String(p.mapId);
     const inst = OFFICIAL_SPAWNS.instances[mid];
@@ -2338,17 +2339,42 @@ function spawnForMap(ctx: Ctx) {
       pts = inst
         .filter((r) => getMonster(r.tId))
         .map((r) => ({ tId: r.tId, x: r.x, y: r.y, respawnSec: OFFICIAL_RESPAWN_SEC, instId: r.id }));
-      if (pts.length) ctx.log('OFFICIAL SPAWNS ' + mid + ' n=' + pts.length + ' (official instances) respawn=' + OFFICIAL_RESPAWN_SEC);
+      if (pts.length) {
+        officialInstances = true;
+        ctx.log('OFFICIAL SPAWNS ' + mid + ' n=' + pts.length + ' (official instances) respawn=' + OFFICIAL_RESPAWN_SEC);
+      }
     }
   }
   // 第 272 轮：野外图优先吃官方点位库（真实坐标 + 真实怪种），静态铺点、按 respawnSec 重生。
+  //
+  // r357 Batch 15A（P0）：**官方点位优先于 spawns.json**。旧实现是
+  //   `const op = pts.length ? [] : (OFFICIAL_POINTS[mid] ?? [])` —— 只要 spawns.json 里有这个图，
+  //   官方点位整张被丢弃，而 spawns.json 的野外点位是 tools/gen_spawns.mjs 自拟的「等级 ±4 抽 6 只」，
+  //   于是 17 张野外图从官方 6~67 个点位塌成 6 个（真机反馈「地图怪物比官服稀疏」）。
+  //   证据：TuiJianGuaJiData.txt 等四张表合计 1128 条官方 (map,x,y,monsterId) 真值（tools/gen-points.mjs 生成
+  //   official-points.json），任务表 324 条 monsterPoint 全部能在其中解析；spawns.json 只覆盖 23 图。
+  //   现在：官方点位有就用官方，spawns.json 降级成「官方没覆盖的图」的兜底。
+  //   ⚠ 但**官方实例点位优先于官方推荐点位**：OFFICIAL_SPAWNS.instances 带官服真实怪 id（M787388 等），
+  //     回放官服 C2S_111 的 targetId 靠它命中（s1/1902 的 actors 比例门禁 0.6）。若在这里覆盖，
+  //     id 会变成合成值 M300000+i ⇒ 回放 targetId 全落空、actors=0（本批首跑实测 1902 FAIL）。
   {
     const mid = String(p.mapId);
-    const op = pts.length ? [] : (OFFICIAL_POINTS[mid] ?? []);
+    const op = officialInstances ? [] : (OFFICIAL_POINTS[mid] ?? []);
     const fieldLike = !isCopyMap(mid) && !isActFuBen(mid) && !fwIsTeamMap(mid) && mid !== PLOT_MAP && !glMapScene && !isMoTaMap(mid);
     if (fieldLike && op.length) {
-      pts = op.map((r) => ({ tId: r.tId, x: r.x, y: r.y, respawnSec: OFFICIAL_RESPAWN_SEC }));
-      ctx.log('OFFICIAL POINTS ' + mid + ' n=' + pts.length + ' respawn=' + OFFICIAL_RESPAWN_SEC);
+      // 出生点保护：官方点位是「推荐挂机点」，最近的一只离 MapConfig.inPoints 也有 8.9 格（m1001 实测
+      // 21~41 格）。但个别图会有贴脸点位，1 级新号出生即被围殴（tools/release/patch-m1001-spawns.py 的
+      // 由来）。这里统一按「出生点 N 格内不放怪」过滤，N 是**本地设计值·非官方还原**（沿用该脚本实测的 7 格）。
+      const def0 = getMap(mid);
+      const sx = Number(def0?.x ?? p.mapX ?? 50);
+      const sy = Number(def0?.y ?? p.mapY ?? 29);
+      const clear = SPAWN_CLEARANCE;
+      const kept = op.filter((r) => Math.hypot(Number(r.x) - sx, Number(r.y) - sy) >= clear);
+      if (kept.length) {
+        pts = kept.map((r) => ({ tId: r.tId, x: r.x, y: r.y, respawnSec: OFFICIAL_RESPAWN_SEC }));
+        ctx.log('OFFICIAL POINTS ' + mid + ' n=' + pts.length + ' respawn=' + OFFICIAL_RESPAWN_SEC
+          + (kept.length !== op.length ? ' (clearance ' + clear + ' dropped ' + (op.length - kept.length) + ')' : ''));
+      }
     }
   }
   // 第 266 轮：野外图不再按固定点位摆怪（坐标是自拟的、离玩家 20~40 格 ⇒ 进图看不到怪），
@@ -2859,7 +2885,7 @@ wss.on('connection', (ws, req) => {
     // 真正生效前 joinScene 一定会先调一次（enterMapAt / enterRole 都走它）。
     monsters: new Map(),
     drops: new Map<string, SceneDrop>(),
-    px: 50, py: 29, hp: 100, mp: 100, maxHp: 100,
+    px: 50, py: 29, hp: 100, mp: 100, maxHp: 100, maxMp: 100,
     playerTimer: null,
     announced: new Set<string>(),
     log: (...a) => console.log(ts(), `[#${nextConnId - 1}]`, ...a),
