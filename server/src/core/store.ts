@@ -577,6 +577,9 @@ export interface PlayerRecord {
   mountShowId?: string;
   /** 第 260 轮：主线剧情战斗是否已看完（0/undefined=未看 ⇒ 登录 S2C_3.lookPlot=1 让客户端进 PlotMainUI；2=已看完）。 */
   plotDone?: number;
+  /** r357 Batch 15A：基础曲线已按官服 lv16/17 标定；旧档的 hp/mp 是按老上限存的，
+   *  首次登录要抬到新上限，否则立刻被「HP<80% 自动进食」判定吃掉 2 个 I0050001（L11 回归实测）。 */
+  attrCurveV2?: number;
   /** 坐骑等级（maJiuLvData.lv） */
   maJiuLv?: number;
   /** 第 142 轮：每匹坐骑的等级（MountSystemData.id → 等级；缺省视为 1 级） */

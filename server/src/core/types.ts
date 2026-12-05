@@ -73,6 +73,9 @@ export interface Ctx {
   hp: number;
   mp: number;
   maxHp: number;
+  /** r357 Batch 15A：法力上限。此前 Ctx 没有这个字段，S2C_11 的 net_maxMp(23) 被 String(undefined)
+   *  拼成字面量 "undefined" 下发（真机蓝球 NaN%）——见 docs/STATUS.md 15A 节。 */
+  maxMp: number;
   /** 第 269 轮：state 类任务上次复核时间（aiStep 里 2 秒一次） */
   taskTickAt?: number;
   /** r313：上次定期下发 S2C_531 活动红点时间 */

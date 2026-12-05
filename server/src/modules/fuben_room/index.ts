@@ -2506,7 +2506,7 @@ const handlers: Record<number, Handler> = {
       id: p.id,
       attrs: attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }),
     }, 0, 0);
-    if (r.leveled) { ctx.maxHp = r.maxHp; ctx.hp = r.maxHp; }
+    if (r.leveled) { ctx.maxHp = r.maxHp; ctx.hp = r.maxHp; ctx.maxMp = r.maxMp; ctx.mp = r.maxMp; }
     for (const pair of cfg.rewards) {
       const tId = pair[0];
       const count = pair[1];

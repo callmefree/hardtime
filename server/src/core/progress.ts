@@ -13,13 +13,41 @@ export function maxExpOf(lv: number): number {
   return Math.floor(50 * Math.pow(lv, 1.35));
 }
 
-/** 由等级推导基础属性（暂时线性，等拿到真实公式再换）。 */
+/**
+ * 由等级推导基础属性。
+ *
+ * r357 Batch 15A（P0）：换成**按官服样本标定**的曲线。旧实现是「按手感自拟」的
+ * `hp=100+(lv-1)*20 / mp=50+(lv-1)*10 / atk=10+(lv-1)*3 / def=2+(lv-1)`，
+ * 在官服 lv16 上四舍五入差了 2~9 倍（真机反馈「属性与官服有出入」）。
+ *
+ * 标定依据（**全部来自 4 段官服录像**，配置表里没有玩家等级属性表 —— 601 张表逐表扫过，
+ * 唯一含 liLiangVal/naiLiVal 的是 ZhaoHuanWuData（召唤物）与 ZhanTuanAttrData（lv10 起的团本增量））：
+ *   captures/official/20261124-s1 S2C_3.attrs 实测
+ *     lv16: 18(maxHp)=1488  23(maxMp)=1000  2(defense)=418  1(minAtk)=58  3(maxAtk)=90
+ *     lv17: 18=1550         23=1000         2=423          1=58          3=90
+ *   同录像 S2C_1 里该角色的 8 件已穿装备实例值合计：defenseVal 257、minAttackVal 53、maxAttackVal 80。
+ *
+ * 于是（基础 = 总值 − 装备）：
+ *   · maxHp：1488 → 1550，斜率 **+62/级**；过 lv16 反推截距 496 ⇒ lv1 = 558。
+ *   · defense：418−257 = 161 → 423−257 = 166，斜率 **+5/级**；截距 81 ⇒ lv1 = 86。
+ *     （交叉验证：81+5*16 + 257 = 418，与官服 lv16 逐位相等。）
+ *   · maxMp：lv16 与 lv17 **都是 1000**（平段）。我方 lv149 实测 1530 ⇒ 保留旧斜率、加 1000 下限，
+ *     低等级取官服平台值、高等级不回归。
+ *   · attack：lv16/lv17 的基础都是 58−53 = 5（不随等级成长），取 5。
+ *
+ * 口径声明：lv1 的数字是**两点线性外推**（官方样本只有 lv16/17 且是法师），标 **inferred**；
+ * 要坐实需要一段官服「1 级新号（最好圣骑士）创角到进图」的 S2C_3/S2C_11 全帧。
+ * 回放四样本不受影响：它们用 GM setstat 把 18/23/2 钉在官服真值（见 progress.ts 的 statOverride 分支）。
+ */
 export function statsOf(lv: number) {
+  const l = Math.max(1, Number(lv) || 1);
   return {
-    maxHp: 100 + (lv - 1) * 20,
-    maxMp: 50 + (lv - 1) * 10,
-    attack: 10 + (lv - 1) * 3,
-    defense: 2 + (lv - 1),
+    maxHp: 496 + l * 62,
+    maxMp: Math.max(1000, 50 + (l - 1) * 10),
+    attack: 5,
+    /** 官服 lv16 maxAtk 90 − 武器实例 maxAtk 80 = 10（min 侧 58−53=5）。 */
+    attackMax: 10,
+    defense: 81 + l * 5,
   };
 }
 

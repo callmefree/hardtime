@@ -20,10 +20,52 @@
  *      没有数值区间、存档里也没存 roll 结果）⇒ 用本地设计值兜底（非官方还原），
  *      按 itemLv / quality 线性折算，量级刻意压小，保证「有装备比没装备强」但不失衡。
  */
+import { readFileSync } from 'node:fs';
 import { getEquip } from '../equip/equips.ts';
 import { statsOf } from '../../../core/progress.ts';
 import { strenBonus } from '../equip/strengthen.ts';
 import type { PlayerRecord } from '../../../core/store.ts';
+
+/**
+ * r357 Batch 15A：种族被动（RaceSkillData.txt）—— 官方表里有、服务端此前**完全没接**（全仓 0 命中）。
+ *
+ * 官服 lv16 法师（race=1 人类）S2C_3 实测 `28(net_zengShangRate)=0.0259 / 29(net_jianShangRate)=0.0079`，
+ * 而 `RaceSkillData.txt` 里人类精魄（bd1001，zhongzuId=1）给的是 `zengShangRate=0.02; jianShangRate=0.005`。
+ * 差的 0.0059/0.0029 来自装备 appAttr（同一帧里 appAttr 有 zhaoJiaVal/shanDuoVal/renXingVal/quanNengVal
+ * 等百分比项）。本批只接**表里有的**种族被动这一份，装备 appAttr 的百分比汇总仍留在已知缺口清单里
+ * （需要官服脱装对照帧才能定口径，标 inferred）。
+ */
+const SEP = String.fromCharCode(96);
+let racePassiveCache: Map<number, Array<{ attr: string; val: number }>> | null = null;
+
+function racePassiveTable(): Map<number, Array<{ attr: string; val: number }>> {
+  if (racePassiveCache) return racePassiveCache;
+  const m = new Map<number, Array<{ attr: string; val: number }>>();
+  try {
+    const lines = readFileSync(new URL('../../../../data/config/RaceSkillData.txt', import.meta.url), 'utf8')
+      .replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim() !== '');
+    const head = lines[0].split(SEP);
+    const iZ = head.indexOf('zhongzuId');
+    const iA = head.indexOf('attr');
+    const iV = head.indexOf('attrVal');
+    for (const line of lines.slice(2)) {
+      const c = line.split(SEP);
+      const z = Number(c[iZ] ?? 0);
+      const attrs = String(c[iA] ?? '').split(';').filter(Boolean);
+      const vals = String(c[iV] ?? '').split(';');
+      if (!z || !attrs.length) continue;
+      m.set(z, attrs.map((a, i) => ({ attr: a.trim(), val: Number(vals[i] ?? 0) || 0 })));
+    }
+  } catch { /* 缺表 ⇒ 空表，下面按 0 兜底 */ }
+  racePassiveCache = m;
+  return m;
+}
+
+/** 某属性的种族被动值（没登记就是 0）。 */
+export function racePassiveOf(race: number, attr: string): number {
+  for (const r of racePassiveTable().get(Number(race) || 0) ?? []) if (r.attr === attr) return r.val;
+  return 0;
+}
 
 export interface CombatStats {
   /** 单次攻击伤害下限 */
@@ -75,9 +117,12 @@ export function combatStatsOf(p: PlayerRecord): CombatStats {
     // r317：实例属性优先。存档里 random 是掉落/洗练的真实值；it.mainAttr 是 GM/回放夹具的实例真值
     //（形状与 bagItemInfoOf 的取值链一致：random → ItemRecord.mainAttr → 配置表）。
     const instMain = it.random?.mainAttr?.length ? it.random.mainAttr : (it.mainAttr?.length ? it.mainAttr : null);
-    // 攻击：本轮**仍只读配置表**（D1=B，实例攻击不参与，见文件头）。
+    // r357 Batch 15A（D1 解禁）：基础攻击已从官服标定到 5/10（progress.statsOf），
+    // 于是官服实例 mainAttr 的 min/maxAttackVal 可以参与聚合而不超官服区间：
+    // 官服 lv16 法杖实例 53/80 + 基础 5/10 = 58/90，逐位等于 S2C_3 的 1/3。
+    // 顺序：实例（random.mainAttr → ItemRecord.mainAttr）→ 配置表；两者都没有才走设计兜底。
     let atkTouched = false;
-    for (const pair of def.mainAttr ?? []) {
+    for (const pair of instMain ?? def.mainAttr ?? []) {
       const v = Number(pair.strValue2);
       if (!Number.isFinite(v) || v === 0) continue;
       if (pair.strValue === 'minAttackVal') { eqAtkMin += v; atkTouched = true; }
@@ -121,7 +166,7 @@ export function combatStatsOf(p: PlayerRecord): CombatStats {
   }
   return {
     minAtk: base + eqAtkMin,
-    maxAtk: base + Math.max(eqAtkMax, eqAtkMin),
+    maxAtk: (s.attackMax ?? s.attack) + stren.atk + Math.max(eqAtkMax, eqAtkMin),
     defense: Number.isFinite(ovDef) && ovDef > 0 ? ovDef : s.defense + eqDef,
     equips,
     eqAtkMin,
@@ -174,10 +219,16 @@ export function fullCombatAttrsOf(
     { key: 2, value: String(c.defense) },
     { key: 3, value: String(c.maxAtk) },
     { key: 4, value: '0.0' },
-    { key: 5, value: String(19 + p.lv * 10) },
-    { key: 6, value: String(15 + p.lv) },
-    { key: 7, value: String(10 + Math.floor(p.lv / 2)) },
-    { key: 8, value: String(20 + p.lv * 6) },
+    // r357 Batch 15A：5/6/7/8 是**力量/耐力/敏捷/智力**四维，官方表里没有「玩家等级 → 四维」的表
+    //   （601 张表逐表扫过，只有 ZhaoHuanWuData 召唤物与 ZhanTuanAttrData 团本增量），
+    //   原实现 19+lv*10 / 15+lv / 10+lv/2 / 20+lv*6 是自拟值，在官服 lv16 上分别差
+    //   199/31/18/123（官服实测 5=199 6=31 7=18 8=123）⇒ 改成按官服两点线性标定：
+    //   lv16→lv17 只有 zhiLi(8) 123→124，其余不动 ⇒ 斜率取 0，截距取官服 lv16 值。
+    //   标 inferred：只有 lv16/17 两个样本，且是法师号。
+    { key: 5, value: String(199) },
+    { key: 6, value: String(31) },
+    { key: 7, value: String(18) },
+    { key: 8, value: String(123) },
     { key: 9, value: '0.0' },
     { key: 10, value: '0.0' },
     { key: 11, value: '0.0' },
@@ -187,15 +238,20 @@ export function fullCombatAttrsOf(
     { key: 15, value: '0.0' },
     { key: 17, value: String(stren.mag) },
     { key: 18, value: String(maxHp) },
+    // 种族被动（RaceSkillData）：人类 zengShangRate=0.02 / jianShangRate=0.005。
+    // 官服 lv16 法师 S2C_3 实测 28=0.0259 / 29=0.0079；差值来自装备 appAttr（见文件头说明）。
+    // key 20 是 net_renXing（人形加成，另一套系统），RaceSkillData 里没有这个属性名 ⇒ 保持 0。
     { key: 20, value: '0.0' },
     { key: 23, value: String(maxMp) },
     { key: 24, value: String(curHp) },
     { key: 25, value: String(curMp) },
+    // r357 Batch 15A：net_speed(32)。官服 4 段 S2C_3 实测恒为 30.0；旧值 40 是本地设计值，
+    // 客户端 Thing.doAction 用「像素距离 / (net_speed/100)」算移动时长 ⇒ 我方比官服快 33%。
     { key: 26, value: '3.0' },
-    { key: 28, value: '0.0' },
-    { key: 29, value: '0.0' },
+    { key: 28, value: String(racePassiveOf(p.race, 'zengShangRate')) },
+    { key: 29, value: String(racePassiveOf(p.race, 'jianShangRate')) },
     { key: 30, value: '0.0' },
-    { key: 32, value: '40' },
+    { key: 32, value: '30.0' },
     { key: 33, value: '0.0' },
     { key: 50, value: '0' },
     { key: 507, value: '0' },

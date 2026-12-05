@@ -556,6 +556,9 @@ function onMonsterDead(ctx: Ctx, id: string) {
     if (qr.leveled) {
       qc.maxHp = qr.maxHp;
       qc.hp = qr.maxHp;
+      // r357 Batch 15A：升级同样要更新法力上限（Ctx.maxMp 此前不存在，S2C_11 net_maxMp 会是 "undefined"）
+      qc.maxMp = qr.maxMp;
+      qc.mp = qr.maxMp;
       qc.log(`LEVEL UP -> lv ${qr.lv} maxHp ${qr.maxHp}`);
       // 第 289 轮：F_PlayerLevel 类任务（TaskData 里只有 TH015「分享1次游戏」，pars=34）
       //   以前升级后要等 2 秒 tick 才复核；升级当帧立刻算一次。
@@ -858,7 +861,7 @@ function maybeFubenClear(ctx: Ctx): void {
       id: qp.id,
       attrs: attrsOf(r, { money: qp.money, gold: qp.gold, equipLv: equipLvOf(qp), stren: strenBonus(qp.strengLvs) }),
     }, 0, 0);
-    if (r.leveled) { qc.maxHp = r.maxHp; qc.hp = r.maxHp; }
+    if (r.leveled) { qc.maxHp = r.maxHp; qc.hp = r.maxHp; qc.maxMp = r.maxMp; qc.mp = r.maxMp; }
 
     for (const rw of cfg.rewards) {
       if (!addItemToBag(qc, rw.tId, rw.count)) continue;

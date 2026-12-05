@@ -159,6 +159,22 @@ function enterRole(ctx: Ctx, id: string, uuid: number, opts?: { viaReconnect?: b
       attrs: (() => {
         const r0 = applyExp(p, 0);
         ctx.maxHp = r0.maxHp;
+        // r357 Batch 15A：法力上限同样落进 ctx。此前只写了 ctx.mp，Ctx 又没有 maxMp 字段，
+        //   S2C_11 的 net_maxMp(23) 走 fullCombatAttrsOf(p, …, ctx.maxMp) 时是 undefined，
+        //   String(undefined) 直接下发字面量 "undefined"（客户端 MainQuickCellUI 用
+        //   Math.max(1, getNumber(net_maxMp)) ⇒ Number("undefined")=NaN ⇒ 蓝球 NaN%，
+        //   除战士走 net_nuQi=19 外六个职业全中）。见 docs/STATUS.md 15A。
+        ctx.maxMp = r0.maxMp;
+        // r357 Batch 15A：一次性迁移。旧档 hp/mp 按老上限存（lv149 = 3060/1530），新上限
+        // 抬到 9744/1530 后若保留旧 hp，登录第一帧就落到「HP < 80%」自动进食分支，
+        // 真机表现为「重登后硬肉干少 2 个」（loops L11 实测 241→239）。
+        // 只补满一次并打标；之后玩家掉血、吃食物、死亡都照常按玩家自己的状态算。
+        if (Number(p.attrCurveV2 ?? 0) !== 1) {
+          p.attrCurveV2 = 1;
+          p.hp = r0.maxHp;
+          p.mp = r0.maxMp;
+          try { world.save(); } catch { /* 落盘失败不阻塞登录 */ }
+        }
         ctx.hp = Math.min(p.hp ?? r0.maxHp, r0.maxHp) || r0.maxHp;
         // r310 官服口径：maxMp 是 lv 相关值（官服 lv16 = 1000；我方 lv149 = 1530），
         // 旧代码把 currMp 硬夹到 100 ⇒ 开局蓝条只有 maxMp 的 6%，且技能消耗永远打不出去（官服 currMp=maxMp）。
@@ -171,10 +187,9 @@ function enterRole(ctx: Ctx, id: string, uuid: number, opts?: { viaReconnect?: b
           { key: ATT.currHp, value: String(ctx.hp) },
           { key: ATT.nuQi, value: '100' },
           { key: ATT.currMp, value: String(ctx.mp) },
-          // 第 267 轮：net_speed 的量纲按客户端真实代码校准（client-js/NetDataManager 里 u/=100，
-          //   Thing.doAction 用「像素距离 / net_speed」当移动时长）⇒ 线上值 100 已经是「1 格/60ms」量级。
-          //   第 266 轮写的 6000/3000 等于瞬移（差两个数量级），这里降到 40（≈0.4 格/100ms，走得动但不飞）。
-          { key: ATT.speed, value: '40' },
+          // r357 Batch 15A：net_speed(32) 从本地设计值 40 改成官服实测 30.0
+          //   （4 段官服 S2C_3 恒为 30.0；客户端 Thing.doAction 用距离/(net_speed/100) 算移动时长）。
+          { key: ATT.speed, value: '30.0' },
           // 第 267 轮：角色面板「伤害 x-y / 护甲 z」读的三键，装备真参与后才不是 0-0
           ...combatAttrsOf(p),
           { key: ATT.name, value: p.name },
