@@ -1282,13 +1282,17 @@ const handlers: Record<number, Handler> = {
     ctx.log("FUBEN MUZHUANG TEAM " + p.name + " n=" + body.playerInfo.length + " mzId=" + (body.mzId || '-') + " it=" + Number(d?.it ?? 0));
   },
   // 1073 木桩加伙伴（Int2StrMsg{strValue 伙伴id, intValue2 方案} → MzTeam）：入队成功后回最新队伍。
+  // r349 Batch 11C P8：失败（mzAdd false）不再复用上一帧队态发全量 MzTeam（§22.16.4 踩坑 2——
+  // code=-1 应答曾把已成功加入的伙伴列表原样回发）。客户端 FubenRoomDlg S2C_1073 只在 0==t 时消费载荷，
+  // FubenHuobanItem 回调也只判 code ⇒ 失败发空体即可（回调闭合 + 面板不刷新，与官服对齐）。
   1073: (d, ctx, uuid) => {
     const p = ctx.player;
     const gid = String(d?.strValue ?? '');
     if (!p || !gid) return ctx.send(1073, null, -1, uuid);
     const ok = mzAdd(p, gid);
     if (ok && Number(d?.intValue2 ?? 0)) setProgramIndex(p.id, gid, Number(d.intValue2));
-    ctx.send(1073, mzTeamPayload(p), ok ? 0 : -1, uuid);
+    if (ok) ctx.send(1073, mzTeamPayload(p), 0, uuid);
+    else ctx.send(1073, null, -1, uuid);
     ctx.log("FUBEN MUZHUANG JOIN " + p.name + " " + gid + " ok=" + ok);
   },
   // 1074 木桩移除伙伴（IntStrMsg{strValue 伙伴id} → MzTeam）。
