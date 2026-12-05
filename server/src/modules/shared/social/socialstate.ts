@@ -130,6 +130,24 @@ export function ssMailRow(rec: MailRecord, opt: SsMailOpt = {}) {
   };
 }
 
+
+/** 客户端 MailDlg.updateView 固定显示 `count/100`（txtShu = getMailCount()+"/100"）⇒ 每个邮箱分页上限 100。
+ *  系统邮件(type=1)与个人邮件(type=0)各自计数，超出时丢最旧的一封（拍卖行原有 slice(-100) 口径的收敛）。 */
+export const MAIL_BOX_CAP = 100;
+
+/** 追加一封邮件并按 type 维持 100 上限（不改入参数组）。 */
+export function mailboxAppend(mails: MailRecord[], mail: MailRecord): MailRecord[] {
+  const t = intOf(mail?.type, 0);
+  const next = [...(mails ?? []), mail];
+  const countOfType = () => next.filter((m) => intOf(m?.type, 0) === t).length;
+  while (countOfType() > MAIL_BOX_CAP) {
+    const i = next.findIndex((m) => intOf(m?.type, 0) === t);
+    if (i < 0) break;
+    next.splice(i, 1);
+  }
+  return next;
+}
+
 /** 156 YJListInfo：整包推送一个邮件箱。list 恒为真数组（可空，客户端会 concat）。 */
 export function ssMailList(mailType: number, mails: MailRecord[], opt: SsMailOpt = {}) {
   const t = intOf(mailType, -1);

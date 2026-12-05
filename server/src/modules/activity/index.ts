@@ -240,7 +240,7 @@ import {
 } from '../shared/activity/zhanqian.ts';
 import { zhBind, zhBindPayload, zhReward } from '../shared/activity/zhaohui.ts';
 // r349 Batch 11C：拍卖成交给卖家推 156（YJListInfo）——与 social/auth 同源构造。
-import { ssMailList } from '../shared/social/socialstate.ts';
+import { mailboxAppend, ssMailList } from '../shared/social/socialstate.ts';
 
 /** S8 窄接口：本模块只依赖 ServerDeps 的下列 24 个字段（register 参数类型；纯类型，零运行时）。 */
 type ActivityDeps = Pick<ServerDeps,
@@ -1558,7 +1558,7 @@ const handlers: Record<number, Handler> = {
         id: `au-sold-${l.id}`, type: 1, status: 0, title: 'market_title',
         msg: `${bodyId},0#${l.tempId}~${l.count},1#${cost}`, items: [], createdAt: Date.now(),
       };
-      seller.mails = [...(seller.mails ?? []), mail].slice(-100);
+      seller.mails = mailboxAppend(seller.mails ?? [], mail);
       for (const c of liveCtxs) {
         if (c.player?.id !== seller.id) continue;
         c.push(156, ssMailList(1, [mail]), 0, 0);

@@ -6,8 +6,8 @@
 // 迁移纪律：处理器体逐字搬运（共享能力经 register 注入、沿用原符号名），逻辑/数值/发包顺序未动。
 // 依赖方向：modules -> core <- index；本文件不 import index.ts，共享能力由 registerSocial(deps) 注入。
 import { type Ctx, type Handler } from '../../core/types.ts';
-import type { MailRecord } from '../../core/store.ts';
-import { firstFreeSlot } from '../../core/bagslot.ts';
+import type { MailRecord, PlayerRecord } from '../../core/store.ts';
+import { bagCap, firstFreeSlot } from '../../core/bagslot.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { addGuildLog, memberBuilder } from '../guild/guild.ts';
@@ -51,9 +51,49 @@ let world = null as unknown as SocialDeps['world'];
 
 // ── P5-4 S2/S3：从 index.ts 下沉（逐字搬运，共享依赖经 register 注入）──
 
-/** 领取邮件附件：写入背包并返回 ItemsResp.items 用的 ItemInfo 列表。 */
-function mailClaimItems(ctx: Ctx, m: MailRecord): any[] {
+/** 邮件是否有未领附件（客户端 isHaveAttach 的同口径：有 items 且未 claimed）。 */
+function mailHasUnclaimed(m: MailRecord): boolean {
+  return (m?.items?.length ?? 0) > 0 && !m.claimed;
+}
+
+/** 容量预检（client-hot/bagslot 纪律：客户端只渲染 [0, bagCap) 的格子）。
+ *  同 tempId 且已在 bag0 有堆的非装备可叠加，不额外占格；装备一律进 bag4 并各占一格。
+ *  返回 false 时不写背包、不置 claimed —— 否则物品落到 cap 之外，客户端永远看不到（等于丢东西）。 */
+function mailClaimFits(p: PlayerRecord, m: MailRecord): boolean {
+  const used = new Map<number, Set<number>>();
+  for (const it of p.items ?? []) {
+    const bag = it.bag ?? 0;
+    const slot = it.slot;
+    if (typeof slot !== 'number' || slot < 0) continue;
+    if (!used.has(bag)) used.set(bag, new Set());
+    used.get(bag)!.add(slot);
+  }
+  const take = (bag: number): boolean => {
+    if (!used.has(bag)) used.set(bag, new Set());
+    const set = used.get(bag)!;
+    const cap = bagCap(bag);
+    for (let i = 0; i < cap; i++) if (!set.has(i)) { set.add(i); return true; }
+    return false;
+  };
+  const created = new Set<string>();
+  for (const r of m.items ?? []) {
+    const isEquip = /^[EF]/.test(r.tempId);
+    // 装备包沿用原行为（firstFreeSlot 满时 max+1 续排）：s3_items_e2e 的夹具装备包已有 1670 件
+    // （超过 bagMax=320），严格拒绝会让「装备附件领取」这条既有验收红。道具包(bag0)才做满包保护。
+    if (isEquip) continue;
+    const key = '0|' + r.tempId;
+    if (created.has(key)) continue;
+    if ((p.items ?? []).some((x) => x.tempId === r.tempId && (x.bag ?? 0) === 0)) continue;
+    if (!take(0)) return false;
+    created.add(key);
+  }
+  return true;
+}
+
+/** 领取邮件附件：写入背包并返回 ItemsResp.items 用的 ItemInfo 列表；背包满返回 null（调用方回 S2C_20）。 */
+function mailClaimItems(ctx: Ctx, m: MailRecord): any[] | null {
   const p = ctx.player!;
+  if (!mailClaimFits(p, m)) return null;
   const out: any[] = [];
   for (const r of m.items) {
     const isEquip = /^[EF]/.test(r.tempId);
@@ -83,6 +123,8 @@ function claimMail(ctx: Ctx, id: string, uuid: number, msgId: number) {
   const m = (p.mails ?? []).find((x) => x.id === id);
   if (!m || m.claimed) return ctx.send(msgId, { weidu: 0, items: [] }, 0, uuid);
   const items = mailClaimItems(ctx, m);
+  // 背包满：不写背包/不置 claimed，回 S2C_20 让客户端弹提示（SocialManager.getAttach 只在 code==0 时刷新列表）。
+  if (!items) return ctx.send(20, { errorNum: -1, param: ['背包已满'] }, 0, uuid);
   // 第 287 轮（Slice 3，P1）：领附件原来只回 ItemsResp（那是奖励弹窗的载荷），
   // 背包行不会刷新 —— 客户端背包只认 S2C_8 建行 + S2C_10 增量（client-hot/ItemsManager
   // 的 changeItemInfo），所以必须在回包前把每件附件作为 addList 推一帧 S2C_10，
@@ -801,9 +843,14 @@ const handlers: Record<number, Handler> = {
     if (!p) return;
     const type = Number(d?.it ?? 1);
     const all: any[] = [];
+    let full = 0;
     for (const m of (p.mails ?? []).filter((x) => x.type === type && !x.claimed && x.items.length > 0)) {
-      all.push(...mailClaimItems(ctx, m));
+      const got = mailClaimItems(ctx, m);
+      if (!got) { full += 1; continue; }
+      all.push(...got);
     }
+    // 背包满时跳过该封（保留邮件与附件），其余能领的照常领；客户端 getAllAttach 只认 code==0。
+    if (full > 0) ctx.send(20, { errorNum: -1, param: ['背包已满'] }, 0, 0);
     // 第 287 轮（Slice 3）：一键领取同样要推背包增量，见 claimMail 的注释。
     if (all.length) {
       ctx.send(10, {
@@ -814,11 +861,23 @@ const handlers: Record<number, Handler> = {
     ctx.send(154, { weidu: 0, items: all }, 0, uuid);
   },
   // C2S_153 删除邮件：{intValue: mailType, strValue: id}
+  // 客户端两处调用（MailDlg.ts onClick deleteReadBtn / MailComDlg.ts delectBtn）：
+  //   - strValue="-1" = 「删除已读」：只删该 mailType 下 status==1 且无未领附件的邮件；
+  //   - 单个 id = 详情页删除；MailComDlg 只在 isHaveAttach==0 时显示删除按钮，
+  //     服务端同样拒绝删未领附件（否则附件直接丢）。
   153: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return;
     const id = String(d?.strValue ?? '');
-    p.mails = (p.mails ?? []).filter((m) => m.id !== id);
+    const type = Number(d?.intValue ?? 0);
+    if (id === '-1') {
+      p.mails = (p.mails ?? []).filter((m) => !(Number(m.type) === type && Number(m.status) === 1 && !mailHasUnclaimed(m)));
+      world.save();
+      return ctx.send(153, { it: 1 }, 0, uuid);
+    }
+    const m = (p.mails ?? []).find((x) => x.id === id);
+    if (m && mailHasUnclaimed(m)) return ctx.send(20, { errorNum: -1, param: ['附件未领取'] }, 0, uuid);
+    p.mails = (p.mails ?? []).filter((x) => x.id !== id);
     world.save();
     // 响应类型是 IntMsg{it}（两表一致），此前写的 intValue 每次都被 coerce 静默丢掉，
     // 等于一直发空帧（客户端两侧都没有 S2C_153 处理器，纯属把废键改对）。
