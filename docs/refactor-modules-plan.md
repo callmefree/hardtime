@@ -177,7 +177,7 @@
 - 职责：副本列表/房间创建加入踢出、准备/开始/结算、组队与团本匹配、秘境/幻境/魔塔/年兽/大秘境、奖励领取（324/325/326/339）、视野与房间广播。
 - 体量：165 handler / 1,956 行 + `fb* / fuben* / room* / broadcastCopyView* / maybeFubenClear(120)` ≈373 行 → ≈2,450 行。
 - 依赖：`world`(27)、`send/push/ack`(101/13/70)、`liveCtxs`(5)、`enterMapAt`(1)、`addItems`(4)、`pushBag0`(1)、`broadcastRoom`(18)。
-- 探针：`check-fuben-room.mjs`、`check-room-sync.mjs`、`check-team-fuben.mjs` / `check-teamfb.mjs` / `check-teamfbactivity.mjs` / `check-teamfuben721.mjs`、`run-teamfuben-unlock-e2e.sh`、`check-fubenflow.mjs`、`check-fubenclaim.mjs`、`check-fubenpush.mjs`、`check-fubenewai.mjs`、`check-actfuben.mjs`、`check-damijing.mjs`、`check-hjzc.mjs`、`check-huanjing.mjs`、`check-mota.mjs`、`check-copy-scene.mjs`、`check-coop-room.mjs`、`check-coop-fuben.mjs`、`check-muzhuang.mjs`、`check-fbfree-e2e`。
+- 探针：`check-fuben-room.mjs`、`check-room-sync.mjs`、`check-team-fuben.mjs` / `check-teamfb.mjs` / `check-teamfuben721.mjs`、`run-teamfuben-unlock-e2e.sh`、`check-fubenflow.mjs`、`check-fubenclaim.mjs`、`check-fubenpush.mjs`、`check-fubenewai.mjs`、`check-actfuben.mjs`、`check-damijing.mjs`、`check-hjzc.mjs`、`check-huanjing.mjs`、`check-mota.mjs`、`check-copy-scene.mjs`、`check-coop-room.mjs`、`check-coop-fuben.mjs`、`check-muzhuang.mjs`、`check-fbfree-e2e`。
 - 注意：`broadcastRoom` 被大厅/副本/公会多处调用，保留在 index 并由 deps 暴露，fuben 模块只调用不实现。
 
 ### 3.12 `modules/combat_scene.ts`（批次 4）

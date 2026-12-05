@@ -795,7 +795,7 @@ const handlers: Record<number, Handler> = {
   1347: (_d, ctx, uuid) => ctx.ack(1347, uuid),
   1348: (_d, ctx, uuid) => ctx.ack(1348, uuid),
   1350: (_d, ctx, uuid) => ctx.send(1350, hgInvitePayload(), 0, uuid),
-  // ---- 第 108 轮：跨服活动/战前红点 TeamFbActivityManager 族 2141/2143/2145/2147（只读红点，见 server/src/teamfbactivity.ts）----
+  // ---- 第 108 轮：跨服活动/战前红点 TeamFbActivityManager 族 2141/2143/2145/2147（只读红点）----
   // 由 S2C_1216（tbOpenPayload，已有 handler）getActivityOpen() 门槛拉起，四个号只推导布尔红点、不写存档。
   2141: (_d, ctx, uuid) => {
     // 第 196 轮：旧表 proto/msgmap.json 连 QDInfo 都没登记（HOT 才有），ctx.send 会打
