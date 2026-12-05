@@ -45,11 +45,24 @@ const waitWorld = async (pred, timeoutMs = 3000) => {
 const findPlayer = (w, pid) => (w.players ?? []).find((p) => p.id === pid) ?? null;
 
 // ── A) 静态表口径（不需要服务器）────────────────────────────────────────────
+/** 当前 TaskData 里被隐藏（lv=99999999）的日常 id，随表变，不写死。 */
+const dailyTaskHiddenIds = () => {
+  const SEP = String.fromCharCode(96);
+  let txt = '';
+  try { txt = readFileSync('server/data/config/TaskData.txt', 'utf8'); } catch { return []; }
+  const ls = txt.replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim());
+  const h = ls[0].split(SEP).map((s) => s.trim());
+  return ls.slice(2).map((l) => { const c = l.split(SEP); const o = {}; h.forEach((k, i) => o[k] = c[i] ?? ''); return o; })
+    .filter((r) => String(r.type) === '3' && Number(r.lv) >= 99999999).map((r) => String(r.id));
+};
 const defs = dailyDefs();
 ok('TaskData.type=3 上线日常 = 12 条', defs.length === 12, 'n=' + defs.length);
-const expectIds = ['TH001', 'TH002', 'TH003', 'TH004', 'TH005', 'TH006', 'TH008', 'TH009', 'TH011', 'TH012', 'TH013', 'TH016'];
-ok('日常 id 集合与官方 order 升序一致', JSON.stringify(defs.map((d) => d.id)) === JSON.stringify(expectIds), defs.map((d) => d.id).join(','));
-ok('隐藏日常（lv=99999999）不下发', !defs.some((d) => ['TH007', 'TH010', 'TH014', 'TH015'].includes(d.id)));
+// P6-2：官方 1.0.486 把 TH009 标隐藏、TH010 上线，1.0.482 正好相反。
+// 断言改为「= 当前表里 type=3 且 lv<99999999 的行，按 order 升序」，并钉 486 的 id 集合。
+const expectIds486 = ['TH001', 'TH002', 'TH003', 'TH004', 'TH005', 'TH006', 'TH008', 'TH010', 'TH011', 'TH012', 'TH013', 'TH016'];
+ok('日常 id 集合与官方 order 升序一致（1.0.486）', JSON.stringify(defs.map((d) => d.id)) === JSON.stringify(expectIds486), defs.map((d) => d.id).join(','));
+const hiddenIds = dailyTaskHiddenIds();
+ok('隐藏日常（lv=99999999）不下发', hiddenIds.length > 0 && !defs.some((d) => hiddenIds.includes(d.id)), hiddenIds.join(','));
 ok('每条日常都有活跃度数值（finishResultPars）', defs.every((d) => dailyHydOf(d) > 0), defs.map((d) => d.id + ':' + dailyHydOf(d)).join(' '));
 
 // kill 类日常：拿它在 MonsterData 里真命中一只怪，验证 dailyOnKill 的过滤与计数夹紧
@@ -153,7 +166,7 @@ const p1 = await api.waitFor(424, 4000);
 ok('C2S_424 有回包', !!p1 && p1.code === 0, p1 ? 'code=' + p1.code : 'no frame');
 const rows1 = (p1?.data?.listMeiri) ?? [];
 ok('424 listMeiri = 12 行（官服恒 12）', rows1.length === 12, 'n=' + rows1.length);
-ok('424 行 id 与静态表一致', JSON.stringify(rows1.map((r) => r.id)) === JSON.stringify(expectIds), rows1.map((r) => r.id).join(','));
+ok('424 行 id 与静态表一致', JSON.stringify(rows1.map((r) => r.id)) === JSON.stringify(expectIds486), rows1.map((r) => r.id).join(','));
 ok('424 每行带 list[{it1:0,it2:进度}]', rows1.every((r) => Array.isArray(r.list) && r.list.length === 1 && r.list[0].it1 === 0), JSON.stringify(rows1[0]?.list ?? null));
 const claimRow = rows1.find((r) => r.id === CLAIM_ID);
 ok('夹具日常 ' + CLAIM_ID + ' 在 424 里处于可领（status=2）', Number(claimRow?.status) === TASK_COMPLETE, 'status=' + claimRow?.status);
