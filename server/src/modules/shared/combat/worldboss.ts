@@ -419,7 +419,6 @@ export function wbRankPayload(p: PlayerRecord, all: PlayerRecord[], key = '') {
     hurt: x.hurt,
     hurtStr: String(x.hurt),
   }));
-  const total = Math.max(1, rows.length);
   return {
     rankType: 1,
     myRank,
@@ -428,8 +427,8 @@ export function wbRankPayload(p: PlayerRecord, all: PlayerRecord[], key = '') {
     sllyRank: String(myRank),
     sllyNanDu: String(stage),
     sllyHurt: String(myHurt),
-    myScore: myHurt,
-    maxRank: total,
+    // r349 Batch 11C：删 myScore/maxRank —— DreamRankResp 无该字段（PROTO_DROP fieldDrops），
+    // 客户端 WorldBossDayRankView 只读 myRank/sllyRank/sllyNanDu/sllyHurt/DreamRankPlayer。
   };
 }
 

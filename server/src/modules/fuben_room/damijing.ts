@@ -372,16 +372,19 @@ export function dmjBossInfoPayload(
   opts: DmjBossOpts = {},
 ): Record<string, unknown> {
   const rows = live && live.length ? live : dmjBossRows(mapId);
-  return {
+  const body: Record<string, unknown> = {
     bossInfo: rows.map(monsterRow),
     leftime: String(Math.max(1000, Math.round(Number(opts.leftime ?? 600000) || 600000))),
     boxCount: Number(opts.boxCount ?? 1) || 0,
-    time: Number(opts.time ?? 0) || 0,
     allocationType: Number(opts.allocationType ?? 0) || 0,
     teamMode: Number(opts.teamMode ?? 0) || 0,
     leaderId: String(opts.leaderId ?? ''),
     rewardStatus: Number(opts.rewardStatus ?? 0) || 0,
   };
+  // r349 Batch 11C：time 只有大秘境 DmjCopyMapMonster（798）才有（客户端 gamepb field4）；
+  // 951 CopyMapMonster 无该字段（PROTO_DROP fieldDrops）——不回 time 让 951 编码不再丢键。
+  if (opts.time !== undefined) body.time = Number(opts.time) || 0;
+  return body;
 }
 
 export interface DmjPassOpts {

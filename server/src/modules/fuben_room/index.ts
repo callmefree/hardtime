@@ -1608,7 +1608,7 @@ const handlers: Record<number, Handler> = {
     const pl = ctx.player;
     if (!pl) return ackCode(ctx, 798, -1, uuid);
     const mapId = String(d?.str ?? pl.mapId ?? "");
-    const body = dmjBossInfoPayload(mapId, [...ctx.monsters.values()], { allocationType: 4, teamMode: 0 });
+    const body = dmjBossInfoPayload(mapId, [...ctx.monsters.values()], { allocationType: 4, teamMode: 0, time: 0 });
     ctx.send(798, body, 0, uuid);
     ctx.log("DAMIJING BOSS 798 " + mapId + " n=" + body.bossInfo.length + " box=" + body.boxCount);
   },
