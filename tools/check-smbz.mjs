@@ -33,6 +33,12 @@ const smbzRowsAll = (name) => {
   });
 };
 const smbzRowsVer0 = () => smbzRowsAll('SMBZExchangeData').filter((r) => String(r.verNum ?? '0') === '0');
+/** 神秘宝藏窗口终点（秒）= shenmibaozang_huodong 与 shenmibaozang_duihuan 的 endtime 较大者（与 smbzOpenState 同口径）。 */
+const smbzEndSec = () => {
+  const rows = smbzRowsAll('activityOpenTimeData');
+  return Math.max(0, ...['shenmibaozang_huodong', 'shenmibaozang_duihuan'].map((id) =>
+    Number(rows.find((r) => String(r.id ?? '') === id)?.endtime ?? 0) || 0));
+};
 
 
 const SEP = String.fromCharCode(96);
@@ -80,7 +86,8 @@ if (UNIT) {
 
   // ---- 活动窗口 ----
   const o = F.smbzOpenState();
-  ck('窗口终点 = 兑换 endtime 秒', o.end === 1776700799);
+  // P6-2：官方 1.0.486 的 activityOpenTimeData 改了神秘宝藏窗口终点，断言改为读配置表。
+  ck('窗口终点 = activityOpenTimeData 兑换 endtime 秒', o.end === smbzEndSec());
   ck('act/ex 只能是 0 或 1', [0, 1].includes(o.act) && [0, 1].includes(o.ex));
   ck('2026-11 已过窗口期（诚实回 0）', Date.now() / 1000 > 1780000000 ? o.act === 0 && o.ex === 0 : true);
   const op = F.smbzOpenPayload();
