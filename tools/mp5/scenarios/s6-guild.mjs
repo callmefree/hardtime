@@ -191,8 +191,10 @@ export async function run(env) {
     let lvNow = Number(body(f233lv)?.lv ?? 1);
     let upBy = 'non-leader(' + roles[1].acc + ') code=' + String(f238x?.code);
     if (lvNow < 2) { C[0].clear(); const f238b = await C[0].sendWait(238, null, () => true, 5000); upBy += '; leader code=' + String(f238b?.code); C[0].clear(); const f2 = await C[0].sendWait(233, null, () => true, 5000); lvNow = Number(body(f2)?.lv ?? 1); }
-    add('③ 权限：非会长 238 花公会资金升级（无 rank 校验）', lvNow >= 2 ? (String(upBy).includes('non-leader') && f238x?.code === 0 ? 'broken' : 'partial') : 'broken',
-      'S2C_233 lv=' + lvNow + ' money=' + String(body(f233lv)?.money) + '; ' + upBy + '; FamilyUpLv lv1.cost=40000; log=' + (logHit(/GUILD 238 up-lv lv=\d+ money=\d+/) || '-'));
+    // r349 Batch 11C P3：非会长 238 已被拒（code<0），会长合法升级成功 ⇒ 权限校验生效。
+    const deny238 = f238x && Number(f238x.code) < 0;
+    add('③ 权限：非会长 238 花公会资金升级被拒（rank 校验生效）', deny238 && lvNow >= 2 ? 'ok' : 'broken',
+      'S2C_233 lv=' + lvNow + ' money=' + String(body(f233lv)?.money) + '; ' + upBy + '; FamilyUpLv lv1.cost=40000; log=' + (logHit(/GUILD 238 up-lv (lv=\d+|DENY).* /) || logHit(/GUILD 238 up-lv lv=\d+ money=\d+/) || '-'));
 
     await gm(C[0], 'gbFund,20000');
     C[0].clear();

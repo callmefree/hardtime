@@ -12,6 +12,6 @@ test('combat_scene fubenRewards 用两层相对路径读 server/data/fuben.json'
   const i = src.indexOf('fuben.json');
   assert.ok(i > 0, '锚点缺失：combat_scene 里找不到 fuben.json 字面量');
   const seg = src.slice(Math.max(0, i - 60), i + 40);
-  assert.ok(seg.includes("'../../data/fuben.json'"), 'fubenRewards 必须用 ../../data/fuben.json（两层），实得：' + JSON.stringify(seg.slice(-60)));
-  assert.ok(!seg.includes("'../data/fuben.json'"), '不得再回退到一层 ../data（ENOENT ⇒ 兜底）');
+  assert.ok(seg.includes("'../../../data/fuben.json'"), 'fubenRewards 必须用 ../../../data/fuben.json（root→modules/<域>/ 两层），实得：' + JSON.stringify(seg.slice(-60)));
+  assert.ok(!seg.includes("'../../data/fuben.json'"), '不得停在两层 ../../data（server/src/data 无该表 ⇒ 兜底）');
 });
