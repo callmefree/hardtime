@@ -6,7 +6,14 @@
 import { MpClient, item, sleep, fmtFrame } from '../../mp5/lib.mjs';
 import { tracker, waitNewFrame } from '../lib.mjs';
 
-export const meta = { id: 'L5', title: '竞技场：报名→挑战→结算→排行/战报' };
+export const meta = {
+  id: 'L5',
+  title: '竞技场：报名→挑战→结算→排行/战报',
+  // 夹具（非被测动作）：world 副本 + seedFive（A=test1 主号 / B=test2 克隆号，同 lv149 ⇒ 同 fitScore=3980）。
+  // 被测动作：C2S_631 榜单、633 报名、635 挑战、638 结算、636 战报。
+  // 注意：PvP 台账是进程内内存（P7 ④⑤⑨ 已登记），所以「重启后仍在」不属本循环的断言范围。
+  fixtures: ['world 副本 + seedFive（同 lv 两号）'],
+};
 
 export async function run(env) {
   const tr = tracker();
@@ -28,8 +35,10 @@ export async function run(env) {
   tr.step('C2S_631 榜单回 ArenaRankInfo（>=3 行）', f631?.code === 0 && rows >= 3, fmtFrame(f631) + ' rows=' + rows);
   const f640 = await A.waitFor(640, () => true, 5000);
   const f643 = await A.waitFor(643, () => true, 5000);
-  tr.step('631 后服务端主动推 640/643（uuid=0）', !!f640 && !!f643,
-    '640 isBaoMing=' + f640?.body?.isBaoMing + '; 643 shengya=' + ((f643?.body?.shengyaList ?? []).length));
+  // 主动推必须是 uuid=0（若误吃 631 的回调 uuid，客户端回调链会断）——旧版只判「帧存在」。
+  tr.step('631 后服务端主动推 640/643（uuid=0）',
+    !!f640 && !!f643 && f640.uuid === 0 && f643.uuid === 0,
+    '640 uuid=' + f640?.uuid + ' isBaoMing=' + f640?.body?.isBaoMing + '; 643 uuid=' + f643?.uuid + ' shengya=' + ((f643?.body?.shengyaList ?? []).length));
 
   // ② 报名 633 → 640.isBaoMing=1
   A.clear();
@@ -43,9 +52,11 @@ export async function run(env) {
   A.clear(); B.clear();
   const u635 = await A.send(635, { str1: roles[1].id }, { wait: 0 });
   const f635 = await A.waitCode(635, u635, 8000);
-  tr.step('C2S_635 挑战回 ArenaRankInfo（含目标）',
-    f635?.code === 0 && (f635.body?.arenaRankPlayer ?? []).length >= 3,
-    fmtFrame(f635) + ' rows=' + ((f635?.body?.arenaRankPlayer ?? []).length));
+  // 断言口径（Batch 13E）：635 的榜里必须**真含被挑战方 id**，否则「挑战目标」这一步没被证明（旧版只看行数）。
+  const tgt = (f635?.body?.arenaRankPlayer ?? []).find((r) => String(r.id) === String(roles[1].id));
+  tr.step('C2S_635 挑战回 ArenaRankInfo 且含被挑战方 ' + roles[1].id,
+    f635?.code === 0 && (f635.body?.arenaRankPlayer ?? []).length >= 3 && !!tgt,
+    fmtFrame(f635) + ' rows=' + ((f635?.body?.arenaRankPlayer ?? []).length) + ' target=' + (tgt ? tgt.name + '/rank=' + tgt.rank : '缺失'));
   tr.step('635 阶段被挑战方未收到 638（结算尚未发生）', B.of(638).length === 0, 'B 638 帧=' + B.of(638).length);
 
   // ④ 638 结算 → 双视角 FightResult + 640/643/631 推送

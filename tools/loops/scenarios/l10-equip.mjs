@@ -7,7 +7,14 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { MpClient, item, sleep, fmtFrame } from '../../mp5/lib.mjs';
 import { tracker, waitWorld, byAcc, waitNewFrame } from '../lib.mjs';
 
-export const meta = { id: 'L10', title: '装备：强化→穿戴' };
+export const meta = {
+  id: 'L10',
+  title: '装备：强化→穿戴',
+  // 夹具（非被测动作）：world 副本里预置一件 EquipsData 真实装备（uuid=loop10-equip，bag=4 slot=490），
+  //   基线 strengLvs['2:0']=199 也来自夹具（server/data/world.json）。
+  // 被测动作：C2S_53 强化（部位 0，count=1）、C2S_52 穿戴、C2S_51 脱下。
+  fixtures: ['预置装备 loop10-equip（bag=4 slot=490）', "基线强化等级 strengLvs['2:0']=199"],
+};
 
 const EQUIP = 'EF00200001';
 
@@ -41,12 +48,20 @@ export async function run(env) {
   await sleep(500);
 
   // ① 强化：部位 0（weidu=2），seed 号有绑金 + 材料；回 53 带 lv（失败也回 53，必须判 code=0）。
+  //    断言口径（Batch 13E 修弱断言）：基线 lv=199，旧版只断言 lv>=1 ⇒ 强化完全没生效也会绿。
+  //    现在先读**强化前**的落盘 lv0 与绑金 money0，再要求回包 lv == lv0+1 且落盘绑金下降。
+  const w0 = await waitWorld(env.worldPath, (snap) => !!byAcc(snap, 'test1'), 6000);
+  const lv0 = Number(byAcc(w0, 'test1')?.strengLvs?.['2:0'] ?? 0);
+  const money0 = Number(byAcc(w0, 'test1')?.money ?? 0);
   const b53 = c.frames.filter((f) => f.id === 53).length;
   const u53 = await c.send(53, { weidu: 2, buwei: 0, verNum: 0, playerId: role.id, type: 2, count: 1 }, { wait: 0 });
   const f53 = await c.waitCode(53, u53, 8000) ?? await waitNewFrame(c, 53, b53, 6000);
   const lv = Number(f53?.body?.list?.[0]?.lv ?? 0);
-  tr.step('C2S_53 强化回 S2C_53 且部位 lv=1', f53?.code === 0 && lv >= 1,
-    fmtFrame(f53) + ' lv=' + lv);
+  const wS = await waitWorld(env.worldPath, (snap) => Number(byAcc(snap, 'test1')?.strengLvs?.['2:0'] ?? 0) === lv0 + 1, 8000);
+  const moneyS = Number(byAcc(wS, 'test1')?.money ?? 0);
+  tr.step('C2S_53 强化回 S2C_53 且部位 lv == 强化前+1（' + lv0 + '→' + lv + '）、绑金下降',
+    f53?.code === 0 && lv === lv0 + 1 && moneyS < money0,
+    fmtFrame(f53) + ' lv ' + lv0 + '→' + lv + ' money ' + money0 + '→' + moneyS);
 
   // ② 穿戴：52 → S2C_10 addList 命中 uuid + 存档 bag=2
   const b10 = c.frames.filter((f) => f.id === 10).length;
@@ -66,9 +81,11 @@ export async function run(env) {
   tr.step('C2S_51 脱下回 S2C_10 addList', !!f10b, fmtFrame(f10b));
   const w2 = await waitWorld(env.worldPath, (snap) => String(byAcc(snap, 'test1')?.items?.find((i) => String(i.uuid) === 'loop10-equip')?.bag ?? '') === '4', 10000);
   const it2 = byAcc(w2, 'test1')?.items?.find((i) => String(i.uuid) === 'loop10-equip');
-  tr.step('存档：装备回到装备包 bag=4 且强化等级不丢',
-    Number(it2?.bag) === 4 && Number(byAcc(w2, 'test1')?.strengLvs?.['2:0'] ?? 0) >= 1,
-    'bag=' + it2?.bag + ' streng=' + JSON.stringify(byAcc(w2, 'test1')?.strengLvs ?? null).slice(0, 80));
+  // 旧版只断言强化等级 >= 1（基线 199 恒成立 = 假绿）⇒ 现在钉死「仍是强化后那一级」。
+  tr.step('存档：装备回到装备包 bag=4 且强化等级仍为 ' + lv,
+    Number(it2?.bag) === 4 && Number(byAcc(w2, 'test1')?.strengLvs?.['2:0'] ?? 0) === lv,
+    'bag=' + it2?.bag + ' lv=' + byAcc(w2, 'test1')?.strengLvs?.['2:0'] + ' 期望=' + lv
+      + ' streng=' + JSON.stringify(byAcc(w2, 'test1')?.strengLvs ?? null).slice(0, 80));
   c.close();
   return tr;
 }

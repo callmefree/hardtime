@@ -6,7 +6,13 @@
 import { MpClient, item, sleep, fmtFrame } from '../../mp5/lib.mjs';
 import { tracker, waitWorld, byAcc, waitNewFrame } from '../lib.mjs';
 
-export const meta = { id: 'L4', title: '组队 310/312 匹配→进本→结算发奖' };
+export const meta = {
+  id: 'L4',
+  title: '组队 310/312 匹配→进本→结算发奖',
+  // 夹具（非被测动作）：world 副本 + seedFive（2 个号 test1/test2）；基线 fubenClears.f1001=3。
+  // 被测动作：C2S_310 匹配、312 申请、302 建房、304 入房、309 开本、305 准备、111 清怪、S2C_202 结算。
+  fixtures: ['world 副本 + seedFive（run.mjs）', 'test1/test2 基线 fubenClears.f1001=3'],
+};
 
 const MAP = 'f1001';
 
@@ -25,6 +31,8 @@ export async function run(env) {
   const roles = env.roles.slice(0, 2);
   const cs = roles.map((_, i) => new MpClient({ port: env.port, codec: env.codec, tag: 'p' + (i + 1) }));
   await Promise.all(cs.map((c) => c.open()));
+  const wStart = await waitWorld(env.worldPath, (snap) => roles.every((r) => !!byAcc(snap, r.acc)), 6000);
+  const clears0 = roles.map((r) => Number(byAcc(wStart, r.acc)?.fubenClears?.[MAP] ?? 0));
   const logins = [];
   for (let i = 0; i < cs.length; i += 1) logins.push(await cs[i].login(roles[i].acc, roles[i].id));
   tr.step('两人登录', logins.every((l) => l.ok), logins.map((l) => (l.ok ? 'ok' : l.step)).join(','));
@@ -124,10 +132,11 @@ export async function run(env) {
     got202.every(Boolean),
     got202.map((f) => (f ? (f.body?.items ?? []).length + ' 件' : 'none')).join(' / '));
 
-  // ⑤ 存档：两人 fubenClears 都 +1（各算各的）
-  const w = await waitWorld(env.worldPath, (snap) => roles.every((r) => Number(byAcc(snap, r.acc)?.fubenClears?.[MAP] ?? 0) >= 1), 12000);
+  // ⑤ 存档：两人 fubenClears **各比开局多 1**（基线 3 ⇒ 旧断言 ≥1 恒真 = 假绿）
+  const w = await waitWorld(env.worldPath, (snap) => roles.every((r, i) => Number(byAcc(snap, r.acc)?.fubenClears?.[MAP] ?? 0) === clears0[i] + 1), 15000);
   const clears = roles.map((r) => Number(byAcc(w, r.acc)?.fubenClears?.[MAP] ?? 0));
-  tr.step('存档：两人 fubenClears.' + MAP + ' 都 ≥ 1', clears.every((n) => n >= 1), 'clears=' + JSON.stringify(clears));
+  tr.step('存档：两人 fubenClears.' + MAP + ' 各 == 开局+1（' + clears0.join(',') + '→' + clears.join(',') + '）',
+    clears.every((n, i) => n === clears0[i] + 1), 'clears=' + JSON.stringify(clears) + ' 基线=' + JSON.stringify(clears0));
   cs.forEach((c) => c.close());
   return tr;
 }

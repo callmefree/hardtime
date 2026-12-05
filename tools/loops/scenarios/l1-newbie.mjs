@@ -8,7 +8,14 @@
 import { MpClient, item, sleep, fmtFrame } from '../../mp5/lib.mjs';
 import { tracker, waitNewFrame, waitWorld, byAcc } from '../lib.mjs';
 
-export const meta = { id: 'L1', title: '新号创建→新手引导→主线任务→升级' };
+export const meta = {
+  id: 'L1',
+  title: '新号创建→新手引导→主线任务→升级',
+  // 夹具（非被测动作）：world 副本 + seedFive（run.mjs）；本循环自建空号 loops_l1 走创角。
+  // 被测动作：C2S_1/2/3 登录创角进角、S2C_4 扩展包、S2C_421 自动接取、C2S_111 击杀、S2C_423 进度、
+  //           C2S_422 提交、S2C_11 属性、下一条主线。
+  fixtures: ['world 副本 + seedFive（run.mjs）'],
+};
 
 const ACC = 'loops_l1';
 const MAP = 'm1001';
@@ -32,7 +39,8 @@ export async function run(env) {
     fmtFrame(f3) + ' lv=' + f3?.body?.lv + ' map=' + f3?.body?.mapId + ' lookPlot=' + f3?.body?.lookPlot);
 
   // ④ 登录扩展包 S2C_4：可接任务里必须有第一条主线 TM1001002
-  const f4 = await c.waitFor(4, (f) => (f.body?.canAcceptTasks ?? []).length >= 0, 6000);
+  // 旧版谓词 `length >= 0` 恒真（只用于等帧到达），真断言在下一行的 can.includes —— 保留谓词但改成类型判据。
+  const f4 = await c.waitFor(4, (f) => Array.isArray(f.body?.canAcceptTasks), 6000);
   const can = (f4?.body?.canAcceptTasks ?? []).map(String);
   tr.step('S2C_4 登录扩展包到达且可接任务含 TM1001002', !!f4 && can.includes('TM1001002'), 'canAcceptTasks=' + JSON.stringify(can.slice(0, 6)));
 
@@ -83,13 +91,25 @@ export async function run(env) {
 
   // ⑦ 提交 C2S_422 → S2C_10/11（奖励与经验）+ 下一条主线自动接取
   const before11 = c.frames.filter((f) => f.id === 11).length;
+  const before24 = c.frames.filter((f) => f.id === 24).length;
   const before422 = c.frames.filter((f) => f.id === 422).length;
+  // 提交前的经验真值（新号杀 3 只怪后 = 9），用来证明「这一帧是本次提交带来的增量」。
+  const wPre = await waitWorld(env.worldPath, (snap) => !!byAcc(snap, ACC), 6000);
+  const expPre = Number(byAcc(wPre, ACC)?.exp ?? 0);
   await c.send(422, { str: 'TM1001002' }, { wait: 0 });
   // 422 的回包是 uuid=0（客户端 btnLingQu/submitTask 用 sendMsg，不带回调）⇒ 只能按帧数增量等。
   const f422 = await waitNewFrame(c, 422, before422, 8000, (f) => String(f.body?.id ?? '') === 'TM1001002');
   tr.step('C2S_422 提交任务回 S2C_422', f422 && f422.code === 0, fmtFrame(f422));
+  // 断言口径（Batch 13E）：S2C_11 的 attrs 必须真的带经验增量（20006 变大），
+  //   旧版只判「收到一帧 11」= 弱断言（登录/其它动作也会推 11）。
+  // 经验走参数通道 S2C_24（server/src/index.ts pushAttrs：key>=20000 归 24、<20000 归 11，r301 官服通道分流），
+  // 所以「经验增量」只能在 24 上验；旧版只判「收到一帧 11」= 弱断言（登录/其它动作也推 11）。
+  const f24 = await waitNewFrame(c, 24, before24, 8000, (f) => (f.body?.attrs ?? []).some((a) => Number(a.key) === 20006 && Number(a.value) > expPre));
+  const expAttr = (f24?.body?.attrs ?? []).find((a) => Number(a.key) === 20006);
+  tr.step('提交后 S2C_24 带经验增量（20006 ' + expPre + '→' + expAttr?.value + '）',
+    !!f24 && Number(expAttr?.value ?? 0) > expPre, fmtFrame(f24));
   const f11 = await waitNewFrame(c, 11, before11, 8000);
-  tr.step('提交后属性推送 S2C_11（经验/等级）', !!f11, fmtFrame(f11));
+  tr.step('提交后属性推送 S2C_11（战斗属性通道照常）', !!f11, fmtFrame(f11));
   const next = await c.waitFor(421, (f) => String(f.body?.strValue ?? '') === 'TM1001003', 6000);
   tr.step('下一条主线 TM1001003 自动接取', !!next, fmtFrame(next));
 
@@ -99,8 +119,9 @@ export async function run(env) {
     return !!p && (p.doneTasks ?? []).includes('TM1001002');
   }, 8000);
   const p = byAcc(w, ACC);
+  // 新号 exp 起点是 0 ⇒ 「exp>0」是真增量；`|| lv>1` 是弱兜底（lv1 时恒假、lv>1 时才真），去掉以免掩盖 exp 没落盘。
   tr.step('存档：doneTasks 含 TM1001002 且经验 > 0',
-    !!p && (p.doneTasks ?? []).includes('TM1001002') && (Number(p.exp) > 0 || Number(p.lv) > 1),
+    !!p && (p.doneTasks ?? []).includes('TM1001002') && Number(p.exp) > 0,
     'lv=' + p?.lv + ' exp=' + p?.exp + ' done=' + JSON.stringify((p?.doneTasks ?? []).slice(0, 4)));
   c.close();
   return tr;

@@ -1412,3 +1412,50 @@ Stage 0 结果记录：
 
 **门禁**：`gate:static` 全绿；`npm test` 1654/1654（+9 条旧 id 兼容用例）；并行验收 189/189（`/workspace/.tmp/b13d/acc1`，wall 303s）；回放 4/4；mp5 全量见 STATUS；loops 11/11。
 
+
+### 22.23 r354 Batch 13E：主循环 11 条断言审计（弱断言 → 差值/新帧/新 uuid）
+
+**起因**：Muse 抽查 `tools/loops/scenarios/l11-persist.mjs:30` 发现「GM 增物品后存档计数上升」只断言 `beforeCount >= 37`，
+而 test1 基线背包本来就有 204 个 `I0050001`（GM 之后 241）⇒ GM 完全没生效这一步也会绿。全量审计 11 条循环 82 个 `tr.step` 后，
+同类问题共 **19 处**（详见下表），全部改成「这一步的动作造成了这个结果」的口径。
+
+**审计口径**（写死在每条 `tr.step` 的 name/evidence 里）：
+1. 动作类断言必须给**前后差值**（落盘字段 `== 开局值+Δ`），不许用「本来就成立」的绝对阈值；
+2. 无 resp 类型的号（162/222/908/1318/52/51/635…）必须给**新帧**或**新 uuid**，不能只看「曾经出现过」；
+3. `waitFor/waitWorld` 谓词必须是**真条件**（`length>=0` 这类恒真谓词只允许用来等帧到达，且后面必须有真断言）；
+4. 夹具（预置 world 字段、GM 补资金/攻击、预置装备/邮件/挂牌）在 `meta.fixtures` 与文件头注释里写明，与被测动作分开。
+
+| 循环 | 弱断言数 | 修法（改后断言） |
+|---|---:|---|
+| L1 新号 | 3 | ①`S2C_4` 谓词 `length>=0`→`Array.isArray`（只为等帧）；②「收到一帧 11」→ **S2C_24 的 20006 经验 > 提交前值**（r301 通道分流：≥20000 归 24）；③存档 `exp>0 || lv>1` → 只留 `exp>0`（新号 exp 起点 0，是真增量） |
+| L2 日常 | 3 | ①`dayHyd>0` → `== TH001 的 finishResultPars(10)`；②`dayHyd>=20` → `== 两条日常之和`；③`!!huoYue` → `day==20 && claimedDay 含 '1'`；新增 425 领档后 424 回推 `dayIndex>=1` |
+| L3 单人副本 | 2 | `fubenClears>=1` → **`== 开局+1`**（基线 3）；同时要求 money/exp 至少一项增长 |
+| L4 组队副本 | 1 | 两人 `fubenClears>=1` → **各自 `== 开局+1`** |
+| L5 竞技场 | 2 | ①635 榜「行数>=3」→ **榜里真含被挑战方 id**；②640/643「帧存在」→ 追加 **uuid==0**（主动推不得吃回调 uuid） |
+| L6 公会 | 4 | ①239「资金>0」→ **比捐之前多**；②`lv>=2` → `==2`；③272「code=0」→ **274 lefttimeBox 减 1**；④存档 `damage>=0`（恒真）→ `guild.boss[GID]` 的 on=1/dmg>0/weekDmg>0/box≥1，并把 waitWorld 谓词改成同一真条件（旧谓词 `members>=3` 立刻成立 ⇒ 读到 debounce 前旧快照） |
+| L7 拍卖 | 5 | ①163「有该物品组」→ **该组 lessCost==100**（本场挂牌价）；②「买家 >=1」→ 买家 `204→205` 且卖家剩 2；③「卖家 money 涨」→ **卖家 +100 且买家 -100**；④156「有帧」→ 含 `au-sold-<本场挂牌 id>` 且 title=market_title；⑤169「records>=1」→ 含本场 `type=1/nobindMoney=100` |
+| L8 邮件 | 1 | 154「claimed=true」→ 追加附件真入包（`I0020133` 1→3） |
+| L9 商店兑换 | 3 | ①222「货币减少」→ 追加**限购次数 -1**；②1318 后「intValue>=1」→ **== 兑换前+1**；③存档 `ex>=206` → **== 兑换前+1** 且愚人节限购 ==1 |
+| L10 装备 | 2 | ①强化「lv>=1」（基线 199 恒真）→ **回包 lv == 强化前+1 且绑金下降**；②「强化等级>=1」→ **== 强化后那一级** |
+| L11 重登 | 3 | ①GM「count>=37」→ **先读 c0，加 37 后落盘 == c0+37**（本次 Muse 抽查点）；②「8 页回包」→ 追加 **S2C_8 收到的 uuid 集合与落盘 uuid 集合对账**（旧版收集了 seen 却没用）；③「重启后 >= 重启前」→ **完全相等** |
+| 合计 | **19 处**（82 个 step 里） | |
+
+**坏样本证明**（临时让服务端动作失效 → 该步必须变红 → 还原，脚本 `/workspace/.tmp/b13e/sabotage.mjs`，产物 `sabotage-<L>/`）：
+
+| 循环 | 注入的失效 | 结果 | 变红的步骤 |
+|---|---|---|---|
+| L11 | `gm/index.ts` `grantFwItem` 恒 false | **RED-OK** | `GM addItem 37 后落盘计数 == c0+37（204→204）` |
+| L10 | `blacksmith/index.ts` 53 把 `lv` 写回 `cur` | **RED-OK** | `存档：装备回到装备包 bag=4 且强化等级仍为 200 — lv=199` |
+| L3 | `combat_scene/index.ts` fubenClears 不自增 | **RED-OK** | `存档：fubenClears.f1001 == 开局+1（3→3）` |
+| L6 | `guildboss.ts` `slot.box = idx`（不推进） | **RED-OK** | `C2S_272 开宝箱回 code=0 且 274 lefttimeBox 减 1（60→-1）` |
+| L7 | `activity/index.ts` 162 卖家不入账 | **RED-OK** | `卖家货款到账（+100）且买家扣款（-100）— 319916→319916` |
+
+五处全部由绿转红，还原后复跑全绿 ⇒ 断言确实挂在「服务端动作」上，不是挂在「状态本来就成立」上。
+
+**首轮加强后真红 3 条（如实记录，未为了绿放回）**：
+1. L1「S2C_11 带经验增量」——**断言写错了通道**：`pushAttrs`（`server/src/index.ts:1319`）按 r301 官服分流把 `key>=20000` 送 S2C_24、`<20000` 送 S2C_11，经验 20006 只在 24 上；改为验 24 后绿。
+2. L2「425 领档后 dayHyd 归 0」——**断言写错了语义**：`hyClaim` 只把档位 id 记进 `claimedDay`，不消耗 dayHyd（活跃度是累计值，客户端进度条也读它）；改为只钉 `dayIndex>=1` 后绿。
+3. L6「存档 boss 台账」——**waitWorld 谓词太弱**（`members>=3` 登录后立刻成立）⇒ 读到 debounce 前的旧快照 `{on:1,dmg:0,box:0}`；把谓词改成真条件后绿。这三条都是「加强后才暴露的弱/错断言」，不是回归。
+
+**复跑结果**：`LOOPS_TMP=/workspace/.tmp/b13e/loops-final node tools/loops/run.mjs` → **11/11 主循环完整玩通**（`LOOPS_SUMMARY /workspace/.tmp/b13e/loops-final/summary.json`）。
+审计前基线同为 11/11（`/workspace/.tmp/b13e/loops-base`），但其中 19 个 step 当时是假绿。

@@ -6,7 +6,14 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { MpClient, item, sleep, fmtFrame } from '../../mp5/lib.mjs';
 import { tracker, waitWorld, byAcc, countOf, waitNewFrame } from '../lib.mjs';
 
-export const meta = { id: 'L8', title: '邮件：列表→详情→领取' };
+export const meta = {
+  id: 'L8',
+  title: '邮件：列表→详情→领取',
+  // 夹具（非被测动作）：world 副本里预置两封带附件邮件（M1: I0050001×7 / M2: I0020133×2）——
+  //   1.0.486 客户端没有寄信 C2S（P7 已登记冻结），附件邮件只能靠夹具造。
+  // 被测动作：C2S_151 列表、155 详情、152 领取、154 一键领取。
+  fixtures: ['预置邮件 loop-l8-mail-1 / loop-l8-mail-2'],
+};
 
 const M1 = 'loop-l8-mail-1';
 const M2 = 'loop-l8-mail-2';
@@ -70,14 +77,18 @@ export async function run(env) {
     countOf(byAcc(w1, 'test1'), T1) >= before + 7 && byAcc(w1, 'test1')?.mails?.find((m) => m.id === M1)?.claimed === true,
     T1 + '=' + countOf(byAcc(w1, 'test1'), T1) + ' claimed=' + byAcc(w1, 'test1')?.mails?.find((m) => m.id === M1)?.claimed);
 
-  // ④ 一键领取剩下的那封
+  // ④ 一键领取剩下的那封（先读 T2 基线，断言按差值）
+  const beforeT2 = countOf(byAcc(JSON.parse(readFileSync(env.worldPath, 'utf8')), 'test1'), T2);
   c.clear();
   const u154 = await c.send(154, { it: 1 }, { wait: 0 });
   const f154 = await c.waitCode(154, u154, 10000);
-  const w2 = await waitWorld(env.worldPath, (snap) => byAcc(snap, 'test1')?.mails?.find((m) => m.id === M2)?.claimed === true, 10000);
-  tr.step('C2S_154 一键领取回 ItemsResp 且第二封置已领',
-    f154?.code === 0 && byAcc(w2, 'test1')?.mails?.find((m) => m.id === M2)?.claimed === true,
-    fmtFrame(f154) + ' claimed=' + byAcc(w2, 'test1')?.mails?.find((m) => m.id === M2)?.claimed);
+  // 旧版只判 claimed=true（弱）：一键领取的附件必须真的入包 ⇒ 再要求 T2 数量 == 领取前+2。
+  const w2 = await waitWorld(env.worldPath, (snap) => byAcc(snap, 'test1')?.mails?.find((m) => m.id === M2)?.claimed === true
+    && countOf(byAcc(snap, 'test1'), T2) === beforeT2 + 2, 10000);
+  const t2After = countOf(byAcc(w2, 'test1'), T2);
+  tr.step('C2S_154 一键领取回 ItemsResp 且第二封置已领、附件入包（' + T2 + ' ' + beforeT2 + '→' + t2After + '）',
+    f154?.code === 0 && byAcc(w2, 'test1')?.mails?.find((m) => m.id === M2)?.claimed === true && t2After === beforeT2 + 2,
+    fmtFrame(f154) + ' claimed=' + byAcc(w2, 'test1')?.mails?.find((m) => m.id === M2)?.claimed + ' ' + T2 + '=' + t2After);
   c.close();
   return tr;
 }

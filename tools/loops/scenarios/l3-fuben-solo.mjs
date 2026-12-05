@@ -6,7 +6,13 @@
 import { MpClient, item, sleep, fmtFrame } from '../../mp5/lib.mjs';
 import { tracker, waitWorld, byAcc } from '../lib.mjs';
 
-export const meta = { id: 'L3', title: '副本单人：建房→进本→战斗→结算发奖' };
+export const meta = {
+  id: 'L3',
+  title: '副本单人：建房→进本→战斗→结算发奖',
+  // 夹具（非被测动作）：world 副本 + seedFive；test1 基线已有 fubenClears.f1001=3、money=319916。
+  // 被测动作：C2S_302 建房、309/305 进本、C2S_111 清怪、S2C_202 结算。
+  fixtures: ['world 副本 + seedFive（run.mjs）', 'test1 基线 fubenClears.f1001=3'],
+};
 
 const MAP = 'f1001';
 const ACC = 'test1';
@@ -25,6 +31,11 @@ export async function run(env) {
   const c = new MpClient({ port: env.port, codec: env.codec, tag: 'solo' });
   await c.open();
   const role = env.roles.find((r) => r.acc === ACC);
+  // 开局基线（落盘真值）：clears/money/exp 都按差值断言，不用「本来就成立」的绝对阈值。
+  const wStart = await waitWorld(env.worldPath, (snap) => !!byAcc(snap, ACC), 6000);
+  const clears0 = Number(byAcc(wStart, ACC)?.fubenClears?.[MAP] ?? 0);
+  const money0 = Number(byAcc(wStart, ACC)?.money ?? 0);
+  const exp0 = Number(byAcc(wStart, ACC)?.exp ?? 0);
   const login = await c.login(ACC, role.id);
   tr.step('登录 test1', login.ok, login.ok ? 'ok' : 'step=' + login.step);
   if (!login.ok) { c.close(); return tr; }
@@ -82,12 +93,14 @@ export async function run(env) {
   tr.step('清怪后 S2C_202 结算（items 非空）', !!f202,
     fmtFrame(f202) + ' items=' + JSON.stringify((f202?.body?.items ?? []).map((x) => x.tempId + 'x' + x.count)));
 
-  // ④ 存档：fubenClears 增加 / 经验或金钱增长
-  const w = await waitWorld(env.worldPath, (snap) => Number(byAcc(snap, ACC)?.fubenClears?.[MAP] ?? 0) >= 1, 10000);
+  // ④ 存档：fubenClears 必须**比开局多 1**（基线 3 ⇒ 旧断言 ≥1 恒真 = 假绿），且金钱/经验至少一项增长。
+  const w = await waitWorld(env.worldPath, (snap) => Number(byAcc(snap, ACC)?.fubenClears?.[MAP] ?? 0) === clears0 + 1, 12000);
   const p = byAcc(w, ACC);
-  tr.step('存档：fubenClears.' + MAP + ' ≥ 1',
-    Number(p?.fubenClears?.[MAP] ?? 0) >= 1,
-    'clears=' + p?.fubenClears?.[MAP] + ' money=' + p?.money + ' exp=' + p?.exp);
+  const clears1 = Number(p?.fubenClears?.[MAP] ?? 0);
+  const money1 = Number(p?.money ?? 0);
+  tr.step('存档：fubenClears.' + MAP + ' == 开局+1（' + clears0 + '→' + clears1 + '）且金钱/经验增长',
+    clears1 === clears0 + 1 && (money1 > money0 || Number(p?.exp ?? 0) > exp0),
+    'clears ' + clears0 + '→' + clears1 + ' money ' + money0 + '→' + money1 + ' exp ' + exp0 + '→' + p?.exp);
   c.close();
   return tr;
 }

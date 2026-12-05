@@ -8,7 +8,14 @@ import { tracker, waitWorld, byAcc, countOf, waitNewFrame } from '../lib.mjs';
 import { hyExchangeItemId, hyExchangeRows } from '../../../server/src/modules/activity/halfyear.ts';
 import { afExchangeCoinId } from '../../../server/src/modules/shared/activity/aprilremain.ts';
 
-export const meta = { id: 'L9', title: '商店购买 + 活动兑换' };
+export const meta = {
+  id: 'L9',
+  title: '商店购买 + 活动兑换',
+  // 夹具（非被测动作）：world 副本；GM addItem 种半周年币 I0120071×500 与愚人节币 I0120070×500；
+  //   基线半周年兑换台账 halfyear.ex[1]=205（server/data/world.json）。
+  // 被测动作：C2S_221/222 商店、1317/1318 半周年兑换、908 愚人节兑换（被删 id 必须 -1）。
+  fixtures: ['GM addItem 兑换币 500×2', '基线 halfyear.ex[1]=205'],
+};
 
 export async function run(env) {
   const tr = tracker();
@@ -35,9 +42,13 @@ export async function run(env) {
   const u222 = await c.send(222, { key: shopId, value: 1 }, { wait: 0 });
   const f222 = await c.waitCode(222, u222, 10000);
   const w1 = await waitWorld(env.worldPath, (snap) => Number(byAcc(snap, 'test1')?.money ?? 0) < beforeMoney, 10000);
-  tr.step('C2S_222 购买回 Int4StrMsg 且存档货币减少',
-    f222?.code === 0 && Number(byAcc(w1, 'test1')?.money ?? 0) < beforeMoney,
-    'shopId=' + shopId + ' code=' + f222?.code + ' money ' + beforeMoney + '→' + byAcc(w1, 'test1')?.money);
+  // 差值口径（Batch 13E）：222 的 intValue 是「剩余限购次数」，买 1 次必须正好减 1；货币必须正好减价格。
+  const left222 = Number(f222?.body?.intValue ?? NaN);
+  const leftWant = Number(shopRow?.count ?? 0) >= 0 ? Number(shopRow.count) - 1 : -1; // -1 = 不限购，原样回 -1
+  tr.step('C2S_222 购买回 Int4StrMsg 且存档货币减少、限购次数 -1',
+    f222?.code === 0 && Number(byAcc(w1, 'test1')?.money ?? 0) < beforeMoney && left222 === leftWant,
+    'shopId=' + shopId + ' code=' + f222?.code + ' money ' + beforeMoney + '→' + byAcc(w1, 'test1')?.money
+      + ' 限购 ' + shopRow?.count + '→' + left222 + ' 期望=' + leftWant);
 
   // ② 半周年兑换：先种兑换币（隔离副本），再 1317 → 1318 → 再 1317 验次数
   await c.send(9, { str: 'addItem,' + HY_COIN + ',500' }, { wait: 300 });
@@ -49,6 +60,8 @@ export async function run(env) {
     f1317?.code === 0 && hyRowsPanel.length === hyExchangeRows().length && Number(f1317.body?.ydAllcount ?? 0) > 0,
     'rows=' + hyRowsPanel.length + ' 表=' + hyExchangeRows().length + ' ydAllcount=' + f1317?.body?.ydAllcount);
   const buyRow = hyExchangeRows().find((r) => Number(r.currPrice) > 0 && Number(r.buyNum) < 0);
+  // 兑换前该档的已换次数（面板真值），后续必须恰好 +1（旧版只判 >=1，基线 205 让它恒真）。
+  const exBefore = Number((hyRowsPanel.find((x) => String(x.strValue) === String(buyRow?.id))?.intValue) ?? 0);
   const before1318 = c.frames.filter((f) => f.id === 1318).length;
   await c.send(1318, { intValue: 1, strValue: String(buyRow?.id ?? '') }, { wait: 0 });
   const f1318 = await waitNewFrame(c, 1318, before1318, 10000);
@@ -58,9 +71,9 @@ export async function run(env) {
   const u1317b = await c.send(1317, {}, { wait: 0 });
   const f1317b = await c.waitCode(1317, u1317b, 8000);
   const rowAfter = (f1317b?.body?.huodongdata ?? []).find((x) => String(x.strValue) === String(buyRow?.id));
-  tr.step('兑换后 1317 该档已换次数 +1 且币数减少',
-    Number(rowAfter?.intValue ?? 0) >= 1 && Number(f1317b?.body?.ydAllcount ?? 0) < Number(f1317?.body?.ydAllcount ?? 0),
-    'intValue=' + rowAfter?.intValue + ' 币 ' + f1317?.body?.ydAllcount + '→' + f1317b?.body?.ydAllcount);
+  tr.step('兑换后 1317 该档已换次数 == 兑换前+1（' + exBefore + '→' + rowAfter?.intValue + '）且币数减少',
+    Number(rowAfter?.intValue ?? -1) === exBefore + 1 && Number(f1317b?.body?.ydAllcount ?? 0) < Number(f1317?.body?.ydAllcount ?? 0),
+    'intValue=' + exBefore + '→' + rowAfter?.intValue + ' 币 ' + f1317?.body?.ydAllcount + '→' + f1317b?.body?.ydAllcount);
 
   // ③ 愚人节兑换：被删 id 必须失败、现存 id 成功（1.0.486 换表后的红线）
   await c.send(9, { str: 'addItem,' + AF_COIN + ',500' }, { wait: 300 });
@@ -74,16 +87,15 @@ export async function run(env) {
   tr.step('C2S_908 现存 id=1 兑换回 code=0', !!good && good.code === 0, 'code=' + good?.code);
 
   // ④ 存档：愚人节限购台账 + 半周年兑换台账落盘
+  const exWant = exBefore + 1;
   const w2 = await waitWorld(env.worldPath, (snap) => {
     const p = byAcc(snap, 'test1');
-    // 半周年兑换台账是 huoDongData 下的 ex（不是 halfyear.ex）；用面板读到的次数 + 愚人节限购双证据。
-    const hyEx = p?.huoDongData?.ex ?? p?.activity?.halfyear?.ex ?? p?.halfyear?.ex;
-    // 基线 ex[1]=205 ⇒ 必须等到 206（本次兑换 +1）且愚人节限购 ny:april:1 落盘，避免读到 debounce 前的旧快照。
-    return Number(hyEx?.[String(buyRow?.id ?? '')] ?? 0) >= 206 && Number(p?.newyear?.['ny:april:1'] ?? 0) >= 1;
-  }, 10000);
+    // 半周年兑换台账 = p.halfyear.ex（hyStateOf 的写入点）；愚人节限购 = p.newyear['ny:april:1']。
+    return Number(p?.halfyear?.ex?.[String(buyRow?.id ?? '')] ?? 0) === exWant && Number(p?.newyear?.['ny:april:1'] ?? 0) === 1;
+  }, 12000);
   const p2 = byAcc(w2, 'test1');
-  tr.step('存档：半周年兑换次数落盘且愚人节限购台账存在',
-    Number(p2?.halfyear?.ex?.[String(buyRow?.id ?? '')] ?? 0) >= 1 && Number(p2?.newyear?.['ny:april:1'] ?? 0) >= 1,
+  tr.step('存档：半周年 ex[' + buyRow?.id + '] == 兑换前+1（' + exBefore + '→' + exWant + '）且愚人节限购=1',
+    Number(p2?.halfyear?.ex?.[String(buyRow?.id ?? '')] ?? 0) === exWant && Number(p2?.newyear?.['ny:april:1'] ?? 0) === 1,
     'ex=' + JSON.stringify(p2?.halfyear?.ex ?? null) + ' ny=' + JSON.stringify(p2?.newyear ?? null));
   c.close();
   return tr;

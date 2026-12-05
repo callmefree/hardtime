@@ -7,7 +7,14 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { MpClient, item, sleep, fmtFrame } from '../../mp5/lib.mjs';
 import { tracker, waitWorld, byAcc, countOf, waitNewFrame } from '../lib.mjs';
 
-export const meta = { id: 'L7', title: '拍卖：挂牌→购买→卖家入账' };
+export const meta = {
+  id: 'L7',
+  title: '拍卖：挂牌→购买→卖家入账',
+  // 夹具（非被测动作）：world 副本里给 test1 预置一件 uuid=loop-l7-sell 的可挂牌物品（I0050001×3）、
+  //   清空 auctions/mails；基线 test2 背包已有 204×I0050001（所以「买家拿到」必须按差值断言）。
+  // 被测动作：C2S_164 挂牌、163 列表、171 详情、162 购买、156 成交通知、169 成交记录。
+  fixtures: ['预置 loop-l7-sell（I0050001×3）', '清空 test1.auctions/mails', 'test2 基线 204×I0050001'],
+};
 
 export async function run(env) {
   const tr = tracker();
@@ -50,7 +57,11 @@ export async function run(env) {
   const u163 = await B.send(163, { currentPage: 0 }, { wait: 0 });
   const f163 = await B.waitCode(163, u163, 8000);
   const union = (f163?.body?.pmUnionList ?? []).find((g) => String(g.id) === ITEM);
-  tr.step('C2S_163 买家列表能看到该物品（跨玩家可见）', !!union, fmtFrame(f163) + ' union=' + JSON.stringify(union ?? null).slice(0, 100));
+  // 旧版只判「有 I0050001 这一组」，但种子挂单里本来就有别人卖的 I0050001 ⇒ 假绿。
+  // 现在要求该组的 lessCost 等于本次挂牌价 100（即包含本场挂牌）。
+  tr.step('C2S_163 买家列表能看到本场挂牌（同 tempId 聚合里最低价=100）',
+    !!union && Number(union.lessCost) === 100,
+    fmtFrame(f163) + ' union=' + JSON.stringify(union ?? null).slice(0, 120));
   B.clear();
   const u171 = await B.send(171, { itemId: ITEM }, { wait: 0 });
   const f171 = await B.waitCode(171, u171, 8000);
@@ -60,6 +71,7 @@ export async function run(env) {
   // ③ 购买 162（无回包，靠 10 背包增量 + 163 刷新 + 卖家 156/169）
   const sellerMoney0 = Number(byAcc(JSON.parse(readFileSync(env.worldPath, 'utf8')), 'test1')?.money ?? 0);
   const buyerMoney0 = Number(byAcc(JSON.parse(readFileSync(env.worldPath, 'utf8')), 'test2')?.money ?? 0);
+  const buyer0 = countOf(byAcc(JSON.parse(readFileSync(env.worldPath, 'utf8')), 'test2'), ITEM);
   B.clear(); A.clear();
   const before10 = B.frames.filter((f) => f.id === 10).length;
   await B.send(162, { str: listingId, price: 100, ly: 0 }, { wait: 0 });
@@ -68,24 +80,37 @@ export async function run(env) {
   const touch = [...(f10?.body?.addList ?? []), ...(f10?.body?.uptList ?? [])].find((x) => String(x.tempId) === ITEM);
   tr.step('C2S_162 购买后买家收到 S2C_10 背包增量（新格 add 或叠堆 upt）', !!touch,
     fmtFrame(f10) + ' 命中=' + (touch ? touch.tempId + 'x' + touch.count : 'none'));
-  const wAfter = await waitWorld(env.worldPath, (snap) => countOf(byAcc(snap, 'test2'), ITEM) >= 1, 10000);
+  // 差值断言：买家基线 204，成交 1 件 ⇒ 恰好 205；卖家 3 件挂 1 件后剩 2 件 ⇒ 恰好 2。
+  const wAfter = await waitWorld(env.worldPath, (snap) => countOf(byAcc(snap, 'test2'), ITEM) === buyer0 + 1, 10000);
   const buyerGot = countOf(byAcc(wAfter, 'test2'), ITEM);
-  tr.step('存档：物品从卖家转到买家', buyerGot >= 1, '买家 ' + ITEM + '=' + buyerGot);
+  const sellerLeft = countOf(byAcc(wAfter, 'test1'), ITEM);
+  tr.step('存档：物品从卖家转到买家（买家 ' + buyer0 + '→' + buyerGot + '，卖家剩 ' + sellerLeft + '）',
+    buyerGot === buyer0 + 1 && sellerLeft === 2,
+    '买家 ' + ITEM + '=' + buyer0 + '→' + buyerGot + '；卖家剩=' + sellerLeft);
 
   // ④ 卖家入账：money 增长（扣税后）+ 156 邮件推送 + 169 成交记录
   await sleep(1200);
   const w2 = await waitWorld(env.worldPath, (snap) => Number(byAcc(snap, 'test1')?.money ?? 0) > sellerMoney0, 10000);
   const sellerMoney1 = Number(byAcc(w2, 'test1')?.money ?? 0);
   const buyerMoney1 = Number(byAcc(w2, 'test2')?.money ?? 0);
-  tr.step('卖家货款到账（money 增长）', sellerMoney1 > sellerMoney0,
+  // 差额钉死：挂牌价 100 ⇒ 卖家 +100、买家 -100（旧版只判「卖家涨了」，买家是否真扣款没证）。
+  tr.step('卖家货款到账（+100）且买家扣款（-100）',
+    sellerMoney1 === sellerMoney0 + 100 && buyerMoney1 === buyerMoney0 - 100,
     '卖家 ' + sellerMoney0 + '→' + sellerMoney1 + '；买家 ' + buyerMoney0 + '→' + buyerMoney1);
   const f156 = A.of(156).find((f) => f.code === 0) ?? null;
-  tr.step('卖家收到 S2C_156 成交邮件推送', !!f156, fmtFrame(f156));
+  // 只判「有 156」不够：成交邮件必须带本场挂牌 id（au-sold-<listingId>）与 title=market_title。
+  const soldMail = (f156?.body?.list ?? []).find((m) => String(m.id) === 'au-sold-' + listingId);
+  tr.step('卖家收到 S2C_156 成交邮件推送（id=au-sold-' + listingId + '）',
+    !!f156 && !!soldMail && String(soldMail.title) === 'market_title',
+    fmtFrame(f156) + ' 命中=' + JSON.stringify(soldMail ?? null).slice(0, 120));
   A.clear();
   const u169 = await A.send(169, { it: 0 }, { wait: 0 });
   const f169 = await A.waitCode(169, u169, 8000);
   const recs = (f169?.body?.recordsList ?? []);
-  tr.step('C2S_169 卖家成交记录非空', f169?.code === 0 && recs.length >= 1, fmtFrame(f169) + ' records=' + recs.length);
+  // 成交记录必须对上本场：type=1（卖家侧）、id=ITEM、nobindMoney=100（旧版只判 length>=1）。
+  const rec = recs.find((x) => String(x.id) === ITEM && Number(x.type) === 1 && Number(x.nobindMoney) === 100);
+  tr.step('C2S_169 卖家成交记录含本场（' + ITEM + ' type=1 nobindMoney=100）',
+    f169?.code === 0 && !!rec, fmtFrame(f169) + ' records=' + recs.length + ' 命中=' + JSON.stringify(rec ?? null).slice(0, 100));
   A.close(); B.close();
   return tr;
 }

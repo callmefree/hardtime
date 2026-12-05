@@ -7,7 +7,13 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { MpClient, item, sleep, fmtFrame } from '../../mp5/lib.mjs';
 import { tracker, waitWorld, byAcc, countOf } from '../lib.mjs';
 
-export const meta = { id: 'L11', title: '重登：存档不丢' };
+export const meta = {
+  id: 'L11',
+  title: '重登：存档不丢',
+  // 夹具（非被测动作）：world 副本由 run.mjs 复制 + seedFive 预置 5 个号；test1 基线背包自带 241 个 I0050001。
+  // 被测动作：GM addItem 37（C2S_9）、C2S_209 换图、断线重启、重登 C2S_1/3/8/4。
+  fixtures: ['world 副本 + seedFive 5 号（run.mjs）', 'test1 基线背包 241×I0050001（server/data/world.json）'],
+};
 
 const GOLD = 'I0050001';
 
@@ -21,13 +27,17 @@ export async function run(env) {
   if (!login.ok) { c.close(); return tr; }
   await sleep(500);
 
-  // ① 制造可观测状态：一个背包增量（GM addItem）+ 一个位置变更（C2S_13）。
-  await c.send(9, { str: 'addItem,' + GOLD + ',37' }, { wait: 300 });
-  const w0 = await waitWorld(env.worldPath, (snap) => Number(byAcc(snap, 'test1')?.exp ?? 0) >= 0, 6000);
-  const beforeCount = countOf(byAcc(w0, 'test1'), GOLD);
+  // ① 制造可观测状态：一个背包增量（GM addItem）+ 一个位置变更（C2S_209 换图）。
+  //    断言口径（Batch 13E 修假绿）：先读**加之前**的落盘计数 c0，GM 加 37 后必须恰好 == c0+37。
+  //    旧版只断言 beforeCount >= 37，而基线背包本来就有 241 个 ⇒ GM 完全没生效也会绿（Muse 抽查 L11:30）。
+  const w0 = await waitWorld(env.worldPath, (snap) => !!byAcc(snap, 'test1'), 6000);
+  const c0 = countOf(byAcc(w0, 'test1'), GOLD);
   const beforeMap = String(byAcc(w0, 'test1')?.mapId ?? '');
-  const beforeX = Number(byAcc(w0, 'test1')?.x ?? 0);
-  tr.step('GM 增物品后存档计数上升（起点=' + beforeCount + '）', beforeCount >= 37, 'count=' + beforeCount);
+  await c.send(9, { str: 'addItem,' + GOLD + ',37' }, { wait: 300 });
+  const w0b = await waitWorld(env.worldPath, (snap) => countOf(byAcc(snap, 'test1'), GOLD) === c0 + 37, 8000);
+  const beforeCount = countOf(byAcc(w0b, 'test1'), GOLD);
+  tr.step('GM addItem 37 后落盘计数 == c0+37（' + c0 + '→' + beforeCount + '）',
+    beforeCount === c0 + 37, 'c0=' + c0 + ' after=' + beforeCount + ' 期望=' + (c0 + 37));
   // 移动走客户端真实路径 C2S_13（MoveReq，无 resp 类型）：发送后按 world 落盘判定（1s debounce）。
   // 用 C2S_201 换图更稳：进副本地图会写 mapId/x/y，且登录 S2C_3 可见。
   const u201 = await c.send(209, { str: 'f1001' }, { wait: 0 });
@@ -62,11 +72,18 @@ export async function run(env) {
     got += 1;
     for (const it of f8.body?.items ?? []) if (String(it.tempId) === GOLD) seen.add(String(it.uuid));
   }
-  tr.step('C2S_8 八页背包都回包且物品 uuid 不丢', got === 8, '回包=' + got + '/8');
   const w2 = JSON.parse(readFileSync(env.worldPath, 'utf8'));
+  // 旧版只看「回包 8/8」，seen 收集了 uuid 却没用（标题写「uuid 不丢」= 名不符实的弱断言）。
+  // 现在把 S2C_8 里收到的 GOLD uuid 与重启后落盘的 uuid 集合对账，少一个即红。
+  const diskUuids = new Set((byAcc(w2, 'test1')?.items ?? [])
+    .filter((i) => String(i.tempId) === GOLD).map((i) => String(i.uuid)));
+  const uuidMiss = [...diskUuids].filter((u) => !seen.has(u));
+  tr.step('C2S_8 八页背包都回包且 ' + GOLD + ' 的 uuid 一个不丢',
+    got === 8 && diskUuids.size >= 1 && uuidMiss.length === 0,
+    '回包=' + got + '/8 落盘uuid=' + diskUuids.size + ' 缺=' + JSON.stringify(uuidMiss) + ' 收到=' + JSON.stringify([...seen]));
   const afterCount = countOf(byAcc(w2, 'test1'), GOLD);
-  tr.step('存档：重启后背包计数 ≥ 重启前且地图不回退',
-    afterCount >= beforeCount && String(byAcc(w2, 'test1')?.mapId ?? '') === 'f1001',
+  tr.step('存档：重启后背包计数与重启前完全一致且地图不回退',
+    afterCount === beforeCount && String(byAcc(w2, 'test1')?.mapId ?? '') === 'f1001',
     GOLD + ' ' + beforeCount + '→' + afterCount + ' mapId=' + byAcc(w2, 'test1')?.mapId);
 
   // ④ 任务状态不丢（S2C_4 登录扩展包）
