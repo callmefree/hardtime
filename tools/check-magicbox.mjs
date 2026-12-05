@@ -349,7 +349,7 @@ mark(1293);
 const a93 = last(A, 1293);
 ck('A 1293 code=0', a93 !== null && a93.code === 0);
 const list = a93 && a93.d ? (a93.d.list ?? []) : [];
-ck('A 1293 list 有 119 项', list.length === 119);
+ck('A 1293 list = moNengData 表行数', list.length === mbRows('moNengData').length);
 ck('A 1293 每项 lv>=1（查不到表就整行不画）', list.length > 0 && list.every((x) => Number(x.lv) >= 1));
 ck('A 1293 每项 status ∈ 1..4', list.every((x) => Number(x.status) >= 1 && Number(x.status) <= 4));
 ck('A 1293 每项 monengId 非空', list.every((x) => typeof x.monengId === 'string' && x.monengId.length > 0));
@@ -583,7 +583,7 @@ B.clear();
 await B.send(1293, null);
 const b93 = last(B, 1293);
 ck('B 1293 code=0', b93 !== null && b93.code === 0);
-ck('B 1293 list 119 项', b93 && b93.d && (b93.d.list ?? []).length === 119);
+ck('B 1293 list = moNengData 表行数', b93 && b93.d && (b93.d.list ?? []).length === mbRows('moNengData').length);
 if (Number(p2.lv) < 60) {
   ck('B 等级不足 → 全都没激活（status=1）', b93 && b93.d && (b93.d.list ?? []).every((x) => Number(x.status) === 1));
 } else {

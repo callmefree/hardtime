@@ -359,7 +359,7 @@ A.clear();
 await A.send(1283, null);
 const a3 = last(A, 1283);
 ck('A 1283 code=0', a3 !== null && a3.code === 0);
-ck('A 1283 huodongdata = 兑换表行数', a3 && a3.d && (a3.d.huodongdata ?? []).length === F.smbzExchangeRows().length);
+ck('A 1283 huodongdata = 兑换表行数（1.0.486 为 32）', a3 && a3.d && (a3.d.huodongdata ?? []).length === smbzRowsVer0().length);
 ck('A 1283 strValue 是兑换 id', a3 && a3.d && typeof (a3.d.huodongdata ?? [])[0].strValue === 'string');
 ck('A 1283 ydAllcount 是数字', a3 && a3.d && typeof a3.d.ydAllcount === 'number');
 ck('A 1283 hdEndTime 毫秒字符串', a3 && a3.d && typeof a3.d.hdEndTime === 'string' && Number(a3.d.hdEndTime) > 1e12);
