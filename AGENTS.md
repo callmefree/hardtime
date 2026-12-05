@@ -25,6 +25,14 @@
 4. 收尾清理：停掉所有 `server/src/index.ts` 进程、删临时 worktree、`git status` 必须干净再汇报。
 5. 容器内 `pgrep -x node` 不可靠（进程名是 `MainThread`）：按 `/proc/*/cmdline` 匹配，并**先排除 `$$`**，否则 kill 循环会杀掉自己。
 
+6. **并行验收的快停只认「分片自身致命」**（r351 Batch 13A 复盘）：`acceptance-parallel.sh` 的 `broadcast_fail` 曾经用 `FAIL `
+   匹配任意单条探针失败，命中后就 TERM 该分片；`acceptance-shard.sh` 被信号打断时不写 `SHARD_SUMMARY`，
+   `parallel-acceptance.mjs summarize` 于是把「计划内、但 `probes.tsv` 没行」的探针全记 `FAIL (0s)`——
+   12A acc3 的真实失败只有 1 项 `coop_combat`，却因此连坐成 73 红（shard-0 承担 100/189，跑到第 28 项被杀）。
+   规则：单探针失败**不得**中止分片（与串行同口径，继续跑完、汇总记 1 红）；只有 `FAIL shard-server` /
+   `FAIL emit-shard` / `SIGNAL_RECEIVED` / `SHARD_SUMMARY fail>0` 才算分片致命。看到「大面积 (0s) 红」先查是不是级联中止，
+   不要当成共享状态或回归。
+
 ## 2. 模块化拆分铁律
 
 1. 新模块统一导出 `const handlers: Record<number, Handler> = { ... }`，并在 `export function registerXxx(deps: ServerDeps)` 里 `registerHandlers(handlers, 'modules/xxx.ts')`。

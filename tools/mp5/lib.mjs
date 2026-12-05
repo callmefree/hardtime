@@ -9,7 +9,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-export const TMP = '/workspace/.tmp/b11a/mp5';
+// r351 Batch 13A：默认仍是历史目录；需要按批次归档时用 MP5_TMP=/workspace/.tmp/<任务>/mp5 覆盖。
+export const TMP = process.env.MP5_TMP || '/workspace/.tmp/b11a/mp5';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function loadCodec(protoDir = 'hot') {

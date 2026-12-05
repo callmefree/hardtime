@@ -9,7 +9,8 @@
 # 与串行的关系：
 #   - 计划单一真源 tools/plan-parallel-acceptance.json；守卫/发射/汇总 tools/parallel-acceptance.mjs；
 #   - 各分片起自己的 HOT/OLD 对（92x0/192x0 段 + 独立 world 副本 + 独立 TRAFFIC_LOG，全部在 LOG_DIR 下，不碰 captures/）；
-#   - 任一分片出 FAIL：立即 TERM 其余分片（快停），汇总照常输出，退出码 1；
+#   - 单条探针 FAIL 不停分片（与串行同口径：继续跑完，汇总记 1 红）；只有分片自身致命
+#     （服务器起不来 / 清单发射失败 / 被信号打断）才 TERM 其余分片（快停），汇总照常输出，退出码 1；
 #   - 无论成败都回收本任务进程（分片自回收 + 总驱动端口级复检）；
 #   - 汇总行与串行同格式：SUMMARY pass=… fail=… / ACCEPTANCE_ALL_GREEN；串行版仍是仲裁口径（见 AGENTS.md §4.2）。
 set -uo pipefail
@@ -36,12 +37,16 @@ done
 
 any_alive() { local p; for p in "${CHILD[@]:-}"; do kill -0 "$p" 2>/dev/null && return 0; done; return 1; }
 broadcast_fail() {
-  # 任一分片写 FAIL（探针红或分片自身失败）→ 快停其余分片；SHARD_TIMEOUT 到点也全部回收。
+  # r351 Batch 13A：只对「分片自身致命」快停，不再匹配裸的探针 `FAIL <name>`。
+  # 事故复盘（12A acc3 / 11B acc / acc-pre）：旧正则 `FAIL ` 命中任意单条探针失败后 TERM 本分片，
+  # 剩余探针没执行却被 summarize 记为 FAIL（shard0 承担 100/189，一次随机掉落失败放大成 73 红）。
+  # 单探针失败的正确口径与串行版一致：记 1 红、继续跑完本片、由 SHARD_SUMMARY/退出码决定红。
+  # 只有分片服务器起不来（FAIL shard-server）/ 清单发射失败（FAIL emit-shard）/ 被信号打断时才快停。
   local i=0 p
   for p in "${CHILD[@]:-}"; do
     if kill -0 "$p" 2>/dev/null; then
-      if grep -qE 'FAIL |SIGNAL_RECEIVED|SHARD_SUMMARY pass=[0-9]+ fail=[1-9]' "$LOG_DIR/shard-$i.log" 2>/dev/null; then
-        echo "PARALLEL_FASTSTOP shard=$i 出现 FAIL —— 通知其余分片退出"
+      if grep -qE 'SIGNAL_RECEIVED|SHARD_SUMMARY pass=[0-9]+ fail=[1-9]|^FAIL (shard-server|emit-shard)' "$LOG_DIR/shard-$i.log" 2>/dev/null; then
+        echo "PARALLEL_FASTSTOP shard=$i 分片自身失败 —— 通知其余分片退出"
         kill -TERM "$p" 2>/dev/null || true
       fi
     fi
