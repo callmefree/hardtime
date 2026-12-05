@@ -24,6 +24,8 @@ export interface MailRecord {
 export interface PlayerRecord {
   /** 拍卖行：我的挂牌 id（详情在 world.auction 的里） */
   auctions?: string[];
+  /** 拍卖行成交记录（169 RecordsList；r349 Batch 11C：成交时给买卖双方各写一条，最近 50 条） */
+  auctionRecords?: { id: string; currencyType: number; type: number; bindMoney: number; pmDate: number; nobindMoney: number }[];
   id: string;
   accountId: string;
   name: string;

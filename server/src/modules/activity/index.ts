@@ -239,6 +239,8 @@ import {
   zqtPanel,
 } from '../shared/activity/zhanqian.ts';
 import { zhBind, zhBindPayload, zhReward } from '../shared/activity/zhaohui.ts';
+// r349 Batch 11C：拍卖成交给卖家推 156（YJListInfo）——与 social/auth 同源构造。
+import { ssMailList } from '../shared/social/socialstate.ts';
 
 /** S8 窄接口：本模块只依赖 ServerDeps 的下列 24 个字段（register 参数类型；纯类型，零运行时）。 */
 type ActivityDeps = Pick<ServerDeps,
@@ -1538,8 +1540,36 @@ const handlers: Record<number, Handler> = {
     (p as any)[purse] = have - cost;
     list.splice(idx, 1);
     addItemToBag(ctx, l.tempId, l.count);
+    // r349 Batch 11C P1：成交后卖家货款入账 + 双方成交记录 + 卖家邮件/156 通知（11A 登记 broken）。
+    // 依据：MailTitleAndBodyData.txt 有官方行 market_title（【拍卖行】出售成功）/ market_body3|4
+    // （成功出售goodsName{p{0}}，获得p{1}金币|钻石）；客户端 MailComDlg.refresh 把 msg 拆成
+    // "<模板行id>,<下标>#<值>,..." 再按 p{n}/goodsName{p{n}} 渲染 ⇒ msg 按该格式拼。
+    // 169 RecordsList 的 BSRecords：AuctionRecordInfoItem 按 type==0 走 auction_5（买家）/ 否则 auction_13
+    // （卖家），currencyType 0=钻石 1=金币（与 Listing.currency 0=金币 1=钻石相反）。
+    const seller = world.byId(l.sellerId);
+    if (seller && seller.id !== p.id) {
+      (seller as any)[purse] = Number((seller as any)[purse] ?? 0) + cost;
+      const curType = l.currency === 1 ? 0 : 1;
+      const rec = { id: l.tempId, currencyType: curType, type: 1, bindMoney: 0, pmDate: Date.now(), nobindMoney: cost };
+      seller.auctionRecords = [...(seller.auctionRecords ?? []), rec].slice(-50);
+      p.auctionRecords = [...(p.auctionRecords ?? []), { ...rec, type: 0 }].slice(-50);
+      const bodyId = l.currency === 1 ? 'market_body4' : 'market_body3';
+      const mail = {
+        id: `au-sold-${l.id}`, type: 1, status: 0, title: 'market_title',
+        msg: `${bodyId},0#${l.tempId}~${l.count},1#${cost}`, items: [], createdAt: Date.now(),
+      };
+      seller.mails = [...(seller.mails ?? []), mail].slice(-100);
+      for (const c of liveCtxs) {
+        if (c.player?.id !== seller.id) continue;
+        c.push(156, ssMailList(1, [mail]), 0, 0);
+        pushAttrs(c, seller.id, [
+          { key: 10001, value: String(seller.money ?? 0) }, { key: 10002, value: String(seller.money ?? 0) },
+          { key: 10003, value: String(seller.gold ?? 0) }, { key: 10004, value: String(seller.gold ?? 0) },
+        ], 0);
+      }
+    }
     world.save();
-    ctx.log(`AUCTION BUY ${l.tempId} x${l.count} cost=${cost}${purse}`);
+    ctx.log(`AUCTION BUY ${l.tempId} x${l.count} cost=${cost}${purse} seller=${l.sellerId} paid=${seller && seller.id !== p.id ? cost : 0}`);
     pushAttrs(ctx, p.id, attrsOf(applyExp(p, 0), { money: p.money, gold: p.gold, equipLv: 0 }));
     ctx.send(163, auctionPage(ctx, {}), 0, 0);
     broadcastAuction(ctx);

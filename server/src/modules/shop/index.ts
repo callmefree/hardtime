@@ -680,7 +680,14 @@ const handlers: Record<number, Handler> = {
   163: (d, ctx, uuid) => ctx.send(163, auctionPage(ctx, d), 0, uuid),
   171: (d, ctx, uuid) => ctx.send(171, auctionPage(ctx, d), 0, uuid),
   166: (d, ctx, uuid) => ctx.send(166, auctionMine(ctx), 0, uuid),
-  169: (d, ctx, uuid) => ctx.send(169, { recordsList: [] }, 0, uuid),
+  // 169 成交记录：r349 Batch 11C——读本人 auctionRecords（162 成交时给买卖双方各写一条，最近 50 条）。
+  // BSRecords.id 是物品 tempId（客户端 AuctionRecordInfoItem getCfgById(this.id)），pmDate 毫秒。
+  169: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const records = (p?.auctionRecords ?? []).slice().reverse();
+    ctx.send(169, { recordsList: records }, 0, uuid);
+    ctx.log(`AUCTION RECORDS n=${records.length}`);
+  },
   170: (d, ctx, uuid) => ctx.send(170, { moneyPrice: 1000, goldPrice: 100, GSdate: 0 }, 0, uuid),
   164: (d, ctx, uuid) => {
     const p = ctx.player;
@@ -719,6 +726,13 @@ const handlers: Record<number, Handler> = {
     const id = String(d?.str ?? '');
     const list = auctionAll();
     const idx = list.findIndex((l) => l.id === id);
+    // r349 Batch 11C P0：越权下架修复——只允许挂牌者本人下架（mp5 s7 ⑧ broken：
+    // 任何连接发 161 都能把别人的挂牌拿走）。非本人回 S2C_20 错误（与 162 售罄同形），
+    // 不回 161 成功帧（客户端「我的出售」页只该被本人操作刷新）。
+    if (p && idx >= 0 && list[idx].sellerId !== p.id) {
+      ctx.log(`AUCTION DOWN DENY ${id} by ${p.name} (seller=${list[idx].sellerId})`);
+      return ctx.send(20, { errorNum: -1, param: ['只能下架自己挂牌的商品'] }, 0, uuid);
+    }
     if (p && idx >= 0) {
       const l = list[idx];
       list.splice(idx, 1);
