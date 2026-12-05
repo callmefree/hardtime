@@ -22,6 +22,8 @@ const UNIT = process.argv.includes('--unit');
 // 而 proto.ts 也读 PROTO_DIR —— e2e 跑 OLD 表时两边会抢同一个环境变量（实测报
 // ENOENT proto/proto/gamepb.proto）。e2e 只用到 GuildBossData 的几列，直接解析文本即可。
 const G = UNIT ? await import('../server/src/modules/guild/guildboss.ts') : null;
+// r349 Batch 11C：周键与 273 同源（guildmine.gmWeekOf）。
+const GM = UNIT ? await import('../server/src/modules/guild/guildmine.ts') : null;
 const BT = String.fromCharCode(96);
 const cfgRows = () =>
   readFileSync('server/data/config/GuildBossData.txt', 'utf8')
@@ -135,10 +137,12 @@ if (UNIT) {
   ck('开箱2：lefttimeBox = maxChest-2', G.gbListBody(p1).bossInfo[0].lefttimeBox === row.maxChest - 2);
 
   // ---- 273 奖励（周贡献门槛 + 每周一次） ----
-  g1.donate = { money: 0, gold: 0 };
+  // r349 Batch 11C：273 门槛读本周次数台账 donateWeek（周键 gmWeekOf），不再读历史 donate。
+  const weekKey = GM.gmWeekOf(Date.now()).key;
+  g1.donateWeek = { key: weekKey, money: 0 };
   const aw1 = G.gbAward(p1, 'fbp001');
   ck('周贡献不足 → week-jx 且回缺口 = awardsCondition', aw1.reason === 'week-jx' && aw1.cost === row.awardsCondition);
-  g1.donate = { money: row.awardsCondition, gold: 0 };
+  g1.donateWeek = { key: weekKey, money: row.awardsCondition };
   const aw2 = G.gbAward(p1, 'fbp001');
   ck('达标后领奖 ok 且逐件给出 awards', aw2.ok && (aw2.items ?? []).length === row.awards.length);
   const bl3 = G.gbListBody(p1).bossInfo[0];

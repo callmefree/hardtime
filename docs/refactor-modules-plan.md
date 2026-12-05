@@ -976,3 +976,42 @@ Stage 0 结果记录：
 - `acceptance-shard.sh:113` 每分片仍起 192x0 OLD 服（现起服即读 proto/hot，等于第二个 HOT 服，可省资源）。
 - 各模块/共享文件头「OLD 表全缺 ⇒ isHot 门控」类历史注释（约 30 行）未清，纯叙述。
 - 310/312/951/1831（PROTO_DROP_AUDIT 冻结清单）按用户指示不动，下一批处理。
+### 22.17 r349 Batch 11C：5 人可玩性 P0/P1 修复（310/312、拍卖、公会权限、273、结算路径、字段丢弃、1073、竞技场）
+
+#### 22.17.1 关键取证结论（踩坑，先看这条）
+
+- **官服帧头 offset8 不是 msgId，是 uuid 回显位**：S2C 头 = `len32@0 | type@4 | msgId@6 | uuid@8 | code@10`，
+  客户端 `SocketManager.onMessage` 也是按 `@6` 路由、`@8` 查 `_msgCallBackMap`。把 `@8` 当 msgId 扫描会把
+  心跳 `C2S_5`（uuid 自增）误认成 310/312/161/162/951/1831/1073 的回包——四段官服样本里**这些号一条都没有**。
+  教训：抓包统计先对齐 `core/frame.ts` 的 `buildS2C` 布局；uuid 巧合不是证据。
+- **`ctx.send(310, ...)` 的「吞帧」不是客户端问题**：单表 msgmap 的 resp 没有 310/312 ⇒ `encodeResp` 抛错整帧丢弃。
+  客户端对无 resp 类型的号（`ProtoUtil.decode` 返回 null）只判 code ⇒ 正确 ack 是 `ackCode` 空体帧；
+  匹配成功后客户端真正的 UI 入口是 `S2C_311`（FubenManager → emit FB_ROOM → 关匹配框），必须补推。
+- **GuildBossData 第 13 列 awardsCondition=10/15 是「本周捐献次数」**；7500 是第 17 列 `box` 的伤害档位首段
+  （`7500,I0040025;...`）。11A 报告把 7500 当门槛是列错位。真问题是 `weekJXNum` 读历史累计（永不重置）⇒
+  第二周起门槛恒真，改为 `donateWeek{key,times}` 按 `gmWeekOf` 周键重置。
+- **客户端本地计数器 ≠ 服务端台账**：`GuildJuanXianUI` 每次捐献成功本地 `weekJXNum+=1`（仅面板显示），
+  判定链路以 `S2C_233` 下发的服务端值为准——所以服务端改口径不会被客户端本地递增带偏。
+
+#### 22.17.2 逐项修复（9 commits）
+
+| 项 | commit | 改动 | 依据 |
+|---|---|---|---|
+| 310/312 ack | `3101cae` | 310 改 `ackCode(310,0)` + 补推 S2C_311；312 改空体 ack | client FubenMatchDlg.ts:3078/3896、FubenApplyDlg.ts onCheckApply、FubenManager S2C_311 |
+| 161/162/169 | `8c51865` | 161 校验 sellerId；162 卖家入账+双方记录+卖家邮件/156；169 读台账 | MailTitleAndBodyData market_title/body3/4、AuctionRecordInfoItem type 语义 |
+| 251/238/249 | `e0aa5d6` | rank>2 拒绝（251 回 S2C_20，238/249 回 -1） | FamilyPurviewData rank1/2 行、GuildInfoView refreshJob |
+| 273 周界 | `9baef05` | `donateWeek` 周键次数台账；233 weekJXNum=本周次数；GM gbJx 对齐 | GuildBossData 第 13 列、GuildBossDlg weekJXNum 判定 |
+| 队长转移 | `ffc4a8d` | 客户端无 UI/协议号 ⇒ 冻结性登记（不发明号） | client-hot 全量无「转让/移交队长」关键词 |
+| f1001 结算 | `db9939a` | `../data` → `../../data`（下沉两层） | server/data/fuben.json 真表 |
+| 951/1831 字段 | `c07756b` | 951 不回 time、1831 不回 myScore/maxRank；PROTO_DROP 清零 | 1.0.486 gamepb.js CopyMapMonster/DreamRankResp 字段表 |
+| 1073 失败应答 | `7e47cc9` | 失败回空体 -1 帧，不再复用全量 MzTeam | FubenRoomDlg S2C_1073 `0==t` 才消费载荷 |
+| 竞技场 ② | `c787e2e` | 防守不扣挑战次数；其余 8 项逐项登记 | tiaoZhanMax=主动挑战资源（inferred） |
+
+#### 22.17.3 探针/清单同步
+
+- `test/fixtures/proto-drop-baseline.json`：noResp 310/312 + fieldDrops 951(time)/1831(myScore,maxRank) **四条全删，清单清零**。
+- `tools/check-empty-payload.mjs`：169 已回真实记录（不再发 `{recordsList: []}`），ALLOW 从 2 条降到 1 条（55），
+  标题 16 处 → 15 处。
+- `tools/check-arena-pvp.mjs`：`arenaStatusFor tiaozhanCount` 期望 3 → 4（防守不再计数）。
+- `tools/mp5/scenarios/{s4,s6,s8}.mjs`：队长转移改登记语义、273 改周界口径断言、⑪ 改「防守不扣次数」。
+

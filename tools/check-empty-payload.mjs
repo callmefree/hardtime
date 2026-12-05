@@ -31,8 +31,8 @@ const UNLOGGED = new Map([
   ['2091', '幻境主城任务：if (!p) 兜底'], ['552', '银行页列表：if (!p) 兜底'],
 ]);
 // 第二类「无人解引用」：客户端先判 e 或根本没有 S2C 消费点。
+// r349 Batch 11C：169 已改为回真实成交记录（不再恒空），空 repeated 发送点消失，条目删除。
 const ALLOW = new Map([
-  ['169', 'RecordsList 空记录：AuctionManager 的 addEvent 先判 e 再解引用，null 安全'],
   ['55', 'PickMsg 空 uuid：客户端没有 S2C_55 消费点，只在 MessageProto 枚举里'],
 ]);
 const hits = [];
@@ -48,9 +48,9 @@ for (let i = 0; i < LINES.length; i++) {
   hits.push({ line: i + 1, id: m[1], body: m[2].replace(/\s+/g, ' ').trim(), unlogged: /!p\b/.test(guard) });
 }
 const unexpected = hits.filter((h) => !ALLOW.has(h.id) && !UNLOGGED.has(h.id));
-t('全空 repeated + code=0 字面量发送点只剩 169/55 + 14 处未登录兜底', unexpected.length === 0, unexpected.map((h) => h.id + '@' + h.line).join(' '));
+t('全空 repeated + code=0 字面量发送点只剩 55 + 14 处未登录兜底', unexpected.length === 0, unexpected.map((h) => h.id + '@' + h.line).join(' '));
 for (const h of hits) console.log('  allow ' + h.id + ' @' + h.line + ' {' + h.body + '}' + (h.unlogged ? ' [unlogged]' : ''));
-t('豁免清单 16 处全部在位（169/55 + 14 处未登录兜底）', hits.length === ALLOW.size + UNLOGGED.size, 'hits=' + hits.map((h) => h.id).join(','));
+t('豁免清单 15 处全部在位（55 + 14 处未登录兜底）', hits.length === ALLOW.size + UNLOGGED.size, 'hits=' + hits.map((h) => h.id).join(','));
 const strayUnlogged = hits.filter((h) => UNLOGGED.has(h.id) && !h.unlogged);
 t('14 处未登录兜底必须真的在 if (!p) 分支里', strayUnlogged.length === 0, strayUnlogged.map((h) => h.id + '@' + h.line).join(' '));
 const realUnlogged = hits.filter((h) => UNLOGGED.has(h.id)).map((h) => h.id).sort().join(',');
