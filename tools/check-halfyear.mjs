@@ -60,17 +60,18 @@ if (UNIT) {
   // 现改为「先从表算行数，再钉 1.0.486 官方值」：表没换成 486 会红，换错也会红，判据不放宽。
   const hyRows = (name, ver) => tblU(name).filter((r) => String(r.verNum ?? '0') === ver);
   ck('每日签到 = HalfYearSignedData verNum 0 行数', F.hySignedRows().length === hyRows('HalfYearSignedData', '0').length);
-  ck('每日签到 7 天（1.0.486 官方）', F.hySignedRows().length === 7, `n=${F.hySignedRows().length}`);
+  // 下面 4 张属 C 类暂留（涉及玩家持有物/进度，等 Muse 裁定），本批不换表，钉 1.0.482 部署值。
+  ck('每日签到 14 天（C 类暂留，1.0.482）', F.hySignedRows().length === 14, `n=${F.hySignedRows().length}`);
   ck('累计签到 = HalfYearSignedAwardData verNum 0 行数', F.hySignedAwardRows().length === hyRows('HalfYearSignedAwardData', '0').length);
   ck('累计签到 4 档（1.0.486 官方）', F.hySignedAwardRows().length === 4);
   ck('战令 = HalfYearPassData verNum 0 行数', F.hyPassRows().length === hyRows('HalfYearPassData', '0').length);
   ck('战令 15 档（1.0.486 官方）', F.hyPassRows().length === 15, `n=${F.hyPassRows().length}`);
   ck('兑换 = HalfYearExchangeData verNum -1 行数', F.hyExchangeRows().length === hyRows('HalfYearExchangeData', '-1').length);
-  ck('兑换 25 档（1.0.486 官方）', F.hyExchangeRows().length === 25, `n=${F.hyExchangeRows().length}`);
+  ck('兑换 36 档（C 类暂留，1.0.482）', F.hyExchangeRows().length === 36, `n=${F.hyExchangeRows().length}`);
   ck('礼包 1 = HalfYearGift1Data verNum 0 行数', F.hyGiftRows(0).length === hyRows('HalfYearGift1Data', '0').length);
-  ck('礼包 1 五行（1.0.486 官方）', F.hyGiftRows(0).length === 5, `n=${F.hyGiftRows(0).length}`);
+  ck('礼包 1 七行（C 类暂留，1.0.482）', F.hyGiftRows(0).length === 7, `n=${F.hyGiftRows(0).length}`);
   ck('礼包 2 = HalfYearGift2Data verNum 0 行数', F.hyGiftRows(1).length === hyRows('HalfYearGift2Data', '0').length);
-  ck('礼包 2 八行（1.0.486 官方）', F.hyGiftRows(1).length === 8, `n=${F.hyGiftRows(1).length}`);
+  ck('礼包 2 九行（C 类暂留，1.0.482）', F.hyGiftRows(1).length === 9, `n=${F.hyGiftRows(1).length}`);
   ck('翻牌 35 格', F.hyZhuanRows().length === 35);
   ck('大奖 15 档', F.hyPrizeRows().length === 15);
   ck('藏品奖励 3 行', F.hyCangPinRewardRows().length === 3);
