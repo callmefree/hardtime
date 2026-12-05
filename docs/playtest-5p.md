@@ -8,6 +8,7 @@
 ## 0. 先看这三句
 
 1. **手机端要装的是「我们重打包过的安装包」**（改的是包里的 JS，把服务器地址指向本服），**不需要 root、不需要改 hosts、不需要挂代理、不需要手动推热更补丁**——资源整棵嵌在包里，装完点开就能进。
+   **别去应用商店/官网下最新版**：官方今天已经是 1.0.489，本服是按 1.0.486 适配的，装官方最新包会连不上（脚本和配置对不上）。只能用我们给的包。
 2. **服务端只要一台机器开着 9100 端口**：游戏长连接、配置表、地图美术资源全都走这一个端口。
 3. **5 个人不能共用一个安装包**：包里的默认登录账号是写死的 `v01`（且 1.2 秒后自动登录），5 个人装同一个包就都登成 `v01`，互相顶号。必须每人一个包（§3 写怎么打）。
 
@@ -272,6 +273,11 @@ done
 
 - 客户端链路：`docs/p1-login-flow.md`（登录时序、两套 CDN 前缀）、`docs/versioninfo-channel-m4.md`（S2C_49 是进主界面的唯一开关）、`docs/delivery.md`（交付链单点真源）。
 - 安装包构成：`tools/release/build-apk-1b.py`（把 1.0.486 整棵 `update_res` 嵌进 `assets/update_res/`，改 `assets/main.js` 的 searchPaths，打 A–K 补丁）；`--account` 控制默认登录号。
+- **热更这一跳被绕过了（本服不需要）**：官方客户端走 `getGameverisonBypid` → `version/libfilename` → `<url>/azeroth/<filename>.manifest` 拉热更；
+  我们的包打了 Patch F（`isLocalTest()` 恒真）与 Patch H（`enterScene(v.main)` 无条件），`LoginTest.onEnterGame` 直接进主场景，
+  `HotUpdateView` 永不进入 —— 实测包内 `enterScene(v.hot)` 出现 0 次。脚本、配置表、美术资源全部来自包内 `assets/update_res/` + 服务端 9100。
+- **为什么不能用今天的官方包**：官方版本接口 2026-12-05 实测已到 `1.0.489`（`libfilename=31d40`），本服按 `1.0.486`（`94730`）适配；
+  直接装官方最新包会拉到 1.0.489 的热更脚本，协议/配置都对不上。必须用我们重打包的 1.0.486 包。
 - 服务端：`docker/docker-compose.yml`（单端口 9100 同时承载 ws + `/remote_data` + `/remote_res`；`RES_PROXY_NO_UPSTREAM=1` 离线优先）、`server/src/core/resproxy.ts`（资源代理，`config.ver` 固定应答 94730）。
 - 部署：`tools/release/deploy-fn36.sh`（6 步）；回滚见 `docs/r323-v01-release.md` §7。
 - 已知边界：`docs/mp5-playability.md`（交易/寄信 frozen、队长转移 broken）、`docs/STATUS.md` §4「冻结边界」。
