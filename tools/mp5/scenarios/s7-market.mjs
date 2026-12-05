@@ -83,6 +83,10 @@ export async function run(env) {
       { id: MAIL1, type: 1, status: 0, title: 'S7 附件测试 1', msg: '隔离副本预置（非协议造信）', items: [{ tempId: T1, count: 7 }], createdAt: Date.now(), claimed: false },
       { id: MAIL2, type: 1, status: 0, title: 'S7 附件测试 2', msg: '隔离副本预置（非协议造信）', items: [{ tempId: T2, count: 3 }], createdAt: Date.now() + 1, claimed: false },
     ];
+    // test5 道具包塞满 600 格（slot 0..599，bag0；pBag=560）——无空位；附件发一个未拥有的 tempId。
+    const p5 = byAcc(w, 'test5');
+    p5.items = Array.from({ length: 600 }, (_, i) => ({ uuid: 's7full-' + i, tempId: 'I0050001', count: 1, bag: 0, slot: i }));
+    p5.mails = [{ id: 'm-s7-full', type: 1, status: 1, title: 'S7 满包测试', msg: '隔离副本预置（非协议造信）', items: [{ tempId: 'I9900099', count: 1 }], createdAt: Date.now(), claimed: false }];
     writeFileSync(worldPath, JSON.stringify(w, null, 2));
   }
   await env.start();
@@ -160,6 +164,39 @@ export async function run(env) {
     `${fmtFrame(f154).slice(0, 80)}；S2C_10 addList=${JSON.stringify((f10b?.body?.addList ?? []).map((x) => `${x.tempId}x${x.count}`))}；world ${MAIL2}.claimed=${mail2Rec?.claimed}，${T2} count=${countOf(aM2, T2)}`,
   ));
 
+  // ════════ ③a 152 背包满：不写越界格子、不置 claimed、回 S2C_20 ════════
+  {
+    const u = await E.send(152, { intValue: 1, strValue: 'm-s7-full' }, { wait: 0 });
+    const fErr = await E.waitFor(20, (f) => f.uuid === u, 4000);
+    await sleep(800);
+    const wF = readWorld(worldPath);
+    const p5w = byAcc(wF, 'test5');
+    const mF = (p5w.mails ?? []).find((m) => m.id === 'm-s7-full');
+    items.push(item(
+      '邮件：背包满时 152 拒绝领取并回 S2C_20（不丢附件）',
+      fErr && Number(fErr.body?.errorNum) === -1 && mF?.claimed !== true && (p5w.items ?? []).length === 600 && !(p5w.items ?? []).some((x) => x.tempId === 'I9900099') ? 'ok' : 'broken',
+      `${fmtFrame(fErr).slice(0, 90)}；param=${(fErr?.body?.param ?? []).join(',')}；world p5 items=${(p5w.items ?? []).length}（未增）claimed=${mF?.claimed}`,
+      'client-hot/MailDlg.ts 只渲染 [0,bagCap) 的格子；HEAD 的 firstFreeSlot 满时返回 max+1，物品会落到客户端看不见的格子。',
+    ));
+  }
+  // ════════ ③b 153 删除已读（客户端 deleteReadBtn 发 strValue="-1"） ════════
+  A.clear();
+  for (const id of [MAIL1, MAIL2]) await A.sendWait(155, { intValue: 1, strValue: id }, (f) => f.code === 0, 4000);
+  A.clear();
+  const f153 = await A.sendWait(153, { intValue: 1, strValue: '-1' }, (f) => f.code === 0, 4000);
+  await sleep(600);
+  A.clear();
+  const f151b = await A.sendWait(151, { it: 1 }, (f) => f.code === 0, 4000);
+  await sleep(1500);
+  const wMD = readWorld(worldPath);
+  const aMD = byAcc(wMD, 'test1');
+  const left153 = (aMD.mails ?? []).filter((m) => Number(m.type) === 1).length;
+  items.push(item(
+    '邮件：153 删除已读（strValue="-1"）真的清空系统邮箱',
+    f153 && (f151b?.body?.list ?? []).length === 0 ? 'ok' : 'broken',
+    `${fmtFrame(f153).slice(0, 80)}；重拉 151 list=${(f151b?.body?.list ?? []).length}；world test1 系统邮件剩 ${left153} 封（落盘异步，仅参考）`,
+    'client-hot/MailDlg.ts onClick deleteReadBtn -> SocialManager.deleteMail(mailType,"-1")；HEAD 只按 id 过滤 ⇒ 一封都删不掉。',
+  ));
   // ════════ ④ 拍卖：A 上架一件真实物品 ════════
   const w0 = readWorld(worldPath);
   const a0 = byAcc(w0, 'test1');
@@ -270,8 +307,8 @@ export async function run(env) {
   const a156 = A.of(156).length;
   items.push(item(
     '拍卖：成交后给卖家的通知（邮件/156）',
-    aMailAfterSale > 2 || a156 > 0 ? 'ok' : 'broken',
-    `成交后 world test1.mails 仍 ${aMailAfterSale} 封（=我预置的 2 封，无成交邮件）；A 侧 S2C_156 帧数=${a156}`,
+    a156 > 0 ? 'ok' : 'broken',
+    `成交后 world test1.mails=${aMailAfterSale} 封（③b 已清空已读，成交应新增 1 封）；A 侧 S2C_156 帧数=${a156}`,
   ));
 
   // ════════ ⑥ C 重复买同一条 → 应失败 ════════
