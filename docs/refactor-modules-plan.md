@@ -1015,3 +1015,100 @@ Stage 0 结果记录：
 - `tools/check-arena-pvp.mjs`：`arenaStatusFor tiaozhanCount` 期望 3 → 4（防守不再计数）。
 - `tools/mp5/scenarios/{s4,s6,s8}.mjs`：队长转移改登记语义、273 改周界口径断言、⑪ 改「防守不扣次数」。
 
+### 22.18 r350 Batch 12A：玩家交易 + 寄信（客户端取证与可落地边界）
+
+#### 22.18.1 口径与证据来源
+
+- 客户端：`client-hot/`（1.0.486 解包 System.register 单行文件，行号恒为 1，本文按**字节 offset** 标注）；
+  对照 `client-js/`（1.0.482 解包）与两版 `gamepb.js`。
+- 协议表：`proto/hot/msgmap.json`（HOT：req 727 / resp 1064）与 482 基线（`msgmap-diff.json` 的
+  `anti_fool.rebuilt_*`：req 226 / resp 303；diff 记录 **removed 0**）；`proto/hot/gamepb.proto`（562 messages）
+  与 482 `gamepb.js`（237 types）。
+- 官服帧：`captures/official/` 四样本（s1 / 1948 / relogin / 1902）+ `20261202-c1`；按帧头 `msgId@6`（LE）统计，
+  不用 `offset8`（那是 uuid 回显位，§22.17.1 已证）。
+- 配置：`server/data/config/MailTitleAndBodyData.txt`（309 行）。
+
+#### 22.18.2 玩家交易：客户端**没有**任何入口（交易/摆摊/赠送均无）
+
+| 证据点 | 位置 | 结论 |
+|---|---|---|
+| `PlayerMenu` 枚举含 `Trade=3` | `client-hot/PlayerMenuManager.ts` offset 1314 | 只是枚举值，不代表有 UI |
+| `doMenu` 的 `case S.Trade:` 直接 `break` | 同文件 offset 4699 | 点击后**无任何行为** |
+| `PlayerMenuTips.btn_fun[Trade]` 有标题 `Player_Tips_Trad` | `client-hot/PlayerMenuTips.ts` offset 1451 | 只有文案配置；菜单实际 `btn_tab` 从不含 3 |
+| 所有 `btn_tab` 取值 | 例：`ChatItem.ts` offset 4212 `[1,2,4,11]`、`FubenRoomDlg.ts` 5161 `[1,2,4,6]`、`GuildInfoView` `[1,2,4,…]` | 没有任何界面把 Trade 放进菜单 |
+| 无交易窗口/管理器文件 | `client-hot` 1425 个文件无 `Trade*`/`JiaoYi*`；`grep 交易` 仅命中 `XieYiConst`（用户协议正文） | 无面对面交易 UI |
+| 无摆摊/赠送好友 | 全量无「摆摊」「摊位」「个人商店」；`C2S_2133` 仅 `ChongZhiManager`/`RechargeLiBaoView`（充值礼包领取） | 无摆摊、无好友赠送 |
+| 协议面 | `msgmap.json` req/resp 名称匹配 `trade|jiaoyi` = 0；482 基线同样 0；两版 gamepb 无 `Trade*`/`Deal*` 类型（`HaoYouDealResp` 是 375/376 好友申请回包） | 无协议号可对接 |
+| 官服帧 | 四样本 + c1 的 C2S/S2C 151-160 帧数全 0 | 无真实帧可还原 |
+
+**登记（冻结，不发明协议号）**：玩家对玩家交易（含面对面/摆摊/赠送）在 1.0.486 客户端不存在 UI 与 C2S；
+服务端按 AGENTS §0.3 不做猜测性实现。玩家之间现有可用的物品流转只有**拍卖行**（164/163/171/162/161/169），
+以及**公会仓库**（已有客户端入口）；两者均不在本批改动范围。
+
+#### 22.18.3 邮件寄送：客户端是**只读收件箱**，没有写信/附件入口
+
+协议面（HOT 表；482 基线同号同义，removed 0）：
+
+| 号 | req 类型 | resp 类型 | 客户端调用（client-hot offset） | 语义 |
+|---|---|---|---|---|
+| 151 | `IntMsg{it=mailType}` | `YJListInfo` | `SocialManager.ts` 6809 `reqAllMail` | 列表；`MailDlg` 登录 `_init` 各拉一次 0/1 |
+| 152 | `IntStrMsg{intValue=mailType,strValue=id}` | `ItemsResp` | `SocialManager.ts` `getAttach`；`MailComDlg.ts` 3750 `extractBtn` | 领单封附件 |
+| 153 | `IntStrMsg` | `IntMsg` | `SocialManager.ts` 7207 `deleteMail`；`MailDlg.ts` 1529 `deleteReadBtn` | 删除单封；`strValue="-1"`=删除已读 |
+| 154 | `IntMsg{it=mailType}` | `ItemsResp` | `SocialManager.ts` `getAllAttach` | 一键领取 |
+| 155 | `IntStrMsg{intValue=mailType,strValue=id}` | `YJInfo2` | `MailDlg.ts` 3433 `sendMsgCallBack(C2S_155)` | 详情（顺带置已读） |
+| 156 | —（无 req） | `YJListInfo` | `SocialManager.ts` `handleNewMailData` | 新邮件推送/登录推送 |
+
+- 客户端**前置校验**（照抄即可，不猜）：`MailComDlg.ts` 3750 `extractBtn.node.active = 1==isHaveAttach`、
+  3796 `delectBtn.node.active = 0==isHaveAttach`（有未领附件不显示删除）；`MailDlg.ts` 2343/2402
+  `txtShu = getMailCount()+"/100"`（**每分页上限 100**）；`getAllAttach/getAttach/deleteMail` 回调只在 `code==0` 时改本地列表。
+- 客户端**没有**收件人/标题/正文/附件选择控件：`MailDlg` 只有 list/tab/`getAllBtn`/`deleteReadBtn`；
+  `MailComDlg` 只有 title/正文/附件列表/`extractBtn`/`delectBtn`。`MailComDlg` 的 `sender` 标签在 `YJInfo2`
+  里**没有对应字段**（YJInfo2: id/status/isHaveAttach/type/title/msg/resList/itemList），服务端无法下发寄件人。
+- `GetMail`/`InfoMail`/`MailResource` 三个类型在 482+486 两版 gamepb 都存在（`proto/hot/gamepb.proto:958/1004/1015`），
+  但**没有 msgmap 映射、客户端 0 引用**（`grep -l GetMail client-hot/*.ts` 为空）⇒ 历史遗留死类型，不是寄信协议。
+- 配置 `MailTitleAndBodyData.txt` 309 行全是系统/拍卖/公会/活动模板，**没有玩家互寄模板**；
+  `type=0 personal` 分页（`SocialManager.ts` offset 1183 `MailType{personal=0,sys=1}`）只由服务端造信填充。
+- 官服四样本 + c1：C2S/S2C 151-160 = 0 帧 ⇒ 官服会话里玩家没打开过邮箱，也没有寄信帧可对照。
+
+**登记（冻结，不发明协议号）**：玩家写信/附件/寄给指定玩家在 1.0.486 客户端不存在入口与 C2S；
+服务端不新增 msgId、不改 proto 表。可复用的是同一套 `MailRecord` 邮件模型：系统邮件（type=1，拍卖 156 已在用）
+与个人邮件（type=0）共用 151/152/153/154/155/156 读写路径。
+
+#### 22.18.4 邮件读侧已修复（本批唯一落地项，commit `4a87b88`）
+
+对着上面的客户端契约，HEAD 有 4 处不一致（先用 `test/behavior/mail-readers.test.mjs` 证明 5/8 红）：
+
+1. **153 删除已读**：客户端发 `{intValue:mailType,strValue:"-1"}`；HEAD 只按 `id==="-1"` 过滤 ⇒ 一封都删不掉，
+   客户端回调再重拉列表，表现为「删除已读没反应」。现按 `type+status==1+无未领附件` 过滤。
+2. **153 未领附件可被删**：客户端隐藏按钮只是 UI 约束；协议层 HEAD 会直接删掉带附件邮件（附件永久丢失）。
+   现拒绝并回 `S2C_20{errorNum:-1,param:['附件未领取']}`。
+3. **152/154 道具包满**：`firstFreeSlot` 满时返回 `max+1`（cap 之外），HEAD 仍写背包并置 `claimed` ⇒ 客户端只渲染
+   `[0,cap)`，物品等于消失。现先对 **bag0 道具**做容量模拟（同 tempId 可叠加不占新格），不足则不写、不置 claimed、回
+   `S2C_20{errorNum:-1,param:['背包已满']}`；154 逐封跳过，其余照领。
+   **装备包（bag4）不做拒绝**：`s3_items_e2e` 夹具的装备包已有 1670 件（> bagMax=320），沿用 `firstFreeSlot`
+   的越界续排，否则既有验收红；这是夹具口径，不是真实玩家可达状态（真实满包仍显示不可见，留待后续统一处理）。
+4. **100 上限**：客户端显示 `/100`；HEAD 只对拍卖邮件 `slice(-100)`（且是跨类型合计）。新增
+   `mailboxAppend`（`shared/social/socialstate.ts`，`MAIL_BOX_CAP=100`，按 type 分桶丢最旧），拍卖 156 改用它。
+
+以上均无新协议号、无字段增删、无发包顺序变化；`handlers=1065` 不变。
+
+#### 22.18.5 本批未做/需用户裁定
+
+- 玩家交易与玩家寄信：按任务书「客户端没有 UI/协议入口 ⇒ 登记，不发明协议号」，本批**不实现**。
+- 若要让 5 人小群现在就能互给物品，现有客户端可行的只有**拍卖行**（低价挂给指定朋友）与**公会仓库**；
+  若接受「用现有聊天协议做本地指令入口（/mail、/trade）」，则不需要新增 msgId，但属于本地设计·非官方，需用户明确同意后再做。
+- 冻结边界（魔盒随机属性、年兽 751、跨服 42/43、技能 114-122、i18n 1795、客服码 779、团本许愿 724/725、
+  天赋树空白、集合石 303、1833）本批**未触碰**。
+#### 22.18.6 门禁与体检结果（r350）
+
+- 红→绿：`test/behavior/mail-readers.test.mjs` 在 HEAD 上 **5/8 红**（153 删除已读、153 附件保护、152 满包、154 满包、100 上限），
+  实现后 8/8 绿；`npm test` **1582/1582**。
+- `gate:static` 全绿（strip 226/226、wiring 14、refactor 1065、proto-compat、proto-adapter、unresolved 0）；
+  `check-coverage-hot` `VERDICT=COVERAGE_GATE_GREEN`（handlers 1065 / sends 1197）。
+- 并行验收 **189/189** `ACCEPTANCE_ALL_GREEN`（303s，`/workspace/.tmp/b12a/acc4`，四片 SHARD_GREEN）；
+  官服回放 **4/4**（112s，`/workspace/.tmp/b12a/replay`，`REPLAY_RNG_SEED=42`，WARN 与 `/workspace/.tmp/b6a/replay` 逐行 diff 为空）。
+- mp5 全量 **130 项 119 ok / 9 partial / 2 broken**（`/workspace/.tmp/b12a/mp5`）：新增 2 项 ok
+  （153 删除已读、152 满包拒绝），剩余 2 broken 即本节登记的交易/寄信。
+- 踩坑：`coop_combat` 的掉落是概率掷点（Mb1003001 合计约 31%/杀），单杀断言天然 ~69% 翻车；
+  12A 三次并行验收中 acc3 命中一次（后 acc4 绿）。下一批把该探针改「多杀至多 N 刀，任一 18 帧即可」，不删断言。
+

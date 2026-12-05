@@ -6,18 +6,18 @@
 
 | 项 | 值 | 更新于 |
 |---|---|---|
-| HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r349 Batch 11C |
+| HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r350 Batch 12A |
 | 本地服 `index.ts` 行数 | **3,114**（r344 Batch 9G：`ts()` 下沉 `core/time.ts` 后 +1 行；9G S7 五组纯类型与 9H S8 四组窄接口都只动类型，index 不变）；`core/proto-adapter.ts` **86** 行；`core/deps.ts` 136 行 / **46** 字段；新增 `core/combat-consts.ts` 55 行、`core/spawn-official.ts` 36 行、`modules/shared/fuben/copyview.ts` 86 行；`modules/shared/auth/loginbatch.ts` 439 行 | r344 Batch 9H |
 | 模块化进度 | **14 / 14 模块已搬（1065 / 1065 handler，100%）**；`index.ts` 旧 handlers 表已删除，全量走 router；r331–r335 全部入口目录化：**14/14 模块 = `modules/<名>/index.ts`**（r332 `activity/ recharge_gift/`，r334 `social/ skill_talent/ shop/ guild/ fuben_room/`，r335 `bag_equip/ blacksmith/ misc/ task/ combat_scene/ gm/ auth/`）；r336 根目录归位：新增 `core/`（15 个基础设施）+ `shared/`（+24）+ 各域目录（+41），**根目录 `.ts` 82 → 2**；r337 `shared/` 按主题拆 **13** 个子目录（r344 新增 `auth/` → **14**），**`shared/` 根 `.ts` 52 → 0** | r337 Batch 6G |
 | 源码布局 | `modules/<域>/index.ts` + 同域逻辑文件：`guild/`（+zhantuan）、`fuben_room/`、`tbc/`、`arena/`、`hex/`、`tuoguan/`、`activity/`（+signin/qiriqiandao/platformactivities/haiwaiactive/halfyear…）、`recharge_gift/`（+timegift/zhanling/newyearactivity）、`shop/`（+hecheng/leichong/auction…）、`social/`、`skill_talent/`（+partner/yongbing/jobskin/skillcd…）、`bag_equip/`（+fuwen/waiguan/huanhua/qshuanhua）、`blacksmith/`（+forge/decompose/upgrade/huozhan）、`gm/`（+starup）、`misc/`（+herojiyuan）、`shared/`（r337 起按主题分 13 个子目录、r344 新增 `auth/` → **14**、子目录内无 `index.ts`：`activity/`22 `recharge/`5 `combat/`4 `task/`4 `misc/`4 `equip/`3 `room/`2 `mount/`2 `fuben/`2 `guild/`1 `social/`1 `shop/`1 `partner/`1 `auth/`1）；`core/`（r336 新增：attrs/deps/router/types + proto/store/items/maps/monsters/drops/equiprandom/progress/bagslot/scene/multiplayer/playerview/frame/resproxy/savefix）；`server/src` 根 `.ts` **1**（仅 `index.ts`，r348 Batch 11B 删掉孤儿 `teamfbactivity.ts`；r336 前 82、r334 前 124、r332 前 149、r331 前 165、r330 前 193） | r336 Batch 6E |
-| 覆盖率 | C2S 1002/1007（99.5%）、S2C 822/846（97.2%），handlers 1065 / sends 1201 | r329（数值未变） |
-| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r349 Batch 11C 并行关口实跑，日志 `/workspace/.tmp/b11c/acc5`，wall 302s / 4 分片，四片均 `SHARD_GREEN`） | r349 Batch 11C |
-| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（r349 Batch 11C 并行 wall 111s，日志 `/workspace/.tmp/b11c/replay2`）。`REPLAY_RNG_SEED=42`：四个 profile 的 WARN 行与 `/workspace/.tmp/b6a/replay` **逐行 diff 为空**（md5 4d338fe9/4d338fe9/6e4d3c80/549eceef） | r349 Batch 11C |
-| 单元测试 | `npm test`（Node 24 内置 `node:test`）**1574/1574**，16 个 `test/unit/*.test.mjs` + **17** 个 `test/behavior/*.test.mjs` + 1 个 `test/smoke/*.test.mjs`；干净树（无 `server/data`）**347 pass / 36 skip / 0 fail**（r349 11C 后）；CI 同款。r349 Batch 11C 新增 8 个行为测试（310/312 ack、拍卖 161/162/169、公会 rank、273 周界、951/1831 字段、1073 失败应答、竞技场防守次数、f1001 结算路径） | r349 Batch 11C |
+| 覆盖率 | C2S 1002/1007（99.5%）、S2C 822/846（97.2%），handlers 1065 / sends 1197（r350 `check-coverage-hot` 实测；旧表记 1201 为历史口径） | r350 Batch 12A |
+| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r350 Batch 12A 并行关口实跑，日志 `/workspace/.tmp/b12a/acc4`，wall 303s / 4 分片，四片均 `SHARD_GREEN`） | r350 Batch 12A |
+| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（r350 Batch 12A 并行 wall 112s，日志 `/workspace/.tmp/b12a/replay`）。`REPLAY_RNG_SEED=42`：四个 profile 的 WARN 行与 `/workspace/.tmp/b6a/replay` **逐行 diff 为空**（2/2/6/2 行） | r350 Batch 12A |
+| 单元测试 | `npm test`（Node 24 内置 `node:test`）**1582/1582**，16 个 `test/unit/*.test.mjs` + **18** 个 `test/behavior/*.test.mjs` + 1 个 `test/smoke/*.test.mjs`；干净树（无 `server/data`）跳过带 HAS_DATA 的用例；CI 同款。r350 Batch 12A 新增 `mail-readers.test.mjs` 8 例（153 删除已读/附件保护、152/154 满包、151 列表、100 上限） | r350 Batch 12A |
 | 未实现唯一号 | 25（其中硬阻塞 20，C 类无行为 5） | r323 基线 |
 | P5 进展 | **P5-1 / P5-2 G1 / P5-3 / P5-4 / P5-5 / P5-6(S7) / S8 已完成**：9F S5 副本房间 18 + S6 战斗场景 16（deps 80→46）；9G **S7 域接口纯类型拆分 5 组**（§22.13）+ 漏引用静态门禁；9H **S8 窄接口 4 组**（14 个模块入口全部改为本地 `Pick<ServerDeps,…>`，`deps: ServerDeps` 残留 0，编译产物 227/227 逐字节一致，§22.14）。**P5-4 全部收官**；P5-2 的 G2（handler 体内 394 处）/ G3–G5 待用户裁定 | r344 Batch 9H |
 | 写盘采样 | `STORE_STATS=1` 并行验收 **189/189**（`/workspace/.tmp/b9c/acc-stats`）：save 575 / flush 215（1.82 /s、0.68 /s），平均 **248,221 B/次**，flush 加权平均 **18.91 ms** / p95 最高 56.49 ms / max **102.42 ms**；fail=0 | r343 Batch 9C |
-| 5 人可玩性体检 | **128 项：117 ok / 9 partial / 2 broken**（r349 Batch 11C 复跑；11A 为 106/9/13）。剩余 2 broken = 玩家间交易 / 玩家寄信（明确下一批）。已修：310/312 ack、拍卖 161 越权 + 162 卖家入账/156/169、公会 251/238/249 rank、273 周界口径、f1001 结算配表、951/1831 字段丢弃、1073 失败应答、竞技场防守扣次数。脚本 `tools/mp5/`，报告 `docs/mp5-playability.md`，产物 `/workspace/.tmp/b11c/mp5-final/`。189 项里真多人交互仅 **36** 项（最多 2 个登录号） | r349 Batch 11C |
+| 5 人可玩性体检 | **130 项：119 ok / 9 partial / 2 broken**（r350 Batch 12A 复跑；11C 为 128/117/9/2）。剩余 2 broken = 玩家间交易 / 玩家寄信——**1.0.486 客户端无 UI/协议入口，按任务书登记不发明协议号**（plan §22.18）。12A 新增 2 项 ok：153 删除已读、152 满包拒绝（附 600 格）。脚本 `tools/mp5/`，报告 `docs/mp5-playability.md`，产物 `/workspace/.tmp/b12a/mp5/`。189 项里真多人交互仅 **36** 项（最多 2 个登录号） | r350 Batch 12A |
 
 ## 2. 门禁基线（这几项绿 = 重构健康）
 
@@ -30,7 +30,7 @@
 | 拆分清单 | `node tools/check-refactor-map.mjs` | `REFACTOR_MAP_OK handlers=1065 modules=14` |
 | 协议兼容 | `node tools/check-proto-compat-full.mjs` | `PROTO_COMPAT_FULL_OK blocked_signals=0` |
 | 协议适配层 | `node tools/check-proto-adapter.mjs` | `VERDICT=PROTO_ADAPTER_OK`（r348 单表口径：HOT 表项 1298 / 字段 2596 / flow 11 / `ISHOT_RATCHET direct=0 baseline=0`） |
-| 单元测试 | `npm test`（Node 24 内置 `node:test`）**1574/1574**，16 个 `test/unit/*.test.mjs` + **17** 个 `test/behavior/*.test.mjs` + 1 个 `test/smoke/*.test.mjs`；干净树（无 `server/data`）**347 pass / 36 skip / 0 fail**（r349 11C 后）；CI 同款。r349 Batch 11C 新增 8 个行为测试（310/312 ack、拍卖 161/162/169、公会 rank、273 周界、951/1831 字段、1073 失败应答、竞技场防守次数、f1001 结算路径） | r349 Batch 11C |
+| 单元测试 | `npm test`（Node 24 内置 `node:test`）**1582/1582**，16 个 `test/unit/*.test.mjs` + **18** 个 `test/behavior/*.test.mjs` + 1 个 `test/smoke/*.test.mjs`；干净树（无 `server/data`）跳过带 HAS_DATA 的用例；CI 同款。r350 Batch 12A 新增 `mail-readers.test.mjs` 8 例（153 删除已读/附件保护、152/154 满包、151 列表、100 上限） | r350 Batch 12A |
 | 全 handler 冒烟（r346 10B 加强） | `node --test test/smoke/handlers.test.mjs`（或随 `npm test`） | **1069 用例绿**：1065 号 × 4 载荷变体（defaults/common/sparse/boundary，4260 次调用）零崩溃 + 帧可编码/解码回读 + 源码表/router 一一对应 + `MODULE_REGISTRY` 对账；`PROTO_DROP_AUDIT` 冻结清单（noResp 310/312 + fieldDrops 951/1831，新增即红）；89/997 走真实值路径；干净树 4 skip；单文件 18.1s；`npm test` +8.1s |
 | 负数/空帧 | `check-negcode-empty` / `check-empty-payload` | 56/56（r340 收窄为号集合+负向，正向交行为版）、20/20 |
 | 全量联机 | `bash tools/acceptance.sh`（`RELAY_URL=ws://127.0.0.1:9100`）；并行 `LOG_DIR=… bash tools/acceptance-parallel.sh`（4 分片） | 189/189；串行 wall 1175s / **并行 wall 314–316s**（r333 6P 对照实测，逐项一致） |
@@ -153,3 +153,10 @@ REPLAY_LOG_DIR=/workspace/.tmp/replay bash tools/run-official-replay-all.sh
 - mp5 体检：**128 项 117 ok / 9 partial / 2 broken**（11A 106/9/13）。剩余 2 broken = 玩家间交易/寄信（下一批）。
 - 竞技场 8 项 partial 逐项登记（客户端限制/中改）见 `docs/mp5-playability.md` §2.8。
 - 取证教训（plan §22.17.1）：官服帧头 `@8` 是 uuid 回显位不是 msgId，抓包统计别把心跳 uuid 当协议号。
+## 12A Batch（r350）小记
+
+- **任务 0 结论（plan §22.18）**：1.0.486 客户端**没有**玩家交易 UI/C2S（`PlayerMenu.Trade` 只是枚举，`doMenu` 空实现、无任何 `btn_tab` 引用；两版 msgmap trade=0、gamepb 无 Trade/Deal 类型；四样本 0 帧）；邮件是**只读收件箱**（151/152/153/154/155 + 156 推送，无收件人/标题/附件输入；`GetMail/InfoMail` 是无映射死类型）。按任务书「客户端没有 UI/协议入口 ⇒ 登记，不发明协议号」，交易与玩家寄信**冻结登记**，未新增 msgId、未改 proto。
+- **S1 `4a87b88`**：邮件读侧按客户端契约修正 4 处——153 `strValue="-1"` 删除已读、153 拒绝删未领附件、152/154 道具包满回 S2C_20（不写越界格/不置 claimed）、`mailboxAppend` 按 type 100 上限（客户端 `count/100`）。新增 `test/behavior/mail-readers.test.mjs` 8 例（HEAD 红 5/8）。
+- 门禁：`gate:static` 全绿；`npm test` **1582/1582**；并行验收 **189/189**（303s，`/workspace/.tmp/b12a/acc4`）；回放 **4/4**（112s，`/workspace/.tmp/b12a/replay`，WARN 与 b6a 逐行一致）；启动烟测 `listening`。
+- mp5：**130 项 119 ok / 9 partial / 2 broken**（s7 新增 2 项 ok；剩 2 broken 为客户端无入口的交易/寄信）。
+- 已知坑：`coop_combat` 的掉落是概率掷点（Mb1003001 合计约 31%/杀），单杀断言天然 ~69% 翻车；本批三次验收中遇到 1 次，复跑绿，**下一批应把该探针改成多杀重试**（未在本批改探针）。
