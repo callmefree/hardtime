@@ -26,7 +26,7 @@ ck('S2C_11 key32 speed = 官服 30.0', kv(32) === '30.0');
 // ── 差异 5：刷怪 ──
 const idx = read('server/src/index.ts');
 const pts = JSON.parse(read('server/data/official-points.json')).maps;
-ck('官方点位优先于 spawns.json', idx.includes('const op = OFFICIAL_POINTS[mid] ?? [];') && !idx.includes('const op = pts.length ? [] : (OFFICIAL_POINTS[mid] ?? []);'));
+ck('官方点位优先于 spawns.json（官服实例点位仍优先于推荐点位）', idx.includes('const op = officialInstances ? [] : (OFFICIAL_POINTS[mid] ?? []);') && !idx.includes('const op = pts.length ? [] : (OFFICIAL_POINTS[mid] ?? []);'));
 ck('m1001 官方 6 点位含任务所需 Mb1001001', (pts.m1001 ?? []).length === 6 && (pts.m1001 ?? []).some((p) => p.tId === 'Mb1001001'));
 ck('野外图官方点位数量大于旧 6 点', (pts.m1006 ?? []).length > 6 && (pts.m1025 ?? []).length > 0);
 
