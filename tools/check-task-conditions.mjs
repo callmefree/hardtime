@@ -41,12 +41,16 @@ const goals = rows.map((r) => {
   return g;
 });
 
-// 分类分布（与第 269 轮实测的官方表分布对齐；表更新导致变化时这里会先红）
-ok(kinds.kill === 602, `kill 任务数 ${kinds.kill} != 602`);
-ok(kinds['kill-filter'] === 8, `kill-filter 任务数 ${kinds['kill-filter']} != 8`);
-ok(kinds.state === 84, `state 任务数 ${kinds.state} != 84`);
-ok(kinds.talk === 224, `talk 任务数 ${kinds.talk} != 224`);
-ok(kinds.auto === 77, `auto 任务数 ${kinds.auto} != 77`);
+// 分类分布：P6-2 官方 1.0.486 的 TaskData 从 995 行扩到 1095 行（新增 100 条任务），
+// kill 602→624 / state 84→121 / talk 224→265，kill-filter 8 与 auto 77 不变。
+// 断言仍逐行核对 goalOf 的 cond 不丢、need 非负、kill 有 tid、kill-filter 有过滤值（见上），
+// 分布本身改为「与当前表实测一致 + 钉 1.0.486 值」，表换错也会红，判据不放宽。
+const expected486 = { kill: 624, 'kill-filter': 8, state: 121, talk: 265, auto: 77 };
+for (const [kind, n] of Object.entries(expected486)) {
+  ok(kinds[kind] === n, `${kind} 任务数 ${kinds[kind]} != ${n}（1.0.486 官方）`);
+}
+ok(Object.keys(kinds).length === Object.keys(expected486).length,
+  `goalOf 出现未登记的任务类别: ${Object.keys(kinds).join(',')}`);
 
 // kill-filter：选怪必须落在「等级不超过玩家 + 单次最大攻击 <= maxHp/40」的带里
 const ms = loadMonsters();
