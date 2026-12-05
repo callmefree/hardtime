@@ -27,8 +27,10 @@ services:
       GM_ACCS: "${GM_ACCS:-}"
       # D3：留空=局域网自由建号；非空=仅放行白名单 accId
       ALLOW_ACC: "${ALLOW_ACC:-}"
-      # D4：新号默认跳过剧情（plotDone=2）
-      NEW_ROLE_SKIP_PLOT: "1"
+      # r357 Batch 15A：新号默认播官服开场剧情（S2C_3.lookPlot=1 → PlotMainUI）。
+      # 旧值 "1" 是 v0.1 为了自动化跳过用的；真机反馈「登录没有官服的新手剧情」即由此而来。
+      # 回放/验收脚本会在自己起服时显式设 NEW_ROLE_SKIP_PLOT=1（check-v01-guards.mjs），不受此处影响。
+      NEW_ROLE_SKIP_PLOT: "0"
       NEW_ROLE_STARTER_KIT: "1"
       NEWBIE_SHIELD: "1"
       # 验收/离线：禁止回源官方 CDN，缺资源直接 404（S2 实现）

@@ -42,6 +42,13 @@ ANCHOR_PUBLIC = 'e.includes("192.168")?L.enterScene(v.main):L.enterScene(v.hot)'
 ANCHOR_ACCOUNT = 'S.isNotEmpty(t)?this.txtAccount.string=t:this.txtAccount.string=""'
 ANCHOR_ONLOAD = 'onLoad(){I.init(),this.btnLogin=this.node.getChildByName("btnLogin").getComponent(o),this.lbError.node.active=!1;'
 ANCHOR_ROLE = 'enterRoleDlg(){l.selectedRoleList.length>0?n.instance.showDlg(c.HomeEnterDlg):n.instance.showDlg(c.CreateRolesDlg)}'
+# r357 Batch 15A（P0）：切角色走的是 relogin 场景，而 Relogin.ts 在 native 下**强制**跳 hot-update
+# （热更新页）。热更页用 PlatformManager.getHotConfigUrl() 拼版本接口 URL，Patch F 又把
+# isLocalTest() 钉成 true ⇒ URL 带 `pid=xgametest`（官方不存在的 pid）⇒ success:false ⇒ 弹
+# SCRIPTFANYI000831「获取数据失败」（真机切角色即报这句）。这里把 relogin 落回 main 场景。
+# 依据：client-hot/Relogin.ts `let e=o.main;t.isNative&&(e=o.hot),i.enterScene(e)`，
+#      o.hot 在整包内仅此 1 处引用；cc.config.json 里 main/relogin/hot-update 三个场景都在，不会黑屏。
+ANCHOR_RELOGIN = 'let e=o.main;t.isNative&&(e=o.hot),i.enterScene(e)'
 ANCHOR_ITEM_INIT = 'initItemInfo(t){this.itemsInfo[t.weidu]=new Array(k.getCountByIndexX(t.weidu)),t.items.forEach((t=>{this.setItemInfo(t.currIndexX,t.currIndexY,t)}))'
 ANCHOR_ITEM_ROLE = '2==this.weidu?t.equipList=D.getItemsInfo(this.weidu)'
 ANCHOR_ITEM_ROLE_Y = '2==this.weidu?t.equipList=y.getItemsInfo(this.weidu)'
@@ -98,6 +105,9 @@ def apply_extra(hotfix_dir: Path, account: str, auto_enter: bool, debug_items: b
         rep(ANCHOR_ROLE, 'enterRoleDlg(){if(l.selectedRoleList.length>0){'
             'l.selectedRoleId=l.selectedRoleList[0].id,this.login()}else n.instance.showDlg(c.CreateRolesDlg)}',
             'Patch K (auto first role)')
+    # R：切角色（GameUtils.selectRole → enterScene(relogin)）不再跳热更新页，直接回 main。
+    #    与 auto_enter 无关（手动点「切换角色」同样走 relogin），所以无条件打。
+    rep(ANCHOR_RELOGIN, 'let e=o.main;t.isNative&&(e=o.main),i.enterScene(e)', 'Patch R (relogin -> main)')
     if debug_items:
         rep(ANCHOR_ITEM_INIT, 'initItemInfo(t){console.log("[V01DBG] init bag",t.weidu,"n",t.items.length,t.items.slice(0,4).map(x=>x.tempId+":"+x.currIndexX+","+x.currIndexY)),this.itemsInfo[t.weidu]=new Array(k.getCountByIndexX(t.weidu)),t.items.forEach((t=>{this.setItemInfo(t.currIndexX,t.currIndexY,t)}))', 'Patch DBG items')
         rep(ANCHOR_ITEM_ROLE, '2==this.weidu?(console.log("[V01DBG] role weidu",this.weidu,"eq2",(D.getItemsInfo(2)||[]).filter(Boolean).length),t.equipList=D.getItemsInfo(this.weidu))', 'Patch DBG role')

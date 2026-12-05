@@ -15,7 +15,11 @@
   2) Patch B (跳过 HD SDK init):        不触发 HDMainDialogFragmentActivity 弹窗吞触摸
   3) Patch C (本地 CDN 根):             O.cdnUrl → --cdn（默认 http://192.168.1.36:9100/）
   4) Patch D (MyLog 进图标记):          MyLog.ts 段内 FORCE_SHOW=!1 → !0，logcat 可观测
-  5) Patch E (引导遮罩短路):            GuideManager.showGuideView 注入 globalThis.__HT_GUIDE 短路
+  5) Patch E (引导遮罩开关):            GuideManager.showGuideView 注入 globalThis.__HT_GUIDE 开关。
+     r357 Batch 15A 翻转默认值：**默认放行引导**（旧版 `if(!globalThis.__HT_GUIDE)return;`
+     等于把 `GuideManager.doAction` 里唯一的 `showGuideView` 出口整条掐断 ⇒ 新号看不到
+     官服那段「welcome → firsttask → firstskill」引导，也就是「引导教第一个技能」没了）。
+     需要静默时在客户端置 `globalThis.__HT_GUIDE=!1`。
   6) Patch F (isLocalTest 恒真):        GM 入口可见、切服/重登回 LoginTest
   7) Patch G (LoginTest 默认参数预填):  txtPar 为空时自动预填 --server（默认 192.168.1.36:9100&tok&xgame&1）
 
@@ -48,7 +52,7 @@ ANCHOR_B = 'T.init()&&this.initView(),'
 REPL_B = 'this.nativeInited(),' + ' ' * 4
 ANCHOR_C = 'O.cdnUrl="http://192.168.5.77/Azeroth/Game/subres/"'
 ANCHOR_GUIDE = 'showGuideView(e,t=!0,i=null){const s=c.getData(v.GuideData2,e);'
-REPL_GUIDE = 'showGuideView(e,t=!0,i=null){if(!globalThis.__HT_GUIDE)return;const s=c.getData(v.GuideData2,e);'
+REPL_GUIDE = 'showGuideView(e,t=!0,i=null){if(globalThis.__HT_GUIDE===!1)return;const s=c.getData(v.GuideData2,e);'
 ANCHOR_ISLOCAL = 'static isLocalTest(){return o.isNative||O.isMiniGame()?O._isLocalTest:O._isLocalTest||s}'
 REPL_ISLOCAL = 'static isLocalTest(){return!0}'
 ANCHOR_TXTPAR = 'S.isNotEmpty(t)?this.txtAccount.string=t:this.txtAccount.string="",'
