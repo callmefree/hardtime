@@ -6,10 +6,10 @@ VERIFY_FILES = [
     ROOT + '/verify.sh',
     '/workspace/hardtime/tools/hotpatch-verify.sh',
 ]
-BASE_MD5 = '6ade9a4b07f993932999ed00fe6f1d85'
+BASE_MD5 = '6c83ee6121b435d7813dea5e5e08ed44'
 
 base = open(ROOT + '/backup/index.js', 'rb').read()
-assert len(base) == 9827756, 'BASE_SIZE_MISMATCH ' + str(len(base))
+assert len(base) == 9958722, 'BASE_SIZE_MISMATCH ' + str(len(base))
 assert hashlib.md5(base).hexdigest() == BASE_MD5, 'BASE_MD5_MISMATCH'
 
 # 双标记尾部（追加在官方 bundle 最末尾，顶层立即执行）：
@@ -35,15 +35,15 @@ key = b'"assets/script/index.js"'
 pos = man.find(key); assert pos >= 0, 'MANIFEST_KEY_NOT_FOUND'
 end = man.find(b'}', pos); assert end > pos
 seg = man[pos:end+1]
-assert BASE_MD5.encode() in seg and b'9827756' in seg, 'MANIFEST_SEG_MISMATCH'
-seg2 = seg.replace(BASE_MD5.encode(), new_md5.encode()).replace(b'9827756', str(new_size).encode())
+assert BASE_MD5.encode() in seg and b'9958722' in seg, 'MANIFEST_SEG_MISMATCH'
+seg2 = seg.replace(BASE_MD5.encode(), new_md5.encode()).replace(b'9958722', str(new_size).encode())
 man2 = man[:pos] + seg2 + man[end+1:]
 open(ROOT + '/patch/project.manifest', 'wb').write(man2)
 
 # 产物自校验（字节级）
 assert open(ROOT + '/patch/index.js', 'rb').read()[:len(base)] == base, 'BODY_CHANGED'
 j = json.loads(man2)
-assert j['version'] == '1.0.482', 'VERSION_CHANGED'
+assert j['version'] == '1.0.486', 'VERSION_CHANGED'
 assert j['assets']['assets/script/index.js'] == {
     'md5': new_md5, 'size': new_size, 'downloadState': 2
 }, 'MANIFEST_ENTRY_MISMATCH'

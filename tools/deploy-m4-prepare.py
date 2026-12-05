@@ -12,8 +12,8 @@ DEPLOY = _ENV('DELIVER_DEPLOY') or _ROOT + '/hotpatch-m4-deploy'
 TOOLS_M4 = _ENV('DELIVER_TOOLS_M4') or _ROOT + '/hotpatch-m4-tools'
 TEMPLATE = BASE + '/tools/hotpatch-verify.sh'
 CONSTANTS = _ENV('DELIVER_CONSTANTS') or _ROOT + '/hotpatch-m4/constants.txt'
-BASE_JS_MD5 = '6ade9a4b07f993932999ed00fe6f1d85'
-BASE_MAN_MD5 = '3c6fa5c0157ad8087b32d30f48538a6b'
+BASE_JS_MD5 = '6c83ee6121b435d7813dea5e5e08ed44'
+BASE_MAN_MD5 = 'ff230bc4ad3c53614ebe6cf2a5f8eef0'
 MARK = 'patched index.js loaded OK'
 def md5(p):
     return hashlib.md5(open(p, 'rb').read()).hexdigest()
@@ -39,7 +39,7 @@ off_js = OFFICIAL + '/index.js'
 off_man = OFFICIAL + '/project.manifest'
 assert md5(off_js) == BASE_JS_MD5, 'BACKUP_JS_MD5_MISMATCH'
 assert md5(off_man) == BASE_MAN_MD5, 'BACKUP_MAN_MD5_MISMATCH'
-assert os.path.getsize(off_js) == 9827756, 'BACKUP_JS_SIZE_MISMATCH'
+assert os.path.getsize(off_js) == 9958722, 'BACKUP_JS_SIZE_MISMATCH'
 for sub in ['patch', 'backup']:
     os.makedirs(DEPLOY + '/' + sub, exist_ok=True)
 os.makedirs(TOOLS_M4, exist_ok=True)

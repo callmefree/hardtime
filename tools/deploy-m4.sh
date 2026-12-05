@@ -34,8 +34,8 @@ DR_DEV=$DEV
 J0=$(dr_shell md5sum $D/assets/script/index.js 2>/dev/null | awk '{print $1}' | tail -1)
 M0=$(dr_shell md5sum $D/project.manifest 2>/dev/null | awk '{print $1}' | tail -1)
 echo DEVICE_PRECHECK_js=$J0 man=$M0
-[ $J0 = 6ade9a4b07f993932999ed00fe6f1d85 ] || { echo ABORT_device_not_on_official_baseline; exit 2; }
-[ $M0 = 3c6fa5c0157ad8087b32d30f48538a6b ] || { echo ABORT_manifest_not_on_official_baseline; exit 2; }
+[ $J0 = 6c83ee6121b435d7813dea5e5e08ed44 ] || { echo ABORT_device_not_on_official_baseline; exit 2; }
+[ $M0 = ff230bc4ad3c53614ebe6cf2a5f8eef0 ] || { echo ABORT_manifest_not_on_official_baseline; exit 2; }
 echo DEPLOY_device_mode=$MODE ROOT=$DEPLOY
 if [ -n $MODE ]; then
   exec bash $DEPLOY/verify-m4.sh $MODE

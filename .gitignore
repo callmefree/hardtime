@@ -7,6 +7,7 @@ build/signed/
 captures/*.jsonl
 docs/.tmp/
 server/data/
+backups/
 backups/**/gamecaches/
 backups/**/ext-files/
 backups/**/shared_prefs/

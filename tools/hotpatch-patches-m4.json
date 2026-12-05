@@ -1,15 +1,15 @@
 {
   "schema": 1,
-  "note": "M4 本地服重定向补丁集：M1 双通道标记 + 引导短路，加 P2 强制本地登录界面 / P3 钉死登录 ip / P4 钉死底层 WebSocket 地址。append 补丁必须最后。基线为官方 1.0.482 热更 1423 模块包。",
+  "note": "M4 本地服重定向补丁集：M1 双通道标记 + 引导短路，加 P2 强制本地登录界面 / P3 钉死登录 ip / P4 钉死底层 WebSocket 地址。append 补丁必须最后。基线为官方 1.0.486 热更 1423 模块包。",
   "src_expect": {
     "assets/script/index.js": {
-      "size": 9827756,
-      "md5": "6ade9a4b07f993932999ed00fe6f1d85"
+      "size": 9958722,
+      "md5": "6c83ee6121b435d7813dea5e5e08ed44"
     },
     "project.manifest": {
-      "size": 409063,
-      "md5": "3c6fa5c0157ad8087b32d30f48538a6b",
-      "version": "1.0.482"
+      "size": 416139,
+      "md5": "ff230bc4ad3c53614ebe6cf2a5f8eef0",
+      "version": "1.0.486"
     }
   },
   "patches": [

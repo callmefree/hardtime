@@ -151,8 +151,8 @@ def build(src, spec, outdir):
     restored = set_manifest_index(outm, old_md5, old_size)[0]
     if restored != m:
         abort("7.no_cdn", "manifest has changes outside index.js md5/size window")
-    if b"1.0.482" not in outm:
-        abort("7.no_cdn", "version 1.0.482 missing/changed")
+    if b"1.0.486" not in outm:
+        abort("7.no_cdn", "version 1.0.486 missing/changed")
     if Q + b"downloadState" + Q not in win:
         abort("7.no_cdn", "downloadState key missing in window")
     out2, _ = apply(b, spec)
@@ -178,7 +178,7 @@ def build(src, spec, outdir):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--src", default="backups/cache-20261114-after/update_res")
+    ap.add_argument("--src", default="backups/official-full-20261123/files/update_res")
     ap.add_argument("--out", default="/workspace/.tmp/m1-build/update_res")
     ap.add_argument("--patches", default="tools/hotpatch-patches.json")
     ap.add_argument("--check-only", action="store_true")

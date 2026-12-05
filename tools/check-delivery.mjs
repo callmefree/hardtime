@@ -22,7 +22,7 @@ import path from 'node:path';
 
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const SPEC = 'tools/hotpatch-patches-m4.json';
-const BASE_DIR = 'backups/cache-20261114-after/update_res';
+const BASE_DIR = 'backups/official-full-20261123/files/update_res';
 const BUNDLE_SCRIPT = 'tools/realdevice/rd-build-bundle.mjs';
 
 const checks = [];
@@ -78,7 +78,7 @@ const bundleSrc = existsSync(path.join(REPO, BUNDLE_SCRIPT)) ? readFileSync(path
 const BUNDLE_ANCHORS = [
   ['AIManager 段', 'chunks:///_virtual/AIManager.ts'],
   ['MyLog 段', 'chunks:///_virtual/MyLog.ts'],
-  ['AIManager 守卫点', 'p.player.node.on('],
+  ['AIManager 守卫点', 'd.player.node.on('],
   ['FORCE_SHOW 开关', 'FORCE_SHOW=!1'],
   ['出厂 CDN 域名', 'http://192.168.5.77/Azeroth/Game/subres/'],
 ];

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 第 3 项「热更补丁路线」真机验证 —— 审批通过后执行。
-# 用法: bash verify.sh          # 取证后用 backup/ 恢复设备到官方 1.0.482 原状（推荐）
+# 用法: bash verify.sh          # 取证后用 backup/ 恢复设备到官方 1.0.486 原状（推荐）
 #       bash verify.sh --keep   # 取证后保留补丁版
 # 全程不改 APK、不改 jsb.sqlite、不抬高 version / lastupdatever（不触发 fixGame）。
 set -Eeuo pipefail
@@ -17,8 +17,8 @@ MARK='patched index.js loaded OK'
 
 PATCH_MD5=8e287811c8d89310dcc81bd242fffa26
 PATCH_SIZE=9828029
-BASE_JS_MD5=6ade9a4b07f993932999ed00fe6f1d85
-BASE_MAN_MD5=3c6fa5c0157ad8087b32d30f48538a6b
+BASE_JS_MD5=6c83ee6121b435d7813dea5e5e08ed44
+BASE_MAN_MD5=ff230bc4ad3c53614ebe6cf2a5f8eef0
 
 KEEP_ARG=''
 if [ $# -gt 0 ]; then KEEP_ARG=$1; fi

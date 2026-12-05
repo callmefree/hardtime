@@ -179,7 +179,7 @@ def render(ext, old_map, new_map, d, coverage, anti_fool, a, hot_types, changed_
     L = []
     A = L.append
 
-    A("# 热更包 1.0.482 消息号表比对（APK 226/303 → 热更 727/1064）")
+    A("# 热更包 1.0.486 消息号表比对（APK 226/303 → 热更 727/1064）")
     A("")
     A(f"> 由 {q('python3 tools/extract_msgmap.py')} 生成。机器可读产物：{q('proto/hot/msgmap.json')}（热更新表）、{q('proto/hot/msgmap-diff.json')}（完整差异与断言）。")
     A(f"> 配套 schema：{q('proto/hot/gamepb.proto')} / {q('proto/hot/schema.json')} 由 {q('tools/gen_proto.mjs')} 指向热更 bundle 反生成。")
@@ -210,7 +210,7 @@ def render(ext, old_map, new_map, d, coverage, anti_fool, a, hot_types, changed_
     A(fence("bash"))
     A("cd /workspace/hardtime")
     A("# 1) 先用现有 tools/gen_proto.mjs 反生成热更 schema（不覆盖 APK 版）")
-    A("GAME_BUNDLE=backups/cache-20261114-after/update_res/assets/script/index.js node tools/gen_proto.mjs proto/hot")
+    A("GAME_BUNDLE=backups/official-full-20261123/files/update_res/assets/script/index.js node tools/gen_proto.mjs proto/hot")
     A("# 2) 抽取新 msgmap + 差异 + 本报告")
     A("python3 tools/extract_msgmap.py")
     A(fence())

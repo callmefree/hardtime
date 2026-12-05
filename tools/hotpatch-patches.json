@@ -3,13 +3,13 @@
   "note": "M1 最小补丁集：双通道执行标记（append，须为最后一条）+ 引导补丁 6 重写（replace，按热更 1423 模块包新代码定位）。",
   "src_expect": {
     "assets/script/index.js": {
-      "size": 9827756,
-      "md5": "6ade9a4b07f993932999ed00fe6f1d85"
+      "size": 9958722,
+      "md5": "6c83ee6121b435d7813dea5e5e08ed44"
     },
     "project.manifest": {
-      "size": 409063,
-      "md5": "3c6fa5c0157ad8087b32d30f48538a6b",
-      "version": "1.0.482"
+      "size": 416139,
+      "md5": "ff230bc4ad3c53614ebe6cf2a5f8eef0",
+      "version": "1.0.486"
     }
   },
   "patches": [

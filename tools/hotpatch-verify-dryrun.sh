@@ -69,8 +69,8 @@ MOCK
 chmod +x "$T/mock-adb"
 
 export MOCKROOT=$DEV
-BASE_JS=6ade9a4b07f993932999ed00fe6f1d85
-BASE_MAN=3c6fa5c0157ad8087b32d30f48538a6b
+BASE_JS=6c83ee6121b435d7813dea5e5e08ed44
+BASE_MAN=ff230bc4ad3c53614ebe6cf2a5f8eef0
 DEV_PREFIX=/data/data/com.yxmxt.hardtime.tt/files/update_res
 
 for c in pass ambiguous fail abort_after_push sigterm_mid_poll keep_normal; do

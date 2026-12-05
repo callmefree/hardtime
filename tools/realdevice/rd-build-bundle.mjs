@@ -5,7 +5,7 @@
 // 施加三处替换，输出可直接 adb push 的 index.js：
 //  1) cdnUrl：http://192.168.5.77/Azeroth/Game/subres/ -> http://192.168.1.36:9200/
 //     （把美术资源指向本地 CDN 代理，官方域名结构与本地缓存见 docs/real-device-acceptance.md）
-//  2) AIManager 挂机监听空指针守卫：p.player.node.on( -> p.player&&p.player.node.on(
+//  2) AIManager 挂机监听空指针守卫：d.player.node.on( -> d.player&&d.player.node.on(
 //     依据：真机冷启动日志 assets/script/index.js:17:5546 抛 Uncaught Exception，
 //     位置正是 AIManager 注册 AUTOMOVE_END 时读 p.player.node，而此时玩家实体尚未创建；
 //     cc.EventTarget.emit 不 try/catch，一抛就中断 loginTest 的 ENTER_GAME 回调链，
@@ -44,9 +44,9 @@ if (ai < 0) die('未找到 AIManager 段（模块名变了？）');
 const aiEnd = s.indexOf('System.register("chunks:///_virtual/', ai + 50);
 if (aiEnd <= ai) die('AIManager 段边界缺失（找不到下一个 System.register）');
 const aiBody = s.slice(ai, aiEnd);
-const hits2 = (aiBody.match(/p\.player\.node\.on\(/g) || []).length;
+const hits2 = (aiBody.match(/d\.player\.node\.on\(/g) || []).length;
 if (hits2 !== 1) die('AIManager 守卫命中 ' + hits2 + ' 处，应为 1');
-s = s.slice(0, ai) + aiBody.split('p.player.node.on(').join('p.player&&p.player.node.on(') + s.slice(aiEnd);
+s = s.slice(0, ai) + aiBody.split('d.player.node.on(').join('d.player&&d.player.node.on(') + s.slice(aiEnd);
 
 // 3) FORCE_SHOW：同样限定在 MyLog 段内，命中数必须恰为 1
 const ML_HEAD = 'chunks:///_virtual/MyLog.ts';

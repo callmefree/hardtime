@@ -44,16 +44,16 @@ TOOLS_M4=$ROOT/hotpatch-m4-tools
 BUNDLE_OUT=${RD_BUNDLE_OUT:-$ROOT/rd/bundle/index.js}
 
 PATCH_SPEC=tools/hotpatch-patches-m4.json
-BASE_RES=backups/cache-20261114-after/update_res
+BASE_RES=backups/official-full-20261123/files/update_res
 APK=${APK:-input/yxmxt-base.apk}
 CDN_PORT=${CDN_PORT:-9200}
 CDN_ROOT=${CDN_ROOT:-$ROOT/cdn}
 CDN_UPSTREAM=${CDN_UPSTREAM:-https://bsy2.highgame.com.cn/azeroth_res}
 CDN_LOG=$ROOT/cdn-proxy.log
 CDN_PID=$ROOT/cdn-proxy.pid
-BASE_JS_SIZE=9827756
-BASE_JS_MD5=6ade9a4b07f993932999ed00fe6f1d85
-BASE_MAN_MD5=3c6fa5c0157ad8087b32d30f48538a6b
+BASE_JS_SIZE=9958722
+BASE_JS_MD5=6c83ee6121b435d7813dea5e5e08ed44
+BASE_MAN_MD5=ff230bc4ad3c53614ebe6cf2a5f8eef0
 
 cd "$BASE"
 
