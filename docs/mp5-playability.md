@@ -189,3 +189,18 @@ node tools/mp5/coverage-scan.mjs       # 189 项多人覆盖统计
   - `邮件：153 删除已读（strValue="-1"）真的清空系统邮件箱`：先 155 置读，再 153 `-1`，重拉 151 list=0（HEAD 只按 id 过滤，一封都不删）；world 落盘异步，仅参考。
 - **服务端改动（`4a87b88`）**：153 删除已读/拒绝删未领附件；152/154 道具包满 S2C_20；`mailboxAppend` 按 type 100 上限（拍卖 156 改用它）。装备包沿用原越界续排（`s3_items_e2e` 夹具 1670 件装备依赖）。
 - **已知 flake**：`coop_combat` 掉落是概率掷点（Mb1003001 合计约 31%/杀），单杀断言约 69% 翻车；12A 三次并行验收中 acc3 命中一次（后续 acc4 189/189）。下一批把该探针改多杀重试，不删断言。
+
+
+## 7. 15C Batch（r358）：4 项 partial 逐项结论
+
+本批不改协议号、不发明数值；逐项按 `client-hot/` 源码 + 官方 1.0.486 配置表定性，能修的修、缺样本的写明缺什么。
+
+| 项 | 结论 | 证据 / 落点 |
+|---|---|---|
+| **④ 631 榜分与 643 积分脱钩** | **已修（r358）** | 官方 `RuleData.txt:24`（1V1 说明）：「玩家初始 1V1 竞技场积分为 0 点，胜利后根据双方段位积分差距获得/扣除，周日 600 分以上重置为 600」；客户端 `ArenaThisSeverView` 把 631.score 显示为「积分」，`ArenaFightDlg` 行内三列 = rank/score/fight（score 不是战力）。服务端旧实现恒发 `fitScore=1000+lv*20` ⇒ 新号一进榜 ≥1000 分、对局后榜分不动。现在 `arenarank.officialArenaRows(…, scoreOf)` 的真人行 score 取 `arenapvp.pvpScoreOf`（进程内台账优先、其次存档 `p.pvp.score`，缺省 0），rank 按 score 排序；638 战报的 rank 也走同一 scoreOf。631 的 myRank/myScore/maxRank 三哨兵仍 -1（官服三帧实测 -1）。 |
+| **① 635 阶段被挑战方 0 帧** | 维持 partial（客户端限制） | 客户端没有任何「被挑战」通知入口：`ArenaManager.ts@1034` 对 S2C_638 **无条件**弹 `ArenaResultDlg`（不看发起方）；红点只有 4 类（`RedPointManager.checkArena`：挑战次数/报名/宝箱/生涯），MailManager/ChatManager 对 63x 零引用。B 的可见性只有两条：结算时服务端 push 638（s8 ⑨⑩ 已 ok，B 收 638+640+643）、或自己打开战报拉 636。强推一个不存在的通知号会误开空界面。 |
+| **⑥ 同分对局按 id 字序** | 维持 partial（无样本） | `RuleData.txt:24` 只写「血量先到 0 判负 / 3 分钟按剩余血量多者胜」；`arenaConstData.txt` 7 键无平局/同分配置；客户端 `ArenaResultDlg` 只有胜/负两态（`n=1==e.res`）。唯一「平局」文案 `SCRIPTFANYI001726` 属公会 PK。⇒ 同分裁决无官服样本，保留 `fa>fb 才胜，相等时 id 字序小者胜` 并标 inferred。 |
+| **队长转移（s4）** | 维持 partial（客户端无入口） | `PlayerMenuManager.ts` 的 `Leader=7/OutTeam=8` 是死枚举 + 空函数桩（`static leader(e,a){}`），全仓 `btn_tab` 取值只有 `[1,2,4,6]/[1,2,4]/[1,4]/[22,23]/[1,2,4,11]`；队长面板只有「解散」（`TeamFubenRoomDlg@15807 btnQuit.active=!isLeader`）。⇒ 服务端即使自动转移队长，客户端也没有「队长退出」入口能触发；不发明协议号。 |
+
+- **本批 mp5 总表**：130 项 = **125 ok / 3 partial / 0 broken / 2 frozen**（产物 `/workspace/.tmp/b15c/mp5final/`；对比 13E 的 124/4）。
+- **s8 断言同步**：② 改成「PvP 积分 0 分时 5 人名次连续、同分按 id」；⑭ 改成「631 榜分与 643 同源且对局后变化」；实测 A 638 rank=199 与 631 一致、B 631 score 0→10。

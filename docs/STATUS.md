@@ -7,18 +7,18 @@
 | 项 | 值 | 更新于 |
 |---|---|---|
 | HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r355 Batch 13E |
-| 主循环可玩 | **11/11**（`npm run loops`，L1–L11 端到端场景全通；断言改为差值/新帧/新 uuid，坏样本 5 例全部转红；日志 `/workspace/.tmp/b13e/loops-after-arena`） | r355 Batch 13E |
+| 主循环可玩 | **12/12**（`npm run loops`，L1–L12 端到端场景全通）。r358 新增 **L12 新号圣骑士主线走查**（创角→TM1001002…TM1001012 全链→lv6；逐级核 `62·lv+114`、技能按 `SkillData.roleLv` 解锁、任务装备带随机词条），日志 `/workspace/.tmp/b15c/loops3` | r358 Batch 15C |
 | 本地服 `index.ts` 行数 | **3,114**（r344 Batch 9G：`ts()` 下沉 `core/time.ts` 后 +1 行；9G S7 五组纯类型与 9H S8 四组窄接口都只动类型，index 不变）；`core/proto-adapter.ts` **86** 行；`core/deps.ts` 136 行 / **46** 字段；新增 `core/combat-consts.ts` 55 行、`core/spawn-official.ts` 36 行、`modules/shared/fuben/copyview.ts` 86 行；`modules/shared/auth/loginbatch.ts` 439 行 | r344 Batch 9H |
 | 模块化进度 | **14 / 14 模块已搬（1095 / 1095 handler，100%；13A 新增 30 个 1.0.486 号）**；`index.ts` 旧 handlers 表已删除，全量走 router；r331–r335 全部入口目录化：**14/14 模块 = `modules/<名>/index.ts`**（r332 `activity/ recharge_gift/`，r334 `social/ skill_talent/ shop/ guild/ fuben_room/`，r335 `bag_equip/ blacksmith/ misc/ task/ combat_scene/ gm/ auth/`）；r336 根目录归位：新增 `core/`（15 个基础设施）+ `shared/`（+24）+ 各域目录（+41），**根目录 `.ts` 82 → 2**；r337 `shared/` 按主题拆 **13** 个子目录（r344 新增 `auth/` → **14**），**`shared/` 根 `.ts` 52 → 0** | r337 Batch 6G |
 | 源码布局 | `modules/<域>/index.ts` + 同域逻辑文件：`guild/`（+zhantuan）、`fuben_room/`、`tbc/`、`arena/`、`hex/`、`tuoguan/`、`activity/`（+signin/qiriqiandao/platformactivities/haiwaiactive/halfyear…）、`recharge_gift/`（+timegift/zhanling/newyearactivity）、`shop/`（+hecheng/leichong/auction…）、`social/`、`skill_talent/`（+partner/yongbing/jobskin/skillcd…）、`bag_equip/`（+fuwen/waiguan/huanhua/qshuanhua）、`blacksmith/`（+forge/decompose/upgrade/huozhan）、`gm/`（+starup）、`misc/`（+herojiyuan）、`shared/`（r337 起按主题分 13 个子目录、r344 新增 `auth/` → **14**、子目录内无 `index.ts`：`activity/`22 `recharge/`5 `combat/`4 `task/`4 `misc/`4 `equip/`3 `room/`2 `mount/`2 `fuben/`2 `guild/`1 `social/`1 `shop/`1 `partner/`1 `auth/`1）；`core/`（r336 新增：attrs/deps/router/types + proto/store/items/maps/monsters/drops/equiprandom/progress/bagslot/scene/multiplayer/playerview/frame/resproxy/savefix）；`server/src` 根 `.ts` **1**（仅 `index.ts`，r348 Batch 11B 删掉孤儿 `teamfbactivity.ts`；r336 前 82、r334 前 124、r332 前 149、r331 前 165、r330 前 193） | r336 Batch 6E |
 | 覆盖率 | C2S 1002/1007（99.5%）、S2C 822/846（97.2%），**handlers 1095 / sends 1228**（r351 `check-coverage-hot` 实测）。协议表已升官方 **1.0.486**：C2S 727→748 / S2C 1064→1099（+21/+35，0 删除 0 改号），`TABLE_SIZE` 断言 748/1099。口径：分母 1007/846 由 `client-hot/`（仍是 1.0.482 源码）的引用决定，不随表升级变化；新号要达到「可达」需另批把 client-hot 升 1.0.486 | r351 Batch 13A |
-| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r355 并行关口实跑，日志 `/workspace/.tmp/b13e/acc-parallel`，wall 303s / 4 分片，四片 `SHARD_GREEN`；r354 原记录 `/workspace/.tmp/b13d/acc1` 同为 189/189）。首轮非一次绿：acc1 171/189（HalfYear/MT/FuWen 表事实）、acc2 端口残留作废、acc3 equipstat、acc4 188/189 teamfuben_unlock；逐表回退 49 张后 acc5 全绿，未改断言 | r352 Batch 13B |
-| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（r355 `REPLAY_RNG_SEED=42` 串行实跑，日志 `/workspace/.tmp/b13e/replay`，WARN 1/1/5/1 行与 `/workspace/.tmp/b13d/replay` 逐行一致（去时间戳 diff 为空）；r354 原记录 `/workspace/.tmp/b13d/replay`）。`REPLAY_RNG_SEED=42`：s1/1948/relogin/1902 四个 WARN 段与 `/workspace/.tmp/b13a/replay` **逐行一致**（仅去时间戳后 diff 为空，WARN 数 1/1/5/1 只减不增） | r352 Batch 13B |
-| 单元测试 | `npm test`（Node 24 内置 `node:test`）**1657/1657**（r355 +3 条竞技场 P7 行为用例），16 个 `test/unit/*.test.mjs` + **23** 个 `test/behavior/*.test.mjs` + 1 个 `test/smoke/*.test.mjs`；干净树（无 `server/data`）跳过带 HAS_DATA 的用例；CI 同款。r352 在 wyweve/zhantuan-486 各加 1 条「常量逐项等于官方 1.0.486 表」用例（+2） | r352 Batch 13B |
+| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r358 并行关口实跑，日志 `/workspace/.tmp/b15c/acc-parallel`，wall 310s / 4 分片，四片 `SHARD_GREEN`；r354 原记录 `/workspace/.tmp/b13d/acc1` 同为 189/189）。首轮非一次绿：acc1 171/189（HalfYear/MT/FuWen 表事实）、acc2 端口残留作废、acc3 equipstat、acc4 188/189 teamfuben_unlock；逐表回退 49 张后 acc5 全绿，未改断言 | r352 Batch 13B |
+| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（r358 并行实跑，日志 `/workspace/.tmp/b15c/replay`，wall 111s，WARN 段与基线一致；r355 串行实跑日志 `/workspace/.tmp/b13e/replay`，WARN 1/1/5/1 行与 `/workspace/.tmp/b13d/replay` 逐行一致（去时间戳 diff 为空）；r354 原记录 `/workspace/.tmp/b13d/replay`）。`REPLAY_RNG_SEED=42`：s1/1948/relogin/1902 四个 WARN 段与 `/workspace/.tmp/b13a/replay` **逐行一致**（仅去时间戳后 diff 为空，WARN 数 1/1/5/1 只减不增） | r352 Batch 13B |
+| 单元测试 | `npm test`（Node 24 内置 `node:test`）**1683/1683**（r358 +5 条技能/竞技场积分行为用例），17 个 `test/unit/*.test.mjs` + **26** 个 `test/behavior/*.test.mjs` + 1 个 `test/smoke/*.test.mjs`；干净树（无 `server/data`）跳过带 HAS_DATA 的用例；CI 同款。r352 在 wyweve/zhantuan-486 各加 1 条「常量逐项等于官方 1.0.486 表」用例（+2） | r352 Batch 13B |
 | 未实现唯一号 | 25（其中硬阻塞 20，C 类无行为 5） | r323 基线 |
 | P5 进展 | **P5-1 / P5-2 G1 / P5-3 / P5-4 / P5-5 / P5-6(S7) / S8 已完成**：9F S5 副本房间 18 + S6 战斗场景 16（deps 80→46）；9G **S7 域接口纯类型拆分 5 组**（§22.13）+ 漏引用静态门禁；9H **S8 窄接口 4 组**（14 个模块入口全部改为本地 `Pick<ServerDeps,…>`，`deps: ServerDeps` 残留 0，编译产物 227/227 逐字节一致，§22.14）。**P5-4 全部收官**；P5-2 的 G2（handler 体内 394 处）/ G3–G5 待用户裁定 | r344 Batch 9H |
 | 写盘采样 | `STORE_STATS=1` 并行验收 **189/189**（`/workspace/.tmp/b9c/acc-stats`）：save 575 / flush 215（1.82 /s、0.68 /s），平均 **248,221 B/次**，flush 加权平均 **18.91 ms** / p95 最高 56.49 ms / max **102.42 ms**；fail=0 | r343 Batch 9C |
-| 5 人可玩性体检 | **130 项：124 ok / 4 partial / 0 broken / 2 frozen**（r355 Batch 13E 全量复跑，修复 5 条竞技场 partial；产物 `/workspace/.tmp/b13e/mp5-final/`）。2 frozen = 玩家间交易 / 玩家寄信（1.0.486 客户端无 UI/协议入口，用户裁定严格登记冻结，plan §22.18，单列不计 broken）。脚本 `tools/mp5/`（`MP5_TMP` 可指定产物目录），报告 `docs/mp5-playability.md`，本批产物 `/workspace/.tmp/b13b/mp5/`。189 项里真多人交互仅 **36** 项（最多 2 个登录号） | r352 Batch 13B |
+| 5 人可玩性体检 | **130 项：125 ok / 3 partial / 0 broken / 2 frozen**（r358 Batch 15C 全量复跑；修复 631 榜分与 PvP 积分脱钩 1 项，余 3 项 = 队长转移/被挑战方通知（客户端无入口限制）+ 同分裁决（无样本），见 `docs/mp5-playability.md` §7；产物 `/workspace/.tmp/b15c/mp5final/`）。2 frozen = 玩家间交易 / 玩家寄信（1.0.486 客户端无 UI/协议入口，用户裁定严格登记冻结，plan §22.18，单列不计 broken）。脚本 `tools/mp5/`（`MP5_TMP` 可指定产物目录），报告 `docs/mp5-playability.md`，本批产物 `/workspace/.tmp/b13b/mp5/`。189 项里真多人交互仅 **36** 项（最多 2 个登录号） | r352 Batch 13B |
 
 ## 1.1 P7 待修清单（13E 竞技场 8 项已逐项判定）
 
@@ -28,28 +28,47 @@
 |---|---|---|
 | ①635 阶段被挑战方 0 帧 | 客户端限制 | `NetClient.ts`@20579 只 `0==n&&onTZSuccess` → 打开战斗界面，无通知号；强推会误开空界面 |
 | ③638 rank 恒 1/2 | 已修 | `resolveDuel` 可选 ranks；638 用 631 真榜位（保留缺省 1/2） |
-| ④631 榜分 vs 643 积分 | 不可改 | relogin 回放窗含 S2C_631（17787/18004），动即破坏四样本锚点 |
+| ④631 榜分 vs 643 积分 | **已修（r358）** | `RuleData.txt:24`：初始竞技场积分 0 分、按段位差增减、600 分以上周日重置为 600；631 真人行 score 改取 `pvpScoreOf`（=643 同一台账），rank 按 score 排序；638 战报 rank 同步用同一榜。回放 parity 只查消息面/分布，631 帧仍在 |
 | ⑤PvP 态只在内存 | 已修 | `PlayerRecord.pvp` + 进角水合 / 633·638·639·641·644 写回；重启不再重复领 639/644 |
 | ⑥同分按 id 字序 | 无样本 | `RuleData.txt:24` 无同分文案，标 inferred 不动 |
 | ⑦635 不校验 targetId | 已修 | `''`/真人/机器人行白名单，其余 `635 code=-1`+`20/10365`；堵假 id 恒胜刷分 |
 | ⑧离线角色被改分 | 已修 | 只取在线 defender，拒绝 `638 code=-1`+`20/10195`（3s 自关界面必须补提示） |
 | ⑨对局不落盘 | 已修 | 台账+最近 10 条 logs 落 `p.pvp`；回放档案仍内存（重启 642 诚实拒绝） |
 
-余下 partial：组队无队长转移（客户端无入口，s4）、④两套分、⑥同分无样本、①通知客户端限制；交易/寄信 2 frozen 维持冻结（用户裁定）。
+余下 partial（15C 后 3 项）：组队无队长转移（客户端死枚举+空函数桩，无退出入口，s4）、①635 被挑战方无通知（客户端仅有 638 无条件弹结算框，无红点/邮件/聊天入口）、⑥同分裁决无样本；交易/寄信 2 frozen 维持冻结（用户裁定）。
 
+
+## 1.2 15C 新号走查（L12，r358）
+
+脚本客户端新建圣骑士（vocation 6），从 `m1001` 沿主线 **TM1001002 剿灭鼠人 → TM1001003 伊索尔 → TM1001004 林中的群狼 → TM1001005 鼠人调查行动 → TM1001006 鼠人清剿行动 → TM1001007 盗贼兄弟会 → TM1001008 米瑞娅 → TM1001009 米瑞娅的葡萄 → TM1001010 暖心的外衣 → TM1001011 卡雷厄的赏金 → TM1001012 去金砂乡报到** 全部走完，终态 **lv6 / exp 428 / doneTasks 11**。
+
+| 检查项 | 结果 | 证据 |
+|---|---|---|
+| 任务能接能交 | 11/11 环自动接取（S2C_421）→ 进度（S2C_423 status=2）→ 提交（S2C_422 code=0） | `/workspace/.tmp/b15c/loops3/L12/report.md` |
+| 目标怪按任务刷出 | **修好后全通** | r358 前「卡雷厄的赏金」的目标怪 `Mb1001007` 在 m1001 **没有任何刷点**（`official-points.json` m1001 只有 Mb1001001..1001006，源自 TuiJianGuaJiData 100101..100106）⇒ 永久 0/1、后续任务接不到。修法：`index.ts ensureQuestTargets` 按 **TaskData.docmd 官方点位**（`killmonster,m1001,84,34`）为「进行中击杀任务、本图无该怪」补刷；坐标照抄表值 |
+| 升级血量 | lv1..lv6 逐级命中 `62·lv+114`：176/238/300/362/424/486 | S2C_11 `net_maxHp` 实测；官服录屏同名数值 lv1 176 / lv4 386 / lv5 460（与基础+装备闭合） |
+| 技能按等级解锁 | **修好后逐级正确** | r358 前 `ensureVocationSkills` 只取「职业 id 排序前 3」且不看等级：1 级圣骑士就带 2 级的神圣祝福、之后升级不再补学。现按 `SkillData.roleLv` 过滤（lv1 60000/60001、lv2 60002、lv4 60003、lv5 60004），升级时推 S2C_193 |
+| 装备奖励 | 6 行装备均带随机词条（itemLv/词条/战力），入包可查 | r358 前 random=1 的任务装只发空 `mainAttr` + `isRandomAttr=1`（穿上不涨属性）；现与掉落同用 `rollEquipInstance` |
+
+**与官服录像（001–003，771s，`/workspace/.tmp/b15a-ref/`）对照**：官服同段到 **lv7**（lv1 001@0s / lv2 54s / lv3 84s / lv4 118s / lv5 166s / lv6 002@160s / lv7 003@324s），技能栏 @20s 空 → @60s 两格 → @126s 第三格 → @175s 第四格，与 `SkillData.roleLv` 顺序一致；任务链 19 环与本循环 11 环同源（后 8 环在 002/003 的金砂乡/曙光森林内容）。
+
+**剩余缺口（证据不足，不臆造）**：
+1. 装备对血上限的 **+13/+27/+24/+36**（官服 lv2–5 名牌 − 基础值）无表可依：`EquipRandomData` 全部 12 槽无 `hpVal` 列，装备只给 `naiLiVal` 等四维，**耐力→血量系数没有官服样本**，未实现（`progress.equipHpOf` 只累加真实存在的 hpVal，当前全表为 0）。
+2. 官服 lv7 比本循环高 1 级：差在 002/003 的支线与沿途击杀量，不是等级表错误；要 lv10 需继续走金砂乡/曙光森林内容（本批未做）。
+3. `progress.ts` 顶部注释的「装备分项 238+5 / 300+13」与本次逐帧实测 +0/+13/+27/+24/+36 不一致（基础公式不变）；已在 §7 标注，待补第二个官服样本再改。
 
 ## 2. 门禁基线（这几项绿 = 重构健康）
 
 | 门禁 | 命令 | 期望 |
 |---|---|---|
-| 语法/类型剥离 | 逐文件 `stripTypeScriptTypes` | 全过（当前 **229/229**；r351 新增 3 个模块文件） |
-| 未解析符号（r344 9G 新增） | `node tools/check-unresolved-symbols.mjs`（tsc 5.9 `--noEmit`，只取 TS2304/2305/2307/2614/2724 + `ServerDeps` 失效字段） | `UNRESOLVED_SYMBOLS_OK files=227`；历史五个坏点（22058a5/206b01f/ee8b86c/8806054/191a4ab）逐个 RED，误报 0 |
+| 语法/类型剥离 | 逐文件 `stripTypeScriptTypes` | 全过（当前 **230/230**；r358 未新增模块文件） |
+| 未解析符号（r344 9G 新增） | `node tools/check-unresolved-symbols.mjs`（tsc 5.9 `--noEmit`，只取 TS2304/2305/2307/2614/2724 + `ServerDeps` 失效字段） | `UNRESOLVED_SYMBOLS_OK files=230`；历史五个坏点（22058a5/206b01f/ee8b86c/8806054/191a4ab）逐个 RED，误报 0 |
 | 模块接线 | `node tools/check-modules-wiring.mjs` | `MODULE_WIRING_OK modules=14` |
 | 覆盖率 | `node tools/check-coverage-hot.mjs` | `VERDICT=COVERAGE_GATE_GREEN`，handlers **1095** / sends **1228**（1.0.486 表：C2S 748 / S2C 1099） |
 | 拆分清单 | `node tools/check-refactor-map.mjs` | `REFACTOR_MAP_OK handlers=1095 modules=14` |
 | 协议兼容 | `node tools/check-proto-compat-full.mjs` | `PROTO_COMPAT_FULL_OK blocked_signals=0` |
 | 协议适配层 | `node tools/check-proto-adapter.mjs` | `VERDICT=PROTO_ADAPTER_OK`（r348 单表口径：HOT 表项 1298 / 字段 2596 / flow 11 / `ISHOT_RATCHET direct=0 baseline=0`） |
-| 单元测试 | `npm test`（Node 24 内置 `node:test`）**1643/1643**，16 个 `test/unit/*.test.mjs` + **21** 个 `test/behavior/*.test.mjs` + 1 个 `test/smoke/*.test.mjs`；干净树（无 `server/data`）跳过带 HAS_DATA 的用例；CI 同款。r351 新增 4 个行为测试文件（zhantuan-486 / wyweve / wywecombat / anyin，31 例）+ smoke 对 30 个新 handler 的逐号「不崩且回帧可解码」 | r351 Batch 13A |
+| 单元测试 | `npm test`（Node 24 内置 `node:test`）**1683/1683**，17 个 `test/unit/*.test.mjs` + **26** 个 `test/behavior/*.test.mjs` + 1 个 `test/smoke/*.test.mjs`；干净树（无 `server/data`）跳过带 HAS_DATA 的用例；CI 同款。r351 新增 4 个行为测试文件（zhantuan-486 / wyweve / wywecombat / anyin，31 例）+ smoke 对 30 个新 handler 的逐号「不崩且回帧可解码」 | r351 Batch 13A |
 | 全 handler 冒烟（r346 10B 加强） | `node --test test/smoke/handlers.test.mjs`（或随 `npm test`） | **1099 用例绿**：1095 号 × 4 载荷变体（defaults/common/sparse/boundary，4260 次调用）零崩溃 + 帧可编码/解码回读 + 源码表/router 一一对应 + `MODULE_REGISTRY` 对账；`PROTO_DROP_AUDIT` 冻结清单（noResp 310/312 + fieldDrops 951/1831，新增即红）；89/997 走真实值路径；干净树 4 skip；单文件 18.1s；`npm test` +8.1s |
 | 负数/空帧 | `check-negcode-empty` / `check-empty-payload` | 56/56（r340 收窄为号集合+负向，正向交行为版）、20/20 |
 | 全量联机 | `bash tools/acceptance.sh`（`RELAY_URL=ws://127.0.0.1:9100`）；并行 `LOG_DIR=… bash tools/acceptance-parallel.sh`（4 分片） | 189/189；串行 wall 1175s / **并行 wall 314–316s**（r333 6P 对照实测，逐项一致） |
