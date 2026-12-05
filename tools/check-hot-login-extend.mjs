@@ -19,8 +19,8 @@ const ROLE_ID = process.env.ROLE_ID ?? 'pmwfpcy8646b';
 const STREN_WEIDUS = 7;
 const STREN_PARTS = 16;
 
-const oldRoot = protobuf.loadSync('proto/gamepb.proto');
-const oldMap = JSON.parse(readFileSync('proto/msgmap.json', 'utf8'));
+const oldRoot = protobuf.loadSync('proto/hot/gamepb.proto');
+const oldMap = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
 const hotRoot = protobuf.loadSync('proto/hot/gamepb.proto');
 const hotMap = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
 

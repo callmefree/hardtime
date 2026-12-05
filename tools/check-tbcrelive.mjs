@@ -70,12 +70,9 @@ if (UNIT) {
 
   // ---- 5. 表能力：1501/1791 只在热更表；1502/1792 两表都没有类型（bodyless） -----------------
   const mmHot = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
-  const mmOld = JSON.parse(readFileSync('proto/msgmap.json', 'utf8'));
   ck('热更表 resp 1501/1791 == Str3Msg', mmHot.resp['1501'] === 'Str3Msg' && mmHot.resp['1791'] === 'Str3Msg');
-  ck('老表 req/resp 都没有 1501/1791（服务端必须 isHot() 门控）',
-    !mmOld.resp['1501'] && !mmOld.resp['1791'] && !mmOld.req['1501'] && !mmOld.req['1791']);
   ck('两表都没有 1502/1792 的 req/resp（只能靠 201 带 uuid 回包）',
-    [mmHot, mmOld].every((m) => !m.req['1502'] && !m.resp['1502'] && !m.req['1792'] && !m.resp['1792']));
+    !mmHot.req['1502'] && !mmHot.resp['1502'] && !mmHot.req['1792'] && !mmHot.resp['1792']);
   const protoHot = readFileSync('proto/hot/gamepb.proto', 'utf8');
   const s3 = protoHot.slice(protoHot.indexOf('message Str3Msg'));
   ck('Str3Msg 三个字段 == strValue1/2/3（客户端按名取值）',

@@ -70,10 +70,9 @@ if (UNIT) {
 
   // ---- 协议表能力 ----------------
   const hotMap = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
-  const oldMap = JSON.parse(readFileSync('proto/msgmap.json', 'utf8'));
-  ck('1503 热更表有 resp（IdMsg）、老表整号缺失', hotMap.resp?.['1503'] === 'IdMsg' && !oldMap.resp?.['1503'] && !oldMap.req?.['1503']);
-  ck('1697 热更表有 resp（IdMsg）、老表整号缺失', hotMap.resp?.['1697'] === 'IdMsg' && !oldMap.resp?.['1697'] && !oldMap.req?.['1697']);
-  ck('542 两表都有 req/resp（三义切割不靠表能力）', !!hotMap.req?.['542'] && !!hotMap.resp?.['542'] && !!oldMap.req?.['542'] && !!oldMap.resp?.['542']);
+  ck('1503 热更表有 resp（IdMsg）', hotMap.resp?.['1503'] === 'IdMsg');
+  ck('1697 热更表有 resp（IdMsg）', hotMap.resp?.['1697'] === 'IdMsg');
+  ck('542 有 req/resp（三义切割不靠表能力）', !!hotMap.req?.['542'] && !!hotMap.resp?.['542']);
 
   // ---- 1697 目标图：MTConstData.huodongfuben ----------------
   const gateMap = MO.mtGateFubenMapId();
@@ -91,11 +90,13 @@ if (UNIT) {
   const i1697 = src.indexOf('MOTA 1697 gate');
   const blk1697 = i1697 < 0 ? '' : src.slice(Math.max(0, i1697 - 700), i1697 + 240);
   ck('index.ts 有 1697 推送块', i1697 > 0);
-  ck('1697 块由 isHot() 守卫', blk1697.includes('isHot()'));
+  // r348 Batch 11B：OLD 表已摘除，1697 无条件推送（原 isHot 守卫删除）。
+  ck('1697 块无条件推送（无表门控残留）', blk1697.includes('push(1697') && blk1697.includes('MOTA 1697 gate') && !blk1697.includes('skip(old proto)'));
   ck('1697 块不带 ceng>=2（3→1 回绕也要推）', blk1697.includes('ceng') === true && !blk1697.includes('ceng >= 2'));
   ck('542 handler 里有 isGateCollect 分支', src.includes('if (isGateCollect(r.str))'));
   ck('541 handler 用 collectExists 判定', src.includes('const ok = collectExists(menId);'));
-  ck('spawnForMap 末尾推 1503 且带 isHot 守卫', src.includes('ctx.send(1503, { str: gateId }, 0, 0);') && src.includes('GATE 1503 skip(old proto)'));
+  // r348 Batch 11B：OLD 表已摘除，1503 无条件下发（原「旧表 skip」日志分支随之删除）。
+  ck('spawnForMap 末尾推 1503（无表门控）', src.includes('ctx.send(1503, { str: gateId }, 0, 0);') && !src.includes('GATE 1503 skip(old proto)'));
 
   const pass = checks.filter(([, v]) => v).length;
   for (const [n, v] of checks) console.log((v ? '  ok ' : 'FAIL ') + n);

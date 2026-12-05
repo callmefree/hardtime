@@ -2,9 +2,9 @@
 // Read-only. Compares APK table (proto/) vs hot-update table (proto/hot/).
 import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
-const oldRoot = protobuf.loadSync('proto/gamepb.proto');
+const oldRoot = protobuf.loadSync('proto/hot/gamepb.proto');
 const hotRoot = protobuf.loadSync('proto/hot/gamepb.proto');
-const oldMap = JSON.parse(readFileSync('proto/msgmap.json', 'utf8'));
+const oldMap = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
 const hotMap = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
 function fieldsSig(root, name) {
   let t;

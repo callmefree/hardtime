@@ -11,9 +11,9 @@ import protobuf from 'protobufjs';
 const m = await import('../server/src/modules/shared/combat/worldview.ts');
 const EQ = await import('../server/src/modules/shared/equip/equips.ts');
 const HOT = protobuf.loadSync('proto/hot/gamepb.proto');
-const OLD = protobuf.loadSync('proto/gamepb.proto');
+const OLD = protobuf.loadSync('proto/hot/gamepb.proto');
 const MAP_HOT = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8')).resp;
-const MAP_OLD = JSON.parse(readFileSync('proto/msgmap.json', 'utf8')).resp;
+const MAP_OLD = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8')).resp;
 
 /** 与 server/src/core/proto.ts encodeResp 同口径：verify -> encode -> decode（defaults:false）。 */
 const enc = (root, type, obj) => {

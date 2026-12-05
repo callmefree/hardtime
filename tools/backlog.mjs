@@ -4,7 +4,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = process.cwd();
-const mm = JSON.parse(readFileSync('proto/msgmap.json', 'utf8'));
+const mm = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
 const src = readServerSource();
 const handled = new Set([...src.matchAll(/^\s{2}(\d+):\s*\(/gm)].map((m) => Number(m[1])));
 
@@ -34,7 +34,7 @@ for (let id = 1; id <= 800; id++) {
   if (hit.length) mods.set(id, hit);
 }
 
-const proto = readFileSync('proto/gamepb.proto', 'utf8');
+const proto = readFileSync('proto/hot/gamepb.proto', 'utf8');
 function fieldsOf(type) {
   const m = new RegExp(`message ${type} \\{([\\s\\S]*?)\\n\\}`).exec(proto);
   if (!m) return null;

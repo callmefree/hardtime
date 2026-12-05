@@ -39,7 +39,7 @@ t('U8 登录载荷带 skillQuick', SRC.includes('skillQuick: p.skillQuick ?? []'
 t('U8b 196 下发 p.skillQuick 真台账（不再硬编码单格）', SRC.includes('p.skillQuick') && !/skillQuick:\s*\[\{\s*index:\s*0,\s*skillId:\s*'10004'\s*\}\s*\]\s*,?\s*\n\s*\}\s*,\s*0,\s*0\);/.test(SRC));
 t('U8c 196 只在存档为空时才用单格兜底', SRC.includes(": [{ index: 0, skillId: '10004' }]"));
 const hotProto = readFileSync('proto/hot/gamepb.proto', 'utf8');
-const oldProto = readFileSync('proto/gamepb.proto', 'utf8');
+const oldProto = readFileSync('proto/hot/gamepb.proto', 'utf8');
 t('U9 两版 proto 的 LoginPlayerExtendRes 都有 tag11 skillQuick', /repeated SkillQuick skillQuick = 11;/.test(hotProto) && /repeated SkillQuick skillQuick = 11;/.test(oldProto));
 t('U10 SkillQuick 字段是 index/skillId/auto', /message SkillQuick \{\s*int32 index = 1;\s*string skillId = 2;\s*int32 auto = 3;/.test(hotProto));
 

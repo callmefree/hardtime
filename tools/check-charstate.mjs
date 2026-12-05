@@ -16,9 +16,9 @@ import protobuf from 'protobufjs';
 
 const m = await import('../server/src/modules/gm/charstate.ts');
 const HOT = protobuf.loadSync('proto/hot/gamepb.proto');
-const OLD = protobuf.loadSync('proto/gamepb.proto');
+const OLD = protobuf.loadSync('proto/hot/gamepb.proto');
 const MAP_HOT = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8')).resp;
-const MAP_OLD = JSON.parse(readFileSync('proto/msgmap.json', 'utf8')).resp;
+const MAP_OLD = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8')).resp;
 
 const enc = (root, type, obj) => {
   const t = root.lookupType(type);

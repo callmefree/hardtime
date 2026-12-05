@@ -9,7 +9,7 @@ import { loadGamePb } from './pb.mjs';
 const require = createRequire(import.meta.url);
 const protobuf = require('protobufjs');
 
-const PROTO = process.argv[2] ?? 'proto/gamepb.proto';
+const PROTO = process.argv[2] ?? 'proto/hot/gamepb.proto';
 const ns = loadGamePb();
 const root = protobuf.parse(fs.readFileSync(PROTO, 'utf8'), { keepCase: true }).root;
 const Pkg = root.lookup('hardtime');

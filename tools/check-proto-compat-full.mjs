@@ -17,9 +17,9 @@ import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
 
 const VERBOSE = process.argv.includes('--verbose');
-const OLD_PROTO = 'proto/gamepb.proto';
+const OLD_PROTO = 'proto/hot/gamepb.proto';
 const HOT_PROTO = 'proto/hot/gamepb.proto';
-const OLD_MAP = 'proto/msgmap.json';
+const OLD_MAP = 'proto/hot/msgmap.json';
 const HOT_MAP = 'proto/hot/msgmap.json';
 
 const NL = String.fromCharCode(10);

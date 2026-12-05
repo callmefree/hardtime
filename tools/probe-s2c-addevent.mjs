@@ -14,8 +14,8 @@ import protobuf from 'protobufjs';
 
 const PORT = Number(process.env.PORT ?? 9100);
 const STRICT = process.env.TALENT_STRICT === '1' || process.env.S2C_ADDEVENT_STRICT === '1';
-const root = protobuf.loadSync('proto/gamepb.proto');
-const msgmap = JSON.parse(readFileSync('proto/msgmap.json', 'utf8'));
+const root = protobuf.loadSync('proto/hot/gamepb.proto');
+const msgmap = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
 
 const frame = (id, uuid, body) => {
   const b = Buffer.alloc(8 + body.length);

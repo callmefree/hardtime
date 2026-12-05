@@ -8,7 +8,7 @@ import { readServerSource } from './lib/server-src.mjs';
  */
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 
-const msgmap = JSON.parse(readFileSync('proto/msgmap.json', 'utf8'));
+const msgmap = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
 const src = readServerSource();
 const handlers = new Set([...src.matchAll(/^\s{2}(\d+):\s*\(/gm)].map((m) => Number(m[1])));
 

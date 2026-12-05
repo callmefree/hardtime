@@ -295,8 +295,8 @@ if (!PORT) {
 } else {
   const WebSocket = (await import('/workspace/hardtime/node_modules/ws/wrapper.mjs')).default;
   const protobuf = await import('/workspace/hardtime/node_modules/protobufjs/index.js');
-  const root = protobuf.default.loadSync('/workspace/hardtime/proto/gamepb.proto');
-  const msgmap = JSON.parse(read(process.env.PROTO_DIR === 'hot' ? 'proto/hot/msgmap.json' : 'proto/msgmap.json'));
+  const root = protobuf.default.loadSync('/workspace/hardtime/proto/hot/gamepb.proto');
+  const msgmap = JSON.parse(read('proto/hot/msgmap.json'));
   // 注意：proto 里的类型名按裸名解析（与 tools/check-partner.mjs 等现有探针一致），
   // 加 'gamepb.' 前缀会抛 no such type（包名不在 lookup 路径上）。
   const lookup = (name) => { try { return root.lookupType(name); } catch { return root.lookupType('gamepb.' + name); } };

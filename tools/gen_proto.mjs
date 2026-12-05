@@ -95,7 +95,8 @@ function toProto(messages) {
   return lines.join('\n');
 }
 
-const out = process.argv[2] ?? 'proto';
+// r348 Batch 11B：OLD 表（proto/ 根）已摘除，生成物默认落 proto/hot（服务端唯一在用的表）。
+const out = process.argv[2] ?? 'proto/hot';
 const messages = parseSchema();
 const dir = path.resolve(out);
 fs.mkdirSync(dir, { recursive: true });

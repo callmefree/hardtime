@@ -119,14 +119,11 @@ if (UNIT) {
 
   // ---- 8. 表能力：六个号只在热更表 ----------------------------------------------
   const mmHot = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
-  const mmOld = JSON.parse(readFileSync('proto/msgmap.json', 'utf8'));
   ck('热更表 1448/1856 resp=RobotAccepttask、1446/1864 resp=Accepttask、1447/1865 req+resp=IntStrMsg',
     mmHot.resp['1448'] === 'RobotAccepttask' && mmHot.resp['1856'] === 'RobotAccepttask' &&
       mmHot.resp['1446'] === 'Accepttask' && mmHot.resp['1864'] === 'Accepttask' &&
       mmHot.req['1447'] === 'IntStrMsg' && mmHot.resp['1447'] === 'IntStrMsg' &&
       mmHot.req['1865'] === 'IntStrMsg' && mmHot.resp['1865'] === 'IntStrMsg');
-  ck('老表完全没有 1446/1447/1448/1856/1864/1865（handler 必须 isHot() 门控）',
-    [1446, 1447, 1448, 1856, 1864, 1865].every((id) => !mmOld.req[String(id)] && !mmOld.resp[String(id)]));
   const protoHot = readFileSync('proto/hot/gamepb.proto', 'utf8');
   const at = protoHot.slice(protoHot.indexOf('message Accepttask {'));
   ck('Accepttask 字段 list=1/status=2/id=3（客户端 id 比较与状态图都读它，list 是 Int2Msg）',

@@ -5,8 +5,8 @@
 import WebSocket from 'ws';
 import { readFileSync } from 'node:fs';
 import protobuf from 'protobufjs';
-const root = protobuf.loadSync('proto/gamepb.proto');
-const msgmap = JSON.parse(readFileSync('proto/msgmap.json', 'utf8'));
+const root = protobuf.loadSync('proto/hot/gamepb.proto');
+const msgmap = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
 const WORLD = 'server/data/world.json';
 const world = () => JSON.parse(readFileSync(WORLD, 'utf8'));
 const frame = (id, uuid, body) => {

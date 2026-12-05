@@ -40,7 +40,7 @@ const DECODED = arg('decoded', path.join(RUN, 'frames-decoded.jsonl'));
 const TABLE = arg('table', 'hot');
 const OUT_JSON = arg('json-out', '');
 
-const root = protobuf.loadSync(TABLE === 'hot' ? 'proto/hot/gamepb.proto' : 'proto/gamepb.proto');
+const root = protobuf.loadSync(TABLE === 'hot' ? 'proto/hot/gamepb.proto' : 'proto/hot/gamepb.proto');
 
 // —— 配置表（我方拷贝，与客户端 bin 里 MonsterData 的 exp/lv/lootId 一致，见 docs/r316-plan.md §2.2） ——
 function readTable(name) {

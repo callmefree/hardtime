@@ -8,9 +8,9 @@ import { readFileSync } from 'node:fs';
 
 const OLD_PORT = Number(process.env.OLD_PORT ?? 19100);
 const HOT_PORT = Number(process.env.HOT_PORT ?? 19101);
-const oldRoot = protobuf.loadSync('proto/gamepb.proto');
+const oldRoot = protobuf.loadSync('proto/hot/gamepb.proto');
 const hotRoot = protobuf.loadSync('proto/hot/gamepb.proto');
-const oldMap = JSON.parse(readFileSync('proto/msgmap.json', 'utf8'));
+const oldMap = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
 const hotMap = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

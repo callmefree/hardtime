@@ -155,12 +155,9 @@ if (UNIT) {
 
   // ---- 10. 表能力：1851/1852/1853 只在热更表 -------------------------------------------------
   const mmHot = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
-  const mmOld = JSON.parse(readFileSync('proto/msgmap.json', 'utf8'));
   ck('热更表 1852 req=IntMsg / resp=IntStrList', mmHot.req['1852'] === 'IntMsg' && mmHot.resp['1852'] === 'IntStrList');
   ck('热更表 1853 req=IdMsg / resp=XunBaoInfo', mmHot.req['1853'] === 'IdMsg' && mmHot.resp['1853'] === 'XunBaoInfo');
   ck('热更表 1851 resp=XunBaoInfo（与 1853 同构）', mmHot.resp['1851'] === 'XunBaoInfo');
-  ck('老表完全没有 1851/1852/1853（handler 必须 isHot() 门控）',
-    [1851, 1852, 1853].every((id) => !mmOld.req[String(id)] && !mmOld.resp[String(id)]));
   ck('热更表 S2C_44 resp=ItemsResp（发奖弹窗）', mmHot.resp['44'] === 'ItemsResp');
   const protoHot = readFileSync('proto/hot/gamepb.proto', 'utf8');
   const xi = protoHot.slice(protoHot.indexOf('message XunBaoInfo {'));

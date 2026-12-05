@@ -22,9 +22,9 @@ const TARGETS = [53, 54, 191, 192, 266, 493, 621];
 
 // ---- 静态跨表字段审计：带 handler 的改类型 resp 适配状态 ----
 if (AUDIT) {
-  const oldMap = JSON.parse(readFileSync('proto/msgmap.json', 'utf8'));
+  const oldMap = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
   const hotMap = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
-  const oldRoot = protobuf.loadSync('proto/gamepb.proto');
+  const oldRoot = protobuf.loadSync('proto/hot/gamepb.proto');
   const hotRoot = protobuf.loadSync('proto/hot/gamepb.proto');
   const idx = readServerSource().split(String.fromCharCode(10));
   const sig = (root, name) => {

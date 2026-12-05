@@ -6,8 +6,8 @@ import WebSocket from 'ws';
 import { readFileSync } from 'node:fs';
 import protobuf from 'protobufjs';
 
-const root = await protobuf.load('proto/gamepb.proto');
-const msgmap = JSON.parse(readFileSync('proto/msgmap.json', 'utf8'));
+const root = await protobuf.load('proto/hot/gamepb.proto');
+const msgmap = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
 const reqType = (id) => root.lookupType(msgmap.req[String(id)]);
 const respType = (id) => root.lookupType(msgmap.resp[String(id)]);
 const mountId = process.argv[2] ?? '5000001';

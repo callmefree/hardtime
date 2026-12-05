@@ -123,14 +123,11 @@ if (UNIT) {
 
   // ---- 5. 协议与接线静态断言 ------------------------------------------------------
   const hotMap = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
-  const oldMap = JSON.parse(readFileSync('proto/msgmap.json', 'utf8'));
   const SIX = ['1703', '1704', '1705', '1761', '1762', '1763'];
   ck('热更表 1703/1705/1761/1763 是 Accepttask 系、1704/1762 是 IntStrMsg（六号齐全）',
     ['1703', '1761'].every((k) => hotMap.resp[k] === 'Accepttask') &&
       ['1705', '1763'].every((k) => hotMap.resp[k] === 'RobotAccepttask') &&
       ['1704', '1762'].every((k) => hotMap.req[k] === 'IntStrMsg' && hotMap.resp[k] === 'IntStrMsg'));
-  ck('老表对六号全缺（req 与 resp 都没有）=> handler 必须 isHot 门控',
-    SIX.every((k) => !oldMap.req[k] && !oldMap.resp[k]));
   // Batch 7C / r340：硬路径 + 整行字面量 → 按 rel 定位 + 表项体内正则断言。
   //   mt.ts / labourday.ts 用 sourceBySuffix（找不到即红，extra 写 file missing）；
   //   1705/1763/1704/1762 的接线一律锁在「该 handler 的整段函数体」里（全树 includes 会被别的文件满足）。

@@ -34,7 +34,7 @@ const allIds = new Set([...reqIds, ...respIds]);
 // 旧表（默认表）只用来判定「结构上能否下发」：两表都没有 resp 类型时 encodeResp 直接抛
 // no response type for msgId，客户端即便写了消费者也永远收不到，属协议不可下发而非待实现。
 const oldMap = (() => {
-  try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'proto/msgmap.json'), 'utf8')); } catch { return { req: {}, resp: {} }; }
+  try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'proto/hot/msgmap.json'), 'utf8')); } catch { return { req: {}, resp: {} }; }
 })();
 const oldRespMap = oldMap.resp || {};
 

@@ -1,7 +1,7 @@
 import WebSocket from 'ws';
 import { readFileSync } from 'node:fs';
 import protobuf from 'protobufjs';
-const root = protobuf.loadSync('/workspace/hardtime/proto/gamepb.proto');
+const root = protobuf.loadSync('/workspace/hardtime/proto/hot/gamepb.proto');
 const msgmap = JSON.parse(readFileSync('/workspace/hardtime/proto/msgmap.json'));
 const reqT = (id) => root.lookupType(msgmap.req[String(id)]);
 const frame = (id, uuid, body) => {

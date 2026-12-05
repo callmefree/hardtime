@@ -46,7 +46,7 @@ export async function run(env) {
   const protoLines = readFileSync(join(ROOT, 'proto/hot/gamepb.proto'), 'utf8').split('\n');
   const protoTrade = protoLines.map((l, i) => [i + 1, l]).filter(([, l]) => /^message\s+\w*(Trade|JiaoYi)/i.test(l.trim()));
   const srvTrade = grepServer(/trade|jiaoyi|交易/i);
-  const mmOld = JSON.parse(readFileSync(join(ROOT, 'proto/msgmap.json'), 'utf8'));
+  const mmOld = JSON.parse(readFileSync(join(ROOT, 'proto/hot/msgmap.json'), 'utf8'));
   const oldTradeReq = Object.keys(mmOld.req ?? {}).filter((id) => /trade|jiaoyi|交易/i.test(String(mmOld.req[id])));
   const oldTradeResp = Object.keys(mmOld.resp ?? {}).filter((id) => /trade|jiaoyi|交易/i.test(String(mmOld.resp[id])));
   const tradeMissing = tradeReq.length === 0 && tradeResp.length === 0 && oldTradeReq.length === 0 && oldTradeResp.length === 0 && protoTrade.length === 0 && srvTrade.length <= 1;
