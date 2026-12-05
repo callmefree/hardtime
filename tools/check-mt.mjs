@@ -464,6 +464,13 @@ if (taskPick) {
 }
 
 // 7) 抽奖
+// P6-2：官方 1.0.486 把抽卡币从 I0120042 换成 I0120066，共享存档里只有旧币，
+// 单抽会扣不到币而失败。按当前配置读币 id，用 GM 指令种 100 枚再抽。
+{
+  const coin = mtPairsOf('MTPoolConstData', 'singleCall')[0]?.[0] || 'I0120066';
+  await A.send(9, { str: 'addItem,' + coin + ',100' });
+  await sleep(250);
+}
 A.clear();
 await A.send(1695, { str: '1' });
 const a1695 = last(A, 1695);
