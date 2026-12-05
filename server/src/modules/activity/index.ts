@@ -134,7 +134,7 @@ import {
   wxActivitiesPayload,
 } from './platformactivities.ts';
 import { applyExp, attrsOf } from '../../core/progress.ts';
-import { blankResp, isHot } from '../../core/proto.ts';
+import { blankResp } from '../../core/proto.ts';
 import { P } from '../../core/proto-adapter.ts';
 import { qdClaim, qdInfoPayload } from './qiriqiandao.ts';
 import {
@@ -299,7 +299,7 @@ let world = null as unknown as ActivityDeps['world'];
 /** 第209轮：把回归任务新增可领行推 1342（客户端 updateTask 只按 id 替换）。 */
 function pushHgReady(ctx: Ctx, ids: string[], now: number): void {
   const p = ctx.player;
-  if (!p || !P.isHot() || !ids.length) return;
+  if (!p || !ids.length) return;
   for (const id of ids) {
     const row = hgRowOf(id);
     if (row) ctx.push(1342, hgRowBody(p, row, now), 0, 0);
@@ -324,7 +324,6 @@ function pushQdInfo(ctx: Ctx) {
 
 // ── 第 241 轮：908 愚人节兑换真实化 ──
 function afExchangeBuyHandler(d: any, ctx: Ctx, uuid: number): void {
-  if (!P.isHot()) return ackCode(ctx, 908, 0, uuid);
   const p = ctx.player;
   if (!p) return ackCode(ctx, 908, -1, uuid);
   const payId = afExchangeCoinId();
@@ -410,7 +409,6 @@ const handlers: Record<number, Handler> = {
     ctx.log(`AD PLAY STATUS ${r.status}`);
   },
   1011: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1011, 0, uuid);
     const p = ctx.player;
     const r = trParse(d);
     if (!p || !r.ok) { ackCode(ctx, 1011, -1, uuid); ctx.log('YB 1011 reject ' + (p ? p.name : '-') + ' ' + r.reason); return; }
@@ -445,16 +443,14 @@ const handlers: Record<number, Handler> = {
     ctx.send(571, gouPayload(String(p.id), r.ver), 0, uuid);
     for (const s of up.unlocked) ctx.send(574, gouSkillPayload(s.skillId, s.skillLv, s.loot, r.ver), 0, 0);
     // 第 189 轮 Batch-A7：572 掉率 / 573 经验 —— 客户端是覆盖赋值，必须传绝对值（up.unlocked[].loot 与 574 同源）
-    if (isHot()) {
-      for (const s of up.unlocked) {
-        const loot = a7GouLootPayload(s.skillId, s.loot, r.ver);
-        if (!loot.ok) { ctx.log('A7 572 skip ' + s.skillId + ' ' + loot.reason); continue; }
-        ctx.push(572, loot.body, 0, 0);
-      }
-      const ex = a7GouExpPayload(up.state.exp, r.ver);
-      if (ex.ok) ctx.push(573, ex.body, 0, 0);
-      else ctx.log('A7 573 skip ' + ex.reason);
+    for (const s of up.unlocked) {
+      const loot = a7GouLootPayload(s.skillId, s.loot, r.ver);
+      if (!loot.ok) { ctx.log('A7 572 skip ' + s.skillId + ' ' + loot.reason); continue; }
+      ctx.push(572, loot.body, 0, 0);
     }
+    const ex = a7GouExpPayload(up.state.exp, r.ver);
+    if (ex.ok) ctx.push(573, ex.body, 0, 0);
+    else ctx.log('A7 573 skip ' + ex.reason);
     ctx.log('BONFIRE 571 ' + p.name + ' ver=' + r.ver + ' lv=' + up.state.lv + ' exp=' + up.state.exp + ' unlock=' + up.unlocked.length);
   },
   // 752/1417/1496/1642/1786/1822/1843 特殊副本倒计时（NianShouMapMsg{hpRate, closeTime 秒}）
@@ -462,31 +458,26 @@ const handlers: Record<number, Handler> = {
   // ---- 第 149 轮：愚人节签到/战令/礼包/兑换/砸蛋剩余族 902/904/906/908/911/1862/1863/1865 ----
   // 全部 HOT-only；载荷按真实配置表组装，重复字段 >=1 行；不写存档、不直接发奖。
   902: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 902, 0, uuid);
     ctx.send(902, afSignedStrs(d?.strValue), 0, uuid);
     ctx.log('APRIL 902 sign id=' + String(d?.strValue ?? '-'));
   },
   908: (d, ctx, uuid) => afExchangeBuyHandler(d, ctx, uuid),
   911: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 911, 0, uuid);
     ctx.send(911, actFundPayload('apr'), 0, uuid);
     ctx.log('APRIL 911 fund refresh');
   },
   1862: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1862, 0, uuid);
     ctx.send(1862, afEggsDraw(d?.it), 0, uuid);
     ctx.log('APRIL 1862 eggs it=' + String(d?.it ?? '-'));
   },
   // ---- 第 151 轮：七日签到 1941/1942（HOT-only，载荷见 server/src/qiriqiandao.ts）----
   1941: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1941, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1941, -1, uuid);
     ctx.send(1941, qdInfoPayload(p), 0, uuid);
     ctx.log('QIRIQIANDao 1941 info');
   },
   1942: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1942, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1942, -1, uuid);
     const r = qdClaim(p, d?.str);
@@ -499,10 +490,9 @@ const handlers: Record<number, Handler> = {
   },
   /** 第 189 轮：战令商店购买 229（SImap{key=shopId,value=count,verNum} → Int4StrMsg）。
    * 客户端只认回调 code==0；扣款走背包账（战令币 I0030041），发货 addItemToBag + pushItemStock。
-   * OLD 表 req/resp 全无 → isHot gate 走空 ack，绝不 literal send。 */
+   * 229 只在热更表（proto/hot）注册。 */
   // ---- 第 157 轮：海外首通/首杀 ShouTongJingZhu 1471/1472/1473（纯 HOT）----
   1473: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1473, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1473, -1, uuid);
     haiWaiEnsure(p);
@@ -510,14 +500,12 @@ const handlers: Record<number, Handler> = {
     ctx.log('HAIWAI 1473 status');
   },
   1471: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1471, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1471, -1, uuid);
     ctx.send(1471, shoutongPayload(p), 0, uuid);
     ctx.log('HAIWAI 1471 list');
   },
   1472: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1472, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1472, -1, uuid);
     if (!haiWaiClaim(p, d?.str)) return ackCode(ctx, 1472, -1, uuid);
@@ -527,57 +515,45 @@ const handlers: Record<number, Handler> = {
   },
   // ---- 第 151 轮：TbcLunZhiManager 轮制活动族 1652 + 推送 1653-1661/1667/1668（纯 HOT）----
   1652: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1652, 0, uuid);
     ctx.send(1652, lzInfoPayload(), 0, uuid);
     ctx.log('TBCLZ 1652 info');
   },
   1653: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1653, 0, uuid);
     const r = lzAcceptRows('LbMbZeroTbcData');
     ctx.send(1653, r[0], 0, uuid);
   },
   1654: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1654, 0, uuid);
     const r = lzAcceptRows('LbMbSecondTbcData');
     ctx.send(1654, r[0], 0, uuid);
   },
   1655: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1655, 0, uuid);
     ctx.send(1655, lzIntStrRows('LbBuJiTbcData')[0], 0, uuid);
   },
   1656: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1656, 0, uuid);
     ctx.send(1656, lzIntStrRows('LbTeHuiTbcData')[0], 0, uuid);
   },
   1657: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1657, 0, uuid);
     ctx.send(1657, lzAcceptRows('LbXiaoFeiTbcData')[0], 0, uuid);
   },
   1658: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1658, 0, uuid);
     ctx.send(1658, lzAcceptRows('LbLeijiTbcData')[0], 0, uuid);
   },
   1659: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1659, 0, uuid);
     ctx.send(1659, lzShopRows()[0], 0, uuid);
   },
   1660: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1660, 0, uuid);
     ctx.send(1660, lzCoinPayload(), 0, uuid);
   },
   1661: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1661, 0, uuid);
     ctx.send(1661, lmGuiNaStatus(ctx.player), 0, uuid);
   },
   1663: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1663, 0, uuid);
     const r = lmGuiNaStart(ctx.player, Number(d?.it ?? 0));
     if (!r.ok) return ackCode(ctx, 1663, -1, uuid);
     ctx.push(1661, lmGuiNaStatus(ctx.player), 0, 0);
     return ackCode(ctx, 1663, 0, uuid);
   },
   1664: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1664, 0, uuid);
     const r = lmGuiNaFinish(ctx.player, d?.str);
     if (!r.ok) return ackCode(ctx, 1664, -1, uuid);
     for (const [tid, n] of r.rewards) { if (/^\d+$/.test(tid)) pushBag0(ctx, tid, n); else addItemToBag(ctx, tid, n); }
@@ -586,22 +562,18 @@ const handlers: Record<number, Handler> = {
     return ackCode(ctx, 1664, 0, uuid);
   },
   1667: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1667, 0, uuid);
     ctx.send(1667, lzFishShopPayload(String(d?.strValue ?? '1')), 0, uuid);
   },
   1668: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1668, 0, uuid);
     ctx.send(1668, lmFishStatus(ctx.player), 0, uuid);
   },
   1669: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1669, 0, uuid);
     const r = lmFishStart(ctx.player, d?.strValue);
     if (!r.ok) return ackCode(ctx, 1669, -1, uuid);
     ctx.push(1668, lmFishStatus(ctx.player), 0, 0);
     return ackCode(ctx, 1669, 0, uuid);
   },
   1670: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1670, 0, uuid);
     const r = lmFishFinish(ctx.player, d?.strValue);
     if (!r.ok) return ackCode(ctx, 1670, -1, uuid);
     for (const [tid, n] of r.rewards) { if (/^\d+$/.test(tid)) pushBag0(ctx, tid, n); else addItemToBag(ctx, tid, n); }
@@ -611,14 +583,12 @@ const handlers: Record<number, Handler> = {
   },
   // ---- 第 152 轮：回流/召回活动 ZhaoHui 族 1751-1755（HOT-only；1752/1754/1755 无 resp 走 ack）----
   1753: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1753, 0, uuid);
     const p = ctx.player;
     if (!p) return ctx.send(1753, { isBindPlayer: 0, isReward: 0 }, 0, uuid);
     ctx.send(1753, zhBindPayload(p), 0, uuid);
     ctx.log('ZHAOHUI 1753 bind info');
   },
   1754: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1754, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1754, -1, uuid);
     const r = zhBind(p, d?.str);
@@ -628,7 +598,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('ZHAOHUI 1754 bind code=' + String(d?.str ?? ''));
   },
   1755: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1755, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1755, -1, uuid);
     const r = zhReward(p);
@@ -652,19 +621,14 @@ const handlers: Record<number, Handler> = {
   1450: (_d, ctx, uuid) => ctx.send(1450, actPayload('eve', 'int'), 0, uuid),
   // ---- 第 147 轮：国庆活动 Eleven 签到/通行证/礼包/兑换 1432/1434/1435/1437/1439（HOT-only）----
   1432: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1432, 0, uuid);
     ctx.send(1432, elevenSignedRewardPayload(d), 0, uuid);
     ctx.log('ELEVEN 1432 signed reward id=' + String(d?.strValue ?? '-'));
   },
   1435: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1435, 0, uuid);
     ctx.send(1435, elevenFundPayload(), 0, uuid);
     ctx.log('ELEVEN 1435 buy vit it=' + String(d?.it ?? '-'));
   },
   1331: (_d, ctx, uuid) => {
-    // 第 189 轮 Batch-A7：旧表 proto/msgmap.json 里 1331 的 req/resp 全缺（HOT 侧才是 IntStr2Msg），
-    // ctx.send 会打 "no response type for msgId 1331" 并丢帧 ⇒ 旧表只回空 ack（客户端监听器只判 code）。
-    if (!isHot()) return ackCode(ctx, 1331, 0, uuid);
     ctx.send(1331, hgStatePayload(), 0, uuid);
     const p = ctx.player;
     if (!p) return;
@@ -691,7 +655,6 @@ const handlers: Record<number, Handler> = {
   // 1339 同时 push 一份 S2C_44（客户端预览分支读 this.reward.items）；1341/1347/1348 在 msgmap 里没有 resp
   // 类型（1348 连 req 都没登记），只能 ctx.ack —— 用 ctx.send 会 encode 失败丢帧，客户端回调面板卡死。
   1332: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1332, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1332, -1, uuid);
     const now = Date.now();
@@ -700,7 +663,6 @@ const handlers: Record<number, Handler> = {
     ctx.send(1332, hgSignPanel(p, now), 0, uuid);
   },
   1333: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1333, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1333, -1, uuid);
     const now = Date.now();
@@ -717,7 +679,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('HG 1333 sign id=' + r.id + ' mode=' + String(d?.intValue ?? ''));
   },
   1335: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1335, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1335, -1, uuid);
     const now = Date.now();
@@ -740,7 +701,6 @@ const handlers: Record<number, Handler> = {
   // 只结算免费档（currPrice==0），付费档由 sendRechargeById 走充值链路，这里拒绝并回 -1。
   1337: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (!isHot()) return ackCode(ctx, 1337, 0, uuid);
     const r = hgGiftClaim(p, 2, d?.str);
     if (!p || !r.ok) {
       ctx.log('HG 1337 reject ' + (p?.name ?? '-') + ' id=' + String(d?.str ?? '') + ' reason=' + (r.reason ?? '?'));
@@ -753,7 +713,6 @@ const handlers: Record<number, Handler> = {
   },
   1338: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (!isHot()) return ackCode(ctx, 1338, 0, uuid);
     const r = hgGiftClaim(p, 1, d?.str);
     if (!p || !r.ok) {
       ctx.log('HG 1338 reject ' + (p?.name ?? '-') + ' id=' + String(d?.str ?? '') + ' reason=' + (r.reason ?? '?'));
@@ -772,7 +731,7 @@ const handlers: Record<number, Handler> = {
   // 客户端 code==0 才重发 1340 + 关面板 ⇒ 必须先真扣真发再回 0。
   1341: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (!p || !isHot()) return ackCode(ctx, 1341, -1, uuid);
+    if (!p) return ackCode(ctx, 1341, -1, uuid);
     const id = String(d?.strValue ?? '');
     const cur = hgDhCurrency();
     const snap = springBag0Snapshot(p, cur);
@@ -798,14 +757,10 @@ const handlers: Record<number, Handler> = {
   // ---- 第 108 轮：跨服活动/战前红点 TeamFbActivityManager 族 2141/2143/2145/2147（只读红点）----
   // 由 S2C_1216（tbOpenPayload，已有 handler）getActivityOpen() 门槛拉起，四个号只推导布尔红点、不写存档。
   2141: (_d, ctx, uuid) => {
-    // 第 196 轮：旧表 proto/msgmap.json 连 QDInfo 都没登记（HOT 才有），ctx.send 会打
-    // "no response type for msgId 2141" 并丢帧；旧表只回 14 字节空 ack。
-    if (!isHot()) return ackCode(ctx, 2141, 0, uuid);
     ctx.send(2141, zqSignPayload(ctx.player), 0, uuid);
   },
   2142: (d, ctx, uuid) => {
-    // HOT req=IntStrMsg{strValue:id,intValue:0 补签}，resp=IdsMsg{strs:[id]}；旧表全缺 ⇒ ack。
-    if (!isHot()) return ackCode(ctx, 2142, 0, uuid);
+    // HOT req=IntStrMsg{strValue:id,intValue:0 补签}，resp=IdsMsg{strs:[id]}。
     // 第三个参数是 now，绝不能把 intValue 传进去：普通领取的 intValue 缺省为 0 会让窗口
     // 锚点回落到 1970 附近，2141 的 state 全错（补签也会被当作 1969 年窗口）。
     const r = zqClaim(ctx.player, d?.strValue);
@@ -817,15 +772,13 @@ const handlers: Record<number, Handler> = {
   },
   // 第 201 轮：2143/2145 由占位红点改成真表实现（ZhanQianTaskData 13 条 / Gift2 5 条 + Gift1 7 条）。
   2143: (_d, ctx, uuid) => {
-    // HOT resp=RobotAccepttask；旧表全缺 ⇒ 14 字节空 ack（不能 send，会抛 no response type）。
-    if (!isHot()) return ackCode(ctx, 2143, 0, uuid);
+    // HOT resp=RobotAccepttask。
     const panel = zqtPanel(ctx.player);
     ctx.send(2143, panel, 0, uuid);
     ctx.log('ZHANQIAN 2143 tasks=' + panel.robotTask.length);
   },
   2144: (d, ctx, uuid) => {
     // HOT req=IntStrMsg{intValue:type,strValue:id} resp=RobotAccepttask（全量面板）。
-    if (!isHot()) return ackCode(ctx, 2144, 0, uuid);
     const r = zqtClaim(ctx.player, d?.strValue, d?.intValue);
     if (!r.ok || !r.panel) return ackCode(ctx, 2144, -1, uuid);
     let granted = 0;
@@ -836,7 +789,6 @@ const handlers: Record<number, Handler> = {
   },
   2149: (d, ctx, uuid) => {
     // HOT req=IntMsg{it:点数} resp=FundInfo；1 点 = ZhanQianConstData.buyHuoYueDu 首位（实测 5）绑金，扣 p.gold。
-    if (!isHot()) return ackCode(ctx, 2149, 0, uuid);
     const pl = ctx.player;
     const r = zqPassBuy(pl, d?.it);
     if (!r.ok) {
@@ -867,14 +819,12 @@ const handlers: Record<number, Handler> = {
   1372: (d, ctx, uuid) => ctx.send(1372, corraActivatePayload(d?.str), 0, uuid),
   1373: (d, ctx, uuid) => ctx.send(1373, corraCarryPayload(d?.str), 0, uuid),
   // ---- 第 203 轮：愚人节星耀寻宝 1857/1858/1859 + 909 族实化（真实台账 server/src/aprilfools.ts）----
-  // 九号共用 XunBaoInfo；两表 msgmap 里旧表全无 req/resp ⇒ 非 HOT 一律空 ack，绝不 ctx.send。
+  // 九号共用 XunBaoInfo。
   // starLv/starNum/leijiReward 来自 p.af 台账；九宫格与宝箱仍是占位（见模块头注释）。
   909: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 909, 0, uuid);
     ctx.send(909, afBody(ctx.player), 0, uuid);
   },
   910: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 910, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 910, -1, uuid);
     const c = afLeijiClaim(p, d?.str);
@@ -889,7 +839,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('APRILFOOLS 910 claim id=' + String(c.row?.id ?? '') + ' grants=' + granted + ' sum=' + c.state.sum);
   },
   912: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 912, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 912, -1, uuid);
     const plan = afDrawPlan(d?.it1);
@@ -907,7 +856,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('APRILFOOLS 912 draw n=' + plan.count + ' gain=' + dr.gain + ' sum=' + dr.state.sum + ' starNum=' + dr.state.starNum);
   },
   913: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 913, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 913, -1, uuid);
     const plan = afDrawPlan(d?.it);
@@ -925,12 +873,10 @@ const handlers: Record<number, Handler> = {
     ctx.log('APRILFOOLS 913 draw n=' + plan.count + ' gain=' + dr.gain + ' sum=' + dr.state.sum);
   },
   914: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 914, 0, uuid);
     ctx.send(914, afBody(ctx.player), 0, uuid);
   },
   // 1857 升星（星满后 confirm）；1858 拉状态；1859 星耀寻宝抽取 Int2Msg{it1:1|10,it2:skip}
   1857: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1857, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1857, -1, uuid);
     const plan = afStarPlan(p);
@@ -948,11 +894,9 @@ const handlers: Record<number, Handler> = {
     ctx.log('APRILFOOLS 1857 starup ' + plan.lv + '->' + up.state.starLv + ' left=' + up.state.starNum);
   },
   1858: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1858, 0, uuid);
     ctx.send(1858, afBody(ctx.player), 0, uuid);
   },
   1859: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1859, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1859, -1, uuid);
     const plan = afDrawPlan(d?.it1);
@@ -1008,7 +952,6 @@ const handlers: Record<number, Handler> = {
   2047: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2047, -1, uuid);
-    if (!isHot()) return ackCode(ctx, 2047, 0, uuid);
     const rank = String(d?.str ?? '');
     const r = springPeakGiftGrant(p, rank);
     if (!r.ok) {
@@ -1024,11 +967,9 @@ const handlers: Record<number, Handler> = {
   // 749 双表都要回真榜：SpringHarmDlg 裸 .sort() 且 rank>100 点奖会崩，helper 保证非空、rank 1..100，
   // 真人 playerInfo 走 viewPlayerOf，机器人整字段省略（{} 会让 UserModelComp.showPlayer 解 playerMsg.race 崩）。
   749: (_d, ctx, uuid) => {
-    ctx.send(749, springHarmBody(ctx, liveCtxs, isHot()), 0, uuid);
+    ctx.send(749, springHarmBody(ctx, liveCtxs, true), 0, uuid);
   },
-  // 2046 只存在于 HOT 响应表且旧表客户端无监听：OLD 直接 return，不回空包也不记覆盖。
   2046: (_d, ctx, uuid) => {
-    if (!isHot()) return;
     ctx.send(2046, springPeakGiftPayload(ctx.player), 0, uuid);
   },
   // ---- 第 116 轮：外域活动 WYHD 族 1571/1576/1579/1587（纯读状态查询，见 server/src/wyhd.ts）----
@@ -1062,7 +1003,7 @@ const handlers: Record<number, Handler> = {
     if (r.strs.length) world.save();
     ctx.push(1581, null, 0, uuid);
     // 第 189 轮 Batch-A6：领取后台账（p.wyhd.daily）变化 ⇒ 重算每日红点；全领完 status=0（客户端不点亮）。
-    if (isHot() && r.strs.length) {
+    if (r.strs.length) {
       const wyhdRed = apWyhdDailyRedPush(ctx.player);
       if (wyhdRed.ok) ctx.send(1580, wyhdRed.payload, 0, 0);
     }
@@ -1075,17 +1016,12 @@ const handlers: Record<number, Handler> = {
   1583: (d, ctx, uuid) => {
     const r = advClaimPayload(ctx.player, d?.str);
     world.save();
-    // 第 189 轮 Batch-A6：旧表没有 1583 的 req/resp 类型（HOT 侧是 IdMsg/IdMsg），
-    // ctx.send 会打 "no response type for msgId 1583" 并丢帧 ⇒ 旧表只回空 ack，台账照常落盘。
-    if (!isHot()) return ackCode(ctx, 1583, 0, uuid);
     ctx.send(1583, { str: r.str }, 0, uuid);
     // 第 189 轮 Batch-A6：领取后该探险行 status 由 1 变 3，必须单独推 1584
     //（1583 的回调客户端只判 code，不会自己改行状态；行状态唯一来源是 1586 全量 / 1584 单行）。
     // 前置：id 已在 maoxianInfo 里 = 登录时 1586 已到，否则这一帧被静默丢弃（无害）。
-    if (isHot()) {
-      const advRow = apWyhdAdvRowPush(ctx.player, r.str);
-      if (advRow.ok) ctx.send(1584, advRow.payload, 0, 0);
-    }
+    const advRow = apWyhdAdvRowPush(ctx.player, r.str);
+    if (advRow.ok) ctx.send(1584, advRow.payload, 0, 0);
   },
   1585: (_d, ctx, uuid) => {
     const r = signAllPayload(ctx.player);
@@ -1506,7 +1442,7 @@ const handlers: Record<number, Handler> = {
     ctx.send(927, r.payload, 0, uuid);
     ctx.push(926, r.payload);
     // 第 189 轮 Batch-A7：928 十连结果（客户端 items[0] / 轮次 / 奖池 id 都是硬读，直接复用真实抽奖载荷）
-    if (isHot() && times >= 10) ctx.push(928, r.payload, 0, 0);
+    if (times >= 10) ctx.push(928, r.payload, 0, 0);
     ctx.log("LABOUR XB " + p.name + " times=" + times + " items=" + r.items.length);
   },
   // 1763 循环礼包列表 RobotAccepttask（LabourDayGift3Data）
@@ -1522,8 +1458,7 @@ const handlers: Record<number, Handler> = {
     const st = xyState(p, ver);
     st.lv = plan.next;
     world.save();
-    if (isHot()) ctx.send(581, xyInfo(p, ver), 0, uuid);
-    else ctx.send(581, { it: st.lv }, 0, uuid);
+    ctx.send(581, xyInfo(p, ver), 0, uuid);
     ctx.log('XUNLIAN 581 LV ' + p.name + ' ver=' + String(ver) + ' ->' + String(st.lv) + ' cost=' + JSON.stringify(plan.items));
   },
   // C2S_582 IntMsg{it:verNum} -> S2C_582 it1=新阶级、it2=当前营地等级（成本取 XunlianData2 下一阶级行）
@@ -1539,15 +1474,13 @@ const handlers: Record<number, Handler> = {
     const st = xyState(p, ver);
     st.rankLv = plan.next;
     world.save();
-    if (isHot()) ctx.send(582, { it1: st.rankLv, it2: st.lv }, 0, uuid);
-    else ctx.send(582, { it: st.rankLv }, 0, uuid);
+    ctx.send(582, { it1: st.rankLv, it2: st.lv }, 0, uuid);
     ctx.log('XUNLIAN 582 RANK ' + p.name + ' ver=' + String(ver) + ' ->' + String(st.rankLv) + ' lv=' + String(st.lv) + ' cost=' + JSON.stringify(plan.items));
   },
 
 // ---- 烤肉（KaoRou，server/src/kaorou.ts）第 97 轮：1901–1924 二十号 ----
   // 1901 IdMsg{str:目标玩家id} -> GrillMeatInfo（主界面/布阵/详情三处都会发，回的是「该玩家所在烤位」）
   2062: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2062, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2062, -1, uuid);
     const panel = zgPanel(p);
@@ -1556,7 +1489,6 @@ const handlers: Record<number, Handler> = {
       ' progress=' + panel.taskInfo.intValue + ' dayReward=' + panel.dayReward);
   },
   2063: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2063, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2063, -1, uuid);
     const id = String(d?.str ?? '');
@@ -1575,7 +1507,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('ZGZL 2063 claim ' + id + ' next=' + r.panel.taskInfo.strValue + ' grants=' + granted + '/' + r.awards.length + (r.done ? ' DONE' : ''));
   },
   2064: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2064, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2064, -1, uuid);
     const r = zgClaimGift(p);
@@ -1639,12 +1570,11 @@ const handlers: Record<number, Handler> = {
   },
   // ---- 第 189 轮 Batch-B3a：春节余项 744 兑换 / 756 礼物三页 / 757 礼物清单 / 761 传家宝 ----
   // 全部语义在 server/src/springfest.ts（纯逻辑，探针 tools/check-springfest.mjs 84 条断言）。
-  // 744 两表都没有 resp 类型 ⇒ 只能 ack；756/757/761 只有 HOT 表有类型 ⇒ isHot() 分流。
+  // 744 两表都没有 resp 类型 ⇒ 只能 ack；756/757/761 只有 HOT 表有类型。
   761: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 761, -1, uuid);
     const place = String(d?.str ?? '');
-    if (!isHot()) return ackCode(ctx, 761, 0, uuid);
     const curLv = p.spring?.cjb?.[place] ?? 0;
     const cost = sfCjbCostOf(place, curLv + 1);
     const snap = cost ? springBag0Snapshot(p, cost.tempId) : [];
@@ -1661,7 +1591,6 @@ const handlers: Record<number, Handler> = {
   // ---- 第 178 轮：装备升星 71 / 符文属性统计 990 / 集结远征开放态 1461（三个号旧表都没有）----
   // 71：IntStrMsg{strValue:uuid} -> Int2Msg{it1:星, it2:进度}；成本取 EquipsStarUpData 当前 (星,进度) 行。
   1461: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1461, 0, uuid);
     const body = jhzPayload();
     ctx.send(1461, body, 0, uuid);
     ctx.log('JIHZ 1461 open=' + body.intValue + ' end=' + body.strValue);
@@ -1676,13 +1605,11 @@ const handlers: Record<number, Handler> = {
     //   若将来对拍发现官方按 (type,ver) 分档计数，只改这一处判据。
     if (r.ok) dailyPush(ctx, 'embassy');
     if (r.ok) world.save();
-    // 旧表 DomateReturn 只有 id/lv/domate 三字段，多余键会被 check-proto-compat-full 记 SEND_KEY_DROP_OLD。
-    const body = isHot() ? r.payload : { id: r.payload.id, lv: r.payload.lv, domate: r.payload.domate };
+    const body = r.payload;
     ctx.send(481, body, r.ok ? 0 : -1, uuid);
     ctx.log('DASHIGUAN 481 upgrade id=' + String(d?.id ?? '-') + ' ok=' + (r.ok ? 1 : 0));
   },
   482: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 482, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 482, -1, uuid);
     // r314 Stage 3：请求回包计入登录批去重（官服冷启动 482 恰 1 帧）。
@@ -1692,7 +1619,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('DASHIGUAN 482 mingwang list');
   },
   483: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 483, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 483, -1, uuid);
     const r = dgUpgrade(p, d);
@@ -1757,16 +1683,14 @@ const handlers: Record<number, Handler> = {
   // ---- 第 176 轮：限时礼包 TimeGift 603 领取 / 604 查询（601/602 是登录与补推的 S2C）----
   // 603：HOT IdMsg{str:配置 id} -> IntStrMsg{intValue:0 可买/1 可领/2 无按钮, strValue:到期时间戳秒}；
   // 客户端 LimitGiftDlg.btnGet 用 sendMsgCallBack，只判 code==0 后把回包赋给 votLimitGiftInfo。
-  // 604：HOT 无请求体 -> IntStrMsg，同 votLimitGiftInfo；两号在旧表都没有 req/resp，isHot() 空 ack。
+  // 604：HOT 无请求体 -> IntStrMsg，同 votLimitGiftInfo。
   942: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 942, 0, uuid);
     const body = hjRankPayload(ctx.player, d?.it);
     ctx.send(942, body, 0, uuid);
     ctx.log("HUANJING RANK 942 type=" + String(body.rankType) + " rows=" + (body.DreamRankPlayer as unknown[]).length + " my=" + String(body.myRank));
   },
   // 943 幻境宝箱：领离线收益（HuanjingConst.offlineItem × 累积时长 / offlineTime），真实入包并落档
   943: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 943, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 943, -1, uuid);
     const res = hjBoxClaim(p, Date.now());
@@ -1788,7 +1712,6 @@ const handlers: Record<number, Handler> = {
   // 949 幻境下一层挑战：Int2StrMsg{intValue:type,intValue2:层,strValue:mapId}，无 resp → 只回 code；
   // 校验命中 HuanjingPassRewardData 且地图存在后真的换图（否则面板停在旧层），层数写 ctx.hjCeng 给 950/951。
   949: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 949, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 949, -1, uuid);
     const mapId = String(d?.strValue ?? "").trim();
@@ -1809,7 +1732,6 @@ const handlers: Record<number, Handler> = {
   // 行语义：strValue=mapId、intValue=层数、intValue2 0 未开放 / 1 可领 / 2 已领、strValue2=层名。
   // 首通进度按「同图低层已领才开放本层」单调链近似（TuanBenCengData.needPreLayer 同语义）。
   1513: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1513, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1513, -1, uuid);
     const list = tfShouTongRows(p);
@@ -1817,7 +1739,6 @@ const handlers: Record<number, Handler> = {
     ctx.log("TF SHOUTONG 1513 rows=" + list.length + " open=" + list.filter((r) => r.intValue2 === 1).length);
   },
   1514: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1514, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1514, -1, uuid);
     const r = tfClaim(p, d?.strValue, d?.intValue);
@@ -1845,8 +1766,6 @@ const handlers: Record<number, Handler> = {
   // ---- 第 167 轮：托管加时间 TuoGuan 410 / 411 / 412 + 一键助手 yiJianZhuShou 1771 / 1772 / 413 ----
   // 六号只存在于热更表（proto/hot/msgmap.json）：410 resp=RobotAccepttask、411 resp=Accepttask（服务端推送）、
   // 412 IdMsg→IdMsg、413 IntMsg→ItemsResp、1771 无 req/resp=IntStrList、1772 IntStrMsg→IntMsg。
-  // 旧表（proto/msgmap.json）这六号的 req/resp 全缺 ⇒ 每个 handler 先 isHot() 判空 ack，
-  // 绝不 ctx.send（否则撞 "no response type for msgId"，编码只打日志、帧发不出去）。
   611: (d, ctx, uuid) => {
     const p = ctx.player;
     const taskId = String(d?.str ?? '');
@@ -2050,7 +1969,6 @@ const handlers: Record<number, Handler> = {
     ctx.send(748, { it: q.percent }, 0, uuid);
   },
   1651: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1651, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1651, -1, uuid);
     const shape = b4TbcLunZhi(d);

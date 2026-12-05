@@ -73,7 +73,6 @@ import { mountInfoPayload, mountSetRiding } from '../shared/mount/mountride.ts';
 import { getMount } from '../shared/mount/mounts.ts';
 import { viewPlayerOf } from '../../core/playerview.ts';
 import { applyExp, attrsOf } from '../../core/progress.ts';
-import { isHot } from '../../core/proto.ts';
 import {
   qsCancel,
   qsPayload,
@@ -264,7 +263,6 @@ function broadcastDropRemoval(picker: Ctx, ids: string[]): void {
 }
 /** r313：藏品道具（ItemData.mainType===13，如 I0110108）入包/变更时推 S2C_90 数量增量 */
 function pushCardItemCount(ctx: Ctx, p: PlayerRecord, tempId: string): void {
-  if (!P.isHot()) return;
   const def = getItem(tempId);
   if (!def || def.mainType !== 13) return;
   ctx.send(90, { list: [{ intValue: countItem(p, tempId), strValue: tempId }] }, 0, 0);
@@ -305,7 +303,6 @@ function pushCurrencyPack(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
 }
 /** 第 191 轮：989 FuWenInfo 单行推送（HOT only）。激活/升级/登录后按 skillId 分桶同步客户端。 */
 function pushFw989(ctx: Ctx, p: PlayerRecord, runeId: string): void {
-  if (!P.isHot()) return;
   const row = fwRow(runeId);
   if (!row) return;
   ctx.send(989, fwInfoOf(p, row, (id) => countItem(p, id)), 0, 0);
@@ -382,14 +379,12 @@ const handlers: Record<number, Handler> = {
   },
   // ---- 第 156 轮：神器 ShenQi 族 2071/2072/2077/2078/2079/2085/2086（纯 HOT）----
   2071: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2071, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2071, -1, uuid);
     ctx.send(2071, sqInfoPayload(p), 0, uuid);
     ctx.log('SHENQI 2071 info');
   },
   2072: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2072, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2072, -1, uuid);
     const r = sqOperate(p, d?.strValue, d?.intValue);
@@ -399,7 +394,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('SHENQI 2072 op=' + String(d?.intValue ?? '-') + ' id=' + String(d?.strValue ?? '-'));
   },
   2077: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2077, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2077, -1, uuid);
     const r = sqTalentReset(p, d?.str);
@@ -408,7 +402,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('SHENQI 2077 reset type=' + String(d?.str ?? '-'));
   },
   2078: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2078, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2078, -1, uuid);
     const r = sqTalentUpgrade(p, d?.strValue, d?.strValue2);
@@ -417,7 +410,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('SHENQI 2078 talent ' + String(d?.strValue ?? '-') + '/' + String(d?.strValue2 ?? '-'));
   },
   2079: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2079, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2079, -1, uuid);
     ctx.send(2079, sqCorePayload(p), 0, uuid);
@@ -426,7 +418,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('SHENQI 2079 cores');
   },
   2085: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2085, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2085, -1, uuid);
     ctx.send(2085, sqPifuPayload(p, d?.strValue, d?.strValue2), 0, uuid);
@@ -434,7 +425,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('SHENQI 2085 pifu ' + String(d?.strValue ?? '-') + '/' + String(d?.strValue2 ?? '-'));
   },
   2086: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2086, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2086, -1, uuid);
     ctx.send(2086, sqPifuPayload(p, d?.strValue, d?.strValue2), 0, uuid);
@@ -445,7 +435,6 @@ const handlers: Record<number, Handler> = {
   // 2074/2075/2087 的 HOT msgmap 无 resp 类型：只能 ctx.push(字面量 id,null,0,uuid) 回 code-only，
   // 不能用 ackCode（其 msgId 是变量，覆盖率扫描器看不见），也不能 ctx.send（会触发 no response type）。
   2073: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2073, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2073, -1, uuid);
     const r = sqCoreEquip(p, d?.intValue, d?.strValue);
@@ -455,7 +444,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('SHENQI 2073 equip slot=' + String(d?.intValue ?? '-') + ' uuid=' + String(d?.strValue ?? '-'));
   },
   2074: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2074, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2074, -1, uuid);
     const r = sqHeCheng(p, d?.intValue, d?.strValue);
@@ -471,7 +459,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('SHENQI 2074 hecheng recipe=' + String(d?.strValue ?? '-') + ' n=' + String(d?.intValue ?? '-'));
   },
   2075: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2075, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2075, -1, uuid);
     const r = sqJiCheng(p, d?.strValue, d?.strValue2);
@@ -483,7 +470,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('SHENQI 2075 jicheng a=' + String(d?.strValue ?? '-') + ' b=' + String(d?.strValue2 ?? '-'));
   },
   2081: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2081, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2081, -1, uuid);
     const r = sqCoreDecompose(p, d?.str);
@@ -494,7 +480,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('SHENQI 2081 dec uuid=' + String(d?.str ?? '-'));
   },
   2087: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2087, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2087, -1, uuid);
     const toggles = [d?.intValue, d?.intValue2, d?.intValue3, d?.intValue4].map((x) => Number(x ?? 0));
@@ -507,7 +492,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('SHENQI 2087 dec uuid=' + String(d?.strValue ?? '-'));
   },
   2088: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2088, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2088, -1, uuid);
     const r = sqCoreLock(p, d?.strValue, d?.intValue);
@@ -516,15 +500,13 @@ const handlers: Record<number, Handler> = {
     ctx.log('SHENQI 2088 lock uuid=' + String(d?.strValue ?? '-') + ' val=' + String(r.val));
   },
   2089: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2089, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2089, -1, uuid);
     ctx.send(2089, sqTalentPointPayload(p, d?.str), 0, uuid);
     ctx.log('SHENQI 2089 talent point');
   },
-  // ---- 第 210 轮：宝石系统 1961–1977（BaoShi* 14 张表；HOT-only，旧表全部空 ack）----
+  // ---- 第 210 轮：宝石系统 1961–1977（BaoShi* 14 张表；HOT-only）----
   1961: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1961, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1961, -1, uuid);
     const snap = bsSnap(p);
@@ -537,7 +519,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('BAOSHI 1961 slots=' + JSON.stringify(d?.strs ?? []) + ' cost=' + JSON.stringify(r.costs ?? []));
   },
   1962: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1962, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1962, -1, uuid);
     const snap = bsSnap(p);
@@ -550,7 +531,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('BAOSHI 1962 inlay slot=' + String(d?.str1 ?? '-') + ' gem=' + String(d?.str2 ?? '-'));
   },
   1963: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1963, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1963, -1, uuid);
     const slot = bsSlotOfGem(p, d?.str);
@@ -565,7 +545,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('BAOSHI 1963 upgrade slot=' + slot + ' gem=' + String(d?.str ?? '-'));
   },
   1964: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1964, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1964, -1, uuid);
     const snap = bsSnap(p);
@@ -579,7 +558,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('BAOSHI 1964 replace slot=' + String(d?.str1 ?? '-') + ' gem=' + String(d?.str2 ?? '-'));
   },
   1965: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1965, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1965, -1, uuid);
     const snap = bsSnap(p);
@@ -591,13 +569,11 @@ const handlers: Record<number, Handler> = {
     ctx.log('BAOSHI 1965 preview slot=' + String(d?.strValue ?? '-'));
   },
   1966: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1966, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1966, -1, uuid);
     ctx.send(1966, bsPanel(p), 0, uuid);
   },
   1967: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1967, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1967, -1, uuid);
     const r = bsRemove(p, d?.str);
@@ -608,7 +584,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('BAOSHI 1967 remove slot=' + String(d?.str ?? '-'));
   },
   1968: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1968, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1968, -1, uuid);
     const r = bsGemRefine(p, d?.strValue, true);
@@ -619,7 +594,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('BAOSHI 1968 save slot=' + String(d?.strValue ?? '-'));
   },
   1970: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1970, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1970, -1, uuid);
     const snap = bsSnap(p);
@@ -631,7 +605,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('BAOSHI 1970 roll part=' + String(d?.strValue ?? '-') + ' skip=' + String(d?.intValue2 ?? 0) + ' cost=' + JSON.stringify(r.costs ?? []));
   },
   1971: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1971, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1971, -1, uuid);
     const r = bsPartSave(p, d?.strValue);
@@ -642,7 +615,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('BAOSHI 1971 save part=' + String(d?.strValue ?? '-'));
   },
   1972: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1972, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1972, -1, uuid);
     const snap = bsSnap(p);
@@ -655,7 +627,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('BAOSHI 1972 activate part=' + String(d?.strValue ?? '-'));
   },
   1973: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1973, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1973, -1, uuid);
     const snap = bsSnap(p);
@@ -668,7 +639,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('BAOSHI 1973 unlock duo=' + String(d?.str ?? '-'));
   },
   1974: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1974, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1974, -1, uuid);
     const snap = bsSnap(p);
@@ -681,7 +651,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('BAOSHI 1974 upgrade duo=' + String(d?.strValue ?? '-') + ' keep=' + String(d?.intValue ?? 0));
   },
   1975: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1975, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1975, -1, uuid);
     const snap = bsSnap(p);
@@ -694,7 +663,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('BAOSHI 1975 remold duo=' + String(d?.strValue ?? '-') + ' lock=' + String(d?.intValue ?? -1) + ' lucky=' + String(r.guaranteed ? 'hit' : '-'));
   },
   1976: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1976, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1976, -1, uuid);
     const r = bsDuoRemoldSave(p, d?.str);
@@ -705,7 +673,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('BAOSHI 1976 save duo=' + String(d?.str ?? '-'));
   },
   1977: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1977, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1977, -1, uuid);
     ctx.send(1977, bsDuoPanel(p), 0, uuid);
@@ -714,9 +681,7 @@ const handlers: Record<number, Handler> = {
   // EnterGameSuc 登录帧拉起；699/941 全渠道，1364/1366/1368 仅 QQ 渠道。五号全无请求体（1368 带 IntMsg.it 回显）。
   // 699 全身幻化列表（第 143 轮实化）：bodyless -> WholeHuanHuaResp{huanHua:[{id,state}]}
   // 客户端 HuanhuaManager 在 ITEM_CHANGE 命中 qs 锁道具时补发，面板靠它初始化 qsHuanhuaInfos。
-  // 旧表 msgmap 连 699 的 resp 类型都没有（proto/gamepb.proto 里没有 WholeHuanHuaResp），
-  // 带包体会撞 "no response type for msgId 699"，所以旧表只回空 ack。
-  699: (_d, ctx, uuid) => (isHot() ? ctx.send(699, qsPayload(ctx.player), 0, uuid) : ctx.ack(699, uuid)),
+  699: (_d, ctx, uuid) => (ctx.send(699, qsPayload(ctx.player), 0, uuid)),
   // C2S_566 英雄圣痕列表（无 body）-> S2C_566 ShengHenList{list[ShengHenInfo]}。
   // typeLv 必须 >= ConstantData.heroShengHenOpen 的第二列（180），否则 ChenyiDlg 不显示圣痕页签。
   566: (_d, ctx, uuid) => {
@@ -1068,12 +1033,11 @@ const handlers: Record<number, Handler> = {
     ctx.log(`HUANHUA 695 rename plan=${planId} name=${r.name ?? ''}`);
     ctx.send(695, { strValue: planId, strValue2: r.name ?? '' }, 0, uuid);
   },
-  // ---- 第 143 轮：全身幻化 WholeHuanHua 族 697 / 698 / 700（hot-only；旧表 msgmap 连请求类型都没有，只回空 ack）----
+  // ---- 第 143 轮：全身幻化 WholeHuanHua 族 697 / 698 / 700 ----
   // 697 解锁：IdMsg{str: huanHuaId}。扣 1 件 SpecialHuanhuaData.itemId 材料 + unlockCost 点幻化币(10023)。
   //   客户端 UnlockQSHuanDlg.onClick 上报后立刻关窗，且 client-hot/NetClient.ts **没有 netFun[697]**，
   //   列表刷新只能靠服务端补推 S2C_699（netFun[699] => initQSHuanhuaInfos），否则解锁后条目还是 Locked。
   697: (d, ctx, uuid) => {
-    if (!isHot()) return ctx.ack(697, uuid);
     const p = ctx.player;
     if (!p) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     const want = String(d?.str ?? '').trim();
@@ -1094,7 +1058,6 @@ const handlers: Record<number, Handler> = {
   // 698 使用全身幻化：IdMsg{str: id}。要求已解锁 + 职业/种族匹配，扣 max(0, lv-25)*huanHuaCostBase(99) 幻化币。
   //   客户端 EventProxy.addEvent(S2C_698) => HuanhuaManager.initQSHuanhuaInfos(resp)，所以回包就是全量列表。
   698: (d, ctx, uuid) => {
-    if (!isHot()) return ctx.ack(698, uuid);
     const p = ctx.player;
     if (!p) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     const want = String(d?.str ?? '').trim();
@@ -1113,7 +1076,6 @@ const handlers: Record<number, Handler> = {
   },
   // 700 取消使用：IdMsg{str: id}。客户端 showPop(qsHuanhua_cancel_tip) 确认后上报，回包同样全量列表。
   700: (d, ctx, uuid) => {
-    if (!isHot()) return ctx.ack(700, uuid);
     const p = ctx.player;
     if (!p) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     const want = String(d?.str ?? '').trim();
@@ -1444,7 +1406,7 @@ const handlers: Record<number, Handler> = {
       pushCurrencyPack(ctx, p);
       ctx.send(33, wvInt2Msg(0, 13), 0, 0);
     }
-    if ((removed.length || addList.length || uptList.length || gotMoney > 0) && isHot()) {
+    if (removed.length || addList.length || uptList.length || gotMoney > 0) {
       const row6 = tgRowOf('6');
       if (row6) ctx.push(411, tgTaskBody(p, row6), 0, 0);
       pushFullPlayerSnapshot(ctx);
@@ -1573,7 +1535,6 @@ const handlers: Record<number, Handler> = {
   101: (_d, ctx, uuid) => ctx.send(101, { uuid: 0, status: 0, num: 0, index: 0 }, 0, uuid),
   // C2S_103 Int2Msg{it1,it2}：装备信息显隐开关（热更表独有；it2=-1 是读，it1=1 是写）
   103: (d, ctx, uuid) => {
-    if (!isHot()) return ctx.ack(103, uuid);
     const p = ctx.player;
     if (!p) return;
     const it1 = Number(d?.it1 ?? 0);
@@ -1588,7 +1549,6 @@ const handlers: Record<number, Handler> = {
   },
   // C2S_70 IdMsg{str:装备 tempId}：装备对比（热更表独有，返回"谁穿着/穿过这件装备"的候选角色）
   70: (d, ctx, uuid) => {
-    if (!isHot()) return ctx.ack(70, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 70, -1, uuid);
     const tempId = String(d?.str ?? '');
@@ -1620,14 +1580,7 @@ const handlers: Record<number, Handler> = {
   682: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return;
-    // 第 142 轮：热更表 StablesInfoResp.mountIds 是 repeated IntStrMsg{strValue,intValue}，
-    // 旧表（proto/gamepb.proto:1609）还是 IdsMsg{strs}，所以按表分流。
-    if (isHot()) return ctx.send(682, mountInfoPayload(p), 0, uuid);
-    ctx.send(682, {
-      typeAttrs: [],
-      mountIds: { strs: p.mounts ?? [] },
-      showId: p.mountShowId ?? '',
-    }, 0, uuid);
+    return ctx.send(682, mountInfoPayload(p), 0, uuid);
   },
   // C2S_684（无载荷）：坐骑栏位信息，stablesLv 就是坐骑等级
   684: (d, ctx, uuid) => {
@@ -1677,7 +1630,6 @@ const handlers: Record<number, Handler> = {
     }
     world.save();
     ctx.log(`MOUNT 686 ride ${r.id} ${getMount(r.id)?.name ?? ''}`);
-    if (!isHot()) return ctx.ack(686, uuid);
     const body = { strs: [p.id] };
     ctx.send(686, body, 0, uuid);
     // 同图其它连接也要看到这匹马（无 AOI 精算，按 mapId 全量广播，见 mountride.ts 诚实边界 ③）
@@ -1694,7 +1646,6 @@ const handlers: Record<number, Handler> = {
     const r = mountSetRiding(p, false);
     world.save();
     ctx.log(`MOUNT 687 unride was=${r.id}`);
-    if (!isHot()) return ctx.ack(687, uuid);
     const body = { strs: [p.id] };
     ctx.send(687, body, 0, uuid);
     for (const c of liveCtxs) {
@@ -1705,7 +1656,6 @@ const handlers: Record<number, Handler> = {
   },
   89: (d, ctx, uuid) => {
     // 分解预览：客户端列表空就关窗 ⇒ 空输入直接 -1；只预览，不扣不加。
-    if (!isHot()) return ackCode(ctx, 89, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 89, -1, uuid);
     // HOT/OLD 表里 89 都没有 req 类型 ⇒ decodeReq(89) 恒 null，客户端实际把 uuid 列表塞在

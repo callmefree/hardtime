@@ -163,7 +163,9 @@ ok(ids.has(2134), '注册表有 2134');
 const body2133 = shopFile ? handlerBodyOf(shopFile.src, 2133) : null;
 ok(!!body2133 && body2133.length > 0, '2133 handler 体定位成功（按号定位，切到下一个同缩进表项）');
 ok(!!body2133 && /ctx\.send\(\s*2133\s*,\s*rcGiftListPayload\(\s*rcStateOf\(\s*p\.recharge\s*\)/.test(body2133), '2133 用 rcGiftListPayload(rcStateOf(p.recharge)) 出载荷');
-ok(!!body2133 && /if\s*\(\s*!isHot\(\)\s*\)/.test(body2133), '2133 有 isHot 守卫（OLD 表无该 resp）');
+// r348 Batch 11B：OLD 表已摘除，2133 不再需要表门控 —— 反向断言「handler 体内不得再出现 isHot 门」
+// （若有人把旧表门控加回来，这里立刻红；正向下发由上面那条 rcGiftListPayload 断言守住）。
+ok(!!body2133 && !/isHot\s*\(/.test(body2133), '2133 无表门控（OLD 表已摘除，直接下发）');
 ok(!!body2133 && /ackCode\([^)]*\b2133\b[^)]*-\d/.test(body2133), '2133 有拒绝分支（ackCode 2133 负码；删掉分支即红）');
 const body2134 = shopFile ? handlerBodyOf(shopFile.src, 2134) : null;
 ok(!!body2134 && /rcGiftBuy\(/.test(body2134), '2134 调 rcGiftBuy');

@@ -120,7 +120,7 @@ import { hgOnCopy } from '../shared/activity/hgact.ts';
 import { a7HjSettleRowPayload } from '../shared/activity/actpush7.ts';
 import { mpClamp, mpTargets } from '../../core/multiplayer.ts';
 import { PLOT_MAP, plotBossOf, plotCrossed } from '../shared/task/plot.ts';
-import { isHot, respOnly } from '../../core/proto.ts';
+import { respOnly } from '../../core/proto.ts';
 import { P } from '../../core/proto-adapter.ts';
 import { type PlayerRecord } from '../../core/store.ts';
 import { SCENE_DROP_TTL_MS, attackersOf, sceneAddTimer, sceneMonster, type MonsterState } from '../../core/scene.ts';
@@ -389,17 +389,15 @@ function pushProgressTasks(ctx: Ctx, forceLogin = false): void {
   ctx.lastTaskZhanli = zl;
   if (forceLogin) {
     for (const pu of lzLoginTaskPushes(p)) ctx.send(pu.id, pu.body as Record<string, unknown>, 0, 0);
-    if (P.isHot()) {
-      for (const row of fateTaskPushes(p, ['F_YuanjingRechargeReward', 'F_EverydaySignin'])) {
-        ctx.push(1532, row, 0, 0);
-      }
+    for (const row of fateTaskPushes(p, ['F_YuanjingRechargeReward', 'F_EverydaySignin'])) {
+      ctx.push(1532, row, 0, 0);
     }
   }
-  if (lvChanged && P.isHot()) {
+  if (lvChanged) {
     for (const row of dspDaoshiProgressPushes(p, ['F_PlayerLv'])) ctx.push(1062, row, 0, 0);
     if (!forceLogin) ctx.send(1867, rkTabList(p, world.allPlayers()), 0, 0);
   }
-  if (zlChanged && P.isHot()) {
+  if (zlChanged) {
     for (const row of dspDaoshiProgressPushes(p, ['F_PlayerFight'])) ctx.push(1062, row, 0, 0);
     for (const row of fateTaskPushes(p, ['F_PlayerFight'])) ctx.push(1532, row, 0, 0);
   }
@@ -552,7 +550,7 @@ function onMonsterDead(ctx: Ctx, id: string) {
     // 第208轮：半周年 F_KillMonsterMType 台账（按 mainType），新可领任务补推 1889。
     for (const rid of hytOnKill(qp, m.tId, m.mainType)) {
       const body = hytRow(qp, rid);
-      if (body && P.isHot()) qc.push(1889, body, 0, 0);
+      if (body) qc.push(1889, body, 0, 0);
     }
     if (qr.leveled) {
       qc.maxHp = qr.maxHp;
@@ -606,7 +604,7 @@ function onMonsterDead(ctx: Ctx, id: string) {
     for (const q of sceneOthers(ctx, m.x, m.y)) q.send(18, dropBody, 0, 0);
     ctx.log(`DROP ${m.tId} money=${roll.money} items=${roll.items.map((d) => `${d.tempId}x${d.count}`).join(',') || '(none)'} drops=${droppedItems.length}`);
     // r312：官服野外杀怪掉落触发篝火每日计数推送 S2C_572（20000 绑金 / 30000 黑铁残片 / 40000 精造石 / 50000 蓝水晶 / 60000 丝线）
-    if (P.isHot() && !isCopyMap(dmjMap) && !isActFuBen(dmjMap) && dmjMap !== PLOT_MAP) {
+    if (!isCopyMap(dmjMap) && !isActFuBen(dmjMap) && dmjMap !== PLOT_MAP) {
       const WILD_BONFIRE_DROP_SKILLS: Record<string, string> = {
         '10002': '20000', I0020004: '30000', I0020005: '40000', I0030012: '50000', I0030010: '60000',
       };
@@ -809,7 +807,7 @@ function maybeFubenClear(ctx: Ctx): void {
     // 第208轮：半周年 F_CopyMapSucc 台账（真实首通），新可领任务补推 1889。
     for (const rid of hytOnCopy(qp)) {
       const body = hytRow(qp, rid);
-      if (body && P.isHot()) qc.push(1889, body, 0, 0);
+      if (body) qc.push(1889, body, 0, 0);
     }
     // 第209轮：回归活动 F_CopyMapSuccType / F_CopyMapSucc（mainType 2=英雄副本、4=大秘境）。
     pushHgReady(qc, hgOnCopy(qp, mapId, fubenCfg?.mainType ?? 0, Date.now()), Date.now());
@@ -831,10 +829,10 @@ function maybeFubenClear(ctx: Ctx): void {
       }
       refreshStateTasks(qc, 'fuben-clear');
       qc.send(202, { items, type: 1, curIndex: 0, monsterId: '', msg: [], playerMsg: [] }, 0, 0);
-      const settle = fwSettlePayload(mapId, P.isHot(), fresh);
+      const settle = fwSettlePayload(mapId, true, fresh);
       qc.send(318, settle, 0, 0);
       qc.log(`TEAM FUBEN CLEAR ${mapId} fresh=${fresh ? 1 : 0} items=${granted.join(',')} clears=${qp.fubenClears[mapId]}`);
-      if (P.isHot()) {
+      {
         const cs = fpCopyMapSettle(mapId, true);
         if (cs.ok && cs.body) qc.push(728, cs.body, 0, 0);
       }
@@ -871,14 +869,14 @@ function maybeFubenClear(ctx: Ctx): void {
     // 第 189 轮 Batch-A5：通关后的 213 分配汇总（AllocationRewardsResp）——无赢家时构造器返回 no-data，整帧不发。
     {
       const av = fpAllocView(fbAllocStateFresh(fbAllocBattleKey(qc, qp)), mapId, fbPlayerOf);
-      const rw = fpAllocationRewards(av, fbPlayerOf, P.isHot());
+      const rw = fpAllocationRewards(av, fbPlayerOf, true);
       if (rw.ok && rw.body) {
         qc.push(213, rw.body, 0, 0);
         qc.log("FUBEN ALLOC 213 " + mapId + " rows=" + av.items.length + " winner=" + av.items.filter((x) => x.winner.value !== "").length);
       }
     }
     // 第 189 轮 Batch-A7：952 幻境通关结算（(type,ceng) 必须命中 HuanjingPassRewardData 真实行，否则客户端 previewList 崩）
-    if (P.isHot()) {
+    {
       const hceng = Number(qc.hjCeng ?? 0) >= 1 ? Number(qc.hjCeng) : hjFloorOf(mapId);
       const hrow = hjRows().find((x) => x.mapId === mapId && x.ceng === hceng) ?? null;
       const st952 = a7HjSettleRowPayload(hrow, true, false);
@@ -1087,11 +1085,7 @@ function plotPushOnHp(ctx: Ctx, p: PlayerRecord, cur: number): void {
   const ids = plotCrossed(prev, rate).filter((id) => PLOT_CLIENT_DIALOGUES.has(id));
   ctx.plotRate = rate;
   // 1395 只有热更表有 resp 类型（proto/hot/gamepb.proto），旧表 encodePush 会抛错再被吞。
-  //   台账照常推进（血线语义与表无关），只是旧表不下发无效帧。
-  if (!P.isHot()) {
-    if (ids.length) ctx.log('PLOT 1395 skip(old proto) ids=' + ids.join(',') + ' hpRate=' + rate.toFixed(3));
-    return;
-  }
+  //   台账照常推进（血线语义与表无关）。
   for (const id of ids) {
     ctx.push(1395, { str: id }, 0, 0);
     ctx.log('PLOT 1395 ' + id + ' hpRate=' + rate.toFixed(3) + ' map=' + String(p.mapId ?? ''));
@@ -1363,14 +1357,12 @@ const handlers: Record<number, Handler> = {
       c.push(1160, bfKillFlagPayload(top, 1), 0, 0);
       c.push(1145, bfStatePayload(), 0, 0);
       // 第 189 轮 Batch-A7：1144 阵营提示（type 1 红 / 2 蓝；本服无 CollectData 据点台账，type 3/4 一律不推）
-      if (isHot()) {
-        const nt = a7BfNoticePayload(win ? 1 : 2, '', 0);
-        if (nt.ok) c.push(1144, nt.body, 0, 0);
-        else c.log('A7 1144 skip ' + nt.reason);
-        // 第 189 轮 Batch-A7：1158 it=3 静默收匹配窗（it=1/2 需 matchState.closeAt，暂无只读 accessor）
-        const me158 = a7BfMatchEndPayload(3);
-        if (me158.ok) c.push(1158, me158.body, 0, 0);
-      }
+      const nt = a7BfNoticePayload(win ? 1 : 2, '', 0);
+      if (nt.ok) c.push(1144, nt.body, 0, 0);
+      else c.log('A7 1144 skip ' + nt.reason);
+      // 第 189 轮 Batch-A7：1158 it=3 静默收匹配窗（it=1/2 需 matchState.closeAt，暂无只读 accessor）
+      const me158 = a7BfMatchEndPayload(3);
+      if (me158.ok) c.push(1158, me158.body, 0, 0);
       c.log("BATTLEFRONT settle " + c.player.name + " win=" + (win ? 1 : 0) + " honor=+" + s.honor + " score=" + s.points);
     }
     bfCloseMatch();
@@ -1518,7 +1510,7 @@ const handlers: Record<number, Handler> = {
     const tabType = Number((_d as { it?: number } | undefined)?.it ?? 0);
     const pts = tabType === 1 ? loadTbcBossPoints() : loadBossPoints();
     const list = pts.map((b) => ({ strValue: b.id, intValue: 0, intValue2: 0, intValue3: 1 }));
-    ctx.send(401, { list, ...(isHot() ? { type: tabType } : {}) }, 0, uuid);
+    ctx.send(401, { list, type: tabType }, 0, uuid);
     // 第 189 轮 Batch-A3：S2C_405 稀有精英刷新（Int2StrMsg）。客户端 BossManager.refreshBoss
     // 按 strValue=MonsterPointData.id 更新存活状态（intValue 0=存活）、intValue2 是**秒**（自己 ×1000）。
     // 服务端没有 BOSS 重生计时器，就按面板同一份事实（全部存活、剩余 0 秒）逐点同步一帧；
@@ -1571,10 +1563,10 @@ const handlers: Record<number, Handler> = {
   // 第 172 轮：424 的 dayHyd / weekHyd / dayIndex / weekIndex 改由活跃度台账（server/src/springdaily.ts）
   // 推导——客户端只认 424 的 index 判「已领」，若仍恒 0 则 425 发过的档位无法回显、可被无限重复领取。
   631: (_d, ctx, uuid) => {
-    ctx.send(631, arenaRankBody(ctx, liveCtxs, isHot(), world.allPlayers()), 0, uuid);
+    ctx.send(631, arenaRankBody(ctx, liveCtxs, true, world.allPlayers()), 0, uuid);
     // 第 290 轮：与官服一致，631 之后主动补推 640/643（uuid 用 0，别吃掉 631 自己的回调 uuid）。
     if (ctx.player) {
-      ctx.push(640, arenaStatusFor(ctx.player.id, isHot()), 0, 0);
+      ctx.push(640, arenaStatusFor(ctx.player.id, true), 0, 0);
       ctx.push(643, shengyaFor(ctx.player.id), 0, 0);
     }
   },
@@ -1588,11 +1580,11 @@ const handlers: Record<number, Handler> = {
   //  纯逻辑见 server/src/arenapvp.ts；OLD/默认路径逐字节不变（HOT 追加字段靠 coerce 静默丢）。
   // 632 ArenaRankInfo：报名/刷新榜单（ArenaSignUpDlg.onRefreshView 要求 >=3 行）。
   632: (_d, ctx, uuid) => {
-    ctx.send(632, arenaRankBody(ctx, liveCtxs, isHot(), world.allPlayers()), 0, uuid);
+    ctx.send(632, arenaRankBody(ctx, liveCtxs, true, world.allPlayers()), 0, uuid);
     // 第 290 轮（Slice 5）：官服实测 C2S_631 → 服务端主动推 640(60B)+643(233B) 再回 631；
     //   客户端从不发 640/643，挑战次数/报名态/生涯页全靠这两帧。以前只在 639/641 成功后补推。
     if (ctx.player) {
-      ctx.push(640, arenaStatusFor(ctx.player.id, isHot()), 0, 0);
+      ctx.push(640, arenaStatusFor(ctx.player.id, true), 0, 0);
       ctx.push(643, shengyaFor(ctx.player.id), 0, 0);
     }
   },
@@ -1604,7 +1596,7 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) { ackCode(ctx, 633, -1, uuid); return; }
     const st = pvpSignUp(p.id);
-    ctx.send(640, arenaStatusFor(p.id, isHot()), 0, 0);
+    ctx.send(640, arenaStatusFor(p.id, true), 0, 0);
     ctx.send(643, shengyaFor(p.id), 0, 0);
     ackCode(ctx, 633, 0, uuid);
     ctx.log('ARENA 633 signup player=' + p.id + ' ok=' + String(st));
@@ -1654,21 +1646,19 @@ const handlers: Record<number, Handler> = {
     const ok = asSignUp(p.id, 1, entries);
     ackCode(ctx, 963, ok ? 0 : -1, uuid);
     if (ok) for (const c of ctxsOfPlayer(p.id)) {
-      c.push(962, arenaRankBody(c, liveCtxs, isHot(), world.allPlayers()), 0, 0);
+      c.push(962, arenaRankBody(c, liveCtxs, true, world.allPlayers()), 0, 0);
       // 报名态变化必须立刻同步 970：跨服面板的 button_challenge 依赖 isBaoMing/baomingCount，
       // 停在旧值会让玩家反复被弹回报名面板或报「未满 3 人」。
-      c.send(970, acStatusPayload(p.id, isHot()), 0, 0);
+      c.send(970, acStatusPayload(p.id, true), 0, 0);
     }
     ctx.log("ARENASIGNUP 963 " + p.name + " ids=" + entries.map((e) => e.id).join(',') + " ok=" + ok);
   },
   1145: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1145, 0, uuid);
     const body = bfStatePayload();
     ctx.send(1145, body, 0, uuid);
     ctx.log("MAINUI 1145 bf phase=" + String(body.phase) + " left=" + String(body.leftTime));
   },
   410: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 410, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 410, -1, uuid);
     const body = tgPayload(p);
@@ -1683,7 +1673,6 @@ const handlers: Record<number, Handler> = {
   // 412 领取加时间档：先落档再回 IdMsg{str:id}（客户端 onUpdateTask 用 i.str 回定位并置 status=3），
   // 随后推 411 Accepttask 让 MainGuaJiBtnView 刷新单条。条件未满时只回 code=-1，不改状态。
   412: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 412, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 412, -1, uuid);
     const r = tgClaim(p, d?.str);
@@ -1721,16 +1710,11 @@ const handlers: Record<number, Handler> = {
     ctx.send(409, body, 0, uuid);
     ctx.log("TUOGUAN 409 bag it=" + it + " weidu=" + body.weidu + " n=" + body.items.length);
   },
-  // 471 匕钻兑换：HOT req=Int2Msg{it1=tab,it2=数量}；OLD req=IntMsg 只有一位、无法表达 tab+数量 ⇒ 如实拒绝。
+  // 471 匕钻兑换：HOT req=Int2Msg{it1=tab,it2=数量}。
   // 两侧都没有 resp 类型，成功失败都只用 ackCode；客户端只判 code，余额靠 pushAttrs 刷新。
   471: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 471, -1, uuid);
-    if (!isHot()) {
-      ackCode(ctx, 471, -1, uuid);
-      ctx.log("BZUAN 471 OLD req=IntMsg 无法表达 tab+数量，如实拒绝 player=" + p.name);
-      return;
-    }
     const r = teBZuanExchange(p, Number(d?.it1 ?? -1), Number(d?.it2 ?? 0));
     if (!r.ok) {
       ackCode(ctx, 471, -1, uuid);
@@ -1745,7 +1729,7 @@ const handlers: Record<number, Handler> = {
     ackCode(ctx, 471, 0, uuid);
     ctx.log("BZUAN 471 ok " + p.name + " tab=" + r.tab + " " + r.from + "->" + r.to + " amt=" + r.amount + " fromLeft=" + r.fromLeft + " toLeft=" + r.toLeft + " collapsed=" + (r.collapsed ? 1 : 0));
   },
-  // 472 点金：只做 tab0（免费优先、其次按 DianjinCostData 扣金币）。HOT resp=BindMoneyInfo 7 字段，OLD 只有 1..5。
+  // 472 点金：只做 tab0（免费优先、其次按 DianjinCostData 扣金币）。HOT resp=BindMoneyInfo 7 字段。
   // 广告分支（intValue=0 + adToken）服务端无签名链路校验 ⇒ 拒绝；tab2/tab3 依赖六个缺失的 ConstantData 键 ⇒ 不做。
   472: (d, ctx, uuid) => {
     const p = ctx.player;
@@ -1773,8 +1757,7 @@ const handlers: Record<number, Handler> = {
     dailyPush(ctx, 'dianjin');
     world.save();
     const m = r.bindMoneyInfo;
-    if (isHot()) ctx.send(472, m, 0, uuid);
-    else ctx.send(472, { count: m.count, beiLv: m.beiLv, djAdCount: m.djAdCount, djCount: m.djCount, smDjCount: m.smDjCount }, 0, uuid);
+    ctx.send(472, m, 0, uuid);
     pushWalletAll(ctx, p, uuid);
     // 第 191 轮：480 点金面板顶部金币数（客户端 DianJinDlg.updateTotalJB 读 playerData.dianJinMin），
     // 真实来源就是 p.gold（ATT 10003）；两侧都有 IntMsg resp，不需要 isHot 守卫。
@@ -1803,7 +1786,7 @@ const handlers: Record<number, Handler> = {
   // 962 ArenaRankInfo：跨服榜单刷新（ArenaSignUpDlg.onRefreshView 监听 632/962 同一回调）；
   // 该号只有响应类型（bodyless），直接回一份与 632 同构的榜单即可。
   962: (_d, ctx, uuid) => {
-    ctx.send(962, arenaRankBody(ctx, liveCtxs, isHot(), world.allPlayers()), 0, uuid);
+    ctx.send(962, arenaRankBody(ctx, liveCtxs, true, world.allPlayers()), 0, uuid);
   },
   // ---- 第 127 轮：跨服三人竞技场 ArenaCrossServerView 族 961 / 964 / 965 / 966 / 968 / 969 / 972 + 推送 970 ----
   // 框架在 server/src/arenacross.ts；客户端逐条契约见该文件头注释。
@@ -1812,7 +1795,7 @@ const handlers: Record<number, Handler> = {
     const body = acRankPayload(ctx, liveCtxs);
     ctx.send(961, body, 0, uuid);
     const p = ctx.player;
-    if (p) for (const c of ctxsOfPlayer(p.id)) c.send(970, acStatusPayload(p.id, isHot()), 0, 0);
+    if (p) for (const c of ctxsOfPlayer(p.id)) c.send(970, acStatusPayload(p.id, true), 0, 0);
     ctx.log("ACROSS 961 " + String(p?.name ?? "?") + " myRank=" + String(body.myRank) + " rows=" + String((body.crossArenaRankPlayer as unknown[]).length));
   },
   // 964 Int2Msg{it1:0 初始化 / 1 刷新}：同一份榜单，刷新只换对手列表。
@@ -1836,7 +1819,7 @@ const handlers: Record<number, Handler> = {
     if (p) {
       for (const c of ctxsOfPlayer(p.id)) {
         c.push(967, clCombatLogListOf(out.log, { resolve: (id: string) => world.byId(id) }), 0, 0);
-        c.send(970, acStatusPayload(p.id, isHot()), 0, 0);
+        c.send(970, acStatusPayload(p.id, true), 0, 0);
       }
     }
     ctx.log("ACROSS 965 " + String(p?.name ?? "?") + " target=" + target + " log=" + out.log.id + " res=" + String(out.log.res) + " score=" + String(out.log.score));
@@ -1859,7 +1842,7 @@ const handlers: Record<number, Handler> = {
     const body = stored ?? acQuickChallenge(ctx, liveCtxs);
     ctx.send(968, body, 0, uuid);
     if (p) for (const c of ctxsOfPlayer(p.id)) {
-      c.send(970, acStatusPayload(p.id, isHot()), 0, 0);
+      c.send(970, acStatusPayload(p.id, true), 0, 0);
       c.push(961, acRankPayload(c, liveCtxs), 0, 0);
     }
     ctx.log("ACROSS 968 " + String(p?.name ?? "?") + " id=" + id + (stored ? " replay" : " quick") + " score=" + String(body.score));
@@ -1880,7 +1863,7 @@ const handlers: Record<number, Handler> = {
         else if (e.id === "10003" || e.id === "10004") { p.gold += e.count; pushGoldAll(ctx, p, uuid); }
       }
       world.save();
-      for (const c of ctxsOfPlayer(p.id)) c.send(970, acStatusPayload(p.id, isHot()), 0, 0);
+      for (const c of ctxsOfPlayer(p.id)) c.send(970, acStatusPayload(p.id, true), 0, 0);
     }
     ctx.log("ACROSS 969 " + p.name + " count=" + count + " ok=" + r.ok + " rewards=" + r.rewards);
   },
@@ -1893,7 +1876,7 @@ const handlers: Record<number, Handler> = {
   },
   // 634 ArenaRankInfo：ArenaFightDlg 刷新对手 / ArenaBattleView 战后刷新。
   634: (_d, ctx, uuid) => {
-    ctx.send(634, arenaRankBody(ctx, liveCtxs, isHot(), world.allPlayers()), 0, uuid);
+    ctx.send(634, arenaRankBody(ctx, liveCtxs, true, world.allPlayers()), 0, uuid);
   },
   // 635 ArenaRankInfo：记录挑战关系，回合法非空帧触发 netFun onTZSuccess -> 战斗界面。
   635: (d, ctx, uuid) => {
@@ -1904,7 +1887,7 @@ const handlers: Record<number, Handler> = {
       // 第 229 轮：先下发 637 逐帧载荷，再回 635 开战名单（顺序反了客户端 playBattle 拿不到 CombatList 会立刻关界面）。
       for (const c of ctxsOfPlayer(p.id)) c.push(637, pvpCombatPreview(p, targetId), 0, 0);
     }
-    ctx.send(635, arenaRankBody(ctx, liveCtxs, isHot(), world.allPlayers()), 0, uuid);
+    ctx.send(635, arenaRankBody(ctx, liveCtxs, true, world.allPlayers()), 0, uuid);
     if (p) ctx.log('ARENA 635 ' + String(p.name) + ' target=' + (targetId || '-') + ' preview=637');
   },
   // 636 ChallengeLog：共享战报（无战报下发系统占位保非空帧）。
@@ -1943,14 +1926,14 @@ const handlers: Record<number, Handler> = {
       }
       defenderRec = defenderCtx?.player ?? world.allPlayers().find((x) => x.id === targetId) ?? null;
     }
-    const r = resolveDuel(p, defenderRec, isHot());
+    const r = resolveDuel(p, defenderRec, true);
     ctx.send(638, r.attackerBody, 0, uuid);
     if (defenderCtx) {
       defenderCtx.send(638, r.defenderBody, 0, 0);
-      defenderCtx.send(640, arenaStatusFor(defenderCtx.player?.id, isHot()), 0, 0);
+      defenderCtx.send(640, arenaStatusFor(defenderCtx.player?.id, true), 0, 0);
       defenderCtx.send(643, shengyaFor(defenderCtx.player?.id), 0, 0);
     }
-    ctx.send(640, arenaStatusFor(p.id, isHot()), 0, 0);
+    ctx.send(640, arenaStatusFor(p.id, true), 0, 0);
     ctx.send(643, shengyaFor(p.id), 0, 0);
     broadcastArenaRank();
     ctx.log('ARENA PVP duel ' + p.id + ' vs ' + r.defenderId + ' winner=' + r.winnerId);
@@ -1960,7 +1943,7 @@ const handlers: Record<number, Handler> = {
   },
   // 640 ArenaRankStatus：挑战次数/胜场读共享 pvpState。
   640: (_d, ctx, uuid) => {
-    ctx.send(640, arenaStatusFor(ctx.player?.id, isHot()), 0, uuid);
+    ctx.send(640, arenaStatusFor(ctx.player?.id, true), 0, uuid);
   },
   // 643 ArenaShengYaStatus：生涯分/胜场读共享 pvpState。
   643: (_d, ctx, uuid) => {
@@ -1976,7 +1959,7 @@ const handlers: Record<number, Handler> = {
     if (r.ok && p) {
       for (const rw of arenaRewardList(r.rewards)) grantFwItem(ctx, rw.id, rw.count);
       world.save();
-      ctx.send(640, arenaStatusFor(p.id, isHot()), 0, 0);
+      ctx.send(640, arenaStatusFor(p.id, true), 0, 0);
     }
     ackCode(ctx, 639, r.ok ? 0 : -1, uuid);
     ctx.log('ARENA 639 milestone=' + String(count) + ' ok=' + String(r.ok) + ' reason=' + String(r.reason ?? ''));
@@ -1993,7 +1976,7 @@ const handlers: Record<number, Handler> = {
       p.gold = Math.max(0, Number(p.gold ?? 0) - r.cost);
       pushGoldAll(ctx, p, 0);
       world.save();
-      ctx.send(640, arenaStatusFor(p.id, isHot()), 0, 0);
+      ctx.send(640, arenaStatusFor(p.id, true), 0, 0);
       ackCode(ctx, 641, 0, uuid);
       ctx.log('ARENA 641 buy k=' + String(r.count) + ' cost=' + String(r.cost) + ' canBuy=' + String(r.canBuyCount) + ' left=' + String(r.tiaozhanCount));
     }
@@ -2011,9 +1994,8 @@ const handlers: Record<number, Handler> = {
     ackCode(ctx, 644, r.ok ? 0 : -1, uuid);
     ctx.log('ARENA 644 shengya=' + id + ' ok=' + String(r.ok) + ' reason=' + String(r.reason ?? ''));
   },
-  // 971 IntMsg{it:购买次数}：跨服补买挑战次数，价格取 crossTiaoZhanBuy；旧表无此号，空 ack。
+  // 971 IntMsg{it:购买次数}：跨服补买挑战次数，价格取 crossTiaoZhanBuy。
   971: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 971, 0, uuid);
     const p = ctx.player;
     const k = Number(d?.it ?? 0);
     const r = buyChallenge(p?.id, true, k, Number(p?.gold ?? 0));
@@ -2024,7 +2006,7 @@ const handlers: Record<number, Handler> = {
       p.gold = Math.max(0, Number(p.gold ?? 0) - r.cost);
       pushGoldAll(ctx, p, 0);
       world.save();
-      ctx.send(640, arenaStatusFor(p.id, isHot()), 0, 0);
+      ctx.send(640, arenaStatusFor(p.id, true), 0, 0);
       ackCode(ctx, 971, 0, uuid);
       ctx.log('ARENA 971 buy k=' + String(r.count) + ' cost=' + String(r.cost) + ' canBuy=' + String(r.canBuyCount) + ' left=' + String(r.tiaozhanCount));
     }
@@ -2186,7 +2168,7 @@ const handlers: Record<number, Handler> = {
     }
     // 顺序硬约束：637 必须先到（客户端 playBattle 读 initCombatLit 写下的 CombatList）
     for (const c of ctxsOfPlayer(p.id)) c.push(637, pvpReplayCombat(arc), 0, 0);
-    ctx.send(635, arenaRankBody(ctx, liveCtxs, isHot(), world.allPlayers()), 0, 0);
+    ctx.send(635, arenaRankBody(ctx, liveCtxs, true, world.allPlayers()), 0, 0);
     ctx.send(642, { str: rid }, 0, uuid);
     ctx.log('ARENA 642 replay ' + rid + ' viewer=' + p.id);
   },
@@ -2393,7 +2375,7 @@ const handlers: Record<number, Handler> = {
       }
     }
     // 第 194 轮 M1-a：120 当前剩余 CD（旧表没有 resp，只能 HOT 下发）
-    if (isHot() && castCdMs > 0) {
+    if (castCdMs > 0) {
       ctx.push(120, { strValue: castSkillId, intValue: castCdMs }, 0, uuid);
     }
     // 第 194 轮 M1-a：31 陷阱实体。模板 = 'trap'+realId，命中 TrapData 才发；

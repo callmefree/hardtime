@@ -177,7 +177,6 @@ function itemInfoOf(it: ItemLike) {
     // 第 141 轮：幻化外观（客户端 HuanhuaManager._playCurrentHuanHuaEffects 读装备上的 huanHEquipId）
     huanHEquipId: it.huanHEquipId ?? '',
   };
-  if (!P.isHot()) return base;
   return {
     ...base,
     reForgeCount: it.reForgeCount ?? 0,

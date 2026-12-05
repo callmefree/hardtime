@@ -59,7 +59,6 @@ import { mountActivate, mountUpgrade } from '../shared/mount/mountride.ts';
 import { loadMaJiuLv } from '../shared/mount/mounts.ts';
 import { equipUseBags, zhanliOf } from '../../core/playerview.ts';
 import { applyExp, attrsOf } from '../../core/progress.ts';
-import { isHot } from '../../core/proto.ts';
 import {
   MAX_STREN_LV,
   STREN_PARTS,
@@ -190,14 +189,12 @@ const handlers: Record<number, Handler> = {
     ctx.send(563, { it1: st.lv, it2: st.star });
     ctx.log('CHENSHAN 562 STAR ' + p.name + ' ->' + String(st.star) + ' cost=' + JSON.stringify(plan.items) + JSON.stringify(plan.currencies));
   },
-  // C2S_565（无包体）-> S2C_565 ChenyiResetItems{items}：重置预览（旧表没有该 resp 类型，只能 ack）
+  // C2S_565（无包体）-> S2C_565 ChenyiResetItems{items}：重置预览
   565: (_d, ctx, uuid) => {
     const p = ctx.player;
-    const hot = isHot();
     const fail = (why: string) => {
       ctx.log('CHENSHAN 565 REJECT ' + (p ? p.name : '?') + ' why=' + why);
-      if (hot) ctx.send(565, null, -1, uuid);
-      else ackCode(ctx, 565, -1, uuid);
+      ctx.send(565, null, -1, uuid);
     };
     if (!p) return fail('no-player');
     const pre = csResetPreview(p);
@@ -208,8 +205,7 @@ const handlers: Record<number, Handler> = {
       count: it.count,
       createTime: String(Date.now()),
     }));
-    if (hot) ctx.send(565, { items }, 0, uuid);
-    else ackCode(ctx, 565, 0, uuid);
+    ctx.send(565, { items }, 0, uuid);
     ctx.log('CHENSHAN 565 PREVIEW ' + p.name + ' lv=' + String(csState(p).lv) + ' star=' + String(csState(p).star) + ' items=' + JSON.stringify(pre.items));
   },
   // C2S_564（无包体）-> S2C_564 Int2Msg{it1:1,it2:1}：重置确认（扣 chenyi_chongzhi，材料回包、货币返账）
@@ -372,15 +368,12 @@ const handlers: Record<number, Handler> = {
     dailyPush(ctx, 'huozhan');
     world.save();
     const body = { it1: tab, it2: st.finish[tab - 1] };
-    if (isHot()) ctx.send(503, body, 0, uuid);
-    else ctx.ack(503, uuid);
-    // S2C_505 HuoZhanReward：纯推送（NetClient.netFun 直接 showDlg(HuozhanRewardDlg)），旧表无此类型
-    if (isHot()) {
-      ctx.push(505, {
-        items: hzItemInfos(reward.items, 'order' + String(tab)),
-        surpriseItems: hzItemInfos(reward.surpriseItems, 'star' + String(tab)),
-      }, 0, 0);
-    }
+    ctx.send(503, body, 0, uuid);
+    // S2C_505 HuoZhanReward：纯推送（NetClient.netFun 直接 showDlg(HuozhanRewardDlg)）
+    ctx.push(505, {
+      items: hzItemInfos(reward.items, 'order' + String(tab)),
+      surpriseItems: hzItemInfos(reward.surpriseItems, 'star' + String(tab)),
+    }, 0, 0);
     ctx.log('HUOZHAN 503 finish ' + p.name + ' tab=' + String(tab) + ' cfg=' + def.id + ' order=' + uidS
       + ' reward=' + JSON.stringify(reward.items) + ' count=' + String(st.finish[tab - 1]));
   },
@@ -444,16 +437,12 @@ const handlers: Record<number, Handler> = {
     const level = suitLvOf(p.strengLvs, weidu);
     world.save();
     ctx.log(`STRENGTH LINK weidu=${weidu} min=${minLv()} target=${target} steps=${steps} gold=${goldSpent} suitLv=${level}${stop ? ' stop=' + stop : ''}`);
-    if (isHot()) {
-      ctx.send(54, {
-        type: Number(d?.type ?? 0),
-        verNum: Number(d?.verNum ?? 0),
-        playerId: String(d?.playerId ?? ''),
-        level,
-      }, 0, uuid);
-    } else {
-      ctx.send(54, { it1: weidu, it2: level }, 0, uuid);
-    }
+    ctx.send(54, {
+      type: Number(d?.type ?? 0),
+      verNum: Number(d?.verNum ?? 0),
+      playerId: String(d?.playerId ?? ''),
+      level,
+    }, 0, uuid);
     // P1-3：一件装备都没变（部位等级是玩家状态），但属性/装等/战力必须回推，否则面板停在旧值。
     pushAttrs(ctx, p.id, attrsOf(applyExp(p, 0), {
       money: p.money, gold: p.gold, equipLv: equipLvOf(p), zhanli: zhanliOf(p),
@@ -527,14 +516,13 @@ const handlers: Record<number, Handler> = {
       qualityInfo: ds.qualityInfo.map((x) => ({ it1: x.it1, it2: x.it2, it3: x.it3 })),
       isHigtScore: ds.isHigtScore, isBind: ds.isBind, isUnlockedHuanhuaEquip: ds.isUnlockedHuanhuaEquip,
     };
-    if (isHot()) body65.isMonengEquip = ds.isMonengEquip;
+    body65.isMonengEquip = ds.isMonengEquip;
     ctx.push(65, body65, 0, 0);
     ctx.log(`DECOMPOSE 60 set quality=${ds.qualityInfo.length}`);
     ackCode(ctx, 60, 0, uuid);
   },
   // 66 分解材料预览（仅热更表有 resp=IntStrMsgList；旧表无 req/resp，客户端不发）：list 至少 1 行，空则 -1。
   66: (d, ctx, uuid) => {
-    if (!isHot()) return ctx.ack(66, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 66, -1, uuid);
     const raw = d && Array.isArray(d.items) ? d.items : [];
@@ -599,7 +587,6 @@ const handlers: Record<number, Handler> = {
   },
   // 69 精造重置：清空精造并回初始 4 条，消耗档位对应的重塑之锤（品质 3/4/5）。仅热更表有该号。
   69: (d, ctx, uuid) => {
-    if (!isHot()) return ctx.ack(69, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 69, -1, uuid);
     const it = p.items.find((x) => x.uuid === String(d?.str ?? ''));
@@ -624,7 +611,6 @@ const handlers: Record<number, Handler> = {
   },
   // 67 重铸：type=0 扣费重掷（存 pendingAppAttr 并回次数），type=1 落库。仅热更表有 ReforgeReq/ReforgeResp。
   67: (d, ctx, uuid) => {
-    if (!isHot()) return ctx.ack(67, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 67, -1, uuid);
     const it = p.items.find((x) => x.uuid === String(d?.equipUUID ?? ''));
@@ -673,7 +659,6 @@ const handlers: Record<number, Handler> = {
   // 68 突魄：0 预览 / 1 真突魄。客户端 updateNextBaseAttrs 是裸下标读 itemInfo.mainAttr，
   // 而 itemInfoOf 的 mainAttr 来自 EquipsData 配置，故这里只回空数组（安全版），只把等级推上去。
   68: (d, ctx, uuid) => {
-    if (!isHot()) return ctx.ack(68, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 68, -1, uuid);
     const it = p.items.find((x) => x.uuid === String(d?.strValue ?? ''));
@@ -834,16 +819,14 @@ const handlers: Record<number, Handler> = {
     const replyLv = (lv: number) =>
       ctx.send(
         53,
-        isHot()
-          ? {
-              list: [{
-                weidu, buwei, lv,
-                verNum: Number(d?.verNum ?? 0),
-                playerId: String(d?.playerId ?? ''),
-                type: Number(d?.type ?? 0),
-              }],
-            }
-          : { weidu, buwei, lv },
+        {
+          list: [{
+            weidu, buwei, lv,
+            verNum: Number(d?.verNum ?? 0),
+            playerId: String(d?.playerId ?? ''),
+            type: Number(d?.type ?? 0),
+          }],
+        },
         0,
         uuid,
       );
@@ -995,7 +978,6 @@ const handlers: Record<number, Handler> = {
     if (!p) return;
     // 旧表（proto/msgmap.json）没有 685 的请求类型，包体会被丢弃（日志 <- C2S_685 ?? bytes=0），
     // 因此旧表只回空 ack，不做任何状态变更。
-    if (!isHot()) return ctx.ack(685, uuid);
     const tempId = String(d?.str ?? '');
     const r = mountActivate(p, tempId);
     if (!r.ok) {
@@ -1023,7 +1005,6 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) return;
     // 旧表没有 688 的请求类型（包体同样被丢弃），只回空 ack。
-    if (!isHot()) return ctx.ack(688, uuid);
     const id = String(d?.str ?? '');
     const r = mountUpgrade(p, id);
     if (!r.ok) {
@@ -1049,7 +1030,6 @@ const handlers: Record<number, Handler> = {
     // Batch-A2：强化等级总表（StrengthVerList）；OLD 表连 message 都没有 ⇒ 必须 isHot 拦。
     const p = ctx.player;
     if (!p) return;
-    if (!isHot()) return ackCode(ctx, 72, 0, uuid);
     // r314 Stage 3：请求回包计入本次 enterRole 的登录批去重（官服冷启动 72 恰 1 帧，批不再补推）。
     ctx.loginBatchDone?.add(72);
     if (Number(p.plotDone) !== 2) noteColdStart(ctx, 'lookPlot');

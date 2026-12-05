@@ -150,7 +150,6 @@ import { mzStatPayload } from './mzstat.ts';
 import { psSet } from '../shared/partner/partnerslot.ts';
 import { onlineIds } from '../social/logic.ts';
 import { applyExp, attrsOf } from '../../core/progress.ts';
-import { isHot } from '../../core/proto.ts';
 import { P } from '../../core/proto-adapter.ts';
 import {
   addRobotToRoom,
@@ -343,7 +342,7 @@ function replyNianShou(ctx: Ctx, msgId: number, uuid: number): void {
   }
   // 第 189 轮 Batch-A7：1796 副本结束时间（客户端 Number(str) - 1e3*svrSec，str 必须 13 位毫秒）。
   // nianShouBody.closeTime 是「剩余秒数」，这里换算成绝对毫秒；取不到正数就不发（不编倒计时）。
-  if (P.isHot()) {
+  {
     const closeSec = Number((body as { closeTime?: unknown }).closeTime ?? 0);
     if (Number.isFinite(closeSec) && closeSec > 0) {
       const end = a7FubenEndTimePayload(Date.now() + closeSec * 1000);
@@ -354,10 +353,10 @@ function replyNianShou(ctx: Ctx, msgId: number, uuid: number): void {
   ctx.log("NIANSHOU " + msgId + " map=" + mapId);
 }
 
-/** 房间状态推送用的 msgId：OLD 表是 S2C_303，HOT 表（TeamFuben 家族）是 S2C_703。
- * 客户端两套监听不同（TeamFubenManager 只听 703），所以不能混发。 */
+/** 房间状态推送用的 msgId：热更表（TeamFuben 家族）是 S2C_703。
+ * 客户端监听 TeamFubenManager 只听 703（OLD 表的 303 已随旧表摘除）。 */
 function roomPushId(): number {
-  return P.isHot() ? 703 : 303;
+  return 703;
 }
 
 function sendRoomList(ctx: Ctx, uuid: number, mapId: string): void {
@@ -426,7 +425,7 @@ function broadcastMota(guildId: string, trigger: Ctx): void {
 /** 1416 只发给当事人（入队成功 / 被拒 / 被移出三类走这里）。 */
 function motaNoticeOne(playerId: string, kind: number, trigger?: Ctx): void {
   const sid = String(playerId ?? '');
-  if (!P.isHot() || !sid) return;
+  if (!sid) return;
   const body = motaNoticePayload(kind, 0);
   let n = 0;
   for (const c of ctxsOfPlayer(sid)) if (c.player) { c.push(1416, body, 0, 0); n++; }
@@ -974,12 +973,12 @@ const handlers: Record<number, Handler> = {
     ctx.send(717, { players: partnerPlayers(), skillPrograms: [], skillDefPrograms: [], moNengDefPrograms: [] }, 0, uuid);
     ctx.log(`TEAM ROOM PARTNERS n=${partnerCatalog().length}`);
   },
-  // 718 队员伙伴方案设定（HOT IntStrMsg{strValue 队员id, intValue 方案序号}；旧表是 IdMsg{str} ⇒ 必须分流）
+  // 718 队员伙伴方案设定（HOT IntStrMsg{strValue 队员id, intValue 方案序号}）
   718: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 718, -1, uuid);
-    const target = String((isHot() ? d?.strValue : d?.str) ?? '');
-    const idx = Number(isHot() ? (d?.intValue ?? 0) : 0) || 0;
+    const target = String(d?.strValue ?? '');
+    const idx = Number(d?.intValue ?? 0) || 0;
     const r = tfbSetProgram(p, target, idx);
     ackCode(ctx, 718, r.ok ? 0 : -1, uuid);
     ctx.log(`TEAM FUBEN PROGRAM SET ${p.name} target=${target} idx=${idx} ok=${r.ok} reason=${r.reason}`);
@@ -1004,10 +1003,9 @@ const handlers: Record<number, Handler> = {
     ctx.send(720, { players }, 0, uuid);
     ctx.log(`TEAM ROOM GROUP ${room.roomId} gid=${gid} n=${players.length}`);
   },
-  // 723 队员伙伴方案切换（IntStrMsg{strValue 队员id, intValue 方案序号}；旧表无此号 ⇒ ack 早退）
+  // 723 队员伙伴方案切换（IntStrMsg{strValue 队员id, intValue 方案序号}）
   //   客户端回调是三元签名但 NetClient 只传 (payload, code)，第三参恒 undefined ⇒ 只判 code，不设计载荷
   723: (d, ctx, uuid) => {
-    if (!isHot()) return ctx.ack(723, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 723, -1, uuid);
     const target = String(d?.strValue ?? '');
@@ -1016,17 +1014,16 @@ const handlers: Record<number, Handler> = {
     ackCode(ctx, 723, r.ok ? 0 : -1, uuid);
     ctx.log(`TEAM FUBEN PROGRAM SWITCH ${p.name} target=${target} idx=${idx} ok=${r.ok} reason=${r.reason} was=${tfbProgramOf(p, target)}`);
   },
-  // 730 组队副本状态（空包 → Id2Msg{str1, str2} 两个时间串；旧表无此号 ⇒ ack 早退）
+  // 730 组队副本状态（空包 → Id2Msg{str1, str2} 两个时间串）
   //   诚实边界：TeamYaZhiData.txt 本仓 0 数据行（压阵未开放）⇒ 两个字段为空串，客户端只做字符串拼接
   730: (_d, ctx, uuid) => {
-    if (!isHot()) return ctx.ack(730, uuid);
     const body = tfbStatusPayload();
     ctx.send(730, body, 0, uuid);
     ctx.log(`TEAM FUBEN STATUS str1='${body.str1}' str2='${body.str2}'`);
   },
   // 1011 收藏/取消收藏招募队（IntStr3Msg{intValue 1 收藏 / 0 取消, strValue teamId, strValue2 serverId, strValue3 佣兵id}
   //   → IntStr3Msg 回写{strValue teamId, intValue isCollect}）。客户端 YongbingRecruitDlg.updateCollectData
-  //   只认 code==0，然后按 strValue 找到行改 isCollect；旧表无此号 → ack 早退。
+  //   只认 code==0，然后按 strValue 找到行改 isCollect。
   1012: (d, ctx, uuid) => {
     const gid = String(d?.strValue ?? '');
     const leave = Number(d?.intValue ?? 0) === 1;
@@ -1046,7 +1043,6 @@ const handlers: Record<number, Handler> = {
   // 客户端 it3==0 → 弹 team_follow_err_tip + stopFollowing()；it3!=0 → startAutoMove(mapId, it1, it2)。
   // 全仓库没有可走格/碰撞体系，只能三级回退：队长当前格 → MapConfig.inPoints 出生点 → 失败。
   342: (d, ctx, uuid) => {
-    if (!isHot()) return ctx.ack(342, uuid);
     const p = ctx.player;
     if (!p) return ctx.send(342, { it1: 0, it2: 0, it3: 0 }, -1, uuid);
     const req = ffParse342(d, String(p.id));
@@ -1266,19 +1262,13 @@ const handlers: Record<number, Handler> = {
   },
   // 1071 木桩队伍（IntMsg{it 5} → MzTeam）：木桩没有独立房态，这条 MzTeam 就是客户端眼里的「房间」。
   1071: (d, ctx, uuid) => {
-    // 第 191 轮：OLD 表 msgmap resp[1071]=undefined ⇒ ctx.send 会抛「no response type for msgId 1071」
-    // 并丢帧（服务端实测 2 次 encode 失败）。旧表客户端只能收到 14 字节空 ack，如实返回 code=0。
-    if (!isHot()) {
-      ctx.log('FUBEN MUZHUANG TEAM OLD 表无 1071 resp 类型，仅 ack');
-      return ackCode(ctx, 1071, 0, uuid);
-    }
     const p = ctx.player;
     if (!p) return ctx.send(1071, null, -1, uuid);
     const body = mzTeamPayload(p);
     ctx.send(1071, body, 0, uuid);
     // 第 191 轮：1079 木桩队伍成员（MzTeam）。客户端 TeamFubenManager.teamFubenMuZhuangPlayerArr(t)
-    // 直接吃 MzTeam 载荷，与 1071 同源；OLD 无 1079 resp ⇒ 仅 HOT 下发。
-    if (isHot()) ctx.push(1079, body, 0, 0);
+    // 直接吃 MzTeam 载荷，与 1071 同源。
+    ctx.push(1079, body, 0, 0);
     ctx.log("FUBEN MUZHUANG TEAM " + p.name + " n=" + body.playerInfo.length + " mzId=" + (body.mzId || '-') + " it=" + Number(d?.it ?? 0));
   },
   // 1073 木桩加伙伴（Int2StrMsg{strValue 伙伴id, intValue2 方案} → MzTeam）：入队成功后回最新队伍。
@@ -1329,8 +1319,6 @@ const handlers: Record<number, Handler> = {
     ctx.log("FUBEN MUZHUANG END 1077 " + p.name);
   },
   1078: (d, ctx, uuid) => {
-    // 老表没有 1078 的 resp 类型（连 msgmap 项都不存在），只回空 ack，避免 encode 失败。
-    if (!isHot()) return ackCode(ctx, 1078, 0, uuid);
     const p = ctx.player;
     if (!p) return ctx.send(1078, null, -1, uuid);
     const body = mzTeamPayload(p);
@@ -1339,9 +1327,7 @@ const handlers: Record<number, Handler> = {
   },
   // 1080 木桩伤害统计（无 req → MzHarmInfo）。客户端 HurtTongMuZhuangJi.btnClick 发无包体 C2S_1080，
   // HurtMuZhuangDetailedDlg 用 _listIndex 选行、HurtMuZhuangRecordDlg 直接铺 mzHarmList；
-  // 老表没有 1080 的 resp 类型，isHot 关门回空 ack。
   1080: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1080, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1080, -1, uuid);
     const body = mzStatPayload(p);
@@ -1376,7 +1362,6 @@ const handlers: Record<number, Handler> = {
   },
   // 336 自己的死亡次数（无请求体 → IntMsg{it}）：客户端 selfDeadCount 用它决定复活弹窗
   339: (d, ctx, uuid) => {
-    if (!isHot()) { ctx.ack(339, uuid); return; }
     const p = ctx.player;
     if (!p) { ctx.ack(339, uuid); return; }
     const ver = Number(d?.it ?? 0) || 0;
@@ -1390,9 +1375,7 @@ const handlers: Record<number, Handler> = {
     ctx.log(`QINJIAO ALL 339 ver=${ver} ok=${r.ok ? 1 : 0} reason=${r.reason ?? '-'} maps=${r.rows.length}`);
   },
   // 337 一键亲交（IntMsg{it: verNumTab} → YiJianQinJiaoResult）：189 起按账本出真实结果行
-  // OLD 表 resp=null（send 会抛 no response type）→ 必须 ack；HOT 才回 YiJianQinJiaoResult。
   337: (d, ctx, uuid) => {
-    if (!isHot()) { ctx.ack(337, uuid); return; }
     const p = ctx.player;
     const body = fcYiJianQingJiaoPayload(p ? claimStateOf(p) : {}, p ? String(p.id) : '', fubenIds());
     ctx.send(337, body, 0, uuid);
@@ -1435,25 +1418,22 @@ const handlers: Record<number, Handler> = {
       const li = fpAllocationItem(view, a5i);
       if (li.ok && li.body) ctx.push(208, li.body, 0, 0);
     }
-    if (isHot()) {
-      const room = getRoom(String(ctx.roomId ?? ''));
-      const at = Math.min(2, Math.max(0, Number(room?.allocationType ?? 0) || 0));
-      const dw = fpHeroDWLoot(view, 0, at, fbPlayerOf, true);
-      if (dw.ok && dw.body) ctx.push(216, dw.body, 0, 0);
-      // 第 191 轮：1511 英雄副本「独狼模式」战利品分配（客户端 TeamFubenManager 收到后开
-      // TeamFuBenSoloRewardDlg 并关掉 TeamOtherRewardDlg）。同一份 HeroDWLootList 台账，
-      // 仅在房间确实独占时补一帧；216 照旧发，双通道互不覆盖。OLD 表无 1511 resp ⇒ 仅 HOT。
-      if (dw.ok && dw.body && room) {
-        const solo = room.leaderId === p.id && room.members.length <= 1 && room.robots.length === 0;
-        if (solo) ctx.push(1511, dw.body, 0, 0);
-      }
+    const room = getRoom(String(ctx.roomId ?? ''));
+    const at = Math.min(2, Math.max(0, Number(room?.allocationType ?? 0) || 0));
+    const dw = fpHeroDWLoot(view, 0, at, fbPlayerOf, true);
+    if (dw.ok && dw.body) ctx.push(216, dw.body, 0, 0);
+    // 第 191 轮：1511 英雄副本「独狼模式」战利品分配（客户端 TeamFubenManager 收到后开
+    // TeamFuBenSoloRewardDlg 并关掉 TeamOtherRewardDlg）。同一份 HeroDWLootList 台账，
+    // 仅在房间确实独占时补一帧；216 照旧发，双通道互不覆盖。
+    if (dw.ok && dw.body && room) {
+      const solo = room.leaderId === p.id && room.members.length <= 1 && room.robots.length === 0;
+      if (solo) ctx.push(1511, dw.body, 0, 0);
     }
   },
   // 218 分配行已落定名单（无请求体 → GrillTeam{teamInfo}，HOT-only）
   // 客户端 refreshPersonReward 只读 teamInfo[i].strValue（== 玩家 id），且 teamInfo.length 无守卫
   // ⇒ 空数组在 defaults:false 下被整段省略 → 客户端收到 undefined 直接抛，必须至少 1 行（ffReadyTeamPayload 已兜底）。
   218: (_d, ctx, uuid) => {
-    if (!isHot()) { ctx.ack(218, uuid); return; }
     const p = ctx.player;
     if (!p) { ctx.ack(218, uuid); return; }
     const st = fbAllocStateFresh(fbAllocBattleKey(ctx, p));
@@ -1488,7 +1468,6 @@ const handlers: Record<number, Handler> = {
   // 347 回放 / 再来一次 → 打开准备房（StartGame{mapId,roomId} → Room，HOT-only）
   // 客户端只发 {roomId}（无 mapId、无回调）⇒ mapId 只能从房间 / 当前所在图兜底。
   347: (d, ctx, uuid) => {
-    if (!isHot()) return ctx.ack(347, uuid);
     const p = ctx.player;
     if (!p) return ctx.ack(347, uuid);
     const req = ffParse347(d);
@@ -1581,19 +1560,16 @@ const handlers: Record<number, Handler> = {
   // progBar.progress = leftTime / ConstLeftTime（ConstantData FubenReadyTime = 20000）并每秒减 1000；
   // it 为 0 会立刻 onClickCloseBtn + SCRIPTFANYI000936（准备超时）→ 必须给正毫秒。
   317: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 317, 0, uuid);
     ctx.send(317, { it: dmjReadyMs() }, 0, uuid);
     ctx.log("DAMIJING READY 317 ms=" + dmjReadyMs());
   },
   795: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 795, 0, uuid);
     ctx.send(795, { it: dmjReadyMs() }, 0, uuid);
     ctx.log("DAMIJING READY 795 ms=" + dmjReadyMs());
   },
   // 790 打开大秘境房间（IdMsg{str: roomId} → Room）：客户端 0==code 才开 FubenRoomDlg，
   // 回包必须是完整 Room（playersNum 与 playerInfo 长度一致）
   790: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 790, 0, uuid);
     const room = getRoom(String(d?.str ?? ctx.roomId ?? ""));
     if (!room) return ackCode(ctx, 790, -1, uuid);
     ctx.send(790, roomPayload(room, String(ctx.player?.id ?? "")), 0, uuid);
@@ -1601,13 +1577,11 @@ const handlers: Record<number, Handler> = {
   },
   // 792 BOSS 信息（IdMsg{str: mapId}）：hot 表没有响应类型 → 空帧推送（ProtoUtil.decode 恒 null）
   792: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 792, 0, uuid);
     ctx.push(792, null, 0, uuid);
     ctx.log("DAMIJING BOSS 792 ack");
   },
   // 793 准备/取消准备（JoinRoom{mapId,roomId,type}；0=准备 / 1=取消；proto3 省略 0）：无响应类型 → 空帧 + 全房广播
   793: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 793, 0, uuid);
     const pl = ctx.player;
     if (!pl) return ackCode(ctx, 793, -1, uuid);
     const room = getRoom(String(d?.roomId ?? ctx.roomId ?? ""));
@@ -1621,7 +1595,6 @@ const handlers: Record<number, Handler> = {
   // 798 BOSS 实时血量（IdMsg{str: mapId} → DmjCopyMapMonster）：bossInfo 必须 >= 1 行
   // （FubenView 直接读 bossInfo[0].death），leftime 必须是能 Number 的字符串
   798: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 798, 0, uuid);
     const pl = ctx.player;
     if (!pl) return ackCode(ctx, 798, -1, uuid);
     const mapId = String(d?.str ?? pl.mapId ?? "");
@@ -1631,7 +1604,6 @@ const handlers: Record<number, Handler> = {
   },
   // 801 成就面板（无请求体 → IntStrList{str: 进度, list: [{strValue: 成就id, intValue: 0/1/2}]}）
   801: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 801, 0, uuid);
     const pl = ctx.player;
     if (!pl) return ackCode(ctx, 801, -1, uuid);
     const body = dmjAchPayload(pl, String(pl.mapId ?? ""));
@@ -1640,7 +1612,6 @@ const handlers: Record<number, Handler> = {
   },
   // 802 领成就奖励（IdMsg{str: 成就id}）：无响应类型 → 空帧；领完客户端会重发 801
   802: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 802, 0, uuid);
     const pl = ctx.player;
     if (!pl) return ackCode(ctx, 802, -1, uuid);
     const res = dmjAchClaim(pl, String(d?.str ?? ""), String(pl.mapId ?? ""));
@@ -1657,7 +1628,6 @@ const handlers: Record<number, Handler> = {
   },
   // 804 排行榜（无请求体 → DreamRankResp）：DreamRankPlayer 为空时客户端显示未上榜
   804: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 804, 0, uuid);
     const pl = ctx.player;
     if (!pl) return ackCode(ctx, 804, -1, uuid);
     const body = dmjRankPayload(pl, String(pl.mapId ?? ""));
@@ -1666,7 +1636,6 @@ const handlers: Record<number, Handler> = {
   },
   // 805 周榜（IntMsg{it: 赛季 verNum} → DmjWeekRank）：mapId 必须命中 FubenConfig
   805: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 805, 0, uuid);
     const pl = ctx.player;
     if (!pl) return ackCode(ctx, 805, -1, uuid);
     const body = dmjWeekPayload(pl, Number(d?.it ?? 0));
@@ -1745,7 +1714,6 @@ const handlers: Record<number, Handler> = {
   // 客户端 GuildMoTaApplyDlg / GuildMoTaTeamInfoDlg 的 addEvent(S2C_1404) 只判 code==0，然后重发 1403；
   // 所以成功路径必须 push 空帧（ctx.send 会抛 "no response type for msgId 1404"）。
   1404: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1404, 0, uuid);
     const p = ctx.player;
     const st = p ? motaStateOf(p) : null;
     if (!p || !st) return ctx.push(1404, null, -1, uuid);
@@ -1769,7 +1737,7 @@ const handlers: Record<number, Handler> = {
       + ' changed=' + (changed ? 1 : 0) + ' apply=' + motaApplyIds(st).length + ' roster=' + st.roster.length);
     if (changed) broadcastMota(st.guildId, ctx);
     // 第 198 轮：1416 三/四/五类 = 审批结果本身（入队成功 / 报名被拒 / 被移出）
-    if (changed && isHot()) {
+    if (changed) {
       if (kind === 1 || kind === 3) motaNoticeOne(target, MOTA_NOTICE_JOIN_OK, ctx);
       else if (kind === 2) motaNoticeOne(target, MOTA_NOTICE_JOIN_REJECT, ctx);
       else if (kind === 4) {
@@ -1780,7 +1748,7 @@ const handlers: Record<number, Handler> = {
       ctx.log('MOTA NOTICE 1416 apply kind=' + kind + ' target=' + (target || '-'));
     }
     // 第 189 轮 Batch-A7：1419 只推当事人（客户端判 e.str==selfId 才弹「您已被移出纷争魔塔参赛队伍」）
-    if (isHot() && changed) {
+    if (changed) {
       const kicked = kind === 2 ? [target] : kind === 5 ? drop5 : [];
       for (const kid of kicked) {
         const one = a7MotaKickPayload(kid);
@@ -1792,7 +1760,6 @@ const handlers: Record<number, Handler> = {
   },
   // 1413 自动同意开关（IntMsg{it:0|1}；无 resp 类型 → 空 ack，回显走 1403.isAutoAgree）
   1413: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1413, 0, uuid);
     const p = ctx.player;
     const st = p ? motaStateOf(p) : null;
     if (!p || !st) return ctx.ack(1413, uuid);
@@ -2062,7 +2029,6 @@ const handlers: Record<number, Handler> = {
   // ---- 魔塔联动（MT，server/src/mt.ts）第 92 轮：1681–1725 二十一号 ----
   // 1681 签到面板 QDInfo（无请求体，客户端 MTManager 进界面就发）
   1788: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1788, -1, uuid);
     const p = ctx.player;
     const gid = String(d?.strValue ?? '');
     if (!p || !gid) return ctx.send(1788, { playerInfo: [], leaderId: '', time: '0', mzId: '' }, -1, uuid);
@@ -2073,7 +2039,6 @@ const handlers: Record<number, Handler> = {
   },
   // 1789 世界 Boss 移除伙伴：IntStrMsg{intValue:5, strValue:伙伴 id} -> MzTeam
   1789: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1789, -1, uuid);
     const p = ctx.player;
     const gid = String(d?.strValue ?? '');
     if (!p || !gid) return ctx.send(1789, null, -1, uuid);
@@ -2083,7 +2048,6 @@ const handlers: Record<number, Handler> = {
   },
   // 1790 世界 Boss 切伙伴方案：IntStrMsg{strValue:伙伴 id, intValue:方案} -> 无 resp（ack-only）
   1790: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1790, -1, uuid);
     const p = ctx.player;
     const gid = String(d?.strValue ?? '');
     if (!p || !gid) return ackCode(ctx, 1790, -1, uuid);
@@ -2093,7 +2057,6 @@ const handlers: Record<number, Handler> = {
   },
   // 1500 年兽/tbceve 切伙伴方案：IntStrMsg{strValue:伙伴 id, intValue:方案} -> 无 resp（ack-only）
   1500: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1500, -1, uuid);
     const p = ctx.player;
     const gid = String(d?.strValue ?? '');
     if (!p || !gid) return ackCode(ctx, 1500, -1, uuid);
@@ -2150,11 +2113,9 @@ const handlers: Record<number, Handler> = {
     for (const c of ctxsOfPlayer(p.id)) c.push(2102, hjPowerPayload(p), 0, 0);
     // 第 191 轮：532 跑马灯（MarqueeData 10002「%s进入了%s(%s线)战场」）。客户端取
     // strs[1].split('.')[1] 当区服名、strs[2] 查 HJZCMapData.mapname、strs[3]+1 当线号；
-    // 区服名沿用仓库统一 serverId 's1'，本服单线 ⇒ 线号恒 1（strs[3]='0'）。OLD 无 532 resp ⇒ 仅 HOT。
-    if (isHot()) {
-      for (const other of world.allPlayers()) {
-        for (const c of ctxsOfPlayer(other.id)) c.push(532, { strs: ['10002', 's1.s1', mapId, '0'] }, 0, 0);
-      }
+    // 区服名沿用仓库统一 serverId 's1'，本服单线 ⇒ 线号恒 1（strs[3]='0'）。
+    for (const other of world.allPlayers()) {
+      for (const c of ctxsOfPlayer(other.id)) c.push(532, { strs: ['10002', 's1.s1', mapId, '0'] }, 0, 0);
     }
     ctx.log('HJZC 2098 ' + p.name + ' map=' + mapId + ' enter=' + enter.used + '/' + enter.max + ' ok=' + enter.ok);
   },
@@ -2202,7 +2163,6 @@ const handlers: Record<number, Handler> = {
   // 奖励按 HJZCTaskData.awards 真实入包（数字 id 走 pushBag0，I 前缀走 addItemToBag）。
   // ---- 第 195 轮：追赶助力 2061–2064（HOT-only；2061 由登录链推送，无 handler）----
   2093: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2093, 0, uuid);
     const p = ctx.player;
     const taskId = String(d?.str ?? '');
     if (!p) { ctx.send(2093, { str: taskId }, -1, uuid); return; }
@@ -2224,7 +2184,6 @@ const handlers: Record<number, Handler> = {
   },
   // 2095 伙伴方案入队（IntStr2Msg{intValue 方案序号, strValue 伙伴id, strValue2 副本id}，HOT 无 resp → 只回 code）。
   2095: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2095, 0, uuid);
     const p = ctx.player;
     const r = hjParseJoin(d);
     if (!p || !r.ok) { ackCode(ctx, 2095, -1, uuid); ctx.log('HJZC 2095 reject ' + (p ? p.name : '-') + ' ' + r.reason); return; }
@@ -2250,7 +2209,6 @@ const handlers: Record<number, Handler> = {
   // 客户端 getXianData 直接对 t.list 做 unshift，空 repeated 在 defaults:false 下会被省略成 undefined
   // → TypeError，所以这里恒给 1 行（未知图给 intValue 0，面板显示 0 人在线而不是崩）。
   2105: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2105, 0, uuid);
     const p = ctx.player;
     const mapId = String(d?.str ?? (p ? hjPlayerMap(p) : ''));
     if (!hjIsSceneMap(mapId)) { ctx.send(2105, hjXianPayload(mapId, 0), 0, uuid); ctx.log('HJZC 2105 unknown map=' + mapId); return; }
@@ -2261,7 +2219,6 @@ const handlers: Record<number, Handler> = {
   // ---- 收尾：最后几条「客户端会发」的消息 ----
   // 401 稀有 Boss 面板 BossPanelResp{list:Int3StrMsg{intValue=状态(0 存活),intValue2=刷新秒,intValue3=次数,strValue=点位 id}, type=页签}
   217: (_d, ctx, uuid) => {
-    if (!isHot()) { ctx.ack(217, uuid); return; }
     const p = ctx.player;
     if (!p) { ctx.ack(217, uuid); return; }
     const mapId = String(p.mapId ?? "");
@@ -2294,7 +2251,7 @@ const handlers: Record<number, Handler> = {
     // 第 189 轮 Batch-A5：721 之后按同一份行逐行推 722。客户端 S2C_722 按 strValue 命中后**整行替换**
     // teamFubenStatus[i]，所以 722 必须带与 721 相同的 4 个 int；给 {} 会把刚设的 intValue 覆盖成 0。
     for (const row of rows) {
-      const st = fpTeamFubenStatus(row.strValue, row, isHot());
+      const st = fpTeamFubenStatus(row.strValue, row, true);
       if (st.ok && st.body) ctx.push(722, st.body, 0, 0);
     }
     ctx.log("TEAM FUBEN LIST 721 " + rows.length + " rows -> 722");
@@ -2306,7 +2263,6 @@ const handlers: Record<number, Handler> = {
   // 客户端 redCheckObject 同时登记 mainType 与 teamZhanling[0] 两种键 ⇒ 每组发两行（ffZhanlingRedList 已处理）。
   // 口径与 491/492 共用一本账（p.funds 已购 / p.fundClaimed 已领），领完自动消失；claim key 必须与 492 逐字一致。
   431: (_d, ctx, uuid) => {
-    if (!isHot()) { ctx.ack(431, uuid); return; }
     const p = ctx.player;
     const claimedSet = new Set(p?.fundClaimed ?? []);
     const res = ffZhanlingRedList({
@@ -2361,18 +2317,16 @@ const handlers: Record<number, Handler> = {
   // 321 副本 Boss 信息 CopyMapMonster{bossInfo:MonsterMsg[],leftime,boxCount}
   // 用当前地图的怪实例代替 Boss；没有怪时不发（客户端读 bossInfo[0].tId 会崩）
   1833: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1833, 0, uuid);
     const p = ctx.player;
     if (!p) { ackCode(ctx, 1833, -1, uuid); return; }
     const body = mhWordBossPayload(p);
     ctx.send(1833, body, 0, uuid);
     ctx.log("MAINUI 1833 wbRed=" + body.it1 + "/" + body.it2 + "/" + body.it3);
   },
-  // ---- 第 159 轮：幻境副本 HuanJingFubenView 950 / 951（无包体，旧表无 resp 类型只回空 ack）----
+  // ---- 第 159 轮：幻境副本 HuanJingFubenView 950 / 951（无包体）----
   // 950 与 320/789 同构：copyViewBody 保证 players/dis 非空同长同序、头像字段为字符串；
   // floor 优先取房间 ceng，房间没有 ceng 时按地图配置给最小层。
   950: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 950, 0, uuid);
     const p = ctx.player;
     if (!p) { ackCode(ctx, 950, -1, uuid); return; }
     const opts = copyViewOptsOf(ctx);
@@ -2386,7 +2340,6 @@ const handlers: Record<number, Handler> = {
   },
   // 951 boss 面板：leftime 必须 Number-able、boxCount 必须存在、bossInfo 至少 1 行。
   951: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 951, 0, uuid);
     const p = ctx.player;
     if (!p) { ackCode(ctx, 951, -1, uuid); return; }
     const room = ctx.roomId ? getRoom(ctx.roomId) : null;
@@ -2398,18 +2351,16 @@ const handlers: Record<number, Handler> = {
     ctx.log("HUANJING VIEW 951 map=" + String(p.mapId ?? '') + " ceng=" + ceng + " boss=" + (Array.isArray(body.bossInfo) ? body.bossInfo.length : 0));
   },
   // ---- 第 166 轮：幻境 / 团本分层延续族 —— 942 幻境排行 / 943 幻境宝箱 / 949 下一层挑战 ----
-  // 五号（942/943/949/1513/1514）只存在于热更表，旧表 req/resp 全缺：先 isHot() 判空 ack，
-  // 绝不 ctx.send（否则撞 "no response type for msgId"，帧发不出去）。
+  // 五号（942/943/949/1513/1514）只存在于热更表（旧表 req/resp 全缺）；2052 无 resp 类型，只能 ack
+  // （ctx.send 会撞 "no response type for msgId"，帧发不出去）。
   // 942 的 rankType 必须原样回显请求值 —— 客户端 rankMap 以 rankType 为键，三个页签各取一份。
   2051: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2051, 0, uuid);
     const body = npcStatusPayload(d?.str);
     ctx.send(2051, body, 0, uuid);
     ctx.log('FUBENNPC 2051 ' + body.strValue + ' status=' + String(body.intValue));
   },
   // 第 186 轮：2052 IdMsg{str:npcId} 「requestBoss」，无 resp（客户端点完直接关闭面板）
   2052: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2052, 0, uuid);
     ackCode(ctx, 2052, 0, uuid);
     ctx.log('FUBENNPC 2052 requestBoss ' + String(d?.str ?? ''));
   },
@@ -2433,22 +2384,20 @@ const handlers: Record<number, Handler> = {
           st[from] = day;
           world.save();
         }
-        const settle = fwSettlePayload(from, isHot(), fresh);
+        const settle = fwSettlePayload(from, true, fresh);
         ctx.send(318, settle, 0, 0);
         ctx.log(`FUBEN SETTLE 318 ${from} fresh=${fresh ? 1 : 0} items=${granted.join(',')}`);
-        if (isHot()) {
-          const cs = fpCopyMapSettle(from, true);
-          if (cs.ok && cs.body) ctx.push(728, cs.body, 0, 0);
-        }
+        const cs = fpCopyMapSettle(from, true);
+        if (cs.ok && cs.body) ctx.push(728, cs.body, 0, 0);
       }
-    } else if (isCopyMap(from) && isHot()) {
+    } else if (isCopyMap(from)) {
       // 非团队普通/英雄副本离开 → 349（同一份结算模型的 OLD 侧副本）——无奖励行时构造器返回 no-data，整帧不发。
       const cs = fpCopyMapSettle(from, true);
       if (cs.ok && cs.body) ctx.push(349, cs.body, 0, 0);
     }
     // 第 197 轮：副本离开 → 340 伤害统计（HurtTongjiResp，HOT-only；无有效行时不发空帧）。
     // 第 207 轮：公会龙 / 终极 Boss 图不算「副本伤害榜」（它们有自己的 1640/1820 飘字），避免两个弹窗互抢。
-    if (isHot() && fubenRowOf(from) && !glSceneOfMap(from)) {
+    if (fubenRowOf(from) && !glSceneOfMap(from)) {
       const fbStat = fsBody(from, world.allPlayers());
       if (fbStat) {
         ctx.push(340, fbStat, 0, 0);
@@ -2463,12 +2412,12 @@ const handlers: Record<number, Handler> = {
         ctx.log("GUILD BOSS END 280 " + from + " harm=" + Number(gb.body.longValue ?? 0));
       }
     }
-    // 第 207 轮：公会龙 / 终极 Boss 图离开 → 1640 / 1820 伤害飘字（HOT-only：旧表没有这两个号的 resp 类型）。
+    // 第 207 轮：公会龙 / 终极 Boss 图离开 → 1640 / 1820 伤害飘字（HOT-only）。
     //   strValue = 该玩家在本图累计的真实扣血（C2S_111 的实际 hurt，进图时复位）；没打过就不飘字，避免空图也弹窗。
     //   不能靠 Boss 死亡触发：Mt_Bs5003001 的 maxHP 是 6000 万，20 分钟场次打不死。
     {
       const gsc = glSceneOfMap(from);
-      if (gsc && isHot()) {
+      if (gsc) {
         let n = 0;
         for (const c of liveCtxs) {
           const cp = c.player;
@@ -2501,7 +2450,7 @@ const handlers: Record<number, Handler> = {
     const mapId = String(p.mapId ?? '');
     if (!fwIsTeamMap(mapId)) return ackCode(ctx, 331, 0, uuid);
     const itemId = String(d?.str ?? '');
-    ctx.send(331, fwOtherRewardPayload(mapId, itemId, isHot()), 0, uuid);
+    ctx.send(331, fwOtherRewardPayload(mapId, itemId, true), 0, uuid);
     ctx.log(`FUBEN EWAI 331 ${mapId} itemid=${itemId}`);
   },
   // C2S_332 IntStrMsg{intValue 1 领取 / 0 放弃, strValue itemId}：无 resp 类型，ack 空帧即关面板
@@ -2571,7 +2520,6 @@ const handlers: Record<number, Handler> = {
   1792: (_d, ctx, uuid) => tbReliveExit(1792, ctx, uuid),
   // ---- 第 189 轮 Batch-B4：1651 TBC 轮制领取（降级：复用 lunzhi.lzClaim 650 族结算链路） ----
   1698: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1698, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1698, -1, uuid);
     const st = motaStateOf(p);

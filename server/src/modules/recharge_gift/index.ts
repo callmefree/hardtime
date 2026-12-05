@@ -39,7 +39,7 @@ import {
   nyFuwenPayload,
   nyPanelPayload,
 } from './newyearactivity.ts';
-import { blankResp, isHot } from '../../core/proto.ts';
+import { blankResp } from '../../core/proto.ts';
 import { P } from '../../core/proto-adapter.ts';
 import {
   sfAccepttask,
@@ -132,7 +132,6 @@ function fundRows(type: number) {
  *  老表按 isHot 裁掉，避免 SEND_KEY_DROP_OLD 静默丢键。 */
 function zhanLingBody(p: any) {
   const body = zhanLingPanel(p, Date.now()) as Record<string, unknown>;
-  if (!P.isHot()) delete body.period;
   return body;
 }
 
@@ -233,24 +232,20 @@ function nyClaimReward(d: any, ctx: Ctx, uuid: number, qingRen: boolean): void {
 
 const handlers: Record<number, Handler> = {
   904: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 904, 0, uuid);
     ctx.send(904, afPassStrs(d?.it1, d?.it2), 0, uuid);
     ctx.log('APRIL 904 pass it1=' + String(d?.it1 ?? '-') + ' it2=' + String(d?.it2 ?? '-'));
   },
   906: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 906, 0, uuid);
     ctx.send(906, afGiftAck(d?.intValue, d?.strValue), 0, uuid);
     ctx.log('APRIL 906 gift type=' + String(d?.intValue ?? '-') + ' id=' + String(d?.strValue ?? '-'));
   },
   1751: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1751, 0, uuid);
     const p = ctx.player;
     if (!p) return ctx.send(1751, { recallID: '', isRecall: 0, rewardData: [{ it1: 0, it2: 0, it3: 0 }] }, 0, uuid);
     ctx.send(1751, zhInfoPayload(p), 0, uuid);
     ctx.log('ZHAOHUI 1751 info');
   },
   1752: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1752, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1752, -1, uuid);
     const r = zhClaim(p, d?.it);
@@ -268,17 +263,14 @@ const handlers: Record<number, Handler> = {
   1433: (_d, ctx, uuid) => ctx.send(1433, actPayload('eve', 'fund'), 0, uuid),
   1436: (d, ctx, uuid) => ctx.send(1436, actPayload('eve', 'gift', d), 0, uuid),
   1434: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1434, 0, uuid);
     ctx.send(1434, elevenPassRewardPayload(), 0, uuid);
     ctx.log('ELEVEN 1434 pass reward');
   },
   1437: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1437, 0, uuid);
     ctx.send(1437, elevenGiftAckPayload(), 0, uuid);
     ctx.log('ELEVEN 1437 gift type=' + String(d?.intValue ?? '-') + ' id=' + String(d?.strValue ?? '-'));
   },
   1439: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1439, 0, uuid);
     // 无 resp 类型：push 空帧（code=0），客户端 sendMsgCallBack 只读 code
     ctx.push(1439, null, 0, uuid);
     ctx.log('ELEVEN 1439 exchange count=' + String(d?.intValue ?? '-') + ' id=' + String(d?.strValue ?? '-'));
@@ -286,52 +278,33 @@ const handlers: Record<number, Handler> = {
   // ---- 第 148 轮：元旦/新春活动族 672/673（元旦）+ 675/676（新春）+ 666/1666（鱼店）+ 995（符文福利）----
   672: (d, ctx, uuid) => ctx.send(672, nyPanelPayload(ctx.player, Number(d?.it ?? 1), false), 0, uuid),
   673: (d, ctx, uuid) => {
-    // OLD 客户端维持历史行为（校验后回执 it，不补发奖）；真实化只在 HOT 生效。
-    if (!isHot()) {
-      const r = nyClaim(ctx.player, Number(d?.intValue ?? 1), false, d?.strValue, d?.intValue2);
-      if (!r.ok) return ackCode(ctx, 673, -1, uuid);
-      ctx.send(673, { it: r.used }, 0, uuid);
-      ctx.log('NEWYEAR 673 OLD claim type=' + String(d?.intValue ?? '-') + ' id=' + String(d?.strValue ?? '-') + ' used=' + r.used);
-      return;
-    }
     return nyClaimReward(d, ctx, uuid, false);
   },
   675: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 675, 0, uuid);
     ctx.send(675, nyPanelPayload(ctx.player, Number(d?.it ?? 1), true), 0, uuid);
   },
   676: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 676, 0, uuid);
     return nyClaimReward(d, ctx, uuid, true);
   },
   666: (d, ctx, uuid) => {
-    // OLD 客户端维持历史行为（校验配置存在即 ack0，不扣不发）；真实化只在 HOT 付费路径生效。
-    if (!isHot()) {
-      if (!nyFishValid(d?.strValue, false)) return ackCode(ctx, 666, -1, uuid);
-      return ackCode(ctx, 666, 0, uuid);
-    }
     return fishShopBuy(d, ctx, uuid, false);
   },
   1666: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1666, 0, uuid);
     return fishShopBuy(d, ctx, uuid, true);
   },
   995: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 995, 0, uuid);
     ctx.send(995, nyFuwenPayload(d), 0, uuid);
     ctx.log('NEWYEAR 995 fuwen key=' + String(d?.key ?? '-'));
   },
   // ---- 第 107 轮：回归活动 ReturnActivity / HuiGui 族 1331/1336/1340/1344/1349（只读查询，见 server/src/returnactivity.ts）----
   2145: (d, ctx, uuid) => {
     // HOT req=IntMsg{it:tab} resp=IntStrMsgList；tab0=军备礼包(Gift2)/tab1=战备礼包(Gift1)/其它回空列表。
-    if (!isHot()) return ackCode(ctx, 2145, 0, uuid);
     const list = zqtGiftList(ctx.player, d?.it);
     ctx.send(2145, { ...list, hdEndTime: '' }, 0, uuid);
     ctx.log('ZHANQIAN 2145 gifts tab=' + String(d?.it ?? '-') + ' rows=' + list.list.length);
   },
   2146: (d, ctx, uuid) => {
     // HOT req=IntStrMsg{intValue:tab,strValue:giftId} resp=IntMsg{it:已购次数}。
-    if (!isHot()) return ackCode(ctx, 2146, 0, uuid);
     const b = zqtGiftBuy(ctx.player, d?.intValue, d?.strValue);
     if (!b.ok) {
       ctx.log('ZHANQIAN 2146 reject ' + String(d?.strValue ?? '-') + ' ' + String(b.reason ?? 'unknown'));
@@ -354,14 +327,12 @@ const handlers: Record<number, Handler> = {
   // 「购买通行证」通道，高级轨一律未购（status=0 / it3=0 / 2148 track=1 回 -1），见 zhanqian.ts 顶部注释。
   2147: (_d, ctx, uuid) => {
     // HOT resp=FundInfo；count 与战备任务族（F_Hyd）同源，取 zqtHydTick 的累计活跃度 + 已买点数。
-    if (!isHot()) return ackCode(ctx, 2147, 0, uuid);
     const body = zqPassPayload(ctx.player);
     ctx.send(2147, body, 0, uuid);
     ctx.log('ZHANQIAN 2147 pass status=' + body.status + ' count=' + body.count + ' tiers=' + body.list.length);
   },
   2148: (d, ctx, uuid) => {
     // HOT req=Int2Msg{it1:-1,it2:track} resp=IntStrs{id,strs}；客户端 it1 恒 -1（档位 id 丢弃）⇒ 整轨一次领完。
-    if (!isHot()) return ackCode(ctx, 2148, 0, uuid);
     const r = zqPassClaim(ctx.player, d?.it1, d?.it2);
     if (!r.ok) {
       ctx.log('ZHANQIAN 2148 reject ' + String(r.reason ?? 'unknown') + ' track=' + String(d?.it2 ?? '-') + (r.superTrack ? ' no-recharge' : ''));
@@ -618,7 +589,6 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) return ctx.ack(756, uuid);
     const id = String(d?.strValue ?? '');
-    if (!isHot()) return ctx.ack(756, uuid);
     const r = sfGiftClaim756(p, id);
     if (!r.ok) {
       ctx.log('SPRING 756 fail id=' + id + ' reason=' + (r.reason ?? '?') + ' recharge=' + String(sfRechargeOf(p) ?? 'unwired'));
@@ -635,7 +605,6 @@ const handlers: Record<number, Handler> = {
   757: (_d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 757, -1, uuid);
-    if (!isHot()) return ackCode(ctx, 757, 0, uuid);
     const r = sfQuestList757(p);
     ctx.send(757, { robotTask: r.robotTask }, 0, uuid);
     if (r.needsState) ctx.log('SPRING 757 needsState: p.spring.recharge 未接（本仓库无充值流水）→ 一次性 15 档 status 恒 1');
@@ -664,7 +633,6 @@ const handlers: Record<number, Handler> = {
   },
   // 430 仅热更表：IntMsg{it:缺多少活跃度}，价格 = it × ZhanLingCLData.buyHuoYueDu(3)，货币 COST_MONEY_TYPE.GOLD_B=10004（=p.gold）。
   430: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 430, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 430, -1, uuid);
     const chk = zhanLingBuyCheck(p, d?.it, Date.now());
@@ -683,10 +651,9 @@ const handlers: Record<number, Handler> = {
   },
   // ---- 第 160 轮：轮制活动 XunHuan 非 TBC 族（651 领取/购买 + 652 主面板 + 662/665 排行榜）----
   603: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 603, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 603, -1, uuid);
-    const id = String(d?.str ?? d?.strValue ?? '');
+    const id = String(d?.str ?? '');
     const row = tgVotRowFor(p);
     const now = Date.now();
     if (!row || id !== row.id) {
@@ -709,7 +676,6 @@ const handlers: Record<number, Handler> = {
     return ctx.send(603, r.info, r.ok ? 0 : -1, uuid);
   },
   604: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 604, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 604, -1, uuid);
     return ctx.send(604, tgVotInfo(p), 0, uuid);

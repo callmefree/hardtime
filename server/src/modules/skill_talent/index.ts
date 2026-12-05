@@ -27,7 +27,6 @@ import {
   pkUsedPayload,
 } from './partner.ts';
 import { psPayload, psSet } from '../shared/partner/partnerslot.ts';
-import { isHot } from '../../core/proto.ts';
 import {
   scClaim,
   scGrant,
@@ -137,7 +136,6 @@ const handlers: Record<number, Handler> = {
   // 2097 切换伙伴出战方案（IntStrMsg{intValue 方案序号, strValue 伙伴id}，HOT 无 resp → 只回 code）。
   //   客户端回调判额外参数而非 code，真正生效靠随后补推的 S2C_199。
   2097: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2097, 0, uuid);
     const p = ctx.player;
     const r = hjParseProgram(d);
     if (!p || !r.ok) { ackCode(ctx, 2097, -1, uuid); ctx.log('HJZC 2097 reject ' + (p ? p.name : '-') + ' ' + r.reason); return; }
@@ -156,7 +154,6 @@ const handlers: Record<number, Handler> = {
   // 即被 onSkillSetUsed / onMoNengUsed 认作成功，队友视图（FubenHuobanView / ArenaSignUpDlg / WorldBossSubView）
   // 也靠这条推送更新 skillIdx。旧表没有 199/1300 类型 → 空 ack。
   199: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 199, 0, uuid);
     const p = ctx.player;
     if (!p) return ctx.send(199, null, -1, uuid);
     const id = String(d?.strValue ?? '');
@@ -173,7 +170,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('PARTNER SLOT 199 ' + p.name + ' id=' + id + ' idx=' + idx + ' scene=' + scene);
   },
   1300: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1300, 0, uuid);
     const p = ctx.player;
     if (!p) return ctx.send(1300, null, -1, uuid);
     const id = String(d?.strValue ?? '');
@@ -202,14 +198,12 @@ const handlers: Record<number, Handler> = {
   // 载荷不变量、客户端硬约束与本轮诚实边界见 server/src/zhanlu.ts 文件头（①-⑩）。
   // 1263/1264 的 resp 是 Int2StrMsg，必须同时给 intValue(等级) 与 intValue2(星级)，否则客户端图标崩。
   1261: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1261, 0, uuid);
     const body = zlInfoPayload(ctx.player);
     ctx.send(1261, body, 0, uuid);
     world.save();
     ctx.log('ZHANLU INFO ' + (ctx.player?.name ?? '-') + ' groups=' + body.attrs.length + ' base=' + (body.attrs[0]?.attrs.length ?? 0) + ' adv=' + (body.attrs[1]?.attrs.length ?? 0));
   },
   1262: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1262, 0, uuid);
     const r = zlWuHunUp(ctx.player);
     if (!r.ok) return ackCode(ctx, 1262, -1, uuid);
     ctx.send(1262, { it: r.it }, 0, uuid);
@@ -218,7 +212,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('ZHANLU WUHUN UP ' + (ctx.player?.name ?? '-') + ' lv=' + r.it + ' ' + r.reason);
   },
   1263: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1263, 0, uuid);
     const r = zlHunUp(ctx.player, String(d?.str ?? ''));
     if (!r.ok) return ackCode(ctx, 1263, -1, uuid);
     ctx.send(1263, { strValue: String(d?.str ?? ''), intValue2: r.star, intValue: r.lv }, 0, uuid);
@@ -227,7 +220,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('ZHANLU HUN UP ' + (ctx.player?.name ?? '-') + ' id=' + String(d?.str ?? '-') + ' lv=' + r.lv + ' star=' + r.star + ' ' + r.reason);
   },
   1264: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1264, 0, uuid);
     const r = zlHunStarUp(ctx.player, String(d?.str ?? ''));
     if (!r.ok) return ackCode(ctx, 1264, -1, uuid);
     ctx.send(1264, { strValue: String(d?.str ?? ''), intValue2: r.star, intValue: r.lv }, 0, uuid);
@@ -236,13 +228,11 @@ const handlers: Record<number, Handler> = {
     ctx.log('ZHANLU HUN STAR ' + (ctx.player?.name ?? '-') + ' id=' + String(d?.str ?? '-') + ' lv=' + r.lv + ' star=' + r.star + ' ' + r.reason);
   },
   1265: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1265, 0, uuid);
     const body = zlSjListPayload(ctx.player);
     ctx.send(1265, body, 0, uuid);
     ctx.log('ZHANLU SJ LIST ' + (ctx.player?.name ?? '-') + ' rows=' + body.list.length);
   },
   1267: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1267, 0, uuid);
     const r = zlSkillUp(ctx.player, String(d?.str ?? ''));
     if (!r.ok) return ackCode(ctx, 1267, -1, uuid);
     ctx.send(1267, { it: r.it }, 0, uuid);
@@ -250,7 +240,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('ZHANLU SKILL UP ' + (ctx.player?.name ?? '-') + ' tid=' + String(d?.str ?? '-') + ' lv=' + r.it + ' ' + r.reason);
   },
   1268: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1268, 0, uuid);
     const str = String(d?.strValue ?? '');
     const r = zlSkillWear(ctx.player, str, Number(d?.intValue ?? -1));
     if (!r.ok) return ackCode(ctx, 1268, -1, uuid);
@@ -259,13 +248,11 @@ const handlers: Record<number, Handler> = {
     ctx.log('ZHANLU SKILL WEAR ' + (ctx.player?.name ?? '-') + ' tid=' + str + ' idx=' + String(d?.intValue ?? '-'));
   },
   1269: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1269, 0, uuid);
     const body = zlSkillInfoPayload(ctx.player);
     ctx.send(1269, body, 0, uuid);
     ctx.log('ZHANLU SKILL INFO ' + (ctx.player?.name ?? '-') + ' rows=' + body.skillList.length);
   },
   1271: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1271, 0, uuid);
     const r = zlClaim(ctx.player, Number(d?.it1 ?? 0), Number(d?.it2 ?? 0));
     if (!r.ok) {
       // 失败也带列表（客户端回调直接读 t.list，空体易踩 undefined），只把 code 置 -1。
@@ -286,7 +273,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('ZHANLU SJ CLAIM ' + (ctx.player?.name ?? '-') + ' type=' + String(d?.it1 ?? '-') + '/' + String(d?.it2 ?? '-') + ' ok=' + r.ok + ' row=' + r.rowId + ' reason=' + r.reason);
   },
   1272: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1272, 0, uuid);
     const r = zlShengHua(ctx.player);
     if (!r.ok) return ackCode(ctx, 1272, -1, uuid);
     ctx.send(1272, { it: r.it }, 0, uuid);
@@ -298,7 +284,6 @@ const handlers: Record<number, Handler> = {
   // 两组都是 hot-only（旧表 proto/msgmap.json 里 1591-1606 整段不存在）→ 每个 handler 先判 isHot()。
   // 载荷不变量、客户端硬约束与诚实边界见 server/src/xingtu.ts / server/src/sandclock.ts 文件头。
   1591: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1591, 0, uuid);
     const p = ctx.player;
     const nodeId = String(d?.strValue ?? '');
     const quick = Number(d?.intValue ?? 0) === 1;
@@ -314,7 +299,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('XINGTU UP ' + p.name + ' node=' + plan.nodeId + ' ' + plan.from + '->' + lv + '/' + plan.maxLv + ' quick=' + quick + ' cost=' + plan.costs.map((c) => c.tempId + 'x' + c.count).join(','));
   },
   1592: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1592, 0, uuid);
     const p = ctx.player;
     if (!p || !xtCanReset(p)) return ackCode(ctx, 1592, -1, uuid);
     const cost = xtResetCost();
@@ -332,19 +316,16 @@ const handlers: Record<number, Handler> = {
     ctx.log('XINGTU RESET ' + p.name + ' nodes=' + body.strs.length + ' cost=' + cost.tempId + 'x' + cost.count);
   },
   1593: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1593, 0, uuid);
     const body = xtAttrsPayload(ctx.player);
     ctx.send(1593, body, 0, uuid);
     ctx.log('XINGTU ATTRS ' + (ctx.player?.name ?? '-') + ' lit=' + body.dianLiangCount + ' groups=' + body.attrs.length + ' base=' + body.attrs[0].attrs.length);
   },
   1594: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1594, 0, uuid);
     const body = xtInitPayload(ctx.player);
     ctx.send(1594, body, 0, uuid);
     ctx.log('XINGTU INIT ' + (ctx.player?.name ?? '-') + ' nodes=' + body.strs.length + ' lit=' + xtLitCount(ctx.player));
   },
   1601: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1601, 0, uuid);
     const p = ctx.player;
     const menuId = String(d?.intValue2 ?? '');
     const r = scClaim(p, menuId);
@@ -359,13 +340,11 @@ const handlers: Record<number, Handler> = {
     ctx.log('SANDCLOCK CLAIM ' + p.name + ' menu=' + menuId + ' task=' + r.taskId + ' grant=' + granted.map((g) => g.id + 'x' + g.n + '@' + g.via).join(','));
   },
   1603: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1603, 0, uuid);
     const body = scStatsPayload(ctx.player);
     ctx.send(1603, body, 0, uuid);
     ctx.log('SANDCLOCK STATS ' + (ctx.player?.name ?? '-') + ' star=' + body.str + ' buckets=' + body.list.length + ' points=' + body.list.map((l) => l.intValue).join('/'));
   },
   1604: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1604, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1604, -1, uuid);
     const body = scTalentPayload(hjViewPlayer(p));
@@ -373,13 +352,11 @@ const handlers: Record<number, Handler> = {
     ctx.log('SANDCLOCK TALENT ' + p.name + ' ver=' + String(d?.str ?? '-') + ' rows=' + body.viewPlayer.length);
   },
   1605: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1605, 0, uuid);
     const body = scTaskPayload(ctx.player, String(d?.intValue2 ?? ''));
     ctx.send(1605, body, 0, uuid);
     ctx.log('SANDCLOCK TASKS ' + (ctx.player?.name ?? '-') + ' menu=' + String(d?.intValue2 ?? '-') + ' rows=' + body.taskData.length);
   },
   1606: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1606, 0, uuid);
     const p = ctx.player;
     const r = scUpgradeStar(p);
     if (!p || !r.ok) {
@@ -395,7 +372,6 @@ const handlers: Record<number, Handler> = {
   // 934 it=1 恶魔猎手职业引导 / it=2 皮肤引导；935/936 it=0 勾选、1 取消。
   // 展示只在登录后按职业 push；客户端回包也进同一处理器，所以响应一律 it*(全 0)。
   934: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 934, 0, uuid);
     const it = Number(d?.it ?? 0);
     if (it !== 1 && it !== 2) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     if (markConfirm(ctx.player, it === 1 ? '934:1' : '934:2')) world.save();
@@ -403,13 +379,11 @@ const handlers: Record<number, Handler> = {
     console.log('JOBSKIN 934 confirm it=' + String(it));
   },
   935: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 935, 0, uuid);
     if (Number(d?.it ?? -1) === 0 && markConfirm(ctx.player, '935')) world.save();
     ctx.send(935, panelPush(false), 0, uuid);
     console.log('JOBSKIN 935 it=' + String(d?.it ?? -1));
   },
   936: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 936, 0, uuid);
     if (Number(d?.it ?? -1) === 0 && markConfirm(ctx.player, '936')) world.save();
     ctx.send(936, panelPush(false), 0, uuid);
     console.log('JOBSKIN 936 it=' + String(d?.it ?? -1));
@@ -675,7 +649,6 @@ const handlers: Record<number, Handler> = {
   },
   // 第 186 轮：975 Int2StrMsg{strValue:伙伴 playerMsg.id, intValue2:方案序号, intValue:0} 三人竞技伙伴技能方案（HOT-only，无 resp）
   975: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 975, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 975, -1, uuid);
     const partnerId = String(d?.strValue ?? '');
@@ -745,7 +718,7 @@ const handlers: Record<number, Handler> = {
         ctx.log(`TALENT 191 reject ${r.reason} id=${tid} lv=${r.lv}/${r.maxLv} player=${p.id}`);
       }
     }
-    ctx.send(191, isHot() ? { intValue: 0, strValue: v } : { str: v }, 0, uuid);
+    ctx.send(191, { intValue: 0, strValue: v }, 0, uuid);
   },
   192: (d, ctx, uuid) => {
     const v = d ? (d.it ?? d.it1) : undefined;
@@ -768,7 +741,7 @@ const handlers: Record<number, Handler> = {
         ctx.log(`TALENT 192 nothing-to-reset ascription=${v}`);
       }
     }
-    ctx.send(192, isHot() ? { it1: v, it2: 0 } : { it: v }, 0, uuid);
+    ctx.send(192, { it1: v, it2: 0 }, 0, uuid);
   },
 };
 

@@ -164,19 +164,19 @@ function pushExtend(ctx: Ctx) {
   // 第 209 轮：回归活动登录载荷（HOT tag3 hgHuoDongTask / tag4 hgSerProgress）。
   // 客户端 ReturnActivityManager.initReturnActivityTask 在 S2C_4 时直接读这两个字段；
   // 缺字段会让 taskData=undefined，之后任何 1342 单行推送 updateTask 都会取 .length 崩掉。
-  const hgLogin = P.isHot() ? hgLoginPanel(p, Date.now()) : null;
+  const hgLogin = hgLoginPanel(p, Date.now());
   // 第 194 轮 M1-a：429 猎人补给横幅（旧表没有 resp ⇒ 仅 HOT；当前配置窗口 2025-02-20 已过期，
   // 所以生产表现是 intValue=1 隐藏，strValue 仍给结束毫秒供客户端复用）。
-  if (P.isHot()) ctx.send(429, htBanner(p), 0, 0);
+  ctx.send(429, htBanner(p), 0, 0);
   // 第 211 轮：933 职业战令开启通知（IntStrMsg）。客户端 SysOpenManager 对 so_zhiyezhanling
   // 要求 playerData.zhiyeZhanlingOver 为真才显示系统，而该字段默认 false，且只由 S2C_933 写入
   // ⇒ 不发 933 时职业基金 931/932 面板永远没有入口。intValue!=1 表示「开启中」（=1 表示结束并关面板）；
   // 本仓库没有职业战令赛季窗口配置，strValue 给空串（客户端 if(endTime) 不成立 ⇒ 无倒计时）。
-  if (P.isHot()) ctx.send(933, cfEndNotice(), 0, 0);
+  ctx.send(933, cfEndNotice(), 0, 0);
   // 第 211 轮：1781 TBC 世界 Boss 开闭播报（Int2StrMsg）。服务端原本零 push 站点，
   // 客户端 ActManager 只在收到 1781 且 intValue=1 && (intValue2=1|2) 时才把 so_anyingzhizhan
   // 置为开放并发 C2S_1793 拉商店；状态源取 worldboss.ts 的 sjPhase（真实当日开闭窗口）。
-  if (P.isHot()) ctx.send(1781, wb1781Notice(), 0, 0);
+  ctx.send(1781, wb1781Notice(), 0, 0);
   // 第 266 轮：登录必须下发已学技能（LoginPlayerExtendRes tag9 repeated SkillMsg）。
   // 客户端 SkillManager.initSkill(t) 用 t.skills 建 playerData.skillInfo[key=SkillData.id]，
   // 而 SkillControl 的公共技能 defaultSkillId=1e4（普通攻击 SkillData id=10000）——skillInfo 空
@@ -258,30 +258,16 @@ function pushExtend(ctx: Ctx) {
     storeNum: 60,
     day: 1,
     crossStatus: 0,
-    // 第 75 轮：热更表（proto/hot）的 LoginPlayerExtendRes 已删掉这四个字段，
-    // 数据改由 S2C_49 VersionInfo 下发（见 pushVersionInfo）。按表分支既保住
-    // OLD 表 S2C_4 的字节不变，也让 HOT 表下没有「算了却被 coerce 静默丢掉」的字段。
-    ...(P.isHot() ? {} : {
-      // 强化红点：RedPointManager.checkStrengthen 直接 zbStrengLvMap.get(bodyEquip1).length，
-      // 缺 weidu 条目就是 undefined.length → 每次属性变更都报一次 TypeError。
-      // 强化等级：客户端 getEquipStrengthLv 依赖 lvs 数组存在，且每个部位都要有条目
-      zbStrengLvs: STREN_WEIDUS.map((w) => ({
-        weidu: w,
-        lvs: Array.from({ length: STREN_PARTS }, (_, i) => ({ it1: i, it2: strengthLvOf(p, w, i) })),
-      })),
-      zbStrengSuits: STREN_WEIDUS.map((w) => ({ it1: w, it2: 0 })),
-      // 藏品收集：缺任一条 → CangManager.sortCardjItem 抛 undefined.status
-      cardsj: blankCardsj(),
-      cards: cardsPayload(p.cards ?? {}, new Set(p.items.map((i) => i.tempId))),
-    }),
+    // 第 75 轮：热更表（proto/hot）的 LoginPlayerExtendRes 已删掉 zbStrengLvs/zbStrengSuits/cardsj/cards
+    // 四个字段，数据改由 S2C_49 VersionInfo 下发（见 pushVersionInfo）。
     // 第 137 轮：ZhanLu 圣主初始状态走登录载荷（HOT 表 LoginPlayerExtendRes tag56 zhanluData /
     // tag57 sjList）：client-hot 的 NetClient[S2C_4] 里 initData(t.zhanluData)，PlayerData.initOther
     // 按 CardSj.uuid 建 zhCardsj 索引 —— 两个字段缺任一个，圣主面板与纪念红点都起不来。
-    ...(P.isHot() ? { zhanluData: zlPayload(p), sjList: zlLoginCardsj(p) } : {}),
+    zhanluData: zlPayload(p), sjList: zlLoginCardsj(p),
     // 第 138 轮：星图 + 时空沙漏初始状态（HOT 表 LoginPlayerExtendRes tag5 IdsMsg xingTuInfo /
     // tag6 repeated Accepttask shiKongShaLouInfo）：NetClient 里 initXingTuInfo(t.xingTuInfo) 建星图节点图
     // （缺 strs 则整张星图空白），xn.initData(t.shiKongShaLouInfo) 建任务进度表后自己再发 C2S_1603。
-    ...(P.isHot() ? { xingTuInfo: xtInitPayload(p), shiKongShaLouInfo: scLoginRows(p) } : {}),
+    xingTuInfo: xtInitPayload(p), shiKongShaLouInfo: scLoginRows(p),
     boxs: Object.entries(p.boxes ?? {}).map(([key, value]) => ({ key, value })),
     boxjf: [{ uuid: 0, status: 0, num: 0, index: 0 }],
     // 自动进食：空串会让 ZiDongJinShiBtnView 调 getCfgById('') 后读 packageType 报错
@@ -296,7 +282,7 @@ function pushExtend(ctx: Ctx) {
     ...(apShouChong.ok ? { shouChongStatus: apShouChong.payload.shouChongStatus } : {}),
     // TBC 首充页（tag 59，仅 HOT 表有）：1612 的槽位回包作用在 playerData.tbcShouChongStatus 上，
     // 这份行不存在则 1612 无处可写（onUpdateTbcShouChongGiftStatus 遍历空数组）。
-    ...(P.isHot() && apShouChong.ok ? { tbcShouChongStatus: apShouChong.payload.tbcShouChongStatus } : {}),
+    ...(apShouChong.ok ? { tbcShouChongStatus: apShouChong.payload.tbcShouChongStatus } : {}),
     // 外观管理器按 type 分桶，缺桶会让 getWaiGuanInfoByType 返回 null 并在
     // getShowCfgByType 里对 null 取 length 崩掉；第 129 轮起六个 type 全下发，
     // 面板可见行 = 配置行 与 下发条目 的交集，所以这里必须是该 type 的全部条目（未拥有 status=0）。
@@ -338,16 +324,14 @@ function pushExtend(ctx: Ctx) {
   setTimeout(() => pushXbTrain(ctx), 1200);
   // 第 227 轮：充值礼包页版本标记（客户端 RechargeHuoDongDlg 读 S2C_2135 的 it；该号没有请求帧 ⇒ 必须服务端推。
   // 0 字节帧会让 dealMsg_1861 直接读 e.it 抛 TypeError，所以必须带非空 body）。
-  if (P.isHot()) setTimeout(() => ctx.send(2135, { it: RC_GIFT_VER }, 0, 0), 850);
+  setTimeout(() => ctx.send(2135, { it: RC_GIFT_VER }, 0, 0), 850);
   // 第 178 轮：集结远征开放态（客户端 MainUI.updateJiheyuanzheng 靠 S2C_1461 的 intValue 决定入口显示，
   // 不推就得等玩家自己打开一次弹窗；1461 只在热更表存在，旧表推送会 encode 失败）。
-  setTimeout(() => { if (P.isHot()) ctx.send(1461, jhzPayload(), 0, 0); }, 1000);
-  if (P.isHot()) {
-    for (const pu of loginPushes(p)) ctx.send(pu.id, pu.body, 0, 0);
-    // 第 195 轮：追赶助力入口。客户端 S2C_2061 收到 it=1 会显示主界面 ZG 按钮并自动拉 C2S_2062；
-    // 全部 7 个 Stage 领完后推 0 隐藏入口。
-    ctx.push(2061, { it: zgVisible(p) }, 0, 0);
-  }
+  setTimeout(() => ctx.send(1461, jhzPayload(), 0, 0), 1000);
+  for (const pu of loginPushes(p)) ctx.send(pu.id, pu.body, 0, 0);
+  // 第 195 轮：追赶助力入口。客户端 S2C_2061 收到 it=1 会显示主界面 ZG 按钮并自动拉 C2S_2062；
+  // 全部 7 个 Stage 领完后推 0 隐藏入口。
+  ctx.push(2061, { it: zgVisible(p) }, 0, 0);
   // 第 277 轮（对齐官服）：这里原本对每个 CangPinShouJiData id 刷一条 S2C_85（实测 313 帧/登录、
   // 30 次登录 9390 帧），官服流量里 **85 = 0 帧**（18,559 帧逐包统计 + 全帧字面量扫 `03005500` 均 0 命中）。
   // 客户端也不存在按需拉取：C2S_85 在 9.9MB 客户端里只有枚举常量、零发送点（NetClient.ts cangPinSJMap
@@ -358,7 +342,7 @@ function pushExtend(ctx: Ctx) {
   // 第 191 轮：989 符文（HOT only：OLD 表没有 FuWenInfo resp）。客户端 netFun[S2C_989] →
   // SkillManager.updateSkillFuWenInfo(t.skillId, t) 按 skillId 分桶，所以每帧只带一个符文行；
   // 只推玩家真正拥有过的符文（p.fuwen.runes 台账），不虚构未获得的符文。
-  if (P.isHot()) {
+  {
     const fwSt = fwStateOf(p);
     for (const runeId of Object.keys(fwSt.runes ?? {})) {
       const fwOwned = fwRow(runeId);
@@ -377,7 +361,7 @@ function pushExtend(ctx: Ctx) {
   // 第 189 轮 Batch-A6：外域活动登录补推（1575 入口 → 1586 探险全量 → 1580 每日红点，顺序敏感）。
   // 1575 的 it1 由 activityOpenTimeData 的 yuanzhengwaiyu_huodong 窗口真实推出（opentime/endtime 是 Unix 秒）；
   // 当前 2026-11 在窗口外 ⇒ it1=0 是真实关闭态，此时 1586/1580 一律不发（客户端 initMaoXian 要求 list 非空）。
-  if (P.isHot()) {
+  {
     const wyhdWin = apWyhdOpenPush();
     if (wyhdWin.ok) {
       ctx.send(1575, wyhdWin.payload, 0, 0);
@@ -428,7 +412,7 @@ function pushExtend(ctx: Ctx) {
   // r314 Stage 3：登录批 72/482/1336/1867（官服 relogin #7-#12 无请求仍在 enterRole 后 +0.9~2.9s
   // 主动推；冷启动有请求时被请求回包覆盖，每号每登录恰 1 帧）。连接内已请求过的号走请求回包，
   // 批跳过（防冷启动双推）；玩家进游戏后主动打开面板的请求不受影响（去重按 enterRole 生命周期重置）。
-  if (P.isHot()) {
+  {
     scheduleLoginBatch(ctx);
     // r315：托管会话在 enterRole 后 +8.5s 补一帧 404（官服 7.8~10.2s 实测）；上限到点自动停。
     scheduleGuaJiInfo(ctx);

@@ -34,7 +34,6 @@ import {
   plotBossOf,
   plotSpawns,
 } from '../shared/task/plot.ts';
-import { isHot } from '../../core/proto.ts';
 import {
   hyAddHyd,
   hyAddTask,
@@ -270,7 +269,7 @@ const handlers: Record<number, Handler> = {
     // 第208轮：半周年 F_Advert 台账（只有真实发奖成功才记），新可领任务补推 1889。
     if (c.ok) for (const rid of hytOnAdvert(p)) {
       const body = hytRow(p, rid);
-      if (body && isHot()) ctx.push(1889, body, 0, 0);
+      if (body) ctx.push(1889, body, 0, 0);
     }
     ctx.log(`AD DONE id=${r.adId || '-'} plays=${r.plays} grant=${c.ok ? 'ok' : c.reason} items=${granted} used=${c.used}/${c.times} left=${c.remaining}`);
   },
@@ -302,11 +301,9 @@ const handlers: Record<number, Handler> = {
   // 320 / 789 副本内视野（IdMsg{str: mapId} → CopyMapViewPlayer）：789 是大秘境版，额外带楼层与挑战标记
   1327: (_d, ctx, uuid) => {
     // 第208轮：1327 与 1887 同源（HalfYearManager.yuanJingInfo=e.robotTask），改用真配置面板。
-    if (!isHot()) return ackCode(ctx, 1327, 0, uuid);
     ctx.send(1327, hytPanel(ctx.player), 0, uuid);
   },
   1887: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1887, 0, uuid);
     const body = hytPanel(ctx.player);
     ctx.send(1887, body, 0, uuid);
     ctx.log('HYT 1887 panel rows=' + body.robotTask.length);
@@ -328,7 +325,7 @@ const handlers: Record<number, Handler> = {
     hytHydTick(p);
     for (const rid of hytReadyRows(p)) {
       const body = hytRow(p, rid);
-      if (body && isHot()) ctx.push(1889, body, 0, 0);
+      if (body) ctx.push(1889, body, 0, 0);
     }
     world.save();
     ctx.send(1312, { id: r.lane, strs: r.strs }, 0, uuid);
@@ -658,7 +655,6 @@ const handlers: Record<number, Handler> = {
 
   // C2S_214 IdMsg{str:mapId}：副本「退出」（无配对响应，靠服务端推 S2C_201 换图）
   1391: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1391, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1391, -1, uuid);
     const r = b4PlotBattleEnter(d);
@@ -704,7 +700,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('PLOT 1393 over lv=' + p.lv + ' map=' + String(p.mapId ?? ''));
   },
   1884: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1884, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1884, -1, uuid);
     const r = b4TanBaoDraw(d, p.tanbao, { player: { items: p.items, money: p.money, gold: p.gold } });
@@ -719,7 +714,6 @@ const handlers: Record<number, Handler> = {
   },
   // ---- 第208轮：1888 半周年任务领取（HalfYearTaskData 54 行真配置；hytClaim 校验 id/type/进度/重复） ----
   1888: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1888, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1888, -1, uuid);
     const id = String(d?.strValue ?? '');

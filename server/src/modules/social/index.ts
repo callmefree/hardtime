@@ -13,7 +13,7 @@ import { registerHandlers } from '../../core/router.ts';
 import { addGuildLog, memberBuilder } from '../guild/guild.ts';
 import { approveIntoGuild } from '../guild/guildsync.ts';
 import { blacklistIds, buildBuilder, friendApplyIds, friendIds, friendPayloadOf, onlineIds, pushFriendApply, takeFriendApply } from './logic.ts';
-import { blankResp, isHot } from '../../core/proto.ts';
+import { blankResp } from '../../core/proto.ts';
 import { CHAT, chatRecipients } from './chat.ts';
 import { chatHistKeyOf, chatHistPush, chatHistRows } from './chathist.ts';
 import { hofClaim, hofInfoPayload, hofPayload, hofViewPayload } from './hof.ts';
@@ -143,18 +143,15 @@ const handlers: Record<number, Handler> = {
     // 热更表（1.0.482）LiaotianRes 新增字段：客户端 ChatManager.parsePrivate
     // 读 senderPid / pfLv 调 P.getPlatLogoName，senderRace 供头像与种族展示。
     // 这些都是本地拟合值，不是官方平台数据（见 docs/chat-routing-m4.md 诚实边界）。
-    // OLD 表路径不加任何字段，逐字节保持旧行为。
-    if (isHot()) {
-      Object.assign(body, {
-        senderPid: String(p.accountId || 'local'),
-        senderRace: Number(p.race ?? 0),
-        pfLv: 1,
-        senderJunXian: '',
-        targetJunXian: '',
-        senderTouXiangKuang: '',
-        gmFlag: 0,
-      });
-    }
+    Object.assign(body, {
+      senderPid: String(p.accountId || 'local'),
+      senderRace: Number(p.race ?? 0),
+      pfLv: 1,
+      senderJunXian: '',
+      targetJunXian: '',
+      senderTouXiangKuang: '',
+      gmFlag: 0,
+    });
     ctx.log('CHAT type=' + type + ' ' + p.name + ': ' + msg);
     // 第 228 轮：把**真实广播出去的**这一条记进历史环（帮派按 guildId 分桶、世界单桶），
     // 供 264/356 回真实历史；没有历史时那两个 handler 回 code=-1，不再伪造系统欢迎语。
@@ -175,15 +172,12 @@ const handlers: Record<number, Handler> = {
         ltAppend(p, target, m, false);
         ltAppend(target, p, m, true);
         world.save();
-        // 361 只在热更表存在（旧表没有 357-363），旧表下只记账不推送。
-        if (isHot()) {
-          const senderView = viewPlayerOf(p);
-          for (const c of liveCtxs) {
-            if (!c.player || c.player.id !== target.id) continue;
-            c.send(361, ltPushPayload(senderView, m), 0, 0);
-          }
-          ctx.log(`LIAOTIAN 361 push to ${target.name} from ${p.name}`);
+        const senderView = viewPlayerOf(p);
+        for (const c of liveCtxs) {
+          if (!c.player || c.player.id !== target.id) continue;
+          c.send(361, ltPushPayload(senderView, m), 0, 0);
         }
+        ctx.log(`LIAOTIAN 361 push to ${target.name} from ${p.name}`);
       }
     }
   },
@@ -197,9 +191,6 @@ const handlers: Record<number, Handler> = {
     const online = new Set<string>();
     for (const c of liveCtxs) if (c.player) online.add(c.player.id);
     const body = ltListPayload(p, world.allPlayers(), online);
-    // OLD 表（proto/msgmap.json）里 357-363 整段都不存在，下发 359 会因为「没有 resp 类型」编码失败，
-    // 所以旧表只回空 ack（旧客户端本来也没有私聊列表的消费者）。
-    if (!isHot()) return ctx.ack(359, uuid);
     ctx.send(359, body, 0, uuid);
     ctx.log(`LIAOTIAN 359 list n=${body.LiaotianPlayerList.length} online=${online.size}`);
   },
@@ -216,7 +207,6 @@ const handlers: Record<number, Handler> = {
     const body = ltResPayload(p, peer, peerId);
     ltMarkRead(p, peerId);
     world.save();
-    if (!isHot()) return ctx.ack(360, uuid);
     if (!body.liaotianInfoList.length) {
       // 客户端 ChatManager._storePrivateMsg 里是 `const t=e.liaotianInfoList; t.length`，
       // 没有空值保护：空 repeated 在 protobufjs defaults:false 下解成 undefined，会直接 TypeError。
@@ -339,7 +329,6 @@ const handlers: Record<number, Handler> = {
   //   回包 IntStrList 逐抽一条（strValue=AprilFoolsDanZhuData.id，intValue>1=双倍）；
   //   发奖走 S2C_44 ItemsResp，顺序必须与 list 逐条对应（TantanRewardDlg 用 5*n+t 配对）。
   1852: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1852, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1852, -1, uuid);
     const plan = tanDrawPlan(p, d?.it);
@@ -366,7 +355,6 @@ const handlers: Record<number, Handler> = {
   },
   // 1853：弹珠累计档领取（str=AprilFoolsDanZhuLJData.id，门槛 60/120/180/240/300），回整面板 XunBaoInfo。
   1853: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1853, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1853, -1, uuid);
     const c = tanLJClaim(p, d?.str);
@@ -519,14 +507,12 @@ const handlers: Record<number, Handler> = {
     });
     // 最近联系人本轮先与好友同源：没有真实会话台账时不编造非好友条目。
     const recent = friends;
-    // 第 224 轮：待处理申请走 HOT 的 friendShenhelist（客户端 SocialManager 循环塞进 friendApplyMap，
-    // 申请页与红点都只认它）。OLD 表没有这三个字段，写进去会被 coerce() 静默丢掉 ⇒ 用 isHot 守卫。
-    const incoming = isHot()
-      ? friendApplyIds(p).flatMap((id) => {
-        const b = buildBuilder(id, online);
-        return b ? [b] : [];
-      })
-      : [];
+    // 第 224 轮：待处理申请走 friendShenhelist（客户端 SocialManager 循环塞进 friendApplyMap，
+    // 申请页与红点都只认它）。
+    const incoming = friendApplyIds(p).flatMap((id) => {
+      const b = buildBuilder(id, online);
+      return b ? [b] : [];
+    });
     if (!friends.length && !black.length && !recent.length && !incoming.length) {
       ctx.log('FRIEND LIST empty -> code -1');
       return ctx.send(377, null, -1, uuid);
@@ -534,7 +520,7 @@ const handlers: Record<number, Handler> = {
     const body: Record<string, unknown> = {
       ...(blankResp(377) ?? {}), blacklist: black, friendlist: friends, LianxiRen: recent,
     };
-    if (isHot()) body.friendShenhelist = incoming;
+    body.friendShenhelist = incoming;
     ctx.send(377, body, 0, uuid);
     ctx.log('FRIEND LIST n=' + friends.length + ' black=' + black.length + ' apply=' + incoming.length);
   },
@@ -690,7 +676,7 @@ const handlers: Record<number, Handler> = {
 
   // ---- 拍卖行：163 浏览 / 171 单件 / 164 上架 / 166 我的出售 / 161 下架 / 162 购买 / 169 记录 / 170 建议价 ----
   621: (_d, ctx, uuid) => {
-    ctx.send(621, hofPayload(ctx.player, isHot()), 0, uuid);
+    ctx.send(621, hofPayload(ctx.player, true), 0, uuid);
   },
   // 622 一键领取：客户端 {intValue:1,strValue:页签序号}；服务端按 type1 扫可领行、发货并落台账。
   // 622 无响应体类型，成功/失败都走 ackCode（code=0/-1），客户端回调只看 code 后本地改 state。
@@ -715,10 +701,9 @@ const handlers: Record<number, Handler> = {
   // 624 查看名人堂玩家：HOT Id2MsgVer{str1:页签, str2:玩家 id} -> AccPlayerInfo；
   // OLD 没有 624 的 req/resp，必须空 ack。离线/未知 id 回退到请求者自己，保证 playerInfo 非空。
   624: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 624, 0, uuid);
     const p = ctx.player;
     if (!p) return ctx.send(624, null, -1, uuid);
-    const targetId = String(d?.str2 ?? d?.str ?? '');
+    const targetId = String(d?.str2 ?? '');
     const target = targetId ? [...liveCtxs].map((c) => c.player).find((x) => x && x.id === targetId) ?? p : p;
     const body = hofViewPayload(p, target);
     if (!body) return ctx.send(624, null, -1, uuid);
@@ -729,7 +714,6 @@ const handlers: Record<number, Handler> = {
   // 旧实现写死「自己 + 2 机器人」、myRank 恒 1；改为按 liveCtxs 在线真实玩家聚合榜单，
   // 每个连接视角的 myRank/myScore 单独算（见 server/src/arenarank.ts）。
   1771: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1771, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1771, -1, uuid);
     const body = zsPayload(p);
@@ -739,7 +723,6 @@ const handlers: Record<number, Handler> = {
   // 1772 领取：0 = 成功（客户端 getNewData 刷新），非 0 = 未开启（客户端 doCmdOption(notOpenCmd)）。
   // 成功一律回推 1771（RedPointManager.deal1771 靠它刷红点），清剿(id1) 再推 413 收益面板。
   1772: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1772, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1772, -1, uuid);
     const r = zsClaim(p, d?.strValue);
@@ -756,7 +739,6 @@ const handlers: Record<number, Handler> = {
   // 413 清剿收益预览（FubenQingJiaoBagDlg.getAllItems / yiJianZhuShouDlg 共用）：
   // it=1 时只回可分解装备，否则回 fuben.json 全部副本 reward 的聚合。
   413: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 413, 0, uuid);
     const body = zsPreviewPayload(d?.it);
     ctx.send(413, body, 0, uuid);
     ctx.log("ZHUSHOU 413 preview filter=" + String(d?.it ?? 0) + " items=" + body.items.length);

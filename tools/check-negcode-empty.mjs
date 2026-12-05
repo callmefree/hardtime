@@ -92,8 +92,8 @@ for (const [id, old] of WAVES) {
   t(id + ' 旧空壳不复现', HANDLERS.has(id) && !SRC.includes(old));
 }
 
-// 565 OLD 分支仍走 ackCode（老协议表下 565 没有 -1 带体帧，见第246轮 Wave1 记录）
-t('565 OLD 分支仍走 ackCode', SRC.includes('else ackCode(ctx, 565, -1, uuid);'));
+// r348 Batch 11B：OLD 表已摘除，565 的「旧表只回 ack」分支随之删除；失败帧统一走 fail() 的 -1 空体帧。
+t('565 失败帧走 ctx.send(565, null, -1, uuid)', SRC.includes('ctx.send(565, null, -1, uuid)'));
 
 // 保留点（1788 完整 MzTeam / 944·947 降级发送 / 1210 F91 样板 / 1918 次级带体 / 1109 r.ok=false 带体 /
 // 1912 推送帧 / 71 满星次级带体）已从字面量改成行为断言：test/behavior/negcode-empty.test.mjs。

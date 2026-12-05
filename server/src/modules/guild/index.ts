@@ -204,7 +204,6 @@ import {
 import { getMap } from '../../core/maps.ts';
 import { motaTargetPayload } from '../shared/guild/mota.ts';
 import { viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
-import { isHot } from '../../core/proto.ts';
 import { P } from '../../core/proto-adapter.ts';
 import { ssGuildInvitesOf } from '../shared/social/socialstate.ts';
 import { type PlayerRecord } from '../../core/store.ts';
@@ -470,9 +469,7 @@ const handlers: Record<number, Handler> = {
     const rows = list.length ? list : [{ intValue: 0, strValue: '1' }];
     // 第 189 轮 Batch-B5：intValue2 是技能品阶（283 升阶写 g.skillGrades），客户端存进 listGrade；
     // 恒发 0 会让升阶后重开面板又显示 0 阶。
-    ctx.send(266, isHot()
-      ? { partnerIds: rows.map((r) => ({ strValue: r.strValue, intValue: r.intValue, intValue2: Number(gr[r.strValue] ?? 0) || 0 })) }
-      : { list: rows }, 0, uuid);
+    ctx.send(266, { partnerIds: rows.map((r) => ({ strValue: r.strValue, intValue: r.intValue, intValue2: Number(gr[r.strValue] ?? 0) || 0 })) }, 0, uuid);
     ctx.log(`GUILD SKILLS n=${list.length}`);
   },
   // 267 一键申请入会（无响应体，GuildListView.autoGo）
@@ -637,10 +634,9 @@ const handlers: Record<number, Handler> = {
     if (plan.items.length) ctx.send(10, { addList: [], delList: [], uptList: [], operate: 1 }, 0, 0);
     ctx.log('GUILD SKILL UP ' + sid + ' ' + cur + '->' + plan.nextLv + ' contrib=' + plan.contribute + ' gongXian=' + String(me2?.gongXian ?? '-'));
   },
-  // 282 IntMsg{it:筛选下标}：帮派仓库一键取回（HOT-only，旧表连映射都没有 → 空 ack）。
+  // 282 IntMsg{it:筛选下标}：帮派仓库一键取回。
   // 下标按 ConstantData.oneKeyGuildFliter=20,40,60,80,100,120,140,-1，-1 表示不限。
   282: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 282, 0, uuid);
     const p = ctx.player;
     const g = p?.guild;
     if (!p || !g) return ackCode(ctx, 282, -1, uuid);
@@ -661,10 +657,9 @@ const handlers: Record<number, Handler> = {
     ctx.send(270, { weidu: 0, items: g.store.map((x, i) => ({ tempId: x.tempId, uuid: x.uuid, count: x.count, currIndexX: 0, currIndexY: i })) }, 0, 0);
     ctx.log('GUILD STORE 282 take=' + r.pick.length + ' keep=' + r.keep.length + ' threshold=' + threshold);
   },
-  // 283 IdMsg{str:技能 id} → IntStrMsg{strValue:技能 id, intValue:新品阶}（HOT-only）。
+  // 283 IdMsg{str:技能 id} → IntStrMsg{strValue:技能 id, intValue:新品阶}。
   // 门槛与花费取 GuildSkillUpGradeData[grade+1]：skillLv 是当前技能等级下限，cost=I0030097,100;10002,1000。
   283: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 283, 0, uuid);
     const p = ctx.player;
     const g = p?.guild;
     if (!p || !g) return ackCode(ctx, 283, -1, uuid);
@@ -726,10 +721,7 @@ const handlers: Record<number, Handler> = {
     // 未登录兜底不带 maxRank（旧表 ArenaRankInfo 无该字段）
     if (!p) return ctx.send(275, { arenaRankPlayer: [], myRank: 1, myScore: 0 }, -1, uuid);
     const body = gbRankBody(p, mapId);
-    // 旧表 ArenaRankInfo 没有 maxRank 字段（proto/gamepb.proto 只到 myScore=3），按 isHot 分流避免写丢键
-    ctx.send(275, isHot()
-      ? body
-      : { arenaRankPlayer: body.arenaRankPlayer, myRank: body.myRank, myScore: body.myScore }, 0, uuid);
+    ctx.send(275, body, 0, uuid);
     ctx.log(`GUILD BOSS RANK ${mapId} n=${body.arenaRankPlayer.length} my=${body.myScore}`);
   },
   // 276 帮派 Boss 战报 BangPaiBossLog{logs[{name,intValue,int2Value}]}：客户端 logs.reverse()，必须 >= 1 行
@@ -1060,9 +1052,7 @@ const handlers: Record<number, Handler> = {
   },
   // 第 187 轮：1112 公会战战报详情（IdMsg{str:战报 id} → GuildWarFightDetailList）
   // 数据源是 gwState.logs（1104 挑战结算时写入的 attacker/defender/Zhanli/pkTime），不是凭空造行；
-  // 旧表 resp=undefined，故 isHot 门控空 ack。
   1112: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1112, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1112, -1, uuid);
     const body = guildWarDetailPayload(p, d?.str);
@@ -1078,10 +1068,8 @@ const handlers: Record<number, Handler> = {
     ctx.log("GUILD WAR PARTNERS " + p.name + " n=" + body.players.length);
   },
   // 客户端回调是 (extra, payload, code)，只用 code==0，所以只能 ackCode。
-  // OLD 表连 req 类型都没有 → decodeReq 恒 null，必须 isHot() 门后走空回执。
   // 伙伴 id 目录取 gwRoster(p)（1118 下发的就是自己 + 两个 '-hbN' 伙伴）。
   1119: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1119, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1119, -1, uuid);
     const roster = gwRoster(p).map((v) => v.playerMsg.id);
@@ -1106,9 +1094,8 @@ const handlers: Record<number, Handler> = {
     ctx.log("GUILD WAR SERVER n=" + body.serverInfo.length);
   },
   // intValue 是实际等级(80/100/120/150)，合法集由 GongHuiZhanConstData.diffPercentLv 派生。
-  // 客户端回调是空函数，回执只作留痕；OLD 表无 req/resp 类型 → isHot 门 + 空 ack。
+  // 客户端回调是空函数，回执只作留痕。
   1123: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1123, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1123, -1, uuid);
     const r = ga1123Apply(p, d);
@@ -1200,15 +1187,12 @@ const handlers: Record<number, Handler> = {
   1633: (d, ctx, uuid) => glRoomReq('long', 1633, d, ctx, uuid),
   1634: (d, ctx, uuid) => glAroundReq('long', 1634, d, ctx, uuid),
   1637: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1637, -1, uuid);
     const p = ctx.player;
     // 未登录连接没有 player → count 必须兜底 0，否则 countItem 读 null.items 抛错、整帧发不出去
     ctx.send(1637, glBuffInfoPayload('long', p, (t) => (p ? countItem(p, t) : 0)), 0, uuid);
   },
   // ==== 第 139 轮：长队剩余 5 号（1626 伙伴方案 / 1630 准备 / 1632 房间列表 / 1638 Buff 升级 / 1639 排行榜）====
-  // 五个号在旧表 proto/msgmap.json 里整段不存在 → 一律先判 isHot() 走 ackCode。
   1626: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1626, -1, uuid);
     const pid = String(d?.strValue ?? '');
     const idx = Number(d?.intValue ?? 0);
     const ok = glSetPartnerProgram('long', ctx.player, pid, idx);
@@ -1216,7 +1200,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('GUILD LONG PARTNER PROGRAM ' + (ctx.player?.name ?? '-') + ' partner=' + (pid || '-') + ' idx=' + idx + ' ok=' + ok);
   },
   1630: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1630, -1, uuid);
     const p = ctx.player;
     const r = glReady('long', p);
     ackCode(ctx, 1630, r.ok ? 0 : -1, uuid);
@@ -1227,7 +1210,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('GUILD LONG READY ' + (p?.name ?? '-') + ' room=' + String(d?.roomId ?? '-') + ' ok=' + r.ok + ' reason=' + r.reason + ' ready=' + (r.room?.ready.length ?? 0));
   },
   1632: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1632, -1, uuid);
     const p = ctx.player;
     const room = p ? glRoomOf('long', p) ?? glEnsureRoom('long', p) : null;
     const body = glRoomListPayload(p, room, guildViews(ctx));
@@ -1235,7 +1217,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('GUILD LONG ROOM LIST ' + (p?.name ?? '-') + ' rooms=' + body.room.length + ' map=' + String(d?.mapId ?? '-'));
   },
   1638: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1638, -1, uuid);
     const p = ctx.player;
     const r = glBuffUp('long', p, String(d?.str ?? ''), (t) => countItem(p as PlayerRecord, t), (need) => consumeItems(p as PlayerRecord, need));
     ackCode(ctx, 1638, r.ok ? 0 : -1, uuid);
@@ -1243,7 +1224,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('GUILD LONG BUFF ' + (p?.name ?? '-') + ' ' + (r.from || '-') + '->' + (r.to || '-') + ' ok=' + r.ok + ' reason=' + r.reason + ' cost=' + (r.cost ? r.cost.tempId + 'x' + r.cost.count : '-'));
   },
   1639: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1639, -1, uuid);
     const p = ctx.player;
     ctx.send(1639, glRankPayload(p, guildViews(ctx)), 0, uuid);
     ctx.log('GUILD LONG RANK ' + (p?.name ?? '-') + ' guild=' + (p?.guild?.name ?? '-') + ' lv=' + (p?.guild?.lv ?? 0));
@@ -1252,7 +1232,6 @@ const handlers: Record<number, Handler> = {
   // 1621 GuildLongInfo{status,endTime,rank[]}：GuildBossDlg.onShowGuildLong → GuildLongItem.setData，
   // endTime 必须毫秒时间戳、rank[] 不能为空（客户端 rankPage.setData 直接遍历）。
   1621: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1621, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1621, -1, uuid);
     const views = guildViews(ctx);
@@ -1266,7 +1245,6 @@ const handlers: Record<number, Handler> = {
   },
   // 1641 IntMsg{it 毫秒倒计时}：it<=0 时客户端立刻关房并清 ready，准备期必须回正数。
   1641: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1641, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1641, -1, uuid);
     const body = guildLongReadyPayload(p);
@@ -1275,7 +1253,6 @@ const handlers: Record<number, Handler> = {
   },
   // 1773 GuildLogInfo：如实透出公会日志（客户端按 zhushou_diarys 白名单自行过滤）。
   1773: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1773, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1773, -1, uuid);
     const body = guildLogPayload(p);
@@ -1293,12 +1270,10 @@ const handlers: Record<number, Handler> = {
   1814: (d, ctx, uuid) => glAroundReq('ult', 1814, d, ctx, uuid),
   1817: (_d, ctx, uuid) => ctx.send(1817, ultBuffPayload(ctx.player), 0, uuid),
   // ==== 第 136 轮：公会终极 Boss 剩余 9 号（1801 / 1806 / 1810 / 1812 / 1818 / 1819 / 1821 / 1823 / 1824）====
-  // 整段 hot-only（旧表 proto/msgmap.json 无这 9 个号）→ 每个 handler 先判 isHot()，旧表只回空 ack。
   // 载荷不变量与客户端硬约束见 server/src/guildult.ts 文件头（尤其 1801.status 默认 2 的理由）。
   // 1806/1818 在 hot 表没有 resp 类型 → 只能用 ackCode（写字面量 ctx.send 会让 deadSends 门禁红）；
   // 1810 相反必须 ctx.send(1810, null, …)（空载荷不查类型且能计 s2cSent）。
   1801: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1801, 0, uuid);
     const body = ultBossInfoPayload(ctx.player);
     ctx.send(1801, body, 0, uuid);
     ctx.log('GUILD ULT BOSS INFO ' + (ctx.player?.name ?? '-') + ' status=' + body.status + ' free=' + body.freeCount + ' boss=' + body.bossId);
@@ -1309,7 +1284,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('GUILD ULT SKILL PROGRAM ' + (ctx.player?.name ?? '-') + ' partner=' + String(d?.strValue ?? '-') + ' idx=' + String(d?.intValue ?? '-') + ' ok=' + ok);
   },
   1810: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1810, -1, uuid);
     const r = ultReady(ctx.player, d);
     if (!r.ok) return ackCode(ctx, 1810, -1, uuid);
     ctx.send(1810, null, 0, uuid);
@@ -1317,7 +1291,6 @@ const handlers: Record<number, Handler> = {
     ctx.log('GUILD ULT READY ' + (ctx.player?.name ?? '-') + ' ready=' + (r.room?.ready.length ?? 0));
   },
   1812: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1812, 0, uuid);
     const body = ultRoomListPayload(ctx.player, guildViews(ctx));
     ctx.send(1812, body, 0, uuid);
     ctx.log('GUILD ULT ROOM LIST ' + (ctx.player?.name ?? '-') + ' map=' + body.mapId + ' players=' + (body.room[0]?.playersNum ?? 0));
@@ -1329,37 +1302,31 @@ const handlers: Record<number, Handler> = {
     ctx.log('GUILD ULT BUFF UP ' + (ctx.player?.name ?? '-') + ' target=' + String(d?.str ?? '-') + ' ok=' + r.ok + ' reason=' + r.reason + (r.ok ? ' lv=' + r.lv : ''));
   },
   1819: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1819, 0, uuid);
     const body = ultRankPayload(ctx.player, guildViews(ctx));
     ctx.send(1819, body, 0, uuid);
     ctx.log('GUILD ULT RANK ' + (ctx.player?.name ?? '-') + ' guildRows=' + body.guildRank.rankList.length + ' personRows=' + body.personRank.arenaRankPlayer.length);
   },
   1821: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1821, 0, uuid);
     const it = ultLeftMs(ctx.player);
     // 未开始不发帧：it=0 会让客户端立刻关面板并弹 SCRIPTFANYI000936（见 guildult.ts 文件头 ⑤）
     if (it > 0) ctx.send(1821, { it }, 0, uuid);
     ctx.log('GUILD ULT COUNTDOWN ' + (ctx.player?.name ?? '-') + ' it=' + it);
   },
   1823: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1823, 0, uuid);
     const body = ultBuffRecordPayload(ctx.player);
     ctx.send(1823, body, 0, uuid);
     ctx.log('GUILD ULT BUFF RECORD ' + (ctx.player?.name ?? '-') + ' rows=' + body.bosslist.length);
   },
   1824: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1824, 0, uuid);
     const it = ultClaim(ctx.player);
     ctx.send(1824, { it }, 0, uuid);
     ctx.log('GUILD ULT CLAIM ' + (ctx.player?.name ?? '-') + ' it=' + it);
   },
   // ---- 第 162 轮：公会旗帜 284/285（285 无 resp 类型，只 ack）----
   284: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 284, 0, uuid);
     ctx.send(284, { str: String(ctx.player?.guild?.flag ?? '') }, 0, uuid);
   },
   285: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 285, 0, uuid);
     const p = ctx.player;
     if (!p?.guild) return ackCode(ctx, 285, -1, uuid);
     const flag = lmFlagValidate(d?.str);
@@ -1372,20 +1339,15 @@ const handlers: Record<number, Handler> = {
   // 1951/1952 均 bodyless，回真实台账渲染的 payload；items 各 >=1 行，time 毫秒，reCount=剩余可送总数。
   // 1953 赠送（模式 1 单类型 / 模式 2 一键全送），消耗 1 个 wuPinId 道具并发 S2C_1956 推送；
   // 1954 津贴详情（GuildJinTieInfo，getInfo >=1 行）；1955 HOT 表无 resp 类型只回 code 帧。
-  // 五号均为热更表独有（旧表 proto/msgmap.json 的 1951–1956 req/resp 全无类型，encode 会打
-  // "no response type for msgId"），旧表一律走空 ack。
   1951: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1951, 0, uuid);
     return ctx.send(1951, jinTieListPayload(Date.now(), ctx.player), 0, uuid);
   },
   1952: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1952, 0, uuid);
     const p = ctx.player;
     if (!p) return ctx.send(1952, myJinTieListPayload(), 0, uuid);
     return ctx.send(1952, myJinTieListPayload(p, (t) => countItem(p, t)), 0, uuid);
   },
   1953: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1953, 0, uuid);
     const p = ctx.player;
     if (!p) return ctx.send(1953, { strs: [String(d?.strValue ?? '')] }, -1, uuid);
     const mode = d?.intValue;
@@ -1405,13 +1367,11 @@ const handlers: Record<number, Handler> = {
     console.log('GUILDJINTIE 1953 send mode=' + String(mode) + ' strs=' + r.strs.join(','));
   },
   1954: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1954, 0, uuid);
     const p = ctx.player;
     if (!p) return ctx.send(1954, jtInfoPayload(p, d?.str, Date.now()), 0, uuid);
     return ctx.send(1954, jtInfoPayload(p, d?.str, Date.now(), (pp) => ({ id: String(pp.id ?? ''), name: String(pp.name ?? '') })), 0, uuid);
   },
   1955: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1955, 0, uuid);
     return ackCode(ctx, 1955, 0, uuid);
   },
   // ---- 公会矿场（GuildMine，server/src/guildmine.ts）第 95 轮：1981–1987 / 2015–2018 十一号 ----
@@ -1487,15 +1447,12 @@ const handlers: Record<number, Handler> = {
     ctx.log('GUILDMINE HEX END guild=' + String(body.guildInfo.name));
   },
   // ---- 第 133 轮：Hex 战场核心族（1994 / 2000 / 2009 / 2010 / 2019 / 2020 / 2021 / 2025 / 2026）----
-  // 1985–2030 整段只存在于热更表（旧表 proto/msgmap.json 完全没有这些号），所以每个 handler 先判 isHot()，
-  // 旧表只回 code，不给旧客户端塞未知帧。九条载荷不变量（详见 server/src/hexfield.ts 顶部注释）：
   //   ①1994.reliveEndTime 与 2010.stageRemainTime 都是「毫秒时间戳」（客户端 SvrTimeUtils.svrCurTime 同单位）；
   //   ②2010.stage 取 1 Preview / 2 Safe / 3 Battle / 4 End，只有 End 客户端才弹结算（2014 已实现）；
   //   ③2019.mySkills.strs 与 2025.marks 都必须存在（客户端无条件取 .length）；
   //   ④2026/2021/2009 没有 resp 类型 → 只回 code，联动帧用 push。
   // 1994 GuildMinePlayerCommonInfo：order 非 0 时客户端弹淘汰台，reliveEndTime>0 时弹复活倒计时。
   1994: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1994, 0, uuid);
     const body = hexCommonInfoPayload(ctx.player ?? null);
     ctx.send(1994, body, 0, uuid);
     ctx.log('HEX 1994 tili=' + String(body.curTili) + ' order=' + String(body.order) + ' relive=' + String(body.reliveEndTime));
@@ -1503,7 +1460,6 @@ const handlers: Record<number, Handler> = {
   // 2000 IntStr2Msg 双向：intValue 0 攻城 / 1 打队伍，成功回 {intValue,strValue,strValue2=endTime 毫秒串}
   2000: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (!isHot()) return ackCode(ctx, 2000, 0, uuid);
     if (!p) return ctx.send(2000, null, -1, uuid);
     const r = hexBattleStart(p, d?.intValue ?? 0, d?.strValue ?? '', d?.strValue2 ?? '');
     if (!r.ok || !r.payload) {
@@ -1523,7 +1479,6 @@ const handlers: Record<number, Handler> = {
   // 2009 IntMsg{it:0 撤退 / 1 复活}：无 resp 类型，只回 code；成功后推 1994 刷新个人通用信息。
   2009: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (!isHot()) return ackCode(ctx, 2009, 0, uuid);
     if (!p) return ackCode(ctx, 2009, -1, uuid);
     const r = hexAction(p, d?.it ?? 0);
     if (!r.ok) {
@@ -1540,14 +1495,12 @@ const handlers: Record<number, Handler> = {
   },
   // 2010 GuildMineMapInfo：HexTopTxt 每 60 秒拉一次阶段与剩余时间。
   2010: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2010, 0, uuid);
     const body = hexMapInfoPayload(ctx.player ?? null);
     ctx.send(2010, body, 0, uuid);
     ctx.log('HEX 2010 stage=' + String(body.stage) + ' remainTo=' + body.stageRemainTime);
   },
   // 2019 IdMsg{str:specialSkillId} -> GuildMineSkill（客户端 refresh 读 mySkills.strs 不判空）
   2019: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2019, 0, uuid);
     const body = hexSkillPayload(ctx.player ?? null);
     ctx.send(2019, body, 0, uuid);
     ctx.log('HEX 2019 skill=' + String(d?.str ?? '') + ' mine=' + String(body.mySkills.strs.length));
@@ -1555,7 +1508,6 @@ const handlers: Record<number, Handler> = {
   // 2020 IntStr4Msg{intValue 槽位, strValue2..4 当前三个技能} 换（重掷）技能 -> 回同样的 GuildMineSkill
   2020: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (!isHot()) return ackCode(ctx, 2020, 0, uuid);
     if (!p) return ctx.send(2020, null, -1, uuid);
     const r = hexChangeSkill(p, d?.intValue ?? -1, [d?.strValue2 ?? '', d?.strValue3 ?? '', d?.strValue4 ?? '']);
     if (!r.ok) {
@@ -1570,7 +1522,6 @@ const handlers: Record<number, Handler> = {
   // 2021 Id2Msg{str1 specialSkillId, str2 skillId}：无 resp 类型，只回 code + 空帧；客户端收到后自己重发 2019。
   2021: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (!isHot()) return ackCode(ctx, 2021, 0, uuid);
     if (!p) return ackCode(ctx, 2021, -1, uuid);
     const r = hexSelectSkill(p, d?.str2 ?? d?.str1 ?? '');
     if (!r.ok) {
@@ -1587,7 +1538,6 @@ const handlers: Record<number, Handler> = {
   // （markCount 那行虽有判空，循环没有），空 repeated 会被 protobuf 省略成 undefined 直接抛 TypeError，
   // 所以没有标记时不下发任何帧（HexMarkListDlg 收到的是空的既有列表，不崩）。
   2025: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2025, 0, uuid);
     const body = hexMarkListPayload(ctx.player ?? null);
     if (!body.marks.length) {
       ctx.log('HEX 2025 marks=0 (skip empty frame)');
@@ -1599,7 +1549,6 @@ const handlers: Record<number, Handler> = {
   // 2026 IntStr4Msg 标记操作：无 resp 类型 → 只回 code，随后推 2026（HexMarkDlg 收到即关窗）与 2025 刷新标记列表。
   2026: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (!isHot()) return ackCode(ctx, 2026, 0, uuid);
     if (!p) return ackCode(ctx, 2026, -1, uuid);
     const r = hexMarkOp(p, d?.intValue ?? 0, d?.strValue ?? '', d?.strValue2 ?? '', d?.strValue3 ?? '', d?.strValue4 ?? '');
     if (!r.ok) {
@@ -1621,7 +1570,6 @@ const handlers: Record<number, Handler> = {
   // 1993 Int2StrMsg{strValue teamId, intValue2 r, intValue q} -> S2C_1993 MineTeamMoveReq{id,points,speed}
   1993: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (!isHot()) return ackCode(ctx, 1993, 0, uuid);
     if (!p) return ctx.send(1993, null, -1, uuid);
     const r = hexMoveStart(p, d?.strValue ?? '', d?.intValue ?? 0, d?.intValue2 ?? 0);
     if (!r.ok || !r.payload) {
@@ -1655,7 +1603,6 @@ const handlers: Record<number, Handler> = {
   },
   // 1995 无 body -> Partners：HexBuzhenDlg 的 huobanView.refresh(players, skillPrograms) 直接吃这个包
   1995: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1995, 0, uuid);
     const body = hexPartnersPayload();
     ctx.send(1995, body, 0, uuid);
     ctx.log('HEX 1995 partners=' + String(body.players.length));
@@ -1664,7 +1611,6 @@ const handlers: Record<number, Handler> = {
   // 热更表 1996 没有 resp 类型 -> 只回 code，成功后推 1994 让客户端刷新布阵列表。
   1996: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (!isHot()) return ackCode(ctx, 1996, 0, uuid);
     if (!p) return ackCode(ctx, 1996, -1, uuid);
     const rows = ((d?.partnerIds ?? []) as { strValue?: unknown; intValue?: unknown; intValue2?: unknown }[]).map((x) => ({
       playerId: x?.strValue ?? '',
@@ -1685,7 +1631,6 @@ const handlers: Record<number, Handler> = {
   // 1997 IntStrMsg{strValue teamId} -> S2C_1997 TeamMsg：speedUpCD 是毫秒时间戳（HexSpeedView 减 svrCurTime）
   1997: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (!isHot()) return ackCode(ctx, 1997, 0, uuid);
     if (!p) return ctx.send(1997, null, -1, uuid);
     const r = hexSpeedUp(p, d?.strValue ?? '');
     if (!r.ok || !r.payload) {
@@ -1699,7 +1644,6 @@ const handlers: Record<number, Handler> = {
   },
   // 2006 IdMsg{str logId} -> MineWarCombatLog：HexRiZhiXiangQingDlg 的 btn_hf（回放）
   2006: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 2006, 0, uuid);
     const body = hexBattleLogPayload(ctx.player ?? null, d?.str ?? '');
     if (!body) return ctx.send(2006, null, -1, uuid);
     ctx.send(2006, body, 0, uuid);
@@ -1710,7 +1654,6 @@ const handlers: Record<number, Handler> = {
   // 所以只能回一个 code=0 的空帧，再把整套战场状态推下去；帧顺序见 server/src/hexpush.ts:hexEnterFrames。
   1992: (_d, ctx, uuid) => {
     const p = ctx.player;
-    if (!isHot()) return ackCode(ctx, 1992, 0, uuid);
     if (!p) return ackCode(ctx, 1992, -1, uuid);
     const frames = hexEnterFrames(p, world.allPlayers());
     ctx.push(1992, null, 0, uuid);
@@ -1790,7 +1733,7 @@ const handlers: Record<number, Handler> = {
       ctx.log("GUILD ZHAOJI 187 reject " + r.code + " " + r.reason + " map=" + req.mapId);
       return ackCode(ctx, 187, r.code, uuid);
     }
-    ctx.send(187, ga187Resp(req, isHot()), 0, uuid);
+    ctx.send(187, ga187Resp(req, true), 0, uuid);
     ctx.log("GUILD ZHAOJI 187 " + p.name + " wire=" + (req.wireEmpty ? 'empty' : req.skillId) + " map=" + (req.mapId || '-') + " at=" + (req.xy || '-'));
   },
   // C2S_209 IdMsg{str:dungeonId}：副本大厅「免费进入」
@@ -1821,10 +1764,9 @@ const handlers: Record<number, Handler> = {
     }
     enterMapAt(ctx, mapId, NaN, NaN, uuid);
   },
-  // ---- 第 169 轮：战团 ZhanTuan 族 1561 / 1562 / 1563 / 1564 / 1565（热更表独有，旧表整段缺失 -> 空 ack）
+  // ---- 第 169 轮：战团 ZhanTuan 族 1561 / 1562 / 1563 / 1564 / 1565（热更表独有）
   // C2S_1561 无包体：战团角色列表 -> S2C_1561 ZhanTuanRoleList（客户端 sendMsgCallBack，roleInfos 必须 >= 1 行）
   1561: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1561, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1561, -1, uuid);
     const sum = ztSummary(p);
@@ -1833,7 +1775,6 @@ const handlers: Record<number, Handler> = {
   },
   // C2S_1562 无包体：卡片加成 -> S2C_1562 ZhanTuanJiachengInfo（jiacheng 恒 >= 1 行，可领卡片置 status 1 出红点）
   1562: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1562, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1562, -1, uuid);
     const sum = ztSummary(p);
@@ -1842,7 +1783,6 @@ const handlers: Record<number, Handler> = {
   },
   // C2S_1563 IdMsg{str:卡片 uuid}：领取卡片加成（无 resp 类型，ack 空帧；成功后推一次 1562 刷新红点）
   1563: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1563, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1563, -1, uuid);
     const cardId = String(d?.str ?? '');
@@ -1854,7 +1794,6 @@ const handlers: Record<number, Handler> = {
   },
   // C2S_1564 IntMsg{it:职业}：机器人任务 -> S2C_1564 ZhanTuanRewardInfo（robotTask.list 必须 >= 1 行）
   1564: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1564, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1564, -1, uuid);
     ctx.send(1564, ztRewardPayload(p), 0, uuid);
@@ -1862,7 +1801,6 @@ const handlers: Record<number, Handler> = {
   },
   // C2S_1565 IdMsg{str:任务 id}：领取机器人任务（resp IdMsg，回发任务 id 让 Manager 置 CLAIMED）
   1565: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1565, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1565, -1, uuid);
     const taskId = String(d?.str ?? '');
@@ -1873,7 +1811,6 @@ const handlers: Record<number, Handler> = {
   },
   // ---- 第 189 轮 Batch-B4：1194 客服跨服列表（HOT-only，只读） ----
   1194: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1194, 0, uuid);
     const r = b4CorssServerIdsRes(gwServerPayload(), d?.it);
     ctx.send(1194, r.payload, 0, uuid);
     ctx.log('B4 1194 kf it=' + String(d?.it ?? '-') + ' strs=' + r.payload.serverIds.strs.length);
@@ -1921,7 +1858,7 @@ function broadcastGuildLong(guildId: string, scene: GlScene, trigger: Ctx): void
  * 当前在房内的成员；dealMsg_1636 在 e.playerId == selfId 时收起面板并弹 000951，故只推给当事人。
  * 1640/1820（GuildLongPopDlg 把 strValue 当伤害数字）没有真实战斗结算，留到有结算的轮次。 */
 function broadcastGuildRoomDetail(guildId: string, scene: GlScene, kind: 'room' | 'kick', trigger: Ctx, kickedId = ''): void {
-  if (!guildId || !P.isHot()) return;
+  if (!guildId) return;
   const peers = guildPeers(liveCtxs, guildId);
   const views = guildViews(trigger);
   const cfgMap = glCfg(scene).mapId;
@@ -1971,7 +1908,6 @@ function glRoomReq(scene: GlScene, msgId: number, d: ReqBody, ctx: Ctx, uuid: nu
   // 第 181 轮：旧表 proto/msgmap.json 里 1622/1802/1633/1813 连 resp 类型都没有，
   // 原实现直接 ctx.send 会打 "encode S2C_1622 failed: no response type for msgId 1622"（客户端永远等不到回包），
   // 故旧表只回空 ack。
-  if (!P.isHot()) return ackCode(ctx, msgId, 0, uuid);
   const p = ctx.player;
   if (!p?.guild) {
     ctx.send(msgId, glEmptyRoom(String(d?.str ?? '')), 0, uuid);

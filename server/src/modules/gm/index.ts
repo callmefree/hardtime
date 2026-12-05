@@ -31,7 +31,6 @@ import { gmAllowed, gmAuctionServerIds, gmBossStatus, gmCardCollectState, gmComm
 import { hgAdd } from '../shared/activity/hgact.ts';
 import { hyAddTask } from '../shared/activity/springdaily.ts';
 import { hytAdd, hytReset } from '../shared/task/hytask.ts';
-import { isHot } from '../../core/proto.ts';
 import { MAX_STREN_LV, STREN_PARTS, strenBonusSplit } from '../shared/equip/strengthen.ts';
 import { mhClaimPre, mhCleanPayload, mhMotaPayload, mhPreOnePayload, mhPrePayload } from '../shared/misc/mainuihand.ts';
 import { motaStateOf } from '../shared/guild/mota.ts';
@@ -609,7 +608,6 @@ const handlers: Record<number, Handler> = {
     ctx.send(10, { addList, delList, uptList: [], operate: 1 }, 0, 0);
   },
   71: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 71, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 71, -1, uuid);
     const target = p.items.find((it) => it.uuid === String(d?.strValue ?? ''));
@@ -647,7 +645,6 @@ const handlers: Record<number, Handler> = {
   },
   87: (d, ctx, uuid) => {
     // 藏品卡片状态：只有 hot 表有这个号的 req/resp（旧表两栏都没有）。
-    if (!isHot()) return ackCode(ctx, 87, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 87, -1, uuid);
     const typeStr = String(d?.str ?? '').trim();
@@ -664,7 +661,6 @@ const handlers: Record<number, Handler> = {
   },
   123: (d, ctx, uuid) => {
     // 复活变强面板：数据源是 p.lastDeath（死亡分支写入），damageInfo 至少 1 行否则客户端裸读崩溃。
-    if (!isHot()) return ackCode(ctx, 123, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 123, -1, uuid);
     const snap = gmDeathSnapshot(p.lastDeath);
@@ -673,7 +669,6 @@ const handlers: Record<number, Handler> = {
   },
   172: (_d, ctx, uuid) => {
     // 拍卖服务器类型：空 strs 会让客户端 canBuyReq 抛错 ⇒ 必须有兜底行。
-    if (!isHot()) return ackCode(ctx, 172, 0, uuid);
     ctx.send(172, { strs: gmAuctionServerIds(['s1']) }, 0, uuid);
   },
   215: (d, ctx, uuid) => {
@@ -687,7 +682,6 @@ const handlers: Record<number, Handler> = {
   // 诚实边界：client-hot 里 FubenSweepDlg 无任何打开点（refresh 调用者为 0 ⇒ mapId 恒 ""），
   // 本号目前只能由协议层直接触发，属协议补全而非可玩功能；两版 msgmap 均无 314 的 resp 类型 ⇒ 只回帧头 code。
   338: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 338, 0, uuid);
     const p = ctx.player;
     if (!p) { ackCode(ctx, 338, -1, uuid); return; }
     const body = mhCleanPayload(p);
@@ -723,7 +717,6 @@ const handlers: Record<number, Handler> = {
   // 回包直接喂 SkillManager.skillOrderUseResp（读 index/talentList/skillQuick/currSkillIndex/indexName/equipUse）。
   941: (_d, ctx, uuid) => ctx.send(941, dreamPanelPayload(), 0, uuid),
   990: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 990, 0, uuid);
     const p = ctx.player;
     if (!p) return ackCode(ctx, 990, -1, uuid);
     const body = attrStatPayload(p);
@@ -732,7 +725,6 @@ const handlers: Record<number, Handler> = {
   },
   // 1461：无包体 -> IntStrMsg{intValue:1 开启/0 关闭, strValue:结束时间戳秒}
   1051: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1051, 0, uuid);
     const p = ctx.player;
     if (!p) { ackCode(ctx, 1051, -1, uuid); return; }
     const body = mhPrePayload(p);
@@ -740,7 +732,6 @@ const handlers: Record<number, Handler> = {
     ctx.log("MAINUI 1051 preRows=" + body.robotTask.length + " claimable=" + body.robotTask.filter((r) => r.status === 2).length);
   },
   1052: (d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1052, 0, uuid);
     const p = ctx.player;
     if (!p) { ackCode(ctx, 1052, -1, uuid); return; }
     const res = mhClaimPre(p, String(d?.str ?? ''));
@@ -770,7 +761,6 @@ const handlers: Record<number, Handler> = {
     ctx.log("MAINUI 1052 claim " + String(res.id ?? '') + " rewards=" + (res.rewards ?? []).map((r) => r.tempId + 'x' + r.count).join(','));
   },
   1053: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1053, 0, uuid);
     const p = ctx.player;
     if (!p) { ackCode(ctx, 1053, -1, uuid); return; }
     // 单条状态：优先还没领的那条（status 2），没有就退回第一条（面板必须拿到真实 SystemOpenData id）
@@ -789,7 +779,6 @@ const handlers: Record<number, Handler> = {
   // 1363 由大厅角色奖励面板拉起；1371 坐骑面板 refresh（bodyless）；1372/1373 激活/骑乘按钮。
   // 四号全为只读占位帧：列表取真实配置表，carry 三态在回包里推导，不写存档。
   1428: (_d, ctx, uuid) => {
-    if (!isHot()) return ackCode(ctx, 1428, 0, uuid);
     const p = ctx.player;
     if (!p) { ackCode(ctx, 1428, -1, uuid); return; }
     const body = mhMotaPayload(p);

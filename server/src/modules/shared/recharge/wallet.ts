@@ -52,7 +52,7 @@ function rcPushRechargeOk(ctx: Ctx, p: PlayerRecord, giftId: number): void {
   const g = rcGiftRow(giftId);
   if (!g) return;
   const tbc = g.type === 38;
-  if (!(tbc && !P.isHot())) {
+  {
     const st = rcStateOf(p.recharge);
     const slots = rcSlotsOf(st, giftId, tbc);
     for (let i = 0; i < slots.length; i++) {
