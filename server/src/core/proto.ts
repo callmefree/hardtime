@@ -6,17 +6,12 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
-// M4 protocol switch: PROTO_DIR=hot makes the server speak the 1.0.482 hot-update
-// table (proto/hot/, C2S 727 / S2C 1064); empty (default) keeps the APK table
-// (proto/, 226/303) byte-identical to the pre-switch behaviour, protecting the
-// old-table client and the 40-probe regression baseline. The 9100 acceptance
-// service for the hot-update client must be started with PROTO_DIR=hot.
-const PROTO_DIR = process.env.PROTO_DIR ?? '';
-/** True when the server speaks the 1.0.482 hot-update table (proto/hot/, 727/1064). */
-export function isHot(): boolean { return PROTO_DIR === 'hot'; }
-export const protoRoot = PROTO_DIR
-  ? join(here, '..', '..', '..', 'proto', PROTO_DIR)
-  : join(here, '..', '..', '..', 'proto');
+// r348 Batch 11B：OLD（APK 默认表 proto/，226/303）已摘除，服务端只讲 1.0.486 热更表
+// （proto/hot/，C2S 727 / S2C 1064）。PROTO_DIR 环境变量从此不再影响选表：
+// 传 hot 与不传完全等价，避免「忘给 PROTO_DIR 就静默退回旧表」这类事故。
+/** 兼容名：旧表已删，服务端恒为热更表。保留该名字是为了让按原文匹配的源码探针继续命中。 */
+export function isHot(): boolean { return true; }
+export const protoRoot = join(here, '..', '..', '..', 'proto', 'hot');
 
 const root = protobuf.loadSync(join(protoRoot, 'gamepb.proto'));
 const msgmap = JSON.parse(readFileSync(join(protoRoot, 'msgmap.json'), 'utf8')) as {

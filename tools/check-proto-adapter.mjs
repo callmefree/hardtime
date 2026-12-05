@@ -1,11 +1,13 @@
 #!/usr/bin/env node
-// 协议适配层探针（P5-2 / §22.2.3）：表一致性 / 字段一致性 / 流程白名单封闭 / isHot ratchet / 锚点自检。
+// 协议适配层探针（P5-2 / §22.2.3；r348 Batch 11B 摘除 OLD 表后改为单表口径）：
+//   表一致性 / 字段一致性 / 流程白名单封闭 / isHot ratchet / 锚点自检。
 //
 // 口径：
-//   - 所有查询都按 proto/*/msgmap.json + gamepb.proto 复算，探针不复制业务常量；
-//   - OLD / HOT 两种模式各起一个子进程加载 core/proto-adapter.ts（PROTO_DIR 决定表），逐号对拍；
+//   - 所有查询都按 proto/hot/msgmap.json + gamepb.proto 复算，探针不复制业务常量；
+//   - r348 Batch 11B 起服务端只讲热更表（core/proto.ts 恒 proto/hot），故只起 HOT 子进程对拍；
+//     原「OLD 模式逐号对拍 + 跨表差异（631.maxRank / 4.zhanluData）」随 OLD 表一起退役。
 //   - ISHOT_RATCHET 只数「裸 isHot(」调用：排除定义、core/proto-adapter.ts 内部、P.isHot 与注释/字符串；
-//     基线 = 本批（G1 完成）实测 394，只许降不许升。
+//     基线随每批清理下调（Batch 11B 末 394 → 0），只许降不许升。
 //   - --root=DIR 仅用于反证实验（把锚点/实现改坏 ⇒ 必须红），默认仓库根。
 //
 // 用法：node tools/check-proto-adapter.mjs [--root=DIR] [--verbose]
@@ -92,7 +94,6 @@ function anchorCheck() {
     [ADAPTER, 'export const P'],
     [ADAPTER, 'hasReq('], [ADAPTER, 'hasResp('], [ADAPTER, 'hasMsg('],
     [ADAPTER, 'hasField('], [ADAPTER, 'fieldsOf('], [ADAPTER, 'flow<'],
-    [path.join(ROOT, 'proto', 'msgmap.json'), '"req"'],
     [path.join(ROOT, 'proto', 'hot', 'msgmap.json'), '"req"'],
   ];
   const missing = [];
@@ -113,12 +114,11 @@ function anchorCheck() {
 
 anchorCheck();
 
-// ---------- 子进程：按模式加载适配层并返回逐号查询结果 ----------
-const oldMap = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', 'msgmap.json'), 'utf8'));
+// ---------- 子进程：加载适配层并返回逐号查询结果 ----------
 const hotMap = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', 'hot', 'msgmap.json'), 'utf8'));
-const allIds = [...new Set([...Object.keys(oldMap.req), ...Object.keys(oldMap.resp), ...Object.keys(hotMap.req), ...Object.keys(hotMap.resp)])].map(Number).sort((a, b) => a - b);
+const allIds = [...new Set([...Object.keys(hotMap.req), ...Object.keys(hotMap.resp)])].map(Number).sort((a, b) => a - b);
 
-function query(mode) {
+function query() {
   const adapterUrl = new URL('file://' + ADAPTER).href;
   const protoUrl = new URL('file://' + path.join(SRC, 'core', 'proto.ts')).href;
   const code = [
@@ -131,58 +131,45 @@ function query(mode) {
   ].join('\n');
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
     cwd: ROOT,
-    env: { ...process.env, PROTO_DIR: mode === 'hot' ? 'hot' : '' },
+    env: { ...process.env },
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   });
-  if (r.status !== 0) { fail('ADAPTER_LOAD_' + mode.toUpperCase() + ' ' + String(r.stderr || r.error).slice(0, 400)); return null; }
-  try { return JSON.parse(r.stdout.trim().split('\n').pop()); } catch (e) { fail('ADAPTER_JSON_' + mode.toUpperCase() + ' ' + e.message); return null; }
+  if (r.status !== 0) { fail('ADAPTER_LOAD ' + String(r.stderr || r.error).slice(0, 400)); return null; }
+  try { return JSON.parse(r.stdout.trim().split('\n').pop()); } catch (e) { fail('ADAPTER_JSON ' + e.message); return null; }
 }
 
-function tableOf(mode) { return mode === 'hot' ? hotMap : oldMap; }
-function rootOf(mode) { return protobuf.loadSync(path.join(ROOT, 'proto', mode === 'hot' ? 'hot' : '', 'gamepb.proto')); }
 function lookup(root, name) { try { return root.lookup(name); } catch { return null; } }
 
-// ---------- 断言 1/2：表与字段 ----------
+// ---------- 断言 1/2：表与字段（单表） ----------
 let tableChecks = 0, fieldChecks = 0;
-const modeData = {};
-for (const mode of ['old', 'hot']) {
-  const data = query(mode);
-  if (!data) continue;
-  modeData[mode] = data;
-  const map = tableOf(mode);
-  const root = rootOf(mode);
-  if (data.hot !== (mode === 'hot')) fail('ADAPTER_IS_HOT_' + mode.toUpperCase());
-  if (!data.identity) fail('ADAPTER_IS_HOT_IDENTITY_' + mode.toUpperCase());
-  let bad = 0, fbad = 0;
-  for (const id of allIds) {
-    const row = data.rows[String(id)] || {};
-    const expReq = !!map.req[String(id)], expResp = !!map.resp[String(id)];
-    tableChecks++;
-    if (row.req !== expReq || row.resp !== expResp || row.msg !== (expReq || expResp)) { if (bad < 5) out('table mismatch ' + mode + ' id=' + id + ' got=' + JSON.stringify([row.req, row.resp, row.msg]) + ' exp=' + JSON.stringify([expReq, expResp, expReq || expResp])); bad++; }
-    for (const dir of ['req', 'resp']) {
-      const tn = dir === 'req' ? map.req[String(id)] : map.resp[String(id)];
-      const t = tn ? lookup(root, tn) : null;
-      const exp = t ? Object.keys(t.fields).sort() : [];
-      const got = [...(dir === 'req' ? row.fr || [] : row.fp || [])].sort();
-      fieldChecks++;
-      if (JSON.stringify(got) !== JSON.stringify(exp)) { if (fbad < 5) out('field mismatch ' + mode + ' id=' + id + ' dir=' + dir + ' got=' + got.join(',') + ' exp=' + exp.join(',')); fbad++; }
+{
+  const data = query();
+  if (data) {
+    const root = protobuf.loadSync(path.join(ROOT, 'proto', 'hot', 'gamepb.proto'));
+    if (data.hot !== true) fail('ADAPTER_IS_HOT');
+    if (!data.identity) fail('ADAPTER_IS_HOT_IDENTITY');
+    let bad = 0, fbad = 0;
+    for (const id of allIds) {
+      const row = data.rows[String(id)] || {};
+      const expReq = !!hotMap.req[String(id)], expResp = !!hotMap.resp[String(id)];
+      tableChecks++;
+      if (row.req !== expReq || row.resp !== expResp || row.msg !== (expReq || expResp)) { if (bad < 5) out('table mismatch id=' + id + ' got=' + JSON.stringify([row.req, row.resp, row.msg]) + ' exp=' + JSON.stringify([expReq, expResp, expReq || expResp])); bad++; }
+      for (const dir of ['req', 'resp']) {
+        const tn = dir === 'req' ? hotMap.req[String(id)] : hotMap.resp[String(id)];
+        const t = tn ? lookup(root, tn) : null;
+        const exp = t ? Object.keys(t.fields).sort() : [];
+        const got = [...(dir === 'req' ? row.fr || [] : row.fp || [])].sort();
+        fieldChecks++;
+        if (JSON.stringify(got) !== JSON.stringify(exp)) { if (fbad < 5) out('field mismatch id=' + id + ' dir=' + dir + ' got=' + got.join(',') + ' exp=' + exp.join(',')); fbad++; }
+      }
     }
+    if (bad) fail('ADAPTER_TABLE_CONSISTENT fail=' + bad);
+    if (fbad) fail('ADAPTER_FIELD_CONSISTENT fail=' + fbad);
+    if (VERBOSE) out('ADAPTER_HOT ids=' + allIds.length + ' table_bad=' + bad + ' field_bad=' + fbad);
+    out('ADAPTER_TABLE_CONSISTENT pass=' + tableChecks + ' fail=' + red.filter((s) => s.startsWith('ADAPTER_TABLE')).length);
+    out('ADAPTER_FIELD_CONSISTENT pass=' + fieldChecks + ' fail=' + red.filter((s) => s.startsWith('ADAPTER_FIELD')).length);
   }
-  if (bad) fail('ADAPTER_TABLE_CONSISTENT_' + mode.toUpperCase() + ' fail=' + bad);
-  if (fbad) fail('ADAPTER_FIELD_CONSISTENT_' + mode.toUpperCase() + ' fail=' + fbad);
-  if (VERBOSE) out('ADAPTER_' + mode.toUpperCase() + ' ids=' + allIds.length + ' table_bad=' + bad + ' field_bad=' + fbad);
-}
-if (!modeData.old || !modeData.hot) fail('ADAPTER_MODES incomplete');
-else {
-  const o = modeData.old.rows, h = modeData.hot.rows;
-  const cases = [
-    ['631.maxRank', o['631'].fp.includes('maxRank') === false && h['631'].fp.includes('maxRank') === true],
-    ['4.zhanluData', o['4'].fp.includes('zhanluData') === false && h['4'].fp.includes('zhanluData') === true],
-  ];
-  for (const [name, ok] of cases) if (!ok) fail('ADAPTER_CROSS_TABLE ' + name);
-  out('ADAPTER_TABLE_CONSISTENT pass=' + tableChecks + ' fail=' + red.filter((s) => s.startsWith('ADAPTER_TABLE')).length);
-  out('ADAPTER_FIELD_CONSISTENT pass=' + fieldChecks + ' fail=' + red.filter((s) => s.startsWith('ADAPTER_FIELD')).length);
 }
 
 // ---------- 断言 3：flow 白名单封闭 + 未知名字必 throw ----------
@@ -199,7 +186,7 @@ for (const f of srcFiles()) {
 }
 for (const r of flowRefs) if (!registry.includes(r.name)) fail('FLOW_REGISTRY_CLOSED unregistered ' + r.name + ' @' + r.file);
 for (const name of new Set(flowRefs.map((r) => r.name))) if (flowRefs.filter((r) => r.name === name).length > 1) fail('FLOW_REGISTRY_CLOSED duplicate ref ' + name);
-const guard = spawnSync(process.execPath, ['--input-type=module', '-e', 'import { P } from ' + JSON.stringify(new URL('file://' + ADAPTER).href) + '; try { P.flow("__probe_unknown__", 1, 0); console.log("NO_THROW"); } catch (e) { console.log("THROW"); }'], { cwd: ROOT, env: { ...process.env, PROTO_DIR: '' }, encoding: 'utf8' });
+const guard = spawnSync(process.execPath, ['--input-type=module', '-e', 'import { P } from ' + JSON.stringify(new URL('file://' + ADAPTER).href) + '; try { P.flow("__probe_unknown__", 1, 0); console.log("NO_THROW"); } catch (e) { console.log("THROW"); }'], { cwd: ROOT, env: { ...process.env }, encoding: 'utf8' });
 if (!String(guard.stdout).includes('THROW')) fail('FLOW_REGISTRY_CLOSED unknown-name did not throw');
 out('FLOW_REGISTRY_CLOSED registry=' + registry.length + ' refs=' + flowRefs.length + ' unknown_throws=1');
 
