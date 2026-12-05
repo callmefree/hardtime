@@ -1,6 +1,6 @@
 {
- "source": "backups/cache-20261114-after/update_res/assets/script/index.js",
- "message_count": 562,
+ "source": "/workspace/hardtime/backups/official-full-20261123/files/update_res/assets/script/index.js",
+ "message_count": 567,
  "messages": [
   {
    "name": "LoginAuthReq",
@@ -3112,6 +3112,13 @@
      "name": "shenqipifuId",
      "tag": 42,
      "type": "string",
+     "kind": "scalar",
+     "repeated": false
+    },
+    {
+     "name": "pifuLv",
+     "tag": 43,
+     "type": "int32",
      "kind": "scalar",
      "repeated": false
     }
@@ -8643,6 +8650,13 @@
      "tag": 8,
      "type": "int32",
      "kind": "scalar",
+     "repeated": false
+    },
+    {
+     "name": "copyJindu",
+     "tag": 9,
+     "type": "TbCopyJindu",
+     "kind": "message",
      "repeated": false
     }
    ]
@@ -16359,6 +16373,74 @@
      "type": "string",
      "kind": "scalar",
      "repeated": false
+    },
+    {
+     "name": "tbJindu",
+     "tag": 10,
+     "type": "TbCopyJindu",
+     "kind": "message",
+     "repeated": true
+    }
+   ]
+  },
+  {
+   "name": "TbCopyJindu",
+   "fields": [
+    {
+     "name": "mapId",
+     "tag": 1,
+     "type": "string",
+     "kind": "scalar",
+     "repeated": false
+    },
+    {
+     "name": "jdStatus",
+     "tag": 2,
+     "type": "int32",
+     "kind": "scalar",
+     "repeated": false
+    },
+    {
+     "name": "num",
+     "tag": 3,
+     "type": "int32",
+     "kind": "scalar",
+     "repeated": false
+    },
+    {
+     "name": "addNum",
+     "tag": 4,
+     "type": "int32",
+     "kind": "scalar",
+     "repeated": false
+    },
+    {
+     "name": "addTimes",
+     "tag": 5,
+     "type": "int32",
+     "kind": "scalar",
+     "repeated": false
+    },
+    {
+     "name": "leftTime",
+     "tag": 6,
+     "type": "string",
+     "kind": "scalar",
+     "repeated": false
+    },
+    {
+     "name": "addTime",
+     "tag": 7,
+     "type": "string",
+     "kind": "scalar",
+     "repeated": false
+    },
+    {
+     "name": "lqStatus",
+     "tag": 8,
+     "type": "int32",
+     "kind": "scalar",
+     "repeated": false
     }
    ]
   },
@@ -22001,6 +22083,68 @@
      "name": "robotTask",
      "tag": 3,
      "type": "Accepttask",
+     "kind": "message",
+     "repeated": true
+    }
+   ]
+  },
+  {
+   "name": "ChuanChengChallengeInfo",
+   "fields": [
+    {
+     "name": "challengeInfo",
+     "tag": 1,
+     "type": "ChallengeInfo",
+     "kind": "message",
+     "repeated": true
+    }
+   ]
+  },
+  {
+   "name": "ChallengeInfo",
+   "fields": [
+    {
+     "name": "type",
+     "tag": 1,
+     "type": "string",
+     "kind": "scalar",
+     "repeated": false
+    },
+    {
+     "name": "challengeList",
+     "tag": 2,
+     "type": "Accepttask",
+     "kind": "message",
+     "repeated": true
+    }
+   ]
+  },
+  {
+   "name": "ZhanTuanZhuanChangInfo",
+   "fields": [
+    {
+     "name": "zhuanchang",
+     "tag": 2,
+     "type": "ZhanTuanZhuanChang",
+     "kind": "message",
+     "repeated": true
+    }
+   ]
+  },
+  {
+   "name": "ZhanTuanZhuanChang",
+   "fields": [
+    {
+     "name": "type",
+     "tag": 1,
+     "type": "string",
+     "kind": "scalar",
+     "repeated": false
+    },
+    {
+     "name": "Talents",
+     "tag": 2,
+     "type": "TalentMsg",
      "kind": "message",
      "repeated": true
     }

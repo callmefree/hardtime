@@ -1,4 +1,4 @@
-// 反生成自 com.yxmxt.hardtime.tt 的 backups/cache-20261114-after/update_res/assets/script/index.js::gamepb.js
+// 反生成自 com.yxmxt.hardtime.tt 的 /workspace/hardtime/backups/official-full-20261123/files/update_res/assets/script/index.js::gamepb.js
 // 字段号/类型来自客户端 decode() 的 case 表；生成脚本 tools/gen_proto.mjs
 syntax = "proto3";
 
@@ -591,6 +591,7 @@ message PlayerMsg {
   string gonghuiId = 40;
   int32 mountLevel = 41;
   string shenqipifuId = 42;
+  int32 pifuLv = 43;
 }
 
 message ViewPlayer {
@@ -1653,6 +1654,7 @@ message CopyMapResultResp {
   repeated ItemInfo youQingItems = 6;
   int32 retry = 7;
   int32 retryStatus = 8;
+  TbCopyJindu copyJindu = 9;
 }
 
 message CopyMapViewPlayer {
@@ -3242,6 +3244,18 @@ message TbCopyMapStatus {
   int32 otherSeverIndex = 7;
   string tbcLeftTime = 8;
   string zhanqianTime = 9;
+  repeated TbCopyJindu tbJindu = 10;
+}
+
+message TbCopyJindu {
+  string mapId = 1;
+  int32 jdStatus = 2;
+  int32 num = 3;
+  int32 addNum = 4;
+  int32 addTimes = 5;
+  string leftTime = 6;
+  string addTime = 7;
+  int32 lqStatus = 8;
 }
 
 message BattlefieldPosInfo {
@@ -4430,4 +4444,22 @@ message ZhanTuanRewardPlayer {
   int32 vocation = 1;
   ViewPlayer viewPlayer = 2;
   repeated Accepttask robotTask = 3;
+}
+
+message ChuanChengChallengeInfo {
+  repeated ChallengeInfo challengeInfo = 1;
+}
+
+message ChallengeInfo {
+  string type = 1;
+  repeated Accepttask challengeList = 2;
+}
+
+message ZhanTuanZhuanChangInfo {
+  repeated ZhanTuanZhuanChang zhuanchang = 2;
+}
+
+message ZhanTuanZhuanChang {
+  string type = 1;
+  repeated TalentMsg Talents = 2;
 }

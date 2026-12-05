@@ -459,6 +459,10 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 671/674 春节·情人四红点（Int4StrMsg）、754 春节内容版本号。
 // 双表差异：671/623 两表都有 resp（671 无条件推、623 领取后逐行推）；其余 7 号 HOT-only → isHot() 守卫，
 // 旧表收到同一 C2S 只回空 ack。671/674 的四个红点严格由 NewYear/QingRen 台账（buyNum 与已用次数）推出，不伪造。
+// 第 350 轮（Batch 13A）起协议表升到官方 1.0.486：req 727→748、resp 1064→1099（+21/+35，0 删除 0 改号）。
+// 注意口径：C2S_REACHABLE / S2C_CONSUMED 由 client-hot/（仍是 1.0.482 热更脚本，未随表升级）的源码引用决定，
+// 所以分母 1007 / 846 不变；新增号的「可达」要等 client-hot 升 1.0.486 才计入。
+// handler / 字面量下发总数会随新增号实现上涨（见 STATUS §1 实测）。
 const BASELINE = { c2sHandled: 998, s2cSent: 807 }; // 第237轮权威实测抬基线（原 958/700 会吞掉 40/107 个回归；audit-gates 2026-11-21）
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
@@ -496,7 +500,8 @@ execFileSync(process.execPath, [path.join(ROOT, 'tools/coverage-hot.mjs'), '--js
 const cov = JSON.parse(fs.readFileSync(tmp, 'utf8'));
 fs.unlinkSync(tmp);
 
-ok(cov.hotReqTotal === 727 && cov.hotRespTotal === 1064, 'TABLE_SIZE',
+// 1.0.486 官方热更表规模（Batch 13A 从 727/1064 抬上来；表被误改会立刻暴露）
+ok(cov.hotReqTotal === 748 && cov.hotRespTotal === 1099, 'TABLE_SIZE',
   'req=' + cov.hotReqTotal + ' resp=' + cov.hotRespTotal);
 const deadSends = cov.deadSends.filter((id) => !OFF_TABLE_SENDS.includes(id));
 ok(deadSends.length === 0, 'DEAD_SENDS', deadSends.join(',') || '0');

@@ -1,15 +1,15 @@
 {
  "generated_by": "tools/extract_msgmap.py",
  "extraction": {
-  "source": "/workspace/hardtime/client-hot/MessageProto.ts",
-  "source_bytes": 134658,
-  "source_sha256": "79682a53d4cee65653de3eb7d187dda1b2dbf7f16a799e00ef45b0f47de54c9c",
+  "source": "/workspace/.tmp/r274/client-486/MessageProto.ts",
+  "source_bytes": 138859,
+  "source_sha256": "4794410c97b8a59c4a187f0c4c1587b99355e5bcb58d6006020fc553adb1e95f",
   "set_calls": {
-   "req": 727,
-   "resp": 1064
+   "req": 748,
+   "resp": 1099
   },
   "id_forms": {
-   "dec": 1789,
+   "dec": 1845,
    "sci": 2
   },
   "unparsed": 0,
@@ -34,14 +34,14 @@
   "messages": 237
  },
  "hot_schema": {
-  "path": "/workspace/hardtime/proto/hot/gamepb.proto",
-  "messages": 562
+  "path": "/workspace/.tmp/r274/proto486/gamepb.proto",
+  "messages": 567
  },
  "diff": {
   "req": {
    "old": 226,
-   "new": 727,
-   "added": 501,
+   "new": 748,
+   "added": 522,
    "removed": 0,
    "renamed": 16,
    "identical": 210,
@@ -1077,6 +1077,16 @@
      "class": "generic"
     },
     {
+     "id": 1217,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1218,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
      "id": 1263,
      "type": "IdMsg",
      "class": "generic"
@@ -1593,6 +1603,21 @@
     },
     {
      "id": 1565,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1567,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 1568,
+     "type": "Id2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1570,
      "type": "IdMsg",
      "class": "generic"
     },
@@ -2550,9 +2575,89 @@
      "id": 2149,
      "type": "IntMsg",
      "class": "generic"
+    },
+    {
+     "id": 2152,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2154,
+     "type": "Int2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 2155,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2156,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2157,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2159,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2163,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2167,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2168,
+     "type": "Int2StrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2169,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2170,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2178,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2179,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2191,
+     "type": "Id2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 2192,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2193,
+     "type": "IdMsg",
+     "class": "generic"
     }
    ],
-   "added_generic": 480,
+   "added_generic": 501,
    "added_new_system": 21,
    "renamed_entries": [
     {
@@ -2640,8 +2745,8 @@
   },
   "resp": {
    "old": 303,
-   "new": 1064,
-   "added": 761,
+   "new": 1099,
+   "added": 796,
    "removed": 0,
    "renamed": 17,
    "identical": 286,
@@ -4107,6 +4212,16 @@
      "class": "new-system"
     },
     {
+     "id": 1217,
+     "type": "PlayerRankInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1218,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
      "id": 1261,
      "type": "ZhanLuInfo",
      "class": "new-system"
@@ -5035,6 +5150,31 @@
      "id": 1565,
      "type": "IdMsg",
      "class": "generic"
+    },
+    {
+     "id": 1566,
+     "type": "ChallengeInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1567,
+     "type": "ChuanChengChallengeInfo",
+     "class": "new-system"
+    },
+    {
+     "id": 1568,
+     "type": "Id2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 1569,
+     "type": "TaskDataAndSerProgress",
+     "class": "new-system"
+    },
+    {
+     "id": 1570,
+     "type": "ZhanTuanZhuanChangInfo",
+     "class": "new-system"
     },
     {
      "id": 1571,
@@ -6450,10 +6590,150 @@
      "id": 2149,
      "type": "FundInfo",
      "class": "generic"
+    },
+    {
+     "id": 2151,
+     "type": "QDInfo",
+     "class": "generic"
+    },
+    {
+     "id": 2152,
+     "type": "IntStrs",
+     "class": "generic"
+    },
+    {
+     "id": 2153,
+     "type": "FundInfo",
+     "class": "generic"
+    },
+    {
+     "id": 2154,
+     "type": "IntStrs",
+     "class": "generic"
+    },
+    {
+     "id": 2155,
+     "type": "FundInfo",
+     "class": "generic"
+    },
+    {
+     "id": 2156,
+     "type": "IntStrMsgList",
+     "class": "generic"
+    },
+    {
+     "id": 2157,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2158,
+     "type": "NewYearInfo",
+     "class": "generic"
+    },
+    {
+     "id": 2160,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2161,
+     "type": "NianShouInfo",
+     "class": "generic"
+    },
+    {
+     "id": 2163,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2164,
+     "type": "ArenaRankInfo",
+     "class": "generic"
+    },
+    {
+     "id": 2165,
+     "type": "NianShouSettleMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2166,
+     "type": "NianShouMapMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2167,
+     "type": "MzTeam",
+     "class": "new-system"
+    },
+    {
+     "id": 2168,
+     "type": "MzTeam",
+     "class": "new-system"
+    },
+    {
+     "id": 2169,
+     "type": "MzTeam",
+     "class": "new-system"
+    },
+    {
+     "id": 2171,
+     "type": "Str3Msg",
+     "class": "new-system"
+    },
+    {
+     "id": 2173,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2174,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2175,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2177,
+     "type": "Partners",
+     "class": "new-system"
+    },
+    {
+     "id": 2178,
+     "type": "IntStrMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2180,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2181,
+     "type": "IntMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2191,
+     "type": "Id2Msg",
+     "class": "generic"
+    },
+    {
+     "id": 2192,
+     "type": "IdMsg",
+     "class": "generic"
+    },
+    {
+     "id": 2193,
+     "type": "IdMsg",
+     "class": "generic"
     }
    ],
-   "added_generic": 423,
-   "added_new_system": 338,
+   "added_generic": 448,
+   "added_new_system": 348,
    "renamed_entries": [
     {
      "id": 53,
@@ -6545,11 +6825,11 @@
   }
  },
  "type_coverage": {
-  "msgmap_distinct_types": 379,
+  "msgmap_distinct_types": 383,
   "old_schema_messages": 237,
-  "hot_schema_messages": 562,
+  "hot_schema_messages": 567,
   "referenced_not_in_hot_schema": [],
-  "new_types_not_in_old_schema": 208,
+  "new_types_not_in_old_schema": 212,
   "same_name_field_changes": 75,
   "same_name_field_changes_sample": [
    "Actor",
@@ -6565,7 +6845,7 @@
    "BangPaiMemberBuilder",
    "BindMoneyInfo"
   ],
-  "hot_schema_new_messages": 325,
+  "hot_schema_new_messages": 330,
   "changed_messages": [
    "Actor",
    "AllocationReward",
