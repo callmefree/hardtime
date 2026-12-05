@@ -34,10 +34,12 @@ export async function run(env) {
   items.push(item('入队（C2S_304）：5 人进同一房、房态 playersNum=5 并推给全员', five === 5 && roomPushes.every((n) => n >= 1) ? 'ok' : 'partial',
     `playersNum=${five} 成员=${fiveIds.length} 各端房态帧=${roomPushes.join(',')}`));
 
-  // 3) 队长转移：没有协议号，leaderId 恒为建房者
+  // 3) 队长转移：客户端无入口（r349 11C 复核：client-hot 全量无 转让/移交/任命队长 关键词；
+  //    FubenRoomDlg 按钮 = 开本/加入/准备/取消申请/踢人，msgmap.req 无 leader/transfer 类号）→ 冻结性登记，
+  //    服务端不发明协议号。房主离队=解散（rooms.leaveRoom）、306/307 房主可踢人，5 人玩法不因缺转移而卡死。
   const leaderStill = String(lastRoom(cs[0])?.body?.leaderId ?? '');
-  items.push(item('队长转移', leaderStill === String(roles[0].id) ? 'broken' : 'partial',
-    `无「转让队长」C2S 号（msgmap.req 无 leader/transfer 类）；5 人入房后 leaderId 仍=${leaderStill}`));
+  items.push(item('队长转移（客户端无入口，登记）', leaderStill === String(roles[0].id) ? 'partial' : 'broken',
+    `client-hot 无转让队长 UI/协议号（登记 11C）；leaderId 恒=${leaderStill}；房主离队自动解散、306/307 房主可踢人`));
 
   // 4) 申请列表 313
   cs[0].clear();
