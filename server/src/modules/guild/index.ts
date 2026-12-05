@@ -209,12 +209,20 @@ import { ssGuildInvitesOf } from '../shared/social/socialstate.ts';
 import { type PlayerRecord } from '../../core/store.ts';
 import { lmFlagValidate } from '../tbc/tbcminigame.ts';
 import {
+  ztChallengeOne,
+  ztChallengePayload,
   ztClaimCard,
+  ztClaimChallenge,
+  ztClaimLicheng,
   ztClaimTask,
   ztJiachengPayload,
+  ztLichengPayload,
+  ztResetTalents,
   ztRewardPayload,
   ztRoleListPayload,
   ztSummary,
+  ztTalentPayload,
+  ztUpgradeTalent,
 } from './zhantuan.ts';
 
 /** S8 窄接口：本模块只依赖 ServerDeps 的下列 15 个字段（register 参数类型；纯类型，零运行时）。 */
@@ -1823,6 +1831,75 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.send(1565, { str: taskId }, 0, uuid);
     ctx.log(`ZHANTUAN 1565 claim ${taskId}`);
+  },
+  // ---- r350 Batch 13A：1.0.486 战团扩展（传承挑战 / 历程碑 / 转场天赋），证据见 zhantuan.ts 顶部 ----
+  // C2S_1567 IdMsg{str:挑战类型|null} -> S2C_1567 ChuanChengChallengeInfo（客户端 sendMsgCallBack；str 空 = 全部类型）
+  1567: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1567, -1, uuid);
+    const type = String(d?.str ?? '');
+    const body = ztChallengePayload(p, type || undefined);
+    ctx.send(1567, body, 0, uuid);
+    ctx.log(`ZHANTUAN 1567 challenge type=${type || '*'} n=${body.challengeInfo.length}`);
+  },
+  // C2S_1568 Id2Msg{str1:类型, str2:任务 id} -> S2C_1568 Id2Msg 回显（客户端按回包 str1/str2 置已领）
+  1568: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1568, -1, uuid);
+    const type = String(d?.str1 ?? '');
+    const taskId = String(d?.str2 ?? '');
+    if (!ztClaimChallenge(p, type, taskId)) return ackCode(ctx, 1568, -1, uuid);
+    world.save();
+    ctx.send(1568, { str1: type, str2: taskId }, 0, uuid);
+    ctx.push(1566, ztChallengeOne(p, type), 0, 0);
+    ctx.log(`ZHANTUAN 1568 claim ${type}/${taskId}`);
+  },
+  // C2S_1569 无包体：历程碑任务 -> S2C_1569 TaskDataAndSerProgress（客户端 ZTLiChengBeiView.refresh）
+  1569: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1569, -1, uuid);
+    const body = ztLichengPayload(p);
+    ctx.send(1569, body, 0, uuid);
+    ctx.log(`ZHANTUAN 1569 licheng n=${body.taskData.length} done=${body.serProgress}`);
+  },
+  // C2S_1570 IdMsg{str:null} -> S2C_1570 ZhanTuanZhuanChangInfo（转场天赋等级）
+  1570: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1570, -1, uuid);
+    const body = ztTalentPayload(p);
+    ctx.send(1570, body, 0, uuid);
+    ctx.log(`ZHANTUAN 1570 talent types=${body.zhuanchang.length}`);
+  },
+  // C2S_2191 Id2Msg{str1:类型, str2:天赋 id} -> S2C_2191 Id2Msg（客户端 onTalentUpgrade 本地 lv+1）
+  2191: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2191, -1, uuid);
+    const type = String(d?.str1 ?? '');
+    const talentId = String(d?.str2 ?? '');
+    if (!ztUpgradeTalent(p, type, talentId)) return ackCode(ctx, 2191, -1, uuid);
+    world.save();
+    ctx.send(2191, { str1: type, str2: talentId }, 0, uuid);
+    ctx.log(`ZHANTUAN 2191 talent ${type}/${talentId}`);
+  },
+  // C2S_2192 IdMsg{str:任务 id} -> S2C_2192 IdMsg 回显（历程碑领取）
+  2192: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2192, -1, uuid);
+    const taskId = String(d?.str ?? '');
+    if (!ztClaimLicheng(p, taskId)) return ackCode(ctx, 2192, -1, uuid);
+    world.save();
+    ctx.send(2192, { str: taskId }, 0, uuid);
+    ctx.log(`ZHANTUAN 2192 licheng claim ${taskId}`);
+  },
+  // C2S_2193 IdMsg{str:""} -> S2C_2193 IdMsg（重置转场天赋；成功后补推 1570 让面板重算）
+  2193: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2193, -1, uuid);
+    const n = ztResetTalents(p);
+    world.save();
+    ctx.send(2193, { str: '' }, 0, uuid);
+    ctx.push(1570, ztTalentPayload(p), 0, 0);
+    ctx.log(`ZHANTUAN 2193 talent reset n=${n}`);
   },
   // ---- 第 189 轮 Batch-B4：1194 客服跨服列表（HOT-only，只读） ----
   1194: (d, ctx, uuid) => {

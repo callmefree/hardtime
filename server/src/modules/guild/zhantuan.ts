@@ -94,6 +94,12 @@ export interface ZtSave {
   startMs?: number;
   cards?: ZtCard[];
   tasks?: Record<string, number>;
+  /** 1.0.486 传承挑战领取态：key `<type>:<taskId>` → TaskRewardState（3=已领） */
+  challenges?: Record<string, number>;
+  /** 1.0.486 历程碑领取态：taskId → TaskRewardState（3=已领） */
+  lichengbei?: Record<string, number>;
+  /** 1.0.486 转场天赋等级：key `<type>:<talentId>` → lv（缺省 0 未点） */
+  talents?: Record<string, number>;
 }
 
 /** 职业 → 挂机地图（ZhanTuanData 的 id 与职业编号对齐；缺失时取第一张图） */
@@ -224,6 +230,155 @@ export function ztClaimTask(p: PlayerRecord, taskIdRaw: string, now = Date.now()
   if (!row || row.status !== 1) return false;
   st.tasks![taskIdRaw] = 2;
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// 1.0.486 战团扩展：传承挑战 1567/1568、历程碑 1569/2192、转场天赋 1570/2191/2193
+//
+// 客户端证据（/workspace/.tmp/r274/client-486）：
+//  - ZhanTuanManager.ts _init：addEvent(S2C_1566 dealChanllengeData)、S2C_1569 dealLiChengBeiMsg、
+//    S2C_1570 dealTalentMsg、S2C_2191 onTalentUpgrade、S2C_2193 talentReseted；
+//    C2S_1567 IdMsg{str:挑战类型|null} 回 ChuanChengChallengeInfo；C2S_1569 无体。
+//  - ZTChallengeView.ts onRewardClick：C2S_1568 Id2Msg{str1:类型,str2:任务id}，回包按 t.str1/t.str2 置已领。
+//  - ZTLiChengBeiView.ts onRewardClick：C2S_2192 IdMsg{str:任务id}，回包按 t.str 置已领。
+//  - ZTZhuanChangView.ts onLoad：C2S_1570 IdMsg{str:null}；reset 用 C2S_2193 IdMsg{str:""}。
+//  - ZhanTuanTalentDlgUI.ts：C2S_2191 Id2Msg{str1:类型,str2:天赋id} 升级（客户端 onTalentUpgrade 本地 lv+1）。
+//
+// 诚实边界：官方 ZhanTuanChallengeData / ZhanTuanLichengBeiData / ZhanTuanZhuanChangData /
+// ZhanTuanConstantData 在 server/data/config 里都没有（只有 Attr/Data/Reward 三张），所以任务 id、
+// 目标进度、天赋上限全部是「本地设计值·非官方还原」；客户端没有配置行时 list 渲染会早退，
+// 服务端只保证协议字段与状态机（可领/已领、防重复领）自洽。
+// ---------------------------------------------------------------------------
+
+/** 挑战类型（client-486/ZhanTuanManager.ts 的默认 _challentTypes，ConstantData 缺表时的兜底值） */
+export const ZT_CHALLENGE_TYPES = ['z1000', 'z1001', 'z1002'];
+/** 转场（天赋）类型（同上，默认 _talentTypes） */
+export const ZT_TALENT_TYPES = ['s1000', 's1001', 's1002'];
+/** 天赋单条上限（本地设计值；官方 maxLv 在缺表中） */
+export const ZT_TALENT_MAX_LV = 5;
+
+/** 本地设计挑战任务：每类型 2 条，目标进度 10 / 20（inferred） */
+export const ZT_CHALLENGE_TASKS: Record<string, Array<{ id: string; target: number }>> = {
+  z1000: [{ id: 'zt-z1000-1', target: 10 }, { id: 'zt-z1000-2', target: 20 }],
+  z1001: [{ id: 'zt-z1001-1', target: 10 }, { id: 'zt-z1001-2', target: 20 }],
+  z1002: [{ id: 'zt-z1002-1', target: 10 }, { id: 'zt-z1002-2', target: 20 }],
+};
+
+/** 本地设计历程碑任务：3 条，目标 10 / 20 / 30（inferred） */
+export const ZT_LICHENG_TASKS: Array<{ id: string; target: number }> = [
+  { id: 'zt-lc-1', target: 10 },
+  { id: 'zt-lc-2', target: 20 },
+  { id: 'zt-lc-3', target: 30 },
+];
+
+/** 本地设计进度：等级 × 2（缺配置下唯一稳定、可测试的进度源） */
+export function ztProgressOf(p: PlayerRecord): number {
+  return Math.max(0, (Number(p.lv) || 1) * 2);
+}
+
+/** TaskRewardState：1 未完成 / 2 可领 / 3 已领（client-486/Const.ts） */
+function ztTaskState(progress: number, target: number, done: boolean): number {
+  if (done) return 3;
+  return progress >= target ? 2 : 1;
+}
+
+/** S2C_1567 载荷：ChuanChengChallengeInfo{challengeInfo:[{type, challengeList:[Accepttask]}]} */
+export function ztChallengePayload(p: PlayerRecord, type?: string) {
+  const st = ztStateOf(p);
+  const list = type ? [type] : ZT_CHALLENGE_TYPES;
+  const progress = ztProgressOf(p);
+  return {
+    challengeInfo: list
+      .filter((t) => ZT_CHALLENGE_TYPES.includes(t))
+      .map((t) => ({
+        type: t,
+        challengeList: (ZT_CHALLENGE_TASKS[t] ?? []).map((task) => ({
+          id: task.id,
+          status: ztTaskState(progress, task.target, Number(st.challenges?.[t + ':' + task.id] ?? 0) === 3),
+          list: [{ it1: Math.min(progress, task.target), it2: task.target }],
+        })),
+      })),
+  };
+}
+
+/** S2C_1566 单类型载荷（领取后补推用，字段同 ChallengeInfo） */
+export function ztChallengeOne(p: PlayerRecord, type: string) {
+  const body = ztChallengePayload(p, type);
+  return body.challengeInfo[0] ?? { type, challengeList: [] };
+}
+
+/** C2S_1568：领取传承挑战奖励（必须已完成且未领过） */
+export function ztClaimChallenge(p: PlayerRecord, type: string, taskId: string): boolean {
+  const st = ztStateOf(p);
+  const task = (ZT_CHALLENGE_TASKS[type] ?? []).find((t) => t.id === taskId);
+  if (!task) return false;
+  const key = type + ':' + taskId;
+  if (Number(st.challenges?.[key] ?? 0) === 3) return false;
+  if (ztProgressOf(p) < task.target) return false;
+  if (!st.challenges) st.challenges = {};
+  st.challenges[key] = 3;
+  return true;
+}
+
+/** S2C_1569 载荷：TaskDataAndSerProgress{taskData:[Accepttask], serProgress} */
+export function ztLichengPayload(p: PlayerRecord) {
+  const st = ztStateOf(p);
+  const progress = ztProgressOf(p);
+  const taskData = ZT_LICHENG_TASKS.map((task) => ({
+    id: task.id,
+    status: ztTaskState(progress, task.target, Number(st.lichengbei?.[task.id] ?? 0) === 3),
+    list: [{ it1: Math.min(progress, task.target), it2: task.target }],
+  }));
+  return { taskData, serProgress: taskData.filter((t) => t.status === 3).length };
+}
+
+/** C2S_2192：领取历程碑奖励 */
+export function ztClaimLicheng(p: PlayerRecord, taskId: string): boolean {
+  const st = ztStateOf(p);
+  const task = ZT_LICHENG_TASKS.find((t) => t.id === taskId);
+  if (!task) return false;
+  if (Number(st.lichengbei?.[taskId] ?? 0) === 3) return false;
+  if (ztProgressOf(p) < task.target) return false;
+  if (!st.lichengbei) st.lichengbei = {};
+  st.lichengbei[taskId] = 3;
+  return true;
+}
+
+/** S2C_1570 载荷：ZhanTuanZhuanChangInfo{zhuanchang:[{type, Talents:[{id, exp=lv}]}]} */
+export function ztTalentPayload(p: PlayerRecord) {
+  const st = ztStateOf(p);
+  const talents = st.talents ?? {};
+  return {
+    zhuanchang: ZT_TALENT_TYPES.map((type) => {
+      const prefix = type + ':';
+      const rows = Object.entries(talents)
+        .filter(([k, lv]) => k.startsWith(prefix) && Number(lv) > 0)
+        .map(([k, lv]) => ({ id: k.slice(prefix.length), exp: Number(lv), itemId: '' }));
+      return { type, Talents: rows };
+    }),
+  };
+}
+
+/** C2S_2191：升级转场天赋（本地设计：上限 ZT_TALENT_MAX_LV，不扣点数——官方点数表缺表） */
+export function ztUpgradeTalent(p: PlayerRecord, type: string, talentId: string): boolean {
+  if (!ZT_TALENT_TYPES.includes(type)) return false;
+  const id = talentId.trim();
+  if (!id) return false;
+  const st = ztStateOf(p);
+  if (!st.talents) st.talents = {};
+  const key = type + ':' + id;
+  const lv = Number(st.talents[key] ?? 0);
+  if (lv >= ZT_TALENT_MAX_LV) return false;
+  st.talents[key] = lv + 1;
+  return true;
+}
+
+/** C2S_2193：重置转场天赋（清空全部已点等级） */
+export function ztResetTalents(p: PlayerRecord): number {
+  const st = ztStateOf(p);
+  const n = Object.keys(st.talents ?? {}).length;
+  st.talents = {};
+  return n;
 }
 
 /** 战团生涯统计（供文档/探针复用） */
