@@ -700,15 +700,22 @@ const handlers: Record<number, Handler> = {
     if (!room) return ackCode(ctx, 309, -1, uuid);
     fubenStart(ctx, room, 309, uuid);
   },
-  // 310 匹配（单机：直接建一个房间当成匹配成功）
+  // 310 匹配（单机：直接建一个房间当成匹配成功）。
+  // r349 Batch 11C：两表 resp 都没有 310（PROTO_DROP 冻结 noResp 条目）——ctx.send(310, roomPayload)
+  // 会被 encodeResp 抛错吞帧，客户端 sendMsgCallBack 回调永不触发（FubenMatchDlg.ts:3078/:3896 按 code
+  // 分支进 isMatching/复位）。按客户端行为改为：code=0 空体 ack（ProtoUtil.decode 对无 resp 号回 null，
+  // 回调仍触发）+ 补推 S2C_311（FubenManager 收 311 → emit FB_ROOM → 匹配框自动关闭）。
   310: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (!p) return;
+    if (!p) return ackCode(ctx, 310, -1, uuid);
     const mapId = String(d?.mapId ?? p.mapId);
     const room = createRoom(mapId, memberOf(p), { join: 0 });
     ctx.roomId = room.roomId;
     mpJoin(ctx);
-    ctx.send(310, roomPayload(room), 0, uuid);
+    ackCode(ctx, 310, 0, uuid);
+    broadcastRoom(room, ctx);
+    // 匹配框的关闭链路只认 S2C_311（FubenManager S2C_311 → emit FB_ROOM）：703 只刷新 TeamFuben 房间页。
+    ctx.push(311, roomPayload(room), 0, 0);
     ctx.log(`ROOM MATCH ${mapId} -> ${room.roomId}`);
   },
   // 311 当前房间
@@ -717,17 +724,20 @@ const handlers: Record<number, Handler> = {
     if (!room) return ctx.send(311, null, -1, uuid);
     ctx.send(311, roomPayload(room), 0, uuid);
   },
-  // 312 申请/取消申请（intValue 0 申请 / 1 取消；带 strValue 时操作指定玩家）
+  // 312 申请/取消申请（intValue 0 申请 / 1 取消；带 strValue 时操作指定玩家）。
+  // r349 Batch 11C：两表 resp 都没有 312（PROTO_DROP 冻结 noResp 条目）——ctx.send(312, IntStrMsg)
+  // 会被 encodeResp 抛错吞帧。客户端 FubenApplyDlg onCheckApply/onCheckAllApply 只看 code==0
+  // 后重拉 313，帧体不参与判定 ⇒ 改空体 ackCode（回显 uuid 闭合回调）。
   312: (d, ctx, uuid) => {
     const p = ctx.player;
-    if (!p) return;
+    if (!p) return ackCode(ctx, 312, -1, uuid);
     const room = getRoom(String(ctx.roomId ?? ''));
     if (room) {
       const target = String(d?.strValue ?? p.id);
       room.applies.set(target, Number(d?.intValue ?? 0) === 1 ? 2 : 0);
       ctx.log(`ROOM APPLY ${room.roomId} ${target} -> ${room.applies.get(target)}`);
     }
-    if (uuid) ctx.send(312, { intValue: 0, strValue: String(d?.strValue ?? '') }, 0, uuid);
+    ackCode(ctx, 312, 0, uuid);
   },
   // 313 房主看申请列表 → ApplyRoom{playerInfo[]}
   313: (d, ctx, uuid) => {

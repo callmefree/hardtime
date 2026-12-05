@@ -1,23 +1,6 @@
 {
-  "note": "编码层丢弃冻结清单（Batch 10B）。fieldDrops 新增 (msgId,kind,type,keys) 即红；noResp 新增号即红。修复后请同步删条目（final 用例会报未复现项）。",
-  "noResp": [
-    {
-      "msgId": 310,
-      "via": "send",
-      "module": "fuben_room",
-      "type": "RoomMatch",
-      "variants": ["defaults", "common", "sparse", "boundary"],
-      "reason": "msgmap 只有 req 没有 resp；生产 ctx.send 的 encodeResp 抛错后吞帧（§22.15.2）"
-    },
-    {
-      "msgId": 312,
-      "via": "send",
-      "module": "fuben_room",
-      "type": "IntStrMsg",
-      "variants": ["defaults", "common", "sparse", "boundary"],
-      "reason": "msgmap 只有 req 没有 resp；同上"
-    }
-  ],
+  "note": "编码层丢弃冻结清单（Batch 10B）。fieldDrops 新增 (msgId,kind,type,keys) 即红；noResp 新增号即红。修复后请同步删条目（final 用例会报未复现项）。r349 Batch 11C 已修 310/312（ackCode 空体 ack + 311 房态推送），条目删除。",
+  "noResp": [],
   "fieldDrops": [
     {
       "msgId": 951,
@@ -26,7 +9,12 @@
       "keys": [
         "time"
       ],
-      "variants": ["defaults", "common", "sparse", "boundary"],
+      "variants": [
+        "defaults",
+        "common",
+        "sparse",
+        "boundary"
+      ],
       "module": "fuben_room",
       "reason": "dmjBossInfoPayload 回 time，CopyMapMonster 无该字段；56f1b7d 已有"
     },
@@ -38,7 +26,12 @@
         "maxRank",
         "myScore"
       ],
-      "variants": ["defaults", "common", "sparse", "boundary"],
+      "variants": [
+        "defaults",
+        "common",
+        "sparse",
+        "boundary"
+      ],
       "module": "combat_scene",
       "reason": "wbRankPayload 回 myScore/maxRank，DreamRankResp 无该字段；56f1b7d 已有"
     }
