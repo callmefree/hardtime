@@ -6,18 +6,29 @@
 
 | 项 | 值 | 更新于 |
 |---|---|---|
-| HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r351 Batch 13A |
+| HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r354 Batch 13D |
+| 主循环可玩 | **11/11**（`npm run loops`，L1–L11 端到端场景全通；失败会打印卡点；日志 `/workspace/.tmp/b13d/loops-final`） | r354 Batch 13D |
 | 本地服 `index.ts` 行数 | **3,114**（r344 Batch 9G：`ts()` 下沉 `core/time.ts` 后 +1 行；9G S7 五组纯类型与 9H S8 四组窄接口都只动类型，index 不变）；`core/proto-adapter.ts` **86** 行；`core/deps.ts` 136 行 / **46** 字段；新增 `core/combat-consts.ts` 55 行、`core/spawn-official.ts` 36 行、`modules/shared/fuben/copyview.ts` 86 行；`modules/shared/auth/loginbatch.ts` 439 行 | r344 Batch 9H |
 | 模块化进度 | **14 / 14 模块已搬（1095 / 1095 handler，100%；13A 新增 30 个 1.0.486 号）**；`index.ts` 旧 handlers 表已删除，全量走 router；r331–r335 全部入口目录化：**14/14 模块 = `modules/<名>/index.ts`**（r332 `activity/ recharge_gift/`，r334 `social/ skill_talent/ shop/ guild/ fuben_room/`，r335 `bag_equip/ blacksmith/ misc/ task/ combat_scene/ gm/ auth/`）；r336 根目录归位：新增 `core/`（15 个基础设施）+ `shared/`（+24）+ 各域目录（+41），**根目录 `.ts` 82 → 2**；r337 `shared/` 按主题拆 **13** 个子目录（r344 新增 `auth/` → **14**），**`shared/` 根 `.ts` 52 → 0** | r337 Batch 6G |
 | 源码布局 | `modules/<域>/index.ts` + 同域逻辑文件：`guild/`（+zhantuan）、`fuben_room/`、`tbc/`、`arena/`、`hex/`、`tuoguan/`、`activity/`（+signin/qiriqiandao/platformactivities/haiwaiactive/halfyear…）、`recharge_gift/`（+timegift/zhanling/newyearactivity）、`shop/`（+hecheng/leichong/auction…）、`social/`、`skill_talent/`（+partner/yongbing/jobskin/skillcd…）、`bag_equip/`（+fuwen/waiguan/huanhua/qshuanhua）、`blacksmith/`（+forge/decompose/upgrade/huozhan）、`gm/`（+starup）、`misc/`（+herojiyuan）、`shared/`（r337 起按主题分 13 个子目录、r344 新增 `auth/` → **14**、子目录内无 `index.ts`：`activity/`22 `recharge/`5 `combat/`4 `task/`4 `misc/`4 `equip/`3 `room/`2 `mount/`2 `fuben/`2 `guild/`1 `social/`1 `shop/`1 `partner/`1 `auth/`1）；`core/`（r336 新增：attrs/deps/router/types + proto/store/items/maps/monsters/drops/equiprandom/progress/bagslot/scene/multiplayer/playerview/frame/resproxy/savefix）；`server/src` 根 `.ts` **1**（仅 `index.ts`，r348 Batch 11B 删掉孤儿 `teamfbactivity.ts`；r336 前 82、r334 前 124、r332 前 149、r331 前 165、r330 前 193） | r336 Batch 6E |
 | 覆盖率 | C2S 1002/1007（99.5%）、S2C 822/846（97.2%），**handlers 1095 / sends 1228**（r351 `check-coverage-hot` 实测）。协议表已升官方 **1.0.486**：C2S 727→748 / S2C 1064→1099（+21/+35，0 删除 0 改号），`TABLE_SIZE` 断言 748/1099。口径：分母 1007/846 由 `client-hot/`（仍是 1.0.482 源码）的引用决定，不随表升级变化；新号要达到「可达」需另批把 client-hot 升 1.0.486 | r351 Batch 13A |
-| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r352 并行关口实跑，日志 `/workspace/.tmp/b13b/acc5`，wall 303s / 4 分片，四片 `SHARD_GREEN`）。首轮非一次绿：acc1 171/189（HalfYear/MT/FuWen 表事实）、acc2 端口残留作废、acc3 equipstat、acc4 188/189 teamfuben_unlock；逐表回退 49 张后 acc5 全绿，未改断言 | r352 Batch 13B |
-| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（r352 并行 wall 112s，日志 `/workspace/.tmp/b13b/replay`）。`REPLAY_RNG_SEED=42`：s1/1948/relogin/1902 四个 WARN 段与 `/workspace/.tmp/b13a/replay` **逐行一致**（仅去时间戳后 diff 为空，WARN 数 1/1/5/1 只减不增） | r352 Batch 13B |
-| 单元测试 | `npm test`（Node 24 内置 `node:test`）**1645/1645**，16 个 `test/unit/*.test.mjs` + **21** 个 `test/behavior/*.test.mjs` + 1 个 `test/smoke/*.test.mjs`；干净树（无 `server/data`）跳过带 HAS_DATA 的用例；CI 同款。r352 在 wyweve/zhantuan-486 各加 1 条「常量逐项等于官方 1.0.486 表」用例（+2） | r352 Batch 13B |
+| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r354 并行关口实跑，日志 `/workspace/.tmp/b13d/acc1`，wall 303s / 4 分片，四片 `SHARD_GREEN`；r352 原记录 `/workspace/.tmp/b13b/acc5` 同为 189/189）。首轮非一次绿：acc1 171/189（HalfYear/MT/FuWen 表事实）、acc2 端口残留作废、acc3 equipstat、acc4 188/189 teamfuben_unlock；逐表回退 49 张后 acc5 全绿，未改断言 | r352 Batch 13B |
+| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（r354 串行实跑，日志 `/workspace/.tmp/b13d/replay`，WARN 8 行与 `/workspace/.tmp/replay-all` diff 为空；r352 原记录 `/workspace/.tmp/b13b/replay`）。`REPLAY_RNG_SEED=42`：s1/1948/relogin/1902 四个 WARN 段与 `/workspace/.tmp/b13a/replay` **逐行一致**（仅去时间戳后 diff 为空，WARN 数 1/1/5/1 只减不增） | r352 Batch 13B |
+| 单元测试 | `npm test`（Node 24 内置 `node:test`）**1654/1654**（r354 +9 条旧 id 兼容用例），16 个 `test/unit/*.test.mjs` + **22** 个 `test/behavior/*.test.mjs` + 1 个 `test/smoke/*.test.mjs`；干净树（无 `server/data`）跳过带 HAS_DATA 的用例；CI 同款。r352 在 wyweve/zhantuan-486 各加 1 条「常量逐项等于官方 1.0.486 表」用例（+2） | r352 Batch 13B |
 | 未实现唯一号 | 25（其中硬阻塞 20，C 类无行为 5） | r323 基线 |
 | P5 进展 | **P5-1 / P5-2 G1 / P5-3 / P5-4 / P5-5 / P5-6(S7) / S8 已完成**：9F S5 副本房间 18 + S6 战斗场景 16（deps 80→46）；9G **S7 域接口纯类型拆分 5 组**（§22.13）+ 漏引用静态门禁；9H **S8 窄接口 4 组**（14 个模块入口全部改为本地 `Pick<ServerDeps,…>`，`deps: ServerDeps` 残留 0，编译产物 227/227 逐字节一致，§22.14）。**P5-4 全部收官**；P5-2 的 G2（handler 体内 394 处）/ G3–G5 待用户裁定 | r344 Batch 9H |
 | 写盘采样 | `STORE_STATS=1` 并行验收 **189/189**（`/workspace/.tmp/b9c/acc-stats`）：save 575 / flush 215（1.82 /s、0.68 /s），平均 **248,221 B/次**，flush 加权平均 **18.91 ms** / p95 最高 56.49 ms / max **102.42 ms**；fail=0 | r343 Batch 9C |
-| 5 人可玩性体检 | **130 项：119 ok / 9 partial / 0 broken / 2 frozen**（r352 Batch 13B 复跑，与 13A 持平）。2 frozen = 玩家间交易 / 玩家寄信（1.0.486 客户端无 UI/协议入口，用户裁定严格登记冻结，plan §22.18，单列不计 broken）。脚本 `tools/mp5/`（`MP5_TMP` 可指定产物目录），报告 `docs/mp5-playability.md`，本批产物 `/workspace/.tmp/b13b/mp5/`。189 项里真多人交互仅 **36** 项（最多 2 个登录号） | r352 Batch 13B |
+| 5 人可玩性体检 | **130 项：119 ok / 9 partial / 0 broken / 2 frozen**（r354 Batch 13D 全量复跑，与 13B 持平；产物 `/workspace/.tmp/b13d/mp5/`）。2 frozen = 玩家间交易 / 玩家寄信（1.0.486 客户端无 UI/协议入口，用户裁定严格登记冻结，plan §22.18，单列不计 broken）。脚本 `tools/mp5/`（`MP5_TMP` 可指定产物目录），报告 `docs/mp5-playability.md`，本批产物 `/workspace/.tmp/b13b/mp5/`。189 项里真多人交互仅 **36** 项（最多 2 个登录号） | r352 Batch 13B |
+
+## 1.1 P7 待修清单（P6-3 只测不修；按影响 5 人一起玩排序）
+
+本批 11 条主循环全部玩通，**无新增卡点**。P7 按 r354 全量 mp5 的当前 partial/frozen（`119 ok / 9 partial / 0 broken / 2 frozen`，`docs/mp5-playability.md` 历史 broken 已由前批修复）按「影响 5 人一起玩」排序；本批只测不修、未改 `server/src`：
+
+1. 竞技场 8 项：635 阶段被挑战方 0 触达、同分按 id 字序判胜、635 不校验 targetId（假 id 当机器人）、离线角色仍被结算、重启后 PvP 积分/胜场/战报全丢（进程内存）、榜分与 PvP 积分两套、638 rank 本地拟合。影响所有 5 人对战公平与持久化，优先级最高。
+2. 组队无队长转移：客户端无转让 UI/协议号（s4 partial），房主离队即解散；5 人副本可玩但队伍运营受限。
+3. 玩家间直接交易 / 邮件寄送：1.0.486 客户端无 UI/协议入口，用户裁定严格冻结（s7 2 frozen），单列不计 broken。
+4. L4 的 310/312、L7 的拍卖货款/156/169、L6 的公会 boss 奖励、L3 的副本结算：本批端到端均收到对应回包与落盘证据（见 `/workspace/.tmp/b13d/loops-final/`），已从 P7 卡点中移除；真机复核仍按 §4.3 单列。
+
 
 ## 2. 门禁基线（这几项绿 = 重构健康）
 

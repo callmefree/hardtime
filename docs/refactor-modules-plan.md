@@ -1276,7 +1276,7 @@ Stage 0 结果记录：
 
 #### 22.20.6 未做 / 待裁定
 
-- 93 张差异表已在 §22.21 逐张结论：87 张换入官方 1.0.486，6 张 C 类只诊断不换；Muse 裁定 C 类后再决定是否跟进。
+- 93 张差异表已在 §22.21 逐张结论：87 张换入官方 1.0.486；余 6 张 C 类由 Muse 在 13D 裁定「换 1.0.486，存档旧 id 不删只忽略」，见 §22.22。
 - 万圣夜奖励写背包、活动结束时间接 `wlkqianxi_huodong`、战团点数扣减/条件运行时判定：缺账本或不在本批范围。
 - P6-3 主循环场景与真机验收、跨服 42/43、年兽 751 等冻结项未触碰。
 
@@ -1291,7 +1291,7 @@ Stage 0 结果记录：
 | AprilFoolsBannerData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表 | — |
 | AprilFoolsConstData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松 | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
 | AprilFoolsEggsData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
-| AprilFoolsExchangeData.txt | C | 服务端 44 行 / 官方 38 行，官方删 id 39..51（13 行）、新增 9,10,34..38（7 行）：涉及玩家持有物/兑换进度，world.json 对服务端多出的行 0 引用，但换表后旧行消失会影响潜在旧存档。按任务书只诊断不换，等 Muse 裁定。 | — |
+| AprilFoolsExchangeData.txt | C | 44→38 行，官方删 id 39..51、新增 9,10,34..38。13D 换表：旧 `ny:april:*` 限购键保留，908 请求被删 id 39 回 code=-1、现存 id 正常成交。 | r354 S1 |
 | AprilFoolsGift1Data.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表 | — |
 | AprilFoolsGift2Data.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表 | — |
 | AprilFoolsPassData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表 | — |
@@ -1315,18 +1315,18 @@ Stage 0 结果记录：
 | FuWenData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
 | FuWenDuihuanData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
 | FuWenRankUpData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
-| FubenBossConfig.txt | C | PK=id，服务端 556 / 官方 695（del=0 add=139 chg=29，仅 drops 与 heroDiffPsnDrop）。新增行对应新地图（T_Bs/T_SyBs/S_Bs/Hjzc_* 等），但 MapConfig 无这些地图，且 tools/check-fubenclaim.mjs:30/228、check-fubenpush.mjs:33 写死 ===556。单独换会引入无地图可进的 boss；等 Muse 连同 MapConfig 与探针一起裁定。 | — |
+| FubenBossConfig.txt | C | PK=id，服务端 556 / 官方 695（del=0 add=139 chg=29）。13D Muse 裁定：官方 1.0.486 MapConfig 已有全部 22 张新增图（本服 MapConfig 与官方逐字节相同、194 行），client-hot/ConfigManager.ts:1 数据文件名含 MapConfig、client-hot/MapManager.ts:1 changeMap(e,g.resId,…) 按表加载；486 资源包 10 个 resId 全命中。故换表，探针去 556 硬编码改为从表读 + 钉 695，并断言 104 张图 0 缺；不登记「客户端无地图」清单。 | r354 S2 |
 | FubenConfig.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
 | GameData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松 | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
 | GiftData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松 | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
 | HalfYearBannerData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
 | HalfYearConstData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松（13B 回退表） | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
-| HalfYearExchangeData.txt | C | 服务端 50 行 / 官方 39 行，官方删 id 40..50（11 行）：涉及玩家持有物/兑换进度，world.json 对服务端多出的行 0 引用，但换表后旧行消失会影响潜在旧存档。按任务书只诊断不换，等 Muse 裁定。 | — |
-| HalfYearGift1Data.txt | C | 服务端 14 行 / 官方 10 行，官方删 id 6,7,1006,1007（4 行）：涉及玩家持有物/兑换进度，world.json 对服务端多出的行 0 引用，但换表后旧行消失会影响潜在旧存档。按任务书只诊断不换，等 Muse 裁定。 | — |
-| HalfYearGift2Data.txt | C | 服务端 18 行 / 官方 16 行，官方删 id 9,1009（2 行）：涉及玩家持有物/兑换进度，world.json 对服务端多出的行 0 引用，但换表后旧行消失会影响潜在旧存档。按任务书只诊断不换，等 Muse 裁定。 | — |
+| HalfYearExchangeData.txt | C | 50→39 行，官方删 id 40..50。13D Muse 裁定换表：存档旧键不删保留，面板按当前表投影（25 行、旧 id 不出现），请求被删 id 回 code=-1。 | r354 S1 |
+| HalfYearGift1Data.txt | C | 14→10 行，官方删 id 6,7,1006,1007。13D 换表：旧 id 存档保留、请求回失败码，1317/1318 面板与失败路径一处一测。 | r354 S1 |
+| HalfYearGift2Data.txt | C | 18→16 行，官方删 id 9,1009。13D 换表：旧 id 存档保留、请求回失败码。 | r354 S1 |
 | HalfYearJackpotData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
 | HalfYearPassData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松（13B 回退表） | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
-| HalfYearSignedData.txt | C | 服务端 28 行 / 官方 14 行，官方删第 8..14 天（14 行）：涉及玩家持有物/兑换进度，world.json 对服务端多出的行 0 引用，但换表后旧行消失会影响潜在旧存档。按任务书只诊断不换，等 Muse 裁定。 | — |
+| HalfYearSignedData.txt | C | 28→14 行，官方删第 8..14 天（含 1008..1014）。13D 换表：1311 面板只 7 天、旧 signed 键保留，1312 请求旧 id 回 -1。 | r354 S1 |
 | HalfYearXunBaoData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
 | HalfYearZuoJiData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
 | HechengData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
@@ -1382,7 +1382,7 @@ Stage 0 结果记录：
 | moNengData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松 | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
 | moNengUpData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
 
-汇总：87 张换入官方 1.0.486，6 张 C 类（FubenBossConfig + 5 张较大兑换表）只诊断不换、保持 1.0.482。
+汇总（截至 r353）：87 张换入官方 1.0.486，6 张 C 类只诊断不换；r354 Batch 13D 按 Muse 裁定全部换入 1.0.486，见 §22.22。
 
 #### 22.21.1 门禁
 
@@ -1394,3 +1394,21 @@ Stage 0 结果记录：
   最终 **189/189 ACCEPTANCE_ALL_GREEN**（`/workspace/.tmp/b13c/acc-v3`，wall 303s，四片 SHARD_GREEN）。
 - 官服回放 **4/4**（`OFFICIAL_REPLAY_ALL_GREEN`，s1/1948/relogin/1902，WARN 与 b13b 逐行一致、数量不变）。
 - mp5 **119 ok / 9 partial / 0 broken / 2 frozen**（9 场景，与 13B 基线一致，`/workspace/.tmp/b13c/mp5`）。
+
+### 22.22 P6-3 Batch 13D：Muse 裁定 6 张 C 类 + 主循环场景（r354）
+
+**Muse 裁定口径**：客户端 1.0.486 读官方 94730 表，服务端与客户端看到的表必须一致；暂无真人存档，兼容只要求「不崩、不丢」。据此 6 张 C 类全部换入官方 1.0.486。
+
+**5 张兑换表**（server/data/config，gitignored；换表前原档 `/workspace/.tmp/b13d/tables-before/`）：HalfYearExchangeData 50→39、HalfYearGift1Data 14→10、HalfYearGift2Data 18→16、HalfYearSignedData 28→14、AprilFoolsExchangeData 44→38。换表后：
+
+- 面板按当前表行投影：1317 = 25 行（verNum=-1）、1311 = 7 天、1315/1316 礼包与 907/908 愚人节面板同理，被删 id 不出现；
+- 请求被删 id 走各模块既有失败写法：1318/908 回 code=-1（无 resp 类型，读原始帧），1316 回 `IntMsg.it` + -1，1312 回 `IntStrs` + -1；
+- 存档中指向被删 id 的进度/持有物一律**不删**：1317 读面板、1318/908 失败/成功后旧键都原样保留，换回旧客户端仍能看到旧进度。
+- 一处一测：`test/behavior/legacy-exchange.test.mjs` 9/9（handler 级）+ `tools/check-legacy-exchange-e2e.mjs` 13/13（隔离服 9381，存档带旧 id 能登录、能打开 1317/1311、旧键不丢）；`tools/check-halfyear.mjs --unit` 钉值改 486 后 93/93。
+
+**FubenBossConfig**：556→695 行（+139 行 / 22 张新图 / 0 删行）。先查新增图：官方 1.0.486 `MapConfig.txt` 已含全部 22 张 id（f2001/S_f*/T_f10*/T_syf10*/fhjzc100*），服务端 MapConfig 与官方逐字节相同（194 行）；client-hot/ConfigManager.ts:1 声明 MapConfig 为数据文件名、client-hot/MapManager.ts:1 `changeMap(e,g.resId,…)` 按表加载，486 资源包 10 个 resId（5015/5026..5031/10001..10003）全命中。结论：**地图存在 → 换表**，不登记「客户端无地图·不可进入」清单。`tools/check-fubenclaim.mjs` 行号从表读 + 钉 695，并新增「104 张 boss 图 0 缺」断言（124/124）；`tools/check-fubenpush.mjs` 同口径 59/59。
+
+**P6-3 主循环**：入口 `npm run loops` → `tools/loops/run.mjs`，11 条端到端场景（L1 新号/主线/升级、L2 日常、L3 单人副本、L4 组队匹配进本、L5 竞技场、L6 公会、L7 拍卖、L8 邮件、L9 商店兑换、L10 装备、L11 重登），每条独立端口（9390+）+ 独立 world 副本 + 独立 traffic log，产物落 `/workspace/.tmp/b13d/loops-final/`。断言只用客户端可见回包（S2C_x 的 id/code/字段）与存档字段；失败打印「卡在哪一步」。最终 **11/11 条主循环完整玩通**，无新增 P7 卡点；既有 mp5 体检的 9 partial + 2 frozen 维持原登记，本批只测不修。
+
+**门禁**：`gate:static` 全绿；`npm test` 1654/1654（+9 条旧 id 兼容用例）；并行验收 189/189（`/workspace/.tmp/b13d/acc1`，wall 303s）；回放 4/4；mp5 全量见 STATUS；loops 11/11。
+
