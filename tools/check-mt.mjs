@@ -197,7 +197,9 @@ if (UNIT) {
   ck('1693 未知任务回 null', F.mtTaskOne(tp, 'NOPE') === null);
 
   // ---- 抽奖 1695/1696/1699 ----
-  const dp = fresh([['I0120042', 100]]);
+  // P6-2：官方 1.0.486 把抽卡币从 I0120042 换成 I0120066，夹具改为按当前配置读币 id。
+  const drawCoin = mtPairsOf('MTPoolConstData', 'singleCall')[0]?.[0] || 'I0120066';
+  const dp = fresh([[drawCoin, 100]]);
   const d0 = F.mtDrawPayload(dp, '1');
   ck('1695 zhongJiangCount 覆盖全池', d0.zhongJiangCount.length === F.mtAwardRows('1').length);
   ck('1695 drawNum 初始 0', d0.drawNum === 0);
