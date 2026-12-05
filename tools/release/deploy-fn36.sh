@@ -10,8 +10,10 @@ HT_PORT="${HT_PORT:-9100}"
 FN36=/workspace/dgame-deploy/scripts/fn36_ssh.sh
 PY=python3
 
-echo "[0/6] patch m1001 newbie spawns"
-"$PY" "$REPO/tools/release/patch-m1001-spawns.py"
+# r357 Batch 15B：第 0 步 patch-m1001-spawns.py 已停用并从这里移除。
+# 15A 已查明「出生围殴致死」根因不是怪多（AGGRO_MAX_HOSTILE=2 + 减伤校准后 lv1 站 6 只怪 60 秒不掉血），
+# 该脚本是基于错误根因的规避；m1001 现按 35185a1 逻辑走官方点位（+ 出生点 7 格净空），
+# 不再改写 server/data/spawns.json。脚本文件保留备查，见 docs/STATUS.md 15A。
 
 echo "[1/6] prewarm cdnroot -> $TMP/cdnroot"
 "$PY" "$REPO/tools/release/prewarm-cdnroot.py" --src /workspace/.tmp/cdnroot --out "$TMP/cdnroot"

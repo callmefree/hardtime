@@ -253,3 +253,17 @@ REPLAY_LOG_DIR=/workspace/.tmp/replay bash tools/run-official-replay-all.sh
 4. **刷怪密度与构成**：录屏逐帧数怪 —— 72s 同屏 **3 只青毛幼狼**（TM1001004 目标 Mb1001001/Mb1001002）、82s 同屏 **6 只年长鼠人**（TM1001005 目标 Mb1001004），且**全是当前主线目标怪**、无随机杂怪。配表侧：m1001 的 `TuiJianGuaJiData` 六行各 1 点、任务怪 Mb1001001..6 全部命中，601 张表无「任务→刷怪数量」条件表 ⇒ 数量属运行时行为。修法（服务端）：`AOI_KEEP` 3→**5**（官方 3~6 的中位，仍受 `AGGRO_MAX_HOSTILE=2` 保护不围殴）；刷怪构成由「60% 概率掺 pool 杂怪」改为**有击杀任务时只刷目标怪**。实测新代码首登下发 6 只（`SPAWN m1001 6 monsters`）。**未发明协议号/官方数值**：5 与「只刷目标怪」都由录屏行为证据支撑，密度上限仍留可调 env。
 
 **版本差异**：录屏是 1.0.489，仓库客户端/配置是 1.0.486；本批只采用能在当前 1.0.486 表中逐字/逐行落地的部分（welcome/setskill 引导链、SkillData 圣骑士技能、任务怪点位），血压曲线以 1.0.489 新号实测为主要证据并明确标注。纯客户端表现（手指动画、对话框皮肤、底栏布局、功能预告/首充/冒险指南/稀有精英 UI、装备自动穿戴 toast）服务端无从知晓也不下发，不纳入服务端还原范围。
+
+## 15B Batch（r357）小记：15A 最终版上线 + 撤掉错误的削怪补丁
+
+**部署**：线上原跑 15A 中途 21:32 版本（早于 35185a1/bf0415e，`progress.ts` 仍是 `496 + l*62`）。先备份 `/vol2/hardtime-v01/backups/world-before-15B-20261206-004646.json`（md5 `8631c6ac…` 与备份时 world.json 相同），再按 `docs/playtest-5p.md` §1 部署 HEAD bf0415e。§1.4 实测：`config.ver=94730`、`config.94730.json` 两哈希、`chat_z.png=200`、`listening 0.0.0.0:9100` / `14 modules, 1095 handlers`、容器内 config 601 张、线上 `maxHp: 114 + l * 62`。
+
+**撤掉削怪补丁**：`deploy-fn36.sh` 删除第 0 步 `patch-m1001-spawns.py` 调用（脚本保留并在文件头标「已停用」）；m1001 恢复 35185a1 逻辑 = 官方 6 个点位 + 出生点 7 格净空，不再改写 `spawns.json`。隔离服（9350）首登实测 `SPAWN m1001 6 monsters`，tId 覆盖 Mb1001001..6。
+
+**隔离生存复测**：lv1 圣骑士站最近官方点位 (40,10) 60.1s，HP 176→145（累计 31 伤害，`NEWBIE_SHIELD=1`），`dead=false`，服务端无 `PLAYER DEAD` —— 旧「出生 2 秒被围殴致死」不再成立（6 个官方点位彼此相距 12~33 格，同屏最多 1~2 只）。
+
+**线上验收**（脚本客户端连 192.168.1.36:9100）：新建 lv1 圣骑士 `b15bnij4g` ⇒ `maxHp=176` / `maxMp=1000` / `lookPlot=2` / 快捷栏空（S2C_4 无 skillQuick 项，setskill 引导入口成立）/ 出生 m1001 (50,29) 且首登 6 只任务怪。原有账号 v01 / v09 / p1 均能登录且角色在（v01hero lv2 / 闫天寿 lv1 / 天使宜年 lv4）。测试号账号 `b15bchecknij4g`、角色 `b15bnij4g` **保留未删**（用户睡觉，避免停服改存档）。
+
+**APK**：21:30 的 6 个包（p1-lan + p1..p5）包内已含 Patch E（`__HT_GUIDE===!1` 1 处、旧锚点 0 处）与 Patch R（1 处）；35185a1/bf0415e 未改 `tools/release/` 与 client-hot ⇒ **无需重打**，仍在 `/workspace/.tmp/b15a/apk/`。
+
+**门禁**：`npm run gate:static` 绿；`npm test` 1678/1678；启动烟测 `listening`；CI 由本次 push 触发。
