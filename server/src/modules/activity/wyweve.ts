@@ -1,9 +1,7 @@
 // 万圣夜 WYWEve 活动（1.0.486 新增）C2S handler：2151/2152/2153/2154/2155/2156/2157/2158/
-// 2159/2161/2162/2163/2181。配置表 WYW*（WYWSignedData / WYWSignedAwardData / WYWPassData /
-// WYWGift1Data / WYWGift2Data / WYWExchangeData / WYWConstData）在 server/data/config 下**缺失**
-// （实测 585 张表 0 命中），activityOpenTimeData 也没有 wlkqianxi_huodong 行。因此本模块只做
-// 「协议 + 状态机」：所有奖励档位/礼包/兑换行的 id、数量、价格都是**本地设计值·非官方还原**，
-// 不发明官方奖励数值/物品 id；领取类一律不回官方奖励物品（无配置可发），只推进本地台账。
+// 2159/2161/2162/2163/2181。配置表 WYW*（12 张）已由 P6-2 从官方 1.0.486 包（94730）入库到
+// server/data/config，本模块的签到档位/累签/通行证/礼包/兑换/常量全部改读真表（verNum=1 一套）；
+// 领取类仍只推进本地台账、不写官方奖励物品（奖励发放路径不在本批范围，见 docs/STATUS.md）。
 //
 // 证据（client-486，每文件一行 System.register，offset 为字符下标）：
 //   WYWEveManager.ts
@@ -53,7 +51,7 @@
 //
 // 已知边界（写进汇报）：
 //   1) WYWSignedView/PassDlg/GiftDlg/ExchangeDlg 都用配置驱动的列表渲染（qianDaoData 等来自 WYW*），
-//      本地没有 WYW* ⇒ 客户端列表为空、界面看不到行；服务端帧本身字段自洽，配置补齐后即可显示。
+//      P6-2 入库后客户端列表可渲染；服务端帧按官方行 id/阈值下发。
 //   2) 通行证高级档没有充值通道（RechargeData 无 4190 档），status 恒 0，2154 it2=1 一律 -1。
 //   3) 年兽血量/击杀没有事件源 ⇒ nianshouHp 恒 100（与既有 746 口径一致）；2161 的 ranklist 用
 //      「自己一行」占位，真实排行应走 2164（客户端 WYWEveRankDlg 自行发 C2S_2164，不在本模块范围）。
@@ -62,49 +60,117 @@ import { type Ctx, type Handler, type PlayerRecord } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { viewPlayerOf } from '../../core/playerview.ts';
+import { configRows, configConst, cfgInt } from '../../core/configtable.ts';
 
 /* ------------------------------------------------------------------ *
- * 本地设计表（非官方还原）—— WYW* 配置缺失，全部数值/ID 都是本地设计值
+ * 官方 1.0.486 WYW* 配置表（P6-2：server/data/config 已入库 12 张）
+ *
+ * 表口径（client-486 WYWEveManager.ts @initCfg / WYWEveSignView.ts @initView）：
+ *  - 各表用 verNum 过滤当前活动版本；2181 的 it 即 WYWEveManager.openVerNum。
+ *    1.0.486 包里 verNum=1 是当前「万圣夜」一套（id 1..20 / 1001..1012 / 1..8），
+ *    verNum=0 是上一套（id 101..120 等），客户端 filter 掉，本模块也只读 verNum=1。
+ *  - WYWSignedData：id/day/item/verNum；WYWSignedAwardData：id/day/item/verNum（累签 need=day）。
+ *  - WYWPassData：id/type/conditionPara/rewards/superRewards/verNum（conditionPara=活跃度阈值）。
+ *  - WYWGift1Data / WYWGift2Data：id/currPrice/buyNum/.../verNum（currPrice=0 为免费档）。
+ *  - WYWExchangeData：id/currPrice/buyNum/awards/.../verNum（buyNum=-1 不限购）。
+ *  - WYWConstData：key/value（exChangeItemId / juanXianCost / buyHuoYueDu / killNianShowCount）。
+ * 表里查不到的字段保留本地兜底，并在 docs/STATUS.md 列名。
  * ------------------------------------------------------------------ */
 
-/** 每日签到档位数（本地设计值·非官方还原）。qdIndex 即第几天，配置行 id 用 "1".."7"。 */
-export const WYWEVE_SIGN_DAYS = 7;
+/** 当前活动版本号（2181 回包；WYW* 表 verNum 过滤条件）。 */
+export const WYWEVE_VER = 1;
 
-/** 累签档位（本地设计值·非官方还原）：id = 配置行 id（WYWSignedAwardData.id），need = 需要签到的天数。 */
-export const WYWEVE_LEIJI: ReadonlyArray<{ id: string; need: number }> = [
-  { id: '1', need: 3 },
-  { id: '2', need: 5 },
-  { id: '3', need: 7 },
-];
+/** 按 verNum 过滤当前活动版本的配置行（缺表时返回 []，走本地兜底）。 */
+function wywRows(name: string): Array<Record<string, string>> {
+  return configRows(name).filter((r) => cfgInt(r, 'verNum', WYWEVE_VER) === WYWEVE_VER);
+}
 
-/** 通行证档位阈值（本地设计值·非官方还原）：conditionPara 即解锁所需活跃度，档位 id = 下标 + 1。 */
-export const WYWEVE_PASS_TIERS: readonly number[] = [100, 200, 300, 400, 500, 600];
+export interface WywSignRow { id: string; day: number }
+export interface WywLeijiRow { id: string; need: number }
+export interface WywPassRow { id: string; need: number }
+export interface WywExchangeRow { id: string; price: number; limit: number }
+export interface WywGiftRow { id: string; price: number; buyNum: number }
 
-/** 兑换行（本地设计值·非官方还原）：price = 每个兑换币数（0 = 免费档），limit = 限购数（-1 不限）。 */
-export const WYWEVE_EXCHANGE_ROWS: ReadonlyArray<{ id: string; price: number; limit: number }> = [
-  { id: '1', price: 2, limit: -1 },
-  { id: '2', price: 5, limit: 1 },
-  { id: '3', price: 0, limit: 1 },
-];
+/** 每日签到档位（官方 WYWSignedData，verNum=1，20 天）。 */
+export const WYWEVE_SIGN_ROWS: WywSignRow[] = (() => {
+  const rows = wywRows('WYWSignedData')
+    .map((r) => ({ id: String(r.id ?? '').trim(), day: cfgInt(r, 'day', 0) }))
+    .filter((r) => r.id && r.day > 0)
+    .sort((a, b) => a.day - b.day);
+  return rows.length > 0 ? rows : [1, 2, 3, 4, 5, 6, 7].map((d) => ({ id: String(d), day: d }));
+})();
 
-/** 礼包页（0/1 对应 WYWGift1Data/WYWGift2Data，本地设计值·非官方还原）：price 为绑金单价。 */
-export const WYWEVE_GIFT_ROWS: Readonly<Record<number, ReadonlyArray<{ id: string; price: number; buyNum: number }>>> = {
-  0: [{ id: '1', price: 100, buyNum: 1 }, { id: '2', price: 100, buyNum: 1 }],
-  1: [{ id: '101', price: 100, buyNum: 1 }, { id: '102', price: 100, buyNum: 1 }],
-};
+/** 每日签到档位数（=官方表当前版本的 day 数；缺表兜底 7）。 */
+export const WYWEVE_SIGN_DAYS = WYWEVE_SIGN_ROWS.length;
 
-/** 兑换币道具（本地设计值·非官方还原）：客户端 WYWEveExchangeDlg.fuId 默认 I0120026（影魂）。 */
-export const WYWEVE_EXCHANGE_ITEM = 'I0120026';
-/** 捐献道具（本地设计值·非官方还原）：客户端 WYWConstData.juanXianCost 缺失，沿用活动道具 I0120025。 */
-export const WYWEVE_DONATE_ITEM = 'I0120025';
-/** 买活跃度单价（本地设计值·非官方还原）：1 点 = 5 绑金（其它活动 buyHuoYueDu 同口径 5）。 */
-export const WYWEVE_POINT_GOLD = 5;
-/** 每日可进入年兽副本次数（本地设计值·非官方还原）：客户端 WYWConstData.killNianShowCount。 */
-export const WYWEVE_ENTER_MAX = 3;
-/** 每日兑换上限（本地设计值·非官方还原）：客户端 WYWConstData.banzhounianTodayMax 习惯值 100。 */
+/** 累签档位（官方 WYWSignedAwardData，need=表里的 day）。 */
+export const WYWEVE_LEIJI: ReadonlyArray<WywLeijiRow> = (() => {
+  const rows = wywRows('WYWSignedAwardData')
+    .map((r) => ({ id: String(r.id ?? '').trim(), need: cfgInt(r, 'day', 0) }))
+    .filter((r) => r.id && r.need > 0)
+    .sort((a, b) => a.need - b.need);
+  return rows.length > 0 ? rows : [
+    { id: '1', need: 3 },
+    { id: '2', need: 5 },
+    { id: '3', need: 7 },
+  ];
+})();
+
+/** 通行证档位（官方 WYWPassData：id 1001..1012 为配置行 id，conditionPara 为活跃度阈值）。 */
+export const WYWEVE_PASS_ROWS: WywPassRow[] = (() => {
+  const rows = wywRows('WYWPassData')
+    .map((r) => ({ id: String(r.id ?? '').trim(), need: cfgInt(r, 'conditionPara', 0) }))
+    .filter((r) => r.id && r.need > 0)
+    .sort((a, b) => a.need - b.need);
+  return rows.length > 0 ? rows : [100, 200, 300, 400, 500, 600].map((need, i) => ({ id: String(i + 1), need }));
+})();
+
+/** 通行证阈值列表（兼容旧导出；顺序同 WYWEVE_PASS_ROWS）。 */
+export const WYWEVE_PASS_TIERS: readonly number[] = WYWEVE_PASS_ROWS.map((r) => r.need);
+
+/** 兑换行（官方 WYWExchangeData：currPrice=每件兑换币，buyNum=-1 不限购）。 */
+export const WYWEVE_EXCHANGE_ROWS: ReadonlyArray<WywExchangeRow> = (() => {
+  const rows = wywRows('WYWExchangeData')
+    .map((r) => ({ id: String(r.id ?? '').trim(), price: cfgInt(r, 'currPrice', 0), limit: cfgInt(r, 'buyNum', 0) }))
+    .filter((r) => r.id);
+  return rows.length > 0 ? rows : [
+    { id: '1', price: 2, limit: -1 },
+    { id: '2', price: 5, limit: 1 },
+    { id: '3', price: 0, limit: 1 },
+  ];
+})();
+
+/** 礼包页（0/1 对应 WYWGift1Data/WYWGift2Data；price=currPrice，buyNum=-1 不限购）。 */
+export const WYWEVE_GIFT_ROWS: Readonly<Record<number, ReadonlyArray<WywGiftRow>>> = (() => {
+  const read = (name: string): WywGiftRow[] => wywRows(name)
+    .map((r) => ({ id: String(r.id ?? '').trim(), price: cfgInt(r, 'currPrice', 0), buyNum: cfgInt(r, 'buyNum', 0) }))
+    .filter((r) => r.id);
+  const g1 = read('WYWGift1Data');
+  const g2 = read('WYWGift2Data');
+  return {
+    0: g1.length > 0 ? g1 : [{ id: '1', price: 100, buyNum: 1 }, { id: '2', price: 100, buyNum: 1 }],
+    1: g2.length > 0 ? g2 : [{ id: '101', price: 100, buyNum: 1 }, { id: '102', price: 100, buyNum: 1 }],
+  };
+})();
+
+/** 兑币道具（官方 WYWConstData.exChangeItemId）。 */
+export const WYWEVE_EXCHANGE_ITEM = configConst('WYWConstData', 'exChangeItemId') || 'I0120026';
+/** 捐献道具（官方 WYWConstData.juanXianCost 第一段；表内为 I0120073,1）。 */
+export const WYWEVE_DONATE_ITEM = (configConst('WYWConstData', 'juanXianCost').split(',')[0] ?? '').trim() || 'I0120025';
+/** 买活跃度单价（官方 WYWConstData.buyHuoYueDu 第一段，1.0.486 = 2）。 */
+export const WYWEVE_POINT_GOLD = (() => {
+  const n = Number((configConst('WYWConstData', 'buyHuoYueDu').split(',')[0] ?? '').trim());
+  return Number.isFinite(n) && n > 0 ? n : 5;
+})();
+/** 每日可进入年兽副本次数（官方 WYWConstData.killNianShowCount，1.0.486 = 1）。 */
+export const WYWEVE_ENTER_MAX = (() => {
+  const n = Number(configConst('WYWConstData', 'killNianShowCount'));
+  return Number.isFinite(n) && n >= 0 ? n : 3;
+})();
+/** 每日兑换上限（WYWConstData 没有 banzhounianTodayMax ⇒ 本地设计值·非官方还原，STATUS 列名）。 */
 export const WYWEVE_TODAY_MAX = 100;
 
-/** 活动结束时间兜底（本地设计值·非官方还原）：activityOpenTimeData 无 wlkqianxi_huodong 行时 = now+7d。 */
+/** 活动结束时间兜底（本地设计值·非官方还原）：activityOpenTimeData 的 wlkqianxi_huodong 未随本批换表，仍 now+7d。 */
 const WINDOW_MS = 7 * 86400e3;
 
 /* ------------------------------------------------------------------ *
@@ -188,6 +254,7 @@ export function wyweveEndMs(now = Date.now()): number {
 
 /** 每日签到的可领日：已签天数 + 1（即 awards 里唯一 state=2 的那一行）。 */
 function nextSignDay(st: WyweveState): number {
+  if (WYWEVE_SIGN_DAYS <= 0) return 0;
   return Math.min(WYWEVE_SIGN_DAYS, st.signed.length + 1);
 }
 
@@ -201,11 +268,9 @@ function leijiState(st: WyweveState, row: { id: string; need: number }): number 
 export function wyweveQdPayload(p: PlayerRecord | null | undefined, now = Date.now()) {
   const st = p ? wyweveStateOf(p, now) : null;
   const next = st ? nextSignDay(st) : 1;
-  const awards = Array.from({ length: WYWEVE_SIGN_DAYS }, (_, i) => {
-    const day = i + 1;
-    const id = String(day);
-    const state = st ? (st.signed.includes(id) ? 3 : day === next ? 2 : 1) : day === 1 ? 2 : 1;
-    return { qdIndex: day, state };
+  const awards = WYWEVE_SIGN_ROWS.map((row, i) => {
+    const state = st ? (st.signed.includes(row.id) ? 3 : row.day === next ? 2 : 1) : i === 0 ? 2 : 1;
+    return { qdIndex: row.day, state };
   });
   const leiJiAwards = WYWEVE_LEIJI.map((row) => ({ id: row.id, state: st ? leijiState(st, row) : 1 }));
   return {
@@ -223,10 +288,10 @@ export function wyweveQdPayload(p: PlayerRecord | null | undefined, now = Date.n
 export function wyweveSignDaily(p: PlayerRecord, idRaw: unknown, now = Date.now()): { ok: boolean; strs: string[] } {
   const st = wyweveStateOf(p, now);
   const id = String(idRaw ?? '');
-  const day = intOf(id, 0);
-  if (day < 1 || day > WYWEVE_SIGN_DAYS) return { ok: false, strs: [] };
+  const row = WYWEVE_SIGN_ROWS.find((r) => r.id === id);
+  if (!row) return { ok: false, strs: [] };
   if (st.signed.includes(id)) return { ok: false, strs: [] };
-  if (day !== nextSignDay(st)) return { ok: false, strs: [] };
+  if (row.day !== nextSignDay(st)) return { ok: false, strs: [] };
   st.signed.push(id);
   return { ok: true, strs: [id] };
 }
@@ -255,10 +320,10 @@ function passClaimKey(track: number, id: number): string {
 export function wywevePassPayload(p: PlayerRecord | null | undefined, now = Date.now()) {
   const st = p ? wyweveStateOf(p, now) : null;
   const count = st ? st.vit : 0;
-  const list = WYWEVE_PASS_TIERS.map((need, i) => {
-    const id = i + 1;
+  const list = WYWEVE_PASS_ROWS.map((row) => {
+    const id = Number(row.id);
     const claimed = st ? st.pass[passClaimKey(0, id)] === 1 : false;
-    return { it1: id, it2: claimed ? 2 : count >= need ? 1 : 0, it3: 0 };
+    return { it1: id, it2: claimed ? 2 : count >= row.need ? 1 : 0, it3: 0 };
   });
   return { status: 0, type: 1, count, list };
 }
@@ -270,12 +335,12 @@ export function wywevePassClaim(p: PlayerRecord | null | undefined, trackRaw: un
   if (track !== 0) return { ok: false, strs: [] };
   const st = wyweveStateOf(p, now);
   const strs: string[] = [];
-  WYWEVE_PASS_TIERS.forEach((need, i) => {
-    const id = i + 1;
-    if (st.vit < need) return;
+  WYWEVE_PASS_ROWS.forEach((row) => {
+    const id = Number(row.id);
+    if (st.vit < row.need) return;
     if (st.pass[passClaimKey(0, id)] === 1) return;
     st.pass[passClaimKey(0, id)] = 1;
-    strs.push(String(id));
+    strs.push(row.id);
   });
   return { ok: strs.length > 0, strs };
 }
@@ -332,7 +397,8 @@ export function wyweveGiftBuy(
   if (!row) return { ok: false, reason: 'no-gift', count: 0, cost: 0 };
   const st = wyweveStateOf(p, now);
   const bought = Math.max(0, intOf(st.gift[id], 0));
-  if (bought >= row.buyNum) return { ok: false, reason: 'limit', count: bought, cost: 0 };
+  // buyNum=-1 = 不限购（官方 WYWGift2Data 多行为 -1，客户端只比 buyNum > 已买次数）。
+  if (row.buyNum >= 0 && bought >= row.buyNum) return { ok: false, reason: 'limit', count: bought, cost: 0 };
   const cost = Math.max(0, row.price);
   const gold = Math.max(0, intOf(p.gold, 0));
   if (gold < cost) return { ok: false, reason: 'gold', count: bought, cost };
@@ -649,8 +715,8 @@ const handlers: Record<number, Handler> = {
 
   // 2181 活动版本号：IntMsg{it} -> WYWEveManager.openVerNum（客户端按配置 verNum 过滤列表）
   2181: (_d, ctx, uuid) => {
-    // 本地无 WYW* 配置 ⇒ 版本号只能给 0（客户端静态默认值），属本地设计值·非官方还原。
-    ctx.send(2181, { it: 0 }, 0, uuid);
+    // 官方 1.0.486 当前活动版本 = 1（WYW* 表 verNum=1 一套；客户端按该号过滤列表）。
+    ctx.send(2181, { it: WYWEVE_VER }, 0, uuid);
   },
 };
 

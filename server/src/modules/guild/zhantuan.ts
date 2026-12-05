@@ -22,6 +22,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { viewPlayerOf } from '../../core/playerview.ts';
+import { configRows, configConst, cfgInt } from '../../core/configtable.ts';
 import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
@@ -244,32 +245,101 @@ export function ztClaimTask(p: PlayerRecord, taskIdRaw: string, now = Date.now()
 //  - ZTZhuanChangView.ts onLoad：C2S_1570 IdMsg{str:null}；reset 用 C2S_2193 IdMsg{str:""}。
 //  - ZhanTuanTalentDlgUI.ts：C2S_2191 Id2Msg{str1:类型,str2:天赋id} 升级（客户端 onTalentUpgrade 本地 lv+1）。
 //
-// 诚实边界：官方 ZhanTuanChallengeData / ZhanTuanLichengBeiData / ZhanTuanZhuanChangData /
-// ZhanTuanConstantData 在 server/data/config 里都没有（只有 Attr/Data/Reward 三张），所以任务 id、
-// 目标进度、天赋上限全部是「本地设计值·非官方还原」；客户端没有配置行时 list 渲染会早退，
-// 服务端只保证协议字段与状态机（可领/已领、防重复领）自洽。
+// 配置：P6-2 起官方 ZhanTuanChallengeData / ZhanTuanLichengBeiData / ZhanTuanZhuanChangData /
+// ZhanTuanConstantData 4 张已入库 server/data/config，任务 id/目标值/天赋上限改读真表；
+// 进度来源（ztProgressOf = 等级×2）与点数扣减仍缺运行时账本，属本地设计值·非官方还原（STATUS 列名）。
 // ---------------------------------------------------------------------------
 
-/** 挑战类型（client-486/ZhanTuanManager.ts 的默认 _challentTypes，ConstantData 缺表时的兜底值） */
-export const ZT_CHALLENGE_TYPES = ['z1000', 'z1001', 'z1002'];
-/** 转场（天赋）类型（同上，默认 _talentTypes） */
-export const ZT_TALENT_TYPES = ['s1000', 's1001', 's1002'];
-/** 天赋单条上限（本地设计值；官方 maxLv 在缺表中） */
-export const ZT_TALENT_MAX_LV = 5;
+/* ------------------------------------------------------------------ *
+ * 官方 1.0.486 ZhanTuan* 配置表（P6-2：server/data/config 已入库 4 张）
+ *
+ * 表口径（client-486 ZhanTuanManager.ts）：
+ *  - ZhanTuanConstantData：key/value。challengeType=z1000;z1001;z1002、zhuanchangType=s1000;s1001;s1002、
+ *    accountPointMax/usePointMax/changePointRate/resetConsume/resetCD（后四项本轮未接点数账本）。
+ *  - ZhanTuanChallengeData：id/type/title/des/condition/conditionPars/reward；
+ *    客户端用 getData(表, payload.id) 反查标题/奖励，并在 1567 的 list[0].it2 里显示目标值。
+ *    目标值取 conditionPars 第 2 段（F_EquipLvVocation 的装备等级 / F_CopyMapSuccByDmjVerAll 的层数 /
+ *    F_CopyMapSuccByLeader 的通过次数 1），见 ZTChallengeView.renderProgress。
+ *  - ZhanTuanLichengBeiData：id/des/condition/conditionPars/reward；目标值 = conditionPars[0]。
+ *  - ZhanTuanZhuanChangData：realId/id/lv/ascription/preTelent/preTelentLv/needPoint/maxLv/...
+ *    天赋 id = id（如 zc1000），类型 = ascription（s1000）；maxLv 用官方行。
+ * 表里查不到的字段（进度来源、点数扣减、成就条件运行时判定）仍按本地设计，见 docs/STATUS.md。
+ * ------------------------------------------------------------------ */
 
-/** 本地设计挑战任务：每类型 2 条，目标进度 10 / 20（inferred） */
-export const ZT_CHALLENGE_TASKS: Record<string, Array<{ id: string; target: number }>> = {
-  z1000: [{ id: 'zt-z1000-1', target: 10 }, { id: 'zt-z1000-2', target: 20 }],
-  z1001: [{ id: 'zt-z1001-1', target: 10 }, { id: 'zt-z1001-2', target: 20 }],
-  z1002: [{ id: 'zt-z1002-1', target: 10 }, { id: 'zt-z1002-2', target: 20 }],
-};
+function ztSplit(raw: string): string[] {
+  return (raw || '').split(';').map((s) => s.trim()).filter((s) => s.length > 0);
+}
 
-/** 本地设计历程碑任务：3 条，目标 10 / 20 / 30（inferred） */
-export const ZT_LICHENG_TASKS: Array<{ id: string; target: number }> = [
-  { id: 'zt-lc-1', target: 10 },
-  { id: 'zt-lc-2', target: 20 },
-  { id: 'zt-lc-3', target: 30 },
-];
+/** 挑战类型（官方 ZhanTuanConstantData.challengeType；缺表兜底默认三型）。 */
+export const ZT_CHALLENGE_TYPES: string[] = ztSplit(configConst('ZhanTuanConstantData', 'challengeType'));
+if (ZT_CHALLENGE_TYPES.length === 0) ZT_CHALLENGE_TYPES.push('z1000', 'z1001', 'z1002');
+
+/** 转场（天赋）类型（官方 ZhanTuanConstantData.zhuanchangType；缺表兜底默认三型）。 */
+export const ZT_TALENT_TYPES: string[] = ztSplit(configConst('ZhanTuanConstantData', 'zhuanchangType'));
+if (ZT_TALENT_TYPES.length === 0) ZT_TALENT_TYPES.push('s1000', 's1001', 's1002');
+
+/** 挑战目标值：conditionPars 第 2 段（官方三种 condition 都以第 2 段为可比较目标）。 */
+function ztChallengeTarget(parsRaw: string): number {
+  const parts = (parsRaw || '').split(',');
+  const n = Number((parts[1] ?? '').trim());
+  return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 1;
+}
+
+export interface ZtTaskCfg { id: string; target: number }
+
+/** 官方传承挑战任务（按 type 分组；缺表回空，调用方按空列表返回）。 */
+export const ZT_CHALLENGE_TASKS: Record<string, ZtTaskCfg[]> = (() => {
+  const out: Record<string, ZtTaskCfg[]> = {};
+  for (const r of configRows('ZhanTuanChallengeData')) {
+    const type = String(r.type ?? '').trim();
+    const id = String(r.id ?? '').trim();
+    if (!type || !id) continue;
+    (out[type] ??= []).push({ id, target: ztChallengeTarget(r.conditionPars) });
+  }
+  return out;
+})();
+
+/** 官方历程碑任务（id/目标；按表顺序）。 */
+export const ZT_LICHENG_TASKS: ZtTaskCfg[] = (() => {
+  const out: ZtTaskCfg[] = [];
+  for (const r of configRows('ZhanTuanLichengBeiData')) {
+    const id = String(r.id ?? '').trim();
+    if (!id) continue;
+    const n = Number((String(r.conditionPars ?? '').split(',')[0] ?? '').trim());
+    out.push({ id, target: Number.isFinite(n) && n > 0 ? Math.trunc(n) : 1 });
+  }
+  return out;
+})();
+
+export interface ZtTalentCfg {
+  id: string;
+  type: string;
+  maxLv: number;
+  needPoint: number;
+  preTelent: string;
+  preTelentLv: number;
+}
+
+/** 官方转场天赋（同一 id 的 lv 行合并；maxLv = 表内 maxLv）。 */
+export const ZT_TALENT_ROWS: ZtTalentCfg[] = (() => {
+  const map = new Map<string, ZtTalentCfg>();
+  for (const r of configRows('ZhanTuanZhuanChangData')) {
+    const id = String(r.id ?? '').trim();
+    const type = String(r.ascription ?? '').trim();
+    if (!id || !type) continue;
+    const maxLv = cfgInt(r, 'maxLv', 0);
+    const needPoint = cfgInt(r, 'needPoint', 0);
+    const preTelent = String(r.preTelent ?? '').trim();
+    const preTelentLv = cfgInt(r, 'preTelentLv', 0);
+    const key = type + ':' + id;
+    const old = map.get(key);
+    if (!old || maxLv > old.maxLv) map.set(key, { id, type, maxLv: maxLv > 0 ? maxLv : 5, needPoint, preTelent, preTelentLv });
+  }
+  return [...map.values()];
+})();
+
+/** 天赋单条上限（兼容旧导出；官方逐条 maxLv 见 ZT_TALENT_ROWS）。 */
+export const ZT_TALENT_MAX_LV = ZT_TALENT_ROWS.reduce((m, r) => Math.max(m, r.maxLv), 5);
 
 /** 本地设计进度：等级 × 2（缺配置下唯一稳定、可测试的进度源） */
 export function ztProgressOf(p: PlayerRecord): number {
@@ -359,16 +429,19 @@ export function ztTalentPayload(p: PlayerRecord) {
   };
 }
 
-/** C2S_2191：升级转场天赋（本地设计：上限 ZT_TALENT_MAX_LV，不扣点数——官方点数表缺表） */
+/** C2S_2191：升级转场天赋。上限/前置取官方 ZhanTuanZhuanChangData；点数扣减仍缺账本（本地设计）。 */
 export function ztUpgradeTalent(p: PlayerRecord, type: string, talentId: string): boolean {
   if (!ZT_TALENT_TYPES.includes(type)) return false;
   const id = talentId.trim();
   if (!id) return false;
+  const cfg = ZT_TALENT_ROWS.find((r) => r.type === type && r.id === id);
+  if (!cfg) return false;
   const st = ztStateOf(p);
   if (!st.talents) st.talents = {};
   const key = type + ':' + id;
   const lv = Number(st.talents[key] ?? 0);
-  if (lv >= ZT_TALENT_MAX_LV) return false;
+  if (lv >= cfg.maxLv) return false;
+  if (cfg.preTelent && Number(st.talents[type + ':' + cfg.preTelent] ?? 0) < cfg.preTelentLv) return false;
   st.talents[key] = lv + 1;
   return true;
 }

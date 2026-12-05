@@ -10,11 +10,13 @@
 //   WYWEveExchangeDlg.ts @5130 showPanelData 读 ydcount/ydAllcount/huodongdata；@4844/@1391 发 2159（只判 code）；
 //   WYWEveRuQinDlg.ts @4512 donate 是百分比；@5917 remainingTime 毫秒；@7691 发 2162（只判 code）；@7482 发 2163。
 //
-// 说明：WYW* 配置表在 server/data/config 下不存在，因此本测试断言的是「帧字段/状态机」，不核对官方奖励物品。
+// 说明：P6-2 起 WYW* 12 张官方表已入库 server/data/config；本测试既断言协议字段/状态机，
+// 也用 configRows 读表证明模块常量确实来自官方 1.0.486 表（不是本地设计值）。
 import './_env.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HAS_DATA, makeCtx, makeDeps, makePlayer } from './_harness.mjs';
+import { configRows, configConst } from '../../server/src/core/configtable.ts';
 
 const { resolveHandler } = HAS_DATA ? await import('../../server/src/core/router.ts') : { resolveHandler: () => null };
 const mod = HAS_DATA ? await import('../../server/src/modules/activity/wyweve.ts') : null;
@@ -54,6 +56,20 @@ const player = (extra = {}) => makePlayer(extra);
 const frameOf = (frames, id) => frames.filter((f) => f.id === id);
 const okFrame = (frames, id) => frames.find((f) => f.id === id && f.code === 0);
 const int = (v) => Number.isInteger(v);
+
+test('配置来源：WYWEVE_* 常量逐项等于官方 1.0.486 WYW* 表（verNum=1）', { skip: !HAS_DATA && 'no server/data' }, () => {
+  const rows = (n) => configRows(n).filter((r) => Number(r.verNum) === 1);
+  assert.equal(mod.WYWEVE_VER, 1, '2181 回包 / 表过滤版本 = 1');
+  assert.deepEqual(mod.WYWEVE_SIGN_ROWS, rows('WYWSignedData').map((r) => ({ id: r.id, day: Number(r.day) })).sort((a, b) => a.day - b.day), '签到档位来自 WYWSignedData');
+  assert.deepEqual(mod.WYWEVE_LEIJI, rows('WYWSignedAwardData').map((r) => ({ id: r.id, need: Number(r.day) })).sort((a, b) => a.need - b.need), '累签档位来自 WYWSignedAwardData');
+  assert.deepEqual(mod.WYWEVE_PASS_ROWS, rows('WYWPassData').map((r) => ({ id: r.id, need: Number(r.conditionPara) })).sort((a, b) => a.need - b.need), '通行证档位来自 WYWPassData');
+  assert.deepEqual(mod.WYWEVE_EXCHANGE_ROWS, rows('WYWExchangeData').map((r) => ({ id: r.id, price: Number(r.currPrice), limit: Number(r.buyNum) })), '兑换行来自 WYWExchangeData');
+  assert.equal(mod.WYWEVE_EXCHANGE_ITEM, configConst('WYWConstData', 'exChangeItemId'), '兑币道具来自 WYWConstData');
+  assert.equal(mod.WYWEVE_DONATE_ITEM, configConst('WYWConstData', 'juanXianCost').split(',')[0], '捐献道具来自 WYWConstData');
+  assert.equal(mod.WYWEVE_ENTER_MAX, Number(configConst('WYWConstData', 'killNianShowCount')), '年兽次数来自 WYWConstData');
+  assert.equal(mod.WYWEVE_SIGN_DAYS, 20, '官方 1.0.486 签到 20 天');
+  assert.equal(mod.WYWEVE_ENTER_MAX, 1, '官方 1.0.486 killNianShowCount=1');
+});
 
 test('2151 签到面板：QDInfo 的 awards/leiJiAwards 非空且 state 用 TBSignState（2=可领）', { skip: !HAS_DATA && 'no server/data' }, () => {
   const p = player();
@@ -127,13 +143,13 @@ test('2154 通行证领取：高级档一律拒绝；普通档达标后可领且
   h(2154)({ it1: -1, it2: 0 }, ctx, 4);
   const ok = frames.find((f) => f.id === 2154 && f.code === 0);
   assert.ok(ok, '200 活跃度可领 100/200 两档');
-  assert.deepEqual(ok.body.strs, ['1', '2']);
+  assert.deepEqual(ok.body.strs, ['1001', '1002']);
   const n = frames.length;
   h(2154)({ it1: -1, it2: 0 }, ctx, 5);
   assert.equal(frames[n].code, -1, '已领完不得重复领');
 });
 
-test('2155 买活跃度：绑金不足回 -1 且不扣钱；够钱扣 5/点并回最新 FundInfo', { skip: !HAS_DATA && 'no server/data' }, () => {
+test('2155 买活跃度：绑金不足回 -1 且不扣钱；够钱扣官方 2/点并回最新 FundInfo', { skip: !HAS_DATA && 'no server/data' }, () => {
   const p = player({ gold: 0 });
   const { ctx, frames } = makeCtx(p);
   const before = calls.length;
@@ -147,7 +163,7 @@ test('2155 买活跃度：绑金不足回 -1 且不扣钱；够钱扣 5/点并�
   h(2155)({ it: 100 }, ctx, 2);
   const ok = frames.find((f) => f.id === 2155 && f.code === 0);
   assert.ok(ok, '够钱应成功');
-  assert.equal(p.gold, 500, '100 点 × 5 绑金');
+  assert.equal(p.gold, 800, '100 点 × 官方 buyHuoYueDu=2');
   assert.equal(ok.body.count, 100, 'FundInfo.count = 新活跃度');
   assert.equal(ok.body.list[0].it2, 1, '第 1 档变为可领');
 });
@@ -167,19 +183,20 @@ test('2156 礼包页：list 每行 {string strValue, int intValue}，非法页�
 });
 
 test('2157 买礼包：未拥有 / 已买满拒绝，成功扣钱并回已买次数', { skip: !HAS_DATA && 'no server/data' }, () => {
-  const gid = mod.WYWEVE_GIFT_ROWS[0][0].id;
-  const p = player({ gold: 100 });
+  const gift = mod.WYWEVE_GIFT_ROWS[1].find((r) => r.price > 0 && r.buyNum === 1);
+  const gid = gift.id;
+  const p = player({ gold: gift.price });
   const { ctx, frames } = makeCtx(p);
   h(2157)({ intValue: 0, strValue: 'not-exist' }, ctx, 1);
   assert.equal(frames.find((f) => f.id === 2157).code, -1, '未拥有的礼包不得购买');
-  assert.equal(p.gold, 100, '拒绝时不扣钱');
-  h(2157)({ intValue: 0, strValue: gid }, ctx, 2);
+  assert.equal(p.gold, gift.price, '拒绝时不扣钱');
+  h(2157)({ intValue: 1, strValue: gid }, ctx, 2);
   const ok = frames.find((f) => f.id === 2157 && f.code === 0);
   assert.ok(ok, '拥有的礼包可买');
   assert.equal(ok.body.it, 1, '已买次数 1');
-  assert.equal(p.gold, 0, '扣 100 绑金');
+  assert.equal(p.gold, 0, '扣官方 currPrice');
   const n = frames.length;
-  h(2157)({ intValue: 0, strValue: gid }, ctx, 3);
+  h(2157)({ intValue: 1, strValue: gid }, ctx, 3);
   assert.equal(frames[n].code, -1, '买满 buyNum 后拒绝');
   assert.equal(p.wyweve.gift[gid], 1);
 });
@@ -199,8 +216,8 @@ test('2158 兑换面板：huodongdata 非空、ydAllcount = 兑换币余额', { 
 
 test('2159 兑换：表里没有 resp 类型 ⇒ 只回空 ack，成功后 ydcount 增加', { skip: !HAS_DATA && 'no server/data' }, () => {
   const coin = mod.WYWEVE_EXCHANGE_ITEM;
-  const row = mod.WYWEVE_EXCHANGE_ROWS.find((r) => r.price > 0 && r.limit > 0);
-  const p = player({ items: [{ uuid: 'u1', tempId: coin, count: 100, bag: 0, slot: 0 }] });
+  const row = mod.WYWEVE_EXCHANGE_ROWS.find((r) => r.price > 0 && r.limit > 100);
+  const p = player({ items: [{ uuid: 'u1', tempId: coin, count: 1000, bag: 0, slot: 0 }] });
   const { ctx, frames } = makeCtx(p);
   h(2159)({ intValue: 1, strValue: row.id }, ctx, 9);
   const fs9 = frameOf(frames, 2159);
@@ -208,7 +225,7 @@ test('2159 兑换：表里没有 resp 类型 ⇒ 只回空 ack，成功后 ydcou
   assert.equal(fs9[0].via, 'ack', '没有 resp 类型 ⇒ 空 ack（客户端 sendMsgCallBack 只看 code）');
   assert.equal(fs9[0].body, null);
   assert.equal(fs9[0].code, 0);
-  assert.equal(p.items[0].count, 100 - row.price, '按 currPrice 扣兑换币');
+  assert.equal(p.items[0].count, 1000 - row.price, '按 currPrice 扣兑换币');
   assert.equal(p.wyweve.exchange[row.id], 1);
   assert.equal(p.wyweve.exToday, 1);
 });
@@ -261,11 +278,11 @@ test('2163 捐献：扣道具并回最新百分比；道具不足/已满拒绝�
   assert.equal(p.wyweve.donate, 5);
 });
 
-test('2181 活动版本号：IntMsg{it} 回整数（配置缺失 ⇒ 本地设计 0）', { skip: !HAS_DATA && 'no server/data' }, () => {
+test('2181 活动版本号：IntMsg{it} 回官方当前版本 1', { skip: !HAS_DATA && 'no server/data' }, () => {
   const p = player();
   const { ctx, frames } = makeCtx(p);
   h(2181)(null, ctx, 1);
   const body = okFrame(frames, 2181)?.body;
   assert.ok(body && int(body.it));
-  assert.equal(body.it, 0);
+  assert.equal(body.it, 1);
 });
