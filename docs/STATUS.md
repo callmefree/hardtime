@@ -286,3 +286,15 @@ REPLAY_LOG_DIR=/workspace/.tmp/replay bash tools/run-official-replay-all.sh
 **APK**：21:30 的 6 个包（p1-lan + p1..p5）包内已含 Patch E（`__HT_GUIDE===!1` 1 处、旧锚点 0 处）与 Patch R（1 处）；35185a1/bf0415e 未改 `tools/release/` 与 client-hot ⇒ **无需重打**，仍在 `/workspace/.tmp/b15a/apk/`。
 
 **门禁**：`npm run gate:static` 绿；`npm test` 1678/1678；启动烟测 `listening`；CI 由本次 push 触发。
+
+## 15D Batch（r358）小记：15C（HEAD a6ce9bb）上线 hardtime-v01
+
+**部署**：先备份 `/vol2/hardtime-v01/backups/world-before-15D-20261206-024715.json`（md5 `a54a1083…`，与备份时 world.json 相同），再按 `docs/playtest-5p.md` §1 跑 `tools/release/deploy-fn36.sh`（脚本已无 m1001 削怪步骤）⇒ `DEPLOY_OK http://192.168.1.36:9100`。
+
+**§1.4 逐条核对**：`config.ver=94730`；`config.94730.json` 两哈希 `config/config=955c9618…`、`config/config1=233384f4…`；`chat_z.png=200`；日志 `14 modules, 1095 handlers` + `listening 0.0.0.0:9100`；容器内 `server/data/config` **601** 张。线上源码已含 15C：`progress.ts` 的 `maxHp: 114 + l * 62` 与 `equipHpOf`、`mzstat.vocationSkillUnlocks`、`index.ts` 的 `docmd` 刷怪。
+
+**线上实测**（脚本客户端连 192.168.1.36:9100）：账号 v01 / v09 / p1 均 S2C_1+S2C_3 code=0 且角色在（v01hero lv2 maxHp 238 / 闫天寿 lv1 176 / 天使宜年 lv4 362，蓝球恒 1000）；测试号 `b15bchecknij4g` 原有角色 `b15bnij4g` lv1 176 正常。新建 lv1 圣骑士 **`b15darnmum`**（id `pmxarnmusjp`，race1/voc6）：`maxHp=176` / `maxMp=1000` / 出生 m1001 (50,29) / `lookPlot=2` / **快捷栏空**（S2C_4 无 skillQuick 项）/ 技能列表 `60000,60001,10000`（按 `SkillData.roleLv` 只含 lv1 学会项，未提前带 60002 神圣祝福）。测试号与角色保留未删。
+
+**APK**：`a1dc192..a6ce9bb` 的 16 个改动文件全在 `server/src`、`test/`、`tools/loops|mp5`、`docs/`，**未触碰** `tools/release/`、`client-hot/`、`client-js/`、`proto/`、`server/data/config` ⇒ 打包输入无变化，**6 个包无需重打**；已 `md5sum -c` 校验 15B 的 6 个包全部 OK，按 a+r 归档到 `/workspace/.tmp/b15d/apk/`（含 MD5SUMS.txt 与各包 json）。
+
+**收尾**：本机无残留 node 探针进程，fn36 上只有容器自身的 `server/src/index.ts`；`git status` 干净。日志与探针在 `/workspace/.tmp/b15d/`。
