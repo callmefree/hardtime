@@ -768,7 +768,9 @@ function tuoguanKillReport(ctx: Ctx, tId: string, expGain: number, money: number
 
 function fubenRewards(mapId: string): { exp: number; money: number; rewards: { tId: string; count: number }[] } {
   try {
-    const raw = JSON.parse(readFileSync(new URL('../data/fuben.json', import.meta.url).pathname, 'utf8'));
+    // r349 Batch 11C P6：模块在 modules/combat_scene/（下沉两层），相对路径必须 ../../（AGENTS §2.10）。
+    // 原 '../data' 解析到不存在的 server/src/modules/data/ ⇒ 永远走兜底 50/200/I0050001x3（11A s5 ⑧c）。
+    const raw = JSON.parse(readFileSync(new URL('../../data/fuben.json', import.meta.url).pathname, 'utf8'));
     const row = raw?.[mapId];
     if (row) return { exp: Number(row.exp ?? 0), money: Number(row.money ?? 0), rewards: Array.isArray(row.rewards) ? row.rewards : [] };
   } catch { /* 表缺失时走兜底 */ }
