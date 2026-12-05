@@ -1166,9 +1166,9 @@ Stage 0 结果记录：
 | 系统 | 文件 | 号 | commit |
 | --- | --- | --- | --- |
 | 战团·传承挑战/历程碑/转场天赋 | `server/src/modules/guild/zhantuan.ts` + `guild/index.ts` | 1567 / 1568 / 1569 / 1570 / 2191 / 2192 / 2193 | `13875df` |
-| 万圣夜活动面板 | `server/src/modules/activity/wyweve.ts` | 2151 / 2152 / 2153 / 2154 / 2155 / 2156 / 2157 / 2158 / 2159 / 2161 / 2162 / 2163 / 2181 | 见 22.19.6 |
-| 万圣夜入侵/伙伴镜像 | `server/src/modules/activity/wywecombat.ts` | 2164 / 2166 / 2167 / 2168 / 2169 / 2170 | 同上 |
-| 暗阴 NPC + 表内保留号 | `server/src/modules/misc/anyin.ts` | 2178 / 2179 / 1217 / 1218 | 同上 |
+| 万圣夜活动面板 | `server/src/modules/activity/wyweve.ts` | 2151 / 2152 / 2153 / 2154 / 2155 / 2156 / 2157 / 2158 / 2159 / 2161 / 2162 / 2163 / 2181 | `448ab9e` |
+| 万圣夜入侵/伙伴镜像 | `server/src/modules/activity/wywecombat.ts` | 2164 / 2166 / 2167 / 2168 / 2169 / 2170 | `448ab9e` |
+| 暗阴 NPC + 表内保留号 | `server/src/modules/misc/anyin.ts` | 2178 / 2179 / 1217 / 1218 | `448ab9e` |
 
 - 证据全部来自 `/workspace/.tmp/r274/client-486`（1.0.486 单行 System.register，文件头按字符 offset 标注）；
   关键字段语义：`QDInfo.awards[].state` 用 TBSignState(0–3)、`2152` 的 `IntStrs.id` 是表选择器(0 日签/1 累签)、
