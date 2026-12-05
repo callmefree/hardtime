@@ -4,10 +4,11 @@
 // 迁移纪律：处理器体逐字搬运（共享能力经 register 注入、沿用原符号名），逻辑/数值/发包顺序未动。
 // 依赖方向：modules -> core <- index；本文件不 import index.ts，共享能力由 registerTask(deps) 注入。
 import { type Ctx, type Handler } from '../../core/types.ts';
-import type { PlayerRecord, TaskState } from '../../core/store.ts';
+import type { ItemRecord, PlayerRecord, TaskState } from '../../core/store.ts';
 import { firstFreeSlot } from '../../core/bagslot.ts';
 import { applyExp, attrsOf } from '../../core/progress.ts';
 import { isEquipId, getEquip } from '../shared/equip/equips.ts';
+import { rollEquipInstance } from '../../core/equiprandom.ts';
 import { strenBonus } from '../shared/equip/strengthen.ts';
 import { wvItemsResp } from '../shared/combat/worldview.ts';
 import { taskEnvOf } from '../shared/task/taskenv.ts';
@@ -134,25 +135,37 @@ function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
         pushBag0(ctx, tempId, count);
         granted.push({ tempId, count });
       } else if (isEquipId(tempId)) {
-        // 装备进「装备包」（维度 4），带 mainAttr 让客户端能算属性
+        // 装备进「装备包」（维度 4），带 mainAttr/specificAttr/appAttr 让客户端能算属性。
+        // r358 Batch 15C：random=1 的装备（全部新兵/任务装，EquipData.mainAttr 为空）以前只发空 mainAttr，
+        //   isRandomAttr 却是 1 ⇒ 客户端显示「随机装备」但没有任何词条、穿上也不涨属性；
+        //   而掉落路径（core/drops.ts）早就用 rollEquipInstance 掷真值（官服 lv9 实例 29~51 战力标定）。
+        //   这里改成与掉落同一个掷点器（等级取玩家等级，与掉落取怪等级同口径）。
         const bag = 4;
         const uuid = `eq-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
         const slot = firstFreeSlot(p.items, bag);
-        p.items.push({ uuid, tempId, count, bag, slot });
         const info = getEquip(tempId);
+        const rolled = info?.random === 1 ? rollEquipInstance(tempId, p.lv, uuid) : null;
+        const rec: ItemRecord = {
+          uuid, tempId, count, bag, slot,
+          ...(rolled ? { itemLv: rolled.itemLv, random: rolled.random } : {}),
+        };
+        p.items.push(rec);
         ctx.send(10, {
           addList: [{
             tempId, uuid, count, createTime: String(Date.now()),
             currIndexX: bag, currIndexY: slot, tarIndexX: bag, tarIndexY: slot,
             isBind: 1, isLock: 0,
-            itemLv: info?.needLv || 1, zhanli: info?.zhanli || 0,
-      isRandomAttr: 1,
-            mainAttr: info?.mainAttr ?? [],
+            itemLv: rolled?.itemLv ?? info?.needLv ?? 1,
+            zhanli: rolled?.random.zhanli ?? info?.zhanli ?? 0,
+            isRandomAttr: info?.random ? 1 : 0,
+            mainAttr: rolled?.random.mainAttr ?? info?.mainAttr ?? [],
+            specificAttr: rolled?.random.specificAttr ?? info?.specificAttr ?? [],
+            appAttr: rolled?.random.appAttr ?? info?.appAttr ?? [],
           }],
           delList: [], uptList: [], operate: 1,
         }, 0, 0);
         granted.push({ tempId, count });
-        ctx.log(`GRANT EQUIP ${tempId} ${info?.name ?? '?'} -> bag4#${slot}`);
+        ctx.log(`GRANT EQUIP ${tempId} ${info?.name ?? '?'} -> bag4#${slot} random=${rolled ? (rolled.random.mainAttr.length + rolled.random.specificAttr.length + rolled.random.appAttr.length) + ' attrs lv' + rolled.itemLv : 'no'}`);
       } else if (tempId === '10010') {
         rewardExp += count; // 经验：函数结尾统一 applyExp
       } else if (tempId === '10011' || tempId === '10002') {
