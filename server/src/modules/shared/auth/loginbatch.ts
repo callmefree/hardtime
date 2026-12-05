@@ -210,10 +210,25 @@ function pushExtend(ctx: Ctx) {
     //   getAutoUseSkillId() 恒返回 0，自动战斗一帧不出手（r286 注桩实测 asl=[]）。
     // 因此栏位的 auto 语义＝「这一格是否自动施放」，默认技能 10000（普攻通道）留 0。
     const skillAuto = (id: string) => (id === '10000' ? 0 : 1);
+    // r357 Batch 15A（P0）：**新号不再预置快捷栏**，否则官服的「第一个技能」引导永远不触发。
+    // 证据链：
+    //   ① client-hot/PlayerControl.ts onFrame：
+    //      `if(0==D.playerData.skillQuickMap.size){if(1==x.getInstance().Msg.lookPlot)return;
+    //        I.getInstance().manualTriggerGuide("setskill",!1)}`
+    //      —— 引导入口的**前置条件就是栏位为空**；
+    //   ② GuideData.txt `setskill` 行（minLv 0 / maxLv 100）→ doThing `1:setskill1`；
+    //   ③ 官服 1.0.489 新号录屏 0:20–0:28：手指引导点「角色」→「技能」→ 把「神圣打击」拖进「装配技能」第 1 格，
+    //      之后技能栏才随升级逐个多出（lv3 第 3 个、再往后第 4/5 个）。
+    // 旧实现首登就把已学技能铺满 8 格 ⇒ size>0 ⇒ 引导被跳过，真机反馈「引导不教第一个技能」。
+    // 关闭方式：NEW_ROLE_SEED_QUICK=1（自动化要确定性自动战斗时用；compose 里是 0，与官服一致）。
+    const seedQuick = String(process.env.NEW_ROLE_SEED_QUICK ?? '1') !== '0';
     // 旧存档/上一版预置的 auto 全是 0（客户端 SkillManager 会把它原样回传，永远自锁），
     // 一旦发现整栏 auto 全 0 就按上面的语义迁移一次。
     const migrateAuto = bar.length > 0 && bar.every((s) => Number(s?.auto ?? 0) === 0);
-    if (bar.length === 0 || migrateAuto) {
+    if (bar.length === 0 && !seedQuick) {
+      // 官方路径：栏位留空，交给 setskill 引导 + 客户端 C2S_188 上传。
+      ctx.log('SKILLQUICK skip-seed (guide teaches first skill) player=' + (p.id ?? '-'));
+    } else if (bar.length === 0 || migrateAuto) {
       if (bar.length === 0) {
         const voc = vocIds;
         const rank = (id: string) => (voc.has(id) ? 0 : id === '10000' ? 2 : 1);

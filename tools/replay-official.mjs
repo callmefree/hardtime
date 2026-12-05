@@ -36,8 +36,9 @@ const EQUIP = (arg('equip', '') || '').split(',').map((s) => s.trim()).filter(Bo
 // --seed-drops 1（默认开）时，在钉位/等级/装备复原之后用 GM addDrop 把官服 18 帧公告的掉落物按原
 // uuid/坐标灌进我方世界，否则拾取链（21 移除 / 10 入包 / 15 货币 / 33 提示）整段对不出来。
 const SEED_DROPS = arg('seed-drops', '1') !== '0';
-// r310 血蓝上限复原：官服 lv16 实测 maxHp=1488 / maxMp=1000（lv17 → 1550/1000）。我方成长公式给 400/200
-//（官方曲线缺样本，不拿单点猜公式），回放用 GM setstat 钉到官服真值，否则怪物伤害/死亡密度全对不上。
+// r310 血蓝上限复原：官服 lv16 实测 maxHp=1488 / maxMp=1000（lv17 → 1550/1000）。
+// 我方 statsOf 只给**基础** 1106/1168（62·lv+114，官服新号录屏 lv1=176 坐实）；同套装备贡献 382，
+// 回放用 GM setstat 钉到官服真值，否则怪物伤害/死亡密度全对不上。
 const statSegs = (arg('stats', '') || '').split(';').map((seg) => seg.split(',').map((x) => Number(x.trim())).filter((n) => n > 0)).filter((a) => a.length);
 // r311 自适应目标选择：怪死即换活怪目标（模拟官服客户端行为，不再向已死 targetId 连续空放）。
 const AUTO_TARGET = arg('auto-target', '1') !== '0';

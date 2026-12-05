@@ -78,10 +78,11 @@ const flat = (c) => `${c.minAtk}/${c.maxAtk}/${c.defense}/${c.eqAtkMin}/${c.eqAt
 function unitBaseline() {
   const s = P.statsOf(16);
   // r357 Batch 15A：按官服 20261124-s1 的 lv16/lv17 两点线性标定（见 progress.ts 文件头）。
-  // 1488/1550 → maxHp=496+62*16；1000 平段 → maxMp；418/423 减去装备 257 → defense=161/166；
+  // 官方 lv16/17 总血 1488/1550，同套装备贡献恒定 382（见 progress.ts 推导）⇒ 基础 1106/1168 = 62*lv+114；
+  // 1000 平段 → maxMp；418/423 减去装备 257 → defense=161/166；
   // minAtk 58 减去武器 53 → attack=5。旧基线 400/200/55/17 是「按手感自拟」，不再成立。
-  ck('statsOf(16) = 1488/1000/5/10/161（官服 lv16 标定）',
-    s.maxHp === 1488 && s.maxMp === 1000 && s.attack === 5 && s.attackMax === 10 && s.defense === 161, JSON.stringify(s));
+  ck('statsOf(16) = 1106/1000/5/10/161（官服 lv16 标定：1488 减同套装备 382）',
+    s.maxHp === 1106 && s.maxMp === 1000 && s.attack === 5 && s.attackMax === 10 && s.defense === 161, JSON.stringify(s));
 
   // 官服 8 件夹具：表 mainAttr 全空（4088 行 random=1 皆空），实例真值写在夹具的 ItemRecord.mainAttr 里。
   // r357 D1 解禁：官服实例攻击已参与，武器 53/80 + 基础 5/10 = 58/90（S2C_3 实测 1/3）。

@@ -27,11 +27,21 @@ services:
       GM_ACCS: "${GM_ACCS:-}"
       # D3：留空=局域网自由建号；非空=仅放行白名单 accId
       ALLOW_ACC: "${ALLOW_ACC:-}"
-      # r357 Batch 15A：新号默认播官服开场剧情（S2C_3.lookPlot=1 → PlotMainUI）。
-      # 旧值 "1" 是 v0.1 为了自动化跳过用的；真机反馈「登录没有官服的新手剧情」即由此而来。
-      # 回放/验收脚本会在自己起服时显式设 NEW_ROLE_SKIP_PLOT=1（check-v01-guards.mjs），不受此处影响。
-      NEW_ROLE_SKIP_PLOT: "0"
+      # r357 Batch 15A：新号**不播** PlotMainUI 过场，与官服一致。
+      # 证据（2026-12-05 官服 1.0.489 圣骑士新号录屏 + 三段官服录像通用 wire 解码）：
+      #   ① 录屏开场是引导对话「勇士，你来的正是时候!邪恶的魔物…」，逐字命中 GuideData2.txt 的 welcome1 行，
+      #      不是 PoltData 10000「远古时代，泰坦铸就了这个世界的山河血脉」过场；
+      #   ② 官服三段抓包里**所有** S2C_3（19 帧）field19(lookPlot) 都是 2（已看完），不是 1；
+      #      客户端 `1 != 2` ⇒ 直接进 MainUI，再走 GuideData 的 welcome 链。
+      #   ③ GuideData.txt:27 `welcome` 行：trigger=1:1#1（TaskStatus 事件）、checkGroup 首个任务 TM1001002、
+      #      doThing=1:welcome1 ⇒ 开场对话是**引导系统**的产物，把它掐掉才是真机「没有新手剧情」的根因。
+      # 因此保留跳过：lookPlot=2 让客户端别进 PlotMainUI；真正的开场由 Patch E 放行后的 welcome 引导承担。
+      NEW_ROLE_SKIP_PLOT: "1"
       NEW_ROLE_STARTER_KIT: "1"
+      # r357 Batch 15A：新号**不预置快捷技能栏** ⇒ 客户端 PlayerControl.onFrame 的
+      # `0==skillQuickMap.size` 成立 ⇒ 触发 setskill 引导，教会第一个技能（官服 1.0.489 录屏 0:20–0:28）。
+      # 设 1 可恢复旧行为（自动化要确定性自动战斗时用）。
+      NEW_ROLE_SEED_QUICK: "0"
       NEWBIE_SHIELD: "1"
       # 验收/离线：禁止回源官方 CDN，缺资源直接 404（S2 实现）
       RES_PROXY_NO_UPSTREAM: "1"

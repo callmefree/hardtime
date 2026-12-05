@@ -2005,7 +2005,10 @@ function aoiTopUp(ctx: Ctx): number {
   }
   while (need > 0) {
     // 任务目标怪优先：否则 AOI 里全是 spawns.json 的杂怪，任务永远打不到
-    const tId = questTids.length && Math.random() < 0.6
+    // r357 Batch 15A：官服录屏里同屏的怪**全是当前主线目标怪**（72s 三只青毛幼狼 / 82s 六只年长鼠人），
+    //   没有随机杂怪混入。旧实现按 60% 概率掺 pool 里的非任务怪，任务区因此看着杂。
+    //   改为：只要有进行中的击杀任务目标，就只刷目标怪；没有任务时才退回全池。
+    const tId = questTids.length
       ? questTids[Math.floor(Math.random() * questTids.length)]
       : pool[Math.floor(Math.random() * pool.length)];
     const def = getMonster(tId)!;

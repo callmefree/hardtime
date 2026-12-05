@@ -242,3 +242,14 @@ REPLAY_LOG_DIR=/workspace/.tmp/replay bash tools/run-official-replay-all.sh
 **门禁**：`npm run gate:static` 全绿；`npm test` 全绿（新增 `test/unit/b15a.test.mjs` 13 条）；`npm run loops` **11/11**；`bash tools/acceptance.sh` **189/189**；`tools/run-official-replay-all.sh` **4/4**。
 
 **已知缺口（诚实登记）**：①4 段官服录像 `C2S_2`（创角）全为 0 帧 ⇒「官服创角后到底推什么」无直接证据，lv1 属性是 lv16/17 两点线性外推，标 **inferred**；②官服切角色帧序列无样本（`C2S/S2C_39` 全 0）；③「刷怪随主线任务变化」无配表依据，不实现。
+
+### 15A 补录（2026-12-05，官服 1.0.489 新号圣骑士录屏复核）
+
+用户补充 `/workspace/.tmp/b15a-ref/official-paladin-001.mp4`（720×1280，224s，md5 b109ded9ed7a59bc2fad3b325826a14d）作为第 1/2/3/5 条的官服实际表现基准。逐帧复核后**更正两条先前推断**：
+
+1. **开场不是过场动画**：录屏开场黑屏对话框「勇士，你来的正是时候!邪恶的魔物在这片土地横行肆虐…」逐字命中 `GuideData2.txt` 的 `welcome1`；`GuideData.txt:27` 的 `welcome` 行 `trigger=1:1#1 / checkGroup 首任务 TM1001002 / doThing=1:welcome1`。官服三段抓包里所有 S2C_3（19 帧）`lookPlot=2`，客户端 `LoadingUI.ts` 的 `1!=lookPlot` 成立 ⇒ 进 `MainUI` 而非 `PlotMainUI`。因此 `NEW_ROLE_SKIP_PLOT` 回滚为 `"1"`，**不播** PoltData 10000「远古时代」过场；真正的开场是 Patch E 放行后的 welcome 引导链（welcome1→welcome2→firsttask1..3→firstskill1..7）。
+2. **第一个技能引导的前置条件是空快捷栏**：`client-hot/PlayerControl.ts:onFrame` 的 `if(0==D.playerData.skillQuickMap.size){if(1==lookPlot)return;manualTriggerGuide("setskill",!1)}`。录屏 0:20–0:28 手指点「角色」→「技能」→ 把「神圣打击」拖进「装配技能」第 1 格；之后随升级逐个多出技能。服务端首登预置 8 格会让入口永不成立，新增 `NEW_ROLE_SEED_QUICK=0`（compose 默认），仅老号 auto 迁移保留。
+3. **属性截距更正**：录屏角色名牌（`当前/上限`）逐级实测 lv1 176/176、lv2 243/243、lv3 313/313、lv4 386/386、lv5 460/460、lv6 649/649，蓝球恒 1000；与官服 1.0.486 抓包 lv16=1488 / lv17=1550 联立，解出 **maxHp = 62·lv + 114**。**八级全部闭合**：基础 176/238/300/362/424/486/1106/1168 加装备 0/5/13/24/36/163/382/382 逐级等于官服名牌（lv16/17 装备同为 382 —— 同一套 8 件，是截距最硬的证据；lv5 对话「生命：+62」亦独立佐证）。旧值 496+62l 从 lv16 单点反推、默认装备零生命，lv1 虚高到 558。实测新号 S2C_3：lv1 maxHp=176 / maxMp=1000 / defense=86。**读数口径更正**：红球大数字是当前血量（72s 帧红球 `93% 234` / 名牌 `234/251`），上限只认名牌，早先把红球 235 当 lv2 上限是错的（真值 243）。
+4. **刷怪密度与构成**：录屏逐帧数怪 —— 72s 同屏 **3 只青毛幼狼**（TM1001004 目标 Mb1001001/Mb1001002）、82s 同屏 **6 只年长鼠人**（TM1001005 目标 Mb1001004），且**全是当前主线目标怪**、无随机杂怪。配表侧：m1001 的 `TuiJianGuaJiData` 六行各 1 点、任务怪 Mb1001001..6 全部命中，601 张表无「任务→刷怪数量」条件表 ⇒ 数量属运行时行为。修法（服务端）：`AOI_KEEP` 3→**5**（官方 3~6 的中位，仍受 `AGGRO_MAX_HOSTILE=2` 保护不围殴）；刷怪构成由「60% 概率掺 pool 杂怪」改为**有击杀任务时只刷目标怪**。实测新代码首登下发 6 只（`SPAWN m1001 6 monsters`）。**未发明协议号/官方数值**：5 与「只刷目标怪」都由录屏行为证据支撑，密度上限仍留可调 env。
+
+**版本差异**：录屏是 1.0.489，仓库客户端/配置是 1.0.486；本批只采用能在当前 1.0.486 表中逐字/逐行落地的部分（welcome/setskill 引导链、SkillData 圣骑士技能、任务怪点位），血压曲线以 1.0.489 新号实测为主要证据并明确标注。纯客户端表现（手指动画、对话框皮肤、底栏布局、功能预告/首充/冒险指南/稀有精英 UI、装备自动穿戴 toast）服务端无从知晓也不下发，不纳入服务端还原范围。
