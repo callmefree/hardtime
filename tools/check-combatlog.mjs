@@ -18,6 +18,10 @@ if (UNIT) {
   const CL_ENTRY = sourceBySuffix('modules/shared/combat/combatlog.ts');
   if (!CL_ENTRY) { console.log('FAIL combatlog-unit file missing: modules/shared/combat/combatlog.ts'); process.exit(1); }
   const m = await import(pathToFileURL(CL_ENTRY.file).href);
+  // r357 Batch 15A：胜方收尾血量要跟 statsOf 曲线走，不再手抄旧本地公式。
+  const PG_ENTRY = sourceBySuffix('core/progress.ts');
+  if (!PG_ENTRY) { console.log('FAIL combatlog-unit file missing: core/progress.ts'); process.exit(1); }
+  const PG = await import(pathToFileURL(PG_ENTRY.file).href);
   const protobuf = (await import('protobufjs')).default;
   const root = protobuf.loadSync(new URL('../proto/hot/gamepb.proto', import.meta.url).pathname);
 
@@ -147,7 +151,7 @@ if (UNIT) {
   const lastOf = (id) => { const t = timeline(id); return t[t.length - 1]; };
   ck('res=1 时 group1 收尾有血、group2 收尾归零', Number(lastOf('p1').hp) > 0 && Number(lastOf('t1').hp) === 0);
   ck('败方末帧 state.intValue=1', lastOf('t1').state.intValue === 1 && lastOf('p1').state.intValue === 0);
-  ck('胜方收尾血量 = maxHp*45%', Number(lastOf('p1').hp) === Math.round(((100 + (30 - 1) * 20) * m.CL_WIN_HP_RATE) / 100));
+  ck('胜方收尾血量 = maxHp*45%', Number(lastOf('p1').hp) === Math.round((PG.statsOf(30).maxHp * m.CL_WIN_HP_RATE) / 100));
   const l2 = m.clCombatLogListOf(mkLog(2), { now: 1000000 });
   const last2 = (id) => { const e = l2.list.find((x) => x.playerId === id); return e.list[e.list.length - 1]; };
   ck('res=2 时 group2 胜', Number(last2('t1').hp) > 0 && Number(last2('p1').hp) === 0);

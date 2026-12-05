@@ -77,22 +77,26 @@ const flat = (c) => `${c.minAtk}/${c.maxAtk}/${c.defense}/${c.eqAtkMin}/${c.eqAt
 /* ══════════ 1) 基线钉死（r316 实测值，逐字段） ══════════ */
 function unitBaseline() {
   const s = P.statsOf(16);
-  ck('statsOf(16) = 400/200/55/17（基础曲线未动）',
-    s.maxHp === 400 && s.maxMp === 200 && s.attack === 55 && s.defense === 17, JSON.stringify(s));
+  // r357 Batch 15A：按官服 20261124-s1 的 lv16/lv17 两点线性标定（见 progress.ts 文件头）。
+  // 1488/1550 → maxHp=496+62*16；1000 平段 → maxMp；418/423 减去装备 257 → defense=161/166；
+  // minAtk 58 减去武器 53 → attack=5。旧基线 400/200/55/17 是「按手感自拟」，不再成立。
+  ck('statsOf(16) = 1488/1000/5/10/161（官服 lv16 标定）',
+    s.maxHp === 1488 && s.maxMp === 1000 && s.attack === 5 && s.attackMax === 10 && s.defense === 161, JSON.stringify(s));
 
   // 官服 8 件夹具：表 mainAttr 全空（4088 行 random=1 皆空），实例真值写在夹具的 ItemRecord.mainAttr 里。
-  // 攻击仍走设计兜底 66~77（D1=B 未接实例攻击）；防御按实例 5×35 + 2×41 = 257。
+  // r357 D1 解禁：官服实例攻击已参与，武器 53/80 + 基础 5/10 = 58/90（S2C_3 实测 1/3）。
+  // 防御按实例 5×35 + 2×41 = 257。
   const c = C.combatStatsOf(player(fixtureItems()));
-  ck('夹具 8 件：minAtk=66 / maxAtk=77（回放攻击口径不变）', c.minAtk === 66 && c.maxAtk === 77, flat(c));
-  ck('夹具 8 件：eqAtk 11~22 / eqDef=257（实例 5×35+2×41）/ equips=8',
-    c.eqAtkMin === 11 && c.eqAtkMax === 22 && c.eqDef === 257 && c.equips === 8, flat(c));
-  ck('夹具 8 件：无 override 时 defense = 17 + 257 = 274', c.defense === 274, flat(c));
+  ck('夹具 8 件：minAtk=58 / maxAtk=90（官服 lv16 真值）', c.minAtk === 58 && c.maxAtk === 90, flat(c));
+  ck('夹具 8 件：eqAtk 53~80 / eqDef=257（实例 5×35+2×41）/ equips=8',
+    c.eqAtkMin === 53 && c.eqAtkMax === 80 && c.eqDef === 257 && c.equips === 8, flat(c));
+  ck('夹具 8 件：无 override 时 defense = 161 + 257 = 418（官服 lv16 真值）', c.defense === 418, flat(c));
 
   // 回放安全性的根源：statOverride.defense 短路 base+eqDef（回放恒 418，故 parity 与装备防御无关）
   const co = C.combatStatsOf(player(fixtureItems(), { statOverride: { maxHp: 1488, maxMp: 1000, defense: 418 } }));
   ck('Override 418：defense=418 且 eqDef 仍 257（证明是短路，不是装备防御）',
     co.defense === 418 && co.eqDef === 257, flat(co));
-  ck('Override 418：攻击侧不受影响（66~77）', co.minAtk === 66 && co.maxAtk === 77, flat(co));
+  ck('Override 418：攻击侧不受影响（58~90）', co.minAtk === 58 && co.maxAtk === 90, flat(co));
 }
 
 /* ══════════ 2) 实例防御：两条来源都要进聚合 ══════════ */
@@ -113,14 +117,14 @@ function unitInstanceDefense() {
   }));
   const c2 = C.combatStatsOf(player(drop));
   ck('掉落实例（random.mainAttr 7×41）：eqDef = 287', c2.eqDef === 287, flat(c2));
-  ck('掉落实例：defense = 17 + 287 = 304', c2.defense === 304, flat(c2));
-  ck('掉落实例：武器实例 minAtk60/maxAtk90 未进攻击（仍兜底 12~24）',
-    c2.eqAtkMin === 12 && c2.eqAtkMax === 24 && c2.minAtk === 67 && c2.maxAtk === 79, flat(c2));
+  ck('掉落实例：defense = 161 + 287 = 448', c2.defense === 448, flat(c2));
+  ck('掉落实例：武器实例 minAtk60/maxAtk90 已按官服实例口径进攻击',
+    c2.eqAtkMin === 60 && c2.eqAtkMax === 90 && c2.minAtk === 65 && c2.maxAtk === 100, flat(c2));
 
   // 2c) 优先级：random.mainAttr 压过 ItemRecord.mainAttr（同一件两处都有值时以实例为准）
   const both = [{ uuid: 'b1', tempId: 'F02000008', count: 1, bag: 3, slot: 0, itemLv: 9, mainAttr: [{ strValue: 'defenseVal', strValue2: '35' }], random: { mainAttr: [{ strValue: 'defenseVal', strValue2: '41' }], specificAttr: [], appAttr: [] } }];
   const c3 = C.combatStatsOf(player(both));
-  ck('优先级：random.mainAttr(41) 压过 ItemRecord.mainAttr(35)', c3.eqDef === 41 && c3.defense === 58, flat(c3));
+  ck('优先级：random.mainAttr(41) 压过 ItemRecord.mainAttr(35)', c3.eqDef === 41 && c3.defense === 202, flat(c3));
 
   // 2d) 口径边界：specificAttr/appAttr 本轮**不参与**（D5 押后，官服 418 缺口 n=1 不做拟合）
   const withSpec = [{ uuid: 's1', tempId: 'F02000008', count: 1, bag: 3, slot: 0, itemLv: 9, random: { mainAttr: [{ strValue: 'defenseVal', strValue2: '41' }], specificAttr: [{ strValue: 'naiLiVal', strValue2: '21' }], appAttr: [{ strValue: 'quanNengVal', strValue2: '19' }], zhanli: 50 } }];
@@ -135,14 +139,14 @@ function unitCompat() {
     .map(({ itemLv, mainAttr, ...rest }) => rest);
   const c = C.combatStatsOf(player(old));
   // 兜底公式（老档全走它）：武器 2+lv+⌊q/2⌋ ~ 4+2lv+q；防具 1+lv+q。8 件 q=2/3、lv=1 ⇒ 攻击 4~8、eqDef 30
-  ck('老档八件（无 itemLv/mainAttr/random）：59~63 / eqDef 30 / defense 47（与 r316 逐字段相同）',
-    c.minAtk === 59 && c.maxAtk === 63 && c.eqDef === 30 && c.defense === 47, flat(c));
+  ck('老档八件（无 itemLv/mainAttr/random）：9~18 / eqDef 30 / defense 191（官服基础上 5/10/161）',
+    c.minAtk === 9 && c.maxAtk === 18 && c.eqDef === 30 && c.defense === 191, flat(c));
 
   // 固定属性行（632 行之一）：E00000001 表内 minAttackVal=7 / maxAttackVal=11，random≠1 ⇒ 仍按表
   const fixed = [{ uuid: 'f1', tempId: 'E00000001', count: 1, bag: 3, slot: 0 }];
   const cf = C.combatStatsOf(player(fixed));
-  ck('固定属性表行 E00000001（7/11）：minAtk=62 / maxAtk=66 / defense=17（仍按表，不走兜底）',
-    cf.minAtk === 62 && cf.maxAtk === 66 && cf.defense === 17 && cf.eqAtkMin === 7 && cf.eqAtkMax === 11, flat(cf));
+  ck('固定属性表行 E00000001（7/11）：minAtk=12 / maxAtk=21 / defense=161（仍按表，不走兜底）',
+    cf.minAtk === 12 && cf.maxAtk === 21 && cf.defense === 161 && cf.eqAtkMin === 7 && cf.eqAtkMax === 11, flat(cf));
 
   // 配置事实：4088 行 random=1 的 mainAttr 全为空 ⇒ 只读表永远是「无属性空壳」，本轮的实例链是唯一来源
   const lines = readFileSync(T('server/data/config/EquipsData.txt'), 'utf8').replace(/\r\n/g, '\n').split('\n');
