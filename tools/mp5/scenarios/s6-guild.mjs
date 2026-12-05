@@ -268,10 +268,12 @@ export async function run(env) {
     C[0].clear();
     const f273a = await C[0].sendWait(273, { str: GID }, () => true, 5000);
     const jx = Number(body(f233d)?.weekJXNum ?? -1);
-    add('⑥ 273 奖励门槛：weekJXNum(捐献次数) vs awardsCondition=7500', f273a && f273a.code !== 0 ? 'broken' : 'ok',
-      'S2C_273 code=' + String(f273a?.code) + '; 233 weekJXNum=' + jx + '（5 人各捐 1 次 = 5 次）vs GuildBossData.awardsCondition=7500; log=' + (logHit(/GUILD BOSS 273 reject week-jx .*/) || '-'));
+    // r349 Batch 11C P4：门槛口径 = 本周捐献次数（awardsCondition=10），5 人各捐 1 次 = 5 < 10 应被拒；
+    // 修复前 weekJXNum 读历史累计（永不重置）⇒ 第二周起门槛恒真，这里是「周界缺失」而非单位错。
+    add('⑥ 273 奖励门槛：本周捐献次数 5 < awardsCondition=10（周界口径）', f273a && f273a.code !== 0 ? 'ok' : 'broken',
+      'S2C_273 code=' + String(f273a?.code) + '; 233 weekJXNum=' + jx + '（本周 5 次）vs GuildBossData.awardsCondition=10; log=' + (logHit(/GUILD BOSS 273 reject week-jx .*/) || '-'));
 
-    await gm(C[0], 'gbJx,7500');
+    await gm(C[0], 'gbJx,10');
     C[0].clear();
     const f273b = await C[0].sendWait(273, { str: GID }, () => true, 6000);
     await sleep(400);

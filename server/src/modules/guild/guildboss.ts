@@ -50,6 +50,8 @@ import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from '../../core/store.ts';
 import { gbHarmFor } from './guildbossharm.ts';
 import { gmWeekOf } from './guildmine.ts';
+// r349 Batch 11C：273 门槛读本周捐献资金增量（guild.ts 的周台账）。
+import { weekDonateMoneyOf } from './guild.ts';
 
 export interface GbRow {
   id: string;
@@ -406,7 +408,8 @@ export function gbAward(p: PlayerRecord | null | undefined, mapIdRaw: unknown, n
   if (weekDmg < gbNeedDamage(row)) {
     return { ok: false, reason: 'not-enough-damage', cost: Math.max(0, gbNeedDamage(row) - weekDmg) };
   }
-  const weekJX = intOf(g.donate?.money, 0) + intOf(g.donate?.gold, 0);
+  // r349 Batch 11C：门槛 = **本周**捐献次数（awardsCondition=10/15）。原实现读历史累计 ⇒ 第二周起恒真。
+  const weekJX = weekDonateMoneyOf(g, now);
   if (weekJX < row.awardsCondition) {
     return { ok: false, reason: 'week-jx', cost: Math.max(0, row.awardsCondition - weekJX) };
   }
@@ -470,7 +473,8 @@ export function gbJx(p: PlayerRecord | null | undefined, n: unknown): number {
   const g = gbGuildOf(p);
   if (!g) return -1;
   const want = Math.max(0, intOf(n, 0));
-  g.donate = { money: want, gold: 0 };
+  // r349 Batch 11C：273 门槛改读本周捐献次数（guild.ts donateWeek），GM 脚手架同步置该台账。
+  g.donateWeek = { key: gmWeekOf(Date.now()).key, money: want };
   return want;
 }
 

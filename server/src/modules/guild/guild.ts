@@ -12,6 +12,8 @@
 import { readFileSync } from 'node:fs';
 import type { ItemRecord, PlayerRecord } from '../../core/store.ts';
 import { gsFamilyConst } from './guildskill.ts';
+// r349 Batch 11C：273 周资金增量台账的周键与帮派矿/公会 boss 同一套周历。
+import { gmWeekOf } from './guildmine.ts';
 
 export interface GuildMember {
   id: string;
@@ -42,6 +44,8 @@ export interface GuildState {
   applies?: { id: string; name: string; lv: number; zhanli: number; vocation: number; touxiang: string }[];
   /** 历史捐献次数（绑金 / 绑钻；240/258 的 moneyJXNum/goldJXNum 仍读它，保持老语义） */
   donate?: { money: number; gold: number };
+  /** r349 Batch 11C：本周捐献次数（273 awardsCondition=10/15 门槛口径，周键 gmWeekOf().key；money 字段名沿用历史结构） */
+  donateWeek?: { key: string; money: number };
   /** r318 Stage 2a：**当日**捐献次数台账（键 = Familydonateitem.id）。
    *  向后兼容：老 world.json 里没有这个字段 ⇒ 读时惰性按「今日 0 次」重建（不升版本号、不迁移老档）。 */
   donateDay?: { dayKey: string; counts: Record<string, number> };
@@ -105,9 +109,12 @@ export function guildInfoPayload(p: PlayerRecord) {
     otherCount: 0,
     guildId: g.id,
     list: g.applies ?? [],
-    moneyJXNum: g.donate?.money ?? 0,
-    goldJXNum: g.donate?.gold ?? 0,
-    weekJXNum: (g.donate?.money ?? 0) + (g.donate?.gold ?? 0),
+    // r349 Batch 11C：客户端 GuildManager.dealMsg_248 用 erveryJuanXianCount - moneyJXNum 判捐献红点 ⇒
+    // moneyJXNum/goldJXNum 是「今日已捐次数」（Familydonateitem 行 id 1/2 的当日计数），不是历史次数。
+    // weekJXNum 是「本周捐献次数」（273 门槛 awardsCondition=10/15，随 gmWeekOf 重置；原名沿用客户端字段）。
+    moneyJXNum: Number(donateDayOf(g, Date.now()).counts['1'] ?? 0),
+    goldJXNum: Number(donateDayOf(g, Date.now()).counts['2'] ?? 0),
+    weekJXNum: weekDonateMoneyOf(g, Date.now()),
   };
 }
 
@@ -205,6 +212,12 @@ export function guildDonate(p: PlayerRecord, typeRaw: unknown, now: number): Gui
   g.money = cap > 0 ? Math.min(cap, next) : next;
   g.donate ??= { money: 0, gold: 0 };
   if (currency === 'money') g.donate.money += 1; else g.donate.gold += 1;
+  // r349 Batch 11C：weekJXNum 语义修正为「**本周**捐献次数」（awardsCondition=10/15，GuildBossData 第 13 列）。
+  // 原实现累加的是历史总数（永不重置）⇒ 第二周起 273 门槛恒真（登记 11A 的「单位错」实为周界缺失）。
+  const wk = gmWeekOf(now);
+  g.donateWeek ??= { key: wk.key, money: 0 };
+  if (g.donateWeek.key !== wk.key) g.donateWeek = { key: wk.key, money: 0 };
+  g.donateWeek.money += 1;
   day.counts[String(row.id)] = used + 1;
   const me = g.members.find((m) => m.id === p.id);
   if (me) {
@@ -218,6 +231,13 @@ export function guildDonate(p: PlayerRecord, typeRaw: unknown, now: number): Gui
     gold: Number((p as unknown as Record<string, number>).gold ?? 0),
     gongXian: me?.gongXian ?? 0, guildMoney: g.money,
   };
+}
+
+/** r349 Batch 11C：本周公会捐献次数（273 awardsCondition 门槛）。老档无 donateWeek ⇒ 0（当周从 0 起算）。 */
+export function weekDonateMoneyOf(g: GuildState, now = Date.now()): number {
+  const wk = gmWeekOf(now).key;
+  const w = g.donateWeek;
+  return w && w.key === wk ? Number(w.money ?? 0) : 0;
 }
 
 export function addGuildLog(g: GuildState, eventId: string, params: string) {
