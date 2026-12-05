@@ -134,20 +134,42 @@ async function e2e() {
   const bSees = mons.some((m) => visibleMonsters(b).some((x) => String(x.id) === String(m.id)));
   ck('B 看到与 A 同一只怪（怪物表场景共享）', bSees);
 
-  const target = mons[0];
-  a.clear(); b.clear();
-  // A 打怪（一刀秒），B 应收到 S2C_111（旁观者帧）+ S2C_13（怪移动/受击步）
-  a.send(111, { skillId: '10004001', mapId: 'm1003', targetId: target.id, targetList: [target.id], dir: 0, selfX: target.x, selfY: -target.y });
-  await sleep(600);
-  const a111 = a.got.filter((x) => x.id === 111).some((x) => (x.d?.actors ?? []).some((ac) => String(ac.id) === String(target.id)));
-  const b111 = b.got.filter((x) => x.id === 111).some((x) => (x.d?.actors ?? []).some((ac) => String(ac.id) === String(target.id)));
-  ck('A 自己收到 S2C_111 击杀帧（施法者一帧）', a111);
+  // 掉落是概率事件，且这一刀不一定真的打死怪：12A 验收 acc3 实跑的失败日志就是
+  // S2C_111 回执 `hurt=0 attackResult=3 death=0`（3=DODGE，MonsterData 里 Mb1003001 的
+  // shanBi=0.02），整轮没有任何 S2C_18；另外共享服里目标可能已被前序探针打死、正在重生。
+  // 概率依据：server/data/drops.json 的 Mb1003001 物品池 19 项合计约 30.7%/杀
+  // （=(1-Π(1-chance))，12A 记录的「约 31%/杀」即此）；10002 绑金恒 1/杀（money=[1,1]），
+  // 所以只要真正击杀就必发 S2C_18。单杀断言因此会偶发红，改为最多 8 杀重试：
+  // 任一杀双方都收到 S2C_18 即通过。按物品池外推 8 杀全空的概率 ≈ (1-0.307)^8 ≈ 5.3%，
+  // 再叠加 2% 闪避/目标已死等情形也可忽略。断言本身不放宽：仍要求 A、B 双方都收到
+  // 带 itemList 的 18 帧。
+  const tried = new Set();
+  // 候选用进图时抓到的 mons 快照（visibleMonsters 读 a.got，而每轮都会 clear，不能用来取下一只）
+  const nextTarget = () => mons.find((m) => !tried.has(String(m.id)));
+  let target = mons[0];
+  let a111 = false, b111 = false, a18 = false, b18 = false, kills = 0;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    if (!target) target = nextTarget();
+    if (!target) break;
+    tried.add(String(target.id));
+    a.clear(); b.clear();
+    // A 打怪（一刀秒），B 应收到 S2C_111（旁观者帧）+ S2C_13（怪移动/受击步）
+    a.send(111, { skillId: '10004001', mapId: 'm1003', targetId: target.id, targetList: [target.id], dir: 0, selfX: target.x, selfY: -target.y });
+    await sleep(700);
+    kills++;
+    const ra = a.got.filter((x) => x.id === 111).some((x) => (x.d?.actors ?? []).some((ac) => String(ac.id) === String(target.id)));
+    const rb = b.got.filter((x) => x.id === 111).some((x) => (x.d?.actors ?? []).some((ac) => String(ac.id) === String(target.id)));
+    if (ra) a111 = true;
+    if (rb) b111 = true;
+    // 掉落帧双方可见（同场景共享 drops）：这一次击杀 A/B 都收到带 itemList 的 18 才算数
+    a18 = a.got.filter((x) => x.id === 18).some((x) => (x.d?.itemList ?? []).length > 0);
+    b18 = b.got.filter((x) => x.id === 18).some((x) => (x.d?.itemList ?? []).length > 0);
+    if (a18 && b18) break;
+    target = nextTarget();
+  }
+  ck('A 自己收到 S2C_111 击杀帧（施法者一帧）', a111, `kills=${kills}`);
   ck('B 收到 S2C_111 同场战斗帧（旁观扇出）', b111);
-
-  // 掉落帧双方可见（同场景共享 drops）
-  const a18 = a.got.filter((x) => x.id === 18).some((x) => (x.d?.itemList ?? []).length > 0);
-  const b18 = b.got.filter((x) => x.id === 18).some((x) => (x.d?.itemList ?? []).length > 0);
-  ck('掉落 S2C_18 双方可见（场景共享 drops）', a18 && b18, `A=${a18} B=${b18}`);
+  ck('掉落 S2C_18 双方可见（场景共享 drops）', a18 && b18, `kills=${kills} A=${a18} B=${b18}`);
   a.close(); b.close();
 }
 
