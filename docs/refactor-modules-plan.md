@@ -169,7 +169,7 @@
 - 职责：任务接取/提交/放弃、每日任务、新手引导链、主线自动接取、剧情战斗推进（1391/1393）、任务奖励发放。
 - 体量：32 handler / 477 行 + `grantReward(83) / acceptTaskCore(53) / autoAcceptMainlineTasks / pushProgressTasks / taskEnvOf / plot*` ≈324 行 → ≈830 行。
 - 依赖：`world`(19)、`send/push/ack`(28/4/26)、`grantReward`(1)、`enterMapAt`(2)。
-- 探针：`check-s4-task` 族（`run-s4-task-e2e.sh`）、`check-daily-task.mjs` / `run-daily-task-e2e.sh`、`check-hytask.mjs` / `check-hytask-e2e`、`check-plot.mjs`、`check-plot1395.mjs`、`check-xinshou.mjs`、`check-taskconditions.mjs`。
+- 探针：`check-s4-task` 族（`run-s4-task-e2e.sh`）、`check-daily-task.mjs` / `run-daily-task-e2e.sh`、`check-hytask.mjs`、`check-plot.mjs`、`check-plot1395.mjs`、`check-xinshou.mjs`、`check-taskconditions.mjs`。
 - 注意：`grantReward` 同时被 activity 用，先留在 index 由 deps 暴露；建议在 task 批次把它搬进 `task.ts` 后，activity 改调 deps（单独一个小 commit 验证）。
 
 ### 3.11 `modules/fuben_room.ts`（批次 4）
