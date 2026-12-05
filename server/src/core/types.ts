@@ -78,6 +78,8 @@ export interface Ctx {
   maxMp: number;
   /** 第 269 轮：state 类任务上次复核时间（aiStep 里 2 秒一次） */
   taskTickAt?: number;
+  /** r358 Batch 15C：上次按等级同步技能时的等级（变化才按 SkillData.roleLv 补学并推 S2C_193） */
+  skillLvAt?: number;
   /** r313：上次定期下发 S2C_531 活动红点时间 */
   redAt?: number;
   /**

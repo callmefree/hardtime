@@ -127,7 +127,7 @@ import { auctionPeers } from './modules/shop/auctionsync.ts';
 import { arenaRankBody, arenaRankOfficialBody, arenaRankPeers } from './modules/arena/arenarank.ts';
 import { rechainGuilds, sanitizeLegacyGuilds, registerGuild, findGuild, allGuilds, dropGuild, guildPeers, guildListBody, applyToGuild, cancelApply, approveIntoGuild, quitGuild } from './modules/guild/guildsync.ts';
 import { gsCreateGate, gsGradePayload, gsGradePlan, gsInviteAnswer, gsOneKeyPick, gsOneKeyThresholdOf, gsNameCheck, gsSkillKnown, gsSkillUpPayload, gsSkillUpgradePlan } from './modules/guild/guildskill.ts';
-import { setChallenge, takeChallenge, peekChallenge, pvpPreviewWin, resolveDuel, challengeLogFor, arenaStatusFor, shengyaFor, claimMilestone, claimShengya, buyChallenge, arenaRewardList, duelArchiveOf, pvpSignUp } from './modules/arena/arenapvp.ts';
+import { setChallenge, takeChallenge, peekChallenge, pvpPreviewWin, pvpScoreOf, resolveDuel, challengeLogFor, arenaStatusFor, shengyaFor, claimMilestone, claimShengya, buyChallenge, arenaRewardList, duelArchiveOf, pvpSignUp } from './modules/arena/arenapvp.ts';
 import {
   gwAccPayload, gwActivityPayload, gwAssignLane, gwAutoAllocate, gwBattleFieldPayload, gwBattleLogPayload,
   gwBoxPayload, gwChallenge, gwCombatLogListOf, gwCrossRankPayload, gwDatePayload, gwEmptyState, gwFightResultPayload,
@@ -148,7 +148,7 @@ import {
 } from './modules/shared/guild/mota.ts';
 import { motaHarmGuildRankPayload, motaHarmPlayerRankPayload } from './modules/guild/guildmotarank.ts';
 // 第 170 轮：木桩伤害统计 1080（MzHarmInfo，复用 fubenroom 的木桩队态）
-import { mzStatPayload, vocationSkillIds } from './modules/fuben_room/mzstat.ts';
+import { mzStatPayload, vocationSkillIds, vocationSkillUnlocks } from './modules/fuben_room/mzstat.ts';
 import { pmAlipayClub825, pmCrossLogin41, pmHwPaySign822, pmRechargeOrder474, pmSpringBigPrize739, pmWxClub775, pmWxSignature821 } from './modules/shared/recharge/paymisc.ts';
 import { RC_GIFT_VER, rcApply, rcClaimSlot, rcGiftBuy, rcGiftListPayload, rcSignClaim, rcSignPayload, rcStateOf, rcTotalClaim, rcTotalPayload } from './modules/shared/recharge/recharge.ts';
 // 第 145 轮：帮派 Boss 伤害榜/战报/详情（276 / 281，275 复用同一合成器）+ 活动小游戏与广告回执
@@ -774,7 +774,7 @@ function broadcastArenaRank(): void {
   if (!peers.length) return;
   // 第 277 轮：官服口径下 myRank/myScore/maxRank 恒 -1（官服三帧实测），body 与视角无关，
   // 所以 200 行 × ≈6.4KB 的 body 只构造/编码一次，再逐个连接发，避免 O(N²) 字节。
-  const body = arenaRankOfficialBody(world.allPlayers(), true);
+  const body = arenaRankOfficialBody(world.allPlayers(), true, pvpScoreOf);
   for (const c of peers) c.send(631, body, 0, 0);
   peers[0].log('ARENA RANK SYNC -> ' + peers.length + ' peer(s)');
 }
@@ -998,13 +998,23 @@ function rcLoginLedger(p: PlayerRecord): { slots: Record<string, number[]>; tbcS
  * 本仓库旧存档（含验收种子）只学过 10004「勇武挥击」（SkillData.vocation=1 的战士技能），
  * 法系角色既不能普攻、也没有本职业技能，自动战斗一帧不出手（r285 真机 60 秒零 C2S_111）。
  */
-function ensureVocationSkills(p: PlayerRecord): void {
+function ensureVocationSkills(p: PlayerRecord): string[] {
   if (!Array.isArray(p.skills)) p.skills = [];
   const have = new Set(p.skills.map((s) => String(s?.id ?? '')));
-  for (const id of vocationSkillIds(Number(p.vocation ?? 0))) {
-    if (!have.has(id)) {
-      p.skills.push({ id, lv: 1 });
-      have.add(id);
+  const added: string[] = [];
+  // r358 Batch 15C：学会集合按 SkillData.roleLv 与角色等级过滤。
+  //   旧实现只取「该职业 id 排序前 3」并不看等级 ⇒ 1 级圣骑士直接带上 2 级才学的神圣祝福，
+  //   之后升级又不会再补学（S2C_193 只在登录发一次），技能栏与官服录屏「随升级逐个多出」不符。
+  //   客户端没有任何「学技能」C2S（proto/hot/msgmap.json 的技能 req 只有 111/186/187），
+  //   学会集合完全由服务端 S2C_193 下发 ⇒ 门槛只能由服务端按表算。
+  const unlocks = vocationSkillUnlocks(Number(p.vocation ?? 0));
+  const lv = Math.max(1, Number(p.lv ?? 1));
+  for (const u of unlocks) {
+    if (u.roleLv > lv) continue;
+    if (!have.has(u.id)) {
+      p.skills.push({ id: u.id, lv: 1 });
+      have.add(u.id);
+      added.push(u.id);
     }
   }
   // 通用普通攻击行保留（客户端 defaultSkillId=1e4，法系虽不走普攻，但快捷栏/引导仍会读它）。
@@ -1015,6 +1025,7 @@ function ensureVocationSkills(p: PlayerRecord): void {
   // 老存档（被上一版 unshift 过的）会把 10000 排在队首，登录时挪到末尾一次，保证载荷顺序稳定。
   const at = p.skills.findIndex((s) => String(s?.id) === '10000');
   if (at >= 0 && at !== p.skills.length - 1) p.skills.push(p.skills.splice(at, 1)[0]);
+  return added;
 }
 
 /** 学会 1 级技能并把技能放进快捷栏。必须在 S2C_4 建好主界面之后推，否则 UI 读到的是空表。 */
@@ -1779,6 +1790,19 @@ function playerTick(ctx: Ctx) {
   if (now - (ctx.taskTickAt ?? 0) > 2000) {
     ctx.taskTickAt = now;
     refreshStateTasks(ctx, 'tick');
+  }
+  // r358 Batch 15C：技能按等级解锁（SkillData.roleLv）。
+  //   客户端没有「学技能」C2S（proto/hot/msgmap.json 技能 req 只有 111/186/187），学会集合只认 S2C_193；
+  //   旧实现只在登录补一次「前 3 个」技能，升级后永远不涨 ⇒ 官服录屏里「随升级逐个多出」在本服不可见。
+  //   这里只在等级变化时比对一次，补学后推 193（客户端 initSkillUp 注册新技能）。
+  if (ctx.skillLvAt !== p.lv) {
+    ctx.skillLvAt = p.lv;
+    const learned = ensureVocationSkills(p);
+    if (learned.length) {
+      world.save();
+      ctx.send(193, { skillList: loginSkillList(p) }, 0, 0);
+      ctx.log('SKILL LEARN lv=' + p.lv + ' n=' + learned.length + ' [' + learned.join(',') + '] ' + p.name);
+    }
   }
   // r310/r311 官服回蓝（20261124-s1 lv16 maxMp=1000，138 样本实测：每 ~1000ms 回 +75 = 7.5%/s）：
   //   官服战斗中也在回蓝，不依赖脱战状态；按游戏经过整秒数（dtMs * TIME_SCALE）步进结算。

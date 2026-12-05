@@ -7,7 +7,7 @@
 //   playerMsg（11 次）、isLook、equipList、cpEquipList、currEquipUse 各 1 次
 //   （OtherRoleEquipInfoUI 用 currEquipUse/weidu 在 equipList 与 cpEquipList 之间切换）。
 // 其余字段按「有值就发、没有就 0」补齐，避免客户端解引用 undefined。
-import { attrsOf, maxExpOf, statsOf } from './progress.ts';
+import { attrsOf, equipHpOf, maxExpOf, statsOf } from './progress.ts';
 import { getEquip } from '../modules/shared/equip/equips.ts';
 import { fgDefaultForge, fgScoreOf } from '../modules/blacksmith/forge.ts';
 import { P } from './proto-adapter.ts';
@@ -218,7 +218,8 @@ export function skillListOf(p: PlayerRecord) {
 /** 只读的 ExpResult：绝不调用 applyExp（那会改等级/经验存档）。 */
 function expViewOf(p: PlayerRecord) {
   const s = statsOf(p.lv);
-  return { leveled: false, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp: s.maxHp, maxMp: s.maxMp };
+  // r358 Batch 15C：他人视角的血上限同样要含装备 hpVal（与 applyExp 后的净 maxHp 一致）。
+  return { leveled: false, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp: s.maxHp + equipHpOf(p), maxMp: s.maxMp };
 }
 
 /**

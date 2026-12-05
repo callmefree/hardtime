@@ -7,6 +7,7 @@
  */
 import type { PlayerRecord } from './store.ts';
 import { talentPointsTotal } from '../modules/skill_talent/talent.ts';
+import { getEquip } from '../modules/shared/equip/equips.ts';
 
 /** 升到下一级需要的经验。 */
 export function maxExpOf(lv: number): number {
@@ -60,6 +61,43 @@ export function statsOf(lv: number) {
   };
 }
 
+/**
+ * r358 Batch 15C（P0）：已穿装备的 **hpVal** 合计（net_maxHp 的「+装备」部分）。
+ *
+ * 官方证据（新号录屏逐级名牌，/workspace/.tmp/b15a-ref/official-paladin-00{1,2,3}.mp4）：
+ *   lv1 176 = 62·1+114 + 0；lv2 251 = 238 + 13；lv3 327 = 300 + 27；lv4 386 = 362 + 24；
+ *   lv5 460 = 424 + 36（装备逐件换新，加成即装备 hpVal）。
+ * 本服旧实现只把基础值写进 net_maxHp(18)，装备 hpVal 只进「战力/面板」不进血上限
+ * ⇒ 穿戴后血条上限比官服低 13~382。这里补上；回放夹具用 statOverride 钉死总值的路径不受影响。
+ *
+ * bag 规则与 combatstat.equippedBags 一致：p.equipUse=2/3 只算该页，缺省两页都算。
+ */
+export function equipHpOf(p: PlayerRecord): number {
+  const use = Number((p as { equipUse?: number }).equipUse);
+  const bags = use === 2 || use === 3 ? new Set([use]) : new Set([2, 3]);
+  let hp = 0;
+  for (const it of p.items ?? []) {
+    if (!bags.has(Number(it.bag))) continue;
+    const id = String(it.tempId ?? '');
+    const def = getEquip(id) ?? getEquip(id.replace(/[a-z]+$/i, ''));
+    type Pair = { strValue?: string; strValue2?: number | string };
+    const inst = ((it as { random?: { mainAttr?: Pair[] } }).random?.mainAttr?.length
+      ? (it as { random?: { mainAttr?: Pair[] } }).random!.mainAttr
+      : ((it as { mainAttr?: Pair[] }).mainAttr?.length ? (it as { mainAttr?: Pair[] }).mainAttr : null));
+    for (const pair of inst ?? (def?.mainAttr as Pair[] | undefined) ?? []) {
+      if (String(pair.strValue) !== 'hpVal') continue;
+      const v = Number(pair.strValue2);
+      if (Number.isFinite(v)) hp += v;
+    }
+  }
+  return hp;
+}
+
+/** 总血上限 = 成长基础（62·lv+114）+ 装备 hpVal。 */
+export function maxHpOf(p: PlayerRecord): number {
+  return statsOf(p.lv).maxHp + equipHpOf(p);
+}
+
 export interface ExpResult {
   leveled: boolean;
   lv: number;
@@ -84,7 +122,7 @@ export function applyExp(p: PlayerRecord, gain: number): ExpResult {
   // 400/200 —— 官方成长曲线缺样本（只有 lv16/17 两点），不拿单点去猜公式；改用 GM setstat 在**回放/测试**
   // 里把上限钉到官服真值，产品公式保持不动（未调用该 GM 时行为完全不变）。
   const ov = (p as { statOverride?: { maxHp?: number; maxMp?: number } }).statOverride;
-  const maxHp = Number(ov?.maxHp) > 0 ? Number(ov?.maxHp) : s.maxHp;
+  const maxHp = Number(ov?.maxHp) > 0 ? Number(ov?.maxHp) : s.maxHp + equipHpOf(p);
   const maxMp = Number(ov?.maxMp) > 0 ? Number(ov?.maxMp) : s.maxMp;
   return { leveled, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp, maxMp };
 }

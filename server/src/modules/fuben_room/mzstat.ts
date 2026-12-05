@@ -73,6 +73,54 @@ function skillIdsByVocation(): Map<number, string[]> {
   return m;
 }
 
+/**
+ * r358 Batch 15C：按 SkillData.roleLv 给出「该职业技能 id → 解锁等级」。
+ * 同一个 id 有多行（每技能等级一行），解锁等级取最小 roleLv（首行 = 学会该技能的等级，
+ * 后续行是技能升级所需的角色等级）。客户端没有任何「学技能」C2S，学会集合完全由服务端 S2C_193 下发，
+ * 所以等级门槛只能由这里算。返回按 roleLv 升序（同级按 id），缺表时回空数组。
+ */
+export interface SkillUnlock { id: string; roleLv: number }
+let unlockCache: Map<number, SkillUnlock[]> | null = null;
+export function vocationSkillUnlocks(vocation: number): SkillUnlock[] {
+  if (!unlockCache) {
+    unlockCache = new Map();
+    try {
+      const raw = readFileSync(new URL('../../../data/config/SkillData.txt', import.meta.url), 'utf8')
+        .replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      const lines = raw.split('\n');
+      if (lines.length > 3) {
+        const head = lines[0].split(SEP);
+        const iId = head.indexOf('id');
+        const iVoc = head.indexOf('vocation');
+        const iRole = head.indexOf('roleLv');
+        const rows: Array<{ id: string; vocation: number; roleLv: number }> = [];
+        // lines[0] 列名 / lines[1] 类型 / lines[2] 起是数据（mzstat 旧循环从 3 起，会漏掉第一行 10000 普攻）。
+        for (let i = 2; i < lines.length; i++) {
+          const c = lines[i].split(SEP);
+          const id = (c[iId] ?? '').trim();
+          const voc = Number(c[iVoc] ?? 0);
+          // roleLv 有空格（高级技能行留空），Number('')=0 会被误当成「1 级解锁」，必须先判空。
+          const roleRaw = String(c[iRole] ?? '').trim();
+          if (!roleRaw) continue;
+          const roleLv = Number(roleRaw);
+          if (id && Number.isFinite(voc) && voc > 0 && Number.isFinite(roleLv) && roleLv > 0) rows.push({ id, vocation: voc, roleLv });
+        }
+        for (const r of rows) {
+          const arr = unlockCache.get(r.vocation) ?? [];
+          const ex = arr.find((x) => x.id === r.id);
+          const lv = Math.max(1, r.roleLv);
+          if (ex) ex.roleLv = Math.min(ex.roleLv, lv);
+          else arr.push({ id: r.id, roleLv: lv });
+          unlockCache.set(r.vocation, arr);
+        }
+        for (const arr of unlockCache.values()) arr.sort((a, b) => a.roleLv - b.roleLv || a.id.localeCompare(b.id));
+      }
+    } catch {
+      unlockCache = new Map();
+    }
+  }
+  return (unlockCache.get(Number(vocation) || 0) ?? []).map((x) => ({ ...x }));
+}
 function skillsOf(vocation: number): string[] {
   const m = skillIdsByVocation();
   const arr = m.get(vocation);
