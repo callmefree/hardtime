@@ -7,6 +7,23 @@ import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
 
 const UNIT = process.argv.includes('--unit');
+
+const SEPT = String.fromCharCode(96);
+/** 按列名读 server/data/config/<name>.txt（缺表返回 []，不抛）。 */
+const tgRows = (name) => {
+  let txt = '';
+  try { txt = readFileSync('server/data/config/' + name + '.txt', 'utf8'); } catch { return []; }
+  const ls = txt.replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim());
+  const head = (ls[0] ?? '').split(SEPT).map((s) => s.trim());
+  return ls.slice(2).map((line) => {
+    const parts = line.split(SEPT);
+    const o = {};
+    for (let i = 0; i < head.length; i++) o[head[i]] = parts[i] ?? '';
+    return o;
+  });
+};
+
+
 const TABLE = process.env.TABLE === 'old' ? 'old' : 'hot';
 const DIR = TABLE === 'hot' ? 'proto/hot/' : 'proto/';
 const PORT = Number(process.env.PORT ?? 9106);
@@ -26,8 +43,12 @@ const tg = await import('../server/src/modules/recharge_gift/timegift.ts');
 if (UNIT) {
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
-  ck('普通礼包 4 行', tg.tgNormalRows().length === 4);
-  ck('特殊礼包 12 行', tg.tgSpecialRows().length === 12);
+  // P6-2：官方 1.0.486 把 limitNormalGifData 从 4 行扩到 6 行、limitSpecialGifData 从 12 行扩到 16 行，
+  // 断言改为「与表行数一致」+ 钉 486 官方值，判据不放宽。
+  ck('普通礼包 = limitNormalGifData 行数', tg.tgNormalRows().length === tgRows('limitNormalGifData').length);
+  ck('普通礼包 6 行（1.0.486 官方）', tg.tgNormalRows().length === 6, tg.tgNormalRows().length);
+  ck('特殊礼包 = limitSpecialGifData 行数', tg.tgSpecialRows().length === tgRows('limitSpecialGifData').length);
+  ck('特殊礼包 16 行（1.0.486 官方）', tg.tgSpecialRows().length === 16, tg.tgSpecialRows().length);
   ck('特惠礼包 6 行', tg.tgVotRows().length === 6);
   ck('普通首行 timeGift1001', tg.tgNormalRows()[0]?.id === 'timeGift1001');
   ck('普通首行 maxTime=3600', tg.tgNormalRows()[0]?.maxTime === 3600);
@@ -35,7 +56,7 @@ if (UNIT) {
   const p = fakePlayer();
   const now = 1760000000000;
   const n1 = tg.tgNormalPayload(p, now);
-  ck('普通 payload gift 4 行', n1.gift.length === 4);
+  ck('普通 payload gift = 表行数', n1.gift.length === tgRows('limitNormalGifData').length);
   ck('普通首行 leftTime=3600', n1.gift[0].leftTime === 3600);
   ck('普通首行 status=0', n1.gift[0].status === 0);
   // 第 234 轮：过期条目仍要下发（客户端 UI 靠 status==1 过滤页签，砍掉会丢「已结束」页），
@@ -61,7 +82,7 @@ if (UNIT) {
   ck('特殊 payload 过期后全部 leftTime>0', (sExp.gift ?? []).length >= 1 && sExp.gift.every((g) => g.leftTime > 0));
   ck('特殊 payload 过期后 status 全部为 1', (sExp.gift ?? []).length >= 1 && sExp.gift.every((g) => g.status === 1));
   ck('特殊 payload 过期后仍保留全部行', sExp.gift.length === tg.tgSpecialRows().length);
-  ck('特殊 payload gift 12 行', s1.gift.length === 12);
+  ck('特殊 payload gift = 表行数', s1.gift.length === tgRows('limitSpecialGifData').length);
   ck('特殊 payload 未过期时 status 全 0', s1.gift.every((g) => g.status === 0));
   ck('特殊 group1 有 3 行', s1.gift.filter((g) => ['timeGift2001', 'timeGift2002', 'timeGift2003', 'timeGift2004'].includes(g.id)).length >= 1);
   ck('职业 1 命中 xinshoulbao1', tg.tgVotRowFor(p)?.id === 'xinshoulbao1');

@@ -9,6 +9,22 @@ import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
 
 const UNIT = process.argv.includes('--unit');
+
+const SEPAF = String.fromCharCode(96);
+/** 按列名读 server/data/config/<name>.txt（缺表返回 []，不抛）。 */
+const afRows = (name) => {
+  let txt = '';
+  try { txt = readFileSync('server/data/config/' + name + '.txt', 'utf8'); } catch { return []; }
+  const ls = txt.replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim());
+  const head = (ls[0] ?? '').split(SEPAF).map((s) => s.trim());
+  return ls.slice(2).map((line) => {
+    const parts = line.split(SEPAF);
+    const o = {};
+    for (let i = 0; i < head.length; i++) o[head[i]] = parts[i] ?? '';
+    return o;
+  });
+};
+const afConstRaw = (key) => String(afRows('AprilFoolsConstData').find((r) => r.key === key)?.value ?? '');
 const TABLE = process.env.TABLE === 'old' ? 'old' : 'hot';
 const DIR = TABLE === 'hot' ? 'proto/hot/' : 'proto/';
 const PORT = Number(process.env.PORT ?? 9106);
@@ -32,8 +48,13 @@ if (UNIT) {
   ck('星耀 needNum 20/40/60/100/150/200/200', stars.map((r) => r.needNum).join(',') === '20,40,60,100,150,200,200');
   ck('星耀 addNum 都解析成 1~3', stars.every((r) => r.addMin === 1 && r.addMax === 3));
   ck('星耀升级消耗 I0120059,1', stars.every((r) => r.cost?.[0] === 'I0120059' && r.cost?.[1] === 1));
-  ck('抽 1 次消耗 xunBaoCost', JSON.stringify(m.afDrawCost(1)) === JSON.stringify(['I0120055', 1]));
-  ck('抽 10 次消耗 xunBaoCost10', JSON.stringify(m.afDrawCost(10)) === JSON.stringify(['I0120055', 10]));
+  // P6-2：官方 1.0.486 把 AprilFoolsConstData.xunBaoCost 换成 I0120059,1（原 I0120055,1），
+  // 断言改为「与表一致」+ 钉 486 官方值，两边都不许漂。
+  const apCost = (k) => { const v = String(afConstRaw(k)).split(','); return [v[0], Number(v[1]) || 0]; };
+  ck('抽 1 次消耗 = xunBaoCost', JSON.stringify(m.afDrawCost(1)) === JSON.stringify(apCost('xunBaoCost')));
+  ck('抽 1 次消耗 I0120059,1（1.0.486 官方）', JSON.stringify(m.afDrawCost(1)) === JSON.stringify(['I0120059', 1]));
+  ck('抽 10 次消耗 = xunBaoCost10', JSON.stringify(m.afDrawCost(10)) === JSON.stringify(apCost('xunBaoCost10')));
+  ck('抽 10 次消耗 I0120059,10（1.0.486 官方）', JSON.stringify(m.afDrawCost(10)) === JSON.stringify(['I0120059', 10]));
   ck('首级=1 满级=7', m.afFirstLv() === 1 && m.afMaxLv() === 7);
 
   // ---- 空玩家回包（客户端渲染不变量）----

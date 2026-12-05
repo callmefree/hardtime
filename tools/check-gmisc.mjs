@@ -8,6 +8,34 @@ if (!UNIT) {
 }
 
 const m = await import('../server/src/modules/shared/misc/gmisc.ts');
+
+const { readFileSync: readCfg } = await import('node:fs');
+const SEPG = String.fromCharCode(96);
+/** 按列名读 server/data/config/<name>.txt（缺表返回 []，不抛）。 */
+const cfgRows = (name) => {
+  let txt = '';
+  try { txt = readCfg('server/data/config/' + name + '.txt', 'utf8'); } catch { return []; }
+  const ls = txt.replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim());
+  const head = (ls[0] ?? '').split(SEPG).map((s) => s.trim());
+  return ls.slice(2).map((line) => {
+    const parts = line.split(SEPG);
+    const o = {};
+    for (let i = 0; i < head.length; i++) o[head[i]] = parts[i] ?? '';
+    return o;
+  });
+};
+const cfgRowCount = (name) => cfgRows(name).length;
+const cfgCangPinCount = (type) => cfgRows('CangPinData').filter((r) => String(r.type ?? '').trim() === type).length;
+/** 与 gmisc.gmKnownCommands() 同口径：按 gmParseCommand 取基础名再去重（全角逗号也算分隔）。 */
+const cfgGameDataCmds = () => {
+  const out = [];
+  for (const r of cfgRows('GameData')) {
+    const base = String(r.cmd ?? '').split(/[,;\uFF0C\uFF1B]/)[0].trim();
+    if (base && !out.includes(base)) out.push(base);
+  }
+  return out;
+};
+
 const checks = [];
 const ck = (tag, name, cond) => checks.push([tag, name, !!cond]);
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -25,7 +53,8 @@ ck(9, 'addItem 归 write', m.gmCommandAllow('addItem,I0030012,20') === 'write');
 ck(9, 'clearItem 归 danger', m.gmCommandAllow('clearItem') === 'danger');
 ck(9, '未登记命令按默认 readonly', m.gmCommandAllow('zzzNotACommand') === 'readonly');
 const known = m.gmKnownCommands();
-ck(9, 'GameData 真实命令基础名 23 条', known.length === 23 && known.includes('hh') && known.includes('resetArenaCount'));
+// P6-2：官方 1.0.486 在 GameData 新增第 30 行（tbServer），命令数随之变化，改为与表行数一致。
+ck(9, 'GameData 真实命令基础名 = 表行数（1.0.486 为 30）', known.length === cfgGameDataCmds().length && known.includes('hh') && known.includes('resetArenaCount') && known.includes('tbServer'));
 
 // ── 12 装备页签 ──
 ck(12, '0/4/6 合法', m.gmEquipTabValid(0) && m.gmEquipTabValid(4) && m.gmEquipTabValid(6));
@@ -82,9 +111,10 @@ ck(57, '未知 uuid 不移动', m.gmMoveApply(bag, { uuid: 'zzz', from: { x: 0, 
 
 // ── 87 藏品卡片 ──
 const c9 = m.gmCardCollectState(undefined, '9');
-ck(87, 'type=9 真实 868 条', c9 && c9.id === 9 && c9.num === 868 && c9.status === 0);
+// P6-2：官方 1.0.486 的 CangPinData type=9 从 868 条增到 1059 条，改为与表内 type 行数一致。
+ck(87, 'type=9 真实 = 表里 type=9 行数（1.0.486 为 1059）', c9 && c9.id === 9 && c9.num === cfgCangPinCount('9') && c9.status === 0, c9 && c9.num);
 const c10 = m.gmCardCollectState(undefined, '10');
-ck(87, 'type=10 真实 170 条', c10 && c10.id === 10 && c10.num === 170);
+ck(87, 'type=10 真实 = 表里 type=10 行数（170）', c10 && c10.id === 10 && c10.num === cfgCangPinCount('10'));
 ck(87, '合法但无数据的 type 给 num=0', m.gmCardCollectState(undefined, '11').num === 0);
 ck(87, '非整数 type ⇒ null', m.gmCardCollectState(undefined, 'abc') === null && m.gmCardCollectState(undefined, '9.5') === null);
 
@@ -147,10 +177,12 @@ if (envBak.accs === undefined) delete process.env.GM_ACCS; else process.env.GM_A
 
 // ── 配置真读校验（证明没有硬编码假数据） ──
 const st = m.gmConfigStats();
-ck('cfg', 'GameData 29 行', st.gameData === 29);
+ck('cfg', 'GameData 行数 = 表行数（1.0.486 为 30）', st.gameData === cfgRowCount('GameData'));
 ck('cfg', 'UserName1 1784 / UserName2 10604 行', st.userName1 === 1784 && st.userName2 === 10604);
 ck('cfg', '敏感词去重 15431 个', st.sensitiveWords === 15431);
-ck('cfg', 'CangPin 1038 / xiyou 32 / Fuben 157 / Gift 432 行', st.cangPin === 1038 && st.xiyou === 32 && st.fuben === 157 && st.gift === 432);
+// P6-2：CangPinData 1038→1229、GiftData 432→515 是官方 1.0.486 新增内容；改为与各表行数一致。
+ck('cfg', 'CangPin / xiyou / Fuben / Gift 行数与各表一致', st.cangPin === cfgRowCount('CangPinData') && st.xiyou === 32 && st.fuben === cfgRowCount('FubenConfig') && st.gift === cfgRowCount('GiftData'),
+  `CangPin=${st.cangPin} Gift=${st.gift}`);
 ck('cfg', 'GiftData 无 code 列（-1）', st.giftCodeCol === -1);
 
 let pass = 0;

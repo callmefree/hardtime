@@ -1,5 +1,6 @@
 // tools/check-redpoint.mjs - 第 200 轮 / r313：531 活动红点聚合（22 格快照 + 真实来源）
 // 用法：node --experimental-strip-types tools/check-redpoint.mjs --unit
+import { readFileSync } from 'node:fs';
 const rp = await import('../server/src/modules/activity/redpoint.ts');
 const ad = await import('../server/src/modules/shared/activity/adlw.ts');
 const zl = await import('../server/src/modules/recharge_gift/zhanling.ts');
@@ -10,6 +11,19 @@ const fund = await import('../server/src/modules/shared/recharge/fund.ts');
 
 const NOW = Date.parse('2026-11-19T12:00:00Z');
 const WYHD_OPEN_NOW = Date.parse('2026-01-15T12:00:00Z');
+// P6-2：官方 1.0.486 把 yuanzhengwaiyu_huodong.endtime 从 1781539199 延到 1798387199，
+// NOW(2026-11-19) 从「窗口已关」变成「窗口开着」，16..19 会按基金台账亮。
+// 「窗口关闭恒 0」这条判据的时刻必须随表算：取 endMs + 1s，不写死 1.0.482 的窗口。
+const wyhdEndSec = (() => {
+  const SEP = String.fromCharCode(96);
+  try {
+    const ls = readFileSync('server/data/config/activityOpenTimeData.txt', 'utf8').replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim());
+    const h = ls[0].split(SEP).map((s) => s.trim());
+    const row = ls.slice(2).map((l) => l.split(SEP)).find((c) => String(c[h.indexOf('id')] ?? '').trim() === 'yuanzhengwaiyu_huodong');
+    return Number(row?.[h.indexOf('endtime')] ?? 0) || 0;
+  } catch { return 0; }
+})();
+const WYHD_CLOSED_NOW = wyhdEndSec > 1e9 ? wyhdEndSec * 1000 + 1000 : NOW;
 const checks = [];
 const ck = (n, c) => checks.push([n, !!c]);
 const mk = (o = {}) => ({ id: 'p1', lv: 52, loginDays: 52, qdClaimed: [], fundClaimed: [], points: 0, ...o });
@@ -71,7 +85,7 @@ const wyhdClaimed = fund.loadFundData().filter((r) => [2001, 2002, 5001, 6001].i
 const wyhdDone = rp.rpSlots(mk({ lv: 52, fundClaimed: wyhdClaimed }), WYHD_OPEN_NOW);
 ck('WYHD 基金全领完 → 16..19 灭', wyhdDone[16] === 0 && wyhdDone[17] === 0 && wyhdDone[18] === 0 && wyhdDone[19] === 0);
 const idle = [0, 1, 2, 3, 4, 5, 9, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
-const lit = rp.rpSummary(mk(), NOW);
+const lit = rp.rpSummary(mk(), WYHD_CLOSED_NOW);
 ck('窗口关闭或无台账格子恒 0', idle.every((i) => lit.slots[i] === 0));
 ck('summary 只报真实来源', lit.lit.every((n) => ['QIANDAO', 'AD', 'ZHANLING', 'LIEREN_BUJI', 'CAREER_STATION_ORDER'].includes(n)));
 

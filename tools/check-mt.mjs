@@ -29,6 +29,25 @@ const report = (checks, name) => {
   process.exit(pass === checks.length ? 0 : 1);
 };
 
+const SEPM = String.fromCharCode(96);
+/** 按列名读 server/data/config/<name>.txt（缺表返回 []，不抛）。 */
+const mtRows = (name) => {
+  let txt = '';
+  try { txt = readFileSync('server/data/config/' + name + '.txt', 'utf8'); } catch { return []; }
+  const ls = txt.replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim());
+  const head = (ls[0] ?? '').split(SEPM).map((s) => s.trim());
+  return ls.slice(2).map((line) => {
+    const parts = line.split(SEPM);
+    const o = {};
+    for (let i = 0; i < head.length; i++) o[head[i]] = parts[i] ?? '';
+    return o;
+  });
+};
+const mtRowsVer0 = (name) => mtRows(name).filter((r) => String(r.verNum ?? '0') === '0');
+const mtConstRaw = (name, key) => String(mtRows(name).find((r) => r.key === key)?.value ?? '');
+const mtPairsOf = (name, key) => mtConstRaw(name, key).split(';').filter((s) => s.trim())
+  .map((s) => { const [id, n] = s.split(','); return [id, Number(n) || 0]; });
+
 if (UNIT) {
   const F = await import('../server/src/modules/shared/activity/mt.ts');
   const checks = [];
@@ -41,18 +60,24 @@ if (UNIT) {
   const fresh = (items, gold) => { const p = mkP(items, gold); F.mtStateOf(p); return p; };
 
   // ---- 配置表 ----
-  ck('兑换币 = I0120036', F.mtCoinId() === 'I0120036');
+  // P6-2：官方 1.0.486 把 MTConstData.exChangeItemId 从 I0120036 改成 I0120067（残碎征徽），
+  // 断言改为「等于表里的值」，再钉 486 官方值，两边都不许漂。
+  ck('兑换币 = MTConstData.exChangeItemId', F.mtCoinId() === mtConstRaw('MTConstData', 'exChangeItemId'));
+  ck('兑换币 I0120067（1.0.486 官方）', F.mtCoinId() === 'I0120067', F.mtCoinId());
   ck('版本号固定 0', F.mtVerNum() === 0);
   ck('活动结束时间是秒级时间戳', F.mtEndTime() > 1e9);
-  ck('单抽消耗 I0120042,1', JSON.stringify(F.mtDrawCost(false)) === JSON.stringify([['I0120042', 1]]));
-  ck('十连消耗 I0120042,10', JSON.stringify(F.mtDrawCost(true)) === JSON.stringify([['I0120042', 10]]));
+  ck('单抽消耗 = MTPoolConstData.singleCall', JSON.stringify(F.mtDrawCost(false)) === JSON.stringify(mtPairsOf('MTPoolConstData', 'singleCall')));
+  ck('单抽消耗 I0120066,1（1.0.486 官方）', JSON.stringify(F.mtDrawCost(false)) === JSON.stringify([['I0120066', 1]]));
+  ck('十连消耗 = MTPoolConstData.tenCalls', JSON.stringify(F.mtDrawCost(true)) === JSON.stringify(mtPairsOf('MTPoolConstData', 'tenCalls')));
+  ck('十连消耗 I0120066,10（1.0.486 官方）', JSON.stringify(F.mtDrawCost(true)) === JSON.stringify([['I0120066', 10]]));
   ck('drawCount = 500', F.mtPoolConstInt('drawCount', 0) === 500);
   ck('luckValue = 2', F.mtPoolConstInt('luckValue', 0) === 2);
   ck('签到表 ver0 21 天', F.mtSignRows().length === 21);
   ck('累签表 ver0 5 档', F.mtSignAwardRows().length === 5);
   ck('战令表 ver0 12 档', F.mtPassRows().length === 12);
   ck('任务表 ver0 6 条', F.mtTaskRows().length === 6);
-  ck('兑换表 ver0 35 档', F.mtExchangeRows().length === 35);
+  ck('兑换表 = MTExchangeData ver0 行数', F.mtExchangeRows().length === mtRowsVer0('MTExchangeData').length);
+  ck('兑换表 ver0 29 档（1.0.486 官方）', F.mtExchangeRows().length === 29, `n=${F.mtExchangeRows().length}`);
   ck('礼包1 ver0 10 档', F.mtGiftRows(0).length === 10);
   ck('礼包2 ver0 13 档', F.mtGiftRows(1).length === 13);
   ck('抽奖池 4 个', F.mtPoolRows().length === 4);
@@ -143,7 +168,7 @@ if (UNIT) {
   // ---- 兑换 1687/1688 ----
   const xp = fresh([['I0120036', 500]]);
   const x0 = F.mtExchangePayload(xp, 500);
-  ck('1687 huodongdata 35 条', x0.huodongdata.length === 35);
+  ck('1687 huodongdata = 兑换表行数', x0.huodongdata.length === F.mtExchangeRows().length);
   ck('1687 ydAllcount = 实时币数', x0.ydAllcount === 500);
   ck('1687 未兑换时 intValue=0', x0.huodongdata.every((z) => z.intValue === 0));
   ck('1687 intValue2 全 0（不被客户端过滤）', x0.huodongdata.every((z) => z.intValue2 === 0));
@@ -398,7 +423,7 @@ A.clear();
 await A.send(1687, null);
 const a1687 = last(A, 1687);
 ck('A 1687 code=0', a1687 !== null && a1687.code === 0);
-ck('A 1687 huodongdata 35 条', a1687 && a1687.d && (a1687.d.huodongdata ?? []).length === 35);
+ck('A 1687 huodongdata = 兑换表行数', a1687 && a1687.d && (a1687.d.huodongdata ?? []).length === F.mtExchangeRows().length);
 ck('A 1687 ydAllcount 是数字', a1687 && a1687.d && typeof a1687.d.ydAllcount === 'number');
 const hasCoin = ((a1687 && a1687.d && a1687.d.ydAllcount) ?? 0) > 0;
 A.clear();

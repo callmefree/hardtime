@@ -16,6 +16,23 @@ import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
 
 const UNIT = process.argv.includes('--unit');
+
+const SEPM = String.fromCharCode(96);
+/** 按列名读 server/data/config/<name>.txt（缺表返回 []，不抛）。 */
+const mbRows = (name) => {
+  let txt = '';
+  try { txt = readFileSync('server/data/config/' + name + '.txt', 'utf8'); } catch { return []; }
+  const ls = txt.replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim());
+  const head = (ls[0] ?? '').split(SEPM).map((s) => s.trim());
+  return ls.slice(2).map((line) => {
+    const parts = line.split(SEPM);
+    const o = {};
+    for (let i = 0; i < head.length; i++) o[head[i]] = parts[i] ?? '';
+    return o;
+  });
+};
+
+
 const SEP = String.fromCharCode(96);
 
 const report = (checks, name) => {
@@ -42,7 +59,9 @@ if (UNIT) {
   const R40001 = F.mbById('40001');
 
   // ---- 配置表 ----
-  ck('moNengData 119 行', F.mbRows().length === 119);
+  // P6-2：官方 1.0.486 把 moNengData 从 119 行扩到 162 行，改为与表一致 + 钉 486 值。
+  ck('moNengData = 表行数', F.mbRows().length === mbRows('moNengData').length);
+  ck('moNengData 162 行（1.0.486 官方）', F.mbRows().length === 162, F.mbRows().length);
   ck('moNengData activation 全是 1', F.mbRows().every((r) => String(r.activation) === '1'));
   ck('moNengFangAnDaTa 6 行', F.mbPages().length === 6);
   ck('方案 order 0..5', F.mbPages().map((r) => Number(r.order)).join(',') === '0,1,2,3,4,5');
@@ -111,7 +130,7 @@ if (UNIT) {
   ck('套装 suitlist.strValue = 部件装备 id', suit0.suitlist[0].strValue === 'E02060001');
   ck('未知 id 回 null', F.mbCuiShengItem(rich, 'nope') === null);
   const pl = F.mbCuiShengPayload(rich);
-  ck('1293 list 长度 = 119', pl.list.length === 119);
+  ck('1293 list 长度 = 表行数', pl.list.length === F.mbRows().length);
   ck('1293 每项 lv>=1', pl.list.every((x) => x.lv >= 1));
   ck('1293 每项 status ∈ 1..4', pl.list.every((x) => x.status >= 1 && x.status <= 4));
   ck('1293 每项 monengId 非空', pl.list.every((x) => typeof x.monengId === 'string' && x.monengId.length > 0));
@@ -196,7 +215,7 @@ if (UNIT) {
   ck('1302 未命名方案回落 defName', fa.fangAnList[1].strValue === '方案二');
   ck('1302 curFangAn = 使用中方案', fa.curFangAn === 0);
   ck('mbReset 不崩', (F.mbReset(), true));
-  ck('mbReset 后表还能读', F.mbRows().length === 119);
+  ck('mbReset 后表还能读', F.mbRows().length === mbRows('moNengData').length);
 
   report(checks, 'magicbox-unit');
 }

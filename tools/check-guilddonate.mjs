@@ -106,11 +106,21 @@ ok('TH008 进度 it2=1（目标 1 次，一次捐献即完成）', (evRows[0]?.l
 ok('其它事件键不会误命中 TH008', dailyOnEvent({ daily: { dayKey: 'x', rows: {} } }, 'signin', now).every((r) => r.id !== 'TH008'));
 
 // ⑧ 其余 5 条未接线日常的事件键 → 行映射（r318 Stage 2a 一次钉住，防止键名写错/dailyDefs 变化）
-const expectKey = { TH001: 'signin', TH009: 'dianjin', TH011: 'embassy', TH012: 'huozhan', TH013: 'forge' };
+// P6-2：官方 1.0.486 把 TH009（dianjin）标成隐藏日常（lv=99999999）、换成 TH010 上线，
+// 所以「dianjin 命中哪一行」改为从当前表里现查，而不是写死 1.0.482 的 TH009。
+const expectKey = { TH001: 'signin', TH011: 'embassy', TH012: 'huozhan', TH013: 'forge' };
 for (const [id, key] of Object.entries(expectKey)) {
   const got = dailyOnEvent({ daily: { dayKey: 'x', rows: {} } }, key, now).map((r) => r.id);
   ok(`事件键 ${key} 命中 ${id}`, got.includes(id) && got.length === 1, 'got=' + got.join(','));
 }
+// 1.0.486 里 dianjin 对应的上线日常从 TH009 换成 TH010（TH009 被标 lv=99999999 隐藏），
+// 用 EVENT_BY_COND 同口径从 dailyDefs 里现找，不写死 id。
+// 1.0.486 把唯一的 F_Dianjin 行 TH009 标成隐藏（lv=99999999），dianjin 日常本版不再上线：
+// 上线就必须命中且只命中该行；不上线就必须一行都不命中（两种版本都有明确结论，不静默放行）。
+const dianjinId = (dailyDefs().find((d) => String(d.raw?.finishCondition ?? d.finishCondition ?? '') === 'F_Dianjin') ?? {}).id ?? '';
+const dianjinHit = dailyOnEvent({ daily: { dayKey: 'x', rows: {} } }, 'dianjin', now).map((r) => r.id).join(',');
+ok(`事件键 dianjin ${dianjinId ? '命中上线日常 ' + dianjinId : '本版无上线日常（1.0.486 TH009 已隐藏）'}`,
+  dianjinId ? dianjinHit === dianjinId : dianjinHit === '', 'got=' + dianjinHit);
 
 console.log(fails.length ? 'GUILD_DONATE_UNIT FAIL pass=' + pass + ' fail=' + fails.length : 'GUILD_DONATE_UNIT OK pass=' + pass + ' fail=0');
 process.exit(fails.length ? 1 : 0);

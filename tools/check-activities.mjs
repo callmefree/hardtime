@@ -17,6 +17,21 @@ import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
 
 const UNIT = process.argv.includes('--unit');
+const SEPA = String.fromCharCode(96);
+/** activityOpenTimeData 指定 id 的 endtime（P6-2：1.0.486 把 banzhounian 从 1771084799 改成 1794067199）。 */
+const actEnd = (id) => {
+  let txt = '';
+  try { txt = readFileSync('server/data/config/activityOpenTimeData.txt', 'utf8'); } catch { return ''; }
+  const ls = txt.replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim());
+  const head = (ls[0] ?? '').split(SEPA).map((s) => s.trim());
+  const iId = head.indexOf('id');
+  const iEnd = head.indexOf('endtime');
+  for (const line of ls.slice(2)) {
+    const c = line.split(SEPA);
+    if (String(c[iId] ?? '').trim() === id) return String(c[iEnd] ?? '').trim();
+  }
+  return '';
+};
 
 // ---- 纯逻辑单测 ----
 if (UNIT) {
@@ -25,9 +40,10 @@ if (UNIT) {
   const ck = (n, c) => checks.push([n, !!c]);
 
   // 活动结束时间（activityOpenTimeData）
-  ck('actEndTime(apr) = 1775836799', M.actEndTime('apr') === '1775836799');
-  ck('actEndTime(hy) = 1771084799（banzhounian_huodong）', M.actEndTime('hy') === '1771084799');
-  ck('actEndTime(eve) = 1760198399（guoqing_huodong）', M.actEndTime('eve') === '1760198399');
+  ck('actEndTime(apr) = 表内 aprilFools_huodong.endtime', M.actEndTime('apr') === actEnd('aprilFools_huodong'));
+  ck('actEndTime(hy) = 表内 banzhounian_huodong.endtime', M.actEndTime('hy') === actEnd('banzhounian_huodong'));
+  ck('actEndTime(hy) = 1794067199（1.0.486 官方）', M.actEndTime('hy') === '1794067199', M.actEndTime('hy'));
+  ck('actEndTime(eve) = 表内 guoqing_huodong.endtime', M.actEndTime('eve') === actEnd('guoqing_huodong'));
 
   // QDInfo
   for (const camp of ['apr', 'hy', 'eve']) {

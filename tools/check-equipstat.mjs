@@ -35,6 +35,18 @@ const ACC = process.env.ACC ?? 'test1';
 const ROLE = process.env.ROLE ?? 'pmwfpcy8646b';
 const WORLD = process.env.WORLD_FILE ?? 'server/data/world.json';
 
+const SEPE = String.fromCharCode(96);
+/** EquipsData 里 random=1 的行数（P6-2：1.0.482 是 4088，1.0.486 是 4536，不写死）。 */
+const eqRandomRowCount = () => {
+  let txt = '';
+  try { txt = readFileSync(T('server/data/config/EquipsData.txt'), 'utf8'); } catch { return 0; }
+  const ls = txt.replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim());
+  const head = (ls[0] ?? '').split(SEPE).map((s) => s.trim());
+  const i = head.indexOf('random');
+  if (i < 0) return 0;
+  return ls.slice(2).filter((l) => String(l.split(SEPE)[i] ?? '').trim() === '1').length;
+};
+
 const checks = [];
 const ck = (name, cond, extra = '') => checks.push([name, !!cond, extra]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -145,8 +157,10 @@ function unitCompat() {
     rnd += 1;
     if (!col[iMain]) rndEmpty += 1;
   }
-  ck('配置事实：random=1 行数 = 4088 且 mainAttr 全空（实例链是唯一真实来源）',
-    rnd === 4088 && rndEmpty === 4088, `random=1:${rnd} empty:${rndEmpty}`);
+  // P6-2：官方 1.0.486 的 EquipsData 从 4779 行增到 5272 行（random=1 由 4088 增到 4536），
+  // 断言改为「random=1 行数与表一致 + mainAttr 全空」，不写死 1.0.482 的条数。
+  ck('配置事实：random=1 行数 = 表里 random=1 行数 且 mainAttr 全空（实例链是唯一真实来源）',
+    rnd === eqRandomRowCount() && rndEmpty === rnd, `random=1:${rnd} empty:${rndEmpty}`);
 }
 
 /* ══════════ 4) e2e：真穿 / 真脱（需 run-equipstat-e2e.sh 起隔离服并注入实例） ══════════ */

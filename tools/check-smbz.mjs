@@ -17,6 +17,24 @@ import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
 
 const UNIT = process.argv.includes('--unit');
+
+const SEPS = String.fromCharCode(96);
+/** 按列名读 server/data/config/<name>.txt（缺表返回 []，不抛）。 */
+const smbzRowsAll = (name) => {
+  let txt = '';
+  try { txt = readFileSync('server/data/config/' + name + '.txt', 'utf8'); } catch { return []; }
+  const ls = txt.replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim());
+  const head = (ls[0] ?? '').split(SEPS).map((s) => s.trim());
+  return ls.slice(2).map((line) => {
+    const parts = line.split(SEPS);
+    const o = {};
+    for (let i = 0; i < head.length; i++) o[head[i]] = parts[i] ?? '';
+    return o;
+  });
+};
+const smbzRowsVer0 = () => smbzRowsAll('SMBZExchangeData').filter((r) => String(r.verNum ?? '0') === '0');
+
+
 const SEP = String.fromCharCode(96);
 
 const report = (checks, name) => {
@@ -42,7 +60,9 @@ if (UNIT) {
   // ---- 配置表 ----
   ck('签到表 ver0 只有 3 档', F.smbzSignRows().length === 3);
   ck('签到表过滤掉 ver1 的 1001', !F.smbzSignRows().some((r) => r.id === '1001'));
-  ck('兑换表 ver0 16 档', F.smbzExchangeRows().length === 16);
+  // P6-2：官方 1.0.486 把 SMBZExchangeData 从 32 行扩到 64 行（ver0 16→32），改为与表一致 + 钉 486 值。
+  ck('兑换表 = SMBZExchangeData ver0 行数', F.smbzExchangeRows().length === smbzRowsVer0().length);
+  ck('兑换表 ver0 32 档（1.0.486 官方）', F.smbzExchangeRows().length === 32, F.smbzExchangeRows().length);
   ck('礼包表 ver0 20 档', F.smbzGiftRows().length === 20);
   ck('兑换币 = I0120017', F.smbzCoinId() === 'I0120017');
   ck('版本号固定 0', F.smbzVerNum() === 0);
@@ -104,28 +124,37 @@ if (UNIT) {
 
   // ---- 兑换 ----
   const ep = F.smbzExchangePayload(p0, 500);
-  ck('1283 huodongdata 16 档', ep.huodongdata.length === 16);
+  ck('1283 huodongdata = 兑换表行数', ep.huodongdata.length === F.smbzExchangeRows().length);
   ck('1283 strValue = 兑换 id', ep.huodongdata[0].strValue === '1');
   ck('1283 intValue = 已购次数（0）', ep.huodongdata.every((x) => x.intValue === 0));
   ck('1283 ydAllcount = 传进来的币数', ep.ydAllcount === 500);
   ck('1283 ydcount = 今日已换', ep.ydcount === 0);
   ck('1283 hdEndTime 毫秒字符串', typeof ep.hdEndTime === 'string' && Number(ep.hdEndTime) > 1e12);
-  const b1 = F.smbzExchangeBuy(p0, '9', 2, 100);
-  ck('1284 兑 2 个成功', b1.ok === true);
-  ck('1284 扣费 = currPrice * 数量', b1.cost === 2);
+  // P6-2：原来写死 id='9'（1.0.482 是 currPrice=1/buyNum=100 的史诗升星石），
+  // 官方 1.0.486 把 id 9 换成 currPrice=300/buyNum=1 的大力神杯·长弓，写死的样本会失真。
+  // 改为从表里现挑：单价最低且 buyNum>=3 的一档做「多买」样本，扣费/次数/放大全部按该行算。
+  const exRows = F.smbzExchangeRows();
+  const cheapRow = exRows.slice().sort((a, b) => Number(a.currPrice) - Number(b.currPrice))[0];
+  const sample = exRows.find((r) => Number(r.buyNum) >= 3) ?? cheapRow;
+  const sId = String(sample.id);
+  const sPrice = Number(sample.currPrice);
+  const b1 = F.smbzExchangeBuy(p0, sId, 2, sPrice * 10);
+  ck(`1284 兑 2 个成功（样本 ${sId}，单价 ${sPrice}）`, b1.ok === true);
+  ck('1284 扣费 = currPrice * 数量', b1.cost === sPrice * 2);
   ck('1284 已购次数 = 2', b1.count === 2);
   ck('1284 奖励按数量放大', b1.items.length > 0 && b1.items[0][1] >= 2);
-  const b2 = F.smbzExchangeBuy(p0, '9', 1, 100);
+  const b2 = F.smbzExchangeBuy(p0, sId, 1, sPrice * 10);
   ck('1284 再兑 1 个累加', b2.ok === true && b2.count === 3);
-  ck('1283 面板回显已购 3', F.smbzExchangePayload(p0, 100).huodongdata.find((x) => x.strValue === '9').intValue === 3);
-  ck('1283 今日计数累加 3', F.smbzExchangePayload(p0, 100).ydcount === 3);
-  const b3 = F.smbzExchangeBuy(p0, '9', 5, 2);
+  ck('1283 面板回显已购 3', F.smbzExchangePayload(p0, sPrice * 10).huodongdata.find((x) => x.strValue === sId).intValue === 3);
+  ck('1283 今日计数累加 3', F.smbzExchangePayload(p0, sPrice * 10).ydcount === 3);
+  const b3 = F.smbzExchangeBuy(p0, sId, 5, 2);
   ck('1284 币不足失败', b3.ok === false && b3.reason === 'no-coin');
-  ck('1284 币不足时 cost 是需要的数量', b3.cost === 5);
+  // cost 是「总价 = currPrice × 数量」（见 smbz.ts:232），不是数量本身；样本单价随表变，按 sPrice 算。
+  ck('1284 币不足时 cost 是需要的总价', b3.cost === sPrice * 5, b3.cost);
   const b4 = F.smbzExchangeBuy(p0, '999', 1, 100);
   ck('1284 未知 id 失败', b4.ok === false && b4.reason === 'bad-id');
-  const b5 = F.smbzExchangeBuy(p0, '9', 0, 100);
-  ck('1284 数量 0 当 1 个', b5.ok === true && b5.cost === 1);
+  const b5 = F.smbzExchangeBuy(p0, sId, 0, sPrice * 10);
+  ck('1284 数量 0 当 1 个', b5.ok === true && b5.cost === sPrice);
   const b6 = F.smbzExchangeBuy(p0, '1', 10, 100000);
   ck('1284 超过 buyNum 按剩余截断', b6.ok === true && b6.count === 1 && b6.cost === 500);
   const b7 = F.smbzExchangeBuy(p0, '1', 1, 100000);
@@ -330,7 +359,7 @@ A.clear();
 await A.send(1283, null);
 const a3 = last(A, 1283);
 ck('A 1283 code=0', a3 !== null && a3.code === 0);
-ck('A 1283 huodongdata 16 档', a3 && a3.d && (a3.d.huodongdata ?? []).length === 16);
+ck('A 1283 huodongdata = 兑换表行数', a3 && a3.d && (a3.d.huodongdata ?? []).length === F.smbzExchangeRows().length);
 ck('A 1283 strValue 是兑换 id', a3 && a3.d && typeof (a3.d.huodongdata ?? [])[0].strValue === 'string');
 ck('A 1283 ydAllcount 是数字', a3 && a3.d && typeof a3.d.ydAllcount === 'number');
 ck('A 1283 hdEndTime 毫秒字符串', a3 && a3.d && typeof a3.d.hdEndTime === 'string' && Number(a3.d.hdEndTime) > 1e12);

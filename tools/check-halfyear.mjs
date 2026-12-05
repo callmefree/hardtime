@@ -31,6 +31,20 @@ const report = (checks, name) => {
 
 if (UNIT) {
   const F = await import('../server/src/modules/activity/halfyear.ts');
+  /** 读配置表（unit 模式在 tblU() 定义之前执行，这里单独一份按列名的读表）。 */
+  const SEPU = String.fromCharCode(96);
+  const tblU = (name) => {
+    let txt = '';
+    try { txt = readFileSync('server/data/config/' + name + '.txt', 'utf8'); } catch { return []; }
+    const ls = txt.replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim());
+    const head = (ls[0] ?? '').split(SEPU).map((s) => s.trim());
+    return ls.slice(2).map((line) => {
+      const parts = line.split(SEPU);
+      const o = {};
+      for (let i = 0; i < head.length; i++) o[head[i]] = parts[i] ?? '';
+      return o;
+    });
+  };
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const mkP = (items) => ({
@@ -41,18 +55,35 @@ if (UNIT) {
   const fresh = (items) => { const p = mkP(items); F.hyStateOf(p); return p; };
 
   // ---- 配置表 ----
-  ck('每日签到 14 天', F.hySignedRows().length === 14);
-  ck('累计签到 4 档', F.hySignedAwardRows().length === 4);
-  ck('战令 12 档', F.hyPassRows().length === 12);
-  ck('兑换 36 档（verNum -1）', F.hyExchangeRows().length === 36);
-  ck('礼包 1 七行', F.hyGiftRows(0).length === 7);
-  ck('礼包 2 九行', F.hyGiftRows(1).length === 9);
+  // P6-2（r353）：官方 1.0.486 把半周年表整体改版（签到 14→7 天、战令 12→15 档、兑换 36→25 档、
+  // 礼包 7→5 / 9→8 行、庆典币 I0120047→I0120071）。原断言写死的是 1.0.482 的数字，
+  // 现改为「先从表算行数，再钉 1.0.486 官方值」：表没换成 486 会红，换错也会红，判据不放宽。
+  const hyRows = (name, ver) => tblU(name).filter((r) => String(r.verNum ?? '0') === ver);
+  ck('每日签到 = HalfYearSignedData verNum 0 行数', F.hySignedRows().length === hyRows('HalfYearSignedData', '0').length);
+  ck('每日签到 7 天（1.0.486 官方）', F.hySignedRows().length === 7, `n=${F.hySignedRows().length}`);
+  ck('累计签到 = HalfYearSignedAwardData verNum 0 行数', F.hySignedAwardRows().length === hyRows('HalfYearSignedAwardData', '0').length);
+  ck('累计签到 4 档（1.0.486 官方）', F.hySignedAwardRows().length === 4);
+  ck('战令 = HalfYearPassData verNum 0 行数', F.hyPassRows().length === hyRows('HalfYearPassData', '0').length);
+  ck('战令 15 档（1.0.486 官方）', F.hyPassRows().length === 15, `n=${F.hyPassRows().length}`);
+  ck('兑换 = HalfYearExchangeData verNum -1 行数', F.hyExchangeRows().length === hyRows('HalfYearExchangeData', '-1').length);
+  ck('兑换 25 档（1.0.486 官方）', F.hyExchangeRows().length === 25, `n=${F.hyExchangeRows().length}`);
+  ck('礼包 1 = HalfYearGift1Data verNum 0 行数', F.hyGiftRows(0).length === hyRows('HalfYearGift1Data', '0').length);
+  ck('礼包 1 五行（1.0.486 官方）', F.hyGiftRows(0).length === 5, `n=${F.hyGiftRows(0).length}`);
+  ck('礼包 2 = HalfYearGift2Data verNum 0 行数', F.hyGiftRows(1).length === hyRows('HalfYearGift2Data', '0').length);
+  ck('礼包 2 八行（1.0.486 官方）', F.hyGiftRows(1).length === 8, `n=${F.hyGiftRows(1).length}`);
   ck('翻牌 35 格', F.hyZhuanRows().length === 35);
   ck('大奖 15 档', F.hyPrizeRows().length === 15);
   ck('藏品奖励 3 行', F.hyCangPinRewardRows().length === 3);
   ck('大奖格是 18', F.hyBigCell() === 18);
-  ck('庆典币 I0120047', F.hyExchangeItemId() === 'I0120047');
-  ck('翻牌消耗 I0120046,1', JSON.stringify(F.hyFlipCost()) === JSON.stringify({ tempId: 'I0120046', count: 1 }));
+  ck('庆典币 = HalfYearConstData.exChangeItemId（1.0.486 为 I0120071）',
+    F.hyExchangeItemId() === String(tblU('HalfYearConstData').find((r) => r.key === 'exChangeItemId')?.value ?? ''));
+  ck('庆典币 I0120071（1.0.486 官方）', F.hyExchangeItemId() === 'I0120071', F.hyExchangeItemId());
+  ck('翻牌消耗 = HalfYearConstData.zhuanPanCost',
+    JSON.stringify(F.hyFlipCost()) === JSON.stringify((() => {
+      const raw = String(tblU('HalfYearConstData').find((r) => r.key === 'zhuanPanCost')?.value ?? '');
+      const [id, n] = raw.split(',');
+      return { tempId: id, count: Math.max(1, Number(n) || 1) };
+    })()));
   ck('每日兑换上限 200', F.hyTodayMax() === 200);
 
   // ---- 存档 ----
@@ -66,10 +97,10 @@ if (UNIT) {
   // ---- 签到 ----
   const sp = fresh();
   const q1 = F.hyQdPayload(sp);
-  ck('1311 awards 14 档', q1.awards.length === 14);
+  ck('1311 awards = 签到表行数', q1.awards.length === F.hySignedRows().length);
   ck('1311 首档可领', q1.awards[0].qdIndex === 1 && q1.awards[0].state === 2);
   ck('1311 第二档未开启', q1.awards[1].state === 1);
-  ck('1311 loginDays 0 / difday 14', q1.loginDays === 0 && q1.difday === 14);
+  ck('1311 loginDays 0 / difday = 签到表行数', q1.loginDays === 0 && q1.difday === F.hySignedRows().length);
   ck('1311 累计 4 档未达', q1.leiJiAwards.length === 4 && q1.leiJiAwards[0].state === 1);
   ck('1311 hdEndTime 毫秒字符串', typeof q1.hdEndTime === 'string' && Number(q1.hdEndTime) > 1e12);
   ck('1312 跳号领取失败', F.hySign(sp, '3', 0).ok === false);
@@ -89,7 +120,7 @@ if (UNIT) {
   // ---- 战令 ----
   const tp = fresh();
   const t1 = F.hyPassPayload(tp);
-  ck('1313 十二档', t1.list.length === 12);
+  ck('1313 档位 = 战令表行数', t1.list.length === F.hyPassRows().length);
   ck('1313 未购 status=0', t1.status === 0);
   ck('1313 未达积分 it2=0', t1.list[0].it2 === 0);
   ck('1314 未达标领取失败', F.hyPassClaim(tp, 0).ok === false);
@@ -107,7 +138,7 @@ if (UNIT) {
   // ---- 礼包 ----
   const gp = fresh();
   const g1 = F.hyGiftPayload(0, gp);
-  ck('1315 礼包 1 七条', g1.list.length === 7);
+  ck('1315 礼包 1 条数 = 礼包表行数', g1.list.length === F.hyGiftRows(0).length);
   ck('1315 hdEndTime 毫秒字符串', Number(g1.hdEndTime) > 1e12);
   const free1 = F.hyGiftRows(0).filter((r) => Number(r.currPrice) === 0)[0];
   const paid1 = F.hyGiftRows(0).filter((r) => Number(r.currPrice) !== 0)[0];
@@ -118,23 +149,23 @@ if (UNIT) {
   ck('1315 领取后已购 1', Number(F.hyGiftPayload(0, gp).list.find((x) => x.strValue === String(free1.id)).intValue) === 1);
   const free2 = F.hyGiftRows(1).filter((r) => Number(r.currPrice) === 0)[0];
   ck('1316 礼包 2 免费档成功', F.hyGiftClaim(1, gp, String(free2.id)).ok === true);
-  ck('1315 礼包 2 九条', F.hyGiftPayload(1, gp).list.length === 9);
+  ck('1315 礼包 2 条数 = 礼包表行数', F.hyGiftPayload(1, gp).list.length === F.hyGiftRows(1).length);
 
   // ---- 兑换 ----
-  const ep = fresh([['I0120047', 500]]);
+  const ep = fresh([[F.hyExchangeItemId(), 500]]);
   const e1 = F.hyExchangePayload(ep);
-  ck('1317 兑换 36 档', e1.huodongdata.length === 36);
+  ck('1317 兑换档数 = 兑换表行数', e1.huodongdata.length === F.hyExchangeRows().length);
   ck('1317 ydAllcount 是背包庆典币', e1.ydAllcount === 500);
   ck('1317 ydcount 今日 0', e1.ydcount === 0);
   const cheap = F.hyExchangeRows().filter((r) => Number(r.currPrice) > 0 && Number(r.buyNum) < 0)[0];
   const cid = String(cheap.id);
   const cb = F.hyExchangeBuy(ep, cid, 2);
   ck('1318 兑换成功', cb.ok === true);
-  ck('1318 扣费 2 庆典币', cb.cost.length === 1 && cb.cost[0].tempId === 'I0120047' && cb.cost[0].count === Number(cheap.currPrice) * 2);
+  ck('1318 扣费 2 庆典币', cb.cost.length === 1 && cb.cost[0].tempId === F.hyExchangeItemId() && cb.cost[0].count === Number(cheap.currPrice) * 2);
   ck('1318 奖励按数量翻倍', cb.items.length >= 1 && cb.items[0][1] === Number(String(cheap.awards).split(',')[1]) * 2);
   ck('1317 已换 2 次', Number(F.hyExchangePayload(ep).huodongdata.find((x) => x.strValue === cid).intValue) === 2);
   ck('1317 今日已换 2', F.hyExchangePayload(ep).ydcount === 2);
-  ck('1318 币不足失败', F.hyExchangeBuy(ep, '45', 1).ok === false);
+  ck('1318 币不足失败', F.hyExchangeBuy(ep, String(F.hyExchangeRows()[F.hyExchangeRows().length - 1].id), 999999).ok === false);
   ck('1318 未知档失败', F.hyExchangeBuy(ep, 'zz', 1).ok === false);
   const limited = F.hyExchangeRows().filter((r) => Number(r.buyNum) > 0)[0];
   ck('1318 超过限购失败', F.hyExchangeBuy(ep, String(limited.id), Number(limited.buyNum) + 1).ok === false);
@@ -203,6 +234,12 @@ const tbl = (name) => {
     return o;
   });
 };
+/** e2e 侧计数：直接读表算行数，断言不再写死 1.0.482 的数字（表换 486 后自动跟随）。 */
+const hySignedCount = () => tbl('HalfYearSignedData').filter((r) => String(r.verNum ?? '0') === '0').length;
+const hyPassCount = () => tbl('HalfYearPassData').filter((r) => String(r.verNum ?? '0') === '0').length;
+const hyGiftCount = (lane) => tbl(lane === 1 ? 'HalfYearGift2Data' : 'HalfYearGift1Data').filter((r) => String(r.verNum ?? '0') === '0').length;
+const hyExchangeCount = () => tbl('HalfYearExchangeData').filter((r) => String(r.verNum ?? '0') === '-1').length;
+
 const freeG1 = tbl('HalfYearGift1Data').filter((r) => Number(r.currPrice) === 0 && String(r.verNum) === '0')[0];
 const freeG2 = tbl('HalfYearGift2Data').filter((r) => Number(r.currPrice) === 0 && String(r.verNum) === '0')[0];
 const paidG1 = tbl('HalfYearGift1Data').filter((r) => Number(r.currPrice) !== 0 && String(r.verNum) === '0')[0];
@@ -319,7 +356,7 @@ ck('1329 code=0 且 it=1', r1329?.code === 0 && r1329?.d?.it === 1);
 await A.send(1311, null);
 const qd = last(A, 1311)?.d;
 ck('1311 code=0', last(A, 1311)?.code === 0 && !!qd);
-ck('1311 awards 14 档', (qd?.awards ?? []).length === 14);
+ck('1311 awards = 签到表行数', (qd?.awards ?? []).length === hySignedCount());
 ck('1311 首档 state 合法', [2, 3, 6].includes((qd?.awards ?? [])[0]?.state));
 ck('1311 累计 4 档', (qd?.leiJiAwards ?? []).length === 4);
 ck('1311 hdEndTime 毫秒字符串', Number(qd?.hdEndTime ?? 0) > 1e12);
@@ -357,7 +394,7 @@ A.clear();
 await A.send(1313, null);
 const fd = last(A, 1313)?.d;
 ck('1313 code=0', last(A, 1313)?.code === 0 && !!fd);
-ck('1313 十二档', (fd?.list ?? []).length === 12);
+ck('1313 档位 = 战令表行数', (fd?.list ?? []).length === hyPassCount());
 ck('1313 status 是 0/1', [0, 1].includes(fd?.status));
 ck('1313 it2 合法', (fd?.list ?? []).every((x) => [0, 1, 2].includes(x.it2)));
 ck('1313 it3 合法', (fd?.list ?? []).every((x) => [0, 1, 2].includes(x.it3)));
@@ -376,13 +413,13 @@ if (fd?.status === 0) {
   ck('1314 未购付费档 code=-1', last(A, 1314)?.code === -1);
 }
 await A.send(1328, null);
-ck('1328 回 FundInfo 十二档', (last(A, 1328)?.d?.list ?? []).length === 12);
+ck('1328 回 FundInfo 档位 = 战令表行数', (last(A, 1328)?.d?.list ?? []).length === hyPassCount());
 
 // 5) 礼包
 A.clear();
 await A.send(1315, { it: 0 });
 const g1 = last(A, 1315)?.d;
-ck('1315 礼包 1 七条', (g1?.list ?? []).length === 7);
+ck('1315 礼包 1 条数 = 礼包表行数', (g1?.list ?? []).length === hyGiftCount(0));
 ck('1315 hdEndTime 毫秒字符串', Number(g1?.hdEndTime ?? 0) > 1e12);
 ck('1315 intValue 是数字', typeof (g1?.list ?? [])[0]?.intValue === 'number');
 const g1Id = String(freeG1?.id ?? '1');
@@ -398,7 +435,7 @@ if (paidG1) {
   ck('1316 付费礼包服务端拒绝', last(A, 1316)?.code === -1);
 }
 await A.send(1315, { it: 1 });
-ck('1315 礼包 2 九条', (last(A, 1315)?.d?.list ?? []).length === 9);
+ck('1315 礼包 2 条数 = 礼包表行数', (last(A, 1315)?.d?.list ?? []).length === hyGiftCount(1));
 if (freeG2) {
   const g2Id = String(freeG2.id);
   const g2Bought = Number((last(A, 1315)?.d?.list ?? []).find((x) => x.strValue === g2Id)?.intValue ?? 0);
@@ -411,7 +448,7 @@ A.clear();
 await A.send(1317, null);
 const ex1 = last(A, 1317)?.d;
 ck('1317 code=0', last(A, 1317)?.code === 0 && !!ex1);
-ck('1317 兑换 36 档', (ex1?.huodongdata ?? []).length === 36);
+ck('1317 兑换档数 = 兑换表行数', (ex1?.huodongdata ?? []).length === hyExchangeCount());
 ck('1317 ydAllcount 是数字', typeof ex1?.ydAllcount === 'number');
 ck('1317 ydAllcount 已种入（>=100）', Number(ex1?.ydAllcount ?? 0) >= 100);
 const exId = String(exRow?.id ?? '1');
@@ -536,7 +573,7 @@ if (p2) {
   B.clear();
   await B.send(1311, null);
   ck('B 1311 code=0', last(B, 1311)?.code === 0);
-  ck('B 签到面板 14 档', (last(B, 1311)?.d?.awards ?? []).length === 14);
+  ck('B 签到面板 = 签到表行数', (last(B, 1311)?.d?.awards ?? []).length === hySignedCount());
   await B.send(1320, null);
   ck('B 1320 code=0', last(B, 1320)?.code === 0);
   B.ws.close();

@@ -20,6 +20,25 @@ import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
 
 const UNIT = process.argv.includes('--unit');
+
+const SEPF = String.fromCharCode(96);
+/** 按列名读 server/data/config/<name>.txt（缺表返回 []，不抛）。 */
+const mfRows = (name) => {
+  let txt = '';
+  try { txt = readFileSync('server/data/config/' + name + '.txt', 'utf8'); } catch { return []; }
+  const ls = txt.replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim());
+  const head = (ls[0] ?? '').split(SEPF).map((s) => s.trim());
+  return ls.slice(2).map((line) => {
+    const parts = line.split(SEPF);
+    const o = {};
+    for (let i = 0; i < head.length; i++) o[head[i]] = parts[i] ?? '';
+    return o;
+  });
+};
+/** MTJiJieConstantData.haogandu 形如 "I0120063,1;I0120064,5;I0120065,10" → [['I0120063',1],...] */
+const mtFavorSpec = () => String(mfRows('MTJiJieConstantData').find((r) => r.key === 'haogandu')?.value ?? '')
+  .split(';').filter((s) => s.trim())
+  .map((s) => { const [id, n] = s.split(','); return [id, Number(n) || 0]; });
 const SEP = String.fromCharCode(96);
 
 const report = (checks, name) => {
@@ -118,18 +137,24 @@ if (UNIT) {
   ck('1725 未知角色 fallback sta=1', F.mtHgdPayload(fp, 'N9999999').awards.length === 4);
 
   // ---- 赠送 1726 ----
+  // P6-2：官方 1.0.486 把 MTJiJieConstantData.haogandu 换成 I0120063,1;I0120064,5;I0120065,10，
+  // 道具 id 与加点值都改为从表读，不再写死 1.0.482 的三件。
+  const hgSpec = mtFavorSpec();
+  ck('好感度道具共 3 档（MTJiJieConstantData.haogandu）', hgSpec.length === 3, hgSpec);
   ck('1726 道具不对 ok=false', F.mtGiveFavor(fp, 'N2000000', 'I0120036', 1, 10).ok === false);
-  ck('1726 数量不够 ok=false', F.mtGiveFavor(fp, 'N2000000', 'I0120037', 3, 2).ok === false);
-  const gv1 = F.mtGiveFavor(fp, 'N2000000', 'I0120037', 1, 1);
-  ck('1726 送 I0120037 加 1 点', gv1.ok === true && gv1.add === 1 && gv1.need === 1);
-  const gv2 = F.mtGiveFavor(fp, 'N2000000', 'I0120038', 2, 5);
-  ck('1726 送 I0120038 x2 加 10 点', gv2.ok === true && gv2.add === 10);
-  const gv3 = F.mtGiveFavor(fp, 'N2000000', 'I0120039', 1, 1);
-  ck('1726 送 I0120039 加 10 点', gv3.ok === true && gv3.add === 10);
-  ck('1726 累计好感度 21', F.mtHgdPayload(fp, 'N2000000').haogandu === 21);
-  ck('1726 未知角色 ok=false', F.mtGiveFavor(fp, 'N9999999', 'I0120037', 1, 1).ok === false);
-  F.mtGiveFavor(fp, 'N2000000', 'I0120038', 60, 60);
-  ck('1726 累计到 321 点', F.mtHgdPayload(fp, 'N2000000').haogandu === 321);
+  ck('1726 数量不够 ok=false', F.mtGiveFavor(fp, 'N2000000', hgSpec[0][0], 3, 2).ok === false);
+  const gv1 = F.mtGiveFavor(fp, 'N2000000', hgSpec[0][0], 1, 1);
+  ck(`1726 送 ${hgSpec[0][0]} 加 ${hgSpec[0][1]} 点`, gv1.ok === true && gv1.add === hgSpec[0][1] && gv1.need === 1);
+  const gv2 = F.mtGiveFavor(fp, 'N2000000', hgSpec[1][0], 2, hgSpec[1][1] * 2);
+  ck(`1726 送 ${hgSpec[1][0]} x2 加 ${hgSpec[1][1] * 2} 点`, gv2.ok === true && gv2.add === hgSpec[1][1] * 2);
+  const gv3 = F.mtGiveFavor(fp, 'N2000000', hgSpec[2][0], 1, 1);
+  ck(`1726 送 ${hgSpec[2][0]} 加 ${hgSpec[2][1]} 点`, gv3.ok === true && gv3.add === hgSpec[2][1]);
+  const hgdTotal = hgSpec[0][1] + hgSpec[1][1] * 2 + hgSpec[2][1];
+  ck(`1726 累计好感度 ${hgdTotal}`, F.mtHgdPayload(fp, 'N2000000').haogandu === hgdTotal, F.mtHgdPayload(fp, 'N2000000').haogandu);
+  ck('1726 未知角色 ok=false', F.mtGiveFavor(fp, 'N9999999', hgSpec[0][0], 1, 1).ok === false);
+  F.mtGiveFavor(fp, 'N2000000', hgSpec[1][0], 60, 60);
+  const hgdBig = hgdTotal + hgSpec[1][1] * 60;
+  ck(`1726 累计到 ${hgdBig} 点`, F.mtHgdPayload(fp, 'N2000000').haogandu === hgdBig);
   ck('1725 达标档变 state=1', F.mtHgdPayload(fp, 'N2000000').awards[0].state === 1);
   ck('1725 未达标档仍 0', F.mtHgdPayload(fp, 'N2000000').awards[1].state === 0);
 

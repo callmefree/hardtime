@@ -46,7 +46,11 @@ if (UNIT) {
   ck('908 未知 id 拒绝', m.afExchangeValid('999999') === false);
   // 第 241 轮：908 兑换真实化闭环（支付币 id=配置 duihuanItemId，id=1 currPrice=1 buyNum=-1 awards=10002,80）
   const coinId = m.afExchangeCoinId();
-  ck('afExchangeCoinId 取配置', coinId === 'I0120056');
+  // P6-2：官方 1.0.486 把 duihuanItemId 从 I0120056 改成 I0120070（翠枝徽章），改为与表一致 + 钉 486 值。
+  const coinCfg = (readFileSync('server/data/config/AprilFoolsConstData.txt', 'utf8').replace(/\r/g, '')
+    .split(String.fromCharCode(10)).find((l) => l.startsWith('duihuanItemId'))?.split(SEP)[1] ?? '').trim();
+  ck('afExchangeCoinId = AprilFoolsConstData.duihuanItemId', coinId === coinCfg);
+  ck('afExchangeCoinId = I0120070（1.0.486 官方）', coinId === 'I0120070', coinId);
   const eb = () => ({ id: 'p1', items: [{ uuid: 'u1', tempId: coinId, count: 5, bag: 0, slot: 1 }], money: 0, gold: 0, newyear: {} });
   const e1b = m.afExchangeBuy(eb(), '1', 1);
   ck('afExchangeBuy 成功', e1b.ok === true && e1b.cost === 1);

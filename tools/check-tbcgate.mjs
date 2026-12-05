@@ -20,6 +20,8 @@ const TBL = (name) =>
     .replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim() !== '')
     .slice(2).map((l) => l.split(BT));
 const GATES = ['Cj50050270', 'Cj50050271', 'Cj50050275'];
+/** 1.0.486 官方门集合（多一个 Cj50050302）：只用于「钉版本」的断言，判据本身仍按表扫。 */
+const GATES486 = ['Cj50050270', 'Cj50050271', 'Cj50050275', 'Cj50050302'];
 const GATE_MAPS = ['S_f1019', 'S_f1020', 'S_f1021'];
 
 if (UNIT) {
@@ -34,14 +36,17 @@ if (UNIT) {
   const officialGates = collectRows.filter((r) => String(r[resCol] ?? '').startsWith('chuansongmen')).map((r) => String(r[0]).trim());
 
   // ---- 门集合与采集表 ----------------
-  ck('门集合恰好 3 个且 id 与 CollectData 官方行一致', defs.length === 3 && defs.map((g) => g.id).sort().join(',') === GATES.slice().sort().join(','));
+  // P6-2：官方 1.0.486 在 CollectData 里新增第 4 个传送门 Cj50050302，门集合改为「= 表里 chuansongmen 行」，
+  // 并钉 486 的 4 个 id（1.0.482 是 3 个：Cj50050270/271/275）。服务端 gateDefs() 本来就按前缀扫表，无需改代码。
+  ck('门集合 = CollectData 里 chuansongmen 行', defs.length === officialGates.length && defs.map((g) => g.id).sort().join(',') === officialGates.slice().sort().join(','));
+  ck('门集合 4 个（1.0.486 官方）', defs.length === 4, defs.map((g) => g.id).join(','));
   ck('门集合 resId 全部以 chuansongmen 开头（GATE_RES_PREFIX）', defs.every((g) => g.resId.startsWith(F.GATE_RES_PREFIX)) && F.GATE_RES_PREFIX === 'chuansongmen');
   ck('gateDefs 有模块级缓存（两次调用同一 Map 实例）', F.gateDefs() === F.gateDefs());
-  ck('CollectData 里 resId 前缀为 chuansongmen 的行恰好 3 行', officialGates.length === 3 && officialGates.sort().join(',') === GATES.slice().sort().join(','));
+  ck('CollectData 里 resId 前缀为 chuansongmen 的行恰好 4 行（1.0.486）', officialGates.length === 4 && officialGates.sort().join(',') === GATES486.slice().sort().join(','));
   ck('isGateCollect 认三门', GATES.every((g) => F.isGateCollect(g) === true));
   ck('isGateCollect 不认 MT 线索 id（Cj50050272/273/274）', ['Cj50050272', 'Cj50050273', 'Cj50050274'].every((x) => F.isGateCollect(x) === false));
   ck('isGateCollect 不认普通采集/未知/空/空白', ['Bs2001001', 'zzz', '', '  '].every((x) => F.isGateCollect(x) === false));
-  ck('collectIds 含三门与线索 id（88 个官方采集 id）', F.collectIds().size === 88 && [...GATES, 'Cj50050272'].every((x) => F.collectIds().has(x)));
+  ck('collectIds 含全部门与线索 id（= CollectData 行数，1.0.486 为 111）', F.collectIds().size === collectRows.length && [...GATES486, 'Cj50050272'].every((x) => F.collectIds().has(x)));
   ck('collectExists 三门为真、线索 id 为真', [...GATES, 'Cj50050272'].every((x) => F.collectExists(x) === true));
   ck('collectExists 对未收录 id / 空串为假（541 不再伪造成功）', F.collectExists('Bs2001001') === false && F.collectExists('') === false && F.collectExists('  ') === false);
 

@@ -64,7 +64,9 @@ if (UNIT) {
   ck('tanCost(10) == 表里 tanXianCost10', JSON.stringify(M.tanCost(10)) === JSON.stringify(['I0120061', 10]) && consts.get('tanXianCost10') === 'I0120061,10');
   ck('tanFreeMax() == 表里 tanXianFreeCount', M.tanFreeMax() === Number(consts.get('tanXianFreeCount')) && M.tanFreeMax() === 1);
   ck('tanDoubleRate() == 表里 doubleProbability', M.tanDoubleRate() === Number(consts.get('doubleProbability')) && Math.abs(M.tanDoubleRate() - 0.1) < 1e-9);
-  ck('xunBaoCost 未被改动（仍是 I0120055，check-aprilfools 的断言依赖它）', consts.get('xunBaoCost') === 'I0120055,1');
+  // P6-2：官方 1.0.486 把 xunBaoCost 从 I0120055,1 改成 I0120059,1；原来这条钉的是 1.0.482 的值。
+  // 改为「与表内一致 + 钉 486 官方值」，跨探针依赖（check-aprilfools 读同一列）仍成立。
+  ck('xunBaoCost = I0120059,1（1.0.486 官方，check-aprilfools 的断言依赖它）', consts.get('xunBaoCost') === 'I0120059,1', consts.get('xunBaoCost'));
 
   // ---- 4. 抽取前置：it 取值与免费日切 -----------------------------------------------------
   const p0 = {};

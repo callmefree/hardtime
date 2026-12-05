@@ -19,6 +19,18 @@ import { readFileSync } from 'node:fs';
 
 const UNIT = process.argv.includes('--unit');
 
+const SEPFW = String.fromCharCode(96);
+/** FuWenChouQuData 里 open=1 的奖池行数（P6-2：1.0.482 是 9，1.0.486 是 15，不写死）。 */
+const fwOpenPoolCount = () => {
+  let txt = '';
+  try { txt = readFileSync('server/data/config/FuWenChouQuData.txt', 'utf8'); } catch { return 0; }
+  const ls = txt.replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim());
+  const head = (ls[0] ?? '').split(SEPFW).map((s) => s.trim());
+  const iOpen = head.indexOf('open');
+  if (iOpen < 0) return 0;
+  return ls.slice(2).filter((l) => String(l.split(SEPFW)[iOpen] ?? '').trim() === '1').length;
+};
+
 // ---- 纯逻辑单测 ----
 if (UNIT) {
   const M = await import('../server/src/modules/bag_equip/fuwen.ts');
@@ -186,7 +198,10 @@ if (UNIT) {
   const pL = mk('u17', [['IFW010101011', 1], ['IFW010101015', 500]]);
   const cL = cntOf(pL);
   const info = M.fwInfoPayload(pL, cL);
-  ck('fwInfoPayload prizeList 9 个开放奖池（第 4 行是福利池）', info.prizeList.length === 9);
+  // P6-2：官方 1.0.486 把 FuWenChouQuData 从 10 行（9 个 open=1）扩到 16 行（15 个 open=1），
+  // 断言改为「= 表里 open=1 的行数」，再钉 486 的 15，两边都不许漂。
+  ck('fwInfoPayload prizeList = 表里 open=1 的行数（第 4 行是福利池）', info.prizeList.length === fwOpenPoolCount());
+  ck('fwInfoPayload prizeList 15 个开放奖池（1.0.486 官方）', info.prizeList.length === 15, info.prizeList.length);
   ck('fwInfoPayload freeCount/adCount 是 number', typeof info.freeCount === 'number' && typeof info.adCount === 'number');
   ck('fwInfoPayload 每个 prizeId 非空', info.prizeList.every((x) => String(x.prizeId).length > 0));
   ck('fwInfoPayload jcVocationType 是 number', info.prizeList.every((x) => typeof x.jcVocationType === 'number'));
@@ -298,7 +313,8 @@ A.clear();
 await A.send(981, null);
 const info = last(A, 981)?.d ?? {};
 ck('981 code=0', Number(last(A, 981)?.code ?? -1) === 0);
-ck('981 prizeList 9 个开放奖池', (info.prizeList ?? []).length === 9);
+ck('981 prizeList = 表里 open=1 的行数', (info.prizeList ?? []).length === fwOpenPoolCount());
+ck('981 prizeList 15 个开放奖池（1.0.486 官方）', (info.prizeList ?? []).length === 15, (info.prizeList ?? []).length);
 ck('981 prizeList.prizeId 非空', (info.prizeList ?? []).every((x) => String(x.prizeId ?? '').length > 0));
 ck('981 freeCount/adCount 是 number', typeof info.freeCount === 'number' && typeof info.adCount === 'number');
 ck('981 leiJiAwards.list 非空', (info.leiJiAwards?.list ?? []).length >= 1);
