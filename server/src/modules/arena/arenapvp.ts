@@ -222,7 +222,8 @@ export function resolveDuel(attacker: PvpPlayer, defender: PvpPlayer | null, hot
   const sa = stateOf(a.id);
   const sb = stateOf(b.id);
   sa.challengeCount += 1;
-  if (b.id !== 'pvp-robot') sb.challengeCount += 1;
+  // r349 Batch 11C P9：被挑战方不扣挑战次数（tiaoZhanMax 是主动挑战资源；防守仍计胜负分/战报）。
+  // 官方无样本 ⇒ 本地设计值（inferred），对齐「5 人互打时被动方无谓失去当日次数」的缺陷登记。
   const aChange = aWins ? 10 : -5;
   const bChange = aWins ? -5 : 10;
   if (aWins) { sa.winCount += 1; sa.score += aChange; sb.score += bChange; }

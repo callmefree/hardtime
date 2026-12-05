@@ -136,10 +136,11 @@ export async function run(env) {
     '640 push tiaozhanCount=' + b640p[0]?.body?.tiaozhanCount + ' winCount=' + b640p[0]?.body?.winCount
     + ' isBaoMing=' + b640p[0]?.body?.isBaoMing + '；643 push historyScore=' + b643p[0]?.body?.historyScore
     + ' shengyaList=' + (b643p[0]?.body?.shengyaList ?? []).length));
-  items.push(item('⑪B 的挑战次数被对手消耗（B 没发过 635/638，tiaozhanCount 由 5 降到 4）',
-    Number(b640p[0]?.body?.tiaozhanCount) === 4 ? 'partial' : 'broken',
+  // r349 Batch 11C P9：防守不再扣次数（tiaoZhanMax 是主动挑战资源）⇒ 期望 B 仍 5 次。
+  items.push(item('⑪被挑战方不消耗挑战次数（B 没发过 635/638，tiaozhanCount 保持 5）',
+    Number(b640p[0]?.body?.tiaozhanCount) === 5 ? 'ok' : 'broken',
     'B 640 tiaozhanCount=' + b640p[0]?.body?.tiaozhanCount + ' winCount=' + b640p[0]?.body?.winCount
-    + '（arenapvp.resolveDuel 对 defender 也 challengeCount+=1）'));
+    + '（arenapvp.resolveDuel 只对 attacker challengeCount+=1；防守仍计分/战报）'));
 
   // ── ⑫ 战报里的 rank 是写死的 1/2 ─────────────────────────────────────────
   items.push(item('⑫638 战报的 rank/ranktarget 恒为 1/2（本地拟合，不是 631 里的真实排名）',

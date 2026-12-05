@@ -49,7 +49,8 @@ if (UNIT) {
   const logB = U.challengeLogFor('pB');
   ck('after duel pB log contains same duel id', (logB.singleLog ?? []).some((x) => x.id === r.defenderBody.id));
   const st = U.arenaStatusFor('pA', false);
-  ck('arenaStatusFor tiaozhanCount decreases / winCount>0', st.tiaozhanCount === 3 && st.winCount === 2);
+  // r349 Batch 11C P9：被挑战方不再扣次数 ⇒ pA 只在自己发起的那场被计 1 次（原 3 = 攻+守各 1 次）。
+  ck('arenaStatusFor tiaozhanCount decreases / winCount>0', st.tiaozhanCount === 4 && st.winCount === 2);
   ck('arenaStatusFor OLD has no type', !('type' in st));
   ck('arenaStatusFor HOT has type', 'type' in U.arenaStatusFor('pA', true));
   const sy = U.shengyaFor('pA');
