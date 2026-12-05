@@ -423,7 +423,7 @@ A.clear();
 await A.send(1687, null);
 const a1687 = last(A, 1687);
 ck('A 1687 code=0', a1687 !== null && a1687.code === 0);
-ck('A 1687 huodongdata = 兑换表行数', a1687 && a1687.d && (a1687.d.huodongdata ?? []).length === F.mtExchangeRows().length);
+ck('A 1687 huodongdata = 兑换表行数（1.0.486 为 29）', a1687 && a1687.d && (a1687.d.huodongdata ?? []).length === mtRowsVer0('MTExchangeData').length);
 ck('A 1687 ydAllcount 是数字', a1687 && a1687.d && typeof a1687.d.ydAllcount === 'number');
 const hasCoin = ((a1687 && a1687.d && a1687.d.ydAllcount) ?? 0) > 0;
 A.clear();
