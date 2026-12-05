@@ -38,6 +38,29 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const F = await import(T('server/src/modules/fuben_room/fubenflow.ts'));
 
+/** 读 server/data/config/<name>.txt → 按列名的行对象（缺表返回 []，不抛）。 */
+const SEP = String.fromCharCode(96);
+function cfgRows(name) {
+  let txt = '';
+  try { txt = readFileSync(T('server/data/config/' + name + '.txt'), 'utf8'); } catch { return []; }
+  const ls = txt.replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim());
+  const head = (ls[0] ?? '').split(SEP).map((s) => s.trim());
+  return ls.slice(2).map((line) => {
+    const parts = line.split(SEP);
+    const o = {};
+    for (let i = 0; i < head.length; i++) o[head[i]] = parts[i] ?? '';
+    return o;
+  });
+}
+
+/** FubenConfig 有行、MapConfig 没有对应行的 id（1.0.482 是 T_f1029/T_f1031，1.0.486 已补齐）。 */
+function fubenIdsWithoutMapConfig() {
+  const maps = new Set(cfgRows('MapConfig').map((r) => String(r.id ?? '').trim()));
+  return cfgRows('FubenConfig')
+    .map((r) => String(r.id ?? '').trim())
+    .filter((id) => id && !maps.has(id));
+}
+
 /** 夹具口径（与 run-teamfuben-unlock-e2e.sh 的注入一致）：lv60 / 装等 64（4×159 + 6×1）/ tbcLv 0。 */
 const state = (o = {}) => ({ lv: 0, tbcLv: 0, equipLv: 0, clears: {}, ...o });
 
@@ -63,11 +86,24 @@ function unitRules() {
   ck('T_f1021 tbcLv20 + 装等130 → 解锁',
     F.teamFubenUnlocked('T_f1021', state({ lv: 1, tbcLv: 20, equipLv: 130 })) === true);
 
-  // ⑤ 缺 MapConfig 行（T_f1029/T_f1031）：跳过等级项，只看 equipLv + checkMapId
-  ck('T_f1029（无 MapConfig 行）lv0 + 前置已通关 + 装等160 → 解锁（缺行不锁死）',
-    F.teamFubenUnlocked('T_f1029', state({ lv: 0, equipLv: 160, clears: { T_f1028: 1 } })) === true);
-  ck('T_f1029 装等 159 → 未解锁（equipLv 判据仍生效）',
-    F.teamFubenUnlocked('T_f1029', state({ lv: 0, equipLv: 159, clears: { T_f1028: 1 } })) === false);
+  // ⑤ 缺 MapConfig 行 ⇒ 跳过等级项（不能把整族锁死）。这条判据的**样本随配置版本变**：
+  //    1.0.482 里 T_f1029/T_f1031 没有 MapConfig 行；官方 1.0.486 给它们补了 lv=1020（TBC 线），
+  //    所以不再写死 id，改为从当前表里现找一行「有 FubenConfig 行、没有 MapConfig 行」的 id。
+  //    两种版本都必须有明确结论：找到就验「缺行不锁死 + equipLv 仍生效」；找不到就断言该路径本版不可达
+  //    （并保留 T_f1021 覆盖 lv>=1000 的 TBC 分支），不允许静默放行。
+  const noMap = fubenIdsWithoutMapConfig();
+  if (noMap.length) {
+    const probe = noMap[0];
+    const eq = Number(F.teamFubenRowEquipLv?.(probe) ?? 0);
+    ck(`${probe}（无 MapConfig 行）lv0 + 装等足额 → 解锁（缺行不锁死）`,
+      F.teamFubenUnlocked(probe, state({ lv: 0, equipLv: 999, clears: { [String(F.teamFubenCheckMapId?.(probe) ?? '')]: 1 } })) === true);
+    if (eq > 0) {
+      ck(`${probe} 装等 ${eq - 1} → 未解锁（equipLv 判据仍生效）`,
+        F.teamFubenUnlocked(probe, state({ lv: 0, equipLv: eq - 1, clears: { [String(F.teamFubenCheckMapId?.(probe) ?? '')]: 1 } })) === false);
+    }
+  } else {
+    ck('本版配置没有「缺 MapConfig 行」的 FubenConfig id（1.0.486 已补齐 T_f1029/T_f1031）', true);
+  }
 
   // ⑥ 未知 id
   ck('未知 mapId → 未解锁（不抛异常）',

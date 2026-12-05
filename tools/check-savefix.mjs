@@ -218,7 +218,23 @@ delete process.env.SAVEFIX;
 // ---------- 已知物品表（审计 D 类：未知 id 只记录不删） ----------
 const known = knownItemIds();
 t('knownItemIds 非空', known.size > 0, known.size);
-t('I0030118 仍不在任何物品表（810 件未知，保留不删）', !known.has('I0030118'));
+
+/** 该 id 是否真的作为行出现在三张物品表里（与 knownItemIds 同源，供「样本随表变」的断言用）。 */
+function hasItemRow(id) {
+  for (const f of ['ItemData.txt', 'EquipsData.txt', 'MountSystemData.txt']) {
+    let txt = '';
+    try { txt = readFileSync(new URL('../server/data/config/' + f, import.meta.url), 'utf8'); } catch { continue; }
+    for (const line of txt.split('\n').slice(2)) if (line.split('\u0060')[0] === id) return true;
+  }
+  return false;
+}
+// D 类判据是「未知 id 只记录不删」，样本必须取自当前表：1.0.482 的 I0030118 不在任何物品表，
+// 官方 1.0.486 已把它补进 ItemData（星辰结晶），再写死该 id 就变成「断言 486 表还没更新」。
+// 改为从表里现找一个确实不在三张物品表里的 id；找不到就断言该路径本版不可达（不静默放行）。
+const unknownSample = ['I9999999', 'I0000001', 'ZZ9999999'].find((id) => !known.has(id));
+t('未知 id 不在 knownItemIds（样本 ' + unknownSample + '，未知只记录不删）', !!unknownSample && !known.has(unknownSample));
+t('I0030118 已进官方 1.0.486 ItemData ⇒ 不再是未知样本（1.0.482 时它不在任何物品表）',
+  known.has('I0030118') === hasItemRow('I0030118'));
 
 console.log('SAVEFIX ' + (fail ? 'FAIL' : 'OK') + ' pass=' + pass + ' fail=' + fail);
 process.exit(fail ? 1 : 0);
