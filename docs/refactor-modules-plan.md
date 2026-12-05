@@ -1113,3 +1113,99 @@ Stage 0 结果记录：
 - 踩坑：`coop_combat` 的掉落是概率掷点（Mb1003001 合计约 31%/杀），单杀断言天然 ~69% 翻车；
   12A 三次并行验收中 acc3 命中一次（后 acc4 绿）。下一批把该探针改「多杀至多 N 刀，任一 18 帧即可」，不删断言。
 
+
+### 22.19 r351 Batch 13A：协议基线升到官方 1.0.486（proto/hot 补齐 + 新增号 handler）
+
+#### 22.19.1 任务 0：delta 核对（只读，逐项实测）
+
+对照 [`docs/refs/client-1.0.486-delta.md`](refs/client-1.0.486-delta.md) 与 `/workspace/.tmp/r274/` 下的 486 产物：
+
+| 项 | delta 记载 | 实测 | 结论 |
+| --- | --- | --- | --- |
+| `backups/official-full-20261123/.../index.js` | 9,958,722 B / md5 `6c83ee61…` | 9,958,722 B / md5 `6c83ee6121b435d7813dea5e5e08ed44` | 一致 |
+| `proto486` / `msgmap-486` | delta §2 生成物 | 均在（2026-11-23 19:08），msgmap req **748** / resp **1099** | 可用，未重生成 |
+| 新增 message | 5 | **5**：TbCopyJindu / ChallengeInfo / ChuanChengChallengeInfo / ZhanTuanZhuanChang / ZhanTuanZhuanChangInfo | 一致 |
+| 追加字段 | 3 | **3**：PlayerMsg.pifuLv=43、CopyMapResultResp.copyJindu=9、TbCopyMapStatus.tbJindu=10（另有 5 条新 message 自身 14 个字段） | 一致 |
+| C2S 新增 | 21 | **21**（req 727→748），删除 **0**，同号改类型 **0** | 一致 |
+| S2C 新增 | 35 | **35**（resp 1064→1099），删除 **0**，同号改类型 **0** | 一致 |
+| 同号字段改类型 | 0 | 按字段号比对 **0** | 一致 |
+
+**没有任何出入**，无需 Muse 裁定。附带发现（不影响本批）：delta §4 把新号归到「伙伴/新年/年兽/战团/传承挑战」,
+但 486 全量源码里真实消费者集中在 **战团 ZhanTuan**、**万圣夜 WYWEve**、**暗阴 NPC AnYinNpc**；
+`Partners(2177)` 在 486 客户端零引用，`NianShouInfo(2161)` 被万圣夜入侵面板复用。
+
+#### 22.19.2 任务 1：proto/hot 切到 1.0.486（commit `4f824e2`）
+
+- 用 `/workspace/.tmp/r274/proto486/{gamepb.proto,schema.json}` + `msgmap-486/{msgmap.json,msgmap-diff.json}` 覆盖 `proto/hot/`；
+  旧表是新表的严格子集（只加不删不改号），`proto/hot` 规模 **C2S 727→748 / S2C 1064→1099 / message 562→567**。
+- `tools/check-coverage-hot.mjs` 的 `TABLE_SIZE` 断言抬到 748/1099；`BASELINE` 棘轮抬到 **1002 / 822**（本批实测）。
+- 口径说明（重要）：`C2S_REACHABLE=1007` 与 `S2C_CONSUMED=846` 由 **client-hot/（仍是 1.0.482 热更脚本）的源码引用**决定，
+  不会因为表变大而变；任务书预期的「1002/1007 +21、822/846 +35」不成立。真实变化是表规模 +21/+35、
+  服务端 handler 数 +30、字面量下发号 +31。要让新增号进入可达面，需把 client-hot 升到 1.0.486（另批）。
+- 切表后 189 项验收与回放 4/4 均不受影响（纯增量，旧样本解码路径不变），见 22.19.6。
+
+#### 22.19.3 12A「一次掉 73 项」根因（已修）
+
+- **根因**：`tools/acceptance-parallel.sh` 的 `broadcast_fail` 用正则 `FAIL ` 匹配**任意单条探针**的失败行，
+  命中后 `kill -TERM` 的是**出现失败的那个分片**；分片 `on_signal` 直接 `exit`、不写 `SHARD_SUMMARY`，
+  而 `parallel-acceptance.mjs summarize` 把「计划内但 `probes.tsv` 没有行」的探针一律记 `FAIL (0s)`。
+  12A acc3 的真实失败只有 `coop_combat` 一项（rc=1），shard-0 跑到第 28/100 项被 TERM，后 72 项全部记假红 ⇒ 116/73。
+  11B 的 125/115、acc-pre 的同形态事故同理（真实失败 1/3 项，放大成 73/61 项）。
+- **排除项**：四片端口/世界副本相互独立（READY 9200/9210/9220/9230），日志无 `EADDRINUSE`/`ECONNREFUSED`；
+  shard-0 退出时其余三片仍在跑并 GREEN ⇒ 不是共享状态/端口，是级联中止。
+- **修复**（本批）：`acceptance-parallel.sh` 快停只认「分片自身致命信号」——
+  `SIGNAL_RECEIVED | SHARD_SUMMARY … fail=[1-9] | FAIL shard-server | FAIL emit-shard`；
+  单探针失败与串行同口径：继续跑完本片、汇总记 1 红。头注释同步改。
+- **遗留改进（未做）**：分片被信号打断时把未执行项标 `NOTRUN` 单独统计；把 100/28/32/29 的偏载重平衡。
+  两者都不影响本批结论，登记待后续。
+
+#### 22.19.4 任务 2：新增号 handler（一处一测）
+
+21 个新增 C2S 全部落地，另补 8 个 486 客户端实际会发的「无请求体/表外」号（1569/2151/2153/2158/2161/2162/2164/2166）：
+
+| 系统 | 文件 | 号 | commit |
+| --- | --- | --- | --- |
+| 战团·传承挑战/历程碑/转场天赋 | `server/src/modules/guild/zhantuan.ts` + `guild/index.ts` | 1567 / 1568 / 1569 / 1570 / 2191 / 2192 / 2193 | `13875df` |
+| 万圣夜活动面板 | `server/src/modules/activity/wyweve.ts` | 2151 / 2152 / 2153 / 2154 / 2155 / 2156 / 2157 / 2158 / 2159 / 2161 / 2162 / 2163 / 2181 | 见 22.19.6 |
+| 万圣夜入侵/伙伴镜像 | `server/src/modules/activity/wywecombat.ts` | 2164 / 2166 / 2167 / 2168 / 2169 / 2170 | 同上 |
+| 暗阴 NPC + 表内保留号 | `server/src/modules/misc/anyin.ts` | 2178 / 2179 / 1217 / 1218 | 同上 |
+
+- 证据全部来自 `/workspace/.tmp/r274/client-486`（1.0.486 单行 System.register，文件头按字符 offset 标注）；
+  关键字段语义：`QDInfo.awards[].state` 用 TBSignState(0–3)、`2152` 的 `IntStrs.id` 是表选择器(0 日签/1 累签)、
+  `2161.timeType` 直接索引 6 个时段、`2167` 的 mapId 由客户端自写（协议 MzTeam 无此字段，服务端附了会被 coerce 丢弃）。
+- **配置缺表**：`WYW*`（Sign/Pass/Gift/Exchange/Const/BossWave）与 `ZhanTuanChallenge/LichengBei/ZhuanChang/Constant`
+  在 `server/data/config`（585 张）里都没有；`activityOpenTimeData` 也没有 `wlkqianxi_huodong`。
+  因此这些系统只做「协议 + 状态机」，档位/价格/任务目标/天赋上限全部标 **本地设计值·非官方还原**，
+  领取类不发官方奖励物品（无配置可发），客户端面板列表为空（缺配置渲染行会早退），帧字段自洽。
+- **冻结边界**：年兽 751、跨服 42/43、魔盒、技能 114-122 等一律未触碰；`2165 NianShouSettleMsg` 只有枚举无消费者，
+  仅导出 `wywCombatPushSettle` 供后续接线，不注册空 handler。
+
+#### 22.19.5 coop_combat flake 修复
+
+- 12A 记录的「掉落 31%/杀」实为**两条独立概率**：物品池 ≈30.7%/杀 + 闪避/招架（Mb1003001 shanBi=0.02）。
+  acc3 的失败帧是 `S2C_111 hurt=0 attackResult=3 death=0`（闪避），整轮没有 18 帧——**没打死，不是掉落空**。
+- 修复：`tools/check-coop-combat.mjs` 单杀改「最多 8 杀，任一次 A/B 都收到带 itemList 的 S2C_18 即通过」，
+  不清帧导致误判、不删/不放宽断言；注释写明概率依据。隔离服 3 次干净 world 实跑 6/6 PASS。
+
+#### 22.19.6 门禁与体检（r351）
+
+- `gate:static` 全绿：strip **229/229**、wiring `MODULE_WIRING_OK modules=14`、refactor `REFACTOR_MAP_OK handlers=1095`、
+  proto-compat `PROTO_COMPAT_FULL_OK`、proto-adapter `PROTO_ADAPTER_OK`（ISHOT 0）、unresolved `UNRESOLVED_SYMBOLS_OK files=229`。
+- `check-coverage-hot` `VERDICT=COVERAGE_GATE_GREEN`：**C2S 1002/1007、S2C 822/846、handlers 1095、sends 1228**（+30/+31）。
+  分母仍是 client-hot 1.0.482 的可达面（1007/846），不随表升级变化；表规模断言 748/1099 已抬。
+- `npm test` **1643/1643**（1582 + 新增 31 条行为用例 + smoke 对 30 个新 handler 的逐号「不崩且回帧可解码」）。
+- 并行验收 **189/189** `ACCEPTANCE_ALL_GREEN`（`/workspace/.tmp/b13a/acc2`，wall 302s，四片 `SHARD_GREEN`）。
+  首轮 `/workspace/.tmp/b13a/acc` 188/189：`coop_fuben` 红（`a=23 b=39`，B 的 17 帧里混入上一场景残留），
+  属 plan §22.12 已登记的「共享服状态 + RNG 抖动」既有 flake；干净隔离服单跑 **13/13 COOP_FUBEN_OK**，复跑全量 189/189。
+- 官服回放 **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（112s，`/workspace/.tmp/b13a/replay`，`REPLAY_RNG_SEED=42`）。
+  WARN 与 `/workspace/.tmp/b6a/replay` 对比：relogin / 1902 **逐行一致**；s1 / 1948 仅少 9 个号
+  （1567/1569/1570/2151/2153/2156/2158/2161/2181）——这些 1.0.486 新号此前记为「official-s2c missing in ours」，
+  本批 handler 落地后我方已会下发，属**预期改善**，不是帧序回归；其余行逐字相同。
+- mp5 全量 **130 项 119 ok / 9 partial / 0 broken / 2 frozen**（`/workspace/.tmp/b13a/mp5`，与 12A 持平；
+  新系统不在 mp5 的 5 人主线场景里，故无新增标记）。
+
+#### 22.19.7 未做（按任务书）
+
+- backups/ 取消跟踪 + .gitignore + 发版工具改指 official-full-20261123（P6-2）。
+- 主循环场景测试与 STATUS 新指标（P6-3）、P6 真机验收、跨服/hardtime-v01/OLD 表。
+
