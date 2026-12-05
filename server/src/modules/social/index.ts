@@ -255,6 +255,13 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     const g = p?.guild;
     if (!g) return ctx.send(20, { errorNum: -1, param: ['未加入帮派'] }, 0, uuid);
+    // r349 Batch 11C P0：审批权限——FamilyPurviewData rank1/rank2 才有 251（rank3/4 行没有）；
+    // 客户端同口径（GuildInfoView refreshJob rank>=3 隐藏审批入口）。越权回 S2C_20 错误。
+    const me251 = g.members.find((m) => m.id === p.id);
+    if (!me251 || me251.rank > 2) {
+      ctx.log(`GUILD APPLY DENY by ${p.name} rank=${me251?.rank ?? '-'}`);
+      return ctx.send(20, { errorNum: -1, param: ['只有会长/副会长可以审批入会申请'] }, 0, uuid);
+    }
     const ids = Array.isArray(d?.strs) ? d.strs.map(String) : [];
     const approve = Number(d?.id ?? 0) === 0;
     g.applies = (g.applies ?? []).filter((a) => !ids.includes(a.id));

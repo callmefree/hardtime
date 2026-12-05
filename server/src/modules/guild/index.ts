@@ -329,8 +329,16 @@ const handlers: Record<number, Handler> = {
   },
   // 251 IntStrs{id:0 同意 / 1 拒绝, strs:[申请者id]}
   249: (d, ctx, uuid) => {
-    const g = ctx.player?.guild;
+    const p = ctx.player;
+    const g = p?.guild;
     if (!g) return ctx.send(20, { errorNum: -1, param: ['未加入帮派'] }, 0, uuid);
+    // r349 Batch 11C P0：入会设置权限——FamilyPurviewData rank1/rank2 才有 249；
+    // 客户端入口 GuildApplyListDlg 只从「审批」页（rank<3 可见）打开。越权回 S2C_20 错误。
+    const me249 = g.members.find((m) => m.id === p.id);
+    if (!me249 || me249.rank > 2) {
+      ctx.log(`GUILD SET DENY by ${p.name} rank=${me249?.rank ?? '-'}`);
+      return ctx.send(20, { errorNum: -1, param: ['只有会长/副会长可以修改入会设置'] }, 0, uuid);
+    }
     g.auto = Number(d?.it1 ?? 0);
     g.limitLv = Number(d?.it2 ?? 10);
     world.save();
@@ -371,6 +379,13 @@ const handlers: Record<number, Handler> = {
   238: (_d, ctx, uuid) => {
     const p = ctx.player;
     if (!p || !p.guild) return ackCode(ctx, 238, -1, uuid);
+    // r349 Batch 11C P0：升级权限——FamilyPurviewData rank1/rank2 才有 238；
+    // 客户端同口径（GuildInfoView refreshJob：rank>2 隐藏 guildup_upBtn）。越权回 -1（无 resp 改动）。
+    const me238 = p.guild.members.find((m) => m.id === p.id);
+    if (!me238 || me238.rank > 2) {
+      ctx.log(`GUILD 238 up-lv DENY by ${p.name} rank=${me238?.rank ?? '-'}`);
+      return ackCode(ctx, 238, -1, uuid);
+    }
     const r = guildUpLv(p);
     if (!r.ok) {
       ackCode(ctx, 238, -1, uuid);
