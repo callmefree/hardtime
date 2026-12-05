@@ -221,6 +221,27 @@ export interface PlayerRecord {
     unread: number;
     msgs: { from: string; msg: string; time: number; status: number }[];
   }>;
+  /**
+   * r350 Batch 13A：1.0.486 新增「万圣夜 WYWEve」活动台账（C2S_2151/2152/2153/2154/2155/2156/2157/2158/2159/2161/2162/2163/2167/2179…），
+   * 语义见 server/src/modules/activity/wyweve.ts 顶部（配置表 WYW* 本地缺失，只维护状态机，不发明官方数值）。
+   */
+  wyweve?: {
+    signed?: string[];
+    claimed?: string[];
+    gift?: Record<string, number>;
+    exchange?: Record<string, number>;
+    pass?: Record<string, number>;
+    donate?: number;
+    donateItems?: number;
+    vit?: number;
+    kill?: number;
+    day?: string;
+    /** 今日已兑换件数（2158.ydcount；跨日随 day 重置） */
+    exToday?: number;
+    joinAt?: number;
+  };
+  /** r350 Batch 13A：1.0.486 新增「暗阴 NPC」FubenNpc 交互台账（C2S_2178 查询 / 2179 请求 BOSS），key = npc 配置 id */
+  anyin?: Record<string, { boss?: number; day?: string }>;
   /** 第 131 轮：外域活动 WYHD 领取台账（签到/礼包次数/战令档位/日常/冒险/尊享），语义见 server/src/wyhd.ts */
   wyhd?: {
     sign?: string[];

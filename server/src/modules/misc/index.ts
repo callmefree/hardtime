@@ -10,6 +10,7 @@ import { registerHandlers } from '../../core/router.ts';
 import { join } from 'node:path';
 import { hjyActStatePayload, hjyDrawCost, hjyEggAdd, hjyEggClaim, hjyEggClaimCommit, hjyEggCollectPayload, hjyEggDraw, hjyExchangeBuy, hjyExchangeCommit, hjyExchangePayload, hjyGiftBuyPayload, hjyGiftPayload, hjyGoldPayload, hjyRankPayload, hjyShopBuyPayload, hjyShopPayload, hjySignedPayload, hjySignedRewardPayload, hjyTaskClaimPayload, hjyTokenItem } from './herojiyuan.ts';
 import { krBagPayload, krBuy, krBuyInfo, krChallenge, krClaim, krCombatLogOf, krFightPayload, krHarvestIds, krHarvestPayload, krInfoPayload, krKick, krLogPayload, krNeighbors, krPartnerPayload, krPreviewPayload, krReplayRankOf, krSetDefense, krSetTeam, krTakeItems } from './kaorou.ts';
+import { registerAnyin } from './anyin.ts';
 import { mtClaimFavor, mtCoinId, mtDraw, mtDrawAwardClaim, mtDrawCost, mtDrawPayload, mtEnterGame, mtExchangeBuy, mtExchangePayload, mtFavorRank, mtFindClue, mtFinishGame, mtGift3Payload, mtGiftBuy, mtGiftPayload, mtGiveFavor, mtHgdPayload, mtOpenPayload, mtPassClaim, mtPassPayload, mtSearchPayload, mtSignClaim, mtSignPayload, mtSmallGamePayload, mtTaskClaim, mtTaskOne, mtTaskPayload, mtUnlockRole, mtVerPayload, mtVitalityBuy, mtVitalityCost } from '../shared/activity/mt.ts';
 
 /** S8 窄接口：本模块只依赖 ServerDeps 的下列 8 个字段（register 参数类型；纯类型，零运行时）。 */
@@ -726,4 +727,6 @@ export function registerMisc(deps: MiscDeps): void {
   springGrantAwards = deps.springGrantAwards;
   world = deps.world;
   registerHandlers(handlers, 'modules/misc.ts');
+  // r351 Batch 13A：1.0.486 暗阴 NPC / 表内保留号 2178/2179/1217/1218 单独成文件，注册进同一 router。
+  registerAnyin(deps);
 }

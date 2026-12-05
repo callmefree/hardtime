@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T12:56:11.966Z",
+  "generatedAt": "2026-12-05T04:42:49.182Z",
   "note": "Stage 0 机械清点：每个 C2S handler 归属唯一模块（对象字面量重复键按 last-wins 取生效项）。迁移时以本文件为准。（r324 Batch 3A：activity 245 → recharge_gift 61 + activity 184，共 14 个模块）",
   "duplicateHandlerIds": [
     {
@@ -169,7 +169,7 @@
       ]
     },
     "activity": {
-      "handlerCount": 184,
+      "handlerCount": 203,
       "handlerLines": 1702,
       "ids": [
         162,
@@ -355,7 +355,26 @@
         2142,
         2143,
         2144,
-        2149
+        2149,
+        2151,
+        2152,
+        2153,
+        2154,
+        2155,
+        2156,
+        2157,
+        2158,
+        2159,
+        2161,
+        2162,
+        2163,
+        2164,
+        2166,
+        2167,
+        2168,
+        2169,
+        2170,
+        2181
       ],
       "ranges": [
         "162",
@@ -430,7 +449,11 @@
         "2046-2047",
         "2062-2064",
         "2141-2144",
-        "2149"
+        "2149",
+        "2151-2159",
+        "2161-2164",
+        "2166-2170",
+        "2181"
       ]
     },
     "recharge_gift": {
@@ -920,7 +943,7 @@
       ]
     },
     "guild": {
-      "handlerCount": 148,
+      "handlerCount": 155,
       "handlerLines": 1615,
       "ids": [
         187,
@@ -999,6 +1022,10 @@
         1563,
         1564,
         1565,
+        1567,
+        1568,
+        1569,
+        1570,
         1621,
         1622,
         1624,
@@ -1070,7 +1097,10 @@
         2020,
         2021,
         2025,
-        2026
+        2026,
+        2191,
+        2192,
+        2193
       ],
       "ranges": [
         "187",
@@ -1096,6 +1126,7 @@
         "1425",
         "1427",
         "1561-1565",
+        "1567-1570",
         "1621-1622",
         "1624-1634",
         "1637-1639",
@@ -1114,7 +1145,8 @@
         "2006",
         "2009-2010",
         "2012-2021",
-        "2025-2026"
+        "2025-2026",
+        "2191-2193"
       ]
     },
     "task": {
@@ -1520,9 +1552,11 @@
       ]
     },
     "misc": {
-      "handlerCount": 62,
+      "handlerCount": 66,
       "handlerLines": 663,
       "ids": [
+        1217,
+        1218,
         1541,
         1542,
         1543,
@@ -1584,9 +1618,12 @@
         1921,
         1922,
         1923,
-        1924
+        1924,
+        2178,
+        2179
       ],
       "ranges": [
+        "1217-1218",
         "1541-1553",
         "1556",
         "1681-1688",
@@ -1602,7 +1639,8 @@
         "1901-1903",
         "1905-1907",
         "1909-1918",
-        "1920-1924"
+        "1920-1924",
+        "2178-2179"
       ]
     }
   },
@@ -5034,6 +5072,18 @@
       "lines": 5
     },
     {
+      "id": 1217,
+      "module": "misc",
+      "line": 71,
+      "lines": 1
+    },
+    {
+      "id": 1218,
+      "module": "misc",
+      "line": 76,
+      "lines": 1
+    },
+    {
       "id": 1261,
       "module": "skill_talent",
       "line": 4660,
@@ -6136,6 +6186,30 @@
       "module": "guild",
       "line": 13580,
       "lines": 11
+    },
+    {
+      "id": 1567,
+      "module": "guild",
+      "line": 1837,
+      "lines": 1
+    },
+    {
+      "id": 1568,
+      "module": "guild",
+      "line": 1846,
+      "lines": 1
+    },
+    {
+      "id": 1569,
+      "module": "guild",
+      "line": 1858,
+      "lines": 1
+    },
+    {
+      "id": 1570,
+      "module": "guild",
+      "line": 1866,
+      "lines": 1
     },
     {
       "id": 1571,
@@ -7996,6 +8070,150 @@
       "module": "activity",
       "line": 5939,
       "lines": 23
+    },
+    {
+      "id": 2151,
+      "module": "activity",
+      "line": 498,
+      "lines": 1
+    },
+    {
+      "id": 2152,
+      "module": "activity",
+      "line": 503,
+      "lines": 1
+    },
+    {
+      "id": 2153,
+      "module": "activity",
+      "line": 519,
+      "lines": 1
+    },
+    {
+      "id": 2154,
+      "module": "activity",
+      "line": 524,
+      "lines": 1
+    },
+    {
+      "id": 2155,
+      "module": "activity",
+      "line": 539,
+      "lines": 1
+    },
+    {
+      "id": 2156,
+      "module": "activity",
+      "line": 555,
+      "lines": 1
+    },
+    {
+      "id": 2157,
+      "module": "activity",
+      "line": 562,
+      "lines": 1
+    },
+    {
+      "id": 2158,
+      "module": "activity",
+      "line": 577,
+      "lines": 1
+    },
+    {
+      "id": 2159,
+      "module": "activity",
+      "line": 584,
+      "lines": 1
+    },
+    {
+      "id": 2161,
+      "module": "activity",
+      "line": 608,
+      "lines": 1
+    },
+    {
+      "id": 2162,
+      "module": "activity",
+      "line": 613,
+      "lines": 1
+    },
+    {
+      "id": 2163,
+      "module": "activity",
+      "line": 628,
+      "lines": 1
+    },
+    {
+      "id": 2164,
+      "module": "activity",
+      "line": 192,
+      "lines": 1
+    },
+    {
+      "id": 2166,
+      "module": "activity",
+      "line": 199,
+      "lines": 1
+    },
+    {
+      "id": 2167,
+      "module": "activity",
+      "line": 206,
+      "lines": 1
+    },
+    {
+      "id": 2168,
+      "module": "activity",
+      "line": 213,
+      "lines": 1
+    },
+    {
+      "id": 2169,
+      "module": "activity",
+      "line": 224,
+      "lines": 1
+    },
+    {
+      "id": 2170,
+      "module": "activity",
+      "line": 234,
+      "lines": 1
+    },
+    {
+      "id": 2178,
+      "module": "misc",
+      "line": 53,
+      "lines": 1
+    },
+    {
+      "id": 2179,
+      "module": "misc",
+      "line": 61,
+      "lines": 1
+    },
+    {
+      "id": 2181,
+      "module": "activity",
+      "line": 651,
+      "lines": 1
+    },
+    {
+      "id": 2191,
+      "module": "guild",
+      "line": 1874,
+      "lines": 1
+    },
+    {
+      "id": 2192,
+      "module": "guild",
+      "line": 1885,
+      "lines": 1
+    },
+    {
+      "id": 2193,
+      "module": "guild",
+      "line": 1895,
+      "lines": 1
     }
   ]
 }

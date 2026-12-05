@@ -463,7 +463,8 @@ const tmp = path.join(tmpBase, 'coverage-hot-' + process.pid + '.json');
 // 注意口径：C2S_REACHABLE / S2C_CONSUMED 由 client-hot/（仍是 1.0.482 热更脚本，未随表升级）的源码引用决定，
 // 所以分母 1007 / 846 不变；新增号的「可达」要等 client-hot 升 1.0.486 才计入。
 // handler / 字面量下发总数会随新增号实现上涨（见 STATUS §1 实测）。
-const BASELINE = { c2sHandled: 998, s2cSent: 807 }; // 第237轮权威实测抬基线（原 958/700 会吞掉 40/107 个回归；audit-gates 2026-11-21）
+// 第 351 轮（Batch 13A）：抬到 1.0.486 实测 1002 / 822（旧基线 998/807 是 1.0.482 时代的保守值）。
+const BASELINE = { c2sHandled: 1002, s2cSent: 822 }; // 第237轮权威实测抬基线（原 958/700 会吞掉 40/107 个回归；audit-gates 2026-11-21）
 // 客户端发空包、但在热更表里没有注册类型的 C2S 号（服务端可以合法地写 handler）
 // 1107 = GuildBuZhenDlg.button_Allocation（一键布阵），HOT 表 req/resp 都没有它，只回空 ack。
 // 1154 = BattlefrontMainView.cancelSignUpBtn（取消报名）、1161 = BattlefrontMainView.signUpBtn（报名）：
@@ -482,7 +483,9 @@ const BASELINE = { c2sHandled: 998, s2cSent: 807 }; // 第237轮权威实测抬�
 // 633 = ArenaSignUpDlg.nBtnClick 的报名：`u.sendMsgCallBack(d.C2S_633,null,...)` 发空体包，
 //   两表（proto/hot 与旧表）的 req/resp 都没有该号，服务端只能回 code 帧 + 补推 640/643。
 //   第 290 轮补上 handler 后本号从「客户端发但服务端不回」变成「客户端发、服务端只回 code 帧」。
-const BODYLESS_KNOWN = [7, 23, 248, 265, 633, 997, 1107, 1154, 1161, 1348, 1393, 1394, 1492, 1502, 1699, 1755, 1792, 1836, 1913, 1969, 1992];
+// 2162 = 1.0.486 万圣夜入侵「加入」按钮（WYWEveRuQinDlg.ts button_join 的 sendMsgCallBack），
+//   req/resp 都没有该号，服务端只回 code 帧（空 ack）；客户端按 code 关面板，进本另走 2167。
+const BODYLESS_KNOWN = [7, 23, 248, 265, 633, 997, 1107, 1154, 1161, 1348, 1393, 1394, 1492, 1502, 1699, 1755, 1792, 1836, 1913, 1969, 1992, 2162];
 // 表外下发号：这些 id 在 req ∪ resp 里都没有类型，但必须回 code 帧（客户端按 msgId 派发），
 // 所以 ctx.push(<id>) 的字面量是合法的 —— 白名单要人工确认后才加。
 // 1992 = HexGameManager.initMsg 的进场空包：客户端发它、服务端只能回 code 帧（req/resp 都没有类型）。

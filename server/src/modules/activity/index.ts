@@ -5,6 +5,8 @@
 // 付费面（充值/首充/累充/礼包/战令/基金）已拆到 modules/recharge_gift.ts（见 docs/refactor-modules-plan.md §10）。
 // 迁移纪律：处理器体逐字搬运（共享能力经 register 注入、沿用原符号名），逻辑/数值/发包顺序未动。
 // 依赖方向：modules -> core <- index；本文件不 import index.ts，共享能力由 registerActivity(deps) 注入。
+import { registerWywCombat } from './wywecombat.ts';
+import { registerWyweve } from './wyweve.ts';
 import { join } from 'node:path';
 import { type Ctx, type Handler } from '../../core/types.ts';
 import { afExchangeBuy, afExchangeCoinId } from '../shared/activity/aprilremain.ts';
@@ -260,6 +262,7 @@ type ActivityDeps = Pick<ServerDeps,
   | 'noteColdStart'
   | 'pushAttrs'
   | 'pushBag0'
+  | 'pushGoldAll'
   | 'pushItemStock'
   | 'pushMoneyAll'
   | 'pushRedPoint'
@@ -287,6 +290,7 @@ let liveCtxs = null as unknown as ActivityDeps['liveCtxs'];
 let noteColdStart = null as unknown as ActivityDeps['noteColdStart'];
 let pushAttrs = null as unknown as ActivityDeps['pushAttrs'];
 let pushBag0 = null as unknown as ActivityDeps['pushBag0'];
+let pushGoldAll = null as unknown as ActivityDeps['pushGoldAll'];
 let pushItemStock = null as unknown as ActivityDeps['pushItemStock'];
 let pushMoneyAll = null as unknown as ActivityDeps['pushMoneyAll'];
 let pushRedPoint = null as unknown as ActivityDeps['pushRedPoint'];
@@ -2034,6 +2038,7 @@ export function registerActivity(deps: ActivityDeps): void {
   noteColdStart = deps.noteColdStart;
   pushAttrs = deps.pushAttrs;
   pushBag0 = deps.pushBag0;
+  pushGoldAll = deps.pushGoldAll;
   pushItemStock = deps.pushItemStock;
   pushMoneyAll = deps.pushMoneyAll;
   pushRedPoint = deps.pushRedPoint;
@@ -2043,6 +2048,10 @@ export function registerActivity(deps: ActivityDeps): void {
   springPushBag0Spend = deps.springPushBag0Spend;
   world = deps.world;
   registerHandlers(handlers, 'modules/activity.ts');
+  // r351 Batch 13A：1.0.486 万圣夜入侵 / 伙伴镜像（2164/2166/2167/2168/2169/2170）单独成文件。
+  registerWywCombat(deps);
+  // r351 Batch 13A：1.0.486 万圣夜活动面板族（2151–2159/2161/2162/2163/2181）单独成文件。
+  registerWyweve(deps);
 }
 
 // P5-1：index 仍需调用，文件末尾 export 保持函数声明行逐字不变。
