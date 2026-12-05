@@ -1,16 +1,4 @@
-# 服务端模块化拆分清单（Stage 0 交付）
-
-> 状态：**Stage 0 完成** —— 只搭脚手架、升级扫描门禁、做完整清点；**未搬运任何业务逻辑**，未改任何协议字段/发包顺序/数值。
-> 机读清单：[docs/refactor-module-map.json](</workspace/hardtime/docs/refactor-module-map.json>)（1065 个 handler 逐号归属，`node tools/check-refactor-map.mjs` 校验）。
-> 生成日期：2026-12-03
-
-## 0. 结论速览
-
-- `server/src/index.ts` 现况：**19,974 行 / 1065 个 handler**（handler 表约 14,069 行 + 顶层辅助函数约 5,500 行 + 启动样板约 400 行）。
-- 拆分目标：13 个 `server/src/modules/*.ts` + 3 个 `server/src/core/*.ts`，`index.ts` 收敛为 **≤400 行纯启动入口**（env/世界/连接/分发/信号）。
-- 迁移顺序按「从最独立到最核心」排：先叶子功能（gm/misc/social），最后 auth（登录批与 enterRole 是所有人的入口）。
-
-| 模块 | 责任 | handler 数 | handler 行数 | 预估搬迁总行数 | C2S 主号段 | 批次 |
+服务端 44 行 / 官方 38 行，官方删 id 39..51（13 行）、新增 9,10,34..38（7 行）：涉及玩家持有物/兑换进度，world.json 对服务端多出的行 0 引用，但换表后旧行消失会影响潜在旧存档。按任务书只诊断不换，等 Muse 裁定。 | 模块 | 责任 | handler 数 | handler 行数 | 预估搬迁总行数 | C2S 主号段 | 批次 |
 |---|---|---:|---:|---:|---|---:|
 | `core/types.ts` | Ctx / Handler / ReqBody 与实体类型转发 | — | — | 143 | — | 0（已完成） |
 | `core/router.ts` | msgId → handler 注册表（重复注册抛错） | — | — | 72 | — | 0（已完成） |
@@ -1288,8 +1276,121 @@ Stage 0 结果记录：
 
 #### 22.20.6 未做 / 待裁定
 
-- 93 张差异表（含 FubenBossConfig、5 张服务端更大兑换表、33 张改结构、10 张删行、49 张回退）等 Muse 逐表裁定。
+- 93 张差异表已在 §22.21 逐张结论：87 张换入官方 1.0.486，6 张 C 类只诊断不换；Muse 裁定 C 类后再决定是否跟进。
 - 万圣夜奖励写背包、活动结束时间接 `wlkqianxi_huodong`、战团点数扣减/条件运行时判定：缺账本或不在本批范围。
 - P6-3 主循环场景与真机验收、跨服 42/43、年兽 751 等冻结项未触碰。
 
 
+### 22.21 P6-2 Batch 13C：93 张暂留配置表逐张结论（r353）
+
+13B 把 117 张表换成官方 1.0.486 后回退 49 张、暂留 93 张。本批对 93 张逐张做「隔离单表换入 + 全套相关探针」诊断（4 片硬链接隔离仓 /workspace/.tmp/b13c/repo-s{0..3}），
+再按 A/B/C 分类处置。服务端源码提交 7 个（0f11e01 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e），server/data/config 下的表本身不受 git 跟踪，表交换记录在此。
+
+| 表 | 类别 | 改了什么 / 结论 | commit |
+| --- | --- | --- | --- |
+| AprilFoolsBannerData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表 | — |
+| AprilFoolsConstData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松 | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
+| AprilFoolsEggsData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| AprilFoolsExchangeData.txt | C | 服务端 44 行 / 官方 38 行，官方删 id 39..51（13 行）、新增 9,10,34..38（7 行）：涉及玩家持有物/兑换进度，world.json 对服务端多出的行 0 引用，但换表后旧行消失会影响潜在旧存档。按任务书只诊断不换，等 Muse 裁定。 | — |
+| AprilFoolsGift1Data.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表 | — |
+| AprilFoolsGift2Data.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表 | — |
+| AprilFoolsPassData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表 | — |
+| AprilFoolsSignedData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表 | — |
+| AprilFoolsXunBaoData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| AprilFoolsZuoJiData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表 | — |
+| BuffData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| CangPinData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松 | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
+| CangPinLvData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表 | — |
+| CangPinXingData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表 | — |
+| ChengHaoData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| CollectData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松 | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
+| CorralData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| CreatePlayerData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| DiJingShopData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| EquipRandomData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表 | — |
+| EquipsData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松 | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
+| FuWenAwardData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| FuWenChooseData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| FuWenChouQuData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松（13B 回退表） | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
+| FuWenData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| FuWenDuihuanData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| FuWenRankUpData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| FubenBossConfig.txt | C | PK=id，服务端 556 / 官方 695（del=0 add=139 chg=29，仅 drops 与 heroDiffPsnDrop）。新增行对应新地图（T_Bs/T_SyBs/S_Bs/Hjzc_* 等），但 MapConfig 无这些地图，且 tools/check-fubenclaim.mjs:30/228、check-fubenpush.mjs:33 写死 ===556。单独换会引入无地图可进的 boss；等 Muse 连同 MapConfig 与探针一起裁定。 | — |
+| FubenConfig.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| GameData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松 | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
+| GiftData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松 | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
+| HalfYearBannerData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| HalfYearConstData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松（13B 回退表） | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
+| HalfYearExchangeData.txt | C | 服务端 50 行 / 官方 39 行，官方删 id 40..50（11 行）：涉及玩家持有物/兑换进度，world.json 对服务端多出的行 0 引用，但换表后旧行消失会影响潜在旧存档。按任务书只诊断不换，等 Muse 裁定。 | — |
+| HalfYearGift1Data.txt | C | 服务端 14 行 / 官方 10 行，官方删 id 6,7,1006,1007（4 行）：涉及玩家持有物/兑换进度，world.json 对服务端多出的行 0 引用，但换表后旧行消失会影响潜在旧存档。按任务书只诊断不换，等 Muse 裁定。 | — |
+| HalfYearGift2Data.txt | C | 服务端 18 行 / 官方 16 行，官方删 id 9,1009（2 行）：涉及玩家持有物/兑换进度，world.json 对服务端多出的行 0 引用，但换表后旧行消失会影响潜在旧存档。按任务书只诊断不换，等 Muse 裁定。 | — |
+| HalfYearJackpotData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| HalfYearPassData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松（13B 回退表） | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
+| HalfYearSignedData.txt | C | 服务端 28 行 / 官方 14 行，官方删第 8..14 天（14 行）：涉及玩家持有物/兑换进度，world.json 对服务端多出的行 0 引用，但换表后旧行消失会影响潜在旧存档。按任务书只诊断不换，等 Muse 裁定。 | — |
+| HalfYearXunBaoData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| HalfYearZuoJiData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| HechengData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| HuanhuaData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| HuozhanData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| ItemAttData.txt | A | 删行表：隔离诊断相关探针无 FAIL、world.json 对删除键 0 引用，直接换表 | — |
+| ItemData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松 | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
+| JiheyuanzhengTuijianData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| JingzaoData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| MTAwardData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| MTConstData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松（13B 回退表） | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
+| MTExchangeData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松 | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
+| MTGame1CfgData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| MTGame2CfgData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| MTGameMainData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| MTGift1Data.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| MTGift2Data.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| MTJiJieConstantData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松（13B 回退表） | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
+| MTJiJieFavorabilityData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| MTJiJieFavorabilityRankData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| MTJiJieSearchForCluesData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| MTLongConstData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| MTLongRnakData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| MTPassData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| MTPoolConstData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松（13B 回退表） | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
+| MTPoolData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| MTRecallConstData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| MTSignedAwardData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| MTSignedData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| MTTaskData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表（13B 回退表） | — |
+| MapConfig.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松 | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
+| MonsterData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| MountSystemData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| NpcData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| PiFuData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| SMBZExchangeData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松 | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
+| SkillData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| SkillEffectData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| SkillOrderData.txt | A | 删行表：隔离诊断相关探针无 FAIL、world.json 对删除键 0 引用，直接换表 | — |
+| TaskData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松 | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
+| TouXiangData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| TouXiangKuangData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| TrapData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| TuanBenBossCengData.txt | A | 升级/常规差异，隔离诊断无 FAIL，直接换表 | — |
+| TuanBenCengData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| UserNameHaiwaiData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| XingTuData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| activityOpenTimeData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松 | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
+| chuanJiaBaoData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| chuanJiaBaoUplvData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+| limitNormalGifData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松 | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
+| limitSpecialGifData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松 | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
+| moNengData.txt | A | 探针写死 1.0.482 配置事实（旧 id / 行数 / 窗口）；改为从当前表读/算 + 钉 1.0.486 官方值，判据不删不放松 | 1c5085b e532d81 b9259ef b0a76a3 cb3784a e54142e |
+| moNengUpData.txt | B | 结构差异（列名/列序变化），隔离诊断按列名读的服务端读法无 FAIL，直接换表 | — |
+
+汇总：87 张换入官方 1.0.486，6 张 C 类（FubenBossConfig + 5 张较大兑换表）只诊断不换、保持 1.0.482。
+
+#### 22.21.1 门禁
+
+- `gate:static` 全绿（strip 230/230、wiring 14、refactor 1095、proto-compat、proto-adapter、unresolved 0）。
+- `npm test` **1645/1645**。
+- 并行验收（189 项）：首轮 187/189（teamfuben_unlock / savefix_unit，S2 修）；
+  次轮 181/189（task_conditions / magicbox / halfyear / smbz / activities / mt / daily_task_e2e 等 e2e 夹具与钉值，S4–S7 修）；
+  再轮 187/189（C 类恢复后 halfyear 钉值回 482，S8 修）；末轮 188/189（mt e2e 单抽币，S10/S12 种币修复）；
+  最终 **189/189 ACCEPTANCE_ALL_GREEN**（`/workspace/.tmp/b13c/acc-v3`，wall 303s，四片 SHARD_GREEN）。
+- 官服回放 **4/4**（`OFFICIAL_REPLAY_ALL_GREEN`，s1/1948/relogin/1902，WARN 与 b13b 逐行一致、数量不变）。
+- mp5 **119 ok / 9 partial / 0 broken / 2 frozen**（9 场景，与 13B 基线一致，`/workspace/.tmp/b13c/mp5`）。

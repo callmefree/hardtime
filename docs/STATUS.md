@@ -177,3 +177,18 @@ REPLAY_LOG_DIR=/workspace/.tmp/replay bash tools/run-official-replay-all.sh
 - **backups/ 取消跟踪**：`git rm -r --cached backups/` 2024 个文件 + `.gitignore` 加 `backups/`；不 rewrite、不 force-push、本地文件零删除。`official-full-20261123/files/update_res` 补 missing30 后 **2084 项 md5+size 全对**；12 个发版工具改指该目录并升 486 常量，486 的 AIManager 守卫变量由 `p` 改 `d`。
 - 工具回归：`check-delivery` **42/42 DELIVERY_OK**；`deliver prepare` `BUILD_OK`，产物 manifest 2084 项仅 index.js 一项变化。
 - 门禁：gate:static 全绿；npm test **1645/1645**；并行验收 **189/189**（acc5，303s）；回放 **4/4**（WARN 与 b13a 逐行一致）；mp5 **119/9/0/2**（b13b/mp5）。
+
+## 13C Batch（r353）小记
+
+- **93 张暂留表逐张结论**（plan §22.21）：4 片硬链接隔离仓逐表换入 + 全套相关探针诊断（CLEAN 67 / DIRTY 26），
+  再按 A/B/C 分类处置：87 张换入官方 1.0.486，6 张 C 类只诊断不换、保持 1.0.482（FubenBossConfig + 5 张较大兑换表，等 Muse 裁定）。
+  server/data/config 不入 git，换表为本地数据状态，源码/探针/文档改动共 8 个 commit。
+- **B 类（服务端读法）**：waiguan.ts 六张外观表从列下标改按列名读——官方 1.0.486 在 name 后插 group 列，
+  旧读法把 group 当 itemid、type 读成 avatarIcon，wgUpgradeCost 返回 null 导致 check-waiguan TypeError；
+  ChengHaoData/PiFuData/TouXiangData 三张表换 486 后 waiguan-unit 36/36，回退旧表同样 36/36（零行为变更）。
+- **A 类（探针写死 1.0.482 事实）**：20+ 探针改为「从当前表读/算 + 钉 486 官方值」，覆盖半周年/MT/愚人节/符文/装备/
+  GM/传送门/公会捐献/时限礼包/神秘宝藏/魔盒/活动红点/日常任务的 id、行数、窗口、隐藏日常分布；判据不删不放松，
+  每处都在 1.0.482 与 1.0.486 两套表下分别复跑。两处 e2e 夹具也补齐（半周年庆典币 I0120071 种入、日常第二条样本随表挑）。
+- 任务书称 49 张回退表，13B 实际记录 reverted1(32)+reverted2(15)=47 张，差 2 张；本批按 93 张暂留全集处置，不依赖该数字。
+- 门禁：gate:static 全绿；npm test **1645/1645**；并行验收 **189/189**（`/workspace/.tmp/b13c/acc-v3`）；
+  官服回放 **4/4**（WARN 与 b13b 逐行一致）；mp5 **119 ok / 9 partial / 0 broken / 2 frozen**（与 13B 基线一致）。
