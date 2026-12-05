@@ -19,6 +19,16 @@ import { readFileSync } from 'node:fs';
 const UNIT = process.argv.includes('--unit');
 const SEPA = String.fromCharCode(96);
 /** activityOpenTimeData 指定 id 的 endtime（P6-2：1.0.486 把 banzhounian 从 1771084799 改成 1794067199）。 */
+/** 从 HalfYearExchangeData 读 verNum=-1 的档数（e2e 侧，1.0.486 为 25）。 */
+const cfgHyExchangeCount = () => {
+  const SEP = String.fromCharCode(96);
+  try {
+    const ls = readFileSync('server/data/config/HalfYearExchangeData.txt', 'utf8').replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim());
+    const h = ls[0].split(SEP).map((s) => s.trim());
+    return ls.slice(2).filter((l) => String(l.split(SEP)[h.indexOf('verNum')] ?? '').trim() === '-1').length;
+  } catch { return 0; }
+};
+
 const actEnd = (id) => {
   let txt = '';
   try { txt = readFileSync('server/data/config/activityOpenTimeData.txt', 'utf8'); } catch { return ''; }
@@ -244,7 +254,7 @@ await A.send(1317, null);
 const y1317 = last(A, 1317)?.d ?? {};
 // 第 101 轮起 1317 是真实兑换面板：ydAllcount = 背包庆典币（I0120047）实时数量，不再是恒 0 的只读桩
 ck('1317 ydAllcount 是数字（真实庆典币）', typeof y1317.ydAllcount === 'number' && y1317.ydAllcount >= 0);
-ck('1317 huodongdata 36 档', (y1317.huodongdata ?? []).length === 36);
+ck('1317 huodongdata = 兑换表行数（1.0.486 为 25）', (y1317.huodongdata ?? []).length === cfgHyExchangeCount());
 await A.send(1327, null);
 ck('1327 robotTask 非空', (last(A, 1327)?.d?.robotTask ?? []).length > 0);
 await A.send(1330, null);

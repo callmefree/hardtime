@@ -343,6 +343,10 @@ await login(A, 'test1', p1.id);
 {
   const hyMod = await import('../server/src/modules/activity/halfyear.ts');
   const cost = hyMod.hyFlipCost();
+  // P6-2：官方 1.0.486 把庆典币从 I0120047 换成 I0120071；e2e 存档里只有旧币，
+  // 新币不种入则 1317 ydAllcount=0、1318 兑换必失败。按当前配置读币 id 种 500 枚。
+  const coin = hyMod.hyExchangeItemId();
+  await A.send(9, { str: 'addItem,' + coin + ',500' });
   await A.send(9, { str: 'addItem,' + cost.tempId + ',60' });
   await sleep(200);
 }
