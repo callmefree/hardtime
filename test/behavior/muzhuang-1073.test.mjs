@@ -7,14 +7,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HAS_DATA, makeCtx, makeDeps, makePlayer } from './_harness.mjs';
 
-const { resolveHandler } = await import("../../server/src/core/router.ts");
-const { registerFubenRoom } = await import("../../server/src/modules/fuben_room/index.ts");
+// 干净树（CI 无 server/data）：fuben_room import 链读配置表 ⇒ HAS_DATA 才 import。
+const { resolveHandler } = HAS_DATA ? await import("../../server/src/core/router.ts") : { resolveHandler: () => null };
+const { registerFubenRoom } = HAS_DATA ? await import("../../server/src/modules/fuben_room/index.ts") : { registerFubenRoom: () => {} };
 
 const { deps } = makeDeps({
   liveCtxs: new Set(),
   world: { allPlayers: () => [], byId: () => null, save: () => {}, auction: () => [] },
 });
-registerFubenRoom(deps);
+if (HAS_DATA) registerFubenRoom(deps);
 const h1073 = resolveHandler(1073);
 
 test('1073 无效伙伴 id：回 code=-1 空帧（不回全量 MzTeam）', { skip: !HAS_DATA && 'no server/data' }, () => {

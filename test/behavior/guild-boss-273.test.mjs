@@ -9,15 +9,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HAS_DATA, makeCtx, makeDeps, makePlayer } from './_harness.mjs';
 
-const { resolveHandler } = await import("../../server/src/core/router.ts");
-const { registerGuildHandlers } = await import("../../server/src/modules/guild/index.ts");
-const { weekDonateMoneyOf } = await import("../../server/src/modules/guild/guild.ts");
-const { gmWeekOf } = await import("../../server/src/modules/guild/guildmine.ts");
+// 干净树（CI 无 server/data）：guild 模块 import 链读配置表 ⇒ HAS_DATA 才 import。
+const { resolveHandler } = HAS_DATA ? await import("../../server/src/core/router.ts") : { resolveHandler: () => null };
+const { registerGuildHandlers } = HAS_DATA ? await import("../../server/src/modules/guild/index.ts") : { registerGuildHandlers: () => {} };
+const { weekDonateMoneyOf } = HAS_DATA ? await import("../../server/src/modules/guild/guild.ts") : { weekDonateMoneyOf: () => 0 };
+const { gmWeekOf } = HAS_DATA ? await import("../../server/src/modules/guild/guildmine.ts") : { gmWeekOf: () => ({ key: '' }) };
 const require_week = () => gmWeekOf(Date.now()).key;
 
 const WORLD = { players: [], guilds: [], byId: () => null, allPlayers: () => [], save: () => {}, auction: () => [] };
 const { deps } = makeDeps({ world: WORLD, liveCtxs: new Set() });
-registerGuildHandlers(deps);
+if (HAS_DATA) registerGuildHandlers(deps);
 const h273 = resolveHandler(273);
 const h239 = resolveHandler(239);
 

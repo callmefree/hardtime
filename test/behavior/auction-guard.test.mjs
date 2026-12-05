@@ -11,11 +11,12 @@
 import './_env.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeCtx, makeDeps, makePlayer } from './_harness.mjs';
+import { HAS_DATA, makeCtx, makeDeps, makePlayer } from './_harness.mjs';
 
-const { resolveHandler } = await import("../../server/src/core/router.ts");
-const { registerShop } = await import("../../server/src/modules/shop/index.ts");
-const { registerActivity } = await import("../../server/src/modules/activity/index.ts");
+// 干净树（CI 无 server/data）这些模块 import 即读配置表（battlefront 等）⇒ 与既有 behavior 测试同口径：HAS_DATA 才 import。
+const { resolveHandler } = HAS_DATA ? await import("../../server/src/core/router.ts") : { resolveHandler: () => null };
+const { registerShop } = HAS_DATA ? await import("../../server/src/modules/shop/index.ts") : { registerShop: () => {} };
+const { registerActivity } = HAS_DATA ? await import("../../server/src/modules/activity/index.ts") : { registerActivity: () => {} };
 
 // 每个用例一个独立 world，但 router 只注册一次（模块级单例，重复注册会抛）。
 const WORLD = {
@@ -28,8 +29,7 @@ const { deps } = makeDeps({
   auctionAll: () => WORLD.auction,
   broadcastAuction: () => {},
 });
-registerShop(deps);
-registerActivity(deps);
+if (HAS_DATA) { registerShop(deps); registerActivity(deps); }
 const h161 = resolveHandler(161);
 const h162 = resolveHandler(162);
 const h169 = resolveHandler(169);
@@ -42,7 +42,7 @@ function reset(extra = {}) {
   LIVE.clear(); for (const c of extra.liveCtxs ?? []) LIVE.add(c);
 }
 
-test('161 非卖家下架：挂牌保留、背包不变、不返回成功帧', () => {
+test('161 非卖家下架：挂牌保留、背包不变、不返回成功帧', { skip: !HAS_DATA && 'no server/data' }, () => {
   const listing = { id: "au-x1", sellerId: "seller-a", tempId: "I0050001", count: 1, price: 100, currency: 0, date: Date.now() };
   reset({ auction: [listing] });
   const thief = makePlayer({ id: "thief-c", name: "thief", items: [] });
@@ -54,7 +54,7 @@ test('161 非卖家下架：挂牌保留、背包不变、不返回成功帧', (
   assert.ok(frames.find((f) => f.id === 20), "应回 S2C_20 错误帧");
 });
 
-test('161 本人下架：正常移除挂牌并回包', () => {
+test('161 本人下架：正常移除挂牌并回包', { skip: !HAS_DATA && 'no server/data' }, () => {
   const listing = { id: "au-x2", sellerId: "seller-a", tempId: "I0050001", count: 1, price: 100, currency: 0, date: Date.now() };
   reset({ auction: [listing] });
   const me = makePlayer({ id: "seller-a", name: "seller", items: [] });
@@ -64,7 +64,7 @@ test('161 本人下架：正常移除挂牌并回包', () => {
   assert.ok(frames.find((f) => f.id === 161 && f.code === 0), "本人下架应回 161 成功帧");
 });
 
-test('162 成交：卖家入账 + 双方记录 + 169 可查 + 卖家收 156 通知', () => {
+test('162 成交：卖家入账 + 双方记录 + 169 可查 + 卖家收 156 通知', { skip: !HAS_DATA && 'no server/data' }, () => {
   const seller = makePlayer({ id: "seller-b", name: "sellerB", money: 1000, gold: 0, items: [], mails: [] });
   const buyer = makePlayer({ id: "buyer-d", name: "buyerD", money: 5000, gold: 0, items: [], mails: [] });
   const listing = { id: "au-x3", sellerId: "seller-b", tempId: "I0050001", count: 1, price: 300, currency: 0, date: Date.now() };

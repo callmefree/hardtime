@@ -13,22 +13,23 @@
 import './_env.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeCtx, makeDeps, makePlayer } from './_harness.mjs';
+import { HAS_DATA, makeCtx, makeDeps, makePlayer } from './_harness.mjs';
 
-const { resolveHandler } = await import("../../server/src/core/router.ts");
-const { registerFubenRoom } = await import("../../server/src/modules/fuben_room/index.ts");
-const rooms = await import("../../server/src/modules/shared/room/rooms.ts");
-const { mpJoin } = await import("../../server/src/core/multiplayer.ts");
+// 干净树（CI 无 server/data）：fuben_room import 链会读配置表 ⇒ 与既有 behavior 测试同口径。
+const { resolveHandler } = HAS_DATA ? await import("../../server/src/core/router.ts") : { resolveHandler: () => null };
+const { registerFubenRoom } = HAS_DATA ? await import("../../server/src/modules/fuben_room/index.ts") : { registerFubenRoom: () => {} };
+const rooms = HAS_DATA ? await import("../../server/src/modules/shared/room/rooms.ts") : { createRoom: () => ({}), memberOf: () => ({}) };
+const { mpJoin } = HAS_DATA ? await import("../../server/src/core/multiplayer.ts") : { mpJoin: () => {} };
 
 const { deps } = makeDeps({
   liveCtxs: new Set(),
   world: { allPlayers: () => [], byId: () => null, save: () => {}, auction: () => [] },
 });
-registerFubenRoom(deps);
+if (HAS_DATA) registerFubenRoom(deps);
 const h310 = resolveHandler(310);
 const h312 = resolveHandler(312);
 
-test('310 匹配：成功路径回 code=0 空帧 + 房态 311 推送', () => {
+test('310 匹配：成功路径回 code=0 空帧 + 房态 311 推送', { skip: !HAS_DATA && 'no server/data' }, () => {
   const p = makePlayer({ id: "p310", name: "match1" });
   const { ctx, frames } = makeCtx(p);
   h310({ mapId: "f1001", type: 0 }, ctx, 777);
@@ -43,7 +44,7 @@ test('310 匹配：成功路径回 code=0 空帧 + 房态 311 推送', () => {
   assert.equal(push311.body.leaderId, "p310");
 });
 
-test('310 匹配：无玩家时回 code=-1（客户端复位按钮）', () => {
+test('310 匹配：无玩家时回 code=-1（客户端复位按钮）', { skip: !HAS_DATA && 'no server/data' }, () => {
   const { ctx, frames } = makeCtx(null);
   h310({ mapId: "f1001" }, ctx, 1);
   const neg = frames.find((f) => f.id === 310);
@@ -51,7 +52,7 @@ test('310 匹配：无玩家时回 code=-1（客户端复位按钮）', () => {
   assert.equal(neg.code, -1);
 });
 
-test('312 申请：回 code=0 空帧（客户端回调触发 reqApplyData），且申请落库', () => {
+test('312 申请：回 code=0 空帧（客户端回调触发 reqApplyData），且申请落库', { skip: !HAS_DATA && 'no server/data' }, () => {
   const p = makePlayer({ id: "p312" });
   const { ctx, frames } = makeCtx(p);
   const room = rooms.createRoom("f1001", rooms.memberOf(p), {});
@@ -66,7 +67,7 @@ test('312 申请：回 code=0 空帧（客户端回调触发 reqApplyData），�
   assert.equal(room.applies.get("p999"), 0, "intValue=0 → 申请落库");
 });
 
-test('312 申请：无房时也回 code=0（回调闭合，客户端重拉列表自然空）', () => {
+test('312 申请：无房时也回 code=0（回调闭合，客户端重拉列表自然空）', { skip: !HAS_DATA && 'no server/data' }, () => {
   const p = makePlayer({ id: "p313" });
   const { ctx, frames } = makeCtx(p);
   h312({ intValue: 0 }, ctx, 9);

@@ -13,15 +13,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HAS_DATA, makeCtx, makeDeps, makePlayer } from './_harness.mjs';
 
-const { resolveHandler } = await import("../../server/src/core/router.ts");
-const { registerGuildHandlers } = await import("../../server/src/modules/guild/index.ts");
-const { registerSocial } = await import("../../server/src/modules/social/index.ts");
+// 干净树（CI 无 server/data）：guild/social import 链读配置表 ⇒ HAS_DATA 才 import。
+const { resolveHandler } = HAS_DATA ? await import("../../server/src/core/router.ts") : { resolveHandler: () => null };
+const { registerGuildHandlers } = HAS_DATA ? await import("../../server/src/modules/guild/index.ts") : { registerGuildHandlers: () => {} };
+const { registerSocial } = HAS_DATA ? await import("../../server/src/modules/social/index.ts") : { registerSocial: () => {} };
 
 const LIVE = new Set();
 const WORLD = { players: [], guilds: [], byId: () => null, allPlayers: () => [], save: () => {}, auction: () => [] };
 const { deps } = makeDeps({ world: WORLD, liveCtxs: LIVE });
-registerGuildHandlers(deps);
-registerSocial(deps);
+if (HAS_DATA) { registerGuildHandlers(deps); registerSocial(deps); }
 const h251 = resolveHandler(251);
 const h238 = resolveHandler(238);
 const h249 = resolveHandler(249);
@@ -39,7 +39,7 @@ function mkGuild(leader, extra = []) {
   return g;
 }
 
-test('251 非会长/副会长（rank4）审批：拒绝且不拉人', () => {
+test('251 非会长/副会长（rank4）审批：拒绝且不拉人', { skip: !HAS_DATA && 'no server/data' }, () => {
   const leader = makePlayer({ id: "L1", name: "leader" });
   const member = makePlayer({ id: "M4", name: "member4" });
   const applicant = makePlayer({ id: "A5", name: "applicant5" });
@@ -55,7 +55,7 @@ test('251 非会长/副会长（rank4）审批：拒绝且不拉人', () => {
   assert.equal(frames.find((x) => x.id === 251), undefined, "不得回 251 成功帧");
 });
 
-test('251 会长审批：正常拉人（rank4 入会）', () => {
+test('251 会长审批：正常拉人（rank4 入会）', { skip: !HAS_DATA && 'no server/data' }, () => {
   const leader = makePlayer({ id: "L2", name: "leader2" });
   const applicant = makePlayer({ id: "A6", name: "applicant6" });
   const g = mkGuild(leader);
@@ -89,7 +89,7 @@ test('238 会长升级：正常扣资金 lv+1', { skip: !HAS_DATA && 'no server/
   assert.ok(frames.find((x) => x.id === 238 && x.code === 0));
 });
 
-test('249 非会长/副会长（rank4）改入会设置：拒绝且不改 auto/limitLv', () => {
+test('249 非会长/副会长（rank4）改入会设置：拒绝且不改 auto/limitLv', { skip: !HAS_DATA && 'no server/data' }, () => {
   const leader = makePlayer({ id: "L5", name: "leader5" });
   const member = makePlayer({ id: "M6", name: "member6" });
   const g = mkGuild(leader, [{ player: member, rank: 4 }]);
@@ -101,7 +101,7 @@ test('249 非会长/副会长（rank4）改入会设置：拒绝且不改 auto/l
   assert.equal(frames.find((x) => x.id === 249), undefined, "不得回 249 成功帧");
 });
 
-test('249 副会长改入会设置：正常生效', () => {
+test('249 副会长改入会设置：正常生效', { skip: !HAS_DATA && 'no server/data' }, () => {
   const leader = makePlayer({ id: "L6", name: "leader6" });
   const vice = makePlayer({ id: "V2", name: "vice2" });
   const g = mkGuild(leader, [{ player: vice, rank: 2 }]);

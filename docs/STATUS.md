@@ -13,7 +13,7 @@
 | 覆盖率 | C2S 1002/1007（99.5%）、S2C 822/846（97.2%），handlers 1065 / sends 1201 | r329（数值未变） |
 | 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r349 Batch 11C 并行关口实跑，日志 `/workspace/.tmp/b11c/acc5`，wall 302s / 4 分片，四片均 `SHARD_GREEN`） | r349 Batch 11C |
 | 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（r349 Batch 11C 并行 wall 111s，日志 `/workspace/.tmp/b11c/replay2`）。`REPLAY_RNG_SEED=42`：四个 profile 的 WARN 行与 `/workspace/.tmp/b6a/replay` **逐行 diff 为空**（md5 4d338fe9/4d338fe9/6e4d3c80/549eceef） | r349 Batch 11C |
-| 单元测试 | `npm test`（Node 24 内置 `node:test`）**1574/1574**，16 个 `test/unit/*.test.mjs` + **17** 个 `test/behavior/*.test.mjs` + 1 个 `test/smoke/*.test.mjs`；CI 同款。r349 Batch 11C 新增 8 个行为测试（310/312 ack、拍卖 161/162/169、公会 rank、273 周界、951/1831 字段、1073 失败应答、竞技场防守次数、f1001 结算路径） | r349 Batch 11C |
+| 单元测试 | `npm test`（Node 24 内置 `node:test`）**1574/1574**，16 个 `test/unit/*.test.mjs` + **17** 个 `test/behavior/*.test.mjs` + 1 个 `test/smoke/*.test.mjs`；干净树（无 `server/data`）**347 pass / 36 skip / 0 fail**（r349 11C 后）；CI 同款。r349 Batch 11C 新增 8 个行为测试（310/312 ack、拍卖 161/162/169、公会 rank、273 周界、951/1831 字段、1073 失败应答、竞技场防守次数、f1001 结算路径） | r349 Batch 11C |
 | 未实现唯一号 | 25（其中硬阻塞 20，C 类无行为 5） | r323 基线 |
 | P5 进展 | **P5-1 / P5-2 G1 / P5-3 / P5-4 / P5-5 / P5-6(S7) / S8 已完成**：9F S5 副本房间 18 + S6 战斗场景 16（deps 80→46）；9G **S7 域接口纯类型拆分 5 组**（§22.13）+ 漏引用静态门禁；9H **S8 窄接口 4 组**（14 个模块入口全部改为本地 `Pick<ServerDeps,…>`，`deps: ServerDeps` 残留 0，编译产物 227/227 逐字节一致，§22.14）。**P5-4 全部收官**；P5-2 的 G2（handler 体内 394 处）/ G3–G5 待用户裁定 | r344 Batch 9H |
 | 写盘采样 | `STORE_STATS=1` 并行验收 **189/189**（`/workspace/.tmp/b9c/acc-stats`）：save 575 / flush 215（1.82 /s、0.68 /s），平均 **248,221 B/次**，flush 加权平均 **18.91 ms** / p95 最高 56.49 ms / max **102.42 ms**；fail=0 | r343 Batch 9C |
@@ -30,7 +30,7 @@
 | 拆分清单 | `node tools/check-refactor-map.mjs` | `REFACTOR_MAP_OK handlers=1065 modules=14` |
 | 协议兼容 | `node tools/check-proto-compat-full.mjs` | `PROTO_COMPAT_FULL_OK blocked_signals=0` |
 | 协议适配层 | `node tools/check-proto-adapter.mjs` | `VERDICT=PROTO_ADAPTER_OK`（r348 单表口径：HOT 表项 1298 / 字段 2596 / flow 11 / `ISHOT_RATCHET direct=0 baseline=0`） |
-| 单元测试 | `npm test`（Node 24 内置 `node:test`）**1574/1574**，16 个 `test/unit/*.test.mjs` + **17** 个 `test/behavior/*.test.mjs` + 1 个 `test/smoke/*.test.mjs`；CI 同款。r349 Batch 11C 新增 8 个行为测试（310/312 ack、拍卖 161/162/169、公会 rank、273 周界、951/1831 字段、1073 失败应答、竞技场防守次数、f1001 结算路径） | r349 Batch 11C |
+| 单元测试 | `npm test`（Node 24 内置 `node:test`）**1574/1574**，16 个 `test/unit/*.test.mjs` + **17** 个 `test/behavior/*.test.mjs` + 1 个 `test/smoke/*.test.mjs`；干净树（无 `server/data`）**347 pass / 36 skip / 0 fail**（r349 11C 后）；CI 同款。r349 Batch 11C 新增 8 个行为测试（310/312 ack、拍卖 161/162/169、公会 rank、273 周界、951/1831 字段、1073 失败应答、竞技场防守次数、f1001 结算路径） | r349 Batch 11C |
 | 全 handler 冒烟（r346 10B 加强） | `node --test test/smoke/handlers.test.mjs`（或随 `npm test`） | **1069 用例绿**：1065 号 × 4 载荷变体（defaults/common/sparse/boundary，4260 次调用）零崩溃 + 帧可编码/解码回读 + 源码表/router 一一对应 + `MODULE_REGISTRY` 对账；`PROTO_DROP_AUDIT` 冻结清单（noResp 310/312 + fieldDrops 951/1831，新增即红）；89/997 走真实值路径；干净树 4 skip；单文件 18.1s；`npm test` +8.1s |
 | 负数/空帧 | `check-negcode-empty` / `check-empty-payload` | 56/56（r340 收窄为号集合+负向，正向交行为版）、20/20 |
 | 全量联机 | `bash tools/acceptance.sh`（`RELAY_URL=ws://127.0.0.1:9100`）；并行 `LOG_DIR=… bash tools/acceptance-parallel.sh`（4 分片） | 189/189；串行 wall 1175s / **并行 wall 314–316s**（r333 6P 对照实测，逐项一致） |

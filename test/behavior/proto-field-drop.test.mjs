@@ -10,9 +10,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HAS_DATA } from './_harness.mjs';
 
-const { hjMonsterPayload } = await import("../../server/src/modules/fuben_room/huanjing.ts");
-const { dmjBossInfoPayload } = await import("../../server/src/modules/fuben_room/damijing.ts");
-const { wbRankPayload } = await import("../../server/src/modules/shared/combat/worldboss.ts");
+// 干净树（CI 无 server/data）：worldboss 读 worldBossData 表 ⇒ HAS_DATA 才 import。
+const { hjMonsterPayload } = HAS_DATA ? await import("../../server/src/modules/fuben_room/huanjing.ts") : { hjMonsterPayload: () => ({}) };
+const { dmjBossInfoPayload } = HAS_DATA ? await import("../../server/src/modules/fuben_room/damijing.ts") : { dmjBossInfoPayload: () => ({}) };
+const { wbRankPayload } = HAS_DATA ? await import("../../server/src/modules/shared/combat/worldboss.ts") : { wbRankPayload: () => ({}) };
 
 test('951 CopyMapMonster 载荷不含 time（798 大秘境仍带 time）', { skip: !HAS_DATA && 'no server/data' }, () => {
   const p951 = hjMonsterPayload("hj1001", 1, "p1");
@@ -22,7 +23,7 @@ test('951 CopyMapMonster 载荷不含 time（798 大秘境仍带 time）', { ski
   assert.ok("time" in p798, "798 DmjCopyMapMonster 有 time 字段，必须保留");
 });
 
-test('1831 DreamRankResp 载荷不含 myScore/maxRank', () => {
+test('1831 DreamRankResp 载荷不含 myScore/maxRank', { skip: !HAS_DATA && 'no server/data' }, () => {
   const p = makePlayerForRank();
   const body = wbRankPayload(p, [p], "");
   assert.equal("myScore" in body, false, "1831 不得回 myScore（DreamRankResp 无该字段）");
