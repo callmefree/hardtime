@@ -226,3 +226,19 @@ REPLAY_LOG_DIR=/workspace/.tmp/replay bash tools/run-official-replay-all.sh
   `client` `DRYRUN_SELFTEST_OK 6/6`、`bundle` `DELIVER_BUNDLE_OK`、`check-delivery` 42/42。
 - **登记问题（未改 server/src）**：①`tools/release/README.md` 的公网版命令 `--tag public` 在 `build-apk-1b.py` 里不存在（argparse 直接报错），公网版只能靠 `--out` 改名；
   ②`server/data/config` 不入 git（`.gitignore` 第 9 行），`deploy-fn36.sh` 的 tar 同步只搬运工作区现有文件 —— 线上 585 张正是 12-03 那次同步的结果，**更新前必须确认本机 `server/data/config` 是 601 张**，否则部署后仍缺 WYW 12 + ZhanTuan 4；③公网入口（9100 端口映射）仓库无方案，宿主 frp 只映射 8815/8816。
+
+## 15A Batch（r357）小记：真机对比官服，修新号前 10 分钟体验
+
+**触发**：用户真机试玩反馈 5 条差异（登录无新手剧情 / 引导不教第一个技能 / 圣骑士 1 级属性不符 / 切角色「获取数据失败」/ 地图怪比官服稀疏）。
+
+| # | 差异 | 根因归类 | 修法（证据） |
+|---|---|---|---|
+| 1 | 登录没有官服的新手剧情 | **打包补丁 + 服务端环境变量** | ①`build-private-hotfix.py` Patch E 注入 `if(!globalThis.__HT_GUIDE)return;` ⇒ `GuideManager.doAction` 唯一的 `showGuideView` 出口恒早退（出货包实测 `__HT_GUIDE` 出现 1 次、赋值 0 次）；改为 `if(globalThis.__HT_GUIDE===!1)return;`（默认放行）。②`docker-compose.yml` 的 `NEW_ROLE_SKIP_PLOT` 由 `"1"` 改 `"0"` ⇒ 新号 `plotDone=0` ⇒ `S2C_3.lookPlot=1` ⇒ `LoadingUI.ts` 走 `PlotMainUI`。 |
+| 2 | 官服出生后由引导教会第一个技能，p1 不是 | **打包补丁 + 服务端快捷栏预置** | 同上 Patch E（引导 UI 整条被掐断）。第二个独立原因：`client-hot/PlayerControl.ts` 的 setskill 引导入口条件是 `0==playerData.skillQuickMap.size`，而 `loginbatch.ts` 首登就预置快捷栏 ⇒ 入口永不成立。修法：只保留老号迁移，**新号不再预填**（技能本身仍由 `ensureVocationSkills` 补齐）。 |
+| 3 | 角色属性与官服有出入（圣骑士 1 级） | **服务端**（基础曲线自拟 + 一个真 bug） | ①`progress.statsOf()` 原为自拟 `100+(lv-1)*20 / 50+(lv-1)*10 / 10+(lv-1)*3 / 2+(lv-1)`，按官服 lv16/17 两点重标定：`maxHp=496+62l`、`maxMp=max(1000,50+10(l-1))`、`attack=5`、`attackMax=10`、`defense=81+5l`（1488/1000/5/10/161 逐位等于官服 lv16）。②**真 bug**：`Ctx` 无 `maxMp` 字段，`combatstat.ts` 的 `String(maxMp)` 把 `net_maxMp(23)` 下发成字面量 `"undefined"`（客户端蓝球 NaN%）。补 `Ctx.maxMp` + 登录/升级/副本四处同步。③接上官方 `RaceSkillData` 种族被动（28/29，人类 0.02/0.005）与官服实例攻击（法杖 53/80 + 基础 5/10 = 58/90）。④`net_speed(32)` 40→**30.0**（官服四段 S2C_3 恒 30.0）。 |
+| 4 | p1 切换角色提示「获取数据失败」 | **打包补丁** | `client-hot/Relogin.ts` 在 native 下**强制** `enterScene(hot-update)`（`o.hot` 全客户端仅此 1 处引用）；热更页用 `PlatformManager.getHotConfigUrl()` 拼版本接口，而 Patch F 把 `isLocalTest()` 钉成 `true` ⇒ URL 带 `pid=xgametest`（官方不存在）⇒ `success:false` ⇒ 弹 `SCRIPTFANYI000831`。修法：`build-apk-1b.py` 新增 **Patch R**，把 relogin 落回 `main`（`hot-update` 场景仍在包内，不黑屏）。 |
+| 5 | 地图怪物比官服稀疏；官服野外刷怪随主线任务变化 | **配表 + 服务端优先级** | `server/src/index.ts` 原为 `const op = pts.length ? [] : (OFFICIAL_POINTS[mid] ?? [])` —— 只要自拟 `spawns.json` 有该图，官方点位整张被丢弃。野外图因此从官方 6~67 点塌成 6 点（m1006 41→6、m1009 55→6、m1011 57→6、m1019 53→6、m1025 67→0）。修法：官方点位优先，`spawns.json` 降级为兜底；并加出生点净空 `SPAWN_CLEARANCE=7`（本地设计值）。**「随主线任务变化」未实现**：四张表逐表扫过无「任务→刷怪」条件表，任务表只带导航坐标，不做无证据的发明。 |
+
+**门禁**：`npm run gate:static` 全绿；`npm test` 全绿（新增 `test/unit/b15a.test.mjs` 13 条）；`npm run loops` **11/11**；`bash tools/acceptance.sh` **189/189**；`tools/run-official-replay-all.sh` **4/4**。
+
+**已知缺口（诚实登记）**：①4 段官服录像 `C2S_2`（创角）全为 0 帧 ⇒「官服创角后到底推什么」无直接证据，lv1 属性是 lv16/17 两点线性外推，标 **inferred**；②官服切角色帧序列无样本（`C2S/S2C_39` 全 0）；③「刷怪随主线任务变化」无配表依据，不实现。
