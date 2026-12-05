@@ -142,9 +142,10 @@ export async function run(env) {
     'B 640 tiaozhanCount=' + b640p[0]?.body?.tiaozhanCount + ' winCount=' + b640p[0]?.body?.winCount
     + '（arenapvp.resolveDuel 只对 attacker challengeCount+=1；防守仍计分/战报）'));
 
-  // ── ⑫ 战报里的 rank 是写死的 1/2 ─────────────────────────────────────────
-  items.push(item('⑫638 战报的 rank/ranktarget 恒为 1/2（本地拟合，不是 631 里的真实排名）',
-    Number(a638?.body?.rank) === 1 && Number(a638?.body?.ranktarget) === 2 ? 'partial' : 'broken',
+  // ── ⑫ r354 Batch 13E（P7 ③）：战报 rank 用 631 真实榜位 ────────────────────
+  items.push(item('⑫638 战报的 rank/ranktarget 与 631 真实榜位一致（r354 修复：不再写死 1/2）',
+    Number(a638?.body?.rank) === Number(rowOf(f631, ids[0])?.rank)
+      && Number(a638?.body?.ranktarget) === Number(rowOf(f631, ids[1])?.rank) ? 'ok' : 'broken',
     'A 638 rank=' + a638?.body?.rank + ' rankChange=' + a638?.body?.rankChange + ' ranktarget=' + a638?.body?.ranktarget
     + '；631 里 A 真实 rank=' + rowOf(f631, ids[0])?.rank + '，B 真实 rank=' + rowOf(f631, ids[1])?.rank));
 
@@ -179,8 +180,8 @@ export async function run(env) {
   const recB2 = JSON.stringify(recOf('test2'));
   const dpaths = diffPaths(JSON.parse(snapB), JSON.parse(recB2));
   const arenaKeys = Object.keys(w).filter((k) => /arena|pvp|duel|rank/i.test(k));
-  items.push(item('⑮对局不落 world.json：B 存档 638 前后差异只有登录侧字段，world 顶层无竞技场键',
-    dpaths.every((p) => /hp|zhanQian|huoYue|daily|lastLogin|loginDays/.test(p)) && arenaKeys.length === 0 ? 'partial' : 'broken',
+  items.push(item('⑮r354 Batch 13E（P7 ⑨）：对局台账落 world.json 顶层无竞技场键、写在玩家 pvp 字段',
+    Array.isArray(recOf('test2').pvp?.logs) && arenaKeys.length === 0 ? 'ok' : 'broken',
     'pm5t2 diff=' + dpaths.length + ' 项：' + dpaths.slice(0, 6).join(',') + '；world 顶层键=' + Object.keys(w).join(',')
     + '；B hp ' + JSON.parse(snapB).hp + '→' + JSON.parse(recB2).hp + '（仅回复，无战斗扣血）'
     + '；p.rank=' + JSON.stringify(recOf('test2').rank) + '；唯一落盘的竞技场痕迹 test1 daily.rows.TH016.count='
@@ -246,15 +247,16 @@ export async function run(env) {
 
   // ── ㉓ 任意 targetId / 离线目标 ──────────────────────────────────────────
   cs.forEach((x) => x.c.clear());
-  await cs[0].c.send(635, { str1: 'no-such-player-xyz' }, { wait: 0 });
+  const u635x = await cs[0].c.send(635, { str1: 'no-such-player-xyz' }, { wait: 0 });
+  const a635x = await cs[0].c.waitCode(635, u635x, 3000);
   await sleep(300);
   const u638x = await cs[0].c.send(638, { str: '' }, { wait: 0 });
   const a638x = await cs[0].c.waitCode(638, u638x, 3000);
   await sleep(500);
-  items.push(item('㉓635 不校验 targetId：不存在的 id 当机器人陪练结算（无报错、无提示）',
-    a638x && String(a638x.body.nametarget) === '竞技场陪练' ? 'partial' : 'broken',
-    '635 target=no-such-player-xyz → 638 nametarget=' + a638x?.body?.nametarget + ' res=' + a638x?.body?.res
-    + '；log=' + logHit(env, /vs pvp-robot/)));
+  items.push(item('㉓r354 Batch 13E（P7 ⑦）：假 targetId 被拒（635 code=-1 + S2C_20 10365），不再刷陪练分',
+    Number(a635x?.code) === -1 && cs[0].c.frames.some((f) => f.id === 20 && f.body?.errorNum === 10365) ? 'ok' : 'broken',
+    '635 target=no-such-player-xyz → code=' + a635x?.code + '；20 errorNum=10365 命中='
+    + cs[0].c.frames.some((f) => f.id === 20 && f.body?.errorNum === 10365)));
 
   // 离线目标：关掉 D(pm5t4)，A 挑战它 → D 被结算但当场收不到任何通知
   cs[3].c.close();
@@ -274,8 +276,8 @@ export async function run(env) {
   const d636 = await d.sendWait(636, null, () => true, 3000);
   const dHasOff = (d636?.body?.singleLog ?? []).some((x) => String(x.id) === offDuel);
   cs[3].c = d;
-  items.push(item('㉔挑战离线角色：结算照做（nametarget=五人组4号），离线方被改分/扣次数且当场无通知',
-    a638o && String(a638o.body.nametarget) === R[3].name && dlg.ok && Number(d643?.body?.historyScore) === Number(a638o?.body?.scoretarget) ? 'partial' : 'broken',
+  items.push(item('㉔r354 Batch 13E（P7 ⑧）：离线目标被拒（638 code=-1 + 20/10195），离线方分数不被偷改',
+    Number(a638o?.code) === -1 && dlg.ok && Number(d643?.body?.historyScore) === 0 ? 'ok' : 'broken',
     '638 nametarget=' + a638o?.body?.nametarget + ' res=' + a638o?.body?.res + ' scoretarget=' + a638o?.body?.scoretarget
     + '；D 重登 643 historyScore=' + d643?.body?.historyScore + ' 640 tiaozhanCount=' + d640?.body?.tiaozhanCount
     + ' winCount=' + d640?.body?.winCount + '；D 636 含本场=' + dHasOff));
@@ -294,8 +296,9 @@ export async function run(env) {
   const u642r = await a2.send(642, { str: duelId }, { wait: 0 });
   const a2_642 = await a2.waitCode(642, u642r, 3000);
   const a2_636 = await a2.sendWait(636, null, () => true, 3000);
-  items.push(item('㉕重启后 PvP 积分/胜场/战报全丢（进程内存）：643 historyScore 由 ' + beforeRestart643 + ' 归 0',
-    a2lg.ok && Number(a2_643?.body?.historyScore) === 0 && Number(a2_640?.body?.winCount) === 0 ? 'partial' : 'broken',
+  items.push(item('㉕r354 Batch 13E（P7 ⑤⑨）：重启后 PvP 积分/胜场/战报保留（642 回放仍诚实拒绝）',
+    a2lg.ok && Number(a2_643?.body?.historyScore) === beforeRestart643 && Number(a2_640?.body?.winCount) >= 1
+      && (a2_636?.body?.singleLog ?? []).length >= 1 ? 'ok' : 'broken',
     '重登后 643 historyScore=' + a2_643?.body?.historyScore + ' 640 winCount=' + a2_640?.body?.winCount
     + ' tiaozhanCount=' + a2_640?.body?.tiaozhanCount + '；旧 duelId 642 → code=' + a2_642?.code
     + '；636 首条 id=' + ((a2_636?.body?.singleLog ?? [])[0]?.id)));

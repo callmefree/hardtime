@@ -34,6 +34,7 @@ import { csInfo } from '../blacksmith/chenshan.ts';
 import { daTingRolePayload } from '../activity/qqhall.ts';
 import { shengHenListPayload } from '../bag_equip/shenghen.ts';
 import { a4RedInt4, a4SpringVer } from '../activity/a4push.ts';
+import { pvpLoad } from '../arena/arenapvp.ts';
 import { acRankPayload, acStatusPayload } from '../arena/arenacross.ts';
 import { ybInfoPayload, ybListPayload, ybRewardPayload } from '../skill_talent/yongbing.ts';
 import { qsPayload } from '../bag_equip/qshuanhua.ts';
@@ -107,6 +108,8 @@ function enterRole(ctx: Ctx, id: string, uuid: number, opts?: { viaReconnect?: b
     clearLoginTimers(ctx);
     const sameRole = ctx.player?.id === p.id;
     ctx.player = p;
+    // r354 Batch 13E（P7 ⑤）：进角即水合竞技场 PvP 台账（改前只在进程内存，重启归零）。
+    pvpLoad(p);
     ctx.viaReconnect = !!opts?.viaReconnect;
     ctx.guaJiInfoServed = false;
     if (ctx.viaReconnect) ctx.coldStartSeen = false;

@@ -718,6 +718,21 @@ export interface PlayerRecord {
   };
   /** 邮件（C2S_151/152/153/154/155） */
   mails?: MailRecord[];
+  /**
+   * r354 Batch 13E（P7 ⑤/⑨）：竞技场 PvP 台账落盘（改前只在进程内存，重启即归零 ⇒ 639/644 可重复领奖）。
+   * 语义见 modules/arena/arenapvp.ts 的 PvpSave / pvpLoad / pvpStore；logs 只留最近 10 条。
+   * 诚实边界：回放档案（642 用的双视角 body）仍只在内存，重启后 642 继续诚实拒绝（code=-1）。
+   */
+  pvp?: {
+    challengeCount: number;
+    winCount: number;
+    score: number;
+    bought: number;
+    claimedMilestones: number[];
+    claimedShengya: string[];
+    signedUp: boolean;
+    logs: Record<string, unknown>[];
+  };
   /** 好友列表（只存真实玩家 id；第 223 轮去假数据） */
   friends?: string[];
   /** 黑名单（只存真实玩家 id；第 223 轮新增） */

@@ -108,6 +108,52 @@ export interface PvpRecord {
 }
 
 const states = new Map<string, PvpRecord>();
+
+/** r354 Batch 13E（P7 ⑤/⑨）：落盘形态（写进 PlayerRecord.pvp）。logs 只留最近 PVP_LOG_KEEP 条，
+ *  避免 world.json 膨胀；回放档案（duels，双视角 1-2KB/场）仍只在内存，重启后 642 继续诚实拒绝。 */
+export interface PvpSave {
+  challengeCount: number;
+  winCount: number;
+  score: number;
+  bought: number;
+  claimedMilestones: number[];
+  claimedShengya: string[];
+  signedUp: boolean;
+  logs: Record<string, unknown>[];
+}
+const PVP_LOG_KEEP = 10;
+
+/** 首次触达某玩家时把存档里的台账水合进进程内 states（进程内已有条目则不回灌旧档）。
+ *  诚实边界：arenaChallengeData 里程碑 claimedMilestones 一起落盘，重启后 639/644 不会重复发奖。 */
+export function pvpLoad(p: { id?: string; pvp?: Partial<PvpSave> } | null | undefined): void {
+  if (!p || !p.id) return;
+  const pid = String(p.id);
+  if (states.has(pid)) return;
+  const saved = p.pvp;
+  if (!saved) return;
+  const s = stateOf(pid);
+  s.challengeCount = Math.max(0, Number(saved.challengeCount) || 0);
+  s.winCount = Math.max(0, Number(saved.winCount) || 0);
+  s.score = Number(saved.score) || 0;
+  s.bought = Math.max(0, Number(saved.bought) || 0);
+  s.claimedMilestones = Array.isArray(saved.claimedMilestones) ? saved.claimedMilestones.map(Number).filter((n) => Number.isFinite(n)) : [];
+  s.claimedShengya = Array.isArray(saved.claimedShengya) ? saved.claimedShengya.map(String) : [];
+  s.signedUp = saved.signedUp === true;
+  s.logs = Array.isArray(saved.logs) ? saved.logs.slice(-PVP_LOG_KEEP) : [];
+}
+
+/** 把进程内台账写回存档对象（调用方随后 world.save()）。返回写入的台账（便于日志/探针）。 */
+export function pvpStore(p: { id?: string; pvp?: PvpSave } | null | undefined): PvpSave | null {
+  if (!p || !p.id) return null;
+  const s = stateOf(String(p.id));
+  const snap: PvpSave = {
+    challengeCount: s.challengeCount, winCount: s.winCount, score: s.score, bought: s.bought,
+    claimedMilestones: s.claimedMilestones.slice(), claimedShengya: s.claimedShengya.slice(),
+    signedUp: s.signedUp, logs: s.logs.slice(-PVP_LOG_KEEP),
+  };
+  p.pvp = snap;
+  return snap;
+}
 const pending = new Map<string, string>();
 let duelSeq = 0;
 
@@ -213,7 +259,12 @@ function robot(): PvpPlayer {
  * 产出攻守双视角 FightResult，并各写一份日志进共享 states，供 636 查询。
  * 双视角字段严格对齐 proto/gamepb.proto FightResult 的 name 与 target 成对语义。
  */
-export function resolveDuel(attacker: PvpPlayer, defender: PvpPlayer | null, hot: boolean): DuelResult {
+/** r354 Batch 13E（P7 ③）：638 战报里的 rank/ranktarget 优先用 631 真实榜位（调用方从 officialArenaRows 取）。
+ *  缺省仍 1/2 —— 纯逻辑单测（tools/check-arena-pvp.mjs --unit）不传参，保住既有断言。
+ *  诚实边界：fitScore 不随 PvP 积分变化 ⇒ rankChange 恒 0（客户端 ArenaResultDlg 显示「不变」）。 */
+export interface DuelRanks { a?: number; b?: number }
+
+export function resolveDuel(attacker: PvpPlayer, defender: PvpPlayer | null, hot: boolean, ranks: DuelRanks = {}): DuelResult {
   const a = attacker;
   const b = defender ?? robot();
   const fa = fitScore(a);
@@ -234,16 +285,16 @@ export function resolveDuel(attacker: PvpPlayer, defender: PvpPlayer | null, hot
   const aRes = aWins ? 1 : 2;
   const bRes = aWins ? 2 : 1;
   const attackerBody: Record<string, unknown> = {
-    isattack: 1, res: aRes, score: sa.score, scoreChange: aChange, rank: 1, rankChange: 0,
+    isattack: 1, res: aRes, score: sa.score, scoreChange: aChange, rank: Math.max(1, Number(ranks.a ?? 1)), rankChange: 0,
     name: a.name, lv: a.lv, fight: fa, curTouxinag: '', vocation: a.vocation,
-    scoretarget: sb.score, scoreChangetarget: bChange, ranktarget: 2, rankChangetarget: 0,
+    scoretarget: sb.score, scoreChangetarget: bChange, ranktarget: Math.max(1, Number(ranks.b ?? 2)), rankChangetarget: 0,
     nametarget: b.name, lvtarget: b.lv, fighttarget: fb, curTouxinagtarget: '', vocationtarget: b.vocation,
     itemList: [], serverId: '1', serverIdtarget: '1', id: duelId, timestamp: ts,
   };
   const defenderBody: Record<string, unknown> = {
-    isattack: 0, res: bRes, score: sb.score, scoreChange: bChange, rank: 2, rankChange: 0,
+    isattack: 0, res: bRes, score: sb.score, scoreChange: bChange, rank: Math.max(1, Number(ranks.b ?? 2)), rankChange: 0,
     name: b.name, lv: b.lv, fight: fb, curTouxinag: '', vocation: b.vocation,
-    scoretarget: sa.score, scoreChangetarget: aChange, ranktarget: 1, rankChangetarget: 0,
+    scoretarget: sa.score, scoreChangetarget: aChange, ranktarget: Math.max(1, Number(ranks.a ?? 1)), rankChangetarget: 0,
     nametarget: a.name, lvtarget: a.lv, fighttarget: fa, curTouxinagtarget: '', vocationtarget: a.vocation,
     itemList: [], serverId: '1', serverIdtarget: '1', id: duelId, timestamp: ts,
   };

@@ -1459,3 +1459,28 @@ Stage 0 结果记录：
 
 **复跑结果**：`LOOPS_TMP=/workspace/.tmp/b13e/loops-final node tools/loops/run.mjs` → **11/11 主循环完整玩通**（`LOOPS_SUMMARY /workspace/.tmp/b13e/loops-final/summary.json`）。
 审计前基线同为 11/11（`/workspace/.tmp/b13e/loops-base`），但其中 19 个 step 当时是假绿。
+
+### 22.24 r355 Batch 13E：P7 竞技场 8 项 partial 逐项判定与 6 项修复
+
+**取证口径**：`client-hot/`（单行 System.register，用 `indexOf` 字符偏移定位）+ `proto/hot/msgmap.json` +
+`captures/official/` 四样本 + `docs/mp5-playability.md` / 13D P7 清单；1.0.486 客户端源码逐字对照。
+完整取证表由只读子代理落在 `/workspace/.tmp/arena-recon/`（未改源码）。
+
+| 项 | 判定 | 依据与落点 |
+|---|---|---|
+| ① 635 阶段被挑战方 0 帧 | **客户端限制（登记）** | `NetClient.ts`@20579 `S2C_635` 只 `0==n&&onTZSuccess(t)` → `ArenaPkManager.ts`@3162 直接 `showDlg(ArenaBattleView)`；635 resp 是 `ArenaRankInfo`（榜单），无「被挑战通知」语义。强行推给防守方会打开空战斗界面后闪退 |
+| ③ 638 rank 恒 1/2 | **已修** | `ArenaResultDlg.ts`@3290 把 `rank` 拼成「排名:」+数字（无 ≤0 分支）；`resolveDuel` 加可选 `ranks`，638 handler 用 `officialArenaRows(world.allPlayers())` 的真榜位。缺省仍 1/2 保纯逻辑单测。`rankChange=0` 是 fitScore 未统一前的诚实值 |
+| ④ 631 榜分 vs 643 historyScore | **不可改（登记）** | relogin 回放窗 17694..18575 内含 S2C_631（17787/18004）；官服 631 = 200 行 / -1 哨兵 / 真人与机器人混排（score 39..867）。动 631 即破坏回放锚点，登记为「两套分并存·本地设计值」 |
+| ⑤ PvP 态只在内存 | **已修** | `ArenaManager.ts`@1160/@1180 的 640/643 是客户端唯一真源（不缓存）⇒ 落盘对客户端透明。`PlayerRecord.pvp` + `pvpLoad`（进角登录水合）+ `pvpStore`（633/638/639/641/644 写回）；`claimedMilestones/claimedShengya` 同存 ⇒ 重启后不能重复领 639/644 |
+| ⑥ 同分按 id 字序 | **无样本（inferred，登记）** | `RuleData.txt:24` 只有「血量先到 0 判负 / 3 分钟比剩余血量」，无同分规则；客户端无平局 UI。保持原规则不动，标 inferred |
+| ⑦ 635 不校验 targetId | **已修** | `ArenaFightDlg.ts`@4234 每行都激活挑战按钮；code!=0 时 `0==e` 守卫不执行、无回调等待 ⇒ 界面停留不卡死。白名单 = `''` / `world.byId` 命中 / 20 位数字+`robotNN`；否则 `push(635,null,-1,uuid)` + `S2C_20{errorNum:10365}`（ErrorData「请选择对手」）。堵住假 id 恒胜刷分 |
+| ⑧ 可挑战离线角色并改分 | **已修（口径 a：拒绝）** | `ArenaBattleView.ts`@4189 3s 自关、`ArenaManager.ts`@1045 只在 code=0 弹结算 ⇒ 拒绝必须补 `20/10195`（ErrorData「对方不在线」）。`defenderRec` 只取 `liveCtxs` 在线玩家，离线目标不再被偷改分 |
+| ⑨ 对局不落 world.json | **已修（与⑤同批）** | 客户端不读存档，只读 636/637/638；`pvpStore` 写次数/胜场/积分/领奖/最近 10 条战报；`DUEL_KEEP=64` 双视角回放档案仍只在内存（重启后 642 继续 code=-1 诚实拒绝，s8 ㉖ 保持 ok） |
+
+**一处一测**：`test/behavior/arena-p7-13e.test.mjs` 3 条（真榜位、水合+防重复领奖、坏档容错）；
+mp5 s8 的 ⑨/⑫/⑮/㉓/㉔/㉕ 六条原 partial 改按修复后行为断言（不是删断言：坏样本 = 把实现改回写死 1/2 / 不落盘 / 不校验，六条必须红）。
+`tools/check-arena-pvp.mjs` e2e 42/42、`check-arena-rank.mjs` 21/21、`check-combatlog.mjs` 23/23、`check-negcode-empty.mjs` 56/56 全绿；
+`npm test` 1657/1657，`gate:static` 全绿，启动烟测 `listening`。
+
+**mp5 新数字**：130 项 = **124 ok / 4 partial / 0 broken / 2 frozen**（`/workspace/.tmp/b13e/mp5-final/summary.json`）；
+13D 的 119/9/0/2 → 修复 5 条 partial（⑨⑫⑮㉓㉔㉕ 里 6 项断言归并计数，净 +5 ok），余 4 partial = ① 635 客户端限制、④ 两套分、⑥ 同分无样本、s4 队长转移冻结。

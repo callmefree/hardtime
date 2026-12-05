@@ -35,12 +35,13 @@ import {
   peekChallenge,
   pvpPreviewWin,
   pvpSignUp,
+  pvpStore,
   resolveDuel,
   setChallenge,
   shengyaFor,
   takeChallenge,
 } from '../arena/arenapvp.ts';
-import { arenaRankBody } from '../arena/arenarank.ts';
+import { arenaRankBody, officialArenaRows } from '../arena/arenarank.ts';
 import { asProgram, asSignUp, asUsedPayload } from '../arena/arenasignup.ts';
 import {
   bfCancel,
@@ -1599,6 +1600,9 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) { ackCode(ctx, 633, -1, uuid); return; }
     const st = pvpSignUp(p.id);
+    // r354 Batch 13E（P7 ⑤）：报名态落盘（重启后 isBaoMing 不再回到 -1）。
+    pvpStore(p);
+    world.save();
     ctx.send(640, arenaStatusFor(p.id, true), 0, 0);
     ctx.send(643, shengyaFor(p.id), 0, 0);
     ackCode(ctx, 633, 0, uuid);
@@ -1882,9 +1886,23 @@ const handlers: Record<number, Handler> = {
     ctx.send(634, arenaRankBody(ctx, liveCtxs, true, world.allPlayers()), 0, uuid);
   },
   // 635 ArenaRankInfo：记录挑战关系，回合法非空帧触发 netFun onTZSuccess -> 战斗界面。
+  // r354 Batch 13E（P7 ⑦）：目标白名单。改前 targetId 不校验，假 id 直接落到 arenapvp.resolveDuel
+  //   的 defender ?? robot() 分支 ⇒ 稳定刷 +10 分 / +1 胜场（fitScore(robot)=1100，lv>=5 恒胜）。
+  // 客户端依据（client-hot/ArenaFightDlg.ts）：renderItem 对每一行都 f.active=!0 激活 btn_tz，
+  //   点击只发 C2S_635{str1:i.id,str2:null}（普通 sendMsg，不是 sendMsgCallBack）⇒ 服务端回 code!=0 时
+  //   NetClient.ts 的 0==n&&onTZSuccess(t) 不执行、ArenaManager 的 0==e&&closeDlg 也不执行，
+  //   界面原地停留、不卡死；再补一帧 S2C_20 让客户端 showErrorByCode 弹提示（ErrorData 10365「请选择对手」）。
+  // 白名单：'' = 快速挑战/陪练路径（历史探针用 '' 走机器人）；world.byId 命中 = 真人；
+  //   arenarank 的机器人行 id（20 位数字 + robotNN）= 榜单里的机器人陪练。
   635: (d, ctx, uuid) => {
     const p = ctx.player;
     const targetId = String(d?.str1 ?? '');
+    if (p && targetId && !world.byId(targetId) && !/^[0-9]{20}robot[0-9]+$/.test(targetId)) {
+      ctx.push(635, null, -1, uuid);
+      ctx.send(20, { errorNum: 10365, param: [] }, 0, uuid);
+      ctx.log('ARENA 635 reject target=' + targetId + ' by ' + String(p.name));
+      return;
+    }
     if (p) {
       setChallenge(p.id, targetId);
       // 第 229 轮：先下发 637 逐帧载荷，再回 635 开战名单（顺序反了客户端 playBattle 拿不到 CombatList 会立刻关界面）。
@@ -1927,9 +1945,23 @@ const handlers: Record<number, Handler> = {
       for (const c of liveCtxs) {
         if (c !== ctx && c.player && c.player.id === targetId) { defenderCtx = c; break; }
       }
-      defenderRec = defenderCtx?.player ?? world.allPlayers().find((x) => x.id === targetId) ?? null;
+      // r354 Batch 13E（P7 ⑧）：**只打在线目标**。改前 defenderRec 会回落到 world.allPlayers() 的离线档案，
+      //   离线方被扣分/改胜负却当场收不到任何帧（s8 ㉔ partial）。客户端依据（client-hot/ArenaBattleView.ts）：
+      //   onFinish 发完 638 后 waitTime>3 自行 closeDlg(ArenaBattleView)，ArenaManager 只在 0==code 时弹
+      //   ArenaResultDlg ⇒ 回 code=-1 的表现是「战斗界面自关、无结算弹窗」，因此必须补 S2C_20 提示
+      //   （ErrorData 10195「对方不在线」），否则玩家只看到界面消失、不知道为什么没结算。
+      defenderRec = defenderCtx?.player ?? null;
+      if (!defenderRec) {
+        ctx.push(638, null, -1, uuid);
+        ctx.send(20, { errorNum: 10195, param: [] }, 0, uuid);
+        ctx.log('ARENA 638 reject offline target=' + targetId + ' by ' + String(p.name));
+        return;
+      }
     }
-    const r = resolveDuel(p, defenderRec, true);
+    // r354 Batch 13E（P7 ③）：战报 rank/ranktarget 用 631 的真实榜位（改前恒 1/2 是本地拟合占位）。
+    const board = officialArenaRows(world.allPlayers());
+    const rankOf = (id: string) => Number(board.find((x) => String(x.id) === String(id))?.rank ?? 0) || undefined;
+    const r = resolveDuel(p, defenderRec, true, { a: rankOf(p.id), b: defenderRec ? rankOf(defenderRec.id) : undefined });
     ctx.send(638, r.attackerBody, 0, uuid);
     if (defenderCtx) {
       defenderCtx.send(638, r.defenderBody, 0, 0);
@@ -1941,8 +1973,13 @@ const handlers: Record<number, Handler> = {
     broadcastArenaRank();
     ctx.log('ARENA PVP duel ' + p.id + ' vs ' + r.defenderId + ' winner=' + r.winnerId);
     // 第 290 轮：每日任务 F_ArenaChallengeNum（TH016，3 次竞技场挑战）推进。
-    // r318 Stage 2a：这条路径本身不落盘（pvpState 是进程级），日常进度必须自己 save，否则强退即丢。
-    if (dailyPush(ctx, 'arena') > 0) world.save();
+    // r354 Batch 13E（P7 ⑤/⑨）：PvP 台账（次数/胜场/积分/战报/领奖记录）改为一律落盘 ——
+    //   改前只在进程内存，重启后 643 historyScore 归 0，且 claimedMilestones/claimedShengya 一起丢，
+    //   639/644 可对同一档重复发奖。攻守双方各写各的台账。
+    pvpStore(p);
+    if (defenderCtx?.player) pvpStore(defenderCtx.player);
+    dailyPush(ctx, 'arena');
+    world.save();
   },
   // 640 ArenaRankStatus：挑战次数/胜场读共享 pvpState。
   640: (_d, ctx, uuid) => {
@@ -1961,6 +1998,7 @@ const handlers: Record<number, Handler> = {
     const r = claimMilestone(p?.id, count);
     if (r.ok && p) {
       for (const rw of arenaRewardList(r.rewards)) grantFwItem(ctx, rw.id, rw.count);
+      pvpStore(p); // r354 Batch 13E（P7 ⑤）：领奖记录必须落盘，否则重启后同一档可重复领
       world.save();
       ctx.send(640, arenaStatusFor(p.id, true), 0, 0);
     }
@@ -1978,6 +2016,7 @@ const handlers: Record<number, Handler> = {
     } else {
       p.gold = Math.max(0, Number(p.gold ?? 0) - r.cost);
       pushGoldAll(ctx, p, 0);
+      pvpStore(p); // r354 Batch 13E（P7 ⑤）：购买次数台账落盘
       world.save();
       ctx.send(640, arenaStatusFor(p.id, true), 0, 0);
       ackCode(ctx, 641, 0, uuid);
@@ -1991,6 +2030,7 @@ const handlers: Record<number, Handler> = {
     const r = claimShengya(p?.id, id);
     if (r.ok && p) {
       for (const rw of arenaRewardList(r.rewards)) grantFwItem(ctx, rw.id, rw.count);
+      pvpStore(p); // r354 Batch 13E（P7 ⑤）：生涯领奖记录落盘
       world.save();
       ctx.send(643, shengyaFor(p.id), 0, 0);
     }
