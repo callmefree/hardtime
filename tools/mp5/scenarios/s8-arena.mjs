@@ -65,8 +65,11 @@ export async function run(env) {
   const ranks = ids.map((id) => Number(rowOf(f631, id)?.rank ?? 0));
   const scores = ids.map((id) => Number(rowOf(f631, id)?.score ?? 0));
   const lvs = ids.map((id) => Number(rowOf(f631, id)?.lv ?? 0));
-  const consec = ranks.slice().sort((a, b) => a - b).join(',') === '1,2,3,4,5';
-  items.push(item('②5 人占据第 1..5 名且同分（同 lv ⇒ score=1000+lv*20 相同，名次按 id 字序）', consec ? 'ok' : 'partial',
+  // r358 Batch 15C：631 的 score 改由 PvP 积分台账驱动（RuleData.txt:24「初始 1V1 竞技场积分为 0 点」），
+  //   新号未打过对局 = 0 分，名次按 score 降序、同分按 id 升序 ⇒ 5 人名次连续但不再等于 1..5。
+  const sortedRanks = ranks.slice().sort((a, b) => a - b);
+  const consec = sortedRanks.every((r, i) => r === sortedRanks[0] + i) && new Set(ranks).size === 5;
+  items.push(item('②5 人同分（PvP 积分 0）且名次连续，同分按 id 字序定序', consec && scores.every((s) => s === 0) ? 'ok' : 'partial',
     'ranks=' + ranks.join(',') + '（按登录顺序）；score=' + scores.join(',') + '；lv=' + lvs.join(',') + '；log=' + logHit(env, /ARENA RANK SYNC/)));
 
   // ── ③ 5 个视角拿同一张榜 ─────────────────────────────────────────────────
@@ -157,10 +160,12 @@ export async function run(env) {
   const b631push = pushOf(cs[1].c, 631);
   const bRowAfter = rowOf(b631push[b631push.length - 1], ids[1]);
   const bRowBefore = rowOf(f631, ids[1]);
-  items.push(item('⑭榜分与 PvP 积分脱钩：631 的 score/rank 完全不随对局变化（B 仍 3980/1）',
-    bRowAfter && Number(bRowAfter.score) === Number(bRowBefore?.score) && Number(bRowAfter.rank) === Number(bRowBefore?.rank) ? 'partial' : 'broken',
+  // r358 Batch 15C：631 榜分 = PvP 积分（与 643 historyScore 同一台账），对局结束必须联动。
+  const scoreMoved = !!bRowAfter && Number(bRowAfter.score) !== Number(bRowBefore?.score);
+  items.push(item('⑭631 榜分与 PvP 积分联动（对局后 B 的 score 变化，且与 643 historyScore 同源）',
+    scoreMoved && Number(bRowAfter?.score) === Number(b643p[0]?.body?.historyScore) ? 'ok' : 'broken',
     'B 631 before score=' + bRowBefore?.score + ' rank=' + bRowBefore?.rank + ' ⇒ after score=' + bRowAfter?.score
-    + ' rank=' + bRowAfter?.rank + '；而 643 historyScore=' + b643p[0]?.body?.historyScore + '（两套分数互不相通）'));
+    + ' rank=' + bRowAfter?.rank + '；643 historyScore=' + b643p[0]?.body?.historyScore + '（同一台账）'));
 
   cs[0].c.clear();
   const u632 = await cs[0].c.send(632, null, { wait: 0 });

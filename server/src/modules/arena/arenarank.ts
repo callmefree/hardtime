@@ -155,8 +155,17 @@ function robotRecordAt(i: number): PlayerRecord {
   };
 }
 
-/** 真人行：fight/score 用本服曲线，playerInfo 用 viewPlayerOf（与 C2S_25 查看他人同一份快照）。 */
-function realRowOf(p: PlayerRecord): ArenaRow {
+/** r358 Batch 15C：631 每行 score 的取值来源（缺省仍用本服等级拟合分 fitScore）。 */
+export type ArenaScoreOf = (p: PlayerRecord) => number;
+
+/**
+ * 真人行：fight 用战力、score 用调用方给的竞技场积分（缺省 fitScore）、playerInfo 用 viewPlayerOf。
+ * r358 Batch 15C：官方 1.0.486 RuleData.txt:24 明示「初始 1V1 竞技场积分为 0 点，胜利后按双方段位积分差距
+ * 获得/扣除，周日 600 分以上重置为 600」，客户端 ArenaThisSeverView 也把 631.score 显示成「积分」
+ * （ArenaFightDlg 行内三列 = rank / score / fight，见 tools 证据）。旧实现恒发 fitScore=1000+lv*20
+ * ⇒ 新号一进榜就 ≥1000 分、且打完整场对局榜分不动（mp5 s8 ⑭ partial）。现在改由 pvp 积分台账驱动。
+ */
+function realRowOf(p: PlayerRecord, scoreOf?: ArenaScoreOf): ArenaRow {
   const using = p.waiGuan?.using ?? {};
   return {
     ...blankRow(),
@@ -164,7 +173,7 @@ function realRowOf(p: PlayerRecord): ArenaRow {
     name: p.name,
     lv: Number(p.lv || 0),
     fight: zhanliOf(p),
-    score: fitScore(p),
+    score: scoreOf ? Math.max(0, Math.round(Number(scoreOf(p)) || 0)) : fitScore(p),
     isRobot: 0,
     curTouxinag: using['0'] ?? '',
     curChenghao: using['1'] ?? '',
@@ -196,11 +205,12 @@ function robotRowAt(i: number): ArenaRow {
 
 /** world 玩家集合签名：角色增删/升级/改名/换装都会变，变了就重建缓存。 */
 const rowCache = { sig: '', rows: [] as ArenaRow[] };
-function worldSig(players: PlayerRecord[]): string {
+function worldSig(players: PlayerRecord[], scoreOf?: ArenaScoreOf): string {
   const parts: string[] = [];
   for (const p of players) {
     parts.push([p.id, p.name, p.lv, p.vocation, zhanliOf(p), (p.waiGuan?.using ?? {})['0'] ?? '',
-      (p.waiGuan?.using ?? {})['1'] ?? '', (p.waiGuan?.using ?? {})['3'] ?? '', p.items.length].join('~'));
+      (p.waiGuan?.using ?? {})['1'] ?? '', (p.waiGuan?.using ?? {})['3'] ?? '', p.items.length,
+      scoreOf ? Math.round(Number(scoreOf(p)) || 0) : ''].join('~'));
   }
   return parts.join('|');
 }
@@ -209,16 +219,16 @@ function worldSig(players: PlayerRecord[]): string {
  * 官服口径榜单：真人在前（按 score 降序）+ 机器人补到 200 行，rank 严格 1..200 连续。
  * 返回值是**共享缓存**，调用方只读不改（index.ts 的扇出靠它只算一次）。
  */
-export function officialArenaRows(players: Iterable<PlayerRecord>): ArenaRow[] {
+export function officialArenaRows(players: Iterable<PlayerRecord>, scoreOf?: ArenaScoreOf): ArenaRow[] {
   const list = [...players];
-  const sig = worldSig(list);
+  const sig = worldSig(list, scoreOf);
   if (rowCache.sig === sig) return rowCache.rows;
   const rows: ArenaRow[] = [];
   const seen = new Set<string>();
   for (const p of list) {
     if (!p || !p.id || seen.has(p.id)) continue;
     seen.add(p.id);
-    rows.push(realRowOf(p));
+    rows.push(realRowOf(p, scoreOf));
   }
   for (let i = 0; rows.length < OFFICIAL_RANK_ROWS; i++) rows.push(robotRowAt(i));
   rows.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -233,8 +243,8 @@ export function officialArenaRows(players: Iterable<PlayerRecord>): ArenaRow[] {
  * 客户端 ArenaThisSeverView 对 myRank<0 走 rank_no_ranking、myScore>0?:'0'，与官服同构，不会崩。
  * 因为哨兵是常量，**所有连接视角的 body 完全相同**，扇出时可以只算一次。
  */
-export function arenaRankOfficialBody(players: Iterable<PlayerRecord>, hot: boolean): Record<string, unknown> {
-  const rows = officialArenaRows(players);
+export function arenaRankOfficialBody(players: Iterable<PlayerRecord>, hot: boolean, scoreOf?: ArenaScoreOf): Record<string, unknown> {
+  const rows = officialArenaRows(players, scoreOf);
   const body: Record<string, unknown> = { arenaRankPlayer: rows, myRank: -1, myScore: -1 };
   // HOT 表 ArenaRankInfo 多 maxRank=4；OLD 表无该字段，proto.ts coerce 按字段名静默丢弃。
   if (hot) body.maxRank = -1;
@@ -247,9 +257,9 @@ export function arenaRankOfficialBody(players: Iterable<PlayerRecord>, hot: bool
  * 不传则保持旧行为（仅在线 roster + 机器人凑 3 行 + 按视角算 myRank），供单测/降级路径使用。
  */
 export function arenaRankBody<T extends ArenaPeer>(
-  self: T, all: Iterable<T>, hot: boolean, worldPlayers?: Iterable<PlayerRecord>,
+  self: T, all: Iterable<T>, hot: boolean, worldPlayers?: Iterable<PlayerRecord>, scoreOf?: ArenaScoreOf,
 ): Record<string, unknown> {
-  if (worldPlayers) return arenaRankOfficialBody(worldPlayers, hot);
+  if (worldPlayers) return arenaRankOfficialBody(worldPlayers, hot, scoreOf);
   const rows = arenaRankRows(all);
   const pid = self.player ? self.player.id : null;
   const mine = pid ? rows.find((r) => r.id === pid) : null;

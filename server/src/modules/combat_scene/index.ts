@@ -34,6 +34,7 @@ import {
   duelArchiveOf,
   peekChallenge,
   pvpPreviewWin,
+  pvpScoreOf,
   pvpSignUp,
   pvpStore,
   resolveDuel,
@@ -1570,7 +1571,7 @@ const handlers: Record<number, Handler> = {
   // 第 172 轮：424 的 dayHyd / weekHyd / dayIndex / weekIndex 改由活跃度台账（server/src/springdaily.ts）
   // 推导——客户端只认 424 的 index 判「已领」，若仍恒 0 则 425 发过的档位无法回显、可被无限重复领取。
   631: (_d, ctx, uuid) => {
-    ctx.send(631, arenaRankBody(ctx, liveCtxs, true, world.allPlayers()), 0, uuid);
+    ctx.send(631, arenaRankBody(ctx, liveCtxs, true, world.allPlayers(), pvpScoreOf), 0, uuid);
     // 第 290 轮：与官服一致，631 之后主动补推 640/643（uuid 用 0，别吃掉 631 自己的回调 uuid）。
     if (ctx.player) {
       ctx.push(640, arenaStatusFor(ctx.player.id, true), 0, 0);
@@ -1587,7 +1588,7 @@ const handlers: Record<number, Handler> = {
   //  纯逻辑见 server/src/arenapvp.ts；OLD/默认路径逐字节不变（HOT 追加字段靠 coerce 静默丢）。
   // 632 ArenaRankInfo：报名/刷新榜单（ArenaSignUpDlg.onRefreshView 要求 >=3 行）。
   632: (_d, ctx, uuid) => {
-    ctx.send(632, arenaRankBody(ctx, liveCtxs, true, world.allPlayers()), 0, uuid);
+    ctx.send(632, arenaRankBody(ctx, liveCtxs, true, world.allPlayers(), pvpScoreOf), 0, uuid);
     // 第 290 轮（Slice 5）：官服实测 C2S_631 → 服务端主动推 640(60B)+643(233B) 再回 631；
     //   客户端从不发 640/643，挑战次数/报名态/生涯页全靠这两帧。以前只在 639/641 成功后补推。
     if (ctx.player) {
@@ -1656,7 +1657,7 @@ const handlers: Record<number, Handler> = {
     const ok = asSignUp(p.id, 1, entries);
     ackCode(ctx, 963, ok ? 0 : -1, uuid);
     if (ok) for (const c of ctxsOfPlayer(p.id)) {
-      c.push(962, arenaRankBody(c, liveCtxs, true, world.allPlayers()), 0, 0);
+      c.push(962, arenaRankBody(c, liveCtxs, true, world.allPlayers(), pvpScoreOf), 0, 0);
       // 报名态变化必须立刻同步 970：跨服面板的 button_challenge 依赖 isBaoMing/baomingCount，
       // 停在旧值会让玩家反复被弹回报名面板或报「未满 3 人」。
       c.send(970, acStatusPayload(p.id, true), 0, 0);
@@ -1796,7 +1797,7 @@ const handlers: Record<number, Handler> = {
   // 962 ArenaRankInfo：跨服榜单刷新（ArenaSignUpDlg.onRefreshView 监听 632/962 同一回调）；
   // 该号只有响应类型（bodyless），直接回一份与 632 同构的榜单即可。
   962: (_d, ctx, uuid) => {
-    ctx.send(962, arenaRankBody(ctx, liveCtxs, true, world.allPlayers()), 0, uuid);
+    ctx.send(962, arenaRankBody(ctx, liveCtxs, true, world.allPlayers(), pvpScoreOf), 0, uuid);
   },
   // ---- 第 127 轮：跨服三人竞技场 ArenaCrossServerView 族 961 / 964 / 965 / 966 / 968 / 969 / 972 + 推送 970 ----
   // 框架在 server/src/arenacross.ts；客户端逐条契约见该文件头注释。
@@ -1886,7 +1887,7 @@ const handlers: Record<number, Handler> = {
   },
   // 634 ArenaRankInfo：ArenaFightDlg 刷新对手 / ArenaBattleView 战后刷新。
   634: (_d, ctx, uuid) => {
-    ctx.send(634, arenaRankBody(ctx, liveCtxs, true, world.allPlayers()), 0, uuid);
+    ctx.send(634, arenaRankBody(ctx, liveCtxs, true, world.allPlayers(), pvpScoreOf), 0, uuid);
   },
   // 635 ArenaRankInfo：记录挑战关系，回合法非空帧触发 netFun onTZSuccess -> 战斗界面。
   // r354 Batch 13E（P7 ⑦）：目标白名单。改前 targetId 不校验，假 id 直接落到 arenapvp.resolveDuel
@@ -1911,7 +1912,7 @@ const handlers: Record<number, Handler> = {
       // 第 229 轮：先下发 637 逐帧载荷，再回 635 开战名单（顺序反了客户端 playBattle 拿不到 CombatList 会立刻关界面）。
       for (const c of ctxsOfPlayer(p.id)) c.push(637, pvpCombatPreview(p, targetId), 0, 0);
     }
-    ctx.send(635, arenaRankBody(ctx, liveCtxs, true, world.allPlayers()), 0, uuid);
+    ctx.send(635, arenaRankBody(ctx, liveCtxs, true, world.allPlayers(), pvpScoreOf), 0, uuid);
     if (p) ctx.log('ARENA 635 ' + String(p.name) + ' target=' + (targetId || '-') + ' preview=637');
   },
   // 636 ChallengeLog：共享战报（无战报下发系统占位保非空帧）。
@@ -1962,7 +1963,9 @@ const handlers: Record<number, Handler> = {
       }
     }
     // r354 Batch 13E（P7 ③）：战报 rank/ranktarget 用 631 的真实榜位（改前恒 1/2 是本地拟合占位）。
-    const board = officialArenaRows(world.allPlayers());
+    // r358 Batch 15C：榜分改由 PvP 积分驱动后，这里的榜位也必须用同一 scoreOf（否则 638 战报的 rank
+    //   还是按 fitScore 算出来的旧名次，与 631 对不上 —— mp5 s8 ⑫ 实测 A 638 rank=5 vs 631 rank=199）。
+    const board = officialArenaRows(world.allPlayers(), pvpScoreOf);
     const rankOf = (id: string) => Number(board.find((x) => String(x.id) === String(id))?.rank ?? 0) || undefined;
     const r = resolveDuel(p, defenderRec, true, { a: rankOf(p.id), b: defenderRec ? rankOf(defenderRec.id) : undefined });
     ctx.send(638, r.attackerBody, 0, uuid);
@@ -2214,7 +2217,7 @@ const handlers: Record<number, Handler> = {
     }
     // 顺序硬约束：637 必须先到（客户端 playBattle 读 initCombatLit 写下的 CombatList）
     for (const c of ctxsOfPlayer(p.id)) c.push(637, pvpReplayCombat(arc), 0, 0);
-    ctx.send(635, arenaRankBody(ctx, liveCtxs, true, world.allPlayers()), 0, 0);
+    ctx.send(635, arenaRankBody(ctx, liveCtxs, true, world.allPlayers(), pvpScoreOf), 0, 0);
     ctx.send(642, { str: rid }, 0, uuid);
     ctx.log('ARENA 642 replay ' + rid + ' viewer=' + p.id);
   },

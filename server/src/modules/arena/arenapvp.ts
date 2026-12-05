@@ -154,6 +154,18 @@ export function pvpStore(p: { id?: string; pvp?: PvpSave } | null | undefined): 
   p.pvp = snap;
   return snap;
 }
+/**
+ * r358 Batch 15C：某角色的**当前竞技场积分**（631 榜单每行 score 的数据源）。
+ * 进程内台账优先（对局刚结算、尚未回写存档时是最新值），否则读存档 p.pvp.score，都没有 = 0。
+ * 语义依据：服务器配置 RuleData.txt:24「初始 1V1 竞技场积分为 0 点…600 分以上周日重置为 600」。
+ */
+export function pvpScoreOf(p: { id?: string; pvp?: { score?: number } } | null | undefined): number {
+  if (!p || !p.id) return 0;
+  const s = states.get(String(p.id));
+  if (s) return Math.max(0, Number(s.score) || 0);
+  return Math.max(0, Number(p.pvp?.score) || 0);
+}
+
 const pending = new Map<string, string>();
 let duelSeq = 0;
 
