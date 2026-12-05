@@ -371,6 +371,10 @@ run rd_pinpos         node tools/realdevice/rd-pinpos.mjs --selftest
 
 # 2) 双表对比（HOT + OLD 都要在）
 export HOT_PORT OLD_PORT
+# r357 Batch 15A：relay_chain 的默认 URL 是**真机** ws://192.168.1.36:9100（该探针原本只为真机取证写），
+# 串行版此前不导出 RELAY_URL ⇒ 全套验收会去连线上机器，线上没 test1/test2 时假红（本批实测 188/189，
+# 唯一红项即 relay_chain，且日志里 WS_OPEN 打的是 192.168.1.36）。分片版一直有这行导出，两版口径应一致。
+export RELAY_URL="${RELAY_URL:-ws://127.0.0.1:$HOT_PORT}"
 run hot_client        node tools/check-hot-client.mjs
 run hot_table         node tools/check-hot-table.mjs
 run hot_login_extend  node tools/check-hot-login-extend.mjs
