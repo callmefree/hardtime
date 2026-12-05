@@ -1,14 +1,13 @@
 // tools/check-hot-client.mjs - M4 热更表切换验证（只读、可复跑、不被 regress.sh 收录）
 // 模拟 1.0.482 热更客户端：用 HOT 表(727/1064)编码 C2S，用 HOT 表解码全部 S2C。
-// 同时连 old 表服务与 hot 表服务做对照，证明「热更客户端连旧表服务进游戏即崩」。
-// 用法：先起双服务（见 docs/hot-table-switch-m4.md），再 node tools/check-hot-client.mjs
-//   HOT_HOST=192.168.1.36 HOT_PORT=9100 可让 hot 会话改走宿主 relay（设备同入口端到端取证）。
+// r348 Batch 11B：OLD 表与旧表服务已摘除 —— 历史对照（连旧表必崩）失去前提，判据收敛为
+// 「热更客户端连服务端全部帧可解码 + S2C_4 关键字段可用」。用法：node tools/check-hot-client.mjs
+//   HOT_HOST=192.168.1.36 HOT_PORT=9100 可让会话改走宿主 relay（设备同入口端到端取证）。
 import WebSocket from 'ws';
 import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
 
-const OLD_PORT = Number(process.env.OLD_PORT ?? 19100);
-const HOT_PORT = Number(process.env.HOT_PORT ?? 19101);
+const HOT_PORT = Number(process.env.HOT_PORT ?? 9100);
 const HOT_HOST = process.env.HOT_HOST ?? '127.0.0.1';
 const hotRoot = protobuf.loadSync('proto/hot/gamepb.proto');
 const hotMap = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
@@ -60,14 +59,9 @@ function audit(sess) {
   return { ok, bad, details };
 }
 
-const oldSess = await session(OLD_PORT, 'old-svc@' + OLD_PORT);
 const hotSess = await session(HOT_PORT, 'hot-svc@' + HOT_PORT, HOT_HOST);
-const ao = audit(oldSess), ah = audit(hotSess);
+const ah = audit(hotSess);
 
-console.log('== 热更客户端(HOT表)连 old 表服务 @' + OLD_PORT + ' ==');
-console.log(ao.details.join('\n'));
-console.log('  小计 decodeOK=' + ao.ok + ' decodeERR=' + ao.bad);
-console.log('');
 console.log('== 热更客户端(HOT表)连 hot 表服务 @' + HOT_PORT + ' ==');
 console.log(ah.details.join('\n'));
 console.log('  小计 decodeOK=' + ah.ok + ' decodeERR=' + ah.bad);
@@ -90,9 +84,11 @@ console.log('S2C_4 on hot-svc: present=' + !!f4 + ' decodeOK=' + (d4 ? d4.ok : f
   ' type=' + hotMap.resp['4'] + ' declaredHotFields=' + declared + ' coreScalars=' + coreScalars +
   ' canAcceptTasksInPayload=' + keys4.includes('canAcceptTasks'));
 
+// r348 Batch 11B：OLD 表与 old-svc 已摘除 —— 「热更客户端连旧表服务必崩」的历史前提不复存在，
+// 判据收敛为：热更客户端（HOT 表）连服务端全部帧可解码 + S2C_4 关键字段可用。
 let verdict;
-if (ah.bad === 0 && f4 && d4.ok && hasCore && ao.bad > 0) verdict = 'HOT_TABLE_SWITCH_FIXES_HOT_CLIENT';
+if (ah.bad === 0 && f4 && d4.ok && hasCore) verdict = 'HOT_TABLE_SWITCH_FIXES_HOT_CLIENT';
 else if (ah.bad > 0) verdict = 'HOT_SVC_STILL_BREAKS_CLIENT (decodeERR=' + ah.bad + ')';
-else verdict = 'INDETERMINATE (old-svc bad=' + ao.bad + ')';
+else verdict = 'INDETERMINATE (no S2C_4 or core fields missing)';
 console.log('VERDICT=' + verdict);
 process.exit(verdict === 'HOT_TABLE_SWITCH_FIXES_HOT_CLIENT' ? 0 : 1);

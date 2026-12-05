@@ -6,21 +6,17 @@
 //   3) HOT 侧全部 S2C 帧都能用热更表解码（decodeERR=0）；
 //   4) OLD 侧行为完全不变：S2C_4 仍带 zbStrengLvs/zbStrengSuits/cards/cardsj，且**不出现** S2C_49。
 // 用法：node tools/check-hot-login-extend.mjs
-//   HOT_PORT=9100 HOT_HOST=192.168.1.36 可让热更会话走宿主 relay；OLD_PORT=19100 是旧表对照服。
+//   HOT_PORT=9100 HOT_HOST=192.168.1.36 可让热更会话走宿主 relay。r348 起 OLD 表与旧表对照服已摘除，单表口径。
 import WebSocket from 'ws';
 import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
 
-const OLD_PORT = Number(process.env.OLD_PORT ?? 19100);
-const OLD_HOST = process.env.OLD_HOST ?? '127.0.0.1';
 const HOT_PORT = Number(process.env.HOT_PORT ?? 9100);
 const HOT_HOST = process.env.HOT_HOST ?? '127.0.0.1';
 const ROLE_ID = process.env.ROLE_ID ?? 'pmwfpcy8646b';
 const STREN_WEIDUS = 7;
 const STREN_PARTS = 16;
 
-const oldRoot = protobuf.loadSync('proto/hot/gamepb.proto');
-const oldMap = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
 const hotRoot = protobuf.loadSync('proto/hot/gamepb.proto');
 const hotMap = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
 
@@ -100,17 +96,12 @@ function report(sess, tb) {
   return { bad, rows };
 }
 
-const oldSess = await session(OLD_HOST, OLD_PORT, table(oldRoot, oldMap), 'old-svc@' + OLD_PORT);
 const hotSess = await session(HOT_HOST, HOT_PORT, table(hotRoot, hotMap), 'hot-svc@' + HOT_PORT, { hot: true });
 // r314 Stage 1 反证会话：重连语义（登录但不发 C2S_1344）⇒ 官服口径一个 S2C_49 都不发。
 const hotReconnSess = await session(HOT_HOST, HOT_PORT, table(hotRoot, hotMap), 'hot-reconn@' + HOT_PORT, { hot: true, reconn: true });
-const oldTb = table(oldRoot, oldMap);
 const hotTb = table(hotRoot, hotMap);
-const oldRep = report(oldSess, oldTb);
 const hotRep = report(hotSess, hotTb);
 
-console.log('== OLD 表会话 ' + oldSess.label + ' ==');
-console.log(oldRep.rows.join('\n'));
 console.log('');
 console.log('== HOT 表会话 ' + hotSess.label + ' ==');
 console.log(hotRep.rows.join('\n'));
@@ -158,23 +149,9 @@ const reconnIds = hotReconnSess.frames.filter((f) => !f._err).map((f) => f.id);
 chkHot = chk('HOT_RECONN_NO_S2C_49', reconnIds.indexOf(49) < 0, 'count=' + reconnIds.filter((i) => i === 49).length) && chkHot;
 chkHot = chk('HOT_RECONN_S2C_4_PRESENT', reconnIds.indexOf(4) >= 0, 'idx=' + reconnIds.indexOf(4)) && chkHot;
 
-// ---- OLD 侧：行为必须与切表前一致 ----
-const f4o = oldSess.frames.find((f) => f.id === 4);
-const d4o = f4o ? oldTb.dec(4, f4o.payload) : null;
-const o4 = d4o && d4o.ok ? d4o.o : {};
-const oldIds = oldSess.frames.filter((f) => !f._err).map((f) => f.id);
-let chkOld = true;
-chkOld = chk('OLD_S2C_4_PRESENT', !!(d4o && d4o.ok), d4o ? (d4o.ok ? d4o.name : d4o.err) : 'absent') && chkOld;
-chkOld = chk('OLD_S2C_4_ZBSTRENGLVS_7x16', Array.isArray(o4.zbStrengLvs) && o4.zbStrengLvs.length === STREN_WEIDUS && o4.zbStrengLvs.every((x) => (x.lvs || []).length === STREN_PARTS),
-  'outer=' + (Array.isArray(o4.zbStrengLvs) ? o4.zbStrengLvs.length : 'null')) && chkOld;
-chkOld = chk('OLD_S2C_4_ZBSTRENGSUITS_7', Array.isArray(o4.zbStrengSuits) && o4.zbStrengSuits.length === STREN_WEIDUS,
-  'len=' + (Array.isArray(o4.zbStrengSuits) ? o4.zbStrengSuits.length : 'null')) && chkOld;
-chkOld = chk('OLD_S2C_4_CARDS', Array.isArray(o4.cards) && Array.isArray(o4.cardsj), 'cards=' + (Array.isArray(o4.cards) ? o4.cards.length : 'null')) && chkOld;
-chkOld = chk('OLD_NO_S2C_49', oldIds.indexOf(49) < 0, 'ids=' + oldIds.join(',')) && chkOld;
-
 console.log(out.join('\n'));
-const ok = chkHot && chkOld;
+const ok = chkHot;
 console.log('');
-console.log('hot decodeERR=' + hotRep.bad.length + ' old decodeERR=' + oldRep.bad.length + ' hot frames=' + hotIds.length + ' old frames=' + oldIds.length);
+console.log('hot decodeERR=' + hotRep.bad.length + ' hot frames=' + hotIds.length);
 console.log('VERDICT=' + (ok ? 'HOT_VERSIONINFO_CHANNEL_OK' : 'HOT_VERSIONINFO_CHANNEL_BLOCKED'));
 process.exit(ok ? 0 : 1);

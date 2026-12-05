@@ -16,15 +16,14 @@ import { readFileSync } from 'node:fs';
 
 const AUDIT = process.argv.includes('--audit');
 const PORT = Number(process.env.PORT ?? 9100);
-const TABLE = process.env.TABLE === 'hot' ? 'hot' : 'old';
-const DIR = TABLE === 'hot' ? 'proto/hot/' : 'proto/';
+// r348 Batch 11B：OLD 表已摘除，TABLE 固定 hot（原 --audit 的 old/hot 对照随之退化为单表自证）。
+const TABLE = 'hot';
+const DIR = 'proto/hot/';
 const TARGETS = [53, 54, 191, 192, 266, 493, 621];
 
 // ---- 静态跨表字段审计：带 handler 的改类型 resp 适配状态 ----
 if (AUDIT) {
-  const oldMap = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
   const hotMap = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
-  const oldRoot = protobuf.loadSync('proto/hot/gamepb.proto');
   const hotRoot = protobuf.loadSync('proto/hot/gamepb.proto');
   const idx = readServerSource().split(String.fromCharCode(10));
   const sig = (root, name) => {
@@ -41,12 +40,9 @@ if (AUDIT) {
   };
   console.log('AUDIT M4 tail: resp with handler, old vs hot field layout');
   for (const id of TARGETS) {
-    const on = oldMap.resp[String(id)]; const hn = hotMap.resp[String(id)];
-    const so = sig(oldRoot, on); const sh = sig(hotRoot, hn);
-    const shared = so === sh ? 'SAME' : 'DIFF';
-    console.log('  id=' + id + ' ' + String(on) + ' -> ' + String(hn) + ' fields=' + shared + ' handler=' + handlerHasHot(id));
-    console.log('      old {' + so + '}');
-    console.log('      hot {' + sh + '}');
+    const hn = hotMap.resp[String(id)];
+    const sh = sig(hotRoot, hn);
+    console.log('  id=' + id + ' ' + String(hn) + ' fields={' + sh + '} handler=' + handlerHasHot(id));
   }
   console.log('AUDIT_NOTE 191/192=round65; 53/54/266/621=round66; 493 shared-field + empty list = no adapter needed');
   process.exit(0);
@@ -117,16 +113,6 @@ if (TABLE === 'hot') {
   // 621 -> MingRenTangData{list:[MingRenTangRes{list:[MingRenTangInfo],verNum}]}
   await probe('621 HOT nested list', 621, 913, null,
     (g) => Array.isArray(g.list) && g.list.length >= 1 && Array.isArray(g.list[0].list) && g.list[0].list.length >= 1);
-} else {
-  // 默认 OLD 路径逐字节不变
-  await probe('53 OLD weidu/buwei/lv', 53, 910, { weidu: 2, buwei: 0 },
-    (g) => g.weidu === 2 && g.buwei === 0 && typeof g.lv === 'number' && g.lv >= 1);
-  await probe('54 OLD it1/it2', 54, 911, { it: 2 },
-    (g) => g.it1 === 2 && typeof g.it2 === 'number');
-  await probe('266 OLD list[]', 266, 912, { str: 'x' },
-    (g) => Array.isArray(g.list) && g.list.length >= 1 && typeof g.list[0].strValue === 'string');
-  await probe('621 OLD flat list[]', 621, 913, null,
-    (g) => Array.isArray(g.list) && g.list.length >= 1 && typeof g.list[0].id === 'string' && g.list[0].id.length > 0);
 }
 
 const ok = results.every((r) => r[1]);

@@ -192,7 +192,8 @@ function itemInfoOf(it: ItemLike) {
 
 /** 指定背包里的装备（bag 2 = bodyEquip1，bag 3 = bodyEquip2，见 store.ts ItemRecord）。 */
 export function equipListOf(p: PlayerRecord, bag: number) {
-  return p.items.filter((x) => (x.bag ?? 0) === bag).map(itemInfoOf);
+  // r348：佣兵/机器人条目（partnerCatalog）没有 items 字段 —— 旧表分支删掉前靠 isHot 提前 return 挡住这条路径。
+  return (p.items ?? []).filter((x) => (x.bag ?? 0) === bag).map(itemInfoOf);
 }
 
 /** SkillMsg：id 是字符串技能 id，exp/cdTime/releaseNum 客户端只做展示。 */
