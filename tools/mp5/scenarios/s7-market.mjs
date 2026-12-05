@@ -1,6 +1,6 @@
 // tools/mp5/scenarios/s7-market.mjs — 场景 s7：交易 / 邮件 / 拍卖（玩家之间的物品流转）。
 // 只诊断：不改 server/src、不起自己的服；服由 run.mjs 或最小 driver 起好后调 run(env)。
-// 覆盖：①玩家对玩家交易（协议面实证）②邮件（收/详情/领取/一键 + 有无寄信通道）
+// 覆盖：①玩家对玩家交易（协议面实证；客户端缺失 ⇒ frozen，不计 broken）②邮件（收/详情/领取/一键 + 有无寄信通道；寄信 frozen）
 //      ③拍卖 164 上架 → 161/163 列表 → 171 详情 → 162 购买 → 重复购买失败 → 下架/到账/成交记录。
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -51,8 +51,8 @@ export async function run(env) {
   const oldTradeResp = Object.keys(mmOld.resp ?? {}).filter((id) => /trade|jiaoyi|交易/i.test(String(mmOld.resp[id])));
   const tradeMissing = tradeReq.length === 0 && tradeResp.length === 0 && oldTradeReq.length === 0 && oldTradeResp.length === 0 && protoTrade.length === 0 && srvTrade.length <= 1;
   items.push(item(
-    '玩家对玩家交易：C2S 协议是否存在',
-    tradeMissing ? 'broken' : 'ok',
+    '玩家对玩家交易：客户端不支持·冻结（C2S 协议是否存在）',
+    tradeMissing ? 'frozen' : 'ok',
     `msgmap.hot req=${reqIds.length}/resp=${respIds.length} 条、proto/msgmap.json(OLD) req=${Object.keys(mmOld.req ?? {}).length} 条，两表名称匹配 trade|交易 的 req=${tradeReq.length}+${oldTradeReq.length} resp=${tradeResp.length}+${oldTradeResp.length}；gamepb.proto message *Trade*= ${protoTrade.length} 条；server/src 全量 .ts 命中 ${srvTrade.length} 行（${srvTrade[0] ?? '无'}）`,
     '结论：仓库里没有玩家交易协议号，也没有任何交易处理器；玩家之间只能走拍卖行。',
   ));
@@ -64,8 +64,8 @@ export async function run(env) {
   const mailRefs = grepServer(/\.mails/);
   const mailNew = grepServer(/mails\.(push|unshift|splice)\(|sendMail|mailSend|addMail/);
   items.push(item(
-    '邮件：给其他玩家寄信的 C2S 是否存在',
-    mailNew.length === 0 ? 'broken' : 'ok',
+    '邮件：玩家寄信客户端不支持·冻结（C2S 是否存在）',
+    mailNew.length === 0 ? 'frozen' : 'ok',
     `msgmap 里邮件号 req 侧=${mailReqTypes.join(',')}（全是 IntMsg/IntStrMsg 通用壳，handler 语义=151 列表/152 领取/153 删除/154 一键/155 详情，无寄信；156 只有 resp=${mm.resp['156']} 登录推送）；server/src 对 .mails 的引用 ${mailRefs.length} 处全是读/过滤，新建邮件写入=${mailNew.length} 处`,
     `结论：邮件只有收件箱读侧，服务端连系统邮件都不造（${mailRefs.length} 处引用均为读/删），玩家之间无法寄信。引用样例：${mailRefs.slice(0, 2).join(' ；')}`,
   ));

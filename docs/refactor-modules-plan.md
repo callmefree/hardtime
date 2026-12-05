@@ -1095,8 +1095,9 @@ Stage 0 结果记录：
 #### 22.18.5 本批未做/需用户裁定
 
 - 玩家交易与玩家寄信：按任务书「客户端没有 UI/协议入口 ⇒ 登记，不发明协议号」，本批**不实现**。
-- 若要让 5 人小群现在就能互给物品，现有客户端可行的只有**拍卖行**（低价挂给指定朋友）与**公会仓库**；
-  若接受「用现有聊天协议做本地指令入口（/mail、/trade）」，则不需要新增 msgId，但属于本地设计·非官方，需用户明确同意后再做。
+- 用户 2026-12-05 决定：**选 2「严格登记冻结，不实现」** —— 玩家交易、玩家写信/附件都不做，不新增 msgId，
+  也不做聊天指令或 GM 入口。mp5 中这两项改标 `frozen`（客户端不支持·冻结），**不计入 broken**，单列。
+- 5 人小群现在能互给物品的现成客户端入口只有**拍卖行**（低价挂给指定朋友）与**公会仓库**，两者本批未改。
 - 冻结边界（魔盒随机属性、年兽 751、跨服 42/43、技能 114-122、i18n 1795、客服码 779、团本许愿 724/725、
   天赋树空白、集合石 303、1833）本批**未触碰**。
 #### 22.18.6 门禁与体检结果（r350）
@@ -1105,10 +1106,10 @@ Stage 0 结果记录：
   实现后 8/8 绿；`npm test` **1582/1582**。
 - `gate:static` 全绿（strip 226/226、wiring 14、refactor 1065、proto-compat、proto-adapter、unresolved 0）；
   `check-coverage-hot` `VERDICT=COVERAGE_GATE_GREEN`（handlers 1065 / sends 1197）。
-- 并行验收 **189/189** `ACCEPTANCE_ALL_GREEN`（303s，`/workspace/.tmp/b12a/acc4`，四片 SHARD_GREEN）；
-  官服回放 **4/4**（112s，`/workspace/.tmp/b12a/replay`，`REPLAY_RNG_SEED=42`，WARN 与 `/workspace/.tmp/b6a/replay` 逐行 diff 为空）。
-- mp5 全量 **130 项 119 ok / 9 partial / 2 broken**（`/workspace/.tmp/b12a/mp5`）：新增 2 项 ok
-  （153 删除已读、152 满包拒绝），剩余 2 broken 即本节登记的交易/寄信。
+- 并行验收 **189/189** `ACCEPTANCE_ALL_GREEN`（303s，`/workspace/.tmp/b12a/acc5`，四片 SHARD_GREEN）；
+  官服回放 **4/4**（112s，`/workspace/.tmp/b12a/replay2`，`REPLAY_RNG_SEED=42`，WARN 与 `/workspace/.tmp/b6a/replay` 逐行 diff 为空）。
+- mp5 全量 **130 项 119 ok / 9 partial / 0 broken / 2 frozen**（`/workspace/.tmp/b12a/mp5`）：新增 2 项 ok
+  （153 删除已读、152 满包拒绝）；交易/寄信两项按用户决定改标 `frozen`（客户端不支持·冻结），单列、不计 broken。
 - 踩坑：`coop_combat` 的掉落是概率掷点（Mb1003001 合计约 31%/杀），单杀断言天然 ~69% 翻车；
   12A 三次并行验收中 acc3 命中一次（后 acc4 绿）。下一批把该探针改「多杀至多 N 刀，任一 18 帧即可」，不删断言。
 
