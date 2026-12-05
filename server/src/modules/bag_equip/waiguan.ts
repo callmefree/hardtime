@@ -78,29 +78,32 @@ export interface WgPlan {
   cost: WgCost | null;
 }
 
+/** 六张主表读哪几列（P6-2：改成**按列名**，官方 1.0.486 在 name 后插了 group 列，
+ *  原来的列下标会整体右移一位 —— 位置读法把 group 当成 itemid、把 unlock 当成 term，
+ *  PiFuData 更把 type 读成 avatarIcon，导致 wgUpgradeCost 返回 null（waiguan 探针 TypeError）。
+ *  旧下标保留在 legacy 里，只在该表头查不到列名时兜底（缺表/老表不抛）。 */
 interface TableSpec {
   table: string;
-  id: number;
-  name: number;
-  item: number;
-  sort: number;
-  maxLv: number;
-  job: number;
-  race: number;
-  def: number;
-  ignore: number;
-  hideTitle: number;
-  skinType: number;
+  id: string;
+  name: string;
+  item: string;
+  sort: string;
+  maxLv: string;
+  job: string;
+  race: string;
+  def: string;
+  ignore: string;
+  hideTitle: string;
+  skinType: string;
 }
 
-/** 六张主表的列序（列名见各文件第一行表头，索引从 0 起） */
 const SPECS: Record<string, TableSpec> = {
-  '0': { table: 'TouXiangData.txt', id: 0, name: 1, item: 3, sort: 9, maxLv: 14, job: 11, race: 12, def: 10, ignore: 16, hideTitle: -1, skinType: -1 },
-  '1': { table: 'ChengHaoData.txt', id: 0, name: 1, item: 3, sort: 9, maxLv: 14, job: 11, race: 12, def: 10, ignore: -1, hideTitle: 15, skinType: -1 },
-  '2': { table: 'PiFuData.txt', id: 0, name: 1, item: 3, sort: 11, maxLv: 10, job: 12, race: 13, def: -1, ignore: 17, hideTitle: -1, skinType: 6 },
-  '3': { table: 'TouXiangKuangData.txt', id: 0, name: 1, item: 3, sort: 8, maxLv: 13, job: 10, race: 11, def: 9, ignore: -1, hideTitle: -1, skinType: -1 },
-  '4': { table: 'ChatQiPaoData.txt', id: 0, name: 1, item: 3, sort: 8, maxLv: 13, job: 10, race: 11, def: 9, ignore: -1, hideTitle: -1, skinType: -1 },
-  '5': { table: 'SkillEffectData.txt', id: 0, name: 1, item: 5, sort: 24, maxLv: -1, job: 25, race: -1, def: -1, ignore: -1, hideTitle: -1, skinType: -1 },
+  '0': { table: 'TouXiangData.txt', id: 'id', name: 'name', item: 'itemid', sort: 'sort', maxLv: 'maxLv', job: 'job', race: 'race', def: 'wgDefault', ignore: 'ignore', hideTitle: '', skinType: '' },
+  '1': { table: 'ChengHaoData.txt', id: 'id', name: 'name', item: 'itemid', sort: 'sort', maxLv: 'maxLv', job: 'job', race: 'race', def: 'wgDefault', ignore: '', hideTitle: 'isHideTitle', skinType: '' },
+  '2': { table: 'PiFuData.txt', id: 'id', name: 'name', item: 'itemid', sort: 'sort', maxLv: 'maxStar', job: 'job', race: 'race', def: '', ignore: 'ignore', hideTitle: '', skinType: 'type' },
+  '3': { table: 'TouXiangKuangData.txt', id: 'id', name: 'name', item: 'itemid', sort: 'sort', maxLv: 'maxLv', job: 'job', race: 'race', def: 'wgDefault', ignore: 'ignore', hideTitle: '', skinType: '' },
+  '4': { table: 'ChatQiPaoData.txt', id: 'id', name: 'name', item: 'itemid', sort: 'sort', maxLv: 'maxLv', job: 'job', race: 'race', def: 'wgDefault', ignore: '', hideTitle: '', skinType: '' },
+  '5': { table: 'SkillEffectData.txt', id: 'id', name: 'name', item: 'itemid', sort: 'sort', maxLv: '', job: 'job', race: '', def: '', ignore: '', hideTitle: '', skinType: '' },
 };
 
 /** 四张升级表（trueId/id/name/lv/bassAttr/bassAttrPars/ConsMate），皮肤走 PiFuAdvenData */
@@ -111,16 +114,25 @@ const UPLV_TABLES: Record<string, string> = {
   '4': 'ChatQiPaoUplvData.txt',
 };
 
-const tableCache = new Map<string, string[][]>();
+interface RawTable { head: string[]; rows: string[][] }
+const tableCache = new Map<string, RawTable>();
 
-function readTable(name: string): string[][] {
+function readTableRaw(name: string): RawTable {
   const hit = tableCache.get(name);
   if (hit) return hit;
   const text = readFileSync(new URL('../../../data/config/' + name, import.meta.url).pathname, 'utf8');
   const lines = text.split('\n').filter((l) => l.trim());
+  const head = (lines[0] ?? '').split('\u0060').map((s) => s.trim());
   const rows = lines.slice(2).map((l) => l.split('\u0060'));
-  tableCache.set(name, rows);
-  return rows;
+  const raw = { head, rows };
+  tableCache.set(name, raw);
+  return raw;
+}
+
+/** 按列名取列下标；表头没有该列（或列名为空）返回 -1。 */
+function idxOf(head: string[], key: string): number {
+  if (!key) return -1;
+  return head.indexOf(key);
 }
 
 function col(r: string[], i: number): string {
@@ -148,19 +160,31 @@ export function wgParseCost(raw: string): WgCost | null {
 export function wgRows(type: number): WgRow[] {
   const spec = SPECS[String(type)];
   if (!spec) return [];
-  return readTable(spec.table).map((r) => ({
-    id: col(r, spec.id),
-    name: col(r, spec.name),
+  const t = readTableRaw(spec.table);
+  const iId = idxOf(t.head, spec.id);
+  const iName = idxOf(t.head, spec.name);
+  const iItem = idxOf(t.head, spec.item);
+  const iSort = idxOf(t.head, spec.sort);
+  const iMaxLv = idxOf(t.head, spec.maxLv);
+  const iJob = idxOf(t.head, spec.job);
+  const iRace = idxOf(t.head, spec.race);
+  const iDef = idxOf(t.head, spec.def);
+  const iIgnore = idxOf(t.head, spec.ignore);
+  const iHide = idxOf(t.head, spec.hideTitle);
+  const iSkin = idxOf(t.head, spec.skinType);
+  return t.rows.map((r) => ({
+    id: col(r, iId),
+    name: col(r, iName),
     type,
-    cost: wgParseCost(col(r, spec.item)),
-    sort: num(r, spec.sort),
-    maxLv: spec.maxLv >= 0 ? num(r, spec.maxLv) : 0,
-    job: num(r, spec.job, -1),
-    race: spec.race >= 0 ? num(r, spec.race, -1) : 0,
-    def: spec.def >= 0 && col(r, spec.def) === '1',
-    ignore: col(r, spec.ignore),
-    hideTitle: spec.hideTitle >= 0 && col(r, spec.hideTitle) === '1',
-    defaultSkin: spec.skinType >= 0 && col(r, spec.skinType) === '0',
+    cost: wgParseCost(col(r, iItem)),
+    sort: num(r, iSort),
+    maxLv: iMaxLv >= 0 ? num(r, iMaxLv) : 0,
+    job: iJob >= 0 ? num(r, iJob, -1) : -1,
+    race: iRace >= 0 ? num(r, iRace, -1) : 0,
+    def: iDef >= 0 && col(r, iDef) === '1',
+    ignore: col(r, iIgnore),
+    hideTitle: iHide >= 0 && col(r, iHide) === '1',
+    defaultSkin: iSkin >= 0 && col(r, iSkin) === '0',
   })).filter((r) => r.id.length > 0);
 }
 
@@ -173,19 +197,26 @@ export function wgRow(type: number, id: string): WgRow | null {
 function uplvRow(type: number, key: string): WgCost | null {
   const table = UPLV_TABLES[String(type)];
   if (!table) return null;
-  for (const r of readTable(table)) {
-    if (String(r[0] ?? '') !== key) continue;
-    return wgParseCost(col(r, 6));
+  const t = readTableRaw(table);
+  const iTrueId = idxOf(t.head, 'trueId');
+  const iCons = idxOf(t.head, 'ConsMate');
+  for (const r of t.rows) {
+    if (String(col(r, iTrueId) || r[0] || '') !== key) continue;
+    return wgParseCost(col(r, iCons));
   }
   return null;
 }
 
-/** 皮肤升星行：PiFuAdvenData 按 (id, lv) 取，列 9 是 ConsMate */
+/** 皮肤升星行：PiFuAdvenData 按 (id, lv) 取，ConsMate 列是消耗（官方 1.0.486 同样按列名取） */
 function skinAdvenCost(id: string, lv: number): WgCost | null {
-  for (const r of readTable('PiFuAdvenData.txt')) {
-    if (String(r[1] ?? '') !== id) continue;
-    if (num(r, 3) !== lv) continue;
-    return wgParseCost(col(r, 9));
+  const t = readTableRaw('PiFuAdvenData.txt');
+  const iId = idxOf(t.head, 'id');
+  const iLv = idxOf(t.head, 'lv');
+  const iCons = idxOf(t.head, 'ConsMate');
+  for (const r of t.rows) {
+    if (String(col(r, iId)) !== id) continue;
+    if (num(r, iLv) !== lv) continue;
+    return wgParseCost(col(r, iCons));
   }
   return null;
 }
