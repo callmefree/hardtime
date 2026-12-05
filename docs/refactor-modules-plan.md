@@ -1209,3 +1209,87 @@ Stage 0 结果记录：
 - backups/ 取消跟踪 + .gitignore + 发版工具改指 official-full-20261123（P6-2）。
 - 主循环场景测试与 STATUS 新指标（P6-3）、P6 真机验收、跨服/hardtime-v01/OLD 表。
 
+### 22.20 r352 Batch 13B：官方 1.0.486 配置表落地 + 热更补齐 + backups/ 取消跟踪
+
+#### 22.20.1 素材核对（只读）
+
+- `update_res-1.0.486-missing30/` 30 个文件逐个算 md5，与 `manifest-1.0.486/project.manifest` 的 2084 项**全部一致**（30/30，0 不符）。
+- `remote_data/tables-config/` 601 张表；WYW* 12 张 + ZhanTuan* 4 张均为「列名/类型/数据」三行格式，能正常解析。
+- `config-compare.txt`：服务端 585 vs 官方 601；官方独有 16 张（WYW 12 + ZhanTuan 4）；差异 161 张。
+
+#### 22.20.2 任务 1：16 张官方表进服务端，13A 本地设计值改读真表
+
+- 入库（`server/data/config/`，该目录 `.gitignore` 不跟踪，与其他 585 张同口径）：
+  WYWBannerData / WYWBossWaveData / WYWConstData / WYWExchangeData / WYWGift1Data / WYWGift2Data /
+  WYWNPCData / WYWPassData / WYWPlotData / WYWRankData / WYWSignedAwardData / WYWSignedData +
+  ZhanTuanChallengeData / ZhanTuanConstantData / ZhanTuanLichengBeiData / ZhanTuanZhuanChangData。
+- 新增 `server/src/core/configtable.ts`：统一按列名读表（缺表回空，干净树不抛），模块侧不再手写切片。
+- 万圣夜 `wyweve.ts`：2181 回 `it=1`（官方 verNum=1 一套）；签到 20 天、累签 3/6/10/15/20、通行证 1001..1012（阈值
+  100..2500）、礼包两页、兑换 48 行、兑币 I0120074、捐献 I0120073、买活跃度 2/点、年兽次数 1 全部来自表；
+  领奖仍只推进本地台账（奖励写背包不在本批范围）。
+- 战团 `zhantuan.ts`：`challengeType/zhuanchangType` 来自 ZhanTuanConstantData；挑战 id/目标（conditionPars 第 2 段，
+  z1000=61/100/180）与历程碑 id/目标（lcb1000..1002=20/50/80）来自官方表；天赋 id/类型/maxLv/preTelent 来自
+  ZhanTuanZhuanChangData（zc1000 maxLv=3）。
+- 表里查不到、仍按本地设计并在 STATUS 列名：`WYWEVE_TODAY_MAX=100`（WYWConstData 无 banzhounianTodayMax）、
+  活动结束时间 now+7d（本批未采用 activityOpenTimeData 的 wlkqianxi_huodong，见 22.20.3 回退）、战团进度
+  `ztProgressOf=lv*2` 与天赋点数扣减（缺运行时账本）。
+- 测试：`test/behavior/wyweve.test.mjs` 15 例、`zhantuan-486.test.mjs` 8 例，均新增「常量逐项等于官方表」用例；
+  commit `f7edd4d`。
+
+#### 22.20.3 任务 2：161 张差异表分类与分批替换（谨慎）
+
+- 机器分类（同列名/同类型行/无删行/服务端行数≤官方）：**UPGRADE 118 / STRUCT 33 / DELROW 10**；服务端更大的 5 张
+  兑换表：AprilFoolsExchange 44→38、HalfYearExchange 50→39、HalfYearGift1 14→10、HalfYearGift2 18→16、
+  HalfYearSigned 28→14。
+- 首轮替换 117 张（UPGRADE 去掉 FubenBossConfig）。随后按「换表导致验收红 ⇒ 回退该表并登记」回退 **49 张**：
+  - `acc1`：HalfYear 6 + MT 20 + FuWen 6（halfyear/mt/fuwen 三个探针的「配置事实」断言变红）；
+  - `acc3`：EquipsData（equipstat 断言 random=1 行数 4088）；
+  - `acc4`：MapConfig（teamfuben_unlock 的 T_f1029「无 MapConfig 行」判据被官方新增行破坏）；
+  - 另按同组探针红回退：activityOpenTimeData、AprilFools 7、GameData、CangPinData/Lv/Xing、limitSpecialGifData、
+    TuanBenBossCengData、EquipRandomData。
+- **最终保留官方 94730 版本 68 张**：BaoShiShouXing、CangPinLaiYuan、ChuanShuoPFAttr/Data、ConstantData、
+  CreateRoleConfigData、DaoShi* 3、DruidShape、EquipsStage/Suit/TuPoCost、ErrorData、FunBtn、Guyongbing、HeroQiAnim、
+  HuanHuaPlan、ItemNotEnough、KuangChangAward/Const、MailTitleAndBody、NpcFun/Par、PiFuAdven、QingRenJingXi、
+  RaceSkill、RechargeData、RuleData、SandClockTask、ScriptFanYi、ShenMiShop/Tab、ShengHen、ShengWang/Shop、ShopData、
+  SpringConst、StrenLv/StrenExpendLv、SystemOpen、TBCTalent、TalentOpen、TbTask、TuiJianGuaJi、TuoGuanNotice、UIFanYi、
+  VocationTalent/Skill、VotLimitGift、WYHDAdventure/Pass、XinShouTask2、XingTuJiaCheng、ZhanlingShop、ZhaoHuanWu、
+  damiJing、fund、gongnengzhiyin、gouHuo2、maJiuLv、maoXian/maoXianBuLuo、mingRenTang、shengZhuUpLv、worldBoss、
+  ziDongRiChang、zunXiang。
+- 待 Muse 裁定（**93 张**）：33 张改结构（Buff/Monster/Skill/ItemAtt/ItemData/TaskData/FubenConfig/Hecheng/Huanhua/
+  Huozhan/Jingzao/Jingzao/Trap/TuanBenBossCeng 等）、10 张删行、FubenBossConfig（556 vs 695，+139 行/29 改，先不换）、
+  5 张服务端更大兑换表、49 张因探针配置事实红而回退的表（清单见上）。逐表差异明细可用
+  `/workspace/.tmp/b13b/classify.json` 复现。
+- 结论：本批只换「不改变探针既有配置事实」的 68 张；其余不动，避免用改断言的方式硬绿（AGENTS §3.4）。
+
+#### 22.20.4 任务 3：backups/ 取消跟踪 + 发版工具改指 1.0.486
+
+- `git rm -r --cached backups/`（**2024 个已跟踪文件**），`.gitignore` 增加 `backups/`；不 filter-branch、不改历史、
+  不 force-push，本地文件一个未删。
+- `backups/official-full-20261123/files/update_res/` 原本缺 missing30；补齐后 2084 项 **miss=0 / md5+size 全对**。
+- 发版工具全量 grep 后改指该目录（`backups/cache-20261114-after/update_res` → `backups/official-full-20261123/files/update_res`）：
+  deliver.sh、check-delivery.mjs、build-hotpatch.py、extract_msgmap.py、hotpatch-patches{,-m4}.json、
+  deploy-m4-prepare.py、deploy-m4.sh、hotpatch-preflight.sh、hotpatch-verify{,-dryrun}.sh、rebuild-hotpatch.py；
+  基线常量升 486（index.js 9,958,722 / `6c83ee61…`，manifest 416,139 / `ff230bc4…`）。
+- 486 里 AIManager 变量名由 `p` 变 `d`：`rd-build-bundle.mjs` 的守卫锚点改 `d.player.node.on(`（命中恰 1 处），
+  `check-delivery.mjs` 同步。
+- 回归：`node tools/check-delivery.mjs` → `DELIVERY_CHECKS pass=42/42` / `DELIVERY_OK`；
+  `deliver.sh preflight --offline` → fails=0（4 个 warn 是设备侧备份缺失，dry-run 本就不碰设备）；
+  `deliver.sh prepare` → `BUILD_OK`，产物 manifest 2084 项与 1.0.486 manifest 比 **仅 index.js 一项**变化
+  （`6c83ee61…/9958722` → `355acf79…/9959015`），version/packageUrl/其余资产逐项不变。
+
+#### 22.20.5 门禁与体检（r352）
+
+- `gate:static` 全绿（strip 230/230、wiring 14、refactor 1095、proto-compat、proto-adapter、unresolved 0）。
+- `npm test` **1645/1645**（+2 条「常量=官方表」用例）。
+- 并行验收 **189/189** `ACCEPTANCE_ALL_GREEN`（`/workspace/.tmp/b13b/acc5`，wall 303s，四片 SHARD_GREEN）。
+  首轮并非一次绿：acc1 171/189、acc2 端口残留（EADDRINUSE）作废、acc3 红 equipstat、acc4 188/189 红 teamfuben_unlock；
+  每次红都回退对应表而非改断言，最终 acc5 全绿。
+- 官服回放 4/4、mp5 见 STATUS（本文件不重复贴数字）。
+
+#### 22.20.6 未做 / 待裁定
+
+- 93 张差异表（含 FubenBossConfig、5 张服务端更大兑换表、33 张改结构、10 张删行、49 张回退）等 Muse 逐表裁定。
+- 万圣夜奖励写背包、活动结束时间接 `wlkqianxi_huodong`、战团点数扣减/条件运行时判定：缺账本或不在本批范围。
+- P6-3 主循环场景与真机验收、跨服 42/43、年兽 751 等冻结项未触碰。
+
+
