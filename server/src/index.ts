@@ -1776,6 +1776,53 @@ function sceneStep(scene: SceneInstance) {
 }
 
 /**
+ * r358 Batch 15C（P0）：任务目标怪按 **TaskData.docmd 的官方点位**补刷。
+ *
+ * 为什么需要：m1001 走官方推荐挂机点（OFFICIAL_POINTS 6 个，Mb1001001..1001006），而主线
+ * 「卡雷厄的赏金」TM1001011 的目标怪 **Mb1001007 没有任何挂机点**（TuiJianGuaJiData 只覆盖
+ * 100101..100106）⇒ 整条主线在这一环永久 0/1、后面的「去金砂乡报到」也接不到（mp5/L12 走查实测）。
+ * 官方任务表自己给了点位：TaskData.txt 的 docmd 列 = `killmonster,<mapId>,<x>,<y>`（全 324 行，
+ * 本链条 9 条都在 m1001）。这里只做「进行中的击杀任务 + 该图 + 场景里没有这只怪」的补齐，
+ * 坐标一个字不改（不发明点位）；已有该 tid 的怪（含已死等重生）时不重复补。
+ */
+let questSpawnSeq = 0;
+function ensureQuestTargets(ctx: Ctx): number {
+  const p = ctx.player;
+  if (!p) return 0;
+  const mapId = String(p.mapId ?? '');
+  if (!getMap(mapId)) return 0;
+  if (isCopyMap(mapId) || isActFuBen(mapId) || fwIsTeamMap(mapId) || mapId === PLOT_MAP
+    || glSceneOfMap(mapId) || isMoTaMap(mapId) || gbRowOfMap(mapId)) return 0;
+  let n = 0;
+  for (const t of p.tasks ?? []) {
+    const def = getTask(t.id);
+    if (!def) continue;
+    const goal = goalOf(def);
+    if (goal.kind !== 'kill') continue;
+    const hit = /^killmonster,([^,]+),(-?\d+),(-?\d+)$/.exec(String(def.raw?.docmd ?? '').trim());
+    if (!hit || String(hit[1]) !== mapId) continue;
+    const x = Number(hit[2]);
+    const y = Number(hit[3]);
+    for (const tid of goal.tids) {
+      const md = getMonster(tid);
+      if (!md) continue;
+      if ([...ctx.monsters.values()].some((mm) => String(mm.tId) === tid)) continue;
+      const mst: MonsterState = sceneMonster({
+        id: tid + '-q' + (++questSpawnSeq), tId: tid, lv: md.lv, hp: md.maxHp, maxHp: md.maxHp,
+        x, y, dead: false, respawnSec: 15, homeX: x, homeY: y,
+      });
+      ctx.monsters.set(mst.id, mst);
+      const msg = monsterMsg(mst);
+      ctx.send(17, { monsterMsgList: [msg] }, 0, 0);
+      for (const q of sceneOthers(ctx, x, y)) q.send(17, { monsterMsgList: [msg] }, 0, 0);
+      n += 1;
+      ctx.log('QUEST SPAWN ' + t.id + ' ' + tid + ' @' + x + ',' + y + ' id=' + mst.id);
+    }
+  }
+  return n;
+}
+
+/**
  * r320：玩家自身 Tick。r319 的 aiStep 里「玩家相关」的部分原样搬过来，怪物 AI 部分移到 sceneStep。
  *
  * `ctx.dead` 早退与 r319 完全一致（r319 的 aiStep 首行就是它）。怪物侧不受影响：
@@ -1790,6 +1837,8 @@ function playerTick(ctx: Ctx) {
   if (now - (ctx.taskTickAt ?? 0) > 2000) {
     ctx.taskTickAt = now;
     refreshStateTasks(ctx, 'tick');
+    // r358 Batch 15C：主线击杀任务的目标怪若本图没有点位（如 TM1001011 的 Mb1001007），按任务表 docmd 补刷。
+    ensureQuestTargets(ctx);
   }
   // r358 Batch 15C：技能按等级解锁（SkillData.roleLv）。
   //   客户端没有「学技能」C2S（proto/hot/msgmap.json 技能 req 只有 111/186/187），学会集合只认 S2C_193；
