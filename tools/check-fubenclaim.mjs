@@ -14,6 +14,7 @@ import {
   fcYiJianQingJiaoPayload, fcBossDropsOf, fcMapIds, fcIsLegalBoss, fcIsLegalMap,
   fcFirstClearKey, fcQingJiaoKey, fcPrimeTable, fcClearTables,
 } from '../server/src/modules/fuben_room/fubenclaim.ts';
+import { readFileSync } from 'node:fs';
 
 let pass = 0;
 const fails = [];
@@ -27,7 +28,15 @@ function eq(tag, name, got, want) {
 
 /* ------------------------------------------------------------------ 1. 首杀配表 */
 const rows = fcFirstClearRows();
-ck('table', 'FubenBossConfig 读到 556 条 BOSS', rows.length === 556);
+// r353 Batch 13D：FubenBossConfig 换官方 1.0.486（556→695 行，新增 22 张图/139 个 boss，0 删行）。
+// 判据仍是「服务端读到的行数 = 表里的数据行数」，再钉 486 官方值；表没换或换错都红。
+const bossTableRows = (() => {
+  const ls = readFileSync(new URL('../server/data/config/FubenBossConfig.txt', import.meta.url), 'utf8')
+    .replace(/\r\n/g, '\n').split('\n').filter((l) => l.length > 0);
+  return Math.max(0, ls.length - 2);
+})();
+ck('table', 'FubenBossConfig 读到的行数 = 表数据行数', rows.length === bossTableRows);
+ck('table', 'FubenBossConfig 695 条 BOSS（1.0.486 官方）', rows.length === 695, `n=${rows.length}`);
 ck('table', 'firstDrops 非空的 BOSS 有 58 个', rows.filter((r) => r.items.length > 0).length === 58);
 
 const boss1 = rows.find((r) => r.id === 'Bs2001001');
@@ -43,7 +52,14 @@ ck('table', 'fcIsLegalBoss(乱填) 为假', fcIsLegalBoss('Bs9999999') === false
 ck('table', 'fcIsLegalBoss(空串) 为假', fcIsLegalBoss('') === false);
 
 const maps = fcMapIds();
-ck('table', 'MapConfig 读到 166 个地图 id', maps.length === 166);
+ck('table', 'MapConfig 读到 194 个地图 id（1.0.486 官方）', maps.length === 194, `n=${maps.length}`);
+// r354 Batch 13D：换表后 FubenBossConfig 引用的 104 张图必须全在官方 1.0.486 MapConfig 内。
+// 新增的 22 张图（浮空城/世界树/暗影圣所/魔导师平台/祖阿曼/太阳井/战场 3 图）客户端 1.0.486 配置里都在，
+// 因此不走「客户端无地图·不可进入」拒进清单；这里把「全部地图可解析」钉成断言，缺图即红。
+const bossMaps = [...new Set(rows.map((r) => r.mapId))];
+ck('table', 'FubenBossConfig 引用的 104 张图全部存在于 MapConfig（0 张客户端无地图）',
+  bossMaps.length === 104 && bossMaps.every((id) => maps.includes(id)),
+  `bossMaps=${bossMaps.length} missing=${bossMaps.filter((id) => !maps.includes(id)).join(',') || '-'}`);
 ck('table', 'f1001 是合法地图', fcIsLegalMap('f1001') === true);
 ck('table', 'm9999 不是合法地图', fcIsLegalMap('m9999') === false);
 
@@ -207,7 +223,7 @@ ck('missing', '缺地图表时地图不合法', fcIsLegalMap('f1001') === false)
 ck('missing', '缺地图表时亲交 ok=false', fcQingJiaoClaim({}, 'p1', 'f1001').reason === 'unknown_map');
 eq('missing', '缺地图表时 326 给占位行', fcQingJiaoList({}, 'p1', ['f1001']), [{ mapId: '', isFree: 0, isSatisfy: 0, count: 0, done: false }]);
 eq('missing', '缺地图表时 337 给占位行', fcYiJianQingJiaoList({}, 'p1', ['f1001']), [{ mapId: '', resultList: [] }]);
-eq('missing', '缺地图表时 166 个 id 变为 0', fcMapIds().length, 0);
+eq('missing', '缺地图表时地图 id 变为 0', fcMapIds().length, 0);
 
 const HDR = 'id' + String.fromCharCode(96) + 'mapId' + String.fromCharCode(96) + 'firstDrops\n';
 const TYPES = 'string' + String.fromCharCode(96) + 'string' + String.fromCharCode(96) + 'string\n';
@@ -225,7 +241,7 @@ eq('tiny', '自造小表出奖', tiny.rows, [{ tempId: '10001', count: 2 }, { te
 ck('tiny', '自造小表重复领取被拦', fcClaimFirstClear(tiny.state, 'p1', 'BsX').reason === 'claimed');
 
 fcClearTables();
-ck('restore', '清缓存后恢复真实配表', fcFirstClearRows().length === 556);
+ck('restore', '清缓存后恢复真实配表', fcFirstClearRows().length === 695);
 ck('restore', '清缓存后合法 boss 判定恢复', fcIsLegalBoss('Bs2001001') === true);
 ck('restore', '清缓存后合法地图判定恢复', fcIsLegalMap('f1001') === true);
 

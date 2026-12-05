@@ -9,6 +9,8 @@ if (!process.argv.includes('--unit') && process.argv.length > 2) {
   process.exit(2);
 }
 
+import { readFileSync } from 'node:fs';
+
 const m = await import('../server/src/modules/fuben_room/fubenpush.ts');
 const p = await import('../server/src/core/proto.ts');
 
@@ -30,7 +32,16 @@ function round(msgId, result) {
 
 /* ---------------------------------------------------------------- 配表实测规模（证明没有硬编码假数据） */
 const sizes = m.fpTableSizes();
-ck('cfg', 'FubenBossConfig 556 数据行 / ItemData 3727 行（r316 3651 + r319 WaiGuan 76）/ FubenConfig 157 行（v115 表 134→157）', sizes.fubenBossRows === 556 && sizes.itemRows === 3727 && sizes.fubenConfigRows === 157);
+// r353 Batch 13D：FubenBossConfig 换官方 1.0.486（556→695 行）。判据 = 服务端读到的行数 = 表里的数据行数，
+// 再钉 1.0.486 官方值（695 / 4371 / 157）；表没换或换错都红。
+const cfgRows = (name) => {
+  const ls = readFileSync(new URL('../server/data/config/' + name, import.meta.url), 'utf8')
+    .replace(/\r\n/g, '\n').split('\n').filter((l) => l.length > 0);
+  return Math.max(0, ls.length - 2);
+};
+ck('cfg', 'FubenBossConfig 行数 = 表数据行数（1.0.486 官方 695）', sizes.fubenBossRows === cfgRows('FubenBossConfig.txt') && sizes.fubenBossRows === 695, `n=${sizes.fubenBossRows}`);
+ck('cfg', 'ItemData 行数 = 表数据行数（1.0.486 官方 4371）', sizes.itemRows === cfgRows('ItemData.txt') && sizes.itemRows === 4371, `n=${sizes.itemRows}`);
+ck('cfg', 'FubenConfig 157 行（v115 表 134→157）', sizes.fubenConfigRows === 157);
 ck('cfg', 'fuben.json 17 个副本 key；fubenZhuFuData 0 数据行（726 的真实阻塞）', sizes.fubenJsonKeys === 17 && sizes.fubenZhuFuRows === 0);
 
 const view = m.fpAllocView({ picks: [] }, 'f1001');
