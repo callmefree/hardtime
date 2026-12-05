@@ -211,3 +211,18 @@ REPLAY_LOG_DIR=/workspace/.tmp/replay bash tools/run-official-replay-all.sh
 - 任务书称 49 张回退表，13B 实际记录 reverted1(32)+reverted2(15)=47 张，差 2 张；本批按 93 张暂留全集处置，不依赖该数字。
 - 门禁：gate:static 全绿；npm test **1645/1645**；并行验收 **189/189**（`/workspace/.tmp/b13c/acc-v3`）；
   官服回放 **4/4**（WARN 与 b13b 逐行一致）；mp5 **119 ok / 9 partial / 0 broken / 2 frozen**（与 13B 基线一致）。
+
+## 14A Batch（r356）小记：真机试玩准备（docs-only + 本地预检）
+
+- **交付**：`docs/playtest-5p.md`（面向非技术用户的 5 人试玩指南：部署/更新 hardtime-v01 → 单机创角新手五步 → 拉 4 人进来；含 11 条主循环试玩记录表与「已知不支持」清单）。
+- **hardtime-v01 现状（只读核实，未动）**：容器 `hardtime-v01` Up 2 天 (healthy)，`hardtime-server:v0.1`；
+  部署源码 = `00747f5`（2026-12-03 r323 S4，`server/src/index.ts` sha256 逐字节匹配），落后 HEAD **230 个提交**；
+  线上 `proto/hot` 仍是 1.0.482 的 727/1064（HEAD 748/1099），`server/data/config` 585 张（本地 601 张，缺 WYW 12 + ZhanTuan 4）。
+- **本地预检（隔离端口 9356/9357 + world 副本，产物 `/workspace/.tmp/b14a/`）**：
+  `config.ver=94730` / `config.94730.json` / `config/config`（601 表，md5==官方文件名）/ `config/config1`（本地快照缺 → 回源补齐后 md5==官方）/
+  `remote_res` 200 与非资源 426 / WS 登录→进角→S2C_4→S2C_49→背包→移动扇出→名册 14/14 / 新号创角 7/7 /
+  **5 个不同账号同时在线、5 视角互见、移动扇出 4/4、全断后仍可登录 7/7**。
+- **deliver 干跑（不发布、不碰设备）**：`preflight` PASS（4 WARN 为缺设备侧基线备份）、`prepare` `BUILD_OK`（5 补丁、两次构建字节一致、manifest 2084 项仅 index.js 变）、
+  `client` `DRYRUN_SELFTEST_OK 6/6`、`bundle` `DELIVER_BUNDLE_OK`、`check-delivery` 42/42。
+- **登记问题（未改 server/src）**：①`tools/release/README.md` 的公网版命令 `--tag public` 在 `build-apk-1b.py` 里不存在（argparse 直接报错），公网版只能靠 `--out` 改名；
+  ②`server/data/config` 不入 git（`.gitignore` 第 9 行），`deploy-fn36.sh` 的 tar 同步只搬运工作区现有文件 —— 线上 585 张正是 12-03 那次同步的结果，**更新前必须确认本机 `server/data/config` 是 601 张**，否则部署后仍缺 WYW 12 + ZhanTuan 4；③公网入口（9100 端口映射）仓库无方案，宿主 frp 只映射 8815/8816。
