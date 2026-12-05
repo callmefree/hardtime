@@ -29,12 +29,26 @@
 
     python3 tools/release/build-apk-1b.py
 
-公网版：
+公网版 / 多人版：脚本没有 `--tag` 参数（14A 登记的文档 bug），**用 `--out` 指定产物名**，
+每人一个包时再用 `--account` 换默认登录号：
 
-    python3 tools/release/build-apk-1b.py --tag public
-      --server 'game.example.com:443&tok&xgame&1' --cdn 'https://game.example.com/'
+    # 单个公网包
+    python3 tools/release/build-apk-1b.py \
+      --account p1 \
+      --server '47.238.240.32:8817&tok&xgame&1' --cdn 'http://47.238.240.32:8817/' \
+      --out build/release/hardtime-v0.1-p1.apk
 
-产物：build/release/hardtime-v0.1-<tag>.apk 与同名 .json（server/cdn/md5/size）。
+    # 5 个人各一个包（只换 --account 与 --out，其余不变）
+    for a in p1 p2 p3 p4 p5; do
+      python3 tools/release/build-apk-1b.py --account "$a" \
+        --server '47.238.240.32:8817&tok&xgame&1' --cdn 'http://47.238.240.32:8817/' \
+        --out "build/release/hardtime-v0.1-$a.apk"
+    done
+
+**公网地址必须写成 `IP:端口`**：客户端 `client-hot/MySocket.ts` 只对 IP 形式用 `ws://`，
+域名形式会自动走 `wss://`，而本服只监听明文 ws（无 TLS），写域名必连不上。
+
+产物：`--out` 指定的 apk 与同名 .json（server/cdn/md5/size）。
 脚本会：校验 1.0.486 index.js 基线 -> 打 A/B/C/D/E/F/G 补丁 -> 追加 H/I/J/K
 （公网进 main / 默认号 v01 / 自动登录 / 自动选首个角色，--no-auto-enter 可关）-> 把整棵 update_res
 以 assets/update_res/ 嵌入 -> main.js 无条件 setSearchPaths -> 去旧 HDGAME 签名 ->
