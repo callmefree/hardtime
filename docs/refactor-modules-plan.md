@@ -915,3 +915,64 @@ Stage 0 结果记录：
 - 370 个无 req 类型的号仍按空帧 `null` 调用；sparse/boundary 对它们没有增量。
 - 只还原 `player`，world/模块级状态跨用例累积（与 10A 同口径）；用例顺序仍按 msgId 升序，可复现。
 - 业务正确性仍以 189 项验收为准；本批只是把「能跑不崩 + 帧能发出去」的网织密。
+
+
+### 22.16 r348 Batch 11B：OLD 协议表摘除 + isHot 全量收敛（§22.2 路线收官）
+
+#### 22.16.1 先验回放（3a/3b 判定）
+
+- **4 段官服回放零 OLD 依赖，实证而非静态推断**：临时把 `proto/gamepb.proto`/`proto/msgmap.json` 改名 `.off` 后跑
+  `run-official-replay-parallel.sh` ⇒ **4/4 GREEN**（`/workspace/.tmp/b11b/replay-nold.log`）。链路证据：回放起服 env 写死
+  `PROTO_DIR=hot`（run-official-replay-e2e.sh:68）；replay-official.mjs / check-official-parity.mjs 只读 proto/hot；
+  判据锚点 official-rules.json 的 `table=hot`；服务端 hot 模式只加载一张表、无 fallback。
+- **189 项里依赖 OLD 的 20 项（去重后）**：①连 19100 的 3 个（hot_client/hot_table/hot_login_extend）+ 3 个「起服忘给
+  PROTO_DIR」的 e2e（slot_sync_e2e/equip_slot_e2e/s3_items_e2e，删表后 ENOENT 硬红）；②静态读旧表的 13 个 unit；
+  ③专测双表的 C 类 4 个（hot_client / hot_table / hot_login_extend / proto_compat）。C 类的 HOT 侧断言
+  （hot_client :80-91 + hot_login_extend :136-159 共 14 项 + proto_compat SECTION3）**一条未删**，随 22.16.3 收敛保留；
+  hot_table 的交叉矩阵无 HOT 侧断言（纯对照工具），按判据退役重写。验收没有「只测 OLD」丢 HOT 断言的项。
+- **回放不依赖 OLD ⇒ 3b 判定通过**，3c 执行。
+
+#### 22.16.2 摘除步骤（6 个 commit，每步 gate:static + npm test）
+
+| 步 | commit | 内容 |
+|---|---|---|
+| 保底 | `pre-drop-old`（tag） | 摘除前全绿点（1dc92c8→858c9be），已 push |
+| S4 | `b8abd17` | 加载层单表：core/proto.ts 删 PROTO_DIR 分支（protoRoot 固定 proto/hot），isHot() 恒真兼容名；check-proto-adapter 重写 HOT-only（删 OLD 对拍与跨表差异断言，HOT 表项 1298/字段 2596 保留） |
+| S5 | `69f17d2` | 13 模块删 394 处裸 isHot() + 66 处 P.isHot（fubenpush 4 个默认参数 `hot = true`）；顺带清 3 处 B 类键名回退（603 `d?.str ?? d?.strValue`→`d?.str`、624 `d?.str2 ?? d?.str`→`d?.str2`）；探针先改：gift2133-unit 2133 反向断言、negcode-empty 565 反向断言 |
+| S6 | `7478b02` | `git rm proto/gamepb.proto proto/msgmap.json proto/schema.json`；49 个探针路径机械切换 proto→proto/hot；gen_proto 默认输出改 proto/hot；yuanjing/tantan/tbcrelive/gift3/tbcgate 的「老表全缺」断言退役（HOT 断言保留） |
+| S7 | `6af9fea` | 双表对照探针 5 个收敛单表（hot-client/hot-table/hot-login-extend/proto-compat/m4-tail-adapter，HOT 断言一条不减）；**修复 equipListOf 机器人崩溃**：`p.items.filter` → `(p.items ?? []).filter`（partnerCatalog 条目无 items，旧表分支删后裸暴露——acceptance 首跑 fuben_room 1073 假红根因） |
+
+#### 22.16.3 结果与数字
+
+- **isHot**：总 460（裸 394 + P.isHot 66）→ **0**；`ISHOT_RATCHET` baseline 394 → 0（只数裸调用）。
+- **OLD 表三文件删除**：gamepb.proto 32,406B + msgmap.json 11,453B + schema.json 145,768B（-189,627B；行数计约 -1,390）。
+- **§21.15 X 类**：16 → 2（退役 14 个 `0558abc`；保留 check-batch189b——`bag_equip/index.ts:1712` 注释引用，
+  roadmap——README:14 活引用但 14 处死路径待修）。
+- **teamfbactivity.ts**（57 行）+ check-teamfbactivity.mjs（137 行）删除（`858c9be`）：判「孤儿占位」——
+  导出 4 个 payload 函数无 handler 无 register、server/src 零 import（唯一 import 是它自己的探针 --unit）；
+  客户端确发 2141/2143/2145/2147（TeamFbActivityManager.ts:1 + 四个 View），但服务端真表实现早已接线
+  （activity/index.ts:800-857、recharge_gift/index.ts:325-375、shared/activity/zhanqian.ts）⇒ 非「待接线核心」。
+- **AGENTS.md 凭证红线**（`3b53d0c`）：禁检索/列出/读取任何本地凭证文件；CI 状态一律 GitHub 公开 API；
+  已配置好的 git push 不受影响。
+- **门禁**：gate:static 全绿（STRIP 226/226、WIRING 14、MAP 1065、PROTO_COMPAT_FULL_OK blocked=0、
+  PROTO_ADAPTER_OK direct=0、UNRESOLVED files=226）+ npm test 1554/1554 + 并行验收 **189/189**
+  （`ACCEPTANCE_ALL_GREEN`，wall 303s，`/workspace/.tmp/b11b/acc2`）+ 回放 **4/4**（wall 112s，
+  `/workspace/.tmp/b11b/replay`；WARN/VERDICT md5 与 b6a 逐行一致 1b949c56/1b949c56/4424ce0c/467bb8a7）。
+
+#### 22.16.4 踩坑（两条，均已回写探针）
+
+1. **「删死分支」会暴露被它挡住的崩溃**：playerview.equipListOf 直取 `p.items.filter`，佣兵条目（无 items）此前
+   靠 `if (!isHot()) return` 提前返回挡住。S5 删分支后，**同号 1073 的 code=-1 应答会把上一帧的机器人队态原样回发**
+   （服务器日志 925/926 两帧 bytes=1594 完全相同）⇒ fuben_room e2e 3 条假红。教训：删门控前先审「恒假分支是否
+   在替正常路径挡 NPE」——单跑隔离服 84/84 全绿也会漏（触发条件是分片满载下的 392ms 应答延迟）。
+2. **同号 -1 应答复用上一帧 payload**：`ctx.send(1073, mzTeamPayload(p), ok ? 0 : -1, uuid)` 在 mzAdd 失败时
+   仍发全量 MzTeam（含已成功加入的伙伴）——是既有行为，验收口径靠「code 判定 + 后续 1074 重复移出 -1」兜住，
+   本批不改（零行为变更红线）。
+
+#### 22.16.5 遗留（下一批）
+
+- `tools/roadmap.mjs` 14 处 `server/src/*.ts` 死路径待修（README:14 仍把它当生成器，重跑会把死路径写进 ROADMAP.md）。
+- `tools/check-coverage-hot.mjs` 大量 prose 注释仍写「handler 都先判 isHot()」（约 26 行，不影响断言，纯文档漂移）。
+- `acceptance-shard.sh:113` 每分片仍起 192x0 OLD 服（现起服即读 proto/hot，等于第二个 HOT 服，可省资源）。
+- 各模块/共享文件头「OLD 表全缺 ⇒ isHot 门控」类历史注释（约 30 行）未清，纯叙述。
+- 310/312/951/1831（PROTO_DROP_AUDIT 冻结清单）按用户指示不动，下一批处理。

@@ -6,13 +6,13 @@
 
 | 项 | 值 | 更新于 |
 |---|---|---|
-| HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r346 Batch 10B |
+| HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r348 Batch 11B |
 | 本地服 `index.ts` 行数 | **3,114**（r344 Batch 9G：`ts()` 下沉 `core/time.ts` 后 +1 行；9G S7 五组纯类型与 9H S8 四组窄接口都只动类型，index 不变）；`core/proto-adapter.ts` **86** 行；`core/deps.ts` 136 行 / **46** 字段；新增 `core/combat-consts.ts` 55 行、`core/spawn-official.ts` 36 行、`modules/shared/fuben/copyview.ts` 86 行；`modules/shared/auth/loginbatch.ts` 439 行 | r344 Batch 9H |
 | 模块化进度 | **14 / 14 模块已搬（1065 / 1065 handler，100%）**；`index.ts` 旧 handlers 表已删除，全量走 router；r331–r335 全部入口目录化：**14/14 模块 = `modules/<名>/index.ts`**（r332 `activity/ recharge_gift/`，r334 `social/ skill_talent/ shop/ guild/ fuben_room/`，r335 `bag_equip/ blacksmith/ misc/ task/ combat_scene/ gm/ auth/`）；r336 根目录归位：新增 `core/`（15 个基础设施）+ `shared/`（+24）+ 各域目录（+41），**根目录 `.ts` 82 → 2**；r337 `shared/` 按主题拆 **13** 个子目录（r344 新增 `auth/` → **14**），**`shared/` 根 `.ts` 52 → 0** | r337 Batch 6G |
 | 源码布局 | `modules/<域>/index.ts` + 同域逻辑文件：`guild/`（+zhantuan）、`fuben_room/`、`tbc/`、`arena/`、`hex/`、`tuoguan/`、`activity/`（+signin/qiriqiandao/platformactivities/haiwaiactive/halfyear…）、`recharge_gift/`（+timegift/zhanling/newyearactivity）、`shop/`（+hecheng/leichong/auction…）、`social/`、`skill_talent/`（+partner/yongbing/jobskin/skillcd…）、`bag_equip/`（+fuwen/waiguan/huanhua/qshuanhua）、`blacksmith/`（+forge/decompose/upgrade/huozhan）、`gm/`（+starup）、`misc/`（+herojiyuan）、`shared/`（r337 起按主题分 13 个子目录、r344 新增 `auth/` → **14**、子目录内无 `index.ts`：`activity/`22 `recharge/`5 `combat/`4 `task/`4 `misc/`4 `equip/`3 `room/`2 `mount/`2 `fuben/`2 `guild/`1 `social/`1 `shop/`1 `partner/`1 `auth/`1）；`core/`（r336 新增：attrs/deps/router/types + proto/store/items/maps/monsters/drops/equiprandom/progress/bagslot/scene/multiplayer/playerview/frame/resproxy/savefix）；`server/src` 根 `.ts` **1**（仅 `index.ts`，r348 Batch 11B 删掉孤儿 `teamfbactivity.ts`；r336 前 82、r334 前 124、r332 前 149、r331 前 165、r330 前 193） | r336 Batch 6E |
 | 覆盖率 | C2S 1002/1007（99.5%）、S2C 822/846（97.2%），handlers 1065 / sends 1201 | r329（数值未变） |
-| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r346 Batch 10B 并行关口实跑，日志 `/workspace/.tmp/b10b/acc`，wall 317s / 4 分片，四片均 `SHARD_GREEN`） | r346 Batch 10B |
-| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（r346 Batch 10B 并行 wall 112s，日志 `/workspace/.tmp/b10b/replay`）。`REPLAY_RNG_SEED=42`：**四个 profile 的 WARN 行与 `/workspace/.tmp/b6a/replay` 逐行相同**（含 VERDICT 行 2/2/6/2 行，WARN 段 md5 `1b949c56`/`1b949c56`/`4424ce0c`/`467bb8a7`，逐行 diff 为空） | r346 Batch 10B |
+| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r348 Batch 11B 并行关口实跑，日志 `/workspace/.tmp/b11b/acc2`，wall 303s / 4 分片，四片均 `SHARD_GREEN`） | r348 Batch 11B |
+| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（r348 Batch 11B 并行 wall 112s，日志 `/workspace/.tmp/b11b/replay`）。`REPLAY_RNG_SEED=42`：**四个 profile 的 WARN 行与 `/workspace/.tmp/b6a/replay` 逐行相同**（WARN 段 md5 `1b949c56`/`1b949c56`/`4424ce0c`/`467bb8a7`，逐行 diff 为空） | r348 Batch 11B |
 | 单元测试 | `npm test`（Node 24 内置 `node:test`）**1554/1554**，16 个 `test/unit/*.test.mjs` + 9 个 `test/behavior/*.test.mjs` + 1 个 `test/smoke/*.test.mjs`；干净树（无 `server/data`）**346 pass / 17 skip / 0 fail**；CI 已加一步。r344 Batch 9H S34 新增 3 条潜伏 ReferenceError 回归钉（461/688/53）；r345 Batch 10A 新增全 handler 冒烟（1065 号 × 2 载荷变体）；r346 Batch 10B 扩到 4 变体（+sparse/boundary）并接入 `PROTO_DROP_AUDIT` 冻结清单（951/1831），崩溃 0，见 plan §22.15.7 | r346 Batch 10B |
 | 未实现唯一号 | 25（其中硬阻塞 20，C 类无行为 5） | r323 基线 |
 | P5 进展 | **P5-1 / P5-2 G1 / P5-3 / P5-4 / P5-5 / P5-6(S7) / S8 已完成**：9F S5 副本房间 18 + S6 战斗场景 16（deps 80→46）；9G **S7 域接口纯类型拆分 5 组**（§22.13）+ 漏引用静态门禁；9H **S8 窄接口 4 组**（14 个模块入口全部改为本地 `Pick<ServerDeps,…>`，`deps: ServerDeps` 残留 0，编译产物 227/227 逐字节一致，§22.14）。**P5-4 全部收官**；P5-2 的 G2（handler 体内 394 处）/ G3–G5 待用户裁定 | r344 Batch 9H |
@@ -23,13 +23,13 @@
 
 | 门禁 | 命令 | 期望 |
 |---|---|---|
-| 语法/类型剥离 | 逐文件 `stripTypeScriptTypes` | 全过（当前 227/227） |
+| 语法/类型剥离 | 逐文件 `stripTypeScriptTypes` | 全过（当前 226/226；r348 删 teamfbactivity.ts 后 -1） |
 | 未解析符号（r344 9G 新增） | `node tools/check-unresolved-symbols.mjs`（tsc 5.9 `--noEmit`，只取 TS2304/2305/2307/2614/2724 + `ServerDeps` 失效字段） | `UNRESOLVED_SYMBOLS_OK files=227`；历史五个坏点（22058a5/206b01f/ee8b86c/8806054/191a4ab）逐个 RED，误报 0 |
 | 模块接线 | `node tools/check-modules-wiring.mjs` | `MODULE_WIRING_OK modules=14` |
 | 覆盖率 | `node tools/check-coverage-hot.mjs` | `VERDICT=COVERAGE_GATE_GREEN`，handlers 1065 / sends 1201 |
 | 拆分清单 | `node tools/check-refactor-map.mjs` | `REFACTOR_MAP_OK handlers=1065 modules=14` |
 | 协议兼容 | `node tools/check-proto-compat-full.mjs` | `PROTO_COMPAT_FULL_OK blocked_signals=0` |
-| 协议适配层 | `node tools/check-proto-adapter.mjs` | `VERDICT=PROTO_ADAPTER_OK`（表 2596 / 字段 5192 / flow 11 / `ISHOT_RATCHET direct=394 baseline=394`） |
+| 协议适配层 | `node tools/check-proto-adapter.mjs` | `VERDICT=PROTO_ADAPTER_OK`（r348 单表口径：HOT 表项 1298 / 字段 2596 / flow 11 / `ISHOT_RATCHET direct=0 baseline=0`） |
 | 单元测试 | `npm test`（`node --test "test/**/*.test.mjs"`，Node 24 内置，无第三方框架） | **1554/1554**（有数据）；干净树 346 + 17 skip；CI 同款 |
 | 全 handler 冒烟（r346 10B 加强） | `node --test test/smoke/handlers.test.mjs`（或随 `npm test`） | **1069 用例绿**：1065 号 × 4 载荷变体（defaults/common/sparse/boundary，4260 次调用）零崩溃 + 帧可编码/解码回读 + 源码表/router 一一对应 + `MODULE_REGISTRY` 对账；`PROTO_DROP_AUDIT` 冻结清单（noResp 310/312 + fieldDrops 951/1831，新增即红）；89/997 走真实值路径；干净树 4 skip；单文件 18.1s；`npm test` +8.1s |
 | 负数/空帧 | `check-negcode-empty` / `check-empty-payload` | 56/56（r340 收窄为号集合+负向，正向交行为版）、20/20 |
@@ -100,6 +100,16 @@
 > ⑥combatlog/chathist/gift3/spring-donate 硬路径改 rel 后缀定位 + 定长窗口改括号配平取体 + 跨文件顺序改同文件相对顺序（+6 例）。
 > 证据（每组「旧探针在坏样本上仍绿 → 新探针/新测试红 → 复原全绿」）：`/workspace/.tmp/b7c/<组>/`；口径结论见 plan §21.18。
 > 门禁：gate:static + `npm test` **473/473**（413→473，+60 例；干净树 342 + 5 skip）+ 并行验收 **189/189**（315s）+ 回放 **4/4**（112s，WARN 与 `/workspace/.tmp/b6a/replay` 逐行一致）。`server/src` 零改动。
+
+> r348 Batch 11B（Muse 代派，用户 2026-12-05 08:12 批准删除/摘除）：①AGENTS 新增「凭证红线」硬规则（`3b53d0c`）；
+> ②§21.15 X 类 16 个退役 14 个（`0558abc`，保留 check-batch189b——bag_equip 注释引用、roadmap——README 活引用，14 处死路径待修）；
+> ③teamfbactivity.ts 判「孤儿占位、非 1.0.486 待接线核心」删除（`858c9be`，连同专属探针 check-teamfbactivity；
+> 2141/2143/2145/2147 真实实现在 activity/recharge_gift/zhanqian 已接线）；④4 段官服回放实证零 OLD 依赖（删表改名后照跑 4/4，
+> `/workspace/.tmp/b11b/replay-nold.log`），判定可摘除：tag `pre-drop-old` 保底 → 加载层单表（`b8abd17`，core/proto.ts 恒 proto/hot，
+> isHot() 恒真兼容名）→ 13 模块删 394 处裸 isHot() + 66 处 P.isHot（`69f17d2`，B 类 603/624 键名回退一并清）→ git rm OLD 三文件 +
+> 49 个探针路径机械切换（`7478b02`）→ 双表对照探针 5 个收敛单表 + playerview.equipListOf 机器人 items 兜底（`6af9fea`）。
+> 门禁：gate:static 全绿（ISHOT_RATCHET 394→0）+ npm test 1554/1554 + 并行验收 **189/189**（303s，acc2）+ 回放 **4/4**（112s，
+> WARN md5 与 b6a 逐行一致）。isHot 总数 460 → 0；服务器根 .ts 2 → 1；X 类 16 → 2。
 
 ## 4. 冻结边界（已知不做 / 做不了，别顺手试）
 
