@@ -299,3 +299,17 @@ REPLAY_LOG_DIR=/workspace/.tmp/replay bash tools/run-official-replay-all.sh
 **APK**：`a1dc192..a6ce9bb` 的 16 个改动文件全在 `server/src`、`test/`、`tools/loops|mp5`、`docs/`，**未触碰** `tools/release/`、`client-hot/`、`client-js/`、`proto/`、`server/data/config` ⇒ 打包输入无变化，**6 个包无需重打**；已 `md5sum -c` 校验 15B 的 6 个包全部 OK，按 a+r 归档到 `/workspace/.tmp/b15d/apk/`（含 MD5SUMS.txt 与各包 json）。
 
 **收尾**：本机无残留 node 探针进程，fn36 上只有容器自身的 `server/src/index.ts`；`git status` 干净。日志与探针在 `/workspace/.tmp/b15d/`。
+
+## 16B Batch（r359）小记：WS 登录票据 + 更正 8817 + 两个通用包重打
+
+**票据（S5 `3ff00d1`）**：HTTP 注册/登录成功发 32B 随机票（hex64 / 5 分钟 / 绑 accId / 只存内存）；客户端 Patch L 写回隐藏 `txtPar` 第 2 段，官方 `onEnterGame` 填 `PlatformManager.token`，`C2S_1` 原样带上（NetClient 零改动）。服务端 C2S_1 对 `accounts[accId]` 已设密的号强制 `consumeLoginTicket`，无票/错票/过期/复用/他人票 → `-4` + `ws.close(4001)`；C2S_35 重连同验票（登录后 24h 窗口，滑动续期），未设密老号仍走首登设密。日志/traffic 对 C2S_1/35 的票据字段脱敏；`ALLOW_TICKETLESS_LOGIN=1` 仅隔离实例，线上 compose 显式 `0`。
+
+**测试**：`login-ticket.test.mjs` 10 条（无/错/过期/复用/他人/重连窗口）；account-api 断言票据 64hex 且不进日志/存档；e2e 39/39（真 WS 矩阵 + 顶号 + 票据不进日志/抓包/存档）；loops L13 改带票并断言无票被拒。
+
+**8817 更正（S6 `2269b73`）**：8817 是阿里云 frps（47.238.240.32）远端端口，由 fn36 宿主 frpc（`~/.config/frpc-hardtime.toml`，`127.0.0.1:9100 → remotePort 8817`）转发，frpc 在跑；公网打不开是阿里云安全组未放行 TCP 8817（公网连接超时，非 refused）。`docs/playtest-5p.md` §3.1 与 `docs/login-account.md` §10 已改。
+
+**APK**：两个通用包重打（含 Patch L 票据回写）到 `/workspace/.tmp/b16b/apk/`：lan `440efd2091c99e116781256015205a38`、public `813f3eecebd23cba0913e75923a7d247`（a+r，MD5.txt）。
+
+**门禁**：`gate:static` 绿；`npm test` 1731/1731；`loops` 13/13；`acceptance` 189/189（wall 311s，`/workspace/.tmp/b16b/acc-parallel`）；`replay` 4/4（wall 112s，`/workspace/.tmp/b16b/replay`）；CI run `47591827355` success（2269b73）。
+
+**部署**：备份 `world-before-16B-20261206-091243.json`（md5 `7ca4090e…`，与部署前 world.json 相同）→ `deploy-fn36.sh` `DEPLOY_OK`；线上 `ALLOW_TICKETLESS_LOGIN=0`、`14 modules, 1095 handlers`、`config.ver=94730`。脚本客户端实测 `LIVE_CHECK {"http_ok":true,"ticket_len":64,"no_ticket_code":-4,"no_ticket_closed":true,"with_ticket_code":0,"with_ticket_players":0,"ok":true}`。随后停服清理测试号 `b16bcheck`（备份 `world-before-16B-clean-20261206-091354.json`）：players 5→5、accounts []，重启后该号 `NO_ACCOUNT`，日志中票据字段为 `<redacted>`。
