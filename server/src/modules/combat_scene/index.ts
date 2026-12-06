@@ -2362,6 +2362,9 @@ const handlers: Record<number, Handler> = {
       }
       // 被打就记仇恨：15 秒内即使跑出索敌半径也会继续追
       m.hateUntil = Date.now() + HATE_MS;
+      // r362 Batch 18F：同时记「被玩家打过」——只有这一条能让怪豁免 AGGRO_MAX_HOSTILE 封顶
+      //（怪物自己出手只续 hateUntil，不豁免封顶，否则名额会被自己的攻击慢慢腾空）。
+      m.provokedUntil = Date.now() + HATE_MS;
       // r320（拍板 2）：记仇恨目标与伤害贡献者。attackers 只增不清，重生时清空。
       m.hateTargetId = String(p2.id);
       attackersOf(m).add(String(p2.id));

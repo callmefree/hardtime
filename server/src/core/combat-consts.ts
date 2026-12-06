@@ -49,6 +49,17 @@ const AGGRO_MAX_HOSTILE = 2;
 // 走到 2.5 格内就会被咬——这是「看得见的怪才会咬人」的可玩口径；非 AOI 图（副本/活动/
 // 剧情/公会龙/魔塔）仍按 MonsterData 的配置射程索敌，否则 Boss 永远不出手。
 const AOI_AGGRO_R = 2.5;
+// r362 Batch 18F（P0）：牵引绳（格）。18E 诊断（/workspace/.tmp/b18e/report.md §2.3）官服 m1003 实测：
+//   未仇恨怪「持续追击」样本 0；以中位位置为家，离家位移 p50 0/1.4/1.4、p90 3.6/4.2/3.6、最大 7.1 格，
+//   93%（1902）/75%（s1）/100%（c1）的怪 ≤4 格。取 6 = p90 上取整（既覆盖官服最大 7.1 的绝大多数样本，
+//   又不会让本服「一簇 5 只」被玩家一步拉出十几格）。超绳即脱战回家，回到 PATROL_RADIUS(4) 内恢复游走。
+const MONSTER_LEASH = Number(process.env.MONSTER_LEASH ?? 6);
+// r362 Batch 18F（P1）：追击预算（格）。18E §2.3 对官服「持续追击」的判据是「连续 ≥3 次朝玩家移动且
+//   净接近 ≥3 格」，四份抓包里这个样本 **0 只**（1902 184 只 / s1 16 只 / c1 32 只），且
+//   「玩家站桩 20s+ 的窗口里从 >4 格主动走进贴身圈的 1 只、从 >4 格走来的 0 只」。
+//   所以：玩家跑出索敌圈后，怪累计净接近到 3 格还没够到人 ⇒ 脱战回家（与官服同判据）。
+//   注意只统计「玩家在索敌圈外」的接近：贴身缠斗/玩家反向逃跑都不消耗预算（净接近 ≤0 不计）。
+const MONSTER_CHASE_GAIN = Number(process.env.MONSTER_CHASE_GAIN ?? 3);
 const AOI_RECYCLE = 22;     // 更远的怪直接搬到玩家身边复用，不新增实体
 // r357 Batch 15A：官方点位图（TuiJianGuaJiData 四表的 (map,x,y,monsterId) 真值）在出生点周围
 //   保留的「净空半径」（格）。官方点位是**推荐挂机点**，绝大多数离出生点 20~40 格；但 1 级新号
@@ -70,4 +81,4 @@ const MONSTER_SPEED_WIRE = 3;
 //   AOI 合成图怪走 AOI 环节流（AI 步长同步口径）保持 3；官方实例图的 17/22 帧按官服值发。
 const MONSTER_SPEED_WIRE_OFFICIAL = 25;
 
-export { TIME_SCALE, AI_TICK, AGGRO_MIN, AGGRO_MAX, AGGRO_VISION, PATROL_RADIUS, ATTACK_RANGE, HATE_MS, CRIT_RATE, CRIT_RATE_MONSTER, CRIT_MUL, MONSTER_SKILL, MONSTER_HIT, AOI_KEEP, AOI_NEAR, AOI_RING_MIN, AOI_RING_MAX, AGGRO_MAX_HOSTILE, AOI_AGGRO_R, AOI_RECYCLE, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, SPAWN_CLEARANCE, OFFICIAL_PACK };
+export { TIME_SCALE, AI_TICK, AGGRO_MIN, AGGRO_MAX, AGGRO_VISION, PATROL_RADIUS, ATTACK_RANGE, HATE_MS, CRIT_RATE, CRIT_RATE_MONSTER, CRIT_MUL, MONSTER_SKILL, MONSTER_HIT, AOI_KEEP, AOI_NEAR, AOI_RING_MIN, AOI_RING_MAX, AGGRO_MAX_HOSTILE, AOI_AGGRO_R, AOI_RECYCLE, MONSTER_LEASH, MONSTER_CHASE_GAIN, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, SPAWN_CLEARANCE, OFFICIAL_PACK };
