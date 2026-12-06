@@ -306,7 +306,7 @@ REPLAY_LOG_DIR=/workspace/.tmp/replay bash tools/run-official-replay-all.sh
 
 **测试**：`login-ticket.test.mjs` 10 条（无/错/过期/复用/他人/重连窗口）；account-api 断言票据 64hex 且不进日志/存档；e2e 39/39（真 WS 矩阵 + 顶号 + 票据不进日志/抓包/存档）；loops L13 改带票并断言无票被拒。
 
-**8817 更正（S6 `2269b73`）**：8817 是阿里云 frps（47.238.240.32）远端端口，由 fn36 宿主 frpc（`~/.config/frpc-hardtime.toml`，`127.0.0.1:9100 → remotePort 8817`）转发，frpc 在跑；公网打不开是阿里云安全组未放行 TCP 8817（公网连接超时，非 refused）。`docs/playtest-5p.md` §3.1 与 `docs/login-account.md` §10 已改。
+**8817 收尾更正（S8）**：8817 是阿里云 frps（47.238.240.32）远端端口，由 fn36 宿主 frpc（`~/.config/frpc-hardtime.toml`，`127.0.0.1:9100 → remotePort 8817`）转发，frpc 在跑。真正卡住的**不是安全组**（那条早已放行），是 **hk2 的 ufw** 未放行 8817：Muse 已在 hk2 执行 `ufw allow 8817/tcp`（注释 `hardtime-v01`）。现公网链路 = 安全组 + hk2 ufw 两道均已放行；fn36 经公网实测 `config.ver=94730`，DSH 侧实测 HTTP 200/94730，**公网通用包可用**。`docs/playtest-5p.md` §3.1 与 `docs/login-account.md` §10 已按此改写；不动 hk2。
 
 **APK**：两个通用包重打（含 Patch L 票据回写）到 `/workspace/.tmp/b16b/apk/`：lan `440efd2091c99e116781256015205a38`、public `813f3eecebd23cba0913e75923a7d247`（a+r，MD5.txt）。
 
