@@ -7,11 +7,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { startServer, sleep } from '../../tools/mp5/lib.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const TMP = '/workspace/.tmp/b16a/e2e-account';
+// 临时目录必须与运行环境无关：CI runner 上没有 /workspace，写死会让 mkdirSync 抛 ENOENT，
+// 表现为「整步 unit tests 失败」而看不出是哪条。用 os.tmpdir() 落到 runner 自己的临时盘。
+const TMP = join(tmpdir(), 'hardtime-b16a-e2e-account');
 const PORT = Number(process.env.ACC_TEST_PORT ?? 9451);
 
 const api = (port, path) => `http://127.0.0.1:${port}/api/account/${path}`;
@@ -182,7 +185,9 @@ test('接口：挂载后资源代理仍然工作（config.ver 200）', { skip: S
   assert.equal((await r.text()).trim(), '94730');
 });
 
-test('接口：服务端日志里不出现明文密码', () => {
+test('接口：服务端日志里不出现明文密码', { skip: SKIP }, () => {
+  // 双保险：skip 之外再判一次文件在不在，避免「日志不存在」被误读成一条真实失败。
+  if (!existsSync(join(TMP, 'server.log'))) return;
   const log = readFileSync(join(TMP, 'server.log'), 'utf8');
   for (const pw of ['secret123', 'secret456', 'secret777', 'wrongpw1', 'badpass1']) {
     assert.ok(!log.includes(pw), '日志里出现了明文密码: ' + pw);

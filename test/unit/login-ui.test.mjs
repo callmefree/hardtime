@@ -11,12 +11,14 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SRC_INDEX = join(ROOT, 'backups/official-full-20261123/files/update_res/assets/script/index.js');
 const PATCH = join(ROOT, 'tools/realdevice/patch-login-ui.py');
-const TMP = '/workspace/.tmp/b16a/unit';
+// 同 account-api：不能写死 /workspace（CI runner 上没有），用 os.tmpdir()。
+const TMP = join(tmpdir(), 'hardtime-b16a-login-ui');
 
 /** 用 patch-login-ui.py 打一份补丁后的 index.js，返回文本（缓存到 TMP）。 */
 function patchedBundle() {
