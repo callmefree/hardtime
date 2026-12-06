@@ -55,6 +55,13 @@ const AOI_RECYCLE = 22;     // 更远的怪直接搬到玩家身边复用，不�
 //   一旦出生就贴脸站怪会被围殴致死（tools/release/patch-m1001-spawns.py 的由来）。
 //   7 是本地设计值·非官方还原（沿用该脚本 2026-12-03 MuMu 实测结论），只影响出生点邻域，不改密度。
 const SPAWN_CLEARANCE = Number(process.env.SPAWN_CLEARANCE ?? 7);
+// r361 Batch 18A（P0-a）：官方推荐点位「每点一簇 N 只」。17A 诊断实测 m1001 只有 6 个点位、每点 1 只、
+//   点距 ≥12.37 格 > 屏宽 11 格 ⇒ 同屏恒 1 只；官服 m1003 单波同种怪众数 **5**（P90 6），同簇最近邻中位
+//   1.0 格、占地约 4×2 格。默认 5 = 官服众数；夹在 [1,25]（簇内偏移最多 25 个整数格）。
+//   只作用于「官方推荐点位」分支（OFFICIAL_POINTS）；官方实例表（OFFICIAL_SPAWNS.instances，m1003/m1005）
+//   在该分支之前已清空点位、行为不变。
+const OFFICIAL_PACK_RAW = Number(process.env.OFFICIAL_PACK ?? 5);
+const OFFICIAL_PACK = Number.isFinite(OFFICIAL_PACK_RAW) ? Math.max(1, Math.min(25, Math.round(OFFICIAL_PACK_RAW))) : 5;
 // 客户端量纲（client-js/MapManager.ts addMonster：setValue(net_speed, moveSpeed/100)；
 // Thing.ts doAction：时长 = 像素距离 / net_speed）⇒ 线上值 100 = 1 格/60ms 级别，
 // 之前写死 100 让怪像瞬移；服务端 AI 每 2s 走 1 格（60px）⇒ 线上值 3 才与 AI 步长同步。
@@ -63,4 +70,4 @@ const MONSTER_SPEED_WIRE = 3;
 //   AOI 合成图怪走 AOI 环节流（AI 步长同步口径）保持 3；官方实例图的 17/22 帧按官服值发。
 const MONSTER_SPEED_WIRE_OFFICIAL = 25;
 
-export { TIME_SCALE, AI_TICK, AGGRO_MIN, AGGRO_MAX, AGGRO_VISION, PATROL_RADIUS, ATTACK_RANGE, HATE_MS, CRIT_RATE, CRIT_RATE_MONSTER, CRIT_MUL, MONSTER_SKILL, MONSTER_HIT, AOI_KEEP, AOI_NEAR, AOI_RING_MIN, AOI_RING_MAX, AGGRO_MAX_HOSTILE, AOI_AGGRO_R, AOI_RECYCLE, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, SPAWN_CLEARANCE };
+export { TIME_SCALE, AI_TICK, AGGRO_MIN, AGGRO_MAX, AGGRO_VISION, PATROL_RADIUS, ATTACK_RANGE, HATE_MS, CRIT_RATE, CRIT_RATE_MONSTER, CRIT_MUL, MONSTER_SKILL, MONSTER_HIT, AOI_KEEP, AOI_NEAR, AOI_RING_MIN, AOI_RING_MAX, AGGRO_MAX_HOSTILE, AOI_AGGRO_R, AOI_RECYCLE, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, SPAWN_CLEARANCE, OFFICIAL_PACK };

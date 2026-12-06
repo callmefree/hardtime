@@ -9,6 +9,7 @@ import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { AOI_RING_MAX, AOI_RING_MIN, CRIT_MUL, CRIT_RATE, HATE_MS, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, TIME_SCALE } from '../../core/combat-consts.ts';
+import { respawnMonsterId } from '../../core/monster-id.ts';
 import { isActFuBen } from '../shared/activity/actfuben.ts';
 import { a7BfMatchEndPayload, a7BfNoticePayload } from '../shared/activity/actpush7.ts';
 import {
@@ -191,6 +192,8 @@ import { wvAroundTrap, wvMoveReq, wvPositionResp } from '../shared/combat/worldv
 // 见 /workspace/.tmp/b6f/REPORT.md §3。
 const RNG_SEED = process.env.REPLAY_RNG_SEED ?? '';
 let rngState = RNG_SEED === '' ? 0 : Number(RNG_SEED) >>> 0;
+// r361 Batch 18A：怪物重生 id 的进程内单调序号（同毫秒多只同种怪重生不再撞 id）。
+let respawnSeq = 0;
 function rng(): number {
   if (RNG_SEED === '') return Math.random();
   rngState = (rngState + 0x6d2b79f5) >>> 0;
@@ -646,7 +649,9 @@ function onMonsterDead(ctx: Ctx, id: string) {
     // r292：官服实例怪（instId 记录在 homeKey）重生保留官服原 id —— 官服同实例重现中位 5.45s
     //（20261124-s1 实测），即官服死后就是同一个 id 复活；换合成 id 会让回放 targetId 永远命不中。
     // 非官方实例怪仍走 tId-rXXXX 合成 id（客户端对移除过的 id 不重加的语义由 S2C_17 重播兜底）。
-    const nid = m.homeKey ? m.homeKey : `${m.tId}-r${(Date.now() % 1000000).toString(36)}`;
+    // r361 Batch 18A：id 里带进程内单调序号 —— 一簇 5 只同种怪同帧被打死时，旧实现 5 只抢同一个
+    //   `${tId}-r<同毫秒>` id，delete+set 后只剩最后一只，簇再也回不到 5 只（见 core/monster-id.ts）。
+    const nid = respawnMonsterId(m.tId, Date.now(), ++respawnSeq, m.homeKey);
     ctx.monsters.delete(id);
     m.id = nid;
     m.hp = m.maxHp;

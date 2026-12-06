@@ -5,7 +5,8 @@ import { type Ctx, type SpawnPoint } from './core/types.ts';
 import { resolveHandler, routerIds } from './core/router.ts';
 import { type ServerDeps } from './core/deps.ts';
 import { ATT } from './core/attrs.ts';
-import { AI_TICK, AGGRO_MAX, AGGRO_MAX_HOSTILE, AGGRO_MIN, AGGRO_VISION, AOI_AGGRO_R, AOI_KEEP, AOI_NEAR, AOI_RING_MAX, AOI_RING_MIN, ATTACK_RANGE, CRIT_MUL, CRIT_RATE, CRIT_RATE_MONSTER, HATE_MS, MONSTER_HIT, MONSTER_SKILL, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, PATROL_RADIUS, SPAWN_CLEARANCE, TIME_SCALE } from './core/combat-consts.ts';
+import { AI_TICK, AGGRO_MAX, AGGRO_MAX_HOSTILE, AGGRO_MIN, AGGRO_VISION, AOI_AGGRO_R, AOI_KEEP, AOI_NEAR, AOI_RING_MAX, AOI_RING_MIN, ATTACK_RANGE, CRIT_MUL, CRIT_RATE, CRIT_RATE_MONSTER, HATE_MS, MONSTER_HIT, MONSTER_SKILL, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, PATROL_RADIUS, OFFICIAL_PACK, SPAWN_CLEARANCE, TIME_SCALE } from './core/combat-consts.ts';
+import { expandOfficialPack } from './core/spawn-pack.ts';
 import { OFFICIAL_AOI_RADIUS, OFFICIAL_POINTS, OFFICIAL_RESPAWN_SEC, OFFICIAL_SPAWNS } from './core/spawn-official.ts';
 import { registerGm } from './modules/gm/index.ts';
 import { registerSocial } from './modules/social/index.ts';
@@ -2458,8 +2459,17 @@ function spawnForMap(ctx: Ctx) {
       const clear = SPAWN_CLEARANCE;
       const kept = op.filter((r) => Math.hypot(Number(r.x) - sx, Number(r.y) - sy) >= clear);
       if (kept.length) {
-        pts = kept.map((r) => ({ tId: r.tId, x: r.x, y: r.y, respawnSec: OFFICIAL_RESPAWN_SEC }));
-        ctx.log('OFFICIAL POINTS ' + mid + ' n=' + pts.length + ' respawn=' + OFFICIAL_RESPAWN_SEC
+        // r361 Batch 18A（P0-a）：**每点一簇 OFFICIAL_PACK 只**，不再「一个点位一只怪」。
+        //   17A 诊断：m1001 6 个点位 × 1 只、点距 ≥12.37 格 > 屏宽 11 格 ⇒ 同屏恒 1 只（42 个采样点
+        //   min=max=1）；官服 m1003 单波同种怪众数 5（P90 6）、同簇最近邻中位 1.0 格、占地约 4×2 格。
+        //   展开是纯函数、偏移固定 ⇒ 坐标与 pts 序号（`M<300000+i>`）在多次 spawnForMap 调用间稳定。
+        //   ⚠ 只作用于本分支（官方推荐点位）。官方实例表图（m1003/m1005）在上面已 officialInstances=true
+        //     把 op 清空 ⇒ 走不到这里，行为不变（回放 4/4 依赖官方原 id 与原坐标）。
+        pts = expandOfficialPack(kept, {
+          pack: OFFICIAL_PACK, clearance: clear, spawnX: sx, spawnY: sy, respawnSec: OFFICIAL_RESPAWN_SEC,
+        });
+        ctx.log('OFFICIAL POINTS ' + mid + ' n=' + kept.length + ' pack=' + OFFICIAL_PACK + ' monsters=' + pts.length
+          + ' respawn=' + OFFICIAL_RESPAWN_SEC
           + (kept.length !== op.length ? ' (clearance ' + clear + ' dropped ' + (op.length - kept.length) + ')' : ''));
       }
     }
