@@ -196,6 +196,45 @@ export function equipListOf(p: PlayerRecord, bag: number) {
   return (p.items ?? []).filter((x) => (x.bag ?? 0) === bag).map(itemInfoOf);
 }
 
+/** 客户端装备槽位数 = BodyEquipParts 的长度（client-hot/ItemConst.ts：ZHUSHOU 0 … SHIPIN2 15）。 */
+export const EQUIP_SLOT_COUNT = 16;
+
+/** 当前「已穿页」的背包号 —— AuthPlayer.items 只发这一页。
+ *
+ * r364 Batch 18K：官服 S2C_1 AuthPlayer.items 是**按槽位下标的定长数组**（captures/official/
+ * 20261206-0015-newbie-pal：16 项，第 i 项就是 BodyEquipParts 槽位 i，空槽发空 ItemInfo、currIndexX=3）。
+ * 客户端 client-hot/HomeEnterDlg.ts selectLeftCallBack 把 s.items 直接当 equipList 并**硬编码
+ * currEquipUse:2**，UserModelComp.showPlayer 于是恒走 equipList 分支、按 v[YIFU]=v[5] /
+ * v[KUZI]=v[10] 裸下标取模型 ⇒ 旧实现发「bag2+bag3 稀疏拼接」时 v[5]/v[10] 落空、选角页裸上身。
+ * 因此这里只发已穿页、并按槽位展开：官服就是这么发的，客户端不需要改。
+ *
+ * 页号口径：equipUse 落库值优先；老档没有 equipUse 时按 20029=3（progress.fullParamAttrsOf）取 3，
+ * 但 bag3 空而 bag2 有货时回 2 —— 老档不迁移也要能正确显示，不能把「其实穿在冒险页」的装备发成空。
+ */
+export function wornEquipBag(p: PlayerRecord): number {
+  const use = Number((p as PlayerRecord & { equipUse?: number }).equipUse);
+  if (use === 2 || use === 3) return use;
+  const has = (bag: number) => (p.items ?? []).some((x) => (x.bag ?? 0) === bag);
+  return has(3) || !has(2) ? 3 : 2;
+}
+
+/** 已穿页的**槽位展开**装备数组（官服 S2C_1 AuthPlayer.items 形状：定长 16、下标 = 槽位）。
+ *
+ * 空槽发 {}：protobufjs 编码成 3a 00（tag + 长度 0 的空 ItemInfo 子消息），
+ * 与官服抓包逐字节同形（该样本 16 项里 15 个空槽全是 3a00）；客户端 v[5]?.tempId 因此不会取到别人的装备。
+ * 同一槽位出现多件时保留第一件（官服已穿页槽位唯一，见 createplayer.WORN_BAG 注释）。
+ */
+export function wornEquipSlots(p: PlayerRecord): Array<Record<string, unknown>> {
+  const slots: Array<Record<string, unknown>> = Array.from({ length: EQUIP_SLOT_COUNT }, () => ({}));
+  for (const info of equipListOf(p, wornEquipBag(p))) {
+    const slot = Number(info.currIndexY);
+    if (!Number.isInteger(slot) || slot < 0 || slot >= EQUIP_SLOT_COUNT) continue;
+    if (slots[slot].tempId) continue;
+    slots[slot] = info;
+  }
+  return slots;
+}
+
 /** SkillMsg：id 是字符串技能 id，exp/cdTime/releaseNum 客户端只做展示。 */
 export function skillListOf(p: PlayerRecord) {
   return (p.skills ?? []).map((s) => ({

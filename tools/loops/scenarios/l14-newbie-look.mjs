@@ -39,8 +39,21 @@ export async function run(env) {
   tr.step('S2C_2 piFuId = ' + SKIN_RES + '（官服 PiFuAdvenData.trueId）',
     String(role.piFuId) === SKIN_RES, 'piFuId=' + JSON.stringify(role.piFuId));
   tr.step('坏样本判据：piFuId 不是 PiFuData.id ' + SKIN_CFG, String(role.piFuId) !== SKIN_CFG, 'piFuId=' + JSON.stringify(role.piFuId));
-  tr.step('S2C_2 角色已带 3 件已穿装备（bag 2/3 合并下发）',
-    (role.items ?? []).length === 3, 'items=' + (role.items ?? []).map((i) => i.tempId + '@' + i.currIndexX + ',' + i.currIndexY).join(' '));
+  // r364 Batch 18K：官服 S2C_1/2 AuthPlayer.items = 已穿页按槽位展开的定长 16 数组
+  // （captures/official/20261206-0015-newbie-pal：16 项，第 i 项 = 槽位 i，空槽空 ItemInfo）。
+  // 客户端 HomeEnterDlg 硬编码 currEquipUse:2 后按 v[5]/v[10] 裸下标取模型 ⇒ 稀疏数组会裸上身。
+  const slots = role.items ?? [];
+  const slotOf = (i) => String(slots[i]?.tempId ?? '');
+  tr.step('S2C_2 AuthPlayer.items = 定长 16（官服按槽位展开，不是稀疏拼接）',
+    slots.length === 16, 'len=' + slots.length);
+  tr.step('槽位 5/10/0 依次是 F01000022/F01000027/F01000001（与官服同形，客户端 v[5]/v[10] 取得到）',
+    slotOf(5) === 'F01000022' && slotOf(10) === 'F01000027' && slotOf(0) === 'F01000001',
+    'v5=' + slotOf(5) + ' v10=' + slotOf(10) + ' v0=' + slotOf(0));
+  tr.step('实槽 currIndexX=3/currIndexY=槽位（客户端建 NetData 装备表用）',
+    slots.filter((i) => i.tempId).every((i) => Number(i.currIndexX) === WORN && Number(i.currIndexY) === slots.indexOf(i)),
+    'worn=' + slots.map((i, k) => (i.tempId ? k + ':' + i.tempId : '')).filter(Boolean).join(' '));
+  tr.step('空槽是空 ItemInfo（无 tempId），不把别的装备塞进空位',
+    slots.filter((i) => !i.tempId).length === 13 && slots[1] && !slots[1].tempId, 'empty=' + slots.filter((i) => !i.tempId).length);
 
   const pid = String(role.id);
   const f3 = await c.sendWait(3, { str: pid }, (f) => f.code === 0, 8000);

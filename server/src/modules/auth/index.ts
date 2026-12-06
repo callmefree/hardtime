@@ -8,7 +8,7 @@ import { type Ctx, type Handler } from '../../core/types.ts';
 import { ATT } from '../../core/attrs.ts';
 import { applyExp, attrsOf } from '../../core/progress.ts';
 import { mpJoin } from '../../core/multiplayer.ts';
-import { equipListOf } from '../../core/playerview.ts';
+import { wornEquipSlots } from '../../core/playerview.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { accountHasPassword, consumeLoginTicket, consumeReconnectTicket, ticketlessLoginAllowed } from '../../core/accounts.ts';
@@ -31,7 +31,7 @@ import { combatAttrsOf } from '../shared/combat/combatstat.ts';
 import { talentPointsTotal } from '../skill_talent/talent.ts';
 import { csEyePets } from '../gm/charstate.ts';
 import { ssMailList } from '../shared/social/socialstate.ts';
-import { applyCreatePlayer, skinResIdOf } from '../../core/createplayer.ts';
+import { applyCreatePlayer, defaultSkinOf, skinResIdOf } from '../../core/createplayer.ts';
 import { WG_SKIN, wgEnsure } from '../bag_equip/waiguan.ts';
 import { csInfo } from '../blacksmith/chenshan.ts';
 import { daTingRolePayload } from '../activity/qqhall.ts';
@@ -84,18 +84,23 @@ const connTickets = new WeakMap<Ctx, string>();
 
 const authPlayer = (p: PlayerRecord) => ({
   lv: p.lv, race: p.race, vocation: p.vocation, sex: p.sex, id: p.id, name: p.name,
-  // r298 官服对齐（20261124-s1 S2C_1 实测）：官服 players[0].items[] 带全部已穿装备明细
-  //（bag 2/3，ItemInfo 完整形状：tempId/uuid/count/createTime/currIndex/currEquip/mainAttr/
-  // specificAttr 等，实例洗练值即官方真值），客户端登录时直接建 NetData 装备表。
-  // currEquipUse 官服未发（undefined→0）；piFuId 官服有（PFID00067，角色皮肤）；
-  // tbcLv=0、qsHuanHuaId 空串。
-  items: [...equipListOf(p, 2), ...equipListOf(p, 3)],
+  // r364 Batch 18K：官服 S2C_1 players[].items 是**已穿页按槽位展开的定长 16 数组**
+  //（captures/official/20261206-0015-newbie-pal：16 项，第 i 项 = BodyEquipParts 槽位 i，
+  //  空槽是空 ItemInfo 子消息、实槽 currIndexX=3/currIndexY=槽位；20261202-c1 的 lv2 号同样 16 项）。
+  // 客户端 client-hot/HomeEnterDlg.ts selectLeftCallBack 把 s.items 直接当 equipList、并硬编码
+  // currEquipUse:2，UserModelComp.showPlayer 因此按 v[5](YIFU)/v[10](KUZI) 裸下标取模型；
+  // 旧实现发「bag2+bag3 稀疏拼接」⇒ v[5]/v[10] 落空、选角页裸上身（b18j §1）。
+  // 官服形状本就是已穿页装备，故服务端照发即可，客户端无需改动。
+  // currEquipUse 官服未发（undefined→0）；piFuId 官服恒有（PFID00067/PFID00094）；tbcLv=0、qsHuanHuaId 空串。
+  items: wornEquipSlots(p),
   // r363 Batch 18D：官服 S2C_24 恒发 {20029:'3'}（客户端 usingEquipIndex=3），已穿页就是 bag=3；
   // 旧实现硬编码 2 与 20029 打架，面板会渲染空页（b17c §2.3）。这里与 equipUse 同源。
   currEquipUse: Number((p as PlayerRecord & { equipUse?: number }).equipUse) === 3 ? 3 : 2,
   // 官服 S2C_1 piFuId 是 PiFuAdvenData.trueId（PFID00094/PFID00067），不是 PiFuData.id（PFID0033/PFID0008）。
   // 客户端 updateUserSkin 用 getData(PiFuAdvenData, piFuId) 反查，发 PiFuData.id 会查不到、皮肤不生效。
-  piFuId: skinResIdOf(p.waiGuan?.using?.['2'] ?? ''),
+  // 18K：官服每份抓包都带 piFuId（含 lv16 老号），本地老档 waiGuan 里没有皮肤位 ⇒ 回落到同族/同职业默认皮肤，
+  // 否则选角页 skin 缺失会退回裸模（与 items 缺槽同因）。
+  piFuId: skinResIdOf(p.waiGuan?.using?.['2'] ?? '') || skinResIdOf(defaultSkinOf(p.race, p.vocation)),
   tbcLv: 0,
   qsHuanHuaId: p.qsHuanHua?.using ?? '',
 });
