@@ -12,13 +12,15 @@ import assert from 'node:assert/strict';
  */
 export function reportUnit(checks, label) {
   for (const row of checks) {
-    let name, ok, extra;
+    let name, ok, extra, skip;
     if (Array.isArray(row)) {
-      name = row[0]; ok = !!row[1]; extra = row[2];
+      name = row[0]; ok = !!row[1]; extra = row[2]; skip = row[3];
     } else {
-      name = (row.tag ? '[' + row.tag + '] ' + row.name : row.name); ok = !!row.ok; extra = row.extra;
+      name = (row.tag ? '[' + row.tag + '] ' + row.name : row.name); ok = !!row.ok; extra = row.extra; skip = row.skip;
     }
-    test(label + ' :: ' + name, () => {
+    // 第 4 位 / row.skip：依赖 gitignored 数据（server/data）的断言在干净树（CI）里 skip 而不是红。
+    const opts = skip ? { skip: typeof skip === 'string' ? skip : 'no server/data' } : undefined;
+    test(label + ' :: ' + name, opts, () => {
       if (!ok) assert.fail(extra === undefined || extra === '' ? name : name + ' :: ' + extra);
     });
   }
