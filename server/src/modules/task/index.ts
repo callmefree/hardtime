@@ -243,6 +243,28 @@ function acceptTaskCore(ctx: Ctx, p: PlayerRecord, id: string, why = 'C2S_421'):
   }
   return true;
 }
+/** 新手开场首环：**不**由服务端代接，保持「可接」态，等玩家自己点 NPC 接（Batch 18Q）。
+ *
+ *  依据（官服 001 录屏逐帧 + 三份诊断报告 /workspace/.tmp/b18n|b18o|b18p/report.md）：
+ *    · 官服 t=9~17 任务条是「点击前往接取新的主线任务」= mainTask 为空、任务在 acceptable；
+ *    · t=17 点西兰斯 → TaskNpcDlg 里出现「剿灭鼠人」任务行 → t=18 详情 → 点「接取任务」→ C2S_421；
+ *    · 若服务端提前代接，TaskNpcDlg 的 listTask 恒空（client-hot/TaskManager.ts checkNpcTask 只遍历
+ *      acceptabletasks），GuideData2 的 welcome 链 firsttask1（点任务行）/ firsttask2（点接取任务）
+ *      找不到目标节点 ⇒ 整条 welcome 链在 firsttask3 之前断掉 ⇒ 退回 PlayerControl 的 setskill 旁路
+ *      （该组 isCanSkip=1 无遮罩、首帧纯气泡，热点与右下「设置快捷食物」重叠）⇒ 技能引导全程失效。
+ *  只豁免「还没做过任何主线的新号首环」；做完首环之后的主线链（TM1001003…）照旧自动续接，
+ *  保持 r288 定下的「提交完任务下一环直接进进行中」口径。
+ */
+const NEWBIE_FIRST_MAINLINES = new Set(['TM1001002']);
+
+/** 该角色是否仍处在「新手开场」阶段（一条主线都没接过/做过）。 */
+function inNewbieOpening(p: PlayerRecord): boolean {
+  if ((p.tasks ?? []).length > 0) return false;
+  const done = p.doneTasks ?? [];
+  if (done.length > 0) return false;
+  return true;
+}
+
 /** 主线任务（TaskData.type=1）服务端自动接取并推 S2C_421。
  *
  *  依据：官服 4 份抓包（20261123-1902 / 20261124-s1 等）里 **C2S_421 = 0 帧**，但主线任务一直在玩家列表里，
@@ -250,13 +272,19 @@ function acceptTaskCore(ctx: Ctx, p: PlayerRecord, id: string, why = 'C2S_421'):
  *  NPC 手动接支线用的。r288 真机实证：canAcceptTasks 有 1 条（TM1001002）、客户端 playerData 里也读到了，
  *  但「已接任务」页为空、HUD 追踪条空白 —— 因为服务端从来没替玩家接。
  *  这里在登录载荷之后、以及每次提交任务之后跑一遍，只吃 type=1 的主线；支线/重复任务仍由 C2S_421 手动接。
+ *  r368 Batch 18Q：新手开场首环（NEWBIE_FIRST_MAINLINES）例外，保持可接态（见上一条注释）。
  */
 function autoAcceptMainlineTasks(ctx: Ctx, p: PlayerRecord): void {
   let n = 0;
+  const newbie = inNewbieOpening(p);
   for (const id of [...(p.acceptable ?? [])]) {
     const def = getTask(id);
     if (!def) continue;
     if (String(def.type) !== '1') continue;
+    if (newbie && NEWBIE_FIRST_MAINLINES.has(id)) {
+      ctx.log(`TASK AUTOTAKE skip-newbie-first ${id} ${def.name}（保持可接，等玩家点 NPC 接）`);
+      continue;
+    }
     if (acceptTaskCore(ctx, p, id, 'mainline-auto')) n++;
   }
   if (n > 0) {

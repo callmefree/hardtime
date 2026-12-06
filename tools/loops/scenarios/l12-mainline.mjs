@@ -112,8 +112,19 @@ export async function run(env) {
     const def = getTask(id);
     if (!def) { tr.step('任务表缺 ' + id, false, 'TaskData.txt 无该 id'); break; }
     const goal = goalOf(def);
-    const acc = await c.waitFor(421, (f) => String(f.body?.strValue ?? '') === id, 20000);
-    tr.step('主线自动接取 S2C_421 ' + id + '「' + def.name + '」', !!acc, fmtFrame(acc));
+    // r368 Batch 18Q：新手开场首环（CHAIN[0]）由玩家点 NPC 接取（官服 001 口径），探针代发 C2S_421；
+    // 其余各环仍由服务端在上一条提交后自动续接（acceptTaskCore → S2C_421）。
+    let acc = null;
+    if (id === CHAIN[0]) {
+      const early = await c.waitFor(421, (f) => String(f.body?.strValue ?? '') === id, 2500);
+      tr.step('首环 ' + id + ' 登录后不自动接取（停在可接态，与官服 001 一致）', !early, fmtFrame(early));
+      await c.send(421, { str: id }, { wait: 200 });
+      acc = await c.waitFor(421, (f) => String(f.body?.strValue ?? '') === id, 20000);
+      tr.step('C2S_421 接取首环 ' + id + '「' + def.name + '」', !!acc, fmtFrame(acc));
+    } else {
+      acc = await c.waitFor(421, (f) => String(f.body?.strValue ?? '') === id, 20000);
+      tr.step('主线自动接取 S2C_421 ' + id + '「' + def.name + '」', !!acc, fmtFrame(acc));
+    }
     if (!acc) break;
     const tids = goal.tids ?? [];
     const need = goal.need || 0;
@@ -177,7 +188,21 @@ export async function run(env) {
         '已观测 net_maxHp=' + [...hpSeen].join(',') + ' 期望含 ' + want);
     }
     // 技能：本等级应解锁的技能集合必须等于服务端最后下发过的 193 集合（含 10000 普攻）。
+    // 升级补学的 S2C_193 由 playerTick 在升级后的下一 tick 推（server/src/index.ts SKILL LEARN 分支），
+    // 与「提交任务回包」不同步 ⇒ 这里给一个有界等待（4s），把「帧还没到」与「帧到但集合错」区分开；
+    // 期望集合仍是精确表集合，不弱化断言。
     const expSkills = expectAt(lvNow).concat('10000').sort().join(',');
+    const expSet = expSkills.split(',').filter((x) => x !== '10000').sort().join(',');
+    {
+      const t1 = Date.now();
+      while (Date.now() - t1 < 4000) {
+        noteLv();
+        const cur = (skillPushes.filter((s) => s.includes('6000') || s.includes('10000')).slice(-1)[0] ?? got0)
+          .split(',').filter((x) => x !== '10000').sort().join(',');
+        if (lvNow < 2 || cur === expSet) break;
+        await sleep(120);
+      }
+    }
     const lastPush = skillPushes.filter((s) => s.includes('6000') || s.includes('10000')).slice(-1)[0] ?? got0;
     if (lvNow >= 2) {
       const gotSet = lastPush.split(',').filter((x) => x !== '10000').sort().join(',');

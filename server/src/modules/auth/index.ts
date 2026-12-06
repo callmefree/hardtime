@@ -325,9 +325,16 @@ function enterRole(ctx: Ctx, id: string, uuid: number, opts?: { viaReconnect?: b
     ctx.versionInfoPushed = false;
     ctx.redAt = Date.now();
     delete ctx.foodHeal;
-    pushFullPlayerSnapshot(ctx);
+    // r368 Batch 18Q（P0）：pushFullPlayerSnapshot（S2C_11 + S2C_24）必须排在 loginBatch.pushExtend（S2C_4）之后。
+    // 官服 20261124-s1 实测帧序：S2C_3 → S2C_4 → S2C_8 ×11 → S2C_11 → S2C_24（18P 报告 §2）。
+    // 排在 S2C_4 之前时，客户端 PlayerAttrChangeManager.setPlayerAttr 首句
+    //   if(null==n||null==l)return;（GlobalData.player 只在 S2C_4 里由 NetClient 建）
+    // 会把整帧丢掉 ⇒ net_usingEquipIndex(20029) 停在 PlayerData 构造默认值 2 ⇒ 首次开角色面板读空页 bag2
+    // ⇒ 紫短裤裸模、装备格全空（18P 真机 02:10 取证）。后移不会丢任何现有能力：原先这两帧本来就全被丢弃。
+    // 坐骑仍靠 S2C_3.attrs 的 20054 经 initMainData→parseData 写入，该路径不过 GlobalData.player 守卫。
     pushBuff(ctx, 'pvp_jianshang', -1);
     loginBatch.pushExtend(ctx);
+    pushFullPlayerSnapshot(ctx);
     pushRedPoint(ctx);
     if (opts?.viaReconnect && !ctx.roomId) {
       const activeRoom = allRooms().find(

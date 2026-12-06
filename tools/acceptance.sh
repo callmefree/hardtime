@@ -351,7 +351,8 @@ run rd_items_e2e      bash tools/run-rd-items-e2e.sh
 # 为什么不并进 rd_items：rd-items 是「真机可用项清单」，这条是协议级回归（含官方全零样本的 152/154/222）。
 run s3_items_e2e      bash tools/run-s3-items-e2e.sh
 # 第 288 轮（Slice 4）：任务接取/进度/提交/发奖/升级 —— 独立存档副本 + 9114 端口。
-# 官服 C2S_421 恒 0 帧 ⇒ 主线必须由服务端自动接取（S2C_421 推送），这条门禁锁的就是这个口径。
+# r368 Batch 18Q 起口径改为「官服 001」：新手开场首环登录后保持可接态（不自动推 S2C_421），
+# 由 C2S_421 接取后再走 422/423；首环之后的主线链仍由服务端自动续接（这条门禁两条都锁）。
 run s4_task_e2e       bash tools/run-s4-task-e2e.sh
 run daily_task_e2e    bash tools/run-daily-task-e2e.sh
 # r318 Stage 2a：帮派捐献（C2S_239）改读 Familydonateitem 后的**纯逻辑**门禁（离线，不起服）。

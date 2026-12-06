@@ -65,10 +65,32 @@ export async function run(env) {
   tr.step('S2C_2 AuthPlayer.currEquipUse = 3（已穿页，旧实现硬编码 2）',
     Number(role.currEquipUse) === WORN, 'currEquipUse=' + role.currEquipUse);
 
-  // ③ S2C_24 20029=3
+  // ③ S2C_24 20029=3，且必须在 S2C_4 之后（r368 Batch 18Q / 18P 报告 §2：官服帧序 S2C_3 → S2C_4 → S2C_8 → S2C_11 → S2C_24）
   const f24 = await c.waitFor(24, (f) => (f.body?.attrs ?? []).some((a) => Number(a.key) === 20029), 6000);
   const ue = (f24?.body?.attrs ?? []).find((a) => Number(a.key) === 20029);
   tr.step('S2C_24 net_usingEquipIndex(20029) = 3', Number(ue?.value) === WORN, '20029=' + ue?.value);
+  // 帧序：客户端 PlayerAttrChangeManager.setPlayerAttr 在 GlobalData.player（只在 S2C_4 里建）为空时整帧 return，
+  // 所以 11/24 早于 4 就等价于「20029 没送达」⇒ 首次开角色面板读空页 bag2、紫短裤裸模（18P 真机 02:10）。
+  // 判据锚点：11 用 100026（只有 fullCombatAttrsOf 的 34 键全量快照才带），
+  // 不能用 20054 —— 坐骑那帧是 enterRole 里**故意**排在 S2C_4 之前的单帧（客户端进图前 setMount 要读它）。
+  const afterLogin = (frames) => {
+    const i4 = frames.findIndex((f) => f.id === 4);
+    const i11 = frames.findIndex((f) => f.id === 11 && (f.body?.attrs ?? []).some((a) => Number(a.key) === 100026));
+    const i24 = frames.findIndex((f) => f.id === 24 && (f.body?.attrs ?? []).some((a) => Number(a.key) === 20029));
+    return { i4, i11, i24, ok: i4 >= 0 && i11 > i4 && i24 > i4 };
+  };
+  const seq = afterLogin(c.frames);
+  tr.step('帧序：S2C_4 早于全量 S2C_11(含 100026) 与 S2C_24(含 20029)（官服口径，否则客户端整帧丢弃）',
+    seq.ok, 'idx4=' + seq.i4 + ' idx11=' + seq.i11 + ' idx24=' + seq.i24);
+  // 坏样本自证：把 11/24 排到 4 前面，同一条判据必须红（否则这条断言是假绿）。
+  const bad = afterLogin([
+    { id: 3, body: {} },
+    { id: 11, body: { attrs: [{ key: 100026, value: '0.0' }] } },
+    { id: 24, body: { attrs: [{ key: 20029, value: '3' }] } },
+    { id: 4, body: {} },
+  ]);
+  tr.step('坏样本：11/24 排在 S2C_4 之前 ⇒ 帧序判据必红', bad.ok === false,
+    'bad.idx4=' + bad.i4 + ' bad.idx11=' + bad.i11 + ' bad.idx24=' + bad.i24);
 
   // ② S2C_8 已穿页三件 + 装备包空（S2C_8 只在客户端发 C2S_8 后回，与真机 ItemManager 一致）
   const f8w = await c.sendWait(8, { it: WORN }, (f) => Number(f.body?.weidu) === WORN, 8000);

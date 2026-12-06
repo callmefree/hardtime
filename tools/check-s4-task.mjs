@@ -91,7 +91,7 @@ function connect() {
     const ws = new WebSocket('ws://' + HOST + ':' + PORT);
     const inbox = [];
     let seq = 900;
-    const api = { ws, inbox, send: null, waitFor: null, close: null };
+    const api = { ws, inbox, order: [], send: null, waitFor: null, close: null };
     api.send = async (id, obj) => {
       const uuid = seq++;
       ws.send(frame(id, uuid, enc(id, obj)));
@@ -116,7 +116,10 @@ function connect() {
       const uuid = b.readUInt16LE(8);
       const code = b.readInt32LE(10);
       if (!msgmap.resp[String(id)]) return;
-      inbox.push({ id, uuid, code, body: len > 0 ? Buffer.from(b.subarray(14)) : null });
+      const body = len > 0 ? Buffer.from(b.subarray(14)) : null;
+      // r368 Batch 18Q：inbox 会被 waitFor 逐个 splice 掉，判不了帧序；另记一条只增不改的到达序列。
+      api.order.push({ id, code, body });
+      inbox.push({ id, uuid, code, body });
     });
     ws.on('error', () => { });
     ws.on('open', () => res(api));
@@ -124,24 +127,64 @@ function connect() {
   });
 }
 
-// 登录：先等 S2C_4（客户端先 initTask 建好 config），再等自动下发的 S2C_421
+// 登录：先等 S2C_4（客户端先 initTask 建好 config），再等自动下发的 S2C_421。
+// r368 Batch 18Q：新手开场首环（TM1001002）不再由服务端代接（官服 001：任务停在可接态，玩家点 NPC → 详情 → 接取）。
+// 所以这里先断言「登录后没有自动 421」，再由探针补发 C2S_421 走完官服那条路。
 async function login(api) {
   await api.send(1, { accId: ACC });
   await sleep(260);
   await api.send(3, { str: PID });
   const f4 = await api.waitFor(4, 8000);
-  const f421 = await api.waitFor(421, 8000);
-  return { f4, f421 };
+  const f421auto = await api.waitFor(421, 2500);
+  return { f4, f421auto };
 }
 
 const api = await connect();
 ok('连上隔离服 ' + HOST + ':' + PORT, api.ws.readyState === 1);
-const { f4, f421 } = await login(api);
+const { f4, f421auto } = await login(api);
 
-// ── A) 主线由服务端自动接取（官服 C2S_421 恒 0 帧的口径）─────────────────────
+// ── A) 新手开场首环保持「可接」态，由玩家（探针代劳）C2S_421 接取 ──────────────
+// 依据（官服 001 逐帧 + 18N/18O 报告）：登录后 HUD 是「点击前往接取新的主线任务」，
+// 点西兰斯 → 任务行 → 详情 → 接取任务 ⇒ C2S_421。若服务端代接，TaskNpcDlg 列表恒空，
+// GuideData2 的 firsttask1/firsttask2 找不到目标节点，welcome 链断在 firsttask3 之前。
 ok('登录帧 S2C_4 到齐', !!f4);
 ok('S2C_4.canAcceptTasks 里带主线（客户端 initTask 的输入）', ((f4?.data?.canAcceptTasks) || []).includes(MAIN), 'can=' + JSON.stringify((f4?.data?.canAcceptTasks) || []).slice(0, 80));
-ok('登录后服务端自动下发 S2C_421（不用玩家点 NPC）', !!f421 && Number(f421.data?.intValue) === TASK_ACCEPTED && String(f421.data?.strValue) === MAIN, f421 ? 'int=' + f421.data?.intValue + ' str=' + f421.data?.strValue : 'no frame');
+// 帧序（18P P0）：S2C_4 必须早于 S2C_11 全量快照（含 100026）与 S2C_24（含 20029）。
+// 客户端 PlayerAttrChangeManager.setPlayerAttr 首句 if(null==n||null==l)return 会丢掉 GlobalData.player 之前的整帧
+// ⇒ net_usingEquipIndex 停在 PlayerData 构造默认 2 ⇒ 首开角色面板读空页 bag2、紫短裤裸模。
+{
+  const i4 = api.order.findIndex((x) => x.id === 4);
+  const i11 = api.order.findIndex((x) => x.id === 11 && x.body && (dec(11, x.body)?.attrs ?? []).some((a) => Number(a.key) === 100026));
+  const i24 = api.order.findIndex((x) => x.id === 24 && x.body && (dec(24, x.body)?.attrs ?? []).some((a) => Number(a.key) === 20029));
+  ok('帧序：S2C_4 早于全量 S2C_11(含 100026) 与 S2C_24(含 20029=3)',
+    i4 >= 0 && i11 > i4 && i24 > i4, 'idx4=' + i4 + ' idx11=' + i11 + ' idx24=' + i24);
+  const v20029 = i24 >= 0 ? (dec(24, api.order[i24].body)?.attrs ?? []).find((a) => Number(a.key) === 20029)?.value : null;
+  ok('S2C_24 的 20029 = 3（已穿页 bag3，与 S2C_1 currEquipUse 同源）', String(v20029) === '3', '20029=' + v20029);
+  // 坏样本：把 11/24 放到 4 之前，同一条判据必须红。
+  const badOrder = [{ id: 11, body: null }, { id: 24, body: null }, { id: 4, body: null }];
+  const b4 = badOrder.findIndex((x) => x.id === 4);
+  const b11 = badOrder.findIndex((x) => x.id === 11);
+  const b24 = badOrder.findIndex((x) => x.id === 24);
+  ok('坏样本：11/24 排在 S2C_4 之前 ⇒ 帧序判据必红', !(b11 > b4 && b24 > b4), 'bad.idx4=' + b4 + ' bad.idx11=' + b11 + ' bad.idx24=' + b24);
+}
+ok('登录后**不**自动下发 S2C_421（首环保持可接，与官服 001 一致）', !f421auto, f421auto ? '意外自动接取 str=' + f421auto.data?.strValue : 'none');
+{
+  const q = findPlayer(readWorld(), PID);
+  ok('存档：首环在 acceptable 里且不在 tasks 里（TaskNpcDlg 任务行才有得点）',
+    !!q && (q.acceptable ?? []).includes(MAIN) && !(q.tasks ?? []).some((t) => t.id === MAIN),
+    'acceptable=' + JSON.stringify((q?.acceptable ?? []).slice(0, 4)) + ' tasks=' + JSON.stringify((q?.tasks ?? []).map((t) => t.id).slice(0, 4)));
+}
+// 坏样本自证：把「服务端代接」的旧口径写回夹具，同一组判据必须红。
+{
+  const bad = { acceptable: [], tasks: [{ id: MAIN, status: 1, count: [0] }] };
+  ok('坏样本：代接后 acceptable 空 + tasks 有首环 ⇒ 上面两条判据必红',
+    !(bad.acceptable ?? []).includes(MAIN) && (bad.tasks ?? []).some((t) => t.id === MAIN),
+    'bad.acceptable=[] bad.tasks=[{id:' + MAIN + '}]');
+}
+api.inbox.length = 0;
+await api.send(421, { str: MAIN });
+const f421 = await api.waitFor(421, 4000);
+ok('C2S_421 手动接取首环成功（官服 NPC 接取路径）', !!f421 && Number(f421.data?.intValue) === TASK_ACCEPTED && String(f421.data?.strValue) === MAIN, f421 ? 'int=' + f421.data?.intValue + ' str=' + f421.data?.strValue : 'no frame');
 let w = await waitWorld((x) => {
   const q = findPlayer(x, PID);
   return !!q && (q.tasks ?? []).some((t) => t.id === MAIN && Number(t.status) === TASK_ACCEPTED) && !(q.acceptable ?? []).includes(MAIN);
@@ -207,7 +250,7 @@ await api2.send(1, { accId: ACC });
 await sleep(260);
 await api2.send(3, { str: PID });
 const g4 = await api2.waitFor(4, 8000);
-const g421 = await api2.waitFor(421, 2500);
+const g421 = await api2.waitFor(421, 2500);  // 重登：acceptable 已清空 ⇒ 不该再有 421
 ok('重登拿到 S2C_4', !!g4);
 ok('重登 S2C_4.finishTasks 含已完成任务', ((g4?.data?.finishTasks) || []).includes(SUBMIT), 'finish=' + JSON.stringify((g4?.data?.finishTasks) || []).slice(0, 120));
 ok('重登 S2C_4.acceptTasks 不含已完成/已接任务', !((g4?.data?.acceptTasks) || []).includes(SUBMIT) && !((g4?.data?.acceptTasks) || []).includes(MAIN), 'acc=' + JSON.stringify((g4?.data?.acceptTasks) || []).slice(0, 120));

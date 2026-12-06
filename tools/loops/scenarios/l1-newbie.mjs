@@ -3,7 +3,9 @@
 // 客户端依据：
 //  - LoadingUI/MainManager 判 S2C_3.lookPlot != 1 才进 PlotMainUI（新号 lookPlot=1 走引导；本服 NEW_ROLE_SKIP_PLOT 未开，
 //    所以这里断言 lookPlot 字段存在且为 1，引导链路本身由 check-plot1395 覆盖，不在主循环里重复）。
-//  - 主线自动接取走 S2C_421（Accepttask），服务端在登录载荷后 1.2s 由 loginbatch 补推（server/src/modules/task/index.ts:551）。
+//  - 新手开场首环 TM1001002 **不**自动接取（r368 Batch 18Q，对齐官服 001）：登录后停在 acceptable，
+//    玩家点 NPC → 详情 → 接取任务 ⇒ C2S_421；本循环由探针代发 C2S_421（与客户端 TaskInfoDlg.btnjiequ 同形）。
+//  - 首环提交之后的主线链仍由服务端自动续接（S2C_421 由 loginbatch / acceptTaskCore 推）。
 //  - 完成任务 S2C_423.status=2（TASK_COMPLETE）后客户端才允许提交 C2S_422。
 import { MpClient, item, sleep, fmtFrame } from '../../mp5/lib.mjs';
 import { tracker, waitNewFrame, waitWorld, byAcc } from '../lib.mjs';
@@ -53,9 +55,14 @@ export async function run(env) {
   tr.step('18B 首登无 timeGift1004/1006 且无任何礼包', !ng.includes('timeGift1004') && !ng.includes('timeGift1006') && ng.length + sg.length === 0, 'normal=' + JSON.stringify(ng) + ' special=' + JSON.stringify(sg));
   const f196 = c.of(196)[0];
   tr.step('18B 空栏不发 S2C_196 兜底', !f196 || (f196.body?.skillQuick ?? []).length === 0, '196=' + fmtFrame(f196));
-  // ⑤ 服务端自动接取主线 → S2C_421（1.2s 后才发，必须轮询）
+  // ⑤ 首环保持可接（不自动接），由玩家 C2S_421 接取 —— 与官服 001 t=17~19 一致
+  //    旧口径是「登录 1.2s 后服务端自动接」，那会让 TaskNpcDlg 的任务行恒空、welcome 引导断链（18N/18O）。
+  const autoEarly = await c.waitFor(421, (f) => String(f.body?.strValue ?? '') === 'TM1001002', 2500);
+  tr.step('首环登录后不自动接取（无 S2C_421，停在可接态）', !autoEarly, fmtFrame(autoEarly));
+  await c.send(421, { str: 'TM1001002' }, { wait: 200 });
   const auto = await c.waitFor(421, (f) => String(f.body?.strValue ?? '') === 'TM1001002', 6000);
-  tr.step('主线自动接取 S2C_421（TM1001002）', !!auto, fmtFrame(auto));
+  tr.step('C2S_421 接取首环回 S2C_421（TM1001002，intValue=1）',
+    !!auto && Number(auto.body?.intValue) === 1, fmtFrame(auto));
 
   // ⑥ 打 3 只 Mb1001003（任务条件 F_KillMonsterByTid）→ S2C_423.status=2
   await c.send(9, { str: 'setatk,99999999' }, { wait: 200 });
