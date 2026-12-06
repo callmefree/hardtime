@@ -237,8 +237,10 @@ export function viewPlayerOf(p: PlayerRecord, options: { isLook?: boolean } = {}
     equipList: equipListOf(p, 2),
     skillList: skillListOf(p),
     cpEquipList: equipListOf(p, 3),
-    // 服务端不维护「当前装备页」状态，按默认冒险页（bodyEquip1 = 2）下发，与 equipList 对齐
-    currEquipUse: 2,
+    // r363 Batch 18D：官服 S2C_24 恒发 {20029:'3'}，新号的已穿页就是 bag=3（createplayer.WORN_BAG）。
+    // 这里旧实现硬编码 2 ⇒ 别人看我时客户端读 equipList(bag 2) 是空的，模型会掉成裸模（b17c §2.5 风险点 2）。
+    // 与 authPlayer 同源：equipUse=3 就发 3。
+    currEquipUse: Number((p as { equipUse?: number }).equipUse) === 3 ? 3 : 2,
     masterName: '',
     iszhuzhan: 0,
     reliveTime: 0,

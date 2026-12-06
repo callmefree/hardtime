@@ -3,7 +3,7 @@
 // 依据：
 //  - 官服新号录屏 /workspace/.tmp/b15a-ref/official-paladin-00{1,2,3}.mp4（1.0.489 圣骑士，逐级技能栏/名牌血量）；
 //  - TaskData.txt 主线链 TM1001002→TM1001012（name/finishCondition/finishResultPars 全按表读，不写死数值）；
-//  - 成长曲线 server/src/core/progress.ts statsOf：maxHp = 62*lv + 114、maxMp 平台 1000；
+//  - 成长曲线 server/src/core/progress.ts statsOf：maxHp = 62*lv + 114 + lv1–5 名牌残差（18D）、maxMp 平台 1000；
 //  - 技能解锁 SkillData.roleLv（客户端无「学技能」C2S，学会集合只认 S2C_193）；
 //  - 任务接取/提交：C2S_421 接、C2S_422 提交、S2C_423 状态机（TaskInfoDlg.ts @3116/@2618）。
 //
@@ -11,6 +11,7 @@
 import { MpClient, sleep, fmtFrame } from '../../mp5/lib.mjs';
 import { tracker, waitNewFrame, waitWorld, byAcc, countOf } from '../lib.mjs';
 import { getTask, goalOf } from '../../../server/src/modules/shared/task/tasks.ts';
+import { statsOf } from '../../../server/src/core/progress.ts';
 
 export const meta = {
   id: 'L12',
@@ -165,13 +166,14 @@ export async function run(env) {
     const w = await waitWorld(env.worldPath, (s) => !!byAcc(s, ACC), 5000);
     const p = byAcc(w, ACC);
     levels.push({ lv: Number(p?.lv ?? 0), exp: Number(p?.exp ?? 0) });
-    // 每完成一环就核对一次「当前等级 → 血量公式」（装备未穿戴，基础值必须精确等于 62*lv+114）。
+    // 每完成一环就核对一次「当前等级 → 血量上限」（r363/18D：曲线本身已并入 lv1–5 名牌残差，
+    // 新兵套装三件在 EquipsData 里没有 hpVal ⇒ 装备贡献恒 0，期望值直接取 statsOf）。
     const lvNow = Number(p?.lv ?? 0);
     if (lvNow && !learnNotes.some((x) => x.startsWith('lv' + lvNow + ' '))) {
-      const want = 62 * lvNow + 114;
+      const want = statsOf(lvNow).maxHp;
       const okHp = hpSeen.has(want);
       learnNotes.push('lv' + lvNow + ' ' + (okHp ? want : '未观测') + '/' + want + (okHp ? '✓' : '✗'));
-      tr.step('lv' + lvNow + ' 血量符合 62·lv+114 = ' + want, okHp,
+      tr.step('lv' + lvNow + ' 血量符合 statsOf = ' + want, okHp,
         '已观测 net_maxHp=' + [...hpSeen].join(',') + ' 期望含 ' + want);
     }
     // 技能：本等级应解锁的技能集合必须等于服务端最后下发过的 193 集合（含 10000 普攻）。
@@ -203,8 +205,8 @@ export async function run(env) {
     equipRewards >= 1 && withAttrs.length >= 1 && (p2?.items ?? []).some((it) => /^F0/.test(String(it.tempId))),
     '装备奖励帧数=' + equipRewards + ' 带词条=' + withAttrs.length
       + ' 背包装备=' + (p2?.items ?? []).filter((it) => /^F0/.test(String(it.tempId))).slice(0, 4).map((it) => it.tempId + ':' + ((it.random?.mainAttr ?? []).length + (it.random?.specificAttr ?? []).length) + '词条').join(','));
-  const hpOk = Array.from({ length: Math.max(1, finalLv) }, (_, i) => 62 * (i + 1) + 114).every((v) => hpSeen.has(v));
-  tr.step('逐级血量 62·lv+114 全部命中（lv1..lv' + Math.max(1, finalLv) + '）', hpOk && levels.length >= 8,
+  const hpOk = Array.from({ length: Math.max(1, finalLv) }, (_, i) => statsOf(i + 1).maxHp).every((v) => hpSeen.has(v));
+  tr.step('逐级血量 statsOf（lv1–5 含官服名牌残差）全部命中（lv1..lv' + Math.max(1, finalLv) + '）', hpOk && levels.length >= 8,
     '观测=' + [...hpSeen].join(',') + '；' + learnNotes.slice(-8).join(' | '));
   void countOf;
   c.close();

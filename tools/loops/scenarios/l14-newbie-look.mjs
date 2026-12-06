@@ -1,0 +1,92 @@
+// L14 创角外观与血上限（r363 Batch 18D 端到端）。
+//
+// 断言只认客户端可见帧 + 存档：
+//  ① S2C_1/S2C_2 的 players[0].piFuId = 官服 PiFuAdvenData.trueId（圣骑士 PFID00094）；
+//  ② S2C_8 weidu=3 是已穿页，含 0 主手 / 5 衣服 / 10 裤子三件新兵锁甲，weidu=4 装备包为空；
+//  ③ S2C_24 net_usingEquipIndex(20029)=3 与 S2C_3 currEquipUse=3 同源；
+//  ④ S2C_3/S2C_11 net_maxHp：lv1=176，GM setlv 2 后 =243（官服名牌）。
+// 坏样本：把 bag 改成 4 或把 piFuId 发成 PiFuData.id（PFID0033）都必须转红。
+import { MpClient, sleep, fmtFrame } from '../../mp5/lib.mjs';
+import { tracker, waitNewFrame, waitWorld, byAcc } from '../lib.mjs';
+
+export const meta = {
+  id: 'L14',
+  title: '创角：新兵套装已穿 + 官方皮肤 + lv1/lv2 血上限 176/243',
+  fixtures: ['world 副本 + seedFive（run.mjs）；本循环自建空号 loops_l14 走创角'],
+};
+
+const ACC = 'loops_l14';
+const WORN = 3;
+const VOC = 6;
+const SKIN_RES = 'PFID00094';
+const SKIN_CFG = 'PFID0033';
+
+const attrOf = (f, key) => Number((f?.body?.attrs ?? []).find((a) => Number(a.key) === key)?.value ?? NaN);
+
+export async function run(env) {
+  const tr = tracker();
+  const c = new MpClient({ port: env.port, codec: env.codec, tag: 'newbie-look' });
+  await c.open();
+
+  const f1 = await c.sendWait(1, { accId: ACC }, (f) => f.code === 0, 5000);
+  tr.step('C2S_1 登录 code=0', f1 && f1.code === 0, fmtFrame(f1));
+  const f2 = await c.sendWait(2, { name: '十八D新兵', race: 1, vocation: VOC, sex: 0 }, (f) => f.code === 0, 6000);
+  const role = (f2?.body?.players ?? [])[0] ?? null;
+  tr.step('C2S_2 创建圣骑士并回角色列表', !!role && Number(role.vocation) === VOC, 'id=' + role?.id + ' vocation=' + role?.vocation);
+  if (!role) { c.close(); return tr; }
+
+  // ① 官方皮肤：piFuId 必须是 PiFuAdvenData.trueId，不能是 PiFuData.id
+  tr.step('S2C_2 piFuId = ' + SKIN_RES + '（官服 PiFuAdvenData.trueId）',
+    String(role.piFuId) === SKIN_RES, 'piFuId=' + JSON.stringify(role.piFuId));
+  tr.step('坏样本判据：piFuId 不是 PiFuData.id ' + SKIN_CFG, String(role.piFuId) !== SKIN_CFG, 'piFuId=' + JSON.stringify(role.piFuId));
+  tr.step('S2C_2 角色已带 3 件已穿装备（bag 2/3 合并下发）',
+    (role.items ?? []).length === 3, 'items=' + (role.items ?? []).map((i) => i.tempId + '@' + i.currIndexX + ',' + i.currIndexY).join(' '));
+
+  const pid = String(role.id);
+  const f3 = await c.sendWait(3, { str: pid }, (f) => f.code === 0, 8000);
+  tr.step('C2S_3 进角色 code=0', f3 && f3.code === 0, fmtFrame(f3));
+  // ④ lv1 血上限 = 176（官服名牌）
+  tr.step('lv1 net_maxHp(18) = 176（官服名牌）', attrOf(f3, 18) === 176, 'maxHp=' + attrOf(f3, 18));
+  // LoginPlayerRes(S2C_3) 的 proto 里没有 currEquipUse（只有 AuthPlayer 与 PlayerMsg 有），
+  // 所以「当前装备页」的登录侧证据只认 S2C_2 的 AuthPlayer.currEquipUse。
+  tr.step('S2C_2 AuthPlayer.currEquipUse = 3（已穿页，旧实现硬编码 2）',
+    Number(role.currEquipUse) === WORN, 'currEquipUse=' + role.currEquipUse);
+
+  // ③ S2C_24 20029=3
+  const f24 = await c.waitFor(24, (f) => (f.body?.attrs ?? []).some((a) => Number(a.key) === 20029), 6000);
+  const ue = (f24?.body?.attrs ?? []).find((a) => Number(a.key) === 20029);
+  tr.step('S2C_24 net_usingEquipIndex(20029) = 3', Number(ue?.value) === WORN, '20029=' + ue?.value);
+
+  // ② S2C_8 已穿页三件 + 装备包空（S2C_8 只在客户端发 C2S_8 后回，与真机 ItemManager 一致）
+  const f8w = await c.sendWait(8, { it: WORN }, (f) => Number(f.body?.weidu) === WORN, 8000);
+  const worn = (f8w?.body?.items ?? []).map((it) => String(it.tempId) + '@' + Number(it.currIndexY));
+  tr.step('S2C_8 weidu=3 已穿页 = F01000001@0 / F01000022@5 / F01000027@10',
+    worn.length === 3 && worn.includes('F01000001@0') && worn.includes('F01000022@5') && worn.includes('F01000027@10'),
+    'worn=' + JSON.stringify(worn));
+  const f8b = await c.sendWait(8, { it: 4 }, (f) => Number(f.body?.weidu) === 4, 8000);
+  const bag4 = (f8b?.body?.items ?? []).map((it) => String(it.tempId));
+  tr.step('S2C_8 weidu=4 装备包里没有 E01000001/E00000004（旧 starter kit 已删）',
+    !bag4.includes('E01000001') && !bag4.includes('E00000004'), 'bag4=' + JSON.stringify(bag4));
+
+  // ④ 升到 2 级：net_maxHp = 243（官服名牌）
+  const before = c.frames.filter((f) => f.id === 11).length;
+  await c.send(9, { str: 'setlv,2' }, { wait: 400 });
+  const f11 = await waitNewFrame(c, 11, before, 8000, (f) => (f.body?.attrs ?? []).some((a) => Number(a.key) === 18));
+  const hp2 = attrOf(f11, 18);
+  tr.step('lv2 net_maxHp(18) = 243（官服名牌，旧口径是 238）', hp2 === 243, 'maxHp=' + hp2 + ' ' + fmtFrame(f11));
+  tr.step('坏样本判据：lv2 不是旧口径 238', hp2 !== 238, 'maxHp=' + hp2);
+
+  // 存档侧：装备真在 bag=3（不是只在帧里好看）
+  const w = await waitWorld(env.worldPath, (snap) => (byAcc(snap, ACC)?.items ?? []).length >= 3, 6000);
+  const p = byAcc(w, ACC);
+  const wornSave = (p?.items ?? []).filter((it) => Number(it.bag) === WORN).map((it) => String(it.tempId));
+  tr.step('存档：3 件新兵装备在 bag=3（已穿页），equipUse=3',
+    wornSave.length === 3 && Number(p?.equipUse) === WORN,
+    'bag3=' + JSON.stringify(wornSave) + ' equipUse=' + p?.equipUse);
+  tr.step('存档：waiGuan.using[2] = ' + SKIN_CFG, String(p?.waiGuan?.using?.['2'] ?? '') === SKIN_CFG,
+    'using=' + JSON.stringify(p?.waiGuan?.using ?? null));
+
+  await sleep(200);
+  c.close();
+  return tr;
+}

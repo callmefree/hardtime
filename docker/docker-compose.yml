@@ -40,7 +40,8 @@ services:
       #      doThing=1:welcome1 ⇒ 开场对话是**引导系统**的产物，把它掐掉才是真机「没有新手剧情」的根因。
       # 因此保留跳过：lookPlot=2 让客户端别进 PlotMainUI；真正的开场由 Patch E 放行后的 welcome 引导承担。
       NEW_ROLE_SKIP_PLOT: "1"
-      NEW_ROLE_STARTER_KIT: "1"
+      # r363 Batch 18D：NEW_ROLE_STARTER_KIT 已删除 —— 新号不再往装备包(4)塞 E01000001/E00000004，
+      # 改为创角按 CreatePlayerData.equip_<vocation> 直接穿在已穿页(bag=3)，见 server/src/core/createplayer.ts。
       # r357 Batch 15A：新号**不预置快捷技能栏** ⇒ 客户端 PlayerControl.onFrame 的
       # `0==skillQuickMap.size` 成立 ⇒ 触发 setskill 引导，教会第一个技能（官服 1.0.489 录屏 0:20–0:28）。
       # 设 1 可恢复旧行为（自动化要确定性自动战斗时用）。

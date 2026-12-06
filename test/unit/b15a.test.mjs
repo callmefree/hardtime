@@ -20,14 +20,19 @@ ck('lv16 基础属性按官服样本标定 1106/1000/5/10/161', s.maxHp === 1106
 // 注意红球大数字是当前血量（72s 帧红球 93% 234 / 名牌 234/251），上限只认名牌。
 // 与 lv16 1488 / lv17 1550 联立 ⇒ 基础 = 62·lv + 114；基础+装备七级全中（176+0 … 1168+382）。
 ck('lv1 基础 hp=176（官服录屏名牌实测）', P.statsOf(1).maxHp === 176);
-ck('lv2/3/4/5 基础 hp = 62·lv+114（官服名牌 243/313/386/460 去装备 5/13/24/36 后一致）',
-  P.statsOf(2).maxHp === 238 && P.statsOf(3).maxHp === 300 && P.statsOf(4).maxHp === 362 && P.statsOf(5).maxHp === 424);
+// r363 Batch 18D 口径修正：lv1–lv5 的名牌残差（0/5/13/24/36）并入**成长曲线**（LOW_HP_RAMP），不再当成装备生命。
+// 理由：官服创角送的新兵套装在 lv1→lv2 之间没有换装（同 3 件、itemLv 未变），装备生命不可能从 0 跳到 5；
+// 而 EquipsData/EquipRandomData 全表无 hpVal 列，equipHpOf 只认真实 hpVal ⇒ 装备侧贡献恒 0。
+// 低段没有官服 S2C_3/S2C_24 net_maxHp 原始帧（六份抓包最低 lv7=875），曲线取名牌读数，标 inferred。
+ck('lv2/3/4/5 基础 hp = 官服名牌 243/313/386/460（低段残差已并入曲线）',
+  P.statsOf(2).maxHp === 243 && P.statsOf(3).maxHp === 313 && P.statsOf(4).maxHp === 386 && P.statsOf(5).maxHp === 460);
 ck('lv16/17 基础 hp 1106/1168（官服 1488/1550 去同套 382 装备后恒定）',
   P.statsOf(16).maxHp === 1106 && P.statsOf(17).maxHp === 1168);
 // 八级闭合：基础 62·lv+114 加装备 0/5/13/24/36/163/382/382 逐级等于官服名牌 176/243/313/386/460/649/1488/1550。
 ck('lv6 基础 hp=486（官服名牌 649 去装备 163 后一致）', P.statsOf(6).maxHp === 486);
-ck('基础曲线八级闭合（62·lv+114 + 装备 = 官服名牌）',
-  [[1,176,0],[2,243,5],[3,313,13],[4,386,24],[5,460,36],[6,649,163],[16,1488,382],[17,1550,382]]
+// 八级闭合（18D 口径）：lv1–5 装备生命 0（表里没有 hpVal），lv6 起仍是 62·lv+114 + 装备 163/382。
+ck('基础曲线八级闭合（低段并入残差后 + 装备 = 官服名牌）',
+  [[1,176,0],[2,243,0],[3,313,0],[4,386,0],[5,460,0],[6,649,163],[16,1488,382],[17,1550,382]]
     .every(([lv,obs,eq]) => P.statsOf(lv).maxHp + eq === obs));
 const HAS_RACE_TABLE = (() => { try { read('server/data/config/RaceSkillData.txt'); return true; } catch { return false; } })();
 if (HAS_RACE_TABLE) ck('人类种族被动 zengShang/jianShang = 0.02/0.005', C.racePassiveOf(1, 'zengShangRate') === 0.02 && C.racePassiveOf(1, 'jianShangRate') === 0.005);

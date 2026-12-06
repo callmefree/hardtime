@@ -31,6 +31,7 @@ const MODULES = [
   ['L11', './scenarios/l11-persist.mjs', '重登：存档不丢'],
   ['L12', './scenarios/l12-mainline.mjs', '新号圣骑士主线走查：剿灭鼠人→卡雷厄→去金砂乡（lv10 左右）'],
   ['L13', './scenarios/l13-register-login.mjs', '注册→登录→建角→进 m1001（通用包入口）'],
+  ['L14', './scenarios/l14-newbie-look.mjs', '创角：新兵套装已穿 + 官方皮肤 + lv1/lv2 血上限 176/243'],
 ];
 
 const codec = loadCodec('hot');

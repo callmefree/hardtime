@@ -31,6 +31,8 @@ import { combatAttrsOf } from '../shared/combat/combatstat.ts';
 import { talentPointsTotal } from '../skill_talent/talent.ts';
 import { csEyePets } from '../gm/charstate.ts';
 import { ssMailList } from '../shared/social/socialstate.ts';
+import { applyCreatePlayer, skinResIdOf } from '../../core/createplayer.ts';
+import { WG_SKIN, wgEnsure } from '../bag_equip/waiguan.ts';
 import { csInfo } from '../blacksmith/chenshan.ts';
 import { daTingRolePayload } from '../activity/qqhall.ts';
 import { shengHenListPayload } from '../bag_equip/shenghen.ts';
@@ -88,8 +90,12 @@ const authPlayer = (p: PlayerRecord) => ({
   // currEquipUse 官服未发（undefined→0）；piFuId 官服有（PFID00067，角色皮肤）；
   // tbcLv=0、qsHuanHuaId 空串。
   items: [...equipListOf(p, 2), ...equipListOf(p, 3)],
-  currEquipUse: 2,
-  piFuId: p.waiGuan?.using?.['2'] ?? '',
+  // r363 Batch 18D：官服 S2C_24 恒发 {20029:'3'}（客户端 usingEquipIndex=3），已穿页就是 bag=3；
+  // 旧实现硬编码 2 与 20029 打架，面板会渲染空页（b17c §2.3）。这里与 equipUse 同源。
+  currEquipUse: Number((p as PlayerRecord & { equipUse?: number }).equipUse) === 3 ? 3 : 2,
+  // 官服 S2C_1 piFuId 是 PiFuAdvenData.trueId（PFID00094/PFID00067），不是 PiFuData.id（PFID0033/PFID0008）。
+  // 客户端 updateUserSkin 用 getData(PiFuAdvenData, piFuId) 反查，发 PiFuData.id 会查不到、皮肤不生效。
+  piFuId: skinResIdOf(p.waiGuan?.using?.['2'] ?? ''),
   tbcLv: 0,
   qsHuanHuaId: p.qsHuanHua?.using ?? '',
 });
@@ -438,19 +444,22 @@ const handlers: Record<number, Handler> = {
       world.save();
       ctx.log(`NEW ROLE skip plot ${p.id}`);
     }
-    // v0.1：1 级新号出生即穿训练用剑 + 小盾牌，否则裸装攻击 10 打不过出生点外的 1 级怪
-    //（MuMu 实测 2026-12-03：裸装 100HP 被 3 只鼠人围死）。只在 beta 环境变量开启，不碰 189 门禁。
-    if (process.env.NEW_ROLE_STARTER_KIT === '1') {
-      p.items.push(
-        // 客户端装备背包维度是 pteEquipBag=4（不是 2/3；2/3 是 bodyEquip1/2 已穿页）。
-        // 放 bag 4 才会被 C2S_8 it=4 取到并在角色面板「装备」页显示，玩家再点穿。
-        { uuid: `kit-w-${p.id}`, tempId: 'E01000001', count: 1, bag: 4, slot: 0 },
-        { uuid: `kit-s-${p.id}`, tempId: 'E00000004', count: 1, bag: 4, slot: 1 },
-      );
-      (p as PlayerRecord & { equipUse?: number }).equipUse = 2;
-      world.save();
-      ctx.log(`NEW ROLE starter kit ${p.id} weapon=E01000001 shield=E00000004`);
+    // r363 Batch 18D：创角按官方 CreatePlayerData 落地 —— 新兵套装**直接穿在已穿页**（bag=3）+ 官方默认皮肤。
+    // 官方证据（captures/official/20261206-0015-newbie-pal）：S2C_8 weidu=3 是已穿页（12 件槽位唯一，
+    // 含 0 主手 / 5 衣服 / 10 裤子），weidu=4 才是装备背包；S2C_24 恒带 {20029:'3'} ⇒ 客户端渲染第 3 页。
+    // S2C_1 piFuId = PiFuAdvenData.trueId（圣骑士 PFID0033→PFID00094，法师 PFID0008→PFID00067）。
+    // 旧的 NEW_ROLE_STARTER_KIT（E01000001/E00000004 塞 bag=4 等玩家点穿）按 18D 拍板去掉。
+    const starter = applyCreatePlayer(p);
+    if (starter.skinId) {
+      const w = wgEnsure(p);
+      const resId = skinResIdOf(starter.skinId);
+      w.items[starter.skinId] = { type: WG_SKIN, status: 3, lv: 0, time: 0 };
+      w.using[String(WG_SKIN)] = starter.skinId;
+      // 选角页/主城整身外观读 waiGuan.using['2']（PiFuData.id）；S2C_1 piFuId 再经 PiFuAdvenData 映射成官服 trueId。
+      if (resId) ctx.log(`NEW ROLE skin ${p.id} ${starter.skinId} -> ${resId}`);
     }
+    world.save();
+    ctx.log(`NEW ROLE starter equip ${p.id} worn(bag=3)=${starter.equips} skin=${starter.skinId || '-'}`);
     ctx.log(`created ${p.id} ${p.name} race=${p.race} voc=${p.vocation}`);
     // 第 189 轮 Batch-B3c：创角请求自带邀请码（CreatePlayerReq.yqm），角色建好后落绑定。
     const yqmCode = String((d as { yqm?: unknown })?.yqm ?? '').trim().toUpperCase();

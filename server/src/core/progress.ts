@@ -49,10 +49,24 @@ export function maxExpOf(lv: number): number {
  * 要坐实需要一段官服「1 级新号（最好圣骑士）创角到进图」的 S2C_3/S2C_11 全帧。
  * 回放四样本不受影响：它们用 GM setstat 把 18/23/2 钉在官服真值（见 progress.ts 的 statOverride 分支）。
  */
+/** r363 Batch 18D：官服**低段**血量残差（lv1–lv5 名牌实测 − 62·lv+114）。
+ *
+ * 依据 /workspace/.tmp/b15a-ref/official-paladin-001.mp4 逐级名牌：lv1 176 / lv2 243 / lv3 313 / lv4 386 / lv5 460。
+ * 这条残差**不能用装备解释**：官服创角送的新兵套装在 lv1→lv2 之间没有换过（同 3 件、itemLv 未变），
+ * 装备生命在两级之间不可能从 0 跳到 5；而 62·lv+114 在 lv2 只给 238。
+ * 因此把残差并入成长曲线（而不是塞进 equipHp），并在 lv6 起线性收敛到 0 —— lv16/17 仍是 1106/1168，
+ * 与官服抓包 1488/1550 减同套装备 382 的口径完全不变（回放四样本走 statOverride，不受影响）。
+ *
+ * 边界（诚实标注，inferred）：仓库里**没有**官服 lv1/lv2 的 S2C_3/S2C_24 net_maxHp 原始帧（六份抓包里最低是 lv7=875、
+ * 另有 lv16=1488 / lv17=1550），所以「耐力→生命」的换算系数无法反解，equipHpOf 仍只认真实 hpVal；
+ * 低段曲线取的是名牌读数，不是属性帧。
+ */
+const LOW_HP_RAMP: Record<number, number> = { 1: 0, 2: 5, 3: 13, 4: 24, 5: 36 };
+
 export function statsOf(lv: number) {
   const l = Math.max(1, Number(lv) || 1);
   return {
-    maxHp: 114 + l * 62,
+    maxHp: 114 + l * 62 + (LOW_HP_RAMP[l] ?? 0),
     maxMp: Math.max(1000, 50 + (l - 1) * 10),
     attack: 5,
     /** 官服 lv16 maxAtk 90 − 武器实例 maxAtk 80 = 10（min 侧 58−53=5）。 */

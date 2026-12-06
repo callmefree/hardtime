@@ -12,7 +12,7 @@ import { registerHandlers } from '../../core/router.ts';
 import { ATT } from '../../core/attrs.ts';
 import { join } from 'node:path';
 import { afReset, afStateOf } from '../activity/aprilfools.ts';
-import { applyExp, attrsOf, statsOf } from '../../core/progress.ts';
+import { applyExp, attrsOf } from '../../core/progress.ts';
 import { attrStatPayload } from './attrstat.ts';
 import { bsDuoForceUnlock, bsGrant } from '../shared/equip/baoshi.ts';
 import { cfReset } from '../shared/recharge/careerfund.ts';
@@ -267,14 +267,16 @@ const handlers: Record<number, Handler> = {
         const n0 = Math.max(1, Math.min(300, Math.trunc(Number(cmd.args[0]) || 0)));
         p.lv = n0;
         p.exp = 0;
-        const s0 = statsOf(p.lv);
-        ctx.maxHp = s0.maxHp;
-        ctx.hp = s0.maxHp;
-        p.hp = s0.maxHp;
-        ctx.maxMp = s0.maxMp;
-        ctx.mp = s0.maxMp;
-        p.mp = s0.maxMp;
-        pushAttrs(ctx, p.id, [{ key: ATT.lv, value: String(n0) }, { key: ATT.currHp, value: String(s0.maxHp) }]);
+        // r363 Batch 18D：上限必须走 maxHpOf（含装备 hpVal），且 net_maxHp(18) 必须一起推 ——
+        // 旧实现只推 lv/currHp，客户端血条上限停在旧等级（升级看起来「上限没涨」）。
+        const r0 = applyExp(p, 0);
+        ctx.maxHp = r0.maxHp;
+        ctx.hp = r0.maxHp;
+        p.hp = r0.maxHp;
+        ctx.maxMp = r0.maxMp;
+        ctx.mp = r0.maxMp;
+        p.mp = r0.maxMp;
+        pushAttrs(ctx, p.id, attrsOf({ ...r0, leveled: true }, { money: p.money, gold: p.gold }));
         world.save();
         act = 'setlv ' + n0;
       } else if (cmd.cmd === 'tanSum') {
