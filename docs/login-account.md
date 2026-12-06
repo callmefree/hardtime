@@ -30,14 +30,43 @@
 `_components` 是实例下标），手工插一个节点要同步改 `cc.config.json` 的 uuid 表与 `project.manifest`；
 错一处就是黑屏，而 189 探针全是协议级、抓不到客户端黑屏。运行期克隆既有节点则只依赖引擎公开 API。
 
-`LogInTest.onLoad` 里一次做完四件事：
+最终形态（Batch 16C 真机验收版，从上到下）：
 
-1. **克隆 `txtAccount` → `txtPassword`**：同尺寸/同输入行为，`_inputFlag = EditBox.InputFlag.PASSWORD`（值 0，
-   引擎 `_updateLabelStringStyle` 里 PASSWORD 走「●●●」掩码），放在原 `txtPar` 的位置（y=-399.224）。
-2. **克隆 `btnLogin` → `btnRegister`**：两个按钮各移 ±60 并排（原来单个居中 100 宽），注册按钮的
-   `clickEvents` 清空（克隆来的指向 `onEnterGame`），改挂 `TOUCH_END → __htRegister`。
-3. **`txtPar` 隐藏**：服务器地址由打包补丁 Patch G 预填，玩家不需要看/改。
-4. **`lbError` 复用**：服务端把中文提示直接放进 `msg` 字段，客户端原样显示（8 秒后自动消失）。
+```
+┌ 账号 3-16 位字母数字 ┐   ← txtAccount（保留原位，加宽到 420）
+└──────────────────────────┘
+┌ 密码 6-32 位        ┐   ← txtPassword（克隆 txtAccount，inputFlag=PASSWORD ⇒ ●）
+└──────────────────────────┘
+      [ 登录 ]  [ 注册 ]                ← btnLogin + 克隆的 btnRegister，±56 并排
+          红字错误提示                    ← lbError（加宽 700，按钮下方）
+```
+
+服务器列表 `svrList` 整块隐藏（地址由 Patch G 写死在包里），`txtPar` 隐藏但仍作登录票据载体。
+
+#### 1.2.1 16A 在真机上为什么「只看到一个框 + 一个注册按钮」（16C 实测根因）
+
+16A 的坐标是从场景文件推算的，没在真实画面上验过。16C 在真机（192.168.1.223:5555，720×1280）上复现并定位到三条：
+
+| # | 现象 | 根因（引擎源码 + logcat 实测） | 修法 |
+|---|---|---|---|
+| ① | 两个按钮重叠成「注册」、密码框压在账号框上 | `cc.js` `Widget.onEnable(){...r._widgetManager.add(this)...}`：节点一激活就登记进 widget 管理器，管理器在**下一帧**按 `_left/_bottom/_horizontalCenter` 重新对齐，把 `onLoad` 里 `setPosition` 设的坐标整块覆盖。logcat 实测：onLoad 设 `acc=(0,-448.7) btn=(-56,-562.7)`，下一帧 `after1f` 变 `acc=(12.8,-447.6) btn=(0,-505.5)`——全部弹回场景设计位，克隆节点与原节点完全重合 | 克隆/移动前先 `removeComponent(cc.Widget)`（连 `cc.Layout`），再设坐标；再加一遍幂等的 `__htLayout(1)`（`scheduleOnce(...,0)`）兜底 |
+| ② | 占位文字显示成 i18n 键 `UIFANYI000005` | `cc.js` `_updatePlaceholderLabel(){let t=this._placeholderLabel; if(!t){...getChildByName("PLACEHOLDER_LABEL")...}}`——只有「场景没给 EditBox 指定占位 Label」时引擎才建 `PLACEHOLDER_LABEL`；loginTest 已显式赋值，16A 的 `getChildByName` 恒为 null ⇒ 既没摘 i18n 组件也没写文案，`LabelCustomComp.__preload` 用 `_textKey` 调 `I18nMgr.getText()` 覆盖 Label.string，该键在表里缺 ⇒ 直接把键名当文案 | 一律走 `editBox.placeholderLabel`（引擎公开 getter），先摘 `LabelCustomComp`（认 `textKey` 属性）再写文案 |
+| ③ | 引擎 API 假设错 | 这个内核是 `cocos-js`（3.x 内核 + 2.x 风格 API），`globalThis.cc` 上**没有** `EditBox` / `UITransform`（真机 logcat：`EditBox=undefined,UITransform=undefined`，而 `Widget/Label/Button/Component/instantiate` 有） | 不查 cc 类名：EditBox 用 `this.txtAccount.constructor`、尺寸用 `node._uiProps.uiTransformComp`、Label/Widget 按能力或 `cc.Widget` 认 |
+
+另外：`「账号：」` 不是场景根的兄弟节点，而是 `txtAccount` **内部**的子 Label（克隆后密码框里也多出一份）；
+框加宽到 420 后会压在占位文字上，故按文案认出来隐藏（排除占位 Label 本身）。
+
+#### 1.2.2 代码结构
+
+`LogInTest.onLoad` 里插一句 `this.__htBuildLogin()`，一次做完：
+
+1. **隐藏** `svrList`（开发服列表）与 `txtPar`（票据载体，不给人看）。
+2. **克隆 `txtAccount` → `txtPassword`**：同输入行为，`inputFlag = EditBox.InputFlag.PASSWORD`（引擎
+   `_updateLabelStringStyle` 里 PASSWORD 走「●●●」掩码），放在账号框下方 56px。
+3. **克隆 `btnLogin` → `btnRegister`**：两按钮 ±56 并排；注册按钮 `clickEvents` 清空（克隆来的指向
+   `onEnterGame`），改挂 `TOUCH_END → __htRegister`。
+4. **`lbError` 复用**：服务端把中文提示直接放进 `msg`，客户端原样显示（8 秒后自动消失），并强制红色。
+5. **`__htLayout(pass)`** 幂等布局：onLoad 一次 + 下一帧一次。
 
 `onEnterGame` 被改名成 `__htEnterOriginal`（原逻辑一字未动），新的 `onEnterGame` 只有一句
 `return this.__htLogin()`——所以**任何**走到「登录」的路径（点按钮、回车、旧代码调用）都先过服务端校验。

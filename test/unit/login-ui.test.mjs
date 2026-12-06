@@ -47,77 +47,134 @@ function methodBlock(bundle) {
   return bundle.slice(start, end);
 }
 
-/** 极简 cc 假实现：只要补丁真正用到的 API。 */
+/** 极简 cc 假实现：只要补丁真正用到的 API（16C 起含 Widget/UITransform/_components/color）。 */
 function makeCC(log) {
-  class FakeLabel { constructor() { this.string = ''; } }
+  class FakeColor { constructor(r, g, b, a) { this.r = r; this.g = g; this.b = b; this.a = a; } }
+  class FakeLabel {
+    constructor() { this.string = ''; this.overflow = 0; this.enableWrapText = true; this.node = null; }
+    static Overflow = undefined; // 由外部按需挂
+  }
+  FakeLabel.Overflow = { NONE: 0, CLAMP: 1, SHRINK: 2, RESIZE_HEIGHT: 3 };
+  FakeLabel.__id = 'Label';
   class FakeEditBox {
-    constructor(node) { this.node = node; this.string = ''; this.maxLength = 0; this.inputFlag = -1; }
+    constructor(node) { this.node = node; this.string = ''; this.maxLength = 0; this.inputFlag = -1; this.placeholderLabel = null; this._placeholderLabel = null; }
     getComponent(C) { return this; }
+    _updateLabels() { this.updated = true; }
   }
   FakeEditBox.InputFlag = { PASSWORD: 0, DEFAULT: 5 };
+  FakeEditBox.__id = 'EditBox';
   class FakeButton { constructor() { this.interactable = true; this.clickEvents = [{}]; } }
+  FakeButton.__id = 'Button';
+  class FakeWidget { constructor() { this.enabled = true; this.alignFlags = 45; } }
+  FakeWidget.__id = 'Widget';
+  class FakeUIObj { constructor() { this.width = 240; this.height = 40; } setContentSize(w, h) { this.width = w; this.height = h; } }
   class FakeNode {
     constructor(name) {
-      this.name = name; this.active = true; this.children = []; this.parent = null;
+      this.name = name; this.active = true; this.children = []; this._parent = null;
       this.position = { x: 0, y: 0, z: 0 };
-      this.handlers = {}; this.comps = {};
+      this.handlers = {}; this.comps = {}; this._components = []; this.isValid = true;
+      this._uiProps = { uiTransformComp: new FakeUIObj() };
+      this.color = new FakeColor(255, 255, 255, 255);
+    }
+    // 真引擎里 node.parent= 会挂到父节点 children 末尾；补丁正是这么挂克隆节点的，假实现要跟上
+    get parent() { return this._parent; }
+    set parent(p) {
+      if (this._parent === p) return;
+      if (this._parent) { const i = this._parent.children.indexOf(this); if (i >= 0) this._parent.children.splice(i, 1); }
+      this._parent = p;
+      if (p && !p.children.includes(this)) p.children.push(this);
     }
     setPosition(x, y, z) { this.position = { x, y, z }; }
     getChildByName(n) { return this.children.find((c) => c.name === n) ?? null; }
     getComponent(C) { return this.comps[C && C.__id] ?? null; }
+    getComponents(C) { return this._components.filter((c) => !C || c instanceof C); }
+    removeComponent(c) { const i = this._components.indexOf(c); if (i >= 0) this._components.splice(i, 1); return true; }
     on(evt, fn, target) { (this.handlers[evt] ||= []).push(fn.bind(target)); }
     emit(evt) { for (const f of this.handlers[evt] ?? []) f(); }
-    addChild(c) { c.parent = this; this.children.push(c); return c; }
+    addChild(c) { c.parent = this; return c; }
   }
   FakeNode.EventType = { TOUCH_END: 'touch-end' };
   class FakeComponent { }
   FakeComponent.__id = 'Component';
+  const cloneNode = (node, parent) => {
+    const copy = new FakeNode(node.name);
+    copy.position = { ...node.position };
+    copy.active = node.active;
+    copy._uiProps.uiTransformComp.width = node._uiProps.uiTransformComp.width;
+    copy._uiProps.uiTransformComp.height = node._uiProps.uiTransformComp.height;
+    copy.parent = parent;
+    for (const c of node._components) {
+      let cc2;
+      if (c instanceof FakeEditBox) { cc2 = new FakeEditBox(copy); cc2.string = c.string; cc2.inputFlag = c.inputFlag; }
+      else if (c instanceof FakeLabel) { cc2 = new FakeLabel(); cc2.string = c.string; cc2.node = copy; }
+      else if (c instanceof FakeWidget) { cc2 = new FakeWidget(); }
+      else if (c instanceof FakeButton) { cc2 = new FakeButton(); cc2.clickEvents = c.clickEvents.slice(); }
+      else { cc2 = new FakeComponent(); }
+      copy._components.push(cc2);
+      if (cc2.__proto__ && cc2.constructor && cc2.constructor.__id) copy.comps[cc2.constructor.__id] = cc2;
+    }
+    copy.children = node.children.map((c) => cloneNode(c, copy));
+    // 重新指向克隆体内部的占位 Label
+    const eb = copy.comps.EditBox;
+    if (eb) { const ph = copy.children.find((c) => c.name === 'PLACEHOLDER_LABEL'); eb.placeholderLabel = ph ? ph.comps.Label : null; }
+    log.push('instantiate:' + node.name);
+    return copy;
+  };
   return {
     Node: FakeNode, Label: FakeLabel, EditBox: FakeEditBox, Button: FakeButton,
-    Component: FakeComponent,
-    instantiate(node) {
-      const copy = new FakeNode(node.name);
-      copy.position = { ...node.position };
-      copy.children = node.children.map((c) => { const n = new FakeNode(c.name); n.parent = copy; n.comps = { ...c.comps }; return n; });
-      log.push('instantiate:' + node.name);
-      return copy;
-    },
-    FakeNode,
+    Widget: FakeWidget, Component: FakeComponent, color: FakeColor,
+    instantiate(node) { return cloneNode(node, null); },
+    FakeNode, FakeWidget, FakeColor,
   };
 }
 
-/** 造一个 LogInTest 实例：只放补丁真正读的字段。 */
+/** 造一个 LogInTest 实例：只放补丁真正读的字段（16C 起带 Widget / 占位 Label / svrList）。 */
 function makeInstance(cc, opts = {}) {
   const parent = new cc.FakeNode('root');
+  parent._uiProps.uiTransformComp.setContentSize(750, 1334);
+
+  // txtAccount：UITransform + Widget + EditBox，子节点「Label（账号：）」+「PLACEHOLDER_LABEL」
   const accNode = parent.addChild(new cc.FakeNode('txtAccount'));
-  accNode.comps = { Label: null };
-  const accComp = new cc.EditBox(accNode); accComp.string = ''; accNode.comps[cc.EditBox.__id ?? 'EditBox'] = accComp;
   accNode.position = { x: 12.807, y: -447.89, z: 0 };
+  const accComp = new cc.EditBox(accNode); accComp.string = '';
+  const accWidget = new cc.FakeWidget();
+  accNode._components = [accWidget, accComp];
+  accNode.comps = { EditBox: accComp };
+  const capLabel = new cc.Label(); capLabel.string = '账号：';
+  const capNode = accNode.addChild(new cc.FakeNode('Label'));
+  capLabel.node = capNode; capNode.comps = { Label: capLabel }; capNode._components = [capLabel];
   const ph = accNode.addChild(new cc.FakeNode('PLACEHOLDER_LABEL'));
-  const phLabel = new cc.Label(); phLabel.string = '输入账号'; ph.comps[cc.Label.__id ?? 'Label'] = phLabel;
+  const phLabel = new cc.Label(); phLabel.string = '输入账号';
+  phLabel.node = ph; ph.comps = { Label: phLabel }; ph._components = [phLabel];
+  accComp.placeholderLabel = phLabel;
 
   const parNode = parent.addChild(new cc.FakeNode('txtPar'));
+  parNode.position = { x: 13.661, y: -399.224, z: 0 };
   const parComp = new cc.EditBox(parNode); parComp.string = '127.0.0.1:9100&tok&xgame&1';
-  parNode.comps[cc.EditBox.__id ?? 'EditBox'] = parComp;
+  parNode._components = [parComp]; parNode.comps = { EditBox: parComp };
 
   const btnNode = parent.addChild(new cc.FakeNode('btnLogin'));
   btnNode.position = { x: 0, y: -505.88, z: 0 };
-  const btn = new cc.Button(); btnNode.comps[cc.Button.__id ?? 'Button'] = btn;
+  const btn = new cc.Button(); btn.node = btnNode;
+  const btnWidget = new cc.FakeWidget();
+  btnNode._components = [btnWidget, btn];
+  btnNode.comps = { Button: btn };
   const btnLabel = new cc.Label(); btnLabel.string = '登录';
-  btnNode.addChild(new cc.FakeNode('Label')).comps[cc.Label.__id ?? 'Label'] = btnLabel;
+  const btnLabelNode = btnNode.addChild(new cc.FakeNode('Label'));
+  btnLabel.node = btnLabelNode; btnLabelNode.comps = { Label: btnLabel }; btnLabelNode._components = [btnLabel];
 
   const errNode = parent.addChild(new cc.FakeNode('lbError'));
-  const errLabel = new cc.Label(); errLabel.string = ''; errNode.comps[cc.Label.__id ?? 'Label'] = errLabel;
-  errNode.active = false; errNode.isValid = true;
+  const errLabel = new cc.Label(); errLabel.string = '';
+  errLabel.node = errNode; errNode.comps = { Label: errLabel }; errNode._components = [errLabel];
+  errNode.active = false;
 
+  const svrListNode = parent.addChild(new cc.FakeNode('svrList'));
   const inst = {
     txtAccount: accComp, txtPar: parComp, btnLogin: btn, lbError: errLabel,
-    node: parent, lbErrorNode: errNode,
+    svrList: { node: svrListNode }, node: parent,
+    scheduleOnce(fn) { this.__scheduled = fn; },
   };
-  // lbError 是 Label，补丁里用 this.lbError.node.active —— Label.node 指回自己的节点
-  errLabel.node = errNode;
-  btnNode.node = btnNode;
-  return { inst, parent, accNode, parNode, btnNode, errNode };
+  return { inst, parent, accNode, parNode, btnNode, errNode, svrListNode, phLabel };
 }
 
 const bundle = patchedBundle();
@@ -139,23 +196,84 @@ test('Patch L: onLoad 会建 密码框与注册按钮，并藏起 txtPar', { ski
   assert.match(block, /__htPost\("\/api\/account\/login"/, '登录没有走 /api/account/login');
 });
 
-test('Patch L: 密码框的 placeholder 先摘掉 i18n 组件再写文案', { skip: SKIP && '缺少官方 update_res' }, () => {
-  // 背景（真机才会暴露的坑）：txtAccount 的 PLACEHOLDER_LABEL 上挂着官方 i18n 组件 LabelCustomComp，
-  // 它在节点首次激活的 __preload 里用 textKey 覆盖 Label.string；而 EditBox._updateLabels 在
-  // string 置空时正好会激活 PLACEHOLDER_LABEL。若顺序反了，密码框的占位符会变回「输入账号」。
+test('Patch L: 占位文案走 EditBox.placeholderLabel，且先摘 i18n 再写文案', { skip: SKIP && '缺少官方 update_res' }, () => {
+  // 背景（真机才会暴露的坑）：16A 用 getChildByName("PLACEHOLDER_LABEL") 取占位节点，
+  // 但引擎只在「场景没给 EditBox 指定占位 Label」时才建这个名字的子节点（cc.js _updatePlaceholderLabel），
+  // loginTest 已显式赋值 ⇒ 取到 null ⇒ 既没摘 i18n 也没写文案，占位符显示成 i18n 键 UIFANYI000005。
   const block = methodBlock(bundle);
-  const removeAt = block.indexOf('removeComponent');
-  const setPwAt = block.indexOf('pw.string=');
-  const parentAt = block.indexOf('pwNode.parent=');
-  assert.notEqual(removeAt, -1, '没有摘掉 LabelCustomComp，占位符会被 i18n 覆盖回「输入账号」');
-  assert.notEqual(setPwAt, -1, '没有设置 pw.string');
-  assert.notEqual(parentAt, -1, '没有挂 parent');
-  // 关键：挂 parent 会立刻激活节点并跑 i18n 的 __preload，所以摘除必须早于挂 parent
-  assert.ok(removeAt < parentAt, '摘 i18n 必须发生在 pwNode.parent= 之前（挂 parent 即激活）');
-  assert.ok(parentAt < setPwAt, '先挂 parent 再写 string（EditBox._updateLabels 依赖激活后状态）');
-  assert.match(block, /LabelCustomComp/, '摘除判断要按 LabelCustomComp 类名');
-  // 兜底：下一帧再写一次（激活可能由 parent 赋值触发，早于本行）
-  assert.ok(block.includes('scheduleOnce(()=>{if(ph&&ph.isValid)'), '缺少下一帧兜底重写');
+  assert.match(block, /eb\.placeholderLabel\|\|eb\._placeholderLabel/, '没有走 placeholderLabel 取占位 Label');
+  assert.ok(!block.includes('getChildByName("PLACEHOLDER_LABEL")'), '又回去按 PLACEHOLDER_LABEL 子节点名取占位 Label 了');
+  assert.match(block, /typeof c\.textKey==="string"/, '摘 i18n 要按 textKey 属性认（类名会被压缩）');
+  const setPhAt = block.indexOf('const setPh=');
+  assert.notEqual(setPhAt, -1, '没有 setPh');
+  const seg = block.slice(setPhAt, setPhAt + 400);
+  assert.ok(seg.indexOf('noI18n(l.node)') < seg.indexOf('l.string=t'), '必须先摘 i18n 再写文案');
+});
+
+test('Patch L: 克隆/移动前先摘 Widget，否则下一帧被 _widgetManager 弹回设计位', { skip: SKIP && '缺少官方 update_res' }, () => {
+  // 真机证据（16C）：onLoad 设 acc=(0,-448.7) btn=(-56,-562.7)，下一帧全被对齐回 acc=(12.8,-447.6) btn=(0,-505.5)
+  // ⇒ 克隆的密码框与账号框完全重合、btnRegister 与 btnLogin 完全重合（只看到「注册」）。
+  const block = methodBlock(bundle);
+  assert.match(block, /getComponents\(C\.Widget\)/, '没有按 cc.Widget 摘 Widget 组件');
+  assert.ok(block.includes('removeComponent'), '没有真正摘掉组件');
+  const dropAt = block.indexOf('drop(accN)');
+  assert.notEqual(dropAt, -1, 'accN 没走 drop（它自己也要摘，否则 setPosition 会被弹回）');
+  const layoutAt = block.indexOf('__htLayout(0)');
+  assert.ok(dropAt < layoutAt, '摘 Widget 必须早于布局');
+  assert.ok(block.includes('scheduleOnce(()=>{this.__htLayout(1)}'), '缺少下一帧幂等重排兜底');
+});
+
+test('Patch L: __htBuildLogin 在假 cc 上真的跑通，两框两按钮落在预期坐标、开发服列表被隐藏', { skip: SKIP && '缺少官方 update_res' }, () => {
+  const log = [];
+  const cc = makeCC(log);
+  globalThis.cc = cc;
+  const { inst, parent, accNode, btnNode, svrListNode } = makeInstance(cc);
+  const Klass = new Function('return class {' + methodBlock(bundle) + '}')();
+  const o = Object.assign(new Klass(), inst);
+  o.__htBuildLogin();
+
+  const names = parent.children.map((c) => c.name);
+  assert.ok(names.includes('txtPassword'), '没有建出 txtPassword');
+  assert.ok(names.includes('btnRegister'), '没有建出 btnRegister');
+  const pwNode = parent.getChildByName('txtPassword');
+  const regNode = parent.getChildByName('btnRegister');
+
+  // Widget 必须被摘掉（否则真机上下一帧被弹回原位）
+  assert.equal(accNode.getComponents(cc.Widget).length, 0, 'txtAccount 的 Widget 没摘');
+  assert.equal(btnNode.getComponents(cc.Widget).length, 0, 'btnLogin 的 Widget 没摘');
+  assert.equal(pwNode.getComponents(cc.Widget).length, 0, 'txtPassword 的 Widget 没摘');
+  assert.equal(regNode.getComponents(cc.Widget).length, 0, 'btnRegister 的 Widget 没摘');
+
+  // 布局：账号框 (0,-447.89) → 密码框 -56 → 两按钮 -114 并排 ±56
+  assert.equal(accNode.position.y, -447.89);
+  assert.equal(pwNode.position.y, -447.89 - 56);
+  assert.equal(btnNode.position.x, -56);
+  assert.equal(regNode.position.x, 56);
+  assert.equal(btnNode.position.y, -447.89 - 114);
+  assert.equal(regNode.position.y, -447.89 - 114);
+
+  // 开发服列表隐藏 + txtPar 隐藏（票据载体）
+  assert.equal(svrListNode.active, false, 'svrList 没隐藏');
+  assert.equal(parent.getChildByName('txtPar').active, false, 'txtPar 没隐藏');
+
+  // 占位文案写进去了，且不再含 i18n 键
+  assert.equal(accNode.getComponent(cc.EditBox).placeholderLabel.string, '账号 3-16 位字母数字');
+  assert.equal(pwNode.getComponent(cc.EditBox).placeholderLabel.string, '密码 6-32 位');
+  assert.equal(pwNode.getComponent(cc.EditBox).inputFlag, cc.EditBox.InputFlag.PASSWORD, '密码框没有 PASSWORD 掩码');
+
+  // 按钮文案
+  assert.equal(btnNode.getChildByName('Label').getComponent(cc.Label).string, '登录');
+  assert.equal(regNode.getChildByName('Label').getComponent(cc.Label).string, '注册');
+
+  // 注册按钮点击走 __htRegister（不残留官方 onEnterGame 的 clickEvents）
+  assert.deepEqual(regNode.getComponent(cc.Button).clickEvents, []);
+  assert.ok((regNode.handlers['touch-end'] || []).length > 0, '注册按钮没挂 TOUCH_END');
+
+  // 幂等：下一帧再排一遍，坐标不变
+  assert.equal(typeof o.__scheduled, 'function', '缺少下一帧兜底重排');
+  o.__scheduled();
+  assert.equal(pwNode.position.y, -447.89 - 56);
+  assert.equal(regNode.position.x, 56);
 });
 
 test('Patch L: onEnterGame 改成先校验（不再直接进场景）', { skip: SKIP && '缺少官方 update_res' }, () => {

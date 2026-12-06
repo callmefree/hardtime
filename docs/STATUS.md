@@ -7,7 +7,7 @@
 | 项 | 值 | 更新于 |
 |---|---|---|
 | HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r355 Batch 13E |
-| 登录入口 | **一个通用包、各自注册 + WS 验票**（Batch 16B）：`loginTest` 就地拼「账号+密码+登录/注册」，HTTP `POST /api/account/register|login` 成功发**一次性登录票据**（32B 随机 / 5 分钟 / 绑 accId / 只存内存），客户端写回隐藏 `txtPar` 随 `C2S_1` 带上；服务端对**已设密**账号强制验票（无票/错票/过期/复用/他人票 → `-4` + 关连接），C2S_35 重连 24h 窗口；`ALLOW_TICKETLESS_LOGIN=1` 仅隔离实例，线上 compose 显式 0。密码仍只存 scrypt 哈希。详见 `docs/login-account.md` §2.3 | r359 Batch 16B |
+| 登录入口 | **一个通用包、各自注册 + WS 验票**（Batch 16B）：`loginTest` 就地拼「账号+密码+登录/注册」，HTTP `POST /api/account/register|login` 成功发**一次性登录票据**（32B 随机 / 5 分钟 / 绑 accId / 只存内存），客户端写回隐藏 `txtPar` 随 `C2S_1` 带上；服务端对**已设密**账号强制验票（无票/错票/过期/复用/他人票 → `-4` + 关连接），C2S_35 重连 24h 窗口；`ALLOW_TICKETLESS_LOGIN=1` 仅隔离实例，线上 compose 显式 0。密码仍只存 scrypt 哈希。**Batch 16C 真机修好界面**（16A 的坐标没在真机验过：克隆节点被 cc.Widget 下一帧弹回原位 ⇒ 两按钮重叠成「注册」、密码框压在账号框上；占位文字走错了节点 ⇒ 显示 i18n 键 `UIFANYI000005`）。现界面 = 账号框 / 密码框（●掩码）/ 登录·注册并排 / 红字错误，开发服列表整块隐藏。详见 `docs/login-account.md` §1.2、§2.3 | r360 Batch 16C |
 | 主循环可玩 | **13/13**（`npm run loops`，L1–L13 端到端场景全通）。r359 Batch 16B：L13 改走「HTTP 注册/登录拿票 → C2S_1 带票」并新增「无票被拒」断言；日志 `/workspace/.tmp/b16b/loops`（L12 仍核 `62·lv+114`、技能按 `SkillData.roleLv` 解锁、任务装备带随机词条） | r359 Batch 16B |
 | 本地服 `index.ts` 行数 | **3,114**（r344 Batch 9G：`ts()` 下沉 `core/time.ts` 后 +1 行；9G S7 五组纯类型与 9H S8 四组窄接口都只动类型，index 不变）；`core/proto-adapter.ts` **86** 行；`core/deps.ts` 136 行 / **46** 字段；新增 `core/combat-consts.ts` 55 行、`core/spawn-official.ts` 36 行、`modules/shared/fuben/copyview.ts` 86 行；`modules/shared/auth/loginbatch.ts` 439 行 | r344 Batch 9H |
 | 模块化进度 | **14 / 14 模块已搬（1095 / 1095 handler，100%；13A 新增 30 个 1.0.486 号）**；`index.ts` 旧 handlers 表已删除，全量走 router；r331–r335 全部入口目录化：**14/14 模块 = `modules/<名>/index.ts`**（r332 `activity/ recharge_gift/`，r334 `social/ skill_talent/ shop/ guild/ fuben_room/`，r335 `bag_equip/ blacksmith/ misc/ task/ combat_scene/ gm/ auth/`）；r336 根目录归位：新增 `core/`（15 个基础设施）+ `shared/`（+24）+ 各域目录（+41），**根目录 `.ts` 82 → 2**；r337 `shared/` 按主题拆 **13** 个子目录（r344 新增 `auth/` → **14**），**`shared/` 根 `.ts` 52 → 0** | r337 Batch 6G |
@@ -313,3 +313,22 @@ REPLAY_LOG_DIR=/workspace/.tmp/replay bash tools/run-official-replay-all.sh
 **门禁**：`gate:static` 绿；`npm test` 1731/1731；`loops` 13/13；`acceptance` 189/189（wall 311s，`/workspace/.tmp/b16b/acc-parallel`）；`replay` 4/4（wall 112s，`/workspace/.tmp/b16b/replay`）；CI run `47591827355` success（2269b73）。
 
 **部署**：备份 `world-before-16B-20261206-091243.json`（md5 `7ca4090e…`，与部署前 world.json 相同）→ `deploy-fn36.sh` `DEPLOY_OK`；线上 `ALLOW_TICKETLESS_LOGIN=0`、`14 modules, 1095 handlers`、`config.ver=94730`。脚本客户端实测 `LIVE_CHECK {"http_ok":true,"ticket_len":64,"no_ticket_code":-4,"no_ticket_closed":true,"with_ticket_code":0,"with_ticket_players":0,"ok":true}`。随后停服清理测试号 `b16bcheck`（备份 `world-before-16B-clean-20261206-091354.json`）：players 5→5、accounts []，重启后该号 `NO_ACCOUNT`，日志中票据字段为 `<redacted>`。
+
+## 16C Batch（r360）小记：登录界面按真机画面修（16A 的坐标没在真机验过）
+
+**用户实测问题（MuMu 装 public 包）**：上半屏一堆开发服按钮，底部只有一个「账号：[UIFANYI000005]」输入框 + 一个「注册」按钮——**没有密码框、没有登录按钮**，账号框占位文字是没翻译的 i18n 键。
+
+**根因（真机 logcat + 引擎源码，见 `docs/login-account.md` §1.2.1）**：
+1. **Widget 下一帧把坐标弹回设计位**——`cc.js` `Widget.onEnable(){..._widgetManager.add(this)...}`，管理器在下一帧按 `_left/_bottom` 重排，覆盖 `onLoad` 里的 `setPosition`。真机实测 `layout#0 acc=(0,-448.7) btn=(-56,-562.7)` → 下一帧 `acc=(12.8,-447.6) btn=(0,-505.5)`：克隆的密码框与账号框完全重合、btnRegister 与 btnLogin 完全重合（后挂的在上 ⇒ 只看到「注册」）。修法：克隆/移动前 `removeComponent(cc.Widget)`（连 `cc.Layout`）+ 下一帧幂等 `__htLayout(1)` 兜底。
+2. **占位文字取错节点**——`getChildByName("PLACEHOLDER_LABEL")` 恒为 null（该名字只有「场景没给 EditBox 指定占位 Label」时引擎才建），于是既没摘 i18n 组件也没写文案，`LabelCustomComp.__preload` 用 `_textKey` 覆盖成键名 `UIFANYI000005`。修法：走 `editBox.placeholderLabel`，先摘 `LabelCustomComp`（按 `textKey` 属性认）再写文案。
+3. **引擎 API 假设错**——这个内核 `globalThis.cc` 上**没有** `EditBox`/`UITransform`（真机 logcat 实测），只有 `Widget/Label/Button/Component/instantiate`；改用 `this.txtAccount.constructor` 与 `node._uiProps.uiTransformComp`。
+
+**最终界面（真机截图核对）**：账号框（占位「账号 3-16 位字母数字」）→ 密码框（占位「密码 6-32 位」，输入显示 ●）→ 「登录」「注册」并排 → 红字错误提示；**开发服列表整块隐藏**（服务器固定为包里地址）。
+
+**真机验证**（192.168.1.223:5555，720×1280，LAN 包）：注册 `b16c01` → `ticket ready len=64` → `register ok` → `登录成功` → **创建角色页**；重开 App 走「登录」→ `login ok` → `登录成功` → 选角页；错密码 → 红字「密码错误」。截图 `/workspace/.tmp/b16c/shots/`（F1–F6），logcat `/workspace/.tmp/b16c/log/`。
+
+**探针**：`test/unit/login-ui.test.mjs` 11 条（新增「摘 Widget 后再布局」源码守卫 + 「假 cc 上真跑 __htBuildLogin」行为断言：四节点坐标 / 占位文案 / 掩码 / svrList 隐藏 / 幂等重排）。
+
+**APK**：两个通用包重打到 `/workspace/.tmp/b16c/apk/`：lan `02e2759aa9a351e4b32d5d66734c70fa`、public `189b27ef09467a9ce89f5e7a16194b85`（a+rX + MD5.txt）。服务端无改动，未重新部署。
+
+**线上副作用**：真机注册写进线上 world.json 一个空号 `b16c01`（无角色）；为避免停服打断用户实测**未清理**，需要时按 16B 的 `live-clean.sh` 口径删。
