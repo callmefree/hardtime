@@ -40,10 +40,18 @@ async function waitAccounts(worldPath, pred, ms = 8000) {
   return last;
 }
 
+// CI 的 "Unit tests (node:test, no game data)" 步骤**故意不提供游戏数据**（server/data/config 不在 git 里），
+// 而这条用例要起真服务、真服务启动即读配置表 ⇒ 缺数据必然 ENOENT。所以缺数据时整组 skip，
+// 而不是让它红：这不是「测试挂了」，是「这个环境没装游戏数据」。
+// 本地/隔离实例跑法见 docs/login-account.md §6（bash tools/run-account-e2e.sh 覆盖同样的断言）。
+const HAS_GAME_DATA = existsSync(join(ROOT, 'server/data/config/moxiZhanChangConstData.txt'));
+const SKIP = HAS_GAME_DATA ? false : '缺少 server/data/config（CI 的 no-game-data 步骤）';
+
 let server = null;
 let worldPath = '';
 
 test.before(async () => {
+  if (SKIP) return;
   mkdirSync(TMP, { recursive: true });
   worldPath = join(TMP, 'world.json');
   if (existsSync(worldPath)) rmSync(worldPath);
@@ -67,7 +75,7 @@ test.before(async () => {
 
 test.after(async () => { if (server) await server.stop(); });
 
-test('接口：注册新账号成功，world.json 里只有哈希没有明文', async () => {
+test('接口：注册新账号成功，world.json 里只有哈希没有明文', { skip: SKIP }, async () => {
   const r = await post(PORT, 'register', { accId: 'alice', pw: 'secret123', pw2: 'secret123' });
   assert.equal(r.status, 200);
   assert.equal(r.json.ok, true, r.text);
@@ -80,14 +88,14 @@ test('接口：注册新账号成功，world.json 里只有哈希没有明文', 
   assert.ok(!raw.includes('secret123'), 'world.json 里出现了明文密码');
 });
 
-test('接口：重复注册返回账号已存在', async () => {
+test('接口：重复注册返回账号已存在', { skip: SKIP }, async () => {
   const r = await post(PORT, 'register', { accId: 'alice', pw: 'secret456' });
   assert.equal(r.json.ok, false);
   assert.equal(r.json.code, 'ACC_EXISTS');
   assert.match(r.json.msg, /已存在/);
 });
 
-test('接口：两次密码不一致被拒', async () => {
+test('接口：两次密码不一致被拒', { skip: SKIP }, async () => {
   const r = await post(PORT, 'register', { accId: 'bobby', pw: 'secret123', pw2: 'secret999' });
   assert.equal(r.json.ok, false);
   assert.equal(r.json.code, 'BAD_PW');
@@ -100,7 +108,7 @@ test('接口：两次密码不一致被拒', async () => {
   assert.equal(ok.json.ok, true, ok.text);
 });
 
-test('接口：格式不对给出中文提示', async () => {
+test('接口：格式不对给出中文提示', { skip: SKIP }, async () => {
   const bad1 = await post(PORT, 'register', { accId: 'ab', pw: 'secret123' });
   assert.equal(bad1.json.code, 'BAD_ACC');
   assert.match(bad1.json.msg, /3-16/);
@@ -109,7 +117,7 @@ test('接口：格式不对给出中文提示', async () => {
   assert.match(bad2.json.msg, /6-32/);
 });
 
-test('接口：登录密码正确通过、错误被拒', async () => {
+test('接口：登录密码正确通过、错误被拒', { skip: SKIP }, async () => {
   const ok = await post(PORT, 'login', { accId: 'alice', pw: 'secret123' });
   assert.equal(ok.json.ok, true);
   const bad = await post(PORT, 'login', { accId: 'alice', pw: 'wrongpw1' });
@@ -118,13 +126,13 @@ test('接口：登录密码正确通过、错误被拒', async () => {
   assert.equal(bad.json.triesLeft, 4);
 });
 
-test('接口：账号不存在', async () => {
+test('接口：账号不存在', { skip: SKIP }, async () => {
   const r = await post(PORT, 'login', { accId: 'nobody', pw: 'secret123' });
   assert.equal(r.json.code, 'NO_ACCOUNT');
   assert.match(r.json.msg, /不存在/);
 });
 
-test('接口：老账号 v09 首次登录即设密（legacyAdopted=true），之后必须用该密码', async () => {
+test('接口：老账号 v09 首次登录即设密（legacyAdopted=true），之后必须用该密码', { skip: SKIP }, async () => {
   const first = await post(PORT, 'login', { accId: 'v09', pw: 'secret777' });
   assert.equal(first.json.ok, true, first.text);
   assert.equal(first.json.legacyAdopted, true);
@@ -136,7 +144,7 @@ test('接口：老账号 v09 首次登录即设密（legacyAdopted=true），之
   assert.equal(wrong.json.code, 'WRONG_PW');
 });
 
-test('接口：连续 5 次错密锁定 5 分钟，锁定期内正确密码也拒绝', async () => {
+test('接口：连续 5 次错密锁定 5 分钟，锁定期内正确密码也拒绝', { skip: SKIP }, async () => {
   // 专用号：前面的用例已经让 alice 攒过 1 次错误，这里换干净号才能数准「第 5 次锁」。
   const reg = await post(PORT, 'register', { accId: 'locky', pw: 'secret123', pw2: 'secret123' });
   assert.equal(reg.json.ok, true, reg.text);
@@ -153,12 +161,12 @@ test('接口：连续 5 次错密锁定 5 分钟，锁定期内正确密码也�
   assert.match(during.json.msg, /锁定/);
 });
 
-test('接口：锁定不影响别的账号', async () => {
+test('接口：锁定不影响别的账号', { skip: SKIP }, async () => {
   const r = await post(PORT, 'login', { accId: 'bobby', pw: 'secret123' });
   assert.equal(r.json.ok, true, r.text);
 });
 
-test('接口：未知路径 404、非 POST 405、坏 JSON 给 BAD_BODY', async () => {
+test('接口：未知路径 404、非 POST 405、坏 JSON 给 BAD_BODY', { skip: SKIP }, async () => {
   const unknown = await post(PORT, 'nosuch', {});
   assert.equal(unknown.status, 404);
   const get = await fetch(api(PORT, 'login'));
@@ -168,7 +176,7 @@ test('接口：未知路径 404、非 POST 405、坏 JSON 给 BAD_BODY', async (
   assert.equal(j.code, 'BAD_BODY');
 });
 
-test('接口：挂载后资源代理仍然工作（config.ver 200）', async () => {
+test('接口：挂载后资源代理仍然工作（config.ver 200）', { skip: SKIP }, async () => {
   const r = await fetch(`http://127.0.0.1:${PORT}/remote_data/config.ver`);
   assert.equal(r.status, 200);
   assert.equal((await r.text()).trim(), '94730');
