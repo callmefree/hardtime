@@ -1061,20 +1061,34 @@ function pushSkills(ctx: Ctx) {
   // 官服 20261124-s1 抓包登录全程 0 条 196（proto 逐帧核对），官方靠 S2C_4.skills[].type=1 撑住自动施放；
   // 我们仍下发 196 是因为本地验收契约（quickbar U8b/U8c）要求登录 196 回灌真台账，
   // 差别只在 auto 语义：非默认技能一律 1（=可自动施放），默认技能 10000 留 0（走普攻通道）。
+  // r362 Batch 18B（P0，setskill 引导不触发的真根因）：**存档栏位为空时不再发 196**。
+  // 旧实现在这里兜底一格 [{index:0,skillId:'10004'}]，而客户端 SkillManager.skillOrderUseResp 会把它
+  // 交给 QuickBarManager.initSkillQuickData → `skillQuickMap.clear()` 后重新灌入 ⇒ 首登 0.8s 后栏位
+  // 就从「空」变成 size=1。而 setskill 引导的唯一入口条件是
+  //   client-hot/PlayerControl.ts onFrame: `if(0==D.playerData.skillQuickMap.size){...manualTriggerGuide("setskill",!1)}`
+  // ⇒ 引导永远不触发（真机 54–66s 栏位 1/2 格只有物品角标、技能面板红点无人引导，见 b17b §B）。
+  // 隔离服协议取证（/workspace/.tmp/b18b/probe-19118.json）：S2C_4.skillQuick=[] 之后 0.8s 收到
+  // S2C_196 skillQuick=[{index:0,skillId:'10004'}] —— 就是这一帧把空栏填满的。
+  // 官服登录全程 0 条 196（proto 逐帧核对，见第 286 轮注释），所以「空栏不发」同时也更贴官服；
+  // 非空栏仍照常回灌真台账（本地验收契约 quickbar U8b/U8c 保住的正是这条路径）。
   {
-    const quick = Array.isArray(p?.skillQuick) && p.skillQuick.length
+    const quick = Array.isArray(p?.skillQuick)
       ? p.skillQuick.map((s) => ({
         index: Number(s.index ?? 0),
         skillId: String(s.skillId ?? ''),
         auto: String(s.skillId ?? '') === '10000' ? 0 : 1,
       }))
-      : [{ index: 0, skillId: '10004' }];
-    ctx.send(196, {
-      index: 0, currSkillIndex: 0, indexName: '',
-      talentList: [],
-      skillQuick: quick,
-    }, 0, 0);
-    ctx.log('SKILLQUICK PUSH 196 n=' + quick.length);
+      : [];
+    if (quick.length === 0) {
+      ctx.log('SKILLQUICK PUSH 196 skip-empty (guide teaches first skill)');
+    } else {
+      ctx.send(196, {
+        index: 0, currSkillIndex: 0, indexName: '',
+        talentList: [],
+        skillQuick: quick,
+      }, 0, 0);
+      ctx.log('SKILLQUICK PUSH 196 n=' + quick.length);
+    }
   }
   // 第 189 轮 Batch-A2：可释放条件技能池 S2C_113（IdsMsg，两表同形）。服务端没有「条件释放」判定，
   // 所以池子 = 当前已学技能；客户端 onReleaseCondSkill 是「只增不减」的补池语义。
@@ -2860,8 +2874,11 @@ function pushTimeGift(ctx: Ctx) {
   if (!p) return;
   const nu = tgNormalPayload(p);
   const sp = tgSpecialPayload(p);
-  ctx.send(601, nu, 0, 0);
-  ctx.send(602, sp, 0, 0);
+  // r362 Batch 18B：空列表整帧不发（与 tgLoginPayloads 同口径）。新号 lv<5 时两条都为空 ⇒
+  // 不再补推 601/602；客户端 LimitTimeGiftManager 对缺帧安全（normalGiftInfo 保持 null，
+  // getShortTimeGift 里 `null==(t=this.normalGiftInfo)?void 0:t.length` 得 0 ⇒ isShow=false）。
+  if (nu.gift.length) ctx.send(601, nu, 0, 0);
+  if (sp.gift.length) ctx.send(602, sp, 0, 0);
   ctx.log('PUSH S2C_601/602 TimeGift normal=' + nu.gift.length + ' special=' + sp.gift.length);
 }
 

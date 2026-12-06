@@ -188,8 +188,20 @@ export function hgGiftClaim(p: any, typeRaw: unknown, idRaw: unknown): {
  *   - 这是**已知的、有意的官服偏差**，与 1336 关闭态 `{type,endTime:0}` 的严格照抄不同；
  *     若后续要严格对齐官方 0 值，需连带改 `ReturnActivityDlg` 关闭态的可达性验收。
  */
-export function hgStatePayload(now = Date.now(), forceOpen = false) {
+/** 回归活动的新号门槛：lv<5 视为新号（与礼包门槛同口径，见 timegift.ts tgNewRole）。 */
+function isNewRole(p: any): boolean {
+  const lv = Number(p?.lv);
+  return Number.isFinite(lv) && lv < 5;
+}
+
+export function hgStatePayload(now = Date.now(), forceOpen = false, p: any = null) {
   const { startMs, endMs } = windowMs(now);
+  // r362 Batch 18B：**新号不显示回归活动入口**（b17b §A 第 4 条：我方 lv1 右侧常驻「回归活动」，
+  // 官服同期没有）。客户端 MainUI.updateOpenStatus 的判据是 `HG_Act_btn.active = 0 != startActType`，
+  // 而 startActType 直接取 1331 的 intValue ⇒ 下发 0 即隐藏入口；这也是官服关闭态的真实载荷
+  // （S2C_1331 hex `08001201301a0130` = intValue 0 / "0" / "0"，见本文件 :185 的注释）。
+  // 非新号仍走原有 1/2 双态基线，不改变已通过验收的关闭态口径。
+  if (isNewRole(p)) return { intValue: 0, strValue: '0', strValue2: '0' };
   if (hgActOpen(now, forceOpen)) {
     const exDay = Math.max(1, intOf(cl('exChangeDay'), 8));
     return { intValue: 2, strValue: String(endMs), strValue2: String(endMs + exDay * 86400000) };

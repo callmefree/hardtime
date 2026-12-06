@@ -635,7 +635,8 @@ const handlers: Record<number, Handler> = {
     ctx.log('ELEVEN 1435 buy vit it=' + String(d?.it ?? '-'));
   },
   1331: (_d, ctx, uuid) => {
-    ctx.send(1331, hgStatePayload(), 0, uuid);
+    // r362 Batch 18B：把玩家传进去 —— lv<5 的新号回 intValue=0（隐藏回归活动入口），见 hgStatePayload。
+    ctx.send(1331, hgStatePayload(Date.now(), false, ctx.player), 0, uuid);
     const p = ctx.player;
     if (!p) return;
     const now = Date.now();

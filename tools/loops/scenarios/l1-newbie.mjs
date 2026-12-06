@@ -44,6 +44,15 @@ export async function run(env) {
   const can = (f4?.body?.canAcceptTasks ?? []).map(String);
   tr.step('S2C_4 登录扩展包到达且可接任务含 TM1001002', !!f4 && can.includes('TM1001002'), 'canAcceptTasks=' + JSON.stringify(can.slice(0, 6)));
 
+  // ④b r362/18B：新号首登必须空快捷栏 + 零付费礼包（setskill 引导的唯一入口是 skillQuickMap.size==0，
+  //     client-hot/PlayerControl.ts onFrame；旧 S2C_196 兜底 10004 会在 0.8s 后把 size 填成 1，引导永不触发）。
+  const quick = f4?.body?.skillQuick ?? [];
+  const ng = (f4?.body?.normalGiftInfo?.gift ?? []).map((g) => String(g?.id ?? ''));
+  const sg = (f4?.body?.specialGiftInfo?.gift ?? []).map((g) => String(g?.id ?? ''));
+  tr.step('18B 首登 skillQuick 为空（setskill 引导可触发）', quick.length === 0, 'skillQuick=' + JSON.stringify(quick));
+  tr.step('18B 首登无 timeGift1004/1006 且无任何礼包', !ng.includes('timeGift1004') && !ng.includes('timeGift1006') && ng.length + sg.length === 0, 'normal=' + JSON.stringify(ng) + ' special=' + JSON.stringify(sg));
+  const f196 = c.of(196)[0];
+  tr.step('18B 空栏不发 S2C_196 兜底', !f196 || (f196.body?.skillQuick ?? []).length === 0, '196=' + fmtFrame(f196));
   // ⑤ 服务端自动接取主线 → S2C_421（1.2s 后才发，必须轮询）
   const auto = await c.waitFor(421, (f) => String(f.body?.strValue ?? '') === 'TM1001002', 6000);
   tr.step('主线自动接取 S2C_421（TM1001002）', !!auto, fmtFrame(auto));

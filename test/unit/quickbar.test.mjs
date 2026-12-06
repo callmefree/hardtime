@@ -19,7 +19,12 @@ t('U8 登录载荷带 skillQuick', SRC.includes('skillQuick: p.skillQuick ?? []'
 // 第 228 轮复核 P1：196 的 skillQuick 会被客户端 SkillManager.skillOrderUseResp 拿去 initSkillQuickData
 // （先 clear 整张快捷栏再按 196 重建），硬编码单格会把 188 保存的栏位整体顶掉。
 t('U8b 196 下发 p.skillQuick 真台账（不再硬编码单格）', SRC.includes('p.skillQuick') && !/skillQuick:\s*\[\{\s*index:\s*0,\s*skillId:\s*'10004'\s*\}\s*\]\s*,?\s*\n\s*\}\s*,\s*0,\s*0\);/.test(SRC));
-t('U8c 196 只在存档为空时才用单格兜底', SRC.includes(": [{ index: 0, skillId: '10004' }]"));
+// r362 Batch 18B（P0）：旧 U8c 钉的是「空栏时 196 兜底一格 10004」——那正是 setskill 引导不触发的
+// 真根因：196 走 QuickBarManager.initSkillQuickData（先 clear 再灌入）⇒ 首登 0.8s 后 skillQuickMap.size
+// 从 0 变 1，而引导入口条件是 0==skillQuickMap.size（client-hot/PlayerControl.ts onFrame）。
+// 现在钉「空栏不发 196」+ 引导入口依赖的登录载荷仍为空数组。
+t('U8c 空栏不发 196（不再用单格 10004 兜底）',
+  !SRC.includes(": [{ index: 0, skillId: '10004' }]") && SRC.includes("SKILLQUICK PUSH 196 skip-empty"));
 const hotProto = readFileSync('proto/hot/gamepb.proto', 'utf8');
 const oldProto = readFileSync('proto/hot/gamepb.proto', 'utf8');
 t('U9 两版 proto 的 LoginPlayerExtendRes 都有 tag11 skillQuick', /repeated SkillQuick skillQuick = 11;/.test(hotProto) && /repeated SkillQuick skillQuick = 11;/.test(oldProto));

@@ -24,7 +24,10 @@ const SEP = String.fromCharCode(96);
 export interface TgRow {
   id: string;
   cond: string;
+  /** 首个条件组的参数（兼容第 107/176 轮的旧读法：VotLimitGiftData 的 F_PlayerLv 1 行）。 */
   pars: number[];
+  /** 每个条件各自的参数组（triggerCondition 用 ; 分组，组内用 , 分隔）。 */
+  condPars: number[][];
   groupId: number;
   name: string;
   awards: [string, number][];
@@ -64,6 +67,17 @@ function parseAwards(raw: string): [string, number][] {
   return out;
 }
 
+/**
+ * triggerConditionPars 解析：条件用 `;` 分组，组内参数用 `,` 分隔。
+ * 例：timeGift1004 的 `5;1767196800,1767283199` → [[5], [1767196800, 1767283199]]。
+ * 旧实现直接整串 split(',')，把 `5;1767196800` 读成 NaN→0，等于所有条件参数全丢。
+ */
+function parseCondPars(raw: unknown): number[][] {
+  const text = String(raw ?? '').trim();
+  if (!text) return [];
+  return text.split(';').map((g) => g.split(',').map(intOf));
+}
+
 function loadTable(name: string): string[][] {
   try {
     const text = readFileSync(new URL('../../../data/config/' + name, import.meta.url), 'utf8');
@@ -85,6 +99,7 @@ export function tgNormalRows(): TgRow[] {
     if (c.length < 9 || !c[0].trim()) continue;
     out.push({
       id: c[0].trim(), cond: c[1].trim(), pars: String(c[2] ?? '').split(',').map(intOf),
+      condPars: parseCondPars(c[2]),
       groupId: 0, name: c[3], awards: parseAwards(c[4]), maxTime: intOf(c[7]), giftId: c[8].trim(),
     });
   }
@@ -99,6 +114,7 @@ export function tgSpecialRows(): TgRow[] {
     if (c.length < 15 || !c[0].trim()) continue;
     out.push({
       id: c[0].trim(), cond: c[1].trim(), pars: String(c[2] ?? '').split(',').map(intOf),
+      condPars: parseCondPars(c[2]),
       groupId: intOf(c[3]), name: c[4], awards: parseAwards(c[9]), maxTime: intOf(c[14]), giftId: c[6].trim(),
     });
   }
@@ -113,6 +129,7 @@ export function tgVotRows(): TgRow[] {
     if (c.length < 12 || !c[0].trim()) continue;
     out.push({
       id: c[0].trim(), cond: c[1].trim(), pars: String(c[2] ?? '').split(',').map(intOf),
+      condPars: parseCondPars(c[2]),
       groupId: 0, name: c[6], awards: parseAwards(c[7]), maxTime: intOf(c[10]), giftId: c[11].trim(),
       zhiye: String(c[5] ?? ''),
     });
@@ -162,14 +179,91 @@ function giftOf(st: TgStore, row: TgRow, now: number): TgGift {
     : { id: row.id, leftTime: EXPIRED_LEFT, status: 1 };
 }
 
+/**
+ * 付费礼包的新号硬门槛：**lv<5 一律不下发任何付费礼包**（官服口径：lv5 才见首充/礼包入口）。
+ *
+ * 依据 /workspace/.tmp/b17b/report.md §A：官服 1.0.489 新号 0–40s 全程零礼包弹窗，我方 0–11s
+ * 被「元旦限时礼包 / 双11特惠礼包」全屏压住 welcome 与引导手指。这两条（timeGift1004/1006）
+ * 在表里要求 lv≥5 + 时间窗，服务端旧实现两条都没判。
+ * 与条件求值的关系：条件求值解决「按表判」，本门槛是**额外的兜底**——即便表里写了 lv1 可领，
+ * 新号也不弹全屏付费礼包（客户端 LimitTimeGiftDlg 是全屏模态，会吞掉新手引导的点击）。
+ */
+export function tgNewRole(p: PlayerRecord | null | undefined): boolean {
+  const lv = Number((p as { lv?: unknown } | null | undefined)?.lv);
+  return Number.isFinite(lv) && lv < 5;
+}
+
+/** 时间窗参数是**秒**（配置里 1767196800 = 2025-12-31 16:00 UTC+8 起）。 */
+function inWindow(pars: number[], now: number): boolean {
+  if (pars.length < 2) return true;
+  const from = pars[0] * 1000;
+  const to = pars[1] * 1000;
+  if (!(from > 0) || !(to > from)) return true;
+  return now >= from && now <= to;
+}
+
+/**
+ * triggerCondition / triggerConditionPars 求值（/workspace/.tmp/b17b/report.md §A 的修法 1）。
+ *
+ * 旧实现完全不读这两列，limitNormalGifData / limitSpecialGifData 全表下发，于是 lv1 新号
+ * 收到 lv≥5 + 时间窗的 timeGift1004/1006。语义（按表内出现的条件族逐个实现）：
+ *   F_PlayerLv              pars[0] = 最低等级（玩家等级 ≥ pars[0] 才下发）
+ *   F_V1PlayerLv            TBC 版本等级门槛；本服不建模版本等级，按同一等级口径处理
+ *   F_Timestamp             pars[0] = 起（秒）/ pars[1] = 止（秒），落在窗口内才下发
+ *   F_ChenShanLevelPlayerLv pars[0]..pars[1] = 玩家等级区间（含端点）；无参数视为无约束
+ *   F_ActivateCard          需要激活卡台账，本服无该链路 ⇒ 恒 false（宁可不发，不造假）
+ * 未知条件族一律 false 并记日志：宁可少发一个礼包，也不能把「判断不了」当成「满足」。
+ */
+export function tgCondMet(row: TgRow, p: PlayerRecord | null | undefined, now = Date.now()): boolean {
+  const conds = String(row.cond ?? '').split(';').map((s) => s.trim()).filter(Boolean);
+  if (!conds.length) return true;
+  const lv = Number((p as { lv?: unknown } | null | undefined)?.lv ?? 0);
+  for (let i = 0; i < conds.length; i += 1) {
+    const pars = row.condPars?.[i] ?? [];
+    switch (conds[i]) {
+      case 'F_PlayerLv':
+      case 'F_V1PlayerLv':
+        if (!(lv >= (pars[0] ?? 0))) return false;
+        break;
+      case 'F_Timestamp':
+        if (!inWindow(pars, now)) return false;
+        break;
+      case 'F_ChenShanLevelPlayerLv': {
+        // 表里写的是「1,18」= 等级 1..18；只给一个参数时按「≥ pars[0]」理解。
+        if (!pars.length) break;
+        const lo = pars[0];
+        const hi = pars.length > 1 ? pars[1] : Number.POSITIVE_INFINITY;
+        if (lv < lo || lv > hi) return false;
+        break;
+      }
+      case 'F_ActivateCard':
+        return false;
+      default:
+        return false;
+    }
+  }
+  return true;
+}
+
+/** 该玩家现在能看到的普通礼包行（条件求值 + 新号门槛）。 */
+export function tgNormalVisible(p: PlayerRecord, now = Date.now()): TgRow[] {
+  if (tgNewRole(p)) return [];
+  return tgNormalRows().filter((r) => tgCondMet(r, p, now));
+}
+
+export function tgSpecialVisible(p: PlayerRecord, now = Date.now()): TgRow[] {
+  if (tgNewRole(p)) return [];
+  return tgSpecialRows().filter((r) => tgCondMet(r, p, now));
+}
+
 export function tgNormalPayload(p: PlayerRecord, now = Date.now()): { gift: TgGift[] } {
   const st = tgStateOf(p);
-  return { gift: tgNormalRows().map((r) => giftOf(st, r, now)) };
+  return { gift: tgNormalVisible(p, now).map((r) => giftOf(st, r, now)) };
 }
 
 export function tgSpecialPayload(p: PlayerRecord, now = Date.now()): { gift: TgGift[] } {
   const st = tgStateOf(p);
-  return { gift: tgSpecialRows().map((r) => giftOf(st, r, now)) };
+  return { gift: tgSpecialVisible(p, now).map((r) => giftOf(st, r, now)) };
 }
 
 export function tgLoginPayloads(p: PlayerRecord, now = Date.now()): Record<string, { gift: TgGift[] }> {
@@ -201,6 +295,10 @@ export function tgVotRowFor(p: PlayerRecord | null | undefined): TgRow | null {
 export function tgVotInfo(p: PlayerRecord, now = Date.now()): { intValue: number; strValue: string } {
   const st = tgStateOf(p);
   const row = tgVotRowFor(p);
+  // r362 Batch 18B：新号硬门槛同样作用于 1 元特惠礼包（603/604）。VotLimitGiftData 六行全是
+  // `F_PlayerLv 1`（lv1 即可领），是「付费礼包」里唯一会在 lv1 命中的一族；intValue=2 是客户端
+  // 的「无按钮」态（LimitGiftDlg 只对 intValue==1 出领取按钮），等于对 lv<5 关闭该入口。
+  if (tgNewRole(p)) return { intValue: 2, strValue: String(Math.floor(now / 1000)) };
   if (!row) return { intValue: 2, strValue: String(Math.floor(now / 1000)) };
   if (st.votId !== row.id) {
     st.votId = row.id;

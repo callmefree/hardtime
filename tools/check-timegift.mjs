@@ -55,19 +55,44 @@ if (UNIT) {
   ck('普通奖励非空', tg.tgNormalRows()[0].awards.length >= 1);
   const p = fakePlayer();
   const now = 1760000000000;
+  // r362 Batch 18B：triggerCondition 求值后**不再全表下发**（旧断言「gift = 表行数」正是 bug 本身）。
+  // 口径：F_ActivateCard 无台账恒 false；F_Timestamp 落在窗口内才发；F_PlayerLv 按 lv 门槛。
   const n1 = tg.tgNormalPayload(p, now);
-  ck('普通 payload gift = 表行数', n1.gift.length === tgRows('limitNormalGifData').length);
-  ck('普通首行 leftTime=3600', n1.gift[0].leftTime === 3600);
-  ck('普通首行 status=0', n1.gift[0].status === 0);
+  const ids1 = n1.gift.map((g) => g.id);
+  ck('普通 payload 已按 triggerCondition 过滤（不再等于表行数）', n1.gift.length < tgRows('limitNormalGifData').length, ids1.join(','));
+  ck('lv52 不命中 F_ActivateCard 行（timeGift1001/1002）', !ids1.includes('timeGift1001') && !ids1.includes('timeGift1002'), ids1.join(','));
+  ck('lv52 + 窗口外不命中 timeGift1004/1006', !ids1.includes('timeGift1004') && !ids1.includes('timeGift1006'), ids1.join(','));
+  ck('lv52 命中 F_PlayerLv 40 的 timeGift1003', ids1.includes('timeGift1003'), ids1.join(','));
+  ck('lv52 命中 F_V1PlayerLv 1 的 timeGift1005', ids1.includes('timeGift1005'), ids1.join(','));
+  const g1003 = n1.gift.find((g) => g.id === 'timeGift1003');
+  ck('普通 timeGift1003 leftTime=86400（表 maxTime）', g1003?.leftTime === 86400, String(g1003?.leftTime));
+  ck('普通 timeGift1003 status=0', g1003?.status === 0);
+  // 新号硬门槛：lv<5 一条付费礼包都不下发（b17b §A 的修法 2）。
+  const lv1 = fakePlayer({ lv: 1 });
+  const nLv1 = tg.tgNormalPayload(lv1, now);
+  const sLv1 = tg.tgSpecialPayload(lv1, now);
+  ck('lv1 新号普通礼包为空', nLv1.gift.length === 0, JSON.stringify(nLv1.gift));
+  ck('lv1 新号特殊礼包为空', sLv1.gift.length === 0, JSON.stringify(sLv1.gift));
+  ck('lv1 新号登录载荷不带 normalGiftInfo/specialGiftInfo', Object.keys(tg.tgLoginPayloads(lv1, now)).length === 0, JSON.stringify(tg.tgLoginPayloads(lv1, now)));
+  ck('lv1 新号 603/604 特惠礼包无按钮（intValue=2）', tg.tgVotInfo(lv1, now).intValue === 2);
+  ck('lv1 新号领取被拒', tg.tgVotClaim(lv1, now).ok === false);
+  // 时间窗内应命中（timeGift1004 的窗口 1767196800..1767283199 秒）
+  const inWin = 1767200000000;
+  const idsWin = tg.tgNormalPayload(fakePlayer({ lv: 6 }), inWin).gift.map((g) => g.id);
+  ck('lv6 + 窗口内命中 timeGift1004', idsWin.includes('timeGift1004'), idsWin.join(','));
+  ck('lv4 + 窗口内仍被新号门槛挡住 timeGift1004', !tg.tgNormalPayload(fakePlayer({ lv: 4 }), inWin).gift.map((g) => g.id).includes('timeGift1004'));
   // 第 234 轮：过期条目仍要下发（客户端 UI 靠 status==1 过滤页签，砍掉会丢「已结束」页），
   // 但 leftTime 必须是正值——LimitTimeGiftManager.onSetGiftData 在登录首帧按
   // `t.leftTime||t[0].leftTime` 排序，leftTime===0 会回落到 t[0]（普通礼包是对象 ⇒ undefined）
   // 并抛 TypeError，中断 S2C_4 后续的 doEnterMap / GlobalData.player 赋值 ⇒ 世界层永久空白。
-  const n2 = tg.tgNormalPayload(p, now + 3600 * 1000 + 5000);
-  const g1001 = (n2.gift ?? []).find((g) => g.id === 'timeGift1001');
-  ck('过期条目仍下发（UI 靠 status 过滤）', !!g1001);
-  ck('过期条目 status=1', g1001?.status === 1);
-  ck('过期条目 leftTime>0（绕开客户端 || 回落）', (g1001?.leftTime ?? 0) > 0);
+  // timeGift1003 的 maxTime 是 86400 秒（不是 3600）——按表值越过去才进过期分支。
+  const n2 = tg.tgNormalPayload(p, now + 90000 * 1000);
+  // r362 Batch 18B：条件过滤后 timeGift1001（F_ActivateCard）根本不进名单，过期分支改用仍在名单里的
+  // timeGift1003（F_PlayerLv 40，lv52 命中）验——判据不变：过期条目保留、status=1、leftTime 必须 >0。
+  const g1003exp = (n2.gift ?? []).find((g) => g.id === 'timeGift1003');
+  ck('过期条目仍下发（UI 靠 status 过滤）', !!g1003exp);
+  ck('过期条目 status=1', g1003exp?.status === 1);
+  ck('过期条目 leftTime>0（绕开客户端 || 回落）', (g1003exp?.leftTime ?? 0) > 0);
   // 非真空断言：先要求列表非空，再要求全员 leftTime>0，否则 [] .every() 恒真。
   ck('过期后普通名单非空', (n2.gift ?? []).length >= 1);
   ck('过期后全部下发条目 leftTime 必 > 0', (n2.gift ?? []).length >= 1 && n2.gift.every((g) => g.leftTime > 0));
@@ -81,10 +106,16 @@ if (UNIT) {
   ck('特殊 payload 过期后名单非空', (sExp.gift ?? []).length >= 1);
   ck('特殊 payload 过期后全部 leftTime>0', (sExp.gift ?? []).length >= 1 && sExp.gift.every((g) => g.leftTime > 0));
   ck('特殊 payload 过期后 status 全部为 1', (sExp.gift ?? []).length >= 1 && sExp.gift.every((g) => g.status === 1));
-  ck('特殊 payload 过期后仍保留全部行', sExp.gift.length === tg.tgSpecialRows().length);
-  ck('特殊 payload gift = 表行数', s1.gift.length === tgRows('limitSpecialGifData').length);
+  // r362 Batch 18B：条件过滤后名单 = 表行的**子集**，且过期/未过期两次调用行集必须一致（只有 status/leftTime 变）。
+  ck('特殊 payload 过期后行集与未过期一致（不因过期丢行）',
+    JSON.stringify(sExp.gift.map((g) => g.id).sort()) === JSON.stringify(s1.gift.map((g) => g.id).sort()));
+  ck('特殊 payload 已按 triggerCondition 过滤（不再等于表行数）',
+    s1.gift.length > 0 && s1.gift.length < tgRows('limitSpecialGifData').length, s1.gift.map((g) => g.id).join(','));
   ck('特殊 payload 未过期时 status 全 0', s1.gift.every((g) => g.status === 0));
-  ck('特殊 group1 有 3 行', s1.gift.filter((g) => ['timeGift2001', 'timeGift2002', 'timeGift2003', 'timeGift2004'].includes(g.id)).length >= 1);
+  ck('特殊 F_ChenShanLevelPlayerLv 1,18 在 lv52 下不命中（timeGift2001..2004）',
+    !s1.gift.some((g) => ['timeGift2001', 'timeGift2002', 'timeGift2003', 'timeGift2004'].includes(g.id)), s1.gift.map((g) => g.id).join(','));
+  ck('特殊 lv52 命中 F_PlayerLv 30 的 timeGift2009..2012',
+    ['timeGift2009', 'timeGift2010', 'timeGift2011', 'timeGift2012'].every((id) => s1.gift.some((g) => g.id === id)), s1.gift.map((g) => g.id).join(','));
   ck('职业 1 命中 xinshoulbao1', tg.tgVotRowFor(p)?.id === 'xinshoulbao1');
   ck('职业 2 命中 xinshoulbao2', tg.tgVotRowFor(fakePlayer({ vocation: 2 }))?.id === 'xinshoulbao2');
   ck('职业 5 命中 xinshoulbao4', tg.tgVotRowFor(fakePlayer({ vocation: 5 }))?.id === 'xinshoulbao4');

@@ -60,8 +60,9 @@ ck('Patch R 切角色回 main 而非 hot-update', b15.includes("ANCHOR_RELOGIN =
 ck('新号跳过 PlotMainUI 过场（官服 S2C_3 实测 lookPlot=2）', compose.includes('NEW_ROLE_SKIP_PLOT: "1"'));
 ck('开场对话由 GuideData2.welcome1 承担（文本逐字命中官方表）',
   (() => { try { return read('server/data/config/GuideData2.txt').includes('勇士，你来的正是时候'); } catch { return true; } })());
+// r362 Batch 18B：默认值改 '0'（fail-safe：漏配 env 时也要让引导出现），compose 仍是显式 "0"。
 ck('新号不预置快捷栏，放行 setskill 引导（官服录屏 0:20–0:28）', compose.includes('NEW_ROLE_SEED_QUICK: "0"') &&
-  read('server/src/modules/shared/auth/loginbatch.ts').includes("const seedQuick = String(process.env.NEW_ROLE_SEED_QUICK ?? '1') !== '0'"));
+  read('server/src/modules/shared/auth/loginbatch.ts').includes("const seedQuick = String(process.env.NEW_ROLE_SEED_QUICK ?? '0') !== '0'"));
 
 reportUnit(checks, 'b15a');
 
