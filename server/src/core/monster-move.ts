@@ -96,6 +96,14 @@ export interface RingPickOptions {
   /** 出生点与牵引绳半径：传了就要求候选格离家 ≤ maxHomeDist（防止「一步跨出绳外」） */
   home?: Cell;
   maxHomeDist?: number;
+  /**
+   * r367 Batch 18L（P1）：最小中心距（格）。传了就要求候选格到**已占格**的距离 ≥ 这个值 ——
+   * 官服 lv1 段两只年长鼠人精灵中心距 106.6px = 1.78 格，本服 18I 真机只有 0.57~0.60 格（挤成一团）。
+   * 只用占格表（整数格）做不到「≥1.5 格」：相邻格中心距恒 1.0，所以这里按**浮点中心**过滤。
+   */
+  minSep?: number;
+  /** 与 minSep 配套：参与「最小中心距」判定的已占格坐标（调用方传本 tick 已落位的怪） */
+  occupied?: ReadonlyArray<Cell>;
 }
 
 /**
@@ -110,12 +118,23 @@ export function pickFreeCell(o: RingPickOptions): Cell | null {
   const { want, player, minDist, maxDist, claims, scope, owner } = o;
   const home = o.home;
   const maxHome = o.maxHomeDist ?? Infinity;
+  // r367 Batch 18L（P1）：最小中心距。整数格落点做不到 ≥1.5 格（相邻格恒 1.0），所以按浮点中心过滤；
+  // 候选格的中心 = (x, y)（服务端怪坐标就是格心，客户端按格心渲染精灵中心），与 occupied 逐个比。
+  const minSep = Math.max(0, Number(o.minSep ?? 0));
+  const occupied = o.occupied ?? [];
+  const spacedOk = (x: number, y: number): boolean => {
+    if (!minSep || !occupied.length) return true;
+    for (const c of occupied) {
+      if (Math.hypot(x - c.x, y - c.y) < minSep - 1e-9) return false;
+    }
+    return true;
+  };
   const okDist = (x: number, y: number): boolean => {
     const d = Math.hypot(x - player.x, y - player.y);
     if (d < minDist - 1e-9 || d > maxDist + 1e-9) return false;
     // 牵引绳硬约束：一步不许跨出绳外（否则 6 格绳实际能走到 6+stepLen，官服最大 7.1 就是这么来的）
     if (home && Math.hypot(x - home.x, y - home.y) > maxHome + 1e-9) return false;
-    return true;
+    return spacedOk(x, y);
   };
   const free = (x: number, y: number): boolean => !claims.takenByOther(scope, x, y, owner);
   if (okDist(want.x, want.y) && free(want.x, want.y)) return { x: want.x, y: want.y };
@@ -161,6 +180,9 @@ export function chaseCell(o: {
   /** 牵引绳：传了就把落点限制在「离家 ≤ maxHomeDist」内 */
   home?: Cell;
   maxHomeDist?: number;
+  /** r367 Batch 18L（P1）：最小中心距与已占位（见 pickFreeCell 的同名字段） */
+  minSep?: number;
+  occupied?: ReadonlyArray<Cell>;
 }): Cell | null {
   const { from, player, stepLen, claims, scope, owner } = o;
   const dx = player.x - from.x;
@@ -171,7 +193,7 @@ export function chaseCell(o: {
   const want = { x: Math.round(from.x + (dx / dist) * step), y: Math.round(from.y + (dy / dist) * step) };
   return pickFreeCell({
     want, player, minDist: 0, maxDist: Infinity, claims, scope, owner, scan: want,
-    home: o.home, maxHomeDist: o.maxHomeDist,
+    home: o.home, maxHomeDist: o.maxHomeDist, minSep: o.minSep, occupied: o.occupied,
   });
 }
 
@@ -194,18 +216,28 @@ export function holdCell(o: {
   owner: string;
   maxDist: number;
   minDist?: number;
+  /** r367 Batch 18L（P1）：最小中心距与已占位（见 pickFreeCell 的同名字段） */
+  minSep?: number;
+  occupied?: ReadonlyArray<Cell>;
 }): Cell | null {
   const { from, player, claims, scope, owner, maxDist } = o;
   const minDist = o.minDist ?? 0;
+  const minSep = Math.max(0, Number(o.minSep ?? 0));
+  const occupied = o.occupied ?? [];
+  const spaced = (x: number, y: number): boolean => {
+    if (!minSep || !occupied.length) return true;
+    for (const c of occupied) if (Math.hypot(x - c.x, y - c.y) < minSep - 1e-9) return false;
+    return true;
+  };
   const d = Math.hypot(from.x - player.x, from.y - player.y);
-  // 已在攻击环内、且这格没被别的怪占着 ⇒ 站定不动
-  if (d >= minDist - 1e-9 && d <= maxDist + 1e-9 && !claims.takenByOther(scope, from.x, from.y, owner)) return null;
+  // 已在攻击环内、这格没被别的怪占着、且离同伴够远 ⇒ 站定不动
+  if (d >= minDist - 1e-9 && d <= maxDist + 1e-9 && !claims.takenByOther(scope, from.x, from.y, owner) && spaced(from.x, from.y)) return null;
   // 期望格 = 朝玩家方向走一格（与旧「贴上去」的手感一致），再由 pickFreeCell 找环内空格
   const dx = player.x - from.x;
   const dy = player.y - from.y;
   const len = Math.hypot(dx, dy) || 1;
   const want = { x: Math.round(from.x + dx / len), y: Math.round(from.y + dy / len) };
-  return pickFreeCell({ want, player, minDist, maxDist, claims, scope, owner, scan: { x: Math.round(player.x), y: Math.round(player.y) } });
+  return pickFreeCell({ want, player, minDist, maxDist, claims, scope, owner, scan: { x: Math.round(player.x), y: Math.round(player.y) }, minSep, occupied });
 }
 
 /** 牵引绳：离家超过 leash 格即脱战回家（官服 p90 3.6~4.2 格、最大 7.1 格 ⇒ 取 6）。 */

@@ -8,8 +8,9 @@
 import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
-import { AOI_RING_MAX, AOI_RING_MIN, CRIT_MUL, CRIT_RATE, HATE_MS, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, TIME_SCALE } from '../../core/combat-consts.ts';
+import { AOI_RING_MAX, AOI_RING_MIN, CRIT_MUL, CRIT_RATE, HATE_MS, MIN_PAIR_DIST, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, PROVOKED_MS, TIME_SCALE } from '../../core/combat-consts.ts';
 import { respawnMonsterId } from '../../core/monster-id.ts';
+import { CellClaims, pickFreeCell } from '../../core/monster-move.ts';
 import { isActFuBen } from '../shared/activity/actfuben.ts';
 import { a7BfMatchEndPayload, a7BfNoticePayload } from '../shared/activity/actpush7.ts';
 import {
@@ -664,6 +665,33 @@ function onMonsterDead(ctx: Ctx, id: string) {
     if (!m.homeKey && ctx.player && aoiEnabledFor(String(ctx.player.mapId ?? ''))) {
       const pos = aoiRingPos(ctx);
       m.x = pos.x; m.y = pos.y; m.homeX = pos.x; m.homeY = pos.y;
+    }
+    // r367 Batch 18L（P1）：重生落点也要过占格检查。
+    //   18I §6 P1：旧实现 `m.x = m.homeX` 原地复活、完全不过 CellClaims ⇒ 围殴时玩家站着连杀，
+    //   怪就在同一格反复重生，叠格无法靠追击/让位消除（真机实测 (40,10) 双怪同格）。
+    //   这里用**本场景所有活怪**（含其他怪刚走到的位置）建占格表 + 最小中心距 MIN_PAIR_DIST(1.5 格)，
+    //   落点被占就顺延到最近空格；全占则退回出生点（宁可回到原点也不叠格）。
+    //   官方实例图（homeKey）保持原地复活不动 —— 官服「同点位同 id」节奏依赖它（见上方注释）。
+    if (!m.homeKey && ctx.scene) {
+      const scope = ctx.scene.key;
+      const claims = new CellClaims();
+      const occupied: Array<{ x: number; y: number }> = [];
+      for (const other of ctx.scene.monsters.values()) {
+        if (other.dead || other === m) continue;
+        claims.claim(scope, other.x, other.y, other.id);
+        occupied.push({ x: other.x, y: other.y });
+      }
+      const spot = pickFreeCell({
+        want: { x: m.x, y: m.y },
+        player: { x: Number(ctx.px), y: Number(ctx.py) },
+        minDist: 0, maxDist: Infinity, claims, scope, owner: m.id,
+        scan: { x: m.x, y: m.y },
+        minSep: MIN_PAIR_DIST, occupied,
+      });
+      if (spot && (spot.x !== m.x || spot.y !== m.y)) {
+        ctx.log(`RESPAWN SHIFT ${m.id} ${m.x},${m.y} -> ${spot.x},${spot.y}`);
+        m.x = spot.x; m.y = spot.y;
+      }
     }
     m.nextAttackAt = 0;
     m.nextPatrolAt = 0;
@@ -2362,9 +2390,15 @@ const handlers: Record<number, Handler> = {
       }
       // 被打就记仇恨：15 秒内即使跑出索敌半径也会继续追
       m.hateUntil = Date.now() + HATE_MS;
-      // r362 Batch 18F：同时记「被玩家打过」——只有这一条能让怪豁免 AGGRO_MAX_HOSTILE 封顶
-      //（怪物自己出手只续 hateUntil，不豁免封顶，否则名额会被自己的攻击慢慢腾空）。
-      m.provokedUntil = Date.now() + HATE_MS;
+      // r362 Batch 18F：同时记「被玩家打过」。
+      // r367 Batch 18L（P0）：窗口从 HATE_MS(30s) 收到 PROVOKED_MS(3s) —— 旧值等于「砍一刀免封顶 30 秒」，
+      //   是 18I 真机 4 只同时出手（47s 挨 282 伤害）的直接成因。3s 与客户端自动普攻间隔 3.05s 同量级，
+      //   同一时刻最多一只怪处在「刚被打过」的状态（官服无直接证据，见 combat-consts.ts 的标注）。
+      m.provokedUntil = Date.now() + PROVOKED_MS;
+      // r367 Batch 18L（P0）：记「玩家当前目标」——野外图封顶对 provoked 也生效之后，
+      //   唯一允许突破 AGGRO_MAX_HOSTILE 的就是这只（否则玩家砍谁谁不还手）。
+      p2.lastTargetId = String(m.id);
+      p2.lastTargetAt = Date.now();
       // r320（拍板 2）：记仇恨目标与伤害贡献者。attackers 只增不清，重生时清空。
       m.hateTargetId = String(p2.id);
       attackersOf(m).add(String(p2.id));

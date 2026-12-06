@@ -5,9 +5,10 @@ import { type Ctx, type SpawnPoint } from './core/types.ts';
 import { resolveHandler, routerIds } from './core/router.ts';
 import { type ServerDeps } from './core/deps.ts';
 import { ATT } from './core/attrs.ts';
-import { AI_TICK, AGGRO_MAX, AGGRO_MAX_HOSTILE, AGGRO_MIN, AGGRO_VISION, AOI_AGGRO_R, AOI_KEEP, AOI_NEAR, AOI_RING_MAX, AOI_RING_MIN, ATTACK_RANGE, CRIT_MUL, CRIT_RATE, CRIT_RATE_MONSTER, HATE_MS, MONSTER_CHASE_GAIN, MONSTER_HIT, MONSTER_LEASH, MONSTER_SKILL, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, PATROL_RADIUS, OFFICIAL_PACK, SPAWN_CLEARANCE, TIME_SCALE } from './core/combat-consts.ts';
+import { AI_TICK, AGGRO_MAX, AGGRO_MAX_HOSTILE, AGGRO_MIN, AGGRO_VISION, AOI_AGGRO_R, AOI_KEEP, AOI_NEAR, AOI_RING_MAX, AOI_RING_MIN, ATTACK_RANGE, CRIT_MUL, CRIT_RATE, CRIT_RATE_MONSTER, HATE_MS, MONSTER_CHASE_GAIN, MONSTER_HIT, MONSTER_LEASH, MONSTER_SKILL, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, PATROL_RADIUS, OFFICIAL_PACK, SPAWN_CLEARANCE, TIME_SCALE, PROVOKED_MS, MIN_PAIR_DIST } from './core/combat-consts.ts';
 import { expandOfficialPack } from './core/spawn-pack.ts';
 import { CellClaims, beyondLeash, chaseCell, holdCell, patrolDelayMs, patrolStep, pickFreeCell } from './core/monster-move.ts';
+import { focusStillLive, hostileAllowed } from './core/hostile-cap.ts';
 import { OFFICIAL_AOI_RADIUS, OFFICIAL_POINTS, OFFICIAL_RESPAWN_SEC, OFFICIAL_SPAWNS } from './core/spawn-official.ts';
 import { registerGm } from './modules/gm/index.ts';
 import { registerSocial } from './modules/social/index.ts';
@@ -1558,6 +1559,16 @@ function sceneStep(scene: SceneInstance) {
   // AGGRO_MAX_HOSTILE 按「目标玩家」分别计数（单连接时与全局计数等价）
   const hostiles = new Map<number, number>();
   const hostileOf = (c: Ctx) => hostiles.get(c.connId) ?? 0;
+  // r367 Batch 18L（P0）：封顶数的是**非目标**怪；玩家当前目标额外占一个名额（总出手 ≤ cap+1）。
+  const nonFocus = new Map<number, number>();
+  const nonFocusOf = (c: Ctx) => nonFocus.get(c.connId) ?? 0;
+  // r367 Batch 18L（P0）：玩家当前目标 = 最近一次**直接攻击**的那只怪（lastTargetId/At 由 C2S_111 写）。
+  // 只有它可以突破 AGGRO_MAX_HOSTILE；其余被波及（provoked）的怪一律排队原地。
+  const focusOf = (c: Ctx): { id: string; live: boolean } | null => {
+    const id = String(c.player?.lastTargetId ?? '');
+    if (!id) return null;
+    return { id, live: focusStillLive(c.player?.lastTargetAt, now, PROVOKED_MS) };
+  };
   // r362 Batch 18F（P0）：占格表（每 tick 重建）。18E §1.2：追击落点原先是 round(怪+单位向量×step)，
   // 无任何占用检查 ⇒ 5 只从同一簇算出的落点收敛到同一格（实测 (28,10)×3 + (29,10)×2）。
   // 这里按场景记「本 tick 已被哪只怪占住」，后处理的怪必须顺延到次近空格。
@@ -1581,11 +1592,34 @@ function sceneStep(scene: SceneInstance) {
       reserved.add(m0.id);
     }
   }
+  // r367 Batch 18L（P1）：贴身落点最小中心距（MIN_PAIR_DIST=1.5 格，官服 lv1 段实测 1.78）。
+  // 占格表（claims）只能保证「不同整数格」，相邻格中心距恒 1.0 ⇒ 必须再按浮点格心过滤一次。
+  // placed 随每步/每次重生增量维护（见 stepMonster），本 tick 开始时先把所有活怪当前格心登记进去。
+  const placed: Array<{ x: number; y: number }> = [];
+  const placedAt = new Map<string, { x: number; y: number }>();
+  for (const m0 of scene.monsters.values()) {
+    if (m0.dead) continue;
+    const rec = { x: m0.x, y: m0.y };
+    placed.push(rec);
+    placedAt.set(m0.id, rec);
+  }
+  // 传进 pickFreeCell 的占位表要排除自己（否则自己的当前位置会把自己拦住）。
+  const occupiedFor = (id: string): Array<{ x: number; y: number }> => {
+    const self = placedAt.get(id);
+    return self ? placed.filter((c) => c !== self) : placed;
+  };
   // 走一步并把占格迁移到新格（旧格腾出、新格先占先得）。占格是 AI 状态，帧推送仍是 sendMonsterStep。
   const stepMonster = (tc: Ctx, m: MonsterState, nx: number, ny: number): void => {
     claims.release(claimScope, m.x, m.y, m.id);
     sendMonsterStep(tc, m, nx, ny);
     claims.claim(claimScope, m.x, m.y, m.id);
+    // r367 Batch 18L（P1）：贴身落点的最小中心距按「浮点格心」判，所以每步都把新位置记进占位表。
+    // 先删旧位置（同一只怪只留一条），否则它自己的历史位置会把自己拦住。
+    const prev = placedAt.get(m.id);
+    if (prev) { const i = placed.indexOf(prev); if (i >= 0) placed.splice(i, 1); }
+    const rec = { x: nx, y: ny };
+    placed.push(rec);
+    placedAt.set(m.id, rec);
   };
 
   for (const m of scene.monsters.values()) {
@@ -1662,11 +1696,28 @@ function sceneStep(scene: SceneInstance) {
     // 回巢中的怪不索敌（否则玩家站在家门口时它会在 2.5 格边界上来回抽搐）
     let hostile = !returning && (provoked || dist <= aggroR);
     // 同时索敌上限：超出的怪留在原地巡逻（第 266 轮一进图被整圈怪围死的主因）。
-    // r362 18F：门控从 `aoi` 放宽到 `wildMap`（见上）。provoked 不受封顶（被玩家打到的怪照常反击）。
-    // 副本首领仍不设上限，否则 S2C_1501 阵亡复活链路断。
+    // r362 18F：门控从 `aoi` 放宽到 `wildMap`（见上）。
+    // r367 18L（P0）：**provoked 不再整体豁免封顶**。18I 诊断 §2.1/§2.2：玩家每 3.05s 自动普攻一次就把一只怪
+    //   写进 provokedUntil（旧值 30s），豁免集合稳定 3~8 只 ⇒ 真机同时出手 4.0 只、47s 挨 282 伤害（243 血）
+    //   ⇒ lv1 被围死。现在只有「玩家当前目标」（最近一次直接攻击的那只 + PROVOKED_MS 窗口）可以突破封顶，
+    //   其余被波及的怪排队原地 ⇒ 野外图总出手数 ≤ AGGRO_MAX_HOSTILE + 1 = 3。
+    // 副本首领仍不设上限（wildMap=false），否则 S2C_1501 阵亡复活链路断。
     // 名额先给「已在本 tick 预留表里的、正在打的怪」：它续战不消耗新名额（见上方 reserved 的注释）。
-    if (hostile && wildMap && !provoked && !reserved.has(m.id) && hostileOf(tc) >= AGGRO_MAX_HOSTILE) hostile = false;
-    if (hostile) hostiles.set(tc.connId, hostileOf(tc) + 1);
+    let isFocus = false;
+    if (hostile && wildMap) {
+      const focus = focusOf(tc);
+      isFocus = !!focus && focus.live && focus.id === m.id;
+      if (!reserved.has(m.id) && !hostileAllowed({ wildMap, used: nonFocusOf(tc), isFocus, cap: AGGRO_MAX_HOSTILE })) {
+        hostile = false;
+        // 排队原地：明确把 chaseStuck 归零（这不是「追不动」，不该累计脱战计数），并记一次 QUEUE 便于探针取证。
+        m.chaseStuck = 0;
+        if (process.env.AI_DEBUG) tc.log(`QUEUE ${m.id} used=${nonFocusOf(tc)} focus=${isFocus ? m.id : (focus?.id ?? '-')} provoked=${provoked}`);
+      }
+    }
+    if (hostile) {
+      hostiles.set(tc.connId, hostileOf(tc) + 1);
+      if (!isFocus) nonFocus.set(tc.connId, nonFocusOf(tc) + 1);
+    }
     // 进战斗即续 hateUntil（与「自己出手续期」同口径，但**不**写 provokedUntil）：
     // 这样它下一 tick 能被 reserved 认出来继续打，而不会因为「没轮到出手」被自己的封顶踢掉。
     if (hostile && dist <= aggroR) m.hateUntil = Math.max(m.hateUntil ?? 0, now + Math.round(HATE_MS / TIME_SCALE));
@@ -1696,6 +1747,7 @@ function sceneStep(scene: SceneInstance) {
           player: { x: tc.px, y: tc.py },
           minDist: 0, maxDist: Infinity, claims, scope: claimScope, owner: m.id,
           scan: { x: m.x, y: m.y },
+          minSep: MIN_PAIR_DIST, occupied: occupiedFor(m.id),
         });
         if (spotR && (spotR.x !== m.x || spotR.y !== m.y)) stepMonster(tc, m, spotR.x, spotR.y);
         continue;
@@ -1708,6 +1760,7 @@ function sceneStep(scene: SceneInstance) {
           player: { x: tc.px, y: tc.py },
           minDist: 0, maxDist: Infinity, claims, scope: claimScope, owner: m.id,
           scan: { x: m.x, y: m.y },
+          minSep: MIN_PAIR_DIST, occupied: occupiedFor(m.id),
         });
         if (back && (back.x !== m.x || back.y !== m.y)) stepMonster(tc, m, back.x, back.y);
         continue;
@@ -1744,6 +1797,7 @@ function sceneStep(scene: SceneInstance) {
         want: { x: tx, y: ty }, player: { x: tc.px, y: tc.py },
         minDist: 0, maxDist: Infinity, claims, scope: claimScope, owner: m.id,
         scan: { x: tx, y: ty },
+        minSep: MIN_PAIR_DIST, occupied: occupiedFor(m.id),
       });
       if (spot && (spot.x !== m.x || spot.y !== m.y)) stepMonster(tc, m, spot.x, spot.y);
       continue;
@@ -1760,6 +1814,7 @@ function sceneStep(scene: SceneInstance) {
         const spot = holdCell({
           from: { x: m.x, y: m.y }, player: { x: tc.px, y: tc.py },
           claims, scope: claimScope, owner: m.id, maxDist: ATTACK_RANGE,
+          minSep: MIN_PAIR_DIST, occupied: occupiedFor(m.id),
         });
         if (spot && (spot.x !== m.x || spot.y !== m.y)) {
           if (process.env.AI_DEBUG) tc.log(`HOLD ${m.id} ${m.x},${m.y} -> ${spot.x},${spot.y} d=${dist.toFixed(2)} occ=${cellOccupied}`);
@@ -1931,6 +1986,8 @@ function sceneStep(scene: SceneInstance) {
       stepLen, claims, scope: claimScope, owner: m.id,
       // 牵引绳硬约束：追击落点不许跨出绳外（否则 6 格绳实际能到 6+stepLen，与官服 max 7.1 不符）
       home, maxHomeDist: MONSTER_LEASH,
+      // r367 18L（P1）：追击落点同样保持 ≥MIN_PAIR_DIST 中心距（否则贴身圈会被一路挤成一格）
+      minSep: MIN_PAIR_DIST, occupied: occupiedFor(m.id),
     });
     // 追不动计数：本帧该动却动不了（绳外/被占/原地）⇒ 连续 3 次即脱战（见上面的 stuckOut）。
     if (!spot || (spot.x === m.x && spot.y === m.y)) { m.chaseStuck = (m.chaseStuck ?? 0) + 1; continue; }

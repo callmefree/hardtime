@@ -159,12 +159,16 @@ test('b18f :: 游走节奏：间隔中位 ≈8s（官服 8.4s）、单步 1~3 �
   assert.ok(counts[2] > counts[1] && counts[2] > counts[3], '众数必须是 2 格：' + JSON.stringify(counts));
 });
 
-test('b18f :: 接线：封顶不再被 aoi 门控、索敌半径对野外图统一 2.5、provoked 不受封顶', () => {
+test('b18f :: 接线：封顶不再被 aoi 门控、索敌半径对野外图统一 2.5（封顶口径见 b18l）', () => {
   const idx = read('server/src/index.ts');
   // ① 野外图口径包含官方点位图与官方实例图
   assert.match(idx, /const wildMap = aoi \|\| officialMap \|\| !!OFFICIAL_POINTS\[mapId\]\?\.length;/);
-  // ② 封顶用 wildMap 门控（旧代码是 `hostile && aoi && !provoked`）
-  assert.match(idx, /if \(hostile && wildMap && !provoked && !reserved\.has\(m\.id\) && hostileOf\(tc\) >= AGGRO_MAX_HOSTILE\) hostile = false;/);
+  // ② 封顶用 wildMap 门控（旧代码是 `hostile && aoi && !provoked`）。
+  //    r367 Batch 18L：18F 的「provoked 整体豁免」已被 18I 诊断证伪（还手后 4 只同时出手 ⇒ lv1 被围死），
+  //    现在的判定在 core/hostile-cap.ts 的 hostileAllowed（只有玩家当前目标可突破），本文件只钉
+  //    「封顶仍由 wildMap 门控、仍然存在」这一层；细节断言见 test/unit/b18l.test.mjs。
+  assert.match(idx, /if \(hostile && wildMap\) \{/);
+  assert.match(idx, /hostileAllowed\(\{ wildMap, used: nonFocusOf\(tc\), isFocus, cap: AGGRO_MAX_HOSTILE \}\)/);
   // ②b 封顶豁免只认「被玩家打过」（provokedUntil），怪物自己出手不豁免
   assert.match(idx, /let provoked = \(m\.provokedUntil \?\? 0\) > now;/);
   assert.match(idx, /const hateActive = \(m\.hateUntil \?\? 0\) > now;/);

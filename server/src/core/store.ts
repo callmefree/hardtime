@@ -44,6 +44,17 @@ export interface PlayerRecord {
   hp?: number;
   /** 最后一次挨打的时间（第 268 轮脱战回血计时） */
   lastHurtAt?: number;
+  /**
+   * r367 Batch 18L（P0）：玩家**最近一次直接攻击**的怪 id 与时刻。
+   *
+   * 用途：野外图 `AGGRO_MAX_HOSTILE` 封顶对 provoked（被玩家打过的怪）也生效之后，唯一允许突破封顶的
+   * 就是「玩家当前目标」这一只 —— 否则玩家砍谁谁不还手，普攻像在打空气。
+   * 为什么不复用 MonsterState.provokedUntil：那是**怪**的状态（被谁打过），这里是**玩家**的状态
+   * （我正在打谁）；一个玩家同时只能有一个目标，用怪物侧字段反推会出现「30 秒内打过的 8 只都算目标」。
+   */
+  lastTargetId?: string;
+  /** 与 lastTargetId 配套的时刻（ms）。窗口 = PROVOKED_MS（3s），见 core/combat-consts.ts。 */
+  lastTargetAt?: number;
   mp?: number;
   /** 第 189 轮 Batch-B1：最后一次死亡快照（C2S_123 复活变强面板的数据源） */
   lastDeath?: {

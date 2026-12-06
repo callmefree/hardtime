@@ -43,8 +43,23 @@ const AOI_NEAR = 9;         // 计入「附近」的判定半径（≈ 可见范
 // 主动索敌已改成「贴身 2.5 格或被打过」才追人（见 aiStep），3 格环不会再一进图被围死。
 const AOI_RING_MIN = 3.0;   // 刷新环内半径（别刷在脸上）
 const AOI_RING_MAX = 5.0;   // 刷新环外半径（保证在屏幕内可见）
-// 同时索敌的怪物上限：超过这个数量的怪保持巡逻，不一起扑上来
+// 同时索敌的怪物上限：超过这个数量的怪保持巡逻，不一起扑上来。
+// r367 Batch 18L（P0）：**这条对 provoked（被玩家打过的怪）同样生效**。18I 诊断（/workspace/.tmp/b18i/report.md
+//   §2.1/§2.2）实测：玩家每 3.05s 自动普攻一次就把一只怪写进 provokedUntil，旧实现里 provoked 全豁免封顶 ⇒
+//   豁免集合稳定 3~8 只 ⇒ 真机同时出手 4.0 只、47s 挨 94 下（282 伤害）> 243 血 ⇒ lv1 被围死。
+//   现在只有「玩家当前目标」（最近一次直接攻击的那只，窗口 = PROVOKED_MS）可以突破封顶，
+//   所以野外图总出手数 ≤ AGGRO_MAX_HOSTILE + 1 = 3（官服四份抓包单秒最多 4~5 只，那是会走位/有技能的玩家）。
 const AGGRO_MAX_HOSTILE = 2;
+// r367 Batch 18L（P0）：provoked 窗口（ms）。旧值借用 HATE_MS(30s)：砍一刀免封顶 30 秒，是围殴的直接成因。
+//   **官服无直接证据**：四份抓包只有「出手帧」没有「被打→反击多久」的时间戳配对，001 录屏也看不到仇恨内部状态。
+//   取 3s 的依据是**节奏自洽**而不是官服实测：客户端自动普攻间隔 3.05s（18I §2.1 实测 161 次、中位 3.05s），
+//   3s 窗口 ⇒ 同一时刻最多一只「刚被打过」的怪，与官服 lv1 段「贴身 2 只」的画面一致。
+//   若日后拿到官服「被打→脱战」的逐帧样本，只改这一个常量即可。
+const PROVOKED_MS = Number(process.env.PROVOKED_MS ?? 3000);
+// r367 Batch 18L（P1）：贴身/重生落点的最小中心距（格）。官服 lv1 段（official-paladin-001.mp4 t=80-86s）
+//   两只年长鼠人精灵中心距 106.6px = **1.78 格**，远大于 1 格 ⇒ 「围一圈」而不是「挤一格」。
+//   取 1.5 = 官服实测下取整（比 1 格宽、比 1.78 松一点，给整数格落点留余地）。
+const MIN_PAIR_DIST = Number(process.env.MIN_PAIR_DIST ?? 1.5);
 // 第 267 轮修正：AOI 野外图的「贴身索敌」半径（格）。怪已经被刷在 3~5 格、屏内可见，
 // 走到 2.5 格内就会被咬——这是「看得见的怪才会咬人」的可玩口径；非 AOI 图（副本/活动/
 // 剧情/公会龙/魔塔）仍按 MonsterData 的配置射程索敌，否则 Boss 永远不出手。
@@ -81,4 +96,4 @@ const MONSTER_SPEED_WIRE = 3;
 //   AOI 合成图怪走 AOI 环节流（AI 步长同步口径）保持 3；官方实例图的 17/22 帧按官服值发。
 const MONSTER_SPEED_WIRE_OFFICIAL = 25;
 
-export { TIME_SCALE, AI_TICK, AGGRO_MIN, AGGRO_MAX, AGGRO_VISION, PATROL_RADIUS, ATTACK_RANGE, HATE_MS, CRIT_RATE, CRIT_RATE_MONSTER, CRIT_MUL, MONSTER_SKILL, MONSTER_HIT, AOI_KEEP, AOI_NEAR, AOI_RING_MIN, AOI_RING_MAX, AGGRO_MAX_HOSTILE, AOI_AGGRO_R, AOI_RECYCLE, MONSTER_LEASH, MONSTER_CHASE_GAIN, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, SPAWN_CLEARANCE, OFFICIAL_PACK };
+export { TIME_SCALE, AI_TICK, AGGRO_MIN, AGGRO_MAX, AGGRO_VISION, PATROL_RADIUS, ATTACK_RANGE, HATE_MS, CRIT_RATE, CRIT_RATE_MONSTER, CRIT_MUL, MONSTER_SKILL, MONSTER_HIT, AOI_KEEP, AOI_NEAR, AOI_RING_MIN, AOI_RING_MAX, AGGRO_MAX_HOSTILE, AOI_AGGRO_R, AOI_RECYCLE, MONSTER_LEASH, MONSTER_CHASE_GAIN, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, SPAWN_CLEARANCE, OFFICIAL_PACK, PROVOKED_MS, MIN_PAIR_DIST };
