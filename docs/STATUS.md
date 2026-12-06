@@ -13,8 +13,8 @@
 | 模块化进度 | **14 / 14 模块已搬（1095 / 1095 handler，100%；13A 新增 30 个 1.0.486 号）**；`index.ts` 旧 handlers 表已删除，全量走 router；r331–r335 全部入口目录化：**14/14 模块 = `modules/<名>/index.ts`**（r332 `activity/ recharge_gift/`，r334 `social/ skill_talent/ shop/ guild/ fuben_room/`，r335 `bag_equip/ blacksmith/ misc/ task/ combat_scene/ gm/ auth/`）；r336 根目录归位：新增 `core/`（15 个基础设施）+ `shared/`（+24）+ 各域目录（+41），**根目录 `.ts` 82 → 2**；r337 `shared/` 按主题拆 **13** 个子目录（r344 新增 `auth/` → **14**），**`shared/` 根 `.ts` 52 → 0** | r337 Batch 6G |
 | 源码布局 | `modules/<域>/index.ts` + 同域逻辑文件：`guild/`（+zhantuan）、`fuben_room/`、`tbc/`、`arena/`、`hex/`、`tuoguan/`、`activity/`（+signin/qiriqiandao/platformactivities/haiwaiactive/halfyear…）、`recharge_gift/`（+timegift/zhanling/newyearactivity）、`shop/`（+hecheng/leichong/auction…）、`social/`、`skill_talent/`（+partner/yongbing/jobskin/skillcd…）、`bag_equip/`（+fuwen/waiguan/huanhua/qshuanhua）、`blacksmith/`（+forge/decompose/upgrade/huozhan）、`gm/`（+starup）、`misc/`（+herojiyuan）、`shared/`（r337 起按主题分 13 个子目录、r344 新增 `auth/` → **14**、子目录内无 `index.ts`：`activity/`22 `recharge/`5 `combat/`4 `task/`4 `misc/`4 `equip/`3 `room/`2 `mount/`2 `fuben/`2 `guild/`1 `social/`1 `shop/`1 `partner/`1 `auth/`1）；`core/`（r336 新增：attrs/deps/router/types + proto/store/items/maps/monsters/drops/equiprandom/progress/bagslot/scene/multiplayer/playerview/frame/resproxy/savefix）；`server/src` 根 `.ts` **1**（仅 `index.ts`，r348 Batch 11B 删掉孤儿 `teamfbactivity.ts`；r336 前 82、r334 前 124、r332 前 149、r331 前 165、r330 前 193） | r336 Batch 6E |
 | 覆盖率 | C2S 1002/1007（99.5%）、S2C 822/846（97.2%），**handlers 1095 / sends 1228**（r351 `check-coverage-hot` 实测）。协议表已升官方 **1.0.486**：C2S 727→748 / S2C 1064→1099（+21/+35，0 删除 0 改号），`TABLE_SIZE` 断言 748/1099。口径：分母 1007/846 由 `client-hot/`（仍是 1.0.482 源码）的引用决定，不随表升级变化；新号要达到「可达」需另批把 client-hot 升 1.0.486 | r351 Batch 13A |
-| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r359 Batch 16B 并行关口实跑，日志 `/workspace/.tmp/b16b/acc-parallel`，wall 311s / 4 分片，四片 `SHARD_GREEN`；r358 记录 `/workspace/.tmp/b15c/acc-parallel` 同为 189/189） | r359 Batch 16B |
-| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（r359 Batch 16B 并行实跑，日志 `/workspace/.tmp/b16b/replay`，wall 112s，四个 `OFFICIAL_SEGMENT_GREEN pass=1 fail=0`；r358 记录 `/workspace/.tmp/b15c/replay` 同为 4/4） | r359 Batch 16B |
+| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r362 Batch 18B 干净 worktree 串行实跑，日志 `/workspace/.tmp/b18b/acc3`；r359 Batch 16B 并行关口 `/workspace/.tmp/b16b/acc-parallel` 同为 189/189） | r362 Batch 18B |
+| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（r362 Batch 18B 干净 worktree，日志 `/workspace/.tmp/b18b/replay-wt4`，s1/1948/relogin/1902 全绿；r359 Batch 16B `/workspace/.tmp/b16b/replay` 同为 4/4） | r362 Batch 18B |
 | 单元测试 | `npm test`（Node 24 内置 `node:test`）**1731/1731**（r359 Batch 16B 新增 `login-ticket.test.mjs` 10 条 + account-api/login-ui 票据断言），21 个 `test/unit/*.test.mjs` + **26** 个 `test/behavior/*.test.mjs` + 1 个 `test/smoke/*.test.mjs`；干净树（无 `server/data`）跳过带 HAS_DATA 的用例；CI 同款 | r359 Batch 16B |
 | 未实现唯一号 | 25（其中硬阻塞 20，C 类无行为 5） | r323 基线 |
 | P5 进展 | **P5-1 / P5-2 G1 / P5-3 / P5-4 / P5-5 / P5-6(S7) / S8 已完成**：9F S5 副本房间 18 + S6 战斗场景 16（deps 80→46）；9G **S7 域接口纯类型拆分 5 组**（§22.13）+ 漏引用静态门禁；9H **S8 窄接口 4 组**（14 个模块入口全部改为本地 `Pick<ServerDeps,…>`，`deps: ServerDeps` 残留 0，编译产物 227/227 逐字节一致，§22.14）。**P5-4 全部收官**；P5-2 的 G2（handler 体内 394 处）/ G3–G5 待用户裁定 | r344 Batch 9H |
@@ -332,3 +332,38 @@ REPLAY_LOG_DIR=/workspace/.tmp/replay bash tools/run-official-replay-all.sh
 **APK**：两个通用包重打到 `/workspace/.tmp/b16c/apk/`：lan `02e2759aa9a351e4b32d5d66734c70fa`、public `189b27ef09467a9ce89f5e7a16194b85`（a+rX + MD5.txt）。服务端无改动，未重新部署。
 
 **线上副作用**：真机注册写进线上 world.json 一个空号 `b16c01`（无角色）；为避免停服打断用户实测**未清理**，需要时按 16B 的 `live-clean.sh` 口径删。
+
+## 18B Batch（r362）小记：新号首登不弹付费礼包 + setskill 引导恢复
+
+**用户实测问题**：新号进图 ~1s 弹全屏付费礼包，压住 welcome 与引导手指；「技能装配」引导从不出现。
+
+**根因（`client-hot/` 行号 + 隔离服协议取证，见 `/workspace/.tmp/b17b/report.md` §A/§B）**：
+1. **礼包全表下发**——`timegift.ts` 的 `tgNormalPayload`/`tgSpecialPayload` 把 `limitNormalGifData`/
+   `limitSpecialGifData` 整表发出，从不读 `triggerCondition`/`triggerConditionPars`。`timeGift1004`
+   条件是 `F_PlayerLv;F_Timestamp` = `5;1767196800,1767283199`（lv≥5 + 时间窗），lv1 新号照样收到。
+2. **196 兜底把空栏填满**——`server/src/index.ts` pushSkills 在存档 `skillQuick` 为空时兜底
+   `[{index:0,skillId:'10004'}]` 发 S2C_196；客户端 `SkillManager.skillOrderUseResp` →
+   `QuickBarManager.initSkillQuickData` 先 `clear()` 再灌 ⇒ 首登 0.8s 后 `skillQuickMap.size=1`。
+   而 setskill 引导的唯一入口是 `client-hot/PlayerControl.ts` onFrame 的 `0==skillQuickMap.size` ⇒ 永假。
+
+**改动（11 文件，commit `56118ef`）**：
+- `timegift.ts`：`condPars` 解析 + `tgCondMet` 求值（`F_PlayerLv`/`F_V1PlayerLv`/`F_Timestamp`/
+  `F_ChenShanLevelPlayerLv`/`F_ActivateCard`；**未知条件族一律 false**）+ `tgNewRole` 硬门槛（lv<5 零付费礼包）
+  + `tgNormalVisible`/`tgSpecialVisible`/`tgVotInfo` 新号返 2。
+- `index.ts`：`pushTimeGift` 空列表整帧不发 601/602；`pushSkills` 空栏不发 196（`SKILLQUICK PUSH 196 skip-empty`）。
+- `returnactivity.ts` + `modules/activity/index.ts`：新号 1331 `intValue=0`（隐藏回归活动入口）。
+- `loginbatch.ts`：`NEW_ROLE_SEED_QUICK ?? '0'`（fail-safe；线上 compose 本来就是 0，见 b17a §1）。
+
+**门禁（干净 worktree 从 HEAD 重放，排除 18F 干扰）**：`gate:static` 绿 / `npm test` 409 pass 0 fail /
+loops 13/13 / **189/189 `ACCEPTANCE_ALL_GREEN`**（日志 `/workspace/.tmp/b18b/acc3`）/
+**replay 4/4 `OFFICIAL_REPLAY_ALL_GREEN`**（`/workspace/.tmp/b18b/replay-wt4`）/ CI `56118ef7` success。
+
+**真机取证**（SDY_AN00 / 192.168.1.223:5555，隔离服 19118 + `adb reverse tcp:19101 tcp:19118`）：
+协议：S2C_4 `skillQuick=[]` + 两个礼包字段空；全程 0 条 196 / 0 条 601·602；S2C_1331 `intValue=0`；
+引导走完后 C2S_188 `skillQuick=[{0,10008},{1,10001},{2,10004}]`（技能真的装配上）。
+画面：`/workspace/.tmp/b18b/shots/evidence/` 五张（进图无礼包 → 引导出现 → 技能面板空栏 → 三格已装配）。
+
+**探针**：新增 `test/unit/b18b.test.mjs` 9 条（含坏样本翻绿/翻红反证；`client-hot/` 在 CI 缺失时该条 skip）；
+`b15a`/`quickbar`/`check-quickbar`/`check-timegift` 按新契约改写（先改探针再改代码）；L1 主循环 +3 条。
+
+**风险**：`tgCondMet` 未知条件族返回 false（宁可不发）—— 后续新增条件族需同步补分支，否则礼包静默不下发。
