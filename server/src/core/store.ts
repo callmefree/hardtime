@@ -853,11 +853,39 @@ export interface ItemRecord {
   slot?: number;
 }
 
+/**
+ * Batch 16A：账号登记记录（world.json 顶层 `accounts`，key = accId）。
+ * 只存加盐 scrypt 哈希，不存明文；字段语义见 core/accounts.ts。
+ */
+export interface AccountRecord {
+  accId: string;
+  algo: 'scrypt';
+  /** 十六进制盐（16 字节） */
+  salt: string;
+  /** 十六进制 scrypt 派生值（keylen 字节） */
+  hash: string;
+  keylen: number;
+  N: number;
+  r: number;
+  p: number;
+  createdAt: number;
+  updatedAt: number;
+  lastLoginAt?: number;
+  /** 连续密码错误次数（成功登录或锁定时清零） */
+  failCount?: number;
+  /** 锁定到期时间戳（毫秒，0/缺省 = 未锁） */
+  lockUntil?: number;
+  /** 老账号迁移标记：该账号在设密之前就有角色存档 */
+  migratedFrom?: 'legacy';
+}
+
 interface WorldFile {
   version: number;
   players: PlayerRecord[];
   /** 拍卖行在售挂牌（种子数据 + 玩家上架；玩家已购/下架的会被移除） */
   auction?: unknown[];
+  /** Batch 16A：账号登记表（accId -> 记录）。老存档没有这个键，读写时按空表兜底。 */
+  accounts?: Record<string, AccountRecord>;
 }
 
 /**
@@ -977,6 +1005,12 @@ export class World {
 
   listByAccount(accountId: string): PlayerRecord[] {
     return this.data.players.filter((p) => p.accountId === accountId);
+  }
+
+  /** Batch 16A：账号登记表（world.json 顶层 accounts）。老存档缺键时按空表创建，save() 会写回。 */
+  accounts(): Record<string, AccountRecord> {
+    if (!this.data.accounts) this.data.accounts = {};
+    return this.data.accounts;
   }
 
   byId(id: string): PlayerRecord | undefined {

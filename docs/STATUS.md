@@ -7,6 +7,7 @@
 | 项 | 值 | 更新于 |
 |---|---|---|
 | HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r355 Batch 13E |
+| 登录入口 | **一个通用包、各自注册**（Batch 16A）：`loginTest` 场景上就地拼「账号+密码+登录/注册」，服务端 `POST /api/account/register|login`（与 9100 同端口），密码只存加盐 scrypt 哈希在 `world.json` 顶层 `accounts`；老账号首登设密迁移。不再写死内测号、不再自动登录/自动选角。详见 `docs/login-account.md` | r359 Batch 16A |
 | 主循环可玩 | **12/12**（`npm run loops`，L1–L12 端到端场景全通）。r358 新增 **L12 新号圣骑士主线走查**（创角→TM1001002…TM1001012 全链→lv6；逐级核 `62·lv+114`、技能按 `SkillData.roleLv` 解锁、任务装备带随机词条），日志 `/workspace/.tmp/b15c/loops3` | r358 Batch 15C |
 | 本地服 `index.ts` 行数 | **3,114**（r344 Batch 9G：`ts()` 下沉 `core/time.ts` 后 +1 行；9G S7 五组纯类型与 9H S8 四组窄接口都只动类型，index 不变）；`core/proto-adapter.ts` **86** 行；`core/deps.ts` 136 行 / **46** 字段；新增 `core/combat-consts.ts` 55 行、`core/spawn-official.ts` 36 行、`modules/shared/fuben/copyview.ts` 86 行；`modules/shared/auth/loginbatch.ts` 439 行 | r344 Batch 9H |
 | 模块化进度 | **14 / 14 模块已搬（1095 / 1095 handler，100%；13A 新增 30 个 1.0.486 号）**；`index.ts` 旧 handlers 表已删除，全量走 router；r331–r335 全部入口目录化：**14/14 模块 = `modules/<名>/index.ts`**（r332 `activity/ recharge_gift/`，r334 `social/ skill_talent/ shop/ guild/ fuben_room/`，r335 `bag_equip/ blacksmith/ misc/ task/ combat_scene/ gm/ auth/`）；r336 根目录归位：新增 `core/`（15 个基础设施）+ `shared/`（+24）+ 各域目录（+41），**根目录 `.ts` 82 → 2**；r337 `shared/` 按主题拆 **13** 个子目录（r344 新增 `auth/` → **14**），**`shared/` 根 `.ts` 52 → 0** | r337 Batch 6G |

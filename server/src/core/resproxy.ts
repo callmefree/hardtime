@@ -126,6 +126,14 @@ function fetchUpstream(urls: string[], file: string, res: http.ServerResponse, r
   });
 }
 
+/**
+ * Batch 16A：非静态资源类接口的挂载点（目前只有 账号接口 /api/account/*）。
+ * 资源代理自己不认识这些路径，所以每个请求进来先问一遍；返回 true 表示已被处理。
+ */
+type ApiHandler = (req: http.IncomingMessage, res: http.ServerResponse) => boolean;
+let apiHandler: ApiHandler | null = null;
+export function setApiHandler(fn: ApiHandler): void { apiHandler = fn; }
+
 /** 把 /remote_data|remote_res 的静态请求接到 ws 的内部 http.Server 上。 */
 export function attachResourceProxy(wss: { _server?: http.Server }): void {
   if (process.env.RES_PROXY_OFF === '1') return;
@@ -135,6 +143,8 @@ export function attachResourceProxy(wss: { _server?: http.Server }): void {
   srv.removeAllListeners('request');
   srv.on('request', (req, res) => {
     const urlPath = (req.url || '/').split('?')[0];
+    // Batch 16A：账号接口优先（/api/account/*），命中就不再走资源分支。
+    if (apiHandler && apiHandler(req, res)) return;
     const ups = upstreamsFor(urlPath);
     if (!ups) {
       res.writeHead(426, { 'Content-Type': 'text/plain', 'Content-Length': '16' });

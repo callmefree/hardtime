@@ -578,7 +578,8 @@ import { csAttrStatistics, csCardAttrEntries, csCardItemList, csCardSj, csReleas
 // 第 189 轮 Batch-A3：13 个「客户端有消费者但服务端不发」的 S2C 缺口载荷构造器
 import { ssBossRefresh, ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildBossRefresh, ssGuildInvitesOf, ssGuildJoinResult, ssGuildPostSignal, ssGuaJiLog, ssGuaJiStatistics, ssMemberRankChange, ssTvBroadcast } from './modules/shared/social/socialstate.ts';
 import { savefixStartup } from './core/savefix.ts';
-import { attachResourceProxy } from './core/resproxy.ts';
+import { attachResourceProxy, setApiHandler } from './core/resproxy.ts';
+import { accountApiHandler, logAccountSummary } from './core/accountapi.ts';
 import { effectiveBag, firstFreeSlot, itemEntry, slotViewOf } from './core/bagslot.ts';
 // 第 189 轮 Batch-B4：14 个 HOT-only 号的纯逻辑（校验 / 回包形状 / 台账键 / 花费与发放计划），见 server/src/b4misc.ts
 import {
@@ -2777,6 +2778,9 @@ function armGuaJiStop(ctx: Ctx, run: ReturnType<typeof gjRunOf> = gjRunOf(ctx.pl
 const wss = new WebSocketServer({ port: PORT, host: '0.0.0.0' });
 // 第 269 轮：真机只能连宿主 9100 这一个口（9200/9280/9327 从设备侧 SYN 都到不了），
 // 所以把客户端要的 /remote_data、/remote_res 静态资源就地接在同一个端口上。
+// Batch 16A：账号接口（注册/登录校验）挂在同一个 9100 上，先于资源代理匹配。
+setApiHandler(accountApiHandler(world));
+logAccountSummary(world);
 attachResourceProxy(wss as unknown as { _server?: import('node:http').Server });
 
 /** 在线连接表：聊天广播要走它（单机里通常只有 1 个连接，探针会开 2 个） */

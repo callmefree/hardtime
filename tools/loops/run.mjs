@@ -30,6 +30,7 @@ const MODULES = [
   ['L10', './scenarios/l10-equip.mjs', '装备：强化→穿戴'],
   ['L11', './scenarios/l11-persist.mjs', '重登：存档不丢'],
   ['L12', './scenarios/l12-mainline.mjs', '新号圣骑士主线走查：剿灭鼠人→卡雷厄→去金砂乡（lv10 左右）'],
+  ['L13', './scenarios/l13-register-login.mjs', '注册→登录→建角→进 m1001（通用包入口）'],
 ];
 
 const codec = loadCodec('hot');

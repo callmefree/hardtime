@@ -79,8 +79,13 @@ def compression_for(name: str) -> int:
     return zipfile.ZIP_STORED if Path(name).suffix.lower() in STORE_EXT else zipfile.ZIP_DEFLATED
 
 
-def apply_extra(hotfix_dir: Path, account: str, auto_enter: bool, debug_items: bool = False) -> None:
-    """在 R319 的 7 处补丁之上再打 4 处 v0.1 补丁（H/I/J/K），并同步 manifest。"""
+def apply_extra(hotfix_dir: Path, account: str, auto_enter: bool, debug_items: bool = False,
+                login_ui: bool = True, api_base: str = '') -> None:
+    """在 R319 的 7 处补丁之上再打 4 处 v0.1 补丁（H/I/J/K），并同步 manifest。
+
+    Batch 16A 起追加 Patch L（tools/realdevice/patch-login-ui.py）：把 loginTest 改成
+    「账号+密码 注册/登录」通用入口；同时按 auto_enter 决定是否保留 Patch J/K。
+    """
     js = hotfix_dir / 'assets' / 'script' / 'index.js'
     text = js.read_text(encoding='utf-8')
 
@@ -108,6 +113,14 @@ def apply_extra(hotfix_dir: Path, account: str, auto_enter: bool, debug_items: b
     # R：切角色（GameUtils.selectRole → enterScene(relogin)）不再跳热更新页，直接回 main。
     #    与 auto_enter 无关（手动点「切换角色」同样走 relogin），所以无条件打。
     rep(ANCHOR_RELOGIN, 'let e=o.main;t.isNative&&(e=o.main),i.enterScene(e)', 'Patch R (relogin -> main)')
+    # L：Batch 16A 通用登录入口（账号/密码 + 登录/注册两按钮）。
+    #    必须在 J/K 之后打：它依赖「onLoad 里已经插入了什么」这一最终形态，
+    #    且 auto_enter=False 时会把 Patch K 的自动选角还原成官方选角页。
+    if login_ui:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'realdevice'))
+        import importlib
+        patch_login = importlib.import_module('patch-login-ui')
+        text = patch_login.apply_login_ui(text, api_base, auto_enter)
     if debug_items:
         rep(ANCHOR_ITEM_INIT, 'initItemInfo(t){console.log("[V01DBG] init bag",t.weidu,"n",t.items.length,t.items.slice(0,4).map(x=>x.tempId+":"+x.currIndexX+","+x.currIndexY)),this.itemsInfo[t.weidu]=new Array(k.getCountByIndexX(t.weidu)),t.items.forEach((t=>{this.setItemInfo(t.currIndexX,t.currIndexY,t)}))', 'Patch DBG items')
         rep(ANCHOR_ITEM_ROLE, '2==this.weidu?(console.log("[V01DBG] role weidu",this.weidu,"eq2",(D.getItemsInfo(2)||[]).filter(Boolean).length),t.equipList=D.getItemsInfo(this.weidu))', 'Patch DBG role')
@@ -241,6 +254,10 @@ def main() -> int:
     ap.add_argument('--account', default='v01', help='无 lastAccount 时自动填入的 accId')
     ap.add_argument('--no-auto-enter', action='store_true', help='不自动点登录/不自动选首个角色')
     ap.add_argument('--debug-items', action='store_true', help='客户端背包/装备槽打点（只用于排查）')
+    ap.add_argument('--no-login-ui', action='store_true',
+                    help='不打 Batch 16A 的注册/密码登录界面（退回官方 loginTest 原样）')
+    ap.add_argument('--api-base', default='',
+                    help='账号接口根（默认取 --cdn 去掉尾斜杠，即 http://<server>:<port>）')
     ap.add_argument('--no-sign', action='store_true')
     ap.add_argument('--skip-hotfix-check', action='store_true')
     a = ap.parse_args()
@@ -263,7 +280,10 @@ def main() -> int:
     if a.skip_hotfix_check:
         cmd.append('--skip-check')
     subprocess.run(cmd, check=True)
-    apply_extra(hotfix_dir, a.account, not a.no_auto_enter, a.debug_items)
+    # Batch 16A：api_base 默认取 --cdn（客户端 HTTP 接口与游戏/资源同一个端口 9100）。
+    api_base = a.api_base or cdn.rstrip('/')
+    apply_extra(hotfix_dir, a.account, not a.no_auto_enter, a.debug_items,
+                login_ui=not a.no_login_ui, api_base=api_base)
 
     unsigned = work / (out.stem + '-unsigned.apk')
     added = build_unsigned(base, res_dir, hotfix_dir, unsigned)
