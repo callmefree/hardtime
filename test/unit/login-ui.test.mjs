@@ -242,12 +242,20 @@ test('Patch L: __htLogin 校验通过后把 accId 写进 PlatformManager 并进 
   const Klass = new Function('return class {' + methodBlock(bundle) + '}')();
   const o = Object.assign(new Klass(), inst);
   o.__htBusy = () => {};
-  o.__htPost = (p, b, cb) => cb({ ok: true, code: 'OK' });
+  const ticket = 'b'.repeat(64);
+  o.__htPost = (p, b, cb) => cb({ ok: true, code: 'OK', ticket });
   o.__htEnterOriginal = () => { o.__entered = true; };
   accNode.comps.EditBox.string = 'alice';
   o.txtPassword = { string: 'secret123' };
   o.__htLogin();
   assert.equal(o.__entered, true, '校验通过后必须走原 onEnterGame（写号 + 进 main）');
+  // Batch 16B：票据写回隐藏 txtPar 的第 2 段，原 onEnterGame 解析后进 PlatformManager.token，
+  // NetClient.loginCheckReq 原样带进 C2S_1。IP/PID/ServerID 三段必须保持原样。
+  const parts = String(o.txtPar.string).split('&');
+  assert.equal(parts[1], ticket, '票据没有写进 txtPar 第 2 段');
+  assert.equal(parts[0], '127.0.0.1:9100', 'txtPar 的 IP 段被破坏');
+  assert.equal(parts[2], 'xgame');
+  assert.equal(parts[3], '1');
   // __htEnterOriginal 是原 onEnterGame：真正写 accountId / 进场景，补丁没有改它
   assert.ok(bundle.includes('I.accountId=this.txtAccount.string'), '原 onEnterGame 的写号逻辑被改掉了');
 });

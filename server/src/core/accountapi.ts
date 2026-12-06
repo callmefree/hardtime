@@ -8,7 +8,7 @@
 // 为什么不做成 C2S 号：见 core/accounts.ts 文件头（协议表是官方冻结数据，客户端本就带 XHR）。
 // 为什么复用 9100：真机只能连宿主这一个口（docs/playground 里 9200/9280/9327 从设备侧 SYN 都到不了）。
 import type http from 'node:http';
-import { loginAccount, registerAccount, listRegistered, type AccResult } from './accounts.ts';
+import { loginAccount, registerAccount, listRegistered, issueLoginTicket, type AccResult } from './accounts.ts';
 import type { World } from './store.ts';
 
 /** body 上限：账号+密码 最多几十字节，1KB 足够，防被打大包。 */
@@ -25,13 +25,16 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown): void
 }
 
 /** 把 AccResult 翻成 HTTP 响应：业务失败一律 200（客户端只读 body.code，非 200 会走 onerror 分支）。 */
-function sendResult(res: http.ServerResponse, r: AccResult): void {
+function sendResult(res: http.ServerResponse, r: AccResult, ticket = ''): void {
   sendJson(res, 200, {
     ok: r.ok,
     code: r.code,
     msg: r.msg,
     accId: r.accId ?? '',
     legacyAdopted: !!r.legacyAdopted,
+    // Batch 16B：成功才发票；票据只在这里出现一次，日志与存档都不落（客户端写回隐藏 txtPar，
+    // 官方 onEnterGame 解析后进 PlatformManager.token，C2S_1 原样带回）。
+    ...(ticket ? { ticket } : {}),
     ...(r.lockLeftSec !== undefined ? { lockLeftSec: r.lockLeftSec } : {}),
     ...(r.triesLeft !== undefined ? { triesLeft: r.triesLeft } : {}),
   });
@@ -82,12 +85,12 @@ export function accountApiHandler(world: World): (req: http.IncomingMessage, res
         }
         const r = registerAccount(world, accId, pw);
         console.log(`[ACC] register acc=${String(accId ?? '')} -> ${r.code}${r.legacyAdopted ? ' (legacy-adopted)' : ''}`);
-        return sendResult(res, r);
+        return sendResult(res, r, r.ok && r.accId ? issueLoginTicket(r.accId) : '');
       }
       const r = loginAccount(world, accId, pw);
       // 只记结论与账号名，绝不记密码。
       console.log(`[ACC] login acc=${String(accId ?? '')} -> ${r.code}${r.triesLeft !== undefined ? ' triesLeft=' + r.triesLeft : ''}${r.lockLeftSec !== undefined ? ' lock=' + r.lockLeftSec + 's' : ''}`);
-      return sendResult(res, r);
+      return sendResult(res, r, r.ok && r.accId ? issueLoginTicket(r.accId) : '');
     });
     return true;
   };

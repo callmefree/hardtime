@@ -23,6 +23,9 @@ const ACC = 'loopsl13';
 const PW = 'loopspw16a';
 const MAP = 'm1001';
 
+// 红线：票据不得进日志/报告。这里只把响应体里的 ticket 值打码，仍保留 ok/code/accId 便于排查。
+const redactTicketText = (s) => String(s ?? '').replace(/"ticket"\s*:\s*"[0-9a-f]{64}"/g, '"ticket":"<redacted>"');
+
 async function apiPost(port, path, body) {
   const r = await fetch(`http://127.0.0.1:${port}/api/account/${path}`, {
     method: 'POST',
@@ -42,7 +45,7 @@ export async function run(env) {
   const reg = await apiPost(env.port, 'register', { accId: ACC, pw: PW, pw2: PW });
   tr.step('POST /api/account/register 新账号注册成功',
     reg.status === 200 && reg.json?.ok === true && reg.json.code === 'OK',
-    'status=' + reg.status + ' body=' + String(reg.text).slice(0, 160));
+    'status=' + reg.status + ' body=' + redactTicketText(reg.text).slice(0, 160));
   if (!tr.ok) return tr;
 
   // ② 重复注册必须被拒（否则「每人一个号」会互相串）
@@ -60,13 +63,25 @@ export async function run(env) {
   // ④ 正确密码登录通过
   const login = await apiPost(env.port, 'login', { accId: ACC, pw: PW });
   tr.step('POST /api/account/login 正确密码通过',
-    login.json?.ok === true, 'body=' + String(login.text).slice(0, 160));
+    login.json?.ok === true, 'body=' + redactTicketText(login.text).slice(0, 160));
   if (!tr.ok) return tr;
 
-  // ⑤ 客户端拿通过后的账号走原链路：WS 建连 → C2S_1（新号角色列表为空）
+  // ⑤ 客户端拿通过后的账号走原链路：WS 建连 → C2S_1（新号角色列表为空）。
+  // Batch 16B：C2S_1 必须带 HTTP 登录拿到的票据（LoginAuthReq.token，客户端 Patch L 写回隐藏 txtPar）。
+  const ticket = String(login.json?.ticket ?? '');
+  tr.step('登录响应带回登录票据（32 字节 hex）',
+    /^[0-9a-f]{64}$/.test(ticket), 'len=' + ticket.length);
+
+  // ⑤a 已设密的账号不带票必须被拒（服务端回 -4 并关连接）
+  const noTicket = new MpClient({ port: env.port, codec: env.codec, tag: 'l13-noticket' });
+  await noTicket.open();
+  const fb = await noTicket.sendWait(1, { accId: ACC }, () => true, 6000);
+  tr.step('C2S_1 不带票据被拒（code=-4）', fb && fb.code === -4, fmtFrame(fb));
+  noTicket.close();
+
   const c = new MpClient({ port: env.port, codec: env.codec, tag: 'l13' });
   await c.open();
-  const f1 = await c.sendWait(1, { accId: ACC }, (f) => f.code === 0, 6000);
+  const f1 = await c.sendWait(1, { accId: ACC, ['token']: ticket }, (f) => f.code === 0, 6000);
   const players = f1?.body?.players ?? [];
   tr.step('C2S_1 登录 code=0 且新号角色列表为空',
     f1 && f1.code === 0 && players.length === 0,

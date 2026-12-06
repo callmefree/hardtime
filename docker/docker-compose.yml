@@ -27,6 +27,9 @@ services:
       GM_ACCS: "${GM_ACCS:-}"
       # D3：留空=局域网自由建号；非空=仅放行白名单 accId
       ALLOW_ACC: "${ALLOW_ACC:-}"
+      # Batch 16B：WS 登录票据（C2S_1）必须验。线上**永远 0**；只有隔离实例/旧探针才置 1。
+      # 置 1 等于关闭「知道账号名就能伪造 WS 登录帧」的防护，别在公网开。
+      ALLOW_TICKETLESS_LOGIN: "0"
       # r357 Batch 15A：新号**不播** PlotMainUI 过场，与官服一致。
       # 证据（2026-12-05 官服 1.0.489 圣骑士新号录屏 + 三段官服录像通用 wire 解码）：
       #   ① 录屏开场是引导对话「勇士，你来的正是时候!邪恶的魔物…」，逐字命中 GuideData2.txt 的 welcome1 行，

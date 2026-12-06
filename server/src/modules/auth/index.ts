@@ -11,6 +11,7 @@ import { mpJoin } from '../../core/multiplayer.ts';
 import { equipListOf } from '../../core/playerview.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
+import { accountHasPassword, consumeLoginTicket, consumeReconnectTicket, ticketlessLoginAllowed } from '../../core/accounts.ts';
 import { type B4Result } from '../shared/misc/b4misc.ts';
 import { dspBindInvite } from '../shared/misc/fwdsp.ts';
 import { getMap } from '../../core/maps.ts';
@@ -72,6 +73,10 @@ let b4Commit = null as unknown as AuthDeps['b4Commit'];
 let ctxsOfPlayer = null as unknown as AuthDeps['ctxsOfPlayer'];
 let noteColdStart = null as unknown as AuthDeps['noteColdStart'];
 let world = null as unknown as AuthDeps['world'];
+
+// Batch 16B：本连接 C2S_1 已验过的票据。同一条连接重发 C2S_1（客户端重入 main 场景）时幂等放行，
+// 不把「同一次登录」误判成「票据复用」；换连接再发同一张票仍然会走 consumeLoginTicket → USED。
+const connTickets = new WeakMap<Ctx, string>();
 
 // ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
 
@@ -377,6 +382,24 @@ const handlers: Record<number, Handler> = {
       ctx.log(`auth deny account=${accountId || '-'} (ALLOW_ACC)`);
       return ctx.send(1, null, -4, uuid);
     }
+    // Batch 16B：已设密的账号必须带 HTTP 登录/注册拿到的一次性票据（LoginAuthReq.token，
+    // 客户端 Patch L 写回隐藏 txtPar 后由官方 onEnterGame 填进 PlatformManager）。未设密的老号不拦，
+    // 否则首登设密这条迁移路径就断了。失败回现有 -4 并关闭连接（客户端 LoadingUI 显示登录失败，不重试）。
+    if (accountHasPassword(world, accountId) && !ticketlessLoginAllowed()) {
+      const rawTicket = String((d as Record<string, unknown> | null)?.['token'] ?? '');
+      const sameConn = ctx.accountId === accountId && !!rawTicket && connTickets.get(ctx) === rawTicket;
+      if (!sameConn) {
+        const chk = consumeLoginTicket(rawTicket, accountId);
+        if (!chk.ok) {
+          // 红线：只记结论码，绝不打印票据内容。
+          ctx.log(`auth deny account=${accountId || '-'} ticket=${chk.code}`);
+          ctx.send(1, null, -4, uuid);
+          ctx.ws.close(4001, 'login ticket required');
+          return;
+        }
+        connTickets.set(ctx, rawTicket);
+      }
+    }
     ctx.accountId = accountId;
     const players = world.listByAccount(accountId);
     // 第 282 轮：兜底救出卡在剧情图的存档。剧情看完（plotDone=2）却仍停在 jq1001 的档
@@ -475,6 +498,18 @@ const handlers: Record<number, Handler> = {
     if (allowAcc.length && !allowAcc.includes(owner)) {
       ctx.log(`RELOGIN 35 reject account=${owner} (ALLOW_ACC)`);
       return ctx.send(37, wvMapChangeRes(), -4, uuid);
+    }
+    // Batch 16B：断线重连同样验票，否则「跳过 C2S_1 直接发 C2S_35」就是一条绕过路径。
+    // 这里用重连口径：已消费的票在 24h 窗口内仍可续用（每次重连滑动续期），未消费的票按 5 分钟票期。
+    if (accountHasPassword(world, owner) && !ticketlessLoginAllowed()) {
+      const rawTicket = String((d as Record<string, unknown> | null)?.['token'] ?? '');
+      const chk = consumeReconnectTicket(rawTicket, owner);
+      if (!chk.ok) {
+        ctx.log(`RELOGIN 35 reject role=${p.id} ticket=${chk.code}`);
+        ctx.send(37, wvMapChangeRes(), -4, uuid);
+        ctx.ws.close(4001, 'login ticket required');
+        return;
+      }
     }
     if (ctx.accountId && ctx.accountId !== owner) {
       ctx.log(`RELOGIN 35 reject cross-account ${ctx.accountId} -> ${owner}`);

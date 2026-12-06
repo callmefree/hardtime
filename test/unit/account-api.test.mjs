@@ -19,6 +19,9 @@ const PORT = Number(process.env.ACC_TEST_PORT ?? 9451);
 
 const api = (port, path) => `http://127.0.0.1:${port}/api/account/${path}`;
 
+// Batch 16B：成功响应里的登录票据（只在这里收集用于「不进日志/不进存档」断言，不打印内容）。
+const issuedTickets = [];
+
 async function post(port, path, body) {
   const r = await fetch(api(port, path), {
     method: 'POST',
@@ -84,6 +87,8 @@ test('接口：注册新账号成功，world.json 里只有哈希没有明文', 
   assert.equal(r.json.ok, true, r.text);
   assert.equal(r.json.code, 'OK');
   assert.equal(r.json.accId, 'alice');
+  assert.match(String(r.json.ticket ?? ''), /^[0-9a-f]{64}$/, '注册成功应返回 32 字节 hex 票据');
+  issuedTickets.push(String(r.json.ticket));
   const w = await waitAccounts(worldPath, (d) => d.accounts?.alice);
   assert.ok(w.accounts.alice, 'accounts.alice 没有落盘');
   assert.equal(w.accounts.alice.algo, 'scrypt');
@@ -123,6 +128,8 @@ test('接口：格式不对给出中文提示', { skip: SKIP }, async () => {
 test('接口：登录密码正确通过、错误被拒', { skip: SKIP }, async () => {
   const ok = await post(PORT, 'login', { accId: 'alice', pw: 'secret123' });
   assert.equal(ok.json.ok, true);
+  assert.match(String(ok.json.ticket ?? ''), /^[0-9a-f]{64}$/, '登录成功应返回票据');
+  issuedTickets.push(String(ok.json.ticket));
   const bad = await post(PORT, 'login', { accId: 'alice', pw: 'wrongpw1' });
   assert.equal(bad.json.ok, false);
   assert.equal(bad.json.code, 'WRONG_PW');
@@ -189,8 +196,13 @@ test('接口：服务端日志里不出现明文密码', { skip: SKIP }, () => {
   // 双保险：skip 之外再判一次文件在不在，避免「日志不存在」被误读成一条真实失败。
   if (!existsSync(join(TMP, 'server.log'))) return;
   const log = readFileSync(join(TMP, 'server.log'), 'utf8');
+  assert.ok(issuedTickets.length > 0, '没有收集到任何票据，前面的成功用例没跑');
+  for (const t of issuedTickets) assert.ok(!log.includes(t), '日志里出现了登录票据');
   for (const pw of ['secret123', 'secret456', 'secret777', 'wrongpw1', 'badpass1']) {
     assert.ok(!log.includes(pw), '日志里出现了明文密码: ' + pw);
   }
   assert.ok(log.includes('[ACC] register acc=alice'), '缺少注册日志');
+  // 票据只在内存：world.json 里也不该出现（票据不落存档）。
+  const worldRaw = readFileSync(worldPath, 'utf8');
+  for (const t of issuedTickets) assert.ok(!worldRaw.includes(t), 'world.json 里出现了登录票据');
 });

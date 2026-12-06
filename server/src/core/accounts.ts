@@ -197,3 +197,97 @@ export function listLegacyUnclaimed(store: AccStore, players: PlayerRecord[]): s
   }
   return [...out].sort();
 }
+
+// ── 登录票据（Batch 16B）────────────────────────────────────────────────────
+// 背景：16A 只做了 HTTP 层的密码校验，WS 的 C2S_1 仍只带 accId —— 知道账号名
+// 就能伪造登录帧。本批在 HTTP 登录/注册成功时发一张短期票据，C2S_1 原样带回，服务端对
+// **已设密**的账号强制验票；未设密的老号仍走首登设密（否则老号会被锁死在门外）。
+//
+// 票据规则（与 docs/login-account.md §2.3 一致）：
+//   · 32 字节 crypto 随机数，hex 64 位；只存在进程内存，不落 world.json、不进日志；
+//   · 绑定 accId；5 分钟过期；C2S_1 消费一次即作废（再用 → USED）；
+//   · C2S_35 断线重连是同一客户端的续用：登录成功后给 24h 重连窗口，每次重连滑动续期。
+//     不给窗口的话，玩家玩超过 5 分钟遇一次网络抖动就会被踢回登录页。
+//   · ALLOW_TICKETLESS_LOGIN=1 仅给隔离实例/旧探针用；线上 compose 显式设 0。
+export const TICKET_BYTES = 32;
+export const TICKET_TTL_MS = 5 * 60 * 1000;
+export const TICKET_RECONNECT_MS = 24 * 60 * 60 * 1000;
+
+export type TicketCode = 'OK' | 'NO_TICKET' | 'BAD_TICKET' | 'EXPIRED' | 'USED' | 'WRONG_ACC';
+export interface TicketCheck { ok: boolean; code: TicketCode; }
+
+interface TicketRec {
+  accId: string;
+  expiresAt: number;
+  /** 0 = 还没被 C2S_1 用过；非 0 = 已消费（C2S_35 仍可在重连窗口内续用）。 */
+  usedAt: number;
+  /** 登录成功后开始计时的重连窗口；0 = 尚未登录。 */
+  reconnectUntil: number;
+}
+
+const LOGIN_TICKETS = new Map<string, TicketRec>();
+
+function pruneTickets(now: number): void {
+  for (const [t, rec] of LOGIN_TICKETS) {
+    if (Math.max(rec.expiresAt, rec.reconnectUntil) <= now) LOGIN_TICKETS.delete(t);
+  }
+}
+
+/** 发一张新票（注册成功 / 登录成功）。返回 64 位 hex；调用方只能放进 HTTP 响应，不得写日志。 */
+export function issueLoginTicket(accId: string, now = nowMs()): string {
+  pruneTickets(now);
+  const ticket = randomBytes(TICKET_BYTES).toString('hex');
+  LOGIN_TICKETS.set(ticket, { accId, expiresAt: now + TICKET_TTL_MS, usedAt: 0, reconnectUntil: 0 });
+  return ticket;
+}
+
+function ticketLookup(ticket: unknown, accId: string): { token: string; rec?: TicketRec; code: TicketCode } {
+  const token = typeof ticket === 'string' ? ticket : '';
+  if (!token) return { token, code: 'NO_TICKET' };
+  const rec = LOGIN_TICKETS.get(token);
+  if (!rec) return { token, code: 'BAD_TICKET' };
+  if (rec.accId !== accId) return { token, rec, code: 'WRONG_ACC' };
+  return { token, rec, code: 'OK' };
+}
+
+/** C2S_1：一次性消费。未带票/错票/过期/复用/他人票据都返回 ok:false。 */
+export function consumeLoginTicket(ticket: unknown, accId: string, now = nowMs()): TicketCheck {
+  const { token, rec, code } = ticketLookup(ticket, accId);
+  if (code !== 'OK' || !rec) return { ok: false, code };
+  if (rec.usedAt) return { ok: false, code: 'USED' };
+  if (now >= rec.expiresAt) { LOGIN_TICKETS.delete(token); return { ok: false, code: 'EXPIRED' }; }
+  rec.usedAt = now;
+  rec.reconnectUntil = now + TICKET_RECONNECT_MS;
+  return { ok: true, code: 'OK' };
+}
+
+/** C2S_35：同一客户端的重连续用（未消费票按 5 分钟票期；已消费票按 24h 窗口，滑动续期）。 */
+export function consumeReconnectTicket(ticket: unknown, accId: string, now = nowMs()): TicketCheck {
+  const { token, rec, code } = ticketLookup(ticket, accId);
+  if (code !== 'OK' || !rec) return { ok: false, code };
+  const until = rec.usedAt ? rec.reconnectUntil : rec.expiresAt;
+  if (now >= until) { LOGIN_TICKETS.delete(token); return { ok: false, code: 'EXPIRED' }; }
+  if (!rec.usedAt) rec.usedAt = now;
+  rec.reconnectUntil = now + TICKET_RECONNECT_MS;
+  return { ok: true, code: 'OK' };
+}
+
+/** 该账号是否「已设密」——只有这种号才强制验票（老号首登设密前不受影响）。 */
+export function accountHasPassword(store: AccStore, accId: string): boolean {
+  return !!accId && !!store.accounts()[accId];
+}
+
+/** 测试专用开关：仅隔离实例可置 1；线上 compose 显式 0（见 docker/docker-compose.yml）。 */
+export function ticketlessLoginAllowed(): boolean {
+  return String(process.env.ALLOW_TICKETLESS_LOGIN ?? '') === '1';
+}
+
+/** 单测用：清空内存票根（不导出到生产调用点）。 */
+export function resetLoginTickets(): void {
+  LOGIN_TICKETS.clear();
+}
+
+/** 单测/诊断用：当前票根数（不暴露票据内容）。 */
+export function loginTicketCount(): number {
+  return LOGIN_TICKETS.size;
+}

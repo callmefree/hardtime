@@ -52,7 +52,12 @@ for (const [id, rel, title] of MODULES) {
   const trafficLog = join(dir, 'traffic.jsonl');
   let server = null;
   const start = async () => {
-    server = await startServer({ port: myPort, worldFile: worldPath, trafficLog, logFile: logPath });
+    // Batch 16B：除 L13（专门验票据链路）外，主循环用的测试号走「隔离实例免票」开关，
+    // 避免每条循环都要先 HTTP 登录拿票；线上 compose 显式 0（见 docker/docker-compose.yml）。
+    server = await startServer({
+      port: myPort, worldFile: worldPath, trafficLog, logFile: logPath,
+      env: { ALLOW_TICKETLESS_LOGIN: id === 'L13' ? '0' : '1' },
+    });
     return server;
   };
   const stop = async () => { if (server) { await server.stop(); server = null; } };

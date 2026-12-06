@@ -10,7 +10,7 @@
 //   5) 落盘只有 scrypt 哈希、日志没有明文密码。
 import WebSocket from 'ws';
 import protobuf from 'protobufjs';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 const DIR = (process.env.PROBE_DIR ?? 'proto/hot').replace(/\/?$/, '/');
 const HOST = process.env.HOST ?? '127.0.0.1';
@@ -32,6 +32,12 @@ const dec = (mid, buf) => { const t = typeOf(mid, 'resp'); return t && buf.lengt
 
 const checks = [];
 const ck = (n, c, extra = '') => { checks.push([n, !!c, String(extra)]); };
+// 红线：票据不得进日志/报告；响应体里的 ticket 值先打码再当证据。
+const redactTicketText = (s) => String(s ?? '').replace(/"ticket"\s*:\s*"[0-9a-f]{64}"/g, '"ticket":"<redacted>"');
+// Batch 16B：本探针发出的票据只用于「不进日志 / 不进存档」断言，不打印内容。
+const tickets = [];
+const SERVER_LOG = process.env.SERVER_LOG ?? WORLD.replace(/world\.json$/, 'server.log');
+const TRAFFIC_LOG = process.env.TRAFFIC_LOG ?? WORLD.replace(/world\.json$/, 'traffic.jsonl');
 
 async function api(path, body) {
   const r = await fetch(`http://${HOST}:${PORT}/api/account/${path}`, {
@@ -45,8 +51,9 @@ async function api(path, body) {
 
 function client(tag) {
   const ws = new WebSocket('ws://' + HOST + ':' + PORT + '/');
-  const st = { tag, ws, opened: null, uuid: 1, resps: [] };
+  const st = { tag, ws, opened: null, uuid: 1, resps: [], closed: false };
   st.opened = new Promise((res, rej) => { ws.once('open', res); ws.once('error', rej); });
+  ws.on('close', () => { st.closed = true; });
   ws.on('message', (raw) => {
     const b = Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
     if (b.length < 14) return;
@@ -80,22 +87,63 @@ ck('夹具：老账号 ' + legacyAcc + ' 尚无密码记录', !world0.accounts?.
 
 const NEW_ACC = 'e2enew16a';
 const NEW_PW = 'e2epw16a';
+// C2S_1 的票据字段（LoginAuthReq field 2，客户端 Patch L 写回隐藏 txtPar 后由官方 onEnterGame 填进
+// PlatformManager，NetClient.loginCheckReq 原样带上）。这里用变量避免满屏重复。
+const TOK = 'token';
+const ticketBody = (accId, ticket) => ({ accId, [TOK]: ticket });
 
 // 1) 新账号：注册 → 登录 → 建角 → 进 m1001
 {
   const reg = await api('register', { accId: NEW_ACC, pw: NEW_PW, pw2: NEW_PW });
-  ck('新账号注册成功', reg.json?.ok === true, reg.text.slice(0, 120));
+  ck('新账号注册成功', reg.json?.ok === true, redactTicketText(reg.text).slice(0, 120));
   const dup = await api('register', { accId: NEW_ACC, pw: NEW_PW });
   ck('重复注册被拒（ACC_EXISTS）', dup.json?.code === 'ACC_EXISTS', dup.json?.code);
   const bad = await api('login', { accId: NEW_ACC, pw: 'wrongpw16a' });
   ck('错密码被拒（WRONG_PW）', bad.json?.code === 'WRONG_PW', bad.json?.code);
   const ok = await api('login', { accId: NEW_ACC, pw: NEW_PW });
-  ck('正确密码通过', ok.json?.ok === true, ok.text.slice(0, 120));
+  ck('正确密码通过', ok.json?.ok === true, redactTicketText(ok.text).slice(0, 120));
+  const ticket = String(ok.json?.ticket ?? '');
+  ck('登录成功返回登录票据（32 字节 hex）', /^[0-9a-f]{64}$/.test(ticket), 'len=' + ticket.length);
+  if (ticket) tickets.push(ticket);
+
+  // 1a) 无票：已设密账号的 C2S_1 必须回 -4 并关连接
+  const noT = client('no-ticket');
+  await noT.opened;
+  const fn = await noT.send(1, { accId: NEW_ACC }, 6000);
+  await sleep(250);
+  ck('C2S_1 无票被拒（code=-4）', fn && fn.code === -4, 'code=' + fn?.code);
+  ck('C2S_1 无票后连接被服务端关闭', noT.closed, 'closed=' + noT.closed);
+  noT.close();
+
+  // 1b) 错票
+  const badT = client('bad-ticket');
+  await badT.opened;
+  const fw = await badT.send(1, ticketBody(NEW_ACC, 'f'.repeat(64)), 6000);
+  ck('C2S_1 错票被拒（code=-4）', fw && fw.code === -4, 'code=' + fw?.code);
+  badT.close();
+
+  // 1c) 他人票据：另注册一个号，拿它的票登 NEW_ACC
+  const other = await api('register', { accId: 'e2eother16a', pw: 'otherpw16a', pw2: 'otherpw16a' });
+  const otherTicket = String(other.json?.ticket ?? '');
+  ck('他人账号注册返回票据', /^[0-9a-f]{64}$/.test(otherTicket), 'len=' + otherTicket.length);
+  if (otherTicket) tickets.push(otherTicket);
+  const oth = client('other-ticket');
+  await oth.opened;
+  const fo = await oth.send(1, ticketBody(NEW_ACC, otherTicket), 6000);
+  ck('C2S_1 用他人票据被拒（code=-4）', fo && fo.code === -4, 'code=' + fo?.code);
+  oth.close();
 
   const c = client('new');
   await c.opened;
-  const f1 = await c.send(1, { accId: NEW_ACC }, 6000);
-  ck('C2S_1 新号角色列表为空（客户端会进建角页）', f1 && f1.code === 0 && (f1.d.players ?? []).length === 0, 'players=' + (f1?.d?.players ?? []).length);
+  const f1 = await c.send(1, ticketBody(NEW_ACC, ticket), 6000);
+  ck('C2S_1 带有效票据通过（新号角色列表为空）', f1 && f1.code === 0 && (f1.d.players ?? []).length === 0, 'code=' + f1?.code + ' players=' + (f1?.d?.players ?? []).length);
+
+  // 1d) 复用：同一张票再开一条连接
+  const reuse = client('reuse-ticket');
+  await reuse.opened;
+  const fr = await reuse.send(1, ticketBody(NEW_ACC, ticket), 6000);
+  ck('C2S_1 复用同一票据被拒（code=-4）', fr && fr.code === -4, 'code=' + fr?.code);
+  reuse.close();
   const f2 = await c.send(2, { name: '端到端新兵', race: 1, vocation: 1, sex: 1 }, 8000);
   const role = (f2?.d?.players ?? [])[0] ?? null;
   ck('C2S_2 建角成功', !!role, 'id=' + role?.id);
@@ -109,15 +157,25 @@ const NEW_PW = 'e2epw16a';
 // 2) 老账号首登设密：v01 第一次用任意密码登录即设定该密码，角色不丢
 {
   const first = await api('login', { accId: legacyAcc, pw: 'legacypw16a' });
-  ck('老账号 ' + legacyAcc + ' 首登设密成功（legacyAdopted）', first.json?.ok === true && first.json.legacyAdopted === true, first.text.slice(0, 140));
+  ck('老账号 ' + legacyAcc + ' 首登设密成功（legacyAdopted）', first.json?.ok === true && first.json.legacyAdopted === true, redactTicketText(first.text).slice(0, 140));
   const again = await api('login', { accId: legacyAcc, pw: 'legacypw16a' });
-  ck('老账号第二次用同一密码通过', again.json?.ok === true, again.text.slice(0, 120));
+  ck('老账号第二次用同一密码通过', again.json?.ok === true, redactTicketText(again.text).slice(0, 120));
   const wrong = await api('login', { accId: legacyAcc, pw: 'legacypw16b' });
   ck('老账号错密码被拒', wrong.json?.code === 'WRONG_PW', wrong.json?.code);
 
+  // 老号首登设密后，C2S_1 也必须验票（此时 accounts 表里已经有它）。
+  const legacyTicket = String(again.json?.ticket ?? '');
+  ck('老账号登录返回票据', /^[0-9a-f]{64}$/.test(legacyTicket), 'len=' + legacyTicket.length);
+  if (legacyTicket) tickets.push(legacyTicket);
+  const noLegacy = client('legacy-no-ticket');
+  await noLegacy.opened;
+  const fl = await noLegacy.send(1, { accId: legacyAcc }, 6000);
+  ck('老账号设密后无票也被拒（code=-4）', fl && fl.code === -4, 'code=' + fl?.code);
+  noLegacy.close();
+
   const c = client('legacy');
   await c.opened;
-  const f1 = await c.send(1, { accId: legacyAcc }, 6000);
+  const f1 = await c.send(1, ticketBody(legacyAcc, legacyTicket), 6000);
   const players = f1?.d?.players ?? [];
   ck('老账号登录后角色还在（选角页有角色）', players.length === legacyRoles.length, 'players=' + players.length + ' expect=' + legacyRoles.length);
   if (players.length) {
@@ -143,16 +201,23 @@ const NEW_PW = 'e2epw16a';
 
 // 4) 顶号：同一账号开两条连接进同一角色，旧连接收 S2C_36 it=2
 {
+  // 两条连接各用一张新票（票据一次性，不能同一张登两次）。
+  const ka = await api('login', { accId: legacyAcc, pw: 'legacypw16a' });
+  const kickTicketA = String(ka.json?.ticket ?? '');
+  if (kickTicketA) tickets.push(kickTicketA);
   const c1 = client('kick-a');
   await c1.opened;
-  const f1 = await c1.send(1, { accId: legacyAcc }, 6000);
+  const f1 = await c1.send(1, ticketBody(legacyAcc, kickTicketA), 6000);
   const role = (f1?.d?.players ?? [])[0] ?? null;
   const e1 = role ? await c1.send(3, { str: String(role.id) }, 10000) : null;
   ck('顶号前置：连接 A 进角成功', e1 && e1.code === 0, 'code=' + e1?.code);
   if (role) {
+    const kb = await api('login', { accId: legacyAcc, pw: 'legacypw16a' });
+    const kickTicketB = String(kb.json?.ticket ?? '');
+    if (kickTicketB) tickets.push(kickTicketB);
     const c2 = client('kick-b');
     await c2.opened;
-    await c2.send(1, { accId: legacyAcc }, 6000);
+    await c2.send(1, ticketBody(legacyAcc, kickTicketB), 6000);
     await c2.send(3, { str: String(role.id) }, 10000);
     await sleep(900);
     const kicked = c1.allOf(36).some((r) => {
@@ -175,6 +240,17 @@ const NEW_PW = 'e2epw16a';
   ck('world.json 里没有明文密码', !raw.includes(NEW_PW) && !raw.includes('legacypw16a'), 'hasPlain=' + (raw.includes(NEW_PW) || raw.includes('legacypw16a')));
   ck('老账号迁移标记落盘', rec && w.accounts?.[legacyAcc]?.migratedFrom === 'legacy', 'migratedFrom=' + w.accounts?.[legacyAcc]?.migratedFrom);
   ck('新号角色已落盘', (w.players ?? []).some((p) => String(p.accountId) === NEW_ACC), 'players=' + (w.players ?? []).length);
+  ck('world.json 里没有票据（票据只在内存）', !tickets.some((t) => raw.includes(t)), 'tickets=' + tickets.length);
+  if (existsSync(SERVER_LOG)) {
+    const log = readFileSync(SERVER_LOG, 'utf8');
+    ck('server.log 里没有票据', !tickets.some((t) => log.includes(t)), 'log=' + SERVER_LOG);
+  } else {
+    ck('server.log 存在（票据不落日志断言前置）', false, 'missing ' + SERVER_LOG);
+  }
+  if (existsSync(TRAFFIC_LOG)) {
+    const traf = readFileSync(TRAFFIC_LOG, 'utf8');
+    ck('traffic.jsonl 里没有票据（抓包 payload 已脱敏）', !tickets.some((t) => traf.includes(t)), 'traffic=' + TRAFFIC_LOG);
+  }
 }
 
 let bad = 0;

@@ -3,7 +3,9 @@
 #
 # 前置（两个服务都要在跑）：
 #   HOT 服：PORT=9100 PROTO_DIR=hot PROTO_DROP_AUDIT=1 WORLD_FILE=server/data/world.json \
-#          TRAFFIC_LOG=/workspace/.tmp/<dir>/hot-traffic.jsonl
+#          ALLOW_TICKETLESS_LOGIN=1 TRAFFIC_LOG=/workspace/.tmp/<dir>/hot-traffic.jsonl
+#          （186 个探针直接发 C2S_1、不带票据；隔离实例用测试开关放行。线上 compose 显式 0，
+#            见 docker/docker-compose.yml 与 docs/login-account.md §2.3。）
 #   OLD 服：PORT=19100（默认表）WORLD_FILE=<独立副本> TRAFFIC_LOG=/workspace/.tmp/<dir>/old-traffic.jsonl
 #   ！TRAFFIC_LOG 必须指到 /workspace/.tmp/ 下：captures/*.jsonl 是覆盖率门禁的抓包夹具，
 #    探针流量一旦写进去，CAPTURED_C2S_HANDLED 会因我们自己的探针帧假红（第 220 轮实测）。

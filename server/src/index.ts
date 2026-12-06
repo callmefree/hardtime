@@ -651,6 +651,16 @@ if (legacyGuildsCleaned > 0) { world.save(); console.log(`GUILD SANITIZE legacy 
 savefixStartup(world, WORLDFILE);
 // r344 Batch 9G：ts() 下沉到 core/time.ts（blacksmith 的强化日志要用它，模块不得 import index.ts）。
 
+/** Batch 16B：把 C2S_1/C2S_35 的登录票据从抓包 payload 里抹掉（同长度替换成 *），红线：日志/抓包不得出现票据。 */
+function redactTicket(payload: Buffer, ticket: string): Buffer {
+  const needle = Buffer.from(ticket, 'utf8');
+  const at = payload.indexOf(needle);
+  if (at < 0) return payload;
+  const copy = Buffer.from(payload);
+  copy.fill(0x2a, at, at + needle.length);
+  return copy;
+}
+
 function record(kind: string, msgId: number, uuid: number, code: number | null, payload: Buffer, data: unknown) {
   if (TRAFFIC_OFF || !LOGFILE) return;
   appendFileSync(LOGFILE, JSON.stringify({
@@ -3062,11 +3072,17 @@ wss.on('connection', (ws, req) => {
     } catch (e) {
       ctx.log(`decode failed msg=${f.msgId}`, (e as Error).message);
     }
-    record('c2s', f.msgId, f.uuid, null, f.payload, data);
+    // Batch 16B：C2S_1/C2S_35 的 LoginAuthReq 第 2 字段是登录票据。日志与 traffic.jsonl 只留脱敏副本
+    //（data 打码 + payload 同长度替换），处理器拿到的 data 原样不动。
+    const ticketRaw = (f.msgId === 1 || f.msgId === 35) && data
+      ? String((data as Record<string, unknown>)['token'] ?? '')
+      : '';
+    const logData = ticketRaw && data ? { ...data, ['token']: '<redacted>' } : data;
+    record('c2s', f.msgId, f.uuid, null, ticketRaw ? redactTicket(f.payload, ticketRaw) : f.payload, logData);
     // heartbeats are noisy: log them compactly
     if (f.msgId !== 5) {
       ctx.log(`<- C2S_${f.msgId} ${reqName(f.msgId) ?? '??'} uuid=${f.uuid} bytes=${f.payload.length}`,
-        data ? JSON.stringify(data) : '');
+        logData ? JSON.stringify(logData) : '');
     }
 
     ctx.lastMsgId = f.msgId;

@@ -62,7 +62,7 @@
 | 方案 | 客户端改动 | 代价 |
 |---|---|---|
 | **新开 C2S 号（如 C2S_2001）** | 要在 `NetClient` 里加发送点 + 在 msgmap/proto 里加类型 | 协议表是官方 1.0.486 冻结数据（`proto/hot` 由官方包反解），加号要动覆盖率门禁基线（handlers 1065 / sends 1201），且 `check-proto-compat-full` 会红 |
-| **复用 C2S_1 的 `token` 字段** | 服务端 C2S_1 里判密码 | C2S_1 失败只能回 code，客户端 `LoginManager._onLoginRsp` 只认 -4/-8/-13/-15 几个固定文案；且注册是新语义，塞进登录帧很别扭 |
+| **复用 C2S_1 的 `token` 字段放密码**（16B 改放**票据**，见 §2.3） | 服务端 C2S_1 里判密码 | C2S_1 失败只能回 code，客户端 `LoginManager._onLoginRsp` 只认 -4/-8/-13/-15 几个固定文案；且注册是新语义，塞进登录帧很别扭 |
 | **HTTP（本批选的）** | 客户端本来就带 `HttpUtils.requestByPost`（`client-hot/HttpUtils.ts:102`），native 下 `XMLHttpRequest` 由 `jsb.XMLHttpRequest` 提供（`assets/jsb-adapter/web-adapter.js`） | 无 —— 与游戏/资源共用 9100 端口 |
 
 另一个决定性理由：**登录界面在 WS 建连之前**。`LoadingUI.onLoad` 才 `connect(ip)` 并 `loginPreCheck()`，
@@ -74,13 +74,37 @@
 与 `/remote_data`、`/remote_res` 同一个端口：
 
 ```
-POST /api/account/register  {accId, pw, pw2?}   -> {ok, code, msg, accId, legacyAdopted}
-POST /api/account/login     {accId, pw}         -> {ok, code, msg, accId, legacyAdopted, triesLeft?, lockLeftSec?}
+POST /api/account/register  {accId, pw, pw2?}   -> {ok, code, msg, accId, legacyAdopted, ticket?}
+POST /api/account/login     {accId, pw}         -> {ok, code, msg, accId, legacyAdopted, ticket?, triesLeft?, lockLeftSec?}
 GET  /api/account/ping                          -> {ok, code:'OK', msg:'pong'}
 ```
 
 业务失败一律 **HTTP 200**（客户端 `HttpUtils` 对非 200 走 `onerror` 分支，拿不到 body），
 成功与否只看 body 的 `ok` / `code`。body 上限 1KB。
+
+### 2.3 登录票据（Batch 16B，WS 登录必须验票）
+
+HTTP 成功（注册/登录）的 body 多一个 `ticket`：
+
+```json
+{ "ok": true, "code": "OK", "accId": "alice", "ticket": "<64 位 hex>" }
+```
+
+| 规则 | 实现 |
+|---|---|
+| 随机性 | `randomBytes(32).toString('hex')`（32 字节 → 64 位 hex） |
+| 存放 | **只在服务端进程内存**（`core/accounts.ts` 的 Map）；不落 `world.json`、不进日志/`traffic.jsonl` |
+| 绑定 | accId（他人票据 → `WRONG_ACC`） |
+| 时效 | 5 分钟（`TICKET_TTL_MS`） |
+| 一次性 | C2S_1 消费后置 `usedAt`，第二次 → `USED`；同一条连接重发 C2S_1 幂等放行 |
+| 客户端携带 | Patch L 把票据写回隐藏 `txtPar` 第 2 段；官方 `onEnterGame` 解析后写 `PlatformManager.token`，`NetClient.loginCheckReq` 原样带进 `C2S_1` 的 `LoginAuthReq.token`（field 2）。**NetClient 零改动** |
+| 服务端校验 | `modules/auth/index.ts` C2S_1：`accounts[accId]` 存在（已设密）→ `consumeLoginTicket`；失败回现有 `-4` 并 `ws.close(4001)`。未设密的老号不拦（首登设密） |
+| 重连 | C2S_35 也验票（否则可跳过 C2S_1）；登录成功后同一张票给 24h 重连窗口、滑动续期；未登录过的票仍 5 分钟 |
+| 测试开关 | `ALLOW_TICKETLESS_LOGIN=1` 仅隔离实例；线上 compose 显式 `"0"` |
+
+**为什么复用 C2S_1 现有字段而不是新开协议号**：`LoginAuthReq` 本来就有 field 2（客户端 `loginCheckReq` 一直在发
+`PlatformManager.token`，只是打包补丁里预填的是 `tok`）。复用它不动 proto/msgmap/覆盖率基线，
+客户端只需在 HTTP 成功后改写这个值。
 
 ## 3. 存档：world.json 顶层 `accounts`，不上 SQLite
 
@@ -144,17 +168,18 @@ rename 换名），再加一个数据库只增加部署面（备份/回滚/容�
 | 层 | 文件 | 覆盖 |
 |---|---|---|
 | 纯单测 | `test/unit/accounts.test.mjs`（17 项） | 格式、加盐哈希、注册、登录、锁定、按账号隔离、老号迁移、枚举 |
+| 票据纯单测 | `test/unit/login-ticket.test.mjs`（10 项） | 无票/错票/过期/复用/他人票据、32 字节随机、5 分钟票期、C2S_35 的 24h 重连窗口 |
 | 接口 e2e | `test/unit/account-api.test.mjs`（12 项） | 真起服 + 真 HTTP：注册/重复/不一致/格式/登录/不存在/老号首登/锁定/404/405/坏 JSON/资源代理不受影响/日志无明文 |
 | 客户端补丁 | `test/unit/login-ui.test.mjs`（8 项） | 从真 bundle 切出 `__ht*` 方法体，用假 `cc` 跑真逻辑：建 UI、拦非法输入、发对接口、显示服务端 msg、不自动选角 |
 | 主循环 | `tools/loops/scenarios/l13-register-login.mjs` | 注册→重复拒→错密拒→登录→C2S_1 空列表→建角→进 m1001→S2C_4→刷怪→存档对账→哈希落盘 |
-| 隔离端到端 | `tools/check-account-e2e.mjs` + `tools/run-account-e2e.sh`（27 项） | 上述全部 + 老号迁移角色不丢 + 顶号 S2C_36 |
+| 隔离端到端 | `tools/check-account-e2e.mjs` + `tools/run-account-e2e.sh`（39 项） | 上述全部 + 真 WS 验票（无票/错票/他人票/复用/老号设密后无票）+ 老号迁移角色不丢 + 顶号 S2C_36 + 票据不进日志/抓包/存档 |
 
 跑法：
 
 ```bash
-node --test test/unit/accounts.test.mjs test/unit/account-api.test.mjs test/unit/login-ui.test.mjs
-LOOPS_TMP=/workspace/.tmp/b16a/loops node tools/loops/run.mjs --only L13
-bash tools/run-account-e2e.sh          # 隔离端口 9357，产物在 /workspace/.tmp/b16a/acc-e2e/
+node --test test/unit/accounts.test.mjs test/unit/login-ticket.test.mjs test/unit/account-api.test.mjs test/unit/login-ui.test.mjs
+LOOPS_TMP=/workspace/.tmp/b16b/loops node tools/loops/run.mjs --only L13
+bash tools/run-account-e2e.sh          # 隔离端口 9357，产物在 /workspace/.tmp/b16b/acc-e2e/（脚本内 ALLOW_TICKETLESS_LOGIN=0，验真票）
 ```
 
 ## 7. 打包
@@ -169,6 +194,10 @@ python3 tools/release/build-apk-1b.py --no-auto-enter --account '' \
 `--no-auto-enter` 同时做两件事：不打 Patch J（自动点登录）、不打 Patch K（自动选第一个角色），
 Patch L 再把 `enterRoleDlg` 保持官方形态 —— 所以**登录后看到的是官方选角页**。
 
+Batch 16B 起 Patch L 还会在 HTTP 成功后把票据写回隐藏 `txtPar` 第 2 段（见 §2.3），
+所以**必须用本版重打的包**：16A 的包没有这段逻辑，连线上会收到 `S2C_1 -4`。
+本批产物在 `/workspace/.tmp/b16b/apk/hardtime-generic-{lan,public}.apk`，md5 见同目录 `MD5.txt`。
+
 `--no-login-ui` 可退回官方 loginTest 原样（排查用）。
 
 ## 8. 客户端依据（文件 + 行号）
@@ -178,7 +207,7 @@ Patch L 再把 `enterRoleDlg` 保持官方形态 —— 所以**登录后看到�
 | 登录界面是 `loginTest` 场景 | `client-hot/PreLoading.ts`：`h.isLocalTest()?p.enterScene(d.loginTest)`；`client-hot/NativeLogin.ts` `nativeInited()` 同款分支 |
 | 点登录后进 main 场景 | `client-hot/LoginTest.ts` `onEnterGame` 末尾 `h.isNative&&I.isLocalTest()?e.includes("192.168")?L.enterScene(v.main):L.enterScene(v.hot):L.enterScene(v.main)` |
 | 选角页由 `enterRoleDlg` 决定 | `client-hot/LoginManager.ts:102-106`：`l.selectedRoleList.length>0?showDlg(HomeEnterDlg):showDlg(CreateRolesDlg)` |
-| C2S_1 只带 accId | `client-hot/NetClient.ts` `loginCheckReq()`：`t.accId=j.accountId` |
+| C2S_1 带 accId + 票据 | `client-hot/NetClient.ts` `loginCheckReq()`：`t.accId=j.accountId`、`t.token=j.token`（field 2；Patch L 写回 `txtPar` 第 2 段后由官方 `onEnterGame` 填进 `PlatformManager`） |
 | 顶号是客户端自己断 | `client-hot/NetClient.ts` `netFun[S2C_36]`（it=2 时 `disconnect()`） |
 | HTTP 客户端能力 | `client-hot/HttpUtils.ts:102` `requestByPost`；native 的 `XMLHttpRequest` 来自 `assets/jsb-adapter/web-adapter.js`（`jsbWindow.XMLHttpRequest = jsb.XMLHttpRequest`） |
 | 引擎类都在 `cc` 上 | `assets/src/cocos-js/cc.js`：`t({Node:Cg,BaseNode:Cg})`、`t({EditBox:d0,EditBoxComponent:d0})`、`t({Sprite:Ux,SpriteComponent:Ux})`，并 `n.cc=r` |
@@ -191,11 +220,25 @@ Patch L 再把 `enterRoleDlg` 保持官方形态 —— 所以**登录后看到�
    界面上没有第二个框。加第三个 EditBox 需要再挪一次按钮/输入框布局，本批按「风格简单即可」先不加。
 2. **`svrList` 服务器列表没动**：本服单服，列表在 `loginTest` 里默认收起（`svrNode.active=false`），保持原样。
 3. **改密码/找回密码没做**：没有邮箱/手机绑定，忘了密码只能由管理员改 `world.json`。
-4. **WS 的 C2S_1 不做密码校验（重要，如实说明）**：密码校验只发生在 HTTP 那一层。
-   客户端拿到 ok 之后照旧发 `C2S_1{accId}`，服务端 `auth` 模块按 accId 找角色，**不看密码**。
-   这是「不改协议表」的直接代价：要真正堵住，得让 C2S_1 带一个登录票据（token）并由服务端校验，
-   但那要动冻结的 proto/msgmap（AGENTS.md §6）。当前定位是「内测小圈子、公网 IP 直连」，
-   能挡住「朋友之间互相登错号」，挡不住「知道账号名就能伪造 WS 帧」的攻击者。
-   上公网给陌生人玩之前必须先补票据。
+4. **WS 的 C2S_1 已补票据校验（Batch 16B）**：HTTP 注册/登录成功发一次性票据（32 字节随机、5 分钟、绑 accId），
+   客户端 Patch L 写回隐藏 `txtPar` 第 2 段，官方 `onEnterGame` 把它填进 `PlatformManager.token`，
+   `C2S_1` 原样带上；服务端对**已设密**的账号强制校验，失败回 `-4` 并关连接。C2S_35 重连同样验票
+   （登录后 24h 重连窗口）。未设密的老号仍可首登设密，这是有意的迁移口子。
+   **仍挡不住的**：票据本身是 bearer 凭证——能读到 HTTP 响应/链路的人可在 5 分钟内抢用一次；
+   彻底解决要上 TLS（下一条），本批不做。
 5. **HTTP 是明文**：与游戏 WS 一致（本服本来就是明文 ws），公网部署时密码在链路上是明文传输。
    要上 TLS 需要给 9100 加证书并改客户端 `wss://` 分支（`client-hot/MySocket.ts` 对域名形式才用 wss），本批不做。
+
+## 10. 公网入口 8817（Batch 16B 更正 16A 的误判）
+
+16A 的 `docs/playtest-5p.md` 写过「8817 没有服务在监听」，**这是错的**：
+
+- 8817 不是 fn36 本机监听的端口，而是**阿里云 frps（47.238.240.32）上的远端端口**；
+- fn36 宿主的 frpc（`~/.config/frpc-hardtime.toml`，`127.0.0.1:9100 → remotePort 8817`）负责转发，进程正在运行
+  （2026-12-06 实测 `pgrep -af frpc` 有 `frpc-hardtime.toml`；fn36 本机 `ss -lnt` 只有 9100，符合「本机不监听 8817」）；
+- 公网打不开的真实原因是**阿里云安全组未放行 TCP 8817**：从公网连 8817 是超时（不是 connection refused），
+  符合「安全组丢包」而不是「frps 没开」。需要用户在阿里云控制台给该实例加一条入方向规则（TCP 8817）。
+- 放行后的验收：`curl -s http://47.238.240.32:8817/remote_data/config.ver` 应回 `94730`；在此之前公网包打不开，
+  只能用局域网包。
+
+> 本仓库不改安全组、不读 frpc 配置里的密钥；这里只记录链路与待办。

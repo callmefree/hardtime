@@ -113,6 +113,18 @@ def build_methods(api_base):
         'const C=globalThis.cc||{};',
         'if(this.btnRegister&&C.Button){const b=this.btnRegister.getComponent(C.Button);if(b)b.interactable=!on}',
         '}',
+        # -- 票据（Batch 16B）：HTTP 成功后写回隐藏 txtPar 的第 2 段。官方 onEnterGame 本来就
+        #    解析「IP&token&PID&ServerID」并写进 PlatformManager.token，
+        #    NetClient.loginCheckReq 再原样带进 C2S_1 —— 所以 NetClient 零改动。
+        '__htTicket(r){',
+        'const t=String((r&&r.ticket)||"");',
+        'if(!t)return;',
+        'const p=String((this.txtPar&&this.txtPar.string)||"").split("&");',
+        'while(p.length<4)p.push("");',
+        'p[1]=t;',
+        'if(this.txtPar)this.txtPar.string=p.join("&");',
+        'console.log("[HTLOGIN] ticket ready len="+t.length)',
+        '}',
         # -- 注册：新账号 3-16 位字母数字；老账号（v01/v09/p1-p5）首登时设密 --
         '__htRegister(){',
         'const a=((this.txtAccount&&this.txtAccount.string)||"").trim();',
@@ -124,6 +136,7 @@ def build_methods(api_base):
         'this.__htPost("/api/account/register",{accId:a,pw:p,pw2:p},r=>{',
         'this.__htBusy(!1);',
         'if(!r.ok)return this.__htError(r.msg||"注册失败");',
+        'this.__htTicket(r);',
         'this.__htError(r.legacyAdopted?"老账号已设密，正在进入…":"注册成功，正在进入…");',
         'this.__htEnterOriginal(null)',
         '})',
@@ -138,6 +151,7 @@ def build_methods(api_base):
         'this.__htPost("/api/account/login",{accId:a,pw:p},r=>{',
         'this.__htBusy(!1);',
         'if(!r.ok)return this.__htError(r.msg||"登录失败");',
+        'this.__htTicket(r);',
         'this.__htEnterOriginal(null)',
         '})',
         '}',
