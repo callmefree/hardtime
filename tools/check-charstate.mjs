@@ -75,21 +75,53 @@ SUITE.set(50, () => {
 
 /* ---------------- 72 StrengthVerList ---------------- */
 SUITE.set(72, () => {
-  const T = m.csStrengthVerList({ playerId: 'p1', strengLvs: { '1:0': 5, '7:15': 600 } });
-  ck(72, '两个 verNum 条目（0/1）', T.list.length === 2 && T.list[0].verNum === 0 && T.list[1].verNum === 1);
-  ck(72, '每个 verNum 同时给 type 2 与 type 3（客户端 s.get(3) 不判空）',
-    T.list.every((v) => v.list.length === 2 && v.list[0].type === m.CS_STRENGTH_ADV && v.list[1].type === m.CS_STRENGTH_HERO));
-  const adv = T.list[0].list[0];
-  ck(72, 'zbStrengLvs 7 组 x 16 部位', adv.zbStrengLvs.length === 7 && adv.zbStrengLvs.every((g) => g.lvs.length === 16));
-  ck(72, '存档等级落 it2、部位落 it1（客户端按 it1 找部位）',
-    adv.zbStrengLvs[0].weidu === 1 && adv.zbStrengLvs[0].lvs[0].it1 === 0 && adv.zbStrengLvs[0].lvs[0].it2 === 5 && adv.zbStrengLvs[6].lvs[15].it2 === 600);
-  ck(72, 'type 3 是全 0 壳（服务端没有英雄强化账本，不编等级）', T.list[0].list[1].zbStrengLvs.every((g) => g.lvs.every((x) => x.it2 === 0)));
-  ck(72, 'playerId 填进每行（客户端按 selfId 取）', T.list.every((v) => v.list.every((i) => i.playerId === 'p1')));
+  // r378 Batch 19P：形状按官服 captures/official/20261124-s1 line 143 逐字段重写。
+  const EQUIPS = [
+    { tempId: 'F02000009', uuid: 'u9', currIndexX: 3, currIndexY: 9 },
+    { tempId: 'F02000005', uuid: 'u5', currIndexX: 3, currIndexY: 5 },
+    { tempId: 'F02000008', uuid: 'u8', currIndexX: 3, currIndexY: 8 },
+  ];
+  const T = m.csStrengthVerList({
+    playerId: 'p1', strengLvs: { '2:0': 5, '2:15': 600 }, equips: EQUIPS, usingEquipIndex: 3,
+    playerInfo: { playerMsg: { id: 'p1', chenghaoId: 'CHID0098' }, isLook: 1 },
+  });
+  ck(72, '4 组 = 每 (verNum,type) 单独成组（官服 v0t2/v1t2/v0t3/v1t3）',
+    T.list.length === 4 && T.list.map((v) => 'v' + v.verNum + 't' + v.list[0].type).join(',') === 'v0t2,v1t2,v0t3,v1t3');
+  ck(72, '每组内层 list 恒 1 条（官服同形）', T.list.every((v) => v.list.length === 1));
+  const [v0t2, , v0t3] = T.list.map((v) => v.list[0]);
+  ck(72, 'zbStrengLvs 只发 1 组 weidu=2（删掉旧的 weidu=1..7 七组）',
+    v0t2.zbStrengLvs.length === 1 && v0t2.zbStrengLvs[0].weidu === 2);
+  ck(72, 'zbStrengLvs 16 条、it1=部位（客户端 findSuitNum 读 [0].lvs 逐条数）',
+    v0t2.zbStrengLvs[0].lvs.length === 16 && v0t2.zbStrengLvs[0].lvs.every((x, i) => x.it1 === i));
+  ck(72, '存档 2:<部位> 的等级落进唯一 weidu=2 组（旧代码落 weidu=2 但 [0] 是 weidu=1 ⇒ 恒 0）',
+    v0t2.zbStrengLvs[0].lvs[0].it2 === 5 && v0t2.zbStrengLvs[0].lvs[15].it2 === 600);
+  ck(72, 'typeLvs 恒 1 组 weidu=2 / 16 条（旧代码完全没有 ⇒ isCheckTabOpen 抛 TypeError）',
+    [v0t2, v0t3].every((s) => (s.typeLvs || []).length === 1 && s.typeLvs[0].weidu === 2 && s.typeLvs[0].lvs.length === 16));
+  ck(72, 'typeLvs 带真实等级（四组内容相同，官服口径）',
+    T.list.every((v) => v.list[0].typeLvs[0].lvs[0].it2 === 5 && v.list[0].typeLvs[0].lvs[15].it2 === 600));
+  ck(72, 'zbStrengLvs 只有 (verNum=0,type=2) 带真实等级，其余三组全 0（官服实测）',
+    v0t2.zbStrengLvs[0].lvs[0].it2 === 5 &&
+    T.list.filter((v) => !(v.verNum === 0 && v.list[0].type === m.CS_STRENGTH_ADV))
+      .every((v) => v.list[0].zbStrengLvs.every((g) => g.lvs.every((x) => x.it2 === 0))));
+  ck(72, 'type=2 与 type=3 的 ItemsResp.items 都填已穿装备（旧代码 type3 恒空 ⇒ 英雄页 16 格全灰）',
+    T.list.every((v) => (v.list[0].ItemsResp.items || []).length === EQUIPS.length));
+  ck(72, 'ItemsResp.items 按 currIndexY 升序（官服 0,5,6,7,8,9,10,11 口径）',
+    v0t2.ItemsResp.items.map((e) => e.currIndexY).join(',') === '5,8,9');
+  ck(72, 'usingEquipIndex 下发真实已穿页（旧代码恒 0）',
+    T.list.every((v) => v.list[0].usingEquipIndex === 3));
+  ck(72, 'playerInfo 恒下发（客户端 selectJobCallBack 裸读 playerInfo.playerMsg.chenghaoId）',
+    T.list.every((v) => v.list[0].playerInfo && v.list[0].playerInfo.playerMsg.chenghaoId === 'CHID0098'));
+  ck(72, 'suitLv 恒 0（件数由客户端 findSuitNum 自己数）', T.list.every((v) => v.list[0].suitLv === 0));
+  ck(72, 'playerId 填进每行（客户端按 selfId 取）', T.list.every((v) => v.list[0].playerId === 'p1'));
   const empty = m.csStrengthVerList({ playerId: 'p1' });
-  ck(72, '无存档记录时仍是 7 x 16 全 0 骨架', empty.list[0].list[0].zbStrengLvs[0].lvs[1].it2 === 0);
+  ck(72, '无存档记录时 zbStrengLvs 仍是 1 组 weidu=2 / 16 条全 0 骨架',
+    empty.list[0].list[0].zbStrengLvs.length === 1 && empty.list[0].list[0].zbStrengLvs[0].weidu === 2 &&
+    empty.list[0].list[0].zbStrengLvs[0].lvs.length === 16 && empty.list[0].list[0].zbStrengLvs[0].lvs[1].it2 === 0);
   ck(72, 'playerId 为空抛错', throws(() => m.csStrengthVerList({ playerId: '' })));
   const oh = hot(72, T);
   ck(72, 'HOT 编码后 verNum 0 与等级都在（0 必须显式写键）', oh.list[0].verNum === 0 && oh.list[0].list[0].zbStrengLvs[0].lvs[0].it2 === 5);
+  ck(72, 'HOT 编码后 typeLvs 与 ItemsResp 不被丢（proto 字段名对得上）',
+    oh.list[0].list[0].typeLvs[0].lvs.length === 16 && oh.list[0].list[0].ItemsResp.items.length === EQUIPS.length);
   ck(72, 'OLD 表连 StrengthVerList message 都没有', MAP_OLD['72'] === undefined);
 });
 

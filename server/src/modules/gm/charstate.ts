@@ -281,8 +281,19 @@ export function csTeamFubenLog(str: unknown): { str: string } {
 
 /* ---------------- 72 StrengthVerList ---------------- */
 
-/** 装备强化的 7 个部位组（服务端 S2C_4/49 同口径，index.ts:591）。 */
-export const CS_STREN_WEIDUS = [1, 2, 3, 4, 5, 6, 7];
+/** 强化的「维度」：官服 S2C_72 只发 **1 组 weidu=2**。
+ *
+ * r378 Batch 19P（按 19N 诊断 P0-1）：客户端 `RoleQiangHuaView.findSuitNum` / `findSuitNumRed` /
+ * `PlayerData.setEquipStrengthLv` 全部**裸取第 0 组**（`zbStrengLvs[0].lvs` / `typeLvs[0].lvs`），
+ * 所以「第 0 组是哪个 weidu」直接决定界面对不对。
+ * 旧实现按 `CS_STREN_WEIDUS=[1..7]` 发 7 组，第 0 组是 weidu=1（恒全 0），而存档里的等级键是
+ * `2:<部位>`（StrenExpendLvData 的 weiDu 列去重后只有 2）⇒ 客户端读到的永远是 0 级、显示 (0/16)。
+ *
+ * 官服证据：`captures/official/20261124-s1` line 143（msgId=72, 16516B）实测
+ * `zbStrengLvs` 与 `typeLvs` **都只有 1 组 weidu=2、16 条**；6 个官方 run 全一致。
+ * 表口径：`StrenExpendLvData`/`StrenLvData`/`StrenPlaceData`/`StrenTaoZhuangData` 与 4 张 Hero 表
+ * 的 weiDu 列去重值 = ["2"]，**表里根本没有 weidu=1..7 这些维度**。 */
+export const CS_STREN_WEIDU = 2;
 export const CS_STREN_PARTS = 16;
 /** RoleQiangHuaView: advStrength=2（装备强化走 StrenExpendLvData）/ heroStrength=3（走 HeroStrenExpendLvData） */
 export const CS_STRENGTH_ADV = 2;
@@ -292,46 +303,85 @@ export const CS_STRENGTH_HERO = 3;
 export interface CsStrengthInput {
   playerId: string;
   strengLvs?: Record<string, number>;
+  /** 已穿装备的 ItemInfo 行（currIndexX=已穿页、currIndexY=槽位、itemsN=已穿件数）。 */
   equips?: Record<string, unknown>[];
+  /** 已穿页（2 冒险 / 3 挑战）→ StrengthInfo.usingEquipIndex。 */
+  usingEquipIndex?: number;
+  /** ViewPlayer 快照（官服每个 entry 恒下发，见下）。 */
+  playerInfo?: Record<string, unknown>;
 }
 
-function strenLevel(p: CsStrengthInput, weidu: number, part: number): number {
-  const v = p.strengLvs?.[String(weidu) + ':' + part];
+function strenLevel(p: CsStrengthInput, part: number): number {
+  const v = p.strengLvs?.[String(CS_STREN_WEIDU) + ':' + part];
   return v === undefined ? 0 : Math.max(0, intOf(v));
 }
 
-/** 第 189 轮 Batch-A2：72 一行 StrengthInfo 的 zbStrengLvs（7 组 x 16 部位，it1=部位、it2=等级）。
- * 客户端 RoleQiangHuaView/RedPointManager 读 a.zbStrengLvs[0].lvs（裸取 [0]），所以恒 7 行不为空。 */
-function strenGroups(p: CsStrengthInput | null): Record<string, unknown>[] {
-  return CS_STREN_WEIDUS.map((w) => ({
-    weidu: w,
-    lvs: Array.from({ length: CS_STREN_PARTS }, (_, i) => ({
-      it1: i,
-      it2: p ? strenLevel(p, w, i) : 0,
-    })),
+/** 16 条 Int2Msg（it1=部位、it2=等级）。 */
+function strenLvs(p: CsStrengthInput | null): Record<string, unknown>[] {
+  return Array.from({ length: CS_STREN_PARTS }, (_, i) => ({
+    it1: i,
+    it2: p ? strenLevel(p, i) : 0,
   }));
 }
 
-/** 第 189 轮 Batch-A2：72 StrengthVerList 强化等级总表。
- * 客户端 ChenyiManager.initStrengData 收到 t==0 时按 list[].verNum 建图、再按 list[].list 的 type 建内层图，
- * 之后 RoleQiangHuaView.findSuitNum 会 strengMap.get(version).get(type) —— 这一步不判空，
- * 所以「某个 verNum 只给 type 2 不给 type 3」会让客户端开英雄强化页直接 TypeError。
- * 本函数因此对每个 verNum 恒发两条：type 2 = 存档真实等级（strengLvs），
- * type 3 = 全 0 壳（服务端目前没有英雄强化账本，只能如实给 0，不能伪造等级）。
- * suitLv 交 0：套装的件数判定在客户端 findSuitNum 里自己按 lvs 数（StrenTaoZhuangData 阈值），
- * 服务端不去猜它的阈值口径；ItemsResp/playerInfo 客户端在这条路径上不读，故不下发。 */
+/** 1 组 LvMsg（weidu=2 + 16 条），官服 zbStrengLvs / typeLvs 同形。 */
+function strenGroups(p: CsStrengthInput | null): Record<string, unknown>[] {
+  return [{ weidu: CS_STREN_WEIDU, lvs: strenLvs(p) }];
+}
+
+/** 72 StrengthVerList 强化等级总表（形状对齐官服 20261124-s1 line 143）。
+ *
+ * 客户端 `ChenyiManager.initStrengData` 按 `verNum → type → playerId` 三层建图，
+ * 之后 `RoleQiangHuaView` / `PlayerData` 的读取路径**全都不判空**：
+ *   · `findSuitNum` / `findSuitNumRed` → `zbStrengLvs[0].lvs`
+ *   · `isCheckTabOpen` → `typeLvs[0].lvs.every(...)`
+ *   · `setEquipStrengthLv`（C2S_53 回包回调）→ `zbStrengLvs[0].lvs` 且 selfId+type==2 时写 `typeLvs[0].lvs`
+ *   · `updateEquipCell` → `curStrengthInfo.ItemsResp.items`
+ *   · `selectJobCallBack` → `curStrengthInfo.playerInfo.playerMsg.chenghaoId`
+ * 任一缺失就是 TypeError，回调中断（花费区/属性区停在占位 `00/000`、部位格不刷新）。
+ *
+ * 官服帧形（6 个 run 逐字段核对）：
+ *   · 每 (verNum, type) 单独成组，内层 list 恒 1 条 ⇒ 4 组：v0t2 / v1t2 / v0t3 / v1t3；
+ *   · `zbStrengLvs` **只有 (verNum=0, type=2) 带真实等级**，其余三组全 0；
+ *   · `typeLvs` **恒 1 组 weidu=2 / 16 条**，四组 entry 内容相同；
+ *   · `ItemsResp.items` **两 type、两 verNum 都填已穿装备**（itemsN=8 = 已穿件数）；
+ *   · `suitLv` 恒 0；`usingEquipIndex` = 已穿页；`playerInfo` 恒存在（isLook=1）。
+ * suitLv 交 0：套装件数由客户端 `findSuitNum` 自己按 lvs 数（StrenTaoZhuangData 阈值），服务端不猜它的口径。 */
 export function csStrengthVerList(p: CsStrengthInput, opts?: { verNums?: number[]; hero?: boolean }): { list: Record<string, unknown>[] } {
   const playerId = strOf(p && p.playerId).trim();
   if (!playerId) fail('72 playerId 为空');
   const verNums = opts && opts.verNums ? opts.verNums : [0, 1];
   const hero = !(opts && opts.hero === false);
-  const list = verNums.map((verNum) => {
-    const one: Record<string, unknown>[] = [
-      { type: CS_STRENGTH_ADV, playerId, zbStrengLvs: strenGroups(p), suitLv: 0, ItemsResp: { items: verNum === 0 ? (p.equips ?? []) : [] } },
-    ];
-    if (hero) one.push({ type: CS_STRENGTH_HERO, playerId, zbStrengLvs: strenGroups(null), suitLv: 0, ItemsResp: { items: [] } });
-    return { verNum: i32(verNum), list: one };
-  });
+  // 官服 ItemsResp.items 按槽位升序（官方样本 0,5,6,7,8,9,10,11）；客户端按 currIndexY 找件，
+  // 顺序不影响功能，但排序后与官服帧逐字段可比。
+  const items = (Array.isArray(p.equips) ? p.equips : [])
+    .slice()
+    .sort((a, b) => intOf(a.currIndexY) - intOf(b.currIndexY));
+  const usingEquipIndex = i32(p.usingEquipIndex ?? 0);
+  const playerInfo = p.playerInfo;
+  const entry = (verNum: number, type: number): Record<string, unknown> => {
+    // 官服口径：只有 (verNum=0, type=2) 带真实强化等级，其余三组 zbStrengLvs 全 0。
+    const real = verNum === 0 && type === CS_STRENGTH_ADV;
+    return {
+      type,
+      playerId,
+      zbStrengLvs: real ? strenGroups(p) : strenGroups(null),
+      suitLv: 0,
+      ItemsResp: { items },
+      usingEquipIndex,
+      ...(playerInfo ? { playerInfo } : {}),
+      typeLvs: strenGroups(p),
+    };
+  };
+  // 分组顺序照官服逐帧核对：**每个 (verNum, type) 单独成组、内层 list 恒 1 条**，
+  // 且 type 在外、verNum 在内（官方 6 个 run 的签名都是 `v0[t2] v1[t2] v0[t3] v1[t3]`）。
+  // 客户端 initStrengData 是「按 verNum 建外层图、按 type 建内层图」，两种排法功能等价，
+  // 但形状要与官服一致，方便回放门禁按签名比对。
+  const types = hero ? [CS_STRENGTH_ADV, CS_STRENGTH_HERO] : [CS_STRENGTH_ADV];
+  const list: Record<string, unknown>[] = [];
+  for (const type of types) {
+    for (const verNum of verNums) list.push({ verNum: i32(verNum), list: [entry(verNum, type)] });
+  }
   return { list };
 }
 

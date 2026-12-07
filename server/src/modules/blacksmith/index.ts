@@ -57,7 +57,7 @@ import {
 } from './huozhan.ts';
 import { mountActivate, mountUpgrade } from '../shared/mount/mountride.ts';
 import { loadMaJiuLv } from '../shared/mount/mounts.ts';
-import { equipUseBags, zhanliOf } from '../../core/playerview.ts';
+import { equipUseBags, viewPlayerOf, wornEquipBag, zhanliOf } from '../../core/playerview.ts';
 import { pushPlayerStyle } from '../../core/playerstyle.ts';
 import { applyExp, attrsOf } from '../../core/progress.ts';
 import {
@@ -133,12 +133,28 @@ function pushForgeEcho(ctx: Ctx, p: PlayerRecord, it: ItemRecord, uuid = 0): voi
     stren: strenBonus(p.strengLvs, equipUseBags(p)),
   }), uuid);
 }
-/** r314 Stage 3：StrengthVerList 载荷（72 请求回包与登录批共用，单一事实源）。 */
+/** r314 Stage 3：StrengthVerList 载荷（72 请求回包与登录批共用，单一事实源）。
+ *
+ * r378 Batch 19P（按 19N 诊断 P0-1）：补齐官服 20261124-s1 line 143 的四个字段。
+ *   ① `equips` 只取**已穿页**（`wornEquipBag`）—— 官服 ItemsResp.items 的 currIndexX 恒 = 已穿页、
+ *      currIndexY = 槽位、itemsN = 已穿件数（8）。旧实现把 bag2+bag3 两页都塞进来，件数会翻倍，
+ *      而英雄页格子按 `currIndexY === part` 找件，两页同槽位会互相遮蔽。
+ *   ② `usingEquipIndex` = 已穿页（官服实测 3，本服旧实现恒 0 ⇒ 英雄页背景图取错下标）。
+ *   ③ `playerInfo` = ViewPlayer 快照 —— 客户端 `selectJobCallBack` 裸读
+ *      `curStrengthInfo.playerInfo.playerMsg.chenghaoId`，缺了就是 TypeError（切英雄就崩）。
+ *   ④ typeLvs / 分组形状在 charstate.csStrengthVerList 里统一按官服给。 */
 function strengthVerPayload(p: PlayerRecord) {
-  const equips = p.items
-    .filter((it) => it.bag === 2 || it.bag === 3)
-    .map((it) => bagItemInfoOf(it, it.bag ?? 3, it.slot ?? 0, p.createdAt, { forList: true }));
-  return csStrengthVerList({ playerId: p.id, strengLvs: p.strengLvs, equips });
+  const bag = wornEquipBag(p);
+  const equips = (p.items ?? [])
+    .filter((it) => (it.bag ?? 0) === bag)
+    .map((it) => bagItemInfoOf(it, bag, it.slot ?? 0, p.createdAt, { forList: true }));
+  return csStrengthVerList({
+    playerId: p.id,
+    strengLvs: p.strengLvs,
+    equips,
+    usingEquipIndex: bag,
+    playerInfo: viewPlayerOf(p, { isLook: true }),
+  });
 }
 
 const handlers: Record<number, Handler> = {
