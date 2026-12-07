@@ -69,8 +69,16 @@ export function statsOf(lv: number) {
     maxHp: 114 + l * 62 + (LOW_HP_RAMP[l] ?? 0),
     maxMp: Math.max(1000, 50 + (l - 1) * 10),
     attack: 5,
-    /** 官服 lv16 maxAtk 90 − 武器实例 maxAtk 80 = 10（min 侧 58−53=5）。 */
-    attackMax: 10,
+    /** 官服 lv16 maxAtk 90 − 武器实例 maxAtk 80 = 10（min 侧 58−53=5）。
+     *
+     *  r369 Batch 19E（19B 根因④）：**低段**官服证据把常数 10 修正成随等级走 ——
+     *  20261206-0015-newbie-pal 的 lv7 圣骑士 S2C_3 是 1(minAtk)=46 / 3(maxAtk)=81，
+     *  同角色武器实例 41/76 ⇒ base = 5/5（旧实现恒 10 ⇒ maxAtk 高 5，19B §5.4/§6.2 的 46/86 vs 官服 46/81）。
+     *  两点拟合 floor(lv/2)+2：lv7 → 5、lv16 → 10，与两条官服样本逐位闭合。
+     *  **inferred**：n=2，无法排除职业差异（lv7 圣骑士 / lv16 法师）；要坐实需要「官服高等级圣骑士」
+     *  或「官服低等级法师」的 S2C_3。回放四样本走 statOverride 把总值钉在官服真值，不受本条影响。
+     */
+    attackMax: Math.floor(l / 2) + 2,
     defense: 81 + l * 5,
   };
 }

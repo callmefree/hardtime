@@ -12,6 +12,7 @@
  * 老角色不迁移（只在 create 时调用一次）。
  */
 import { configRows, cfgInt, cfgStr } from './configtable.ts';
+import { rollEquipInstance } from './equiprandom.ts';
 import type { PlayerRecord } from './store.ts';
 
 /** CreatePlayerData 的职业列后缀（列序 = vocation 1..10，与 EquipsData.needVocation/PiFuData.job 一致）。 */
@@ -100,7 +101,19 @@ export function applyCreatePlayer(p: PlayerRecord): { equips: number; skinId: st
   const plan = createPlayerPlan(Number(p.race) || 1, Number(p.sex) || 0, Number(p.vocation) || 1);
   p.items = (p.items ?? []).filter((it) => Number(it.bag) !== WORN_BAG);
   plan.equips.forEach((e, i) => {
-    p.items.push({ uuid: `new-${p.id}-${i}`, tempId: e.tempId, count: 1, bag: WORN_BAG, slot: e.slot });
+    const uuid = `new-${p.id}-${i}`;
+    // r369 Batch 19E（P0，19B 根因①）：创角装备必须与**掉落走同一个掷点器**（rollEquipInstance）。
+    //   官服证据（captures/official/20261206-0015-newbie-pal「与我相关」lv2 号）：创角自带的
+    //   F01000001 新兵大剑本身就有实例属性 minAttackVal=11 / maxAttackVal=21（itemLv=1）。
+    //   我方旧实现只写 tempId/bag/slot，而 EquipsData 里 random=1 的 4536 行 mainAttr_* **全空**
+    //   ⇒ 只能落 combatstat 的设计兜底 3~7 ⇒ 玩家把创角大剑换上，攻击反从 12~20 掉到 8~17（19B §1）。
+    //   等级口径：创角装备 itemLv=1（官服同模板 itemLv=1 的锚点就是 11/21）。
+    //   注意：这里**不**上调 combatstat 的兜底数字，也不改 equiprandom 的曲线 —— 只把「掷」这一步补上。
+    const rolled = rollEquipInstance(e.tempId, 1, uuid);
+    p.items.push({
+      uuid, tempId: e.tempId, count: 1, bag: WORN_BAG, slot: e.slot,
+      ...(rolled ? { itemLv: rolled.itemLv, random: rolled.random } : {}),
+    });
   });
   (p as PlayerRecord & { equipUse?: number }).equipUse = WORN_BAG;
   return { equips: plan.equips.length, skinId: plan.skinId };
