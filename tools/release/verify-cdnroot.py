@@ -30,6 +30,7 @@ import argparse
 import json
 import os
 import re
+import struct
 import sys
 from pathlib import Path
 
@@ -88,6 +89,31 @@ AUX_DIR_FLOORS = (
     ('spine/mapeffect', 3, 3),
     ('imgtranslate/zh', 60, 180),
 )
+
+# 19O：地图远端资源。地图资源有 5 类，全部按 MapConfig.resId 展开：
+#   1) config/<resId>.bin          —— 地图配置（MapBgLayer.initMap: downLoad('config/'+resId+'.bin')）。
+#      这个 bin 同时给出切片网格（imgW/imgH/tileW/tileH），是切片清单的唯一依据。
+#   2) map/<resId>/r<r>_c<c>.jpg  —— 地图切片（MapTile.render: 'map/'+mapRes+'/'+
+#      'r'+(row+1)+'_c'+(col+1)+ext），网格 = ceil(imgW/tileW) x ceil(imgH/tileH)。
+#      扩展名由 DownLoadManager.mapTextureExt 决定：微信/支付宝/抖音小游戏用 .astc，其余 .jpg。
+#   3) images/maps/<resId>.jpg    —— 小地图（DownLoadUtils.getSmallMapUrl）。
+#   4) images/maps/<resId>_m.jpg  —— 模糊地图（DownLoadUtils.getBlurMapUrl）。
+#   5) map/hexMapConfig/<id>.json —— 六角地图配置（HexGameManager.loadMapConfig）。
+# 19O 之前 map/ 目录只有日志点到的零星切片（575 个文件），门禁也不看地图切片，
+# 于是玩家走到未预热的格子必 404（v01 近 20 分钟 105 条 [RES] 404 offline）。
+MAP_TILE_EXTS = ('.jpg', '.astc')
+
+# 19O：地图资源里官方 CDN 本身就没有的（实测上游 404）：
+#   - config/1033.bin、config/a01.bin、config/b02.bin 这三个 resId 没有地图配置 bin；
+#   - a01/b02 走 hexMapConfig（不是 r*_c* 切片体系）；
+#   - images/maps/7002.jpg、images/maps/2012_m.jpg 上游 404。
+# 这些记在 MAP_UPSTREAM_MISSING，按「跳过 + 告警」处理，不判失败。
+MAP_UPSTREAM_MISSING = {
+    'config/1033.bin', 'config/a01.bin', 'config/b02.bin',
+    'images/maps/7002.jpg', 'images/maps/7002.astc',
+    'images/maps/7002_m.jpg', 'images/maps/7002_m.astc',
+    'images/maps/2012_m.jpg', 'images/maps/2012_m.astc',
+}
 
 
 def read_col(cfg_dir, table, column):
@@ -337,6 +363,171 @@ def check_effects(root, cfg_dir, ap, errs, warns):
             'aux_dirs': aux, 'spine_dirs': spine}
 
 
+def map_res_ids(cfg_dir):
+    """MapConfig.resId 的去重列表（地图远端资源的唯一来源）。"""
+    path = Path(cfg_dir) / 'MapConfig.txt'
+    if not path.is_file():
+        return []
+    out = []
+    seen = set()
+    with path.open(encoding='utf-8', errors='replace') as fh:
+        header = fh.readline().rstrip('\n').split(SEP)
+        if 'resId' not in header:
+            return []
+        idx = header.index('resId')
+        for line in fh:
+            parts = line.rstrip('\n').split(SEP)
+            if len(parts) <= idx:
+                continue
+            v = parts[idx].strip()
+            if not v or v in SKIP_CELLS or v in seen:
+                continue
+            seen.add(v)
+            out.append(v)
+    return out
+
+
+def parse_map_bin(data):
+    """解析 config/<resId>.bin 的头部，取出切片网格。
+
+    布局（client-hot/MapBgLayer.ts decodeData，小端）：
+      int16 ver, int32, u16 imgW, imgH, tileW, tileH, cellCols, cellRows
+    网格 = ceil(imgW/tileW) x ceil(imgH/tileH)（MapTile.colCount/rowCount）。
+    """
+    if len(data) < 18:
+        return None
+    ver = struct.unpack_from('<h', data, 0)[0]
+    if ver not in (6, 7, 8):
+        return None
+    img_w, img_h, tile_w, tile_h, _cell_cols, _cell_rows = struct.unpack_from('<6H', data, 6)
+    if not tile_w or not tile_h:
+        return None
+    return {'ver': ver, 'imgW': img_w, 'imgH': img_h,
+            'tileW': tile_w, 'tileH': tile_h,
+            'colCount': -(-img_w // tile_w), 'rowCount': -(-img_h // tile_h)}
+
+
+def check_maps(root, cfg_dir, ap, errs, warns):
+    """19O：地图配置 bin / 切片 / 小地图 / 模糊地图 / 六角地图配置覆盖率门禁。
+
+    切片期望值不能从表推（网格藏在 config/<resId>.bin 里），所以直接读快照里的 bin：
+    bin 在 -> 按网格枚举 r<r>_c<c>；bin 不在 -> 该地图整体缺失（硬门禁）。
+    """
+    res = Path(root) / 'remote_res'
+    resids = map_res_ids(cfg_dir)
+    if not resids:
+        errs.append('map coverage: 无可比对地图期望值（--cfg-dir=%s 的 MapConfig.txt 读不到 resId）' % cfg_dir)
+        return {'maps': 0, 'tiles_expected': 0, 'tiles_present': 0, 'tile_coverage': None,
+                'missing_sample': []}
+
+    tile_exp = tile_have = 0
+    tile_missing = []
+    bin_missing = []
+    no_astc_maps = []
+    grid_ok = 0
+    per_map = {}
+
+    for rid in resids:
+        bin_rel = 'config/%s.bin' % rid
+        bin_path = res / bin_rel
+        grid = None
+        if bin_path.is_file() and bin_path.stat().st_size > 0:
+            try:
+                grid = parse_map_bin(bin_path.read_bytes())
+            except Exception:
+                grid = None
+        if grid is None:
+            if bin_rel not in MAP_UPSTREAM_MISSING:
+                bin_missing.append(rid)
+                per_map[rid] = {'grid': None, 'expected': 0, 'present': 0, 'coverage': None}
+                continue
+            warns.append('map %s 无地图配置 bin（官方 CDN 同样 404，已跳过）' % rid)
+            continue
+        grid_ok += 1
+        exp = 0
+        have = 0
+        # .jpg 是原生端（Android/iOS/浏览器）的实际格式（mapTextureExt 默认 .jpg，
+        # 只有微信/支付宝/抖音小游戏才切 .astc），所以 .jpg 永远是硬期望值。
+        # .astc 上游并不齐全（实测 1030/1031/1032/11001 全图没有 .astc），
+        # 因此按「该地图只要有任意一张 .astc，就认为这张图应该有全套」判定：
+        # 全图 0 张 .astc -> 该图上游不提供，跳过（告警）；
+        # 有 .astc 但缺一部分 -> 真缺口，判失败。
+        astc_probe = any((res / ('map/%s/r%d_c1.astc' % (rid, r))).is_file()
+                         for r in range(1, min(grid['rowCount'], 3) + 1))
+        exts = ('.jpg',) if not astc_probe else ('.jpg', '.astc')
+        if not astc_probe:
+            no_astc_maps.append(rid)
+        for r in range(1, grid['rowCount'] + 1):
+            for c in range(1, grid['colCount'] + 1):
+                for ext in exts:
+                    rel = 'map/%s/r%d_c%d%s' % (rid, r, c, ext)
+                    exp += 1
+                    if (res / rel).is_file():
+                        have += 1
+                    elif len(tile_missing) < 40:
+                        tile_missing.append(rel)
+        tile_exp += exp
+        tile_have += have
+        per_map[rid] = {'grid': '%dx%d' % (grid['rowCount'], grid['colCount']),
+                        'expected': exp, 'present': have,
+                        'coverage': have / float(exp) if exp else 1.0}
+
+    if bin_missing:
+        errs.append('map 地图配置 bin 缺失 %d 个（示例 %s）——地图根本加载不出来' % (
+            len(bin_missing), ', '.join(sorted(bin_missing)[:5])))
+
+    tile_ratio = tile_have / float(tile_exp) if tile_exp else 1.0
+    if tile_ratio < ap.min_map_coverage:
+        errs.append('map 切片覆盖率 %.1f%% (%d/%d) < %.1f%%: 例 %s' % (
+            tile_ratio * 100, tile_have, tile_exp, ap.min_map_coverage * 100,
+            ', '.join(tile_missing[:5])))
+    for rid in no_astc_maps:
+        warns.append('map %s 上游没有 .astc 切片（官方 CDN 同样 404，已按 .jpg 口径校验）' % rid)
+
+    # 小地图 / 模糊地图：按 resId 展开，上游 404 的记在 MAP_UPSTREAM_MISSING 里跳过。
+    mm_exp = mm_have = 0
+    mm_missing = []
+    for rid in resids:
+        cands = ['images/maps/%s.jpg' % rid, 'images/maps/%s_m.jpg' % rid]
+        if any((res / c).is_file() for c in ('images/maps/%s.astc' % rid,
+                                             'images/maps/%s_m.astc' % rid)):
+            cands += ['images/maps/%s.astc' % rid, 'images/maps/%s_m.astc' % rid]
+        for rel in cands:
+            if rel in MAP_UPSTREAM_MISSING:
+                continue
+            mm_exp += 1
+            if (res / rel).is_file():
+                mm_have += 1
+            elif len(mm_missing) < 20:
+                mm_missing.append(rel)
+    mm_ratio = mm_have / float(mm_exp) if mm_exp else 1.0
+    if mm_ratio < ap.min_map_coverage:
+        errs.append('map 小地图/模糊地图覆盖率 %.1f%% (%d/%d) < %.1f%%: 例 %s' % (
+            mm_ratio * 100, mm_have, mm_exp, ap.min_map_coverage * 100,
+            ', '.join(mm_missing[:5])))
+
+    # 六角地图配置：只有 hex 地图的 resId 才有（上游实测只有 a01/b02）。
+    hex_exp = hex_have = 0
+    for rid in resids:
+        rel = 'map/hexMapConfig/%s.json' % rid
+        if rid not in ('a01', 'b02'):
+            continue
+        hex_exp += 1
+        if (res / rel).is_file():
+            hex_have += 1
+        else:
+            errs.append('map 六角地图配置缺失: %s' % rel)
+
+    return {'maps': len(resids), 'maps_with_grid': grid_ok, 'maps_missing_bin': sorted(bin_missing),
+            'maps_without_astc': sorted(no_astc_maps),
+            'tiles_expected': tile_exp, 'tiles_present': tile_have,
+            'tile_coverage': tile_ratio, 'tile_missing_sample': tile_missing[:20],
+            'minimap_expected': mm_exp, 'minimap_present': mm_have,
+            'minimap_coverage': mm_ratio, 'minimap_missing_sample': mm_missing[:10],
+            'hex_expected': hex_exp, 'hex_present': hex_have,
+            'per_map': per_map}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('--root', required=True)
@@ -355,6 +546,9 @@ def main() -> int:
     ap.add_argument('--min-sound-coverage', type=float, default=0.95,
                     help='表内音效（sound/*.mp3）覆盖率硬门禁')
     ap.add_argument('--no-effect-check', action='store_true')
+    ap.add_argument('--min-map-coverage', type=float, default=0.95,
+                    help='地图切片（map/<resId>/r*_c*.jpg|.astc）与小地图覆盖率硬门禁（19O）')
+    ap.add_argument('--no-map-check', action='store_true')
     ap.add_argument('--json', action='store_true')
     a = ap.parse_args()
 
@@ -430,9 +624,14 @@ def main() -> int:
     if not a.no_effect_check:
         effects = check_effects(root, cfg_dir, a, errs, warns)
 
+    maps = {'maps': 0, 'tiles_expected': 0, 'tiles_present': 0, 'tile_coverage': None,
+            'missing_sample': []}
+    if not a.no_map_check:
+        maps = check_maps(root, cfg_dir, a, errs, warns)
+
     info = {'root': str(root), 'ver': a.ver, 'map_keys': sorted(mapping), 'res_files': n,
             'res_bytes': total, 'zero': zero, 'cfg_dir': cfg_dir, 'icons': icons,
-            'effects': effects, 'errors': errs, 'warnings': warns}
+            'effects': effects, 'maps': maps, 'errors': errs, 'warnings': warns}
     if a.json:
         print(json.dumps(info, ensure_ascii=False))
     if errs:
@@ -449,8 +648,12 @@ def main() -> int:
         effects['effect_coverage'] * 100, effects['effect_present'], effects['effect_expected'],
         effects['sound_coverage'] * 100, effects['sound_present'], effects['sound_expected'])) \
         if effects['effect_expected'] else 'effect_coverage=skipped'
-    print('CDNROOT_OK ver=%s map=%d res_files=%d res_bytes=%.1fMB %s %s total=%.1fMB' % (
-        a.ver, len(mapping), n, total / 1e6, cov, eff,
+    mp = ('map_tile_coverage=%.1f%% (%d/%d) map_minimap_coverage=%.1f%% (%d/%d)' % (
+        maps['tile_coverage'] * 100, maps['tiles_present'], maps['tiles_expected'],
+        maps['minimap_coverage'] * 100, maps['minimap_present'], maps['minimap_expected'])) \
+        if maps['tiles_expected'] else 'map_tile_coverage=skipped'
+    print('CDNROOT_OK ver=%s map=%d res_files=%d res_bytes=%.1fMB %s %s %s total=%.1fMB' % (
+        a.ver, len(mapping), n, total / 1e6, cov, eff, mp,
         (total + sum(p.stat().st_size for p in (root / 'remote_data' / 'config').glob('*.bin'))) / 1e6))
     for w in warns:
         print(' ! ', w)

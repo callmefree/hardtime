@@ -15,7 +15,9 @@
 - prewarm-cdnroot.py   复制预热缓存并补齐 config 链 -> /workspace/.tmp/release-v01/cdnroot
 - verify-cdnroot.py    校验 config.ver / config.<ver>.json / 每个 hash.bin / remote_res 规模，
   以及表内图标（iconId）、技能特效（spine/effect 三件套）、音效（sound/*.mp3）、
-  spine 各子目录的覆盖率门禁（18C 起图标，19I 起特效/音效/spine）
+  spine 各子目录、地图资源（config/<resId>.bin、map/<resId>/r*_c*.jpg|.astc、
+  images/maps/<resId>.jpg|_m.jpg、map/hexMapConfig/<id>.json）的覆盖率门禁
+  （18C 起图标，19I 起特效/音效/spine，19O 起地图）
 - backup-world.sh      宿主侧 10 分钟轮转 24 份（compose 内另有等价 sidecar）
 - deploy-fn36.sh       prewarm + verify + 同步源码/cdnroot + docker compose up -d --build + 健康检查
 - ../../docker/Dockerfile、docker-compose.yml
@@ -24,8 +26,10 @@
     python3 tools/release/prewarm-cdnroot.py
     python3 tools/release/verify-cdnroot.py --root /workspace/.tmp/release-v01/cdnroot
 
-通过标志：`CDNROOT_OK ... iconId_coverage>=95% effect_coverage>=95% sound_coverage>=95%`
-（19I 线上实测：res_files=31395 / 929.6MB / iconId 97.8% / effect 99.4% / sound 100%）。
+通过标志：`CDNROOT_OK ... iconId_coverage>=95% effect_coverage>=95% sound_coverage>=95%
+map_tile_coverage>=95%`
+（19I 线上实测：res_files=31395 / 929.6MB / iconId 97.8% / effect 99.4% / sound 100%；
+19O 起再加 map_tile_coverage）。
 
 覆盖率门禁口径（19I）：硬门禁为 EquipsData+ItemData 的 iconId、SkillData/SkillEffectData/
 TrapData/BuffData/HuanhuaData 的特效字段（对应 spine/effect/<名>.json|.atlas|.png 三件套）、
@@ -33,7 +37,20 @@ SkillData/SkillEffectData/MapConfig/PoltData 的音效字段（sound/<名>.mp3�
 其余（skillicon/monsterhead/…、spine/monster|pifu|player|mounts|shenqi、spine/other、
 spine/mapeffect、imgtranslate/zh）按「<5% 判失败、<95% 只告警」兜底——官方 CDN 本身缺这部分。
 可用 `--min-icon-coverage/--min-effect-coverage/--min-sound-coverage/--min-aux-coverage` 调整，
-`--no-icon-check/--no-effect-check` 跳过。
+`--no-icon-check/--no-effect-check` 跳过。地图门禁用 `--min-map-coverage`（默认 0.95）、
+`--no-map-check` 跳过。
+
+地图门禁口径（19O）：
+- **切片期望值不能从表推**——网格藏在 `remote_res/config/<resId>.bin` 的头部
+  （int16 ver、int32、u16 imgW/imgH/tileW/tileH，小端），门禁直接读快照里的 bin，
+  按 `ceil(imgW/tileW) x ceil(imgH/tileH)` 枚举 `map/<resId>/r<r>_c<c>.{jpg,astc}`；
+- bin 缺失 = 地图根本加载不出来 → **判失败**（`config/1033.bin`、`config/a01.bin`、
+  `config/b02.bin` 这三个 resId 上游本身 404，记在 `MAP_UPSTREAM_MISSING` 里跳过+告警）；
+- 切片 / 小地图（`images/maps/<resId>.jpg`、`_m.jpg`）覆盖率 < 95% → **判失败**；
+- `map/hexMapConfig/<id>.json`（六角地图，当前只有 a01/b02）缺失 → **判失败**。
+
+`mapTextureExt` 由客户端平台决定（微信/支付宝/抖音小游戏用 `.astc`，其余 `.jpg`，
+见 `client-hot/DownLoadManager.ts`），所以 `.jpg` 与 `.astc` 两套都计入期望值。
 
 ## 2. 构建 APK
 局域网版（默认）：
