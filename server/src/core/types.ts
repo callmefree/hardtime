@@ -128,6 +128,14 @@ export interface Ctx {
   /** 第 260 轮：剧情 BOSS 的 S2C_1392（结局框）是否已推过。BOSS 的 respawnSec=0 会重生，
    *  不去重就会二次弹结局框；进/出 jq1001 时复位。 */
   plotOverPushed?: boolean;
+  /**
+   * 第 19X 轮（P0）：本连接已经拿到过「刷怪前预演」的 S2C_321（bossInfo 按配置合成、场景里还没有实体）。
+   * 存的是那张图的 mapId。spawnForMap 真实体就绪后据此补推一帧真实 321 并清空。
+   *
+   * 背景（/workspace/.tmp/19t/report.md §2）：客户端进本 +0.7s 就发 C2S_321，而刷怪在 +1.6s，
+   * 旧实现此时 list 为空 ⇒ **整帧不发** ⇒ 左侧「副本目标」栏永远 0 行；刷怪后也没有任何补推点。
+   */
+  bossInfoPending?: string;
   /** 第 282 轮：剧本战斗时间轴（见 plot.ts PLOT_SCRIPT）。玩家在剧情图里点「攻击」后才起跑。 */
   plotScript?: { startedAt: number; step: number; bossId: string };
   /** 本次进副本的时间戳（用于结算展示耗时） */

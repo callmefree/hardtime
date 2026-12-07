@@ -11,6 +11,7 @@ import { QUEST_VISIBLE_HALF, expandQuestClusters, parseKillDocmd, questClustersF
 import { CellClaims, beyondLeash, chaseCell, holdCell, patrolDelayMs, patrolStep, pickFreeCell } from './core/monster-move.ts';
 import { focusStillLive, hostileAllowed } from './core/hostile-cap.ts';
 import { OFFICIAL_AOI_RADIUS, OFFICIAL_POINTS, OFFICIAL_RESPAWN_SEC, OFFICIAL_SPAWNS } from './core/spawn-official.ts';
+import { dungeonBossPoints } from './core/dungeon-spawn.ts';
 import { registerGm } from './modules/gm/index.ts';
 import { registerSocial } from './modules/social/index.ts';
 import { registerMisc } from './modules/misc/index.ts';
@@ -24,7 +25,7 @@ import { registerActivity, pushHgReady } from './modules/activity/index.ts';
 import { registerTask, acceptTaskCore, autoAcceptMainlineTasks } from './modules/task/index.ts';
 import { registerFubenRoom, broadcastRoom, copyViewOptsOf, fbAllocBattleKey, fbAllocStateFresh, fbPlayerOf, maybeLaunchRoom, roomPushId } from './modules/fuben_room/index.ts';
 import { bossListFromBossTable, bossListOf } from './modules/fuben_room/fubenconfig.ts';
-import { registerCombatScene, aoiEnabledFor, aoiRingPos, clearGuaJiInfo, clearGuaJiStop, guaJiInfoBody, monsterMsg, onMonsterDead, plotPushOnHp, pushProgressTasks } from './modules/combat_scene/index.ts';
+import { registerCombatScene, aoiEnabledFor, aoiRingPos, clearGuaJiInfo, clearGuaJiStop, guaJiInfoBody, monsterMsg, onMonsterDead, plotPushOnHp, pushProgressTasks, resyncBossInfoIfPending } from './modules/combat_scene/index.ts';
 import { registerAuth, clearLoginTimers, socialBroadcastOnline } from './modules/auth/index.ts';
 import { registerLoginBatch, loginBatch } from './modules/shared/auth/loginbatch.ts';
 import { broadcastCopyView, broadcastCopyViewAt, isCopyMap, leaveRoomInstanceOnExit, registerCopyView } from './modules/shared/fuben/copyview.ts';
@@ -222,7 +223,6 @@ import { rpBody } from './modules/activity/redpoint.ts';
 // 第 193 轮：声望（MonsterData.shengWang 击杀掉落 + ShengWangData 等级阈值；登录 shengWangLv / S2C_225）
 import { swAdd, swApplyKill, swPointsOf, swReset, swRows } from './modules/gm/shengwang.ts';
 // 第 194 轮 M1-a：31 陷阱台账 / 120 技能 CD 台账 / 429 猎人补给横幅
-import { tpAdd, tpList } from './modules/combat_scene/trappush.ts';
 import { scOnCast, scRemaining, scReset, scSet } from './modules/skill_talent/skillcd.ts';
 import { htBanner } from './modules/activity/hunter.ts';
 // 第 169 轮：战团 ZhanTuan 族（1561 角色列表 / 1562 卡片加成 / 1563 领卡 / 1564 机器人任务 / 1565 领任务）
@@ -2481,6 +2481,10 @@ function leaveScene(ctx: Ctx): void {
   const sc = ctx.scene;
   if (!sc) return;
   sc.peers.delete(ctx);
+  //   （圣焰等）。定时器挂模块级注册表而不是 scene.timers（19J 教训），所以清理责任在这里。
+  {
+    const pid0 = String(ctx.player?.id ?? '');
+  }
   // 清掉指向该玩家的仇恨，避免怪继续追一个已离场的人
   const pid = String(ctx.player?.id ?? '');
   if (pid) {
@@ -2695,18 +2699,26 @@ function spawnForMap(ctx: Ctx) {
       ctx.log('GUILD BOSS SPAWN SKIP ' + String(p.mapId) + ' reason=' + gate.reason);
     }
   }
+  // 第 19X 轮（P0）：副本图 boss 落点改为「官方点位优先，旧自动摆位兜底」。
+  //   触发条件保持旧的 `!pts.length`：spawns.json 已配点位的图（f1001/f1002）继续按配表刷，
+  //   本批**不**覆盖它们 —— f1001 的 spawns.json 是 3 只鼠人（Mb1001003/4），coop_fuben 门禁
+  //   （13 条 e2e，含「B 击杀最后一只怪后双方均收到 S2C_202」「B 掉线不卡死 A」）就建立在这批
+  //   小怪上；改成 4 只高血量 boss 会让那两条判据超时变红（实测 11/13）。
+  //   有官方点位但没配 spawns.json 的图（f1012 等 15 张）才走下面的官方点位分支。
   if (!pts.length && (isCopyMap(String(p.mapId)) || fwIsTeamMap(String(p.mapId)))) {
-    // 副本没手工配刷怪点时，用 FubenConfig 的首领列表按行列自动摆位
-    const def = getMap(String(p.mapId));
-    const bosses = bossListOf(String(p.mapId));
-    const bx = def?.x ?? 20;
-    const by = def?.y ?? 20;
-    pts = bosses.map((tId, i) => ({
-      tId,
-      x: bx + (i % 3) * 3,
-      y: by - 3 - Math.floor(i / 3) * 3,
-      respawnSec: 0,
+    // 19X（P0）：官方点位优先、旧自动摆位兜底，详见 core/dungeon-spawn.ts 文件头。
+    //   旧实现只用 MapConfig.inPoints 按 3 格行列铺开（f1012 全落入口 94,11 一带）。
+    const mid0 = String(p.mapId);
+    const bosses = bossListOf(mid0);
+    const placed = dungeonBossPoints(mid0, bosses, OFFICIAL_POINTS[mid0]);
+    pts = placed.map((b) => ({
+      tId: b.tId, x: b.x, y: b.y, respawnSec: 0,
     }));
+    if (pts.length) {
+      const off = placed.filter((b) => b.src === 'official').length;
+      ctx.log('COPY BOSS PLACEMENT ' + mid0 + ' n=' + pts.length + ' official=' + off + '/' + pts.length
+        + ' pts=' + pts.map((q) => q.tId + '@' + q.x + ',' + q.y).join(';'));
+    }
   }
   // r292：官方刷怪表（官服抓包 S2C_17 提取，tools/extract-official-spawns.mjs 生成）。
   //   instances[mapId] = [{id,tId,x,y,obs}]——官服真实例：怪 id 用官服原值（M787388 等），
@@ -2861,6 +2873,14 @@ function spawnForMap(ctx: Ctx) {
     ctx.send(1503, { str: gateId }, 0, 0);
     ctx.log('GATE 1503 ' + String(p.mapId) + ' id=' + gateId);
   }
+  // 第 19X 轮（P0）：补推 S2C_321。
+  //   客户端进本 +0.7s 就发 C2S_321（早于本函数的 1600ms 定时器），那一帧只能按配置预演；
+  //   真怪此刻才进场景。19T 实证：刷怪后**没有任何补推点**（全仓 send(321) 只此一处），
+  //   于是「副本目标」列表里的坐标/血量永远停在预演值，boss 死了也不会变灰。
+  //   这里对「已请求过 321 且当时没有实体」的连接补一帧真实值（bossInfo 来自 ctx.monsters，
+  //   字段与 FubenView.renderItem / updateBossDieInfo 读的完全一致）。只补一次，补完清标记。
+  //   实现在 combat_scene 模块内（resyncBossInfoIfPending），与 321 handler 共用同一份帧形。
+  resyncBossInfoIfPending(ctx, String(p.mapId));
 }
 
 /** 复活：回满血蓝 + net_dead=0。客户端 ReliveBianQiangDlg 靠 S2C_22 回调关面板，

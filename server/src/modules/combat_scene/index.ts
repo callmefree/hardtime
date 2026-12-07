@@ -134,10 +134,10 @@ import { zhanliOf } from '../../core/playerview.ts';
 import { rollDrops } from '../../core/drops.ts';
 import { strenBonus } from '../shared/equip/strengthen.ts';
 import { OFFICIAL_POINTS, OFFICIAL_SPAWNS } from '../../core/spawn-official.ts';
+import { dungeonBossPoints, dungeonMonsterId } from '../../core/dungeon-spawn.ts';
 import { scOnCast } from '../skill_talent/skillcd.ts';
 import { ssBossRefresh, ssGuaJiLog, ssGuaJiStatistics } from '../shared/social/socialstate.ts';
 import { gateSpawn, isGateCollect } from '../tbc/tbcgate.ts';
-import { tpAdd } from './trappush.ts';
 import { skillMpCost } from './skillmp.ts';
 import {
   tgClaim,
@@ -634,6 +634,11 @@ function onMonsterDead(ctx: Ctx, id: string) {
   // 副本：清光当前地图所有怪就结算
   maybeFubenClear(ctx);
   // r321 Stage 2：副本 / 团本图内怪物一经击杀不重生（含 spawns.json 配了 respawnSec 的 f1001），并同步视野击杀计数。
+  // 第 19X 轮（P0）：boss 死亡后按客户端读法更新「副本目标」状态 —— 重推一帧 S2C_321，bossInfo
+  //   带上死亡 boss 且 death=1。客户端 `FubenView.updateBossDieInfo` 用 `every(death==1)` 判通关
+  //   横幅、`renderItem` 用 `e.death` 把行置灰；S2C_323 只喂 `bossInfoData` 的首杀红点，不参与列表
+  //   渲染（19T §2 已证）。只对「本图 boss」推：FubenConfig.boss 里没有的杂兵死亡不刷列表。
+  if ((isCopyMap(dmjMap) || fwIsTeamMap(dmjMap)) && bossListOf(dmjMap).includes(m.tId)) pushBossInfo(ctx, dmjMap);
   if (isCopyMap(dmjMap) || fwIsTeamMap(dmjMap)) {
     broadcastCopyView(ctx);
     return;
@@ -743,6 +748,82 @@ function onMonsterDead(ctx: Ctx, id: string) {
     }
   }, Math.max(200, Math.round(((m.respawnSec ?? 8) * 1000) / TIME_SCALE)));
   if (ctx.scene) sceneAddTimer(ctx.scene, respawnTimer);
+}
+
+/**
+ * 第 19X 轮（P0）：S2C_321 的「刷怪前预演」列表 —— 场景里还没有实体时按配置合成 bossInfo。
+ *
+ * 为什么需要：客户端 `FubenView.refresh()`（进副本后立刻）先发 `C2S_323`+`C2S_321`，而服务端刷怪在
+ * `enterMapAt` 的 1600ms 定时器里 ⇒ 321 到得比怪早 0.7s（v01 实测 11:32:28.566 vs 11:32:29.298）。
+ * 旧实现此时只查 `SPAWNS`（spawns.json 只有 f1001/f1002 两个 f 键）⇒ f1012 产出 0 行 ⇒ 整帧早退不发 ⇒
+ * 左侧「副本目标」栏永远 0 行（19T §2）。
+ *
+ * 合成规则：
+ *  · 坐标/顺序取 `dungeonBossPoints`（官方点位优先，缺的才落旧兜底）—— 与 spawnForMap 同源；
+ *  · id 取 `dungeonMonsterId`（`M${300000 + 序号}`）—— 与 spawnForMap 的实体 id 逐字相同，
+ *    刷怪后客户端按 id 原地更新，不会出现两套实体；
+ *  · 血量取 MonsterData.maxHp、lv 取 MonsterData.lv、death=0。
+ * 客户端渲染依据：`FubenView.renderItem` 只读 `MonsterData[e.tId].name`/`monsteHead` 与 `e.death`，
+ *  `updateBossDieInfo(bossInfo)` 用 `every(death==1)` 判通关横幅 —— 字段就这些，无需自造。
+ */
+function dungeonBossInfoPreview(mapId: string): ReturnType<typeof monsterMsg>[] {
+  const mid = String(mapId ?? '');
+  const fromTable = SPAWNS[mid] ?? [];
+  if (fromTable.length) {
+    return fromTable.map((s, i) => {
+      const def = getMonster(s.tId);
+      return monsterMsg({
+        id: `${s.tId}-p${i}`, tId: s.tId, lv: def?.lv ?? 1,
+        hp: def?.maxHp ?? 30, maxHp: def?.maxHp ?? 30, x: s.x, y: s.y, dead: false,
+      } as MonsterState);
+    });
+  }
+  // 副本图：FubenConfig.boss 是客户端「副本目标」列表的唯一真源（FubenBossConfig 同 id）。
+  const bosses = bossListOf(mid);
+  if (!bosses.length) return [];
+  return dungeonBossPoints(mid, bosses, OFFICIAL_POINTS[mid]).map((b, i) => {
+    const def = getMonster(b.tId);
+    const id = dungeonMonsterId(b.tId, i);
+    return monsterMsg({
+      id, tId: b.tId, lv: def?.lv ?? 1,
+      hp: def?.maxHp ?? 30, maxHp: def?.maxHp ?? 30, x: b.x, y: b.y, dead: false,
+    } as MonsterState);
+  });
+}
+
+/**
+ * 第 19X 轮（P0）：向本连接重推一帧 S2C_321「副本目标」状态。
+ *
+ * 与 321 handler 共用同一份 monsterMsg 形状，唯一差别是**已死的 boss 也带上并标 death=1**
+ * （handler 里对活怪列表也用同一个 monsterMsg 调用，只是 death 取 m.dead）。
+ * 触发点：boss 被击杀后（onMonsterDead 的副本分支）。客户端侧消费点：
+ *  · `FubenView.updateBossDieInfo(bossInfo)` → `every(death==1)` 才亮通关横幅；
+ *  · `FubenView.renderItem` → `getChild(t,'die').active = 1==e.death`（置灰 + 隐藏「前往」）。
+ */
+function pushBossInfo(ctx: Ctx, mapId: string): void {
+  const list = [...ctx.monsters.values()].map((m) => monsterMsg(m, false, m.dead ? 1 : 0));
+  if (!list.length) return;
+  ctx.send(321, { bossInfo: list, leftime: '600000', boxCount: 1 }, 0, 0);
+  ctx.log('COPY MAP MONSTER BOSSDEAD ' + mapId + ' n=' + list.length
+    + ' dead=' + list.filter((m) => Number(m.death) === 1).length);
+}
+
+/**
+ * 第 19X 轮（P0）：刷怪完成后补推 S2C_321。
+ *
+ * 触发条件：本连接请求过 321 且当时场景里还没有实体（`ctx.bossInfoPending === mapId`）。
+ * 补推一次即清标记（`spawnForMap` 一次进图会触发 2~3 次，不能重复刷帧）。
+ * 返回是否真的补推了 —— 便于单测/日志断言。
+ */
+function resyncBossInfoIfPending(ctx: Ctx, mapId: string): boolean {
+  if (ctx.bossInfoPending !== String(mapId)) return false;
+  const live = [...ctx.monsters.values()].filter((m) => !m.dead);
+  if (!live.length) return false;
+  const list = [...ctx.monsters.values()].map((m) => monsterMsg(m, false, m.dead ? 1 : 0));
+  ctx.send(321, { bossInfo: list, leftime: '600000', boxCount: 1 }, 0, 0);
+  ctx.bossInfoPending = undefined;
+  ctx.log('COPY MAP MONSTER RESYNC ' + String(mapId) + ' n=' + list.length);
+  return true;
 }
 
 /** 第 266 轮：这张图是否走 AOI 环形刷怪（只有配了怪表的野外图）。 */
@@ -961,8 +1042,13 @@ function pvpCombatPreview(p: PlayerRecord, targetId: string): Record<string, unk
   return clCombatLogListOf(log, { resolve: (id: string) => world.byId(id) });
 }
 
-/** 组装一条 S2C_17 用的 MonsterMsg */
-function monsterMsg(m: MonsterState, officialMap = false) {
+/**
+ * 组装一条 S2C_17 用的 MonsterMsg。
+ * 第 19X 轮：新增 `deathOverride` —— S2C_321 的「副本目标」列表要把已死的 boss 也带上并标 death=1
+ * （客户端 `updateBossDieInfo` 用 `every(death==1)` 判通关横幅、`renderItem` 用 `e.death` 置灰）。
+ * 不传时与旧行为逐字一致（恒 0）。
+ */
+function monsterMsg(m: MonsterState, officialMap = false, deathOverride?: number) {
   return {
     id: m.id,
     tId: m.tId,
@@ -973,7 +1059,7 @@ function monsterMsg(m: MonsterState, officialMap = false) {
     // r301：官方实例图按官服实测 25（MonsterData.moveSpeed 0.25×100，官服 17 帧 32/32 样本全 25）。
     moveSpeed: officialMap ? MONSTER_SPEED_WIRE_OFFICIAL : MONSTER_SPEED_WIRE,
     lv: m.lv,
-    death: 0,
+    death: deathOverride === undefined ? 0 : deathOverride,
     // r309 官服 S2C_17 逐字段实测（20261124-s1 全部 32 个 monsterMsg 样本）：
     //   canRelive=1（不是 0）、group='3'、reliveTime=0、maxMp=maxHp、currMp=0、curEnergy=maxEnergy=0。
     //   我方此前 canRelive=0/group=''/maxMp=0 三处与官服不同；energy 官服本身就是 0（MonsterData.energy 列
@@ -1564,21 +1650,28 @@ const handlers: Record<number, Handler> = {
   // strValue<=0 → 显示「无加成」，否则把两个数格式化成「加成 xx%」。strValue 必须是字符串数字。
   321: (d, ctx, uuid) => {
     const mapId = String(d?.str ?? ctx.player?.mapId ?? '');
-    let list = [...ctx.monsters.values()].filter((m) => !m.dead).map(monsterMsg);
+    // 第 19X 轮（P0）：**死掉的 boss 也要进列表**，并把 death 置 1。
+    //   旧实现 `.filter((m) => !m.dead)` 把已死的剔掉 —— 客户端 `updateBossDieInfo` 用
+    //   `bossInfo.every(death==1)` 判「通关横幅」，剔掉后列表长度会缩、`every` 永远不成立；
+    //   `renderItem` 也是按行读 `e.death` 决定置灰（die 节点 active=1==e.death）。
+    //   官方表里「副本目标」是 FubenConfig.boss 的固定条目集合，击杀只改状态、不删行。
+    //   19T §2 已证：客户端只认 S2C_321 的 bossInfo，S2C_323(MapBossInfo) 只喂 bossInfoData 首杀红点。
+    const alive = [...ctx.monsters.values()];
+    let list = alive.map((m) => monsterMsg(m, false, m.dead ? 1 : 0));
     if (!list.length) {
-      // 客户端进副本后立刻要 321，但刷怪是 1.5 s 后才做 → 没实例时按刷怪表临时造一份
-      const pts = SPAWNS[mapId] ?? [];
-      list = pts.map((s, i) => {
-        const def = getMonster(s.tId);
-        return monsterMsg({
-          id: `${s.tId}-p${i}`, tId: s.tId, lv: def?.lv ?? 1,
-          hp: def?.maxHp ?? 30, maxHp: def?.maxHp ?? 30, x: s.x, y: s.y, dead: false,
-        } as MonsterState);
-      });
+      // 客户端进副本后立刻要 321，但刷怪是 1.5 s 后才做 → 没实例时按配置预演一份。
+      // 19T 实证：旧兜底只查 SPAWNS，而 spawns.json 只有 f1001/f1002 两个 f 键 ⇒ f1012 这类图
+      //   产出 0 行 ⇒ 早退把**整帧丢弃** ⇒ 客户端 bossList 永远 0 行（「副本目标」栏空）。
+      //   兜底顺序：spawns.json → 副本 boss 配置（FubenConfig.boss + 官方点位/旧兜底坐标）。
+      //   id 用与 spawnForMap 完全相同的规则（dungeonMonsterId），刷怪后真实体同 id ⇒ 客户端原地更新。
+      list = dungeonBossInfoPreview(mapId);
     }
     if (list.length === 0) { ctx.log(`321 skip: ${mapId} 没有刷怪配置`); return; }
     ctx.send(321, { bossInfo: list, leftime: '600000', boxCount: 1 }, 0, uuid);
-    ctx.log(`COPY MAP MONSTER ${mapId} n=${list.length}`);
+    // 场景里此刻还没有实体 ⇒ 记一笔，spawnForMap 刷出真怪后补推真实 321（客户端 sendMsg 无回调，
+    // 服务端只能自己记）。已有实体时这一帧就是真值，清掉待补标记。
+    ctx.bossInfoPending = alive.length ? undefined : mapId;
+    ctx.log(`COPY MAP MONSTER ${mapId} n=${list.length} dead=${list.filter((m) => Number(m.death) === 1).length}`);
   },
   // 7 / 23 / 182：没有配对响应类型，仅记录（客户端发了不等回包）
   404: (_d, ctx, uuid) => {
@@ -2525,4 +2618,4 @@ export function registerCombatScene(deps: CombatSceneDeps): void {
 export { clearGuaJiInfo, clearGuaJiStop, guaJiInfoBody };
 
 // P5-4 S6：index 仍需调用（玩家 Tick 的 AOI 补怪 / 剧情血线），文件末尾 export 保持声明行逐字不变。
-export { aoiEnabledFor, aoiRingPos, monsterMsg, onMonsterDead, plotPushOnHp, pushProgressTasks };
+export { aoiEnabledFor, aoiRingPos, monsterMsg, onMonsterDead, plotPushOnHp, pushProgressTasks, resyncBossInfoIfPending };
