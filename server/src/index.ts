@@ -11,6 +11,7 @@ import { QUEST_VISIBLE_HALF, expandQuestClusters, parseKillDocmd, questClustersF
 import { CellClaims, beyondLeash, chaseCell, holdCell, patrolDelayMs, patrolStep, pickFreeCell } from './core/monster-move.ts';
 import { focusStillLive, hostileAllowed } from './core/hostile-cap.ts';
 import { OFFICIAL_AOI_RADIUS, OFFICIAL_POINTS, OFFICIAL_RESPAWN_SEC, OFFICIAL_SPAWNS } from './core/spawn-official.ts';
+import { dedupeInstanceSpawns, dedupePointSpawns, pointCountFor } from './core/monster-class.ts';
 import { dungeonBossPoints } from './core/dungeon-spawn.ts';
 import { registerGm } from './modules/gm/index.ts';
 import { registerSocial } from './modules/social/index.ts';
@@ -2068,6 +2069,8 @@ function questClusterPoints(
   if (!clusters.length) return [];
   const raw = expandQuestClusters(clusters, {
     pack: OFFICIAL_PACK, clearance: clear, spawnX: sx, spawnY: sy, respawnSec: OFFICIAL_RESPAWN_SEC,
+    // r383 Batch 20B：任务目标是 boss/精英/悬赏时也只补 1 只（18U 一律 5 只 ⇒「补一簇 boss」）。
+    countOf: (tid) => pointCountFor(tid, OFFICIAL_PACK),
   });
   const claims = new CellClaims();
   const scope = 'quest-cluster:' + mapId;
@@ -2133,6 +2136,8 @@ function ensureQuestTargets(ctx: Ctx): number {
     for (const mm of ctx.monsters.values()) claims.claim(scope, mm.x, mm.y, mm.id);
     const pack = expandOfficialPack(need.map((tid) => ({ tId: tid, x, y })), {
       pack: OFFICIAL_PACK, respawnSec: OFFICIAL_RESPAWN_SEC,
+      // r383 Batch 20B：任务兜底补怪同样只对普通怪成簇（15C/18U 的 5 只曾把悬赏目标补成一群）。
+      countOf: (tid) => pointCountFor(tid, OFFICIAL_PACK),
     });
     for (const pt of pack) {
       const md = getMonster(pt.tId);
@@ -2806,7 +2811,22 @@ function spawnForMap(ctx: Ctx) {
     const fieldLike = !isCopyMap(mid) && !isActFuBen(mid) && !fwIsTeamMap(mid) && mid !== PLOT_MAP && !glMapScene && !isMoTaMap(mid);
     if (fieldLike && inst?.length) {
       pts = inst
-        .filter((r) => getMonster(r.tId))
+      // r383 Batch 20B（P0）：**同一格只摆一只**。instances 是 4 个抓包会话的并集，官服每次重登
+      //   都会给同一只 boss 换新 uid（Xy1003101@m1003 136,49 在表里有 8 条记录），旧实现
+      //   「一条记录一只怪」⇒ 一格 8 只督察卡德斯（用户 01:00 真机截图）。官服抓包 S2C_17 全量普查
+      //   里**任何非普通怪同帧最大只数都是 1**，同一格出现多条记录只可能是跨会话重复观测 ⇒ 按
+      //   (x,y) 去重、留 obs 最大的那条（最可能是官服主线会话的原 id，回放 targetId 命中率最高）。
+      const dedup = dedupeInstanceSpawns(inst.filter((r) => getMonster(r.tId)), mid);
+      if (dedup.dropped.length) {
+        const byTid = new Map<string, number>();
+        for (const d of dedup.dropped) {
+          const k = d.tId + '@' + d.x + ',' + d.y;
+          byTid.set(k, (byTid.get(k) ?? 0) + 1);
+        }
+        ctx.log('OFFICIAL INSTANCE DEDUPE ' + mid + ' drop=' + dedup.dropped.length + '/' + inst.length
+          + ' [' + [...byTid.entries()].map(([k, n]) => k + 'x' + (n + 1)).join(' ') + ']');
+      }
+      pts = dedup.kept
         .map((r) => ({ tId: r.tId, x: r.x, y: r.y, respawnSec: OFFICIAL_RESPAWN_SEC, instId: r.id }));
       if (pts.length) {
         officialInstances = true;
@@ -2838,7 +2858,13 @@ function spawnForMap(ctx: Ctx) {
       const sx = Number(def0?.x ?? p.mapX ?? 50);
       const sy = Number(def0?.y ?? p.mapY ?? 29);
       const clear = SPAWN_CLEARANCE;
-      const kept = op.filter((r) => Math.hypot(Number(r.x) - sx, Number(r.y) - sy) >= clear);
+      // r383 Batch 20B：官方推荐点位表里 110 处 (map,x,y) 是**重复行**（同一格被两行描述，全表 0 例同格不同 tid），
+      //   不合并就是一格两只。按 (x,y) 保留首行，顺序稳定 ⇒ 合成 id 不漂。
+      const opDedup = dedupePointSpawns(op);
+      if (opDedup.dropped.length) {
+        ctx.log('OFFICIAL POINTS DEDUPE ' + mid + ' drop=' + opDedup.dropped.length + '/' + op.length);
+      }
+      const kept = opDedup.kept.filter((r) => Math.hypot(Number(r.x) - sx, Number(r.y) - sy) >= clear);
       if (kept.length) {
         // r361 Batch 18A（P0-a）：**每点一簇 OFFICIAL_PACK 只**，不再「一个点位一只怪」。
         //   17A 诊断：m1001 6 个点位 × 1 只、点距 ≥12.37 格 > 屏宽 11 格 ⇒ 同屏恒 1 只（42 个采样点
@@ -2848,10 +2874,14 @@ function spawnForMap(ctx: Ctx) {
         //     把 op 清空 ⇒ 走不到这里，行为不变（回放 4/4 依赖官方原 id 与原坐标）。
         pts = expandOfficialPack(kept, {
           pack: OFFICIAL_PACK, clearance: clear, spawnX: sx, spawnY: sy, respawnSec: OFFICIAL_RESPAWN_SEC,
+          // r383 Batch 20B（P0）：**非普通怪每点恒 1 只**。18A 的「一簇 5 只」只对普通怪成立；
+          //   悬赏点（m1006~m1011 的 Xy*：TuiJianGuaJiData 一行一个点位）在官服就是一格一只。
+          countOf: (tid) => pointCountFor(tid, OFFICIAL_PACK),
         });
         ctx.log('OFFICIAL POINTS ' + mid + ' n=' + kept.length + ' pack=' + OFFICIAL_PACK + ' monsters=' + pts.length
           + ' respawn=' + OFFICIAL_RESPAWN_SEC
-          + (kept.length !== op.length ? ' (clearance ' + clear + ' dropped ' + (op.length - kept.length) + ')' : ''));
+          // r383 Batch 20B：去重已单独记 `OFFICIAL POINTS DEDUPE`，这里的 dropped 只算「出生点净空」丢掉的。
+          + (kept.length !== opDedup.kept.length ? ' (clearance ' + clear + ' dropped ' + (opDedup.kept.length - kept.length) + ')' : ''));
         // r369 Batch 18U（P0）：**任务 docmd 点位补一簇**。15C 只补「全图没有该 tid」的怪，于是
         //   m1001 的 Mb1001006（挂机点 (82,33) 已有 5 只）在任务点 (70,13) 永远补不出来 ——
         //   用户真机到了 (70,13) 一只盗贼都没有。这里按 TaskData 全表（不只是进行中的任务）在

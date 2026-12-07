@@ -512,3 +512,37 @@ m1003/m1005 的 9 条「far/no-point」需另立口径（不能靠 docmd 补簇�
 | 运行时帧序门禁 | 两套隔离服全量验收期间 `ANSWER_UUID_GATE VIOLATION` = **0** | `acc/hot.log` `acc/old.log` |
 
 **坏样本必红（三处独立反证）**：① 把 `pushAttrs` 的 `0, 0` 改回 `0, uuid` ⇒ `check-answer-uuid.mjs` 立即 RED（`ANSWER_UUID_GATE_RED: 1 处`）；② 同一改动 ⇒ `b19z-answer-uuid.test.mjs` 的「真源码」用例 RED；③ 用修复前的帧序（15 带请求 uuid 先到）喂真实 `client-hot` JS ⇒ `TypeError: Cannot read properties of undefined (reading 'length')`。
+
+## 7. r383 Batch 20B：非普通怪（精英/悬赏/BOSS）不再成群
+
+**现象**（用户 01:00 真机）：m1003 (136,49) 督察卡德斯 `Xy1003101` 刷了一群（19V 时同点已见 8 只）。
+
+**根因（两层叠加，都用官方抓包坐实）**
+
+1. **官方实例表跨会话重复观测**：`server/data/spawns-official.json` 的 `instances[m1003]` 里 `Xy1003101@136,49` 有 **8 条记录**（M630366/M632036/M632452/M632828/M633182/M633312/M633502/M633944）。表按官服实例 id 归并（回放 C2S_111 targetId 需要原 id），而官服每次重登 boss 都会**换新 uid**，4 个抓包会话并集 ⇒ 同一格 8 条。`spawnForMap` 一条记录一只怪 ⇒ 一格 8 只。m1003 全表 338 条里 **86 条是重复观测**（去重后 252），m1005 2/137。
+2. **18A 的「每点一簇 5 只」套给了非普通怪**：`expandOfficialPack` 对所有 tid 一律 `OFFICIAL_PACK(5)`，于是 m1006~m1011 的悬赏点（`TuiJianGuaJiData` 一行一个点位）各刷 5 只悬赏 boss；18U 任务点补簇、15C 任务兜底同理。
+
+**官方口径（唯一准绳）**
+
+- 分类 = 客户端 `client-hot/HeadMonster.ts` `updateByDataSource`：`mainType==10001` 无头标=普通、`10002`=精英、`10003`=悬赏（西游头标）、`>=10004`=BOSS。
+- 官服抓包全量普查（`captures/official` 6 个会话的 S2C_17）：**所有非普通怪同帧最大只数恒为 1**（7 个 tid / 0 例外）。
+- 点位表：`TuiJianGuaJiData` 一行 = 一个点位（无数量列）⇒ 非普通怪每点 1 只。
+
+**改法**
+
+| 位置 | 改动 |
+|---|---|
+| `server/src/core/monster-class.ts`（新增） | `monsterClassOf` / `pointCountFor`（普通=pack，其余=1）/ `dedupeInstanceSpawns`（同格合 1，tid 数字段属于本图者优先）/ `dedupePointSpawns` |
+| `server/src/index.ts` | ① instances 分支按 (x,y) 去重（`OFFICIAL INSTANCE DEDUPE`）② 官方点位分支按 (x,y) 去重（`OFFICIAL POINTS DEDUPE`）+ `countOf` ③ 18U 补簇 / 15C 兜底 同样带 `countOf` |
+| `server/src/core/spawn-pack.ts` / `quest-spawn.ts` | 新增 `countOf(tId)` 选项：每点位只数按 tid 取值 |
+| `server/src/core/monsters.ts` | 补解析官方 `mapId` / `referPoints`（悬赏「前往」用） |
+| `server/src/modules/combat_scene/index.ts` | `doTransfer`：**空 transferId + bossId** 不再是坏包 —— 按 `MonsterData.mapId + referPoints` 传送（客户端 `XiYouBossDlg` → `sendMapFly("", monsterId)` → `C2S_210{currMapId, transferId:"", bossId}`） |
+
+**门禁 / 测试**
+
+| 项 | 内容 |
+|---|---|
+| `tools/check-nonnormal-spawn.mjs`（进 `gate:static`） | 全表扫 112 图 561 条非普通怪：①官服抓包同帧 ≤1 ②同格只能 1 只 ③摆怪数 == 官方条数 + 任务补簇数。清单含 map/tid/分类/名称/摆怪数/官服同帧 max |
+| `test/unit/b20b-nonnormal-spawn.test.mjs` | 5 条（含「instances 8 条 → 去重 1 条」「悬赏每点 1 只 / 普通仍 5 只」） |
+| `test/behavior/b20b-bounty-boss-spawn.test.mjs` | 隔离服端到端：Xy1003101 只推 1 个实体 + 210 空 transferId 真的回 S2C_201(136,49) |
+| 坏样本必红 | 把去重换回旧实现后 e2e 立刻红：`Xy1003101 必须只推 1 个实体（旧实现 8 个：M630366@136,49 … M633944@136,49）` |

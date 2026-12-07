@@ -31,6 +31,11 @@ export interface MonsterDef {
   zhaoJia: number;
   /** r311：官方暴击率（baoJi 列，如 Mb1003001 为 0） */
   baoJi: number;
+  /** r383 Batch 20B：官方 mapId 列（怪物所属图）—— C2S_210 空 transferId + bossId 的悬赏「前往」按它定位。 */
+  mapId: string;
+  /** r383 Batch 20B：官方 referPoints 列 = `x,y` 参考点（悬赏 boss / 任务怪）—— 同上。 */
+  referX: number;
+  referY: number;
 }
 
 let cache: Map<string, MonsterDef> | null = null;
@@ -104,6 +109,8 @@ export function loadMonsters(): Map<string, MonsterDef> {
   const iShanBi = col('shanBi');
   const iZhaoJia = col('zhaoJia');
   const iBaoJi = col('baoJi');
+  const iMapId = col('mapId');
+  const iRefer = col('referPoints');
   const map = new Map<string, MonsterDef>();
   // 前两行是列名与类型声明
   for (let i = 2; i < lines.length; i++) {
@@ -132,6 +139,10 @@ export function loadMonsters(): Map<string, MonsterDef> {
       shanBi: Number(c[iShanBi]) || 0,
       zhaoJia: Number(c[iZhaoJia]) || 0,
       baoJi: iBaoJi >= 0 ? (Number(c[iBaoJi]) || 0) : 0,
+      // r383 Batch 20B：mapId / referPoints(`x,y`) —— 悬赏 boss 的官方落点（Xy1003101 → m1003 + 136,49）。
+      mapId: String(c[iMapId] ?? '').replace(/\r$/, '').trim(),
+      referX: Number(String(c[iRefer] ?? '').split(',')[0]) || 0,
+      referY: Number(String(c[iRefer] ?? '').split(',')[1]) || 0,
     });
   }
   cache = map;

@@ -155,9 +155,12 @@ test('b18u :: 接线：spawnForMap 调 questClusterPoints；ensureQuestTargets �
   assert.match(idx, /if \(!claims\.claim\(scope, pt\.x, pt\.y, id\)\)/);
 });
 
-test('b18u :: loops L12 先走到 docmd 寻路点再断言屏内 ≥3（否则假绿）', () => {
+test('b18u :: loops L12 先走到 docmd 寻路点再断言屏内够打（否则假绿）', () => {
   const l12 = read('tools/loops/scenarios/l12-mainline.mjs');
-  assert.match(l12, /屏内可见目标怪 ≥3/);
+  // r383 Batch 20B：阈值不再是写死的 3，而是「本环需要几只」（上限 3）——
+  //   精英/悬赏/BOSS 按官服同帧恒 1 只（monster-class.ts），写死 3 会逼服务端把卡雷厄（Mb1001007，精英）刷成一群。
+  assert.match(l12, /const want = Math\.max\(1, Math\.min\(Number\(need\) \|\| 1, 3\)\);/);
+  assert.match(l12, /后屏内可见目标怪 ≥' \+ want \+/);
   assert.match(l12, /killmonster,\(\[\^,\]\+\),\(-\?\\d\+\),\(-\?\\d\+\)/, 'L12 必须从 TaskData.docmd 取寻路点');
   assert.match(l12, /await c\.send\(13, \{ id: pid, mapId: MAP, points:/, 'L12 必须真的走到寻路点（C2S_13）');
   // 坏样本反证：把「屏内 ≥3」判据写坏（阈值改 0 或去掉坐标过滤）必须让这条断言失去意义 ⇒ 这里钉住坐标过滤存在

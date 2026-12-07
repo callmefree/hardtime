@@ -139,19 +139,25 @@ export async function run(env) {
         const qx = Number(at[2]);
         const qy = Number(at[3]);
         await c.send(13, { id: pid, mapId: MAP, points: [{ x: qx, y: qy, px: qx * 60, py: qy * 60 }] }, { wait: 260 });
-        // 走到点后等屏内凑够 3 只：quest 补刷在 playerTick（2s 节流）里，18A 的簇在进图批已发过；
+        // 走到点后等屏内凑够「够这环打的只数」：quest 补刷在 playerTick（2s 节流）里，18A 的簇在进图批已发过；
         // 前一环刚打掉的同种怪要等 OFFICIAL_RESPAWN_SEC(6s) 才回簇，所以窗口给到 12s（够一轮重生）。
-        // 早退条件是「≥3 已满足」，不是「有 1 只就行」——否则死掉几只的瞬间会被判成达标。
+        // 早退条件是「够了」而不是「有 1 只就行」——否则死掉几只的瞬间会被判成达标。
+        //
+        // r383 Batch 20B：阈值从写死的 3 改成「本环需要几只」，并**上限 3**。理由：精英/悬赏/BOSS 按官服
+        //   同帧恒 1 只（见 server/src/core/monster-class.ts 与 tools/check-nonnormal-spawn.mjs），写死 3 会
+        //   逼服务端把卡雷厄（Mb1001007，mainType=10002 精英）刷成一群——那正是本批要修的 bug。
+        //   本环需要 1 只（TaskData.pars=Mb1001007,1），普通怪目标（如 Mb1001006×3）仍是 3。
+        const want = Math.max(1, Math.min(Number(need) || 1, 3));
         const tw = Date.now();
         while (Date.now() - tw < 12000) {
           collect();
           const vis = aliveOf(tids).filter((m) => Math.abs(Number(m.x) - qx) <= 5.5 && Math.abs(Number(m.y) - qy) <= 6.5);
-          if (vis.length >= 3) break;
+          if (vis.length >= want) break;
           await sleep(250);
         }
         const onScreen = aliveOf(tids).filter((m) => Math.abs(Number(m.x) - qx) <= 5.5 && Math.abs(Number(m.y) - qy) <= 6.5);
-        tr.step('到达任务寻路点 (' + qx + ',' + qy + ') 后屏内可见目标怪 ≥3（' + def.name + '）',
-          onScreen.length >= 3, '屏内=' + onScreen.length + ' ' + onScreen.slice(0, 6).map((m) => m.tId + '@' + m.x + ',' + m.y).join(' '));
+        tr.step('到达任务寻路点 (' + qx + ',' + qy + ') 后屏内可见目标怪 ≥' + want + '（' + def.name + '）',
+          onScreen.length >= want, '屏内=' + onScreen.length + ' ' + onScreen.slice(0, 6).map((m) => m.tId + '@' + m.x + ',' + m.y).join(' '));
       }
       let sawTarget = false;
       let done = false;

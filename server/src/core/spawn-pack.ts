@@ -44,6 +44,12 @@ export interface OfficialPackOptions {
   spawnY?: number;
   /** 死亡后重生秒数（默认 6 = OFFICIAL_RESPAWN_SEC） */
   respawnSec?: number;
+  /**
+   * r383 Batch 20B：**每点位只数**按 tid 取值（覆盖 pack）。
+   * 普通怪沿用 18A 的一簇 pack；精英/悬赏/BOSS 由 core/monster-class.pointCountFor 给 1
+   * （官服 S2C_17 全量普查：非普通怪同帧最大只数恒 1，0 例外）。
+   */
+  countOf?: (tId: string) => number;
 }
 
 /**
@@ -55,7 +61,6 @@ export function expandOfficialPack(
   opts: OfficialPackOptions = {},
 ): SpawnPoint[] {
   const pack = Math.max(1, Math.floor(Number(opts.pack ?? 5)));
-  const offsets = officialPackOffsets(pack);
   const clear = Number(opts.clearance ?? 0);
   const sx = Number(opts.spawnX ?? NaN);
   const sy = Number(opts.spawnY ?? NaN);
@@ -65,6 +70,9 @@ export function expandOfficialPack(
   for (const pt of points) {
     const bx = Math.round(Number(pt.x));
     const by = Math.round(Number(pt.y));
+    // r383 Batch 20B：本点位只数（非普通怪恒 1）
+    const n = opts.countOf ? Math.max(1, Math.floor(Number(opts.countOf(String(pt.tId))) || 1)) : pack;
+    const offsets = officialPackOffsets(n);
     const used = new Set<string>();
     for (const [ox, oy] of offsets) {
       let x = bx + ox;

@@ -112,6 +112,11 @@ export interface QuestClusterOptions {
   spawnX?: number;
   spawnY?: number;
   respawnSec?: number;
+  /**
+   * r383 Batch 20B：每 tid 只数覆盖（普通怪一簇 pack，精英/悬赏/BOSS 恒 1）。
+   * 18U 当年把 OFFICIAL_PACK(5) 一律套给任务目标，任务目标是 boss/悬赏时就成了「一群 boss」。
+   */
+  countOf?: (tId: string) => number;
 }
 
 /**
@@ -131,6 +136,7 @@ export function expandQuestClusters(
         spawnX: opts.spawnX,
         spawnY: opts.spawnY,
         respawnSec: opts.respawnSec,
+        countOf: opts.countOf,
       });
       for (const p of pts) out.push(p);
     }

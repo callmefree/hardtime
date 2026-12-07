@@ -1099,7 +1099,32 @@ function doTransfer(ctx: Ctx, msgId: number, mapIdRaw: unknown, transferIdRaw: u
   const transferId = String(transferIdRaw ?? '');
   const bossId = String(bossIdRaw ?? '');
   if (!transferId) {
-    ctx.log(`TRANSFER ${msgId} skip empty transferId map=${mapId} boss=${bossId}`);
+    // r383 Batch 20B（P0）：**悬赏 boss「前往」= 空 transferId + bossId**，不是坏包。
+    //   客户端证据 client-hot/XiYouBossDlg.ts：点击「前往」→ `MapManager.sendMapFly("", monsterConfig.id)`
+    //     → `sendMsg(C2S_210, {currMapId, transferId: e || "", bossId: t || ""})`。
+    //   官方抓包 6 个会话 **0 帧 C2S_210**（没人点过），所以没有回包形状可抄 ⇒ 只能按客户端代码语义实现，
+    //   与客户端 CmdUtils 的「monster」命令同一口径：用 MonsterData.mapId + referPoints 定位。
+    //   v01 日志 `/tmp/v01-0112.log`：17:02:48 起 15 次 `TRANSFER 210 skip empty transferId boss=Xy1003101`，
+    //   客户端每次都被吞掉、面板停在同一格（用户看到的「点前往没反应」）。
+    const boss = bossId ? getMonster(bossId) : undefined;
+    if (!boss || !boss.mapId) {
+      ctx.log(`TRANSFER ${msgId} skip empty transferId map=${mapId} boss=${bossId} (no MonsterData.mapId)`);
+      return ctx.ack(msgId, uuid);
+    }
+    const bmap = getMap(boss.mapId);
+    if (!bmap) {
+      ctx.log(`TRANSFER ${msgId} boss map missing ${boss.mapId} boss=${bossId}`);
+      return ctx.ack(msgId, uuid);
+    }
+    // referPoints 是官方参考点（Xy1003101 → m1003 136,49），与 instance/点位表同源；缺列时退回图出生点。
+    const bx = Number(boss.referX) > 0 ? Number(boss.referX) : Number(bmap.x);
+    const by = Number(boss.referY) > 0 ? Number(boss.referY) : Number(bmap.y);
+    if (String(p.mapId) === boss.mapId && Number(p.mapX) === bx && Number(p.mapY) === by) {
+      ctx.log(`TRANSFER ${msgId} skip already at boss ${bossId} ${bx},${by}`);
+      return ctx.ack(msgId, uuid);
+    }
+    ctx.log(`TRANSFER ${msgId} bounty-boss ${bossId} ${mapId} -> ${boss.mapId} ${bx},${by}`);
+    enterMapAt(ctx, boss.mapId, bx, by, uuid);
     return ctx.ack(msgId, uuid);
   }
   const row = getTransfer(mapId, transferId);
