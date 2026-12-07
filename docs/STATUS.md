@@ -546,3 +546,16 @@ m1003/m1005 的 9 条「far/no-point」需另立口径（不能靠 docmd 补簇�
 | `test/unit/b20b-nonnormal-spawn.test.mjs` | 5 条（含「instances 8 条 → 去重 1 条」「悬赏每点 1 只 / 普通仍 5 只」） |
 | `test/behavior/b20b-bounty-boss-spawn.test.mjs` | 隔离服端到端：Xy1003101 只推 1 个实体 + 210 空 transferId 真的回 S2C_201(136,49) |
 | 坏样本必红 | 把去重换回旧实现后 e2e 立刻红：`Xy1003101 必须只推 1 个实体（旧实现 8 个：M630366@136,49 … M633944@136,49）` |
+## 20D Batch 小记：篝火升级 / 一键签到 / 训练营（本批只改本任务处）
+
+**篝火（C2S_571 → S2C_571/573）**：服务端从没有篝火经验写入点，lv1 门槛 `exper=80` ⇒ 571 恒 `code=-1`。官服 6 份抓包 S2C_49 的 `gouHuoExp` 全是 `ConstantData.fireExp=5` 的整数倍（newbie 70 = 14×5，s1/c1 260，1948 240）⇒ 升级即按 fireExp 发经验。
+
+- `core/progress.ts`：`ExpResult.gained` + `setLevelUpHook()`，`applyLevelCaps` 末尾在 `gained>0` 时触发（击杀/副本/任务/扫荡四条升级路径共用一个点）。
+- `modules/activity/index.ts`：注册钩子 → `gouAddLevelExp` → `send(573,{it1:绝对值,it2:0})`（客户端 573 是覆盖赋值）。
+- `miscact.ts`：篝火台账落 `PlayerRecord.gouHuo`（原来只在进程内 Map，重启即清零）；老档首次接管按 `(lv-1)×fireExp` 回填（**inferred**，精确命中官服 newbie 70）。
+
+**一键签到（C2S_455）**：`QianDaoView.yiJianQinJiao` 发空体 + 回调 uuid，只判 `0==code`；msgmap 的 req/resp 都没有 455 ⇒ 只能 ack 空体帧。补 handler：按 `dailyState/totalState==2` 逐行发奖 → `ackCode(455,0,uuid)` → 补推 451 刷新（幂等）。
+
+**训练营**：形状早已逐字对齐（`1a0408001000` 与官服同字节；官服 `xunLianYingInfo` 恒 `it1=0`，所以「只 1 格亮」是设计）。真异常是格子图标 **404 ×70** —— 部署侧 `cdnroot/remote_res/images/xunlianying/` 缺 18 张，本批不部署。
+
+**普查（v01，窗口 00:46–01:30 CST：48h 不可得，容器 00:46 才启动）**：C2S_455 ×16（该实现，已补）、C2S_350 ×2（副本再次挑战刷新帧，已补 ack）、S2C_571 ×27（服务端 bug，已修）、S2C_2063 ×6（正常拒绝）、S2C_377/S2C_356 各 1（空列表防御性 -1，**不能改空包**：客户端读 `.length` 会 TypeError）。

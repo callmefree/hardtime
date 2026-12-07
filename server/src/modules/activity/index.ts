@@ -117,6 +117,8 @@ import {
 import { getMap } from '../../core/maps.ts';
 import {
   bcParse,
+  gouAddLevelExp,
+  gouExpPayload,
   gouParseUpgrade,
   gouPayload,
   gouSkillPayload,
@@ -135,7 +137,7 @@ import {
   dxActivitiesPayload,
   wxActivitiesPayload,
 } from './platformactivities.ts';
-import { applyExp, attrsOf } from '../../core/progress.ts';
+import { applyExp, attrsOf, setLevelUpHook } from '../../core/progress.ts';
 import { blankResp } from '../../core/proto.ts';
 import { P } from '../../core/proto-adapter.ts';
 import { qdClaim, qdInfoPayload } from './qiriqiandao.ts';
@@ -440,13 +442,13 @@ const handlers: Record<number, Handler> = {
     if (!p) return ackCode(ctx, 571, -1, uuid);
     const r = gouParseUpgrade(d);
     if (!r.ok) { ackCode(ctx, 571, -1, uuid); ctx.log('BONFIRE 571 bad-ver ' + p.name); return; }
-    const up = gouUpgrade(String(p.id), r.ver);
+    const up = gouUpgrade(p, r.ver);
     if (!up.ok) {
       ackCode(ctx, 571, -1, uuid);
       ctx.log('BONFIRE 571 reject ' + p.name + ' ver=' + r.ver + ' ' + up.reason);
       return;
     }
-    ctx.send(571, gouPayload(String(p.id), r.ver), 0, uuid);
+    ctx.send(571, gouPayload(p, r.ver), 0, uuid);
     for (const s of up.unlocked) ctx.send(574, gouSkillPayload(s.skillId, s.skillLv, s.loot, r.ver), 0, 0);
     // 第 189 轮 Batch-A7：572 掉率 / 573 经验 —— 客户端是覆盖赋值，必须传绝对值（up.unlocked[].loot 与 574 同源）
     for (const s of up.unlocked) {
@@ -1916,6 +1918,49 @@ const handlers: Record<number, Handler> = {
     pushQdInfo(ctx);
   },
 
+  // 455 福利→签到「一键签到」（QianDaoView.yiJianQinJiao，第 20D 轮补）。
+  //   客户端证据：client-hot/QianDaoView.ts 的 yiJianQinJiao() 是
+  //   `sendMsgCallBack(f.C2S_455, null, (e) => { 0==e && this.refresh(null) })` —— 空请求体、回调 uuid，
+  //   **只判 code**；收到 0 之后它自己再发 C2S_451 刷新面板，所以服务端必须先把奖真发掉再回 ack。
+  //   帧形态约束：proto/hot/msgmap.json 的 req/resp 都没有 455 ⇒ 不能 ctx.send（没类型可编码，
+  //   生产 send 会 encodeResp 抛错吞帧），只能 ackCode(code=0) 的空体帧。
+  //   旧行为：455 未注册 ⇒ index.ts 的未注册分支直接 return ⇒ 一帧不回 ⇒ 按钮点了没任何反应
+  //   （v01 2026-12-08 01:07 CST 13 秒内空转 16 次，uuid 722→742）。
+  455: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 455, 0, uuid);
+    const days = p.loginDays ?? 0;
+    let claimed = p.qdClaimed ?? [];
+    let claimedT = p.qdTotalClaimed ?? [];
+    const gotDaily: string[] = [];
+    const gotTotal: string[] = [];
+    // 与 451 的 state==2 同一判据（dailyState/totalState）：已过天数且未领过的全领。
+    for (const r of qdDailyRows()) {
+      if (claimed.includes(r.id) || r.day > days) continue;
+      grantSignItems(ctx, p, r);
+      claimed = [...claimed, r.id];
+      gotDaily.push(r.id);
+    }
+    for (const r of qdTotalRows()) {
+      if (claimedT.includes(r.id) || r.day > days) continue;
+      grantSignItems(ctx, p, r);
+      claimedT = [...claimedT, r.id];
+      gotTotal.push(r.id);
+    }
+    if (gotDaily.length) p.qdClaimed = claimed;
+    if (gotTotal.length) p.qdTotalClaimed = claimedT;
+    if (gotDaily.length || gotTotal.length) {
+      // 与 452 同口径：一次签到事件计入追赶助力 F_EverydaySignin 与每日任务 TH001。
+      zgOnSignin(p);
+      dailyPush(ctx, 'signin');
+      world.save();
+    }
+    ackCode(ctx, 455, 0, uuid);
+    ctx.log(`QD ONECLICK login=${days} daily=${gotDaily.length}[${gotDaily.join(',')}] total=${gotTotal.length}[${gotTotal.join(',')}]`);
+    pushQdInfo(ctx);
+    pushRedPoint(ctx);
+  },
+
   731: (_d, ctx, uuid) => {
     // 签到信息：awards=每日，leiJiAwards=累计。state 3 已领 / 2 可领 / 1 未到
     const p = ctx.player;
@@ -2026,6 +2071,15 @@ const handlers: Record<number, Handler> = {
 };
 
 export function registerActivity(deps: ActivityDeps): void {
+  // 第 20D 轮：篝火经验来源（官服脚本 SCRIPTFANYI000355：「角色升级、日常任务、每 10 钻石 topup」）。
+  // 官服 S2C_49.gouHuoInfo 的 gouHuoExp 恒为 ConstantData.fireExp(5) 的整数倍（70/240/260），
+  // 而客户端 BonfireManager.updateBonFireData 对 S2C_573 的 it1 是**覆盖赋值**，所以必须发绝对值。
+  // 挂在这里而不是 core/progress.ts：依赖方向只允许 modules -> core。
+  setLevelUpHook((hookCtx, hp, gained) => {
+    const exp = gouAddLevelExp(hp, gained);
+    if (exp < 0) return;
+    hookCtx.send(573, gouExpPayload(exp, 0), 0, 0);
+  });
   ackCode = deps.ackCode;
   addCangPinItem = deps.addCangPinItem;
   addItemToBag = deps.addItemToBag;

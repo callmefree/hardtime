@@ -3119,7 +3119,7 @@ function pushVersionInfo(ctx: Ctx) {
       // BonFireDlg.refreshList / BonfireManager.getBonfireChenYiData 都无守卫读 gouhuoSkill.length；
       // 空条目 {} 的 skillId/skillLv 为 undefined，config 查表必然落空 → UI 列表为空，零可见副作用。
       // 第 189 轮 Batch-C3：真实篝火台账（gouPayload 保证 players/gouhuoSkill 均非空）。
-      gouHuoInfo: gouPayload(String(p.id), verNum),
+      gouHuoInfo: gouPayload(p, verNum),
       currOneTalents: [],
       // 训练营台账：客户端 PlayerData.initVersionInfo 里 n && xunlianYingMap.set(verNum, n)，按版本分键。
       xunLianYingInfo: xyInfo(p, verNum),

@@ -623,7 +623,7 @@ function onMonsterDead(ctx: Ctx, id: string) {
       const WILD_BONFIRE_DROP_SKILLS: Record<string, string> = {
         '10002': '20000', I0020004: '30000', I0020005: '40000', I0030012: '50000', I0030010: '60000',
       };
-      const st = gouStateOf(String(p.id)).get(0)!;
+      const st = gouStateOf(p).get(0)!;
       const bumped = new Set<string>();
       for (const di of droppedItems) {
         const sk = WILD_BONFIRE_DROP_SKILLS[di.tId];
@@ -1684,6 +1684,13 @@ const handlers: Record<number, Handler> = {
   // 217 跨服经验加成提示（无请求体 → Int2Str2Msg，HOT-only）
   // 客户端 MainMiniMap.btnexpkf：默认区读 intValue/strValue，TBC 区读 intValue2/strValue2；
   // strValue<=0 → 显示「无加成」，否则把两个数格式化成「加成 xx%」。strValue 必须是字符串数字。
+  // 350 副本「再次挑战」按钮的刷新帧（第 20D 轮补）。
+  //   客户端证据：client-hot/FubenView.ts 点按钮时发 C2S_350（空体），
+  //   收到 S2C_350 后调用 changeTiaozhanBtn() 复位按钮；proto/hot/msgmap.json 的 req/resp 都没有 350，
+  //   所以只能回 ack 空体帧（不能 ctx.send，没类型可编码）。旧行为：未注册 ⇒ 一帧不回 ⇒ 按钮永远不复位。
+  350: (_d, ctx, uuid) => {
+    ackCode(ctx, 350, 0, uuid);
+  },
   321: (d, ctx, uuid) => {
     const mapId = String(d?.str ?? ctx.player?.mapId ?? '');
     // 第 19X 轮（P0）：**死掉的 boss 也要进列表**，并把 death 置 1。

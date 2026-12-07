@@ -122,6 +122,8 @@ export function maxHpOf(p: PlayerRecord): number {
 
 export interface ExpResult {
   leveled: boolean;
+  /** 本轮实际升了几级（连续升级可能 >1）。篝火经验按「每升 1 级给 ConstantData.fireExp」发放要用它。 */
+  gained: number;
   lv: number;
   exp: number;
   maxExp: number;
@@ -133,11 +135,13 @@ export interface ExpResult {
 export function applyExp(p: PlayerRecord, gain: number): ExpResult {
   p.exp += gain;
   let leveled = false;
+  let gained = 0;
   let guard = 0;
   while (p.exp >= maxExpOf(p.lv) && guard++ < 200) {
     p.exp -= maxExpOf(p.lv);
     p.lv += 1;
     leveled = true;
+    gained += 1;
   }
   const s = statsOf(p.lv);
   // r310 回放态钩子：官服 lv16 实测 maxHp=1488 / maxMp=1000（lv17 → 1550/1000），我方成长公式给的是
@@ -146,7 +150,7 @@ export function applyExp(p: PlayerRecord, gain: number): ExpResult {
   const ov = (p as { statOverride?: { maxHp?: number; maxMp?: number } }).statOverride;
   const maxHp = Number(ov?.maxHp) > 0 ? Number(ov?.maxHp) : s.maxHp + equipHpOf(p);
   const maxMp = Number(ov?.maxMp) > 0 ? Number(ov?.maxMp) : s.maxMp;
-  return { leveled, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp, maxMp };
+  return { leveled, gained, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp, maxMp };
 }
 
 /** 升级后把新的血蓝上限同步进 ctx **与存档**（所有升级路径必须走这里）。
@@ -169,6 +173,19 @@ export function applyLevelCaps(
   ctx.mp = r.maxMp;
   p.hp = ctx.hp;
   p.mp = ctx.mp;
+  // 第 20D 轮：升级钩子（篝火经验）。core 不许 import modules（依赖方向 modules -> core），
+  // 所以由模块在启动时 setLevelUpHook 注入；未注入时行为与旧版完全一致。
+  if (r.gained > 0) levelUpHook?.(ctx as unknown as LevelUpCtx, p, r.gained);
+}
+
+/** 升级钩子的 ctx 只需要发帧能力（真 ctx 多出来的字段不参与）。 */
+export interface LevelUpCtx {
+  send(msgId: number, body: Record<string, unknown> | null, code?: number, uuid?: number): void;
+}
+let levelUpHook: ((ctx: LevelUpCtx, p: PlayerRecord, gained: number) => void) | null = null;
+/** 注册「玩家升级」钩子（目前只有篝火经验用）。传 null 可卸下（单测隔离用）。 */
+export function setLevelUpHook(fn: ((ctx: LevelUpCtx, p: PlayerRecord, gained: number) => void) | null): void {
+  levelUpHook = fn;
 }
 
 /** 组装一条属性变更用的 Pmap 列表。 */

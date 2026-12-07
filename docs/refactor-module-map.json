@@ -2726,6 +2726,12 @@
       "lines": 26
     },
     {
+      "id": 350,
+      "module": "combat_scene",
+      "line": 1691,
+      "lines": 3
+    },
+    {
       "id": 351,
       "module": "social",
       "line": 1821,
@@ -2934,6 +2940,12 @@
       "module": "activity",
       "line": 13995,
       "lines": 22
+    },
+    {
+      "id": 455,
+      "module": "activity",
+      "line": 1929,
+      "lines": 34
     },
     {
       "id": 461,

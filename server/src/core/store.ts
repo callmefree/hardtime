@@ -85,6 +85,13 @@ export interface PlayerRecord {
   acceptable: string[];
   /** 已完成（已提交）的任务 id */
   doneTasks: string[];
+  /**
+   * 篝火台账（第 20D 轮）：key = "0" 经典 / "1" TBC，值 = { lv, exp, loot }（loot: 技能id -> 累计掉率）。
+   * 官服 S2C_49.gouHuoInfo 实测形态（captures/official 六样本）：gouhuoLv=1、gouHuoExp 是 ConstantData.fireExp(5)
+   * 的整数倍（70 / 240 / 260，随角色等级涨），经典页 gouhuoSkill 恒 9 行。
+   * 此前台账只活在进程内 Map（重启即回 0/80），本轮落进存档，升级奖励的篝火经验才留得住。
+   */
+  gouHuo?: Record<string, { lv: number; exp: number; loot?: Record<string, number> }>;
   /** 藏品图鉴状态：key = CangPinData.id */
   cards?: Record<string, { status: number; lv: number; star: number; num: number }>;
   /** 宝箱库存：boxId -> 数量（S2C_4.boxs 下发） */

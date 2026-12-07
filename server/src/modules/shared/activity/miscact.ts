@@ -186,15 +186,63 @@ function gouSkillMap(): Map<string, GhouSkill> {
   return m;
 }
 
-/** 篝火初始状态（进程内、按玩家 id 隔离）。真实存档由 index.ts 调 gouStateOf 持久化到 PlayerRecord。 */
+/** 篝火台账宿主：真玩家传 PlayerRecord（落存档）；纯逻辑单测可继续只传 id 字符串（进程内 Map）。 */
+export interface GouOwner { id: string; lv?: number; gouHuo?: Record<string, { lv: number; exp: number; loot?: Record<string, number> }> }
+/** 篝火状态（两页：0 经典 / 1 TBC）。 */
 export interface GouState { lv: number; exp: number; loot: Record<string, number> }
 const gouStates = new Map<string, Map<number, GouState>>();
-/** 取玩家两页篝火状态（不存在则惰性建 lv=1、exp=0、无 loot）。 */
-export function gouStateOf(playerId: string): Map<number, GouState> {
-  const key = strId(playerId) || '_';
-  let m = gouStates.get(key);
-  if (!m) { m = new Map<number, GouState>([[0, { lv: 1, exp: 0, loot: {} }], [1, { lv: 1, exp: 0, loot: {} }]]); gouStates.set(key, m); }
+
+/**
+ * 每级篝火经验（ConstantData.fireExp，官服值 5）。
+ * 官服证据：captures/official 六样本 S2C_49.gouHuoInfo 的 gouHuoExp 全是 5 的整数倍
+ * （newbie 70 / s1 260 / 1948 240 / c1 260），且客户端篝火经验来源文案 SCRIPTFANYI000355
+ * 写明「角色升级、日常任务、每 10 钻石 topup」。
+ */
+export function gouFireExp(): number {
+  const t = table('ConstantData.txt');
+  if (!t || t.head.indexOf('key') < 0 || t.head.indexOf('value') < 0) return 5; // 配置缺列：用官服常量
+  for (const row of t.rows) {
+    if (col(t.head, row, 'key') !== 'fireExp') continue;
+    const n = int(col(t.head, row, 'value'), 5);
+    return n > 0 ? n : 5;
+  }
+  return 5;
+}
+
+/** 取玩家两页篝火状态（不存在则惰性建：lv=1、exp=回填、无 loot）。 */
+export function gouStateOf(owner: string | GouOwner): Map<number, GouState> {
+  if (typeof owner === 'string') {
+    const key = strId(owner) || '_';
+    let m = gouStates.get(key);
+    if (!m) { m = new Map<number, GouState>([[0, { lv: 1, exp: 0, loot: {} }], [1, { lv: 1, exp: 0, loot: {} }]]); gouStates.set(key, m); }
+    return m;
+  }
+  const rec = owner.gouHuo ?? (owner.gouHuo = {});
+  const m = new Map<number, GouState>();
+  for (const ver of [0, 1]) {
+    let st = rec[String(ver)];
+    if (!st) {
+      // 老档接管回填：官服 gouHuoExp 随等级涨（newbie 70 = lv15 的 14 次升级 x fireExp 5），
+      // 我方历史上从没发过篝火经验，不补的话老号永远 0/80、升级按钮恒灰。TBC 页官服实测恒 0，不回填。
+      st = { lv: 1, exp: ver === 0 ? Math.max(0, (Number(owner.lv) || 1) - 1) * gouFireExp() : 0, loot: {} };
+      rec[String(ver)] = st;
+    }
+    if (!st.loot) st.loot = {};
+    m.set(ver, st as GouState);
+  }
   return m;
+}
+
+/**
+ * 玩家升级发篝火经验（经典页）：exp += gained x fireExp，返回累计后的绝对值（573 客户端是覆盖赋值）。
+ * 不入账时返回 -1（调用方据此不发帧）。
+ */
+export function gouAddLevelExp(owner: GouOwner, gained: number): number {
+  const n = Math.trunc(Number(gained) || 0);
+  if (n <= 0) return -1;
+  const st = gouStateOf(owner).get(0)!;
+  st.exp += n * gouFireExp();
+  return st.exp;
 }
 /** 清空篝火内存台账（仅供单测隔离）。 */
 export function gouReset(): void { gouStates.clear(); }
@@ -207,11 +255,11 @@ export function gouParseUpgrade(d: unknown): { ok: boolean; ver: number } {
   return { ok: true, ver: normVer(raw) };
 }
 /** 消耗经验升一级并领取该级解锁的技能（返回升级后的状态与本次技能变动）。 */
-export function gouUpgrade(playerId: string, ver: number): { ok: boolean; reason: string; state: GouState; unlocked: Array<{ skillId: string; skillLv: number; loot: number }> } {
+export function gouUpgrade(owner: string | GouOwner, ver: number): { ok: boolean; reason: string; state: GouState; unlocked: Array<{ skillId: string; skillLv: number; loot: number }> } {
   if (ver !== 0 && ver !== 1) return { ok: false, reason: 'bad-ver', state: { lv: 0, exp: 0, loot: {} }, unlocked: [] };
   const rows = gouRows(ver);
   if (rows.length === 0) return { ok: false, reason: 'no-config', state: { lv: 0, exp: 0, loot: {} }, unlocked: [] };
-  const st = gouStateOf(playerId).get(ver)!;
+  const st = gouStateOf(owner).get(ver)!;
   const cur = rows.find((r) => r.lv === st.lv);
   if (!cur) return { ok: false, reason: 'bad-level', state: st, unlocked: [] };
   if (st.exp < cur.exper) return { ok: false, reason: 'not-enough-exp', state: st, unlocked: [] };
@@ -236,8 +284,8 @@ export function gouUpgrade(playerId: string, ver: number): { ok: boolean; reason
  * S2C_571 的 GouHuoMsg 全量载荷（两表都有 resp，可 ctx.send）。
  * players 至少 1 行、gouhuoSkill 至少 1 行（defaults:false 下空 repeated 会 undefined）。
  */
-export function gouPayload(playerId: string, ver: number) {
-  const st = gouStateOf(playerId).get(ver) ?? { lv: 1, exp: 0, loot: {} };
+export function gouPayload(owner: string | GouOwner, ver: number) {
+  const st = gouStateOf(owner).get(ver) ?? { lv: 1, exp: 0, loot: {} };
   const rows = gouRows(ver);
   const cur = rows.find((r) => r.lv === st.lv);
   const skills = cur ? cur.skIds.map((id, i) => ({ skillId: id, skillLv: cur.skillLvs[i] ?? 1, loot: st.loot[id] ?? 0, verNum: ver })) : [];
