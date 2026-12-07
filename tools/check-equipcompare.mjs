@@ -20,10 +20,12 @@ if (UNIT) {
     { uuid: 'u2', tempId: 'I0000002', count: 1, bag: 3, slot: 2 },
   ] };
   const v2 = pv.viewPlayerOf(fake2);
-  ck('冒险页装备只取 bag2', v2.equipList.length === 1 && v2.equipList[0].tempId === 'I0000001');
-  ck('挑战页装备只取 bag3', v2.cpEquipList.length === 1 && v2.cpEquipList[0].tempId === 'I0000002');
-  ck('装备行带 uuid 与 slot', v2.equipList[0].uuid === 'u1' && v2.equipList[0].currIndexY === 1);
-  ck('装备行 mainAttr 是数组', Array.isArray(v2.equipList[0].mainAttr));
+  // r369 Batch 19E：ViewPlayer 两张装备页改成官服口径「定长 16、下标 = 槽位」（19A §6）。
+  // 旧断言写的是稀疏数组（length===1 且 [0] 是那件），改口径后按槽位比。
+  ck('冒险页装备按槽位展开成定长 16（下标 1 = bag2 那件）', v2.equipList.length === 16 && v2.equipList[1].tempId === 'I0000001');
+  ck('挑战页装备按槽位展开成定长 16（下标 2 = bag3 那件）', v2.cpEquipList.length === 16 && v2.cpEquipList[2].tempId === 'I0000002');
+  ck('装备行带 uuid 与 slot', v2.equipList[1].uuid === 'u1' && v2.equipList[1].currIndexY === 1);
+  ck('装备行 mainAttr 是数组', Array.isArray(v2.equipList[1].mainAttr));
   let n = 0;
   for (const [k, x] of checks) { n += x ? 1 : 0; console.log((x ? '  ok ' : 'FAIL ') + k); }
   console.log('unit ' + n + '/' + checks.length);

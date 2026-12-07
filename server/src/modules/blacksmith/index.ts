@@ -58,6 +58,7 @@ import {
 import { mountActivate, mountUpgrade } from '../shared/mount/mountride.ts';
 import { loadMaJiuLv } from '../shared/mount/mounts.ts';
 import { equipUseBags, zhanliOf } from '../../core/playerview.ts';
+import { pushPlayerStyle } from '../../core/playerstyle.ts';
 import { applyExp, attrsOf } from '../../core/progress.ts';
 import {
   MAX_STREN_LV,
@@ -778,6 +779,9 @@ const handlers: Record<number, Handler> = {
     // 战力/属性回流（客户端会用 S2C_11 刷新 HUD）
     const r = applyExp(p, 0);
     pushAttrs(ctx, p.id, attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }));
+    // r369 Batch 19E（P0，19A）：穿装备后补发自己的 S2C_34（官服帧序 S2C_10 → S2C_34 → S2C_11/24/15）。
+    //   客户端 S2C_10 的 handler 只改本地槽位数组、不碰 net_weapon ⇒ 不补这帧「换武器后人物身上不变」。
+    pushPlayerStyle(ctx, p);
   },
   // C2S_51 EquipTakeOffReq{uuid, currIndexX/Y}：脱装备，回到装备包维度 4
   51: (d, ctx) => {
@@ -805,6 +809,8 @@ const handlers: Record<number, Handler> = {
     // 原来只有 52 穿上时推属性、51 脱下不推，属性面板会一直显示穿着的加成。
     const r = applyExp(p, 0);
     pushAttrs(ctx, p.id, attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }));
+    // r369 Batch 19E（P0，19A）：脱装备后同样补发 S2C_34 —— 主手空了就是 zhuWeapon=''（客户端清空武器槽）。
+    pushPlayerStyle(ctx, p);
   },
   // C2S_55 PickMsg{uuid[]}：拾取地面掉落。回包 uuid 是「还没捡起来的」，空数组表示全捡完。
   53: (d, ctx, uuid) => {
@@ -904,6 +910,8 @@ const handlers: Record<number, Handler> = {
       money: p.money, gold: p.gold, equipLv: equipLvOf(p), zhanli: zhanliOf(p),
       stren: strenBonusSplit(p.strengLvs, equipUseBags(p)),
     }), uuid);
+    // r369 Batch 19E（P0，19A）：切装备页后武器可能换成另一页的那把 ⇒ 必须重发 S2C_34。
+    pushPlayerStyle(ctx, p);
     ctx.log(`EQUIP USE 58 -> page ${v} (zhanli=${zhanliOf(p)})`);
   },
   // C2S_62 / C2S_402 / C2S_498 / C2S_500 / C2S_642 / C2S_748：EventCenter.emit 回退层消费者。

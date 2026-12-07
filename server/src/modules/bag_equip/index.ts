@@ -70,6 +70,7 @@ import {
 } from './huanhua.ts';
 import { buffHealOf, getItem, healOf } from '../../core/items.ts';
 import { ITEM_USE_CD_CODE, itemUseCdLeftMs } from '../../core/itemcd.ts';
+import { styleOf } from '../../core/playerstyle.ts';
 import { mountInfoPayload, mountSetRiding } from '../shared/mount/mountride.ts';
 import { getMount } from '../shared/mount/mounts.ts';
 import { viewPlayerOf } from '../../core/playerview.ts';
@@ -314,8 +315,12 @@ function pushWaiGuan(p: PlayerRecord, type: number): void {
   const body = wgPayload(p, type);
   for (const c of ctxsOfPlayer(p.id)) c.send(524, body, 0, 0);
   // 第 189 轮：524 只刷新自己面板；别人眼里的模型要 S2C_34 PlayerStyle 扇出（武器/宠物 id 已按真表校验）。
+  // r369 Batch 19E（P0，19A 附带缺陷）：旧实现 `wvPlayerStyle(p)` **不传 opt** ⇒ zhuWeapon/fuWeapon 恒空串，
+  //   每换一次外观（皮肤/称号/宠物）就把同场景别人模型上的武器清空一次；而且从不发给自己。
+  //   现在武器按已穿页真实槽位给（core/playerstyle.styleOf），自己与同场景视野内的人都发。
   if (p.mapId) {
-    const b34 = wvPlayerStyle(p);
+    const b34 = styleOf(p);
+    for (const c of ctxsOfPlayer(p.id)) c.send(34, b34, 0, 0);
     for (const q of mpTargetsOf(p.id)) q.send(34, b34, 0, 0);
   }
 }

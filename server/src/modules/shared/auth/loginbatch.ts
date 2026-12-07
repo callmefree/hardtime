@@ -11,6 +11,7 @@ import { P } from '../../../core/proto-adapter.ts';
 import { sceneAddTimer } from '../../../core/scene.ts';
 import { blankResp } from '../../../core/proto.ts';
 import { skillListOf } from '../../../core/playerview.ts';
+import { pushPlayerStyle } from '../../../core/playerstyle.ts';
 import { STREN_PARTS } from '../../shared/equip/strengthen.ts';
 import { RC_GIFT_VER } from '../../shared/recharge/recharge.ts';
 import { a7ActivityWindow } from '../../shared/activity/actpush7.ts';
@@ -329,6 +330,10 @@ function pushExtend(ctx: Ctx) {
     ...xbLoginPayloads(p),
     ...(hgLogin ? { hgHuoDongTask: hgLogin.taskData, hgSerProgress: hgLogin.serProgress } : {}),
   }, 0, 0);
+  // r369 Batch 19E（P0，19A）：登录批补一帧自己的 S2C_34 PlayerStyle（zhuWeapon = 已穿页 slot0）。
+  //   官服每份抓包都有这一帧、且 id 恒等于本人；我方旧实现 0 帧 ⇒ 客户端 net_weapon 永远为空 ⇒
+  //   「面板看得到武器、人物身上没有」。进图后 enterMapAt 还会再补一次（场景实体建好才写 net_weapon）。
+  pushPlayerStyle(ctx, p);
   // 第 288 轮（Slice 4）：主线任务由服务端接好再推（官服口径 C2S_421 恒 0 帧，主线走 Accepttask 家族下发）。
   // 必须排在 S2C_4 之后：客户端 TaskManager.addTask 要靠 initTask 建好的 config/Map 才能落列表。
   setTimeout(() => autoAcceptMainlineTasks(ctx, p), 1200);

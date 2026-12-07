@@ -39,6 +39,7 @@ import { parseC2S, buildS2C } from './core/frame.ts';
 import { applyExp, attrsOf, expGain, fullParamAttrsOf, maxExpOf, statsOf } from './core/progress.ts';
 import { mpRegenStep } from './core/mpregen.ts';
 import { viewPlayerOf, zhanliOf, skillListOf, equipListOf, equipUseBags } from './core/playerview.ts';
+import { pushPlayerStyle } from './core/playerstyle.ts';
 import { World, type ItemRecord, type PlayerRecord, type TaskState, type MailRecord } from './core/store.ts';
 import { getEquip, isEquipId } from './modules/shared/equip/equips.ts';
 import { decAggregate, decCommit, decGuardReason } from './modules/blacksmith/decompose.ts';
@@ -2547,6 +2548,10 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
   ctx.log(`SCENE ${sc ? sc.key + ' tier=' + sc.tier + ' peers=' + sc.peers.size : '(none)'}`
     + (prevSceneKey && prevSceneKey !== sc?.key ? ` from=${prevSceneKey}` : ''));
   ctx.send(201, { mapId, x: px, y: py }, 0, uuid);
+  // r369 Batch 19E（P0，19A）：进图后补发自己的 S2C_34（官服「登录进图后必发」口径）。
+  //   必须排在 201 之后：客户端 updateWeaponType 先 getThing(id) 再写 net_weapon，场景实体没建好时
+  //   那一帧会被静默丢弃；进图是玩家模型一定存在的第一个时刻。
+  pushPlayerStyle(ctx, p);
   // 第 204 轮：魔塔层图（fzmtzs_00N，regex /^f\d+/ 不匹配，故 spawnForMap 无自动刷怪）由 FubenConfig.boss 真实配置刷怪，
   //   C2S_111 对这里的怪实际扣血才能累计 1412 伤害；不凭战力合成。
   if (/^fzmtzs_/i.test(mapId) && !Object.prototype.hasOwnProperty.call(SPAWNS, mapId)) {
@@ -3533,6 +3538,5 @@ function ackCode(ctx: Ctx, msgId: number, code: number, uuid = 0): void {
   if (code === 0) return ctx.ack(msgId, uuid);
   ctx.push(msgId, null, code, uuid);
 }
-
 
 

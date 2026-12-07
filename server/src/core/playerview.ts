@@ -218,21 +218,32 @@ export function wornEquipBag(p: PlayerRecord): number {
   return has(3) || !has(2) ? 3 : 2;
 }
 
-/** 已穿页的**槽位展开**装备数组（官服 S2C_1 AuthPlayer.items 形状：定长 16、下标 = 槽位）。
+/** 某装备页的**槽位展开**装备数组（官服形状：定长 16、下标 = 槽位）。
  *
  * 空槽发 {}：protobufjs 编码成 3a 00（tag + 长度 0 的空 ItemInfo 子消息），
  * 与官服抓包逐字节同形（该样本 16 项里 15 个空槽全是 3a00）；客户端 v[5]?.tempId 因此不会取到别人的装备。
  * 同一槽位出现多件时保留第一件（官服已穿页槽位唯一，见 createplayer.WORN_BAG 注释）。
+ *
+ * r369 Batch 19E（P0，19A 次因）：`ViewPlayer.equipList/cpEquipList` 以前发的是**稀疏数组**
+ * （`equipListOf` 只 filter+map，按存档顺序排），而官服是 16 项定长、下标 = 槽位
+ * （19A §6 实测 `cpSlots=[F01000001:0,-,-,-,-,F01000022:5,...]`）。
+ * 客户端 `UserModelComp.showPlayer` / `EquipCompareManager.getRoleItemInfo` 都按下标裸取
+ * `cpEquipList[ZHUSHOU=0]` ⇒ 稀疏数组把胸甲当武器（v01 日志 5 次 404 `images/weapon/E01010022.png`）。
  */
-export function wornEquipSlots(p: PlayerRecord): Array<Record<string, unknown>> {
+export function equipSlotsOf(p: PlayerRecord, bag: number): Array<Record<string, unknown>> {
   const slots: Array<Record<string, unknown>> = Array.from({ length: EQUIP_SLOT_COUNT }, () => ({}));
-  for (const info of equipListOf(p, wornEquipBag(p))) {
+  for (const info of equipListOf(p, bag)) {
     const slot = Number(info.currIndexY);
     if (!Number.isInteger(slot) || slot < 0 || slot >= EQUIP_SLOT_COUNT) continue;
     if (slots[slot].tempId) continue;
     slots[slot] = info;
   }
   return slots;
+}
+
+/** 已穿页的槽位展开（S2C_1 AuthPlayer.items / S2C_34 取武器的同一口径）。 */
+export function wornEquipSlots(p: PlayerRecord): Array<Record<string, unknown>> {
+  return equipSlotsOf(p, wornEquipBag(p));
 }
 
 /** SkillMsg：id 是字符串技能 id，exp/cdTime/releaseNum 客户端只做展示。 */
@@ -273,9 +284,12 @@ export function viewPlayerOf(p: PlayerRecord, options: { isLook?: boolean } = {}
     attrs: attrsOf(expViewOf(p), { hp: p.hp ?? s.maxHp, mp: p.mp ?? s.maxMp, zhanli: zhanliOf(p) }),
     // bag 2 = bodyEquip1（冒险）、bag 3 = bodyEquip2（挑战）；client-hot/UserModelComp.showPlayer
     // 用 currEquipUse == bodyEquip1(2) 决定读 equipList，否则读 cpEquipList。
-    equipList: equipListOf(p, 2),
+    // r369 Batch 19E（P0，19A 次因）：两张装备页都按**槽位展开成定长 16 项**（官服 ViewPlayer 同形）。
+    //   旧实现发稀疏数组 ⇒ 客户端 cpEquipList[0] 取到的是「存档里第一件」而不是主手槽，
+    //   于是把胸甲当武器（v01 日志 images/weapon/E01010022.png 404 ×5，而 E01010001 一次没请求）。
+    equipList: equipSlotsOf(p, 2),
     skillList: skillListOf(p),
-    cpEquipList: equipListOf(p, 3),
+    cpEquipList: equipSlotsOf(p, 3),
     // r363 Batch 18D：官服 S2C_24 恒发 {20029:'3'}，新号的已穿页就是 bag=3（createplayer.WORN_BAG）。
     // 这里旧实现硬编码 2 ⇒ 别人看我时客户端读 equipList(bag 2) 是空的，模型会掉成裸模（b17c §2.5 风险点 2）。
     // 与 authPlayer 同源：equipUse=3 就发 3。

@@ -23,10 +23,20 @@ const p2 = world.players.find((p) => p.accountId === 'test2');
 if (!p1 || !p2) { console.log('FAIL player-menu (missing test1/test2 in ' + WORLD + ')'); process.exit(1); }
 // 装备页数据驱动断言用：按背包分组（0 主背包 / 2 bodyEquip1 冒险 / 3 bodyEquip2 挑战 / 4 装备包）
 const bagItems = (p, bag) => (p.items ?? []).filter((x) => Number(x.bag ?? 0) === bag);
-// 空 repeated 在 toObject({defaults:false}) 下会被整字段丢掉，所以期望为空时接受 undefined
-const sameItems = (got, exp) => (exp.length === 0
-  ? got === undefined || (Array.isArray(got) && got.length === 0)
-  : Array.isArray(got) && got.length === exp.length && exp.every((x, i) => String(got[i]?.tempId) === String(x.tempId)));
+// r369 Batch 19E：ViewPlayer.equipList/cpEquipList 改成官服口径 —— **定长 16、下标 = 槽位**
+// （19A §6 抓包：cpEquipList.len=16、cpSlots=[F01000001:0,-,-,-,-,F01000022:5,…]）。
+// 旧断言按「稀疏数组、顺序对齐」比，改口径后必须按槽位比：每件期望装备都要出现在它自己的 slot 上，
+// 且非空槽数量等于期望件数（多塞 = 假绿）。
+const sameItems = (got, exp) => {
+  if (!Array.isArray(got) || got.length !== 16) return false;
+  const filled = got.filter((x) => x && x.tempId);
+  if (filled.length !== exp.length) return false;
+  return exp.every((x) => {
+    const slot = Number(x.slot ?? x.currIndexY ?? -1);
+    const row = got[slot];
+    return !!row && String(row.tempId) === String(x.tempId) && Number(row.currIndexY) === slot;
+  });
+};
 const advSet = bagItems(p1, 2);
 const chalSet = bagItems(p1, 3);
 
@@ -133,7 +143,7 @@ ck('25 -> attrs carry net_lv(20000) and net_zhanli(20024)', vp && (vp.attrs ?? [
 // （client-hot/UserModelComp.showPlayer：currEquipUse == bodyEquip1 ? equipList : cpEquipList）
 ck('25 -> equipList = bag2 (bodyEquip1/冒险) items', vp && sameItems(vp.equipList, advSet));
 ck('25 -> cpEquipList = bag3 (bodyEquip2/挑战) items', vp && sameItems(vp.cpEquipList, chalSet));
-ck('25 -> repeated ItemInfo really decoded (bag3 non-empty in world ⇒ cpEquipList non-empty)', chalSet.length === 0 || (vp && (vp.cpEquipList ?? []).length === chalSet.length && String(vp.cpEquipList[0].tempId) === String(chalSet[0].tempId)));
+ck('25 -> repeated ItemInfo really decoded (定长 16 且 bag3 的每件都落在自己的槽位上)', !!vp && (vp.cpEquipList ?? []).length === 16 && chalSet.every((x) => String((vp.cpEquipList ?? [])[Number(x.slot ?? 0)]?.tempId ?? '') === String(x.tempId)));
 ck('25 -> C gets no frames', c.got.length === 0);
 
 // step4b：B 25 查自己（test2 有 10004 技能）→ skillList 非空，验证技能字段编码合法
