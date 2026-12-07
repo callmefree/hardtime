@@ -195,6 +195,11 @@ function enterRole(ctx: Ctx, id: string, uuid: number, opts?: { viaReconnect?: b
         // r310 官服口径：maxMp 是 lv 相关值（官服 lv16 = 1000；我方 lv149 = 1530），
         // 旧代码把 currMp 硬夹到 100 ⇒ 开局蓝条只有 maxMp 的 6%，且技能消耗永远打不出去（官服 currMp=maxMp）。
         ctx.mp = Math.min(p.mp ?? r0.maxMp, r0.maxMp) || r0.maxMp;
+        // r369 Batch 19E（P0，19C 根因）：回蓝基线在登录这一刻就建立。
+        //   旧实现只有「满蓝」才会写 ctx.mpAt（playerTick 的 else-if），而玩家 tick 是登录 +2s 才起，
+        //   登录后 2s 内放过技能就把 mp 打空 ⇒ mpAt 永远 undefined ⇒ steps 恒 0 ⇒ 蓝停在 0。
+        //   这里与 playerTick 的兜底（mpRegenStep 返回 now）双保险。
+        ctx.mpAt = Date.now();
         return [
           ...attrsOf(r0, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }),
           // 第 193 轮：12 个声望点数（net key 10011..10057）。登录 S2C_3 是客户端建 NetData 的

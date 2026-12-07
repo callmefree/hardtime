@@ -37,6 +37,7 @@ import { allShop, getShop, purseOf, isVirtualItem, allSwShop, getSwShop, allSmSh
 import { getMap, getTransfer, isDungeonMap } from './core/maps.ts';
 import { parseC2S, buildS2C } from './core/frame.ts';
 import { applyExp, attrsOf, expGain, fullParamAttrsOf, maxExpOf, statsOf } from './core/progress.ts';
+import { mpRegenStep } from './core/mpregen.ts';
 import { viewPlayerOf, zhanliOf, skillListOf, equipListOf, equipUseBags } from './core/playerview.ts';
 import { World, type ItemRecord, type PlayerRecord, type TaskState, type MailRecord } from './core/store.ts';
 import { getEquip, isEquipId } from './modules/shared/equip/equips.ts';
@@ -2150,22 +2151,26 @@ function playerTick(ctx: Ctx) {
   }
   // r310/r311 官服回蓝（20261124-s1 lv16 maxMp=1000，138 样本实测：每 ~1000ms 回 +75 = 7.5%/s）：
   //   官服战斗中也在回蓝，不依赖脱战状态；按游戏经过整秒数（dtMs * TIME_SCALE）步进结算。
-  if (!ctx.dead && ctx.mp < ctx.maxMp) {
-    const baseAt = ctx.mpAt ?? now;
-    const dtMs = (now - baseAt) * TIME_SCALE;
-    const steps = Math.floor(dtMs / 1000);
-    if (steps > 0) {
-      const perSec = Math.max(1, Math.round(ctx.maxMp * 0.075));
-      ctx.mp = Math.min(ctx.maxMp, ctx.mp + steps * perSec);
+  // r369 Batch 19E（P0，19C 根因）：回蓝基线必须**在首帧就落下来**。
+  //   旧实现 `const baseAt = ctx.mpAt ?? now` 只读不写 ⇒ 「登录后 2s 内施法把蓝打空」的连接
+  //   （玩家 tick 在登录 +2s 才起，v01 实测 0.71s 就放了第一个技能）每帧都拿 baseAt===now 去算
+  //   steps=0，而唯一会写 mpAt 的 else-if 又要求满蓝 ⇒ 死锁：4 分钟 70 帧普攻、currMp 恒 0。
+  //   现在 mpRegenStep 的返回值**一定带 mpAt**（无基线时 = now），这里无条件回写。
+  if (!ctx.dead) {
+    const hadBaseline = Number.isFinite(Number(ctx.mpAt));
+    const reg = mpRegenStep({ mp: ctx.mp, maxMp: ctx.maxMp, mpAt: ctx.mpAt }, now, TIME_SCALE);
+    ctx.mpAt = reg.mpAt;
+    if (!hadBaseline && reg.steps === 0 && ctx.mp < ctx.maxMp) {
+      ctx.log(`MP REGEN INIT mp=${ctx.mp}/${ctx.maxMp} perSec=${reg.perSec}`);
+    }
+    if (reg.steps > 0) {
+      ctx.mp = reg.mp;
       p.mp = ctx.mp;
-      ctx.mpAt = baseAt + Math.round((steps * 1000) / TIME_SCALE);
       ctx.send(11, { id: p.id, attrs: [
         { key: ATT.currHp, value: String(ctx.hp) },
         { key: ATT.currMp, value: String(ctx.mp) },
       ] }, 0, 0);
     }
-  } else if (ctx.mp >= ctx.maxMp) {
-    ctx.mpAt = now;
   }
   // r311 官服自动进食（ConstantData.jinshiBloodPercent=0.8 + ItemData ItemRecoveryHpBuff 6000,1000,0,25）：
   //   HP < 80% 时自动消耗 zidongjinshiId（缺省 I0050001），推 S2C_10 uptList + S2C_112 itemRecoveryHp，每秒回血。
@@ -3528,7 +3533,6 @@ function ackCode(ctx: Ctx, msgId: number, code: number, uuid = 0): void {
   if (code === 0) return ctx.ack(msgId, uuid);
   ctx.push(msgId, null, code, uuid);
 }
-
 
 
 
