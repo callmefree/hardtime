@@ -401,6 +401,8 @@ function pushExtend(ctx: Ctx) {
   ctx.bcastUntil = Date.now() + 40000;
   ctx.bcastAt = 0;
   // r320：进图后切场景（enterRole 也可能先于 209 进图；joinScene 幂等，同 key 只刷新引用）。
+  ctx.announced?.clear();
+  ctx.announcedMap = '';
   joinScene(ctx);
   // spawnT 登记进场景：它写的是「本场景的怪」（切图/断线后旧场景的刷怪没有意义）。
   //

@@ -26,6 +26,8 @@ export interface ServerDeps {
   pushAttrs(ctx: Ctx, id: string, attrs: { key: number; value: string }[], uuid?: number): void;
   /** 换图/传送统一入口（含场景加入、S2C_201、视野重播等后置动作）。 */
   enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid?: number): void;
+  /** 19AA：客户端 C2S_7 场景就绪（含 201 切图 1s 遮罩后 removeAllThing 完成），清空 announced 并按需补推可见怪。 */
+  onClientSceneReady(ctx: Ctx): void;
 
   // ── Batch 1 / gm 起用：带 code 的回执与钱包/背包后置推送 ──────────────────────────
   /** 带 code 的回执：code=0 等价 ctx.ack，非 0 走 ctx.push(msgId, null, code, uuid)（index.ts 的 ackCode）。 */

@@ -59,6 +59,7 @@ type AuthDeps = Pick<ServerDeps,
   | 'ctxsOfPlayer'
   | 'noteColdStart'
   | 'world'
+  | 'onClientSceneReady'
 >;
 
 /** register() 注入的共享能力：沿用 index.ts 的原符号名，处理器体因此逐字不变。 */
@@ -75,6 +76,7 @@ let b4Commit = null as unknown as AuthDeps['b4Commit'];
 let ctxsOfPlayer = null as unknown as AuthDeps['ctxsOfPlayer'];
 let noteColdStart = null as unknown as AuthDeps['noteColdStart'];
 let world = null as unknown as AuthDeps['world'];
+let onClientSceneReady = null as unknown as AuthDeps['onClientSceneReady'];
 
 // Batch 16B：本连接 C2S_1 已验过的票据。同一条连接重发 C2S_1（客户端重入 main 场景）时幂等放行，
 // 不把「同一次登录」误判成「票据复用」；换连接再发同一张票仍然会走 consumeLoginTicket → USED。
@@ -402,7 +404,10 @@ const handlers: Record<number, Handler> = {
     noteColdStart(ctx, '1344');
     ctx.send(1344, { it: hgStartType() }, 0, uuid);
   },
-  7: (_d, ctx) => ctx.log('C2S_7 (无响应类型)'),
+  7: (_d, ctx) => {
+    ctx.log('C2S_7 (无响应类型)');
+    onClientSceneReady(ctx);
+  },
   23: (_d, ctx) => ctx.log('C2S_23 (无响应类型)'),
 
   39: (d, ctx, uuid) => ctx.send(39, { str: String(d?.str ?? '') }, 0, uuid),
@@ -594,6 +599,7 @@ export function registerAuth(deps: AuthDeps): void {
   ctxsOfPlayer = deps.ctxsOfPlayer;
   noteColdStart = deps.noteColdStart;
   world = deps.world;
+  onClientSceneReady = deps.onClientSceneReady;
   registerHandlers(handlers, 'modules/auth.ts');
 }
 

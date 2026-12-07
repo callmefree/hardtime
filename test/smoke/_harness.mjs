@@ -126,7 +126,7 @@ export async function buildFixture() {
   // 目的只是让「材料/背包充足」的成功分支可达（461/688/53 这类深路径只有成功分支才走到）。
   const deps = {
     world, liveCtxs,
-    pushAttrs: noop, enterMapAt: noop,
+    pushAttrs: noop, enterMapAt: noop, onClientSceneReady: noop,
     ackCode: (ctx, msgId, code, uuid = 0) => { if (code === 0) ctx.ack(msgId, uuid); else ctx.push(msgId, null, code, uuid); },
     countItem: (p, tempId) => (p.items ?? []).filter((i) => i.tempId === tempId).reduce((a, i) => a + (i.count ?? 0), 0),
     consumeItems: () => true,

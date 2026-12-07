@@ -2090,8 +2090,26 @@ function ensureQuestTargets(ctx: Ctx): number {
     // 18U：只认 docmd 点屏内的同 tid（含已死等重生的怪），全图别处的怪不再豁免这一处。
     //   判据按**任务**（与 core/quest-spawn.ts 的 questClustersFor 同一口径）：多目标任务只要屏内能见到
     //   其中一种就能推进进度 ⇒ 不补；否则把这几种缺的 tid 各补一簇。
+    const official = !!OFFICIAL_SPAWNS.instances[mapId]?.length;
     const here = [...ctx.monsters.values()].filter((mm) => Math.hypot(mm.x - x, mm.y - y) <= QUEST_VISIBLE_HALF);
-    if (goal.tids.some((tid) => here.some((mm) => String(mm.tId) === tid))) continue;
+    const inView = Math.hypot(ctx.px - x, ctx.py - y) <= OFFICIAL_AOI_RADIUS;
+    // 19AA：在官方实例图且玩家就在任务点视野内时，判据改为「客户端已知（announced）」而非「服务端存在」，
+    // 避免同图重进/切图清实体后服务端有怪但客户端看不到时兜底不生效。
+    const knownHere = (official && inView)
+      ? here.filter((mm) => Boolean(ctx.announced?.has(String(mm.id))))
+      : here;
+    if (goal.tids.some((tid) => knownHere.some((mm) => String(mm.tId) === tid))) continue;
+    const unannouncedAlive = (official && inView)
+      ? here.filter((mm) => !mm.dead && goal.tids.includes(String(mm.tId)) && !ctx.announced?.has(String(mm.id)))
+      : [];
+    if (unannouncedAlive.length) {
+      if (!ctx.announced) ctx.announced = new Set<string>();
+      for (const mm of unannouncedAlive) {
+        ctx.send(17, { monsterMsgList: [monsterMsg(mm, true)] }, 0, 0);
+        ctx.announced.add(String(mm.id));
+      }
+      continue;
+    }
     const need = goal.tids.filter((tid) => !!getMonster(tid));
     if (!need.length) continue;
     const scope = ctx.scene?.key ?? ('quest:' + mapId);
@@ -2120,7 +2138,17 @@ function ensureQuestTargets(ctx: Ctx): number {
       ctx.monsters.set(mst.id, mst);
       const msg = monsterMsg(mst);
       ctx.send(17, { monsterMsgList: [msg] }, 0, 0);
-      for (const q of sceneOthers(ctx, pt.x, pt.y)) q.send(17, { monsterMsgList: [msg] }, 0, 0);
+      if (official) {
+        if (!ctx.announced) ctx.announced = new Set<string>();
+        ctx.announced.add(String(mst.id));
+      }
+      for (const q of sceneOthers(ctx, pt.x, pt.y)) {
+        q.send(17, { monsterMsgList: [msg] }, 0, 0);
+        if (official) {
+          if (!q.announced) q.announced = new Set<string>();
+          q.announced.add(String(mst.id));
+        }
+      }
       n += 1;
       ctx.log('QUEST SPAWN ' + t.id + ' ' + pt.tId + ' @' + pt.x + ',' + pt.y + ' id=' + mst.id);
     }
@@ -2568,6 +2596,10 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
   ctx.log(`SCENE ${sc ? sc.key + ' tier=' + sc.tier + ' peers=' + sc.peers.size : '(none)'}`
     + (prevSceneKey && prevSceneKey !== sc?.key ? ` from=${prevSceneKey}` : ''));
   ctx.send(201, { mapId, x: px, y: py }, 0, uuid);
+  // 19AA：客户端 S2C_201 → doEnterMap → changeMap 会调 removeAllThing(THING_NPC)/removeAllThing() 清掉全部怪物实体。
+  // 服务端必须同步重置 announced/announcedMap，否则同图重进或跨图回切后会被「17 suppressed」/announced.has 永久拦截。
+  ctx.announced?.clear();
+  ctx.announcedMap = '';
   // r369 Batch 19E（P0，19A）：进图后补发自己的 S2C_34（官服「登录进图后必发」口径）。
   //   必须排在 201 之后：客户端 updateWeaponType 先 getThing(id) 再写 net_weapon，场景实体没建好时
   //   那一帧会被静默丢弃；进图是玩家模型一定存在的第一个时刻。
@@ -2643,7 +2675,10 @@ function resyncSceneTo(ctx: Ctx): void {
     : alive;
   const fresh = official ? vis.filter((m) => !ctx.announced!.has(String(m.id))) : vis;
   for (const m of fresh) ctx.send(17, { monsterMsgList: [monsterMsg(m, official)] }, 0, 0);
-  if (official) for (const m of fresh) ctx.announced!.add(String(m.id));
+  if (official) {
+    for (const m of fresh) ctx.announced!.add(String(m.id));
+    if (fresh.length) ctx.announcedMap = mapId;
+  }
   // r320 Stage 2：后进场玩家也要看到场上还没被捡走的掉落物（否则永远拾不到）。
   // 先清掉已过期的，再按 S2C_18 原形状补发一份全量快照。
   const expiredHere = sceneExpireDrops(sc);
@@ -2658,6 +2693,15 @@ function resyncSceneTo(ctx: Ctx): void {
 }
 
 
+
+function onClientSceneReady(ctx: Ctx): void {
+  if (!ctx.player) return;
+  // 19AA：客户端 NetClient.ts:16927 在 m1003<->m1004 / m1002<->m1003 切图时先弹 1s 遮罩，
+  // 1s 后才调 doEnterMap→changeMap→removeAllThing 并随后发 C2S_7；此处重置 announced 并立即补发可见怪。
+  ctx.announced?.clear();
+  ctx.announcedMap = '';
+  if (ctx.scene?.spawned) resyncSceneTo(ctx);
+}
 
 function spawnForMap(ctx: Ctx) {
   const p = ctx.player;
@@ -2802,6 +2846,17 @@ function spawnForMap(ctx: Ctx) {
           ctx.log('QUEST CLUSTERS ' + mid + ' +' + extra.length + ' monsters=' + pts.length
             + ' [' + [...new Set(extra.map((e) => e.tId))].join(',') + ']');
         }
+      }
+    }
+    if (fieldLike && officialInstances && pts.length) {
+      const def0 = getMap(mid);
+      const sx = Number(def0?.x ?? p.mapX ?? 50);
+      const sy = Number(def0?.y ?? p.mapY ?? 29);
+      const extra = questClusterPoints(mid, pts, pts, SPAWN_CLEARANCE, sx, sy);
+      if (extra.length) {
+        pts = pts.concat(extra);
+        ctx.log('QUEST CLUSTERS ' + mid + ' +' + extra.length + ' monsters=' + pts.length
+          + ' [' + [...new Set(extra.map((e) => e.tId))].join(',') + ']');
       }
     }
   }
@@ -3233,6 +3288,7 @@ const serverDeps: ServerDeps = {
   liveCtxs,
   pushAttrs,
   enterMapAt,
+  onClientSceneReady,
   ackCode,
   countItem,
   consumeItems,
