@@ -13,7 +13,7 @@
 //   ⑤ loops L12 必须先走到 docmd 点再断言屏内 ≥3（否则「在出生点打得到」会掩盖「按指引走过去看不到」）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
@@ -23,6 +23,8 @@ import { expandOfficialPack } from '../../server/src/core/spawn-pack.ts';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => readFileSync(path.join(ROOT, p), 'utf8');
 const QS_URL = pathToFileURL(path.join(ROOT, 'server/src/core/quest-spawn.ts')).href;
+// 数据纪律：server/data 是 gitignored 的本地/线上表，CI 干净 checkout 没有它（同 b18a/b18d/b18k/b18l 的 HAS_DATA 口径）。
+const HAS_DATA = existsSync(path.join(ROOT, 'server/data/spawns-official.json'));
 
 /** m1001 官方推荐挂机点（TuiJianGuaJiData 100101..100106，tools/gen-points.mjs → official-points.json）。 */
 const M1001_POINTS = [
@@ -126,7 +128,7 @@ test('b18u :: 坏样本：QUEST_VISIBLE_HALF=1e9（≡15C 旧判据）⇒ (70,13
   assert.ok(!bad.out.includes('70,13'), '坏样本里 (70,13) 不得被补：' + bad.out.trim());
 });
 
-test('b18u :: 官方实例表图（m1003/m1005）不被补簇（op 已被 officialInstances 清空）', async () => {
+test('b18u :: 官方实例表图（m1003/m1005）不被补簇（op 已被 officialInstances 清空）', { skip: !HAS_DATA && 'no server/data' }, async () => {
   const so = await import('../../server/src/core/spawn-official.ts');
   for (const mid of ['m1003', 'm1005']) {
     assert.ok((so.OFFICIAL_SPAWNS.instances[mid] ?? []).length > 0, mid + ' 官方实例表为空（缺 server/data）');

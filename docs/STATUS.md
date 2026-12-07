@@ -386,7 +386,7 @@ loops 13/13 / **189/189 `ACCEPTANCE_ALL_GREEN`**（日志 `/workspace/.tmp/b18b/
 **对账**（`TaskData` 533 条含 docmd 的击杀任务行 × 官方点位）：442 屏内可见 / 22 多目标部分可见 / 13 点位太远 /
 52 全图无点位。本批修的就是后两类（78 条，17 张点位图，75 个唯一 docmd 点）；m1003/m1005 各 5/4 条留待下批。
 
-**测试**：`test/unit/b18u-quest-cluster.test.mjs` 8 条（含 `QUEST_VISIBLE_HALF=1e9` ≡ 15C 旧判据的坏样本，必须红）；
+**测试**：`test/unit/b18u-quest-cluster.test.mjs` 8 条（含 `QUEST_VISIBLE_HALF=1e9` ≡ 15C 旧判据的坏样本，必须红；m1003/m1005 那条按 `HAS_DATA` 口径在干净树 skip，与 b18a/b18d/b18k/b18l 一致）；
 `tools/check-b18u-questspawn.mjs` + `tools/run-b18u-questspawn-e2e.sh` 隔离对 9381/9382（正向 7/7 绿、坏样本 (70,13) 屏内 0 只必红）；
 loops L12 每环先走到 docmd 点再断言屏内 ≥3（`QUEST_VISIBLE_HALF=1e9` 下该步必红），并修掉一处「读上一环存档快照」的顺序假红。
 
@@ -395,5 +395,5 @@ loops L12 每环先走到 docmd 点再断言屏内 ≥3（`QUEST_VISIBLE_HALF=1e
 
 **回退**：`QUEST_CLUSTER=0` 一键关掉任务簇（`ensureQuestTargets` 的兜底也随之关闭），回到 18Q 的点位布局。
 
-**遗留**：点位图密度上升（m1006/m1009/m1011 各 +20~50 只，单图上限 325），真机手感需部署后目视确认；
+**遗留**：点位图密度上升（m1006/m1009/m1011 各 +20~50 只；补簇后最多 m1011 330 只，原本最多的 m1025 335 只不变），真机手感需部署后目视确认；
 m1003/m1005 的 9 条「far/no-point」需另立口径（不能靠 docmd 补簇，会破回放）。
