@@ -22,6 +22,29 @@ import { readFileSync } from 'node:fs';
 
 const SEP = String.fromCharCode(96);
 
+/** client-hot/GlobalConfig.ts CELL_WIDTH/CELL_HEIGHT = 60（逻辑格 → 像素）。 */
+export const CELL_PX = 60;
+
+/**
+ * r383 Batch 20C：**线上 C2S_111 的 selfX/releaseX/targetX 是像素，不是逻辑格**。
+ *   客户端 SkillNetworkManager.doRequestSkill：`selfX:m.x, selfY:-m.y, releaseX:N.x, releaseY:-N.y`，
+ *   m = player.node.position（像素，Y 轴向上为正 ⇒ 取负后服务端见到的 Y 为正像素）。
+ *   像素 → 逻辑格 与客户端 ThingUtils.pixesPos2LogicPos 逐字同口径：x=floor(px/60)、y=floor(|py|/60)。
+ *   19Y 把像素原样当逻辑格去和怪物 m.x/m.y（格）比距离 ⇒ 6289,1150 vs 怪 105,22 恒不在 2.5 格内（hit=0），
+ *   且 S2C_31 的 x/y（ThingTrap.init → setLogicPos，客户端当逻辑格）也是像素 ⇒ 火圈画到 (7890,4050) 格外，永远看不见。
+ */
+export function pxToCell(px: unknown, py: unknown): { x: number; y: number } {
+  return {
+    x: Math.floor((Number(px) || 0) / CELL_PX),
+    y: Math.floor(Math.abs(Number(py) || 0) / CELL_PX),
+  };
+}
+
+/** 逻辑格 → 格心像素（client ThingUtils.logicPos2PixesPos：(c+0.5)*60；服务端 Y 取正）。 */
+export function cellCenterPx(cx: unknown, cy: unknown): { x: number; y: number } {
+  return { x: Math.round(((Number(cx) || 0) + 0.5) * CELL_PX), y: Math.round(((Number(cy) || 0) + 0.5) * CELL_PX) };
+}
+
 export interface TrapDotInfo {
   /** 技能 realId（60004001） */
   realId: string;
@@ -33,6 +56,8 @@ export interface TrapDotInfo {
   durationMs: number;
   /** 半径（逻辑格）。TrapData.mainAttrScopePars 第 3 段 / 6 */
   radiusCells: number;
+  /** 半径（像素）= 10 × 第 3 段（client ThingManager.getAroundThings `(10*i)**2`）；判定一律用像素口径 */
+  radiusPx: number;
   /** 单跳最多命中目标数（TrapData.mainAttrScopePars 第 5 段） */
   maxTargets: number;
   /** 攻击强度百分比（SkillData.Parameter 的 s1，形如 "3%"） */
@@ -168,6 +193,7 @@ export function trapDotInfoOf(realId: unknown): TrapDotInfo | null {
     intervalMs,
     durationMs,
     radiusCells: radiusParam / 6, // 10×参数 px ÷ 60px/格（client getAroundThings 口径）
+    radiusPx: radiusParam * 10,
     maxTargets,
     pct,
     flat,

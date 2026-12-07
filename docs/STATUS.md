@@ -570,3 +570,41 @@ m1003/m1005 的 9 条「far/no-point」需另立口径（不能靠 docmd 补簇�
 | `npm run loops` | **14/14** |
 | 官服回放 | **4/4 GREEN**（s1 `REPLAY_PORT=9471` / 1948 / relogin / 1902 `REPLAY_PORT=9472`，各独立 `REPLAY_DIR`） |
 | 验收 189（4 分片） | **185/4**：`configfit`（data 副本早于 20A/20B 基线，旧树同红）、`official_replay_1902`（验收内探针固定用共享 `replay-gate-1902`，清目录单独跑 GREEN）、`droploot_e2e`（:9392 EADDRINUSE）、`slot_sync_e2e`（S2C_8 件数 vs 存档 1672/1669，并发期 world 错位；单独跑 `SLOT_SYNC OK pass=71 fail=0`） |
+## 8. r383 Batch 20C：圣焰 DoT 每跳 hit=0（C2S_111 像素 ↔ 逻辑格混用）
+
+**现象（v01 实玩）**：`TRAP 31 trap60004001 at 7890,4050` → `DOT ADD r=2.5c` → 之后每跳 `hit=0 (no target in 2.5c)`；火圈也看不见。
+
+**根因（客户端证据）**：
+1. **C2S_111 的 selfX/releaseX/targetX 是像素**：`client-hot/SkillNetworkManager.ts doRequestSkill`：`selfX:m.x, selfY:-m.y, releaseX:N.x, releaseY:-N.y`（m = 自身 node.position；`N=m`，仅 `releaseRule===1` 时 `N=目标位置`）。圣焰 SkillData/TrapData `releaseRule` 均空 ⇒ **释放点 = 施法者脚下**（与 desc1「自身周围15码」一致），不是目标坐标；真机日志 releaseX==selfX、targetX 差 1 格也印证。
+2. **19Y 把像素原样当逻辑格**：`dotAdd(.., releaseX, releaseY)` 与怪物 `m.x/m.y`（格）直接 `hypot` 比 2.5 ⇒ 6289,1150 vs 105,22 恒不在圈内；同一份像素还被写进 **S2C_31 的 x/y**，而客户端 `ThingTrap.init → setLogicPos(net_x, net_y)`、特效位置 `logicPos2PixesPos(net_x, net_y)` 把它当**逻辑格** ⇒ 火圈落在 (7890,4050) 格（地图外），**所有带 trap 模板的技能的陷阱实体都不可见**。
+3. 判距口径（client `ThingManager.getAroundThings`）：`thing.node.position` 到释放点 `dist² <= (10*参数)²`，圣焰 TrapData 第 3 段 15 ⇒ 半径 **150px**（=2.5 格）；怪物格心像素 = `(m.x+0.5)*60`（`ThingUtils.logicPos2PixesPos`）。像素→格 = `floor(px/60), floor(|py|/60)`（`pixesPos2LogicPos`）。
+
+**修法（3 个源文件）**：
+
+| 文件 | 改动 |
+|---|---|
+| `modules/combat_scene/trapdot.ts` | 新增 `CELL_PX / pxToCell / cellCenterPx`（与客户端同口径）；`TrapDotInfo.radiusPx = 10×参数` |
+| `modules/combat_scene/trapdotrun.ts` | `DotInstance` 同时存 `px/py`（像素，判距 + DoT 帧回放）与 `x/y`（逻辑格，sceneOthers）；命中按像素距离 ≤ `radiusPx`；DoT 帧 selfX/releaseX/targetX 改回像素（与 C2S_111 同口径） |
+| `modules/combat_scene/index.ts` | 111 handler：`releaseX/Y`（缺省退回 selfX/Y，再缺省退回施法者格心）按 `pxToCell` 换格后交 `tpAdd`（S2C_31 落**逻辑格**），像素原值交 `dotAdd`；日志写 `at cell cx,cy (release px X,Y)` |
+
+**验证**：
+- `test/behavior/b20c-trap-units.test.mjs`（6 条，坐标取自真实 v01 日志）；**退回 19Y 旧代码 6/6 红**。b19y 旧用例原先传格坐标（与实现同错），已改成像素。
+- 隔离服 e2e `tools/run-b19y-dot.sh`（探针改发像素；新增 S2C_31 x/y 为逻辑格的断言 + 副本图 f1001 用例）：新代码 **B19Y_GREEN 19/19**，原始帧每跳 hurt/curHp 递减；旧代码同探针 5 红且服务端日志复现 `TRAP 31 at 5490,2250 … hit=0 (no target in 2.5c)`。`tools/check-m1a-e2e.mjs` 同样改发像素（750,2070 = 格 12,34）。
+
+**门禁（本批，主树 + `captures/backups` 软链）**：
+
+| 项 | 结果 |
+|---|---|
+| `npm run gate:static` | PROTO_COMPAT_FULL_OK / PROTO_ADAPTER_OK / UNRESOLVED_SYMBOLS_OK / ANSWER_UUID_GATE_GREEN，RC=0 |
+| `npm test` | **1973 pass / 0 fail / 0 skip** |
+| `npm run loops` | **14/14** |
+| `bash tools/acceptance-parallel.sh` | **188/189**；唯一红 = `configfit`（`CONFIGFIT_VERIFY_DRIFT drops`），**origin/master 上同样红**（20A `05c1b90` 起的基线漂移，非 20C）；其余 3 条在默认端口段跑时被别的会话占端口（9391–9393 等）⇒ 换独立 A 端口段（9560）复跑为绿 |
+| 官服回放 | **4/4 OFFICIAL_REPLAY_GREEN**（s1 / 1948 / relogin / 1902，独立端口段） |
+
+**同根审计（全仓，数据实测）**：
+- 服务端消费 C2S_111 selfX/releaseX/targetX 的只有 111 handler 的陷阱/DoT 这一处；怪物出手帧（`index.ts` 1965 起）早已用 `(x+0.5)*60` 像素，无同病。
+- TrapData **263 行 / 162 个能对上 SkillData.realId 的模板 / 97 个基础技能族**（可玩职业 14 族 79 个模板：暗影突袭、火焰陷阱、野性突袭、圣焰、电能释放、雷鸣图腾、闪电图腾、烈焰符文、龙卷风、月神之怒、野性蘑菇、死亡缠绕、火焰之雨、陨灭）——S2C_31 落点与判距全部走同一 handler/同一像素口径，本批一并修好。
+- 判距用 `ctx.monsters === scene.monsters` 这一张场景实体表：野外 `m1003` 与单人副本 `f1001#p:<id>` 都验证过（`spawnForMap` 只往 `ctx.monsters` 里刷；111 直伤也用同一张表查怪）。
+- **模板命名不匹配（非同根，未修）**：约 101 行 TrapData 的 id 是 `trap<基础id>00`（如 `trap2002100` 魔焰风暴），服务端 `trap+realId` 查不到 ⇒ 这些技能仍不下发 S2C_31。属 19Y 已写明的口径，不在本批范围。
+
+**未做（非同根：功能缺失，非单位问题，见 19Y 边界 1）**：雷鸣图腾 70004 / 闪电图腾 70008 / 龙卷风 90004 / 月神之怒 90020 等仍无周期伤害；`DOT_ENABLED` 仍只圈定 `60004x`。另 `trap60004001.delayTime=0` ⇒ `lefttime=0`，客户端 `ThingTrap.update` 在 `lefttime+3s` 后移除实体，恰与 3 秒 DoT 吻合（无需改）。

@@ -17,7 +17,7 @@
  */
 import { attackersOf, type MonsterState } from '../../core/scene.ts';
 import { combatStatsOf, rollPlayerAttack } from '../shared/combat/combatstat.ts';
-import { dotTickDamage, trapDotInfoOf, type TrapDotInfo } from './trapdot.ts';
+import { CELL_PX, dotTickDamage, pxToCell, trapDotInfoOf, type TrapDotInfo } from './trapdot.ts';
 import { HATE_MS } from '../../core/combat-consts.ts';
 
 /** 一跳的上下文：由 combat_scene 的 111 处理器注入（本模块不 import index.ts）。 */
@@ -37,9 +37,12 @@ export interface DotInstance {
   mapId: string;
   sceneKey: string;
   info: TrapDotInfo;
-  /** 施法点（逻辑格） */
+  /** 施法点（逻辑格，由 releaseX/Y 像素换算；S2C_31 / sceneOthers 用） */
   x: number;
   y: number;
+  /** 施法点（像素，C2S_111 releaseX / |releaseY| 原值；命中判定与 S2C_111 回放帧用，r383 20C） */
+  px: number;
+  py: number;
   /** 施法方向（S2C_111 的 dir 原样回放） */
   dir: number;
   startedAt: number;
@@ -140,8 +143,11 @@ export function dotAdd(
     mapId: mid,
     sceneKey: String(sceneKey ?? ''),
     info,
-    x: Math.trunc(Number(x) || 0),
-    y: Math.trunc(Number(y) || 0),
+    // r383 20C：入参 x/y = C2S_111 releaseX/releaseY 的**像素**原值（Y 取绝对值：客户端发 -node.y）。
+    px: Math.abs(Number(x) || 0),
+    py: Math.abs(Number(y) || 0),
+    x: pxToCell(x, y).x,
+    y: pxToCell(x, y).y,
     dir: Math.trunc(Number(dir) || 0),
     startedAt: now,
     ticks: 0,
@@ -183,13 +189,17 @@ function tick(inst: DotInstance): void {
   }
   const monsters: Map<string, MonsterState> = caster.monsters;
   const inRange: MonsterState[] = [];
+  // r383 20C：全部在**像素**口径比较（client getAroundThings：thing.node.position 到释放点 dist² <= (10*参数)²）。
+  //   怪物 m.x/m.y 是逻辑格，格心像素 = (m.x+0.5)*60（client logicPos2PixesPos）；释放点 = inst.px/py（像素，非格）。
+  const mpx = (m: MonsterState) => (m.x + 0.5) * CELL_PX;
+  const mpy = (m: MonsterState) => (m.y + 0.5) * CELL_PX;
   for (const m of monsters.values()) {
     if (m.dead) continue;
-    const d = Math.hypot(m.x - inst.x, m.y - inst.y);
-    if (d <= inst.info.radiusCells) inRange.push(m);
+    const d = Math.hypot(mpx(m) - inst.px, mpy(m) - inst.py);
+    if (d <= inst.info.radiusPx) inRange.push(m);
   }
   // 官方 AoE 取「最近的 N 个」（client SkillControl.getRangeTarget 的 1 = 按曼哈顿距离升序）
-  inRange.sort((a, b) => Math.abs(a.x - inst.x) + Math.abs(a.y - inst.y) - (Math.abs(b.x - inst.x) + Math.abs(b.y - inst.y)));
+  inRange.sort((a, b) => Math.abs(mpx(a) - inst.px) + Math.abs(mpy(a) - inst.py) - (Math.abs(mpx(b) - inst.px) + Math.abs(mpy(b) - inst.py)));
   const picked = inRange.slice(0, inst.info.maxTargets);
   inst.ticks += 1;
   if (picked.length) {
@@ -221,12 +231,13 @@ function tick(inst: DotInstance): void {
       id: inst.ownerId,
       skillId: inst.info.realId,
       actors,
-      selfX: inst.x,
-      selfY: inst.y,
-      releaseX: inst.x,
-      releaseY: inst.y,
-      targetX: inst.x,
-      targetY: inst.y,
+      // 帧里的坐标与 C2S_111 同口径 = 像素（Y 为正；客户端读取时再取负），不是逻辑格
+      selfX: inst.px,
+      selfY: inst.py,
+      releaseX: inst.px,
+      releaseY: inst.py,
+      targetX: inst.px,
+      targetY: inst.py,
       dir: inst.dir,
       time: now,
       attackType: 1,
@@ -255,7 +266,7 @@ function tick(inst: DotInstance): void {
     }
     caster.log('DOT ' + inst.info.realId + ' tick=' + inst.ticks + ' hit=' + picked.length + ' hurt=' + hurt + ' death=' + deaths.length);
   } else {
-    caster.log('DOT ' + inst.info.realId + ' tick=' + inst.ticks + ' hit=0 (no target in ' + inst.info.radiusCells + 'c)');
+    caster.log('DOT ' + inst.info.realId + ' tick=' + inst.ticks + ' hit=0 (no target in ' + inst.info.radiusPx + 'px=' + inst.info.radiusCells + 'c of ' + inst.px + ',' + inst.py + ')');
   }
   if (finished) { retire(inst); return; }
   schedule(inst, inst.info.intervalMs);

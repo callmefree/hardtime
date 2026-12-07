@@ -106,7 +106,8 @@ if (!HAS_DATA) {
       onMonsterDead: (c, id) => dead.push(id),
     });
     run.dotResetForTest();
-    const inst = run.dotAdd(p.id, 'm1003', 'm1003', '60004001', 10, 10, 2, Date.now());
+    // r383 20C：dotAdd 的 x/y 是 C2S_111 releaseX/Y 的**像素**（19Y 当时误传了格坐标，单测自洽但线上恒 hit=0）
+    const inst = run.dotAdd(p.id, 'm1003', 'm1003', '60004001', 630, 630, 2, Date.now()); // 630 = 格 10 的格心像素
     assert.ok(inst, 'dotAdd 必须建实例（坏样本：删掉 dotAdd 调用 ⇒ 本断言红）');
     assert.equal(run.dotCount(), 1);
 
@@ -139,8 +140,8 @@ if (!HAS_DATA) {
   test('b19y :: B 同一玩家同一张图只保留一片（SkillData.desc1「同一时间只能保留一片圣焰」）', () => {
     run.dotResetForTest();
     run.dotBindHost({ ctxsOfPlayer: () => [], sceneOthers: () => [], onMonsterDead: () => {} });
-    const a = run.dotAdd('p1', 'm1003', 'm1003', '60004001', 1, 1, 0);
-    const b = run.dotAdd('p1', 'm1003', 'm1003', '60004001', 5, 5, 0);
+    const a = run.dotAdd('p1', 'm1003', 'm1003', '60004001', 90, 90, 0);
+    const b = run.dotAdd('p1', 'm1003', 'm1003', '60004001', 330, 330, 0);
     assert.ok(a && b);
     assert.equal(run.dotCount(), 1, '旧实例必须被注销（同一时间一片）');
     run.dotResetForTest();
@@ -156,7 +157,8 @@ if (!HAS_DATA) {
     const p = makePlayer({ lv: 16, mapId: 'm1003', items: [] });
     const { ctx, frames } = makeCtx(p, { monsters, connId: 21, px: 10, py: 10, mp: 1000, maxMp: 1000, scene: { key: 'm1003' } });
     run.dotBindHost({ ctxsOfPlayer: (id) => (String(id) === String(p.id) ? [ctx] : []), sceneOthers: () => [], onMonsterDead: () => {} });
-    handler({ skillId: '60004001', startSing: -1, releaseX: 10, releaseY: 10, selfX: 10, selfY: 10, dir: 2, targetId: 'M1', targetList: ['M1'] }, ctx, 1);
+    // 像素坐标（格 10,10 的格心 = 630,630），与真机 C2S_111 同口径
+    handler({ skillId: '60004001', startSing: -1, releaseX: 630, releaseY: 630, selfX: 630, selfY: 630, dir: 2, targetId: 'M1', targetList: ['M1'] }, ctx, 1);
     assert.ok(frames.some((f) => f.id === 31), '陷阱实体帧 S2C_31 仍要发（不回归 19U §B.3）');
     assert.equal(run.dotCount(), 1, 'C2S_111 必须登记一片地面周期伤害（坏样本：删掉 dotAdd 调用 ⇒ 0）');
     run.dotResetForTest();

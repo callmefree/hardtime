@@ -110,7 +110,7 @@ t('cdReset 后登录 cdTime=0', !!sk0 && Number(sk0.cdTime) === 0, 'cdTime=' + (
 
 /* ③ 31：真实施法点出现陷阱（70008001 ↔ trap70008001） */
 c2.clear();
-await c2.send(111, { skillId: '70008001', mapId: MAP, releaseX: 12, releaseY: -34, dir: 2, targetList: [] }, 500);
+await c2.send(111, { skillId: '70008001', mapId: MAP, releaseX: 750, releaseY: 2070, dir: 2, targetList: [] }, 500);
 const f111 = c2.last(111);
 const f31 = c2.last(31);
 const tr1 = t31row(f31);
@@ -118,16 +118,17 @@ t('陷阱施法回 S2C_111 code=0', !!f111 && f111.code === 0, 'code=' + (f111 &
 t('陷阱施法推 S2C_31 code=0', !!f31 && f31.code === 0, 'code=' + (f31 && f31.code));
 t('31 模板 = trap70008001', !!tr1 && String(tr1.templateId) === 'trap70008001', 'row=' + JSON.stringify(tr1));
 t('31 ownerId 是本人', !!tr1 && String(tr1.ownerId) === String(ME.id), 'owner=' + (tr1 && tr1.ownerId));
-t('31 落在真实施法坐标', !!tr1 && Number(tr1.x) === 12 && Number(tr1.y) === -34, 'x=' + (tr1 && tr1.x) + ' y=' + (tr1 && tr1.y));
+// r383 20C：C2S_111 releaseX/Y 是像素（750,2070 = 格 12,34 的格心）；S2C_31 x/y 是逻辑格
+t('31 落在真实施法坐标（像素→逻辑格）', !!tr1 && Number(tr1.x) === 12 && Number(tr1.y) === 34, 'x=' + (tr1 && tr1.x) + ' y=' + (tr1 && tr1.y));
 if (TABLE === 'hot') t('31 lefttime 是字符串（旧表无该字段）', !!tr1 && typeof tr1.lefttime === 'string', 'lt=' + JSON.stringify(tr1 && tr1.lefttime));
 
 /* ④ 同技能二次施法：客户端按 id 去重，必须给新 id 才能看到第二处 */
 c2.clear();
-await c2.send(111, { skillId: '70008001', mapId: MAP, releaseX: 20, releaseY: -40, dir: 3, targetList: [] }, 500);
+await c2.send(111, { skillId: '70008001', mapId: MAP, releaseX: 1230, releaseY: 2430, dir: 3, targetList: [] }, 500);
 const tr2 = t31row(c2.last(31));
 t('二次施法再推 31', !!tr2, 'n31=' + c2.frames(31).length);
 t('二次施法 id 与首次不同', !!tr2 && !!tr1 && String(tr2.id) !== String(tr1.id), 'id1=' + (tr1 && tr1.id) + ' id2=' + (tr2 && tr2.id));
-t('二次施法记录新坐标', !!tr2 && Number(tr2.x) === 20 && Number(tr2.y) === -40, 'x=' + (tr2 && tr2.x) + ' y=' + (tr2 && tr2.y));
+t('二次施法记录新坐标', !!tr2 && Number(tr2.x) === 20 && Number(tr2.y) === 40, 'x=' + (tr2 && tr2.x) + ' y=' + (tr2 && tr2.y));
 
 /* ⑤ 重进图：31 全量快照把两处陷阱补回来 */
 c2.clear();
@@ -141,7 +142,7 @@ t('快照含两次施法的 id', !!tr1 && !!tr2 && snapIds.has(String(tr1.id)) &
 
 /* ⑥ 非陷阱技能：不推 31；HOT 推 120 剩余 CD；旧表不发 120 */
 c2.clear();
-await c2.send(111, { skillId: '10004001', mapId: MAP, releaseX: 1, releaseY: -2, dir: 0, targetList: [] }, 300);
+await c2.send(111, { skillId: '10004001', mapId: MAP, releaseX: 90, releaseY: 150, dir: 0, targetList: [] }, 300);
 const f120 = c2.last(120);
 t('非陷阱技能不推 31', c2.frames(31).length === 0, 'n31=' + c2.frames(31).length);
 if (TABLE === 'hot') {

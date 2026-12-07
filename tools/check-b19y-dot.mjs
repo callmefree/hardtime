@@ -136,16 +136,24 @@ if (target) {
   send(13, { mapId: 'm1003', points: [{ x: target.x, y: target.y }] });
   await sleep(300);
   const beforeDot = frames.length;
+  // r383 20C：真机 C2S_111 的 selfX/releaseX/targetX 是**像素**（client SkillNetworkManager.doRequestSkill：selfX:m.x, selfY:-m.y），
+  //   格心像素 = (cell+0.5)*60、Y 取正。19Y 这里误发格坐标，探针与服务端同错 ⇒ 自洽全绿，线上却恒 hit=0。
+  const cpx = (c) => Math.round((c + 0.5) * 60);
+  const selfPx = { x: cpx(target.x - 1), y: cpx(target.y) }; // 站在怪左侧 1 格（≈v01 实测 7890 vs 7830 的相邻站位）
+  const tgtPx = { x: cpx(target.x), y: cpx(target.y) };
   send(111, {
-    skillId: '60004001', mapId: 'm1003', dir: 2,
-    selfX: target.x, selfY: target.y, releaseX: target.x, releaseY: target.y,
-    targetX: target.x, targetY: target.y, targetId: target.id, targetList: [target.id], startSing: -1,
+    skillId: '60004001', mapId: 'm1003', dir: 6,
+    selfX: selfPx.x, selfY: selfPx.y, releaseX: selfPx.x, releaseY: selfPx.y,
+    targetX: tgtPx.x, targetY: tgtPx.y, targetId: target.id, targetList: [target.id], startSing: -1,
   });
   // 窗口 4.2s：覆盖「每秒 1 跳 × 3 秒」+ 抖动
   await sleep(4200);
   const win = frames.slice(beforeDot);
   const trap31 = win.filter((f) => f.id === 31);
   ck('B 陷阱实体帧 S2C_31 仍发（不回归）', trap31.length >= 1, 'n=' + trap31.length);
+  const row31 = trap31[0]?.d?.trapList?.[0];
+  ck('B S2C_31 x/y 是逻辑格（ThingTrap.init → setLogicPos；像素值会画到地图外）',
+    !!row31 && Number(row31.x) === target.x - 1 && Number(row31.y) === target.y, 'row=' + JSON.stringify(row31 && { x: row31.x, y: row31.y, id: row31.id }) + ' want=' + (target.x - 1) + ',' + target.y);
   // 周期伤害帧 = S2C_111 且 actors 里含非玩家目标
   const dots = win.filter((f) => f.id === 111 && (f.d?.actors ?? []).some((a) => String(a.id) !== String(me.id)));
   // 周期跳 = 与上一帧间隔 >=800ms 的那些（首帧可能是施法瞬间的直伤，间隔只有几十 ms）
@@ -169,11 +177,54 @@ if (target) {
   console.log('=== B 原始周期伤害帧时间戳（S2C_111，含施法瞬间那帧） ===');
   for (const f of dots) {
     const a = (f.d?.actors ?? []).find((x) => String(x.id) !== String(me.id)) ?? {};
-    console.log('  ' + new Date(f.t).toISOString().slice(11, 23) + '.' + String(f.t % 1000).padStart(3, '0')
+    console.log('  ' + new Date(f.t).toISOString().slice(11, 23) + 'Z'
       + '  id=' + f.id + ' skill=' + f.d?.skillId + ' actor=' + a.id + ' hurt=' + a.hurt + ' curHp=' + a.curHp);
   }
   console.log('=== B 原始 hex（首帧） ===');
   console.log('  ' + (dots[0]?.hex ?? '(none)'));
+}
+
+
+/* ══════════════ C. 副本图 f1001：周期伤害吃的是同一张场景怪物实体表 ══════════════ */
+// v01 实玩 17:09:26 的圣焰就是在 f1001（副本）放的（日志 SPAWN f1001 3 monsters）。
+// 这里只验「判距用 ctx.monsters（scene.monsters）这张表在两图都成立」：不带主目标施法（避免施法直伤秒掉怪），
+// 让周期跳自己去选目标。
+const baseD = frames.length; // 只认进副本之后的 S2C_17（前面还留着野外的 78 条怪）
+send(201, { strValue: 'f1001', intValue: 104, intValue2: 19 });
+await sleep(2800);
+const monsD = new Map();
+for (const f of frames.slice(baseD).filter((x) => x.id === 17)) {
+  for (const m of f.d?.monsterMsgList ?? []) if (m?.id != null && !monsD.has(m.id)) monsD.set(m.id, m);
+}
+const td = [...monsD.values()][0];
+ck('C 副本 f1001 进图后有可见怪（ctx.monsters 与野外同一张表）', !!td, td ? td.id + '@' + td.x + ',' + td.y + ' n=' + monsD.size : 'none');
+if (td) {
+  const cpxD = (c) => Math.round((c + 0.5) * 60);
+  send(13, { mapId: 'f1001', points: [{ x: td.x, y: td.y }] });
+  await sleep(300);
+  const beforeD = frames.length;
+  send(111, {
+    skillId: '60004001', mapId: 'f1001', dir: 2,
+    selfX: cpxD(td.x), selfY: cpxD(td.y), releaseX: cpxD(td.x), releaseY: cpxD(td.y),
+    targetX: cpxD(td.x + 1), targetY: cpxD(td.y), startSing: -1,
+  });
+  await sleep(4300);
+  const winD = frames.slice(beforeD);
+  const trapD = winD.filter((f) => f.id === 31);
+  const rowD = trapD[0]?.d?.trapList?.[0];
+  ck('C 副本 S2C_31 x/y = 逻辑格', !!rowD && Number(rowD.x) === td.x && Number(rowD.y) === td.y,
+    'row=' + JSON.stringify(rowD && { x: rowD.x, y: rowD.y }) + ' want=' + td.x + ',' + td.y);
+  // 只认「skillId=60004001 且 actors 里有这只怪」的帧（同窗口还有怪物普攻我方的 S2C_111，不能算）
+  const tickD = winD.filter((f) => f.id === 111 && String(f.d?.skillId ?? '') === '60004001'
+    && (f.d?.actors ?? []).some((a) => String(a.id) === td.id));
+  const hurtsD = tickD.flatMap((f) => (f.d?.actors ?? []).filter((a) => String(a.id) === td.id).map((a) => Number(a.hurt)));
+  ck('C 副本内每跳真命中（周期跳自己选目标）', tickD.length >= 3 && hurtsD.length >= 3 && hurtsD.every((h) => h >= 1),
+    'ticks=' + tickD.length + ' hurts=' + hurtsD.join(','));
+  console.log('=== C 副本 f1001 原始命中帧 ===');
+  for (const f of tickD) {
+    const a = (f.d?.actors ?? []).map((x) => x.id + ':hurt=' + x.hurt + ',curHp=' + x.curHp).join(' ');
+    console.log('  ' + new Date(f.t).toISOString().slice(11, 23) + 'Z  skill=' + f.d?.skillId + ' ' + a);
+  }
 }
 
 const pass = checks.filter((c) => c[1]).length;

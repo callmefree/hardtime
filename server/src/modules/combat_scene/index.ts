@@ -140,6 +140,7 @@ import { ssBossRefresh, ssGuaJiLog, ssGuaJiStatistics } from '../shared/social/s
 import { gateSpawn, isGateCollect } from '../tbc/tbcgate.ts';
 import { tpAdd } from './trappush.ts';
 import { dotAdd, dotBindHost } from './trapdotrun.ts';
+import { cellCenterPx, pxToCell } from './trapdot.ts';
 import { skillMpCost } from './skillmp.ts';
 import {
   tgClaim,
@@ -2607,8 +2608,20 @@ const handlers: Record<number, Handler> = {
     // 台账按地图保存，同一张图的其他在线玩家也收一帧（客户端 addTraps 按 id 去重）。
     {
       const mapId = String(ctx.player.mapId ?? '');
-      const tx = Number((d as any).releaseX ?? (d as any).selfX ?? 0);
-      const ty = Number((d as any).releaseY ?? (d as any).selfY ?? 0);
+      // r383 Batch 20C（v01 实测 hit=0 的根因）：C2S_111 的 releaseX/Y 是**像素**（client SkillNetworkManager.doRequestSkill
+      //   `releaseX:N.x, releaseY:-N.y`，N = 自身 node.position，或 releaseRule==1 时的目标位置；圣焰 SkillData/TrapData
+      //   releaseRule 均空 ⇒ 落在**施法者自己脚下**，与 desc1「自身周围15码」一致，不是目标坐标）。
+      //   - S2C_31 的 x/y 要给**逻辑格**（ThingTrap.init → setLogicPos(net_x, net_y)，特效位置 logicPos2PixesPos）；
+      //   - 周期伤害用像素判距（trapdotrun.ts），像素原样传入。19Y 把像素当格用，31 落在 7890,4050 格（地图外，火圈不可见）。
+      const rawRX = (d as any).releaseX ?? (d as any).selfX;
+      const rawRY = (d as any).releaseY ?? (d as any).selfY;
+      // 请求没带坐标（旧探针/异常客户端）⇒ 退回施法者当前格心，避免落到 0,0
+      const relPx = rawRX === undefined || rawRX === null
+        ? cellCenterPx(ctx.px, ctx.py)
+        : { x: Math.abs(Number(rawRX) || 0), y: Math.abs(Number(rawRY) || 0) };
+      const relCell = pxToCell(relPx.x, relPx.y);
+      const tx = relCell.x;
+      const ty = relCell.y;
       const trap = tpAdd(mapId, ctx.player.id, castSkillId, tx, ty, Number((d as any).dir ?? 0));
       if (trap) {
         const trapBody = wvAroundTrap([trap]);
@@ -2618,13 +2631,13 @@ const handlers: Record<number, Handler> = {
           if (!c.player || c.player.mapId !== mapId) continue;
           c.send(31, trapBody, 0, 0);
         }
-        ctx.log('TRAP 31 ' + trap.templateId + ' id=' + trap.id + ' at ' + tx + ',' + ty);
+        ctx.log('TRAP 31 ' + trap.templateId + ' id=' + trap.id + ' at cell ' + tx + ',' + ty + ' (release px ' + relPx.x + ',' + relPx.y + ')');
       }
       // r381 Batch 19Y：地面周期伤害（圣焰 60004x）。19U 诊断坐实「只发陷阱实体、零周期伤害」，
       //   SkillData.desc1 要求「每秒 s1攻击强度+s2 点，持续 3 秒」。周期参数解析见 trapdot.ts
       //   （duration/interval 两列在 60004x 是空的，只能从文案反解 ⇒ inferred）。
       //   定时器挂模块级注册表（不是 scene.timers，19J 教训），玩家离场由 dotReleaseOwner 显式清理。
-      const dot = dotAdd(ctx.player.id, mapId, String(ctx.scene?.key ?? ''), castSkillId, tx, ty, Number((d as any).dir ?? 0));
+      const dot = dotAdd(ctx.player.id, mapId, String(ctx.scene?.key ?? ''), castSkillId, relPx.x, relPx.y, Number((d as any).dir ?? 0));
       if (dot) ctx.log('DOT ADD ' + dot.info.realId + ' id=' + dot.id + ' r=' + dot.info.radiusCells + 'c n=' + dot.info.maxTargets
         + ' ' + dot.info.intervalMs + 'ms x' + (dot.info.durationMs / dot.info.intervalMs) + (dot.info.inferred ? ' (timing inferred from desc1)' : ''));
     }
