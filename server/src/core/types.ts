@@ -65,6 +65,9 @@ export interface Ctx {
   hpAt?: number;
   /** r311：自动进食持续回复（ItemRecoveryHpBuff，jinshiBloodPercent=0.8）。 */
   foodHeal?: { perTick: number; intervalMs: number; until: number; nextAt: number };
+  /** r369 Batch 19E：本连接每种道具上次成功使用的时刻（tempId -> ms），C2S_6 的 useCDPars 冷却用。
+   *  官服口径：冷却内重复使用回 S2C_6 code=10000 且不扣物品（19D 抓包 136 次拒绝全部落在 47~283ms）。 */
+  itemUseAt?: Map<string, number>;
   /** r320 Stage 2：地面掉落上提到场景，与同场景所有人共享（先到先得，120s TTL） */
   drops: Map<string, SceneDrop>;
   /** 玩家当前位置（逻辑格），由 C2S_13 MoveReq 更新 */

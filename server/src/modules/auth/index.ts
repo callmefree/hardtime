@@ -200,6 +200,15 @@ function enterRole(ctx: Ctx, id: string, uuid: number, opts?: { viaReconnect?: b
         //   登录后 2s 内放过技能就把 mp 打空 ⇒ mpAt 永远 undefined ⇒ steps 恒 0 ⇒ 蓝停在 0。
         //   这里与 playerTick 的兜底（mpRegenStep 返回 now）双保险。
         ctx.mpAt = Date.now();
+        // r369 Batch 19E（P0，19D）：存档血蓝必须落在**当前上限内**并回写，避免每次登录都带着越界值。
+        //   19D 现场 world.json 是 lv6 / hp=313（旧上限值，客户端一上线血量百分比就 < 80%）。
+        //   注：hp 低于上限本身是合法状态（真实掉血），这里只做「越界夹取 + 死亡 0 复原」的落库一致性，
+        //   不做强制满血 —— 区分不了「bug 遗留的旧上限值」与「真的残血」，强行满血会掩盖真实伤害。
+        if (p.hp !== ctx.hp || p.mp !== ctx.mp) {
+          p.hp = ctx.hp;
+          p.mp = ctx.mp;
+          try { world.save(); } catch { /* 落盘失败不阻塞登录 */ }
+        }
         return [
           ...attrsOf(r0, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }),
           // 第 193 轮：12 个声望点数（net key 10011..10057）。登录 S2C_3 是客户端建 NetData 的

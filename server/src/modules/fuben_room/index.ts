@@ -149,7 +149,7 @@ import { mpJoin, mpLeave } from '../../core/multiplayer.ts';
 import { mzStatPayload } from './mzstat.ts';
 import { psSet } from '../shared/partner/partnerslot.ts';
 import { onlineIds } from '../social/logic.ts';
-import { applyExp, attrsOf } from '../../core/progress.ts';
+import { applyExp, applyLevelCaps, attrsOf } from '../../core/progress.ts';
 import { P } from '../../core/proto-adapter.ts';
 import {
   addRobotToRoom,
@@ -2506,7 +2506,8 @@ const handlers: Record<number, Handler> = {
       id: p.id,
       attrs: attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }),
     }, 0, 0);
-    if (r.leveled) { ctx.maxHp = r.maxHp; ctx.hp = r.maxHp; ctx.maxMp = r.maxMp; ctx.mp = r.maxMp; }
+    // r369 Batch 19E：升级血蓝上限同步（ctx + 存档同源，见 core/progress.ts applyLevelCaps）。
+    if (r.leveled) applyLevelCaps(ctx, p, r);
     for (const pair of cfg.rewards) {
       const tId = pair[0];
       const count = pair[1];

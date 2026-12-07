@@ -13,6 +13,10 @@ export interface ItemDef {
   canUse: number;
   canBatch: number;
   useCD: number;
+  /** r369 Batch 19E：使用冷却时长（ms）。客户端 ItemManager.sendUseItem 用 `u.useCDPars`
+   *  当 CD 毫秒数（`setCd(u.useCD||u.tempId, u.useCDPars)`），useCD 只是共享 key（0 ⇒ 用 tempId）。
+   *  官服口径：I0050001 硬肉干 = 5500，初级治疗药水 = 30000；只有这 13 行有值。 */
+  useCDPars: number;
   quality: number;
   packageType: number;
   cmd: string;
@@ -45,6 +49,7 @@ function load(): void {
       canUse: num(cols, 'canUse'),
       canBatch: num(cols, 'canBatch'),
       useCD: num(cols, 'useCD'),
+      useCDPars: num(cols, 'useCDPars'),
       quality: num(cols, 'quality'),
       packageType: num(cols, 'packageType'),
       // 使用效果：命令名在 basicMP1Id 列，参数在 basicMP1Par 列（cmd 列在多数道具里是空的）

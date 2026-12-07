@@ -6,7 +6,7 @@
 import { type Ctx, type Handler } from '../../core/types.ts';
 import type { ItemRecord, PlayerRecord, TaskState } from '../../core/store.ts';
 import { firstFreeSlot } from '../../core/bagslot.ts';
-import { applyExp, attrsOf } from '../../core/progress.ts';
+import { applyExp, applyLevelCaps, attrsOf } from '../../core/progress.ts';
 import { isEquipId, getEquip } from '../shared/equip/equips.ts';
 import { rollEquipInstance } from '../../core/equiprandom.ts';
 import { strenBonus } from '../shared/equip/strengthen.ts';
@@ -186,6 +186,14 @@ function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
   // 第 288 轮：经验走 applyExp（连续升级 + 升级回满血蓝），属性一帧推给客户端。
   if (rewardExp > 0 || walletDirty) {
     const r = applyExp(p, rewardExp);
+    // r369 Batch 19E（P0，19D 根因）：任务奖励升级是**最容易走到**的升级路径（v01 三次升级全在这里：
+    //   02:36 lv4 / 02:38 lv5 / 02:40 lv6），旧实现只 pushAttrs ⇒ 客户端 net_maxHp 涨到 460/486，
+    //   服务端 ctx.maxHp 仍是 313 ⇒ 血量百分比恒 68%/64% < 0.8 ⇒ 自动进食条件永久为真。
+    //   这里把 ctx 与存档的 hp/mp 一起同步（与击杀/副本路径同一个 helper），并落盘。
+    if (r.leveled) {
+      applyLevelCaps(ctx, p, r);
+      world.save();
+    }
     pushAttrs(ctx, p.id, attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }));
     ctx.log('TASK REWARD ' + def.id + ' exp+' + rewardExp + ' -> lv=' + r.lv + ' exp=' + r.exp + '/' + r.maxExp + ' money=' + p.money + ' gold=' + p.gold + (r.leveled ? ' LEVELUP' : ''));
   }

@@ -69,6 +69,7 @@ import {
   hhUnlock,
 } from './huanhua.ts';
 import { buffHealOf, getItem, healOf } from '../../core/items.ts';
+import { ITEM_USE_CD_CODE, itemUseCdLeftMs } from '../../core/itemcd.ts';
 import { mountInfoPayload, mountSetRiding } from '../shared/mount/mountride.ts';
 import { getMount } from '../shared/mount/mounts.ts';
 import { viewPlayerOf } from '../../core/playerview.ts';
@@ -1416,19 +1417,32 @@ const handlers: Record<number, Handler> = {
     //   拾取后进度条要延迟 0~2s 才动。这里拾到东西立刻复核一次（没变化的不会推帧）。
     if (addList.length || uptList.length) refreshStateTasks(ctx, 'pickup');
   },
-  // C2S_6 UseItemReq{tid, count, uuid, indexNum}：使用道具（无配对响应，
-  // 结果靠 S2C_10 改数量 + S2C_11 改属性回流）。
-  6: (d, ctx) => {
+  // C2S_6 UseItemReq{tid, count, uuid, indexNum}：使用道具。
+  // r369 Batch 19E（P0，19D 根因之二）：官服是**有配对响应**的 —— 每次 C2S_6 必回一帧
+  //   S2C_6（空载荷，只有 code）：成功 code=0、useCDPars 冷却内 code=10000 且不扣物品
+  //   （20261124-1948-* 实测 272 请求 / 272 回执，136 成功 + 136 拒绝，拒绝全部落在成功后 47~283ms）。
+  //   旧实现 0 帧回执 ⇒ 客户端 ItemManager.sendUseItem 的 `0==e&&setCd(...)` 永不执行 ⇒
+  //   5.5s 使用 CD 从不武装 ⇒ 配合 19D 的血上限不同步，4 分半吃掉 1163 个硬肉干。
+  6: (d, ctx, msgUuid) => {
     const p = ctx.player;
     if (!p) return;
     const tid = String(d?.tid ?? '');
     const want = Math.max(1, Number(d?.count ?? 1));
+    // d.uuid 是**道具实例** uuid（背包里那件物品），与帧 uuid（回调配对用）不是同一个字段。
     const uuid = String(d?.uuid ?? '');
     const it = p.items.find((x) => (uuid ? x.uuid === uuid : x.tempId === tid));
     if (!it) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     const def = getItem(it.tempId);
     if (!def) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     if (def.needLv > p.lv) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    // 使用冷却（官服口径）：ItemData.useCDPars 毫秒内重复使用 ⇒ S2C_6 code=10000 且**不扣物品**。
+    //   客户端只对 useCDPars>0 的道具登记 CD（sendUseItem 的 u.useCDPars 分支），与这里同一判据。
+    const useNow = Date.now();
+    const cdLeft = itemUseCdLeftMs(def, ctx.itemUseAt?.get(it.tempId), useNow);
+    if (cdLeft > 0) {
+      ctx.log(`ITEM USE REJECT ${it.tempId} ${def.name} cd_left=${cdLeft}ms`);
+      return ackCode(ctx, 6, ITEM_USE_CD_CODE, msgUuid);
+    }
     const n = Math.min(want, it.count);
     it.count -= n;
     const slot = typeof it.slot === 'number' ? it.slot : firstFreeSlot(p.items, it.bag ?? 0);
@@ -1465,6 +1479,12 @@ const handlers: Record<number, Handler> = {
         : [itemEntry(it, { isBind: 1, isLock: Number(it.lock ?? 0), isRandomAttr: 0 })],
       operate: 1,
     }, 0, 0);
+    // r369 Batch 19E：成功回执 S2C_6（空载荷 + code=0，帧 uuid 原样回显），官服顺序 112 → 10 → 6。
+    //   客户端 ItemManager.sendUseItem 的回调是 `0==e && setCd(useCD||tempId, useCDPars)` ⇒
+    //   这一帧就是 5.5s 使用冷却的**唯一**武装点，缺了它自动进食会无限连吃（19D 实测 1163 次）。
+    ctx.itemUseAt ??= new Map();
+    ctx.itemUseAt.set(it.tempId, useNow);
+    ackCode(ctx, 6, 0, msgUuid);
   },
   // C2S_81 IdMsg{str: cardId} 激活藏品：无配对响应，结果靠 S2C_84(CardInfo) 回流。
   81: (d, ctx) => {

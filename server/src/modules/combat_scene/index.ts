@@ -128,7 +128,7 @@ import { respOnly } from '../../core/proto.ts';
 import { P } from '../../core/proto-adapter.ts';
 import { type PlayerRecord } from '../../core/store.ts';
 import { SCENE_DROP_TTL_MS, attackersOf, sceneAddTimer, sceneMonster, type MonsterState } from '../../core/scene.ts';
-import { applyExp, attrsOf, expGain, fullParamAttrsOf } from '../../core/progress.ts';
+import { applyExp, applyLevelCaps, attrsOf, expGain, fullParamAttrsOf } from '../../core/progress.ts';
 import { zhanliOf } from '../../core/playerview.ts';
 import { rollDrops } from '../../core/drops.ts';
 import { strenBonus } from '../shared/equip/strengthen.ts';
@@ -559,11 +559,9 @@ function onMonsterDead(ctx: Ctx, id: string) {
       if (body) qc.push(1889, body, 0, 0);
     }
     if (qr.leveled) {
-      qc.maxHp = qr.maxHp;
-      qc.hp = qr.maxHp;
-      // r357 Batch 15A：升级同样要更新法力上限（Ctx.maxMp 此前不存在，S2C_11 net_maxMp 会是 "undefined"）
-      qc.maxMp = qr.maxMp;
-      qc.mp = qr.maxMp;
+      // r369 Batch 19E：ctx 与存档的 hp/mp 一起写（旧实现只改 ctx ⇒ 退出重登时 p.hp 还是旧上限值，
+      //   客户端一上线血量百分比就 < 80%，自动进食立刻开吃 —— 19D §2「重登先吃两个」）。
+      applyLevelCaps(qc, qp, qr);
       qc.log(`LEVEL UP -> lv ${qr.lv} maxHp ${qr.maxHp}`);
       // 第 289 轮：F_PlayerLevel 类任务（TaskData 里只有 TH015「分享1次游戏」，pars=34）
       //   以前升级后要等 2 秒 tick 才复核；升级当帧立刻算一次。
@@ -895,7 +893,8 @@ function maybeFubenClear(ctx: Ctx): void {
       id: qp.id,
       attrs: attrsOf(r, { money: qp.money, gold: qp.gold, equipLv: equipLvOf(qp), stren: strenBonus(qp.strengLvs) }),
     }, 0, 0);
-    if (r.leveled) { qc.maxHp = r.maxHp; qc.hp = r.maxHp; qc.maxMp = r.maxMp; qc.mp = r.maxMp; }
+    // r369 Batch 19E：升级血蓝上限同步（ctx + 存档同源，见 core/progress.ts applyLevelCaps）。
+    if (r.leveled) applyLevelCaps(qc, qp, r);
 
     for (const rw of cfg.rewards) {
       if (!addItemToBag(qc, rw.tId, rw.count)) continue;

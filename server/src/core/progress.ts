@@ -141,6 +141,28 @@ export function applyExp(p: PlayerRecord, gain: number): ExpResult {
   return { leveled, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp, maxMp };
 }
 
+/** 升级后把新的血蓝上限同步进 ctx **与存档**（所有升级路径必须走这里）。
+ *
+ * r369 Batch 19E（P0，19D 根因之一）：任务奖励升级（modules/task）只 `pushAttrs(attrsOf(r))`，
+ * 于是客户端拿到新的 net_maxHp(460/486)，服务端 `ctx.maxHp` 仍停在登录时的 313：
+ *   · 客户端血量百分比 = 313/460 = 68% < ConstantData.jinshiBloodPercent(0.8) ⇒ 自动进食条件恒真；
+ *   · 服务端日志 1163 条 ITEM USE 全是 `hp=313/313`（19D §1.3），4 分半吃掉 1163 个硬肉干。
+ * 存档侧同一根因：击杀升级分支（combat_scene）只改 ctx 不改 `p.hp`，退出重登时 `p.hp` 还是旧上限值，
+ * 客户端一上线就落在 80% 以下（19D §2 的「重登先吃两个」）。因此 ctx 与 p 必须一起写。
+ */
+export function applyLevelCaps(
+  ctx: { maxHp: number; hp: number; maxMp: number; mp: number },
+  p: PlayerRecord,
+  r: ExpResult,
+): void {
+  ctx.maxHp = r.maxHp;
+  ctx.hp = r.maxHp;
+  ctx.maxMp = r.maxMp;
+  ctx.mp = r.maxMp;
+  p.hp = ctx.hp;
+  p.mp = ctx.mp;
+}
+
 /** 组装一条属性变更用的 Pmap 列表。 */
 export function attrsOf(r: ExpResult, extra: { hp?: number; mp?: number; money?: number; gold?: number; zhanli?: number; equipLv?: number; extraAttrs?: Array<{ key: number; value: string }>; stren?: { atk: number; mag: number } } = {}) {
   const a = [
