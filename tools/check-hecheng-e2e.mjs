@@ -106,7 +106,8 @@ const prodMax = prodRows.length ? Math.max(...prodRows.map((r) => num(r.count)))
 t('S2C_10 产物 ' + PROD + ' 累积到 ' + (prod0 + 2), prodMax === prod0 + 2, 'rows=' + JSON.stringify(prodRows));
 const moneyFrame = frames(15).flatMap((f) => f.d?.attrs ?? []).find((a) => num(a.key) === 10001);
 t('S2C_15 货币帧 money = ' + (money0 + 5000 - 400), !!moneyFrame && String(moneyFrame.value) === String(money0 + 5000 - 400), JSON.stringify(moneyFrame));
-t('S2C_33 获得提示已发', frames(33).length >= 1, 'n=' + frames(33).length);
+// r381 Batch 19Y：S2C_33 是「获得经验」飘字（官服 it2 == MonsterData.exp），不再随入包下发。
+t('S2C_33 不再随入包下发（语义已按官服修正）', frames(33).length === 0, 'n=' + frames(33).length);
 
 /* ---------- ③ 落盘校验 ---------- */
 await sleep(400);

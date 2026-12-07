@@ -188,9 +188,9 @@ const f34 = b.got.filter((x) => x.id === 34).pop();
 ck('34 test2 收到 test1 的 PlayerStyle 外观', ok34 && String(f34?.d?.id ?? '') === aId);
 b.clear();
 
-// 6) 33 + 32：入包提示与任务奖励面板。
-//    HOT 下 229 买战令商店会扣战令币走 pushBag0（33 的第一条来源）；OLD 表没有 229 响应类型，
-//    只回空 ack，所以 33 的稳定来源是 422 交任务后 grantReward 给背包物品（两张表都成立）。
+// 6) 32 奖励面板（33 已按官服语义改口径，见文件末尾 r381 说明）。
+//    HOT 下 229 买战令商店会扣战令币；OLD 表没有 229 响应类型，只回空 ack，
+//    所以 32 的稳定来源是 422 交任务后 grantReward 给背包物品（两张表都成立）。
 a.clear();
 await a.send(229, { key: 'ZL_2_IE03000001', value: 1, verNum: 0 });
 const task = pickTask(p1.doneTasks ?? []);
@@ -206,9 +206,11 @@ if (task) {
 } else {
   ck('32 找不到可交的对话任务（跳过）', false);
 }
-const ok33 = await a.waitCount(33, 1, 3000);
-const f33 = a.got.filter((x) => x.id === 33).pop();
-ck('33 入包时下发 Int2Msg（it2=' + Number(f33?.d?.it2 ?? -1) + '）', ok33 && Number(f33?.d?.it2 ?? 0) >= 1);
+// r381 Batch 19Y：S2C_33 的语义是「获得经验 X」（客户端文案 SCRIPTFANYI000036 = 经验X），
+//   官服两份抓包 it2 恒等于该图怪 MonsterData.exp。它不再随入包下发（19U §A.5 的错口径已修），
+//   所以这里改为断言「入包路径不再发 33」（负向），正向的 33 由击杀经验路径覆盖（见 combat_scene）。
+const bad33 = a.got.filter((x) => x.id === 33);
+ck('33 不再随入包下发（官服 33 = 获得经验，不是获得道具）', bad33.length === 0, 'n=' + bad33.length);
 
 // 8) 21：b 断线，a 收到离场
 a.clear();

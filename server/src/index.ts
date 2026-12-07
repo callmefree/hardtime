@@ -26,6 +26,12 @@ import { registerTask, acceptTaskCore, autoAcceptMainlineTasks } from './modules
 import { registerFubenRoom, broadcastRoom, copyViewOptsOf, fbAllocBattleKey, fbAllocStateFresh, fbPlayerOf, maybeLaunchRoom, roomPushId } from './modules/fuben_room/index.ts';
 import { bossListFromBossTable, bossListOf } from './modules/fuben_room/fubenconfig.ts';
 import { registerCombatScene, aoiEnabledFor, aoiRingPos, clearGuaJiInfo, clearGuaJiStop, guaJiInfoBody, monsterMsg, onMonsterDead, plotPushOnHp, pushProgressTasks, resyncBossInfoIfPending } from './modules/combat_scene/index.ts';
+import { dotReleaseOwner } from './modules/combat_scene/trapdotrun.ts';
+// r381 Batch 19Y（P0 修复）：19X 提交 9ced3ee 误删了下面两行 import，但 tpAdd/tpList 仍在用
+//   （index.ts:2588 tpList 扫陷阱、combat_scene/index.ts:2569 tpAdd 放陷阱）。实测 origin/master 上
+//   施放任何带 trap 模板的技能都会抛 ReferenceError: tpAdd is not defined（111 handler 整段失效，
+//   圣焰/图腾/陷阱类全废）。此处按 8bdf32a 原样恢复。
+import { tpAdd, tpList } from './modules/combat_scene/trappush.ts';
 import { registerAuth, clearLoginTimers, socialBroadcastOnline } from './modules/auth/index.ts';
 import { registerLoginBatch, loginBatch } from './modules/shared/auth/loginbatch.ts';
 import { broadcastCopyView, broadcastCopyViewAt, isCopyMap, leaveRoomInstanceOnExit, registerCopyView } from './modules/shared/fuben/copyview.ts';
@@ -125,7 +131,7 @@ import { mountActivate, mountInfoPayload, mountSetRiding, mountUpgrade } from '.
 import { auctionInfo, auctionItemName, loadAuctionSeeds, listingInfo, type Listing } from './modules/shop/auction.ts';
 import { AOI_RADIUS, mpClamp, mpJoin, mpLeave, mpRoster, mpSetEmit, mpSetKeyResolver, mpTargets, mpTargetsOf } from './core/multiplayer.ts';
 // 第 189 轮 Batch-A1：世界视图与角色状态推送载荷（14/16/19/21/24/28/31/32/33/34/37）
-import { wvAroundTrap, wvInt2Msg, wvItemsResp, wvMapChangeRes, wvMoveReq, wvParamChangeResp, wvPlayerStyle, wvPositionResp } from './modules/shared/combat/worldview.ts';
+import { wvAroundTrap, wvItemsResp, wvMapChangeRes, wvMoveReq, wvParamChangeResp, wvPlayerStyle, wvPositionResp } from './modules/shared/combat/worldview.ts';
 import { chatRecipients, CHAT } from './modules/social/chat.ts';
 import { chatHistKeyOf, chatHistPush, chatHistRows } from './modules/social/chathist.ts';
 import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from './modules/social/liaotian.ts';
@@ -1194,7 +1200,10 @@ function pushBag0(ctx: Ctx, tempId: string, count: number): void {
     ctx.send(10, { addList: [bagItemInfoOf(itemRec, x, slot, p.createdAt, { withTar: true })], delList: [], uptList: [], operate: 1 }, 0, 0);
   }
   // 第 189 轮：获得道具提示 S2C_33（客户端只判 it2 > 0 并拼文案，it1 不读）。
-  ctx.send(33, wvInt2Msg(0, count), 0, 0);
+  // r381 Batch 19Y（A）：**删掉这里的 S2C_33**。19U §A.5 坐实 S2C_33 不是「获得道具」提示：
+  //   客户端 NetClient @19617 的文案是 SCRIPTFANYI000036 = 「经验X」（ScriptFanYiData.txt:39），
+  //   官服两份抓包逐帧对齐也证明 it2 == 本次击杀的 MonsterData.exp（1902 全部 7 / s1 全部 13，
+  //   帧数 1391 == 发经验的击杀数 1391）。入包提示改由击杀结算发，见 combat_scene.onMonsterDead。
   pushCardItemCount(ctx, p, tempId);
 }
 
@@ -2481,6 +2490,13 @@ function leaveScene(ctx: Ctx): void {
   const sc = ctx.scene;
   if (!sc) return;
   sc.peers.delete(ctx);
+  // r381 Batch 19Y：玩家离场（换图/断线/副本结束）必须注销他自己在这张图上的地面周期伤害
+  //   （圣焰等）。定时器挂模块级注册表而不是 scene.timers（19J 教训），所以清理责任在这里。
+  {
+    const pid0 = String(ctx.player?.id ?? '');
+    const n = pid0 ? dotReleaseOwner(pid0, sc.key) : 0;
+    if (n) ctx.log('DOT RELEASE ' + n + ' on leave ' + sc.key);
+  }
   //   （圣焰等）。定时器挂模块级注册表而不是 scene.timers（19J 教训），所以清理责任在这里。
   {
     const pid0 = String(ctx.player?.id ?? '');

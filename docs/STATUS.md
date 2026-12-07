@@ -437,3 +437,39 @@ m1003/m1005 的 9 条「far/no-point」需另立口径（不能靠 docmd 补簇�
 2. **老存档 `p.cards` key 口径**：现存 `world.json` 的 key 是旧格式 `"1"`（如 `{"1":{status:2,lv:113}}`），而 C2S_81 用 `CangPinData.id` `"10001"`。老号已激活的卡在 `p.cards["10001"]` 查不到 ⇒ 会走「重新激活」。属数据迁移，超出本批范围；`pushCardState` 的 status 判定与 `cardsPayload` 逐字一致，不产生新的不一致。
 3. **`cangpin_20.png` 404**：19H §8 已定位为图集资源缺失（`ui/plist/cangpin` 不在 cdnroot），只影响「可激活」角标底图，与激活流程无因果。
 4. **`num`/`sum` 不再下发**：旧 81/82/83 的 84 帧带 `num: String(...)`/`sum:'1'`。官服帧无这两字段、客户端不读，故删。
+
+## 19Y Batch（r381）小记：分解「获得」面板缺失 + 圣焰无周期伤害
+
+**现象（19U / v01 实测）**：(A) 分解装备后客户端不弹「获得」结算面板；(B) 圣骑士圣焰 60004x 放出后只有施法瞬间那一下伤害，之后 3 秒零帧。
+
+**根因**：
+1. **A**：官服 C2S_59 后 +141ms 必发一帧 `S2C_32 ItemsResp`（`captures/official/20261123-1902` seq 4993，hex `120c0a084930313030303032181b…`），客户端唯一入口是 `NetClient @19549` 的 `netFun[S2C_32] → showRewardPanel(t.items)`。我方分解路径只发 S2C_10/33/11/24/15 + ack，**全程无 32** ⇒ 面板不出现。
+2. **B**：`modules/combat_scene/trappush.ts` 顶部注释即写明「本轮不做周期性伤害结算」，全仓无 DoT 周期实现；111 handler 只在 `tpAdd` 发陷阱实体 `S2C_31`，不排周期任务。
+
+**修法（3 改 + 2 新增 + 1 纠错）**：
+
+| 文件 | 改动 |
+|---|---|
+| `modules/blacksmith/index.ts` | C2S_59 成功路径补 `S2C_32`，帧体只写 `items[{tempId,count}]` |
+| `modules/combat_scene/trapdot.ts`（新增） | 表解析：`trapDotInfoOf` 从 `TrapData.mainAttrScopePars` 取半径/目标数、`SkillData.Parameter` 取 s1/s2；`duration`/`interval` 两列为空 ⇒ 从 desc1 反解（**inferred**） |
+| `modules/combat_scene/trapdotrun.ts`（新增） | 周期调度：模块级注册表 + `setTimeout` 自我续约（**不用 `scene.timers`**，19J 教训）；到期 / `dotReleaseOwner` / 发起者离线三处清理 |
+| `modules/combat_scene/index.ts` | 111 handler 在 `tpAdd` 同处 `dotAdd`；`registerCombatScene` 注入 3 个宿主能力（不新增 ServerDeps 字段） |
+| `index.ts` | `leaveScene` 调 `dotReleaseOwner`；`pushBag0` 删除 S2C_33 |
+| `modules/bag_equip/index.ts` | 拾取货币删除 S2C_33 |
+| `modules/combat_scene/index.ts` | `onMonsterDead` 的 `applyExp` 之后补发 S2C_33 |
+
+**三条关键口径（都有官服/客户端实证）**：
+
+1. **S2C_32 的 wire 只写 items[{tempId,count}]**。实测 protobufjs 对显式 0 也编码：把 `wvItemsResp` 的完整 ItemInfo 行塞进去会多出 `0800/1200/2800/3000/4800/5000/7001/7800/800101` 九段零值，与官服 28 字节帧不符。只写两字段时 hex 与官服**逐字节一致**。
+2. **周期参数只能从 desc1 反解（标 inferred）**。`SkillData` 的 `duration`/`interval` 在 60004x 全段为空；「每秒」+「持续3秒」⇒ 3 跳 ×1000ms。半径来自 `TrapData.mainAttrScopePars` 第 3 段 15，按客户端 `getAroundThings` 的 `(10*radius)**2` px / 60px每格 = **2.5 格**。
+3. **S2C_33 是「获得经验 X」飘字，不是入包提示**。19U §A.5 的结论已被本批多份样本推翻：1902 全段 184 帧恒 `{it1:0,it2:7}`、s1 全段 1391 帧恒 `{it1:0,it2:13}`，it2 恒等于该图怪 `MonsterData.exp`，且 s1 的 1391 帧与「actors 里 monsterExp>0 的击杀数」一一相等。客户端文案 `SCRIPTFANYI000036` = 「经验X」。⇒ 从 `pushBag0` / 拾取货币两处移除，改到击杀结算发。
+
+**验证**：
+- `test/behavior/b19y-decompose-dot.test.mjs` **8/8**；反证：删 S2C_32 ⇒ 红 1 条，删 111 里的 `dotAdd` ⇒ 红 1 条。
+- 隔离服 e2e `tools/check-b19y-dot.mjs` **15/15 B19Y_GREEN**（端口 9380，`tools/run-b19y-dot.sh` 一键复现）。实测周期帧：+1054ms / +1009ms / +1020ms 三跳，hurt 11/12/11，curHp 197→185→174 后停止。
+- `npm run gate:static` 全绿；`npm test` 1937/1937；`npm run loops` 14/14；官服回放 4/4。
+
+**已知边界（本批未做）**：
+1. **同类周期伤害技能未改**（本批只启用 `60004x`，代码里 `DOT_ENABLED` 明确圈定）：全表普查可玩职业的「地面/实体周期伤害」共 5 个 —— `70004 雷鸣图腾`（萨满，每秒×4s）、`70008 闪电图腾`（萨满，每2s×12s，随机单目标）、`90004 龙卷风`（德鲁伊，每2s×6s）、`90020 月神之怒`（德鲁伊，每秒×4s）。其中 90004/90020 的 `duration` 列值与 desc1 文案冲突（30000 vs 「6秒」、1000 vs 「4秒」），需先核口径。
+2. **周期帧的官服样本缺失**：官服抓包里没有玩家施放圣焰的样本，帧形是按「我方既有 111 结算帧 + 官方 23001001 周期帧的字段集合」构造的（`inferred`）。若后续拿到官服玩家侧样本需复核 `attackType`/`transient`/`targetId` 三个字段。
+3. **多目标同帧**：官服 AoE 单帧 actors 平均 1.07（r292 实测），本批周期帧一次带满半径内最多 8 个目标。这与官服「少目标多帧」的节奏可能不一致，但玩家侧无可对比样本，按技能文案「对范围内的最多8个敌方目标」实现。

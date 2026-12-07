@@ -492,6 +492,17 @@ const handlers: Record<number, Handler> = {
     // 重开面板时又会从 S2C_4 的背包快照里把已分解的格子画回来（「分解无幽灵格」的根因）。
     const gone = p.items.filter((x) => r.removed.includes(x.uuid));
     p.items = p.items.filter((x) => !r.removed.includes(x.uuid));
+    // r381 Batch 19Y（A）：分解的「获得面板」S2C_32。19U 诊断坐实官服在 C2S_59 之后 +141ms 必发一帧
+    //   S2C_32 ItemsResp（captures/official/20261123-1902 seq 4993：{"items":[{"tempId":"I0100002","count":27},
+    //   {"tempId":"I0100001","count":18}]}），客户端唯一入口是 NetClient @19549 的
+    //   netFun[S2C_32]=function(n,t){t&&q.showRewardPanel(t.items)}。我方此前只有任务奖励会发，
+    //   分解路径 0 帧 ⇒ 玩家看不到「获得 X」结算面板（19U §A.4）。
+    //   帧形照官服逐字段：官服 28 字节帧里**只有 items[{tempId,count}]**（field2），没有 weidu、
+    //   没有 uuid/槽位 —— 实测把 wvItemsResp 的完整行塞进去会多编码 0800/1200/2800/3000/4800/5000/7001/7800/800101
+    //   共 9 段零值（protobufjs 对显式 0 也编码），与官服 hex 120c0a084930313030303032181b 不符。
+    //   所以这里只写官服实际出现的两个字段。
+    const decItems = r.materials.map((m) => ({ tempId: m.strValue, count: m.intValue }));
+    if (decItems.length) ctx.send(32, { items: decItems }, 0, 0);
     for (const m of r.materials) {
       if (m.strValue.startsWith('I')) pushBag0(ctx, m.strValue, m.intValue);
     }

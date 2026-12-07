@@ -145,7 +145,8 @@ SUITE.set(32, () => {
 SUITE.set(33, () => {
   const r = m.wvInt2Msg(0, 5);
   ck(33, 'it1/it2 是整数', Number.isInteger(r.it1) && Number.isInteger(r.it2));
-  ck(33, 'it2 是数量（客户端只判 it2>0）', r.it2 === 5);
+  // r381 Batch 19Y：33 的 it2 是「获得经验值」（客户端 SCRIPTFANYI000036 = 经验X），不是物品数量。
+  ck(33, 'it2 是经验值（客户端拼「经验X」文案）', r.it2 === 5);
   ck(33, 'HOT 编码 it2 保留', hot(33, r).it2 === 5);
   ck(33, 'OLD 编码不抛错', old(33, r).it2 === 5);
 });

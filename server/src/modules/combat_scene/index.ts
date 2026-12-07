@@ -138,6 +138,8 @@ import { dungeonBossPoints, dungeonMonsterId } from '../../core/dungeon-spawn.ts
 import { scOnCast } from '../skill_talent/skillcd.ts';
 import { ssBossRefresh, ssGuaJiLog, ssGuaJiStatistics } from '../shared/social/socialstate.ts';
 import { gateSpawn, isGateCollect } from '../tbc/tbcgate.ts';
+import { tpAdd } from './trappush.ts';
+import { dotAdd, dotBindHost } from './trapdotrun.ts';
 import { skillMpCost } from './skillmp.ts';
 import {
   tgClaim,
@@ -537,6 +539,13 @@ function onMonsterDead(ctx: Ctx, id: string) {
       ...attrsOf(qr, { money: qp.money, gold: qp.gold, equipLv: equipLvOf(qp), stren: strenBonus(qp.strengLvs) }),
       ...fullParamAttrsOf(qp, qr, zhanliOf(qp)),
     ]);
+    // r381 Batch 19Y（A）：S2C_33 = 「获得经验 X」飘字（**不是**入包提示）。
+    //   官服逐帧对齐（19U §A.5 + 本批复核）：20261123-1902 全段 184 帧恒 {it1:0,it2:7}、
+    //   20261124-s1 全段 1391 帧恒 {it1:0,it2:13}，两个数都等于该图怪的 MonsterData.exp；
+    //   且 s1 的 1391 帧与「actors 里 monsterExp>0 的击杀数 1391」一一相等、时间差中位 -10~-15ms
+    //   （33 与 111 同批下发，33 在前）。客户端 NetClient @19617 的文案是 SCRIPTFANYI000036 = 经验X。
+    //   我方此前把它当入包提示（it2=物品数量），现已从 pushBag0 / 拾取货币两处移除，改在这里发。
+    qc.send(33, { it1: 0, it2: qg }, 0, 0);
     // 第 193 轮：声望。MonsterData.shengWang 是官方列（`type,amount,chance`），chance 为百分比；
     // 只有真的掉了点才推 S2C_11（10011.. 不在 pushAttrs 的货币白名单里，会走通用属性通道），
     // 升级时再补 S2C_225 单行（客户端 netFun[S2C_225] 按 it1 替换行并触发 SHENGWANG_LV_CHANGE）。
@@ -2577,6 +2586,13 @@ const handlers: Record<number, Handler> = {
         }
         ctx.log('TRAP 31 ' + trap.templateId + ' id=' + trap.id + ' at ' + tx + ',' + ty);
       }
+      // r381 Batch 19Y：地面周期伤害（圣焰 60004x）。19U 诊断坐实「只发陷阱实体、零周期伤害」，
+      //   SkillData.desc1 要求「每秒 s1攻击强度+s2 点，持续 3 秒」。周期参数解析见 trapdot.ts
+      //   （duration/interval 两列在 60004x 是空的，只能从文案反解 ⇒ inferred）。
+      //   定时器挂模块级注册表（不是 scene.timers，19J 教训），玩家离场由 dotReleaseOwner 显式清理。
+      const dot = dotAdd(ctx.player.id, mapId, String(ctx.scene?.key ?? ''), castSkillId, tx, ty, Number((d as any).dir ?? 0));
+      if (dot) ctx.log('DOT ADD ' + dot.info.realId + ' id=' + dot.id + ' r=' + dot.info.radiusCells + 'c n=' + dot.info.maxTargets
+        + ' ' + dot.info.intervalMs + 'ms x' + (dot.info.durationMs / dot.info.intervalMs) + (dot.info.inferred ? ' (timing inferred from desc1)' : ''));
     }
     for (const a of actors as any[]) {
       if (!a.death) continue;
@@ -2610,6 +2626,12 @@ export function registerCombatScene(deps: CombatSceneDeps): void {
   revivePlayer = deps.revivePlayer;
   sceneOthers = deps.sceneOthers;
   world = deps.world;
+  // r381 Batch 19Y：地面周期伤害的宿主能力（只用已注入的 4 个 deps，不新增 ServerDeps 字段）。
+  dotBindHost({
+    ctxsOfPlayer: (id: string) => ctxsOfPlayer(id),
+    sceneOthers: (c: Ctx, x: number, y: number) => sceneOthers(c, x, y),
+    onMonsterDead: (c: Ctx, id: string) => onMonsterDead(c, id),
+  });
   registerHandlers(handlers, 'modules/combat_scene.ts');
 }
 

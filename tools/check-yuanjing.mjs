@@ -258,7 +258,8 @@ if (HAS_GIFT3) {
   const d1446 = p1446 ? dec(1446, p1446.body) : {};
   ck('领奖后推 1446 单行且 id=1、status=3（客户端无回调，只能靠这一帧刷新）',
     !!p1446 && String(d1446.id) === '1' && Number(d1446.status) === 3);
-  ck('奖励真进背包（S2C_10 背包帧 + S2C_33 获得提示）', A.allOf(10).length >= 1 && A.allOf(33).length >= 1);
+  // r381 Batch 19Y：S2C_33 是「获得经验」飘字（官服 it2 == MonsterData.exp），不再随入包下发。
+  ck('奖励真进背包（S2C_10 背包帧）', A.allOf(10).length >= 1, 'n10=' + A.allOf(10).length);
   A.resps.length = 0;
   const c1b = await A.send(1447, { intValue: 0, strValue: '1' });
   ck('重复领第 1 档被拒（code=-1，幂等）', !!c1b && c1b.code === -1);

@@ -122,7 +122,7 @@ import {
   wgUpgradePlan,
   wgWear,
 } from './waiguan.ts';
-import { wvInt2Msg, wvPlayerStyle } from '../shared/combat/worldview.ts';
+import { wvPlayerStyle } from '../shared/combat/worldview.ts';
 import { mpTargetsOf } from '../../core/multiplayer.ts';
 import { swPointsOf } from '../gm/shengwang.ts';
 import { P } from '../../core/proto-adapter.ts';
@@ -1437,7 +1437,9 @@ const handlers: Record<number, Handler> = {
     }
     if (gotMoney > 0) {
       pushCurrencyPack(ctx, p);
-      ctx.send(33, wvInt2Msg(0, 13), 0, 0);
+      // r381 Batch 19Y（A）：拾取货币不再发 S2C_33 —— 官服 33 的语义是「获得经验 X」
+      //   （客户端文案 SCRIPTFANYI000036 = 经验X），与拾取货币无关（19U §A.5）。
+      //   货币入账证据仍是上面这帧 S2C_15 全包（28 键，含 money/gold）。
     }
     if (removed.length || addList.length || uptList.length || gotMoney > 0) {
       const row6 = tgRowOf('6');

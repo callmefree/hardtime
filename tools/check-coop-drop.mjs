@@ -105,11 +105,13 @@ async function e2e() {
   await sleep(700);
   const a10 = a.got.filter((x) => x.id === 10);
   const b10 = b.got.filter((x) => x.id === 10);
-  // 货币掉落不入 10，而是入 15/33 —— 用 money 属性帧判定谁真正拿到了
-  const a33 = a.got.filter((x) => x.id === 33);
-  const b33 = b.got.filter((x) => x.id === 33);
-  const winners = (a33.length > 0 ? 1 : 0) + (b33.length > 0 ? 1 : 0);
-  ck('并发拾取只有一方入账（money 33 帧恰好 1 条）', winners === 1, `A33=${a33.length} B33=${b33.length} A10=${a10.length} B10=${b10.length}`);
+  // 货币掉落不入 10，而是入 15（r381 Batch 19Y：原先还发 S2C_33，但官服 33 是「获得经验」飘字，
+  //   与拾取货币无关，已从拾取路径移除）—— 用 S2C_15 的 money 属性帧判定谁真正拿到了
+  const moneyOf = (c) => c.got.filter((x) => x.id === 15).flatMap((x) => x.d?.attrs ?? []).filter((at) => Number(at.key) === 10001);
+  const a15 = moneyOf(a);
+  const b15 = moneyOf(b);
+  const winners = (a15.length > 0 ? 1 : 0) + (b15.length > 0 ? 1 : 0);
+  ck('并发拾取只有一方入账（S2C_15 money 帧恰好 1 条）', winners === 1, `A15=${a15.length} B15=${b15.length} A10=${a10.length} B10=${b10.length}`);
   const a21 = a.got.filter((x) => x.id === 21).some((x) => (x.d?.strs ?? []).includes(dropUuid));
   const b21 = b.got.filter((x) => x.id === 21).some((x) => (x.d?.strs ?? []).includes(dropUuid));
   ck('S2C_21 移除帧广播给双方', a21 && b21, `A21=${a21} B21=${b21}`);
