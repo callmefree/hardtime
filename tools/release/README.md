@@ -47,10 +47,14 @@ spine/mapeffect、imgtranslate/zh）按「<5% 判失败、<95% 只告警」兜�
 - bin 缺失 = 地图根本加载不出来 → **判失败**（`config/1033.bin`、`config/a01.bin`、
   `config/b02.bin` 这三个 resId 上游本身 404，记在 `MAP_UPSTREAM_MISSING` 里跳过+告警）；
 - 切片 / 小地图（`images/maps/<resId>.jpg`、`_m.jpg`）覆盖率 < 95% → **判失败**；
+- **单张地图的切片必须 100% 齐**（`map 单图切片不齐 N 张`）——全局 95% 会被其它地图的
+  富余掩盖掉「某张图整片缺格」，而玩家踩到那张图的空格一样黑屏；
 - `map/hexMapConfig/<id>.json`（六角地图，当前只有 a01/b02）缺失 → **判失败**。
 
 `mapTextureExt` 由客户端平台决定（微信/支付宝/抖音小游戏用 `.astc`，其余 `.jpg`，
 见 `client-hot/DownLoadManager.ts`），所以 `.jpg` 与 `.astc` 两套都计入期望值。
+例外：上游整张图就没有 `.astc` 的（19O 实测 1030/1031/1032/11001），按「该图有任意
+一张 `.astc` 就要求全套」判定，全图 0 张则只按 `.jpg` 口径校验并告警。
 
 ## 2. 构建 APK
 局域网版（默认）：

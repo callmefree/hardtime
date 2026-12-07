@@ -103,16 +103,28 @@ AUX_DIR_FLOORS = (
 # 于是玩家走到未预热的格子必 404（v01 近 20 分钟 105 条 [RES] 404 offline）。
 MAP_TILE_EXTS = ('.jpg', '.astc')
 
-# 19O：地图资源里官方 CDN 本身就没有的（实测上游 404）：
-#   - config/1033.bin、config/a01.bin、config/b02.bin 这三个 resId 没有地图配置 bin；
-#   - a01/b02 走 hexMapConfig（不是 r*_c* 切片体系）；
-#   - images/maps/7002.jpg、images/maps/2012_m.jpg 上游 404。
+# 19O：地图资源里官方 CDN 本身就没有的（19O 回源实测上游 404，29 条）。
+#   - config/1033.bin、config/a01.bin、config/b02.bin：这三个 resId 没有地图配置 bin
+#     （a01/b02 走 hexMapConfig 六角体系，不是 r*_c* 切片体系）；
+#   - images/maps/1033.*、7002.*、a01.*、b02.*：上游没有小地图/模糊地图；
+#   - images/maps/2012_m.*：上游没有 2012 的模糊地图；
+#   - images/maps/{1030,1031,1032,1033,11001,7002,a01,b02}.astc：上游没有这些图的 astc 小地图。
 # 这些记在 MAP_UPSTREAM_MISSING，按「跳过 + 告警」处理，不判失败。
 MAP_UPSTREAM_MISSING = {
     'config/1033.bin', 'config/a01.bin', 'config/b02.bin',
-    'images/maps/7002.jpg', 'images/maps/7002.astc',
-    'images/maps/7002_m.jpg', 'images/maps/7002_m.astc',
-    'images/maps/2012_m.jpg', 'images/maps/2012_m.astc',
+    'images/maps/1030.astc', 'images/maps/1030_m.astc',
+    'images/maps/1031.astc', 'images/maps/1031_m.astc',
+    'images/maps/1032.astc', 'images/maps/1032_m.astc',
+    'images/maps/1033.astc', 'images/maps/1033.jpg',
+    'images/maps/1033_m.astc', 'images/maps/1033_m.jpg',
+    'images/maps/11001.astc', 'images/maps/11001_m.astc',
+    'images/maps/2012_m.astc', 'images/maps/2012_m.jpg',
+    'images/maps/7002.astc', 'images/maps/7002.jpg',
+    'images/maps/7002_m.astc', 'images/maps/7002_m.jpg',
+    'images/maps/a01.astc', 'images/maps/a01.jpg',
+    'images/maps/a01_m.astc', 'images/maps/a01_m.jpg',
+    'images/maps/b02.astc', 'images/maps/b02.jpg',
+    'images/maps/b02_m.astc', 'images/maps/b02_m.jpg',
 }
 
 
@@ -481,6 +493,16 @@ def check_maps(root, cfg_dir, ap, errs, warns):
         errs.append('map 切片覆盖率 %.1f%% (%d/%d) < %.1f%%: 例 %s' % (
             tile_ratio * 100, tile_have, tile_exp, ap.min_map_coverage * 100,
             ', '.join(tile_missing[:5])))
+    # 单张地图也必须是齐的：全局 95% 会被其它地图的富余掩盖掉「某张图整片缺格」。
+    # 玩家踩到那张图的空格一样黑屏，所以按 per-map 100% 判失败（上游本身没有的图已在上游跳过）。
+    gap_maps = sorted(rid for rid, m in per_map.items()
+                      if m['coverage'] is not None and m['coverage'] < 1.0)
+    if gap_maps:
+        details = []
+        for rid in gap_maps[:5]:
+            m = per_map[rid]
+            details.append('%s %d/%d' % (rid, m['present'], m['expected']))
+        errs.append('map 单图切片不齐 %d 张（玩家踩到即黑屏）: %s' % (len(gap_maps), ', '.join(details)))
     for rid in no_astc_maps:
         warns.append('map %s 上游没有 .astc 切片（官方 CDN 同样 404，已按 .jpg 口径校验）' % rid)
 
@@ -520,6 +542,7 @@ def check_maps(root, cfg_dir, ap, errs, warns):
 
     return {'maps': len(resids), 'maps_with_grid': grid_ok, 'maps_missing_bin': sorted(bin_missing),
             'maps_without_astc': sorted(no_astc_maps),
+            'maps_with_gaps': gap_maps,
             'tiles_expected': tile_exp, 'tiles_present': tile_have,
             'tile_coverage': tile_ratio, 'tile_missing_sample': tile_missing[:20],
             'minimap_expected': mm_exp, 'minimap_present': mm_have,
