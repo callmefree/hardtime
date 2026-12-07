@@ -36,6 +36,18 @@ export interface Ctx {
   pendingVerInfo?: ReturnType<typeof setTimeout>;
   /** r314 Stage 3：本次 enterRole 排定的登录批推送定时器（同上清理） */
   pendingBatch?: ReturnType<typeof setTimeout>[];
+  /**
+   * r374 Batch 19J（P0，19J 根因）：玩家 Tick 的启动定时器（enterRole 后 +2s 的 setTimeout）。
+   *
+   * **为什么单独放一个字段**：r320 把它和 spawnT 一起 sceneAddTimer(ctx.scene, tickT)，于是
+   * 它继承的是「场景内延时任务」语义 —— 场景销毁时统一 clearTimeout。而真实客户端在登录后
+   * 1.9s 就会踩点传送（C2S_211），此时旧场景 peers 归零 ⇒ sceneDestroy ⇒ **tickT 被取消，
+   * playerTick 从未启动**。v01 实测：登录 +1.94s 换图，此后 6 分钟零回蓝、零 AOI、零红点。
+   *
+   * 玩家 Tick 是**连接级**生命周期（跟 ws 走，不跟场景走），所以由本字段持有，
+   * 在 enterRole 重入与断线时显式清理（见 clearLoginTimers / startPlayerTick）。
+   */
+  pendingPlayerTick?: ReturnType<typeof setTimeout>;
   /** r314 Stage 3：本次 enterRole 登录批已覆盖的号——连接内已请求过的号走请求回包，批跳过（防双推） */
   loginBatchDone?: Set<number>;
   /**

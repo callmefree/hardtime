@@ -402,10 +402,20 @@ function pushExtend(ctx: Ctx) {
   ctx.bcastAt = 0;
   // r320：进图后切场景（enterRole 也可能先于 209 进图；joinScene 幂等，同 key 只刷新引用）。
   joinScene(ctx);
-  // 这两个定时器登记进场景，断线/切图时统一取消（r319 是裸 setTimeout，会向旧场景写状态）。
+  // spawnT 登记进场景：它写的是「本场景的怪」（切图/断线后旧场景的刷怪没有意义）。
+  //
+  // r374 Batch 19J（P0，19J 根因）：**tickT 不能登记进场景**。玩家 Tick 是连接级生命周期，
+  //   而场景是「人走即销毁」的。真实客户端登录后 1.9s 就踩点传送（C2S_211），旧场景 peers 归零
+  //   ⇒ sceneDestroy 把 tickT 一起 clearTimeout ⇒ playerTick **从未启动**。
+  //   v01 实测（04:03:40.597 enter role / 04:03:42.534 SCENE LEAVE m1001，间隔 1.937s < 2s）：
+  //   此后 6 分 30 秒里回蓝、AOI 补怪、红点、脱战回血、技能解锁全部停摆，currMp 恒 0；
+  //   19E 的 mpAt 修法因此永远走不到（tick 没跑，再正确的回蓝公式也不会被执行）。
+  //   现在由 ctx.pendingPlayerTick 持有，enterRole 重入与断线时显式清理（连接级语义）。
   const spawnT = setTimeout(() => spawnForMap(ctx), 1500);
-  const tickT = setTimeout(() => startPlayerTick(ctx), 2000);
-  if (ctx.scene) { sceneAddTimer(ctx.scene, spawnT); sceneAddTimer(ctx.scene, tickT); }
+  if (ctx.scene) sceneAddTimer(ctx.scene, spawnT);
+  // 旧定时器先取消，避免重入 enterRole 时叠两个 tick（startPlayerTick 本身也幂等）。
+  if (ctx.pendingPlayerTick) { clearTimeout(ctx.pendingPlayerTick); ctx.pendingPlayerTick = undefined; }
+  ctx.pendingPlayerTick = setTimeout(() => { ctx.pendingPlayerTick = undefined; startPlayerTick(ctx); }, 2000);
   // 热更表：S2C_49 必须在 S2C_4 之后（客户端要靠它的尾部 emit 关加载界面/开 MainUI），
   // 但又要在 pushSkills(800) 之前，避免 MainUI 起来时技能数据还没到。
   //

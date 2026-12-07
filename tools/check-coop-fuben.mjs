@@ -174,11 +174,28 @@ if (UNIT) {
   const sameIdsF = fMonsA.length >= 3 && fMonsB.length >= 3 && fMonsB.every((m) => fMonsA.some((x) => String(x.id) === String(m.id)));
   ck('f1001: 双人共享同一批副本怪实体', sameIdsF, `a=${fMonsA.length} b=${fMonsB.length}`);
 
+  const killedId = String(fMonsA[0].id);
   await killOne(A, 'f1001', fMonsA[0]);
   A.clear(); B.clear();
   await sleep(RESPAWN_WAIT_MS);
-  const respawned = [...A.got, ...B.got].some((x) => x.id === 17 || (x.id === 22 && !x.d?.death && String(x.d?.id ?? '').includes('Mb')));
-  ck(`f1001: 首怪击杀后等待 ${RESPAWN_WAIT_MS}ms 无怪重生`, !respawned);
+  // r374 Batch 19J：断言口径收紧到「**被杀的那一只**没有复活」，不再把「任意 S2C_17」当重生。
+  //
+  // 旧写法 `x.id === 17` 把非官方图的 S2C_17 全量重播误判成重生：进图后 40s 内 playerTick 每 4s 重播一次
+  // 在场的活怪（index.ts 的 bcastUntil 窗口，r266/r267 设计如此）。19J 之前 playerTick 从未启动
+  // （tick 定时器被换图连带取消），这条重播一次都没发过，探针因此**靠假象变绿**；19J 修好 tick 后
+  // 重播恢复，探针就假红了 —— 实测该窗口内 0 条 S2C_22、重播数恒为 2（3 只减被杀 1 只），怪根本没复活。
+  //
+  // 现在的判据同时看两条官服复活通道：
+  //   ① homeKey 怪（官方实例）重生走 S2C_22{id,death:0}（combat_scene 重生分支）；
+  //   ② 非 homeKey 怪重生走 S2C_17 里同 id 的 death:0 条目。
+  // 两者只要出现「被杀 id 活着」就是真重生 ⇒ 红；重播其他活怪不算。
+  const aliveAgain = [...A.got, ...B.got].some((x) => {
+    if (x.id === 22) return !x.d?.death && String(x.d?.id ?? '') === killedId;
+    if (x.id !== 17) return false;
+    return (x.d?.monsterMsgList ?? []).some((m) => String(m?.id ?? '') === killedId && Number(m?.death ?? 0) === 0);
+  });
+  ck(`f1001: 首怪(${killedId})击杀后等待 ${RESPAWN_WAIT_MS}ms 未复活`, !aliveAgain,
+    `frames=${A.got.length + B.got.length} killed=${killedId}`);
 
   await killOne(A, 'f1001', fMonsA[1]);
   await killOne(B, 'f1001', fMonsA[2]);
@@ -269,14 +286,19 @@ if (UNIT) {
   const tbMons = await waitMonsters(A, 1);
   ck('T_f1001: 房内自动刷出团本 Boss 列表', tbMons.length >= 1, `n=${tbMons.length}`);
   for (let i = 0; i < tbMons.length; i++) await killOne(i === tbMons.length - 1 ? B : A, 'T_f1001', tbMons[i]);
+  // r374 Batch 19J：318 的判据不再要求 items 非空。
+  // 团本奖励是**每日一次**（combat_scene 的 TEAM FUBEN CLEAR 分支用 `st[mapId] !== fwDay()` 判 fresh），
+  // 同一天第二次通关时 fresh=0、items 为空但 318/728/202 照发。
+  // 旧写法 `(x.d?.items ?? []).length > 0` 把「今天已经领过」误判成「结算没发到」——
+  // 探针在同一天跑第二遍时必假红（19E 基线同样复现，故与 19J 的 tick 修复无关）。
   const [tbA202, tbB202, tbA318, tbB318, tbA728, tbB728] = await Promise.all([
     A.waitF(202), B.waitF(202),
-    A.waitF(318, (x) => (x.d?.items ?? []).length > 0),
-    B.waitF(318, (x) => (x.d?.items ?? []).length > 0),
+    A.waitF(318), B.waitF(318),
     A.waitF(728), B.waitF(728),
   ]);
   ck('T_f1001: 清光 Boss 后双方均独立收到 202 + 318 + 728',
-    !!tbA202 && !!tbB202 && !!tbA318 && !!tbB318 && !!tbA728 && !!tbB728);
+    !!tbA202 && !!tbB202 && !!tbA318 && !!tbB318 && !!tbA728 && !!tbB728,
+    `a318=${tbA318 ? 'y' : 'n'} b318=${tbB318 ? 'y' : 'n'} a728=${tbA728 ? 'y' : 'n'} b728=${tbB728 ? 'y' : 'n'}`);
   A.clear(); B.clear();
   await A.send(214, { str: 'T_f1001' }); await B.send(214, { str: 'T_f1001' }); await sleep(300);
   ck('T_f1001: 退图不重复补发 318/728',

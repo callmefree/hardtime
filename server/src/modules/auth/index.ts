@@ -373,6 +373,10 @@ function clearLoginTimers(ctx: Ctx) {
   if (ctx.pendingVerInfo) { clearTimeout(ctx.pendingVerInfo); ctx.pendingVerInfo = undefined; }
   for (const t of ctx.pendingBatch ?? []) clearTimeout(t);
   ctx.pendingBatch = undefined;
+  // r374 Batch 19J：玩家 Tick 的启动定时器是**连接级**的，必须在断线/重入 enterRole 时清掉。
+  //   19J 之前它挂在 scene.timers 上，换图就被连带取消（根因）；现在改由本字段持有，
+  //   清理责任回到这里 —— 否则断线后会有一个 2s 后对已关闭 ws 起 tick 的野定时器。
+  if (ctx.pendingPlayerTick) { clearTimeout(ctx.pendingPlayerTick); ctx.pendingPlayerTick = undefined; }
   clearGuaJiInfo(ctx);
   clearGuaJiStop(ctx);
 }
