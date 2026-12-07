@@ -2630,9 +2630,9 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
   if (/^fzmtzs_/i.test(mapId) && !Object.prototype.hasOwnProperty.call(SPAWNS, mapId)) {
     const bosses = bossListOf(mapId);
     if (bosses.length) {
-      const def0 = getMap(mapId);
-      SPAWNS[mapId] = bosses.map((tId, i) => ({
-        tId, x: (def0?.x ?? 24) + (i % 3) * 3, y: (def0?.y ?? 53) - 3 - Math.floor(i / 3) * 3, respawnSec: 30,
+      const placed = dungeonBossPoints(mapId, bosses, OFFICIAL_POINTS[mapId]);
+      SPAWNS[mapId] = placed.map((b) => ({
+        tId: b.tId, x: b.x, y: b.y, respawnSec: 30,
       }));
       ctx.log('MOTA SPAWN ' + mapId + ' tids=' + bosses.join(','));
     }
@@ -2744,8 +2744,10 @@ function spawnForMap(ctx: Ctx) {
   if (!pts.length && glMapScene) {
     const def = getMap(String(p.mapId));
     const bosses = bossListFromBossTable(String(p.mapId));
+    const bx = def?.x ?? 20;
+    const by = def?.y ?? 20;
     pts = bosses.map((tId, i) => ({
-      tId, x: (def?.x ?? 20) + (i % 2) * 4, y: (def?.y ?? 20) - 4 - Math.floor(i / 2) * 4, respawnSec: 0,
+      tId, x: bx + (i % 2) * 4, y: by >= 12 ? by - 8 - Math.floor(i / 2) * 4 : by + 8 + Math.floor(i / 2) * 4, respawnSec: 0,
     }));
     if (pts.length) ctx.log('GUILD LONG SPAWN ' + String(p.mapId) + ' scene=' + glMapScene + ' tids=' + bosses.join(','));
   }
@@ -2786,7 +2788,7 @@ function spawnForMap(ctx: Ctx) {
   //   （13 条 e2e，含「B 击杀最后一只怪后双方均收到 S2C_202」「B 掉线不卡死 A」）就建立在这批
   //   小怪上；改成 4 只高血量 boss 会让那两条判据超时变红（实测 11/13）。
   //   有官方点位但没配 spawns.json 的图（f1012 等 15 张）才走下面的官方点位分支。
-  if (!pts.length && (isCopyMap(String(p.mapId)) || fwIsTeamMap(String(p.mapId)))) {
+  if (isCopyMap(String(p.mapId)) || fwIsTeamMap(String(p.mapId))) {
     // 19X（P0）：官方点位优先、旧自动摆位兜底，详见 core/dungeon-spawn.ts 文件头。
     //   旧实现只用 MapConfig.inPoints 按 3 格行列铺开（f1012 全落入口 94,11 一带）。
     const mid0 = String(p.mapId);
@@ -3725,5 +3727,3 @@ function ackCode(ctx: Ctx, msgId: number, code: number, uuid = 0): void {
   if (code === 0) return ctx.ack(msgId, uuid);
   ctx.push(msgId, null, code, uuid);
 }
-
-

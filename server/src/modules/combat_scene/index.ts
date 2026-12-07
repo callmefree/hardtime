@@ -777,15 +777,17 @@ function onMonsterDead(ctx: Ctx, id: string) {
  */
 function dungeonBossInfoPreview(mapId: string): ReturnType<typeof monsterMsg>[] {
   const mid = String(mapId ?? '');
-  const fromTable = SPAWNS[mid] ?? [];
-  if (fromTable.length) {
-    return fromTable.map((s, i) => {
-      const def = getMonster(s.tId);
-      return monsterMsg({
-        id: `${s.tId}-p${i}`, tId: s.tId, lv: def?.lv ?? 1,
-        hp: def?.maxHp ?? 30, maxHp: def?.maxHp ?? 30, x: s.x, y: s.y, dead: false,
-      } as MonsterState);
-    });
+  if (!isCopyMap(mid) && !fwIsTeamMap(mid)) {
+    const fromTable = SPAWNS[mid] ?? [];
+    if (fromTable.length) {
+      return fromTable.map((s, i) => {
+        const def = getMonster(s.tId);
+        return monsterMsg({
+          id: `${s.tId}-p${i}`, tId: s.tId, lv: def?.lv ?? 1,
+          hp: def?.maxHp ?? 30, maxHp: def?.maxHp ?? 30, x: s.x, y: s.y, dead: false,
+        } as MonsterState);
+      });
+    }
   }
   // 副本图：FubenConfig.boss 是客户端「副本目标」列表的唯一真源（FubenBossConfig 同 id）。
   const bosses = bossListOf(mid);

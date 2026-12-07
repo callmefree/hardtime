@@ -71,7 +71,7 @@ export function fubenRowOf(mapId: string): FubenRow | null {
       if (!id) continue;
       fubenCache.set(id, {
         mapId: id,
-        boss: field(row, head, 'boss').split(';').filter(Boolean),
+        boss: field(row, head, 'boss').split(/[;,]/).map((s) => s.trim()).filter(Boolean),
         monsterCount: Number(field(row, head, 'monsterCount')) || 0,
         maxCeng: Number(field(row, head, 'maxCeng')) || 0,
         mainType: Number(field(row, head, 'mainType')) || 0,

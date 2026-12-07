@@ -168,10 +168,10 @@ if (UNIT) {
   await A.send(305, { mapId: 'f1001', roomId: r1, type: 0 });
   await B.send(305, { mapId: 'f1001', roomId: r1, type: 0 });
   await Promise.all([A.waitF(201, (x) => x.d?.mapId === 'f1001'), B.waitF(201, (x) => x.d?.mapId === 'f1001')]);
-  const fMonsA = await waitMonsters(A, 3);
-  const fMonsB = await waitMonsters(B, 3);
+  const fMonsA = await waitMonsters(A, 4);
+  const fMonsB = await waitMonsters(B, 4);
   // S2C_17 是增量流（进图批 + 视野补发），两人收到的帧数不必相同；关键是 B 看到的怪都在同一张场景表里。
-  const sameIdsF = fMonsA.length >= 3 && fMonsB.length >= 3 && fMonsB.every((m) => fMonsA.some((x) => String(x.id) === String(m.id)));
+  const sameIdsF = fMonsA.length >= 4 && fMonsB.length >= 4 && fMonsB.every((m) => fMonsA.some((x) => String(x.id) === String(m.id)));
   ck('f1001: 双人共享同一批副本怪实体', sameIdsF, `a=${fMonsA.length} b=${fMonsB.length}`);
 
   const killedId = String(fMonsA[0].id);
@@ -197,8 +197,7 @@ if (UNIT) {
   ck(`f1001: 首怪(${killedId})击杀后等待 ${RESPAWN_WAIT_MS}ms 未复活`, !aliveAgain,
     `frames=${A.got.length + B.got.length} killed=${killedId}`);
 
-  await killOne(A, 'f1001', fMonsA[1]);
-  await killOne(B, 'f1001', fMonsA[2]);
+  for (let i = 1; i < fMonsA.length; i++) await killOne(i === fMonsA.length - 1 ? B : A, 'f1001', fMonsA[i]);
   const [fA202, fB202] = await Promise.all([
     A.waitF(202, (x) => (x.d?.items ?? []).length > 0),
     B.waitF(202, (x) => (x.d?.items ?? []).length > 0),
@@ -315,12 +314,11 @@ if (UNIT) {
   await A.send(305, { mapId: 'f1001', roomId: r4, type: 0 });
   await B.send(305, { mapId: 'f1001', roomId: r4, type: 0 });
   await Promise.all([A.waitF(201, (x) => x.d?.mapId === 'f1001'), B.waitF(201, (x) => x.d?.mapId === 'f1001')]);
-  const dcMons = await waitMonsters(A, 3);
+  const dcMons = await waitMonsters(A, 4);
   await killOne(A, 'f1001', dcMons[0]);
   B.close();
   await sleep(300);
-  await killOne(A, 'f1001', dcMons[1]);
-  await killOne(A, 'f1001', dcMons[2]);
+  for (let i = 1; i < dcMons.length; i++) await killOne(A, 'f1001', dcMons[i]);
   const aSoloClear = await A.waitF(202, (x) => (x.d?.items ?? []).length > 0);
   ck('f1001: B 局中掉线不卡死 A（A 击杀余怪照常结算 S2C_202）', !!aSoloClear);
   await A.send(214, { str: 'f1001' });

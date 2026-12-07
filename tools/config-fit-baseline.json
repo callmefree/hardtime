@@ -389,40 +389,6 @@
  },
  "spawns": {
   "_comment": "M2 拟合：官方 519 表中仅 CreatePlayerData 等出生点表含 x/y，刷怪点位表 MonsterPointData 无坐标列，故坐标保留自拟基线；仅校验每个 tId 存在于 MonsterData。刷怪坐标/密度在服务端私有。",
-  "f1001": [
-   {
-    "respawnSec": 15,
-    "tId": "Mb1001003",
-    "x": 106,
-    "y": 17
-   },
-   {
-    "respawnSec": 15,
-    "tId": "Mb1001004",
-    "x": 102,
-    "y": 19
-   },
-   {
-    "respawnSec": 15,
-    "tId": "Mb1001003",
-    "x": 104,
-    "y": 20
-   }
-  ],
-  "f1002": [
-   {
-    "respawnSec": 15,
-    "tId": "Mb1002002",
-    "x": 100,
-    "y": 14
-   },
-   {
-    "respawnSec": 30,
-    "tId": "Bs2002004",
-    "x": 104,
-    "y": 10
-   }
-  ],
   "m1001": [
    {
     "respawnSec": 12,

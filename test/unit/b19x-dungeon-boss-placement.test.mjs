@@ -98,7 +98,7 @@ if (!HAS_DATA) {
     assert.deepEqual(a, b);
     // 兜底公式同样稳定
     assert.deepEqual(fallbackBossPoint('f1012', 0), fallbackBossPoint('f1012', 0));
-    assert.deepEqual(fallbackBossPoint('f1012', 0), { x: 94, y: 11 });
+    assert.deepEqual(fallbackBossPoint('f1012', 0), { x: 94, y: 6 });
   });
 
   test('b19x :: 副本怪 id 与 spawnForMap 同规则（321 预演 ↔ 真实体同 id）', () => {

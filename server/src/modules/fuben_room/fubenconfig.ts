@@ -3,24 +3,47 @@
 import { readFileSync } from 'node:fs';
 
 let fubenCache: Map<string, string[]> | null = null;
+let fubenGroupCache: Map<string, string[][]> | null = null;
+let fubenRelaCache: Map<string, string> | null = null;
 
-/** FubenConfig.txt 的 boss 列（`;` 分隔的 Bs… id） */
-export function bossListOf(mapId: string): string[] {
-  if (!fubenCache) {
-    fubenCache = new Map();
-    const lines = readFileSync(new URL('../../../data/config/FubenConfig.txt', import.meta.url).pathname, 'utf8').split('\n');
-    const header = lines[0].split('`');
-    const iId = header.indexOf('id');
-    const iBoss = header.indexOf('boss');
-    for (let i = 2; i < lines.length; i++) {
-      const line = lines[i];
-      if (!line.trim()) continue;
-      const c = line.split('`');
-      if (!c[iId]) continue;
-      fubenCache.set(c[iId], (c[iBoss] ?? '').split(';').filter(Boolean));
-    }
+function ensureFubenCache(): void {
+  if (fubenCache) return;
+  fubenCache = new Map();
+  fubenGroupCache = new Map();
+  fubenRelaCache = new Map();
+  const lines = readFileSync(new URL('../../../data/config/FubenConfig.txt', import.meta.url).pathname, 'utf8').split('\n');
+  const header = lines[0].split('`');
+  const iId = header.indexOf('id');
+  const iBoss = header.indexOf('boss');
+  const iRela = header.indexOf('relaDungeonId');
+  for (let i = 2; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.trim()) continue;
+    const c = line.split('`');
+    if (!c[iId]) continue;
+    const groups = (c[iBoss] ?? '').split(';').filter(Boolean).map((g) => g.split(',').map((s) => s.trim()).filter(Boolean)).filter((g) => g.length > 0);
+    fubenGroupCache.set(c[iId], groups);
+    fubenCache.set(c[iId], groups.flat());
+    if (iRela >= 0 && c[iRela]?.trim()) fubenRelaCache.set(c[iId], c[iRela].trim());
   }
-  return fubenCache.get(mapId) ?? [];
+}
+
+/** FubenConfig.txt 的 boss 列（`;` 分段、`,` 同组并列） */
+export function bossListOf(mapId: string): string[] {
+  ensureFubenCache();
+  return fubenCache!.get(mapId) ?? [];
+}
+
+/** FubenConfig.txt 的 boss 分组（`;` 分段后保留 `,` 同组关系） */
+export function bossGroupsOf(mapId: string): string[][] {
+  ensureFubenCache();
+  return fubenGroupCache!.get(mapId) ?? [];
+}
+
+/** FubenConfig.txt 的 relaDungeonId（例如 fmj1001 → S_f1001） */
+export function relaDungeonIdOf(mapId: string): string {
+  ensureFubenCache();
+  return fubenRelaCache!.get(mapId) ?? '';
 }
 
 /**

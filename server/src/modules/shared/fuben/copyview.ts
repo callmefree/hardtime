@@ -11,6 +11,7 @@ import { getRoom, leaveRoom, removeRoom } from '../room/rooms.ts';
 import { roomPeers } from '../room/roomsync.ts';
 import { copyViewBody, isBigMiJingMap, teamFubenBody, type CopyViewOpts, type ScenePeer } from './copyscene.ts';
 import { isDungeonMap } from '../../../core/maps.ts';
+import { isActFuBen } from '../activity/actfuben.ts';
 import { fwIsTeamMap } from '../../fuben_room/fubenewai.ts';
 
 /** registerCopyView 注入的 index 私有能力：沿用原符号名，函数体因此逐字不变。 */
@@ -55,7 +56,7 @@ function leaveRoomInstanceOnExit(ctx: Ctx, oldRoomId: string): void {
  * 注意 maps.isDungeonMap 只认 /^f\d+/，fmj 前缀的秘境图不在其中。 */
 function isCopyMap(mapId: string): boolean {
   const id = String(mapId ?? '');
-  return isDungeonMap(id) || isBigMiJingMap(id);
+  return isDungeonMap(id) || isBigMiJingMap(id) || (/^S_f\d+/.test(id) && !isActFuBen(id));
 }
 
 /** 按四层场景键扇出副本视野：普通图推 S2C_320，大秘境推 S2C_789，团本推 S2C_330。 */
