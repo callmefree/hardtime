@@ -13,7 +13,9 @@
 ## 文件
 - build-apk-1b.py      免 root 自包含 APK（调用 build-private-hotfix.py，再嵌 update_res、改 main.js、签名）
 - prewarm-cdnroot.py   复制预热缓存并补齐 config 链 -> /workspace/.tmp/release-v01/cdnroot
-- verify-cdnroot.py    校验 config.ver / config.<ver>.json / 每个 hash.bin / remote_res 规模
+- verify-cdnroot.py    校验 config.ver / config.<ver>.json / 每个 hash.bin / remote_res 规模，
+  以及表内图标（iconId）、技能特效（spine/effect 三件套）、音效（sound/*.mp3）、
+  spine 各子目录的覆盖率门禁（18C 起图标，19I 起特效/音效/spine）
 - backup-world.sh      宿主侧 10 分钟轮转 24 份（compose 内另有等价 sidecar）
 - deploy-fn36.sh       prewarm + verify + 同步源码/cdnroot + docker compose up -d --build + 健康检查
 - ../../docker/Dockerfile、docker-compose.yml
@@ -22,7 +24,16 @@
     python3 tools/release/prewarm-cdnroot.py
     python3 tools/release/verify-cdnroot.py --root /workspace/.tmp/release-v01/cdnroot
 
-通过标志：CDNROOT_OK ... res_files>=1000 res_bytes>=60MB（实测 69.4MB / 1494 文件）。
+通过标志：`CDNROOT_OK ... iconId_coverage>=95% effect_coverage>=95% sound_coverage>=95%`
+（19I 线上实测：res_files=31395 / 929.6MB / iconId 97.8% / effect 99.4% / sound 100%）。
+
+覆盖率门禁口径（19I）：硬门禁为 EquipsData+ItemData 的 iconId、SkillData/SkillEffectData/
+TrapData/BuffData/HuanhuaData 的特效字段（对应 spine/effect/<名>.json|.atlas|.png 三件套）、
+SkillData/SkillEffectData/MapConfig/PoltData 的音效字段（sound/<名>.mp3）；
+其余（skillicon/monsterhead/…、spine/monster|pifu|player|mounts|shenqi、spine/other、
+spine/mapeffect、imgtranslate/zh）按「<5% 判失败、<95% 只告警」兜底——官方 CDN 本身缺这部分。
+可用 `--min-icon-coverage/--min-effect-coverage/--min-sound-coverage/--min-aux-coverage` 调整，
+`--no-icon-check/--no-effect-check` 跳过。
 
 ## 2. 构建 APK
 局域网版（默认）：
