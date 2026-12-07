@@ -44,7 +44,7 @@ import {
   bsRemove,
   bsSlotOfGem,
 } from '../shared/equip/baoshi.ts';
-import { getCard, lvCostOf } from './cards.ts';
+import { cardInfoOf, getCard, getCardByEquipId, lvCostOf } from './cards.ts';
 import { ATT } from '../../core/attrs.ts';
 import { isEquipId } from '../shared/equip/equips.ts';
 import {
@@ -263,10 +263,35 @@ function broadcastDropRemoval(picker: Ctx, ids: string[]): void {
   picker.send(21, body, 0, 0);
   for (const q of sceneOthers(picker, picker.px, picker.py)) q.send(21, body, 0, 0);
 }
-/** r313：藏品道具（ItemData.mainType===13，如 I0110108）入包/变更时推 S2C_90 数量增量 */
+/**
+ * r377 Batch 19K：藏品道具入包时补推 S2C_84 状态（0 未获得 → 1 可激活）。
+ *
+ * 为什么必须补：客户端藏品 status **只**由服务端 S2C_49 / S2C_84 给出，没有「背包有道具 ⇒ status=1」
+ * 的本地推断（client-hot/CangPinJihuoDlg.ts 的 updateBtnState 判 status==1 才显示激活钮），而 S2C_49
+ * 全量快照一个连接只推一次（server/src/index.ts 的 pushVersionInfo 有 versionInfoPushed 幂等门）。
+ * 于是「登录之后才拿到藏品道具」的号 status 永远停在 0，激活钮不出现、C2S_81 永远不发（19H 根因）。
+ *
+ * 帧序：本函数必须在 S2C_90 之前调用。官服 20261124-s1 seq 3494/3495 就是 84(CardInfo) → 90(IntStrList)。
+ *
+ * status 口径与 cards.ts 的 cardsPayload 逐字一致：已激活 2 > 背包里有对应道具 1 > 未获得 0。
+ * 已激活的卡再捡到同名道具时必须继续发 2，否则会把客户端视图从「已激活」降级成「可激活」。
+ * 同理 status===0 一律不发：增量通道只负责「往上抬」，归零的权威来源是 S2C_49 全量快照，
+ * 在这里发 0 只会把客户端已有的 1/2 误降级。
+ */
+function pushCardState(ctx: Ctx, p: PlayerRecord, tempId: string): void {
+  const card = getCardByEquipId(tempId);
+  if (!card) return;
+  const s = p.cards?.[card.id];
+  const status = s?.status === 2 ? 2 : p.items.some((i) => i.tempId === card.equipId) ? 1 : 0;
+  if (status === 0) return;
+  ctx.send(84, cardInfoOf(card.id, status, s?.lv ?? 0, s?.star ?? 0), 0, 0);
+}
+/** r313：藏品道具（ItemData.mainType===13，如 I0110108）入包/变更时推 S2C_90 数量增量。
+ *  r377 Batch 19K：同点先补 S2C_84 状态（顺序对齐官服 84 → 90），否则客户端激活钮不出现。 */
 function pushCardItemCount(ctx: Ctx, p: PlayerRecord, tempId: string): void {
   const def = getItem(tempId);
   if (!def || def.mainType !== 13) return;
+  pushCardState(ctx, p, tempId);
   ctx.send(90, { list: [{ intValue: countItem(p, tempId), strValue: tempId }] }, 0, 0);
 }
 // r301 官服货币包锚点：官服杀怪掉钱推的 S2C_15 是「28 键全包」（20261124-s1 段1 x2041 帧、
@@ -379,6 +404,8 @@ const handlers: Record<number, Handler> = {
         addList: [{ tempId: it.tempId, uuid: it.uuid, count: it.count, currIndexX: 0, currIndexY: slot, isBind: 1 }],
         delList: [], uptList: [], operate: 1,
       }, 0, 0);
+      // r377 Batch 19K：公会仓单件取出后补推藏品状态（84 在 90 之前，对齐官服 seq 3494/3495）。
+      pushCardItemCount(ctx, p, it.tempId);
       ctx.log(`GUILD STORE OUT ${it.tempId} n=${g.store.length}`);
     }
     ctx.send(270, { weidu: 0, items: g.store.map((x, i) => ({ tempId: x.tempId, uuid: x.uuid, count: x.count, currIndexX: 0, currIndexY: i })) }, 0, 0);
@@ -1497,12 +1524,16 @@ const handlers: Record<number, Handler> = {
     if (!p) return;
     const id = String(d?.str ?? '');
     const def = getCard(id);
-    if (!def) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    if (def.playerLv > p.lv) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    if (p.cards?.[id]?.status === 2) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    // r377 Batch 19K：拒绝帧回真实 ErrorData 码（code=0 + body.errorNum），不再是 code=-1 的空壳。
+    // 客户端 onDealMessage 在 code<0 时把 body 按 S2C_20 解、showErrorByCode(errorNum) 查不到码就只
+    // console.error 静默 —— 玩家看不到任何提示。改成 code=0 带真实 errorNum 后走正常 S2C_20 通道弹文案
+    //（先例：modules/combat_scene/index.ts:1938 的 ctx.send(20, { errorNum: 10365, param: [] }, 0, uuid)）。
+    if (!def) return ctx.send(20, { errorNum: 10000, param: [] }, 0, 0);
+    if (def.playerLv > p.lv) return ctx.send(20, { errorNum: 10024, param: [] }, 0, 0);
+    if (p.cards?.[id]?.status === 2) return ctx.send(20, { errorNum: 10033, param: [] }, 0, 0);
     // 激活需要背包里有对应藏品道具（ItemData 里 mainType 13「藏品」，id 形如 IE…），激活即消耗
     const src = p.items.find((x) => x.tempId === def.equipId);
-    if (!src) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    if (!src) return ctx.send(20, { errorNum: 10025, param: [] }, 0, 0);
     src.count -= 1;
     const removed = src.count <= 0;
     if (removed) p.items = p.items.filter((x) => x !== src);
@@ -1516,7 +1547,7 @@ const handlers: Record<number, Handler> = {
         delList: [{ uuid: src.uuid, tempId: src.tempId, count: 1, currIndexX: 0, currIndexY: src.slot ?? 0 }],
       }, 0, 0);
     }
-    ctx.send(84, { uuid: id, status: 2, lv: p.cards[id].lv, star: p.cards[id].star, num: String(p.cards[id].num), sum: '1' }, 0, 0);
+    ctx.send(84, cardInfoOf(id, 2, p.cards[id].lv, p.cards[id].star), 0, 0);
   },
   // C2S_82 升级 / C2S_83 升星
   82: (d, ctx) => {
@@ -1524,13 +1555,14 @@ const handlers: Record<number, Handler> = {
     if (!p) return;
     const id = String(d?.str ?? '');
     const st = p.cards?.[id];
-    if (!st || st.status !== 2) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    if (!st || st.status !== 2) return ctx.send(20, { errorNum: 10034, param: [] }, 0, 0);
     // 消耗校验：CangPinLvData 的 (id, lv) 行给出升级材料与货币
     const cost = lvCostOf(id, st.lv);
     if (cost) {
       const lackItem = cost.items.find((c) => (p.items.find((x) => x.tempId === c.tempId)?.count ?? 0) < c.count);
       const lackCur = cost.currencies.find((c) => (c.id === 10003 ? p.gold : p.money) < c.count);
-      if (lackItem || lackCur) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+      if (lackItem) return ctx.send(20, { errorNum: 10021, param: [] }, 0, 0);
+      if (lackCur) return ctx.send(20, { errorNum: 10023, param: [] }, 0, 0);
       for (const c of cost.items) {
         const it = p.items.find((x) => x.tempId === c.tempId)!;
         it.count -= c.count;
@@ -1544,18 +1576,18 @@ const handlers: Record<number, Handler> = {
     st.lv += 1;
     world.save();
     ctx.log(`CARD UPLV ${id} -> lv ${st.lv} cost=${cost ? JSON.stringify(cost.items) + JSON.stringify(cost.currencies) : 'none'}`);
-    ctx.send(84, { uuid: id, status: st.status, lv: st.lv, star: st.star, num: String(st.num), sum: '1' }, 0, 0);
+    ctx.send(84, cardInfoOf(id, st.status, st.lv, st.star), 0, 0);
   },
   83: (d, ctx) => {
     const p = ctx.player;
     if (!p) return;
     const id = String(d?.str ?? '');
     const st = p.cards?.[id];
-    if (!st || st.status !== 2) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    if (!st || st.status !== 2) return ctx.send(20, { errorNum: 10034, param: [] }, 0, 0);
     st.star += 1;
     world.save();
     ctx.log(`CARD UPSTAR ${id} -> star ${st.star}`);
-    ctx.send(84, { uuid: id, status: st.status, lv: st.lv, star: st.star, num: String(st.num), sum: '1' }, 0, 0);
+    ctx.send(84, cardInfoOf(id, st.status, st.lv, st.star), 0, 0);
   },
   101: (_d, ctx, uuid) => ctx.send(101, { uuid: 0, status: 0, num: 0, index: 0 }, 0, uuid),
   // C2S_103 Int2Msg{it1,it2}：装备信息显隐开关（热更表独有；it2=-1 是读，it1=1 是写）

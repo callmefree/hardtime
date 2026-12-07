@@ -10,6 +10,8 @@ import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { b4CorssServerIdsRes } from '../shared/misc/b4misc.ts';
 import { firstFreeSlot } from '../../core/bagslot.ts';
+// r377 Batch 19K：公会仓一键取回的藏品道具入包后要补推 S2C_84 状态。
+import { pushCardItemCount } from '../bag_equip/index.ts';
 import { bfSceneActorOf } from '../shared/activity/bfscene.ts';
 import { ATT } from '../../core/attrs.ts';
 import { fbFreeConsume } from '../shared/fuben/fbfree.ts';
@@ -677,6 +679,12 @@ const handlers: Record<number, Handler> = {
     world.save();
     ackCode(ctx, 282, 0, uuid);
     ctx.send(10, { addList, delList: [], uptList: [], operate: 1 }, 0, 0);
+    // r377 Batch 19K：公会仓可能存着藏品道具（mainType===13），一键取回后补推 S2C_84 状态。
+    const cardIds = new Set<string>();
+    for (const it of r.pick) {
+      const tid = String(it.tempId ?? '');
+      if (tid && !cardIds.has(tid)) { cardIds.add(tid); pushCardItemCount(ctx, p, tid); }
+    }
     ctx.send(270, { weidu: 0, items: g.store.map((x, i) => ({ tempId: x.tempId, uuid: x.uuid, count: x.count, currIndexX: 0, currIndexY: i })) }, 0, 0);
     ctx.log('GUILD STORE 282 take=' + r.pick.length + ' keep=' + r.keep.length + ' threshold=' + threshold);
   },

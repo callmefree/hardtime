@@ -11,6 +11,8 @@
 import { type Ctx, type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
+// r377 Batch 19K：宝箱开出的藏品道具入包后要补推 S2C_84 状态（跨模块 import 有先例，见 social/index.ts）。
+import { pushCardItemCount } from '../bag_equip/index.ts';
 import { apShouChongSlotPush } from '../shared/activity/actpush.ts';
 import { afEggsRecord } from '../shared/activity/aprilremain.ts';
 import { auctionInfo, type Listing } from './auction.ts';
@@ -874,6 +876,13 @@ const handlers: Record<number, Handler> = {
     ctx.log(`BOX OPEN ${id} ${def.name} -> ${rewards.map((r) => `${r.tempId}x${r.count}`).join(',')} left=${left}`);
     ctx.send(102, { id, count: left, boxRewards: rewards.map((r) => ({ key: r.tempId, value: r.count })) }, 0, uuid);
     ctx.send(10, { addList, delList: [], uptList: [], operate: 1 }, 0, 0);
+    // r377 Batch 19K：宝箱可能开出藏品道具（mainType===13），入包后补推 S2C_84 状态，
+    // 否则开箱拿到的藏品永远停在 status=0、客户端激活钮不出现（19H 根因同型）。
+    const cardIds = new Set<string>();
+    for (const r of rewards) {
+      const tid = String(r.tempId ?? '');
+      if (tid && !cardIds.has(tid)) { cardIds.add(tid); pushCardItemCount(ctx, p, tid); }
+    }
     if (left === 0) ctx.send(102, { id, count: 0, boxRewards: [] }, 0, uuid);
   },
   // C2S_221（空包）：商店限购刷新 -> S2C_221 SCInfoList.limitlist（key 是 shopId）

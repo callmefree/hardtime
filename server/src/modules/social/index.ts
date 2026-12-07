@@ -12,6 +12,9 @@ import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { addGuildLog, memberBuilder } from '../guild/guild.ts';
 import { approveIntoGuild } from '../guild/guildsync.ts';
+// r377 Batch 19K：邮件附件入包后要补推藏品状态。跨模块 import 有先例
+// （modules/combat_scene/index.ts 就从 ../bag_equip/index.ts 取 refreshStateTasks）。
+import { pushCardItemCount } from '../bag_equip/index.ts';
 import { blacklistIds, buildBuilder, friendApplyIds, friendIds, friendPayloadOf, onlineIds, pushFriendApply, takeFriendApply } from './logic.ts';
 import { blankResp } from '../../core/proto.ts';
 import { CHAT, chatRecipients } from './chat.ts';
@@ -134,6 +137,14 @@ function claimMail(ctx: Ctx, id: string, uuid: number, msgId: number) {
       addList: items.map((x) => ({ ...x, tarIndexX: x.currIndexX, tarIndexY: x.currIndexY })),
       delList: [], uptList: [], operate: 1,
     }, 0, 0);
+    // r377 Batch 19K：附件里可能有藏品道具（ItemData.mainType===13），入包后必须补推 S2C_84 状态，
+    // 否则「邮件领到藏品道具」和 19H 的 TZ011 一样卡在 status=0、客户端激活钮永不出现。
+    // 每个 tempId 只推一次（同件附件可能分多行），帧序 84 在 90 之前，对齐官服 seq 3494/3495。
+    const cardIds = new Set<string>();
+    for (const x of items) {
+      const tid = String(x.tempId ?? '');
+      if (tid && !cardIds.has(tid)) { cardIds.add(tid); pushCardItemCount(ctx, p, tid); }
+    }
   }
   ctx.send(msgId, { weidu: 0, items }, 0, uuid);
 }

@@ -16,7 +16,7 @@ export interface CardDef {
   maxVal: number;
 }
 
-let cached: { all: CardDef[]; byId: Map<string, CardDef> } | null = null;
+let cached: { all: CardDef[]; byId: Map<string, CardDef>; byEquipId: Map<string, CardDef> } | null = null;
 const url = (name: string) => new URL(`../../../data/config/${name}`, import.meta.url).pathname;
 
 function splitRows(file: string): { cols: Map<string, number>; rows: string[][] } {
@@ -31,7 +31,7 @@ function splitRows(file: string): { cols: Map<string, number>; rows: string[][] 
   return { cols, rows };
 }
 
-export function loadCards(): { all: CardDef[]; byId: Map<string, CardDef> } {
+export function loadCards(): { all: CardDef[]; byId: Map<string, CardDef>; byEquipId: Map<string, CardDef> } {
   if (cached) return cached;
   const { cols, rows } = splitRows('CangPinData.txt');
   const at = (f: string[], k: string) => f[cols.get(k) ?? -1] ?? '';
@@ -53,12 +53,43 @@ export function loadCards(): { all: CardDef[]; byId: Map<string, CardDef> } {
     });
   }
   const byId = new Map(all.map((c) => [c.id, c]));
-  cached = { all, byId };
+  // r377 Batch 19K：Equipid → 卡 的反查索引。入包路径手里只有道具 tempId（I0110101），
+  // 要补推 S2C_84 必须先反查卡 id；CangPinData 的 Equipid 全表无重复（1229/1229 唯一）。
+  const byEquipId = new Map(all.filter((c) => c.equipId).map((c) => [c.equipId, c]));
+  cached = { all, byId, byEquipId };
   return cached;
 }
 
 export function getCard(id: string): CardDef | null {
   return loadCards().byId.get(id) ?? null;
+}
+
+/** 按藏品道具 tempId（CangPinData.Equipid）反查卡定义；不是藏品道具则 null。 */
+export function getCardByEquipId(equipId: string): CardDef | null {
+  return loadCards().byEquipId.get(equipId) ?? null;
+}
+
+/**
+ * r377 Batch 19K：组装增量下发用的 S2C_84 CardInfo（uuid = 卡 id）。
+ *
+ * **只发 uuid/status/lv/star/verNum 五个字段**，与官服 20261124-s1 seq 3494 帧
+ * `0a0531303030381001180020003800`（uuid=10008 status=1 lv=0 star=0 verNum=0）逐字节一致。
+ * CardInfo 的 num(5)/sum(6) 是 string，官服帧里根本不出现：多发会让编码多出
+ * `2a00`/`3200` 两段空串，与样本不符；客户端 CardInfo 的消费点（NetClient S2C_84 →
+ * CangManager.getCangpinByTempId）也只读 uuid/status/lv/star/verNum，不读这两个字段。
+ *
+ * verNum 恒发 0：客户端 NetClient 的 S2C_84 用 `t.verNum` 当 cangPinMap 的桶键，
+ * 读取侧 getCangpinByTempId 默认用 cangpinVerNum（经典页 = 0），发 0 才与登录时
+ * S2C_49 灌进 bucket 0 的那份快照同桶。
+ */
+export function cardInfoOf(
+  cardId: string,
+  status: number,
+  lv: number,
+  star: number,
+  verNum = 0,
+): { uuid: string; status: number; lv: number; star: number; verNum: number } {
+  return { uuid: cardId, status, lv, star, verNum };
 }
 
 /** 组装下发给 S2C_4 的 CardInfo 列表（uuid 用卡 id）。
