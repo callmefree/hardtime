@@ -9,6 +9,7 @@ import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { AOI_RING_MAX, AOI_RING_MIN, CRIT_MUL, CRIT_RATE, HATE_MS, MIN_PAIR_DIST, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, PROVOKED_MS, TIME_SCALE } from '../../core/combat-consts.ts';
+import { buildBuffIndex, buildSkillIndex, resolveSkillBuff, type BuffTableIndex, type SkillBuffInfo, type SkillTableIndex } from '../../core/skillbuff.ts';
 import { respawnMonsterId } from '../../core/monster-id.ts';
 import { CellClaims, pickFreeCell } from '../../core/monster-move.ts';
 import { isActFuBen } from '../shared/activity/actfuben.ts';
@@ -282,47 +283,45 @@ const SKILL_DMG_COEF: Record<string, number> = (() => {
   }
 })();
 
-const SKILL_BUFF_CACHE = new Map<string, { tId: string; baseSkillId: string; durationMs: number } | null>();
+const SKILL_BUFF_CACHE = new Map<string, SkillBuffInfo | null>();
 
-let buffBySkillCache: Map<string, { tId: string; lastTime: number }> | null = null;
+/** 表索引缓存（首次调用时读盘，之后复用）。表缺失时留空索引 ⇒ 解析恒 null（与旧实现同口径）。 */
+let buffTableIndex: BuffTableIndex | null = null;
 
-let skillDurCache: Map<string, { baseId: string; duration: number }> | null = null;
+let skillTableIndex: SkillTableIndex | null = null;
 
-function skillBuffInfo(castSkillId: string): { tId: string; baseSkillId: string; durationMs: number } | null {
+/**
+ * r379 Batch 19Q：本次施法对应的自身 buff（无则 null）。
+ *
+ * 19M 诊断（/workspace/.tmp/19m2/report.md §④）坐实的缺口：旧实现只按 `BuffData.skillId` 反查，
+ * 而官服表里该列只登记了 18 个基础技能 id —— 圣骑士 60002/60003 两行 `skillId` 为空 ⇒ 返回 null
+ * ⇒ `S2C_112` 一条不发 ⇒ 客户端 `SkillManager.buffSkillId` 永远空 ⇒ `buffSkillCanUse()` 恒 true
+ * ⇒ 自动战斗按 CD 重放（实测 3.045s/10s，官服 121s）。
+ *
+ * 修法：解析逻辑下沉到 `core/skillbuff.ts`（纯函数、可单测），查表顺序 = ① `BuffData.skillId`（行为不变）
+ * → ② `SkillData.name` 与 `BuffData.name` **唯一同名**兜底 → ③ 都没有则 null（不臆造）。
+ * 多同名 6 条 / 无同名 116 条一律不处理（清单见 19Q 报告）。帧形与官服 20005001/20007001 逐字段对齐，
+ * 由既有 `pushBuff()` 产出（`skillId`=基础 id、`skillUUID`=realId、`letfTime`=duration+100）。
+ */
+function skillBuffInfo(castSkillId: string): SkillBuffInfo | null {
   const key = String(castSkillId ?? '').trim();
   if (!key) return null;
   if (SKILL_BUFF_CACHE.has(key)) return SKILL_BUFF_CACHE.get(key) ?? null;
-  if (!buffBySkillCache) {
-    buffBySkillCache = new Map();
+  if (!buffTableIndex) {
     try {
-      const lines = readFileSync(new URL('../../../data/config/BuffData.txt', import.meta.url).pathname, 'utf8').split('\n');
-      const hdr = (lines[0] ?? '').replace(/\r$/, '').split('\u0060');
-      const iId = hdr.indexOf('id'), iSk = hdr.indexOf('skillId'), iLast = hdr.indexOf('lastTime');
-      for (let i = 2; i < lines.length; i++) {
-        const c = (lines[i] ?? '').replace(/\r$/, '').split('\u0060');
-        const sk = String(c[iSk] ?? '').trim();
-        const tid = String(c[iId] ?? '').trim();
-        if (sk && tid && !buffBySkillCache.has(sk)) buffBySkillCache.set(sk, { tId: tid, lastTime: Number(c[iLast]) || 0 });
-      }
-    } catch { /* ignore */ }
+      buffTableIndex = buildBuffIndex(readFileSync(new URL('../../../data/config/BuffData.txt', import.meta.url).pathname, 'utf8'));
+    } catch {
+      buffTableIndex = { bySkillId: new Map(), byName: new Map() };
+    }
   }
-  if (!skillDurCache) {
-    skillDurCache = new Map();
+  if (!skillTableIndex) {
     try {
-      const lines = readFileSync(new URL('../../../data/config/SkillData.txt', import.meta.url).pathname, 'utf8').split('\n');
-      const hdr = (lines[0] ?? '').replace(/\r$/, '').split('\u0060');
-      const iReal = hdr.indexOf('realId'), iId = hdr.indexOf('id'), iDur = hdr.indexOf('duration');
-      for (let i = 2; i < lines.length; i++) {
-        const c = (lines[i] ?? '').replace(/\r$/, '').split('\u0060');
-        const real = String(c[iReal] ?? '').trim();
-        if (real) skillDurCache.set(real, { baseId: String(c[iId] ?? '').trim(), duration: Number(c[iDur]) || 0 });
-      }
-    } catch { /* ignore */ }
+      skillTableIndex = buildSkillIndex(readFileSync(new URL('../../../data/config/SkillData.txt', import.meta.url).pathname, 'utf8'));
+    } catch {
+      skillTableIndex = { byRealId: new Map() };
+    }
   }
-  const sd = skillDurCache.get(key);
-  const baseId = sd?.baseId || (key.length > 3 ? key.slice(0, -3) : key);
-  const bf = buffBySkillCache.get(baseId);
-  const res = bf ? { tId: bf.tId, baseSkillId: baseId, durationMs: (sd?.duration ?? 0) > 0 ? sd!.duration : bf.lastTime } : null;
+  const res = resolveSkillBuff(key, buffTableIndex, skillTableIndex);
   SKILL_BUFF_CACHE.set(key, res);
   return res;
 }
