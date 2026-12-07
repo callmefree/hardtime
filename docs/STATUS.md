@@ -15,7 +15,7 @@
 | 覆盖率 | C2S 1002/1007（99.5%）、S2C 822/846（97.2%），**handlers 1095 / sends 1228**（r351 `check-coverage-hot` 实测）。协议表已升官方 **1.0.486**：C2S 727→748 / S2C 1064→1099（+21/+35，0 删除 0 改号），`TABLE_SIZE` 断言 748/1099。口径：分母 1007/846 由 `client-hot/`（仍是 1.0.482 源码）的引用决定，不随表升级变化；新号要达到「可达」需另批把 client-hot 升 1.0.486 | r351 Batch 13A |
 | 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r369 Batch 18U 隔离对 9100/19100 串行实跑，日志 `/workspace/.tmp/b18u/acc2`；r362 Batch 18B 干净 worktree `/workspace/.tmp/b18b/acc3` 同为 189/189）。**r374 Batch 19J 复跑 189/189**（日志 `/workspace/.tmp/19j/acc/run3`；本轮修 `tools/check-coop-fuben.mjs` 两处弱断言 ——「任意 S2C_17 就算重生」与「318 必须 items 非空」，后者把团本**每日一次**奖励的第二次通关误判成结算没发到） | r374 Batch 19J |
 | 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（r369 Batch 18U，日志 `/workspace/.tmp/b18u/replay`，s1/1948/relogin/1902 全绿；m1003/m1005 官方实例点位本批零改动）。**r374 Batch 19J 复跑 4/4**（日志 `/workspace/.tmp/19j/replay`）。**r378 Batch 19P 复跑 4/4**（日志 `/workspace/.tmp/19p/replay`，s1 75s / 1948 77s / relogin 85s / 1902 111s） | r378 Batch 19P |
-| 单元测试 | `npm test`（Node 24 内置 `node:test`）**1881 条 / 0 失败**（HEAD d33cf7c + 本批单独复跑：pass 1858 + skip 23，skip 全因干净树缺 `server/data`；r369 Batch 18U 新增 `b18u-quest-cluster.test.mjs` 8 条；r370–r373 Batch 19E 新增 4 个文件 16 条；r374 Batch 19J 新增 `b19j-playertick-scene.test.mjs` 5 条；**r378 Batch 19P 新增 `b19p-strength-verlist.test.mjs` 18 条**，含 4 条「旧载荷必红」反证与 6 条**跑客户端真实 JS**（从 `client-hot/RoleQiangHuaView.ts`/`PlayerData.ts` 按函数名花括号配平抽函数体，非手抄；`client-hot/` 是 gitignore 目录，缺则 skip），30 个 `test/unit/*.test.mjs` + **31** 个 `test/behavior/*.test.mjs` + 1 个 `test/smoke/*.test.mjs`；CI 同款 | r378 Batch 19P |
+| 单元测试 | `npm test`（Node 24 内置 `node:test`）**1881 条 / 0 失败**（HEAD d33cf7c + 本批单独复跑：pass 1858 + skip 23，skip 全因干净树缺 `server/data`；r369 Batch 18U 新增 `b18u-quest-cluster.test.mjs` 8 条；r370–r373 Batch 19E 新增 4 个文件 16 条；r374 Batch 19J 新增 `b19j-playertick-scene.test.mjs` 5 条；**r378 Batch 19P 新增 `b19p-strength-verlist.test.mjs` 18 条**，含 4 条「旧载荷必红」反证与 6 条**跑客户端真实 JS**（从 `client-hot/RoleQiangHuaView.ts`/`PlayerData.ts` 按函数名花括号配平抽函数体，非手抄；`client-hot/` 是 gitignore 目录，缺则 skip）；**r380 Batch 19K 新增 `b19k-cangpin.test.mjs` 12 条**（藏品入包补推 S2C_84 与 81/82/83 真实错误码，含 2 条「退回旧代码必红」反证；r380 实测 `npm test` **1914/1914**），30 个 `test/unit/*.test.mjs` + **32** 个 `test/behavior/*.test.mjs` + 1 个 `test/smoke/*.test.mjs`；CI 同款 | r380 Batch 19K |
 | 未实现唯一号 | 25（其中硬阻塞 20，C 类无行为 5） | r323 基线 |
 | P5 进展 | **P5-1 / P5-2 G1 / P5-3 / P5-4 / P5-5 / P5-6(S7) / S8 已完成**：9F S5 副本房间 18 + S6 战斗场景 16（deps 80→46）；9G **S7 域接口纯类型拆分 5 组**（§22.13）+ 漏引用静态门禁；9H **S8 窄接口 4 组**（14 个模块入口全部改为本地 `Pick<ServerDeps,…>`，`deps: ServerDeps` 残留 0，编译产物 227/227 逐字节一致，§22.14）。**P5-4 全部收官**；P5-2 的 G2（handler 体内 394 处）/ G3–G5 待用户裁定 | r344 Batch 9H |
 | 写盘采样 | `STORE_STATS=1` 并行验收 **189/189**（`/workspace/.tmp/b9c/acc-stats`）：save 575 / flush 215（1.82 /s、0.68 /s），平均 **248,221 B/次**，flush 加权平均 **18.91 ms** / p95 最高 56.49 ms / max **102.42 ms**；fail=0 | r343 Batch 9C |
@@ -398,3 +398,42 @@ loops L12 每环先走到 docmd 点再断言屏内 ≥3（`QUEST_VISIBLE_HALF=1e
 
 **遗留**：点位图密度上升（m1006/m1009/m1011 各 +20~50 只；补簇后最多 m1011 330 只，原本最多的 m1025 335 只不变），真机手感需部署后目视确认；
 m1003/m1005 的 9 条「far/no-point」需另立口径（不能靠 docmd 补簇，会破回放）。
+
+## 19K Batch（r380）小记：藏品拿到道具后无法激活（19H 根因修复）
+
+**现象（19H / v01 实测）**：04:03:40 登录 → 04:04:46 交 TZ011 拿到 `I0110101` → 04:04:51 打开藏品面板 → 04:04:55 发 C2S_81 激活 **10019**（不是 10001）→ 被拒。全窗口 **S2C_84 计数 = 0**，卡 10001 的 status 从头到尾停在 0。
+
+**根因**：客户端藏品 status **只**由服务端 S2C_49 / S2C_84 给出，没有「背包有道具 ⇒ status=1」的本地推断（`client-hot/CangPinJihuoDlg.ts` 的 `updateBtnState` 判 `status==1` 才显示激活钮，`CangPinICell.showState` 同理）；而 S2C_49 全量快照一个连接只推一次（`index.ts` 的 `pushVersionInfo` 有 `versionInfoPushed` 幂等门）。于是「登录之后才拿到藏品道具」的号 status 永远停在 0 ⇒ 激活钮不出现 ⇒ C2S_81 永不发。
+
+**修法（4 改 + 3 新增）**：
+
+| 文件 | 改动 |
+|---|---|
+| `modules/bag_equip/cards.ts` | 新增 `byEquipId` 反查索引（`Equipid` 全表 1229/1229 唯一）、`getCardByEquipId()`、`cardInfoOf()` |
+| `modules/bag_equip/index.ts` | 新增 `pushCardState()`；`pushCardItemCount` 内**先推 84 再推 90**；公会仓单件取出补推；81/82/83 错误码改真实码 + 载荷改 `cardInfoOf` |
+| `modules/social/index.ts` | 邮件附件入包后补推 |
+| `modules/shop/index.ts` | 宝箱开箱后补推 |
+| `modules/guild/index.ts` | 282 公会仓一键取回后补推 |
+| `test/behavior/b19k-cangpin.test.mjs` | 新增 12 条行为断言（含两条「退回旧代码必红」反证） |
+| `tools/check-b19k-cangpin.mjs` + `tools/run-b19k-cangpin.sh` | 新增隔离服 e2e（端口 9354） |
+
+**三条关键口径（都有官服/客户端实证）**：
+
+1. **S2C_84 只发五个字段** `uuid/status/lv/star/verNum`。官服 `20261124-s1` seq 3494 唯一一帧是 `0a0531303030381001180020003800`；实测 protobufjs 编码，只发五字段与该 hex **逐字节一致**，多带 `num:''/sum:''` 会多出 `2a00`/`3200` 两段空串。
+2. **verNum 必须发 0**。`client-hot/NetClient.ts` 的 S2C_84 handler 用 `t.verNum` 当 `cangPinMap` 的桶键（`cangPinMap.get(t.verNum)`），读取侧 `getCangpinByTempId(t,e=d.cangpinVerNum)` 默认取 bucket 0（`CangManager.ts` `d.cangpinVerNum=0`）。不发 verNum ⇒ 存进 `undefined` 桶 ⇒ 列表格子/红点/计数全不刷新，只有当前打开的弹窗变蓝框。
+3. **帧序 84 必须在 90 之前**。官服 seq 3493/3494/3495 = `21` → `84` → `90`。
+
+**错误码改真实码（code=0 + body.errorNum，不是 code=-1）**：客户端 `onDealMessage` 在 `code<0` 时把 body 按 S2C_20 解、`showErrorByCode(errorNum)` 查不到码就只 `console.error` 静默 ⇒ 玩家什么都看不到。先例：`modules/combat_scene/index.ts:1938` `ctx.send(20, { errorNum: 10365, param: [] }, 0, uuid)`。映射：81 等级不足 10024 / 已激活 10033 / 道具不足 10025 / 卡不存在 10000；82 未激活 10034 / 材料不足 10021 / 金币不足 10023；83 未激活 10034。码值取自 `server/data/config/ErrorData.txt`。
+
+**增量通道只往上抬**：`pushCardState` 里 `if (status === 0) return;` —— 归零的权威来源只有 S2C_49 全量快照，在增量帧里发 0 会把客户端已有的 1/2 误降级。
+
+**验证**：
+- `test/behavior/b19k-cangpin.test.mjs` **12/12**；反证：81 错误码改回 -1 ⇒ 红 3 条，删 `pushCardState` 调用 ⇒ 红 5 条。
+- 隔离服 e2e `tools/check-b19k-cangpin.mjs` **11/11** `B19K_CANGPIN_GREEN`（9354）；反证：删 84 补推 ⇒ `e2e 8/11` 精确复现 19H（`S2C_84` 缺失、帧序 missing）。
+- `npm run gate:static` 7 项全绿；`npm test` 全绿；`npm run loops` 14/14；`check-coverage-hot` GREEN（DEAD_SENDS=0）。
+
+**已知边界（本批未做）**：
+1. **TBC 页（verNum=1）未覆盖**：`CangPinData` 1229 张卡里 442 张 `verNum=1`，属 lv≥60 解锁的 TBC 页。本批 S2C_84 恒发 verNum=0（与 S2C_49 现状、与官服唯一样本一致）。TBC 页的增量状态下发需另批（前置：让 S2C_49 的 verNum=1 条目携带真实卡表，目前是空壳）。
+2. **老存档 `p.cards` key 口径**：现存 `world.json` 的 key 是旧格式 `"1"`（如 `{"1":{status:2,lv:113}}`），而 C2S_81 用 `CangPinData.id` `"10001"`。老号已激活的卡在 `p.cards["10001"]` 查不到 ⇒ 会走「重新激活」。属数据迁移，超出本批范围；`pushCardState` 的 status 判定与 `cardsPayload` 逐字一致，不产生新的不一致。
+3. **`cangpin_20.png` 404**：19H §8 已定位为图集资源缺失（`ui/plist/cangpin` 不在 cdnroot），只影响「可激活」角标底图，与激活流程无因果。
+4. **`num`/`sum` 不再下发**：旧 81/82/83 的 84 帧带 `num: String(...)`/`sum:'1'`。官服帧无这两字段、客户端不读，故删。
