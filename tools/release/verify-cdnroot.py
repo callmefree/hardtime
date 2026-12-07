@@ -23,8 +23,16 @@
        - spine/other、spine/mapeffect、imgtranslate/<lang> 只做兜底：文件数低于
          AUX_DIR_FLOORS 的下限判失败（防整目录被删），低于告警线只告警——
          这三类的名字大量由客户端动态拼接，表推不全，不能按表算覆盖率。
-     19I 之前圣骑士技能特效全 404（spine/effect 仅 36 个文件）却仍判 CDNROOT_OK，
-     正是线上「圣焰有伤害没动画」的漏检点。
+      19I 之前圣骑士技能特效全 404（spine/effect 仅 36 个文件）却仍判 CDNROOT_OK，
+      正是线上「圣焰有伤害没动画」的漏检点。
+  7. 地图资源（19O 新增）：config/<resId>.bin 的地图配置、map/<resId>/r*_c*.jpg|.astc 切片
+     （按 bin 头里的网格逐格枚举，单图 100% 齐）、images/maps 的小地图/模糊地图、
+     map/hexMapConfig 六角地图配置。19O 之前 map/ 只有 575 张零星切片却仍判绿，
+     是线上「进图黑屏/切片 404」的漏检点。
+  8. images/ 全子目录覆盖率（20F 新增）：按客户端资源清单（表列 + 客户端字面量）逐目录
+     算期望值，要求 100% 齐；官方 CDN 本身 404 的 963 条记在
+     cdnroot-images-official-missing.json 里跳过。20F 之前只有 6 类图标参与门禁，
+     训练营 18 张图标（images/xunlianying）全 404（v01 日志 70 次）却仍判 CDNROOT_OK。
 """
 import argparse
 import json
@@ -126,6 +134,100 @@ MAP_UPSTREAM_MISSING = {
     'images/maps/b02.astc', 'images/maps/b02.jpg',
     'images/maps/b02_m.astc', 'images/maps/b02_m.jpg',
 }
+
+# 20F：images/ 各子目录的期望值来源（客户端资源清单）。
+# 客户端所有图片都走 DownLoadUtils.getImgUrl(name, '.png', 类型) —— DownLoadManager.ts 里
+# 拼成 remote_res/images/<子目录>/<name>.png（"images/"+类型前缀+t+e）。每个子目录的 name
+# 来自它真正的数据源：
+#   - 图标类：配置表的 icon 列（调用点形如 getImgUrl(行.iconId, '.png', X_ICON)）；
+#   - xunlianying：XunlianItem.ts 的 getImgUrl('xunlianying/'+行.iconId, '.png')（训练营 16 格）；
+#   - weapon：EquipsData.modelId，但只对武器类 equipMainType 有图——护甲/首饰类的 modelId
+#     在官方 weapon/ 下根本没有（20F 实测 1084 条 404），所以必须按装备大类过滤。
+# 20F 之前门禁只查了 itemicon 等 6 类图标，训练营 18 张图标全 404（v01 日志 404×70）却仍判
+# CDNROOT_OK —— 正是用户看到的「训练营格子只剩底框+数字」的漏检点。
+IMAGE_DIR_SOURCES = (
+    ('images/xunlianying', (('XunlianData1.txt', 'iconId'), ('XunlianData2.txt', 'iconId'))),
+    ('images/itemicon', (('ItemData.txt', 'iconId'), ('EquipsData.txt', 'iconId'))),
+    ('images/skillicon', (('SkillData.txt', 'skillImg'),)),
+    ('images/monsterhead', (('MonsterData.txt', 'monsteHead'),)),
+    ('images/npchead', (('NpcData.txt', 'npcHead'),)),
+    ('images/bufficon', (('BuffData.txt', 'icon'),)),
+    ('images/talenticon', (('TBCTalentData.txt', 'iconId'), ('VocationTalentData.txt', 'iconId'))),
+    ('images/shenqitianfu', (('ShenqiTalentData.txt', 'iconId'),)),
+    ('images/shenqihexin', (('ShenqiCoreData.txt', 'icon'),)),
+    ('images/xingtu', (('XingTuData.txt', 'icon'),)),
+    ('images/huanhua', (('HuanhuaData.txt', 'baseIcon'),)),
+    ('images/shilianlingyu', (('worldBossData.txt', 'resId'),)),
+    ('images/gouhuoicon', (('gouHuoData2.txt', 'icon'),)),
+    ('images/gonghuiimg', (('GuildFlagData.txt', 'icon'),)),
+    ('images/waiguan', (('ChengHaoData.txt', 'avatarIcon'), ('TouXiangData.txt', 'avatarIcon'))),
+    ('images/weapon', (('EquipsData.txt', 'modelId'),)),
+    # 强势引导：同一目录被 4 个入口共用（系统开放预告 / 角色信息 / 自动日常 / 战斗指引），
+    # 只取 SystemOpenData 会漏 19 张（20F 实测删 ZY08 时旧口径判绿）。
+    ('images/StrongerGuid', (('SystemOpenData.txt', 'iconForetell'),
+                             ('JueSeXinXICfgData.txt', 'icon'),
+                             ('ziDongRiChang.txt', 'avatarIcon'),
+                             ('ZhanDouZhiYinData1.txt', 'icon'))),
+    ('images/pubimg', (('DaShiGuanOpenData.txt', 'iconImg'),
+                       ('DaShiGuanOpenData.txt', 'figure'),
+                       ('DaShiGuanOpenData.txt', 'tribefigure'),
+                       ('DaShiGuanOpenData.txt', 'tribeiconImg'))),
+)
+
+# 20F：EquipsData.equipMainType 里带武器模型图的装备大类（其余大类的 modelId 在官方
+# weapon/ 目录下 404，属护甲/首饰外观模型，不在 images/weapon 里）。
+IMAGE_WEAPON_MAIN_TYPES = {'1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '12', '14', '15', '16'}
+
+# 20F：名字在客户端代码里是字面量的目录（表推不出来），逐条抄自 client-hot 的
+# getImgUrl("dir/name") / "images/dir/name.png" 调用点。
+IMAGE_STATIC_NAMES = {
+    'images/bg': ('dashiguan_bg0', 'dashiguan_bg00', 'majiu_bg_00', 'maoxianStrength',
+                  'roleBg1', 'roleBg2', 'roleBg3', 'roleBg4', 'roleBgTbc1', 'roleBgTbc2',
+                  'roleBg_wxmj1', 'roleBg_wxmj2', 'tuoguan_addTime_bg_01',
+                  'wxshare_baner_1', 'wxshare_baner_2', 'xbTrain_bg_00', 'youxiquan_bg'),
+    'images/huodong': ('dianjin', 'huozhan', 'mohe_big_bg_01'),
+    'images/ZhuiGanZhuLi': ('zhuli_bg_02', 'zhuli_bg_03', 'zhuli_bg_04'),
+    'images/weapon': ('changbing1', 'gong1'),
+    'images/other': ('qipao_bg_01',),
+}
+
+# 20F：每个 images 子目录的文件数下限 = 20F 补齐后的实测文件数（口径同 19I 的
+# AUX_DIR_FLOORS）：名字层面已按表/字面量逐条校验，这里再防「目录里另有名字算不出来的
+# 文件被删/整目录被删」（20F 坏样本实测：只删 StrongerGuid/ZY08 时命名口径判绿，靠这条判红）。
+IMAGE_DIR_FLOORS = (
+    ('images/Mt', 3),
+    ('images/StrongerGuid', 61),
+    ('images/ZhuiGanZhuLi', 3),
+    ('images/bg', 47),
+    ('images/bufficon', 323),
+    ('images/gonghuiimg', 27),
+    ('images/gouhuoicon', 14),
+    ('images/huanhua', 9),
+    ('images/huodong', 15),
+    ('images/itemicon', 5837),
+    ('images/maps', 394),
+    ('images/monsterhead', 636),
+    ('images/npchead', 66),
+    ('images/other', 1),
+    ('images/pubimg', 6),
+    ('images/shenqi', 65),
+    ('images/shenqihexin', 240),
+    ('images/shenqitianfu', 271),
+    ('images/shilianlingyu', 5),
+    ('images/skillicon', 301),
+    ('images/talenticon', 493),
+    ('images/title', 15),
+    ('images/waiguan', 277),
+    ('images/weapon', 655),
+    ('images/xingtu', 39),
+    ('images/xinshou', 14),
+    ('images/xunlianying', 18),
+    ('images/zhantuan', 2),
+)
+
+# 20F：images/ 目录里官方 CDN 自己就没有的文件（HEAD 探测 11492 个候选，963 条 404），
+# 单独存成数据文件，按「跳过 + 告警」处理（线上客户端同样取不到）。
+IMAGE_OFFICIAL_MISSING_FILE = 'cdnroot-images-official-missing.json'
 
 
 def read_col(cfg_dir, table, column):
@@ -548,7 +650,116 @@ def check_maps(root, cfg_dir, ap, errs, warns):
             'minimap_expected': mm_exp, 'minimap_present': mm_have,
             'minimap_coverage': mm_ratio, 'minimap_missing_sample': mm_missing[:10],
             'hex_expected': hex_exp, 'hex_present': hex_have,
-            'per_map': per_map}
+                                            'per_map': per_map}
+
+
+def load_image_official_missing(ap, warns):
+    """20F：读官方缺失清单（images/ 下官方 CDN 本身 404 的文件），不计入期望值。"""
+    custom = getattr(ap, 'image_missing_file', None)
+    path = Path(custom) if custom else Path(__file__).resolve().parent / IMAGE_OFFICIAL_MISSING_FILE
+    if not path.is_file():
+        warns.append('images coverage: 缺官方缺失清单 %s（按全量期望值校验，官方缺图会判失败）'
+                     % path.name)
+        return set()
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except Exception as exc:
+        warns.append('images coverage: %s 解析失败 %s（按全量期望值校验）' % (path.name, exc))
+        return set()
+    return set(data.get('paths') or [])
+
+
+def image_names(cfg_dir, sub, sources, warns):
+    """20F：按 (表, 列) 取某个 images 子目录的期望文件名集合。"""
+    names = set()
+    for table, column in sources:
+        rows = read_rows(cfg_dir, table)
+        if rows is None:
+            warns.append('images coverage: 跳过 %s.%s（表不存在）' % (table, column))
+            continue
+        for row in rows:
+            v = (row.get(column) or '').strip()
+            if not v or v in SKIP_CELLS or '/' in v or '\\' in v:
+                continue
+            if sub == 'images/weapon' and (row.get('equipMainType') or '').strip() not in IMAGE_WEAPON_MAIN_TYPES:
+                continue
+            names.add(v)
+    return names
+
+
+def check_images(root, cfg_dir, ap, errs, warns):
+    """20F：images/ 全子目录覆盖率（客户端资源清单口径，逐目录 100% 齐）。
+
+    期望值 = 配置表 icon 列 + 客户端字面量（IMAGE_STATIC_NAMES）；官方 CDN 自己 404 的
+    963 条在 cdnroot-images-official-missing.json 里跳过。判据：**任一目录缺一个就判失败**
+    （与 19O 的「单图切片 100% 齐」同思路——全局覆盖率会被其它目录的富余掩盖）。
+    """
+    res = Path(root) / 'remote_res'
+    official_missing = load_image_official_missing(ap, warns)
+    covered = set(sub for sub, _ in IMAGE_DIR_SOURCES) | set(IMAGE_STATIC_NAMES) | \
+        set(sub for sub, _ in IMAGE_DIR_FLOORS) | {'images/maps'}
+
+    per_dir = {}
+    total_exp = total_have = total_official = 0
+
+    def scan(sub, names):
+        exp = have = skipped = 0
+        miss = []
+        for name in sorted(names):
+            rel = '%s/%s.png' % (sub, name)
+            if rel in official_missing:
+                skipped += 1
+                continue
+            exp += 1
+            if (res / rel).is_file():
+                have += 1
+            elif len(miss) < 40:
+                miss.append(name)
+        per_dir[sub] = {'expected': exp, 'present': have, 'official_missing': skipped,
+                        'coverage': have / float(exp) if exp else 1.0,
+                        'missing_sample': miss[:20]}
+        if exp and have < exp:
+            errs.append('%s 缺 %d 张图（%d/%d，官方 CDN 有图）: 例 %s' % (
+                sub, exp - have, have, exp, ', '.join(miss[:5])))
+        return exp, have, skipped
+
+    for sub, sources in IMAGE_DIR_SOURCES:
+        names = image_names(cfg_dir, sub, sources, warns) | set(IMAGE_STATIC_NAMES.get(sub, ()))
+        if not names:
+            warns.append('images coverage: %s 无可比对期望值（数据源为空）' % sub)
+            continue
+        e, h, s = scan(sub, names)
+        total_exp += e; total_have += h; total_official += s
+
+    covered_by_sources = set(sub for sub, _ in IMAGE_DIR_SOURCES)
+    for sub, names in sorted(IMAGE_STATIC_NAMES.items()):
+        if sub in covered_by_sources:
+            continue
+        e, h, s = scan(sub, names)
+        total_exp += e; total_have += h; total_official += s
+
+    floors = {}
+    for sub, floor in IMAGE_DIR_FLOORS:
+        d = res / sub
+        n = sum(1 for p in d.iterdir() if p.is_file()) if d.is_dir() else 0
+        floors[sub] = n
+        if n < floor:
+            errs.append('%s 仅 %d 个文件 < 兜底 %d（疑似整目录缺失）' % (sub, n, floor))
+
+    img_dir = res / 'images'
+    if img_dir.is_dir():
+        for d in sorted(p for p in img_dir.iterdir() if p.is_dir()):
+            if 'images/%s' % d.name not in covered:
+                warns.append('images coverage: 目录 images/%s 未纳入期望值口径（名字由客户端动态拼接）'
+                             % d.name)
+
+    ratio = total_have / float(total_exp) if total_exp else 1.0
+    if total_exp and ratio < ap.min_image_coverage:
+        errs.append('images/ 覆盖率 %.1f%% (%d/%d) < %.1f%%' % (
+            ratio * 100, total_have, total_exp, ap.min_image_coverage * 100))
+    return {'dirs': len(per_dir), 'expected': total_exp, 'present': total_have,
+            'coverage': ratio, 'per_dir': per_dir, 'floors': floors,
+            'official_missing': total_official}
 
 
 def main() -> int:
@@ -572,6 +783,11 @@ def main() -> int:
     ap.add_argument('--min-map-coverage', type=float, default=0.95,
                     help='地图切片（map/<resId>/r*_c*.jpg|.astc）与小地图覆盖率硬门禁（19O）')
     ap.add_argument('--no-map-check', action='store_true')
+    ap.add_argument('--min-image-coverage', type=float, default=1.0,
+                    help='images/ 各子目录覆盖率（客户端资源清单口径，20F 默认要求 100%%）')
+    ap.add_argument('--no-image-check', action='store_true')
+    ap.add_argument('--image-missing-file', default=None,
+                    help='官方缺失清单 JSON（默认与脚本同目录的 cdnroot-images-official-missing.json）')
     ap.add_argument('--json', action='store_true')
     a = ap.parse_args()
 
@@ -652,9 +868,13 @@ def main() -> int:
     if not a.no_map_check:
         maps = check_maps(root, cfg_dir, a, errs, warns)
 
+    imgs = {'dirs': 0, 'expected': 0, 'present': 0, 'coverage': None, 'per_dir': {}}
+    if not a.no_image_check:
+        imgs = check_images(root, cfg_dir, a, errs, warns)
+
     info = {'root': str(root), 'ver': a.ver, 'map_keys': sorted(mapping), 'res_files': n,
             'res_bytes': total, 'zero': zero, 'cfg_dir': cfg_dir, 'icons': icons,
-            'effects': effects, 'maps': maps, 'errors': errs, 'warnings': warns}
+            'effects': effects, 'maps': maps, 'images': imgs, 'errors': errs, 'warnings': warns}
     if a.json:
         print(json.dumps(info, ensure_ascii=False))
     if errs:
@@ -675,8 +895,11 @@ def main() -> int:
         maps['tile_coverage'] * 100, maps['tiles_present'], maps['tiles_expected'],
         maps['minimap_coverage'] * 100, maps['minimap_present'], maps['minimap_expected'])) \
         if maps['tiles_expected'] else 'map_tile_coverage=skipped'
-    print('CDNROOT_OK ver=%s map=%d res_files=%d res_bytes=%.1fMB %s %s %s total=%.1fMB' % (
-        a.ver, len(mapping), n, total / 1e6, cov, eff, mp,
+    img = ('images_coverage=%.1f%% (%d/%d) images_dirs=%d official_missing=%d' % (
+        imgs['coverage'] * 100, imgs['present'], imgs['expected'], imgs['dirs'],
+        imgs['official_missing'])) if imgs['expected'] else 'images_coverage=skipped'
+    print('CDNROOT_OK ver=%s map=%d res_files=%d res_bytes=%.1fMB %s %s %s %s total=%.1fMB' % (
+        a.ver, len(mapping), n, total / 1e6, cov, eff, mp, img,
         (total + sum(p.stat().st_size for p in (root / 'remote_data' / 'config').glob('*.bin'))) / 1e6))
     for w in warns:
         print(' ! ', w)

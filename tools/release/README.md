@@ -16,8 +16,9 @@
 - verify-cdnroot.py    校验 config.ver / config.<ver>.json / 每个 hash.bin / remote_res 规模，
   以及表内图标（iconId）、技能特效（spine/effect 三件套）、音效（sound/*.mp3）、
   spine 各子目录、地图资源（config/<resId>.bin、map/<resId>/r*_c*.jpg|.astc、
-  images/maps/<resId>.jpg|_m.jpg、map/hexMapConfig/<id>.json）的覆盖率门禁
-  （18C 起图标，19I 起特效/音效/spine，19O 起地图）
+  images/maps/<resId>.jpg|_m.jpg、map/hexMapConfig/<id>.json）、images/ 全子目录
+  （18 个子目录按表列+客户端字面量算期望值）的覆盖率门禁
+  （18C 起图标，19I 起特效/音效/spine，19O 起地图，20F 起 images 全目录 100%）
 - backup-world.sh      宿主侧 10 分钟轮转 24 份（compose 内另有等价 sidecar）
 - deploy-fn36.sh       prewarm + verify + 同步源码/cdnroot + docker compose up -d --build + 健康检查
 - ../../docker/Dockerfile、docker-compose.yml
@@ -27,9 +28,9 @@
     python3 tools/release/verify-cdnroot.py --root /workspace/.tmp/release-v01/cdnroot
 
 通过标志：`CDNROOT_OK ... iconId_coverage>=95% effect_coverage>=95% sound_coverage>=95%
-map_tile_coverage>=95%`
+map_tile_coverage>=95% images_coverage=100%`
 （19I 线上实测：res_files=31395 / 929.6MB / iconId 97.8% / effect 99.4% / sound 100%；
-19O 起再加 map_tile_coverage）。
+19O 起再加 map_tile_coverage；20F 线上实测：res_files=82871 / 3180.4MB / images 100% 9165/9165）。
 
 覆盖率门禁口径（19I）：硬门禁为 EquipsData+ItemData 的 iconId、SkillData/SkillEffectData/
 TrapData/BuffData/HuanhuaData 的特效字段（对应 spine/effect/<名>.json|.atlas|.png 三件套）、
@@ -55,6 +56,32 @@ spine/mapeffect、imgtranslate/zh）按「<5% 判失败、<95% 只告警」兜�
 见 `client-hot/DownLoadManager.ts`），所以 `.jpg` 与 `.astc` 两套都计入期望值。
 例外：上游整张图就没有 `.astc` 的（19O 实测 1030/1031/1032/11001），按「该图有任意
 一张 `.astc` 就要求全套」判定，全图 0 张则只按 `.jpg` 口径校验并告警。
+
+images 门禁口径（20F）：
+- 客户端所有图片都走 `DownLoadUtils.getImgUrl(name, '.png', 类型)`，拼成
+  `remote_res/images/<子目录>/<name>.png`；门禁按「表列 + 客户端字面量」给 18 个子目录
+  建期望值（`IMAGE_DIR_SOURCES`）：xunlianying←XunlianData1/2.iconId、
+  itemicon←ItemData/EquipsData.iconId、skillicon←SkillData.skillImg、
+  monsterhead←MonsterData.monsteHead、npchead←NpcData.npcHead、bufficon←BuffData.icon、
+  talenticon←TBCTalentData/VocationTalentData.iconId、shenqitianfu←ShenqiTalentData.iconId、
+  shenqihexin←ShenqiCoreData.icon、xingtu←XingTuData.icon、huanhua←HuanhuaData.baseIcon、
+  shilianlingyu←worldBossData.resId、gouhuoicon←gouHuoData2.icon、
+  gonghuiimg←GuildFlagData.icon、waiguan←ChengHaoData/TouXiangData.avatarIcon、
+  weapon←EquipsData.modelId（只取武器类 equipMainType）、
+  StrongerGuid←SystemOpenData.iconForetell + JueSeXinXICfgData.icon +
+  ziDongRiChang.avatarIcon + ZhanDouZhiYinData1.icon、pubimg←DaShiGuanOpenData 的
+  iconImg/figure/tribefigure/tribeiconImg；bg/huodong/ZhuiGanZhuLi 等
+  → 客户端字面量（`IMAGE_STATIC_NAMES`，逐条抄自 client-hot 的 getImgUrl 调用点）。
+- **任一子目录缺一张就判失败**（`images/xxx 缺 N 张图`），不做全局 95% 平均——
+  一个目录的富余会掩盖另一个目录的整片缺失（同 19O 单图切片 100% 的理由）。
+- 官方 CDN 本身 404 的 963 条（HEAD 探测 11492 个候选：itemicon 133 / skillicon 806 /
+  monsterhead 7 / bufficon 6 / weapon 7 / npchead 2 / shenqitianfu 1 / bg 1）记在
+  `cdnroot-images-official-missing.json` 里跳过并计数（`official_missing=963`）。
+- 另设 `IMAGE_DIR_FLOORS`：**每个** images 子目录的文件数下限 = 20F 补齐后的实测值
+  （如 itemicon 5837、StrongerGuid 61、xunlianying 18），防止目录里「名字算不出来」的那部分
+  被删——坏样本实测：只删 `StrongerGuid/ZY08.png` 时命名口径判绿，靠这条文件数下限判红。
+- 出现未登记的新 images 子目录时只告警（名字由客户端动态拼接，不能凭空算期望值）。
+- 可用 `--min-image-coverage`（默认 1.0）、`--no-image-check`、`--image-missing-file` 调整。
 
 ## 2. 构建 APK
 局域网版（默认）：
