@@ -569,4 +569,4 @@ m1003/m1005 的 9 条「far/no-point」需另立口径（不能靠 docmd 补簇�
 | `npm test` | **1967 pass / 0 fail** |
 | `npm run loops` | **14/14** |
 | 官服回放 | **4/4 GREEN**（s1 `REPLAY_PORT=9471` / 1948 / relogin / 1902 `REPLAY_PORT=9472`，各独立 `REPLAY_DIR`） |
-| 验收 189（4 分片） | **185/4**：`configfit`（data 副本早于 20A/20B 基线，旧树同红）、`official_replay_1902`（验收内探针固定用共享 `replay-gate-1902`，清目录单独跑 GREEN）、`droploot_e2e`（:9392 EADDRINUSE）、`slot_sync_e2e`（S2C_8 件数 vs 存档 1672/1669，疑探针读错 world，待无并发复跑） |
+| 验收 189（4 分片） | **185/4**：`configfit`（data 副本早于 20A/20B 基线，旧树同红）、`official_replay_1902`（验收内探针固定用共享 `replay-gate-1902`，清目录单独跑 GREEN）、`droploot_e2e`（:9392 EADDRINUSE）、`slot_sync_e2e`（S2C_8 件数 vs 存档 1672/1669，并发期 world 错位；单独跑 `SLOT_SYNC OK pass=71 fail=0`） |
