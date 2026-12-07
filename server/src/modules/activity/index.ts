@@ -997,11 +997,13 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     const r = passBuyPayload(p, d?.it);
     if (!r.ok && r.reason === 'money') return ctx.send(20, { errorNum: -1, param: ['货币不足'] }, 0, uuid);
+    // 第 19Z 轮：货币推送必须在应答帧**之后**（客户端回调表按 uuid 单次消费、不校验 msgId，
+    // 15 先到会抢走 1578 的回调）。pushMoneyAll 本身已恒发 uuid=0，这里顺带把顺序摆正。
+    ctx.send(1578, r.body, 0, uuid);
     if (r.ok) {
-      pushMoneyAll(ctx, p, uuid);
+      pushMoneyAll(ctx, p, 0);
       world.save();
     }
-    ctx.send(1578, r.body, 0, uuid);
   },
   // 1581 的 HOT 表没有 resp 类型（msgmap.resp 为 undefined），带包体会 encode 失败：
   // 客户端 S2C_1581 监听器只判 code、不读 body，因此用 ctx.push 回空帧。
@@ -1970,8 +1972,9 @@ const handlers: Record<number, Handler> = {
     zgOnSignin(p);
     world.save();
     // 第 228 轮：签到发的是真钱，落库后必须推一次四键钱包（原来只发 732/731，HUD 不刷新）
-    if (walletTouched) pushWalletAll(ctx, p);
+    // 第 19Z 轮：应答帧先发，货币推送后发（否则 15 抢 732 的回调）。
     ctx.send(732, { id: kind, strs: [id] }, 0, uuid);
+    if (walletTouched) pushWalletAll(ctx, p);
     ctx.log(`SIGN CLAIM kind=${kind} id=${id} day=${row.day} items=${row.items.map(([t, n]) => `${t}x${n}`).join(',')}`);
     // 顺手刷新一次信息，红点/按钮状态立刻变
     const d2 = { ...(blankResp(731) ?? {}), loginDays: days, difday: Math.max(0, maxSignDay() - days),

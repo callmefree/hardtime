@@ -1367,7 +1367,7 @@ function pushWalletAll(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
     { key: 10004, value: String(p.gold) },
   ], uuid);
 }
-function pushAttrs(ctx: Ctx, id: string, attrs: { key: number; value: string }[], uuid = 0) {
+function pushAttrs(ctx: Ctx, id: string, attrs: { key: number; value: string }[], _uuid = 0) {
   const cur = attrs.filter((a) => CURRENCY_KEYS.has(a.key));
   const rest = attrs.filter((a) => !CURRENCY_KEYS.has(a.key));
   // r301 官服通道分流（20261124-s1 全量普查）：
@@ -1385,7 +1385,23 @@ function pushAttrs(ctx: Ctx, id: string, attrs: { key: number; value: string }[]
     // 第 189 轮：同场景别人也要看到这次参数变化（S2C_24 可带他人 id）
     if (ctx.player && id === ctx.player.id) for (const q of mpTargetsOf(id)) q.send(24, b24, 0, 0);
   }
-  if (cur.length) ctx.send(15, { id, attrs: cur }, 0, uuid);
+  // 第 19Z 轮（P0）：S2C_15 **恒 uuid=0**，绝不继承请求 uuid。
+  //
+  // 根因（19S 诊断 + 19Z 复核）：客户端 client-hot/NetClient.ts 的 onDealMessage 里
+  //   `_msgCallBackMap` 只按 uuid 单次消费、**不校验回包 msgId**：
+  //     if(t>0&&this._msgCallBackMap.has(t)){ let n=this._msgCallBackMap.get(t); this._msgCallBackMap.delete(t); … }
+  // 于是 15 只要带请求 uuid 且先到，就把本该由「应答帧」消费的回调抢走。C2S_53 强化就是被这一行抢的：
+  //   回调拿到 CurrencyChangeResp 当 StrengthResps 用 ⇒ t.list 为 undefined ⇒ TypeError（RoleQiangHuaView.ts:16861）
+  //   ⇒ 本地等级永不写回、is_continuous 卡 true、自动强化 0.1s 续跑排不上（19S §3 已用真 JS 复现）。
+  //
+  // 官服口径（1305 份抓包、3287 帧 S2C_15 全量普查，脚本 /workspace/.tmp/19z/{g15b,amap}.mjs）：
+  //   · 3147/3287 帧 uuid=0（95.7%），其中就包括 53/61/67/68/54/472/71/943 这些强化锻造兑换的全部路径；
+  //   · 余下 140 帧确实带请求 uuid，分两类：① 排在应答帧**之后**的货币补充推送（61/67/68/472/71/54/943，
+  //     idx15 恒为 1）；② 官服自己也会「15 先于应答」的 10 帧（691×4 / 698×2 / 697 / 1514 / 1052 / 53×1），
+  //     那正是本 bug 的官服实例（同一类错误，不能照抄）。
+  // 结论：15 是纯推送，永远不需要 uuid；需要回调的请求一律由它自己的应答帧（或 ackCode）消费。
+  // 实测 1095 个 handler 里没有一个是「只靠 15 送回调」的（tools/check-answer-uuid.mjs 静态断言）。
+  if (cur.length) ctx.send(15, { id, attrs: cur }, 0, 0);
 }
 
 // 第 226 轮 / Batch 7B：wallet.ts 的 rcWalletCommit 走同一条属性下发通道；
@@ -3375,6 +3391,50 @@ for (const [name, register] of MODULE_REGISTRY) {
 // 路由收口：index.ts 旧 handlers 表已移除，全部 C2S 由 modules/*.ts 注册进 router。
 console.log(`${ts()} modules registered: ${MODULE_REGISTRY.length - DISABLED_MODULES.size} modules, ${routerIds().length} handlers`);
 
+
+// ── 第 19Z 轮：运行时帧序门禁（ANSWER_UUID_GATE）──────────────────────────────
+//
+// 静态门禁（tools/check-answer-uuid.mjs）只能看「同一个 handler 字面量作用域内」的调用顺序，
+// 看不见闭包：例如 blacksmith 的 53 handler 里 `replyLv` 定义在 pushAttrs 之前、却在之后被调用，
+// 静态扫描会误判为「应答在先」。所以这里再加一层**运行期**断言，直接看真实发出的帧序。
+//
+// 规则（与静态门禁同口径，官服实证见 /workspace/.tmp/19z/amap.mjs）：
+//   同一次 C2S 处理期间，一旦某个非应答 msgId 带上了本次请求的 uuid，
+//   则后续同 uuid 的帧里**必须**存在应答帧（handler 自身号，或 SUBSTITUTE 里的官服实证替代号）；
+//   若应答帧缺席、而应答帧之前已发出带 uuid 的非应答帧 ⇒ 该帧会抢走客户端回调，记 VIOLATION。
+//
+// 开关：ANSWER_UUID_GATE=1 打开（隔离服跑 189 验收/回放时开），默认关闭以免影响线上性能与日志量。
+const ANSWER_UUID_GATE = process.env.ANSWER_UUID_GATE === '1';
+const ANSWER_SUBSTITUTE: Record<number, number[]> = {
+  162: [20], 209: [201, 315], 210: [201], 211: [201], 214: [201, 315],
+  237: [233], 239: [20], 248: [20], 265: [255], 351: [352],
+  685: [20], 691: [15], 692: [15], 698: [15], 1502: [201], 1792: [201], 2081: [2079],
+};
+/** 每次 C2S 处理期间的帧序台账：reqMsgId -> 已发出的带该 uuid 的 msgId 序列 */
+const answerGateLedger = new WeakMap<Ctx, { reqId: number; uuid: number; frames: number[] }>();
+
+function answerGateBegin(ctx: Ctx, reqId: number, uuid: number): void {
+  if (!ANSWER_UUID_GATE || uuid <= 0) return;
+  answerGateLedger.set(ctx, { reqId, uuid, frames: [] });
+}
+
+/** 记录一帧；返回 true 表示这一帧违规（已被日志标记）。 */
+function answerGateNote(ctx: Ctx, msgId: number, uuid: number): boolean {
+  if (!ANSWER_UUID_GATE || uuid <= 0) return false;
+  const led = answerGateLedger.get(ctx);
+  if (!led || led.uuid !== uuid) return false;
+  const isAnswer = msgId === led.reqId || (ANSWER_SUBSTITUTE[led.reqId] ?? []).includes(msgId);
+  // 错误帧（20）是终止态：客户端拿 code<0 就结束回调，不算抢。
+  if (!isAnswer && msgId !== 20) {
+    const alreadyAnswered = led.frames.some((m) => m === led.reqId || (ANSWER_SUBSTITUTE[led.reqId] ?? []).includes(m));
+    if (!alreadyAnswered) {
+      ctx.log(`!! ANSWER_UUID_GATE VIOLATION req=C2S_${led.reqId} uuid=${uuid} 非应答帧 S2C_${msgId} 先于应答帧发出（会抢走客户端回调）`);
+      return true;
+    }
+  }
+  led.frames.push(msgId);
+  return false;
+}
 wss.on('connection', (ws, req) => {
   const ctx: Ctx = {
     ws, connId: nextConnId++, accountId: '', player: null, bagsAnswered: new Set(),
@@ -3397,6 +3457,7 @@ wss.on('connection', (ws, req) => {
         return;
       }
       if (code === 0 && payload.length === 0) code = noteEmpty0(msgId, 'send', this.log);
+      answerGateNote(this, msgId, uuid);
       record('s2c', msgId, uuid, code, payload, body);
       this.log(`-> S2C_${msgId} ${respName(msgId)} code=${code} uuid=${uuid} bytes=${payload.length}`);
       ws.send(buildS2C(msgId, uuid, code, payload));
@@ -3410,11 +3471,13 @@ wss.on('connection', (ws, req) => {
         return;
       }
       if (code === 0 && payload.length === 0) code = noteEmpty0(msgId, 'push', this.log);
+      answerGateNote(this, msgId, uuid);
       record('s2c', msgId, uuid, code, payload, body);
       this.log(`-> push S2C_${msgId} ${respName(msgId) ?? reqName(msgId) ?? '??'} code=${code} uuid=${uuid} bytes=${payload.length}`);
       ws.send(buildS2C(msgId, uuid, code, payload));
     },
     ack(msgId: number, uuid = 0) {
+      answerGateNote(this, msgId, uuid);
       this.log(`-> ack S2C_${msgId} (empty) uuid=${uuid}`);
       ws.send(buildS2C(msgId, uuid, 0, Buffer.alloc(0)));
     },
@@ -3494,6 +3557,8 @@ wss.on('connection', (ws, req) => {
     }
 
     ctx.lastMsgId = f.msgId;
+    // 第 19Z 轮：本次请求的帧序台账（ANSWER_UUID_GATE=1 时生效）
+    answerGateBegin(ctx, f.msgId, f.uuid);
     // 第 189 轮 Batch-B1：C2S_89 两表都没有 req 类型，decodeReq 恒 null；从原始帧的 protobuf wire
     // 里捞 string 字段（field 1, wire type 2），让分解预览能拿到真实 uuid 列表。
     // 第 189 轮 Batch-B3c：997（符文福利领取）与 89 同样两表都没有 req 类型，wire 布局同为 field1 string。

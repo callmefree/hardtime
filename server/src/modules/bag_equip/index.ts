@@ -1000,7 +1000,8 @@ const handlers: Record<number, Handler> = {
           huanHEquipId: it.huanHEquipId ?? '',
         }));
       if (upt.length) ctx.send(10, { addList: [], delList: [], uptList: upt, operate: 1 }, 0, 0);
-      pushAttrs(ctx, p.id, [{ key: 10023, value: String(p.huanCoin ?? 0) }], uuid);
+      // 第 19Z 轮：货币推送恒 uuid=0（见 tools/check-answer-uuid.mjs R3）。
+      pushAttrs(ctx, p.id, [{ key: 10023, value: String(p.huanCoin ?? 0) }], 0);
     }
     ctx.log(`HUANHUA 692 apply parts=${list.length} changed=${r.changed ?? 0} cost=${r.cost ?? 0} coin=${p.huanCoin ?? 0}`);
     ctx.ack(692, uuid);
@@ -1082,7 +1083,8 @@ const handlers: Record<number, Handler> = {
     if (r.changed) {
       world.save();
       if (r.consumed) pushItemStock(ctx, p, r.consumed.tempId);
-      pushAttrs(ctx, p.id, [{ key: 10023, value: String(p.huanCoin ?? 0) }], uuid);
+      // 第 19Z 轮：货币推送恒 uuid=0（见 tools/check-answer-uuid.mjs R3）。
+      pushAttrs(ctx, p.id, [{ key: 10023, value: String(p.huanCoin ?? 0) }], 0);
     }
     ctx.push(699, qsPayload(p), 0, 0);
     ctx.log(`QSHUANHUA 697 unlock id=${want} cost=${r.cost ?? 0} item=${r.consumed?.tempId ?? '-'} coin=${p.huanCoin ?? 0} changed=${r.changed ? 1 : 0}`);
@@ -1101,7 +1103,8 @@ const handlers: Record<number, Handler> = {
     }
     if (r.changed) {
       world.save();
-      pushAttrs(ctx, p.id, [{ key: 10023, value: String(p.huanCoin ?? 0) }], uuid);
+      // 第 19Z 轮：货币推送恒 uuid=0（见 tools/check-answer-uuid.mjs R3）。
+      pushAttrs(ctx, p.id, [{ key: 10023, value: String(p.huanCoin ?? 0) }], 0);
     }
     const row = qsRowById(want);
     ctx.log(`QSHUANHUA 698 use id=${want} model=${row?.modelId ?? '-'} cost=${r.cost ?? 0} coin=${p.huanCoin ?? 0} changed=${r.changed ? 1 : 0}`);

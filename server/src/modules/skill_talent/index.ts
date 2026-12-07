@@ -506,7 +506,9 @@ const handlers: Record<number, Handler> = {
     }
     sk.lv = plan.nextLv;
     world.save();
-    ctx.send(193, { skillList: loginSkillList(p) }, 0, uuid);
+    // 第 19Z 轮：182 没有 resp 类型（msgmap.resp[182] 为空），应答是末尾的 ackCode；
+    // S2C_193 是纯推送、**恒 uuid=0**（官服 15279/15279 帧全为 0），带 uuid 会抢走 182 的回调。
+    ctx.send(193, { skillList: loginSkillList(p) }, 0, 0);
     ctx.log(`SKILL UP 182 id=${sid} lv=${cur}->${plan.nextLv} cost=${plan.amount}@${plan.currency} money=${p.money}`);
   },
   // ---- 第 177 轮：新兵训练营 XbTrain 591 -> 592/593/594/595/596/597（见 server/src/xbtrain.ts）----

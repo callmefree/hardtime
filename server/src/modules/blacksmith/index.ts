@@ -124,10 +124,12 @@ function strengthLvOf(p: PlayerRecord, weidu: number, part: number): number {
 function pushForgeEcho(ctx: Ctx, p: PlayerRecord, it: ItemRecord, uuid = 0): void {
   const bag = Number(it.bag ?? 3);
   const slot = Number(it.slot ?? 0);
+  // 第 19Z 轮：S2C_10 是纯推送，**恒 uuid=0**（官服 13260/13260 帧全为 0，见 /workspace/.tmp/19z/pushids.mjs）。
+  // 带请求 uuid 会抢走本请求应答帧的回调（客户端回调表按 uuid 单次消费、不校验 msgId）。
   ctx.send(10, {
     addList: [bagItemInfoOf(it, bag, slot, p.createdAt, { withTar: true })],
     delList: [], uptList: [], operate: 1,
-  }, 0, uuid);
+  }, 0, 0);
   pushAttrs(ctx, p.id, attrsOf(applyExp(p, 0), {
     money: p.money, gold: p.gold, equipLv: equipLvOf(p), zhanli: zhanliOf(p),
     stren: strenBonus(p.strengLvs, equipUseBags(p)),
@@ -507,6 +509,7 @@ const handlers: Record<number, Handler> = {
       if (m.strValue.startsWith('I')) pushBag0(ctx, m.strValue, m.intValue);
     }
     world.save();
+    // 第 19Z 轮：S2C_10 恒 uuid=0（官服 13260/13260），应答由末尾的 ackCode(59) 承担。
     ctx.send(10, {
       addList: [],
       delList: gone.map((it) => ({
@@ -514,7 +517,7 @@ const handlers: Record<number, Handler> = {
         currIndexX: Number(it.bag ?? 0), currIndexY: Number(it.slot ?? 0),
       })),
       uptList: [], operate: 1,
-    }, 0, uuid);
+    }, 0, 0);
     pushAttrs(ctx, p.id, attrsOf(applyExp(p, 0), {
       money: p.money, gold: p.gold, equipLv: equipLvOf(p), zhanli: zhanliOf(p),
       stren: strenBonusSplit(p.strengLvs, equipUseBags(p)),

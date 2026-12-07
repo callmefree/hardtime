@@ -473,3 +473,42 @@ m1003/m1005 的 9 条「far/no-point」需另立口径（不能靠 docmd 补簇�
 1. **同类周期伤害技能未改**（本批只启用 `60004x`，代码里 `DOT_ENABLED` 明确圈定）：全表普查可玩职业的「地面/实体周期伤害」共 5 个 —— `70004 雷鸣图腾`（萨满，每秒×4s）、`70008 闪电图腾`（萨满，每2s×12s，随机单目标）、`90004 龙卷风`（德鲁伊，每2s×6s）、`90020 月神之怒`（德鲁伊，每秒×4s）。其中 90004/90020 的 `duration` 列值与 desc1 文案冲突（30000 vs 「6秒」、1000 vs 「4秒」），需先核口径。
 2. **周期帧的官服样本缺失**：官服抓包里没有玩家施放圣焰的样本，帧形是按「我方既有 111 结算帧 + 官方 23001001 周期帧的字段集合」构造的（`inferred`）。若后续拿到官服玩家侧样本需复核 `attackType`/`transient`/`targetId` 三个字段。
 3. **多目标同帧**：官服 AoE 单帧 actors 平均 1.07（r292 实测），本批周期帧一次带满半径内最多 8 个目标。这与官服「少目标多帧」的节奏可能不一致，但玩家侧无可对比样本，按技能文案「对范围内的最多8个敌方目标」实现。
+
+## 19Z Batch（r381）小记：附带推送帧抢走请求回调（自动强化卡住）
+
+**现象（19S / v01 实测）**：点「强化」后本地等级不涨、`is_continuous` 卡 true、自动强化 0.1s 续跑排不上；控制台 `RoleQiangHuaView.ts:16861` 抛 `TypeError: Cannot read properties of undefined (reading 'length')`。
+
+**根因**：`pushAttrs` 把 **S2C_15 CurrencyChangeResp 用请求 uuid 下发**（`server/src/index.ts:1379`）。客户端 `client-hot/NetClient.ts` 的 `onDealMessage` 里 `_msgCallBackMap` **只按 uuid 单次消费、不校验回包 msgId**（`if(t>0&&this._msgCallBackMap.has(t)){…delete(t)…}`），于是 15 先到就把 C2S_53 的回调摘走，回调拿 `CurrencyChangeResp` 当 `StrengthResps` ⇒ `t.list` 为 undefined ⇒ TypeError。
+
+**修法（7 文件 + 2 新增）**：
+
+| 文件 | 改动 |
+|---|---|
+| `server/src/index.ts` | `pushAttrs` 的 S2C_15 改 `0, 0`（恒 uuid=0）；新增运行时帧序门禁 `ANSWER_UUID_GATE`（`Ctx.send/push/ack` 逐帧断言，覆盖静态看不见的闭包顺序） |
+| `modules/blacksmith/index.ts` | `pushForgeEcho` 与 59 分解的 S2C_10 改 uuid=0 |
+| `modules/skill_talent/index.ts` | 182 的 S2C_193 改 uuid=0 |
+| `modules/activity/index.ts` | 1578 的货币推送移到应答帧之后；732 同 |
+| `modules/shop/index.ts` | 227 的钱包推送移到应答帧之后 |
+| `modules/bag_equip/index.ts` | 697 的货币推送改 uuid=0 |
+| `modules/gm/index.ts` | 9 的 `ack(9)` 提前到所有推送之前 |
+| `tools/check-answer-uuid.mjs` | 新增静态门禁，接入 `gate:static` |
+| `test/behavior/b19z-answer-uuid.test.mjs` | 新增 5 条（含「坏帧序必红」反证 + 跑真实 client-hot JS） |
+
+**官服口径（1305 份抓包全量普查）**：
+
+1. **S2C_15**：3287 帧里 3147 帧 uuid=0（95.7%）。余 140 帧中 130 帧排在应答帧**之后**（61/67/68/472/71/54/943，idx15 恒 1），另 10 帧（691×4 / 698×2 / 697 / 1514 / 1052 / 53×1）是**官服自身的同类乱序**，不能照抄。
+2. **S2C_10/11/24/90/84/85/112/423/193/49/17/33/32/480/421/601/602/597/612**：全量 **100% uuid=0**（如 10 = 13260/13260、193 = 15279/15279、612 = 1117122/1117122）。
+3. 29938 个带 uuid 请求里，「非应答帧先于应答帧」仅 10 帧（0.03%），且都是上条那批官服乱序。
+
+**门禁（干净 worktree `/workspace/.tmp/19z/cleanwt`，HEAD 8bdf32a + 本批改动）**：
+
+| 项 | 结果 | 日志 |
+|---|---|---|
+| `npm run gate:static` | 绿（`ANSWER_UUID_GATE_GREEN: 1095 handler / 2548 处下发`） | — |
+| `npm test` | **1908 pass / 0 fail**（11 skip = 干净树缺 gitignore 资产） | — |
+| `npm run loops` | **14/14** | `/workspace/.tmp/19z/loops-clean` |
+| `bash tools/acceptance.sh` | **189/189**（主树）；干净树 188/1，唯一 FAIL 是 `delivery` 缺 `backups/`（gitignore，补软链后 42/42 `DELIVERY_OK`） | `/workspace/.tmp/19z/acc` |
+| `bash tools/run-official-replay-all.sh` | **4/4 OFFICIAL_REPLAY_GREEN**（s1/1948/relogin/1902） | `/workspace/.tmp/19z/replay-clean` |
+| 运行时帧序门禁 | 两套隔离服全量验收期间 `ANSWER_UUID_GATE VIOLATION` = **0** | `acc/hot.log` `acc/old.log` |
+
+**坏样本必红（三处独立反证）**：① 把 `pushAttrs` 的 `0, 0` 改回 `0, uuid` ⇒ `check-answer-uuid.mjs` 立即 RED（`ANSWER_UUID_GATE_RED: 1 处`）；② 同一改动 ⇒ `b19z-answer-uuid.test.mjs` 的「真源码」用例 RED；③ 用修复前的帧序（15 带请求 uuid 先到）喂真实 `client-hot` JS ⇒ `TypeError: Cannot read properties of undefined (reading 'length')`。

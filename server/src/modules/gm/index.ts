@@ -87,6 +87,10 @@ let world = null as unknown as GmDeps['world'];
 
 const handlers: Record<number, Handler> = {
   9: (d, ctx, uuid) => {
+    // 第 19Z 轮：GM 指令的「应答帧」是 ack(9)。它必须**先于**本条指令触发的属性/背包推送发出，
+    // 否则带 uuid 的 S2C_15 先到会抢走 9 的回调（客户端回调表按 uuid 单次消费、不校验 msgId）。
+    // GmDlg 只上行不读回执，提前 ack 无行为差异；失败/拒绝路径同样先 ack 再记日志。
+    ctx.ack(9, uuid);
     // 客户端 GmDlg 只上行、不读回执 ⇒ 恒 ack。
     // 第 190 轮：私服给朋友玩，充值链路不可用，改成 GM 指令发货币；只实现「发放」这一小撮，
     // 其余命令仍按原样只记日志（没有 GM 权限模型，不做危险操作）。
@@ -524,7 +528,6 @@ const handlers: Record<number, Handler> = {
     // 其余 22 条 GM 子命令本来都 world.save()，这里让成功的发放也落盘，口径一致。
     if (act.startsWith('give ')) world.save();
     ctx.log('GM ' + (p?.name ?? '-') + ' level=' + gmCommandAllow(cmd.cmd) + ' known=' + known + ' cmd=' + cmd.cmd + ' args=' + cmd.args.join('|') + ' act=' + act);
-    ctx.ack(9, uuid);
   },
   12: (d, ctx, uuid) => {
     // 装备页签（0 背包 / 4 宠物装备）：只做页签合法性门禁，不做整理排序。

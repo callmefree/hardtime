@@ -955,7 +955,7 @@ const handlers: Record<number, Handler> = {
     if (!isVirtualItem(row.itemShowId)) addItemToBag(ctx, row.itemShowId, row.itemCount * count);
     world.save();
     ctx.log(`SM BUY ${shopId} ${row.itemName} x${count} cost=${total}${purse} (moneyType=${row.moneyType})`);
-    pushWalletAll(ctx, p);
+    // 第 19Z 轮：货币推送移到应答帧之后（见 tools/check-answer-uuid.mjs R3）。
     const after = p.shopBought[shopId];
     ctx.send(227, {
       strValue: shopId,
@@ -964,6 +964,8 @@ const handlers: Record<number, Handler> = {
       intValue3: -1,
       intValue4: 0,
     }, 0, uuid);
+    // 第 19Z 轮：钱包刷新放在应答帧之后（同 handler 内，仍属于本次购买）。
+    pushWalletAll(ctx, p);
   },
   // 第 155 轮：职业基金 CareerStationOrder 931/932（HOT-only，old 表 -/- 空 ack）
   931: (d, ctx, uuid) => {
