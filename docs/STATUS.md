@@ -559,3 +559,14 @@ m1003/m1005 的 9 条「far/no-point」需另立口径（不能靠 docmd 补簇�
 **训练营**：形状早已逐字对齐（`1a0408001000` 与官服同字节；官服 `xunLianYingInfo` 恒 `it1=0`，所以「只 1 格亮」是设计）。真异常是格子图标 **404 ×70** —— 部署侧 `cdnroot/remote_res/images/xunlianying/` 缺 18 张，本批不部署。
 
 **普查（v01，窗口 00:46–01:30 CST：48h 不可得，容器 00:46 才启动）**：C2S_455 ×16（该实现，已补）、C2S_350 ×2（副本再次挑战刷新帧，已补 ack）、S2C_571 ×27（服务端 bug，已修）、S2C_2063 ×6（正常拒绝）、S2C_377/S2C_356 各 1（空列表防御性 -1，**不能改空包**：客户端读 `.length` 会 TypeError）。
+
+**门禁（rebase 到 05c1b90 后的树，commit 264793e）**：
+
+| 项 | 结果 |
+|---|---|
+| `npm run gate:static` | 绿（REFACTOR_MAP_OK handlers=1097 / PROTO_COMPAT_FULL_OK / ANSWER_UUID_GATE_GREEN） |
+| `tools/check-coverage-hot.mjs` | `COVERAGE_GATE_GREEN`（handlers=1097 / sends=1229，BODYLESS_KNOWN +350/455） |
+| `npm test` | **1967 pass / 0 fail** |
+| `npm run loops` | **14/14** |
+| 官服回放 | **4/4 GREEN**（s1 `REPLAY_PORT=9471` / 1948 / relogin / 1902 `REPLAY_PORT=9472`，各独立 `REPLAY_DIR`） |
+| 验收 189（4 分片） | **185/4**：`configfit`（data 副本早于 20A/20B 基线，旧树同红）、`official_replay_1902`（验收内探针固定用共享 `replay-gate-1902`，清目录单独跑 GREEN）、`droploot_e2e`（:9392 EADDRINUSE）、`slot_sync_e2e`（S2C_8 件数 vs 存档 1672/1669，疑探针读错 world，待无并发复跑） |
