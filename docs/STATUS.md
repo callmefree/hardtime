@@ -384,7 +384,8 @@ loops 13/13 / **189/189 `ACCEPTANCE_ALL_GREEN`**（日志 `/workspace/.tmp/b18b/
 **m1003/m1005 官方实例表图零改动**（`op` 已被 `officialInstances` 清空 ⇒ 走不到补簇分支），回放 4/4 不受影响。
 
 **对账**（`TaskData` 533 条含 docmd 的击杀任务行 × 官方点位）：442 屏内可见 / 22 多目标部分可见 / 13 点位太远 /
-52 全图无点位。本批修的就是后两类（78 条，17 张点位图，75 个唯一 docmd 点）；m1003/m1005 各 5/4 条留待下批。
+52 全图无点位。按 tid 逐条看有 78 条「有问题」；补簇按**任务**判（多目标见到一种即放行）⇒ 实际补簇 **57 条 /
+15 张点位图 / 55 个唯一 docmd 点**。m1003/m1005 各 5/4 条留待下批（实例表图，不动）。
 
 **测试**：`test/unit/b18u-quest-cluster.test.mjs` 8 条（含 `QUEST_VISIBLE_HALF=1e9` ≡ 15C 旧判据的坏样本，必须红；m1003/m1005 那条按 `HAS_DATA` 口径在干净树 skip，与 b18a/b18d/b18k/b18l 一致）；
 `tools/check-b18u-questspawn.mjs` + `tools/run-b18u-questspawn-e2e.sh` 隔离对 9381/9382（正向 7/7 绿、坏样本 (70,13) 屏内 0 只必红）；
