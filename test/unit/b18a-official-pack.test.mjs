@@ -130,8 +130,11 @@ test('b18a :: 接线：pack 只在官方推荐点位分支；实例表分支与�
   // 官方实例表图（m1003/m1005）先把 op 清空 ⇒ 走不到 pack 分支（回放 4/4 依赖官方原 id/原坐标）
   assert.ok(idx.includes('const op = officialInstances ? [] : (OFFICIAL_POINTS[mid] ?? []);'));
   assert.ok(idx.includes('respawnSec: OFFICIAL_RESPAWN_SEC, instId: r.id'));
-  // ensureQuestTargets：同 tId 只要场上有（含已死等重生）就不补刷 ⇒ 一簇 5 只不会重复补
-  assert.ok(idx.includes('if ([...ctx.monsters.values()].some((mm) => String(mm.tId) === tid)) continue;'));
+  // ensureQuestTargets：r369 Batch 18U 起判据是「**docmd 点屏内**已有该 tId（含已死等重生）就不补」——
+  // 旧写法「全图任意位置有就不补」会让任务点 (70,13) 因挂机点 (82,33) 有 5 只而永不补（用户真机实测）。
+  // 一簇 5 只仍然不会重复补：补完当场就落进 ctx.monsters，下一次 playerTick 判据即命中。
+  assert.ok(idx.includes('const here = [...ctx.monsters.values()].filter((mm) => Math.hypot(mm.x - x, mm.y - y) <= QUEST_VISIBLE_HALF);'));
+  assert.ok(!idx.includes('if ([...ctx.monsters.values()].some((mm) => String(mm.tId) === tid)) continue;'));
   // 重生回原簇位置（homeX/homeY），簇始终回到 5 只
   const cs = read('server/src/modules/combat_scene/index.ts');
   assert.ok(cs.includes('if (m.homeX !== undefined) m.x = m.homeX;'));

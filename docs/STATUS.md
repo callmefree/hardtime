@@ -8,14 +8,14 @@
 |---|---|---|
 | HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r355 Batch 13E |
 | 登录入口 | **一个通用包、各自注册 + WS 验票**（Batch 16B）：`loginTest` 就地拼「账号+密码+登录/注册」，HTTP `POST /api/account/register|login` 成功发**一次性登录票据**（32B 随机 / 5 分钟 / 绑 accId / 只存内存），客户端写回隐藏 `txtPar` 随 `C2S_1` 带上；服务端对**已设密**账号强制验票（无票/错票/过期/复用/他人票 → `-4` + 关连接），C2S_35 重连 24h 窗口；`ALLOW_TICKETLESS_LOGIN=1` 仅隔离实例，线上 compose 显式 0。密码仍只存 scrypt 哈希。**Batch 16C 真机修好界面**（16A 的坐标没在真机验过：克隆节点被 cc.Widget 下一帧弹回原位 ⇒ 两按钮重叠成「注册」、密码框压在账号框上；占位文字走错了节点 ⇒ 显示 i18n 键 `UIFANYI000005`）。现界面 = 账号框 / 密码框（●掩码）/ 登录·注册并排 / 红字错误，开发服列表整块隐藏。详见 `docs/login-account.md` §1.2、§2.3 | r360 Batch 16C |
-| 主循环可玩 | **13/13**（`npm run loops`，L1–L13 端到端场景全通）。r359 Batch 16B：L13 改走「HTTP 注册/登录拿票 → C2S_1 带票」并新增「无票被拒」断言；日志 `/workspace/.tmp/b16b/loops`（L12 仍核 `62·lv+114`、技能按 `SkillData.roleLv` 解锁、任务装备带随机词条） | r359 Batch 16B |
-| 本地服 `index.ts` 行数 | **3,114**（r344 Batch 9G：`ts()` 下沉 `core/time.ts` 后 +1 行；9G S7 五组纯类型与 9H S8 四组窄接口都只动类型，index 不变）；`core/proto-adapter.ts` **86** 行；`core/deps.ts` 136 行 / **46** 字段；新增 `core/combat-consts.ts` 55 行、`core/spawn-official.ts` 36 行、`modules/shared/fuben/copyview.ts` 86 行；`modules/shared/auth/loginbatch.ts` 439 行 | r344 Batch 9H |
+| 主循环可玩 | **14/14**（`npm run loops`，L1–L14 端到端场景全通）。r369 Batch 18U：L12 每环先按 `TaskData.docmd` 发 C2S_13 走到任务寻路点，再断言「屏内可见目标怪 ≥3」（旧写法在出生点原地打，掩盖了「按指引走过去看不到怪」）；日志 `/workspace/.tmp/b18u/loops-all`（L12 仍核 `62·lv+114`、技能按 `SkillData.roleLv` 解锁、任务装备带随机词条） | r369 Batch 18U |
+| 本地服 `index.ts` 行数 | **3,534**（r369 Batch 18U：任务簇接线 + 判据收紧 +62 行；r344 Batch 9G 起纯类型/窄接口拆分不动行数）；`core/proto-adapter.ts` **86** 行；`core/deps.ts` 136 行 / **46** 字段；新增 `core/combat-consts.ts` 55 行、`core/spawn-official.ts` 36 行、`core/spawn-pack.ts`（18A）、**`core/quest-spawn.ts` 139 行（18U）**、`modules/shared/fuben/copyview.ts` 86 行；`modules/shared/auth/loginbatch.ts` 439 行 | r369 Batch 18U |
 | 模块化进度 | **14 / 14 模块已搬（1095 / 1095 handler，100%；13A 新增 30 个 1.0.486 号）**；`index.ts` 旧 handlers 表已删除，全量走 router；r331–r335 全部入口目录化：**14/14 模块 = `modules/<名>/index.ts`**（r332 `activity/ recharge_gift/`，r334 `social/ skill_talent/ shop/ guild/ fuben_room/`，r335 `bag_equip/ blacksmith/ misc/ task/ combat_scene/ gm/ auth/`）；r336 根目录归位：新增 `core/`（15 个基础设施）+ `shared/`（+24）+ 各域目录（+41），**根目录 `.ts` 82 → 2**；r337 `shared/` 按主题拆 **13** 个子目录（r344 新增 `auth/` → **14**），**`shared/` 根 `.ts` 52 → 0** | r337 Batch 6G |
 | 源码布局 | `modules/<域>/index.ts` + 同域逻辑文件：`guild/`（+zhantuan）、`fuben_room/`、`tbc/`、`arena/`、`hex/`、`tuoguan/`、`activity/`（+signin/qiriqiandao/platformactivities/haiwaiactive/halfyear…）、`recharge_gift/`（+timegift/zhanling/newyearactivity）、`shop/`（+hecheng/leichong/auction…）、`social/`、`skill_talent/`（+partner/yongbing/jobskin/skillcd…）、`bag_equip/`（+fuwen/waiguan/huanhua/qshuanhua）、`blacksmith/`（+forge/decompose/upgrade/huozhan）、`gm/`（+starup）、`misc/`（+herojiyuan）、`shared/`（r337 起按主题分 13 个子目录、r344 新增 `auth/` → **14**、子目录内无 `index.ts`：`activity/`22 `recharge/`5 `combat/`4 `task/`4 `misc/`4 `equip/`3 `room/`2 `mount/`2 `fuben/`2 `guild/`1 `social/`1 `shop/`1 `partner/`1 `auth/`1）；`core/`（r336 新增：attrs/deps/router/types + proto/store/items/maps/monsters/drops/equiprandom/progress/bagslot/scene/multiplayer/playerview/frame/resproxy/savefix）；`server/src` 根 `.ts` **1**（仅 `index.ts`，r348 Batch 11B 删掉孤儿 `teamfbactivity.ts`；r336 前 82、r334 前 124、r332 前 149、r331 前 165、r330 前 193） | r336 Batch 6E |
 | 覆盖率 | C2S 1002/1007（99.5%）、S2C 822/846（97.2%），**handlers 1095 / sends 1228**（r351 `check-coverage-hot` 实测）。协议表已升官方 **1.0.486**：C2S 727→748 / S2C 1064→1099（+21/+35，0 删除 0 改号），`TABLE_SIZE` 断言 748/1099。口径：分母 1007/846 由 `client-hot/`（仍是 1.0.482 源码）的引用决定，不随表升级变化；新号要达到「可达」需另批把 client-hot 升 1.0.486 | r351 Batch 13A |
-| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r362 Batch 18B 干净 worktree 串行实跑，日志 `/workspace/.tmp/b18b/acc3`；r359 Batch 16B 并行关口 `/workspace/.tmp/b16b/acc-parallel` 同为 189/189） | r362 Batch 18B |
-| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（r362 Batch 18B 干净 worktree，日志 `/workspace/.tmp/b18b/replay-wt4`，s1/1948/relogin/1902 全绿；r359 Batch 16B `/workspace/.tmp/b16b/replay` 同为 4/4） | r362 Batch 18B |
-| 单元测试 | `npm test`（Node 24 内置 `node:test`）**1731/1731**（r359 Batch 16B 新增 `login-ticket.test.mjs` 10 条 + account-api/login-ui 票据断言），21 个 `test/unit/*.test.mjs` + **26** 个 `test/behavior/*.test.mjs` + 1 个 `test/smoke/*.test.mjs`；干净树（无 `server/data`）跳过带 HAS_DATA 的用例；CI 同款 | r359 Batch 16B |
+| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r369 Batch 18U 隔离对 9100/19100 串行实跑，日志 `/workspace/.tmp/b18u/acc2`；r362 Batch 18B 干净 worktree `/workspace/.tmp/b18b/acc3` 同为 189/189） | r369 Batch 18U |
+| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（r369 Batch 18U，日志 `/workspace/.tmp/b18u/replay`，s1/1948/relogin/1902 全绿；m1003/m1005 官方实例点位本批零改动） | r369 Batch 18U |
+| 单元测试 | `npm test`（Node 24 内置 `node:test`）**1842/1842**（r369 Batch 18U 新增 `b18u-quest-cluster.test.mjs` 8 条，含 `QUEST_VISIBLE_HALF=1e9` 坏样本子进程），29 个 `test/unit/*.test.mjs` + **26** 个 `test/behavior/*.test.mjs` + 1 个 `test/smoke/*.test.mjs`；干净树（无 `server/data`）跳过带 HAS_DATA 的用例；CI 同款 | r369 Batch 18U |
 | 未实现唯一号 | 25（其中硬阻塞 20，C 类无行为 5） | r323 基线 |
 | P5 进展 | **P5-1 / P5-2 G1 / P5-3 / P5-4 / P5-5 / P5-6(S7) / S8 已完成**：9F S5 副本房间 18 + S6 战斗场景 16（deps 80→46）；9G **S7 域接口纯类型拆分 5 组**（§22.13）+ 漏引用静态门禁；9H **S8 窄接口 4 组**（14 个模块入口全部改为本地 `Pick<ServerDeps,…>`，`deps: ServerDeps` 残留 0，编译产物 227/227 逐字节一致，§22.14）。**P5-4 全部收官**；P5-2 的 G2（handler 体内 394 处）/ G3–G5 待用户裁定 | r344 Batch 9H |
 | 写盘采样 | `STORE_STATS=1` 并行验收 **189/189**（`/workspace/.tmp/b9c/acc-stats`）：save 575 / flush 215（1.82 /s、0.68 /s），平均 **248,221 B/次**，flush 加权平均 **18.91 ms** / p95 最高 56.49 ms / max **102.42 ms**；fail=0 | r343 Batch 9C |
@@ -367,3 +367,33 @@ loops 13/13 / **189/189 `ACCEPTANCE_ALL_GREEN`**（日志 `/workspace/.tmp/b18b/
 `b15a`/`quickbar`/`check-quickbar`/`check-timegift` 按新契约改写（先改探针再改代码）；L1 主循环 +3 条。
 
 **风险**：`tgCondMet` 未知条件族返回 false（宁可不发）—— 后续新增条件族需同步补分支，否则礼包静默不下发。
+
+## 18U Batch（r369）小记：任务目标怪刷在任务寻路点（docmd）
+
+**现象**（用户 08:32 真机，v01 单人试玩）：主线 TM1001007「盗贼兄弟会」目标 `Mb1001006,3`，
+`TaskData.txt:54` 的寻路 docmd = `killmonster,m1001,70,13`，玩家走到 (70,13) **一只盗贼都没有**。
+
+**根因**：`index.ts ensureQuestTargets`（15C）判据是「**全图任意位置**已有同 tid 就不补」。`Mb1001006` 在官方
+挂机点 (82,33) 有 5 只（`official-points.json` ← TuiJianGuaJiData:100106，距 docmd 23.32 格、屏外）⇒ (70,13)
+永远不补。15C 当年对 `Mb1001007` 生效只因它**全图无点位**。
+
+**改法**：判据收紧为「docmd 点 6 格内（`QUEST_VISIBLE_HALF`）没有该 tid（含已死等重生）」⇒ 在 docmd 补**一簇**
+`OFFICIAL_PACK` 只（18A `expandOfficialPack` 展开 + `CellClaims` 占格顺延 + 重生回 `homeX/homeY`），挂机点那簇保留；
+判据按**任务**（多目标任务只要屏内见到其中一种就放行），保证群狼点 (18,11)/鼠人点 (29,11) 原样不动。
+进图批（`spawnForMap` 官方点位分支）按 TaskData 全表补，`playerTick` 的 `ensureQuestTargets` 做兜底，两者不重复。
+**m1003/m1005 官方实例表图零改动**（`op` 已被 `officialInstances` 清空 ⇒ 走不到补簇分支），回放 4/4 不受影响。
+
+**对账**（`TaskData` 533 条含 docmd 的击杀任务行 × 官方点位）：442 屏内可见 / 22 多目标部分可见 / 13 点位太远 /
+52 全图无点位。本批修的就是后两类（78 条，17 张点位图，75 个唯一 docmd 点）；m1003/m1005 各 5/4 条留待下批。
+
+**测试**：`test/unit/b18u-quest-cluster.test.mjs` 8 条（含 `QUEST_VISIBLE_HALF=1e9` ≡ 15C 旧判据的坏样本，必须红）；
+`tools/check-b18u-questspawn.mjs` + `tools/run-b18u-questspawn-e2e.sh` 隔离对 9381/9382（正向 7/7 绿、坏样本 (70,13) 屏内 0 只必红）；
+loops L12 每环先走到 docmd 点再断言屏内 ≥3（`QUEST_VISIBLE_HALF=1e9` 下该步必红），并修掉一处「读上一环存档快照」的顺序假红。
+
+**门禁**：`gate:static` 绿 / `npm test` 1842/1842 / loops 14/14 / 189/189 `ACCEPTANCE_ALL_GREEN` / replay 4/4。
+日志：`/workspace/.tmp/b18u/{gate2,npmtest2,loops-all,acc2,replay}`、`/workspace/.tmp/b18u-gate`。
+
+**回退**：`QUEST_CLUSTER=0` 一键关掉任务簇（`ensureQuestTargets` 的兜底也随之关闭），回到 18Q 的点位布局。
+
+**遗留**：点位图密度上升（m1006/m1009/m1011 各 +20~50 只，单图上限 325），真机手感需部署后目视确认；
+m1003/m1005 的 9 条「far/no-point」需另立口径（不能靠 docmd 补簇，会破回放）。

@@ -129,6 +129,30 @@ export async function run(env) {
     const tids = goal.tids ?? [];
     const need = goal.need || 0;
     if (goal.kind === 'kill') {
+      // r369 Batch 18U：**先走到任务 docmd 寻路点再打**。
+      //   旧写法直接在出生点原地打「屏内看得到的目标怪」，从没校验过「玩家站在任务点上时能不能看到目标怪」——
+      //   于是 TM1001007 盗贼兄弟会（docmd (70,13)，目标 Mb1001006 只在挂机点 (82,33) 有 5 只，距 23.3 格）
+      //   一直假绿：测试杀的怪是玩家出生点附近的，用户真机按指引走到 (70,13) 却一只都没有。
+      //   现在按客户端寻路终点 C2S_13 MoveReq 挪过去（服务端 px/py 是怪物 AI 的真源），再断言屏内可见数。
+      const at = /^killmonster,([^,]+),(-?\d+),(-?\d+)$/.exec(String(def.raw?.docmd ?? '').trim());
+      if (at && at[1] === MAP) {
+        const qx = Number(at[2]);
+        const qy = Number(at[3]);
+        await c.send(13, { id: pid, mapId: MAP, points: [{ x: qx, y: qy, px: qx * 60, py: qy * 60 }] }, { wait: 260 });
+        // 走到点后等屏内凑够 3 只：quest 补刷在 playerTick（2s 节流）里，18A 的簇在进图批已发过；
+        // 前一环刚打掉的同种怪要等 OFFICIAL_RESPAWN_SEC(6s) 才回簇，所以窗口给到 12s（够一轮重生）。
+        // 早退条件是「≥3 已满足」，不是「有 1 只就行」——否则死掉几只的瞬间会被判成达标。
+        const tw = Date.now();
+        while (Date.now() - tw < 12000) {
+          collect();
+          const vis = aliveOf(tids).filter((m) => Math.abs(Number(m.x) - qx) <= 5.5 && Math.abs(Number(m.y) - qy) <= 6.5);
+          if (vis.length >= 3) break;
+          await sleep(250);
+        }
+        const onScreen = aliveOf(tids).filter((m) => Math.abs(Number(m.x) - qx) <= 5.5 && Math.abs(Number(m.y) - qy) <= 6.5);
+        tr.step('到达任务寻路点 (' + qx + ',' + qy + ') 后屏内可见目标怪 ≥3（' + def.name + '）',
+          onScreen.length >= 3, '屏内=' + onScreen.length + ' ' + onScreen.slice(0, 6).map((m) => m.tId + '@' + m.x + ',' + m.y).join(' '));
+      }
       let sawTarget = false;
       let done = false;
       const t0 = Date.now();
@@ -174,7 +198,14 @@ export async function run(env) {
       for (const it of items) if (/^F0/.test(String(it?.tempId ?? ''))) equipRewards += 1;
     }
     noteLv();
-    const w = await waitWorld(env.worldPath, (s) => !!byAcc(s, ACC), 5000);
+    // r369 Batch 18U：等**本环**真的落盘再读等级。旧写法谓词是「存档里有这个号」——恒真、立刻返回，
+    //   于是读到的是上一环的快照（save 是 1s debounce）：升级恰好发生在这一环时，lvNow 会少 1 级，
+    //   而服务端已按新等级推过 S2C_193 ⇒ 「技能集合 = roleLv≤lvNow 的表集合」假红（本批实测两次）。
+    //   这里不弱化断言，只把「读哪一份快照」修正为「本环已提交的那一份」。
+    const w = await waitWorld(env.worldPath, (s) => {
+      const q = byAcc(s, ACC);
+      return !!q && (q.doneTasks ?? []).includes(id);
+    }, 6000);
     const p = byAcc(w, ACC);
     levels.push({ lv: Number(p?.lv ?? 0), exp: Number(p?.exp ?? 0) });
     // 每完成一环就核对一次「当前等级 → 血量上限」（r363/18D：曲线本身已并入 lv1–5 名牌残差，

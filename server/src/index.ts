@@ -7,6 +7,7 @@ import { type ServerDeps } from './core/deps.ts';
 import { ATT } from './core/attrs.ts';
 import { AI_TICK, AGGRO_MAX, AGGRO_MAX_HOSTILE, AGGRO_MIN, AGGRO_VISION, AOI_AGGRO_R, AOI_KEEP, AOI_NEAR, AOI_RING_MAX, AOI_RING_MIN, ATTACK_RANGE, CRIT_MUL, CRIT_RATE, CRIT_RATE_MONSTER, HATE_MS, MONSTER_CHASE_GAIN, MONSTER_HIT, MONSTER_LEASH, MONSTER_SKILL, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, PATROL_RADIUS, OFFICIAL_PACK, SPAWN_CLEARANCE, TIME_SCALE, PROVOKED_MS, MIN_PAIR_DIST } from './core/combat-consts.ts';
 import { expandOfficialPack } from './core/spawn-pack.ts';
+import { QUEST_VISIBLE_HALF, expandQuestClusters, parseKillDocmd, questClustersFor, type QuestTaskRow } from './core/quest-spawn.ts';
 import { CellClaims, beyondLeash, chaseCell, holdCell, patrolDelayMs, patrolStep, pickFreeCell } from './core/monster-move.ts';
 import { focusStillLive, hostileAllowed } from './core/hostile-cap.ts';
 import { OFFICIAL_AOI_RADIUS, OFFICIAL_POINTS, OFFICIAL_RESPAWN_SEC, OFFICIAL_SPAWNS } from './core/spawn-official.ts';
@@ -52,7 +53,7 @@ import {
 } from './modules/bag_equip/bank.ts';
 import { getMonster, pickMonstersBy, rollAttack, type MonsterDef } from './core/monsters.ts';
 import { ts } from './core/time.ts';
-import { getTask, goalOf, stateProgressOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './modules/shared/task/tasks.ts';
+import { getTask, goalOf, loadTasks, stateProgressOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from './modules/shared/task/tasks.ts';
 import { taskEnvOf } from './modules/shared/task/taskenv.ts';
 import { blankCardsj } from './modules/bag_equip/cang.ts';
 import {
@@ -2003,15 +2004,62 @@ function sceneStep(scene: SceneInstance) {
 
 /**
  * r358 Batch 15C（P0）：任务目标怪按 **TaskData.docmd 的官方点位**补刷。
+ * r369 Batch 18U（P0）：判据从「**全图任意位置**已有同 tid」收紧为「**docmd 点屏内**已有同 tid」。
  *
- * 为什么需要：m1001 走官方推荐挂机点（OFFICIAL_POINTS 6 个，Mb1001001..1001006），而主线
- * 「卡雷厄的赏金」TM1001011 的目标怪 **Mb1001007 没有任何挂机点**（TuiJianGuaJiData 只覆盖
- * 100101..100106）⇒ 整条主线在这一环永久 0/1、后面的「去金砂乡报到」也接不到（mp5/L12 走查实测）。
- * 官方任务表自己给了点位：TaskData.txt 的 docmd 列 = `killmonster,<mapId>,<x>,<y>`（全 324 行，
- * 本链条 9 条都在 m1001）。这里只做「进行中的击杀任务 + 该图 + 场景里没有这只怪」的补齐，
- * 坐标一个字不改（不发明点位）；已有该 tid 的怪（含已死等重生）时不重复补。
+ * 15C 的问题（用户 08:32 真机截图 + Muse 核代码）：主线 TM1001007「盗贼兄弟会」目标 Mb1001006×3、
+ *   寻路 docmd = `killmonster,m1001,70,13`，玩家到了 (70,13) **一只盗贼都没有**。原因是判据写成
+ *   「全图任意位置有同 tid 的怪就不补」—— Mb1001006 在官方挂机点 (82,33) 有 5 只（TuiJianGuaJiData:100106，
+ *   距 (70,13) 23.3 格，屏外），于是 (70,13) 永远不补。15C 当年对 Mb1001007 生效只是因为它全图无点位。
+ * 现在：只补「docmd 点 QUEST_VISIBLE_HALF(6) 格内没有该 tid」的那些，且按 18A 一簇 OFFICIAL_PACK 只补，
+ *   簇内落点过 CellClaims 占格（与 18F/18L 同一套：占格顺延 + 重生回 homeX/homeY）。挂机点那簇保留。
  */
 let questSpawnSeq = 0;
+/** TaskData 行投影（questClustersFor 用；loadTasks 自带缓存，这里只做形状转换）。 */
+let questTaskRowsCache: QuestTaskRow[] | null = null;
+function questTaskRows(): QuestTaskRow[] {
+  if (questTaskRowsCache) return questTaskRowsCache;
+  const out: QuestTaskRow[] = [];
+  for (const def of loadTasks().values()) {
+    out.push({ id: def.id, cond: def.finishCondition, pars: def.finishConditionPars, docmd: String(def.raw?.docmd ?? '') });
+  }
+  questTaskRowsCache = out;
+  return out;
+}
+
+/**
+ * 18U：把「docmd 点屏内没有目标怪」的任务补成一簇（spawnForMap 的官方点位分支用）。
+ * 落点先由 18A expandOfficialPack 展开，再按 CellClaims 占格：与已有点位/簇冲突时顺延到最近空格。
+ */
+function questClusterPoints(
+  mapId: string, base: ReadonlyArray<{ x: number; y: number }>, kept: ReadonlyArray<{ tId: string; x: number; y: number }>,
+  clear: number, sx: number, sy: number,
+): SpawnPoint[] {
+  if (String(process.env.QUEST_CLUSTER ?? '1') === '0') return [];
+  const clusters = questClustersFor(mapId, kept, questTaskRows())
+    .map((c) => ({ ...c, tids: c.tids.filter((tid) => !!getMonster(tid)) }))
+    .filter((c) => c.tids.length > 0);
+  if (!clusters.length) return [];
+  const raw = expandQuestClusters(clusters, {
+    pack: OFFICIAL_PACK, clearance: clear, spawnX: sx, spawnY: sy, respawnSec: OFFICIAL_RESPAWN_SEC,
+  });
+  const claims = new CellClaims();
+  const scope = 'quest-cluster:' + mapId;
+  for (const b of base) claims.claim(scope, Math.round(Number(b.x)), Math.round(Number(b.y)), 'base');
+  const out: SpawnPoint[] = [];
+  for (const pt of raw) {
+    const owner = 'q:' + pt.tId + ':' + out.length;
+    if (claims.claim(scope, pt.x, pt.y, owner)) { out.push(pt); continue; }
+    const spot = pickFreeCell({
+      want: { x: pt.x, y: pt.y }, player: { x: pt.x, y: pt.y },
+      minDist: 0, maxDist: Infinity, claims, scope, owner, scan: { x: pt.x, y: pt.y },
+    });
+    if (!spot) continue;
+    claims.claim(scope, spot.x, spot.y, owner);
+    out.push({ ...pt, x: spot.x, y: spot.y });
+  }
+  return out;
+}
+
 function ensureQuestTargets(ctx: Ctx): number {
   const p = ctx.player;
   if (!p) return 0;
@@ -2025,24 +2073,45 @@ function ensureQuestTargets(ctx: Ctx): number {
     if (!def) continue;
     const goal = goalOf(def);
     if (goal.kind !== 'kill') continue;
-    const hit = /^killmonster,([^,]+),(-?\d+),(-?\d+)$/.exec(String(def.raw?.docmd ?? '').trim());
-    if (!hit || String(hit[1]) !== mapId) continue;
-    const x = Number(hit[2]);
-    const y = Number(hit[3]);
-    for (const tid of goal.tids) {
-      const md = getMonster(tid);
+    const at = parseKillDocmd(String(def.raw?.docmd ?? ''));
+    if (!at || at.mapId !== mapId) continue;
+    const { x, y } = at;
+    // 18U：只认 docmd 点屏内的同 tid（含已死等重生的怪），全图别处的怪不再豁免这一处。
+    //   判据按**任务**（与 core/quest-spawn.ts 的 questClustersFor 同一口径）：多目标任务只要屏内能见到
+    //   其中一种就能推进进度 ⇒ 不补；否则把这几种缺的 tid 各补一簇。
+    const here = [...ctx.monsters.values()].filter((mm) => Math.hypot(mm.x - x, mm.y - y) <= QUEST_VISIBLE_HALF);
+    if (goal.tids.some((tid) => here.some((mm) => String(mm.tId) === tid))) continue;
+    const need = goal.tids.filter((tid) => !!getMonster(tid));
+    if (!need.length) continue;
+    const scope = ctx.scene?.key ?? ('quest:' + mapId);
+    const claims = new CellClaims();
+    for (const mm of ctx.monsters.values()) claims.claim(scope, mm.x, mm.y, mm.id);
+    const pack = expandOfficialPack(need.map((tid) => ({ tId: tid, x, y })), {
+      pack: OFFICIAL_PACK, respawnSec: OFFICIAL_RESPAWN_SEC,
+    });
+    for (const pt of pack) {
+      const md = getMonster(pt.tId);
       if (!md) continue;
-      if ([...ctx.monsters.values()].some((mm) => String(mm.tId) === tid)) continue;
+      const id = pt.tId + '-q' + (++questSpawnSeq);
+      if (!claims.claim(scope, pt.x, pt.y, id)) {
+        const spot = pickFreeCell({
+          want: { x: pt.x, y: pt.y }, player: { x: ctx.px, y: ctx.py },
+          minDist: 0, maxDist: Infinity, claims, scope, owner: id, scan: { x, y },
+        });
+        if (!spot) continue;
+        pt.x = spot.x; pt.y = spot.y;
+        claims.claim(scope, pt.x, pt.y, id);
+      }
       const mst: MonsterState = sceneMonster({
-        id: tid + '-q' + (++questSpawnSeq), tId: tid, lv: md.lv, hp: md.maxHp, maxHp: md.maxHp,
-        x, y, dead: false, respawnSec: 15, homeX: x, homeY: y,
+        id, tId: pt.tId, lv: md.lv, hp: md.maxHp, maxHp: md.maxHp,
+        x: pt.x, y: pt.y, dead: false, respawnSec: OFFICIAL_RESPAWN_SEC, homeX: pt.x, homeY: pt.y,
       });
       ctx.monsters.set(mst.id, mst);
       const msg = monsterMsg(mst);
       ctx.send(17, { monsterMsgList: [msg] }, 0, 0);
-      for (const q of sceneOthers(ctx, x, y)) q.send(17, { monsterMsgList: [msg] }, 0, 0);
+      for (const q of sceneOthers(ctx, pt.x, pt.y)) q.send(17, { monsterMsgList: [msg] }, 0, 0);
       n += 1;
-      ctx.log('QUEST SPAWN ' + t.id + ' ' + tid + ' @' + x + ',' + y + ' id=' + mst.id);
+      ctx.log('QUEST SPAWN ' + t.id + ' ' + pt.tId + ' @' + pt.x + ',' + pt.y + ' id=' + mst.id);
     }
   }
   return n;
@@ -2685,6 +2754,16 @@ function spawnForMap(ctx: Ctx) {
         ctx.log('OFFICIAL POINTS ' + mid + ' n=' + kept.length + ' pack=' + OFFICIAL_PACK + ' monsters=' + pts.length
           + ' respawn=' + OFFICIAL_RESPAWN_SEC
           + (kept.length !== op.length ? ' (clearance ' + clear + ' dropped ' + (op.length - kept.length) + ')' : ''));
+        // r369 Batch 18U（P0）：**任务 docmd 点位补一簇**。15C 只补「全图没有该 tid」的怪，于是
+        //   m1001 的 Mb1001006（挂机点 (82,33) 已有 5 只）在任务点 (70,13) 永远补不出来 ——
+        //   用户真机到了 (70,13) 一只盗贼都没有。这里按 TaskData 全表（不只是进行中的任务）在
+        //   「docmd 点 6 格内没有任何目标 tid 点位」时补一簇，挂机点那簇保留；簇内落点过占格表。
+        const extra = questClusterPoints(mid, pts, kept, clear, sx, sy);
+        if (extra.length) {
+          pts = pts.concat(extra);
+          ctx.log('QUEST CLUSTERS ' + mid + ' +' + extra.length + ' monsters=' + pts.length
+            + ' [' + [...new Set(extra.map((e) => e.tId))].join(',') + ']');
+        }
       }
     }
   }
