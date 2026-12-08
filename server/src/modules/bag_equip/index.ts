@@ -1373,7 +1373,7 @@ const handlers: Record<number, Handler> = {
       return ctx.ack(555, uuid);
     }
     world.save();
-    // r385 Batch 20I：银行页一键清空 = 同一批物品从 6（bank）搬回背包，改发官服同形的 uptList
+    // r390 Batch 20I：银行页一键清空 = 同一批物品从 6（bank）搬回背包，改发官服同形的 uptList
     //   （addList/delList 空、operate=0）。官服样本没有 C2S_555，形状按 52 的同族位移帧推断 = inferred。
     ctx.send(10, uptFrame(moved.map(({ item: it, fromSlot }) => uptEntry({
       tempId: it.tempId, uuid: it.uuid, count: it.count,

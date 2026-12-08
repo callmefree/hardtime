@@ -84,7 +84,7 @@ const waitPush = (c, id, ms = 2500) => waitF(c, id, (f) => f.uuid === 0, ms);
 const moves = (c) => {
   const out = [];
   for (const f of pushes(c, 10)) {
-    // r385 Batch 20I：银行存取/清空页的位移帧改发官服同形的 uptList（curr=出发、tar=到达）。
+    // r390 Batch 20I：银行存取/清空页的位移帧改发官服同形的 uptList（curr=出发、tar=到达）。
     //   统一成「fromBag/fromSlot（出发）+ bag/slot（到达）」两端都给的形状，断言只需换读法，判据不变。
     for (const it of f.d?.addList ?? []) out.push({ kind: 'add', tempId: it.tempId, uuid: it.uuid, fromBag: null, fromSlot: null, bag: Number(it.currIndexX), slot: Number(it.currIndexY) });
     for (const it of f.d?.delList ?? []) out.push({ kind: 'del', tempId: it.tempId, uuid: it.uuid, fromBag: Number(it.currIndexX), fromSlot: Number(it.currIndexY), bag: null, slot: null });

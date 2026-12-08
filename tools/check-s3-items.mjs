@@ -141,7 +141,7 @@ let w = await waitWorld((w) => { const pp = findPlayer(w, PID); const it = pp &&
 const s1 = itemOf(p, e1.uuid);
 ok('52 穿装备有 S2C_10 回帧', !!f10, f10 ? 'code=' + f10.code : 'no frame');
 ok('52 穿装备后存档在 body 装备位 (2,0)', !!s1 && Number(s1.bag) === 2 && Number(s1.slot) === 0, s1 ? 'bag=' + s1.bag + ' slot=' + s1.slot : 'missing');
-// r388 Batch 20I：穿脱装备的 S2C_10 已改发官服同形的 uptList（curr=出发、tar=到达；addList/delList 空）。
+// r390 Batch 20I：穿脱装备的 S2C_10 已改发官服同形的 uptList（curr=出发、tar=到达；addList/delList 空）。
 // 判据不变（到达坐标必须等于存档坐标），只把「读哪个列表」换成 upt 优先、add 兜底。
 const moveOf = (d, uuid) => {
   const up = ((d && d.uptList) || []).find((x) => String(x.uuid) === String(uuid));

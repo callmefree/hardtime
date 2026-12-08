@@ -3,7 +3,7 @@
 // 客户端依据：RoleQiangHuaView.onClickQianghua 发 C2S_53{weidu:2,buwei,verNum,playerId,type,count}，
 // 回 S2C_53{list:[{lv}]} + S2C_11；装备 tips 穿戴发 C2S_52{uuid,currIndexX/Y,tarIndexX/Y}，
 // 52/51 都没有 resp 类型 ⇒ 证据只能看 S2C_10 的位移条目与 world 落盘坐标。
-// r385 Batch 20I：穿/脱装备改发官服同形的 uptList（curr=出发、tar=到达；addList/delList 空），
+// r390 Batch 20I：穿/脱装备改发官服同形的 uptList（curr=出发、tar=到达；addList/delList 空），
 // 所以这里按「upt 优先、add 兜底」取位移条目，判据（命中该 uuid + 存档坐标一致）不变。
 import { readFileSync, writeFileSync } from 'node:fs';
 import { MpClient, item, sleep, fmtFrame } from '../../mp5/lib.mjs';

@@ -1,4 +1,4 @@
-// r385 Batch 20I：穿/脱/替换装备的 S2C_10 必须是官服同形的 uptList 位移帧（addList/delList 全空、operate=0）。
+// r390 Batch 20I：穿/脱/替换装备的 S2C_10 必须是官服同形的 uptList 位移帧（addList/delList 全空、operate=0）。
 //
 // 20H 诊断（/workspace/.tmp/20h/report.md §2.3/§4-A）：我方穿脱装备发 add+del，官服发 uptList 双端位移；
 // client-hot/ItemManager.ts:1 changeItemInfo 的 add/del 两支**不写**已穿页号 u，只有 upt 支按

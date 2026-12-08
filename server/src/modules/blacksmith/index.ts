@@ -791,7 +791,7 @@ const handlers: Record<number, Handler> = {
     it.slot = ty;
     let occupiedSlot = -1;
     if (occupied) {
-      // r385 Batch 20I：官服样本（captures/official/20261123-1902 seq4867）是**真互换** —— 换下件回到
+      // r390 Batch 20I：官服样本（captures/official/20261123-1902 seq4867）是**真互换** —— 换下件回到
       //   入场件让出的源格（4#23），我们此前用 firstFreeSlot 另挑空格，帧里也就只能发 add（客户端据此
       //   把「换下件」当成新入包，而不是位移）。源维度不是装备包（4）或该格仍被占用时退回 firstFreeSlot，
       //   保住「换下件不得与其他装备包道具撞格」这条硬不变量。
@@ -806,7 +806,7 @@ const handlers: Record<number, Handler> = {
     // 而 random=1 的 4088 行表里 needLv=1、zhanli 空、mainAttr 空 ⇒ 一件 lv9/战力 40 的掉落实例，
     // 客户端收到的 S2C_10 会把它刷成「Lv.1 / 战力 0 / 无属性」空壳（真机详情页回退）。
     // 统一走 bagItemInfoOf（r313 就有的正确优先级：random → ItemRecord.mainAttr → 表）。
-    // r385 Batch 20I（P0）：穿/换装改发官服同形的 uptList（operate=0、两条位移、条目不带 createTime）。
+    // r390 Batch 20I（P0）：穿/换装改发官服同形的 uptList（operate=0、两条位移、条目不带 createTime）。
     //   证据：1902 seq4867 uptList=[4#23->3#0, 3#0->4#23]、addList/delList 空、operate=0，逐字节可复现。
     //   客户端只在 upt 支写「已穿页号」u（ItemManager.ts:1 changeItemInfo）⇒ 只有 upt 帧才会驱动
     //   RoleZhuangBeiView.onItemChange -> selectIndexWithNotify -> updateEquipCell + updatePlayer。
@@ -837,7 +837,7 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.log(`EQUIP TAKEOFF ${it.tempId} bag ${cx}#${cy} -> 4#${slot4}`);
     // r317：脱装回包同样要带实例属性（改前 mainAttr: [] ⇒ 脱下的实例在装备包里变空壳）
-    // r385 Batch 20I：脱装同改 uptList 单条位移（身上 3#slot -> 装备包 4#slot4）。
+    // r390 Batch 20I：脱装同改 uptList 单条位移（身上 3#slot -> 装备包 4#slot4）。
     //   ⚠ 官服四样本里没有 C2S_51 帧（只有 C2S_52 的 12 条），本条形状按 52 的同族位移帧推断 = inferred；
     //   落点仍走 firstFreeSlot(4)（与 51 原有语义一致，不改存档行为）。
     ctx.send(10, uptFrame([uptEntry(bagItemInfoOf(it, 4, slot4, p.createdAt, { withTar: true }), cx, cy)]), 0, 0);

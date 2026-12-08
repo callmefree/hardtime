@@ -228,7 +228,7 @@ export function clearBankPage(p: PlayerRecord, page: number, itemCap = 320): { m
 
 /**
  * 位移帧（S2C_10 ItemsChangeResp）：uptList 单条 curr=旧位置 -> tar=新位置。
- * r385 Batch 20I：改前是 delList 旧位置 + addList 新位置（同一件物品被当成「删一件 + 添一件」）。
+ * r390 Batch 20I：改前是 delList 旧位置 + addList 新位置（同一件物品被当成「删一件 + 添一件」）。
  * 官服四样本里没有 C2S_551（银行）帧，形状按 52 的同族位移帧推断 = inferred；
  * 帧内字段保持原样（tempId/uuid/count + 到达坐标），不新增实例属性。
  */

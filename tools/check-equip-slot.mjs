@@ -109,7 +109,7 @@ const waitMsg = async (id, ms = 4000) => {
   }
   return null;
 };
-// r385 Batch 20I：穿/脱装备的 S2C_10 改发官服同形的 uptList（curr=出发、tar=到达；addList/delList 空）。
+// r390 Batch 20I：穿/脱装备的 S2C_10 改发官服同形的 uptList（curr=出发、tar=到达；addList/delList 空）。
 // 这里统一成「到达 bag/slot + 出发 srcBag/srcSlot」一个形状，下面的判据一条都不减。
 const moveOf = (d, uuid) => {
   const up = ((d && d.uptList) || []).find((x) => String(x.uuid) === String(uuid));

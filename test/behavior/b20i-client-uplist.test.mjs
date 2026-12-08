@@ -1,4 +1,4 @@
-// r385 Batch 20I：用 **client-hot 的真实 JS** 回放新旧 S2C_10 帧，证明「换装后装备页不刷新」的机器原因与新帧的效果。
+// r390 Batch 20I：用 **client-hot 的真实 JS** 回放新旧 S2C_10 帧，证明「换装后装备页不刷新」的机器原因与新帧的效果。
 //
 // 抽的是真函数体（花括号配平，逐字来自 bundle），依赖用夹具：
 //   client-hot/ItemManager.ts  changeItemInfo / getItemIcon

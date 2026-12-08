@@ -605,7 +605,7 @@ const handlers: Record<number, Handler> = {
     world.save();
     const mover = p.items.find((x) => x.uuid === req.uuid);
     if (mover) ctx.send(57, { Id: mover.uuid, currIndexX: mover.bag ?? 0, currIndexY: mover.slot ?? -1, tarIndexX: req.to.x, tarIndexY: req.to.y }, 0, uuid);
-    // r385 Batch 20I：背包两格互换 = 同一批物品换位置，改发官服同形的 uptList（addList/delList 空、operate=0）。
+    // r390 Batch 20I：背包两格互换 = 同一批物品换位置，改发官服同形的 uptList（addList/delList 空、operate=0）。
     //   改前是 add（新位置）+ del（旧位置）两份数据，客户端 add 支不写已穿页号 u、也不清旧格
     //   （ItemManager.ts:1 changeItemInfo add 支只覆盖 itemsInfo[curr]），旧格留影。
     //   官服样本没有 C2S_57（四样本 0 条），形状按 52 的同族位移帧推断 = inferred。

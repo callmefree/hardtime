@@ -224,7 +224,7 @@ async function e2e() {
       await sleep(150);
     }
   };
-  // r385 Batch 20I：穿/脱装备的 S2C_10 改发官服同形的 uptList（addList/delList 空），条目字段不变，
+  // r390 Batch 20I：穿/脱装备的 S2C_10 改发官服同形的 uptList（addList/delList 空），条目字段不变，
   //   只是「已到达的位置」在 tarIndexX/Y 上 ⇒ 这里把 upt 与 add 一并收，位置统一取 tar（add 无 tar 时回落 curr）。
   const lastItems10 = (from) => got.slice(from).filter((f) => f.id === 10).flatMap((f) => [...(f.d?.addList ?? []), ...(f.d?.uptList ?? [])]);
   const atOf = (e) => (e && e.tarIndexX != null
