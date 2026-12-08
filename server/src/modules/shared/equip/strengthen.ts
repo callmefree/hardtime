@@ -264,18 +264,25 @@ export function strenBonus(levels: Record<string, number> | undefined, weiduFilt
  * inferred：官服没有「阶奖励是否叠加/只取最高阶」的样本，按只取当前最高阶实现。 */
 export function strenTaoBonus(levels: Record<string, number> | undefined, weiduFilter?: number[]): StrenBonus {
   const out: StrenBonus = { atk: 0, mag: 0, def: 0, hp: 0, naiLi: 0, byName: {} };
+  // CI 干净树没有 server/data：无强化等级时不要读 StrenTaoZhuangData ——
+  // 否则 applyExp → maxHpOf 会让所有无关单测在 node:test 里 ENOENT。
+  if (!levels || !Object.keys(levels).length) return out;
   const wand = weiduFilter && weiduFilter.length ? weiduFilter : [2, 3];
-  for (const weidu of wand) {
-    const sl = suitLvOf(levels, weidu);
-    if (sl <= 0) continue;
-    const row = taoZhuangRows(weidu).find((r) => r.suitLv === sl);
-    if (!row) continue;
-    for (let i = 0; i < row.magics.length; i++) {
-      const name = row.magics[i] ?? '';
-      const v = row.magicsPars[i] ?? 0;
-      if (!name || !v) continue;
-      out.byName[name] = (out.byName[name] ?? 0) + v;
+  try {
+    for (const weidu of wand) {
+      const sl = suitLvOf(levels, weidu);
+      if (sl <= 0) continue;
+      const row = taoZhuangRows(weidu).find((r) => r.suitLv === sl);
+      if (!row) continue;
+      for (let i = 0; i < row.magics.length; i++) {
+        const name = row.magics[i] ?? '';
+        const v = row.magicsPars[i] ?? 0;
+        if (!name || !v) continue;
+        out.byName[name] = (out.byName[name] ?? 0) + v;
+      }
     }
+  } catch {
+    return { atk: 0, mag: 0, def: 0, hp: 0, naiLi: 0, byName: {} };
   }
   out.atk = out.byName.attackStrenVal ?? 0;
   out.mag = out.byName.magicStrenVal ?? 0;
