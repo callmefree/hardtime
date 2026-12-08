@@ -138,6 +138,21 @@ export interface Ctx {
   bossInfoPending?: string;
   /** 第 282 轮：剧本战斗时间轴（见 plot.ts PLOT_SCRIPT）。玩家在剧情图里点「攻击」后才起跑。 */
   plotScript?: { startedAt: number; step: number; bossId: string };
+  /**
+   * 21F：副本「援助小伙伴」的运行时实体（f1012 监狱 = 洛瑞安 / 塞勒纳斯）。
+   *
+   * 结构由 modules/shared/fuben/companions.ts 的 CompanionState 定义；这里只写核心侧需要的
+   * 结构形状（core 不允许 import modules，依赖方向 modules -> core <- index）。
+   */
+  companions?: Array<{
+    id: string;
+    def: { id: string; mapId: string; name: string; vocation: number; sex: number; lv: number; maxHp: number; attack: number; intervalMs: number; followDistance: number };
+    x: number;
+    y: number;
+    hp: number;
+    maxHp: number;
+    nextAttackAt: number;
+  }>;
   /** 本次进副本的时间戳（用于结算展示耗时） */
   fubenEnterAt?: number;
   /** 第 140 轮：大秘境本次进图后的击杀计数（806 用；BOSS 由 FubenConfig.boss 判定） */

@@ -1,0 +1,76 @@
+// 21F 静态门禁：监狱副本（f1012）援助小伙伴 洛瑞安/塞勒纳斯的接线与通道选择。
+//
+// 钉的是「回归会静默消失」的四件事：
+//   ① 表存在且两条行正确（名字/血量/间隔）；
+//   ② 服务端模块导出决策函数；
+//   ③ index.ts 四类帧（16 刷出 / 14 跟随 / 111 参战 / 21 清理）与 spawnForMap+playerTick 接线；
+//   ④ 通道选择证据：二人不在 MonsterData / ZhaoHuanWuData（否则客户端名字来源会变，改走怪物或跟随兽）。
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const fails = [];
+const need = (cond, msg) => { if (!cond) fails.push(msg); };
+
+const tbl = path.join(ROOT, 'server', 'data', 'config', 'FubenCompanionData.txt');
+// server/data/ 不进 git（.gitignore），干净 checkout 只靠模块内置兜底；表存在时再校验一遍行内容。
+const HAS_TABLE = existsSync(tbl);
+let rows = [];
+if (HAS_TABLE) {
+  const lines = readFileSync(tbl, 'utf8').split('\n');
+  const head = (lines[0] || '').split(String.fromCharCode(96)).map((s) => s.trim());
+  const idx = (n) => head.indexOf(n);
+  for (let i = 2; i < lines.length; i++) {
+    const f = lines[i].split(String.fromCharCode(96));
+    if (f[0] && f[0].trim()) rows.push(f);
+  }
+  const f1012 = rows.filter((r) => r[idx('mapId')] === 'f1012');
+  need(f1012.length === 2, 'f1012 应有 2 行，实际 ' + f1012.length);
+  const names = f1012.map((r) => r[idx('name')]);
+  need(names.includes('洛瑞安') && names.includes('塞勒纳斯'), '名字必须是 洛瑞安/塞勒纳斯，实际 ' + names.join(','));
+  const hp = Object.fromEntries(f1012.map((r) => [r[idx('name')], Number(r[idx('maxHp')])]));
+  need(hp['洛瑞安'] === 1492 && hp['塞勒纳斯'] === 1471, '血量应为 1492/1471，实际 ' + JSON.stringify(hp));
+  for (const r of f1012) {
+    need(Number(r[idx('attack')]) > 0, r[idx('name')] + ' attack 必须 > 0');
+    const it = Number(r[idx('attackIntervalMs')]);
+    need(it >= 1000 && it <= 2000, r[idx('name')] + ' attackIntervalMs 应在 1~2s，实际 ' + it);
+  }
+}
+
+const mod = path.join(ROOT, 'server', 'src', 'modules', 'shared', 'fuben', 'companions.ts');
+need(existsSync(mod), 'companions.ts 模块缺失');
+if (existsSync(mod)) {
+  const src = readFileSync(mod, 'utf8');
+  for (const fn of ['companionDefsOf', 'spawnCompanions', 'companionStep', 'companionDir']) {
+    need(src.includes('export function ' + fn), '模块缺导出 ' + fn);
+  }
+  need(src.includes('../../../../data/config/FubenCompanionData.txt'), '模块表路径深度错（应为 ../../../../data/config）');
+  need(src.includes('const FALLBACK: CompanionDef[] = ['), '模块缺内置兜底（server/data 不进 git，CI 必须能刷出）');
+  need(src.includes("name: '洛瑞安'") && src.includes("name: '塞勒纳斯'"), '内置兜底缺 洛瑞安/塞勒纳斯');
+  need(src.includes('maxHp: 1492') && src.includes('maxHp: 1471'), '内置兜底血量应为 1492/1471');
+}
+
+const index = readFileSync(path.join(ROOT, 'server', 'src', 'index.ts'), 'utf8');
+need(/ctx\.send\(16, wvAroundPlayer\(views\), 0, 0\)/.test(index), 'index 缺 S2C_16 刷出');
+need(/ctx\.send\(21, wvIdsMsg\(list\.map/.test(index), 'index 缺 S2C_21 清理');
+need(/ctx\.send\(14, wvMoveReq\(a\.id/.test(index), 'index 缺 S2C_14 跟随');
+need(/ctx\.send\(111, \{[\s\S]{0,400}FUBEN COMPANION HIT/.test(index) || index.includes('FUBEN COMPANION HIT'), 'index 缺 S2C_111 参战');
+need(index.includes('spawnFubenCompanions(ctx);'), 'spawnForMap 未接线 spawnFubenCompanions');
+need(index.includes('companionTick(ctx, now)'), 'playerTick 未接线 companionTick');
+need(index.includes('clearFubenCompanions(ctx, prevMap'), '换图未接线 clearFubenCompanions');
+need(index.includes("from './modules/shared/fuben/companions.ts'"), 'index 未 import companions 模块');
+
+// 通道证据：二人不得出现在怪物/召唤物表（否则客户端名字来源改走 S2C_17 / S2C_46）
+for (const name of ['MonsterData.txt', 'ZhaoHuanWuData.txt']) {
+  const p = path.join(ROOT, 'server', 'data', 'config', name);
+  if (!existsSync(p)) continue;
+  const txt = readFileSync(p, 'utf8');
+  need(!txt.includes('洛瑞安') && !txt.includes('塞勒纳斯'), name + ' 出现了洛瑞安/塞勒纳斯：通道结论失效，重审 16/46/17 选择');
+}
+
+if (fails.length) {
+  console.error('COMPANION_GATE_RED\n - ' + fails.join('\n - '));
+  process.exit(1);
+}
+console.log('COMPANION_GATE_GREEN table=' + (HAS_TABLE ? 'yes' : 'fallback') + ' rows=' + rows.length + ' wiring=16/14/111/21');
