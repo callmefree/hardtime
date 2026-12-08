@@ -55,8 +55,9 @@ const handlers: Record<number, Handler> = {
   1541: (_d, ctx, uuid) => {
     // 第 20O 轮：旧实现恒发 state=1、loginDays=0（客户端按钮全灰 ⇒「纪元签到无法领取」），
     // 现在按官服 20261202-c1 的 S2C_1541 同形给出 3/6/2/1 四态与已签天数。
-    ctx.send(1541, hjySignedPayload(ctx.player), 0, uuid);
-    ctx.log("HJY SIGNED " + (ctx.player?.name ?? "-") + " day=" + hjySignedPayload(ctx.player).awards.filter((a) => a.state === 2).map((a) => a.qdIndex).join(','));
+    const body = hjySignedPayload(ctx.player);
+    ctx.send(1541, body, 0, uuid);
+    ctx.log("HJY SIGNED " + (ctx.player?.name ?? "-") + " day=" + body.awards.filter((a) => a.state === 2).map((a) => a.qdIndex).join(','));
   },
   // 1542 IntStrMsg{strValue:签到表 id} -> IntStrs{id, strs}；strs 必须是签到表 id 字符串，
   // 客户端拿每个 s 去 getData(HeroJiYuanSignedData, s) 再取 item 拼奖励面板。
