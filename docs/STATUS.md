@@ -778,3 +778,22 @@ m1003/m1005 的 9 条「far/no-point」需另立口径（不能靠 docmd 补簇�
 | 官服四样本回放 | **4/4 OFFICIAL_REPLAY_ALL_GREEN**（rebase 后复跑：s1 75s / 1948 76s / relogin 86s / 1902 111s，`REPLAY_PORT=9650`，`/workspace/.tmp/20s/replay3.log`；首次用默认 9320 撞他会话 EADDRINUSE，换端口后全绿） |
 | CI | **run 47998287821 success**（b665acb，`git push origin HEAD:master` 快进，未 force-push） |
 - 2136 仍 0 发送点（礼包族进度帧），与 B20S 无关，保持归档。
+---
+
+## 20Q（r393）：福利页发奖/领取/货币到账全扫
+
+v01 `56caaa5`（12:50 部署）实玩反馈四条全部定位到服务端「回了帧但没发奖/没闸门」，按 client-hot 真实帧与官服表逐条修（新增两本账，无新协议号）：
+
+| 入口 | 帧 | 旧现状 | 新行为 |
+|---|---|---|---|
+| 尊享每日/每周 | C2S_498 `{it:cfg.id}`；494/811 | 498 纯回声；494/811 四档恒 `intValue2:0`（全员已购+可领） | 只下发已拥有档；498 真发 10003 钻石 / I0020001 / I0020006，id4 按 ISO 周、其余按日；重复/未购 ErrorMsg -1；成功后补推 494；激活只认 `RechargeData.magic=zunXiangBuy`（474/476 结算后 zxActivate） |
+| 基金 | 491/492 | 客户端 it2 恒 -1 被当档位 id ⇒ 全拒 | it2<0 时按 it3 层级取第一条可领档；491 count 改进度值（官服 type1 lv18→18） |
+| 广告 | 495/496/497 | times=-1 压成 0（签到补签永不发 452）；dianJin/refHuoZhan/qianDao 判 no-reward ⇒ 497 -1 | times<0 不限次；非 addItem 档只放行回 0（不写台账，避免与点金/火战双计）；497 只在真发物品时推红点 |
+| 礼包 | 493/500 | 493 恒空 list；500 被 combat_scene 回声抢注、零发货 | 493 对 type1(日)/2(周) 下发行+已购次数+倒计时；500 只结算 price==0、真发 GiftData.itemId/gold、记 p.giftBought、按 limit 拒 |
+
+账本：`p.zunxiang{since,last}`、`p.giftBought{id:count}`（老档缺省=未激活/0）。新模块 `shared/recharge/zunxiang.ts`、`shared/shop/libao.ts`；删 `combat_scene` 的 500 回声。
+
+**门禁**：`npm run gate:static` 全绿（新 `tools/check-claim-payouts.mjs`）；`npm test` **2042/2042**（新增 `test/behavior/b20q-claim-audit.test.mjs` 11 条，基线 7 红）；`npm run loops` 14/14；并行验收 **189/189 `ACCEPTANCE_ALL_GREEN`**（acc7，HOT 9420–9450 / OLD 19420–19450 / A 段 9660–9699，避开 9100/9200/9380）；官服回放 **4/4**（`REPLAY_PORT=9333`，日志 `/workspace/.tmp/20q/replay`）。
+
+**边界**：点金广告 C2S_472 仍按 `tuoguanex` 的 `ad-unsupported` 拒绝（无可验证 adToken，属既有设计，未在 20Q 开）；礼包 buyCondition 可见性与周重置、尊享月卡 strValue（无时长列）为 inferred；官服 494/498/500 均 0 帧。报告 `/workspace/.tmp/20q/report.md`。
+
