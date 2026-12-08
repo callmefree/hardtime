@@ -190,6 +190,7 @@ import {
   wbTicketId,
 } from '../shared/combat/worldboss.ts';
 import { wvAroundTrap, wvMoveReq, wvPositionResp } from '../shared/combat/worldview.ts';
+import { scaleGoldMoney, scaleGold } from '../../core/rates.ts';
 
 // r338 Batch 7A（P4 第一片）：回放确定性骰点。
 // 只有设置了 REPLAY_RNG_SEED 时，才把战斗骰点切到可播种 PRNG（mulberry32）；
@@ -975,7 +976,7 @@ function maybeFubenClear(ctx: Ctx): void {
     const items: Record<string, unknown>[] = [];
 
     const r = applyExp(qp, cfg.exp);
-    qp.money += cfg.money;
+    qp.money += scaleGoldMoney(cfg.money);
     qc.send(11, {
       id: qp.id,
       attrs: attrsOf(r, { money: qp.money, gold: qp.gold, equipLv: equipLvOf(qp), stren: strenBonus(qp.strengLvs) }),
@@ -2034,8 +2035,8 @@ const handlers: Record<number, Handler> = {
         // 货币按既有口径：10002=money、10003/10004=gold；I 前缀走背包。
         // 11001 / 11004 这类数字 id 的货币道具没有建模（全库无对应入包通道），只在日志里留痕。
         if (e.id.startsWith("I")) addItemToBag(ctx, e.id, e.count);
-        else if (e.id === "10002") { p.money += e.count; pushMoneyAll(ctx, p, uuid); }
-        else if (e.id === "10003" || e.id === "10004") { p.gold += e.count; pushGoldAll(ctx, p, uuid); }
+        else if (e.id === "10002") { p.money += scaleGoldMoney(e.count); pushMoneyAll(ctx, p, uuid); }
+        else if (e.id === "10003" || e.id === "10004") { p.gold += scaleGold(e.count); pushGoldAll(ctx, p, uuid); }
       }
       world.save();
       for (const c of ctxsOfPlayer(p.id)) c.send(970, acStatusPayload(p.id, true), 0, 0);

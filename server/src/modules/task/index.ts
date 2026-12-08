@@ -7,6 +7,7 @@ import { type Ctx, type Handler } from '../../core/types.ts';
 import type { ItemRecord, PlayerRecord, TaskState } from '../../core/store.ts';
 import { firstFreeSlot } from '../../core/bagslot.ts';
 import { applyExp, applyLevelCaps, attrsOf } from '../../core/progress.ts';
+import { scaleGold, scaleGoldMoney } from '../../core/rates.ts';
 import { isEquipId, getEquip } from '../shared/equip/equips.ts';
 import { rollEquipInstance } from '../../core/equiprandom.ts';
 import { strenBonus } from '../shared/equip/strengthen.ts';
@@ -170,17 +171,17 @@ function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
       } else if (tempId === '10010') {
         rewardExp += count; // 经验：函数结尾统一 applyExp
       } else if (tempId === '10011' || tempId === '10002') {
-        p.money += count;
+        p.money += scaleGoldMoney(count);
         walletDirty = true;
       } else if (tempId === '10003' || tempId === '10004') {
-        p.gold += count;
+        p.gold += scaleGold(count);
         walletDirty = true;
       }
     } else if (kind === 'gold') {
-      p.gold += Number(cols[0] || 0);
+      p.gold += scaleGold(Number(cols[0] || 0));
       walletDirty = true;
     } else if (kind === 'money' || kind === 'addBindMoney') {
-      p.money += Number(cols[0] || 0);
+      p.money += scaleGoldMoney(Number(cols[0] || 0));
       walletDirty = true;
     }
   }

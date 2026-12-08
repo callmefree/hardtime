@@ -197,6 +197,7 @@ import {
   tbcSignPayload,
 } from '../tbc/tbc.ts';
 import { collectExists } from '../tbc/tbcgate.ts';
+import { scaleGoldMoney, scaleGold } from '../../core/rates.ts';
 import {
   lzAcceptRows,
   lzCoinPayload,
@@ -1858,8 +1859,8 @@ const handlers: Record<number, Handler> = {
       return;
     }
     for (const it of res.items) {
-      if (it.tempId === "10004") p.gold += it.count;
-      else if (it.tempId === "10002") p.money += it.count;
+      if (it.tempId === "10004") p.gold += scaleGold(it.count);
+      else if (it.tempId === "10002") p.money += scaleGoldMoney(it.count);
       else { addItemToBag(ctx, it.tempId, it.count); pushItemStock(ctx, p, it.tempId); }
     }
     world.save();
@@ -2119,14 +2120,14 @@ const handlers: Record<number, Handler> = {
       return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     }
     // 第 228 轮修资金口径：SpringSignedData 第 3-9 行七天全发 `10004,20/20/30/…`（绑钻），
-    // 原实现在这里只认 10003，10004 落进 `p.money += n`（金币袋）⇒ 绑钻记成金币且重登也改不回来。
+    // 原实现在这里只认 10003，10004 落进 money 袋（金币袋）⇒ 绑钻记成金币且重登也改不回来。
     // 口径与服务端 canonical 一致：10001/10002 归 money，10003/10004 归 gold（progress.ts:74 起同口径）。
     let walletTouched = false;
     for (const [tid, n] of row.items) {
       if (isVirtualItem(tid)) {
-        if (tid === '10010') p.exp += n;
-        else if (tid === '10003' || tid === '10004') { p.gold += n; walletTouched = true; }
-        else { p.money += n; walletTouched = true; }
+        if (tid === '10010') applyExp(p, n); // 21B：经验过上限闸门
+        else if (tid === '10003' || tid === '10004') { p.gold += scaleGold(n); walletTouched = true; }
+        else { p.money += scaleGoldMoney(n); walletTouched = true; }
       } else {
         addItemToBag(ctx, tid, n);
       }

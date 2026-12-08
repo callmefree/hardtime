@@ -129,6 +129,7 @@ import { swPointsOf } from '../gm/shengwang.ts';
 import { P } from '../../core/proto-adapter.ts';
 import { getTask, goalOf, stateProgressOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from '../shared/task/tasks.ts';
 import { taskEnvOf } from '../shared/task/taskenv.ts';
+import { scaleGoldMoney, scaleGold } from '../../core/rates.ts';
 
 /** S8 窄接口：本模块只依赖 ServerDeps 的下列 20 个字段（register 参数类型；纯类型，零运行时）。 */
 type BagEquipDeps = Pick<ServerDeps,
@@ -1407,7 +1408,7 @@ const handlers: Record<number, Handler> = {
       removed.push(id);
       // r309 官服：钱是可拾取掉落物（tId 10002 绑钻 / 10003 金币），拾取时才入账
       if (drop.tId === '10002' || drop.tId === '10003') {
-        if (drop.tId === '10002') p.money += drop.count; else p.gold += drop.count;
+        if (drop.tId === '10002') p.money += scaleGoldMoney(drop.count); else p.gold += scaleGold(drop.count);
         gotMoney += drop.count;
         continue;
       }
