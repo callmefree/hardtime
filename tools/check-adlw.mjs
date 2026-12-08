@@ -20,8 +20,20 @@ t('addItem 位奖励数量 >0', itemRows.every((r) => r.items.every(([, c]) => c
 t('非 addItem 位（点金/货栈/签到）存在且不发物品', otherRows.every((r) => r.items.length === 0));
 const otherP = { id: 'unit-other', lv: 100, adWelfare: undefined };
 const otherClaim = adClaim(otherP, otherRows[0].id);
-eq('非 addItem 位回 no-reward', otherClaim.reason, 'no-reward');
+// 第 20Q 轮：dianJin/refHuoZhan/qianDao 位由各自系统发奖（472/502/452），497 只做放行闸门、
+// 必须回 code 0 —— 旧实现在这里回 no-reward，导致客户端 showAdCb 不执行、后续业务帧一帧不发。
+t('非 addItem 位放行（ok 且不发物品）', otherClaim.ok === true && otherClaim.items.length === 0);
 t('非 addItem 位不记账', !otherP.adWelfare || Object.keys(otherP.adWelfare.used).length === 0);
+
+// times<0 = 不限次（advertData GGFL10017 签到补签）；旧实现 Math.max(0,-1)=0 ⇒ 第一次就 exhausted。
+const unlimitedRow = rows.find((r) => r.times < 0);
+t('存在 times<0 的不限次广告位', !!unlimitedRow);
+if (unlimitedRow) {
+  const u1 = adClaim({ id: 'unit-u1', lv: 100 }, unlimitedRow.id);
+  const u2 = adClaim({ id: 'unit-u1', lv: 100 }, unlimitedRow.id);
+  t('times<0 两次都放行', u1.ok === true && u2.ok === true);
+  eq('times<0 不下发剩余次数（0=不限）', adRemaining({ id: 'unit-u1', lv: 100 }, unlimitedRow.id), 0);
+}
 
 eq('解析单条奖励', adParseItems('10004,20'), [['10004', 20]]);
 eq('解析多条奖励', adParseItems('10004,20;I0020001,5').length, 2);
