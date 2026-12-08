@@ -847,3 +847,17 @@ v01 `56caaa5`（12:50 部署）实玩反馈四条全部定位到服务端「回�
 `test/unit/b20z-dungeon-mob-density.test.mjs`（新 6 条）、`tools/check-b20z-dungeon-mobs.mjs`（新门禁）、`test/unit/b20l-dungeon-mobs-skills.test.mjs`（只数口径断言按新依据更新）、`package.json`（gate:static 接新门禁）、`docs/20Z-dungeon-mob-density.md`。
 
 **边界**：①② 是表值但「同 resId 秘境值用于普通本」属推断（同图同 Boss 点、容量相同）；③ 是表推导平均密度（团本无样本）；43 张图无怪组保持只刷 Boss；官服无副本片段故无副本回放 parity。报告 `/workspace/.tmp/20z/report.md`。
+
+---
+
+## 21E（r399）：全职业自身 buff 技能「冷却完就重放」一次性收口
+
+现场：v01 `683109e` 里术士「邪甲术」100002001（cd 10s / duration 120s）自动战斗冷却一好就放。19Q（`23445f9`）只修了圣骑士 60002/60003，属同类未全扫。
+
+**两条断点**：①解析层 19Q 只用「SkillData.name ↔ BuffData.name 唯一同名」兜底，官服 buff 行名普遍带职业后缀（自然武器-萨满 / 自然印记-德鲁伊）⇒ 25 个 duration>cd 的自身增益技能只 9 个命中；②发帧层（真机真因）`combat_scene/index.ts:2595` 只在「targets 里没怪」时发 S2C_112，而真机自动战斗 `client-hot/SkillControl.ts`（off 10502 `doRequestSkill(c,a,!1)`，a=`selectNearestTarget()`）+ `SkillNetworkManager.ts`（off 2358 `M.targetId=e.id`）恒带怪物 targetId ⇒ 112 帧全被吃掉 ⇒ `buffSkillId` 恒空 ⇒ `buffSkillCanUse()` 恒 true ⇒ 按 CD 重放。19Q 探针用 targetId=自己，正好绕过②。
+
+**改法**：`core/skillbuff.ts` 查表加 ② `BuffData.buffEffect` 首列 == 基础技能 id（`xiejiashu` 的 `100002,0,1,2,0`）/ ②a `BuffData.icon` 逐字 == 基础 id（`zryj_dly` 的 `90002`），只对 skillPosition 含「增益」的技能开（防 30021 被神器 buff 借走），19Q 同名兜底原样保留；返回值加 `selfBuff`。`combat_scene` 发帧条件改 `sbf.selfBuff || !targets.some(monsters.has)`（自身增益不看目标都发，其余零回归）。
+
+**实测**（隔离服，10 职业并发，客户端闸门逐字取自 `SkillManager.ts`，真机形状 B = targetId=怪物 + targetList=[自己]）：修前 **330 次 C2S_111 / 0 条 S2C_112 add 帧**；修后 **184 次 / 24 条**，120s buff 从 7~24 次降到 1 次，30s buff 中位间隔 30.11~30.12s；另用 200s 窗口实测三条 120s buff 重放间隔 **120.13s**。未解析的 9 条是表里没有对应自身 buff 行的 DoT（血痕/暗语·痛/噬魂夺命/暗影噬魂/自然震击/月焰/灾焰）与两条表歧义（真语·韧 10s、涂毒 2s），发帧反而是错的。
+
+**门禁**：新单测 `test/unit/b21e-skillbuff-selfbuff.test.mjs` 8 项，退回 HEAD 后 4 红 / 恢复后 8 绿；`npm test` **2121/2121**；`gate:static` **EXIT=0**（hardtime + 干净 worktree 各一次）；`npm run loops` **13/14**，唯一红 `L10 装备：强化→穿戴` 为**既有基线红**（21A `931eb97` 把穿装备落点改成当前装备页 `p.equipUse`，loops 仍断言 `bag=2`，本笔只改 buff 解析与发帧条件）；189 验收 **187/189**（2 红均为 21A 装备页落点既有基线红：`equip_slot_e2e` / `s3_items_e2e` 期望 `bag=2`、实际 `bag=3`）；官服回放 **4/4 `OFFICIAL_REPLAY_ALL_GREEN`**（`REPLAY_PORT=9530`）。报告 `/workspace/.tmp/21e/report.md`。
