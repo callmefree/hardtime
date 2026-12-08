@@ -67,9 +67,29 @@
    `onEnterGame`），改挂 `TOUCH_END → __htRegister`。
 4. **`lbError` 复用**：服务端把中文提示直接放进 `msg`，客户端原样显示（8 秒后自动消失），并强制红色。
 5. **`__htLayout(pass)`** 幂等布局：onLoad 一次 + 下一帧一次。
+6. **「记住密码」勾选 + 回填**（Batch 20K）：见 §1.2.3。
 
 `onEnterGame` 被改名成 `__htEnterOriginal`（原逻辑一字未动），新的 `onEnterGame` 只有一句
 `return this.__htLogin()`——所以**任何**走到「登录」的路径（点按钮、回车、旧代码调用）都先过服务端校验。
+
+#### 1.2.3 记住账号密码（Batch 20K）
+
+需求：登录成功后把账号和密码存本地，下次打开自动填好，点「登录」即可；
+「记住密码」勾选**默认勾上**。
+
+| 项 | 实现（`tools/realdevice/patch-login-ui.py` 的 `__ht*`） |
+|---|---|
+| 存储 | `cc.sys.localStorage`——官服 `LogInTest.onLoad` 本来就是 `h.localStorage.getItem("lastAccount")`（`h` = `cc.sys`），本批沿用同一个存储；`__htStore()` 取不到就退化成「不记」，**不影响登录** |
+| 键 | `ht20kRem`=`1`/`0`（**缺省=勾上**，老包升级上来也是勾上）；`ht20kPw.<accId>`=明文密码；`ht20kLast`=上次成功的账号 |
+| 写盘时机 | 只在本批 HTTP `/api/account/login`、`/api/account/register` 返回 `ok:true` 之后（`__htSavePw`）；失败不写；取消勾选立刻删掉当前账号那一条 |
+| 回填时机 | `__htBuildLogin()` 里 `scheduleOnce(…,0)` 那一趟（`__htRestorePw`）——官服 `onLoad` 末尾才把 `lastAccount` 写进 `txtAccount`，早于它回填会被覆盖 |
+| 账号框 | 仍由官服那条 `lastAccount` 负责；`ht20kLast` 只是兜底（`lastAccount` 丢了也能填回去），填完**不自动登录** |
+| 勾选控件 | 克隆 `btnLogin`（清 `clickEvents`）⇒ 300×44 的「[x] 记住密码」，点一下切 `[ ]`；方框刻意用 ASCII，避免字体缺字形 |
+| 布局 | 勾选行在按钮下方 46px（`ay-160`）；**错误行挪到账号框上方（`ay+60`）**——720×1280 上原来的 `ay-162` 会被挤出屏幕 |
+| 安全 | 明文密码只落**设备本地**；服务端票据模型一字未改（32B 随机 / 5 分钟 / 一次性 / 绑 accId） |
+
+> 换账号登录：存的密码按账号分开存，只有「这个账号存过」才回填；
+> 没存过的账号不会拿别人的密码去试（避免一次无谓的错密计数）。
 
 ### 1.3 中文错误提示
 
@@ -199,7 +219,7 @@ rename 换名），再加一个数据库只增加部署面（备份/回滚/容�
 | 纯单测 | `test/unit/accounts.test.mjs`（17 项） | 格式、加盐哈希、注册、登录、锁定、按账号隔离、老号迁移、枚举 |
 | 票据纯单测 | `test/unit/login-ticket.test.mjs`（10 项） | 无票/错票/过期/复用/他人票据、32 字节随机、5 分钟票期、C2S_35 的 24h 重连窗口 |
 | 接口 e2e | `test/unit/account-api.test.mjs`（12 项） | 真起服 + 真 HTTP：注册/重复/不一致/格式/登录/不存在/老号首登/锁定/404/405/坏 JSON/资源代理不受影响/日志无明文 |
-| 客户端补丁 | `test/unit/login-ui.test.mjs`（8 项） | 从真 bundle 切出 `__ht*` 方法体，用假 `cc` 跑真逻辑：建 UI、拦非法输入、发对接口、显示服务端 msg、不自动选角 |
+| 客户端补丁 | `test/unit/login-ui.test.mjs`（**16 项** = 16C 11 + 20K 5） | 从真 bundle 切出 `__ht*` 方法体，用假 `cc`（含 `cc.sys.localStorage`）跑真逻辑：建 UI、拦非法输入、发对接口、显示服务端 msg、不自动选角、**记住/回填/取消勾选**。Batch 20K 还做了「坏样本必红」反证（抽掉 `__htSavePw` ⇒ 4 红、抽掉下一帧 `__htRestorePw` ⇒ 3 红，见 `/workspace/.tmp/20k/negative/`） |
 | 主循环 | `tools/loops/scenarios/l13-register-login.mjs` | 注册→重复拒→错密拒→登录→C2S_1 空列表→建角→进 m1001→S2C_4→刷怪→存档对账→哈希落盘 |
 | 隔离端到端 | `tools/check-account-e2e.mjs` + `tools/run-account-e2e.sh`（39 项） | 上述全部 + 真 WS 验票（无票/错票/他人票/复用/老号设密后无票）+ 老号迁移角色不丢 + 顶号 S2C_36 + 票据不进日志/抓包/存档 |
 
@@ -228,6 +248,10 @@ Batch 16B 起 Patch L 还会在 HTTP 成功后把票据写回隐藏 `txtPar` 第
 本批产物在 `/workspace/.tmp/b16b/apk/hardtime-generic-{lan,public}.apk`，md5 见同目录 `MD5.txt`。
 
 `--no-login-ui` 可退回官方 loginTest 原样（排查用）。
+
+Batch 20K 起 Patch L 还会读写 `cc.sys.localStorage`（见 §1.2.3），所以 20K 的包在 16C 包基础上多一段
+「记住密码」逻辑；产物与 md5 见 `/workspace/.tmp/20k/apk/MD5.txt`。**服务端零改动**（票据模型不变），
+所以只发包、不重新部署。
 
 ## 8. 客户端依据（文件 + 行号）
 
@@ -273,3 +297,15 @@ Batch 16B 起 Patch L 还会在 HTTP 成功后把票据写回隐藏 `txtPar` 第
   DSH 侧同样实测 HTTP 200 / `94730`。**公网通用包可用**。
 
 > 本仓库不改安全组、不动 hk2（ufw 规则由 Muse 手工加）；也不读 frpc 配置里的密钥。
+
+## 11. 登录页代码落在哪一层（Batch 20K 结论：APK 内，改它必须重打）
+
+| 问题 | 结论 | 依据 |
+|---|---|---|
+| 16A/16C 的界面代码在哪 | **APK 里的 `assets/update_res/assets/script/index.js`** | `tools/release/build-apk-1b.py:89`（取 hotfix 的 index.js）、`:107-123`（Patch L 注进同一个文件）、`:177`（update_res 整树写进 APK 的 `assets/update_res/`） |
+| 能不能走热更 | **不能** —— 1B 自包含包把热更通道关死了 | `build-apk-1b.py:33-37`：`var hotUpdateSearchPaths = null;` + 无条件 `jsb.fileUtils.setSearchPaths(["@assets/update_res/",…])`，不再读 `jsb.sqlite` / `localStorage["HotUpdateSearchPaths"]`。`client-hot/HotUpdate.ts:1` 的 `finishUpdate()` 是全库唯一写这个键的地方，而 Patch H（`build-apk-1b.py:41,100`）让 `isLocalTest()` 分支直接进 `main`，热更场景根本不跑 |
+| 能不能服务端下发 | **不能** | `server/src/core/resproxy.ts:46-47` 的 `/remote_data`、`/remote_res` 只代理官方**资源**（图/表/音频），客户端没有任何「从服务端取 JS 再执行」的通道 |
+| 改场景资源行不行 | 行，但一样要重打 | 场景 import JSON 索引互指（`backups/official-full-20261123/files/update_res/assets/resources/import/05/050a687e4.json`），且同样打在 APK 里 |
+
+**结论**：这次只能走「重打通用包 + 朋友们装一次」；服务端不改、不部署。若以后要真正免重装，
+必须在包里改成「优先加载可写目录里的 update_res（带 manifest 校验与回滚）」，那是另一批的事（本批不做，避免引入黑屏风险）。

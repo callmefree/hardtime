@@ -50,6 +50,15 @@ function methodBlock(bundle) {
 /** 极简 cc 假实现：只要补丁真正用到的 API（16C 起含 Widget/UITransform/_components/color）。 */
 function makeCC(log) {
   class FakeColor { constructor(r, g, b, a) { this.r = r; this.g = g; this.b = b; this.a = a; } }
+  // Batch 20K：最小 localStorage（键值一律按字符串存，与 cc.sys.localStorage 的 getItem/setItem 语义一致）
+  const map = new Map();
+  const fakeStore = {
+    map,
+    getItem(k) { const s = String(k); return map.has(s) ? map.get(s) : null; },
+    setItem(k, v) { map.set(String(k), String(v)); },
+    removeItem(k) { map.delete(String(k)); },
+    clear() { map.clear(); },
+  };
   class FakeLabel {
     constructor() { this.string = ''; this.overflow = 0; this.enableWrapText = true; this.node = null; }
     static Overflow = undefined; // 由外部按需挂
@@ -124,6 +133,10 @@ function makeCC(log) {
     Node: FakeNode, Label: FakeLabel, EditBox: FakeEditBox, Button: FakeButton,
     Widget: FakeWidget, Component: FakeComponent, color: FakeColor,
     instantiate(node) { return cloneNode(node, null); },
+    // Batch 20K：官服 LoginTest 用 cc.sys.localStorage 存 lastAccount（h.localStorage），
+    // 记住密码也必须走同一个存储，所以假 cc 要提供它。
+    sys: { localStorage: fakeStore },
+    store: fakeStore,
     FakeNode, FakeWidget, FakeColor,
   };
 }
@@ -220,7 +233,8 @@ test('Patch L: 克隆/移动前先摘 Widget，否则下一帧被 _widgetManager
   assert.notEqual(dropAt, -1, 'accN 没走 drop（它自己也要摘，否则 setPosition 会被弹回）');
   const layoutAt = block.indexOf('__htLayout(0)');
   assert.ok(dropAt < layoutAt, '摘 Widget 必须早于布局');
-  assert.ok(block.includes('scheduleOnce(()=>{this.__htLayout(1)}'), '缺少下一帧幂等重排兜底');
+  assert.ok(block.includes('scheduleOnce(()=>{this.__htLayout(1);this.__htRestorePw()}'),
+    '缺少下一帧幂等重排兜底（Batch 20K 起同一趟还要回填密码）');
 });
 
 test('Patch L: __htBuildLogin 在假 cc 上真的跑通，两框两按钮落在预期坐标、开发服列表被隐藏', { skip: SKIP && '缺少官方 update_res' }, () => {
@@ -376,4 +390,112 @@ test('Patch L: __htLogin 校验通过后把 accId 写进 PlatformManager 并进 
   assert.equal(parts[3], '1');
   // __htEnterOriginal 是原 onEnterGame：真正写 accountId / 进场景，补丁没有改它
   assert.ok(bundle.includes('I.accountId=this.txtAccount.string'), '原 onEnterGame 的写号逻辑被改掉了');
+});
+
+// ===== Batch 20K：登录页记住账号密码 =====
+
+/** 造一个已登录成功的假环境：返回实例、假 cc 与 store。 */
+function loginOnce(cc, acc, pw) {
+  const { inst, accNode } = makeInstance(cc);
+  const Klass = new Function('return class {' + methodBlock(bundle) + '}')();
+  const o = Object.assign(new Klass(), inst);
+  o.__htBusy = () => {};
+  o.__htError = (m) => { o.err = m; };
+  o.__htEnterOriginal = () => { o.entered = true; };
+  o.__htPost = (p, b, cb) => cb({ ok: true, code: 'OK', ticket: 'c'.repeat(64) });
+  accNode.comps.EditBox.string = acc;
+  o.txtPassword = { string: pw };
+  o.__htLogin();
+  return { o, accNode };
+}
+
+test('Patch L/20K: 登录成功后把账号密码写进 cc.sys.localStorage（与官服 lastAccount 同一存储）', { skip: SKIP && '缺少官方 update_res' }, () => {
+  const cc = makeCC([]);
+  globalThis.cc = cc;
+  const { o } = loginOnce(cc, 'alice', 'secret123');
+  assert.equal(o.entered, true, '记住功能不能挡住登录');
+  assert.equal(cc.store.getItem('ht20kPw.alice'), 'secret123', '密码没写进本地存储');
+  assert.equal(cc.store.getItem('ht20kLast'), 'alice', '没记住上次账号');
+  // 缺省不写勾选位 = 默认勾上（老包升级上来也是「勾上」）
+  assert.equal(cc.store.getItem('ht20kRem'), null, '默认不该显式写 ht20kRem=0/1');
+  assert.equal(o.__htRememberOn(), true, '默认必须勾上「记住密码」');
+});
+
+test('Patch L/20K: 重开 App 后自动回填账号与密码（官服 onLoad 之后的一趟）', { skip: SKIP && '缺少官方 update_res' }, () => {
+  const cc = makeCC([]);
+  globalThis.cc = cc;
+  loginOnce(cc, 'alice', 'secret123');
+
+  // 第二次启动：官服 onLoad 已按 lastAccount 填好账号框（h.localStorage.getItem("lastAccount")）
+  const { inst, accNode } = makeInstance(cc);
+  accNode.comps.EditBox.string = 'alice';
+  const Klass = new Function('return class {' + methodBlock(bundle) + '}')();
+  const o = Object.assign(new Klass(), inst);
+  o.__htBuildLogin();
+  assert.equal(typeof o.__scheduled, 'function', '缺少下一帧回调（回填就挂在这里）');
+  o.__scheduled();                       // 下一帧：layout#1 + __htRestorePw
+  assert.equal(o.txtPassword.string, 'secret123', '重开后密码没回填');
+  assert.equal(o.txtAccount.string, 'alice', '账号被改坏');
+  // 不自动登录：只回填，点「登录」才走网络
+  assert.equal(o.entered, undefined, '回填不该自动登录');
+});
+
+test('Patch L/20K: 上次成功过、但官服 lastAccount 丢了 —— 用 ht20kLast 把账号也填回去', { skip: SKIP && '缺少官方 update_res' }, () => {
+  const cc = makeCC([]);
+  globalThis.cc = cc;
+  loginOnce(cc, 'alice', 'secret123');
+  const { inst, accNode } = makeInstance(cc);
+  accNode.comps.EditBox.string = '';     // lastAccount 为空
+  const Klass = new Function('return class {' + methodBlock(bundle) + '}')();
+  const o = Object.assign(new Klass(), inst);
+  o.__htBuildLogin();
+  o.__scheduled();
+  assert.equal(o.txtAccount.string, 'alice', '账号没从 ht20kLast 回填');
+  assert.equal(o.txtPassword.string, 'secret123');
+});
+
+test('Patch L/20K: 勾选框默认勾上、点一下取消（不再保存，并清掉已存的密码）', { skip: SKIP && '缺少官方 update_res' }, () => {
+  const cc = makeCC([]);
+  globalThis.cc = cc;
+  const { inst, parent, accNode } = makeInstance(cc);
+  const Klass = new Function('return class {' + methodBlock(bundle) + '}')();
+  const o = Object.assign(new Klass(), inst);
+  o.__htBuildLogin();
+  const remN = parent.getChildByName('btnRemember');
+  assert.ok(remN, '没有建出「记住密码」勾选节点');
+  assert.equal(remN.getChildByName('Label').getComponent(cc.Label).string, '[x] 记住密码', '默认没有勾上');
+  assert.ok((remN.handlers['touch-end'] || []).length > 0, '勾选节点没挂 TOUCH_END');
+  assert.equal(remN.position.x, 0);
+  assert.equal(remN.position.y, -447.89 - 160, '勾选行没排在按钮下面一行');
+
+  // 先给 alice 存一份，再取消勾选 ⇒ 必须当场删掉
+  loginOnce(cc, 'alice', 'secret123');
+  assert.equal(cc.store.getItem('ht20kPw.alice'), 'secret123');
+  accNode.comps.EditBox.string = 'alice';
+  remN.emit('touch-end');
+  assert.equal(cc.store.getItem('ht20kRem'), '0', '取消勾选没落盘');
+  assert.equal(cc.store.getItem('ht20kPw.alice'), null, '取消勾选后已存的密码没清掉');
+  assert.equal(remN.getChildByName('Label').getComponent(cc.Label).string, '[ ] 记住密码', '取消后文案没变');
+
+  // 取消状态下再登录一次：不许再写盘
+  loginOnce(cc, 'bob', 'pw123456');
+  assert.equal(cc.store.getItem('ht20kPw.bob'), null, '取消勾选后登录仍在存密码');
+});
+
+test('Patch L/20K: 没有 cc.sys.localStorage 时退化成「不记」，不影响登录', { skip: SKIP && '缺少官方 update_res' }, () => {
+  const cc = makeCC([]);
+  delete cc.sys;
+  globalThis.cc = cc;
+  const { inst, accNode } = makeInstance(cc);
+  const Klass = new Function('return class {' + methodBlock(bundle) + '}')();
+  const o = Object.assign(new Klass(), inst);
+  o.__htBusy = () => {};
+  o.__htError = (m) => { o.err = m; };
+  o.__htEnterOriginal = () => { o.entered = true; };
+  o.__htPost = (p, b, cb) => cb({ ok: true, code: 'OK' });
+  accNode.comps.EditBox.string = 'alice';
+  o.txtPassword = { string: 'pw123456' };
+  assert.equal(o.__htRememberOn(), true, '无存储时勾选态按「勾上」显示');
+  o.__htLogin();
+  assert.equal(o.entered, true, '没有本地存储也必须能登录');
 });

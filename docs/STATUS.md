@@ -7,7 +7,7 @@
 | 项 | 值 | 更新于 |
 |---|---|---|
 | HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r376 Batch 19J（19J 的 commit 号即 r376，19I 占用 r375） |
-| 登录入口 | **一个通用包、各自注册 + WS 验票**（Batch 16B）：`loginTest` 就地拼「账号+密码+登录/注册」，HTTP `POST /api/account/register|login` 成功发**一次性登录票据**（32B 随机 / 5 分钟 / 绑 accId / 只存内存），客户端写回隐藏 `txtPar` 随 `C2S_1` 带上；服务端对**已设密**账号强制验票（无票/错票/过期/复用/他人票 → `-4` + 关连接），C2S_35 重连 24h 窗口；`ALLOW_TICKETLESS_LOGIN=1` 仅隔离实例，线上 compose 显式 0。密码仍只存 scrypt 哈希。**Batch 16C 真机修好界面**（16A 的坐标没在真机验过：克隆节点被 cc.Widget 下一帧弹回原位 ⇒ 两按钮重叠成「注册」、密码框压在账号框上；占位文字走错了节点 ⇒ 显示 i18n 键 `UIFANYI000005`）。现界面 = 账号框 / 密码框（●掩码）/ 登录·注册并排 / 红字错误，开发服列表整块隐藏。详见 `docs/login-account.md` §1.2、§2.3 | r360 Batch 16C |
+| 登录入口 | **Batch 20K：登录页记住账号密码** —— 登录成功后写进 `cc.sys.localStorage`（与官服 `lastAccount` 同一个存储），勾选框「[x] 记住密码」**默认勾上**，重开 App 自动回填、**点「登录」即进**；取消勾选立刻清掉本地那条密码。改的是 APK 内 `assets/update_res/assets/script/index.js`（1B 包把热更通道写死关闭 ⇒ 改它必须重打包），服务端零改动、票据仍一次性。详见 `docs/login-account.md` §1.2.3、§11。**一个通用包、各自注册 + WS 验票**（Batch 16B）：`loginTest` 就地拼「账号+密码+登录/注册」，HTTP `POST /api/account/register|login` 成功发**一次性登录票据**（32B 随机 / 5 分钟 / 绑 accId / 只存内存），客户端写回隐藏 `txtPar` 随 `C2S_1` 带上；服务端对**已设密**账号强制验票（无票/错票/过期/复用/他人票 → `-4` + 关连接），C2S_35 重连 24h 窗口；`ALLOW_TICKETLESS_LOGIN=1` 仅隔离实例，线上 compose 显式 0。密码仍只存 scrypt 哈希。**Batch 16C 真机修好界面**（16A 的坐标没在真机验过：克隆节点被 cc.Widget 下一帧弹回原位 ⇒ 两按钮重叠成「注册」、密码框压在账号框上；占位文字走错了节点 ⇒ 显示 i18n 键 `UIFANYI000005`）。现界面 = 账号框 / 密码框（●掩码）/ 登录·注册并排 / 红字错误，开发服列表整块隐藏。详见 `docs/login-account.md` §1.2、§2.3 | r385 Batch 20K |
 | 主循环可玩 | **14/14**（`npm run loops`，L1–L14 端到端场景全通）。r369 Batch 18U：L12 每环先按 `TaskData.docmd` 发 C2S_13 走到任务寻路点，再断言「屏内可见目标怪 ≥3」（旧写法在出生点原地打，掩盖了「按指引走过去看不到怪」）；日志 `/workspace/.tmp/b18u/loops-all`（L12 仍核 `62·lv+114`、技能按 `SkillData.roleLv` 解锁、任务装备带随机词条）。**r370–r373 Batch 19E 复跑 14/14**（日志 `/workspace/.tmp/19e/loops`） | r373 Batch 19E |
 | 本地服 `index.ts` 行数 | **3,534**（r369 Batch 18U：任务簇接线 + 判据收紧 +62 行；r344 Batch 9G 起纯类型/窄接口拆分不动行数）；`core/proto-adapter.ts` **86** 行；`core/deps.ts` 136 行 / **46** 字段；新增 `core/combat-consts.ts` 55 行、`core/spawn-official.ts` 36 行、`core/spawn-pack.ts`（18A）、**`core/quest-spawn.ts` 139 行（18U）**、`modules/shared/fuben/copyview.ts` 86 行；`modules/shared/auth/loginbatch.ts` 439 行 | r369 Batch 18U |
 | 模块化进度 | **14 / 14 模块已搬（1095 / 1095 handler，100%；13A 新增 30 个 1.0.486 号）**；`index.ts` 旧 handlers 表已删除，全量走 router；r331–r335 全部入口目录化：**14/14 模块 = `modules/<名>/index.ts`**（r332 `activity/ recharge_gift/`，r334 `social/ skill_talent/ shop/ guild/ fuben_room/`，r335 `bag_equip/ blacksmith/ misc/ task/ combat_scene/ gm/ auth/`）；r336 根目录归位：新增 `core/`（15 个基础设施）+ `shared/`（+24）+ 各域目录（+41），**根目录 `.ts` 82 → 2**；r337 `shared/` 按主题拆 **13** 个子目录（r344 新增 `auth/` → **14**），**`shared/` 根 `.ts` 52 → 0** | r337 Batch 6G |
@@ -332,6 +332,24 @@ REPLAY_LOG_DIR=/workspace/.tmp/replay bash tools/run-official-replay-all.sh
 **APK**：两个通用包重打到 `/workspace/.tmp/b16c/apk/`：lan `02e2759aa9a351e4b32d5d66734c70fa`、public `189b27ef09467a9ce89f5e7a16194b85`（a+rX + MD5.txt）。服务端无改动，未重新部署。
 
 **线上副作用**：真机注册写进线上 world.json 一个空号 `b16c01`（无角色）；为避免停服打断用户实测**未清理**，需要时按 16B 的 `live-clean.sh` 口径删。
+
+## 20K Batch（r385）小记：登录页记住账号密码（默认勾上、重开自动回填）
+
+**需求（用户 2026-12-08 09:30）**：登录界面要自动保存账号密码，以后点「登录」就行。
+
+**先答「要不要重装」（分层结论）**：16A/16C 的登录界面补丁打在 **APK 内**的 `assets/update_res/assets/script/index.js`（`tools/release/build-apk-1b.py:89` 取 bundle、`:107-123` 注入 Patch L、`:177` 把 update_res 整树塞进 APK）。1B 自包含包把热更入口写死：`build-apk-1b.py:33-37` 用 `var hotUpdateSearchPaths = null;` 顶掉 `localStorage[HotUpdateSearchPaths]`，`jsb.fileUtils.setSearchPaths(["@assets/update_res/", …])` 无条件生效；全库唯一写热更路径的 `client-hot/HotUpdate.ts:1` `finishUpdate()` 只在热更页跑，而 Patch H（`build-apk-1b.py:41,100`）让 `isLocalTest()` 直接进 `main`；`/remote_data`、`/remote_res` 只代理资源（`server/src/core/resproxy.ts:46-47`），没有任何「取 JS 再执行」的通道 ⇒ **只能重打 APK**。详见 `docs/login-account.md` §11。
+
+**实现**（`tools/realdevice/patch-login-ui.py`）：存储走 `cc.sys.localStorage`——官服 `LoginTest.onLoad` 就是 `h.localStorage.getItem("lastAccount")`（`h=t.sys`，bundle 的 `setters` 表可证），本批沿用同一存储而非另造一套。键：`ht20kPw.<accId>` / `ht20kLast` / `ht20kRem`（缺省=勾上）。写盘只在 HTTP `login|register` 返回 `ok:true` 之后（`__htSavePw`），失败不写；回填放在 `onLoad` 的下一帧（`scheduleOnce` → `__htRestorePw`），因为官服 `onLoad` 末尾才把 `lastAccount` 写进 `txtAccount`，早于它会被覆盖。勾选控件 = 克隆 `btnLogin`（清 `clickEvents`）成 300×44 的「[x] 记住密码」，点一下切 `[ ]` 并变灰；方框用 ASCII 是刻意避开字体缺字形。错误行从 `ay-162` 挪到 `ay+60`（720×1280 上原位置会被挤出屏幕）。**服务端零改动**（`modules/auth`、`core/accounts.ts`、`accountapi.ts` 一行没动，票据仍 32B 随机 / 5 分钟 / 一次性 / 绑 accId）。
+
+**探针**：`test/unit/login-ui.test.mjs` 16 条（16C 的 11 条 + 20K 新增 5 条：写盘 / 重开回填 / ht20kLast 兜底 / 取消勾选清盘 / 无 localStorage 退化；并改 1 条 16C 守卫的锚点，因为下一帧回调里多了 `__htRestorePw`）。**坏样本必红**做了两次反证：抽掉 `__htSavePw` ⇒ 4 红、抽掉下一帧 `__htRestorePw` ⇒ 3 红，复原后 md5 与改前一致（`/workspace/.tmp/20k/negative/`）。
+
+**真机（192.168.1.223:5555，720×1280）**：LAN 包冷启动 → 输密码注册 `wz210929` ⇒ `pw saved acc=wz210929 len=9`；**冷启动 ⇒ `pw restored acc=wz210929 len=9`，画面上密码框自动回填成 9 个 ●**；**只点一次「登录」（不打字）⇒ `ticket ready len=64` → `login ok acc=wz210929`**；取消勾选 ⇒ `remember=off` 且下次冷启动 `pw none`。截图 `/workspace/.tmp/20k/device/{20,21,22,24,25,26,27,28}-*.png`，logcat `/workspace/.tmp/20k/device/log3-*.txt`。隔离服原始帧里 C2S_1 的 field2 是 64 字符票据、落 traffic 即被打成 64 个 `*`（`/workspace/.tmp/20k/dev/rev-traffic.jsonl`）。
+
+**APK**：两个通用包重打到 `/workspace/.tmp/20k/apk/`：lan `b9cdd79687ec0089f94cdefada2286a3`、public `670a98615c45c37fd930960db80efcff`（a+rX + MD5.txt）。与 16C 包逐条目比对**只有 5 个条目变**（`index.js` +2561B、`project.manifest`、三个签名条目），`main.js` 与其余 3580 条逐字节相同。未替换 NAS 下载目录、未对外发。
+
+**门禁**：`gate:static` 绿；`npm test` **1978/1978**；`loops` **14/14**；`replay` **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（s1 76s / 1948 76s / relogin 86s / 1902 111s，日志 `/workspace/.tmp/20k/replay3`）；`acceptance` 三轮均被**同容器并发批次**打断，未取得一轮全绿（#1 182/189：我的 9100 服在 09:54:29 被别的批次杀掉 ⇒ 7 项 `ECONNREFUSED`；#2 探针固定端口 `EADDRINUSE :9331` + arena 读帧假红；#3 `official_replay` 的伤害中位数抖动，同一棵树 #1 里同一探针 OK、单独复跑 `OFFICIAL_PARITY_WARN fail=0`）——**逐项证据见 `/workspace/.tmp/20k/report.md` §4.1，建议空载时段由 Muse 复跑一次收口**；本批 `git diff 34915e4..HEAD -- server/ proto/` 为空。CI run `PENDING_CI`。
+
+**未做 / 边界**：明文密码落设备本地（应用私有 `cc.sys.localStorage`）是本需求本身；没做设备侧混淆。未做「确认密码」第二框（16A 遗留）。没有改热更通道——真要免重装得另批做「可写目录 update_res + manifest 校验 + 回滚」。
 
 ## 18B Batch（r362）小记：新号首登不弹付费礼包 + setskill 引导恢复
 
