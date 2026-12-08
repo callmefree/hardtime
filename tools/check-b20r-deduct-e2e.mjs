@@ -57,8 +57,12 @@ await sleep(700);
 // ── 1) C2S_53 × 16 部位（装备 ver0） ──
 const a0 = snap(); got.length = 0;
 for (let part = 0; part < 16; part++) await send(53, { weidu: 2, buwei: part, verNum: 0, playerId: p1.id, type: 2, count: 1 });
-await sleep(900);
-const a1 = snap();
+// 16 帧可能跨存档节拍落盘：轮询到 16 个部位全部 +1（或 5s 超时）再对账，别用固定 sleep（会少算 1 帧）
+const t0 = Date.now();
+let a1 = snap();
+while (Date.now() - t0 < 5000 && Object.keys(a1.lvs).filter((k) => k.startsWith('2:') && a1.lvs[k] > (a0.lvs[k] ?? 0)).length < 16) {
+  await sleep(80); a1 = snap();
+}
 const d53 = { iron: a1.iron - a0.iron, money: a1.money - a0.money, lv: a1.lvs['2:0'] - (a0.lvs['2:0'] ?? 0) };
 console.log('53  16×part: iron ' + d53.iron + ' money ' + d53.money + ' lv+ ' + d53.lv);
 ck('53 黑铁残片 −48（16 部位 × lv15 表值 3）', d53.iron === -48, String(d53.iron));
@@ -76,8 +80,10 @@ const equip = me().items.find((i) => i.uuid === 'e2e63');
 const b0 = snap(); got.length = 0;
 if (equip) {
   await send(63, { strValue: equip.uuid });
-  await sleep(700);
-  const b1 = snap();
+  // 存档落盘有节流：轮询到阶 +1 或超时（固定 sleep 在负载下会读旧文件 → 假红）
+  const t0 = Date.now();
+  let b1 = snap();
+  while (Date.now() - t0 < 4000 && b1.up[equip.uuid] === b0.up[equip.uuid]) { await sleep(80); b1 = snap(); }
   const d63 = { money: b1.money - b0.money, spirit: b1.spirit - b0.spirit, up: b1.up[equip.uuid] - b0.up[equip.uuid] };
   console.log('63  升级: money ' + d63.money + ' 精气石 ' + d63.spirit + ' 阶+ ' + d63.up);
   ck('63 绑金 −2000', d63.money === -2000, String(d63.money));
