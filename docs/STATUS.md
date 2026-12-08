@@ -836,11 +836,11 @@ v01 `56caaa5`（12:50 部署）实玩反馈四条全部定位到服务端「回�
 |---|---|
 | `npm run gate:static` | **绿**（新增 `tools/check-b20z-dungeon-mobs.mjs`） |
 | `npm test` | **2100 条 / 0 失败**（干净树 2052 pass + 48 skip 因缺 server/data；b20z 6 条改前 4 红） |
-| `npm run loops` | 见下 |
+| `npm run loops` | **14/14** 主循环完整玩通（`LOOPS_SUMMARY /workspace/.tmp/b11a/mp5/loops/summary.json`） |
 | 并行验收 189 | **175/189**，14 红：串行复跑 **9 项转绿**（coop_fuben 13/13、talent、slot_sync_e2e、wallet_attrs、hot_client、hot_table、hot_login_extend、rd_items_e2e、tuoguan 31/31）；余 **5 项在纯净 HEAD 上同样红**（环境：team_fuben/m4_tail 写死 :9100 被 v01 占用、scene_instance 需 `proto/gamepb.proto` 仓库无此目录、relay_chain 需中继、delivery 缺未入库基线产物） |
 | 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（s1 75s / 1948 77s / relogin 85s / 1902 111s，`REPLAY_PORT=9599`） |
 
-## 改动
+## 改动（commit 10557dc）
 
 `server/src/core/dungeon-mobs.ts`（+`dungeonMobBasis`/`dungeonMobPlan`/`dungeonMobMeanDensity`，每 Boss 各自一圈 3~5 格、同格唯一、不压 Boss 格、入口净空 8→6→4 渐进）、
 `server/src/index.ts`（分支改 `dungeonMobPlan` + 日志增 `perBoss=`/`basis=`/`respawn=0`）、`tools/check-coop-fuben.mjs`（S2C_17 一只一帧 ⇒ 等名单稳定，修 20Z 暴露的 probe 抢跑）、
