@@ -24,17 +24,46 @@ export type StrenCost = {
   parts: Array<{ tempId: string; count: number } | null>;
 };
 
-let cache: Map<string, StrenCost> | null = null;
-const key = (ver: number, weidu: number, lv: number) => `${ver}:${weidu}:${lv}`;
+/** 强化口径（= 客户端 `ConfigManager.getCostByLv(type, Lv, verNum)` 的第一参数，client-hot/ConfigManager.ts:30585）：
+ *  `RoleQiangHuaView.advStrength = 2`（装备强化）走 StrenExpendLvData；
+ *  `RoleQiangHuaView.heroStrength = 3`（英雄强化）走 HeroStrenExpendLvData。两张表同构，只差行数。 */
+export const STREN_TYPE_EQUIP = 2;
+export const STREN_TYPE_HERO = 3;
 
-export function loadStren(): Map<string, StrenCost> {
-  if (cache) return cache;
+const STREN_TABLES: Record<number, string> = {
+  [STREN_TYPE_EQUIP]: 'StrenExpendLvData.txt',
+  [STREN_TYPE_HERO]: 'HeroStrenExpendLvData.txt',
+};
+const TAO_TABLES: Record<number, string> = {
+  [STREN_TYPE_EQUIP]: 'StrenTaoZhuangData.txt',
+  [STREN_TYPE_HERO]: 'HeroStrenTaoZhuangData.txt',
+};
+
+/** 归一化强化口径：只有 3 走英雄表，其余（含老客户端缺省 0/2）一律按装备表。 */
+export function strenTypeOf(type: number): number {
+  return Number(type) === STREN_TYPE_HERO ? STREN_TYPE_HERO : STREN_TYPE_EQUIP;
+}
+
+const caches = new Map<number, Map<string, StrenCost>>();
+const maxLvOf = new Map<number, number>();
+const key = (ver: number, lv: number) => `${ver}:${lv}`;
+
+/**
+ * r393 Batch 20R（P0）：主键从 `(ver, weiDu, Lv)` 改成 `(ver, Lv)` —— 客户端 `getCostByLv` 的行命中
+ * 条件是 `t==n.Lv && e==n.verNum`，**只看 Lv 与 verNum，不看 weiDu**（两张表 weiDu 列恒为 2）。
+ * 改前用 weidu 入键 ⇒ 挑战页（type 仍是 2，只有 weiDu 列差异）与英雄页（weidu=3）全部命中不了。
+ */
+export function loadStren(type = STREN_TYPE_EQUIP): Map<string, StrenCost> {
+  const t = strenTypeOf(type);
+  const hit = caches.get(t);
+  if (hit) return hit;
   const text = readFileSync(
-    new URL('../../../../data/config/StrenExpendLvData.txt', import.meta.url).pathname,
+    new URL(`../../../../data/config/${STREN_TABLES[t]}`, import.meta.url).pathname,
     'utf8',
   );
   const rows = text.split('\n').filter((l) => l.trim());
   const map = new Map<string, StrenCost>();
+  let maxLv = 0;
   for (const line of rows.slice(2)) {
     const r = line.split('`');
     const lv = Number(r[1]);
@@ -47,8 +76,8 @@ export function loadStren(): Map<string, StrenCost> {
       if (!tempId || tempId === '0') parts.push(null);
       else parts.push({ tempId, count: Number(count) || 1 });
     }
-    // 同一 (Lv, weiDu) 有两行，靠 verNum(0/1) 区分：verNum=1 那套 needLv 1001+，玩家够不到
-    map.set(key(Number(r[21]) || 0, weidu, lv), {
+    // 同一 Lv 有两行，靠 verNum(0/1) 区分：verNum=1 是 TBC 线（needLv 1001+，材料 I0020013）
+    map.set(key(Number(r[21]) || 0, lv), {
       ver: Number(r[21]) || 0,
       weidu,
       lv,
@@ -56,14 +85,47 @@ export function loadStren(): Map<string, StrenCost> {
       needLv: Number(r[20]) || 0,
       parts,
     });
+    if (Number(r[21]) === 0 && lv > maxLv) maxLv = lv;
   }
-  cache = map;
+  caches.set(t, map);
+  maxLvOf.set(t, maxLv);
   return map;
 }
 
-/** 把某个部位从 lv 强化到 lv+1 的消耗行（找不到 = 已满级/未配置） */
-export function costOf(weidu: number, lv: number, ver = 0): StrenCost | undefined {
-  return loadStren().get(key(ver, weidu, lv));
+/** 某强化口径的满级哨兵（= 表里 verNum=0 的最大 Lv：装备 600 / 英雄 300）。 */
+export function maxStrenLvOf(type = STREN_TYPE_EQUIP): number {
+  const t = strenTypeOf(type);
+  if (!maxLvOf.has(t)) loadStren(t);
+  return maxLvOf.get(t) ?? MAX_STREN_LV;
+}
+
+/** 把 `lv` 强化到 `lv+1` 的消耗行（按表 + (Lv, verNum) 命中；找不到 = 已满级/未配置）。 */
+export function costOfType(type: number, lv: number, verNum = 0): StrenCost | undefined {
+  const map = loadStren(strenTypeOf(type));
+  const v = Number(verNum) || 0;
+  const hit = map.get(key(v, lv));
+  if (hit) return hit;
+  // 客户端只会发 verNum 0/1（RoleQiangHuaView: getMapVerNumType()==DEFAULT ? 0 : 1）。真实线之外的值
+  // （适配器探针的 verNum:7 这类噪声）回落 ver0，避免把「表里根本没有的线」当成已满级而整段拒绝。
+  return v === 0 ? undefined : map.get(key(0, lv));
+}
+
+/**
+ * 兼容入口：老签名 `costOf(weidu, lv, ver)`。**weiDu 不再参与查表**（与客户端同源，见 loadStren 注释），
+ * 一律按装备表口径；新增代码请用 `costOfType(type, lv, verNum)`。
+ */
+export function costOf(_weidu: number, lv: number, ver = 0): StrenCost | undefined {
+  return costOfType(STREN_TYPE_EQUIP, lv, ver);
+}
+
+/**
+ * 等级门槛（与客户端 `RoleQiangHuaView.checkStrengthenRed` 同源）：
+ *  verNum=0 → 角色等级；verNum=1（TBC 线，needLv 1001+）→ `needLv - 1000 <= TBC 等级`。
+ * 改前一律拿 `needLv > p.lv` 比，verNum=1 的行（needLv 1001）永远「等级不够」，而 ver0 的扣费又照扣。
+ */
+export function strenNeedLvOk(row: StrenCost, charLv: number, tbcLv = 0): boolean {
+  if (row.ver > 0) return row.needLv - 1000 <= Number(tbcLv || 0);
+  return row.needLv <= charLv;
 }
 
 /** 强化数值表：StrenLvData 的 `partN` 形如 `3;3` = **攻击强度;法术强度**（该强化等级下的加成值） */
@@ -194,6 +256,49 @@ export function strenBonus(levels: Record<string, number> | undefined, weiduFilt
   return { atk: b.atk, mag: b.mag };
 }
 
+/** 20T：全身强化阶奖励（StrenTaoZhuangData / HeroStrenTaoZhuangData 的 magics/magicsPars）。
+ *
+ * 此前 `loadTao()` 把 magics/magicsPars 解析进 StrenTaoZhuangRow 后**无人读取**，
+ * 注释写死「面板展示用，本轮不进战斗」⇒ 全身强化阶的属性加成从来没生效。
+ * 阶口径沿用 suitLvOf 的保守判定（16 部位最低等级达标的最高阶）。
+ * inferred：官服没有「阶奖励是否叠加/只取最高阶」的样本，按只取当前最高阶实现。 */
+export function strenTaoBonus(levels: Record<string, number> | undefined, weiduFilter?: number[]): StrenBonus {
+  const out: StrenBonus = { atk: 0, mag: 0, def: 0, hp: 0, naiLi: 0, byName: {} };
+  const wand = weiduFilter && weiduFilter.length ? weiduFilter : [2, 3];
+  for (const weidu of wand) {
+    const sl = suitLvOf(levels, weidu);
+    if (sl <= 0) continue;
+    const row = taoZhuangRows(weidu).find((r) => r.suitLv === sl);
+    if (!row) continue;
+    for (let i = 0; i < row.magics.length; i++) {
+      const name = row.magics[i] ?? '';
+      const v = row.magicsPars[i] ?? 0;
+      if (!name || !v) continue;
+      out.byName[name] = (out.byName[name] ?? 0) + v;
+    }
+  }
+  out.atk = out.byName.attackStrenVal ?? 0;
+  out.mag = out.byName.magicStrenVal ?? 0;
+  out.def = out.byName.defenseVal ?? 0;
+  out.hp = out.byName.hpVal ?? 0;
+  out.naiLi = out.byName.naiLiVal ?? 0;
+  return out;
+}
+
+/** 20T：逐级强化 + 全身阶奖励的合并值（战斗/血上限统一入口）。 */
+export function strenAllBonus(levels: Record<string, number> | undefined, weiduFilter?: number[]): StrenBonus {
+  const a = strenBonusSplit(levels, weiduFilter);
+  const b = strenTaoBonus(levels, weiduFilter);
+  const out: StrenBonus = { atk: a.atk, mag: a.mag, def: a.def, hp: a.hp, naiLi: a.naiLi, byName: { ...a.byName } };
+  for (const k of Object.keys(b.byName)) out.byName[k] = (out.byName[k] ?? 0) + b.byName[k];
+  out.atk = out.byName.attackStrenVal ?? 0;
+  out.mag = out.byName.magicStrenVal ?? 0;
+  out.def = out.byName.defenseVal ?? 0;
+  out.hp = out.byName.hpVal ?? 0;
+  out.naiLi = out.byName.naiLiVal ?? 0;
+  return out;
+}
+
 /* ------------------------------------------------- r322 Stage 1（D5）：一键强化的阶阈值 */
 
 export interface StrenTaoZhuangRow {
@@ -208,12 +313,15 @@ export interface StrenTaoZhuangRow {
   strengVal: number;
 }
 
-let taoCache: Map<number, StrenTaoZhuangRow[]> | null = null;
+const taoCaches = new Map<number, Map<number, StrenTaoZhuangRow[]>>();
 
-function loadTao(): Map<number, StrenTaoZhuangRow[]> {
-  if (taoCache) return taoCache;
+/** 阶阈值表按强化口径分表：装备 `StrenTaoZhuangData`(30 阶/600 级) / 英雄 `HeroStrenTaoZhuangData`(15 阶/300 级)。 */
+function loadTao(type = STREN_TYPE_EQUIP): Map<number, StrenTaoZhuangRow[]> {
+  const ty = strenTypeOf(type);
+  const hit = taoCaches.get(ty);
+  if (hit) return hit;
   const text = readFileSync(
-    new URL('../../../../data/config/StrenTaoZhuangData.txt', import.meta.url).pathname,
+    new URL(`../../../../data/config/${TAO_TABLES[ty]}`, import.meta.url).pathname,
     'utf8',
   );
   const rows = text.split('\n').filter((l) => l.trim());
@@ -236,13 +344,13 @@ function loadTao(): Map<number, StrenTaoZhuangRow[]> {
     map.set(weidu, list);
   }
   for (const list of map.values()) list.sort((a, b) => a.strengLv - b.strengLv);
-  taoCache = map;
+  taoCaches.set(ty, map);
   return map;
 }
 
-/** 某维度的阶阈值表（按 strengLv 升序）。 */
-export function taoZhuangRows(weidu: number): StrenTaoZhuangRow[] {
-  return loadTao().get(weidu) ?? [];
+/** 某维度（+强化口径）的阶阈值表（按 strengLv 升序）。 */
+export function taoZhuangRows(weidu: number, type = STREN_TYPE_EQUIP): StrenTaoZhuangRow[] {
+  return loadTao(type).get(weidu) ?? [];
 }
 
 /**
@@ -250,22 +358,23 @@ export function taoZhuangRows(weidu: number): StrenTaoZhuangRow[] {
  * 客户端 `QiangHuaLianSuoDlg` 只用回包 `level` 显示当前阶，真实口径（是否看最低级还是看平均）无官服样本，
  * 本地按「全套都达标才算这一阶」的保守口径实现。
  */
-export function suitLvOf(levels: Record<string, number> | undefined, weidu: number): number {
+export function suitLvOf(levels: Record<string, number> | undefined, weidu: number, type = STREN_TYPE_EQUIP): number {
   let min = Infinity;
   for (let part = 0; part < STREN_PARTS; part++) min = Math.min(min, levels?.[`${weidu}:${part}`] ?? 0);
   if (!Number.isFinite(min)) min = 0;
   let hit = 0;
-  for (const row of taoZhuangRows(weidu)) if (row.strengLv <= min) hit = row.suitLv;
+  for (const row of taoZhuangRows(weidu, type)) if (row.strengLv <= min) hit = row.suitLv;
   return hit;
 }
 
 /** 下一阶的门槛等级（已到顶 → null）。一键强化只推到这一档，绝不越阶白送。 */
-export function nextSuitThreshold(levels: Record<string, number> | undefined, weidu: number): number | null {
+export function nextSuitThreshold(levels: Record<string, number> | undefined, weidu: number, type = STREN_TYPE_EQUIP): number | null {
   let min = Infinity;
   for (let part = 0; part < STREN_PARTS; part++) min = Math.min(min, levels?.[`${weidu}:${part}`] ?? 0);
   if (!Number.isFinite(min)) min = 0;
-  for (const row of taoZhuangRows(weidu)) {
-    if (row.strengLv > min) return Math.min(row.strengLv, MAX_STREN_LV);
+  const cap = maxStrenLvOf(type);
+  for (const row of taoZhuangRows(weidu, type)) {
+    if (row.strengLv > min) return Math.min(row.strengLv, cap);
   }
   return null;
 }

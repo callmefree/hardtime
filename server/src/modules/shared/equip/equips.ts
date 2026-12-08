@@ -44,6 +44,9 @@ export interface EquipDef {
   maxUpgradeJieji: number;
   maxRefineJieji: number;
   maxTzUpgrade: number;
+  /** EquipsData.verNum：0 = 默认线（升级表 1..99 行、精气石 I0030030）；
+   *  非 0 = 另一条版本线（客户端 `EquipUpgradeDlg.showUpgradeCost` 用「阶 + 99」查行、精气石走 ConstantData.spiritItemV1）。 */
+  verNum: number;
   mainAttr: AttrPair[];
   specificAttr: AttrPair[];
   appAttr: AttrPair[];
@@ -78,7 +81,9 @@ function load(): void {
   if (lines.length < 3) return;
   const header = lines[0].split(SEP);
   const idx = new Map<string, number>();
-  header.forEach((h, i) => idx.set(h, i));
+  // r393 Batch 20R：表行以 CRLF 结尾，最后一列的表头是 `verNum\r` ⇒ 不 trim 就永远取不到最后一列
+  //   （实测 F06020001 的 verNum=1 被读成 0，装备升级按默认线取价）。表头只 trim，不动数据列。
+  header.forEach((h, i) => idx.set(h.trim(), i));
   for (let i = 2; i < lines.length; i++) {
     const cols = lines[i].split(SEP);
     const tempId = cols[idx.get('tempId')!];
@@ -112,6 +117,7 @@ function load(): void {
       maxUpgradeJieji: num('maxUpgradeJieji'),
       maxRefineJieji: num('maxRefineJieji'),
       maxTzUpgrade: num('maxTzUpgrade'),
+      verNum: num('verNum'),
       mainAttr: pairsOf(cols, idx, 'mainAttr', 4),
       specificAttr: pairsOf(cols, idx, 'specific', 2),
       appAttr: pairsOf(cols, idx, 'appAttr', 3),
