@@ -658,3 +658,12 @@ m1003/m1005 的 9 条「far/no-point」需另立口径（不能靠 docmd 补簇�
 | fmj1001 | 30（官方 monsterCount；Dmj_Fb×7 种） | 4 | 探针玩家被 lv60 Boss 打死，未取到帧（待复测） |
 
 **门禁**：`gate:static` / `npm test` / `loops` / 验收 189 / 官服回放 4/4（数字见本批汇报）。
+## 20M Batch（r391）小记：付费入口「点击直接获取」（免支付直发）
+
+用户 2026-12-08 09:30 拍板：付费弹窗/按钮改成点击即得。诊断结论：客户端 91 个付费调用点（`client-hot` 73 + `client-js` 18）全部收敛到 `RechargeManager.sendRechargeById` → `C2S_474 Int3Str3Msg{intValue=RechargeData.id, intValue2=GiftData.id}`（`client-js/RechargeManager.ts@1762 sendRechargeMsg`），官服在这一帧之后才 `NativeManager.pay` 跳支付 SDK、等平台回调核销再推 `S2C_475` 发货。本服无支付平台 ⇒ 474 收到即结算。
+
+- 纯服务端、**0 行客户端改动、0 个新协议号**。回执帧形逐字照官服拒绝分支（`captures/traffic-1795067545722.jsonl`：`msgId=474 code=-1 hex=""`），客户端 `NetClient.ts@26916 onDealMessage` 对 `code<0 + 空载荷` 既不弹错（只有 `a.length>0` 才解 S2C_20）也不进 `cc.sys.isNative` 的 `C.pay` ⇒ 不会拉起原生支付。
+- 发货走 `GiftData.itemId`（客户端 `getGiftRewardByRechargeId` 显示的同一份），首充 type=4/38 **不直发**、只解锁槽位 0（奖励仍由 477/1611 领，避免双发）；累充 `recharge.total += rmb`；`GiftData.limit` 做永久限购、3s 同三元组幂等防连点。
+- 新帧：`475`（任意 gift 类型，旧 `apRechargeOkPush` 只认 4/38 会吞礼包族）+ `601/602`（已购行 `status=1`，客户端 `getShortTimeGift` 只收 `status==0` ⇒ 买过不再弹）+ 2131/2138/1448/1856/1705/1763 刷新。
+- 改动 4 文件：`shared/recharge/recharge.ts`（`rcFreeBuy` + `RcGiftRow.limit`）、`shared/recharge/wallet.ts`（`rcPushRechargeOkFree`）、`recharge_gift/timegift.ts`（`tgMarkBought` + `giftOf` 已购判定）、`shop/index.ts`（474 handler）。新增单测 `test/behavior/b20m-freepay.test.mjs`（9 条，含 4 条坏样本）与探针 `tools/check-b20m-freepay.mjs`（隔离服 18 项）。
+- 诚实边界：474 只校验 `gift.price == RechargeData.rmb`、不校验 goodId 同源（同价档可互换，金额等价）；背包有 99999 代金券的号仍先弹代金券确认框（客户端分支）；真机未复测（本批不部署、不重启 v01）。

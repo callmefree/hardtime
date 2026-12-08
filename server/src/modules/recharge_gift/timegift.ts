@@ -173,6 +173,8 @@ function leftOf(st: TgStore, row: TgRow, now: number): number {
 const EXPIRED_LEFT = 1;
 
 function giftOf(st: TgStore, row: TgRow, now: number): TgGift {
+  // 第 20M 轮：已购行直接是「结束」态，否则 98 元礼包买完还在弹。
+  if (st.claimed && st.claimed[row.id] === 1) return { id: row.id, leftTime: EXPIRED_LEFT, status: 1 };
   const left = leftOf(st, row, now);
   return left > 0
     ? { id: row.id, leftTime: left, status: 0 }
@@ -322,4 +324,27 @@ export function tgVotClaim(p: PlayerRecord, now = Date.now()): { ok: boolean; in
   st.votClaimed = 1;
   st.claimed![row.id] = 1;
   return { ok: true, info: tgVotInfo(p, now), awards: row.awards };
+}
+
+/**
+ * 第 20M 轮：付费礼包「点一下就发货」后的限时礼包下架。
+ *
+ * limitNormalGifData / limitSpecialGifData / VotLimitGiftData 三张表的 giftId 列指向 GiftData.id；
+ * 买到手以后官服该行不再弹（客户端 LimitTimeGiftManager.getShortTimeGift 只收 leftTime>0 && status==0），
+ * 本服旧实现没有购买台账 ⇒ 同一个 98 元礼包可以无限弹、无限买。
+ * 返回被标记的配置行 id（日志用）。
+ */
+export function tgMarkBought(p: PlayerRecord, giftIdRaw: unknown): string[] {
+  const want = String(giftIdRaw ?? '').trim();
+  const hit: string[] = [];
+  if (!want) return hit;
+  const st = tgStateOf(p);
+  const rows = [...tgNormalRows(), ...tgSpecialRows(), ...tgVotRows()];
+  for (const row of rows) {
+    if (String(row.giftId) !== want) continue;
+    if (st.claimed![row.id] === 1) continue;
+    st.claimed![row.id] = 1;
+    hit.push(row.id);
+  }
+  return hit;
 }

@@ -67,4 +67,31 @@ function rcPushRechargeOk(ctx: Ctx, p: PlayerRecord, giftId: number): void {
   }
 }
 
-export { rcPushRechargeOk, rcWalletCommit };
+/** 第 20M 轮：免支付直发后的充值成功推送（475 对**任意** GiftData 类型都发）。
+ *
+ * 为什么不复用 rcPushRechargeOk：它内部走 apRechargeOkPush，那个函数只认 type 4/38（首充族），
+ * 其它类型一律 bad-type 不发 —— 对「点一下就发货」的礼包族（type 1/41/48…）等于不发，客户端不会刷新。
+ * 客户端口径：dealRechargeOkMsg 只要 0==code 就 emit RECHARGE_SUCCESS，intValue 必须是存在的 GiftData.id
+ * （否则 d.getData 返回 null，`4==t.type` 直接抛 TypeError），strValue 部分弹窗按 rechargeId 取奖励，
+ * 这里给同一个 id 的十进制串（与 apRechargeOkPush 对 4/38 的输出逐字同形）。
+ */
+function rcPushRechargeOkFree(ctx: Ctx, p: PlayerRecord, giftId: number): void {
+  const g = rcGiftRow(giftId);
+  if (!g) return;
+  ctx.send(475, { intValue: g.id, strValue: String(g.id) }, 0, 0);
+  const tbc = g.type === 38;
+  if (g.type === 4 || tbc) {
+    const st = rcStateOf(p.recharge);
+    const slots = rcSlotsOf(st, giftId, tbc);
+    for (let i = 0; i < slots.length; i++) {
+      const push = apShouChongSlotPush(giftId, i, slots[i], tbc);
+      if (!push.ok) continue;
+      if (tbc) ctx.send(1612, push.payload, 0, 0);
+      else ctx.send(478, push.payload, 0, 0);
+    }
+  }
+  const used = apRechargeGiftStatePush(rcUsedIds(rcStateOf(p.recharge)));
+  if (used.ok && used.payload.strs.length > 0) ctx.send(479, used.payload, 0, 0);
+}
+
+export { rcPushRechargeOk, rcPushRechargeOkFree, rcWalletCommit };

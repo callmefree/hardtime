@@ -84,7 +84,7 @@ export const RC_MAX_ORDERS = 200;
 /** 幂等窗口：同档位 + 同支付方式在 3 秒内重复到达（客户端连点 / 重发）只算一单。 */
 export const RC_DUP_WINDOW_MS = 3000;
 
-export type RcVia = 'rmb_item' | 'yuanjing' | 'gm';
+export type RcVia = 'rmb_item' | 'yuanjing' | 'gm' | 'free';
 
 export interface RcOrder {
   id: string;
@@ -146,6 +146,8 @@ export interface RcGiftRow {
   itemId: string;
   itemId2: string;
   itemId3: string;
+  /** 第 20M 轮：GiftData.limit = 永久购买次数上限（-1 / 0 = 不限）。 */
+  limit: number;
 }
 
 /** RechargeData 行；id 不在表里返回 null。 */
@@ -183,6 +185,7 @@ export function rcGiftRow(idRaw: unknown): RcGiftRow | null {
     itemId: strOf(row.itemId),
     itemId2: strOf(row.itemId2),
     itemId3: strOf(row.itemId3),
+    limit: intOf(row.limit, 0),
   };
 }
 
@@ -444,6 +447,110 @@ export function rcApply(input: RcApplyInput, req: RcApplyReq, now: number = Date
     payload: { str: orderId },
     pushes,
     flags: { sim: true, gift: !!gift },
+  });
+}
+
+// ───────────────────────── 第 20M 轮：免支付直发（用户 2026-12-08 拍板） ─────────────────────────
+//
+// 客户端每一个「￥价格」按钮的唯一出口是 RechargeManager.sendRechargeById → sendRecharge → sendRechargeMsg
+// （client-js/RechargeManager.ts 单行 bundle，sendRechargeMsg 内 r.sendMsgCallBack(c.C2S_474,i,...)），
+// 即 C2S_474 Int3Str3Msg{intValue=RechargeData.id, intValue2=GiftData.id}。官服在这一帧之后才向支付平台
+// 下单、等平台回调核销再发 475；本服没有支付平台，所以收到 474 就在服务端直接结算。
+//
+// 与 rcApply 的唯一差别：**不扣任何货币**（via='free'，cost 恒空）。其余校验（表行存在 / rmb>0 /
+// gift.price==row.rmb）、台账（total 累加 = 累充）、幂等（orderId + 3s 同三元组窗口）、首充槽位解锁
+// 与 rcApply 完全同构，避免两套充值语义。
+//
+// 发什么：GiftData.itemId（客户端 getGiftRewardByRechargeId / getGiftRewardById 显示的正是这一份）。
+// 例外：type=4 首充 / type=38 TBC 首充的三档奖励由 477 / 1611 逐槽领取，这里只解锁槽位、不直接发，
+// 否则同一份奖励会被领两次。
+export interface RcFreeReq {
+  rechargeId: number;
+  giftId: number;
+  /** 仅单测/补单用。 */
+  orderId?: string;
+}
+
+export function rcFreeBuy(input: RcApplyInput, req: RcFreeReq, now: number = Date.now()): RcResult {
+  const st = rcStateOf(input.state);
+  const row = rcRechargeRow(req.rechargeId);
+  if (!row) return rcFail('no-row', { nextState: st, total: st.total });
+  if (row.rmb <= 0) return rcFail('bad-rmb', { nextState: st, total: st.total });
+  let gift: RcGiftRow | null = null;
+  if (req.giftId > 0) {
+    gift = rcGiftRow(req.giftId);
+    if (!gift) return rcFail('no-gift', { nextState: st, total: st.total });
+    if (gift.price !== row.rmb) return rcFail('price-mismatch', { nextState: st, total: st.total });
+  }
+  const seq = st.seq + 1;
+  const orderId = strOf(req.orderId) || rcOrderId(input.playerId, seq, now);
+  if (st.orders[orderId]) return { ok: true, code: 0, applied: false, reason: 'duplicate', orderId, total: st.total, nextState: st, payload: { str: orderId } };
+  const last = st.lastOrderId ? st.orders[st.lastOrderId] : undefined;
+  if (last && last.rechargeId === row.id && last.via === 'free' && Number(last.giftId ?? 0) === req.giftId && now - (last.at ?? 0) <= RC_DUP_WINDOW_MS) {
+    return { ok: true, code: 0, applied: false, reason: 'duplicate', orderId: last.id, total: st.total, nextState: st, payload: { str: last.id } };
+  }
+  // 限购放在幂等窗口之后：连点两下的第二下要报 duplicate（不是 limit），语义才对得上客户端。
+  if (gift && gift.limit > 0) {
+    let bought = 0;
+    for (const k of Object.keys(st.orders)) if (Number(st.orders[k]?.giftId ?? 0) === gift.id) bought += 1;
+    if (bought >= gift.limit) return rcFail('limit', { nextState: st, total: st.total });
+  }
+  const slotsGift = !!gift && (gift.type === RC_GIFT_TYPE_SHOUCHONG || gift.type === RC_GIFT_TYPE_TBC);
+  let items: B4Grant[] = [];
+  const wallet: RcWallet = { money: 0, gold: 0 };
+  if (!slotsGift) {
+    const split = rcSplitAwards(gift ? gift.itemId : row.itemId);
+    items = split.items;
+    wallet.money = split.wallet.money;
+    wallet.gold = split.wallet.gold;
+    if (gift) wallet.gold += Math.max(0, gift.gold);
+    else {
+      wallet.gold += Math.max(0, row.gold);
+      wallet.money += Math.max(0, row.money);
+    }
+  }
+  const order: RcOrder = {
+    id: orderId,
+    rechargeId: row.id,
+    rmb: row.rmb,
+    gold: row.gold,
+    money: row.money,
+    magic: row.magic,
+    magicPars: row.magicPars,
+    via: 'free',
+    giftId: req.giftId,
+    cost: { tempId: '', count: 0 },
+    at: now,
+    sim: 1,
+  };
+  const next: RcState = { ...st, orders: { ...st.orders }, gifts: { ...(st.gifts ?? {}) }, tbcGifts: { ...(st.tbcGifts ?? {}) }, used: { ...(st.used ?? {}) } };
+  next.total = st.total + row.rmb;
+  next.seq = seq;
+  next.orders[orderId] = order;
+  next.lastOrderId = orderId;
+  const keys = Object.keys(next.orders);
+  if (keys.length > RC_MAX_ORDERS) {
+    keys.sort((a, b) => (next.orders[a]?.at ?? 0) - (next.orders[b]?.at ?? 0));
+    for (const k of keys.slice(0, keys.length - RC_MAX_ORDERS)) delete next.orders[k];
+  }
+  if (gift) {
+    const tbc = gift.type === RC_GIFT_TYPE_TBC;
+    const prev = rcSlotsOf(st, gift.id, tbc);
+    const after = rcSlotsAfterPurchase(prev);
+    if (tbc) next.tbcGifts![String(gift.id)] = after;
+    else next.gifts![String(gift.id)] = after;
+  }
+  if (row.magicPars) next.used![String(row.id)] = 1;
+  return rcOk({
+    orderId,
+    total: next.total,
+    nextState: next,
+    grants: items,
+    wallet,
+    ledger: { ['474|free|' + orderId]: 1 },
+    state: { recharge: next },
+    payload: { str: orderId },
+    flags: { free: true, gift: !!gift, slotsGift },
   });
 }
 

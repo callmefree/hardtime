@@ -14,11 +14,12 @@ import { registerHandlers } from '../../core/router.ts';
 // r377 Batch 19K：宝箱开出的藏品道具入包后要补推 S2C_84 状态（跨模块 import 有先例，见 social/index.ts）。
 import { pushCardItemCount } from '../bag_equip/index.ts';
 import { apShouChongSlotPush } from '../shared/activity/actpush.ts';
+import { tgMarkBought, tgNormalPayload, tgSpecialPayload } from '../recharge_gift/timegift.ts';
 import { afEggsRecord } from '../shared/activity/aprilremain.ts';
 import { auctionInfo, type Listing } from './auction.ts';
 import { zunXiangIds } from './zunxiang.ts';
 import { type PlayerRecord } from '../../core/store.ts';
-import { rcPushRechargeOk, rcWalletCommit } from '../shared/recharge/wallet.ts';
+import { rcPushRechargeOk, rcPushRechargeOkFree, rcWalletCommit } from '../shared/recharge/wallet.ts';
 import {
   b4DiJingBuy,
   b4MotaPreHurtQuit,
@@ -87,6 +88,7 @@ import { blankResp } from '../../core/proto.ts';
 import {
   rcApply,
   rcClaimSlot,
+  rcFreeBuy,
   rcGiftBuy,
   rcGiftListPayload,
   rcSignClaim,
@@ -1244,12 +1246,58 @@ const handlers: Record<number, Handler> = {
   },
   474: (d, ctx, uuid) => {
     if (!d) return ackCode(ctx, 474, -1, uuid);
-    // 真实订单号只能来自支付平台下单接口；没有接入时保持 undefined ⇒ 模块回 no-table ⇒ 客户端不会进支付路径。
+    const p = ctx.player;
+    // ── 第 20M 轮：付费入口「点一下就发货」（用户 2026-12-08 拍板） ──
+    // 客户端每个「￥价格」按钮的唯一出口是 RechargeManager.sendRechargeById →
+    // sendRechargeMsg → C2S_474 Int3Str3Msg{intValue=RechargeData.id, intValue2=GiftData.id}
+    // （client-js/RechargeManager.ts: 单行 bundle 的 sendRecharge / sendRechargeMsg 两个静态方法）。
+    // 官服在这一帧之后向支付平台下单、等平台回调核销再推 475；本服没有支付平台 ⇒ 收到即结算。
+    // 回执帧形逐字照官服拒绝分支（captures/traffic-1795067545722.jsonl：msgId=474 s2c code=-1 hex=""）：
+    // 客户端 NetClient.onDealMessage 对 code<0 + 空载荷既不弹错误（a.length>0 才解 S2C_20），
+    // RechargeManager 的回调 `if(0==i&&r)` 也不成立 ⇒ 绝不进 cc.sys.isNative 的 C.pay 支付 SDK。
+    // 发货与 UI 刷新全部由随后的推送帧完成（475 → RECHARGE_SUCCESS 98 个弹窗消费点、601/602 限时礼包下架）。
+    if (p) {
+      const rechargeId = Number(d.intValue ?? 0);
+      const giftId = Number(d.intValue2 ?? 0);
+      const free = rcFreeBuy({ playerId: String(p.id), state: p.recharge }, { rechargeId, giftId });
+      if (free.ok) {
+        if (!free.applied) {
+          ctx.log('20M 474 dup ' + String(free.reason) + ' ' + free.orderId + ' gift=' + giftId);
+          return ackCode(ctx, 474, -1, uuid);
+        }
+        b4Commit(ctx, p, free as B4Result);
+        rcWalletCommit(ctx, p, free.wallet);
+        if (giftId > 0) rcPushRechargeOkFree(ctx, p, giftId);
+        world.save();
+        // 与 476 同一套到账后刷新帧序（第 226 / 264 / 265 轮口径）。
+        ctx.send(2131, rcSignPayload(rcStateOf(p.recharge)), 0, 0);
+        ctx.send(2138, rcTotalPayload(rcStateOf(p.recharge)), 0, 0);
+        ctx.push(1448, yjSnapshot('eve', p), 0, 0);
+        ctx.push(1856, yjSnapshot('apr', p), 0, 0);
+        ctx.push(1705, yjSnapshot('mt', p), 0, 0);
+        ctx.push(1763, yjSnapshot('ld', p), 0, 0);
+        // 限时礼包（601/602）：把 giftId 命中的配置行标成已购并整表重发，客户端 status=1 即不再弹。
+        const bought = giftId > 0 ? tgMarkBought(p, giftId) : [];
+        if (bought.length) world.save();
+        const nu = tgNormalPayload(p);
+        const sp = tgSpecialPayload(p);
+        if (nu.gift.length) ctx.send(601, nu, 0, 0);
+        if (sp.gift.length) ctx.send(602, sp, 0, 0);
+        ctx.log('20M 474 FREE ok ' + free.orderId + ' recharge=' + rechargeId + ' gift=' + giftId +
+          ' total=' + String(free.total) + ' grants=' + String((free.grants ?? []).length) +
+          ' money+=' + String(free.wallet?.money ?? 0) + ' gold+=' + String(free.wallet?.gold ?? 0) +
+          ' tg=' + bought.join('|'));
+        return ackCode(ctx, 474, -1, uuid);
+      }
+      ctx.log('20M 474 not-free ' + String(free.reason) + ' recharge=' + rechargeId + ' gift=' + giftId);
+    }
+    // 原路径：真实订单号只能来自支付平台下单接口；没有接入时保持 undefined ⇒ 模块回 no-table ⇒
+    // 客户端不会进支付路径。
     const order: string | undefined = undefined;
     const r = pmRechargeOrder474(d, true, { order });
     if (!r.ok) { ctx.log('B6 474 reject ' + String(r.reason)); return ackCode(ctx, 474, -1, uuid); }
-    const p = ctx.player;
-    if (p) { b4Commit(ctx, p, r as B4Result); world.save(); }
+    const p2 = ctx.player;
+    if (p2) { b4Commit(ctx, p2, r as B4Result); world.save(); }
     ctx.send(474, r.payload, 0, uuid);
   },
   // 第 226 轮：476 从「只回执」改为本地模拟充值真实到账（P7 解禁：充值族按本地模拟充值实现）。
