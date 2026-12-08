@@ -91,6 +91,8 @@ export interface TaskGoal {
   tids: string[];
   /** 需要达成的数量 */
   need: number;
+  /** 每次击杀/动作计几点（finishConditionPars 第 3 段；全表恒 1，语义见 goalOf） */
+  per?: number;
   /** kind=kill-filter 的过滤字段（MonsterData.txt 的列名） */
   filter?: { field: 'subType' | 'mainType' | 'quality'; value: string };
   /** kind=state 的判定名 */
@@ -125,7 +127,14 @@ export function goalOf(t: TaskDef): TaskGoal {
     const parts = pars.split(',');
     const tids = parts[0].split('#').filter(Boolean);
     const need = Number(parts[1] || 1) || 1;
-    return { ...base, kind: 'kill', tids, need };
+    // 第 3 段（`Mb1001001#Mb1001002,3,1` 末尾那个 1）：本地 TaskData 里 355 行
+    //   F_KillMonRandomByTid + 3 行 F_KillMonsterByTid 全为 1，官方 6 份抓包**没有**这类任务
+    //   的进度帧（423 只有 TH002），属 inferred。按「每次击杀计 per 点」解释：1 = 每杀 1 只 +1。
+    //   不是掉率（1 与必掉不可区分；且客户端 getTaskConditions 只取 a[1] 当分母、从不读 a[2]）。
+    //   非 1 的值一律按 1 兜底，由 tools/check-quest-progress-display.mjs 报警要求重新取证。
+    const perRaw = Math.floor(Number(parts[2] ?? 1));
+    const per = Number.isFinite(perRaw) && perRaw >= 1 ? Math.min(need, perRaw) : 1;
+    return { ...base, kind: 'kill', tids, need, per };
   }
   // 第 269 轮：按怪物属性击杀。pars 形如 `103,200`（subType=103，需要 200 只），
   //   列名取自 MonsterData.txt 的真实列 quality / mainType / subType。
@@ -170,6 +179,32 @@ export function stateProgressOf(g: TaskGoal, env: TaskEnv): number {
   else if (g.state === 'fuben-clear') cur = env.fubenClearCount(String(g.arg ?? ''));
   else if (g.state === 'hyd') cur = env.hydCount;
   return Math.max(0, Math.min(g.need, cur));
+}
+
+/** 任务进度槽位（存档里的 TaskState 窄化形；本文件不 import core/store，避免环）。 */
+export interface TaskProgressSlot { count: number[]; status: number }
+
+/** 任务进度的**唯一口径**：一个标量。
+ *
+ *  证据（第 20J 轮）：客户端 TaskManager.addTaskById 建任务时 count=[0]；官服 6 份抓包里
+ *  1550 帧 S2C_423 全部 {it1:0}（TH002 击杀数 301→302→303 单槽递增）。所以服务端也只有一个槽；
+ *  历史存档里被「按 tid 分槽」写坏的 count（[0,2]）在这里按**总和**折算，切口径不丢进度。 */
+export function taskCountOf(count: readonly number[] | null | undefined): number {
+  if (!Array.isArray(count)) return 0;
+  let n = 0;
+  for (const v of count) n += Number(v) || 0;
+  return n;
+}
+
+/** 击杀类任务推进一次（调用方已确认命中 tid / 过滤条件）：返回新进度；
+ *  已满且已置可提交时返回 null（调用方不回包，也不重复累加）。
+ *  进度始终写回单槽 [n]，与客户端 count=[0]、官服 {it1:0} 同口径。 */
+export function advanceTaskCount(t: TaskProgressSlot, goal: TaskGoal): number | null {
+  const before = taskCountOf(t.count);
+  if (before >= goal.need && t.status === TASK_COMPLETE) return null;
+  const next = Math.min(goal.need, before + Math.max(1, goal.per ?? 1));
+  t.count = [next];
+  return next;
 }
 
 /** 客户端展示用的任务文本占位符，等真正接上再说，这里只保留结构化信息。 */

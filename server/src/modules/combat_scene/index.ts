@@ -109,7 +109,7 @@ import { glDmgAdd, glSceneOfMap } from '../guild/guildlong.ts';
 import { getMap, getTransfer, isDungeonMap } from '../../core/maps.ts';
 import { getMonster } from '../../core/monsters.ts';
 import { isMoTaMap, motaPreHurtAdd } from '../shared/guild/mota.ts';
-import { TASK_COMPLETE, getTask, goalOf } from '../shared/task/tasks.ts';
+import { TASK_COMPLETE, advanceTaskCount, getTask, goalOf } from '../shared/task/tasks.ts';
 import { dailyOnKill } from '../shared/task/dailytask.ts';
 import { dspDaoshiProgressPushes } from '../shared/misc/fwdsp.ts';
 import { fateTaskPushes } from '../shared/activity/fate.ts';
@@ -492,35 +492,29 @@ function onMonsterDead(ctx: Ctx, id: string) {
   for (const qc of contributors) {
     const qp = qc.player!;
     // 任务进度：同 tid 的击杀任务累加
-    // 第 269 轮：kill-filter（F_KillMonsterSType/MType/ByQuality）按怪物表列比对，
-    //   这类条件只有一个计数器（count[0]），与 kill 的多目标并列不冲突。
+    // 第 269 轮：kill-filter（F_KillMonsterSType/MType/ByQuality）按怪物表列比对。
+    // 第 20J 轮：进度是**单标量**（客户端 count=[0]；官服 1550 帧 423 恒 {it1:0}）。
+    //   多 tid（`Mb1001001#Mb1001002,3,1`）是「这几只任杀」的同一个目标，不是每 tid 一格；
+    //   旧实现按 indexOf(tid) 分槽 ⇒ 推 [{it1:0,it2:0},{it1:1,it2:2}]，客户端 %s 拿到整个数组
+    //   String([0,2]) 渲染成「0,2/3」：玩家读成 0.2/3，第 3 只时读成 0.3/3 却已完成。
     for (const t of qp.tasks ?? []) {
       const def = getTask(t.id);
       if (!def) continue;
       const goal = goalOf(def);
-      let idx = -1;
       if (goal.kind === 'kill') {
-        idx = goal.tids.indexOf(m.tId);
-        if (idx < 0) continue;
+        if (goal.tids.indexOf(m.tId) < 0) continue;
       } else if (goal.kind === 'kill-filter' && goal.filter) {
         const md = getMonster(m.tId) as unknown as Record<string, string> | undefined;
         const v = String(md?.[goal.filter.field] ?? '').trim();
         if (!v || v !== goal.filter.value) continue;
-        idx = 0;
       } else continue;
-      if (!Array.isArray(t.count) || t.count.length <= idx) t.count = new Array(Math.max(1, idx + 1)).fill(0);
       // 第 269 轮：计数夹到 need。原来会一路涨到 99/10、15/1，客户端任务栏显示成 99/10 很奇怪。
-      const before = t.count[idx] ?? 0;
-      if (before >= goal.need && t.status === TASK_COMPLETE) continue; // 已满且已置可提交：不再累加也不再推
-      t.count[idx] = Math.min(goal.need, before + 1);
-      const done = t.count[idx] >= goal.need;
+      const next = advanceTaskCount(t, goal);
+      if (next == null) continue; // 已满且已置可提交：不再累加也不再推
+      const done = next >= goal.need;
       if (done) t.status = TASK_COMPLETE;
-      qc.send(423, {
-        id: t.id,
-        status: t.status,
-        list: t.count.map((v, i) => ({ it1: i, it2: v })),
-      }, 0, 0);
-      qc.log(`TASK PROGRESS ${t.id} ${t.count[idx]}/${goal.need}${done ? ' COMPLETE' : ''}${goal.kind === 'kill-filter' ? ` [${goal.filter?.field}=${goal.filter?.value}]` : ''}`);
+      qc.send(423, { id: t.id, status: t.status, list: [{ it1: 0, it2: next }] }, 0, 0);
+      qc.log(`TASK PROGRESS ${t.id} ${next}/${goal.need}${done ? ' COMPLETE' : ''}${goal.kind === 'kill-filter' ? ` [${goal.filter?.field}=${goal.filter?.value}]` : ''}`);
     }
     // 第 290 轮（Slice 5）：每日任务击杀推进（TH002 普通怪 1200 / TH003 稀有 8）。
     //   每日任务不在 qp.tasks 里（由 dailytask.ts 台账管理），所以单独推 S2C_423；官服也是普通 Accepttask。
