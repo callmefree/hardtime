@@ -1304,21 +1304,28 @@ const handlers: Record<number, Handler> = {
       return ctx.ack(553, uuid);
     }
     const def = defs[page];
-    if (def.costGold > 0) {
-      if (p.gold < def.costGold) {
-        ctx.log(`BANK 553 解锁拒绝: 绑钻不足 ${p.gold} < ${def.costGold}`);
-        ctx.send(20, { errorNum: -1, param: ['绑钻不足'] }, 0, 0);
-        return ctx.ack(553, uuid);
-      }
-      p.gold -= def.costGold;
+    // r393 Batch 20R（20R 审计）：**先两笔一起校验、再一起扣**。改前是「先 p.gold -= costGold，
+    //   再 consumeItems(储物契约)；契约不足就 return（在 world.save 之前）」⇒ 绑钻在内存里被扣掉、
+    //   页没解锁也没回滚，后续任意一次 save 就把它写进存档（玩家白丢绑钻）。
+    //   现表里每页只有一种花费（绑钻或契约），所以现状从未触发；这里按不变量改死，防后续配置混用。
+    const needGold = def.costGold > 0 ? def.costGold : 0;
+    const needItemCount = def.costItemId && def.costItemCount > 0 ? def.costItemCount : 0;
+    if (needGold > 0 && p.gold < needGold) {
+      ctx.log(`BANK 553 解锁拒绝: 绑钻不足 ${p.gold} < ${needGold}`);
+      ctx.send(20, { errorNum: -1, param: ['绑钻不足'] }, 0, 0);
+      return ctx.ack(553, uuid);
+    }
+    if (needItemCount > 0 && countItem(p, def.costItemId) < needItemCount) {
+      ctx.log(`BANK 553 解锁拒绝: 道具不足 ${def.costItemId} x${needItemCount}`);
+      ctx.send(20, { errorNum: -1, param: ['储物契约不足'] }, 0, 0);
+      return ctx.ack(553, uuid);
+    }
+    if (needGold > 0) {
+      p.gold -= needGold;
       pushAttrs(ctx, p.id, [{ key: ATT.gold, value: String(p.gold) }]);
     }
-    if (def.costItemId && def.costItemCount > 0) {
-      if (!consumeItems(p, [{ tempId: def.costItemId, count: def.costItemCount }])) {
-        ctx.log(`BANK 553 解锁拒绝: 道具不足 ${def.costItemId} x${def.costItemCount}`);
-        ctx.send(20, { errorNum: -1, param: ['储物契约不足'] }, 0, 0);
-        return ctx.ack(553, uuid);
-      }
+    if (needItemCount > 0) {
+      consumeItems(p, [{ tempId: def.costItemId, count: needItemCount }]);
       pushItemStock(ctx, p, def.costItemId);
     }
     st.unlocked = page + 1;

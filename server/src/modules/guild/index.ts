@@ -1250,6 +1250,10 @@ const handlers: Record<number, Handler> = {
   1638: (d, ctx, uuid) => {
     const p = ctx.player;
     const r = glBuffUp('long', p, String(d?.str ?? ''), (t) => countItem(p as PlayerRecord, t), (need) => consumeItems(p as PlayerRecord, need));
+    // r393 Batch 20R（P0）：**扣了料必须落库**。glBuffUp 里 consume() 已扣 p.items、台账也推了一档，
+    //   改前这里只 ack + push(1637)，全仓 83 条扣费 handler 里唯一缺 world.save() 的一条 ⇒
+    //   内存里白得一级 Buff（后续任意 save 就把它写成既成事实），重启又变成「材料扣了却没升级」。
+    if (r.ok) world.save();
     ackCode(ctx, 1638, r.ok ? 0 : -1, uuid);
     if (r.ok) ctx.push(1637, glBuffInfoPayload('long', p, (t) => countItem(p as PlayerRecord, t)), 0, 0);
     ctx.log('GUILD LONG BUFF ' + (p?.name ?? '-') + ' ' + (r.from || '-') + '->' + (r.to || '-') + ' ok=' + r.ok + ' reason=' + r.reason + ' cost=' + (r.cost ? r.cost.tempId + 'x' + r.cost.count : '-'));
