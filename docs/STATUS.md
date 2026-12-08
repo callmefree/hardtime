@@ -797,3 +797,53 @@ v01 `56caaa5`（12:50 部署）实玩反馈四条全部定位到服务端「回�
 
 **边界**：点金广告 C2S_472 仍按 `tuoguanex` 的 `ad-unsupported` 拒绝（无可验证 adToken，属既有设计，未在 20Q 开）；礼包 buyCondition 可见性与周重置、尊享月卡 strValue（无时长列）为 inferred；官服 494/498/500 均 0 帧。报告 `/workspace/.tmp/20q/report.md`。
 
+
+# r398 Batch 20Z：副本小怪「一个 boss 身边就一只」→ 按依据成群（全副本排查）
+
+> 用户 2026-12-08 18:36（v01=683109e）：「副本小怪梳理不对，一个 boss 身边就一只」；10:36 UTC 在 f1002 打 M300002/M300010/M300003，
+> Boss 附近只有 1 只。根因是 20L 的口径把「官方怪组条目数」当成了整图只数（f1002 8 Boss×8 种 ⇒ round-robin 一轮 = 每 Boss 恰好 1 只）。
+
+## 依据（先取证再动手）
+
+- **官服抓包 6 份没有一张副本地图**：逐帧解 S2C_201 `MapChangeRes.mapId` 只有 m1003/m1005（野外），0 条 C2S_209；
+  f1001/S_f/T_f/fmj 字样只出现在 S2C_721 `TeamFuBenStatus` 面板。⇒ 副本「每 Boss 周边几只」无官服样本。
+  佐证：`/workspace/.tmp/20z/official/analysis.md`（`scan.mjs` 可复跑）。
+- **客户端表没有每 Boss 只数**：`TuiJianGuaJiData` 对 f 图 490 行全是 Boss、0 行小怪、无数量列；
+  `MonsterPointData`(17)/`TuijianGuajiMonster`(62)/`TbcMonsterPointData`(8) 对 f 图 0 行；
+  `FubenConfig.monsterCount` **只有 23 张秘境有值**（25~65）。佐证：`/workspace/.tmp/20z/tables/tables.md`。
+- 客户端 `NetClient` S2C_17 → `MapManager.addMonster` 只按 `monsterMsgList` 建实体，不查刷怪点表。
+
+## 依据分层（每层写进 COPY MOBS 日志）
+
+| 层 | 图数 | 依据 |
+|---|---|---|
+| `table` | 21 | 秘境 `FubenConfig.monsterCount`（25~65，按 Boss 数均分） |
+| `table-twin` | 36 | 与秘境**同 MapConfig.resId（同一张物理地图）**的普通/英雄本吃该秘境表值（f1001=S_f1001=fmj1001，resId 2001） |
+| `inferred` | 68 | 上文两层的每 Boss 平均密度 6.85（表实时算）× Boss 数（团本 resId 5001+ 无秘境孪生） |
+| EXEMPT | 3 | S_f1019/1020/1021 走 `actFubenSpawns` 官方首领点分支，本批不改 |
+| 表无怪组 | 43 | MonsterData 无对应 resId 的 Fb/S_Fb/Dmj_Fb/T_Fb 行 ⇒ 只刷 Boss |
+
+刷新：副本小怪 `respawnSec=0`（一次性）。依据：官服无副本重刷样本 + 秘境 806 阈值就是 monsterCount。
+
+## 实测（隔离服 PORT=9361，WORLD_FILE 副本，未碰 v01 / 未改 v01 存档）
+
+128 张副本地图全进（`ENTRY=128/128`）：小怪 **1325 → 2948**；Boss 周边（≤7 格）≤1 只的图 **81 → 0**；运行时低于依据 **0 项**。
+典型：f1001 `2/2/2/1 → 8/8/7/7`；f1002 `1×8 → 5/5/5/4/4/4/4/4`；f1003 `2×7 → 6/6/6/6/6/5/5`；T_f1001 `2/2/1/1 → 7/7/7/6`。
+
+## 门禁（干净 worktree `683109e` + 仅本批 9 文件，避开同容器并行批次 21B 的 WIP）
+
+| 项 | 结果 |
+|---|---|
+| `npm run gate:static` | **绿**（新增 `tools/check-b20z-dungeon-mobs.mjs`） |
+| `npm test` | **2100 条 / 0 失败**（干净树 2052 pass + 48 skip 因缺 server/data；b20z 6 条改前 4 红） |
+| `npm run loops` | 见下 |
+| 并行验收 189 | **175/189**，14 红：串行复跑 **9 项转绿**（coop_fuben 13/13、talent、slot_sync_e2e、wallet_attrs、hot_client、hot_table、hot_login_extend、rd_items_e2e、tuoguan 31/31）；余 **5 项在纯净 HEAD 上同样红**（环境：team_fuben/m4_tail 写死 :9100 被 v01 占用、scene_instance 需 `proto/gamepb.proto` 仓库无此目录、relay_chain 需中继、delivery 缺未入库基线产物） |
+| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（s1 75s / 1948 77s / relogin 85s / 1902 111s，`REPLAY_PORT=9599`） |
+
+## 改动
+
+`server/src/core/dungeon-mobs.ts`（+`dungeonMobBasis`/`dungeonMobPlan`/`dungeonMobMeanDensity`，每 Boss 各自一圈 3~5 格、同格唯一、不压 Boss 格、入口净空 8→6→4 渐进）、
+`server/src/index.ts`（分支改 `dungeonMobPlan` + 日志增 `perBoss=`/`basis=`/`respawn=0`）、`tools/check-coop-fuben.mjs`（S2C_17 一只一帧 ⇒ 等名单稳定，修 20Z 暴露的 probe 抢跑）、
+`test/unit/b20z-dungeon-mob-density.test.mjs`（新 6 条）、`tools/check-b20z-dungeon-mobs.mjs`（新门禁）、`test/unit/b20l-dungeon-mobs-skills.test.mjs`（只数口径断言按新依据更新）、`package.json`（gate:static 接新门禁）、`docs/20Z-dungeon-mob-density.md`。
+
+**边界**：①② 是表值但「同 resId 秘境值用于普通本」属推断（同图同 Boss 点、容量相同）；③ 是表推导平均密度（团本无样本）；43 张图无怪组保持只刷 Boss；官服无副本片段故无副本回放 parity。报告 `/workspace/.tmp/20z/report.md`。

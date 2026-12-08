@@ -13,7 +13,7 @@ import { focusStillLive, hostileAllowed } from './core/hostile-cap.ts';
 import { OFFICIAL_AOI_RADIUS, OFFICIAL_POINTS, OFFICIAL_RESPAWN_SEC, OFFICIAL_SPAWNS } from './core/spawn-official.ts';
 import { dedupeInstanceSpawns, dedupePointSpawns, pointCountFor } from './core/monster-class.ts';
 import { dungeonBossPoints } from './core/dungeon-spawn.ts';
-import { dungeonMobPoints } from './core/dungeon-mobs.ts';
+import { dungeonMobPlan } from './core/dungeon-mobs.ts';
 import { bossSkillFor, skillTargets } from './core/monster-skill.ts';
 import { registerGm } from './modules/gm/index.ts';
 import { registerSocial } from './modules/social/index.ts';
@@ -2918,16 +2918,19 @@ function spawnForMap(ctx: Ctx) {
       ctx.log('COPY BOSS PLACEMENT ' + mid0 + ' n=' + bossPts.length + ' official=' + off + '/' + bossPts.length
         + ' pts=' + bossPts.map((q) => q.tId + '@' + q.x + ',' + q.y).join(';'));
     }
-    // r385 Batch 20L：副本小怪。官方客户端表只有怪组（MonsterData 的 Fb/S_Fb/Dmj_Fb/T_Fb<resId>），
-    //   没有点位/数量（docs/p2-spawns.md:6）⇒ 怪种按表、点位与密度是本地设计值；秘境用 FubenConfig.monsterCount。
+    // r398 Batch 20Z：副本小怪「每 Boss 成群」的密度依据（20L 把怪组条目数当整图只数 ⇒ 每 Boss 1 只）。
+    //   依据三层见 core/dungeon-mobs.ts 文件头：秘境吃 FubenConfig.monsterCount；同 resId 的普通/英雄本吃该秘境表值；
+    //   其余取表推导的每 Boss 平均密度。日志把 tier + 每 Boss 只数写出来，便于真机核对。
     const def0 = getMap(mid0);
-    const mobPts = dungeonMobPoints(mid0, bossPts, { x: Number(def0?.x ?? ctx.px), y: Number(def0?.y ?? ctx.py) });
+    const mobPlan = dungeonMobPlan(mid0, bossPts, { x: Number(def0?.x ?? ctx.px), y: Number(def0?.y ?? ctx.py) });
+    const mobPts = mobPlan.points;
     if (mobPts.length) {
       pts = pts.concat(mobPts);
       const byTid = new Map<string, number>();
       for (const q of mobPts) byTid.set(q.tId, (byTid.get(q.tId) ?? 0) + 1);
       ctx.log('COPY MOBS ' + mid0 + ' n=' + mobPts.length + ' types=' + byTid.size
-        + ' [' + [...byTid.entries()].map(([k, n]) => k + 'x' + n).join(' ') + ']');
+        + ' perBoss=' + mobPlan.basis.perBoss.join('/') + ' basis=' + mobPlan.basis.tier + '(' + mobPlan.basis.source + ')'
+        + ' respawn=0 [' + [...byTid.entries()].map(([k, n]) => k + 'x' + n).join(' ') + ']');
     }
   }
   // r292：官方刷怪表（官服抓包 S2C_17 提取，tools/extract-official-spawns.mjs 生成）。

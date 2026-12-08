@@ -1,20 +1,33 @@
-// r385 Batch 20L：副本小怪点位（MonsterData 的 Fb/S_Fb/Dmj_Fb/T_Fb 官方怪组 → 服务端点位）。
+// r398 Batch 20Z：副本小怪「每 Boss 成群」的密度依据与铺点（用户 18:36 反馈「一个 boss 身边就一只」）。
 //
-// 证据边界（务必保留）：
-//   · 官方客户端配置里**只有副本怪的种类**，没有刷怪点/数量：
-//     MonsterData.txt 的 `Fb<resId><seq>`（普通副本）/`S_Fb`（英雄）/`Dmj_Fb`（秘境）/`T_Fb`（团本）
-//     就是该副本的小怪全表（例：f1001 resId=2001 → Fb2001005..011 共 7 种）。
-//   · MonsterPointData / TuijianGuajiMonster / TuiJianGuaJiData 对 f 图只登记 Boss 点（TuiJianGuaJiData），
-//     MapConfig 只有 inPoints；docs/p2-spawns.md:6 已记「TaskData.monsterPoint 指向的表不存在 ⇒ 刷怪点由服务端定义」。
-//   · 因此**怪种来自官方表，点位与密度是本地设计值·非官方还原**；只在秘境（fmj*）用官方
-//     FubenConfig.monsterCount（25~65）作为总只数，其余副本每类 1 只（数量 = 官方该类怪条目数）。
+// 证据边界（20Z 重新核查，务必保留）：
+//   · 官服样本：captures/official/ 6 份抓包**没有一张副本地图**。逐帧解 S2C_201 MapChangeRes 得到的
+//     mapId 只有 m1003 / m1005（野外），0 条 C2S_209 进副本；f1001/S_f/T_f/fmj 字样只出现在
+//     S2C_721 TeamFuBenStatus 等面板消息里。=> 副本「每 Boss 周边几只」**没有官服依据**（不是没查到，是不存在）。
+//     证据：/workspace/.tmp/20z/official/analysis.md、/workspace/.tmp/20z/tables/tables.md。
+//   · 客户端表：只有「怪种」和「秘境击杀目标数」，没有刷怪点/只数：
+//     MonsterData 的 Fb/S_Fb/Dmj_Fb/T_Fb/T_SyFb<resId> = 该图小怪种类；
+//     TuiJianGuaJiData 对 f 图只有 Boss 点（f1001 全表 4 行都是 Bs2001001..004），没有小怪行；
+//     MonsterPointData(17 行)/TuijianGuajiMonster(62 行) 对 f 图 0 行；
+//     FubenConfig.monsterCount 只有 23 张秘境（fmj*）有值（25~65），普通/英雄/团本全为 0。
+//   · 因此本模块的**依据分层**（每层都写进 COPY MOBS 日志，可核对）：
+//       ① table      ：秘境（fmj*）吃 FubenConfig.monsterCount（官方表值 = 整图小怪数/击杀目标）；
+//       ② table-twin ：与秘境**同 MapConfig.resId（同一张物理地图）**的普通/英雄本，吃该秘境的 monsterCount。
+//                      resId 相同即同一张场景（f1001 = S_f1001 = fmj1001，resId 2001，Boss 点官方坐标逐一相同），
+//                      秘境里站得下 30 只，普通本没理由退化到「每 Boss 1 只」；
+//       ③ inferred   ：没有同 resId 秘境的图（团本 T_f*/T_syf* 是 resId 5001+ 独立一族）以及其它副本，
+//                      取 ①② 的**每 Boss 平均密度**（由表实时算出，不是硬编码），再按 Boss 数取整。
+//     ②③ 的 tier 在日志里标出来，避免把推算值当成官方还原。
+//   · 刷新：副本内小怪 respawnSec = 0（一次性刷出、不复刷）。依据：官服抓包里**没有**副本小怪死亡→重刷样本；
+//     且秘境 S2C_806 的进度阈值就是 monsterCount（客户端 FubenView.onUpdateMiJingKillCOunt 拿 it2 比 monsterCount 染色），
+//     会复刷就随时可达、阈值失去意义 => 一次性。
 import { readFileSync } from 'node:fs';
-import { getMap } from './maps.ts';
+import { getMap, loadMaps } from './maps.ts';
 import { loadMonsters } from './monsters.ts';
 
 const SEP = String.fromCharCode(96);
 
-/** 地图 id → MonsterData 里该副本小怪 id 的前缀（与官方同族：普通/英雄/秘境/团本/深渊团本）。 */
+/** 地图 id 到 MonsterData 里该副本小怪 id 的前缀（与官方同族：普通/英雄/秘境/团本/深渊团本）。 */
 export function dungeonMobPrefix(mapId: string): string {
   const id = String(mapId ?? '');
   if (/^S_f/i.test(id)) return 'S_Fb';
@@ -26,35 +39,40 @@ export function dungeonMobPrefix(mapId: string): string {
 }
 
 /** FubenConfig 单图配置（只取本模块要用的两列；缺表/缺行返回 null）。 */
-let fubenRows: Map<string, { monsterCount: number }> | null = null;
-function fubenRow(mapId: string): { monsterCount: number } | null {
-  if (!fubenRows) {
-    fubenRows = new Map();
-    try {
-      const raw = readFileSync(new URL('../../data/config/FubenConfig.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-      const lines = raw.split('\n');
-      const head = (lines[0] ?? '').split(SEP);
-      const iId = head.indexOf('id');
-      const iCnt = head.indexOf('monsterCount');
-      for (let i = 2; i < lines.length; i++) {
-        const c = lines[i].split(SEP);
-        const id = String(c[iId] ?? '').trim();
-        if (!id) continue;
-        fubenRows.set(id, { monsterCount: iCnt >= 0 ? (Number(c[iCnt]) || 0) : 0 });
-      }
-    } catch { /* 缺表时空表 */ }
-  }
-  return fubenRows.get(String(mapId)) ?? null;
+interface FubenRow { monsterCount: number; bossCount: number }
+let fubenRows: Map<string, FubenRow> | null = null;
+function fubenRowsAll(): Map<string, FubenRow> {
+  if (fubenRows) return fubenRows;
+  fubenRows = new Map();
+  try {
+    const raw = readFileSync(new URL('../../data/config/FubenConfig.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const lines = raw.split('\n');
+    const head = (lines[0] ?? '').split(SEP);
+    const iId = head.indexOf('id');
+    const iCnt = head.indexOf('monsterCount');
+    const iBoss = head.indexOf('boss');
+    for (let i = 2; i < lines.length; i++) {
+      const c = lines[i].split(SEP);
+      const id = String(c[iId] ?? '').trim();
+      if (!id) continue;
+      const bossN = String(c[iBoss] ?? '').split(';').filter((g) => g.trim()).length;
+      fubenRows.set(id, { monsterCount: iCnt >= 0 ? (Number(c[iCnt]) || 0) : 0, bossCount: bossN });
+    }
+  } catch { /* 缺表时空表 */ }
+  return fubenRows;
+}
+function fubenRow(mapId: string): FubenRow | null {
+  return fubenRowsAll().get(String(mapId)) ?? null;
 }
 
 export interface DungeonMobEntry { tId: string; name: string }
 
-/** 官方怪组：`<prefix><MapConfig.resId>` 开头的 MonsterData 行（表内顺序，去重保持稳定）。 */
+/** 官方怪组：以 <prefix><MapConfig.resId> 开头的 MonsterData 行（表内顺序，去重保持稳定）。 */
 export function dungeonMobRoster(mapId: string): DungeonMobEntry[] {
   const prefix = dungeonMobPrefix(mapId);
   const resId = Number(getMap(String(mapId))?.resId ?? 0);
   if (!prefix || !resId) return [];
-  const re = new RegExp('^' + prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + resId + '\\d+$');
+  const re = new RegExp('^' + prefix + resId + '\\d+$');
   const out: DungeonMobEntry[] = [];
   for (const m of loadMonsters().values()) {
     if (!re.test(m.id)) continue;
@@ -63,46 +81,192 @@ export function dungeonMobRoster(mapId: string): DungeonMobEntry[] {
   return out;
 }
 
-/** 该副本应刷的小怪只数：秘境/团本吃官方 monsterCount（有值才算），其余 = 官方怪组条目数（每类 1 只）。 */
-export function dungeonMobCount(mapId: string, rosterSize: number): number {
-  const row = fubenRow(String(mapId));
-  const official = Number(row?.monsterCount ?? 0) || 0;
-  if (official > 0 && rosterSize > 0) return official;
-  return rosterSize;
+/** 依据层级：table=本图官方 monsterCount；table-twin=同 resId 秘境的官方 monsterCount；inferred=表推导密度平均值。 */
+export type DungeonMobTier = 'table' | 'table-twin' | 'inferred';
+
+export interface DungeonMobBasis {
+  mapId: string;
+  tier: DungeonMobTier;
+  /** 依据出处（写进日志/报告，可逐条核对） */
+  source: string;
+  /** 官方怪组条目数（怪种数） */
+  roster: number;
+  bossCount: number;
+  /** 该图应刷小怪总只数 */
+  total: number;
+  /** 每个 Boss 的小怪数（按 Boss 点顺序；合计 = total） */
+  perBoss: number[];
+  /** 门禁用：最低的每 Boss 只数 */
+  minPerBoss: number;
+}
+
+/** 同 resId 的秘境行（resId -> {mapId, monsterCount}）；同图 = 同一张物理场景。 */
+let twinCache: Map<number, { mapId: string; monsterCount: number }> | null = null;
+function twinByRes(resId: number): { mapId: string; monsterCount: number } | null {
+  if (!twinCache) {
+    twinCache = new Map();
+    for (const m of loadMaps().values()) {
+      if (!/^fmj/i.test(m.id)) continue;
+      const row = fubenRow(m.id);
+      if (!row || !(row.monsterCount > 0)) continue;
+      // 同 resId 多张秘境时留 monsterCount 最大的（更接近整图容量）
+      const prev = twinCache.get(m.resId);
+      if (!prev || row.monsterCount > prev.monsterCount) twinCache.set(m.resId, { mapId: m.id, monsterCount: row.monsterCount });
+    }
+  }
+  return twinCache.get(Number(resId)) ?? null;
+}
+
+/** ①② 的每 Boss 平均密度（由表实时算出，供 ③ 兜底用）。 */
+let meanDensityCache: number | null = null;
+export function dungeonMobMeanDensity(): number {
+  if (meanDensityCache !== null) return meanDensityCache;
+  let sum = 0;
+  let n = 0;
+  try {
+    for (const m of loadMaps().values()) {
+      if (!/^fmj/i.test(m.id)) continue;
+      const row = fubenRow(m.id);
+      if (!row || !(row.monsterCount > 0) || !(row.bossCount > 0)) continue;
+      sum += row.monsterCount / row.bossCount;
+      n++;
+    }
+  } catch { /* 缺表 */ }
+  meanDensityCache = n ? Math.round((sum / n) * 100) / 100 : 7;
+  return meanDensityCache;
+}
+
+/** 把 total 只小怪按 Boss 数均分（余数从前面的 Boss 起各 +1）。 */
+function share(total: number, bossCount: number): number[] {
+  const n = Math.max(1, Math.floor(bossCount) || 1);
+  const t = Math.max(0, Math.floor(total) || 0);
+  const base = Math.floor(t / n);
+  const rem = t - base * n;
+  return Array.from({ length: n }, (_, i) => base + (i < rem ? 1 : 0));
+}
+
+/**
+ * 该图小怪密度的依据（详见文件头三层）。
+ * bossCount = 实际 Boss 点位数（官方点位优先），rosterSize = 官方怪组条目数。
+ */
+export function dungeonMobBasis(mapId: string, bossCount: number, rosterSize: number): DungeonMobBasis {
+  const id = String(mapId);
+  const bosses = Math.max(1, Math.floor(bossCount) || 1);
+  const roster = Math.max(0, Math.floor(rosterSize) || 0);
+  if (roster === 0) {
+    return { mapId: id, tier: 'inferred', source: 'MonsterData 无该图怪组', roster: 0, bossCount: bosses, total: 0, perBoss: new Array(bosses).fill(0), minPerBoss: 0 };
+  }
+  const row = fubenRow(id);
+  const own = Number(row?.monsterCount ?? 0) || 0;
+  let total = 0;
+  let tier: DungeonMobTier = 'inferred';
+  let source = '';
+  if (own > 0) {
+    total = own;
+    tier = 'table';
+    source = 'FubenConfig.monsterCount=' + own;
+  } else {
+    const twin = twinByRes(Number(getMap(id)?.resId ?? 0));
+    if (twin && twin.monsterCount > 0) {
+      total = twin.monsterCount;
+      tier = 'table-twin';
+      source = 'FubenConfig[' + twin.mapId + '].monsterCount=' + twin.monsterCount + '（同 resId=' + Number(getMap(id)?.resId ?? 0) + '）';
+    } else {
+      const mean = dungeonMobMeanDensity();
+      total = Math.round(mean * bosses);
+      tier = 'inferred';
+      source = '秘境平均密度 ' + mean + ' 只/Boss（' + bosses + ' Boss）';
+    }
+  }
+  // 怪种不能丢：总量至少要覆盖官方怪组每一种（否则表里的怪种永远不出现）
+  if (total < roster) total = roster;
+  const perBoss = share(total, bosses);
+  return { mapId: id, tier, source, roster, bossCount: bosses, total, perBoss, minPerBoss: Math.min(...perBoss) };
 }
 
 export interface DungeonMobPoint { tId: string; x: number; y: number; respawnSec: number }
 
+/** 一个 Boss 的点位与它周围的小怪（门禁按组核对「每个 boss 周边 >= 依据值」）。 */
+export interface DungeonMobGroup { boss: { x: number; y: number }; mobs: DungeonMobPoint[] }
+export interface DungeonMobPlan { basis: DungeonMobBasis; groups: DungeonMobGroup[]; points: DungeonMobPoint[] }
+
+/** 入口净空（格）：先按 8 试（20A 的红线口径），再退 6 / 4，保证不掉怪。 */
+const ENTRANCE_CLEARANCE = [8, 6, 4];
+
 /**
- * 在 Boss 官方点位周围铺小怪（Boss 点是 TuiJianGuaJiData 的官方坐标，必然是可达落点）。
- * 规则（本地设计值）：第 i 只挂到第 i%anchors.length 个 Boss，半径 3~5 格、角度按黄金角散开；
- * 与入口 < 3 格的落点右移 2 格避让（与 SPAWN_CLEARANCE 同量级）。
+ * 在 Boss 官方点位周围「成群」铺小怪（依据见 dungeonMobBasis）。
+ * 规则：
+ *   · 每个 Boss 分到 basis.perBoss[i] 只，绕自身按等角距（黄金角偏移避免同相位）铺在 3~5 格外环；
+ *   · 同一格只允许一只、且不压在 Boss 点位上（Boss 格自己先占；20B 的历史毛病）；
+ *   · 离入口先按 8 格净空，放不下再退 6/4（20A 的「入口秒杀」历史毛病）。
  */
+export function dungeonMobPlan(
+  mapId: string,
+  anchors: ReadonlyArray<{ x: number; y: number }>,
+  entrance: { x: number; y: number },
+): DungeonMobPlan {
+  const roster = dungeonMobRoster(mapId);
+  const pts = anchors.filter((a) => Number.isFinite(Number(a.x)) && Number.isFinite(Number(a.y)));
+  const basis = dungeonMobBasis(mapId, pts.length, roster.length);
+  const groups: DungeonMobGroup[] = [];
+  const points: DungeonMobPoint[] = [];
+  if (!roster.length || !pts.length) return { basis, groups, points };
+
+  const used = new Set<string>();
+  for (const a of pts) used.add(Math.round(Number(a.x)) + ',' + Math.round(Number(a.y)));
+  const ex = Number(entrance.x) || 0;
+  const ey = Number(entrance.y) || 0;
+  let seq = 0;
+  for (let b = 0; b < pts.length; b++) {
+    const bx = Math.round(Number(pts[b].x));
+    const by = Math.round(Number(pts[b].y));
+    const want = basis.perBoss[b] ?? 0;
+    const group: DungeonMobGroup = { boss: { x: bx, y: by }, mobs: [] };
+    for (let k = 0; k < want; k++) {
+      const baseAng = (k / Math.max(1, want)) * Math.PI * 2 + b * 0.618;
+      let placed: { x: number; y: number } | null = null;
+      for (const clearance of ENTRANCE_CLEARANCE) {
+        for (let t = 0; t < 24; t++) {
+          const ang = baseAng + t * (Math.PI / 12);
+          const rad = 3 + ((k + t) % 3);
+          const px = Math.round(bx + Math.cos(ang) * rad);
+          const py = Math.round(by + Math.sin(ang) * rad);
+          const key = px + ',' + py;
+          if (used.has(key)) continue;
+          if (Math.hypot(px - ex, py - ey) < clearance) continue;
+          placed = { x: px, y: py };
+          break;
+        }
+        if (placed) break;
+      }
+      if (!placed) continue;
+      used.add(placed.x + ',' + placed.y);
+      const pt: DungeonMobPoint = { tId: roster[seq % roster.length].tId, x: placed.x, y: placed.y, respawnSec: 0 };
+      seq++;
+      group.mobs.push(pt);
+      points.push(pt);
+    }
+    groups.push(group);
+  }
+  return { basis, groups, points };
+}
+
+/** 兼容旧调用：铺点结果（扁平）。 */
 export function dungeonMobPoints(
   mapId: string,
   anchors: ReadonlyArray<{ x: number; y: number }>,
   entrance: { x: number; y: number },
 ): DungeonMobPoint[] {
-  const roster = dungeonMobRoster(mapId);
-  if (!roster.length) return [];
-  const count = dungeonMobCount(mapId, roster.length);
-  const pts = anchors.filter((a) => Number.isFinite(Number(a.x)) && Number.isFinite(Number(a.y)));
-  if (!pts.length) return [];
-  const used = new Set<string>();
-  const ex = Number(entrance.x) || 0;
-  const ey = Number(entrance.y) || 0;
-  const out: DungeonMobPoint[] = [];
-  for (let i = 0; i < count; i++) {
-    const a = pts[i % pts.length];
-    const ring = Math.floor(i / pts.length);
-    const ang = ((i * 137.508) % 360) * Math.PI / 180;
-    const rad = 3 + (ring % 3);
-    let x = Math.round(Number(a.x) + Math.cos(ang) * rad);
-    const y = Math.round(Number(a.y) + Math.sin(ang) * rad);
-    let guard = 0;
-    while (guard++ < 12 && (used.has(x + ',' + y) || Math.hypot(x - ex, y - ey) < 3)) x += 2;
-    used.add(x + ',' + y);
-    out.push({ tId: roster[i % roster.length].tId, x, y, respawnSec: 0 });
-  }
-  return out;
+  return dungeonMobPlan(mapId, anchors, entrance).points;
+}
+
+/** 该副本应刷的小怪总只数（依据口径见文件头；rosterSize 只用于「怪种不能丢」的下限）。 */
+export function dungeonMobCount(mapId: string, rosterSize: number): number {
+  const row = fubenRow(String(mapId));
+  const own = Number(row?.monsterCount ?? 0) || 0;
+  if (own > 0 && rosterSize > 0) return own;
+  if (rosterSize <= 0) return 0;
+  const twin = twinByRes(Number(getMap(String(mapId))?.resId ?? 0));
+  if (twin) return Math.max(rosterSize, twin.monsterCount);
+  return Math.max(rosterSize, Math.round(dungeonMobMeanDensity() * Math.max(1, Number(row?.bossCount ?? 0) || 1)));
 }

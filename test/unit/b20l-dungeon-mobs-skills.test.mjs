@@ -38,11 +38,16 @@ if (!HAS_DATA) {
     assert.equal(dungeonMobRoster('m1001').length, 0, '野外图不得按副本怪组刷');
   });
 
-  test('b20l :: 只数口径（秘境吃官方 monsterCount，普通/英雄=怪组条数）', () => {
-    assert.equal(dungeonMobCount('f1001', 7), 7);
-    assert.equal(dungeonMobCount('S_f1003', 14), 14);
+  // r398 Batch 20Z：口径变更（坏样本替换）。20L 把「怪组条目数」当整图只数 ⇒ f1002 8 Boss 各 1 只（用户 18:36 真机）。
+  //   现在的口径：秘境吃官方 monsterCount；与秘境同 resId（同一张物理地图）的普通/英雄本吃该秘境表值；
+  //   其余（团本等）取表推导的每 Boss 平均密度。详见 core/dungeon-mobs.ts 文件头与 b20z 门禁。
+  test('b20l :: 只数口径（秘境吃官方 monsterCount，同 resId 普通/英雄本吃该秘境表值）', () => {
+    assert.equal(dungeonMobCount('f1001', 7), 30, 'f1001 与 fmj1001 同 resId=2001 ⇒ 吃 30');
+    assert.equal(dungeonMobCount('S_f1003', 14), 40, 'S_f1003 与 fmj1003 同 resId=2003 ⇒ 吃 40');
     assert.equal(dungeonMobCount('fmj1001', 7), 30, 'FubenConfig.monsterCount=30（官方）');
     assert.equal(dungeonMobCount('fmj1002', 8), 35);
+    assert.ok(dungeonMobCount('T_f1001', 6) >= 20, '团本无同 resId 秘境 ⇒ 表推导密度（>= 20 只）');
+    assert.equal(dungeonMobCount('m1001', 0), 0, '野外图不接副本口径');
   });
 
   test('b20l :: 点位铺在 Boss 官方点周围、互不重叠且离入口 >= 3 格', () => {

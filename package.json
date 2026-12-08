@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node server/src/index.ts",
-    "gate:static": "node tools/check-strip-types.mjs && node tools/check-modules-wiring.mjs && node tools/check-refactor-map.mjs && node tools/check-negcode-empty.mjs && node tools/check-proto-compat-full.mjs && node tools/check-proto-adapter.mjs && node tools/check-unresolved-symbols.mjs && node tools/check-answer-uuid.mjs && node tools/check-nonnormal-spawn.mjs && node tools/check-quest-progress-display.mjs && node tools/check-signin-daily.mjs && node tools/check-b20r-deduct.mjs && node tools/check-fame-attrs.mjs && node tools/check-b20s-pay-gate.mjs && node tools/check-claim-payouts.mjs && node tools/check-talent-attrs.mjs && node tools/check-b20u-deduct.mjs",
+    "gate:static": "node tools/check-strip-types.mjs && node tools/check-modules-wiring.mjs && node tools/check-refactor-map.mjs && node tools/check-negcode-empty.mjs && node tools/check-proto-compat-full.mjs && node tools/check-proto-adapter.mjs && node tools/check-unresolved-symbols.mjs && node tools/check-answer-uuid.mjs && node tools/check-nonnormal-spawn.mjs && node tools/check-quest-progress-display.mjs && node tools/check-signin-daily.mjs && node tools/check-b20r-deduct.mjs && node tools/check-fame-attrs.mjs && node tools/check-b20s-pay-gate.mjs && node tools/check-claim-payouts.mjs && node tools/check-talent-attrs.mjs && node tools/check-b20u-deduct.mjs && node tools/check-b20z-dungeon-mobs.mjs",
     "test": "node --test \"test/**/*.test.mjs\"",
     "loops": "node tools/loops/run.mjs"
   },
