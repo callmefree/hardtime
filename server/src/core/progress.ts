@@ -8,6 +8,9 @@
 import type { PlayerRecord } from './store.ts';
 import { talentPointsTotal } from '../modules/skill_talent/talent.ts';
 import { getEquip } from '../modules/shared/equip/equips.ts';
+// 20T：名望属性（冒险团同服共享 + 英雄角色级）与强化阶奖励
+import { fameAttrOf, fameHpOf, fameActive, type FameAttr } from './bonus.ts';
+import { strenAllBonus } from '../modules/shared/equip/strengthen.ts';
 
 /** 升到下一级需要的经验。 */
 export function maxExpOf(lv: number): number {
@@ -115,9 +118,12 @@ export function equipHpOf(p: PlayerRecord): number {
   return hp;
 }
 
-/** 总血上限 = 成长基础（62·lv+114）+ 装备 hpVal。 */
+/** 总血上限 = 成长基础（62·lv+114）+ 装备 hpVal + 强化 hpVal/耐力 + 名望耐力/生命加成。 */
 export function maxHpOf(p: PlayerRecord): number {
-  return statsOf(p.lv).maxHp + equipHpOf(p);
+  const use = Number((p as { equipUse?: number }).equipUse);
+  const sb = strenAllBonus(p.strengLvs, use === 2 || use === 3 ? [use] : [2, 3]);
+  const raw = statsOf(p.lv).maxHp + equipHpOf(p) + sb.hp + sb.naiLi * 5;
+  return raw + fameHpOf(p, raw);
 }
 
 export interface ExpResult {
@@ -129,6 +135,8 @@ export interface ExpResult {
   maxExp: number;
   maxHp: number;
   maxMp: number;
+  /** 20T：本次重算时的名望加成快照（attrsOf 据此下发 net 5/13/14/16/17）。 */
+  fame?: FameAttr;
 }
 
 /** 加经验并处理连续升级。返回升级后的状态，调用方负责发属性变更。 */
@@ -148,9 +156,13 @@ export function applyExp(p: PlayerRecord, gain: number): ExpResult {
   // 400/200 —— 官方成长曲线缺样本（只有 lv16/17 两点），不拿单点去猜公式；改用 GM setstat 在**回放/测试**
   // 里把上限钉到官服真值，产品公式保持不动（未调用该 GM 时行为完全不变）。
   const ov = (p as { statOverride?: { maxHp?: number; maxMp?: number } }).statOverride;
-  const maxHp = Number(ov?.maxHp) > 0 ? Number(ov?.maxHp) : s.maxHp + equipHpOf(p);
+  // 20T：强化（逐级 + 全身阶）与名望都计入血上限；statOverride（回放 GM setstat）仍然钉死总值。
+  const use = Number((p as { equipUse?: number }).equipUse);
+  const sb = strenAllBonus(p.strengLvs, use === 2 || use === 3 ? [use] : [2, 3]);
+  const rawHp = s.maxHp + equipHpOf(p) + sb.hp + sb.naiLi * 5;
+  const maxHp = Number(ov?.maxHp) > 0 ? Number(ov?.maxHp) : rawHp + fameHpOf(p, rawHp);
   const maxMp = Number(ov?.maxMp) > 0 ? Number(ov?.maxMp) : s.maxMp;
-  return { leveled, gained, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp, maxMp };
+  return { leveled, gained, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp, maxMp, fame: fameAttrOf(p) };
 }
 
 /** 升级后把新的血蓝上限同步进 ctx **与存档**（所有升级路径必须走这里）。
@@ -210,10 +222,19 @@ export function attrsOf(r: ExpResult, extra: { hp?: number; mp?: number; money?:
     a.push({ key: 24, value: String(r.maxHp) } as never); // net_currHp
     a.push({ key: 25, value: String(r.maxMp) } as never); // net_currMp
   }
-  // 装备强化的加成：net_attackStren(16) / net_magicStren(17)
+  // 20T：名望属性（耐力/命中/闪躲）。名望为 0 时不新增键 ⇒ 旧档/回放帧逐字不变。
+  const fam = r.fame;
+  if (fam && fameActive(fam)) {
+    a.push({ key: 5, value: String(199 + fam.naiLi) } as never);        // net_naiLi
+    a.push({ key: 13, value: String(fam.mingZhong / 100) } as never);   // net_mingZhong
+    a.push({ key: 14, value: String(fam.shanDuo / 100) } as never);     // net_shanDuo
+  }
+  // 装备强化的加成：net_attackStren(16) / net_magicStren(17)（名望攻击强度并入同一键）
   if (extra.stren) {
-    a.push({ key: 16, value: String(extra.stren.atk) } as never);
-    a.push({ key: 17, value: String(extra.stren.mag) } as never);
+    const fAtk = fam && fameActive(fam) ? fam.attackStren : 0;
+    const fMag = fam && fameActive(fam) ? fam.magicStren : 0;
+    a.push({ key: 16, value: String(extra.stren.atk + fAtk) } as never);
+    a.push({ key: 17, value: String(extra.stren.mag + fMag) } as never);
   }
   // 其它子系统的加成
   if (extra.extraAttrs) for (const kv of extra.extraAttrs) a.push({ key: kv.key, value: kv.value } as never);

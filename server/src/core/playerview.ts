@@ -8,6 +8,8 @@
 //   （OtherRoleEquipInfoUI 用 currEquipUse/weidu 在 equipList 与 cpEquipList 之间切换）。
 // 其余字段按「有值就发、没有就 0」补齐，避免客户端解引用 undefined。
 import { attrsOf, equipHpOf, maxExpOf, statsOf } from './progress.ts';
+import { fameAttrOf, fameHpOf } from './bonus.ts';
+import { strenAllBonus } from '../modules/shared/equip/strengthen.ts';
 import { getEquip } from '../modules/shared/equip/equips.ts';
 import { fgDefaultForge, fgScoreOf } from '../modules/blacksmith/forge.ts';
 import { P } from './proto-adapter.ts';
@@ -269,7 +271,11 @@ export function skillListOf(p: PlayerRecord) {
 function expViewOf(p: PlayerRecord) {
   const s = statsOf(p.lv);
   // r358 Batch 15C：他人视角的血上限同样要含装备 hpVal（与 applyExp 后的净 maxHp 一致）。
-  return { leveled: false, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp: s.maxHp + equipHpOf(p), maxMp: s.maxMp };
+  // 20T：再叠加强化（逐级+全身阶）与名望耐力/生命加成，避免看别人时上限偏小。
+  const use = Number((p as { equipUse?: number }).equipUse);
+  const sb = strenAllBonus(p.strengLvs, use === 2 || use === 3 ? [use] : [2, 3]);
+  const raw = s.maxHp + equipHpOf(p) + sb.hp + sb.naiLi * 5;
+  return { leveled: false, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp: raw + fameHpOf(p, raw), maxMp: s.maxMp, fame: fameAttrOf(p) };
 }
 
 /**

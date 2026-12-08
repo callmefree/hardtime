@@ -194,6 +194,49 @@ export function strenBonus(levels: Record<string, number> | undefined, weiduFilt
   return { atk: b.atk, mag: b.mag };
 }
 
+/** 20T：全身强化阶奖励（StrenTaoZhuangData / HeroStrenTaoZhuangData 的 magics/magicsPars）。
+ *
+ * 此前 `loadTao()` 把 magics/magicsPars 解析进 StrenTaoZhuangRow 后**无人读取**，
+ * 注释写死「面板展示用，本轮不进战斗」⇒ 全身强化阶的属性加成从来没生效。
+ * 阶口径沿用 suitLvOf 的保守判定（16 部位最低等级达标的最高阶）。
+ * inferred：官服没有「阶奖励是否叠加/只取最高阶」的样本，按只取当前最高阶实现。 */
+export function strenTaoBonus(levels: Record<string, number> | undefined, weiduFilter?: number[]): StrenBonus {
+  const out: StrenBonus = { atk: 0, mag: 0, def: 0, hp: 0, naiLi: 0, byName: {} };
+  const wand = weiduFilter && weiduFilter.length ? weiduFilter : [2, 3];
+  for (const weidu of wand) {
+    const sl = suitLvOf(levels, weidu);
+    if (sl <= 0) continue;
+    const row = taoZhuangRows(weidu).find((r) => r.suitLv === sl);
+    if (!row) continue;
+    for (let i = 0; i < row.magics.length; i++) {
+      const name = row.magics[i] ?? '';
+      const v = row.magicsPars[i] ?? 0;
+      if (!name || !v) continue;
+      out.byName[name] = (out.byName[name] ?? 0) + v;
+    }
+  }
+  out.atk = out.byName.attackStrenVal ?? 0;
+  out.mag = out.byName.magicStrenVal ?? 0;
+  out.def = out.byName.defenseVal ?? 0;
+  out.hp = out.byName.hpVal ?? 0;
+  out.naiLi = out.byName.naiLiVal ?? 0;
+  return out;
+}
+
+/** 20T：逐级强化 + 全身阶奖励的合并值（战斗/血上限统一入口）。 */
+export function strenAllBonus(levels: Record<string, number> | undefined, weiduFilter?: number[]): StrenBonus {
+  const a = strenBonusSplit(levels, weiduFilter);
+  const b = strenTaoBonus(levels, weiduFilter);
+  const out: StrenBonus = { atk: a.atk, mag: a.mag, def: a.def, hp: a.hp, naiLi: a.naiLi, byName: { ...a.byName } };
+  for (const k of Object.keys(b.byName)) out.byName[k] = (out.byName[k] ?? 0) + b.byName[k];
+  out.atk = out.byName.attackStrenVal ?? 0;
+  out.mag = out.byName.magicStrenVal ?? 0;
+  out.def = out.byName.defenseVal ?? 0;
+  out.hp = out.byName.hpVal ?? 0;
+  out.naiLi = out.byName.naiLiVal ?? 0;
+  return out;
+}
+
 /* ------------------------------------------------- r322 Stage 1（D5）：一键强化的阶阈值 */
 
 export interface StrenTaoZhuangRow {

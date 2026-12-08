@@ -171,3 +171,46 @@ export function dgMingWangList(
   };
   return { mingwang: [hero('1', 0), hero('2', 1), self('1', 0), self('2', 1)] };
 }
+/** 20T：名望等级属性（冒险团 + 英雄）—— 供 core/bonus 的钩子与面板/战斗共用。
+ *
+ * 表口径：每行是该等级的总值（MaoXian/Hero 行 lv0 全 0；lv1 起按等级递增），
+ * 冒险团取 world.embassy()[ver]，英雄取 p.dashiguanHero[ver]，两者叠加。
+ * id 映射与 dgEmbassyId 一致：ver 0 → '1'（星辉城）/ ver 1 → '2'（沙特斯）。
+ * 数值换算见 core/bonus.ts 头注释（耐力 ×5 生命、hpRate 百分比、攻击强度进伤害）。
+ */
+export function dgFameAttrOf(
+  p: { verNum?: number; dashiguanHero?: Record<string, DgState> },
+  embassy: Record<string, DgState> | undefined,
+): { adventureLv: number; heroLv: number; naiLi: number; shanDuo: number; mingZhong: number; attackStren: number; magicStren: number; hpRate: number } {
+  const ver = intOf(p?.verNum, 0);
+  const id = ver === 1 ? '2' : '1';
+  const out = {
+    adventureLv: intOf(embassy?.[String(ver)]?.lv, 0),
+    heroLv: intOf(dgHeroStateOf(p, ver).lv, 0),
+    naiLi: 0, shanDuo: 0, mingZhong: 0, attackStren: 0, magicStren: 0, hpRate: 0,
+  };
+  const sources: Array<[string, number]> = [
+    ['MaoXianShengWangData', out.adventureLv],
+    ['HeroShengWangData', out.heroLv],
+  ];
+  for (const [tbl, lv] of sources) {
+    if (lv <= 0) continue;
+    const r = rows(tbl).find((row) => row[1] === id && intOf(row[2]) === lv);
+    if (!r) continue;
+    const names = String(r[4] ?? '').split(';').map((s) => s.trim()).filter(Boolean);
+    const pars = String(r[5] ?? '').split(';').map((x) => Number(x) || 0);
+    for (let i = 0; i < names.length; i++) {
+      const v = pars[i] ?? 0;
+      switch (names[i]) {
+        case 'naiLiVal': out.naiLi += v; break;
+        case 'shanDuoVal': out.shanDuo += v; break;
+        case 'mingZhongVal': out.mingZhong += v; break;
+        case 'attackStrenVal': out.attackStren += v; break;
+        case 'magicStrenVal': out.magicStren += v; break;
+        case 'hpRate': out.hpRate += v; break;
+        default: break;
+      }
+    }
+  }
+  return out;
+}

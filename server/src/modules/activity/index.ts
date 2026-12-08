@@ -138,6 +138,9 @@ import {
   wxActivitiesPayload,
 } from './platformactivities.ts';
 import { applyExp, attrsOf, setLevelUpHook } from '../../core/progress.ts';
+import { strenBonus } from '../shared/equip/strengthen.ts';
+import { combatAttrsOf } from '../shared/combat/combatstat.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 import { blankResp } from '../../core/proto.ts';
 import { P } from '../../core/proto-adapter.ts';
 import { qdClaim, qdInfoPayload } from './qiriqiandao.ts';
@@ -258,6 +261,7 @@ type ActivityDeps = Pick<ServerDeps,
   | 'countItem'
   | 'dailyPush'
   | 'enterMapAt'
+  | 'equipLvOf'
   | 'grantFwItem'
   | 'grantSignItems'
   | 'liveCtxs'
@@ -286,6 +290,7 @@ let consumeItems = null as unknown as ActivityDeps['consumeItems'];
 let countItem = null as unknown as ActivityDeps['countItem'];
 let dailyPush = null as unknown as ActivityDeps['dailyPush'];
 let enterMapAt = null as unknown as ActivityDeps['enterMapAt'];
+let equipLvOf = null as unknown as ActivityDeps['equipLvOf'];
 let grantFwItem = null as unknown as ActivityDeps['grantFwItem'];
 let grantSignItems = null as unknown as ActivityDeps['grantSignItems'];
 let liveCtxs = null as unknown as ActivityDeps['liveCtxs'];
@@ -371,6 +376,36 @@ function afExchangeBuyHandler(d: any, ctx: Ctx, uuid: number): void {
     + ' awards=' + r.awards.map((a) => a.tempId + 'x' + a.count).join(',') + ' used=' + r.used);
 }
 
+/** 20T：名望等级变化后重算并下发属性帧（面板与实战同源）。
+ *
+ * 为什么不能只发 481/483 回包：客户端面板的攻击/护甲/血上限读 S2C_11 的 1/2/3/18 与
+ * net_naiLi(5)/net_shanDuo(14)/net_attackStren(16)/net_magicStren(17)；名望升级只改服务端台账，
+ * 不补这一帧就会「升了级但属性没变」。ctx 血上限同步下调到新上限内，避免血条超界。
+ */
+function pushFameAttrs(ctx: Ctx, self: PlayerRecord, target: PlayerRecord): void {
+  const r = applyExp(target, 0);
+  if (target.id === self.id) {
+    const before = ctx.hp;
+    ctx.maxHp = r.maxHp;
+    ctx.hp = Math.max(0, Math.min(before, r.maxHp));
+    target.hp = ctx.hp;
+  }
+  const attrs = attrsOf(r, {
+    money: target.money,
+    gold: target.gold,
+    equipLv: equipLvOf(target),
+    stren: strenBonus(target.strengLvs),
+  });
+  attrs.push(...combatAttrsOf(target)); // net_minAttack(1)/net_defense(2)/net_maxAttack(3)
+  if (target.id === self.id) attrs.push({ key: 24, value: String(ctx.hp) });
+  pushAttrs(ctx, target.id, attrs);
+}
+
+/** 20T：在线玩家连接（483 帮别人升名望时，要把属性帧推给被升级者本人）。 */
+function ctxOfPlayer(id: string): Ctx | null {
+  for (const c of liveCtxs) if (c.player && c.player.id === id) return c;
+  return null;
+}
 const handlers: Record<number, Handler> = {
   663: (d, ctx, uuid) => {
     const p = ctx.player;
@@ -1689,6 +1724,8 @@ const handlers: Record<number, Handler> = {
     }
     if (ok) world.save();
     ctx.send(481, dgReturn(p, st, d), ok ? 0 : -1, uuid);
+    // 20T：升级（type=1）改等级 ⇒ 属性重算下发；捐献（type=0）不动等级，不推。
+    if (ok && type !== 0) pushFameAttrs(ctx, p, p);
     ctx.log('DASHIGUAN 481 type=' + type + ' id=' + id + ' ok=' + (ok ? 1 : 0) + (reason ? ' reason=' + reason : '')
       + ' lv=' + st.lv + ' domate=' + st.domate);
   },
@@ -1733,6 +1770,11 @@ const handlers: Record<number, Handler> = {
     if (ok) world.save();
     // 483 回包的 playerId 必须是被升级者：客户端 dealMsg_483 → setDashiGuanLv(e, 3) 按它找 daShiGuanMap 行。
     ctx.send(483, dgReturn(target, st, { ...(d ?? {}), playerId: String(target.id) }), ok ? 0 : -1, uuid);
+    // 20T：英雄名望升级同样改属性（升级者可能不是本人，推给被升级者的在线连接）。
+    if (ok && type !== 0) {
+      const tctx = target.id === p.id ? ctx : ctxOfPlayer(target.id);
+      if (tctx && tctx.player) pushFameAttrs(tctx, tctx.player, target);
+    }
     ctx.log('DASHIGUAN 483 type=' + type + ' id=' + id + ' playerId=' + target.id + ' ok=' + (ok ? 1 : 0)
       + (reason ? ' reason=' + reason : '') + ' lv=' + st.lv + ' domate=' + st.domate);
   },
@@ -2161,6 +2203,7 @@ export function registerActivity(deps: ActivityDeps): void {
   countItem = deps.countItem;
   dailyPush = deps.dailyPush;
   enterMapAt = deps.enterMapAt;
+  equipLvOf = deps.equipLvOf;
   grantFwItem = deps.grantFwItem;
   grantSignItems = deps.grantSignItems;
   liveCtxs = deps.liveCtxs;

@@ -128,6 +128,8 @@ import { getItem, healOf, buffHealOf } from './core/items.ts';
 import { costOf, MAX_STREN_LV, STREN_PARTS, strenBonus, strenBonusSplit, suitLvOf, nextSuitThreshold } from './modules/shared/equip/strengthen.ts';
 // 第 267 轮：装备参与攻防 + 面板 net_minAttack/net_maxAttack/net_defense
 import { combatAttrsOf, combatStatsOf, fullCombatAttrsOf, mitigate, rollPlayerAttack } from './modules/shared/combat/combatstat.ts';
+import { setFameAttrHook } from './core/bonus.ts';
+import { dgFameAttrOf } from './modules/activity/dashiguan.ts';
 import { getMount, loadMaJiuLv } from './modules/shared/mount/mounts.ts';
 import { hcCheck, hcCostIds, hcCurrencyField, hcMaxCount, hcSpend } from './modules/shop/hecheng.ts';
 import { mountActivate, mountInfoPayload, mountSetRiding, mountUpgrade } from './modules/shared/mount/mountride.ts';
@@ -654,6 +656,9 @@ function dailyPush(ctx: Ctx, key: string): number {
 }
 
 const world = new World(WORLDFILE);
+// 20T：名望属性钩子（core/bonus 不 import 模块；这里绑定同服共享台账 world.embassy）。
+// 冒险团名望同服共享 + 英雄名望角色级 ⇒ 登录/升级/捐献都按当前台账实时重算，不需要另存快照。
+setFameAttrHook((p) => dgFameAttrOf(p, world.embassy()));
 /** 第 189 轮 Batch-B1：C2S_89（无 req 类型）从原始帧捞出的 uuid 列表，供 89 handler 消费。 */
 let lastRawIds: string[] = [];
 // 第 71 轮：把各玩家存档里各自一份的 guild 对象收敛到进程内唯一 canon 引用，
