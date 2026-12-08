@@ -76,7 +76,11 @@ const PID = base.id;
 const pool = bagOf(base, 4).concat(bagOf(base, 0)).filter((it) => /^[EF]/.test(String(it.tempId)));
 ok('前提：角色至少 2 件可穿装备（bag4 优先，其次 bag0）', pool.length >= 2, 'pool=' + pool.length + ' tempIds=' + pool.slice(0, 4).map((x) => x.tempId).join(','));
 if (pool.length < 2) { console.log('EQUIP_SLOT FAIL（装备不足）'); process.exit(1); }
-const priorOccupant = (base.items ?? []).find((x) => x.bag === 2 && x.slot === 0) ?? null;
+// 21A：穿装备目标页取当前装备页（equipUse 或 wornEquipBag）。
+const targetBag = (Number(base.equipUse) === 2 || Number(base.equipUse) === 3)
+  ? Number(base.equipUse)
+  : (bagOf(base, 3).length > 0 || bagOf(base, 2).length === 0 ? 3 : 2);
+const priorOccupant = (base.items ?? []).find((x) => x.bag === targetBag && x.slot === 0) ?? null;
 
 const ws = new WebSocket('ws://' + HOST + ':' + PORT);
 const inbox = [];
@@ -135,10 +139,10 @@ await send(52, { uuid: e1.uuid, currIndexX: e1.bag ?? 4, currIndexY: e1.slot ?? 
 const f1 = await waitMsg(10);
 const d1 = f1 && f1.body && f1.body.length ? dec(10, f1.body) : null;
 ok('52 穿装备有 S2C_10 回帧', !!d1, f1 ? 'code=' + f1.code : 'no frame');
-let w = await waitWorld((snap) => { const q = findPlayer(snap, PID); const it = q && itemOf(q, e1.uuid); return !!it && (it.bag ?? -1) === 2; });
+let w = await waitWorld((snap) => { const q = findPlayer(snap, PID); const it = q && itemOf(q, e1.uuid); return !!it && (it.bag ?? -1) === targetBag; });
 let p = findPlayer(w, PID);
 const s1 = itemOf(p, e1.uuid);
-ok('存档：穿上后 bag=2 slot=0', !!s1 && (s1.bag ?? -1) === 2 && s1.slot === 0, s1 ? 'bag=' + s1.bag + ' slot=' + s1.slot : 'missing');
+ok('存档：穿上后 bag=' + targetBag + ' slot=0', !!s1 && (s1.bag ?? -1) === targetBag && s1.slot === 0, s1 ? 'bag=' + s1.bag + ' slot=' + s1.slot : 'missing');
 const a1 = moveOf(d1, e1.uuid);
 ok('帧位移条目含被穿的装备（upt/add 皆可，20I 起是 uptList）', !!a1, d1 ? JSON.stringify({ upt: (d1.uptList || []).map((x) => [x.uuid, x.currIndexX, x.currIndexY, x.tarIndexX, x.tarIndexY]), add: (d1.addList || []).map((x) => [x.uuid, x.currIndexX, x.currIndexY]) }) : 'no frame');
 ok('帧到达坐标 == 存档坐标（穿戴）', atSaved(a1, s1), a1 ? 'frame=' + a1.bag + '#' + a1.slot + ' save=' + (s1 && s1.bag) + '#' + (s1 && s1.slot) : 'no entry');
@@ -158,17 +162,17 @@ await send(52, { uuid: e2.uuid, currIndexX: e2.bag ?? 4, currIndexY: e2.slot ?? 
 const f2 = await waitMsg(10);
 const d2 = f2 && f2.body && f2.body.length ? dec(10, f2.body) : null;
 ok('52 换装（目标格已占用）有 S2C_10 回帧', !!d2, f2 ? 'code=' + f2.code : 'no frame');
-w = await waitWorld((snap) => { const q = findPlayer(snap, PID); const it = q && itemOf(q, e2.uuid); return !!it && (it.bag ?? -1) === 2; });
+w = await waitWorld((snap) => { const q = findPlayer(snap, PID); const it = q && itemOf(q, e2.uuid); return !!it && (it.bag ?? -1) === targetBag; });
 p = findPlayer(w, PID);
 const s2 = itemOf(p, e2.uuid);
 const occ2 = itemOf(p, e1.uuid);
-ok('存档：新装备占住 (2,0)', !!s2 && (s2.bag ?? -1) === 2 && s2.slot === 0, s2 ? 'bag=' + s2.bag + ' slot=' + s2.slot : 'missing');
+ok('存档：新装备占住 (' + targetBag + ',0)', !!s2 && (s2.bag ?? -1) === targetBag && s2.slot === 0, s2 ? 'bag=' + s2.bag + ' slot=' + s2.slot : 'missing');
 ok('存档：换下的装备进装备包（bag=4 且 slot >= 0）', !!occ2 && (occ2.bag ?? -1) === 4 && Number.isInteger(occ2.slot) && occ2.slot >= 0, occ2 ? 'bag=' + occ2.bag + ' slot=' + occ2.slot : 'missing');
 const a2 = moveOf(d2, e2.uuid);
 const ao2 = moveOf(d2, e1.uuid);
 ok('帧：新装备到达坐标 == 存档坐标', atSaved(a2, s2), a2 ? 'frame=' + a2.bag + '#' + a2.slot : 'no entry');
 ok('帧：换下装备到达坐标 == 存档坐标（P0-2 回归点）', atSaved(ao2, occ2), ao2 ? 'frame=' + ao2.bag + '#' + ao2.slot + ' save=' + (occ2 && occ2.bag) + '#' + (occ2 && occ2.slot) : 'no entry');
-ok('帧：换下装备出发坐标 = 身上 (2,0)', !!ao2 && ao2.srcBag === 2 && ao2.srcSlot === 0, ao2 ? 'src=' + ao2.srcBag + '#' + ao2.srcSlot : 'no entry');
+ok('帧：换下装备出发坐标 = 身上 (' + targetBag + ',0)', !!ao2 && ao2.srcBag === targetBag && ao2.srcSlot === 0, ao2 ? 'src=' + ao2.srcBag + '#' + ao2.srcSlot : 'no entry');
 // 注意：换下装备的落点可以是「被穿装备让出来的源格」，这是合法的；真正的不变量是不得与其他装备包道具撞格。
 const collide = (p.items ?? []).filter((x) => x !== occ2 && (x.bag ?? 0) === 4 && x.slot === (occ2 && occ2.slot));
 ok('换下的装备没有和其他装备包道具撞格', !!occ2 && collide.length === 0, 'slot=' + (occ2 && occ2.slot) + ' collide=' + collide.length + ' before=' + JSON.stringify(beforeBag4.slice(0, 24)));
@@ -177,7 +181,7 @@ ok('装备包格号唯一（换装后）', bag4Unique(p), JSON.stringify(bagOf(p
 // ── 3) 脱装备（C2S_51）：必须落到 firstFreeSlot 且帧坐标一致 ────
 const expected = firstFreeSlot(bagOf(p, 4), 4);
 inbox.length = 0;
-await send(51, { uuid: e2.uuid, currIndexX: 2, currIndexY: 0 });
+await send(51, { uuid: e2.uuid, currIndexX: targetBag, currIndexY: 0 });
 const f3 = await waitMsg(10);
 const d3 = f3 && f3.body && f3.body.length ? dec(10, f3.body) : null;
 ok('51 脱装备有 S2C_10 回帧', !!d3, f3 ? 'code=' + f3.code : 'no frame');
@@ -188,7 +192,7 @@ ok('存档：脱下后进装备包', !!s3 && (s3.bag ?? -1) === 4, s3 ? 'bag=' +
 ok('存档：落点 = firstFreeSlot(装备包)（P0-1 回归点）', !!s3 && s3.slot === expected, 'got=' + (s3 && s3.slot) + ' want=' + expected);
 const a3 = moveOf(d3, e2.uuid);
 ok('帧：脱下到达坐标 == 存档坐标', atSaved(a3, s3), a3 ? 'frame=' + a3.bag + '#' + a3.slot : 'no entry');
-ok('帧：脱下出发坐标 == 原身上坐标 (2,0)', !!a3 && a3.srcBag === 2 && a3.srcSlot === 0, a3 ? 'src=' + a3.srcBag + '#' + a3.srcSlot : 'no entry');
+ok('帧：脱下出发坐标 == 原身上坐标 (' + targetBag + ',0)', !!a3 && a3.srcBag === targetBag && a3.srcSlot === 0, a3 ? 'src=' + a3.srcBag + '#' + a3.srcSlot : 'no entry');
 ok('装备包格号唯一（脱下后）', bag4Unique(p), JSON.stringify(bagOf(p, 4).map((x) => x.slot).slice(0, 24)));
 
 ws.close();
