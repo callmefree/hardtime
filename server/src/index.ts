@@ -189,6 +189,7 @@ import { adFinished, adPlayStatus, fishFinish, fishStart, guiNaFinish, guiNaStar
 import { adClaim, adRemaining, adRowsForLevel } from './modules/shared/activity/adlw.ts';
 import { guildMoTaLogPayload } from './modules/guild/guildmotamore.ts';
 import { glSceneOfMap } from './modules/guild/guildlong.ts';
+import { scaleGoldMoney, scaleGold } from './core/rates.ts';
 import {
   ultBossInfoPayload, ultBuffPayload, ultBuffRecordPayload, ultBuffUp, ultClaim, ultLeftMs,
   ultRankPayload, ultReady, ultRoomListPayload, ultSkillProgram,
@@ -958,13 +959,13 @@ function springGrantAwards(ctx: Ctx, list: Array<{ tempId: string; count: number
     if (n <= 0) continue;
     const k = sfGrantKind(a.tempId);
     if (k === 'exp') {
-      p.exp += n;
+      applyExp(p, n); // 21B：经验过上限闸门
       exp = true;
     } else if (k === 'money') {
-      p.money += n;
+      p.money += scaleGoldMoney(n);
       money = true;
     } else if (k === 'gold') {
-      p.gold += n;
+      p.gold += scaleGold(n);
       gold = true;
     } else if (k === 'huan') {
       p.huanCoin = (p.huanCoin ?? 0) + n;
@@ -1137,10 +1138,10 @@ function grantSignItems(ctx: Ctx, p: PlayerRecord, row: { items: [string, number
   let touched = false;
   for (const [tid, n] of row.items) {
     if (isVirtualItem(tid)) {
-      if (tid === '10010') p.exp += n;
-      else if (tid === '10003') { p.gold += n; touched = true; }
-      else if (tid === '10004') { p.gold += n; touched = true; }
-      else { p.money += n; touched = true; }
+      if (tid === '10010') applyExp(p, n); // 21B：经验过上限闸门
+      else if (tid === '10003') { p.gold += scaleGold(n); touched = true; }
+      else if (tid === '10004') { p.gold += scaleGold(n); touched = true; }
+      else { p.money += scaleGoldMoney(n); touched = true; }
     } else {
       addItemToBag(ctx, tid, n);
     }
@@ -1238,12 +1239,12 @@ function grantFwItem(ctx: Ctx, tempId: string, count: number): boolean {
   const n = Math.max(0, Math.floor(Number(count) || 0));
   if (!id || n <= 0) return false;
   if (id === '10002') {
-    p.money += n;
+    p.money += scaleGoldMoney(n);
     pushMoneyAll(ctx, p, 0);
     return true;
   }
   if (id === '10004') {
-    p.gold += n;
+    p.gold += scaleGold(n);
     pushGoldAll(ctx, p, 0);
     return true;
   }

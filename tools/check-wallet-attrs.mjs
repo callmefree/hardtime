@@ -259,8 +259,10 @@ if (sign732.one) {
   ck('静态：732 签到把 10004 归 gold（不再落进金币袋）', /'10003' \|\| tid === '10004'/.test(sign732.one.src));
   ck('静态：732 签到落库后有货币推送', sign732.one.src.includes('pushWalletAll(ctx, p)'));
   // 钱袋变更必须同分支置「已动」标志，否则末尾的 pushWalletAll 不会执行（HUD 停在旧值）。
-  ck('静态：732 的 gold 变更同分支置 walletTouched', /p\.gold \+= n;\s*walletTouched = true/.test(sign732.one.src));
-  ck('静态：732 的 money 变更同分支置 walletTouched', /p\.money \+= n;\s*walletTouched = true/.test(sign732.one.src));
+  // 21B：金币产出统一过 core/rates.ts 的倍率（scaleGold/scaleGoldMoney，默认 1.0 原值直通），
+  // 探针仍断言「同分支置已动标志」的语义，只放宽取值表达式。
+  ck('静态：732 的 gold 变更同分支置 walletTouched', /p\.gold \+= (?:scaleGold\()?n\)?;\s*walletTouched = true/.test(sign732.one.src));
+  ck('静态：732 的 money 变更同分支置 walletTouched', /p\.money \+= (?:scaleGoldMoney\()?n\)?;\s*walletTouched = true/.test(sign732.one.src));
   // 10004 分支必须早于 money 兜底：把 10004 吞进 money 袋的唯一写法就是把兜底提到前面。
   const nc732 = noComments(sign732.one.src);
   const i4 = nc732.indexOf("'10004'"); const im = nc732.indexOf('p.money += n');
@@ -270,9 +272,9 @@ if (sign732.one) {
 const signItems = needFunction('grantSignItems');
 if (signItems) {
   ck('静态：grantSignItems 有货币推送（60+ 调用点共用）', signItems.src.includes('pushWalletAll(ctx, p)'));
-  ck('静态：grantSignItems 的 gold 变更同分支置 touched', /p\.gold \+= n;\s*touched = true/.test(signItems.src));
-  ck('静态：grantSignItems 的 money 变更同分支置 touched', /p\.money \+= n;\s*touched = true/.test(signItems.src));
-  ck('静态：grantSignItems 的 10004 归 gold', /tid === '10004'\)\s*\{?\s*p\.gold \+= n/.test(signItems.src));
+  ck('静态：grantSignItems 的 gold 变更同分支置 touched', /p\.gold \+= (?:scaleGold\()?n\)?;\s*touched = true/.test(signItems.src));
+  ck('静态：grantSignItems 的 money 变更同分支置 touched', /p\.money \+= (?:scaleGoldMoney\()?n\)?;\s*touched = true/.test(signItems.src));
+  ck('静态：grantSignItems 的 10004 归 gold', /tid === '10004'\)\s*\{?\s*p\.gold \+= (?:scaleGold\()?n/.test(signItems.src));
   const ncSi = noComments(signItems.src);
   const i4 = ncSi.indexOf("'10004'"); const im = ncSi.indexOf('p.money += n');
   ck('静态：grantSignItems 的 10004 分支早于 p.money 兜底', i4 >= 0 && (im < 0 || i4 < im), 'i10004=' + i4 + ' imoney=' + im);

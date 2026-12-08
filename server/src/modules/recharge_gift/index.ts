@@ -75,6 +75,7 @@ import {
   zqtGiftList,
 } from '../shared/activity/zhanqian.ts';
 import { zhClaim, zhInfoPayload } from '../shared/activity/zhaohui.ts';
+import { scaleGold } from '../../core/rates.ts';
 
 /** S8 窄接口：本模块只依赖 ServerDeps 的下列 15 个字段（register 参数类型；纯类型，零运行时）。 */
 type RechargeGiftDeps = Pick<ServerDeps,
@@ -665,7 +666,7 @@ const handlers: Record<number, Handler> = {
     if (r.ok) {
       for (const [tid, n] of r.awards) {
         if (tid === '10003' || tid === '10004') {
-          p.gold += n;
+          p.gold += scaleGold(n);
           pushAttrs(ctx, p.id, [{ key: Number(tid), value: String(p.gold) }], 0);
         } else {
           grantFwItem(ctx, tid, n);
