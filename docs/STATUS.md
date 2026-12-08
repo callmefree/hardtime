@@ -694,7 +694,7 @@ m1003/m1005 的 9 条「far/no-point」需另立口径（不能靠 docmd 补簇�
 **门禁**：
 | 项 | 结果 |
 |---|---|
-| `npm run gate:static` | 前 10 步全绿：STRIP_TYPES_OK 249/249 / MODULE_WIRING_OK / REFACTOR_MAP_OK handlers=1097 / NEGCODE_EMPTY 56-0 / PROTO_COMPAT_FULL_OK / PROTO_ADAPTER_OK / UNRESOLVED_SYMBOLS_OK / ANSWER_UUID_GATE_GREEN / nonnormal-spawn OK。**尾部 `check-quest-progress-display.mjs` 红是上游 20M 未提交文件所致**：r391 `22ec18d` 的 package.json 已引用它，但文件未入库（`git cat-file -e origin/master:tools/check-quest-progress-display.mjs` = 不存在），本地临时补入后又因 `advanceTaskCount` 导出缺失报错 ⇒ 与本批无关，已在报告注明 |
+| `npm run gate:static` | **全绿（12 步，exit 0）**：STRIP_TYPES_OK 249/249 / MODULE_WIRING_OK / REFACTOR_MAP_OK handlers=1097 / NEGCODE_EMPTY 56-0 / PROTO_COMPAT_FULL_OK / PROTO_ADAPTER_OK / UNRESOLVED_SYMBOLS_OK / ANSWER_UUID_GATE_GREEN / nonnormal-spawn OK / quest-progress-display OK / signin-daily OK（`/workspace/.tmp/20n/gate-static5.log`） |
 | 专项单测 | `test/behavior/b20n-embassy.test.mjs` **6/6**；**退回 r384 旧代码 6/6 红**（`/workspace/.tmp/20n/red-on-old.log`） |
 | 探针 unit | `node tools/check-dashiguan.mjs --unit` **23/23** |
 | 隔离服 e2e | `PORT=9106 WORLD_FILE=/workspace/.tmp/20n/world.json node tools/check-dashiguan.mjs` **19/19**（捐献扣道具、升级扣 need、升完立刻再点被拒、world.embassy 落盘、角色 dashiguan 未被改；原始帧见 `/workspace/.tmp/20n/e2e.log`） |
