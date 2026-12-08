@@ -136,6 +136,8 @@ export interface RcRechargeRow {
   magic: string;
   magicPars: string;
   canUseYuanJing: boolean;
+  /** 第 20S 轮：纯充值档（无 GiftData 赠品）的直发道具串（RechargeData.itemId，12 行有值）。 */
+  itemId: string;
 }
 
 export interface RcGiftRow {
@@ -166,6 +168,7 @@ export function rcRechargeRow(idRaw: unknown): RcRechargeRow | null {
     magic: strOf(row.magic),
     magicPars: strOf(row.magicPars),
     canUseYuanJing: intOf(row.canUseYuanJing, 0) === 1,
+    itemId: strOf(row.itemId),
   };
 }
 
@@ -352,21 +355,39 @@ export interface RcApplyInput {
   countOf?: (tempId: string) => number;
 }
 
-export interface RcApplyReq {
+/**
+ * 一次充值结算的完整语义（474 免支付直发 / 476 源晶·代金券抵扣 / GM 补单共用同一套）：
+ *   1 校验 RechargeData/GiftData/price → 2 扣费（按 via）→ 3 幂等 + 限购 → 4 生成发货计划
+ *   （赠品 itemId + 首充送 magicPars）→ 5 生成 orderId 写台账 → 6 累计 total → 7 首充槽位解锁。
+ *
+ * 第 20S 轮相对 20M 的三处修正（都有 v01 日志 / 客户端代码实锤，详见 docs/STATUS.md 20S 小节）：
+ *   A. **不再限定赠品类型**：20M 的 rcApply 只放行 type 4/38，而 YuanjingRechargePopDlg 的 476
+ *      源晶抵扣框会带任意礼包 —— v01 日志 04:55:44 UTC `C2S_476 {4100,400,1,"timeGift1003"}`
+ *      被旧 rcApply 以 bad-gift-type 拒成 code=-1（玩家点「确认」零反应）。现在任意 GiftData
+ *      都能走 476，且**按 itemId 真发**（旧 rcApply 只加钱包、不发赠品 ⇒ 扣了源晶不给货）。
+ *   B. **首充送（magic=firstResource 的 magicPars）真发且每档只发一次**：客户端 RechargeDlg /
+ *      ZuanRechargeDlg 的角标直接读 magicPars（"首充送 N 钻石"），S2C_479 用 used 列表隐藏角标
+ *      ⇒ 官方语义是「该档首单额外送一次」。20M 只把 id 记进 used、不发奖，等于把这笔首充送吞掉。
+ *      magicPars 只在 magic=firstResource 时被当作奖励串解析；fundBuy / zunXiangBuy 等 36 行的
+ *      magicPars 是业务参数（单个数字），**不参与发奖**。
+ *   C. **首充档（type 4/38）也发档位货币**：20M 的 rcFreeBuy 把 slotsGift 的 wallet 恒置 0，
+ *      买 6 元首充不给 60 钻；而 476 的 rcApply 给。两条路径语义漂移 ⇒ 统一发 RechargeData.gold/money，
+ *      赠品三槽仍只解锁、由 477/1611 领（不双发）。
+ *
+ * 本地设计值 · 非官方还原（沿用第 226 轮口径）：orderId 形状、3s 幂等窗口、槽位解锁规则、
+ *   以及「首充送 = 该档首单额外发一份 magicPars」的判定；官方真实支付流水/回调不可复现。
+ */
+export type RcSettleVia = 'free' | 'rmb_item' | 'yuanjing' | 'gm';
+
+export interface RcSettleReq {
   rechargeId: number;
   giftId: number;
-  via: RcVia;
+  via: RcSettleVia;
   /** 仅单测/补单用：指定 orderId 以验证幂等。 */
   orderId?: string;
 }
 
-/**
- * 一次充值到账（B4Result 语义，由 index.ts 落地）：
- *   1 校验 RechargeData/GiftData/price 一致性 → 2 扣代币（仅 A）→ 3 生成 orderId 写台账 →
- *   4 累计 total → 5 首充槽位解锁 → 6 幂等。
- * 纯函数：不读存档、不发包、不写文件；货币增量放在 wallet 里交给调用方。
- */
-export function rcApply(input: RcApplyInput, req: RcApplyReq, now: number = Date.now()): RcResult {
+export function rcSettle(input: RcApplyInput, req: RcSettleReq, now: number = Date.now(), ledgerPrefix = '476|'): RcResult {
   const st = rcStateOf(input.state);
   const row = rcRechargeRow(req.rechargeId);
   if (!row) return rcFail('no-row', { nextState: st, total: st.total });
@@ -375,7 +396,7 @@ export function rcApply(input: RcApplyInput, req: RcApplyReq, now: number = Date
   if (req.giftId > 0) {
     gift = rcGiftRow(req.giftId);
     if (!gift) return rcFail('no-gift', { nextState: st, total: st.total });
-    if (gift.type !== RC_GIFT_TYPE_SHOUCHONG && gift.type !== RC_GIFT_TYPE_TBC) return rcFail('bad-gift-type', { nextState: st, total: st.total });
+    // 20S：不限赠品类型（20M 只放行 type 4/38，476 源晶抵扣框的礼包族会被误拒）。
     if (gift.price !== row.rmb) return rcFail('price-mismatch', { nextState: st, total: st.total });
   }
   let cost: B4Spend[] = [];
@@ -387,7 +408,7 @@ export function rcApply(input: RcApplyInput, req: RcApplyReq, now: number = Date
     if (!row.canUseYuanJing) return rcFail('no-yuanjing', { nextState: st, total: st.total });
     cost = [{ tempId: RC_ITEM_YUANJING, count: row.rmb }];
     costOne = { tempId: RC_ITEM_YUANJING, count: row.rmb };
-  } else if (req.via !== 'gm') {
+  } else if (req.via !== 'gm' && req.via !== 'free') {
     return rcFail('bad-via', { nextState: st, total: st.total });
   }
   if (cost.length && input.countOf) {
@@ -401,6 +422,46 @@ export function rcApply(input: RcApplyInput, req: RcApplyReq, now: number = Date
   const last = st.lastOrderId ? st.orders[st.lastOrderId] : undefined;
   if (last && last.rechargeId === row.id && last.via === req.via && Number(last.giftId ?? 0) === req.giftId && now - (last.at ?? 0) <= RC_DUP_WINDOW_MS) {
     return { ok: true, code: 0, applied: false, reason: 'duplicate', orderId: last.id, total: st.total, nextState: st, payload: { str: last.id } };
+  }
+  // 限购放在幂等窗口之后：连点两下的第二下要报 duplicate（不是 limit），语义才对得上客户端。
+  if (gift && gift.limit > 0) {
+    let bought = 0;
+    for (const k of Object.keys(st.orders)) if (Number(st.orders[k]?.giftId ?? 0) === gift.id) bought += 1;
+    if (bought >= gift.limit) return rcFail('limit', { nextState: st, total: st.total });
+  }
+  const slotsGift = !!gift && (gift.type === RC_GIFT_TYPE_SHOUCHONG || gift.type === RC_GIFT_TYPE_TBC);
+  const grants: B4Grant[] = [];
+  const wallet: RcWallet = { money: 0, gold: 0 };
+  if (gift && !slotsGift) {
+    // 礼包族：发 GiftData.itemId（客户端 getGiftRewardById / 获得面板读的同一份）。
+    const split = rcSplitAwards(gift.itemId);
+    grants.push(...split.items);
+    wallet.money += split.wallet.money;
+    wallet.gold += split.wallet.gold;
+    wallet.gold += Math.max(0, gift.gold);
+  } else {
+    // 无赠品的纯充值档：发 RechargeData.itemId + 档位货币；首充档（slotsGift）只发档位货币，
+    // 三槽奖励由 477 / 1611 逐槽领（不双发）。
+    if (!gift) {
+      const split = rcSplitAwards(row.itemId);
+      grants.push(...split.items);
+      wallet.money += split.wallet.money;
+      wallet.gold += split.wallet.gold;
+    }
+    wallet.money += Math.max(0, row.money);
+    wallet.gold += Math.max(0, row.gold);
+  }
+  // 首充送：每档只发一次（S2C_479 的 used 列表就是它的「已用」台账）。
+  const usedBefore = (st.used ?? {})[String(row.id)] ?? 0;
+  let firstBonus = false;
+  if (!usedBefore && row.magic === 'firstResource' && row.magicPars) {
+    const split = rcSplitAwards(row.magicPars);
+    if (split.items.length || split.wallet.money || split.wallet.gold) {
+      grants.push(...split.items);
+      wallet.money += split.wallet.money;
+      wallet.gold += split.wallet.gold;
+      firstBonus = true;
+    }
   }
   const order: RcOrder = {
     id: orderId,
@@ -434,36 +495,33 @@ export function rcApply(input: RcApplyInput, req: RcApplyReq, now: number = Date
     else next.gifts![String(gift.id)] = after;
   }
   if (row.magicPars) next.used![String(row.id)] = 1;
-  const wallet: RcWallet = { money: row.money, gold: row.gold };
-  const pushes: Array<{ id: number; body: unknown }> = [];
   return rcOk({
     orderId,
     total: next.total,
     nextState: next,
+    grants,
     wallet,
     spend: cost,
-    ledger: { ['476|' + orderId]: 1 },
+    ledger: { [ledgerPrefix + orderId]: 1 },
     state: { recharge: next },
     payload: { str: orderId },
-    pushes,
-    flags: { sim: true, gift: !!gift },
+    flags: { sim: true, gift: !!gift, slotsGift, firstBonus, free: req.via === 'free' },
   });
 }
 
-// ───────────────────────── 第 20M 轮：免支付直发（用户 2026-12-08 拍板） ─────────────────────────
-//
-// 客户端每一个「￥价格」按钮的唯一出口是 RechargeManager.sendRechargeById → sendRecharge → sendRechargeMsg
-// （client-js/RechargeManager.ts 单行 bundle，sendRechargeMsg 内 r.sendMsgCallBack(c.C2S_474,i,...)），
-// 即 C2S_474 Int3Str3Msg{intValue=RechargeData.id, intValue2=GiftData.id}。官服在这一帧之后才向支付平台
-// 下单、等平台回调核销再发 475；本服没有支付平台，所以收到 474 就在服务端直接结算。
-//
-// 与 rcApply 的唯一差别：**不扣任何货币**（via='free'，cost 恒空）。其余校验（表行存在 / rmb>0 /
-// gift.price==row.rmb）、台账（total 累加 = 累充）、幂等（orderId + 3s 同三元组窗口）、首充槽位解锁
-// 与 rcApply 完全同构，避免两套充值语义。
-//
-// 发什么：GiftData.itemId（客户端 getGiftRewardByRechargeId / getGiftRewardById 显示的正是这一份）。
-// 例外：type=4 首充 / type=38 TBC 首充的三档奖励由 477 / 1611 逐槽领取，这里只解锁槽位、不直接发，
-// 否则同一份奖励会被领两次。
+export interface RcApplyReq {
+  rechargeId: number;
+  giftId: number;
+  via: RcVia;
+  /** 仅单测/补单用：指定 orderId 以验证幂等。 */
+  orderId?: string;
+}
+
+/** C2S_476（RechargePopDlg intValue3=0 代金券 / YuanjingRechargePopDlg intValue3=1 源晶）：真扣真发。 */
+export function rcApply(input: RcApplyInput, req: RcApplyReq, now: number = Date.now()): RcResult {
+  return rcSettle(input, { rechargeId: req.rechargeId, giftId: req.giftId, via: req.via, orderId: req.orderId }, now, '476|');
+}
+
 export interface RcFreeReq {
   rechargeId: number;
   giftId: number;
@@ -471,87 +529,31 @@ export interface RcFreeReq {
   orderId?: string;
 }
 
+/**
+ * C2S_474（RechargeManager.sendRechargeMsg）：本服没有支付平台 ⇒ 收到即结算，不扣任何货币。
+ * 与 476 的唯一差别是 via='free'、cost 恒空；校验/台账/首充槽位/首充送与 rcSettle 完全同构。
+ */
 export function rcFreeBuy(input: RcApplyInput, req: RcFreeReq, now: number = Date.now()): RcResult {
-  const st = rcStateOf(input.state);
-  const row = rcRechargeRow(req.rechargeId);
-  if (!row) return rcFail('no-row', { nextState: st, total: st.total });
-  if (row.rmb <= 0) return rcFail('bad-rmb', { nextState: st, total: st.total });
-  let gift: RcGiftRow | null = null;
-  if (req.giftId > 0) {
-    gift = rcGiftRow(req.giftId);
-    if (!gift) return rcFail('no-gift', { nextState: st, total: st.total });
-    if (gift.price !== row.rmb) return rcFail('price-mismatch', { nextState: st, total: st.total });
+  return rcSettle(input, { rechargeId: req.rechargeId, giftId: req.giftId, via: 'free', orderId: req.orderId }, now, '474|free|');
+}
+
+/** S2C_32 获得面板（ItemsResp{items:[{tempId,count}]}）的载荷：真道具 + 两种货币。
+ *  client-hot/NetClient.ts 的 netFun[S2C_32]=function(n,t){t&&q.showRewardPanel(t.items)}；
+ *  10001/10003 在 ItemData.txt 里有真实行（金币/钻石，iconId 10001/10003），ItemCell 能正常渲染，
+ *  所以充值到账的「获得提示」可以连货币一起展示（与任务奖励只发真道具不同：那条路径的伪 tempId 是 10010/10011）。
+ */
+export function rcGainItems(grants: B4Grant[] | undefined, wallet: RcWallet | undefined): Array<{ tempId: string; count: number }> {
+  const out: Array<{ tempId: string; count: number }> = [];
+  for (const g of grants ?? []) {
+    if (!g) continue;
+    const n = intOf(g.count, 0);
+    if (n > 0) out.push({ tempId: strOf(g.tempId), count: n });
   }
-  const seq = st.seq + 1;
-  const orderId = strOf(req.orderId) || rcOrderId(input.playerId, seq, now);
-  if (st.orders[orderId]) return { ok: true, code: 0, applied: false, reason: 'duplicate', orderId, total: st.total, nextState: st, payload: { str: orderId } };
-  const last = st.lastOrderId ? st.orders[st.lastOrderId] : undefined;
-  if (last && last.rechargeId === row.id && last.via === 'free' && Number(last.giftId ?? 0) === req.giftId && now - (last.at ?? 0) <= RC_DUP_WINDOW_MS) {
-    return { ok: true, code: 0, applied: false, reason: 'duplicate', orderId: last.id, total: st.total, nextState: st, payload: { str: last.id } };
-  }
-  // 限购放在幂等窗口之后：连点两下的第二下要报 duplicate（不是 limit），语义才对得上客户端。
-  if (gift && gift.limit > 0) {
-    let bought = 0;
-    for (const k of Object.keys(st.orders)) if (Number(st.orders[k]?.giftId ?? 0) === gift.id) bought += 1;
-    if (bought >= gift.limit) return rcFail('limit', { nextState: st, total: st.total });
-  }
-  const slotsGift = !!gift && (gift.type === RC_GIFT_TYPE_SHOUCHONG || gift.type === RC_GIFT_TYPE_TBC);
-  let items: B4Grant[] = [];
-  const wallet: RcWallet = { money: 0, gold: 0 };
-  if (!slotsGift) {
-    const split = rcSplitAwards(gift ? gift.itemId : row.itemId);
-    items = split.items;
-    wallet.money = split.wallet.money;
-    wallet.gold = split.wallet.gold;
-    if (gift) wallet.gold += Math.max(0, gift.gold);
-    else {
-      wallet.gold += Math.max(0, row.gold);
-      wallet.money += Math.max(0, row.money);
-    }
-  }
-  const order: RcOrder = {
-    id: orderId,
-    rechargeId: row.id,
-    rmb: row.rmb,
-    gold: row.gold,
-    money: row.money,
-    magic: row.magic,
-    magicPars: row.magicPars,
-    via: 'free',
-    giftId: req.giftId,
-    cost: { tempId: '', count: 0 },
-    at: now,
-    sim: 1,
-  };
-  const next: RcState = { ...st, orders: { ...st.orders }, gifts: { ...(st.gifts ?? {}) }, tbcGifts: { ...(st.tbcGifts ?? {}) }, used: { ...(st.used ?? {}) } };
-  next.total = st.total + row.rmb;
-  next.seq = seq;
-  next.orders[orderId] = order;
-  next.lastOrderId = orderId;
-  const keys = Object.keys(next.orders);
-  if (keys.length > RC_MAX_ORDERS) {
-    keys.sort((a, b) => (next.orders[a]?.at ?? 0) - (next.orders[b]?.at ?? 0));
-    for (const k of keys.slice(0, keys.length - RC_MAX_ORDERS)) delete next.orders[k];
-  }
-  if (gift) {
-    const tbc = gift.type === RC_GIFT_TYPE_TBC;
-    const prev = rcSlotsOf(st, gift.id, tbc);
-    const after = rcSlotsAfterPurchase(prev);
-    if (tbc) next.tbcGifts![String(gift.id)] = after;
-    else next.gifts![String(gift.id)] = after;
-  }
-  if (row.magicPars) next.used![String(row.id)] = 1;
-  return rcOk({
-    orderId,
-    total: next.total,
-    nextState: next,
-    grants: items,
-    wallet,
-    ledger: { ['474|free|' + orderId]: 1 },
-    state: { recharge: next },
-    payload: { str: orderId },
-    flags: { free: true, gift: !!gift, slotsGift },
-  });
+  const money = intOf(wallet?.money, 0);
+  if (money > 0) out.push({ tempId: '10001', count: money });
+  const gold = intOf(wallet?.gold, 0);
+  if (gold > 0) out.push({ tempId: '10003', count: gold });
+  return out;
 }
 
 export interface RcClaimReq {

@@ -89,10 +89,12 @@ import {
   rcApply,
   rcClaimSlot,
   rcFreeBuy,
+  rcGainItems,
   rcGiftBuy,
   rcGiftListPayload,
   rcSignClaim,
   rcSignPayload,
+  rcSlotsOf,
   rcStateOf,
   rcTotalClaim,
   rcTotalPayload,
@@ -177,6 +179,20 @@ function rcCountOf(p: PlayerRecord, tempId: string): number {
   let n = 0;
   for (const it of p.items ?? []) if (it.tempId === tempId) n += it.count;
   return n;
+}
+
+/**
+ * 第 20S 轮：充值到账的「获得面板」S2C_32（ItemsResp{items:[{tempId,count}]}）。
+ *
+ * 客户端唯一消费点 client-hot/NetClient.ts：`netFun[S2C_32]=function(n,t){t&&q.showRewardPanel(t.items)}`
+ * （PopManager.showRewardPanel → ShowRewardDlg，逐行 ItemCell.init({tempId,count})）。
+ * 官服样本里 S2C_32 出现在任务奖励与分解（captures/official/20261123-1902 seq 4993），充值到账后
+ * 用户侧没有任何「获得」反馈（12:56 证据：「源晶充值能充进去但没有获得动画/提示」）⇒ 本条推送补齐。
+ * 帧形只写 items 两个字段（与 19Y 分解面板逐字同形，不写 wvItemsResp 的零值尾巴）。
+ */
+function rcPushGain32(ctx: Ctx, r: { grants?: Array<{ tempId: string; count: number }>; wallet?: { money?: number; gold?: number } }): void {
+  const items = rcGainItems(r.grants, r.wallet);
+  if (items.length) ctx.send(32, { items }, 0, 0);
 }
 
 // ── P5-4 S2/S3：从 index.ts 下沉（逐字搬运，共享依赖经 register 注入）──
@@ -834,6 +850,14 @@ const handlers: Record<number, Handler> = {
     ackCode(ctx, 477, 0, uuid);
     const push = apShouChongSlotPush(giftId, slot, 2, false);
     if (push.ok) ctx.send(478, push.payload, 0, 0);
+    // 20S：rcClaimSlot 会把「下一槽」从 0 置 1（逐级解锁），但旧实现只推本槽 ⇒ 按钮一直是灰的，
+    // 只有重登被 S2C_4 的登录台账纠正。这里把解锁后的下一槽同帧补推。
+    const slotsAfter = rcSlotsOf(rcStateOf(p.recharge), giftId, false);
+    const nxt = slot + 1;
+    if (nxt >= 0 && nxt < slotsAfter.length) {
+      const pn = apShouChongSlotPush(giftId, nxt, slotsAfter[nxt], false);
+      if (pn.ok) ctx.send(478, pn.payload, 0, 0);
+    }
     ctx.log('RECHARGE 477 claim gift=' + giftId + ' slot=' + slot + ' grants=' + (r.grants ?? []).length);
   },
   // ---- 第 189 轮 Batch-B3c：1132 创角邀请码校验（IdMsg{str} → 无 resp，只能 ackCode）----
@@ -1228,6 +1252,13 @@ const handlers: Record<number, Handler> = {
     ackCode(ctx, 1611, 0, uuid);
     const push = apShouChongSlotPush(giftId, slot, 2, true);
     if (push.ok) ctx.send(1612, push.payload, 0, 0);
+    // 20S：与 477 同修 —— 领取后补推被解锁的下一槽（否则 TBC 首充按钮一直灰到重登）。
+    const slotsAfter = rcSlotsOf(rcStateOf(p.recharge), giftId, true);
+    const nxt = slot + 1;
+    if (nxt >= 0 && nxt < slotsAfter.length) {
+      const pn = apShouChongSlotPush(giftId, nxt, slotsAfter[nxt], true);
+      if (pn.ok) ctx.send(1612, pn.payload, 0, 0);
+    }
     ctx.log('RECHARGE 1611 claim gift=' + giftId + ' slot=' + slot + ' grants=' + (r.grants ?? []).length);
   },
   // ---- 第 189 轮 Batch-B4：2032 地晶商店购买（DiJingShopData 36 行真表） ----
@@ -1267,7 +1298,9 @@ const handlers: Record<number, Handler> = {
         }
         b4Commit(ctx, p, free as B4Result);
         rcWalletCommit(ctx, p, free.wallet);
-        if (giftId > 0) rcPushRechargeOkFree(ctx, p, giftId);
+        // 20S：giftId=0（钻石页）也走这条，475 依旧不发（见 wallet.ts 注释），反馈靠 S2C_32。
+        rcPushRechargeOkFree(ctx, p, giftId, rechargeId);
+        rcPushGain32(ctx, free);
         world.save();
         // 与 476 同一套到账后刷新帧序（第 226 / 264 / 265 轮口径）。
         ctx.send(2131, rcSignPayload(rcStateOf(p.recharge)), 0, 0);
@@ -1322,7 +1355,19 @@ const handlers: Record<number, Handler> = {
     rcWalletCommit(ctx, p, r.wallet);
     world.save();
     ctx.send(476, r.payload, 0, uuid);
-    rcPushRechargeOk(ctx, p, giftId);
+    // 20S：476 与 474 共用同一套到账推送（475 只在 giftId>0 发；479 有 used 就发），
+    // 再补 S2C_32 获得面板 —— 源晶抵扣「确认」后玩家要能看见拿到什么（用户 12:56 证据）。
+    rcPushRechargeOkFree(ctx, p, giftId, rechargeId);
+    rcPushGain32(ctx, r);
+    // 限时礼包（601/602）：源晶抵扣买下的 tg 礼包同样要下架，否则弹窗还在、能重复买。
+    {
+      const bought = giftId > 0 ? tgMarkBought(p, giftId) : [];
+      if (bought.length) world.save();
+      const nu = tgNormalPayload(p);
+      const sp = tgSpecialPayload(p);
+      if (nu.gift.length) ctx.send(601, nu, 0, 0);
+      if (sp.gift.length) ctx.send(602, sp, 0, 0);
+    }
     ctx.send(2131, rcSignPayload(rcStateOf(p.recharge)), 0, 0);
     ctx.send(2138, rcTotalPayload(rcStateOf(p.recharge)), 0, 0);
     // 第 264/265 轮：充值到账后推累充礼包四族全量快照（进度值与红点都只由全量帧刷新：

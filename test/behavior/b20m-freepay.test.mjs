@@ -130,7 +130,9 @@ test('首充 type=4：只解锁槽位、不发 itemId（奖励由 477 领取，�
   const { ctx, frames } = makeCtx(p);
   h(474)({ intValue: 2406, intValue2: 201 }, ctx, 4744);
   assert.equal(frames.find((x) => x.id === 474).code, -1);
-  assert.equal(p.gold, 0, '首充奖励不在下单一刻发');
+  // 20S：首充档也发档位货币（RechargeData 2406.gold=60，476 路径一直如此，20M 的 rcFreeBuy 漏发）；
+  // 三槽 itemId 奖励仍只解锁、由 477/1611 领（下一行与 gifts[201]=[1,0,0] 继续钉住「不双发」）。
+  assert.equal(p.gold, 60, '首充档位货币 60 钻照发，但槽位奖励不在下单一刻发');
   const st = rcStateOf(p.recharge);
   assert.deepEqual(st.gifts['201'], [1, 0, 0], '槽 0 解锁');
   const slot478 = frames.filter((x) => x.id === 478);
@@ -143,7 +145,9 @@ test('纯充值档（giftId=0，RechargeData 2001）：按 gold 真发、不发 
   const { ctx, frames } = makeCtx(p);
   h(474)({ intValue: 2001, intValue2: 0 }, ctx, 4745);
   assert.equal(frames.find((x) => x.id === 474).code, -1);
-  assert.equal(p.gold, 100);
+  // 20S：首充送（RechargeData 2001.magic=firstResource / magicPars=10003,100）首单额外发一次 ⇒ 100+100；
+  // 旧 20M 只把 id 记进 used 不发奖，等于把这笔首充送吞掉（客户端角标写的就是「首充送 100」）。
+  assert.equal(p.gold, 200);
   assert.equal(p.money, 0, 'RechargeData 2001 的 money 列是空 ⇒ 只发 gold');
   assert.equal(frames.filter((x) => x.id === 475).length, 0, '无 GiftData ⇒ 不发 475（intValue=0 会 0 字节）');
   assert.equal(rcStateOf(p.recharge).total, 10);

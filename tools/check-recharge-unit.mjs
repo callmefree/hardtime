@@ -78,9 +78,13 @@ eq(dup1.total, 6, '重复不改累计充值');
 const dup2 = rcApply({ playerId: P1, state: a1.nextState, countOf: rich }, { rechargeId: 2406, giftId: 201, via: 'rmb_item' }, T0 + 1000);
 ok(dup2.ok && !dup2.applied, '窗口内再发一帧（连点）也只算一单');
 eq(dup2.orderId, a1.orderId, '窗口内重复回同一个 orderId');
-const a2 = rcApply({ playerId: P1, state: a1.nextState, countOf: rich }, { rechargeId: 2406, giftId: 201, via: 'rmb_item' }, T0 + RC_DUP_WINDOW_MS + 1);
-ok(a2.ok && a2.applied, '过了窗口才算第二单');
-eq(a2.total, 12, '第二单累计 12');
+// 20S：GiftData 201（首充）limit=1 ⇒ 同档第二单必须被 limit 拒；窗口之外的「可以再下一单」改用一个
+// limit=-1 的礼包（GiftData 45 / RechargeData 3044，30 元）验证。
+const dup3 = rcApply({ playerId: P1, state: a1.nextState, countOf: rich }, { rechargeId: 2406, giftId: 201, via: 'rmb_item' }, T0 + RC_DUP_WINDOW_MS + 1);
+ok(!dup3.ok && dup3.reason === 'limit', '首充档 limit=1：过了窗口的第二单被 limit 拒（20S 新增，与 474 同口径）');
+const a2 = rcApply({ playerId: P1, state: a1.nextState, countOf: rich }, { rechargeId: 3044, giftId: 45, via: 'rmb_item' }, T0 + RC_DUP_WINDOW_MS + 1);
+ok(a2.ok && a2.applied, '过了窗口换一个无 limit 的礼包可以再下单');
+eq(a2.total, 36, '第二单累计 6 + 30 = 36');
 ok(a2.orderId !== a1.orderId, '第二单订单号不同');
 
 // ── 5. rcApply 拒绝路径（零副作用） ──────────────────────────────────────────

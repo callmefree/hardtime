@@ -703,3 +703,77 @@ m1003/m1005 的 9 条「far/no-point」需另立口径（不能靠 docmd 补簇�
 | `npm run loops` | **14/14 OK**（L1–L14 全过，`loops_exit=0`，日志 `/workspace/.tmp/20n/loops.log`） |
 | 全量验收 189 | **首跑 183/189**，6 红全为环境、逐项复跑绿：`coverage_gate`（worktree 缺 gitignore 的 `captures/`，软链后 **COVERAGE_GATE_GREEN**）、`teamfuben721`（同因，复跑 **16/16 PASS**）、`official_replay`/`official_replay_1902`（同因，回放 4/4 已覆盖 s1/1902）、`tuoguan404_e2e`（9331 被他会话占用，换 9431 复跑 **31/31 PASS**）、`coop_fuben`（时序 1 项，本批未改副本代码） |
 | 官服四样本回放 | **4/4 OFFICIAL_REPLAY_ALL_GREEN**（s1 76s / 1948 76s / relogin 86s / 1902 110s，`/workspace/.tmp/20n/replay`） |
+
+## 20S Batch：付费入口与充值页全扫（476 源晶抵扣 / 钻石页 / 首充送 / 获得面板）
+
+**现象（用户 2026-12-08 12:40–12:56 真机 + 截图 `/workspace/.tmp/20t/`）**：
+1. 点「传说符文限时礼包 128 元」→ 被弹到源晶充值页（`gift128-1240.png` → `yuanjing-1241.png`）；
+2. 源晶页/钻石页每个档位「点了没反应」；
+3. 12:56 新证据 `yuanjing-confirm-1256.png`：源晶足够（2326/128）时点礼包「确认」，弹框消失但**没有到账**；
+   首充有反应；源晶充值能充进去但**没有获得动画/提示**。
+
+**v01 日志实锤（56caaa5 之后，只读核对，未改存档）**：
+- 04:55:44.966 UTC 玩家点礼包「确认」= `C2S_476 {intValue:4100,intValue2:400,intValue3:1,strValue:"timeGift1003"}` → **S2C_476 code=-1 空载荷**；
+- 对照 04:55:20 UTC `C2S_476 {2406,201,1,""}` → code=0（首充档 type=4 能过）。
+
+**根因（客户端 + 服务端各一半）**：
+- 客户端 `client-hot/RechargeManager.ts:137-149 sendRechargeById`：`canUseYuanJing==1 && lv>=30` 时若源晶=0 →
+  `showPop(rechargeYuanjingPop)`（取消才走 474）。所以「点 128 跳充值页」是**官方客户端的源晶闸门**，服务端无法拦截。
+- 客户端 `client-hot/YuanjingRechargePopDlg.ts:57-62 onRecharge`：确认 → `C2S_476`（intValue3=1 源晶抵扣，strValue=tg 礼包 id）。
+  服务端 20M 的 `rcApply`（`shared/recharge/recharge.ts`）**只放行 GiftData type 4/38**，礼包族（type 7/41/48…）一律 `bad-gift-type` ⇒ code=-1；
+  且旧 `rcApply` 只加钱包、**不发 GiftData.itemId**（扣了源晶不给货）。
+- 客户端 `client-hot/RechargeDlg.ts:41/43` 两个 tab：tab0=`ZuanRechargeDlg`（goodsType=1，`onBtnClick` 只传 rechargeId ⇒ giftId=0）、
+  tab1=`YuanjingRechargeView`（goodsType=17，传 rechargeId+goodId）。服务端 474 对 giftId=0 **不发 475 也不发 479** ⇒ 页面零反馈。
+- 全仓充值路径**没有 S2C_32 获得面板**（`grep send(32)` 只有 task / blacksmith），所以到账后没有「获得」提示。
+- `rcClaimSlot` 把下一槽置 1，但 477/1611 只推本槽 ⇒ 首充下一槽要重登才亮。
+
+**修法（纯服务端，0 新协议号，0 客户端改动）**：
+1. `shared/recharge/recharge.ts`：`rcApply`/`rcFreeBuy` 合并成 `rcSettle`（474 free / 476 代金券·源晶 / GM 同一套）；
+   - 赠品**不限类型**，且按 `GiftData.itemId` 真发（首充 type 4/38 仍只解锁槽位，奖励由 477/1611 领，不双发）；
+   - **首充送**：`magic==='firstResource'` 的 `magicPars`（27 行：19 钻石档 + 8 源晶档）在该档首单额外发一份并记 `used`（S2C_479 隐藏角标）；
+     其余 36 行（fundBuy/zunXiangBuy/vocationZlBuy/liuJinLiYuBuy）的 magicPars 是**业务参数**，不参与发奖；
+   - 首充档也发 `RechargeData.gold/money`（与 476 同口径，旧 rcFreeBuy 恒 0）；限购 `GiftData.limit` 两条路径统一生效。
+2. `shared/recharge/wallet.ts`：`rcPushRechargeOkFree(ctx,p,giftId,rechargeId)` 去掉 `giftId>0` 早退（giftId=0 仍**不发 475**，避免 0 字节/intValue=0 触发客户端 `getData(GiftData,'undefined').type` TypeError；479 有 used 就发）。
+3. `shop/index.ts`：474/476 统一走同一套到账推送 + **新增 S2C_32 获得面板**（`rcGainItems`：真道具 + 10001/10003）；476 买完 tg 礼包补 `tgMarkBought` + 601/602（旧实现只有 474 会下架）。
+4. `shop/index.ts` 477/1611：领取后**同帧补推被解锁的下一槽**（478/1612），不再等重登。
+
+**全扫清单（付费/充值入口 → 路径 → 20S 结论）**：
+
+| # | 入口 | 客户端定位 | C2S | 表 | 20S 结论 |
+|---|---|---|---|---|---|
+| 1 | 限时礼包「￥128」（传说符文/神器） | `client-hot/limitNormalGiftUI.ts onClickSingleGift` → `RechargeManager.ts:125/137` | 474 → (源晶够) 476 → (源晶=0) 弹充值页 | GiftData 400/432/427 → RechargeData 4100/4164/4153 | 474/476 均已直发；跳充值页是客户端闸门，见诚实边界 |
+| 2 | 源晶抵扣确认框「确认」（限时/特殊礼包、双十一） | `client-hot/YuanjingRechargePopDlg.ts:57-62`；`limitSpecialGiftUI.ts:126/133` | 476 `{intValue,intValue2,intValue3=1,strValue=tgid}` | GiftData 任意 type | **本批根治**：任意类型 + 真发 itemId + S2C_32 + 601/602 |
+| 3 | 钻石充值页 8/10 档 | `RechargeDlg.ts:41` → `ZuanRechargeDlg.ts:76` | 474 `{intValue, 0}` | RechargeData goodsType=1（19 行） | 发档位钻 + 首充送 + S2C_32 + 479；不发 475 |
+| 4 | 源晶充值页 8 档 | `RechargeDlg.ts:43` → `YuanjingRechargeView.ts:73` | 474 `{intValue, goodId}` | goodsType=17（8 行）+ GiftData type17 | 发 12/30/… 源晶 + 首充送钻 + S2C_32 |
+| 5 | 首充 6/30/68 | `client-hot/ShouChongDlg.ts` | 477 `{intValue=slot,strValue=giftId}` | GiftData type=4 | 真发该槽 + 补推下一槽 |
+| 6 | TBC 首充 | 同上（1611） | 1611 | GiftData type=38 | 同上（1612） |
+| 7 | 充值礼包第一页 | `client-hot/RechargeLiBaoView.ts` | 2134 tab0 | ChongZhiGift1Data | 原本就真扣 10001/10003 真发（非人民币档），**未改** |
+| 8 | 充值礼包第二页（IAP） | 同上 tab1 | 2134 tab1 | ChongZhiGift2Data | 恒 `iap-only` 拒；**待定**（见诚实边界） |
+| 9 | 累充礼包四族 | `RechargeTotalView`/`ElevenGiftDlg`/`AprilFoolsGiftDlg`/`MTGiftDlg` | 2137/1447/1865/1702/1762 | 各自 YuanJing 表 | 到账推送 1448/1856/1705/1763 已覆盖；累充真源 = recharge.total（20S 起含 476 首充送单） |
+| 10 | 充值签到 | `RechargeQianDaoView` | 2131/2132 | ChongZhiSignData | 正常；广告补签无 SDK（既有边界） |
+| 11 | 尊享/基金/战令/月卡/限时商城 | `ZunXiangView`/`JiJinView`/`ZhanLingDlg`/`SpringPassDlg` 等 81 处 `sendRechargeById` | 474/476 | GiftData → RechargeData | 走同一套 rcSettle，本批一次性覆盖 |
+| 12 | 代金券确认框 | `client-hot/RechargePopDlg.ts:63-68` | 476 `intValue3=0` | 任意 | 同 rcSettle（扣 99999）；0 代金券玩家由客户端先走 474 |
+
+**证据**：
+- 客户端源码：`client-hot/RechargeManager.ts`（sendRecharge 125-136 / sendRechargeById 137-149 / sendRechargeMsg 103-124）、`YuanjingRechargePopDlg.ts:51-65`、`YuanjingRechargeView.ts:71-75`、`ZuanRechargeDlg.ts:74-77`、`RechargeDlg.ts:39-45`；旧包 `client-js/RechargeManager.ts` 同构。
+- 表：`server/data/config/RechargeData.txt`（goodsType=1 19 行 / goodsType=17 8 行 / firstResource 27 行）、`GiftData.txt:2001201…`、`GiftData 400 price=128 goodId=67`。
+- v01 日志帧：`C2S_476 {4100,400,1,"timeGift1003"}` → `S2C_476 code=-1`；隔离服同帧复现为 code=0 且真扣真发（`/workspace/.tmp/20s/e2e3/`）。
+- 隔离服原始帧（`tools/check-b20s-pay.mjs`，44/44）：476 4100/400 → 扣 11003×128、发 I0090054×1/I0010007×5/1280 钻、32 帧含 I0090054；474 4164/432 → 不扣源晶、发 100/500/1000/2400；474 2001/0 → 发 100(+100) 钻、479、32；474 2001001/201201 → 12 源晶 + 120 钻；476 2406/201 → 扣 6、478×3；477 → `[[0,2],[1,1]]`。
+
+**诚实边界**：
+- 「点一下直接到账」在源晶=0 时仍会被**客户端**的 `rechargeYuanjingPop` 拦一次（`RechargeManager.ts:143`，官方逻辑：去充值/直接购买二选一）；纯服务端无法绕过，需客户端改动（本批不部署、不改客户端）。源晶>0 时点礼包 = 一次确认 + 到账。
+- 476 回执仍是 `IdMsg{str=orderId}`，475 的 strValue 维持 20M 的 GiftData.id（已钉住的旧客户端契约），到账反馈统一由 S2C_32 承担。
+- 2134 tab1（充值礼包第二页）是 IAP 直购列，`moneyType` 为空、无货币扣费依据；本轮保持 `iap-only` 拒绝，标 **inferred/待定**，未擅自改成免费。
+
+**门禁**：
+
+| 项 | 结果 |
+|---|---|
+| `npm run gate:static` | **EXIT=0（14 步，rebase 到 3a5a865 后复跑）**：STRIP_TYPES_OK 250/250 / MODULE_WIRING_OK / REFACTOR_MAP_OK handlers=1097 / NEGCODE_EMPTY / PROTO_COMPAT_FULL_OK / PROTO_ADAPTER_OK / UNRESOLVED_SYMBOLS_OK / ANSWER_UUID_GATE_GREEN / nonnormal-spawn OK / quest-progress-display OK / signin-daily OK / B20R_DEDUCT_GATE_GREEN / FAME_ATTRS_GATE_GREEN / **B20S_PAY_GATE_OK pass=26 fail=0**（`/workspace/.tmp/20s/gate-static2.log`） |
+| 专项单测 | `test/behavior/b20s-pay.test.mjs` **10/10**；同一文件在基线 56caaa5 上 **3 pass / 7 fail**（`/workspace/.tmp/20s/red-on-baseline.log`）；`b20m-freepay` 9/9；`recharge-flows` 39/39；`check-recharge-unit` 133/133 |
+| 隔离服 e2e | `PORT=9362 WORLD=… node tools/check-b20s-pay.mjs` → **B20S_PAY_OK pass=44 fail=0**（476 4100/400 扣 11003×128+发礼包+32；474 4164/432 免费；474 2001/0 钻+首充送；474 2001001 源晶+首充送；476 2406/201 三槽；477 `[[0,2],[1,1]]`；坏样本跨档拒；原始帧 `/workspace/.tmp/20s/e2e3/`） |
+| `npm test` | **2067/2067 pass / 0 fail / 0 skip**（rebase 后复跑，EXIT=0，`/workspace/.tmp/20s/npm-test2.log`） |
+| `npm run loops` | **14/14**（EXIT=0，`/workspace/.tmp/20s/loops.log`） |
+| 全量验收 189 | **189/189 ACCEPTANCE_ALL_GREEN**（rebase 到 3a5a865 后复跑，4 分片 9600/19600 段，`/workspace/.tmp/20s/acc6/`；前一次 acc5 的 `worldboss` 单红已用新 HOT 单跑 60/60 证实为共享状态残影） |
+| 官服四样本回放 | **4/4 OFFICIAL_REPLAY_ALL_GREEN**（rebase 后复跑：s1 75s / 1948 76s / relogin 86s / 1902 111s，`REPLAY_PORT=9650`，`/workspace/.tmp/20s/replay3.log`；首次用默认 9320 撞他会话 EADDRINUSE，换端口后全绿） |
+- 2136 仍 0 发送点（礼包族进度帧），与 B20S 无关，保持归档。
