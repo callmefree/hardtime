@@ -137,7 +137,8 @@ import { mountActivate, mountInfoPayload, mountSetRiding, mountUpgrade } from '.
 import { auctionInfo, auctionItemName, loadAuctionSeeds, listingInfo, type Listing } from './modules/shop/auction.ts';
 import { AOI_RADIUS, mpClamp, mpJoin, mpLeave, mpRoster, mpSetEmit, mpSetKeyResolver, mpTargets, mpTargetsOf } from './core/multiplayer.ts';
 // 第 189 轮 Batch-A1：世界视图与角色状态推送载荷（14/16/19/21/24/28/31/32/33/34/37）
-import { wvAroundTrap, wvItemsResp, wvMapChangeRes, wvMoveReq, wvParamChangeResp, wvPlayerStyle, wvPositionResp } from './modules/shared/combat/worldview.ts';
+import { wvAroundPlayer, wvAroundTrap, wvIdsMsg, wvItemsResp, wvMapChangeRes, wvMoveReq, wvParamChangeResp, wvPlayerStyle, wvPositionResp } from './modules/shared/combat/worldview.ts';
+import { companionDefsOf, companionDir, companionStep, spawnCompanions, type CompanionState } from './modules/shared/fuben/companions.ts';
 import { chatRecipients, CHAT } from './modules/social/chat.ts';
 import { chatHistKeyOf, chatHistPush, chatHistRows } from './modules/social/chathist.ts';
 import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from './modules/social/liaotian.ts';
@@ -2299,6 +2300,8 @@ function playerTick(ctx: Ctx) {
   const p = ctx.player!;
   if (ctx.dead) return;
   const now = Date.now();
+  // 21F：副本援助小伙伴的跟随/参战（f1012）。没有实体时是一次空数组判断，开销可忽略。
+  try { companionTick(ctx, now); } catch (err) { ctx.log('COMPANION ERROR ' + (err as Error).message); }
   // 第 269 轮：state 类任务（交物品 / 等级 / 活跃度）每 2 秒复核一次，进度变了才推 S2C_423。
   if (now - (ctx.taskTickAt ?? 0) > 2000) {
     ctx.taskTickAt = now;
@@ -2673,6 +2676,157 @@ function leaveScene(ctx: Ctx): void {
   if (!sc.peers.size) sceneDestroy(sc.key);
 }
 
+/**
+ * 21F：副本「援助小伙伴」——官服录像实证的友方随行单位（f1012 监狱 = 洛瑞安 / 塞勒纳斯）。
+ *
+ * 完整取证见 docs/21F-f1012-companions.md。一句话结论：
+ *   官服进监狱后玩家身边跟着两名**玩家形态**友军（S2C_16 AroundPlayer → THING_USER），
+ *   名字/血量/读条全部来自服务端 playerMsg，因此不需要任何客户端表行；我方此前完全没有刷出。
+ *
+ * 这里只做四件事：刷出（16）、跟随（14）、参战（111 + 真实扣血）、离开清理（21）。
+ * 数值来自 server/data/config/FubenCompanionData.txt（血量取录像画面；伤害列无官服样本，
+ * 属本地设计值·非官方还原，见模块头注释）。
+ */
+function companionView(c: CompanionState, x: number, y: number) {
+  const zhanli = 1000 + c.def.lv * 20;
+  return {
+    playerMsg: {
+      lv: c.def.lv,
+      race: 1,
+      vocation: c.def.vocation,
+      sex: c.def.sex,
+      id: c.id,
+      name: c.def.name,
+      x,
+      y,
+      px: 0,
+      py: 0,
+      speed: 0,
+      currHp: c.hp,
+      maxHp: c.maxHp,
+      currMp: 0,
+      maxMp: 0,
+      death: 0,
+      group: '',
+      zhanli,
+      maxZhanli: zhanli,
+      serverId: 's1',
+      mountId: '',
+      mountLevel: 0,
+      junXianId: '',
+      pifuId: '',
+      touxiangId: '',
+      touxiangKuangId: '',
+      chenghaoId: '',
+      gonghuiName: '',
+      gonghuiId: '',
+      equiplv: 0,
+      currSkillIndex: 0,
+      platformLv: 0,
+    },
+    attrs: [] as unknown[],
+    equipList: [] as unknown[],
+    cpEquipList: [] as unknown[],
+    skillList: [] as unknown[],
+    currEquipUse: 0,
+    buffIds: [] as unknown[],
+    reliveTime: 0,
+    masterName: '',
+    // proto 里 isLook 是 int32（不是 bool）：给 false 会被 protobufjs verify 拒（encode S2C_16 failed）。
+    isLook: 0,
+  };
+}
+
+/** 进图/登录后补刷援助单位（幂等：已有实体就不重复发 16）。 */
+function spawnFubenCompanions(ctx: Ctx): void {
+  const p = ctx.player;
+  if (!p) return;
+  const mapId = String(p.mapId ?? '');
+  const defs = companionDefsOf(mapId);
+  if (!defs.length) return;
+  if (ctx.companions?.length) return;
+  ctx.companions = spawnCompanions(String(p.id), defs, ctx.px, ctx.py) as CompanionState[];
+  const views = ctx.companions.map((c) => companionView(c, c.x, c.y));
+  ctx.send(16, wvAroundPlayer(views), 0, 0);
+  ctx.log('FUBEN COMPANION spawn ' + mapId + ' n=' + views.length
+    + ' [' + ctx.companions.map((c) => c.id).join(',') + ']');
+}
+
+/** 离开副本/换图时清场（S2C_21 IdsMsg；客户端 removeThings 删除实体，不留残影）。 */
+function clearFubenCompanions(ctx: Ctx, reason: string): void {
+  const list = ctx.companions;
+  if (!list?.length) return;
+  ctx.companions = undefined;
+  ctx.send(21, wvIdsMsg(list.map((c) => c.id)), 0, 0);
+  ctx.log('FUBEN COMPANION clear ' + reason + ' n=' + list.length);
+}
+
+/** 每帧：归队（14）/瞬移（19+14）/出手（111，真实扣血 + 击杀结算）。 */
+function companionTick(ctx: Ctx, now: number): void {
+  const list = ctx.companions;
+  const p = ctx.player;
+  if (!list?.length || !p) return;
+  const mapId = String(p.mapId ?? '');
+  const defs = companionDefsOf(mapId);
+  if (!defs.length) {
+    clearFubenCompanions(ctx, 'left ' + mapId);
+    return;
+  }
+  const monsters = [...ctx.monsters.values()].map((m) => ({ id: m.id, x: m.x, y: m.y, hp: m.hp, dead: m.dead }));
+  const acts = companionStep(list, { x: ctx.px, y: ctx.py }, monsters, now);
+  for (const a of acts) {
+    if (a.kind === 'move' || a.kind === 'warp') {
+      ctx.send(14, wvMoveReq(a.id, mapId, [{ x: a.x, y: a.y }], { x: a.fromX, y: a.fromY }), 0, 0);
+      if (a.kind === 'warp') ctx.send(19, wvPositionResp(a.id, a.x, a.y, 0), 0, 0);
+      continue;
+    }
+    const c = list.find((x) => x.id === a.id);
+    const m = ctx.monsters.get(a.targetId);
+    if (!c || !m || m.dead) continue;
+    const dmg = Math.max(1, Math.round(c.def.attack * (0.9 + Math.random() * 0.2)));
+    m.hp = Math.max(0, m.hp - dmg);
+    const death = m.hp === 0 ? 1 : 0;
+    if (death) m.dead = true;
+    const mdef = getMonster(m.tId);
+    const sx = Math.round((c.x + 0.5) * 60);
+    const sy = Math.round((c.y + 0.5) * 60);
+    const tx = Math.round((m.x + 0.5) * 60);
+    const ty = Math.round((m.y + 0.5) * 60);
+    ctx.send(111, {
+      id: c.id,
+      skillId: '10000001',
+      time: Date.now(),
+      dir: companionDir(c.x, c.y, m.x, m.y),
+      startSing: -1,
+      transient: 0,
+      attackType: 1,
+      needChong: 0,
+      targetPixesX: 0,
+      targetPixesY: 0,
+      castingTime: 0,
+      selfX: sx,
+      selfY: sy,
+      releaseX: sx,
+      releaseY: sy,
+      targetId: m.id,
+      targetX: tx,
+      targetY: ty,
+      actors: [{
+        id: m.id,
+        death,
+        attackResult: 1,
+        curHp: m.hp,
+        hurt: dmg,
+        hatredName: '',
+        status: 1,
+        monsterExp: death ? Number(mdef?.exp ?? 0) : 0,
+      }],
+    }, 0, 0);
+    ctx.log('FUBEN COMPANION HIT ' + c.id + ' -> ' + m.id + ' dmg=' + dmg + ' hp=' + m.hp + '/' + m.maxHp);
+    if (death) onMonsterDead(ctx, m.id);
+  }
+}
+
 function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): void {
   const p = ctx.player;
   if (!p) return;
@@ -2684,6 +2838,8 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
   // 旧场景（换图前）记下来：换图后要通知原副本里剩下的人刷新在场名单
   const prevMap = String(p.mapId ?? '');
   const prevRoom = String(ctx.roomId ?? '');
+  // 21F：离开援助单位所在图（f1012）时先清场，避免残影留在客户端场景里。
+  if (prevMap && prevMap !== mapId) clearFubenCompanions(ctx, prevMap + '->' + mapId);
   // 第 197 轮：进 FubenConfig 登记图（含团本 T_ 图）复位本轮伤害统计（S2C_340）。
   if (fubenRowOf(mapId)) fsReset(p, mapId);
   // 第 207 轮：公会龙 / 终极 Boss 图同样要记住回城图（它们不是 isCopyMap）
@@ -2845,6 +3001,8 @@ function spawnForMap(ctx: Ctx) {
   if (sc?.spawned) {
     ctx.log(`SPAWN ${String(p.mapId)} skip(already spawned) scene=${sc.key}`);
     resyncSceneTo(ctx);
+    // 21F：场景已刷过时登录/重进仍要补刷援助小伙伴（spawnFubenCompanions 幂等）。
+    spawnFubenCompanions(ctx);
     return;
   }
   ctx.monsters.clear();
@@ -3128,6 +3286,9 @@ function spawnForMap(ctx: Ctx) {
   //   字段与 FubenView.renderItem / updateBossDieInfo 读的完全一致）。只补一次，补完清标记。
   //   实现在 combat_scene 模块内（resyncBossInfoIfPending），与 321 handler 共用同一份帧形。
   resyncBossInfoIfPending(ctx, String(p.mapId));
+  // 21F：刷怪（进图 1600ms、加载幕之后）再刷援助小伙伴——201 当帧发 16 会被 changeMap 的
+  //   removeAllThing 清掉，官服录像里两名友军是随场景一起出现的，故挂在这里而不是 enterMapAt。
+  spawnFubenCompanions(ctx);
 }
 
 /** 复活：回满血蓝 + net_dead=0。客户端 ReliveBianQiangDlg 靠 S2C_22 回调关面板，
