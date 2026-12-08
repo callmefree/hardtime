@@ -1109,9 +1109,11 @@ function pushSkills(ctx: Ctx) {
     if (quick.length === 0) {
       ctx.log('SKILLQUICK PUSH 196 skip-empty (guide teaches first skill)');
     } else {
+      const tIdx = p ? talentDefaultIndex(p) : 0;
+      const tList = p ? [{ currIndex: tIdx, talents: talentListOf(p) }] : [];
       ctx.send(196, {
-        index: 0, currSkillIndex: 0, indexName: '',
-        talentList: [],
+        index: 0, currSkillIndex: tIdx, indexName: '',
+        talentList: tList,
         skillQuick: quick,
       }, 0, 0);
       ctx.log('SKILLQUICK PUSH 196 n=' + quick.length);

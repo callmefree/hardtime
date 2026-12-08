@@ -45,6 +45,8 @@ import { spRename, spSelect } from './skillpreset.ts';
 import { skillUpPlan } from './skillup.ts';
 import {
   talentAdd,
+  talentDefaultIndex,
+  talentListOf,
   talentOpenAscriptions,
   talentReset,
   talentRow,
@@ -558,8 +560,11 @@ const handlers: Record<number, Handler> = {
     }
     // 第 286 轮：auto 语义＝「该格自动施放」。客户端把它**直接写成 skillInfo[].type**，
     // 0 会让 checkSKillIsAuto 判非自动 ⇒ 自动战斗整条链断。默认技能 10000 留 0（走普攻通道）。
+    const tIdx = p ? talentDefaultIndex(p) : 0;
     const body = {
       ...r.body,
+      currSkillIndex: tIdx,
+      talentList: p ? [{ currIndex: tIdx, talents: talentListOf(p) }] : r.body.talentList,
       skillQuick: (r.body.skillQuick ?? []).map((s) => ({
         ...s,
         auto: String(s?.skillId ?? '') === '10000' ? 0 : 1,
@@ -754,6 +759,8 @@ const handlers: Record<number, Handler> = {
         ctx.log(`TALENT UP 191 id=${tid} lv=${r.lv}/${r.maxLv} player=${p.id}`);
       } else {
         ctx.log(`TALENT 191 reject ${r.reason} id=${tid} lv=${r.lv}/${r.maxLv} player=${p.id}`);
+        ctx.send(191, { intValue: 0, strValue: v }, -1, uuid);
+        return;
       }
     }
     ctx.send(191, { intValue: 0, strValue: v }, 0, uuid);
