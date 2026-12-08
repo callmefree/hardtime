@@ -9,7 +9,7 @@ import type { PlayerRecord } from './store.ts';
 import { talentPointsTotal } from '../modules/skill_talent/talent.ts';
 import { getEquip } from '../modules/shared/equip/equips.ts';
 // 20T：名望属性（冒险团同服共享 + 英雄角色级）与强化阶奖励
-import { fameAttrOf, fameHpOf, fameActive, type FameAttr } from './bonus.ts';
+import { fameAttrOf, fameHpOf, fameActive, talentBonusOf, talentBonusActive, talentHpOf, type FameAttr, type TalentBonus } from './bonus.ts';
 import { strenAllBonus } from '../modules/shared/equip/strengthen.ts';
 
 /** 升到下一级需要的经验。 */
@@ -123,7 +123,7 @@ export function maxHpOf(p: PlayerRecord): number {
   const use = Number((p as { equipUse?: number }).equipUse);
   const sb = strenAllBonus(p.strengLvs, use === 2 || use === 3 ? [use] : [2, 3]);
   const raw = statsOf(p.lv).maxHp + equipHpOf(p) + sb.hp + sb.naiLi * 5;
-  return raw + fameHpOf(p, raw);
+  return raw + fameHpOf(p, raw) + talentHpOf(p, raw);
 }
 
 export interface ExpResult {
@@ -137,6 +137,8 @@ export interface ExpResult {
   maxMp: number;
   /** 20T：本次重算时的名望加成快照（attrsOf 据此下发 net 5/13/14/16/17）。 */
   fame?: FameAttr;
+  /** 20V：本次重算时的职业天赋加成快照。 */
+  talent?: TalentBonus;
 }
 
 /** 加经验并处理连续升级。返回升级后的状态，调用方负责发属性变更。 */
@@ -160,9 +162,9 @@ export function applyExp(p: PlayerRecord, gain: number): ExpResult {
   const use = Number((p as { equipUse?: number }).equipUse);
   const sb = strenAllBonus(p.strengLvs, use === 2 || use === 3 ? [use] : [2, 3]);
   const rawHp = s.maxHp + equipHpOf(p) + sb.hp + sb.naiLi * 5;
-  const maxHp = Number(ov?.maxHp) > 0 ? Number(ov?.maxHp) : rawHp + fameHpOf(p, rawHp);
+  const maxHp = Number(ov?.maxHp) > 0 ? Number(ov?.maxHp) : rawHp + fameHpOf(p, rawHp) + talentHpOf(p, rawHp);
   const maxMp = Number(ov?.maxMp) > 0 ? Number(ov?.maxMp) : s.maxMp;
-  return { leveled, gained, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp, maxMp, fame: fameAttrOf(p) };
+  return { leveled, gained, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp, maxMp, fame: fameAttrOf(p), talent: talentBonusOf(p) };
 }
 
 /** 升级后把新的血蓝上限同步进 ctx **与存档**（所有升级路径必须走这里）。
@@ -224,17 +226,34 @@ export function attrsOf(r: ExpResult, extra: { hp?: number; mp?: number; money?:
   }
   // 20T：名望属性（耐力/命中/闪躲）。名望为 0 时不新增键 ⇒ 旧档/回放帧逐字不变。
   const fam = r.fame;
+  const tb = r.talent;
+  const tbOn = talentBonusActive(tb);
   if (fam && fameActive(fam)) {
     a.push({ key: 5, value: String(199 + fam.naiLi) } as never);        // net_naiLi
     a.push({ key: 13, value: String(fam.mingZhong / 100) } as never);   // net_mingZhong
     a.push({ key: 14, value: String(fam.shanDuo / 100) } as never);     // net_shanDuo
   }
-  // 装备强化的加成：net_attackStren(16) / net_magicStren(17)（名望攻击强度并入同一键）
+  if (tbOn && tb) {
+    if (tb.mingZhongRate) a.push({ key: 13, value: String((fam && fameActive(fam) ? fam.mingZhong / 100 : 0) + tb.mingZhongRate) } as never);
+    if (tb.shanDuoRate) a.push({ key: 14, value: String((fam && fameActive(fam) ? fam.shanDuo / 100 : 0) + tb.shanDuoRate) } as never);
+  }
+  if (tbOn && tb) {
+    if (tb.geDangRate) a.push({ key: 4, value: String(tb.geDangRate) } as never);
+    if (tb.baoJiRate) a.push({ key: 9, value: String(tb.baoJiRate) } as never);
+    if (tb.zhaoJiaRate) a.push({ key: 10, value: String(tb.zhaoJiaRate) } as never);
+    if (tb.jingZhunRate) a.push({ key: 11, value: String(tb.jingZhunRate) } as never);
+    if (tb.jiSuRate) a.push({ key: 12, value: String(tb.jiSuRate) } as never);
+    if (tb.renXingRate) a.push({ key: 20, value: String(tb.renXingRate) } as never);
+  }
+  // 装备强化的加成：net_attackStren(16) / net_magicStren(17)（名望+天赋攻击强度并入同一键）
   if (extra.stren) {
     const fAtk = fam && fameActive(fam) ? fam.attackStren : 0;
     const fMag = fam && fameActive(fam) ? fam.magicStren : 0;
-    a.push({ key: 16, value: String(extra.stren.atk + fAtk) } as never);
-    a.push({ key: 17, value: String(extra.stren.mag + fMag) } as never);
+    a.push({ key: 16, value: String(extra.stren.atk + fAtk + (tb?.attackStren ?? 0)) } as never);
+    a.push({ key: 17, value: String(extra.stren.mag + fMag + (tb?.magicStren ?? 0)) } as never);
+  } else if (tbOn && tb) {
+    if (tb.attackStren) a.push({ key: 16, value: String(tb.attackStren) } as never);
+    if (tb.magicStren) a.push({ key: 17, value: String(tb.magicStren) } as never);
   }
   // 其它子系统的加成
   if (extra.extraAttrs) for (const kv of extra.extraAttrs) a.push({ key: kv.key, value: kv.value } as never);

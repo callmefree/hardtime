@@ -135,7 +135,8 @@ import { rollDrops } from '../../core/drops.ts';
 import { strenBonus } from '../shared/equip/strengthen.ts';
 import { OFFICIAL_POINTS, OFFICIAL_SPAWNS } from '../../core/spawn-official.ts';
 import { dungeonBossPoints, dungeonMonsterId } from '../../core/dungeon-spawn.ts';
-import { scOnCast } from '../skill_talent/skillcd.ts';
+import { scOnCast, skillBaseId } from '../skill_talent/skillcd.ts';
+import { talentBonusOf, talentSkillModOf } from '../../core/bonus.ts';
 import { ssBossRefresh, ssGuaJiLog, ssGuaJiStatistics } from '../shared/social/socialstate.ts';
 import { gateSpawn, isGateCollect } from '../tbc/tbcgate.ts';
 import { tpAdd } from './trappush.ts';
@@ -2418,7 +2419,12 @@ const handlers: Record<number, Handler> = {
     // r310 官服蓝耗（20261124-s1 实测 S2C_11 的 currMp 轨迹）：官服 lv16 maxMp=1000，每次施法扣
     // SkillData.expend 的「类型1;数量」（奥术风暴 150 / 烈焰冲击 100 / 火球 50 / 炎爆 150），
     // 扣完立刻推 S2C_11{currMp}——官服 11 帧 298 条里 245 条就是这条蓝流。我方此前完全不扣蓝。
-    const mpCost = skillMpCost(castSkillId);
+    const castSkillBase = skillBaseId(castSkillId);
+    const castSm = talentSkillModOf(ctx.player, castSkillBase);
+    const rawMpCost = skillMpCost(castSkillId);
+    const mpCost = rawMpCost > 0 && castSm.consumFaliRate !== 0
+      ? Math.max(0, Math.round(rawMpCost * (1 + castSm.consumFaliRate)))
+      : rawMpCost;
     if (mpCost > 0) {
       ctx.mp = Math.max(0, ctx.mp - mpCost);
       ctx.player.mp = ctx.mp;
@@ -2463,12 +2469,15 @@ const handlers: Record<number, Handler> = {
       let hurtMul = 1;
       if (mdice < Number(mdef111?.shanBi ?? 0)) { attackResult = 3; hurtMul = 0; } // DODGE
       else if (mdice < Number(mdef111?.shanBi ?? 0) + Number(mdef111?.zhaoJia ?? 0) * 0.45) { attackResult = 6; hurtMul = 0.55; } // ZHAOJIA（官服有效招架率≈表值 45%，20261124-s1 实测 4.5% vs 表 0.1）
-      const crit = attackResult === 1 && rng() < CRIT_RATE;
-      if (crit) { attackResult = 2; hurtMul = CRIT_MUL; }
+      const tb = talentBonusOf(p2);
+      const critRate = Math.max(0, Math.min(1, CRIT_RATE + tb.baoJiRate + castSm.critPromote));
+      const crit = attackResult === 1 && rng() < critRate;
+      if (crit) { attackResult = 2; hurtMul = CRIT_MUL + castSm.critDamagePromote; }
       // r301 官服技能系数：官服四个技能中位 152/206/226/405 差异全部来自技能本身，
       // 不乘系数时我方所有技能都是 72（攻击掷值）。表见 server/data/skill-damage-coef.json。
       const skillCoef = SKILL_DMG_COEF[castSkillId] ?? 1;
-      const hurt = Math.round(atk * hurtMul * skillCoef);
+      const dmgFactor = Math.max(0.1, 1 + tb.zengShangRate + castSm.damagePromote);
+      const hurt = Math.round(atk * hurtMul * skillCoef * dmgFactor);
       m.hp = Math.max(0, m.hp - hurt);
       // r318 Stage 2b（P0-1）：帮派 BOSS 的真实扣血进公会台账 —— 判死/进度条/宝箱解锁的唯一数据源。
       //   血量以服务端台账为准（m.hp 由「单只血量 - 本轮累计伤害」重算），避免客户端本地扣血与台账漂移。

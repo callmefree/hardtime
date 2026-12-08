@@ -30,6 +30,7 @@
  */
 
 import { readFileSync } from 'node:fs';
+import { ZERO_TALENT, ZERO_TALENT_SKILL, type TalentBonus, type TalentSkillMod } from '../../core/bonus.ts';
 
 /** 天赋点获取曲线：每级 1 点（inferred，见文件头）。 */
 export const TALENT_POINT_PER_LV = 1;
@@ -45,17 +46,23 @@ export type TalentRow = {
   preTelentLv: number;
   needPoint: number;
   maxLv: number;
+  skillId: string[];
+  skillEffect: string;
   row: number;
   col: number;
   huchi: number[];
 };
 
 function readTable(name: string): { head: string[]; rows: string[][] } {
-  // CRLF：表头字段名会带尾部 `\r`（如 `openLv\r`），不洗掉会让 head.indexOf 全部落空。
-  const text = readFileSync(new URL(`../../../data/config/${name}.txt`, import.meta.url).pathname, 'utf8').replace(/\r/g, '');
-  const lines = text.split('\n').filter((l) => l.trim());
-  const head = (lines[0] ?? '').replace(/^\uFEFF/, '').split('`');
-  return { head, rows: lines.slice(2).map((l) => l.split('`')) };
+  try {
+    // CRLF：表头字段名会带尾部 `\r`（如 `openLv\r`），不洗掉会让 head.indexOf 全部落空。
+    const text = readFileSync(new URL(`../../../data/config/${name}.txt`, import.meta.url).pathname, 'utf8').replace(/\r/g, '');
+    const lines = text.split('\n').filter((l) => l.trim());
+    const head = (lines[0] ?? '').replace(/^\uFEFF/, '').split('`');
+    return { head, rows: lines.slice(2).map((l) => l.split('`')) };
+  } catch {
+    return { head: [], rows: [] };
+  }
 }
 
 let _rows: TalentRow[] | null = null;
@@ -81,6 +88,8 @@ export function talentRows(): TalentRow[] {
       preTelentLv: num(r, 'preTelentLv'),
       needPoint: num(r, 'needPoint'),
       maxLv: num(r, 'maxLv'),
+      skillId: String(r[ix('skillId')] ?? '').split(/[;,]/).map((s) => s.trim()).filter(Boolean),
+      skillEffect: String(r[ix('skillEffect')] ?? '').trim(),
       row: num(r, 'row'),
       col: num(r, 'col'),
       huchi: String(r[ix('huchi')] ?? '')
@@ -232,4 +241,128 @@ export function talentReset(p: TalentState & { vocation: number; money: number }
     if (r.ascription === ascription) p.talents![String(r.id)] = 0;
   }
   return { ok: true, reason: '', ascription, spent, cost };
+}
+
+/**
+ * 20V：VocationTalentData 中未写入 skillEffect 列的纯被动属性天赋（按表 desc 列提取，表为唯一来源）。
+ * 注：主属性转攻强/法强按角色基础四维（combatstat.ts r357 标定：liLiang=31, minJie=18, zhiLi=123）折算，标 inferred。
+ */
+type PassiveStatFn = (lv: number, out: TalentBonus, base: { liLiang: number; minJie: number; zhiLi: number }) => void;
+
+const addAtkFrom = (k: 'liLiang' | 'minJie', ratePerLv: number): PassiveStatFn =>
+  (lv, out, b) => { out.attackStren += Math.round(b[k] * ratePerLv * lv); };
+const addMagFrom = (k: 'zhiLi' | 'liLiang', ratePerLv: number): PassiveStatFn =>
+  (lv, out, b) => { out.magicStren += Math.round(b[k] * ratePerLv * lv); };
+
+const PASSIVE_STAT_TALENTS: Record<number, PassiveStatFn> = {
+  1001: (lv, o) => { o.jiSuRate += 0.01 * lv; },
+  1023: addAtkFrom('liLiang', 0.02),
+  3001: (lv, o) => { o.geDangRate += 0.01 * lv; o.zhaoJiaRate += 0.01 * lv; },
+  3022: addAtkFrom('liLiang', 0.02),
+  5003: (lv, o) => { o.mingZhongRate += 0.01 * lv; },
+  5012: (lv, o) => { o.jianShangRate -= 0.01 * lv; }, // damagePromote 已在 skillEffect
+  5014: (lv, o) => { o.baoJiRate += 0.01 * lv; },
+  5018: addMagFrom('zhiLi', 0.02),
+  6016: (lv, o) => { o.shanDuoRate += 0.005 * lv; }, // damagePromote 已在 skillEffect
+  6020: addMagFrom('zhiLi', 0.02),
+  8021: addMagFrom('zhiLi', 0.02),
+  9001: (lv, o) => { o.jiSuRate += 0.01 * lv; },
+  9021: addMagFrom('zhiLi', 0.02),
+  10002: (lv, o) => { o.shanDuoRate += 0.01 * lv; },
+  10018: addAtkFrom('minJie', 0.02),
+  11002: (lv, o) => { o.shanDuoRate += 0.01 * lv; },
+  11019: addAtkFrom('minJie', 0.02),
+  13018: addAtkFrom('minJie', 0.02),
+  14001: (lv, o) => { o.jianShangRate += 0.005 * lv; },
+  14019: addAtkFrom('minJie', 0.02),
+  16001: (lv, o) => { o.geDangRate += 0.01 * lv; o.zhaoJiaRate += 0.01 * lv; o.renXingRate += 0.01 * lv; },
+  16020: addAtkFrom('liLiang', 0.02),
+  17019: addAtkFrom('liLiang', 0.02),
+  19001: (lv, o) => { o.jingZhunRate += 0.005 * lv; o.mingZhongRate += 0.005 * lv; },
+  19018: addMagFrom('zhiLi', 0.02),
+  20001: (lv, o) => { o.jiSuRate += 0.005 * lv; o.baoJiRate += 0.005 * lv; },
+  20021: addMagFrom('zhiLi', 0.02),
+  21001: (lv, o) => { o.baoJiRate += 0.01 * lv; },
+  22001: (lv, o) => { o.zhaoJiaRate += 0.01 * lv; o.shanDuoRate += 0.01 * lv; },
+  22010: (lv, o) => { o.renXingRate += 0.02 * lv; },
+  22020: addAtkFrom('minJie', 0.02),
+  23000: (_lv, o) => { o.baoJiRate += 0.02; },
+  23001: (_lv, o) => { o.jiSuRate += 0.03; o.zengShangRate -= 0.4; },
+  23022: (lv, o) => { o.zengShangRate += 0.01 * lv; },
+  23027: addMagFrom('liLiang', 0.02),
+  24001: (lv, o) => { o.jianShangRate += 0.01 * lv; o.hpRate += lv === 1 ? 0.01 : 0.025; },
+  24002: (lv, o) => { o.shanDuoRate += 0.01 * lv; o.jiSuRate += 0.01 * lv; },
+  24012: (lv, o) => { o.renXingRate += 0.02 * lv; },
+  24026: addMagFrom('liLiang', 0.02),
+  25005: (lv, o) => { o.zengShangRate += 0.015 * lv; },
+  25022: addMagFrom('zhiLi', 0.02),
+  26011: (lv, o) => { o.zengShangRate += 0.015 * lv; },
+  26022: addMagFrom('zhiLi', 0.02),
+};
+
+function ensureSkillMod(skills: Record<string, TalentSkillMod>, sid: string): TalentSkillMod {
+  return (skills[sid] ??= { ...ZERO_TALENT_SKILL });
+}
+
+/** 20V：聚合当前激活天赋方案（talentDefaultIndex）下所有已加点天赋的属性与技能强化。 */
+export function computeTalentBonus(
+  p: { vocation?: number; talentIndex?: number; talents?: Record<string, number> } | null | undefined,
+  baseStats = { liLiang: 31, minJie: 18, zhiLi: 123 },
+): TalentBonus {
+  if (!p?.talents) return ZERO_TALENT;
+  const entries = Object.entries(p.talents).filter(([, v]) => Number(v) > 0);
+  if (!entries.length) return ZERO_TALENT;
+
+  const voc = Number(p.vocation) || 1;
+  const activeAsc = talentDefaultIndex({ vocation: voc, talentIndex: p.talentIndex });
+  const out: TalentBonus = { ...ZERO_TALENT, skills: {} };
+
+  for (const [idStr, lvRaw] of entries) {
+    const id = Number(idStr);
+    const lv = Math.max(0, Math.trunc(Number(lvRaw) || 0));
+    if (!id || lv <= 0) continue;
+    const row = talentRow(id, lv);
+    if (!row || row.profession !== voc || row.ascription !== activeAsc) continue;
+
+    PASSIVE_STAT_TALENTS[id]?.(lv, out, baseStats);
+
+    if (!row.skillEffect) continue;
+    for (const part of row.skillEffect.split(';')) {
+      const comma = part.indexOf(',');
+      if (comma <= 0) continue;
+      const key = part.slice(0, comma).trim();
+      const val = part.slice(comma + 1).trim();
+      if (key === 'critPromoteSkill') {
+        const [rateStr, idsStr] = val.split('#');
+        const rate = Number(rateStr) || 0;
+        if (rate && idsStr) {
+          for (const sid of idsStr.split('|').map((s) => s.trim()).filter(Boolean)) {
+            ensureSkillMod(out.skills, sid).critDamagePromote += rate;
+          }
+        }
+        continue;
+      }
+      const num = Number(val);
+      if (!Number.isFinite(num) || num === 0) continue;
+      if (row.skillId.length > 0) {
+        for (const sid of row.skillId) {
+          const m = ensureSkillMod(out.skills, sid);
+          if (key === 'damagePromote') m.damagePromote += num;
+          else if (key === 'cd') m.cdDeltaMs += num;
+          else if (key === 'critPromote') m.critPromote += num;
+          else if (key === 'critDamagePromote') m.critDamagePromote += num;
+          else if (key === 'curePromote') m.curePromote += num;
+          else if (key === 'critCurePromote') m.critCurePromote += num;
+          else if (key === 'consumFaliRate') m.consumFaliRate += num;
+          else if (key === 'consumNuqi') m.consumNuqi += num;
+          else if (key === 'consumNuqiRate') m.consumNuqiRate += num;
+          else if (key === 'hitPromote') m.hitPromote += num;
+        }
+      } else {
+        if (key === 'damagePromote') out.zengShangRate += num;
+        else if (key === 'critPromote') out.baoJiRate += num;
+      }
+    }
+  }
+  return out;
 }

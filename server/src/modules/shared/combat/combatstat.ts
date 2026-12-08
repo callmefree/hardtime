@@ -24,7 +24,7 @@ import { readFileSync } from 'node:fs';
 import { getEquip } from '../equip/equips.ts';
 import { statsOf } from '../../../core/progress.ts';
 import { strenAllBonus } from '../equip/strengthen.ts';
-import { fameAttrOf, fameActive } from '../../../core/bonus.ts';
+import { fameAttrOf, fameActive, talentBonusOf } from '../../../core/bonus.ts';
 import type { PlayerRecord } from '../../../core/store.ts';
 
 /**
@@ -109,6 +109,8 @@ export function combatStatsOf(p: PlayerRecord): CombatStats {
   const stren = strenAllBonus(p.strengLvs ?? {}, [...bags]);
   const fam = fameAttrOf(p);
   const fameAtk = fam && fameActive(fam) ? Math.round(fam.attackStren) : 0;
+  const tb = talentBonusOf(p);
+  const talentAtk = Math.round(tb.attackStren + tb.magicStren);
   let eqAtkMin = 0;
   let eqAtkMax = 0;
   let eqDef = 0;
@@ -156,7 +158,7 @@ export function combatStatsOf(p: PlayerRecord): CombatStats {
       eqDef += 1 + lv + q;
     }
   }
-  const base = s.attack + stren.atk + fameAtk;
+  const base = s.attack + stren.atk + fameAtk + talentAtk;
   const ovDef = Number((p as { statOverride?: { defense?: number } }).statOverride?.defense);
   // r321 Stage 2：测试钩子 —— GM setatk 把攻击钉到指定值（多 Boss 副本验收要一刀秒，否则上百刀才清图）。
   // 只有显式写过 statOverride.attack 才生效，默认 undefined ⇒ 产品伤害公式与官服对拍口径完全不变。
@@ -170,7 +172,7 @@ export function combatStatsOf(p: PlayerRecord): CombatStats {
   }
   return {
     minAtk: base + eqAtkMin,
-    maxAtk: (s.attackMax ?? s.attack) + stren.atk + fameAtk + Math.max(eqAtkMax, eqAtkMin),
+    maxAtk: (s.attackMax ?? s.attack) + stren.atk + fameAtk + talentAtk + Math.max(eqAtkMax, eqAtkMin),
     defense: Number.isFinite(ovDef) && ovDef > 0 ? ovDef : s.defense + eqDef + stren.def,
     equips,
     eqAtkMin,
@@ -221,11 +223,12 @@ export function fullCombatAttrsOf(
   // 20T：名望属性（0 时不改任何既有键值，回放/旧档帧逐字不变）
   const fam = fameAttrOf(p);
   const fameOn = fameActive(fam);
+  const tb = talentBonusOf(p);
   return [
     { key: 1, value: String(c.minAtk) },
     { key: 2, value: String(c.defense) },
     { key: 3, value: String(c.maxAtk) },
-    { key: 4, value: '0.0' },
+    { key: 4, value: tb.geDangRate ? String(tb.geDangRate) : '0.0' },
     // r357 Batch 15A：5/6/7/8 是**力量/耐力/敏捷/智力**四维，官方表里没有「玩家等级 → 四维」的表
     //   （601 张表逐表扫过，只有 ZhaoHuanWuData 召唤物与 ZhanTuanAttrData 团本增量），
     //   原实现 19+lv*10 / 15+lv / 10+lv/2 / 20+lv*6 是自拟值，在官服 lv16 上分别差
@@ -236,28 +239,28 @@ export function fullCombatAttrsOf(
     { key: 6, value: String(31) },
     { key: 7, value: String(18) },
     { key: 8, value: String(123) },
-    { key: 9, value: '0.0' },
-    { key: 10, value: '0.0' },
-    { key: 11, value: '0.0' },
-    { key: 12, value: '0.0' },
-    { key: 13, value: fameOn ? String(fam.mingZhong / 100) : '0.0' },
-    { key: 14, value: fameOn ? String(fam.shanDuo / 100) : '0.0' },
-    { key: 15, value: '0.0' },
-    ...(fameOn ? [{ key: 16, value: String(stren.atk + fam.attackStren) }] : []),
-    { key: 17, value: String(stren.mag + (fameOn ? fam.magicStren : 0)) },
+    { key: 9, value: tb.baoJiRate ? String(tb.baoJiRate) : '0.0' },
+    { key: 10, value: tb.zhaoJiaRate ? String(tb.zhaoJiaRate) : '0.0' },
+    { key: 11, value: tb.jingZhunRate ? String(tb.jingZhunRate) : '0.0' },
+    { key: 12, value: tb.jiSuRate ? String(tb.jiSuRate) : '0.0' },
+    { key: 13, value: (fameOn || tb.mingZhongRate) ? String((fameOn ? fam.mingZhong / 100 : 0) + tb.mingZhongRate) : '0.0' },
+    { key: 14, value: (fameOn || tb.shanDuoRate) ? String((fameOn ? fam.shanDuo / 100 : 0) + tb.shanDuoRate) : '0.0' },
+    { key: 15, value: tb.quanNengRate ? String(tb.quanNengRate) : '0.0' },
+    ...((fameOn || tb.attackStren) ? [{ key: 16, value: String(stren.atk + (fameOn ? fam.attackStren : 0) + tb.attackStren) }] : []),
+    { key: 17, value: String(stren.mag + (fameOn ? fam.magicStren : 0) + tb.magicStren) },
     { key: 18, value: String(maxHp) },
     // 种族被动（RaceSkillData）：人类 zengShangRate=0.02 / jianShangRate=0.005。
     // 官服 lv16 法师 S2C_3 实测 28=0.0259 / 29=0.0079；差值来自装备 appAttr（见文件头说明）。
     // key 20 是 net_renXing（人形加成，另一套系统），RaceSkillData 里没有这个属性名 ⇒ 保持 0。
-    { key: 20, value: '0.0' },
+    { key: 20, value: tb.renXingRate ? String(tb.renXingRate) : '0.0' },
     { key: 23, value: String(maxMp) },
     { key: 24, value: String(curHp) },
     { key: 25, value: String(curMp) },
     // r357 Batch 15A：net_speed(32)。官服 4 段 S2C_3 实测恒为 30.0；旧值 40 是本地设计值，
     // 客户端 Thing.doAction 用「像素距离 / (net_speed/100)」算移动时长 ⇒ 我方比官服快 33%。
     { key: 26, value: '3.0' },
-    { key: 28, value: String(racePassiveOf(p.race, 'zengShangRate')) },
-    { key: 29, value: String(racePassiveOf(p.race, 'jianShangRate')) },
+    { key: 28, value: String(racePassiveOf(p.race, 'zengShangRate') + tb.zengShangRate) },
+    { key: 29, value: String(racePassiveOf(p.race, 'jianShangRate') + tb.jianShangRate) },
     { key: 30, value: '0.0' },
     { key: 32, value: '30.0' },
     { key: 33, value: '0.0' },

@@ -163,7 +163,7 @@
 | 技能运行时改造 114-122 | 无改造道具/效果表/玩家改造记录 | GitHub #5 |
 | i18n 弹窗 1795 / 客服码 779 | 用户明确不做 / 无触发源 | GitHub #8、#10 |
 | 团本许愿 724/725 | 配置表 0 数据行 | GitHub #9 邻居项（`docs/p2-fuben.md`） |
-| 客户端天赋树空白 | 服务端已下发 `S2C_4.vTalents` + 20013 生效；`VocationTalentData` 缺 `profession==vocation && lv==1` 根行 ⇒ **服务端改不动** | `docs/r322-plan.md §10.2` |
+| 客户端天赋详情弹窗占位字 | 天赋树已正常显示且 `190/191/192` 生效（`VocationTalentData` 10 职业均含 `lv==1` 根行；20V 已将天赋属性/技能强化接入 `combatStats`/战斗伤害/CD）；仅详情弹窗「天赋名称/条件/描述」属客户端预制体占位 ⇒ **不动客户端，服务端已闭环** | `docs/r322-plan.md §10.2`、20T/20V |
 | 集合石 303「查看」 | 无法构造可点「查看」的房间（列表只显示满足条件的房间）⇒ **未复测**，不等于已修 | `docs/r322-plan.md:197` |
 | `1833` 重复 handler | ✅ 已处理（`ed07da3`）：死代码删除、生效项搬入 `modules/fuben_room.ts`，router 只注册一份 | `docs/refactor-modules-plan.md` §13.2 |
 | `index.ts` 收官边界 | 公共辅助函数、tick 循环、HTTP/WS 启动骨架**不再拆**（用户裁定收官范围） | r329 Batch 4B |

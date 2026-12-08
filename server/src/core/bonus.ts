@@ -80,3 +80,106 @@ export function fameAttrsOf(p: PlayerRecord): Array<{ key: number; value: string
     { key: 14, value: String(f.shanDuo / 100) },       // net_shanDuo
   ];
 }
+
+// ── 20V：职业天赋数值（VocationTalentData）钩子 ──────────────────────────
+
+export interface TalentSkillMod {
+  damagePromote: number;
+  critPromote: number;
+  critDamagePromote: number;
+  curePromote: number;
+  critCurePromote: number;
+  cdDeltaMs: number;
+  consumFaliRate: number;
+  consumNuqi: number;
+  consumNuqiRate: number;
+  hitPromote: number;
+}
+
+export const ZERO_TALENT_SKILL: TalentSkillMod = {
+  damagePromote: 0,
+  critPromote: 0,
+  critDamagePromote: 0,
+  curePromote: 0,
+  critCurePromote: 0,
+  cdDeltaMs: 0,
+  consumFaliRate: 0,
+  consumNuqi: 0,
+  consumNuqiRate: 0,
+  hitPromote: 0,
+};
+
+export interface TalentBonus {
+  attackStren: number;
+  magicStren: number;
+  hpRate: number;
+  jiSuRate: number;
+  baoJiRate: number;
+  mingZhongRate: number;
+  shanDuoRate: number;
+  zhaoJiaRate: number;
+  geDangRate: number;
+  jingZhunRate: number;
+  renXingRate: number;
+  quanNengRate: number;
+  zengShangRate: number;
+  jianShangRate: number;
+  skills: Record<string, TalentSkillMod>;
+}
+
+export const ZERO_TALENT: TalentBonus = {
+  attackStren: 0,
+  magicStren: 0,
+  hpRate: 0,
+  jiSuRate: 0,
+  baoJiRate: 0,
+  mingZhongRate: 0,
+  shanDuoRate: 0,
+  zhaoJiaRate: 0,
+  geDangRate: 0,
+  jingZhunRate: 0,
+  renXingRate: 0,
+  quanNengRate: 0,
+  zengShangRate: 0,
+  jianShangRate: 0,
+  skills: {},
+};
+
+let talentHook: ((p: PlayerRecord) => TalentBonus) | null = null;
+
+/** 启动时注入职业天赋取值器（index.ts 绑定 computeTalentBonus）。传 null 可卸下（单测隔离）。 */
+export function setTalentBonusHook(fn: ((p: PlayerRecord) => TalentBonus) | null): void {
+  talentHook = fn;
+}
+
+export function talentBonusOf(p: PlayerRecord | null | undefined): TalentBonus {
+  if (!p || !talentHook) return ZERO_TALENT;
+  try {
+    const t = talentHook(p);
+    return t && Number.isFinite(t.attackStren) ? t : ZERO_TALENT;
+  } catch {
+    return ZERO_TALENT;
+  }
+}
+
+export function talentBonusActive(t: TalentBonus | undefined | null): boolean {
+  if (!t) return false;
+  return !!(
+    t.attackStren || t.magicStren || t.hpRate || t.jiSuRate || t.baoJiRate ||
+    t.mingZhongRate || t.shanDuoRate || t.zhaoJiaRate || t.geDangRate ||
+    t.jingZhunRate || t.renXingRate || t.quanNengRate || t.zengShangRate ||
+    t.jianShangRate || Object.keys(t.skills).length > 0
+  );
+}
+
+export function talentSkillModOf(p: PlayerRecord | null | undefined, skillBaseId: string | number): TalentSkillMod {
+  const id = String(skillBaseId ?? '').trim();
+  if (!id) return ZERO_TALENT_SKILL;
+  return talentBonusOf(p).skills[id] ?? ZERO_TALENT_SKILL;
+}
+
+export function talentHpOf(p: PlayerRecord, rawHp: number): number {
+  const t = talentBonusOf(p);
+  if (!t.hpRate) return 0;
+  return Math.round(rawHp * t.hpRate);
+}
