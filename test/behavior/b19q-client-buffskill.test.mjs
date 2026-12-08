@@ -219,7 +219,8 @@ test('b19q :: 端到端 —— 服务端 pushBuff 真产出 → 客户端真 JS 
 test('b19q :: 端到端 —— 王者圣印 60003001 同样走通（第二条圣骑士 buff）', { skip: BOTH_SKIP }, () => {
   const { pushBuff, sent, ctx } = makeServer();
   const sbf = resolveSkillBuff('60003001', buffIdx, skillIdx);
-  assert.deepEqual(sbf, { tId: 'wzsy', baseSkillId: '60003', durationMs: 120000 });
+  // r399 Batch 21E：返回值多 selfBuff（发帧层据此对带怪目标的施法也发 112）。
+  assert.deepEqual(sbf, { tId: 'wzsy', baseSkillId: '60003', durationMs: 120000, selfBuff: true });
   pushBuff(ctx, sbf.tId, wireOf(sbf.durationMs), sbf.baseSkillId, '60003001', 0);
   const b = sent[0].body.buffs[0];
   assert.equal(b.tId, 'wzsy');
@@ -233,7 +234,7 @@ test('b19q :: 端到端 —— 王者圣印 60003001 同样走通（第二条圣
 test('b19q :: 端到端 —— 官方已登记技能 20005001 行为不变（不回归）', { skip: BOTH_SKIP }, () => {
   const { pushBuff, sent, ctx } = makeServer();
   const sbf = resolveSkillBuff('20005001', buffIdx, skillIdx);
-  assert.deepEqual(sbf, { tId: 'aszh', baseSkillId: '20005', durationMs: 120000 });
+  assert.deepEqual(sbf, { tId: 'aszh', baseSkillId: '20005', durationMs: 120000, selfBuff: true });
   pushBuff(ctx, sbf.tId, wireOf(sbf.durationMs), sbf.baseSkillId, '20005001', 0);
   const b = sent[0].body.buffs[0];
   // 官服 20261124-s1 #1 实测：tId=aszh / skillId=20005 / skillUUID=20005001 / letfTime=120100。
