@@ -53,6 +53,7 @@ import {
   hcSpend,
 } from './hecheng.ts';
 import { lcClaimDay, lcClaimSum, lcInfoPayload } from './leichong.ts';
+import { giftClaim, giftListPayload } from '../shared/shop/libao.ts';
 import {
   mbActivate,
   mbAttrsPayload,
@@ -98,7 +99,9 @@ import {
   rcStateOf,
   rcTotalClaim,
   rcTotalPayload,
+  rcRechargeRow,
 } from '../shared/recharge/recharge.ts';
+import { zxActivate, zxOwnedPayload } from '../shared/recharge/zunxiang.ts';
 import {
   allShop,
   allSmShop,
@@ -399,7 +402,8 @@ const handlers: Record<number, Handler> = {
     ctx.ack(778, uuid);
   },
   811: (_d, ctx, uuid) => {
-    ctx.send(811, zunxiangListPayload(), 0, uuid);
+    // 第 20Q 轮：只下发已拥有档（官服 811 对未购号是空 list）；未购档若带 -1 仍会被 VipManager 计入特权。
+    ctx.send(811, zxOwnedPayload(ctx.player), 0, uuid);
   },
   812: (_d, ctx, uuid) => {
     ctx.send(812, adReceiptPayload(ctx.player, Date.now()), 0, uuid);
@@ -765,8 +769,27 @@ const handlers: Record<number, Handler> = {
     }
     ctx.send(161, auctionMine(ctx), 0, uuid);
   },
-  // ---- 493/495 IntStrList：特权限购类列表（给出空列表 + 非空 str 保证编码非空）----
-  493: (d, ctx, uuid) => ctx.send(493, { list: [], str: String(d?.it ?? 0) }, 0, uuid),
+  // ---- 493 礼包列表 GiftList（LiBaoView）：it=type(tabIndex+1)，回该 type 全部礼包 + 已购次数 + 刷新倒计时 ----
+  // 第 20Q 轮：旧实现恒回 {list:[],str:tabIndex} ⇒ 客户端 getGiftByType 拿到空 serverData 只按本地表兜底，
+  // 「已领/剩余次数」永远错、免费档点 500 后没反应（v01 04:40 C2S_493 回字节 4）。
+  493: (d, ctx, uuid) => ctx.send(493, giftListPayload(ctx.player, d?.it), 0, uuid),
+  // 500 礼包领取/免费档（LiBaoView.renderGiftListItem：price==0 时 sendMsg(C2S_500,{str:id})）。
+  // 第 20Q 轮：该号原本注册在 combat_scene 的通用回声 handler（只把 str 原样回，零发奖）⇒ 客户端弹了
+  // 奖励面板但钱包/背包一件不动。现改由本模块按 GiftData 真发 itemId/gold 并记 p.giftBought。
+  500: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const id = String(d?.str ?? '');
+    if (!p) return ackCode(ctx, 500, -1, uuid);
+    const r = giftClaim(p, id);
+    if (!r.ok) {
+      ctx.log('LIBAO 500 reject id=' + (id || '-') + ' why=' + (r.reason ?? '-'));
+      return ackCode(ctx, 500, -1, uuid);
+    }
+    for (const [tid, n] of r.items) grantSignItems(ctx, p, { items: [[tid, n]] });
+    world.save();
+    ctx.send(500, { str: id }, 0, uuid);
+    ctx.log('LIBAO 500 claim id=' + id + ' n=' + r.bought + ' items=' + r.items.map(([t, n]) => t + 'x' + n).join(','));
+  },
   // 321 副本 Boss 面板：客户端要读 bossInfo[0].tId，空数组会抛 TypeError
   // ([PAT]dispatch 321 Cannot read properties of undefined (reading 'tId'))。
   // 现已由 C2S_321 handler（本文件 :707）用 ctx.monsters 活怪或 SPAWNS[mapId] 临时造
@@ -775,8 +798,9 @@ const handlers: Record<number, Handler> = {
   494: (d, ctx, uuid) => {
     // list[].intValue 必须是 zunXiangData 配置里真实存在的 id（客户端 VipManager.getCountByTypeName
     // 会拿它去 getData(zunXiangData, id)，查不到就 undefined.addDjCount 崩），intValue2 = 状态（0 未激活）
-    const ids = zunXiangIds();
-    ctx.send(494, { list: ids.map((id) => ({ intValue: Number(id), intValue2: 0 })) }, 0, uuid);
+    // 第 20Q 轮：只下发已拥有档 + 本期领没领（0 可领 / 1 已领）。客户端 refrehBtnStatus 只遍历 list，
+    // 未下发档的 statu 保持 -1 → 显示价格按钮；这与官服 811 对未购号的空 list 同形。
+    ctx.send(494, zxOwnedPayload(ctx.player), 0, uuid);
   },
   // ---- 第 161 轮：主界面初始化握手族 338 / 1051 / 1052 / 1053 / 1054 / 1145 / 1428 / 1833 ----
   // MainUI.start() / MainDaTing.start() 每次进主城都会连发这 8 个号；旧表 proto/msgmap.json 里整段缺失，
@@ -1301,6 +1325,17 @@ const handlers: Record<number, Handler> = {
         // 20S：giftId=0（钻石页）也走这条，475 依旧不发（见 wallet.ts 注释），反馈靠 S2C_32。
         rcPushRechargeOkFree(ctx, p, giftId, rechargeId);
         rcPushGain32(ctx, free);
+        // 第 20Q 轮：充值表 magic=zunXiangBuy（4001/4002/4003/4115，magicPars=档位 id）结算成功后
+        // 才激活尊享档；「立刻获得 300」由 RechargeData.gold 在 rcFreeBuy 时已进钱包，不重复发。
+        {
+          const rcRow = rcRechargeRow(rechargeId);
+          if (rcRow && rcRow.magic === 'zunXiangBuy') {
+            const a = zxActivate(p, rcRow.magicPars);
+            ctx.log('ZUNXIANG activate id=' + String(a.row?.id ?? '-') + ' first=' + (a.first ? 1 : 0));
+            // 购买成功后客户端不会自己拉尊享状态（474 不 emit RECHARGE_SUCCESS），必须推 494。
+            ctx.send(494, zxOwnedPayload(p), 0, 0);
+          }
+        }
         world.save();
         // 与 476 同一套到账后刷新帧序（第 226 / 264 / 265 轮口径）。
         ctx.send(2131, rcSignPayload(rcStateOf(p.recharge)), 0, 0);
@@ -1359,6 +1394,16 @@ const handlers: Record<number, Handler> = {
     // 再补 S2C_32 获得面板 —— 源晶抵扣「确认」后玩家要能看见拿到什么（用户 12:56 证据）。
     rcPushRechargeOkFree(ctx, p, giftId, rechargeId);
     rcPushGain32(ctx, r);
+    // 第 20Q 轮：476（代金券/源晶弹窗）是购买尊享的第二条出口，同样要激活并推 494；
+    // 官方无 magic 之外的激活依据，这里与 474 共用 RechargeData.magic=zunXiangBuy / magicPars=档位。
+    {
+      const rcRow = rcRechargeRow(rechargeId);
+      if (rcRow && rcRow.magic === 'zunXiangBuy') {
+        const a = zxActivate(p, rcRow.magicPars);
+        ctx.log('ZUNXIANG activate(476) id=' + String(a.row?.id ?? '-') + ' first=' + (a.first ? 1 : 0));
+        ctx.send(494, zxOwnedPayload(p), 0, 0);
+      }
+    }
     // 限时礼包（601/602）：源晶抵扣买下的 tg 礼包同样要下架，否则弹窗还在、能重复买。
     {
       const bought = giftId > 0 ? tgMarkBought(p, giftId) : [];

@@ -2354,13 +2354,10 @@ const handlers: Record<number, Handler> = {
         ctx.log(`TUOGUAN 402 start -> state=1 capMs=${run.capMs} map=${run.mapId} at ${run.beforeMap?.x},${run.beforeMap?.y}`);
       }
     }
-    ctx.send(402, { it: cancel }, 0, uuid);
+   ctx.send(402, { it: cancel }, 0, uuid);
   },
-  500: (d, ctx, uuid) => {
-    const v = d ? d.str : undefined;
-    if (typeof v !== 'string') { ctx.send(500, { str: '' }, 0, uuid); return; }
-    ctx.send(500, { str: v }, 0, uuid);
-  },
+  // 500 礼包领取已移交 modules/shop/index.ts（LiBaoView price==0 免费档，按 GiftData 真发奖）；
+  // 同一 msgId 不得两处注册（router 重复即抛错），故此处只留注释。
   // 642 竞技场战报回放：client-hot ArenaRiZhiDlg 的 btn_hf 先 lookRiZhi=true 再发 IdMsg{str:battleId}，
   // S2C_642 的回调只有 `0==e && (huifangId = n.str, closeDlg(ArenaRiZhiDlg))` —— 它**不开**战斗界面。
   // 开战界面唯一入口是 ArenaPkManager.onTZSuccess（由 S2C_635 驱动，lookRiZhi=true 时无条件 showDlg），

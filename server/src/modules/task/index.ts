@@ -318,9 +318,11 @@ const handlers: Record<number, Handler> = {
     world.save();
     if (c.ok) ctx.ack(497, uuid);
     else ackCode(ctx, 497, -1, uuid);
-    if (c.ok) pushRedPoint(ctx);
+    // 第 20Q 轮：只有 addItem 档真的发到东西才推红点；dianJin/refHuoZhan/qianDao 只是放行闸门，
+    // 每次看广告都重推 531/1889 属于噪声（顾问实测 getShowAdNum 与 495 同源）。
+    if (c.ok && granted > 0) pushRedPoint(ctx);
     // 第208轮：半周年 F_Advert 台账（只有真实发奖成功才记），新可领任务补推 1889。
-    if (c.ok) for (const rid of hytOnAdvert(p)) {
+    if (c.ok && granted > 0) for (const rid of hytOnAdvert(p)) {
       const body = hytRow(p, rid);
       if (body) ctx.push(1889, body, 0, 0);
     }
