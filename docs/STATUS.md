@@ -793,7 +793,7 @@ v01 `56caaa5`（12:50 部署）实玩反馈四条全部定位到服务端「回�
 
 账本：`p.zunxiang{since,last}`、`p.giftBought{id:count}`（老档缺省=未激活/0）。新模块 `shared/recharge/zunxiang.ts`、`shared/shop/libao.ts`；删 `combat_scene` 的 500 回声。
 
-**门禁**（rebase 到 origin/master r395 后复跑）：`npm run gate:static` 全绿（新 `tools/check-claim-payouts.mjs`）；`npm test` **2068/2068**（新增 `test/behavior/b20q-claim-audit.test.mjs` 11 条，基线 7 红）；`npm run loops` 14/14；并行验收 **189/189 `ACCEPTANCE_ALL_GREEN`**（acc8，HOT 9420–9450 / OLD 19420–19450 / A 段 9660–9699，避开 9100/9200/9380）；官服回放 **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（`REPLAY_PORT=9334`，日志 `/workspace/.tmp/20q/replay2`）。
+**门禁**（rebase 到 origin/master 5d57228＝r393 20S 后复跑）：`npm run gate:static` 全绿（新 `tools/check-claim-payouts.mjs` + 34/34 + B20R/FAME/B20S 各闸）；`npm test` **2078/2078**（新增 `test/behavior/b20q-claim-audit.test.mjs` 11 条，基线 7 红）；`npm run loops` 14/14；并行验收 **189/189 `ACCEPTANCE_ALL_GREEN`**（acc9，HOT 9420–9450 / OLD 19420–19450 / A 段 9660–9699，避开 9100/9200/9380）；官服回放 **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（`REPLAY_PORT=9335`，日志 `/workspace/.tmp/20q/replay3`）。
 
 **边界**：点金广告 C2S_472 仍按 `tuoguanex` 的 `ad-unsupported` 拒绝（无可验证 adToken，属既有设计，未在 20Q 开）；礼包 buyCondition 可见性与周重置、尊享月卡 strValue（无时长列）为 inferred；官服 494/498/500 均 0 帧。报告 `/workspace/.tmp/20q/report.md`。
 
