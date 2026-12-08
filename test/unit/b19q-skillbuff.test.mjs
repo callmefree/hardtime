@@ -93,17 +93,18 @@ test('b19q :: 坏样本自证 —— 旧实现（只查 BuffData.skillId）对 6
 });
 
 test('b19q :: 新兜底 —— 名称唯一同名命中 sszf/wzsy，时长取 SkillData.duration', () => {
-  assert.deepEqual(resolveSkillBuff('60002001', buffIdx, skillIdx), { tId: 'sszf', baseSkillId: '60002', durationMs: 120000 });
-  assert.deepEqual(resolveSkillBuff('60003001', buffIdx, skillIdx), { tId: 'wzsy', baseSkillId: '60003', durationMs: 120000 });
+  // r399 Batch 21E：返回值多了 selfBuff（= onlySpell && duration>0，发帧层据此对带怪目标的施法也发 112）。
+  assert.deepEqual(resolveSkillBuff('60002001', buffIdx, skillIdx), { tId: 'sszf', baseSkillId: '60002', durationMs: 120000, selfBuff: true });
+  assert.deepEqual(resolveSkillBuff('60003001', buffIdx, skillIdx), { tId: 'wzsy', baseSkillId: '60003', durationMs: 120000, selfBuff: true });
   // 各级（002/003…）同名同 buff，baseSkillId 必须回落到基础 id 60002/60003（客户端 skillInfo 的 key）。
-  assert.deepEqual(resolveSkillBuff('60002005', buffIdx, skillIdx), { tId: 'sszf', baseSkillId: '60002', durationMs: 120000 });
-  assert.deepEqual(resolveSkillBuff('60003010', buffIdx, skillIdx), { tId: 'wzsy', baseSkillId: '60003', durationMs: 120000 });
+  assert.deepEqual(resolveSkillBuff('60002005', buffIdx, skillIdx), { tId: 'sszf', baseSkillId: '60002', durationMs: 120000, selfBuff: true });
+  assert.deepEqual(resolveSkillBuff('60003010', buffIdx, skillIdx), { tId: 'wzsy', baseSkillId: '60003', durationMs: 120000, selfBuff: true });
 });
 
 test('b19q :: 已登记技能行为不变 —— 20005001 仍走 BuffData.skillId，不看名字', () => {
   // 20005 的 buff 行名叫「奥术智慧」，技能行叫「魔威增幅」，名字根本对不上；
   // 它能命中完全靠 skillId 列 ⇒ 说明第①步没被兜底逻辑改写。
-  assert.deepEqual(resolveSkillBuff('20005001', buffIdx, skillIdx), { tId: 'aszh', baseSkillId: '20005', durationMs: 120000 });
+  assert.deepEqual(resolveSkillBuff('20005001', buffIdx, skillIdx), { tId: 'aszh', baseSkillId: '20005', durationMs: 120000, selfBuff: true });
 });
 
 test('b19q :: 多同名不处理 —— 涂毒（tudu/rtudu）必须仍为 null', () => {
@@ -196,10 +197,21 @@ test('b19q :: 真表分类棘轮 —— 唯一同名 79 / 多同名 6 / 无同�
   for (const realId of ['60002001', '60003001']) {
     const s = skill.byRealId.get(realId);
     assert.ok(s, realId + ' 不在 SkillData 里');
-    assert.deepEqual(resolveSkillBuff(realId, buff, skill), { tId: s.name === '神圣祝福' ? 'sszf' : 'wzsy', baseSkillId: s.baseId, durationMs: 120000 });
+    assert.deepEqual(resolveSkillBuff(realId, buff, skill), { tId: s.name === '神圣祝福' ? 'sszf' : 'wzsy', baseSkillId: s.baseId, durationMs: 120000, selfBuff: true });
   }
-  // 多同名/无同名在真表上必须全部 null（一条都不许「猜」）。
-  for (const s of [...multi, ...none]) {
+  // 多同名在真表上必须全部 null（一条都不许「猜」）：涂毒 tudu/rtudu 三条同名 + 时长都 ≠ 技能 duration。
+  for (const s of multi) {
+    assert.equal(resolveSkillBuff(s.realId, buff, skill), null, s.realId + ' ' + s.name + ' 不该命中');
+  }
+  // 无同名里 r399 Batch 21E 新增的**表驱动**关联（BuffData.buffEffect 首列 / icon 逐字 == 技能基础 id）：
+  //   萨满三把武器附魔的 buff 行名是「自然武器-萨满」这类**带职业后缀**的名字 ⇒ 名字兜底必然 miss；
+  //   德鲁伊「自然印记-德鲁伊」同理（icon=90002）。这不是 19Q 的名字放宽，而是换了一把表里唯一稳定的钥匙。
+  const B21E_TABLE_LINKED = new Set(['70002', '70005', '70006', '90002']);
+  for (const s of none) {
+    if (B21E_TABLE_LINKED.has(s.baseId)) {
+      assert.ok(resolveSkillBuff(s.realId, buff, skill), s.realId + ' ' + s.name + ' 必须走 21E 表关联命中');
+      continue;
+    }
     assert.equal(resolveSkillBuff(s.realId, buff, skill), null, s.realId + ' ' + s.name + ' 不该命中');
   }
 });

@@ -316,7 +316,7 @@ function skillBuffInfo(castSkillId: string): SkillBuffInfo | null {
     try {
       buffTableIndex = buildBuffIndex(readFileSync(new URL('../../../data/config/BuffData.txt', import.meta.url).pathname, 'utf8'));
     } catch {
-      buffTableIndex = { bySkillId: new Map(), byName: new Map() };
+      buffTableIndex = { bySkillId: new Map(), byName: new Map(), byEffect: new Map(), byIcon: new Map() };
     }
   }
   if (!skillTableIndex) {
@@ -2592,10 +2592,16 @@ const handlers: Record<number, Handler> = {
     // 同场景旁观者收同一份 body（uuid=0），他们靠这一帧播对手技能 + 刷怪物血条。
     ctx.send(111, castBody, 0, uuid);
     for (const q of sceneOthers(ctx, ctx.px, ctx.py)) q.send(111, castBody, 0, 0);
-    // 技能增益 buff（如 20005001 aszh / 20007001 ryhj）：无怪物目标的增益释放推 S2C_112 + 属性快照
-    if (!targets.some((id) => ctx.monsters.has(id))) {
+    // 技能增益 buff（如 20005001 aszh / 20007001 ryhj / 100002001 邪甲术）：推 S2C_112 + 属性快照。
+    // r399 Batch 21E：真机自动战斗走 client-hot/SkillControl.ts 的 `ut.doRequestSkill(c, a, !1)`，
+    //   a = selectNearestTarget() 的**怪物**；SkillNetworkManager.doRequestSkill 无条件 `M.targetId = e.id`
+    //   （只有 mainAttrScope=T0 的 targetList 是自己的 id）⇒ 服务端 targets 里恒有怪 ⇒ 旧条件
+    //   `!targets.some(monsters.has)` 把**所有自身增益技能**的 112 帧全吃掉，客户端 buffSkillId 永远空
+    //   ⇒ 按 CD 重放。19Q 的探针用 targetId=自己，正好绕过了这条分支，所以只在表解析层被修过。
+    //   改法：自身增益型（onlySpell=1 && duration>0）**不看目标**都发帧；其余技能维持旧条件（零回归）。
+    {
       const sbf = skillBuffInfo(castSkillId);
-      if (sbf) {
+      if (sbf && (sbf.selfBuff || !targets.some((id) => ctx.monsters.has(id)))) {
         const wireMs = sbf.durationMs > 0 ? sbf.durationMs + 100 : 120100;
         const timerMs = Math.max(200, Math.round(wireMs / TIME_SCALE));
         pushBuff(ctx, sbf.tId, wireMs, sbf.baseSkillId, castSkillId, timerMs);
