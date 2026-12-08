@@ -594,7 +594,9 @@ import { bcParse, gouExpPayload, gouLootPayload, gouParseUpgrade, gouPayload, go
 // 第 189 轮 Batch-B1：13 个 C2S 缺口号的纯逻辑（归一化 / 校验 / 载荷形状 / 表访问）
 import { gmParseCommand, gmCommandAllow, gmKnownCommands, gmAllowed, gmEquipTabValid, gmNameCheck, gmNameTypeValid, gmGiftCodeCheck, gmFeedbackCheck, gmFeedbackTypeValid, gmLockToggleReq, gmMoveParse, gmMoveApply, gmCardCollectState, gmDecomposeItems, gmDeathSnapshot, gmAuctionServerIds, gmBossStatus, gmSweepCheck } from './modules/shared/misc/gmisc.ts';
 // 第 189 轮 Batch-A2：15 个角色状态 / 技能状态构造器（本轮接 46/72/86/90/113）
-import { csAttrStatistics, csCardAttrEntries, csCardItemList, csCardSj, csReleaseCondSkill, csStrengthVerList } from './modules/gm/charstate.ts';
+import { csAttrStatistics, csCardAttrEntries, csCardItemList, csCardSj, csEyePets, csReleaseCondSkill, csStrengthVerList } from './modules/gm/charstate.ts';
+// 21G：玩家召唤物（术士 5 技能）——纯逻辑/表读取在模块里，实体与帧留在本文件（覆盖率门禁口径）。
+import { spawnSummon, summonAttackDamage, summonDir, summonSpecOf, summonStep, type SummonState } from './modules/combat_scene/summon.ts';
 // 第 189 轮 Batch-A3：13 个「客户端有消费者但服务端不发」的 S2C 缺口载荷构造器
 import { ssBossRefresh, ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildBossRefresh, ssGuildInvitesOf, ssGuildJoinResult, ssGuildPostSignal, ssGuaJiLog, ssGuaJiStatistics, ssMemberRankChange, ssTvBroadcast } from './modules/shared/social/socialstate.ts';
 import { savefixStartup } from './core/savefix.ts';
@@ -2298,8 +2300,10 @@ function ensureQuestTargets(ctx: Ctx): number {
  */
 function playerTick(ctx: Ctx) {
   const p = ctx.player!;
-  if (ctx.dead) return;
   const now = Date.now();
+  // 21G：召唤物跟随/出手/限时清理。放在 dead 早退之前：主人死亡时要把召唤物一并收回（否则尸体旁站桩）。
+  try { summonTick(ctx, now); } catch (err) { ctx.log('SUMMON ERROR ' + (err as Error).message); }
+  if (ctx.dead) return;
   // 21F：副本援助小伙伴的跟随/参战（f1012）。没有实体时是一次空数组判断，开销可忽略。
   try { companionTick(ctx, now); } catch (err) { ctx.log('COMPANION ERROR ' + (err as Error).message); }
   // 第 269 轮：state 类任务（交物品 / 等级 / 活跃度）每 2 秒复核一次，进度变了才推 S2C_423。
@@ -2652,6 +2656,8 @@ function joinScene(ctx: Ctx): SceneInstance | null {
 function leaveScene(ctx: Ctx): void {
   const sc = ctx.scene;
   if (!sc) return;
+  // 21G：断线/离场先收回召唤物（帧发不出去也无妨，状态必须清，避免 WeakMap 里留悬空 id）。
+  clearSummons(ctx, 'leave scene');
   sc.peers.delete(ctx);
   // r381 Batch 19Y：玩家离场（换图/断线/副本结束）必须注销他自己在这张图上的地面周期伤害
   //   （圣焰等）。定时器挂模块级注册表而不是 scene.timers（19J 教训），所以清理责任在这里。
@@ -2827,6 +2833,150 @@ function companionTick(ctx: Ctx, now: number): void {
   }
 }
 
+/* ── 21G：玩家召唤物（术士 100005/6/7/17/18）────────────────────────────────
+ * 取证见 modules/combat_scene/summon.ts 文件头：客户端 S2C_46 建 THING_FOLLOWER，
+ * ThingFollower 全类无 AI ⇒ 跟随/索敌/出手/死亡全在服务端；帧序 46 必须先于 111
+ * （SkillControl.playPetsAction 按 petAction='appear' 找已存在的 follower）。
+ * 帧：46 刷/更新、13 走点、19 瞬移、111 出手与挨打、21 移除。
+ */
+const summonStates = new WeakMap<Ctx, SummonState[]>();
+
+function summonsOf(ctx: Ctx): SummonState[] {
+  return summonStates.get(ctx) ?? [];
+}
+
+/** 一行的 S2C_46 载荷（tId 必须命中 ZhaoHuanWuData，csEyePets 会校验并抛错）。 */
+function summonRow(s: SummonState, death = 0) {
+  return {
+    tId: s.tId, id: s.id, x: s.x, y: s.y, dir: 0,
+    moveSpeed: Math.max(1, Math.round(s.moveSpeed * 100)),
+    lv: s.lv, death, curHp: Math.max(0, s.hp), maxHp: s.maxHp,
+    belongTo: s.ownerId,
+  };
+}
+
+function pushSummonRow(ctx: Ctx, s: SummonState, death = 0): void {
+  try { ctx.send(46, csEyePets([summonRow(s, death)]), 0, 0); }
+  catch (e) { ctx.log('SUMMON 46 ERROR ' + (e as Error).message); }
+}
+
+/** 清场：先发 21（客户端 removeThings 删除实体），再清本地状态（幂等）。 */
+function clearSummons(ctx: Ctx, reason: string): void {
+  const list = summonStates.get(ctx);
+  if (!list?.length) return;
+  summonStates.delete(ctx);
+  try { ctx.send(21, wvIdsMsg(list.map((s) => s.id)), 0, 0); } catch { /* 连接已关：状态照样清 */ }
+  ctx.log('SUMMON CLEAR ' + reason + ' n=' + list.length);
+}
+
+/** 召唤技能落地（C2S_111 → deps.onSummonCast）：同类互斥，先删旧再刷新的。 */
+function summonOnCast(ctx: Ctx, realId: string): void {
+  const p = ctx.player;
+  if (!p) return;
+  const spec = summonSpecOf(realId);
+  if (!spec) return;
+  const now = Date.now();
+  const had = summonsOf(ctx).length;
+  if (had) clearSummons(ctx, 'replace');
+  const st = spawnSummon(String(p.id), spec, Number(p.lv) || 1, ctx.px, ctx.py, now);
+  if (!st) { ctx.log('SUMMON SKIP no template ' + spec.model + ' lv=' + p.lv); return; }
+  summonStates.set(ctx, [st]);
+  pushSummonRow(ctx, st);
+  ctx.log('SUMMON SPAWN ' + st.id + ' tId=' + st.tId + ' hp=' + st.hp + ' atk=' + st.minAtk + '-' + st.maxAtk
+    + ' skill=' + realId + (had ? ' replace' : '') + (spec.fallback ? ' FALLBACK ' + spec.fallback : ''));
+}
+
+/** 每帧：跟随（13）/瞬移（19+13）/出手（111 + 真实扣血）/限时与死亡清理（46+21）。 */
+function summonTick(ctx: Ctx, now: number): void {
+  const list = summonStates.get(ctx);
+  const p = ctx.player;
+  if (!list?.length || !p) return;
+  if (ctx.dead) { clearSummons(ctx, 'player dead'); return; }
+  const monsters = [...ctx.monsters.values()].map((m) => ({ id: m.id, x: m.x, y: m.y, hp: m.hp, dead: m.dead }));
+  const acts = summonStep(list, { x: ctx.px, y: ctx.py, lastTargetId: String(p.lastTargetId ?? '') }, monsters, now);
+  for (const a of acts) {
+    if (a.kind === 'expire') {
+      const s = list.find((x) => x.id === a.id);
+      if (s) pushSummonRow(ctx, s, 1);
+      summonStates.set(ctx, list.filter((x) => x.id !== a.id));
+      try { ctx.send(21, wvIdsMsg([a.id]), 0, 0); } catch { /* 连接已关 */ }
+      ctx.log('SUMMON EXPIRE ' + a.id + ' reason=' + a.reason);
+      continue;
+    }
+    if (a.kind === 'move') {
+      ctx.send(13, wvMoveReq(a.id, String(p.mapId ?? ''), [{ x: a.x, y: a.y }], { x: a.fromX, y: a.fromY }), 0, 0);
+      continue;
+    }
+    if (a.kind === 'warp') {
+      ctx.send(19, wvPositionResp(a.id, a.x, a.y, 0), 0, 0);
+      ctx.send(13, wvMoveReq(a.id, String(p.mapId ?? ''), [{ x: a.x, y: a.y }], { x: a.fromX, y: a.fromY }), 0, 0);
+      continue;
+    }
+    const s = list.find((x) => x.id === a.id);
+    const m = ctx.monsters.get(a.targetId);
+    if (!s || !m || m.dead) continue;
+    // 出手伤害：ZhaoHuanWuData minAttackVal~maxAttackVal 掷值（desc1 的「继承法强/耐力」无表可依，标 inferred）。
+    const dmg = summonAttackDamage(s, Math.random());
+    m.hp = Math.max(0, m.hp - dmg);
+    const death = m.hp === 0 ? 1 : 0;
+    if (death) m.dead = true;
+    const mdef = getMonster(m.tId);
+    const sx = Math.round((s.x + 0.5) * 60);
+    const sy = Math.round((s.y + 0.5) * 60);
+    const tx = Math.round((m.x + 0.5) * 60);
+    const ty = Math.round((m.y + 0.5) * 60);
+    ctx.send(111, {
+      id: s.id,
+      skillId: s.spec.attackSkill,
+      time: Date.now(),
+      dir: summonDir(s.x, s.y, m.x, m.y),
+      startSing: -1,
+      transient: 0,
+      attackType: 1,
+      needChong: 0,
+      // source=0：客户端 useSkillResp 只认 source 0/2/3 才走 handleSkillSource（播施法动作）。
+      source: 0,
+      targetPixesX: 0,
+      targetPixesY: 0,
+      castingTime: 0,
+      selfX: sx, selfY: sy, releaseX: sx, releaseY: sy,
+      targetId: m.id,
+      targetX: tx, targetY: ty,
+      actors: [{
+        id: m.id, death, attackResult: 1, curHp: m.hp, hurt: dmg,
+        hatredName: '', status: 1, monsterExp: death ? Number(mdef?.exp ?? 0) : 0,
+      }],
+    }, 0, 0);
+    ctx.log('SUMMON HIT ' + s.id + ' -> ' + m.id + ' dmg=' + dmg + ' hp=' + m.hp + '/' + m.maxHp);
+    if (death) onMonsterDead(ctx, m.id);
+    // 怪物反击（本地设计值·inferred）：贴身的怪按 MonsterData 攻击力回手，召唤物会被打死。
+    //   不改怪物 AI 的仇恨字段（免得抢玩家仇恨/触发野外封顶），只在召唤物侧记账。
+    if (Math.hypot(m.x - s.x, m.y - s.y) <= 2.2 && now >= (s.nextHurtAt ?? 0)) {
+      s.nextHurtAt = now + 2000;
+      const raw = mdef ? rollAttack(mdef) : MONSTER_HIT;
+      const hit = Math.max(1, mitigate(raw, s.defense));
+      s.hp = Math.max(0, s.hp - hit);
+      ctx.send(111, {
+        id: m.id,
+        skillId: MONSTER_SKILL,
+        time: Date.now(),
+        dir: summonDir(m.x, m.y, s.x, s.y),
+        startSing: -1, transient: 0, attackType: 0, needChong: 0,
+        castingTime: 0,
+        selfX: tx, selfY: ty, releaseX: tx, releaseY: ty,
+        targetId: s.id,
+        targetX: sx, targetY: sy,
+        actors: [{ id: s.id, curHp: s.hp, hurt: hit, attackResult: 1, status: 1, death: 0, hatredName: '', monsterExp: 0 }],
+      }, 0, 0);
+      if (s.hp <= 0) {
+        pushSummonRow(ctx, s, 1);
+        summonStates.set(ctx, list.filter((x) => x.id !== s.id));
+        ctx.send(21, wvIdsMsg([s.id]), 0, 0);
+        ctx.log('SUMMON DEAD ' + s.id + ' by ' + m.id + ' hit=' + hit);
+      }
+    }
+  }
+}
 function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): void {
   const p = ctx.player;
   if (!p) return;
@@ -2840,6 +2990,8 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
   const prevRoom = String(ctx.roomId ?? '');
   // 21F：离开援助单位所在图（f1012）时先清场，避免残影留在客户端场景里。
   if (prevMap && prevMap !== mapId) clearFubenCompanions(ctx, prevMap + '->' + mapId);
+  // 21G：换图不保留召唤物（客户端换图会 removeAllThing，服务端台账必须一起清）。
+  if (prevMap && prevMap !== mapId) clearSummons(ctx, 'map ' + prevMap + '->' + mapId);
   // 第 197 轮：进 FubenConfig 登记图（含团本 T_ 图）复位本轮伤害统计（S2C_340）。
   if (fubenRowOf(mapId)) fsReset(p, mapId);
   // 第 207 轮：公会龙 / 终极 Boss 图同样要记住回城图（它们不是 isCopyMap）
@@ -3679,6 +3831,8 @@ const serverDeps: ServerDeps = {
   // ── Batch 4B / combat_scene：战斗结算常量、场景同屏扇出、托管/挂机、PK 回放 ──
   broadcastArenaRank,
   sceneOthers,
+  // 21G：术士召唤技能落地（实体/帧见本文件 summonOnCast）
+  onSummonCast: summonOnCast,
 };
 // 模块注册表（顺序即启动注册顺序，与迁移前逐模块调用等价）。
 const MODULE_REGISTRY: Array<[string, (deps: ServerDeps) => void]> = [

@@ -232,6 +232,7 @@ type CombatSceneDeps = Pick<ServerDeps,
   | 'pushGoldAll'
   | 'pushMoneyAll'
   | 'pushWalletAll'
+  | 'onSummonCast'
   | 'revivePlayer'
   | 'sceneOthers'
   | 'world'
@@ -258,6 +259,8 @@ let pushFullPlayerSnapshot = null as unknown as CombatSceneDeps['pushFullPlayerS
 let pushGoldAll = null as unknown as CombatSceneDeps['pushGoldAll'];
 let pushMoneyAll = null as unknown as CombatSceneDeps['pushMoneyAll'];
 let pushWalletAll = null as unknown as CombatSceneDeps['pushWalletAll'];
+// 21G：召唤技能落地（实体/帧在 index.ts）
+let onSummonCast = null as unknown as CombatSceneDeps['onSummonCast'];
 let revivePlayer = null as unknown as CombatSceneDeps['revivePlayer'];
 let sceneOthers = null as unknown as CombatSceneDeps['sceneOthers'];
 let world = null as unknown as CombatSceneDeps['world'];
@@ -2590,6 +2593,10 @@ const handlers: Record<number, Handler> = {
     };
     // r320：施法者**只收一帧**（客户端 doRequestSkill 不本地预播动作，重复帧会重播 VFX/CD/音效）。
     // 同场景旁观者收同一份 body（uuid=0），他们靠这一帧播对手技能 + 刷怪物血条。
+    // 21G：术士召唤技能先刷出召唤物（S2C_46），再回 111 —— client-hot/SkillControl.ts:17133
+    //   playPetsAction 在 111 到达时按 SkillData.petAction（召唤类='appear'）找**已存在**的 follower，
+    //   反序就只能看到站桩，出场动作丢失。
+    try { onSummonCast(ctx, castSkillId); } catch (e) { ctx.log('SUMMON ERROR ' + (e as Error).message); }
     ctx.send(111, castBody, 0, uuid);
     for (const q of sceneOthers(ctx, ctx.px, ctx.py)) q.send(111, castBody, 0, 0);
     // 技能增益 buff（如 20005001 aszh / 20007001 ryhj / 100002001 邪甲术）：推 S2C_112 + 属性快照。
@@ -2678,6 +2685,7 @@ export function registerCombatScene(deps: CombatSceneDeps): void {
   pushGoldAll = deps.pushGoldAll;
   pushMoneyAll = deps.pushMoneyAll;
   pushWalletAll = deps.pushWalletAll;
+  onSummonCast = deps.onSummonCast;
   revivePlayer = deps.revivePlayer;
   sceneOthers = deps.sceneOthers;
   world = deps.world;
