@@ -161,8 +161,10 @@ test('b18f :: 游走节奏：间隔中位 ≈8s（官服 8.4s）、单步 1~3 �
 
 test('b18f :: 接线：封顶不再被 aoi 门控、索敌半径对野外图统一 2.5（封顶口径见 b18l）', () => {
   const idx = read('server/src/index.ts');
-  // ① 野外图口径包含官方点位图与官方实例图
-  assert.match(idx, /const wildMap = aoi \|\| officialMap \|\| !!OFFICIAL_POINTS\[mapId\]\?\.length;/);
+  // ① 野外图口径包含官方点位图与官方实例图。
+  //    r385 Batch 20L：副本/团本必须排除 —— 20A 起 f1001/fmj1001 也有 OFFICIAL_POINTS（Boss 点），
+  //    旧式只按点位判会把副本当野外图，只有 2 只怪能 hostile，Boss 永远排队不出手（隔离服复现）。
+  assert.match(idx, /const wildMap = !isCopyMap\(mapId\) && !fwIsTeamMap\(mapId\) && \(aoi \|\| officialMap \|\| !!OFFICIAL_POINTS\[mapId\]\?\.length\);/);
   // ② 封顶用 wildMap 门控（旧代码是 `hostile && aoi && !provoked`）。
   //    r367 Batch 18L：18F 的「provoked 整体豁免」已被 18I 诊断证伪（还手后 4 只同时出手 ⇒ lv1 被围死），
   //    现在的判定在 core/hostile-cap.ts 的 hostileAllowed（只有玩家当前目标可突破），本文件只钉

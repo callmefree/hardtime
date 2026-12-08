@@ -608,3 +608,33 @@ m1003/m1005 的 9 条「far/no-point」需另立口径（不能靠 docmd 补簇�
 - **模板命名不匹配（非同根，未修）**：约 101 行 TrapData 的 id 是 `trap<基础id>00`（如 `trap2002100` 魔焰风暴），服务端 `trap+realId` 查不到 ⇒ 这些技能仍不下发 S2C_31。属 19Y 已写明的口径，不在本批范围。
 
 **未做（非同根：功能缺失，非单位问题，见 19Y 边界 1）**：雷鸣图腾 70004 / 闪电图腾 70008 / 龙卷风 90004 / 月神之怒 90020 等仍无周期伤害；`DOT_ENABLED` 仍只圈定 `60004x`。另 `trap60004001.delayTime=0` ⇒ `lefttime=0`，客户端 `ThingTrap.update` 在 `lefttime+3s` 后移除实体，恰与 3 秒 DoT 吻合（无需改）。
+
+## 9. r385 Batch 20L：副本没有小怪 + Boss 只会普攻（诊断 + 修复）
+
+**现象**：用户 2026-12-08 09:30 朋友「白菜」lv6 实玩反馈「副本没有小怪以及副本 boss 似乎只会普通攻击」。
+
+**根因（两条）**
+1. 小怪：20A `05c1b90` 把 `spawnForMap` 副本分支的 `!pts.length &&` 守卫删了（提交说明还写着「保持旧的 !pts.length」），
+   `pts = placed.map(...)` 只用 Boss 顶掉整张点名册 —— f1001 的 3 只鼠人 / f1002 的 1 只小怪被删（config-fit 基线同批删 34 行）。
+2. 技能：怪物 AI 只有普攻（`index.ts` 原 1854/1981 起，skillId 恒 `MONSTER_SKILL=23001001`），副本 Boss 没有任何技能释放点。
+
+**官方表证据**
+- 副本小怪全表在 `MonsterData.txt` 的 `Fb<resId><seq>`（英雄 `S_Fb` / 秘境 `Dmj_Fb` / 团本 `T_Fb`）：
+  `MonsterData.txt:864 Fb2001005\`魔焰虫\``、`:871 Fb2002009\`突变迅猛龙\``；`MapConfig.txt:32` f1001 resId=2001。
+- 客户端**没有**副本刷怪点/只数：`TuiJianGuaJiData.txt:35-38` 对 f1001 只有 4 个 Boss 点；`MonsterPointData`/`TuijianGuajiMonster` 全表 f 图 0 行；
+  `docs/p2-spawns.md:6` 已记「TaskData.monsterPoint 指向的表不存在 ⇒ 刷怪点由服务端定义」。⇒ 怪种=官方表，**点位/密度=本地设计值（秘境吃官方 `FubenConfig.monsterCount`）**。
+- Boss 技能在 `SkillData.txt` 24001/24002 族，技能名逐 Boss 标注：`1979:24001002 蓄力攻击扇形（怒焰老1）`、`1999:24002002（怒焰老2）`、
+  `2001:24002004（哀嚎老1）`、`2006:24002009（矿井老1）`。副本简称↔f1001..f1008 由 Boss 数（4/8/7/7/4/6/4/3）与等级序对齐。
+- 官服同形帧（唯一可用样本）：`captures/official/20261123-1902` 稀有 Xy1005102 的 24001018 —— `startSing:1`（hurt=0）→ 3.2s 后 `startSing:0`（hurt=1427/death=1）。
+
+**改法**：`core/dungeon-mobs.ts`（怪组→点位）、`core/monster-skill.ts`（24001/24002 解析+命中）、`index.ts`（副本分支改回合并且补小怪；`applyMonsterHit` 普攻/技能共用；Boss 起手/伤害帧；副本 `wildMap=false` 防 20A 官方 Boss 点把副本误判成野外图导致 Boss 排队不出手）。
+
+**隔离服实测（PORT=9361，原始帧见 `docs/20L-dungeon-mobs-boss-skills.md`）**
+| 图 | 小怪 | Boss | 技能起手 | 伤害帧 |
+|---|---|---|---|---|
+| f1001 | 7（Fb2001005..011） | 4 | 24001002 | hurt=32 |
+| f1002 | 8（Fb2002009..016） | 8 | 24002004 | hurt=345 |
+| f1003 | 14（Fb2003008..021） | 7 | 24002009 | hurt=891 |
+| fmj1001 | 30（官方 monsterCount；Dmj_Fb×7 种） | 4 | 探针玩家被 lv60 Boss 打死，未取到帧（待复测） |
+
+**门禁**：`gate:static` / `npm test` / `loops` / 验收 189 / 官服回放 4/4（数字见本批汇报）。

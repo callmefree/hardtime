@@ -237,15 +237,19 @@ if (UNIT) {
   await A.send(793, { mapId: 'fmj1001', roomId: r2, pwd: '', type: 0 });
   await B.send(793, { mapId: 'fmj1001', roomId: r2, pwd: '', type: 0 });
   await Promise.all([A.waitF(201, (x) => x.d?.mapId === 'fmj1001'), B.waitF(201, (x) => x.d?.mapId === 'fmj1001')]);
-  const mjMons = await waitMonsters(A, 1);
-  ck('fmj1001: 房内自动刷出秘境首领列表', mjMons.length >= 1, `n=${mjMons.length}`);
-  await killOne(A, 'fmj1001', mjMons[0]);
+  const mjAll = await waitMonsters(A, 1);
+  // r385 Batch 20L：秘境现在按官方怪组刷 30 只小怪 + 4 只 Boss，S2C_17 里还可能混着上一张图的补发。
+  //   判据仍是「击杀 Boss 立刻推 806」，但必须挑出 Dmj_ 前缀里的 Boss，不能假设 mjMons[0] 是 Boss。
+  const mjMons = mjAll.filter((m) => String(m.tId ?? '').startsWith('Dmj_') || /Bs/.test(String(m.tId ?? '')));
+  ck('fmj1001: 房内自动刷出秘境首领列表', mjMons.length >= 4, `n=${mjMons.length} boss=${mjMons.filter((m) => /Bs/.test(String(m.tId))).length}`);
+  const mjBoss = mjMons.find((m) => /Bs/.test(String(m.tId))) ?? mjMons[0];
+  await killOne(A, 'fmj1001', mjBoss);
   const [mjA806, mjB806] = await Promise.all([
     A.waitF(806, (x) => Number(x.d?.it1 ?? 0) >= 1),
     B.waitF(806, (x) => Number(x.d?.it1 ?? 0) >= 1),
   ]);
   ck('fmj1001: A 击杀首领后双端均实时收到 S2C_806 进度同步', !!mjA806 && !!mjB806);
-  for (let i = 1; i < mjMons.length; i++) await killOne(i === mjMons.length - 1 ? B : A, 'fmj1001', mjMons[i]);
+  for (let i = 0; i < mjMons.length; i++) { if (mjMons[i] === mjBoss) continue; await killOne(i === mjMons.length - 1 ? B : A, 'fmj1001', mjMons[i]); }
   const [mjA800, mjB800, mjA799, mjB799] = await Promise.all([
     A.waitF(800, (x) => x.d?.mapId === 'fmj1001'),
     B.waitF(800, (x) => x.d?.mapId === 'fmj1001'),
