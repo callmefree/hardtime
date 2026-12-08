@@ -141,6 +141,8 @@ export async function buildFixture() {
     pushBuff: noop, loginBatch: { pushExtend: noop, scheduleLoginBatch: noop }, pushFullPlayerSnapshot: noop,
     guildViews: () => [], boughtFund: () => false, springBag0Snapshot: () => [], springPushBag0Spend: noop,
     SPAWNS, PLOT_HOME_MAP: 'm1001', broadcastArenaRank: noop, sceneOthers: () => [],
+    // 21G：召唤技能落地（smoke 只验帧可编码，不跑召唤逻辑）
+    onSummonCast: noop,
   };
   // 未列字段一律抛错：deps 接口扩了字段而夹具没跟，必须当场红（而不是静默 undefined）。
   const depsGuard = new Proxy(deps, {
