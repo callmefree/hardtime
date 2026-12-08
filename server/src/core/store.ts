@@ -114,8 +114,15 @@ export interface PlayerRecord {
   xunlian?: Record<string, { lv: number; rankLv: number }>;
   /** 第 148 轮：元旦/新春活动领取台账，key = `ny|qr:<type>:<配置id>` → 已领次数 */
   newyear?: Record<string, number>;
-  /** 第 150 轮：大使馆名望台账，key = verNum（'0' 冒险 / '1' 英雄）→ {lv 名望等级, domate 名望值} */
+  /** 第 150 轮：大使馆名望台账，key = verNum（'0' 冒险 / '1' 英雄）→ {lv 名望等级, domate 名望值}；20N 起不再读写，仅保留旧档字段 */
   dashiguan?: Record<string, { lv: number; domate: number }>;
+  /**
+   * 20N：英雄名望台账（角色级，482 的 type=3 行 / C2S_483），key = verNum（'0' 星辉城 / '1' 沙特斯）。
+   * 为什么与上面的 dashiguan 分开：官服 482 两份样本里同一玩家的 type3 lv 与 type2 lv 不同
+   * （captures/official/20261123-1902：self type3 lv0 / type2 lv2）⇒ 冒险团声望（同服共享，见 world.embassy）
+   * 与英雄名望是两份独立进度。旧 dashiguan 字段保留只为读旧存档不报错，20N 起不再读写。
+   */
+  dashiguanHero?: Record<string, { lv: number; domate: number }>;
   /** 第 151 轮：七日签到台账，loginDays 当前签到天数、claimed 已领取配置 id */
   qiriqiandao?: { loginDays: number; claimed: string[] };
   /** 第 160 轮：轮制活动 XunHuan 台账（651 领取/购买），语义见 server/src/lunzhi.ts */
@@ -904,6 +911,11 @@ interface WorldFile {
   auction?: unknown[];
   /** Batch 16A：账号登记表（accId -> 记录）。老存档没有这个键，读写时按空表兜底。 */
   accounts?: Record<string, AccountRecord>;
+  /**
+   * 20N：大使馆名望（**同服共享**，客户端 DaShiGuanUpLvDlg 底部文案「同服共享·服务器下全角色共享」），
+   * key = verNum（'0' 星辉城 / '1' 沙特斯）→ {lv, domate}。老存档没有这个键，读写时按空表兜底。
+   */
+  embassy?: Record<string, { lv: number; domate: number }>;
 }
 
 /**
@@ -1029,6 +1041,12 @@ export class World {
   accounts(): Record<string, AccountRecord> {
     if (!this.data.accounts) this.data.accounts = {};
     return this.data.accounts;
+  }
+
+  /** 20N：同服共享的大使馆名望台账（world.json 顶层 embassy；所有角色共用一份）。 */
+  embassy(): Record<string, { lv: number; domate: number }> {
+    if (!this.data.embassy) this.data.embassy = {};
+    return this.data.embassy;
   }
 
   byId(id: string): PlayerRecord | undefined {

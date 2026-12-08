@@ -667,3 +667,38 @@ m1003/m1005 的 9 条「far/no-point」需另立口径（不能靠 docmd 补簇�
 - 新帧：`475`（任意 gift 类型，旧 `apRechargeOkPush` 只认 4/38 会吞礼包族）+ `601/602`（已购行 `status=1`，客户端 `getShortTimeGift` 只收 `status==0` ⇒ 买过不再弹）+ 2131/2138/1448/1856/1705/1763 刷新。
 - 改动 4 文件：`shared/recharge/recharge.ts`（`rcFreeBuy` + `RcGiftRow.limit`）、`shared/recharge/wallet.ts`（`rcPushRechargeOkFree`）、`recharge_gift/timegift.ts`（`tgMarkBought` + `giftOf` 已购判定）、`shop/index.ts`（474 handler）。新增单测 `test/behavior/b20m-freepay.test.mjs`（9 条，含 4 条坏样本）与探针 `tools/check-b20m-freepay.mjs`（隔离服 18 项）。
 - 诚实边界：474 只校验 `gift.price == RechargeData.rmb`、不校验 goodId 同源（同价档可互换，金额等价）；背包有 99999 代金券的号仍先弹代金券确认框（客户端分支）；真机未复测（本批不部署、不重启 v01）。
+## 20N Batch（r391）小记：冒险团声望可以无限点（481/482/483 真实化 + 同服共享）
+
+**现象（用户 2026-12-08 09:30 真机 + 截图 `/workspace/.tmp/20n/user-shengwang-0930.jpg`）**：星辉城名望显示 `lv.116`、贡献度条「下一级: 2047860 / 62916」，四档贡献道具与「快捷升级」都能一直点。v01 日志（`docker logs hardtime-v01`，UTC 01:28:10–01:28:13 = CST 09:28）**C2S_481 ×116，全部 `ok=1`**；01:32 的自动备份里该角色 `dashiguan['0'] = {lv:116, domate:2047860}`。
+
+**根因（旧代码，`server/src/modules/activity/dashiguan.ts`）**：
+1. `dgDomate()` 用**玩家等级**凭空折算名望（`lv*100 + verNum*50`）——没有捐献来源，lv6 的白菜一进场就有 600。
+2. `dgUpgrade()` 不看 `type`/`ItemId`：客户端点贡献道具（`type=0`，`DaShiGuanUpLvDlg.sendBagItemMsg`）与点升级（`type=1`，`button_up`）都走同一个「升级」分支，**道具永不消耗**。
+3. 升级成功执行 `st.domate = domate + need`（**加上去**而不是扣掉）⇒ 每升一级恰好又攒够下一级，可无限点。116 次点击 = lv0→116，domate = 600 + Σneed(1..116, DaShiGuanUpLvData) = **2,047,860**（与存档逐位吻合）。
+4. 读错表：服务端用 `DaShiGuanUpLvData`，客户端 `getShengWangData` 在 tab0/1 分别读 `MaoXianShengWangData`/`HeroShengWangData`（`client-hot/DaShiGuanUpLvDlg.ts` 单行打包件 `refreshPanel/showSelect`）。两张表 **lv80 起分叉**：lv116 need 44940（DaShiGuan）vs **62916**（MaoXian，正是截图里的分母）。
+5. 台账在角色存档 `p.dashiguan`，而客户端面板底部写明「同服共享·服务器下全角色共享」；官服 482 的 `type=2` 行 `playerId` 恒空、`vocation=0`，同一玩家 `type=3`（英雄名望）lv 与 `type=2` 不同（`captures/official/20261123-1902`：self type3 lv0 / type2 lv2）⇒ 冒险团=同服共享、英雄名望=角色级，是两份进度。
+
+**修法**：
+- `dashiguan.ts` 重写：门槛一律取「**当前 lv 那一行**的 need」= 客户端 `calNeed(getShengWangData(id, lv).need)`；`type=0` 只加 `DaShiGuanItemData.contribution` 不动等级；`type=1` 达线才升、升级**扣掉** need；上限 300；失败 reason `max|need|bad`（官服无 481 样本，扣减口径标 `inferred`，客户端表为准）。
+- 冒险团声望落 **world 级** `world.embassy()`（`store.ts` 新增 `WorldFile.embassy` + `World.embassy()`，key = verNum），481 捐献/升级都读同一份 ⇒ 同服所有角色共享；角色存档 `p.dashiguan` 只保留旧档字段、**20N 起不再读写**（不清理用户数据）。
+- 英雄名望改用角色级 `p.dashiguanHero`（482 type3 行 / 483），483 支持 `playerId` 目标（`world.byId`），回包 `playerId` 回显被升级者（客户端 `dealMsg_483 → setDashiGuanLv(e, 3)` 按它找行）。
+- 482：`type=2` 行按官服形状下发 `playerId='' / vocation=0`，值取同服共享台账；`type=3` 行仍为本人角色级英雄名望。`typeLv` 的 `>=80` 保底是本地试玩设计值（官服=lv），本批**不改**、已在源码注释标注。
+- 捐献走 `consumeItems(p,[{tempId,count:1}])` + `pushItemStock`（S2C_33），非贡献道具 → `code=-1`。
+
+**证据**：
+- 官服 482（两份样本）原始 hex 与解码：`captures/official/20261123-1902/frames-decoded.jsonl:14292`、`captures/official/20261206-0015-newbie-pal/frames-decoded.jsonl:148`（type2 `playerId=""`/`vocation=0`/`typeLv=lv`；type3 按 playerId+vocation 每 id 一行）。官服样本**没有 C2S_481**（没人捐过/升过）⇒ 捐献与扣减口径为客户端+表推断。
+- 客户端：`client-hot/DaShiGuanUpLvDlg.ts`（单行）`sendBagItemMsg`（type:0/ItemId）、`onBtnClick case "button_up"`（type:1）、`showSelect/refreshPanel`（`domate / calNeed(t.need)`，t=当前 lv 行）、`getShengWangData`（tab0 MaoXian / tab1 Hero）；`client-hot/NetClient.ts` S2C_481 → `setDashiGuanLv(t,2)`；`client-hot/ChenyiManager.ts initDshiGuanData`（type2 行强写 playerId=selfId）。
+- 表：`server/data/config/MaoXianShengWangData.txt:119`（`1116` → lv116 need **62916**）、`DaShiGuanUpLvData.txt:116`（lv16 need 1400，与 MaoXian 一致；lv80 后分叉）、`DaShiGuanItemData.txt`（I0100001=1 / I0100002=2 / I0100003=5 / I0100004=10）。
+- v01 存档（只读核对，**未改动**）：`/vol2/hardtime-v01/data/world.json` 玩家 `白菜`（id `pmxdzi6g0ir`，lv6）`dashiguan={"0":{"lv":116,"domate":2047860},"1":{"lv":0,"domate":0}}`；备份序列 `world-20261208-012238.json` 还是 `{lv:0,domate:0}`、`013238.json` 已是 `{lv:116,domate:2047860}` ⇒ 116 级全部来自 09:28 那 3 秒的连点。
+
+**门禁**：
+| 项 | 结果 |
+|---|---|
+| `npm run gate:static` | 前 10 步全绿：STRIP_TYPES_OK 249/249 / MODULE_WIRING_OK / REFACTOR_MAP_OK handlers=1097 / NEGCODE_EMPTY 56-0 / PROTO_COMPAT_FULL_OK / PROTO_ADAPTER_OK / UNRESOLVED_SYMBOLS_OK / ANSWER_UUID_GATE_GREEN / nonnormal-spawn OK。**尾部 `check-quest-progress-display.mjs` 红是上游 20M 未提交文件所致**：r391 `22ec18d` 的 package.json 已引用它，但文件未入库（`git cat-file -e origin/master:tools/check-quest-progress-display.mjs` = 不存在），本地临时补入后又因 `advanceTaskCount` 导出缺失报错 ⇒ 与本批无关，已在报告注明 |
+| 专项单测 | `test/behavior/b20n-embassy.test.mjs` **6/6**；**退回 r384 旧代码 6/6 红**（`/workspace/.tmp/20n/red-on-old.log`） |
+| 探针 unit | `node tools/check-dashiguan.mjs --unit` **23/23** |
+| 隔离服 e2e | `PORT=9106 WORLD_FILE=/workspace/.tmp/20n/world.json node tools/check-dashiguan.mjs` **19/19**（捐献扣道具、升级扣 need、升完立刻再点被拒、world.embassy 落盘、角色 dashiguan 未被改；原始帧见 `/workspace/.tmp/20n/e2e.log`） |
+| `npm test` | **2026/2026**（pass 2026 / fail 0 / skip 0；rebase 到 r391 `22ec18d` 后实跑） |
+| `npm run loops` | **14/14 OK**（L1–L14 全过，`loops_exit=0`，日志 `/workspace/.tmp/20n/loops.log`） |
+| 全量验收 189 | **首跑 183/189**，6 红全为环境、逐项复跑绿：`coverage_gate`（worktree 缺 gitignore 的 `captures/`，软链后 **COVERAGE_GATE_GREEN**）、`teamfuben721`（同因，复跑 **16/16 PASS**）、`official_replay`/`official_replay_1902`（同因，回放 4/4 已覆盖 s1/1902）、`tuoguan404_e2e`（9331 被他会话占用，换 9431 复跑 **31/31 PASS**）、`coop_fuben`（时序 1 项，本批未改副本代码） |
+| 官服四样本回放 | **4/4 OFFICIAL_REPLAY_ALL_GREEN**（s1 76s / 1948 76s / relogin 86s / 1902 110s，`/workspace/.tmp/20n/replay`） |

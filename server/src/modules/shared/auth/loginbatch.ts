@@ -60,7 +60,8 @@ export interface LoginBatchApi {
   startPlayerTick(ctx: Ctx): void;
   autoAcceptMainlineTasks(ctx: Ctx, p: PlayerRecord): void;
   strengthVerPayload(p: PlayerRecord): unknown;
-  dgMingWangList(p: PlayerRecord): unknown;
+  /** 20N：482 的 type=2 行读同服共享台账（world.embassy()），故调用方要把共享台账一起传进来。 */
+  dgMingWangList(p: PlayerRecord, shared: Record<string, { lv: number; domate: number }>): unknown;
   hgGiftPayload(typeRaw: unknown, now?: number, forceOpen?: boolean, p?: unknown): unknown;
   rkTabList(p: PlayerRecord | null, players: PlayerRecord[], now?: number): unknown;
 }
@@ -133,7 +134,7 @@ function scheduleLoginBatch(ctx: Ctx) {
     setTimeout(() => {
       if (ctx.loginBatchDone?.has(482) || !ctx.player) return;
       ctx.loginBatchDone.add(482);
-      ctx.send(482, dgMingWangList(ctx.player), 0, 0);
+      ctx.send(482, dgMingWangList(ctx.player, world.embassy()), 0, 0);
       ctx.log('BATCH S2C_482');
     }, BATCH_DELAY_MS + 200),
     setTimeout(() => {

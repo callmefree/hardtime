@@ -307,7 +307,7 @@ import {
   afEggsRecord,
   afYuanJingGift,
 } from './modules/shared/activity/aprilremain.ts';
-import { dgDomate, dgMaxLv, dgMingWangList, dgState, dgUpgrade } from './modules/activity/dashiguan.ts';
+import { dgMingWangList } from './modules/activity/dashiguan.ts';
 import { qdClaim, qdInfoPayload } from './modules/activity/qiriqiandao.ts';
 // 第 154 轮：SMshopInfo 商店信息族 228/994/2031 + QDInfo 2131
 import { payload228, payload994, payload2031, fuwenRedPayload } from './modules/shop/smshopinfo.ts';

@@ -18,7 +18,8 @@ const baseline = JSON.parse(fs.readFileSync(new URL('../fixtures/login-batch-bas
 
 function makeApi(overrides = {}) {
   return {
-    world: { allPlayers: () => [{ id: 'p1' }, { id: 'p2' }] },
+    // 20N：登录批的 482 要读同服共享台账（world.embassy()），这里给空档（0 级 0 贡献）。
+    world: { allPlayers: () => [{ id: 'p1' }, { id: 'p2' }], embassy: () => ({}) },
     STREN_WEIDUS: [1, 2, 3, 4, 5, 6, 7],
     countItem: () => 0,
     rcLoginLedger: () => ({ slots: {}, tbcSlots: {} }),

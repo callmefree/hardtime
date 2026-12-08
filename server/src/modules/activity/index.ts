@@ -33,7 +33,7 @@ import {
 } from './aprilfools.ts';
 import { afEggsDraw, afSignedStrs } from '../shared/activity/aprilremain.ts';
 import { b4TbcLunZhi } from '../shared/misc/b4misc.ts';
-import { dgMingWangList, dgUpgrade } from './dashiguan.ts';
+import { dgDonate, dgEmbassyId, dgHeroState, dgItemContribution, dgMingWangList, dgReturn, dgState, dgUpgrade, dgVerNum } from './dashiguan.ts';
 import { elevenFundPayload, elevenSignedRewardPayload } from './elevenactivity.ts';
 import { xunBaoPayload as elevenXunBaoPayload } from './elevenxunbao.ts';
 import {
@@ -1654,19 +1654,43 @@ const handlers: Record<number, Handler> = {
     ctx.send(1461, body, 0, uuid);
     ctx.log('JIHZ 1461 open=' + body.intValue + ' end=' + body.strValue);
   },
+  // ---- 20N：大使馆名望 481（冒险团，同服共享）/ 482（MingWangList）/ 483（英雄名望，角色级）----
+  // 现场（v01 2026-12-08 09:28）：白菜连点 481 ×116 全部 ok=1；旧实现不看 type/ItemId（捐献不扣道具）、
+  // 升级又把 need 加上去（自给自足）⇒ 可无限点。口径与证据见 modules/activity/dashiguan.ts 头注释。
   481: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 481, -1, uuid);
-    const r = dgUpgrade(p, d);
-    // r318 Stage 2a：TH011（大使馆处升级 1 次名望）。
-    // inferred：条件是 F_EmbassyTypeVer（pars=1,2,1），官服样本里没有这条日常的进度轨迹，
-    //   这里按「本人 481 升级成功 = 1 次」计；483（带 playerId，帮他人/英雄升级）不计。
-    //   若将来对拍发现官方按 (type,ver) 分档计数，只改这一处判据。
-    if (r.ok) dailyPush(ctx, 'embassy');
-    if (r.ok) world.save();
-    const body = r.payload;
-    ctx.send(481, body, r.ok ? 0 : -1, uuid);
-    ctx.log('DASHIGUAN 481 upgrade id=' + String(d?.id ?? '-') + ' ok=' + (r.ok ? 1 : 0));
+    const ver = dgVerNum(d);
+    const id = dgEmbassyId(d, ver);
+    // 冒险团声望同服共享（客户端 DaShiGuanUpLvDlg 底部「同服共享·服务器下全角色共享」）⇒ 台账落 world.embassy，不进角色存档。
+    const st = dgState(world.embassy(), ver);
+    const type = Number(d?.type ?? 1);
+    let ok = false;
+    let reason = '';
+    if (type === 0) {
+      // type=0：点贡献道具（客户端 sendBagItemMsg）→ 扣 1 个，换 DaShiGuanItemData.contribution 贡献度，不动等级。
+      const itemId = String(d?.ItemId ?? '');
+      if (!dgItemContribution(itemId, ver)) reason = 'baditem';
+      else if (!consumeItems(p, [{ tempId: itemId, count: 1 }])) reason = 'noitem';
+      else {
+        ok = dgDonate(st, ver, itemId) > 0;
+        pushItemStock(ctx, p, itemId);
+      }
+    } else {
+      // type=1：快捷升级 → 贡献度达到「当前等级那一行的 need」才升级，并扣掉该门槛（inferred，官服无 481 样本）。
+      const r = dgUpgrade(st, ver, id, 2);
+      ok = r.ok;
+      reason = r.reason ?? '';
+      // r318 Stage 2a：TH011（大使馆处升级 1 次名望）。
+      // inferred：条件是 F_EmbassyTypeVer（pars=1,2,1），官服样本里没有这条日常的进度轨迹，
+      //   这里按「本人 481 升级成功 = 1 次」计；483（带 playerId，帮他人/英雄升级）不计。
+      //   若将来对拍发现官方按 (type,ver) 分档计数，只改这一处判据。
+      if (ok) dailyPush(ctx, 'embassy');
+    }
+    if (ok) world.save();
+    ctx.send(481, dgReturn(p, st, d), ok ? 0 : -1, uuid);
+    ctx.log('DASHIGUAN 481 type=' + type + ' id=' + id + ' ok=' + (ok ? 1 : 0) + (reason ? ' reason=' + reason : '')
+      + ' lv=' + st.lv + ' domate=' + st.domate);
   },
   482: (_d, ctx, uuid) => {
     const p = ctx.player;
@@ -1674,16 +1698,43 @@ const handlers: Record<number, Handler> = {
     // r314 Stage 3：请求回包计入登录批去重（官服冷启动 482 恰 1 帧）。
     ctx.loginBatchDone?.add(482);
     if (Number(p.plotDone) !== 2) noteColdStart(ctx, 'lookPlot');
-    ctx.send(482, dgMingWangList(p), 0, uuid);
+    ctx.send(482, dgMingWangList(p, world.embassy()), 0, uuid);
     ctx.log('DASHIGUAN 482 mingwang list');
   },
   483: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 483, -1, uuid);
-    const r = dgUpgrade(p, d);
-    if (r.ok) world.save();
-    ctx.send(483, r.payload, r.ok ? 0 : -1, uuid);
-    ctx.log('DASHIGUAN 483 hero upgrade playerId=' + String(d?.playerId ?? '-') + ' ok=' + (r.ok ? 1 : 0));
+    const ver = dgVerNum(d);
+    const id = dgEmbassyId(d, ver);
+    const pid = String(d?.playerId ?? '');
+    // 英雄名望是角色级进度（官服 482 type=3 行按 playerId 一人一份）；483 可帮同服角色升（客户端 tab1 选中他人）。
+    const target = pid ? world.byId(pid) : p;
+    if (!target) {
+      ctx.log('DASHIGUAN 483 playerId=' + (pid || '-') + ' ok=0 reason=notarget');
+      return ctx.send(483, dgReturn(p, dgHeroState(p, ver), d), -1, uuid);
+    }
+    const st = dgHeroState(target, ver);
+    const type = Number(d?.type ?? 1);
+    let ok = false;
+    let reason = '';
+    if (type === 0) {
+      const itemId = String(d?.ItemId ?? '');
+      if (!dgItemContribution(itemId, ver)) reason = 'baditem';
+      else if (!consumeItems(p, [{ tempId: itemId, count: 1 }])) reason = 'noitem';
+      else {
+        ok = dgDonate(st, ver, itemId) > 0;
+        pushItemStock(ctx, p, itemId);
+      }
+    } else {
+      const r = dgUpgrade(st, ver, id, 3);
+      ok = r.ok;
+      reason = r.reason ?? '';
+    }
+    if (ok) world.save();
+    // 483 回包的 playerId 必须是被升级者：客户端 dealMsg_483 → setDashiGuanLv(e, 3) 按它找 daShiGuanMap 行。
+    ctx.send(483, dgReturn(target, st, { ...(d ?? {}), playerId: String(target.id) }), ok ? 0 : -1, uuid);
+    ctx.log('DASHIGUAN 483 type=' + type + ' id=' + id + ' playerId=' + target.id + ' ok=' + (ok ? 1 : 0)
+      + (reason ? ' reason=' + reason : '') + ' lv=' + st.lv + ' domate=' + st.domate);
   },
   // 495 广告数据（AdManager.requestAdData）：两表都没有 req 但都有 resp=IntStrList，
   // 客户端把 list 灌进 adDataMap（strValue=广告位 id、intValue=剩余次数），GuangGaoFuLiView 据此显示「剩余/上限」。
