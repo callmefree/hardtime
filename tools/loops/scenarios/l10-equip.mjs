@@ -2,7 +2,9 @@
 //
 // 客户端依据：RoleQiangHuaView.onClickQianghua 发 C2S_53{weidu:2,buwei,verNum,playerId,type,count}，
 // 回 S2C_53{list:[{lv}]} + S2C_11；装备 tips 穿戴发 C2S_52{uuid,currIndexX/Y,tarIndexX/Y}，
-// 52/51 都没有 resp 类型 ⇒ 证据只能看 S2C_10 的 addList/delList 与 world 落盘坐标。
+// 52/51 都没有 resp 类型 ⇒ 证据只能看 S2C_10 的位移条目与 world 落盘坐标。
+// r385 Batch 20I：穿/脱装备改发官服同形的 uptList（curr=出发、tar=到达；addList/delList 空），
+// 所以这里按「upt 优先、add 兜底」取位移条目，判据（命中该 uuid + 存档坐标一致）不变。
 import { readFileSync, writeFileSync } from 'node:fs';
 import { MpClient, item, sleep, fmtFrame } from '../../mp5/lib.mjs';
 import { tracker, waitWorld, byAcc, waitNewFrame } from '../lib.mjs';
@@ -63,22 +65,24 @@ export async function run(env) {
     f53?.code === 0 && lv === lv0 + 1 && moneyS < money0,
     fmtFrame(f53) + ' lv ' + lv0 + '→' + lv + ' money ' + money0 + '→' + moneyS);
 
-  // ② 穿戴：52 → S2C_10 addList 命中 uuid + 存档 bag=2
+  const moveOf = (body, uuid) => ((body?.uptList ?? []).find((x) => String(x.uuid) === uuid)
+    ?? (body?.addList ?? []).find((x) => String(x.uuid) === uuid));
+  // ② 穿戴：52 → S2C_10 位移条目命中 uuid + 存档 bag=2
   const b10 = c.frames.filter((f) => f.id === 10).length;
   await c.send(52, { uuid: 'loop10-equip', currIndexX: 4, currIndexY: 490, tarIndexX: 2, tarIndexY: 0 }, { wait: 0 });
-  const f10 = await waitNewFrame(c, 10, b10, 10000, (fr) => (fr.body?.addList ?? []).some((x) => String(x.uuid) === 'loop10-equip'));
-  const putOn = (f10?.body?.addList ?? []).find((x) => String(x.uuid) === 'loop10-equip');
-  tr.step('C2S_52 穿戴回 S2C_10 addList 命中装备', !!putOn,
+  const f10 = await waitNewFrame(c, 10, b10, 10000, (fr) => !!moveOf(fr.body, 'loop10-equip'));
+  const putOn = moveOf(f10?.body, 'loop10-equip');
+  tr.step('C2S_52 穿戴回 S2C_10 位移条目命中装备（20I 起 uptList）', !!putOn,
     fmtFrame(f10) + ' 命中=' + JSON.stringify(putOn ?? null).slice(0, 120));
   const w1 = await waitWorld(env.worldPath, (snap) => String(byAcc(snap, 'test1')?.items?.find((i) => String(i.uuid) === 'loop10-equip')?.bag ?? '') === '2', 10000);
   const it1 = byAcc(w1, 'test1')?.items?.find((i) => String(i.uuid) === 'loop10-equip');
   tr.step('存档：装备进身上的装备页 bag=2', Number(it1?.bag) === 2, 'bag=' + it1?.bag + ' slot=' + it1?.slot);
 
-  // ③ 脱下：51 → S2C_10 addList + 存档 bag=4
+  // ③ 脱下：51 → S2C_10 位移条目（uptList）+ 存档 bag=4
   const b10b = c.frames.filter((f) => f.id === 10).length;
   await c.send(51, { uuid: 'loop10-equip', currIndexX: Number(it1?.bag ?? 2), currIndexY: Number(it1?.slot ?? 0) }, { wait: 0 });
-  const f10b = await waitNewFrame(c, 10, b10b, 10000, (fr) => (fr.body?.addList ?? []).some((x) => String(x.uuid) === 'loop10-equip'));
-  tr.step('C2S_51 脱下回 S2C_10 addList', !!f10b, fmtFrame(f10b));
+  const f10b = await waitNewFrame(c, 10, b10b, 10000, (fr) => !!moveOf(fr.body, 'loop10-equip'));
+  tr.step('C2S_51 脱下回 S2C_10 位移条目（20I 起 uptList）', !!f10b && !!moveOf(f10b?.body, 'loop10-equip'), fmtFrame(f10b));
   const w2 = await waitWorld(env.worldPath, (snap) => String(byAcc(snap, 'test1')?.items?.find((i) => String(i.uuid) === 'loop10-equip')?.bag ?? '') === '4', 10000);
   const it2 = byAcc(w2, 'test1')?.items?.find((i) => String(i.uuid) === 'loop10-equip');
   // 旧版只断言强化等级 >= 1（基线 199 恒成立 = 假绿）⇒ 现在钉死「仍是强化后那一级」。

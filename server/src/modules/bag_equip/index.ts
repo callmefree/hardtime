@@ -16,6 +16,7 @@ import {
   itemEntry,
   slotViewOf,
 } from '../../core/bagslot.ts';
+import { uptEntry, uptFrame } from '../../core/itemframe.ts';
 import {
   BANK_BAG,
   bankIconIds,
@@ -1372,15 +1373,13 @@ const handlers: Record<number, Handler> = {
       return ctx.ack(555, uuid);
     }
     world.save();
-    ctx.send(10, {
-      addList: moved.map(({ item: it }) => ({
-        tempId: it.tempId, uuid: it.uuid, count: it.count, createTime: String(Date.now()),
-        currIndexX: it.bag ?? 0, currIndexY: it.slot ?? 0,
-        tarIndexX: it.bag ?? 0, tarIndexY: it.slot ?? 0, isBind: 1, isLock: 0,
-      })),
-      delList: moved.map(({ item: it, fromSlot }) => ({ tempId: it.tempId, uuid: it.uuid, count: it.count, currIndexX: BANK_BAG, currIndexY: fromSlot })),
-      uptList: [], operate: 1,
-    }, 0, 0);
+    // r385 Batch 20I：银行页一键清空 = 同一批物品从 6（bank）搬回背包，改发官服同形的 uptList
+    //   （addList/delList 空、operate=0）。官服样本没有 C2S_555，形状按 52 的同族位移帧推断 = inferred。
+    ctx.send(10, uptFrame(moved.map(({ item: it, fromSlot }) => uptEntry({
+      tempId: it.tempId, uuid: it.uuid, count: it.count,
+      currIndexX: it.bag ?? 0, currIndexY: it.slot ?? 0,
+      tarIndexX: it.bag ?? 0, tarIndexY: it.slot ?? 0, isBind: 1, isLock: 0,
+    }, BANK_BAG, fromSlot))), 0, 0);
     ctx.log(`BANK 555 清空页${page}: 搬回 ${moved.length} 件${blocked.length ? `，背包满留下 ${blocked.length} 件` : ''}`);
     ctx.ack(555, uuid);
   },
