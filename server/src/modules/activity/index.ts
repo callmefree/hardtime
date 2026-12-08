@@ -489,12 +489,21 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1942, -1, uuid);
     const r = qdClaim(p, d?.str);
-    if (!r.ok) return ackCode(ctx, 1942, -1, uuid);
+    if (!r.ok) {
+      // 第 20O 轮：拒绝要留痕（旧实现连点 7 次全 success、且一件奖励都不发）。
+      ctx.log('QIRIQIANDao 1942 REJECT id=' + String(d?.str ?? '-') + ' why=' + (r.reason ?? '-'));
+      return ackCode(ctx, 1942, -1, uuid);
+    }
+    // 第 20O 轮：七日签到真发奖（sevenDaySignedData.item；旧实现只在客户端弹面板，服务端零发货）。
+    if (r.items.length) {
+      grantSignItems(ctx, p, { items: r.items });
+      world.save();
+    }
     // 第 195 轮：七日签到也计入追赶助力 F_EverydaySignin。
     zgOnSignin(p);
     world.save();
     ctx.send(1942, r.payload, 0, uuid);
-    ctx.log('QIRIQIANDao 1942 claim id=' + String(d?.str ?? '-'));
+    ctx.log('QIRIQIANDao 1942 claim id=' + String(d?.str ?? '-') + ' items=' + r.items.map(([t, n]) => t + 'x' + n).join(',') + ' claimed=' + (p.qiriqiandao?.claimed ?? []).length);
   },
   /** 第 189 轮：战令商店购买 229（SImap{key=shopId,value=count,verNum} → Int4StrMsg）。
    * 客户端只认回调 code==0；扣款走背包账（战令币 I0030041），发货 addItemToBag + pushItemStock。

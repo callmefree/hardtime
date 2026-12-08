@@ -27,16 +27,25 @@ if (UNIT) {
   const c1 = m.qdClaim(fake, '1');
   ck('领取 id=1 ok', c1.ok === true);
   ck('领取 strs=[1]', c1.payload.strs.length === 1 && c1.payload.strs[0] === '1');
-  ck('领取推进 loginDays', fake.qiriqiandao.loginDays === 2);
+  // 第 20O 轮：loginDays 只由真实登录天数（p.loginDays）决定，不再被「已领条数」自抬。
+  ck('领取不推进 loginDays（旧实现 1+claimed.length 自抬）', fake.qiriqiandao.loginDays === 1);
+  ck('领取返回真奖励（I0080098x1）', c1.items.length === 1 && c1.items[0][0] === 'I0080098' && c1.items[0][1] === 1);
   const c1b = m.qdClaim(fake, '1');
-  ck('重复领取幂等', c1b.ok === true && fake.qiriqiandao.claimed.length === 1 && fake.qiriqiandao.loginDays === 2);
+  ck('重复领取拒绝（不再是幂等 success）', c1b.ok === false && c1b.reason === 'claimed' && fake.qiriqiandao.claimed.length === 1);
   const p2 = m.qdInfoPayload(fake, 1000000);
   ck('已领 day1 state=3', p2.awards[0].state === 3);
-  ck('当前 day2 state=2', p2.awards[1].state === 2);
+  ck('登录天数=1 时 day2 仍 state=1（旧实现会变 2）', p2.awards[1].state === 1);
   const bad = m.qdClaim(fake, 'NOPE');
   ck('未知 id 失败', bad.ok === false && bad.payload.strs.length === 0);
   const byDay = m.qdClaim({ id: 'p2' }, '2');
-  ck('按 day 领取 ok', byDay.ok === true && byDay.payload.strs[0] === '2');
+  ck('按 day 领取但在 1 天时被天数闸门拦下', byDay.ok === false && byDay.reason === 'too-early');
+  // 同一天连点 7 档只能成 1 次（旧实现 7/7 全 success 且零发货）
+  const many = { id: 'p3', qiriqiandao: undefined };
+  const seq = ['1','2','3','4','5','6','7'].map((id) => m.qdClaim(many, id).ok);
+  ck('同日连点 7 档只成 1 次（无限领漏洞）', seq.filter(Boolean).length === 1 && seq[0] === true);
+  // 真实登录 7 天后，未领的档可以一次补领（官服 1941 抓包 loginDays=3 + 多档 state=2 同形）
+  const week = { id: 'p4', loginDays: 7, qiriqiandao: undefined };
+  ck('登录 7 天时 7 档全可领 state=2', m.qdInfoPayload(week, 1000000).awards.every((a) => a.state === 2));
   let n = 0;
   for (const [k, v] of checks) { n += v ? 1 : 0; console.log((v ? '  ok ' : 'FAIL ') + k); }
   console.log('unit ' + n + '/' + checks.length);

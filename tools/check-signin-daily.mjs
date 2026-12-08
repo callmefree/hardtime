@@ -40,6 +40,8 @@ const ENTRIES = [
     record: ['signed'], gate: ['signLastDay', 'hjySigninDayOf'] },
   { name: 'TBC 1482 团本签到（每日档 + 累计档）', file: 'server/src/modules/tbc/tbc.ts', kind: 'fn', key: 'tbcSignClaim',
     record: ['st.sign', 'st.signAward'], gate: ['> days'] },
+  { name: '1942 七日签到', file: 'server/src/modules/activity/qiriqiandao.ts', kind: 'fn', key: 'qdClaim',
+    record: ['claimed'], gate: ['qdDaysOf', 'day > days'] },
   { name: 'QD 452 福利签到每日档', file: 'server/src/modules/activity/index.ts', kind: 'handler', key: 452,
     record: ['qdClaimed'], gate: ['row.day > days'] },
   { name: 'QD 453 福利签到累计档', file: 'server/src/modules/activity/index.ts', kind: 'handler', key: 453,
