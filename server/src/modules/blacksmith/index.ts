@@ -59,7 +59,7 @@ import {
 } from './huozhan.ts';
 import { mountActivate, mountUpgrade } from '../shared/mount/mountride.ts';
 import { loadMaJiuLv } from '../shared/mount/mounts.ts';
-import { equipUseBags, viewPlayerOf, wornEquipBag, zhanliOf } from '../../core/playerview.ts';
+import { EQUIP_SLOT_COUNT, equipTargetPage, equipUseBags, viewPlayerOf, wornEquipBag, zhanliOf } from '../../core/playerview.ts';
 import { pushPlayerStyle } from '../../core/playerstyle.ts';
 import { applyExp, attrsOf } from '../../core/progress.ts';
 import {
@@ -839,14 +839,18 @@ const handlers: Record<number, Handler> = {
     const info = isEquipId(it.tempId) ? getEquip(it.tempId) : null;
     const cx = Number(d?.currIndexX ?? it.bag ?? 0);
     const cy = Number(d?.currIndexY ?? 0);
-    // 从物品 tips 直接点「穿戴」时客户端发 tarIndexX/tarIndexY = -1/-1，
-    // 目标槽要靠装备表解：pType 是装备页（2=bodyEquip1 / 3=bodyEquip2），place 是格子序号。
-    let tx = Number(d?.tarIndexX ?? 2);
-    let ty = Number(d?.tarIndexY ?? 0);
-    if (tx < 0 || ty < 0) {
-      tx = info?.pType ?? 2;
-      ty = info?.place?.[0] ?? 0;
-    }
+    // r397 Batch 21A（P0）：目标**页**只由服务端按「当前装备页」决定，目标**格**取配表 place[0]。
+    //   改前是 `tx = info?.pType ?? 2` —— pType 是配表分类列、不是页号（5272 行里 2=3399 / 3=1873，
+    //   同一部位两种取值都有），于是同一套装备被劈到 bag2/bag3 两页：客户端 S2C_10 的 u=目标页 把
+    //   页签切到错误那一页，页面只剩那页的几件（v01 2026-12-08 10:55:35 只剩 3 件），非当前页的件
+    //   还不计战斗属性（combatstat 只算 equipUse 页）。客户端证据：tips 穿戴与装备包拖拽两条路径都发
+    //   tarIndexX/Y=-1（ItemManager.ts:20046/20120），唯一显式传 tar 的一键穿戴传的正是 pType
+    //   （NewItemView.ts:3950）⇒ 请求里的页号一律不采信，统一归一到当前页。
+    const tx = equipTargetPage(p, it);
+    const tyWant = Number(d?.tarIndexY ?? -1);
+    const ty = Number.isInteger(tyWant) && tyWant >= 0 && tyWant < EQUIP_SLOT_COUNT
+      ? tyWant
+      : Math.max(0, Math.min(EQUIP_SLOT_COUNT - 1, Number(info?.place?.[0] ?? 0) || 0));
     // 目标格若已有装备，先换下来回装备包
     // 第 225 轮 P0：换下的装备原来只改 bag=4 不改 slot（还留着身上 0..15 的格号），
     // 帧里又写死 currIndexY: 0，既覆盖装备包第 0 格又和存档坐标分叉。改为显式分配空位。
