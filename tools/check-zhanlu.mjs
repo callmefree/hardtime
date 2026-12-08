@@ -72,22 +72,33 @@ if (UNIT) {
   const slots = U.zlSkillSlotsPayload(fake);
   ck('1268 回包 3 行按 index 升序', slots.zhSkillList.length === 3 && slots.zhSkillList[0].index === 0 && slots.zhSkillList[2].index === 2);
 
+  fake.items = [
+    { tempId: 'I0030044', count: 500 },
+    { tempId: 'I0030046', count: 500 },
+    { tempId: 'I0030047', count: 500 },
+    { tempId: 'I0030048', count: 500 },
+  ];
+  const itemN = (id) => (fake.items.find((x) => x.tempId === id)?.count ?? 0);
   const wh1 = U.zlWuHunUp(fake);
+  ck('1262 扣材料 I0030047 x5', itemN('I0030047') === 495);
   ck('1262 圣器升级成立', wh1.ok === true && wh1.it === 1);
   ck('1262 扣绑金 1000', fake.money === 100000 - 1000);
   ck('1262 低等级被拒', U.zlWuHunUp({ ...low, zhanlu: {} }).reason === 'level');
 
   const h1 = U.zlHunUp(fake, 'hl_001');
+  ck('1263 扣材料 I0030044 x10', itemN('I0030044') === 490);
   ck('1263 战魂升级成立', h1.ok === true && h1.lv === 1 && h1.star === 0);
   ck('1263 扣绑金 200', fake.money === 100000 - 1000 - 200);
   ck('1263 星级不变', h1.star === 0);
   ck('1263 非法 id 被拒', U.zlHunUp(fake, 'hl_999').reason === 'bad-id');
   const s1 = U.zlHunStarUp(fake, 'hl_001');
+  ck('1264 扣材料 I0030046 x20', itemN('I0030046') === 480);
   ck('1264 升星成立', s1.ok === true && s1.star === 1 && s1.lv === 1);
   ck('1264 扣绑金 1000', fake.money === 100000 - 1000 - 200 - 1000);
   ck('1264 低等级升星被拒', U.zlHunStarUp({ ...low, zhanlu: {} }, 'hl_001').reason === 'level');
 
   const su = U.zlSkillUp(fake, '12001');
+  ck('1267 扣材料 I0030048 x20', itemN('I0030048') === 480);
   ck('1267 圣技升级 1→2', su.ok === true && su.it === 2);
   U.zlSkillUp(fake, '12001'); U.zlSkillUp(fake, '12001'); U.zlSkillUp(fake, '12001');
   const capped = U.zlSkillUp(fake, '12001');
@@ -226,6 +237,12 @@ a.clear(); u = await a.send(1265, { str: '' }); f = await waitF(() => resp(a, 12
 ck('1265 code=0', !!f);
 ck('1265 34 行', (f?.d?.list ?? []).length === 34);
 ck('1265 status 只 0/1/2', (f?.d?.list ?? []).every((r) => [0, 1, 2].includes(Number(r.status))));
+
+// 20U：圣珠材料真扣 → 探针先通过 GM 补齐材料（不删原断言）
+for (const tid of ['I0030044', 'I0030046', 'I0030047', 'I0030048']) {
+  await a.send(9, { str: `additem,${tid},200` });
+}
+await sleep(100);
 
 // 1262 圣器升级（门槛 p.lv > 55）
 a.clear(); u = await a.send(1262, null);

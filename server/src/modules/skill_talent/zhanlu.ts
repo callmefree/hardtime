@@ -473,23 +473,73 @@ export function zlSkillSlotsPayload(p: PlayerRecord | null) {
   };
 }
 
-// ---- 货币 ----
+// ---- 货币与材料 ----
+
+function canPayCurrency(p: PlayerRecord, pair: { id: string; n: number }): boolean {
+  if (pair.id === '10002' || pair.id === '10001') return (p.money ?? 0) >= pair.n;
+  return (p.gold ?? 0) >= pair.n;
+}
 
 function payCurrency(p: PlayerRecord, pair: { id: string; n: number }): boolean {
-  if (pair.id === '10002') {
-    if ((p.money ?? 0) < pair.n) return false;
-    p.money -= pair.n;
-    return true;
-  }
-  // 10004 绑钻（其余未知货币一律按绑钻处理，避免面板卡死）
-  if ((p.gold ?? 0) < pair.n) return false;
-  p.gold -= pair.n;
+  if (!canPayCurrency(p, pair)) return false;
+  if (pair.id === '10002' || pair.id === '10001') p.money -= pair.n;
+  else p.gold -= pair.n;
   return true;
+}
+
+function parseCostItems(raw: string): Array<{ tempId: string; count: number }> {
+  const out: Array<{ tempId: string; count: number }> = [];
+  for (const part of String(raw ?? '').split(';')) {
+    const seg = part.trim().split(',');
+    if (seg.length < 2) continue;
+    const tempId = seg[0].trim();
+    const count = Number(seg[1]) || 0;
+    if (tempId && count > 0) out.push({ tempId, count });
+  }
+  return out;
+}
+
+function hasItemsAll(p: PlayerRecord, items: Array<{ tempId: string; count: number }>): boolean {
+  for (const req of items) {
+    let have = 0;
+    for (const it of p.items ?? []) if (it.tempId === req.tempId) have += Number(it.count ?? 0);
+    if (have < req.count) return false;
+  }
+  return true;
+}
+
+function consumeItemsAll(p: PlayerRecord, items: Array<{ tempId: string; count: number }>): boolean {
+  if (!hasItemsAll(p, items)) return false;
+  for (const req of items) {
+    let left = req.count;
+    for (const it of p.items ?? []) {
+      if (it.tempId !== req.tempId || left <= 0) continue;
+      const take = Math.min(Number(it.count ?? 0), left);
+      it.count -= take;
+      left -= take;
+    }
+  }
+  p.items = (p.items ?? []).filter((it) => Number(it.count ?? 0) > 0);
+  return true;
+}
+
+function payCostAndItems(
+  p: PlayerRecord,
+  costCurrencyRaw: string,
+  costItemRaw: string,
+): { ok: true; consumed: Array<{ tempId: string; count: number }> } | { ok: false; reason: 'cost' | 'material' } {
+  const cost = parseCostPair(costCurrencyRaw);
+  const mats = parseCostItems(costItemRaw);
+  if (cost && !canPayCurrency(p, cost)) return { ok: false, reason: 'cost' };
+  if (mats.length && !hasItemsAll(p, mats)) return { ok: false, reason: 'material' };
+  if (cost) payCurrency(p, cost);
+  if (mats.length) consumeItemsAll(p, mats);
+  return { ok: true, consumed: mats };
 }
 
 // ---- 1262 圣器升级 ----
 
-export interface ZlResult { ok: boolean; reason: string }
+export interface ZlResult { ok: boolean; reason: string; consumed?: Array<{ tempId: string; count: number }> }
 
 export function zlWuHunUp(p: PlayerRecord | null): ZlResult & { it: number } {
   const st = zlStateOf(p);
@@ -499,11 +549,10 @@ export function zlWuHunUp(p: PlayerRecord | null): ZlResult & { it: number } {
   if (!row) return { ok: false, reason: 'no-row', it: cur };
   if (cur >= zlWuHunMaxLv()) return { ok: false, reason: 'max', it: cur };
   if (p.lv <= row.playerLv) return { ok: false, reason: 'level', it: cur };
-  const cost = parseCostPair(row.costCurrency);
-  if (cost && !payCurrency(p, cost)) return { ok: false, reason: 'cost', it: cur };
+  const paid = payCostAndItems(p, row.costCurrency, row.costItem);
+  if (!paid.ok) return { ok: false, reason: paid.reason, it: cur };
   st.wuHun = { lv: cur + 1, shenghuaLv: st.wuHun?.shenghuaLv ?? 0, state: st.wuHun?.state ?? 0 };
-  if (row.costItem) return { ok: true, reason: 'ok(material-log-only:' + row.costItem + ')', it: cur + 1 };
-  return { ok: true, reason: 'ok', it: cur + 1 };
+  return { ok: true, reason: 'ok', it: cur + 1, consumed: paid.consumed };
 }
 
 // ---- 1263 / 1264 战魂升级 / 升星 ----
@@ -521,10 +570,10 @@ export function zlHunUp(p: PlayerRecord | null, hunIdRaw: string): ZlResult & { 
   if (!row) return { ok: false, reason: 'no-row', ...cur };
   if (cur.lv >= zlHunMaxLv(hunId)) return { ok: false, reason: 'max', ...cur };
   if (p.lv <= row.playerLv) return { ok: false, reason: 'level', ...cur };
-  const cost = parseCostPair(row.costCurrency);
-  if (cost && !payCurrency(p, cost)) return { ok: false, reason: 'cost', ...cur };
+  const paid = payCostAndItems(p, row.costCurrency, row.costItem);
+  if (!paid.ok) return { ok: false, reason: paid.reason, ...cur };
   st.huns![hunId] = { lv: cur.lv + 1, star: cur.star, state: save.state ?? 0 };
-  return { ok: true, reason: row.costItem ? 'ok(material-log-only:' + row.costItem + ')' : 'ok', lv: cur.lv + 1, star: cur.star };
+  return { ok: true, reason: 'ok', lv: cur.lv + 1, star: cur.star, consumed: paid.consumed };
 }
 
 export function zlHunStarUp(p: PlayerRecord | null, hunIdRaw: string): ZlResult & { lv: number; star: number } {
@@ -541,10 +590,10 @@ export function zlHunStarUp(p: PlayerRecord | null, hunIdRaw: string): ZlResult 
   if (cur.star >= ZL_MAX_STAR) return { ok: false, reason: 'max', ...cur };
   // 升星表没有 playerLv 列 → 沿用该系 AllType.playerLv（严格大于），与升级轴同一门槛。
   if (p.lv <= zlHunOpenLv(hunId)) return { ok: false, reason: 'level', ...cur };
-  const cost = parseCostPair(row.costCurrency);
-  if (cost && !payCurrency(p, cost)) return { ok: false, reason: 'cost', ...cur };
+  const paid = payCostAndItems(p, row.costCurrency, row.costItem);
+  if (!paid.ok) return { ok: false, reason: paid.reason, ...cur };
   st.huns![hunId] = { lv: cur.lv, star: cur.star + 1, state: save.state ?? 0 };
-  return { ok: true, reason: row.costItem ? 'ok(material-log-only:' + row.costItem + ')' : 'ok', lv: cur.lv, star: cur.star + 1 };
+  return { ok: true, reason: 'ok', lv: cur.lv, star: cur.star + 1, consumed: paid.consumed };
 }
 
 // ---- 1267 圣技升级 ----
@@ -558,9 +607,10 @@ export function zlSkillUp(p: PlayerRecord | null, tidRaw: string): ZlResult & { 
   if (cur >= ZL_MAX_SKILL_LV) return { ok: false, reason: 'max', it: cur };
   const row = zlSkillRow(tid, cur);
   if (!row) return { ok: false, reason: 'no-row', it: cur };
-  // 圣技表只有 costItem（材料），按本轮口径只记日志不扣
+  const paid = payCostAndItems(p, '', row.costItem);
+  if (!paid.ok) return { ok: false, reason: paid.reason, it: cur };
   st.skills![tid] = cur + 1;
-  return { ok: true, reason: row.costItem ? 'ok(material-log-only:' + row.costItem + ')' : 'ok', it: cur + 1 };
+  return { ok: true, reason: 'ok', it: cur + 1, consumed: paid.consumed };
 }
 
 // ---- 1268 圣技装配 ----

@@ -155,6 +155,7 @@ if (UNIT) {
   await Promise.all([
     A.send(9, { str: 'setatk,99999999' }),
     B.send(9, { str: 'setatk,99999999' }),
+    A.send(9, { str: 'additem,I0020007,20' }),
   ]);
 
   // 1) 普通副本 f1001：双人建房进图 -> 首怪不重生 -> B 补刀最后一怪 -> 双方独立 202 结算

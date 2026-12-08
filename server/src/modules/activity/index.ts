@@ -429,6 +429,12 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) return ctx.ack(669, uuid);
     const r = fishStart(p, d?.strValue, d?.strValue2, d?.intValue);
+    if (!r.ok) {
+      ackCode(ctx, 669, -1, uuid);
+      ctx.log(`ACT FISH START DENY fish=${r.fishId || '-'} reason=${r.reason ?? 'no-feed'}`);
+      return;
+    }
+    if (r.feedSpent) pushAttrs(ctx, p.id, [{ key: Number(r.feedSpent.id), value: String(r.feedSpent.after) }], 0);
     world.save();
     ctx.ack(669, uuid);
     ctx.send(668, lzXhFishCount(), 0, 0);

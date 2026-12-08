@@ -45,7 +45,7 @@ import {
   bsRemove,
   bsSlotOfGem,
 } from '../shared/equip/baoshi.ts';
-import { cardInfoOf, getCard, getCardByEquipId, lvCostOf } from './cards.ts';
+import { cardInfoOf, getCard, getCardByEquipId, lvCostOf, starCostOf } from './cards.ts';
 import { ATT } from '../../core/attrs.ts';
 import { isEquipId } from '../shared/equip/equips.ts';
 import {
@@ -1588,9 +1588,38 @@ const handlers: Record<number, Handler> = {
     const id = String(d?.str ?? '');
     const st = p.cards?.[id];
     if (!st || st.status !== 2) return ctx.send(20, { errorNum: 10034, param: [] }, 0, 0);
+    const cost = starCostOf(id, st.star, Number(d?.verNum ?? 0));
+    if (!cost || (!cost.items.length && !cost.currencies.length)) {
+      return ctx.send(20, { errorNum: 10034, param: [] }, 0, 0);
+    }
+    const lackItem = cost.items.find((c) => (p.items.find((x) => x.tempId === c.tempId)?.count ?? 0) < c.count);
+    if (lackItem) return ctx.send(20, { errorNum: 10021, param: [] }, 0, 0);
+    const curOf = (cid: number) => (cid === 10003 || cid === 10004 ? p.gold : cid === 10001 || cid === 10002 ? p.money : Number(p.wallets?.[String(cid)] ?? 0));
+    const lackCur = cost.currencies.find((c) => curOf(c.id) < c.count);
+    if (lackCur) return ctx.send(20, { errorNum: 10023, param: [] }, 0, 0);
+    for (const c of cost.items) {
+      let left = c.count;
+      for (const it of p.items) {
+        if (it.tempId !== c.tempId || left <= 0) continue;
+        const take = Math.min(it.count ?? 0, left);
+        it.count -= take;
+        left -= take;
+      }
+      p.items = p.items.filter((x) => (x.count ?? 0) > 0);
+      pushItemStock(ctx, p, c.tempId);
+    }
+    for (const c of cost.currencies) {
+      if (c.id === 10003 || c.id === 10004) p.gold -= c.count;
+      else if (c.id === 10001 || c.id === 10002) p.money -= c.count;
+      else {
+        p.wallets = p.wallets ?? {};
+        p.wallets[String(c.id)] = Math.max(0, Number(p.wallets[String(c.id)] ?? 0) - c.count);
+      }
+      pushAttrs(ctx, p.id, [{ key: c.id, value: String(curOf(c.id)) }]);
+    }
     st.star += 1;
     world.save();
-    ctx.log(`CARD UPSTAR ${id} -> star ${st.star}`);
+    ctx.log(`CARD UPSTAR ${id} -> star ${st.star} cost=${JSON.stringify(cost.items)}${JSON.stringify(cost.currencies)}`);
     ctx.send(84, cardInfoOf(id, st.status, st.lv, st.star), 0, 0);
   },
   101: (_d, ctx, uuid) => ctx.send(101, { uuid: 0, status: 0, num: 0, index: 0 }, 0, uuid),

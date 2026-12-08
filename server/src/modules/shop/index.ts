@@ -993,18 +993,29 @@ const handlers: Record<number, Handler> = {
       ctx.log(`SM LIMIT ${shopId} bought=${bought} lim=${lim}`);
       return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     }
-    // 神秘商店的货币是 10203/10037 之类的专用代币，配置里没有对应钱包；统一落到金币上
-    const purse = purseOf(row.moneyType) ?? 'money';
+    const purse = purseOf(row.moneyType);
     const total = row.price * count;
-    if ((p[purse] ?? 0) < total) {
-      ctx.log(`SM NO MONEY ${purse}=${p[purse]} need=${total}`);
-      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    let walletKey = '';
+    if (purse) {
+      if ((p[purse] ?? 0) < total) {
+        ctx.log(`SM NO MONEY ${purse}=${p[purse]} need=${total}`);
+        return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+      }
+      p[purse] -= total;
+    } else {
+      walletKey = String(row.moneyType);
+      p.wallets = p.wallets ?? {};
+      const have = Number(p.wallets[walletKey] ?? 0);
+      if (have < total) {
+        ctx.log(`SM NO WALLET ${walletKey}=${have} need=${total}`);
+        return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+      }
+      p.wallets[walletKey] = have - total;
     }
-    p[purse] -= total;
     p.shopBought[shopId] = bought + count;
     if (!isVirtualItem(row.itemShowId)) addItemToBag(ctx, row.itemShowId, row.itemCount * count);
     world.save();
-    ctx.log(`SM BUY ${shopId} ${row.itemName} x${count} cost=${total}${purse} (moneyType=${row.moneyType})`);
+    ctx.log(`SM BUY ${shopId} ${row.itemName} x${count} cost=${total} ${purse ?? 'wallet:' + walletKey} (moneyType=${row.moneyType})`);
     // 第 19Z 轮：货币推送移到应答帧之后（见 tools/check-answer-uuid.mjs R3）。
     const after = p.shopBought[shopId];
     ctx.send(227, {
@@ -1015,7 +1026,8 @@ const handlers: Record<number, Handler> = {
       intValue4: 0,
     }, 0, uuid);
     // 第 19Z 轮：钱包刷新放在应答帧之后（同 handler 内，仍属于本次购买）。
-    pushWalletAll(ctx, p);
+    if (purse) pushWalletAll(ctx, p);
+    else pushAttrs(ctx, p.id, [{ key: row.moneyType, value: String(p.wallets?.[walletKey] ?? 0) }]);
   },
   // 第 155 轮：职业基金 CareerStationOrder 931/932（HOT-only，old 表 -/- 空 ack）
   931: (d, ctx, uuid) => {
@@ -1292,7 +1304,7 @@ const handlers: Record<number, Handler> = {
     const shopId = String(d?.key ?? '');
     const bought: Record<string, number> = {};
     bought[shopId] = (p.b4Ledger && p.b4Ledger['dijingshop|' + shopId]) || 0;
-    const r = b4DiJingBuy(d, { items: p.items, money: p.money, gold: p.gold }, bought);
+    const r = b4DiJingBuy(d, { items: p.items, money: p.money, gold: p.gold, wallets: p.wallets }, bought);
     if (!r.ok) return ackCode(ctx, 2032, -1, uuid);
     b4Commit(ctx, p, r);
     world.save();

@@ -595,16 +595,53 @@ export function ffMinRoom(opts: {
 }
 
 /** FubenConfig.tickets 列："I0020007,4;I0020002,4" → 两张票及数量；缺表 / 缺行返回空数组。 */
-export function ffFubenTickets(mapId: string): [string, number][] {
+export function ffFubenTickets(mapId: string, col: 'tickets' | 'doubleTicket' = 'tickets'): [string, number][] {
   const t = readTable('FubenConfig.txt');
-  if (!t || t.head.indexOf('id') < 0 || t.head.indexOf('tickets') < 0) return [];
+  if (!t || t.head.indexOf('id') < 0 || t.head.indexOf(col) < 0) return [];
   const idCol = t.head.indexOf('id');
   for (const row of t.rows) {
     if (String(row[idCol] ?? '').trim() === String(mapId ?? '')) {
-      return ffParsePairs(field(row, t.head, 'tickets'));
+      return ffParsePairs(field(row, t.head, col));
     }
   }
   return [];
+}
+
+/**
+ * 校验并扣除副本门票（FubenConfig.tickets / doubleTicket）。
+ * 与客户端 TeamFubenManager.isOpenSoloItemCount 同源：多张备选票按总数量求和（>= 所需数量），优先扣除有库存的票种。
+ */
+export function ffConsumeFubenTickets(
+  p: { items?: Array<{ tempId?: string; count?: number }> } | null | undefined,
+  mapId: string,
+  isDouble = false,
+): { ok: boolean; consumed: Array<{ tempId: string; count: number }> } {
+  const pairs = isDouble ? ffFubenTickets(mapId, 'doubleTicket') : ffFubenTickets(mapId, 'tickets');
+  if (!pairs.length) return { ok: true, consumed: [] };
+  if (!p || !Array.isArray(p.items)) return { ok: false, consumed: [] };
+  const need = Number(pairs[0]?.[1] ?? 0);
+  if (need <= 0) return { ok: true, consumed: [] };
+  const ids = pairs.map(([tid]) => tid);
+  let total = 0;
+  for (const it of p.items) {
+    if (it.tempId && ids.includes(it.tempId)) total += Number(it.count ?? 0);
+  }
+  if (total < need) return { ok: false, consumed: [] };
+  let left = need;
+  const consumedMap = new Map<string, number>();
+  for (const tid of ids) {
+    if (left <= 0) break;
+    for (const it of p.items) {
+      if (it.tempId !== tid || left <= 0) continue;
+      const take = Math.min(Number(it.count ?? 0), left);
+      if (take <= 0) continue;
+      it.count = Number(it.count ?? 0) - take;
+      left -= take;
+      consumedMap.set(tid, (consumedMap.get(tid) ?? 0) + take);
+    }
+  }
+  p.items = p.items.filter((it) => Number(it.count ?? 0) > 0);
+  return { ok: true, consumed: [...consumedMap.entries()].map(([tempId, count]) => ({ tempId, count })) };
 }
 
 /* ------------------------------------------------------------------ 348 准备 / 拒绝 */

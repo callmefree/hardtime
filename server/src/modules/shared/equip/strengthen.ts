@@ -38,6 +38,14 @@ const TAO_TABLES: Record<number, string> = {
   [STREN_TYPE_EQUIP]: 'StrenTaoZhuangData.txt',
   [STREN_TYPE_HERO]: 'HeroStrenTaoZhuangData.txt',
 };
+const LV_TABLES: Record<number, string> = {
+  [STREN_TYPE_EQUIP]: 'StrenLvData.txt',
+  [STREN_TYPE_HERO]: 'HeroStrenLvData.txt',
+};
+const PLACE_TABLES: Record<number, string> = {
+  [STREN_TYPE_EQUIP]: 'StrenPlaceData.txt',
+  [STREN_TYPE_HERO]: 'HeroStrenPlaceData.txt',
+};
 
 /** 归一化强化口径：只有 3 走英雄表，其余（含老客户端缺省 0/2）一律按装备表。 */
 export function strenTypeOf(type: number): number {
@@ -128,13 +136,15 @@ export function strenNeedLvOk(row: StrenCost, charLv: number, tbcLv = 0): boolea
   return row.needLv <= charLv;
 }
 
-/** 强化数值表：StrenLvData 的 `partN` 形如 `3;3` = **攻击强度;法术强度**（该强化等级下的加成值） */
-let lvCache: Map<string, string[]> | null = null;
+/** 强化数值表：StrenLvData / HeroStrenLvData 的 `partN` 形如 `3;3`（该强化等级下的加成值） */
+const lvCaches = new Map<number, Map<string, string[]>>();
 
-function loadStrenLv(): Map<string, string[]> {
-  if (lvCache) return lvCache;
+function loadStrenLv(type = STREN_TYPE_EQUIP): Map<string, string[]> {
+  const ty = strenTypeOf(type);
+  const cached = lvCaches.get(ty);
+  if (cached) return cached;
   const text = readFileSync(
-    new URL('../../../../data/config/StrenLvData.txt', import.meta.url).pathname,
+    new URL(`../../../../data/config/${LV_TABLES[ty]}`, import.meta.url).pathname,
     'utf8',
   );
   const rows = text.split('\n').filter((l) => l.trim());
@@ -148,13 +158,15 @@ function loadStrenLv(): Map<string, string[]> {
     if ((r[r.length - 2] ?? '0') !== '0') continue;
     map.set(`${weidu}:${lv}`, r.slice(3, 3 + STREN_PARTS));
   }
-  lvCache = map;
+  lvCaches.set(ty, map);
   return map;
 }
 
-/** 某个部位在指定强化等级下的加成（StrenLvData.partN = 攻击强度;法术强度） */
-export function strenPairOf(weidu: number, lv: number, part: number): { atk: number; mag: number } {
-  const raw = loadStrenLv().get(`${weidu}:${lv}`)?.[part] ?? '';
+/** 某个部位在指定强化等级下的加成（StrenLvData / HeroStrenLvData） */
+export function strenPairOf(weidu: number, lv: number, part: number, type?: number): { atk: number; mag: number } {
+  const ty = strenTypeOf(type ?? (weidu === 3 ? STREN_TYPE_HERO : STREN_TYPE_EQUIP));
+  const map = loadStrenLv(ty);
+  const raw = (map.get(`${weidu}:${lv}`) ?? (ty === STREN_TYPE_HERO ? map.get(`2:${lv}`) : undefined))?.[part] ?? '';
   const [a, b] = raw.split(';');
   return { atk: Number(a) || 0, mag: Number(b) || 0 };
 }
@@ -170,12 +182,14 @@ export function strenPairOf(weidu: number, lv: number, part: number): { atk: num
  * （16 部位满级时攻击被虚增近一倍）。本表 32 行 = 16 部位 × 2 个 verNum(0/1)，verNum=1 那套是
  * needLv 1001+ 的线（玩家够不到），取值用 verNum=0。
  */
-let placeCache: Map<string, string[]> | null = null;
+const placeCaches = new Map<number, Map<string, string[]>>();
 
-function loadPlace(): Map<string, string[]> {
-  if (placeCache) return placeCache;
+function loadPlace(type = STREN_TYPE_EQUIP): Map<string, string[]> {
+  const ty = strenTypeOf(type);
+  const cached = placeCaches.get(ty);
+  if (cached) return cached;
   const text = readFileSync(
-    new URL('../../../../data/config/StrenPlaceData.txt', import.meta.url).pathname,
+    new URL(`../../../../data/config/${PLACE_TABLES[ty]}`, import.meta.url).pathname,
     'utf8',
   );
   const rows = text.split('\n').filter((l) => l.trim());
@@ -189,13 +203,15 @@ function loadPlace(): Map<string, string[]> {
     const names = String(r[3] ?? '').split(';').map((s) => s.trim()).filter(Boolean);
     map.set(`${weidu}:${part}`, names);
   }
-  placeCache = map;
+  placeCaches.set(ty, map);
   return map;
 }
 
 /** 某部位的两条属性名（缺表 → 回落旧的「攻击;法术」口径，保持老行为不崩）。 */
-export function strenAttrNames(weidu: number, part: number): string[] {
-  const hit = loadPlace().get(`${weidu}:${part}`);
+export function strenAttrNames(weidu: number, part: number, type?: number): string[] {
+  const ty = strenTypeOf(type ?? (weidu === 3 ? STREN_TYPE_HERO : STREN_TYPE_EQUIP));
+  const map = loadPlace(ty);
+  const hit = map.get(`${weidu}:${part}`) ?? (ty === STREN_TYPE_HERO ? map.get(`2:${part}`) : undefined);
   if (hit && hit.length >= 2) return hit;
   return ['attackStrenVal', 'magicStrenVal'];
 }
@@ -270,9 +286,10 @@ export function strenTaoBonus(levels: Record<string, number> | undefined, weiduF
   const wand = weiduFilter && weiduFilter.length ? weiduFilter : [2, 3];
   try {
     for (const weidu of wand) {
-      const sl = suitLvOf(levels, weidu);
+      const ty = weidu === 3 ? STREN_TYPE_HERO : STREN_TYPE_EQUIP;
+      const sl = suitLvOf(levels, weidu, ty);
       if (sl <= 0) continue;
-      const row = taoZhuangRows(weidu).find((r) => r.suitLv === sl);
+      const row = taoZhuangRows(weidu, ty).find((r) => r.suitLv === sl);
       if (!row) continue;
       for (let i = 0; i < row.magics.length; i++) {
         const name = row.magics[i] ?? '';
@@ -357,7 +374,9 @@ function loadTao(type = STREN_TYPE_EQUIP): Map<number, StrenTaoZhuangRow[]> {
 
 /** 某维度（+强化口径）的阶阈值表（按 strengLv 升序）。 */
 export function taoZhuangRows(weidu: number, type = STREN_TYPE_EQUIP): StrenTaoZhuangRow[] {
-  return loadTao(type).get(weidu) ?? [];
+  const ty = strenTypeOf(type);
+  const map = loadTao(ty);
+  return map.get(weidu) ?? (ty === STREN_TYPE_HERO ? map.get(2) ?? [] : []);
 }
 
 /**

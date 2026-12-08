@@ -103,6 +103,7 @@ export interface B4PlayerView {
   items?: B4BagItem[];
   money?: number;
   gold?: number;
+  wallets?: Record<string, number>;
 }
 
 /** 背包里某 tempId 的总数量（与 index.ts 的 countItem 同语义，这里不 import index.ts）。 */
@@ -625,6 +626,11 @@ export function b4DiJingBuy(
     const have = purse === 'gold' ? toInt(player?.gold, 0) : toInt(player?.money, 0);
     if (have < total) return failRes('no-money');
     spend.push({ tempId: purse, count: total });
+  } else if (row.moneyType === 10063) {
+    const key = String(row.moneyType);
+    const have = toInt(player?.wallets?.[key], 0);
+    if (have < total) return failRes('no-money');
+    spend.push({ tempId: 'wallet:' + key, count: total });
   } else if (isVirtualItem(String(row.moneyType))) {
     const have = b4CountItem(player, String(row.moneyType));
     if (have < total) return failRes('no-money');

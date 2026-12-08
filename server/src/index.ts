@@ -992,6 +992,13 @@ function b4Commit(ctx: Ctx, p: PlayerRecord, r: B4Result): void {
   for (const s of r.spend ?? []) {
     if (s.tempId === 'money') { p.money = Math.max(0, p.money - s.count); pushMoneyAll(ctx, p, 0); }
     else if (s.tempId === 'gold') { p.gold = Math.max(0, p.gold - s.count); pushGoldAll(ctx, p, 0); }
+    else if (s.tempId.startsWith('wallet:')) {
+      const cid = s.tempId.slice(7);
+      p.wallets = p.wallets ?? {};
+      const next = Math.max(0, Number(p.wallets[cid] ?? 0) - s.count);
+      p.wallets[cid] = next;
+      pushAttrs(ctx, p.id, [{ key: Number(cid), value: String(next) }], 0);
+    }
     else consumeItems(p, [{ tempId: s.tempId, count: s.count }]);
   }
   for (const g of r.grants ?? []) {
@@ -1321,11 +1328,11 @@ function addCangPinItem(ctx: Ctx, tempId: string, count: number): boolean {
 // 旧集合只有 5 个键 ⇒ pushCurrencyPack 里 10011..10066 被当成普通属性塞进 S2C_11（官服 11 里没有这些键）。
 const CURRENCY_KEYS = new Set([
   10001, 10002, 10003, 10004, 10023,
-  10011, 10012, 10013, 10014, 10015, 10018, 10019, 10020,
+  10011, 10012, 10013, 10014, 10015, 10018, 10019, 10020, 10024, 10043,
   10034, 10036, 10037, 10039, 10040,
   10054, 10055, 10056, 10057,
-  10060, 10061, 10062, 10065, 10066,
-  10201, 10202, 11004, 11005,
+  10060, 10061, 10062, 10063, 10065, 10066,
+  10201, 10202, 10203, 11004, 11005,
 ]);
 // 第 226 轮（货币口径方案 A：一袋双键镜像）：store 只有 money/gold 两袋，客户端是四个独立字段
 // 10001 钻石 / 10002 绑钻 / 10003 金币 / 10004 绑金。历史上扣费别名被复用到显示键，

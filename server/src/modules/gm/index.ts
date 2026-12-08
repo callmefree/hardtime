@@ -683,9 +683,24 @@ const handlers: Record<number, Handler> = {
     ctx.send(172, { strs: gmAuctionServerIds(['s1']) }, 0, uuid);
   },
   215: (d, ctx, uuid) => {
-    // 西游 BOSS 挑战状态：响应只有 IntMsg，用 it 承载 BOSS 数字 id。
+    // 西游 BOSS 刷新：响应 IntMsg{it: BOSS 数字 id}，客户端 XiYouBossDlg 按 xiyoushuaxinData.cost 扣绑金（Z[1][refreshTimes]）。
     const st = gmBossStatus(undefined, d?.str);
     if (!st.found) return ackCode(ctx, 215, -1, uuid);
+    const p = ctx.player;
+    if (p && st.refreshCost?.length) {
+      const rec = p as typeof p & { xiyouRefresh?: Record<string, number> };
+      rec.xiyouRefresh = rec.xiyouRefresh ?? {};
+      const key = st.monsterId ?? String(st.id);
+      const times = Number(rec.xiyouRefresh[key] ?? 0);
+      const cost = st.refreshCost[times] ?? st.refreshCost[st.refreshCost.length - 1] ?? 0;
+      if (cost > 0 && p.money < cost) return ackCode(ctx, 215, -1, uuid);
+      if (cost > 0) p.money -= cost;
+      rec.xiyouRefresh[key] = times + 1;
+      world.save();
+      ctx.send(215, { it: st.id }, 0, uuid);
+      if (cost > 0) pushMoneyAll(ctx, p, uuid);
+      return;
+    }
     ctx.send(215, { it: st.id }, 0, uuid);
   },
   // C2S_314 IdMsg{str:mapId}：副本扫荡。第228轮：真结算（fuben.json 真表 + 315 次数账本）。

@@ -68,6 +68,7 @@ import {
   ffReadyTeamPayload,
   ffStartRoomCheck,
   ffSweepReward,
+  ffConsumeFubenTickets,
   ffZhanlingRedList,
   teamFubenStatusRowsFor,
   type FfAllocState,
@@ -502,6 +503,17 @@ function maybeLaunchRoom(room: RoomState, trigger?: Ctx): boolean {
 function fubenStart(ctx: Ctx, room: RoomState, msgId: number, uuid: number): void {
   const meId = String(ctx.player?.id ?? '');
   if (ctx.player && room.leaderId !== meId) return ackCode(ctx, msgId, -1, uuid);
+  if (ctx.player) {
+    const tk = ffConsumeFubenTickets(ctx.player, room.mapId, Number(room.allocationType ?? 0) === 3);
+    if (!tk.ok) {
+      ctx.log(`FUBEN ROOM START DENY ${room.roomId} ${ctx.player.name} map=${room.mapId} reason=no-ticket`);
+      return ackCode(ctx, msgId, -1, uuid);
+    }
+    if (tk.consumed.length) {
+      for (const c of tk.consumed) pushItemStock(ctx, ctx.player, c.tempId);
+      world.save();
+    }
+  }
   room.startedAt = Date.now();
   room.launchedAt = 0;
   room.join = 1;

@@ -1387,6 +1387,7 @@ const handlers: Record<number, Handler> = {
       ctx.log("SJBOSS 1787 fail " + p.name + " " + r.reason);
       return;
     }
+    if (r.ticketUsed) consumeItems(p, [{ tempId: r.ticketUsed[0], count: r.ticketUsed[1] }]);
     if (r.awards.length) grantSignItems(ctx, p, { items: r.awards });
     ctx.send(1787, { playerInfo: r.players, leaderId: p.id, time: "300", mzId: "sb-" + p.id }, 0, uuid);
     world.save();

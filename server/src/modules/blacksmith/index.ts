@@ -26,6 +26,7 @@ import {
   csState,
 } from './chenshan.ts';
 import { decAggregate, decCommit, decGuardReason } from './decompose.ts';
+import { planEquipRefine } from './refine.ts';
 import { csStrengthVerList } from '../gm/charstate.ts';
 import { getEquip, isEquipId } from '../shared/equip/equips.ts';
 import {
@@ -794,8 +795,38 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) return;
     const target = p.items.find((it) => it.uuid === String(d?.strValue ?? ''));
-    if (!target) return;
-    ctx.send(64, { appAttr: [], jieji: 1, equipUUID: target.uuid, refine: [] }, 0, uuid);
+    if (!target) return ctx.send(20, { errorNum: -1, param: ['未找到装备'] }, 0, uuid);
+    const cfg = getEquip(target.tempId);
+    const curJieji = Number(target.refineJieji ?? 0);
+    const rawApp = target.random?.appAttr?.length
+      ? target.random.appAttr
+      : (target.appAttr?.length ? target.appAttr : (cfg?.appAttr ?? []));
+    const appAttr = rawApp.map((a) => ({ strValue: String(a.strValue ?? ''), strValue2: String(a.strValue2 ?? '0') }));
+    const plan = planEquipRefine(curJieji, appAttr, cfg);
+    if (!plan.ok) {
+      return ctx.send(20, { errorNum: -1, param: [plan.reason ?? '洗练失败'] }, 0, uuid);
+    }
+    if (p.money < plan.moneyNeed) {
+      return ctx.send(20, { errorNum: -1, param: ['绑金不足'] }, 0, uuid);
+    }
+    for (const m of plan.mats) {
+      if (countItem(p, m.tempId) < m.count) {
+        return ctx.send(20, { errorNum: -1, param: [`材料不足（需要 ${m.tempId} x${m.count}）`] }, 0, uuid);
+      }
+    }
+    p.money -= plan.moneyNeed;
+    if (plan.mats.length && !consumeItems(p, plan.mats)) {
+      p.money += plan.moneyNeed;
+      return ctx.send(20, { errorNum: -1, param: ['材料不足'] }, 0, uuid);
+    }
+    for (const m of plan.mats) pushItemStock(ctx, p, m.tempId);
+    target.refineJieji = plan.nextJieji;
+    if (target.random?.appAttr?.length) target.random.appAttr = plan.nextAppAttr;
+    else target.appAttr = plan.nextAppAttr;
+    world.save();
+    ctx.log(`EQUIP REFINE ${target.tempId} -> +${plan.nextJieji} cost=${plan.moneyNeed} mats=${JSON.stringify(plan.mats)}`);
+    ctx.send(64, { appAttr: plan.nextAppAttr, jieji: plan.nextJieji, equipUUID: target.uuid, refine: [] }, 0, uuid);
+    pushMoneyAll(ctx, p, uuid);
   },
   // C2S_52 EquipPutOnReq{uuid, currIndexX/Y(来源格), tarIndexX/Y(目标格)}：穿装备
   // 客户端装备包维度是 4，身上是 2(bodyEquip1)/3(bodyEquip2)；这里只改 bag 字段并回 S2C_10

@@ -225,6 +225,10 @@ const handlers: Record<number, Handler> = {
   1262: (_d, ctx, uuid) => {
     const r = zlWuHunUp(ctx.player);
     if (!r.ok) return ackCode(ctx, 1262, -1, uuid);
+    if (ctx.player) {
+      for (const m of r.consumed ?? []) pushItemStock(ctx, ctx.player, m.tempId);
+      pushMoneyAll(ctx, ctx.player, uuid);
+    }
     ctx.send(1262, { it: r.it }, 0, uuid);
     if (ctx.player) ctx.push(1270, zlPayload(ctx.player), 0, 0);
     world.save();
@@ -233,6 +237,10 @@ const handlers: Record<number, Handler> = {
   1263: (d, ctx, uuid) => {
     const r = zlHunUp(ctx.player, String(d?.str ?? ''));
     if (!r.ok) return ackCode(ctx, 1263, -1, uuid);
+    if (ctx.player) {
+      for (const m of r.consumed ?? []) pushItemStock(ctx, ctx.player, m.tempId);
+      pushMoneyAll(ctx, ctx.player, uuid);
+    }
     ctx.send(1263, { strValue: String(d?.str ?? ''), intValue2: r.star, intValue: r.lv }, 0, uuid);
     if (ctx.player) ctx.push(1270, zlPayload(ctx.player), 0, 0);
     world.save();
@@ -241,6 +249,10 @@ const handlers: Record<number, Handler> = {
   1264: (d, ctx, uuid) => {
     const r = zlHunStarUp(ctx.player, String(d?.str ?? ''));
     if (!r.ok) return ackCode(ctx, 1264, -1, uuid);
+    if (ctx.player) {
+      for (const m of r.consumed ?? []) pushItemStock(ctx, ctx.player, m.tempId);
+      pushMoneyAll(ctx, ctx.player, uuid);
+    }
     ctx.send(1264, { strValue: String(d?.str ?? ''), intValue2: r.star, intValue: r.lv }, 0, uuid);
     if (ctx.player) ctx.push(1270, zlPayload(ctx.player), 0, 0);
     world.save();
@@ -254,6 +266,9 @@ const handlers: Record<number, Handler> = {
   1267: (d, ctx, uuid) => {
     const r = zlSkillUp(ctx.player, String(d?.str ?? ''));
     if (!r.ok) return ackCode(ctx, 1267, -1, uuid);
+    if (ctx.player) {
+      for (const m of r.consumed ?? []) pushItemStock(ctx, ctx.player, m.tempId);
+    }
     ctx.send(1267, { it: r.it }, 0, uuid);
     world.save();
     ctx.log('ZHANLU SKILL UP ' + (ctx.player?.name ?? '-') + ' tid=' + String(d?.str ?? '-') + ' lv=' + r.it + ' ' + r.reason);
