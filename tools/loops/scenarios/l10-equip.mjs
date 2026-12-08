@@ -74,9 +74,13 @@ export async function run(env) {
   const putOn = moveOf(f10?.body, 'loop10-equip');
   tr.step('C2S_52 穿戴回 S2C_10 位移条目命中装备（20I 起 uptList）', !!putOn,
     fmtFrame(f10) + ' 命中=' + JSON.stringify(putOn ?? null).slice(0, 120));
-  const w1 = await waitWorld(env.worldPath, (snap) => String(byAcc(snap, 'test1')?.items?.find((i) => String(i.uuid) === 'loop10-equip')?.bag ?? '') === '2', 10000);
+  const p0 = byAcc(w0, 'test1');
+  const wantBag = (Number(p0?.equipUse) === 2 || Number(p0?.equipUse) === 3)
+    ? Number(p0.equipUse)
+    : ((p0?.items ?? []).some((i) => Number(i.bag) === 3) || !(p0?.items ?? []).some((i) => Number(i.bag) === 2) ? 3 : 2);
+  const w1 = await waitWorld(env.worldPath, (snap) => String(byAcc(snap, 'test1')?.items?.find((i) => String(i.uuid) === 'loop10-equip')?.bag ?? '') === String(wantBag), 10000);
   const it1 = byAcc(w1, 'test1')?.items?.find((i) => String(i.uuid) === 'loop10-equip');
-  tr.step('存档：装备进身上的装备页 bag=2', Number(it1?.bag) === 2, 'bag=' + it1?.bag + ' slot=' + it1?.slot);
+  tr.step('存档：装备进身上的装备页 bag=' + wantBag, Number(it1?.bag) === wantBag, 'bag=' + it1?.bag + ' slot=' + it1?.slot);
 
   // ③ 脱下：51 → S2C_10 位移条目（uptList）+ 存档 bag=4
   const b10b = c.frames.filter((f) => f.id === 10).length;

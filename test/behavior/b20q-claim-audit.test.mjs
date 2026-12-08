@@ -71,10 +71,11 @@ test('20Q :: 494 未购档不下发（官服 811 空列表同形），已购档 
   h({ it: 1 }, ctx, 4);
   const before = frames.filter((f) => f.id === 494).pop();
   assert.equal(before.body.list.length, 0, '未购档不下发（发 -1 仍会被 VipManager 计入特权，zx §9）');
-  ZX.zxActivate(p, 1, NOW);
+  const today = Date.now();
+  ZX.zxActivate(p, 1, today);
   h({ it: 1 }, ctx, 5);
   assert.equal(frames.filter((f) => f.id === 494).pop().body.list.find((x) => x.intValue === 1).intValue2, 0, '已激活今日可领 = 0');
-  ZX.zxClaimDaily(p, 1, NOW);
+  ZX.zxClaimDaily(p, 1, today);
   h({ it: 1 }, ctx, 6);
   assert.equal(frames.filter((f) => f.id === 494).pop().body.list.find((x) => x.intValue === 1).intValue2, 1, '今日已领 = 1');
 });
