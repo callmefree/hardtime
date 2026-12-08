@@ -48,6 +48,7 @@ import {
   getTask,
   goalOf,
   stateProgressOf,
+  taskCountOf,
 } from '../shared/task/tasks.ts';
 import {
   xsBigPrizePayload,
@@ -222,7 +223,10 @@ function acceptTaskCore(ctx: Ctx, p: PlayerRecord, id: string, why = 'C2S_421'):
     return false;
   }
   const goal = goalOf(def);
-  const t: TaskState = { id, status: TASK_ACCEPTED, count: new Array(Math.max(1, goal.tids.length)).fill(0) };
+  // 第 20J 轮：进度的唯一槽。客户端 addTaskById 建的是 count=[0]，官服 423 恒 {it1:0}；
+  //   以前按 goal.tids.length 建数组（多 tid 任务 = 2 格），客户端 %s 把整个数组 String([0,2])
+  //   渲染成「0,2/3」，玩家读成 0.2/3、3 杀完成时读成 0.3/3。
+  const t: TaskState = { id, status: TASK_ACCEPTED, count: [0] };
   p.tasks.push(t);
   world.save();
   ctx.log(`TASK ACCEPT ${id} ${def.name} via=${why}`);
@@ -642,7 +646,7 @@ const handlers: Record<number, Handler> = {
     //   或者 423 还没到就点了提交按钮，服务端照样发奖，等于跳过整条任务进度。
     //   现在按服务端状态机拒绝，并回 S2C_20 让客户端弹提示（客户端 submitTaskCallBack 只认 code==0）。
     const gsub = goalOf(def);
-    const subCount = Array.isArray(t.count) ? Number(t.count[0] ?? 0) : 0;
+    const subCount = taskCountOf(t.count);
     if (t.status !== TASK_COMPLETE) {
       ctx.send(20, { errorNum: -1, param: ['任务尚未完成'] }, 0, 0);
       ctx.log('TASK SUBMIT REJECT ' + id + ' status=' + t.status + ' count=' + subCount + '/' + gsub.need + ' kind=' + gsub.kind);

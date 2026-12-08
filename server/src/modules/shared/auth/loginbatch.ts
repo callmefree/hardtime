@@ -13,6 +13,7 @@ import { blankResp } from '../../../core/proto.ts';
 import { skillListOf } from '../../../core/playerview.ts';
 import { pushPlayerStyle } from '../../../core/playerstyle.ts';
 import { STREN_PARTS } from '../../shared/equip/strengthen.ts';
+import { taskCountOf } from '../task/tasks.ts';
 import { RC_GIFT_VER } from '../../shared/recharge/recharge.ts';
 import { a7ActivityWindow } from '../../shared/activity/actpush7.ts';
 import { apShouChongLogin, apWyhdAdvSnapshot, apWyhdDailyRedPush, apWyhdOpenPush } from '../../shared/activity/actpush.ts';
@@ -316,7 +317,10 @@ function pushExtend(ctx: Ctx) {
     acceptTasks: (p.tasks ?? []).map((t) => ({
       id: t.id,
       status: t.status,
-      list: t.count.map((v, i) => ({ it1: i, it2: v })),
+      // 第 20J 轮：进度只有一个槽。客户端 initTask 按 list 逐行建 count 数组，
+      //   多行会让 %s 拿到数组 ⇒ String([0,2]) 渲染成「0,2/3」（TM1001004 真机复现）。
+      //   历史存档里按 tid 分槽的 [0,2] 在这里按总和迁移（taskCountOf），重登不再复现旧形状。
+      list: [{ it1: 0, it2: taskCountOf(t.count) }],
     })),
     finishTasks: p.doneTasks ?? [],
     // 第 235 轮：冒险/部落任务全量快照走登录载荷（LoginPlayerExtendRes.maoxianInfo，HOT tag45 / OLD tag46）。
