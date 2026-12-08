@@ -776,4 +776,5 @@ m1003/m1005 的 9 条「far/no-point」需另立口径（不能靠 docmd 补簇�
 | `npm run loops` | **14/14**（EXIT=0，`/workspace/.tmp/20s/loops.log`） |
 | 全量验收 189 | **189/189 ACCEPTANCE_ALL_GREEN**（rebase 到 3a5a865 后复跑，4 分片 9600/19600 段，`/workspace/.tmp/20s/acc6/`；前一次 acc5 的 `worldboss` 单红已用新 HOT 单跑 60/60 证实为共享状态残影） |
 | 官服四样本回放 | **4/4 OFFICIAL_REPLAY_ALL_GREEN**（rebase 后复跑：s1 75s / 1948 76s / relogin 86s / 1902 111s，`REPLAY_PORT=9650`，`/workspace/.tmp/20s/replay3.log`；首次用默认 9320 撞他会话 EADDRINUSE，换端口后全绿） |
+| CI | **run 47998287821 success**（b665acb，`git push origin HEAD:master` 快进，未 force-push） |
 - 2136 仍 0 发送点（礼包族进度帧），与 B20S 无关，保持归档。
