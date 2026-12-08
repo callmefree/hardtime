@@ -15,7 +15,7 @@
 //      且渲染文本 == desc.replace('%s', need)。
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import { loadClientTaskText, formatStr, ROOT } from './lib/client-tasktext.mjs';
+import { loadClientTaskText, formatStr, hasClientHot, ROOT } from './lib/client-tasktext.mjs';
 import { advanceTaskCount, goalOf } from '../server/src/modules/shared/task/tasks.ts';
 
 const fails = [];
@@ -42,21 +42,25 @@ ok(!LOGIN_SRC.includes('list: t.count.map('), '登录载荷仍按 count 数组�
 ok(TASKS_SRC.includes('const perRaw = Math.floor(Number(parts[2] ?? 1));'), 'pars 第 3 段（per）未解析（锚点缺失）');
 
 // —— ② 真实客户端 JS 渲染 ——
-const client = loadClientTaskText();
-ok(client.offsets.getTaskText > 0 && client.offsets.getTaskConditions > 0, 'client-hot 锚点偏移异常');
-// 客户端分母契约：这几类击杀条件的第 2 段就是分母（a[1]），改了要重新取证。
-ok(client.getTaskConditions([1], 'F_KillMonRandomByTid', ['x', '3', '1'])[1] === '3', 'getTaskConditions 分母契约变了');
-ok(formatStr('a%sb', [0, 2]) === 'a0,2b', 'formatStr 的 %s 语义不是 String()（引擎语义变了？）');
+// client-hot/ 是 .gitignore 目录：CI 干净 checkout 没有它。此时只跑①③（源码形状 + 全表），
+//   并**明示**跳过（不是静默绿）：本地/真机环境必须跑，CI 只保证形状与数据不被改回去。
+const HAS_CLIENT = hasClientHot();
+const client = HAS_CLIENT ? loadClientTaskText() : null;
 const CFG = (desc, pars) => ({ id: 'PROBE', type: 1, desc, finishCondition: 'F_KillMonRandomByTid', finishConditionPars: pars.split(',') });
-{
+if (HAS_CLIENT) {
+  ok(client.offsets.getTaskText > 0 && client.offsets.getTaskConditions > 0, 'client-hot 锚点偏移异常');
+  // 客户端分母契约：这几类击杀条件的第 2 段就是分母（a[1]），改了要重新取证。
+  ok(client.getTaskConditions([1], 'F_KillMonRandomByTid', ['x', '3', '1'])[1] === '3', 'getTaskConditions 分母契约变了');
+  ok(formatStr('a%sb', [0, 2]) === 'a0,2b', 'formatStr 的 %s 语义不是 String()（引擎语义变了？）');
   const desc = '获得硬狼肉<color=#FF7878>%s</color>/3';
   const cfg = CFG(desc, 'Mb1001001#Mb1001002,3,1');
   const good = client.render(cfg, 1, [1]);
-  const expectGood = desc.replace('%s', '1');
-  ok(good === expectGood, '单槽 count=[1] 渲染不是「1/3」样式：' + good);
+  ok(good === desc.replace('%s', '1'), '单槽 count=[1] 渲染不是「1/3」样式：' + good);
   const bad = client.render(cfg, 1, [0, 2]);
   ok(bad === desc.replace('%s', '0,2'), '坏样本 count=[0,2] 未复现「0,2/3」：' + bad);
   ok(bad !== good, '坏样本与好样本渲染相同 —— 门禁抓不到旧形状');
+} else {
+  console.log('[quest-progress-display] SKIP 客户端真实渲染断言：无 client-hot/（CI 干净 checkout）');
 }
 
 // —— ③ 全表（需要 server/data/config/TaskData.txt；CI 干净树没有，跳过） ——
@@ -86,7 +90,7 @@ for (const r of killRows) {
   if (t.count.length !== 1) fails.push(r.id + ' 模拟 ' + goal.need + ' 杀后 count 仍有 ' + t.count.length + ' 槽：' + JSON.stringify(t.count));
   if (t.count[0] !== goal.need) fails.push(r.id + ' 模拟 ' + goal.need + ' 杀后进度=' + t.count[0]);
   const desc = String(r.desc ?? '');
-  if ((desc.match(/%/g) || []).length !== 1) continue; // 无占位符的条件不进文案断言
+  if (!client || (desc.match(/%/g) || []).length !== 1) continue; // 无 client-hot / 无占位符 ⇒ 跳过文案断言
   const cfg = { id: r.id, type: Number(r.type) || 1, desc, finishCondition: r.finishCondition, finishConditionPars: parts };
   const rendered = client.render(cfg, 1, t.count);
   const expect = desc.replace('%s', String(goal.need));
@@ -98,6 +102,9 @@ if (fails.length) {
   for (const f of fails.slice(0, 40)) console.error('  - ' + f);
   process.exit(1);
 }
-console.log('[quest-progress-display] OK 客户端真实渲染=' + '「' + client.render(CFG('获得硬狼肉<color=#FF7878>%s</color>/3', 'Mb1001001#Mb1001002,3,1'), 1, [1]) + '」'
-  + ' 坏样本回归对照=「' + client.render(CFG('获得硬狼肉<color=#FF7878>%s</color>/3', 'Mb1001001#Mb1001002,3,1'), 1, [0, 2]) + '」'
+console.log('[quest-progress-display] OK'
+  + (client
+    ? ' 客户端真实渲染=「' + client.render(CFG('获得硬狼肉<color=#FF7878>%s</color>/3', 'Mb1001001#Mb1001002,3,1'), 1, [1]) + '」'
+      + ' 坏样本回归对照=「' + client.render(CFG('获得硬狼肉<color=#FF7878>%s</color>/3', 'Mb1001001#Mb1001002,3,1'), 1, [0, 2]) + '」'
+    : ' 客户端渲染=SKIP(无 client-hot)')
   + ' 全表击杀任务=' + sweep + (rows.length ? '' : '（无 server/data，跳过全表）'));

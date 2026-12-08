@@ -7,12 +7,15 @@
 //
 // 注意：a.formatStr 是引擎 cc 的 js.formatStr（client-hot 里没有引擎包）。这里按已知语义
 //   实现 %s/%d/%f/%i/%j/%o；本文件与门禁只依赖「%s ⇒ String(arg)」这一条，并由门禁自证。
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const CLIENT_FILE = path.join(ROOT, 'client-hot/TaskManager.ts');
+// client-hot/ 是 .gitignore 目录（CI 干净 checkout 没有）⇒ 调用方必须先问 hasClientHot()，别在模块顶层读它。
+// CLIENT_TASK_FILE 只是给门禁自测「模拟无 client-hot」用。
+export const CLIENT_FILE = process.env.CLIENT_TASK_FILE || path.join(ROOT, 'client-hot/TaskManager.ts');
+export const hasClientHot = (file = CLIENT_FILE) => existsSync(file);
 
 /** cc.js.formatStr 的等价实现：逐个取参，%s 走 String()。 */
 export function formatStr(fmt, ...args) {

@@ -14,10 +14,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { loadClientTaskText, ROOT } from '../../tools/lib/client-tasktext.mjs';
+import { loadClientTaskText, hasClientHot, ROOT } from '../../tools/lib/client-tasktext.mjs';
 import { advanceTaskCount, goalOf, taskCountOf } from '../../server/src/modules/shared/task/tasks.ts';
 
-const client = loadClientTaskText();
+// client-hot/ 是 .gitignore 目录：CI 干净 checkout 没有 ⇒ 只跳过「真实 JS 渲染」那几条，服务端口径照跑。
+const HAS_CLIENT = hasClientHot();
+const client = HAS_CLIENT ? loadClientTaskText() : null;
 /** 真实 TaskData 行（缺 server/data 时用逐字抄下来的本地副本，CI 也能跑）。 */
 const TASKFILE = path.join(ROOT, 'server/data/config/TaskData.txt');
 const HAS_DATA = existsSync(TASKFILE);
@@ -44,7 +46,7 @@ const CFG = (row) => ({ ...row, finishConditionPars: String(row.finishConditionP
 /** 服务端 goalOf 吃的是「逗号拼接串」的 TaskDef 形；客户端吃的是 ConfigManager 拆好的数组。 */
 const serverGoal = (row) => goalOf({ finishCondition: row.finishCondition, finishConditionPars: String(row.finishConditionPars) });
 
-test('20J :: 真实客户端 JS：count=[1] 渲染「1/3」样式，坏样本 [0,2] 复现截图「0,2/3」', () => {
+test('20J :: 真实客户端 JS：count=[1] 渲染「1/3」样式，坏样本 [0,2] 复现截图「0,2/3」', { skip: !HAS_CLIENT && 'no client-hot' }, () => {
   const cfg = CFG(TM1001004);
   assert.equal(client.render(cfg, 1, [1]), '获得硬狼肉<color=#FF7878>1</color>/3');
   assert.equal(client.render(cfg, 1, [2]), '获得硬狼肉<color=#FF7878>2</color>/3');
@@ -69,14 +71,16 @@ test('20J :: 服务端真代码跑 TM1001004 三杀：单槽 1→2→3，第 3 �
     assert.equal(t.count.length, 1, 'count 必须是单槽（' + tid + '）');
     // 进度文案只看 status=1 的那一支：status=2 客户端立刻切 completeDesc（绿的「获得硬狼肉3/3」），
     //   所以玩家看到的是 0,2/3 → 杀第 3 只直接「完成」，才被理解成「0.3 就完成」。
-    seen.push(client.render(CFG(TM1001004), 1, t.count));
+    if (client) seen.push(client.render(CFG(TM1001004), 1, t.count));
     if (next >= goal.need) t.status = 2;
   }
-  assert.deepEqual(seen, [
-    '获得硬狼肉<color=#FF7878>1</color>/3',
-    '获得硬狼肉<color=#FF7878>2</color>/3',
-    '获得硬狼肉<color=#FF7878>3</color>/3',
-  ]);
+  if (client) {
+    assert.deepEqual(seen, [
+      '获得硬狼肉<color=#FF7878>1</color>/3',
+      '获得硬狼肉<color=#FF7878>2</color>/3',
+      '获得硬狼肉<color=#FF7878>3</color>/3',
+    ]);
+  }
   assert.equal(t.count[0], goal.need, '满进度的 count 夹在 need');
   assert.equal(t.status, 2, '第 3 杀才置可提交');
   assert.equal(advanceTaskCount(t, goal), null, '已满且可提交后不再回包');
@@ -132,7 +136,7 @@ test('20J :: 全表击杀任务：跑满 need 杀只剩 1 槽，渲染 == desc �
     for (let k = 0; k < goal.need; k++) advanceTaskCount(t, goal);
     if (t.count.length !== 1) fails.push(row.id + ' count 有 ' + t.count.length + ' 槽 ' + JSON.stringify(t.count));
     if (t.count[0] !== goal.need) fails.push(row.id + ' 进度=' + t.count[0] + '/' + goal.need);
-    if ((String(row.desc).match(/%/g) || []).length !== 1) continue;
+    if (!client || (String(row.desc).match(/%/g) || []).length !== 1) continue;
     const got = client.render({ ...row, type: Number(row.type) || 1, finishConditionPars: String(row.finishConditionPars).split(',') }, 1, t.count);
     const want = String(row.desc).replace('%s', String(goal.need));
     if (got !== want) fails.push(row.id + ' 渲染「' + got + '」≠「' + want + '」');
