@@ -19,6 +19,12 @@ import { expandOfficialPack } from '../server/src/core/spawn-pack.ts';
 import { expandQuestClusters, questClustersFor } from '../server/src/core/quest-spawn.ts';
 
 const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
+// server/data/ 是 .gitignore 目录（CI 干净 checkout 没有）⇒ 缺数据时明示 SKIP 并退出 0，
+//   否则 gate:static 在 CI 上是 ENOENT 硬崩（r384 起 CI 一直红，20J 复核定位）。
+if (!existsSync(ROOT + '/server/data/spawns-official.json')) {
+  console.log('[nonnormal-spawn] SKIP 无 server/data/spawns-official.json（CI 干净 checkout）；本地/真机必须跑');
+  process.exit(0);
+}
 const rd = (p) => JSON.parse(readFileSync(ROOT + '/server/data/' + p, 'utf8'));
 const OFF = rd('spawns-official.json');
 const POINTS = (rd('official-points.json').maps ?? {});
