@@ -1195,25 +1195,36 @@ const handlers: Record<number, Handler> = {
     const r = fateSigninClaim(p, d?.strValue, Number(d?.intValue ?? -1) === 0);
     if (!p || !r.ok) {
       ctx.send(1522, { id: r.id, strs: [] }, -1, uuid);
+      // 第 20O 轮：拒绝也要留痕（旧实现只回 -1，日志里看不出「同一天又领一次」还是「未来档」）。
+      ctx.log('FATE SIGNIN REJECT ' + (p?.name ?? '-') + ' id=' + String(d?.strValue ?? '') + ' why=' + r.code);
       return;
     }
     grantSignItems(ctx, p, { items: r.grants });
     world.save();
     ctx.send(1522, { id: r.id, strs: r.strs }, 0, uuid);
-    ctx.log("FATE SIGNIN " + p.name + " id=" + r.id + " nextDay=" + (p.fate?.signinDay ?? 0));
+    ctx.log("FATE SIGNIN " + p.name + " id=" + r.id + (r.makeup ? ' makeup' : '') + " claimed=" + (p.fate?.signinClaimed ?? []).length);
   },
   1523: (_d, ctx, uuid) => ctx.send(1523, fateQipanPayload(ctx.player), 0, uuid),
   // 1524 IntMsg{it:1 普通骰 / 2 定制骰} -> IntMsg{it}
   // 客户端 onDiceBackBtn 只在 0==code 时把 it 存成 diceType 并播动画，落点由客户端算完走 1525 上报，
-  // 所以这里**永远回 code 0**：材料够就扣（扣完推 S2C_10），不够也放行，不卡单机进度。
+  // 第 20O 轮改：**没有骰子就回 -1**（旧实现没骰子也回 0 并放行 ⇒ 任何人都能无限投掷，
+  // 客户端按钮置灰只是视觉，点击照样发帧）。骰子来源 = FateChessboardRwData 的 F_EverydaySignin 任务
+  // （每日签到 → I0120029 x1）+ 副本任务，见 1533/1534。
   1524: (d, ctx, uuid) => {
     const p = ctx.player;
     const r = fateQipanDice(p, d?.it);
-    if (p && r.ok && r.cost.length && consumeItems(p, r.cost)) {
+    if (!p) return ackCode(ctx, 1524, -1, uuid);
+    if (!r.ok) {
+      ackCode(ctx, 1524, -1, uuid);
+      ctx.log('FATE QIPAN DICE REJECT ' + p.name + ' it=' + Number(d?.it ?? 0) + ' need=' + (r.cost[0]?.tempId ?? '-'));
+      return;
+    }
+    if (r.cost.length && consumeItems(p, r.cost)) {
       for (const c of r.cost) pushItemStock(ctx, p, c.tempId);
       world.save();
     }
     ctx.send(1524, { it: r.it }, 0, uuid);
+    ctx.log('FATE QIPAN DICE ' + p.name + ' it=' + r.it + ' pay=' + (r.cost[0] ? r.cost[0].tempId + 'x' + r.cost[0].count : '-'));
   },
   // 1525 Int3Msg{it1:diceType, it2:落点(1 基), it3:是否绕圈}：只有 req 类型，落点记账后推 1525。
   // （FateActManager 的 dealMsg_1523 不带参数，只重算棋盘红点，所以推什么载荷都安全。）

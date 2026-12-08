@@ -70,26 +70,35 @@ if (UNIT) {
   ck('1521 awards 7 天', s1.awards.length === 7);
   ck('1521 qdIndex = 签到表 id（1 起）', s1.awards[0].qdIndex === 1 && s1.awards[6].qdIndex === 7);
   ck('1521 第 1 天可领（state 2）', s1.awards[0].state === 2);
-  ck('1521 第 2 天未到（state 5）', s1.awards[1].state === 5);
+  ck('1521 第 2 天未到（state 1）', s1.awards[1].state === 1);
   ck('1521 hdEndTime 是毫秒字符串', typeof s1.hdEndTime === 'string' && Number(s1.hdEndTime) > 1e12);
-  ck('1521 loginDays=1 且不下发 difday（官服 wire 无该字段）', s1.loginDays === 1 && s1.difday === undefined);
+  ck('1521 loginDays=已签天数 0 且不下发 difday（官服 wire 无该字段）', s1.loginDays === 0 && s1.difday === undefined);
   const c1 = F.fateSigninClaim(p0, '1');
   ck('1522 领第 1 天成功', c1.ok === true && c1.id === 1 && c1.strs[0] === '1');
   ck('1522 奖励带 3 件（含 10004 绑钻）', c1.grants.length === 3 && c1.grants.some((g) => g[0] === '10004'));
-  ck('1522 领完 signinDay 推到 2', p0.fate.signinDay === 2);
+  ck('1522 领完落 signinLastDay=今天（同一天只能签一次）', p0.fate.signinLastDay === F.fateDayKey());
   const s2 = F.fateSigninPayload(p0);
-  ck('1521 领完第 1 天变 state 1', s2.awards[0].state === 1);
-  ck('1521 第 2 天变 state 2', s2.awards[1].state === 2);
+  ck('1521 领完第 1 天变 state 3（官服 3=已领）', s2.awards[0].state === 3);
+  ck('1521 第 2 天仍 state 1（当天不推进天数）', s2.awards[1].state === 1);
+  ck('1521 领完 loginDays=1', s2.loginDays === 1);
   ck('1522 重复领同一天失败', F.fateSigninClaim(p0, '1').ok === false);
   ck('1522 领未到的第 7 天失败', F.fateSigninClaim(p0, '7').ok === false);
-  // 看广告补签：只能补**已过去**的天（不推进 signinDay）
-  const pAd = fresh([]);
-  pAd.fate.signinDay = 3;
-  const ad = F.fateSigninClaim(pAd, '2', true);
-  ck('1522 看广告补签已过去的天成功', ad.ok === true && pAd.fate.signinDay === 3);
-  const pNoAd = fresh([]);
-  pNoAd.fate.signinDay = 3;
-  ck('1522 非补签不能领已过去的天', F.fateSigninClaim(pNoAd, '2').ok === false);
+  // 第 20O 轮回归：同一天连点 7 次只能成 1 次（旧实现 signinDay 每次 +1 ⇒ 一天领完 7 天）
+  const pOnce = fresh([]);
+  const seq = ['1', '2', '3', '4', '5', '6', '7'].map((id) => F.fateSigninClaim(pOnce, id).ok);
+  ck('1522 同一天连点 7 次只成 1 次（无限领漏洞）', seq.filter(Boolean).length === 1 && seq[0] === true);
+  // 跨天：锚点挪到 2 天前 ⇒ 今天是第 3 天，第 1/2 天显 6（漏签可补签）
+  const pDays = fresh([]);
+  pDays.fate.signinAnchor = F.fateDayKey(new Date(Date.now() - 2 * 86400e3));
+  const s3 = F.fateSigninPayload(pDays);
+  ck('1521 跨 2 天：第 1/2 天 state 6（漏签）', s3.awards[0].state === 6 && s3.awards[1].state === 6);
+  ck('1521 跨 2 天：第 3 天 state 2（今日）', s3.awards[2].state === 2);
+  ck('1521 跨 2 天：第 4 天 state 1（未到）', s3.awards[3].state === 1);
+  const ad = F.fateSigninClaim(pDays, '2', true);
+  ck('1522 补签已过去的天成功且不占今日名额', ad.ok === true && ad.makeup === true && pDays.fate.signinLastDay === undefined);
+  ck('1522 补签后该档 state 3', F.fateSigninPayload(pDays).awards[1].state === 3);
+  ck('1522 补签过的天不能再补', F.fateSigninClaim(pDays, '2', true).ok === false);
+  ck('1522 补签不推进今日档（第 3 天仍可领）', F.fateSigninClaim(pDays, '3').ok === true);
 
   // ---- 1523 - 1526 棋盘 ----
   const pb = fresh([]);
@@ -303,7 +312,7 @@ ck('A 1521 code=0', a1521 && a1521.code === 0);
 ck('A 1521 awards 7 天且 qdIndex=1..7', a1521 && a1521.d.awards.length === 7
   && a1521.d.awards.every((x, i) => x.qdIndex === i + 1));
 ck('A 1521 qdIndex 是数字（FateSignInData.id）', a1521 && typeof a1521.d.awards[0].qdIndex === 'number');
-ck('A 1521 每档 state ∈ {1,2,5}', a1521 && (a1521.d.awards ?? []).every((x) => [1, 2, 5].includes(x.state)));
+ck('A 1521 每档 state ∈ {1,2,3,6}（官服编码）', a1521 && (a1521.d.awards ?? []).every((x) => [1, 2, 3, 6].includes(x.state)));
 ck('A 1521 hdEndTime 是毫秒字符串', a1521 && typeof a1521.d.hdEndTime === 'string' && Number(a1521.d.hdEndTime) > 1e12);
 ck('A 1521 loginDays ≥ 1', a1521 && a1521.d.loginDays >= 1);
 const p1531 = lastPush(A, 1531);
@@ -323,7 +332,7 @@ if (claimable) {
   await A.send(1521, null);
   const after = last(A, 1521);
   const row = after && after.d ? after.d.awards.find((x) => x.qdIndex === claimable.qdIndex) : null;
-  ck('A 1522 领完 1521 该档 state=1', !!row && row.state === 1);
+  ck('A 1522 领完 1521 该档 state=3（已领取）', !!row && row.state === 3);
 } else {
   ck('A 今日已签（重跑）→ 1522 拒绝', true);
 }
@@ -348,12 +357,40 @@ ck('A 1523 hdEndTime 是毫秒字符串', q0 && typeof q0.d.hdEndTime === 'strin
 A.clear();
 await A.send(1524, { it: 1 });
 const d1 = last(A, 1524);
-ck('A 1524 普通骰 code=0（0!=code 客户端不播动画）', d1 && d1.code === 0);
-ck('A 1524 回显 it=1', d1 && d1.d && d1.d.it === 1);
+// 第 20O 轮：骰子是**真材料**。先按官方链路领骰子任务（FateChessboardRwData:
+//   ①每日签到 → I0120029 x1；②每日通关2次英雄副本 → I0120029 x1），再投掷。
+//   旧实现没骰子也回 code=0（=任谁都能无限投掷），现在回 -1。
+ck('A 1524 没有骰子时 code=-1（先扣材料才放行）', d1 && d1.code === -1);
+A.clear();
+await A.send(1533, null);
+const t1533 = last(A, 1533);
+const t1 = t1533 && t1533.d && (t1533.d.robotTask ?? []).find((x) => String(x.id) === '1');
+ck('A 1533 骰子任务①（每日签到）status ∈ {2,3}（重跑为 3）', !!t1 && [2, 3].includes(t1.status));
+if (t1 && t1.status === 2) {
+  A.clear();
+  await A.send(1534, { strValue: '1' });
+  const t1534 = last(A, 1534);
+  ck('A 1534 领任务① code=0 且 status=3', t1534 && t1534.code === 0 && t1534.d && t1534.d.intValue === 3);
+  A.clear();
+  await A.send(1524, { it: 1 });
+  const d1b = last(A, 1524);
+  ck('A 1524 拿到骰子后普通骰 code=0（0!=code 客户端不播动画）', d1b && d1b.code === 0);
+  ck('A 1524 回显 it=1（客户端存成 diceType）', d1b && d1b.d && d1b.d.it === 1);
+  A.clear();
+  await A.send(1524, { it: 1 });
+  const d1c = last(A, 1524);
+  ck('A 1524 骰子扣完之后第二次 code=-1', d1c && d1c.code === -1);
+} else {
+  ck('A 1534 任务① 重跑已领（首轮已验过发骰子）', true);
+  A.clear();
+  await A.send(1524, { it: 1 });
+  const d1b = last(A, 1524);
+  ck('A 1524 重跑：无骰子必回 -1（旧实现恒 0 ⇒ 无限投掷）', d1b && d1b.code === -1);
+}
 A.clear();
 await A.send(1524, { it: 2 });
 const d2 = last(A, 1524);
-ck('A 1524 定制骰 code=0 且 it=2', d2 && d2.code === 0 && d2.d && d2.d.it === 2);
+ck('A 1524 定制骰没材料 code=-1', d2 && d2.code === -1);
 
 // 1525 落点由客户端上报（1 基）；服务端只记账并推 1525 刷红点
 const cell = 12;

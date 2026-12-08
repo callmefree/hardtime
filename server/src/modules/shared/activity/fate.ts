@@ -136,8 +136,14 @@ export function fateBoardSize(): number {
 }
 
 export interface FateState {
-    /** 第几天可签（1 起） */
+    /** 第几天可签（1 起）。第 20O 轮起只是**旧档兼容字段**：真实天数由 signinAnchor + 自然日算；
+     *  旧档没有 anchor 时按它兜底当锚点日。 */
     signinDay?: number;
+    /** 第 20O 轮：签到首日锚点 YYYY-MM-DD（首次打开面板的本地日期）。「今天是第几天」=
+     *  1 + (今天 - 锚点) 的自然日差，所以漏签会自然出现 6（可补签）档。 */
+    signinAnchor?: string;
+    /** 第 20O 轮：最近一次「当日签到」成功的本地日期 YYYY-MM-DD —— 同一天只能领一次。 */
+    signinLastDay?: string;
     /** 已领的签到表 id */
     signinClaimed?: string[];
     /** 棋盘当前格（0 基） */
@@ -188,7 +194,40 @@ export function fateStateOf(p: FatePlayer | null | undefined): FateState {
     if (s.qipanLoops === undefined) s.qipanLoops = 0;
     if (s.mibaoStatus === undefined) s.mibaoStatus = 0;
     if (s.mibaoLunci === undefined) s.mibaoLunci = 1;
+    // 第 20O 轮：「今天是第几天」的锚点。首次取到状态就落锚（存档日期串），
+    // 之后每天 +1 天 —— 只有这样才能既让漏签出现（6 可补签），又能把「同一天只能领一次」做实。
+    if (typeof s.signinAnchor !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s.signinAnchor)) {
+        s.signinAnchor = fateDayKey();
+    }
     return s;
+}
+
+/** 服务器本地日期串 YYYY-MM-DD（与 modules/activity/signin.ts 的 today() 同口径）。 */
+export function fateDayKey(d: Date = new Date()): string {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** 从锚点到 now 的自然日差（0 = 当天）。 */
+function fateDayDiff(anchor: string, nowMs: number): number {
+    const a = Date.parse(anchor + 'T00:00:00');
+    if (!Number.isFinite(a)) return 0;
+    const d = new Date(nowMs);
+    d.setHours(0, 0, 0, 0);
+    return Math.floor((d.getTime() - a) / 86400e3);
+}
+
+/**
+ * 第 20O 轮：签到进度日 = 1 + 自然日差，封顶到签到表的行数。
+ *   - 与官服 1521 抓包同形（20261123-1902：1/2=6 漏签、3=2 今日可领、4..7=1 未到）；
+ *   - 旧档没有 anchor 时 fateStateOf 会补上（= 第一次开工那天），不会因为缺字段永远停在第 1 天。
+ */
+export function fateSigninDayOf(p: FatePlayer | null | undefined, nowMs: number = Date.now()): number {
+    const s = fateStateOf(p);
+    const n = Math.max(1, fateSigninRows().length);
+    const legacy = Math.max(1, Math.min(n, intOf(s.signinDay, 1)));
+    const cur = legacy + fateDayDiff(s.signinAnchor ?? fateDayKey(), nowMs);
+    return Math.max(1, Math.min(n, cur));
 }
 
 export function fateItemCount(p: FatePlayer | null | undefined, tempId: string): number {
@@ -218,20 +257,28 @@ export function fateSigninRows(): Row[] {
     return readTable('FateSingInData');
 }
 
-/** 1521 QDInfo：state 1 已领取 / 2 可领取 / 5 未到该天。 */
+/**
+ * 1521 QDInfo。state 取值按**官服抓包**（captures/official/20261123-1902 + 20261202-c1 的 S2C_1521）
+ * 与客户端 FateSigninView.renderItem 反推：
+ *   1 = 未到该天（按钮显示「领取」但置灰）
+ *   2 = 今日可领（按钮可点）
+ *   3 = 已领取（显示已领印章）
+ *   6 = 已过去但没签（显示「补签」按钮，点它看广告发 1522 intValue=0）
+ * 官服原始帧 59 字节里只出现 6/2/1 三种；3 由「领取成功后 1521 该档变 3」推定。
+ */
 export function fateSigninPayload(p: FatePlayer | null | undefined) {
     const s = fateStateOf(p);
     const claimed = new Set(s.signinClaimed ?? []);
-    const day = s.signinDay ?? 1;
+    const day = fateSigninDayOf(p);
     const rows = fateSigninRows();
     const awards = (rows.length ? rows : [{ id: '1', day: '1', item: '' }]).map((r, i) => {
         const id = strOf(r.id) || String(i + 1);
         const d = intOf(r.day, i + 1);
-        const state = claimed.has(id) ? 1 : d === day ? 2 : 5;
+        const state = claimed.has(id) ? 3 : d < day ? 6 : d === day ? 2 : 1;
         return { qdIndex: intOf(id, i + 1), state };
     });
     return {
-        loginDays: day,
+        loginDays: (s.signinClaimed ?? []).length,
         // r313：官服 20261124-s1 的 S2C_1521 实测只有 loginDays/awards/hdEndTime 三个字段，
         // 没有 difday（客户端 FateSigninView 也只读这三个）⇒ 不再下发 difday，避免 wire 多字段。
         awards,
@@ -240,27 +287,39 @@ export function fateSigninPayload(p: FatePlayer | null | undefined) {
     };
 }
 
-/** 1522 IntStrs{id, strs}：strs 是被领的那天在 FateSingInData 里的 id。
- * ad === true 表示看广告补签（客户端对 state 3/6 的行发 intValue:0）：可以补**已过去**的天数，
- * 但不推进 signinDay。 */
+/**
+ * 1522 IntStrs{id, strs}：strs = 被领那天在 FateSingInData 里的 id（客户端拿它反查 item 拼奖励面板）。
+ *
+ * 第 20O 轮修「签到可以不受限制直接领取完成」：
+ *   - 旧实现 signinDay 每领一次 +1，没有任何日期闸门 ⇒ 连点 7 次一天领完全部 7 天。
+ *   - 现在 progress 由 fateSigninDayOf（自然日）算出，且**同一天只能正常签一次**（signinLastDay 闸门），
+ *     这不依赖 ad 参数（客户端正常签发的 1522 不带 intValue，wire 上是 0，跟补签分不开 ⇒ 用行自身的天数判定：
+ *       d === cur ⇒ 当日签到（一天一次）；d < cur ⇒ 补签（把过去漏签的那天补上，一天可补多天但总量封顶 7）；
+ *       d > cur ⇒ 拒绝（未来档）。
+ *   - 失败一律 code=-1（IntStrs 空 strs），客户端 getPanelReward 先判 0==code。
+ */
 export function fateSigninClaim(p: FatePlayer | null | undefined, dayId: unknown, ad = false) {
     const key = strOf(dayId);
     const rows = fateSigninRows();
     const row = rows.find((r) => strOf(r.id) === key) ?? rows.find((r) => strOf(r.day) === key);
-    if (!row) return { ok: false, id: intOf(key, 0), strs: [] as string[], grants: [] as [string, number][] };
+    const miss = (code: string) => ({ ok: false, code, id: intOf(key, 0), strs: [] as string[], grants: [] as [string, number][], makeup: false });
+    if (!row) return miss('no-row');
     const s = fateStateOf(p);
     const id = strOf(row.id);
     const d = intOf(row.day, 1);
     if ((s.signinClaimed ?? []).includes(id)) {
-        return { ok: false, id: intOf(id, 0), strs: [] as string[], grants: [] as [string, number][] };
+        return miss('claimed');
     }
-    const cur = s.signinDay ?? 1;
-    if (d !== cur && !(ad && d < cur)) {
-        return { ok: false, id: intOf(id, 0), strs: [] as string[], grants: [] as [string, number][] };
+    const cur = fateSigninDayOf(p);
+    if (d > cur) return miss('future');
+    const makeup = d < cur;
+    if (!makeup) {
+        const today = fateDayKey();
+        if ((s.signinLastDay ?? '') === today) return miss('today-claimed');
+        s.signinLastDay = today;
     }
     s.signinClaimed = [...(s.signinClaimed ?? []), id];
-    if (d === cur) s.signinDay = d + 1;
-    return { ok: true, id: intOf(id, 0), strs: [id], grants: fateItems(row.item) };
+    return { ok: true, code: ad || makeup ? 'makeup' : 'ok', id: intOf(id, 0), strs: [id], grants: fateItems(row.item), makeup };
 }
 
 // ---------------- 1523 – 1526 命运棋盘 ----------------

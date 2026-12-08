@@ -8,7 +8,7 @@ import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { join } from 'node:path';
-import { hjyActStatePayload, hjyDrawCost, hjyEggAdd, hjyEggClaim, hjyEggClaimCommit, hjyEggCollectPayload, hjyEggDraw, hjyExchangeBuy, hjyExchangeCommit, hjyExchangePayload, hjyGiftBuyPayload, hjyGiftPayload, hjyGoldPayload, hjyRankPayload, hjyShopBuyPayload, hjyShopPayload, hjySignedPayload, hjySignedRewardPayload, hjyTaskClaimPayload, hjyTokenItem } from './herojiyuan.ts';
+import { hjyActStatePayload, hjyDrawCost, hjyEggAdd, hjyEggClaim, hjyEggClaimCommit, hjyEggCollectPayload, hjyEggDraw, hjyExchangeBuy, hjyExchangeCommit, hjyExchangePayload, hjyGiftBuyPayload, hjyGiftPayload, hjyGoldPayload, hjyRankPayload, hjyShopBuyPayload, hjyShopPayload, hjySignedPayload, hjySigninClaim, hjySignedRewardPayload, hjyTaskClaimPayload, hjyTokenItem } from './herojiyuan.ts';
 import { krBagPayload, krBuy, krBuyInfo, krChallenge, krClaim, krCombatLogOf, krFightPayload, krHarvestIds, krHarvestPayload, krInfoPayload, krKick, krLogPayload, krNeighbors, krPartnerPayload, krPreviewPayload, krReplayRankOf, krSetDefense, krSetTeam, krTakeItems } from './kaorou.ts';
 import { registerAnyin } from './anyin.ts';
 import { mtClaimFavor, mtCoinId, mtDraw, mtDrawAwardClaim, mtDrawCost, mtDrawPayload, mtEnterGame, mtExchangeBuy, mtExchangePayload, mtFavorRank, mtFindClue, mtFinishGame, mtGift3Payload, mtGiftBuy, mtGiftPayload, mtGiveFavor, mtHgdPayload, mtOpenPayload, mtPassClaim, mtPassPayload, mtSearchPayload, mtSignClaim, mtSignPayload, mtSmallGamePayload, mtTaskClaim, mtTaskOne, mtTaskPayload, mtUnlockRole, mtVerPayload, mtVitalityBuy, mtVitalityCost } from '../shared/activity/mt.ts';
@@ -53,12 +53,28 @@ function krChallengeReqOf(d: any) {
 
 const handlers: Record<number, Handler> = {
   1541: (_d, ctx, uuid) => {
-    ctx.send(1541, hjySignedPayload(), 0, uuid);
-    ctx.log("HJY SIGNED " + (ctx.player?.name ?? "-"));
+    // 第 20O 轮：旧实现恒发 state=1、loginDays=0（客户端按钮全灰 ⇒「纪元签到无法领取」），
+    // 现在按官服 20261202-c1 的 S2C_1541 同形给出 3/6/2/1 四态与已签天数。
+    ctx.send(1541, hjySignedPayload(ctx.player), 0, uuid);
+    ctx.log("HJY SIGNED " + (ctx.player?.name ?? "-") + " day=" + hjySignedPayload(ctx.player).awards.filter((a) => a.state === 2).map((a) => a.qdIndex).join(','));
   },
   // 1542 IntStrMsg{strValue:签到表 id} -> IntStrs{id, strs}；strs 必须是签到表 id 字符串，
   // 客户端拿每个 s 去 getData(HeroJiYuanSignedData, s) 再取 item 拼奖励面板。
-  1542: (d, ctx, uuid) => ctx.send(1542, hjySignedRewardPayload(d?.strValue), 0, uuid),
+  // 第 20O 轮：旧实现只 echo，不发奖、不记账 ⇒ 领了等于没领；现在真扣真发 + 落 p.hjy.signed。
+  1542: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const r = hjySigninClaim(p, d?.strValue);
+    if (!p || !r.ok) {
+      ctx.send(1542, { id: r.id, strs: [] }, -1, uuid);
+      ctx.log('HJY SIGNIN REJECT ' + (p?.name ?? '-') + ' id=' + String(d?.strValue ?? '') + ' why=' + r.code);
+      return;
+    }
+    if (r.grants.length) springGrantAwards(ctx, r.grants.map(([tempId, count]) => ({ tempId, count })));
+    world.save();
+    ctx.send(1542, { id: r.id, strs: r.strs }, 0, uuid);
+    ctx.log('HJY SIGNIN ' + p.name + ' id=' + r.id + (r.makeup ? ' makeup' : '') +
+      ' got=' + r.grants.map((g) => g[0] + 'x' + g[1]).join(',') + ' signed=' + (p.hjy?.signed ?? []).length);
+  },
   // 1543 IntMsg{it:0 每日礼包 / 1 充值礼包} -> IntStrMsgList
   1543: (d, ctx, uuid) => ctx.send(1543, hjyGiftPayload(d?.it), 0, uuid),
   // 1544 的**响应类型是 IntMsg（只有 it），不是 IntStrMsg** —— msgmap.resp["1544"] = IntMsg，

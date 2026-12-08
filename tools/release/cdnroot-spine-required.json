@@ -1,0 +1,114 @@
+{
+ "generated": "2026-12-08 (20O, Asia/Shanghai)",
+ "source": "官服 bsy2.highgame.com.cn/azeroth_res/remote_res/spine/other/ 直取 18/18 全 200（sha256 由落地文件实算）；命运序章棋盘 FateChessboardView 走 spineNode.play(\"other/shaizi_0N\",\"animation\",...) 必需",
+ "assets": [
+  {
+   "path": "spine/other/shaizi_01.atlas",
+   "bytes": 5661,
+   "sha256": "ea342971bf59bf26a2edb9f4bbcd93a8951d0240af2f8877d79583fe5c43c280",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/other/shaizi_01.atlas"
+  },
+  {
+   "path": "spine/other/shaizi_01.json",
+   "bytes": 8092,
+   "sha256": "2dc750c30bc8541277ef9430bf26d9e5e6f49b8c082b3db1f7803bd102a76460",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/other/shaizi_01.json"
+  },
+  {
+   "path": "spine/other/shaizi_01.png",
+   "bytes": 2627456,
+   "sha256": "98b7926d5424b12400ae0693a6a3e99a9189896a6d034a1bbe4178a71a85f3b5",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/other/shaizi_01.png"
+  },
+  {
+   "path": "spine/other/shaizi_02.atlas",
+   "bytes": 5660,
+   "sha256": "19a3f3cff5b07b7a37f2fa6ae671f43fe4543f383a4477597ee8e407bd3f2b53",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/other/shaizi_02.atlas"
+  },
+  {
+   "path": "spine/other/shaizi_02.json",
+   "bytes": 8092,
+   "sha256": "e579ba0415b13b9fc4a1670a76a1193801a75038258976cde9e6e0d9f432b070",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/other/shaizi_02.json"
+  },
+  {
+   "path": "spine/other/shaizi_02.png",
+   "bytes": 2612047,
+   "sha256": "0f21e3670b1f6306963ce3cf763bd12ad9b2d16375706ee1a2b86aece537ea58",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/other/shaizi_02.png"
+  },
+  {
+   "path": "spine/other/shaizi_03.atlas",
+   "bytes": 5662,
+   "sha256": "bc65ef645d94a19f7fbc1ec07e7795accae31c170604530ec0c86ce28e5143e8",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/other/shaizi_03.atlas"
+  },
+  {
+   "path": "spine/other/shaizi_03.json",
+   "bytes": 8092,
+   "sha256": "6fee09d0933498dad6873f2d2260d7f7d6a66b2af235f8b1b8ca527998188e92",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/other/shaizi_03.json"
+  },
+  {
+   "path": "spine/other/shaizi_03.png",
+   "bytes": 2590176,
+   "sha256": "4550908b9e05b1dacbe5a0abb6b997cee394530eccc54be8f75e52a1870ede04",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/other/shaizi_03.png"
+  },
+  {
+   "path": "spine/other/shaizi_04.atlas",
+   "bytes": 5661,
+   "sha256": "ad01aab9b9cf409827149f1cf1d46f69ca00ed9a265e3e4a3fc80abca70edff0",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/other/shaizi_04.atlas"
+  },
+  {
+   "path": "spine/other/shaizi_04.json",
+   "bytes": 8092,
+   "sha256": "318f202db27100e9db44b7b37c1115bb6c84ccc3319ca9babbd20c0f150bba42",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/other/shaizi_04.json"
+  },
+  {
+   "path": "spine/other/shaizi_04.png",
+   "bytes": 2634077,
+   "sha256": "c256e8f6827b9f2ace179a1c73712f36bbf5a00e22dacd19517e34b485733cd3",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/other/shaizi_04.png"
+  },
+  {
+   "path": "spine/other/shaizi_05.atlas",
+   "bytes": 5662,
+   "sha256": "f3758b632eb33d3e6020e4f82eeee591055d96bc78542d0d5a0ea68d6ce95fcd",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/other/shaizi_05.atlas"
+  },
+  {
+   "path": "spine/other/shaizi_05.json",
+   "bytes": 8092,
+   "sha256": "00c36a1aca3ca960b39fc0ed559502e121f733b29cc05b4e3324c5e4d1618e1c",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/other/shaizi_05.json"
+  },
+  {
+   "path": "spine/other/shaizi_05.png",
+   "bytes": 2786234,
+   "sha256": "b725589bbbe4985680f3f7f80c948f75e974b3d97b5163f85070d814eb4e6e02",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/other/shaizi_05.png"
+  },
+  {
+   "path": "spine/other/shaizi_06.atlas",
+   "bytes": 5661,
+   "sha256": "6c05d0d2d45560119071cbb84cfce70388c39f87f089371f246da9a0b0b2d1a2",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/other/shaizi_06.atlas"
+  },
+  {
+   "path": "spine/other/shaizi_06.json",
+   "bytes": 8092,
+   "sha256": "ea847ecb76f0e77aa25ae3d2cd7d72b10efae70170a501317b7d654e55dc7d38",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/other/shaizi_06.json"
+  },
+  {
+   "path": "spine/other/shaizi_06.png",
+   "bytes": 2652992,
+   "sha256": "ea5fc1746ec5bfc9f0a7e8325bce6cdacf4a438ba43d7441575abb1d7c9e1566",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/other/shaizi_06.png"
+  }
+ ]
+}

@@ -39,10 +39,28 @@ if (UNIT) {
   const q = M.hjySignedPayload();
   ck('1541 awards 非空', Array.isArray(q.awards) && q.awards.length > 0);
   ck('1541 awards 行数 = 签到表行数', q.awards.length === S.signed);
-  ck('1541 每行 state=1（未达成，不亮红点）', q.awards.every((a) => a.state === 1));
+  // 第 20O 轮：旧实现恒发 state=1 ⇒ 客户端按钮全灰（「纪元签到无法领取」）。
+  // 现在按官服 20261202-c1 的 S2C_1541 同形：首日 2（今日可领），其余 1（未到）。
+  ck('1541 首档 state=2（今日可领；旧实现恒为 1）', q.awards[0].state === 2);
+  ck('1541 其余档 state=1（未到）', q.awards.slice(1).every((a) => a.state === 1));
   ck('1541 qdIndex 从 1 连续递增', q.awards.every((a, i) => i === 0 || a.qdIndex > q.awards[i - 1].qdIndex) && q.awards[0].qdIndex === 1);
   ck('1541 hdEndTime 是毫秒字符串且晚于现在', Number(q.hdEndTime) > Date.now());
   ck('1541 leiJiAwards 是数组', Array.isArray(q.leiJiAwards));
+
+  // 第 20O 轮：1542 必须真发奖 + 落 p.hjy.signed + 同一天只能签一次
+  {
+    const pp = { id: 'u1', name: '记录者', lv: 30, items: [], hjy: {} };
+    const c1 = M.hjySigninClaim(pp, '1');
+    ck('1542 领第 1 天成功并给奖励', c1.ok === true && c1.strs[0] === '1' && c1.grants.length === 3);
+    ck('1542 落 p.hjy.signed', (pp.hjy.signed ?? []).length === 1 && pp.hjy.signed[0] === '1');
+    ck('1542 领完 1541 该档 state=3', M.hjySignedPayload(pp).awards[0].state === 3);
+    ck('1542 同一天再领拒绝', M.hjySigninClaim(pp, '2').ok === false);
+    const seq = ['1', '2', '3', '4', '5', '6', '7'].map((id) => M.hjySigninClaim({ id: 'u2', name: 'x', lv: 30, items: [], hjy: {} }, id).ok);
+    ck('1542 同一天连点 7 次只成 1 次（无限领漏洞）', seq.filter(Boolean).length === 1);
+    const pd = { id: 'u3', name: 'x', lv: 30, items: [], hjy: { signAnchor: M.hjyDayKey(new Date(Date.now() - 2 * 86400e3)) } };
+    ck('1541 跨 2 天：第 1/2 天 state 6（漏签可补）', (() => { const a = M.hjySignedPayload(pd).awards; return a[0].state === 6 && a[1].state === 6 && a[2].state === 2; })());
+    ck('1542 补签已过去的天成功', M.hjySigninClaim(pd, '2').ok === true && M.hjySigninClaim(pd, '2').ok === false);
+  }
 
   // 1542 IntStrs
   const r1 = M.hjySignedRewardPayload('1');
@@ -229,7 +247,8 @@ await A.send(1541, null);
 const q = last(A, 1541)?.d ?? {};
 ck('1541 code=0', Number(last(A, 1541)?.code ?? -1) === 0);
 ck('1541 awards 非空（客户端 .some 不判空）', Array.isArray(q.awards) && q.awards.length > 0);
-ck('1541 每行 state=1、qdIndex 从 1 起', q.awards.every((a) => a.state === 1) && q.awards[0].qdIndex === 1);
+ck('1541 四态编码 + qdIndex 从 1 起', q.awards.every((a) => [1, 2, 3, 6].includes(a.state)) && q.awards[0].qdIndex === 1);
+ck('1541 首档 state=2（今日可领；旧实现恒 1 ⇒ 按钮全灰）', q.awards[0].state === 2);
 ck('1541 hdEndTime 是毫秒（> 1e12）', Number(q.hdEndTime) > 1e12);
 
 // 2) 1542 领签到奖
@@ -238,6 +257,8 @@ const rw = last(A, 1542)?.d ?? {};
 ck('1542 code=0', Number(last(A, 1542)?.code ?? -1) === 0);
 ck('1542 strs 非空且含 id 1', Array.isArray(rw.strs) && rw.strs.includes('1'));
 ck('1542 id 回显 1', Number(rw.id ?? -1) === 1);
+await A.send(1542, { strValue: '2' });
+ck('1542 同一天再领另一档 code=-1', Number(last(A, 1542)?.code ?? 0) === -1);
 
 // 3) 1543 / 1544 礼包
 await A.send(1543, { it: 0 });

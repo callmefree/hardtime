@@ -33,8 +33,18 @@
      算期望值，要求 100% 齐；官方 CDN 本身 404 的 963 条记在
      cdnroot-images-official-missing.json 里跳过。20F 之前只有 6 类图标参与门禁，
      训练营 18 张图标（images/xunlianying）全 404（v01 日志 70 次）却仍判 CDNROOT_OK。
+  9. spine 必需资产（20O 新增）：按 tools/release/cdnroot-spine-required.json 逐条校验
+     path 存在 + 字节数一致 + sha256 一致，缺/不符一律判失败。首批收命运序章棋盘骰子
+     spine/other/shaizi_01..06 的 {.json,.atlas,.png} 共 18 个（官方 CDN 全 200 实取）。
+     20O 之前 spine/other 只按文件数兜底（>=100），6 套骰子整组缺失也判绿，正是线上
+     「命运序章棋盘点击投掷没反应」的漏检点。
+
+用法：
+  python3 tools/release/verify-cdnroot.py --root /workspace/.tmp/cdnroot
+  python3 tools/release/verify-cdnroot.py --root /workspace/.tmp/cdnroot --spine-only
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -228,6 +238,11 @@ IMAGE_DIR_FLOORS = (
 # 20F：images/ 目录里官方 CDN 自己就没有的文件（HEAD 探测 11492 个候选，963 条 404），
 # 单独存成数据文件，按「跳过 + 告警」处理（线上客户端同样取不到）。
 IMAGE_OFFICIAL_MISSING_FILE = 'cdnroot-images-official-missing.json'
+
+# 20O：spine 必需资产清单（path/bytes/sha256/source）。与上面的「整目录覆盖率」不同，
+# 这里逐文件按字节数与 sha256 钉死——骰子这类「客户端用字面量拼名字、表里推不出来、
+# 少了整组也照样能过文件数兜底」的资产，只有哈希级门禁才抓得住。
+SPINE_REQUIRED_FILE = 'cdnroot-spine-required.json'
 
 
 def read_col(cfg_dir, table, column):
@@ -762,6 +777,87 @@ def check_images(root, cfg_dir, ap, errs, warns):
             'official_missing': total_official}
 
 
+def load_spine_required(ap, warns):
+    """20O：读 spine 必需资产清单（path/bytes/sha256/source）。返回 (assets, path)。"""
+    custom = getattr(ap, 'spine_manifest_file', None)
+    path = Path(custom) if custom else Path(__file__).resolve().parent / SPINE_REQUIRED_FILE
+    if not path.is_file():
+        warns.append('spine required: 缺必需资产清单 %s（逐文件哈希门禁未生效）' % path.name)
+        return None, path
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except Exception as exc:
+        warns.append('spine required: %s 解析失败 %s（逐文件哈希门禁未生效）' % (path.name, exc))
+        return None, path
+    assets = data.get('assets')
+    if not isinstance(assets, list) or not assets:
+        warns.append('spine required: %s 的 assets 为空（逐文件哈希门禁未生效）' % path.name)
+        return None, path
+    return assets, path
+
+
+def check_spine(root, ap, errs, warns):
+    """20O：spine 必需资产逐文件硬门禁（存在 + 字节数 + sha256 三者全等）。
+
+    与 check_images 的「按名字算覆盖率」互补：这里不看名字来源，只看清单里的文件是否
+    一字不差地落在快照里。清单见 cdnroot-spine-required.json，首批 18 条（命运序章棋盘
+    骰子 spine/other/shaizi_01..06 的 .json/.atlas/.png）。
+    """
+    res = Path(root) / 'remote_res'
+    assets, mpath = load_spine_required(ap, warns)
+    if assets is None:
+        return {'manifest': mpath.name, 'expected': 0, 'present': 0, 'missing': [],
+                'size_mismatch': [], 'hash_mismatch': [], 'bytes_expected': 0,
+                'bytes_present': 0, 'skipped': True}
+
+    missing, size_bad, hash_bad, unreadable = [], [], [], []
+    ok = 0
+    bytes_exp = bytes_have = 0
+    for item in assets:
+        rel = str(item.get('path') or '')
+        exp_size = int(item.get('bytes') or 0)
+        exp_hash = str(item.get('sha256') or '').lower()
+        bytes_exp += exp_size
+        if not rel:
+            errs.append('spine required: 清单条目的 path 为空')
+            continue
+        p = res / rel
+        if not p.is_file():
+            missing.append(rel)
+            continue
+        size = p.stat().st_size
+        bytes_have += size
+        try:
+            got_hash = hashlib.sha256(p.read_bytes()).hexdigest()
+        except Exception as exc:
+            unreadable.append('%s (%s)' % (rel, exc))
+            continue
+        good = True
+        if size != exp_size:
+            size_bad.append('%s %d != %d' % (rel, size, exp_size))
+            good = False
+        if got_hash != exp_hash:
+            hash_bad.append('%s %s != %s' % (rel, got_hash[:12], exp_hash[:12]))
+            good = False
+        if good:
+            ok += 1
+
+    if missing:
+        errs.append('spine 必需资产缺 %d 个: %s' % (len(missing), ', '.join(missing[:6])))
+    if size_bad:
+        errs.append('spine 必需资产字节数不符 %d 个: %s' % (len(size_bad), ', '.join(size_bad[:6])))
+    if hash_bad:
+        errs.append('spine 必需资产 sha256 不符 %d 个: %s' % (len(hash_bad), ', '.join(hash_bad[:6])))
+    if unreadable:
+        errs.append('spine 必需资产读取失败 %d 个: %s' % (len(unreadable), ', '.join(unreadable[:6])))
+
+    return {'manifest': mpath.name, 'expected': len(assets), 'present': ok,
+            'missing': missing, 'size_mismatch': size_bad, 'hash_mismatch': hash_bad,
+            'unreadable': unreadable, 'bytes_expected': bytes_exp,
+            'bytes_present': bytes_have, 'skipped': False,
+            'coverage': ok / float(len(assets)) if assets else 1.0}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('--root', required=True)
@@ -788,6 +884,12 @@ def main() -> int:
     ap.add_argument('--no-image-check', action='store_true')
     ap.add_argument('--image-missing-file', default=None,
                     help='官方缺失清单 JSON（默认与脚本同目录的 cdnroot-images-official-missing.json）')
+    ap.add_argument('--no-spine-check', action='store_true')
+    ap.add_argument('--spine-only', action='store_true',
+                    help='只跑 spine 必需资产门禁（cdnroot-spine-required.json 的 18 条，'
+                         '存在/字节数/sha256），不跑其余检查')
+    ap.add_argument('--spine-manifest-file', default=None,
+                    help='spine 必需资产清单 JSON（默认与脚本同目录的 cdnroot-spine-required.json）')
     ap.add_argument('--json', action='store_true')
     a = ap.parse_args()
 
@@ -802,6 +904,28 @@ def main() -> int:
     if not root.is_dir():
         print('CDNROOT_FAIL root missing: %s' % root)
         return 1
+
+    # 20O：--spine-only 只跑「spine 必需资产」这一条硬门禁，便于发布前单独核对骰子这类
+    # 无法按表推导的资产（存在 / 字节数 / sha256）。
+    if a.spine_only:
+        sp = check_spine(root, a, errs, warns)
+        if a.json:
+            print(json.dumps({'root': str(root), 'spine_required': sp,
+                              'errors': errs, 'warnings': warns}, ensure_ascii=False))
+        if errs:
+            print('CDNROOT_FAIL')
+            for e in errs:
+                print(' -', e)
+            for w in warns:
+                print(' ! ', w)
+            return 1
+        line = ('spine_required=%d/%d bytes=%.1fMB manifest=%s' % (
+            sp['present'], sp['expected'], sp['bytes_present'] / 1e6, sp['manifest'])) \
+            if sp['expected'] else 'spine_required=skipped'
+        print('CDNROOT_OK %s' % line)
+        for w in warns:
+            print(' ! ', w)
+        return 0
 
     ver_file = root / 'remote_data' / 'config.ver'
     need(ver_file.is_file(), 'missing remote_data/config.ver')
@@ -872,9 +996,16 @@ def main() -> int:
     if not a.no_image_check:
         imgs = check_images(root, cfg_dir, a, errs, warns)
 
+    spine = {'manifest': None, 'expected': 0, 'present': 0, 'missing': [],
+             'size_mismatch': [], 'hash_mismatch': [], 'bytes_expected': 0,
+             'bytes_present': 0, 'coverage': None, 'skipped': True}
+    if not a.no_spine_check:
+        spine = check_spine(root, a, errs, warns)
+
     info = {'root': str(root), 'ver': a.ver, 'map_keys': sorted(mapping), 'res_files': n,
             'res_bytes': total, 'zero': zero, 'cfg_dir': cfg_dir, 'icons': icons,
-            'effects': effects, 'maps': maps, 'images': imgs, 'errors': errs, 'warnings': warns}
+            'effects': effects, 'maps': maps, 'images': imgs, 'spine_required': spine,
+            'errors': errs, 'warnings': warns}
     if a.json:
         print(json.dumps(info, ensure_ascii=False))
     if errs:
@@ -898,8 +1029,11 @@ def main() -> int:
     img = ('images_coverage=%.1f%% (%d/%d) images_dirs=%d official_missing=%d' % (
         imgs['coverage'] * 100, imgs['present'], imgs['expected'], imgs['dirs'],
         imgs['official_missing'])) if imgs['expected'] else 'images_coverage=skipped'
-    print('CDNROOT_OK ver=%s map=%d res_files=%d res_bytes=%.1fMB %s %s %s %s total=%.1fMB' % (
-        a.ver, len(mapping), n, total / 1e6, cov, eff, mp, img,
+    sp = ('spine_required=%d/%d (bytes=%.1fMB)' % (
+        spine['present'], spine['expected'], spine['bytes_present'] / 1e6)) \
+        if spine['expected'] else 'spine_required=skipped'
+    print('CDNROOT_OK ver=%s map=%d res_files=%d res_bytes=%.1fMB %s %s %s %s %s total=%.1fMB' % (
+        a.ver, len(mapping), n, total / 1e6, cov, eff, mp, img, sp,
         (total + sum(p.stat().st_size for p in (root / 'remote_data' / 'config').glob('*.bin'))) / 1e6))
     for w in warns:
         print(' ! ', w)

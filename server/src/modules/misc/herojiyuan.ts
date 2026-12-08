@@ -92,17 +92,93 @@ export const HJY_ACT_NAME = '英雄纪元';
 /** 合成活动结束时间：毫秒，进程内固定。 */
 export const HJY_END_MS = Date.now() + 7 * 86400e3;
 
-/** 1541 QDInfo：签到档 + 活动倒计时。state 1 = 未达成（不亮红点）。 */
-export function hjySignedPayload() {
-    const rows = readTable('HeroJiYuanSignedData');
-    const awards = rows.map((r, i) => ({ qdIndex: intOf(r.id, i + 1), state: 1 }));
+/** 服务器本地日期串 YYYY-MM-DD（与 activity/signin.ts 的 today() 同口径）。 */
+export function hjyDayKey(d: Date = new Date()): string {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function hjyDayDiff(anchor: string, nowMs: number): number {
+    const a = Date.parse(anchor + 'T00:00:00');
+    if (!Number.isFinite(a)) return 0;
+    const d = new Date(nowMs);
+    d.setHours(0, 0, 0, 0);
+    return Math.floor((d.getTime() - a) / 86400e3);
+}
+
+export function hjySigninRows(): Row[] {
+    return readTable('HeroJiYuanSignedData');
+}
+
+/** 第 20O 轮：纪元签到进度日 = 1 + (今天 - 首日锚点)，封顶到签到表行数。 */
+export function hjySigninDayOf(p: HjyPlayerEx | null | undefined, nowMs: number = Date.now()): number {
+    const s = hjyStateOf(p);
+    const rows = hjySigninRows();
+    const n = Math.max(1, rows.length);
+    if (typeof s.signAnchor !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s.signAnchor)) s.signAnchor = hjyDayKey(new Date(nowMs));
+    return Math.max(1, Math.min(n, 1 + hjyDayDiff(s.signAnchor, nowMs)));
+}
+
+/**
+ * 1541 QDInfo。state 取值按**官服抓包**（captures/official/20261202-c1 的 S2C_1541：
+ * loginDays=0 + awards 依次 6/6/6/2/1/1/1）与客户端 heroJiYuanSignedView.renderItem 反推，
+ * 与命运序章 1521 同一套编码：
+ *   1 = 未到该天（按钮显示「领取」但置灰；官方抓包在活动未开时只回 hdEndTime、awards 为空）
+ *   2 = 今日可领（按钮可点 ⇒ 客户端发 C2S_1542 {strValue:id}）
+ *   3 = 已领取（客户端显示已领印章、按钮隐藏）
+ *   6 = 已过去但没签（客户端显示「补签」按钮，点它看广告后发 C2S_1542 {strValue:id,intValue:0}）
+ *
+ * 旧实现（第 86 轮至 20N）恒发 state=1、loginDays=0 ⇒ 客户端按钮永远置灰、点不动，
+ * 这就是「纪元签到无法领取」的直接原因（awards 里没有任何 state==2 的档）。
+ */
+export function hjySignedPayload(p?: HjyPlayerEx | null) {
+    const s = hjyStateOf(p ?? null);
+    const rows = hjySigninRows();
+    const claimed = new Set(s.signed ?? []);
+    const day = hjySigninDayOf(p ?? null);
+    const awards = (rows.length ? rows : [{ id: '1', day: '1', item: '' }]).map((r, i) => {
+        const id = String(r.id || i + 1);
+        const d = intOf(r.day, i + 1);
+        const state = claimed.has(id) ? 3 : d < day ? 6 : d === day ? 2 : 1;
+        return { qdIndex: intOf(id, i + 1), state };
+    });
     return {
-        loginDays: 0,
+        loginDays: (s.signed ?? []).length,
         difday: 0,
-        awards: awards.length ? awards : [{ qdIndex: 1, state: 1 }],
+        awards,
         leiJiAwards: [] as { id: string; state: number }[],
         hdEndTime: String(HJY_END_MS),
     };
+}
+
+/**
+ * 1542 IntStrs{id, strs}：领签到。strs 必须是 HeroJiYuanSignedData.id —— 客户端
+ * getPanelReward 对每个 s 做 getData(HeroJiYuanSignedData, s).item 拼奖励面板，再去 getNewData()（重发 1541）。
+ *
+ * 第 20O 轮修「纪元签到无法领取 + 可无限领」：
+ *   - 旧实现只 echo 一份 payload，不发奖、不记账 ⇒ 即使按钮能点，领了也不会变已领、也拿不到东西；
+ *   - 现在：data.signed 记账，同日只能正常签一次（signLastDay 闸门），过去漏签档可补签，未来档拒绝。
+ */
+export function hjySigninClaim(p: HjyPlayerEx | null | undefined, dayId: unknown) {
+    const key = String(dayId ?? '');
+    const rows = hjySigninRows();
+    const row = rows.find((r) => String(r.id) === key) ?? rows.find((r) => String(r.day) === key);
+    const miss = (code: string) => ({ ok: false, code, id: intOf(key, 0), strs: [] as string[], grants: [] as [string, number][], makeup: false });
+    if (!row) return miss('no-row');
+    const s = hjyStateOf(p ?? null);
+    const id = String(row.id || key);
+    const d = intOf(row.day, 1);
+    if ((s.signed ?? []).includes(id)) return miss('claimed');
+    const cur = hjySigninDayOf(p ?? null);
+    if (d > cur) return miss('future');
+    const makeup = d < cur;
+    if (!makeup) {
+        const today = hjyDayKey();
+        if ((s.signLastDay ?? '') === today) return miss('today-claimed');
+        s.signLastDay = today;
+    }
+    s.signed = [...(s.signed ?? []), id];
+    return { ok: true, code: makeup ? 'makeup' : 'ok', id: intOf(id, 0), strs: [id], grants: hjyItems(row.item), makeup };
 }
 
 /** 1542 IntStrs：strs = 被领的那几天在 HeroJiYuanSignedData 里的 id。 */
@@ -254,6 +330,12 @@ export interface HjyState {
   draws?: number;
   exch?: Record<string, number>;
   exchTotal?: number;
+  /** 第 20O 轮：签到已领档 id（HeroJiYuanSignedData.id） */
+  signed?: string[];
+  /** 第 20O 轮：签到首日锚点 YYYY-MM-DD（决定「今天是第几天」） */
+  signAnchor?: string;
+  /** 第 20O 轮：最近一次「当日签到」成功的本地日期 —— 同一天只能领一次 */
+  signLastDay?: string;
 }
 
 export interface HjyPlayerEx extends HjyPlayer {
@@ -270,6 +352,7 @@ export function hjyStateOf(p: HjyPlayerEx | null | undefined): HjyState {
   if (!s.exch) s.exch = {};
   if (s.draws === undefined) s.draws = 0;
   if (s.exchTotal === undefined) s.exchTotal = 0;
+  if (!s.signed) s.signed = [];
   return s;
 }
 
