@@ -22,7 +22,9 @@
  *
  * 载荷不变量（客户端这些消费者都不判空，缺 repeated 字段直接 TypeError）：
  *  1. QDInfo.awards 必须非空，且 awards[].qdIndex = **FateSingInData.id**（FateSigninView.getStatus
- *     拿渲染行的 i.id 反查）。state 语义：1 已领取（按钮置灰）、2 可领取（按钮可点）、5 未到该天（按钮隐藏）。
+ *     拿渲染行的 i.id 反查）。state 语义（第 20O 轮按官服 20261123-1902 的 S2C_1521 实测校正）：
+ *     1 未到该天（按钮显示「领取」但置灰）、2 今日可领（可点）、3 已领取（已领印章）、
+ *     6 已过去但没签（显示「补签」按钮，看广告后发 1522 intValue:0）。旧注释的「1 已领 / 5 未到」是错的。
  *  2. QDInfo.hdEndTime / QipanInfo.hdEndTime / IntStrMsgList.hdEndTime / NewYearInfo.hdEndTime /
  *     MibaoInfo.hdEndTime 都是**毫秒字符串**，客户端一律 Number(t)/1e3 后喂 Timer。
  *  3. IntStrs.strs 必须是 FateSingInData.id 字符串 —— FateSigninView.getPanelReward 逐个

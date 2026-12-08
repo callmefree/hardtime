@@ -12,8 +12,8 @@ server/src/store.ts 的 `PlayerRecord.fate` 上，重启后仍然成立（不再
 
 | 号 | 请求 → 响应 | 客户端调用点 | 服务端语义 |
 | --- | --- | --- | --- |
-| 1521 | 无 → QDInfo | FateActManager.initData / 签到界面 refresh | 7 档签到，awards[].state：1 已领 / 2 可领；lease 累计档在 leiJiAwards |
-| 1522 | IntStrMsg{strValue:id,intValue:0 看广告} → IntStrs | 签到界面领取 / 看广告补签 | strs = 该档 FateSingInData.item 里拆出的奖励 id 列表；成功后登录天数 +1 |
+| 1521 | 无 → QDInfo | FateActManager.initData / 签到界面 refresh | 7 档签到，awards[].state：1 未到 / 2 今日可领 / 3 已领 / 6 漏签可补（官服 20261123-1902 实测 6/6/2/1…）；loginDays = 已签天数；累计档在 leiJiAwards |
+| 1522 | IntStrMsg{strValue:id,intValue:0 看广告} → IntStrs | 签到界面领取 / 看广告补签 | strs = 该档 FateSingInData.item 里拆出的奖励 id 列表；**同一天只能正常签一次**（signinLastDay），漏签档可补签但不占当日名额 |
 | 1523 | 无 → QipanInfo | 棋盘 refresh | curIndex 1 基；list 每项 Int2Strs{id=棋盘格 id, type=已落该格次数} |
 | 1524 | IntMsg{it} → IntMsg | 骰子按钮 it=1 普通骰 / it=2 定制骰面板 | **永远 code 0**，回 it=diceType；材料够才扣 I0120029 / I0120030 |
 | 1525 | Int3Msg{it1:diceType,it2:落点 1 基,it3:是否绕圈} → （无） | 走格动画结束 | 落点写存档，回推 S2C_1525{it1,it2,it3}，绕圈 loops+1 |
