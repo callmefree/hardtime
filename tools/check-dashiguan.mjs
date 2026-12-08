@@ -76,7 +76,7 @@ const frame = (id, uuid, body) => {
 };
 const enc = (id, o) => { const n = msgmap.req[String(id)]; if (!n || o === null) return Buffer.alloc(0); const t = root.lookupType(n); return Buffer.from(t.encode(t.fromObject(o)).finish()); };
 const dec = (id, buf) => { const n = msgmap.resp[String(id)]; if (!n) return null; const t = root.lookupType(n); return t.toObject(t.decode(buf), { longs: Number, defaults: false }); };
-const WATCH = new Set([3, 20, 33, 481, 482, 483]);
+const WATCH = new Set([3, 11, 20, 33, 481, 482, 483]);
 
 const c = { ws: new WebSocket('ws://' + HOST + ':' + PORT), seq: 15000, got: [], netError: false };
 await new Promise((resolve) => { c.ws.on('open', resolve); c.ws.on('error', () => { c.netError = true; resolve(); }); });
@@ -100,6 +100,9 @@ await send(1, { accId: 'test1' });
 const ul = await send(3, { str: hero.id });
 const rLogin = await resp(3, ul);
 ck('登录成功', !!rLogin && rLogin.code === 0);
+// 20T：登录 S2C_3 的 net_maxHp(18) 是升级前基线（含旧名望加成），升级后拿它算增量。
+const loginAttrs = new Map((rLogin?.d?.attrs || []).map((a) => [Number(a.key), String(a.value)]));
+const beforeHp = Number(loginAttrs.get(18));
 c.got.length = 0;
 
 const base = sharedOf(readWorld());
@@ -141,11 +144,32 @@ while (curDomate < need0 && donates < 40) {
 ck('捐献到 ≥ need(' + need0 + ')', curDomate >= need0);
 
 // 升级：lv+1、domate = 捐入 - need（不是 +need）
+// 20T：先记下帧游标——登录批的 S2C_11 可能在 rLogin 之后才到，不能当成升级补推。
+const markUp = c.got.length;
 const uUp = await send(481, { id: '1', type: 1, ItemId: null, verNum: 0 });
 const rUp = await resp(481, uUp);
 ck('达线升级 code=0', !!rUp && rUp.code === 0);
 ck('升级 lv=' + (Number(base.lv) + 1), !!rUp && Number(rUp.d?.lv) === Number(base.lv) + 1);
 ck('升级扣掉 need（domate=' + (curDomate - need0) + '）', !!rUp && Number(rUp.d?.domate) === curDomate - need0);
+
+// 20T：名望等级属性必须真进属性面板（S2C_11 net 1/3/18/5/14/16）——旧码升级后一帧属性补推都没有。
+const stMod = await import('../server/src/modules/shared/equip/strengthen.ts');
+const heroNow = (readWorld().players || []).find((p) => p.id === hero.id) || hero;
+const fOld = m.dgFameAttrOf({ verNum: 0, dashiguanHero: heroNow.dashiguanHero }, { '0': { lv: Number(base.lv), domate: Number(base.domate) } });
+const fUp = m.dgFameAttrOf({ verNum: 0, dashiguanHero: heroNow.dashiguanHero }, { '0': { lv: Number(base.lv) + 1, domate: curDomate - need0 } });
+const strenAtk = stMod.strenBonus(heroNow.strengLvs).atk;
+const p11 = await waitF(() => c.got.slice(markUp).find((x) => x.id === 11 && (x.d?.attrs || []).some((a) => Number(a.key) === 14)), 4000);
+const am = new Map((p11?.d?.attrs || []).map((a) => [Number(a.key), String(a.value)]));
+console.log('RAW S2C_11 attrs=' + JSON.stringify([...am]) + ' fOld=' + JSON.stringify(fOld) + ' fUp=' + JSON.stringify(fUp) + ' strenAtk=' + strenAtk + ' beforeHp=' + beforeHp);
+console.log('RAW S2C_11 hex=' + String(p11?.hex ?? ''));
+ck('升级后补推 S2C_11（名望属性帧）', !!p11);
+ck('S2C_11 net_naiLi = 199+' + fUp.naiLi, am.get(5) === String(199 + fUp.naiLi));
+ck('S2C_11 net_shanDuo = ' + (fUp.shanDuo / 100), am.get(14) === String(fUp.shanDuo / 100));
+ck('S2C_11 net_attackStren = ' + (strenAtk + fUp.attackStren), am.get(16) === String(strenAtk + fUp.attackStren));
+ck('S2C_11 net_magicStren = ' + (fUp.magicStren + stMod.strenBonus(heroNow.strengLvs).mag), am.get(17) === String(stMod.strenBonus(heroNow.strengLvs).mag + fUp.magicStren));
+ck('S2C_11 net_minAttack 增量 = 名望攻击强度差', Number(am.get(1)) === Number(loginAttrs.get(1)) + (fUp.attackStren - fOld.attackStren));
+const expHp = fOld.hpRate === 0 && fUp.hpRate === 0 ? beforeHp + (fUp.naiLi - fOld.naiLi) * 5 : null;
+ck('S2C_11 net_maxHp 增量 = 耐力差×5' + (expHp == null ? '（hpRate≠0 只断言上升）' : '') , expHp == null ? Number(am.get(18)) > beforeHp : Number(am.get(18)) === expHp);
 
 // 立刻再点一次：必须拒绝（回归「无限点」）
 const uAgain = await send(481, { id: '1', type: 1, ItemId: null, verNum: 0 });

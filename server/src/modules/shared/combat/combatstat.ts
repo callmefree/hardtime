@@ -23,7 +23,8 @@
 import { readFileSync } from 'node:fs';
 import { getEquip } from '../equip/equips.ts';
 import { statsOf } from '../../../core/progress.ts';
-import { strenBonus } from '../equip/strengthen.ts';
+import { strenAllBonus } from '../equip/strengthen.ts';
+import { fameAttrOf, fameActive } from '../../../core/bonus.ts';
 import type { PlayerRecord } from '../../../core/store.ts';
 
 /**
@@ -104,7 +105,10 @@ export function combatStatsOf(p: PlayerRecord): CombatStats {
   const s = statsOf(p.lv);
   const bags = equippedBags(p);
   // r322 Stage 1（D6/P0-5）：强化加成同样只算当前装备页（与上面装备循环同一份 bag 集合）
-  const stren = strenBonus(p.strengLvs ?? {}, [...bags]);
+  // 20T：逐级强化 + 全身强化阶（StrenTaoZhuangData.magics）合并；此前阶奖励只解析不生效。
+  const stren = strenAllBonus(p.strengLvs ?? {}, [...bags]);
+  const fam = fameAttrOf(p);
+  const fameAtk = fam && fameActive(fam) ? Math.round(fam.attackStren) : 0;
   let eqAtkMin = 0;
   let eqAtkMax = 0;
   let eqDef = 0;
@@ -152,7 +156,7 @@ export function combatStatsOf(p: PlayerRecord): CombatStats {
       eqDef += 1 + lv + q;
     }
   }
-  const base = s.attack + stren.atk;
+  const base = s.attack + stren.atk + fameAtk;
   const ovDef = Number((p as { statOverride?: { defense?: number } }).statOverride?.defense);
   // r321 Stage 2：测试钩子 —— GM setatk 把攻击钉到指定值（多 Boss 副本验收要一刀秒，否则上百刀才清图）。
   // 只有显式写过 statOverride.attack 才生效，默认 undefined ⇒ 产品伤害公式与官服对拍口径完全不变。
@@ -160,14 +164,14 @@ export function combatStatsOf(p: PlayerRecord): CombatStats {
   if (Number.isFinite(ovAtk) && ovAtk > 0) {
     return {
       minAtk: ovAtk, maxAtk: ovAtk,
-      defense: Number.isFinite(ovDef) && ovDef > 0 ? ovDef : s.defense + eqDef,
+      defense: Number.isFinite(ovDef) && ovDef > 0 ? ovDef : s.defense + eqDef + stren.def,
       equips, eqAtkMin, eqAtkMax, eqDef,
     };
   }
   return {
     minAtk: base + eqAtkMin,
-    maxAtk: (s.attackMax ?? s.attack) + stren.atk + Math.max(eqAtkMax, eqAtkMin),
-    defense: Number.isFinite(ovDef) && ovDef > 0 ? ovDef : s.defense + eqDef,
+    maxAtk: (s.attackMax ?? s.attack) + stren.atk + fameAtk + Math.max(eqAtkMax, eqAtkMin),
+    defense: Number.isFinite(ovDef) && ovDef > 0 ? ovDef : s.defense + eqDef + stren.def,
     equips,
     eqAtkMin,
     eqAtkMax,
@@ -214,6 +218,9 @@ export function fullCombatAttrsOf(
   stren: { atk: number; mag: number } = { atk: 0, mag: 0 },
 ): Array<{ key: number; value: string }> {
   const c = combatStatsOf(p);
+  // 20T：名望属性（0 时不改任何既有键值，回放/旧档帧逐字不变）
+  const fam = fameAttrOf(p);
+  const fameOn = fameActive(fam);
   return [
     { key: 1, value: String(c.minAtk) },
     { key: 2, value: String(c.defense) },
@@ -225,7 +232,7 @@ export function fullCombatAttrsOf(
     //   199/31/18/123（官服实测 5=199 6=31 7=18 8=123）⇒ 改成按官服两点线性标定：
     //   lv16→lv17 只有 zhiLi(8) 123→124，其余不动 ⇒ 斜率取 0，截距取官服 lv16 值。
     //   标 inferred：只有 lv16/17 两个样本，且是法师号。
-    { key: 5, value: String(199) },
+    { key: 5, value: String(199 + (fameOn ? fam.naiLi : 0)) },
     { key: 6, value: String(31) },
     { key: 7, value: String(18) },
     { key: 8, value: String(123) },
@@ -233,10 +240,11 @@ export function fullCombatAttrsOf(
     { key: 10, value: '0.0' },
     { key: 11, value: '0.0' },
     { key: 12, value: '0.0' },
-    { key: 13, value: '0.0' },
-    { key: 14, value: '0.0' },
+    { key: 13, value: fameOn ? String(fam.mingZhong / 100) : '0.0' },
+    { key: 14, value: fameOn ? String(fam.shanDuo / 100) : '0.0' },
     { key: 15, value: '0.0' },
-    { key: 17, value: String(stren.mag) },
+    ...(fameOn ? [{ key: 16, value: String(stren.atk + fam.attackStren) }] : []),
+    { key: 17, value: String(stren.mag + (fameOn ? fam.magicStren : 0)) },
     { key: 18, value: String(maxHp) },
     // 种族被动（RaceSkillData）：人类 zengShangRate=0.02 / jianShangRate=0.005。
     // 官服 lv16 法师 S2C_3 实测 28=0.0259 / 29=0.0079；差值来自装备 appAttr（见文件头说明）。
