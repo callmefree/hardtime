@@ -342,7 +342,11 @@ function pushExtend(ctx: Ctx) {
   // 第 288 轮（Slice 4）：主线任务由服务端接好再推（官服口径 C2S_421 恒 0 帧，主线走 Accepttask 家族下发）。
   // 必须排在 S2C_4 之后：客户端 TaskManager.addTask 要靠 initTask 建好的 config/Map 才能落列表。
   setTimeout(() => autoAcceptMainlineTasks(ctx, p), 1200);
-  setTimeout(() => pushProgressTasks(ctx, true), 900);
+  setTimeout(() => {
+    pushProgressTasks(ctx, true);
+    // Batch 22D: 官服登录初始化紧跟 658/112 后推 S2C_197 Int3Msg{it1:0,it2:0,it3:1} (hex 080010001801)
+    ctx.send(197, { it1: 0, it2: 0, it3: 1 }, 0, 0);
+  }, 900);
   // 客户端要等 S2C_4 处理完才建场景，怪物必须晚一点推
   setTimeout(() => pushSkills(ctx), 800);
   setTimeout(() => pushMaoXian(ctx), 1500);   // 第 189 轮 Batch-C3：612 全量快照
@@ -356,6 +360,8 @@ function pushExtend(ctx: Ctx) {
   // 第 178 轮：集结远征开放态（客户端 MainUI.updateJiheyuanzheng 靠 S2C_1461 的 intValue 决定入口显示，
   // 不推就得等玩家自己打开一次弹窗；1461 只在热更表存在，旧表推送会 encode 失败）。
   setTimeout(() => ctx.send(1461, jhzPayload(), 0, 0), 1000);
+  // Batch 22D: 官服登录初始化紧跟 1329 后推 S2C_1504 IntMsg{it:0} (hex 0800)
+  ctx.send(1504, { it: 0 }, 0, 0);
   for (const pu of loginPushes(p)) ctx.send(pu.id, pu.body, 0, 0);
   // 第 195 轮：追赶助力入口。客户端 S2C_2061 收到 it=1 会显示主界面 ZG 按钮并自动拉 C2S_2062；
   // 全部 7 个 Stage 领完后推 0 隐藏入口。
