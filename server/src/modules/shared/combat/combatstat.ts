@@ -68,6 +68,31 @@ export function racePassiveOf(race: number, attr: string): number {
   return 0;
 }
 
+let ryhjCritCache: number | null = null;
+/** 22E：火焰护甲（20007001 / buff ryhj）暴击率加成，读 SkillData.Parameter 首段（2%;2% → 0.02），缺表兜底 0.02。 */
+export function ryhjCritRate(): number {
+  if (ryhjCritCache !== null) return ryhjCritCache;
+  try {
+    const lines = readFileSync(new URL('../../../../data/config/SkillData.txt', import.meta.url), 'utf8')
+      .replace(/\r\n/g, '\n').split('\n');
+    const hdr = lines[0]?.split(SEP) ?? [];
+    const iReal = hdr.indexOf('realId');
+    const iPar = hdr.indexOf('Parameter');
+    for (const line of lines.slice(2)) {
+      const c = line.split(SEP);
+      if (String(c[iReal] ?? '').trim() !== '20007001') continue;
+      const first = String(c[iPar] ?? '').split(';')[0]?.trim() ?? '';
+      const pct = first.endsWith('%') ? parseFloat(first) / 100 : parseFloat(first);
+      if (Number.isFinite(pct) && pct > 0) {
+        ryhjCritCache = pct;
+        return pct;
+      }
+    }
+  } catch { /* 缺表（如 CI）⇒ 兜底 0.02 */ }
+  ryhjCritCache = 0.02;
+  return 0.02;
+}
+
 export interface CombatStats {
   /** 单次攻击伤害下限 */
   minAtk: number;
@@ -218,12 +243,14 @@ export function fullCombatAttrsOf(
   maxMp: number,
   equipLv: number,
   stren: { atk: number; mag: number } = { atk: 0, mag: 0 },
+  buffBaoJiRate = 0,
 ): Array<{ key: number; value: string }> {
   const c = combatStatsOf(p);
   // 20T：名望属性（0 时不改任何既有键值，回放/旧档帧逐字不变）
   const fam = fameAttrOf(p);
   const fameOn = fameActive(fam);
   const tb = talentBonusOf(p);
+  const totalBaoJi = tb.baoJiRate + (Number(buffBaoJiRate) || 0);
   return [
     { key: 1, value: String(c.minAtk) },
     { key: 2, value: String(c.defense) },
@@ -239,7 +266,7 @@ export function fullCombatAttrsOf(
     { key: 6, value: String(31) },
     { key: 7, value: String(18) },
     { key: 8, value: String(123) },
-    { key: 9, value: tb.baoJiRate ? String(tb.baoJiRate) : '0.0' },
+    { key: 9, value: totalBaoJi ? String(totalBaoJi) : '0.0' },
     { key: 10, value: tb.zhaoJiaRate ? String(tb.zhaoJiaRate) : '0.0' },
     { key: 11, value: tb.jingZhunRate ? String(tb.jingZhunRate) : '0.0' },
     { key: 12, value: tb.jiSuRate ? String(tb.jiSuRate) : '0.0' },

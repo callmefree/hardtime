@@ -90,11 +90,13 @@ if (!HAS_DATA) {
     assert.equal(s.cdMs, 12000);
     assert.equal(s.damagePct, 300);
     assert.equal(s.shape, 'sector');
-    assert.equal(s.radius, 20);
+    assert.ok(Math.abs(s.radius - 20 / 6) < 1e-9, '20码 ÷ 6 = 3.333格 (200px)');
+    assert.ok(Math.abs(s.distance - 10 / 6) < 1e-9, '10码 ÷ 6 = 1.667格 (100px)');
     assert.equal(s.releaseAt, 'self');
     const t = bossSkillFor('f1001', 'Bs2001002');
     assert.equal(t.shape, 'circle');
-    assert.equal(t.radius, 12);
+    assert.equal(t.radius, 12 / 6, '12码 ÷ 6 = 2格 (120px)');
+    assert.ok(Math.abs(t.distance - 25 / 6) < 1e-9, '25码 ÷ 6 = 4.167格 (250px)');
     assert.equal(t.releaseAt, 'target', '24002002 releaseRule=1 ⇒ 以目标为圆心');
   });
 

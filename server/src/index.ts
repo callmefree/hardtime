@@ -127,7 +127,7 @@ import { getBox, rollBox } from './modules/shop/boxes.ts';
 import { getItem, healOf, buffHealOf } from './core/items.ts';
 import { costOf, MAX_STREN_LV, STREN_PARTS, strenBonus, strenBonusSplit, suitLvOf, nextSuitThreshold } from './modules/shared/equip/strengthen.ts';
 // 第 267 轮：装备参与攻防 + 面板 net_minAttack/net_maxAttack/net_defense
-import { combatAttrsOf, combatStatsOf, fullCombatAttrsOf, mitigate, rollPlayerAttack } from './modules/shared/combat/combatstat.ts';
+import { combatAttrsOf, combatStatsOf, fullCombatAttrsOf, mitigate, rollPlayerAttack, ryhjCritRate } from './modules/shared/combat/combatstat.ts';
 import { setFameAttrHook, setTalentBonusHook } from './core/bonus.ts';
 import { dgFameAttrOf } from './modules/activity/dashiguan.ts';
 import { computeTalentBonus } from './modules/skill_talent/talent.ts';
@@ -1440,9 +1440,10 @@ function pushFullPlayerSnapshot(ctx: Ctx) {
   if (!p) return;
   const r = applyExp(p, 0);
   const zhanli = zhanliOf(p);
+  const buffBaoJi = hasBuff(ctx, 'ryhj') ? ryhjCritRate() : 0;
   ctx.send(11, {
     id: p.id,
-    attrs: fullCombatAttrsOf(p, ctx.hp, ctx.mp, ctx.maxHp, ctx.maxMp, equipLvOf(p), strenBonus(p.strengLvs)),
+    attrs: fullCombatAttrsOf(p, ctx.hp, ctx.mp, ctx.maxHp, ctx.maxMp, equipLvOf(p), strenBonus(p.strengLvs), buffBaoJi),
   }, 0, 0);
   ctx.send(24, wvParamChangeResp(p.id, fullParamAttrsOf(p, r, zhanli)), 0, 0);
   pushProgressTasks(ctx);
@@ -1479,6 +1480,7 @@ function pushBuff(ctx: Ctx, tId: string, wireMs: number, skillId = '', skillUUID
         id: pid,
         buffs: [{ layer: 1, uuid, tId, type: 1, skillId, releaserId: pid, skillUUID, skillEffectId: '' }],
       }, 0, 0);
+      if (tId === 'ryhj') pushFullPlayerSnapshot(ctx);
       ctx.log(`BUFF EXPIRE ${tId}`);
     }, timerMs);
   }
@@ -1773,12 +1775,19 @@ function sceneStep(scene: SceneInstance) {
       const syPx = Math.round((m.y + 0.5) * 60);
       const rxPx = Math.round((cast.releaseX + 0.5) * 60);
       const ryPx = Math.round((cast.releaseY + 0.5) * 60);
+      // 22E-2：读条结束那一刻按玩家当前位置、起手锁定的释放点与朝向重新筛选；范围内没人就谁也不打。
+      const hitCtxs = skillTargets(
+        cast.shape, cast.radius, cast.halfAngle,
+        { x: cast.releaseX, y: cast.releaseY }, cast.dirRad,
+        alive.map((q) => ({ ctx: q, x: q.px, y: q.py })),
+      ).map((o) => o.ctx);
       const actors: Record<string, unknown>[] = [];
-      for (const h of cast.hits) {
-        const q = [...(scene.peers as unknown as Set<Ctx>)].find((x) => x.connId === h.connId);
-        if (!q || !q.player || q.dead) continue;
-        applyMonsterHit(q, m, mdefC, h.dmg, h.crit, cast.skillId, cast.name);
-        actors.push({ id: q.player.id, curHp: q.hp, hurt: h.dmg, attackResult: h.crit ? 2 : 1, status: 1, death: q.hp === 0 ? 1 : 0, hatredName: '', monsterExp: 0 });
+      for (const q of hitCtxs) {
+        if (!q.player || q.dead) continue;
+        const raw = (mdefC ? rollAttack(mdefC) : MONSTER_HIT) * (cast.damagePct / 100);
+        const dmg = Math.max(1, Math.round(mitigate(raw, combatStatsOf(q.player).defense)));
+        applyMonsterHit(q, m, mdefC, dmg, false, cast.skillId, cast.name);
+        actors.push({ id: q.player.id, curHp: q.hp, hurt: dmg, attackResult: 1, status: 1, death: q.hp === 0 ? 1 : 0, hatredName: '', monsterExp: 0 });
       }
       const body = {
         id: m.id, skillId: cast.skillId, time: Date.now(), dir: cast.dir,
@@ -1902,23 +1911,18 @@ function sceneStep(scene: SceneInstance) {
           const rel = bsk.releaseAt === 'target' ? { x: tc.px, y: tc.py } : { x: m.x, y: m.y };
           const dirRad = Math.atan2(tc.py - rel.y, tc.px - rel.x);
           const cands = alive.map((q) => ({ ctx: q, x: q.px, y: q.py }));
-          let hitCtxs = skillTargets(bsk.shape, bsk.radius, bsk.halfAngle, rel, dirRad, cands).map((o) => o.ctx);
-          if (!hitCtxs.length) hitCtxs = [tc];
-          const hits = hitCtxs.map((q) => {
-            const crit = Math.random() < CRIT_RATE_MONSTER;
-            const raw = (mdef ? rollAttack(mdef) : MONSTER_HIT) * (bsk.damagePct / 100);
-            const dmg = Math.max(1, mitigate(raw, combatStatsOf(q.player!).defense)) * (crit ? CRIT_MUL : 1);
-            return { connId: q.connId, dmg: Math.round(dmg), crit };
-          });
+          const startHitCtxs = skillTargets(bsk.shape, bsk.radius, bsk.halfAngle, rel, dirRad, cands).map((o) => o.ctx);
           const deg = (Math.atan2(tc.px - m.x, -(tc.py - m.y)) * 180) / Math.PI;
           const monDir = ((Math.round(deg / 45) % 8) + 8) % 8;
+          // 22E-2：起手只锁释放点、朝向与技能参数，不锁命中名单；结算延后到读条结束那一刻。
           m.casting = {
             skillId: bsk.skillId, name: bsk.name,
             endsAt: now + Math.max(100, Math.round(bsk.castMs / TIME_SCALE)),
-            releaseX: rel.x, releaseY: rel.y, dir: monDir, hits,
+            releaseX: rel.x, releaseY: rel.y, dir: monDir, dirRad,
+            shape: bsk.shape, radius: bsk.radius, halfAngle: bsk.halfAngle, damagePct: bsk.damagePct,
           };
           m.nextSkillAt = now + Math.max(1000, Math.round(bsk.cdMs / TIME_SCALE));
-          const startActors = hitCtxs.map((q) => ({
+          const startActors = startHitCtxs.map((q) => ({
             id: q.player!.id, curHp: q.hp, hurt: 0, attackResult: 0, status: 1, death: 0,
             hatredName: '', monsterExp: 0,
           }));
@@ -1933,7 +1937,7 @@ function sceneStep(scene: SceneInstance) {
           };
           for (const q of scene.peers as unknown as Set<Ctx>) if (q.player) q.send(111, startBody, 0, 0);
           tc.log('BOSS SKILL CAST ' + m.id + ' ' + bsk.skillId + ' ' + bsk.name + ' release=' + rel.x + ',' + rel.y
-            + ' targets=' + hitCtxs.length + ' cd=' + bsk.cdMs + ' cast=' + bsk.castMs + ' line=' + bsk.line);
+            + ' targets=' + startActors.length + ' cd=' + bsk.cdMs + ' cast=' + bsk.castMs + ' line=' + bsk.line);
           continue;
         }
       }
@@ -2048,8 +2052,8 @@ function sceneStep(scene: SceneInstance) {
       m.hateTargetId = String(p.id);
       // 被打进战斗状态：给玩家挂 combatState（BuffData 里 5 秒），客户端会显示战斗图标
       if (!hasBuff(tc, 'combatState')) pushBuff(tc, 'combatState', Math.max(400, Math.round(5000 / TIME_SCALE)));
-      const monCritRate = mdef ? mdef.baoJi : CRIT_RATE_MONSTER;
-      const monCrit = Math.random() < monCritRate;
+      // 22E：官服 5,437 次怪打人 0 次暴击，去掉怪物对玩家的暴击判定。
+      const monCrit = false;
       // 伤害取 MonsterData 的 minAttack~maxAttack
       // 第 267 轮：玩家护甲参与减伤（mitigate：def/(def+300)），否则穿防具毫无意义
       const rawHit = mdef ? rollAttack(mdef) : MONSTER_HIT;
@@ -3819,6 +3823,7 @@ const serverDeps: ServerDeps = {
   scenePeersOf,
   // ── Batch 3A / bag_equip：背包维度/外观/掉落/任务/宝石回滚 ──
   pushBuff,
+  hasBuff,
   loginBatch,
   pushFullPlayerSnapshot,
   // ── Batch 3A / guild：公会扇出、公会龙房间、官职 ──

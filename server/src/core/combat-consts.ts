@@ -12,9 +12,12 @@ const ATTACK_RANGE = 1.6;
 // 战斗状态维持时间：打人或被打都续期，期间跑出索敌半径仍会追
 const HATE_MS = 30000;
 // 战斗手感：暴击倍率/概率与击退像素
-// r294：官服实测 CRIT 率 0.65%（48/7398 actor，20261124-s1）；旧值 0.2 是本地设计值。CRIT_RATE=1 仍可强制暴击自测
-const CRIT_RATE = Number(process.env.CRIT_RATE ?? 0.007);
-const CRIT_RATE_MONSTER = Number(process.env.CRIT_RATE_MONSTER ?? 0.1);
+// r294 原误用双向 actor 总数作分母（48/7398=0.65% → 0.007）；21D/22E 核实官服无 buff 面板 key 9=0.0，
+// 实际暴击率来自 火焰护甲(20007001/ryhj, +2%) + 天赋(tb.baoJiRate) + 技能修正(critPromote)。
+// 保留 CRIT_RATE 环境变量钩子（CRIT_RATE=1 仍可强制暴击自测），默认 0。
+const CRIT_RATE = Number(process.env.CRIT_RATE ?? 0);
+// 21D/22E：官服 5,437 次怪打人 0 次暴击，怪物（含 Boss）不暴击。
+const CRIT_RATE_MONSTER = Number(process.env.CRIT_RATE_MONSTER ?? 0);
 const CRIT_MUL = 1.5;
 // KNOCK_DISP 已废弃（r294 官服对拍：官服 Actor 从不发 dispX/dispY，击退表现官服不存在）
 const MONSTER_SKILL = '23001001'; // SkillData 里「近身攻击（怪物近身攻击）」

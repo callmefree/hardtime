@@ -110,7 +110,7 @@ export interface MonsterState {
  *   casting     —— 正在读条的技能：到 endsAt 后的第一个 AI tick 结算（官服是先 startSing=1 再 3s 后 hit 帧）。
  */
   nextSkillAt?: number;
-  casting?: { skillId: string; name: string; endsAt: number; releaseX: number; releaseY: number; dir: number; hits: Array<{ connId: number; dmg: number; crit: boolean }> };
+  casting?: { skillId: string; name: string; endsAt: number; releaseX: number; releaseY: number; dir: number; dirRad: number; shape: 'sector' | 'circle'; radius: number; halfAngle: number; damagePct: number };
 /** 第 201 轮：团本战备击杀台账按 MonsterData.mainType 记，onMonsterDead 会读 */
   mainType?: string;
   /** r320：本只怪是否已做过死亡结算（掉落/经验/重生只做一次，重生时清空） */

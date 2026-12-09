@@ -81,7 +81,7 @@ import {
 } from '../shared/activity/bfscene.ts';
 import { loadBossPoints, loadTbcBossPoints } from './boss.ts';
 import { clCombatLogListOf } from '../shared/combat/combatlog.ts';
-import { combatStatsOf, rollPlayerAttack } from '../shared/combat/combatstat.ts';
+import { combatStatsOf, rollPlayerAttack, ryhjCritRate } from '../shared/combat/combatstat.ts';
 import { fubenRowOf, isBigMiJingMap } from '../shared/fuben/copyscene.ts';
 import { broadcastCopyView, broadcastCopyViewAt, isCopyMap, leaveRoomInstanceOnExit } from '../shared/fuben/copyview.ts';
 import { ATT } from '../../core/attrs.ts';
@@ -228,6 +228,7 @@ type CombatSceneDeps = Pick<ServerDeps,
   | 'liveCtxs'
   | 'pushAttrs'
   | 'pushBuff'
+  | 'hasBuff'
   | 'pushFullPlayerSnapshot'
   | 'pushGoldAll'
   | 'pushMoneyAll'
@@ -255,6 +256,7 @@ let grantSignItems = null as unknown as CombatSceneDeps['grantSignItems'];
 let liveCtxs = null as unknown as CombatSceneDeps['liveCtxs'];
 let pushAttrs = null as unknown as CombatSceneDeps['pushAttrs'];
 let pushBuff = null as unknown as CombatSceneDeps['pushBuff'];
+let hasBuff = null as unknown as CombatSceneDeps['hasBuff'];
 let pushFullPlayerSnapshot = null as unknown as CombatSceneDeps['pushFullPlayerSnapshot'];
 let pushGoldAll = null as unknown as CombatSceneDeps['pushGoldAll'];
 let pushMoneyAll = null as unknown as CombatSceneDeps['pushMoneyAll'];
@@ -2465,17 +2467,19 @@ const handlers: Record<number, Handler> = {
       const cs = combatStatsOf(p2);
       const atk = rollPlayerAttack(cs);
       const mdef111 = getMonster(m.tId);
-      // r294 官方战斗判定链（三证：客户端 Attack_Result 枚举 + 官服 7398 actor 分布 + MonsterData 列）：
-      //   MISS(0)/DODGE(3) hurt=0 —— 官服 0.7%/2.1%，怪 shanBi=0.02 对上 DODGE；
-      //   ZHAOJIA(6) 减伤后 hurt（官服 85~134 vs SUCCESS 151~404 ≈ -45%）—— 怪 zhaoJia=0.1；
-      //   CRIT(2) 官服 0.65%（48/7398），倍率 279/151≈1.8；SUCCESS(1) 其余。
+      // 21D/22E 官服战斗判定链（去重 13,105 跳拟合）：
+      //   DODGE(3) hurt=0 —— 怪 shanBi=0.02（实测 1.92%）；
+      //   ZHAOJIA(6) hurtMul=0.55（实测 0.546）—— 直接用表值 zhaoJia=0.1（实测 9.48%，不再乘 0.45）；
+      //   CRIT(2) 倍率 CRIT_MUL=1.5（实测 1.476，否证 1.8），暴击率来自 火焰护甲(ryhj/+2%) + 天赋 + 技能；
+      //   SUCCESS(1) 其余。
       const mdice = rng();
       let attackResult = 1; // SUCCESS
       let hurtMul = 1;
       if (mdice < Number(mdef111?.shanBi ?? 0)) { attackResult = 3; hurtMul = 0; } // DODGE
-      else if (mdice < Number(mdef111?.shanBi ?? 0) + Number(mdef111?.zhaoJia ?? 0) * 0.45) { attackResult = 6; hurtMul = 0.55; } // ZHAOJIA（官服有效招架率≈表值 45%，20261124-s1 实测 4.5% vs 表 0.1）
+      else if (mdice < Number(mdef111?.shanBi ?? 0) + Number(mdef111?.zhaoJia ?? 0)) { attackResult = 6; hurtMul = 0.55; } // ZHAOJIA（21D/22E：直接用表值 zhaoJia）
       const tb = talentBonusOf(p2);
-      const critRate = Math.max(0, Math.min(1, CRIT_RATE + tb.baoJiRate + castSm.critPromote));
+      const buffCrit = hasBuff(ctx, 'ryhj') ? ryhjCritRate() : 0;
+      const critRate = Math.max(0, Math.min(1, CRIT_RATE + tb.baoJiRate + castSm.critPromote + buffCrit));
       const crit = attackResult === 1 && rng() < critRate;
       if (crit) { attackResult = 2; hurtMul = CRIT_MUL + castSm.critDamagePromote; }
       // r301 官服技能系数：官服四个技能中位 152/206/226/405 差异全部来自技能本身，
@@ -2681,6 +2685,7 @@ export function registerCombatScene(deps: CombatSceneDeps): void {
   liveCtxs = deps.liveCtxs;
   pushAttrs = deps.pushAttrs;
   pushBuff = deps.pushBuff;
+  hasBuff = deps.hasBuff;
   pushFullPlayerSnapshot = deps.pushFullPlayerSnapshot;
   pushGoldAll = deps.pushGoldAll;
   pushMoneyAll = deps.pushMoneyAll;

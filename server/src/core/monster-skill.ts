@@ -22,6 +22,9 @@ export const DUNGEON_NICK: Record<string, string> = {
   侏儒: 'f1005', 沼泽: 'f1006', 血色: 'f1007', 大教堂: 'f1008',
 };
 
+/** 22E-2：客户端 1 码 = 10px（SkillBossYuJingEffect/SkillControl/SkillManager），1 格 = 60px（GlobalConfig/ThingUtils）⇒ 1 格 = 6 码。 */
+export const YARDS_PER_CELL = 6;
+
 export type SkillShape = 'sector' | 'circle';
 
 export interface BossSkill {
@@ -31,7 +34,7 @@ export interface BossSkill {
   /** 释放点：self=施法者脚下（扇形/圆形自身），target=当前仇恨目标（releaseRule=1） */
   releaseAt: 'self' | 'target';
   shape: SkillShape;
-  /** 作用半径（格）：mainAttrScopePars 第 3 段（24001=20 / 24002=12） */
+  /** 作用半径（格）：mainAttrScopePars 第 3 段（码）÷ YARDS_PER_CELL(6)（24001=20/6≈3.33 / 24002=12/6=2） */
   radius: number;
   /** 扇形半角（度）——sx2 的角度参数未在表里展开，按 60° 本地设计值（inferred） */
   halfAngle: number;
@@ -39,7 +42,7 @@ export interface BossSkill {
   castMs: number;
   /** 两次释放间隔（ms）：desc1「每隔 N 秒」优先，缺省用 SkillData.cd */
   cdMs: number;
-  /** 施法距离（格）：SkillData.distance */
+  /** 施法距离（格）：SkillData.distance（码）÷ YARDS_PER_CELL(6)（10/6≈1.67 / 25/6≈4.17） */
   distance: number;
   /** 伤害倍率（%）：desc1「造成攻击力 N% 的伤害」 */
   damagePct: number;
@@ -80,7 +83,7 @@ function buildCache(): Map<string, BossSkill> {
     if (!mapId || !(idx >= 1)) continue;
     const desc1 = String(c[iDesc] ?? '').trim();
     const pars = String(c[iPars] ?? '').split(';');
-    const radius = Number(pars[2]) || 10;
+    const radius = (Number(pars[2]) || 10) / YARDS_PER_CELL;
     const interval = Number(desc1.match(/每隔(\d+)秒/)?.[1] ?? 0);
     const pct = Number(desc1.match(/造成攻击力(\d+)%/)?.[1] ?? 0);
     const shape: SkillShape = /扇形/.test(name) ? 'sector' : 'circle';
@@ -94,7 +97,7 @@ function buildCache(): Map<string, BossSkill> {
       halfAngle: 60,
       castMs: Number(c[iCast]) || 3000,
       cdMs: interval > 0 ? interval * 1000 : (Number(c[iCd]) || 12000),
-      distance: Number(c[iDist]) || 10,
+      distance: (Number(c[iDist]) || 10) / YARDS_PER_CELL,
       damagePct: pct > 0 ? pct : 100,
       line: i + 1,
       desc1,
@@ -144,7 +147,7 @@ export function skillTargets<T extends { x: number; y: number }>(
     const dy = c.y - origin.y;
     const d = Math.hypot(dx, dy);
     if (d > radius) continue;
-    if (shape === 'sector') {
+    if (shape === 'sector' && d > 0) {
       let diff = Math.abs(Math.atan2(dy, dx) - dirRad);
       while (diff > Math.PI) diff = Math.abs(diff - Math.PI * 2);
       if (diff > (halfAngleDeg * Math.PI) / 180) continue;
