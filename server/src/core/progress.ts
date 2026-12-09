@@ -6,12 +6,30 @@
  * 内置公式，这里按手感自拟一条。
  */
 import type { PlayerRecord } from './store.ts';
+import { configConst } from './configtable.ts';
+import { scaleExp } from './rates.ts';
 import { talentPointsTotal } from '../modules/skill_talent/talent.ts';
 import { getEquip } from '../modules/shared/equip/equips.ts';
+// 20T：名望属性（冒险团同服共享 + 英雄角色级）与强化阶奖励
+import { fameAttrOf, fameHpOf, fameActive, talentBonusOf, talentBonusActive, talentHpOf, type FameAttr, type TalentBonus } from './bonus.ts';
+import { strenAllBonus } from '../modules/shared/equip/strengthen.ts';
 
 /** 升到下一级需要的经验。 */
 export function maxExpOf(lv: number): number {
   return Math.floor(50 * Math.pow(lv, 1.35));
+}
+
+/** 版本满级（ConstantData.versionMaxLv）。**读表，不写死**；表缺失才回落 60（官服表值，属异常态兜底）。 */
+const MAXLV_FALLBACK = 60;
+export function maxLvOf(): number {
+  const n = Number(configConst('ConstantData', 'versionMaxLv'));
+  return Number.isFinite(n) && n >= 1 ? Math.trunc(n) : MAXLV_FALLBACK;
+}
+
+/** 满级后的灵力经验上限（ConstantData.spiritMaxExp，官服 250000）。 */
+export function spiritMaxExpOf(): number {
+  const n = Number(configConst('ConstantData', 'spiritMaxExp'));
+  return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 250000;
 }
 
 /**
@@ -115,9 +133,12 @@ export function equipHpOf(p: PlayerRecord): number {
   return hp;
 }
 
-/** 总血上限 = 成长基础（62·lv+114）+ 装备 hpVal。 */
+/** 总血上限 = 成长基础（62·lv+114）+ 装备 hpVal + 强化 hpVal/耐力 + 名望耐力/生命加成。 */
 export function maxHpOf(p: PlayerRecord): number {
-  return statsOf(p.lv).maxHp + equipHpOf(p);
+  const use = Number((p as { equipUse?: number }).equipUse);
+  const sb = strenAllBonus(p.strengLvs, use === 2 || use === 3 ? [use] : [2, 3]);
+  const raw = statsOf(p.lv).maxHp + equipHpOf(p) + sb.hp + sb.naiLi * 5;
+  return raw + fameHpOf(p, raw) + talentHpOf(p, raw);
 }
 
 export interface ExpResult {
@@ -129,28 +150,63 @@ export interface ExpResult {
   maxExp: number;
   maxHp: number;
   maxMp: number;
+  /** 20T：本次重算时的名望加成快照（attrsOf 据此下发 net 5/13/14/16/17）。 */
+  fame?: FameAttr;
+  /** 20V：本次重算时的职业天赋加成快照。 */
+  talent?: TalentBonus;
+  /** 21B：是否已达版本满级（ConstantData.versionMaxLv）。 */
+  atMaxLv?: boolean;
+  /** 21B：满级后的灵力经验（客户端 lv>=60 的经验条数据源 net_spiritExp=20053）。 */
+  spiritExp?: number;
 }
 
 /** 加经验并处理连续升级。返回升级后的状态，调用方负责发属性变更。 */
 export function applyExp(p: PlayerRecord, gain: number): ExpResult {
-  p.exp += gain;
+  // 21B（等级上限 + 经验倍率）：本函数是**全仓唯一的加经验闸门**——
+  //   ① 倍率：gain 先过 core/rates.ts 的 expRate（默认 1.0 时原值直通，逐字不变）；
+  //   ② 上限：maxLvOf() 读 ConstantData.versionMaxLv(60)，**满级不再升级**；
+  //   ③ 溢出：满级后 net_exp 冻结在 maxExpOf(60)（经验停在满条、不再累加），
+  //      多出来的经验进**灵力经验** net_spiritExp(20053) —— 客户端 lv>=60 时经验条
+  //      改成 spiritExp/ConstantData.spiritMaxExp 的蓝条（client-hot/MainBottom.ts:3650，
+  //      `u=t/e,i||b.playerData.level>=60?(u=i/Number(a),...mainui_lantiao)`）。
+  //      未拿到官服满级录像，满级「溢出转灵力」按客户端显示语义实现，标 **inferred**；
+  //      最保守口径（只冻结、不转灵力）只需删掉下面 else 分支里的 p.exp += scaled 之外的灵力累加块。
+  const capLv = maxLvOf();
+  const scaled = gain > 0 ? scaleExp(gain) : 0;
+  if (scaled > 0) {
+    if (p.lv >= capLv) {
+      const smax = spiritMaxExpOf();
+      const cur = Math.max(0, Math.trunc(Number((p as { spiritExp?: number }).spiritExp) || 0));
+      const add = Math.min(Math.max(0, smax - cur), Math.floor(scaled));
+      if (add > 0) (p as { spiritExp?: number }).spiritExp = cur + add;
+    } else {
+      p.exp += scaled;
+    }
+  }
   let leveled = false;
   let gained = 0;
   let guard = 0;
-  while (p.exp >= maxExpOf(p.lv) && guard++ < 200) {
+  while (p.lv < capLv && p.exp >= maxExpOf(p.lv) && guard++ < 200) {
     p.exp -= maxExpOf(p.lv);
     p.lv += 1;
     leveled = true;
     gained += 1;
   }
+  // 满级（或历史存档已超上限）经验封顶在满条：既不丢 exp 字段，也不让它无限涨。
+  if (p.lv >= capLv && p.exp > maxExpOf(capLv)) p.exp = maxExpOf(capLv);
   const s = statsOf(p.lv);
   // r310 回放态钩子：官服 lv16 实测 maxHp=1488 / maxMp=1000（lv17 → 1550/1000），我方成长公式给的是
   // 400/200 —— 官方成长曲线缺样本（只有 lv16/17 两点），不拿单点去猜公式；改用 GM setstat 在**回放/测试**
   // 里把上限钉到官服真值，产品公式保持不动（未调用该 GM 时行为完全不变）。
   const ov = (p as { statOverride?: { maxHp?: number; maxMp?: number } }).statOverride;
-  const maxHp = Number(ov?.maxHp) > 0 ? Number(ov?.maxHp) : s.maxHp + equipHpOf(p);
+  // 20T：强化（逐级 + 全身阶）与名望都计入血上限；statOverride（回放 GM setstat）仍然钉死总值。
+  const use = Number((p as { equipUse?: number }).equipUse);
+  const sb = strenAllBonus(p.strengLvs, use === 2 || use === 3 ? [use] : [2, 3]);
+  const rawHp = s.maxHp + equipHpOf(p) + sb.hp + sb.naiLi * 5;
+  const maxHp = Number(ov?.maxHp) > 0 ? Number(ov?.maxHp) : rawHp + fameHpOf(p, rawHp) + talentHpOf(p, rawHp);
   const maxMp = Number(ov?.maxMp) > 0 ? Number(ov?.maxMp) : s.maxMp;
-  return { leveled, gained, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp, maxMp };
+  return { leveled, gained, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp, maxMp, fame: fameAttrOf(p), talent: talentBonusOf(p),
+    atMaxLv: p.lv >= capLv, spiritExp: Math.max(0, Math.trunc(Number((p as { spiritExp?: number }).spiritExp) || 0)) };
 }
 
 /** 升级后把新的血蓝上限同步进 ctx **与存档**（所有升级路径必须走这里）。
@@ -205,15 +261,44 @@ export function attrsOf(r: ExpResult, extra: { hp?: number; mp?: number; money?:
     // 直接格式化，缺这个 key 就是 undefined → NaN（角色面板「装备: NaN」的真凶）
     { key: 3016, value: String(extra.equipLv ?? 0) },
   ];
+  // 21B：满级经验条。客户端 lv>=60 时不看 net_exp，改看 net_spiritExp(20053)/ConstantData.spiritMaxExp
+  // （client-hot/MainBottom.ts:3650）。**只在满级下发**：否则 lv<60 的角色也会被切成蓝条（同一行 `i||` 的短路口）。
+  if (r.atMaxLv) a.push({ key: 20053, value: String(r.spiritExp ?? 0) } as never);
   if (r.leveled) {
     // 升级回满血蓝，否则血条上限涨了但当前值没动，HUD 会显示 100/120 这种
     a.push({ key: 24, value: String(r.maxHp) } as never); // net_currHp
     a.push({ key: 25, value: String(r.maxMp) } as never); // net_currMp
   }
-  // 装备强化的加成：net_attackStren(16) / net_magicStren(17)
+  // 20T：名望属性（耐力/命中/闪躲）。名望为 0 时不新增键 ⇒ 旧档/回放帧逐字不变。
+  const fam = r.fame;
+  const tb = r.talent;
+  const tbOn = talentBonusActive(tb);
+  if (fam && fameActive(fam)) {
+    a.push({ key: 5, value: String(199 + fam.naiLi) } as never);        // net_naiLi
+    a.push({ key: 13, value: String(fam.mingZhong / 100) } as never);   // net_mingZhong
+    a.push({ key: 14, value: String(fam.shanDuo / 100) } as never);     // net_shanDuo
+  }
+  if (tbOn && tb) {
+    if (tb.mingZhongRate) a.push({ key: 13, value: String((fam && fameActive(fam) ? fam.mingZhong / 100 : 0) + tb.mingZhongRate) } as never);
+    if (tb.shanDuoRate) a.push({ key: 14, value: String((fam && fameActive(fam) ? fam.shanDuo / 100 : 0) + tb.shanDuoRate) } as never);
+  }
+  if (tbOn && tb) {
+    if (tb.geDangRate) a.push({ key: 4, value: String(tb.geDangRate) } as never);
+    if (tb.baoJiRate) a.push({ key: 9, value: String(tb.baoJiRate) } as never);
+    if (tb.zhaoJiaRate) a.push({ key: 10, value: String(tb.zhaoJiaRate) } as never);
+    if (tb.jingZhunRate) a.push({ key: 11, value: String(tb.jingZhunRate) } as never);
+    if (tb.jiSuRate) a.push({ key: 12, value: String(tb.jiSuRate) } as never);
+    if (tb.renXingRate) a.push({ key: 20, value: String(tb.renXingRate) } as never);
+  }
+  // 装备强化的加成：net_attackStren(16) / net_magicStren(17)（名望+天赋攻击强度并入同一键）
   if (extra.stren) {
-    a.push({ key: 16, value: String(extra.stren.atk) } as never);
-    a.push({ key: 17, value: String(extra.stren.mag) } as never);
+    const fAtk = fam && fameActive(fam) ? fam.attackStren : 0;
+    const fMag = fam && fameActive(fam) ? fam.magicStren : 0;
+    a.push({ key: 16, value: String(extra.stren.atk + fAtk + (tb?.attackStren ?? 0)) } as never);
+    a.push({ key: 17, value: String(extra.stren.mag + fMag + (tb?.magicStren ?? 0)) } as never);
+  } else if (tbOn && tb) {
+    if (tb.attackStren) a.push({ key: 16, value: String(tb.attackStren) } as never);
+    if (tb.magicStren) a.push({ key: 17, value: String(tb.magicStren) } as never);
   }
   // 其它子系统的加成
   if (extra.extraAttrs) for (const kv of extra.extraAttrs) a.push({ key: kv.key, value: kv.value } as never);

@@ -772,6 +772,7 @@ export interface SjJoin {
   players: unknown[];
   mapId: string;
   mapBossId: string;
+  ticketUsed?: [string, number];
 }
 
 /**
@@ -785,6 +786,14 @@ export function sjJoin(p: PlayerRecord): SjJoin {
   const fail: SjJoin = { ok: false, reason: '', hurt: 0, awards: [], players: [], mapId: row.mapId, mapBossId: row.mapBossId };
   if (ph.state !== 2) return { ...fail, reason: 'closed' };
   if (Number(s.tbcKills ?? 0) >= row.joinMaxNum) return { ...fail, reason: 'limit' };
+  let ticketUsed: [string, number] | undefined;
+  if (row.tickets.length) {
+    const countOf = (tid: string) => (p.items ?? []).reduce((n, it) => n + (it.tempId === tid ? Number(it.count ?? 0) : 0), 0);
+    // TBCWorldBossDlg.ts 使用 { checkMoreItem: t }，I0020135 / I0020137 任一满足即可入场
+    const hit = row.tickets.find(([tid, cnt]) => countOf(tid) >= cnt);
+    if (!hit) return { ...fail, reason: 'no-ticket' };
+    ticketUsed = hit;
+  }
   const st = sjState();
   const hurt = rollHurt(p, row.mapBossId, 1, Number(s.tbcHurt ?? 0), st.hpMax);
   s.tbcKills = Number(s.tbcKills ?? 0) + 1;
@@ -800,6 +809,7 @@ export function sjJoin(p: PlayerRecord): SjJoin {
     players: [viewPlayerOf(p), ...mates],
     mapId: row.mapId,
     mapBossId: row.mapBossId,
+    ticketUsed,
   };
 }
 

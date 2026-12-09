@@ -105,6 +105,12 @@ export interface ServerDeps {
   hjViewPlayer(p: PlayerRecord): unknown;
   /** 同一场景的在线连接（含自己）；用于场景内广播，调用方自己判 c !== ctx。 */
   scenePeersOf(ctx: Ctx): Ctx[];
+  /**
+   * 21G：C2S_111 召唤技能落地（术士 100005/6/7/17/18）。
+   * 模块只把 realId 转过来，实体/帧/计时全部留在 index.ts（覆盖率门禁只认 index.ts 的字面量 ctx.send）。
+   * 非召唤技能由实现侧直接返回，调用方无需判表。
+   */
+  onSummonCast(ctx: Ctx, realId: string): void;
   // ── Batch 3A / bag_equip 起用：背包维度、外观/掉落/任务扇出、宝石事务回滚 ─────────
   /** 战斗 buff 推送（tId/wireMs 来自技能表）。 */
   pushBuff(ctx: Ctx, tId: string, wireMs: number, skillId?: string, skillUUID?: string, timerMs?: number): void;

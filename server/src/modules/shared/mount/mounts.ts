@@ -44,9 +44,11 @@ export function loadMounts(): Map<string, MountDef> {
     if (!id) continue;
     const keys = (r[3] ?? '').split(';').filter(Boolean);
     const vals = (r[4] ?? '').split(';').filter(Boolean);
-    // 列序尾段：25 speedBonus 26 isRide 27 sectionRes 28 term（表头 28 列，term 实际落在 27）
-    const repRaw = (r[20] ?? '').split(',').filter(Boolean);
-    const termRaw = Number(r[27]);
+    // 20T：表头实测 29 列（0..28）：21 zuoQiRepGet 22 speedBonus? 25 speedBonus 26 isRide 27 sectionRes 28 term。
+    // 旧实现按「28 列、term 落 27」取值整体右移一位 ⇒ repGet 恒空、isRide 读到 speedBonus(0.5) 恒不等于 1、
+    // term 读到资源串变 NaN（scan-b 实测：686 永远 not-rideable，体验坐骑 30 天期限失效）。
+    const repRaw = (r[21] ?? '').split(',').filter(Boolean);
+    const termRaw = Number(r[28]);
     map.set(id, {
       id,
       tempId: r[1] ?? '',
@@ -61,8 +63,8 @@ export function loadMounts(): Map<string, MountDef> {
       acquireType: Number(r[12]) || 0,
       acquireDesc: r[13] ?? '',
       attrs: keys.map((k, i) => ({ key: k, value: vals[i] ?? '0' })),
-      isRide: Number(r[25]) || 0,
-      term: Number.isFinite(termRaw) && String(r[27] ?? '') !== '' ? termRaw : -1,
+      isRide: Number(r[26]) || 0,
+      term: Number.isFinite(termRaw) && String(r[28] ?? '') !== '' ? termRaw : -1,
       repGet: repRaw.length >= 2 ? { tempId: repRaw[0], count: Number(repRaw[1]) || 0 } : null,
     });
   }

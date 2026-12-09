@@ -7,19 +7,23 @@
 | 项 | 值 | 更新于 |
 |---|---|---|
 | HEAD | 见 `git log --oneline -1`（本文件随同一次 commit 更新） | r376 Batch 19J（19J 的 commit 号即 r376，19I 占用 r375） |
-| 登录入口 | **一个通用包、各自注册 + WS 验票**（Batch 16B）：`loginTest` 就地拼「账号+密码+登录/注册」，HTTP `POST /api/account/register|login` 成功发**一次性登录票据**（32B 随机 / 5 分钟 / 绑 accId / 只存内存），客户端写回隐藏 `txtPar` 随 `C2S_1` 带上；服务端对**已设密**账号强制验票（无票/错票/过期/复用/他人票 → `-4` + 关连接），C2S_35 重连 24h 窗口；`ALLOW_TICKETLESS_LOGIN=1` 仅隔离实例，线上 compose 显式 0。密码仍只存 scrypt 哈希。**Batch 16C 真机修好界面**（16A 的坐标没在真机验过：克隆节点被 cc.Widget 下一帧弹回原位 ⇒ 两按钮重叠成「注册」、密码框压在账号框上；占位文字走错了节点 ⇒ 显示 i18n 键 `UIFANYI000005`）。现界面 = 账号框 / 密码框（●掩码）/ 登录·注册并排 / 红字错误，开发服列表整块隐藏。详见 `docs/login-account.md` §1.2、§2.3 | r360 Batch 16C |
-| 主循环可玩 | **14/14**（`npm run loops`，L1–L14 端到端场景全通）。r369 Batch 18U：L12 每环先按 `TaskData.docmd` 发 C2S_13 走到任务寻路点，再断言「屏内可见目标怪 ≥3」（旧写法在出生点原地打，掩盖了「按指引走过去看不到怪」）；日志 `/workspace/.tmp/b18u/loops-all`（L12 仍核 `62·lv+114`、技能按 `SkillData.roleLv` 解锁、任务装备带随机词条）。**r370–r373 Batch 19E 复跑 14/14**（日志 `/workspace/.tmp/19e/loops`） | r373 Batch 19E |
+| 登录入口 | **Batch 20K：登录页记住账号密码** —— 登录成功后写进 `cc.sys.localStorage`（与官服 `lastAccount` 同一个存储），勾选框「[x] 记住密码」**默认勾上**，重开 App 自动回填、**点「登录」即进**；取消勾选立刻清掉本地那条密码。改的是 APK 内 `assets/update_res/assets/script/index.js`（1B 包把热更通道写死关闭 ⇒ 改它必须重打包），服务端零改动、票据仍一次性。详见 `docs/login-account.md` §1.2.3、§11。**一个通用包、各自注册 + WS 验票**（Batch 16B）：`loginTest` 就地拼「账号+密码+登录/注册」，HTTP `POST /api/account/register|login` 成功发**一次性登录票据**（32B 随机 / 5 分钟 / 绑 accId / 只存内存），客户端写回隐藏 `txtPar` 随 `C2S_1` 带上；服务端对**已设密**账号强制验票（无票/错票/过期/复用/他人票 → `-4` + 关连接），C2S_35 重连 24h 窗口；`ALLOW_TICKETLESS_LOGIN=1` 仅隔离实例，线上 compose 显式 0。密码仍只存 scrypt 哈希。**Batch 16C 真机修好界面**（16A 的坐标没在真机验过：克隆节点被 cc.Widget 下一帧弹回原位 ⇒ 两按钮重叠成「注册」、密码框压在账号框上；占位文字走错了节点 ⇒ 显示 i18n 键 `UIFANYI000005`）。现界面 = 账号框 / 密码框（●掩码）/ 登录·注册并排 / 红字错误，开发服列表整块隐藏。详见 `docs/login-account.md` §1.2、§2.3 | r385 Batch 20K |
+| 主循环可玩 | **r390 Batch 20I 复跑 14/14**（`npm run loops`，日志 `/workspace/.tmp/20i/data/loops2.log`；L10 断言已按 20I 的 uptList 位移帧改读法，实证帧 `uptList=[{4#490→2#0}] operate=0`）。**14/14**（`npm run loops`，L1–L14 端到端场景全通）。r369 Batch 18U：L12 每环先按 `TaskData.docmd` 发 C2S_13 走到任务寻路点，再断言「屏内可见目标怪 ≥3」（旧写法在出生点原地打，掩盖了「按指引走过去看不到怪」）；日志 `/workspace/.tmp/b18u/loops-all`（L12 仍核 `62·lv+114`、技能按 `SkillData.roleLv` 解锁、任务装备带随机词条）。**r370–r373 Batch 19E 复跑 14/14**（日志 `/workspace/.tmp/19e/loops`） | r373 Batch 19E |
 | 本地服 `index.ts` 行数 | **3,534**（r369 Batch 18U：任务簇接线 + 判据收紧 +62 行；r344 Batch 9G 起纯类型/窄接口拆分不动行数）；`core/proto-adapter.ts` **86** 行；`core/deps.ts` 136 行 / **46** 字段；新增 `core/combat-consts.ts` 55 行、`core/spawn-official.ts` 36 行、`core/spawn-pack.ts`（18A）、**`core/quest-spawn.ts` 139 行（18U）**、`modules/shared/fuben/copyview.ts` 86 行；`modules/shared/auth/loginbatch.ts` 439 行 | r369 Batch 18U |
 | 模块化进度 | **14 / 14 模块已搬（1095 / 1095 handler，100%；13A 新增 30 个 1.0.486 号）**；`index.ts` 旧 handlers 表已删除，全量走 router；r331–r335 全部入口目录化：**14/14 模块 = `modules/<名>/index.ts`**（r332 `activity/ recharge_gift/`，r334 `social/ skill_talent/ shop/ guild/ fuben_room/`，r335 `bag_equip/ blacksmith/ misc/ task/ combat_scene/ gm/ auth/`）；r336 根目录归位：新增 `core/`（15 个基础设施）+ `shared/`（+24）+ 各域目录（+41），**根目录 `.ts` 82 → 2**；r337 `shared/` 按主题拆 **13** 个子目录（r344 新增 `auth/` → **14**），**`shared/` 根 `.ts` 52 → 0** | r337 Batch 6G |
 | 源码布局 | `modules/<域>/index.ts` + 同域逻辑文件：`guild/`（+zhantuan）、`fuben_room/`、`tbc/`、`arena/`、`hex/`、`tuoguan/`、`activity/`（+signin/qiriqiandao/platformactivities/haiwaiactive/halfyear…）、`recharge_gift/`（+timegift/zhanling/newyearactivity）、`shop/`（+hecheng/leichong/auction…）、`social/`、`skill_talent/`（+partner/yongbing/jobskin/skillcd…）、`bag_equip/`（+fuwen/waiguan/huanhua/qshuanhua）、`blacksmith/`（+forge/decompose/upgrade/huozhan）、`gm/`（+starup）、`misc/`（+herojiyuan）、`shared/`（r337 起按主题分 13 个子目录、r344 新增 `auth/` → **14**、子目录内无 `index.ts`：`activity/`22 `recharge/`5 `combat/`4 `task/`4 `misc/`4 `equip/`3 `room/`2 `mount/`2 `fuben/`2 `guild/`1 `social/`1 `shop/`1 `partner/`1 `auth/`1）；`core/`（r336 新增：attrs/deps/router/types + proto/store/items/maps/monsters/drops/equiprandom/progress/bagslot/scene/multiplayer/playerview/frame/resproxy/savefix）；`server/src` 根 `.ts` **1**（仅 `index.ts`，r348 Batch 11B 删掉孤儿 `teamfbactivity.ts`；r336 前 82、r334 前 124、r332 前 149、r331 前 165、r330 前 193） | r336 Batch 6E |
 | 覆盖率 | C2S 1002/1007（99.5%）、S2C 822/846（97.2%），**handlers 1095 / sends 1228**（r351 `check-coverage-hot` 实测）。协议表已升官方 **1.0.486**：C2S 727→748 / S2C 1064→1099（+21/+35，0 删除 0 改号），`TABLE_SIZE` 断言 748/1099。口径：分母 1007/846 由 `client-hot/`（仍是 1.0.482 源码）的引用决定，不随表升级变化；新号要达到「可达」需另批把 client-hot 升 1.0.486 | r351 Batch 13A |
-| 全量验收 | **189/189** `ACCEPTANCE_ALL_GREEN`（r369 Batch 18U 隔离对 9100/19100 串行实跑，日志 `/workspace/.tmp/b18u/acc2`；r362 Batch 18B 干净 worktree `/workspace/.tmp/b18b/acc3` 同为 189/189）。**r374 Batch 19J 复跑 189/189**（日志 `/workspace/.tmp/19j/acc/run3`；本轮修 `tools/check-coop-fuben.mjs` 两处弱断言 ——「任意 S2C_17 就算重生」与「318 必须 items 非空」，后者把团本**每日一次**奖励的第二次通关误判成结算没发到） | r374 Batch 19J |
-| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（r369 Batch 18U，日志 `/workspace/.tmp/b18u/replay`，s1/1948/relogin/1902 全绿；m1003/m1005 官方实例点位本批零改动）。**r374 Batch 19J 复跑 4/4**（日志 `/workspace/.tmp/19j/replay`）。**r378 Batch 19P 复跑 4/4**（日志 `/workspace/.tmp/19p/replay`，s1 75s / 1948 77s / relogin 85s / 1902 111s） | r378 Batch 19P |
-| 单元测试 | `npm test`（Node 24 内置 `node:test`）**1881 条 / 0 失败**（HEAD d33cf7c + 本批单独复跑：pass 1858 + skip 23，skip 全因干净树缺 `server/data`；r369 Batch 18U 新增 `b18u-quest-cluster.test.mjs` 8 条；r370–r373 Batch 19E 新增 4 个文件 16 条；r374 Batch 19J 新增 `b19j-playertick-scene.test.mjs` 5 条；**r378 Batch 19P 新增 `b19p-strength-verlist.test.mjs` 18 条**，含 4 条「旧载荷必红」反证与 6 条**跑客户端真实 JS**（从 `client-hot/RoleQiangHuaView.ts`/`PlayerData.ts` 按函数名花括号配平抽函数体，非手抄；`client-hot/` 是 gitignore 目录，缺则 skip）；**r380 Batch 19K 新增 `b19k-cangpin.test.mjs` 12 条**（藏品入包补推 S2C_84 与 81/82/83 真实错误码，含 2 条「退回旧代码必红」反证；r380 实测 `npm test` **1914/1914**），30 个 `test/unit/*.test.mjs` + **32** 个 `test/behavior/*.test.mjs` + 1 个 `test/smoke/*.test.mjs`；CI 同款 | r380 Batch 19K |
+| 全量验收 | **r390 Batch 20I：并行分片 186/189 + 3 红全部环境/口径**（干净 worktree `e8419c8` + 仅本批 14 文件，避开同容器并行批次 WIP；`SHARDS=4` 改用 9600/19600 段，日志 `/workspace/.tmp/20i/wt-par`）：`tuoguan_e2e` 固定端口 9331 被并行 agent 占用（`EADDRINUSE`）→ 单跑 **31/31 PASS**；`s3_items_e2e` 探针仍按 addList 读装备帧 → 本批已改探针，复跑 **37/0 PASS**；`delivery` 因 worktree 缺未入库的 delivery 基线产物（同探针在主树 09:44 串行跑 **OK 0s**）。**189/189** `ACCEPTANCE_ALL_GREEN`（r369 Batch 18U 隔离对 9100/19100 串行实跑，日志 `/workspace/.tmp/b18u/acc2`；r362 Batch 18B 干净 worktree `/workspace/.tmp/b18b/acc3` 同为 189/189）。**r374 Batch 19J 复跑 189/189**（日志 `/workspace/.tmp/19j/acc/run3`；本轮修 `tools/check-coop-fuben.mjs` 两处弱断言 ——「任意 S2C_17 就算重生」与「318 必须 items 非空」，后者把团本**每日一次**奖励的第二次通关误判成结算没发到） | r374 Batch 19J |
+| 消耗/扣费（20R） | **r393 Batch 20R：强化 53/54 与装备升级 63 的消耗口径对齐客户端查表** —— ① 53/54 改按 `ConfigManager.getCostByLv(type,Lv,verNum)` 取表取行（type=2 装备 600 级 / type=3 英雄 300 级 / verNum=1 是 TBC 线，材料 `I0020013`）；② 成功后回推 `S2C_10` uptList，强化面板的「黑铁残片 拥有」才会变（改前只发空帧 ⇒ 真机口径「不消耗」）；③ 63 补齐精气石 `I0030030`/`spiritItemV1`、`otherPlace` ×2、`maxUpgradeJieji` 卡顶、非默认版本线按「阶+99」行取价；④ `EquipsData` 表头 `trim()`（末列 `verNum\r` 被读成 0）。单测 `test/behavior/b20r-strengthen-cost.test.mjs` 20 条（改前 9 红改后全绿）+ 门禁 `tools/check-b20r-deduct.mjs` 34 项已进 `gate:static`；隔离服 53×16 = 黑铁残片 −48 / 绑金 −256 与表逐值相等。全表清单与 40+ 处未修项见 `/workspace/.tmp/20R/report.md` 另修 **1638 公会长队 Buff 扣料缺 `world.save()`**（全仓 83 条扣费 handler 里唯一一条，白得一级 Buff）与 **553 银行解锁改「两笔先校验再扣」**（改前先扣绑钻、契约不足则 return 不回滚）；单测 `test/behavior/b20r-deduct-save.test.mjs` 3 条（改前 2 红）已随 `a26aa6e` 入库。 | r393 Batch 20R |
+| 官服四样本回放 | **r390 Batch 20I 复跑 4/4** `OFFICIAL_REPLAY_ALL_GREEN pass=4 fail=0`（干净 worktree，`REPLAY_PORT=9599 REPLAY_LOG_DIR=/workspace/.tmp/20i/replay` 避开并行 agent 的固定 profile 端口与 `/workspace/.tmp/replay-gate-*`；s1 75s / 1948 77s / relogin 85s / 1902 111s）。**4/4** `OFFICIAL_REPLAY_ALL_GREEN`（r369 Batch 18U，日志 `/workspace/.tmp/b18u/replay`，s1/1948/relogin/1902 全绿；m1003/m1005 官方实例点位本批零改动）。**r374 Batch 19J 复跑 4/4**（日志 `/workspace/.tmp/19j/replay`）。**r378 Batch 19P 复跑 4/4**（日志 `/workspace/.tmp/19p/replay`，s1 75s / 1948 77s / relogin 85s / 1902 111s） | r378 Batch 19P |
+| 单元测试 | **r390 Batch 20I：1985 条 / 0 失败 / 0 skip**（日志 `/workspace/.tmp/20i/data/npm-test.log`；本批新增 `b20i-uplist-frame.test.mjs` 8 条 —— 含用 `index.ts` 真实 `bagItemInfoOf` 把官服 seq4867 重建成 **389B 逐字节相同**帧、以及「旧 add+del 形状必须被判据拒绝」反证；`b20i-client-uplist.test.mjs` 4 条 —— 抽 client-hot 真实 `changeItemInfo`/`onItemChange`/`onEquipTabEvent`/`updateEquipCell`/`ItemCell.init`+`setIcon` 喂新旧帧）。`npm test`（Node 24 内置 `node:test`）**1881 条 / 0 失败**（HEAD d33cf7c + 本批单独复跑：pass 1858 + skip 23，skip 全因干净树缺 `server/data`；r369 Batch 18U 新增 `b18u-quest-cluster.test.mjs` 8 条；r370–r373 Batch 19E 新增 4 个文件 16 条；r374 Batch 19J 新增 `b19j-playertick-scene.test.mjs` 5 条；**r378 Batch 19P 新增 `b19p-strength-verlist.test.mjs` 18 条**，含 4 条「旧载荷必红」反证与 6 条**跑客户端真实 JS**（从 `client-hot/RoleQiangHuaView.ts`/`PlayerData.ts` 按函数名花括号配平抽函数体，非手抄；`client-hot/` 是 gitignore 目录，缺则 skip）；**r380 Batch 19K 新增 `b19k-cangpin.test.mjs` 12 条**（藏品入包补推 S2C_84 与 81/82/83 真实错误码，含 2 条「退回旧代码必红」反证；r380 实测 `npm test` **1914/1914**），30 个 `test/unit/*.test.mjs` + **32** 个 `test/behavior/*.test.mjs` + 1 个 `test/smoke/*.test.mjs`；CI 同款 | r380 Batch 19K |
 | 未实现唯一号 | 25（其中硬阻塞 20，C 类无行为 5） | r323 基线 |
 | P5 进展 | **P5-1 / P5-2 G1 / P5-3 / P5-4 / P5-5 / P5-6(S7) / S8 已完成**：9F S5 副本房间 18 + S6 战斗场景 16（deps 80→46）；9G **S7 域接口纯类型拆分 5 组**（§22.13）+ 漏引用静态门禁；9H **S8 窄接口 4 组**（14 个模块入口全部改为本地 `Pick<ServerDeps,…>`，`deps: ServerDeps` 残留 0，编译产物 227/227 逐字节一致，§22.14）。**P5-4 全部收官**；P5-2 的 G2（handler 体内 394 处）/ G3–G5 待用户裁定 | r344 Batch 9H |
 | 写盘采样 | `STORE_STATS=1` 并行验收 **189/189**（`/workspace/.tmp/b9c/acc-stats`）：save 575 / flush 215（1.82 /s、0.68 /s），平均 **248,221 B/次**，flush 加权平均 **18.91 ms** / p95 最高 56.49 ms / max **102.42 ms**；fail=0 | r343 Batch 9C |
 | 5 人可玩性体检 | **130 项：125 ok / 3 partial / 0 broken / 2 frozen**（r358 Batch 15C 全量复跑；修复 631 榜分与 PvP 积分脱钩 1 项，余 3 项 = 队长转移/被挑战方通知（客户端无入口限制）+ 同分裁决（无样本），见 `docs/mp5-playability.md` §7；产物 `/workspace/.tmp/b15c/mp5final/`）。2 frozen = 玩家间交易 / 玩家寄信（1.0.486 客户端无 UI/协议入口，用户裁定严格登记冻结，plan §22.18，单列不计 broken）。脚本 `tools/mp5/`（`MP5_TMP` 可指定产物目录），报告 `docs/mp5-playability.md`，本批产物 `/workspace/.tmp/b13b/mp5/`。189 项里真多人交互仅 **36** 项（最多 2 个登录号） | r352 Batch 13B |
+
+| 玩家召唤物（21G） | **r400 Batch 21G：术士召唤从 0 到可玩** —— 客户端通道 = S2C_46 `AroundMonster`（`client-hot/MapManager.ts:1 @10803 addEyePets` 按 `ZhaoHuanWuData` 建 THING_FOLLOWER，未知 tId **整帧 return**；`ThingFollower.ts:1` 零 AI ⇒ 跟随/出手全服务端驱动），服务端此前无任何实现（非回归）；官服 6 份抓包 `msgId:46`/`belongTo` 均 0，形状 inferred。实现：`modules/combat_scene/summon.ts`（5 技能→模板 `model+等级`，属性取表）+ `index.ts` `summonOnCast/summonTick`（46 刷出→13 跟随/19 瞬移→111 出手真实扣血→46 death+21 到期/死亡；同类互斥替换；换图/下线/主人死亡清场），C2S_111 先 `deps.onSummonCast` 再回 111（出场动作依赖顺序）。邪犬/暴君 `ZhaoHuanWuData` 与 `MonsterData` 均无行，借 `ss_emws`（本地设计值·非官方还原）。隔离服 9355 原始帧实测：46(ss_emws60/5010)/111(51006001 hurt=376 杀怪)/13 跟随/21 替换/15s 到期 21 全通（`/workspace/.tmp/21g/probe-frames.json`）。静态门禁 `tools/check-21g-summon.mjs`；单测 `test/behavior/b21g-summon.test.mjs` 5 条（改前 1 红） | r400 Batch 21G |
+| S2C_10 位移帧口径 | **r390 Batch 20I**：同一件物品换位置一律发官服同形 `uptList`（`addList`/`delList` 空、`operate=0`、条目 25 键不带 `createTime`）——已改 5 条路径：C2S_52 穿/替换装备（**官服实证** 1902 seq4867，`uptList=[4#23→3#0, 3#0→4#23]` 真互换，重编码 **389B 逐字节相同**）、C2S_51 脱装备、C2S_57 背包互换、C2S_551 银行存取（`bag_equip/bank.ts:moveFrame`）、C2S_555 银行页清空；后四条无官服样本 = inferred。共享入口 `server/src/core/itemframe.ts`（`uptEntry`/`uptFrame`）。不属位移、保持原样：帮派仓库存取 268、分解/合成/商店/任务的 del+upt（消耗与数量更新）、`pushItemStock`/`springPushBag0Spend`（curr==tar 原地更新） | r390 Batch 20I |
 
 ## 1.1 P7 待修清单（13E 竞技场 8 项已逐项判定）
 
@@ -160,7 +164,7 @@
 | 技能运行时改造 114-122 | 无改造道具/效果表/玩家改造记录 | GitHub #5 |
 | i18n 弹窗 1795 / 客服码 779 | 用户明确不做 / 无触发源 | GitHub #8、#10 |
 | 团本许愿 724/725 | 配置表 0 数据行 | GitHub #9 邻居项（`docs/p2-fuben.md`） |
-| 客户端天赋树空白 | 服务端已下发 `S2C_4.vTalents` + 20013 生效；`VocationTalentData` 缺 `profession==vocation && lv==1` 根行 ⇒ **服务端改不动** | `docs/r322-plan.md §10.2` |
+| 客户端天赋详情弹窗占位字 | 天赋树已正常显示且 `190/191/192` 生效（`VocationTalentData` 10 职业均含 `lv==1` 根行；20V 已将天赋属性/技能强化接入 `combatStats`/战斗伤害/CD）；仅详情弹窗「天赋名称/条件/描述」属客户端预制体占位 ⇒ **不动客户端，服务端已闭环** | `docs/r322-plan.md §10.2`、20T/20V |
 | 集合石 303「查看」 | 无法构造可点「查看」的房间（列表只显示满足条件的房间）⇒ **未复测**，不等于已修 | `docs/r322-plan.md:197` |
 | `1833` 重复 handler | ✅ 已处理（`ed07da3`）：死代码删除、生效项搬入 `modules/fuben_room.ts`，router 只注册一份 | `docs/refactor-modules-plan.md` §13.2 |
 | `index.ts` 收官边界 | 公共辅助函数、tick 循环、HTTP/WS 启动骨架**不再拆**（用户裁定收官范围） | r329 Batch 4B |
@@ -332,6 +336,24 @@ REPLAY_LOG_DIR=/workspace/.tmp/replay bash tools/run-official-replay-all.sh
 **APK**：两个通用包重打到 `/workspace/.tmp/b16c/apk/`：lan `02e2759aa9a351e4b32d5d66734c70fa`、public `189b27ef09467a9ce89f5e7a16194b85`（a+rX + MD5.txt）。服务端无改动，未重新部署。
 
 **线上副作用**：真机注册写进线上 world.json 一个空号 `b16c01`（无角色）；为避免停服打断用户实测**未清理**，需要时按 16B 的 `live-clean.sh` 口径删。
+
+## 20K Batch（r385）小记：登录页记住账号密码（默认勾上、重开自动回填）
+
+**需求（用户 2026-12-08 09:30）**：登录界面要自动保存账号密码，以后点「登录」就行。
+
+**先答「要不要重装」（分层结论）**：16A/16C 的登录界面补丁打在 **APK 内**的 `assets/update_res/assets/script/index.js`（`tools/release/build-apk-1b.py:89` 取 bundle、`:107-123` 注入 Patch L、`:177` 把 update_res 整树塞进 APK）。1B 自包含包把热更入口写死：`build-apk-1b.py:33-37` 用 `var hotUpdateSearchPaths = null;` 顶掉 `localStorage[HotUpdateSearchPaths]`，`jsb.fileUtils.setSearchPaths(["@assets/update_res/", …])` 无条件生效；全库唯一写热更路径的 `client-hot/HotUpdate.ts:1` `finishUpdate()` 只在热更页跑，而 Patch H（`build-apk-1b.py:41,100`）让 `isLocalTest()` 直接进 `main`；`/remote_data`、`/remote_res` 只代理资源（`server/src/core/resproxy.ts:46-47`），没有任何「取 JS 再执行」的通道 ⇒ **只能重打 APK**。详见 `docs/login-account.md` §11。
+
+**实现**（`tools/realdevice/patch-login-ui.py`）：存储走 `cc.sys.localStorage`——官服 `LoginTest.onLoad` 就是 `h.localStorage.getItem("lastAccount")`（`h=t.sys`，bundle 的 `setters` 表可证），本批沿用同一存储而非另造一套。键：`ht20kPw.<accId>` / `ht20kLast` / `ht20kRem`（缺省=勾上）。写盘只在 HTTP `login|register` 返回 `ok:true` 之后（`__htSavePw`），失败不写；回填放在 `onLoad` 的下一帧（`scheduleOnce` → `__htRestorePw`），因为官服 `onLoad` 末尾才把 `lastAccount` 写进 `txtAccount`，早于它会被覆盖。勾选控件 = 克隆 `btnLogin`（清 `clickEvents`）成 300×44 的「[x] 记住密码」，点一下切 `[ ]` 并变灰；方框用 ASCII 是刻意避开字体缺字形。错误行从 `ay-162` 挪到 `ay+60`（720×1280 上原位置会被挤出屏幕）。**服务端零改动**（`modules/auth`、`core/accounts.ts`、`accountapi.ts` 一行没动，票据仍 32B 随机 / 5 分钟 / 一次性 / 绑 accId）。
+
+**探针**：`test/unit/login-ui.test.mjs` 16 条（16C 的 11 条 + 20K 新增 5 条：写盘 / 重开回填 / ht20kLast 兜底 / 取消勾选清盘 / 无 localStorage 退化；并改 1 条 16C 守卫的锚点，因为下一帧回调里多了 `__htRestorePw`）。**坏样本必红**做了两次反证：抽掉 `__htSavePw` ⇒ 4 红、抽掉下一帧 `__htRestorePw` ⇒ 3 红，复原后 md5 与改前一致（`/workspace/.tmp/20k/negative/`）。
+
+**真机（192.168.1.223:5555，720×1280）**：LAN 包冷启动 → 输密码注册 `wz210929` ⇒ `pw saved acc=wz210929 len=9`；**冷启动 ⇒ `pw restored acc=wz210929 len=9`，画面上密码框自动回填成 9 个 ●**；**只点一次「登录」（不打字）⇒ `ticket ready len=64` → `login ok acc=wz210929`**；取消勾选 ⇒ `remember=off` 且下次冷启动 `pw none`。截图 `/workspace/.tmp/20k/device/{20,21,22,24,25,26,27,28}-*.png`，logcat `/workspace/.tmp/20k/device/log3-*.txt`。隔离服原始帧里 C2S_1 的 field2 是 64 字符票据、落 traffic 即被打成 64 个 `*`（`/workspace/.tmp/20k/dev/rev-traffic.jsonl`）。
+
+**APK**：两个通用包重打到 `/workspace/.tmp/20k/apk/`：lan `b9cdd79687ec0089f94cdefada2286a3`、public `670a98615c45c37fd930960db80efcff`（a+rX + MD5.txt）。与 16C 包逐条目比对**只有 5 个条目变**（`index.js` +2561B、`project.manifest`、三个签名条目），`main.js` 与其余 3580 条逐字节相同。未替换 NAS 下载目录、未对外发。
+
+**门禁**：`gate:static` 绿；`npm test` **1978/1978**；`loops` **14/14**；`replay` **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（s1 76s / 1948 76s / relogin 86s / 1902 111s，日志 `/workspace/.tmp/20k/replay3`）；`acceptance` 三轮均被**同容器并发批次**打断，未取得一轮全绿（#1 182/189：我的 9100 服在 09:54:29 被别的批次杀掉 ⇒ 7 项 `ECONNREFUSED`；#2 探针固定端口 `EADDRINUSE :9331` + arena 读帧假红；#3 `official_replay` 的伤害中位数抖动，同一棵树 #1 里同一探针 OK、单独复跑 `OFFICIAL_PARITY_WARN fail=0`）——**逐项证据见 `/workspace/.tmp/20k/report.md` §4.1，建议空载时段由 Muse 复跑一次收口**；本批 `git diff 34915e4..HEAD -- server/ proto/` 为空。CI run `47970236631`：**job `static gates` 红**，红在 step `Static gates`（`Unit tests` 未跑）。**根因是既有**：`a21fe4c r385 20O` 让 `gate:static` 调用 `tools/check-quest-progress-display.mjs`，但该文件（及 `tools/lib/client-tasktext.mjs`、`tasks.ts` 的 `advanceTaskCount` 导出）都没进 master ⇒ 干净 checkout 上 `MODULE_NOT_FOUND`；上一提交 `41b397d` 的 CI `47969635637` 同一步红。本批 rebase 前基线 `gate:static` **RC=0**（`/workspace/.tmp/20k/gates/gate-static.log`），改动面不含任何 `gate:static` 脚本；复现与界定见 `/workspace/.tmp/20k/report.md` §4.2。建议由 20O 补提交后 CI 即回绿。
+
+**未做 / 边界**：明文密码落设备本地（应用私有 `cc.sys.localStorage`）是本需求本身；没做设备侧混淆。未做「确认密码」第二框（16A 遗留）。没有改热更通道——真要免重装得另批做「可写目录 update_res + manifest 校验 + 回滚」。
 
 ## 18B Batch（r362）小记：新号首登不弹付费礼包 + setskill 引导恢复
 
@@ -608,3 +630,235 @@ m1003/m1005 的 9 条「far/no-point」需另立口径（不能靠 docmd 补簇�
 - **模板命名不匹配（非同根，未修）**：约 101 行 TrapData 的 id 是 `trap<基础id>00`（如 `trap2002100` 魔焰风暴），服务端 `trap+realId` 查不到 ⇒ 这些技能仍不下发 S2C_31。属 19Y 已写明的口径，不在本批范围。
 
 **未做（非同根：功能缺失，非单位问题，见 19Y 边界 1）**：雷鸣图腾 70004 / 闪电图腾 70008 / 龙卷风 90004 / 月神之怒 90020 等仍无周期伤害；`DOT_ENABLED` 仍只圈定 `60004x`。另 `trap60004001.delayTime=0` ⇒ `lefttime=0`，客户端 `ThingTrap.update` 在 `lefttime+3s` 后移除实体，恰与 3 秒 DoT 吻合（无需改）。
+
+## 9. r385 Batch 20L：副本没有小怪 + Boss 只会普攻（诊断 + 修复）
+
+**现象**：用户 2026-12-08 09:30 朋友「白菜」lv6 实玩反馈「副本没有小怪以及副本 boss 似乎只会普通攻击」。
+
+**根因（两条）**
+1. 小怪：20A `05c1b90` 把 `spawnForMap` 副本分支的 `!pts.length &&` 守卫删了（提交说明还写着「保持旧的 !pts.length」），
+   `pts = placed.map(...)` 只用 Boss 顶掉整张点名册 —— f1001 的 3 只鼠人 / f1002 的 1 只小怪被删（config-fit 基线同批删 34 行）。
+2. 技能：怪物 AI 只有普攻（`index.ts` 原 1854/1981 起，skillId 恒 `MONSTER_SKILL=23001001`），副本 Boss 没有任何技能释放点。
+
+**官方表证据**
+- 副本小怪全表在 `MonsterData.txt` 的 `Fb<resId><seq>`（英雄 `S_Fb` / 秘境 `Dmj_Fb` / 团本 `T_Fb`）：
+  `MonsterData.txt:864 Fb2001005\`魔焰虫\``、`:871 Fb2002009\`突变迅猛龙\``；`MapConfig.txt:32` f1001 resId=2001。
+- 客户端**没有**副本刷怪点/只数：`TuiJianGuaJiData.txt:35-38` 对 f1001 只有 4 个 Boss 点；`MonsterPointData`/`TuijianGuajiMonster` 全表 f 图 0 行；
+  `docs/p2-spawns.md:6` 已记「TaskData.monsterPoint 指向的表不存在 ⇒ 刷怪点由服务端定义」。⇒ 怪种=官方表，**点位/密度=本地设计值（秘境吃官方 `FubenConfig.monsterCount`）**。
+- Boss 技能在 `SkillData.txt` 24001/24002 族，技能名逐 Boss 标注：`1979:24001002 蓄力攻击扇形（怒焰老1）`、`1999:24002002（怒焰老2）`、
+  `2001:24002004（哀嚎老1）`、`2006:24002009（矿井老1）`。副本简称↔f1001..f1008 由 Boss 数（4/8/7/7/4/6/4/3）与等级序对齐。
+- 官服同形帧（唯一可用样本）：`captures/official/20261123-1902` 稀有 Xy1005102 的 24001018 —— `startSing:1`（hurt=0）→ 3.2s 后 `startSing:0`（hurt=1427/death=1）。
+
+**改法**：`core/dungeon-mobs.ts`（怪组→点位）、`core/monster-skill.ts`（24001/24002 解析+命中）、`index.ts`（副本分支改回合并且补小怪；`applyMonsterHit` 普攻/技能共用；Boss 起手/伤害帧；副本 `wildMap=false` 防 20A 官方 Boss 点把副本误判成野外图导致 Boss 排队不出手）。
+
+**隔离服实测（PORT=9361，原始帧见 `docs/20L-dungeon-mobs-boss-skills.md`）**
+| 图 | 小怪 | Boss | 技能起手 | 伤害帧 |
+|---|---|---|---|---|
+| f1001 | 7（Fb2001005..011） | 4 | 24001002 | hurt=32 |
+| f1002 | 8（Fb2002009..016） | 8 | 24002004 | hurt=345 |
+| f1003 | 14（Fb2003008..021） | 7 | 24002009 | hurt=891 |
+| fmj1001 | 30（官方 monsterCount；Dmj_Fb×7 种） | 4 | 探针玩家被 lv60 Boss 打死，未取到帧（待复测） |
+
+**门禁**：`gate:static` / `npm test` / `loops` / 验收 189 / 官服回放 4/4（数字见本批汇报）。
+## 20M Batch（r391）小记：付费入口「点击直接获取」（免支付直发）
+
+用户 2026-12-08 09:30 拍板：付费弹窗/按钮改成点击即得。诊断结论：客户端 91 个付费调用点（`client-hot` 73 + `client-js` 18）全部收敛到 `RechargeManager.sendRechargeById` → `C2S_474 Int3Str3Msg{intValue=RechargeData.id, intValue2=GiftData.id}`（`client-js/RechargeManager.ts@1762 sendRechargeMsg`），官服在这一帧之后才 `NativeManager.pay` 跳支付 SDK、等平台回调核销再推 `S2C_475` 发货。本服无支付平台 ⇒ 474 收到即结算。
+
+- 纯服务端、**0 行客户端改动、0 个新协议号**。回执帧形逐字照官服拒绝分支（`captures/traffic-1795067545722.jsonl`：`msgId=474 code=-1 hex=""`），客户端 `NetClient.ts@26916 onDealMessage` 对 `code<0 + 空载荷` 既不弹错（只有 `a.length>0` 才解 S2C_20）也不进 `cc.sys.isNative` 的 `C.pay` ⇒ 不会拉起原生支付。
+- 发货走 `GiftData.itemId`（客户端 `getGiftRewardByRechargeId` 显示的同一份），首充 type=4/38 **不直发**、只解锁槽位 0（奖励仍由 477/1611 领，避免双发）；累充 `recharge.total += rmb`；`GiftData.limit` 做永久限购、3s 同三元组幂等防连点。
+- 新帧：`475`（任意 gift 类型，旧 `apRechargeOkPush` 只认 4/38 会吞礼包族）+ `601/602`（已购行 `status=1`，客户端 `getShortTimeGift` 只收 `status==0` ⇒ 买过不再弹）+ 2131/2138/1448/1856/1705/1763 刷新。
+- 改动 4 文件：`shared/recharge/recharge.ts`（`rcFreeBuy` + `RcGiftRow.limit`）、`shared/recharge/wallet.ts`（`rcPushRechargeOkFree`）、`recharge_gift/timegift.ts`（`tgMarkBought` + `giftOf` 已购判定）、`shop/index.ts`（474 handler）。新增单测 `test/behavior/b20m-freepay.test.mjs`（9 条，含 4 条坏样本）与探针 `tools/check-b20m-freepay.mjs`（隔离服 18 项）。
+- 诚实边界：474 只校验 `gift.price == RechargeData.rmb`、不校验 goodId 同源（同价档可互换，金额等价）；背包有 99999 代金券的号仍先弹代金券确认框（客户端分支）；真机未复测（本批不部署、不重启 v01）。
+## 20N Batch（r391）小记：冒险团声望可以无限点（481/482/483 真实化 + 同服共享）
+
+**现象（用户 2026-12-08 09:30 真机 + 截图 `/workspace/.tmp/20n/user-shengwang-0930.jpg`）**：星辉城名望显示 `lv.116`、贡献度条「下一级: 2047860 / 62916」，四档贡献道具与「快捷升级」都能一直点。v01 日志（`docker logs hardtime-v01`，UTC 01:28:10–01:28:13 = CST 09:28）**C2S_481 ×116，全部 `ok=1`**；01:32 的自动备份里该角色 `dashiguan['0'] = {lv:116, domate:2047860}`。
+
+**根因（旧代码，`server/src/modules/activity/dashiguan.ts`）**：
+1. `dgDomate()` 用**玩家等级**凭空折算名望（`lv*100 + verNum*50`）——没有捐献来源，lv6 的白菜一进场就有 600。
+2. `dgUpgrade()` 不看 `type`/`ItemId`：客户端点贡献道具（`type=0`，`DaShiGuanUpLvDlg.sendBagItemMsg`）与点升级（`type=1`，`button_up`）都走同一个「升级」分支，**道具永不消耗**。
+3. 升级成功执行 `st.domate = domate + need`（**加上去**而不是扣掉）⇒ 每升一级恰好又攒够下一级，可无限点。116 次点击 = lv0→116，domate = 600 + Σneed(1..116, DaShiGuanUpLvData) = **2,047,860**（与存档逐位吻合）。
+4. 读错表：服务端用 `DaShiGuanUpLvData`，客户端 `getShengWangData` 在 tab0/1 分别读 `MaoXianShengWangData`/`HeroShengWangData`（`client-hot/DaShiGuanUpLvDlg.ts` 单行打包件 `refreshPanel/showSelect`）。两张表 **lv80 起分叉**：lv116 need 44940（DaShiGuan）vs **62916**（MaoXian，正是截图里的分母）。
+5. 台账在角色存档 `p.dashiguan`，而客户端面板底部写明「同服共享·服务器下全角色共享」；官服 482 的 `type=2` 行 `playerId` 恒空、`vocation=0`，同一玩家 `type=3`（英雄名望）lv 与 `type=2` 不同（`captures/official/20261123-1902`：self type3 lv0 / type2 lv2）⇒ 冒险团=同服共享、英雄名望=角色级，是两份进度。
+
+**修法**：
+- `dashiguan.ts` 重写：门槛一律取「**当前 lv 那一行**的 need」= 客户端 `calNeed(getShengWangData(id, lv).need)`；`type=0` 只加 `DaShiGuanItemData.contribution` 不动等级；`type=1` 达线才升、升级**扣掉** need；上限 300；失败 reason `max|need|bad`（官服无 481 样本，扣减口径标 `inferred`，客户端表为准）。
+- 冒险团声望落 **world 级** `world.embassy()`（`store.ts` 新增 `WorldFile.embassy` + `World.embassy()`，key = verNum），481 捐献/升级都读同一份 ⇒ 同服所有角色共享；角色存档 `p.dashiguan` 只保留旧档字段、**20N 起不再读写**（不清理用户数据）。
+- 英雄名望改用角色级 `p.dashiguanHero`（482 type3 行 / 483），483 支持 `playerId` 目标（`world.byId`），回包 `playerId` 回显被升级者（客户端 `dealMsg_483 → setDashiGuanLv(e, 3)` 按它找行）。
+- 482：`type=2` 行按官服形状下发 `playerId='' / vocation=0`，值取同服共享台账；`type=3` 行仍为本人角色级英雄名望。`typeLv` 的 `>=80` 保底是本地试玩设计值（官服=lv），本批**不改**、已在源码注释标注。
+- 捐献走 `consumeItems(p,[{tempId,count:1}])` + `pushItemStock`（S2C_33），非贡献道具 → `code=-1`。
+
+**证据**：
+- 官服 482（两份样本）原始 hex 与解码：`captures/official/20261123-1902/frames-decoded.jsonl:14292`、`captures/official/20261206-0015-newbie-pal/frames-decoded.jsonl:148`（type2 `playerId=""`/`vocation=0`/`typeLv=lv`；type3 按 playerId+vocation 每 id 一行）。官服样本**没有 C2S_481**（没人捐过/升过）⇒ 捐献与扣减口径为客户端+表推断。
+- 客户端：`client-hot/DaShiGuanUpLvDlg.ts`（单行）`sendBagItemMsg`（type:0/ItemId）、`onBtnClick case "button_up"`（type:1）、`showSelect/refreshPanel`（`domate / calNeed(t.need)`，t=当前 lv 行）、`getShengWangData`（tab0 MaoXian / tab1 Hero）；`client-hot/NetClient.ts` S2C_481 → `setDashiGuanLv(t,2)`；`client-hot/ChenyiManager.ts initDshiGuanData`（type2 行强写 playerId=selfId）。
+- 表：`server/data/config/MaoXianShengWangData.txt:119`（`1116` → lv116 need **62916**）、`DaShiGuanUpLvData.txt:116`（lv16 need 1400，与 MaoXian 一致；lv80 后分叉）、`DaShiGuanItemData.txt`（I0100001=1 / I0100002=2 / I0100003=5 / I0100004=10）。
+- v01 存档（只读核对，**未改动**）：`/vol2/hardtime-v01/data/world.json` 玩家 `白菜`（id `pmxdzi6g0ir`，lv6）`dashiguan={"0":{"lv":116,"domate":2047860},"1":{"lv":0,"domate":0}}`；备份序列 `world-20261208-012238.json` 还是 `{lv:0,domate:0}`、`013238.json` 已是 `{lv:116,domate:2047860}` ⇒ 116 级全部来自 09:28 那 3 秒的连点。
+
+**门禁**：
+| 项 | 结果 |
+|---|---|
+| `npm run gate:static` | **全绿（12 步，exit 0）**：STRIP_TYPES_OK 249/249 / MODULE_WIRING_OK / REFACTOR_MAP_OK handlers=1097 / NEGCODE_EMPTY 56-0 / PROTO_COMPAT_FULL_OK / PROTO_ADAPTER_OK / UNRESOLVED_SYMBOLS_OK / ANSWER_UUID_GATE_GREEN / nonnormal-spawn OK / quest-progress-display OK / signin-daily OK（`/workspace/.tmp/20n/gate-static5.log`） |
+| 专项单测 | `test/behavior/b20n-embassy.test.mjs` **6/6**；**退回 r384 旧代码 6/6 红**（`/workspace/.tmp/20n/red-on-old.log`） |
+| 探针 unit | `node tools/check-dashiguan.mjs --unit` **23/23** |
+| 隔离服 e2e | `PORT=9106 WORLD_FILE=/workspace/.tmp/20n/world.json node tools/check-dashiguan.mjs` **19/19**（捐献扣道具、升级扣 need、升完立刻再点被拒、world.embassy 落盘、角色 dashiguan 未被改；原始帧见 `/workspace/.tmp/20n/e2e.log`） |
+| `npm test` | **2026/2026**（pass 2026 / fail 0 / skip 0；rebase 到 r391 `22ec18d` 后实跑） |
+| `npm run loops` | **14/14 OK**（L1–L14 全过，`loops_exit=0`，日志 `/workspace/.tmp/20n/loops.log`） |
+| 全量验收 189 | **首跑 183/189**，6 红全为环境、逐项复跑绿：`coverage_gate`（worktree 缺 gitignore 的 `captures/`，软链后 **COVERAGE_GATE_GREEN**）、`teamfuben721`（同因，复跑 **16/16 PASS**）、`official_replay`/`official_replay_1902`（同因，回放 4/4 已覆盖 s1/1902）、`tuoguan404_e2e`（9331 被他会话占用，换 9431 复跑 **31/31 PASS**）、`coop_fuben`（时序 1 项，本批未改副本代码） |
+| 官服四样本回放 | **4/4 OFFICIAL_REPLAY_ALL_GREEN**（s1 76s / 1948 76s / relogin 86s / 1902 110s，`/workspace/.tmp/20n/replay`） |
+
+## 20S Batch：付费入口与充值页全扫（476 源晶抵扣 / 钻石页 / 首充送 / 获得面板）
+
+**现象（用户 2026-12-08 12:40–12:56 真机 + 截图 `/workspace/.tmp/20t/`）**：
+1. 点「传说符文限时礼包 128 元」→ 被弹到源晶充值页（`gift128-1240.png` → `yuanjing-1241.png`）；
+2. 源晶页/钻石页每个档位「点了没反应」；
+3. 12:56 新证据 `yuanjing-confirm-1256.png`：源晶足够（2326/128）时点礼包「确认」，弹框消失但**没有到账**；
+   首充有反应；源晶充值能充进去但**没有获得动画/提示**。
+
+**v01 日志实锤（56caaa5 之后，只读核对，未改存档）**：
+- 04:55:44.966 UTC 玩家点礼包「确认」= `C2S_476 {intValue:4100,intValue2:400,intValue3:1,strValue:"timeGift1003"}` → **S2C_476 code=-1 空载荷**；
+- 对照 04:55:20 UTC `C2S_476 {2406,201,1,""}` → code=0（首充档 type=4 能过）。
+
+**根因（客户端 + 服务端各一半）**：
+- 客户端 `client-hot/RechargeManager.ts:137-149 sendRechargeById`：`canUseYuanJing==1 && lv>=30` 时若源晶=0 →
+  `showPop(rechargeYuanjingPop)`（取消才走 474）。所以「点 128 跳充值页」是**官方客户端的源晶闸门**，服务端无法拦截。
+- 客户端 `client-hot/YuanjingRechargePopDlg.ts:57-62 onRecharge`：确认 → `C2S_476`（intValue3=1 源晶抵扣，strValue=tg 礼包 id）。
+  服务端 20M 的 `rcApply`（`shared/recharge/recharge.ts`）**只放行 GiftData type 4/38**，礼包族（type 7/41/48…）一律 `bad-gift-type` ⇒ code=-1；
+  且旧 `rcApply` 只加钱包、**不发 GiftData.itemId**（扣了源晶不给货）。
+- 客户端 `client-hot/RechargeDlg.ts:41/43` 两个 tab：tab0=`ZuanRechargeDlg`（goodsType=1，`onBtnClick` 只传 rechargeId ⇒ giftId=0）、
+  tab1=`YuanjingRechargeView`（goodsType=17，传 rechargeId+goodId）。服务端 474 对 giftId=0 **不发 475 也不发 479** ⇒ 页面零反馈。
+- 全仓充值路径**没有 S2C_32 获得面板**（`grep send(32)` 只有 task / blacksmith），所以到账后没有「获得」提示。
+- `rcClaimSlot` 把下一槽置 1，但 477/1611 只推本槽 ⇒ 首充下一槽要重登才亮。
+
+**修法（纯服务端，0 新协议号，0 客户端改动）**：
+1. `shared/recharge/recharge.ts`：`rcApply`/`rcFreeBuy` 合并成 `rcSettle`（474 free / 476 代金券·源晶 / GM 同一套）；
+   - 赠品**不限类型**，且按 `GiftData.itemId` 真发（首充 type 4/38 仍只解锁槽位，奖励由 477/1611 领，不双发）；
+   - **首充送**：`magic==='firstResource'` 的 `magicPars`（27 行：19 钻石档 + 8 源晶档）在该档首单额外发一份并记 `used`（S2C_479 隐藏角标）；
+     其余 36 行（fundBuy/zunXiangBuy/vocationZlBuy/liuJinLiYuBuy）的 magicPars 是**业务参数**，不参与发奖；
+   - 首充档也发 `RechargeData.gold/money`（与 476 同口径，旧 rcFreeBuy 恒 0）；限购 `GiftData.limit` 两条路径统一生效。
+2. `shared/recharge/wallet.ts`：`rcPushRechargeOkFree(ctx,p,giftId,rechargeId)` 去掉 `giftId>0` 早退（giftId=0 仍**不发 475**，避免 0 字节/intValue=0 触发客户端 `getData(GiftData,'undefined').type` TypeError；479 有 used 就发）。
+3. `shop/index.ts`：474/476 统一走同一套到账推送 + **新增 S2C_32 获得面板**（`rcGainItems`：真道具 + 10001/10003）；476 买完 tg 礼包补 `tgMarkBought` + 601/602（旧实现只有 474 会下架）。
+4. `shop/index.ts` 477/1611：领取后**同帧补推被解锁的下一槽**（478/1612），不再等重登。
+
+**全扫清单（付费/充值入口 → 路径 → 20S 结论）**：
+
+| # | 入口 | 客户端定位 | C2S | 表 | 20S 结论 |
+|---|---|---|---|---|---|
+| 1 | 限时礼包「￥128」（传说符文/神器） | `client-hot/limitNormalGiftUI.ts onClickSingleGift` → `RechargeManager.ts:125/137` | 474 → (源晶够) 476 → (源晶=0) 弹充值页 | GiftData 400/432/427 → RechargeData 4100/4164/4153 | 474/476 均已直发；跳充值页是客户端闸门，见诚实边界 |
+| 2 | 源晶抵扣确认框「确认」（限时/特殊礼包、双十一） | `client-hot/YuanjingRechargePopDlg.ts:57-62`；`limitSpecialGiftUI.ts:126/133` | 476 `{intValue,intValue2,intValue3=1,strValue=tgid}` | GiftData 任意 type | **本批根治**：任意类型 + 真发 itemId + S2C_32 + 601/602 |
+| 3 | 钻石充值页 8/10 档 | `RechargeDlg.ts:41` → `ZuanRechargeDlg.ts:76` | 474 `{intValue, 0}` | RechargeData goodsType=1（19 行） | 发档位钻 + 首充送 + S2C_32 + 479；不发 475 |
+| 4 | 源晶充值页 8 档 | `RechargeDlg.ts:43` → `YuanjingRechargeView.ts:73` | 474 `{intValue, goodId}` | goodsType=17（8 行）+ GiftData type17 | 发 12/30/… 源晶 + 首充送钻 + S2C_32 |
+| 5 | 首充 6/30/68 | `client-hot/ShouChongDlg.ts` | 477 `{intValue=slot,strValue=giftId}` | GiftData type=4 | 真发该槽 + 补推下一槽 |
+| 6 | TBC 首充 | 同上（1611） | 1611 | GiftData type=38 | 同上（1612） |
+| 7 | 充值礼包第一页 | `client-hot/RechargeLiBaoView.ts` | 2134 tab0 | ChongZhiGift1Data | 原本就真扣 10001/10003 真发（非人民币档），**未改** |
+| 8 | 充值礼包第二页（IAP） | 同上 tab1 | 2134 tab1 | ChongZhiGift2Data | 恒 `iap-only` 拒；**待定**（见诚实边界） |
+| 9 | 累充礼包四族 | `RechargeTotalView`/`ElevenGiftDlg`/`AprilFoolsGiftDlg`/`MTGiftDlg` | 2137/1447/1865/1702/1762 | 各自 YuanJing 表 | 到账推送 1448/1856/1705/1763 已覆盖；累充真源 = recharge.total（20S 起含 476 首充送单） |
+| 10 | 充值签到 | `RechargeQianDaoView` | 2131/2132 | ChongZhiSignData | 正常；广告补签无 SDK（既有边界） |
+| 11 | 尊享/基金/战令/月卡/限时商城 | `ZunXiangView`/`JiJinView`/`ZhanLingDlg`/`SpringPassDlg` 等 81 处 `sendRechargeById` | 474/476 | GiftData → RechargeData | 走同一套 rcSettle，本批一次性覆盖 |
+| 12 | 代金券确认框 | `client-hot/RechargePopDlg.ts:63-68` | 476 `intValue3=0` | 任意 | 同 rcSettle（扣 99999）；0 代金券玩家由客户端先走 474 |
+
+**证据**：
+- 客户端源码：`client-hot/RechargeManager.ts`（sendRecharge 125-136 / sendRechargeById 137-149 / sendRechargeMsg 103-124）、`YuanjingRechargePopDlg.ts:51-65`、`YuanjingRechargeView.ts:71-75`、`ZuanRechargeDlg.ts:74-77`、`RechargeDlg.ts:39-45`；旧包 `client-js/RechargeManager.ts` 同构。
+- 表：`server/data/config/RechargeData.txt`（goodsType=1 19 行 / goodsType=17 8 行 / firstResource 27 行）、`GiftData.txt:2001201…`、`GiftData 400 price=128 goodId=67`。
+- v01 日志帧：`C2S_476 {4100,400,1,"timeGift1003"}` → `S2C_476 code=-1`；隔离服同帧复现为 code=0 且真扣真发（`/workspace/.tmp/20s/e2e3/`）。
+- 隔离服原始帧（`tools/check-b20s-pay.mjs`，44/44）：476 4100/400 → 扣 11003×128、发 I0090054×1/I0010007×5/1280 钻、32 帧含 I0090054；474 4164/432 → 不扣源晶、发 100/500/1000/2400；474 2001/0 → 发 100(+100) 钻、479、32；474 2001001/201201 → 12 源晶 + 120 钻；476 2406/201 → 扣 6、478×3；477 → `[[0,2],[1,1]]`。
+
+**诚实边界**：
+- 「点一下直接到账」在源晶=0 时仍会被**客户端**的 `rechargeYuanjingPop` 拦一次（`RechargeManager.ts:143`，官方逻辑：去充值/直接购买二选一）；纯服务端无法绕过，需客户端改动（本批不部署、不改客户端）。源晶>0 时点礼包 = 一次确认 + 到账。
+- 476 回执仍是 `IdMsg{str=orderId}`，475 的 strValue 维持 20M 的 GiftData.id（已钉住的旧客户端契约），到账反馈统一由 S2C_32 承担。
+- 2134 tab1（充值礼包第二页）是 IAP 直购列，`moneyType` 为空、无货币扣费依据；本轮保持 `iap-only` 拒绝，标 **inferred/待定**，未擅自改成免费。
+
+**门禁**：
+
+| 项 | 结果 |
+|---|---|
+| `npm run gate:static` | **EXIT=0（14 步，rebase 到 3a5a865 后复跑）**：STRIP_TYPES_OK 250/250 / MODULE_WIRING_OK / REFACTOR_MAP_OK handlers=1097 / NEGCODE_EMPTY / PROTO_COMPAT_FULL_OK / PROTO_ADAPTER_OK / UNRESOLVED_SYMBOLS_OK / ANSWER_UUID_GATE_GREEN / nonnormal-spawn OK / quest-progress-display OK / signin-daily OK / B20R_DEDUCT_GATE_GREEN / FAME_ATTRS_GATE_GREEN / **B20S_PAY_GATE_OK pass=26 fail=0**（`/workspace/.tmp/20s/gate-static2.log`） |
+| 专项单测 | `test/behavior/b20s-pay.test.mjs` **10/10**；同一文件在基线 56caaa5 上 **3 pass / 7 fail**（`/workspace/.tmp/20s/red-on-baseline.log`）；`b20m-freepay` 9/9；`recharge-flows` 39/39；`check-recharge-unit` 133/133 |
+| 隔离服 e2e | `PORT=9362 WORLD=… node tools/check-b20s-pay.mjs` → **B20S_PAY_OK pass=44 fail=0**（476 4100/400 扣 11003×128+发礼包+32；474 4164/432 免费；474 2001/0 钻+首充送；474 2001001 源晶+首充送；476 2406/201 三槽；477 `[[0,2],[1,1]]`；坏样本跨档拒；原始帧 `/workspace/.tmp/20s/e2e3/`） |
+| `npm test` | **2067/2067 pass / 0 fail / 0 skip**（rebase 后复跑，EXIT=0，`/workspace/.tmp/20s/npm-test2.log`） |
+| `npm run loops` | **14/14**（EXIT=0，`/workspace/.tmp/20s/loops.log`） |
+| 全量验收 189 | **189/189 ACCEPTANCE_ALL_GREEN**（rebase 到 3a5a865 后复跑，4 分片 9600/19600 段，`/workspace/.tmp/20s/acc6/`；前一次 acc5 的 `worldboss` 单红已用新 HOT 单跑 60/60 证实为共享状态残影） |
+| 官服四样本回放 | **4/4 OFFICIAL_REPLAY_ALL_GREEN**（rebase 后复跑：s1 75s / 1948 76s / relogin 86s / 1902 111s，`REPLAY_PORT=9650`，`/workspace/.tmp/20s/replay3.log`；首次用默认 9320 撞他会话 EADDRINUSE，换端口后全绿） |
+| CI | **run 47998287821 success**（b665acb，`git push origin HEAD:master` 快进，未 force-push） |
+- 2136 仍 0 发送点（礼包族进度帧），与 B20S 无关，保持归档。
+---
+
+## 20Q（r393）：福利页发奖/领取/货币到账全扫
+
+v01 `56caaa5`（12:50 部署）实玩反馈四条全部定位到服务端「回了帧但没发奖/没闸门」，按 client-hot 真实帧与官服表逐条修（新增两本账，无新协议号）：
+
+| 入口 | 帧 | 旧现状 | 新行为 |
+|---|---|---|---|
+| 尊享每日/每周 | C2S_498 `{it:cfg.id}`；494/811 | 498 纯回声；494/811 四档恒 `intValue2:0`（全员已购+可领） | 只下发已拥有档；498 真发 10003 钻石 / I0020001 / I0020006，id4 按 ISO 周、其余按日；重复/未购 ErrorMsg -1；成功后补推 494；激活只认 `RechargeData.magic=zunXiangBuy`（474/476 结算后 zxActivate） |
+| 基金 | 491/492 | 客户端 it2 恒 -1 被当档位 id ⇒ 全拒 | it2<0 时按 it3 层级取第一条可领档；491 count 改进度值（官服 type1 lv18→18） |
+| 广告 | 495/496/497 | times=-1 压成 0（签到补签永不发 452）；dianJin/refHuoZhan/qianDao 判 no-reward ⇒ 497 -1 | times<0 不限次；非 addItem 档只放行回 0（不写台账，避免与点金/火战双计）；497 只在真发物品时推红点 |
+| 礼包 | 493/500 | 493 恒空 list；500 被 combat_scene 回声抢注、零发货 | 493 对 type1(日)/2(周) 下发行+已购次数+倒计时；500 只结算 price==0、真发 GiftData.itemId/gold、记 p.giftBought、按 limit 拒 |
+
+账本：`p.zunxiang{since,last}`、`p.giftBought{id:count}`（老档缺省=未激活/0）。新模块 `shared/recharge/zunxiang.ts`、`shared/shop/libao.ts`；删 `combat_scene` 的 500 回声。
+
+**门禁**（rebase 到 origin/master 5d57228＝r393 20S 后复跑）：`npm run gate:static` 全绿（新 `tools/check-claim-payouts.mjs` + 34/34 + B20R/FAME/B20S 各闸）；`npm test` **2078/2078**（新增 `test/behavior/b20q-claim-audit.test.mjs` 11 条，基线 7 红）；`npm run loops` 14/14；并行验收 **189/189 `ACCEPTANCE_ALL_GREEN`**（acc9，HOT 9420–9450 / OLD 19420–19450 / A 段 9660–9699，避开 9100/9200/9380）；官服回放 **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（`REPLAY_PORT=9335`，日志 `/workspace/.tmp/20q/replay3`）。
+
+**边界**：点金广告 C2S_472 仍按 `tuoguanex` 的 `ad-unsupported` 拒绝（无可验证 adToken，属既有设计，未在 20Q 开）；礼包 buyCondition 可见性与周重置、尊享月卡 strValue（无时长列）为 inferred；官服 494/498/500 均 0 帧。报告 `/workspace/.tmp/20q/report.md`。
+
+
+# r398 Batch 20Z：副本小怪「一个 boss 身边就一只」→ 按依据成群（全副本排查）
+
+> 用户 2026-12-08 18:36（v01=683109e）：「副本小怪梳理不对，一个 boss 身边就一只」；10:36 UTC 在 f1002 打 M300002/M300010/M300003，
+> Boss 附近只有 1 只。根因是 20L 的口径把「官方怪组条目数」当成了整图只数（f1002 8 Boss×8 种 ⇒ round-robin 一轮 = 每 Boss 恰好 1 只）。
+
+## 依据（先取证再动手）
+
+- **官服抓包 6 份没有一张副本地图**：逐帧解 S2C_201 `MapChangeRes.mapId` 只有 m1003/m1005（野外），0 条 C2S_209；
+  f1001/S_f/T_f/fmj 字样只出现在 S2C_721 `TeamFuBenStatus` 面板。⇒ 副本「每 Boss 周边几只」无官服样本。
+  佐证：`/workspace/.tmp/20z/official/analysis.md`（`scan.mjs` 可复跑）。
+- **客户端表没有每 Boss 只数**：`TuiJianGuaJiData` 对 f 图 490 行全是 Boss、0 行小怪、无数量列；
+  `MonsterPointData`(17)/`TuijianGuajiMonster`(62)/`TbcMonsterPointData`(8) 对 f 图 0 行；
+  `FubenConfig.monsterCount` **只有 23 张秘境有值**（25~65）。佐证：`/workspace/.tmp/20z/tables/tables.md`。
+- 客户端 `NetClient` S2C_17 → `MapManager.addMonster` 只按 `monsterMsgList` 建实体，不查刷怪点表。
+
+## 依据分层（每层写进 COPY MOBS 日志）
+
+| 层 | 图数 | 依据 |
+|---|---|---|
+| `table` | 21 | 秘境 `FubenConfig.monsterCount`（25~65，按 Boss 数均分） |
+| `table-twin` | 36 | 与秘境**同 MapConfig.resId（同一张物理地图）**的普通/英雄本吃该秘境表值（f1001=S_f1001=fmj1001，resId 2001） |
+| `inferred` | 68 | 上文两层的每 Boss 平均密度 6.85（表实时算）× Boss 数（团本 resId 5001+ 无秘境孪生） |
+| EXEMPT | 3 | S_f1019/1020/1021 走 `actFubenSpawns` 官方首领点分支，本批不改 |
+| 表无怪组 | 43 | MonsterData 无对应 resId 的 Fb/S_Fb/Dmj_Fb/T_Fb 行 ⇒ 只刷 Boss |
+
+刷新：副本小怪 `respawnSec=0`（一次性）。依据：官服无副本重刷样本 + 秘境 806 阈值就是 monsterCount。
+
+## 实测（隔离服 PORT=9361，WORLD_FILE 副本，未碰 v01 / 未改 v01 存档）
+
+128 张副本地图全进（`ENTRY=128/128`）：小怪 **1325 → 2948**；Boss 周边（≤7 格）≤1 只的图 **81 → 0**；运行时低于依据 **0 项**。
+典型：f1001 `2/2/2/1 → 8/8/7/7`；f1002 `1×8 → 5/5/5/4/4/4/4/4`；f1003 `2×7 → 6/6/6/6/6/5/5`；T_f1001 `2/2/1/1 → 7/7/7/6`。
+
+## 门禁（干净 worktree `683109e` + 仅本批 9 文件，避开同容器并行批次 21B 的 WIP）
+
+| 项 | 结果 |
+|---|---|
+| `npm run gate:static` | **绿**（新增 `tools/check-b20z-dungeon-mobs.mjs`） |
+| `npm test` | **2100 条 / 0 失败**（干净树 2052 pass + 48 skip 因缺 server/data；b20z 6 条改前 4 红） |
+| `npm run loops` | **14/14** 主循环完整玩通（`LOOPS_SUMMARY /workspace/.tmp/b11a/mp5/loops/summary.json`） |
+| 并行验收 189 | **175/189**，14 红：串行复跑 **9 项转绿**（coop_fuben 13/13、talent、slot_sync_e2e、wallet_attrs、hot_client、hot_table、hot_login_extend、rd_items_e2e、tuoguan 31/31）；余 **5 项在纯净 HEAD 上同样红**（环境：team_fuben/m4_tail 写死 :9100 被 v01 占用、scene_instance 需 `proto/gamepb.proto` 仓库无此目录、relay_chain 需中继、delivery 缺未入库基线产物） |
+| 官服四样本回放 | **4/4** `OFFICIAL_REPLAY_ALL_GREEN`（s1 75s / 1948 77s / relogin 85s / 1902 111s，`REPLAY_PORT=9599`） |
+
+## 改动（commit 10557dc）
+
+`server/src/core/dungeon-mobs.ts`（+`dungeonMobBasis`/`dungeonMobPlan`/`dungeonMobMeanDensity`，每 Boss 各自一圈 3~5 格、同格唯一、不压 Boss 格、入口净空 8→6→4 渐进）、
+`server/src/index.ts`（分支改 `dungeonMobPlan` + 日志增 `perBoss=`/`basis=`/`respawn=0`）、`tools/check-coop-fuben.mjs`（S2C_17 一只一帧 ⇒ 等名单稳定，修 20Z 暴露的 probe 抢跑）、
+`test/unit/b20z-dungeon-mob-density.test.mjs`（新 6 条）、`tools/check-b20z-dungeon-mobs.mjs`（新门禁）、`test/unit/b20l-dungeon-mobs-skills.test.mjs`（只数口径断言按新依据更新）、`package.json`（gate:static 接新门禁）、`docs/20Z-dungeon-mob-density.md`。
+
+**边界**：①② 是表值但「同 resId 秘境值用于普通本」属推断（同图同 Boss 点、容量相同）；③ 是表推导平均密度（团本无样本）；43 张图无怪组保持只刷 Boss；官服无副本片段故无副本回放 parity。报告 `/workspace/.tmp/20z/report.md`。
+
+---
+
+## 21E（r399）：全职业自身 buff 技能「冷却完就重放」一次性收口
+
+现场：v01 `683109e` 里术士「邪甲术」100002001（cd 10s / duration 120s）自动战斗冷却一好就放。19Q（`23445f9`）只修了圣骑士 60002/60003，属同类未全扫。
+
+**两条断点**：①解析层 19Q 只用「SkillData.name ↔ BuffData.name 唯一同名」兜底，官服 buff 行名普遍带职业后缀（自然武器-萨满 / 自然印记-德鲁伊）⇒ 25 个 duration>cd 的自身增益技能只 9 个命中；②发帧层（真机真因）`combat_scene/index.ts:2595` 只在「targets 里没怪」时发 S2C_112，而真机自动战斗 `client-hot/SkillControl.ts`（off 10502 `doRequestSkill(c,a,!1)`，a=`selectNearestTarget()`）+ `SkillNetworkManager.ts`（off 2358 `M.targetId=e.id`）恒带怪物 targetId ⇒ 112 帧全被吃掉 ⇒ `buffSkillId` 恒空 ⇒ `buffSkillCanUse()` 恒 true ⇒ 按 CD 重放。19Q 探针用 targetId=自己，正好绕过②。
+
+**改法**：`core/skillbuff.ts` 查表加 ② `BuffData.buffEffect` 首列 == 基础技能 id（`xiejiashu` 的 `100002,0,1,2,0`）/ ②a `BuffData.icon` 逐字 == 基础 id（`zryj_dly` 的 `90002`），只对 skillPosition 含「增益」的技能开（防 30021 被神器 buff 借走），19Q 同名兜底原样保留；返回值加 `selfBuff`。`combat_scene` 发帧条件改 `sbf.selfBuff || !targets.some(monsters.has)`（自身增益不看目标都发，其余零回归）。
+
+**实测**（隔离服，10 职业并发，客户端闸门逐字取自 `SkillManager.ts`，真机形状 B = targetId=怪物 + targetList=[自己]）：修前 **330 次 C2S_111 / 0 条 S2C_112 add 帧**；修后 **184 次 / 24 条**，120s buff 从 7~24 次降到 1 次，30s buff 中位间隔 30.11~30.12s；另用 200s 窗口实测三条 120s buff 重放间隔 **120.13s**。未解析的 9 条是表里没有对应自身 buff 行的 DoT（血痕/暗语·痛/噬魂夺命/暗影噬魂/自然震击/月焰/灾焰）与两条表歧义（真语·韧 10s、涂毒 2s），发帧反而是错的。
+
+**门禁**：新单测 `test/unit/b21e-skillbuff-selfbuff.test.mjs` 8 项，退回 HEAD 后 4 红 / 恢复后 8 绿；`npm test` **2121/2121**；`gate:static` **EXIT=0**（hardtime + 干净 worktree 各一次）；`npm run loops` **13/14**，唯一红 `L10 装备：强化→穿戴` 为**既有基线红**（21A `931eb97` 把穿装备落点改成当前装备页 `p.equipUse`，loops 仍断言 `bag=2`，本笔只改 buff 解析与发帧条件）；189 验收 **187/189**（2 红均为 21A 装备页落点既有基线红：`equip_slot_e2e` / `s3_items_e2e` 期望 `bag=2`、实际 `bag=3`）；官服回放 **4/4 `OFFICIAL_REPLAY_ALL_GREEN`**（`REPLAY_PORT=9530`）。报告 `/workspace/.tmp/21e/report.md`。

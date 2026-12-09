@@ -132,31 +132,43 @@ ok('连上隔离服 ' + HOST + ':' + PORT, api.ws.readyState === 1);
 await login(api);
 
 // ── A) 穿装备 C2S_52：S2C_10 坐标一致 + 必须补 S2C_11（本轮修复点）────────────
+const targetBag = (Number(base.equipUse) === 2 || Number(base.equipUse) === 3)
+  ? Number(base.equipUse)
+  : ((base.items ?? []).some((x) => Number(x.bag) === 3) || !(base.items ?? []).some((x) => Number(x.bag) === 2) ? 3 : 2);
 const e1 = equipPool[0];
 api.inbox.length = 0;
 await api.send(52, { uuid: e1.uuid, currIndexX: e1.bag ?? 4, currIndexY: e1.slot ?? 0, tarIndexX: 2, tarIndexY: 0 });
 const f10 = await api.waitFor(10);
 const f11 = await api.waitFor(11, 1500);
-let w = await waitWorld((w) => { const pp = findPlayer(w, PID); const it = pp && itemOf(pp, e1.uuid); return !!it && Number(it.bag) === 2 && Number(it.slot) === 0; }); let p = findPlayer(w, PID);
+let w = await waitWorld((w) => { const pp = findPlayer(w, PID); const it = pp && itemOf(pp, e1.uuid); return !!it && Number(it.bag) === targetBag && Number(it.slot) === 0; }); let p = findPlayer(w, PID);
 const s1 = itemOf(p, e1.uuid);
 ok('52 穿装备有 S2C_10 回帧', !!f10, f10 ? 'code=' + f10.code : 'no frame');
-ok('52 穿装备后存档在 body 装备位 (2,0)', !!s1 && Number(s1.bag) === 2 && Number(s1.slot) === 0, s1 ? 'bag=' + s1.bag + ' slot=' + s1.slot : 'missing');
-const a1 = ((f10 && f10.data && f10.data.addList) || []).find((x) => String(x.uuid) === String(e1.uuid)) ?? null;
-ok('S2C_10 addList 的装备坐标 == 存档坐标', !!a1 && Number(a1.currIndexX) === Number(s1?.bag) && Number(a1.currIndexY) === Number(s1?.slot), a1 ? a1.currIndexX + '#' + a1.currIndexY : 'no entry');
-ok('S2C_10 addList 的 tar == curr（否则客户端把更新当移动）', !!a1 && Number(a1.tarIndexX) === Number(a1.currIndexX) && Number(a1.tarIndexY) === Number(a1.currIndexY));
+ok('52 穿装备后存档在 body 装备位 (' + targetBag + ',0)', !!s1 && Number(s1.bag) === targetBag && Number(s1.slot) === 0, s1 ? 'bag=' + s1.bag + ' slot=' + s1.slot : 'missing');
+// r390 Batch 20I：穿脱装备的 S2C_10 已改发官服同形的 uptList（curr=出发、tar=到达；addList/delList 空）。
+// 判据不变（到达坐标必须等于存档坐标），只把「读哪个列表」换成 upt 优先、add 兜底。
+const moveOf = (d, uuid) => {
+  const up = ((d && d.uptList) || []).find((x) => String(x.uuid) === String(uuid));
+  if (up) return { bag: Number(up.tarIndexX), slot: Number(up.tarIndexY), srcBag: Number(up.currIndexX), srcSlot: Number(up.currIndexY), hasTar: true };
+  const ad = ((d && d.addList) || []).find((x) => String(x.uuid) === String(uuid));
+  if (ad) return { bag: Number(ad.currIndexX), slot: Number(ad.currIndexY), srcBag: Number(ad.currIndexX), srcSlot: Number(ad.currIndexY), hasTar: ad.tarIndexX !== undefined };
+  return null;
+};
+const a1 = moveOf(f10 && f10.data, e1.uuid);
+ok('S2C_10 位移帧的装备到达坐标 == 存档坐标', !!a1 && a1.bag === Number(s1?.bag) && a1.slot === Number(s1?.slot), a1 ? a1.bag + '#' + a1.slot : 'no entry');
+ok('S2C_10 位移条目带 tar 且出发坐标是请求的装备包格', !!a1 && a1.hasTar && a1.srcBag === Number(e1.bag ?? 4) && a1.srcSlot === Number(e1.slot ?? 0), a1 ? 'src=' + a1.srcBag + '#' + a1.srcSlot : 'no entry');
 ok('穿装备后推到 S2C_11 属性帧（客户端只认 11）', !!f11 && Array.isArray(f11.data?.attrs) && f11.data.attrs.length > 0, f11 ? 'attrs=' + f11.data?.attrs?.length : 'no frame');
 
 // ── B) 脱装备 C2S_51：S2C_10 + 必须补 S2C_11（本轮修复点）────────────────────
 api.inbox.length = 0;
-await api.send(51, { uuid: e1.uuid, currIndexX: 2, currIndexY: 0 });
+await api.send(51, { uuid: e1.uuid, currIndexX: targetBag, currIndexY: 0 });
 const g10 = await api.waitFor(10);
 const g11 = await api.waitFor(11, 1500);
 w = await waitWorld((w) => { const pp = findPlayer(w, PID); const it = pp && itemOf(pp, e1.uuid); return !!it && Number(it.bag) === 4 && Number.isInteger(it.slot) && it.slot >= 0; }); p = findPlayer(w, PID);
 const s2 = itemOf(p, e1.uuid);
 ok('51 脱装备有 S2C_10 回帧', !!g10, g10 ? 'code=' + g10.code : 'no frame');
 ok('51 脱装备后回到装备包（bag=4 且 slot>=0）', !!s2 && Number(s2.bag) === 4 && Number.isInteger(s2.slot) && s2.slot >= 0, s2 ? 'bag=' + s2.bag + ' slot=' + s2.slot : 'missing');
-const a2 = ((g10 && g10.data && g10.data.addList) || []).find((x) => String(x.uuid) === String(e1.uuid)) ?? null;
-ok('脱装备帧坐标 == 存档坐标', !!a2 && Number(a2.currIndexX) === Number(s2?.bag) && Number(a2.currIndexY) === Number(s2?.slot));
+const a2 = moveOf(g10 && g10.data, e1.uuid);
+ok('脱装备帧到达坐标 == 存档坐标', !!a2 && a2.bag === Number(s2?.bag) && a2.slot === Number(s2?.slot), a2 ? a2.bag + '#' + a2.slot : 'no entry');
 ok('脱装备后也推 S2C_11（P1：原来只有穿上推、脱下不推）', !!g11 && Array.isArray(g11.data?.attrs) && g11.data.attrs.length > 0, g11 ? 'attrs=' + g11.data?.attrs?.length : 'no frame');
 
 // ── C) 邮件列表 / 领取：列表 -> 单领 S2C_10 -> 幂等 -> 装备附件进装备包 ──────

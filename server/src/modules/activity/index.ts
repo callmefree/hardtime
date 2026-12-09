@@ -33,7 +33,7 @@ import {
 } from './aprilfools.ts';
 import { afEggsDraw, afSignedStrs } from '../shared/activity/aprilremain.ts';
 import { b4TbcLunZhi } from '../shared/misc/b4misc.ts';
-import { dgMingWangList, dgUpgrade } from './dashiguan.ts';
+import { dgDonate, dgEmbassyId, dgHeroState, dgItemContribution, dgMingWangList, dgReturn, dgState, dgUpgrade, dgVerNum } from './dashiguan.ts';
 import { elevenFundPayload, elevenSignedRewardPayload } from './elevenactivity.ts';
 import { xunBaoPayload as elevenXunBaoPayload } from './elevenxunbao.ts';
 import {
@@ -138,6 +138,9 @@ import {
   wxActivitiesPayload,
 } from './platformactivities.ts';
 import { applyExp, attrsOf, setLevelUpHook } from '../../core/progress.ts';
+import { strenBonus } from '../shared/equip/strengthen.ts';
+import { combatAttrsOf } from '../shared/combat/combatstat.ts';
+import type { PlayerRecord } from '../../core/store.ts';
 import { blankResp } from '../../core/proto.ts';
 import { P } from '../../core/proto-adapter.ts';
 import { qdClaim, qdInfoPayload } from './qiriqiandao.ts';
@@ -194,6 +197,7 @@ import {
   tbcSignPayload,
 } from '../tbc/tbc.ts';
 import { collectExists } from '../tbc/tbcgate.ts';
+import { scaleGoldMoney, scaleGold } from '../../core/rates.ts';
 import {
   lzAcceptRows,
   lzCoinPayload,
@@ -258,6 +262,7 @@ type ActivityDeps = Pick<ServerDeps,
   | 'countItem'
   | 'dailyPush'
   | 'enterMapAt'
+  | 'equipLvOf'
   | 'grantFwItem'
   | 'grantSignItems'
   | 'liveCtxs'
@@ -286,6 +291,7 @@ let consumeItems = null as unknown as ActivityDeps['consumeItems'];
 let countItem = null as unknown as ActivityDeps['countItem'];
 let dailyPush = null as unknown as ActivityDeps['dailyPush'];
 let enterMapAt = null as unknown as ActivityDeps['enterMapAt'];
+let equipLvOf = null as unknown as ActivityDeps['equipLvOf'];
 let grantFwItem = null as unknown as ActivityDeps['grantFwItem'];
 let grantSignItems = null as unknown as ActivityDeps['grantSignItems'];
 let liveCtxs = null as unknown as ActivityDeps['liveCtxs'];
@@ -371,6 +377,36 @@ function afExchangeBuyHandler(d: any, ctx: Ctx, uuid: number): void {
     + ' awards=' + r.awards.map((a) => a.tempId + 'x' + a.count).join(',') + ' used=' + r.used);
 }
 
+/** 20T：名望等级变化后重算并下发属性帧（面板与实战同源）。
+ *
+ * 为什么不能只发 481/483 回包：客户端面板的攻击/护甲/血上限读 S2C_11 的 1/2/3/18 与
+ * net_naiLi(5)/net_shanDuo(14)/net_attackStren(16)/net_magicStren(17)；名望升级只改服务端台账，
+ * 不补这一帧就会「升了级但属性没变」。ctx 血上限同步下调到新上限内，避免血条超界。
+ */
+function pushFameAttrs(ctx: Ctx, self: PlayerRecord, target: PlayerRecord): void {
+  const r = applyExp(target, 0);
+  if (target.id === self.id) {
+    const before = ctx.hp;
+    ctx.maxHp = r.maxHp;
+    ctx.hp = Math.max(0, Math.min(before, r.maxHp));
+    target.hp = ctx.hp;
+  }
+  const attrs = attrsOf(r, {
+    money: target.money,
+    gold: target.gold,
+    equipLv: equipLvOf(target),
+    stren: strenBonus(target.strengLvs),
+  });
+  attrs.push(...combatAttrsOf(target)); // net_minAttack(1)/net_defense(2)/net_maxAttack(3)
+  if (target.id === self.id) attrs.push({ key: 24, value: String(ctx.hp) });
+  pushAttrs(ctx, target.id, attrs);
+}
+
+/** 20T：在线玩家连接（483 帮别人升名望时，要把属性帧推给被升级者本人）。 */
+function ctxOfPlayer(id: string): Ctx | null {
+  for (const c of liveCtxs) if (c.player && c.player.id === id) return c;
+  return null;
+}
 const handlers: Record<number, Handler> = {
   663: (d, ctx, uuid) => {
     const p = ctx.player;
@@ -394,6 +430,12 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) return ctx.ack(669, uuid);
     const r = fishStart(p, d?.strValue, d?.strValue2, d?.intValue);
+    if (!r.ok) {
+      ackCode(ctx, 669, -1, uuid);
+      ctx.log(`ACT FISH START DENY fish=${r.fishId || '-'} reason=${r.reason ?? 'no-feed'}`);
+      return;
+    }
+    if (r.feedSpent) pushAttrs(ctx, p.id, [{ key: Number(r.feedSpent.id), value: String(r.feedSpent.after) }], 0);
     world.save();
     ctx.ack(669, uuid);
     ctx.send(668, lzXhFishCount(), 0, 0);
@@ -1654,19 +1696,45 @@ const handlers: Record<number, Handler> = {
     ctx.send(1461, body, 0, uuid);
     ctx.log('JIHZ 1461 open=' + body.intValue + ' end=' + body.strValue);
   },
+  // ---- 20N：大使馆名望 481（冒险团，同服共享）/ 482（MingWangList）/ 483（英雄名望，角色级）----
+  // 现场（v01 2026-12-08 09:28）：白菜连点 481 ×116 全部 ok=1；旧实现不看 type/ItemId（捐献不扣道具）、
+  // 升级又把 need 加上去（自给自足）⇒ 可无限点。口径与证据见 modules/activity/dashiguan.ts 头注释。
   481: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 481, -1, uuid);
-    const r = dgUpgrade(p, d);
-    // r318 Stage 2a：TH011（大使馆处升级 1 次名望）。
-    // inferred：条件是 F_EmbassyTypeVer（pars=1,2,1），官服样本里没有这条日常的进度轨迹，
-    //   这里按「本人 481 升级成功 = 1 次」计；483（带 playerId，帮他人/英雄升级）不计。
-    //   若将来对拍发现官方按 (type,ver) 分档计数，只改这一处判据。
-    if (r.ok) dailyPush(ctx, 'embassy');
-    if (r.ok) world.save();
-    const body = r.payload;
-    ctx.send(481, body, r.ok ? 0 : -1, uuid);
-    ctx.log('DASHIGUAN 481 upgrade id=' + String(d?.id ?? '-') + ' ok=' + (r.ok ? 1 : 0));
+    const ver = dgVerNum(d);
+    const id = dgEmbassyId(d, ver);
+    // 冒险团声望同服共享（客户端 DaShiGuanUpLvDlg 底部「同服共享·服务器下全角色共享」）⇒ 台账落 world.embassy，不进角色存档。
+    const st = dgState(world.embassy(), ver);
+    const type = Number(d?.type ?? 1);
+    let ok = false;
+    let reason = '';
+    if (type === 0) {
+      // type=0：点贡献道具（客户端 sendBagItemMsg）→ 扣 1 个，换 DaShiGuanItemData.contribution 贡献度，不动等级。
+      const itemId = String(d?.ItemId ?? '');
+      if (!dgItemContribution(itemId, ver)) reason = 'baditem';
+      else if (!consumeItems(p, [{ tempId: itemId, count: 1 }])) reason = 'noitem';
+      else {
+        ok = dgDonate(st, ver, itemId) > 0;
+        pushItemStock(ctx, p, itemId);
+      }
+    } else {
+      // type=1：快捷升级 → 贡献度达到「当前等级那一行的 need」才升级，并扣掉该门槛（inferred，官服无 481 样本）。
+      const r = dgUpgrade(st, ver, id, 2);
+      ok = r.ok;
+      reason = r.reason ?? '';
+      // r318 Stage 2a：TH011（大使馆处升级 1 次名望）。
+      // inferred：条件是 F_EmbassyTypeVer（pars=1,2,1），官服样本里没有这条日常的进度轨迹，
+      //   这里按「本人 481 升级成功 = 1 次」计；483（带 playerId，帮他人/英雄升级）不计。
+      //   若将来对拍发现官方按 (type,ver) 分档计数，只改这一处判据。
+      if (ok) dailyPush(ctx, 'embassy');
+    }
+    if (ok) world.save();
+    ctx.send(481, dgReturn(p, st, d), ok ? 0 : -1, uuid);
+    // 20T：升级（type=1）改等级 ⇒ 属性重算下发；捐献（type=0）不动等级，不推。
+    if (ok && type !== 0) pushFameAttrs(ctx, p, p);
+    ctx.log('DASHIGUAN 481 type=' + type + ' id=' + id + ' ok=' + (ok ? 1 : 0) + (reason ? ' reason=' + reason : '')
+      + ' lv=' + st.lv + ' domate=' + st.domate);
   },
   482: (_d, ctx, uuid) => {
     const p = ctx.player;
@@ -1674,16 +1742,48 @@ const handlers: Record<number, Handler> = {
     // r314 Stage 3：请求回包计入登录批去重（官服冷启动 482 恰 1 帧）。
     ctx.loginBatchDone?.add(482);
     if (Number(p.plotDone) !== 2) noteColdStart(ctx, 'lookPlot');
-    ctx.send(482, dgMingWangList(p), 0, uuid);
+    ctx.send(482, dgMingWangList(p, world.embassy()), 0, uuid);
     ctx.log('DASHIGUAN 482 mingwang list');
   },
   483: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 483, -1, uuid);
-    const r = dgUpgrade(p, d);
-    if (r.ok) world.save();
-    ctx.send(483, r.payload, r.ok ? 0 : -1, uuid);
-    ctx.log('DASHIGUAN 483 hero upgrade playerId=' + String(d?.playerId ?? '-') + ' ok=' + (r.ok ? 1 : 0));
+    const ver = dgVerNum(d);
+    const id = dgEmbassyId(d, ver);
+    const pid = String(d?.playerId ?? '');
+    // 英雄名望是角色级进度（官服 482 type=3 行按 playerId 一人一份）；483 可帮同服角色升（客户端 tab1 选中他人）。
+    const target = pid ? world.byId(pid) : p;
+    if (!target) {
+      ctx.log('DASHIGUAN 483 playerId=' + (pid || '-') + ' ok=0 reason=notarget');
+      return ctx.send(483, dgReturn(p, dgHeroState(p, ver), d), -1, uuid);
+    }
+    const st = dgHeroState(target, ver);
+    const type = Number(d?.type ?? 1);
+    let ok = false;
+    let reason = '';
+    if (type === 0) {
+      const itemId = String(d?.ItemId ?? '');
+      if (!dgItemContribution(itemId, ver)) reason = 'baditem';
+      else if (!consumeItems(p, [{ tempId: itemId, count: 1 }])) reason = 'noitem';
+      else {
+        ok = dgDonate(st, ver, itemId) > 0;
+        pushItemStock(ctx, p, itemId);
+      }
+    } else {
+      const r = dgUpgrade(st, ver, id, 3);
+      ok = r.ok;
+      reason = r.reason ?? '';
+    }
+    if (ok) world.save();
+    // 483 回包的 playerId 必须是被升级者：客户端 dealMsg_483 → setDashiGuanLv(e, 3) 按它找 daShiGuanMap 行。
+    ctx.send(483, dgReturn(target, st, { ...(d ?? {}), playerId: String(target.id) }), ok ? 0 : -1, uuid);
+    // 20T：英雄名望升级同样改属性（升级者可能不是本人，推给被升级者的在线连接）。
+    if (ok && type !== 0) {
+      const tctx = target.id === p.id ? ctx : ctxOfPlayer(target.id);
+      if (tctx && tctx.player) pushFameAttrs(tctx, tctx.player, target);
+    }
+    ctx.log('DASHIGUAN 483 type=' + type + ' id=' + id + ' playerId=' + target.id + ' ok=' + (ok ? 1 : 0)
+      + (reason ? ' reason=' + reason : '') + ' lv=' + st.lv + ' domate=' + st.domate);
   },
   // 495 广告数据（AdManager.requestAdData）：两表都没有 req 但都有 resp=IntStrList，
   // 客户端把 list 灌进 adDataMap（strValue=广告位 id、intValue=剩余次数），GuangGaoFuLiView 据此显示「剩余/上限」。
@@ -1759,8 +1859,8 @@ const handlers: Record<number, Handler> = {
       return;
     }
     for (const it of res.items) {
-      if (it.tempId === "10004") p.gold += it.count;
-      else if (it.tempId === "10002") p.money += it.count;
+      if (it.tempId === "10004") p.gold += scaleGold(it.count);
+      else if (it.tempId === "10002") p.money += scaleGoldMoney(it.count);
       else { addItemToBag(ctx, it.tempId, it.count); pushItemStock(ctx, p, it.tempId); }
     }
     world.save();
@@ -2020,14 +2120,14 @@ const handlers: Record<number, Handler> = {
       return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     }
     // 第 228 轮修资金口径：SpringSignedData 第 3-9 行七天全发 `10004,20/20/30/…`（绑钻），
-    // 原实现在这里只认 10003，10004 落进 `p.money += n`（金币袋）⇒ 绑钻记成金币且重登也改不回来。
+    // 原实现在这里只认 10003，10004 落进 money 袋（金币袋）⇒ 绑钻记成金币且重登也改不回来。
     // 口径与服务端 canonical 一致：10001/10002 归 money，10003/10004 归 gold（progress.ts:74 起同口径）。
     let walletTouched = false;
     for (const [tid, n] of row.items) {
       if (isVirtualItem(tid)) {
-        if (tid === '10010') p.exp += n;
-        else if (tid === '10003' || tid === '10004') { p.gold += n; walletTouched = true; }
-        else { p.money += n; walletTouched = true; }
+        if (tid === '10010') applyExp(p, n); // 21B：经验过上限闸门
+        else if (tid === '10003' || tid === '10004') { p.gold += scaleGold(n); walletTouched = true; }
+        else { p.money += scaleGoldMoney(n); walletTouched = true; }
       } else {
         addItemToBag(ctx, tid, n);
       }
@@ -2110,6 +2210,7 @@ export function registerActivity(deps: ActivityDeps): void {
   countItem = deps.countItem;
   dailyPush = deps.dailyPush;
   enterMapAt = deps.enterMapAt;
+  equipLvOf = deps.equipLvOf;
   grantFwItem = deps.grantFwItem;
   grantSignItems = deps.grantSignItems;
   liveCtxs = deps.liveCtxs;

@@ -135,7 +135,8 @@ import { rollDrops } from '../../core/drops.ts';
 import { strenBonus } from '../shared/equip/strengthen.ts';
 import { OFFICIAL_POINTS, OFFICIAL_SPAWNS } from '../../core/spawn-official.ts';
 import { dungeonBossPoints, dungeonMonsterId } from '../../core/dungeon-spawn.ts';
-import { scOnCast } from '../skill_talent/skillcd.ts';
+import { scOnCast, skillBaseId } from '../skill_talent/skillcd.ts';
+import { talentBonusOf, talentSkillModOf } from '../../core/bonus.ts';
 import { ssBossRefresh, ssGuaJiLog, ssGuaJiStatistics } from '../shared/social/socialstate.ts';
 import { gateSpawn, isGateCollect } from '../tbc/tbcgate.ts';
 import { tpAdd } from './trappush.ts';
@@ -189,6 +190,7 @@ import {
   wbTicketId,
 } from '../shared/combat/worldboss.ts';
 import { wvAroundTrap, wvMoveReq, wvPositionResp } from '../shared/combat/worldview.ts';
+import { scaleGoldMoney, scaleGold } from '../../core/rates.ts';
 
 // r338 Batch 7A（P4 第一片）：回放确定性骰点。
 // 只有设置了 REPLAY_RNG_SEED 时，才把战斗骰点切到可播种 PRNG（mulberry32）；
@@ -230,6 +232,7 @@ type CombatSceneDeps = Pick<ServerDeps,
   | 'pushGoldAll'
   | 'pushMoneyAll'
   | 'pushWalletAll'
+  | 'onSummonCast'
   | 'revivePlayer'
   | 'sceneOthers'
   | 'world'
@@ -256,6 +259,8 @@ let pushFullPlayerSnapshot = null as unknown as CombatSceneDeps['pushFullPlayerS
 let pushGoldAll = null as unknown as CombatSceneDeps['pushGoldAll'];
 let pushMoneyAll = null as unknown as CombatSceneDeps['pushMoneyAll'];
 let pushWalletAll = null as unknown as CombatSceneDeps['pushWalletAll'];
+// 21G：召唤技能落地（实体/帧在 index.ts）
+let onSummonCast = null as unknown as CombatSceneDeps['onSummonCast'];
 let revivePlayer = null as unknown as CombatSceneDeps['revivePlayer'];
 let sceneOthers = null as unknown as CombatSceneDeps['sceneOthers'];
 let world = null as unknown as CombatSceneDeps['world'];
@@ -314,7 +319,7 @@ function skillBuffInfo(castSkillId: string): SkillBuffInfo | null {
     try {
       buffTableIndex = buildBuffIndex(readFileSync(new URL('../../../data/config/BuffData.txt', import.meta.url).pathname, 'utf8'));
     } catch {
-      buffTableIndex = { bySkillId: new Map(), byName: new Map() };
+      buffTableIndex = { bySkillId: new Map(), byName: new Map(), byEffect: new Map(), byIcon: new Map() };
     }
   }
   if (!skillTableIndex) {
@@ -974,7 +979,7 @@ function maybeFubenClear(ctx: Ctx): void {
     const items: Record<string, unknown>[] = [];
 
     const r = applyExp(qp, cfg.exp);
-    qp.money += cfg.money;
+    qp.money += scaleGoldMoney(cfg.money);
     qc.send(11, {
       id: qp.id,
       attrs: attrsOf(r, { money: qp.money, gold: qp.gold, equipLv: equipLvOf(qp), stren: strenBonus(qp.strengLvs) }),
@@ -1386,6 +1391,7 @@ const handlers: Record<number, Handler> = {
       ctx.log("SJBOSS 1787 fail " + p.name + " " + r.reason);
       return;
     }
+    if (r.ticketUsed) consumeItems(p, [{ tempId: r.ticketUsed[0], count: r.ticketUsed[1] }]);
     if (r.awards.length) grantSignItems(ctx, p, { items: r.awards });
     ctx.send(1787, { playerInfo: r.players, leaderId: p.id, time: "300", mzId: "sb-" + p.id }, 0, uuid);
     world.save();
@@ -2032,8 +2038,8 @@ const handlers: Record<number, Handler> = {
         // 货币按既有口径：10002=money、10003/10004=gold；I 前缀走背包。
         // 11001 / 11004 这类数字 id 的货币道具没有建模（全库无对应入包通道），只在日志里留痕。
         if (e.id.startsWith("I")) addItemToBag(ctx, e.id, e.count);
-        else if (e.id === "10002") { p.money += e.count; pushMoneyAll(ctx, p, uuid); }
-        else if (e.id === "10003" || e.id === "10004") { p.gold += e.count; pushGoldAll(ctx, p, uuid); }
+        else if (e.id === "10002") { p.money += scaleGoldMoney(e.count); pushMoneyAll(ctx, p, uuid); }
+        else if (e.id === "10003" || e.id === "10004") { p.gold += scaleGold(e.count); pushGoldAll(ctx, p, uuid); }
       }
       world.save();
       for (const c of ctxsOfPlayer(p.id)) c.send(970, acStatusPayload(p.id, true), 0, 0);
@@ -2354,13 +2360,10 @@ const handlers: Record<number, Handler> = {
         ctx.log(`TUOGUAN 402 start -> state=1 capMs=${run.capMs} map=${run.mapId} at ${run.beforeMap?.x},${run.beforeMap?.y}`);
       }
     }
-    ctx.send(402, { it: cancel }, 0, uuid);
+   ctx.send(402, { it: cancel }, 0, uuid);
   },
-  500: (d, ctx, uuid) => {
-    const v = d ? d.str : undefined;
-    if (typeof v !== 'string') { ctx.send(500, { str: '' }, 0, uuid); return; }
-    ctx.send(500, { str: v }, 0, uuid);
-  },
+  // 500 礼包领取已移交 modules/shop/index.ts（LiBaoView price==0 免费档，按 GiftData 真发奖）；
+  // 同一 msgId 不得两处注册（router 重复即抛错），故此处只留注释。
   // 642 竞技场战报回放：client-hot ArenaRiZhiDlg 的 btn_hf 先 lookRiZhi=true 再发 IdMsg{str:battleId}，
   // S2C_642 的回调只有 `0==e && (huifangId = n.str, closeDlg(ArenaRiZhiDlg))` —— 它**不开**战斗界面。
   // 开战界面唯一入口是 ArenaPkManager.onTZSuccess（由 S2C_635 驱动，lookRiZhi=true 时无条件 showDlg），
@@ -2421,7 +2424,12 @@ const handlers: Record<number, Handler> = {
     // r310 官服蓝耗（20261124-s1 实测 S2C_11 的 currMp 轨迹）：官服 lv16 maxMp=1000，每次施法扣
     // SkillData.expend 的「类型1;数量」（奥术风暴 150 / 烈焰冲击 100 / 火球 50 / 炎爆 150），
     // 扣完立刻推 S2C_11{currMp}——官服 11 帧 298 条里 245 条就是这条蓝流。我方此前完全不扣蓝。
-    const mpCost = skillMpCost(castSkillId);
+    const castSkillBase = skillBaseId(castSkillId);
+    const castSm = talentSkillModOf(ctx.player, castSkillBase);
+    const rawMpCost = skillMpCost(castSkillId);
+    const mpCost = rawMpCost > 0 && castSm.consumFaliRate !== 0
+      ? Math.max(0, Math.round(rawMpCost * (1 + castSm.consumFaliRate)))
+      : rawMpCost;
     if (mpCost > 0) {
       ctx.mp = Math.max(0, ctx.mp - mpCost);
       ctx.player.mp = ctx.mp;
@@ -2466,12 +2474,15 @@ const handlers: Record<number, Handler> = {
       let hurtMul = 1;
       if (mdice < Number(mdef111?.shanBi ?? 0)) { attackResult = 3; hurtMul = 0; } // DODGE
       else if (mdice < Number(mdef111?.shanBi ?? 0) + Number(mdef111?.zhaoJia ?? 0) * 0.45) { attackResult = 6; hurtMul = 0.55; } // ZHAOJIA（官服有效招架率≈表值 45%，20261124-s1 实测 4.5% vs 表 0.1）
-      const crit = attackResult === 1 && rng() < CRIT_RATE;
-      if (crit) { attackResult = 2; hurtMul = CRIT_MUL; }
+      const tb = talentBonusOf(p2);
+      const critRate = Math.max(0, Math.min(1, CRIT_RATE + tb.baoJiRate + castSm.critPromote));
+      const crit = attackResult === 1 && rng() < critRate;
+      if (crit) { attackResult = 2; hurtMul = CRIT_MUL + castSm.critDamagePromote; }
       // r301 官服技能系数：官服四个技能中位 152/206/226/405 差异全部来自技能本身，
       // 不乘系数时我方所有技能都是 72（攻击掷值）。表见 server/data/skill-damage-coef.json。
       const skillCoef = SKILL_DMG_COEF[castSkillId] ?? 1;
-      const hurt = Math.round(atk * hurtMul * skillCoef);
+      const dmgFactor = Math.max(0.1, 1 + tb.zengShangRate + castSm.damagePromote);
+      const hurt = Math.round(atk * hurtMul * skillCoef * dmgFactor);
       m.hp = Math.max(0, m.hp - hurt);
       // r318 Stage 2b（P0-1）：帮派 BOSS 的真实扣血进公会台账 —— 判死/进度条/宝箱解锁的唯一数据源。
       //   血量以服务端台账为准（m.hp 由「单只血量 - 本轮累计伤害」重算），避免客户端本地扣血与台账漂移。
@@ -2582,12 +2593,22 @@ const handlers: Record<number, Handler> = {
     };
     // r320：施法者**只收一帧**（客户端 doRequestSkill 不本地预播动作，重复帧会重播 VFX/CD/音效）。
     // 同场景旁观者收同一份 body（uuid=0），他们靠这一帧播对手技能 + 刷怪物血条。
+    // 21G：术士召唤技能先刷出召唤物（S2C_46），再回 111 —— client-hot/SkillControl.ts:17133
+    //   playPetsAction 在 111 到达时按 SkillData.petAction（召唤类='appear'）找**已存在**的 follower，
+    //   反序就只能看到站桩，出场动作丢失。
+    try { onSummonCast(ctx, castSkillId); } catch (e) { ctx.log('SUMMON ERROR ' + (e as Error).message); }
     ctx.send(111, castBody, 0, uuid);
     for (const q of sceneOthers(ctx, ctx.px, ctx.py)) q.send(111, castBody, 0, 0);
-    // 技能增益 buff（如 20005001 aszh / 20007001 ryhj）：无怪物目标的增益释放推 S2C_112 + 属性快照
-    if (!targets.some((id) => ctx.monsters.has(id))) {
+    // 技能增益 buff（如 20005001 aszh / 20007001 ryhj / 100002001 邪甲术）：推 S2C_112 + 属性快照。
+    // r399 Batch 21E：真机自动战斗走 client-hot/SkillControl.ts 的 `ut.doRequestSkill(c, a, !1)`，
+    //   a = selectNearestTarget() 的**怪物**；SkillNetworkManager.doRequestSkill 无条件 `M.targetId = e.id`
+    //   （只有 mainAttrScope=T0 的 targetList 是自己的 id）⇒ 服务端 targets 里恒有怪 ⇒ 旧条件
+    //   `!targets.some(monsters.has)` 把**所有自身增益技能**的 112 帧全吃掉，客户端 buffSkillId 永远空
+    //   ⇒ 按 CD 重放。19Q 的探针用 targetId=自己，正好绕过了这条分支，所以只在表解析层被修过。
+    //   改法：自身增益型（onlySpell=1 && duration>0）**不看目标**都发帧；其余技能维持旧条件（零回归）。
+    {
       const sbf = skillBuffInfo(castSkillId);
-      if (sbf) {
+      if (sbf && (sbf.selfBuff || !targets.some((id) => ctx.monsters.has(id)))) {
         const wireMs = sbf.durationMs > 0 ? sbf.durationMs + 100 : 120100;
         const timerMs = Math.max(200, Math.round(wireMs / TIME_SCALE));
         pushBuff(ctx, sbf.tId, wireMs, sbf.baseSkillId, castSkillId, timerMs);
@@ -2664,6 +2685,7 @@ export function registerCombatScene(deps: CombatSceneDeps): void {
   pushGoldAll = deps.pushGoldAll;
   pushMoneyAll = deps.pushMoneyAll;
   pushWalletAll = deps.pushWalletAll;
+  onSummonCast = deps.onSummonCast;
   revivePlayer = deps.revivePlayer;
   sceneOthers = deps.sceneOthers;
   world = deps.world;

@@ -205,6 +205,7 @@ if (UNIT) {
   const st = M.sjState();
   ck('共享态初始满血', st.hp === st.hpMax && st.kills === 0);
   const pi = mk('ui');
+  pi.items = [{ tempId: 'I0020135', count: 5 }];
   const i1 = M.sjInfoPayload(pi);
   ck('1782 初始 HP 100%', i1.intValue === 100);
   ck('1782 剩余次数 = joinMaxNum', i1.intValue3 === 5);
@@ -219,6 +220,7 @@ if (UNIT) {
   ck('1782 HP 百分比下降', i2.intValue < 100);
   ck('1782 剩余次数 -1', i2.intValue3 === 4);
   const pj = mk('uj');
+  pj.items = [{ tempId: 'I0020135', count: 5 }];
   const j2 = M.sjJoin(pj);
   ck('1787 第二人参加成功', j2.ok);
   const r1 = M.sjRankPayload(pi, [pi, pj]);
@@ -481,6 +483,8 @@ await B.send(1784, null);
 const rankSj = B.last(1784);
 ck('1784 有排行结构', !!rankSj && Array.isArray(rankSj.arenaRankPlayer ?? []));
 
+await A.send(9, { str: 'additem,I0020135,5' });
+await new Promise((r) => setTimeout(r, 80));
 A.clear(); B.clear();
 await A.send(1787, { it: 3 });
 const joinA = A.lastF(1787);

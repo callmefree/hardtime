@@ -14,6 +14,7 @@
  *     类型，所以回包走 `ctx.ack` 空帧、推送走 `proto.encodePush`（resp 缺失时回退 req 类型）。
  */
 import { readFileSync } from 'node:fs';
+import { uptEntry, uptFrame } from '../../core/itemframe.ts';
 import type { ItemRecord, PlayerRecord } from '../../core/store.ts';
 
 /** 银行/仓库背包维度（ItemConst.ItemIndex.bank）。 */
@@ -226,23 +227,18 @@ export function clearBankPage(p: PlayerRecord, page: number, itemCap = 320): { m
 }
 
 /**
- * 位移帧（S2C_10 ItemsChangeResp）：delList 旧位置 + addList 新位置。
- * 与装备穿脱（C2S_51/52）同一套写法——客户端的 add 分支直接
- * `itemsInfo[currIndexX][currIndexY]=item`，比 uplist 的 tar 分支少一次推断。
+ * 位移帧（S2C_10 ItemsChangeResp）：uptList 单条 curr=旧位置 -> tar=新位置。
+ * r390 Batch 20I：改前是 delList 旧位置 + addList 新位置（同一件物品被当成「删一件 + 添一件」）。
+ * 官服四样本里没有 C2S_551（银行）帧，形状按 52 的同族位移帧推断 = inferred；
+ * 帧内字段保持原样（tempId/uuid/count + 到达坐标），不新增实例属性。
  */
 export function moveFrame(it: ItemRecord, fromBag: number, fromSlot: number) {
   const toBag = it.bag ?? 0;
   const toSlot = it.slot ?? 0;
-  return {
-    addList: [{
-      tempId: it.tempId, uuid: it.uuid, count: it.count,
-      createTime: String(Date.now()),
-      currIndexX: toBag, currIndexY: toSlot,
-      tarIndexX: toBag, tarIndexY: toSlot,
-      isBind: 1, isLock: 0,
-    }],
-    delList: [{ tempId: it.tempId, uuid: it.uuid, count: it.count, currIndexX: fromBag, currIndexY: fromSlot }],
-    uptList: [],
-    operate: 1,
-  };
+  return uptFrame([uptEntry({
+    tempId: it.tempId, uuid: it.uuid, count: it.count,
+    currIndexX: toBag, currIndexY: toSlot,
+    tarIndexX: toBag, tarIndexY: toSlot,
+    isBind: 1, isLock: 0,
+  }, fromBag, fromSlot)]);
 }

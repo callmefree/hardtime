@@ -142,3 +142,42 @@ export function lvCostOf(cardId: string, lv: number): LvCost | null {
   }
   return lvCache.get(`${cardId}@${lv}`) ?? null;
 }
+
+/** 藏品升星消耗：CangPinXingData 里 (id, star, verNum)，costEquip 形如 IE02000001,1;I0030007,20。 */
+export interface StarCost {
+  items: { tempId: string; count: number }[];
+  currencies: { id: number; count: number }[];
+}
+let starCache: Map<string, StarCost> | null = null;
+
+function parsePairs(raw: string): Array<[string, number]> {
+  const out: Array<[string, number]> = [];
+  for (const part of String(raw ?? '').split(';')) {
+    const seg = part.trim().split(',');
+    if (seg.length < 2) continue;
+    const id = seg[0].trim();
+    const n = Number(seg[1]) || 0;
+    if (id && n > 0) out.push([id, n]);
+  }
+  return out;
+}
+
+export function starCostOf(cardId: string, star: number, verNum = 0): StarCost | null {
+  if (!starCache) {
+    starCache = new Map();
+    const { cols, rows } = splitRows('CangPinXingData.txt');
+    const at = (f: string[], k: string) => f[cols.get(k) ?? -1] ?? '';
+    for (const f of rows) {
+      const id = at(f, 'id').trim();
+      const s = Number(at(f, 'star')) || 0;
+      const ver = Number(at(f, 'verNum')) || 0;
+      if (!id) continue;
+      const items = parsePairs(at(f, 'costEquip')).map(([tempId, count]) => ({ tempId, count }));
+      const currencies = parsePairs(at(f, 'costCurrency')).map(([cid, count]) => ({ id: Number(cid) || 0, count })).filter((x) => x.id > 0);
+      starCache.set(`${id}@${s}@${ver}`, { items, currencies });
+    }
+  }
+  const hit = starCache.get(`${cardId}@${star}@${verNum}`);
+  if (hit) return hit;
+  return verNum !== 0 ? (starCache.get(`${cardId}@${star}@0`) ?? null) : null;
+}

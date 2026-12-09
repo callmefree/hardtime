@@ -68,6 +68,7 @@ import {
   ffReadyTeamPayload,
   ffStartRoomCheck,
   ffSweepReward,
+  ffConsumeFubenTickets,
   ffZhanlingRedList,
   teamFubenStatusRowsFor,
   type FfAllocState,
@@ -178,6 +179,7 @@ import { roomPeers } from '../shared/room/roomsync.ts';
 import { isVirtualItem } from '../shared/shop/shop.ts';
 import { type PlayerRecord } from '../../core/store.ts';
 import { strenBonus } from '../shared/equip/strengthen.ts';
+import { scaleGoldMoney, scaleGold } from '../../core/rates.ts';
 import {
   tfbMatchCancel,
   tfbMatchStart,
@@ -316,9 +318,9 @@ function grantDropRows(ctx: Ctx, rows: Array<{ tempId: string; count: number }>)
     const count = Math.max(1, Math.floor(Number(row.count) || 0));
     if (!tempId) continue;
     if (addItemToBag(ctx, tempId, count)) continue;
-    if (tempId === '10010') p.exp += count;
-    else if (tempId === '10011' || tempId === '10002') { p.money += count; touched = true; }
-    else if (tempId === '10003' || tempId === '10004') { p.gold += count; touched = true; }
+    if (tempId === '10010') applyExp(p, count); // 21B：经验必须过 maxLvOf 闸门（原为直改 p.exp，绕过上限）
+    else if (tempId === '10011' || tempId === '10002') { p.money += scaleGoldMoney(count); touched = true; }
+    else if (tempId === '10003' || tempId === '10004') { p.gold += scaleGold(count); touched = true; }
   }
   // 第 228 轮：原实现改完钱袋不推送（调用方 324/325/339 只回 ack），首杀/亲交领到 `10002,100` 时 HUD 不动。
   if (touched) pushWalletAll(ctx, p);
@@ -502,6 +504,17 @@ function maybeLaunchRoom(room: RoomState, trigger?: Ctx): boolean {
 function fubenStart(ctx: Ctx, room: RoomState, msgId: number, uuid: number): void {
   const meId = String(ctx.player?.id ?? '');
   if (ctx.player && room.leaderId !== meId) return ackCode(ctx, msgId, -1, uuid);
+  if (ctx.player) {
+    const tk = ffConsumeFubenTickets(ctx.player, room.mapId, Number(room.allocationType ?? 0) === 3);
+    if (!tk.ok) {
+      ctx.log(`FUBEN ROOM START DENY ${room.roomId} ${ctx.player.name} map=${room.mapId} reason=no-ticket`);
+      return ackCode(ctx, msgId, -1, uuid);
+    }
+    if (tk.consumed.length) {
+      for (const c of tk.consumed) pushItemStock(ctx, ctx.player, c.tempId);
+      world.save();
+    }
+  }
   room.startedAt = Date.now();
   room.launchedAt = 0;
   room.join = 1;
@@ -1631,8 +1644,8 @@ const handlers: Record<number, Handler> = {
     const res = dmjAchClaim(pl, String(d?.str ?? ""), String(pl.mapId ?? ""));
     if (res.ok && res.row) {
       for (const rw of dmjParseRewards(res.row.rewards)) {
-        if (rw.tempId === "10004") pl.gold += rw.count;
-        else if (rw.tempId === "10002") pl.money += rw.count;
+        if (rw.tempId === "10004") pl.gold += scaleGold(rw.count);
+        else if (rw.tempId === "10002") pl.money += scaleGoldMoney(rw.count);
         else { addItemToBag(ctx, rw.tempId, rw.count); pushItemStock(ctx, pl, rw.tempId); }
       }
       world.save();
@@ -2501,7 +2514,7 @@ const handlers: Record<number, Handler> = {
     if (left < 0) { ctx.log('SWEEP REJECT ' + mapId + ' race'); return ackCode(ctx, 314, -1, uuid); }
     const items: Record<string, unknown>[] = [];
     const r = applyExp(p, cfg.exp);
-    p.money += cfg.money;
+    p.money += scaleGoldMoney(cfg.money);
     ctx.send(11, {
       id: p.id,
       attrs: attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }),

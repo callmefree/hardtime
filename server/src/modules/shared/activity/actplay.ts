@@ -12,13 +12,50 @@
 // 诚实边界：663/664/669/670/496/497 在两表都没有响应类型，服务端只做「受理 + 记账 + 回 code 0」，
 // 不发奖励、不改活动积分、不驱动客户端计时器（计时器是客户端本地的）；钓鱼与归纳的产出自
 // LbFishData / lunzhiData 驱动的其他协议负责，本轮不涉及。
+import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from '../../../core/store.ts';
 
 export interface ActPlayRecord {
   /** 归纳小游戏：开始次数、最好成绩（秒）、最后一次开始时间 */
   guiNa?: { plays: number; bestS: number; lastAt: number };
-  /** 钓鱼小游戏：抛竿次数、最近一次鱼 id */
-  fish?: { casts: number; lastFishId: string };
+  /** 钓鱼小游戏：抛竿次数、最近一次鱼 id、各池已用免费次数 */
+  fish?: { casts: number; lastFishId: string; freeUsed?: Record<string, number> };
+}
+
+interface FishCfgRow {
+  fishId: string;
+  feedId: string;
+  feedCount: number;
+  freeTimes: number;
+}
+let fishCfgCache: Map<string, FishCfgRow> | null = null;
+function fishCfgOf(fishId: string): FishCfgRow | undefined {
+  if (!fishCfgCache) {
+    fishCfgCache = new Map();
+    for (const file of ['LbFishData.txt', 'LbFishTbcData.txt']) {
+      try {
+        const raw = readFileSync(new URL(`../../../../data/config/${file}`, import.meta.url).pathname, 'utf8');
+        const lines = raw.replace(/\r/g, '').split('\n').filter((l) => l.trim());
+        const head = (lines[0] ?? '').split('`');
+        const idCol = head.indexOf('fishId');
+        const feedCol = head.indexOf('fishFeed');
+        const freeCol = head.indexOf('freeTimes');
+        for (const l of lines.slice(2)) {
+          const c = l.split('`');
+          const id = String(c[idCol] ?? '').trim();
+          if (!id || fishCfgCache.has(id)) continue;
+          const [feedId = '', feedN = '0'] = String(c[feedCol] ?? '').split(',');
+          fishCfgCache.set(id, {
+            fishId: id,
+            feedId: feedId.trim(),
+            feedCount: Number(feedN) || 0,
+            freeTimes: Number(c[freeCol]) || 0,
+          });
+        }
+      } catch { /* ignore in data-less CI */ }
+    }
+  }
+  return fishCfgCache.get(fishId);
 }
 
 export function actPlayOf(p: PlayerRecord): ActPlayRecord {
@@ -53,12 +90,47 @@ export function guiNaFinish(p: PlayerRecord, secondsRaw: unknown): { seconds: nu
 }
 
 /** 669：strValue=鱼 id、strValue2=是否随机鱼、intValue=1 走托管分支。 */
-export function fishStart(p: PlayerRecord, fishIdRaw: unknown, randomRaw?: unknown, quickRaw?: unknown): { fishId: string; random: boolean; quick: boolean } {
+export function fishStart(
+  p: PlayerRecord,
+  fishIdRaw: unknown,
+  randomRaw?: unknown,
+  quickRaw?: unknown,
+): { ok: boolean; reason?: string; fishId: string; random: boolean; quick: boolean; feedSpent?: { id: string; count: number; after: number } } {
   const st = ensure(p);
   const fishId = String(fishIdRaw ?? '').trim();
-  const f = st.fish ?? { casts: 0, lastFishId: '' };
-  st.fish = { casts: f.casts + 1, lastFishId: fishId || f.lastFishId };
-  return { fishId, random: String(randomRaw ?? '') === '1' || Number(randomRaw ?? 0) === 1, quick: Number(quickRaw ?? 0) === 1 };
+  const f = st.fish ?? { casts: 0, lastFishId: '', freeUsed: {} };
+  const freeUsed = { ...(f.freeUsed ?? {}) };
+  const cfg = fishCfgOf(fishId);
+  let feedSpent: { id: string; count: number; after: number } | undefined;
+  if (cfg && cfg.feedId && cfg.feedCount > 0) {
+    const used = Number(freeUsed[fishId] ?? 0);
+    if (used < cfg.freeTimes) {
+      freeUsed[fishId] = used + 1;
+    } else {
+      const wallets = (p.wallets ?? {}) as Record<string, number>;
+      const have = Number(wallets[cfg.feedId] ?? 0);
+      if (have < cfg.feedCount) {
+        return {
+          ok: false,
+          reason: 'no-feed',
+          fishId,
+          random: String(randomRaw ?? '') === '1' || Number(randomRaw ?? 0) === 1,
+          quick: Number(quickRaw ?? 0) === 1,
+        };
+      }
+      p.wallets = p.wallets ?? {};
+      p.wallets[cfg.feedId] = have - cfg.feedCount;
+      feedSpent = { id: cfg.feedId, count: cfg.feedCount, after: p.wallets[cfg.feedId] };
+    }
+  }
+  st.fish = { casts: f.casts + 1, lastFishId: fishId || f.lastFishId, freeUsed };
+  return {
+    ok: true,
+    fishId,
+    random: String(randomRaw ?? '') === '1' || Number(randomRaw ?? 0) === 1,
+    quick: Number(quickRaw ?? 0) === 1,
+    feedSpent,
+  };
 }
 
 /** 670：钓到鱼（客户端只判 code，服务端记一次成功收获）。 */

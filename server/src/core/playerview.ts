@@ -8,6 +8,8 @@
 //   （OtherRoleEquipInfoUI 用 currEquipUse/weidu 在 equipList 与 cpEquipList 之间切换）。
 // 其余字段按「有值就发、没有就 0」补齐，避免客户端解引用 undefined。
 import { attrsOf, equipHpOf, maxExpOf, statsOf } from './progress.ts';
+import { fameAttrOf, fameHpOf } from './bonus.ts';
+import { strenAllBonus } from '../modules/shared/equip/strengthen.ts';
 import { getEquip } from '../modules/shared/equip/equips.ts';
 import { fgDefaultForge, fgScoreOf } from '../modules/blacksmith/forge.ts';
 import { P } from './proto-adapter.ts';
@@ -217,6 +219,32 @@ export function wornEquipBag(p: PlayerRecord): number {
   const has = (bag: number) => (p.items ?? []).some((x) => (x.bag ?? 0) === bag);
   return has(3) || !has(2) ? 3 : 2;
 }
+/** C2S_52 穿装备的**目标页**：永远跟「当前装备页」（`p.equipUse`），绝不看配表 pType。
+ *
+ * r397 Batch 21A（P0，v01 现场 2026-12-08 10:55:35 UTC）：穿洞穴蛇行者肩甲时服务端把目标页取成
+ * `EquipsData.pType`（=2），而同一段 20 秒里另外 5 件 F 系列（pType=3）都进了 bag=3 ⇒ 同一套装备被
+ * 劈成两页：客户端装备页只剩 bag2 那 3 件、其它 13 件在界面上全没了，肩甲的防御也一分没进战斗属性。
+ *
+ * 三条证据说明 pType 不是页选择器、目标页只能由服务端按当前页决定：
+ *  ① 配表分布：5272 行里 pType=2 有 3399 行、=3 有 1873 行，同一部位（如 place=0 的武器）两种取值都有；
+ *     客户端只用它做角标与同容器查表（ItemCell.ts:7385 weidu 角标、ItemManager.ts:10480 主副手查表）。
+ *  ② 客户端两条穿装路径都发 tarIndexX/Y=-1：`ItemManager.putOnEquip(item, target=null)` 组帧时
+ *     `tarIndexX: e ? e.currIndexX : -1`（ItemManager.ts:20046/20120）；tips 穿戴 = EquipTipsBodyView.ts:25087
+ *     的 btn0、装备包拖到已穿栏 = DragCell.ts:3449 的 putOnEquip(dataSource) —— 都不带落点；
+ *     唯一显式传 tar 的是 NewItemView.ts:3950 的一键穿戴，传的正是 pType。
+ *  ③ 反向它也决定客户端页签：S2C_10 的 upt 条目 u = currIndexX(2/3)，否则 tarIndexX(2/3)（ItemManager.ts:7787），
+ *     RoleZhuangBeiView.onItemChange 收到 2/3 就 equipTab.selectIndexWithNotify(u-2)（RoleZhuangBeiView.ts:8566）
+ *     ⇒ 穿到**非当前页**会把页签直接切走，那一页之外的装备在界面上全部消失（本 bug 的可见症状）。
+ *
+ * 口径：装备已在身上（bag 2/3）时留在它当前的页；否则取 equipUse；老档没有 equipUse 时用
+ * `wornEquipBag`（与登录 S2C_1 items、20029=3 同源）。 */
+export function equipTargetPage(p: PlayerRecord, it: { bag?: number }): number {
+  const own = Number(it?.bag);
+  if (own === 2 || own === 3) return own;
+  const use = Number((p as PlayerRecord & { equipUse?: number }).equipUse);
+  if (use === 2 || use === 3) return use;
+  return wornEquipBag(p);
+}
 
 /** 某装备页的**槽位展开**装备数组（官服形状：定长 16、下标 = 槽位）。
  *
@@ -269,7 +297,11 @@ export function skillListOf(p: PlayerRecord) {
 function expViewOf(p: PlayerRecord) {
   const s = statsOf(p.lv);
   // r358 Batch 15C：他人视角的血上限同样要含装备 hpVal（与 applyExp 后的净 maxHp 一致）。
-  return { leveled: false, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp: s.maxHp + equipHpOf(p), maxMp: s.maxMp };
+  // 20T：再叠加强化（逐级+全身阶）与名望耐力/生命加成，避免看别人时上限偏小。
+  const use = Number((p as { equipUse?: number }).equipUse);
+  const sb = strenAllBonus(p.strengLvs, use === 2 || use === 3 ? [use] : [2, 3]);
+  const raw = s.maxHp + equipHpOf(p) + sb.hp + sb.naiLi * 5;
+  return { leveled: false, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp: raw + fameHpOf(p, raw), maxMp: s.maxMp, fame: fameAttrOf(p) };
 }
 
 /**

@@ -224,7 +224,12 @@ async function e2e() {
       await sleep(150);
     }
   };
-  const lastItems10 = (from) => got.slice(from).filter((f) => f.id === 10).flatMap((f) => f.d?.addList ?? []);
+  // r390 Batch 20I：穿/脱装备的 S2C_10 改发官服同形的 uptList（addList/delList 空），条目字段不变，
+  //   只是「已到达的位置」在 tarIndexX/Y 上 ⇒ 这里把 upt 与 add 一并收，位置统一取 tar（add 无 tar 时回落 curr）。
+  const lastItems10 = (from) => got.slice(from).filter((f) => f.id === 10).flatMap((f) => [...(f.d?.addList ?? []), ...(f.d?.uptList ?? [])]);
+  const atOf = (e) => (e && e.tarIndexX != null
+    ? { x: Number(e.tarIndexX), y: Number(e.tarIndexY) }
+    : { x: Number(e?.currIndexX ?? 0), y: Number(e?.currIndexY ?? 0) });
   const recompute = () => C.combatStatsOf(recOf('r317rnd1').p).defense;
   /** 落盘是 flush 异步（store.flush），S2C_11 会比磁盘早一拍 —— 允许抖动，轮询到一致 */
   const diskMatches = async (want, timeoutMs = 4000) => {
@@ -262,8 +267,8 @@ async function e2e() {
   send(52, { uuid: 'r317rnd1', currIndexX: 4, currIndexY: Number(pre.it.slot ?? 0), tarIndexX: 3, tarIndexY: slot3 });
   await sleep(700);
   const put = lastItems10(before).find((e) => e.uuid === 'r317rnd1');
-  ck('e2e：52 回包 addList 含该件', !!put, JSON.stringify(lastItems10(before)).slice(0, 200));
-  ck('e2e：52 回包 addList 只有 1 件（空位穿戴，未换下旧件）', lastItems10(before).length === 1, `n=${lastItems10(before).length}`);
+  ck('e2e：52 回包位移帧含该件（add/upt 皆可，20I 起是 uptList）', !!put, JSON.stringify(lastItems10(before)).slice(0, 200));
+  ck('e2e：52 回包只有 1 条位移（空位穿戴，未换下旧件）', lastItems10(before).length === 1, `n=${lastItems10(before).length}`);
   ck('e2e：52 回包 itemLv = 9（不是表 needLv=1）', Number(put?.itemLv) === 9, `itemLv=${put?.itemLv}`);
   ck('e2e：52 回包 zhanli = 实例战力（不是表 0）', Number(put?.zhanli) === 37, `zhanli=${put?.zhanli}`);
   ck('e2e：52 回包 mainAttr 含 defenseVal=41',
@@ -280,7 +285,7 @@ async function e2e() {
 
   // ── ② 脱装：回包同样带实例字段 + 护甲精确回落 ──
   const beforeOff = got.length;
-  send(51, { uuid: 'r317rnd1', currIndexX: Number(put?.currIndexX ?? 3), currIndexY: Number(put?.currIndexY ?? 0) });
+  send(51, { uuid: 'r317rnd1', currIndexX: atOf(put).x, currIndexY: atOf(put).y });
   await sleep(700);
   const off = lastItems10(beforeOff).find((e) => e.uuid === 'r317rnd1');
   ck('e2e：51 回包 itemLv/zhanli 仍为实例值（脱装备不刷空壳）',

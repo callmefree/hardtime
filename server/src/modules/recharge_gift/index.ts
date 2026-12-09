@@ -41,6 +41,7 @@ import {
 } from './newyearactivity.ts';
 import { blankResp } from '../../core/proto.ts';
 import { P } from '../../core/proto-adapter.ts';
+import { zxClaimDaily, zxOwnedPayload } from '../shared/recharge/zunxiang.ts';
 import {
   sfAccepttask,
   sfExchangeApply,
@@ -74,6 +75,7 @@ import {
   zqtGiftList,
 } from '../shared/activity/zhanqian.ts';
 import { zhClaim, zhInfoPayload } from '../shared/activity/zhaohui.ts';
+import { scaleGold } from '../../core/rates.ts';
 
 /** S8 窄接口：本模块只依赖 ServerDeps 的下列 15 个字段（register 参数类型；纯类型，零运行时）。 */
 type RechargeGiftDeps = Pick<ServerDeps,
@@ -664,7 +666,7 @@ const handlers: Record<number, Handler> = {
     if (r.ok) {
       for (const [tid, n] of r.awards) {
         if (tid === '10003' || tid === '10004') {
-          p.gold += n;
+          p.gold += scaleGold(n);
           pushAttrs(ctx, p.id, [{ key: Number(tid), value: String(p.gold) }], 0);
         } else {
           grantFwItem(ctx, tid, n);
@@ -782,7 +784,11 @@ const handlers: Record<number, Handler> = {
       ...(blankResp(491) ?? {}),
       type,
       status: bought ? 1 : 0,
-      count: rows.filter((r) => p.lv >= r.conditionPara && !claimed.includes(`${type}:${r.id}`)).length,
+      // 官服抓包 captures/official/20261202-c1 S2C_491（type=1，lv=18，12 档）：count=18 = 玩家进度值，
+      // 不是「可领档数」（否则应为 3）。客户端 JiJinView.updatePanel 用它画进度条与本档 conditionPara 比。
+      // 逐 type 的进度量纲无官服样本（type5 最高 49000 等），统一按 p.lv 下发（inferred，与本文件 492 的
+      // lv>=conditionPara 闸门同口径，保证「进度条到哪、档位就能领到哪」）。
+      count: Math.trunc(Number(p.lv) || 0),
       list: rows.map((r) => {
         const open = p.lv >= r.conditionPara ? 1 : 0;
         return {
@@ -796,14 +802,27 @@ const handlers: Record<number, Handler> = {
   },
 
   492: (d, ctx, uuid) => {
-    // 领取基金奖励：it1=类型, it2=档位序号, it3=0 普通 / 1 超级
+    // 领取基金奖励：it1=类型, it2=档位 id（客户端恒 -1）, it3=0 普通 / 1 超级
+    // 第 20Q 轮：客户端 JiJinView.getReward(t) 只发 `{it1:index2type[tab], it2:-1, it3:t}`
+    //   （t=0 普通档 / 1 超级档，档位 id 在调用点 e.id 被丢弃）⇒ 服务端不能拿 it2 当 cfgId，
+    //   否则 row 恒查不到、一律回 ErrorMsg -1（v01 2026-12-08 04:38 起 32 次 492 全 -1）。
+    //   现语义：it2>0 仍按显式 id（探针/旧客户端兼容）；否则在该轨里取第一行「等级够且未领」的档位。
     const p = ctx.player;
     if (!p) return;
-    const type = Number(d?.it1 ?? 1);
-    const cfgId = Number(d?.it2 ?? 0);
-    const tier = Number(d?.it3 ?? 0) === 1 ? 1 : 0;
-    const row = fundRows(type).find((r) => r.id === cfgId);
-    if (!row) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+   const type = Number(d?.it1 ?? 1);
+    const wantId = Math.trunc(Number(d?.it2 ?? -1));
+   const tier = Number(d?.it3 ?? 0) === 1 ? 1 : 0;
+    const rows = fundRows(type);
+    const explicit = wantId > 0 ? rows.find((r) => r.id === wantId) : undefined;
+    if (wantId > 0 && !explicit) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const claimed0 = p.fundClaimed ?? [];
+    const row = explicit ?? rows.find((r) => p.lv >= r.conditionPara
+      && !claimed0.includes(`${type}:${r.id}${tier === 1 ? ':1' : ''}`));
+    if (!row) {
+      ctx.log(`FUND CLAIM none type=${type} tier=${tier} lv=${p.lv} claimed=${claimed0.length}`);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    }
+    const cfgId = row.id;
     if (p.lv < row.conditionPara) {
       ctx.log(`FUND CLAIM locked type=${type} id=${cfgId} needLv=${row.conditionPara} lv=${p.lv}`);
       return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
@@ -828,10 +847,26 @@ const handlers: Record<number, Handler> = {
 
 
 
+  // 498 尊享每日领取（ZunXiangView.buyBtn：statu==0 时发 {it: cfg.id}）。
+  // 第 20Q 轮：旧实现只把 it 原样回声（面板靠客户端 cfg 自己弹，服务端零发奖、不记领取），
+  // 真机表现「尊享领取没效果 / 绑钻不增加」。现在按 zunXiangData.dayGold/copyMapVouchers/
+  // copyLuckyCoin 真发货 + 每日一次闸门（zxClaimDaily），重复领取回 ErrorMsg -1。
   498: (d, ctx, uuid) => {
-    const v = d ? d.it : undefined;
-    if (typeof v !== 'number') { ctx.send(498, { it: 0 }, 0, uuid); return; }
-    ctx.send(498, { it: v }, 0, uuid);
+    const p = ctx.player;
+    const id = Math.trunc(Number(d?.it ?? 0));
+    if (!p || !Number.isFinite(id) || id <= 0) { ctx.send(498, { it: 0 }, 0, uuid); return; }
+    const r = zxClaimDaily(p, id);
+    if (!r.ok) {
+      ctx.log('ZUNXIANG 498 reject id=' + id + ' why=' + (r.reason ?? '-'));
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    }
+    for (const [tid, n] of r.items) grantSignItems(ctx, p, { items: [[tid, n]] });
+    world.save();
+    ctx.send(498, { it: id }, 0, uuid);
+    // 客户端 getPanelReward 只弹面板、不重拉状态（zx 调查 §9 第 3 条）⇒ 必须补推 494，
+    // 否则按钮停在「领取今日奖励」、玩家会一直点（用户 13:04 截图正是这个观感）。
+    ctx.send(494, zxOwnedPayload(p), 0, 0);
+    ctx.log('ZUNXIANG 498 claim id=' + id + ' items=' + r.items.map(([t, n]) => t + 'x' + n).join(','));
   },
   // 748 年兽捐献：客户端 button_juanxian 发 {it: togSel.isChecked ? juanXianCostMax : 1}，
   // 回 IntMsg{it: 捐献进度百分比}（客户端 onShowJuanXianPro 用 e.it 直接当百分比画进度条与 "N%"）。

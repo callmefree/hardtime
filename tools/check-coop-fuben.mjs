@@ -128,6 +128,23 @@ if (UNIT) {
     return monstersOf(c);
   }
 
+  // r398 Batch 20Z：副本现在按依据刷 20~80 只小怪（S2C_17 **一只一帧**），20L 的「等到 N 只就返回」
+  //   会只看到前缀 ⇒ ① 漏杀怪导致副本清不掉、② 秘境挑不到 Boss 帧（mjBoss undefined 直接 TypeError）。
+  //   这里改成「等到怪名单稳定」（连续 quietMs 没有新 id），上限 maxMs；判据仍是真实帧，不放宽。
+  async function waitMonstersSettled(c, minCount = 1, quietMs = 900, maxMs = 12000) {
+    const end = Date.now() + maxMs;
+    let last = -1;
+    let lastChange = Date.now();
+    while (Date.now() < end) {
+      const list = monstersOf(c);
+      if (list.length !== last) { last = list.length; lastChange = Date.now(); }
+      const quiet = Date.now() - lastChange >= quietMs;
+      if (quiet && list.length >= minCount) return list;
+      await sleep(80);
+    }
+    return monstersOf(c);
+  }
+
   async function killOne(c, mapId, m) {
     for (let attempt = 0; attempt < 4; attempt++) {
       await c.send(111, {
@@ -155,6 +172,7 @@ if (UNIT) {
   await Promise.all([
     A.send(9, { str: 'setatk,99999999' }),
     B.send(9, { str: 'setatk,99999999' }),
+    A.send(9, { str: 'additem,I0020007,20' }),
   ]);
 
   // 1) 普通副本 f1001：双人建房进图 -> 首怪不重生 -> B 补刀最后一怪 -> 双方独立 202 结算
@@ -168,8 +186,8 @@ if (UNIT) {
   await A.send(305, { mapId: 'f1001', roomId: r1, type: 0 });
   await B.send(305, { mapId: 'f1001', roomId: r1, type: 0 });
   await Promise.all([A.waitF(201, (x) => x.d?.mapId === 'f1001'), B.waitF(201, (x) => x.d?.mapId === 'f1001')]);
-  const fMonsA = await waitMonsters(A, 4);
-  const fMonsB = await waitMonsters(B, 4);
+  const fMonsA = await waitMonstersSettled(A, 4);
+  const fMonsB = await waitMonstersSettled(B, 4);
   // S2C_17 是增量流（进图批 + 视野补发），两人收到的帧数不必相同；关键是 B 看到的怪都在同一张场景表里。
   const sameIdsF = fMonsA.length >= 4 && fMonsB.length >= 4 && fMonsB.every((m) => fMonsA.some((x) => String(x.id) === String(m.id)));
   ck('f1001: 双人共享同一批副本怪实体', sameIdsF, `a=${fMonsA.length} b=${fMonsB.length}`);
@@ -220,7 +238,7 @@ if (UNIT) {
   await A.send(305, { mapId: 'f1001', roomId: r1b, type: 0 });
   await B.send(305, { mapId: 'f1001', roomId: r1b, type: 0 });
   await Promise.all([A.waitF(201, (x) => x.d?.mapId === 'f1001'), B.waitF(201, (x) => x.d?.mapId === 'f1001')]);
-  const fMons2 = await waitMonsters(A, 3);
+  const fMons2 = await waitMonstersSettled(A, 3);
   for (let i = 0; i < fMons2.length; i++) await killOne(i === fMons2.length - 1 ? B : A, 'f1001', fMons2[i]);
   const [f2A202, f2B202] = await Promise.all([A.waitF(202), B.waitF(202)]);
   ck('f1001: 退出开新房可再次完整通关并独立发奖', !!f2A202 && !!f2B202);
@@ -237,15 +255,20 @@ if (UNIT) {
   await A.send(793, { mapId: 'fmj1001', roomId: r2, pwd: '', type: 0 });
   await B.send(793, { mapId: 'fmj1001', roomId: r2, pwd: '', type: 0 });
   await Promise.all([A.waitF(201, (x) => x.d?.mapId === 'fmj1001'), B.waitF(201, (x) => x.d?.mapId === 'fmj1001')]);
-  const mjMons = await waitMonsters(A, 1);
-  ck('fmj1001: 房内自动刷出秘境首领列表', mjMons.length >= 1, `n=${mjMons.length}`);
-  await killOne(A, 'fmj1001', mjMons[0]);
+  // 20Z：秘境 30 只小怪 + 4 只 Boss 都是一只一帧，必须等名单稳定后再挑 Boss
+  const mjAll = await waitMonstersSettled(A, 5);
+  // r385 Batch 20L：秘境现在按官方怪组刷 30 只小怪 + 4 只 Boss，S2C_17 里还可能混着上一张图的补发。
+  //   判据仍是「击杀 Boss 立刻推 806」，但必须挑出 Dmj_ 前缀里的 Boss，不能假设 mjMons[0] 是 Boss。
+  const mjMons = mjAll.filter((m) => String(m.tId ?? '').startsWith('Dmj_') || /Bs/.test(String(m.tId ?? '')));
+  ck('fmj1001: 房内自动刷出秘境首领列表', mjMons.length >= 4, `n=${mjMons.length} boss=${mjMons.filter((m) => /Bs/.test(String(m.tId))).length}`);
+  const mjBoss = mjMons.find((m) => /Bs/.test(String(m.tId))) ?? mjMons[0];
+  await killOne(A, 'fmj1001', mjBoss);
   const [mjA806, mjB806] = await Promise.all([
     A.waitF(806, (x) => Number(x.d?.it1 ?? 0) >= 1),
     B.waitF(806, (x) => Number(x.d?.it1 ?? 0) >= 1),
   ]);
   ck('fmj1001: A 击杀首领后双端均实时收到 S2C_806 进度同步', !!mjA806 && !!mjB806);
-  for (let i = 1; i < mjMons.length; i++) await killOne(i === mjMons.length - 1 ? B : A, 'fmj1001', mjMons[i]);
+  for (let i = 0; i < mjMons.length; i++) { if (mjMons[i] === mjBoss) continue; await killOne(i === mjMons.length - 1 ? B : A, 'fmj1001', mjMons[i]); }
   const [mjA800, mjB800, mjA799, mjB799] = await Promise.all([
     A.waitF(800, (x) => x.d?.mapId === 'fmj1001'),
     B.waitF(800, (x) => x.d?.mapId === 'fmj1001'),
@@ -282,7 +305,7 @@ if (UNIT) {
   await A.send(705, { mapId: 'T_f1001', roomId: r3, type: 0 });
   await B.send(705, { mapId: 'T_f1001', roomId: r3, type: 0 });
   await Promise.all([A.waitF(201, (x) => x.d?.mapId === 'T_f1001'), B.waitF(201, (x) => x.d?.mapId === 'T_f1001')]);
-  const tbMons = await waitMonsters(A, 1);
+  const tbMons = await waitMonstersSettled(A, 1);
   ck('T_f1001: 房内自动刷出团本 Boss 列表', tbMons.length >= 1, `n=${tbMons.length}`);
   for (let i = 0; i < tbMons.length; i++) await killOne(i === tbMons.length - 1 ? B : A, 'T_f1001', tbMons[i]);
   // r374 Batch 19J：318 的判据不再要求 items 非空。
@@ -314,7 +337,7 @@ if (UNIT) {
   await A.send(305, { mapId: 'f1001', roomId: r4, type: 0 });
   await B.send(305, { mapId: 'f1001', roomId: r4, type: 0 });
   await Promise.all([A.waitF(201, (x) => x.d?.mapId === 'f1001'), B.waitF(201, (x) => x.d?.mapId === 'f1001')]);
-  const dcMons = await waitMonsters(A, 4);
+  const dcMons = await waitMonstersSettled(A, 4);
   await killOne(A, 'f1001', dcMons[0]);
   B.close();
   await sleep(300);

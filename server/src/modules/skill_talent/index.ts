@@ -8,6 +8,9 @@ import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { type PlayerRecord } from '../../core/store.ts';
+import { applyExp } from '../../core/progress.ts';
+import { fullCombatAttrsOf } from '../shared/combat/combatstat.ts';
+import { strenBonus } from '../shared/equip/strengthen.ts';
 import { scRemaining } from './skillcd.ts';
 import { introPayload, markConfirm, panelPush } from './jobskin.ts';
 import { hjParseProgram, trIsCollected } from '../shared/activity/miscact.ts';
@@ -42,6 +45,8 @@ import { spRename, spSelect } from './skillpreset.ts';
 import { skillUpPlan } from './skillup.ts';
 import {
   talentAdd,
+  talentDefaultIndex,
+  talentListOf,
   talentOpenAscriptions,
   talentReset,
   talentRow,
@@ -114,6 +119,22 @@ let scenePeersOf = null as unknown as SkillTalentDeps['scenePeersOf'];
 let world = null as unknown as SkillTalentDeps['world'];
 
 // ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
+
+const TALENT_ATTR_KEYS = new Set([1, 2, 3, 4, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 24, 28, 29]);
+
+/** 20V：天赋切换/加点/重置后重算并下发属性帧（含归零键，确保重置后客户端清掉旧加成）。 */
+function pushTalentAttrs(ctx: Parameters<Handler>[1], p: PlayerRecord): void {
+  const r = applyExp(p, 0);
+  const before = ctx.hp;
+  ctx.maxHp = r.maxHp;
+  ctx.hp = Math.max(0, Math.min(before, r.maxHp));
+  p.hp = ctx.hp;
+  const stren = strenBonus(p.strengLvs);
+  const attrs = fullCombatAttrsOf(p, ctx.hp, ctx.mp, ctx.maxHp, ctx.maxMp, 0, stren)
+    .filter((a) => TALENT_ATTR_KEYS.has(a.key));
+  if (!attrs.some((a) => a.key === 16)) attrs.push({ key: 16, value: String(stren.atk) });
+  pushAttrs(ctx, p.id, attrs, 0);
+}
 
 /**
  * S2C_193 `SkillsMsg` 的技能行（登录 pushSkills 与 r322 Stage 2 的 C2S_182 升级回包共用一份）。
@@ -206,6 +227,10 @@ const handlers: Record<number, Handler> = {
   1262: (_d, ctx, uuid) => {
     const r = zlWuHunUp(ctx.player);
     if (!r.ok) return ackCode(ctx, 1262, -1, uuid);
+    if (ctx.player) {
+      for (const m of r.consumed ?? []) pushItemStock(ctx, ctx.player, m.tempId);
+      pushMoneyAll(ctx, ctx.player, uuid);
+    }
     ctx.send(1262, { it: r.it }, 0, uuid);
     if (ctx.player) ctx.push(1270, zlPayload(ctx.player), 0, 0);
     world.save();
@@ -214,6 +239,10 @@ const handlers: Record<number, Handler> = {
   1263: (d, ctx, uuid) => {
     const r = zlHunUp(ctx.player, String(d?.str ?? ''));
     if (!r.ok) return ackCode(ctx, 1263, -1, uuid);
+    if (ctx.player) {
+      for (const m of r.consumed ?? []) pushItemStock(ctx, ctx.player, m.tempId);
+      pushMoneyAll(ctx, ctx.player, uuid);
+    }
     ctx.send(1263, { strValue: String(d?.str ?? ''), intValue2: r.star, intValue: r.lv }, 0, uuid);
     if (ctx.player) ctx.push(1270, zlPayload(ctx.player), 0, 0);
     world.save();
@@ -222,6 +251,10 @@ const handlers: Record<number, Handler> = {
   1264: (d, ctx, uuid) => {
     const r = zlHunStarUp(ctx.player, String(d?.str ?? ''));
     if (!r.ok) return ackCode(ctx, 1264, -1, uuid);
+    if (ctx.player) {
+      for (const m of r.consumed ?? []) pushItemStock(ctx, ctx.player, m.tempId);
+      pushMoneyAll(ctx, ctx.player, uuid);
+    }
     ctx.send(1264, { strValue: String(d?.str ?? ''), intValue2: r.star, intValue: r.lv }, 0, uuid);
     if (ctx.player) ctx.push(1270, zlPayload(ctx.player), 0, 0);
     world.save();
@@ -235,6 +268,9 @@ const handlers: Record<number, Handler> = {
   1267: (d, ctx, uuid) => {
     const r = zlSkillUp(ctx.player, String(d?.str ?? ''));
     if (!r.ok) return ackCode(ctx, 1267, -1, uuid);
+    if (ctx.player) {
+      for (const m of r.consumed ?? []) pushItemStock(ctx, ctx.player, m.tempId);
+    }
     ctx.send(1267, { it: r.it }, 0, uuid);
     world.save();
     ctx.log('ZHANLU SKILL UP ' + (ctx.player?.name ?? '-') + ' tid=' + String(d?.str ?? '-') + ' lv=' + r.it + ' ' + r.reason);
@@ -524,8 +560,11 @@ const handlers: Record<number, Handler> = {
     }
     // 第 286 轮：auto 语义＝「该格自动施放」。客户端把它**直接写成 skillInfo[].type**，
     // 0 会让 checkSKillIsAuto 判非自动 ⇒ 自动战斗整条链断。默认技能 10000 留 0（走普攻通道）。
+    const tIdx = p ? talentDefaultIndex(p) : 0;
     const body = {
       ...r.body,
+      currSkillIndex: tIdx,
+      talentList: p ? [{ currIndex: tIdx, talents: talentListOf(p) }] : r.body.talentList,
       skillQuick: (r.body.skillQuick ?? []).map((s) => ({
         ...s,
         auto: String(s?.skillId ?? '') === '10000' ? 0 : 1,
@@ -691,6 +730,7 @@ const handlers: Record<number, Handler> = {
       else {
         p.talentIndex = v;
         world.save();
+        pushTalentAttrs(ctx, p);
         ctx.log(`TALENT USE 190 ascription=${v} player=${p.id}`);
       }
     }
@@ -715,9 +755,12 @@ const handlers: Record<number, Handler> = {
       const r = talentAdd(p, tid);
       if (r.ok) {
         world.save();
+        pushTalentAttrs(ctx, p);
         ctx.log(`TALENT UP 191 id=${tid} lv=${r.lv}/${r.maxLv} player=${p.id}`);
       } else {
         ctx.log(`TALENT 191 reject ${r.reason} id=${tid} lv=${r.lv}/${r.maxLv} player=${p.id}`);
+        ctx.send(191, { intValue: 0, strValue: v }, -1, uuid);
+        return;
       }
     }
     ctx.send(191, { intValue: 0, strValue: v }, 0, uuid);
@@ -734,6 +777,7 @@ const handlers: Record<number, Handler> = {
       if (r.ok) {
         world.save();
         pushMoneyAll(ctx, p, 0);
+        pushTalentAttrs(ctx, p);
         ctx.log(`TALENT RESET 192 ascription=${v} spent=${r.spent} cost=${r.cost} money=${p.money}`);
       } else if (r.reason !== 'nothing-to-reset') {
         ctx.log(`TALENT 192 reject ${r.reason} ascription=${v} cost=${r.cost} money=${p.money}`);

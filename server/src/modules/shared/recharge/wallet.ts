@@ -67,4 +67,39 @@ function rcPushRechargeOk(ctx: Ctx, p: PlayerRecord, giftId: number): void {
   }
 }
 
-export { rcPushRechargeOk, rcWalletCommit };
+/** 第 20S 轮：474/476 结算后的充值成功推送。
+ *
+ * 20M 版只处理 giftId>0；但客户端「钻石」页（ZuanRechargeDlg）点档位时 sendRecharge(rechargeId)，
+ * 第二个参数是 undefined ⇒ C2S_474 {intValue=RechargeData.id, intValue2=0}，giftId=0。旧实现直接 return，
+ * 玩家看不到任何反馈（v01 12:40 截图「点击无反应」的直接原因之一）。
+ *
+ * giftId=0 时仍然**不发 475**：IntStrMsg 的 intValue=0 是 protobuf 默认值，编码后只剩 strValue 甚至 0 字节，
+ * 客户端 dealRechargeOkMsg 取 e.intValue 为 undefined ⇒ \`0!=a\` 成立 ⇒ getData(GiftData,'undefined') 返回 null ⇒
+ * \`4==t.type\` 抛 TypeError。可观测反馈改由 S2C_32 获得面板承担（handler 里紧接着发）。
+ * 479（已用折扣角标）与 giftId 无关，只要有 used 列表就发。
+ */
+function rcPushRechargeOkFree(ctx: Ctx, p: PlayerRecord, giftId: number, rechargeId: number = 0): void {
+  const g = giftId > 0 ? rcGiftRow(giftId) : null;
+  if (g) {
+    // strValue 沿用 20M 的 GiftData.id 串（旧客户端 ZuanRechargeDlg 拿 strValue 与 curRecharge.id 比对，
+    // 那份契约在 hot 包已空实现）；保持既有帧形不动，避免回归 20M 已钉住的单测。
+    // rechargeId 只用于日志/后续扩展，不改变 IntStrMsg 的两个字段。
+    void rechargeId;
+    ctx.send(475, { intValue: g.id, strValue: String(g.id) }, 0, 0);
+    const tbc = g.type === 38;
+    if (g.type === 4 || tbc) {
+      const st = rcStateOf(p.recharge);
+      const slots = rcSlotsOf(st, giftId, tbc);
+      for (let i = 0; i < slots.length; i++) {
+        const push = apShouChongSlotPush(giftId, i, slots[i], tbc);
+        if (!push.ok) continue;
+        if (tbc) ctx.send(1612, push.payload, 0, 0);
+        else ctx.send(478, push.payload, 0, 0);
+      }
+    }
+  }
+  const used = apRechargeGiftStatePush(rcUsedIds(rcStateOf(p.recharge)));
+  if (used.ok && used.payload.strs.length > 0) ctx.send(479, used.payload, 0, 0);
+}
+
+export { rcPushRechargeOk, rcPushRechargeOkFree, rcWalletCommit };

@@ -84,9 +84,11 @@ const waitPush = (c, id, ms = 2500) => waitF(c, id, (f) => f.uuid === 0, ms);
 const moves = (c) => {
   const out = [];
   for (const f of pushes(c, 10)) {
-    for (const it of f.d?.addList ?? []) out.push({ kind: 'add', tempId: it.tempId, uuid: it.uuid, bag: Number(it.currIndexX), slot: Number(it.currIndexY) });
-    for (const it of f.d?.delList ?? []) out.push({ kind: 'del', tempId: it.tempId, uuid: it.uuid, bag: Number(it.currIndexX), slot: Number(it.currIndexY) });
-    for (const it of f.d?.uptList ?? []) out.push({ kind: 'upt', tempId: it.tempId, uuid: it.uuid, bag: Number(it.currIndexX), slot: Number(it.currIndexY) });
+    // r390 Batch 20I：银行存取/清空页的位移帧改发官服同形的 uptList（curr=出发、tar=到达）。
+    //   统一成「fromBag/fromSlot（出发）+ bag/slot（到达）」两端都给的形状，断言只需换读法，判据不变。
+    for (const it of f.d?.addList ?? []) out.push({ kind: 'add', tempId: it.tempId, uuid: it.uuid, fromBag: null, fromSlot: null, bag: Number(it.currIndexX), slot: Number(it.currIndexY) });
+    for (const it of f.d?.delList ?? []) out.push({ kind: 'del', tempId: it.tempId, uuid: it.uuid, fromBag: Number(it.currIndexX), fromSlot: Number(it.currIndexY), bag: null, slot: null });
+    for (const it of f.d?.uptList ?? []) out.push({ kind: 'upt', tempId: it.tempId, uuid: it.uuid, fromBag: Number(it.currIndexX), fromSlot: Number(it.currIndexY), bag: Number(it.tarIndexX ?? it.currIndexX), slot: Number(it.tarIndexY ?? it.currIndexY) });
   }
   return out;
 };
@@ -147,10 +149,10 @@ await a.send(551, { id: dep.uuid, type: 1, tabIndex: 0 });
 await waitAck(a, 551);
 await waitPush(a, 10);
 const m1 = moves(a);
-ck('551 存入 -> S2C_10 有 del(旧 bag4)', m1.some((m) => m.kind === 'del' && m.uuid === dep.uuid && m.bag === 4));
-ck('551 存入 -> S2C_10 有 add(新 bag6)', m1.some((m) => m.kind === 'add' && m.uuid === dep.uuid && m.bag === 6));
+ck('551 存入 -> S2C_10 位移帧从 bag4 出发', m1.some((m) => m.uuid === dep.uuid && m.fromBag === 4));
+ck('551 存入 -> S2C_10 位移帧到达 bag6', m1.some((m) => m.uuid === dep.uuid && m.bag === 6));
 ck('551 存入 -> ack code=0', resps(a, 551).every((f) => f.code === 0) && resps(a, 551).length === 1);
-const addSlot = (m1.find((m) => m.kind === 'add' && m.uuid === dep.uuid) ?? {}).slot;
+const addSlot = (m1.find((m) => m.uuid === dep.uuid && m.bag === 6) ?? {}).slot;
 ck('551 存入 -> 落在第 0 页范围 [0,' + pageCap(0) + ')', Number.isFinite(addSlot) && addSlot >= pageStart(0) && addSlot < pageStart(0) + pageCap(0));
 // 存档落盘可能晚于回执：按有界轮询等 bag 变 6（禁固定 sleep 后直读存档）
 let banked = null;
@@ -285,8 +287,8 @@ await a.send(551, { id: dep.uuid, type: 0, tabIndex: 0 });
 await waitAck(a, 551);        // F13①：先有界等回执，再等位移帧（原 sleep(300) 在验收负载下会漏帧）
 await waitPush(a, 10);
 const m8 = moves(a);
-ck('551 取出 -> S2C_10 有 del(旧 bag6@' + addSlot + ')', m8.some((m) => m.kind === 'del' && m.uuid === dep.uuid && m.bag === 6 && m.slot === Number(addSlot)));
-ck('551 取出 -> S2C_10 有 add(新 bag4)', m8.some((m) => m.kind === 'add' && m.uuid === dep.uuid && m.bag === 4));
+ck('551 取出 -> S2C_10 位移帧从 bag6@' + addSlot + ' 出发', m8.some((m) => m.uuid === dep.uuid && m.fromBag === 6 && m.fromSlot === Number(addSlot)));
+ck('551 取出 -> S2C_10 位移帧到达 bag4', m8.some((m) => m.uuid === dep.uuid && m.bag === 4));
 let back = null;
 for (let i = 0; i < 40; i++) {
   back = (me().items ?? []).find((it) => it.uuid === dep.uuid);
@@ -319,7 +321,7 @@ await a.send(555, { it1: 6, it2: 0 });
 await waitAck(a, 555);        // F13①：555 无 resp 类型，回执是空 code 帧
 await waitPush(a, 10);
 const m9 = moves(a);
-ck('555 清空第 0 页 -> 每件道具都有 del+add', page0Items.length > 0 && page0Items.every((it) => m9.some((m) => m.kind === 'del' && m.uuid === it.uuid && m.bag === 6) && m9.some((m) => m.kind === 'add' && m.uuid === it.uuid && m.bag === 4)));
+ck('555 清空第 0 页 -> 每件道具都有 6->背包 的位移', page0Items.length > 0 && page0Items.every((it) => m9.some((m) => m.uuid === it.uuid && m.fromBag === 6 && m.bag === 4)));
 let inBank8 = [];
 for (let i = 0; i < 50; i++) {
   inBank8 = (me().items ?? []).filter((it) => Number(it.bag ?? 0) === 6);

@@ -9,6 +9,7 @@ import { type Handler } from '../../core/types.ts';
 import type { ItemRecord } from '../../core/store.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
+import { uptEntry, uptFrame } from '../../core/itemframe.ts';
 import { ATT } from '../../core/attrs.ts';
 import { join } from 'node:path';
 import { afReset, afStateOf } from '../activity/aprilfools.ts';
@@ -604,13 +605,18 @@ const handlers: Record<number, Handler> = {
     world.save();
     const mover = p.items.find((x) => x.uuid === req.uuid);
     if (mover) ctx.send(57, { Id: mover.uuid, currIndexX: mover.bag ?? 0, currIndexY: mover.slot ?? -1, tarIndexX: req.to.x, tarIndexY: req.to.y }, 0, uuid);
-    const addList = res.changed.map((c) => {
+    // r390 Batch 20I：背包两格互换 = 同一批物品换位置，改发官服同形的 uptList（addList/delList 空、operate=0）。
+    //   改前是 add（新位置）+ del（旧位置）两份数据，客户端 add 支不写已穿页号 u、也不清旧格
+    //   （ItemManager.ts:1 changeItemInfo add 支只覆盖 itemsInfo[curr]），旧格留影。
+    //   官服样本没有 C2S_57（四样本 0 条），形状按 52 的同族位移帧推断 = inferred。
+    const uptList = res.changed.map((c) => {
       const live = p.items.find((x) => x.uuid === c.uuid)!;
       const b = before.find((x) => x.uuid === c.uuid);
-      return { tempId: live.tempId, uuid: live.uuid, count: live.count, createTime: String(p.createdAt), currIndexX: live.bag ?? 0, currIndexY: live.slot ?? -1, tarIndexX: live.bag ?? 0, tarIndexY: live.slot ?? -1, isBind: 1, isLock: live.lock ?? 0, mainAttr: [], fromIndexX: b ? b.bag : 0, fromIndexY: b ? b.slot : -1 };
+      const toBag = live.bag ?? 0;
+      const toSlot = live.slot ?? -1;
+      return uptEntry(bagItemInfoOf(live, toBag, toSlot, p.createdAt, { withTar: true }), b ? b.bag : toBag, b ? b.slot : toSlot);
     });
-    const delList = before.map((b) => ({ uuid: b.uuid, tempId: b.tempId, count: b.count, currIndexX: b.bag, currIndexY: b.slot }));
-    ctx.send(10, { addList, delList, uptList: [], operate: 1 }, 0, 0);
+    ctx.send(10, uptFrame(uptList), 0, 0);
   },
   71: (d, ctx, uuid) => {
     const p = ctx.player;
@@ -677,9 +683,24 @@ const handlers: Record<number, Handler> = {
     ctx.send(172, { strs: gmAuctionServerIds(['s1']) }, 0, uuid);
   },
   215: (d, ctx, uuid) => {
-    // 西游 BOSS 挑战状态：响应只有 IntMsg，用 it 承载 BOSS 数字 id。
+    // 西游 BOSS 刷新：响应 IntMsg{it: BOSS 数字 id}，客户端 XiYouBossDlg 按 xiyoushuaxinData.cost 扣绑金（Z[1][refreshTimes]）。
     const st = gmBossStatus(undefined, d?.str);
     if (!st.found) return ackCode(ctx, 215, -1, uuid);
+    const p = ctx.player;
+    if (p && st.refreshCost?.length) {
+      const rec = p as typeof p & { xiyouRefresh?: Record<string, number> };
+      rec.xiyouRefresh = rec.xiyouRefresh ?? {};
+      const key = st.monsterId ?? String(st.id);
+      const times = Number(rec.xiyouRefresh[key] ?? 0);
+      const cost = st.refreshCost[times] ?? st.refreshCost[st.refreshCost.length - 1] ?? 0;
+      if (cost > 0 && p.money < cost) return ackCode(ctx, 215, -1, uuid);
+      if (cost > 0) p.money -= cost;
+      rec.xiyouRefresh[key] = times + 1;
+      world.save();
+      ctx.send(215, { it: st.id }, 0, uuid);
+      if (cost > 0) pushMoneyAll(ctx, p, uuid);
+      return;
+    }
     ctx.send(215, { it: st.id }, 0, uuid);
   },
   // C2S_314 IdMsg{str:mapId}：副本扫荡。第228轮：真结算（fuben.json 真表 + 315 次数账本）。

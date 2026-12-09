@@ -84,7 +84,9 @@ export function adRows(): AdRow[] {
     const lv = (r[iLv] ?? '').split(',').map((x) => Math.trunc(Number(x.trim())));
     rows.push({
       id,
-      times: Math.max(0, Math.trunc(Number(r[iTimes] ?? 0) || 0)),
+      // times<0 在 advertData 里是「不限次」（GGFL10017 签到补签）；旧实现对 -1 取 max(0) 变 0，
+      // 于是第一次 497 就判 exhausted（第 20Q 轮实测 04:46 日志 used=0/0 left=0 的来源）。
+      times: (() => { const n = Math.trunc(Number(r[iTimes] ?? 0)); return Number.isFinite(n) ? n : 0; })(),
       award: (r[iAward] ?? '').trim(),
       items: adParseItems(r[iPars] ?? ''),
       lvMin: Number.isFinite(lv[0]) ? (lv[0] as number) : 1,
@@ -130,6 +132,8 @@ export function adWelfareOf(p: PlayerRecord | null): AdWelfare {
 export function adRemaining(p: PlayerRecord | null, id: string): number {
   const row = adRowOf(id);
   if (!row) return 0;
+  // times<0 = 不限次（advertData 里 GGFL10017「签到」补签广告位就是 -1）
+  if (row.times < 0) return 0;
   const used = Math.max(0, Math.trunc(Number(adWelfareOf(p).used[row.id]) || 0));
   return Math.max(0, row.times - used);
 }
@@ -161,11 +165,24 @@ export function adClaim(p: PlayerRecord | null, idRaw: unknown, now = Date.now()
   if (lv < row.lvMin || (row.lvMax >= 0 && lv > row.lvMax)) return { ok: false, reason: 'level', ...empty };
   const cur = adWelfareOf(p);
   const used = Math.max(0, Math.trunc(Number(cur.used[row.id]) || 0));
-  if (used >= row.times) {
+  // 第 20Q 轮：times<0 = 不限次（旧实现 Math.max(0,-1)=0 ⇒ 第一次就 exhausted，
+  //   签到补签广告位 GGFL10017 的 C2S_497 永远 code -1、客户端回调不发 C2S_452）。
+  const unlimited = row.times < 0;
+  if (!unlimited && used >= row.times) {
     return { ok: false, reason: 'exhausted', items: [], row, remaining: 0, used, times: row.times };
   }
-  if (!row.items.length || row.award !== 'addItem') {
+  // 第 20Q 轮：advertData 里 award=dianJin / refHuoZhan / qianDao 的广告位由各自系统发奖
+  //   （点金 C2S_472 / 火战 C2S_502 / 签到补签 C2S_452，见 client-hot DianJinDlg/HuozhanDlg/QianDaoView），
+  //   497 只负责记一次「看过」并回 code 0 —— 否则客户端 `0==e && showAdCb()` 不成立，
+  //   后续 472/502/452 一帧都不会发（v01 04:46 实测 497 GGFL10007 code -1 ⇒ 点金没反应）。
+  const selfManaged = row.award !== 'addItem';
+  if (!row.items.length && !selfManaged) {
     return { ok: false, reason: 'no-reward', items: [], row, remaining: Math.max(0, row.times - used), used, times: row.times };
+  }
+  // 非 addItem 档（dianJin/refHuoZhan/qianDao）只是放行闸门：发奖台账在各自系统（472/502/452），
+  // 这里不写 p.adWelfare，避免把点金/火战自己的次数上限重复计一次（顾问核实 hzAdCap 双计风险）。
+  if (selfManaged) {
+    return { ok: true, items: [], row, remaining: Math.max(0, row.times - used), used, times: row.times };
   }
   const nextUsed = used + 1;
   p.adWelfare = {
@@ -173,7 +190,7 @@ export function adClaim(p: PlayerRecord | null, idRaw: unknown, now = Date.now()
     total: cur.total + 1,
     at: now,
   };
-  return { ok: true, items: row.items, row, remaining: Math.max(0, row.times - nextUsed), used: nextUsed, times: row.times };
+  return { ok: true, items: selfManaged ? [] : row.items, row, remaining: unlimited ? 0 : Math.max(0, row.times - nextUsed), used: nextUsed, times: row.times };
 }
 
 /** 台账快照（日志/探针用）：[{id, times, used, remaining}] */

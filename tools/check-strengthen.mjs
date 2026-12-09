@@ -89,11 +89,9 @@ const compat = S.strenBonus(lv10);
 ck('strenBonus() 兼容入口 = split 的 atk/mag', compat.atk === split.atk && compat.mag === split.mag);
 
 /* ══════════ 3) 只算当前装备页（P0-5） ══════════ */
-// 表事实：StrenLvData / StrenExpendLvData **只有 weidu=2 一套**（各 1202 行 = 601 级 × 2 verNum），
-// 挑战页（客户端装备页 3）没有强化数值与消耗表 ⇒ 服务端不可能给它算加成/扣费（诚实边界，标 inferred）。
-// 所以这里断言的是「过滤 [2] 与不过滤结果相同」+「weidu=3 恒 0」。
-ck('StrenLvData 只有 weidu=2（挑战页无强化表，按表事实断言）',
-  S.strenPairOf(3, 10, 0).atk === 0 && S.strenPairOf(3, 10, 0).mag === 0);
+// 20U：weidu=3 英雄强化分流到 HeroStrenLvData（与 StrenLvData 同构，type=3）
+ck('weidu=3 英雄强化分流到 HeroStrenLvData',
+  S.strenPairOf(3, 10, 0).atk > 0 && S.strenPairOf(3, 10, 0).mag > 0);
 const only2 = S.strenBonusSplit(lv10, [2]);
 const both2 = S.strenBonusSplit(lv10);
 ck('weidu 过滤 [2] 与不过滤同值（表里只有这一套）', only2.atk === both2.atk && only2.def === both2.def, `${only2.atk}/${both2.atk}`);

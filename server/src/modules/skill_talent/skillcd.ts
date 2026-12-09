@@ -11,12 +11,14 @@
  *   本模型只记账 + 推送，不做施法拦截：服务端原本不校验 CD，突然拒绝会改变既有可玩性。
  */
 import { readFileSync } from 'node:fs';
+import { talentSkillModOf } from '../../core/bonus.ts';
 import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
 
 export interface SkillCdRow {
   realId: string;
+  id: string;
   name: string;
   cd: number;
 }
@@ -31,6 +33,7 @@ function load(): Map<string, SkillCdRow> {
     if (lines.length < 3) return m;
     const head = lines[0].split(SEP).map((s) => s.trim());
     const iReal = head.indexOf('realId');
+    const iId = head.indexOf('id');
     const iName = head.indexOf('name');
     const iCd = head.indexOf('cd');
     if (iReal < 0 || iCd < 0) return m;
@@ -38,8 +41,9 @@ function load(): Map<string, SkillCdRow> {
       const r = lines[i].split(SEP);
       const realId = String(r[iReal] ?? '').trim();
       if (!realId) continue;
+      const id = iId >= 0 ? String(r[iId] ?? '').trim() : '';
       const cd = Math.max(0, Math.trunc(Number(r[iCd] ?? 0)) || 0);
-      m.set(realId, { realId, name: iName >= 0 ? String(r[iName] ?? '') : '', cd });
+      m.set(realId, { realId, id, name: iName >= 0 ? String(r[iName] ?? '') : '', cd });
     }
   } catch {
     // 表缺失 ⇒ 空表：scOnCast 恒 0，登录 cdTime 恒 0，不阻塞。
@@ -53,6 +57,15 @@ function cfg(): Map<string, SkillCdRow> {
 
 export function scRow(realId: unknown): SkillCdRow | null {
   return cfg().get(String(realId ?? '').trim()) ?? null;
+}
+
+/** 根据技能 realId（如 10010001）反查 SkillData.id（如 10010）。 */
+export function skillBaseId(realId: unknown): string {
+  const raw = String(realId ?? '').trim();
+  if (!raw) return '';
+  const row = scRow(raw);
+  if (row?.id) return row.id;
+  return raw.length >= 8 ? raw.slice(0, -3) : raw;
 }
 
 /** 客户端同款 realId 规则：id<1e6 时拼 3 位等级（10004 + 001 = 10004001）。 */
@@ -88,7 +101,9 @@ export function scOnCast(p: PlayerRecord | null | undefined, realId: unknown, no
   const id = String(realId ?? '').trim();
   if (!id) return 0;
   const row = scRow(id);
-  const cd = Math.max(0, Math.trunc(Number(row?.cd ?? 0)) || 0);
+  const baseCd = Math.max(0, Math.trunc(Number(row?.cd ?? 0)) || 0);
+  const mod = baseCd > 0 ? talentSkillModOf(p, row?.id || skillBaseId(id)) : null;
+  const cd = Math.max(0, baseCd + Math.trunc(mod?.cdDeltaMs ?? 0));
   if (!(cd > 0)) return 0;
   const m = prune(p, now);
   m[id] = now + cd;

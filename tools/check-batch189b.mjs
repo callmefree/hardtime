@@ -221,7 +221,8 @@ if (mover && freeSlot >= 0) {
   const f57 = await a.waitLast(57);
   const f10 = a.got.filter((x) => x.id === 10).pop();
   ck('57 交换回执 code=0 且指向目标格', f57?.code === 0 && Number(f57?.d?.currIndexY ?? -1) === freeSlot);
-  ck('57 推 S2C_10 位移帧', !!f10 && (f10.d?.addList ?? []).some((x) => x.uuid === mover.uuid));
+  // r385 Batch 20I：57 的位移帧改发 uptList（官服同形），条目仍在同一帧里，读 add+upt 两支。
+  ck('57 推 S2C_10 位移帧', !!f10 && [...(f10.d?.addList ?? []), ...(f10.d?.uptList ?? [])].some((x) => x.uuid === mover.uuid));
   a.clear();
   await a.send(57, { Id: mover.uuid, currIndexX: 0, currIndexY: freeSlot, tarIndexX: 0, tarIndexY: mover.slot });
   await a.waitLast(57);

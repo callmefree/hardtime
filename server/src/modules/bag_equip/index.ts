@@ -16,6 +16,7 @@ import {
   itemEntry,
   slotViewOf,
 } from '../../core/bagslot.ts';
+import { uptEntry, uptFrame } from '../../core/itemframe.ts';
 import {
   BANK_BAG,
   bankIconIds,
@@ -44,7 +45,7 @@ import {
   bsRemove,
   bsSlotOfGem,
 } from '../shared/equip/baoshi.ts';
-import { cardInfoOf, getCard, getCardByEquipId, lvCostOf } from './cards.ts';
+import { cardInfoOf, getCard, getCardByEquipId, lvCostOf, starCostOf } from './cards.ts';
 import { ATT } from '../../core/attrs.ts';
 import { isEquipId } from '../shared/equip/equips.ts';
 import {
@@ -128,6 +129,7 @@ import { swPointsOf } from '../gm/shengwang.ts';
 import { P } from '../../core/proto-adapter.ts';
 import { getTask, goalOf, stateProgressOf, TASK_ACCEPTED, TASK_COMPLETE, TASK_PASSED } from '../shared/task/tasks.ts';
 import { taskEnvOf } from '../shared/task/taskenv.ts';
+import { scaleGoldMoney, scaleGold } from '../../core/rates.ts';
 
 /** S8 窄接口：本模块只依赖 ServerDeps 的下列 20 个字段（register 参数类型；纯类型，零运行时）。 */
 type BagEquipDeps = Pick<ServerDeps,
@@ -1303,21 +1305,28 @@ const handlers: Record<number, Handler> = {
       return ctx.ack(553, uuid);
     }
     const def = defs[page];
-    if (def.costGold > 0) {
-      if (p.gold < def.costGold) {
-        ctx.log(`BANK 553 解锁拒绝: 绑钻不足 ${p.gold} < ${def.costGold}`);
-        ctx.send(20, { errorNum: -1, param: ['绑钻不足'] }, 0, 0);
-        return ctx.ack(553, uuid);
-      }
-      p.gold -= def.costGold;
+    // r393 Batch 20R（20R 审计）：**先两笔一起校验、再一起扣**。改前是「先 p.gold -= costGold，
+    //   再 consumeItems(储物契约)；契约不足就 return（在 world.save 之前）」⇒ 绑钻在内存里被扣掉、
+    //   页没解锁也没回滚，后续任意一次 save 就把它写进存档（玩家白丢绑钻）。
+    //   现表里每页只有一种花费（绑钻或契约），所以现状从未触发；这里按不变量改死，防后续配置混用。
+    const needGold = def.costGold > 0 ? def.costGold : 0;
+    const needItemCount = def.costItemId && def.costItemCount > 0 ? def.costItemCount : 0;
+    if (needGold > 0 && p.gold < needGold) {
+      ctx.log(`BANK 553 解锁拒绝: 绑钻不足 ${p.gold} < ${needGold}`);
+      ctx.send(20, { errorNum: -1, param: ['绑钻不足'] }, 0, 0);
+      return ctx.ack(553, uuid);
+    }
+    if (needItemCount > 0 && countItem(p, def.costItemId) < needItemCount) {
+      ctx.log(`BANK 553 解锁拒绝: 道具不足 ${def.costItemId} x${needItemCount}`);
+      ctx.send(20, { errorNum: -1, param: ['储物契约不足'] }, 0, 0);
+      return ctx.ack(553, uuid);
+    }
+    if (needGold > 0) {
+      p.gold -= needGold;
       pushAttrs(ctx, p.id, [{ key: ATT.gold, value: String(p.gold) }]);
     }
-    if (def.costItemId && def.costItemCount > 0) {
-      if (!consumeItems(p, [{ tempId: def.costItemId, count: def.costItemCount }])) {
-        ctx.log(`BANK 553 解锁拒绝: 道具不足 ${def.costItemId} x${def.costItemCount}`);
-        ctx.send(20, { errorNum: -1, param: ['储物契约不足'] }, 0, 0);
-        return ctx.ack(553, uuid);
-      }
+    if (needItemCount > 0) {
+      consumeItems(p, [{ tempId: def.costItemId, count: needItemCount }]);
       pushItemStock(ctx, p, def.costItemId);
     }
     st.unlocked = page + 1;
@@ -1372,15 +1381,13 @@ const handlers: Record<number, Handler> = {
       return ctx.ack(555, uuid);
     }
     world.save();
-    ctx.send(10, {
-      addList: moved.map(({ item: it }) => ({
-        tempId: it.tempId, uuid: it.uuid, count: it.count, createTime: String(Date.now()),
-        currIndexX: it.bag ?? 0, currIndexY: it.slot ?? 0,
-        tarIndexX: it.bag ?? 0, tarIndexY: it.slot ?? 0, isBind: 1, isLock: 0,
-      })),
-      delList: moved.map(({ item: it, fromSlot }) => ({ tempId: it.tempId, uuid: it.uuid, count: it.count, currIndexX: BANK_BAG, currIndexY: fromSlot })),
-      uptList: [], operate: 1,
-    }, 0, 0);
+    // r390 Batch 20I：银行页一键清空 = 同一批物品从 6（bank）搬回背包，改发官服同形的 uptList
+    //   （addList/delList 空、operate=0）。官服样本没有 C2S_555，形状按 52 的同族位移帧推断 = inferred。
+    ctx.send(10, uptFrame(moved.map(({ item: it, fromSlot }) => uptEntry({
+      tempId: it.tempId, uuid: it.uuid, count: it.count,
+      currIndexX: it.bag ?? 0, currIndexY: it.slot ?? 0,
+      tarIndexX: it.bag ?? 0, tarIndexY: it.slot ?? 0, isBind: 1, isLock: 0,
+    }, BANK_BAG, fromSlot))), 0, 0);
     ctx.log(`BANK 555 清空页${page}: 搬回 ${moved.length} 件${blocked.length ? `，背包满留下 ${blocked.length} 件` : ''}`);
     ctx.ack(555, uuid);
   },
@@ -1401,7 +1408,7 @@ const handlers: Record<number, Handler> = {
       removed.push(id);
       // r309 官服：钱是可拾取掉落物（tId 10002 绑钻 / 10003 金币），拾取时才入账
       if (drop.tId === '10002' || drop.tId === '10003') {
-        if (drop.tId === '10002') p.money += drop.count; else p.gold += drop.count;
+        if (drop.tId === '10002') p.money += scaleGoldMoney(drop.count); else p.gold += scaleGold(drop.count);
         gotMoney += drop.count;
         continue;
       }
@@ -1589,9 +1596,38 @@ const handlers: Record<number, Handler> = {
     const id = String(d?.str ?? '');
     const st = p.cards?.[id];
     if (!st || st.status !== 2) return ctx.send(20, { errorNum: 10034, param: [] }, 0, 0);
+    const cost = starCostOf(id, st.star, Number(d?.verNum ?? 0));
+    if (!cost || (!cost.items.length && !cost.currencies.length)) {
+      return ctx.send(20, { errorNum: 10034, param: [] }, 0, 0);
+    }
+    const lackItem = cost.items.find((c) => (p.items.find((x) => x.tempId === c.tempId)?.count ?? 0) < c.count);
+    if (lackItem) return ctx.send(20, { errorNum: 10021, param: [] }, 0, 0);
+    const curOf = (cid: number) => (cid === 10003 || cid === 10004 ? p.gold : cid === 10001 || cid === 10002 ? p.money : Number(p.wallets?.[String(cid)] ?? 0));
+    const lackCur = cost.currencies.find((c) => curOf(c.id) < c.count);
+    if (lackCur) return ctx.send(20, { errorNum: 10023, param: [] }, 0, 0);
+    for (const c of cost.items) {
+      let left = c.count;
+      for (const it of p.items) {
+        if (it.tempId !== c.tempId || left <= 0) continue;
+        const take = Math.min(it.count ?? 0, left);
+        it.count -= take;
+        left -= take;
+      }
+      p.items = p.items.filter((x) => (x.count ?? 0) > 0);
+      pushItemStock(ctx, p, c.tempId);
+    }
+    for (const c of cost.currencies) {
+      if (c.id === 10003 || c.id === 10004) p.gold -= c.count;
+      else if (c.id === 10001 || c.id === 10002) p.money -= c.count;
+      else {
+        p.wallets = p.wallets ?? {};
+        p.wallets[String(c.id)] = Math.max(0, Number(p.wallets[String(c.id)] ?? 0) - c.count);
+      }
+      pushAttrs(ctx, p.id, [{ key: c.id, value: String(curOf(c.id)) }]);
+    }
     st.star += 1;
     world.save();
-    ctx.log(`CARD UPSTAR ${id} -> star ${st.star}`);
+    ctx.log(`CARD UPSTAR ${id} -> star ${st.star} cost=${JSON.stringify(cost.items)}${JSON.stringify(cost.currencies)}`);
     ctx.send(84, cardInfoOf(id, st.status, st.lv, st.star), 0, 0);
   },
   101: (_d, ctx, uuid) => ctx.send(101, { uuid: 0, status: 0, num: 0, index: 0 }, 0, uuid),

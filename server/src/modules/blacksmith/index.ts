@@ -7,7 +7,8 @@
 import { type Ctx, type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
-import { firstFreeSlot } from '../../core/bagslot.ts';
+import { bagCap, firstFreeSlot } from '../../core/bagslot.ts';
+import { uptEntry, uptFrame } from '../../core/itemframe.ts';
 import { type ItemRecord, type PlayerRecord } from '../../core/store.ts';
 import { ts } from '../../core/time.ts';
 import { getMount } from '../shared/mount/mounts.ts';
@@ -25,6 +26,7 @@ import {
   csState,
 } from './chenshan.ts';
 import { decAggregate, decCommit, decGuardReason } from './decompose.ts';
+import { planEquipRefine } from './refine.ts';
 import { csStrengthVerList } from '../gm/charstate.ts';
 import { getEquip, isEquipId } from '../shared/equip/equips.ts';
 import {
@@ -57,19 +59,22 @@ import {
 } from './huozhan.ts';
 import { mountActivate, mountUpgrade } from '../shared/mount/mountride.ts';
 import { loadMaJiuLv } from '../shared/mount/mounts.ts';
-import { equipUseBags, viewPlayerOf, wornEquipBag, zhanliOf } from '../../core/playerview.ts';
+import { EQUIP_SLOT_COUNT, equipTargetPage, equipUseBags, viewPlayerOf, wornEquipBag, zhanliOf } from '../../core/playerview.ts';
 import { pushPlayerStyle } from '../../core/playerstyle.ts';
 import { applyExp, attrsOf } from '../../core/progress.ts';
 import {
   MAX_STREN_LV,
   STREN_PARTS,
-  costOf,
+  STREN_TYPE_EQUIP,
+  costOfType,
+  maxStrenLvOf,
   nextSuitThreshold,
   strenBonus,
   strenBonusSplit,
+  strenNeedLvOk,
   suitLvOf,
 } from '../shared/equip/strengthen.ts';
-import { upgradeRow } from './upgrade.ts';
+import { spiritItemIdOf, upgradeRow, upgradeRowFor } from './upgrade.ts';
 
 /** S8 窄接口：本模块只依赖 ServerDeps 的下列 14 个字段（register 参数类型；纯类型，零运行时）。 */
 type BlacksmithDeps = Pick<ServerDeps,
@@ -413,6 +418,13 @@ const handlers: Record<number, Handler> = {
     // C2S 54：OLD 表是 IntMsg{it}，HOT 表 1.0.482 换成 StrengSuitInfo{type,verNum,playerId,level}，
     // 维度在 type 里（此前只读 it，热更客户端点任何维度都回落成 2）。
     const weidu = Number(d?.it ?? d?.type ?? 2);
+    // r393 Batch 20R（P0）：消耗行与满级哨兵都按**强化口径**取（与 C2S_53 同源，见 strengthen.ts 的 costOfType）：
+    //   type=2 装备(StrenExpendLvData, 600 级) / type=3 英雄(HeroStrenExpendLvData, 300 级)，
+    //   verNum=1 是 TBC 线（材料 I0020013）。改前恒按装备表 ver0 扣，英雄页直接「强化已满级」。
+    const strenType = Number(d?.type ?? STREN_TYPE_EQUIP);
+    const verNum = Number(d?.verNum ?? 0);
+    const maxLv = maxStrenLvOf(strenType);
+    const tbcLv = Number((p as { tbcLv?: number } | null)?.tbcLv ?? 0);
     p.strengLvs = p.strengLvs ?? {};
     const lvOf = (part: number) => p.strengLvs?.[`${weidu}:${part}`] ?? 0;
     const minLv = () => {
@@ -420,17 +432,17 @@ const handlers: Record<number, Handler> = {
       for (let i = 0; i < STREN_PARTS; i++) m = Math.min(m, lvOf(i));
       return Number.isFinite(m) ? m : 0;
     };
-    const target = nextSuitThreshold(p.strengLvs, weidu) ?? MAX_STREN_LV;
+    const target = nextSuitThreshold(p.strengLvs, weidu, strenType) ?? maxLv;
     let goldSpent = 0;
     let steps = 0;
     let stop = '';
     // 一级一级地推：**同一级的所有部位全付得起才一起升**（避免出现半级台阶、也避免阶判定被单个部位卡住）
     while (minLv() < target) {
       const cur = minLv();
-      if (cur >= MAX_STREN_LV) { stop = '强化已满级'; break; }
-      const row = costOf(weidu, cur);
+      if (cur >= maxLv) { stop = '强化已满级'; break; }
+      const row = costOfType(strenType, cur, verNum);
       if (!row) { stop = '强化已满级'; break; }
-      if (row.needLv > p.lv) { stop = `需要等级 ${row.needLv}`; break; }
+      if (!strenNeedLvOk(row, p.lv, tbcLv)) { stop = `需要等级 ${row.needLv}`; break; }
       const todo = [];
       for (let part = 0; part < STREN_PARTS; part++) if (lvOf(part) === cur) todo.push(part);
       // 预检：金币与 16 部位材料是否都够（不够就整级不动，绝不半扣）
@@ -453,7 +465,7 @@ const handlers: Record<number, Handler> = {
       for (const part of todo) p.strengLvs[`${weidu}:${part}`] = cur + 1;
       steps += 1;
     }
-    const level = suitLvOf(p.strengLvs, weidu);
+    const level = suitLvOf(p.strengLvs, weidu, strenType);
     world.save();
     ctx.log(`STRENGTH LINK weidu=${weidu} min=${minLv()} target=${target} steps=${steps} gold=${goldSpent} suitLv=${level}${stop ? ' stop=' + stop : ''}`);
     ctx.send(54, {
@@ -740,28 +752,81 @@ const handlers: Record<number, Handler> = {
     ctx.log('LEAP 68 up ' + it.tempId + ' -> ' + it.leapEquipLv + ' money=' + cost.money + ' item=' + cost.item.tempId + 'x' + cost.item.count);
   },
   // ---- 63 装备升级 / 64 装备洗练（铁匠铺 EquipUpgradeDlg）----
+  // r393 Batch 20R（P0）：改前**只扣绑金**、不扣精气石、不乘 otherPlace 的 ×2、也不卡 maxUpgradeJieji，
+  //   且非默认版本线的装备还按默认线的行取价（EquipsUpgradeData 1..99 是默认线、100..199 是另一条线）。
+  //   官方口径全在客户端 `EquipUpgradeDlg.showUpgradeCost`：绑金 = upgradeCostBindMoney × (otherPlace==1 ? 2 : 1)，
+  //   道具 = (verNum 默认 ? I0030030 : ConstantData.spiritItemV1) × upgradeCostspirit × 同一个倍数，
+  //   行号 = upgradeJieji + (verNum 默认 ? 0 : 99)，门槛 = itemCfg.maxUpgradeJieji。
   63: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return;
     const target = p.items.find((it) => it.uuid === String(d?.strValue ?? ''));
     if (!target) return ctx.send(20, { errorNum: -1, param: ['未找到装备'] }, 0, uuid);
-    const next = (target.upLv ?? 0) + 1;
-    const row = upgradeRow(next);
+    const cfg = getEquip(target.tempId);
+    const curJieji = target.upLv ?? 0;
+    const next = curJieji + 1;
+    if (cfg && cfg.maxUpgradeJieji > 0 && next > cfg.maxUpgradeJieji) {
+      return ctx.send(20, { errorNum: -1, param: ['已达最高升级阶'] }, 0, uuid);
+    }
+    const verNum = cfg?.verNum ?? 0;
+    // 客户端按**当前**阶查下一阶的价（EquipUpgradeDlg.showUpgradeCost：upgradeCfg[upgradeJieji + (ver?99:0)]）
+    const row = upgradeRowFor(verNum, curJieji);
     if (!row) return ctx.send(20, { errorNum: -1, param: ['已达最高强化等级'] }, 0, uuid);
-    if (p.money < row.costMoney) return ctx.send(20, { errorNum: -1, param: ['金币不足'] }, 0, uuid);
-    p.money -= row.costMoney;
+    const mult = cfg?.otherPlace === 1 ? 2 : 1;
+    const moneyNeed = row.costMoney * mult;
+    const spiritItem = spiritItemIdOf(verNum);
+    const spiritNeed = row.costSpirit * mult;
+    if (p.money < moneyNeed) return ctx.send(20, { errorNum: -1, param: ['金币不足'] }, 0, uuid);
+    if (spiritNeed > 0 && countItem(p, spiritItem) < spiritNeed) {
+      return ctx.send(20, { errorNum: -1, param: [`精气石不足（需要 ${spiritItem} x${spiritNeed}）`] }, 0, uuid);
+    }
+    p.money -= moneyNeed;
+    if (spiritNeed > 0) {
+      consumeItems(p, [{ tempId: spiritItem, count: spiritNeed }]);
+      pushItemStock(ctx, p, spiritItem);
+    }
     target.upLv = next;
     world.save();
-    ctx.log(`EQUIP UPGRADE ${target.tempId} -> +${next} cost=${row.costMoney}`);
-    ctx.send(63, { mainAttr: [], specificAttr: [], spirit: row.costSpirit, jieji: 1, equipUUID: target.uuid, upgradeEquipLv: next }, 0, uuid);
+    ctx.log(`EQUIP UPGRADE ${target.tempId} -> +${next} cost=${moneyNeed} spirit=${spiritItem}x${spiritNeed} ver=${verNum} mult=${mult}`);
+    ctx.send(63, { mainAttr: [], specificAttr: [], spirit: row.costSpirit, jieji: next, equipUUID: target.uuid, upgradeEquipLv: next }, 0, uuid);
     pushMoneyAll(ctx, p, uuid);
   },
   64: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return;
     const target = p.items.find((it) => it.uuid === String(d?.strValue ?? ''));
-    if (!target) return;
-    ctx.send(64, { appAttr: [], jieji: 1, equipUUID: target.uuid, refine: [] }, 0, uuid);
+    if (!target) return ctx.send(20, { errorNum: -1, param: ['未找到装备'] }, 0, uuid);
+    const cfg = getEquip(target.tempId);
+    const curJieji = Number(target.refineJieji ?? 0);
+    const rawApp = target.random?.appAttr?.length
+      ? target.random.appAttr
+      : (target.appAttr?.length ? target.appAttr : (cfg?.appAttr ?? []));
+    const appAttr = rawApp.map((a) => ({ strValue: String(a.strValue ?? ''), strValue2: String(a.strValue2 ?? '0') }));
+    const plan = planEquipRefine(curJieji, appAttr, cfg);
+    if (!plan.ok) {
+      return ctx.send(20, { errorNum: -1, param: [plan.reason ?? '洗练失败'] }, 0, uuid);
+    }
+    if (p.money < plan.moneyNeed) {
+      return ctx.send(20, { errorNum: -1, param: ['绑金不足'] }, 0, uuid);
+    }
+    for (const m of plan.mats) {
+      if (countItem(p, m.tempId) < m.count) {
+        return ctx.send(20, { errorNum: -1, param: [`材料不足（需要 ${m.tempId} x${m.count}）`] }, 0, uuid);
+      }
+    }
+    p.money -= plan.moneyNeed;
+    if (plan.mats.length && !consumeItems(p, plan.mats)) {
+      p.money += plan.moneyNeed;
+      return ctx.send(20, { errorNum: -1, param: ['材料不足'] }, 0, uuid);
+    }
+    for (const m of plan.mats) pushItemStock(ctx, p, m.tempId);
+    target.refineJieji = plan.nextJieji;
+    if (target.random?.appAttr?.length) target.random.appAttr = plan.nextAppAttr;
+    else target.appAttr = plan.nextAppAttr;
+    world.save();
+    ctx.log(`EQUIP REFINE ${target.tempId} -> +${plan.nextJieji} cost=${plan.moneyNeed} mats=${JSON.stringify(plan.mats)}`);
+    ctx.send(64, { appAttr: plan.nextAppAttr, jieji: plan.nextJieji, equipUUID: target.uuid, refine: [] }, 0, uuid);
+    pushMoneyAll(ctx, p, uuid);
   },
   // C2S_52 EquipPutOnReq{uuid, currIndexX/Y(来源格), tarIndexX/Y(目标格)}：穿装备
   // 客户端装备包维度是 4，身上是 2(bodyEquip1)/3(bodyEquip2)；这里只改 bag 字段并回 S2C_10
@@ -774,14 +839,18 @@ const handlers: Record<number, Handler> = {
     const info = isEquipId(it.tempId) ? getEquip(it.tempId) : null;
     const cx = Number(d?.currIndexX ?? it.bag ?? 0);
     const cy = Number(d?.currIndexY ?? 0);
-    // 从物品 tips 直接点「穿戴」时客户端发 tarIndexX/tarIndexY = -1/-1，
-    // 目标槽要靠装备表解：pType 是装备页（2=bodyEquip1 / 3=bodyEquip2），place 是格子序号。
-    let tx = Number(d?.tarIndexX ?? 2);
-    let ty = Number(d?.tarIndexY ?? 0);
-    if (tx < 0 || ty < 0) {
-      tx = info?.pType ?? 2;
-      ty = info?.place?.[0] ?? 0;
-    }
+    // r397 Batch 21A（P0）：目标**页**只由服务端按「当前装备页」决定，目标**格**取配表 place[0]。
+    //   改前是 `tx = info?.pType ?? 2` —— pType 是配表分类列、不是页号（5272 行里 2=3399 / 3=1873，
+    //   同一部位两种取值都有），于是同一套装备被劈到 bag2/bag3 两页：客户端 S2C_10 的 u=目标页 把
+    //   页签切到错误那一页，页面只剩那页的几件（v01 2026-12-08 10:55:35 只剩 3 件），非当前页的件
+    //   还不计战斗属性（combatstat 只算 equipUse 页）。客户端证据：tips 穿戴与装备包拖拽两条路径都发
+    //   tarIndexX/Y=-1（ItemManager.ts:20046/20120），唯一显式传 tar 的一键穿戴传的正是 pType
+    //   （NewItemView.ts:3950）⇒ 请求里的页号一律不采信，统一归一到当前页。
+    const tx = equipTargetPage(p, it);
+    const tyWant = Number(d?.tarIndexY ?? -1);
+    const ty = Number.isInteger(tyWant) && tyWant >= 0 && tyWant < EQUIP_SLOT_COUNT
+      ? tyWant
+      : Math.max(0, Math.min(EQUIP_SLOT_COUNT - 1, Number(info?.place?.[0] ?? 0) || 0));
     // 目标格若已有装备，先换下来回装备包
     // 第 225 轮 P0：换下的装备原来只改 bag=4 不改 slot（还留着身上 0..15 的格号），
     // 帧里又写死 currIndexY: 0，既覆盖装备包第 0 格又和存档坐标分叉。改为显式分配空位。
@@ -790,7 +859,12 @@ const handlers: Record<number, Handler> = {
     it.slot = ty;
     let occupiedSlot = -1;
     if (occupied) {
-      occupiedSlot = firstFreeSlot(p.items.filter((x) => x !== occupied), 4);
+      // r390 Batch 20I：官服样本（captures/official/20261123-1902 seq4867）是**真互换** —— 换下件回到
+      //   入场件让出的源格（4#23），我们此前用 firstFreeSlot 另挑空格，帧里也就只能发 add（客户端据此
+      //   把「换下件」当成新入包，而不是位移）。源维度不是装备包（4）或该格仍被占用时退回 firstFreeSlot，
+      //   保住「换下件不得与其他装备包道具撞格」这条硬不变量。
+      const srcFree = cx === 4 && cy >= 0 && cy < bagCap(4) && !p.items.some((x) => x !== occupied && x.bag === cx && (x.slot ?? -1) === cy);
+      occupiedSlot = srcFree ? cy : firstFreeSlot(p.items.filter((x) => x !== occupied), 4);
       occupied.bag = 4;
       occupied.slot = occupiedSlot;
     }
@@ -800,12 +874,14 @@ const handlers: Record<number, Handler> = {
     // 而 random=1 的 4088 行表里 needLv=1、zhanli 空、mainAttr 空 ⇒ 一件 lv9/战力 40 的掉落实例，
     // 客户端收到的 S2C_10 会把它刷成「Lv.1 / 战力 0 / 无属性」空壳（真机详情页回退）。
     // 统一走 bagItemInfoOf（r313 就有的正确优先级：random → ItemRecord.mainAttr → 表）。
-    const infoOut = bagItemInfoOf(it, tx, ty, p.createdAt, { forList: true, withTar: true });
-    const delList = [{ uuid: it.uuid, tempId: it.tempId, count: it.count, currIndexX: cx, currIndexY: cy }];
-    const addList: Record<string, unknown>[] = [infoOut];
+    // r390 Batch 20I（P0）：穿/换装改发官服同形的 uptList（operate=0、两条位移、条目不带 createTime）。
+    //   证据：1902 seq4867 uptList=[4#23->3#0, 3#0->4#23]、addList/delList 空、operate=0，逐字节可复现。
+    //   客户端只在 upt 支写「已穿页号」u（ItemManager.ts:1 changeItemInfo）⇒ 只有 upt 帧才会驱动
+    //   RoleZhuangBeiView.onItemChange -> selectIndexWithNotify -> updateEquipCell + updatePlayer。
+    const uptList = [uptEntry(bagItemInfoOf(it, tx, ty, p.createdAt, { withTar: true }), cx, cy)];
     // 换下的旧件同样要带实例属性（改前只有 mainAttr: []，旧件在装备包里会显示成无属性）
-    if (occupied) addList.push(bagItemInfoOf(occupied, 4, occupiedSlot, p.createdAt, { withTar: true }));
-    ctx.send(10, { addList, delList, uptList: [], operate: 1 }, 0, 0);
+    if (occupied) uptList.push(uptEntry(bagItemInfoOf(occupied, 4, occupiedSlot, p.createdAt, { withTar: true }), tx, ty));
+    ctx.send(10, uptFrame(uptList), 0, 0);
     // 战力/属性回流（客户端会用 S2C_11 刷新 HUD）
     const r = applyExp(p, 0);
     pushAttrs(ctx, p.id, attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }));
@@ -829,11 +905,10 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.log(`EQUIP TAKEOFF ${it.tempId} bag ${cx}#${cy} -> 4#${slot4}`);
     // r317：脱装回包同样要带实例属性（改前 mainAttr: [] ⇒ 脱下的实例在装备包里变空壳）
-    ctx.send(10, {
-      addList: [bagItemInfoOf(it, 4, slot4, p.createdAt, { withTar: true })],
-      delList: [{ uuid: it.uuid, tempId: it.tempId, count: it.count, currIndexX: cx, currIndexY: cy }],
-      uptList: [], operate: 1,
-    }, 0, 0);
+    // r390 Batch 20I：脱装同改 uptList 单条位移（身上 3#slot -> 装备包 4#slot4）。
+    //   ⚠ 官服四样本里没有 C2S_51 帧（只有 C2S_52 的 12 条），本条形状按 52 的同族位移帧推断 = inferred；
+    //   落点仍走 firstFreeSlot(4)（与 51 原有语义一致，不改存档行为）。
+    ctx.send(10, uptFrame([uptEntry(bagItemInfoOf(it, 4, slot4, p.createdAt, { withTar: true }), cx, cy)]), 0, 0);
     // 第 287 轮（Slice 3）：脱装后必须补 S2C_11。客户端 PlayerAttrChangeManager 只消费
     // S2C_11，不在本地重算（client-hot/PlayerAttrChangeManager.ts 的 updateAttr），
     // 原来只有 52 穿上时推属性、51 脱下不推，属性面板会一直显示穿着的加成。
@@ -849,6 +924,16 @@ const handlers: Record<number, Handler> = {
     const weidu = Number(d?.weidu) || 2;
     const buwei = Number(d?.buwei) || 0;
     const cur = strengthLvOf(p, weidu, buwei);
+    // r393 Batch 20R（P0）：消耗行必须按客户端 `ConfigManager.getCostByLv(type, Lv, verNum)` 取
+    // （client-hot/ConfigManager.ts:30585，调用点 RoleQiangHuaView.ts 的 updateCost/checkStrengthenRed）：
+    //   · type 决定**表**：2 = StrenExpendLvData（装备 601 行/600 级）、3 = HeroStrenExpendLvData（英雄 301 行/300 级）；
+    //   · 行只按 (Lv, verNum) 命中，**不看 weiDu**（两表 weiDu 列恒 2，挑战页 type 仍是 2）；
+    //   · verNum=1 是 TBC 线（needLv 1001+，材料 I0020013）—— 改前恒读 ver0，等于「黑铁残片顶星陨石」，
+    //     真机表现即用户口径「消耗数量也没有按官方来」。
+    const strenType = Number(d?.type ?? STREN_TYPE_EQUIP);
+    const verNum = Number(d?.verNum ?? 0);
+    const maxLv = maxStrenLvOf(strenType);
+    const tbcLv = Number((p as { tbcLv?: number } | null)?.tbcLv ?? 0);
     // 53 是「刷新」号，不只是「成功」号：客户端 RoleQiangHuaView.onClickQianghua 的回包里遍历
     // t.list 读 buwei/lv，只有回包才会把界面刷成服务端真实等级。所以失败分支也必须回 53（带当前 lv），
     // 否则材料/等级/金币不足时该号整族无回包 —— 界面上强化等级停在旧值，探针也只能看到一条错误帧。
@@ -871,25 +956,30 @@ const handlers: Record<number, Handler> = {
       replyLv(cur);
     };
     // r322 Stage 1（P0-3）：**按 d.count 连升**（客户端「强化 N 次」一次发 count，改前只升 1 级且照扣一次费），
-    // 并显式用 MAX_STREN_LV 卡顶（改前只靠 costOf 未命中兜底，表里 Lv600 是满级哨兵，命中不了就静默返回）。
+    // 并显式用**该口径的**满级哨兵卡顶（改前只靠 costOf 未命中兜底，表里 Lv600 是满级哨兵，命中不了就静默返回）。
     const want = Math.max(1, Math.min(100, Math.trunc(Number(d?.count ?? 1)) || 1));
     p.strengLvs = p.strengLvs ?? {};
     let lv = cur;
     let spentGold = 0;
     let spentPart = 0;
     let lastErr = '';
+    /** 本次真正扣掉的材料（tempId → 数量），用于回推库存帧 */
+    const spent = new Map<string, number>();
     for (let n = 0; n < want; n++) {
-      if (lv >= MAX_STREN_LV) { lastErr = '强化已满级'; break; }
-      const row = costOf(weidu, lv);
+      if (lv >= maxLv) { lastErr = '强化已满级'; break; }
+      const row = costOfType(strenType, lv, verNum);
       if (!row) { lastErr = '强化已满级'; break; }
-      if (row.needLv > p.lv) { lastErr = `需要等级 ${row.needLv}`; break; }
+      if (!strenNeedLvOk(row, p.lv, tbcLv)) { lastErr = `需要等级 ${row.needLv}`; break; }
       if (row.gold > p.money) { lastErr = '绑金不足'; break; }
       const part = row.parts[buwei];
       const need = part ? [{ tempId: part.tempId, count: part.count }] : [];
       if (!consumeItems(p, need)) { lastErr = `材料不足（需要 ${part?.tempId} x${part?.count}）`; break; }
       p.money -= row.gold;
       spentGold += row.gold;
-      if (part) spentPart += 1;
+      if (part) {
+        spentPart += 1;
+        spent.set(part.tempId, (spent.get(part.tempId) ?? 0) + part.count);
+      }
       lv += 1;
       // 第 290 轮：每日任务 F_EquipStreng（TH005，5 次装备强化）推进（每成功 1 级算 1 次）。
       dailyPush(ctx, 'strengthen');
@@ -899,6 +989,12 @@ const handlers: Record<number, Handler> = {
     // r318 Stage 2a：dailyPush 挂在上面的成功分支里，world.save 之前 —— 进度不会等下轮存档。
     world.save();
     // 强化改的是「部位等级」，没有单件回包可推；属性侧必须带 zhanli（D4）与按部位分流的强化加成（D6）。
+    // r393 Batch 20R（P0）：扣掉的材料必须回推库存帧 —— 强化面板的「黑铁残片 拥有/需要」读的是客户端本地
+    //   itemsInfo（client-hot/RoleQiangHuaView.ts updateCost → ItemManager.getAllItemCountById），只有 S2C_10
+    //   的 upt/del 才会改它；改前这里只发空帧 `{operate:1}`（无 add/del/upt）⇒ 服务端扣了、界面纹丝不动，
+    //   真机口径就是「自动强化不消耗黑铁残片」。库存帧必须排在 53 回包**之前**，客户端回调里的
+    //   updateCost() 才读到新数量（回调即 53 帧）。
+    for (const tempId of spent.keys()) pushItemStock(ctx, p, tempId);
     pushAttrs(ctx, p.id, attrsOf(applyExp(p, 0), {
       money: p.money, gold: p.gold, equipLv: equipLvOf(p), zhanli: zhanliOf(p),
       stren: strenBonusSplit(p.strengLvs, equipUseBags(p)),
@@ -907,7 +1003,7 @@ const handlers: Record<number, Handler> = {
     // OLD StrengthResp{weidu,buwei,lv}；HOT 1.0.482 StrengthResps{list:[StrengthRespVer]}，
     // RoleQiangHuaView.onClickQianghua 回调遍历 t.list 读 i.buwei/i.lv，verNum/playerId/type 原样回显请求。
     replyLv(lv);
-    console.log(`${ts()} [#${ctx.connId}] STREN ${weidu}:${buwei} ${cur} -> ${lv} (+${lv - cur}) gold=${spentGold} parts=${spentPart}${lastErr ? ' stop=' + lastErr : ''}`);
+    console.log(`${ts()} [#${ctx.connId}] STREN ${weidu}:${buwei} ${cur} -> ${lv} (+${lv - cur}) gold=${spentGold} parts=${spentPart} type=${strenType} ver=${verNum} mats=${JSON.stringify(Object.fromEntries(spent))}${lastErr ? ' stop=' + lastErr : ''}`);
   },
   // C2S_58 / C2S_189：装备方案切换、技能自动/手动切换（1.0.482 热更客户端测绘）。
   // 请求与响应同号且同型：58 = IntMsg{it} / 189 = IntStrMsg{intValue,strValue}；
