@@ -2,11 +2,11 @@ import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import protobuf from 'protobufjs';
-import { loginBatch, registerLoginBatch } from '../server/src/modules/shared/auth/loginbatch.ts';
 
-const HAS_PROTO = fs.existsSync('proto/hot/gamepb.proto');
+const HAS_DATA = fs.existsSync('proto/hot/gamepb.proto') && fs.existsSync('server/data/config/moxiZhanChangConstData.txt');
 
-test('Batch 22D: login initialization pushes S2C_197 and S2C_1504 with exact official hex', { skip: !HAS_PROTO && '需要 proto/hot/gamepb.proto' }, async () => {
+test('Batch 22D: login initialization pushes S2C_197 and S2C_1504 with exact official hex', { skip: !HAS_DATA && '需要 proto/hot/gamepb.proto 与 server/data' }, async () => {
+  const { loginBatch, registerLoginBatch } = await import('../server/src/modules/shared/auth/loginbatch.ts');
   const root = await protobuf.load('proto/hot/gamepb.proto');
   const IntMsg = root.lookupType('IntMsg');
   const Int3Msg = root.lookupType('Int3Msg');
