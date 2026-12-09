@@ -44,7 +44,7 @@ for (const m of [...loadMaps().values()].sort((a, b) => a.id.localeCompare(b.id)
   const exempt = isActFuBen(m.id);
   if (exempt) continue; // 活动副本：走 actFubenSpawns（官方首领点），本批不改，见下方 EXEMPT 行
   if (!roster.length) continue; // 表里没有该图怪组：只摆 Boss（无依据可加）
-  if (plan.points.length !== basis.total) failures.push(m.id + ' 只数 ' + plan.points.length + ' != 依据 ' + basis.total);
+  if (plan.points.length !== basis.total + plan.pathPoints.length) failures.push(m.id + ' 只数 ' + plan.points.length + ' != 依据 ' + (basis.total + plan.pathPoints.length));
   anchors.forEach((a, i) => {
     const n = plan.points.filter((p) => Math.hypot(p.x - a.x, p.y - a.y) <= 7).length;
     if (n < (basis.perBoss[i] ?? 0)) failures.push(m.id + ' Boss#' + i + '@' + a.x + ',' + a.y + ' 周边 ' + n + ' < 依据 ' + basis.perBoss[i]);

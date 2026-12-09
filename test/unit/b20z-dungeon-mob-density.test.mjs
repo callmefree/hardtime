@@ -36,7 +36,7 @@ function readTable(name) {
 if (!HAS_DATA) {
   test('b20z :: 副本小怪密度（干净树跳过）', { skip: '需要 server/data 配置表' }, () => {});
 } else {
-  const { dungeonMobRoster, dungeonMobPoints, dungeonMobCount } = await import('../../server/src/core/dungeon-mobs.ts');
+  const { dungeonMobRoster, dungeonMobPoints, dungeonMobPlan, dungeonMobCount } = await import('../../server/src/core/dungeon-mobs.ts');
   const { bossListOf } = await import('../../server/src/modules/fuben_room/fubenconfig.ts');
   const { dungeonBossPoints } = await import('../../server/src/core/dungeon-spawn.ts');
   const { OFFICIAL_POINTS } = await import('../../server/src/core/spawn-official.ts');
@@ -112,8 +112,9 @@ if (!HAS_DATA) {
       const roster = dungeonMobRoster(mapId);
       const b = basisOf(mapId, anchors.length, roster.length);
       const d = getMap(mapId);
-      const plan = dungeonMobPoints(mapId, anchors, { x: Number(d?.x ?? 0), y: Number(d?.y ?? 0) });
-      if (plan.length !== b.total) bad.push(mapId + ' 只数 ' + plan.length + ' != 依据 ' + b.total);
+      const full = dungeonMobPlan(mapId, anchors, { x: Number(d?.x ?? 0), y: Number(d?.y ?? 0) });
+      const plan = full.points;
+      if (plan.length !== b.total + full.pathPoints.length) bad.push(mapId + ' 只数 ' + plan.length + ' != 依据 ' + (b.total + full.pathPoints.length));
       anchors.forEach((a, i) => {
         const n = plan.filter((p) => Math.hypot(p.x - a.x, p.y - a.y) <= 7).length;
         if (n < b.perBoss[i]) bad.push(mapId + ' Boss#' + i + '@' + a.x + ',' + a.y + ' 周边 ' + n + ' < 依据 ' + b.perBoss[i]);

@@ -188,7 +188,64 @@ export interface DungeonMobPoint { tId: string; x: number; y: number; respawnSec
 
 /** 一个 Boss 的点位与它周围的小怪（门禁按组核对「每个 boss 周边 >= 依据值」）。 */
 export interface DungeonMobGroup { boss: { x: number; y: number }; mobs: DungeonMobPoint[] }
-export interface DungeonMobPlan { basis: DungeonMobBasis; groups: DungeonMobGroup[]; points: DungeonMobPoint[] }
+export interface DungeonMobPlan { basis: DungeonMobBasis; groups: DungeonMobGroup[]; pathPoints: DungeonMobPoint[]; points: DungeonMobPoint[] }
+
+export interface DungeonPathPack {
+  tId: string;
+  x: number;
+  y: number;
+  count: number;
+  evidence: string;
+}
+
+/**
+ * r402 Batch 22a：官服录像实证的「Boss 之间路上小怪」点位（仅配置有官服实证的副本，无依据的不编造）。
+ *   · f1012（监狱）：官服圣骑士-003.mp4 2:30–5:15 逐秒抽帧实证 5 群走廊怪：
+ *       1) 入口(88,19)→Boss1(44,44)：72,36 拱门 6 只伊雷纳俘虏(Fb2020002) [2:36 segA_07]；
+ *          63,35 走廊 6 只伊雷纳囚犯(Fb2020001) [2:37–2:38 segA_08..09]；
+ *       2) Boss1(44,44)→Boss2(19,57)：31,49 走廊 6 只伊雷纳囚犯(Fb2020001) [3:08–3:09 segB_09..10]；
+ *       3) Boss2(19,57)→Boss3(87,69)：70,56 走廊 6 只伊雷纳囚犯(Fb2020001) [3:46–3:47 segC_17..18]；
+ *       4) Boss3(87,69)→Boss4(54,84)：69,77 走廊 5 只监狱暴徒(Fb2020003) [4:26–4:27 segD_12..13]。
+ */
+export const DUNGEON_PATH_PACKS: Readonly<Record<string, ReadonlyArray<DungeonPathPack>>> = {
+  f1012: [
+    { tId: 'Fb2020002', x: 72, y: 36, count: 6, evidence: '官服圣骑士-003.mp4 2:36 (73,32)拱门' },
+    { tId: 'Fb2020001', x: 63, y: 35, count: 6, evidence: '官服圣骑士-003.mp4 2:37-2:38 (69,35)-(65,36)走廊' },
+    { tId: 'Fb2020001', x: 31, y: 49, count: 6, evidence: '官服圣骑士-003.mp4 3:08-3:09 (34,51)-(30,53)走廊' },
+    { tId: 'Fb2020001', x: 70, y: 56, count: 6, evidence: '官服圣骑士-003.mp4 3:46-3:47 (67,56)-(72,58)走廊' },
+    { tId: 'Fb2020003', x: 69, y: 77, count: 5, evidence: '官服圣骑士-003.mp4 4:26-4:27 (74,77)-(70,78)走廊' },
+  ],
+};
+
+function placePackAround(
+  pack: DungeonPathPack,
+  used: Set<string>,
+  ex: number,
+  ey: number,
+): DungeonMobPoint[] {
+  const out: DungeonMobPoint[] = [];
+  const cx = Math.round(pack.x);
+  const cy = Math.round(pack.y);
+  const offsets: Array<[number, number]> = [[0, 0]];
+  for (let r = 1; r <= 4; r++) {
+    for (let dx = -r; dx <= r; dx++) {
+      for (let dy = -r; dy <= r; dy++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) === r) offsets.push([dx, dy]);
+      }
+    }
+  }
+  for (const [dx, dy] of offsets) {
+    if (out.length >= pack.count) break;
+    const px = cx + dx;
+    const py = cy + dy;
+    const key = px + ',' + py;
+    if (used.has(key)) continue;
+    if (Math.hypot(px - ex, py - ey) < 4) continue;
+    used.add(key);
+    out.push({ tId: pack.tId, x: px, y: py, respawnSec: 0 });
+  }
+  return out;
+}
 
 /** 入口净空（格）：先按 8 试（20A 的红线口径），再退 6 / 4，保证不掉怪。 */
 const ENTRANCE_CLEARANCE = [8, 6, 4];
@@ -209,8 +266,9 @@ export function dungeonMobPlan(
   const pts = anchors.filter((a) => Number.isFinite(Number(a.x)) && Number.isFinite(Number(a.y)));
   const basis = dungeonMobBasis(mapId, pts.length, roster.length);
   const groups: DungeonMobGroup[] = [];
+  const pathPoints: DungeonMobPoint[] = [];
   const points: DungeonMobPoint[] = [];
-  if (!roster.length || !pts.length) return { basis, groups, points };
+  if (!roster.length || !pts.length) return { basis, groups, pathPoints, points };
 
   const used = new Set<string>();
   for (const a of pts) used.add(Math.round(Number(a.x)) + ',' + Math.round(Number(a.y)));
@@ -248,7 +306,14 @@ export function dungeonMobPlan(
     }
     groups.push(group);
   }
-  return { basis, groups, points };
+  const packs = DUNGEON_PATH_PACKS[String(mapId)] ?? [];
+  for (const pack of packs) {
+    for (const pt of placePackAround(pack, used, ex, ey)) {
+      pathPoints.push(pt);
+      points.push(pt);
+    }
+  }
+  return { basis, groups, pathPoints, points };
 }
 
 /** 兼容旧调用：铺点结果（扁平）。 */

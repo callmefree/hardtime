@@ -3241,7 +3241,8 @@ function spawnForMap(ctx: Ctx) {
       for (const q of mobPts) byTid.set(q.tId, (byTid.get(q.tId) ?? 0) + 1);
       ctx.log('COPY MOBS ' + mid0 + ' n=' + mobPts.length + ' types=' + byTid.size
         + ' perBoss=' + mobPlan.basis.perBoss.join('/') + ' basis=' + mobPlan.basis.tier + '(' + mobPlan.basis.source + ')'
-        + ' respawn=0 [' + [...byTid.entries()].map(([k, n]) => k + 'x' + n).join(' ') + ']');
+        + ' respawn=0' + (mobPlan.pathPoints.length ? ' path=' + mobPlan.pathPoints.length : '')
+        + ' [' + [...byTid.entries()].map(([k, n]) => k + 'x' + n).join(' ') + ']');
     }
   }
   // r292：官方刷怪表（官服抓包 S2C_17 提取，tools/extract-official-spawns.mjs 生成）。
