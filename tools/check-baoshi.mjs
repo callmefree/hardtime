@@ -157,6 +157,7 @@ st8.duo['3000'].remoldLucky = 30;
 r = B.bsDuoRemold(p8, '3000', -1);
 ck('1975 满 30 次保底强制最高品质档', r.ok && r.guaranteed === true && r.body.tempAttr.every((a) => a.it1 === 0));
 ck('1975 保底后计数归零', B.bsStateOf(p8).duo['3000'].remoldLucky === 0);
+
 r = B.bsDuoRemoldSave(p8, '3000');
 ck('1976 保存改造写回 attr 并清 tempAttr', r.ok && r.body.tempAttr.length === 0 && r.body.attr.length === 4);
 ck('1976 无预览保存被拒', B.bsDuoRemoldSave(p8, '3000').reason === 'no-preview');
@@ -175,6 +176,50 @@ const p10 = mkPlayer();
 B.bsGrant(p10, '50001', 5);
 B.bsGrant(p10, '50001', 7);
 ck('bsGrant 累加同一 tempId', p10.items.length === 1 && p10.items[0].count === 12);
+
+// ---------- 9. batch23i：镶嵌属性 = 客户端预览（BaoShiShouXingData 按职业），替换不丢 stage ----------
+// 现场：术士「更换宝石」列表预览「法术强度+...」，实际镶上却是「无视护甲+10」。
+// 口径：镶嵌/替换落 defaultGemAttrs（= 列表预览口径），洗练才是随机重掷。
+const pWarlock = mkPlayer({ vocation: 9 });
+B.bsActivate(pWarlock, 1);
+r = B.bsInlay(pWarlock, 1, '1000', 'inlay');
+ck('23i 术士镶嵌红色宝石=法术强度+40（预览一致）', r.ok && r.body.id === '1001' && r.body.baoShiAttr.length === 1 && r.body.baoShiAttr[0].strValue === 'magicStrenVal' && r.body.baoShiAttr[0].strValue2 === '40');
+ck('23i 术士镶嵌不再出无视护甲', (B.bsPanel(pWarlock).baoShiAttrStatistics.attrs ?? []).every((a) => a.attrName !== 'wuShiDefenseVal'));
+const pWarrior = mkPlayer({ vocation: 1 });
+B.bsActivate(pWarrior, 1);
+r = B.bsInlay(pWarrior, 1, '1000', 'inlay');
+ck('23i 战士镶嵌红色宝石=物理强度+40（按职业分流）', r.ok && r.body.id === '1001' && r.body.baoShiAttr[0].strValue === 'attackStrenVal' && r.body.baoShiAttr[0].strValue2 === '40');
+r = B.bsInlay(pWarlock, 1, '1000', 'upgrade');
+ck('23i 升级保留属性名并更新数值到 2 级', r.ok && r.body.id === '1002' && r.body.baoShiAttr[0].strValue === 'magicStrenVal' && r.body.baoShiAttr[0].strValue2 === '60');
+// 多彩 5000 系（place=2）默认两条：法术强度 + 生命
+const pDual = mkPlayer({ vocation: 9 });
+B.bsActivate(pDual, 1);
+const dualSlot = B.bsSlotRows().find((s) => Number(s.slotcor) === 2);
+if (dualSlot) {
+  B.bsActivate(pDual, [dualSlot.slotId]);
+  const rr = B.bsInlay(pDual, dualSlot.slotId, '5000', 'inlay');
+  ck('23i 双属性宝石默认两条（法术强度+生命）', rr.ok && rr.body.baoShiAttr.length === 2 && rr.body.baoShiAttr[0].strValue === 'magicStrenVal' && rr.body.baoShiAttr[1].strValue === 'hpVal');
+}
+// 替换：客户端只列「同 stage 同槽色」，系 id 不带 stage ⇒ 必须按当前宝石 stage 解析（不能塌回 1 级）
+const pRep = mkPlayer({ vocation: 9 });
+B.bsActivate(pRep, 1);
+B.bsInlay(pRep, 1, '1000', 'inlay');
+B.bsInlay(pRep, 1, '1000', 'upgrade');
+B.bsInlay(pRep, 1, '1000', 'upgrade');
+ck('23i 前置：升到 3 级 1003', B.bsStateOf(pRep).slots['1'].gem === '1003');
+r = B.bsInlay(pRep, 1, '1000', 'replace');
+ck('23i 3 级槽替换系 id 仍解析为 3 级 1003（不塌回 1001）', r.ok && r.body.id === '1003' && B.bsStateOf(pRep).slots['1'].gem === '1003');
+ck('23i 同级替换零差额、不扣宝石之尘', r.ok && costOf(r, '50001') === 0 && refundOf(r, '50001') === 0);
+// 1963 槽标识两种口径：槽 id（客户端发）与宝石 realId（官方探针发）都能定位
+ck('23i 1963 传槽 id 能定位', B.bsResolveSlot(pRep, '1') === '1');
+ck('23i 1963 传宝石 realId 也能定位', B.bsResolveSlot(pRep, '1003') === '1');
+ck('23i 1963 未知值返回空', B.bsResolveSlot(pRep, '9999') === '');
+// 洗练仍是随机重掷（官方 2026-11-19 实抓 1965/1968 口径）
+const pRef = mkPlayer({ vocation: 9 });
+B.bsActivate(pRef, 1);
+B.bsInlay(pRef, 1, '1000', 'inlay');
+const prev = B.bsGemRefine(pRef, 1, false);
+ck('23i 洗练预览仍在 BaoShiXiLianData 池内重掷', prev.ok && prev.body.baoShiAttr.length === 1 && ['attackStrenVal', 'magicStrenVal', 'liLiangVal', 'zhiLiVal', 'minJieVal', 'wuShiDefenseVal'].includes(prev.body.baoShiAttr[0].strValue));
 
 console.log('BAOSHI_UNIT ' + (fail === 0 ? 'OK' : 'FAIL') + ' pass=' + pass + ' fail=' + fail);
 process.exit(fail === 0 ? 0 : 1);

@@ -93,15 +93,26 @@ export function bsLuckyItem(): { tempId: string; count: number } {
 }
 
 /** 宝石的默认属性：place=1 取 mainAttrPars 一条，place=2 取 mainAttrPars + specialAttrPars2 两条。
- *  属性名取 BaoShiShouXingData 的 mainAttr/specialAttr（按 place1 与职业无关的第一条），缺失时回退到
- *  BaoShiXiLianData.mainAttr 首项（这两表都是配置真数据，不是编造）。 */
-function defaultGemAttrs(gem: Row): Array<{ strValue: string; strValue2: string }> {
+ *  属性名按客户端 getBaoShiInfo（client-hot/BaoShiManager.ts：BaoShiShouXingData 里 place==宝石系 id 且
+ *  vocation 含本职业的那一行）取 mainAttr/specialAttr；缺表时回退 BaoShiXiLianData.mainAttr 首项
+ *  （都是配置真数据，不是编造）。镶嵌界面列表正是按这套口径预览的（BaoShiXiangQianDlg.renderItem →
+ *  getBaoShiInfo(+gem.id) + getBaoShiAddition2 取 mainAttrPars/specialAttrPars2）。 */
+function defaultGemAttrs(gem: Row, p?: any): Array<{ strValue: string; strValue2: string }> {
+  const voc = strOf(p?.vocation);
+  const sxRows = readTable('BaoShiShouXingData').filter((r) => strOf(r.place) === strOf(gem.id));
+  const sx = (voc ? sxRows.find((r) => numListOf(r.vocation).includes(intOf(voc))) : undefined) ?? sxRows[0];
   const xilian = readTable('BaoShiXiLianData').find((r) => strOf(r.realId) === strOf(gem.realId));
-  const first = listOf(xilian?.mainAttr)[0] || 'attackStrenVal';
-  const second = listOf(xilian?.mainAttr)[1];
+  const first = listOf(sx?.mainAttr)[0] || listOf(xilian?.mainAttr)[0] || 'attackStrenVal';
+  const second = listOf(sx?.specialAttr)[0] || listOf(xilian?.mainAttr)[1];
   const out: Array<{ strValue: string; strValue2: string }> = [{ strValue: first, strValue2: String(intOf(gem.mainAttrPars)) }];
   if (intOf(gem.place) === 2 && second) out.push({ strValue: second, strValue2: String(intOf(gem.specialAttrPars2)) });
   return out;
+}
+
+/** 对外：某颗宝石（realId 或系 id）对某玩家（按职业）的默认属性。迁移脚本与单测用同一口径。 */
+export function bsDefaultGemAttrs(p: any, gem: unknown): Array<{ strValue: string; strValue2: string }> {
+  const row = bsGemRow(gem);
+  return row ? defaultGemAttrs(row, p) : [];
 }
 
 function rollGemAttrs(gem: Row): Array<{ strValue: string; strValue2: string }> {
@@ -209,7 +220,7 @@ export function bsPanel(p: any, now = Date.now()): any {
     const id = strOf(row.slotId);
     const s = st.slots?.[id] ?? {};
     const gem = strOf(s.gem);
-    const attrs = s.attrs?.length ? s.attrs : (gem ? defaultGemAttrs(bsGemRow(gem) ?? {}) : []);
+    const attrs = s.attrs?.length ? s.attrs : (gem ? defaultGemAttrs(bsGemRow(gem) ?? {}, p) : []);
     const unLock = gem ? 2 : (intOf(s.unlock) > 0 || intOf(row.unlock) > 0 ? 1 : 0);
     return { id, unLock, baoshi: gem ? gemInfo(gem, attrs) : { id: '', baoShiAttr: [] } };
   });
@@ -291,6 +302,23 @@ export function bsSlotOfGem(p: any, gemId: unknown): string {
   return '';
 }
 
+/** 按「客户端实际发来的 id」定位宝石行。
+ *  BaoShiData 的 10 个 stage 共用同一个 id（1001/1002/…1009 全是 id=1000），realId 才是唯一行键。
+ *  client-hot/BaoShiXiangQianDlg.ts:onQinRuClick 发的 str2 是列表行的 `id`（= 系 id，如 1000），
+ *  官方实抓 2026-11-19（captures/traffic-17951132xx 与 17951133xx 六份）中 1962 发的是 realId（如 2001）；
+ *  两种都要能吃。系 id 不带 stage ⇒ 按客户端列表口径推断：
+ *  refresh 里空槽走 qianRuList(chaCaoData)（默认 stage=1），已镶嵌槽走 qianRuList(chaCaoData, 当前宝石.stage)
+ *  （只列同 stage、同槽色），所以替换时 stage 必然等于当前宝石 stage。 */
+function bsResolveGemRow(gemId: unknown, stageHint: number): Row | null {
+  const key = strOf(gemId);
+  if (!key) return null;
+  const exact = bsGemRows().find((r) => strOf(r.realId) === key);
+  if (exact) return exact;
+  const family = bsGemRows().filter((r) => strOf(r.id) === key);
+  if (!family.length) return null;
+  return family.find((r) => intOf(r.stage) === stageHint) ?? family[0];
+}
+
 /** 1962/1963/1964：镶嵌 / 升级 / 替换。升级从下一 stage 取成本；替换取累计差额，负数作为退款。 */
 export function bsInlay(p: any, slotId: unknown, gemId: unknown, mode: 'inlay' | 'replace' | 'upgrade'): BsResult {
   const st = bsStateOf(p);
@@ -307,7 +335,10 @@ export function bsInlay(p: any, slotId: unknown, gemId: unknown, mode: 'inlay' |
     gemRow = bsGemRows().find((r) => strOf(r.id) === strOf(curRow.id) && intOf(r.stage) === intOf(curRow.stage) + 1) ?? null;
     if (!gemRow) return { ok: false, reason: 'max-level' };
   } else {
-    gemRow = bsGemRow(gemId);
+    // 替换时客户端只列当前宝石同 stage 的同色宝石 ⇒ 用当前宝石 stage 兜住「系 id 不带 stage」的坑，
+    // 否则 3 级槽换成另一颗 3 级宝石会被静默解析成 1 级行（属性与累计成本一起错位）。
+    const curStage = mode === 'replace' && cur ? intOf(bsGemRow(cur)?.stage) : 0;
+    gemRow = bsResolveGemRow(gemId, curStage > 0 ? curStage : 1);
     if (!gemRow) return { ok: false, reason: 'unknown-gem' };
     const colors = numListOf(gemRow.slotcolor);
     if (!colors.includes(intOf(slot.slotcor))) return { ok: false, reason: 'color' };
@@ -335,10 +366,32 @@ export function bsInlay(p: any, slotId: unknown, gemId: unknown, mode: 'inlay' |
   } else pushCost(gemRow);
   const entry = st.slots![sid] ?? {};
   entry.gem = strOf(gemRow!.realId);
-  entry.attrs = rollGemAttrs(gemRow!);
+  if (mode === 'upgrade' && entry.attrs?.length) {
+    const xl = readTable('BaoShiXiLianData').find((r) => strOf(r.realId) === strOf(gemRow!.realId));
+    const names = listOf(xl?.mainAttr);
+    const vals = numListOf(xl?.mainAttrPars);
+    entry.attrs = entry.attrs.map((a, idx) => {
+      const k = names.indexOf(a.strValue);
+      const val = k >= 0 ? vals[k] : (idx === 0 ? intOf(gemRow!.mainAttrPars) : intOf(gemRow!.specialAttrPars2));
+      return { strValue: a.strValue, strValue2: String(val ?? 0) };
+    });
+  } else {
+    entry.attrs = defaultGemAttrs(gemRow!, p);
+  }
   delete entry.pending;
   st.slots![sid] = entry;
   return { ok: true, body: gemInfo(entry.gem, entry.attrs), costs, refunds };
+}
+
+/** 各入口传的「槽」标识口径不一：1967/1965/1968/1970–1972 传槽 id（"1".."43"），
+ *  1963（client-hot/BaoShiShengJiDlg.ts:UpLevelClick 发 gemInfo.id，即槽条目 id）也传槽 id；
+ *  而官方实抓 2026-11-19 的探针 1963 传的是宝石 realId。槽 id 与宝石 realId 值域不相交
+ *  （"1".."43" vs 1001..6010）⇒ 先当槽 id、再当宝石 realId 反查，两条路都能走通。 */
+export function bsResolveSlot(p: any, v: unknown): string {
+  const key = strOf(v);
+  if (!key) return '';
+  if (bsSlotRow(key)) return key;
+  return bsSlotOfGem(p, key);
 }
 
 /** 1965/1968 宝石洗练：预览写 pending，保存提交 attrs。 */

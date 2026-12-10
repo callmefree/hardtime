@@ -38,12 +38,12 @@ import {
   bsDuoUpgrade,
   bsGemRefine,
   bsInlay,
+  bsResolveSlot,
   bsPanel,
   bsPartActivate,
   bsPartRoll,
   bsPartSave,
   bsRemove,
-  bsSlotOfGem,
 } from '../shared/equip/baoshi.ts';
 import { cardInfoOf, getCard, getCardByEquipId, lvCostOf, starCostOf } from './cards.ts';
 import { ATT } from '../../core/attrs.ts';
@@ -581,7 +581,8 @@ const handlers: Record<number, Handler> = {
   1963: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1963, -1, uuid);
-    const slot = bsSlotOfGem(p, d?.str);
+    // 客户端发槽 id（BaoShiShengJiDlg.UpLevelClick 发 gemInfo.id = 槽 id），官方实抓里探针发的是宝石 realId ⇒ 两种都收。
+    const slot = bsResolveSlot(p, d?.str);
     if (!slot) { ctx.log('BAOSHI 1963 no-slot gem=' + String(d?.str ?? '-')); return ackCode(ctx, 1963, -1, uuid); }
     const snap = bsSnap(p);
     const r = bsInlay(p, slot, d?.str, 'upgrade');
