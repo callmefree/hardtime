@@ -168,6 +168,8 @@ export interface TbState {
     recharge?: Record<string, number>;
     /** 排行奖励状态：1 未达标 / 2 可领 / 3 已领 */
     rankStatus?: number;
+    /** 是否已按账号合并过共享进度（jindu/received/cost） */
+    sharedMerged?: boolean;
 }
 
 function emptyState(anchor?: number): TbState {
@@ -203,6 +205,72 @@ function jinduOf(st: TbState, type: number): number {
 
 function receivedOf(st: TbState, type: number): number {
     return Math.max(0, intOf(st.received?.[String(type)], 0));
+}
+
+function cloneShared(st: TbState) {
+    return {
+        jindu: { '1': jinduOf(st, 1), '2': jinduOf(st, 2) },
+        received: { '1': receivedOf(st, 1), '2': receivedOf(st, 2) },
+        cost: { ...(st.cost ?? {}) },
+    };
+}
+
+/**
+ * 读前确保同账号所有角色的共享字段（jindu/received/cost）已合并。
+ * 规则：已标记 sharedMerged 的角色为基准；未标记的角色按 jindu/cost 求和、received 取最大合并后写回。
+ * sign/signAward/tasks/money/recharge/rankStatus 仍按角色独立，绝不覆盖。
+ */
+export function tbEnsureAccountShared(p: PlayerRecord | null | undefined, peers: PlayerRecord[]): void {
+    if (!p || !peers.length) return;
+    const all = peers.some((x) => x.id === p.id) ? peers : [p, ...peers];
+    if (all.length <= 1) {
+        const st = tbStateOf(p);
+        st.sharedMerged = true;
+        return;
+    }
+    const states = all.map((x) => tbStateOf(x));
+    const baseIdx = states.findIndex((s) => s.sharedMerged === true);
+    const merged = baseIdx >= 0
+        ? cloneShared(states[baseIdx])
+        : { jindu: { '1': 0, '2': 0 }, received: { '1': 0, '2': 0 }, cost: {} as Record<string, number> };
+
+    let changed = baseIdx < 0;
+    for (let i = 0; i < states.length; i++) {
+        if (i === baseIdx) continue;
+        const s = states[i];
+        if (s.sharedMerged) continue;
+        changed = true;
+        merged.jindu['1'] += jinduOf(s, 1);
+        merged.jindu['2'] += jinduOf(s, 2);
+        merged.received['1'] = Math.max(merged.received['1'], receivedOf(s, 1));
+        merged.received['2'] = Math.max(merged.received['2'], receivedOf(s, 2));
+        for (const [k, v] of Object.entries(s.cost ?? {})) {
+            merged.cost[k] = (merged.cost[k] ?? 0) + Math.max(0, intOf(v, 0));
+        }
+    }
+    if (!changed) return;
+    for (const s of states) {
+        s.jindu = { ...merged.jindu };
+        s.received = { ...merged.received };
+        s.cost = { ...merged.cost };
+        s.sharedMerged = true;
+    }
+}
+
+/** 写后把共享字段（jindu/received/cost）同步给同账号其他角色，不碰 sign/tasks 等角色独立字段。 */
+export function tbSyncAccountShared(p: PlayerRecord | null | undefined, peers: PlayerRecord[]): void {
+    if (!p || !peers.length) return;
+    const src = tbStateOf(p);
+    src.sharedMerged = true;
+    const snap = cloneShared(src);
+    for (const peer of peers) {
+        if (!peer || peer.id === p.id) continue;
+        const dst = tbStateOf(peer);
+        dst.jindu = { ...snap.jindu };
+        dst.received = { ...snap.received };
+        dst.cost = { ...snap.cost };
+        dst.sharedMerged = true;
+    }
 }
 
 // ---------------- 签到 ----------------

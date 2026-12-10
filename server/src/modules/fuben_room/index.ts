@@ -191,6 +191,7 @@ import {
 import {
   tbDonate,
   tbDonateType,
+  tbEnsureAccountShared,
   tbGiftClaim,
   tbGiftPayload,
   tbOpenPayload,
@@ -200,6 +201,7 @@ import {
   tbSignAwardClaim,
   tbSignClaim,
   tbSignPayload,
+  tbSyncAccountShared,
   tbTaskClaim,
   tbZhanlingClaim,
 } from './tuanben.ts';
@@ -1913,6 +1915,8 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     const itemId = String(d?.strValue ?? '');
     if (!p) { ctx.send(1205, { it1: 1, it2: 0 }, -1, uuid); return; }
+    const peers = p.accountId && typeof world.listByAccount === 'function' ? world.listByAccount(p.accountId) : [];
+    if (peers.length) tbEnsureAccountShared(p, peers);
     const type = tbDonateType(itemId);
     const want = Math.max(0, Math.floor(Number(d?.intValue ?? 0) || 0));
     const have = countItem(p, itemId);
@@ -1938,11 +1942,7 @@ const handlers: Record<number, Handler> = {
         if (delList.length) ctx.send(10, { addList: [], delList, uptList: [], operate: 2 }, 0, 0);
       }
     }
-    if (p.accountId && typeof world.listByAccount === 'function') {
-      for (const peer of world.listByAccount(p.accountId)) {
-        if (peer && peer.id !== p.id) peer.tuanben = p.tuanben;
-      }
-    }
+    if (peers.length) tbSyncAccountShared(p, peers);
     world.save();
     ctx.send(1205, { it1: r.it1, it2: r.it2 }, 0, uuid);
     ctx.push(1206, tbPanelPayload(p, type), 0, 0);
@@ -1952,6 +1952,9 @@ const handlers: Record<number, Handler> = {
   // infos[].status 用 RewardState（0 未完成 / 1 可领 / 2 已领），不是 TBSignState。
   1206: (d, ctx, uuid) => {
     const p = ctx.player;
+    if (p?.accountId && typeof world.listByAccount === 'function') {
+      tbEnsureAccountShared(p, world.listByAccount(p.accountId));
+    }
     ctx.send(1206, tbPanelPayload(p, d?.it), 0, uuid);
   },
   // 1207 领任务奖励：{it1:面板 type, it2:TbTaskData.ID} -> JuanXianPanel（同 1206 载荷）
@@ -1971,6 +1974,8 @@ const handlers: Record<number, Handler> = {
   // 1208 领战令等级奖励：{it:面板 type}，没有响应类型 -> 空 ack + 推 1206 刷新
   1208: (d, ctx, uuid) => {
     const p = ctx.player;
+    const peers = p?.accountId && typeof world.listByAccount === 'function' ? world.listByAccount(p.accountId) : [];
+    if (p && peers.length) tbEnsureAccountShared(p, peers);
     const type = Number(d?.it ?? 1) === 2 ? 2 : 1;
     const r = tbZhanlingClaim(p, type);
     if (!p || !r.ok) {
@@ -1979,6 +1984,7 @@ const handlers: Record<number, Handler> = {
       return;
     }
     if (r.grants.length) grantSignItems(ctx, p, { items: r.grants });
+    if (p && peers.length) tbSyncAccountShared(p, peers);
     world.save();
     ackCode(ctx, 1208, 0, uuid);
     ctx.push(1206, tbPanelPayload(p, type), 0, 0);
