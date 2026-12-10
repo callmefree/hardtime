@@ -30,5 +30,16 @@ jobs:
         run: npm run gate:static
 
       # Batch 7A（P4 第一片）：node:test 起步。只收 U 类纯单元（不引第三方框架、不需要游戏数据）。
+      # batch23j：失败时把前 12 条失败用例打成 annotation —— 私有仓库的 job log 只有 admin 能下，
+      # 没这一步外部只能看到「exit code 1」（23g~23j 的 CI 排查就是卡在这里）。
       - name: Unit tests (node:test, no game data)
-        run: npm test
+        shell: bash
+        run: |
+          set +e
+          npm test 2>&1 | tee /tmp/unit.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::npm test failed (rc=$rc)"
+            grep -E '^✖ |^not ok |AssertionError|Error: ' /tmp/unit.log | head -12 | sed 's/^/::error::/'
+          fi
+          exit $rc
