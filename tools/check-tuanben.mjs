@@ -377,7 +377,15 @@ A.clear();
 await A.send(1201, null);
 await waitResp(A, 1201);
 const a1201b = last(A, 1201);
-const awardClaimable = a1201b && a1201b.d ? (a1201b.d.leiJiAwards ?? []).find((x) => x.state === 2) : null;
+// batch23j：优先挑「奖励里带纯数字道具」的累计档（第 2/3/5 天档带 11007 柯尼斯结晶），
+// 这样这条断言直接压在 grantSignItems 的回归点上；当轮没有这种档时退回第一档。
+const TBmSign = await import('../server/src/modules/fuben_room/tuanben.ts');
+const CURRENCY_IDS = ['10001', '10002', '10003', '10004', '10010'];
+const hasNumericAward = (id) => TBmSign.tbItems(
+  (TBmSign.tbSignAwardRows().find((r) => String(r.id) === String(id)) || {}).item,
+).some(([t]) => /^\d+$/.test(String(t)) && !CURRENCY_IDS.includes(String(t)));
+const leiJi = a1201b && a1201b.d ? (a1201b.d.leiJiAwards ?? []) : [];
+const awardClaimable = leiJi.find((x) => x.state === 2 && hasNumericAward(x.id)) ?? leiJi.find((x) => x.state === 2) ?? null;
 if (awardClaimable) {
   A.clear();
   await A.send(1203, { str: String(awardClaimable.id) });
@@ -385,6 +393,16 @@ if (awardClaimable) {
   const r3 = raw(A, 1203);
   ck('A 1203 领取成功 code=0', r3 && r3.code === 0);
   ck('A 1203 strs 回 TbSignRewardData.id', r3 && r3.d && (r3.d.strs ?? []).length === 1 && String(r3.d.strs[0]) === String(awardClaimable.id));
+  // batch23j：累计签到的 11007 柯尼斯结晶（第 2/3/5 天档）同样必须真进背包 —— 与 1202 同一个 grantSignItems 缺陷。
+  {
+    const rowNow = TBmSign.tbSignAwardRows().find((x) => String(x.id) === String(awardClaimable.id));
+    const rowItems = TBmSign.tbItems(rowNow && rowNow.item);
+    const nums = rowItems.map(([t]) => String(t)).filter((t) => /^\d+$/.test(t) && !CURRENCY_IDS.includes(String(t)));
+    const target = nums[0] ?? String((rowItems[0] ?? [''])[0]);
+    const addIds = A.hits(10).flatMap((f) => ((f.d && f.d.addList) || []).map((x) => String(x.tempId)))
+      .concat(A.hits(10).flatMap((f) => ((f.d && f.d.uptList) || []).map((x) => String(x.tempId))));
+    ck('23J：1203 奖励真进背包（S2C_10 带 ' + (target || '-') + (nums.length ? ' · 数字道具' : '') + '）', !!target && addIds.includes(target));
+  }
   A.clear();
   await A.send(1203, { str: String(awardClaimable.id) });
   await waitResp(A, 1203);
@@ -448,6 +466,14 @@ if (claimTask) {
   await A.send(1207, { it1: 1, it2: claimTask.taskId });
   const t1 = last(A, 1207);
   ck('A 1207 领取成功 code=0 且回 JuanXianPanel', t1 && t1.code === 0 && t1.d.type === 1);
+  // batch23j：1207 任务奖励同样是数字道具 —— TbTaskData 里 type1 的 7 条 awards 全是 11006，
+  // type2 的 6 条全是 11007。这里领的是 type1（嘉奖面板）的任务，必须看见 11006 的 S2C_10；
+  // 旧实现把它折成银币，v01 10:36:32「TB TASK CLAIM id=8 code=0」但背包里一颗结晶都没有。
+  {
+    const addIds = A.hits(10).flatMap((f) => ((f.d && f.d.addList) || []).map((x) => String(x.tempId)))
+      .concat(A.hits(10).flatMap((f) => ((f.d && f.d.uptList) || []).map((x) => String(x.tempId))));
+    ck('23J：1207 任务奖励真进背包（S2C_10 带 11006）', addIds.includes('11006'));
+  }
   const rowT = t1 && t1.d ? (t1.d.infos ?? []).find((x) => x.taskId === claimTask.taskId) : null;
   ck('A 1207 领完该任务 status=2', !!rowT && rowT.status === 2);
   A.clear();
