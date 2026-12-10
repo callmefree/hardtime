@@ -85,15 +85,37 @@ function wywRows(name: string): Array<Record<string, string>> {
   return configRows(name).filter((r) => cfgInt(r, 'verNum', WYWEVE_VER) === WYWEVE_VER);
 }
 
+function parseWywItems(raw: unknown): [string, number][] {
+  const s = String(raw ?? '').trim();
+  if (!s) return [];
+  const out: [string, number][] = [];
+  for (const part of s.split(';')) {
+    const [tidRaw, cntRaw] = part.split(',');
+    const tid = String(tidRaw ?? '').trim();
+    const cnt = Math.max(0, Math.floor(Number(cntRaw) || 0));
+    if (tid && cnt > 0) out.push([tid, cnt]);
+  }
+  return out;
+}
+
 export interface WywSignRow { id: string; day: number }
 export interface WywLeijiRow { id: string; need: number }
 export interface WywPassRow { id: string; need: number }
+
+const WYWEVE_SIGN_ITEMS = new Map<string, [string, number][]>();
+const WYWEVE_LEIJI_ITEMS = new Map<string, [string, number][]>();
+const WYWEVE_PASS_ITEMS = new Map<string, [string, number][]>();
 export interface WywExchangeRow { id: string; price: number; limit: number }
 export interface WywGiftRow { id: string; price: number; buyNum: number }
 
 /** 每日签到档位（官方 WYWSignedData，verNum=1，20 天）。 */
 export const WYWEVE_SIGN_ROWS: WywSignRow[] = (() => {
-  const rows = wywRows('WYWSignedData')
+  const raw = wywRows('WYWSignedData');
+  for (const r of raw) {
+    const id = String(r.id ?? '').trim();
+    if (id) WYWEVE_SIGN_ITEMS.set(id, parseWywItems(r.item));
+  }
+  const rows = raw
     .map((r) => ({ id: String(r.id ?? '').trim(), day: cfgInt(r, 'day', 0) }))
     .filter((r) => r.id && r.day > 0)
     .sort((a, b) => a.day - b.day);
@@ -105,7 +127,12 @@ export const WYWEVE_SIGN_DAYS = WYWEVE_SIGN_ROWS.length;
 
 /** 累签档位（官方 WYWSignedAwardData，need=表里的 day）。 */
 export const WYWEVE_LEIJI: ReadonlyArray<WywLeijiRow> = (() => {
-  const rows = wywRows('WYWSignedAwardData')
+  const raw = wywRows('WYWSignedAwardData');
+  for (const r of raw) {
+    const id = String(r.id ?? '').trim();
+    if (id) WYWEVE_LEIJI_ITEMS.set(id, parseWywItems(r.item));
+  }
+  const rows = raw
     .map((r) => ({ id: String(r.id ?? '').trim(), need: cfgInt(r, 'day', 0) }))
     .filter((r) => r.id && r.need > 0)
     .sort((a, b) => a.need - b.need);
@@ -118,7 +145,12 @@ export const WYWEVE_LEIJI: ReadonlyArray<WywLeijiRow> = (() => {
 
 /** 通行证档位（官方 WYWPassData：id 1001..1012 为配置行 id，conditionPara 为活跃度阈值）。 */
 export const WYWEVE_PASS_ROWS: WywPassRow[] = (() => {
-  const rows = wywRows('WYWPassData')
+  const raw = wywRows('WYWPassData');
+  for (const r of raw) {
+    const id = String(r.id ?? '').trim();
+    if (id) WYWEVE_PASS_ITEMS.set(id, parseWywItems(r.rewards));
+  }
+  const rows = raw
     .map((r) => ({ id: String(r.id ?? '').trim(), need: cfgInt(r, 'conditionPara', 0) }))
     .filter((r) => r.id && r.need > 0)
     .sort((a, b) => a.need - b.need);
@@ -285,27 +317,27 @@ export function wyweveQdPayload(p: PlayerRecord | null | undefined, now = Date.n
 }
 
 /** 2152 每日签到领取：必须正好是下一可领日，重复/超前/越界一律拒绝。 */
-export function wyweveSignDaily(p: PlayerRecord, idRaw: unknown, now = Date.now()): { ok: boolean; strs: string[] } {
+export function wyweveSignDaily(p: PlayerRecord, idRaw: unknown, now = Date.now()): { ok: boolean; strs: string[]; items: [string, number][] } {
   const st = wyweveStateOf(p, now);
   const id = String(idRaw ?? '');
   const row = WYWEVE_SIGN_ROWS.find((r) => r.id === id);
-  if (!row) return { ok: false, strs: [] };
-  if (st.signed.includes(id)) return { ok: false, strs: [] };
-  if (row.day !== nextSignDay(st)) return { ok: false, strs: [] };
+  if (!row) return { ok: false, strs: [], items: [] };
+  if (st.signed.includes(id)) return { ok: false, strs: [], items: [] };
+  if (row.day !== nextSignDay(st)) return { ok: false, strs: [], items: [] };
   st.signed.push(id);
-  return { ok: true, strs: [id] };
+  return { ok: true, strs: [id], items: WYWEVE_SIGN_ITEMS.get(id) ?? [] };
 }
 
 /** 2152 累签领取：达成天数足够且未领过才成功。 */
-export function wyweveSignLeiji(p: PlayerRecord, idRaw: unknown, now = Date.now()): { ok: boolean; strs: string[] } {
+export function wyweveSignLeiji(p: PlayerRecord, idRaw: unknown, now = Date.now()): { ok: boolean; strs: string[]; items: [string, number][] } {
   const st = wyweveStateOf(p, now);
   const id = String(idRaw ?? '');
   const row = WYWEVE_LEIJI.find((r) => r.id === id);
-  if (!row) return { ok: false, strs: [] };
-  if (st.claimed.includes(id)) return { ok: false, strs: [] };
-  if (st.signed.length < row.need) return { ok: false, strs: [] };
+  if (!row) return { ok: false, strs: [], items: [] };
+  if (st.claimed.includes(id)) return { ok: false, strs: [], items: [] };
+  if (st.signed.length < row.need) return { ok: false, strs: [], items: [] };
   st.claimed.push(id);
-  return { ok: true, strs: [id] };
+  return { ok: true, strs: [id], items: WYWEVE_LEIJI_ITEMS.get(id) ?? [] };
 }
 
 /* ------------------------------------------------------------------ *
@@ -329,20 +361,22 @@ export function wywevePassPayload(p: PlayerRecord | null | undefined, now = Date
 }
 
 /** 2154 领取通行证奖励：track 0 普通档（一次领完所有达标未领档）；track 1 高级档无通道 ⇒ 拒绝。 */
-export function wywevePassClaim(p: PlayerRecord | null | undefined, trackRaw: unknown, now = Date.now()): { ok: boolean; strs: string[] } {
-  if (!p) return { ok: false, strs: [] };
+export function wywevePassClaim(p: PlayerRecord | null | undefined, trackRaw: unknown, now = Date.now()): { ok: boolean; strs: string[]; items: [string, number][] } {
+  if (!p) return { ok: false, strs: [], items: [] };
   const track = intOf(trackRaw, 0);
-  if (track !== 0) return { ok: false, strs: [] };
+  if (track !== 0) return { ok: false, strs: [], items: [] };
   const st = wyweveStateOf(p, now);
   const strs: string[] = [];
+  const items: [string, number][] = [];
   WYWEVE_PASS_ROWS.forEach((row) => {
     const id = Number(row.id);
     if (st.vit < row.need) return;
     if (st.pass[passClaimKey(0, id)] === 1) return;
     st.pass[passClaimKey(0, id)] = 1;
     strs.push(row.id);
+    items.push(...(WYWEVE_PASS_ITEMS.get(row.id) ?? []));
   });
-  return { ok: strs.length > 0, strs };
+  return { ok: strs.length > 0, strs, items };
 }
 
 /** 2155 买活跃度：it = 要补的点数；1 点 = WYWEVE_POINT_GOLD 绑金，封顶到末档阈值。 */
@@ -575,9 +609,11 @@ const handlers: Record<number, Handler> = {
       ctx.log('WYWEVE 2152 reject kind=' + kind + ' id=' + String(d?.strValue ?? ''));
       return ackCode(ctx, 2152, -1, uuid);
     }
+    if (r.items.length > 0) grantSignItems(ctx, p, { items: r.items });
     world.save();
     // 客户端 getPanelReward：0==id 取 WYWSignedData，非 0 取 WYWSignedAwardData（见文件头 @4212）。
     ctx.send(2152, { id: kind, strs: r.strs }, 0, uuid);
+    ctx.send(2151, wyweveQdPayload(p), 0, uuid);
     ctx.log('WYWEVE 2152 claim kind=' + kind + ' id=' + r.strs.join(','));
   },
 
@@ -596,8 +632,10 @@ const handlers: Record<number, Handler> = {
       ctx.log('WYWEVE 2154 reject track=' + track + ' (no super-pass channel / nothing claimable)');
       return ackCode(ctx, 2154, -1, uuid);
     }
+    if (r.items.length > 0) grantSignItems(ctx, p, { items: r.items });
     world.save();
     ctx.send(2154, { id: track, strs: r.strs }, 0, uuid);
+    ctx.send(2153, wywevePassPayload(p), 0, uuid);
     ctx.log('WYWEVE 2154 claim track=' + track + ' tiers=' + r.strs.join(','));
   },
 
@@ -728,6 +766,7 @@ type WyweveDeps = Pick<ServerDeps,
   | 'ackCode'
   | 'consumeItems'
   | 'countItem'
+  | 'grantSignItems'
   | 'pushGoldAll'
   | 'pushItemStock'
   | 'world'
@@ -736,6 +775,7 @@ type WyweveDeps = Pick<ServerDeps,
 let ackCode = null as unknown as WyweveDeps['ackCode'];
 let consumeItems = null as unknown as WyweveDeps['consumeItems'];
 let countItem = null as unknown as WyweveDeps['countItem'];
+let grantSignItems = null as unknown as WyweveDeps['grantSignItems'];
 let pushGoldAll = null as unknown as WyweveDeps['pushGoldAll'];
 let pushItemStock = null as unknown as WyweveDeps['pushItemStock'];
 let world = null as unknown as WyweveDeps['world'];
@@ -744,6 +784,7 @@ export function registerWyweve(deps: WyweveDeps): void {
   ackCode = deps.ackCode;
   consumeItems = deps.consumeItems;
   countItem = deps.countItem;
+  grantSignItems = deps.grantSignItems;
   pushGoldAll = deps.pushGoldAll;
   pushItemStock = deps.pushItemStock;
   world = deps.world;
