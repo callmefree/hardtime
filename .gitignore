@@ -2,6 +2,7 @@ node_modules/
 input/
 client-js/
 client-hot/
+client-hot-486/
 build/*.apk
 build/signed/
 captures/*.jsonl
