@@ -21,6 +21,8 @@ const hasFlag = (name) => argv.includes(name);
 
 const clientDirArg = argOf('--client', 'client-hot');
 const clientDir = path.isAbsolute(clientDirArg) ? clientDirArg : path.join(ROOT, clientDirArg);
+const serverDirArg = argOf('--server', 'server/src');
+const serverDir = path.isAbsolute(serverDirArg) ? serverDirArg : path.join(ROOT, serverDirArg);
 const outArg = argOf('--out', 'docs/parity-matrix/proto-index.json');
 const outPath = path.isAbsolute(outArg) ? outArg : path.join(ROOT, outArg);
 
@@ -271,7 +273,7 @@ const serverHandlers = new Map(); // id -> [{ file, line }]
 const serverSends = new Map();    // id -> [{ file, line, kind }]
 const allProtoIds = new Set([...Object.keys(reqMap).map(Number), ...Object.keys(respMap).map(Number)]);
 
-for (const { rel, src } of serverSources()) {
+for (const { rel, src } of serverSources(serverDir)) {
   const lines = src.split('\n');
   if (declaresHandlerTable(src)) {
     for (let i = 0; i < lines.length; i++) {

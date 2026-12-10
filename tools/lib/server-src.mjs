@@ -37,8 +37,12 @@ export function readServerSource() {
 }
 
 /** 按文件返回 { file, src }，需要区分来源（如「哪个模块定了 handler」）时用。 */
-export function serverSources() {
-  return serverSrcFiles().map((file) => ({ file, rel: path.relative(ROOT, file), src: fs.readFileSync(file, 'utf8') }));
+export function serverSources(dir = SERVER_SRC) {
+  return serverSrcFiles(dir).map((file) => ({
+    file,
+    rel: dir === SERVER_SRC ? path.relative(ROOT, file) : path.posix.join('server/src', path.relative(dir, file).split(path.sep).join('/')),
+    src: fs.readFileSync(file, 'utf8'),
+  }));
 }
 
 /** 文件是否声明了 handler 注册表（迁移后每个模块都要有这行注解，否则扫描会漏计）。 */

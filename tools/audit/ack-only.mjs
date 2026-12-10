@@ -20,6 +20,8 @@ const argOf = (name, def = '') => {
 const hasFlag = (name) => argv.includes(name);
 
 const clientDirArg = argOf('--client', 'client-hot');
+const serverDirArg = argOf('--server', 'server/src');
+const serverDir = path.isAbsolute(serverDirArg) ? serverDirArg : path.join(ROOT, serverDirArg);
 const protoIndexArg = argOf('--proto-index', 'docs/parity-matrix/proto-index.json');
 const protoIndexPath = path.isAbsolute(protoIndexArg) ? protoIndexArg : path.join(ROOT, protoIndexArg);
 const outArg = argOf('--out', 'docs/parity-matrix/ack-only.json');
@@ -41,7 +43,7 @@ const KNOWN_ECHO_FACADE = new Set([402, 498, 500, 642, 748]);
 
 // 2. 提取所有 handler 函数体
 const handlers = []; // { id, file, line, body }
-for (const { rel, src } of serverSources()) {
+for (const { rel, src } of serverSources(serverDir)) {
   if (!declaresHandlerTable(src)) continue;
   const lines = src.split('\n');
   let cur = null;
@@ -65,7 +67,7 @@ for (const { rel, src } of serverSources()) {
 
 // 3. 判定规则
 const RE_WRITE = /\b(?:world\.save|saveWorld|savePlayer|store\.save)\s*\(|\b(?:p|player|g|guild|room|acc|rec)\.[A-Za-z_$][\w$.]*\s*(?:=|\+=|-=|\.push\(|\.set\(|\.delete\(|\.splice\()/;
-const RE_REWARD_COST = /\b(?:giveItem|addItem|grant\w*|award\w*|reward\w*|cost\w*|deduct\w*|consume\w*|delItem|removeItem|takeItem|addMoney|addGold|addExp|claim\w*|buy\w*|unlock\w*|upgrade\w*|activate\w*|forge\w*|inlay\w*|hecheng\w*|donate\w*|sign\w*|pushBag|sendBag|pushAttrs|pushCurrency|sendReward|itemChange|rcPush\w*)\s*\(/i;
+const RE_REWARD_COST = /(?:\b(?:giveItem|addItem\w*|grant\w*|award\w*|reward\w*|cost\w*|deduct\w*|consume\w*|delItem|removeItem|takeItem|addMoney|addGold|addExp|claim\w*|buy\w*|unlock\w*|upgrade\w*|activate\w*|forge\w*|inlay\w*|hecheng\w*|donate\w*|sign\w*|pushBag\w*|sendBag|pushAttrs|pushCurrency|sendReward|itemChange|rcPush\w*)|[a-z]+(?:Grant|Award|Reward|GiveItem|AddItem|ConsumeItems|PayItems)\w*)\s*\(/i;
 const RE_DOMAIN_MUT = /\b(?:[a-z]{2,4}[A-Z][A-Za-z0-9]*)\s*\(\s*(?:p|player|ctx|world|g|room)\b/;
 
 const results = [];
@@ -96,10 +98,22 @@ for (const h of handlers) {
   const hasRewardCost = RE_REWARD_COST.test(body);
   const hasDomainHelper = RE_DOMAIN_MUT.test(body);
 
+  // 对照客户端回调期望
+  const clientRecvs = pInfo.clientReceives || [];
+  const clientFieldsRead = [...new Set(clientRecvs.flatMap((r) => r.fieldsRead || []))];
+  const expectsRespBody = Boolean(pInfo.respType) || clientFieldsRead.length > 0;
+  const clientSendText = (pInfo.clientSends || []).map((s) => s.file + ' ' + s.symbol).join(' ');
+  const isClaimOrBuyAction = /Claim|LingQu|GiftBuy|ShopBuy|BuyGift|BuyShop/i.test(body + ' ' + clientSendText);
+  const expectsRewardOrBagPush = (sentIds.has(10) || sentIds.has(32)) ? false : (
+    (pInfo.clientSends || []).some((s) => /Reward|Award|Gift|Claim|Buy|LingQu|QianDao|Sign/i.test(s.file + ' ' + s.symbol))
+  );
+  const hasBagOrRewardPush = sentIds.has(10) || sentIds.has(32) || /\b(?:pushBag|sendBag|sendReward|itemChange)\s*\(/.test(body);
+
   // 是否「疑似只回话」：
   // 1) 未在 empty-ack-audit 确认为 REAL / BY_DESIGN
   // 2) 没有写存档/写玩家状态、没有发奖/扣费、没有伴随 S2C 推送、没有领域变更 helper
-  // 3) 仅回 ack/code 或仅回同号空体（或已知 echo-facade）
+  //    （若属于明确发奖/购买/领取动作，即使同号回体也判疑似）
+  // 3) 或虽有状态写入（如只记已领标记），但属于明确领取/发奖动作且无任何发奖/入包/S2C_10_32 推送
   let isSuspect = false;
   let reason = '';
   if (knownAudit === 'empty-ack-audit:REAL' || knownAudit === 'empty-ack-audit:BY_DESIGN') {
@@ -108,18 +122,13 @@ for (const h of handlers) {
   } else if (knownAudit === 'echo-facade-audit:ECHO_FACADE') {
     isSuspect = true;
     reason = knownAudit;
-  } else if (!hasWrite && !hasRewardCost && !hasCompanionPush && !hasDomainHelper && (hasAck || !sendsSameIdWithBody)) {
+  } else if (!hasWrite && !hasRewardCost && !hasCompanionPush && !hasDomainHelper && (hasAck || !sendsSameIdWithBody || expectsRewardOrBagPush || isClaimOrBuyAction)) {
     isSuspect = true;
-    reason = hasAck ? 'ack_only_no_write_no_push' : 'no_write_no_reward_no_push';
+    reason = hasAck ? 'ack_only_no_write_no_push' : (sendsSameIdWithBody ? 'echo_or_no_effect_action' : 'no_write_no_reward_no_push');
+  } else if (isClaimOrBuyAction && !hasRewardCost && !hasBagOrRewardPush && !/\b(?:Reward|Award|Grant|Give|AddItem|Pay|Buy|Commit)\w*\s*\(/i.test(body)) {
+    isSuspect = true;
+    reason = 'claim_write_without_reward';
   }
-
-  // 对照客户端回调期望
-  const clientRecvs = pInfo.clientReceives || [];
-  const clientFieldsRead = [...new Set(clientRecvs.flatMap((r) => r.fieldsRead || []))];
-  const expectsRespBody = Boolean(pInfo.respType) || clientFieldsRead.length > 0;
-  const expectsRewardOrBagPush = /10\b/.test(JSON.stringify(companionIds)) ? false : (
-    (pInfo.clientSends || []).some((s) => /Reward|Award|Gift|Claim|Buy|LingQu|QianDao|Sign/i.test(s.file + ' ' + s.symbol))
-  );
 
   if (isSuspect) suspectCount++;
 

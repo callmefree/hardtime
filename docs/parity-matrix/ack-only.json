@@ -1,9 +1,9 @@
 {
   "meta": {
-    "generatedAt": "2026-12-10T12:24:41.569Z",
+    "generatedAt": "2026-12-10T12:51:19.469Z",
     "clientDir": "client-hot-486",
     "totalHandlers": 1097,
-    "suspectCount": 187,
+    "suspectCount": 226,
     "knownEmptyAckReal": 16,
     "knownEmptyAckDesign": 4,
     "knownEchoFacade": 5
@@ -85,6 +85,20 @@
       "clientFieldsRead": [
         "strs"
       ],
+      "expectsRewardOrBagPush": false
+    },
+    {
+      "msgId": 1472,
+      "file": "server/src/modules/activity/index.ts",
+      "line": 568,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": false,
+      "companionIds": [],
+      "expectsRespBody": true,
+      "clientFieldsRead": [],
       "expectsRewardOrBagPush": false
     },
     {
@@ -350,23 +364,6 @@
       "expectsRewardOrBagPush": false
     },
     {
-      "msgId": 1432,
-      "file": "server/src/modules/activity/index.ts",
-      "line": 683,
-      "isSuspect": true,
-      "reason": "no_write_no_reward_no_push",
-      "knownAudit": null,
-      "hasAck": false,
-      "sendsSameIdWithBody": false,
-      "companionIds": [],
-      "expectsRespBody": true,
-      "clientFieldsRead": [
-        "id",
-        "strs"
-      ],
-      "expectsRewardOrBagPush": true
-    },
-    {
       "msgId": 1435,
       "file": "server/src/modules/activity/index.ts",
       "line": 687,
@@ -557,22 +554,6 @@
       "expectsRespBody": true,
       "clientFieldsRead": [],
       "expectsRewardOrBagPush": false
-    },
-    {
-      "msgId": 828,
-      "file": "server/src/modules/activity/index.ts",
-      "line": 876,
-      "isSuspect": true,
-      "reason": "no_write_no_reward_no_push",
-      "knownAudit": null,
-      "hasAck": false,
-      "sendsSameIdWithBody": false,
-      "companionIds": [],
-      "expectsRespBody": true,
-      "clientFieldsRead": [
-        "it"
-      ],
-      "expectsRewardOrBagPush": true
     },
     {
       "msgId": 1363,
@@ -871,6 +852,38 @@
       "expectsRewardOrBagPush": false
     },
     {
+      "msgId": 1581,
+      "file": "server/src/modules/activity/index.ts",
+      "line": 1064,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": false,
+      "sendsSameIdWithBody": false,
+      "companionIds": [
+        1580
+      ],
+      "expectsRespBody": false,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": false
+    },
+    {
+      "msgId": 1583,
+      "file": "server/src/modules/activity/index.ts",
+      "line": 1079,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": false,
+      "sendsSameIdWithBody": true,
+      "companionIds": [
+        1584
+      ],
+      "expectsRespBody": true,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": true
+    },
+    {
       "msgId": 1319,
       "file": "server/src/modules/activity/index.ts",
       "line": 1112,
@@ -915,6 +928,20 @@
       "expectsRewardOrBagPush": false
     },
     {
+      "msgId": 1886,
+      "file": "server/src/modules/activity/index.ts",
+      "line": 1215,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": false,
+      "sendsSameIdWithBody": false,
+      "companionIds": [],
+      "expectsRespBody": true,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": false
+    },
+    {
       "msgId": 1461,
       "file": "server/src/modules/activity/index.ts",
       "line": 1695,
@@ -924,6 +951,29 @@
       "hasAck": false,
       "sendsSameIdWithBody": false,
       "companionIds": [],
+      "expectsRespBody": true,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": false
+    },
+    {
+      "msgId": 651,
+      "file": "server/src/modules/activity/index.ts",
+      "line": 1808,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": false,
+      "sendsSameIdWithBody": true,
+      "companionIds": [
+        653,
+        654,
+        655,
+        656,
+        657,
+        658,
+        659,
+        660
+      ],
       "expectsRespBody": true,
       "clientFieldsRead": [],
       "expectsRewardOrBagPush": false
@@ -959,6 +1009,20 @@
       "expectsRewardOrBagPush": false
     },
     {
+      "msgId": 1651,
+      "file": "server/src/modules/activity/index.ts",
+      "line": 2175,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": true,
+      "companionIds": [],
+      "expectsRespBody": true,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": false
+    },
+    {
       "msgId": 2151,
       "file": "server/src/modules/activity/wyweve.ts",
       "line": 564,
@@ -976,6 +1040,20 @@
       "expectsRewardOrBagPush": true
     },
     {
+      "msgId": 2152,
+      "file": "server/src/modules/activity/wyweve.ts",
+      "line": 569,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": true,
+      "companionIds": [],
+      "expectsRespBody": true,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": true
+    },
+    {
       "msgId": 2153,
       "file": "server/src/modules/activity/wyweve.ts",
       "line": 585,
@@ -990,6 +1068,34 @@
         "list"
       ],
       "expectsRewardOrBagPush": false
+    },
+    {
+      "msgId": 2154,
+      "file": "server/src/modules/activity/wyweve.ts",
+      "line": 590,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": true,
+      "companionIds": [],
+      "expectsRespBody": true,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": true
+    },
+    {
+      "msgId": 2157,
+      "file": "server/src/modules/activity/wyweve.ts",
+      "line": 628,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": true,
+      "companionIds": [],
+      "expectsRespBody": true,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": true
     },
     {
       "msgId": 2158,
@@ -1092,6 +1198,22 @@
       "expectsRewardOrBagPush": false
     },
     {
+      "msgId": 336,
+      "file": "server/src/modules/combat_scene/index.ts",
+      "line": 1260,
+      "isSuspect": true,
+      "reason": "echo_or_no_effect_action",
+      "knownAudit": null,
+      "hasAck": false,
+      "sendsSameIdWithBody": true,
+      "companionIds": [],
+      "expectsRespBody": true,
+      "clientFieldsRead": [
+        "it"
+      ],
+      "expectsRewardOrBagPush": true
+    },
+    {
       "msgId": 1834,
       "file": "server/src/modules/combat_scene/index.ts",
       "line": 1267,
@@ -1119,6 +1241,42 @@
       "companionIds": [],
       "expectsRespBody": true,
       "clientFieldsRead": [],
+      "expectsRewardOrBagPush": false
+    },
+    {
+      "msgId": 410,
+      "file": "server/src/modules/combat_scene/index.ts",
+      "line": 1843,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": false,
+      "companionIds": [
+        411
+      ],
+      "expectsRespBody": true,
+      "clientFieldsRead": [
+        "robotTask"
+      ],
+      "expectsRewardOrBagPush": false
+    },
+    {
+      "msgId": 412,
+      "file": "server/src/modules/combat_scene/index.ts",
+      "line": 1857,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": true,
+      "companionIds": [
+        411
+      ],
+      "expectsRespBody": true,
+      "clientFieldsRead": [
+        "str"
+      ],
       "expectsRewardOrBagPush": false
     },
     {
@@ -1191,6 +1349,24 @@
       "hasAck": false,
       "sendsSameIdWithBody": false,
       "companionIds": [],
+      "expectsRespBody": true,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": false
+    },
+    {
+      "msgId": 638,
+      "file": "server/src/modules/combat_scene/index.ts",
+      "line": 2102,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": false,
+      "companionIds": [
+        20,
+        640,
+        643
+      ],
       "expectsRespBody": true,
       "clientFieldsRead": [],
       "expectsRewardOrBagPush": false
@@ -1623,6 +1799,22 @@
       "expectsRewardOrBagPush": false
     },
     {
+      "msgId": 431,
+      "file": "server/src/modules/fuben_room/index.ts",
+      "line": 2319,
+      "isSuspect": true,
+      "reason": "echo_or_no_effect_action",
+      "knownAudit": null,
+      "hasAck": false,
+      "sendsSameIdWithBody": true,
+      "companionIds": [],
+      "expectsRespBody": true,
+      "clientFieldsRead": [
+        "list"
+      ],
+      "expectsRewardOrBagPush": false
+    },
+    {
       "msgId": 2051,
       "file": "server/src/modules/fuben_room/index.ts",
       "line": 2411,
@@ -1699,20 +1891,18 @@
       "expectsRewardOrBagPush": false
     },
     {
-      "msgId": 1364,
+      "msgId": 1051,
       "file": "server/src/modules/gm/index.ts",
-      "line": 801,
+      "line": 753,
       "isSuspect": true,
-      "reason": "no_write_no_reward_no_push",
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
-      "hasAck": false,
+      "hasAck": true,
       "sendsSameIdWithBody": false,
       "companionIds": [],
       "expectsRespBody": true,
       "clientFieldsRead": [
-        "xinshou",
-        "everyday",
-        "lvAwards"
+        "robotTask"
       ],
       "expectsRewardOrBagPush": false
     },
@@ -2107,6 +2297,22 @@
       "expectsRewardOrBagPush": false
     },
     {
+      "msgId": 1824,
+      "file": "server/src/modules/guild/index.ts",
+      "line": 1355,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": false,
+      "sendsSameIdWithBody": true,
+      "companionIds": [],
+      "expectsRespBody": true,
+      "clientFieldsRead": [
+        "it"
+      ],
+      "expectsRewardOrBagPush": true
+    },
+    {
       "msgId": 1951,
       "file": "server/src/modules/guild/index.ts",
       "line": 1377,
@@ -2170,6 +2376,90 @@
       "expectsRewardOrBagPush": false
     },
     {
+      "msgId": 1562,
+      "file": "server/src/modules/guild/index.ts",
+      "line": 1812,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": false,
+      "companionIds": [],
+      "expectsRespBody": true,
+      "clientFieldsRead": [
+        "jiachengPlayer",
+        "ids"
+      ],
+      "expectsRewardOrBagPush": false
+    },
+    {
+      "msgId": 1563,
+      "file": "server/src/modules/guild/index.ts",
+      "line": 1820,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": false,
+      "companionIds": [
+        1562
+      ],
+      "expectsRespBody": false,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": false
+    },
+    {
+      "msgId": 1565,
+      "file": "server/src/modules/guild/index.ts",
+      "line": 1838,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": true,
+      "companionIds": [],
+      "expectsRespBody": true,
+      "clientFieldsRead": [
+        "str"
+      ],
+      "expectsRewardOrBagPush": true
+    },
+    {
+      "msgId": 1568,
+      "file": "server/src/modules/guild/index.ts",
+      "line": 1858,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": true,
+      "companionIds": [
+        1566
+      ],
+      "expectsRespBody": true,
+      "clientFieldsRead": [
+        "str1",
+        "str2"
+      ],
+      "expectsRewardOrBagPush": true
+    },
+    {
+      "msgId": 2192,
+      "file": "server/src/modules/guild/index.ts",
+      "line": 1897,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": true,
+      "companionIds": [],
+      "expectsRespBody": true,
+      "clientFieldsRead": [
+        "str"
+      ],
+      "expectsRewardOrBagPush": true
+    },
+    {
       "msgId": 1194,
       "file": "server/src/modules/guild/index.ts",
       "line": 1917,
@@ -2198,6 +2488,22 @@
       "expectsRespBody": true,
       "clientFieldsRead": [],
       "expectsRewardOrBagPush": true
+    },
+    {
+      "msgId": 1556,
+      "file": "server/src/modules/misc/index.ts",
+      "line": 218,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": false,
+      "companionIds": [
+        1555
+      ],
+      "expectsRespBody": false,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": false
     },
     {
       "msgId": 1700,
@@ -2245,6 +2551,23 @@
       "clientFieldsRead": [
         "SuiCongTeamInfo"
       ],
+      "expectsRewardOrBagPush": false
+    },
+    {
+      "msgId": 1916,
+      "file": "server/src/modules/misc/index.ts",
+      "line": 676,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": false,
+      "companionIds": [
+        1912,
+        1920
+      ],
+      "expectsRespBody": false,
+      "clientFieldsRead": [],
       "expectsRewardOrBagPush": false
     },
     {
@@ -2341,20 +2664,6 @@
       "expectsRewardOrBagPush": true
     },
     {
-      "msgId": 1434,
-      "file": "server/src/modules/recharge_gift/index.ts",
-      "line": 267,
-      "isSuspect": true,
-      "reason": "no_write_no_reward_no_push",
-      "knownAudit": null,
-      "hasAck": false,
-      "sendsSameIdWithBody": false,
-      "companionIds": [],
-      "expectsRespBody": true,
-      "clientFieldsRead": [],
-      "expectsRewardOrBagPush": true
-    },
-    {
       "msgId": 1437,
       "file": "server/src/modules/recharge_gift/index.ts",
       "line": 271,
@@ -2379,34 +2688,6 @@
       "sendsSameIdWithBody": false,
       "companionIds": [],
       "expectsRespBody": false,
-      "clientFieldsRead": [],
-      "expectsRewardOrBagPush": true
-    },
-    {
-      "msgId": 673,
-      "file": "server/src/modules/recharge_gift/index.ts",
-      "line": 282,
-      "isSuspect": true,
-      "reason": "no_write_no_reward_no_push",
-      "knownAudit": null,
-      "hasAck": false,
-      "sendsSameIdWithBody": false,
-      "companionIds": [],
-      "expectsRespBody": true,
-      "clientFieldsRead": [],
-      "expectsRewardOrBagPush": true
-    },
-    {
-      "msgId": 676,
-      "file": "server/src/modules/recharge_gift/index.ts",
-      "line": 288,
-      "isSuspect": true,
-      "reason": "no_write_no_reward_no_push",
-      "knownAudit": null,
-      "hasAck": false,
-      "sendsSameIdWithBody": false,
-      "companionIds": [],
-      "expectsRespBody": true,
       "clientFieldsRead": [],
       "expectsRewardOrBagPush": true
     },
@@ -2453,6 +2734,82 @@
       "expectsRewardOrBagPush": true
     },
     {
+      "msgId": 1574,
+      "file": "server/src/modules/recharge_gift/index.ts",
+      "line": 353,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": false,
+      "sendsSameIdWithBody": true,
+      "companionIds": [],
+      "expectsRespBody": true,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": true
+    },
+    {
+      "msgId": 1577,
+      "file": "server/src/modules/recharge_gift/index.ts",
+      "line": 358,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": false,
+      "sendsSameIdWithBody": true,
+      "companionIds": [],
+      "expectsRespBody": true,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": true
+    },
+    {
+      "msgId": 734,
+      "file": "server/src/modules/recharge_gift/index.ts",
+      "line": 689,
+      "isSuspect": true,
+      "reason": "echo_or_no_effect_action",
+      "knownAudit": null,
+      "hasAck": false,
+      "sendsSameIdWithBody": true,
+      "companionIds": [],
+      "expectsRespBody": true,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": true
+    },
+    {
+      "msgId": 736,
+      "file": "server/src/modules/recharge_gift/index.ts",
+      "line": 730,
+      "isSuspect": true,
+      "reason": "echo_or_no_effect_action",
+      "knownAudit": null,
+      "hasAck": false,
+      "sendsSameIdWithBody": true,
+      "companionIds": [],
+      "expectsRespBody": true,
+      "clientFieldsRead": [
+        "list",
+        "it1"
+      ],
+      "expectsRewardOrBagPush": false
+    },
+    {
+      "msgId": 491,
+      "file": "server/src/modules/recharge_gift/index.ts",
+      "line": 775,
+      "isSuspect": true,
+      "reason": "echo_or_no_effect_action",
+      "knownAudit": null,
+      "hasAck": false,
+      "sendsSameIdWithBody": true,
+      "companionIds": [],
+      "expectsRespBody": true,
+      "clientFieldsRead": [
+        "it1",
+        "status"
+      ],
+      "expectsRewardOrBagPush": false
+    },
+    {
       "msgId": 498,
       "file": "server/src/modules/recharge_gift/index.ts",
       "line": 854,
@@ -2487,6 +2844,22 @@
       "expectsRewardOrBagPush": false
     },
     {
+      "msgId": 1865,
+      "file": "server/src/modules/shop/index.ts",
+      "line": 244,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": false,
+      "companionIds": [
+        1864
+      ],
+      "expectsRespBody": true,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": true
+    },
+    {
       "msgId": 228,
       "file": "server/src/modules/shop/index.ts",
       "line": 260,
@@ -2502,6 +2875,20 @@
         "limitlist"
       ],
       "expectsRewardOrBagPush": false
+    },
+    {
+      "msgId": 229,
+      "file": "server/src/modules/shop/index.ts",
+      "line": 264,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": true,
+      "companionIds": [],
+      "expectsRespBody": true,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": true
     },
     {
       "msgId": 994,
@@ -2533,6 +2920,56 @@
       "clientFieldsRead": [
         "limitlist"
       ],
+      "expectsRewardOrBagPush": false
+    },
+    {
+      "msgId": 2134,
+      "file": "server/src/modules/shop/index.ts",
+      "line": 312,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": false,
+      "companionIds": [
+        2133
+      ],
+      "expectsRespBody": true,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": false
+    },
+    {
+      "msgId": 2132,
+      "file": "server/src/modules/shop/index.ts",
+      "line": 334,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": false,
+      "companionIds": [
+        2131
+      ],
+      "expectsRespBody": true,
+      "clientFieldsRead": [
+        "strs"
+      ],
+      "expectsRewardOrBagPush": true
+    },
+    {
+      "msgId": 2137,
+      "file": "server/src/modules/shop/index.ts",
+      "line": 348,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": false,
+      "companionIds": [
+        2138
+      ],
+      "expectsRespBody": true,
+      "clientFieldsRead": [],
       "expectsRewardOrBagPush": false
     },
     {
@@ -2581,20 +3018,6 @@
       "clientFieldsRead": [
         "list"
       ],
-      "expectsRewardOrBagPush": false
-    },
-    {
-      "msgId": 1381,
-      "file": "server/src/modules/shop/index.ts",
-      "line": 427,
-      "isSuspect": true,
-      "reason": "no_write_no_reward_no_push",
-      "knownAudit": null,
-      "hasAck": false,
-      "sendsSameIdWithBody": false,
-      "companionIds": [],
-      "expectsRespBody": true,
-      "clientFieldsRead": [],
       "expectsRewardOrBagPush": false
     },
     {
@@ -2659,6 +3082,38 @@
       "expectsRewardOrBagPush": false
     },
     {
+      "msgId": 1704,
+      "file": "server/src/modules/shop/index.ts",
+      "line": 513,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": false,
+      "companionIds": [
+        1703
+      ],
+      "expectsRespBody": true,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": true
+    },
+    {
+      "msgId": 1762,
+      "file": "server/src/modules/shop/index.ts",
+      "line": 530,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": false,
+      "companionIds": [
+        1761
+      ],
+      "expectsRespBody": true,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": true
+    },
+    {
       "msgId": 163,
       "file": "server/src/modules/shop/index.ts",
       "line": 704,
@@ -2714,6 +3169,102 @@
       "clientFieldsRead": [
         "str"
       ],
+      "expectsRewardOrBagPush": false
+    },
+    {
+      "msgId": 477,
+      "file": "server/src/modules/shop/index.ts",
+      "line": 864,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": false,
+      "companionIds": [
+        478
+      ],
+      "expectsRespBody": false,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": false
+    },
+    {
+      "msgId": 1092,
+      "file": "server/src/modules/shop/index.ts",
+      "line": 1067,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": false,
+      "sendsSameIdWithBody": true,
+      "companionIds": [
+        20
+      ],
+      "expectsRespBody": true,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": false
+    },
+    {
+      "msgId": 1093,
+      "file": "server/src/modules/shop/index.ts",
+      "line": 1077,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": false,
+      "sendsSameIdWithBody": true,
+      "companionIds": [
+        20
+      ],
+      "expectsRespBody": true,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": false
+    },
+    {
+      "msgId": 1369,
+      "file": "server/src/modules/shop/index.ts",
+      "line": 1243,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": false,
+      "companionIds": [],
+      "expectsRespBody": true,
+      "clientFieldsRead": [
+        "it"
+      ],
+      "expectsRewardOrBagPush": false
+    },
+    {
+      "msgId": 1447,
+      "file": "server/src/modules/shop/index.ts",
+      "line": 1266,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": false,
+      "companionIds": [
+        1446
+      ],
+      "expectsRespBody": true,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": true
+    },
+    {
+      "msgId": 1611,
+      "file": "server/src/modules/shop/index.ts",
+      "line": 1283,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": false,
+      "companionIds": [
+        1612
+      ],
+      "expectsRespBody": false,
+      "clientFieldsRead": [],
       "expectsRewardOrBagPush": false
     },
     {
@@ -2942,6 +3493,25 @@
       "expectsRewardOrBagPush": false
     },
     {
+      "msgId": 1772,
+      "file": "server/src/modules/social/index.ts",
+      "line": 785,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": true,
+      "sendsSameIdWithBody": true,
+      "companionIds": [
+        1771,
+        413
+      ],
+      "expectsRespBody": true,
+      "clientFieldsRead": [
+        "it"
+      ],
+      "expectsRewardOrBagPush": false
+    },
+    {
       "msgId": 413,
       "file": "server/src/modules/social/index.ts",
       "line": 801,
@@ -2956,6 +3526,69 @@
         "items"
       ],
       "expectsRewardOrBagPush": false
+    },
+    {
+      "msgId": 151,
+      "file": "server/src/modules/social/index.ts",
+      "line": 809,
+      "isSuspect": true,
+      "reason": "echo_or_no_effect_action",
+      "knownAudit": null,
+      "hasAck": false,
+      "sendsSameIdWithBody": true,
+      "companionIds": [],
+      "expectsRespBody": true,
+      "clientFieldsRead": [
+        "mailType",
+        "list"
+      ],
+      "expectsRewardOrBagPush": false
+    },
+    {
+      "msgId": 155,
+      "file": "server/src/modules/social/index.ts",
+      "line": 831,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": false,
+      "sendsSameIdWithBody": true,
+      "companionIds": [
+        20
+      ],
+      "expectsRespBody": true,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": false
+    },
+    {
+      "msgId": 153,
+      "file": "server/src/modules/social/index.ts",
+      "line": 879,
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
+      "knownAudit": null,
+      "hasAck": false,
+      "sendsSameIdWithBody": true,
+      "companionIds": [
+        20
+      ],
+      "expectsRespBody": true,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": false
+    },
+    {
+      "msgId": 1326,
+      "file": "server/src/modules/task/index.ts",
+      "line": 391,
+      "isSuspect": true,
+      "reason": "echo_or_no_effect_action",
+      "knownAudit": null,
+      "hasAck": false,
+      "sendsSameIdWithBody": true,
+      "companionIds": [],
+      "expectsRespBody": true,
+      "clientFieldsRead": [],
+      "expectsRewardOrBagPush": true
     }
   ],
   "all": [
@@ -3238,8 +3871,8 @@
       "msgId": 1472,
       "file": "server/src/modules/activity/index.ts",
       "line": 568,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": false,
@@ -3660,8 +4293,8 @@
       "msgId": 1432,
       "file": "server/src/modules/activity/index.ts",
       "line": 683,
-      "isSuspect": true,
-      "reason": "no_write_no_reward_no_push",
+      "isSuspect": false,
+      "reason": "has_reward_cost",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": false,
@@ -3839,7 +4472,7 @@
       "file": "server/src/modules/activity/index.ts",
       "line": 787,
       "isSuspect": false,
-      "reason": "has_companion_push",
+      "reason": "has_reward_cost",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": false,
@@ -4090,8 +4723,8 @@
       "msgId": 828,
       "file": "server/src/modules/activity/index.ts",
       "line": 876,
-      "isSuspect": true,
-      "reason": "no_write_no_reward_no_push",
+      "isSuspect": false,
+      "reason": "has_reward_cost",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": false,
@@ -4635,8 +5268,8 @@
       "msgId": 1581,
       "file": "server/src/modules/activity/index.ts",
       "line": 1064,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": false,
@@ -4667,8 +5300,8 @@
       "msgId": 1583,
       "file": "server/src/modules/activity/index.ts",
       "line": 1079,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": true,
@@ -4940,8 +5573,8 @@
       "msgId": 1886,
       "file": "server/src/modules/activity/index.ts",
       "line": 1215,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": false,
@@ -5656,8 +6289,8 @@
       "msgId": 651,
       "file": "server/src/modules/activity/index.ts",
       "line": 1808,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": true,
@@ -5965,8 +6598,8 @@
       "msgId": 1651,
       "file": "server/src/modules/activity/index.ts",
       "line": 2175,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": true,
@@ -6084,8 +6717,8 @@
       "msgId": 2152,
       "file": "server/src/modules/activity/wyweve.ts",
       "line": 569,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": true,
@@ -6114,8 +6747,8 @@
       "msgId": 2154,
       "file": "server/src/modules/activity/wyweve.ts",
       "line": 590,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": true,
@@ -6156,8 +6789,8 @@
       "msgId": 2157,
       "file": "server/src/modules/activity/wyweve.ts",
       "line": 628,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": true,
@@ -8217,8 +8850,8 @@
       "msgId": 336,
       "file": "server/src/modules/combat_scene/index.ts",
       "line": 1260,
-      "isSuspect": false,
-      "reason": "ok",
+      "isSuspect": true,
+      "reason": "echo_or_no_effect_action",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": true,
@@ -8629,7 +9262,7 @@
       "file": "server/src/modules/combat_scene/index.ts",
       "line": 1604,
       "isSuspect": false,
-      "reason": "ok",
+      "reason": "has_reward_cost",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": true,
@@ -8889,8 +9522,8 @@
       "msgId": 410,
       "file": "server/src/modules/combat_scene/index.ts",
       "line": 1843,
-      "isSuspect": false,
-      "reason": "has_companion_push",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": false,
@@ -8907,8 +9540,8 @@
       "msgId": 412,
       "file": "server/src/modules/combat_scene/index.ts",
       "line": 1857,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": true,
@@ -9190,8 +9823,8 @@
       "msgId": 638,
       "file": "server/src/modules/combat_scene/index.ts",
       "line": 2102,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": false,
@@ -11776,8 +12409,8 @@
       "msgId": 431,
       "file": "server/src/modules/fuben_room/index.ts",
       "line": 2319,
-      "isSuspect": false,
-      "reason": "ok",
+      "isSuspect": true,
+      "reason": "echo_or_no_effect_action",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": true,
@@ -11932,7 +12565,7 @@
       "file": "server/src/modules/fuben_room/index.ts",
       "line": 2501,
       "isSuspect": false,
-      "reason": "ok",
+      "reason": "has_reward_cost",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": false,
@@ -12307,8 +12940,8 @@
       "msgId": 1051,
       "file": "server/src/modules/gm/index.ts",
       "line": 753,
-      "isSuspect": false,
-      "reason": "ok",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": false,
@@ -12357,8 +12990,8 @@
       "msgId": 1364,
       "file": "server/src/modules/gm/index.ts",
       "line": 801,
-      "isSuspect": true,
-      "reason": "no_write_no_reward_no_push",
+      "isSuspect": false,
+      "reason": "has_reward_cost",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": false,
@@ -14027,8 +14660,8 @@
       "msgId": 1824,
       "file": "server/src/modules/guild/index.ts",
       "line": 1355,
-      "isSuspect": false,
-      "reason": "ok",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": true,
@@ -14686,8 +15319,8 @@
       "msgId": 1562,
       "file": "server/src/modules/guild/index.ts",
       "line": 1812,
-      "isSuspect": false,
-      "reason": "ok",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": false,
@@ -14703,8 +15336,8 @@
       "msgId": 1563,
       "file": "server/src/modules/guild/index.ts",
       "line": 1820,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": false,
@@ -14720,7 +15353,7 @@
       "file": "server/src/modules/guild/index.ts",
       "line": 1831,
       "isSuspect": false,
-      "reason": "ok",
+      "reason": "has_reward_cost",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": false,
@@ -14735,8 +15368,8 @@
       "msgId": 1565,
       "file": "server/src/modules/guild/index.ts",
       "line": 1838,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": true,
@@ -14765,8 +15398,8 @@
       "msgId": 1568,
       "file": "server/src/modules/guild/index.ts",
       "line": 1858,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": true,
@@ -14830,8 +15463,8 @@
       "msgId": 2192,
       "file": "server/src/modules/guild/index.ts",
       "line": 1897,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": true,
@@ -14991,7 +15624,7 @@
       ],
       "expectsRespBody": true,
       "clientFieldsRead": [],
-      "expectsRewardOrBagPush": true
+      "expectsRewardOrBagPush": false
     },
     {
       "msgId": 1545,
@@ -15024,7 +15657,7 @@
         "itemId",
         "itemCount"
       ],
-      "expectsRewardOrBagPush": true
+      "expectsRewardOrBagPush": false
     },
     {
       "msgId": 1547,
@@ -15139,8 +15772,8 @@
       "msgId": 1556,
       "file": "server/src/modules/misc/index.ts",
       "line": 218,
-      "isSuspect": false,
-      "reason": "has_companion_push",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": false,
@@ -15806,8 +16439,8 @@
       "msgId": 1916,
       "file": "server/src/modules/misc/index.ts",
       "line": 676,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": false,
@@ -16064,8 +16697,8 @@
       "msgId": 1434,
       "file": "server/src/modules/recharge_gift/index.ts",
       "line": 267,
-      "isSuspect": true,
-      "reason": "no_write_no_reward_no_push",
+      "isSuspect": false,
+      "reason": "has_reward_cost",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": false,
@@ -16120,8 +16753,8 @@
       "msgId": 673,
       "file": "server/src/modules/recharge_gift/index.ts",
       "line": 282,
-      "isSuspect": true,
-      "reason": "no_write_no_reward_no_push",
+      "isSuspect": false,
+      "reason": "has_reward_cost",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": false,
@@ -16148,8 +16781,8 @@
       "msgId": 676,
       "file": "server/src/modules/recharge_gift/index.ts",
       "line": 288,
-      "isSuspect": true,
-      "reason": "no_write_no_reward_no_push",
+      "isSuspect": false,
+      "reason": "has_reward_cost",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": false,
@@ -16296,8 +16929,8 @@
       "msgId": 1574,
       "file": "server/src/modules/recharge_gift/index.ts",
       "line": 353,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": true,
@@ -16310,8 +16943,8 @@
       "msgId": 1577,
       "file": "server/src/modules/recharge_gift/index.ts",
       "line": 358,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": true,
@@ -16746,8 +17379,8 @@
       "msgId": 734,
       "file": "server/src/modules/recharge_gift/index.ts",
       "line": 689,
-      "isSuspect": false,
-      "reason": "ok",
+      "isSuspect": true,
+      "reason": "echo_or_no_effect_action",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": true,
@@ -16777,8 +17410,8 @@
       "msgId": 736,
       "file": "server/src/modules/recharge_gift/index.ts",
       "line": 730,
-      "isSuspect": false,
-      "reason": "ok",
+      "isSuspect": true,
+      "reason": "echo_or_no_effect_action",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": true,
@@ -16813,8 +17446,8 @@
       "msgId": 491,
       "file": "server/src/modules/recharge_gift/index.ts",
       "line": 775,
-      "isSuspect": false,
-      "reason": "ok",
+      "isSuspect": true,
+      "reason": "echo_or_no_effect_action",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": true,
@@ -16910,8 +17543,8 @@
       "msgId": 1865,
       "file": "server/src/modules/shop/index.ts",
       "line": 244,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": false,
@@ -16943,8 +17576,8 @@
       "msgId": 229,
       "file": "server/src/modules/shop/index.ts",
       "line": 264,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": true,
@@ -17019,8 +17652,8 @@
       "msgId": 2134,
       "file": "server/src/modules/shop/index.ts",
       "line": 312,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": false,
@@ -17035,8 +17668,8 @@
       "msgId": 2132,
       "file": "server/src/modules/shop/index.ts",
       "line": 334,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": false,
@@ -17053,8 +17686,8 @@
       "msgId": 2137,
       "file": "server/src/modules/shop/index.ts",
       "line": 348,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": false,
@@ -17265,8 +17898,8 @@
       "msgId": 1381,
       "file": "server/src/modules/shop/index.ts",
       "line": 427,
-      "isSuspect": true,
-      "reason": "no_write_no_reward_no_push",
+      "isSuspect": false,
+      "reason": "has_reward_cost",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": false,
@@ -17440,8 +18073,8 @@
       "msgId": 1704,
       "file": "server/src/modules/shop/index.ts",
       "line": 513,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": false,
@@ -17456,8 +18089,8 @@
       "msgId": 1762,
       "file": "server/src/modules/shop/index.ts",
       "line": 530,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": false,
@@ -17847,8 +18480,8 @@
       "msgId": 477,
       "file": "server/src/modules/shop/index.ts",
       "line": 864,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": false,
@@ -17977,7 +18610,7 @@
       ],
       "expectsRespBody": true,
       "clientFieldsRead": [],
-      "expectsRewardOrBagPush": true
+      "expectsRewardOrBagPush": false
     },
     {
       "msgId": 1091,
@@ -17999,8 +18632,8 @@
       "msgId": 1092,
       "file": "server/src/modules/shop/index.ts",
       "line": 1067,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": true,
@@ -18015,8 +18648,8 @@
       "msgId": 1093,
       "file": "server/src/modules/shop/index.ts",
       "line": 1077,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": true,
@@ -18132,8 +18765,8 @@
       "msgId": 1369,
       "file": "server/src/modules/shop/index.ts",
       "line": 1243,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": false,
@@ -18162,8 +18795,8 @@
       "msgId": 1447,
       "file": "server/src/modules/shop/index.ts",
       "line": 1266,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": false,
@@ -18178,8 +18811,8 @@
       "msgId": 1611,
       "file": "server/src/modules/shop/index.ts",
       "line": 1283,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": false,
@@ -19042,7 +19675,7 @@
       "file": "server/src/modules/skill_talent/index.ts",
       "line": 667,
       "isSuspect": false,
-      "reason": "ok",
+      "reason": "has_reward_cost",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": false,
@@ -19869,8 +20502,8 @@
       "msgId": 1772,
       "file": "server/src/modules/social/index.ts",
       "line": 785,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": true,
       "sendsSameIdWithBody": true,
@@ -19904,8 +20537,8 @@
       "msgId": 151,
       "file": "server/src/modules/social/index.ts",
       "line": 809,
-      "isSuspect": false,
-      "reason": "ok",
+      "isSuspect": true,
+      "reason": "echo_or_no_effect_action",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": true,
@@ -19921,8 +20554,8 @@
       "msgId": 155,
       "file": "server/src/modules/social/index.ts",
       "line": 831,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": true,
@@ -19968,8 +20601,8 @@
       "msgId": 153,
       "file": "server/src/modules/social/index.ts",
       "line": 879,
-      "isSuspect": false,
-      "reason": "has_write",
+      "isSuspect": true,
+      "reason": "claim_write_without_reward",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": true,
@@ -20068,8 +20701,8 @@
       "msgId": 1326,
       "file": "server/src/modules/task/index.ts",
       "line": 391,
-      "isSuspect": false,
-      "reason": "ok",
+      "isSuspect": true,
+      "reason": "echo_or_no_effect_action",
       "knownAudit": null,
       "hasAck": false,
       "sendsSameIdWithBody": true,
