@@ -30,6 +30,7 @@ const report = (checks, name) => {
 
 if (UNIT) {
   const F = await import('../server/src/modules/fuben_room/tuanben.ts');
+  const GR = await import('../server/src/core/grant.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const mkP = (items) => ({
@@ -143,6 +144,43 @@ if (UNIT) {
   ck('1207 重复领失败', F.tbTaskClaim(pd, 1, 1).ok === false);
   ck('1207 未达成的任务失败（F_EquipForgeNum）', F.tbTaskClaim(pd, 1, 2).ok === false);
   ck('1207 类型不匹配失败', F.tbTaskClaim(pd, 2, 1).ok === false);
+
+  // ---- batch23j：奖励到账口径（数字道具） + 顶级后的延伸奖励 ----
+  // 旧实现 grantSignItems 用 /^\d+$/ 判定货币，11006/11007 被折成银币（背包恒 0）。
+  ck('23J：11007 判为背包道具（不是货币）', GR.grantKindOf('11007') === 'item');
+  ck('23J：11006 判为背包道具（不是货币）', GR.grantKindOf('11006') === 'item');
+  ck('23J：10004 仍归 gold / 10010 仍归经验 / 10002 仍归银币',
+    GR.grantKindOf('10004') === 'gold' && GR.grantKindOf('10010') === 'exp' && GR.grantKindOf('10002') === 'money');
+  ck('23J：ItemData 里没有的数字 id 记 drop（不再偷偷折银币）', GR.grantKindOf('1234567') === 'drop');
+  {
+    const pT = fresh([['11007', 200]]);
+    F.tbDonate(pT, '11007', 200); // cost 记 200 → 任务 8「捐献200个柯尼斯结晶」达成
+    const t8 = F.tbTaskClaim(pT, 2, 8);
+    ck('23J：1207 任务 8（F_CostItem 11007）奖励就是 11007×50',
+      t8.ok === true && t8.grants.length === 1 && t8.grants[0][0] === '11007' && t8.grants[0][1] === 50);
+  }
+  // 顶级：type2 = level 31 / cond 10100；之后每 juanXianValue(200) 点一级。
+  // 客户端 TBJieJingView.init 的 {level-1}级 文案 + getNewProgressValue 的 level>maxLevel 分支
+  // 都要求 level = maxLevel + 1 + floor((jindu-topCond)/200)：16000 → 61（面板 60 级、100/200）。
+  ck('23J：顶级后等级继续按 200 点/级（16000 → 61）', F.tbLevelOf(2, 16000) === 61);
+  ck('23J：刚满顶就是 maxLevel+1（10100 → 32）', F.tbLevelOf(2, 10100) === 32);
+  {
+    const pe = fresh([]);
+    pe.tuanben.jindu['2'] = 16000;
+    pe.tuanben.received['2'] = 31;
+    const ze = F.tbZhanlingClaim(pe, 2);
+    ck('23J：顶级后 1208 可领延伸奖励（29 档，旧实现恒 ok=false）', ze.ok === true && ze.ext === 29);
+    ck('23J：延伸奖励取 TbConstData.jieJingYanShen（I0090071/I0090063）',
+      ze.grants.length === 2 && ze.grants.every(([t]) => t === 'I0090071' || t === 'I0090063'));
+    ck('23J：顶级后领完 received 跟到 60、再领失败',
+      pe.tuanben.received['2'] === 60 && F.tbZhanlingClaim(pe, 2).ok === false);
+    const pj = fresh([]);
+    pj.tuanben.jindu['1'] = 4300;
+    pj.tuanben.received['1'] = 26;
+    const zj = F.tbZhanlingClaim(pj, 1);
+    ck('23J：甲壳同样（jiaKeYanShen = I0090070/I0010007）',
+      zj.ok === true && zj.ext === 1 && zj.grants.every(([t]) => t === 'I0090070' || t === 'I0010007'));
+  }
 
   // ---- 排行 ----
   const rk = F.tbRankPayload(pd);
@@ -300,6 +338,18 @@ if (claimable) {
   const r = raw(A, 1202);
   ck('A 1202 领取成功 code=0', r && r.code === 0);
   ck('A 1202 strs 回 TbSignData.id', r && r.d && (r.d.strs ?? []).length === 1 && String(r.d.strs[0]) === String(claimable.qdIndex));
+  // batch23j：签到发的 11006 柯尼斯甲壳 / 11007 柯尼斯结晶是**背包道具**。旧实现把纯数字 id 当虚拟
+  // 货币折成银币（S2C_10 一帧都没有，背包恒 0），v01 2026-12-10「结晶之证持有 0」就是这个。
+  {
+    const signRowNow = F.tbSignRows().find((x) => Number(x.day) === Number(claimable.qdIndex));
+    const bagIds = F.tbItems(signRowNow && signRowNow.item)
+      .map(([t]) => String(t))
+      .filter((t) => /^\d+$/.test(t) && !['10001', '10002', '10003', '10004', '10010'].includes(t));
+    const addIds = A.hits(10).flatMap((f) => ((f.d && f.d.addList) || []).map((x) => String(x.tempId)))
+      .concat(A.hits(10).flatMap((f) => ((f.d && f.d.uptList) || []).map((x) => String(x.tempId))));
+    ck('23J：1202 数字道具真进背包（S2C_10 带 ' + (bagIds[0] ?? '-') + '）', bagIds.length > 0 && addIds.includes(bagIds[0]));
+    ck('23J：1202 的背包帧不是空壳（addList 至少有 1 件）', addIds.length > 0);
+  }
   A.clear();
   await A.send(1201, null);
   const after = last(A, 1201);

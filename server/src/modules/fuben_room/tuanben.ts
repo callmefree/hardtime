@@ -50,6 +50,7 @@
  *  - 1216 的 severPhase / otherSeverIndex 是常量，没有真实的跨服阶段机。
  */
 import { readFileSync } from 'node:fs';
+import { mergeGrantItems } from '../../core/grant.ts';
 import { viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
 import type { PlayerRecord } from '../../core/store.ts';
 import { zqWindow } from '../shared/activity/zhanqian.ts';
@@ -364,9 +365,16 @@ export function tbLevelOf(type: number, jindu: number): number {
         if (cond <= jindu && lv > best) best = lv;
     }
     if (jindu < topCond) return best;
-    // 顶级档也解锁了：按 juanXianValue 继续加级（与客户端 getNewProgressValue 的越界分支同式）
+    // 顶级档也解锁了：按 juanXianValue 继续加级。
+    // batch23j：这里必须 +1。客户端 TBActivityManager.getNewProgressValue 的 level>maxLevel 分支是
+    //   progress = jinduValue - cond(顶级行) - juanXianValue * (level - maxLevel - 1)，
+    // 而 TBJieJingView.init 在 level > maxLevel 时把进度条上限换成 juanXianValue（200）。
+    // 也就是说面板里的 level 是「当前正在填的那一级」，已到达的等级 = level - 1（Header 文案
+    // SCRIPTFANYI002323 就是 "{level-1}级"）。少这一级的表现正是实测的「300/200」：
+    // jindu 16000、顶级 10100、step 200 ⇒ level 60 ⇒ 16000-10100-200*(60-31-1)=300（越界）。
+    // +1 之后 level 61 ⇒ 100/200，且等级文案从 59 级修正为 60 级。
     const step = Math.max(1, tbConstInt('juanXianValue', 200));
-    return maxLevel + Math.floor((jindu - topCond) / step);
+    return maxLevel + 1 + Math.floor((jindu - topCond) / step);
 }
 
 /** 可领的等级档（cond <= 捐献值、level <= 当前等级、未被 received 覆盖）。 */
@@ -450,24 +458,45 @@ export function tbDonate(p: PlayerRecord | null | undefined, itemId: string, cou
     return { ok: true, it1: level, it2: jinduOf(st, type), type };
 }
 
-/** 1208：领战令等级奖励（玩家点的是「当前等级」那一条，服务端一次领完所有可领档）。 */
+/** 顶级之后的「延伸奖励」（面板右侧终极格 maxNode 展示的奖励）：
+ *  TbConstData.jiaKeYanShen（甲壳=11006 'I0090070,1;I0010007,1'）/ jieJingYanShen（结晶=11007
+ *  'I0090071,1;I0090063,1'）。每多一级领一次，与 TBZhanlingItem.initMaxData 的
+ *  `getJuanXianConst(type==Jiake?'jiaKeYanShen':'jieJingYanShen')` 逐字一致。 */
+export function tbYanShenItems(type: number): [string, number][] {
+    return tbItems(tbConst(intOf(type, 1) === 1 ? 'jiaKeYanShen' : 'jieJingYanShen'));
+}
+
+/** 1208：领战令/战令等级奖励（玩家点的是「当前等级」那一条，服务端一次领完所有可领档）。 */
 export function tbZhanlingClaim(p: PlayerRecord | null | undefined, typeRaw: unknown) {
-    const empty = { ok: false, grants: [] as [string, number][], level: 0 };
+    const empty = { ok: false, grants: [] as [string, number][], level: 0, ext: 0 };
     if (!p) return empty;
     const type = intOf(typeRaw, 1) === 2 ? 2 : 1;
     const st = tbStateOf(p);
     const jindu = jinduOf(st, type);
-    const rows = tbClaimableRows(type, jindu, receivedOf(st, type));
-    if (!rows.length) return empty;
+    const received = receivedOf(st, type);
+    const rows = tbClaimableRows(type, jindu, received);
+    const level = tbLevelOf(type, jindu);
+    const current = Math.max(0, level - 1); // 已到达等级 = 客户端 Header 的 "{level-1}级"
+    const table = tbJuanxianRows(type);
+    const maxLevel = table.length ? Math.max(1, intOf(table[table.length - 1].level, 1)) : 0;
+    // batch23j：顶级之后的延伸奖励次数，与 TBZhanlingItem.initMaxData 的两个分支逐字对齐：
+    //   receivedLevel >= maxLevel → level - receivedLevel - 1；否则 → level - maxLevel - 1。
+    // 旧实现只看 TbJuanxianData 表行 ⇒ 顶级后 rows 恒空、1208 恒 REJECT（v01 10:36:18–24 连发 4 次）。
+    const ext = Math.max(0, received >= maxLevel ? level - received - 1 : level - maxLevel - 1);
+    if (!rows.length && ext <= 0) return empty;
     const grants: [string, number][] = [];
-    let top = receivedOf(st, type);
-    for (const r of rows) {
-        grants.push(...tbItems(r.rewards));
-        top = Math.max(top, intOf(r.level, 0));
+    for (const r of rows) grants.push(...tbItems(r.rewards));
+    if (ext > 0) {
+        for (const [tid, n] of tbYanShenItems(type)) grants.push([tid, n * ext]);
     }
+    // 已领等级 = 本次发过奖励的最高档（表内行按 level，顶级后按 current = level-1）。
+    // 表内行在 jindu < 顶级时 level == 最高可领行（best），与 current(l-1) 不等，必须各行取一遍。
+    let next = received;
+    for (const r of rows) next = Math.max(next, intOf(r.level, 0));
+    if (ext > 0) next = Math.max(next, current);
     st.received = st.received ?? { '1': 0, '2': 0 };
-    st.received[String(type)] = top;
-    return { ok: true, grants, level: top };
+    st.received[String(type)] = next;
+    return { ok: true, grants: mergeGrantItems(grants), level: next, ext };
 }
 
 /** 1207：领任务奖励。 */

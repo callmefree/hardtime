@@ -271,13 +271,21 @@ if (sign732.one) {
 
 const signItems = needFunction('grantSignItems');
 if (signItems) {
-  ck('静态：grantSignItems 有货币推送（60+ 调用点共用）', signItems.src.includes('pushWalletAll(ctx, p)'));
-  ck('静态：grantSignItems 的 gold 变更同分支置 touched', /p\.gold \+= (?:scaleGold\()?n\)?;\s*touched = true/.test(signItems.src));
-  ck('静态：grantSignItems 的 money 变更同分支置 touched', /p\.money \+= (?:scaleGoldMoney\()?n\)?;\s*touched = true/.test(signItems.src));
-  ck('静态：grantSignItems 的 10004 归 gold', /tid === '10004'\)\s*\{?\s*p\.gold \+= (?:scaleGold\()?n/.test(signItems.src));
   const ncSi = noComments(signItems.src);
-  const i4 = ncSi.indexOf("'10004'"); const im = ncSi.indexOf('p.money += n');
-  ck('静态：grantSignItems 的 10004 分支早于 p.money 兜底', i4 >= 0 && (im < 0 || i4 < im), 'i10004=' + i4 + ' imoney=' + im);
+  ck('静态：grantSignItems 有货币推送（60+ 调用点共用）', ncSi.includes('pushWalletAll(ctx, p)'));
+  // batch23j：原实现是 if (isVirtualItem(tid)) 三条 if-else（10003/10004 → gold，其余数字 → money），
+  // 现已改成 switch (grantKindOf(tid))；断言保留「钱袋变更必须同分支置 touched」这条不变量，
+  // 只把取值变量从 n 放宽到任意表达式（现在传的是 cnt）。
+  ck('静态：grantSignItems 的 gold 分支同分支置 touched', /case 'gold':[\s\S]{0,160}?p\.gold \+= scaleGold\([^)]*\);\s*touched = true/.test(ncSi));
+  ck('静态：grantSignItems 的 money 分支同分支置 touched', /case 'money':[\s\S]{0,160}?p\.money \+= scaleGoldMoney\([^)]*\);\s*touched = true/.test(ncSi));
+  // 10004 归 gold 的口径搬到 core/grant.ts 的货币白名单（原断言盯的是 index.ts 里的字面 id 比较）。
+  const ncGrant = noComments(read('server/src/core/grant.ts'));
+  ck('静态：core/grant 货币白名单把 10004 归 gold', /'10004': 'gold'/.test(ncGrant));
+  ck('静态：core/grant 货币白名单把 10003 归 gold 且 10002 归 money', /'10003': 'gold'/.test(ncGrant) && /'10002': 'money'/.test(ncGrant));
+  ck('静态：core/grant 先查货币白名单再落数字兜底（否则纯数字道具又被吞成银币）',
+    ncGrant.indexOf('const hit = KIND[id]') >= 0
+    && ncGrant.indexOf('/^\\d+$/.test(id)') > ncGrant.indexOf('const hit = KIND[id]'),
+    'white=' + ncGrant.indexOf('const hit = KIND[id]') + ' numeric=' + ncGrant.indexOf('/^\\d+$/.test(id)'));
 }
 
 const dropRows = needFunction('grantDropRows');

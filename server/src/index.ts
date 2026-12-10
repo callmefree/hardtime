@@ -191,6 +191,7 @@ import { adClaim, adRemaining, adRowsForLevel } from './modules/shared/activity/
 import { guildMoTaLogPayload } from './modules/guild/guildmotamore.ts';
 import { glSceneOfMap } from './modules/guild/guildlong.ts';
 import { scaleGoldMoney, scaleGold } from './core/rates.ts';
+import { grantKindOf } from './core/grant.ts';
 import {
   ultBossInfoPayload, ultBuffPayload, ultBuffRecordPayload, ultBuffUp, ultClaim, ultLeftMs,
   ultRankPayload, ultReady, ultRoomListPayload, ultSkillProgram,
@@ -1138,15 +1139,40 @@ function pushSkills(ctx: Ctx) {
 function grantSignItems(ctx: Ctx, p: PlayerRecord, row: { items: [string, number][] }) {
   // 第 228 轮：这个函数有 60+ 调用点，原来改完钱包一声不响（只有经验走 applyExp 会自己推）。
   // 现在累计是否动过钱袋，末尾统一补一次四键推送（同值多推无害，漏推会让 HUD 停在旧值）。
+  //
+  // batch23j：原来是 `if (isVirtualItem(tid))`（= /^\d+$/）就把 id 当虚拟货币塞钱包，
+  // 于是 11006 柯尼斯甲壳 / 11007 柯尼斯结晶 这类**真背包道具**落到 else 分支变成
+  // `p.money += scaleGoldMoney(n)`：1202 签到、1203 累计签到、1207 团员任务奖励全线
+  // 「code=0 但背包 0 个」（结晶之证 panels 持有 0）。现按 core/grant.ts 的白名单分流：
+  //   经验/金币/钻石/公会贡献/帕拉里特 → 钱包；其余 id → 背包（pushBag0/S2C_10）；
+  //   纯数字但 ItemData 查不到 → 打 GRANT DROP，不再静默折成银币。
   let touched = false;
   for (const [tid, n] of row.items) {
-    if (isVirtualItem(tid)) {
-      if (tid === '10010') applyExp(p, n); // 21B：经验过上限闸门
-      else if (tid === '10003') { p.gold += scaleGold(n); touched = true; }
-      else if (tid === '10004') { p.gold += scaleGold(n); touched = true; }
-      else { p.money += scaleGoldMoney(n); touched = true; }
-    } else {
-      addItemToBag(ctx, tid, n);
+    const cnt = Math.max(0, Math.floor(Number(n) || 0));
+    if (!cnt) continue;
+    switch (grantKindOf(tid)) {
+      case 'exp':
+        applyExp(p, cnt); // 21B：经验过上限闸门
+        break;
+      case 'gold':
+        p.gold += scaleGold(cnt);
+        touched = true;
+        break;
+      case 'money':
+        p.money += scaleGoldMoney(cnt);
+        touched = true;
+        break;
+      case 'contrib':
+      case 'wallet':
+        // 公会贡献 / 帕拉里特：无独立钱包字段，沿用团本 grantFwItem 口径（gongXian / p.wallets + S2C_11）
+        grantFwItem(ctx, tid, cnt);
+        break;
+      case 'item':
+        addItemToBag(ctx, tid, cnt);
+        break;
+      default:
+        ctx.log('GRANT DROP ' + (p?.name ?? '-') + ' item=' + tid + ' n=' + cnt);
+        break;
     }
   }
   if (touched) pushWalletAll(ctx, p);
@@ -1290,6 +1316,13 @@ function addItemToBag0(ctx: Ctx, tempId: string, count: number): boolean {
   const p = ctx.player;
   if (!p) return false;
   if (tempId.startsWith('I')) {
+    pushBag0(ctx, tempId, count);
+    return true;
+  }
+  // batch23j：纯数字 id 也可能是真背包道具（ItemData 里 11006 柯尼斯甲壳 / 11007 柯尼斯结晶 /
+  // 10063 金票 / 10023 幻化币 … 都 isinBag=1，实测玩家存档 items 里就是这些数字 tempId）。
+  // 原来只放行 I 前缀，数字 id 到这里恒 false，于是调用方不是丢弃就是把奖励折成银币。
+  if (/^\d+$/.test(tempId) && getItem(tempId)) {
     pushBag0(ctx, tempId, count);
     return true;
   }
