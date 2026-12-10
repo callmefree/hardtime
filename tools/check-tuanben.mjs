@@ -341,14 +341,18 @@ if (claimable) {
   // batch23j：签到发的 11006 柯尼斯甲壳 / 11007 柯尼斯结晶是**背包道具**。旧实现把纯数字 id 当虚拟
   // 货币折成银币（S2C_10 一帧都没有，背包恒 0），v01 2026-12-10「结晶之证持有 0」就是这个。
   {
-    const signRowNow = F.tbSignRows().find((x) => Number(x.day) === Number(claimable.qdIndex));
-    const bagIds = F.tbItems(signRowNow && signRowNow.item)
+    const TBm = await import('../server/src/modules/fuben_room/tuanben.ts');
+    const signRowNow = TBm.tbSignRows().find((x) => Number(x.day) === Number(claimable.qdIndex));
+    const bagIds = TBm.tbItems(signRowNow && signRowNow.item)
       .map(([t]) => String(t))
       .filter((t) => /^\d+$/.test(t) && !['10001', '10002', '10003', '10004', '10010'].includes(t));
     const addIds = A.hits(10).flatMap((f) => ((f.d && f.d.addList) || []).map((x) => String(x.tempId)))
       .concat(A.hits(10).flatMap((f) => ((f.d && f.d.uptList) || []).map((x) => String(x.tempId))));
-    ck('23J：1202 数字道具真进背包（S2C_10 带 ' + (bagIds[0] ?? '-') + '）', bagIds.length > 0 && addIds.includes(bagIds[0]));
-    ck('23J：1202 的背包帧不是空壳（addList 至少有 1 件）', addIds.length > 0);
+    // 数字道具档（第 1~6 天）必须看见 11006 的 S2C_10；第 7 天档没有数字道具，退化断言首件道具。
+    const rowItems = TBm.tbItems(signRowNow && signRowNow.item);
+    const target = bagIds[0] ?? String((rowItems[0] ?? [''])[0]);
+    ck('23J：1202 奖励真进背包（S2C_10 带 ' + (target || '-') + '）', !!target && addIds.includes(target));
+    ck('23J：1202 的背包帧不是空壳（add/upt 至少 1 件）', addIds.length > 0);
   }
   A.clear();
   await A.send(1201, null);
