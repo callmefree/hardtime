@@ -31,10 +31,10 @@ import {
   afStarApply,
   afStarPlan,
 } from './aprilfools.ts';
-import { afEggsDraw, afSignedStrs } from '../shared/activity/aprilremain.ts';
+import { afEggsDraw, afSignedClaim } from '../shared/activity/aprilremain.ts';
 import { b4TbcLunZhi } from '../shared/misc/b4misc.ts';
 import { dgDonate, dgEmbassyId, dgHeroState, dgItemContribution, dgMingWangList, dgReturn, dgState, dgUpgrade, dgVerNum } from './dashiguan.ts';
-import { elevenFundPayload, elevenSignedRewardPayload } from './elevenactivity.ts';
+import { elevenFundPayload, elevenSignedClaim } from './elevenactivity.ts';
 import { xunBaoPayload as elevenXunBaoPayload } from './elevenxunbao.ts';
 import {
   fateActStatePayload,
@@ -509,7 +509,14 @@ const handlers: Record<number, Handler> = {
   // ---- 第 149 轮：愚人节签到/战令/礼包/兑换/砸蛋剩余族 902/904/906/908/911/1862/1863/1865 ----
   // 全部 HOT-only；载荷按真实配置表组装，重复字段 >=1 行；不写存档、不直接发奖。
   902: (d, ctx, uuid) => {
-    ctx.send(902, afSignedStrs(d?.strValue), 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 902, -1, uuid);
+    const r = afSignedClaim(p, d?.strValue);
+    if (!r.ok) return ackCode(ctx, 902, -1, uuid);
+    if (r.items.length > 0) grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(902, r.payload, 0, uuid);
+    ctx.push(901, actPayload('apr', 'qd'), 0, uuid);
     ctx.log('APRIL 902 sign id=' + String(d?.strValue ?? '-'));
   },
   908: (d, ctx, uuid) => afExchangeBuyHandler(d, ctx, uuid),
@@ -686,7 +693,14 @@ const handlers: Record<number, Handler> = {
   1450: (_d, ctx, uuid) => ctx.send(1450, actPayload('eve', 'int'), 0, uuid),
   // ---- 第 147 轮：国庆活动 Eleven 签到/通行证/礼包/兑换 1432/1434/1435/1437/1439（HOT-only）----
   1432: (d, ctx, uuid) => {
-    ctx.send(1432, elevenSignedRewardPayload(d), 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1432, -1, uuid);
+    const r = elevenSignedClaim(p as unknown as Record<string, unknown>, d);
+    if (!r.ok) return ackCode(ctx, 1432, -1, uuid);
+    if (r.items.length > 0) grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(1432, r.payload, 0, uuid);
+    ctx.push(1431, actPayload('eve', 'qd'), 0, uuid);
     ctx.log('ELEVEN 1432 signed reward id=' + String(d?.strValue ?? '-'));
   },
   1435: (d, ctx, uuid) => {

@@ -53,6 +53,42 @@ export function afSignedStrs(idRaw: string | number | undefined): { id: number; 
   return { id: Number(want) || 1, strs };
 }
 
+export type SignClaimResult = {
+  ok: boolean;
+  reason?: string;
+  items: [string, number][];
+  payload: { id: number; strs: string[] };
+};
+
+function parseSignItems(raw: string | undefined): [string, number][] {
+  const items: [string, number][] = [];
+  for (const seg of String(raw ?? '').split(';')) {
+    const parts = seg.split(',');
+    const tid = (parts[0] ?? '').trim();
+    const cnt = Math.floor(Number(parts[1] ?? 0) || 0);
+    if (tid && cnt > 0) items.push([tid, cnt]);
+  }
+  return items;
+}
+
+/** 902 愚人节签到真实领取：校验 AprilFoolsSignedData(verNum=0)，防重复落 p.aprilFools.signClaimed。 */
+export function afSignedClaim(p: AfPlayer | null | undefined, idRaw: unknown): SignClaimResult {
+  const id = String(idRaw ?? '').trim();
+  const row = readTable('AprilFoolsSignedData').find(
+    (r) => String(r.verNum ?? '0') === '0' && String(r.id ?? '') === id
+  );
+  if (!p || !row) return { ok: false, reason: 'no-config', items: [], payload: { id: 0, strs: [] } };
+  const af = ((p as unknown as Record<string, unknown>).aprilFools ??= {}) as { signClaimed?: string[] };
+  af.signClaimed ??= [];
+  if (af.signClaimed.includes(id)) {
+    return { ok: false, reason: 'already-claimed', items: [], payload: { id: 0, strs: [] } };
+  }
+  const items = parseSignItems(row.item);
+  if (!items.length) return { ok: false, reason: 'bad-config', items: [], payload: { id: 0, strs: [] } };
+  af.signClaimed.push(id);
+  return { ok: true, items, payload: { id: 0, strs: [id] } };
+}
+
 /** 904 通行证/基金奖励：id=0 普通档、id=1 超级档；strs 取对应档次的真实配置 id。 */
 export function afPassStrs(it1Raw: number | undefined, it2Raw: number | undefined): { id: number; strs: string[] } {
   const superTier = Number(it1Raw) === 1 || Number(it2Raw) === 1;

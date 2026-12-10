@@ -54,6 +54,50 @@ export function elevenSignedRewardPayload(d?: { intValue?: number; strValue?: st
   return { id: useAward ? 1 : 0, strs: [hit] };
 }
 
+function parseElevenItems(raw: string | undefined): [string, number][] {
+  const items: [string, number][] = [];
+  for (const seg of String(raw ?? '').split(';')) {
+    const parts = seg.split(',');
+    const tid = (parts[0] ?? '').trim();
+    const cnt = Math.floor(Number(parts[1] ?? 0) || 0);
+    if (tid && cnt > 0) items.push([tid, cnt]);
+  }
+  return items;
+}
+
+/** 1432 国庆签到/累签真实领取：intValue=1 走 ElevenSignedAwardData，否则走 ElevenSignedData。 */
+export function elevenSignedClaim(
+  p: Record<string, unknown> | null | undefined,
+  d?: { intValue?: number; strValue?: string } | null
+): { ok: boolean; reason?: string; items: [string, number][]; payload: { id: number; strs: string[] } } {
+  const id = String(d?.strValue ?? '').trim();
+  const isAward = Number(d?.intValue) === 1;
+  if (!p || !id) return { ok: false, reason: 'bad-args', items: [], payload: { id: isAward ? 1 : 0, strs: [] } };
+  const el = (p.eleven ??= {}) as { signClaimed?: string[]; awardClaimed?: string[] };
+  el.signClaimed ??= [];
+  el.awardClaimed ??= [];
+
+  if (isAward) {
+    const row = readTable('ElevenSignedAwardData').find((r) => String(r.id ?? '') === id);
+    if (!row) return { ok: false, reason: 'no-config', items: [], payload: { id: 1, strs: [] } };
+    const needDays = Math.floor(Number(row.day ?? 0) || 0);
+    if (el.signClaimed.length < needDays) return { ok: false, reason: 'not-enough-days', items: [], payload: { id: 1, strs: [] } };
+    if (el.awardClaimed.includes(id)) return { ok: false, reason: 'already-claimed', items: [], payload: { id: 1, strs: [] } };
+    const items = parseElevenItems(row.item);
+    if (!items.length) return { ok: false, reason: 'bad-config', items: [], payload: { id: 1, strs: [] } };
+    el.awardClaimed.push(id);
+    return { ok: true, items, payload: { id: 1, strs: [id] } };
+  }
+
+  const row = readTable('ElevenSignedData').find((r) => String(r.id ?? '') === id);
+  if (!row) return { ok: false, reason: 'no-config', items: [], payload: { id: 0, strs: [] } };
+  if (el.signClaimed.includes(id)) return { ok: false, reason: 'already-claimed', items: [], payload: { id: 0, strs: [] } };
+  const items = parseElevenItems(row.item);
+  if (!items.length) return { ok: false, reason: 'bad-config', items: [], payload: { id: 0, strs: [] } };
+  el.signClaimed.push(id);
+  return { ok: true, items, payload: { id: 0, strs: [id] } };
+}
+
 /** 1434 通行证领奖：客户端只读 code，body 给一条合法 IntStrs。 */
 export function elevenPassRewardPayload() {
   return { id: 0, strs: ['1'] };
