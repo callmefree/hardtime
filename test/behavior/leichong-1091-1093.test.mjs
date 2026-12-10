@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+
+const HAS_LC_CFG = existsSync(new URL('../../server/data/config/LeiChongCfgData.txt', import.meta.url)) && existsSync(new URL('../../server/data/config/LeiChongData.txt', import.meta.url));
 import { lcInfoPayload, lcClaimDay, lcClaimSum } from '../../server/src/modules/shop/leichong.ts';
 import { rcStateOf } from '../../server/src/modules/shared/recharge/recharge.ts';
 
@@ -22,7 +25,7 @@ test('RW-021: lcClaimDay & lcClaimSum reject when recharge < rmb', () => {
   assert.equal(rSum1.ok, false);
 });
 
-test('RW-010/021: lcClaimDay & lcClaimSum succeed when recharged and reject duplicate', () => {
+test('RW-010/021: lcClaimDay & lcClaimSum succeed when recharged and reject duplicate', { skip: !HAS_LC_CFG && 'requires gitignored LeiChongCfgData.txt / LeiChongData.txt' }, () => {
   const p = { recharge: { total: 6, count: 1, byId: {}, claimed: {} } };
   const r1 = lcClaimDay(p, 1);
   assert.equal(r1.ok, true);
