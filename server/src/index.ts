@@ -128,7 +128,7 @@ import { getItem, healOf, buffHealOf } from './core/items.ts';
 import { costOf, MAX_STREN_LV, STREN_PARTS, strenBonus, strenBonusSplit, suitLvOf, nextSuitThreshold } from './modules/shared/equip/strengthen.ts';
 // 第 267 轮：装备参与攻防 + 面板 net_minAttack/net_maxAttack/net_defense
 import { combatAttrsOf, combatStatsOf, fullCombatAttrsOf, mitigate, rollPlayerAttack, ryhjCritRate } from './modules/shared/combat/combatstat.ts';
-import { setFameAttrHook, setTalentBonusHook } from './core/bonus.ts';
+import { fameActive, fameAttrOf, setFameAttrHook, setTalentBonusHook, talentBonusOf } from './core/bonus.ts';
 import { dgFameAttrOf } from './modules/activity/dashiguan.ts';
 import { computeTalentBonus } from './modules/skill_talent/talent.ts';
 import { getMount, loadMaJiuLv } from './modules/shared/mount/mounts.ts';
@@ -2882,7 +2882,16 @@ function summonOnCast(ctx: Ctx, realId: string): void {
   const now = Date.now();
   const had = summonsOf(ctx).length;
   if (had) clearSummons(ctx, 'replace');
-  const st = spawnSummon(String(p.id), spec, Number(p.lv) || 1, ctx.px, ctx.py, now);
+  const cs = combatStatsOf(p);
+  const fam = fameAttrOf(p);
+  const famOn = Boolean(fam && fameActive(fam));
+  const tb = talentBonusOf(p);
+  const st = spawnSummon(String(p.id), spec, Number(p.lv) || 1, ctx.px, ctx.py, now, {
+    maxHp: Number(ctx.maxHp || p.maxHp || 0),
+    defense: cs.defense,
+    stamina: 199 + (famOn && fam ? fam.naiLi : 0),
+    magicStren: (famOn && fam ? fam.magicStren : 0) + tb.magicStren,
+  });
   if (!st) { ctx.log('SUMMON SKIP no template ' + spec.model + ' lv=' + p.lv); return; }
   summonStates.set(ctx, [st]);
   pushSummonRow(ctx, st);
@@ -2905,6 +2914,10 @@ function summonTick(ctx: Ctx, now: number): void {
       summonStates.set(ctx, list.filter((x) => x.id !== a.id));
       try { ctx.send(21, wvIdsMsg([a.id]), 0, 0); } catch { /* 连接已关 */ }
       ctx.log('SUMMON EXPIRE ' + a.id + ' reason=' + a.reason);
+      continue;
+    }
+    if (a.kind === 'regen') {
+      ctx.log('SUMMON REGEN ' + a.id + ' +' + a.heal + ' hp=' + a.hp + '/' + a.maxHp);
       continue;
     }
     if (a.kind === 'move') {

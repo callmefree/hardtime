@@ -1,12 +1,16 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  spawnSummon,
   summonStep,
+  summonTemplateOf,
+  SUMMON_HP_PER_STAMINA,
   SUMMON_LEASH_DIST,
   SUMMON_WARP_DIST,
   type SummonSpec,
   type SummonState,
 } from './summon.ts';
+import { mitigate } from '../shared/combat/combatstat.ts';
 
 const MELEE_SPEC: SummonSpec = {
   skillId: '100007001',
@@ -80,5 +84,59 @@ describe('summonStep follow / leash / warp', () => {
     const acts = summonStep([s], { x: 10, y: 10 }, [monster], 1200);
     assert.equal(acts.length, 1);
     assert.equal(acts[0].kind, 'attack');
+  });
+});
+
+describe('summon survival: defense, owner inheritance, and hpReply regen', () => {
+  it('reads wuShiDefenseVal and hpReplyVal from ZhaoHuanWuData for ss_emws59', () => {
+    const tpl = summonTemplateOf('ss_emws59');
+    assert.ok(tpl);
+    assert.equal(tpl.hp, 4860);
+    assert.equal(tpl.defense, 2950);
+    assert.equal(tpl.hpReply, 500);
+  });
+
+  it('inherits 100% stamina, 80% defense, 30% maxHp, 100% magicStren from owner', () => {
+    const st = spawnSummon('p1', MELEE_SPEC, 59, 10, 10, 1000, {
+      maxHp: 10000,
+      defense: 1000,
+      stamina: 200,
+      magicStren: 300,
+    });
+    assert.ok(st);
+    assert.equal(st.maxHp, 4860 + 3000 + 200 * SUMMON_HP_PER_STAMINA);
+    assert.equal(st.hp, st.maxHp);
+    assert.equal(st.defense, 2950 + 800);
+    assert.equal(st.minAtk, 330 + 300);
+    assert.equal(st.maxAtk, 496 + 300);
+    assert.equal(st.hpReply, 500);
+  });
+
+  it('regenerates hpReply every 1000ms without exceeding maxHp', () => {
+    const st = spawnSummon('p1', MELEE_SPEC, 59, 10, 10, 1000);
+    assert.ok(st);
+    st.hp = st.maxHp - 700;
+    const acts1 = summonStep([st], { x: 10, y: 10 }, [], 2000);
+    assert.ok(acts1.some((a) => a.kind === 'regen' && a.heal === 500 && a.hp === st.maxHp - 200));
+    const acts2 = summonStep([st], { x: 10, y: 10 }, [], 3000);
+    assert.ok(acts2.some((a) => a.kind === 'regen' && a.heal === 200 && a.hp === st.maxHp));
+  });
+
+  it('survives 60s+ under 700 raw monster hits every 2s with mitigation and regen', () => {
+    const st = spawnSummon('p1', MELEE_SPEC, 59, 10, 10, 0, {
+      maxHp: 10000,
+      defense: 1000,
+      stamina: 200,
+      magicStren: 300,
+    });
+    assert.ok(st);
+    for (let t = 1000; t <= 60000; t += 1000) {
+      if (t % 2000 === 0) {
+        const hit = Math.max(1, mitigate(700, st.defense));
+        st.hp = Math.max(0, st.hp - hit);
+      }
+      summonStep([st], { x: 10, y: 10 }, [], t);
+    }
+    assert.ok(st.hp > st.maxHp * 0.9, 'expected summon to stay near full HP, got ' + st.hp);
   });
 });

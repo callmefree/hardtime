@@ -76,6 +76,8 @@ export interface SummonTemplate {
   minAtk: number;
   maxAtk: number;
   defense: number;
+  /** 每秒回血（表 hpReplyVal，lv1=25..lv59=500） */
+  hpReply: number;
   /** 出手间隔（ms，表 attackSpeedVal 是秒） */
   intervalMs: number;
   /** 倍速（表 moveSpeed 是格/秒，线上 0.01 单位） */
@@ -149,7 +151,9 @@ export function summonTemplateOf(tId: string): SummonTemplate | null {
     hp,
     minAtk,
     maxAtk,
-    defense: Math.max(0, Math.trunc(num('defenseVal', 0))),
+    // ZhaoHuanWuData 的 defenseVal 全为 0，护甲实际填在 wuShiDefenseVal（lv*50，lv59=2950）
+    defense: Math.max(0, Math.trunc(num('defenseVal', 0))) || Math.max(0, Math.trunc(num('wuShiDefenseVal', 0))),
+    hpReply: Math.max(0, Math.trunc(num('hpReplyVal', 0))),
     intervalMs: Math.max(600, Math.round((as > 0 ? as : 2) * 1000)),
     moveSpeed: num('moveSpeed', 0.5),
     resId: cell(t, f, 'resId') || cell(t, f, 'model') || id,
@@ -175,12 +179,15 @@ export interface SummonState {
   minAtk: number;
   maxAtk: number;
   defense: number;
+  /** 每秒回血（hpReplyVal） */
+  hpReply: number;
   intervalMs: number;
   moveSpeed: number;
   /** 0 = 常驻 */
   expiresAt: number;
   nextAttackAt: number;
   nextMoveAt: number;
+  nextRegenAt?: number;
   /** 最近一次被打的时刻（怪物反击用；index.ts 维护） */
   lastHurtAt?: number;
   /** 下一次可被怪物反击的时间戳（index.ts 维护；本地设计值·inferred） */
@@ -188,6 +195,17 @@ export interface SummonState {
 }
 
 let seq = 0;
+
+/** 主人继承属性（SkillData desc1：100% 耐力、80% 护甲、30% 生命、100% 法术强度；换算系数标 inferred）。 */
+export interface SummonOwnerStats {
+  maxHp?: number;
+  defense?: number;
+  stamina?: number;
+  magicStren?: number;
+}
+
+/** 1 耐力 → 10 HP（inferred，无官服召唤物面板拆解样本）。 */
+export const SUMMON_HP_PER_STAMINA = 10;
 
 /** 刷出一只召唤物（纯状态，不下发帧）。 */
 export function spawnSummon(
@@ -197,23 +215,32 @@ export function spawnSummon(
   px: number,
   py: number,
   now: number,
+  ownerStats?: SummonOwnerStats,
 ): SummonState | null {
   const tId = summonTemplateId(spec.model, ownerLv);
   const tpl = summonTemplateOf(tId);
   if (!tpl) return null;
   const base = String(ownerId ?? 'p').replace(/[^A-Za-z0-9_-]/g, '');
   seq = (seq + 1) % 100000;
+  const inhHp = Math.max(0, Math.round((ownerStats?.maxHp ?? 0) * 0.3))
+    + Math.max(0, Math.round((ownerStats?.stamina ?? 0) * SUMMON_HP_PER_STAMINA));
+  const inhDef = Math.max(0, Math.round((ownerStats?.defense ?? 0) * 0.8));
+  const inhMag = Math.max(0, Math.round(ownerStats?.magicStren ?? 0));
+  const maxHp = tpl.hp + inhHp;
   return {
     spec, tId, id: 'sm-' + base + '-' + seq,
     ownerId: String(ownerId ?? ''),
     name: tpl.name, resId: tpl.resId, lv: tpl.lv, scale: tpl.scale,
     x: Math.max(0, Math.round(px) + 1), y: Math.max(0, Math.round(py)),
-    hp: tpl.hp, maxHp: tpl.hp,
-    minAtk: tpl.minAtk, maxAtk: tpl.maxAtk, defense: tpl.defense,
+    hp: maxHp, maxHp,
+    minAtk: tpl.minAtk + inhMag, maxAtk: tpl.maxAtk + inhMag,
+    defense: tpl.defense + inhDef,
+    hpReply: tpl.hpReply,
     intervalMs: tpl.intervalMs, moveSpeed: tpl.moveSpeed,
     expiresAt: spec.durationMs > 0 ? now + spec.durationMs : 0,
     nextAttackAt: 0,
     nextMoveAt: 0,
+    nextRegenAt: now + 1000,
   };
 }
 
@@ -224,6 +251,7 @@ export type SummonAction =
   | { kind: 'move'; id: string; fromX: number; fromY: number; x: number; y: number }
   | { kind: 'warp'; id: string; fromX: number; fromY: number; x: number; y: number }
   | { kind: 'attack'; id: string; targetId: string; targetX: number; targetY: number }
+  | { kind: 'regen'; id: string; hp: number; maxHp: number; heal: number }
   | { kind: 'expire'; id: string; reason: string };
 
 /** 跟随时与主人的距离（格）：超过就归队。 */
@@ -255,6 +283,15 @@ export function summonStep(
   for (const s of states) {
     if (s.expiresAt > 0 && now >= s.expiresAt) { out.push({ kind: 'expire', id: s.id, reason: 'duration' }); continue; }
     if (s.hp <= 0) { out.push({ kind: 'expire', id: s.id, reason: 'dead' }); continue; }
+    if (s.hpReply > 0 && now >= (s.nextRegenAt ?? 0)) {
+      s.nextRegenAt = now + 1000;
+      if (s.hp < s.maxHp) {
+        const before = s.hp;
+        s.hp = Math.min(s.maxHp, s.hp + s.hpReply);
+        const heal = s.hp - before;
+        if (heal > 0) out.push({ kind: 'regen', id: s.id, hp: s.hp, maxHp: s.maxHp, heal });
+      }
+    }
     const followD = Math.hypot(player.x - s.x, player.y - s.y);
     if (followD > SUMMON_WARP_DIST) {
       const nx = Math.max(0, Math.round(player.x) + 1);
