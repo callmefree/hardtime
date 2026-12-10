@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import {
   grantLhzqShield,
   absorbLhzqDamage,
@@ -20,7 +21,13 @@ function makeCtx() {
   };
 }
 
-test('computeTalentBonus enables lhzqCapRate=0.15 for warlock talent 25019', () => {
+// computeTalentBonus 读 VocationTalentData 配置表：server/data 是 gitignored，CI/干净 checkout 没有它，
+// 无表时 lhzqCapRate 恒 0 ⇒ 这条断言在无数据环境必红（batch23g 起 CI 一直红在这里）。
+// 与 test/behavior/_harness.mjs 的 HAS_DATA 同口径：缺表整条跳过，有表照常断言。
+const HAS_DATA = existsSync(new URL('../../server/data/config/VocationTalentData.txt', import.meta.url));
+const skipNoData = !HAS_DATA ? 'no server/data' : false;
+
+test('computeTalentBonus enables lhzqCapRate=0.15 for warlock talent 25019', { skip: skipNoData }, () => {
   const tb = computeTalentBonus({ vocation: 10, talentIndex: 1, talents: { 25019: 1 } });
   assert.equal(tb.lhzqCapRate, 0.15);
   const tbOther = computeTalentBonus({ vocation: 1, talentIndex: 1, talents: { 25019: 1 } });
