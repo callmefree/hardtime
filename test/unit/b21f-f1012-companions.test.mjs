@@ -43,10 +43,10 @@ const INDEX = path.join(ROOT, 'server', 'src', 'index.ts');
     assert.deepEqual(st.map((c) => c.hp), [1492, 1471]);
   });
 
-  test('b21f :: 跟随：离玩家超过 followDistance 走一格；>18 格瞬移归队', () => {
+  test('b21f :: 跟随：离玩家超过 followDistance 走一格；>7 格瞬移归队', () => {
     const st = spawnCompanions('p1', companionDefsOf('f1012'), 20, 20);
-    // 玩家跑远 10 格（未到瞬移线）→ 只走一格，不瞬移
-    let acts = companionStep(st, { x: 30, y: 20 }, [], 1000);
+    // 玩家跑远 6 格（未到瞬移线 7 格）→ 只走一格，不瞬移
+    let acts = companionStep(st, { x: 26, y: 20 }, [], 1000);
     assert.equal(acts.length, 2);
     assert.ok(acts.every((a) => a.kind === 'move'));
     // 19→20、21→22：各朝玩家走一格（不瞬移）

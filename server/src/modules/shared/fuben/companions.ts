@@ -59,7 +59,7 @@ export type CompanionAction =
 /** 索敌半径（格）：与怪物 AI 的 AGGRESSIVE 贴身口径不同，援助单位站在玩家身侧打最近的目标。 */
 export const COMPANION_ATTACK_RANGE = 3.2;
 /** 掉队超过这个距离直接瞬移归队，避免玩家跑远后单位卡在墙里永远追不上。 */
-export const COMPANION_WARP_DIST = 18;
+export const COMPANION_WARP_DIST = 7;
 
 const CACHE = new Map<string, CompanionDef[]>();
 

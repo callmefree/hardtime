@@ -228,8 +228,12 @@ export type SummonAction =
 
 /** 跟随时与主人的距离（格）：超过就归队。 */
 export const SUMMON_FOLLOW_DIST = 2.5;
-/** 掉队瞬移距离（防卡墙）。 */
-export const SUMMON_WARP_DIST = 18;
+/** 以主人为中心的拴绳半径（格，inferred；手机竖屏宽 720px = 12 格，半屏 6 格）：超出就放弃目标强制归队。 */
+export const SUMMON_LEASH_DIST = 5;
+/** 掉队瞬移距离（格，inferred；超过半屏即瞬移回主人身边，避免跑出视野）。 */
+export const SUMMON_WARP_DIST = 7;
+/** 归队移动步进间隔（ms，inferred；略快于玩家 200ms/格以便及时跟上）。 */
+export const SUMMON_MOVE_INTERVAL_MS = 180;
 /** 近战索敌半径（格）；远程的小鬼用更长半径。 */
 export const SUMMON_MELEE_RANGE = 2.2;
 export const SUMMON_RANGED_RANGE = 9;
@@ -259,32 +263,36 @@ export function summonStep(
       s.x = nx; s.y = ny;
       continue;
     }
-    // 主人目标优先，其次最近的活怪；都要在各自射程内。
-    const range = s.spec.ranged ? SUMMON_RANGED_RANGE : SUMMON_MELEE_RANGE;
-    let target: SummonMonster | null = null;
-    if (player.lastTargetId) {
-      const t = monsters.find((m) => m.id === player.lastTargetId && !m.dead && m.hp > 0);
-      if (t && Math.hypot(t.x - s.x, t.y - s.y) <= range) target = t;
-    }
-    if (!target) {
-      let bestD = Infinity;
-      for (const m of monsters) {
-        if (m.dead || m.hp <= 0) continue;
-        const d = Math.hypot(m.x - s.x, m.y - s.y);
-        if (d <= range && d < bestD) { bestD = d; target = m; }
+    // 超出拴绳半径：放弃当前目标，强制归队，不让召唤物留在屏幕外打怪。
+    if (followD <= SUMMON_LEASH_DIST) {
+      // 主人目标优先，其次最近的活怪；都要在各自射程内，且近战不追离主人过远的怪。
+      const range = s.spec.ranged ? SUMMON_RANGED_RANGE : SUMMON_MELEE_RANGE;
+      const withinLeash = (m: SummonMonster) => s.spec.ranged || Math.hypot(m.x - player.x, m.y - player.y) <= SUMMON_LEASH_DIST;
+      let target: SummonMonster | null = null;
+      if (player.lastTargetId) {
+        const t = monsters.find((m) => m.id === player.lastTargetId && !m.dead && m.hp > 0);
+        if (t && Math.hypot(t.x - s.x, t.y - s.y) <= range && withinLeash(t)) target = t;
       }
-    }
-    if (target && now >= s.nextAttackAt) {
-      s.nextAttackAt = now + s.intervalMs;
-      out.push({ kind: 'attack', id: s.id, targetId: target.id, targetX: target.x, targetY: target.y });
-      continue;
+      if (!target) {
+        let bestD = Infinity;
+        for (const m of monsters) {
+          if (m.dead || m.hp <= 0 || !withinLeash(m)) continue;
+          const d = Math.hypot(m.x - s.x, m.y - s.y);
+          if (d <= range && d < bestD) { bestD = d; target = m; }
+        }
+      }
+      if (target && now >= s.nextAttackAt) {
+        s.nextAttackAt = now + s.intervalMs;
+        out.push({ kind: 'attack', id: s.id, targetId: target.id, targetX: target.x, targetY: target.y });
+        continue;
+      }
     }
     if (followD > SUMMON_FOLLOW_DIST) {
       if (now < s.nextMoveAt) continue;
       const nx = Math.max(0, stepToward(s.x, player.x));
       const ny = Math.max(0, stepToward(s.y, player.y));
       if (nx !== s.x || ny !== s.y) {
-        s.nextMoveAt = now + 220;
+        s.nextMoveAt = now + SUMMON_MOVE_INTERVAL_MS;
         out.push({ kind: 'move', id: s.id, fromX: s.x, fromY: s.y, x: nx, y: ny });
         s.x = nx; s.y = ny;
       }
