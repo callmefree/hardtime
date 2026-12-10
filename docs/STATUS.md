@@ -1,5 +1,7 @@
 # STATUS — hardtime 实时看板（唯一入口，每批收尾原地更新）
 
+> **Batch 25A（RW-012 热修）**：修复 `activity/index.ts` `1472` 首通/精英首杀领取只记 `claimed` 不发奖问题，改为调用 `haiWaiClaimRewards(d?.str)` + `grantSignItems`（走 `core/grant.ts` 白名单）+ 推 `S2C_32` 领奖弹窗；新增 `test/behavior/b25a-shoutong-1472.test.mjs`（修前红、修后绿），`gate:static` / `check-coverage-hot` / `npm test` (2157/2157) / `acceptance-parallel` (189/189) / 串行 `acceptance.sh` (189/189) / `run-official-replay-all.sh` (4/4) 全绿。
+
 > 生成口径：`server/src` 源码 + 门禁实跑。数字不许手估，改动后重跑命令再更新本表。
 
 ## 1. 当前状态

@@ -569,6 +569,11 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1472, -1, uuid);
     if (!haiWaiClaim(p, d?.str)) return ackCode(ctx, 1472, -1, uuid);
+    const rewards = haiWaiClaimRewards(d?.str);
+    if (rewards.length) {
+      grantSignItems(ctx, p, { items: rewards });
+      ctx.send(32, { items: rewards.map(([tempId, count]) => ({ tempId, count })) }, 0, 0);
+    }
     world.save();
     ctx.send(1472, shoutongPayload(p), 0, uuid);
     ctx.log('HAIWAI 1472 claim ' + String(d?.str ?? '-'));

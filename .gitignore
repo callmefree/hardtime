@@ -20,3 +20,4 @@ captures/official/
 build/release/
 docker/.env
 release-data/
+docs/parity-matrix/proto-index.json
