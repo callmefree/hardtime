@@ -297,6 +297,7 @@ const PASSIVE_STAT_TALENTS: Record<number, PassiveStatFn> = {
   25005: (lv, o) => { o.zengShangRate += 0.015 * lv; },
   25022: addMagFrom('zhiLi', 0.02),
   26011: (lv, o) => { o.zengShangRate += 0.015 * lv; },
+  25019: (_lv, out) => { out.lhzqCapRate = Math.max(out.lhzqCapRate, 0.15); },
   26022: addMagFrom('zhiLi', 0.02),
 };
 

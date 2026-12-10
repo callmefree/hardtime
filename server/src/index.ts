@@ -131,6 +131,7 @@ import { combatAttrsOf, combatStatsOf, fullCombatAttrsOf, mitigate, rollPlayerAt
 import { fameActive, fameAttrOf, setFameAttrHook, setTalentBonusHook, talentBonusOf } from './core/bonus.ts';
 import { dgFameAttrOf } from './modules/activity/dashiguan.ts';
 import { computeTalentBonus } from './modules/skill_talent/talent.ts';
+import { absorbLhzqDamage } from './modules/skill_talent/lhzq.ts';
 import { getMount, loadMaJiuLv } from './modules/shared/mount/mounts.ts';
 import { hcCheck, hcCostIds, hcCurrencyField, hcMaxCount, hcSpend } from './modules/shop/hecheng.ts';
 import { mountActivate, mountInfoPayload, mountSetRiding, mountUpgrade } from './modules/shared/mount/mountride.ts';
@@ -1683,7 +1684,8 @@ function sceneStep(scene: SceneInstance) {
   //   只多两个可选参数 skillId/skillName（Boss 技能帧与死亡快照用真实技能 id，普攻仍 23001001）。
   const applyMonsterHit = (tc: Ctx, m: MonsterState, mdef: MonsterDef | undefined, hit: number, monCrit: boolean, skillId = MONSTER_SKILL, skillName = ''): void => {
     const p = tc.player!;
-    tc.hp = Math.max(0, tc.hp - hit);
+    const { remainingHit } = absorbLhzqDamage(tc, hit);
+    tc.hp = Math.max(0, tc.hp - remainingHit);
     p.lastHurtAt = now; // 脱战回血计时（见 playerTick 开头）
     if (tc.hp === 0 && !tc.dead) {
       // 进入死亡：血量归零 + net_dead=1，客户端会弹复活面板（ReliveBianQiangDlg）

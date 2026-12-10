@@ -137,6 +137,7 @@ import { OFFICIAL_POINTS, OFFICIAL_SPAWNS } from '../../core/spawn-official.ts';
 import { dungeonBossPoints, dungeonMonsterId } from '../../core/dungeon-spawn.ts';
 import { scOnCast, skillBaseId } from '../skill_talent/skillcd.ts';
 import { talentBonusOf, talentSkillModOf } from '../../core/bonus.ts';
+import { grantLhzqShield } from '../skill_talent/lhzq.ts';
 import { ssBossRefresh, ssGuaJiLog, ssGuaJiStatistics } from '../shared/social/socialstate.ts';
 import { gateSpawn, isGateCollect } from '../tbc/tbcgate.ts';
 import { tpAdd } from './trappush.ts';
@@ -2488,6 +2489,7 @@ const handlers: Record<number, Handler> = {
       const dmgFactor = Math.max(0.1, 1 + tb.zengShangRate + castSm.damagePromote);
       const hurt = Math.round(atk * hurtMul * skillCoef * dmgFactor);
       m.hp = Math.max(0, m.hp - hurt);
+      if (hurt > 0 && tb.lhzqCapRate > 0) grantLhzqShield(ctx, hurt, ctx.maxHp, tb.lhzqCapRate);
       // r318 Stage 2b（P0-1）：帮派 BOSS 的真实扣血进公会台账 —— 判死/进度条/宝箱解锁的唯一数据源。
       //   血量以服务端台账为准（m.hp 由「单只血量 - 本轮累计伤害」重算），避免客户端本地扣血与台账漂移。
       {

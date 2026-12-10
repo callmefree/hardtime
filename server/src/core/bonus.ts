@@ -124,6 +124,7 @@ export interface TalentBonus {
   quanNengRate: number;
   zengShangRate: number;
   jianShangRate: number;
+  lhzqCapRate: number;
   skills: Record<string, TalentSkillMod>;
 }
 
@@ -142,6 +143,7 @@ export const ZERO_TALENT: TalentBonus = {
   quanNengRate: 0,
   zengShangRate: 0,
   jianShangRate: 0,
+  lhzqCapRate: 0,
   skills: {},
 };
 
