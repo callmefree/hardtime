@@ -195,9 +195,41 @@ export function hjyGiftRows(type: unknown): Row[] {
 }
 
 /** 1543 IntStrMsgList：intValue = 已购数量，客户端用 buyNum > intValue 亮红点。 */
-export function hjyGiftPayload(type: unknown) {
-    const list = hjyGiftRows(type).map((r) => ({ strValue: r.id, intValue: 0 }));
+export function hjyGiftPayload(type: unknown, p?: HjyPlayerEx | null) {
+    const t = intOf(type, 0) === 1 ? 1 : 0;
+    const gifts = (p?.hjy as { gifts?: Record<string, number> } | undefined)?.gifts ?? {};
+    const list = hjyGiftRows(t).map((r) => ({ strValue: r.id, intValue: gifts[`${t}_${r.id}`] ?? 0 }));
     return { list, hdEndTime: String(HJY_END_MS) };
+}
+
+/** 1544 礼包购买校验：type=0 扣游戏内货币（10004 等），type=1 充值档按 20M 规则直发不扣费。 */
+export function hjyGiftBuy(p: HjyPlayerEx | null | undefined, type: unknown, giftId: unknown) {
+    const t = intOf(type, 0) === 1 ? 1 : 0;
+    const key = String(giftId ?? '');
+    const no = { ok: false, code: '', id: key, type: t, cost: [] as { tempId: string; count: number }[], grants: [] as [string, number][] };
+    if (!p) return { ...no, code: 'no-player' };
+    const row = hjyGiftRows(t).find((r) => r.id === key);
+    if (!row) return { ...no, code: 'no-row' };
+    const s = hjyStateOf(p) as HjyState & { gifts?: Record<string, number> };
+    const gifts = s.gifts ?? {};
+    const gKey = `${t}_${key}`;
+    const bought = gifts[gKey] ?? 0;
+    const limit = intOf(row.buyNum, -1);
+    if (limit >= 0 && bought >= limit) return { ...no, code: 'limit' };
+    const price = Math.max(0, intOf(row.currPrice, 0));
+    const moneyType = String(row.moneyType ?? '').trim();
+    const cost = (t === 0 && price > 0 && moneyType) ? [{ tempId: moneyType, count: price }] : [];
+    return { ok: true, code: 'ok', id: key, type: t, cost, grants: hjyItems(row.awards) };
+}
+
+export function hjyGiftCommit(p: HjyPlayerEx | null | undefined, type: unknown, giftId: unknown): number {
+    if (!p) return 0;
+    const t = intOf(type, 0) === 1 ? 1 : 0;
+    const gKey = `${t}_${String(giftId ?? '')}`;
+    const s = hjyStateOf(p) as HjyState & { gifts?: Record<string, number> };
+    const gifts = s.gifts ?? (s.gifts = {});
+    gifts[gKey] = (gifts[gKey] ?? 0) + 1;
+    return gifts[gKey];
 }
 
 /** 1544 IntStrMsg：intValue = 本次买到几件（1 = 成功，0 = 礼包 id 不存在）。 */
@@ -208,12 +240,13 @@ export function hjyGiftBuyPayload(type: unknown, giftId: unknown) {
 }
 
 /** 1545 SCInfoList：limitlist 每行 = 一个 shopId，type 被客户端当作已购数量。 */
-export function hjyShopPayload() {
+export function hjyShopPayload(p?: HjyPlayerEx | null) {
+    const shop = (p?.hjy as { shop?: Record<string, number> } | undefined)?.shop ?? {};
     const limitlist = readTable('HeroJiYuanShopData').map((r) => ({
         itemId: r.shopId,
         count: intOf(r.itemCount, 0),
         counter: 0,
-        type: 0,
+        type: shop[r.shopId] ?? 0,
         countweek: 0,
         openStatus: 1,
         monthCount: 0,
@@ -221,6 +254,37 @@ export function hjyShopPayload() {
         limitCount: intOf(r.buylv, 0),
     }));
     return { itemlist: [] as { key: string; value: number; verNum: number }[], limitlist, curYouQingLun: 0 };
+}
+
+/** 1546 商店购买校验：扣 moneyType（10004/10003）× currPrice × n，记 p.hjy.shop。 */
+export function hjyShopBuy(p: HjyPlayerEx | null | undefined, shopId: unknown, count: unknown) {
+    const key = String(shopId ?? '');
+    const no = { ok: false, code: '', id: key, n: 0, cost: [] as { tempId: string; count: number }[], grants: [] as [string, number][] };
+    if (!p) return { ...no, code: 'no-player' };
+    const row = readTable('HeroJiYuanShopData').find((r) => r.shopId === key);
+    if (!row) return { ...no, code: 'no-row' };
+    const s = hjyStateOf(p) as HjyState & { shop?: Record<string, number> };
+    const shop = s.shop ?? {};
+    const bought = shop[key] ?? 0;
+    const limit = intOf(row.lifeMaxCount, -1);
+    let n = Math.max(1, Math.min(999, intOf(count, 1)));
+    if (limit >= 0) n = Math.min(n, limit - bought);
+    if (n <= 0) return { ...no, code: 'limit' };
+    const price = Math.max(0, intOf(row.currPrice, 0));
+    const moneyType = String(row.moneyType ?? '').trim();
+    const cost = (price > 0 && moneyType) ? [{ tempId: moneyType, count: price * n }] : [];
+    const itemId = String(row.itemId ?? '').trim();
+    const itemCount = Math.max(1, intOf(row.itemCount, 1)) * n;
+    return { ok: true, code: 'ok', id: key, n, cost, grants: itemId ? [[itemId, itemCount] as [string, number]] : [] };
+}
+
+export function hjyShopCommit(p: HjyPlayerEx | null | undefined, shopId: unknown, n: number): number {
+    if (!p) return 0;
+    const key = String(shopId ?? '');
+    const s = hjyStateOf(p) as HjyState & { shop?: Record<string, number> };
+    const shop = s.shop ?? (s.shop = {});
+    shop[key] = (shop[key] ?? 0) + Math.max(0, intOf(n, 0));
+    return shop[key];
 }
 
 /** 1546 Int4StrMsg：intValue = 购买数量（0 = 商品不存在）。 */

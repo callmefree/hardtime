@@ -54,6 +54,7 @@ import {
 } from '../shared/activity/fate.ts';
 import {
   haiWaiClaim,
+  haiWaiClaimRewards,
   haiWaiEnsure,
   haiWaiStatusOf,
   shoutongPayload,

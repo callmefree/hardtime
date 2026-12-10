@@ -1049,6 +1049,11 @@ const handlers: Record<number, Handler> = {
     for (const [tid, n] of res.items) grantSignItems(ctx, p, { items: [[tid, n]] });
     world.save();
     ctx.send(932, { id: res.tier, type, strs: [res.cfgId] }, 0, uuid);
+    if (res.items.length) {
+      const merged = new Map<string, number>();
+      for (const [tid, n] of res.items) merged.set(tid, (merged.get(tid) ?? 0) + n);
+      ctx.send(32, { items: [...merged.entries()].map(([tempId, count]) => ({ tempId, count })) }, 0, 0);
+    }
     ctx.log(`CAREER FUND CLAIM type=${type} tier=${tier} id=${res.cfgId} items=${res.items.map(([t, n]) => t + 'x' + n).join(',')}`);
     pushRedPoint(ctx);
   },

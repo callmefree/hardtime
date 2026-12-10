@@ -8,7 +8,7 @@ import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { join } from 'node:path';
-import { hjyActStatePayload, hjyDrawCost, hjyEggAdd, hjyEggClaim, hjyEggClaimCommit, hjyEggCollectPayload, hjyEggDraw, hjyExchangeBuy, hjyExchangeCommit, hjyExchangePayload, hjyGiftBuyPayload, hjyGiftPayload, hjyGoldPayload, hjyRankPayload, hjyShopBuyPayload, hjyShopPayload, hjySignedPayload, hjySigninClaim, hjySignedRewardPayload, hjyTaskClaimPayload, hjyTokenItem } from './herojiyuan.ts';
+import { hjyActStatePayload, hjyDrawCost, hjyEggAdd, hjyEggClaim, hjyEggClaimCommit, hjyEggCollectPayload, hjyEggDraw, hjyExchangeBuy, hjyExchangeCommit, hjyExchangePayload, hjyGiftBuy, hjyGiftBuyPayload, hjyGiftCommit, hjyGiftPayload, hjyGoldPayload, hjyRankPayload, hjyShopBuy, hjyShopBuyPayload, hjyShopCommit, hjyShopPayload, hjySignedPayload, hjySigninClaim, hjySignedRewardPayload, hjyTaskClaimPayload, hjyTokenItem } from './herojiyuan.ts';
 import { krBagPayload, krBuy, krBuyInfo, krChallenge, krClaim, krCombatLogOf, krFightPayload, krHarvestIds, krHarvestPayload, krInfoPayload, krKick, krLogPayload, krNeighbors, krPartnerPayload, krPreviewPayload, krReplayRankOf, krSetDefense, krSetTeam, krTakeItems } from './kaorou.ts';
 import { registerAnyin } from './anyin.ts';
 import { mtClaimFavor, mtCoinId, mtDraw, mtDrawAwardClaim, mtDrawCost, mtDrawPayload, mtEnterGame, mtExchangeBuy, mtExchangePayload, mtFavorRank, mtFindClue, mtFinishGame, mtGift3Payload, mtGiftBuy, mtGiftPayload, mtGiveFavor, mtHgdPayload, mtOpenPayload, mtPassClaim, mtPassPayload, mtSearchPayload, mtSignClaim, mtSignPayload, mtSmallGamePayload, mtTaskClaim, mtTaskOne, mtTaskPayload, mtUnlockRole, mtVerPayload, mtVitalityBuy, mtVitalityCost } from '../shared/activity/mt.ts';
@@ -77,20 +77,60 @@ const handlers: Record<number, Handler> = {
       ' got=' + r.grants.map((g) => g[0] + 'x' + g[1]).join(',') + ' signed=' + (p.hjy?.signed ?? []).length);
   },
   // 1543 IntMsg{it:0 每日礼包 / 1 充值礼包} -> IntStrMsgList
-  1543: (d, ctx, uuid) => ctx.send(1543, hjyGiftPayload(d?.it), 0, uuid),
+  1543: (d, ctx, uuid) => ctx.send(1543, hjyGiftPayload(d?.it, ctx.player), 0, uuid),
   // 1544 的**响应类型是 IntMsg（只有 it），不是 IntStrMsg** —— msgmap.resp["1544"] = IntMsg，
   // 回 strValue/intValue 会被编码期丢掉（PROTO_DROP resp msgId=1544 keys=...）。客户端只判 0==code
   // 后重发 1543，所以正文用 it=1 表示「这一件买到了」。
   1544: (d, ctx, uuid) => {
-    const body = hjyGiftBuyPayload(d?.intValue, d?.strValue);
-    ctx.send(1544, { it: body.intValue }, 0, uuid);
-    ctx.log("HJY GIFT BUY " + (ctx.player?.name ?? "-") + " type=" + Number(d?.intValue ?? 0) + " id=" + body.strValue + " num=" + body.intValue);
+    const p = ctx.player;
+    const r = hjyGiftBuy(p, d?.intValue, d?.strValue);
+    if (!p || !r.ok) {
+      ctx.send(1544, { it: 0 }, -1, uuid);
+      ctx.log('HJY GIFT BUY REJECT ' + (p?.name ?? '-') + ' type=' + r.type + ' id=' + r.id + ' why=' + r.code);
+      return;
+    }
+    if (r.cost.length) {
+      const paid = consumeItems(p, r.cost);
+      if (!paid) {
+        ctx.send(1544, { it: 0 }, -1, uuid);
+        ctx.log('HJY GIFT BUY REJECT ' + p.name + ' type=' + r.type + ' id=' + r.id + ' why=pay-fail');
+        return;
+      }
+      for (const c of r.cost) pushItemStock(ctx, p, c.tempId);
+    }
+    const items = r.grants.map(([tempId, count]) => ({ tempId, count }));
+    if (items.length) springGrantAwards(ctx, items);
+    const bought = hjyGiftCommit(p, r.type, r.id);
+    world.save();
+    ctx.send(1544, { it: 1 }, 0, uuid);
+    if (items.length) ctx.send(32, { items }, 0, 0);
+    ctx.log('HJY GIFT BUY ' + p.name + ' type=' + r.type + ' id=' + r.id + ' bought=' + bought + ' got=' + (r.grants.map((g) => g[0] + 'x' + g[1]).join(',') || '-'));
   },
-  1545: (_d, ctx, uuid) => ctx.send(1545, hjyShopPayload(), 0, uuid),
+  1545: (_d, ctx, uuid) => ctx.send(1545, hjyShopPayload(ctx.player), 0, uuid),
   1546: (d, ctx, uuid) => {
-    const body = hjyShopBuyPayload(d?.strValue, d?.intValue);
-    ctx.send(1546, body, 0, uuid);
-    ctx.log("HJY SHOP BUY " + (ctx.player?.name ?? "-") + " shop=" + body.strValue + " n=" + body.intValue);
+    const p = ctx.player;
+    const r = hjyShopBuy(p, d?.strValue, d?.intValue);
+    if (!p || !r.ok) {
+      ctx.send(1546, { intValue2: 0, intValue3: 0, intValue: 0, strValue: r.id, intValue4: 0, intValue5: 0, intValue6: 0 }, -1, uuid);
+      ctx.log('HJY SHOP BUY REJECT ' + (p?.name ?? '-') + ' shop=' + r.id + ' why=' + r.code);
+      return;
+    }
+    if (r.cost.length) {
+      const paid = consumeItems(p, r.cost);
+      if (!paid) {
+        ctx.send(1546, { intValue2: 0, intValue3: 0, intValue: 0, strValue: r.id, intValue4: 0, intValue5: 0, intValue6: 0 }, -1, uuid);
+        ctx.log('HJY SHOP BUY REJECT ' + p.name + ' shop=' + r.id + ' why=pay-fail');
+        return;
+      }
+      for (const c of r.cost) pushItemStock(ctx, p, c.tempId);
+    }
+    const items = r.grants.map(([tempId, count]) => ({ tempId, count }));
+    if (items.length) springGrantAwards(ctx, items);
+    const bought = hjyShopCommit(p, r.id, r.n);
+    world.save();
+    ctx.send(1546, { intValue2: 0, intValue3: 0, intValue: r.n, strValue: r.id, intValue4: 0, intValue5: 0, intValue6: 0 }, 0, uuid);
+    if (items.length) ctx.send(32, { items }, 0, 0);
+    ctx.log('HJY SHOP BUY ' + p.name + ' shop=' + r.id + ' n=' + r.n + ' bought=' + bought + ' got=' + (r.grants.map((g) => g[0] + 'x' + g[1]).join(',') || '-'));
   },
   // 1547 奖池/任务面板：同时补推 1554（活动/兑换页签开关），客户端 dealMsg_1554 才把兑换页放开。
   1547: (_d, ctx, uuid) => {

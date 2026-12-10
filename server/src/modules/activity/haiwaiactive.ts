@@ -53,11 +53,28 @@ export function haiWaiEnsure(p: PlayerRecord, now = Date.now()): HaiWaiState {
   return p.haiWaiActive;
 }
 
-/** 领取：把配置 id 记为已领（state/playerState 2=可领、3=已领）。未知 id 返回 false。 */
+/** 解析 ShouTongJingZhu.txt 的 gerenReward 列（如 "10004,10;I0020001,5"）为 [tempId, count][]。 */
+export function haiWaiClaimRewards(idRaw: unknown): [string, number][] {
+  const id = String(idRaw ?? '');
+  const row = shoutongRows().find((r) => r.id === id);
+  if (!row) return [];
+  const raw = String(row.gerenReward ?? '').trim();
+  if (!raw) return [];
+  const out: [string, number][] = [];
+  for (const part of raw.split(';')) {
+    const [tid, cntStr] = part.split(',').map((s) => s.trim());
+    const cnt = Number(cntStr);
+    if (tid && Number.isFinite(cnt) && cnt > 0) out.push([tid, Math.floor(cnt)]);
+  }
+  return out;
+}
+
+/** 领取：把配置 id 记为已领（state/playerState 2=可领、3=已领）。未知 id 或已领返回 false。 */
 export function haiWaiClaim(p: PlayerRecord, idRaw: unknown, now = Date.now()): boolean {
   const id = String(idRaw ?? '');
   if (!shoutongRows().some((r) => r.id === id)) return false;
   const st = haiWaiEnsure(p, now);
+  if (st.claimed![id]) return false;
   st.claimed![id] = 1;
   return true;
 }
