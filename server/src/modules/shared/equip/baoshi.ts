@@ -69,7 +69,17 @@ export function bsDuoRows(): Row[] { return readTable('BaoShiDuoCaiData'); }
 export function bsPartRows(): Row[] { return readTable('BaoShiBuWeiChaCaoData'); }
 export function bsDuoUpRows(): Row[] { return readTable('BaoShiDuoCaiUpData'); }
 export function bsDuoGaiZaoRows(): Row[] { return readTable('BaoShiDuoCaiGaiZaoData'); }
-export function bsGemRow(realId: unknown): Row | null { return bsGemRows().find((r) => strOf(r.realId) === strOf(realId)) ?? null; }
+export function bsGemRow(realIdOrId: unknown): Row | null {
+  const key = strOf(realIdOrId);
+  if (!key) return null;
+  const rows = bsGemRows();
+  return (
+    rows.find((r) => strOf(r.realId) === key) ??
+    rows.find((r) => strOf(r.id) === key && intOf(r.stage) === 1) ??
+    rows.find((r) => strOf(r.id) === key) ??
+    null
+  );
+}
 export function bsSlotRow(slotId: unknown): Row | null { return bsSlotRows().find((r) => strOf(r.slotId) === strOf(slotId)) ?? null; }
 export function bsDuoRow(id: unknown): Row | null { return bsDuoRows().find((r) => strOf(r.id) === strOf(id)) ?? null; }
 export function bsDuoUpRow(id: unknown, lv: number): Row | null { return readTable('BaoShiDuoCaiUpData').find((r) => strOf(r.id) === strOf(id) && intOf(r.stage) === lv) ?? null; }

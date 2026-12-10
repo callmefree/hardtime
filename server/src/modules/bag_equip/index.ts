@@ -183,18 +183,21 @@ let world = null as unknown as BagEquipDeps['world'];
  *  其余（50001 宝石之尘、I0000001/I0000002/I0030108/I0030109 等）按背包 tempId 扣。
  *  不能用 grantFwItem：它对纯数字 id 只认 10002/10004/10201/10202，会把 50001 静默吞掉。 */
 function bsCurrencyOf(p: PlayerRecord, id: string): number {
-  if (id === '10002') return Number(p.money ?? 0);
-  if (id === '10004') return Number(p.gold ?? 0);
+  if (id === '10001' || id === '10002') return Number(p.money ?? 0);
+  if (id === '10003' || id === '10004') return Number(p.gold ?? 0);
   if (/^[0-9]+$/.test(id)) {
-    const w = (p as any).wallets?.[id];
-    if (typeof w === 'number') return w;
+    const num = Number(id);
+    if (num >= 10000 && num < 20000) {
+      const w = (p as any).wallets?.[id];
+      if (typeof w === 'number') return w;
+    }
   }
   return -1;
 }
 
 function bsPushMoney(ctx: Ctx, p: PlayerRecord, id: string, value: number): void {
-  if (id === '10002') pushAttrs(ctx, p.id, [{ key: 10001, value: String(value) }, { key: 10002, value: String(value) }], 0);
-  else if (id === '10004') pushAttrs(ctx, p.id, [{ key: 10003, value: String(value) }, { key: 10004, value: String(value) }], 0);
+  if (id === '10001' || id === '10002') pushAttrs(ctx, p.id, [{ key: 10001, value: String(value) }, { key: 10002, value: String(value) }], 0);
+  else if (id === '10003' || id === '10004') pushAttrs(ctx, p.id, [{ key: 10003, value: String(value) }, { key: 10004, value: String(value) }], 0);
   else pushAttrs(ctx, p.id, [{ key: Number(id), value: String(value) }], 0);
 }
 
@@ -209,15 +212,25 @@ function bsSpend(ctx: Ctx, p: PlayerRecord, costs: Array<{ tempId: string; count
   }
   for (const [id, n] of agg) {
     const cur = bsCurrencyOf(p, id);
-    if (cur >= 0) { if (cur < n) return false; }
-    else if (countItem(p, id) < n) return false;
+    if (cur >= 0) {
+      if (cur < n) {
+        ctx.log('BAOSHI spend-fail src=currency id=' + id + ' need=' + n + ' have=' + cur);
+        return false;
+      }
+    } else {
+      const have = countItem(p, id);
+      if (have < n) {
+        ctx.log('BAOSHI spend-fail src=item id=' + id + ' need=' + n + ' have=' + have);
+        return false;
+      }
+    }
   }
   for (const [id, n] of agg) {
     const cur = bsCurrencyOf(p, id);
     if (cur >= 0) {
       const left = cur - n;
-      if (id === '10002') p.money = left;
-      else if (id === '10004') p.gold = left;
+      if (id === '10001' || id === '10002') p.money = left;
+      else if (id === '10003' || id === '10004') p.gold = left;
       else (p as any).wallets[id] = left;
       bsPushMoney(ctx, p, id, left);
     } else {
@@ -236,8 +249,8 @@ function bsRefund(ctx: Ctx, p: PlayerRecord, refunds: Array<{ tempId: string; co
     const cur = bsCurrencyOf(p, id);
     if (cur >= 0) {
       const left = cur + n;
-      if (id === '10002') p.money = left;
-      else if (id === '10004') p.gold = left;
+      if (id === '10001' || id === '10002') p.money = left;
+      else if (id === '10003' || id === '10004') p.gold = left;
       else (p as any).wallets[id] = left;
       bsPushMoney(ctx, p, id, left);
     } else pushBag0(ctx, id, n);
