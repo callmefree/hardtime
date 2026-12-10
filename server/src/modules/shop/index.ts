@@ -52,7 +52,7 @@ import {
   hcMaxCount,
   hcSpend,
 } from './hecheng.ts';
-import { lcClaimDay, lcClaimSum, lcInfoPayload } from './leichong.ts';
+import { lcClaimDay, lcClaimSum, lcInfoPayload, parseLcAwards } from './leichong.ts';
 import { giftClaim, giftListPayload } from '../shared/shop/libao.ts';
 import {
   mbActivate,
@@ -1070,8 +1070,11 @@ const handlers: Record<number, Handler> = {
     const day = Number(d?.it ?? 0);
     const res = lcClaimDay(p, day);
     if (!res.ok) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const items = parseLcAwards(res.awards);
+    if (items.length > 0) grantSignItems(ctx, p, { items });
     world.save();
     ctx.send(1092, { it: day }, 0, uuid);
+    ctx.send(1091, lcInfoPayload(p), 0, 0);
     ctx.log('LEICHONG CLAIM DAY ' + p.name + ' day=' + day);
   },
   1093: (d, ctx, uuid) => {
@@ -1080,8 +1083,11 @@ const handlers: Record<number, Handler> = {
     const it = Number(d?.it ?? 0);
     const res = lcClaimSum(p, it);
     if (!res.ok) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const items = parseLcAwards(res.awards);
+    if (items.length > 0) grantSignItems(ctx, p, { items });
     world.save();
     ctx.send(1093, { it }, 0, uuid);
+    ctx.send(1091, lcInfoPayload(p), 0, 0);
     ctx.log('LEICHONG CLAIM SUM ' + p.name + ' it=' + it);
   },
   223: (_d, ctx, uuid) => {

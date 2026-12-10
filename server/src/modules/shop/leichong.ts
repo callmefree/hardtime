@@ -4,6 +4,7 @@
 // 配置 LeiChongCfgData.txt(id huodongId day rmb awards describe) + LeiChongData.txt(awardId huodongId awards dayNum describe)。
 // 与 mt.ts 的 MT 累充礼包（1704/1705 用 LeiChongData）状态隔离：这里只用 p.leiChong109。
 import { readFileSync } from 'node:fs';
+import { rcStateOf } from '../shared/recharge/recharge.ts';
 
 const SEP = String.fromCharCode(96);
 const NL = String.fromCharCode(10);
@@ -32,7 +33,7 @@ function intOf(v: unknown, d = 0): number { const n = Number(v); return Number.i
 export const LC_HUODONG = 'leichong1';
 export const LC_DAYS = 5;
 
-export interface LcPlayer { leiChong109?: { claimedDays?: number[]; claimedSum?: number[]; recharge?: number }; }
+export interface LcPlayer { recharge?: unknown; leiChong109?: { claimedDays?: number[]; claimedSum?: number[]; recharge?: number }; }
 
 export function lcCfgRows(huodongId = LC_HUODONG) {
   const t = table('LeiChongCfgData');
@@ -57,12 +58,27 @@ function stateOf(p: LcPlayer) {
   return p.leiChong109;
 }
 
+export function rechargedOf(p: LcPlayer): number {
+  const st = p.leiChong109;
+  return Math.max(rcStateOf(p.recharge).total, st?.recharge ?? 0);
+}
+
+export function parseLcAwards(awards: string): [string, number][] {
+  const items: [string, number][] = [];
+  for (const part of String(awards || '').split(';')) {
+    const [tid, nRaw] = part.split(',').map((s) => s.trim());
+    const n = intOf(nRaw, 0);
+    if (tid && n > 0) items.push([tid, n]);
+  }
+  return items;
+}
+
 /** 1091 LeichongInfoMsg：statusArray 长 5（每日），sumStatusArray 长 2（日箱/累计箱）。 */
 export function lcInfoPayload(p: LcPlayer, now = Date.now()) {
   const st = stateOf(p);
   const cfg = lcCfgRows();
   const sum = lcSumRows();
-  const recharged = st.recharge ?? 0;
+  const recharged = rechargedOf(p);
   const statusArray: number[] = [];
   for (let d = 1; d <= LC_DAYS; d++) {
     const row = cfg.find((r) => r.day === d);
@@ -89,6 +105,7 @@ export function lcClaimDay(p: LcPlayer & { lv?: number }, dayRaw: unknown): LcCl
   const day = intOf(dayRaw, 0);
   const row = lcCfgRows().find((r) => r.day === day);
   if (!row) return { ok: false, awards: '' };
+  if (rechargedOf(p) < row.rmb) return { ok: false, awards: '' };
   const st = stateOf(p);
   if (!st.claimedDays) st.claimedDays = [];
   if (st.claimedDays.includes(day)) return { ok: false, awards: '' };
@@ -101,6 +118,15 @@ export function lcClaimSum(p: LcPlayer, itRaw: unknown): LcClaim {
   const it = intOf(itRaw, 0) === 1 ? 1 : 0;
   const row = lcSumRows().find((r) => intOf(r.dayNum) === (it === 1 ? 5 : 0));
   if (!row) return { ok: false, awards: '' };
+  const recharged = rechargedOf(p);
+  const cfg = lcCfgRows();
+  if (it === 0) {
+    if (recharged <= 0 || (cfg[0] && recharged < cfg[0].rmb)) return { ok: false, awards: '' };
+  } else {
+    if (cfg.length < LC_DAYS || !cfg.slice(0, LC_DAYS).every((r) => recharged >= r.rmb)) {
+      return { ok: false, awards: '' };
+    }
+  }
   const st = stateOf(p);
   if (!st.claimedSum) st.claimedSum = [];
   if (st.claimedSum.includes(it)) return { ok: false, awards: '' };

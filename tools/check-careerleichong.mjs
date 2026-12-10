@@ -32,7 +32,7 @@ if (UNIT) {
   ck('933 无赛季窗口不出倒计时', cf.cfEndNotice().strValue === '');
   ck('lcCfgRows>0', lc.lcCfgRows().length > 0);
   ck('lcSumRows>0', lc.lcSumRows().length > 0);
-  const lp = { leiChong109: {} };
+  const lp = { recharge: { total: 6 }, leiChong109: {} };
   const li = lc.lcInfoPayload(lp, 1000000000000);
   ck('1091 statusArray 长5', li.statusArray.length === 5);
   ck('1091 sumStatusArray 长2', li.sumStatusArray.length === 2);
