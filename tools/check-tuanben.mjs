@@ -122,13 +122,13 @@ if (UNIT) {
   ck('1205 未知道具失败', F.tbDonate(pd, '999', 5).ok === false);
   ck('1205 数量 0 失败', F.tbDonate(pd, '11006', 0).ok === false);
   const d2 = F.tbDonate(pd, '11007', 200);
-  ck('1205 11007 单价 5（200 个 = 1000 点）', d2.ok === true && d2.it2 === 1010);
+  ck('1205 11007 单价 5（200 个 = 1000 点，进 type=2）', d2.ok === true && d2.type === 2 && d2.it2 === 1000);
 
   // ---- 面板 / 战令 / 任务 ----
   const pn = F.tbPanelPayload(pd, 1);
   ck('1206 type=1 有 7 条嘉奖任务', pn.type === 1 && pn.infos.length === 7);
   ck('1206 status ∈ {0,1,2}', pn.infos.every((x) => [0, 1, 2].includes(x.status)));
-  ck('1206 level 跟着捐献值走', pn.level === F.tbLevelOf(1, 1010));
+  ck('1206 level 跟着捐献值走', pn.level === F.tbLevelOf(1, 10));
   ck('1206 endTime 是数字秒', typeof pn.endTime === 'number' && pn.endTime > 1e9);
   const pn2 = F.tbPanelPayload(pd, 2);
   ck('1206 type=2 有 6 条劫境任务', pn2.type === 2 && pn2.infos.length === 6);

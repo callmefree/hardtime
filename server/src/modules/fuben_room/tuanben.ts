@@ -354,9 +354,19 @@ export function tbPanelPayload(p: PlayerRecord | null | undefined, typeRaw: unkn
     };
 }
 
+/** 捐献道具对应的面板类型：1 甲壳之证 (11006) / 2 结晶之证 (11007)。 */
+export function tbDonateType(itemId: string): 1 | 2 {
+    const key = strOf(itemId);
+    const items = tbCostItems();
+    const idx = items.findIndex((x) => x.tempId === key);
+    if (idx === 1 || key === '11007') return 2;
+    return 1;
+}
+
 /** 1205：捐献。count 是本次实际扣掉的道具数（调用方先用 consumeItems 核对过）。 */
 export function tbDonate(p: PlayerRecord | null | undefined, itemId: string, count: number) {
-    const empty = { ok: false, it1: 1, it2: 0 };
+    const type = tbDonateType(itemId);
+    const empty = { ok: false, it1: 1, it2: 0, type };
     if (!p) return empty;
     const value = tbCostValue(strOf(itemId));
     const n = Math.max(0, Math.floor(intOf(count, 0)));
@@ -365,10 +375,11 @@ export function tbDonate(p: PlayerRecord | null | undefined, itemId: string, cou
     st.jindu = st.jindu ?? { '1': 0, '2': 0 };
     st.cost = st.cost ?? {};
     const key = strOf(itemId);
-    st.jindu['1'] = jinduOf(st, 1) + n * value;
+    const typeKey = String(type);
+    st.jindu[typeKey] = jinduOf(st, type) + n * value;
     st.cost[key] = Math.max(0, intOf(st.cost[key], 0)) + n;
-    const level = tbLevelOf(1, jinduOf(st, 1));
-    return { ok: true, it1: level, it2: jinduOf(st, 1) };
+    const level = tbLevelOf(type, jinduOf(st, type));
+    return { ok: true, it1: level, it2: jinduOf(st, type), type };
 }
 
 /** 1208：领战令等级奖励（玩家点的是「当前等级」那一条，服务端一次领完所有可领档）。 */

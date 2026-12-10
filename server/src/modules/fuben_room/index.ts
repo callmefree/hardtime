@@ -190,6 +190,7 @@ import {
 } from './teamfb.ts';
 import {
   tbDonate,
+  tbDonateType,
   tbGiftClaim,
   tbGiftPayload,
   tbOpenPayload,
@@ -1912,20 +1913,40 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     const itemId = String(d?.strValue ?? '');
     if (!p) { ctx.send(1205, { it1: 1, it2: 0 }, -1, uuid); return; }
+    const type = tbDonateType(itemId);
     const want = Math.max(0, Math.floor(Number(d?.intValue ?? 0) || 0));
     const have = countItem(p, itemId);
     const n = Math.min(want || have, have);
     const r = tbDonate(p, itemId, n);
     if (!r.ok) {
-      ctx.send(1205, { it1: tbPanelPayload(p, 1).level, it2: tbPanelPayload(p, 1).jinduValue }, -1, uuid);
-      ctx.log("TB DONATE REJECT " + p.name + " item=" + itemId + " want=" + want + " have=" + have);
+      const panel = tbPanelPayload(p, type);
+      ctx.send(1205, { it1: panel.level, it2: panel.jinduValue }, -1, uuid);
+      ctx.log("TB DONATE REJECT " + p.name + " item=" + itemId + " type=" + type + " want=" + want + " have=" + have);
       return;
     }
-    if (n > 0 && consumeItems(p, [{ tempId: itemId, count: n }])) pushItemStock(ctx, p, itemId);
+    if (n > 0) {
+      const before = (p.items ?? [])
+        .filter((i) => i.tempId === itemId)
+        .map((i) => ({ uuid: i.uuid, tempId: i.tempId, bag: i.bag ?? 0, slot: i.slot ?? 0 }));
+      if (consumeItems(p, [{ tempId: itemId, count: n }])) {
+        pushItemStock(ctx, p, itemId);
+        // consumeItems 会把 count<=0 的格子从 p.items 删掉，pushItemStock 找不到已删格子，需补发 delList
+        const afterIds = new Set((p.items ?? []).filter((i) => i.tempId === itemId).map((i) => i.uuid));
+        const delList = before
+          .filter((b) => !afterIds.has(b.uuid))
+          .map((b) => ({ uuid: b.uuid, tempId: b.tempId, count: 0, bag: b.bag, curr: b.slot, tar: b.slot }));
+        if (delList.length) ctx.send(10, { addList: [], delList, uptList: [], operate: 2 }, 0, 0);
+      }
+    }
+    if (p.accountId && typeof world.listByAccount === 'function') {
+      for (const peer of world.listByAccount(p.accountId)) {
+        if (peer && peer.id !== p.id) peer.tuanben = p.tuanben;
+      }
+    }
     world.save();
     ctx.send(1205, { it1: r.it1, it2: r.it2 }, 0, uuid);
-    ctx.push(1206, tbPanelPayload(p, 1), 0, 0);
-    ctx.log("TB DONATE " + p.name + " item=" + itemId + " n=" + n + " jindu=" + r.it2 + " lv=" + r.it1);
+    ctx.push(1206, tbPanelPayload(p, type), 0, 0);
+    ctx.log("TB DONATE " + p.name + " item=" + itemId + " type=" + type + " n=" + n + " jindu=" + r.it2 + " lv=" + r.it1);
   },
   // 1206 嘉奖 / 劫境面板：{it:1 嘉奖(Jiake) / 2 劫境(JieJing)} -> JuanXianPanel
   // infos[].status 用 RewardState（0 未完成 / 1 可领 / 2 已领），不是 TBSignState。
