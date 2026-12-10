@@ -85,7 +85,7 @@ test('25B behavior :: RW-002(grantDropRows 10002进钱包不进bag0) & RW-003(ta
 
   const port = 9352;
   const proc = spawn(process.execPath, ['server/src/index.ts'], {
-    env: { ...process.env, PORT: String(port), WORLD_FILE: worldFile },
+    env: { ...process.env, PORT: String(port), WORLD_FILE: worldFile, TRAFFIC_LOG: path.join(tmpDir, 'test-traffic.jsonl') },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
