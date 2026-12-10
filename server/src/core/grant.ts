@@ -10,9 +10,11 @@
 // 记 GRANT DROP 日志（不再偷偷折成银币，避免「钱多了但东西没有」这种既丢奖励又污染经济的行为）。
 import { getItem } from './items.ts';
 
-/** 钱包/经验类：只认这 7 个 id（10010 经验、10001/10002 金币与绑金、10003/10004 钻石与绑钻、
- *  11002 公会贡献、10201/10202 帕拉里特）。数值来源 ItemData mainType=1「虚拟道具」的货币行。 */
-export type GrantKind = 'exp' | 'money' | 'gold' | 'contrib' | 'wallet' | 'item' | 'drop';
+/** 钱包/经验/声望类显式白名单。
+ *  10010 经验、10001/10002 金币与绑金、10003/10004 钻石与绑钻、10023 幻化币、
+ *  10011..10057 声望（ItemData mainType=2 B_ShengWang, isinBag=0）、
+ *  11002 公会贡献、10201/10202 帕拉里特。 */
+export type GrantKind = 'exp' | 'money' | 'gold' | 'huan' | 'rep' | 'contrib' | 'wallet' | 'item' | 'drop';
 
 const KIND: Readonly<Record<string, GrantKind>> = {
   '10010': 'exp',
@@ -20,8 +22,21 @@ const KIND: Readonly<Record<string, GrantKind>> = {
   '10002': 'money',
   '10003': 'gold',
   '10004': 'gold',
+  '10023': 'huan', // 幻化币 → p.huanCoin + S2C_15(10023)
+  '10011': 'rep', // 金砂乡声望（及以下 11 个 ShengWangData 声望类型）
+  '10012': 'rep',
+  '10013': 'rep',
+  '10014': 'rep',
+  '10015': 'rep',
+  '10018': 'rep',
+  '10019': 'rep',
+  '10020': 'rep',
+  '10054': 'rep',
+  '10055': 'rep',
+  '10056': 'rep',
+  '10057': 'rep',
   '11002': 'contrib', // 公会贡献 → members[].gongXian（net_guild_gongxian=20001 回读）
-  '10201': 'wallet', // 帕拉里特（无独立钱包字段，落 p.wallets + S2C_11）
+  '10201': 'wallet', // 帕拉里特（无独立钱包字段，落 p.wallets + S2C_15）
   '10202': 'wallet', // 帕拉里特·绑定
 };
 

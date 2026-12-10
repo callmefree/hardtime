@@ -33,6 +33,7 @@
 //    才真正求值；缺失时 757 仍然回完整结构（status 恒 1，保证客户端不炸），needsState=true，
 //    756 一律 code=-1 —— 由 handler 打日志说明"充值流水未接"。
 import { readFileSync } from 'node:fs';
+import { grantKindOf, type GrantKind } from '../../../core/grant.ts';
 
 const SEP = String.fromCharCode(96);
 const NL = String.fromCharCode(10);
@@ -86,17 +87,11 @@ export function sfAwardsOf(raw: string): SfAward[] {
   return out;
 }
 
-/** 数字奖励 id 的落账口径（与 server/src/index.ts:11789-11795、:7919 完全一致）。 */
-export type SfGrantKind = 'item' | 'money' | 'gold' | 'huan' | 'exp' | 'skip';
+/** batch25b RW-004：统一复用 core/grant.ts grantKindOf，10011 走 rep（声望），不再误折银币或丢弃 11006/11007/10063 等道具。 */
+export type SfGrantKind = Exclude<GrantKind, 'drop'> | 'skip';
 export function sfGrantKind(tempId: string): SfGrantKind {
-  const id = String(tempId ?? '').trim();
-  if (!id) return 'skip';
-  if (id === '10010') return 'exp';
-  if (id === '10001' || id === '10002' || id === '10011') return 'money';
-  if (id === '10003' || id === '10004') return 'gold';
-  if (id === '10023') return 'huan';
-  if (id.startsWith('I') || id.startsWith('E') || id.startsWith('SC')) return 'item';
-  return 'skip';
+  const k = grantKindOf(tempId);
+  return k === 'drop' ? 'skip' : k;
 }
 
 /* ==================== 背包（bag=0）道具账 ==================== */

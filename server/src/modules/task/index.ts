@@ -14,6 +14,7 @@ import { strenBonus } from '../shared/equip/strengthen.ts';
 import { wvItemsResp } from '../shared/combat/worldview.ts';
 import { taskEnvOf } from '../shared/task/taskenv.ts';
 import type { ServerDeps } from '../../core/deps.ts';
+import { grantKindOf } from '../../core/grant.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { adFinished } from '../shared/activity/actplay.ts';
 import { adClaim } from '../shared/activity/adlw.ts';
@@ -131,12 +132,7 @@ function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
         tempId = arr[(p.vocation || 1) - 1] ?? arr[0];
       }
       const count = Number(cols[1] || 1) || 1;
-      if (tempId.startsWith('I')) {
-        // 第 189 轮：统一走 pushBag0 入包（它会推 S2C_10 增量 + S2C_33 获得提示）。
-        // 原先这里手工改档不推帧，客户端要等下一次背包刷新才看得到任务奖励。
-        pushBag0(ctx, tempId, count);
-        granted.push({ tempId, count });
-      } else if (isEquipId(tempId)) {
+      if (isEquipId(tempId)) {
         // 装备进「装备包」（维度 4），带 mainAttr/specificAttr/appAttr 让客户端能算属性。
         // r358 Batch 15C：random=1 的装备（全部新兵/任务装，EquipData.mainAttr 为空）以前只发空 mainAttr，
         //   isRandomAttr 却是 1 ⇒ 客户端显示「随机装备」但没有任何词条、穿上也不涨属性；
@@ -168,14 +164,32 @@ function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
         }, 0, 0);
         granted.push({ tempId, count });
         ctx.log(`GRANT EQUIP ${tempId} ${info?.name ?? '?'} -> bag4#${slot} random=${rolled ? (rolled.random.mainAttr.length + rolled.random.specificAttr.length + rolled.random.appAttr.length) + ' attrs lv' + rolled.itemLv : 'no'}`);
-      } else if (tempId === '10010') {
-        rewardExp += count; // 经验：函数结尾统一 applyExp
-      } else if (tempId === '10011' || tempId === '10002') {
-        p.money += scaleGoldMoney(count);
-        walletDirty = true;
-      } else if (tempId === '10003' || tempId === '10004') {
-        p.gold += scaleGold(count);
-        walletDirty = true;
+      } else {
+        switch (grantKindOf(tempId)) {
+          case 'exp':
+            rewardExp += count; // 经验：函数结尾统一 applyExp
+            break;
+          case 'money':
+            p.money += scaleGoldMoney(count);
+            walletDirty = true;
+            break;
+          case 'gold':
+            p.gold += scaleGold(count);
+            walletDirty = true;
+            break;
+          case 'huan':
+          case 'rep':
+          case 'contrib':
+          case 'wallet':
+            grantFwItem(ctx, tempId, count);
+            break;
+          case 'item':
+            if (grantFwItem(ctx, tempId, count)) granted.push({ tempId, count });
+            break;
+          default:
+            ctx.log('GRANT DROP ' + (p.name ?? '-') + ' item=' + tempId + ' n=' + count);
+            break;
+        }
       }
     } else if (kind === 'gold') {
       p.gold += scaleGold(Number(cols[0] || 0));

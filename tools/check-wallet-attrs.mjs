@@ -290,7 +290,9 @@ if (signItems) {
 
 const dropRows = needFunction('grantDropRows');
 if (dropRows) {
-  ck('静态：grantDropRows 认 10004 且归 gold', /tempId === '10003' \|\| tempId === '10004'/.test(dropRows.src));
+  ck('静态：grantDropRows 认 10004 且归 gold',
+    /tempId === '10003' \|\| tempId === '10004'/.test(dropRows.src)
+    || (dropRows.src.includes('grantKindOf(tempId)') && /case 'gold':/.test(dropRows.src)));
   ck('静态：grantDropRows 改完钱袋会推送', dropRows.src.includes('pushWalletAll(ctx, p)'));
 }
 

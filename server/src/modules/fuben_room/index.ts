@@ -9,6 +9,7 @@
 import { type Ctx, type Handler } from '../../core/types.ts';
 import { readFileSync } from 'node:fs';
 import type { ServerDeps } from '../../core/deps.ts';
+import { grantKindOf } from '../../core/grant.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { a7FubenEndTimePayload, a7GuildLongPopPayload, a7MotaKickPayload } from '../shared/activity/actpush7.ts';
 import { b4MotaLuanRuAmount } from '../shared/misc/b4misc.ts';
@@ -317,13 +318,32 @@ function grantDropRows(ctx: Ctx, rows: Array<{ tempId: string; count: number }>)
   if (!p) return;
   let touched = false;
   for (const row of rows) {
-    const tempId = String(row.tempId ?? '');
+    const tempId = String(row.tempId ?? '').trim();
     const count = Math.max(1, Math.floor(Number(row.count) || 0));
     if (!tempId) continue;
-    if (addItemToBag(ctx, tempId, count)) continue;
-    if (tempId === '10010') applyExp(p, count); // 21B：经验必须过 maxLvOf 闸门（原为直改 p.exp，绕过上限）
-    else if (tempId === '10011' || tempId === '10002') { p.money += scaleGoldMoney(count); touched = true; }
-    else if (tempId === '10003' || tempId === '10004') { p.gold += scaleGold(count); touched = true; }
+    switch (grantKindOf(tempId)) {
+      case 'exp':
+        applyExp(p, count); // 21B：经验必须过 maxLvOf 闸门
+        break;
+      case 'money':
+        p.money += scaleGoldMoney(count);
+        touched = true;
+        break;
+      case 'gold':
+        p.gold += scaleGold(count);
+        touched = true;
+        break;
+      case 'huan':
+      case 'rep':
+      case 'contrib':
+      case 'wallet':
+      case 'item':
+        grantFwItem(ctx, tempId, count);
+        break;
+      default:
+        ctx.log('GRANT DROP ' + (p.name ?? '-') + ' item=' + tempId + ' n=' + count);
+        break;
+    }
   }
   // 第 228 轮：原实现改完钱袋不推送（调用方 324/325/339 只回 ack），首杀/亲交领到 `10002,100` 时 HUD 不动。
   if (touched) pushWalletAll(ctx, p);

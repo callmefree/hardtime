@@ -46,7 +46,7 @@ import { upgradeRow } from './modules/blacksmith/upgrade.ts';
 import { allShop, getShop, purseOf, isVirtualItem, allSwShop, getSwShop, allSmShop, getSmShop } from './modules/shared/shop/shop.ts';
 import { getMap, getTransfer, isDungeonMap } from './core/maps.ts';
 import { parseC2S, buildS2C } from './core/frame.ts';
-import { applyExp, attrsOf, expGain, fullParamAttrsOf, maxExpOf, statsOf } from './core/progress.ts';
+import { applyExp, applyLevelCaps, attrsOf, expGain, fullParamAttrsOf, maxExpOf, statsOf } from './core/progress.ts';
 import { mpRegenStep } from './core/mpregen.ts';
 import { viewPlayerOf, zhanliOf, skillListOf, equipListOf, equipUseBags } from './core/playerview.ts';
 import { pushPlayerStyle } from './core/playerstyle.ts';
@@ -958,10 +958,11 @@ function springGrantAwards(ctx: Ctx, list: Array<{ tempId: string; count: number
   let gold = false;
   let huan = false;
   let exp = false;
+  const attrs: Array<{ key: number; value: string }> = [];
   for (const a of list) {
     const n = Math.max(0, Math.floor(Number(a.count) || 0));
     if (n <= 0) continue;
-    const k = sfGrantKind(a.tempId);
+    const k = grantKindOf(a.tempId);
     if (k === 'exp') {
       applyExp(p, n); // 21B：经验过上限闸门
       exp = true;
@@ -974,14 +975,19 @@ function springGrantAwards(ctx: Ctx, list: Array<{ tempId: string; count: number
     } else if (k === 'huan') {
       p.huanCoin = (p.huanCoin ?? 0) + n;
       huan = true;
+    } else if (k === 'rep') {
+      const r = swAdd(p, Number(a.tempId), n);
+      if (r.ok) attrs.push({ key: Number(a.tempId), value: String(r.points) });
+      else continue;
+    } else if (k === 'contrib' || k === 'wallet') {
+      if (!grantFwItem(ctx, a.tempId, n)) continue;
     } else if (k === 'item') {
-      pushBag0(ctx, a.tempId, n);
+      if (!addItemToBag(ctx, a.tempId, n)) continue;
     } else {
       continue;
     }
     got.push(a.tempId + 'x' + n);
   }
-  const attrs: Array<{ key: number; value: string }> = [];
   if (money) attrs.push({ key: 10001, value: String(p.money) }, { key: 10002, value: String(p.money) });
   if (gold) attrs.push({ key: 10003, value: String(p.gold) }, { key: 10004, value: String(p.gold) });
   if (huan) attrs.push({ key: 10023, value: String(p.huanCoin ?? 0) });
@@ -1162,9 +1168,11 @@ function grantSignItems(ctx: Ctx, p: PlayerRecord, row: { items: [string, number
         p.money += scaleGoldMoney(cnt);
         touched = true;
         break;
+      case 'huan':
+      case 'rep':
       case 'contrib':
       case 'wallet':
-        // 公会贡献 / 帕拉里特：无独立钱包字段，沿用团本 grantFwItem 口径（gongXian / p.wallets + S2C_11）
+        // 幻化币 / 声望 / 公会贡献 / 帕拉里特：统一委托 grantFwItem 落账并推送
         grantFwItem(ctx, tid, cnt);
         break;
       case 'item':
@@ -1264,41 +1272,55 @@ function pushBag0(ctx: Ctx, tempId: string, count: number): void {
 function grantFwItem(ctx: Ctx, tempId: string, count: number): boolean {
   const p = ctx.player;
   if (!p) return false;
-  const id = String(tempId ?? '');
+  const id = String(tempId ?? '').trim();
   const n = Math.max(0, Math.floor(Number(count) || 0));
   if (!id || n <= 0) return false;
-  if (id === '10002') {
-    p.money += scaleGoldMoney(n);
-    pushMoneyAll(ctx, p, 0);
-    return true;
+  switch (grantKindOf(id)) {
+    case 'exp': {
+      const r = applyExp(p, n);
+      if (r.leveled) applyLevelCaps(ctx, p, r);
+      pushAttrs(ctx, p.id, attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }));
+      return true;
+    }
+    case 'money':
+      p.money += scaleGoldMoney(n);
+      pushMoneyAll(ctx, p, 0);
+      return true;
+    case 'gold':
+      p.gold += scaleGold(n);
+      pushGoldAll(ctx, p, 0);
+      return true;
+    case 'huan':
+      p.huanCoin = (p.huanCoin ?? 0) + n;
+      pushAttrs(ctx, p.id, [{ key: 10023, value: String(p.huanCoin) }], 0);
+      return true;
+    case 'rep': {
+      const r = swAdd(p, Number(id), n);
+      if (!r.ok) return false;
+      pushAttrs(ctx, p.id, [{ key: Number(id), value: String(r.points) }], 0);
+      return true;
+    }
+    case 'contrib': {
+      const me = p.guild?.members?.find((m) => m.id === p.id);
+      if (!me) return false;
+      me.gongXian = (me.gongXian ?? 0) + n;
+      me.tatalContributor += n;
+      pushAttrs(ctx, p.id, [{ key: 20001, value: String(me.gongXian) }], 0);
+      return true;
+    }
+    case 'wallet': {
+      const key = Number(id);
+      p.wallets = p.wallets ?? {};
+      p.wallets[id] = (p.wallets[id] ?? 0) + n;
+      pushAttrs(ctx, p.id, [{ key, value: String(p.wallets[id]) }], 0);
+      return true;
+    }
+    case 'item':
+      return addItemToBag(ctx, id, n);
+    default:
+      ctx.log('GRANT DROP ' + (p.name ?? '-') + ' item=' + id + ' n=' + n);
+      return false;
   }
-  if (id === '10004') {
-    p.gold += scaleGold(n);
-    pushGoldAll(ctx, p, 0);
-    return true;
-  }
-  // 第 196 轮：10201/10202 是无独立钱包字段的数字代币（tuoguanex.ts 口径），
-  // 之前落到下面被当非法 id 丢弃；战前签到奖励含 10202,30，必须进 p.wallets 并由 S2C_11 回读。
-  if (id === '10201' || id === '10202') {
-    const key = Number(id);
-    p.wallets = p.wallets ?? {};
-    p.wallets[id] = (p.wallets[id] ?? 0) + n;
-    pushAttrs(ctx, p.id, [{ key, value: String(p.wallets[id]) }], 0);
-    return true;
-  }
-  // 第 257 轮：11002 = ItemData「公会贡献」（虚拟道具 B_GuildGongXian）。GuildBossData.awards 首位
-  //   就是 11002,500，之前落到下面的纯数字分支被静默丢弃（奖励少一半且没有任何日志）。
-  //   口径与 239 捐献一致：进 members[].gongXian，并由 net_guild_gongxian=20001 回读。
-  if (id === '11002') {
-    const me = p.guild?.members?.find((m) => m.id === p.id);
-    if (!me) return false;
-    me.gongXian = (me.gongXian ?? 0) + n;
-    me.tatalContributor += n;
-    pushAttrs(ctx, p.id, [{ key: 20001, value: String(me.gongXian) }], 0);
-    return true;
-  }
-  if (/^[0-9]+$/.test(id)) return false;
-  return addItemToBag(ctx, id, n);
 }
 
 /** 第208轮：入包成功后累加半周年 F_GetItem 台账，并把新可领任务单行推给客户端。 */
@@ -1315,7 +1337,7 @@ function addItemToBag(ctx: Ctx, tempId: string, count: number): boolean {
 function addItemToBag0(ctx: Ctx, tempId: string, count: number): boolean {
   const p = ctx.player;
   if (!p) return false;
-  if (tempId.startsWith('I')) {
+  if (tempId.startsWith('I') || tempId.startsWith('SC')) {
     pushBag0(ctx, tempId, count);
     return true;
   }

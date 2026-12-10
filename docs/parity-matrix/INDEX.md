@@ -24,7 +24,7 @@
 
 | 模块 | 优先级 | C2S | S2C | 客户端引用覆盖 (≤100%) | 服务端独有号 | 疑似只回话 | 表字段未消费 | 值级未处理 | 冻结项 (FROZEN) | 状态 | 映射服务端文件（含 shared/core/index.ts） |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
-| 发奖/领取/购买 | P1 (优先1) | 213 | 226 | 223/226 (99%) | 1 | 54 | 199 | 13 | 0 | NOT_STARTED | `index.ts`, `modules/activity/index.ts`, `modules/activity/wyweve.ts`, `modules/bag_equip/index.ts`, `modules/blacksmith/index.ts` 等16文件 |
+| 发奖/领取/购买 | P1 (优先1) | 213 | 226 | 223/226 (99%) | 1 | 54 | 199 | 13 | 0 | IN_PROGRESS (batch25a: RW-012; batch25b: RW-001..004) | `index.ts`, `modules/activity/index.ts`, `modules/activity/wyweve.ts`, `modules/bag_equip/index.ts`, `modules/blacksmith/index.ts` 等16文件 |
 | 天赋与战斗效果 | P2 (优先2) | 132 | 136 | 136/139 (98%) | 1 | 15 | 138 | 91 | 0 | NOT_STARTED | `index.ts`, `modules/activity/index.ts`, `modules/activity/wyweve.ts`, `modules/auth/index.ts`, `modules/bag_equip/index.ts` 等14文件 |
 | 背包/装备/宝石/铁匠铺 | P3 (优先3) | 133 | 124 | 128/134 (96%) | 0 | 8 | 118 | 12 | 4 (魔盒1291, 魔盒1292, 魔盒1303…) | NOT_STARTED | `index.ts`, `modules/activity/index.ts`, `modules/auth/index.ts`, `modules/bag_equip/index.ts`, `modules/blacksmith/index.ts` 等16文件 |
 | 活动与运营 | P4 (优先4) | 201 | 236 | 230/233 (99%) | 4 | 53 | 73 | 14 | 1 (年兽751) | NOT_STARTED | `index.ts`, `modules/activity/index.ts`, `modules/activity/wywecombat.ts`, `modules/activity/wyweve.ts`, `modules/auth/index.ts` 等15文件 |
