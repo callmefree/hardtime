@@ -29,6 +29,7 @@ export interface SqPlayer {
   shenqi?: Record<string, SqState>;
   shenqiCore?: Record<string, number>;
   shenqiTalent?: Record<string, number>;
+  shenqiExtraTalentPoint?: number;
   shenqiPifu?: Record<string, string>;
   /** 第 183 轮：器灵穿戴槽（slot -> core uuid），不移动背包道具。 */
   shenqiCoreEquip?: Record<string, string>;
@@ -64,8 +65,10 @@ function loadTable(name: string): Record<string, string>[] {
 let _pifus: Record<string, string>[] | null = null;
 let _upRows: Record<string, string>[] | null = null;
 let _talents: Record<string, string>[] | null = null;
+let _sqData: Record<string, string>[] | null = null;
+let _sqConsts: Map<string, string> | null = null;
 function pifus(): Record<string, string>[] {
-  if (!_pifus) _pifus = loadTable('PiFuData');
+  if (!_pifus) _pifus = loadTable('ShenqiPiFuData');
   return _pifus;
 }
 function upRows(): Record<string, string>[] {
@@ -73,8 +76,18 @@ function upRows(): Record<string, string>[] {
   return _upRows;
 }
 function talents(): Record<string, string>[] {
-  if (!_talents) _talents = loadTable('shengZhuSkillData');
+  if (!_talents) _talents = loadTable('ShenqiTalentData');
   return _talents;
+}
+function sqDataRows(): Record<string, string>[] {
+  if (!_sqData) _sqData = loadTable('ShenqiData');
+  return _sqData;
+}
+function sqConst(key: string, fallback = ''): string {
+  if (!_sqConsts) {
+    _sqConsts = new Map(loadTable('ShenqiConstantData').map((r) => [String(r.key ?? '').trim(), String(r.value ?? '').trim()]));
+  }
+  return _sqConsts.get(key) ?? fallback;
 }
 
 /** 客户端 ShenqiTypeData 的真实主键集合（10001..10020）；2071/2083/2085 的 id 必须落在这里。 */
@@ -126,15 +139,42 @@ export function sqTypeKey(p: SqPlayer, idRaw?: unknown): string {
 
 /** 老存档把神契状态记在 hl_00N 键下；出口搬进 realId 键后删掉 legacy 键（随 World.save 写回）。
  *  返回搬迁条数，供登录日志打印；冲突时保留已有 realId 状态。 */
+function defaultPifuIdFor(type: string): string {
+  const rows = pifus().filter((r) => String(r.type ?? '').trim() === type);
+  const def = rows.find((r) => String(r.unlock ?? '').trim() === '0') ?? rows[0];
+  return def?.id ?? 'SQPI11001';
+}
+
 export function sqMigrateState(p: SqPlayer): number {
-  const st = p.shenqi;
-  if (!st) return 0;
   let n = 0;
-  for (const k of Object.keys(st)) {
-    if (!k.startsWith('hl_')) continue;
-    const target = sqTypeKey(p, k);
-    if (!st[target]) { st[target] = st[k]; n += 1; }
-    delete st[k];
+  const st = p.shenqi;
+  if (st) {
+    for (const k of Object.keys(st)) {
+      if (!k.startsWith('hl_')) continue;
+      const target = sqTypeKey(p, k);
+      if (!st[target]) { st[target] = st[k]; n += 1; }
+      delete st[k];
+    }
+  }
+  const pf = p.shenqiPifu;
+  if (pf) {
+    const allReal = new Set(sqRealIds());
+    for (const k of Object.keys(pf)) {
+      if (k.startsWith('hl_')) {
+        const target = sqTypeKey(p, k);
+        const val = String(pf[k] ?? '').trim();
+        const valid = pifus().some((r) => String(r.type ?? '').trim() === target && r.id === val);
+        if (!pf[target]) { pf[target] = valid ? val : defaultPifuIdFor(target); n += 1; }
+        delete pf[k];
+      } else if (k.startsWith('PFID')) {
+        delete pf[k];
+        n += 1;
+      } else if (allReal.has(k)) {
+        const val = String(pf[k] ?? '').trim();
+        const valid = pifus().some((r) => String(r.type ?? '').trim() === k && r.id === val);
+        if (!valid) { pf[k] = defaultPifuIdFor(k); n += 1; }
+      }
+    }
   }
   return n;
 }
@@ -147,21 +187,19 @@ function stateOf(p: SqPlayer, id: string): SqState {
 function pifuRows(p: SqPlayer, type: string): { id: string; status: number; enable: number }[] {
   const owned = p.shenqiPifu ?? {};
   const chosen = owned[type];
-  const rows = pifus().filter((r) => String(r.type ?? '') === String(typeToPifuType(type)));
+  const rows = pifus().filter((r) => String(r.type ?? '').trim() === type);
   const list = rows.length ? rows : pifus().slice(0, 1);
-  const out = list.map((r, i) => ({
-    id: r.id,
-    status: r.unlock === '1' || owned[r.id] ? 1 : 0,
-    enable: chosen ? (chosen === r.id ? 1 : 0) : (i === 0 ? 1 : 0),
-  }));
-  if (!out.length) out.push({ id: 'PFID0001', status: 1, enable: 1 });
+  const out = list.map((r) => {
+    const isDefault = String(r.unlock ?? '').trim() === '0';
+    return {
+      id: r.id,
+      status: isDefault || owned[r.id] === '1' ? 1 : 0,
+      enable: chosen ? (chosen === r.id ? 1 : 0) : (isDefault ? 1 : 0),
+    };
+  });
+  if (!out.length) out.push({ id: 'SQPI11001', status: 1, enable: 1 });
   if (!out.some((r) => r.enable)) out[0].enable = 1;
   return out;
-}
-function typeToPifuType(type: string): number {
-  // PiFuData.type 实测只有 0/1 两组，按 realId 序轮转映射（本地映射口径·非官方）。
-  const idx = sqRealIds().indexOf(type);
-  return idx < 0 ? 0 : idx % 2;
 }
 function slotRows(st: SqState): { slotIndex: number; unlock: number; coreId: string; templateId: string }[] {
   const n = 3;
@@ -176,37 +214,21 @@ function slotRows(st: SqState): { slotIndex: number; unlock: number; coreId: str
   }
   return out;
 }
+function talentLv1Rows(type: string): Record<string, string>[] {
+  return talents().filter((r) => String(r.type ?? '').trim() === type && Number(r.lv ?? 0) === 1);
+}
 function talentRows(p: SqPlayer, type: string) {
   const lvMap = p.shenqiTalent ?? {};
-  const tid = typeToTalentPrefix(type);
-  const roots = talents().filter((r) => Number(r.tid ?? 0) === tid);
-  const rows = (roots.length ? roots : talents().slice(0, 3)).slice(0, 8).map((r, i) => ({
-    id: String(r.id ?? 12001001 + i),
-    lv: lvMap[String(r.id ?? i)] ?? 0,
-    exp: 0,
-    itemId: String(r.itemid ?? ''),
-  }));
-  return rows.length ? rows : [{ id: '12001001', lv: 0, exp: 0, itemId: '' }];
-}
-/** 天赋根 tid 集合（shengZhuSkillData.tid 实测 12001..12016/12019）；realId 序轮转取一个，
- *  保证每个 realId 都有非空 talent 行（本地映射口径·非官方）。 */
-let _tids: number[] | null = null;
-function talentTids(): number[] {
-  if (!_tids) {
-    const set = new Set<number>();
-    for (const r of talents()) {
-      const t = Number(r.tid ?? 0);
-      if (Number.isFinite(t) && t > 0) set.add(t);
-    }
-    _tids = [...set].sort((a, b) => a - b);
-    if (!_tids.length) _tids = [12001];
-  }
-  return _tids;
-}
-function typeToTalentPrefix(type: string): number {
-  const idx = sqRealIds().indexOf(type);
-  const tids = talentTids();
-  return tids[(idx < 0 ? 0 : idx) % tids.length];
+  const roots = talentLv1Rows(type);
+  return roots.map((r) => {
+    const id = String(r.id ?? '').trim();
+    return {
+      id,
+      lv: Number(lvMap[id] ?? 0) || 0,
+      exp: 0,
+      itemId: '',
+    };
+  });
 }
 
 /** 2071/2072 响应：本职业在客户端 ShenqiTypeData 里的 realId 行（每职业 2 行）。
@@ -234,7 +256,7 @@ export function sqInfoPayload(p: SqPlayer) {
     const st = stateOf(p, id);
     info.push({ id, status: st.status, level: st.level, starLv: st.starLv,
       gongMingLv: st.gongMingLv, gongMingVal: st.gongMingVal, talents: talentRows(p, id), slots: slotRows(st),
-      enable: st.enable, pifuInfo: [{ id: 'PFID0001', status: 1, enable: 1 }] });
+      enable: st.enable, pifuInfo: pifuRows(p, id) });
   }
   return { info };
 }
@@ -257,22 +279,133 @@ export function sqOperate(p: SqPlayer, idRaw: unknown, opRaw: unknown): SqOpResu
   return { ok: true, payload: sqInfoPayload(p) };
 }
 
-/** 2077 重置天赋：回显 type（str）。 */
-export function sqTalentReset(p: SqPlayer, typeRaw: unknown): { str: string } {
-  const t = sqTypeKey(p, typeRaw);
-  const map = p.shenqiTalent ?? (p.shenqiTalent = {});
-  // 天赋等级记在 talent id（如 12001001）下，按该 realId 轮到的 tid 前缀清空。
-  const tid = String(typeToTalentPrefix(t));
-  for (const k of Object.keys(map)) if (k.startsWith(tid)) delete map[k];
-  return { str: t };
+export function sqTalentSpentPoints(p: SqPlayer, type: string): number {
+  const map = p.shenqiTalent ?? {};
+  let spent = 0;
+  for (const r of talentLv1Rows(type)) {
+    const id = String(r.id ?? '').trim();
+    spent += Math.max(0, Number(map[id] ?? 0) || 0);
+  }
+  return spent;
 }
+
+export function sqTalentAvailablePoints(p: SqPlayer, type: string): number {
+  const st = p.shenqi?.[type];
+  if (!st || !st.status) return 0;
+  let pts = Number(p.shenqiExtraTalentPoint ?? 0) || 0;
+  const lv = Number(st.level ?? 0) || 0;
+  for (const r of sqDataRows()) {
+    if (String(r.type ?? '').trim() !== type) continue;
+    const rowLv = Number(r.lv ?? 0);
+    const tp = Number(r.talentPoint ?? 0) || 0;
+    if (tp > 0 && rowLv < lv) pts += tp;
+  }
+  const owned = p.shenqiPifu ?? {};
+  for (const r of pifus()) {
+    if (String(r.type ?? '').trim() !== type) continue;
+    const tp = Number(r.talentPoint ?? 0) || 0;
+    if (tp > 0 && owned[r.id] === '1') pts += tp;
+  }
+  return pts;
+}
+
+export function sqResetTalentCost(): { costType: string; costAmount: number } {
+  const raw = sqConst('resetTalentCost', '10004,100');
+  const [costTypeRaw, amtRaw] = raw.split(',');
+  return {
+    costType: String(costTypeRaw ?? '10004').trim() || '10004',
+    costAmount: Math.max(0, Math.trunc(Number(amtRaw ?? 100) || 100)),
+  };
+}
+
+export interface SqResetResult {
+  ok: boolean;
+  reason?: string;
+  costType: string;
+  costAmount: number;
+  payload: { str: string };
+  commit: () => void;
+}
+
+/** 2077 重置天赋：校验已投入点数 > 0 与重置费(ShenqiConstantData.resetTalentCost)。 */
+export function sqTalentResetCheck(p: SqPlayer, typeRaw: unknown): SqResetResult {
+  const t = sqTypeKey(p, typeRaw);
+  const { costType, costAmount } = sqResetTalentCost();
+  const spent = sqTalentSpentPoints(p, t);
+  if (spent <= 0) {
+    return { ok: false, reason: 'no_spent_points', costType, costAmount, payload: { str: t }, commit: () => {} };
+  }
+  return {
+    ok: true,
+    costType,
+    costAmount,
+    payload: { str: t },
+    commit: () => {
+      const map = p.shenqiTalent ?? (p.shenqiTalent = {});
+      for (const r of talentLv1Rows(t)) {
+        const id = String(r.id ?? '').trim();
+        if (id) delete map[id];
+      }
+    },
+  };
+}
+
+export function sqTalentReset(p: SqPlayer, typeRaw: unknown): { str: string } {
+  const r = sqTalentResetCheck(p, typeRaw);
+  if (r.ok) r.commit();
+  return r.payload;
+}
+
+export interface SqUpgradeResult {
+  ok: boolean;
+  reason?: string;
+  payload: { strValue: string; strValue2: string };
+}
+
+/** 2078 升级天赋：校验激活、节点归属、上限、ignore、needLv、needPoint、前置天赋与可用点数。 */
+export function sqTalentUpgradeCheck(p: SqPlayer, typeRaw: unknown, talentRaw: unknown): SqUpgradeResult {
+  const t = sqTypeKey(p, typeRaw);
+  const tid = String(talentRaw ?? '').trim();
+  const fail = (reason: string): SqUpgradeResult => ({ ok: false, reason, payload: { strValue: t, strValue2: tid } });
+  const st = p.shenqi?.[t];
+  if (!st || !st.status) return fail('shenqi_locked');
+  const lv1 = talentLv1Rows(t).find((r) => String(r.id ?? '').trim() === tid);
+  if (!lv1) return fail('unknown_talent');
+  if (String(lv1.ignore ?? '').trim() === '1') return fail('ignored');
+  const map = p.shenqiTalent ?? (p.shenqiTalent = {});
+  const curLv = Math.max(0, Number(map[tid] ?? 0) || 0);
+  const maxLv = Math.max(1, Number(lv1.maxLv ?? 5) || 5);
+  if (curLv >= maxLv) return fail('max_lv');
+  const nextRow = talents().find(
+    (r) => String(r.type ?? '').trim() === t && String(r.id ?? '').trim() === tid && Number(r.lv ?? 0) === curLv + 1,
+  ) ?? lv1;
+  const needLv = Math.max(0, Number(nextRow.needLv ?? 0) || 0);
+  if ((Number(st.level ?? 0) || 0) < needLv) return fail('need_lv');
+  const spent = sqTalentSpentPoints(p, t);
+  const needPoint = Math.max(0, Number(nextRow.needPoint ?? 0) || 0);
+  if (spent < needPoint) return fail('need_point');
+  const preRaw = String(nextRow.precondition ?? '').trim();
+  if (preRaw) {
+    const conds = preRaw.split(';').map((seg) => {
+      const [pid, req] = seg.split(',');
+      return { pid: String(pid ?? '').trim(), req: Math.max(1, Number(req ?? 1) || 1) };
+    }).filter((x) => x.pid);
+    if (conds.length > 0) {
+      const allRequired = String(nextRow.preCondType ?? '').trim() === '1';
+      const met = (c: { pid: string; req: number }) => (Number(map[c.pid] ?? 0) || 0) >= c.req;
+      if (allRequired ? !conds.every(met) : !conds.some(met)) return fail('precondition');
+    }
+  }
+  const cost = Math.max(1, Number(nextRow.cost ?? 1) || 1);
+  const avail = sqTalentAvailablePoints(p, t);
+  if (avail - spent < cost) return fail('insufficient_points');
+  map[tid] = curLv + 1;
+  return { ok: true, payload: { strValue: t, strValue2: tid } };
+}
+
 /** 2078 升级天赋：回显 {strValue:type,strValue2:talentId}。 */
 export function sqTalentUpgrade(p: SqPlayer, typeRaw: unknown, talentRaw: unknown): { strValue: string; strValue2: string } {
-  const t = sqTypeKey(p, typeRaw);
-  const tid = String(talentRaw ?? '');
-  const map = p.shenqiTalent ?? (p.shenqiTalent = {});
-  map[tid] = (map[tid] ?? 0) + 1;
-  return { strValue: t, strValue2: tid };
+  return sqTalentUpgradeCheck(p, typeRaw, talentRaw).payload;
 }
 
 /** 2079 器灵核心列表：defaults:false 下空 repeated 会被省略，客户端 _shenqiCoreData=e.list 随后
@@ -466,23 +599,66 @@ export function sqTalentPointPayload(p: SqPlayer, typeRaw?: unknown): { it1: num
   const base = sqTypeKey(p, typeRaw);
   const row = typeRows().find((r) => String(r.realId ?? '').trim() === base) ?? typeRows()[0];
   const it1 = Number(row?.ascription ?? 1) || 1;
-  const it2 = Object.entries(p.shenqiTalent ?? {}).filter(([, v]) => Number(v) > 0).length;
+  const it2 = sqTalentSpentPoints(p, base);
   return { it1, it2 };
 }
 export function sqCoreConfigCounts() {
   return { coreCfg: coreCfg().size, coreAttr: coreAttrRows().length, heCheng: heChengRows().length, dec: decCfg().size, type: typeRows().length };
 }
 
-/** 2085/2086 皮肤切换/解锁：id 用 type 对应的 realId，pifuInfo 保证有 enable 行。 */
-export function sqPifuPayload(p: SqPlayer, typeRaw: unknown, skinRaw: unknown) {
+export interface SqPifuOpResult {
+  ok: boolean;
+  reason?: string;
+  materials: { tempId: string; count: number }[];
+  payload: { id: string; pifuInfo: { id: string; status: number; enable: number }[] };
+  commit: () => void;
+}
+
+/** 2085 穿戴/卸下皮肤：仅限已解锁或默认(unlock=0)的 ShenqiPiFuData SQPI* 主键。 */
+export function sqPifuWear(p: SqPlayer, typeRaw: unknown, skinRaw: unknown): SqPifuOpResult {
+  sqMigrateState(p);
   const t = sqTypeKey(p, typeRaw);
-  const id = t;
   const skin = String(skinRaw ?? '').trim();
-  const owned = p.shenqiPifu ?? (p.shenqiPifu = {});
-  const rows = pifuRows(p, t);
-  if (skin && rows.some((r) => r.id === skin)) {
-    owned[t] = skin;
-    rows.forEach((r) => { r.enable = r.id === skin ? 1 : 0; });
+  const row = pifus().find((r) => String(r.type ?? '').trim() === t && r.id === skin);
+  if (!row) {
+    return { ok: false, reason: 'unknown_skin', materials: [], payload: { id: t, pifuInfo: pifuRows(p, t) }, commit: () => {} };
   }
-  return { id, pifuInfo: rows };
+  const owned = p.shenqiPifu ?? (p.shenqiPifu = {});
+  const unlocked = String(row.unlock ?? '').trim() === '0' || owned[skin] === '1';
+  if (!unlocked) {
+    return { ok: false, reason: 'skin_locked', materials: [], payload: { id: t, pifuInfo: pifuRows(p, t) }, commit: () => {} };
+  }
+  owned[t] = skin;
+  return { ok: true, materials: [], payload: { id: t, pifuInfo: pifuRows(p, t) }, commit: () => {} };
+}
+
+/** 2086 激活皮肤：解析 ShenqiPiFuData.itemid，校验后由调用方扣材料再 commit 解锁。 */
+export function sqPifuActivate(p: SqPlayer, typeRaw: unknown, skinRaw: unknown): SqPifuOpResult {
+  sqMigrateState(p);
+  const t = sqTypeKey(p, typeRaw);
+  const skin = String(skinRaw ?? '').trim();
+  const row = pifus().find((r) => String(r.type ?? '').trim() === t && r.id === skin);
+  if (!row) {
+    return { ok: false, reason: 'unknown_skin', materials: [], payload: { id: t, pifuInfo: pifuRows(p, t) }, commit: () => {} };
+  }
+  const owned = p.shenqiPifu ?? (p.shenqiPifu = {});
+  if (String(row.unlock ?? '').trim() === '0' || owned[skin] === '1') {
+    return { ok: false, reason: 'already_unlocked', materials: [], payload: { id: t, pifuInfo: pifuRows(p, t) }, commit: () => {} };
+  }
+  const materials = parsePairs(String(row.itemid ?? ''));
+  const result = {
+    ok: true,
+    materials,
+    payload: { id: t, pifuInfo: pifuRows(p, t) },
+    commit: () => {
+      owned[skin] = '1';
+      result.payload = { id: t, pifuInfo: pifuRows(p, t) };
+    },
+  };
+  return result;
+}
+
+/** 兼容导出：2085/2086 皮肤载荷。 */
+export function sqPifuPayload(p: SqPlayer, typeRaw: unknown, skinRaw: unknown) {
+  return sqPifuWear(p, typeRaw, skinRaw).payload;
 }

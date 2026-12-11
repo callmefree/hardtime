@@ -102,11 +102,12 @@ import {
   sqInfoPayload,
   sqJiCheng,
   sqOperate,
-  sqPifuPayload,
+  sqPifuActivate,
+  sqPifuWear,
   sqSlotList,
   sqTalentPointPayload,
-  sqTalentReset,
-  sqTalentUpgrade,
+  sqTalentResetCheck,
+  sqTalentUpgradeCheck,
 } from './shenqi.ts';
 import { type ItemRecord, type PlayerRecord } from '../../core/store.ts';
 import { strenBonus } from '../shared/equip/strengthen.ts';
@@ -445,17 +446,23 @@ const handlers: Record<number, Handler> = {
   2077: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2077, -1, uuid);
-    const r = sqTalentReset(p, d?.str);
+    const r = sqTalentResetCheck(p, d?.str);
+    if (!r.ok) return ackCode(ctx, 2077, -1, uuid);
+    if (r.costAmount > 0 && !bsSpend(ctx, p, [{ tempId: r.costType, count: r.costAmount }])) {
+      return ackCode(ctx, 2077, -1, uuid);
+    }
+    r.commit();
     world.save();
-    ctx.send(2077, r, 0, uuid);
+    ctx.send(2077, r.payload, 0, uuid);
     ctx.log('SHENQI 2077 reset type=' + String(d?.str ?? '-'));
   },
   2078: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2078, -1, uuid);
-    const r = sqTalentUpgrade(p, d?.strValue, d?.strValue2);
+    const r = sqTalentUpgradeCheck(p, d?.strValue, d?.strValue2);
+    if (!r.ok) return ackCode(ctx, 2078, -1, uuid);
     world.save();
-    ctx.send(2078, r, 0, uuid);
+    ctx.send(2078, r.payload, 0, uuid);
     ctx.log('SHENQI 2078 talent ' + String(d?.strValue ?? '-') + '/' + String(d?.strValue2 ?? '-'));
   },
   2079: (_d, ctx, uuid) => {
@@ -469,15 +476,24 @@ const handlers: Record<number, Handler> = {
   2085: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2085, -1, uuid);
-    ctx.send(2085, sqPifuPayload(p, d?.strValue, d?.strValue2), 0, uuid);
+    const r = sqPifuWear(p, d?.strValue, d?.strValue2);
+    if (!r.ok) return ackCode(ctx, 2085, -1, uuid);
     world.save();
+    ctx.send(2085, r.payload, 0, uuid);
     ctx.log('SHENQI 2085 pifu ' + String(d?.strValue ?? '-') + '/' + String(d?.strValue2 ?? '-'));
   },
   2086: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2086, -1, uuid);
-    ctx.send(2086, sqPifuPayload(p, d?.strValue, d?.strValue2), 0, uuid);
+    const r = sqPifuActivate(p, d?.strValue, d?.strValue2);
+    if (!r.ok) return ackCode(ctx, 2086, -1, uuid);
+    if (r.materials.length > 0) {
+      if (!consumeItems(p, r.materials)) return ackCode(ctx, 2086, -1, uuid);
+      for (const m of r.materials) pushItemStock(ctx, p, m.tempId);
+    }
+    r.commit();
     world.save();
+    ctx.send(2086, r.payload, 0, uuid);
     ctx.log('SHENQI 2086 pifu ' + String(d?.strValue ?? '-') + '/' + String(d?.strValue2 ?? '-'));
   },
   // ---- 第 183 轮：神器 ShenQi 器灵续族 2073/2074/2075/2081/2087/2088 + S2C 2089（纯 HOT）----

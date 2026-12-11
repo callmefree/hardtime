@@ -82,8 +82,57 @@ export const ZT_GUAJI_MS = 12 * 3600 * 1000;
 /** 机器人任务 id（服务端自持，官方 ZhanTuanRewardData 本地缺失） */
 export const ZT_TASK_IDS = ['zt-task-1', 'zt-task-2', 'zt-task-3'];
 
-/** 卡片 id（官方 ZhanTuanAttrData 本地缺失） */
+/** 旧版占位卡片 id（仅用于旧存档迁移映射） */
 export const ZT_CARD_IDS = ['zt-card-1', 'zt-card-2', 'zt-card-3'];
+
+export interface ZtAttrCfg {
+  id: string;
+  vocation: number;
+  group: number;
+  playerLv: number;
+  magicAttrs: [string, number][];
+  seniorAttrs: [string, number][];
+}
+
+function parseAttrPairs(keysRaw: string, valsRaw: string): [string, number][] {
+  const keys = String(keysRaw ?? '').split(';').map((s) => s.trim());
+  const vals = String(valsRaw ?? '').split(';').map((s) => Number(s.trim()));
+  const out: [string, number][] = [];
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    const v = vals[i];
+    if (k && Number.isFinite(v) && v !== 0) out.push([k, v]);
+  }
+  return out;
+}
+
+let _ztAttrRows: ZtAttrCfg[] | null = null;
+export function ztAttrRows(): ZtAttrCfg[] {
+  if (_ztAttrRows) return _ztAttrRows;
+  const out: ZtAttrCfg[] = [];
+  for (const r of configRows('ZhanTuanAttrData')) {
+    const id = String(r.id ?? '').trim();
+    const vocation = Math.trunc(Number(r.Vocation ?? 0));
+    if (!id || vocation <= 0 || Number(r.verNum ?? 0) !== 0) continue;
+    out.push({
+      id,
+      vocation,
+      group: Math.trunc(Number(r.Group ?? 0)),
+      playerLv: Math.max(1, Math.trunc(Number(r.playerLv ?? 10) || 10)),
+      magicAttrs: parseAttrPairs(String(r.magicAttrs1 ?? ''), String(r.magicAttrsPars1 ?? '')),
+      seniorAttrs: parseAttrPairs(String(r.seniorAttr_0 ?? ''), String(r.seniorAttr_0Pars ?? '')),
+    });
+  }
+  _ztAttrRows = out;
+  return _ztAttrRows;
+}
+
+export function ztAttrRowsFor(vocation: number): ZtAttrCfg[] {
+  const all = ztAttrRows();
+  const own = all.filter((r) => r.vocation === vocation);
+  const list = own.length ? own : all.filter((r) => r.vocation === 1);
+  return [...list].sort((a, b) => a.playerLv - b.playerLv || Number(a.id) - Number(b.id));
+}
 
 export interface ZtCard {
   uuid: string;
@@ -117,7 +166,39 @@ export function ztStateOf(p: PlayerRecord, now = Date.now()): ZtSave {
   const st = p.zhantuan;
   if (!st.mapId) st.mapId = ztMapFor(Number(p.vocation) || 1);
   if (!st.startMs) st.startMs = now;
-  if (!Array.isArray(st.cards) || st.cards.length === 0) {
+  const voc = Number(p.vocation) || 1;
+  const lv = Math.max(1, Math.floor(Number(p.lv) || 1));
+  const attrRows = ztAttrRowsFor(voc);
+  if (attrRows.length > 0) {
+    const validIds = new Set(attrRows.map((r) => r.id));
+    const cur = Array.isArray(st.cards) ? st.cards : [];
+    const needsSync = cur.length !== attrRows.length || cur.some((c) => !validIds.has(c.uuid));
+    if (needsSync) {
+      const prevById = new Map<string, number>();
+      for (let i = 0; i < cur.length; i++) {
+        const c = cur[i];
+        if (validIds.has(c.uuid)) {
+          prevById.set(c.uuid, c.status);
+        } else {
+          const legacyIdx = ZT_CARD_IDS.indexOf(c.uuid);
+          const target = attrRows[legacyIdx >= 0 ? legacyIdx : i];
+          if (target && !prevById.has(target.id)) prevById.set(target.id, c.status);
+        }
+      }
+      st.cards = attrRows.map((r) => {
+        const prev = prevById.get(r.id) ?? 0;
+        const status = prev === 2 ? 2 : (lv >= r.playerLv ? 1 : prev);
+        return { uuid: r.id, status };
+      });
+    } else {
+      for (const c of cur) {
+        if (c.status === 0) {
+          const r = attrRows.find((x) => x.id === c.uuid);
+          if (r && lv >= r.playerLv) c.status = 1;
+        }
+      }
+    }
+  } else if (!Array.isArray(st.cards) || st.cards.length === 0) {
     st.cards = [
       { uuid: ZT_CARD_IDS[0], status: 1 },
       { uuid: ZT_CARD_IDS[1], status: 0 },
@@ -195,13 +276,28 @@ export function ztJiachengPayload(p: PlayerRecord, now = Date.now()) {
   };
 }
 
-/** C2S_1563：领取卡片加成（只推进状态，配置缺表故不发明加成数值） */
+/** C2S_1563：领取卡片加成（按 ZhanTuanAttrData 主键推进状态） */
 export function ztClaimCard(p: PlayerRecord, uuidRaw: string): boolean {
   const st = ztStateOf(p);
   const card = (st.cards ?? []).find((c) => c.uuid === uuidRaw);
   if (!card || card.status !== 1) return false;
   card.status = 2;
   return true;
+}
+
+/** 按 ZhanTuanAttrData.txt 汇总玩家已领取(status=2)战团卡片的属性加成 */
+export function ztCardAttrBonuses(p: PlayerRecord): Record<string, number> {
+  const st = ztStateOf(p);
+  const byId = new Map(ztAttrRows().map((r) => [r.id, r]));
+  const out: Record<string, number> = {};
+  for (const c of st.cards ?? []) {
+    if (c.status !== 2) continue;
+    const row = byId.get(c.uuid);
+    if (!row) continue;
+    for (const [k, v] of row.magicAttrs) out[k] = (out[k] ?? 0) + v;
+    for (const [k, v] of row.seniorAttrs) out[k] = (out[k] ?? 0) + v;
+  }
+  return out;
 }
 
 export interface ZtRewardCfg {
