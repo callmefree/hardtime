@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { gmAuctionServerIds, gmParseRewards } from './gmisc.ts';
 import { isVirtualItem, purseOf } from '../shop/shop.ts';
+import { grantKindOf } from '../../../core/grant.ts';
 import type { B4Grant, B4Result, B4Spend } from './types.ts';
 
 // 第 189 轮 Batch-B4：配置表分隔符是反引号 U+0060，行尾 CRLF（与 gmisc.ts / decompose.ts 一致）。
@@ -626,7 +627,7 @@ export function b4DiJingBuy(
     const have = purse === 'gold' ? toInt(player?.gold, 0) : toInt(player?.money, 0);
     if (have < total) return failRes('no-money');
     spend.push({ tempId: purse, count: total });
-  } else if (row.moneyType === 10063) {
+  } else if (row.moneyType === 10063 || grantKindOf(String(row.moneyType)) === 'wallet') {
     const key = String(row.moneyType);
     const have = toInt(player?.wallets?.[key], 0);
     if (have < total) return failRes('no-money');

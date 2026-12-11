@@ -1014,8 +1014,7 @@ function b4Commit(ctx: Ctx, p: PlayerRecord, r: B4Result): void {
     else consumeItems(p, [{ tempId: s.tempId, count: s.count }]);
   }
   for (const g of r.grants ?? []) {
-    if (isVirtualItem(g.tempId)) pushBag0(ctx, g.tempId, g.count);
-    else addItemToBag(ctx, g.tempId, g.count);
+    grantFwItem(ctx, g.tempId, g.count);
   }
   if (r.ledger) {
     const cur = (p.b4Ledger ?? {}) as Record<string, number>;
@@ -1389,7 +1388,7 @@ function addCangPinItem(ctx: Ctx, tempId: string, count: number): boolean {
 // （10011..10066 声望/活动币 + 10002/10004 钱包绑定币 + 10201/10202 + 11004/11005），
 // 旧集合只有 5 个键 ⇒ pushCurrencyPack 里 10011..10066 被当成普通属性塞进 S2C_11（官服 11 里没有这些键）。
 const CURRENCY_KEYS = new Set([
-  10001, 10002, 10003, 10004, 10023,
+  10001, 10002, 10003, 10004, 10017, 10023,
   10011, 10012, 10013, 10014, 10015, 10018, 10019, 10020, 10024, 10043,
   10034, 10036, 10037, 10039, 10040,
   10054, 10055, 10056, 10057,

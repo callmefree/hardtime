@@ -272,6 +272,7 @@ const handlers: Record<number, Handler> = {
     }
     world.save();
     ackCode(ctx, 1752, 0, uuid);
+    ctx.push(1751, zhInfoPayload(p));
     ctx.log('ZHAOHUI 1752 claim id=' + r.id);
   },
   903: (_d, ctx, uuid) => ctx.send(903, actPayload('apr', 'fund', null, ctx.player), 0, uuid),

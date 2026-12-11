@@ -95,6 +95,17 @@
 - 断线重连后 `S2C_4` 恢复（`fbFreeEnterCount` / `shengWangLv` / `zgzl` / `zhanQian` 台账）。
 - 跨日（UTC+8 0 点）后每日台账清零、累计台账保留。
 
+## 5A. 待官服补抓包核实项（batch25k RW-005 DEFERRED_CAPTURE）
+
+以下 6 个双重语义数字资源在仓库现有 6 份官服抓包（`captures/official/*`）的 `S2C_15`/`S2C_10`/`S2C_1` 中均无命中，按纪律保持 `item` 口径，待真机官服对应玩法获得/消耗抓包后核实：
+
+- `10035` 友情币（客户端 `NetAttConst.net_youqingCoin` / `GameUtils.moneyMap[YOUQING]`）
+- `10063` 金票（客户端 `NetAttConst.net_jinpiaoCoin` / `GameUtils.moneyMap[JINPIAO]`）
+- `10064` 勋章（客户端无 `NetAttConst`/`moneyMap` 引用）
+- `11001` 荣誉值（客户端 `NetAttConst.net_rongyu` / `PlayerData.rongyuMoney` / `GameUtils.moneyMap[RONGYU]`）
+- `10203` 愿力之石（客户端 `NetAttConst.net_yuanlizhishiCoin` / `GameUtils.moneyMap[YUANLIZHISHI]`）
+- `10204` 魔能晶石（客户端 `NetAttConst.net_monengzhishiCoin` / `GameUtils.moneyMap[MONENGZHISHI]`）
+
 ## 6. 记录模板
 
 ```

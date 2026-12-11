@@ -38,6 +38,20 @@ const KIND: Readonly<Record<string, GrantKind>> = {
   '11002': 'contrib', // 公会贡献 → members[].gongXian（net_guild_gongxian=20001 回读）
   '10201': 'wallet', // 帕拉里特（无独立钱包字段，落 p.wallets + S2C_15）
   '10202': 'wallet', // 帕拉里特·绑定
+  // batch25k RW-005：官服 S2C_15 (CurrencyChangeResp) 实证走钱包属性的 13 个数字资源
+  '10017': 'wallet', // 公会装备积分
+  '10034': 'wallet', // 勇气纹章
+  '10036': 'wallet', // 黑龙纹章
+  '10037': 'wallet', // 秘境币
+  '10039': 'wallet', // 柯尼斯领主徽记
+  '10040': 'wallet', // 灾厄徽记
+  '10060': 'wallet', // 先知纹章
+  '10061': 'wallet', // 试炼纹章
+  '10062': 'wallet', // 蛇风纹章
+  '10065': 'wallet', // 圣战纹章
+  '10066': 'wallet', // 太阳井纹章
+  '11004': 'wallet', // 征服点
+  '11005': 'wallet', // 战场荣誉
 };
 
 /** 判定一个奖励 id 的发放路径。非数字 id（I/SC/装备前缀）恒为道具。 */

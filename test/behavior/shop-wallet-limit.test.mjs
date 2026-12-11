@@ -30,7 +30,7 @@ function consumeItems(p, need) {
   return true;
 }
 
-const CURRENCY_KEYS = new Set([10001, 10002, 10003, 10004, 10023, 10201, 10202]);
+const CURRENCY_KEYS = new Set([10001, 10002, 10003, 10004, 10023, 10061, 10201, 10202, 11004]);
 function pushAttrs(ctx, id, attrs) {
   const cur = attrs.filter((a) => CURRENCY_KEYS.has(a.key));
   const param = attrs.filter((a) => !CURRENCY_KEYS.has(a.key) && a.key >= 20000);
@@ -70,17 +70,25 @@ const h164 = resolveHandler(164);
 const h221 = resolveHandler(221);
 const h222 = resolveHandler(222);
 
-test('RW-011: 222 非 10001-10004 货币 (10035/11004/10061) 扣 bag 0 并推 S2C_10，不足拒绝', { skip: !HAS_SHOP && 'no server/data' }, () => {
-  for (const [shopId, cid, price] of [['Y7_1', '10035', 50], ['J11_10002', '11004', 1], ['S20_I0020102', '10061', 3]]) {
-    const p = makePlayer({
-      items: [{ uuid: 'c-' + cid, tempId: cid, count: price + 2, bag: 0, slot: 1 }],
-    });
+test('RW-011: 222 非 10001-10004 货币 (10035 走 bag 0+S2C_10; 11004/10061 走 wallets+S2C_15)，不足拒绝', { skip: !HAS_SHOP && 'no server/data' }, () => {
+  for (const [shopId, cid, price, isWallet] of [['Y7_1', '10035', 50, false], ['J11_10002', '11004', 1, true], ['S20_I0020102', '10061', 3, true]]) {
+    const p = makePlayer(
+      isWallet
+        ? { wallets: { [cid]: price + 2 } }
+        : { items: [{ uuid: 'c-' + cid, tempId: cid, count: price + 2, bag: 0, slot: 1 }] },
+    );
     const { ctx, frames } = makeCtx(p);
     h222({ key: shopId, value: 1 }, ctx, 10);
     assert.ok(frames.find((f) => f.id === 222 && f.code === 0), `${shopId} (${cid}) 应购买成功`);
-    assert.equal(countItem(p, cid), 2, `${cid} 应从 bag 0 扣去 ${price}`);
-    const f10 = frames.find((f) => f.id === 10);
-    assert.ok(f10 && f10.body?.uptList?.length === 1 && f10.body.uptList[0].count === 2, `${cid} 扣费应推 S2C_10 uptList`);
+    if (isWallet) {
+      assert.equal(p.wallets[cid], 2, `${cid} 应从 wallets 扣去 ${price}`);
+      const f15 = frames.find((f) => f.id === 15);
+      assert.ok(f15 && f15.body?.attrs?.some((a) => a.key === Number(cid) && a.value === '2'), `${cid} 扣费应推 S2C_15`);
+    } else {
+      assert.equal(countItem(p, cid), 2, `${cid} 应从 bag 0 扣去 ${price}`);
+      const f10 = frames.find((f) => f.id === 10);
+      assert.ok(f10 && f10.body?.uptList?.length === 1 && f10.body.uptList[0].count === 2, `${cid} 扣费应推 S2C_10 uptList`);
+    }
 
     // 再买一次：余额 2 < price (或对 J11_10002 连买 2 个)
     const needFail = price <= 2 ? 3 : 1;
