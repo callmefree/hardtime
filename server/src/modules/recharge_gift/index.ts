@@ -11,8 +11,8 @@ import { lzFishShopPayload } from '../tbc/tbclunzhi.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { actPayload } from '../shared/activity/activities.ts';
-import { afGiftAck, afPassStrs } from '../shared/activity/aprilremain.ts';
-import { elevenGiftAckPayload, elevenPassRewardPayload } from '../activity/elevenactivity.ts';
+import { afGiftClaim, afPassClaim } from '../shared/activity/aprilremain.ts';
+import { elevenExchangeClaim, elevenGiftClaim, elevenPassClaim } from '../activity/elevenactivity.ts';
 import {
   fateGiftBuy,
   fateGiftPayload,
@@ -234,11 +234,23 @@ function nyClaimReward(d: any, ctx: Ctx, uuid: number, qingRen: boolean): void {
 
 const handlers: Record<number, Handler> = {
   904: (d, ctx, uuid) => {
-    ctx.send(904, afPassStrs(d?.it1, d?.it2), 0, uuid);
-    ctx.log('APRIL 904 pass it1=' + String(d?.it1 ?? '-') + ' it2=' + String(d?.it2 ?? '-'));
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 904, -1, uuid);
+    const r = afPassClaim(p, d?.it1, d?.it2);
+    if (!r.ok) return ackCode(ctx, 904, -1, uuid);
+    if (r.items.length > 0) grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(904, r.payload, 0, uuid);
+    ctx.log('APRIL 904 pass track=' + r.payload.id + ' tiers=' + r.payload.strs.join(','));
   },
   906: (d, ctx, uuid) => {
-    ctx.send(906, afGiftAck(d?.intValue, d?.strValue), 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 906, -1, uuid);
+    const r = afGiftClaim(p, d?.intValue, d?.strValue);
+    if (!r.ok) return ackCode(ctx, 906, -1, uuid);
+    if (r.items.length > 0) grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(906, r.payload, 0, uuid);
     ctx.log('APRIL 906 gift type=' + String(d?.intValue ?? '-') + ' id=' + String(d?.strValue ?? '-'));
   },
   1751: (_d, ctx, uuid) => {
@@ -260,20 +272,37 @@ const handlers: Record<number, Handler> = {
     ackCode(ctx, 1752, 0, uuid);
     ctx.log('ZHAOHUI 1752 claim id=' + r.id);
   },
-  903: (_d, ctx, uuid) => ctx.send(903, actPayload('apr', 'fund'), 0, uuid),
-  905: (d, ctx, uuid) => ctx.send(905, actPayload('apr', 'gift', d), 0, uuid),
-  1433: (_d, ctx, uuid) => ctx.send(1433, actPayload('eve', 'fund'), 0, uuid),
-  1436: (d, ctx, uuid) => ctx.send(1436, actPayload('eve', 'gift', d), 0, uuid),
-  1434: (_d, ctx, uuid) => {
-    ctx.send(1434, elevenPassRewardPayload(), 0, uuid);
-    ctx.log('ELEVEN 1434 pass reward');
+  903: (_d, ctx, uuid) => ctx.send(903, actPayload('apr', 'fund', null, ctx.player), 0, uuid),
+  905: (d, ctx, uuid) => ctx.send(905, actPayload('apr', 'gift', d, ctx.player), 0, uuid),
+  1433: (_d, ctx, uuid) => ctx.send(1433, actPayload('eve', 'fund', null, ctx.player), 0, uuid),
+  1436: (d, ctx, uuid) => ctx.send(1436, actPayload('eve', 'gift', d, ctx.player), 0, uuid),
+  1434: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1434, -1, uuid);
+    const r = elevenPassClaim(p, d?.it1, d?.it2);
+    if (!r.ok) return ackCode(ctx, 1434, -1, uuid);
+    if (r.items.length > 0) grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(1434, r.payload, 0, uuid);
+    ctx.log('ELEVEN 1434 pass track=' + r.payload.id + ' tiers=' + r.payload.strs.join(','));
   },
   1437: (d, ctx, uuid) => {
-    ctx.send(1437, elevenGiftAckPayload(), 0, uuid);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1437, -1, uuid);
+    const r = elevenGiftClaim(p, d?.intValue, d?.strValue);
+    if (!r.ok) return ackCode(ctx, 1437, -1, uuid);
+    if (r.items.length > 0) grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(1437, r.payload, 0, uuid);
     ctx.log('ELEVEN 1437 gift type=' + String(d?.intValue ?? '-') + ' id=' + String(d?.strValue ?? '-'));
   },
   1439: (d, ctx, uuid) => {
-    // 无 resp 类型：push 空帧（code=0），客户端 sendMsgCallBack 只读 code
+    const p = ctx.player;
+    if (!p) return ctx.push(1439, null, -1, uuid);
+    const r = elevenExchangeClaim(p, d?.intValue, d?.strValue);
+    if (!r.ok) return ctx.push(1439, null, -1, uuid);
+    if (r.items.length > 0) grantSignItems(ctx, p, { items: r.items });
+    world.save();
     ctx.push(1439, null, 0, uuid);
     ctx.log('ELEVEN 1439 exchange count=' + String(d?.intValue ?? '-') + ' id=' + String(d?.strValue ?? '-'));
   },

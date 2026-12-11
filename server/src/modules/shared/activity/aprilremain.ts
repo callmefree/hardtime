@@ -90,6 +90,56 @@ export function afSignedClaim(p: AfPlayer | null | undefined, idRaw: unknown): S
 }
 
 /** 904 通行证/基金奖励：id=0 普通档、id=1 超级档；strs 取对应档次的真实配置 id。 */
+/** 904 愚人节通行证真实领取：track 0=免费档(rewards) / 1=高级档(superRewards，点即开通)。 */
+export function afPassClaim(p: AfPlayer | null | undefined, it1Raw: unknown, it2Raw: unknown): SignClaimResult {
+  const track = Number(it2Raw) === 1 ? 1 : 0;
+  if (!p) return { ok: false, reason: 'no-player', items: [], payload: { id: track, strs: [] } };
+  const rows = readTable('AprilFoolsPassData').filter((r) => String(r.verNum ?? '0') === '0');
+  if (!rows.length) return { ok: false, reason: 'no-config', items: [], payload: { id: track, strs: [] } };
+  const af = ((p as unknown as Record<string, unknown>).aprilFools ??= {}) as { passClaimed?: string[] };
+  af.passClaimed ??= [];
+  const wantId = it1Raw != null && Number(it1Raw) > 0 ? String(Number(it1Raw)) : null;
+  const strs: string[] = [];
+  const items: [string, number][] = [];
+  for (const row of rows) {
+    const id = String(row.id ?? '').trim();
+    if (!id) continue;
+    if (wantId && id !== wantId) continue;
+    const key = track + ':' + id;
+    if (af.passClaimed.includes(key)) continue;
+    const rowItems = parseSignItems(track === 1 ? row.superRewards : row.rewards);
+    if (!rowItems.length) continue;
+    af.passClaimed.push(key);
+    strs.push(id);
+    items.push(...rowItems);
+  }
+  if (!strs.length) return { ok: false, reason: 'already-claimed', items: [], payload: { id: track, strs: [] } };
+  return { ok: true, items, payload: { id: track, strs } };
+}
+
+/** 906 愚人节礼包真实领取/购买：type 0=Gift1 / 1=Gift2，校验 buyNum 限购并落 p.aprilFools.giftBought。 */
+export function afGiftClaim(
+  p: AfPlayer | null | undefined,
+  typeRaw: unknown,
+  idRaw: unknown
+): { ok: boolean; reason?: string; items: [string, number][]; payload: { it: number } } {
+  const type = Number(typeRaw) === 1 ? 1 : 0;
+  const id = String(idRaw ?? '').trim();
+  const table = type === 0 ? 'AprilFoolsGift1Data' : 'AprilFoolsGift2Data';
+  const row = readTable(table).find((r) => String(r.verNum ?? '0') === '0' && String(r.id ?? '') === id);
+  if (!p || !row) return { ok: false, reason: 'no-config', items: [], payload: { it: -1 } };
+  const af = ((p as unknown as Record<string, unknown>).aprilFools ??= {}) as { giftBought?: Record<string, number> };
+  af.giftBought ??= {};
+  const key = type + ':' + id;
+  const bought = af.giftBought[key] ?? 0;
+  const buyNum = Number(row.buyNum ?? -1);
+  if (buyNum > 0 && bought >= buyNum) return { ok: false, reason: 'limit', items: [], payload: { it: -1 } };
+  const items = parseSignItems(row.awards);
+  if (!items.length) return { ok: false, reason: 'bad-config', items: [], payload: { it: -1 } };
+  af.giftBought[key] = bought + 1;
+  return { ok: true, items, payload: { it: 0 } };
+}
+
 export function afPassStrs(it1Raw: number | undefined, it2Raw: number | undefined): { id: number; strs: string[] } {
   const superTier = Number(it1Raw) === 1 || Number(it2Raw) === 1;
   const rows = readTable('AprilFoolsPassData').filter((r) => String(r.verNum ?? '0') === '0');

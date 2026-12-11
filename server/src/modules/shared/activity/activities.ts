@@ -107,23 +107,38 @@ export function actQdPayload(camp: ActCamp) {
     };
 }
 
-/** FundInfo（903 / 1313 / 1433）：通行证/基金档位；it2 是「是否已领」，恒 0 不亮红点。 */
-export function actFundPayload(camp: ActCamp) {
+type ActPassPlayer = {
+    aprilFools?: { passClaimed?: string[]; giftBought?: Record<string, number> };
+    elevenAct?: { passClaimed?: string[]; giftBought?: Record<string, number> };
+} | null | undefined;
+
+/** FundInfo（903 / 1313 / 1433）：通行证/基金档位；有玩家存档时按台账回已领状态 it2/it3=2。 */
+export function actFundPayload(camp: ActCamp, p?: ActPassPlayer) {
     const rows = readTable(ACT_CAMPS[camp].prefix + 'PassData');
-    const list = rows.map((r, i) => ({
-        it1: intOf(r.index, i + 1),
-        it2: 0,
-        it3: intOf(r.id, i + 1),
-    }));
+    const claimed = camp === 'apr' ? p?.aprilFools?.passClaimed : camp === 'eve' ? p?.elevenAct?.passClaimed : undefined;
+    const list = rows.map((r, i) => {
+        const id = String(r.id ?? i + 1);
+        const freeClaimed = claimed?.includes('0:' + id) ? 2 : 0;
+        const superClaimed = claimed?.includes('1:' + id) ? 2 : intOf(r.id, i + 1);
+        return {
+            it1: intOf(r.index, i + 1),
+            it2: freeClaimed,
+            it3: superClaimed,
+        };
+    });
     return { status: 0, type: 0, count: list.length, list: list.length ? list : [{ it1: 1, it2: 0, it3: 1 }] };
 }
 
 /** IntStrMsgList（905{it} / 1315{it} / 1436{it}）：礼包列表，strValue = 礼包 id，intValue = 已购次数。 */
-export function actGiftPayload(camp: ActCamp, idx: number) {
+export function actGiftPayload(camp: ActCamp, idx: number, p?: ActPassPlayer) {
     const cfg = ACT_CAMPS[camp];
     const name = cfg.giftTables[idx] ?? cfg.giftTables[0];
     const rows = readTable(name);
-    const list = rows.map((r) => ({ intValue: 0, strValue: String(r.id ?? '') }));
+    const bought = camp === 'apr' ? p?.aprilFools?.giftBought : camp === 'eve' ? p?.elevenAct?.giftBought : undefined;
+    const list = rows.map((r) => {
+        const id = String(r.id ?? '');
+        return { intValue: bought?.[idx + ':' + id] ?? 0, strValue: id };
+    });
     return { list: list.length ? list : [{ intValue: 0, strValue: '1' }], hdEndTime: actEndTime(camp) };
 }
 
@@ -185,15 +200,15 @@ export function actTanBaoPayload() {
 }
 
 /** 统一入口：kind + camp + 请求体（gift 用 d.it 选礼包表）。 */
-export function actPayload(camp: ActCamp, kind: ActKind, body: unknown): Record<string, unknown> {
+export function actPayload(camp: ActCamp, kind: ActKind, body: unknown, p?: ActPassPlayer): Record<string, unknown> {
     switch (kind) {
         case 'qd':
             return actQdPayload(camp);
         case 'fund':
-            return actFundPayload(camp);
+            return actFundPayload(camp, p);
         case 'gift': {
             const it = (body as { it?: number } | null | undefined)?.it;
-            return actGiftPayload(camp, Number(it) === 1 ? 1 : 0);
+            return actGiftPayload(camp, Number(it) === 1 ? 1 : 0, p);
         }
         case 'newyear':
             return actNewYearPayload(camp);
