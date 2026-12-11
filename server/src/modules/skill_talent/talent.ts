@@ -423,11 +423,17 @@ export function computeTalentBonus(
       const key = part.slice(0, comma).trim();
       const val = part.slice(comma + 1).trim();
       if (key === 'critPromoteSkill') {
+        // 26G (TC-011): 同 key 两行 desc 语义相反，必须逐行分流(表为唯一真源，客户端 0 引用):
+        // 1009 desc「暴击伤害提高5%」-> critDamagePromote(暴伤);
+        // 24011 desc「暴击率提高3%，暴击伤害提高5%」且同行另有 critDamagePromote 列 -> 本 key 进 critPromote(暴率)。
         const [rateStr, idsStr] = val.split('#');
         const rate = Number(rateStr) || 0;
+        const toCritRate = /暴击率/.test(row.desc);
         if (rate && idsStr) {
           for (const sid of idsStr.split('|').map((s) => s.trim()).filter(Boolean)) {
-            ensureSkillMod(out.skills, sid).critDamagePromote += rate;
+            const sm = ensureSkillMod(out.skills, sid);
+            if (toCritRate) sm.critPromote += rate;
+            else sm.critDamagePromote += rate;
           }
         }
         continue;

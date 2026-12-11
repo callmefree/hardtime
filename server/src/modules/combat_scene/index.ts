@@ -143,7 +143,7 @@ import { gateSpawn, isGateCollect } from '../tbc/tbcgate.ts';
 import { tpAdd } from './trappush.ts';
 import { dotAdd, dotBindHost } from './trapdotrun.ts';
 import { cellCenterPx, pxToCell } from './trapdot.ts';
-import { effectiveSkillMpCost, skillMpCost } from './skillmp.ts';
+import { effectiveSkillMpCost, skillExpendOf, skillMpCost, skillSpendOf } from './skillmp.ts';
 import {
   tgClaim,
   tgKillNote,
@@ -2578,13 +2578,16 @@ const handlers: Record<number, Handler> = {
     const tbCast = talentBonusOf(ctx.player);
     const castSm = talentSkillModOf(ctx.player, castSkillBase);
     const castSkillRow = ensureSkillTableIndex().byRealId.get(castSkillId);
-    const rawMpCost = skillMpCost(castSkillId);
+    const { type: expendType } = skillExpendOf(castSkillId);
     let buffFaliWeaken = 0;
     for (const [bKey, sMap] of Object.entries(tbCast.buffSkillFaliWeaken ?? {})) {
       const w = Number(sMap[castSkillBase] ?? 0);
       if (w > 0 && hasBuff(ctx, bKey)) buffFaliWeaken += w;
     }
-    const mpCost = effectiveSkillMpCost(rawMpCost, castSm.consumFaliRate, buffFaliWeaken);
+    // 26G (TC-010): expend 类型0=怒气走 consumNuqiRate(比例)+consumNuqi(绝对点数); 类型1=法力维持原蓝耗链。
+    const mpCost = expendType === 0
+      ? skillSpendOf(castSkillId, { consumNuqiRate: castSm.consumNuqiRate, consumNuqi: castSm.consumNuqi, consumFaliRate: castSm.consumFaliRate })
+      : effectiveSkillMpCost(skillMpCost(castSkillId), castSm.consumFaliRate, buffFaliWeaken);
     if (mpCost > 0) {
       ctx.mp = Math.max(0, ctx.mp - mpCost);
       ctx.player.mp = ctx.mp;
@@ -2631,8 +2634,11 @@ const handlers: Record<number, Handler> = {
       const mdice = rng();
       let attackResult = 1; // SUCCESS
       let hurtMul = 1;
-      if (mdice < Number(mdef111?.shanBi ?? 0)) { attackResult = 3; hurtMul = 0; } // DODGE
-      else if (mdice < Number(mdef111?.shanBi ?? 0) + Number(mdef111?.zhaoJia ?? 0)) { attackResult = 6; hurtMul = 0.55; } // ZHAOJIA（21D/22E：直接用表值 zhaoJia）
+      // 26G (TC-010): hitPromote(6002 暴风雪命中+1/2/3%) 折减怪物闪避门槛(按技能 id 隔离, 下限 0); 格挡带维持原表值上界? 不动。
+      const hitPromote = Number(castSm.hitPromote) || 0;
+      const shanBiEff = Math.max(0, Number(mdef111?.shanBi ?? 0) - hitPromote);
+      if (mdice < shanBiEff) { attackResult = 3; hurtMul = 0; } // DODGE
+      else if (mdice < shanBiEff + Number(mdef111?.zhaoJia ?? 0)) { attackResult = 6; hurtMul = 0.55; } // ZHAOJIA（21D/22E：直接用表值 zhaoJia）
       const tb = tbCast;
       const bb = activeBuffBonusOf(ctx);
       const buffCrit = bb.baoJiRate || (hasBuff(ctx, 'ryhj') ? ryhjCritRate() : 0);
