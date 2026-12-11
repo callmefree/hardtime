@@ -381,8 +381,10 @@ const handlers: Record<number, Handler> = {
   // 回 -1 只会弹一条无意义的错误提示。
   1574: (d, ctx, uuid) => {
     const r = giftBuyPayload(ctx.player, d?.intValue, d?.strValue);
+    if (r.items.length > 0) grantSignItems(ctx, ctx.player, { items: r.items });
     if (r.ok) world.save();
     ctx.send(1574, { it: r.it }, 0, uuid);
+    if (r.ok) ctx.send(1573, giftListPayload(ctx.player, d?.intValue), 0, 0);
   },
   1577: (d, ctx, uuid) => {
     const r = passClaimPayload(ctx.player, d?.it2);

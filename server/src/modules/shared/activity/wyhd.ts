@@ -23,6 +23,8 @@
  *  - ZunxiangInfo.list >=1 行，intValue 配配置 id；intValue2=-1（未购）让红点不亮。
  */
 import { readFileSync } from 'node:fs';
+import { dailyDayKey } from '../task/dailytask.ts';
+import { weekDayKey } from '../shop/shop.ts';
 
 const SEP = '\u0060';
 type Row = Record<string, string>;
@@ -55,6 +57,19 @@ function endMs(now = Date.now()): number {
   const sec = Number(row?.endtime ?? 0);
   if (Number.isFinite(sec) && sec > 1e9) return sec * 1000;
   return now + 7 * 86400e3;
+}
+
+/** 解析表内 'tempId,count;...' 为 [tempId, count][]。 */
+export function parseWyhdItems(raw: string | undefined): [string, number][] {
+  if (!raw) return [];
+  const out: [string, number][] = [];
+  for (const part of String(raw).split(';')) {
+    const [tidRaw, cntRaw] = part.split(',');
+    const tid = (tidRaw ?? '').trim();
+    const cnt = Number(cntRaw ?? 0);
+    if (tid && Number.isFinite(cnt) && cnt > 0) out.push([tid, Math.trunc(cnt)]);
+  }
+  return out;
 }
 
 /** 表内整数列读取（空串/undefined 走默认值）。 */
@@ -130,6 +145,8 @@ export interface WyhdState {
   sign: string[];
   signLei: string[];
   gift: Record<string, number>;
+  giftDayKey?: string;
+  giftWeekKey?: string;
   pass: string[];
   passFund: boolean;
   daily: string[];
@@ -151,6 +168,8 @@ export function wyhdStateOf(p: WyhdPlayer): WyhdState {
     sign: Array.isArray(cur.sign) ? cur.sign : [],
     signLei: Array.isArray(cur.signLei) ? cur.signLei : [],
     gift: cur.gift && typeof cur.gift === 'object' ? cur.gift : {},
+    giftDayKey: typeof cur.giftDayKey === 'string' ? cur.giftDayKey : undefined,
+    giftWeekKey: typeof cur.giftWeekKey === 'string' ? cur.giftWeekKey : undefined,
     pass: Array.isArray(cur.pass) ? cur.pass : [],
     passFund: cur.passFund === true,
     daily: Array.isArray(cur.daily) ? cur.daily : [],
@@ -188,13 +207,15 @@ export function signClaimPayload(p: WyhdPlayer, dayRaw: unknown, isLeiRaw: unkno
     const id = row ? String(row.id ?? '') : String(day);
     const first = !st.signLei.includes(id);
     if (first) st.signLei.push(id);
-    return { id: day, strs: [id], first };
+    const items = first ? parseWyhdItems(row?.item) : [];
+    return { id: day, strs: [id], first, items };
   }
   const row = rowOfDay(day);
   const id = row ? String(row.id ?? '') : String(day);
-  const first = !st.sign.includes(id);
-  if (first && day > 0 && day <= signLoginDays() + 30) st.sign.push(id);
-  return { id: day, strs: [id], first };
+  const valid = !st.sign.includes(id) && day > 0 && day <= signLoginDays() + 30;
+  if (valid) st.sign.push(id);
+  const items = valid ? parseWyhdItems(row?.item) : [];
+  return { id: day, strs: [id], first: valid, items };
 }
 
 /** 1585：一键领取全部可领签到日（登录天数内、未领过）。 */
@@ -202,18 +223,39 @@ export function signAllPayload(p: WyhdPlayer) {
   const st = wyhdStateOf(p);
   const days = signLoginDays();
   let n = 0;
+  const items: [string, number][] = [];
   for (const row of signRows().slice(0, Math.max(1, days))) {
     const id = String(row.id ?? '');
     if (!id || st.sign.includes(id)) continue;
     st.sign.push(id);
+    items.push(...parseWyhdItems(row.item));
     n++;
   }
-  return { it: n > 0 ? 1 : 0, count: n };
+  return { it: n > 0 ? 1 : 0, count: n, items };
+}
+
+/** 按服务器本地 00:00 / 周一 00:00 重置每日/每周礼包已购次数。 */
+function syncGiftPeriod(st: WyhdState, now = Date.now()) {
+  const dk = dailyDayKey(now);
+  const wk = weekDayKey(now);
+  if (st.giftDayKey !== dk) {
+    for (const k of Object.keys(st.gift)) {
+      if (k.startsWith('0:')) delete st.gift[k];
+    }
+    st.giftDayKey = dk;
+  }
+  if (st.giftWeekKey !== wk) {
+    for (const k of Object.keys(st.gift)) {
+      if (k.startsWith('1:')) delete st.gift[k];
+    }
+    st.giftWeekKey = wk;
+  }
 }
 
 /** 1573：礼包列表。type 0=每日(WYHDGiftDayData) / 1=每周(WYHDGiftWeekData)。 */
-export function giftListPayload(p: WyhdPlayer, typeRaw: unknown) {
+export function giftListPayload(p: WyhdPlayer, typeRaw: unknown, now = Date.now()) {
   const st = wyhdStateOf(p);
+  syncGiftPeriod(st, now);
   const type = intOf(typeRaw as string | undefined, 0) === 1 ? 1 : 0;
   const rows = readTable(type === 1 ? 'WYHDGiftWeekData' : 'WYHDGiftDayData');
   const list = rows.map((r, i) => {
@@ -222,23 +264,25 @@ export function giftListPayload(p: WyhdPlayer, typeRaw: unknown) {
   });
   return {
     list: list.length ? list : [{ intValue: 0, strValue: '1' }],
-    str: String(endMs()),
+    str: String(endMs(now)),
   };
 }
 
-/** 1574：领取/购买礼包（免费档记账；付费档客户端走充值，这里只记次数）。 */
-export function giftBuyPayload(p: WyhdPlayer, typeRaw: unknown, giftIdRaw: unknown) {
+/** 1574：领取/购买礼包（免费档及付费档点即发，记次数并返 awards）。 */
+export function giftBuyPayload(p: WyhdPlayer, typeRaw: unknown, giftIdRaw: unknown, now = Date.now()) {
   const st = wyhdStateOf(p);
+  syncGiftPeriod(st, now);
   const type = intOf(typeRaw as string | undefined, 0) === 1 ? 1 : 0;
   const key = type + ':' + String(giftIdRaw ?? '');
   const rows = readTable(type === 1 ? 'WYHDGiftWeekData' : 'WYHDGiftDayData');
   const row = rows.find((r) => String(r.id ?? '') === String(giftIdRaw ?? ''));
-  if (!row) return { it: 0, ok: false };
+  if (!row) return { it: 0, ok: false, items: [] as [string, number][] };
   const buyNum = intOf(row.buyNum, 1);
   const got = st.gift[key] ?? 0;
-  if (buyNum >= 0 && got >= buyNum) return { it: got, ok: false };
+  if (buyNum >= 0 && got >= buyNum) return { it: got, ok: false, items: [] as [string, number][] };
   st.gift[key] = got + 1;
-  return { it: st.gift[key], ok: true };
+  const items = parseWyhdItems(row.awards);
+  return { it: st.gift[key], ok: true, items };
 }
 
 /** 战令等级近似：以玩家等级为进度（真实战令经验曲线未拟合）。 */

@@ -1063,8 +1063,10 @@ const handlers: Record<number, Handler> = {
   // 1577/1588 走 sendMsg + addEvent，但也照常带 uuid（sendMsgCallBack 兼容）。
   1572: (d, ctx, uuid) => {
     const r = signClaimPayload(ctx.player, d?.strValue, d?.intValue);
-    world.save();
+    if (r.items.length > 0) grantSignItems(ctx, ctx.player, { items: r.items });
+    if (r.first) world.save();
     ctx.send(1572, { id: r.id, strs: r.strs }, 0, uuid);
+    if (r.first) ctx.send(1571, signPayload(ctx.player), 0, 0);
   },
   1578: (d, ctx, uuid) => {
     const p = ctx.player;
@@ -1107,8 +1109,10 @@ const handlers: Record<number, Handler> = {
   },
   1585: (_d, ctx, uuid) => {
     const r = signAllPayload(ctx.player);
+    if (r.items.length > 0) grantSignItems(ctx, ctx.player, { items: r.items });
     if (r.count > 0) world.save();
     ctx.send(1585, { it: r.it }, 0, uuid);
+    if (r.count > 0) ctx.send(1571, signPayload(ctx.player), 0, 0);
   },
   1662: (_d, ctx, uuid) => ctx.send(1662, tbcGuiNaRankPayload(ctx.player), 0, uuid),
   1665: (_d, ctx, uuid) => ctx.send(1665, tbcGuiNaRankPayload(ctx.player), 0, uuid),
