@@ -9,7 +9,7 @@ import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { AOI_RING_MAX, AOI_RING_MIN, CRIT_MUL, CRIT_RATE, HATE_MS, MIN_PAIR_DIST, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, PROVOKED_MS, TIME_SCALE } from '../../core/combat-consts.ts';
-import { buildBuffIndex, buildSkillIndex, resolveSkillBuff, type BuffTableIndex, type SkillBuffInfo, type SkillTableIndex } from '../../core/skillbuff.ts';
+import { activeBuffBonusOf, buffWireTimings, buildBuffIndex, buildSkillIndex, resolveExtendedSkillBuff, resolveSkillBuff, type BuffTableIndex, type SkillBuffInfo, type SkillTableIndex } from '../../core/skillbuff.ts';
 import { respawnMonsterId } from '../../core/monster-id.ts';
 import { CellClaims, pickFreeCell } from '../../core/monster-move.ts';
 import { isActFuBen } from '../shared/activity/actfuben.ts';
@@ -136,7 +136,7 @@ import { strenBonus } from '../shared/equip/strengthen.ts';
 import { OFFICIAL_POINTS, OFFICIAL_SPAWNS } from '../../core/spawn-official.ts';
 import { dungeonBossPoints, dungeonMonsterId } from '../../core/dungeon-spawn.ts';
 import { scOnCast, skillBaseId } from '../skill_talent/skillcd.ts';
-import { talentBonusOf, talentSkillModOf } from '../../core/bonus.ts';
+import { talentBonusOf, talentBuffTimeOf, talentSkillModOf } from '../../core/bonus.ts';
 import { grantLhzqShield } from '../skill_talent/lhzq.ts';
 import { ssBossRefresh, ssGuaJiLog, ssGuaJiStatistics } from '../shared/social/socialstate.ts';
 import { gateSpawn, isGateCollect } from '../tbc/tbcgate.ts';
@@ -332,7 +332,8 @@ function skillBuffInfo(castSkillId: string): SkillBuffInfo | null {
       skillTableIndex = { byRealId: new Map() };
     }
   }
-  const res = resolveSkillBuff(key, buffTableIndex, skillTableIndex);
+  const res = resolveSkillBuff(key, buffTableIndex, skillTableIndex)
+    ?? resolveExtendedSkillBuff(key, buffTableIndex, skillTableIndex);
   SKILL_BUFF_CACHE.set(key, res);
   return res;
 }
@@ -2479,14 +2480,15 @@ const handlers: Record<number, Handler> = {
       if (mdice < Number(mdef111?.shanBi ?? 0)) { attackResult = 3; hurtMul = 0; } // DODGE
       else if (mdice < Number(mdef111?.shanBi ?? 0) + Number(mdef111?.zhaoJia ?? 0)) { attackResult = 6; hurtMul = 0.55; } // ZHAOJIA（21D/22E：直接用表值 zhaoJia）
       const tb = talentBonusOf(p2);
-      const buffCrit = hasBuff(ctx, 'ryhj') ? ryhjCritRate() : 0;
+      const bb = activeBuffBonusOf(ctx);
+      const buffCrit = bb.baoJiRate || (hasBuff(ctx, 'ryhj') ? ryhjCritRate() : 0);
       const critRate = Math.max(0, Math.min(1, CRIT_RATE + tb.baoJiRate + castSm.critPromote + buffCrit));
       const crit = attackResult === 1 && rng() < critRate;
-      if (crit) { attackResult = 2; hurtMul = CRIT_MUL + castSm.critDamagePromote; }
+      if (crit) { attackResult = 2; hurtMul = CRIT_MUL + castSm.critDamagePromote + bb.critDamagePromote; }
       // r301 官服技能系数：官服四个技能中位 152/206/226/405 差异全部来自技能本身，
       // 不乘系数时我方所有技能都是 72（攻击掷值）。表见 server/data/skill-damage-coef.json。
       const skillCoef = SKILL_DMG_COEF[castSkillId] ?? 1;
-      const dmgFactor = Math.max(0.1, 1 + tb.zengShangRate + castSm.damagePromote);
+      const dmgFactor = Math.max(0.1, 1 + tb.zengShangRate + bb.zengShangRate + castSm.damagePromote);
       const hurt = Math.round(atk * hurtMul * skillCoef * dmgFactor);
       m.hp = Math.max(0, m.hp - hurt);
       if (hurt > 0 && tb.lhzqCapRate > 0) grantLhzqShield(ctx, hurt, ctx.maxHp, tb.lhzqCapRate);
@@ -2615,8 +2617,7 @@ const handlers: Record<number, Handler> = {
     {
       const sbf = skillBuffInfo(castSkillId);
       if (sbf && (sbf.selfBuff || !targets.some((id) => ctx.monsters.has(id)))) {
-        const wireMs = sbf.durationMs > 0 ? sbf.durationMs + 100 : 120100;
-        const timerMs = Math.max(200, Math.round(wireMs / TIME_SCALE));
+        const { wireMs, timerMs } = buffWireTimings(sbf.durationMs, sbf.tId, talentBonusOf(ctx.player), TIME_SCALE);
         pushBuff(ctx, sbf.tId, wireMs, sbf.baseSkillId, castSkillId, timerMs);
         pushFullPlayerSnapshot(ctx);
       }
@@ -2658,7 +2659,7 @@ const handlers: Record<number, Handler> = {
       //   SkillData.desc1 要求「每秒 s1攻击强度+s2 点，持续 3 秒」。周期参数解析见 trapdot.ts
       //   （duration/interval 两列在 60004x 是空的，只能从文案反解 ⇒ inferred）。
       //   定时器挂模块级注册表（不是 scene.timers，19J 教训），玩家离场由 dotReleaseOwner 显式清理。
-      const dot = dotAdd(ctx.player.id, mapId, String(ctx.scene?.key ?? ''), castSkillId, relPx.x, relPx.y, Number((d as any).dir ?? 0));
+      const dot = dotAdd(ctx.player.id, mapId, String(ctx.scene?.key ?? ''), castSkillId, relPx.x, relPx.y, Number((d as any).dir ?? 0), Date.now(), talentBuffTimeOf(ctx.player, castSkillBase));
       if (dot) ctx.log('DOT ADD ' + dot.info.realId + ' id=' + dot.id + ' r=' + dot.info.radiusCells + 'c n=' + dot.info.maxTargets
         + ' ' + dot.info.intervalMs + 'ms x' + (dot.info.durationMs / dot.info.intervalMs) + (dot.info.inferred ? ' (timing inferred from desc1)' : ''));
     }

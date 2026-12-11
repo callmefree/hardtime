@@ -25,6 +25,7 @@ import { getEquip } from '../equip/equips.ts';
 import { statsOf } from '../../../core/progress.ts';
 import { strenAllBonus } from '../equip/strengthen.ts';
 import { fameAttrOf, fameActive, talentBonusOf } from '../../../core/bonus.ts';
+import type { BuffStatBonus } from '../../../core/skillbuff.ts';
 import type { PlayerRecord } from '../../../core/store.ts';
 
 /**
@@ -224,6 +225,14 @@ export function mitigate(hit: number, defense: number): number {
   return Math.max(1, Math.round(hit * (1 - cut)));
 }
 
+/** 26B：护甲减伤后再叠加 buff/天赋减伤率（jianShangRate）。 */
+export function mitigateWithReduction(hit: number, defense: number, jianShangRate = 0): number {
+  const afterDef = mitigate(hit, defense);
+  const dr = Number.isFinite(jianShangRate) ? Math.min(0.9, Math.max(-1, jianShangRate)) : 0;
+  if (dr === 0) return afterDef;
+  return Math.max(1, Math.round(afterDef * (1 - dr)));
+}
+
 /** 下发到客户端的战斗属性（net_minAttack=1 / net_defense=2 / net_maxAttack=3）。 */
 export function combatAttrsOf(p: PlayerRecord): Array<{ key: number; value: string }> {
   const c = combatStatsOf(p);
@@ -244,18 +253,30 @@ export function fullCombatAttrsOf(
   equipLv: number,
   stren: { atk: number; mag: number } = { atk: 0, mag: 0 },
   buffBaoJiRate = 0,
+  buffBonus?: Partial<BuffStatBonus>,
 ): Array<{ key: number; value: string }> {
   const c = combatStatsOf(p);
   // 20T：名望属性（0 时不改任何既有键值，回放/旧档帧逐字不变）
   const fam = fameAttrOf(p);
   const fameOn = fameActive(fam);
   const tb = talentBonusOf(p);
-  const totalBaoJi = tb.baoJiRate + (Number(buffBaoJiRate) || 0);
+  const bb = buffBonus;
+  const totalBaoJi = tb.baoJiRate + (Number(buffBaoJiRate) || 0) + (bb?.baoJiRate ?? 0);
+  const totalGeDang = tb.geDangRate + (bb?.geDangRate ?? 0);
+  const totalShanDuo = (fameOn ? fam.shanDuo / 100 : 0) + tb.shanDuoRate + (bb?.shanDuoRate ?? 0);
+  const totalMingZhong = (fameOn ? fam.mingZhong / 100 : 0) + tb.mingZhongRate + (bb?.mingZhongRate ?? 0);
+  const totalJingZhun = tb.jingZhunRate + (bb?.jingZhunRate ?? 0);
+  const totalJiSu = tb.jiSuRate + (bb?.jiSuRate ?? 0);
+  const totalZengShang = racePassiveOf(p.race, 'zengShangRate') + tb.zengShangRate + (bb?.zengShangRate ?? 0);
+  const totalJianShang = racePassiveOf(p.race, 'jianShangRate') + tb.jianShangRate + (bb?.jianShangRate ?? 0);
+  const totalDefense = (bb?.defenseFlat || bb?.defenseRate)
+    ? Math.round((c.defense + (bb?.defenseFlat ?? 0)) * (1 + (bb?.defenseRate ?? 0)))
+    : c.defense;
   return [
     { key: 1, value: String(c.minAtk) },
-    { key: 2, value: String(c.defense) },
+    { key: 2, value: String(totalDefense) },
     { key: 3, value: String(c.maxAtk) },
-    { key: 4, value: tb.geDangRate ? String(tb.geDangRate) : '0.0' },
+    { key: 4, value: totalGeDang ? String(totalGeDang) : '0.0' },
     // r357 Batch 15A：5/6/7/8 是**力量/耐力/敏捷/智力**四维，官方表里没有「玩家等级 → 四维」的表
     //   （601 张表逐表扫过，只有 ZhaoHuanWuData 召唤物与 ZhanTuanAttrData 团本增量），
     //   原实现 19+lv*10 / 15+lv / 10+lv/2 / 20+lv*6 是自拟值，在官服 lv16 上分别差
@@ -268,10 +289,10 @@ export function fullCombatAttrsOf(
     { key: 8, value: String(123) },
     { key: 9, value: totalBaoJi ? String(totalBaoJi) : '0.0' },
     { key: 10, value: tb.zhaoJiaRate ? String(tb.zhaoJiaRate) : '0.0' },
-    { key: 11, value: tb.jingZhunRate ? String(tb.jingZhunRate) : '0.0' },
-    { key: 12, value: tb.jiSuRate ? String(tb.jiSuRate) : '0.0' },
-    { key: 13, value: (fameOn || tb.mingZhongRate) ? String((fameOn ? fam.mingZhong / 100 : 0) + tb.mingZhongRate) : '0.0' },
-    { key: 14, value: (fameOn || tb.shanDuoRate) ? String((fameOn ? fam.shanDuo / 100 : 0) + tb.shanDuoRate) : '0.0' },
+    { key: 11, value: totalJingZhun ? String(totalJingZhun) : '0.0' },
+    { key: 12, value: totalJiSu ? String(totalJiSu) : '0.0' },
+    { key: 13, value: totalMingZhong ? String(totalMingZhong) : '0.0' },
+    { key: 14, value: totalShanDuo ? String(totalShanDuo) : '0.0' },
     { key: 15, value: tb.quanNengRate ? String(tb.quanNengRate) : '0.0' },
     ...((fameOn || tb.attackStren) ? [{ key: 16, value: String(stren.atk + (fameOn ? fam.attackStren : 0) + tb.attackStren) }] : []),
     { key: 17, value: String(stren.mag + (fameOn ? fam.magicStren : 0) + tb.magicStren) },
@@ -286,8 +307,8 @@ export function fullCombatAttrsOf(
     // r357 Batch 15A：net_speed(32)。官服 4 段 S2C_3 实测恒为 30.0；旧值 40 是本地设计值，
     // 客户端 Thing.doAction 用「像素距离 / (net_speed/100)」算移动时长 ⇒ 我方比官服快 33%。
     { key: 26, value: '3.0' },
-    { key: 28, value: String(racePassiveOf(p.race, 'zengShangRate') + tb.zengShangRate) },
-    { key: 29, value: String(racePassiveOf(p.race, 'jianShangRate') + tb.jianShangRate) },
+    { key: 28, value: String(totalZengShang) },
+    { key: 29, value: String(totalJianShang) },
     { key: 30, value: '0.0' },
     { key: 32, value: '30.0' },
     { key: 33, value: '0.0' },

@@ -127,7 +127,8 @@ import { getBox, rollBox } from './modules/shop/boxes.ts';
 import { getItem, healOf, buffHealOf } from './core/items.ts';
 import { costOf, MAX_STREN_LV, STREN_PARTS, strenBonus, strenBonusSplit, suitLvOf, nextSuitThreshold } from './modules/shared/equip/strengthen.ts';
 // 第 267 轮：装备参与攻防 + 面板 net_minAttack/net_maxAttack/net_defense
-import { combatAttrsOf, combatStatsOf, fullCombatAttrsOf, mitigate, rollPlayerAttack, ryhjCritRate } from './modules/shared/combat/combatstat.ts';
+import { combatAttrsOf, combatStatsOf, fullCombatAttrsOf, mitigate, mitigateWithReduction, rollPlayerAttack, ryhjCritRate } from './modules/shared/combat/combatstat.ts';
+import { activeBuffBonusOf, buildSkillIndex, computeActiveBuffBonus, setBuffBonusHook, type ActiveBuffEntry, type SkillTableIndex } from './core/skillbuff.ts';
 import { fameActive, fameAttrOf, setFameAttrHook, setTalentBonusHook, talentBonusOf } from './core/bonus.ts';
 import { dgFameAttrOf } from './modules/activity/dashiguan.ts';
 import { computeTalentBonus } from './modules/skill_talent/talent.ts';
@@ -598,7 +599,7 @@ import { gmParseCommand, gmCommandAllow, gmKnownCommands, gmAllowed, gmEquipTabV
 // 第 189 轮 Batch-A2：15 个角色状态 / 技能状态构造器（本轮接 46/72/86/90/113）
 import { csAttrStatistics, csCardAttrEntries, csCardItemList, csCardSj, csEyePets, csReleaseCondSkill, csStrengthVerList } from './modules/gm/charstate.ts';
 // 21G：玩家召唤物（术士 5 技能）——纯逻辑/表读取在模块里，实体与帧留在本文件（覆盖率门禁口径）。
-import { spawnSummon, summonAttackDamage, summonDir, summonSpecOf, summonStep, type SummonState } from './modules/combat_scene/summon.ts';
+import { rollSummonHit, spawnSummon, summonDir, summonSpecOf, summonStep, type SummonState } from './modules/combat_scene/summon.ts';
 // 第 189 轮 Batch-A3：13 个「客户端有消费者但服务端不发」的 S2C 缺口载荷构造器
 import { ssBossRefresh, ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildBossRefresh, ssGuildInvitesOf, ssGuildJoinResult, ssGuildPostSignal, ssGuaJiLog, ssGuaJiStatistics, ssMemberRankChange, ssTvBroadcast } from './modules/shared/social/socialstate.ts';
 import { savefixStartup } from './core/savefix.ts';
@@ -667,6 +668,19 @@ const world = new World(WORLDFILE);
 // 冒险团名望同服共享 + 英雄名望角色级 ⇒ 登录/升级/捐献都按当前台账实时重算，不需要另存快照。
 setFameAttrHook((p) => dgFameAttrOf(p, world.embassy()));
 setTalentBonusHook((p) => computeTalentBonus(p));
+let buffSkillIdxCache: SkillTableIndex | null = null;
+function buffSkillIndex(): SkillTableIndex {
+  if (buffSkillIdxCache) return buffSkillIdxCache;
+  try { buffSkillIdxCache = buildSkillIndex(readFileSync(new URL('../data/config/SkillData.txt', import.meta.url).pathname, 'utf8')); }
+  catch { buffSkillIdxCache = { byRealId: new Map() }; }
+  return buffSkillIdxCache;
+}
+setBuffBonusHook((ctx) => {
+  const c = ctx as Ctx | undefined;
+  const m = c ? playerBuffs.get(c) : undefined;
+  if (!m || !c?.player) return { jianShangRate: 0, zengShangRate: 0, baoJiRate: 0, critDamagePromote: 0, jiSuRate: 0, geDangRate: 0, shanDuoRate: 0, mingZhongRate: 0, jingZhunRate: 0, defenseRate: 0, defenseFlat: 0, attackStrenRate: 0, magicStrenRate: 0 };
+  return computeActiveBuffBonus(m.values(), talentBonusOf(c.player), buffSkillIndex());
+});
 /** 第 189 轮 Batch-B1：C2S_89（无 req 类型）从原始帧捞出的 uuid 列表，供 89 handler 消费。 */
 let lastRawIds: string[] = [];
 // 第 71 轮：把各玩家存档里各自一份的 guild 对象收敛到进程内唯一 canon 引用，
@@ -1488,17 +1502,18 @@ setWalletPushAttrs(pushAttrs);
 
 
 // ── 玩家 buff：S2C_112 BuffResp（type 0 添加 / 1 移除），客户端 BuffManager.updateBuff 直接吃
-const playerBuffs = new WeakMap<Ctx, Map<string, { tId: string; until: number }>>();
+const playerBuffs = new WeakMap<Ctx, Map<string, ActiveBuffEntry>>();
 
 function pushFullPlayerSnapshot(ctx: Ctx) {
   const p = ctx.player;
   if (!p) return;
   const r = applyExp(p, 0);
   const zhanli = zhanliOf(p);
-  const buffBaoJi = hasBuff(ctx, 'ryhj') ? ryhjCritRate() : 0;
+  const bb = activeBuffBonusOf(ctx);
+  const buffBaoJi = bb.baoJiRate || (hasBuff(ctx, 'ryhj') ? ryhjCritRate() : 0);
   ctx.send(11, {
     id: p.id,
-    attrs: fullCombatAttrsOf(p, ctx.hp, ctx.mp, ctx.maxHp, ctx.maxMp, equipLvOf(p), strenBonus(p.strengLvs), buffBaoJi),
+    attrs: fullCombatAttrsOf(p, ctx.hp, ctx.mp, ctx.maxHp, ctx.maxMp, equipLvOf(p), strenBonus(p.strengLvs), buffBaoJi, { ...bb, baoJiRate: 0 }),
   }, 0, 0);
   ctx.send(24, wvParamChangeResp(p.id, fullParamAttrsOf(p, r, zhanli)), 0, 0);
   pushProgressTasks(ctx);
@@ -1514,14 +1529,14 @@ function hasBuff(ctx: Ctx, tId: string) {
 }
 function pushBuff(ctx: Ctx, tId: string, wireMs: number, skillId = '', skillUUID = '', timerMs = wireMs) {
   const pid = ctx.player?.id ?? '';
-  const m = playerBuffs.get(ctx) ?? new Map<string, { tId: string; until: number }>();
+  const m = playerBuffs.get(ctx) ?? new Map<string, ActiveBuffEntry>();
   playerBuffs.set(ctx, m);
   // 同一 tId 续放时先覆盖旧计时器（仅保留最新条目）
   for (const [oldUuid, old] of m) {
     if (old.tId === tId) m.delete(oldUuid);
   }
   const uuid = `b-${tId}-${Date.now().toString(36)}`;
-  m.set(uuid, { tId, until: timerMs > 0 ? Date.now() + timerMs : Number.MAX_SAFE_INTEGER });
+  m.set(uuid, { tId, baseSkillId: skillId, skillUUID, until: timerMs > 0 ? Date.now() + timerMs : Number.MAX_SAFE_INTEGER });
   ctx.send(112, {
     id: pid,
     buffs: [{ layer: 1, uuid, tId, letfTime: String(wireMs), type: 0, skillId, releaserId: pid, skillUUID, skillEffectId: '' }],
@@ -1535,7 +1550,7 @@ function pushBuff(ctx: Ctx, tId: string, wireMs: number, skillId = '', skillUUID
         id: pid,
         buffs: [{ layer: 1, uuid, tId, type: 1, skillId, releaserId: pid, skillUUID, skillEffectId: '' }],
       }, 0, 0);
-      if (tId === 'ryhj') pushFullPlayerSnapshot(ctx);
+      if (typeof pushFullPlayerSnapshot === 'function' && tId !== 'combatState' && tId !== 'itemRecoveryHp' && tId !== 'pvp_jianshang') pushFullPlayerSnapshot(ctx);
       ctx.log(`BUFF EXPIRE ${tId}`);
     }, timerMs);
   }
@@ -1841,7 +1856,7 @@ function sceneStep(scene: SceneInstance) {
       for (const q of hitCtxs) {
         if (!q.player || q.dead) continue;
         const raw = (mdefC ? rollAttack(mdefC) : MONSTER_HIT) * (cast.damagePct / 100);
-        const dmg = Math.max(1, Math.round(mitigate(raw, combatStatsOf(q.player).defense)));
+        const dmg = mitigateWithReduction(raw, combatStatsOf(q.player).defense, activeBuffBonusOf(q).jianShangRate);
         applyMonsterHit(q, m, mdefC, dmg, false, cast.skillId, cast.name);
         actors.push({ id: q.player.id, curHp: q.hp, hurt: dmg, attackResult: 1, status: 1, death: q.hp === 0 ? 1 : 0, hatredName: '', monsterExp: 0 });
       }
@@ -2113,7 +2128,7 @@ function sceneStep(scene: SceneInstance) {
       // 伤害取 MonsterData 的 minAttack~maxAttack
       // 第 267 轮：玩家护甲参与减伤（mitigate：def/(def+300)），否则穿防具毫无意义
       const rawHit = mdef ? rollAttack(mdef) : MONSTER_HIT;
-      let hit = mitigate(rawHit, combatStatsOf(p).defense);
+      let hit = mitigateWithReduction(rawHit, combatStatsOf(p).defense, activeBuffBonusOf(tc).jianShangRate);
       // v0.1 新手保护（仅 beta 环境变量开启）：1-3 级受伤压到 25%，避免裸装/低装新号
       // 在出生点被 2-3 只 1 级怪连续围死（MuMu 2026-12-03 实测）。
       if (process.env.NEWBIE_SHIELD === '1' && Number(p.lv) <= 3) {
@@ -2947,7 +2962,7 @@ function summonOnCast(ctx: Ctx, realId: string): void {
     defense: cs.defense,
     stamina: 199 + (famOn && fam ? fam.naiLi : 0),
     magicStren: (famOn && fam ? fam.magicStren : 0) + tb.magicStren,
-  });
+  }, tb);
   if (!st) { ctx.log('SUMMON SKIP no template ' + spec.model + ' lv=' + p.lv); return; }
   summonStates.set(ctx, [st]);
   pushSummonRow(ctx, st);
@@ -2989,7 +3004,8 @@ function summonTick(ctx: Ctx, now: number): void {
     const m = ctx.monsters.get(a.targetId);
     if (!s || !m || m.dead) continue;
     // 出手伤害：ZhaoHuanWuData minAttackVal~maxAttackVal 掷值（desc1 的「继承法强/耐力」无表可依，标 inferred）。
-    const dmg = summonAttackDamage(s, Math.random());
+    const sumHit = rollSummonHit(s, Math.random(), Math.random());
+    const dmg = sumHit.hurt;
     m.hp = Math.max(0, m.hp - dmg);
     const death = m.hp === 0 ? 1 : 0;
     if (death) m.dead = true;
@@ -3016,7 +3032,7 @@ function summonTick(ctx: Ctx, now: number): void {
       targetId: m.id,
       targetX: tx, targetY: ty,
       actors: [{
-        id: m.id, death, attackResult: 1, curHp: m.hp, hurt: dmg,
+        id: m.id, death, attackResult: sumHit.attackResult, curHp: m.hp, hurt: dmg,
         hatredName: '', status: 1, monsterExp: death ? Number(mdef?.exp ?? 0) : 0,
       }],
     }, 0, 0);

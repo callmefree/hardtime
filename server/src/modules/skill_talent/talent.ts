@@ -316,7 +316,13 @@ export function computeTalentBonus(
 
   const voc = Number(p.vocation) || 1;
   const activeAsc = talentDefaultIndex({ vocation: voc, talentIndex: p.talentIndex });
-  const out: TalentBonus = { ...ZERO_TALENT, skills: {} };
+  const out: TalentBonus = {
+    ...ZERO_TALENT,
+    skills: {},
+    buffEffectPromote: {},
+    buffTime: {},
+    buffTimePro: {},
+  };
 
   for (const [idStr, lvRaw] of entries) {
     const id = Number(idStr);
@@ -340,6 +346,32 @@ export function computeTalentBonus(
           for (const sid of idsStr.split('|').map((s) => s.trim()).filter(Boolean)) {
             ensureSkillMod(out.skills, sid).critDamagePromote += rate;
           }
+        }
+        continue;
+      }
+      if (key === 'buffEffectPromote') {
+        const segs = val.split('#');
+        const bKey = (segs[0] ?? '').trim();
+        const nums = segs.slice(1).map((s) => Number(s) || 0);
+        if (bKey && nums.some((n) => n !== 0)) {
+          const arr = (out.buffEffectPromote[bKey] ??= []);
+          for (let i = 0; i < nums.length; i += 1) arr[i] = (arr[i] ?? 0) + nums[i];
+        }
+        continue;
+      }
+      if (key === 'buffTime') {
+        const [bKeyRaw, msRaw] = val.split('#');
+        const bKey = (bKeyRaw ?? '').trim();
+        const ms = Number(msRaw) || 0;
+        if (bKey && Number.isFinite(ms) && ms > 0) out.buffTime[bKey] = ms;
+        continue;
+      }
+      if (key === 'buffTimePro') {
+        const [bKeyRaw, msRaw] = val.split('#');
+        const bKey = (bKeyRaw ?? '').trim();
+        const ms = Number(msRaw) || 0;
+        if (bKey && Number.isFinite(ms) && ms !== 0) {
+          out.buffTimePro[bKey] = (out.buffTimePro[bKey] ?? 0) + ms;
         }
         continue;
       }

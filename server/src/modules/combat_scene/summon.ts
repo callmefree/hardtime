@@ -23,6 +23,8 @@
 //     属**本地设计值·非官方还原**，日志与协议都带 fallback 标记；
 //   · 同时只允许一只（同类互斥替换）：重放召唤先删旧实体再刷新的。
 import { readFileSync } from 'node:fs';
+import { CRIT_MUL } from '../../core/combat-consts.ts';
+import type { TalentBonus } from '../../core/bonus.ts';
 
 const SEP = String.fromCharCode(96);
 const NL = String.fromCharCode(10);
@@ -46,14 +48,18 @@ export interface SummonSpec {
   maxCount: number;
   /** 无专属模板、借用其它模板时的说明（空 = 表里有专属行） */
   fallback: string;
+  /** 26B (TC-001): 对应的 BuffData 天赋增益 id（如 xgBuff / emzq / xqBuff） */
+  buffId?: string;
+  /** buffEffectPromote 各槽位语义：dmg / atkSpeed / crit */
+  buffSlots?: ReadonlyArray<'dmg' | 'atkSpeed' | 'crit'>;
 }
 
 /** 术士召唤技能表（官方 SkillData：vocation=10，roleLv 6/10/30/40）。 */
 const SPECS: SummonSpec[] = [
-  { baseSkill: 100005, name: '召唤小鬼', model: 'ss_xg', attackSkill: '51010001', ranged: true, durationMs: 0, maxCount: 1, fallback: '' },
+  { baseSkill: 100005, name: '召唤小鬼', model: 'ss_xg', attackSkill: '51010001', ranged: true, durationMs: 0, maxCount: 1, fallback: '', buffId: 'xgBuff', buffSlots: ['dmg', 'crit'] },
   { baseSkill: 100006, name: '召唤虚空行者', model: 'ss_xkxz', attackSkill: '51006001', ranged: false, durationMs: 0, maxCount: 1, fallback: '' },
-  { baseSkill: 100007, name: '召唤恶魔卫士', model: 'ss_emws', attackSkill: '51006001', ranged: false, durationMs: 0, maxCount: 1, fallback: '' },
-  { baseSkill: 100017, name: '召唤邪犬', model: 'ss_emws', attackSkill: '51006001', ranged: false, durationMs: 15000, maxCount: 1, fallback: 'ZhaoHuanWuData/MonsterData 无邪犬行，借用 ss_emws' },
+  { baseSkill: 100007, name: '召唤恶魔卫士', model: 'ss_emws', attackSkill: '51006001', ranged: false, durationMs: 0, maxCount: 1, fallback: '', buffId: 'emzq', buffSlots: ['dmg'] },
+  { baseSkill: 100017, name: '召唤邪犬', model: 'ss_emws', attackSkill: '51006001', ranged: false, durationMs: 15000, maxCount: 1, fallback: 'ZhaoHuanWuData/MonsterData 无邪犬行，借用 ss_emws', buffId: 'xqBuff', buffSlots: ['dmg', 'atkSpeed'] },
   { baseSkill: 100018, name: '召唤暴君', model: 'ss_emws', attackSkill: '51006001', ranged: false, durationMs: 15000, maxCount: 1, fallback: 'ZhaoHuanWuData/MonsterData 无暴君行，借用 ss_emws' },
 ];
 
@@ -192,6 +198,10 @@ export interface SummonState {
   lastHurtAt?: number;
   /** 下一次可被怪物反击的时间戳（index.ts 维护；本地设计值·inferred） */
   nextHurtAt?: number;
+  /** 26B (TC-001): 天赋 buffEffectPromote 伤害增幅（如 25009 emzq / 25011 xqBuff / 25013 xgBuff） */
+  dmgPromote?: number;
+  /** 26B (TC-001): 天赋 buffEffectPromote 暴击率加成（如 25016 xgBuff） */
+  critRate?: number;
 }
 
 let seq = 0;
@@ -216,6 +226,7 @@ export function spawnSummon(
   py: number,
   now: number,
   ownerStats?: SummonOwnerStats,
+  talentBonus?: Pick<TalentBonus, 'buffEffectPromote'> | null,
 ): SummonState | null {
   const tId = summonTemplateId(spec.model, ownerLv);
   const tpl = summonTemplateOf(tId);
@@ -227,6 +238,23 @@ export function spawnSummon(
   const inhDef = Math.max(0, Math.round((ownerStats?.defense ?? 0) * 0.8));
   const inhMag = Math.max(0, Math.round(ownerStats?.magicStren ?? 0));
   const maxHp = tpl.hp + inhHp;
+  let dmgPromote = 0;
+  let atkSpeedPromote = 0;
+  let critRate = 0;
+  if (spec.buffId && spec.buffSlots && talentBonus?.buffEffectPromote) {
+    const promo = talentBonus.buffEffectPromote[spec.buffId] ?? [];
+    for (let i = 0; i < spec.buffSlots.length; i += 1) {
+      const v = Number(promo[i]) || 0;
+      if (!v) continue;
+      const kind = spec.buffSlots[i];
+      if (kind === 'dmg') dmgPromote += v;
+      else if (kind === 'atkSpeed') atkSpeedPromote += v;
+      else if (kind === 'crit') critRate += v;
+    }
+  }
+  const intervalMs = atkSpeedPromote > 0
+    ? Math.max(400, Math.round(tpl.intervalMs / (1 + atkSpeedPromote)))
+    : tpl.intervalMs;
   return {
     spec, tId, id: 'sm-' + base + '-' + seq,
     ownerId: String(ownerId ?? ''),
@@ -236,11 +264,13 @@ export function spawnSummon(
     minAtk: tpl.minAtk + inhMag, maxAtk: tpl.maxAtk + inhMag,
     defense: tpl.defense + inhDef,
     hpReply: tpl.hpReply,
-    intervalMs: tpl.intervalMs, moveSpeed: tpl.moveSpeed,
+    intervalMs, moveSpeed: tpl.moveSpeed,
     expiresAt: spec.durationMs > 0 ? now + spec.durationMs : 0,
     nextAttackAt: 0,
     nextMoveAt: 0,
     nextRegenAt: now + 1000,
+    dmgPromote,
+    critRate,
   };
 }
 
@@ -352,5 +382,16 @@ export function summonAttackDamage(s: SummonState, roll: number): number {
   const lo = Math.max(1, s.minAtk);
   const hi = Math.max(lo, s.maxAtk);
   const r = Number.isFinite(roll) ? Math.abs(roll) % 1 : 0;
-  return Math.max(1, Math.round(lo + (hi - lo) * r));
+  const base = Math.max(1, Math.round(lo + (hi - lo) * r));
+  const mul = 1 + (Number(s.dmgPromote) || 0);
+  return mul !== 1 ? Math.max(1, Math.round(base * mul)) : base;
+}
+
+/** 26B (TC-001): 含召唤物暴击率（如 25016 小鬼激励）的完整出手判定。 */
+export function rollSummonHit(s: SummonState, roll: number, critRoll: number): { hurt: number; crit: boolean; attackResult: number } {
+  const base = summonAttackDamage(s, roll);
+  const cr = Math.max(0, Math.min(1, Number(s.critRate) || 0));
+  const crit = cr > 0 && critRoll < cr;
+  const hurt = crit ? Math.max(1, Math.round(base * CRIT_MUL)) : base;
+  return { hurt, crit, attackResult: crit ? 2 : 1 };
 }

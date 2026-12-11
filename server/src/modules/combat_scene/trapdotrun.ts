@@ -125,11 +125,14 @@ export function dotAdd(
   y: unknown,
   dir: unknown,
   now = Date.now(),
+  extraDurationMs = 0,
 ): DotInstance | null {
   const rid = String(skillId ?? '').trim();
   if (!DOT_ENABLED.test(rid)) return null;
-  const info = trapDotInfoOf(rid);
-  if (!info) return null;
+  const baseInfo = trapDotInfoOf(rid);
+  if (!baseInfo) return null;
+  const extra = Number(extraDurationMs) || 0;
+  const info = extra > 0 ? { ...baseInfo, durationMs: baseInfo.durationMs + extra } : baseInfo;
   const oid = String(ownerId ?? '');
   const mid = String(mapId ?? '');
   if (!oid || !mid) return null;

@@ -21,6 +21,8 @@
  * 「该不该有 buff、是哪个 tId、时长多少」。
  */
 
+import type { TalentBonus } from './bonus.ts';
+
 /** `BuffData.txt` 里一行 buff 的解析结果（只取本逻辑要用的列）。 */
 export interface BuffRow {
   /** BuffData.id（客户端 buffData 的 key，如 `sszf`）。 */
@@ -35,6 +37,8 @@ export interface BuffRow {
   buffEffect: string;
   /** BuffData.icon（绝大多数是 `id` 或 `技能id_a`；少数规范行直接写技能基础 id，见 resolveSkillBuff ②）。 */
   icon: string;
+  /** BuffData.causeType（0 = 增益 / 1 = 减益，缺失默认 '0'）。 */
+  causeType: string;
 }
 
 /** `SkillData.txt` 里一行技能的解析结果（只取本逻辑要用的列）。 */
@@ -51,6 +55,12 @@ export interface SkillRow {
   onlySpell: boolean;
   /** SkillData.skillPosition（如 `增益` / `群体 增益` / `单体 持续`）：② 只对含「增益」的技能开，避免 DoT 串味。 */
   skillPosition: string;
+  /** SkillData.needTarget（1 = 需要目标）。 */
+  needTarget: boolean;
+  /** SkillData.vocation（职业 id）。 */
+  vocation: number;
+  /** SkillData.Parameter（分号分隔的技能参数列表）。 */
+  parameter: string;
 }
 
 export interface BuffTableIndex {
@@ -98,6 +108,7 @@ export function buildBuffIndex(text: string): BuffTableIndex {
   const iSk = hdr.indexOf('skillId'), iLast = hdr.indexOf('lastTime');
   const iEff = hdr.indexOf('buffEffect');
   const iIcon = hdr.indexOf('icon');
+  const iCause = hdr.indexOf('causeType');
   for (let i = 2; i < lines.length; i++) {
     const c = cells(lines[i] ?? '');
     const tId = String(c[iId] ?? '').trim();
@@ -109,6 +120,7 @@ export function buildBuffIndex(text: string): BuffTableIndex {
       lastTime: Number(c[iLast]) || 0,
       buffEffect: String(c[iEff] ?? '').trim(),
       icon: String(c[iIcon] ?? '').trim(),
+      causeType: iCause >= 0 ? String(c[iCause] ?? '0').trim() || '0' : '0',
     };
     // 旧实现：`if (sk && tid && !has(sk)) set(...)` ⇒ 同一 skillId 多行时首行优先。
     if (row.skillId && !bySkillId.has(row.skillId)) bySkillId.set(row.skillId, { tId: row.tId, lastTime: row.lastTime });
@@ -143,6 +155,7 @@ export function buildSkillIndex(text: string): SkillTableIndex {
   const iReal = hdr.indexOf('realId'), iName = hdr.indexOf('name');
   const iId = hdr.indexOf('id'), iDur = hdr.indexOf('duration'), iOnly = hdr.indexOf('onlySpell');
   const iPos = hdr.indexOf('skillPosition');
+  const iNeed = hdr.indexOf('needTarget'), iVoc = hdr.indexOf('vocation'), iPar = hdr.indexOf('Parameter');
   for (let i = 2; i < lines.length; i++) {
     const c = cells(lines[i] ?? '');
     const realId = String(c[iReal] ?? '').trim();
@@ -154,6 +167,9 @@ export function buildSkillIndex(text: string): SkillTableIndex {
       duration: Number(c[iDur]) || 0,
       onlySpell: String(c[iOnly] ?? '').trim() === '1',
       skillPosition: String(c[iPos] ?? '').trim(),
+      needTarget: iNeed >= 0 ? String(c[iNeed] ?? '').trim() === '1' : false,
+      vocation: iVoc >= 0 ? Number(c[iVoc]) || 0 : 0,
+      parameter: iPar >= 0 ? String(c[iPar] ?? '').trim() : '',
     });
   }
   return { byRealId };
@@ -208,4 +224,249 @@ export function resolveSkillBuff(castSkillId: string, buff: BuffTableIndex, skil
   const hit = hits[0];
   if (hit.skillId) return null;
   return { tId: hit.tId, baseSkillId: baseId, durationMs: durationOf(hit.lastTime), selfBuff };
+}
+
+/**
+ * 26B：解析防御/减伤/护盾/光环/姿态类技能对应的自身 buff（不改变 `resolveSkillBuff` 的 19Q/21E 棘轮）。
+ * 仅处理职业 1..10 的技能（排除 99xxx TBC 特殊技能及纯 DoT/控制），过滤掉敌方减益与 `_qs` 怪物副本行。
+ */
+export function resolveExtendedSkillBuff(castSkillId: string, buff: BuffTableIndex, skill: SkillTableIndex): SkillBuffInfo | null {
+  const key = String(castSkillId ?? '').trim();
+  if (!key) return null;
+  const sd = skill.byRealId.get(key);
+  if (!sd || !sd.name || sd.duration === 0) return null;
+  const baseId = sd.baseId || (key.length > 3 ? key.slice(0, -3) : key);
+  if (!baseId || baseId.startsWith('99')) return null;
+  if (sd.vocation && (sd.vocation < 1 || sd.vocation > 10)) return null;
+
+  const isBuffPos = /增益|减伤|生存|护盾|姿态|变形|免疫/.test(sd.skillPosition);
+  const isSelfSustained = sd.skillPosition === '单体 持续' && !sd.onlySpell && !sd.needTarget;
+  if (!isBuffPos && !isSelfSustained) return null;
+
+  const allow = (b: BuffRow) => b.causeType === '0' && !b.tId.endsWith('_qs');
+  const byEff = (buff.byEffect.get(baseId) ?? []).filter(allow);
+  const byIc = (buff.byIcon.get(baseId) ?? []).filter(allow);
+  const byNm = (buff.byName.get(sd.name) ?? []).filter((b) => !b.skillId && allow(b));
+
+  let picked: BuffRow | null = null;
+  if (byEff.length === 1) picked = byEff[0];
+  else if (byEff.length > 1) {
+    const same = byEff.filter((b) => b.lastTime === sd.duration);
+    if (same.length === 1) picked = same[0];
+  }
+  if (!picked && byIc.length === 1) picked = byIc[0];
+  if (!picked && byNm.length === 1) picked = byNm[0];
+  if (!picked) return null;
+
+  const durationMs = sd.duration < 0 ? -1 : (sd.duration > 0 ? sd.duration : picked.lastTime);
+  const selfBuff = !!(sd.onlySpell || !sd.needTarget);
+  return { tId: picked.tId, baseSkillId: baseId, durationMs, selfBuff };
+}
+
+/**
+ * 26B (TC-003)：按施法者天赋计算 buff 实际时长。
+ * - 永久 buff (`< 0`) 保持 `-1`；
+ * - `buffTime[tId]`（天赋触发 buff 的明确时长）覆盖基础时长；
+ * - `buffTimePro[tId]` 在其基础上叠加延长毫秒数。
+ */
+export function applyBuffDurationTalent(
+  baseDurationMs: number,
+  tId: string,
+  tb?: Pick<TalentBonus, 'buffTime' | 'buffTimePro'> | null,
+): number {
+  if (baseDurationMs < 0) return -1;
+  let dur = baseDurationMs;
+  if (tb) {
+    const override = Number(tb.buffTime?.[tId] ?? 0);
+    if (Number.isFinite(override) && override > 0) dur = override;
+    const delta = Number(tb.buffTimePro?.[tId] ?? 0);
+    if (Number.isFinite(delta) && delta !== 0) dur = Math.max(0, dur + delta);
+  }
+  return dur;
+}
+
+/** 计算 buff 下发 wireMs 与计时器 timerMs（永久 buff 保持 -1）。 */
+export function buffWireTimings(
+  baseDurationMs: number,
+  tId: string,
+  tb: Pick<TalentBonus, 'buffTime' | 'buffTimePro'> | null | undefined,
+  timeScale: number,
+): { wireMs: number; timerMs: number } {
+  const effMs = applyBuffDurationTalent(baseDurationMs, tId, tb);
+  const wireMs = effMs < 0 ? -1 : (effMs > 0 ? effMs + 100 : 120100);
+  const timerMs = wireMs < 0 ? -1 : Math.max(200, Math.round(wireMs / timeScale));
+  return { wireMs, timerMs };
+}
+
+/** 解析 `SkillData.Parameter`（如 `2%;2%` / `1%;20` / `25%;10`）为数值数组，百分号自动除以 100。 */
+export function parseSkillParams(raw: string): number[] {
+  const s = String(raw ?? '').trim();
+  if (!s) return [];
+  return s.split(';').map((seg) => {
+    const t = seg.trim();
+    if (!t) return 0;
+    if (t.endsWith('%')) {
+      const n = Number(t.slice(0, -1).trim());
+      return Number.isFinite(n) ? n / 100 : 0;
+    }
+    const n = Number(t);
+    return Number.isFinite(n) ? n : 0;
+  });
+}
+
+export interface ActiveBuffEntry {
+  tId: string;
+  baseSkillId?: string;
+  skillUUID?: string;
+  until: number;
+}
+
+export interface BuffStatBonus {
+  jianShangRate: number;
+  zengShangRate: number;
+  baoJiRate: number;
+  critDamagePromote: number;
+  jiSuRate: number;
+  geDangRate: number;
+  shanDuoRate: number;
+  mingZhongRate: number;
+  jingZhunRate: number;
+  defenseRate: number;
+  defenseFlat: number;
+  attackStrenRate: number;
+  magicStrenRate: number;
+}
+
+export const ZERO_BUFF_BONUS: BuffStatBonus = {
+  jianShangRate: 0,
+  zengShangRate: 0,
+  baoJiRate: 0,
+  critDamagePromote: 0,
+  jiSuRate: 0,
+  geDangRate: 0,
+  shanDuoRate: 0,
+  mingZhongRate: 0,
+  jingZhunRate: 0,
+  defenseRate: 0,
+  defenseFlat: 0,
+  attackStrenRate: 0,
+  magicStrenRate: 0,
+};
+
+type BuffRuleFn = (p: number[], promo: number[], out: BuffStatBonus, tb?: TalentBonus | null) => void;
+
+const pAt = (p: number[], i: number, def = 0) => (Number.isFinite(p[i]) ? p[i] : def);
+const prAt = (pr: number[], i: number) => (Number.isFinite(pr[i]) ? pr[i] : 0);
+
+const BUFF_STAT_RULES: Record<string, BuffRuleFn> = {
+  ryhj: (p, pr, o) => { o.baoJiRate += pAt(p, 0, 0.02) * (1 + prAt(pr, 0)); },
+  bhghxg: (p, pr, o) => { o.jianShangRate += pAt(p, 0, 0.01) * (1 + prAt(pr, 0)); },
+  jdghxg: (p, pr, o) => {
+    const mul = 1 + prAt(pr, 0);
+    o.mingZhongRate += pAt(p, 0, 0.005) * mul;
+    o.jingZhunRate += pAt(p, 1, 0.005) * mul;
+    o.jiSuRate += prAt(pr, 2);
+  },
+  wle: (p, pr, o) => {
+    o.jianShangRate += pAt(p, 0, 0.2) + prAt(pr, 0);
+    o.zengShangRate += prAt(pr, 2);
+    o.baoJiRate += prAt(pr, 3);
+  },
+  bumiejuexin_ss: (p, pr, o) => { o.jianShangRate += pAt(p, 0, 0.25) + prAt(pr, 0); },
+  shengdun: (p, _pr, o) => { o.geDangRate += pAt(p, 0, 1); },
+  dunpaiGedang: (p, _pr, o) => { o.geDangRate += pAt(p, 0, 1); },
+  shanbi: (p, pr, o) => { o.shanDuoRate += pAt(p, 0, 0.15); o.jianShangRate += prAt(pr, 1); },
+  ranshao: (p, _pr, o, tb) => {
+    o.baoJiRate += pAt(p, 0, 0.3);
+    o.jiSuRate += prAt(tb?.buffEffectPromote?.rszh ?? [], 0);
+  },
+  ayxt: (p, _pr, o, tb) => {
+    o.zengShangRate += pAt(p, 0, 0.15);
+    o.jiSuRate += prAt(tb?.buffEffectPromote?.qhayxt ?? [], 0);
+  },
+  zrwqsm: (_p, pr, o) => { o.baoJiRate += prAt(pr, 1); o.critDamagePromote += prAt(pr, 2); },
+  wzsy: (_p, _pr, o, tb) => { o.attackStrenRate += prAt(tb?.buffEffectPromote?.zhsy ?? [], 0); },
+  zryj_dly: (p, pr, o) => {
+    o.defenseRate += pAt(p, 0, 0.02) * (1 + prAt(pr, 0));
+    o.zengShangRate += pAt(p, 1, 0.01) * (1 + prAt(pr, 1));
+    o.jianShangRate += pAt(p, 2, 0.005) * (1 + prAt(pr, 2));
+  },
+  yhpf_dly: (p, pr, o) => {
+    o.defenseRate += pAt(p, 0, 0.05);
+    o.jianShangRate += pAt(p, 1, 0.1) + prAt(pr, 0) + prAt(pr, 3);
+    o.shanDuoRate += prAt(pr, 2);
+  },
+  xxt_dly: (p, pr, o) => {
+    o.jianShangRate += pAt(p, 0, 0.1) + prAt(pr, 1);
+    o.zengShangRate -= pAt(p, 1, 0.1) + prAt(pr, 4);
+    o.shanDuoRate += pAt(p, 2, 0.05) + prAt(pr, 2);
+  },
+  lbxt_dly: (p, pr, o) => {
+    o.zengShangRate += pAt(p, 0, 0.02) + prAt(pr, 1);
+    o.critDamagePromote += prAt(pr, 3);
+  },
+  zrxt_dly: (p, pr, o) => {
+    o.jiSuRate += pAt(p, 0, 0.03) + prAt(pr, 1);
+    o.zengShangRate += pAt(p, 1, 0.05) + prAt(pr, 0);
+  },
+  huntingForm: (p, pr, o) => {
+    o.zengShangRate += pAt(p, 0, 0.05) + prAt(pr, 1);
+    o.jiSuRate += pAt(p, 1, 0.05) + prAt(pr, 3);
+  },
+  evilEnergyForm: (p, pr, o) => {
+    o.jianShangRate += pAt(p, 0, 0.1) + prAt(pr, 1);
+    o.zengShangRate -= pAt(p, 1, 0.1) + prAt(pr, 2);
+  },
+  fightPose: (p, _pr, o) => { o.zengShangRate += pAt(p, 0, 0.05); },
+  scbn: (p, _pr, o) => { o.jianShangRate += pAt(p, 0, 0.2); },
+  dnhtsm: (p, _pr, o) => { o.jianShangRate += pAt(p, 0, 0.2); },
+  stsm: (_p, pr, o) => { o.baoJiRate += prAt(pr, 2); },
+  eMoBianXing: (p, pr, o) => { o.baoJiRate += pAt(p, 2, 0.1) + prAt(pr, 2); },
+  sysh: (_p, pr, o) => { o.critDamagePromote += prAt(pr, 3); },
+  kb_Bear_dly: (_p, pr, o) => { o.baoJiRate += prAt(pr, 0); },
+  sjs: (p, pr, o) => { if (prAt(pr, 0) > 0) o.defenseFlat += Math.round(pAt(p, 0, 105) * prAt(pr, 0)); },
+  xlzh: (p, _pr, o, tb) => {
+    const promo = prAt(tb?.buffEffectPromote?.xlzh ?? [], 0);
+    if (promo > 0) o.defenseFlat += Math.round(pAt(p, 0, 105) * promo);
+  },
+};
+
+/** 26B：汇总玩家当前所有有效 buff 经天赋 `buffEffectPromote` 放大后的实时属性与战斗加成。 */
+export function computeActiveBuffBonus(
+  activeBuffs: Iterable<ActiveBuffEntry>,
+  tb: TalentBonus | null | undefined,
+  skillIdx: SkillTableIndex | null | undefined,
+  now = Date.now(),
+): BuffStatBonus {
+  const out: BuffStatBonus = { ...ZERO_BUFF_BONUS };
+  const seen = new Set<string>();
+  for (const b of activeBuffs) {
+    if (!b || !b.tId || b.until <= now || seen.has(b.tId)) continue;
+    seen.add(b.tId);
+    const rule = BUFF_STAT_RULES[b.tId];
+    if (!rule) continue;
+    const realId = b.skillUUID || (b.baseSkillId ? `${b.baseSkillId}001` : '');
+    const sr = realId && skillIdx ? skillIdx.byRealId.get(realId) : undefined;
+    const params = sr ? parseSkillParams(sr.parameter) : [];
+    const promo = tb?.buffEffectPromote?.[b.tId] ?? [];
+    rule(params, promo, out, tb);
+  }
+  return out;
+}
+
+let buffBonusHook: ((ctx: unknown) => BuffStatBonus) | null = null;
+
+/** 启动时注入玩家活跃 buff 加成取值器（index.ts 绑定）；传 null 可卸下（单测隔离）。 */
+export function setBuffBonusHook(fn: ((ctx: unknown) => BuffStatBonus) | null): void {
+  buffBonusHook = fn;
+}
+
+export function activeBuffBonusOf(ctx: unknown): BuffStatBonus {
+  if (!ctx || !buffBonusHook) return ZERO_BUFF_BONUS;
+  try {
+    const b = buffBonusHook(ctx);
+    return b && Number.isFinite(b.jianShangRate) ? b : ZERO_BUFF_BONUS;
+  } catch {
+    return ZERO_BUFF_BONUS;
+  }
 }

@@ -126,6 +126,12 @@ export interface TalentBonus {
   jianShangRate: number;
   lhzqCapRate: number;
   skills: Record<string, TalentSkillMod>;
+  /** 26B (TC-001): buffEffectPromote，<buffKey> -> 各槽位数值叠加数组。 */
+  buffEffectPromote: Record<string, number[]>;
+  /** 26B (TC-003): buffTime，<buffKey|skillId> -> 设定或附加时长(ms)。 */
+  buffTime: Record<string, number>;
+  /** 26B (TC-003): buffTimePro，<buffId> -> 延长时长(ms)。 */
+  buffTimePro: Record<string, number>;
 }
 
 export const ZERO_TALENT: TalentBonus = {
@@ -145,6 +151,9 @@ export const ZERO_TALENT: TalentBonus = {
   jianShangRate: 0,
   lhzqCapRate: 0,
   skills: {},
+  buffEffectPromote: {},
+  buffTime: {},
+  buffTimePro: {},
 };
 
 let talentHook: ((p: PlayerRecord) => TalentBonus) | null = null;
@@ -178,6 +187,26 @@ export function talentSkillModOf(p: PlayerRecord | null | undefined, skillBaseId
   const id = String(skillBaseId ?? '').trim();
   if (!id) return ZERO_TALENT_SKILL;
   return talentBonusOf(p).skills[id] ?? ZERO_TALENT_SKILL;
+}
+
+const EMPTY_NUMS: number[] = [];
+
+export function talentBuffEffectOf(p: PlayerRecord | null | undefined, buffId: string): number[] {
+  const id = String(buffId ?? '').trim();
+  if (!id) return EMPTY_NUMS;
+  return talentBonusOf(p).buffEffectPromote?.[id] ?? EMPTY_NUMS;
+}
+
+export function talentBuffTimeOf(p: PlayerRecord | null | undefined, key: string | number): number {
+  const id = String(key ?? '').trim();
+  if (!id) return 0;
+  return Number(talentBonusOf(p).buffTime?.[id] ?? 0) || 0;
+}
+
+export function talentBuffTimeProOf(p: PlayerRecord | null | undefined, buffId: string): number {
+  const id = String(buffId ?? '').trim();
+  if (!id) return 0;
+  return Number(talentBonusOf(p).buffTimePro?.[id] ?? 0) || 0;
 }
 
 export function talentHpOf(p: PlayerRecord, rawHp: number): number {
