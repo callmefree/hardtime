@@ -168,6 +168,24 @@ export function afExchangeCoinId(): string {
   return String(row?.value ?? '').trim();
 }
 
+/** 907 NewYearInfo：愚人节兑换面板，按 AprilFoolsExchangeData + p.newyear['ny:april:*'] + 背包兑换币数量回包。 */
+export function afNewYearPayload(p: AfPlayer | null | undefined, hdEndTime: string) {
+  const payId = afExchangeCoinId();
+  const st = (p?.newyear ?? {}) as Record<string, number>;
+  const rows = readTable('AprilFoolsExchangeData');
+  let ydcount = 0;
+  const huodongdata = rows.map((r) => {
+    const id = String(r.id ?? '').trim();
+    const bought = Math.max(0, Math.floor(Number(st['ny:april:' + id] ?? 0) || 0));
+    ydcount += bought;
+    return { strValue: id, intValue: bought };
+  });
+  const ydAllcount = payId
+    ? (p?.items ?? []).filter((i) => i.tempId === payId).reduce((n, i) => n + Math.max(0, Number(i.count) || 0), 0)
+    : 0;
+  return { huodongdata, ydcount, ydAllcount, hdEndTime };
+}
+
 function exchangeRow(id: string): Row | null {
   return readTable('AprilFoolsExchangeData').find((r) => String(r.id) === id) ?? null;
 }

@@ -21,6 +21,7 @@ import {
 } from '../shared/activity/fate.ts';
 import {
   hyExchangeBuy,
+  hyExchangeItemId,
   hyGiftClaim,
   hyGiftPayload,
   hyPassClaim,
@@ -53,6 +54,7 @@ import {
 import { passRows, springGifts, springPassPayload } from './springgift.ts';
 import {
   tbcExchangeBuy,
+  tbcExchangeCoinId,
   tbcGiftBuy,
   tbcGiftPayload,
   tbcPassClaim,
@@ -447,6 +449,7 @@ const handlers: Record<number, Handler> = {
     if (!p) return ackCode(ctx, 1318, -1, uuid);
     const id = String(d?.strValue ?? '');
     const qty = Number(d?.intValue) || 1;
+    const snap = springBag0Snapshot(p, hyExchangeItemId());
     const r = hyExchangeBuy(p, id, qty);
     if (!r.ok) {
       ackCode(ctx, 1318, -1, uuid);
@@ -457,6 +460,7 @@ const handlers: Record<number, Handler> = {
       ackCode(ctx, 1318, -1, uuid);
       return;
     }
+    for (const c of r.cost) springPushBag0Spend(ctx, c.tempId, snap);
     grantSignItems(ctx, p, { items: r.items });
     world.save();
     ackCode(ctx, 1318, 0, uuid);
@@ -532,12 +536,15 @@ const handlers: Record<number, Handler> = {
   // 1488 兑换面板 NewYearInfo：ydAllcount = 背包庆典币数量，ydcount = 今日已兑换次数
   1489: (d, ctx, uuid) => {
     const p = ctx.player;
+    const coin = tbcExchangeCoinId();
+    const snap = p ? springBag0Snapshot(p, coin) : [];
     const r = tbcExchangeBuy(p, String(d?.strValue ?? ''), Number(d?.intValue ?? 0));
     if (!p || !r.ok) {
       ackCode(ctx, 1489, -1, uuid);
       ctx.log("TBC EX REJECT " + (p?.name ?? "-") + " id=" + String(d?.strValue ?? '') + " why=" + (r.reason ?? ''));
       return;
     }
+    if (r.cost > 0) springPushBag0Spend(ctx, coin, snap);
     if (r.items.length) grantSignItems(ctx, p, { items: r.items });
     world.save();
     ackCode(ctx, 1489, 0, uuid);

@@ -204,33 +204,73 @@ export function ztClaimCard(p: PlayerRecord, uuidRaw: string): boolean {
   return true;
 }
 
-/** S2C_1564 载荷：robotTask 的 list 必须 >= 1 行（renderProgress 直接读 e.list[0]） */
+export interface ZtRewardCfg {
+  id: string;
+  vocation: number;
+  targetLv: number;
+  items: [string, number][];
+}
+
+function parseZtRewards(raw: string): [string, number][] {
+  const out: [string, number][] = [];
+  for (const seg of (raw || '').split(';')) {
+    const [tidRaw, cntRaw] = seg.split(',');
+    const tid = String(tidRaw ?? '').trim();
+    const cnt = Math.floor(Number(cntRaw ?? 0) || 0);
+    if (tid && cnt > 0) out.push([tid, cnt]);
+  }
+  return out;
+}
+
+/** 官方 ZhanTuanRewardData 配置行（RW-030：数字 id 1-60，按 Vocation 与 conditionPars[1] 目标等级分档）。 */
+export const ZT_REWARD_ROWS: ZtRewardCfg[] = (() => {
+  const out: ZtRewardCfg[] = [];
+  for (const r of configRows('ZhanTuanRewardData')) {
+    const id = String(r.id ?? '').trim();
+    const vocation = Math.trunc(Number(r.Vocation ?? 0));
+    if (!id || vocation <= 0 || Number(r.verNum ?? 0) !== 0) continue;
+    const parts = String(r.conditionPars ?? '').split(',');
+    const targetLv = Math.max(1, Math.trunc(Number(parts[1] ?? parts[0] ?? 10) || 10));
+    out.push({ id, vocation, targetLv, items: parseZtRewards(String(r.reward ?? '')) });
+  }
+  return out;
+})();
+
+/** S2C_1564 载荷：robotTask 使用 ZhanTuanRewardData 数字 id，list[0].it2 为当前等级进度。 */
 export function ztRewardPayload(p: PlayerRecord, now = Date.now()) {
   const st = ztStateOf(p, now);
-  const mins = Math.floor(ztElapsed(st, now) / 60000);
-  const robotTask = ZT_TASK_IDS.map((id, i) => {
-    const claimed = Number(st.tasks?.[id] ?? 0) === 2;
-    const target = (i + 1) * 60;
-    const progress = Math.min(mins, target);
-    const status = claimed ? 2 : progress >= target ? 1 : 0;
-    return { id, status, list: [{ it1: progress, it2: target }] };
+  const voc = Number(p.vocation) || 1;
+  const lv = Math.max(1, Math.floor(Number(p.lv) || 1));
+  const rows = ZT_REWARD_ROWS.filter((r) => r.vocation === voc);
+  const robotTask = rows.map((r) => {
+    const claimed = Number(st.tasks?.[r.id] ?? 0) === 2;
+    const progress = Math.min(lv, r.targetLv);
+    const status = claimed ? 2 : lv >= r.targetLv ? 1 : 0;
+    return { id: r.id, status, list: [{ it1: progress, it2: progress }] };
   });
   return {
     rewardPlayers: [
-      { vocation: Number(p.vocation) || 1, viewPlayer: viewPlayerOf(p), robotTask },
+      { vocation: voc, viewPlayer: viewPlayerOf(p), robotTask },
     ],
   };
 }
 
-/** C2S_1565：领取机器人任务奖励（必须已到可领态） */
-export function ztClaimTask(p: PlayerRecord, taskIdRaw: string, now = Date.now()): boolean {
+/** C2S_1565：领取战团等级奖励，校验职业/等级/未重复领并返回应发奖励。 */
+export function ztClaimTaskReward(p: PlayerRecord, taskIdRaw: string, now = Date.now()): { ok: boolean; items: [string, number][] } {
   const st = ztStateOf(p, now);
-  if (!ZT_TASK_IDS.includes(taskIdRaw)) return false;
-  const payload = ztRewardPayload(p, now);
-  const row = payload.rewardPlayers[0].robotTask.find((t) => t.id === taskIdRaw);
-  if (!row || row.status !== 1) return false;
-  st.tasks![taskIdRaw] = 2;
-  return true;
+  const voc = Number(p.vocation) || 1;
+  const lv = Math.max(1, Math.floor(Number(p.lv) || 1));
+  const cfg = ZT_REWARD_ROWS.find((r) => r.id === taskIdRaw && r.vocation === voc);
+  if (!cfg) return { ok: false, items: [] };
+  if (Number(st.tasks?.[cfg.id] ?? 0) === 2) return { ok: false, items: [] };
+  if (lv < cfg.targetLv) return { ok: false, items: [] };
+  st.tasks![cfg.id] = 2;
+  return { ok: true, items: cfg.items };
+}
+
+/** C2S_1565 兼容布尔包装。 */
+export function ztClaimTask(p: PlayerRecord, taskIdRaw: string, now = Date.now()): boolean {
+  return ztClaimTaskReward(p, taskIdRaw, now).ok;
 }
 
 // ---------------------------------------------------------------------------
@@ -464,6 +504,6 @@ export function ztSummary(p: PlayerRecord, now = Date.now()) {
     status: ztStatus(st, now),
     cardClaimable: cards.filter((c) => c.status === 1).length,
     cardClaimed: cards.filter((c) => c.status === 2).length,
-    taskClaimed: ZT_TASK_IDS.filter((id) => Number(st.tasks?.[id] ?? 0) === 2).length,
+    taskClaimed: Object.values(st.tasks ?? {}).filter((v) => Number(v) === 2).length,
   };
 }

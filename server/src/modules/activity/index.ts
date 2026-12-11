@@ -9,10 +9,10 @@ import { registerWywCombat } from './wywecombat.ts';
 import { registerWyweve } from './wyweve.ts';
 import { join } from 'node:path';
 import { type Ctx, type Handler } from '../../core/types.ts';
-import { afExchangeBuy, afExchangeCoinId } from '../shared/activity/aprilremain.ts';
+import { afExchangeBuy, afExchangeCoinId, afNewYearPayload } from '../shared/activity/aprilremain.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
-import { actFundPayload, actIntPayload, actPassBuy, actPayload } from '../shared/activity/activities.ts';
+import { actEndTime, actFundPayload, actIntPayload, actPassBuy, actPayload } from '../shared/activity/activities.ts';
 import {
   adPlayStatus,
   fishFinish,
@@ -710,7 +710,7 @@ const handlers: Record<number, Handler> = {
     ackCode(ctx, 1755, 0, uuid);
     ctx.log('ZHAOHUI 1755 reward');
   },
-  907: (_d, ctx, uuid) => ctx.send(907, actPayload('apr', 'newyear'), 0, uuid),
+  907: (_d, ctx, uuid) => ctx.send(907, afNewYearPayload(ctx.player, actEndTime('apr')), 0, uuid),
   1861: (_d, ctx, uuid) => ctx.send(1861, actPayload('apr', 'int'), 0, uuid),
   // 1311/1313/1315/1317 与 1312/1314/1316/1318/1319/1320–1326/1328/1329 已由第 101 轮的真实实现接管
   // （见下方「半周年活动（HalfYear…）」段）；1327/1887 已由第208轮 hytask 真面板接管，1330/1883 仍是结构桩。

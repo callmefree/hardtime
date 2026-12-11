@@ -390,10 +390,15 @@ export function tbcGiftBuy(p: PlayerRecord, type: number, giftId: string) {
     return { ok: true, count: got + 1, items: tbcItems(row.awards) };
 }
 
+/** 1488/1489 兑换币 id。 */
+export function tbcExchangeCoinId(): string {
+    return tbcConst('exChangeItemId') || 'I0120026';
+}
+
 /** 1488：NewYearInfo 兑换面板。 */
 export function tbcExchangePayload(p: PlayerRecord) {
     const st = tbcStateOf(p);
-    const coin = tbcConst('exChangeItemId') || 'I0120026';
+    const coin = tbcExchangeCoinId();
     const huodongdata = tbcExchangeRows().map((r) => ({
         strValue: strOf(r.id),
         intValue: st.ex[strOf(r.id)] ?? 0,
@@ -428,7 +433,7 @@ export function tbcExchangeBuy(p: PlayerRecord, id: string, qty: number) {
     if (n <= 0) return { ok: false, reason: 'today' };
     const price = Math.max(0, intOf(row.currPrice, 0));
     const cost = price * n;
-    const coin = tbcConst('exChangeItemId') || 'I0120026';
+    const coin = tbcExchangeCoinId();
     if (cost > 0) {
         if (tbcCount(p, coin) < cost) return { ok: false, reason: 'coin', cost };
         let left = cost;

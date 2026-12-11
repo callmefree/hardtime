@@ -216,7 +216,7 @@ import {
   ztClaimCard,
   ztClaimChallenge,
   ztClaimLicheng,
-  ztClaimTask,
+  ztClaimTaskReward,
   ztJiachengPayload,
   ztLichengPayload,
   ztResetTalents,
@@ -1839,10 +1839,13 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1565, -1, uuid);
     const taskId = String(d?.str ?? '');
-    if (!ztClaimTask(p, taskId)) return ackCode(ctx, 1565, -1, uuid);
+    const r = ztClaimTaskReward(p, taskId);
+    if (!r.ok) return ackCode(ctx, 1565, -1, uuid);
+    if (r.items.length) grantSignItems(ctx, p, { items: r.items });
     world.save();
     ctx.send(1565, { str: taskId }, 0, uuid);
-    ctx.log(`ZHANTUAN 1565 claim ${taskId}`);
+    ctx.push(1564, ztRewardPayload(p), 0, 0);
+    ctx.log(`ZHANTUAN 1565 claim ${taskId} items=${r.items.length}`);
   },
   // ---- r350 Batch 13A：1.0.486 战团扩展（传承挑战 / 历程碑 / 转场天赋），证据见 zhantuan.ts 顶部 ----
   // C2S_1567 IdMsg{str:挑战类型|null} -> S2C_1567 ChuanChengChallengeInfo（客户端 sendMsgCallBack；str 空 = 全部类型）

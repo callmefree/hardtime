@@ -65,22 +65,23 @@ if (UNIT) {
   ck('1563 未解锁卡领不了', zt.ztClaimCard(pC, zt.ZT_CARD_IDS[1]) === false);
   ck('1562 领取后 ids 带出已领卡', zt.ztJiachengPayload(pC, NOW).ids.includes(zt.ZT_CARD_IDS[0]));
 
-  const pD = fake({ zhantuan: { mapId: 'm1001', startMs: NOW - 20 * 3600 * 1000 } });
+  const pD = fake({ lv: 60, zhantuan: { mapId: 'm1001', startMs: NOW - 20 * 3600 * 1000 } });
   const rw = zt.ztRewardPayload(pD, NOW);
   ck('1564 rewardPlayers 只有 1 行', rw.rewardPlayers.length === 1);
-  ck('1564 robotTask 3 行', rw.rewardPlayers[0].robotTask.length === 3);
+  ck('1564 robotTask 6 行（ZhanTuanRewardData）', rw.rewardPlayers[0].robotTask.length === 6);
   ck('1564 每行 list >= 1（客户端读 e.list[0]）', rw.rewardPlayers[0].robotTask.every((t) => Array.isArray(t.list) && t.list.length >= 1 && t.list[0].it2 > 0));
-  ck('1564 满窗进度已到目标', rw.rewardPlayers[0].robotTask.every((t) => t.list[0].it1 === t.list[0].it2));
-  ck('1564 满窗任务可领', rw.rewardPlayers[0].robotTask.every((t) => t.status === 1));
-  const rw0 = zt.ztRewardPayload(fake({ zhantuan: { mapId: 'm1001', startMs: NOW } }), NOW);
-  ck('1564 刚开局任务不可领', rw0.rewardPlayers[0].robotTask.every((t) => t.status === 0));
-  ck('1564 刚开局进度 0', rw0.rewardPlayers[0].robotTask.every((t) => t.list[0].it1 === 0));
+  ck('1564 满级进度已到目标', rw.rewardPlayers[0].robotTask.every((t) => t.list[0].it1 === t.list[0].it2));
+  ck('1564 满级任务可领', rw.rewardPlayers[0].robotTask.every((t) => t.status === 1));
+  const rw0 = zt.ztRewardPayload(fake({ lv: 1, zhantuan: { mapId: 'm1001', startMs: NOW } }), NOW);
+  ck('1564 1级任务不可领', rw0.rewardPlayers[0].robotTask.every((t) => t.status === 0));
+  ck('1564 1级进度为 1', rw0.rewardPlayers[0].robotTask.every((t) => t.list[0].it2 === 1));
 
+  const firstId = rw.rewardPlayers[0].robotTask[0].id;
   ck('1565 未知任务领不了', zt.ztClaimTask(pD, 'nope', NOW) === false);
-  ck('1565 未达条件领不了', zt.ztClaimTask(fake({ zhantuan: { mapId: 'm1001', startMs: NOW } }), zt.ZT_TASK_IDS[0], NOW) === false);
-  ck('1565 达标可领', zt.ztClaimTask(pD, zt.ZT_TASK_IDS[0], NOW) === true);
-  ck('1565 台账记 2', zt.ztStateOf(pD, NOW).tasks[zt.ZT_TASK_IDS[0]] === 2);
-  ck('1565 不可重复领', zt.ztClaimTask(pD, zt.ZT_TASK_IDS[0], NOW) === false);
+  ck('1565 未达条件领不了', zt.ztClaimTask(fake({ lv: 1, zhantuan: { mapId: 'm1001', startMs: NOW } }), firstId, NOW) === false);
+  ck('1565 达标可领', zt.ztClaimTask(pD, firstId, NOW) === true);
+  ck('1565 台账记 2', zt.ztStateOf(pD, NOW).tasks[firstId] === 2);
+  ck('1565 不可重复领', zt.ztClaimTask(pD, firstId, NOW) === false);
   ck('1564 领取后该任务 status=2', zt.ztRewardPayload(pD, NOW).rewardPlayers[0].robotTask[0].status === 2);
 
   const sum = zt.ztSummary(pC, NOW);
