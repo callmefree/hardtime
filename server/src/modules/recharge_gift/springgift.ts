@@ -84,3 +84,54 @@ export function passRows(): PassRow[] {
   }));
   return pass;
 }
+
+type SpringPassPlayer = {
+  lv?: number;
+  gold?: number;
+  springPass?: boolean;
+  springPassCount?: number;
+  springPassClaimed?: string[];
+};
+
+export function springPassPayload(p: SpringPassPlayer) {
+  const rows = passRows();
+  const claimed = p.springPassClaimed ?? [];
+  const bought = !!p.springPass;
+  const pts = Math.max(Number(p.springPassCount ?? 0), Number(p.lv ?? 0));
+  return {
+    type: 1,
+    status: bought ? 1 : 0,
+    count: Math.max(0, Number(p.springPassCount ?? 0)),
+    list: rows.map((r) => {
+      const open = pts >= r.conditionPara ? 1 : 0;
+      return {
+        it1: r.id,
+        it2: claimed.includes(String(r.id)) ? 2 : open,
+        it3: bought ? (claimed.includes(String(r.id) + ':1') ? 2 : open) : 0,
+      };
+    }),
+  };
+}
+
+/** 750 春节战令买活跃度：SpringBuyVitDlg 按 1 点 = 1 绑钻（10004 → p.gold）扣费，不免费解锁 springPass。 */
+export function springPassBuy(
+  p: SpringPassPlayer | null | undefined,
+  pointsRaw: unknown,
+): { ok: boolean; reason?: string; points: number; cost: number; count: number; max: number } {
+  const rows = passRows();
+  const cap = rows.reduce((m, r) => Math.max(m, r.conditionPara), 0);
+  const empty = { ok: false, reason: 'no-player', points: 0, cost: 0, count: 0, max: cap };
+  if (!p) return empty;
+  if (cap <= 0) return { ...empty, reason: 'no-config' };
+  const count = Math.max(0, Number(p.springPassCount ?? 0));
+  if (count >= cap) return { ...empty, reason: 'max', count, max: cap };
+  let want = Math.floor(Number(pointsRaw ?? 0));
+  if (!Number.isFinite(want) || want <= 0) return { ...empty, reason: 'bad-points', count, max: cap };
+  if (count + want > cap) want = cap - count;
+  const cost = want;
+  const gold = Math.max(0, Math.floor(Number(p.gold ?? 0)));
+  if (gold < cost) return { ...empty, reason: 'gold', points: want, cost, count, max: cap };
+  p.gold = gold - cost;
+  p.springPassCount = count + want;
+  return { ok: true, points: want, cost, count: p.springPassCount, max: cap };
+}

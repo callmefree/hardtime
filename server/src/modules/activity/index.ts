@@ -12,7 +12,7 @@ import { type Ctx, type Handler } from '../../core/types.ts';
 import { afExchangeBuy, afExchangeCoinId } from '../shared/activity/aprilremain.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
-import { actFundPayload, actIntPayload, actPayload } from '../shared/activity/activities.ts';
+import { actFundPayload, actIntPayload, actPassBuy, actPayload } from '../shared/activity/activities.ts';
 import {
   adPlayStatus,
   fishFinish,
@@ -66,6 +66,7 @@ import {
   hyFlip,
   hyFlipCost,
   hyOpenPayload,
+  hyPassBuy,
   hyPassPayload,
   hyPrizeListPayload,
   hyQdPayload,
@@ -248,6 +249,31 @@ import {
   zqtPanel,
 } from '../shared/activity/zhanqian.ts';
 import { zhBind, zhBindPayload, zhReward } from '../shared/activity/zhaohui.ts';
+import { springPassBuy, springPassPayload } from '../recharge_gift/springgift.ts';
+
+/** 911 / 1435 / 1328 / 750 购买战令活跃度公共步骤：校验扣绑钻 → save → 推 S2C_15，返回面板体（保留各处字面量 ctx.send/push 以满足静态覆盖扫描）。 */
+function buyPassPoints(
+  ctx: Ctx,
+  tag: string,
+  msgId: number,
+  pointsRaw: unknown,
+  buy: (p: PlayerRecord, pts: unknown) => { ok: boolean; points: number; cost: number; count: number },
+  payload: (p: PlayerRecord) => Record<string, unknown>,
+): Record<string, unknown> | null {
+  const p = ctx.player;
+  if (!p) return null;
+  const r = buy(p, pointsRaw);
+  if (!r.ok) return null;
+  world.save();
+  if (r.cost > 0) {
+    pushAttrs(ctx, String(p.id ?? ''), [
+      { key: 10003, value: String(p.gold ?? 0) },
+      { key: 10004, value: String(p.gold ?? 0) },
+    ], 0);
+  }
+  ctx.log(tag + ' ' + msgId + ' buy points=' + r.points + ' cost=' + r.cost + ' count=' + r.count);
+  return payload(p);
+}
 // r349 Batch 11C：拍卖成交给卖家推 156（YJListInfo）——与 social/auth 同源构造。
 import { mailboxAppend, ssMailList } from '../shared/social/socialstate.ts';
 
@@ -520,9 +546,11 @@ const handlers: Record<number, Handler> = {
     ctx.log('APRIL 902 sign id=' + String(d?.strValue ?? '-'));
   },
   908: (d, ctx, uuid) => afExchangeBuyHandler(d, ctx, uuid),
-  911: (_d, ctx, uuid) => {
-    ctx.send(911, actFundPayload('apr'), 0, uuid);
-    ctx.log('APRIL 911 fund refresh');
+  911: (d, ctx, uuid) => {
+    const body = buyPassPoints(ctx, 'APRIL', 911, d?.it, (p, pts) => actPassBuy('apr', p, pts), (p) => actFundPayload('apr', p));
+    if (!body) return ackCode(ctx, 911, -1, uuid);
+    ctx.send(911, body, 0, uuid);
+    ctx.push(903, body, 0, 0);
   },
   1862: (d, ctx, uuid) => {
     ctx.send(1862, afEggsDraw(d?.it), 0, uuid);
@@ -704,8 +732,10 @@ const handlers: Record<number, Handler> = {
     ctx.log('ELEVEN 1432 signed reward id=' + String(d?.strValue ?? '-'));
   },
   1435: (d, ctx, uuid) => {
-    ctx.send(1435, elevenFundPayload(), 0, uuid);
-    ctx.log('ELEVEN 1435 buy vit it=' + String(d?.it ?? '-'));
+    const body = buyPassPoints(ctx, 'ELEVEN', 1435, d?.it, (p, pts) => actPassBuy('eve', p, pts), (p) => actFundPayload('eve', p));
+    if (!body) return ackCode(ctx, 1435, -1, uuid);
+    ctx.send(1435, body, 0, uuid);
+    ctx.push(1433, body, 0, 0);
   },
   1331: (_d, ctx, uuid) => {
     // r362 Batch 18B：把玩家传进去 —— lv<5 的新号回 intValue=0（隐藏回归活动入口），见 hgStatePayload。
@@ -1191,10 +1221,11 @@ const handlers: Record<number, Handler> = {
   // 1325 藏品任务 Accepttask（结构桩：客户端没有调用点）
   1325: (_d, ctx, uuid) => ctx.send(1325, hyCangPinTaskPayload(), 0, uuid),
   // 1326 任务奖励回显 IntStrMsg（结构桩）
-  1328: (_d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) return ackCode(ctx, 1328, -1, uuid);
-    ctx.send(1328, hyPassPayload(p), 0, uuid);
+  1328: (d, ctx, uuid) => {
+    const body = buyPassPoints(ctx, 'HALFYEAR', 1328, d?.it, hyPassBuy, hyPassPayload);
+    if (!body) return ackCode(ctx, 1328, -1, uuid);
+    ctx.send(1328, body, 0, uuid);
+    ctx.push(1313, body, 0, 0);
   },
   // 1329 活动开关 IntMsg{it:1}
   1329: (_d, ctx, uuid) => ctx.send(1329, hyOpenPayload(), 0, uuid),
@@ -1980,15 +2011,10 @@ const handlers: Record<number, Handler> = {
   },
   // 542 线索对话：req/resp 同形 IdMsg{str}，只 echo，不推进剧情（客户端没有 S2C_542 消费者）。
   750: (d, ctx, uuid) => {
-    // 购买春节战令
-    const p = ctx.player;
-    if (!p) return;
-    if (!p.springPass) {
-      p.springPass = true;
-      world.save();
-      ctx.log('SPRING PASS BUY');
-    }
-    ctx.send(750, { ...(blankResp(750) ?? {}), type: 1, status: 1 }, 0, uuid);
+    const body = buyPassPoints(ctx, 'SPRING', 750, d?.it, springPassBuy, (p) => ({ ...(blankResp(750) ?? {}), ...springPassPayload(p) }));
+    if (!body) return ackCode(ctx, 750, -1, uuid);
+    ctx.send(750, body, 0, uuid);
+    ctx.push(736, body, 0, 0);
   },
 
   451: (_d, ctx, uuid) => {

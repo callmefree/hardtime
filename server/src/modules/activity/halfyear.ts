@@ -313,6 +313,30 @@ export function hyPassPayload(p: PlayerRecord) {
     return { status: st.passBought ? 1 : 0, type: 0, count, list };
 }
 
+/** 1328 买战令活跃度：1 点 = 1 绑钻（10004 → p.gold），封顶到末档 conditionPara。 */
+export function hyPassBuy(
+    p: PlayerRecord | null | undefined,
+    pointsRaw: unknown,
+): { ok: boolean; reason?: string; points: number; cost: number; count: number; max: number } {
+    const rows = hyPassRows();
+    const cap = rows.reduce((m, r) => Math.max(m, num(r.conditionPara, 0)), 0);
+    const empty = { ok: false, reason: 'no-player', points: 0, cost: 0, count: 0, max: cap };
+    if (!p) return empty;
+    if (cap <= 0) return { ...empty, reason: 'no-config' };
+    const st = hyStateOf(p);
+    const count = Math.max(0, Number(st.passCount ?? 0));
+    if (count >= cap) return { ...empty, reason: 'max', count, max: cap };
+    let want = Math.floor(Number(pointsRaw ?? 0));
+    if (!Number.isFinite(want) || want <= 0) return { ...empty, reason: 'bad-points', count, max: cap };
+    if (count + want > cap) want = cap - count;
+    const cost = want;
+    const gold = Math.max(0, Math.floor(Number(p.gold ?? 0)));
+    if (gold < cost) return { ...empty, reason: 'gold', points: want, cost, count, max: cap };
+    p.gold = gold - cost;
+    st.passCount = count + want;
+    return { ok: true, points: want, cost, count: st.passCount, max: cap };
+}
+
 /** 领战令：lane 0 免费档 reward，lane 1 付费档 superRewards；取第一条达标未领的档位。 */
 export function hyPassClaim(p: PlayerRecord, lane: number): { ok: boolean; rowId: string; items: [string, number][] } {
     const st = hyStateOf(p);

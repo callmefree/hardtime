@@ -61,7 +61,7 @@ function tableRows(name: string): { hdr: string[]; rows: string[][] } {
   return { hdr, rows: lines.slice(2).map((l) => l.split(SEP)) };
 }
 
-export type YjFam = 'eve' | 'apr' | 'mt' | 'ld';
+export type YjFam = 'eve' | 'apr' | 'mt' | 'ld' | 'hy';
 
 export interface YjFamily {
   fam: YjFam;
@@ -83,6 +83,8 @@ export const YJ_FAMILIES: Record<YjFam, YjFamily> = {
   mt: { fam: 'mt', table: 'MTLeiChongData.txt', snap: 1705, row: 1703, claim: 1704 },
   // 第 265 轮：五一循环礼包（LabourDayGift3Data，循环档 pars 带 wuYi_huodong 活动键）。
   ld: { fam: 'ld', table: 'LabourDayGift3Data.txt', snap: 1763, row: 1761, claim: 1762 },
+  // batch25i：半周年源晶累充礼包（HalfYearGift3Data，1326 领奖 + 1327 全量面板）
+  hy: { fam: 'hy', table: 'HalfYearGift3Data.txt', snap: 1327, row: 1327, claim: 1326 },
 };
 
 /** 配置行（解析后）。need/step/cap 全部来自 finishConditionPars，无自造数值。 */
@@ -335,5 +337,6 @@ export function yjTableSizes(): Record<string, number> {
     apr: tableRows('AprilFoolsYuanJingData.txt').rows.length,
     mt: tableRows('MTLeiChongData.txt').rows.length,
     ld: tableRows('LabourDayGift3Data.txt').rows.length,
+    hy: tableRows('HalfYearGift3Data.txt').rows.length,
   };
 }

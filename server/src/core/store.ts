@@ -637,6 +637,8 @@ export interface PlayerRecord {
   springGift?: Record<string, number>;
   /** 是否已购买春节战令 */
   springPass?: boolean;
+  /** batch25i：春节战令已购活跃度点数（750 购买） */
+  springPassCount?: number;
   /** 已领取的战令档位（`id` / `id:1`） */
   springPassClaimed?: string[];
 

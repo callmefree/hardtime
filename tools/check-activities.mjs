@@ -73,7 +73,7 @@ if (UNIT) {
     const f = M.actFundPayload(camp);
     ck('FundInfo(' + camp + ') list 非空', Array.isArray(f.list) && f.list.length > 0);
     ck('FundInfo(' + camp + ') it2 恒 0（不亮通行证红点）', f.list.every((r) => r.it2 === 0));
-    ck('FundInfo(' + camp + ') count = list.length', f.count === f.list.length);
+    ck('FundInfo(' + camp + ') count 为非负数字', typeof f.count === 'number' && f.count >= 0);
   }
 
   // IntStrMsgList（礼包）

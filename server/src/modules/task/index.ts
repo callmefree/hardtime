@@ -21,6 +21,9 @@ import { adClaim } from '../shared/activity/adlw.ts';
 import { b4PlotBattleEnter, b4TanBaoDraw } from '../shared/misc/b4misc.ts';
 import { dailyClaim } from '../shared/task/dailytask.ts';
 import { hySign } from '../activity/halfyear.ts';
+import { yjClaim, yjSnapshot } from '../shared/recharge/yuanjing.ts';
+import { rcStateOf } from '../shared/recharge/recharge.ts';
+import type { B4Result } from '../../core/deps.ts';
 import {
   hytClaim,
   hytHydTick,
@@ -370,8 +373,8 @@ const handlers: Record<number, Handler> = {
   },
   // 320 / 789 副本内视野（IdMsg{str: mapId} → CopyMapViewPlayer）：789 是大秘境版，额外带楼层与挑战标记
   1327: (_d, ctx, uuid) => {
-    // 第208轮：1327 与 1887 同源（HalfYearManager.yuanJingInfo=e.robotTask），改用真配置面板。
-    ctx.send(1327, hytPanel(ctx.player), 0, uuid);
+    // batch25i：HalfYearManager.yuanJingInfo 读 HalfYearGift3Data（16 档），切到 yjPanel('hy')。
+    ctx.send(1327, yjSnapshot('hy', ctx.player), 0, uuid);
   },
   1887: (_d, ctx, uuid) => {
     const body = hytPanel(ctx.player);
@@ -402,7 +405,20 @@ const handlers: Record<number, Handler> = {
     ctx.log("HALFYEAR SIGN " + p.name + " lane=" + lane + " id=" + id);
   },
   // 1313 战令面板 FundInfo（HalfYearPassData 12 档；it2 免费档 / it3 付费档：0 未达 1 可领 2 已领）
-  1326: (d, ctx, uuid) => ctx.send(1326, { intValue: Number(d?.intValue) || 0, strValue: String(d?.strValue ?? '') }, 0, uuid),
+  1326: (d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1326, -1, uuid);
+    const r = yjClaim('hy', p, d?.strValue, d?.intValue);
+    if (!r.ok) {
+      ctx.log('GIFT3 1326 reject ' + String(r.reason) + ' id=' + r.id + ' total=' + String(rcStateOf(p.recharge).total));
+      return ackCode(ctx, 1326, -1, uuid);
+    }
+    b4Commit(ctx, p, { ok: true, code: 0, ledger: r.ledger, grants: r.grants, state: r.state } as B4Result);
+    world.save();
+    ctx.send(1326, r.payload, 0, uuid);
+    ctx.push(1327, yjSnapshot('hy', p), 0, 0);
+    ctx.log('GIFT3 1326 claim id=' + r.id + ' loop=' + (r.flags?.loop ? 1 : 0) + ' grants=' + (r.grants ?? []).length);
+  },
   // 1328 战令刷新 FundInfo（客户端只用它触发 1313 重取）
   1171: (_d, ctx, uuid) => {
     const p = ctx.player;

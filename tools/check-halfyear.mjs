@@ -417,8 +417,10 @@ if (fd?.status === 0) {
   await A.send(1314, { it1: -1, it2: 1 });
   ck('1314 未购付费档 code=-1', last(A, 1314)?.code === -1);
 }
-await A.send(1328, null);
-ck('1328 回 FundInfo 档位 = 战令表行数', (last(A, 1328)?.d?.list ?? []).length === hyPassCount());
+await A.send(1328, { it: 0 });
+ck('1328 零点数拒 code=-1', last(A, 1328)?.code === -1);
+await A.send(1328, { it: 1 });
+ck('1328 回 FundInfo 档位 = 战令表行数', last(A, 1328)?.code === 0 && (last(A, 1328)?.d?.list ?? []).length === hyPassCount());
 
 // 5) 礼包
 A.clear();
@@ -567,8 +569,8 @@ ck('1323 保留大奖选择', last(A, 1320)?.d?.bigRewardId === '1');
 await A.send(1325, null);
 ck('1325 code=0 且 list 非空', last(A, 1325)?.code === 0 && (last(A, 1325)?.d?.list ?? []).length >= 1);
 ck('1325 status 是数字', typeof last(A, 1325)?.d?.status === 'number');
-await A.send(1326, { intValue: 3, strValue: 'x' });
-ck('1326 回显 intValue=3', last(A, 1326)?.code === 0 && last(A, 1326)?.d?.intValue === 3);
+await A.send(1326, { intValue: 0, strValue: 'x' });
+ck('1326 未知档拒 code=-1', last(A, 1326)?.code === -1);
 
 // 11) 跨连接：另一个账号签到进度独立
 if (p2) {

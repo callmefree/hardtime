@@ -108,14 +108,17 @@ export function actQdPayload(camp: ActCamp) {
 }
 
 type ActPassPlayer = {
-    aprilFools?: { passClaimed?: string[]; giftBought?: Record<string, number> };
-    elevenAct?: { passClaimed?: string[]; giftBought?: Record<string, number> };
+    gold?: number;
+    aprilFools?: { passClaimed?: string[]; giftBought?: Record<string, number>; passCount?: number };
+    elevenAct?: { passClaimed?: string[]; giftBought?: Record<string, number>; passCount?: number };
 } | null | undefined;
 
 /** FundInfo（903 / 1313 / 1433）：通行证/基金档位；有玩家存档时按台账回已领状态 it2/it3=2。 */
 export function actFundPayload(camp: ActCamp, p?: ActPassPlayer) {
     const rows = readTable(ACT_CAMPS[camp].prefix + 'PassData');
-    const claimed = camp === 'apr' ? p?.aprilFools?.passClaimed : camp === 'eve' ? p?.elevenAct?.passClaimed : undefined;
+    const st = camp === 'apr' ? p?.aprilFools : camp === 'eve' ? p?.elevenAct : undefined;
+    const claimed = st?.passClaimed;
+    const count = Math.max(0, Number(st?.passCount ?? 0));
     const list = rows.map((r, i) => {
         const id = String(r.id ?? i + 1);
         const freeClaimed = claimed?.includes('0:' + id) ? 2 : 0;
@@ -126,7 +129,34 @@ export function actFundPayload(camp: ActCamp, p?: ActPassPlayer) {
             it3: superClaimed,
         };
     });
-    return { status: 0, type: 0, count: list.length, list: list.length ? list : [{ it1: 1, it2: 0, it3: 1 }] };
+    return { status: 0, type: 0, count, list: list.length ? list : [{ it1: 1, it2: 0, it3: 1 }] };
+}
+
+/** 911(apr) / 1435(eve) 战令买点数：1 点 = 1 绑钻（10004 → p.gold），封顶到末档 conditionPara。 */
+export function actPassBuy(
+    camp: 'apr' | 'eve',
+    p: ActPassPlayer,
+    pointsRaw: unknown,
+): { ok: boolean; reason?: string; points: number; cost: number; count: number; max: number } {
+    const rows = readTable(ACT_CAMPS[camp].prefix + 'PassData');
+    const cap = rows.reduce((m, r) => Math.max(m, intOf(r.conditionPara, 0)), 0);
+    const empty = { ok: false, reason: 'no-player', points: 0, cost: 0, count: 0, max: cap };
+    if (!p) return empty;
+    if (cap <= 0) return { ...empty, reason: 'no-config' };
+    const key = camp === 'apr' ? 'aprilFools' : 'elevenAct';
+    const rec = p as Record<string, unknown>;
+    const st = (rec[key] ??= {}) as { passCount?: number };
+    const count = Math.max(0, Number(st.passCount ?? 0));
+    if (count >= cap) return { ...empty, reason: 'max', count, max: cap };
+    let want = Math.floor(Number(pointsRaw ?? 0));
+    if (!Number.isFinite(want) || want <= 0) return { ...empty, reason: 'bad-points', count, max: cap };
+    if (count + want > cap) want = cap - count;
+    const cost = want;
+    const gold = Math.max(0, Math.floor(Number(p.gold ?? 0)));
+    if (gold < cost) return { ...empty, reason: 'gold', points: want, cost, count, max: cap };
+    p.gold = gold - cost;
+    st.passCount = count + want;
+    return { ok: true, points: want, cost, count: st.passCount, max: cap };
 }
 
 /** IntStrMsgList（905{it} / 1315{it} / 1436{it}）：礼包列表，strValue = 礼包 id，intValue = 已购次数。 */

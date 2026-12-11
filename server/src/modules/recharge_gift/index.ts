@@ -50,7 +50,7 @@ import {
   sfQuestList757,
   sfRechargeOf,
 } from '../shared/activity/springfest.ts';
-import { passRows, springGifts } from './springgift.ts';
+import { passRows, springGifts, springPassPayload } from './springgift.ts';
 import {
   tbcExchangeBuy,
   tbcGiftBuy,
@@ -758,28 +758,13 @@ const handlers: Record<number, Handler> = {
     ctx.log(`SPRING GIFT BUY ${key} price=${row.currPrice} items=${row.awards.map(([t, c]) => `${t}x${c}`).join(',')}`);
   },
 
-  736: (d, ctx, uuid) => {
+  736: (_d, ctx, uuid) => {
     // 春节战令信息（FundInfo：status 0 未购买 / 1 已购买）
     const p = ctx.player;
     if (!p) return;
-    const rows = passRows();
-    const claimed = p.springPassClaimed ?? [];
-    const bought = !!p.springPass;
-    ctx.send(736, {
-      ...(blankResp(736) ?? {}),
-      type: 1,
-      status: bought ? 1 : 0,
-      count: rows.filter((r) => p.lv >= r.conditionPara && !claimed.includes(`${r.id}`)).length,
-      list: rows.map((r) => {
-        const open = p.lv >= r.conditionPara ? 1 : 0;
-        return {
-          it1: r.id,
-          it2: claimed.includes(`${r.id}`) ? 2 : open,
-          it3: bought ? (claimed.includes(`${r.id}:1`) ? 2 : open) : 0,
-        };
-      }),
-    }, 0, uuid);
-    ctx.log(`SPRING PASS INFO bought=${bought} rows=${rows.length} claimable=${rows.filter((r) => p.lv >= r.conditionPara).length}`);
+    const body = springPassPayload(p);
+    ctx.send(736, { ...(blankResp(736) ?? {}), ...body }, 0, uuid);
+    ctx.log(`SPRING PASS INFO bought=${!!p.springPass} count=${body.count} rows=${body.list.length}`);
   },
 
   737: (d, ctx, uuid) => {
@@ -790,7 +775,8 @@ const handlers: Record<number, Handler> = {
     const tier = Number(d?.it2 ?? 0) === 1 ? 1 : 0;
     const row = passRows().find((r) => r.id === id);
     if (!row) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    if (p.lv < row.conditionPara) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const pts = Math.max(Number(p.springPassCount ?? 0), Number(p.lv ?? 0));
+    if (pts < row.conditionPara) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     if (tier === 1 && !p.springPass) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     const key = tier === 1 ? `${id}:1` : `${id}`;
     const claimed = p.springPassClaimed ?? [];
