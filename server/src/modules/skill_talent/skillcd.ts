@@ -125,6 +125,20 @@ export function scSet(p: PlayerRecord | null | undefined, id: unknown, lv: unkno
   return { realId, until: now + left };
 }
 
+/** 26C (TC-005)：按基础技能 id（如 `60021`）清空其所有等级条目的冷却台账，返回被清理的 realId 列表。 */
+export function scClearByBaseId(p: PlayerRecord | null | undefined, baseId: unknown): string[] {
+  const target = String(baseId ?? '').trim();
+  if (!p || !target || !p.skillCd) return [];
+  const cleared: string[] = [];
+  for (const rid of Object.keys(p.skillCd)) {
+    if (skillBaseId(rid) === target) {
+      delete p.skillCd[rid];
+      cleared.push(rid);
+    }
+  }
+  return cleared;
+}
+
 /** GM cdReset：清空整张 CD 台账，返回被清掉的条数。 */
 export function scReset(p: PlayerRecord | null | undefined): number {
   if (!p) return 0;

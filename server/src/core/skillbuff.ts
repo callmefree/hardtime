@@ -39,6 +39,8 @@ export interface BuffRow {
   icon: string;
   /** BuffData.causeType（0 = 增益 / 1 = 减益，缺失默认 '0'）。 */
   causeType: string;
+  /** BuffData.buffSkill（触发后客户端自动施放优先的技能 id，如 emzh='100014'）。 */
+  buffSkill: string;
 }
 
 /** `SkillData.txt` 里一行技能的解析结果（只取本逻辑要用的列）。 */
@@ -64,6 +66,8 @@ export interface SkillRow {
 }
 
 export interface BuffTableIndex {
+  /** 26C：BuffData.id → buff 行（触发型 buff 按 tId 查 lastTime / buffSkill）。 */
+  byId: Map<string, BuffRow>;
   /** BuffData.skillId → buff（同 id 多行时**首行优先**，与旧实现逐字同口径）。 */
   bySkillId: Map<string, { tId: string; lastTime: number }>;
   /** BuffData.name → 所有同名行（兜底要求恰好 1 行）。 */
@@ -97,18 +101,20 @@ const cells = (line: string): string[] => line.replace(/\r$/, '').split(SEP);
 
 /** 解析 `BuffData.txt` 全文 → 索引。表头按列名定位（不写死列序）。 */
 export function buildBuffIndex(text: string): BuffTableIndex {
+  const byId = new Map<string, BuffRow>();
   const bySkillId = new Map<string, { tId: string; lastTime: number }>();
   const byName = new Map<string, BuffRow[]>();
   const byEffect = new Map<string, BuffRow[]>();
   const byIcon = new Map<string, BuffRow[]>();
   const lines = text.split('\n');
-  if (lines.length < 2) return { bySkillId, byName, byEffect, byIcon };
+  if (lines.length < 2) return { byId, bySkillId, byName, byEffect, byIcon };
   const hdr = cells(lines[0]);
   const iId = hdr.indexOf('id'), iName = hdr.indexOf('name');
   const iSk = hdr.indexOf('skillId'), iLast = hdr.indexOf('lastTime');
   const iEff = hdr.indexOf('buffEffect');
   const iIcon = hdr.indexOf('icon');
   const iCause = hdr.indexOf('causeType');
+  const iBuffSkill = hdr.indexOf('buffSkill');
   for (let i = 2; i < lines.length; i++) {
     const c = cells(lines[i] ?? '');
     const tId = String(c[iId] ?? '').trim();
@@ -121,7 +127,9 @@ export function buildBuffIndex(text: string): BuffTableIndex {
       buffEffect: String(c[iEff] ?? '').trim(),
       icon: String(c[iIcon] ?? '').trim(),
       causeType: iCause >= 0 ? String(c[iCause] ?? '0').trim() || '0' : '0',
+      buffSkill: iBuffSkill >= 0 ? String(c[iBuffSkill] ?? '').trim() : '',
     };
+    if (!byId.has(tId)) byId.set(tId, row);
     // 旧实现：`if (sk && tid && !has(sk)) set(...)` ⇒ 同一 skillId 多行时首行优先。
     if (row.skillId && !bySkillId.has(row.skillId)) bySkillId.set(row.skillId, { tId: row.tId, lastTime: row.lastTime });
     if (row.name) {
@@ -143,7 +151,7 @@ export function buildBuffIndex(text: string): BuffTableIndex {
       else byIcon.set(row.icon, [row]);
     }
   }
-  return { bySkillId, byName, byEffect, byIcon };
+  return { byId, bySkillId, byName, byEffect, byIcon };
 }
 
 /** 解析 `SkillData.txt` 全文 → 索引。表头按列名定位（不写死列序）。 */
@@ -429,7 +437,21 @@ const BUFF_STAT_RULES: Record<string, BuffRuleFn> = {
     const promo = prAt(tb?.buffEffectPromote?.xlzh ?? [], 0);
     if (promo > 0) o.defenseFlat += Math.round(pAt(p, 0, 105) * promo);
   },
+  // 26C (TC-002/TC-005): addBuffRandom / critAddBuff 触发的增益 buff 效果
+  lllb: (_p, pr, o) => { o.jianShangRate += prAt(pr, 0); },
+  mrjl: (_p, pr, o) => { o.jiSuRate += prAt(pr, 0); },
+  // inferred: 16016 lumang / 26018 qhhj_ss 原义为目标增减伤，当前无怪物 debuff 表，近似挂入己方减伤/增伤通道
+  lumang: (_p, pr, o) => { o.jianShangRate += prAt(pr, 0); },
+  qhhj_ss: (_p, pr, o) => { o.zengShangRate += prAt(pr, 0); },
+  jili: (_p, pr, o) => { o.geDangRate += prAt(pr, 0); },
+  qhtlgj: (_p, pr, o) => { o.jianShangRate += prAt(pr, 0); },
+  ycjf: (_p, pr, o) => { o.zengShangRate += prAt(pr, 0); },
+  kyms_dly: (_p, pr, o) => { o.jianShangRate += prAt(pr, 0); },
 };
+
+export function hasBuffStatRule(tId: string): boolean {
+  return Object.prototype.hasOwnProperty.call(BUFF_STAT_RULES, tId);
+}
 
 /** 26B：汇总玩家当前所有有效 buff 经天赋 `buffEffectPromote` 放大后的实时属性与战斗加成。 */
 export function computeActiveBuffBonus(

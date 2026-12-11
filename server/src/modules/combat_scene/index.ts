@@ -9,7 +9,7 @@ import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { AOI_RING_MAX, AOI_RING_MIN, CRIT_MUL, CRIT_RATE, HATE_MS, MIN_PAIR_DIST, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, PROVOKED_MS, TIME_SCALE } from '../../core/combat-consts.ts';
-import { activeBuffBonusOf, buffWireTimings, buildBuffIndex, buildSkillIndex, resolveExtendedSkillBuff, resolveSkillBuff, type BuffTableIndex, type SkillBuffInfo, type SkillTableIndex } from '../../core/skillbuff.ts';
+import { activeBuffBonusOf, buffWireTimings, buildBuffIndex, buildSkillIndex, hasBuffStatRule, parseSkillParams, resolveExtendedSkillBuff, resolveSkillBuff, type BuffTableIndex, type SkillBuffInfo, type SkillTableIndex } from '../../core/skillbuff.ts';
 import { respawnMonsterId } from '../../core/monster-id.ts';
 import { CellClaims, pickFreeCell } from '../../core/monster-move.ts';
 import { isActFuBen } from '../shared/activity/actfuben.ts';
@@ -135,7 +135,7 @@ import { rollDrops } from '../../core/drops.ts';
 import { strenBonus } from '../shared/equip/strengthen.ts';
 import { OFFICIAL_POINTS, OFFICIAL_SPAWNS } from '../../core/spawn-official.ts';
 import { dungeonBossPoints, dungeonMonsterId } from '../../core/dungeon-spawn.ts';
-import { scOnCast, skillBaseId } from '../skill_talent/skillcd.ts';
+import { scClearByBaseId, scOnCast, scRealId, skillBaseId } from '../skill_talent/skillcd.ts';
 import { talentBonusOf, talentBuffTimeOf, talentSkillModOf } from '../../core/bonus.ts';
 import { grantLhzqShield } from '../skill_talent/lhzq.ts';
 import { ssBossRefresh, ssGuaJiLog, ssGuaJiStatistics } from '../shared/social/socialstate.ts';
@@ -202,7 +202,13 @@ const RNG_SEED = process.env.REPLAY_RNG_SEED ?? '';
 let rngState = RNG_SEED === '' ? 0 : Number(RNG_SEED) >>> 0;
 // r361 Batch 18A：怪物重生 id 的进程内单调序号（同毫秒多只同种怪重生不再撞 id）。
 let respawnSeq = 0;
+let rngOverride: (() => number) | null = null;
+/** 26C：单测注入可重复随机数源（传 null 恢复生产/REPLAY_RNG_SEED 口径）。 */
+export function setCombatRngForTest(fn: (() => number) | null): void {
+  rngOverride = fn;
+}
 function rng(): number {
+  if (rngOverride) return rngOverride();
   if (RNG_SEED === '') return Math.random();
   rngState = (rngState + 0x6d2b79f5) >>> 0;
   let t = rngState;
@@ -322,7 +328,7 @@ function skillBuffInfo(castSkillId: string): SkillBuffInfo | null {
     try {
       buffTableIndex = buildBuffIndex(readFileSync(new URL('../../../data/config/BuffData.txt', import.meta.url).pathname, 'utf8'));
     } catch {
-      buffTableIndex = { bySkillId: new Map(), byName: new Map(), byEffect: new Map(), byIcon: new Map() };
+      buffTableIndex = { byId: new Map(), bySkillId: new Map(), byName: new Map(), byEffect: new Map(), byIcon: new Map() };
     }
   }
   if (!skillTableIndex) {
@@ -336,6 +342,131 @@ function skillBuffInfo(castSkillId: string): SkillBuffInfo | null {
     ?? resolveExtendedSkillBuff(key, buffTableIndex, skillTableIndex);
   SKILL_BUFF_CACHE.set(key, res);
   return res;
+}
+
+/** 26C：结算对单只怪的真实扣血（公会 Boss / 副本统计 / 魔塔 / 公会龙 / 击杀判定共用）。 */
+function recordMonsterDamage(
+  ctx: Ctx,
+  p2: PlayerRecord,
+  m: MonsterState,
+  mdef: ReturnType<typeof getMonster>,
+  hurt: number,
+): number {
+  m.hp = Math.max(0, m.hp - hurt);
+  const gbRowHit = gbRowOfMap(String(p2.mapId ?? ''));
+  if (gbRowHit && String(gbRowHit.bossTid) === String(m.tId)) {
+    const hr = gbAddDamage(p2, gbRowHit, hurt);
+    if (hr.ok) {
+      const prevDmg = Math.max(0, hr.dmg - Math.min(hurt, hr.dmg));
+      const prevUnlocked = gbRungsUnlocked(gbRowHit, prevDmg);
+      m.hp = Math.max(0, hr.hp - hr.dmg);
+      m.maxHp = hr.hp;
+      if (hr.unlocked > prevUnlocked || hr.killed) {
+        const gid = String(p2.guild?.id ?? '');
+        let pushed = 0;
+        for (const c of liveCtxs) {
+          if (!c.player || String(c.player.guild?.id ?? '') !== gid) continue;
+          c.send(274, gbListBody(c.player), 0, 0);
+          pushed += 1;
+        }
+        if (!pushed) ctx.send(274, gbListBody(p2), 0, 0);
+      }
+      if (hr.killed) ctx.log(`GUILD BOSS KILLED ${gbRowHit.id} dmg=${hr.dmg}/${hr.hp} week=${hr.weekDmg}`);
+    }
+  }
+  fsHit(p2, String(p2.mapId ?? ''), hurt, fubenRowOf(String(p2.mapId ?? ''))?.boss.includes(m.tId) === true);
+  if (isMoTaMap(String(p2.mapId ?? '')) && p2.preHurt) motaPreHurtAdd(p2, hurt);
+  const glm = glSceneOfMap(String(p2.mapId ?? ''));
+  if (glm) glDmgAdd(glm, p2, hurt);
+  m.hateUntil = Date.now() + HATE_MS;
+  m.provokedUntil = Date.now() + PROVOKED_MS;
+  p2.lastTargetId = String(m.id);
+  p2.lastTargetAt = Date.now();
+  m.hateTargetId = String(p2.id);
+  attackersOf(m).add(String(p2.id));
+  if (process.env.AI_DEBUG) ctx.log(`HIT ${m.id} hp=${m.hp} hate=${m.hateUntil}`);
+  if (String(p2.mapId ?? '') === PLOT_MAP && m.maxHp > 0) plotPushOnHp(ctx, p2, m.hp / m.maxHp);
+  const death = m.hp === 0 ? 1 : 0;
+  if (death) {
+    m.dead = true;
+    tgKillNote(ctx.player!, m.tId);
+    if (Date.now() - tgKillSaveAt >= 5000) {
+      tgKillSaveAt = Date.now();
+      world.save();
+    }
+  }
+  return death;
+}
+
+/** 26C：按 BuffData.lastTime 与 26B applyBuffDurationTalent 施加触发型 buff 并推 S2C_112。 */
+function applyTriggeredBuff(
+  ctx: Ctx,
+  buffKey: string,
+  castSkillBase: string,
+  castSkillId: string,
+  tb: ReturnType<typeof talentBonusOf>,
+): boolean {
+  if (!buffTableIndex) skillBuffInfo('60003001');
+  const bRow = buffTableIndex?.byId.get(buffKey);
+  const baseDur = bRow ? bRow.lastTime : 5000;
+  const { wireMs, timerMs } = buffWireTimings(baseDur, buffKey, tb, TIME_SCALE);
+  const wireSkillId = bRow?.skillId || castSkillBase;
+  pushBuff(ctx, buffKey, wireMs, wireSkillId, castSkillId, timerMs);
+  return hasBuffStatRule(buffKey);
+}
+
+/** 26C (TC-004)：王者圣印（60003）命中后按 30% + triggerSkillPromote 概率触发额外神圣伤害。 */
+function tryWzsyProc(
+  ctx: Ctx,
+  p2: PlayerRecord,
+  m: MonsterState,
+  mdef: ReturnType<typeof getMonster>,
+  atk: number,
+  genDmgFactor: number,
+  castSkillBase: string,
+  d: Record<string, unknown>,
+  triggeredFrames: Array<{ body: Record<string, unknown>; deadId: string | null }>,
+): void {
+  if (m.dead || castSkillBase === '60003' || !hasBuff(ctx, 'wzsy')) return;
+  const prob = Math.max(0, Math.min(1, 0.30 + talentSkillModOf(p2, '60003').triggerSkillPromote));
+  if (!(prob > 0 && rng() < prob)) return;
+  if (!skillTableIndex) skillBuffInfo('60003001');
+  const learned = (p2.skills ?? []).find((s) => String(s.id) === '60003');
+  const realId = scRealId('60003', learned?.lv ?? 1);
+  const sr = skillTableIndex?.byRealId.get(realId) ?? skillTableIndex?.byRealId.get('60003001');
+  const params = sr ? parseSkillParams(sr.parameter) : [0.084, 2];
+  const pct = params[0] ?? 0.084;
+  const flat = params[1] ?? 2;
+  const hurt = Math.max(1, Math.round((atk * pct + flat) * genDmgFactor));
+  const death = recordMonsterDamage(ctx, p2, m, mdef, hurt);
+  triggeredFrames.push({
+    deadId: death ? m.id : null,
+    body: {
+      ...(respOnly(111, d) ?? {}),
+      id: p2.id,
+      skillId: realId,
+      source: 2,
+      isTrigger: 1,
+      startSing: -1,
+      transient: 0,
+      needChong: 0,
+      targetPixesX: 0,
+      targetPixesY: 0,
+      skillEffectId: '',
+      attackType: 1,
+      time: Date.now(),
+      actors: [{
+        id: m.id,
+        death,
+        attackResult: 1,
+        curHp: m.hp,
+        hurt,
+        hatredName: '',
+        status: 1,
+        monsterExp: death ? (mdef?.exp ?? 0) : 0,
+      }],
+    },
+  });
 }
 
 /** r315：清掉 enterRole 后那次 404 主动推（重入 enterRole / 已请求过 404 / 断线时调）。 */
@@ -2448,6 +2579,11 @@ const handlers: Record<number, Handler> = {
       ? d.targetList.map(String)
       : primary ? [primary] : []).filter((x) => !!x);
     if (primary && !targets.includes(primary)) targets.unshift(primary);
+    const tbCast = talentBonusOf(ctx.player);
+    const triggeredBuffKeys: string[] = [];
+    const triggeredSkillResets: string[] = [];
+    const triggered111Frames: Array<{ body: Record<string, unknown>; deadId: string | null }> = [];
+    const hasMonsterTarget = targets.some((id) => ctx.monsters.has(id));
     const actors = targets.map((id) => {
       if (id === ctx.player!.id) {
         return {
@@ -2464,109 +2600,46 @@ const handlers: Record<number, Handler> = {
       const m = ctx.monsters.get(id);
       if (!m || m.dead) return null;
       const p2 = ctx.player!;
-      // 第 267 轮：攻击力 = 等级基础 + 强化加成 + 已穿装备（EquipsData.mainAttr / 本地设计值兜底），
-      // 并在 minAtk~maxAtk 区间内掷值。MonsterData 没有防御列，怪物侧不做减伤。
       const cs = combatStatsOf(p2);
       const atk = rollPlayerAttack(cs);
       const mdef111 = getMonster(m.tId);
-      // 21D/22E 官服战斗判定链（去重 13,105 跳拟合）：
-      //   DODGE(3) hurt=0 —— 怪 shanBi=0.02（实测 1.92%）；
-      //   ZHAOJIA(6) hurtMul=0.55（实测 0.546）—— 直接用表值 zhaoJia=0.1（实测 9.48%，不再乘 0.45）；
-      //   CRIT(2) 倍率 CRIT_MUL=1.5（实测 1.476，否证 1.8），暴击率来自 火焰护甲(ryhj/+2%) + 天赋 + 技能；
-      //   SUCCESS(1) 其余。
       const mdice = rng();
       let attackResult = 1; // SUCCESS
       let hurtMul = 1;
       if (mdice < Number(mdef111?.shanBi ?? 0)) { attackResult = 3; hurtMul = 0; } // DODGE
       else if (mdice < Number(mdef111?.shanBi ?? 0) + Number(mdef111?.zhaoJia ?? 0)) { attackResult = 6; hurtMul = 0.55; } // ZHAOJIA（21D/22E：直接用表值 zhaoJia）
-      const tb = talentBonusOf(p2);
+      const tb = tbCast;
       const bb = activeBuffBonusOf(ctx);
       const buffCrit = bb.baoJiRate || (hasBuff(ctx, 'ryhj') ? ryhjCritRate() : 0);
       const critRate = Math.max(0, Math.min(1, CRIT_RATE + tb.baoJiRate + castSm.critPromote + buffCrit));
       const crit = attackResult === 1 && rng() < critRate;
       if (crit) { attackResult = 2; hurtMul = CRIT_MUL + castSm.critDamagePromote + bb.critDamagePromote; }
-      // r301 官服技能系数：官服四个技能中位 152/206/226/405 差异全部来自技能本身，
-      // 不乘系数时我方所有技能都是 72（攻击掷值）。表见 server/data/skill-damage-coef.json。
       const skillCoef = SKILL_DMG_COEF[castSkillId] ?? 1;
+      const genDmgFactor = Math.max(0.1, 1 + tb.zengShangRate + bb.zengShangRate);
       const dmgFactor = Math.max(0.1, 1 + tb.zengShangRate + bb.zengShangRate + castSm.damagePromote);
       const hurt = Math.round(atk * hurtMul * skillCoef * dmgFactor);
-      m.hp = Math.max(0, m.hp - hurt);
       if (hurt > 0 && tb.lhzqCapRate > 0) grantLhzqShield(ctx, hurt, ctx.maxHp, tb.lhzqCapRate);
-      // r318 Stage 2b（P0-1）：帮派 BOSS 的真实扣血进公会台账 —— 判死/进度条/宝箱解锁的唯一数据源。
-      //   血量以服务端台账为准（m.hp 由「单只血量 - 本轮累计伤害」重算），避免客户端本地扣血与台账漂移。
-      {
-        const gbRowHit = gbRowOfMap(String(p2.mapId ?? ''));
-        if (gbRowHit && String(gbRowHit.bossTid) === String(m.tId)) {
-          const hr = gbAddDamage(p2, gbRowHit, hurt);
-          if (hr.ok) {
-            const prevDmg = Math.max(0, hr.dmg - Math.min(hurt, hr.dmg));
-            const prevUnlocked = gbRungsUnlocked(gbRowHit, prevDmg);
-            m.hp = Math.max(0, hr.hp - hr.dmg);
-            m.maxHp = hr.hp;
-            // 274 只在「打过一档血条」或「击杀」时推，避免每刀一帧把面板刷爆（60 档 ⇒ 最多 60 帧/轮）
-            // r320（拍板 4）：274 是**同公会共享**进度条，跨档/击杀时向同公会在线成员广播，
-            // 而不是只回给击杀者自己 —— 否则队友面板上的血条与宝箱解锁数不会跟着动。
-            if (hr.unlocked > prevUnlocked || hr.killed) {
-              const gid = String(p2.guild?.id ?? '');
-              let pushed = 0;
-              for (const c of liveCtxs) {
-                if (!c.player || String(c.player.guild?.id ?? '') !== gid) continue;
-                c.send(274, gbListBody(c.player), 0, 0);
-                pushed += 1;
-              }
-              if (!pushed) ctx.send(274, gbListBody(p2), 0, 0);
-            }
-            if (hr.killed) ctx.log(`GUILD BOSS KILLED ${gbRowHit.id} dmg=${hr.dmg}/${hr.hp} week=${hr.weekDmg}`);
-          }
-        }
-      }
-      // r301 官服战斗流锚点：官服每刀必推 S2C_11{currHp/currMp}（20261124-s1 全量 attrs[24]x3449 /
-      // attrs[25]x4415，窗口 42888 行内 111 x6498 同量级）—— 我方此前只在脱战回血/死亡/GM 改档时推 11，
-      // 挂机 HP/MP 流整段缺失（S2C_11 官服 x4755 vs 我方 x384）。攻击结算处同步补推。
+      const death = recordMonsterDamage(ctx, p2, m, mdef111, hurt);
+      // r301 官服战斗流锚点：攻击结算处同步补推 S2C_11{currHp/currMp}。
       ctx.send(11, { id: ctx.player.id, attrs: [
         { key: ATT.currHp, value: String(ctx.hp) },
         { key: ATT.currMp, value: String(ctx.mp) },
       ] }, 0, 0);
-      // 第 197 轮：S2C_340 副本伤害统计。只记 FubenConfig 登记副本图，值为服务端真实扣血。
-      fsHit(p2, String(p2.mapId ?? ''), hurt, fubenRowOf(String(p2.mapId ?? ''))?.boss.includes(m.tId) === true);
-      // 第 204 轮：魔塔层图内的真实扣血进 1412 预伤害台账（离开层图后不再累加，阶段推进时整份重置）
-      if (isMoTaMap(String(p2.mapId ?? '')) && p2.preHurt) motaPreHurtAdd(p2, hurt);
-      // 第 207 轮：公会龙 / 终极 Boss 图内的真实扣血进 1640/1820 台账（进图复位，C2S_214 离图时发帧）
-      {
-        const glm = glSceneOfMap(String(p2.mapId ?? ''));
-        if (glm) glDmgAdd(glm, p2, hurt);
-      }
-      // 被打就记仇恨：15 秒内即使跑出索敌半径也会继续追
-      m.hateUntil = Date.now() + HATE_MS;
-      // r362 Batch 18F：同时记「被玩家打过」。
-      // r367 Batch 18L（P0）：窗口从 HATE_MS(30s) 收到 PROVOKED_MS(3s) —— 旧值等于「砍一刀免封顶 30 秒」，
-      //   是 18I 真机 4 只同时出手（47s 挨 282 伤害）的直接成因。3s 与客户端自动普攻间隔 3.05s 同量级，
-      //   同一时刻最多一只怪处在「刚被打过」的状态（官服无直接证据，见 combat-consts.ts 的标注）。
-      m.provokedUntil = Date.now() + PROVOKED_MS;
-      // r367 Batch 18L（P0）：记「玩家当前目标」——野外图封顶对 provoked 也生效之后，
-      //   唯一允许突破 AGGRO_MAX_HOSTILE 的就是这只（否则玩家砍谁谁不还手）。
-      p2.lastTargetId = String(m.id);
-      p2.lastTargetAt = Date.now();
-      // r320（拍板 2）：记仇恨目标与伤害贡献者。attackers 只增不清，重生时清空。
-      m.hateTargetId = String(p2.id);
-      attackersOf(m).add(String(p2.id));
-      if (process.env.AI_DEBUG) ctx.log(`HIT ${m.id} hp=${m.hp} hate=${m.hateUntil}`);
-      // 第 260 轮：主线剧情战斗血线对白（PoltConstantData 的 0.6/0.4/0.2 → 10009/10010/10011，只推客户端认的三条）。
-      if (String(p2.mapId ?? '') === PLOT_MAP && m.maxHp > 0) plotPushOnHp(ctx, p2, m.hp / m.maxHp);
-      const death = m.hp === 0 ? 1 : 0;
-      if (death) {
-        m.dead = true;
-        // 第 167 轮：杀怪台账（TuoGuan 410 的 F_KillMonsterByTid 条件），5 秒节流落档
-        tgKillNote(ctx.player!, m.tId);
-        if (Date.now() - tgKillSaveAt >= 5000) {
-          tgKillSaveAt = Date.now();
-          world.save();
+      // 26C (TC-002/TC-004/TC-005)：命中后按概率触发 addBuffRandom、critAddBuff、critTriggerSkillRandom 与王者圣印（60003）
+      if (attackResult !== 3) {
+        for (const spec of castSm.addBuffRandom) {
+          if (spec.prob >= 1 || rng() < spec.prob) triggeredBuffKeys.push(spec.buffKey);
         }
+        if (crit) {
+          for (const spec of castSm.critAddBuff) {
+            if (spec.prob >= 1 || rng() < spec.prob) triggeredBuffKeys.push(spec.buffKey);
+          }
+          for (const spec of castSm.critTriggerSkillRandom) {
+            if (spec.prob >= 1 || rng() < spec.prob) triggeredSkillResets.push(spec.targetSkillId);
+          }
+        }
+        tryWzsyProc(ctx, p2, m, mdef111, atk, genDmgFactor, castSkillBase, d as Record<string, unknown>, triggered111Frames);
       }
-      // r294 官服 Actor 契约（300 帧 wire 级实测，20261124-s1）：
-      //   官服恒发 id/death/attackResult/curHp/status/hatredName/monsterExp(93%)/hurt；
-      //   hatredName 显式空串（wire 0x52 00）；monsterExp 死亡帧=MonsterData.exp（实测恒 13 对 Mb1003001）、
-      //   存活帧 0 省略；官服从不发 dispX/dispY —— 官服没有击退表现，我方 CRIT 击退移除（官服为准）。
       return {
         id: m.id,
         death,
@@ -2578,6 +2651,11 @@ const handlers: Record<number, Handler> = {
         monsterExp: death ? (mdef111?.exp ?? 0) : 0,
       };
     }).filter(Boolean);
+    if (!hasMonsterTarget && castSm.addBuffRandom.length > 0) {
+      for (const spec of castSm.addBuffRandom) {
+        if (spec.prob >= 1 || rng() < spec.prob) triggeredBuffKeys.push(spec.buffKey);
+      }
+    }
     const castBody = {
       // r301 官服 wire 形状（7292 帧全量字段普查）：官服 111 只写
       //   id/skillId/actors/selfX/selfY/releaseX/releaseY/targetX/targetY/dir/time/attackType/
@@ -2616,10 +2694,26 @@ const handlers: Record<number, Handler> = {
     //   改法：自身增益型（onlySpell=1 && duration>0）**不看目标**都发帧；其余技能维持旧条件（零回归）。
     {
       const sbf = skillBuffInfo(castSkillId);
+      let needSnap = false;
       if (sbf && (sbf.selfBuff || !targets.some((id) => ctx.monsters.has(id)))) {
-        const { wireMs, timerMs } = buffWireTimings(sbf.durationMs, sbf.tId, talentBonusOf(ctx.player), TIME_SCALE);
+        const { wireMs, timerMs } = buffWireTimings(sbf.durationMs, sbf.tId, tbCast, TIME_SCALE);
         pushBuff(ctx, sbf.tId, wireMs, sbf.baseSkillId, castSkillId, timerMs);
-        pushFullPlayerSnapshot(ctx);
+        needSnap = true;
+      }
+      if (triggeredBuffKeys.length > 0) {
+        for (const bKey of new Set(triggeredBuffKeys)) {
+          if (applyTriggeredBuff(ctx, bKey, castSkillBase, castSkillId, tbCast)) needSnap = true;
+        }
+      }
+      if (needSnap) pushFullPlayerSnapshot(ctx);
+      if (triggeredSkillResets.length > 0) {
+        const uniqResets = [...new Set(triggeredSkillResets)];
+        for (const sid of uniqResets) scClearByBaseId(ctx.player, sid);
+        ctx.send(115, { strs: uniqResets }, 0, 0);
+      }
+      for (const tf of triggered111Frames) {
+        ctx.send(111, tf.body, 0, 0);
+        for (const q of sceneOthers(ctx, ctx.px, ctx.py)) q.send(111, tf.body, 0, 0);
       }
     }
     // 第 194 轮 M1-a：120 当前剩余 CD（旧表没有 resp，只能 HOT 下发）
@@ -2666,6 +2760,9 @@ const handlers: Record<number, Handler> = {
     for (const a of actors as any[]) {
       if (!a.death) continue;
       onMonsterDead(ctx, a.id);
+    }
+    for (const tf of triggered111Frames) {
+      if (tf.deadId) onMonsterDead(ctx, tf.deadId);
     }
   },
 

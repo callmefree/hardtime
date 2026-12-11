@@ -24,21 +24,21 @@
 |---|---|---|---:|---|---|---|---|
 | 16000 | 圣骑士 | 强化神圣盾击 | 2 | 夜雨飘雪(lv60:t3), 圣光啊(lv14:t3) | `damagePromote,0.1` | `bonus.ts:351`→`combat_scene/index.ts:2489` | IMPL |
 | 16001 | 圣骑士 | 坚定不移 | 2 | 夜雨飘雪(lv60:t5), 圣光啊(lv14:t5) | (空) | `talent.ts:258-301`（`PASSIVE_STAT_TALENTS`） | IMPL |
-| 16002 | 圣骑士 | 强化圣印 | 2 | 夜雨飘雪(lv60:t4), 圣光啊(lv14:t2) | `triggerSkillPromote,60003#0.02` | 全仓无解析 | NONE |
+| 16002 | 圣骑士 | 强化圣印 | 2 | 夜雨飘雪(lv60:t4), 圣光啊(lv14:t2) | `triggerSkillPromote,60003#0.02` | `talent.ts`→`combat_scene/index.ts:tryWzsyProc`（`60003` 触发率 30%+增量） | IMPL |
 | 16006 | 圣骑士 | 强化圣焰 | 2 | 夜雨飘雪(lv60:t3), 圣光啊(lv14:t3) | `damagePromote,0.1` | `bonus.ts:351`→`combat_scene/index.ts:2489` | IMPL |
-| 16003 | 圣骑士 | 圣光裁决 | 1 | 夜雨飘雪(lv60:t3) | `addBuffRandom,sgcj#0.06;buffTime,sgcj#10000;skillFaliConsumeWeaken,60017#1` | 三键均无解析 | NONE |
+| 16003 | 圣骑士 | 圣光裁决 | 1 | 夜雨飘雪(lv60:t3) | `addBuffRandom,sgcj#0.06;buffTime,sgcj#10000;skillFaliConsumeWeaken,60017#1` | `addBuffRandom`+`buffTime` 生效推 `S2C_112 sgcj`；`skillFaliConsumeWeaken` 归 TC-007 | PARTIAL |
 | 16004 | 圣骑士 | 正义之怒 | 1 | 夜雨飘雪(lv60:t2) | (空) | 描述额外减伤/降伤机制无实现 | NONE |
 | 16005 | 圣骑士 | 强化庇护光环 | 1 | 夜雨飘雪(lv60:t3) | `buffEffectPromote,bhghxg#0.1` | 全仓无解析 | NONE |
 | 16007 | 圣骑士 | 强化光耀审判 | 1 | 夜雨飘雪(lv60:t3) | `damagePromote,0.1` | `bonus.ts:351`→`combat_scene/index.ts:2489` | IMPL |
 | 16008 | 圣骑士 | 正义降临 | 1 | 夜雨飘雪(lv60:t2) | `cd,-5000` | `bonus.ts:352`→`skillcd.ts:106` | IMPL |
 | 16009 | 圣骑士 | 强化公正之锤 | 1 | 夜雨飘雪(lv60:t3) | `critPromote,0.05` | `bonus.ts:353`→`combat_scene/index.ts:2483` | IMPL |
 | 16010 | 圣骑士 | 圣神之力 | 1 | 夜雨飘雪(lv60:t2) | `buffTimePro,shengdun#1500` | 全仓无解析 | NONE |
-| 16011 | 圣骑士 | 罪恶惩治 | 1 | 夜雨飘雪(lv60:t3) | `critTriggerSkillRandom,0.1#60021` | 全仓无解析 | NONE |
+| 16011 | 圣骑士 | 罪恶惩治 | 1 | 夜雨飘雪(lv60:t3) | `critTriggerSkillRandom,0.1#60021` | `combat_scene/index.ts` CRIT→`scClearByBaseId`+`S2C_115` | IMPL |
 | 16012 | 圣骑士 | 神火 | 1 | 夜雨飘雪(lv60:t2) | `buffTime,60004#1000` | 全仓无解析 | NONE |
-| 16013 | 圣骑士 | 圣光护佑 | 1 | 夜雨飘雪(lv60:t2) | `buffEffectPromote,lllb#0.1;addBuffRandom,lllb#1` | 两键均无解析 | NONE |
+| 16013 | 圣骑士 | 圣光护佑 | 1 | 夜雨飘雪(lv60:t2) | `buffEffectPromote,lllb#0.1;addBuffRandom,lllb#1` | `60007` 施放触发 `lllb`→`BUFF_STAT_RULES` 减伤 | IMPL |
 | 16014 | 圣骑士 | 天使召唤 | 1 | 夜雨飘雪(lv60:t2) | `targetAdd,1` | 全仓无解析 | NONE |
 | 16015 | 圣骑士 | 强化愤怒之剑 | 1 | 夜雨飘雪(lv60:t3) | `damagePromote,0.1` | `bonus.ts:351`→`combat_scene/index.ts:2489` | IMPL |
-| 16016 | 圣骑士 | 神圣守护 | 1 | 夜雨飘雪(lv60:t2) | `buffEffectPromote,lumang#0.05;addBuffRandom,lumang#1` | 两键均无解析 | NONE |
+| 16016 | 圣骑士 | 神圣守护 | 1 | 夜雨飘雪(lv60:t2) | `buffEffectPromote,lumang#0.05;addBuffRandom,lumang#1` | `60012` 触发 `lumang`→己方减伤近似（inferred） | IMPL |
 | 16017 | 圣骑士 | 天使降临 | 1 | 夜雨飘雪(lv60:t3) | `damagePromote,0.1` | `bonus.ts:351`→`combat_scene/index.ts:2489` | IMPL |
 | 16018 | 圣骑士 | 守护形态 | 1 | 夜雨飘雪(lv60:t2) | `cd,-15000;buffEffectPromote,wle#0#0#0.05#0.05` | `cd` 生效（`skillcd.ts:106`），`buffEffectPromote` 缺 | PARTIAL |
 | 16019 | 圣骑士 | 正义审判 | 1 | 夜雨飘雪(lv60:t5) | `buffEffectPromote,wstkzysp#0.04#1#0.2;buffTime,wstkzysp2#8000` | 两键均无解析（伤害转护盾缺） | NONE |
@@ -49,9 +49,9 @@
 | 25005 | 术士 | 强化恶魔 | 1 | 奈何桥(lv60:t2) | (空) | `talent.ts:258-301`（`PASSIVE_STAT_TALENTS`） | IMPL |
 | 25006 | 术士 | 走火入魔 | 1 | 奈何桥(lv60:t3) | `critDamagePromote,0.1` | `bonus.ts:354`→`combat_scene/index.ts:2485` | IMPL |
 | 25007 | 术士 | 强化吸取灵魂 | 1 | 奈何桥(lv60:t2) | `damagePromote,0.1` | `bonus.ts:351`→`combat_scene/index.ts:2489` | IMPL |
-| 25008 | 术士 | 强化古尔丹之手 | 1 | 奈何桥(lv60:t3) | `damagePromote,0.05;addBuffRandom,emzh#0.4` | `damagePromote` 生效，`addBuffRandom` 缺 | PARTIAL |
+| 25008 | 术士 | 强化古尔丹之手 | 1 | 奈何桥(lv60:t3) | `damagePromote,0.05;addBuffRandom,emzh#0.4` | `damagePromote`+`addBuffRandom emzh`（`S2C_112`）生效 | IMPL |
 | 25009 | 术士 | 恶魔之躯 | 1 | 奈何桥(lv60:t2) | `addBuffRandom,emzq#1;buffEffectPromote,emzq#0.4` | 召唤物增伤与 buff 均缺 | NONE |
-| 25010 | 术士 | 灵魂暴击 | 1 | 奈何桥(lv60:t3) | `critAddBuff,emzh#0.33` | 全仓无解析 | NONE |
+| 25010 | 术士 | 灵魂暴击 | 1 | 奈何桥(lv60:t3) | `critAddBuff,emzh#0.33` | `combat_scene/index.ts` CRIT→`pushBuff emzh`（`S2C_112`） | IMPL |
 | 25011 | 术士 | 强化邪犬 | 1 | 奈何桥(lv60:t3) | `buffEffectPromote,xqBuff#0.05` | 召唤物增伤缺 | NONE |
 | 25012 | 术士 | 恶魔之怒 | 1 | 奈何桥(lv60:t3) | `critDamagePromote,0.05` | `bonus.ts:354`→`combat_scene/index.ts:2485` | IMPL |
 | 25013 | 术士 | 怨毒召唤 | 1 | 奈何桥(lv60:t5) | `buffEffectPromote,xgBuff#0.05` | 召唤物增伤缺 | NONE |
@@ -60,8 +60,8 @@
 | 25017 | 术士 | 不灭之体 | 1 | 奈何桥(lv60:t2) | `cd,-15000;buffEffectPromote,bmzy#0.05` | `cd` 生效（`skillcd.ts:106`），`buffEffectPromote` 缺 | PARTIAL |
 | 25018 | 术士 | 魔性凶暴 | 1 | 奈何桥(lv60:t2) | (空) | 暗影增伤无实现 | NONE |
 | 25019 | 术士 | 灵魂榨取 | 1 | 奈何桥(lv60:t1) | (空) | `talent.ts:300`+`lhzq.ts:1-103`+`combat_scene/index.ts:2492`+`index.ts:1741` | IMPL |
-| 25020 | 术士 | 末日降临 | 1 | 奈何桥(lv60:t1) | (空) | 恶魔暴君急速加成无实现 | NONE |
-| 25021 | 术士 | 恶魔之核 | 1 | 奈何桥(lv60:t5) | `addBuffRandom,emzh#1;buffEffectPromote,emzh#0.3;singingSkillClearDamagePromote,0.3` | 三键均无解析 | NONE |
+| 25020 | 术士 | 末日降临 | 1 | 奈何桥(lv60:t1) | `addBuffRandom,mrjl#1;buffEffectPromote,mrjl#0.15;buffTime,mrjl#15000` | `100018` 触发 `mrjl`→`BUFF_STAT_RULES` 急速+15% | IMPL |
+| 25021 | 术士 | 恶魔之核 | 1 | 奈何桥(lv60:t5) | `addBuffRandom,emzhDamage#1;buffEffectPromote,emzhDamageXg#0.3;singingSkillClearDamagePromote,0.3` | `addBuffRandom emzhDamage` 推 `S2C_112` 生效；`singingSkillClearDamagePromote` 归 TC-008 | PARTIAL |
 | 25022 | 术士 | 魔化 | 1 | 奈何桥(lv60:t9) | (空) | `talent.ts:258-301`（`PASSIVE_STAT_TALENTS`） | IMPL |
 
 ---
@@ -71,10 +71,10 @@
 | Defect ID | 协议号 / 效果键 | 缺陷类型 | 优先级 | 已学角色数 | 客户端证据（文件:符号:≤200字片段） | 服务端现状（文件:行号） | 修复方案摘要 | 存档影响 | 冻结/决策依据 | 状态 |
 |---|---|---|---|---:|---|---|---|---|---|---|
 | TC-001 | `skillEffect: buffEffectPromote` | 表驱动效果覆盖 | P0 | 2（13天赋） | `client-hot-486/SkillManager.ts:getSkillAttrChangeValue`: 仅消费纯数字 `skillEffect`，`buffEffectPromote` 含 `#` 由服务端权威结算（`bhghxg/wle/bumiejuexin_ss/emzq/xqBuff/xgBuff` 等） | `talent.ts:346-354`、`core/bonus.ts:130-198`、`core/skillbuff.ts:218-399`、`summon.ts:62-286`、`combat_scene/index.ts`、`index.ts` 已全量接入（解析全部 135 条 `buffEffectPromote` 并驱动属性/伤害/减伤/召唤物；`addBuffRandom`/`critAddBuff` 触发型 buff 依赖 TC-002/TC-005，其中 `25009` 恶魔之躯召唤物增伤已先行在 `summon.ts` 生效） | `TalentBonus.buffEffectPromote` + `BUFF_STAT_RULES` + `resolveExtendedSkillBuff` + `summon.ts` 通用消费 | 否（读现有 `p.talents` 实时重算） | `batch26b` 修复并经 `b26b-talent-buff.test.mjs` + 全门禁验证；`addBuffRandom`/`critAddBuff` 触发链拆归 TC-002/TC-005 | FIXED_VERIFIED (batch26b) |
-| TC-002 | `skillEffect: addBuffRandom` | 表驱动效果覆盖 + 状态机 | P0 | 2（7天赋） | `client-hot-486/VocationTalentData.txt`: `16003/16013/16016/25008/25009/25021` 等配 `addBuffRandom,<buffKey>#<prob>` | `server/src/modules/skill_talent/talent.ts:331-365` 与 `combat_scene/index.ts` 均无此 key 解析与命中触发钩子 | 施法命中后按 `addBuffRandom` 概率施加指定 buff 并推 `S2C_112` | 否 | 覆盖 66 天赋（192 行）、线上 7 个已学天赋 | OPEN |
+| TC-002 | `skillEffect: addBuffRandom` | 表驱动效果覆盖 + 状态机 | P0 | 2（7天赋） | `client-hot-486/SkillManager.ts:getSkillAttrChangeValue`: 含 `#` 参数客户端不消费，由服务端权威结算；`BuffManager._updateBuff` 消费 `S2C_112` | `talent.ts`、`bonus.ts`、`skillbuff.ts`（`byId`/`BUFF_STAT_RULES`）、`combat_scene/index.ts` 已接入带 `skillId` 的全部 63 个天赋（命中后按概率+26b 时长挂 buff 并推 `S2C_112`，`lllb/mrjl/lumang` 等走 `activeBuffBonusOf`）；3 个无 `skillId` 被动天赋（`3009/3012/11016`）与 `6010 addBuffRandomblzh` 拼写变体、怪物 DoT/控制后续机制拆列边界 | `TalentBonus.skills[].addBuffRandom` + `applyTriggeredBuff` + `pushBuff` | 否（读现有 `p.talents` 实时重算） | `batch26c` 修复并经 `b26c-talent-triggers.test.mjs` + 全门禁验证；无 `skillId` 触发源拆列 | FIXED_VERIFIED (batch26c) |
 | TC-003 | `skillEffect: buffTime` / `buffTimePro` | 表驱动效果覆盖 | P0 | 2（5天赋） | `client-hot-486/VocationTalentData.txt` + `BuffManager._updateBuff`: 客户端信任服务端 `S2C_112.letfTime`；`buffTime` 48 条（46 条覆盖天赋 buff 时长、2 条延长 `60004/20022` 持续时间）+ `buffTimePro` 7 条（延长 buff 时长） | `talent.ts:355-370`、`core/skillbuff.ts:253-284`（`applyBuffDurationTalent`/`buffWireTimings`）、`trapdotrun.ts:119-140`（`60004` 圣焰延长）已接入；`16003` 等需 `addBuffRandom` 触发的 buff 依赖 TC-002 接入触发点后消费 | `TalentBonus.buffTime`/`buffTimePro` + `applyBuffDurationTalent` + `dotAdd` 延长时长 | 否（读现有 `p.talents` 实时重算） | `batch26b` 修复并经 `b26b-talent-buff.test.mjs`（`16010/16003/16012`）验证；触发器侧拆归 TC-002 | FIXED_VERIFIED (batch26b) |
-| TC-004 | `skillEffect: triggerSkillPromote` | 表驱动效果覆盖 | P0 | 2（1天赋:`16002`） | `client-hot-486/VocationTalentData.txt`: `16002` 强化圣印 `triggerSkillPromote,60003#0.02`（王者圣印触发率+2%） | `server/src/modules/skill_talent/talent.ts:331-365` 无此 key，圣印被动触发未接入 | 在 `TalentBonus` 解析 `triggerSkillPromote` 并接入圣印触发概率 | 否 | 线上 `夜雨飘雪` 与 `圣光啊` 2 人均已学 `16002` | OPEN |
-| TC-005 | `skillEffect: critAddBuff` / `critTriggerSkillRandom` | 表驱动效果覆盖 + 联动 | P1 | 1（2天赋:`16011/25010`） | `client-hot-486/VocationTalentData.txt`: `16011`(`critTriggerSkillRandom,0.1#60021`)、`25010`(`critAddBuff,emzh#0.33`) | `combat_scene/index.ts:2471-2490` CRIT 分支无暴击后加 buff 或重置指定技能 CD 钩子 | CRIT 分支命中后执行 `critAddBuff` 挂 buff 及 `critTriggerSkillRandom` 清 CD（`skillcd.ts`） | 否 | 覆盖 24+2 天赋、线上 `16011/25010` 已学 | OPEN |
+| TC-004 | `skillEffect: triggerSkillPromote` | 表驱动效果覆盖 | P0 | 2（1天赋:`16002`） | `client-hot-486/VocationTalentData.txt`: `16002` 强化圣印 `triggerSkillPromote,60003#0.02`（王者圣印触发率+2%）；`SkillNetworkManager.useSkillResp` 按 `source=2` 处理被动触发伤害帧 | `talent.ts` 解析 `triggerSkillPromote`（覆盖 `60003` 与 `10026`），`combat_scene/index.ts:tryWzsyProc` 接入 `wzsy` 激活时 30%+`triggerSkillPromote` 触发 `60003` 额外神圣伤害（`S2C_111 source=2`）；`1020` 血之气息需怪物【流血】DoT tick 触发 `10026` 压迫（流血 DoT 未实装，拆列边界） | `TalentBonus.skills[].triggerSkillPromote` + `tryWzsyProc` | 否（读现有 `p.talents` 实时重算） | `batch26c` 修复并经 `b26c-talent-triggers.test.mjs` + 全门禁验证；`1020/10026` 流血 DoT 触发拆列 | FIXED_VERIFIED (batch26c) |
+| TC-005 | `skillEffect: critAddBuff` / `critTriggerSkillRandom` | 表驱动效果覆盖 + 联动 | P1 | 1（2天赋:`16011/25010`） | `client-hot-486/CDManager.ts:resetCd` / `NetClient.ts:S2C_115` / `BuffManager._updateBuff`: `S2C_115` 清指定技能 CD，`S2C_112` 挂 buff（`emzh` 带 `buffSkill=100014` 推优先队列） | `talent.ts` 通用解析 `critAddBuff`（24 天赋）与 `critTriggerSkillRandom`（`16011`/`9006`），`combat_scene/index.ts` CRIT 分支命中后执行挂 buff（`S2C_112`）及 `scClearByBaseId`+`S2C_115` 清 CD；`5011 critAddBuff2` 连续暴击计数拆列边界 | CRIT 分支触发 `critAddBuff` + `critTriggerSkillRandom`（`scClearByBaseId` + `S2C_115`） | 否（读现有 `p.talents` 实时重算） | `batch26c` 修复并经 `b26c-talent-triggers.test.mjs`（`25010/16011`）+ 全门禁验证 | FIXED_VERIFIED (batch26c) |
 | TC-006 | `skillEffect: targetAdd` | 表驱动效果覆盖 | P1 | 1（1天赋:`16014`） | `client-hot-486/SkillControl.ts:getRangeTarget`: 结合 `SkillManager` 提升 AOE 目标数上限；`16014` 配 `targetAdd,1` | `server/src/modules/combat_scene/index.ts` 未消费 `targetAdd` 增加技能命中目标上限 | 解析 `targetAdd` 并在 AOE 目标裁剪时加上限 | 否 | 线上 `夜雨飘雪` 已学 `16014` | OPEN |
 | TC-007 | `skillEffect: skillFaliConsumeWeaken` | 校验与扣减 + 表驱动 | P1 | 1（1天赋:`16003`） | `client-hot-486/VocationTalentData.txt`: `16003` 配 `skillFaliConsumeWeaken,60017#1`（触发后光耀审判蓝耗降 100%） | `combat_scene/index.ts:2433-2435` 仅读静态 `consumFaliRate`，不支持条件 buff 减免指定技能蓝耗 | 结合 `sgcj` buff 状态在 `skillmp.ts` 计算蓝耗时减免对应技能消耗 | 否 | 线上 `夜雨飘雪` 已学 `16003`（依赖 TC-002） | OPEN |
 | TC-008 | `skillEffect: singingSkillClearDamagePromote` | 表驱动效果覆盖 + 数值 | P1 | 1（1天赋:`25021`） | `client-hot-486/VocationTalentData.txt`: `25021` 恶魔之核 `singingSkillClearDamagePromote,0.3`（灵魂之箭瞬发+增伤30%） | `combat_scene/index.ts` 无 `emzh` 消耗瞬发与读条清伤增幅逻辑 | 接入恶魔之核 `emzh` 状态消耗、免读条与 30% 增伤 | 否 | 线上 `奈何桥` 已学 `25021`(t5) | OPEN |

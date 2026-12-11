@@ -302,7 +302,12 @@ const PASSIVE_STAT_TALENTS: Record<number, PassiveStatFn> = {
 };
 
 function ensureSkillMod(skills: Record<string, TalentSkillMod>, sid: string): TalentSkillMod {
-  return (skills[sid] ??= { ...ZERO_TALENT_SKILL });
+  return (skills[sid] ??= {
+    ...ZERO_TALENT_SKILL,
+    addBuffRandom: [],
+    critAddBuff: [],
+    critTriggerSkillRandom: [],
+  });
 }
 
 /** 20V：聚合当前激活天赋方案（talentDefaultIndex）下所有已加点天赋的属性与技能强化。 */
@@ -372,6 +377,39 @@ export function computeTalentBonus(
         const ms = Number(msRaw) || 0;
         if (bKey && Number.isFinite(ms) && ms !== 0) {
           out.buffTimePro[bKey] = (out.buffTimePro[bKey] ?? 0) + ms;
+        }
+        continue;
+      }
+      if (key === 'triggerSkillPromote') {
+        const [sidRaw, probRaw] = val.split('#');
+        const sid = (sidRaw ?? '').trim();
+        const prob = Number(probRaw) || 0;
+        if (sid && Number.isFinite(prob) && prob !== 0) {
+          ensureSkillMod(out.skills, sid).triggerSkillPromote += prob;
+        }
+        continue;
+      }
+      if (key === 'addBuffRandom' || key === 'critAddBuff') {
+        const [bKeyRaw, probRaw] = val.split('#');
+        const bKey = (bKeyRaw ?? '').trim();
+        const prob = Number(probRaw) || 0;
+        if (bKey && Number.isFinite(prob) && prob > 0 && row.skillId.length > 0) {
+          for (const sid of row.skillId) {
+            const m = ensureSkillMod(out.skills, sid);
+            if (key === 'addBuffRandom') m.addBuffRandom.push({ buffKey: bKey, prob });
+            else m.critAddBuff.push({ buffKey: bKey, prob });
+          }
+        }
+        continue;
+      }
+      if (key === 'critTriggerSkillRandom') {
+        const [probRaw, targetRaw] = val.split('#');
+        const prob = Number(probRaw) || 0;
+        const targetSkillId = (targetRaw ?? '').trim();
+        if (targetSkillId && Number.isFinite(prob) && prob > 0 && row.skillId.length > 0) {
+          for (const sid of row.skillId) {
+            ensureSkillMod(out.skills, sid).critTriggerSkillRandom.push({ targetSkillId, prob });
+          }
         }
         continue;
       }

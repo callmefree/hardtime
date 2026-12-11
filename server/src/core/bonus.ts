@@ -83,6 +83,16 @@ export function fameAttrsOf(p: PlayerRecord): Array<{ key: number; value: string
 
 // ── 20V：职业天赋数值（VocationTalentData）钩子 ──────────────────────────
 
+export interface BuffTriggerSpec {
+  buffKey: string;
+  prob: number;
+}
+
+export interface SkillResetTriggerSpec {
+  targetSkillId: string;
+  prob: number;
+}
+
 export interface TalentSkillMod {
   damagePromote: number;
   critPromote: number;
@@ -94,6 +104,14 @@ export interface TalentSkillMod {
   consumNuqi: number;
   consumNuqiRate: number;
   hitPromote: number;
+  /** 26C (TC-002): addBuffRandom，<buffKey>#<prob> */
+  addBuffRandom: BuffTriggerSpec[];
+  /** 26C (TC-004): triggerSkillPromote，被动技能触发概率增量 */
+  triggerSkillPromote: number;
+  /** 26C (TC-005): critAddBuff，暴击后挂 buff */
+  critAddBuff: BuffTriggerSpec[];
+  /** 26C (TC-005): critTriggerSkillRandom，暴击后重置指定技能 CD */
+  critTriggerSkillRandom: SkillResetTriggerSpec[];
 }
 
 export const ZERO_TALENT_SKILL: TalentSkillMod = {
@@ -107,6 +125,10 @@ export const ZERO_TALENT_SKILL: TalentSkillMod = {
   consumNuqi: 0,
   consumNuqiRate: 0,
   hitPromote: 0,
+  addBuffRandom: [],
+  triggerSkillPromote: 0,
+  critAddBuff: [],
+  critTriggerSkillRandom: [],
 };
 
 export interface TalentBonus {
