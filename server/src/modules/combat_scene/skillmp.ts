@@ -32,3 +32,11 @@ export function skillMpCost(skillId: string): number {
   SKILL_MP_CACHE.set(key, cost);
   return cost;
 }
+
+/** 26D (TC-007): 按静态天赋与活跃 buff 减耗比例折算最终蓝耗，最低为 0。 */
+export function effectiveSkillMpCost(rawCost: number, consumFaliRate = 0, buffWeakenRate = 0): number {
+  const base = Number(rawCost) || 0;
+  if (base <= 0) return 0;
+  const factor = Math.max(0, 1 + (Number(consumFaliRate) || 0) - Math.max(0, Number(buffWeakenRate) || 0));
+  return Math.max(0, Math.round(base * factor));
+}

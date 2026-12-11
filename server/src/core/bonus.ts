@@ -112,6 +112,10 @@ export interface TalentSkillMod {
   critAddBuff: BuffTriggerSpec[];
   /** 26C (TC-005): critTriggerSkillRandom，暴击后重置指定技能 CD */
   critTriggerSkillRandom: SkillResetTriggerSpec[];
+  /** 26D (TC-006): targetAdd，AOE/弹射技能额外目标数上限增量 */
+  targetAdd: number;
+  /** 26D (TC-008): singingSkillClearDamagePromote，免读条 buff 期间额外增伤比例 */
+  singingSkillClearDamagePromote: number;
 }
 
 export const ZERO_TALENT_SKILL: TalentSkillMod = {
@@ -129,7 +133,14 @@ export const ZERO_TALENT_SKILL: TalentSkillMod = {
   triggerSkillPromote: 0,
   critAddBuff: [],
   critTriggerSkillRandom: [],
+  targetAdd: 0,
+  singingSkillClearDamagePromote: 0,
 };
+
+export interface ConditionalBuffStatMod {
+  jianShangRate: number;
+  zengShangRate: number;
+}
 
 export interface TalentBonus {
   attackStren: number;
@@ -154,6 +165,12 @@ export interface TalentBonus {
   buffTime: Record<string, number>;
   /** 26B (TC-003): buffTimePro，<buffId> -> 延长时长(ms)。 */
   buffTimePro: Record<string, number>;
+  /** 26D (TC-007): skillFaliConsumeWeaken，<buffKey> -> <targetSkillBaseId> -> 蓝耗减免比例。 */
+  buffSkillFaliWeaken: Record<string, Record<string, number>>;
+  /** 26D (TC-009): 姿态/条件激活期间的额外增减伤（<buffKey> -> 增减伤修正）。 */
+  conditionalBuffMod: Record<string, ConditionalBuffStatMod>;
+  /** 26D (TC-009): 按伤害学派（暗影/火焰/神圣/自然/冰霜/奥术）的伤害增幅。 */
+  schoolDamagePromote: Record<string, number>;
 }
 
 export const ZERO_TALENT: TalentBonus = {
@@ -176,6 +193,9 @@ export const ZERO_TALENT: TalentBonus = {
   buffEffectPromote: {},
   buffTime: {},
   buffTimePro: {},
+  buffSkillFaliWeaken: {},
+  conditionalBuffMod: {},
+  schoolDamagePromote: {},
 };
 
 let talentHook: ((p: PlayerRecord) => TalentBonus) | null = null;

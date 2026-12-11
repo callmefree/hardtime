@@ -128,7 +128,7 @@ import { getItem, healOf, buffHealOf } from './core/items.ts';
 import { costOf, MAX_STREN_LV, STREN_PARTS, strenBonus, strenBonusSplit, suitLvOf, nextSuitThreshold } from './modules/shared/equip/strengthen.ts';
 // 第 267 轮：装备参与攻防 + 面板 net_minAttack/net_maxAttack/net_defense
 import { combatAttrsOf, combatStatsOf, fullCombatAttrsOf, mitigate, mitigateWithReduction, rollPlayerAttack, ryhjCritRate } from './modules/shared/combat/combatstat.ts';
-import { activeBuffBonusOf, buildSkillIndex, computeActiveBuffBonus, setBuffBonusHook, type ActiveBuffEntry, type SkillTableIndex } from './core/skillbuff.ts';
+import { activeBuffBonusOf, buildBuffIndex, buildSkillIndex, computeActiveBuffBonus, setBuffBonusHook, type ActiveBuffEntry, type BuffTableIndex, type SkillTableIndex } from './core/skillbuff.ts';
 import { fameActive, fameAttrOf, setFameAttrHook, setTalentBonusHook, talentBonusOf } from './core/bonus.ts';
 import { dgFameAttrOf } from './modules/activity/dashiguan.ts';
 import { computeTalentBonus } from './modules/skill_talent/talent.ts';
@@ -674,6 +674,13 @@ function buffSkillIndex(): SkillTableIndex {
   try { buffSkillIdxCache = buildSkillIndex(readFileSync(new URL('../data/config/SkillData.txt', import.meta.url).pathname, 'utf8')); }
   catch { buffSkillIdxCache = { byRealId: new Map() }; }
   return buffSkillIdxCache;
+}
+let buffTableIdxCache: BuffTableIndex | null = null;
+function buffTableIndex(): BuffTableIndex {
+  if (buffTableIdxCache) return buffTableIdxCache;
+  try { buffTableIdxCache = buildBuffIndex(readFileSync(new URL('../data/config/BuffData.txt', import.meta.url).pathname, 'utf8')); }
+  catch { buffTableIdxCache = { byId: new Map(), bySkillId: new Map(), byName: new Map(), byEffect: new Map(), byIcon: new Map() }; }
+  return buffTableIdxCache;
 }
 setBuffBonusHook((ctx) => {
   const c = ctx as Ctx | undefined;
@@ -1527,13 +1534,51 @@ function hasBuff(ctx: Ctx, tId: string) {
   for (const b of m.values()) if (b.tId === tId && b.until > now) return true;
   return false;
 }
+function clearBuffClientEffects(ctx: Ctx, tId: string): void {
+  const bRow = buffTableIndex().byId.get(tId);
+  if (tId === 'emzh' && bRow?.buffSkill) {
+    ctx.send(114, { intValue: 0, intValue2: 0, strValue: bRow.buffSkill, strValue2: '1' }, 0, 0);
+  }
+  const faliMap = ctx.player ? talentBonusOf(ctx.player).buffSkillFaliWeaken?.[tId] : undefined;
+  if (faliMap) {
+    for (const sid of Object.keys(faliMap)) {
+      ctx.send(116, { intValue: 1, strValue: sid }, 0, 0);
+    }
+  }
+}
+function removeBuff(ctx: Ctx, tId: string): boolean {
+  const m = playerBuffs.get(ctx);
+  if (!m) return false;
+  const pid = ctx.player?.id ?? '';
+  let removed = false;
+  for (const [oldUuid, old] of m) {
+    if (old.tId !== tId) continue;
+    m.delete(oldUuid);
+    ctx.send(112, {
+      id: pid,
+      buffs: [{ layer: 1, uuid: oldUuid, tId: old.tId, type: 1, skillId: old.baseSkillId ?? '', releaserId: pid, skillUUID: old.skillUUID ?? '', skillEffectId: '' }],
+    }, 0, 0);
+    removed = true;
+  }
+  return removed;
+}
 function pushBuff(ctx: Ctx, tId: string, wireMs: number, skillId = '', skillUUID = '', timerMs = wireMs) {
   const pid = ctx.player?.id ?? '';
   const m = playerBuffs.get(ctx) ?? new Map<string, ActiveBuffEntry>();
   playerBuffs.set(ctx, m);
-  // 同一 tId 续放时先覆盖旧计时器（仅保留最新条目）
+  const bIdx = typeof buffTableIndex === 'function' ? buffTableIndex() : null;
+  const ch = bIdx?.byId.get(tId)?.channel || '';
+  // 同一 tId 续放时先覆盖旧计时器；同 channel 互斥姿态（如 sqsPose 下 zynhPose/ssyzPose）移除旧条目并通知客户端
   for (const [oldUuid, old] of m) {
-    if (old.tId === tId) m.delete(oldUuid);
+    if (old.tId === tId) {
+      m.delete(oldUuid);
+    } else if (ch && bIdx?.byId.get(old.tId)?.channel === ch) {
+      m.delete(oldUuid);
+      ctx.send(112, {
+        id: pid,
+        buffs: [{ layer: 1, uuid: oldUuid, tId: old.tId, type: 1, skillId: old.baseSkillId ?? '', releaserId: pid, skillUUID: old.skillUUID ?? '', skillEffectId: '' }],
+      }, 0, 0);
+    }
   }
   const uuid = `b-${tId}-${Date.now().toString(36)}`;
   m.set(uuid, { tId, baseSkillId: skillId, skillUUID, until: timerMs > 0 ? Date.now() + timerMs : Number.MAX_SAFE_INTEGER });
@@ -1550,6 +1595,7 @@ function pushBuff(ctx: Ctx, tId: string, wireMs: number, skillId = '', skillUUID
         id: pid,
         buffs: [{ layer: 1, uuid, tId, type: 1, skillId, releaserId: pid, skillUUID, skillEffectId: '' }],
       }, 0, 0);
+      if (typeof clearBuffClientEffects === 'function') clearBuffClientEffects(ctx, tId);
       if (typeof pushFullPlayerSnapshot === 'function' && tId !== 'combatState' && tId !== 'itemRecoveryHp' && tId !== 'pvp_jianshang') pushFullPlayerSnapshot(ctx);
       ctx.log(`BUFF EXPIRE ${tId}`);
     }, timerMs);
@@ -1856,7 +1902,7 @@ function sceneStep(scene: SceneInstance) {
       for (const q of hitCtxs) {
         if (!q.player || q.dead) continue;
         const raw = (mdefC ? rollAttack(mdefC) : MONSTER_HIT) * (cast.damagePct / 100);
-        const dmg = mitigateWithReduction(raw, combatStatsOf(q.player).defense, activeBuffBonusOf(q).jianShangRate);
+        const dmg = mitigateWithReduction(raw, combatStatsOf(q.player).defense, activeBuffBonusOf(q).jianShangRate + talentBonusOf(q.player).jianShangRate);
         applyMonsterHit(q, m, mdefC, dmg, false, cast.skillId, cast.name);
         actors.push({ id: q.player.id, curHp: q.hp, hurt: dmg, attackResult: 1, status: 1, death: q.hp === 0 ? 1 : 0, hatredName: '', monsterExp: 0 });
       }
@@ -2128,7 +2174,7 @@ function sceneStep(scene: SceneInstance) {
       // 伤害取 MonsterData 的 minAttack~maxAttack
       // 第 267 轮：玩家护甲参与减伤（mitigate：def/(def+300)），否则穿防具毫无意义
       const rawHit = mdef ? rollAttack(mdef) : MONSTER_HIT;
-      let hit = mitigateWithReduction(rawHit, combatStatsOf(p).defense, activeBuffBonusOf(tc).jianShangRate);
+      let hit = mitigateWithReduction(rawHit, combatStatsOf(p).defense, activeBuffBonusOf(tc).jianShangRate + talentBonusOf(p).jianShangRate);
       // v0.1 新手保护（仅 beta 环境变量开启）：1-3 级受伤压到 25%，避免裸装/低装新号
       // 在出生点被 2-3 只 1 级怪连续围死（MuMu 2026-12-03 实测）。
       if (process.env.NEWBIE_SHIELD === '1' && Number(p.lv) <= 3) {
@@ -3909,6 +3955,7 @@ const serverDeps: ServerDeps = {
   // ── Batch 3A / bag_equip：背包维度/外观/掉落/任务/宝石回滚 ──
   pushBuff,
   hasBuff,
+  removeBuff,
   loginBatch,
   pushFullPlayerSnapshot,
   // ── Batch 3A / guild：公会扇出、公会龙房间、官职 ──

@@ -143,7 +143,7 @@ import { gateSpawn, isGateCollect } from '../tbc/tbcgate.ts';
 import { tpAdd } from './trappush.ts';
 import { dotAdd, dotBindHost } from './trapdotrun.ts';
 import { cellCenterPx, pxToCell } from './trapdot.ts';
-import { skillMpCost } from './skillmp.ts';
+import { effectiveSkillMpCost, skillMpCost } from './skillmp.ts';
 import {
   tgClaim,
   tgKillNote,
@@ -264,6 +264,7 @@ let liveCtxs = null as unknown as CombatSceneDeps['liveCtxs'];
 let pushAttrs = null as unknown as CombatSceneDeps['pushAttrs'];
 let pushBuff = null as unknown as CombatSceneDeps['pushBuff'];
 let hasBuff = null as unknown as CombatSceneDeps['hasBuff'];
+let removeBuff: CombatSceneDeps['removeBuff'] = undefined;
 let pushFullPlayerSnapshot = null as unknown as CombatSceneDeps['pushFullPlayerSnapshot'];
 let pushGoldAll = null as unknown as CombatSceneDeps['pushGoldAll'];
 let pushMoneyAll = null as unknown as CombatSceneDeps['pushMoneyAll'];
@@ -320,6 +321,17 @@ let skillTableIndex: SkillTableIndex | null = null;
  * 多同名 6 条 / 无同名 116 条一律不处理（清单见 19Q 报告）。帧形与官服 20005001/20007001 逐字段对齐，
  * 由既有 `pushBuff()` 产出（`skillId`=基础 id、`skillUUID`=realId、`letfTime`=duration+100）。
  */
+function ensureSkillTableIndex(): SkillTableIndex {
+  if (!skillTableIndex) {
+    try {
+      skillTableIndex = buildSkillIndex(readFileSync(new URL('../../../data/config/SkillData.txt', import.meta.url).pathname, 'utf8'));
+    } catch {
+      skillTableIndex = { byRealId: new Map() };
+    }
+  }
+  return skillTableIndex;
+}
+
 function skillBuffInfo(castSkillId: string): SkillBuffInfo | null {
   const key = String(castSkillId ?? '').trim();
   if (!key) return null;
@@ -331,15 +343,9 @@ function skillBuffInfo(castSkillId: string): SkillBuffInfo | null {
       buffTableIndex = { byId: new Map(), bySkillId: new Map(), byName: new Map(), byEffect: new Map(), byIcon: new Map() };
     }
   }
-  if (!skillTableIndex) {
-    try {
-      skillTableIndex = buildSkillIndex(readFileSync(new URL('../../../data/config/SkillData.txt', import.meta.url).pathname, 'utf8'));
-    } catch {
-      skillTableIndex = { byRealId: new Map() };
-    }
-  }
-  const res = resolveSkillBuff(key, buffTableIndex, skillTableIndex)
-    ?? resolveExtendedSkillBuff(key, buffTableIndex, skillTableIndex);
+  const sIdx = ensureSkillTableIndex();
+  const res = resolveSkillBuff(key, buffTableIndex, sIdx)
+    ?? resolveExtendedSkillBuff(key, buffTableIndex, sIdx);
   SKILL_BUFF_CACHE.set(key, res);
   return res;
 }
@@ -412,7 +418,16 @@ function applyTriggeredBuff(
   const { wireMs, timerMs } = buffWireTimings(baseDur, buffKey, tb, TIME_SCALE);
   const wireSkillId = bRow?.skillId || castSkillBase;
   pushBuff(ctx, buffKey, wireMs, wireSkillId, castSkillId, timerMs);
-  return hasBuffStatRule(buffKey);
+  if (buffKey === 'emzh' && bRow?.buffSkill && (tb.skills[bRow.buffSkill]?.singingSkillClearDamagePromote ?? 0) > 0) {
+    ctx.send(114, { intValue: -1, intValue2: wireMs, strValue: bRow.buffSkill, strValue2: '0' }, 0, 0);
+  }
+  const faliWeaken = tb.buffSkillFaliWeaken?.[buffKey];
+  if (faliWeaken) {
+    for (const targetSid of Object.keys(faliWeaken)) {
+      ctx.send(116, { intValue: 0, strValue: targetSid }, 0, 0);
+    }
+  }
+  return hasBuffStatRule(buffKey) || Boolean(tb.conditionalBuffMod?.[buffKey]);
 }
 
 /** 26C (TC-004)：王者圣印（60003）命中后按 30% + triggerSkillPromote 概率触发额外神圣伤害。 */
@@ -2560,11 +2575,16 @@ const handlers: Record<number, Handler> = {
     // SkillData.expend 的「类型1;数量」（奥术风暴 150 / 烈焰冲击 100 / 火球 50 / 炎爆 150），
     // 扣完立刻推 S2C_11{currMp}——官服 11 帧 298 条里 245 条就是这条蓝流。我方此前完全不扣蓝。
     const castSkillBase = skillBaseId(castSkillId);
+    const tbCast = talentBonusOf(ctx.player);
     const castSm = talentSkillModOf(ctx.player, castSkillBase);
+    const castSkillRow = ensureSkillTableIndex().byRealId.get(castSkillId);
     const rawMpCost = skillMpCost(castSkillId);
-    const mpCost = rawMpCost > 0 && castSm.consumFaliRate !== 0
-      ? Math.max(0, Math.round(rawMpCost * (1 + castSm.consumFaliRate)))
-      : rawMpCost;
+    let buffFaliWeaken = 0;
+    for (const [bKey, sMap] of Object.entries(tbCast.buffSkillFaliWeaken ?? {})) {
+      const w = Number(sMap[castSkillBase] ?? 0);
+      if (w > 0 && hasBuff(ctx, bKey)) buffFaliWeaken += w;
+    }
+    const mpCost = effectiveSkillMpCost(rawMpCost, castSm.consumFaliRate, buffFaliWeaken);
     if (mpCost > 0) {
       ctx.mp = Math.max(0, ctx.mp - mpCost);
       ctx.player.mp = ctx.mp;
@@ -2575,11 +2595,16 @@ const handlers: Record<number, Handler> = {
     // 全结算会把 AoE 5 目标全扣血，与官服节奏错位。改为：主目标 targetId 必结（活怪扣血/death），
     // targetList 其余目标按官服 2~5 actor 的少量出现保留结算但排在主目标之后。
     const primary = d?.targetId ? String(d.targetId) : '';
-    const targets = (Array.isArray(d.targetList) && d.targetList.length
+    let targets = (Array.isArray(d.targetList) && d.targetList.length
       ? d.targetList.map(String)
       : primary ? [primary] : []).filter((x) => !!x);
     if (primary && !targets.includes(primary)) targets.unshift(primary);
-    const tbCast = talentBonusOf(ctx.player);
+    if (castSkillRow && castSkillRow.baseTargetMax > 0) {
+      const maxTargets = Math.max(1, castSkillRow.baseTargetMax + Math.max(0, Math.trunc(castSm.targetAdd)));
+      if (targets.length > maxTargets) targets = targets.slice(0, maxTargets);
+    }
+    const emzhActive = castSm.singingSkillClearDamagePromote > 0 && hasBuff(ctx, 'emzh');
+    const schoolPromote = castSkillRow?.dmgSchool ? (tbCast.schoolDamagePromote?.[castSkillRow.dmgSchool] ?? 0) : 0;
     const triggeredBuffKeys: string[] = [];
     const triggeredSkillResets: string[] = [];
     const triggered111Frames: Array<{ body: Record<string, unknown>; deadId: string | null }> = [];
@@ -2616,7 +2641,8 @@ const handlers: Record<number, Handler> = {
       if (crit) { attackResult = 2; hurtMul = CRIT_MUL + castSm.critDamagePromote + bb.critDamagePromote; }
       const skillCoef = SKILL_DMG_COEF[castSkillId] ?? 1;
       const genDmgFactor = Math.max(0.1, 1 + tb.zengShangRate + bb.zengShangRate);
-      const dmgFactor = Math.max(0.1, 1 + tb.zengShangRate + bb.zengShangRate + castSm.damagePromote);
+      const singClearPromo = emzhActive ? castSm.singingSkillClearDamagePromote : 0;
+      const dmgFactor = Math.max(0.1, 1 + tb.zengShangRate + bb.zengShangRate + castSm.damagePromote + singClearPromo + schoolPromote);
       const hurt = Math.round(atk * hurtMul * skillCoef * dmgFactor);
       if (hurt > 0 && tb.lhzqCapRate > 0) grantLhzqShield(ctx, hurt, ctx.maxHp, tb.lhzqCapRate);
       const death = recordMonsterDamage(ctx, p2, m, mdef111, hurt);
@@ -2699,6 +2725,10 @@ const handlers: Record<number, Handler> = {
         const { wireMs, timerMs } = buffWireTimings(sbf.durationMs, sbf.tId, tbCast, TIME_SCALE);
         pushBuff(ctx, sbf.tId, wireMs, sbf.baseSkillId, castSkillId, timerMs);
         needSnap = true;
+      }
+      if (emzhActive) {
+        if (removeBuff?.(ctx, 'emzh')) needSnap = true;
+        ctx.send(114, { intValue: 0, intValue2: 0, strValue: castSkillBase, strValue2: '1' }, 0, 0);
       }
       if (triggeredBuffKeys.length > 0) {
         for (const bKey of new Set(triggeredBuffKeys)) {
@@ -2786,6 +2816,7 @@ export function registerCombatScene(deps: CombatSceneDeps): void {
   pushAttrs = deps.pushAttrs;
   pushBuff = deps.pushBuff;
   hasBuff = deps.hasBuff;
+  removeBuff = deps.removeBuff;
   pushFullPlayerSnapshot = deps.pushFullPlayerSnapshot;
   pushGoldAll = deps.pushGoldAll;
   pushMoneyAll = deps.pushMoneyAll;

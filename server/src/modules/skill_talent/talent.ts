@@ -31,6 +31,14 @@
 
 import { readFileSync } from 'node:fs';
 import { ZERO_TALENT, ZERO_TALENT_SKILL, type TalentBonus, type TalentSkillMod } from '../../core/bonus.ts';
+import {
+  buildBuffIndex,
+  buildSkillIndex,
+  resolveExtendedSkillBuff,
+  resolveSkillBuff,
+  type BuffTableIndex,
+  type SkillTableIndex,
+} from '../../core/skillbuff.ts';
 
 /** 天赋点获取曲线：每级 1 点（inferred，见文件头）。 */
 export const TALENT_POINT_PER_LV = 1;
@@ -50,6 +58,7 @@ export type TalentRow = {
   skillEffect: string;
   row: number;
   col: number;
+  desc: string;
   huchi: number[];
 };
 
@@ -92,6 +101,7 @@ export function talentRows(): TalentRow[] {
       skillEffect: String(r[ix('skillEffect')] ?? '').trim(),
       row: num(r, 'row'),
       col: num(r, 'col'),
+      desc: String(r[ix('desc')] ?? '').trim(),
       huchi: String(r[ix('huchi')] ?? '')
         .split(/[;,]/)
         .map((s) => Number(s) || 0)
@@ -301,6 +311,64 @@ const PASSIVE_STAT_TALENTS: Record<number, PassiveStatFn> = {
   26022: addMagFrom('zhiLi', 0.02),
 };
 
+let _buffIdx: BuffTableIndex | null = null;
+let _skillIdx: SkillTableIndex | null = null;
+
+function ensureBuffSkillTables(): { buff: BuffTableIndex; skill: SkillTableIndex } {
+  if (!_buffIdx) {
+    try {
+      _buffIdx = buildBuffIndex(readFileSync(new URL('../../../data/config/BuffData.txt', import.meta.url).pathname, 'utf8'));
+    } catch {
+      _buffIdx = { byId: new Map(), bySkillId: new Map(), byName: new Map(), byEffect: new Map(), byIcon: new Map() };
+    }
+  }
+  if (!_skillIdx) {
+    try {
+      _skillIdx = buildSkillIndex(readFileSync(new URL('../../../data/config/SkillData.txt', import.meta.url).pathname, 'utf8'));
+    } catch {
+      _skillIdx = { byRealId: new Map() };
+    }
+  }
+  return { buff: _buffIdx, skill: _skillIdx };
+}
+
+function resolvePoseBuffId(poseName: string, skillIds: string[]): string {
+  const { buff, skill } = ensureBuffSkillTables();
+  for (const sid of skillIds) {
+    const info = resolveSkillBuff(`${sid}001`, buff, skill) ?? resolveExtendedSkillBuff(`${sid}001`, buff, skill);
+    if (info?.tId) return info.tId;
+  }
+  const byNm = buff.byName.get(poseName) ?? [];
+  if (byNm.length === 1) return byNm[0].tId;
+  return '';
+}
+
+/** 26D (TC-009): 对无 skillEffect 且未手写进 PASSIVE_STAT_TALENTS 的行按 desc 通用提取学派增伤与姿态条件增减伤。 */
+function applyPassiveDescFallback(row: TalentRow, out: TalentBonus): void {
+  const desc = row.desc;
+  if (!desc) return;
+  const schoolRe = /(暗影|火焰|神圣|自然|冰霜|奥术)伤害增幅提高(\d+(?:\.\d+)?)%/g;
+  let sm: RegExpExecArray | null;
+  while ((sm = schoolRe.exec(desc)) !== null) {
+    const school = sm[1];
+    const pct = Number(sm[2]) / 100;
+    if (school && Number.isFinite(pct) && pct !== 0) {
+      out.schoolDamagePromote[school] = (out.schoolDamagePromote[school] ?? 0) + pct;
+    }
+  }
+  const poseMatch = desc.match(/^([^\s下]+)下额外提供(\d+(?:\.\d+)?)%伤害减免(?:，|,)但造成的伤害额外降低(\d+(?:\.\d+)?)%/);
+  if (poseMatch) {
+    const poseBuffId = resolvePoseBuffId(poseMatch[1], row.skillId);
+    const dr = Number(poseMatch[2]) / 100;
+    const dmgDown = Number(poseMatch[3]) / 100;
+    if (poseBuffId && (dr || dmgDown)) {
+      const mod = (out.conditionalBuffMod[poseBuffId] ??= { jianShangRate: 0, zengShangRate: 0 });
+      if (Number.isFinite(dr)) mod.jianShangRate += dr;
+      if (Number.isFinite(dmgDown)) mod.zengShangRate -= dmgDown;
+    }
+  }
+}
+
 function ensureSkillMod(skills: Record<string, TalentSkillMod>, sid: string): TalentSkillMod {
   return (skills[sid] ??= {
     ...ZERO_TALENT_SKILL,
@@ -327,6 +395,9 @@ export function computeTalentBonus(
     buffEffectPromote: {},
     buffTime: {},
     buffTimePro: {},
+    buffSkillFaliWeaken: {},
+    conditionalBuffMod: {},
+    schoolDamagePromote: {},
   };
 
   for (const [idStr, lvRaw] of entries) {
@@ -336,9 +407,16 @@ export function computeTalentBonus(
     const row = talentRow(id, lv);
     if (!row || row.profession !== voc || row.ascription !== activeAsc) continue;
 
-    PASSIVE_STAT_TALENTS[id]?.(lv, out, baseStats);
+    const passiveFn = PASSIVE_STAT_TALENTS[id];
+    if (passiveFn) {
+      passiveFn(lv, out, baseStats);
+    } else if (!row.skillEffect) {
+      applyPassiveDescFallback(row, out);
+    }
 
     if (!row.skillEffect) continue;
+    const rowBuffKeys: string[] = [];
+    const rowFaliWeaken: Array<{ targetSkillId: string; rate: number }> = [];
     for (const part of row.skillEffect.split(';')) {
       const comma = part.indexOf(',');
       if (comma <= 0) continue;
@@ -394,11 +472,21 @@ export function computeTalentBonus(
         const bKey = (bKeyRaw ?? '').trim();
         const prob = Number(probRaw) || 0;
         if (bKey && Number.isFinite(prob) && prob > 0 && row.skillId.length > 0) {
+          rowBuffKeys.push(bKey);
           for (const sid of row.skillId) {
             const m = ensureSkillMod(out.skills, sid);
             if (key === 'addBuffRandom') m.addBuffRandom.push({ buffKey: bKey, prob });
             else m.critAddBuff.push({ buffKey: bKey, prob });
           }
+        }
+        continue;
+      }
+      if (key === 'skillFaliConsumeWeaken') {
+        const [targetSidRaw, rateRaw] = val.split('#');
+        const targetSkillId = (targetSidRaw ?? '').trim();
+        const rate = Number(rateRaw) || 0;
+        if (targetSkillId && Number.isFinite(rate) && rate !== 0) {
+          rowFaliWeaken.push({ targetSkillId, rate });
         }
         continue;
       }
@@ -428,10 +516,20 @@ export function computeTalentBonus(
           else if (key === 'consumNuqi') m.consumNuqi += num;
           else if (key === 'consumNuqiRate') m.consumNuqiRate += num;
           else if (key === 'hitPromote') m.hitPromote += num;
+          else if (key === 'targetAdd') m.targetAdd += Math.trunc(num);
+          else if (key === 'singingSkillClearDamagePromote') m.singingSkillClearDamagePromote += num;
         }
       } else {
         if (key === 'damagePromote') out.zengShangRate += num;
         else if (key === 'critPromote') out.baoJiRate += num;
+      }
+    }
+    if (rowFaliWeaken.length > 0 && rowBuffKeys.length > 0) {
+      for (const bKey of new Set(rowBuffKeys)) {
+        const map = (out.buffSkillFaliWeaken[bKey] ??= {});
+        for (const fw of rowFaliWeaken) {
+          map[fw.targetSkillId] = (map[fw.targetSkillId] ?? 0) + fw.rate;
+        }
       }
     }
   }

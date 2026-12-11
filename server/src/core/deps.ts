@@ -116,6 +116,8 @@ export interface ServerDeps {
   pushBuff(ctx: Ctx, tId: string, wireMs: number, skillId?: string, skillUUID?: string, timerMs?: number): void;
   /** 查询玩家当前是否持有指定 tId 的有效 buff。 */
   hasBuff(ctx: Ctx, tId: string): boolean;
+  /** 移除玩家指定 tId 的 buff 并向客户端推送移除帧（无则返回 false）。 */
+  removeBuff?(ctx: Ctx, tId: string): boolean;
   /** 登录批推送服务：pushExtend 入口 + scheduleLoginBatch（72/482/1336/1867 定时批）。 */
   loginBatch: {
     pushExtend(ctx: Ctx): void;

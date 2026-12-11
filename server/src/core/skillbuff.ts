@@ -41,6 +41,8 @@ export interface BuffRow {
   causeType: string;
   /** BuffData.buffSkill（触发后客户端自动施放优先的技能 id，如 emzh='100014'）。 */
   buffSkill: string;
+  /** BuffData.channel（同 channel buff 互斥，如 sqsPose）。 */
+  channel: string;
 }
 
 /** `SkillData.txt` 里一行技能的解析结果（只取本逻辑要用的列）。 */
@@ -63,6 +65,12 @@ export interface SkillRow {
   vocation: number;
   /** SkillData.Parameter（分号分隔的技能参数列表）。 */
   parameter: string;
+  /** SkillData.mainAttrScope（如 T0/T1/T2/T3/T4/T5）。 */
+  mainAttrScope: string;
+  /** 26D (TC-006): T2/T3/T4/T5 从 mainAttrScopePars 第 5 段提取的基础目标数上限（0 = 未配置）。 */
+  baseTargetMax: number;
+  /** 26D (TC-009): 从 SkillData.desc1 提取的伤害学派（暗影/火焰/神圣/自然/冰霜/奥术/物理）。 */
+  dmgSchool: string;
 }
 
 export interface BuffTableIndex {
@@ -115,6 +123,7 @@ export function buildBuffIndex(text: string): BuffTableIndex {
   const iIcon = hdr.indexOf('icon');
   const iCause = hdr.indexOf('causeType');
   const iBuffSkill = hdr.indexOf('buffSkill');
+  const iChannel = hdr.indexOf('channel');
   for (let i = 2; i < lines.length; i++) {
     const c = cells(lines[i] ?? '');
     const tId = String(c[iId] ?? '').trim();
@@ -128,6 +137,7 @@ export function buildBuffIndex(text: string): BuffTableIndex {
       icon: String(c[iIcon] ?? '').trim(),
       causeType: iCause >= 0 ? String(c[iCause] ?? '0').trim() || '0' : '0',
       buffSkill: iBuffSkill >= 0 ? String(c[iBuffSkill] ?? '').trim() : '',
+      channel: iChannel >= 0 ? String(c[iChannel] ?? '').trim() : '',
     };
     if (!byId.has(tId)) byId.set(tId, row);
     // 旧实现：`if (sk && tid && !has(sk)) set(...)` ⇒ 同一 skillId 多行时首行优先。
@@ -164,10 +174,21 @@ export function buildSkillIndex(text: string): SkillTableIndex {
   const iId = hdr.indexOf('id'), iDur = hdr.indexOf('duration'), iOnly = hdr.indexOf('onlySpell');
   const iPos = hdr.indexOf('skillPosition');
   const iNeed = hdr.indexOf('needTarget'), iVoc = hdr.indexOf('vocation'), iPar = hdr.indexOf('Parameter');
+  const iScope = hdr.indexOf('mainAttrScope'), iScopePars = hdr.indexOf('mainAttrScopePars'), iDesc1 = hdr.indexOf('desc1');
   for (let i = 2; i < lines.length; i++) {
     const c = cells(lines[i] ?? '');
     const realId = String(c[iReal] ?? '').trim();
     if (!realId) continue;
+    const mainAttrScope = iScope >= 0 ? String(c[iScope] ?? '').trim() : '';
+    const scopePars = iScopePars >= 0 ? String(c[iScopePars] ?? '').trim() : '';
+    let baseTargetMax = 0;
+    if ((mainAttrScope === 'T2' || mainAttrScope === 'T3' || mainAttrScope === 'T4' || mainAttrScope === 'T5') && scopePars) {
+      const seg4 = scopePars.split(';')[4] ?? '';
+      const g = Math.trunc(Number(seg4.split(',')[0]) || 0);
+      if (g > 0) baseTargetMax = g;
+    }
+    const desc1 = iDesc1 >= 0 ? String(c[iDesc1] ?? '') : '';
+    const schoolMatch = desc1.match(/(暗影|火焰|神圣|自然|冰霜|奥术|物理)伤害/);
     byRealId.set(realId, {
       realId,
       name: String(c[iName] ?? '').trim(),
@@ -178,6 +199,9 @@ export function buildSkillIndex(text: string): SkillTableIndex {
       needTarget: iNeed >= 0 ? String(c[iNeed] ?? '').trim() === '1' : false,
       vocation: iVoc >= 0 ? Number(c[iVoc]) || 0 : 0,
       parameter: iPar >= 0 ? String(c[iPar] ?? '').trim() : '',
+      mainAttrScope,
+      baseTargetMax,
+      dmgSchool: schoolMatch ? schoolMatch[1] : '',
     });
   }
   return { byRealId };
@@ -248,7 +272,8 @@ export function resolveExtendedSkillBuff(castSkillId: string, buff: BuffTableInd
   if (sd.vocation && (sd.vocation < 1 || sd.vocation > 10)) return null;
 
   const isBuffPos = /增益|减伤|生存|护盾|姿态|变形|免疫/.test(sd.skillPosition);
-  const isSelfSustained = sd.skillPosition === '单体 持续' && !sd.onlySpell && !sd.needTarget;
+  // 永久自身持续姿态（duration < 0 且不需要目标，如 60006 正义怒火 / 60024 神圣意志）同样放行
+  const isSelfSustained = sd.skillPosition === '单体 持续' && !sd.needTarget && (!sd.onlySpell || sd.duration < 0);
   if (!isBuffPos && !isSelfSustained) return null;
 
   const allow = (b: BuffRow) => b.causeType === '0' && !b.tId.endsWith('_qs');
@@ -447,6 +472,12 @@ const BUFF_STAT_RULES: Record<string, BuffRuleFn> = {
   qhtlgj: (_p, pr, o) => { o.jianShangRate += prAt(pr, 0); },
   ycjf: (_p, pr, o) => { o.zengShangRate += prAt(pr, 0); },
   kyms_dly: (_p, pr, o) => { o.jianShangRate += prAt(pr, 0); },
+  // 26D (TC-009): 圣骑士持续姿态（60006 正义怒火 / 60024 神圣意志）
+  zynhPose: (p, _pr, o) => {
+    o.zengShangRate -= pAt(p, 0, 0.1);
+    o.jianShangRate += pAt(p, 1, 0.1);
+  },
+  ssyzPose: (p, _pr, o) => { o.zengShangRate += pAt(p, 0, 0.03); },
 };
 
 export function hasBuffStatRule(tId: string): boolean {
@@ -466,12 +497,19 @@ export function computeActiveBuffBonus(
     if (!b || !b.tId || b.until <= now || seen.has(b.tId)) continue;
     seen.add(b.tId);
     const rule = BUFF_STAT_RULES[b.tId];
-    if (!rule) continue;
-    const realId = b.skillUUID || (b.baseSkillId ? `${b.baseSkillId}001` : '');
-    const sr = realId && skillIdx ? skillIdx.byRealId.get(realId) : undefined;
-    const params = sr ? parseSkillParams(sr.parameter) : [];
-    const promo = tb?.buffEffectPromote?.[b.tId] ?? [];
-    rule(params, promo, out, tb);
+    const cond = tb?.conditionalBuffMod?.[b.tId];
+    if (!rule && !cond) continue;
+    if (rule) {
+      const realId = b.skillUUID || (b.baseSkillId ? `${b.baseSkillId}001` : '');
+      const sr = realId && skillIdx ? skillIdx.byRealId.get(realId) : undefined;
+      const params = sr ? parseSkillParams(sr.parameter) : [];
+      const promo = tb?.buffEffectPromote?.[b.tId] ?? [];
+      rule(params, promo, out, tb);
+    }
+    if (cond) {
+      out.jianShangRate += cond.jianShangRate;
+      out.zengShangRate += cond.zengShangRate;
+    }
   }
   return out;
 }
