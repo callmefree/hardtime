@@ -11,6 +11,7 @@
 import { type Ctx, type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
+import { grantKindOf } from '../../core/grant.ts';
 // r377 Batch 19K：宝箱开出的藏品道具入包后要补推 S2C_84 状态（跨模块 import 有先例，见 social/index.ts）。
 import { pushCardItemCount } from '../bag_equip/index.ts';
 import { apShouChongSlotPush } from '../shared/activity/actpush.ts';
@@ -111,6 +112,8 @@ import {
   getSwShop,
   isVirtualItem,
   purseOf,
+  readShopBought,
+  recordShopBought,
 } from '../shared/shop/shop.ts';
 import {
   smbzCoinId,
@@ -174,6 +177,92 @@ let pushRedPoint = null as unknown as ShopDeps['pushRedPoint'];
 let pushWalletAll = null as unknown as ShopDeps['pushWalletAll'];
 let world = null as unknown as ShopDeps['world'];
 let takeLastRawIds = null as unknown as ShopDeps['takeLastRawIds'];
+
+/**
+ * RW-011：按 core/grant.ts grantKindOf 的入账口径统一扣费，并返回应答帧之后执行的刷新推送。
+ * 返回 null 表示余额不足或货币类型不支持（已打日志，调用方直接回 S2C_20 错误）。
+ */
+function shopSpend(ctx: Ctx, p: PlayerRecord, moneyType: number, total: number, tag: string): (() => void) | null {
+  const id = String(moneyType);
+  if (moneyType === 0) {
+    const me = p.guild?.members?.find((m) => m.id === p.id);
+    const have = Number(me?.gongXian ?? 0);
+    if (!me || have < total) {
+      ctx.log(`${tag} NO CONTRIB gongXian=${have} need=${total}`);
+      return null;
+    }
+    me.gongXian = have - total;
+    const left = me.gongXian;
+    return () => pushAttrs(ctx, p.id, [{ key: 20001, value: String(left) }], 0);
+  }
+  if (moneyType === 3) {
+    p.wallets = p.wallets ?? {};
+    const useKey = '20083' in p.wallets ? '20083' : ('3' in p.wallets ? '3' : '20083');
+    const have = Number(p.wallets[useKey] ?? 0);
+    if (have < total) {
+      ctx.log(`${tag} NO GUILD_HONOR ${useKey}=${have} need=${total}`);
+      return null;
+    }
+    p.wallets[useKey] = have - total;
+    const left = p.wallets[useKey];
+    return () => pushAttrs(ctx, p.id, [{ key: 20083, value: String(left) }], 0);
+  }
+  const kind = grantKindOf(id);
+  if (kind === 'money') {
+    const have = Number(p.money ?? 0);
+    if (have < total) { ctx.log(`${tag} NO MONEY money=${have} need=${total}`); return null; }
+    p.money = have - total;
+    return () => pushWalletAll(ctx, p);
+  }
+  if (kind === 'gold') {
+    const have = Number(p.gold ?? 0);
+    if (have < total) { ctx.log(`${tag} NO MONEY gold=${have} need=${total}`); return null; }
+    p.gold = have - total;
+    return () => pushWalletAll(ctx, p);
+  }
+  if (kind === 'huan') {
+    const have = Number(p.huanCoin ?? 0);
+    if (have < total) { ctx.log(`${tag} NO HUAN huanCoin=${have} need=${total}`); return null; }
+    p.huanCoin = have - total;
+    const left = p.huanCoin;
+    return () => pushAttrs(ctx, p.id, [{ key: 10023, value: String(left) }], 0);
+  }
+  if (kind === 'contrib') {
+    const me = p.guild?.members?.find((m) => m.id === p.id);
+    const have = Number(me?.gongXian ?? 0);
+    if (!me || have < total) { ctx.log(`${tag} NO CONTRIB gongXian=${have} need=${total}`); return null; }
+    me.gongXian = have - total;
+    const left = me.gongXian;
+    return () => pushAttrs(ctx, p.id, [{ key: 20001, value: String(left) }], 0);
+  }
+  if (kind === 'wallet') {
+    p.wallets = p.wallets ?? {};
+    const have = Number(p.wallets[id] ?? 0);
+    if (have < total) { ctx.log(`${tag} NO WALLET ${id}=${have} need=${total}`); return null; }
+    p.wallets[id] = have - total;
+    const left = p.wallets[id];
+    return () => pushAttrs(ctx, p.id, [{ key: moneyType, value: String(left) }], 0);
+  }
+  if (kind === 'item') {
+    const have = countItem(p, id);
+    if (have < total) { ctx.log(`${tag} NO ITEM ${id}=${have} need=${total}`); return null; }
+    const snap = (p.items ?? [])
+      .filter((it) => it.tempId === id)
+      .map((it) => ({ uuid: it.uuid, count: it.count, bag: it.bag ?? 0, slot: it.slot ?? 0 }));
+    consumeItems(p, [{ tempId: id, count: total }]);
+    const now = new Map((p.items ?? []).filter((it) => it.tempId === id).map((it) => [it.uuid, it.count]));
+    const delList: Record<string, unknown>[] = [];
+    const uptList: Record<string, unknown>[] = [];
+    for (const s of snap) {
+      const c = now.get(s.uuid);
+      if (c === undefined) delList.push({ tempId: id, uuid: s.uuid, count: 0, currIndexX: s.bag, currIndexY: s.slot });
+      else if (c !== s.count) uptList.push({ tempId: id, uuid: s.uuid, count: c, currIndexX: s.bag, currIndexY: s.slot, tarIndexX: s.bag, tarIndexY: s.slot });
+    }
+    return () => { if (delList.length || uptList.length) ctx.send(10, { addList: [], delList, uptList, operate: 1 }, 0, 0); };
+  }
+  ctx.log(`${tag} UNSUPPORTED moneyType=${moneyType}`);
+  return null;
+}
 
 // ── P5-1 S1：从 index.ts 下沉（逐字搬运，共享依赖仍经 register 注入）──
 
@@ -735,12 +824,15 @@ const handlers: Record<number, Handler> = {
       date: Date.now(),
     };
     rec.count -= count;
-    const delList = rec.count <= 0 ? [{ tempId: rec.tempId, uuid: rec.uuid, count: 0, currIndexX: rec.bag ?? 0, currIndexY: rec.slot ?? 0 }] : [];
+    const bag = rec.bag ?? 0;
+    const slot = rec.slot ?? 0;
+    const delList = rec.count <= 0 ? [{ tempId: rec.tempId, uuid: rec.uuid, count: 0, currIndexX: bag, currIndexY: slot }] : [];
+    const uptList = rec.count > 0 ? [{ tempId: rec.tempId, uuid: rec.uuid, count: rec.count, currIndexX: bag, currIndexY: slot, tarIndexX: bag, tarIndexY: slot }] : [];
     if (rec.count <= 0) p.items = p.items.filter((it) => it.uuid !== rec.uuid);
     auctionAll().push(listing);
     p.auctions = [...(p.auctions ?? []), listing.id];
     world.save();
-    if (delList.length) ctx.send(10, { addList: [], delList, uptList: [], operate: 1 }, 0, 0);
+    if (delList.length || uptList.length) ctx.send(10, { addList: [], delList, uptList, operate: 1 }, 0, 0);
     ctx.log(`AUCTION SHELF ${rec.tempId} x${count} price=${price} currency=${listing.currency}`);
     ctx.send(164, auctionMine(ctx), 0, uuid);
     broadcastAuction(ctx);
@@ -940,15 +1032,16 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) return;
     p.shopBought = p.shopBought ?? {};
+    const now = Date.now();
     const limitlist = allShop().map((r) => {
-      const bought = p.shopBought![r.shopId] ?? 0;
+      const bought = readShopBought(p.shopBought![r.shopId], now);
       return {
         itemId: r.shopId,
-        count: r.personLimit < 0 ? -1 : Math.max(0, r.personLimit - bought),
+        count: r.personLimit < 0 ? -1 : Math.max(0, r.personLimit - bought.day),
         // counter/type 对应客户端 serverLimitCount/lifeCount：ShopDlg 里三者有一个为 0 就显示「已售罄」
         counter: -1,
-        type: r.lifeLimit < 0 ? -1 : Math.max(0, r.lifeLimit - bought),
-        countweek: r.weekLimit < 0 ? -1 : Math.max(0, r.weekLimit - bought),
+        type: r.lifeLimit < 0 ? -1 : Math.max(0, r.lifeLimit - bought.life),
+        countweek: r.weekLimit < 0 ? -1 : Math.max(0, r.weekLimit - bought.week),
         openStatus: 0,
       };
     });
@@ -961,11 +1054,13 @@ const handlers: Record<number, Handler> = {
     const main = Number(d?.it1 ?? 1);
     const sub = Number(d?.it2 ?? 1);
     p.shopBought = p.shopBought ?? {};
+    const now = Date.now();
     const rows = allSmShop().filter((r) => r.mainType === main && r.subType === sub);
     let rest = 0;
     let total = 0;
     const limitlist = rows.map((r) => {
-      const bought = p.shopBought![r.shopId] ?? 0;
+      const b = readShopBought(p.shopBought![r.shopId], now);
+      const bought = r.weekLimit >= 0 ? b.week : b.day;
       const lim = r.weekLimit >= 0 ? r.weekLimit : r.personLimit;
       const left = lim < 0 ? r.maxBuyCount : Math.max(0, lim - bought);
       rest += left;
@@ -987,37 +1082,24 @@ const handlers: Record<number, Handler> = {
       return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     }
     p.shopBought = p.shopBought ?? {};
-    const bought = p.shopBought[shopId] ?? 0;
+    const now = Date.now();
+    const cur = readShopBought(p.shopBought[shopId], now);
+    const bought = row.weekLimit >= 0 ? cur.week : cur.day;
     const lim = row.weekLimit >= 0 ? row.weekLimit : row.personLimit;
     if (lim >= 0 && bought + count > lim) {
       ctx.log(`SM LIMIT ${shopId} bought=${bought} lim=${lim}`);
       return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     }
-    const purse = purseOf(row.moneyType);
     const total = row.price * count;
-    let walletKey = '';
-    if (purse) {
-      if ((p[purse] ?? 0) < total) {
-        ctx.log(`SM NO MONEY ${purse}=${p[purse]} need=${total}`);
-        return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-      }
-      p[purse] -= total;
-    } else {
-      walletKey = String(row.moneyType);
-      p.wallets = p.wallets ?? {};
-      const have = Number(p.wallets[walletKey] ?? 0);
-      if (have < total) {
-        ctx.log(`SM NO WALLET ${walletKey}=${have} need=${total}`);
-        return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-      }
-      p.wallets[walletKey] = have - total;
-    }
-    p.shopBought[shopId] = bought + count;
+    const pushRefresh = shopSpend(ctx, p, row.moneyType, total, 'SM');
+    if (!pushRefresh) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const next = recordShopBought(cur, count, now);
+    p.shopBought[shopId] = next;
     if (!isVirtualItem(row.itemShowId)) addItemToBag(ctx, row.itemShowId, row.itemCount * count);
     world.save();
-    ctx.log(`SM BUY ${shopId} ${row.itemName} x${count} cost=${total} ${purse ?? 'wallet:' + walletKey} (moneyType=${row.moneyType})`);
+    ctx.log(`SM BUY ${shopId} ${row.itemName} x${count} cost=${total} (moneyType=${row.moneyType})`);
     // 第 19Z 轮：货币推送移到应答帧之后（见 tools/check-answer-uuid.mjs R3）。
-    const after = p.shopBought[shopId];
+    const after = row.weekLimit >= 0 ? next.week : next.day;
     ctx.send(227, {
       strValue: shopId,
       intValue: lim < 0 ? row.maxBuyCount : Math.max(0, lim - after),
@@ -1026,8 +1108,7 @@ const handlers: Record<number, Handler> = {
       intValue4: 0,
     }, 0, uuid);
     // 第 19Z 轮：钱包刷新放在应答帧之后（同 handler 内，仍属于本次购买）。
-    if (purse) pushWalletAll(ctx, p);
-    else pushAttrs(ctx, p.id, [{ key: row.moneyType, value: String(p.wallets?.[walletKey] ?? 0) }]);
+    pushRefresh();
   },
   // 第 155 轮：职业基金 CareerStationOrder 931/932（HOT-only，old 表 -/- 空 ack）
   931: (d, ctx, uuid) => {
@@ -1094,13 +1175,14 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) return;
     p.shopBought = p.shopBought ?? {};
+    const now = Date.now();
     const limitlist = allSwShop().map((r) => {
-      const bought = p.shopBought![r.shopId] ?? 0;
+      const bought = readShopBought(p.shopBought![r.shopId], now);
       return {
         itemId: r.shopId,
-        count: r.personLimit < 0 ? -1 : Math.max(0, r.personLimit - bought),
+        count: r.personLimit < 0 ? -1 : Math.max(0, r.personLimit - bought.day),
         counter: r.maxBuyCount > 0 ? r.maxBuyCount : -1,
-        type: r.lifeLimit < 0 ? -1 : Math.max(0, r.lifeLimit - bought),
+        type: r.lifeLimit < 0 ? -1 : Math.max(0, r.lifeLimit - bought.life),
         countweek: -1,
         openStatus: 0,
       };
@@ -1126,9 +1208,14 @@ const handlers: Record<number, Handler> = {
       return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     }
     p.shopBought = p.shopBought ?? {};
-    const bought = p.shopBought[shopId] ?? 0;
-    if (row.lifeLimit >= 0 && bought + count > row.lifeLimit) {
-      ctx.log(`SW LIMIT ${shopId} bought=${bought} life=${row.lifeLimit}`);
+    const now = Date.now();
+    const bought = readShopBought(p.shopBought[shopId], now);
+    if (row.personLimit >= 0 && bought.day + count > row.personLimit) {
+      ctx.log(`SW LIMIT ${shopId} bought=${bought.day} day=${row.personLimit}`);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    }
+    if (row.lifeLimit >= 0 && bought.life + count > row.lifeLimit) {
+      ctx.log(`SW LIMIT ${shopId} bought=${bought.life} life=${row.lifeLimit}`);
       return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     }
     const purse = purseOf(row.moneyType);
@@ -1142,26 +1229,18 @@ const handlers: Record<number, Handler> = {
       return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     }
     p[purse] -= total;
-    p.shopBought[shopId] = bought + count;
+    const after = recordShopBought(bought, count, now);
+    p.shopBought[shopId] = after;
     if (!isVirtualItem(row.itemId)) addItemToBag(ctx, row.itemId, row.itemCount * count);
     world.save();
     ctx.log(`SW BUY ${shopId} ${row.itemName} x${count} cost=${total}${purse}`);
-    ctx.send(11, {
-      id: p.id,
-      attrs: [
-        { key: 10001, value: String(p.money) },
-        { key: 10002, value: String(p.money) },
-        { key: 10003, value: String(p.gold) },
-        { key: 10004, value: String(p.gold) },
-      ],
-    }, 0, 0);
-    const after = p.shopBought[shopId];
     ctx.send(224, {
       strValue: shopId,
-      intValue: row.personLimit < 0 ? -1 : Math.max(0, row.personLimit - after),
+      intValue: row.personLimit < 0 ? -1 : Math.max(0, row.personLimit - after.day),
       intValue2: row.maxBuyCount > 0 ? row.maxBuyCount : -1,
-      intValue3: row.lifeLimit < 0 ? -1 : Math.max(0, row.lifeLimit - after),
+      intValue3: row.lifeLimit < 0 ? -1 : Math.max(0, row.lifeLimit - after.life),
     }, 0, uuid);
+    pushWalletAll(ctx, p);
   },
   // C2S_222 SImap{key:count, value:shopId}：购买 -> S2C_222 Int4StrMsg + S2C_10/S2C_11
   222: (d, ctx, uuid) => {
@@ -1173,46 +1252,43 @@ const handlers: Record<number, Handler> = {
     const row = getShop(shopId);
     if (!row) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     p.shopBought = p.shopBought ?? {};
-    const bought = p.shopBought[shopId] ?? 0;
-    if (row.personLimit >= 0 && bought + count > row.personLimit) {
-      ctx.log(`SHOP LIMIT ${shopId} bought=${bought} lim=${row.personLimit}`);
+    const now = Date.now();
+    const bought = readShopBought(p.shopBought[shopId], now);
+    if (row.personLimit >= 0 && bought.day + count > row.personLimit) {
+      ctx.log(`SHOP LIMIT ${shopId} day=${bought.day} lim=${row.personLimit}`);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    }
+    if (row.weekLimit >= 0 && bought.week + count > row.weekLimit) {
+      ctx.log(`SHOP LIMIT ${shopId} week=${bought.week} lim=${row.weekLimit}`);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    }
+    if (row.lifeLimit >= 0 && bought.life + count > row.lifeLimit) {
+      ctx.log(`SHOP LIMIT ${shopId} life=${bought.life} lim=${row.lifeLimit}`);
       return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     }
     const unit = row.price;
     const total = unit * count;
-    const purse = purseOf(row.moneyType);
-    if (!purse) {
-      ctx.log(`SHOP UNSUPPORTED moneyType=${row.moneyType} ${shopId}`);
-      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    }
-    if ((p[purse] ?? 0) < total) {
-      ctx.log(`SHOP NO MONEY ${purse}=${p[purse]} need=${total}`);
-      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    }
-    p[purse] -= total;
-    p.shopBought[shopId] = bought + count;
+    const pushRefresh = shopSpend(ctx, p, row.moneyType, total, 'SHOP');
+    if (!pushRefresh) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    const after = recordShopBought(bought, count, now);
+    p.shopBought[shopId] = after;
     const got = isVirtualItem(row.itemId) ? false : addItemToBag(ctx, row.itemId, row.itemCount * count);
     if (!got) ctx.log(`SHOP virtual item ${row.itemId} (${row.itemName}) x${row.itemCount * count} — 未入包`);
     // 第 290 轮：每日任务 F_ShopItem（TH006，1 次商店购买）推进。
     dailyPush(ctx, 'shop');
     world.save();
-    ctx.log(`SHOP BUY ${shopId} ${row.itemName} x${count} cost=${total}${purse}`);
-    const left = row.personLimit < 0 ? -1 : Math.max(0, row.personLimit - p.shopBought[shopId]);
-    ctx.send(11, {
-      attrs: [
-        { key: 10001, value: String(p.money ?? 0) },
-        { key: 10002, value: String(p.money ?? 0) },
-        { key: 10003, value: String(p.gold ?? 0) },
-        { key: 10004, value: String(p.gold ?? 0) },
-      ],
-    }, 0, 0);
+    ctx.log(`SHOP BUY ${shopId} ${row.itemName} x${count} cost=${total} moneyType=${row.moneyType}`);
+    const leftDay = row.personLimit < 0 ? -1 : Math.max(0, row.personLimit - after.day);
+    const leftWeek = row.weekLimit < 0 ? -1 : Math.max(0, row.weekLimit - after.week);
+    const leftLife = row.lifeLimit < 0 ? -1 : Math.max(0, row.lifeLimit - after.life);
     ctx.send(222, {
       strValue: shopId,
-      intValue: left,
+      intValue: leftDay,
       intValue2: -1,
-      intValue3: row.lifeLimit < 0 ? -1 : Math.max(0, row.lifeLimit - p.shopBought[shopId]),
-      intValue4: left,
+      intValue3: leftLife,
+      intValue4: leftWeek,
     }, 0, uuid);
+    pushRefresh();
   },
   // ---- 第 189 轮 Batch-B4：1361 转职确认（费用客户端本地判，服务端只记账） ----
   1361: (d, ctx, uuid) => {

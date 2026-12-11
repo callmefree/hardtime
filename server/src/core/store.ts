@@ -100,8 +100,8 @@ export interface PlayerRecord {
   returnMapId?: string;
   /** 第 220 轮：自动进食选中的道具 id（C2S_461 落库，S2C_4 回显；缺省 I0050001） */
   zidongjinshiId?: string;
-  /** 商店已购次数（shopId -> 次数），用于限购 */
-  shopBought?: Record<string, number>;
+  /** 商店已购次数（shopId -> 日/周/终生计数；兼容老档单值 number 视为 life） */
+  shopBought?: Record<string, number | { day: number; dayStamp: string; week: number; weekStamp: string; life: number }>;
   /** 强化等级：key `${weidu}:${part}` -> lv（缺省 0） */
   strengLvs?: Record<string, number>;
   /** 英雄圣痕等级（C2S_566/567/568/569，缺省 1 级） */

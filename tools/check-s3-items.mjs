@@ -241,27 +241,31 @@ if (cand) {
   api.inbox.length = 0;
   await api.send(222, { key: cand.shopId, value: 1 });
   const m222 = await api.waitFor(222);
-  const c11 = await api.waitFor(11, 1500);
+  const c15 = await api.waitFor(15, 1500) ?? await api.waitFor(11, 500);
   const c10 = await api.waitFor(10, 1500);
+  const boughtCountOf = (pp, sid) => {
+    const v = pp.shopBought?.[sid];
+    return typeof v === 'number' ? v : Number(v?.life ?? v?.day ?? 0);
+  };
   const purseW = purseOf(cand.moneyType);
   w = await waitWorld((w) => {
     const pp = findPlayer(w, PID);
     const val = purseW === 'gold' ? Number(pp.gold ?? 0) : Number(pp.money ?? 0);
     const base = purseW === 'gold' ? goldBefore : moneyBefore;
-    return val === base - cand.price && countOf(pp, cand.itemId) === stockBefore + (cand.itemCount || 1) && Number(pp.shopBought?.[cand.shopId] ?? 0) >= 1;
+    return val === base - cand.price && countOf(pp, cand.itemId) === stockBefore + (cand.itemCount || 1) && boughtCountOf(pp, cand.shopId) >= 1;
   }); p = findPlayer(w, PID);
   const purse = purseOf(cand.moneyType);
   const after = purse === 'gold' ? Number(p.gold ?? 0) : Number(p.money ?? 0);
   const before = purse === 'gold' ? goldBefore : moneyBefore;
   ok('222 购买成功回 S2C_222 且 strValue == shopId', !!m222 && String(m222.data?.strValue ?? '') === cand.shopId, m222 ? 'strValue=' + m222.data?.strValue : 'no frame');
-  ok('222 购买后货币 S2C_11 下发', !!c11 && ((c11.data?.attrs) || []).some((a) => Number(a.key) === 10001 || Number(a.key) === 10003));
+  ok('222 购买后货币 S2C_15/S2C_11 下发', !!c15 && ((c15.data?.attrs) || []).some((a) => Number(a.key) === 10001 || Number(a.key) === 10003));
   // 已有同种堆叠时服务端走 pushBag0 的「原地 count 累加」分支 ⇒ uptList 而不是 addList（两种都算背包已刷新）
   const shopAdd = ((c10?.data?.addList) || []).some((x) => x.tempId === cand.itemId);
   const shopUpt = ((c10?.data?.uptList) || []).some((x) => x.tempId === cand.itemId);
   ok('222 购买后物品 S2C_10 下发（addList 或 uptList）', !!c10 && (shopAdd || shopUpt), c10 ? 'addList=' + JSON.stringify((c10.data?.addList || []).map((x) => x.tempId)) + ' uptList=' + JSON.stringify((c10.data?.uptList || []).map((x) => x.tempId + 'x' + x.count)) : 'no frame');
   ok('存档货币扣减 == 单价', after === before - cand.price, 'before=' + before + ' after=' + after + ' price=' + cand.price);
   ok('存档商品入包数量 +' + (cand.itemCount || 1), countOf(p, cand.itemId) === stockBefore + (cand.itemCount || 1), 'before=' + stockBefore + ' after=' + countOf(p, cand.itemId));
-  ok('存档限购计数 +1', Number(p.shopBought?.[cand.shopId] ?? 0) >= 1, 'bought=' + p.shopBought?.[cand.shopId]);
+  ok('存档限购计数 +1', boughtCountOf(p, cand.shopId) >= 1, 'bought=' + JSON.stringify(p.shopBought?.[cand.shopId]));
 }
 
 // 钱不够 / 超限购：必须零副作用

@@ -7,6 +7,7 @@
  *   2. 购买结算（C2S_222 SImap{key:count, value:shopId}）
  */
 import { readFileSync } from 'node:fs';
+import { dailyDayKey } from '../task/dailytask.ts';
 
 export interface ShopRow {
   shopId: string;
@@ -245,4 +246,53 @@ export function allSmShop(): SmShopRow[] {
 export function getSmShop(id: string): SmShopRow | undefined {
   loadShenMi();
   return smMap!.get(id);
+}
+
+/** 商店限购台账（日/周/终生）：日按本地 00:00（dailyDayKey），周按本地周一 00:00。 */
+export interface ShopBoughtEntry {
+  day: number;
+  dayStamp: string;
+  week: number;
+  weekStamp: string;
+  life: number;
+}
+
+/** 当前时间所在周的周一本地日期键（与 dailyDayKey 同口径）。 */
+export function weekDayKey(now = Date.now()): string {
+  const d = new Date(now);
+  const diff = (d.getDay() + 6) % 7;
+  const mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - diff);
+  return dailyDayKey(mon.getTime());
+}
+
+/** 读取商店限购计数：兼容老档单值 number（读作 life，不丢历史已购次数）。 */
+export function readShopBought(raw: number | ShopBoughtEntry | undefined, now = Date.now()): ShopBoughtEntry {
+  const dayStamp = dailyDayKey(now);
+  const weekStamp = weekDayKey(now);
+  if (typeof raw === 'number') {
+    return { day: 0, dayStamp, week: 0, weekStamp, life: Math.max(0, Math.floor(raw) || 0) };
+  }
+  if (raw && typeof raw === 'object') {
+    return {
+      day: raw.dayStamp === dayStamp ? Math.max(0, Math.floor(Number(raw.day) || 0)) : 0,
+      dayStamp,
+      week: raw.weekStamp === weekStamp ? Math.max(0, Math.floor(Number(raw.week) || 0)) : 0,
+      weekStamp,
+      life: Math.max(0, Math.floor(Number(raw.life) || 0)),
+    };
+  }
+  return { day: 0, dayStamp, week: 0, weekStamp, life: 0 };
+}
+
+/** 累加一次购买后的限购计数。 */
+export function recordShopBought(raw: number | ShopBoughtEntry | undefined, count: number, now = Date.now()): ShopBoughtEntry {
+  const cur = readShopBought(raw, now);
+  const n = Math.max(0, Math.floor(Number(count) || 0));
+  return {
+    day: cur.day + n,
+    dayStamp: cur.dayStamp,
+    week: cur.week + n,
+    weekStamp: cur.weekStamp,
+    life: cur.life + n,
+  };
 }
