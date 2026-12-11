@@ -526,8 +526,9 @@ const handlers: Record<number, Handler> = {
   2075: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2075, -1, uuid);
-    const r = sqJiCheng(p, d?.strValue, d?.strValue2);
+    const r = sqJiCheng(p, d?.strValue, d?.strValue2, [d?.intValue, d?.intValue2, d?.intValue3]);
     if (!r.ok) return ackCode(ctx, 2075, -1, uuid);
+    if (r.costAmount > 0 && !bsSpend(ctx, p, [{ tempId: r.costType, count: r.costAmount }])) return ackCode(ctx, 2075, -1, uuid);
     world.save();
     ctx.push(2075, null, 0, uuid);
     ctx.send(2079, sqCorePayload(p), 0, uuid);

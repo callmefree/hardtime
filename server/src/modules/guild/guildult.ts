@@ -139,12 +139,15 @@ function guildIdOf(p: PlayerRecord | null | undefined): string {
 
 export function ultStateOf(p: PlayerRecord | null | undefined): UltState | null {
   const gid = guildIdOf(p);
-  if (!gid) return null;
+  if (!gid || !p?.guild) return null;
   let st = ultStates.get(gid);
   if (!st) {
-    st = { claimed: 2, buff: {}, log: [] };
+    // batch26h TC-020：优先读存档 guild.ultBuff（1818 落盘），缺省 claimed=2/空 buff。
+    const saved = p.guild.ultBuff;
+    st = { claimed: saved?.claimed ?? 2, buff: saved?.buff ?? {}, log: saved?.log ?? [] };
     ultStates.set(gid, st);
   }
+  p.guild.ultBuff = st;
   return st;
 }
 

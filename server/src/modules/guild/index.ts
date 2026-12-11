@@ -1332,6 +1332,7 @@ const handlers: Record<number, Handler> = {
   },
   1818: (d, ctx, uuid) => {
     const r = ultBuffUp(ctx.player, String(d?.str ?? ''));
+    if (r.ok) world.save();
     ackCode(ctx, 1818, r.ok ? 0 : -1, uuid);
     if (r.ok && ctx.player) ctx.push(1817, ultBuffPayload(ctx.player), 0, 0);
     ctx.log('GUILD ULT BUFF UP ' + (ctx.player?.name ?? '-') + ' target=' + String(d?.str ?? '-') + ' ok=' + r.ok + ' reason=' + r.reason + (r.ok ? ' lv=' + r.lv : ''));

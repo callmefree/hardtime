@@ -745,6 +745,10 @@ export interface PlayerRecord {
     startMs?: number;
     cards?: { uuid: string; status: number }[];
     tasks?: Record<string, number>;
+    challenges?: Record<string, number>;
+    lichengbei?: Record<string, number>;
+    talents?: Record<string, number>;
+    talentTotal?: number;
   };
   /** 邮件（C2S_151/152/153/154/155） */
   mails?: MailRecord[];
@@ -794,6 +798,8 @@ export interface PlayerRecord {
      *  on=1 已召唤（Boss 未击杀/已击杀待领）；dmg=本轮额外注入伤害（GM gbDamage 用，正常玩法恒 0）；
      *  claim=已领伤害奖励的周键（guildmine.gmWeekOf().key）；box=已开宝箱个数（对应 GuildBossData.box 下标）。 */
     boss?: Record<string, { on?: number; dmg?: number; claim?: string; box?: number }>;
+    /** batch26h TC-020：公会终极 Boss Buff 台账（1818 落盘；rechain 后同公会共享同一对象）。 */
+    ultBuff?: { claimed?: number; buff?: Record<string, string>; log?: Array<{ playerId: string; playerName: string; group: string; buffId: string; lv: number; at: number }> };
   };
   /** 第 189 轮 Batch-B4：14 个 HOT-only 号统一台账（键自带协议号前缀） */
   b4Ledger?: Record<string, number>;

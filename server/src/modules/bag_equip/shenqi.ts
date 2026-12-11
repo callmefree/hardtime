@@ -37,6 +37,8 @@ export interface SqPlayer {
   shenqiCoreLock?: Record<string, number>;
   /** 第 183 轮：器灵 tempId 反查（uuid -> ShenqiCoreData.ID）。 */
   shenqiCoreTemp?: Record<string, string>;
+  /** batch26h TC-017：继承后新核的定向词条覆盖（uuid -> {baseAttr,smallAttr,middleAttr} 首行区间串）。 */
+  shenqiCoreInherit?: Record<string, { baseAttr?: string; smallAttr?: string; middleAttr?: string }>;
 }
 export interface SqState {
   status: number; // 0 未激活 / 1 已激活
@@ -461,11 +463,15 @@ function attrPair(row: Record<string, string>): { strValue: string; strValue2: s
 function coreAttrsOf(p: SqPlayer, uuid: string) {
   const quality = coreQualityOf(p, uuid);
   const rows = coreAttrRows().filter((r) => Number(r.quality) === quality);
-  const pick = (bonus: number) => {
+  const pick = (bonus: number, ov?: string) => {
     const r = rows.find((x) => Number(x.bonusType) === bonus);
-    return r ? [attrPair(r)] : [];
+    if (!r) return [];
+    const pair = attrPair(r);
+    if (ov) pair.strValue2 = ov;
+    return [pair];
   };
-  return { baseAttr: pick(1), smallAttr: pick(2), middleAttr: pick(3),
+  const inh = p.shenqiCoreInherit?.[uuid];
+  return { baseAttr: pick(1, inh?.baseAttr), smallAttr: pick(2, inh?.smallAttr), middleAttr: pick(3, inh?.middleAttr),
     bigAttr: { strValue: '', strValue2: '0' }, coreAttr: { strValue: '', strValue2: '0' },
     bigAttrExtra: [] as Array<{ strValue: string; strValue2: string }>,
     coreAttrExtra: [] as Array<{ strValue: string; strValue2: string }> };
@@ -489,6 +495,7 @@ function removeCore(p: SqPlayer, uuid: string): void {
   if (p.shenqiCore) delete p.shenqiCore[uuid];
   if (p.shenqiCoreTemp) delete p.shenqiCoreTemp[uuid];
   if (p.shenqiCoreLock) delete p.shenqiCoreLock[uuid];
+  if (p.shenqiCoreInherit) delete p.shenqiCoreInherit[uuid];
   if (p.shenqiCoreEquip) {
     for (const k of Object.keys(p.shenqiCoreEquip)) if (p.shenqiCoreEquip[k] === uuid) delete p.shenqiCoreEquip[k];
   }
@@ -557,10 +564,22 @@ export function sqCoreLock(p: SqPlayer, uuidRaw: unknown, valRaw: unknown): SqSi
   (p.shenqiCoreLock ??= {})[uuid] = val;
   return { ok: true, uuid, val };
 }
-/** C2S_2081/2087：分解，按品质读 ShenqiCoreDecData，toggles 可筛掉部分产出。 */
+/** batch26h TC-021：isEquipped/isLock 查询（分解候选 0==isEquipped&&0==isLock 的服务端镜像）。 */
+function isEquippedCore(p: SqPlayer, uuid: string): boolean { return Object.values(p.shenqiCoreEquip ?? {}).includes(uuid); }
+function isLockedCore(p: SqPlayer, uuid: string): boolean { return Number(p.shenqiCoreLock?.[uuid] ?? 0) ? 1 : 0; }
+/** ShenqiConstantData.inheritCost 按品质取费：value[quality-1]=[序号,货币,数量]。 */
+export function sqInheritCost(quality: number): { costType: string; costAmount: number } {
+  const raw = sqConst('inheritCost', '1,10002,1000;2,10002,2000;3,10002,4000;4,10002,8000;5,10002,16000');
+  const segs = raw.split(';').map((s) => s.trim()).filter(Boolean); const seg = segs.find((s) => Number(s.split(',')[0]) === Math.trunc(quality)) ?? segs[Math.max(0, Math.min(4, Math.trunc(quality) - 1))] ?? '1,10002,1000';
+  const parts = seg.split(',').map((s) => s.trim());
+  return { costType: parts[1] || '10002', costAmount: Math.max(0, Math.trunc(Number(parts[2]) || 0)) };
+}
+/** C2S_2081/2087：分解，按品质读 ShenqiCoreDecData，toggles 可筛掉部分产出。batch26h TC-021：已锁定/已穿戴拒绝（code=-1）。 */
 export function sqCoreDecompose(p: SqPlayer, uuidRaw: unknown, toggles?: number[]): SqSimpleResult & { items: Array<{ tempId: string; count: number }> } {
   const uuid = String(uuidRaw ?? '');
   if (!hasCore(p, uuid)) return { ok: false, reason: 'no-core', items: [] };
+  if (Number(p.shenqiCoreLock?.[uuid] ?? 0)) return { ok: false, reason: 'locked', items: [] };
+  if (isEquippedCore(p, uuid)) return { ok: false, reason: 'equipped', items: [] };
   const quality = coreQualityOf(p, uuid);
   const all = parsePairs(decCfg().get(quality) ?? 'I0030118,1');
   const items = all.filter((_, i) => !toggles || toggles.length === 0 || Number(toggles[i] ?? 1) !== 0);
@@ -584,15 +603,38 @@ export function sqHeCheng(p: SqPlayer, countRaw: unknown, recipeRaw: unknown): S
   const uuid = makeCore(p, tempId);
   return { ok: true, materials, uuid, tempId };
 }
-/** C2S_2075：两个不同 uuid 继承，产出新核。 */
-export function sqJiCheng(p: SqPlayer, aRaw: unknown, bRaw: unknown): SqSimpleResult & { uuid?: string } {
+/** C2S_2075：继承。a=源核(itemLeft) b=目标核(itemRight)。batch26h TC-017：attIndex[3] 定向（1=该段取目标核区间）、目标品质 inheritCost 扣绑金由调用方执行、异 realIds/任一已穿戴/任一已锁定拒绝。返回 costType/costAmount 供 index.ts 经 bsSpend 扣费并推 S2C_15。 */
+export interface SqJiChengResult extends SqSimpleResult { uuid?: string; tempId?: string; costType: string; costAmount: number; attIndex: number[] }
+export function sqJiCheng(p: SqPlayer, aRaw: unknown, bRaw: unknown, attRaw?: unknown[]): SqJiChengResult {
   const a = String(aRaw ?? '');
   const b = String(bRaw ?? '');
-  if (!a || !b || a === b || !hasCore(p, a) || !hasCore(p, b)) return { ok: false, reason: 'bad-cores' };
-  const tempId = coreTempOf(p, a) || coreTempOf(p, b) || '1000121';
+  const fail = (reason: string): SqJiChengResult => ({ ok: false, reason, costType: '10002', costAmount: 0, attIndex: [0, 0, 0] });
+  if (!a || !b || a === b || !hasCore(p, a) || !hasCore(p, b)) return fail('bad-cores');
+  const attArr = Array.isArray(attRaw) ? attRaw : [];
+  const attIndex = [0, 1, 2].map((i) => (Number(attArr[i] ?? 0) ? 1 : 0));
+  if (!attIndex.some((x) => x === 1)) return fail('no-att');
+  if (isEquippedCore(p, a) || isEquippedCore(p, b)) return fail('equipped');
+  if (isLockedCore(p, a) || isLockedCore(p, b)) return fail('locked');
+  const rowA = coreCfg().get(coreTempOf(p, a));
+  const rowB = coreCfg().get(coreTempOf(p, b));
+  if (rowA && rowB && String(rowA.realIds ?? '').trim() !== String(rowB.realIds ?? '').trim()) return fail('series-mismatch');
+  const qualityB = Number(rowB?.quality ?? coreQualityOf(p, b)) || 2;
+  const { costType, costAmount } = sqInheritCost(qualityB);
+  const pickInterval = (qa: number, qb: number, bonus: number, useB: boolean): string | undefined => {
+    const q = useB ? qb : qa;
+    const r = coreAttrRows().find((x) => Number(x.quality) === q && Number(x.bonusType) === bonus);
+    return r ? String(r.interval ?? '') : undefined;
+  };
+  const qa = coreQualityOf(p, a); const qb = qualityB;
+  const inherit = { baseAttr: pickInterval(qa, qb, 1, attIndex[0] === 1), smallAttr: pickInterval(qa, qb, 2, attIndex[1] === 1), middleAttr: pickInterval(qa, qb, 3, attIndex[2] === 1) };
+  const purse = costType === '10004' ? Number(p.gold ?? 0) : Number(p.money ?? 0);
+  if (purse < costAmount) return fail('no-money');
+  const tempId = coreTempOf(p, b) || coreTempOf(p, a) || '1000121';
   removeCore(p, a);
   removeCore(p, b);
-  return { ok: true, uuid: makeCore(p, tempId) };
+  const uuid = makeCore(p, tempId);
+  (p.shenqiCoreInherit ??= {})[uuid] = inherit;
+  return { ok: true, uuid, tempId, costType, costAmount, attIndex };
 }
 /** S2C_2089：it1=ascription（ShenqiTypeData 第三列），it2=该神器已投入天赋点数。 */
 export function sqTalentPointPayload(p: SqPlayer, typeRaw?: unknown): { it1: number; it2: number } {

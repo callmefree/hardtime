@@ -38,6 +38,7 @@ if (UNIT) {
   ck("2088 幂等", sq.sqCoreLock(p, "core-b", 1).ok && p.shenqiCoreLock["core-b"] === 1);
   ck("2079 反映锁定", sq.sqCorePayload(p).list.find((x) => x.uuid === "core-b").isLock === 1);
   ck("2081 占位拒绝", !sq.sqCoreDecompose(p, "sq-core-placeholder").ok);
+  p.shenqiCoreEquip = {}; // batch26h TC-021：已穿戴禁分解，先卸下再分解
   const dec = sq.sqCoreDecompose(p, "core-a");
   ck("2081 分解产出非空", dec.ok && dec.items.length >= 1 && dec.items[0].count >= 1);
   ck("2081 删除 core", !p.shenqiCore["core-a"]);
@@ -51,10 +52,11 @@ if (UNIT) {
   const hc = sq.sqHeCheng(rich, 1, "1001");
   ck("2074 成功生成新 core", hc.ok && !!hc.uuid && !!rich.shenqiCore[hc.uuid]);
   ck("2074 材料清单精确", hc.materials.length === 1 && hc.materials[0].tempId === "I0030118" && hc.materials[0].count === 100);
-  const jp = { lv: 51, items: [], shenqiCore: { x: 1, y: 1 }, shenqiCoreTemp: { x: "1000121", y: "1000122" } };
-  ck("2075 同 uuid 拒绝", !sq.sqJiCheng(jp, "x", "x").ok);
-  ck("2075 未知 uuid 拒绝", !sq.sqJiCheng(jp, "x", "z").ok);
-  const jr = sq.sqJiCheng(jp, "x", "y");
+  const jp = { lv: 51, money: 500000, items: [], shenqiCore: { x: 1, y: 1 }, shenqiCoreTemp: { x: "1000121", y: "1000221" } };
+  ck("2075 同 uuid 拒绝", !sq.sqJiCheng(jp, "x", "x", [1, 0, 0]).ok);
+  ck("2075 未知 uuid 拒绝", !sq.sqJiCheng(jp, "x", "z", [1, 0, 0]).ok);
+  ck("2075 attIndex 全 0 拒绝", !sq.sqJiCheng(jp, "x", "y", [0, 0, 0]).ok);
+  const jr = sq.sqJiCheng(jp, "x", "y", [1, 0, 0]);
   ck("2075 成功合并", jr.ok && !!jr.uuid && !jp.shenqiCore.x && !jp.shenqiCore.y && !!jp.shenqiCore[jr.uuid]);
   const tp = sq.sqTalentPointPayload({ lv: 51, shenqiTalent: { a: 2, b: 1 } }, "hl_001");
   ck("2089 it1=ascription", Number.isInteger(tp.it1) && tp.it1 >= 1);

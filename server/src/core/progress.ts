@@ -13,6 +13,7 @@ import { getEquip } from '../modules/shared/equip/equips.ts';
 // 20T：名望属性（冒险团同服共享 + 英雄角色级）与强化阶奖励
 import { fameAttrOf, fameHpOf, fameActive, talentBonusOf, talentBonusActive, talentHpOf, type FameAttr, type TalentBonus } from './bonus.ts';
 import { strenAllBonus } from '../modules/shared/equip/strengthen.ts';
+import { ztTalentTotalOf } from '../modules/guild/zhantuan.ts';
 
 /** 升到下一级需要的经验。 */
 export function maxExpOf(lv: number): number {
@@ -345,7 +346,8 @@ export function fullParamAttrsOf(
     { key: 20071, value: String(zhanli) },
     { key: 20085, value: '0' },
     { key: 20091, value: '' },
-    { key: 20092, value: '0' },
+    // batch26h TC-019：net_zhantuan_talent_point=20092（旧恒 0 会让客户端 RemainTalentPoint 永久 0、加点按钮灰死）。
+    { key: 20092, value: String(ztTalentTotalOf(p)) },
   ];
 }
 

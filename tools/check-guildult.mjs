@@ -118,6 +118,7 @@ if (UNIT) {
   ck('1801 status 与 1824 共用台账', U.ultBossInfoPayload(fake).status === 3);
   L.glReset();
   U.ultReset();
+  fake.guild.ultBuff = undefined; // batch26h TC-020：ultReset 只清内存台账，存档 guild.ultBuff 仍在；模拟新档需清存档
   ck('ultReset 复位已领取状态', U.ultStateOf(fake).claimed === 2);
   ck('ultReset 清空 buff 台账', Object.keys(U.ultStateOf(fake).buff).length === 0);
   ck('1806 合法方案成立', U.ultSkillProgram(fake, { strValue: 'rb-tf-1', intValue: 1 }) === true);

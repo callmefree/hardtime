@@ -116,6 +116,7 @@ test('2192 历程碑领取：未达标拒绝，达标回显任务 id 且只能�
 
 test('2191 天赋升级：每次 lv+1 并回显 Id2Msg，到官方 maxLv=3 拒绝', { skip: !HAS_DATA && 'no server/data' }, () => {
   const p = makePlayer({ lv: 10 });
+  p.zhantuan = { talents: {}, talentTotal: 20 }; // batch26h TC-019：需总点>0（accountPointMax=20）
   for (let i = 1; i <= 3; i++) {
     const { ctx, frames } = makeCtx(p);
     h(2191)({ str1: 's1000', str2: 'zc1000' }, ctx, 70 + i);
@@ -133,6 +134,7 @@ test('2191 天赋升级：每次 lv+1 并回显 Id2Msg，到官方 maxLv=3 拒�
 
 test('1570 拉天赋：Talents 按类型回 {id, exp=lv}；2193 重置后清空并补推 1570', { skip: !HAS_DATA && 'no server/data' }, () => {
   const p = makePlayer({ lv: 10 });
+  p.zhantuan = { talents: {}, talentTotal: 20 }; // batch26h TC-019
   const u = makeCtx(p);
   h(2191)({ str1: 's1002', str2: 'zc3000' }, u.ctx, 77);
   const q = makeCtx(p);

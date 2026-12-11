@@ -150,6 +150,8 @@ export interface ZtSave {
   lichengbei?: Record<string, number>;
   /** 1.0.486 转场天赋等级：key `<type>:<talentId>` → lv（缺省 0 未点） */
   talents?: Record<string, number>;
+  /** batch26h TC-019：战团天赋总点数（net_zhantuan_talent_point=20092；缺省 0，>accountPointMax 时 clamp）。 */
+  talentTotal?: number;
 }
 
 /** 职业 → 挂机地图（ZhanTuanData 的 id 与职业编号对齐；缺失时取第一张图） */
@@ -565,7 +567,13 @@ export function ztTalentPayload(p: PlayerRecord) {
   };
 }
 
-/** C2S_2191：升级转场天赋。上限/前置取官方 ZhanTuanZhuanChangData；点数扣减仍缺账本（本地设计）。 */
+/** batch26h TC-019：战团天赋总点数（net 20092）。ZhanTuanConstantData.accountPointMax 封顶；缺表/缺键回 0（客户端 n>0 才拦，服务端必须实拦可用点）。 */
+export function ztAccountPointMax(): number { const n = Number(configConst('ZhanTuanConstantData', 'accountPointMax') || 0); return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0; }
+export function ztUsePointMax(): number { const n = Number(configConst('ZhanTuanConstantData', 'usePointMax') || 0); return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0; }
+export function ztTalentTotalOf(p: PlayerRecord): number { const raw = Math.max(0, Math.trunc(Number(p.zhantuan?.talentTotal ?? 0) || 0)); const cap = ztAccountPointMax(); return cap > 0 ? Math.min(raw, cap) : raw; }
+export function ztTalentSpentIn(p: PlayerRecord, type: string): number { const t = p.zhantuan?.talents ?? {}; const pre = type + ':'; let s = 0; for (const [k, v] of Object.entries(t)) if (k.startsWith(pre)) s += Math.max(0, Number(v) || 0); return s; }
+export function ztTalentSpentTotal(p: PlayerRecord): number { const t = p.zhantuan?.talents ?? {}; let s = 0; for (const v of Object.values(t)) s += Math.max(0, Number(v) || 0); return s; }
+/** C2S_2191：升级转场天赋。batch26h TC-019：校验 needPoint（系内已投）/总剩余（AllTalentPointUsed<总点）/系上限（usePointMax）/accountPointMax。 */
 export function ztUpgradeTalent(p: PlayerRecord, type: string, talentId: string): boolean {
   if (!ZT_TALENT_TYPES.includes(type)) return false;
   const id = talentId.trim();
@@ -578,6 +586,14 @@ export function ztUpgradeTalent(p: PlayerRecord, type: string, talentId: string)
   const lv = Number(st.talents[key] ?? 0);
   if (lv >= cfg.maxLv) return false;
   if (cfg.preTelent && Number(st.talents[type + ':' + cfg.preTelent] ?? 0) < cfg.preTelentLv) return false;
+  if (ztTalentSpentIn(p, type) < cfg.needPoint) return false;
+  const total = ztTalentTotalOf(p);
+  const spentAll = ztTalentSpentTotal(p);
+  if (total - spentAll <= 0) return false;
+  const capAll = ztAccountPointMax();
+  if (capAll > 0 && spentAll >= capAll) return false;
+  const capType = ztUsePointMax();
+  if (capType > 0 && ztTalentSpentIn(p, type) >= capType) return false;
   st.talents[key] = lv + 1;
   return true;
 }
