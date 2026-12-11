@@ -25,6 +25,8 @@ import { getEquip } from '../equip/equips.ts';
 import { statsOf } from '../../../core/progress.ts';
 import { strenAllBonus } from '../equip/strengthen.ts';
 import { fameAttrOf, fameActive, talentBonusOf } from '../../../core/bonus.ts';
+import { guildLongBuffBonus } from '../../guild/guildlong.ts';
+import { guildUltBuffBonus } from '../../guild/guildult.ts';
 import type { BuffStatBonus } from '../../../core/skillbuff.ts';
 import type { PlayerRecord } from '../../../core/store.ts';
 
@@ -107,6 +109,10 @@ export interface CombatStats {
   eqAtkMin: number;
   eqAtkMax: number;
   eqDef: number;
+  /** Batch26F TC-026：公会长队+终极Boss Buff 固定攻击强度（attackStrenVal+magicStrenVal 两表合计，缺省老调用为 0） */
+  guildAtkVal?: number;
+  /** Batch26F TC-026：公会 Buff 攻击强度率（attackStrenRate+magicStrenRate 两表合计） */
+  guildAtkRate?: number;
 }
 
 /** 已穿装备的袋位：bag=3 是身上栏位，bag=2 是另一套装备页（客户端 bodyEquip1/2）。 */
@@ -184,7 +190,14 @@ export function combatStatsOf(p: PlayerRecord): CombatStats {
       eqDef += 1 + lv + q;
     }
   }
-  const base = s.attack + stren.atk + fameAtk + talentAtk;
+  // Batch26F TC-026：公会长队（MTLongBuffData）+ 终极 Boss（GuildUltBuffData）当前档进面板。
+  // 两套台账均为进程内 Map（重启复位），按 guildId 实时重算；Val 固定叠加、Rate 按比例放大既有 base。
+  // 不碰 Boss 伤害公式（TC-030）与既有装备/天赋口径：Rate 只放大 (base + eq) 的攻击段。
+  const glb = guildLongBuffBonus(p);
+  const gub = guildUltBuffBonus(p);
+  const guildAtkVal = Math.round(glb.attackStrenVal + glb.magicStrenVal + gub.attackStrenVal + gub.magicStrenVal);
+  const guildAtkRate = glb.attackStrenRate + glb.magicStrenRate + gub.attackStrenRate + gub.magicStrenRate;
+  const base = s.attack + stren.atk + fameAtk + talentAtk + guildAtkVal;
   const ovDef = Number((p as { statOverride?: { defense?: number } }).statOverride?.defense);
   // r321 Stage 2：测试钩子 —— GM setatk 把攻击钉到指定值（多 Boss 副本验收要一刀秒，否则上百刀才清图）。
   // 只有显式写过 statOverride.attack 才生效，默认 undefined ⇒ 产品伤害公式与官服对拍口径完全不变。
@@ -193,17 +206,20 @@ export function combatStatsOf(p: PlayerRecord): CombatStats {
     return {
       minAtk: ovAtk, maxAtk: ovAtk,
       defense: Number.isFinite(ovDef) && ovDef > 0 ? ovDef : s.defense + eqDef + stren.def,
-      equips, eqAtkMin, eqAtkMax, eqDef,
+      equips, eqAtkMin, eqAtkMax, eqDef, guildAtkVal, guildAtkRate,
     };
   }
+  const atkScale = 1 + guildAtkRate;
   return {
-    minAtk: base + eqAtkMin,
-    maxAtk: (s.attackMax ?? s.attack) + stren.atk + fameAtk + talentAtk + Math.max(eqAtkMax, eqAtkMin),
+    minAtk: Math.round((base + eqAtkMin) * atkScale),
+    maxAtk: Math.round(((s.attackMax ?? s.attack) + stren.atk + fameAtk + talentAtk + guildAtkVal + Math.max(eqAtkMax, eqAtkMin)) * atkScale),
     defense: Number.isFinite(ovDef) && ovDef > 0 ? ovDef : s.defense + eqDef + stren.def,
     equips,
     eqAtkMin,
     eqAtkMax,
     eqDef,
+    guildAtkVal,
+    guildAtkRate,
   };
 }
 
@@ -261,10 +277,15 @@ export function fullCombatAttrsOf(
   const fameOn = fameActive(fam);
   const tb = talentBonusOf(p);
   const bb = buffBonus;
-  const totalBaoJi = tb.baoJiRate + (Number(buffBaoJiRate) || 0) + (bb?.baoJiRate ?? 0);
+  // Batch26F TC-026：公会 Buff 率与天赋/技能 Buff 同口径进面板（mingZhong/baoJi 直接相加）。
+  const glb = guildLongBuffBonus(p);
+  const gub = guildUltBuffBonus(p);
+  const guildBaoJi = glb.baoJiRate + gub.baoJiRate;
+  const guildMingZhong = glb.mingZhongRate + gub.mingZhongRate;
+  const totalBaoJi = tb.baoJiRate + (Number(buffBaoJiRate) || 0) + (bb?.baoJiRate ?? 0) + guildBaoJi;
   const totalGeDang = tb.geDangRate + (bb?.geDangRate ?? 0);
   const totalShanDuo = (fameOn ? fam.shanDuo / 100 : 0) + tb.shanDuoRate + (bb?.shanDuoRate ?? 0);
-  const totalMingZhong = (fameOn ? fam.mingZhong / 100 : 0) + tb.mingZhongRate + (bb?.mingZhongRate ?? 0);
+  const totalMingZhong = (fameOn ? fam.mingZhong / 100 : 0) + tb.mingZhongRate + (bb?.mingZhongRate ?? 0) + guildMingZhong;
   const totalJingZhun = tb.jingZhunRate + (bb?.jingZhunRate ?? 0);
   const totalJiSu = tb.jiSuRate + (bb?.jiSuRate ?? 0);
   const totalZengShang = racePassiveOf(p.race, 'zengShangRate') + tb.zengShangRate + (bb?.zengShangRate ?? 0);
@@ -294,8 +315,8 @@ export function fullCombatAttrsOf(
     { key: 13, value: totalMingZhong ? String(totalMingZhong) : '0.0' },
     { key: 14, value: totalShanDuo ? String(totalShanDuo) : '0.0' },
     { key: 15, value: tb.quanNengRate ? String(tb.quanNengRate) : '0.0' },
-    ...((fameOn || tb.attackStren) ? [{ key: 16, value: String(stren.atk + (fameOn ? fam.attackStren : 0) + tb.attackStren) }] : []),
-    { key: 17, value: String(stren.mag + (fameOn ? fam.magicStren : 0) + tb.magicStren) },
+    ...((fameOn || tb.attackStren || c.guildAtkVal) ? [{ key: 16, value: String(Math.round((stren.atk + (fameOn ? fam.attackStren : 0) + tb.attackStren + (c.guildAtkVal ?? 0)) * (1 + (c.guildAtkRate ?? 0)))) }] : []),
+    { key: 17, value: String(Math.round((stren.mag + (fameOn ? fam.magicStren : 0) + tb.magicStren + (c.guildAtkVal ?? 0)) * (1 + (c.guildAtkRate ?? 0)))) },
     { key: 18, value: String(maxHp) },
     // 种族被动（RaceSkillData）：人类 zengShangRate=0.02 / jianShangRate=0.005。
     // 官服 lv16 法师 S2C_3 实测 28=0.0259 / 29=0.0079；差值来自装备 appAttr（见文件头说明）。

@@ -1454,11 +1454,17 @@ const handlers: Record<number, Handler> = {
   },
   // 1492 进年兽副本：无 req / 无 resp，只回空 ack（客户端判 code 后关界面）
   1492: (_d, ctx, uuid) => {
+    // Batch26F TC-016：每日上限校验（TBCConstData.killNianShowCount=1）。
+    // 客户端 button_join 只判 code==0 关界面，超限必须回负码（ackCode -1），且不累加、不 save。
     const p = ctx.player;
-    if (p) {
-      tbcNianEnter(p);
-      world.save();
+    if (!p) return ackCode(ctx, 1492, -1, uuid);
+    const used = tbcNianEnter(p);
+    if (used < 0) {
+      ctx.log('TBC NIAN ENTER REJECT ' + p.name + ' enter=' + (p.tbc?.enter ?? 0));
+      return ackCode(ctx, 1492, -1, uuid);
     }
+    world.save();
+    ctx.log('TBC NIAN ENTER ' + p.name + ' enter=' + used);
     ctx.ack(1492, uuid);
   },
   // 1493 捐献：{it:道具个数} -> IntMsg{it:新的捐献百分比}

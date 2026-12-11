@@ -127,12 +127,54 @@ export function glBuffRows(scene: GlScene): GlBuffRow[] {
   }));
 }
 
-/** 每个 buff 的初始形态：buffLv==0 的那一行（客户端也是这么建初始列表的） */
+/** 汇总行 -> 客户端 GuildLongBuff.attrs（attrName/attrNum 字符串）。数值原样透传表值（Rate 是小数、Val 是整数）。 */
+export function glBuffAttrs(rows: GlBuffRow[]): { attrName: string; attrNum: string }[] {
+  return rows.filter((r) => r.mainAttr).map((r) => ({ attrName: r.mainAttr, attrNum: String(r.mainAttrPars ?? '') }));
+}
+
+/**
+ * Batch26F TC-026：公会长队 Buff 当前档汇总（无公会/无行回全零）。
+ * MTLongBuffData 6 系（fromId 1..6）：attackStrenVal/magicStrenVal（固定值）+
+ * attackStrenRate/magicStrenRate/mingZhongRate/baoJiRate（小数率）。
+ * combatstat.combatStatsOf 实时调用本函数叠加进面板（不改伤害公式其余部分）。
+ */
+export interface GuildBuffBonus {
+  attackStrenVal: number;
+  magicStrenVal: number;
+  attackStrenRate: number;
+  magicStrenRate: number;
+  mingZhongRate: number;
+  baoJiRate: number;
+}
+
+export function guildLongBuffBonus(p: PlayerRecord | null | undefined): GuildBuffBonus {
+  const zero: GuildBuffBonus = { attackStrenVal: 0, magicStrenVal: 0, attackStrenRate: 0, magicStrenRate: 0, mingZhongRate: 0, baoJiRate: 0 };
+  const gid = p ? guildIdOf(p) : '';
+  if (!p || !gid) return zero;
+  const out = { ...zero };
+  for (const base of glBuffRows('long').filter((r) => r.buffLv === 0)) {
+    const cur = glBuffCurRow(gid, base.fromId) ?? base;
+    const v = Number(cur.mainAttrPars) || 0;
+    if (cur.mainAttr === 'attackStrenVal') out.attackStrenVal += v;
+    else if (cur.mainAttr === 'magicStrenVal') out.magicStrenVal += v;
+    else if (cur.mainAttr === 'attackStrenRate') out.attackStrenRate += v;
+    else if (cur.mainAttr === 'magicStrenRate') out.magicStrenRate += v;
+    else if (cur.mainAttr === 'mingZhongRate') out.mingZhongRate += v;
+    else if (cur.mainAttr === 'baoJiRate') out.baoJiRate += v;
+  }
+  return out;
+}
+
+/** 别名：compat 探针/旧导入（Batch26F TC-026）。 */
+export const glGuildBuffBonus = guildLongBuffBonus;
+
+/** 每个 buff 的初始形态：buffLv==0 的那一行（客户端也是这么建初始列表的）。
+ *  Batch26F TC-026：attrs 不再恒空——基行（lv0）亦按表下发（pars=0）。 */
 export function glBuffPayload(scene: GlScene) {
   const base = glBuffRows(scene).filter((r) => r.buffLv === 0);
   return {
     buffList: base.map((r, i) => ({ buffId: r.id || String(i + 1), buffLv: 0 })),
-    attrs: [] as { attrName: string; attrNum: string }[],
+    attrs: glBuffAttrs(base),
     endTime: '0',
     count: 0,
     reCount: 0,
@@ -459,9 +501,14 @@ export function glBuffInfoPayload(scene: GlScene, p: PlayerRecord | null, countO
   });
   const first = base.length ? base[0].levelUpCost.split(',').map((x) => Number(x) || 0) : [0, 0];
   const tempId = String(first[0] ?? 0);
+  // Batch26F TC-026：attrs = 当前档各系行 mainAttr/mainAttrPars（客户端 onRefreshAtt 按名分组展示）。
+  const curRows = base.map((r, i) => {
+    const cur = scene === 'long' && gid ? glBuffCurRow(gid, r.fromId) : r;
+    return cur ?? r;
+  });
   return {
     buffList,
-    attrs: [] as { attrName: string; attrNum: string }[],
+    attrs: glBuffAttrs(curRows),
     endTime: '0',
     count: tempId ? countOf(tempId) : 0,
     reCount: 0,

@@ -523,7 +523,10 @@ export function tbcNianPayload(p: PlayerRecord) {
         time: win.left * 1000,
         nianshouHp: Math.max(0, 100 - (st.kills ?? 0) * 25),
         donate: Math.max(0, Math.min(100, Math.round(st.donate ?? 0))),
-        enterCount: st.enter ?? 0,
+        // Batch26F TC-016：客户端 TBCEveManager.dealMsg_1491 用 enterCount>0 点亮参战红点、
+        // TBCEveRuQinDlg.handleKillNianShou 把 enterCount 存 killNSCountToday 并在进本时 <=0 拦截，
+        // 故 enterCount 是**剩余**次数（上限=TBCConstData.killNianShowCount=1），不是已用。
+        enterCount: Math.max(0, tbcNianMax() - (st.enter ?? 0)),
         remainingTime: win.left * 1000,
     };
 }
@@ -560,10 +563,22 @@ export function tbcNianDonate(p: PlayerRecord, units: number) {
     };
 }
 
-/** 1492 进年兽副本时累加今日进入次数。 */
+/** 每日年兽可进入次数：TBCConstData.killNianShowCount（1.0.486 = 1），缺表回退 1。 */
+export function tbcNianMax(): number {
+    const n = tbcConstInt('killNianShowCount', 1);
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 1;
+}
+
+/**
+ * 1492 进年兽副本：今日已用 >= 上限则拒绝（返回 -1，不累加）。
+ * 客户端 TBCEveRuQinDlg.button_join 先判 killNSCountToday<=0 本地拦，再 sendMsgCallBack(1492)
+ * 只认 code==0 关界面；服务端必须二次校验，超限回负码（activity handler 走 ackCode）。
+ */
 export function tbcNianEnter(p: PlayerRecord): number {
     const st = tbcStateOf(p);
-    st.enter = (st.enter ?? 0) + 1;
+    const used = st.enter ?? 0;
+    if (used >= tbcNianMax()) return -1;
+    st.enter = used + 1;
     return st.enter;
 }
 

@@ -65,7 +65,7 @@ export interface PlayerRecord {
     damageInfo?: Array<{ time?: string; targetId?: string; hurtHPNum?: number; targetName?: string; curHp?: number; type?: number; attackResult?: number; skillId?: string }>;
   };
   /** 已学技能（id/lv）——为空才下发 S2C_193，避免每次登录都弹「新技能」 */
-  skills?: { id: string; lv: number }[];
+  skills?: { id: string; lv: number; type?: number }[];
   /**
    * r322 Stage 2：职业天赋台账，key = VocationTalentData.id，value = 已加点数（0/缺省 = 未学）。
    * 客户端 `TalentManager` 只认 `S2C_4.vTalents`（TalentMsg{id, exp=等级}）与 20013 总点数，

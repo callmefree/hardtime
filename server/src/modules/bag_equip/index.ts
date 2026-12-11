@@ -1700,9 +1700,18 @@ const handlers: Record<number, Handler> = {
     ctx.log(`EQUIP COMPARE ${tempId} candidates=${viewPlayer.length}`);
   },
   189: (d, ctx, uuid) => {
+    // Batch26F TC-012：client-hot-486 SkillInfoDlgUI.onAutoSkillBtnClick 发 {intValue:0, strValue:skillId}（关自动）、
+    // onHandSkillBtnClick 发 {intValue:1,...}（开自动）；S2C_189 回包经 NetClient -> SkillManager.skillAutoOrHandChange
+    // 写 skillInfo[].type 并刷 autoSkillList，SkillInfoDlgUI.skillAutoOrHandChange(0) 关自动按钮 / (1) 开自动按钮。
+    // 必须落 p.skills[].type + save，重登后 playerview.skillListOf 透传（缺省 1=自动），否则切手动重启即忘。
     const iv = d ? d.intValue : undefined;
     const sv = d ? d.strValue : undefined;
-    if (typeof iv !== 'number' || typeof sv !== 'string' || !sv) { ctx.ack(189, uuid); return; }
+    if (typeof iv !== 'number' || typeof sv !== 'string' || !sv || (iv !== 0 && iv !== 1)) { ctx.ack(189, uuid); return; }
+    const p = ctx.player;
+    const sk = p?.skills?.find((s) => String(s.id) === sv);
+    if (!p || !sk) { ctx.ack(189, uuid); return; }
+    (sk as { type?: number }).type = iv;
+    world.save();
     ctx.send(189, { intValue: iv, strValue: sv }, 0, uuid);
   },
   // C2S_682 IntMsg{it}：坐骑列表（MountManager.initData 每次进游戏都发）

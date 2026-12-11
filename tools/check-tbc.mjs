@@ -191,8 +191,10 @@ if (UNIT) {
   ck('1491 面板 donate 跟着涨', F.tbcNianPayload(cap).donate === 100);
   F.tbcNianKill(np);
   ck('击杀一次血量降 25', F.tbcNianPayload(np).nianshouHp === 75);
-  ck('1492 进入次数累加', F.tbcNianEnter(np) === 1 && F.tbcNianEnter(np) === 2);
-  ck('1491 enterCount = 2', F.tbcNianPayload(np).enterCount === 2);
+  // Batch26F TC-016：killNianShowCount=1，每日仅 1 次；第二次应拒绝（-1）且不累加。
+  ck('1492 首次进入累加=1', F.tbcNianEnter(np) === 1);
+  ck('1492 超上限拒绝=-1', F.tbcNianEnter(np) === -1);
+  ck('1491 enterCount=剩余0', F.tbcNianPayload(np).enterCount === 0);
 
   // ---- 排行 ----
   const rk = F.tbcRankPayload(np);

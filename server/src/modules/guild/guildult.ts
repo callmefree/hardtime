@@ -29,7 +29,7 @@
  * 排行榜恒 1 行（本公会/自己），伤害是等级曲线合成值；房间列表恒 1 行（本仓库模型是「每公会一个房间」）。
  */
 import { readFileSync } from 'node:fs';
-import { glBuffRows, glCfg, glEnsureRoom, glRoomOf, type GlBuffRow, type GlRoom } from './guildlong.ts';
+import { glBuffAttrs, glBuffRows, glCfg, glEnsureRoom, glRoomOf, type GlBuffRow, type GlRoom, type GuildBuffBonus } from './guildlong.ts';
 import { playerMsgOf, viewPlayerOf } from '../../core/playerview.ts';
 import type { PlayerRecord } from '../../core/store.ts';
 
@@ -327,18 +327,39 @@ export function ultBuffUp(p: PlayerRecord | null, targetIdRaw: string): { ok: bo
   return { ok: true, reason: 'up', group, buffId: target.id, lv: target.buffLv };
 }
 
-/** 1817 GuildLongBuff：buffList 按台账反映当前命中的行（无升级时与第 84 轮完全一致）。 */
+/**
+ * Batch26F TC-026：终极 Boss Buff 当前档汇总（与 guildLongBuffBonus 同构，读 GuildUltBuffData）。
+ * 1818 升级只扣 p.gold 并写进程内 ultStates 台账（见文件头诚实边界：不写存档、重启复位）。
+ */
+export function guildUltBuffBonus(p: PlayerRecord | null | undefined): GuildBuffBonus {
+  const zero: GuildBuffBonus = { attackStrenVal: 0, magicStrenVal: 0, attackStrenRate: 0, magicStrenRate: 0, mingZhongRate: 0, baoJiRate: 0 };
+  if (!p) return zero;
+  const st = ultStateOf(p) ?? null;
+  const byId = ultBuffById();
+  const out = { ...zero };
+  for (const base of ultBuffBaseRows()) {
+    const cur = byId.get(st?.buff[base.fromId] ?? base.id) ?? base;
+    const v = Number(cur.mainAttrPars) || 0;
+    if (cur.mainAttr === 'attackStrenVal') out.attackStrenVal += v;
+    else if (cur.mainAttr === 'magicStrenVal') out.magicStrenVal += v;
+    else if (cur.mainAttr === 'attackStrenRate') out.attackStrenRate += v;
+    else if (cur.mainAttr === 'magicStrenRate') out.magicStrenRate += v;
+    else if (cur.mainAttr === 'mingZhongRate') out.mingZhongRate += v;
+    else if (cur.mainAttr === 'baoJiRate') out.baoJiRate += v;
+  }
+  return out;
+}
+
+/** 1817 GuildLongBuff：buffList 按台账反映当前命中的行。
+ *  Batch26F TC-026：attrs = 当前档汇总（不再恒空），与 combatStatsOf 同源 guildUltBuffBonus。 */
 export function ultBuffPayload(p: PlayerRecord | null) {
   const st = p ? ultStateOf(p) : null;
   const byId = ultBuffById();
   const base = ultBuffBaseRows();
+  const curRows = base.map((r) => byId.get(st?.buff[r.fromId] ?? r.id) ?? r);
   return {
-    buffList: base.map((r) => {
-      const curId = st?.buff[r.fromId] ?? r.id;
-      const cur = byId.get(curId) ?? r;
-      return { buffId: cur.id || r.id, buffLv: cur.buffLv };
-    }),
-    attrs: [] as { attrName: string; attrNum: string }[],
+    buffList: curRows.map((cur, i) => ({ buffId: cur.id || base[i].id, buffLv: cur.buffLv })),
+    attrs: glBuffAttrs(curRows),
     endTime: '0',
     count: 0,
     reCount: 0,
