@@ -28,7 +28,7 @@
  * 诚实边界：Boss 不打、不出奖励、不发称号；buff 升级只扣绑钻（p.gold 顶替 10004）不写属性；
  * 排行榜恒 1 行（本公会/自己），伤害是等级曲线合成值；房间列表恒 1 行（本仓库模型是「每公会一个房间」）。
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { glBuffAttrs, glBuffRows, glCfg, glEnsureRoom, glRoomOf, type GlBuffRow, type GlRoom, type GuildBuffBonus } from './guildlong.ts';
 import { playerMsgOf, viewPlayerOf } from '../../core/playerview.ts';
 import type { PlayerRecord } from '../../core/store.ts';
@@ -45,7 +45,15 @@ const tableCache = new Map<string, Table>();
 function table(name: string): Table {
   const hit = tableCache.get(name);
   if (hit) return hit;
-  const raw = readFileSync(new URL('../../../data/config/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  // Batch26F 返工（CI 干净树）：server/data/config 为 gitignored，干净 checkout 无表时返回空表而非导入/调用期抛错。
+  // 有表时行为不变；缺表时 constMap/glBuffRows 为空，guildLongBuffBonus 回全零。
+  const url = new URL('../../../data/config/' + name, import.meta.url);
+  if (!existsSync(url)) {
+    const empty: Table = { head: [], rows: [] };
+    tableCache.set(name, empty);
+    return empty;
+  }
+  const raw = readFileSync(url, 'utf8').replace(/\r\n/g, '\n');
   const lines = raw.split('\n').filter((l) => l.length > 0);
   const t = { head: (lines[0] ?? '').split(SEP), rows: lines.slice(2).map((l) => l.split(SEP)) };
   tableCache.set(name, t);

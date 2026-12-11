@@ -28,7 +28,7 @@
  * 本地语义边界：房间是进程内内存态（重启归零）；队伍 = 1 名真玩家 + 最多 4 个伙伴（rooms.ts 的
  * rb-tf-* 佣兵），没有真实跨服匹配；startedAt 只用于把 canReady 置 0，不驱动任何战斗。
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { partnerCatalog, partnerPlayers } from '../shared/room/rooms.ts';
 import type { PlayerRecord } from '../../core/store.ts';
 
@@ -44,7 +44,15 @@ const tableCache = new Map<string, Table>();
 function table(name: string): Table {
   const hit = tableCache.get(name);
   if (hit) return hit;
-  const raw = readFileSync(new URL('../../../data/config/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  // Batch26F 返工（CI 干净树）：server/data/config 为 gitignored，干净 checkout 无表时返回空表而非导入/调用期抛错。
+  // 有表时行为不变；缺表时 constMap/glBuffRows 为空，guildLongBuffBonus 回全零。
+  const url = new URL('../../../data/config/' + name, import.meta.url);
+  if (!existsSync(url)) {
+    const empty: Table = { head: [], rows: [] };
+    tableCache.set(name, empty);
+    return empty;
+  }
+  const raw = readFileSync(url, 'utf8').replace(/\r\n/g, '\n');
   const lines = raw.split('\n').filter((l) => l.length > 0);
   const t = { head: (lines[0] ?? '').split(SEP), rows: lines.slice(2).map((l) => l.split(SEP)) };
   tableCache.set(name, t);
