@@ -235,6 +235,8 @@ type CombatSceneDeps = Pick<ServerDeps,
   | 'liveCtxs'
   | 'pushAttrs'
   | 'pushBuff'
+  | 'disperseBuffs'
+  | 'hasControlBuff'
   | 'hasBuff'
   | 'pushFullPlayerSnapshot'
   | 'pushGoldAll'
@@ -265,6 +267,8 @@ let pushAttrs = null as unknown as CombatSceneDeps['pushAttrs'];
 let pushBuff = null as unknown as CombatSceneDeps['pushBuff'];
 let hasBuff = null as unknown as CombatSceneDeps['hasBuff'];
 let removeBuff: CombatSceneDeps['removeBuff'] = undefined;
+let disperseBuffsFn: CombatSceneDeps['disperseBuffs'] = undefined;
+let hasControlBuff: CombatSceneDeps['hasControlBuff'] = undefined;
 let pushFullPlayerSnapshot = null as unknown as CombatSceneDeps['pushFullPlayerSnapshot'];
 let pushGoldAll = null as unknown as CombatSceneDeps['pushGoldAll'];
 let pushMoneyAll = null as unknown as CombatSceneDeps['pushMoneyAll'];
@@ -2762,6 +2766,9 @@ const handlers: Record<number, Handler> = {
           if (applyTriggeredBuff(ctx, bKey, castSkillBase, castSkillId, tbCast)) needSnap = true;
         }
       }
+      if (castSkillRow && castSkillRow.skillPosition.includes('驱散') && disperseBuffsFn) {
+        if (disperseBuffsFn(ctx, 1, 1) > 0) needSnap = true;
+      }
       if (needSnap) pushFullPlayerSnapshot(ctx);
       if (triggeredSkillResets.length > 0) {
         const uniqResets = [...new Set(triggeredSkillResets)];
@@ -2844,6 +2851,8 @@ export function registerCombatScene(deps: CombatSceneDeps): void {
   pushBuff = deps.pushBuff;
   hasBuff = deps.hasBuff;
   removeBuff = deps.removeBuff;
+  disperseBuffsFn = deps.disperseBuffs;
+  hasControlBuff = deps.hasControlBuff;
   pushFullPlayerSnapshot = deps.pushFullPlayerSnapshot;
   pushGoldAll = deps.pushGoldAll;
   pushMoneyAll = deps.pushMoneyAll;

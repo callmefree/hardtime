@@ -154,7 +154,7 @@ test('b19q :: 客户端真实 JS —— 别人放的 buff 不锁自己（release
 //   resolveSkillBuff()（core/skillbuff.ts，与 skillBuffInfo 同一实现）
 //   → pushBuff()（server/src/index.ts 里逐字抽出的真函数）→ ctx.send(112, payload)
 //   → 客户端 onBuffSkillUsed（client-hot 真 JS）。
-import { buildBuffIndex, buildSkillIndex, resolveSkillBuff } from '../../server/src/core/skillbuff.ts';
+import { applyBuffStack, buildBuffIndex, buildSkillIndex, resolveSkillBuff } from '../../server/src/core/skillbuff.ts';
 
 const SERVER_SRC = readFileSync(path.join(ROOT, 'server/src/index.ts'), 'utf8');
 
@@ -167,7 +167,7 @@ function makeServer() {
     send: (msgId, body) => sent.push({ msgId, body }),
     log: () => {},
   };
-  const pushBuff = compile(SERVER_SRC, 'pushBuff', 'instance', { playerBuffs }, null);
+  const pushBuff = compile(SERVER_SRC, 'pushBuff', 'instance', { playerBuffs, applyBuffStack, buffTableIndex: () => null }, null);
   return { pushBuff, sent, ctx };
 }
 

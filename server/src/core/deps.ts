@@ -118,6 +118,10 @@ export interface ServerDeps {
   hasBuff(ctx: Ctx, tId: string): boolean;
   /** 移除玩家指定 tId 的 buff 并向客户端推送移除帧（无则返回 false）。 */
   removeBuff?(ctx: Ctx, tId: string): boolean;
+  /** 26K TC-027：通用驱散（按 BuffData.disperseIndex+causeType），返回实际移除条数。 */
+  disperseBuffs?(ctx: Ctx, causeType: 0 | 1, level: number): number;
+  /** 26K TC-027：玩家当前是否持有 pars 控制位（move/attack/skill/freeze）非 0 的有效 buff。 */
+  hasControlBuff?(ctx: Ctx, kind: 'move' | 'attack' | 'skill' | 'freeze'): boolean;
   /** 登录批推送服务：pushExtend 入口 + scheduleLoginBatch（72/482/1336/1867 定时批）。 */
   loginBatch: {
     pushExtend(ctx: Ctx): void;

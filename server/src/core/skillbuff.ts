@@ -43,9 +43,41 @@ export interface BuffRow {
   buffSkill: string;
   /** BuffData.channel（同 channel buff 互斥，如 sqsPose）。 */
   channel: string;
+  /** BuffData.counter（26K TC-027：1=计时器型续放刷新，0=叠层型）。 */
+  counter: number;
+  /** BuffData.count（叠层上限，默认 1；<=0 无上限）。 */
+  count: number;
+  /** BuffData.disperseIndex（-1 不可驱散，1/2 为可驱散等级，缺失默认 -1）。 */
+  disperseIndex: number;
+  /** BuffData.deleteMode（全表恒 0；非 0 时按通用移除模式处理）。 */
+  deleteMode: number;
+  /** BuffData.cBuffType（2/3 时 pars 控制位钳制上限 ∞，见 BuffManager）。 */
+  cBuffType: number;
+  /** BuffData.pars 原始串（BUFFTAG 位掩码，逗号分隔）。 */
+  parsRaw: string;
+  /** BuffData.pars 解析结果。 */
+  pars: BuffPars;
 }
 
 /** `SkillData.txt` 里一行技能的解析结果（只取本逻辑要用的列）。 */
+/** BuffData.pars 位掩码（client-hot-486/Const.ts BUFFTAG 顺序）。 */
+export interface BuffPars {
+  move: number; attack: number; yincang: number; yinchang: number;
+  freeze: number; skill: number; color: number; effect: number;
+  fly: number; headEffect: number;
+}
+
+export const ZERO_BUFF_PARS: BuffPars = { move: 0, attack: 0, yincang: 0, yinchang: 0, freeze: 0, skill: 0, color: 0, effect: 0, fly: 0, headEffect: 0 };
+
+/** 解析 BuffData.pars（逗号分隔数值串；空/缺失 ⇒ 全 0）。 */
+export function parseBuffPars(raw: string): BuffPars {
+  const s = String(raw ?? '').trim();
+  if (!s) return { ...ZERO_BUFF_PARS };
+  const v = s.split(',').map((x) => { const n = Number(String(x).trim()); return Number.isFinite(n) ? n : 0; });
+  const at = (i: number) => (i < v.length ? v[i] : 0);
+  return { move: at(0), attack: at(1), yincang: at(2), yinchang: at(3), freeze: at(4), skill: at(5), color: at(6), effect: at(7), fly: at(8), headEffect: at(9) };
+}
+
 export interface SkillRow {
   /** SkillData.realId（如 `60002001`，即 C2S_111 的 skillId）。 */
   realId: string;
@@ -124,6 +156,9 @@ export function buildBuffIndex(text: string): BuffTableIndex {
   const iCause = hdr.indexOf('causeType');
   const iBuffSkill = hdr.indexOf('buffSkill');
   const iChannel = hdr.indexOf('channel');
+  const iCounter = hdr.indexOf('counter'), iCount = hdr.indexOf('count');
+  const iDisp = hdr.indexOf('disperseIndex'), iDel = hdr.indexOf('deleteMode');
+  const iCb = hdr.indexOf('cBuffType'), iPars = hdr.indexOf('pars');
   for (let i = 2; i < lines.length; i++) {
     const c = cells(lines[i] ?? '');
     const tId = String(c[iId] ?? '').trim();
@@ -138,6 +173,13 @@ export function buildBuffIndex(text: string): BuffTableIndex {
       causeType: iCause >= 0 ? String(c[iCause] ?? '0').trim() || '0' : '0',
       buffSkill: iBuffSkill >= 0 ? String(c[iBuffSkill] ?? '').trim() : '',
       channel: iChannel >= 0 ? String(c[iChannel] ?? '').trim() : '',
+      counter: iCounter >= 0 && Number.isFinite(Number(c[iCounter])) ? Math.trunc(Number(c[iCounter])) : 0,
+      count: iCount >= 0 && String(c[iCount] ?? '').trim() !== '' && Number.isFinite(Number(c[iCount])) ? Math.trunc(Number(c[iCount])) : 1,
+      disperseIndex: iDisp >= 0 && String(c[iDisp] ?? '').trim() !== '' && Number.isFinite(Number(c[iDisp])) ? Math.trunc(Number(c[iDisp])) : -1,
+      deleteMode: iDel >= 0 && Number.isFinite(Number(c[iDel])) ? Math.trunc(Number(c[iDel])) : 0,
+      cBuffType: iCb >= 0 && String(c[iCb] ?? '').trim() !== '' && Number.isFinite(Number(c[iCb])) ? Math.trunc(Number(c[iCb])) : 0,
+      parsRaw: iPars >= 0 ? String(c[iPars] ?? '').trim() : '',
+      pars: parseBuffPars(iPars >= 0 ? String(c[iPars] ?? '') : ''),
     };
     if (!byId.has(tId)) byId.set(tId, row);
     // 旧实现：`if (sk && tid && !has(sk)) set(...)` ⇒ 同一 skillId 多行时首行优先。
@@ -347,11 +389,45 @@ export function parseSkillParams(raw: string): number[] {
   });
 }
 
+/** 26K TC-027：通用叠层结算。counter=1 计时器型 ⇒ 单条刷新（层恒 1，与官服抓包一致）；
+ *  其余 ⇒ 层数 +1 并按 count 封顶（count<=0 无上限）。纯函数，不读表。 */
+export function applyBuffStack(counter: number, curLayers: number, count: number): { layers: number; refresh: boolean } {
+  if (counter === 1) return { layers: 1, refresh: true };
+  const cur = Number.isFinite(curLayers) ? Math.max(0, Math.trunc(curLayers)) : 0;
+  const cap = Number.isFinite(count) ? Math.trunc(count) : 1;
+  const next = cur + 1;
+  return { layers: cap > 0 ? Math.min(next, cap) : next, refresh: false };
+}
+
+/** 26K TC-027：通用驱散选择。按 causeType（0 增益/1 减益）与 disperseIndex 等级（-1 锁定永不入选）
+ *  选出可驱散条目（保持入参顺序）；level<=0 表示不驱散。纯函数，不读表。 */
+export function disperseBuffs<T extends { tId: string }>(
+  entries: Iterable<T>,
+  rowOf: (tId: string) => { causeType?: string; disperseIndex?: number } | undefined | null,
+  causeType: 0 | 1,
+  level: number,
+): T[] {
+  if (!(level > 0)) return [];
+  const want = String(causeType);
+  const out: T[] = [];
+  for (const e of entries) {
+    const r = e ? rowOf(e.tId) : undefined;
+    if (!r) continue;
+    const di = Number(r.disperseIndex);
+    if (!Number.isFinite(di) || di < 1 || di > level) continue;
+    if (String(r.causeType ?? '0') !== want) continue;
+    out.push(e);
+  }
+  return out;
+}
+
 export interface ActiveBuffEntry {
   tId: string;
   baseSkillId?: string;
   skillUUID?: string;
   until: number;
+  /** 26K TC-027：当前叠层数（counter 型恒 1，叠层型 1..count）；缺失视为 1。 */
+  layers?: number;
 }
 
 export interface BuffStatBonus {

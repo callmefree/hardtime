@@ -138,7 +138,7 @@ export async function buildFixture() {
     auctionAll: () => world.auction(), auctionPage: () => ({}), broadcastAuction: noop, b4Commit: noop,
     dailyPush: () => 0, pushRedPoint: noop, pushWalletAll: noop, takeLastRawIds,
     noteColdStart: noop, pushMountInfo: noop, hjViewPlayer: (p) => ({ ...p }), scenePeersOf: () => [],
-    pushBuff: noop, hasBuff: () => false, removeBuff: () => false, loginBatch: { pushExtend: noop, scheduleLoginBatch: noop }, pushFullPlayerSnapshot: noop,
+    pushBuff: noop, hasBuff: () => false, removeBuff: () => false, disperseBuffs: () => 0, hasControlBuff: () => false, loginBatch: { pushExtend: noop, scheduleLoginBatch: noop }, pushFullPlayerSnapshot: noop,
     guildViews: () => [], boughtFund: () => false, springBag0Snapshot: () => [], springPushBag0Spend: noop,
     SPAWNS, PLOT_HOME_MAP: 'm1001', broadcastArenaRank: noop, sceneOthers: () => [],
     // 21G：召唤技能落地（smoke 只验帧可编码，不跑召唤逻辑）

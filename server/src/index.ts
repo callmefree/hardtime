@@ -128,7 +128,7 @@ import { getItem, healOf, buffHealOf } from './core/items.ts';
 import { costOf, MAX_STREN_LV, STREN_PARTS, strenBonus, strenBonusSplit, suitLvOf, nextSuitThreshold } from './modules/shared/equip/strengthen.ts';
 // 第 267 轮：装备参与攻防 + 面板 net_minAttack/net_maxAttack/net_defense
 import { combatAttrsOf, combatStatsOf, fullCombatAttrsOf, mitigate, mitigateWithReduction, rollPlayerAttack, ryhjCritRate } from './modules/shared/combat/combatstat.ts';
-import { activeBuffBonusOf, buildBuffIndex, buildSkillIndex, computeActiveBuffBonus, setBuffBonusHook, type ActiveBuffEntry, type BuffTableIndex, type SkillTableIndex } from './core/skillbuff.ts';
+import { activeBuffBonusOf, applyBuffStack, buildBuffIndex, buildSkillIndex, computeActiveBuffBonus, disperseBuffs, setBuffBonusHook, type ActiveBuffEntry, type BuffTableIndex, type SkillTableIndex } from './core/skillbuff.ts';
 import { fameActive, fameAttrOf, setFameAttrHook, setTalentBonusHook, talentBonusOf } from './core/bonus.ts';
 import { dgFameAttrOf } from './modules/activity/dashiguan.ts';
 import { computeTalentBonus } from './modules/skill_talent/talent.ts';
@@ -1562,16 +1562,56 @@ function removeBuff(ctx: Ctx, tId: string): boolean {
   }
   return removed;
 }
+/** 26K TC-027：通用驱散 —— 按 BuffData.disperseIndex+causeType 移除并逐条推 S2C_112 移除帧。 */
+function disperseBuffsFor(ctx: Ctx, causeType: 0 | 1, level: number): number {
+  const m = playerBuffs.get(ctx);
+  if (!m) return 0;
+  const bIdx = typeof buffTableIndex === 'function' ? buffTableIndex() : null;
+  const now = Date.now();
+  const live = [...m.values()].filter((b) => b.until > now);
+  const hit = disperseBuffs(live, (t) => bIdx?.byId.get(t), causeType, level);
+  const pid = ctx.player?.id ?? '';
+  let n = 0;
+  for (const h of hit) {
+    let hitUuid = '';
+    for (const [u, b] of m) { if (b === h) { hitUuid = u; m.delete(u); break; } }
+    ctx.send(112, { id: pid, buffs: [{ layer: h.layers ?? 1, uuid: hitUuid, tId: h.tId, type: 1, skillId: h.baseSkillId ?? '', releaserId: pid, skillUUID: h.skillUUID ?? '', skillEffectId: '' }] }, 0, 0);
+    if (typeof clearBuffClientEffects === 'function') clearBuffClientEffects(ctx, h.tId);
+    n += 1;
+  }
+  if (n > 0 && typeof pushFullPlayerSnapshot === 'function') pushFullPlayerSnapshot(ctx);
+  return n;
+}
+
+/** 26K TC-027：pars 控制位查询（move/attack/skill/freeze 非 0 的有效 buff；cBuffType 仅影响客户端钳制上限 ∞，服务端只判存在）。 */
+function hasControlBuff(ctx: Ctx, kind: 'move' | 'attack' | 'skill' | 'freeze'): boolean {
+  const m = playerBuffs.get(ctx);
+  if (!m) return false;
+  const bIdx = typeof buffTableIndex === 'function' ? buffTableIndex() : null;
+  if (!bIdx) return false;
+  const now = Date.now();
+  for (const b of m.values()) {
+    if (b.until <= now) continue;
+    const pars = bIdx.byId.get(b.tId)?.pars;
+    if (pars && (pars[kind] ?? 0) > 0) return true;
+  }
+  return false;
+}
+
 function pushBuff(ctx: Ctx, tId: string, wireMs: number, skillId = '', skillUUID = '', timerMs = wireMs) {
   const pid = ctx.player?.id ?? '';
   const m = playerBuffs.get(ctx) ?? new Map<string, ActiveBuffEntry>();
   playerBuffs.set(ctx, m);
   const bIdx = typeof buffTableIndex === 'function' ? buffTableIndex() : null;
   const ch = bIdx?.byId.get(tId)?.channel || '';
+  const bRow = bIdx?.byId.get(tId);
+  const existing = [...m.values()].find((old) => old.tId === tId);
+  const stack = applyBuffStack(bRow?.counter ?? 0, existing?.layers ?? 0, bRow?.count ?? 1);
   // 同一 tId 续放时先覆盖旧计时器；同 channel 互斥姿态（如 sqsPose 下 zynhPose/ssyzPose）移除旧条目并通知客户端
   for (const [oldUuid, old] of m) {
     if (old.tId === tId) {
       m.delete(oldUuid);
+      if ((bRow?.deleteMode ?? 0) !== 0 && !stack.refresh) { ctx.send(112, { id: pid, buffs: [{ layer: stack.layers, uuid: oldUuid, tId: old.tId, type: 1, skillId: old.baseSkillId ?? '', releaserId: pid, skillUUID: old.skillUUID ?? '', skillEffectId: '' }] }, 0, 0); }
     } else if (ch && bIdx?.byId.get(old.tId)?.channel === ch) {
       m.delete(oldUuid);
       ctx.send(112, {
@@ -1581,10 +1621,10 @@ function pushBuff(ctx: Ctx, tId: string, wireMs: number, skillId = '', skillUUID
     }
   }
   const uuid = `b-${tId}-${Date.now().toString(36)}`;
-  m.set(uuid, { tId, baseSkillId: skillId, skillUUID, until: timerMs > 0 ? Date.now() + timerMs : Number.MAX_SAFE_INTEGER });
+  m.set(uuid, { tId, baseSkillId: skillId, skillUUID, until: timerMs > 0 ? Date.now() + timerMs : Number.MAX_SAFE_INTEGER, layers: stack.layers });
   ctx.send(112, {
     id: pid,
-    buffs: [{ layer: 1, uuid, tId, letfTime: String(wireMs), type: 0, skillId, releaserId: pid, skillUUID, skillEffectId: '' }],
+    buffs: [{ layer: stack.layers, uuid, tId, letfTime: String(wireMs), type: 0, skillId, releaserId: pid, skillUUID, skillEffectId: '' }],
   }, 0, 0);
   ctx.log(`BUFF ADD ${tId} ${wireMs}ms`);
   if (timerMs > 0) {
@@ -3956,6 +3996,8 @@ const serverDeps: ServerDeps = {
   pushBuff,
   hasBuff,
   removeBuff,
+  disperseBuffs: disperseBuffsFor,
+  hasControlBuff,
   loginBatch,
   pushFullPlayerSnapshot,
   // ── Batch 3A / guild：公会扇出、公会龙房间、官职 ──
