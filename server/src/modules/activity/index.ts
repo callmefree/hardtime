@@ -31,7 +31,7 @@ import {
   afStarApply,
   afStarPlan,
 } from './aprilfools.ts';
-import { afEggsDraw, afSignedClaim } from '../shared/activity/aprilremain.ts';
+import { afEggsBuy, afEggsDraw, afSignedClaim } from '../shared/activity/aprilremain.ts';
 import { b4TbcLunZhi } from '../shared/misc/b4misc.ts';
 import { dgDonate, dgEmbassyId, dgHeroState, dgItemContribution, dgMingWangList, dgReturn, dgState, dgUpgrade, dgVerNum } from './dashiguan.ts';
 import { elevenFundPayload, elevenSignedClaim } from './elevenactivity.ts';
@@ -553,8 +553,19 @@ const handlers: Record<number, Handler> = {
     ctx.push(903, body, 0, 0);
   },
   1862: (d, ctx, uuid) => {
-    ctx.send(1862, afEggsDraw(d?.it), 0, uuid);
-    ctx.log('APRIL 1862 eggs it=' + String(d?.it ?? '-'));
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1862, -1, uuid);
+    const r = afEggsBuy(p, d?.it);
+    if (!r.ok) {
+      ctx.log('APRIL 1862 eggs reject reason=' + (r.reason ?? '?') + ' it=' + String(d?.it ?? '-'));
+      return ackCode(ctx, 1862, -1, uuid);
+    }
+    // AC-009（batch28c）：真扣 niuDanCost 币 + 按 award 列真发奖 + 落盘（原只回 strs 不扣不发）
+    if (r.cost) pushItemStock(ctx, p, r.cost.tempId);
+    if (r.items.length > 0) grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    ctx.send(1862, { strs: r.strs }, 0, uuid);
+    ctx.log('APRIL 1862 eggs it=' + String(d?.it ?? '-') + ' ids=' + r.strs.join(','));
   },
   // ---- 第 151 轮：七日签到 1941/1942（HOT-only，载荷见 server/src/qiriqiandao.ts）----
   1941: (_d, ctx, uuid) => {

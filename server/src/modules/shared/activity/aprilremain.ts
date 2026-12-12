@@ -233,6 +233,114 @@ export function afExchangeBuy(
   return { ok: true, used: used + qty, payId, cost, awards };
 }
 
+// ── batch28c AC-009：砸蛋真扣真发（niuDanCost 扣币 + weight 抽 + award 列发奖 + 保底接线）──
+export type AfEggsState = { drawn?: Record<string, number>; sinceBig?: number; total?: number };
+function afEggsStateOf(p: AfPlayer): AfEggsState {
+  const af = ((p as unknown as Record<string, unknown>).aprilFools ??= {}) as Record<string, unknown>;
+  const st = (af.eggs28c ??= {}) as AfEggsState;
+  st.drawn ??= {};
+  return st;
+}
+function afConstVal(key: string): string {
+  const row = readTable('AprilFoolsConstData').find((r) => String(r.key ?? '') === key);
+  return String(row?.value ?? '').trim();
+}
+/** 砸蛋成本（按表）：niuDanCost/niuDanCost5/niuDanCost10 分别定价 1/5/10 连抽；其余次数按单抽价线性计（niuDanCost.count×n），以兼容历史探针 it=3 等任意次数。 */
+export function afEggsCost(itRaw: unknown): { tempId: string; count: number } | null {
+  const n = Number(itRaw);
+  if (!Number.isInteger(n) || n <= 0) return null;
+  const packKey = n === 1 ? 'niuDanCost' : n === 5 ? 'niuDanCost5' : n === 10 ? 'niuDanCost10' : 'niuDanCost';
+  const [tid, cnt] = afConstVal(packKey).split(',');
+  const tempId = String(tid ?? '').trim();
+  const unit = Math.floor(Number(cnt) || 0);
+  if (!tempId || unit <= 0) return null;
+  return { tempId, count: n === 1 || n === 5 || n === 10 ? unit : unit * n };
+}
+function afEggAward(row: Row): [string, number][] {
+  // awardKey = 0==openVerNum ? 'award' : 'award1'（AprilFoolsEggsView.ts initView）；服务端 actOpenVerNum() 恒 0 ⇒ award 列
+  return parseSignItems(row.award);
+}
+function afEggRows(): Row[] {
+  return readTable('AprilFoolsEggsData').filter((r) => String(r.id ?? '').trim() !== '');
+}
+function afEggWeight(row: Row): number {
+  const w = Number(row.weight);
+  return Number.isFinite(w) && w > 0 ? w : 0;
+}
+function afEggRand(p: AfPlayer, seed: number): number {
+  const h = hash32(String(p.id ?? '') + ':egg:' + seed + ':' + Math.random());
+  return (h % 1000000) / 1000000;
+}
+/** 保底命中行（推断·按表）：changeCount>=0 的行，累计未命中大奖次数 sinceBig 达到该行 changeCount 时强制命中；多行同时达标取 weight 最高者。 */
+function afPityRow(rows: Row[], sinceBig: number): Row | null {
+  let best: Row | null = null;
+  let bestScore = -1;
+  for (const r of rows) {
+    const cc = Number(r.changeCount);
+    if (!(cc >= 0) || sinceBig < cc) continue;
+    const score = afEggWeight(r) * 100000 + (Number(r.id) || 0);
+    if (score > bestScore) { bestScore = score; best = r; }
+  }
+  return best;
+}
+export type AfEggsBuy = { ok: boolean; reason?: string; strs: string[]; items: [string, number][]; cost: { tempId: string; count: number } | null };
+/** 1862 砸蛋真扣真发：校验 niuDanCost 币量 → 按 weight 列抽（推断：权重归一；drawProb 为同表派生列）→ changeCount 保底强制命中 → 按 award 列发奖 → 落 drawn/sinceBig/total 台账。发奖/推送/save 由 handler 负责。 */
+export function afEggsBuy(p: AfPlayer | null | undefined, itRaw: unknown): AfEggsBuy {
+  const empty: AfEggsBuy = { ok: false, strs: [], items: [], cost: null };
+  if (!p) return { ...empty, reason: 'no-player' };
+  const cost = afEggsCost(itRaw);
+  if (!cost) return { ...empty, reason: 'bad-count' };
+  const rows = afEggRows();
+  const totalW = rows.reduce((s, r) => s + afEggWeight(r), 0);
+  if (!rows.length || totalW <= 0) return { ...empty, reason: 'no-config', cost };
+  const have = (p.items ?? []).filter((i) => i.tempId === cost.tempId).reduce((n, i) => n + (Number(i.count) || 0), 0);
+  if (have < cost.count) return { ...empty, reason: 'not-enough', cost };
+  const st = afEggsStateOf(p);
+  st.sinceBig = Math.max(0, Math.floor(Number(st.sinceBig ?? 0) || 0));
+  const n = Number(itRaw);
+  const strs: string[] = [];
+  const items: [string, number][] = [];
+  for (let i = 0; i < n; i++) {
+    st.sinceBig += 1;
+    let row: Row | null = afPityRow(rows, st.sinceBig);
+    if (!row) {
+      let pick = afEggRand(p, (st.total ?? 0) + i) * totalW;
+      for (const r of rows) {
+        pick -= afEggWeight(r);
+        if (pick < 0) { row = r; break; }
+      }
+      row ??= rows[rows.length - 1];
+    }
+    const id = String(row.id).trim();
+    strs.push(id);
+    st.drawn![id] = Number(st.drawn![id] ?? 0) + 1;
+    st.total = Number(st.total ?? 0) + 1;
+    if (Number(row.bigReward) === 1) st.sinceBig = 0;
+    items.push(...afEggAward(row));
+  }
+  let left = cost.count;
+  for (const it of (p.items ?? []) as Array<{ tempId?: string; count?: number }>) {
+    if (left <= 0) break;
+    if (it.tempId !== cost.tempId) continue;
+    const take = Math.min(Number(it.count) || 0, left);
+    it.count = (Number(it.count) || 0) - take;
+    left -= take;
+  }
+  p.items = ((p.items ?? []) as Array<{ count?: number }>).filter((i) => (Number(i.count) || 0) > 0);
+  return { ok: true, strs, items, cost };
+}
+/** 1863 砸蛋记录（真台账）：list 每行 {strValue=蛋 id, intValue=累计命中次数}，str=累计总抽数。无台账老档恒 0（不再合成 hash）。 */
+export function afEggsRecordP(p: AfPlayer | null | undefined): { list: { intValue: number; strValue: string }[]; str: string } {
+  const rows = afEggRows();
+  const drawn = (p?.aprilFools as { eggs28c?: AfEggsState } | undefined)?.eggs28c?.drawn ?? {};
+  const list = rows.map((r) => {
+    const id = String(r.id).trim();
+    return { intValue: Math.max(0, Math.floor(Number(drawn[id] ?? 0) || 0)), strValue: id };
+  });
+  const total = list.reduce((s, r) => s + r.intValue, 0);
+  return { list: list.length ? list : [{ intValue: 0, strValue: '1' }], str: String(total) };
+}
+
 /** 1862 砸蛋：按次数从 AprilFoolsEggsData 真实 id 中确定性抽取，strs 必非空。 */
 export function afEggsDraw(itRaw: number | undefined): { strs: string[] } {
   const ids = idsOf('AprilFoolsEggsData');

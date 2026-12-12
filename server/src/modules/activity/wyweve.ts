@@ -105,7 +105,7 @@ export interface WywPassRow { id: string; need: number }
 const WYWEVE_SIGN_ITEMS = new Map<string, [string, number][]>();
 const WYWEVE_LEIJI_ITEMS = new Map<string, [string, number][]>();
 const WYWEVE_PASS_ITEMS = new Map<string, [string, number][]>();
-export interface WywExchangeRow { id: string; price: number; limit: number }
+export interface WywExchangeRow { id: string; price: number; limit: number; awards?: [string, number][] }
 export interface WywGiftRow { id: string; price: number; buyNum: number }
 
 /** 每日签到档位（官方 WYWSignedData，verNum=1，20 天）。 */
@@ -163,7 +163,7 @@ export const WYWEVE_PASS_TIERS: readonly number[] = WYWEVE_PASS_ROWS.map((r) => 
 /** 兑换行（官方 WYWExchangeData：currPrice=每件兑换币，buyNum=-1 不限购）。 */
 export const WYWEVE_EXCHANGE_ROWS: ReadonlyArray<WywExchangeRow> = (() => {
   const rows = wywRows('WYWExchangeData')
-    .map((r) => ({ id: String(r.id ?? '').trim(), price: cfgInt(r, 'currPrice', 0), limit: cfgInt(r, 'buyNum', 0) }))
+    .map((r) => ({ id: String(r.id ?? '').trim(), price: cfgInt(r, 'currPrice', 0), limit: cfgInt(r, 'buyNum', 0), awards: parseWywItems(r.awards) }))
     .filter((r) => r.id);
   return rows.length > 0 ? rows : [
     { id: '1', price: 2, limit: -1 },
@@ -233,6 +233,8 @@ export interface WyweveState {
   day: string;
   /** 今日已兑换件数（2158.ydcount） */
   exToday: number;
+  /** batch28c AC-005 已真发兑换标记（"id:累计件数"），历史补发脚本据此幂等跳过 */
+  paid28cExchange?: string[];
   /** 最近一次进入年兽副本的时间戳 */
   joinAt: number;
 }
@@ -464,34 +466,38 @@ export function wyweveExchangePanel(
   };
 }
 
-/** 2159 兑换：qty=intValue（<=0 视为 1）、id=strValue；限购/每日上限/币不足一律拒绝。 */
+/** 2159 兑换：qty=intValue（<=0 视为 1）、id=strValue；限购/每日上限/币不足一律拒绝。AC-005（batch28c）：扣币与 awards 发货同一步，awards 按成交 qty 倍增。 */
 export function wyweveExchangeBuy(
   p: PlayerRecord | null | undefined,
   qtyRaw: unknown,
   idRaw: unknown,
   now = Date.now(),
   countOf?: (tempId: string) => number,
-): { ok: boolean; reason?: string; qty: number; cost: number } {
-  if (!p) return { ok: false, reason: 'no-player', qty: 0, cost: 0 };
+): { ok: boolean; reason?: string; qty: number; cost: number; awards: [string, number][] } {
+  if (!p) return { ok: false, reason: 'no-player', qty: 0, cost: 0, awards: [] };
   const id = String(idRaw ?? '');
   const row = WYWEVE_EXCHANGE_ROWS.find((r) => r.id === id);
-  if (!row) return { ok: false, reason: 'no-row', qty: 0, cost: 0 };
+  if (!row) return { ok: false, reason: 'no-row', qty: 0, cost: 0, awards: [] };
   const st = wyweveStateOf(p, now);
+  const awards: [string, number][] = (row.awards ?? []).map(([tid, c]) => [tid, c]);
   const got = Math.max(0, intOf(st.exchange[id], 0));
   let qty = intOf(qtyRaw, 1);
   if (qty <= 0) qty = 1;
   if (row.limit >= 0) qty = Math.min(qty, row.limit - got);
-  if (qty <= 0) return { ok: false, reason: 'limit', qty: 0, cost: 0 };
+  if (qty <= 0) return { ok: false, reason: 'limit', qty: 0, cost: 0, awards };
   const left = WYWEVE_TODAY_MAX - st.exToday;
-  if (left <= 0) return { ok: false, reason: 'today', qty: 0, cost: 0 };
+  if (left <= 0) return { ok: false, reason: 'today', qty: 0, cost: 0, awards };
   if (qty > left) qty = left;
   const cost = Math.max(0, row.price) * qty;
   if (cost > 0 && (!countOf || countOf(WYWEVE_EXCHANGE_ITEM) < cost)) {
-    return { ok: false, reason: 'coin', qty, cost };
+    return { ok: false, reason: 'coin', qty, cost, awards };
   }
   st.exchange[id] = got + qty;
   st.exToday += qty;
-  return { ok: true, qty, cost };
+  // AC-005（batch28c）：awards 按实际成交 qty 倍增真发；paid28cExchange 记已付笔数防历史补发重发（同 28b paid28b 口径）
+  const scaled = awards.map(([tid, c]): [string, number] => [tid, c * qty]);
+  (st.paid28cExchange ??= []).push(id + ':' + (got + qty));
+  return { ok: true, qty, cost, awards: scaled };
 }
 
 /* ------------------------------------------------------------------ *
@@ -699,10 +705,14 @@ const handlers: Record<number, Handler> = {
       const st = wyweveStateOf(p);
       st.exchange[id] = Math.max(0, intOf(st.exchange[id], 0) - r.qty);
       st.exToday = Math.max(0, st.exToday - r.qty);
+      // AC-005：扣币失败须同步撤销已付标记（否则历史补发会误判已发、漏补）
+      if (st.paid28cExchange) { const k = id + ':' + intOf(st.exchange[id], 0) + r.qty; st.paid28cExchange = st.paid28cExchange.filter((x) => x !== k); }
       ctx.log('WYWEVE 2159 consume failed id=' + id + ' qty=' + r.qty + ' cost=' + r.cost);
       return ackCode(ctx, 2159, -1, uuid);
     }
     if (r.cost > 0) pushItemStock(ctx, p, WYWEVE_EXCHANGE_ITEM);
+    // AC-005（batch28c）：扣币与发货同一步——修复前只扣币不发 awards，玩家扣兑换币拿不到兑换物
+    if (r.awards.length > 0) grantSignItems(ctx, p, { items: r.awards });
     world.save();
     ctx.ack(2159, uuid);
     ctx.log('WYWEVE 2159 exchange id=' + id + ' qty=' + r.qty + ' cost=' + r.cost);

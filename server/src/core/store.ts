@@ -112,6 +112,8 @@ export interface PlayerRecord {
   showViewInfo?: number;
   /** 第 146 轮：训练营（XunlianYing）台账，key = verNum（'0' 经典 / '1' TBC），{lv 营地等级, rankLv 阶级} */
   xunlian?: Record<string, { lv: number; rankLv: number }>;
+  /** batch28c AC-009：愚人节砸蛋台账（eggs28c: drawn/sinceBig/total）；其余 aprilFools 子键为历史只读口径 */
+  aprilFools?: { signClaimed?: string[]; passClaimed?: string[]; giftBought?: Record<string, number>; eggs28c?: { drawn?: Record<string, number>; sinceBig?: number; total?: number } };
   /** 第 148 轮：元旦/新春活动领取台账，key = `ny|qr:<type>:<配置id>` → 已领次数 */
   newyear?: Record<string, number>;
   /** 第 150 轮：大使馆名望台账，key = verNum（'0' 冒险 / '1' 英雄）→ {lv 名望等级, domate 名望值}；20N 起不再读写，仅保留旧档字段 */
@@ -264,6 +266,8 @@ export interface PlayerRecord {
     /** 今日已兑换件数（2158.ydcount；跨日随 day 重置） */
     exToday?: number;
     joinAt?: number;
+    /** batch28c AC-005 已真发兑换标记（"id:累计件数"），历史补发脚本据此幂等跳过 */
+    paid28cExchange?: string[];
   };
   /** r350 Batch 13A：1.0.486 新增「暗阴 NPC」FubenNpc 交互台账（C2S_2178 查询 / 2179 请求 BOSS），key = npc 配置 id */
   anyin?: Record<string, { boss?: number; day?: string }>;

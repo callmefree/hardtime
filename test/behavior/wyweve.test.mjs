@@ -63,7 +63,7 @@ test('配置来源：WYWEVE_* 常量逐项等于官方 1.0.486 WYW* 表（verNum
   assert.deepEqual(mod.WYWEVE_SIGN_ROWS, rows('WYWSignedData').map((r) => ({ id: r.id, day: Number(r.day) })).sort((a, b) => a.day - b.day), '签到档位来自 WYWSignedData');
   assert.deepEqual(mod.WYWEVE_LEIJI, rows('WYWSignedAwardData').map((r) => ({ id: r.id, need: Number(r.day) })).sort((a, b) => a.need - b.need), '累签档位来自 WYWSignedAwardData');
   assert.deepEqual(mod.WYWEVE_PASS_ROWS, rows('WYWPassData').map((r) => ({ id: r.id, need: Number(r.conditionPara) })).sort((a, b) => a.need - b.need), '通行证档位来自 WYWPassData');
-  assert.deepEqual(mod.WYWEVE_EXCHANGE_ROWS, rows('WYWExchangeData').map((r) => ({ id: r.id, price: Number(r.currPrice), limit: Number(r.buyNum) })), '兑换行来自 WYWExchangeData');
+  assert.deepEqual(mod.WYWEVE_EXCHANGE_ROWS, rows('WYWExchangeData').map((r) => ({ id: r.id, price: Number(r.currPrice), limit: Number(r.buyNum), awards: r.awards ? r.awards.split(';').filter(Boolean).map((seg) => { const [t, c] = seg.split(','); return [t, Number(c) || 0]; }).filter(([, c]) => c > 0) : [] })), '兑换行来自 WYWExchangeData（batch28c AC-005 起带 awards 真发列）');
   assert.equal(mod.WYWEVE_EXCHANGE_ITEM, configConst('WYWConstData', 'exChangeItemId'), '兑币道具来自 WYWConstData');
   assert.equal(mod.WYWEVE_DONATE_ITEM, configConst('WYWConstData', 'juanXianCost').split(',')[0], '捐献道具来自 WYWConstData');
   assert.equal(mod.WYWEVE_ENTER_MAX, Number(configConst('WYWConstData', 'killNianShowCount')), '年兽次数来自 WYWConstData');

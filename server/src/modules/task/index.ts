@@ -535,9 +535,15 @@ const handlers: Record<number, Handler> = {
     if (!r.already) {
       const cost = xsFlipCost();
       if (!consumeItems(p, [cost])) {
-        // 没有票就不该翻：把刚记下的牌面回滚
+        // 没有票就不该翻：完整回滚 xsFlip 已写入的 flipped/flips/bigCount（AC-006，防 0 券刷 flips 解锁大奖）
         const st = p.xinshou ?? {};
         if (st.flipped) delete st.flipped[String(pos)];
+        st.flips = Math.max(0, Number(st.flips ?? 0) - 1);
+        const bigId = String(st.bigPrize ?? '');
+        if (bigId && st.bigCount && st.bigCount[bigId] != null) {
+          st.bigCount[bigId] = Math.max(0, Number(st.bigCount[bigId] ?? 0) - 1);
+          if (st.bigCount[bigId] === 0) delete st.bigCount[bigId];
+        }
         world.save();
         ctx.send(1182, null, -1, uuid);
         ctx.log("XINSHOU FLIP REJECT " + p.name + " pos=" + pos + " cost=" + cost.tempId);

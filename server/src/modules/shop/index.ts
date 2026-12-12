@@ -16,7 +16,7 @@ import { grantKindOf } from '../../core/grant.ts';
 import { pushCardItemCount } from '../bag_equip/index.ts';
 import { apShouChongSlotPush } from '../shared/activity/actpush.ts';
 import { tgMarkBought, tgNormalPayload, tgSpecialPayload } from '../recharge_gift/timegift.ts';
-import { afEggsRecord } from '../shared/activity/aprilremain.ts';
+import { afEggsRecordP } from '../shared/activity/aprilremain.ts';
 import { auctionInfo, type Listing } from './auction.ts';
 import { zunXiangIds } from './zunxiang.ts';
 import { type PlayerRecord } from '../../core/store.ts';
@@ -326,7 +326,7 @@ const handlers: Record<number, Handler> = {
     ctx.log('Invite 1131 ' + p.name + ' code=' + String(body.list[0]?.strValue ?? '-') + ' invited=' + invited + ' tiers=' + body.list.length);
   },
   1863: (_d, ctx, uuid) => {
-    ctx.send(1863, afEggsRecord(), 0, uuid);
+    ctx.send(1863, afEggsRecordP(ctx.player), 0, uuid);
     ctx.log('APRIL 1863 eggs record');
   },
   // 第 264 轮：1865 从 aprilremain 的纯回显改成真判定（AprilFoolsYuanJingData 与 ElevenGift3Data 同构，同一个 yjClaim）。

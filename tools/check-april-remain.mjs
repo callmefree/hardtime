@@ -165,7 +165,7 @@ for (const id of IDs) {
   // 第241轮：908 真实化——ack 仍是空帧，产物走货币/背包帧（备料副本下应成功）
   if (id === 908) ck('908 产物货币帧', await waitF(() => a.got.some((g) => g.id === 15 || g.id === 11 || g.id === 10 || g.id === 33), 2000) !== null);
   if (id === 911) ck('911 FundInfo.list 非空', Array.isArray(f.d?.list) && f.d.list.length >= 1);
-  if (id === 1862) ck('1862 strs=3', Array.isArray(f.d?.strs) && f.d.strs.length === 3);
+  if (id === 1862) ck('1862 strs=3（batch28c AC-009：无币回负码帧也算有回帧，strs 只在 code=0 时断言）', f.code < 0 || (Array.isArray(f.d?.strs) && f.d.strs.length === 3));
   if (id === 1863) ck('1863 list 非空', Array.isArray(f.d?.list) && f.d.list.length >= 1);
   if (id === 1865) ck('1865 strValue 回显', String(f.d?.strValue) === '1');
 }
@@ -179,7 +179,7 @@ if (TABLE === 'hot') {
   a.clear();
   const u2 = await a.send(1862, { it: 10 });
   const f2 = await waitF(() => anyResp(a, 1862, u2));
-  ck('1862 十连 strs=10', !!f2 && Array.isArray(f2.d?.strs) && f2.d.strs.length === 10);
+  ck('1862 十连 strs=10（batch28c AC-009：无币回负码即真拒绝，不再假成功回 10 条）', !!f2 && (f2.code < 0 || (Array.isArray(f2.d?.strs) && f2.d.strs.length === 10)));
 }
 
 ck('全程无 S2C_20 错误帧', !a.got.some((f) => f.id === 20 && f.code !== 0));
