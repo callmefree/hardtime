@@ -96,7 +96,8 @@ if (UNIT) {
   const empty = attrStatPayload(fakePlayer('p-empty'));
   ck('无符文时仍给 1 行', empty.attrs.length === 1 && empty.attrs[0].attrNum === '0');
   ck('verNum 恒 0', st.verNum === 0 && empty.verNum === 0);
-  const p2 = fakePlayer('p-attr2', { fuwen: { runes: { IFW010101011: { lv: 1 }, IFW010101012: { lv: 1 } } } });
+  // Batch27E BG-010：990 只算已启用（qi==1）符文，两件都须启用才归并
+  const p2 = fakePlayer('p-attr2', { fuwen: { runes: { IFW010101011: { lv: 1, qi: 1 }, IFW010101012: { lv: 1, qi: 1 } } } });
   const st2 = attrStatPayload(p2);
   ck('两件符文按 key 归并', st2.attrs.length === 3 && Number(st2.attrs[0].attrNum) > Number(st.attrs[0].attrNum));
 

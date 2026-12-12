@@ -475,15 +475,44 @@ export function bsGemRefine(p: any, slotId: unknown, save: boolean): BsResult {
   return { ok: true, body: gemInfo(gem, entry.pending), costs };
 }
 
-/** 1967 卸下：清空槽，无返还（配置未给返还规则）。 */
-export function bsRemove(p: any, slotId: unknown): BsResult {
+/** Batch27E BG-011：1967 唯一重置入口按表扣重置材料。
+ *  客户端 ChaCaoItem.chongZhiClick 弹 getBaoShiResetStr（返尘合计 + resetItem + resetItem2 明示）
+ *  后发 C2S_1967；BaoShiData.resetItem2 形如 '10004,50'（42 行非空，当前宝石等级行），resetItem 全表空。
+ *  cntOf 未传（旧调用/探针兼容）时不查料、只回 costs 不清槽外状态（行为与 Batch27E 前一致在「清槽」上）；
+ *  传入时以「有效余额」查料才清槽——数字货币走钱包（10001/10002→money、10003/10004→gold，
+ *  与 bsSpend/bsCurrencyOf 同通道），其余走 cntOf（背包）。这样 10004 这类绑钻重置费在纯函数层也能判足。 */
+export function bsRemoveBalanceOf(p: any, tempId: string, cntOf?: (tempId: string) => number): number {
+  if (tempId === '10001' || tempId === '10002') return intOf(p?.money);
+  if (tempId === '10003' || tempId === '10004') return intOf(p?.gold);
+  if (/^[0-9]+$/.test(tempId)) {
+    const w = p?.wallets?.[tempId];
+    if (typeof w === 'number') return w;
+  }
+  return cntOf ? cntOf(tempId) : 0;
+}
+
+export function bsRemove(p: any, slotId: unknown, cntOf?: (tempId: string) => number): BsResult {
   const st = bsStateOf(p);
   const sid = strOf(slotId);
   if (!bsSlotRow(sid)) return { ok: false, reason: 'unknown-slot' };
+  // 重置材料 = 当前宝石行 resetItem + resetItem2（两列同形 'id,count'；空列不产生）
+  const gem = strOf(st.slots?.[sid]?.gem);
+  const row = gem ? bsGemRow(gem) : null;
+  const costs: Array<{ tempId: string; count: number }> = [];
+  for (const key of ['resetItem', 'resetItem2']) {
+    const pair = listOf(row?.[key]);
+    if (pair.length >= 2 && intOf(pair[1]) > 0) costs.push({ tempId: strOf(pair[0]), count: intOf(pair[1]) });
+  }
+  if (costs.length) {
+    if (!cntOf) return { ok: false, reason: 'reset-nocurrency', costs };
+    for (const c of costs) {
+      if (bsRemoveBalanceOf(p, c.tempId, cntOf) < c.count) return { ok: false, reason: 'reset-nocurrency', costs };
+    }
+  }
   // 只清宝石与洗练结果，保留玩家花过钱的激活态（否则卸下一次就得重新开槽）。
   const keep = intOf(st.slots?.[sid]?.unlock);
   st.slots![sid] = keep > 0 ? { unlock: keep } : {};
-  return { ok: true };
+  return { ok: true, costs };
 }
 
 const BW_EXP = () => readTable('BaoShiBWXiLianLvData');

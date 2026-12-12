@@ -47,7 +47,7 @@ import {
 } from '../shared/equip/baoshi.ts';
 import { cardInfoOf, getCard, getCardByEquipId, lvCostOf, starCostOf } from './cards.ts';
 import { ATT } from '../../core/attrs.ts';
-import { isEquipId } from '../shared/equip/equips.ts';
+import { getEquip, isEquipId } from '../shared/equip/equips.ts';
 import {
   fwActivate,
   fwBreak,
@@ -392,7 +392,10 @@ function refreshStateTasks(ctx: Ctx, why: string): void {
 }
 
 const handlers: Record<number, Handler> = {
-  // 268 帮派仓库存取 MoveEquipReq{Id:装备uuid, type:0 存入 / 1 取出}
+  // 268 帮派仓库存取 MoveEquipReq{Id:装备uuid, type:0 取出(QU) / 1 存入(CUN)}
+  // Batch27E BG-011：存/取按 EquipsData.guildPrice1/guildPrice2 结帮贡（客户端 EquipTipsBodyView/
+  //   GuildEquipDlg needGuildBi 显示价 + 确认弹窗 currency:1；GuildItemType{QU:0,CUN:1}；存入 +价、取出 -价，
+  //   帮贡键 20001=gongXian（grant 11002 contrib 同键，guild skill 262 同口径推帧）。
   268: (d, ctx, uuid) => {
     const p = ctx.player;
     const g = p?.guild;
@@ -400,21 +403,40 @@ const handlers: Record<number, Handler> = {
     g.store ??= [];
     const id = String(d?.Id ?? '');
     const type = Number(d?.type ?? 0);
-    if (type === 0) {
+    const me = g.members?.find((m) => m.id === p.id);
+    const priceOf = (tempId: string, isIn: boolean) => {
+      const def = getEquip(tempId);
+      const v = isIn ? def?.guildPrice1 : def?.guildPrice2;
+      return Number.isFinite(v) && v > 0 ? Math.trunc(v) : 0;
+    };
+    const settle = (delta: number) => {
+      if (!me || delta === 0) return;
+      me.gongXian = Math.max(0, Math.trunc(Number(me.gongXian ?? 0)) + delta);
+      pushAttrs(ctx, p.id, [{ key: 20001, value: String(me.gongXian) }], 0);
+    };
+    if (type === 1) {
       const it = p.items.find((x) => x.uuid === id);
       if (!it) return ctx.send(20, { errorNum: -1, param: ['背包里没有这件装备'] }, 0, uuid);
+      const price = priceOf(String(it.tempId ?? ''), true);
       p.items = p.items.filter((x) => x.uuid !== id);
       g.store.push({ ...it, bag: 8, slot: g.store.length });
+      settle(price);
       world.save();
       ctx.send(268, { Id: id, type }, 0, uuid);
       ctx.send(10, { addList: [], delList: [{ uuid: id, currIndexX: 0, currIndexY: it.slot ?? 0 }], uptList: [], operate: 1 }, 0, 0);
-      ctx.log(`GUILD STORE IN ${it.tempId} n=${g.store.length}`);
-    } else {
+      ctx.log(`GUILD STORE IN ${it.tempId} n=${g.store.length} price=${price} gongXian=${String(me?.gongXian ?? '-')}`);
+    } else if (type === 0) {
       const it = g.store.find((x) => x.uuid === id);
       if (!it) return ctx.send(20, { errorNum: -1, param: ['仓库里没有这件装备'] }, 0, uuid);
+      const price = priceOf(String(it.tempId ?? ''), false);
+      if (price > 0 && Math.trunc(Number(me?.gongXian ?? 0)) < price) {
+        ctx.log(`GUILD STORE OUT DENY ${it.tempId} need=${price} have=${String(me?.gongXian ?? 0)}`);
+        return ctx.send(20, { errorNum: -1, param: ['帮派贡献不足'] }, 0, uuid);
+      }
       g.store = g.store.filter((x) => x.uuid !== id);
       const slot = firstFreeSlot(p.items, 0);
       p.items.push({ ...it, bag: 0, slot });
+      settle(-price);
       world.save();
       ctx.send(268, { Id: id, type }, 0, uuid);
       ctx.send(10, {
@@ -423,7 +445,10 @@ const handlers: Record<number, Handler> = {
       }, 0, 0);
       // r377 Batch 19K：公会仓单件取出后补推藏品状态（84 在 90 之前，对齐官服 seq 3494/3495）。
       pushCardItemCount(ctx, p, it.tempId);
-      ctx.log(`GUILD STORE OUT ${it.tempId} n=${g.store.length}`);
+      ctx.log(`GUILD STORE OUT ${it.tempId} n=${g.store.length} price=${price} gongXian=${String(me?.gongXian ?? '-')}`);
+    } else {
+      ctx.log(`GUILD STORE BADTYPE type=${String(d?.type ?? '-')}`);
+      return ctx.send(20, { errorNum: -1, param: ['参数错误'] }, 0, uuid);
     }
     ctx.send(270, { weidu: 0, items: g.store.map((x, i) => ({ tempId: x.tempId, uuid: x.uuid, count: x.count, currIndexX: 0, currIndexY: i })) }, 0, 0);
   },
@@ -655,12 +680,16 @@ const handlers: Record<number, Handler> = {
   1967: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1967, -1, uuid);
-    const r = bsRemove(p, d?.str);
+    // Batch27E BG-011：重置按 BaoShiData.resetItem/resetItem2 扣材料（客户端 ChaCaoItem.chongZhiClick
+    // 确认弹窗 getBaoShiResetStr 明示两列后才发 1967，唯一发送方），扣费走 bsSpend 原子校验。
+    const snap = bsSnap(p);
+    const r = bsRemove(p, d?.str, (id) => countItem(p, id));
     if (!r.ok) { ctx.log('BAOSHI 1967 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1967, -1, uuid); }
+    if (!bsSpend(ctx, p, r.costs ?? [])) { bsRestore(p, snap); return ackCode(ctx, 1967, -1, uuid); }
     world.save();
     ctx.ack(1967, uuid);
     ctx.push(1966, bsPanel(p), 0, 0);
-    ctx.log('BAOSHI 1967 remove slot=' + String(d?.str ?? '-'));
+    ctx.log('BAOSHI 1967 reset slot=' + String(d?.str ?? '-') + ' cost=' + JSON.stringify(r.costs ?? []));
   },
   1968: (d, ctx, uuid) => {
     const p = ctx.player;
@@ -675,6 +704,11 @@ const handlers: Record<number, Handler> = {
   1970: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1970, -1, uuid);
+    // Batch27E BG-009：intValue2 为跳过动画参数（BaoShiChaCaoXiLianDlg.onXiLianClick 发
+    // isSkip?1:2，onSkipBtn 只切界面显示），合法域 {1,2}；非域拒绝。数值结果与该参数无关，
+    // luckyItem(创世棱柱) 客户端只显示库存绿/红、无扣除证据，本批不猜扣。
+    const skip = Number(d?.intValue2 ?? 2);
+    if (skip !== 1 && skip !== 2) { ctx.log('BAOSHI 1970 reject skip=' + String(d?.intValue2 ?? '-') + ' (want 1/2)'); return ackCode(ctx, 1970, -1, uuid); }
     const snap = bsSnap(p);
     const r = bsPartRoll(p, d?.strValue);
     if (!r.ok) { ctx.log('BAOSHI 1970 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1970, -1, uuid); }

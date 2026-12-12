@@ -160,21 +160,23 @@ if (UNIT) {
   ck('无目标本体的突破失败', M.fwBreak(pNoBreak, 'IFW010101011', cNoBreak).ok === false);
 
   // 10) 982 抽奖
-  const pD = mk('u11', [['I0120014', 100]]);
+  // Batch27E BG-010：道具抽(kind=1) 恒扣符文券 I0020009（rewardCost 列 + 客户端 FuWenJuan），
+  // 不再先吃免费次数、也不扣兑换石 I0120014。夹具同备券与石各 100，断言只扣券、免费次数不被吃。
+  const pD = mk('u11', [['I0020009', 100], ['I0120014', 100]]);
   const cD = cntOf(pD);
   const d1 = M.fwDraw(pD, '1', false, 1, cD);
-  ck('首次抽奖吃免费次数（不扣卷）', d1.ok === true && d1.scroll === null && pD.fuwen.free === 0);
+  ck('道具抽扣符文券不吃免费次数（free 仍 1）', d1.ok === true && d1.scroll && d1.scroll.id === 'I0020009' && d1.scroll.n === 1 && pD.fuwen.free === 1);
   ck('单抽 itemList 长度 1、gained 1', d1.body.itemList.length === 1 && d1.gained.length === 1);
   ck('抽到的 fuwenId 以 IFW 开头', /^IFW/.test(String(d1.body.itemList[0].fuwenId)));
   ck('抽奖后 total/today 各 +1', d1.body.totalCount === 1 && d1.body.todayCount === 1);
   const d2 = M.fwDraw(pD, '1', false, 1, cD);
-  ck('免费用完后单抽扣 1 张卷', d2.ok === true && d2.scroll && d2.scroll.id === 'I0120014' && d2.scroll.n === 1);
+  ck('道具单抽再扣 1 张符文券', d2.ok === true && d2.scroll && d2.scroll.id === 'I0020009' && d2.scroll.n === 1);
   const pNoScroll = mk('u12');
   M.fwStateOf(pNoScroll).free = 0;
   ck('没有免费次数也没有卷 -> 抽奖失败', M.fwDraw(pNoScroll, '1', false, 1, cntOf(pNoScroll)).ok === false);
   const d3 = M.fwDraw(pD, '1', true, 1, cD);
   ck('十连 itemList 长度 10', d3.ok === true && d3.body.itemList.length === 10);
-  ck('十连扣 10 张卷', d3.scroll && d3.scroll.n === 10);
+  ck('十连扣 10 张符文券', d3.scroll && d3.scroll.id === 'I0020009' && d3.scroll.n === 10);
   ck('十连后 total 累计到 12', d3.body.totalCount === 12);
   const d4 = M.fwDraw(pD, '1', false, 2, cD);
   ck('广告抽奖扣 adCount', d4.ok === true && d4.body.adCount === 1);
@@ -190,7 +192,7 @@ if (UNIT) {
   const pGoldPoor = mk('u15', []);
   pGoldPoor.gold = 10;
   ck('金币不足时绑金抽奖失败', M.fwDraw(pGoldPoor, '1', false, 3, cntOf(pGoldPoor)).ok === false);
-  const d6 = M.fwDraw(mk('u16', [['I0120014', 100]]), '2', true, 1, (id) => (id === 'I0120014' ? 100 : 0));
+  const d6 = M.fwDraw(mk('u16', [['I0020009', 100]]), '2', true, 1, (id) => (id === 'I0020009' ? 100 : 0));
   ck('职业池(2) 十连也能抽出 10 个', d6.ok === true && d6.body.itemList.length === 10);
   ck('抽奖回包 prizeId = 请求的奖池', d6.body.prizeId === '2');
 

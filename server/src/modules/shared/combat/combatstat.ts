@@ -27,7 +27,7 @@ import { strenAllBonus } from '../equip/strengthen.ts';
 import { fameAttrOf, fameActive, talentBonusOf } from '../../../core/bonus.ts';
 import { guildLongBuffBonus } from '../../guild/guildlong.ts';
 import { guildUltBuffBonus } from '../../guild/guildult.ts';
-import { equipSetBonusOf, gongmingBonusOf } from '../equip/suitgongming.ts';
+import { equipSetBonusOf, equipUseBagsOf, gongmingBonusOf } from '../equip/suitgongming.ts';
 import { bsCitaoBonusOf } from '../equip/baoshi.ts';
 import type { BuffStatBonus } from '../../../core/skillbuff.ts';
 import type { PlayerRecord } from '../../../core/store.ts';
@@ -294,6 +294,60 @@ export function combatAttrsOf(p: PlayerRecord): Array<{ key: number; value: stri
   ];
 }
 
+/** Batch27E BG-011：升星秩序/混乱汇总（已穿当前页实时重算，无存档结构变更）。
+ *  客户端 MagicManager.showStartUpAttr：对 EquipsData.starUpgradeAttr 命名的属性，
+ *  按实例 star(it1)/starProgress(it2) 在 EquipsStarUpData 查 starUpgrade_type<equipMainType>
+ *  取值展示（星0进度0 返回空串=0）。服务端 71 已落 star/starProgress，故按同一查表进面板：
+ *  zhiXuVal→508、hunLuanVal→507（NetAttConst 键映射；AttrDlg 对两键 /1e4 再 ×100 显示%）。
+ *  只展示进面板，不进任何伤害公式（与套装 zhiXu/hunLuan 登记口径一致，不碰 Boss 伤害）。 */
+interface StarBonus { zhiXuVal: number; hunLuanVal: number }
+let starRowsCache: Array<{ star: number; progress: number; byType: Map<number, number> }> | null = null;
+function starRows(): Array<{ star: number; progress: number; byType: Map<number, number> }> {
+  if (starRowsCache) return starRowsCache;
+  const rows: Array<{ star: number; progress: number; byType: Map<number, number> }> = [];
+  try {
+    const lines = readFileSync(new URL('../../../../data/config/EquipsStarUpData.txt', import.meta.url), 'utf8')
+      .replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim() !== '');
+    const head = lines[0].split(SEP).map((h) => h.trim());
+    const idx = new Map(head.map((h, i) => [h, i] as const));
+    const col = (c: string[], name: string) => (idx.has(name) ? (c[idx.get(name)!] ?? '') : '');
+    for (const line of lines.slice(2)) {
+      const c = line.split(SEP);
+      const byType = new Map<number, number>();
+      for (let t = 1; t <= 28; t++) {
+        const v = Number(col(c, 'starUpgrade_type' + t));
+        if (Number.isFinite(v)) byType.set(t, v);
+      }
+      rows.push({ star: Number(col(c, 'star')) || 0, progress: Number(col(c, 'starProgress')) || 0, byType });
+    }
+  } catch { /* 缺表（CI 干净树）⇒ 空表，零加成 */ }
+  starRowsCache = rows;
+  return rows;
+}
+
+export function starBonusOf(p: PlayerRecord | null | undefined): StarBonus {
+  const out: StarBonus = { zhiXuVal: 0, hunLuanVal: 0 };
+  if (!p) return out;
+  const bags = equipUseBagsOf(p);
+  const rows = starRows();
+  if (!rows.length) return out;
+  for (const it of p.items ?? []) {
+    if (!bags.has(Number(it.bag))) continue;
+    const def = lookupEquip(String(it.tempId ?? ''));
+    if (!def) continue;
+    const attr = String(def.starUpgradeAttr ?? '').trim();
+    if (attr !== 'zhiXuVal' && attr !== 'hunLuanVal') continue;
+    const star = Number((it as { star?: number }).star ?? 0) || 0;
+    const prog = Number((it as { starProgress?: number }).starProgress ?? 0) || 0;
+    if (star === 0 && prog === 0) continue;
+    const row = rows.find((r) => r.star === star && r.progress === prog);
+    const v = row?.byType.get(def.equipMainType) ?? 0;
+    if (!Number.isFinite(v) || v === 0) continue;
+    if (attr === 'zhiXuVal') out.zhiXuVal += v; else out.hunLuanVal += v;
+  }
+  return out;
+}
+
 /** 官服全量战斗属性快照（S2C_11 34 键，登录/Buff 变化/拾取时同步，对齐 20261124-s1）。 */
 export function fullCombatAttrsOf(
   p: PlayerRecord,
@@ -372,8 +426,10 @@ export function fullCombatAttrsOf(
     { key: 32, value: '30.0' },
     { key: 33, value: '0.0' },
     { key: 50, value: '0' },
-    { key: 507, value: '0' },
-    { key: 508, value: '0' },
+    // Batch27E BG-011：升星秩序/混乱进面板键 507(hunLuanVal)/508(zhiXuVal)，
+    // 数值 = 已穿当前页各件按 equipMainType 查 EquipsStarUpData.star.★（见 starBonusOf）。
+    { key: 507, value: String(starBonusOf(p).hunLuanVal) },
+    { key: 508, value: String(starBonusOf(p).zhiXuVal) },
     { key: 3016, value: String(equipLv) },
     { key: 3017, value: String(equipLv) },
     { key: 3023, value: '0' },

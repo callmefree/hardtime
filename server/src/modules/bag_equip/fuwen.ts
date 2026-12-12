@@ -30,7 +30,9 @@
  *  - 升阶材料 = FuWenData.costItem[0] × FuWenRankUpData[id+jieji].costCount[0]，且 id+(jieji+1) 行必须存在、fuWenRank>0。
  *  - 抽奖两级加权：先按 FuWenChouQuData.assembly（FuWenAwardData.jiangChiType 列表）配 proportion 权重选池，
  *    再按该 jiangChiType 下 FuWenAwardData.weight 选具体符文。
- *  - 免费次数（freeCount）/广告次数（adCount）每日重置；道具抽奖吃 FuWenConstData.exchangeItem（I0120014）卷，
+ *  - 免费次数（freeCount）/广告次数（adCount）每日重置；道具抽奖吃符文券 I0020009
+ *    （Batch27E BG-010：客户端 ItemConst FuWenJuan=I0020009 + FuwenCallDlg 卷显示/消耗，
+ *    FuWenChouQuData.rewardCost 各行同记 I0020009；FuWenConstData.exchangeItem=I0120014 是兑换石非抽奖卷），
  *    单抽 singleCall、十连 tenCalls；绑金抽奖单抽 singleGoldCall、十连 tenGoldCalls。
  *
  * 故意偏差（单机双开人数/材料有限，官方是满级后才引导升阶与突破）：
@@ -367,7 +369,9 @@ export function fwDraw(p: PlayerRecord, prizeId: string, ten: boolean, kind: num
   const s = fwStateOf(p);
   const pools = fwPoolRows();
   const pool = pools.find((r) => r.id === prizeId) ?? pools[0] ?? { id: '1', assembly: '', proportion: '' };
-  const scrollId = fwConst('exchangeItem', 'I0120014');
+  // Batch27E BG-010：抽奖券固定符文券 I0020009（FuWenChouQuData.rewardCost + 客户端 FuWenJuan），
+  // 不再读 exchangeItem（那是符文兑换石 I0120014，ItemData desc「可用于符文兑换商店」）。
+  const scrollId = 'I0020009';
   const scrollN = ten ? fwConstInt('tenCalls', 10) : fwConstInt('singleCall', 1);
   const goldN = ten ? fwConstInt('tenGoldCalls', 1600) : fwConstInt('singleGoldCall', 160);
   let scroll: FwCost | null = null;
@@ -389,10 +393,12 @@ export function fwDraw(p: PlayerRecord, prizeId: string, ten: boolean, kind: num
       s.free = (s.free ?? 0) - 1;
       ok = true;
     }
-  } else if ((s.free ?? 0) > 0 && !ten) {
+  } else if ((s.free ?? 0) > 0 && !ten && kind !== 1) {
+    // Batch27E BG-010：道具抽(kind=1) 必须扣券，不得先吃免费次数（客户端 button_call 发
+    // intValue2=1 专走券、button_gold/button_video 分路，界面三路互斥）。
     s.free = (s.free ?? 0) - 1;
     ok = true;
-  } else if (cnt(scrollId) >= scrollN) {
+  } else if (cnt(scrollId) >= scrollN){
     scroll = { id: scrollId, n: scrollN };
     ok = true;
   }

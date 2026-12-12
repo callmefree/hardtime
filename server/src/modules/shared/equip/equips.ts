@@ -44,6 +44,11 @@ export interface EquipDef {
   maxUpgradeJieji: number;
   maxRefineJieji: number;
   maxTzUpgrade: number;
+  /** EquipsData.guildPrice1/guildPrice2（帮派仓库存/取价，Batch27E BG-011；全表两列相等） */
+  guildPrice1: number;
+  guildPrice2: number;
+  /** EquipsData.starUpgradeAttr（升星展示属性名，如 hunLuanVal/zhiXuVal；空串=无升星属性） */
+  starUpgradeAttr: string;
   /** EquipsData.verNum：0 = 默认线（升级表 1..99 行、精气石 I0030030）；
    *  非 0 = 另一条版本线（客户端 `EquipUpgradeDlg.showUpgradeCost` 用「阶 + 99」查行、精气石走 ConstantData.spiritItemV1）。 */
   verNum: number;
@@ -117,6 +122,9 @@ function load(): void {
       maxUpgradeJieji: num('maxUpgradeJieji'),
       maxRefineJieji: num('maxRefineJieji'),
       maxTzUpgrade: num('maxTzUpgrade'),
+      guildPrice1: num('guildPrice1'),
+      guildPrice2: num('guildPrice2'),
+      starUpgradeAttr: cols[idx.get('starUpgradeAttr')!] ?? '',
       verNum: num('verNum'),
       mainAttr: pairsOf(cols, idx, 'mainAttr', 4),
       specificAttr: pairsOf(cols, idx, 'specific', 2),

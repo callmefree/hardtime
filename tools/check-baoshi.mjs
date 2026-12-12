@@ -83,9 +83,12 @@ const p3 = mkPlayer();
 B.bsActivate(p3, ['2']);
 B.bsInlay(p3, '2', '2010', 'inlay');
 ck('1963 满级被拒', B.bsInlay(p3, '2', '2010', 'upgrade').reason === 'max-level');
-ck('1967 卸下清槽', B.bsRemove(p3, '2').ok && B.bsPanel(p3).baoShiChaCaoInfo[1].baoshi.id === '');
+// Batch27E BG-011：1967 重置须带余额口径（cntOf）才清槽；2010 行 resetItem2=10004,300，
+// mkPlayer gold=1000000 走绑钻通道足料。无 cntOf 的旧两参调用按「无料」拒绝（防绕过扣费）。
+ck('1967 无余额口径被拒（不绕过重置扣费）', !B.bsRemove(p3, '2').ok && B.bsPanel(p3).baoShiChaCaoInfo[1].baoshi.id === '2010');
+ck('1967 卸下清槽（足料）', B.bsRemove(p3, '2', (id) => (p3.items ?? []).filter((x) => String(x.tempId) === String(id)).reduce((n, x) => n + (Number(x.count) || 0), 0)).ok && B.bsPanel(p3).baoShiChaCaoInfo[1].baoshi.id === '');
 ck('1967 卸下保留激活态 unLock=1', B.bsPanel(p3).baoShiChaCaoInfo[1].unLock === 1);
-ck('1967 未知槽被拒', B.bsRemove(p3, '99').reason === 'unknown-slot');
+ck('1967 未知槽被拒', B.bsRemove(p3, '99', () => 0).reason === 'unknown-slot');
 
 // ---------- 5. 1965/1968 宝石洗练 ----------
 const p4 = mkPlayer();

@@ -9,10 +9,13 @@
 //   parseFloat(attrNum).toFixed(4) 再交给 getMagicAttrTxt(attrName, value, ..., {split:true})。
 //   因此 attrNum 必须是「数值字符串」，百分比/绝对值由 getMagicAttrTxt 按 attrName 的后缀判定。
 //
-// 数据源：玩家已拥有的符文（p.fuwen.runes，level>=1）按 FuWenData.mainMagic 的键归并，
-// 数值取 FuWenUpgradeData.mainMagicVal 对应等级的一列（两列数组顺序一一对应）。
+// 数据源：玩家已启用的符文（p.fuwen.runes，qi==1）按 FuWenData.mainMagic 的键归并，
+// 数值取 FuWenUpgradeData.mainMagicVal 对应等级的一列（两列数组顺序一一对应），
+// 再叠加当前升阶行 FuWenRankUpData[id+jieji] 的 mainMagicPars（Batch27E BG-010：
+// 客户端 FuwenItemInfoDlg.onShowCurJieAdd / SkillInfoDlgUI 读该行 mainMagic[0]/mainMagicPars[0]
+// 展示「X 阶」附加，且 SkillManager.getFuwenAttrChangeValue 只累加 qiYong==1 的启用符文）。
 //
-// 诚实边界：升阶(jieji)与品质加成的系数没有官方公式，这里只叠等级列，不乘任何系数；
+// 诚实边界：升阶行 pars 直接相加（同 key 与等级列同键合并），不乘任何系数；未启用符文不进统计；
 // repeated attrs 恒给 >=1 行——protobufjs defaults:false 下空 repeated 会被编码成 undefined，
 // 客户端 e.attrs.length 会直接 TypeError。
 import { readFileSync } from 'node:fs';
@@ -49,6 +52,7 @@ function readTable(name: string): Row[] {
 
 const fwRows = () => readTable('FuWenData');
 const fwUpRows = () => readTable('FuWenUpgradeData');
+const fwRankRows = () => readTable('FuWenRankUpData');
 
 function parts(s: string): string[] {
   return (s ?? '')
@@ -57,8 +61,8 @@ function parts(s: string): string[] {
     .filter((x) => x.length > 0);
 }
 
-/** 单件符文在某等级下的加成：[{key, value}] */
-export function attrStatOfRune(fuwenId: string, lv: number): Array<{ key: string; value: number }> {
+/** 单件符文在某等级/升阶下的加成：[{key, value}]（等级列 + 当前 jieji 行 pars 同键合并） */
+export function attrStatOfRune(fuwenId: string, lv: number, jieji = 0): Array<{ key: string; value: number }> {
   if (!Number.isFinite(lv) || lv < 1) return [];
   const row = fwRows().find((r) => r.id === fuwenId);
   if (!row) return [];
@@ -66,22 +70,32 @@ export function attrStatOfRune(fuwenId: string, lv: number): Array<{ key: string
   if (keys.length === 0) return [];
   const up = fwUpRows().find((r) => Number(r.lv) === lv);
   const vals = parts(up?.mainMagicVal ?? '');
-  const out: Array<{ key: string; value: number }> = [];
+  const byKey = new Map<string, number>();
   for (let i = 0; i < keys.length; i++) {
     const v = Number(vals[i] ?? 0);
     if (!Number.isFinite(v) || v === 0) continue;
-    out.push({ key: keys[i], value: v });
+    byKey.set(keys[i], (byKey.get(keys[i]) ?? 0) + v);
   }
-  return out;
+  // Batch27E BG-010：升阶附加 = FuWenRankUpData[id+jieji].mainMagicPars（主词条首键，
+  // 客户端 onShowCurJieAdd 只读 [0]；jieji=0 行 pars=0 天然不加）。多键行只取首键与展示口径一致。
+  const jj = Number.isFinite(jieji) && jieji > 0 ? Math.trunc(jieji) : 0;
+  if (jj > 0) {
+    const rank = fwRankRows().find((r) => r.index === fuwenId + String(jj));
+    const rKey = parts(rank?.mainMagic ?? '')[0];
+    const rVal = Number(parts(rank?.mainMagicPars ?? '')[0] ?? 0);
+    if (rKey && Number.isFinite(rVal) && rVal !== 0) byKey.set(rKey, (byKey.get(rKey) ?? 0) + rVal);
+  }
+  return [...byKey.entries()].map(([key, value]) => ({ key, value }));
 }
 
-/** AttrStatisticsResp：归并全部已拥有符文的等级加成 */
+/** AttrStatisticsResp：归并全部已启用符文的等级+升阶加成（未启用不计，与客户端 getFuwenAttrChangeValue 同口径） */
 export function attrStatPayload(p: PlayerRecord): { attrs: Array<{ attrName: string; attrNum: string }>; verNum: number } {
-  const runes = (p.fuwen?.runes ?? {}) as Record<string, { lv?: number } | undefined>;
+  const runes = (p.fuwen?.runes ?? {}) as Record<string, { lv?: number; jieji?: number; qi?: number } | undefined>;
   const sum = new Map<string, number>();
   for (const id of Object.keys(runes)) {
+    if (!runes[id]?.qi) continue;
     const lv = Number(runes[id]?.lv ?? 0);
-    for (const a of attrStatOfRune(id, lv)) {
+    for (const a of attrStatOfRune(id, lv, Number(runes[id]?.jieji ?? 0))) {
       sum.set(a.key, (sum.get(a.key) ?? 0) + a.value);
     }
   }
