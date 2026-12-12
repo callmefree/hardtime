@@ -812,8 +812,19 @@ const handlers: Record<number, Handler> = {
     const rec = p.items.find((it) => it.uuid === uuidStr)
       ?? p.items.find((it) => (it.bag ?? 0) === x && (it.slot ?? 0) === y);
     if (!rec) return ctx.send(20, { errorNum: -1, param: ['物品不存在'] }, 0, uuid);
-    const count = Math.min(Math.max(1, Number(d?.count ?? 1)), rec.count);
-    const price = Math.max(1, Number(d?.ykPrice ?? 1));
+    // BG-001 同类 (batch27b)：count/ykPrice 直进挂牌存档，旧口径 Math.max(1,Number(...)) 非数字时得 NaN
+    // 并经 rec.count-=NaN 落盘 null，与 C2S_6 同形。必须有限正整数才接受，非法拒绝且不扣不建挂牌。
+    const countRaw = Number(d?.count ?? 1);
+    const priceRaw = Number(d?.ykPrice ?? 1);
+    if (!Number.isInteger(countRaw) || countRaw <= 0 || !Number.isInteger(priceRaw) || priceRaw <= 0) {
+      ctx.log(`AUCTION SHELF REJECT bad count=${String(d?.count)} price=${String(d?.ykPrice)}`);
+      return ctx.send(20, { errorNum: -1, param: ['参数非法'] }, 0, uuid);
+    }
+    const count = Math.min(countRaw, rec.count);
+    if (!Number.isInteger(count) || count <= 0) {
+      return ctx.send(20, { errorNum: -1, param: ['物品不存在'] }, 0, uuid);
+    }
+    const price = priceRaw;
     const listing: Listing = {
       id: `au-${p.id}-${Date.now().toString(36)}`,
       sellerId: p.id,

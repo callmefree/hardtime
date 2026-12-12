@@ -837,6 +837,12 @@ const handlers: Record<number, Handler> = {
     const it = p.items.find((x) => x.uuid === uuid);
     if (!it) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     const info = isEquipId(it.tempId) ? getEquip(it.tempId) : null;
+    // BG-002 (batch27b)：穿戴前校验是装备（配表有行且有 place）。旧口径 info=null（材料/道具/
+    // 未配表 tempId）时 ty 回落 0 仍无条件写 bag=2/3，已穿页被非装备占用一格。非装备拒绝且不写。
+    if (!info || !info.place?.length) {
+      ctx.log(`EQUIP PUTON REJECT non-equip ${it.tempId} uuid=${uuid}`);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    }
     const cx = Number(d?.currIndexX ?? it.bag ?? 0);
     const cy = Number(d?.currIndexY ?? 0);
     // r397 Batch 21A（P0）：目标**页**只由服务端按「当前装备页」决定，目标**格**取配表 place[0]。

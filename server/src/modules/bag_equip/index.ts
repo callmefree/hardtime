@@ -1512,7 +1512,15 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) return;
     const tid = String(d?.tid ?? '');
-    const want = Math.max(1, Number(d?.count ?? 1));
+    // BG-001 (batch27b)：count 必须有限正整数才接受。旧口径 Math.max(1,Number(count)) 在
+    // count 非数字串时得 NaN、Math.max(1,NaN)=NaN，it.count-=NaN 后 NaN 落盘为 null 污染存档。
+    // 客户端 sendUseItem 恒发数字（正常路径），畸形/改包请求直接拒绝且不扣不写。
+    const wantRaw = Number(d?.count ?? 1);
+    if (!Number.isInteger(wantRaw) || wantRaw <= 0) {
+      ctx.log(`ITEM USE REJECT bad count=${String(d?.count)} tid=${tid}`);
+      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
+    }
+    const want = wantRaw;
     // d.uuid 是**道具实例** uuid（背包里那件物品），与帧 uuid（回调配对用）不是同一个字段。
     const uuid = String(d?.uuid ?? '');
     const it = p.items.find((x) => (uuid ? x.uuid === uuid : x.tempId === tid));
