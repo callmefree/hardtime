@@ -121,6 +121,7 @@ import {
   bcParse,
   gouAddLevelExp,
   gouExpPayload,
+  gouExpRate,
   gouParseUpgrade,
   gouPayload,
   gouSkillPayload,
@@ -139,7 +140,7 @@ import {
   dxActivitiesPayload,
   wxActivitiesPayload,
 } from './platformactivities.ts';
-import { applyExp, attrsOf, setLevelUpHook } from '../../core/progress.ts';
+import { applyExp, attrsOf, setExpRateOfHook, setLevelUpHook } from '../../core/progress.ts';
 import { strenBonus } from '../shared/equip/strengthen.ts';
 import { combatAttrsOf } from '../shared/combat/combatstat.ts';
 import type { PlayerRecord } from '../../core/store.ts';
@@ -153,6 +154,7 @@ import {
   daTingRolePayload,
 } from './qqhall.ts';
 import {
+  hgCJBuy,
   hgCJDrawPayload,
   hgCJExchangeWindow,
   hgCJRewardItemsPayload,
@@ -465,17 +467,22 @@ const handlers: Record<number, Handler> = {
     if (r.feedSpent) pushAttrs(ctx, p.id, [{ key: Number(r.feedSpent.id), value: String(r.feedSpent.after) }], 0);
     world.save();
     ctx.ack(669, uuid);
-    ctx.send(668, lzXhFishCount(), 0, 0);
+    ctx.send(668, lzXhFishCount(p), 0, 0);
     ctx.log(`ACT FISH START fish=${r.fishId || '-'} random=${r.random ? 1 : 0} quick=${r.quick ? 1 : 0} casts=${p.actPlay?.fish?.casts ?? 0}`);
   },
   670: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ctx.ack(670, uuid);
     const r = fishFinish(p, d?.strValue, d?.strValue2);
+    // AC-010：真收获入包已在 fishFinish 落 p.items；这里补 S2C_10 入包增量帧，客户端只判 code。
+    if (r.grants.length > 0) {
+      const got = p.items.filter((it) => r.grants.some((g) => g.tempId === it.tempId));
+      ctx.send(10, { addList: got.map((it) => ({ uuid: it.uuid, tempId: it.tempId, count: it.count, currIndexX: Number(it.bag ?? 0), currIndexY: Number(it.slot ?? 0) })), delList: [], uptList: [], operate: 1 }, 0, 0);
+    }
     world.save();
     ctx.ack(670, uuid);
-    ctx.send(668, lzXhFishCount(), 0, 0);
-    ctx.log(`ACT FISH DONE fish=${r.fishId || '-'} random=${r.random ? 1 : 0}`);
+    ctx.send(668, lzXhFishCount(p), 0, 0);
+    ctx.log(`ACT FISH DONE fish=${r.fishId || '-'} random=${r.random ? 1 : 0} inBag=${r.inBag ? 1 : 0} grants=${r.grants.map((g) => g.tempId + 'x' + g.count).join(',') || '-'} catches=${r.catches}`);
   },
   496: (d, ctx, uuid) => {
     const p = ctx.player;
@@ -845,8 +852,26 @@ const handlers: Record<number, Handler> = {
     ctx.log('HG 1338 claim ' + p.name + ' id=' + String(d?.str ?? '') + ' grants=' + JSON.stringify(r.grants));
   },
   1339: (d, ctx, uuid) => {
-    ctx.send(1339, hgCJDrawPayload(d?.it), 0, uuid);
-    ctx.push(44, hgCJRewardItemsPayload(), 0, 0);
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1339, -1, uuid);
+    // AC-008：it=2 预览（客户端 huigui_btn_02 只弹 S2C_44 已有 reward.items）：不扣费不发奖、不写台账。
+    if (Number(d?.it ?? 0) === 2) {
+      ctx.send(1339, { id: '', strs: (hgCJDrawPayload(0)).strs }, 0, uuid);
+      ctx.push(44, hgCJRewardItemsPayload(), 0, 0);
+      return;
+    }
+    const r = hgCJBuy(p, d?.it);
+    if (!r.ok) {
+      ctx.log('HG 1339 reject ' + p.name + ' it=' + String(d?.it ?? '-') + ' reason=' + (r.reason ?? '?') + ' gold=' + String(p.gold ?? 0));
+      return ackCode(ctx, 1339, -1, uuid);
+    }
+    // 真扣真发：绑钻已在 hgCJBuy 内扣（10004）；奖励走 grantSignItems 真入包/钱包（与 2159 同口径）。
+    if (r.items.length > 0) grantSignItems(ctx, p, { items: r.items });
+    world.save();
+    if (r.cost) pushGoldAll(ctx, p, 0);
+    ctx.send(1339, { id: '', strs: r.strs }, 0, uuid);
+    ctx.push(44, hgCJRewardItemsPayload(r.items), 0, 0);
+    ctx.log('HG 1339 ok ' + p.name + ' it=' + String(d?.it ?? '-') + ' n=' + r.strs.length + ' cost=' + (r.cost ? r.cost.tempId + 'x' + r.cost.count : '-') + ' gold=' + String(p.gold ?? 0) + ' items=' + r.items.map((x) => x[0] + 'x' + x[1]).join(','));
   },
   // 1341 兑换购买：req IntStrMsg{intValue=份数, strValue=行 id}，无 resp 类型（只能 ack）。
   // 客户端 code==0 才重发 1340 + 关面板 ⇒ 必须先真扣真发再回 0。
@@ -869,7 +894,7 @@ const handlers: Record<number, Handler> = {
       ' remain=' + r.remain + ' bag=' + String(r.bag ?? 0) + ' got=' + (got.join(',') || '-'));
     ackCode(ctx, 1341, 0, uuid);
   },
-  1343: (_d, ctx, uuid) => ctx.send(1343, hgDrawPayload(), 0, uuid),
+  1343: (_d, ctx, uuid) => ctx.send(1343, hgDrawPayload(ctx.player), 0, uuid),
   1345: (_d, ctx, uuid) => ctx.send(1345, hgCJExchangeWindow(), 0, uuid),
   1346: (_d, ctx, uuid) => ctx.send(1346, hgSeverListPayload(), 0, uuid),
   1347: (_d, ctx, uuid) => ctx.ack(1347, uuid),
@@ -2270,6 +2295,8 @@ export function registerActivity(deps: ActivityDeps): void {
   // 官服 S2C_49.gouHuoInfo 的 gouHuoExp 恒为 ConstantData.fireExp(5) 的整数倍（70/240/260），
   // 而客户端 BonfireManager.updateBonFireData 对 S2C_573 的 it1 是**覆盖赋值**，所以必须发绝对值。
   // 挂在这里而不是 core/progress.ts：依赖方向只允许 modules -> core。
+  // AC-011：篝火经验倍率钩子（10000 exp 技能）。
+  setExpRateOfHook((hp) => gouExpRate(hp as never, 0));
   setLevelUpHook((hookCtx, hp, gained) => {
     const exp = gouAddLevelExp(hp, gained);
     if (exp < 0) return;

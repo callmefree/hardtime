@@ -384,6 +384,11 @@ const handlers: Record<number, Handler> = {
   // 回 -1 只会弹一条无意义的错误提示。
   1574: (d, ctx, uuid) => {
     const r = giftBuyPayload(ctx.player, d?.intValue, d?.strValue);
+    // AC-007：needSign 门槛未满足回负码拒绝（客户端回调只判 code，负码不弹奖励面板、列表由 1573 推）。
+    if (!r.ok && r.reason === 'need-sign') {
+      ctx.log('WYHD 1574 reject need-sign gift=' + String(d?.strValue ?? '-') + ' type=' + String(d?.intValue ?? '-'));
+      return ackCode(ctx, 1574, -1, uuid);
+    }
     if (r.items.length > 0) grantSignItems(ctx, ctx.player, { items: r.items });
     if (r.ok) world.save();
     ctx.send(1574, { it: r.it }, 0, uuid);

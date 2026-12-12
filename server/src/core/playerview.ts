@@ -344,7 +344,8 @@ export function viewPlayerOf(p: PlayerRecord, options: { isLook?: boolean } = {}
     touXiangCount: 0,
     chuanJiaBaoCount: 0,
     huanHuaCount: 0,
-    gouHuoLv: 0,
+    // AC-011：篝火等级读真台账经典页（原恒 0；老档回填口径见 miscact.gouStateOf，core 不反向依赖 modules 故直读 store）。
+    gouHuoLv: Math.max(0, Math.floor(Number((p as { gouHuo?: Record<string, { lv?: number }> }).gouHuo?.['0']?.lv) || 0)),
     xunLianYingLv: 0,
     isLook: options.isLook ? 1 : 0,
     isClone: 0,

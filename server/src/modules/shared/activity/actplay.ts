@@ -19,7 +19,7 @@ export interface ActPlayRecord {
   /** 归纳小游戏：开始次数、最好成绩（秒）、最后一次开始时间 */
   guiNa?: { plays: number; bestS: number; lastAt: number };
   /** 钓鱼小游戏：抛竿次数、最近一次鱼 id、各池已用免费次数 */
-  fish?: { casts: number; lastFishId: string; freeUsed?: Record<string, number> };
+  fish?: { casts: number; lastFishId: string; freeUsed?: Record<string, number>; freeDay?: string; catch?: Record<string, number>; catches?: number };
 }
 
 interface FishCfgRow {
@@ -27,7 +27,10 @@ interface FishCfgRow {
   feedId: string;
   feedCount: number;
   freeTimes: number;
+  fishBag: Array<{ tempId: string; weight: number }>;
 }
+/** 本地日键（与 lunzhi.todayKey 同口径 ISO 日期；freeUsed 跨天重置判据）。 */
+function fishDayKey(now = Date.now()): string { return new Date(now).toISOString().slice(0, 10); }
 let fishCfgCache: Map<string, FishCfgRow> | null = null;
 function fishCfgOf(fishId: string): FishCfgRow | undefined {
   if (!fishCfgCache) {
@@ -40,16 +43,19 @@ function fishCfgOf(fishId: string): FishCfgRow | undefined {
         const idCol = head.indexOf('fishId');
         const feedCol = head.indexOf('fishFeed');
         const freeCol = head.indexOf('freeTimes');
+        const bagCol = head.indexOf('fishBag');
         for (const l of lines.slice(2)) {
           const c = l.split('`');
           const id = String(c[idCol] ?? '').trim();
           if (!id || fishCfgCache.has(id)) continue;
           const [feedId = '', feedN = '0'] = String(c[feedCol] ?? '').split(',');
+          const fishBag = String(c[bagCol] ?? '').split(';').map((part) => { const [t, w] = part.split(','); return { tempId: String(t ?? '').trim(), weight: Math.max(0, Number(w) || 0) }; }).filter((x) => x.tempId && x.weight > 0);
           fishCfgCache.set(id, {
             fishId: id,
             feedId: feedId.trim(),
             feedCount: Number(feedN) || 0,
             freeTimes: Number(c[freeCol]) || 0,
+            fishBag,
           });
         }
       } catch { /* ignore in data-less CI */ }
@@ -100,6 +106,8 @@ export function fishStart(
   const fishId = String(fishIdRaw ?? '').trim();
   const f = st.fish ?? { casts: 0, lastFishId: '', freeUsed: {} };
   const freeUsed = { ...(f.freeUsed ?? {}) };
+  const todayKey = fishDayKey();
+  if (f.freeDay !== todayKey) for (const k of Object.keys(freeUsed)) delete freeUsed[k];
   const cfg = fishCfgOf(fishId);
   let feedSpent: { id: string; count: number; after: number } | undefined;
   if (cfg && cfg.feedId && cfg.feedCount > 0) {
@@ -123,7 +131,7 @@ export function fishStart(
       feedSpent = { id: cfg.feedId, count: cfg.feedCount, after: p.wallets[cfg.feedId] };
     }
   }
-  st.fish = { casts: f.casts + 1, lastFishId: fishId || f.lastFishId, freeUsed };
+  st.fish = { casts: f.casts + 1, lastFishId: fishId || f.lastFishId, freeUsed, freeDay: todayKey, catch: f.catch ? { ...f.catch } : {}, catches: Math.max(0, Math.floor(Number(f.catches) || 0)) };
   return {
     ok: true,
     fishId,
@@ -133,10 +141,50 @@ export function fishStart(
   };
 }
 
-/** 670：钓到鱼（客户端只判 code，服务端记一次成功收获）。 */
-export function fishFinish(p: PlayerRecord, fishIdRaw: unknown, randomRaw?: unknown): { fishId: string; random: boolean } {
+/** 670：钓到鱼收获（AC-010）。客户端 strValue=fishId、strValue2=isRandomFishId（按 LbFishData.fishBag 权重掷出）。校验 strValue2 在 fishBag 内才入包并记 catch，伪造/空仅记台账不入包。入包走 bag0 同 tempId 堆叠/新格 slot=max+1，handler 发增量 ack。 */
+export function fishFinish(p: PlayerRecord, fishIdRaw: unknown, randomRaw?: unknown): {
+  ok: boolean; fishId: string; random: boolean;
+  grants: Array<{ tempId: string; count: number }>; inBag: boolean; catches: number; freeDay: string;
+} {
+  const st = ensure(p);
   const fishId = String(fishIdRaw ?? '').trim();
-  return { fishId, random: String(randomRaw ?? '') === '1' || Number(randomRaw ?? 0) === 1 };
+  const tid = String(randomRaw ?? '').trim();
+  const cfg = fishCfgOf(fishId);
+  const inBag = !!(cfg && tid && cfg.fishBag.some((b) => b.tempId === tid));
+  const f = st.fish ?? { casts: 0, lastFishId: '', freeUsed: {}, freeDay: '', catch: {}, catches: 0 };
+  const todayKey = fishDayKey();
+  const freeUsed = f.freeDay === todayKey ? { ...(f.freeUsed ?? {}) } : {};
+  const catchMap = { ...(f.catch ?? {}) };
+  let grants: Array<{ tempId: string; count: number }> = [];
+  let catches = Math.max(0, Math.floor(Number(f.catches) || 0));
+  if (inBag) {
+    catchMap[tid] = (Number(catchMap[tid]) || 0) + 1;
+    catches += 1;
+    grants = [{ tempId: tid, count: 1 }];
+    const items = Array.isArray(p.items) ? p.items : (p.items = []);
+    const rec = items.find((it) => it && it.tempId === tid && Number(it.bag ?? 0) === 0);
+    if (rec) rec.count = (Number(rec.count) || 0) + 1;
+    else {
+      const slot = items.reduce((m, it) => Math.max(m, Number(it?.slot ?? -1) + 1), 0);
+      items.push({ uuid: 'fish-670-' + tid + '-' + Date.now().toString(36) + '-' + catches, tempId: tid, count: 1, bag: 0, slot, lock: 0 } as unknown as PlayerRecord['items'][number]);
+    }
+  }
+  st.fish = { casts: Math.max(0, Math.floor(Number(f.casts) || 0)), lastFishId: fishId || f.lastFishId || '', freeUsed, freeDay: todayKey, catch: catchMap, catches };
+  return { ok: true, fishId, random: inBag, grants, inBag, catches, freeDay: todayKey };
+}
+
+/** AC-010：668 计数纯台账快照（背包持有量由 lunzhi 读 p.items）。freeUsed 跨天视作已重置。 */
+export function fishLedgerOf(p: PlayerRecord | null | undefined) {
+  const f = (p?.actPlay?.fish ?? {}) as { casts?: number; catches?: number; freeDay?: string; freeUsed?: Record<string, number>; catch?: Record<string, number>; lastFishId?: string };
+  const sameDay = f.freeDay === fishDayKey();
+  return { casts: Math.max(0, Math.floor(Number(f.casts) || 0)), catches: Math.max(0, Math.floor(Number(f.catches) || 0)), freeDay: String(f.freeDay ?? ''), freeUsed: sameDay ? { ...(f.freeUsed ?? {}) } : {}, catch: { ...(f.catch ?? {}) }, lastFishId: String(f.lastFishId ?? '') };
+}
+/** 某池今日剩余免费次数。表缺行回 0。 */
+export function fishFreeLeft(p: PlayerRecord | null | undefined, fishId: string): number {
+  const cfg = fishCfgOf(String(fishId ?? '').trim());
+  if (!cfg) return 0;
+  const used = Number(fishLedgerOf(p).freeUsed[String(fishId)] ?? 0) || 0;
+  return Math.max(0, cfg.freeTimes - used);
 }
 
 /** 496：广告开始播放时上报当前播放状态。 */

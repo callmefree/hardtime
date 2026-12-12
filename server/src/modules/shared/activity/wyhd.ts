@@ -277,7 +277,25 @@ export function giftListPayload(p: WyhdPlayer, typeRaw: unknown, now = Date.now(
   };
 }
 
-/** 1574：领取/购买礼包（免费档及付费档点即发，记次数并返 awards）。 */
+/** AC-007：needSign 前置门槛（客户端 WYHDGiftDlg.needSignList/needSignId 原口径服务端化）。
+ *  同 needSign 组仅「当前可买行」可买：未售罄（buyNum-bought>0，-1 不限购视为未售罄）行中 id 最大者
+ *  ——needSignId 取组内 max(id)，needSignList 仅当 buyNum-bought>0 或 id==needSignId 时显示该行；
+ *  故组内任一时刻至多一行可见、且须先买满当前可见行（id 从大到小依次解锁）才轮到下一行。
+ *  无 needSign（空/0）不受限。handler 回负码拒绝、不写台账、不发奖。 */
+export function giftBuyableId(rows: Row[], st: WyhdState, type: number, needSign: number): string {
+  let best = '';
+  for (const r of rows) {
+    if (intOf(r.needSign, 0) !== needSign) continue;
+    const id = String(r.id ?? '');
+    const buyNum = intOf(r.buyNum, 1);
+    const bought = st.gift[type + ':' + id] ?? 0;
+    if (!(buyNum < 0 || bought < buyNum)) continue; // 已售罄不算
+    if (!best || Number(id) > Number(best)) best = id;
+  }
+  return best;
+}
+
+/** 1574：领取/购买礼包（免费档及付费档点即发，记次数并返 awards）。AC-007：needSign 门槛校验。 */
 export function giftBuyPayload(p: WyhdPlayer, typeRaw: unknown, giftIdRaw: unknown, now = Date.now()) {
   const st = wyhdStateOf(p);
   syncGiftPeriod(st, now);
@@ -285,13 +303,17 @@ export function giftBuyPayload(p: WyhdPlayer, typeRaw: unknown, giftIdRaw: unkno
   const key = type + ':' + String(giftIdRaw ?? '');
   const rows = readTable(type === 1 ? 'WYHDGiftWeekData' : 'WYHDGiftDayData');
   const row = rows.find((r) => String(r.id ?? '') === String(giftIdRaw ?? ''));
-  if (!row) return { it: 0, ok: false, items: [] as [string, number][] };
+  if (!row) return { it: 0, ok: false, reason: 'no-row', items: [] as [string, number][] };
   const buyNum = intOf(row.buyNum, 1);
   const got = st.gift[key] ?? 0;
-  if (buyNum >= 0 && got >= buyNum) return { it: got, ok: false, items: [] as [string, number][] };
+  if (buyNum >= 0 && got >= buyNum) return { it: got, ok: false, reason: 'sold-out', items: [] as [string, number][] };
+  const needSign = intOf(row.needSign, 0);
+  if (needSign > 0 && giftBuyableId(rows, st, type, needSign) !== String(row.id ?? '')) {
+    return { it: got, ok: false, reason: 'need-sign', items: [] as [string, number][] };
+  }
   st.gift[key] = got + 1;
   const items = parseWyhdItems(row.awards);
-  return { it: st.gift[key], ok: true, items };
+  return { it: st.gift[key], ok: true, reason: '', items };
 }
 
 /** 战令等级近似：以玩家等级为进度（真实战令经验曲线未拟合）。 */

@@ -150,7 +150,7 @@ export function hjProgramBody(idx: number, partnerId: string, scene = 0) {
 // 571–574 篝火（配置表 gouHuoData.txt / gouHuoData2.txt）
 // ---------------------------------------------------------------------------
 interface GhouRow { lv: number; exper: number; skIds: string[]; skillLvs: number[]; ver: number }
-interface GhouSkill { tempId: string; skillId: string; type: number; ver: number }
+interface GhouSkill { tempId: string; skillId: string; type: number; ver: number; effect: string; skillAttr: string; skillAttrPars: string; lv: number }
 
 function gouRows(ver: number): GhouRow[] {
   const t = table('gouHuoData.txt');
@@ -181,6 +181,10 @@ function gouSkillMap(): Map<string, GhouSkill> {
       skillId: id,
       type: int(col(t.head, row, 'type'), 1),
       ver: int(col(t.head, row, 'verNum')),
+      effect: col(t.head, row, 'effect'),
+      skillAttr: col(t.head, row, 'skillAttr'),
+      skillAttrPars: col(t.head, row, 'skillAttrPars'),
+      lv: int(col(t.head, row, 'lv')),
     });
   }
   return m;
@@ -192,6 +196,56 @@ export interface GouOwner { id: string; lv?: number; gouHuo?: Record<string, { l
 export interface GouState { lv: number; exp: number; loot: Record<string, number> }
 const gouStates = new Map<string, Map<number, GouState>>();
 
+/** AC-011：按 (skillId, skillLv) 查 gouHuoData2 行（缺表/缺行回 null）。 */
+function gouSkillRow(skillId: string, skillLv: number): { effect: string; skillAttr: string; pars: string[]; type: number } | null {
+  const t = table('gouHuoData2.txt');
+  if (!t || t.head.indexOf('id') < 0) return null;
+  for (const row of t.rows) {
+    if (col(t.head, row, 'id') !== skillId) continue;
+    if (int(col(t.head, row, 'lv')) !== Math.trunc(skillLv)) continue;
+    return { effect: col(t.head, row, 'effect'), skillAttr: col(t.head, row, 'skillAttr'), pars: col(t.head, row, 'skillAttrPars').split(',').filter((x) => x !== ''), type: int(col(t.head, row, 'type'), 1) };
+  }
+  return null;
+}
+/** AC-011：当前篝火页下某技能的生效等级（读 gouHuoData 当前 lv 行的 skillLv 数组；缺行回 0）。 */
+function gouSkillLvOf(owner: string | GouOwner, ver: number, skillId: string): number {
+  const st = gouStateOf(owner).get(ver);
+  if (!st) return 0;
+  const row = gouRows(ver).find((r) => r.lv === st.lv);
+  if (!row) return 0;
+  const i = row.skIds.indexOf(skillId);
+  return i < 0 ? 0 : Math.max(0, Math.trunc(row.skillLvs[i] ?? 0));
+}
+/**
+ * AC-011 消费端①：篝火经验倍率（gouHuoData2 skillId=10000 exp 技能 promteRate）。
+ * 表义：desc 明示「击杀野外怪物获得经验提高 s%（差距越大效果越好），仅帕拉迪大陆生效」，
+ * skillAttrPars lv1=0.005 逐级 +0.005——按字面率值接线（1+pars）；「差距越大效果越好」系数无表源，登记不做。 */
+export function gouExpRate(owner: string | GouOwner, ver = 0): number {
+  const lv = gouSkillLvOf(owner, normVer(ver), '10000');
+  if (lv <= 0) return 1;
+  const row = gouSkillRow('10000', lv);
+  if (!row) return 1;
+  const par = Number(row.pars[0] ?? 0);
+  return Number.isFinite(par) && par > 0 ? 1 + par : 1;
+}
+/**
+ * AC-011 消费端②：promoteLimit 日上限（20000 系绑金/材料技能）。
+ * 表义：skillAttrPars='18000,0.01' = desc「每日掉落上限（首参绝对值）+s%」+「掉落时 1% 几率翻倍（次参）」。
+ * 按 tempId 序取该物在当前 skillLv 的行；无命中回 null（调用方按无上限处理，登记见台账）。 */
+export function gouLootLimit(owner: string | GouOwner, tempId: string, ver = 0): { limit: number; doubleChance: number; skillId: string } | null {
+  const map = gouSkillMap();
+  for (const meta of map.values()) {
+    if (meta.ver !== normVer(ver) || meta.effect !== 'promoteLimit' || meta.skillAttr !== tempId) continue;
+    const lv = gouSkillLvOf(owner, normVer(ver), meta.skillId);
+    if (lv <= 0) continue;
+    const row = gouSkillRow(meta.skillId, lv);
+    if (!row) continue;
+    const limit = Math.max(0, Math.floor(Number(row.pars[0] ?? 0) || 0));
+    const dbl = Number(row.pars[1] ?? 0);
+    return { limit, doubleChance: Number.isFinite(dbl) && dbl > 0 ? dbl : 0, skillId: meta.skillId };
+  }
+  return null;
+}
 /**
  * 每级篝火经验（ConstantData.fireExp，官服值 5）。
  * 官服证据：captures/official 六样本 S2C_49.gouHuoInfo 的 gouHuoExp 全是 5 的整数倍
@@ -294,7 +348,7 @@ export function gouPayload(owner: string | GouOwner, ver: number) {
   for (const [id, meta] of gouSkillMap()) {
     if (meta.ver !== ver || seen.has(id)) continue;
     seen.add(id);
-    skills.push({ skillId: id, skillLv: 1, loot: st.loot[id] ?? 0, verNum: ver });
+    skills.push({ skillId: id, skillLv: cur && cur.skIds.includes(id) ? (cur.skillLvs[cur.skIds.indexOf(id)] ?? 1) : 1, loot: st.loot[id] ?? 0, verNum: ver });
   }
   if (skills.length === 0) skills.push({ skillId: '', skillLv: 0, loot: 0, verNum: ver }); // 占位
   return { players: [{}], gouhuoLv: st.lv, gouhuoSkill: skills, gouHuoExp: st.exp, verNum: ver };

@@ -7,6 +7,7 @@
 // 与第 151 轮 TBC 版的差异：表名无 Tbc 后缀，且子表必须按 huoDongType 过滤（同一张表跨多个活动）。
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from '../../core/store.ts';
+import { fishFreeLeft, fishLedgerOf } from '../shared/activity/actplay.ts';
 
 const SEP = String.fromCharCode(96);
 const NL = String.fromCharCode(10);
@@ -143,14 +144,34 @@ export function lzGuiNaPayload() {
   return { intValue: 1, intValue2: 0, intValue3: 1, intValue4: Math.max(1, intOf(constVal('freeChance', '5'), 5)), strValue: '' };
 }
 
-/** 668 钓鱼状态/计数。 */
-export function lzFishCountPayload() {
+/** 668 钓鱼状态/计数（AC-010 真台账）。
+ *  lzhdDyStatus（Int2StrMsg{strValue:fishId,intValue2,intValue}，客户端 getFishStatus 按 fishId 取行）：
+    intValue=今日剩余免费次数(freeTimes-freeUsed，跨天重置)、intValue2=该池是否已开过托管(历史 casts 语义无配置源，恒 0——客户端 intValue2==1 才显示一键托管行，登记见台账)。
+ *  lzhdDyItemCount（IntStrMsg{strValue:渔获id,intValue:持有量}，客户端 getFishItemCount(e) 按 id 取行、
+    FishShopDlg 以此判断兑换材料是否足够）：取背包 bag0 真实持有量（670 真入包后非 0）。
+ *  p 为空（无玩家查询）时回全 0 占位行（与旧行为兼容）。 */
+export function lzFishCountPayload(p?: PlayerRecord | null) {
   const fishes = rows('LbFishData');
-  const status = fishes.map((r, i) => ({ strValue: String(r[0] ?? String(i + 1)), intValue: 0, intValue2: 0 }));
-  const items = fishes.map((r) => ({ intValue: 0, strValue: String(r[0] ?? '1') }));
+  const bagCount = (tid: string) => (p?.items ?? []).filter((it) => it && it.tempId === tid && Number(it.bag ?? 0) === 0).reduce((n, it) => n + Math.max(0, Math.floor(Number(it.count) || 0)), 0);
+  const status = fishes.map((r, i) => {
+    const fid = String(r[0] ?? String(i + 1));
+    return { strValue: fid, intValue: p ? fishFreeLeft(p, fid) : Number(r[6] ?? 0) || 0, intValue2: 0 };
+  });
+  // 持有量按渔获 id 去重全表（fishBag 并集）下发，保证 getFishItemCount 命中。
+  const seen = new Set<string>();
+  const items: Array<{ intValue: number; strValue: string }> = [];
+  for (const r of fishes) {
+    for (const part of String(r[3] ?? '').split(';')) {
+      const tid = String(part.split(',')[0] ?? '').trim();
+      if (!tid || seen.has(tid)) continue;
+      seen.add(tid);
+      items.push({ intValue: p ? bagCount(tid) : 0, strValue: tid });
+    }
+  }
+  void fishLedgerOf; // 台账读取口径见 actplay（防 668 与 670 脱钩的回归引用）
   return {
     lzhdDyStatus: status.length > 0 ? status : [{ strValue: '1', intValue: 0, intValue2: 0 }],
-    lzhdDyItemCount: items.length > 0 ? items : [{ intValue: 0, strValue: '1' }],
+    lzhdDyItemCount: items.length > 0 ? items : [{ intValue: 0, strValue: '10025' }],
   };
 }
 
@@ -178,7 +199,7 @@ export function lzInfoPayload(p: PlayerRecord | null | undefined) {
     lzhdShopInfo: intStrRows(sub('LbLaoDaiXinData'), 'LbLaoDaiXinData', st),
     todayLaobingbi: st.today,
     lzGuiNaData: lzGuiNaPayload(),
-    lzfishInfo: { lzdy: 1, lzhdDyShop: lzFishShopRows(st), lzhdDyCost: lzFishCountPayload() },
+    lzfishInfo: { lzdy: 1, lzhdDyShop: lzFishShopRows(st), lzhdDyCost: lzFishCountPayload(p ?? undefined) },
   };
 }
 

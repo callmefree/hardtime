@@ -293,12 +293,141 @@ export function hgInvitePayload() {
 //  6. 1345 Str2Msg 字段序号倒置（strValue2 = 1、strValue = 2），两个值都是绝对毫秒串。
 // ============================================================================================
 
-/** 1343 HgHuoDongDrawing：抽奖面板计数（只读 -> 0 次，保底/幸运值进度都 0）。 */
-export function hgDrawPayload() {
-  return { drawCount: 0, todayCountDraw: 0, curLuckly: 0, bigRecard: 0 };
+// ── AC-008（batch28d）：1339/1343 回归抽奖真扣真抽真发 ──────────────────────────
+// 客户端（ReturnActivityCJView.ts）：Anim 单抽发 C2S_1339{it:0}、spTen 开启发 {it:1}（十连），
+// 回调 code==0 才播放 playSelectionAnimation(t.strs[0]) 并弹 S2C_44 reward.items；
+// huigui_btn_02 发 {it:2} 只弹已有 reward.items（预览，不扣费）；refresh 读 xunBaoCost/xunBaoCost10
+// 比 bindGold；S2C_1343 showInitView 读 drawCount/todayCountDraw/curLuckly/bigRecard 画进度。
+// 奖励列按 HuiGuiActSeverJDData.serRewardType 选列（reward01..06），客户端 setItemInfo 同口径；
+// 服务端无 severType 字段（全仓 0 命中），按默认取 serRewardType=reward01 档（id=1 行，与官服单服口径一致，推断·见台账）。
+// 抽取按 HuiGuiActCJData.weight 加权（权重归一推断，与 batch28c AC-009 同口径；bigReward=1 行 weight=0 不参抽，专供保底）。
+// 保底：luckyVal（1）=每抽幸运值增量、luckyValCount（100）=幸运值上限、baodiCount（100）=保底抽次、drawCount（9999）=总上限。
+// 语义推断：curLuckly 累满 luckyValCount → bigRecard=1（大奖可领态，djBtn 显示）；领取走 1339 it=3（见 hgCJBuy）发 bigReward 行 reward01 并清零 luck/drawnSinceBig。
+export interface HgCJState {
+  drawn: number;
+  todayDrawn: number;
+  todayKey: string;
+  curLuckly: number;
+  sinceBig: number;
+  /** live 已发奖累计次数下限（供 migrate-28d 跳过，防双发） */
+  paid28dCj?: number;
+}
+function hgCJStateOf(p: any): HgCJState {
+  const host = (p.hgAct ?? (p.hgAct = {})) as { cj28d?: HgCJState };
+  // batch28d 对象恒等：必须原地归一并返回同一对象，否则 hgCJBuy 对新建游离对象的自增到不了存档（1343 恒 0）。
+  const cur = (host.cj28d ?? {}) as Partial<HgCJState>;
+  const today = new Date().toISOString().slice(0, 10);
+  cur.drawn = Math.max(0, Math.floor(Number(cur.drawn) || 0));
+  cur.todayDrawn = String(cur.todayKey ?? '') === today ? Math.max(0, Math.floor(Number(cur.todayDrawn) || 0)) : 0;
+  cur.todayKey = today;
+  cur.curLuckly = Math.max(0, Math.floor(Number(cur.curLuckly) || 0));
+  cur.sinceBig = Math.max(0, Math.floor(Number(cur.sinceBig) || 0));
+  cur.paid28dCj = Math.max(0, Math.floor(Number(cur.paid28dCj) || 0));
+  host.cj28d = cur as HgCJState;
+  return host.cj28d;
+}
+/** 扣费/奖励列 helper（CL 表 xunBaoCost/xunBaoCost10 = '10004,120'/'10004,1200'）。 */
+function hgCJCost(ten: boolean): { tempId: string; count: number } {
+  const raw = cl(ten ? 'xunBaoCost10' : 'xunBaoCost', ten ? '10004,1200' : '10004,120') || (ten ? '10004,1200' : '10004,120');
+  const [tid, n] = String(raw).split(',');
+  return { tempId: String(tid ?? '').trim() || '10004', count: Math.max(0, Math.floor(Number(n) || 0)) };
+}
+function hgCJRewardCol(): string {
+  const rows = readTable('HuiGuiActSeverJDData');
+  const r = rows.find((x) => String(x.serRewardType ?? '').trim());
+  const c = String(r?.serRewardType ?? 'reward01').trim();
+  return /^reward0[1-6]$/.test(c) ? c : 'reward01';
+}
+function hgCJWeightedDraw(p: any): { id: string; row: Row } | null {
+  const rows = readTable('HuiGuiActCJData').filter((r) => intOf(r.weight, 0) > 0 && String(r.id ?? '').trim());
+  if (!rows.length) return null;
+  const st = hgCJStateOf(p);
+  const baodi = Math.max(1, intOf(cl('baodiCount'), 100));
+  // 保底强制大奖（推断·按 CL.baodiCount 语义）：自上次大奖以来抽满 baodi 次仍未出大奖行则强制命中 bigReward 行。
+  if (st.sinceBig + 1 >= baodi) {
+    const big = readTable('HuiGuiActCJData').find((r) => intOf(r.bigReward, 0) === 1);
+    if (big) return { id: String(big.id), row: big };
+  }
+  const total = rows.reduce((m, r) => m + Math.max(0, intOf(r.weight, 0)), 0);
+  if (total <= 0) return null;
+  let roll = Math.random() * total;
+  for (const r of rows) {
+    roll -= Math.max(0, intOf(r.weight, 0));
+    if (roll < 0) return { id: String(r.id), row: r };
+  }
+  const last = rows[rows.length - 1];
+  return { id: String(last.id), row: last };
+}
+/**
+ * 1339 真抽结算（纯玩家状态）：it=0 单抽/it=1 十连/it=3 领大奖；it=2 预览由 handler 短路不进本函数。
+ * 扣费：xunBaoCost/xunBaoCost10（10004 绑钻走 p.gold，玩家对象字段；道具型 cost 走背包由 handler sfBagSpend 扣 —— 见 handler）。
+ * 本函数只做 p.gold 扣减分支；非 10003/10004 的 cost 一律回 reason='bag-cost' 由调用方处理（当前表值恒 10004）。
+ */
+export function hgCJBuy(p: any, itRaw: unknown): {
+  ok: boolean; reason?: string; ten: boolean; bigClaim: boolean;
+  cost?: { tempId: string; count: number }; strs: string[];
+  items: Array<[string, number]>; bigRecard: number;
+} {
+  const fail = (reason: string, ten: boolean, bigClaim: boolean) => ({ ok: false, reason, ten, bigClaim, strs: [] as string[], items: [] as Array<[string, number]>, bigRecard: 0 });
+  if (!p || typeof p !== 'object') return fail('no-player', false, false);
+  const it = intOf(itRaw as string | undefined, 0);
+  const st = hgCJStateOf(p);
+  const col = hgCJRewardCol();
+  const luckyCap = Math.max(1, intOf(cl('luckyValCount'), 100));
+  const luckyVal = Math.max(0, intOf(cl('luckyVal'), 1));
+  if (it === 3) {
+    // 领大奖（推断）：curLuckly 达上限或抽满保底才可领；发 bigReward 行奖励并清零。
+    const baodi = Math.max(1, intOf(cl('baodiCount'), 100));
+    if (!(st.curLuckly >= luckyCap || st.sinceBig >= baodi)) return fail('big-not-ready', false, true);
+    const big = readTable('HuiGuiActCJData').find((r) => intOf(r.bigReward, 0) === 1);
+    if (!big) return fail('no-big-row', false, true);
+    const raw = String(big[col] ?? '').trim();
+    const [tid, n] = raw.split(',');
+    const items: Array<[string, number]> = tid && Number(n) > 0 ? [[tid.trim(), Math.floor(Number(n))]] : [];
+    st.curLuckly = 0; st.sinceBig = 0;
+    return { ok: true, ten: false, bigClaim: true, strs: [String(big.id)], items, bigRecard: 0 };
+  }
+  const ten = it === 1;
+  const cost = hgCJCost(ten);
+  if (cost.tempId !== '10003' && cost.tempId !== '10004') return fail('bag-cost', ten, false);
+  const have = Math.max(0, Math.floor(Number(p.gold) || 0));
+  if (have < cost.count) return fail('no-gold', ten, false);
+  const cap = Math.max(1, intOf(cl('drawCount'), 9999));
+  const n = ten ? 10 : 1;
+  if (st.drawn + n > cap) return fail('draw-cap', ten, false);
+  p.gold = have - cost.count;
+  const strs: string[] = [];
+  const items: Array<[string, number]> = [];
+  for (let i = 0; i < n; i++) {
+    const hit = hgCJWeightedDraw(p);
+    if (!hit) { strs.push('1001'); continue; }
+    strs.push(hit.id);
+    const raw = String(hit.row[col] ?? '').trim();
+    for (const part of raw.split(';')) {
+      const [tid, c] = part.split(',');
+      const t = String(tid ?? '').trim(); const cnt = Math.floor(Number(c) || 0);
+      if (t && cnt > 0) items.push([t, cnt]);
+    }
+    st.drawn += 1; st.todayDrawn += 1;
+    st.curLuckly = Math.min(luckyCap, st.curLuckly + luckyVal);
+    st.sinceBig = intOf(hit.row.bigReward, 0) === 1 ? 0 : st.sinceBig + 1;
+  }
+  st.paid28dCj = Math.max(st.paid28dCj ?? 0, st.drawn);
+  const bigRecard = st.curLuckly >= luckyCap ? 1 : 0;
+  return { ok: true, ten, bigClaim: false, cost, strs, items, bigRecard };
 }
 
-/** 1339 IdStrs：抽奖结果 id 列表（单抽 1 条 / 十连 10 条 / 预览 1 条），pool 取 HuiGuiActCJData。 */
+/** 1343 HgHuoDongDrawing：读真台账（drawCount/todayCountDraw/curLuckly/bigRecard）。 */
+export function hgDrawPayload(p?: any) {
+  if (!p) return { drawCount: 0, todayCountDraw: 0, curLuckly: 0, bigRecard: 0 };
+  const st = hgCJStateOf(p);
+  const luckyCap = Math.max(1, intOf(cl('luckyValCount'), 100));
+  const baodi = Math.max(1, intOf(cl('baodiCount'), 100));
+  const bigRecard = st.curLuckly >= luckyCap || st.sinceBig >= baodi ? 1 : 0;
+  return { drawCount: st.drawn, todayCountDraw: st.todayDrawn, curLuckly: st.curLuckly, bigRecard };
+}
+
+/** 1339 IdStrs：抽奖结果 id 列表（旧纯预览口径，handler 真抽后不再用；保留供单测/兼容）。 */
 export function hgCJDrawPayload(itRaw: unknown) {
   const ids = readTable('HuiGuiActCJData').map((r) => String(r.id ?? '')).filter((s) => s.length > 0);
   const pool = ids.length ? ids : ['1001'];
@@ -306,27 +435,13 @@ export function hgCJDrawPayload(itRaw: unknown) {
   return { id: '', strs: Array.from({ length: n }, (_, i) => pool[i % pool.length]) };
 }
 
-/** 1339 附带的 S2C_44 ItemsResp：预览面板读 this.reward.items，一次性给 1 个兑换道具。 */
-export function hgCJRewardItemsPayload() {
-  const tempId = cl('exChangeItemId', 'I0120020') || 'I0120020';
-  return {
-    weidu: 0,
-    items: [
-      {
-        tempId,
-        uuid: 'hg-cj-reward',
-        count: 1,
-        createTime: '',
-        currIndexX: 0,
-        currIndexY: 0,
-        isBind: 0,
-        itemLv: 1,
-        zhanli: 0,
-        isRandomAttr: 1,
-        mainAttr: [],
-      },
-    ],
-  };
+/** 1339 附带的 S2C_44 ItemsResp：真发物品版（handler 按本次 grants 构造真 uuid；无参时回空表占位防崩）。 */
+export function hgCJRewardItemsPayload(grants?: Array<[string, number]>) {
+  const items = (grants ?? []).map(([tempId, count], i) => ({
+    tempId, uuid: 'hg-cj-' + tempId + '-' + i, count,
+    createTime: '', currIndexX: 0, currIndexY: 0, isBind: 0, itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [],
+  }));
+  return { weidu: 0, items };
 }
 
 /** 1345 Str2Msg：活动结束毫秒 + 兑换结束毫秒（exChangeDay 天）。序号倒置：strValue2 在 1 号位。 */

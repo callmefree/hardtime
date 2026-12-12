@@ -175,7 +175,12 @@ export function applyExp(p: PlayerRecord, gain: number): ExpResult {
   //      未拿到官服满级录像，满级「溢出转灵力」按客户端显示语义实现，标 **inferred**；
   //      最保守口径（只冻结、不转灵力）只需删掉下面 else 分支里的 p.exp += scaled 之外的灵力累加块。
   const capLv = maxLvOf();
-  const scaled = gain > 0 ? scaleExp(gain) : 0;
+  // AC-011：玩家专属经验倍率钩子（篝火 10000 技能，模块启动时注入；未注入/回 1 时与旧行为逐字一致）。
+  let scaled = gain > 0 ? scaleExp(gain) : 0;
+  if (gain > 0) {
+    const er = expRateOfHook?.(p) ?? 1;
+    if (er !== 1 && Number.isFinite(er) && er > 0) scaled = Math.floor(scaled * er);
+  }
   if (scaled > 0) {
     if (p.lv >= capLv) {
       const smax = spiritMaxExpOf();
@@ -243,6 +248,10 @@ export interface LevelUpCtx {
 }
 let levelUpHook: ((ctx: LevelUpCtx, p: PlayerRecord, gained: number) => void) | null = null;
 /** 注册「玩家升级」钩子（目前只有篝火经验用）。传 null 可卸下（单测隔离用）。 */
+/** AC-011：玩家专属经验倍率钩子（篝火经验技能）。返回倍率（1=不放大）；未注入时恒 1。 */
+let expRateOfHook: ((p: PlayerRecord) => number) | null = null;
+export function setExpRateOfHook(fn: ((p: PlayerRecord) => number) | null): void { expRateOfHook = fn; }
+
 export function setLevelUpHook(fn: ((ctx: LevelUpCtx, p: PlayerRecord, gained: number) => void) | null): void {
   levelUpHook = fn;
 }
