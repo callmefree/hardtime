@@ -292,14 +292,58 @@ export const SUMMON_LEASH_DIST = 5;
 export const SUMMON_WARP_DIST = 7;
 /** 归队移动步进间隔（ms，inferred；略快于玩家 200ms/格以便及时跟上）。 */
 export const SUMMON_MOVE_INTERVAL_MS = 180;
+/** 玩家步频下限（ms/格，inferred；客户端移动 200ms/格口径，归队步进不得慢于它）。 */
+export const SUMMON_PLAYER_STEP_MS = 200;
+/** 单次 tick 内多连步上限（格，inferred；防 1000ms 慢 tick 下一帧甩满全场，与 warp 兜底互补）。 */
+export const SUMMON_MAX_STEPS_PER_TICK = 5;
 /** 近战索敌半径（格）；远程的小鬼用更长半径。 */
 export const SUMMON_MELEE_RANGE = 2.2;
 export const SUMMON_RANGED_RANGE = 9;
+
+/** 13 帧格心像素点（与 sendMonsterStep 同口径：px=(x+.5)*60, py=(y+.5)*60 正数）。 */
+export function summonCellPoint(x: number, y: number): { x: number; y: number; px: number; py: number } {
+  const gx = Math.trunc(x);
+  const gy = Math.trunc(y);
+  return { x: gx, y: gy, px: Math.round((gx + 0.5) * 60), py: Math.round((gy + 0.5) * 60) };
+}
+
+/**
+ * S2C_13 走点帧构造（与 sendMonsterStep 同形）：起点+终点直线插步，points≥2，每点带格心 px/py。
+ * 客户端 ThingFollower.addWalkPath 逐点读 px/py 作像素终点、Thing.addWalkPath 只读 points[1]；
+ * 单点无 px/py 会以 (0,0) 为终点（朝地图原点走）。warp 同形：19 瞬移格坐标 + 本帧走点到新格。
+ */
+export function summonStepPoints(fromX: number, fromY: number, toX: number, toY: number): Array<{ x: number; y: number; px: number; py: number }> {
+  const fx = Math.trunc(fromX);
+  const fy = Math.trunc(fromY);
+  const tx = Math.trunc(toX);
+  const ty = Math.trunc(toY);
+  const steps = Math.max(1, Math.max(Math.abs(tx - fx), Math.abs(ty - fy)));
+  const pts: Array<{ x: number; y: number; px: number; py: number }> = [summonCellPoint(fx, fy)];
+  for (let st = 1; st <= steps; st++) {
+    const ix = Math.round(fx + ((tx - fx) * st) / steps);
+    const iy = Math.round(fy + ((ty - fy) * st) / steps);
+    pts.push(summonCellPoint(ix, iy));
+  }
+  return pts;
+}
 
 function stepToward(from: number, to: number): number {
   const d = to - from;
   if (Math.abs(d) < 1) return Math.round(to);
   return from + Math.sign(d);
+}
+
+/**
+ * 沿方向连走预算步（29B 步频）：按距上次步进时间补步，单 tick 上限 SUMMON_MAX_STEPS_PER_TICK，
+ * 且不得越过目标；时间预算不足 1 步时也给 1 步（保持跟随不断流）。返回终点与步数。
+ * 旧逻辑每 1000ms AI tick 只走 1 格（1 格/秒）必掉队靠 warp；现按 180ms 步进间隔折算预算，
+ * 1000ms tick 约补 5 步（≥玩家 200ms/格步频），warp>7 格兜底保留。
+ */
+function budgetSteps(s: SummonState, now: number, needed: number): number {
+  const elapsed = Math.max(0, now - (s.nextMoveAt - SUMMON_MOVE_INTERVAL_MS));
+  const byTime = Math.floor(elapsed / SUMMON_MOVE_INTERVAL_MS);
+  const budget = Math.min(SUMMON_MAX_STEPS_PER_TICK, Math.max(1, byTime));
+  return Math.max(0, Math.min(budget, needed));
 }
 
 /** 一帧决策（纯函数，便于单测）：限时到期 → 归队 → 索敌出手。 */
@@ -332,9 +376,9 @@ export function summonStep(
     }
     // 超出拴绳半径：放弃当前目标，强制归队，不让召唤物留在屏幕外打怪。
     if (followD <= SUMMON_LEASH_DIST) {
-      // 主人目标优先，其次最近的活怪；都要在各自射程内，且近战不追离主人过远的怪。
+      // 主人目标优先，其次最近的活怪；都要在各自射程内，且怪须在主人拴绳内（29B 收紧：远程不再豁免，inferred）。
       const range = s.spec.ranged ? SUMMON_RANGED_RANGE : SUMMON_MELEE_RANGE;
-      const withinLeash = (m: SummonMonster) => s.spec.ranged || Math.hypot(m.x - player.x, m.y - player.y) <= SUMMON_LEASH_DIST;
+      const withinLeash = (m: SummonMonster) => Math.hypot(m.x - player.x, m.y - player.y) <= SUMMON_LEASH_DIST;
       let target: SummonMonster | null = null;
       if (player.lastTargetId) {
         const t = monsters.find((m) => m.id === player.lastTargetId && !m.dead && m.hp > 0);
@@ -353,16 +397,43 @@ export function summonStep(
         out.push({ kind: 'attack', id: s.id, targetId: target.id, targetX: target.x, targetY: target.y });
         continue;
       }
+      // 29B 近战追怪：射程外但拴绳内、且是主人当前目标（或近战最近候选不在射程）时走向目标，到 2.2 再出手。
+      // 旧逻辑：候选不在射程直接落到归队步 ⇒ 近战永远等怪贴脸。追怪步同样走步频预算（多步连走）。
+      if (!s.spec.ranged && now >= s.nextMoveAt) {
+        const chaseTarget = (player.lastTargetId
+          ? monsters.find((m) => m.id === player.lastTargetId && !m.dead && m.hp > 0)
+          : null) ?? target;
+        if (chaseTarget && withinLeash(chaseTarget)) {
+          const td = Math.hypot(chaseTarget.x - s.x, chaseTarget.y - s.y);
+          if (td > SUMMON_MELEE_RANGE) {
+            const needed = Math.max(Math.abs(Math.round(chaseTarget.x) - s.x), Math.abs(Math.round(chaseTarget.y) - s.y));
+            const n = budgetSteps(s, now, needed);
+            let moved = false;
+            for (let i = 0; i < n; i++) {
+              const cx = Math.max(0, stepToward(s.x, chaseTarget.x));
+              const cy = Math.max(0, stepToward(s.y, chaseTarget.y));
+              if (cx === s.x && cy === s.y) break;
+              out.push({ kind: 'move', id: s.id, fromX: s.x, fromY: s.y, x: cx, y: cy });
+              s.x = cx; s.y = cy; moved = true;
+            }
+            if (moved) { s.nextMoveAt = now + SUMMON_MOVE_INTERVAL_MS; continue; }
+          }
+        }
+      }
     }
     if (followD > SUMMON_FOLLOW_DIST) {
       if (now < s.nextMoveAt) continue;
-      const nx = Math.max(0, stepToward(s.x, player.x));
-      const ny = Math.max(0, stepToward(s.y, player.y));
-      if (nx !== s.x || ny !== s.y) {
-        s.nextMoveAt = now + SUMMON_MOVE_INTERVAL_MS;
+      // 29B 步频：一次 tick 沿方向补预算多步（下限步频由 budgetSteps 按 180ms 折算，上限 5），逐格下发 move 动作。
+      const needed = Math.max(Math.abs(Math.round(player.x) - s.x), Math.abs(Math.round(player.y) - s.y));
+      const n = budgetSteps(s, now, needed);
+      for (let i = 0; i < n; i++) {
+        const nx = Math.max(0, stepToward(s.x, player.x));
+        const ny = Math.max(0, stepToward(s.y, player.y));
+        if (nx === s.x && ny === s.y) break;
         out.push({ kind: 'move', id: s.id, fromX: s.x, fromY: s.y, x: nx, y: ny });
         s.x = nx; s.y = ny;
       }
+      if (n > 0) s.nextMoveAt = now + SUMMON_MOVE_INTERVAL_MS;
     }
   }
   return out;

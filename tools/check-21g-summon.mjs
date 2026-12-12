@@ -37,7 +37,7 @@ const mod = path.join(ROOT, 'server', 'src', 'modules', 'combat_scene', 'summon.
 need(existsSync(mod), 'summon.ts 模块缺失');
 if (existsSync(mod)) {
   const src = readFileSync(mod, 'utf8');
-  for (const fn of ['summonSpecOf', 'summonTemplateId', 'summonTemplateOf', 'spawnSummon', 'summonStep', 'summonAttackDamage']) {
+  for (const fn of ['summonSpecOf', 'summonTemplateId', 'summonTemplateOf', 'spawnSummon', 'summonStep', 'summonAttackDamage', 'summonStepPoints', 'summonCellPoint']) {
     need(src.includes('export function ' + fn), '模块缺导出 ' + fn);
   }
   for (const id of ['100005', '100006', '100007', '100017', '100018']) need(src.includes('baseSkill: ' + id), '缺召唤技能 ' + id);
@@ -48,7 +48,9 @@ if (existsSync(mod)) {
 const index = readFileSync(path.join(ROOT, 'server', 'src', 'index.ts'), 'utf8');
 need(/summonTick\(ctx, now\)/.test(index), 'playerTick 未接线 summonTick');
 need(/ctx\.send\(46, csEyePets\(\[summonRow\(s, death\)\]\)/.test(index), 'index 缺 S2C_46 刷出/更新');
-need(/ctx\.send\(13, wvMoveReq\(a\.id/.test(index), 'index 缺 S2C_13 跟随');
+need(/ctx\.send\(13, wvMoveReq\(a\.id[\s\S]{0,120}?summonStepPoints\(a\.fromX/.test(index), 'index 缺 S2C_13 跟随（须多点格心帧）');
+need(!/ctx\.send\(13, wvMoveReq\(a\.id[^)]*\[\{ x: a\.x, y: a\.y \}\]/.test(index), '禁止 13 单点无 px/py 帧（客户端朝原点走）');
+need(/px: Math\.round\(\(gx \+ 0\.5\) \* 60\)/.test(readFileSync(path.join(ROOT, 'server', 'src', 'modules', 'combat_scene', 'summon.ts'), 'utf8')), 'summonCellPoint 缺 px 格心×60');
 need(/skillId: s\.spec\.attackSkill/.test(index), 'index 缺召唤物 S2C_111 出手');
 need(/ctx\.send\(21, wvIdsMsg\(list\.map/.test(index), 'index 缺 S2C_21 清场');
 need(/onSummonCast: summonOnCast/.test(index), 'deps 未注入 onSummonCast');

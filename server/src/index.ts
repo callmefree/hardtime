@@ -599,7 +599,7 @@ import { gmParseCommand, gmCommandAllow, gmKnownCommands, gmAllowed, gmEquipTabV
 // 第 189 轮 Batch-A2：15 个角色状态 / 技能状态构造器（本轮接 46/72/86/90/113）
 import { csAttrStatistics, csCardAttrEntries, csCardItemList, csCardSj, csEyePets, csReleaseCondSkill, csStrengthVerList } from './modules/gm/charstate.ts';
 // 21G：玩家召唤物（术士 5 技能）——纯逻辑/表读取在模块里，实体与帧留在本文件（覆盖率门禁口径）。
-import { rollSummonHit, spawnSummon, summonDir, summonSpecOf, summonStep, type SummonState } from './modules/combat_scene/summon.ts';
+import { rollSummonHit, spawnSummon, summonDir, summonSpecOf, summonStep, summonStepPoints, type SummonState } from './modules/combat_scene/summon.ts';
 // 第 189 轮 Batch-A3：13 个「客户端有消费者但服务端不发」的 S2C 缺口载荷构造器
 import { ssBossRefresh, ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildBossRefresh, ssGuildInvitesOf, ssGuildJoinResult, ssGuildPostSignal, ssGuaJiLog, ssGuaJiStatistics, ssMemberRankChange, ssTvBroadcast } from './modules/shared/social/socialstate.ts';
 import { savefixStartup } from './core/savefix.ts';
@@ -3078,12 +3078,13 @@ function summonTick(ctx: Ctx, now: number): void {
       continue;
     }
     if (a.kind === 'move') {
-      ctx.send(13, wvMoveReq(a.id, String(p.mapId ?? ''), [{ x: a.x, y: a.y }], { x: a.fromX, y: a.fromY }), 0, 0);
+      // 29B P0：与 sendMonsterStep 同形多点帧（points≥2、格心 px/py），禁止单点无 px/py（客户端朝原点走）。
+      ctx.send(13, wvMoveReq(a.id, String(p.mapId ?? ''), summonStepPoints(a.fromX, a.fromY, a.x, a.y)), 0, 0);
       continue;
     }
     if (a.kind === 'warp') {
       ctx.send(19, wvPositionResp(a.id, a.x, a.y, 0), 0, 0);
-      ctx.send(13, wvMoveReq(a.id, String(p.mapId ?? ''), [{ x: a.x, y: a.y }], { x: a.fromX, y: a.fromY }), 0, 0);
+      ctx.send(13, wvMoveReq(a.id, String(p.mapId ?? ''), summonStepPoints(a.fromX, a.fromY, a.x, a.y)), 0, 0);
       continue;
     }
     const s = list.find((x) => x.id === a.id);

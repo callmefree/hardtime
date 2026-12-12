@@ -65,17 +65,20 @@ describe('summonStep follow / leash / warp', () => {
     const s = makeState('sm-2', MELEE_SPEC, 11, 10);
     const monsterNearSummon = { id: 'M1', x: 11, y: 11, hp: 500, dead: false };
     const acts = summonStep([s], { x: 17, y: 10, lastTargetId: 'M1' }, [monsterNearSummon], 1200);
-    assert.equal(acts.length, 1);
-    assert.equal(acts[0].kind, 'move');
-    assert.equal(s.x, 12);
+    // 29B 步频：一次 tick 多步归队（不再钉死 1 格），断言「只归队不打怪、朝主人多步靠近」语义不变。
+    assert.ok(acts.length >= 1);
+    assert.ok(acts.every((a) => a.kind === 'move'));
+    assert.ok(s.x > 11, '应朝主人 +x 多步靠近，终点 x=' + s.x);
+    assert.ok(!acts.some((a) => a.kind === 'attack'));
   });
 
   it('ranged imp also abandons target and follows owner when beyond SUMMON_LEASH_DIST', () => {
     const s = makeState('sm-3', IMP_SPEC, 11, 10);
     const monster = { id: 'M2', x: 12, y: 10, hp: 500, dead: false };
     const acts = summonStep([s], { x: 11 + SUMMON_LEASH_DIST + 1, y: 10 }, [monster], 1200);
-    assert.equal(acts.length, 1);
-    assert.equal(acts[0].kind, 'move');
+    assert.ok(acts.length >= 1);
+    assert.ok(acts.every((a) => a.kind === 'move'));
+    assert.ok(!acts.some((a) => a.kind === 'attack'));
   });
 
   it('attacks monster within range when within SUMMON_LEASH_DIST', () => {
