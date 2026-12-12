@@ -22,7 +22,7 @@ import { chatHistKeyOf, chatHistPush, chatHistRows } from './chathist.ts';
 import { hofClaim, hofInfoPayload, hofPayload, hofViewPayload } from './hof.ts';
 import { lkChatTarget, lkRank, lkSearchFriends, type LookupPlayer } from './lookup.ts';
 import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from './liaotian.ts';
-import { rkCurrentId, rkGiftClaim, rkGiftPayload, rkHdClosePayload, rkHdState, rkInfoPayload, rkNoticePayload, rkPeakState, rkTabList, rkTaskClaim } from './rank.ts';
+import { rkCurrentId, rkGiftClaim, rkGiftPayload, rkHdClosePayload, rkHdState, rkInfoPayload, rkNoticePayload, rkPeakState, rkTabList, rkRankSettle, rkTaskClaim } from './rank.ts';
 import { ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildJoinResult, ssGuildPostSignal, ssMemberRankChange, ssTvBroadcast } from '../shared/social/socialstate.ts';
 import { tanBody, tanDrawApply, tanDrawPlan, tanLJClaim } from '../shared/activity/tantan.ts';
 import { viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
@@ -444,7 +444,14 @@ const handlers: Record<number, Handler> = {
     ctx.log("RANK 1868 peak " + id + " me=" + (ctx.player ? ctx.player.name : "-"));
   },
   // 1869 IdMsg{str:榜单 id} -> 无 resp：刷新（客户端收到 code=0 弹「已刷新」提示）
-  1869: (_d, ctx, uuid) => {
+  1869: (d, ctx, uuid) => {
+    // batch28e(AC-014)：名次奖无领取入口（SubView 仅渲染 rewards），刷新时幂等结算一次。
+    const p = ctx.player;
+    const rankId = String(d?.str ?? '').trim();
+    if (p && rankId) {
+      const r = rkRankSettle(p, rankId, world.allPlayers());
+      if (r.ok) { grantSignItems(ctx, p, { items: r.awards }); world.save(); ctx.log('RANK 1869 settle ' + p.name + ' rank=' + rankId + ' myRank=' + r.rank); }
+    }
     ackCode(ctx, 1869, 0, uuid);
   },
   // 1870 IdMsg{str:任务 id} -> 领任务奖励（无 resp，只回空 ack）
@@ -495,7 +502,13 @@ const handlers: Record<number, Handler> = {
     ctx.send(2123, rkInfoPayload(ctx.player, id, world.allPlayers()), 0, uuid);
   },
   // 2124 IdMsg{str:榜单 id} -> 无 resp：刷新（客户端 code=0 后重发 2121）
-  2124: (_d, ctx, uuid) => {
+  2124: (d, ctx, uuid) => {
+    const p = ctx.player;
+    const rankId = String(d?.str ?? '').trim();
+    if (p && rankId) {
+      const r = rkRankSettle(p, rankId, world.allPlayers());
+      if (r.ok) { grantSignItems(ctx, p, { items: r.awards }); world.save(); ctx.log('RANK 2124 settle ' + p.name + ' rank=' + rankId + ' myRank=' + r.rank); }
+    }
     ackCode(ctx, 2124, 0, uuid);
   },
   // 2125 IdMsg{str:任务 id} -> 领任务奖励

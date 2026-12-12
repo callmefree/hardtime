@@ -59,6 +59,7 @@ export interface LmFishRow { startAt: number; freeUsed: number; caught: number }
 export interface LmMiniStore {
   day: string;
   guiNaUsed: number; guiNaFreeUsed: number; guiNaStartAt: number; guiNaWins: number;
+  guiNaBestS?: number;
   fish: Record<string, LmFishRow>;
 }
 const dayKey = (now: number) => new Date(now).toISOString().slice(0, 10);
@@ -109,6 +110,7 @@ export function lmGuiNaFinish(p: PlayerRecord | undefined, secsRaw: unknown, now
   const fast = secs > 0 && secs <= 30;
   const rewards = lmRewards(lmConst(fast ? 'speedReward1' : 'tieJiangRewards', 'I0020014,10'));
   s.guiNaWins += 1;
+  if (secs > 0) s.guiNaBestS = s.guiNaBestS && s.guiNaBestS > 0 ? Math.min(s.guiNaBestS, secs) : secs;
   return { ok: true, rewards };
 }
 export function lmFishStart(p: PlayerRecord | undefined, fishIdRaw: unknown, now = Date.now()) {

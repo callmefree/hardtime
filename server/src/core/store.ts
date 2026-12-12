@@ -482,7 +482,7 @@ export interface PlayerRecord {
     today?: number;
   };
   /** 第 98 轮：排行榜（PeakRank 1866-1873 / HuoDongRank 2121-2128）已领任务 id 与已领礼包榜单 id */
-  rank?: { claimed?: string[]; gifts?: string[] };
+  rank?: { claimed?: string[]; gifts?: string[]; rankPaid28e?: Record<string, string> };
   /** 第 97 轮：烤肉（KaoRou）存档——队伍/驻战阵容、体力与购买次数、待领烤肉、已领记录、战报（语义见 server/src/kaorou.ts 的 KrSave） */
   kaorou?: {
     team?: { playerId: string; skillIdx?: number }[];

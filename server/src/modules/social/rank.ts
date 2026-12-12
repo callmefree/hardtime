@@ -448,6 +448,21 @@ export function rkGiftClaim(p: PlayerRecord, rankId: string) {
   return { ok: true, awards: row.dailyGift, reason: '' };
 }
 
+/** batch28e(AC-014)：名次奖幂等结算——按当前真实名次命中段落账并返回奖励（无领取协议，见台账）。 */
+export function rkRankSettle(p: PlayerRecord, rankId: string, players: PlayerRecord[]): { ok: boolean; awards: Array<[string, number]>; rank: number; reason: string } {
+  if (!p.rank) p.rank = {};
+  const paid = (p.rank as { rankPaid28e?: Record<string, string> }).rankPaid28e ?? ((p.rank as { rankPaid28e?: Record<string, string> }).rankPaid28e = {});
+  if (paid[rankId]) return { ok: false, awards: [], rank: 0, reason: 'settled' };
+  const entries = rkEntries(p, rankId, players);
+  const myIdx = entries.findIndex((e) => e.self);
+  const myRank = myIdx >= 0 ? myIdx + 1 : -1;
+  if (myRank < 1) return { ok: false, awards: [], rank: -1, reason: 'unranked' };
+  const band = rkBandOf(rankId, myRank);
+  if (!band || !band.rewards.length) return { ok: false, awards: [], rank: myRank, reason: 'no-band' };
+  paid[rankId] = String(band.rank[0]) + '-' + String(band.rank[1]);
+  return { ok: true, awards: band.rewards, rank: myRank, reason: '' };
+}
+
 /** 名次段里某名次对应的奖励（供探针/文档核对）。 */
 export function rkBandOf(hdId: string, rank: number): RkBand | null {
   for (const b of rkBands(hdId)) {

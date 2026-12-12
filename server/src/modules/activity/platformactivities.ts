@@ -50,56 +50,75 @@ function readTable(name: string): Row[] {
   return rows;
 }
 
-/** 配置行 -> Accepttask：list[0].it2=当前(0)、it1=目标(taskNeed)；status=0 未领取。 */
-function taskOf(row: Row): { id: string; status: number; list: Array<{ it1: number; it2: number }> } {
-  return {
-    id: row.id ?? '0',
-    status: 0,
-    list: [{ it1: Number(row.taskNeed ?? 0) || 0, it2: 0 }],
-  };
+/** batch28e(AC-015)：读 platad 台账（771/772/778/823/829 已真落盘，见 shop/platad.ts）回真状态。 */
+interface PlatHolder { platAd?: { dayKey?: string; daily?: string[]; once?: string[] }; wxBind?: { code?: string } }
+function platOf(p: unknown) {
+  const h = (p ?? {}) as PlatHolder;
+  const st = h.platAd && typeof h.platAd === 'object' ? h.platAd : null;
+  const today = new Date().toISOString().slice(0, 10);
+  const daily = st && st.dayKey === today && Array.isArray(st.daily) ? st.daily : [];
+  const once = st && Array.isArray(st.once) ? st.once : [];
+  return { daily, once, code: String(h.wxBind?.code ?? '') };
 }
+function claimedOnce(p: unknown, key: string): boolean { return platOf(p).once.includes(key); }
+function taskStatusOf(p: unknown, keyOnce: string, keyDaily: string): number { const s = platOf(p); return s.once.includes(keyOnce) || s.daily.includes(keyDaily) ? 3 : 0; }
 
-/** 至少 1 行占位，避免 repeated 为空导致客户端 undefined。 */
-function tasksOf(name: string): Array<{ id: string; status: number; list: Array<{ it1: number; it2: number }> }> {
-  const rows = readTable(name).map(taskOf);
+/** 配置行 -> Accepttask：list[0].it2=当前(台账已领记 1，否则 0)、it1=目标(taskNeed)；status 仅 0/3（2=可领无进度源，深红点口径见头注）。 */
+function taskOf(row: Row, status = 0, cur = 0): { id: string; status: number; list: Array<{ it1: number; it2: number }> } {
+  return { id: row.id ?? '0', status, list: [{ it1: Number(row.taskNeed ?? 0) || 0, it2: cur }] };
+}
+function tasksOf(name: string, p?: unknown, keyOf?: (id: string) => { once: string; daily: string }): Array<{ id: string; status: number; list: Array<{ it1: number; it2: number }> }> {
+  const rows = readTable(name).map((r) => {
+    if (!p || !keyOf) return taskOf(r);
+    const k = keyOf(String(r.id ?? ''));
+    const st = taskStatusOf(p, k.once, k.daily);
+    return taskOf(r, st, st === 3 ? 1 : 0);
+  });
   return rows.length > 0 ? rows : [{ id: '0', status: 0, list: [{ it1: 0, it2: 0 }] }];
 }
 
-/** 773 微信小游戏活动数据：全部奖励状态 = 未领取、进度 = 0。 */
-export function wxActivitiesPayload() {
+/** 773 微信：joinClub 0=未加圈/1=可领/2=已领(771:join)；wxPublic 同(771:gz)；inviteCode 回已绑码。 */
+export function wxActivitiesPayload(p?: unknown) {
+  const s = platOf(p);
   return {
-    joinClubRewardStatus: 0,
-    clubReward: tasksOf('WXClubTask'),
-    inviteCode: '10001',
-    wxPublicRewardStatus: 0,
-    inviteReward: tasksOf('WXInviteReward'),
-    invitePlayerLevelReward: tasksOf('WXLevelReward'),
+    joinClubRewardStatus: s.once.includes('771:join') ? 2 : 0,
+    clubReward: tasksOf('WXClubTask', p, (id) => ({ once: '771:task:' + id, daily: '771:task:' + id })),
+    inviteCode: s.code || '10001',
+    wxPublicRewardStatus: s.once.includes('771:gz') ? 2 : 0,
+    inviteReward: tasksOf('WXInviteReward', p, (id) => ({ once: '771:inv:' + id, daily: '' })),
+    invitePlayerLevelReward: tasksOf('WXLevelReward', p, (id) => ({ once: '771:lvl:' + id, daily: '' })),
   };
 }
 
-/** 777 安卓快应用/多渠道活动数据：三个状态哨兵默认 0（无快捷方式/未加入/未领取）。 */
-export function dxActivitiesPayload() {
-  return { it1: 0, it2: 0, it3: 0 };
+/** 777 多渠道：it1 侧边栏 CeBianLanJiangLi / it2 桌面 ZhuoMianJiangLi / it3 华为 HuaWeiZhuoMianJiangLi，0=未领/2=已领（key=778:<id>）。 */
+export function dxActivitiesPayload(p?: unknown) {
+  const s = platOf(p);
+  const st = (id: string) => (s.once.includes('778:' + id) ? 2 : 0);
+  return { it1: st('CeBianLanJiangLi'), it2: st('ZhuoMianJiangLi'), it3: st('HuaWeiZhuoMianJiangLi') };
 }
 
-/** AlipayActivitiesData1 里按 id 取 reTimes -> Int2Msg{it1:0 已领, it2:reTimes 上限}。 */
-function alipayStatusOf(id: string): { it1: number; it2: number } {
+function alipayStatusOf(id: string, p?: unknown): { it1: number; it2: number } {
   const row = readTable('AlipayActivitiesData1').find((r) => r.id === id);
-  return { it1: 0, it2: Number(row?.reTimes ?? 0) || 0 };
+  const s = platOf(p);
+  let done = false;
+  if (id === 'SheShouJiangLi') done = s.once.includes('823:shou:SheShouJiangLi');
+  else if (id === 'FuFangJiangLi') done = s.daily.includes('823:fufang:FuFangJiangLi');
+  else if (id === 'JiaQuanJiangLi') done = s.once.includes('823:quan:JiaQuanJiangLi');
+  return { it1: done ? 2 : 0, it2: Number(row?.reTimes ?? 0) || 0 };
 }
 
-/** 824 支付宝小游戏活动数据：射手/复访/加圈奖励状态 0，任务进度 0，systemOpen=1。 */
-export function alipayActivitiesPayload() {
+/** 824 支付宝：三哨兵 it1 0=未达成/1=可领/2=已领（823 台账）；clubReward 同 Accepttask（823:task:<id> 日键）。 */
+export function alipayActivitiesPayload(p?: unknown) {
   return {
-    sheshouRewardStatus: alipayStatusOf('SheShouJiangLi'),
-    fufangRewardStatus: alipayStatusOf('FuFangJiangLi'),
-    joinClubRewardStatus: alipayStatusOf('JiaQuanJiangLi'),
-    clubReward: tasksOf('AlipayActivitiesData2'),
+    sheshouRewardStatus: alipayStatusOf('SheShouJiangLi', p),
+    fufangRewardStatus: alipayStatusOf('FuFangJiangLi', p),
+    joinClubRewardStatus: alipayStatusOf('JiaQuanJiangLi', p),
+    clubReward: tasksOf('AlipayActivitiesData2', p, (id) => ({ once: '823:task:' + id, daily: '823:task:' + id })),
     systemOpen: 1,
   };
 }
 
-/** 828 支付宝 PC 端奖励状态：it=1（已领/无红点）；客户端 it==0 才点亮红点。 */
-export function alipayPcRewardPayload() {
-  return { it: 1 };
+/** 828 PC：it=0 有奖可领（未领 829:pc）/1 已领（客户端红点判据 it==0）。 */
+export function alipayPcRewardPayload(p?: unknown) {
+  return { it: claimedOnce(p, '829:pc') ? 1 : 0 };
 }

@@ -218,7 +218,7 @@ import {
   lmGuiNaStart,
   lmGuiNaStatus,
 } from '../tbc/tbcminigame.ts';
-import { tbcGuiNaRankPayload } from '../tbc/tbcrank.ts';
+import { guiNaRankPayload, tbcGuiNaRankPayload } from '../tbc/tbcrank.ts';
 import {
   advClaimPayload,
   dailyClaimPayload,
@@ -955,10 +955,10 @@ const handlers: Record<number, Handler> = {
   },
   // ---- 第 109 轮：平台活动数据 ActManager / WX-Alipay-DX 族 773/777/824/828（只读，见 server/src/platformactivities.ts）----
   // ActManager._init 按 platform/pcPlatform 互斥分支拉起；四号均无请求体，只读状态不写存档。
-  773: (_d, ctx, uuid) => ctx.send(773, wxActivitiesPayload(), 0, uuid),
-  777: (_d, ctx, uuid) => ctx.send(777, dxActivitiesPayload(), 0, uuid),
-  824: (_d, ctx, uuid) => ctx.send(824, alipayActivitiesPayload(), 0, uuid),
-  828: (_d, ctx, uuid) => ctx.send(828, alipayPcRewardPayload(), 0, uuid),
+  773: (_d, ctx, uuid) => ctx.send(773, wxActivitiesPayload(ctx.player), 0, uuid),
+  777: (_d, ctx, uuid) => ctx.send(777, dxActivitiesPayload(ctx.player), 0, uuid),
+  824: (_d, ctx, uuid) => ctx.send(824, alipayActivitiesPayload(ctx.player), 0, uuid),
+  828: (_d, ctx, uuid) => ctx.send(828, alipayPcRewardPayload(ctx.player), 0, uuid),
 
   1363: (d, ctx, uuid) => ctx.send(1363, daTingRolePayload(), 0, uuid),
   1371: (_d, ctx, uuid) => ctx.send(1371, corraListPayload(), 0, uuid),
@@ -1188,8 +1188,8 @@ const handlers: Record<number, Handler> = {
     ctx.send(1585, { it: r.it }, 0, uuid);
     if (r.count > 0) ctx.send(1571, signPayload(ctx.player), 0, 0);
   },
-  1662: (_d, ctx, uuid) => ctx.send(1662, tbcGuiNaRankPayload(ctx.player), 0, uuid),
-  1665: (_d, ctx, uuid) => ctx.send(1665, tbcGuiNaRankPayload(ctx.player), 0, uuid),
+  1662: (_d, ctx, uuid) => ctx.send(1662, tbcGuiNaRankPayload(ctx.player, world.allPlayers(), false), 0, uuid),
+  1665: (_d, ctx, uuid) => ctx.send(1665, tbcGuiNaRankPayload(ctx.player, world.allPlayers(), true), 0, uuid),
   // ---- 半周年活动（HalfYear，server/src/halfyear.ts）第 101 轮：1311–1330 二十号 ----
   // 三套换皮活动里只有半周年带真实领取：签到/累计签到/战令/礼包/兑换/翻牌全部落 p.halfyear。
   // 1319/1325/1326/1328/1329 是结构桩（客户端没有 1319/1325/1326 的调用点，1328 只借它刷新 1313）。
@@ -1939,10 +1939,10 @@ const handlers: Record<number, Handler> = {
     for (const row of lzFishShopList(ctx.player).slice(0, 3)) ctx.send(667, row, 0, 0);
   },
   662: (_d, ctx, uuid) => {
-    ctx.send(662, tbcGuiNaRankPayload(ctx.player), 0, uuid);
+    ctx.send(662, guiNaRankPayload(ctx.player, world.allPlayers(), false), 0, uuid);
   },
   665: (_d, ctx, uuid) => {
-    ctx.send(665, tbcGuiNaRankPayload(ctx.player), 0, uuid);
+    ctx.send(665, guiNaRankPayload(ctx.player, world.allPlayers(), true), 0, uuid);
   },
   // ---- 第 176 轮：限时礼包 TimeGift 603 领取 / 604 查询（601/602 是登录与补推的 S2C）----
   // 603：HOT IdMsg{str:配置 id} -> IntStrMsg{intValue:0 可买/1 可领/2 无按钮, strValue:到期时间戳秒}；
