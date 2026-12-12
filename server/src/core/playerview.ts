@@ -10,6 +10,7 @@
 import { attrsOf, equipHpOf, maxExpOf, statsOf } from './progress.ts';
 import { fameAttrOf, fameHpOf } from './bonus.ts';
 import { suitGongmingHpOf } from '../modules/shared/equip/suitgongming.ts';
+import { bsCitaoHpOf } from '../modules/shared/equip/baoshi.ts';
 import { strenAllBonus } from '../modules/shared/equip/strengthen.ts';
 import { getEquip } from '../modules/shared/equip/equips.ts';
 import { fgDefaultForge, fgScoreOf } from '../modules/blacksmith/forge.ts';
@@ -302,7 +303,7 @@ function expViewOf(p: PlayerRecord) {
   const use = Number((p as { equipUse?: number }).equipUse);
   const sb = strenAllBonus(p.strengLvs, use === 2 || use === 3 ? [use] : [2, 3]);
   const raw = s.maxHp + equipHpOf(p) + sb.hp + sb.naiLi * 5;
-  return { leveled: false, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp: raw + fameHpOf(p, raw) + suitGongmingHpOf(p, raw), maxMp: s.maxMp, fame: fameAttrOf(p) };
+  return { leveled: false, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp: raw + fameHpOf(p, raw) + suitGongmingHpOf(p, raw) + bsCitaoHpOf(p, raw), maxMp: s.maxMp, fame: fameAttrOf(p) };
 }
 
 /**

@@ -636,6 +636,9 @@ const handlers: Record<number, Handler> = {
   1965: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1965, -1, uuid);
+    // Batch27D BG-007 登记确认现状（任务书：定性待 BG-014 抓包，本批不改扣费时点）：
+    //   现行「预览即扣（bsSpend 本帧）、保存免费（1968 无扣费）」保持不变，仅在此登记；
+    //   孰对孰错待官服抓包一次完整洗练（1965→1968）看扣减帧位置后另批定性。
     const snap = bsSnap(p);
     const r = bsGemRefine(p, d?.strValue, false);
     if (!r.ok) { ctx.log('BAOSHI 1965 reject ' + String(r.reason ?? '-')); return ackCode(ctx, 1965, -1, uuid); }

@@ -14,6 +14,7 @@ import { getEquip } from '../modules/shared/equip/equips.ts';
 import { fameAttrOf, fameHpOf, fameActive, talentBonusOf, talentBonusActive, talentHpOf, type FameAttr, type TalentBonus } from './bonus.ts';
 import { strenAllBonus } from '../modules/shared/equip/strengthen.ts';
 import { suitGongmingHpOf } from '../modules/shared/equip/suitgongming.ts';
+import { bsCitaoHpOf } from '../modules/shared/equip/baoshi.ts';
 import { ztTalentTotalOf } from '../modules/guild/zhantuan.ts';
 
 /** 升到下一级需要的经验。 */
@@ -140,7 +141,7 @@ export function maxHpOf(p: PlayerRecord): number {
   const use = Number((p as { equipUse?: number }).equipUse);
   const sb = strenAllBonus(p.strengLvs, use === 2 || use === 3 ? [use] : [2, 3]);
   const raw = statsOf(p.lv).maxHp + equipHpOf(p) + sb.hp + sb.naiLi * 5;
-  return raw + fameHpOf(p, raw) + talentHpOf(p, raw) + suitGongmingHpOf(p, raw);
+  return raw + fameHpOf(p, raw) + talentHpOf(p, raw) + suitGongmingHpOf(p, raw) + bsCitaoHpOf(p, raw);
 }
 
 export interface ExpResult {
@@ -205,7 +206,7 @@ export function applyExp(p: PlayerRecord, gain: number): ExpResult {
   const use = Number((p as { equipUse?: number }).equipUse);
   const sb = strenAllBonus(p.strengLvs, use === 2 || use === 3 ? [use] : [2, 3]);
   const rawHp = s.maxHp + equipHpOf(p) + sb.hp + sb.naiLi * 5;
-  const maxHp = Number(ov?.maxHp) > 0 ? Number(ov?.maxHp) : rawHp + fameHpOf(p, rawHp) + talentHpOf(p, rawHp) + suitGongmingHpOf(p, rawHp);
+  const maxHp = Number(ov?.maxHp) > 0 ? Number(ov?.maxHp) : rawHp + fameHpOf(p, rawHp) + talentHpOf(p, rawHp) + suitGongmingHpOf(p, rawHp) + bsCitaoHpOf(p, rawHp);
   const maxMp = Number(ov?.maxMp) > 0 ? Number(ov?.maxMp) : s.maxMp;
   return { leveled, gained, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp, maxMp, fame: fameAttrOf(p), talent: talentBonusOf(p),
     atMaxLv: p.lv >= capLv, spiritExp: Math.max(0, Math.trunc(Number((p as { spiritExp?: number }).spiritExp) || 0)) };

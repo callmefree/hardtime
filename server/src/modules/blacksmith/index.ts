@@ -788,7 +788,10 @@ const handlers: Record<number, Handler> = {
     target.upLv = next;
     world.save();
     ctx.log(`EQUIP UPGRADE ${target.tempId} -> +${next} cost=${moneyNeed} spirit=${spiritItem}x${spiritNeed} ver=${verNum} mult=${mult}`);
-    ctx.send(63, { mainAttr: [], specificAttr: [], spirit: row.costSpirit, jieji: next, equipUUID: target.uuid, upgradeEquipLv: next }, 0, uuid);
+    // Batch27D BG-006：回包带实例真实属性（random → 静态 → 表，与 bagItemInfoOf 同链）；
+    //   客户端 EquipUpgradeDlg.onRefreshUpgrade 读 jieji/mainAttr/specificAttr 写回重绘，空数组会清面板。
+    const info63 = bagItemInfoOf(target, Number(target.bag ?? 4), Number(target.slot ?? 0), p.createdAt, { withTar: true }) ?? {};
+    ctx.send(63, { mainAttr: (info63.mainAttr ?? []).map((x: any) => ({ strValue: String(x.strValue ?? ''), strValue2: String(x.strValue2 ?? '') })), specificAttr: (info63.specificAttr ?? []).map((x: any) => ({ strValue: String(x.strValue ?? ''), strValue2: String(x.strValue2 ?? '') })), spirit: row.costSpirit, jieji: next, equipUUID: target.uuid, upgradeEquipLv: next }, 0, uuid);
     pushMoneyAll(ctx, p, uuid);
   },
   64: (d, ctx, uuid) => {

@@ -28,6 +28,7 @@ import { fameAttrOf, fameActive, talentBonusOf } from '../../../core/bonus.ts';
 import { guildLongBuffBonus } from '../../guild/guildlong.ts';
 import { guildUltBuffBonus } from '../../guild/guildult.ts';
 import { equipSetBonusOf, gongmingBonusOf } from '../equip/suitgongming.ts';
+import { bsCitaoBonusOf } from '../equip/baoshi.ts';
 import type { BuffStatBonus } from '../../../core/skillbuff.ts';
 import type { PlayerRecord } from '../../../core/store.ts';
 
@@ -120,6 +121,11 @@ export interface CombatStats {
   gongmingDefenseRate?: number;
   /** Batch27C BG-003：套装暴击率（basicMP baoJiRate 汇总，键9 与施法暴击判定共用） */
   suitCritRate?: number;
+  /** Batch27D BG-005：部位洗练词缀攻强合计 + 攻强率合计（已体现在 atk 内） */
+  atkValFromCitao?: number;
+  citaoAtkRate?: number;
+  /** Batch27D BG-005：部位洗练词缀 Boss 伤害率登记项（TC-030 冻结，不进伤害公式） */
+  bossDamageRateFromCitao?: number;
 }
 
 /** 已穿装备的袋位：bag=3 是身上栏位，bag=2 是另一套装备页（客户端 bodyEquip1/2）。 */
@@ -214,7 +220,13 @@ export function combatStatsOf(p: PlayerRecord): CombatStats {
   const gongmingAtkRate = gongB.attackStrenRate + gongB.magicStrenRate;
   const gongmingDefenseRate = gongB.defenseRate;
   const suitCritRate = suitB.baoJiRate;
-  const base = s.attack + stren.atk + fameAtk + talentAtk + guildAtkVal + atkValFromSets;
+  // Batch27D BG-005：部位洗练词缀（已保存 attr 实时重算）：攻强 Val 进 base、护甲 Val 放最终护甲，
+  //   attackmagic 率与公会/共鸣率同乘法位放大「base+eq」攻击段。Boss 等条件效果不在此结算（登记）。
+  const citaoB = bsCitaoBonusOf(p);
+  const atkValFromCitao = Math.round(citaoB.attackStrenVal + citaoB.magicStrenVal);
+  const citaoAtkRate = citaoB.attackStrenRate + citaoB.magicStrenRate;
+  citaoB.defenseVal = Math.round(citaoB.defenseVal);
+  const base = s.attack + stren.atk + fameAtk + talentAtk + guildAtkVal + atkValFromSets + atkValFromCitao;
   const ovDef = Number((p as { statOverride?: { defense?: number } }).statOverride?.defense);
   // r321 Stage 2：测试钩子 —— GM setatk 把攻击钉到指定值（多 Boss 副本验收要一刀秒，否则上百刀才清图）。
   // 只有显式写过 statOverride.attack 才生效，默认 undefined ⇒ 产品伤害公式与官服对拍口径完全不变。
@@ -222,15 +234,15 @@ export function combatStatsOf(p: PlayerRecord): CombatStats {
   if (Number.isFinite(ovAtk) && ovAtk > 0) {
     return {
       minAtk: ovAtk, maxAtk: ovAtk,
-      defense: Number.isFinite(ovDef) && ovDef > 0 ? ovDef : Math.round((s.defense + eqDef + stren.def) * (1 + gongmingDefenseRate)),
-      equips, eqAtkMin, eqAtkMax, eqDef, guildAtkVal, guildAtkRate, atkValFromSets, gongmingDefenseRate, suitCritRate,
+      defense: Number.isFinite(ovDef) && ovDef > 0 ? ovDef : Math.round((s.defense + eqDef + stren.def + citaoB.defenseVal) * (1 + gongmingDefenseRate)),
+      equips, eqAtkMin, eqAtkMax, eqDef, guildAtkVal, guildAtkRate, atkValFromSets, gongmingDefenseRate, suitCritRate, atkValFromCitao, citaoAtkRate, bossDamageRateFromCitao: citaoB.bossDamageRate,
     };
   }
-  const atkScale = (1 + guildAtkRate) * (1 + gongmingAtkRate);
+  const atkScale = (1 + guildAtkRate) * (1 + gongmingAtkRate) * (1 + citaoAtkRate);
   return {
     minAtk: Math.round((base + eqAtkMin) * atkScale),
-    maxAtk: Math.round(((s.attackMax ?? s.attack) + stren.atk + fameAtk + talentAtk + guildAtkVal + atkValFromSets + Math.max(eqAtkMax, eqAtkMin)) * atkScale),
-    defense: Number.isFinite(ovDef) && ovDef > 0 ? ovDef : Math.round((s.defense + eqDef + stren.def) * (1 + gongmingDefenseRate)),
+    maxAtk: Math.round(((s.attackMax ?? s.attack) + stren.atk + fameAtk + talentAtk + guildAtkVal + atkValFromSets + atkValFromCitao + Math.max(eqAtkMax, eqAtkMin)) * atkScale),
+    defense: Number.isFinite(ovDef) && ovDef > 0 ? ovDef : Math.round((s.defense + eqDef + stren.def + citaoB.defenseVal) * (1 + gongmingDefenseRate)),
     equips,
     eqAtkMin,
     eqAtkMax,
@@ -240,6 +252,9 @@ export function combatStatsOf(p: PlayerRecord): CombatStats {
     atkValFromSets,
     gongmingDefenseRate,
     suitCritRate,
+    atkValFromCitao,
+    citaoAtkRate,
+    bossDamageRateFromCitao: citaoB.bossDamageRate,
   };
 }
 
@@ -311,7 +326,8 @@ export function fullCombatAttrsOf(
   const totalJingZhun = tb.jingZhunRate + (bb?.jingZhunRate ?? 0);
   const totalJiSu = tb.jiSuRate + (bb?.jiSuRate ?? 0) + suitBFull.jiSuRate;
   const totalZengShang = racePassiveOf(p.race, 'zengShangRate') + tb.zengShangRate + (bb?.zengShangRate ?? 0) + suitBFull.zengShangRate;
-  const totalJianShang = racePassiveOf(p.race, 'jianShangRate') + tb.jianShangRate + (bb?.jianShangRate ?? 0);
+  const citaoPanel = bsCitaoBonusOf(p);
+  const totalJianShang = racePassiveOf(p.race, 'jianShangRate') + tb.jianShangRate + (bb?.jianShangRate ?? 0) + citaoPanel.jianShangRate;
   const totalDefense = (bb?.defenseFlat || bb?.defenseRate)
     ? Math.round((c.defense + (bb?.defenseFlat ?? 0)) * (1 + (bb?.defenseRate ?? 0)))
     : c.defense;
@@ -326,10 +342,10 @@ export function fullCombatAttrsOf(
     //   199/31/18/123（官服实测 5=199 6=31 7=18 8=123）⇒ 改成按官服两点线性标定：
     //   lv16→lv17 只有 zhiLi(8) 123→124，其余不动 ⇒ 斜率取 0，截距取官服 lv16 值。
     //   标 inferred：只有 lv16/17 两个样本，且是法师号。
-    { key: 5, value: String(199 + (fameOn ? fam.naiLi : 0) + Math.round(suitBFull.naiLiVal)) },
-    { key: 6, value: String(31 + Math.round(suitBFull.liLiangVal + suitBFull.liLiangMinJieZhiLiVal + suitBFull.liLiangMinJieVal)) },
-    { key: 7, value: String(18 + Math.round(suitBFull.minJieVal + suitBFull.liLiangMinJieZhiLiVal + suitBFull.liLiangMinJieVal)) },
-    { key: 8, value: String(123 + Math.round(suitBFull.zhiLiVal + suitBFull.liLiangMinJieZhiLiVal)) },
+    { key: 5, value: String(199 + (fameOn ? fam.naiLi : 0) + Math.round(suitBFull.naiLiVal) + Math.round(citaoPanel.naiLiVal)) },
+    { key: 6, value: String(31 + Math.round(suitBFull.liLiangVal + suitBFull.liLiangMinJieZhiLiVal + suitBFull.liLiangMinJieVal + citaoPanel.liLiangVal) + Math.round(31 * citaoPanel.liLiangMinJieZhiLiRate)) },
+    { key: 7, value: String(18 + Math.round(suitBFull.minJieVal + suitBFull.liLiangMinJieZhiLiVal + suitBFull.liLiangMinJieVal + citaoPanel.minJieVal) + Math.round(18 * citaoPanel.liLiangMinJieZhiLiRate)) },
+    { key: 8, value: String(123 + Math.round(suitBFull.zhiLiVal + suitBFull.liLiangMinJieZhiLiVal + citaoPanel.zhiLiVal) + Math.round(123 * citaoPanel.liLiangMinJieZhiLiRate)) },
     { key: 9, value: totalBaoJi ? String(totalBaoJi) : '0.0' },
     { key: 10, value: tb.zhaoJiaRate ? String(tb.zhaoJiaRate) : '0.0' },
     { key: 11, value: totalJingZhun ? String(totalJingZhun) : '0.0' },
@@ -337,8 +353,8 @@ export function fullCombatAttrsOf(
     { key: 13, value: totalMingZhong ? String(totalMingZhong) : '0.0' },
     { key: 14, value: totalShanDuo ? String(totalShanDuo) : '0.0' },
     { key: 15, value: tb.quanNengRate ? String(tb.quanNengRate) : '0.0' },
-    ...((fameOn || tb.attackStren || c.guildAtkVal || (c.atkValFromSets ?? 0)) ? [{ key: 16, value: String(Math.round((stren.atk + (fameOn ? fam.attackStren : 0) + tb.attackStren + (c.guildAtkVal ?? 0) + suitBFull.attackStrenVal) * (1 + (c.guildAtkRate ?? 0)) * (1 + gongmingBonusOf(p).attackStrenRate))) }] : []),
-    { key: 17, value: String(Math.round((stren.mag + (fameOn ? fam.magicStren : 0) + tb.magicStren + (c.guildAtkVal ?? 0) + suitBFull.magicStrenVal) * (1 + (c.guildAtkRate ?? 0)) * (1 + gongmingBonusOf(p).magicStrenRate))) },
+    ...((fameOn || tb.attackStren || c.guildAtkVal || (c.atkValFromSets ?? 0) || (c.atkValFromCitao ?? 0) || citaoPanel.attackStrenRate) ? [{ key: 16, value: String(Math.round((stren.atk + (fameOn ? fam.attackStren : 0) + tb.attackStren + (c.guildAtkVal ?? 0) + suitBFull.attackStrenVal + citaoPanel.attackStrenVal) * (1 + (c.guildAtkRate ?? 0)) * (1 + gongmingBonusOf(p).attackStrenRate) * (1 + citaoPanel.attackStrenRate))) }] : []),
+    { key: 17, value: String(Math.round((stren.mag + (fameOn ? fam.magicStren : 0) + tb.magicStren + (c.guildAtkVal ?? 0) + suitBFull.magicStrenVal + citaoPanel.magicStrenVal) * (1 + (c.guildAtkRate ?? 0)) * (1 + gongmingBonusOf(p).magicStrenRate) * (1 + citaoPanel.magicStrenRate))) },
     { key: 18, value: String(maxHp) },
     // 种族被动（RaceSkillData）：人类 zengShangRate=0.02 / jianShangRate=0.005。
     // 官服 lv16 法师 S2C_3 实测 28=0.0259 / 29=0.0079；差值来自装备 appAttr（见文件头说明）。

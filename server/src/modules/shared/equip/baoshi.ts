@@ -213,6 +213,61 @@ function duoInfo(p: any, id: string): any {
   };
 }
 
+/**
+ * Batch 27D BG-005：部位洗练词缀结算（只算已保存 attr，pending 不算）。
+ * 证据：BaoShiChaCaoView.renderItemShuXing 先 getMagicNameById 查不到才读 BWCiTiaoData.desc，
+ * 同读 strValue2 显示数值 ⇒ bs_* 的 strValue2 是率值。BWCiTiaoData 160 行 attr 全为
+ * addBuffBySourceType、duration 全 -1；BuffData 同名行无 pars，效果率只在 BuWeiChaCaoData pars。
+ * 普通属性名按名汇总进既有通道；attackmagic/limingzhi 率 = pars × 对应色宝石 stage 和
+ * （desc「等级之和的 N%」；无宝石为 0 属推断口径）。boss/jingying/highHp/lowHp 条件效果登记不做。
+ */
+export interface BsCitaoBonus {
+ [key: string]: number;
+ defenseVal: number; hpVal: number; hpRate: number; naiLiVal: number;
+ attackStrenVal: number; magicStrenVal: number;
+ liLiangVal: number; minJieVal: number; zhiLiVal: number;
+ jianShangRate: number;
+ attackStrenRate: number; magicStrenRate: number; liLiangMinJieZhiLiRate: number;
+ bossDamageRate: number; jingyingDamageRate: number; highHpDamageRate: number; lowHpWeakenRate: number;
+ raw: Record<string, number>;
+}
+export function bsCitaoBonusOf(p: any): BsCitaoBonus {
+ const out: BsCitaoBonus = { defenseVal: 0, hpVal: 0, hpRate: 0, naiLiVal: 0, attackStrenVal: 0, magicStrenVal: 0, liLiangVal: 0, minJieVal: 0, zhiLiVal: 0, jianShangRate: 0, attackStrenRate: 0, magicStrenRate: 0, liLiangMinJieZhiLiRate: 0, bossDamageRate: 0, jingyingDamageRate: 0, highHpDamageRate: 0, lowHpWeakenRate: 0, raw: {} };
+ if (!p) return out;
+ const st = bsStateOf(p);
+ const citao = new Map<string, Row>();
+ for (const r of readTable('BaoShiBWCiTiaoData')) { const id = strOf(r.id); if (id) citao.set(id, r); }
+ const lvlByColor = new Map<number, number>();
+ for (const row of bsSlotRows()) { const color = intOf(row.slotcor); if (color <= 0) continue; const gem = strOf(st.slots?.[strOf(row.slotId)]?.gem); if (!gem) continue; lvlByColor.set(color, (lvlByColor.get(color) ?? 0) + intOf(bsGemRow(gem)?.stage)); }
+ const best = new Map<string, number>();
+ for (const ps of Object.values(st.parts ?? {})) {
+  for (const a of ps.attr ?? []) {
+   const name = strOf(a.strValue); const v = Number(a.strValue2) || 0;
+   if (!name || !Number.isFinite(v) || v === 0) continue;
+   const crow = citao.get(name);
+   if (crow) {
+    const group = strOf(crow.attrVal);
+    if (!group || strOf(crow.attr) !== 'addBuffBySourceType') { out.raw[name] = (out.raw[name] ?? 0) + v; continue; }
+    if (group.startsWith('bs_attackmagic')) { const n = parseInt(group.replace('bs_attackmagic', ''), 10); const rate = Number.isFinite(n) ? v * (lvlByColor.get(n) ?? 0) : 0; out.attackStrenRate += rate; out.magicStrenRate += rate; out.raw[name] = (out.raw[name] ?? 0) + v; }
+    else if (group.startsWith('bs_limingzhi')) { const n = parseInt(group.replace('bs_limingzhi', ''), 10); out.liLiangMinJieZhiLiRate += Number.isFinite(n) ? v * (lvlByColor.get(n) ?? 0) : 0; out.raw[name] = (out.raw[name] ?? 0) + v; }
+    else { if (v > (best.get(group) ?? 0)) best.set(group, v); out.raw[name] = v; }
+    continue;
+   }
+   if (out[name] !== undefined) out[name] = Number(out[name]) + v; else out.raw[name] = (out.raw[name] ?? 0) + v;
+  }
+ }
+ out.bossDamageRate = best.get('bs_bossDamage') ?? 0;
+ out.jingyingDamageRate = best.get('bs_jingyingDamage') ?? 0;
+ out.highHpDamageRate = best.get('bs_highHpDamage') ?? 0;
+ out.lowHpWeakenRate = best.get('bs_lowHpWeaken') ?? 0;
+ return out;
+}
+export function bsCitaoHpOf(p: any, rawHp: number): number {
+ if (!p) return 0;
+ const b = bsCitaoBonusOf(p);
+ const flat = Math.round(b.hpVal) + Math.round(b.naiLiVal) * 5;
+ return Math.round((rawHp + flat) * (1 + b.hpRate)) - rawHp;
+}
 /** 1966 全量主面板。43 槽 + 13 部位（客户端 getBuWeiInfo 过滤 14/15）+ 属性统计。 */
 export function bsPanel(p: any, now = Date.now()): any {
   const st = bsStateOf(p);
