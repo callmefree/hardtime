@@ -2715,7 +2715,8 @@ const handlers: Record<number, Handler> = {
       const tb = tbCast;
       const bb = activeBuffBonusOf(ctx);
       const buffCrit = bb.baoJiRate || (hasBuff(ctx, 'ryhj') ? ryhjCritRate() : 0);
-      const critRate = Math.max(0, Math.min(1, CRIT_RATE + tb.baoJiRate + castSm.critPromote + buffCrit));
+      // Batch27C BG-003：套装 baoJiRate 并入施法暴击率（与面板键9同源 cs.suitCritRate；不改伤害公式其余部分）。
+      const critRate = Math.max(0, Math.min(1, CRIT_RATE + tb.baoJiRate + castSm.critPromote + buffCrit + (cs.suitCritRate ?? 0)));
       const crit = attackResult === 1 && rng() < critRate;
       if (crit) { attackResult = 2; hurtMul = CRIT_MUL + castSm.critDamagePromote + bb.critDamagePromote; }
       const skillCoef = SKILL_DMG_COEF[castSkillId] ?? 1;

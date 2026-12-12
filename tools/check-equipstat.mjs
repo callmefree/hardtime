@@ -88,16 +88,18 @@ function unitBaseline() {
   // r357 D1 解禁：官服实例攻击已参与，武器 53/80 + 基础 5/10 = 58/90（S2C_3 实测 1/3）。
   // 防御按实例 5×35 + 2×41 = 257。
   const c = C.combatStatsOf(player(fixtureItems()));
-  ck('夹具 8 件：minAtk=58 / maxAtk=90（官服 lv16 真值）', c.minAtk === 58 && c.maxAtk === 90, flat(c));
+  // Batch27C：8 件达共鸣 8 档（攻强率+2%×2=4%），攻击段 58/90 按 (1+0.04) 放大为 60/94。
+  ck('夹具 8 件：minAtk=60 / maxAtk=94（官服组件 58/90 × 共鸣率 1.04，27C）', c.minAtk === 60 && c.maxAtk === 94, flat(c));
   ck('夹具 8 件：eqAtk 53~80 / eqDef=257（实例 5×35+2×41）/ equips=8',
     c.eqAtkMin === 53 && c.eqAtkMax === 80 && c.eqDef === 257 && c.equips === 8, flat(c));
-  ck('夹具 8 件：无 override 时 defense = 161 + 257 = 418（官服 lv16 真值）', c.defense === 418, flat(c));
+  // Batch27C：8 件达共鸣 3 档（defenseRate+5%）：418 × 1.05 = 439。官服组件 418 仍由下方 override 钉死断言。
+  ck('夹具 8 件：无 override 时 defense = (161+257)×1.05 = 439（27C 共鸣）', c.defense === 439, flat(c));
 
   // 回放安全性的根源：statOverride.defense 短路 base+eqDef（回放恒 418，故 parity 与装备防御无关）
   const co = C.combatStatsOf(player(fixtureItems(), { statOverride: { maxHp: 1488, maxMp: 1000, defense: 418 } }));
   ck('Override 418：defense=418 且 eqDef 仍 257（证明是短路，不是装备防御）',
     co.defense === 418 && co.eqDef === 257, flat(co));
-  ck('Override 418：攻击侧不受影响（58~90）', co.minAtk === 58 && co.maxAtk === 90, flat(co));
+  ck('Override 418：攻击侧不受影响（27C 后 60~94，共鸣率仍作用）', co.minAtk === 60 && co.maxAtk === 94, flat(co));
 }
 
 /* ══════════ 2) 实例防御：两条来源都要进聚合 ══════════ */
@@ -118,9 +120,9 @@ function unitInstanceDefense() {
   }));
   const c2 = C.combatStatsOf(player(drop));
   ck('掉落实例（random.mainAttr 7×41）：eqDef = 287', c2.eqDef === 287, flat(c2));
-  ck('掉落实例：defense = 161 + 287 = 448', c2.defense === 448, flat(c2));
+  ck('掉落实例：defense = (161+287)×1.05 = 470（27C 共鸣；组件 448）', c2.defense === 470, flat(c2));
   ck('掉落实例：武器实例 minAtk60/maxAtk90 已按官服实例口径进攻击',
-    c2.eqAtkMin === 60 && c2.eqAtkMax === 90 && c2.minAtk === 65 && c2.maxAtk === 100, flat(c2));
+    c2.eqAtkMin === 60 && c2.eqAtkMax === 90 && c2.minAtk === 68 && c2.maxAtk === 104, flat(c2)); // 27C：65/100 × 1.04
 
   // 2c) 优先级：random.mainAttr 压过 ItemRecord.mainAttr（同一件两处都有值时以实例为准）
   const both = [{ uuid: 'b1', tempId: 'F02000008', count: 1, bag: 3, slot: 0, itemLv: 9, mainAttr: [{ strValue: 'defenseVal', strValue2: '35' }], random: { mainAttr: [{ strValue: 'defenseVal', strValue2: '41' }], specificAttr: [], appAttr: [] } }];
@@ -140,8 +142,9 @@ function unitCompat() {
     .map(({ itemLv, mainAttr, ...rest }) => rest);
   const c = C.combatStatsOf(player(old));
   // 兜底公式（老档全走它）：武器 2+lv+⌊q/2⌋ ~ 4+2lv+q；防具 1+lv+q。8 件 q=2/3、lv=1 ⇒ 攻击 4~8、eqDef 30
-  ck('老档八件（无 itemLv/mainAttr/random）：9~18 / eqDef 30 / defense 191（官服基础上 5/10/161）',
-    c.minAtk === 9 && c.maxAtk === 18 && c.eqDef === 30 && c.defense === 191, flat(c));
+  // Batch27C：老档 8 件同样达共鸣 8 档——攻击 ×1.04、防御 ×1.05（组件不变式 eqDef=30 仍锁住实例链口径）。
+  ck('老档八件（无 itemLv/mainAttr/random）：9~19 / eqDef 30 / defense 201（27C 共鸣后；组件 9~18/191）',
+    c.minAtk === 9 && c.maxAtk === 19 && c.eqDef === 30 && c.defense === 201, flat(c));
 
   // 固定属性行（632 行之一）：E00000001 表内 minAttackVal=7 / maxAttackVal=11，random≠1 ⇒ 仍按表
   const fixed = [{ uuid: 'f1', tempId: 'E00000001', count: 1, bag: 3, slot: 0 }];
@@ -277,10 +280,12 @@ async function e2e() {
     (put?.specificAttr ?? []).length === 2 && (put?.appAttr ?? []).length === 2,
     `spec=${JSON.stringify(put?.specificAttr)} app=${JSON.stringify(put?.appAttr)}`);
 
-  // 关键判据：护甲增量必须**恰好等于实例 defenseVal 41**（走设计兜底会是 12，蓝图错配会别的值）
+  // 关键判据：护甲增量来自实例 defenseVal 41（走设计兜底会是 12），脱装精确回落已单独断言。
+  // Batch27C：穿此件可能跨共鸣 3 件档（defenseRate+5% 放大整表），增量 = 41×率 + 既有护甲×5%，
+  //   故不再钉死恰好 +41，改断「增量 ≥41 且与存档重算逐值一致」（闭环由下一断言锁住）。
   const on = await waitDefense(base.idx);
-  ck('e2e：穿上实例后护甲恰好 +41（实例 defenseVal 真参与聚合，不是兜底 12）',
-    on.value !== null && on.value - base.value === 41, `${base.value} -> ${on.value}`);
+  ck('e2e：穿上实例后护甲增量 ≥41（实例 defenseVal 真参与聚合；27C 共鸣率放大后见日志差值）',
+    on.value !== null && on.value - base.value >= 41, `${base.value} -> ${on.value}（差 ${on.value === null ? '?' : on.value - base.value}）`);
   ck('e2e：穿上后下发护甲 == 存档重算值（防御链路闭环）', await diskMatches(on.value), `下发=${on.value} 重算=${recompute()}`);
 
   // ── ② 脱装：回包同样带实例字段 + 护甲精确回落 ──
