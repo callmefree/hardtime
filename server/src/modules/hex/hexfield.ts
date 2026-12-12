@@ -264,16 +264,21 @@ export function hexChangeSkill(
   }
   const idx = Number(idxRaw ?? -1);
   if (!(idx >= 0 && idx < s.skillInfos.length)) return { ok: false, reason: 'idx' };
-  const avoid = new Set<string>();
+  // batch26i TC-018：客户端传的当前三技能（avoidRaw）与服务端其余两槽合并避让，槽位自身（cur）恒排除。
+  // 兜底分级：先放客户端三元组（可能是陈旧快照）、保其余槽；再放其余槽；最后只保「!= cur」，绝不回落 cur。
+  const clientAvoid = new Set<string>();
   for (const x of avoidRaw ?? []) {
     const id = String(x ?? '');
-    if (id) avoid.add(id);
+    if (id) clientAvoid.add(id);
   }
-  s.skillInfos.forEach((x) => {
-    if (x.skillId) avoid.add(String(x.skillId));
+  const otherAvoid = new Set<string>();
+  s.skillInfos.forEach((x, i) => {
+    if (i !== idx && x.skillId) otherAvoid.add(String(x.skillId));
   });
-  const cand = hexPoolIds().filter((id) => !avoid.has(id));
   const cur = String(s.skillInfos[idx].skillId ?? '');
+  let cand = hexPoolIds().filter((id) => id !== cur && !clientAvoid.has(id) && !otherAvoid.has(id));
+  if (cand.length === 0) cand = hexPoolIds().filter((id) => id !== cur && !otherAvoid.has(id));
+  if (cand.length === 0) cand = hexPoolIds().filter((id) => id !== cur);
   const next = cand.length > 0 ? cand[0] : cur;
   s.skillInfos[idx] = { skillId: next, isChange: 0 };
   return { ok: true, reason: cand.length > 0 ? 'ok' : 'no-candidate', skillId: next };

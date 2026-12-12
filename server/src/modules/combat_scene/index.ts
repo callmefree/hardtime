@@ -1547,6 +1547,25 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.log("SJBOSS 1787 join " + p.name + " it=" + Number(d?.it ?? 0) + " hurt=" + r.hurt + " map=" + r.mapId);
   },
+  // 1783 进世界 Boss 影分身（batch26i TC-023）：LikeDaoYingMapManager.getEnterFuBenMsgId 的 worldboss 支，
+  // FubenRoomDlg.btn3 sendMsgCallBack 只判 code。与 1787 共用 sjJoin（扣名额+门票+伤害），
+  // 成功后推 1782（1783 的 S2C 监听即 initData→拉 1782 刷红点），joinMaxNum 已满回 -1 不扣。
+  1783: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 1783, -1, uuid);
+    const r = sjJoin(p);
+    if (!r.ok) {
+      ackCode(ctx, 1783, -1, uuid);
+      ctx.log('SJBOSS 1783 fail ' + p.name + ' ' + r.reason);
+      return;
+    }
+    if (r.ticketUsed) consumeItems(p, [{ tempId: r.ticketUsed[0], count: r.ticketUsed[1] }]);
+    if (r.awards.length) grantSignItems(ctx, p, { items: r.awards });
+    world.save();
+    ctx.ack(1783, uuid);
+    ctx.send(1782, sjInfoPayload(p), 0, 0);
+    ctx.log('SJBOSS 1783 join ' + p.name + ' hurt=' + r.hurt + ' map=' + r.mapId);
+  },
   // 1793 -> IntStrMsgList：世界 Boss 商店（strValue=giftId、intValue=剩余可买）
   1793: (_d, ctx, uuid) => {
     const p = ctx.player;

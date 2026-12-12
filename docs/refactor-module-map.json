@@ -6848,6 +6848,12 @@
       "lines": 11
     },
     {
+      "id": 1783,
+      "module": "combat_scene",
+      "line": 1553,
+      "lines": 22
+    },
+    {
       "id": 1784,
       "module": "combat_scene",
       "line": 9398,
@@ -7622,6 +7628,12 @@
       "lines": 7
     },
     {
+      "id": 2005,
+      "module": "guild",
+      "line": 1517,
+      "lines": 12
+    },
+    {
       "id": 2006,
       "module": "guild",
       "line": 8305,
@@ -7830,6 +7842,12 @@
       "module": "bag_equip",
       "line": 5083,
       "lines": 9
+    },
+    {
+      "id": 2080,
+      "module": "bag_equip",
+      "line": 501,
+      "lines": 10
     },
     {
       "id": 2081,

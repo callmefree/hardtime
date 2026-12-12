@@ -489,7 +489,11 @@ const BASELINE = { c2sHandled: 1002, s2cSent: 822 }; // 第237轮权威实测抬
 //   客户端只按回调 uuid 判 code（QianDaoView.yiJianQinJiao 的 C2S_455 空体 + 回调、
 //   FubenView 的 C2S_350 后等 S2C_350 刷按钮），因此服务端只能回空 ack 帧 ——
 //   正是本白名单的语义（bodyless 请求、无 resp 类型可编码）。
-const BODYLESS_KNOWN = [7, 23, 248, 265, 350, 455, 633, 997, 1107, 1154, 1161, 1348, 1393, 1394, 1492, 1502, 1699, 1755, 1792, 1836, 1913, 1969, 1992, 2162];
+// batch26i TC-023 新增 1783/2005/2080：HOT msgmap req/resp 皆无（2053 有 req 类型故不在此列）。
+// 1783=LikeDaoYingMapManager.getEnterFuBenMsgId 的 worldboss 支（FubenRoomDlg.btn3 sendMsgCallBack 只判 code，
+//   与 1787 共用 sjJoin，成功后推 1782）；2005=HexMiningBattleGameUI.quitMinigBattle 只发不听、后自发 1981；
+// 2080=ShenQiBagDlg.button_sort 只发不听、刷新靠补推 2079。三者均只能回空 ack code 帧，按既有 bodyless 口径登记。
+const BODYLESS_KNOWN = [7, 23, 248, 265, 350, 455, 633, 997, 1107, 1154, 1161, 1348, 1393, 1394, 1492, 1502, 1699, 1755, 1783, 1792, 1836, 1913, 1969, 1992, 2005, 2080, 2162];
 // 表外下发号：这些 id 在 req ∪ resp 里都没有类型，但必须回 code 帧（客户端按 msgId 派发），
 // 所以 ctx.push(<id>) 的字面量是合法的 —— 白名单要人工确认后才加。
 // 1992 = HexGameManager.initMsg 的进场空包：客户端发它、服务端只能回 code 帧（req/resp 都没有类型）。

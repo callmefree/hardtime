@@ -1512,6 +1512,16 @@ const handlers: Record<number, Handler> = {
     }
     ctx.log('HEX 2000 battle type=' + String(r.payload.intValue) + ' build=' + r.payload.strValue + ' end=' + r.payload.strValue2);
   },
+  // 2005 退出矿场小游戏（batch26i TC-023）：客户端 HexMiningBattleGameUI.quitMinigBattle 只发不听回调，
+  // 随后自发 1981 拉矿场信息、exitCount 由 1994 读取 ⇒ 服务端只记 exitCount 并回空 ack，不推 1994。
+  2005: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2005, -1, uuid);
+    const r = hexAction(p, 0);
+    world.save();
+    ctx.ack(2005, uuid);
+    ctx.log('HEX 2005 quit ' + p.name + ' exit=' + String(p.hexfield?.exitCount ?? 0) + ' ' + r.reason);
+  },
   // 2009 IntMsg{it:0 撤退 / 1 复活}：无 resp 类型，只回 code；成功后推 1994 刷新个人通用信息。
   2009: (d, ctx, uuid) => {
     const p = ctx.player;

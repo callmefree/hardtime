@@ -496,6 +496,15 @@ const handlers: Record<number, Handler> = {
     ctx.send(2086, r.payload, 0, uuid);
     ctx.log('SHENQI 2086 pifu ' + String(d?.strValue ?? '-') + '/' + String(d?.strValue2 ?? '-'));
   },
+  // 2080 排序（batch26i TC-023）：客户端 ShenQiBagDlg.button_sort 只发不听回调，
+  // 排序靠服务端推 S2C_2079（ShenQiManager.dealMsg_2079 刷新列表）。HOT 无 2080 req/resp ⇒ 只回空 ack 再推 2079。
+  2080: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 2080, -1, uuid);
+    ctx.ack(2080, uuid);
+    ctx.send(2079, sqCorePayload(p), 0, 0);
+    ctx.log('SHENQI 2080 sort');
+  },
   // ---- 第 183 轮：神器 ShenQi 器灵续族 2073/2074/2075/2081/2087/2088 + S2C 2089（纯 HOT）----
   // 2074/2075/2087 的 HOT msgmap 无 resp 类型：只能 ctx.push(字面量 id,null,0,uuid) 回 code-only，
   // 不能用 ackCode（其 msgId 是变量，覆盖率扫描器看不见），也不能 ctx.send（会触发 no response type）。

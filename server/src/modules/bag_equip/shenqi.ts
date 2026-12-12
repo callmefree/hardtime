@@ -503,6 +503,12 @@ function removeCore(p: SqPlayer, uuid: string): void {
 /** 2079 载荷：真实 core 行优先；空时保留占位行（客户端 .map(t=>t.uuid) 不能吃空 repeated）。 */
 export function sqCorePayload(p: SqPlayer) {
   const cores = Object.keys(p.shenqiCore ?? {}).filter((u) => Number(p.shenqiCore?.[u] ?? 0) > 0 && u !== 'sq-core-placeholder');
+  // batch26i TC-023：2080 排序口径收敛到载荷层——品质降序、同品质 uuid 升序（稳定）。
+  cores.sort((a, b) => {
+    const qa = coreQualityOf(p, a); const qb = coreQualityOf(p, b);
+    if (qa !== qb) return qb - qa;
+    return a < b ? -1 : a > b ? 1 : 0;
+  });
   const uuids = cores.length ? cores : (p.items ?? []).filter((i) => String(i.uuid ?? '').startsWith('sq-core-')).map((i) => i.uuid);
   const equipped = new Set(Object.values(p.shenqiCoreEquip ?? {}));
   const list = (uuids.length ? uuids : ['sq-core-placeholder']).map((uuid) => ({

@@ -1702,6 +1702,8 @@ const handlers: Record<number, Handler> = {
   // 1512 团本援战按钮（无请求体 → IdMsg）：客户端只判 code，str 恒空
   1512: (_d, ctx, uuid) => ctx.send(1512, { str: "" }, 0, uuid),
   // 2053 投掷道具（IdMsg{str: tempId}，无响应类型）：只回空 ack
+  // batch26i TC-023：客户端 TeamMapFubenView.btnThrow 只发不听回调、无二次回包链，
+  // 且本仓库无投掷物消耗/效果台账（无配置锚点）⇒ 恒空 ack 且不扣道具；补效果需官服抓包后另开项。
   2053: (d, ctx, uuid) => {
     ctx.ack(2053, uuid);
     ctx.log("COPY THROW " + String(d?.str ?? "-"));
@@ -2296,7 +2298,8 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) { ctx.ack(217, uuid); return; }
     const mapId = String(p.mapId ?? "");
-    const body = ffKuafuExpPayload({ mapId, level: Number(p.lv ?? 0), tbcLv: 0 });
+    // batch26i TC-022：读玩家真实 tbcLv（客户端 MainMiniMap TBC 支只读 intValue2/strValue2）。
+    const body = ffKuafuExpPayload({ mapId, level: Number(p.lv ?? 0), tbcLv: Number((p as { tbcLv?: number } | null)?.tbcLv ?? 0) });
     ctx.send(217, body, 0, uuid);
     ctx.log("KUAFU EXP 217 " + p.name + " map=" + mapId + " lv=" + p.lv + " -> " + body.intValue + "/" + body.strValue + " " + body.intValue2 + "/" + body.strValue2);
   },
