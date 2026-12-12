@@ -78,3 +78,13 @@
 | 27e | BG-008~012（BG-005 已在 27d 完成） | 列级核价收尾：重置扣费/符文升阶与抽奖券/升星面板/公会仓价格/1970 透传/70 诊断登记 | 否（1967/268 扣费为既有存档字段内扣减，无结构变更） |
 
 > 本批为只读审计批：未改 `server/src/`、未起服、未跑门禁（门禁属修复批职责）；`server/data/world.json` 前后 md5 一致（见批报告）。
+
+## 9. Batch29C 只读诊断增补（2026-12-13，符文召唤不落背包）
+
+| Defect ID | 协议号 / 表字段 | 缺陷类型 | 优先级 | 客户端证据 | 服务端现状 | 存档影响 | 状态 |
+|---|---|---|---|---|---|---|---|
+| BG-015 | `982` 抽中符文落包 + `8` 号 9 号包下发（`ItemData.packageType=9`） | 落盘包号错 + 查询过滤错 | P1 | `FuwenPackageDlg.ts:refresh` 只读 `getItemsByItemType(0,runePackage=9)` 且按 `vocation` 过滤；`ItemConst.ts ItemIndex.runePackage=9`；ItemData mainType=20 共 1500 行 packageType 全 9 | `bag_equip/index.ts:901 addItemToBag→pushBag0` 落 bag=0；`core/bagslot.ts effectiveBag` 只归一 packageType=5 不归一 9；`BAG_IDS=[1..8]` 不含 9（C2S_8(9) 登录无下发）。线上奈何桥 73 件 IFW 全 bag=0、bag9=0；隔离复现单抽+十连 11 件全 currIndexX=0、8 号 9 包为空 | 是（存量 bag=0 的 IFW 需迁 9 号包，dry-run 另批执行） | OPEN（batch29c 只读诊断，施工单见报告 §六 P0） |
+| BG-016 | `981/982` 四计数 `zhjCount/zhaoHuanCount/csCount/totalCount` + `todayCount` 文案位 | 回包缺字段语义错（计数同源） | P2 | `FuwenCallDlg.ts:onUpdateView`：`lbCallHint` 直显 `zhaoHuanCount/csCount`（距保底剩余）、`lbMaxCallCount` 直显 `todayCount`（每日最多文案位）、`lbGoldCallCount` 直显 `bindGoldCount`（今日剩余文案位，73290 即余额）；`totalCountValue=floor(t/100)%2` | `fuwen.ts fwInfoPayload/fwDraw` 四计数全填 `s.total`、`todayCount=s.today`（今日已抽），无保底计数器、无剩余计数、无真保底逻辑（safetyTip=100/safetyTip2=200 服务端无消费）。截图「再召唤73/每日最多73/今日剩余73290/20」三数同源于此 | 否（纯回包值语义；保底逻辑另立项） | OPEN（batch29c 只读诊断；计数语义拆分见报告 §六 P1，保底真逻辑待官服取证） |
+
+> 与 BG-007/BG-013/BG-014 无重叠（013=公会矿场进入、014=1965 预览扣费官服口径，见 §2）；BG-015/016 编号顺延登记。完整证据、复现明细与分步修复建议见 `/workspace/.tmp/batch29c/report.md`。本增补为只读登记，未改协议处理、未跑门禁（属修复批职责）。
+
