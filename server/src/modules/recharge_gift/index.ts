@@ -391,6 +391,9 @@ const handlers: Record<number, Handler> = {
   },
   1577: (d, ctx, uuid) => {
     const r = passClaimPayload(ctx.player, d?.it2);
+    // batch28b AC-001：真发奖走 grantSignItems（背包 S2C_10/钱包推送）。
+    // 客户端 getPanelReward 只判 code 后重发 1576、从不自弹奖励面板，故不发 S2C_32。
+    if (r.items.length > 0) grantSignItems(ctx, ctx.player, { items: r.items });
     if (r.strs.length) world.save();
     ctx.send(1577, { strs: r.strs }, 0, uuid);
   },

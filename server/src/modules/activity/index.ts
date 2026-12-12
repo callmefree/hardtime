@@ -1088,7 +1088,8 @@ const handlers: Record<number, Handler> = {
   1571: (_d, ctx, uuid) => ctx.send(1571, signPayload(ctx.player), 0, uuid),
   1579: (_d, ctx, uuid) => ctx.send(1579, dailyPayload(ctx.player), 0, uuid),
   // ---- 第 131 轮：外域活动 WYHD 剩余 10 号（1572/1573/1574/1577/1578/1581/1582/1583/1585/1588）----
-  // 语义：只做协议 + 领取台账（p.wyhd），奖励不发包；面板的已领标记/次数/战令档位因此自洽。
+  // 语义（batch28b 更新）：1572/1574/1585 已真发奖；1577/1581/1582/1583 本批补真发奖
+  // （AC-001~004，helper 返 items 走 grantSignItems），台账照常落盘防重领；面板状态仍自洽。
   // 回调式接口（客户端 sendMsgCallBack）：1572/1573/1574/1581/1582/1583/1585 必须带请求 uuid 回。
   // 1577/1588 走 sendMsg + addEvent，但也照常带 uuid（sendMsgCallBack 兼容）。
   1572: (d, ctx, uuid) => {
@@ -1114,6 +1115,8 @@ const handlers: Record<number, Handler> = {
   // 客户端 S2C_1581 监听器只判 code、不读 body，因此用 ctx.push 回空帧。
   1581: (d, ctx, uuid) => {
     const r = dailyClaimPayload(ctx.player, d?.str);
+    // batch28b AC-002：真发奖走 grantSignItems；客户端 upAward 只判 code，不发 S2C_32，仍回空帧。
+    if (r.items.length > 0) grantSignItems(ctx, ctx.player, { items: r.items });
     if (r.strs.length) world.save();
     ctx.push(1581, null, 0, uuid);
     // 第 189 轮 Batch-A6：领取后台账（p.wyhd.daily）变化 ⇒ 重算每日红点；全领完 status=0（客户端不点亮）。
@@ -1124,11 +1127,16 @@ const handlers: Record<number, Handler> = {
   },
   1582: (_d, ctx, uuid) => {
     const r = dailyWeekPayload(ctx.player);
+    // batch28b AC-003：真发奖走 grantSignItems；客户端 upAwardWeek 按配置自弹奖励面板，
+    // 服务端绝不发 S2C_32（避免双弹）；helper 已做幂等门槛，重复调用 items 为空。
+    if (r.items.length > 0) grantSignItems(ctx, ctx.player, { items: r.items });
     world.save();
     ctx.send(1582, { strs: r.strs }, 0, uuid);
   },
   1583: (d, ctx, uuid) => {
     const r = advClaimPayload(ctx.player, d?.str);
+    // batch28b AC-004：真发奖走 grantSignItems；客户端领奖回执只判 code，不发 S2C_32。
+    if (r.items.length > 0) grantSignItems(ctx, ctx.player, { items: r.items });
     world.save();
     ctx.send(1583, { str: r.str }, 0, uuid);
     // 第 189 轮 Batch-A6：领取后该探险行 status 由 1 变 3，必须单独推 1584

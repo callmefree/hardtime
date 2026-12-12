@@ -153,6 +153,11 @@ export interface WyhdState {
   dailyWeek: boolean;
   adv: string[];
   zunId: string;
+  /** batch28b：live 已发过奖的领取键（与台账平行的已付标记，供 migrate-28b-wyhd 跳过防双发）。 */
+  paid28bPass?: string[];
+  paid28bDaily?: string[];
+  paid28bAdv?: string[];
+  paid28bDailyWeek?: boolean;
 }
 
 export interface WyhdPlayer {
@@ -176,6 +181,10 @@ export function wyhdStateOf(p: WyhdPlayer): WyhdState {
     dailyWeek: cur.dailyWeek === true,
     adv: Array.isArray(cur.adv) ? cur.adv : [],
     zunId: typeof cur.zunId === 'string' ? cur.zunId : '',
+    paid28bPass: Array.isArray(cur.paid28bPass) ? cur.paid28bPass : [],
+    paid28bDaily: Array.isArray(cur.paid28bDaily) ? cur.paid28bDaily : [],
+    paid28bAdv: Array.isArray(cur.paid28bAdv) ? cur.paid28bAdv : [],
+    paid28bDailyWeek: cur.paid28bDailyWeek === true,
   };
   p.wyhd = st;
   return st;
@@ -320,22 +329,30 @@ export function passPayload(p?: WyhdPlayer) {
   };
 }
 
-/** 1577：领取战令奖励（it1 保留 -1 语义，it2 0 免费档 / 1 基金档）。返回新领的配置 id。 */
+/**
+ * 1577：领取战令奖励（it1 保留 -1 语义，it2 0 免费档 / 1 基金档）。返回新领的配置 id 与奖励 items。
+ * batch28b AC-001：items = 各新领档位的 rewards（免费档）/ superRewards（基金档）展开，
+ * 由 handler 走 grantSignItems 真发奖（此前只记台账不发奖）。多档展开带重复 tempId，
+ * 与 1585 signAllPayload 口径一致，handler 逐项入账等效。
+ */
 export function passClaimPayload(p: WyhdPlayer, it2Raw: unknown) {
   const st = wyhdStateOf(p);
   const track = intOf(it2Raw as string | undefined, 0) === 1 ? 1 : 0;
-  if (track === 1 && !st.passFund) return { strs: [] as string[] };
+  if (track === 1 && !st.passFund) return { strs: [] as string[], items: [] as [string, number][] };
   const lv = passLvOf(p);
   const got: string[] = [];
+  const items: [string, number][] = [];
   for (const r of passRows()) {
     const id = intOf(r.id, 0);
     const cond = intOf(r.conditionPara, 0);
     const key = track + ':' + id;
     if (lv < cond || st.pass.includes(key)) continue;
     st.pass.push(key);
+    st.paid28bPass!.push(key);
     got.push(String(id));
+    items.push(...parseWyhdItems(track === 1 ? r.superRewards : r.rewards));
   }
-  return { strs: got };
+  return { strs: got, items };
 }
 
 /** 1578：购买战令基金（花费 it；成功后 status=1，基金档解锁）。 */
@@ -368,31 +385,52 @@ export function dailyPayload(p?: WyhdPlayer) {
   };
 }
 
-/** 1581：领取日常任务奖励。 */
+/** 1581：领取日常任务奖励。batch28b AC-002：首次领取返 awards items 供真发奖，重复/未知返空。 */
 export function dailyClaimPayload(p: WyhdPlayer, taskIdRaw: unknown) {
   const st = wyhdStateOf(p);
   const id = String(taskIdRaw ?? '');
-  const known = readTable('WYHDDailyDayData').some((r) => String(r.id ?? '') === id);
-  if (!known) return { strs: [] as string[] };
-  if (!st.daily.includes(id)) st.daily.push(id);
-  return { strs: [id] };
+  const row = readTable('WYHDDailyDayData').find((r) => String(r.id ?? '') === id);
+  if (!row) return { strs: [] as string[], items: [] as [string, number][] };
+  if (st.daily.includes(id)) return { strs: [id], items: [] as [string, number][] };
+  st.daily.push(id);
+  st.paid28bDaily!.push(id);
+  return { strs: [id], items: parseWyhdItems(row.awards) };
 }
 
-/** 1582：一键领取本周奖励。 */
+/**
+ * 1582：一键领取本周奖励（batch28b AC-003）。
+ * 幂等门槛：st.dailyWeek 已为 true 时不再发奖（items 空），但 strs 仍按旧口径回
+ * WYHDDailyDayData 任务 id 全集——客户端 upAwardWeek 按 strs 逐个查 WYHDDailyWeekData
+ * 弹奖励面板，重复回全集只会重弹同一面板、不重复入包（items 空保证不重复发奖）。
+ * 首次领取：dailyWeek 置 true，items = 全部 WYHDDailyWeekData.rewards 展开。
+ */
 export function dailyWeekPayload(p: WyhdPlayer) {
   const st = wyhdStateOf(p);
   const ids = readTable('WYHDDailyDayData').map((r) => String(r.id ?? '')).filter((x) => x !== '');
+  const strs = ids.length ? ids : ['WY001'];
+  if (st.dailyWeek) return { strs, items: [] as [string, number][] };
   st.dailyWeek = true;
-  return { strs: ids.length ? ids : ['WY001'] };
+  st.paid28bDailyWeek = true;
+  const items: [string, number][] = [];
+  for (const r of readTable('WYHDDailyWeekData')) items.push(...parseWyhdItems(r.rewards));
+  return { strs, items };
 }
 
-/** 1583：冒险任务领取（回 IdMsg，客户端只看 code）。 */
+/**
+ * 1583：冒险任务领取（回 IdMsg，客户端只看 code）。batch28b AC-004：首次领取返奖励 items。
+ * 列口径：客户端 getConfig 直接返回 WYHDAdventureData 行，showAwardList 读 `e.awards`
+ * 展示、章节奖励行（每组首行）例外地 `a.awards=a.normalAward`（WYHDAdventureDlg.listInit）。
+ * 实测全表 71 行：awards 非空 66 行、normalAward 非空 5 行且与 awards 互不重叠，
+ * 故领取发奖 = awards（66 行任务）+ normalAward（5 行章节奖励行），两列合并即全表奖励面。
+ */
 export function advClaimPayload(p: WyhdPlayer, idRaw: unknown) {
   const st = wyhdStateOf(p);
   const id = String(idRaw ?? '');
-  const known = readTable('WYHDAdventureData').some((r) => String(r.id ?? '') === id);
-  if (known && !st.adv.includes(id)) st.adv.push(id);
-  return { str: id };
+  const row = readTable('WYHDAdventureData').find((r) => String(r.id ?? '') === id);
+  if (!row || st.adv.includes(id)) return { str: id, items: [] as [string, number][] };
+  st.adv.push(id);
+  st.paid28bAdv!.push(id);
+  return { strs: [id], str: id, items: [...parseWyhdItems(row.awards), ...parseWyhdItems(row.normalAward)] };
 }
 
 /** 1588：购买尊享（回 IntMsg；面板随后自己重发 1587 刷新）。 */
