@@ -572,7 +572,10 @@ if (fs.existsSync(capDir)) {
     scanCapture(path.join(capDir, f));
   }
 }
-const capUnhandled = [...seen].filter((id) => !handledIds.has(id)).sort((a, b) => a - b);
+// batch26j TC-024：1149 豁免——captures/traffic-*.jsonl 是本服自产流量（含 check-battlefront 探针发 1149），
+// 官服 frames-decoded 与 client-hot-486 双零发送/零监听（仅 MessageProto 枚举+resp 登记），handler 已删（死帧）。
+const CAPTURED_EXEMPT = [1149];
+const capUnhandled = [...seen].filter((id) => !handledIds.has(id) && !CAPTURED_EXEMPT.includes(id)).sort((a, b) => a - b);
 ok(capUnhandled.length === 0, 'CAPTURED_C2S_HANDLED',
   'files=' + files + ' distinct=' + seen.size + ' unhandled=' + (capUnhandled.join(',') || '0') +
   (skippedNoise ? ' noise=' + skippedNoise : ''));

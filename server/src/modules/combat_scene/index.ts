@@ -1161,8 +1161,16 @@ function maybeFubenClear(ctx: Ctx): void {
       const hceng = Number(qc.hjCeng ?? 0) >= 1 ? Number(qc.hjCeng) : hjFloorOf(mapId);
       const hrow = hjRows().find((x) => x.mapId === mapId && x.ceng === hceng) ?? null;
       const st952 = a7HjSettleRowPayload(hrow, true, false);
-      if (st952.ok) qc.push(952, st952.body, 0, 0);
-      else qc.log('A7 952 skip map=' + mapId + ' ceng=' + hceng + ' ' + st952.reason);
+      if (st952.ok) {
+        qc.push(952, st952.body, 0, 0);
+        // batch26j TC-025：通关写档最高层（941 one/three/five 的真源）；胜利才推进，失败不降层。
+        if (hrow && st952.body?.intValue3 === 1) {
+          const hp = (qp.huanjingPass ??= {}) as Record<string, number>;
+          const key = String(hrow.type);
+          const cur = Number(hp[key] ?? 0) || 0;
+          if (hceng > cur) { hp[key] = hceng; qc.log('HJ PASS ' + qp.name + ' type=' + key + ' ceng=' + hceng); }
+        }
+      } else qc.log('A7 952 skip map=' + mapId + ' ceng=' + hceng + ' ' + st952.reason);
     }
     // 第 140 轮：大秘境结算三连 —— 800 通关信息（MjPassInfo）/ 799 奖励待领（HeroDWLootList）/
     // 806 击杀进度末帧（取场景级 dmjKills）。客户端 FubenMJPassInfoDlg、FubenReward1Dlg 分别监听 800/799。
@@ -1650,15 +1658,9 @@ const handlers: Record<number, Handler> = {
     }
     ctx.send(1148, bfPartnersPayload(p), 0, uuid);
   },
-  // 1149 -> BattlefrontTeam：我的出战伙伴（无 req 类型，客户端只看响应体）
-  1149: (_d, ctx, uuid) => {
-    const p = ctx.player;
-    if (!p) {
-      ctx.send(1149, { partnerIds: [] }, 0, uuid);
-      return;
-    }
-    ctx.send(1149, bfTeamPayload(p), 0, uuid);
-  },
+  // 1149 不注册 handler（batch26j TC-024）：client-hot-486 全量扫描无 C2S_1149 发送点、
+  // 无 S2C_1149 监听点（仅 MessageProto 枚举 + respProtoMap 登记 BattlefrontTeam），是死帧。
+  // 1147（BattlefrontTeam 写入）仍在上面，队伍状态经 1147 回包 + 1148 候选名单同步，不经 1149。
   // 1151 JoinRoom -> IdsMsg：战场准备（strs = 已准备玩家 id；全员准备即结算并推 1152/1162/1160/1145）
   1151: (d, ctx, uuid) => {
     const p = ctx.player;

@@ -3145,8 +3145,8 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
       ctx.dmjCeng = Number(getRoom(String(ctx.roomId ?? ''))?.ceng ?? 0) || 1;
     }
   }
-  const px = Number.isFinite(x) && x > 0 ? x : def.x;
-  const py = Number.isFinite(y) && y > 0 ? y : def.y;
+  const px = Number.isFinite(x) && x >= 0 ? x : def.x; // batch26j TC-024: 0 是合法坐标（网页/传送点可落在原点），NaN/负数才回落图默认点
+  const py = Number.isFinite(y) && y >= 0 ? y : def.y;
   p.mapId = mapId;
   p.mapX = px;
   p.mapY = py;

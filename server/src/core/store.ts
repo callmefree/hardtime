@@ -657,6 +657,8 @@ export interface PlayerRecord {
   };
   /** 第 166 轮：幻境宝箱（943）最近一次领取时间（毫秒），离线收益按 HuanjingConst.offlineTime 窗口折算 */
   huanjingBox?: { lastMs: number };
+  /** batch26j TC-025：幻境通关最高层台账（type 1/3/5 -> 已通最高 ceng，缺省 0=未通关），941 据此下发 one/three/five */
+  huanjingPass?: { '1'?: number; '3'?: number; '5'?: number };
   /** 第 166 轮：团本分层首通领取台账（"mapId_层数" → 2 已领；缺省视为未领） */
   tfShouTong?: Record<string, number>;
   /** 第 167 轮：托管加时间 TuoGuan 台账（claimed[id]=3 已领；addMs 累计加时长毫秒；kills 按怪物 tid 计击杀） */

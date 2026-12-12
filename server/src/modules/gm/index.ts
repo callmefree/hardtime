@@ -741,7 +741,7 @@ const handlers: Record<number, Handler> = {
   // ---- 第 182 轮：技能方案 196 切换 / 198 改名（见 server/src/skillpreset.ts）----
   // 196 两表都有 req=Int2Msg / resp=SkillUseRes：it1=1 走页签序号、it1=0 走 SkillOrderData.id；
   // 回包直接喂 SkillManager.skillOrderUseResp（读 index/talentList/skillQuick/currSkillIndex/indexName/equipUse）。
-  941: (_d, ctx, uuid) => ctx.send(941, dreamPanelPayload(), 0, uuid),
+  941: (_d, ctx, uuid) => ctx.send(941, dreamPanelPayload(ctx.player), 0, uuid),
   990: (_d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 990, -1, uuid);

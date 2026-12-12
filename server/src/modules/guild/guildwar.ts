@@ -531,25 +531,48 @@ export function gwBoxPayload(p: PlayerRecord, st: GwState) {
   };
 }
 
-/** 1120 GuildWarDateList：3 条使 findPhaseIndex 恒落在 0/1（越界下标会取到 undefined）。 */
-export function gwDatePayload() {
-  const now = Date.now();
+/** 公会战完整周期时长（ms）：报名 + 战斗 + 休战，与相位机常量 GW_SIGN_MS/GW_BATTLE_MS/GW_TRUCE_MS 同源。 */
+export const GW_CYCLE_MS = GW_SIGN_MS + GW_BATTLE_MS + GW_TRUCE_MS;
+
+/**
+ * 1120 GuildWarDateList（batch26j TC-025）：按真实相位周期生成 4 段日历。
+ * 客户端 GuildBattleItem.onShowDate：进度条 (e+1)/4、onGetDate 按数组逐行出「阶段+月.日」；
+ * findPhaseIndex 按 activityDate 升序找 currentDate 落段。固定桩旧实现只有 3 条（恒报名/战斗二态）。
+ * 周期锚点取本机午夜（day 起点），返回 [上一休战段, 本轮报名, 本轮战斗, 本轮休战] 中的当前窗与下一段：
+ * 构造为以 anchor 为本轮报名起点、周期 GW_CYCLE_MS 滚动的升序四段，currentPhase 取落段相位。
+ */
+export function gwDatePayload(nowMs: number = Date.now()) {
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
   const day = 864e5;
   const base = Math.floor(now / day) * day;
+  const anchor = base - ((base % GW_CYCLE_MS) + GW_CYCLE_MS) % GW_CYCLE_MS;
+  const signAt = anchor;
+  const battleAt = signAt + GW_SIGN_MS;
+  const truceAt = battleAt + GW_BATTLE_MS;
+  const nextSignAt = truceAt + GW_TRUCE_MS;
+  const rows = [
+    { activityPhase: GW_SIGN, activityDate: signAt },
+    { activityPhase: GW_BATTLE, activityDate: battleAt },
+    { activityPhase: GW_TRUCE, activityDate: truceAt },
+    { activityPhase: GW_SIGN, activityDate: nextSignAt },
+  ];
+  let currentPhase = GW_SIGN;
+  for (let i = rows.length - 1; i >= 0; i--) {
+    if (now >= rows[i].activityDate) { currentPhase = rows[i].activityPhase; break; }
+  }
+  if (now < rows[0].activityDate) currentPhase = GW_SIGN;
   return {
-    currentPhase: now < base + day ? GW_SIGN : GW_BATTLE,
+    currentPhase,
     currentDate: now,
-    guildWarDateInfo: [
-      { activityPhase: GW_SIGN, activityDate: base - day },
-      { activityPhase: GW_BATTLE, activityDate: base + day },
-      { activityPhase: GW_SIGN, activityDate: base + 6 * day },
-    ],
+    guildWarDateInfo: rows,
   };
 }
 
-/** 1121 GuildServerList：本服 + 两个跨服占位。 */
+/** 1121 GuildServerList（batch26j TC-025）：本服化后只报本服。
+ *  客户端 GuildPKServerDlg 逐行 match(/s(\d+)/) 取服名显示——假跨服 s2/s3 只会误导选服；
+ *  与 gwResultPayload 的 serverId 恒空（本服不跨服）同口径。跨服接入时在此按真实跨服表展开。 */
 export function gwServerPayload() {
-  return { serverInfo: [{ serverId: 's1' }, { serverId: 's2' }, { serverId: 's3' }] };
+  return { serverInfo: [{ serverId: 's1' }] };
 }
 
 /** 1122 GuildPKResultInfo：本服不跨服 → serverId 恒空，客户端据此不弹结算框。 */

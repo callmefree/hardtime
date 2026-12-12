@@ -161,10 +161,10 @@ if (UNIT) {
 
   // 1120 日历：必须 3 条、phase 落在 0/1（否则客户端 i[len] 取到 undefined）
   const date = G.gwDatePayload();
-  ck('1120 3 条日期', date.guildWarDateInfo.length === 3);
-  ck('1120 phase 只有 0/1', date.guildWarDateInfo.every((d) => d.activityPhase === 0 || d.activityPhase === 1));
+  ck('1120 4 条日期', date.guildWarDateInfo.length === 4);
+  ck('1120 含休战段', date.guildWarDateInfo.some((d) => d.activityPhase === 2));
   ck('1120 currentDate 是毫秒时间戳', date.currentDate > 1e12);
-  ck('1121 3 个服且形如 sN', G.gwServerPayload().serverInfo.length === 3 && G.gwServerPayload().serverInfo.every((s) => /^s\d+$/.test(s.serverId)));
+  ck('1121 只报本服 s1', G.gwServerPayload().serverInfo.length === 1 && G.gwServerPayload().serverInfo[0].serverId === 's1');
 
   const pass = checks.filter(([, v]) => v).length;
   for (const [n, v] of checks) console.log((v ? '  ok ' : 'FAIL ') + n);
@@ -498,13 +498,13 @@ ck('1117 后首格 isOpen=1', Number((box2.boxList ?? [])[0]?.isOpen ?? 0) === 1
 clearAll();
 await A.send(1120, null);
 const date = last(A, 1120)?.d ?? {};
-ck('1120 code=0 且 3 条日期', Number(last(A, 1120)?.code ?? -1) === 0 && (date.guildWarDateInfo ?? []).length === 3);
-ck('1120 phase 只有 0/1', (date.guildWarDateInfo ?? []).every((d) => Number(d.activityPhase) === 0 || Number(d.activityPhase) === 1));
+ck('1120 code=0 且 4 条日期', Number(last(A, 1120)?.code ?? -1) === 0 && (date.guildWarDateInfo ?? []).length === 4);
+ck('1120 相位含 0/1/2', [0,1,2].every((ph) => (date.guildWarDateInfo ?? []).some((d) => Number(d.activityPhase) === ph)));
 ck('1120 currentDate 是毫秒时间戳', Number(date.currentDate ?? 0) > 1e12);
 clearAll();
 await A.send(1121, null);
 const srv = last(A, 1121)?.d ?? {};
-ck('1121 code=0 且 3 个服', Number(last(A, 1121)?.code ?? -1) === 0 && (srv.serverInfo ?? []).length === 3);
+ck('1121 code=0 且只报本服', Number(last(A, 1121)?.code ?? -1) === 0 && (srv.serverInfo ?? []).length === 1);
 ck('1121 serverId 形如 sN', (srv.serverInfo ?? []).every((s) => /^s\d+$/.test(String(s.serverId ?? ''))));
 clearAll();
 await A.send(1122, null);

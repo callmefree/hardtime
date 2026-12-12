@@ -33,18 +33,29 @@ export function qsHuanHuaPayload() {
   return qsPayload(undefined);
 }
 
-/** 941 幻境面板：三层低层存在配置；宝箱/离线时间为未来毫秒，items/profitPreview 由 HuanjingConst 真实驱动。 */
-export function dreamPanelPayload() {
-  const future = Date.now() + 86400000;
+/**
+ * 941 幻境面板（batch26j TC-025）：按玩家真实通关层下发。
+ * 客户端 HuanjingManager.updateHuanJingModel(type, floor)：floor=t.one/three/five，
+ * 先取 (type,floor+1) 首通奖励行、缺失再取 (type,floor)；官方未通关样本（解码 frames-decoded）
+ * 为 one/three/five=0、boxTime=-1、offlineTime=0——旧桩恒 1 + 未来时间戳是假进度+假红点。
+ * 通关层取玩家台账 huanjingPass（952 结算写档），缺省 0；无 player 时回官方零进度帧。
+ * boxTime：宝箱未解锁（无 huanjingBox 台账）时回 -1（官服口径）；有台账则回下次可领绝对毫秒
+ * （lastMs+offlineTime 窗口，与 943 hjBoxClaim 的 hdEndTime 同源）。
+ */
+export function dreamPanelPayload(p?: { huanjingPass?: Record<string, number>; huanjingBox?: { lastMs: number } } | null, nowMs: number = Date.now()) {
+  const pass = (p?.huanjingPass ?? {}) as Record<string, number>;
+  const floorOf = (k: string) => { const v = Number(pass[k] ?? 0); return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0; };
   const c = hjBoxConst();
   const items = hjParseStr2List(c.offlineItem);
   const profitPreview = hjParseStr2List(c.offlineItemRate);
+  const lastMs = Number(p?.huanjingBox?.lastMs ?? 0);
+  const boxTime = lastMs > 0 ? Math.round(lastMs) + c.offlineTime : -1;
   return {
-    one: 1,
-    three: 1,
-    five: 1,
+    one: floorOf('1'),
+    three: floorOf('3'),
+    five: floorOf('5'),
     boxStatus: 0,
-    boxTime: future,
+    boxTime,
     offlineTime: 0,
     items: items.length ? items : [{ strValue: '10002', strValue2: '2000' }, { strValue: 'I0020005', strValue2: '50' }],
     profitPreview: profitPreview.length ? profitPreview : [{ strValue: '10002', strValue2: '0' }, { strValue: 'I0020005', strValue2: '0' }],

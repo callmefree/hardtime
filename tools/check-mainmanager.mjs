@@ -4,7 +4,7 @@
 //   TABLE=hot PORT=9106 WORLD_FILE=/workspace/.tmp/.../world.json node tools/check-mainmanager.mjs
 // 客户端消费者：client-hot/NetClient.ts(699/1364/1366/1368) + HuanjingManager.ts/RedPointManager.ts(941)
 //   699  -> WholeHuanHuaResp{huanHua:[{id,state}]}  state=0 Locked 不点假解锁
-//   941  -> DreamPanelInfo{one/three/five=1,boxTime=未来毫秒,items[],profitPreview[]}
+//   941  -> DreamPanelInfo{one/three/five=玩家通关层(缺省0),boxTime=-1未解锁/下次可领毫秒,items[],profitPreview[]}
 //   1364 -> QQgameAward{xinshou/everyday=0,lvAwards:[{it1,it2}]}
 //   1366 -> IntStrMsgList{list:[{intValue,strValue}],hdEndTime}
 //   1368 IntMsg{it} -> IntMsg{it} 回显（不是 ackCode）
@@ -32,8 +32,8 @@ if (UNIT) {
   ck('699 state=0 Locked 不假解锁', h.huanHua.every((x) => x.state === 0));
   const d = dreamPanelPayload();
   const hjc = hjBoxConst();
-  ck('941 one/three/five=1 存在配置层', d.one === 1 && d.three === 1 && d.five === 1);
-  ck('941 boxTime 未来毫秒', Number(d.boxTime) > Date.now());
+  ck('941 one/three/five 零进度（batch26j TC-025 官方口径）', d.one === 0 && d.three === 0 && d.five === 0);
+  ck('941 boxTime 未解锁=-1（官服样本）', Number(d.boxTime) === -1);
   ck('941 items 非空字段齐', Array.isArray(d.items) && d.items.length > 0 && d.items.every((x) => x.strValue !== undefined && x.strValue2 !== undefined));
   ck('941 items 与 HuanjingConst.offlineItem 同源', JSON.stringify(d.items) === JSON.stringify(hjParseStr2List(hjc.offlineItem)));
   ck('941 profitPreview 非空字段齐', Array.isArray(d.profitPreview) && d.profitPreview.length > 0 && d.profitPreview.every((x) => x.strValue !== undefined && x.strValue2 !== undefined));
@@ -115,9 +115,9 @@ ck('699 state=0 Locked', (d699?.huanHua ?? []).every((x) => x.state === 0));
 // 941 幻境面板
 a.clear(); await a.send(941, null);
 const d941 = await waitF(() => resps(a, 941)[0]?.d);
-ck('941 resp DreamPanelInfo', !!d941 && d941.one === 1);
-ck('941 one/three/five 齐', !!d941 && d941.one === 1 && d941.three === 1 && d941.five === 1);
-ck('941 boxTime 未来毫秒', Number(d941?.boxTime ?? 0) > Date.now());
+ck('941 resp DreamPanelInfo', !!d941 && d941.one === 0);
+ck('941 one/three/five 零进度', !!d941 && d941.one === 0 && d941.three === 0 && d941.five === 0);
+ck('941 boxTime=-1', Number(d941?.boxTime ?? 0) === -1);
 ck('941 items 非空', (d941?.items ?? []).length >= 2 && d941.items.some((x) => x.strValue === '10002' && x.strValue2 === '2000') && d941.items.some((x) => x.strValue === 'I0020005' && x.strValue2 === '50'));
 ck('941 profitPreview 非空', (d941?.profitPreview ?? []).length >= 2 && d941.profitPreview.some((x) => x.strValue === '10002') && d941.profitPreview.some((x) => x.strValue === 'I0020005'));
 

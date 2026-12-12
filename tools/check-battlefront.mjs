@@ -359,10 +359,10 @@ await A.sendWait(1147, { partnerIds: [{ intValue: 1, intValue2: -1, strValue: pi
 ck('1147 code=0', A.lastF(1147)?.code === 0);
 ck('1147 回推 1147 载荷', A.pushes(1147).length >= 1);
 ck('1147 partnerIds 含所选伙伴', (A.pushD(1147)?.partnerIds ?? []).some((x) => String(x.strValue) === pickId));
+// batch26j TC-024：1149 是死帧（486 客户端双零、官服双零），探针发送应无应答帧（队伍同步走 1147/1148）。
 A.clear();
-await A.sendWait(1149, null);
-const myTeam = A.last(1149);
-ck('1149 我的队伍与设置一致', (myTeam?.partnerIds ?? []).some((x) => String(x.strValue) === pickId));
+await A.send(1149, null);
+ck('1149 死帧无业务回包（无 handler，通用兜底全零包不带队伍）', A.last(1149) === null || (A.last(1149)?.partnerIds ?? []).length === 0);
 
 // 5) 1152 战报 / 1153 排行 / 1191 军衔 / 1192 升变 / 1193 看玩家
 A.clear();

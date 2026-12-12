@@ -19,14 +19,14 @@ const LINES = SRC.split('\n');
 /* ---------- ① 静态守门：字面量「全空 repeated + code=0」只允许两类豁免 ---------- */
 // 第一类「未登录兜底帧」（第 222 轮教训）：handler 开头 if (!p) 分支，只有 ctx.player 为 null 才可达。
 // 真实客户端登录后才发这些请求，故现网不可达；但 check-mota / check-bfscene / check-hjzc 等探针
-// 专门构造未登录连接，断言「结构合法兜底：code=0 且 d 可解码」。第 222 轮曾把这 14 处改成
+// 专门构造未登录连接，断言「结构合法兜底：code=0 且 d 可解码」。batch26j 起 13 处（1149 死帧已删）。第 222 轮曾把这 14 处改成
 // S2C_20 code=-1，直接打红 mota/bfscene/hjzc 等 7 项验收，故回退——改这里之前先 grep 探针的「未登录」断言。
 const UNLOGGED = new Map([
   ['1420', '运镖/魔塔广播：if (!p || !st) 兜底'], ['1164', '魔塔击杀榜：if (!p) 兜底'],
   ['1837', '世界 Boss 助战队伍：if (!p) 兜底'], ['1838', '世界 Boss 助战候选：if (!p) 兜底'],
   ['1832', '世界 Boss 挑战日志：if (!p) 兜底'], ['1793', '世界 Boss 商店：if (!p) 兜底'],
   ['1141', '战场任务：if (!p) 兜底'], ['1148', '战场搭子：if (!p) 兜底'],
-  ['1149', '战场队伍：if (!p) 兜底'], ['1152', '战场战报：if (!p) 兜底'],
+  ['1152', '战场战报：if (!p) 兜底'],
   ['1155', '战场信息：if (!p) 兜底'], ['1159', '战场位置：if (!p) 兜底'],
   ['2091', '幻境主城任务：if (!p) 兜底'], ['552', '银行页列表：if (!p) 兜底'],
 ]);
@@ -48,11 +48,11 @@ for (let i = 0; i < LINES.length; i++) {
   hits.push({ line: i + 1, id: m[1], body: m[2].replace(/\s+/g, ' ').trim(), unlogged: /!p\b/.test(guard) });
 }
 const unexpected = hits.filter((h) => !ALLOW.has(h.id) && !UNLOGGED.has(h.id));
-t('全空 repeated + code=0 字面量发送点只剩 55 + 14 处未登录兜底', unexpected.length === 0, unexpected.map((h) => h.id + '@' + h.line).join(' '));
+t('全空 repeated + code=0 字面量发送点只剩 55 + 13 处未登录兜底', unexpected.length === 0, unexpected.map((h) => h.id + '@' + h.line).join(' '));
 for (const h of hits) console.log('  allow ' + h.id + ' @' + h.line + ' {' + h.body + '}' + (h.unlogged ? ' [unlogged]' : ''));
-t('豁免清单 15 处全部在位（55 + 14 处未登录兜底）', hits.length === ALLOW.size + UNLOGGED.size, 'hits=' + hits.map((h) => h.id).join(','));
+t('豁免清单 14 处全部在位（55 + 13 处未登录兜底）', hits.length === ALLOW.size + UNLOGGED.size, 'hits=' + hits.map((h) => h.id).join(','));
 const strayUnlogged = hits.filter((h) => UNLOGGED.has(h.id) && !h.unlogged);
-t('14 处未登录兜底必须真的在 if (!p) 分支里', strayUnlogged.length === 0, strayUnlogged.map((h) => h.id + '@' + h.line).join(' '));
+t('13 处未登录兜底必须真的在 if (!p) 分支里', strayUnlogged.length === 0, strayUnlogged.map((h) => h.id + '@' + h.line).join(' '));
 const realUnlogged = hits.filter((h) => UNLOGGED.has(h.id)).map((h) => h.id).sort().join(',');
 t('未登录兜底号清单未漂移', realUnlogged === [...UNLOGGED.keys()].sort().join(','), realUnlogged);
 t('425 不在豁免清单里（它必须回拒绝帧）', !hits.some((h) => h.id === '425'));

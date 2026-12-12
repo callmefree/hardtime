@@ -14,7 +14,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // ── 1194 客服跨服列表 ──
 const s1194 = m.b4CorssServerIdsRes({ serverInfo: [{ serverId: 's1' }, { serverId: 's2' }, { serverId: 's3' }] }, 5);
-ck(1194, 'gwServerPayload 的 s1/s2/s3 原样进 strs', eq(s1194.payload.serverIds.strs, ['s1', 's2', 's3']) && s1194.payload.type === 5);
+ck(1194, 'serverInfo 列表原样进 strs（透传）', eq(s1194.payload.serverIds.strs, ['s1', 's2', 's3']) && s1194.payload.type === 5);
 const s1194b = m.b4CorssServerIdsRes(['x1', 's2', 's2', '', 'S9'], 0);
 ck(1194, '非法串被过滤且去重（只留 s2）', eq(s1194b.payload.serverIds.strs, ['s2']));
 ck(1194, '空输入兜底 s1（客户端 match 不能拿到 null）', eq(m.b4CorssServerIdsRes([], 0).payload.serverIds.strs, ['s1']));

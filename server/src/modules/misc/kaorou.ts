@@ -433,13 +433,11 @@ export function krReplayRankOf(logId: string): Record<string, unknown> | null {
   return { ...log.rankSnap, isHuiFang: 1 };
 }
 
-export function krFightPayload(p: PlayerRecord, logId: string) {
+/** batch26j TC-024：1906/1918 是只读查询（客户端播完回放后取结算），不得写玩家日志。
+ *  挑战落账只发生在 krChallenge（日志生成时 unshift），这里仅按 logId 还原载荷。 */
+export function krFightPayload(_p: PlayerRecord, logId: string) {
   const log = logMap.get(logId);
   if (!log) return null;
-  const s = saveOf(p);
-  if (!s.logs) s.logs = [];
-  if (!s.logs.includes(logId)) s.logs.unshift(logId);
-  if (s.logs.length > 40) s.logs.length = 40;
   return krFightResultOf(log);
 }
 
