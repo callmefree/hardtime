@@ -86,8 +86,8 @@ if (!HAS_DATA) {
     const p0 = paladin({ statOverride: { attack: 100 }, talents: {} });
     const p1 = paladin({ statOverride: { attack: 100 }, talents: { '16005': 3, '16018': 2 } });
 
-    const c0 = makeCtx(p0, { maxHp: maxHpOf(p0), hp: maxHpOf(p0), monsters: new Map([['m1', { id: 'm1', tId: 'Mb1003001', x: 1, y: 1, hp: 100000, maxHp: 100000, dead: false }]]) });
-    const c1 = makeCtx(p1, { maxHp: maxHpOf(p1), hp: maxHpOf(p1), monsters: new Map([['m1', { id: 'm1', tId: 'Mb1003001', x: 1, y: 1, hp: 100000, maxHp: 100000, dead: false }]]) });
+    const c0 = makeCtx(p0, { maxHp: maxHpOf(p0), hp: maxHpOf(p0), monsters: new Map([['m1', { id: 'm1', tId: 'Mb1003001', x: 51, y: 29, hp: 100000, maxHp: 100000, dead: false }]]) });
+    const c1 = makeCtx(p1, { maxHp: maxHpOf(p1), hp: maxHpOf(p1), monsters: new Map([['m1', { id: 'm1', tId: 'Mb1003001', x: 51, y: 29, hp: 100000, maxHp: 100000, dead: false }]]) });
 
     // ① 60010001 庇护光环：无天赋 1% 减伤 -> 有 16005 lv3(0.20) 放大到 1.2%
     resolveHandler(111)({ skillId: '60010001', targetId: 'm1', targetList: [p0.id] }, c0.ctx, 1);
@@ -136,8 +136,8 @@ if (!HAS_DATA) {
     const p0 = paladin({ talents: {} });
     const p1 = paladin({ talents: { '16010': 2, '16003': 3, '16012': 2 } });
 
-    const c0 = makeCtx(p0, { monsters: new Map([['m1', { id: 'm1', tId: 'Mb1003001', x: 1, y: 1, hp: 10000, maxHp: 10000, dead: false }]]) });
-    const c1 = makeCtx(p1, { monsters: new Map([['m1', { id: 'm1', tId: 'Mb1003001', x: 1, y: 1, hp: 10000, maxHp: 10000, dead: false }]]) });
+    const c0 = makeCtx(p0, { monsters: new Map([['m1', { id: 'm1', tId: 'Mb1003001', x: 51, y: 29, hp: 10000, maxHp: 10000, dead: false }]]) });
+    const c1 = makeCtx(p1, { monsters: new Map([['m1', { id: 'm1', tId: 'Mb1003001', x: 51, y: 29, hp: 10000, maxHp: 10000, dead: false }]]) });
     resolveHandler(111)({ skillId: '60007001', targetId: 'm1', targetList: [p0.id] }, c0.ctx, 1);
     resolveHandler(111)({ skillId: '60007001', targetId: 'm1', targetList: [p1.id] }, c1.ctx, 1);
     const f0 = c0.frames.find((f) => f.id === 112);
@@ -166,7 +166,7 @@ if (!HAS_DATA) {
     const p2 = warlock({ talents: { '25017': 2 } });
 
     const runCase = (player) => {
-      const { ctx, frames } = makeCtx(player, { maxHp: maxHpOf(player), hp: maxHpOf(player), monsters: new Map([['m1', { id: 'm1', tId: 'Mb1003001', x: 1, y: 1, hp: 10000, maxHp: 10000, dead: false }]]) });
+      const { ctx, frames } = makeCtx(player, { maxHp: maxHpOf(player), hp: maxHpOf(player), monsters: new Map([['m1', { id: 'm1', tId: 'Mb1003001', x: 51, y: 29, hp: 10000, maxHp: 10000, dead: false }]]) });
       resolveHandler(111)({ skillId: '100010001', targetId: 'm1', targetList: [player.id] }, ctx, 1);
       const f112 = frames.find((f) => f.id === 112);
       assert.equal(f112?.body?.buffs?.[0]?.tId, 'bumiejuexin_ss', '100010001 必须下发 bumiejuexin_ss');

@@ -44,7 +44,7 @@ if (!HAS_DATA) {
   const warrior = (o = {}) => makePlayer({ id: 'pm26g-w', race: 1, vocation: 1, talentIndex: 1, lv: 60, exp: 0, talents: {}, skills: [], ...o });
   const mage = (o = {}) => makePlayer({ id: 'pm26g-m', race: 1, vocation: 2, talentIndex: 3, lv: 60, exp: 0, talents: {}, skills: [], ...o });
   const druid = (o = {}) => makePlayer({ id: 'pm26g-d', race: 1, vocation: 9, talentIndex: 2, lv: 60, exp: 0, talents: {}, skills: [], ...o });
-  const monster = (id = 'm1') => ({ id, tId: 'Mb1003001', x: 1, y: 1, hp: 100000, maxHp: 100000, dead: false });
+  const monster = (id = 'm1') => ({ id, tId: 'Mb1003001', x: 51, y: 29, hp: 100000, maxHp: 100000, dead: false });
   const withRng = (seq, fn) => {
     let i = 0;
     const next = typeof seq === 'function' ? seq : () => (seq[i++] ?? 0.99);

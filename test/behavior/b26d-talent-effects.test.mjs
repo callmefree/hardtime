@@ -79,7 +79,7 @@ if (!HAS_DATA) {
   const warrior = (o = {}) => makePlayer({
     id: 'pm26d-war', race: 1, vocation: 1, talentIndex: 3, lv: 60, exp: 0, talents: {}, ...o,
   });
-  const monster = (id) => ({ id, tId: 'Mb1003001', x: 1, y: 1, hp: 100000, maxHp: 100000, dead: false });
+  const monster = (id) => ({ id, tId: 'Mb1003001', x: 51, y: 29, hp: 100000, maxHp: 100000, dead: false });
   const makeMonsters = (n) => new Map(Array.from({ length: n }, (_, i) => ['m' + (i + 1), monster('m' + (i + 1))]));
   function withRng(seq, fn) {
     let i = 0;

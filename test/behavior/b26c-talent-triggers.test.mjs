@@ -59,7 +59,7 @@ if (!HAS_DATA) {
   const warlock = (o = {}) => makePlayer({
     id: 'pm26c-wl', race: 1, vocation: 10, talentIndex: 1, lv: 60, exp: 0, talents: {}, skills: [], ...o,
   });
-  const monster = (id = 'm1') => ({ id, tId: 'Mb1003001', x: 1, y: 1, hp: 100000, maxHp: 100000, dead: false });
+  const monster = (id = 'm1') => ({ id, tId: 'Mb1003001', x: 51, y: 29, hp: 100000, maxHp: 100000, dead: false });
 
   const withRng = (seq, fn) => {
     let i = 0;

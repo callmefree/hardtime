@@ -9,7 +9,7 @@ import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { AOI_RING_MAX, AOI_RING_MIN, CRIT_MUL, CRIT_RATE, HATE_MS, MIN_PAIR_DIST, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, PROVOKED_MS, TIME_SCALE } from '../../core/combat-consts.ts';
-import { activeBuffBonusOf, buffWireTimings, buildBuffIndex, buildSkillIndex, hasBuffStatRule, parseSkillParams, resolveExtendedSkillBuff, resolveSkillBuff, type BuffTableIndex, type SkillBuffInfo, type SkillTableIndex } from '../../core/skillbuff.ts';
+import { activeBuffBonusOf, buffWireTimings, buildBuffIndex, buildSkillIndex, hasBuffStatRule, parseScopePars, parseSkillParams, resolveExtendedSkillBuff, resolveSkillBuff, scopeContains, type BuffTableIndex, type SkillBuffInfo, type SkillTableIndex } from '../../core/skillbuff.ts';
 import { respawnMonsterId } from '../../core/monster-id.ts';
 import { CellClaims, pickFreeCell } from '../../core/monster-move.ts';
 import { isActFuBen } from '../shared/activity/actfuben.ts';
@@ -2627,6 +2627,54 @@ const handlers: Record<number, Handler> = {
       ? d.targetList.map(String)
       : primary ? [primary] : []).filter((x) => !!x);
     if (primary && !targets.includes(primary)) targets.unshift(primary);
+    // 26L (TC-028): 服务端权威范围/距离过滤（通用，非按单技能特例）。
+    //  客户端真源：SkillControl.getRangeTarget(jx/sx/yx 分派) + useSkill 的 distance 门控（checkPosCanAttack，(10n)^2，n=码）；
+    //  服务端格坐标与怪物格心比较，码→格 ÷6（1码=10px，1格=60px）。只过滤怪物目标；玩家自身条目与非怪 id 不动。
+    //  接线条件（宁缺毋滥、防误杀合法帧）：
+    //   ① mainAttrScope=T2/T3/T4/T5 且 parsed 形状 ∈ {yx,sx,jx} 且 第1段含敌方位 `1`（getRangeTarget 中段1含 1 才走敌方 c=1）；
+    //   ② 普攻（skillType=0）或 needTarget/T1 才按 distanceYards 校验施法距（无目标自身增益不查距）。
+    //  释放点：releaseRule=1 取目标格（client doRequestSkill N=target），否则自身格；dir 缺省 2（DIR_RIGHT）。
+    //  sx2/sx3/txy 等未在客户端 getRangeTarget 分派的形状码本批不接（登记待抓包）。
+    if (castSkillRow && targets.length) {
+      const scope = castSkillRow.mainAttrScope;
+      const parsed = parseScopePars(castSkillRow.scopeParsRaw);
+      const dir111 = Number((d as any)?.dir ?? 2);
+      const isNormalAtk = castSkillRow.skillType === 0;
+      const enemyKind = parsed.kindRaw.split(',').map((x) => x.trim()).includes('1');
+      const useShape = (scope === 'T2' || scope === 'T3' || scope === 'T4' || scope === 'T5') && enemyKind && (parsed.shape === 'yx' || parsed.shape === 'sx' || parsed.shape === 'jx') && parsed.lenYards > 0;
+      const useDist = castSkillRow.distanceYards > 0 && (isNormalAtk || castSkillRow.needTarget || scope === 'T1');
+      if (useShape || useDist) {
+        // 施法者位置：优先客户端上报的 selfX/selfY（像素口径，与 ctx.px/py 格坐标换算后比对）；
+        // |selfX|<=200 视为格坐标误发（老探针）⇒ 该帧坐标不可信，本帧不做位置过滤、只保留形状判定口径不变。
+        const selfRawX = Number((d as any)?.selfX ?? NaN); const selfRawY = Number((d as any)?.selfY ?? NaN);
+        const hasPxSelf = Number.isFinite(selfRawX) && Math.abs(selfRawX) > 200;
+        const selfCell = hasPxSelf ? pxToCell(selfRawX, selfRawY) : { x: Math.round(Number(ctx.px)), y: Math.round(Number(ctx.py)) };
+        const relRawX = (d as any)?.releaseX; const relRawY = (d as any)?.releaseY;
+        const relCell = relRawX !== undefined && relRawX !== null && Number.isFinite(Number(relRawX)) && Math.abs(Number(relRawX)) > 200
+          ? pxToCell(Number(relRawX), Number(relRawY))
+          : selfCell;
+        const priMon = primary ? ctx.monsters.get(primary) : undefined;
+        const originCell = castSkillRow.releaseRule === 1 && priMon ? { x: Math.round(Number(priMon.x)), y: Math.round(Number(priMon.y)) } : relCell;
+        const distCellsMax = castSkillRow.distanceYards / 6;
+        targets = targets.filter((tid) => {
+          const mm = ctx.monsters.get(tid);
+          if (!mm) return true;
+          if (useDist && hasPxSelf) {
+            // 有可信像素坐标才查距：useSkill 只对所选主目标查 distance；T2+ 次目标由形状半径管辖。
+            // T1/普攻 targetList 本就只有主目标，全员查距等价于只查主目标。无像素坐标（老合成帧）不查距。
+            const distForAll = isNormalAtk || scope === 'T1' || !useShape;
+            if (distForAll || tid === primary) {
+              const dd = Math.hypot(mm.x - selfCell.x, mm.y - selfCell.y);
+              if (dd > distCellsMax + 1e-9) return false;
+            }
+          }
+          if (useShape) {
+            if (!scopeContains(parsed, originCell, { x: Number(mm.x), y: Number(mm.y) }, dir111)) return false;
+          }
+          return true;
+        });
+      }
+    }
     if (castSkillRow && castSkillRow.baseTargetMax > 0) {
       const maxTargets = Math.max(1, castSkillRow.baseTargetMax + Math.max(0, Math.trunc(castSm.targetAdd)));
       if (targets.length > maxTargets) targets = targets.slice(0, maxTargets);

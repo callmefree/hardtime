@@ -103,6 +103,29 @@ export interface SkillRow {
   baseTargetMax: number;
   /** 26D (TC-009): 从 SkillData.desc1 提取的伤害学派（暗影/火焰/神圣/自然/冰霜/奥术/物理）。 */
   dmgSchool: string;
+  /** 26L (TC-028): SkillData.mainAttrScopePars 原文 + 通用形状解析（jx/sx/yx，单位=码）。 */
+  scopeParsRaw: string;
+  scopeShape: string;
+  scopeLenYards: number;
+  scopeWidthYards: number;
+  scopeSort: string;
+  scopeSortDesc: boolean;
+  /** 26L (TC-028): SkillData.distance（码；1码=10px，1格=60px ⇒ 格=码/6）。 */
+  distanceYards: number;
+  /** 26L: SkillData.skillType（0=普通攻击 NORMAL_ATK，Const.ts SkillType）。 */
+  skillType: number;
+  /** 26L (TC-029): releaseRule（1=释放点取目标位置，SkillNetworkManager.doRequestSkill）。 */
+  releaseRule: number;
+  /** 26L (TC-029) 登记字段：targetRule/breakSkill/crossBlock/delayHit/interval/controlSkill/energyDamage/subSkillType。
+   *  客户端逐字段取证分类见 batch26l 报告：均为展示/表现/无引用，本批只解析登记、不接结算（解析便于后续抓包接线）。 */
+  subSkillType: number;
+  targetRule: number;
+  breakSkill: boolean;
+  crossBlock: number;
+  delayHit: boolean;
+  intervalMs: number;
+  controlSkill: boolean;
+  energyDamage: number;
 }
 
 export interface BuffTableIndex {
@@ -206,6 +229,91 @@ export function buildBuffIndex(text: string): BuffTableIndex {
   return { byId, bySkillId, byName, byEffect, byIcon };
 }
 
+/**
+ * 26L (TC-028): 通用范围形状解析 —— SkillData/TrapData.mainAttrScopePars（Skill 与 Trap 共用同一形状码）。
+ * 客户端真源：SkillControl.getRangeTarget("jx"->getRectangeThings / "sx"->getSectorThings / "yx"->getAroundThings) +
+ *  ThingManager 三函数；单位：参数是「码」（getAroundThings `(10*i)**2`，1码=10px；1格=60px ⇒ 格=码/6）。
+ * mainAttrScopePars 五段以 `;` 分隔：[0]=类别位（如 0,1,4,5） [1]=形状码 [2]=长度/半径(码，jx 为 长,宽) [3]=排序码 [4]=上限,排序次位。
+ * sx2/sx3/txy 与 T23 多峰形位移点不在客户端 getRangeTarget 分派内（无引用），本批只登记形状码、scopeContains 恒不接（见报告）。
+ */
+export const YARDS_PER_CELL_SCOPE = 6;
+export const SECTOR_HALF_ANGLE_DEG = 30;
+export const DIR_STEP: ReadonlyArray<{ x: number; y: number }> = [
+  { x: 0, y: -1 }, { x: 1, y: -1 }, { x: 1, y: 0 }, { x: 1, y: 1 },
+  { x: 0, y: 1 }, { x: -1, y: 1 }, { x: -1, y: 0 }, { x: -1, y: -1 },
+];
+
+export interface ScopePars {
+  raw: string;
+  /** 第1段类别位原文（如 `0,1,4,5`）。 */
+  kindRaw: string;
+  shape: string;
+  /** jx/sx/yx 的长度或半径（码）；非数值形状段为 0。 */
+  lenYards: number;
+  /** jx 宽度（码）；其余 0。 */
+  widthYards: number;
+  halfWidthYards: number;
+  /** 半径（格）= lenYards/6（yx 半径 / sx 長 / jx 長同口径，均为码→格）。 */
+  radiusCells: number;
+  sort: string;
+  sortDesc: boolean;
+  maxTargets: number;
+}
+
+export function parseScopePars(raw: string): ScopePars {
+  const s = String(raw ?? '').trim();
+  const seg = s ? s.split(';').map((x) => x.trim()) : [];
+  const kindRaw = seg[0] ?? '';
+  const shape = seg[1] ?? '';
+  const seg2 = String(seg[2] ?? '').split(',').map((x) => x.trim());
+  const lenYards = shape === 'yx' || shape === 'sx' || shape === 'sx2' || shape === 'sx3' || shape === 'jx' ? (Number(seg2[0]) || 0) : 0;
+  const widthYards = shape === 'jx' ? (Number(seg2[1]) || 0) : 0;
+  const sort = String(seg[3] ?? '');
+  const seg4 = String(seg[4] ?? '').split(',').map((x) => x.trim());
+  return {
+    raw: s, kindRaw, shape, lenYards, widthYards,
+    halfWidthYards: shape === 'jx' ? Math.ceil(widthYards / 2) : 0,
+    radiusCells: lenYards / YARDS_PER_CELL_SCOPE,
+    sort, sortDesc: seg4[1] === '1',
+    maxTargets: Math.trunc(Number(seg4[0]) || 0),
+  };
+}
+
+/** 26L (TC-028): 通用形状判定（格坐标）。origin=释放点格心，pt=目标格心，dir=八方向 idx（ThingConst）。
+ *  - yx：欧氏距 <= 半径(码/6)；sx：投影 in [0,len码] 且偏角<=30°（client getSectorThings 默认半角）；
+ *  - jx：投影 in [0,len码] 且横距 < 半宽码（client getRectangeThings：`Math.abs(...)<10*g`，g=ceil(s/2)）；
+ *  - 其余形状码（sx2/sx3/txy/数值点集）：客户端 getRangeTarget 不分派 ⇒ 恒 false 由调用方决定是否接（本批不接）。 */
+export function scopeContains(p: ScopePars, origin: { x: number; y: number }, pt: { x: number; y: number }, dir: number): boolean {
+  const step = DIR_STEP[((Math.trunc(Number(dir)) || 0) % 8 + 8) % 8]!;
+  const dx = pt.x - origin.x;
+  const dy = pt.y - origin.y;
+  // 逻辑格 Y 向下为正、像素 Y 向上为正：客户端 sx 用 (n - a.y)，sxrot 等价于逻辑 dy 取负。统一转像素向：py = -dy。
+  const py = -dy;
+  const px = dx;
+  const projCells = step.x * px + step.y * py;
+  const distCells = Math.hypot(dx, dy);
+  if (p.shape === 'yx') {
+    return p.radiusCells > 0 && distCells <= p.radiusCells + 1e-9;
+  }
+  if (p.shape === 'sx') {
+    if (!(p.lenYards > 0)) return false;
+    if (projCells < 0 || projCells * YARDS_PER_CELL_SCOPE > p.lenYards + 1e-9) return false;
+    if (distCells <= 0) return true;
+    const ux = px / distCells; const uy = py / distCells;
+    const norm = Math.hypot(step.x, step.y) || 1;
+    const cos = (ux * step.x + uy * step.y) / norm;
+    return cos >= Math.cos((SECTOR_HALF_ANGLE_DEG * Math.PI) / 180) - 1e-9;
+  }
+  if (p.shape === 'jx') {
+    if (!(p.lenYards > 0) || !(p.halfWidthYards >= 0)) return false;
+    if (projCells < 0 || projCells * YARDS_PER_CELL_SCOPE > p.lenYards + 1e-9) return false;
+    const crossCells = Math.abs(step.x * py - step.y * px) / (Math.hypot(step.x, step.y) || 1);
+    // client 原文严格小于：横距(码) < 半宽(码)。半宽为 0 时同轴命中需横距=0 已被 < 排除 —— 表内 jx 宽恒>0。
+    return crossCells * YARDS_PER_CELL_SCOPE < p.halfWidthYards - 1e-9 || (p.halfWidthYards === 0 && crossCells * YARDS_PER_CELL_SCOPE <= 0);
+  }
+  return false;
+}
+
 /** 解析 `SkillData.txt` 全文 → 索引。表头按列名定位（不写死列序）。 */
 export function buildSkillIndex(text: string): SkillTableIndex {
   const byRealId = new Map<string, SkillRow>();
@@ -217,6 +325,11 @@ export function buildSkillIndex(text: string): SkillTableIndex {
   const iPos = hdr.indexOf('skillPosition');
   const iNeed = hdr.indexOf('needTarget'), iVoc = hdr.indexOf('vocation'), iPar = hdr.indexOf('Parameter');
   const iScope = hdr.indexOf('mainAttrScope'), iScopePars = hdr.indexOf('mainAttrScopePars'), iDesc1 = hdr.indexOf('desc1');
+  const iDist = hdr.indexOf('distance'), iSkillType = hdr.indexOf('skillType'), iRelRule = hdr.indexOf('releaseRule');
+  const iSub = hdr.indexOf('subSkillType'), iTgtRule = hdr.indexOf('targetRule'), iBrk = hdr.indexOf('breakSkill');
+  const iCross = hdr.indexOf('crossBlock'), iDelay = hdr.indexOf('delayHit'), iIv = hdr.indexOf('interval');
+  const iCtrl = hdr.indexOf('controlSkill'), iEnergy = hdr.indexOf('energyDamage');
+  const numAt = (c: string[], i: number) => (i >= 0 && String(c[i] ?? '').trim() !== '' && Number.isFinite(Number(c[i])) ? Number(c[i]) : 0);
   for (let i = 2; i < lines.length; i++) {
     const c = cells(lines[i] ?? '');
     const realId = String(c[iReal] ?? '').trim();
@@ -244,6 +357,23 @@ export function buildSkillIndex(text: string): SkillTableIndex {
       mainAttrScope,
       baseTargetMax,
       dmgSchool: schoolMatch ? schoolMatch[1] : '',
+      scopeParsRaw: scopePars,
+      scopeShape: parseScopePars(scopePars).shape,
+      scopeLenYards: parseScopePars(scopePars).lenYards,
+      scopeWidthYards: parseScopePars(scopePars).widthYards,
+      scopeSort: parseScopePars(scopePars).sort,
+      scopeSortDesc: parseScopePars(scopePars).sortDesc,
+      distanceYards: numAt(c, iDist),
+      skillType: Math.trunc(numAt(c, iSkillType)),
+      releaseRule: Math.trunc(numAt(c, iRelRule)),
+      subSkillType: Math.trunc(numAt(c, iSub)),
+      targetRule: Math.trunc(numAt(c, iTgtRule)),
+      breakSkill: Math.trunc(numAt(c, iBrk)) === 1,
+      crossBlock: Math.trunc(numAt(c, iCross)),
+      delayHit: Math.trunc(numAt(c, iDelay)) === 1,
+      intervalMs: Math.trunc(numAt(c, iIv)),
+      controlSkill: Math.trunc(numAt(c, iCtrl)) === 1,
+      energyDamage: Math.trunc(numAt(c, iEnergy)),
     });
   }
   return { byRealId };

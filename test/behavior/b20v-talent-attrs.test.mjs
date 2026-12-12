@@ -122,7 +122,7 @@ if (!HAS_DATA) {
     registerCombatScene(deps);
 
     const castHurt = (player) => {
-      const m = { id: 'm1', tId: 'Mb1003001', x: 1, y: 1, hp: 100000, maxHp: 100000, dead: false };
+      const m = { id: 'm1', tId: 'Mb1003001', x: 51, y: 29, hp: 100000, maxHp: 100000, dead: false };
       const { ctx, frames } = makeCtx(player, { monsters: new Map([['m1', m]]) });
       const origRand = Math.random;
       Math.random = () => 0.99; // 确定命中、不暴击、不闪避/招架
