@@ -258,22 +258,43 @@ export function fwInfoOf(p: PlayerRecord, row: Row, cnt: FwCount): FwInfoBody {
 }
 
 // ---- 981 / 983 ----
+/** Batch29D BG-016：四计数语义（客户端 client-hot/FuwenCallDlg.ts onUpdateView 反推）。
+ *  - zhaoHuanCount = 距下一次史诗/传说保底剩余 = 100 - (total % 100)，偏 0 时为 100
+ *    （客户端 totalCountValue：t=0→0 显示 hint1、t=100..199→1 显示 hint2）。
+ *  - csCount = 距下一次传说保底剩余 = 200 - (total % 200)，偏 0 时为 200。
+ *  - zhjCount = 当前券余额 cnt(I0020009)（客户端红点判 zhjCount>=singleCall(1)）。
+ *  - totalCount = 累计抽数（保留，客户端只做奇偶分段）；todayCount = 今日已抽（保留）。
+ *  保底抽取本身（到点必出史诗+/传说）本批不做：rollOne 仍纯权重，safetyTip/safetyTip2
+ *  仅在此作周期常量消费，待官服抓包取证后另批立项。 */
+export function fwCountsOf(sTotal: number, sToday: number, cnt: FwCount) {
+  const total = Number(sTotal ?? 0) || 0;
+  const today = Number(sToday ?? 0) || 0;
+  const tip = fwConstInt('safetyTip', 100) || 100;
+  const tip2 = fwConstInt('safetyTip2', 200) || 200;
+  const zhaoHuan = tip - (total % tip);
+  const cs = tip2 - (total % tip2);
+  return {
+    zhjCount: cnt('I0020009'),
+    zhaoHuanCount: zhaoHuan === 0 ? tip : zhaoHuan,
+    csCount: cs === 0 ? tip2 : cs,
+    totalCount: total,
+    todayCount: today,
+  };
+}
+
 /** 981 FuWenChouJiangInfo */
 export function fwInfoPayload(p: PlayerRecord, cnt: FwCount) {
   const s = fwStateOf(p);
   // open 列只有 '1' 是开放池：FuWenChouQuData 第 4 行（chouType/open 都为空）是福利池，不进 prizeList
   const pools = fwPoolRows().filter((r) => r.open === '1');
+  const counts = fwCountsOf(s.total ?? 0, s.today ?? 0, cnt);
   const prizeList = pools.map((r) => {
     const voc = (r.vocation ?? '0').split(';')[0];
     return {
       startTime: 0,
       endTime: 0,
       prizeId: r.id ?? '',
-      zhjCount: s.total ?? 0,
-      zhaoHuanCount: s.total ?? 0,
-      csCount: s.total ?? 0,
-      totalCount: s.total ?? 0,
-      todayCount: s.today ?? 0,
+      ...counts,
       jcVocationType: Number(voc) || 0,
     };
   });
@@ -421,16 +442,13 @@ export function fwDraw(p: PlayerRecord, prizeId: string, ten: boolean, kind: num
   return {
     ok,
     body: {
-      zhjCount: s.total ?? 0,
-      zhaoHuanCount: s.total ?? 0,
+      // Batch29D BG-016：与 981 同口径四计数（zhj=券余额需在 handler 扣券后复算，见 982 handler）。
+      ...fwCountsOf(s.total ?? 0, s.today ?? 0, cnt),
       freeCount: s.free ?? 0,
       adCount: s.ad ?? 0,
       prizeId: pool.id ?? prizeId,
       itemList,
       bindGoldCount: p.gold ?? 0,
-      csCount: s.total ?? 0,
-      totalCount: s.total ?? 0,
-      todayCount: s.today ?? 0,
     },
     gained,
     scroll,

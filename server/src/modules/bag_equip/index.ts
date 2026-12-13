@@ -51,6 +51,7 @@ import { getEquip, isEquipId } from '../shared/equip/equips.ts';
 import {
   fwActivate,
   fwBreak,
+  fwCountsOf,
   fwDraw,
   fwEnable,
   fwInfoOf,
@@ -270,8 +271,13 @@ const EQUIP_COMPARE_PLACEHOLDER = {
 
 // ── P5-4 S2/S3：从 index.ts 下沉（逐字搬运，共享依赖经 register 注入）──
 
-/** Bags the client asks for right after S2C_3; we answer each with an empty bag. */
-const BAG_IDS = [1, 2, 3, 4, 5, 6, 7, 8];
+/** Bags the client asks for right after S2C_3; we answer each with an empty bag.
+ *  Batch29D BG-015：增 9（runePackage）——客户端 NetClient.ts S2C_3 回包遍历 11 维
+ *  [0,4,1,2,3,5,6,7,8,9,10] 逐个 C2S_8，含 9；旧表缺 9 致登录首批不下发符文包、
+ *  且 pushExtend 的 bagsAnswered 齐套判定恒差一位。0 号包由登录后另行请求，不在此表。 */
+const BAG_IDS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+/** 登录首批齐套判定：需等齐的维度数 = BAG_IDS 长（9 维，含 runePackage）。 */
+export const BAG_LOGIN_COUNT = BAG_IDS.length;
 /** r320 Stage 2：S2C_21 地面掉落移除广播（拾取者已在 C2S_55 自己发过，这里只扇给其他人）。 */
 function broadcastDropRemoval(picker: Ctx, ids: string[]): void {
   if (!ids.length) return;
@@ -900,6 +906,11 @@ const handlers: Record<number, Handler> = {
     }
     for (const g of r.gained) addItemToBag(ctx, g, 1);
     world.save();
+    // Batch29D BG-016：zhjCount=券余额须在扣券后复算（fwDraw 纯函数回包时券未扣），
+    // 其余计数（保底剩余/total/today）在 fwDraw 里已按抽后 total 算好；失败/免费/广告/绑金路径
+    // 同走此复算，保证 982 回包四计数与随后 981 的 prizeList 逐字段一致。
+    const sNow = p.fuwen ?? {};
+    r.body.zhjCount = fwCountsOf(sNow.total ?? 0, sNow.today ?? 0, (id) => countItem(p, id)).zhjCount;
     ctx.send(982, r.body, 0, uuid);
     ctx.log('Fuwen 982 ' + p.name + ' prize=' + r.body.prizeId + ' n=' + r.body.itemList.length + ' total=' + r.body.totalCount);
   },

@@ -13,9 +13,24 @@ import { getItem } from './items.ts';
 
 export interface BagItemLike { bag?: number; slot?: number; uuid?: string; tempId?: string; count?: number }
 
-/** 第244轮：下发层维度归一。客户端详情数量/使用/自动进食都按 itemCfg.packageType 查 itemsInfo[packageType]，食物 packageType=5 对应 foodBag 维度；但历史存档所有 I 前缀道具都存 bag=0，S2C_8 按下发 weidu=0，导致 itemsInfo[5] 永远查不到食物（烟熏狼肉显示拥有数量0）。存档不改（零迁移），只在这一层归一到 packageType=5。items.ts 只 import fs、不回引，循环依赖安全。 */
+/** 第244轮：下发层维度归一。客户端详情数量/使用/自动进食都按 itemCfg.packageType 查 itemsInfo[packageType]，食物 packageType=5 对应 foodBag 维度；但历史存档所有 I 前缀道具都存 bag=0，S2C_8 按下发 weidu=0，导致 itemsInfo[5] 永远查不到食物（烟熏狼肉显示拥有数量0）。存档不改（零迁移），只在这一层归一到 packageType=5。items.ts 只 import fs、不回引，循环依赖安全。
+ * Batch29D BG-015：符文（ItemData packageType=9，ItemConst runePackage=9）同型归一——
+ * 存量 IFW 行存档 bag=0 时下发归 9 号包（FuwenPackageDlg 只读 getItemsByItemType(0,9)），
+ * 新入包由 pushBag0 按 packageType 分流写 bag=9。仅 packageType 维度归一，不动存档 bag 值本身。 */
 export function effectiveBag(it: BagItemLike): number {
-  return getItem(it.tempId ?? '')?.packageType === 5 ? 5 : (it.bag ?? 0);
+  const pt = getItem(it.tempId ?? '')?.packageType;
+  if (pt === 5) return 5;
+  if (pt === 9) return 9;
+  return it.bag ?? 0;
+}
+
+/** 入包维度：按 ItemData.packageType 分流（5→foodBag、9→runePackage，其余 I/数字道具→0 号包）。
+ *  pushBag0 一处收口，抽奖/邮件/任务/活动发奖等所有走 addItemToBag→pushBag0 的入口同口径。 */
+export function grantBagOf(tempId: string): number {
+  const pt = getItem(tempId)?.packageType;
+  if (pt === 5) return 5;
+  if (pt === 9) return 9;
+  return 0;
 }
 
 export function bagCap(bag: number): number {
@@ -23,13 +38,15 @@ export function bagCap(bag: number): number {
   return typeof cap === 'number' && cap > 0 ? cap : 400;
 }
 
-/** 同背包里最小的空位；容量满了就续排在已用最大下标之后（保证唯一）。 */
+/** 同背包里最小的空位；容量满了就续排在已用最大下标之后（保证唯一）。
+ *  Batch29D：占位统计按 effectiveBag——存量行 bag=0 的 IFW/食物已归一到 9/5 号包占格，
+ *  新件在目标包取空位时不得复用其已占格位（迁移脚本同写 bag=9 后两口径一致；未迁移存量靠此句兜底）。 */
 export function firstFreeSlot(items: BagItemLike[], bag: number): number {
   const cap = bagCap(bag);
   const used = new Set<number>();
   let max = -1;
   for (const it of items) {
-    if ((it.bag ?? 0) !== bag) continue;
+    if (effectiveBag(it) !== bag) continue;
     const s = it.slot;
     if (typeof s === 'number' && s >= 0) { used.add(s); if (s > max) max = s; }
   }

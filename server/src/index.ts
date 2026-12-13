@@ -605,7 +605,7 @@ import { ssBossRefresh, ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGu
 import { savefixStartup } from './core/savefix.ts';
 import { attachResourceProxy, setApiHandler } from './core/resproxy.ts';
 import { accountApiHandler, logAccountSummary } from './core/accountapi.ts';
-import { effectiveBag, firstFreeSlot, itemEntry, slotViewOf } from './core/bagslot.ts';
+import { effectiveBag, firstFreeSlot, grantBagOf, itemEntry, slotViewOf } from './core/bagslot.ts';
 // 第 189 轮 Batch-B4：14 个 HOT-only 号的纯逻辑（校验 / 回包形状 / 台账键 / 花费与发放计划），见 server/src/b4misc.ts
 import {
   b4CorssServerIdsRes, b4RaceChange, b4PlatQqDaTing, b4PlatQqWanKa, b4SanDuanClaim, b4PlotBattleEnter,
@@ -1260,20 +1260,24 @@ function bagItemInfoOf(
   };
 }
 
-/** 0 号背包入包 + S2C_10 回执（I 前缀物品与 SC 前缀藏品共用） */
+/** 0 号背包入包 + S2C_10 回执（I 前缀物品与 SC 前缀藏品共用）。
+ *  Batch29D BG-015：按 ItemData.packageType 一处收口分流——符文（packageType=9）落 9 号包、
+ *  食物（packageType=5）落 5 号包，其余落 0 号包。抽奖/邮件附件/任务奖励/活动发奖都经
+ *  addItemToBag→pushBag0，故在此一处收口即可全入口归位。存量 bag=0 的同种符文行经
+ *  effectiveBag 命中同一维度并就地叠加 count（行 bag 值不动，element 归一下发）。 */
 function pushBag0(ctx: Ctx, tempId: string, count: number): void {
   const p = ctx.player;
   if (!p) return;
-  const x = effectiveBag({ tempId, bag: 0 });
+  const x = grantBagOf(tempId);
   const rec = p.items.find((it) => it.tempId === tempId && effectiveBag(it) === x);
   if (rec) {
     rec.count += count;
     // 第 225 轮：加 tar==curr，客户端走原地 count 分支（原来会被当成移动到 (0,0)）。
     ctx.send(10, { uptList: [itemEntry(rec, { isBind: 1, isLock: Number(rec.lock ?? 0), isRandomAttr: 0 })], addList: [], delList: [], operate: 1 }, 0, 0);
   } else {
-    const slot = firstFreeSlot(p.items, 0);
+    const slot = firstFreeSlot(p.items, x);
     const uuid = `it-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
-    const itemRec: ItemRecord = { uuid, tempId, count, bag: 0, slot };
+    const itemRec: ItemRecord = { uuid, tempId, count, bag: x, slot };
     p.items.push(itemRec);
     ctx.send(10, { addList: [bagItemInfoOf(itemRec, x, slot, p.createdAt, { withTar: true })], delList: [], uptList: [], operate: 1 }, 0, 0);
   }
