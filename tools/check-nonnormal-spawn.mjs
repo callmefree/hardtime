@@ -98,14 +98,25 @@ if (existsSync(capDir)) {
       for (const [tid, n] of per) {
         if (monsterClassOf(String(tid)) === 'normal') continue;
         const k = curMap + '|' + tid;
-        const e = capMax.get(k) ?? { max: 0, run };
+        const e = capMax.get(k) ?? { max: 0, run, multiFrames: 0 };
+        if (n > 1) e.multiFrames = (e.multiFrames ?? 0) + 1;
         if (n > e.max) { e.max = n; e.run = run; }
         capMax.set(k, e);
       }
     }
   }
+  // r5xx Batch 32：旧前提「非普通怪同帧恒 <=1」被新抓包证伪。batch31 §2.3 实测（20261213-f1002 帧实际入图
+  //   f1001）：官服副本是 AOI 分批推送——进图只推近邻 8 只、余随玩家靠近逐批 S2C_17，同一帧里同 tid
+  //   出现多只（如 Fb2001009 同帧 4 只 ×8 帧、Fb2001006/08 各 1 帧 2 只）是批推原样，不是跨会话重复观测。
+  //   故判据按图类型分：副本图(f*/S_f*/T_*/fmj*)的非 Boss 精英同帧多只豁免（AOI 批推形态）；
+  //   野外图与一切 Boss(Bs*)仍恒 <=1——野外同帧多只只能是旧污染形态（20B 根因），不放行。
   for (const [k, e] of capMax) {
-    if (e.max > 1) failures.push('官方抓包同帧超过 1 只：' + k + ' max=' + e.max + ' (' + e.run + ')');
+    if (e.max <= 1) continue;
+    const [mapId, tid] = String(k).split('|');
+    const isBossTid = /^Bs/.test(tid ?? '');
+    const isCopyMapId = /^(f\d|S_f|T_f|T_syf|fmj)/i.test(mapId ?? '');
+    if (!isBossTid && isCopyMapId) continue; // 副本 AOI 批推：同帧多只是真形态
+    failures.push('官方抓包同帧超过 1 只：' + k + ' max=' + e.max + ' (' + e.run + ',同帧>=2帧数=' + (e.multiFrames ?? 0) + ')');
   }
 }
 

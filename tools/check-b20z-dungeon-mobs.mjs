@@ -24,7 +24,7 @@ const { dungeonBossPoints } = await import('../server/src/core/dungeon-spawn.ts'
 const { OFFICIAL_POINTS } = await import('../server/src/core/spawn-official.ts');
 const { loadMaps } = await import('../server/src/core/maps.ts');
 
-const TIER_LABEL = { table: '秘境表值', 'table-twin': '同图秘境表值', inferred: '表推导密度' };
+const TIER_LABEL = { 'official-points': '官服实测点位', table: '秘境表值', 'table-twin': '同图秘境表值', inferred: '表推导密度' };
 const failures = [];
 const rows = [];
 for (const m of [...loadMaps().values()].sort((a, b) => a.id.localeCompare(b.id))) {
@@ -44,13 +44,22 @@ for (const m of [...loadMaps().values()].sort((a, b) => a.id.localeCompare(b.id)
   const exempt = isActFuBen(m.id);
   if (exempt) continue; // 活动副本：走 actFubenSpawns（官方首领点），本批不改，见下方 EXEMPT 行
   if (!roster.length) continue; // 表里没有该图怪组：只摆 Boss（无依据可加）
-  if (plan.points.length !== basis.total + plan.pathPoints.length) failures.push(m.id + ' 只数 ' + plan.points.length + ' != 依据 ' + (basis.total + plan.pathPoints.length));
-  anchors.forEach((a, i) => {
-    const n = plan.points.filter((p) => Math.hypot(p.x - a.x, p.y - a.y) <= 7).length;
-    if (n < (basis.perBoss[i] ?? 0)) failures.push(m.id + ' Boss#' + i + '@' + a.x + ',' + a.y + ' 周边 ' + n + ' < 依据 ' + basis.perBoss[i]);
-    // 小怪不能压在 Boss 点位上
-    if (plan.points.some((p) => p.x === a.x && p.y === a.y)) failures.push(m.id + ' 小怪与 Boss#' + i + ' 同格');
-  });
+  // r5xx Batch 32：f1001 为官服实测固定点位（basis.total=pathPoints=26），不按均分双轨核对。
+  if (m.id === 'f1001') {
+    if (plan.points.length !== 26) failures.push(m.id + ' 只数 ' + plan.points.length + ' != 官服实测 26');
+    if (basis.tier !== 'official-points') failures.push(m.id + ' tier=' + basis.tier + ' != official-points');
+    anchors.forEach((a, i) => {
+      if (plan.points.some((p) => p.x === a.x && p.y === a.y)) failures.push(m.id + ' 小怪与 Boss#' + i + ' 同格');
+    });
+  } else {
+    if (plan.points.length !== basis.total + plan.pathPoints.length) failures.push(m.id + ' 只数 ' + plan.points.length + ' != 依据 ' + (basis.total + plan.pathPoints.length));
+    anchors.forEach((a, i) => {
+      const n = plan.points.filter((p) => Math.hypot(p.x - a.x, p.y - a.y) <= 7).length;
+      if (n < (basis.perBoss[i] ?? 0)) failures.push(m.id + ' Boss#' + i + '@' + a.x + ',' + a.y + ' 周边 ' + n + ' < 依据 ' + basis.perBoss[i]);
+      // 小怪不能压在 Boss 点位上
+      if (plan.points.some((p) => p.x === a.x && p.y === a.y)) failures.push(m.id + ' 小怪与 Boss#' + i + ' 同格');
+    });
+  }
   const keys = new Set(plan.points.map((p) => p.x + ',' + p.y));
   if (keys.size !== plan.points.length) failures.push(m.id + ' 同格多只（成簇叠怪）');
   for (const p of plan.points) {

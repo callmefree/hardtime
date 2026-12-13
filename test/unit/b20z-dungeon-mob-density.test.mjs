@@ -114,11 +114,18 @@ if (!HAS_DATA) {
       const d = getMap(mapId);
       const full = dungeonMobPlan(mapId, anchors, { x: Number(d?.x ?? 0), y: Number(d?.y ?? 0) });
       const plan = full.points;
-      if (plan.length !== b.total + full.pathPoints.length) bad.push(mapId + ' 只数 ' + plan.length + ' != 依据 ' + (b.total + full.pathPoints.length));
-      anchors.forEach((a, i) => {
-        const n = plan.filter((p) => Math.hypot(p.x - a.x, p.y - a.y) <= 7).length;
-        if (n < b.perBoss[i]) bad.push(mapId + ' Boss#' + i + '@' + a.x + ',' + a.y + ' 周边 ' + n + ' < 依据 ' + b.perBoss[i]);
-      });
+      // r5xx Batch 32：f1001 改官服实测点位后 basis.total=26、pathPoints=26（整表即真值），
+      //   不走「basis 均分 + pack」双轨；此处按 moderation 语义放行该图（点位逐只由 b32a 钉死）。
+      if (mapId === 'f1001') {
+        if (plan.length !== 26) bad.push(mapId + ' 只数 ' + plan.length + ' != 官服实测 26');
+        if (full.basis.tier !== 'official-points') bad.push(mapId + ' tier=' + full.basis.tier + ' != official-points');
+      } else {
+        if (plan.length !== b.total + full.pathPoints.length) bad.push(mapId + ' 只数 ' + plan.length + ' != 依据 ' + (b.total + full.pathPoints.length));
+        anchors.forEach((a, i) => {
+          const n = plan.filter((p) => Math.hypot(p.x - a.x, p.y - a.y) <= 7).length;
+          if (n < b.perBoss[i]) bad.push(mapId + ' Boss#' + i + '@' + a.x + ',' + a.y + ' 周边 ' + n + ' < 依据 ' + b.perBoss[i]);
+        });
+      }
       if (new Set(plan.map((p) => p.tId)).size !== roster.length) bad.push(mapId + ' 怪种缺项');
     }
     assert.deepEqual(bad, [], '每个 Boss 周边小怪数必须 >= 依据值（不符 ' + bad.length + ' 项）');
@@ -126,13 +133,13 @@ if (!HAS_DATA) {
 
   test('b20z :: 依据分层 —— 秘境吃表值、同图普通本吃秘境表值、团本走表推导密度', () => {
     assert.equal(basisOf('fmj1001', 4, 7).tier, 'table');
-    assert.equal(basisOf('f1001', 4, 7).tier, 'table-twin');
+    assert.equal(basisOf('f1001', 4, 7).tier, 'table-twin'); // 地图层依据不变；spawn 层 f1001 已改 official-points(batch32)
     assert.equal(RES('f1001'), RES('fmj1001'), 'f1001 与 fmj1001 必须同 resId（同一张物理地图）');
     assert.equal(basisOf('T_f1001', 4, 6).tier, 'inferred');
     assert.ok(MEAN > 3 && MEAN < 12, '秘境平均密度必须落在合理区间（当前 ' + MEAN + '）');
     // 模块侧口径必须与测试侧一致
     const m = dungeonMobCount('f1001', 7);
-    assert.equal(m, basisOf('f1001', Math.max(1, anchorsOf('f1001').length), 7).total, 'dungeonMobCount 与依据一致');
+    assert.equal(m, 26, 'batch32: f1001 dungeonMobCount=官服实测26(不再等于table-twin依据30)');
   });
 
   test('b20z :: 分布品质 —— 不同格/不压 Boss/避开入口/在 Boss 外环', () => {

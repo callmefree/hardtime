@@ -81,8 +81,8 @@ export function dungeonMobRoster(mapId: string): DungeonMobEntry[] {
   return out;
 }
 
-/** 依据层级：table=本图官方 monsterCount；table-twin=同 resId 秘境的官方 monsterCount；inferred=表推导密度平均值。 */
-export type DungeonMobTier = 'table' | 'table-twin' | 'inferred';
+/** 依据层级：official-points=官服实测固定点位表（逐只抄录，优先于一切均分）；table=本图官方 monsterCount；table-twin=同 resId 秘境的官方 monsterCount；inferred=表推导密度平均值。 */
+export type DungeonMobTier = 'official-points' | 'table' | 'table-twin' | 'inferred';
 
 export interface DungeonMobBasis {
   mapId: string;
@@ -153,6 +153,21 @@ export function dungeonMobBasis(mapId: string, bossCount: number, rosterSize: nu
   const id = String(mapId);
   const bosses = Math.max(1, Math.floor(bossCount) || 1);
   const roster = Math.max(0, Math.floor(rosterSize) || 0);
+  // r5xx Batch 32：官服实测固定点位优先于一切均分（f1001：26 只小怪逐只点位，见 OFFICIAL_SPAWN_POINTS）。
+  //   每 Boss 只数按「与官方 Boss 点真实距离 ≤7 格」统计真值（与 b20z 门禁同口径），**不**再 share() 均分；
+  //   不在任何 Boss 7 格内的点位（中段走廊簇）只计入 total、不虚增 perBoss。查不到 Boss 锚时回退均分。
+  const exact = OFFICIAL_SPAWN_POINTS[id];
+  if (exact && exact.length) {
+    const covered = new Set(exact.map((q) => q.tId)).size;
+    const total = exact.length;
+    // perBoss 在 dungeonMobPlan 里按真实锚点（≤7 格）回填；此处先给均分占位，避免零锚点调用方拿到空数组。
+    const perBoss = share(total, bosses);
+    return {
+      mapId: id, tier: 'official-points',
+      source: 'batch31 §2.2 官服实测固定点位（S2C_17 首见 x,y 逐只抄录，' + total + ' 只；perBoss 按真实 ≤7 格统计；怪种覆盖 ' + covered + '/' + roster + '）',
+      roster, bossCount: bosses, total, perBoss, minPerBoss: Math.min(...perBoss),
+    };
+  }
   if (roster === 0) {
     return { mapId: id, tier: 'inferred', source: 'MonsterData 无该图怪组', roster: 0, bossCount: bosses, total: 0, perBoss: new Array(bosses).fill(0), minPerBoss: 0 };
   }
@@ -217,6 +232,55 @@ export const DUNGEON_PATH_PACKS: Readonly<Record<string, ReadonlyArray<DungeonPa
   ],
 };
 
+
+/**
+ * r5xx Batch 32：官服实测的「逐只固定点位」表（与 f1012 的 pack 环展开**形态不同**，故单独成表）：
+ *   pack 是「簇心 + 只数」、落地时在簇心周围环展开（录像抽帧只给簇心量级）；
+ *   本表是 S2C_17 首见帧的 (x,y) **逐只原样值**，落地时一字不改、不环展开、不绕 Boss 重排。
+ *   证据：batch31 报告 /workspace/.tmp/batch31/report.md §2.2（帧文件
+ *   captures/official/20261213-f1002/frames.jsonl，实际入图是 **f1001**「狱火裂隙」而非文件名暗示的 f1002；
+ *   seq27511-30238）。Boss 参照点（official, S2C_321 seq27519）：Bs2001001(79,48) Bs2001002(88,25)
+ *   Bs2001003(52,23) Bs2001004(26,44)——与我方 OFFICIAL_POINTS.f1001 一致，Boss 本体仍由
+ *   dungeonBossPoints 放置，本表只管 26 只小怪。Boss 死后生成的宝箱点（82,47）(88,25)(54,19)(32,46)
+ *   **不是刷怪点**，严禁当怪刷（batch31 §2.2 注）。
+ */
+export interface DungeonExactPoint {
+  tId: string;
+  x: number;
+  y: number;
+  evidence: string;
+}
+
+export const OFFICIAL_SPAWN_POINTS: Readonly<Record<string, ReadonlyArray<DungeonExactPoint>>> = {
+  f1001: [
+    { tId: 'Fb2001005', x: 98, y: 34, evidence: 'batch31 §2.2 seq27512 入口段' },
+    { tId: 'Fb2001005', x: 100, y: 33, evidence: 'batch31 §2.2 seq27513 入口段' },
+    { tId: 'Fb2001005', x: 100, y: 35, evidence: 'batch31 §2.2 seq27514 入口段' },
+    { tId: 'Fb2001009', x: 84, y: 24, evidence: 'batch31 §2.2 seq27515 Boss2周边' },
+    { tId: 'Fb2001009', x: 86, y: 25, evidence: 'batch31 §2.2 seq27516 Boss2周边' },
+    { tId: 'Fb2001009', x: 88, y: 27, evidence: 'batch31 §2.2 seq27517 Boss2周边' },
+    { tId: 'Fb2001009', x: 84, y: 22, evidence: 'batch31 §2.2 seq27518 Boss2周边' },
+    { tId: 'Fb2001006', x: 86, y: 50, evidence: 'batch31 §2.2 seq27595 Boss1东北侧' },
+    { tId: 'Fb2001006', x: 78, y: 43, evidence: 'batch31 §2.2 seq27726 Boss1周边' },
+    { tId: 'Fb2001008', x: 74, y: 32, evidence: 'batch31 §2.2 seq27725 Boss1周边' },
+    { tId: 'Fb2001008', x: 76, y: 31, evidence: 'batch31 §2.2 seq27725 Boss1周边' },
+    { tId: 'Fb2001006', x: 74, y: 49, evidence: 'batch31 §2.2 seq27726 Boss1周边' },
+    { tId: 'Fb2001009', x: 60, y: 28, evidence: 'batch31 §2.2 seq27756 中段簇' },
+    { tId: 'Fb2001009', x: 59, y: 17, evidence: 'batch31 §2.2 seq27756 中段簇' },
+    { tId: 'Fb2001007', x: 67, y: 36, evidence: 'batch31 §2.2 seq27757 中段簇' },
+    { tId: 'Fb2001007', x: 69, y: 35, evidence: 'batch31 §2.2 seq27757 中段簇' },
+    { tId: 'Fb2001009', x: 44, y: 27, evidence: 'batch31 §2.2 seq28706 Boss3周边' },
+    { tId: 'Fb2001009', x: 45, y: 18, evidence: 'batch31 §2.2 seq28706 Boss3周边' },
+    { tId: 'Fb2001010', x: 26, y: 23, evidence: 'batch31 §2.2 seq30226 Boss3→Boss4走廊' },
+    { tId: 'Fb2001010', x: 24, y: 23, evidence: 'batch31 §2.2 seq30226 Boss3→Boss4走廊' },
+    { tId: 'Fb2001010', x: 19, y: 23, evidence: 'batch31 §2.2 seq30238 Boss3→Boss4走廊' },
+    { tId: 'Fb2001010', x: 19, y: 34, evidence: 'batch31 §2.2 seq30237 Boss4周边' },
+    { tId: 'Fb2001010', x: 20, y: 37, evidence: 'batch31 §2.2 seq30237 Boss4周边' },
+    { tId: 'Fb2001010', x: 24, y: 38, evidence: 'batch31 §2.2 seq30233 Boss4周边' },
+    { tId: 'Fb2001011', x: 24, y: 40, evidence: 'batch31 §2.2 seq30225 Boss4周边' },
+    { tId: 'Fb2001011', x: 22, y: 41, evidence: 'batch31 §2.2 seq30237 Boss4周边' },
+  ],
+};
 function placePackAround(
   pack: DungeonPathPack,
   used: Set<string>,
@@ -272,6 +336,30 @@ export function dungeonMobPlan(
 
   const used = new Set<string>();
   for (const a of pts) used.add(Math.round(Number(a.x)) + ',' + Math.round(Number(a.y)));
+  // r5xx Batch 32：官服实测固定点位图（f1001）——逐只原样落地，不走 Boss 环均分、不环展开。
+  //   pathPoints 装全表（26 只即整图小怪真值）；groups 按最近 Boss（≤7 格）分桶仅供结构核对。
+  const exactPts = OFFICIAL_SPAWN_POINTS[String(mapId)] ?? [];
+  if (exactPts.length) {
+    for (let b = 0; b < pts.length; b++) {
+      groups.push({ boss: { x: Math.round(Number(pts[b].x)), y: Math.round(Number(pts[b].y)) }, mobs: [] });
+    }
+    for (const q of exactPts) {
+      const pt: DungeonMobPoint = { tId: q.tId, x: Math.round(Number(q.x)), y: Math.round(Number(q.y)), respawnSec: 0 };
+      used.add(pt.x + ',' + pt.y);
+      pathPoints.push(pt);
+      points.push(pt);
+      let best = -1;
+      let bestD = Infinity;
+      for (let b = 0; b < pts.length; b++) {
+        const dd = Math.hypot(pt.x - Number(pts[b].x), pt.y - Number(pts[b].y));
+        if (dd < bestD) { bestD = dd; best = b; }
+      }
+      if (best >= 0 && bestD <= 7) groups[best].mobs.push(pt);
+    }
+    basis.perBoss = pts.map((a) => points.filter((p) => Math.hypot(p.x - Number(a.x), p.y - Number(a.y)) <= 7).length);
+    basis.minPerBoss = Math.min(...basis.perBoss);
+    return { basis, groups, pathPoints, points };
+  }
   const ex = Number(entrance.x) || 0;
   const ey = Number(entrance.y) || 0;
   let seq = 0;
@@ -327,6 +415,9 @@ export function dungeonMobPoints(
 
 /** 该副本应刷的小怪总只数（依据口径见文件头；rosterSize 只用于「怪种不能丢」的下限）。 */
 export function dungeonMobCount(mapId: string, rosterSize: number): number {
+  // r5xx Batch 32：官服实测固定点位图以点位表为准（f1001 = 26 只小怪，不再吃 fmj1001 的 monsterCount=30 均分）。
+  const exactCount = OFFICIAL_SPAWN_POINTS[String(mapId)]?.length ?? 0;
+  if (exactCount > 0) return rosterSize > 0 ? exactCount : exactCount;
   const row = fubenRow(String(mapId));
   const own = Number(row?.monsterCount ?? 0) || 0;
   if (own > 0 && rosterSize > 0) return own;

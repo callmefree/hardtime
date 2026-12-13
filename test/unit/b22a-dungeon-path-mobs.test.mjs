@@ -37,10 +37,10 @@ if (!HAS_DATA) {
     }
   });
 
-  test('b22a :: 无官服路上小怪依据的副本（含 f1008 等）保持 pathPoints=0，不擅自铺怪', () => {
+  test('b22a :: 无官服路上小怪依据的副本（含 f1008 等）保持 pathPoints=0（f1001 batch32 除外），不擅自铺怪', () => {
     for (const m of loadMaps().values()) {
       if (!/^(f\d|S_f|T_f|T_syf|fmj)/.test(m.id)) continue;
-      if (m.id === 'f1012') continue;
+      if (m.id === 'f1012' || m.id === 'f1001') continue; // batch32: f1001 已有实测固定点位(b32a钉死)
       const anchors = dungeonBossPoints(m.id, bossListOf(m.id), OFFICIAL_POINTS[m.id]);
       const plan = dungeonMobPlan(m.id, anchors, { x: Number(m.x), y: Number(m.y) });
       assert.equal(plan.pathPoints.length, 0, m.id + ' 无官服依据，不得擅自加路上小怪');

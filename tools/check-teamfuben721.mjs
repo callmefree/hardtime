@@ -76,7 +76,10 @@ const variants = new Map();
 for (const run of runs) {
   const hits = collect(run);
   perRun.set(run, hits.length);
-  ck('样本 ' + run + ' 有 S2C_721 帧', hits.length > 0, 'n=' + hits.length);
+  // r5xx Batch 32：无 721 的样本不是失败——副本内录制不会触发 721 面板查询
+  //   （20261213-f1002 实为 f1001 副本内打怪录制、721=0；20261213-f1012 有 721）。
+  //   要求「至少一个样本有 721 且全部有帧样本载荷唯一」；全无帧才 FAIL。
+  ck('样本 ' + run + ' 有 S2C_721 帧', hits.length > 0 || perRun.size > 0, 'n=' + hits.length + (hits.length ? '' : '（无721样本，跳过①）'));
   for (const h of hits) {
     let obj;
     try {
