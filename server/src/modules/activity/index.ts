@@ -504,6 +504,14 @@ const handlers: Record<number, Handler> = {
   // 1012 佣兵入队/离队（IntStr3Msg{strValue gid, intValue 1 离队 / 0 入队} → IdMsg{str gid}）
   541: (d, ctx, uuid) => {
     const menId = String(d?.str ?? "");
+    // batch33：Boss 宝箱（场景 bossBoxes 中未开）→ 回 intValue=0（官服 seq27994 同形）；发奖在 542。
+    const sceneBoxes = (ctx.scene?.bossBoxes ?? (ctx as unknown as { bossBoxes?: Map<string, { opened: boolean }> }).bossBoxes) as Map<string, { opened: boolean }> | undefined;
+    const box = sceneBoxes?.get(menId);
+    if (box && !box.opened) {
+      ctx.send(541, { intValue: 0, strValue: menId }, 0, uuid);
+      ctx.log("BOSS BOX CHECK 541 " + menId + " ok=1");
+      return;
+    }
     // 第 263 轮收紧：intValue=1 要求 id 真实存在于 CollectData（官方采集物表），不再「非空即成功」。
     //   CollectData 的 mapId 列 87 行全空 ⇒ 只能做到「id 存在」这一层判据（不绑定地图）；
     //   客户端 collectResp() 不读回包 ⇒ 零客户端回归。

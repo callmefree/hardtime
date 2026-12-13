@@ -136,6 +136,8 @@ export interface Ctx {
    * 旧实现此时 list 为空 ⇒ **整帧不发** ⇒ 左侧「副本目标」栏永远 0 行；刷怪后也没有任何补推点。
    */
   bossInfoPending?: string;
+  /** batch33：无场景夹具时的宝箱状态兜底（真实运行走 SceneInstance.bossBoxes）。 */
+  bossBoxes?: Map<string, { bossId: string; x: number; y: number; opened: boolean; drops?: { money: number; items: Array<{ tempId: string; count: number }> } }>;
   /** 第 282 轮：剧本战斗时间轴（见 plot.ts PLOT_SCRIPT）。玩家在剧情图里点「攻击」后才起跑。 */
   plotScript?: { startedAt: number; step: number; bossId: string };
   /**

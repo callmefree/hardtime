@@ -90,7 +90,7 @@ import { readFileSync } from 'node:fs';
 import { fwDay, fwIsTeamMap, fwRewardItems, fwSettlePayload } from '../fuben_room/fubenewai.ts';
 import { pushHgReady } from '../activity/index.ts';
 import { refreshStateTasks } from '../bag_equip/index.ts';
-import { bossListOf } from '../fuben_room/fubenconfig.ts';
+import { bossDropsOf, bossListOf } from '../fuben_room/fubenconfig.ts';
 import { fbAllocBattleKey, fbAllocStateFresh, fbPlayerOf } from '../fuben_room/index.ts';
 import { dmjAddClear, dmjKillPayload, dmjLootPayload, dmjPassPayload } from '../fuben_room/damijing.ts';
 import { fpAllocView, fpAllocationRewards, fpCopyMapSettle } from '../fuben_room/fubenpush.ts';
@@ -749,13 +749,18 @@ function onMonsterDead(ctx: Ctx, id: string) {
   //   客户端靠近后发 C2S_55 拾取，服务端才回 S2C_21（移除实体）+ S2C_10（入包）+ S2C_15（货币）+ S2C_55（回执）。
   //   我方此前「杀怪即加钱」既没有地上实体也没有 21/15 链，官服对拍里 18/10/15/33 四个号都缺帧。
   const droppedItems: Array<{ uuId: string; tId: string; count: number; x: number; y: number; canPickup: number; owner: string; protectedTime: string }> = [];
-  if (roll.money > 0) {
+  // batch33：宝箱链 Boss 的掉落改走宝箱开箱发放（官服形态：不直接发地面掉落、不直入背包）。
+  // isBoxBoss 由 bossListOf 判定；非宝箱图/杂兵保持原地面掉落路径不变。
+  const isBoxBoss = (isCopyMap(dmjMap) || fwIsTeamMap(dmjMap)) && bossListOf(dmjMap).includes(m.tId);
+  if (isBoxBoss) {
+    ctx.log(`DROP BOX ${m.tId} money=${roll.money} items=${roll.items.map((d) => `${d.tempId}x${d.count}`).join(',') || '(none)'}`);
+  } else if (roll.money > 0) {
     const moneyDropId = `money-${id}-${Date.now().toString(36)}`;
     ctx.drops.set(moneyDropId, { tId: '10002', count: roll.money, x: m.x, y: m.y, expireAt: Date.now() + SCENE_DROP_TTL_MS });
     // r320 Stage 2（拍板 3）：先到先得 —— canPickup=1 / owner=''，不设保护期
     droppedItems.push({ uuId: moneyDropId, tId: '10002', count: roll.money, x: m.x, y: m.y, canPickup: 1, owner: '', protectedTime: '0' });
   }
-  for (let i = 0; i < roll.items.length; i++) {
+  for (let i = 0; !isBoxBoss && i < roll.items.length; i++) {
     const d = roll.items[i];
     const dropId = `drop-${id}-${i}-${Date.now().toString(36)}`;
     const x = m.x + (i === 0 ? 0 : i);
@@ -801,7 +806,27 @@ function onMonsterDead(ctx: Ctx, id: string) {
   //   带上死亡 boss 且 death=1。客户端 `FubenView.updateBossDieInfo` 用 `every(death==1)` 判通关
   //   横幅、`renderItem` 用 `e.death` 把行置灰；S2C_323 只喂 `bossInfoData` 的首杀红点，不参与列表
   //   渲染（19T §2 已证）。只对「本图 boss」推：FubenConfig.boss 里没有的杂兵死亡不刷列表。
-  if ((isCopyMap(dmjMap) || fwIsTeamMap(dmjMap)) && bossListOf(dmjMap).includes(m.tId)) pushBossInfo(ctx, dmjMap);
+  if ((isCopyMap(dmjMap) || fwIsTeamMap(dmjMap)) && bossListOf(dmjMap).includes(m.tId)) {
+    // batch33：Boss 死 → 先登记宝箱（幂等：同 boss 只生一只），再按官服序推 321 → 17 → 323。
+    // 任务口径「先 321 再 17」；宝箱状态先登记（321 的 boxCount 据此含本箱），帧序为登记后推 321、17、323。
+    const boxes = boxesOfScene(ctx);
+    const already = [...boxes.values()].some((b) => b.bossId === m.tId);
+    if (!already) {
+      const boxId = 'M' + (418630 + boxes.size * 2);
+      // 官服四箱点位相对 Boss 出生点的偏移见 batch31 §2.2 注（取同口径偏移，夹到 ≥1）。
+      const bx = Math.max(1, Math.round(m.x + 2));
+      const by = Math.max(1, Math.round(m.y - 1));
+      boxes.set(boxId, { bossId: m.tId, x: bx, y: by, opened: false, drops: { money: roll.money, items: roll.items.map((d) => ({ tempId: d.tempId, count: d.count })) } });
+      pushBossInfo(ctx, dmjMap);
+      const boxBody = { monsterMsgList: [bossBoxMsg(boxId, m.tId, bx, by)] };
+      ctx.send(17, boxBody, 0, 0);
+      for (const q of sceneOthers(ctx, bx, by)) q.send(17, boxBody, 0, 0);
+      pushBossInfo323(ctx, dmjMap, 0);
+      ctx.log('BOSS BOX SPAWN ' + boxId + ' boss=' + m.tId + ' at=' + bx + ',' + by);
+    } else {
+      pushBossInfo(ctx, dmjMap);
+    }
+  }
   if (isCopyMap(dmjMap) || fwIsTeamMap(dmjMap)) {
     broadcastCopyView(ctx);
     return;
@@ -965,12 +990,94 @@ function dungeonBossInfoPreview(mapId: string): ReturnType<typeof monsterMsg>[] 
  *  · `FubenView.updateBossDieInfo(bossInfo)` → `every(death==1)` 才亮通关横幅；
  *  · `FubenView.renderItem` → `getChild(t,'die').active = 1==e.death`（置灰 + 隐藏「前往」）。
  */
+/**
+ * batch33：Boss 死亡宝箱结算链辅助（官服 f1001 实测形态，batch31 §5）。
+ *  状态存场景级 SceneInstance.bossBoxes（见 core/scene.ts），与现有副本场景状态同口径：
+ *  同场景重连/换人仍拒绝重复开箱；场景销毁即随场景丢弃，不落存档。unopenedBoxCount = 未开箱数，
+ *  与官服 321 的 boxCount 递减（4→3→2→1→0）同口径：boxCount = 已生成未开的宝箱数（不是剩余 Boss 数）。
+ */
+function boxesOfScene(ctx: Ctx): Map<string, { bossId: string; x: number; y: number; opened: boolean }> {
+  const sc = ctx.scene;
+  if (sc) return (sc.bossBoxes ??= new Map());
+  return ((ctx as unknown as { bossBoxes?: Map<string, { bossId: string; x: number; y: number; opened: boolean }> }).bossBoxes ??= new Map());
+}
+
+function unopenedBoxCount(ctx: Ctx): number {
+  let n = 0;
+  for (const b of boxesOfScene(ctx).values()) if (!b.opened) n += 1;
+  return n;
+}
+
+/**
+ * 321 的 leftime：MapConfig.allTime（分钟）换算毫秒减去已停留时长；缺表/无进图戳兜底 600000（旧值）。
+ * 口径核对：官服 f1001（allTime=30）进图首帧 leftime=1799799≈30min，与 30*60*1000 一致（batch31 解析）。
+ */
+function copyLeftimeMs(ctx: Ctx, mapId: string): string {
+  const row = getMap(String(mapId));
+  const totalMin = Number((row as unknown as { allTime?: number } | undefined)?.allTime ?? 0);
+  const enteredAt = Number(ctx.fubenEnterAt ?? 0);
+  if (!(totalMin > 0)) return '600000';
+  const totalMs = totalMin * 60000;
+  if (!(enteredAt > 0)) return String(totalMs);
+  return String(Math.max(0, totalMs - (Date.now() - enteredAt)));
+}
+
+/** 宝箱实体下发体（官服 seq27950 逐字段同形：Cj50050102，boxMonsterId=Boss tId）。 */
+function bossBoxMsg(id: string, bossId: string, x: number, y: number) {
+  return {
+    id, tId: 'Cj50050102', x, y, dir: 0, moveSpeed: 0, lv: 0, death: 0, canRelive: 0,
+    curHp: '0', maxHp: '0', reliveTime: 0, monsterName: '宝箱', group: '3', belongTo: '',
+    buffs: [], canSeenPlayerIds: [], points: [], boxMonsterId: bossId,
+    curEnergy: 0, maxEnergy: 0, currMp: 0, maxMp: 0,
+  };
+}
+
+/**
+ * 323 状态位翻转（官服实测时序，batch31 §5 + parse7）：
+ *  · 未击杀：firstKill=0, free=1（若该 boss 不在玩家首杀/免费名单；已首杀过的玩家见下）；
+ *  · 已击杀未开箱：firstKill=1, free=1；
+ *  · 开箱后：firstKill=跨重进首次通关时=2、否则=1，free=0；324 领首杀后该 boss firstKill=2,free=0。
+ * 玩家侧已领首杀账本（p.fubenClaim.claimed / firstKillDoneDay）在 fuben_room 的 resolveBossInfo323 计算。
+ */
+function bossInfo323(ctx: Ctx, mapId: string, p: PlayerRecord): Array<{ bossId: string; firstKill: number; free: number; freeEveryDay: number }> {
+  const bosses = bossListOf(mapId);
+  const claim = (p.fubenClaim ?? {}) as { claimed?: Record<string, true>; firstKillDoneDay?: Record<string, string> };
+  const pid = String(p.id ?? '');
+  const today = new Date().toISOString().slice(0, 10);
+  const boxes = boxesOfScene(ctx);
+  const openedBoss = new Set<string>();
+  let firstKillPaidBoss: string | null = null;
+  for (const b of boxes.values()) if (b.opened) openedBoss.add(b.bossId);
+  for (const bid of bosses) if (claim.firstKillDoneDay?.[bid] === today) { firstKillPaidBoss = bid; break; }
+  // 当日已领首杀的 boss 集合（重进同图仍可推出 firstKill=2，见 324 台账 firstKillDoneDay）。
+  const doneToday = new Set(bosses.filter((bid) => claim.firstKillDoneDay?.[bid] === today));
+  // 本图已死 boss 集合（一次遍历建表，避免每 boss 全表扫描）。
+  const deadBoss = new Set<string>();
+  for (const m of ctx.monsters.values()) if (m.dead) deadBoss.add(String(m.tId ?? ''));
+  return bosses.map((bossId) => {
+    const killKey = pid + '|' + bossId;
+    const paid = !!claim.claimed?.[killKey] || doneToday.has(bossId) || firstKillPaidBoss === bossId;
+    const dead = deadBoss.has(bossId);
+    const opened = openedBoss.has(bossId);
+    let firstKill = 0;
+    let free = 1;
+    if (paid) { firstKill = 2; free = 0; }
+    else if (opened) { firstKill = 1; free = 0; }
+    else if (dead) { firstKill = 1; free = 1; }
+    return { bossId, firstKill, free, freeEveryDay: 0 };
+  });
+}
+
+function pushBossInfo323(ctx: Ctx, mapId: string, uuid: number): void {
+  const p = ctx.player;
+  ctx.send(323, { mapId, bossInfo: p ? bossInfo323(ctx, mapId, p) : bossListOf(mapId).map((id) => ({ bossId: id, firstKill: 0, free: 1, freeEveryDay: 0 })) }, 0, uuid);
+}
 function pushBossInfo(ctx: Ctx, mapId: string): void {
   const list = [...ctx.monsters.values()].map((m) => monsterMsg(m, false, m.dead ? 1 : 0));
   if (!list.length) return;
-  ctx.send(321, { bossInfo: list, leftime: '600000', boxCount: 1 }, 0, 0);
+  ctx.send(321, { bossInfo: list, leftime: copyLeftimeMs(ctx, mapId), boxCount: unopenedBoxCount(ctx) }, 0, 0);
   ctx.log('COPY MAP MONSTER BOSSDEAD ' + mapId + ' n=' + list.length
-    + ' dead=' + list.filter((m) => Number(m.death) === 1).length);
+    + ' dead=' + list.filter((m) => Number(m.death) === 1).length + ' box=' + unopenedBoxCount(ctx));
 }
 
 /**
@@ -985,7 +1092,7 @@ function resyncBossInfoIfPending(ctx: Ctx, mapId: string): boolean {
   const live = [...ctx.monsters.values()].filter((m) => !m.dead);
   if (!live.length) return false;
   const list = [...ctx.monsters.values()].map((m) => monsterMsg(m, false, m.dead ? 1 : 0));
-  ctx.send(321, { bossInfo: list, leftime: '600000', boxCount: 1 }, 0, 0);
+  ctx.send(321, { bossInfo: list, leftime: copyLeftimeMs(ctx, mapId), boxCount: unopenedBoxCount(ctx) }, 0, 0);
   ctx.bossInfoPending = undefined;
   ctx.log('COPY MAP MONSTER RESYNC ' + String(mapId) + ' n=' + list.length);
   return true;
@@ -1886,7 +1993,7 @@ const handlers: Record<number, Handler> = {
       list = dungeonBossInfoPreview(mapId);
     }
     if (list.length === 0) { ctx.log(`321 skip: ${mapId} 没有刷怪配置`); return; }
-    ctx.send(321, { bossInfo: list, leftime: '600000', boxCount: 1 }, 0, uuid);
+    ctx.send(321, { bossInfo: list, leftime: copyLeftimeMs(ctx, mapId), boxCount: list.length && !alive.length ? bossListOf(mapId).length : unopenedBoxCount(ctx) }, 0, uuid);
     // 场景里此刻还没有实体 ⇒ 记一笔，spawnForMap 刷出真怪后补推真实 321（客户端 sendMsg 无回调，
     // 服务端只能自己记）。已有实体时这一帧就是真值，清掉待补标记。
     ctx.bossInfoPending = alive.length ? undefined : mapId;
@@ -2130,6 +2237,42 @@ const handlers: Record<number, Handler> = {
     }
     ctx.send(542, { str: r.str }, 0, uuid);
     ctx.log("CLUE 542 echo " + p.name + " id=" + r.str + " known=" + (teClueKnown(r.str) ? 1 : 0));
+    // batch33：542 第二义（宝箱）—— str 命中场景未开宝箱则走开箱结算（202+10+21+542+321+323）；
+    // 任务口径为「541 通过 → 542 发奖」，此处以 542 为唯一发奖点，541 只回校验码（见 activity 541 条）。
+    {
+      const boxes = boxesOfScene(ctx);
+      const box = boxes.get(r.str);
+      if (box && !box.opened) {
+        box.opened = true;
+        // 掉落内容沿用现有 Boss 掉落表：优先发放 Boss 死时冻结的 roll 结果（与旧直掉同一掷骰，不改数值）；
+        // 夹具/旧场景无冻结结果时回退 FubenBossConfig.drops 池（10002 按官服常见 80 计，仅兼容路径）。
+        const itemRows: Array<{ tempId: string; count: number }> = [];
+        if (box.drops) {
+          if (box.drops.money > 0) { p.money += scaleGoldMoney(box.drops.money); itemRows.push({ tempId: '10002', count: box.drops.money }); }
+          for (const it of box.drops.items) {
+            const ok = addItemToBag(ctx, it.tempId, it.count);
+            if (ok) itemRows.push({ tempId: it.tempId, count: it.count });
+          }
+        } else {
+          for (const tid of bossDropsOf(box.bossId)) {
+            if (tid === '10002') { p.money += scaleGoldMoney(80); itemRows.push({ tempId: '10002', count: 80 }); continue; }
+            if (tid === '10001') { p.money += scaleGoldMoney(1); itemRows.push({ tempId: '10001', count: 1 }); continue; }
+            const ok = addItemToBag(ctx, tid, 1);
+            if (ok) itemRows.push({ tempId: tid, count: 1 });
+          }
+        }
+        ctx.send(202, { items: itemRows.map((r2) => ({ tempId: r2.tempId, count: r2.count })), type: 0, curIndex: 0, monsterId: r.str, msg: [], playerMsg: [] }, 0, 0);
+        pushWalletAll(ctx, p, uuid);
+        ctx.send(21, { strs: [r.str] }, 0, 0);
+        for (const q of sceneOthers(ctx, box.x, box.y)) q.send(21, { strs: [r.str] }, 0, 0);
+        ctx.send(542, { str: r.str }, 0, uuid);
+        ctx.log('BOSS BOX OPEN ' + r.str + ' boss=' + box.bossId + ' items=' + itemRows.map((x) => x.tempId + 'x' + x.count).join(',') + ' remaining=' + unopenedBoxCount(ctx));
+        pushBossInfo(ctx, String(p.mapId ?? ''));
+        pushBossInfo323(ctx, String(p.mapId ?? ''), 0);
+        world.save();
+        return;
+      }
+    }
     // 第 263 轮：542 的第二义 —— CollectData 采集完成（CollectDlg → SkillControl.collectFinish 发来的 str=thingId）。
     //   只有「str 是传送门 id」才召唤首领；MT 线索对白（Cj50050272/3/4）与其它采集物一律只 echo（回归断言依赖这一条）。
     if (isGateCollect(r.str)) {
@@ -2431,12 +2574,8 @@ const handlers: Record<number, Handler> = {
   // C2S_421 IdMsg{str:taskId}：在 NPC 那里接任务（手动接支线/重复任务；主线由服务端自动接，见 autoAcceptMainlineTasks）
   323: (d, ctx, uuid) => {
     const mapId = String(d?.str ?? '');
-    const bosses = bossListOf(mapId);
-    ctx.send(323, {
-      mapId,
-      bossInfo: bosses.map((id) => ({ bossId: id, firstKill: 0, free: 0 })),
-    }, 0, uuid);
-    ctx.log(`BOSS INFO ${mapId} ${bosses.length} bosses`);
+    pushBossInfo323(ctx, mapId, uuid);
+    ctx.log(`BOSS INFO ${mapId} ${bossListOf(mapId).length} bosses`);
   },
   // C2S_201 Int2StrMsg{intValue:x, intValue2:y, strValue:mapId}：传送 / fly2Pos
   201: (d, ctx, uuid) =>

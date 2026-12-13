@@ -163,6 +163,13 @@ export interface SceneInstance {
   clearedBy: Set<string>;
   /** r321 Stage 2：大秘境场景级击杀计数（跨队友共享，S2C_806/800 共用） */
   dmjKills?: { boss: number; mob: number };
+  /**
+   * batch33：Boss 死亡宝箱结算链的场景级状态（官服 f1001 实测形态，batch31 §5）。
+   * 键 = 宝箱实体 id（如 M418632）；bossId = 该宝箱对应的 FubenConfig.boss 条目（tId）。
+   * `opened` 是 541/542 的幂等闸：同一箱只能开一次，断线重连/换人进同一场景仍拒绝重复开箱。
+   * 场景销毁（无人）即随场景丢弃，与现有副本状态口径一致；不落存档。
+   */
+  bossBoxes?: Map<string, { bossId: string; x: number; y: number; opened: boolean; drops?: { money: number; items: Array<{ tempId: string; count: number }> } }>;
   createdAt: number;
 }
 

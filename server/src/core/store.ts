@@ -597,6 +597,10 @@ export interface PlayerRecord {
   fubenClaim?: {
     claimed?: Record<string, true>;
     qingjiao?: Record<string, { count: number; done: boolean }>;
+    /** batch33：C2S_324 首杀已发过的 bossId（与 claimed 共用同一把幂等闸，见 fuben_room 324）。 */
+    firstKillPaid?: Record<string, true>;
+    /** batch33：跨重进同图首杀完成日（YYYY-MM-DD），323 的 firstKill=2 依据。 */
+    firstKillDoneDay?: Record<string, string>;
   };
   /** 第 82 轮：C2S_124 的激活开关（客户端收到回包后取反） */
   fubenJiHuo?: number;

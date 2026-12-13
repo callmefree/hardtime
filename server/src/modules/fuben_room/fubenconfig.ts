@@ -73,3 +73,31 @@ export function bossListFromBossTable(mapId: string): string[] {
   }
   return fubenBossCache.get(mapId) ?? [];
 }
+
+/**
+ * batch33：FubenBossConfig.drops 的官方掉落池（解析缓存，缺行返回空数组）。
+ */
+let fubenBossDropsCache: Map<string, string[]> | null = null;
+export function bossDropsOf(bossId: string): string[] {
+  const id = String(bossId ?? '').trim();
+  if (!id) return [];
+  if (!fubenBossDropsCache) {
+    fubenBossDropsCache = new Map();
+    try {
+      const text = readFileSync(new URL('../../../data/config/FubenBossConfig.txt', import.meta.url).pathname, 'utf8');
+      const lines = text.split(String.fromCharCode(10));
+      const header = lines[0].split(String.fromCharCode(96));
+      const iId = header.indexOf('id');
+      const iDrops = header.indexOf('drops');
+      for (let i = 2; i < lines.length; i++) {
+        const line = lines[i];
+        if (!line.trim()) continue;
+        const c = line.split(String.fromCharCode(96));
+        const bid = (c[iId] ?? '').trim();
+        if (!bid || fubenBossDropsCache.has(bid)) continue;
+        fubenBossDropsCache.set(bid, String(c[iDrops] ?? '').split(';').map((s) => s.trim()).filter(Boolean));
+      }
+    } catch { /* 缺表：空池 */ }
+  }
+  return fubenBossDropsCache.get(id) ?? [];
+}

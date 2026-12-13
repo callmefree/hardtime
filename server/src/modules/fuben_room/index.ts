@@ -10,6 +10,7 @@ import { type Ctx, type Handler } from '../../core/types.ts';
 import { readFileSync } from 'node:fs';
 import type { ServerDeps } from '../../core/deps.ts';
 import { grantKindOf } from '../../core/grant.ts';
+import { bossListOf } from './fubenconfig.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { a7FubenEndTimePayload, a7GuildLongPopPayload, a7MotaKickPayload } from '../shared/activity/actpush7.ts';
 import { b4MotaLuanRuAmount } from '../shared/misc/b4misc.ts';
@@ -2360,6 +2361,50 @@ const handlers: Record<number, Handler> = {
     const bossId = String(d?.str2 ?? '').trim();
     const mapId = String(d?.str1 ?? '').trim();
     if (!p) { ctx.ack(324, uuid); return; }
+    // batch33：宝箱链图（bossListOf 非空且场景已登记宝箱）的 324 是通关首领奖励：
+    // 须全 Boss 死且全箱已开，且每个 boss 只发一次（firstKillPaid 幂等）；条件不满足不发帧、不发奖，只 ack。
+    const bosses = bossListOf(mapId);
+    const sceneBoxes = (ctx.scene?.bossBoxes ?? (ctx as unknown as { bossBoxes?: Map<string, { bossId: string; opened: boolean }> }).bossBoxes) as Map<string, { bossId: string; opened: boolean }> | undefined;
+    const hasBoxes = bosses.length > 0 && !!sceneBoxes && sceneBoxes.size > 0;
+    if (hasBoxes) {
+      const allOpened = bosses.every((bid) => {
+        let spawned = false;
+        for (const b of sceneBoxes!.values()) if (b.bossId === bid) { spawned = true; if (!b.opened) return false; }
+        return spawned;
+      });
+      const allDead = bosses.every((bid) => [...ctx.monsters.values()].some((m) => m.tId === bid && m.dead));
+      const claim = claimStateOf(p) as { claimed?: Record<string, true>; firstKillPaid?: Record<string, true>; firstKillDoneDay?: Record<string, string> };
+      claim.firstKillPaid ??= {};
+      claim.firstKillDoneDay ??= {};
+      const already = claim.firstKillPaid[bossId] === true;
+      if (!allOpened || !allDead || !bosses.includes(bossId) || already) {
+        ctx.ack(324, uuid);
+        // 拒绝也推一帧 323 让客户端红点状态与服务端一致（不发奖励帧）。
+        ctx.log(`FUBEN FIRSTCLEAR 324 reject map=${mapId} boss=${bossId} opened=${allOpened ? 1 : 0} dead=${allDead ? 1 : 0} already=${already ? 1 : 0}`);
+        return;
+      }
+      const r = fcClaimFirstClear(claimStateOf(p), String(p.id), bossId);
+      if (r.ok) {
+        p.fubenClaim = r.state;
+        const st = claimStateOf(p) as { firstKillPaid?: Record<string, true>; firstKillDoneDay?: Record<string, string> };
+        (st.firstKillPaid ??= {})[bossId] = true;
+        st.firstKillDoneDay ??= {};
+        // 323 的 firstKill=2 需在重进后仍可推出：记当日（与客户端同日口径，见 combat bossInfo323）。
+        st.firstKillDoneDay[bossId] = new Date().toISOString().slice(0, 10);
+        grantDropRows(ctx, r.rows);
+        // 通关奖励走 S2C_32 下发（官服 seq32118 同形：ItemsResp{items:[{tempId,count}]}）。
+        ctx.send(32, { items: r.rows.map((x) => ({ tempId: x.tempId, count: x.count })) }, 0, uuid);
+        ctx.send(323, { mapId, bossInfo: bosses.map((bid) => ({ bossId: bid, firstKill: 2, free: 0, freeEveryDay: 0 })) }, 0, 0);
+        pushWalletAll(ctx, p, uuid);
+        world.save();
+        ctx.ack(324, uuid);
+        ctx.log(`FUBEN FIRSTCLEAR 324 map=${mapId} boss=${bossId} ok=1 drops=${r.rows.length}`);
+        return;
+      }
+      ctx.ack(324, uuid);
+      ctx.log(`FUBEN FIRSTCLEAR 324 map=${mapId} boss=${bossId} ok=0 reason=${r.reason ?? '-'} already-claimed`);
+      return;
+    }
     const r = fcClaimFirstClear(claimStateOf(p), String(p.id), bossId);
     if (r.ok) {
       p.fubenClaim = r.state;

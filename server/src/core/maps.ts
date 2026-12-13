@@ -13,6 +13,8 @@ export interface MapDef {
   x: number;
   y: number;
   special: number;
+  /** allTime 列（副本限时，分钟，如 30）：S2C_321 leftime = allTime*60000 - 已停留（batch33）。 */
+  allTime: number;
 }
 
 let cache: Map<string, MapDef> | null = null;
@@ -38,6 +40,7 @@ export function loadMaps(): Map<string, MapDef> {
       x: Number(pts[0]) || 0,
       y: Number(pts[1]) || 0,
       special: Number(c[col('special')]) || 0,
+      allTime: Number(c[col('allTime')]) || 0,
     });
   }
   cache = map;
