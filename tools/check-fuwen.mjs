@@ -61,7 +61,8 @@ if (UNIT) {
   // FuWenData.skill = 10008 同时覆盖 zhanshi1 / zhanshi2 两组（各 4 个品质），共 8 行
   const skillRows = M.fwRowsOfSkill('10008');
   ck('fwRowsOfSkill(10008) 8 行（zhanshi1 + zhanshi2 各 4 品质）', skillRows.length === 8);
-  ck('fwRowsOfSkill 按品质升序', skillRows.map((r) => Number(r.quality)).join(',') === '1,1,2,2,3,3,4,4');
+  // BG-017(batch30d)：改为 (type,quality) 两组连续块，10008 = zhanshi1 的 1,2,3,4 + zhanshi2 的 1,2,3,4
+  ck('fwRowsOfSkill 按 (type,quality) 两组连续块', skillRows.map((r) => Number(r.quality)).join(',') === '1,2,3,4,1,2,3,4' && skillRows.map((r) => r.type).join(',') === 'zhanshi1,zhanshi1,zhanshi1,zhanshi1,zhanshi2,zhanshi2,zhanshi2,zhanshi2');
   ck('fwRowsOfSkill 空技能 = 空数组', M.fwRowsOfSkill('nope').length === 0);
 
   // 2) 存档

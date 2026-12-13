@@ -139,11 +139,13 @@ export function fwRankRow(index: string): Row | undefined {
   return fwRankRows().find((r) => r.index === index);
 }
 
-/** 一个技能（FuWenData.skill 列，如 10008）下的全部符文行，按品质升序 */
+/** 一个技能（FuWenData.skill 列，如 10008）下的全部符文行：仅按 skill 列取行（BG-017 收口），
+ *  按 (type, quality) 排序成两组连续块（每技能 2 组 type × 4 品质）。客户端 983/985 一键均只传数字 skillId，
+ *  旧 type== 兼容分支永不触发；排序变化不影响 985 一键升级（逐行独立升级）。 */
 export function fwRowsOfSkill(skillId: string): Row[] {
   return fwRows()
-    .filter((r) => (r.skill ?? '') === skillId || (r.type ?? '') === skillId)
-    .sort((a, b) => (Number(a.quality ?? 0) - Number(b.quality ?? 0)) || (a.id < b.id ? -1 : 1));
+    .filter((r) => (r.skill ?? '') === skillId)
+    .sort((a, b) => ((a.type ?? '') < (b.type ?? '') ? -1 : (a.type ?? '') > (b.type ?? '') ? 1 : 0) || (Number(a.quality ?? 0) - Number(b.quality ?? 0)) || (a.id < b.id ? -1 : 1));
 }
 
 /** FuWenConstData 取值（key/value 两列表） */
@@ -312,7 +314,7 @@ export function fwInfoPayload(p: PlayerRecord, cnt: FwCount) {
   };
 }
 
-/** 983 FuWenInfoList（str 可以是 FuWenData.skill 数字技能 id，也可以是 type 键） */
+/** 983 FuWenInfoList（str 是 FuWenData.skill 数字技能 id；BG-017 起仅按 skill 列取行） */
 export function fwListPayload(p: PlayerRecord, skillId: string, cnt: FwCount) {
   return { list: fwRowsOfSkill(skillId).map((r) => fwInfoOf(p, r, cnt)) };
 }

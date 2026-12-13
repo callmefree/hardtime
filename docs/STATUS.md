@@ -934,3 +934,9 @@ v01 `56caaa5`（12:50 部署）实玩反馈四条全部定位到服务端「回�
 ## batch30c：召唤物换图保留 + 进图重推 46（修复 batch30b 根因，2026-12-13）
 
 根因（batch30b）：`enterMapAt` 任意换图 `clearSummons` 删光台账且无重推，客户端 `removeAllThing` 后实体永不恢复（奈何桥宝宝 01:19:36 进无光矿坑被清实证）。修复：换图保留召唤物状态（hp/模板/到期），`joinScene` 切场景传 `leaveScene(ctx,true)` 只拆引用；`spawnForMap` 1600ms 点（21F 小伙伴同槽位、加载幕后）调 `repushSummonsForMap(ctx, changedMap)`——位置重置玩家身边（px+1,py 同 `spawnSummon` 式）后重推 46 恢复实体；同图转场（prevMap==mapId）短路不推、行为不变；限时型保留 `expiresAt`、到期/血量≤0 跳过重推由 `summonTick` expire 路径（46 death+21）收尾；断线离场（ws close 默认 `leaveScene`）与玩家死亡清场不变。召唤物换图重推 → **FIXED_VERIFIED**（`docs/21G-summon.md`、`docs/parity-matrix/INDEX.md` 天赋与战斗效果行同步）。wire 探针五项全过（常驻进副本/回主城、限时野外换图+到期、同图不变）；新单测 `test/behavior/batch30c-summon-mapkeep.test.mjs` 6 项；门禁：gate:static/exit 0、coverage GREEN、npm test 2364/2364、并行 188/189 与串行 188/189（coop_fuben 各掉不同子项、隔离复跑 13/13 绿定性偶发）、regress 24/16（hate 时序波动 HEAD 同红，余为 25/15 基线子集）、官服回放 4/4。报告 `/workspace/.tmp/batch30c/report.md`。
+
+---
+
+## batch30d：技能符文排序收口（BG-017 服务端侧）+ 客户端布局补丁可行性（2026-12-13）
+
+服务端：`fwRowsOfSkill` 过滤收口为仅 `r.skill===skillId`（删 `type==` 分支）、排序由 `(quality,id)` 改 `(type,quality)`，每技能 8 条变两组连续块（如 `100013` 影怒/咒锁各四品质分块）；`fwUpgrade(all)` 共用同函数，客户端 983/985 一键均只传数字 skillId 已核，985 一键/单件护栏绿（新单测 `test/behavior/batch30d-fuwen-sort.test.mjs` 8 项：修前 5 红 3 绿→修后 8/8）；`tools/check-fuwen.mjs` 旧品质交错序断言同步新口径（`1,2,3,4,1,2,3,4`）。客户端补丁（只读调查，未改客户端）：预制体 `6732e97f-…json` 两份离线副本同 md5 `4820c744…`、`/workspace/.tmp/cdnroot` 无此文件（数据表 CDN，与预制体热更无关）；现行下发是 adb 覆盖 `update_res` 文件+manifest 条目、不抬版本号（1.0.486），最小改法为 GRID 两行（仅预制体 JSON Layout 字段+manifest 1 条目），横向 ScrollView/List 改动面大得多；风险为版本三处不一致触发全量重下、回滚靠 backup+restore。BG-017 排序收口 → FIXED_VERIFIED，横排溢出布局待客户端 GRID 预制体补丁施工定案。门禁（最终代码）：gate:static EXIT=0、coverage GREEN、npm test 2372/2372、并行 188/189（coop_fuben 隔离复跑 13/13 定性偶发）、regress 25/15 基线子集、串行 189/189、official replay 1902 首跑小样本 20.4% 超 0.4pp、隔离复跑 2.7% GREEN（3/4 首轮+复跑定性）。报告 `/workspace/.tmp/batch30d/report.md`。
