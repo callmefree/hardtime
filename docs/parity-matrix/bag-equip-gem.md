@@ -7,7 +7,7 @@
 ## 1. 审计范围与结论摘要
 
 - **范围**：134 个协议号（见附表 C 全清单）+ 通用背包/穿戴/强化/宝石镶嵌路径 + 相关配置表（EquipData/EquipsData、BaoShi* 14 表、GongMing/Suit、FuWen*、HechengData 等，以表实际存在为准）。服务端映射：`modules/bag_equip/*`、`modules/blacksmith/*`、`core/bagslot,itemframe,grant,items,equiprandom,progress`、`shared/equip/*`、`modules/shop/magicbox.ts`。已结算模块（发奖 RW、talents TC）的已修项仅复核不重报：20R 强化 53/54 消耗口径与库存回推、63 花费/上限/材料、553 两笔先校验再扣、23i 宝石默认属性（`BaoShiShouXingData` 定名 + `BaoShiData.mainAttrPars/specialAttrPars2`）均复核为现行已修。
-- **缺陷统计**：BG-001/BG-002 已于 batch27b、BG-003/BG-004 已于 batch27c、BG-005/BG-006 已于 batch27d 修复 FIXED_VERIFIED；BG-009/010/011 已于 batch27e 修复 FIXED_VERIFIED、BG-008 FROZEN（无客户端入口）、BG-012 FIXED_VERIFIED（str 仅诊断透传登记）；BG-015/BG-016 已于 batch29d 修复 FIXED_VERIFIED（BG-016 保底真逻辑拆出另立项）；余 BG-007 OPEN（已登记确认现状、定性待 BG-014 抓包），另 DEFERRED_CAPTURE 2 条（BG-013/014）、FROZEN 4 号（1291/1292/1303/1304，见 §4）、WONTFIX 2 类（装备随机词条数值与掉率，见 §4）。
+- **缺陷统计**：BG-001/BG-002 已于 batch27b、BG-003/BG-004 已于 batch27c、BG-005/BG-006 已于 batch27d 修复 FIXED_VERIFIED；BG-009/010/011 已于 batch27e 修复 FIXED_VERIFIED、BG-008 FROZEN（无客户端入口）、BG-012 FIXED_VERIFIED（str 仅诊断透传登记）；BG-015/BG-016 已于 batch29d 修复 FIXED_VERIFIED（BG-016 保底真逻辑拆出另立项）；BG-017 已于 batch30a 只读诊断登记 OPEN（待官服 983 定案）；余 BG-007 OPEN（已登记确认现状、定性待 BG-014 抓包），另 DEFERRED_CAPTURE 2 条（BG-013/014）、FROZEN 4 号（1291/1292/1303/1304，见 §4）、WONTFIX 2 类（装备随机词条数值与掉率，见 §4）。
 - **最高风险**：BG-001（C2S_6 count 非数字 → NaN 落盘污染存档）为本模块唯一 P0：客户端正常路径 count 恒为数字，触发面是畸形/改包请求，但一旦落盘 `count=null` 后续所有背包逻辑读到 null 计数，属于存档完整性缺陷。
 - **表驱动最大缺口**：BG-003/004/005 —— `EquipsSuitData`（331 行装备套装）、`EquipsGongMingData`（装备共鸣）、`BaoShiBWCiTiaoData`（部位洗练词缀效果）三表服务端零消费，客户端描述/展示均写明属性收益，玩家穿齐套装/攒满共鸣得不到任何加成。
 
@@ -88,3 +88,11 @@
 
 > 与 BG-007/BG-013/BG-014 无重叠（013=公会矿场进入、014=1965 预览扣费官服口径，见 §2）；BG-015/016 编号顺延登记。完整证据、复现明细与分步修复建议见 `/workspace/.tmp/batch29c/report.md`。本增补为只读登记，未改协议处理、未跑门禁（属修复批职责）。
 
+
+## 10. Batch30a 只读诊断增补（2026-12-13，技能符文行溢出）
+
+| Defect ID | 协议号 / 表字段 | 缺陷类型 | 优先级 | 客户端证据 | 服务端现状 | 存档影响 | 状态 |
+|---|---|---|---|---|---|---|---|
+| BG-017 | `983` FuWenInfoList 下发条数与 `SkillInfoDlgUI.fuwenContent` 横排布局 | 表行多于单行槽位（8 格横排溢出弹窗） | P1 | `SkillInfoDlgUI.ts:showSkillFuwen` 发 `983{str:数字skillId}`、`onGetFuWenInfo` 按 `e.list` 长度逐格克隆渲染不分桶不去重；预制体 `6732e97f-…json` 中 `fuwenContent` 为 `cc.Layout` 横向单行（`_layoutType=1`、`_spacingX=22`、容器自适应无滚动），8 格总宽约 954px 超 447px 可用区 | `fuwen.ts:143 fwRowsOfSkill` 用 `skill==||type==` 过滤（全表两域交集为空、逐行 OR 不重复，全 150 技能模拟重复倍数恒 1.0×）；`100013` 实下发 8 条与 `FuWenData` 表行一一对应（影怒/咒锁各四品质），按 `(quality,id)` 交错排序；隔离 wire 探针复核（`100013→8条`、`type` 键→4条、未知键→空）。溢出观察与下发条数一致，非服务端重复下发 | 否（纯诊断，未改下发） | OPEN（待官服 983 抓包定案：8 条单行/折叠 4 条/双行网格三分支，施工单见报告 §七） |
+
+> 批次报告：`/workspace/.tmp/batch30a/report.md`（含预制体类表解码、整类扫量化、线上存档只读核）。本增补仅登记，未改协议处理、未跑门禁（属修复批职责）。

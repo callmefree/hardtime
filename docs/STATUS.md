@@ -922,3 +922,9 @@ v01 `56caaa5`（12:50 部署）实玩反馈四条全部定位到服务端「回�
 **实测**（隔离服，10 职业并发，客户端闸门逐字取自 `SkillManager.ts`，真机形状 B = targetId=怪物 + targetList=[自己]）：修前 **330 次 C2S_111 / 0 条 S2C_112 add 帧**；修后 **184 次 / 24 条**，120s buff 从 7~24 次降到 1 次，30s buff 中位间隔 30.11~30.12s；另用 200s 窗口实测三条 120s buff 重放间隔 **120.13s**。未解析的 9 条是表里没有对应自身 buff 行的 DoT（血痕/暗语·痛/噬魂夺命/暗影噬魂/自然震击/月焰/灾焰）与两条表歧义（真语·韧 10s、涂毒 2s），发帧反而是错的。
 
 **门禁**：新单测 `test/unit/b21e-skillbuff-selfbuff.test.mjs` 8 项，退回 HEAD 后 4 红 / 恢复后 8 绿；`npm test` **2121/2121**；`gate:static` **EXIT=0**（hardtime + 干净 worktree 各一次）；`npm run loops` **13/14**，唯一红 `L10 装备：强化→穿戴` 为**既有基线红**（21A `931eb97` 把穿装备落点改成当前装备页 `p.equipUse`，loops 仍断言 `bag=2`，本笔只改 buff 解析与发帧条件）；189 验收 **187/189**（2 红均为 21A 装备页落点既有基线红：`equip_slot_e2e` / `s3_items_e2e` 期望 `bag=2`、实际 `bag=3`）；官服回放 **4/4 `OFFICIAL_REPLAY_ALL_GREEN`**（`REPLAY_PORT=9530`）。报告 `/workspace/.tmp/21e/report.md`。
+
+---
+
+## batch30a：技能符文行溢出 —— 只读诊断（2026-12-13）
+
+真机截图：奈何桥暗影之怒详情、符文行左右溢出弹窗被裁。隔离 wire 探针 + 全表模拟 + 客户端预制体解码结论：**表行多于槽位 + 横向 Layout 无滚动**，非服务端重复下发——`100013` 表行 8 条与 983 实下发 8 条逐条对应（id 无重复），`fwRowsOfSkill` 的 `skill==||type==` 双口径在全表 150 技能上重复倍数恒 1.0×（两域交集为空、逐行 OR）。客户端 `fuwenContent` 为横向单行 `cc.Layout`（间距 22、8 格约 954px vs 可用区 447px），`onGetFuWenInfo` 按下发条数逐格渲染不分桶不去重；线上只读核奈何桥 `fuwen.runes={}` 与截图全 `lv0` 一致。本批零代码改动，台账登记 BG-017（OPEN，修复前须先取官服 983 抓包定案三分支，施工单见报告）。报告 `/workspace/.tmp/batch30a/report.md`。
