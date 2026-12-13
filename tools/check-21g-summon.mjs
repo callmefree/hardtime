@@ -54,7 +54,10 @@ need(/px: Math\.round\(\(gx \+ 0\.5\) \* 60\)/.test(readFileSync(path.join(ROOT,
 need(/skillId: s\.spec\.attackSkill/.test(index), 'index 缺召唤物 S2C_111 出手');
 need(/ctx\.send\(21, wvIdsMsg\(list\.map/.test(index), 'index 缺 S2C_21 清场');
 need(/onSummonCast: summonOnCast/.test(index), 'deps 未注入 onSummonCast');
-need(/prevMap !== mapId\) clearSummons\(ctx/.test(index), '换图未清召唤物');
+need(!/clearSummons\(ctx, 'map ' \+ prevMap/.test(index), '30C: 换图不得再删召唤物台账（须保留待进图重推 46）');
+need(/function repushSummonsForMap\(ctx/.test(index), '30C: 缺进图重推召唤物函数');
+need((index.match(/repushSummonsForMap\(ctx, changedMap\)/g)||[]).length===2, '30C: spawnForMap 两路须调 repush(带 changedMap)');
+need(/leaveScene\(ctx, true\)/.test(index), '30C: joinScene 切场景须保留召唤物（keepSummons）');
 need(/clearSummons\(ctx, 'leave scene'\)/.test(index), '离场未清召唤物');
 
 const cs = readFileSync(path.join(ROOT, 'server', 'src', 'modules', 'combat_scene', 'index.ts'), 'utf8');

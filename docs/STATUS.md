@@ -928,3 +928,9 @@ v01 `56caaa5`（12:50 部署）实玩反馈四条全部定位到服务端「回�
 ## batch30a：技能符文行溢出 —— 只读诊断（2026-12-13）
 
 真机截图：奈何桥暗影之怒详情、符文行左右溢出弹窗被裁。隔离 wire 探针 + 全表模拟 + 客户端预制体解码结论：**表行多于槽位 + 横向 Layout 无滚动**，非服务端重复下发——`100013` 表行 8 条与 983 实下发 8 条逐条对应（id 无重复），`fwRowsOfSkill` 的 `skill==||type==` 双口径在全表 150 技能上重复倍数恒 1.0×（两域交集为空、逐行 OR）。客户端 `fuwenContent` 为横向单行 `cc.Layout`（间距 22、8 格约 954px vs 可用区 447px），`onGetFuWenInfo` 按下发条数逐格渲染不分桶不去重；线上只读核奈何桥 `fuwen.runes={}` 与截图全 `lv0` 一致。本批零代码改动，台账登记 BG-017（OPEN，修复前须先取官服 983 抓包定案三分支，施工单见报告）。报告 `/workspace/.tmp/batch30a/report.md`。
+
+---
+
+## batch30c：召唤物换图保留 + 进图重推 46（修复 batch30b 根因，2026-12-13）
+
+根因（batch30b）：`enterMapAt` 任意换图 `clearSummons` 删光台账且无重推，客户端 `removeAllThing` 后实体永不恢复（奈何桥宝宝 01:19:36 进无光矿坑被清实证）。修复：换图保留召唤物状态（hp/模板/到期），`joinScene` 切场景传 `leaveScene(ctx,true)` 只拆引用；`spawnForMap` 1600ms 点（21F 小伙伴同槽位、加载幕后）调 `repushSummonsForMap(ctx, changedMap)`——位置重置玩家身边（px+1,py 同 `spawnSummon` 式）后重推 46 恢复实体；同图转场（prevMap==mapId）短路不推、行为不变；限时型保留 `expiresAt`、到期/血量≤0 跳过重推由 `summonTick` expire 路径（46 death+21）收尾；断线离场（ws close 默认 `leaveScene`）与玩家死亡清场不变。召唤物换图重推 → **FIXED_VERIFIED**（`docs/21G-summon.md`、`docs/parity-matrix/INDEX.md` 天赋与战斗效果行同步）。wire 探针五项全过（常驻进副本/回主城、限时野外换图+到期、同图不变）；新单测 `test/behavior/batch30c-summon-mapkeep.test.mjs` 6 项；门禁：gate:static/exit 0、coverage GREEN、npm test 2364/2364、并行 188/189 与串行 188/189（coop_fuben 各掉不同子项、隔离复跑 13/13 绿定性偶发）、regress 24/16（hate 时序波动 HEAD 同红，余为 25/15 基线子集）、官服回放 4/4。报告 `/workspace/.tmp/batch30c/report.md`。

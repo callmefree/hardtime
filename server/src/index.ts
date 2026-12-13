@@ -2804,7 +2804,8 @@ function joinScene(ctx: Ctx): SceneInstance | null {
     ctx.drops = ctx.scene.drops;
     return ctx.scene;
   }
-  leaveScene(ctx);
+  // 30C：切场景 ≠ 离场——召唤物台账保留（由新图 1600ms 点重推 46）；真断线走 ws close 的 leaveScene(ctx) 全清。
+  leaveScene(ctx, true);
   const sc = sceneEnsure(key, String(p.mapId ?? 'm1001'), tier);
   sc.peers.add(ctx);
   ctx.scene = sc;
@@ -2818,11 +2819,12 @@ function joinScene(ctx: Ctx): SceneInstance | null {
  * 离开场景（引用计数 -1）。拍板 1：`peers.size === 0` 时**立即**停 AI 定时器并销毁实例，
  * 保证单连接官服回放/断线重连（relogin 样本）与重构前逐帧同构，也不留僵尸内存。
  */
-function leaveScene(ctx: Ctx): void {
+function leaveScene(ctx: Ctx, keepSummons = false): void {
   const sc = ctx.scene;
   if (!sc) return;
   // 21G：断线/离场先收回召唤物（帧发不出去也无妨，状态必须清，避免 WeakMap 里留悬空 id）。
-  clearSummons(ctx, 'leave scene');
+  // 30C：joinScene 切场景传 keepSummons=true 只拆场景引用、保留台账待新图重推；ws close 默认 false 全清。
+  if (!keepSummons) clearSummons(ctx, 'leave scene');
   sc.peers.delete(ctx);
   // r381 Batch 19Y：玩家离场（换图/断线/副本结束）必须注销他自己在这张图上的地面周期伤害
   //   （圣焰等）。定时器挂模块级注册表而不是 scene.timers（19J 教训），所以清理责任在这里。
@@ -3025,6 +3027,29 @@ function pushSummonRow(ctx: Ctx, s: SummonState, death = 0): void {
   catch (e) { ctx.log('SUMMON 46 ERROR ' + (e as Error).message); }
 }
 
+/**
+ * 30C：进图后重推存活召唤物（由 spawnForMap 1600ms 点调用，与 21F 小伙伴同槽位）。
+ * 换图时 enterMapAt 不再删台账，只在此把位置重置到玩家落点（px+1,py，与 spawnSummon 同式）
+ * 后重推 46 恢复客户端实体。限时型保留 expiresAt：已到期/血量≤0 者不重推（由 summonTick
+ * 的 expire 路径发 46 death+21 正常收尾）；玩家已死/离场同样不推（状态已由那两条清场路径删除）。
+ */
+function repushSummonsForMap(ctx: Ctx, changedMap = true): void {
+  // 30C：同图转场（prevMap==mapId）客户端实体未被清，行为与修复前一致——不重推、不动位置。
+  if (!changedMap) return;
+  const list = summonStates.get(ctx);
+  const p = ctx.player;
+  if (!list?.length || !p || ctx.dead) return;
+  const now = Date.now();
+  for (const s of list) {
+    if (s.hp <= 0 || (s.expiresAt > 0 && now >= s.expiresAt)) continue;
+    s.x = Math.max(0, Math.round(ctx.px) + 1);
+    s.y = Math.max(0, Math.round(ctx.py));
+    s.nextAttackAt = 0;
+    pushSummonRow(ctx, s);
+    ctx.log('SUMMON REPUSH ' + s.id + ' map=' + String(p.mapId ?? '') + ' at ' + s.x + ',' + s.y);
+  }
+}
+
 /** 清场：先发 21（客户端 removeThings 删除实体），再清本地状态（幂等）。 */
 function clearSummons(ctx: Ctx, reason: string): void {
   const list = summonStates.get(ctx);
@@ -3170,8 +3195,9 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
   const prevRoom = String(ctx.roomId ?? '');
   // 21F：离开援助单位所在图（f1012）时先清场，避免残影留在客户端场景里。
   if (prevMap && prevMap !== mapId) clearFubenCompanions(ctx, prevMap + '->' + mapId);
-  // 21G：换图不保留召唤物（客户端换图会 removeAllThing，服务端台账必须一起清）。
-  if (prevMap && prevMap !== mapId) clearSummons(ctx, 'map ' + prevMap + '->' + mapId);
+  // 30C：换图保留召唤物台账（hp/模板/到期不变）。客户端换图 removeAllThing 只清实体视图，
+  //   服务端状态须留存并在 1600ms spawnForMap 点重推 46（与 21F 小伙伴同槽位，避开当帧删除窗口）。
+  //   断线离场（leaveScene）/玩家死亡（summonTick）仍清场，不在此豁免。
   // 第 197 轮：进 FubenConfig 登记图（含团本 T_ 图）复位本轮伤害统计（S2C_340）。
   if (fubenRowOf(mapId)) fsReset(p, mapId);
   // 第 207 轮：公会龙 / 终极 Boss 图同样要记住回城图（它们不是 isCopyMap）
@@ -3267,7 +3293,7 @@ function enterMapAt(ctx: Ctx, mapId: string, x: number, y: number, uuid = 0): vo
   if (prevMap && prevMap !== mapId) broadcastCopyViewAt(prevMap, prevRoom, String(p.id), String(p.guild?.id ?? ''));
   ctx.bcastUntil = Date.now() + 40000;
   ctx.bcastAt = 0;
-  const spawnT = setTimeout(() => spawnForMap(ctx), 1600);
+  const spawnT = setTimeout(() => spawnForMap(ctx, prevMap !== mapId), 1600);
   if (ctx.scene) sceneAddTimer(ctx.scene, spawnT);
 }
 
@@ -3323,7 +3349,7 @@ function onClientSceneReady(ctx: Ctx): void {
   if (ctx.scene?.spawned) resyncSceneTo(ctx);
 }
 
-function spawnForMap(ctx: Ctx) {
+function spawnForMap(ctx: Ctx, changedMap = true) {
   const p = ctx.player;
   if (!p) return;
   // r320：刷怪是**场景级**动作。场景里已经刷过就不再重复刷（后进玩家只补快照）——
@@ -3335,6 +3361,9 @@ function spawnForMap(ctx: Ctx) {
     resyncSceneTo(ctx);
     // 21F：场景已刷过时登录/重进仍要补刷援助小伙伴（spawnFubenCompanions 幂等）。
     spawnFubenCompanions(ctx);
+    // 30C：同图重进/已刷场景同样不清召唤物实体（changeMap 同图只清 NPC、召唤物实体仍在）；
+    //   但换图进入已刷场景时实体已被 removeAllThing 清掉，须在此重推（与下方正常路径同一 1600ms 点）。
+    repushSummonsForMap(ctx, changedMap);
     return;
   }
   ctx.monsters.clear();
@@ -3625,6 +3654,9 @@ function spawnForMap(ctx: Ctx) {
   // 21F：刷怪（进图 1600ms、加载幕之后）再刷援助小伙伴——201 当帧发 16 会被 changeMap 的
   //   removeAllThing 清掉，官服录像里两名友军是随场景一起出现的，故挂在这里而不是 enterMapAt。
   spawnFubenCompanions(ctx);
+  // 30C：同理在 1600ms 点重推召唤物 46（换图保留、限时保留到期；同图重进时客户端实体未清，
+  //   重复 46 为同 id 原地更新，幂等无害）。
+  repushSummonsForMap(ctx, changedMap);
 }
 
 /** 复活：回满血蓝 + net_dead=0。客户端 ReliveBianQiangDlg 靠 S2C_22 回调关面板，

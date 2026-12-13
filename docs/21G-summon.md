@@ -34,7 +34,7 @@
 | 文件 | 内容 |
 |---|---|
 | `server/src/modules/combat_scene/summon.ts`（新） | 纯逻辑：`summonSpecOf`（5 技能）、`summonTemplateId/Of`（表行）、`spawnSummon`、`summonStep`（归队/索敌/到期）、`summonAttackDamage`、`summonDir` |
-| `server/src/index.ts` | `summonOnCast`（46 刷出 + 同类替换）、`summonTick`（13 跟随 / 19 瞬移 / 111 出手 / 46+21 死亡或到期）、`clearSummons`；WeakMap 持有状态；换图/离场/主人死亡清理 |
+| `server/src/index.ts` | `summonOnCast`（46 刷出 + 同类替换）、`summonTick`（13 跟随 / 19 瞬移 / 111 出手 / 46+21 死亡或到期）、`clearSummons`；WeakMap 持有状态；断线离场/主人死亡清理。**batch30c**：换图保留台账（hp/模板/到期），`spawnForMap` 1600ms 点经 `repushSummonsForMap(ctx, changedMap)` 重推 46（位置 px+1,py；同图转场不推；限时保留 expiresAt）；小伙伴/怪物重推未动 |
 | `server/src/modules/combat_scene/index.ts` | C2S_111 结算前 `deps.onSummonCast(ctx, castSkillId)`（**先 46 后 111**，出场动作依赖顺序） |
 | `server/src/core/deps.ts` | 新增 `onSummonCast` |
 | `test/behavior/b21g-summon.test.mjs`（新） | 5 条：技能映射 / 模板表数值 / 跟随-索敌-到期 / 46 载荷与脏 tId 护栏 / 接线自检（改前 1 红） |
