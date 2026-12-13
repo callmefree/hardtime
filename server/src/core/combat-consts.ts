@@ -51,8 +51,13 @@ const AOI_RING_MAX = 5.0;   // 刷新环外半径（保证在屏幕内可见）
 //   §2.1/§2.2）实测：玩家每 3.05s 自动普攻一次就把一只怪写进 provokedUntil，旧实现里 provoked 全豁免封顶 ⇒
 //   豁免集合稳定 3~8 只 ⇒ 真机同时出手 4.0 只、47s 挨 94 下（282 伤害）> 243 血 ⇒ lv1 被围死。
 //   现在只有「玩家当前目标」（最近一次直接攻击的那只，窗口 = PROVOKED_MS）可以突破封顶，
-//   所以野外图总出手数 ≤ AGGRO_MAX_HOSTILE + 1 = 3（官服四份抓包单秒最多 4~5 只，那是会走位/有技能的玩家）。
-const AGGRO_MAX_HOSTILE = 2;
+//   所以野外图总出手数 ≤ AGGRO_MAX_HOSTILE + 1（r367 时 cap=2 ⇒ 3）。
+// batch34（2026-12-13，batch31 报告 §4.6）：官服 f1001 副本内实测 ±0.8s 窗口同时出手上限 **5 只**
+//   （t≈1500.7s，Boss2+其周边 4 只焰火使者；野外旧样本 6 只）⇒ cap 2→4（非目标名额 4 + 玩家当前目标额外
+//   1 只 = 有效同时出手 5）。口径不变：封顶只拦「同 tick 出手名额」（hostileAllowed），不拦仇恨（hateUntil/
+//   provoked 照常写）也不拦追击移动 —— 排队怪保持原地巡逻等待（见 sceneStep 的 QUEUE 分支），与官服
+//   「仇恨/追击人数不受同时出手数限制」一致；副本/首领图（wildMap=false）恒为 false ⇒ 不封顶不变。
+const AGGRO_MAX_HOSTILE = 4;
 // r367 Batch 18L（P0）：provoked 窗口（ms）。旧值借用 HATE_MS(30s)：砍一刀免封顶 30 秒，是围殴的直接成因。
 //   **官服无直接证据**：四份抓包只有「出手帧」没有「被打→反击多久」的时间戳配对，001 录屏也看不到仇恨内部状态。
 //   取 3s 的依据是**节奏自洽**而不是官服实测：客户端自动普攻间隔 3.05s（18I §2.1 实测 161 次、中位 3.05s），
@@ -71,7 +76,12 @@ const AOI_AGGRO_R = 2.5;
 //   未仇恨怪「持续追击」样本 0；以中位位置为家，离家位移 p50 0/1.4/1.4、p90 3.6/4.2/3.6、最大 7.1 格，
 //   93%（1902）/75%（s1）/100%（c1）的怪 ≤4 格。取 6 = p90 上取整（既覆盖官服最大 7.1 的绝大多数样本，
 //   又不会让本服「一簇 5 只」被玩家一步拉出十几格）。超绳即脱战回家，回到 PATROL_RADIUS(4) 内恢复游走。
-const MONSTER_LEASH = Number(process.env.MONSTER_LEASH ?? 6);
+// batch34（2026-12-13，batch31 报告 §4.3）：原 6 格牵引绳已废除 —— 官服副本内 Boss4 从出生点追出 14.14 格后
+//   一帧 S2C_13 寻路整段走回出生点（seq31424，归巢点即出生点），没有「超 6 格强制脱战瞬回」这一档；
+//   普通怪最大位移 11.4 格同样超过 6 格。故不再有 leash 距离硬脱战 —— 脱战改由仇恨消退（hateUntil 到期，
+//   HATE_MS 口径不变）触发回巢，见 index.ts sceneStep 的 returning 分支与 scene.ts 的 leashUntil 注释。
+//   本常量仅为旧探针/部署脚本兼容保留（tools/release/deploy-fn36.sh 仍会传），sceneStep 不再读取它做脱战判定。
+const MONSTER_LEASH = Number(process.env.MONSTER_LEASH ?? 0);
 // r362 Batch 18F（P1）：追击预算（格）。18E §2.3 对官服「持续追击」的判据是「连续 ≥3 次朝玩家移动且
 //   净接近 ≥3 格」，四份抓包里这个样本 **0 只**（1902 184 只 / s1 16 只 / c1 32 只），且
 //   「玩家站桩 20s+ 的窗口里从 >4 格主动走进贴身圈的 1 只、从 >4 格走来的 0 只」。
@@ -94,9 +104,26 @@ const OFFICIAL_PACK = Number.isFinite(OFFICIAL_PACK_RAW) ? Math.max(1, Math.min(
 // 客户端量纲（client-js/MapManager.ts addMonster：setValue(net_speed, moveSpeed/100)；
 // Thing.ts doAction：时长 = 像素距离 / net_speed）⇒ 线上值 100 = 1 格/60ms 级别，
 // 之前写死 100 让怪像瞬移；服务端 AI 每 2s 走 1 格（60px）⇒ 线上值 3 才与 AI 步长同步。
+/**
+ * batch34（2026-12-13，batch31 报告 §4.3）：怪物普攻执行间隔（ms）—— 表值 attackSpeed(秒) → 官服实际心跳。
+ * 证据：官服 f1001 录像（captures/official/20261213-f1002，实际入图 f1001）同只怪连续普攻帧间隔中位
+ *   **1602ms**（各怪种 1592-1614ms，p10≈1594、p90≈1610），Boss 与小怪一致（23001001/23000002/23000004
+ *   同节拍）；与 batch29 §4.3 野外样本同结论。我方此前 `max(600, attackSpeed×1000)` 把表值 1.5 执行成
+ *   1500ms，慢约 6%。
+ * 换算口径（只映射有实测证据的样本，不外推无样本表值）：
+ *   · attackSpeed=1.5（表内 500 行，含 f1001 四 Boss 与全部小怪）⇒ **1600ms**（中位 1602 取整到 100ms 心跳）；
+ *   · 其余表值（0.5/0.6/0.75/0.8/1/1.2/1.4/2）官方无逐值实测样本 ⇒ 保持 `attackSpeed×1000` 不变
+ *     （500 行样本之外的另行外推属无锚点猜测，与官服 tick 量化「100ms 倍数向上取整」亦不矛盾，但不编）。
+ * 下限 600ms 与调用方 TIME_SCALE 缩放保持（原口径）。Boss 大招读条（castingTime/castMs）不在此列，不受影响。
+ */
+function monsterAttackCdMs(attackSpeed: number | undefined): number {
+  const as = Number(attackSpeed ?? 2) || 2;
+  if (as === 1.5) return 1600;
+  return Math.max(600, Math.round(as * 1000));
+}
 const MONSTER_SPEED_WIRE = 3;
 // r301 官服实测：官方实例图怪 moveSpeed=25（MonsterData.moveSpeed 0.25 × 100，17/22 帧全部 25/32 样本）。
 //   AOI 合成图怪走 AOI 环节流（AI 步长同步口径）保持 3；官方实例图的 17/22 帧按官服值发。
 const MONSTER_SPEED_WIRE_OFFICIAL = 25;
 
-export { TIME_SCALE, AI_TICK, AGGRO_MIN, AGGRO_MAX, AGGRO_VISION, PATROL_RADIUS, ATTACK_RANGE, HATE_MS, CRIT_RATE, CRIT_RATE_MONSTER, CRIT_MUL, MONSTER_SKILL, MONSTER_HIT, AOI_KEEP, AOI_NEAR, AOI_RING_MIN, AOI_RING_MAX, AGGRO_MAX_HOSTILE, AOI_AGGRO_R, AOI_RECYCLE, MONSTER_LEASH, MONSTER_CHASE_GAIN, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, SPAWN_CLEARANCE, OFFICIAL_PACK, PROVOKED_MS, MIN_PAIR_DIST };
+export { TIME_SCALE, AI_TICK, AGGRO_MIN, AGGRO_MAX, AGGRO_VISION, PATROL_RADIUS, ATTACK_RANGE, HATE_MS, CRIT_RATE, CRIT_RATE_MONSTER, CRIT_MUL, MONSTER_SKILL, MONSTER_HIT, AOI_KEEP, AOI_NEAR, AOI_RING_MIN, AOI_RING_MAX, AGGRO_MAX_HOSTILE, AOI_AGGRO_R, AOI_RECYCLE, MONSTER_LEASH, MONSTER_CHASE_GAIN, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, SPAWN_CLEARANCE, OFFICIAL_PACK, PROVOKED_MS, MIN_PAIR_DIST, monsterAttackCdMs };

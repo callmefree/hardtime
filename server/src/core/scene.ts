@@ -80,15 +80,17 @@ export interface MonsterState {
    */
   provokedUntil?: number;
   /**
-   * r362 Batch 18F：牵引绳脱战后的「回巢截止时间」（ms）。期间强制非仇恨（不再因距离重新索敌），
-   * 只走回家路径；回到 PATROL_RADIUS 内即清除。没有这个字段时，脱战瞬间若玩家还在 2.5 格内，
-   * 下一 tick 就会重新 hostile ⇒ 在家门口来回抽搐（实测 M300014 在群狼点反复 LEASH 两次）。
+   * batch34：仇恨消退后的「回巢截止时间」（ms）。仇恨（hateUntil/provokedUntil）双双到期且离家 >
+   * PATROL_RADIUS 时置位；期间强制非仇恨（不重新索敌），只走回家路径；回到 PATROL_RADIUS 内即清除。
+   * 回巢途中被玩家打（伤害路径重写 hateUntil）会自动退出回巢。无脱战回血（batch31 §4.5）。
+   * （r362 旧义为「牵引绳脱战冷却」，batch34 已废除 6 格硬脱战，字段名沿用兼容。）
    */
   leashUntil?: number;
+  /** batch34：回巢寻路连续失败计数；达 3 次即瞬移回出生点兜底（见 sceneStep returning 分支的 RETURN STUCK 日志）。 */
+  returnStuck?: number;
   /**
-   * r362 Batch 18F：本轮仇恨内的「累计净接近」（格）。只累计玩家在索敌圈外、且这一步确实朝玩家
-   * 靠近了的位移；累计到 MONSTER_CHASE_GAIN(3) 即脱战回家 —— 对应官服「连续 ≥3 次朝玩家移动且
-   * 净接近 ≥3 格」的判据（四份抓包里该样本 0 只）。进攻击圈即清零（缠斗不消耗预算）。
+   * r362 Batch 18F 旧「追击预算」字段（已废除，见 combat-consts 的 batch34 说明）：不再累计、不再触发脱战，
+   * 仅保留字段兼容旧探针/夹具的裸对象写法。脱战改由仇恨消退触发回巢（leashUntil）。
    */
   chaseGain?: number;
   /**

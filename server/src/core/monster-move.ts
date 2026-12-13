@@ -240,7 +240,10 @@ export function holdCell(o: {
   return pickFreeCell({ want, player, minDist, maxDist, claims, scope, owner, scan: { x: Math.round(player.x), y: Math.round(player.y) }, minSep, occupied });
 }
 
-/** 牵引绳：离家超过 leash 格即脱战回家（官服 p90 3.6~4.2 格、最大 7.1 格 ⇒ 取 6）。 */
+/**
+ * 旧「牵引绳距离」判定（batch34 已废除，不再接入 sceneStep）：batch31 §4.2 官服 Boss4 追出 14.14 格后
+ * 寻路回巢、无 6 格硬脱战。本函数保留仅为旧探针/夹具兼容（b18f），新代码不要再用它做脱战触发。
+ */
 export function beyondLeash(m: Cell, home: Cell, leash: number): boolean {
   return Math.hypot(m.x - home.x, m.y - home.y) > leash;
 }

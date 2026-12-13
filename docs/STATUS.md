@@ -942,3 +942,8 @@ v01 `56caaa5`（12:50 部署）实玩反馈四条全部定位到服务端「回�
 ## batch30d：技能符文排序收口（BG-017 服务端侧）+ 客户端布局补丁可行性（2026-12-13）
 
 服务端：`fwRowsOfSkill` 过滤收口为仅 `r.skill===skillId`（删 `type==` 分支）、排序由 `(quality,id)` 改 `(type,quality)`，每技能 8 条变两组连续块（如 `100013` 影怒/咒锁各四品质分块）；`fwUpgrade(all)` 共用同函数，客户端 983/985 一键均只传数字 skillId 已核，985 一键/单件护栏绿（新单测 `test/behavior/batch30d-fuwen-sort.test.mjs` 8 项：修前 5 红 3 绿→修后 8/8）；`tools/check-fuwen.mjs` 旧品质交错序断言同步新口径（`1,2,3,4,1,2,3,4`）。客户端补丁（只读调查，未改客户端）：预制体 `6732e97f-…json` 两份离线副本同 md5 `4820c744…`、`/workspace/.tmp/cdnroot` 无此文件（数据表 CDN，与预制体热更无关）；现行下发是 adb 覆盖 `update_res` 文件+manifest 条目、不抬版本号（1.0.486），最小改法为 GRID 两行（仅预制体 JSON Layout 字段+manifest 1 条目），横向 ScrollView/List 改动面大得多；风险为版本三处不一致触发全量重下、回滚靠 backup+restore。BG-017 排序收口 → FIXED_VERIFIED，横排溢出布局待客户端 GRID 预制体补丁施工定案。门禁（最终代码）：gate:static EXIT=0、coverage GREEN、npm test 2372/2372、并行 188/189（coop_fuben 隔离复跑 13/13 定性偶发）、regress 25/15 基线子集、串行 189/189、official replay 1902 首跑小样本 20.4% 超 0.4pp、隔离复跑 2.7% GREEN（3/4 首轮+复跑定性）。报告 `/workspace/.tmp/batch30d/report.md`。
+---
+
+## batch34：怪物行为对齐官服实测（攻击间隔/同时攻击者/脱战，2026-12-13）
+
+对齐 batch31 报告 §4（f1001 官服录像 7039 帧）：① 普攻间隔新增 `monsterAttackCdMs`——表 attackSpeed=1.5 执行 **1600ms**（官服中位 1602ms，各怪种 1592-1614），其余表值无实测样本保持 ×1000 不外推，Boss 大招读条未动；② 同时攻击者 `AGGRO_MAX_HOSTILE` 2→4（非目标 4+目标 1=有效 **5**，§4.6 实测上限 5），且封顶拆分 `chasing`（仇恨/追击）与 `canHit`（出手名额）——只拦出手不拦仇恨/追击，排队怪照常追人；③ 脱战废除 6 格牵引绳硬脱战+追击预算+追不动三判定，改「仇恨消退（HATE_MS=30s 不变）→回巢寻路回出生点」，途中不回血、被打重战，卡死连续 3 次瞬移兜底打 `RETURN STUCK TELEPORT` 日志（§4.2 Boss4 追出 14.14 格回巢、§4.5 无脱战回血）。仅动 AI 节奏/同攻/脱战，未改伤害/点位/宝箱链。门禁：gate:static EXIT=0、coverage GREEN、npm test 2390/2390、acceptance-parallel 189/189、regress 基线对照 17/40（同集，probe-hate 时序抖动复跑 2/3 PASS）。**未部署**，待 Muse 核过后决定。详见 `docs/batch34-monster-behavior.md`。

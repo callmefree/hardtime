@@ -5,10 +5,10 @@ import { type Ctx, type SpawnPoint } from './core/types.ts';
 import { resolveHandler, routerIds } from './core/router.ts';
 import { type ServerDeps } from './core/deps.ts';
 import { ATT } from './core/attrs.ts';
-import { AI_TICK, AGGRO_MAX, AGGRO_MAX_HOSTILE, AGGRO_MIN, AGGRO_VISION, AOI_AGGRO_R, AOI_KEEP, AOI_NEAR, AOI_RING_MAX, AOI_RING_MIN, ATTACK_RANGE, CRIT_MUL, CRIT_RATE, CRIT_RATE_MONSTER, HATE_MS, MONSTER_CHASE_GAIN, MONSTER_HIT, MONSTER_LEASH, MONSTER_SKILL, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, PATROL_RADIUS, OFFICIAL_PACK, SPAWN_CLEARANCE, TIME_SCALE, PROVOKED_MS, MIN_PAIR_DIST } from './core/combat-consts.ts';
+import { AI_TICK, AGGRO_MAX, AGGRO_MAX_HOSTILE, AGGRO_MIN, AGGRO_VISION, AOI_AGGRO_R, AOI_KEEP, AOI_NEAR, AOI_RING_MAX, AOI_RING_MIN, ATTACK_RANGE, CRIT_MUL, CRIT_RATE, CRIT_RATE_MONSTER, HATE_MS, MONSTER_HIT, MONSTER_SKILL, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, monsterAttackCdMs, PATROL_RADIUS, OFFICIAL_PACK, SPAWN_CLEARANCE, TIME_SCALE, PROVOKED_MS, MIN_PAIR_DIST } from './core/combat-consts.ts';
 import { expandOfficialPack } from './core/spawn-pack.ts';
 import { QUEST_VISIBLE_HALF, expandQuestClusters, parseKillDocmd, questClustersFor, type QuestTaskRow } from './core/quest-spawn.ts';
-import { CellClaims, beyondLeash, chaseCell, holdCell, patrolDelayMs, patrolStep, pickFreeCell } from './core/monster-move.ts';
+import { CellClaims, chaseCell, holdCell, patrolDelayMs, patrolStep, pickFreeCell } from './core/monster-move.ts';
 import { focusStillLive, hostileAllowed } from './core/hostile-cap.ts';
 import { OFFICIAL_AOI_RADIUS, OFFICIAL_POINTS, OFFICIAL_RESPAWN_SEC, OFFICIAL_SPAWNS } from './core/spawn-official.ts';
 import { dedupeInstanceSpawns, dedupePointSpawns, pointCountFor } from './core/monster-class.ts';
@@ -1988,40 +1988,29 @@ function sceneStep(scene: SceneInstance) {
     //（22s 内 engaged=3）。官服口径是「被玩家打到的怪照常反击」，怪物主动咬人不该豁免封顶。
     const hateActive = (m.hateUntil ?? 0) > now;
     let provoked = (m.provokedUntil ?? 0) > now;
-    // r362 Batch 18F（P1）：牵引绳。18E §2.3 官服实测：未仇恨怪「持续追击」样本 0，离家位移
-    // p90 3.6~4.2 格、最大 7.1 格。这里对**所有**已仇恨的怪做 leash 判定（含被玩家打过的 provoked）：
-    // 离家 > MONSTER_LEASH(6) 即脱战（清 hateUntil/hateTargetId）并走回家路径，回 PATROL_RADIUS 内游走。
-    // 为什么连 provoked 也拉：官服「被打了就一路追到天边」同样不存在；而 18E 的 5 只同簇在玩家
-    // 一路小跑时会被拉成一条长龙（实测跟到 3.5 格外仍不掉头），是「一窝蜂」的第二来源。
-    // 脱战后必须置 leashUntil 冷却：否则玩家就站在 2.5 格内时，下一 tick 立刻重新索敌 ⇒ 在家门口
-    // 抽搐（18F 首跑实测 M300014 在群狼点连打两次 LEASH 却一直贴着玩家）。回巢期间强制非仇恨，
-    // 只有回到 PATROL_RADIUS 内才解除（之后按普通游走，玩家再贴近仍会被咬）。
+    // batch34（2026-12-13，batch31 报告 §4.2/§4.5）：废除 r362 的 6 格牵引绳硬脱战。官服证据：
+    //   Boss4 从出生点追出 14.14 格后一帧 S2C_13 连续寻路走回出生点（seq31424，归巢点=出生点）；
+    //   普通怪最大位移 11.4 格；脱战不回血（S2C_17 curHp 全程单调不增，§4.5）。
+    // 新脱战口径（仇恨保持时长沿用 HATE_MS=30s 不变）：仇恨消退后若离家 > PATROL_RADIUS 则置回巢标记
+    //   （leashUntil，下方 returning 分支走回家路径；到点后恢复巡逻）。回巢途中**不回血**、不主动索敌；
+    //   途中被打（combat_scene 伤害路径重写 hateUntil/provokedUntil）即重新进战 —— 回巢标记在下方
+    //   受击续期处清除，不在此处误杀。无距离硬闸：怪可追出 10+ 格，但玩家脱离仇恨窗口后它必走回出生点。
+    //   （r362 的追击预算 chaseGain 与「追不动脱战」chaseStuck 一并废除：其判据建立在野外「未仇恨怪
+    //    持续追击样本 0」的旧拟合上，与 batch31 副本证据（怪持续追击可达 14 格、无硬 leash）冲突，故不再触发脱战；
+    //    chaseGain/chaseStuck 字段保留兼容探针，回巢卡死兜底另用 returnStuck 计数，见 returning 分支。）
     const home = { x: m.homeX ?? m.x, y: m.homeY ?? m.y };
     const distHome = Math.hypot(m.x - home.x, m.y - home.y);
-    // 追击预算（18E §2.3「持续追击样本 0」）：判据与官服逐字一致 —— 「连续朝玩家移动且**净接近 ≥3 格**」。
-    // 累计量 chaseGain 只加「确实朝玩家靠近了的那一步」（见下方 CHASE 分支），所以玩家反向逃跑
-    // 不会把它刷成负数、也不会白白消耗预算；一旦追够 3 格还没够到人，就脱战回家。
-    // 与牵引绳互补：牵引绳管「离家太远」，预算管「追得太执着」（玩家一路小跑时离家可能一直 ≤6 格，
-    // 18E 实测的「2 只鼠人从 (27,9) 跟到 (22,11)」正是这种：离家 5.4 格，绳没断，但已经追了 8 格）。
     const chaseLimit = wildMap ? Math.min(aggroOf(mdef), AOI_AGGRO_R) : aggroOf(mdef);
     if (dist <= ATTACK_RANGE) { m.chaseGain = 0; m.chaseStuck = 0; }
-    const budgetOut = hateActive && dist > chaseLimit && (m.chaseGain ?? 0) >= MONSTER_CHASE_GAIN;
-    // 追不动（牵引绳钉住 / 周围全被占）：连续 3 次即脱战，避免「永远 hostile、永远站着不动」。
-    const stuckOut = hateActive && dist > chaseLimit && (m.chaseStuck ?? 0) >= 3;
-    if (distHome > MONSTER_LEASH || budgetOut || stuckOut) {
-      const wasProvoked = provoked;
-      m.hateUntil = 0;
-      m.provokedUntil = 0;
-      m.hateTargetId = undefined;
-      m.chaseGain = 0;
-      m.chaseStuck = 0;
-      provoked = false;
-      // 回巢预算：回巢按游走节拍（8s/帧、每帧 1~3 格）走，6~7 格外回家要 3~4 帧 ≈ 32s；
-      // 留 60s 余量，到 PATROL_RADIUS 内立刻解除（见上面的 else if），所以这个上限只在「被卡住」时兜底。
-      m.leashUntil = Math.max(m.leashUntil ?? 0, now + Math.round(60000 / TIME_SCALE));
-      if (wasProvoked && process.env.AI_DEBUG) tc.log(`LEASH ${m.id} ${m.x},${m.y} home=${home.x},${home.y} d=${distHome.toFixed(1)}`);
+    const hateGone = !hateActive && !provoked;
+    if (hateGone && distHome > PATROL_RADIUS && (m.leashUntil ?? 0) <= now) {
+      // 回巢截止 = 一个足以走完的预算（回巢按追击节拍 2s/帧、每帧 1~3 格，14 格约 7 帧 ≈ 14s）。
+      // 留 90s 余量主要兜「寻路失败」：到点清标记走普通巡逻位移（见下方兜底），标记本身不决定回血——
+      // 怪物路径上本就无任何回血代码（batch31 §4.5：官服无脱战回血，我方同样没有）。
+      m.leashUntil = now + Math.round(90000 / TIME_SCALE);
+      if (process.env.AI_DEBUG) tc.log(`RETURN ${m.id} ${m.x},${m.y} home=${home.x},${home.y} d=${distHome.toFixed(1)} hp=${m.hp}`);
     } else if (distHome <= PATROL_RADIUS && (m.leashUntil ?? 0) > 0) {
-      m.leashUntil = 0; // 已回巢，恢复正常游走/索敌
+      m.leashUntil = 0; // 已回巢，恢复正常游走/索敌（回位点即出生点，与官服 seq31424 一致）
     }
     const returning = (m.leashUntil ?? 0) > now;
     // 索敌半径：野外图（AOI / 官方点位 / 官方实例）统一 min(aggroOf, AOI_AGGRO_R=2.5)。
@@ -2031,40 +2020,44 @@ function sceneStep(scene: SceneInstance) {
     // 副本/活动/剧情/公会龙/魔塔不受影响，仍按 MonsterData 配置射程（否则 Boss 永远不出手）。
     const aggroR = chaseLimit;
     // 回巢中的怪不索敌（否则玩家站在家门口时它会在 2.5 格边界上来回抽搐）
-    let hostile = !returning && (provoked || dist <= aggroR);
-    // 同时索敌上限：超出的怪留在原地巡逻（第 266 轮一进图被整圈怪围死的主因）。
-    // r362 18F：门控从 `aoi` 放宽到 `wildMap`（见上）。
+    // batch34：仇恨（hateUntil/provokedUntil）与「本 tick 是否允许出手」拆开 ——
+    // 官服口径（batch31 §4.6）：同时出手上限 5 只只限出手节拍，不限仇恨/追击人数。
+    // 本地形态：`chasing` = 有仇恨或在索敌圈内（决定追击移动）；`canHit` = chasing 且占到出手名额
+    // （决定本 tick 能否站定出招/放技能）。排队怪（被封顶挡下）照常追人、不出招、不续仇恨，
+    // 与官服「被围在外圈的怪仍仇恨玩家」一致。回巢中的怪不索敌（玩家站在家门口时它会在边界抽搐）。
+    const chasing = !returning && (provoked || dist <= aggroR);
+    let canHit = chasing;
     // r367 18L（P0）：**provoked 不再整体豁免封顶**。18I 诊断 §2.1/§2.2：玩家每 3.05s 自动普攻一次就把一只怪
     //   写进 provokedUntil（旧值 30s），豁免集合稳定 3~8 只 ⇒ 真机同时出手 4.0 只、47s 挨 282 伤害（243 血）
-    //   ⇒ lv1 被围死。现在只有「玩家当前目标」（最近一次直接攻击的那只 + PROVOKED_MS 窗口）可以突破封顶，
-    //   其余被波及的怪排队原地 ⇒ 野外图总出手数 ≤ AGGRO_MAX_HOSTILE + 1 = 3。
+    //   ⇒ lv1 被围死。现在只有「玩家当前目标」（最近一次直接攻击的那只 + PROVOKED_MS 窗口）可以突破封顶。
+    // batch34：cap 2→4 ⇒ 野外图同时出手 ≤ AGGRO_MAX_HOSTILE(4) + 目标 1 = 5（batch31 §4.6 副本实测上限 5、野外旧样本 6）。
     // 副本首领仍不设上限（wildMap=false），否则 S2C_1501 阵亡复活链路断。
     // 名额先给「已在本 tick 预留表里的、正在打的怪」：它续战不消耗新名额（见上方 reserved 的注释）。
     let isFocus = false;
-    if (hostile && wildMap) {
+    if (canHit && wildMap) {
       const focus = focusOf(tc);
       isFocus = !!focus && focus.live && focus.id === m.id;
       if (!reserved.has(m.id) && !hostileAllowed({ wildMap, used: nonFocusOf(tc), isFocus, cap: AGGRO_MAX_HOSTILE })) {
-        hostile = false;
-        // 排队原地：明确把 chaseStuck 归零（这不是「追不动」，不该累计脱战计数），并记一次 QUEUE 便于探针取证。
-        m.chaseStuck = 0;
+        canHit = false;
+        // 排队不脱战：仇恨照常保留（hateUntil 不清、追击照常），仅本 tick 不出招。记一次 QUEUE 便于探针取证。
         if (process.env.AI_DEBUG) tc.log(`QUEUE ${m.id} used=${nonFocusOf(tc)} focus=${isFocus ? m.id : (focus?.id ?? '-')} provoked=${provoked}`);
       }
     }
-    if (hostile) {
+    if (canHit) {
       hostiles.set(tc.connId, hostileOf(tc) + 1);
       if (!isFocus) nonFocus.set(tc.connId, nonFocusOf(tc) + 1);
     }
-    // 进战斗即续 hateUntil（与「自己出手续期」同口径，但**不**写 provokedUntil）：
-    // 这样它下一 tick 能被 reserved 认出来继续打，而不会因为「没轮到出手」被自己的封顶踢掉。
-    if (hostile && dist <= aggroR) m.hateUntil = Math.max(m.hateUntil ?? 0, now + Math.round(HATE_MS / TIME_SCALE));
+    // 续仇恨只给「能出手」的怪：排队怪的 hateUntil 不续（它靠已有的 provoked/hate 窗口继续追，窗口耗尽自然回巢），
+    // 避免排队怪因每 tick 续期永远追人、也避免它被自己的封顶踢出战斗（reserved 认的是「已仇恨且圈内」）。
+    // 与「自己出招」同口径续期，但**不**写 provokedUntil（只有玩家造成伤害才写，见 combat_scene）。
+    if (canHit && dist <= aggroR) m.hateUntil = Math.max(m.hateUntil ?? 0, now + Math.round(HATE_MS / TIME_SCALE));
     // r385 Batch 20L：副本 Boss 技能起手。技能表来自 SkillData 24001/24002 的官方逐 Boss 标注
     //   （core/monster-skill.ts 文件头有全套 file:line 依据）；未标注的 Boss（沼泽老5/血色老1/大教堂老1）
     //   保持只会普攻，属官方表缺失（待定）。
     //   释放条件按 desc1：「每隔 12 秒，对当前仇恨目标释放…」⇒ 进战斗 5s 宽限后，每 cdMs 一次，距离 SkillData.distance。
     {
-      const bsk = hostile ? bossSkillFor(mapId, m.tId) : null;
-      if (process.env.B20L_DEBUG && /Bs/.test(String(m.tId))) tc.log('BSK ' + m.id + ' tid=' + m.tId + ' map=' + mapId + ' bsk=' + (bsk ? bsk.skillId : 'null') + ' hostile=' + hostile + ' next=' + m.nextSkillAt + ' dist=' + dist.toFixed(1));
+      const bsk = canHit ? bossSkillFor(mapId, m.tId) : null;
+      if (process.env.B20L_DEBUG && /Bs/.test(String(m.tId))) tc.log('BSK ' + m.id + ' tid=' + m.tId + ' map=' + mapId + ' bsk=' + (bsk ? bsk.skillId : 'null') + ' hostile=' + canHit + ' next=' + m.nextSkillAt + ' dist=' + dist.toFixed(1));
       if (bsk) {
         if (m.nextSkillAt === undefined) {
           m.nextSkillAt = now + Math.round(5000 / TIME_SCALE);
@@ -2104,7 +2097,7 @@ function sceneStep(scene: SceneInstance) {
       }
     }
 
-    if (!hostile) {
+    if (!chasing) {
       // 未索敌：远离出生点就走回去，否则小范围巡逻（只在玩家视野内推送，避免刷屏）。
       // r362 18F（P2 脱战回位）：原实现 `if (dist > vision) continue` 会让「被牵引绳拉脱战、
       // 现在离家 6+ 格」的怪在玩家走远后**永远卡在半路**（既不在家也不游走）。改为：
@@ -2112,6 +2105,39 @@ function sceneStep(scene: SceneInstance) {
       // 只有「已在家附近」的怪才按视野静默。这也是 18E §4 P2 点名的「脱战回位」。
       const hx = m.homeX ?? m.x;
       const hy = m.homeY ?? m.y;
+      // batch34：回巢走「追击节拍」（2s/帧、moveSpeed 折算步长，独立 nextChaseAt），不走巡逻的 8s 节拍——
+      // 官服 Boss4 回巢是一帧整段路径（seq31424，15 点），与追击同节拍连续寻路，不是游走的 8s 一帧。
+      // 回巢不回血（batch31 §4.5）、不贴脸退让、不索敌；途中被打由伤害路径重写仇恨 → 下一 tick chasing=true
+      // 而 returning 仍为真时，下方先清回巢标记再走追击（受击重战）。
+      if (returning) {
+        if (m.hateUntil && m.hateUntil > now) { m.leashUntil = 0; } // 已被打 → 退出回巢，落下方追击（本 tick returning 仍为真值，仅标记清零）
+        else {
+          if (now < (m.nextChaseAt ?? 0)) continue;
+          m.nextChaseAt = now + Math.round(2000 / TIME_SCALE);
+          const stepsR = Math.min(3, Math.max(1, Math.round(((mdef?.moveSpeed ?? 0.25) * 8) || 1)));
+          const dH = Math.hypot(m.x - hx, m.y - hy) || 1;
+          const back = Math.min(stepsR, Math.ceil(dH));
+          const spotR = pickFreeCell({
+            want: { x: Math.round(m.x + ((hx - m.x) / dH) * back), y: Math.round(m.y + ((hy - m.y) / dH) * back) },
+            player: { x: tc.px, y: tc.py },
+            minDist: 0, maxDist: Infinity, claims, scope: claimScope, owner: m.id,
+            scan: { x: m.x, y: m.y },
+            minSep: MIN_PAIR_DIST, occupied: occupiedFor(m.id),
+          });
+          if (spotR && (spotR.x !== m.x || spotR.y !== m.y)) { stepMonster(tc, m, spotR.x, spotR.y); m.returnStuck = 0; }
+          else {
+            // 寻路失败兜底（墙卡/全被占）：连续 3 次原地不动 ⇒ 瞬移回出生点并清回巢标记 + 打日志计数，
+            //   避免怪卡在墙里永不归位。瞬移也走 stepMonster 发 S2C_13（客户端按路径插值，与官服回巢帧同形）。
+            m.returnStuck = (m.returnStuck ?? 0) + 1;
+            if (m.returnStuck >= 3) {
+              tc.log('RETURN STUCK TELEPORT ' + m.id + ' ' + m.x + ',' + m.y + ' -> ' + hx + ',' + hy + ' count=' + m.returnStuck + ' hp=' + m.hp);
+              stepMonster(tc, m, hx, hy);
+              m.returnStuck = 0; m.leashUntil = 0;
+            }
+          }
+          continue;
+        }
+      }
       if (dist > vision && Math.hypot(m.x - hx, m.y - hy) <= PATROL_RADIUS) continue;
       if (now < (m.nextPatrolAt ?? 0)) continue;
       // r311 官服同怪移动帧间隔实测：p25=7051 / med=8368 / p75=9406ms；点数分布 2:88 / 3:86 / 4:58 / 5:14（1~4 步）。
@@ -2120,20 +2146,6 @@ function sceneStep(scene: SceneInstance) {
       // 其实已接近官服，但步长分布 1:36%/2:35%/3:23%/4:6% 偏「大步」；改成 1:30%/2:50%/3:20% 更贴 p90=4。
       m.nextPatrolAt = now + Math.round(patrolDelayMs() / TIME_SCALE);
       const patrolSteps = patrolStep();
-      // 回巢中：直奔出生点（不理会玩家、不贴脸退让），到家即解除 leash 冷却。
-      if (returning) {
-        const dH = Math.hypot(m.x - hx, m.y - hy) || 1;
-        const back = Math.min(patrolSteps, Math.ceil(dH));
-        const spotR = pickFreeCell({
-          want: { x: Math.round(m.x + ((hx - m.x) / dH) * back), y: Math.round(m.y + ((hy - m.y) / dH) * back) },
-          player: { x: tc.px, y: tc.py },
-          minDist: 0, maxDist: Infinity, claims, scope: claimScope, owner: m.id,
-          scan: { x: m.x, y: m.y },
-          minSep: MIN_PAIR_DIST, occupied: occupiedFor(m.id),
-        });
-        if (spotR && (spotR.x !== m.x || spotR.y !== m.y)) stepMonster(tc, m, spotR.x, spotR.y);
-        continue;
-      }
       // 不主动贴脸：靠得太近就往反方向退一格，避免一堆怪叠在玩家身上挡视线。
       // r362 18F：退让落点同样要过占格检查（否则「退一格」会把 5 只退到同一格）。
       if (dist < 2.0 && dist > 0.01) {
@@ -2185,7 +2197,9 @@ function sceneStep(scene: SceneInstance) {
       continue;
     }
 
-    if (dist <= ATTACK_RANGE) {
+    // batch34：贴身出招段只给「占到名额」的怪（canHit）。排队怪（同 tick 封顶外）不在此结算，落下方追击移动继续凑近，
+    // 本 tick 不出手 —— 封顶只拦出手节拍，不拦仇恨/追击（与官服一致）。副本图 wildMap=false 时 canHit 恒 = chasing。
+    if (dist <= ATTACK_RANGE && canHit) {
       // r362 Batch 18F（P0）：贴身站定前先解决「叠格」。
       // 18E §1.2 实测：5 只收敛到 (28,10)×3 + (29,10)×2 后**进 1.6 格攻击圈就原地站桩**，再也不散开；
       // 官服出手帧同格只占 8.3%、贴身同格率 0~3.5%（§2.2）。这里在出手前加一步「让位」：
@@ -2205,7 +2219,8 @@ function sceneStep(scene: SceneInstance) {
         }
       }
       // 相邻：按 MonsterData.attackSpeed 决定出手间隔（按 TIME_SCALE 缩放）
-      const cd = Math.max(600, (mdef?.attackSpeed ?? 2) * 1000) / TIME_SCALE;
+      // batch34：走 monsterAttackCdMs —— 表 1.5 官服实测中位 1602ms（batch31 §4.3），执行口径改为 1600ms。
+      const cd = monsterAttackCdMs(mdef?.attackSpeed) / TIME_SCALE;
       if (now < (m.nextAttackAt ?? 0)) continue;
       m.nextAttackAt = now + cd;
       // 进入战斗状态：怪出手后同样续仇恨，玩家跑开一段距离不会立刻脱战
@@ -2289,20 +2304,16 @@ function sceneStep(scene: SceneInstance) {
     const stepLen = Math.min(3, Math.max(1, Math.round((mdef?.moveSpeed ?? 0.25) * 8)));
     // r362 Batch 18F（P0）：落点必须过占格检查（18E §1.2 的「收敛到同一格」就是这里没有检查）。
     // 节流/步长不动，只把 `round(怪 + 单位向量×step)` 换成 chaseCell（目标格被占 ⇒ 顺延到最近空格）。
+    // batch34：去掉牵引绳落点约束（home/maxHomeDist）—— 怪可追出 10+ 格（batch31 §4.2 Boss4 实测 14.14 格），
+    // 脱战改由仇恨消退后回巢（见上方 returning 分支），不再用距离硬闸拦落点。占格与最小中心距约束保留。
     const spot = chaseCell({
       from: { x: m.x, y: m.y }, player: { x: tc.px, y: tc.py },
       stepLen, claims, scope: claimScope, owner: m.id,
-      // 牵引绳硬约束：追击落点不许跨出绳外（否则 6 格绳实际能到 6+stepLen，与官服 max 7.1 不符）
-      home, maxHomeDist: MONSTER_LEASH,
       // r367 18L（P1）：追击落点同样保持 ≥MIN_PAIR_DIST 中心距（否则贴身圈会被一路挤成一格）
       minSep: MIN_PAIR_DIST, occupied: occupiedFor(m.id),
     });
-    // 追不动计数：本帧该动却动不了（绳外/被占/原地）⇒ 连续 3 次即脱战（见上面的 stuckOut）。
-    if (!spot || (spot.x === m.x && spot.y === m.y)) { m.chaseStuck = (m.chaseStuck ?? 0) + 1; continue; }
-    // 追击预算：只累计「这一步确实朝玩家靠近」的量（净接近 = 旧距离 − 新距离，取正）。
-    const gain = Math.hypot(m.x - tc.px, m.y - tc.py) - Math.hypot(spot.x - tc.px, spot.y - tc.py);
-    if (gain > 0) m.chaseGain = (m.chaseGain ?? 0) + gain;
-    else m.chaseStuck = (m.chaseStuck ?? 0) + 1;
+    // batch34：追击无预算/脱战计数（chaseGain/chaseStuck 已废除，字段保留兼容）；全被占/原地时直接跳过本 tick。
+    if (!spot || (spot.x === m.x && spot.y === m.y)) { continue; }
     // 追击时不受巡逻节流限制，但每只怪每 tick 最多一步
     if (process.env.AI_DEBUG) tc.log(`CHASE ${m.id} ${m.x},${m.y} -> ${spot.x},${spot.y} dist=${dist.toFixed(1)} px=${tc.px},${tc.py}`);
     stepMonster(tc, m, spot.x, spot.y);

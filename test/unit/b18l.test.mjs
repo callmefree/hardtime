@@ -4,7 +4,7 @@
 //   而 provokedUntil 一写就是 HATE_MS(30s) ⇒ 玩家每 3.05s 自动普攻一次就把一只怪写成「豁免封顶」，
 //   豁免集合稳定 3~8 只 ⇒ 真机同时出手 4.0 只、47s 挨 94 下（282 伤害）> 243 血 ⇒ lv1 被围死。
 // 本文件钉四件事：
-//   ① 封顶对 provoked 同样生效，只有「玩家当前目标」可突破 ⇒ 总出手 ≤ cap+1；
+//   ① 封顶对 provoked 同样生效，只有「玩家当前目标」可突破 ⇒ 总出手 ≤ cap+1（batch34 起 cap=4 ⇒ 5，batch31 §4.6）；
 //   ② 坏样本：把「provoked 全豁免」的旧语义写回去，同一条断言必须**红**；
 //   ③ provoked 窗口 = PROVOKED_MS(3s)（不是 HATE_MS 30s）—— 常量与接线双锚点；
 //   ④ 贴身/重生落点的最小中心距 ≥ MIN_PAIR_DIST(1.5 格)（官服 lv1 段实测 1.78 格）。
@@ -19,7 +19,8 @@ import { CellClaims, holdCell, pickFreeCell } from '../../server/src/core/monste
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => readFileSync(path.join(ROOT, p), 'utf8');
-const CAP = 2;
+// batch34 同步：cap 2→4（非目标名额 4 + 目标 1 = 有效同时出手 5，batch31 §4.6）。
+const CAP = 4;
 
 test('b18l :: 封顶对 provoked 同样生效：非目标怪严格 ≤ cap，总出手 ≤ cap+1', () => {
   // 模拟 18I 真机：5 只怪全在玩家身边、全部 provoked（都被打过）。
@@ -30,13 +31,13 @@ test('b18l :: 封顶对 provoked 同样生效：非目标怪严格 ≤ cap，总
     const isFocus = i === 0; // 只有第 1 只是玩家当前目标
     if (hostileAllowed({ wildMap: true, used, isFocus, cap: CAP })) { admitted.push(i); if (!isFocus) used += 1; }
   }
-  assert.deepEqual(admitted, [0, 1, 2], '目标 + 2 只排队怪 = 3，第 4/5 只必须被挡');
+  assert.deepEqual(admitted, [0, 1, 2, 3, 4], 'batch34：目标 + 4 只 = 5，第 6 只起必须被挡（batch31 §4.6 上限 5）');
   assert.equal(admitted.length, CAP + 1, '总出手数必须 ≤ AGGRO_MAX_HOSTILE + 1');
   assert.equal(used, CAP, '非目标怪恰好占满 cap');
 });
 
 test('b18l :: 目标换人：目标那只被放行，其余非目标仍严格 ≤ cap（换目标不会让总出手涨到 4）', () => {
-  // 真机是「每 3.05s 换一只打」⇒ 目标每 3s 就变。逐 tick 换目标，总出手必须恒 ≤ 3。
+  // 真机是「每 3.05s 换一只打」⇒ 目标每 3s 就变。逐 tick 换目标，总出手必须恒 ≤ cap+1（batch34 起 = 5）。
   for (let tick = 0; tick < 20; tick += 1) {
     const focusIdx = tick % 5;
     let used = 0;
@@ -69,10 +70,11 @@ test('b18l :: 坏样本：把「provoked 全豁免」的 18F 旧语义写回去�
     if (provoked) return true;            // ← 18F 的豁免：就是这一行把封顶旁路掉了
     return used < (isFocus ? cap + 1 : cap);
   };
+  // batch34 同步：cap 已 2→4（上限 5），用 8 只证明旧语义无封顶（恰等于 5 只会与新断言假撞值）。
   let used = 0;
-  for (let i = 0; i < 5; i += 1) if (legacyAllowed({ wildMap: true, used, isFocus: false, cap: CAP, provoked: true })) used += 1;
+  for (let i = 0; i < 8; i += 1) if (legacyAllowed({ wildMap: true, used, isFocus: false, cap: CAP, provoked: true })) used += 1;
   assert.notEqual(used, CAP + 1, '坏样本必须真的突破封顶（否则这条断言是假的）：used=' + used);
-  assert.equal(used, 5, '旧语义下 5 只 provoked 怪全部出手 = 18I 真机的 4.0 只围殴');
+  assert.equal(used, 8, '旧语义下 8 只 provoked 怪全部出手（无封顶）= 18I 真机围殴的根因');
 });
 
 test('b18l :: 目标窗口 = PROVOKED_MS(3s)：刚打过算目标，超过 3s 就不再突破封顶', () => {
@@ -84,7 +86,8 @@ test('b18l :: 目标窗口 = PROVOKED_MS(3s)：刚打过算目标，超过 3s �
   assert.equal(focusStillLive(0, now, 3000), false);
 });
 
-test('b18l :: 常量锚点：PROVOKED_MS 默认 3000（不是 HATE_MS 的 30000），MIN_PAIR_DIST 默认 1.5', () => {
+test('b18l :: 常量锚点：PROVOKED_MS 默认 3000（不是 HATE_MS 的 30000），MIN_PAIR_DIST 默认 1.5，AGGRO_MAX_HOSTILE=4（batch34）', () => {
+  assert.match(read('server/src/core/combat-consts.ts'), /const AGGRO_MAX_HOSTILE = 4;/, 'batch34：非目标名额 4 + 目标 1 = 同时出手上限 5（batch31 §4.6）');
   const src = read('server/src/core/combat-consts.ts');
   assert.match(src, /const PROVOKED_MS = Number\(process\.env\.PROVOKED_MS \?\? 3000\)/, 'provoked 窗口必须收到 3s');
   assert.match(src, /const MIN_PAIR_DIST = Number\(process\.env\.MIN_PAIR_DIST \?\? 1\.5\)/, '最小中心距 1.5 格');

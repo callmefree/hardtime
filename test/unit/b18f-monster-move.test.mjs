@@ -8,7 +8,7 @@
 //   ② 贴身站定：从同一簇出发的 5 只在 (28.5,10.5) 周围**落在 5 个不同格**、且都在攻击圈内；
 //   ③ 坏样本：关掉占格检查（每次新建空 claims）时同一条断言必须**红**；
 //   ④ 追击不叠格 + 落点朝玩家；
-//   ⑤ 牵引绳阈值与游走节奏的取值依据（官服 p90 3.6~4.2 格 / 8.4s / 2.24 格）。
+//   ⑤ 仇恨消退回巢与游走节奏（batch34 起废除牵引绳硬脱战；官服节奏 8.4s / 2.24 格不变）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -133,15 +133,17 @@ test('b18f :: pickFreeCell 优先级：期望格 > 离期望格最近 > 官服�
   assert.ok(Math.hypot(alt.x - player.x, alt.y - player.y) <= 1.6 + 1e-9);
 });
 
-test('b18f :: 牵引绳：阈值 6 格（官服 p90 3.6~4.2 / max 7.1），6 格内不脱战', () => {
+test('b18f :: 牵引绳已废除（batch34）：常量默认 0 且 sceneStep 不再按距离硬脱战', () => {
   const home = { x: 27, y: 9 };
   assert.equal(beyondLeash({ x: 33, y: 9 }, home, 6), false, '正好 6 格不脱战');
   assert.equal(beyondLeash({ x: 34, y: 9 }, home, 6), true, '7 格必须脱战');
   assert.equal(beyondLeash({ x: 27, y: 9 }, home, 6), false);
-  // 常量接线：combat-consts 的 MONSTER_LEASH 默认 6、可用 env 覆盖
+  // batch34 同步：常量保留仅为旧探针/部署 env 兼容，默认 0；脱战判定已改「仇恨消退→回巢」（见 batch34 测试）。
   const consts = read('server/src/core/combat-consts.ts');
-  assert.match(consts, /const MONSTER_LEASH = Number\(process\.env\.MONSTER_LEASH \?\? 6\);/);
-  assert.match(consts, /MONSTER_LEASH,/, '必须出现在 export 列表里');
+  assert.match(consts, /const MONSTER_LEASH = Number\(process\.env\.MONSTER_LEASH \?\? 0\);/, 'leash 默认须为 0（已废除语义）');
+  assert.match(consts, /MONSTER_LEASH,/, '仍保留 export 兼容旧探针');
+  const idx = read('server/src/index.ts');
+  assert.doesNotMatch(idx, /distHome > MONSTER_LEASH/, 'sceneStep 不得再有 6 格硬脱战');
 });
 
 test('b18f :: 游走节奏：间隔中位 ≈8s（官服 8.4s）、单步 1~3 格且众数 2（官服中位 2.24）', () => {
@@ -169,7 +171,8 @@ test('b18f :: 接线：封顶不再被 aoi 门控、索敌半径对野外图统�
   //    r367 Batch 18L：18F 的「provoked 整体豁免」已被 18I 诊断证伪（还手后 4 只同时出手 ⇒ lv1 被围死），
   //    现在的判定在 core/hostile-cap.ts 的 hostileAllowed（只有玩家当前目标可突破），本文件只钉
   //    「封顶仍由 wildMap 门控、仍然存在」这一层；细节断言见 test/unit/b18l.test.mjs。
-  assert.match(idx, /if \(hostile && wildMap\) \{/);
+  assert.match(idx, /if \(canHit && wildMap\) \{/, 'batch34：封顶只改 canHit（出手名额），不关仇恨');
+  assert.doesNotMatch(idx, /if \(hostile && wildMap\) \{/, '旧「封顶关 hostile」已废除');
   assert.match(idx, /hostileAllowed\(\{ wildMap, used: nonFocusOf\(tc\), isFocus, cap: AGGRO_MAX_HOSTILE \}\)/);
   // ②b 封顶豁免只认「被玩家打过」（provokedUntil），怪物自己出手不豁免
   assert.match(idx, /let provoked = \(m\.provokedUntil \?\? 0\) > now;/);
@@ -178,14 +181,16 @@ test('b18f :: 接线：封顶不再被 aoi 门控、索敌半径对野外图统�
   // ③ 索敌半径：野外图统一 min(aggroOf, AOI_AGGRO_R)
   assert.match(idx, /const chaseLimit = wildMap \? Math\.min\(aggroOf\(mdef\), AOI_AGGRO_R\) : aggroOf\(mdef\);/);
   assert.match(idx, /const aggroR = chaseLimit;/);
-  // ④ 牵引绳：离家 > MONSTER_LEASH 即脱战（含 provoked），并置回巢冷却
-  assert.match(idx, /if \(distHome > MONSTER_LEASH \|\| budgetOut \|\| stuckOut\) \{/);
-  assert.match(idx, /m\.leashUntil = Math\.max\(m\.leashUntil \?\? 0, now \+ Math\.round\(60000 \/ TIME_SCALE\)\);/);
+  // ④ batch34：仇恨消退回巢（无距离硬闸）—— 旧「distHome > MONSTER_LEASH || budgetOut || stuckOut」三件套必须消失
+  assert.doesNotMatch(idx, /distHome > MONSTER_LEASH/);
+  assert.doesNotMatch(idx, /budgetOut|stuckOut/);
+  assert.match(idx, /const hateGone = !hateActive && !provoked;/);
+  assert.match(idx, /if \(hateGone && distHome > PATROL_RADIUS/);
   assert.match(idx, /const returning = \(m\.leashUntil \?\? 0\) > now;/);
-  // ⑤ 追击预算：净接近 ≥ MONSTER_CHASE_GAIN 即脱战（对应官服「持续追击样本 0」）
-  assert.match(idx, /const budgetOut = hateActive && dist > chaseLimit && \(m\.chaseGain \?\? 0\) >= MONSTER_CHASE_GAIN;/);
-  // ⑦ 追不动（绳外/被占）连续 3 次也脱战，避免「永远 hostile、永远站着不动」
-  assert.match(idx, /const stuckOut = hateActive && dist > chaseLimit && \(m\.chaseStuck \?\? 0\) >= 3;/);
+  // ⑤ batch34：追击预算脱战已废除（batch31 §4.2 怪可追 14 格）；chaseGain 字段保留但不再累计触发脱战
+  assert.doesNotMatch(idx, /m\.chaseGain = \(m\.chaseGain \?\? 0\) \+ gain;/, '追击不得再累计预算');
+  // ⑦ batch34：追不动不再脱战；回巢卡死另走 returnStuck 兜底瞬移（见 RETURN STUCK TELEPORT）
+  assert.match(idx, /RETURN STUCK TELEPORT/);
   // ⑥ 追击/巡逻/站定都过占格检查
   assert.match(idx, /const spot = chaseCell\(\{/);
   assert.match(idx, /const spot = holdCell\(\{/);
@@ -193,11 +198,11 @@ test('b18f :: 接线：封顶不再被 aoi 门控、索敌半径对野外图统�
   assert.ok(!/const nx = Math\.round\(m\.x \+ \(dx \/ dist\) \* step\);/.test(idx), '旧的裸 round() 追击落点必须已删除');
 });
 
-test('b18f :: 坏样本走真常量：MONSTER_LEASH=2 时「6 格不脱战」必须变红（子进程真读 env）', async () => {
+test('b18f :: 坏样本走真常量（batch34 同步）：MONSTER_LEASH=2 时旧「6 格不脱战」断言仍须变红（beyondLeash 纯函数未改）', async () => {
   const { execFileSync } = await import('node:child_process');
   const script = [
     'import { beyondLeash } from ' + JSON.stringify(MOVE_URL) + ';',
-    'const leash = Number(process.env.MONSTER_LEASH);',
+    'const leash = Number(process.env.MONSTER_LEASH); // batch34: beyondLeash 纯函数保留兼容，sceneStep 已不接入',
     'const ok = beyondLeash({ x: 33, y: 9 }, { x: 27, y: 9 }, leash) === false;',
     'console.log((ok ? "GREEN" : "RED") + " leash=" + leash);',
     'process.exit(ok ? 0 : 1);',
@@ -213,6 +218,6 @@ test('b18f :: 坏样本走真常量：MONSTER_LEASH=2 时「6 格不脱战」必
   assert.equal(green.code, 0, green.out);
   assert.match(green.out, /^GREEN leash=6/);
   const red = run({ MONSTER_LEASH: '2' });
-  assert.equal(red.code, 1, 'MONSTER_LEASH=2 时 6 格外的怪必须判为脱战 ⇒ 这条断言必须红');
+  assert.equal(red.code, 1, 'MONSTER_LEASH=2 时「6 格不脱战」必须变红（证明旧断言非假绿；新脱战口径见 batch34 测试）');
   assert.match(red.out, /^RED leash=2/);
 });
