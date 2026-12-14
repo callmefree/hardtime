@@ -4143,7 +4143,7 @@ function answerGateNote(ctx: Ctx, msgId: number, uuid: number): boolean {
 }
 wss.on('connection', (ws, req) => {
   const ctx: Ctx = {
-    ws, connId: nextConnId++, accountId: '', player: null, bagsAnswered: new Set(),
+    ws, connId: nextConnId++, accountId: '', world, player: null, bagsAnswered: new Set(),
     peer: String(req.socket.remoteAddress ?? ''),
     // r320：monsters/drops 不再每连接一份 —— 由 scene 提供（见 joinScene）。这里占位为空表，
     // 真正生效前 joinScene 一定会先调一次（enterMapAt / enterRole 都走它）。

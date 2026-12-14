@@ -38,7 +38,7 @@ if (HAS_DATA) {
 
 /** 带本轮 anchor 的 TB 玩家夹具（tbStateOf 在 anchor 不符时会整块重置）。 */
 function tbPlayer(tuanben) {
-  return makePlayer({ tuanben: { anchor: TB.tbWindow().start, sign: [], signAward: [], tasks: {}, cost: {}, money: {}, recharge: {}, ...tuanben } });
+  return makePlayer({ lv: 60, tuanben: { anchor: TB.tbWindow().start, sign: [], signAward: [], tasks: {}, cost: {}, money: {}, recharge: {}, ...tuanben } });
 }
 
 test('23J :: 奖励 id 分流 —— 11006/11007 是背包道具，不再当货币', { skip }, () => {

@@ -1,6 +1,7 @@
 # 功能开放时间线矩阵（feature-unlock）
 
 > batch35 只读审计（2026-12-14）。不改 server/src/ 业务代码；本文件只登记证据与建议处置，不构成已修复。
+> batch37：高等级域已落地（大秘境60/竞技场40+开服3天/神器45/合成50/圣铸50/坐骑30/天赋9+页签/团本40，见各行 batch37 标记与 §8-9）。
 > batch36：已建服务端门禁基础设施（core/sysopen.ts checkSysOpen + handler→so_ 映射注册表 SYSOPEN_GATES，router 注册时包装拦截）并落地首批五域（见各行 batch36 标记与 §8）。开服时间已持久化 world.openServerTime 并经 S2C_1/S2C_2 openTime 下发真实值。
 > 客户端真源：`client-hot-486/SysOpenManager.ts:checkCfgCondition` + `server/data/config/SystemOpenData.txt`（119 行 so_*）；引导层 `GuideData.txt`（40 组）+ `GuideData2.txt`（141 步）+ `GuideManager.ts:getTriggerResult/getCheckResult/checkShowGuideById`；次级门槛 `TalentOpenData.txt`、`FubenConfig.txt:conditionMagicList`、`FuWenData.txt:playerLv`、`FamilyConstData.txt`。
 > 服务端现状：登录不下发任何 so_*/sysOpen 字段（auth/index.ts S2C_1/S2C_3 只有 lv/attrs 等），客户端靠 playerData.level/high-bit 自行计算；服务端无 checkCfgCondition 等价统一校验（详见 §3）。
@@ -79,7 +80,7 @@
 
 ### 2.2 异常行（登记，不在本批改）
 
-- `so_shengzhu`（圣铸）：openPars=50 但 desc/foretellDes2 写「60 级开启」，finishConditionPars 未核（建议补核，可能是表内自相矛盾，需抓官服预告面板确认）。
+- `so_shengzhu`（圣铸）：openPars=50 但 desc/foretellDes2 写「60 级开启」。**batch37 已核定口径**：`SysOpenManager.checkCfgCondition` 的 type1 只读 `openPars[0]`（client-hot-486/SysOpenManager.ts），故入口权威=50；`ZhanLuManager.isShengZhuOpen()`（RoleInfoView 页签第二层显隐）为 `level>=60 || level>=55 && 选中角色有60`，属 UI 显隐层非协议门禁。服务端以 so_shengzhu=50 挂 1261-1272，页签第二层以 `checkShengZhuOpen` 纯判定登记（不拦协议）。FU-007 → FIXED_VERIFIED。
 - `so_lierenbuji`（猎人补给）：openType=8，checkCfgCondition 无 case 8 → isOpen 恒 false，desc 写「5 级开启」、openPars=5;TM10050032（疑似旧任务型 openPars 残留格式）。客户端入口恒关（CheckSysOpen 不显、点击弹默认「功能尚未开启」）。服务端 handler（hunter 族）现状见 §4 逐行（无等级校验属预期内：客户端自带死门禁，服务端按任务 TM10050032 自行判断即可，见建议处置）。
 - `so_qrduihuan` 等活动行 type3 的 openPars 第二段为开服天数门槛（5;8=5 级+开服第 8 天起），与 opentime 绝对窗叠加（checkCfgCondition case3 分支内 g>0 按开服偏移校验）。
 
@@ -131,7 +132,7 @@
 | 篝火（so_bonfire）| 7 级 | SystemOpenData.txt:so_bonfire openType=1 openPars=7 cmd=show,BonFireDlg | 无服务端门禁（入口级 so so_bonfire 未在 handler 校验；登录不下发开关） | B |
 | 托管挂机（so_tuoguan）| 7 级 | SystemOpenData.txt:so_tuoguan openType=1 openPars=7 cmd=show,TuoGuanGuaJiUI | 无服务端门禁（入口级 so so_tuoguan 未在 handler 校验；登录不下发开关） | B |
 | 训练营（so_xunlianying）| 7 级 | SystemOpenData.txt:so_xunlianying openType=1 openPars=7 cmd=show,XunlianDlg | 无服务端门禁（入口级 so so_xunlianying 未在 handler 校验；登录不下发开关） | B |
-| 天赋（so_tianfu）| 9 级 | SystemOpenData.txt:so_tianfu openType=1 openPars=9 cmd=show,TianFu | 部分对齐（182技能升级skillup.ts:73校roleLv；190方案切换仅log不拦skill_talent/index.ts:728-729；客户端TalentOpenData页门槛1/16/999服务端未执行） | A/B |
+| 天赋（so_tianfu）| 9 级 | SystemOpenData.txt:so_tianfu openType=1 openPars=9 cmd=show,TianFu | 部分对齐（182技能升级skillup.ts:73校roleLv；190方案切换仅log不拦skill_talent/index.ts:728-729；客户端TalentOpenData页门槛1/16/999服务端未执行） | A（batch37 已加门禁：so_tianfu=9 挂 190/191/192 硬拒绝 + 190 页签级 TalentOpenData openLv 双拦；182 行级保留）|
 | 绑定手机（so_bangdingshouji）| 10 级 | SystemOpenData.txt:so_bangdingshouji openType=1 openPars=10 cmd=show,BangDingShouJiDlg | 无服务端门禁（入口级 so so_bangdingshouji 未在 handler 校验；登录不下发开关） | B |
 | 宝库（so_baoku）| 10 级 | SystemOpenData.txt:so_baoku openType=1 openPars=10 cmd=show,BaoKu | 无服务端门禁（入口级 so so_baoku 未在 handler 校验；登录不下发开关） | B |
 | 铁匠铺（so_blacksmith）| 10 级 | SystemOpenData.txt:so_blacksmith openType=1 openPars=10 cmd=show,BlacksmithDlg | 无服务端门禁（入口级 so so_blacksmith 未在 handler 校验；登录不下发开关） | B |
@@ -172,7 +173,7 @@
 | 烤肉营地（so_kaorou）| 25 级 | SystemOpenData.txt:so_kaorou openType=1 openPars=25 cmd=show,KaoRouMainDlg | 无服务端门禁（入口级 so so_kaorou 未在 handler 校验；登录不下发开关） | B |
 | 试炼领域（so_worldboss）| 25 级 | SystemOpenData.txt:so_worldboss openType=1 openPars=25 cmd=show,worldBossDlg | 无服务端门禁（入口级 so so_worldboss 未在 handler 校验；登录不下发开关） | B |
 | 战团传承（so_ztchuancheng）| 25 级 | SystemOpenData.txt:so_ztchuancheng openType=1 openPars=25 cmd=(空) | 无服务端门禁（入口级 so so_ztchuancheng 未在 handler 校验；登录不下发开关） | B |
-| 马厩（so_mountsystem）| 30 级 | SystemOpenData.txt:so_mountsystem openType=1 openPars=30 cmd=show,MountSystemDlg | 无门禁（mounts.ts只按拥有id） | A |
+| 马厩（so_mountsystem）| 30 级 | SystemOpenData.txt:so_mountsystem openType=1 openPars=30 cmd=show,MountSystemDlg | 无门禁（mounts.ts只按拥有id） | A（batch37 已加门禁：so_mountsystem=30，681-688 全族；681 trainingLevel 行级保留）|
 | 训练场系统（so_muzhuang）| 30 级 | SystemOpenData.txt:so_muzhuang openType=1 openPars=30 cmd=show,XunlianDlg,isOpenFb=true | 无服务端门禁（入口级 so so_muzhuang 未在 handler 校验；登录不下发开关） | B |
 | 新职业提示（so_xinzhiyetishi）| 30 级 | SystemOpenData.txt:so_xinzhiyetishi openType=1 openPars=30 cmd=(空) | 无服务端门禁（入口级 so so_xinzhiyetishi 未在 handler 校验；登录不下发开关） | B |
 | 城镇神秘商人（so_citysmShop）| 35 级 | SystemOpenData.txt:so_citysmShop openType=1 openPars=35 cmd=show,MainCityShopDlg | 无服务端门禁（入口级 so so_citysmShop 未在 handler 校验；登录不下发开关） | B |
@@ -180,20 +181,20 @@
 | 幻境（so_huanjing）| 35 级 | SystemOpenData.txt:so_huanjing openType=1 openPars=35 cmd=mapchuansong,m1009 | 无服务端门禁（入口级 so so_huanjing 未在 handler 校验；登录不下发开关） | B |
 | 远征商店（so_yuanzhengshangdian）| 35 级 | SystemOpenData.txt:so_yuanzhengshangdian openType=1 openPars=35 cmd=(空) | 无服务端门禁（入口级 so so_yuanzhengshangdian 未在 handler 校验；登录不下发开关） | B |
 | 战令（so_zhanling）| 35 级 | SystemOpenData.txt:so_zhanling openType=1 openPars=35 cmd=show,ZhanLingDlg | 无服务端门禁（入口级 so so_zhanling 未在 handler 校验；登录不下发开关） | B |
-| 竞技场（so_arena）| 40 级 + 开服第3 天 | SystemOpenData.txt:so_arena openType=2 openPars=40;3 cmd=show,ArenaDlg | 无门禁（竞技场handler无等级/开服天数校验；客户端type2=40级+开服第3天） | A |
+| 竞技场（so_arena）| 40 级 + 开服第3 天 | SystemOpenData.txt:so_arena openType=2 openPars=40;3 cmd=show,ArenaDlg | 无门禁（竞技场handler无等级/开服天数校验；客户端type2=40级+开服第3天） | A（batch37 已加门禁：so_arena type2 本服 631-644（跨服 961-975+971 冻结不挂、645 伙伴方案不挂），开服时间经 ctx.world→world.openServerTime()）|
 | 传家宝礼包（so_chuanjiabaogift）| 40 级 | SystemOpenData.txt:so_chuanjiabaogift openType=1 openPars=40 cmd=show,ChuanJiaBaoGiftDlg | 无服务端门禁（入口级 so so_chuanjiabaogift 未在 handler 校验；登录不下发开关） | B |
 | 雇佣兵协会（so_guyongbing）| 40 级 | SystemOpenData.txt:so_guyongbing openType=1 openPars=40 cmd=show,GuYongBING | 无服务端门禁（入口级 so so_guyongbing 未在 handler 校验；登录不下发开关） | B |
-| 团本（so_teamfuben）| 40 级 | SystemOpenData.txt:so_teamfuben openType=1 openPars=40 cmd=mainbottom,0,2,tuanben | 无服务端门禁（入口级 so so_teamfuben 未在 handler 校验；登录不下发开关） | B |
+| 团本（so_teamfuben）| 40 级 | SystemOpenData.txt:so_teamfuben openType=1 openPars=40 cmd=mainbottom,0,2,tuanben | 无服务端门禁（入口级 so so_teamfuben 未在 handler 校验；登录不下发开关） | A（batch37 已加门禁：so_teamfuben=40 挂 702/710 入口（710 type=1 取消放行）+1201-1216 团本活动；本图 checkLv 再拦；跨服冻结只加门禁不解冻）|
 | 英雄强化（so_yxqianghua）| 40 级 | SystemOpenData.txt:so_yxqianghua openType=1 openPars=40 cmd=(空) | 无服务端门禁（入口级 so so_yxqianghua 未在 handler 校验；登录不下发开关） | B |
 | 英雄圣痕（so_yxshenghen）| 40 级 | SystemOpenData.txt:so_yxshenghen openType=1 openPars=40 cmd=(空) | 无服务端门禁（入口级 so so_yxshenghen 未在 handler 校验；登录不下发开关） | B |
 | 英雄声望（so_yxshengwang）| 40 级 | SystemOpenData.txt:so_yxshengwang openType=1 openPars=40 cmd=(空) | 无服务端门禁（入口级 so so_yxshengwang 未在 handler 校验；登录不下发开关） | B |
 | 助手（so_zhushou）| 40 级 | SystemOpenData.txt:so_zhushou openType=1 openPars=40 cmd=show,yiJianZhuShouDlg | 无服务端门禁（入口级 so so_zhushou 未在 handler 校验；登录不下发开关） | B |
-| 神器系统（so_artifact）| 45 级 | SystemOpenData.txt:so_artifact openType=1 openPars=45 cmd=show,ShenQiDlg | 无门禁（shenqi.ts无p.lv校验，客户端1633... ShenQiManager.initData靠so_artifact自判） | A |
+| 神器系统（so_artifact）| 45 级 | SystemOpenData.txt:so_artifact openType=1 openPars=45 cmd=show,ShenQiDlg | 无门禁（shenqi.ts无p.lv校验，客户端1633... ShenQiManager.initData靠so_artifact自判） | A（batch37 已加门禁：so_artifact=45，2071-2089 全族）|
 | 灰烬战场（so_huijinzhanchang）| 45 级 | SystemOpenData.txt:so_huijinzhanchang openType=1 openPars=45 cmd=show,HuiJinZhanChangDlg | 无服务端门禁（入口级 so so_huijinzhanchang 未在 handler 校验；登录不下发开关） | B |
-| 合成系统（so_hecheng）| 50 级 | SystemOpenData.txt:so_hecheng openType=1 openPars=50 cmd=show,HeChengDlg | 无门禁（forge.ts无p.lv校验） | A |
-| 圣铸（so_shengzhu）| 50 级 | SystemOpenData.txt:so_shengzhu openType=1 openPars=50 cmd=mainbottom,1,4 | 无服务端门禁（入口级 so so_shengzhu 未在 handler 校验；登录不下发开关） | B |
-| 大秘境（so_damijing）| 60 级 | SystemOpenData.txt:so_damijing openType=1 openPars=60 cmd=mainbottom,0,0,damijing | 无门禁（damijing.ts:449仅回显p.lv进度制） | A |
-| 大秘境（so_damijingshangdian）| 60 级 | SystemOpenData.txt:so_damijingshangdian openType=1 openPars=60 cmd=(空) | 无服务端门禁（入口级 so so_damijingshangdian 未在 handler 校验；登录不下发开关） | B |
+| 合成系统（so_hecheng）| 50 级 | SystemOpenData.txt:so_hecheng openType=1 openPars=50 cmd=show,HeChengDlg | 无门禁（forge.ts无p.lv校验） | A（batch37 已加门禁：so_hecheng=50，1054）|
+| 圣铸（so_shengzhu）| 50 级 | SystemOpenData.txt:so_shengzhu openType=1 openPars=50 cmd=mainbottom,1,4 | 无服务端门禁（入口级 so so_shengzhu 未在 handler 校验；登录不下发开关） | A（batch37 已加门禁：so_shengzhu=50（openPars 权威，FU-007 已核），1261-1272；页签第二层 isShengZhuOpen 只登记纯判定）|
+| 大秘境（so_damijing）| 60 级 | SystemOpenData.txt:so_damijing openType=1 openPars=60 cmd=mainbottom,0,0,damijing | 无门禁（damijing.ts:449仅回显p.lv进度制） | A（batch37 已加门禁：so_damijing=60（59拒60放），781/803/790/792/798/801/802/804/805/795 + 302 大秘境图改判；317/793 通用房链不挂）|
+| 大秘境（so_damijingshangdian）| 60 级 | SystemOpenData.txt:so_damijingshangdian openType=1 openPars=60 cmd=(空) | 无服务端门禁（入口级 so so_damijingshangdian 未在 handler 校验；登录不下发开关） | A（batch37 已加门禁：226 大秘境子类型 MainType=2 时判 so_damijingshangdian=60，其余子类型不挂）|
 | 魔盒（so_magicbox）| 60 级 | SystemOpenData.txt:so_magicbox openType=1 openPars=60 cmd=show,MagicBoxDlg | 无服务端门禁（入口级 so so_magicbox 未在 handler 校验；登录不下发开关） | B |
 | 莫西战场（so_moxizhanchang）| 60 级 | SystemOpenData.txt:so_moxizhanchang openType=1 openPars=60 cmd=show,ArenaDlg,2 | 无服务端门禁（入口级 so so_moxizhanchang 未在 handler 校验；登录不下发开关） | B |
 | 远征外域（so_tbckaiqi）| 60 级 | SystemOpenData.txt:so_tbckaiqi openType=1 openPars=60 cmd=(空) | 无服务端门禁（入口级 so so_tbckaiqi 未在 handler 校验；登录不下发开关） | B |
@@ -272,15 +273,16 @@
 | 条目 | 内容 | 级别 | 状态 |
 |---|---|---|---|
 | FU-001 | 符文 so_fuwen=35：981/982/983/985/987/990 无服务端等级门禁（984 行级已对齐） | P1 | FIXED_VERIFIED（batch36：981/982/983/985/986/987/988/990 加 so_fuwen=35 门禁，984 行级保留） |
-| FU-002 | 副本进入未执行 FubenConfig.checkLv（per-dungeon 等级线） | P1 | FIXED_VERIFIED（batch36：so_fuben=10 + 每副本 checkLv 双拦，建房/匹配入口 302/309/310/702/710/782/797） |
+| FU-002 | 副本进入未执行 FubenConfig.checkLv（per-dungeon 等级线） | P1 | FIXED_VERIFIED（batch36：so_fuben=10 + 每副本 checkLv 双拦，建房/匹配入口 302/309/310/782/797；batch37：702/710 改挂 so_teamfuben=40 且本图 checkLv 再拦、302 大秘境图改判 so_damijing=60） |
 | FU-003 | 公会 createLv=1 与 so_family=14 错位 | P1 | FIXED_VERIFIED（batch36：客户端 so_family=14 为权威，231/232 加门禁，gsCreateGate 改读 SystemOpenData so_family） |
-| FU-004 | 天赋 190 软门禁（仅 log）+ TalentOpenData 1/16/999 未硬拦 | P2 | OPEN |
-| FU-005 | 拍卖/宝石/神器/合成/坐骑/活动等入口级 so_* 无服务端校验（§4 B 行） | P2 | IN_PROGRESS（batch36 已落拍卖/宝石；神器/合成/坐骑/活动后续批次） |
+| FU-004 | 天赋 190 软门禁（仅 log）+ TalentOpenData 1/16/999 未硬拦 | P2 | FIXED_VERIFIED（batch37：190/191/192 挂 so_tianfu=9 硬拒绝不回显成功，190 另加 TalentOpenData 页签 openLv 双拦；182 行级 roleLv 保留） |
+| FU-005 | 拍卖/宝石/神器/合成/坐骑/活动等入口级 so_* 无服务端校验（§4 B 行） | P2 | IN_PROGRESS（batch36 已落拍卖/宝石；batch37 已落神器/合成/圣铸/坐骑/大秘境/竞技场/团本/天赋；活动窗 type3 与 1~20 级 B 类入口后续批次） |
 | FU-006 | so_lierenbuji type8 死配置 + pars 旧格式补核 | P3 | OPEN |
-| FU-007 | so_shengzhu pars/desc 矛盾（50 vs 60）补核 | P3 | OPEN |
+| FU-007 | so_shengzhu pars/desc 矛盾（50 vs 60）补核 | P3 | FIXED_VERIFIED（batch37：checkCfgCondition 只读 openPars=50 定权威；desc 60 与 ZhanLuManager.isShengZhuOpen 页签层为展示口径，服务端以 50 挂 1261-1272） |
 | FU-008 | Guide 999999 死引导行（baoku/gouhuo/xunlianying/huozhan/jianyu）清理可选 | P3 | OPEN |
 
-## 9. batch36 后剩余未覆盖（供下一批）
+## 9. batch37 后剩余未覆盖（供下一批）
 
 已覆盖（batch36）：so_fuwen/so_baoshi/so_paimai/so_family/so_fuben + 开服时间持久化（S2C_1/S2C_2 openTime 真实开服时间）。
-未覆盖（按域续推）：大秘境 so_damijing/so_damijingshangdian（60）、竞技场 so_arena（type2 40+开服3天）、神器 so_artifact（45）、合成 so_hecheng（50）、圣铸 so_shengzhu（50，pars/desc 矛盾 FU-007）、坐骑 so_mountsystem（30）、天赋 so_tianfu/TalentOpenData（FU-004，190 软门禁）、团本 so_teamfuben（40）、活动窗 type3 二十行、藏品/城镇/点金/分解/七日签到/声望/首充/宝库/铁匠铺等 1~20 级 B 类入口、猎人补给 type8（FU-006）。
+已覆盖（batch37 高等级域）：so_damijing/so_damijingshangdian（60，59拒60放）、so_arena（type2 40+开服3天，本服 631-644）、so_artifact（45，2071-2089）、so_hecheng（50，1054）、so_shengzhu（50 openPars 权威，1261-1272，FU-007 已核）、so_mountsystem（30，681-688）、so_tianfu/TalentOpenData（9级+FU-004 页签硬拦，190/191/192）、so_teamfuben（40，702/710+1201-1216）。
+未覆盖（按域续推）：活动窗 type3 二十行、藏品/城镇/点金/分解/七日签到/声望/首充/宝库/铁匠铺等 1~20 级 B 类入口、猎人补给 type8（FU-006）、Guide 999999 死引导（FU-008）、竞技场跨服族 961-975+971（冻结，只加门禁不解冻时另议）、大秘境通用房链 317/793 与团本房间内链（入口已拦，房内链不挂待复核）。

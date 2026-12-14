@@ -74,7 +74,33 @@ export function checkSysOpen(p: any, soId: string, openServerTime?: number, now 
   }
 }
 
-// ---- handler -> so_ 映射注册表（batch36 首批域；后续按域续补） ----
+/** batch37：圣铸页签第二层（client-hot-486/ZhanLuManager.ts:isShengZhuOpen）。 */
+export function checkShengZhuOpen(p: { lv?: unknown }, peers: Array<{ lv?: unknown }> = []): boolean {
+  const lv = Number(p?.lv) || 0;
+  if (lv >= 60) return true;
+  return lv >= 55 && (peers ?? []).some((x) => Number(x?.lv) >= 60);
+}
+
+/** batch37：TalentOpenData 某职业某方案(ascription)开启等级（缺行/缺档回 0）。 */
+export function talentOpenLvOf(vocation: number, ascription: number): number {
+  const row = configRows('TalentOpenData').find((r) => Number(r.vocation) === Number(vocation));
+  if (!row) return 0;
+  const sorts = String(row.sort ?? '').split(';').map((s) => Number(s) || 0);
+  const opens = String(row.openLv ?? '').split(';').map((s) => Number(s) || 0);
+  const i = sorts.indexOf(Number(ascription));
+  return i >= 0 ? (Number(opens[i]) || 0) : 0;
+}
+
+/** batch37：大秘境图判定（FubenConfig.isShow=4，与客户端 fubenCfg3 同口径）。 */
+export function isDamijingMap(mapId: string): boolean {
+  const row = configRows('FubenConfig').find((r) => String(r.id) === String(mapId));
+  return String(row?.isShow ?? '').trim() === '4';
+}
+
+/** batch37：大秘境商店子类型（MainType=2，MiJingShopView）。 */
+export function isDamijingShopType(mainType: unknown): boolean { return Number(mainType) === 2; }
+
+// ---- handler -> so_ 映射注册表（batch36 首批域；batch37 高等级域续补） ----
 export const SYSOPEN_GATES: Record<number, string> = {
   // 符文 so_fuwen=35（981/982/983/985/986/987/988/990；984 已有行级 playerLv 校验保留）
   981: 'so_fuwen', 982: 'so_fuwen', 983: 'so_fuwen', 985: 'so_fuwen', 986: 'so_fuwen', 987: 'so_fuwen', 988: 'so_fuwen', 990: 'so_fuwen',
@@ -85,8 +111,25 @@ export const SYSOPEN_GATES: Record<number, string> = {
   161: 'so_paimai', 162: 'so_paimai', 163: 'so_paimai', 164: 'so_paimai', 166: 'so_paimai', 169: 'so_paimai', 170: 'so_paimai', 171: 'so_paimai',
   // 公会 so_family=14（建会修正 createLv=1 错位；申请一并以 14 为准）
   231: 'so_family', 232: 'so_family',
-  // 副本进入 so_fuben=10（集合石入口级；每副本 checkLv 在建房/匹配入口另校）
-  302: 'so_fuben', 309: 'so_fuben', 310: 'so_fuben', 702: 'so_fuben', 710: 'so_fuben', 782: 'so_fuben', 797: 'so_fuben',
+  // 副本进入 so_fuben=10（集合石入口级；每副本 checkLv 在建房/匹配入口另校；702/710 改挂团本域见下，普通副本走 302/309/310/782/797）
+  302: 'so_fuben', 309: 'so_fuben', 310: 'so_fuben', 782: 'so_fuben', 797: 'so_fuben',
+  // batch37：大秘境 so_damijing=60（781/803 信息 + 790/792/798 房态Boss + 801/802 成就 + 804/805 排行 + 795 倒计时；317/793 为通用房链不挂，226 商店子类型在 router 内分流）
+  781: 'so_damijing', 803: 'so_damijing', 790: 'so_damijing', 792: 'so_damijing', 798: 'so_damijing', 801: 'so_damijing', 802: 'so_damijing', 804: 'so_damijing', 805: 'so_damijing', 795: 'so_damijing',
+  // batch37：竞技场 so_arena(type2，40级+开服3天) 本服族（跨服 961-975+971 冻结不挂；645 伙伴方案走通关后不挂）
+  631: 'so_arena', 632: 'so_arena', 633: 'so_arena', 634: 'so_arena', 635: 'so_arena', 636: 'so_arena', 637: 'so_arena', 638: 'so_arena', 639: 'so_arena', 640: 'so_arena', 641: 'so_arena', 642: 'so_arena', 643: 'so_arena', 644: 'so_arena',
+  // batch37：神器 so_artifact=45（2071-2089 全族）
+  2071: 'so_artifact', 2072: 'so_artifact', 2073: 'so_artifact', 2074: 'so_artifact', 2075: 'so_artifact', 2077: 'so_artifact', 2078: 'so_artifact', 2079: 'so_artifact', 2080: 'so_artifact', 2081: 'so_artifact', 2085: 'so_artifact', 2086: 'so_artifact', 2087: 'so_artifact', 2088: 'so_artifact', 2089: 'so_artifact',
+  // batch37：合成 so_hecheng=50
+  1054: 'so_hecheng',
+  // batch37：圣铸 so_shengzhu=50（openPars 权威，1261-1272 战录/圣铸族；desc 60 矛盾见 FU-007）
+  1261: 'so_shengzhu', 1262: 'so_shengzhu', 1263: 'so_shengzhu', 1264: 'so_shengzhu', 1265: 'so_shengzhu', 1267: 'so_shengzhu', 1268: 'so_shengzhu', 1269: 'so_shengzhu', 1271: 'so_shengzhu', 1272: 'so_shengzhu',
+  // batch37：坐骑 so_mountsystem=30（681 升级另有 trainingLevel 行级保留）
+  681: 'so_mountsystem', 682: 'so_mountsystem', 683: 'so_mountsystem', 684: 'so_mountsystem', 685: 'so_mountsystem', 686: 'so_mountsystem', 687: 'so_mountsystem', 688: 'so_mountsystem',
+  // batch37：天赋 so_tianfu=9（190/191/192 硬拒绝由 router so 级 + 190 页签级双拦；182 行级 roleLv 保留不挂）
+  190: 'so_tianfu', 191: 'so_tianfu', 192: 'so_tianfu',
+  // batch37：团本 so_teamfuben=40（702 建房/710 匹配入口 + 1201-1216 团本活动；房间内链不挂，跨服冻结只加门禁不解冻）
+  702: 'so_teamfuben', 710: 'so_teamfuben',
+  1201: 'so_teamfuben', 1202: 'so_teamfuben', 1203: 'so_teamfuben', 1205: 'so_teamfuben', 1206: 'so_teamfuben', 1207: 'so_teamfuben', 1208: 'so_teamfuben', 1209: 'so_teamfuben', 1210: 'so_teamfuben', 1211: 'so_teamfuben', 1212: 'so_teamfuben', 1213: 'so_teamfuben', 1215: 'so_teamfuben', 1216: 'so_teamfuben',
 };
 
 /** 查某协议号的门禁 so_id（无映射返回 undefined）。 */

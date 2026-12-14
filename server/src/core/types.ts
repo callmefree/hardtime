@@ -6,7 +6,7 @@
 //
 // 约束：本文件只放类型，不放实现；Node 的 type stripping 会把整个文件擦成空模块。
 import type { WebSocket } from 'ws';
-import type { PlayerRecord } from './store.ts';
+import type { PlayerRecord, World } from './store.ts';
 import type { MonsterState, SceneDrop, SceneInstance, SceneTier } from './scene.ts';
 
 // 场景 / 存档实体的类型转发：模块只从这里取，禁止各自 import 具体实现文件，
@@ -19,6 +19,8 @@ export interface Ctx {
   /** 第 190 轮：连接对端地址（GM 指令只对内网/本机开放，判定见 server/src/gmisc.ts 的 gmIsLocalAddr） */
   peer?: string;
   accountId: string;
+  /** batch37：门禁开服时间回落（router 经 ctx.world.openServerTime() 取真实开服原点）。 */
+  world?: World;
   player: PlayerRecord | null;
   bagsAnswered: Set<number>;
   extPushed: boolean;

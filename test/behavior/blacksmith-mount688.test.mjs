@@ -24,7 +24,7 @@ test('blacksmith688 :: 688 坐骑进阶成功路径（getMount 漏 import 时日
   const def = allMounts().find((m) => m.id && getMount(m.id));
   assert.ok(def, 'MountSystemData 为空，用例失去锚点');
   const id = String(def.id);
-  const p = makePlayer({ mounts: [id], mountLvs: { [id]: 1 }, gold: 1000000, strengLvs: {} });
+  const p = makePlayer({ lv: 60, mounts: [id], mountLvs: { [id]: 1 }, gold: 1000000, strengLvs: {} });
   sink.saves = 0;
   const logs = [];
   const { ctx, frames } = makeCtx(p, { log: (m) => logs.push(String(m)) });
