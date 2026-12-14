@@ -9,7 +9,7 @@
 //   2. 每搬完一个模块，从 index.ts 的 handlers 表里删掉同一批 msgId；
 //   3. 分发入口先查 router，未命中再回退旧表 —— 两边都不可能有同一号。
 import type { Handler, Ctx } from './types.ts';
-import { checkSysOpen, sysOpenGateFor, sysOpenDescOf, fubenCheckLvOf, isDamijingMap, isDamijingShopType, talentOpenLvOf } from './sysopen.ts';
+import { checkSysOpen, sysOpenGateFor, sysOpenActGateFor, checkActWindow, sysOpenDescOf, fubenCheckLvOf, isDamijingMap, isDamijingShopType, talentOpenLvOf } from './sysopen.ts';
 
 /** batch37：开服时间解析（优先 ctx 注入，回落 deps.world.openServerTime()，再回落纯字段）。 */
 function openServerTimeOf(ctx: Ctx, p: unknown): number | undefined {
@@ -31,19 +31,37 @@ function openServerTimeOf(ctx: Ctx, p: unknown): number | undefined {
   return undefined;
 }
 
+/** batch38：672/673/675/676 共用号按请求 kind 分节判窗（newyearactivity.ts 节映射：kind=1 为签到，其余为兑换/活动）。 */
+function actWindowSoOf(msgId: number, data: Record<string, unknown> | null): string {
+  const kind = Number((data as { it?: unknown } | null)?.it ?? 1);
+  if (msgId === 672 || msgId === 673) return kind === 1 ? 'so_ydqiandao' : 'so_yuandan';
+  if (msgId === 675 || msgId === 676) return kind === 1 ? 'so_qrqiandao' : 'so_qrduihuan';
+  return sysOpenActGateFor(msgId) ?? '';
+}
 /** batch36：功能开放门禁包装。映射命中且未达标 => 回负码空体（ctx.push(msgId,null,-1,uuid)，与各域 fail 同形），不进原 handler（不扣费不写档）。 */
+/** batch38：`SYSOPEN_BYPASS=1` 时跳过全部 so 门禁（验收/回放专用测试开关，与 ALLOW_TICKETLESS_LOGIN 同类，compose 显式 0）。
+ *  验收探针需要「窗外/未达级也能跑通领取链」，门禁行为本身由 batch36/37/38 三个专测文件（关旁路）覆盖，不进生产路径。 */
 function wrapGate(msgId: number, handler: Handler): Handler {
+  if (process.env.SYSOPEN_BYPASS === '1') return handler;
   const soId = msgId === 226 ? undefined : sysOpenGateFor(msgId);
+  const actSo = msgId === 226 ? undefined : sysOpenActGateFor(msgId);
   const is226 = msgId === 226;
-  if (!soId && !is226) return handler;
+  if (!soId && !actSo && !is226) return handler;
   return (data: Record<string, unknown> | null, ctx: Ctx, uuid: number) => {
     const p = ctx.player;
     // batch37：710 取消分支（type=1）放行清理，不被 so 级误拦（取消≠进入）。
     const is710Cancel = msgId === 710 && Number((data as { type?: unknown } | null)?.type ?? 0) === 1;
-    if (p && !is710Cancel) {
+    // batch38：422 双用途——主线任务提交（非 TH 日常 id 走任务提交发奖）不受 so_meirirenwu=10 拦；仅 TH 前缀日常领取受门禁。
+    const is422MainTask = msgId === 422 && !String((data as { str?: unknown } | null)?.str ?? '').startsWith('TH');
+    // 主线提交（is422MainTask）直接放行：行级任务态由 handler 自校，不属 so_meirirenwu 日常域。
+    if (p && !is710Cancel && !is422MainTask) {
       const ost = openServerTimeOf(ctx, p);
       const effSo = is226 ? (isDamijingShopType((data as { it1?: unknown } | null)?.it1) ? 'so_damijingshangdian' : null) : soId;
       let ok = effSo ? checkSysOpen(p, effSo, ost) : true;
+      if (ok && actSo) {
+        const wso = actWindowSoOf(msgId, data);
+        if (!checkActWindow(wso, p, Date.now(), ost)) ok = false;
+      }
       // 副本建房/匹配：另校本副本 FubenConfig checkLv（mapId 取请求字段，回落玩家当前图）
       if (ok && soId === 'so_fuben') {
         const mapId = String((data as { mapId?: unknown } | null)?.mapId ?? p.mapId ?? '');
@@ -73,7 +91,7 @@ function wrapGate(msgId: number, handler: Handler): Handler {
         }
       }
       if (!ok) {
-        ctx.log(`SYSOPEN DENY C2S_${msgId} ${p.name} lv=${p.lv} gate=${effSo ?? soId} desc=${sysOpenDescOf(effSo ?? soId ?? '')}`);
+        ctx.log(`SYSOPEN DENY C2S_${msgId} ${p.name} lv=${p.lv} gate=${actSo ?? effSo ?? soId} desc=${sysOpenDescOf(actSo ?? effSo ?? soId ?? '')}`);
         ctx.push(msgId, null, -1, uuid);
         return;
       }

@@ -74,7 +74,7 @@ if (!HAS_DATA) {
   // ── 1. 空贡献度点升级：必须拒绝，且不涨等级（旧码：dgDomate 造 600，直接升到 lv1） ──────────────
   test('b20n :: 481 空贡献度不能升级（旧码白升一级）', () => {
     const { embassy, players } = makeEmbassyWorld();
-    const p = makePlayer({ id: 'pmb20n1', vocation: 2, lv: 6, dashiguan: { '0': { lv: 116, domate: 2047860 } } });
+    const p = makePlayer({ id: 'pmb20n1', vocation: 2, lv: 60, dashiguan: { '0': { lv: 116, domate: 2047860 } } });
     players.push(p);
     embassy['0'] = { lv: 0, domate: 0 };
     bindWorld(embassy, players);
@@ -89,7 +89,7 @@ if (!HAS_DATA) {
   // ── 2. 捐献：扣 1 个道具、只加贡献度、不升级 ────────────────────────────────────────────────
   test('b20n :: 481 type=0 捐献扣道具 +contribution 且不升级（旧码当升级处理）', () => {
     const { embassy, players } = makeEmbassyWorld();
-    const p = makePlayer({ id: 'pmb20n2', vocation: 2, items: [{ uuid: 'u1', tempId: 'I0100001', count: 1 }] });
+    const p = makePlayer({ id: 'pmb20n2', vocation: 2, lv: 60, items: [{ uuid: 'u1', tempId: 'I0100001', count: 1 }] });
     players.push(p);
     bindWorld(embassy, players);
     const { frame } = run481(p, { id: '1', type: 0, ItemId: 'I0100001', verNum: 0 }, 2);
@@ -108,7 +108,7 @@ if (!HAS_DATA) {
     assert.equal(dg.dgNeedAt(3, '1', 0), 16000, '英雄名望 tab1 用 HeroShengWangData（lv0=16000）');
 
     const { embassy, players } = makeEmbassyWorld();
-    const p = makePlayer({ id: 'pmb20n3', vocation: 2 });
+    const p = makePlayer({ id: 'pmb20n3', lv: 60, vocation: 2 });
     players.push(p);
     bindWorld(embassy, players);
     embassy['0'] = { lv: 116, domate: 62915 };
@@ -126,8 +126,8 @@ if (!HAS_DATA) {
   // ── 4. 同服共享：A 捐献、B 升级（B 自己没有台账也能升） ──────────────────────────────────────
   test('b20n :: 冒险团声望同服共享（A 捐 2、B 升级成功，且不写各自 p.dashiguan）', () => {
     const { embassy, players } = makeEmbassyWorld();
-    const a = makePlayer({ id: 'pmb20n4a', vocation: 2, items: [{ uuid: 'ua', tempId: 'I0100002', count: 1 }] });
-    const b = makePlayer({ id: 'pmb20n4b', vocation: 3 });
+    const a = makePlayer({ id: 'pmb20n4a', vocation: 2, lv: 60, items: [{ uuid: 'ua', tempId: 'I0100002', count: 1 }] });
+    const b = makePlayer({ id: 'pmb20n4b', vocation: 3, lv: 60 });
     players.push(a, b);
     bindWorld(embassy, players);
     const { ctx: cta, frames: fa } = makeCtx(a);
@@ -146,7 +146,7 @@ if (!HAS_DATA) {
   // ── 5. 482 形状对齐官服样本 + 英雄名望角色级 ───────────────────────────────────────────────
   test('b20n :: 482 type2 行对齐官服（playerId 空/vocation 0），type3 用角色级 dashiguanHero', () => {
     // 官服 captures/official/20261123-1902：{id:'1',lv:2,domate:0,playerId:'',vocation:0,type:2,typeLv:2}
-    const p = makePlayer({ id: 'pmb20n5', vocation: 4, dashiguanHero: { '0': { lv: 5, domate: 7 } } });
+    const p = makePlayer({ id: 'pmb20n5', vocation: 4, lv: 60, dashiguanHero: { '0': { lv: 5, domate: 7 } } });
     const shared = { '0': { lv: 2, domate: 0 }, '1': { lv: 0, domate: 0 } };
     const list = dg.dgMingWangList(p, shared).mingwang;
     assert.equal(list.length, 4, '两份 id × (type3/type2)');

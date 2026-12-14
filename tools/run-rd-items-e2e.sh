@@ -12,7 +12,7 @@ BASE="${RD_ITEMS_E2E_DIR:-/workspace/.tmp/rd-items-e2e}"
 rm -rf "$BASE"; mkdir -p "$BASE" || exit 1
 cp server/data/world.json "$BASE/world.json" || exit 1
 # RD_GM=1 只影响登录载荷 gm 字段（生产默认 0）；用例依赖客户端同款 GM 造数通道。
-PORT="$PORT" PROTO_DIR=hot WORLD_FILE="$BASE/world.json" RD_GM=1 \
+PORT="$PORT" SYSOPEN_BYPASS=1 PROTO_DIR=hot WORLD_FILE="$BASE/world.json" RD_GM=1 \
   TRAFFIC_LOG="$BASE/traffic.jsonl" node server/src/index.ts >"$BASE/server.log" 2>&1 &
 SRV=$!
 cleanup() { kill "$SRV" 2>/dev/null; wait "$SRV" 2>/dev/null; }
@@ -24,7 +24,7 @@ for _ in $(seq 1 60); do
 done
 if [ "$ready" != "1" ]; then echo "FAIL rd-items-e2e: 服务未在 15s 内监听 $PORT"; tail -20 "$BASE/server.log"; exit 1; fi
 OUT="$BASE/rd-items.log"
-PORT="$PORT" HOST=127.0.0.1 PROTO_DIR=hot WORLD_FILE="$BASE/world.json" \
+PORT="$PORT" SYSOPEN_BYPASS=1 HOST=127.0.0.1 PROTO_DIR=hot WORLD_FILE="$BASE/world.json" \
   TRAFFIC_LOG="$BASE/traffic.jsonl" SERVER_LOG="$BASE/server.log" \
   node tools/realdevice/rd-items.mjs >"$OUT" 2>&1
 RC=$?

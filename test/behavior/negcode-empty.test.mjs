@@ -75,7 +75,7 @@ if (!HAS_DATA) {
     test('negcode :: C2S_' + id + ' 成功路径仍发 code=0 且带体', () => {
       const handler = resolveHandler(id);
       assert.ok(handler, 'C2S_' + id + ' 未注册进 router');
-      const { ctx, frames } = makeCtx(makePlayer());
+      const { ctx, frames } = makeCtx(makePlayer({ lv: 60 }));
       handler(null, ctx, 7);
       const ok = okFrames(frames, id);
       assert.equal(ok.length, 1, 'C2S_' + id + ' 应发一帧成功帧，实际 frames=' + JSON.stringify(frames.map((f) => f.id + ':' + f.code)));
@@ -91,7 +91,7 @@ if (!HAS_DATA) {
   test('negcode :: 1788 失败帧仍是完整 MzTeam（check-likedao 钉死）', () => {
     const handler = resolveHandler(1788);
     assert.ok(handler, 'C2S_1788 未注册进 router');
-    const { ctx, frames } = makeCtx(makePlayer());
+    const { ctx, frames } = makeCtx(makePlayer({ lv: 60 }));
     handler({ strValue: '' }, ctx, 7); // 无伙伴 id ⇒ 走 !gid 拒绝分支
     const hit = framesOf(frames, 1788);
     assert.equal(hit.length, 1, '1788 应恰好一帧，实际=' + JSON.stringify(frames.map((f) => f.id + ':' + f.code)));
@@ -103,7 +103,7 @@ if (!HAS_DATA) {
   test('negcode :: 944 空队伍降级发送：code=-1 且仍带 Partners 体（F81）', () => {
     const handler = resolveHandler(944);
     assert.ok(handler, 'C2S_944 未注册进 router');
-    const { ctx, frames } = makeCtx(makePlayer());
+    const { ctx, frames } = makeCtx(makePlayer({ lv: 60 }));
     handler(null, ctx, 7); // 空队伍 ⇒ pkTeamPayload.players 为空
     const hit = framesOf(frames, 944);
     assert.equal(hit.length, 1, '944 应恰好一帧，实际=' + JSON.stringify(frames.map((f) => f.id + ':' + f.code)));
@@ -117,7 +117,7 @@ if (!HAS_DATA) {
   test('negcode :: 947 空队伍降级发送：code=-1 且仍带 Partners 体（F81）', () => {
     const handler = resolveHandler(947);
     assert.ok(handler, 'C2S_947 未注册进 router');
-    const { ctx, frames } = makeCtx(makePlayer());
+    const { ctx, frames } = makeCtx(makePlayer({ lv: 60 }));
     handler({ strValue: 'not-in-team', intValue: 1 }, ctx, 7); // 移出不在队里的伙伴 ⇒ ok=false
     const hit = framesOf(frames, 947);
     assert.equal(hit.length, 1, '947 应恰好一帧，实际=' + JSON.stringify(frames.map((f) => f.id + ':' + f.code)));
@@ -131,7 +131,7 @@ if (!HAS_DATA) {
   test('negcode :: 1210 F91 样板：失败帧 body 必须是 null（带 IntMsg 会让 protobuf 越界）', () => {
     const handler = resolveHandler(1210);
     assert.ok(handler, 'C2S_1210 未注册进 router');
-    const { ctx, frames } = makeCtx(makePlayer());
+    const { ctx, frames } = makeCtx(makePlayer({ lv: 60 }));
     handler(null, ctx, 7); // 新号进度不足 ⇒ tbRankClaim ok=false
     const hit = framesOf(frames, 1210);
     assert.equal(hit.length, 1, '1210 应恰好一帧，实际=' + JSON.stringify(frames.map((f) => f.id + ':' + f.code)));
@@ -143,7 +143,7 @@ if (!HAS_DATA) {
   test('negcode :: 1918 次级带体分支：logId 查不到时 code=-1 且 body={str:""}', () => {
     const handler = resolveHandler(1918);
     assert.ok(handler, 'C2S_1918 未注册进 router');
-    const { ctx, frames } = makeCtx(makePlayer());
+    const { ctx, frames } = makeCtx(makePlayer({ lv: 60 }));
     handler({ str: 'negcode-no-such-log' }, ctx, 7); // krFightPayload 查不到战报
     const hit = framesOf(frames, 1918);
     assert.equal(hit.length, 1, '1918 应恰好一帧，实际=' + JSON.stringify(frames.map((f) => f.id + ':' + f.code)));
@@ -156,7 +156,7 @@ if (!HAS_DATA) {
     const handler = resolveHandler(1109);
     assert.ok(handler, 'C2S_1109 未注册进 router');
     // 有公会 ⇒ gwStateOf 返回默认报名期状态（phase !== GW_BATTLE）⇒ gwChallenge.ok=false
-    const p = makePlayer({ guild: { id: 'g-negcode-1109' } });
+    const p = makePlayer({ lv: 60, guild: { id: 'g-negcode-1109' } });
     const { ctx, frames } = makeCtx(p);
     handler({ strValue: '' }, ctx, 7);
     const hit = framesOf(frames, 1109);
@@ -171,7 +171,7 @@ if (!HAS_DATA) {
   test('negcode :: 1912 推送帧：1916 领取成功后 push 烤肉背包', () => {
     const handler = resolveHandler(1916);
     assert.ok(handler, 'C2S_1916 未注册进 router');
-    const p = makePlayer({ id: 'kr-negcode-1912' });
+    const p = makePlayer({ lv: 60, id: 'kr-negcode-1912' });
     // 真实烤位单例：占位给我、采集已结束（state=3）、未领过 ⇒ krClaim 成功。
     const spot = krSpots()[0];
     spot.occupyId = p.id; spot.team = []; spot.state = 3; spot.updatedAt = Date.now();
@@ -187,7 +187,7 @@ if (!HAS_DATA) {
   test('negcode :: 71 满星次级带体：star>=STAR_MAX 时 code=-1 且带 {it1,it2}', () => {
     const handler = resolveHandler(71);
     assert.ok(handler, 'C2S_71 未注册进 router');
-    const p = makePlayer({ items: [{ uuid: 'negcode-71', tempId: '10001', star: 999, starProgress: 0 }] });
+    const p = makePlayer({ lv: 60, items: [{ uuid: 'negcode-71', tempId: '10001', star: 999, starProgress: 0 }] });
     const { ctx, frames } = makeCtx(p);
     handler({ strValue: 'negcode-71' }, ctx, 7); // star 999 >= STAR_MAX(5) ⇒ 满星分支
     const hit = framesOf(frames, 71);

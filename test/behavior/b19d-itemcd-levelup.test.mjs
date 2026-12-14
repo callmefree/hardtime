@@ -77,7 +77,7 @@ test('b19d :: 任务奖励升级后 ctx.maxHp/hp 与存档 p.hp 同源（旧实�
 
 test('b19d :: C2S_6 必回 S2C_6 code=0；5.5s 内重复使用回 10000 且不扣物品', { skip: !HAS_DATA && 'no server/data' }, () => {
   assert.equal(typeof handler6, 'function', 'C2S_6 未注册');
-  const p = makePlayer({ lv: 10, items: [{ uuid: 'u-food', tempId: 'I0050001', count: 3, bag: 5, slot: 0 }] });
+  const p = makePlayer({ lv: 60, items: [{ uuid: 'u-food', tempId: 'I0050001', count: 3, bag: 5, slot: 0 }] });
   const { ctx, frames } = makeCtx(p);
   ctx.maxHp = 486; ctx.hp = 100; ctx.maxMp = 1000; ctx.mp = 1000;
   handler6({ tid: 'I0050001', count: 1, uuid: 'u-food' }, ctx, 21);

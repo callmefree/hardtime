@@ -39,7 +39,7 @@ if (!HAS_DATA) {
   registerBagEquip(deps);
 
   test('TC-013 :: 1562 返回 ZhanTuanAttrData 主键并迁移旧 zt-card-* 存档', () => {
-    const p = makePlayer({ id: 'p-zt-1', vocation: 1, lv: 20 });
+    const p = makePlayer({ id: 'p-zt-1', vocation: 1, lv: 60 });
     p.zhantuan = {
       cards: [
         { uuid: 'zt-card-1', status: 2 },
@@ -65,7 +65,7 @@ if (!HAS_DATA) {
   });
 
   test('TC-013 :: 1563 领取有效卡片 12 成功并推 1562，非法/不可领卡片拒绝', () => {
-    const p = makePlayer({ id: 'p-zt-2', vocation: 1, lv: 20 });
+    const p = makePlayer({ id: 'p-zt-2', vocation: 1, lv: 60 });
     const { ctx, frames } = makeCtx(p);
     resolveHandler(1563)({ str: '12' }, ctx, 2);
     assert.ok(frames.some((f) => f.id === 1563 && f.code === 0), '1563 应 ack code=0');

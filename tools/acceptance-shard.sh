@@ -106,11 +106,11 @@ wait_port() {
 }
 
 # 3) 起本分片 HOT/OLD 对（端口段 92x0/192x0 互不重叠；world/TRAFFIC_LOG/RES 缓存全在分片目录内）
-env PROTO_DIR=hot PORT="$HOT_PORT" WORLD_FILE="$SVR_DIR/world-hot.json" \
+env PROTO_DIR=hot SYSOPEN_BYPASS=1 PORT="$HOT_PORT" WORLD_FILE="$SVR_DIR/world-hot.json" \
   TRAFFIC_LOG="$SVR_DIR/hot-traffic.jsonl" RES_PROXY_ROOT="$SVR_DIR/rescache-hot" \
   setsid node server/src/index.ts >"$SVR_DIR/hot.log" 2>&1 &
 note_pid $!
-env PORT="$OLD_PORT" WORLD_FILE="$SVR_DIR/world-old.json" \
+env SYSOPEN_BYPASS=1 PORT="$OLD_PORT" WORLD_FILE="$SVR_DIR/world-old.json" \
   TRAFFIC_LOG="$SVR_DIR/old-traffic.jsonl" RES_PROXY_ROOT="$SVR_DIR/rescache-old" \
   setsid node server/src/index.ts >"$SVR_DIR/old.log" 2>&1 &
 note_pid $!

@@ -35,7 +35,7 @@ const handler51 = HAS_DATA ? resolveHandler(51) : null;
 const handler58 = HAS_DATA ? resolveHandler(58) : null;
 
 const worn = (over = {}) => makePlayer({
-  lv: 6,
+  lv: 60,
   equipUse: 3,
   items: [
     { uuid: 'u-sword', tempId: 'F01000001', count: 1, bag: 3, slot: 0 },
@@ -78,7 +78,7 @@ test('b19a :: 穿/脱/切页后都给自己发 S2C_34（旧实现 0 帧 ⇒ 必�
   assert.equal(typeof handler51, 'function', 'C2S_51 未注册');
   assert.equal(typeof handler58, 'function', 'C2S_58 未注册');
   // ① 穿：武器从装备包 4#1 穿到已穿页 3#0
-  const p = makePlayer({ lv: 6, equipUse: 3, items: [{ uuid: 'u-sword', tempId: 'F01000001', count: 1, bag: 4, slot: 1 }] });
+  const p = makePlayer({ lv: 60, equipUse: 3, items: [{ uuid: 'u-sword', tempId: 'F01000001', count: 1, bag: 4, slot: 1 }] });
   const { ctx, frames } = makeCtx(p);
   handler52({ uuid: 'u-sword', currIndexX: 4, currIndexY: 1, tarIndexX: 3, tarIndexY: 0 }, ctx, 31);
   const f34 = frames.filter((f) => f.id === 34);

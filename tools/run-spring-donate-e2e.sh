@@ -13,7 +13,7 @@ cp server/data/world.json "$BASE/world.json" || exit 1
 # 起服前把捐献材料与进度写成已知初值（F13②）：GM addItem 不落盘，磁盘基线读不到。
 WORLD="$BASE/world.json" node tools/seed-spring-donate-e2e.mjs || exit 1
 # 必须与验收 HOT 服同表（proto/hot）：746/748 的 resp 类型 IntMsg 在两表都有，但客户端契约按 hot 口径验。
-PORT="$PORT" PROTO_DIR=hot WORLD_FILE="$BASE/world.json" TRAFFIC_LOG="$BASE/traffic.jsonl" node server/src/index.ts >"$BASE/server.log" 2>&1 &
+PORT="$PORT" SYSOPEN_BYPASS=1 PROTO_DIR=hot WORLD_FILE="$BASE/world.json" TRAFFIC_LOG="$BASE/traffic.jsonl" node server/src/index.ts >"$BASE/server.log" 2>&1 &
 SRV=$!
 cleanup() { kill "$SRV" 2>/dev/null; wait "$SRV" 2>/dev/null; }
 trap cleanup EXIT

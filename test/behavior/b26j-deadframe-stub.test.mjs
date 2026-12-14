@@ -36,11 +36,11 @@ if (!HAS_DATA) { test('b26j skip', { skip: 'need data' }, () => {}); } else {
     assert.equal(resolveHandler(1149), undefined);
   });
   test('TC-024 1906 query has no write side-effect on logs', () => {
-    const att = makePlayer({ id: 'p-b26j-kr', lv: 20 });
+    const att = makePlayer({ id: 'p-b26j-kr', lv: 60 });
     att.kaorou = { logs: [] };
     const r = kaorou.krChallenge(att, { team: [], id: '', yingdiId: '', type: 0 }, [att], false);
     assert.equal(r.ok, true);
-    const viewer = makePlayer({ id: 'p-b26j-kr2', lv: 20 });
+    const viewer = makePlayer({ id: 'p-b26j-kr2', lv: 60 });
     viewer.kaorou = { logs: ['krlg-keep'] };
     const got = kaorou.krFightPayload(viewer, r.logId);
     assert.ok(got && got.id === r.logId, '回放载荷可取（1910/1918 逻辑记录可达）');
@@ -94,7 +94,7 @@ if (!HAS_DATA) { test('b26j skip', { skip: 'need data' }, () => {}); } else {
     assert.deepEqual(b.serverInfo.map((s) => s.serverId), ['s1'], '本服口径只报本服（与 1122 serverId 恒空一致），假跨服 s2/s3 不再误导选服面板');
   });
   test('TC-025 941 fresh player matches official zero-progress frame', () => {
-    const p = makePlayer({ id: 'p-b26j-hj', lv: 10 });
+    const p = makePlayer({ id: 'p-b26j-hj', lv: 60 });
     const d = dreamPanelPayload(p);
     assert.equal(d.one, 0); assert.equal(d.three, 0); assert.equal(d.five, 0);
     assert.equal(d.boxTime, -1, '官服未解锁宝箱 boxTime=-1（红点 boxTime-svrCurTime<=0 恒亮? 否：-1<=0 点亮可领才对，旧未来毫秒使红点恒灭）');
@@ -105,7 +105,7 @@ if (!HAS_DATA) { test('b26j skip', { skip: 'need data' }, () => {}); } else {
   test('TC-025 941 handler passes ctx.player', () => {
     const src = SRC('server/src/modules/gm/index.ts');
     assert.ok(src.includes('dreamPanelPayload(ctx.player)'), '941 handler 必须按玩家下发真实通关层');
-    const p = makePlayer({ id: 'p-b26j-hj2', lv: 10 });
+    const p = makePlayer({ id: 'p-b26j-hj2', lv: 60 });
     const { ctx, frames } = makeCtx(p);
     resolveHandler(941)(null, ctx, 801);
     const f = frames.find((x) => x.id === 941);

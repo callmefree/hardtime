@@ -1,6 +1,6 @@
 # hardtime 客户端-服务端语义对齐总台账（INDEX）
 
-> 手工同步注记（batch37）：功能开放高等级域门禁已落地（FU-004/FU-007 → FIXED_VERIFIED，FU-005 续 IN_PROGRESS），详见 feature-unlock.md §8-9；本文件其余为自动生成索引，下次重生成时保留本注记。
+> 手工同步注记（batch38）：功能开放门禁全量收尾已落地（FU-005 → FIXED_VERIFIED；FU-006 猎人补给 type8 维持 C 类登记 OPEN、FU-008 死引导 7 组登记订正 OPEN），119 行终态：已对齐 68 / C 类 45 / 冻结 6，详见 feature-unlock.md §8-9；本文件其余为自动生成索引，下次重生成时保留本注记。
 
 > 本文件由 `tools/audit/gen-index.mjs` 自动生成（Phase 1 只读静态索引）。
 

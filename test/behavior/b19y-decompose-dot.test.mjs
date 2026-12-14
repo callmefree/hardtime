@@ -36,7 +36,7 @@ if (!HAS_DATA) {
   test('b19y :: A 分解 59 之后补发 S2C_32，帧体只含 items[{tempId,count}]（官服同形）', () => {
     const handler = resolveHandler(59);
     assert.ok(handler, 'C2S_59 未注册进 router');
-    const p = makePlayer({
+    const p = makePlayer({ lv: 60,
       items: [
         { uuid: 'd1', tempId: 'F01000001', count: 1, bag: 4, slot: 1 },
         { uuid: 'd2', tempId: 'F01000007', count: 1, bag: 4, slot: 2 },
@@ -54,7 +54,7 @@ if (!HAS_DATA) {
 
   test('b19y :: A 分解仍推 S2C_10 delList + 回执 59（不回退 19U §A.6 的既有修复）', () => {
     const handler = resolveHandler(59);
-    const p = makePlayer({ items: [{ uuid: 'e1', tempId: 'F01000001', count: 1, bag: 4, slot: 3 }] });
+    const p = makePlayer({ lv: 60, items: [{ uuid: 'e1', tempId: 'F01000001', count: 1, bag: 4, slot: 3 }] });
     const { ctx, frames } = makeCtx(p);
     handler({ items: ['e1'] }, ctx, 7);
     const f10 = frames.filter((f) => f.id === 10);
@@ -154,7 +154,7 @@ if (!HAS_DATA) {
     run.dotResetForTest();
     const monsters = new Map();
     monsters.set('M1', sceneMonster({ id: 'M1', tId: 'Mb1003001', lv: 9, hp: 900, maxHp: 900, x: 11, y: 11, dead: false }));
-    const p = makePlayer({ lv: 16, mapId: 'm1003', items: [] });
+    const p = makePlayer({ lv: 60, mapId: 'm1003', items: [] });
     const { ctx, frames } = makeCtx(p, { monsters, connId: 21, px: 10, py: 10, mp: 1000, maxMp: 1000, scene: { key: 'm1003' } });
     run.dotBindHost({ ctxsOfPlayer: (id) => (String(id) === String(p.id) ? [ctx] : []), sceneOthers: () => [], onMonsterDead: () => {} });
     // 像素坐标（格 10,10 的格心 = 630,630），与真机 C2S_111 同口径

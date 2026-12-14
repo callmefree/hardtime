@@ -27,7 +27,7 @@ test('20D :: C2S_455 已注册（旧代码没有这个 handler）', { skip }, ()
 
 test('20D :: 一键签到 —— code=0 空体帧 + uuid 回显 + 真发奖 + 451 刷新', { skip }, () => {
   const h = resolveHandler(455);
-  const p = makePlayer({ loginDays: 5 });
+  const p = makePlayer({ lv: 60, loginDays: 5 });
   p.qdClaimed = [];
   p.qdTotalClaimed = [];
   const { ctx, frames } = makeCtx(p);
@@ -50,7 +50,7 @@ test('20D :: 一键签到 —— code=0 空体帧 + uuid 回显 + 真发奖 + 45
 
 test('20D :: 一键签到幂等 —— 第二次不再发奖', { skip }, () => {
   const h = resolveHandler(455);
-  const p = makePlayer({ loginDays: 5 });
+  const p = makePlayer({ lv: 60, loginDays: 5 });
   p.qdClaimed = [];
   p.qdTotalClaimed = [];
   h(null, makeCtx(p).ctx, 81);
@@ -63,7 +63,7 @@ test('20D :: 一键签到幂等 —— 第二次不再发奖', { skip }, () => {
 
 test('20D :: loginDays=0 时一键签到不发奖但仍回 code=0', { skip }, () => {
   const h = resolveHandler(455);
-  const p = makePlayer({ loginDays: 0 });
+  const p = makePlayer({ lv: 60, loginDays: 0 });
   p.qdClaimed = [];
   p.qdTotalClaimed = [];
   const { ctx, frames } = makeCtx(p);

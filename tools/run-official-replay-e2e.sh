@@ -65,7 +65,7 @@ cp server/data/world.json "$BASE/world.json" || exit 1
 
 # 托管时服务端必须开 GM 钩子（默认关，避免测试钩子污染线上开托管逻辑）：只有开了它，
 # 回放器发的 GM tuoguanSeed 才会预置「已挂秒数 + 累计基线」⇒ 406/407 与官服同构。
-SRV_ENV=(TIME_SCALE="$SPEED" PORT="$PORT" PROTO_DIR=hot WORLD_FILE="$BASE/world.json" TRAFFIC_LOG="$BASE/server-traffic.jsonl" REPLAY_RNG_SEED="$RNG_SEED")
+SRV_ENV=(TIME_SCALE="$SPEED" SYSOPEN_BYPASS=1 PORT="$PORT" PROTO_DIR=hot WORLD_FILE="$BASE/world.json" TRAFFIC_LOG="$BASE/server-traffic.jsonl" REPLAY_RNG_SEED="$RNG_SEED")
 if [ "$HOSTING" = "1" ]; then SRV_ENV+=(REPLAY_HOSTING_SEED=1); fi
 env "${SRV_ENV[@]}" node server/src/index.ts >"$BASE/server.log" 2>&1 &
 SRV=$!

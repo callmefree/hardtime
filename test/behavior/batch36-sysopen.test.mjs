@@ -4,6 +4,7 @@
 //   FubenConfig conditionMagicList=checkLv（f1001=10,f1002=15）
 // 断言：未达级拒绝且不扣费不写档；达级放行；老号(60)全放行。
 import './_env.mjs';
+delete process.env.SYSOPEN_BYPASS; // batchXX 门禁专测：关旁路验真实拦截
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HAS_DATA, makeCtx, makeDeps, makePlayer } from './_harness.mjs';

@@ -37,7 +37,7 @@ test('配置来源：ZT_* 常量逐项等于官方 1.0.486 ZhanTuan* 表', { ski
 });
 
 test('1567 传承挑战：返回三类挑战，每条带 id/status/list(it1,it2)（客户端按 config 渲染）', { skip: !HAS_DATA && 'no server/data' }, () => {
-  const p = makePlayer({ lv: 10 });
+  const p = makePlayer({ lv: 60 });
   const { ctx, frames } = makeCtx(p);
   h(1567)(null, ctx, 61);
   const f = frames.find((x) => x.id === 1567 && x.code === 0);
@@ -56,7 +56,7 @@ test('1567 传承挑战：返回三类挑战，每条带 id/status/list(it1,it2)
 });
 
 test('1567 str=指定类型时只回该类型（客户端 Tab 切换按 type 取）', { skip: !HAS_DATA && 'no server/data' }, () => {
-  const p = makePlayer({ lv: 1 });
+  const p = makePlayer({ lv: 60 });
   const { ctx, frames } = makeCtx(p);
   h(1567)({ str: 'z1001' }, ctx, 62);
   const f = frames.find((x) => x.id === 1567);
@@ -65,13 +65,13 @@ test('1567 str=指定类型时只回该类型（客户端 Tab 切换按 type 取
 });
 
 test('1568 传承挑战领取：未达标拒绝（-1 且不落状态），达标只成功一次', { skip: !HAS_DATA && 'no server/data' }, () => {
-  const p = makePlayer({ lv: 1 }); // 进度 2 < 10
+  const p = makePlayer({ lv: 24 }); // 进度 48<61 未达标（25级门禁内侧）
   const { ctx, frames } = makeCtx(p);
   h(1568)({ str1: 'z1000', str2: '1' }, ctx, 63);
   assert.ok(!frames.some((x) => x.id === 1568 && x.code === 0), '未达标不得回成功');
   assert.equal(p.zhantuan?.challenges?.['z1000:1'], undefined);
 
-  p.lv = 31; // 进度 62 ≥ 官方目标 61
+  p.lv = 60; // 进度 120 ≥ 官方目标 61（原 31 在 25 级门禁下被拒）
   const c2 = makeCtx(p);
   h(1568)({ str1: 'z1000', str2: '1' }, c2.ctx, 64);
   const ok = c2.frames.find((x) => x.id === 1568 && x.code === 0);
@@ -86,7 +86,7 @@ test('1568 传承挑战领取：未达标拒绝（-1 且不落状态），达标
 });
 
 test('1569 历程碑：返回 TaskDataAndSerProgress{taskData,serProgress}', { skip: !HAS_DATA && 'no server/data' }, () => {
-  const p = makePlayer({ lv: 10 });
+  const p = makePlayer({ lv: 60 });
   const { ctx, frames } = makeCtx(p);
   h(1569)(null, ctx, 66);
   const f = frames.find((x) => x.id === 1569);
@@ -96,12 +96,12 @@ test('1569 历程碑：返回 TaskDataAndSerProgress{taskData,serProgress}', { s
 });
 
 test('2192 历程碑领取：未达标拒绝，达标回显任务 id 且只能领一次', { skip: !HAS_DATA && 'no server/data' }, () => {
-  const p = makePlayer({ lv: 1 });
+  const p = makePlayer({ lv: 60 }); p.lv = 5; // 进度 10<20 未达标（旁路开，行级拒；25门禁在专测覆盖）
   const c1 = makeCtx(p);
   h(2192)({ str: 'lcb1000' }, c1.ctx, 67);
   assert.ok(!c1.frames.some((x) => x.id === 2192 && x.code === 0));
 
-  p.lv = 10; // 进度 20 ≥ 官方目标 20（lcb1000 conditionPars=20）
+  p.lv = 60; // 进度 120 ≥ 官方目标 20（原 10 在 25 级门禁下被拒）
   const c2 = makeCtx(p);
   h(2192)({ str: 'lcb1000' }, c2.ctx, 68);
   const ok = c2.frames.find((x) => x.id === 2192 && x.code === 0);
@@ -115,7 +115,7 @@ test('2192 历程碑领取：未达标拒绝，达标回显任务 id 且只能�
 });
 
 test('2191 天赋升级：每次 lv+1 并回显 Id2Msg，到官方 maxLv=3 拒绝', { skip: !HAS_DATA && 'no server/data' }, () => {
-  const p = makePlayer({ lv: 10 });
+  const p = makePlayer({ lv: 60 });
   p.zhantuan = { talents: {}, talentTotal: 20 }; // batch26h TC-019：需总点>0（accountPointMax=20）
   for (let i = 1; i <= 3; i++) {
     const { ctx, frames } = makeCtx(p);
@@ -133,7 +133,7 @@ test('2191 天赋升级：每次 lv+1 并回显 Id2Msg，到官方 maxLv=3 拒�
 });
 
 test('1570 拉天赋：Talents 按类型回 {id, exp=lv}；2193 重置后清空并补推 1570', { skip: !HAS_DATA && 'no server/data' }, () => {
-  const p = makePlayer({ lv: 10 });
+  const p = makePlayer({ lv: 60 });
   p.zhantuan = { talents: {}, talentTotal: 20 }; // batch26h TC-019
   const u = makeCtx(p);
   h(2191)({ str1: 's1002', str2: 'zc3000' }, u.ctx, 77);

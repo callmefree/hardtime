@@ -1,6 +1,7 @@
 # 功能开放时间线矩阵（feature-unlock）
 
 > batch35 只读审计（2026-12-14）。不改 server/src/ 业务代码；本文件只登记证据与建议处置，不构成已修复。
+> batch38：收尾剩余域已落地并全量终态分类——活动窗 type3 十八行（SYSOPEN_ACT_GATES+checkActWindow，activityOpenTimeData 权威窗）、1~20 级 B 类入口、>20 级余项、type9 外域三行、422 双用途分流、761 双判；C 类纯展示/1级无区分度、冻结（跨服/充值/FU-006 type8）、死引导 FU-008 登记。统计见 §9。
 > batch37：高等级域已落地（大秘境60/竞技场40+开服3天/神器45/合成50/圣铸50/坐骑30/天赋9+页签/团本40，见各行 batch37 标记与 §8-9）。
 > batch36：已建服务端门禁基础设施（core/sysopen.ts checkSysOpen + handler→so_ 映射注册表 SYSOPEN_GATES，router 注册时包装拦截）并落地首批五域（见各行 batch36 标记与 §8）。开服时间已持久化 world.openServerTime 并经 S2C_1/S2C_2 openTime 下发真实值。
 > 客户端真源：`client-hot-486/SysOpenManager.ts:checkCfgCondition` + `server/data/config/SystemOpenData.txt`（119 行 so_*）；引导层 `GuideData.txt`（40 组）+ `GuideData2.txt`（141 步）+ `GuideManager.ts:getTriggerResult/getCheckResult/checkShowGuideById`；次级门槛 `TalentOpenData.txt`、`FubenConfig.txt:conditionMagicList`、`FuWenData.txt:playerLv`、`FamilyConstData.txt`。
@@ -276,13 +277,15 @@
 | FU-002 | 副本进入未执行 FubenConfig.checkLv（per-dungeon 等级线） | P1 | FIXED_VERIFIED（batch36：so_fuben=10 + 每副本 checkLv 双拦，建房/匹配入口 302/309/310/782/797；batch37：702/710 改挂 so_teamfuben=40 且本图 checkLv 再拦、302 大秘境图改判 so_damijing=60） |
 | FU-003 | 公会 createLv=1 与 so_family=14 错位 | P1 | FIXED_VERIFIED（batch36：客户端 so_family=14 为权威，231/232 加门禁，gsCreateGate 改读 SystemOpenData so_family） |
 | FU-004 | 天赋 190 软门禁（仅 log）+ TalentOpenData 1/16/999 未硬拦 | P2 | FIXED_VERIFIED（batch37：190/191/192 挂 so_tianfu=9 硬拒绝不回显成功，190 另加 TalentOpenData 页签 openLv 双拦；182 行级 roleLv 保留） |
-| FU-005 | 拍卖/宝石/神器/合成/坐骑/活动等入口级 so_* 无服务端校验（§4 B 行） | P2 | IN_PROGRESS（batch36 已落拍卖/宝石；batch37 已落神器/合成/圣铸/坐骑/大秘境/竞技场/团本/天赋；活动窗 type3 与 1~20 级 B 类入口后续批次） |
-| FU-006 | so_lierenbuji type8 死配置 + pars 旧格式补核 | P3 | OPEN |
+| FU-005 | 拍卖/宝石/神器/合成/坐息/活动等入口级 so_* 无服务端校验（§4 B 行） | P2 | FIXED_VERIFIED（batch38 收尾：活动窗 type3 十八行、1~20 级 B 类、>20 级余项、type9 三行全挂门禁；C 类/冻结/死引导登记除外，见 §9 统计） |
+| FU-006 | so_lierenbuji type8 死配置 + pars 旧格式补核 | P3 | OPEN（batch38 核定维持 C 类登记：客户端 checkCfgCondition 无 case 8 恒关 + opentime 已过期 + 492 行级 conditionPara/boughtFund 已拦；官服真值未锚，不硬挂 type6/7） |
 | FU-007 | so_shengzhu pars/desc 矛盾（50 vs 60）补核 | P3 | FIXED_VERIFIED（batch37：checkCfgCondition 只读 openPars=50 定权威；desc 60 与 ZhanLuManager.isShengZhuOpen 页签层为展示口径，服务端以 50 挂 1261-1272） |
-| FU-008 | Guide 999999 死引导行（baoku/gouhuo/xunlianying/huozhan/jianyu）清理可选 | P3 | OPEN |
+| FU-008 | Guide 999999 死引导行（7 组：baoku/baoku2/gouhuo/xunlianying/huozhan/huozhan2/jianyu，GuideData.txt 行35-41 实测；原登记 5 组漏 huozhan2/jianyu 已订正）清理可选 | P3 | OPEN（batch38 登记订正为 7 组；checkShowGuideById 恒 false，纯客户端引导层，不影响功能可用性） |
 
 ## 9. batch37 后剩余未覆盖（供下一批）
 
 已覆盖（batch36）：so_fuwen/so_baoshi/so_paimai/so_family/so_fuben + 开服时间持久化（S2C_1/S2C_2 openTime 真实开服时间）。
 已覆盖（batch37 高等级域）：so_damijing/so_damijingshangdian（60，59拒60放）、so_arena（type2 40+开服3天，本服 631-644）、so_artifact（45，2071-2089）、so_hecheng（50，1054）、so_shengzhu（50 openPars 权威，1261-1272，FU-007 已核）、so_mountsystem（30，681-688）、so_tianfu/TalentOpenData（9级+FU-004 页签硬拦，190/191/192）、so_teamfuben（40，702/710+1201-1216）。
-未覆盖（按域续推）：活动窗 type3 二十行、藏品/城镇/点金/分解/七日签到/声望/首充/宝库/铁匠铺等 1~20 级 B 类入口、猎人补给 type8（FU-006）、Guide 999999 死引导（FU-008）、竞技场跨服族 961-975+971（冻结，只加门禁不解冻时另议）、大秘境通用房链 317/793 与团本房间内链（入口已拦，房内链不挂待复核）。
+已覆盖（batch38 收尾）：活动窗 type3 十八行（so_mtone/so_mttwo/so_mtthree/so_zhaohui/so_banzhounianhuodong/so_guoqinghuodong/so_mochaoruqin/so_mtjijie/so_qrduihuan/so_qrqiandao/so_shenmibaozang/so_spring/so_tianzairuqin/so_wuyihuodong/so_ydqiandao/so_yuandan/so_yurenjie + so_fubenkuanghuan 窗登记无专属号）、1~20 级 B 类（大使馆5/点金5/分解5/七日签到5/声望5/篝火7/托管7/训练营7/铁匠铺10/礼包10/每日任务10/签到10/三端奖励10/大玩咖10/转职10/职业战令10/每周挑战 type2/导师15/货栈16/时空沙漏20）、>20 级余项（战令35/幻境35/雇佣兵40/圣痕40/助手40/灰烬45/烤肉25/试炼25/战团传承25含2191-2193/木桩30/魔盒60/莫西战场60）、type9 三行（星图/轮值外域/暗影之战，外域等级 tbcLv）。
+119 行终态统计（batch38，脚本按 SystemOpenData 全表实测）：已对齐门禁 68 行（batch36 五域 5 + batch37 九行 9 + 衬衣/技能行级 2 + batch38 新增 52：低等级 20 + 活动窗 17 + >20 级余项 12 + type9 3）；C 类纯展示/红点/1 级无区分度/行级已管 45 行（逐行理由见 §4/§5，含 so_lierenbuji type8、so_fubenkuanghuan 纯展示、so_tbctianfu 待核）；冻结登记 6 行（so_shouchong/so_jijin/so_chongzhihuodong 充值族 + so_tbckaiqi/so_tuanbenshangdian/so_yuanzhengshangdian 无专属号）；死引导登记 FU-008 一项（7 组 GuideData 行，非矩阵行）。68+45+6=119 全覆盖（冻结/死引导登记除外并说明）。
+复核结论（batch38）：大秘境通用房链 317/793 维持不挂（通用准备链，分流只在 302 建房按图判，已实现）；团本房间内链 1204/1214 无客户端发送点维持不挂；竞技场跨服族 961-975+971 维持冻结不挂（967/970 纯推送、645 本服方案不挂）；422 双用途（TH 日常受 so_meirirenwu 门禁、主线提交放行，见 task/index.ts:652 双路径）；761 双判（等级 so_chuanjiabaogift=40 + 窗 so_spring）。验收旁路 SYSOPEN_BYPASS 为测试专用开关（compose 显式 0），门禁行为由 batch38 单测覆盖。

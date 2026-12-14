@@ -6,6 +6,7 @@
 //   + TalentOpenData openLv=[1,16,999] 页签线（190 方案 ascription 逐页硬拦）。
 // 断言：未达级拒绝且不扣费不写档（router 门禁负码空体、不进 handler）；达级放行；大秘境 59 拒 60 放。
 import './_env.mjs';
+delete process.env.SYSOPEN_BYPASS; // batchXX 门禁专测：关旁路验真实拦截
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HAS_DATA, makeCtx, makeDeps, makePlayer } from './_harness.mjs';

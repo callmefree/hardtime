@@ -8,7 +8,7 @@ DIR=${SPRINGREAL_E2E_DIR:-/workspace/.tmp/springreal-e2e}
 mkdir -p "$DIR" || exit 1
 cp server/data/world.json "$DIR/world.json" || exit 1
 node tools/seed-springreal-e2e.mjs "$DIR/world.json" || exit 1
-PROTO_DIR=hot PORT=$PORT WORLD_FILE="$DIR/world.json" TRAFFIC_LOG="$DIR/traffic.jsonl" \
+PROTO_DIR=hot SYSOPEN_BYPASS=1 PORT=$PORT WORLD_FILE="$DIR/world.json" TRAFFIC_LOG="$DIR/traffic.jsonl" \
   node server/src/index.ts > "$DIR/server.log" 2>&1 &
 SRV=$!
 trap 'kill $SRV 2>/dev/null' EXIT

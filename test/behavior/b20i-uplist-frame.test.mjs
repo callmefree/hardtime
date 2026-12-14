@@ -133,7 +133,7 @@ test('b20i :: 官服 seq4867 逐字节重建（真实 bagItemInfoOf + upt 形状
 test('b20i :: 52 换装（目标格已有装备）→ uptList 双端位移 + 存档真互换', { skip: SKIP }, () => {
   const newIt = { uuid: 'b20i-new', tempId: 'F01010027', count: 1, bag: 4, slot: 18, itemLv: 22 };
   const oldIt = { uuid: 'b20i-old', tempId: 'F02000027', count: 1, bag: 3, slot: 10, itemLv: 15 };
-  const p = makePlayer({ items: [newIt, oldIt] });
+  const p = makePlayer({ lv: 60, items: [newIt, oldIt] });
   const { ctx, frames } = makeCtx(p);
   load.resolveHandler(52)({ uuid: 'b20i-new', currIndexX: 4, currIndexY: 18, tarIndexX: 3, tarIndexY: 10 }, ctx, 7);
   const f = frames.filter((x) => x.id === 10);
@@ -151,7 +151,7 @@ test('b20i :: 52 换装（目标格已有装备）→ uptList 双端位移 + 存
 
 test('b20i :: 52 穿到空位 → uptList 单条（不是 add）', { skip: SKIP }, () => {
   const it = { uuid: 'b20i-empty', tempId: 'F01010027', count: 1, bag: 4, slot: 3, itemLv: 22 };
-  const p = makePlayer({ items: [it] });
+  const p = makePlayer({ lv: 60, items: [it] });
   const { ctx, frames } = makeCtx(p);
   load.resolveHandler(52)({ uuid: 'b20i-empty', currIndexX: 4, currIndexY: 3, tarIndexX: 3, tarIndexY: 5 }, ctx, 8);
   const upt = checkUptFrame(frames.filter((x) => x.id === 10)[0].body, '52 空位穿戴');
@@ -161,7 +161,7 @@ test('b20i :: 52 穿到空位 → uptList 单条（不是 add）', { skip: SKIP 
 
 test('b20i :: 51 脱装备 → uptList 单条（身上 -> 装备包 firstFreeSlot）', { skip: SKIP }, () => {
   const it = { uuid: 'b20i-off', tempId: 'F01010027', count: 1, bag: 3, slot: 10, itemLv: 22 };
-  const p = makePlayer({ items: [it] });
+  const p = makePlayer({ lv: 60, items: [it] });
   const { ctx, frames } = makeCtx(p);
   load.resolveHandler(51)({ uuid: 'b20i-off', currIndexX: 3, currIndexY: 10 }, ctx, 9);
   const upt = checkUptFrame(frames.filter((x) => x.id === 10)[0].body, '51 脱装');
@@ -172,7 +172,7 @@ test('b20i :: 51 脱装备 → uptList 单条（身上 -> 装备包 firstFreeSlo
 test('b20i :: 57 背包两格互换 → uptList 两条（入场件 + 换下件）', { skip: SKIP }, () => {
   const a = { uuid: 'b20i-57a', tempId: 'F01010027', count: 1, bag: 0, slot: 2 };
   const b = { uuid: 'b20i-57b', tempId: 'F02000027', count: 1, bag: 0, slot: 7 };
-  const p = makePlayer({ items: [a, b] });
+  const p = makePlayer({ lv: 60, items: [a, b] });
   const { ctx, frames } = makeCtx(p);
   load.resolveHandler(57)({ Id: 'b20i-57a', currIndexX: 0, currIndexY: 2, tarIndexX: 0, tarIndexY: 7 }, ctx, 10);
   const upt = checkUptFrame(frames.filter((x) => x.id === 10)[0].body, '57 背包互换');
@@ -185,7 +185,7 @@ test('b20i :: 57 背包两格互换 → uptList 两条（入场件 + 换下件�
 
 test('b20i :: 551 银行存入 → uptList 单条（4#slot -> 6#页内空格）', { skip: SKIP }, () => {
   const it = { uuid: 'b20i-bank', tempId: 'F01010027', count: 1, bag: 4, slot: 6 };
-  const p = makePlayer({ items: [it] });
+  const p = makePlayer({ lv: 60, items: [it] });
   const { ctx, frames } = makeCtx(p);
   load.resolveHandler(551)({ type: 1, id: 'b20i-bank', tabIndex: 0 }, ctx, 11);
   const upt = checkUptFrame(frames.filter((x) => x.id === 10)[0].body, '551 存入');
@@ -196,7 +196,7 @@ test('b20i :: 551 银行存入 → uptList 单条（4#slot -> 6#页内空格）'
 test('b20i :: 555 银行页一键清空 → uptList 逐件位移（6#slot -> 背包）', { skip: SKIP }, () => {
   const a = { uuid: 'b20i-c1', tempId: 'F01010027', count: 1, bag: 6, slot: 0 };
   const b = { uuid: 'b20i-c2', tempId: 'F02000027', count: 1, bag: 6, slot: 1 };
-  const p = makePlayer({ items: [a, b] });
+  const p = makePlayer({ lv: 60, items: [a, b] });
   const { ctx, frames } = makeCtx(p);
   load.resolveHandler(555)({ it1: 6, it2: 0 }, ctx, 12);
   const upt = checkUptFrame(frames.filter((x) => x.id === 10)[0].body, '555 清空银行页');
