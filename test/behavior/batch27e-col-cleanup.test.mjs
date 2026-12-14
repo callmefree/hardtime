@@ -265,7 +265,7 @@ test('BG-012登记 :: 70 候选恒含本人（str 不过滤）；空 str 也不�
 
 // ---- BG-010b：handler 级 982 扣券（与纯函数互补）----
 test('BG-010 :: 982 handler 道具抽真扣 I0020009 一张', { skip: SKIP }, () => {
-  const p = makePlayer({ lv: 30, gold: 0, items: [{ uuid: 'u-t2', tempId: 'I0020009', count: 3, bag: 0, slot: 0 }] });
+  const p = makePlayer({ lv: 35, gold: 0, items: [{ uuid: 'u-t2', tempId: 'I0020009', count: 3, bag: 0, slot: 0 }] });
   p.fuwen = { runes: {}, free: 0, ad: 0, total: 0, today: 0, day: '2000-01-01' };
   const { ctx, frames } = ctxFor(p);
   loadH.h982({ strValue: '1', intValue: 0, intValue2: 1 }, ctx, 982);

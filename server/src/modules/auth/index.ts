@@ -458,7 +458,8 @@ const handlers: Record<number, Handler> = {
     }
     const now = Date.now();
     ctx.log(`auth account=${accountId} players=${players.length}`);
-    ctx.send(1, { openTime: now, serverTime: now, players: players.map(authPlayer) }, 0, uuid);
+    // batch36：openTime 下发真实开服时间（world.openServerTime()，客户端 svrOpenTime←t.openTime），禁 now 恒第 1 天。
+    ctx.send(1, { openTime: world.openServerTime(), serverTime: now, players: players.map(authPlayer) }, 0, uuid);
   },
 
   // C2S_5 ping (IdMsg{str}) -> S2C_5 IdMsg{str: server time}; uuid must echo
@@ -505,7 +506,7 @@ const handlers: Record<number, Handler> = {
     }
     const now = Date.now();
     ctx.send(2, {
-      openTime: now, serverTime: now,
+      openTime: world.openServerTime(), serverTime: now,
       players: world.listByAccount(ctx.accountId).map(authPlayer),
     }, 0, uuid);
   },

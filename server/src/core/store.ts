@@ -924,6 +924,8 @@ export interface AccountRecord {
 
 interface WorldFile {
   version: number;
+  /** batch36：开服时间（毫秒）。缺失时以最早角色 createdAt 初始化并落盘；S2C_1/S2C_2 openTime 下发此值。 */
+  openServerTime?: number;
   players: PlayerRecord[];
   /** 拍卖行在售挂牌（种子数据 + 玩家上架；玩家已购/下架的会被移除） */
   auction?: unknown[];
@@ -1069,6 +1071,17 @@ export class World {
 
   byId(id: string): PlayerRecord | undefined {
     return this.data.players.find((p) => p.id === id);
+  }
+
+  /** batch36：开服时间。首次缺失时以最早角色 createdAt 初始化并落盘（save）；无角色回落 now（后续建角不改已落值）。 */
+  openServerTime(): number {
+    const cur = Number(this.data.openServerTime);
+    if (Number.isFinite(cur) && cur > 0) return cur;
+    let best = 0;
+    for (const p of this.data.players) { const c = Number(p.createdAt); if (Number.isFinite(c) && c > 0 && (!best || c < best)) best = c; }
+    this.data.openServerTime = best || Date.now();
+    this.save();
+    return this.data.openServerTime;
   }
 
   /** 第 71 轮：返回玩家数组的活引用，供 rechainGuilds 把各玩家 guild 重链到共享 canon 对象。 */

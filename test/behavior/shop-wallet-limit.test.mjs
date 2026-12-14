@@ -155,7 +155,7 @@ test('RW-022: 日/周/终生限购重置与老档 number 兼容', { skip: !HAS_S
 test('RW-023: 164 拍卖部分卖出应推带 tar==curr 的 S2C_10 uptList', { skip: !HAS_SHOP && 'no server/data' }, () => {
   WORLD.auction = [];
   const p = makePlayer({
-    items: [{ uuid: 'au-stack-1', tempId: 'I0050001', count: 5, bag: 0, slot: 3 }],
+    lv: 20, items: [{ uuid: 'au-stack-1', tempId: 'I0050001', count: 5, bag: 0, slot: 3 }],
   });
   const { ctx, frames } = makeCtx(p);
   h164({ id: 'au-stack-1', itemX: 0, itemY: 3, count: 2, ykPrice: 100, type: 0 }, ctx, 30);

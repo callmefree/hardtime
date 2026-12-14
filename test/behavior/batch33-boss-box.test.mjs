@@ -19,7 +19,7 @@ if (!HAS_DATA) {
   const { resolveHandler } = await import('../../server/src/core/router.ts');
   const { bossListOf } = await import('../../server/src/modules/fuben_room/fubenconfig.ts');
 
-  const player = makePlayer({ id: 'pmwfpcy8646b', name: 'test1', lv: 19, mapId: 'f1001' });
+  const player = makePlayer({ id: 'pmwfpcy8646b', name: 'test1', lv: 20, mapId: 'f1001' });
   const boot = makeCtx(player);
   const grantCalls = [];
   const bootDeps = makeDeps({
@@ -49,7 +49,7 @@ if (!HAS_DATA) {
   const of = (frames, id) => frames.filter((f) => f.id === id && f.code === 0);
 
   function mkScene(mapId = 'f1001') {
-    const p = makePlayer({ id: 'pmwfpcy8646b', name: 'test1', lv: 19, mapId, fubenClaim: {} });
+    const p = makePlayer({ id: 'pmwfpcy8646b', name: 'test1', lv: 20, mapId, fubenClaim: {} });
     const { ctx, frames } = makeCtx(p, { fubenEnterAt: Date.now() - 1000 });
     // 死亡标记在 111 结算时置位（combat_scene:401），onMonsterDead 只读不写 —— 夹具须先置 dead。
     const kill = (id) => {

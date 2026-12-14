@@ -45,7 +45,7 @@ function reset(extra = {}) {
 test('161 非卖家下架：挂牌保留、背包不变、不返回成功帧', { skip: !HAS_DATA && 'no server/data' }, () => {
   const listing = { id: "au-x1", sellerId: "seller-a", tempId: "I0050001", count: 1, price: 100, currency: 0, date: Date.now() };
   reset({ auction: [listing] });
-  const thief = makePlayer({ id: "thief-c", name: "thief", items: [] });
+  const thief = makePlayer({ id: "thief-c", name: "thief", lv: 20, items: [] });
   const { ctx, frames } = makeCtx(thief);
   h161({ str: "au-x1" }, ctx, 5);
   assert.equal(WORLD.auction.length, 1, "越权下架不得删除他人挂牌");
@@ -57,7 +57,7 @@ test('161 非卖家下架：挂牌保留、背包不变、不返回成功帧', {
 test('161 本人下架：正常移除挂牌并回包', { skip: !HAS_DATA && 'no server/data' }, () => {
   const listing = { id: "au-x2", sellerId: "seller-a", tempId: "I0050001", count: 1, price: 100, currency: 0, date: Date.now() };
   reset({ auction: [listing] });
-  const me = makePlayer({ id: "seller-a", name: "seller", items: [] });
+  const me = makePlayer({ id: "seller-a", name: "seller", lv: 20, items: [] });
   const { ctx, frames } = makeCtx(me);
   h161({ str: "au-x2" }, ctx, 6);
   assert.equal(WORLD.auction.length, 0, "本人下架应移除挂牌");
@@ -65,8 +65,8 @@ test('161 本人下架：正常移除挂牌并回包', { skip: !HAS_DATA && 'no 
 });
 
 test('162 成交：卖家入账 + 双方记录 + 169 可查 + 卖家收 156 通知', { skip: !HAS_DATA && 'no server/data' }, () => {
-  const seller = makePlayer({ id: "seller-b", name: "sellerB", money: 1000, gold: 0, items: [], mails: [] });
-  const buyer = makePlayer({ id: "buyer-d", name: "buyerD", money: 5000, gold: 0, items: [], mails: [] });
+  const seller = makePlayer({ id: "seller-b", name: "sellerB", lv: 20, money: 1000, gold: 0, items: [], mails: [] });
+  const buyer = makePlayer({ id: "buyer-d", name: "buyerD", lv: 20, money: 5000, gold: 0, items: [], mails: [] });
   const listing = { id: "au-x3", sellerId: "seller-b", tempId: "I0050001", count: 1, price: 300, currency: 0, date: Date.now() };
   const sellerCtx = makeCtx(seller);
   reset({ auction: [listing], byId: (id) => (id === "seller-b" ? seller : null), players: [seller, buyer], liveCtxs: new Set([sellerCtx.ctx]) });

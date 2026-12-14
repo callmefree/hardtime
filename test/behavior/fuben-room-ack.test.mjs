@@ -30,7 +30,7 @@ const h310 = resolveHandler(310);
 const h312 = resolveHandler(312);
 
 test('310 匹配：成功路径回 code=0 空帧 + 房态 311 推送', { skip: !HAS_DATA && 'no server/data' }, () => {
-  const p = makePlayer({ id: "p310", name: "match1" });
+  const p = makePlayer({ id: "p310", name: "match1", lv: 10 });
   const { ctx, frames } = makeCtx(p);
   h310({ mapId: "f1001", type: 0 }, ctx, 777);
   const ack = frames.find((f) => f.id === 310 && f.via === "ack");

@@ -284,9 +284,10 @@ export function gsContributionAttr(id: string, value: number) {
   return { id: String(id ?? ''), attrs: [{ key: 20001, value: String(Math.max(0, Math.trunc(value) || 0)) }] };
 }
 
-/** 建会门槛（FamilyConstData）：等级、非绑钻石、名字字数上限。 */
+/** 建会门槛：等级（batch36 修正错位——客户端入口 so_family=14 级为权威，优先 SystemOpenData，回落 FamilyConstData.createLv）、非绑钻石、名字字数上限。 */
 export function gsCreateGate(playerLv: number, gold: number): { ok: boolean; needLv: number; cost: number; maxChars: number; reason?: string } {
-  const needLv = num(gsFamilyConst('createLv')) || 1;
+  const soLv = (() => { try { const t = readTable('SystemOpenData.txt'); if (!t) return 0; const ki = col(t, 'id'); const pi = col(t, 'openPars'); const row = t.data.find((r) => String(r[ki] ?? '') === 'so_family'); return row ? num(String(row[pi] ?? '').split(';')[0]) : 0; } catch { return 0; } })();
+  const needLv = soLv || num(gsFamilyConst('createLv')) || 1;
   const cost = num(gsFamilyConst('createCost')) || 0;
   const maxChars = num(gsFamilyConst('rollFreeCount')) || 8;
   const lv = num(playerLv);

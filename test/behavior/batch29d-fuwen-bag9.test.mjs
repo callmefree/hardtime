@@ -78,7 +78,7 @@ const BAG_IDS_ANCHOR = HAS_DATA ? (async () => { const fs = await import('node:f
 const cntOf = (p, id) => (p.items ?? []).filter((x) => String(x.tempId) === String(id)).reduce((n, x) => n + (Number(x.count) || 0), 0);
 const TODAY = (() => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); })();
 function fwPlayer(over = {}) {
-  const p = makePlayer({ lv: 30, vocation: 10, gold: 73290, items: [
+  const p = makePlayer({ lv: 35, vocation: 10, gold: 73290, items: [
     { uuid: 'u-ticket', tempId: 'I0020009', count: 19, bag: 0, slot: 0 },
   ], ...over });
   p.fuwen = { runes: {}, free: 0, ad: 0, total: 73, today: 73, day: TODAY };

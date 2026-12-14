@@ -83,7 +83,7 @@ test('BG-001同类 :: C2S_164 拍卖上架 count/ykPrice 非数字拒绝：不�
   load.world.auction.length = 0;
   load.sink.saves = 0;
   for (const [count, price] of [['abc', 100], [1, 'abc'], [1.5, 100], [0, 100], [1, 0], [1, -5], [NaN, 100]]) {
-    const p = makePlayer({ lv: 10, items: [{ uuid: 'u-au', tempId: 'I0050001', count: 3, bag: 0, slot: 0 }] });
+    const p = makePlayer({ lv: 20, items: [{ uuid: 'u-au', tempId: 'I0050001', count: 3, bag: 0, slot: 0 }] });
     const { ctx, frames } = ctxFor(p);
     load.world.auction.length = 0;
     load.h164({ id: 'u-au', count, ykPrice: price, type: 0, itemX: 0, itemY: 0 }, ctx, 41);
@@ -91,7 +91,7 @@ test('BG-001同类 :: C2S_164 拍卖上架 count/ykPrice 非数字拒绝：不�
     assert.equal(load.world.auction.length, 0, '非法数值不得新建挂牌（修前 count NaN 会进 listing）');
     assert.ok(frames.some((f) => f.id === 20), '应回 S2C_20 错误帧');
   }
-  const ok = makePlayer({ lv: 10, items: [{ uuid: 'u-au2', tempId: 'I0050001', count: 3, bag: 0, slot: 0 }] });
+  const ok = makePlayer({ lv: 20, items: [{ uuid: 'u-au2', tempId: 'I0050001', count: 3, bag: 0, slot: 0 }] });
   load.world.auction.length = 0;
   const oc = ctxFor(ok);
   load.h164({ id: 'u-au2', count: 1, ykPrice: 100, type: 0, itemX: 0, itemY: 0 }, oc.ctx, 42);
