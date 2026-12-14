@@ -14,7 +14,7 @@
 - 施工：新增 `tools/shadow-inspect.mjs`（只读解析器）+ `tools/shadow-allowlist.json`（空表）+ `test/behavior/shadow-inspect.test.mjs`（9 项）+ `test/fixtures/shadow/*`；不改 `server/src`、docker、compose。
 
 ### ③ 实际修改与门禁
-- commit：（收尾回填短哈希）
+- commit：4767603（feat(shadow): S1 只读巡检解析器 + EXP-001 台账）
 - 文件清单：`tools/shadow-inspect.mjs`、`tools/shadow-allowlist.json`、`test/behavior/shadow-inspect.test.mjs`、`test/fixtures/shadow/{happy,anomalies,scrub,polluted,empty}.log`、`test/fixtures/shadow/acc-sample/*.log`、`docs/shadow-experiments.md`、`docs/STATUS.md`（一句指针）。
 - 门禁实跑：`node --test test/behavior/shadow-inspect.test.mjs` 9/9；`npm run gate:static` exit=0（SUMMON_GATE_OK）。
 - 回滚：删上述工具/台账/fixture 文件即可，零线上影响（解析器纯只读，输出只进 /workspace/.tmp）。
