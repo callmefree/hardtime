@@ -71,6 +71,16 @@ need(index.includes('currMp: c.mp') && index.includes('maxMp: c.maxMp'), 'index 
 const combat = readFileSync(path.join(ROOT, 'server', 'src', 'modules', 'combat_scene', 'index.ts'), 'utf8');
 need(/export function pushCompanionAttrs\(/.test(combat), 'combat_scene 缺伙伴 S2C_11 下发通道 pushCompanionAttrs');
 need(combat.includes('pushCompanionAttrs(ctx, h.owner, h.companion'), '治疗伙伴后未调用 S2C_11 下发通道（batch46D1）');
+// batch46D2：伙伴技能轮转（skillQuick 顺序 / CD / 扣蓝 / 46C 友方通道）。
+for (const fn of ['companionSkillMetasOf', 'companionSkillCooldownMs', 'companionHealBaseOf']) {
+  need(readFileSync(mod, 'utf8').includes('export function ' + fn), 'companions 模块缺导出 ' + fn + '（batch46D2）');
+}
+need(index.includes('companionSkillMetasOf(c.def)'), 'index companionTick 未接 skillQuick 技能轮转（batch46D2）');
+need(index.includes('companionSkillCooldownMs(meta)'), 'index 技能轮转未接 CD 计算（batch46D2）');
+need(index.includes('companionCastSkill(ctx, c, meta.realId'), 'index 技能轮转未走 combat_scene 结算出口（batch46D2）');
+need(/export function companionCastSkill\(/.test(combat), 'combat_scene 缺伙伴技能结算出口 companionCastSkill（batch46D2）');
+need(combat.includes("pushCompanionAttrs(owner, owner, cp, ['mp'])"), '伙伴施法未推 S2C_11 扣蓝（batch46D2）');
+need(combat.includes('pushBuffToCompanion(owner, rec.owner'), '伙伴技能增益未复用 46C 伙伴 buff 112 通道（batch46D2）');
 
 // 通道证据：二人不得出现在怪物/召唤物表（否则客户端名字来源改走 S2C_17 / S2C_46）
 for (const name of ['MonsterData.txt', 'ZhaoHuanWuData.txt']) {
@@ -84,4 +94,4 @@ if (fails.length) {
   console.error('COMPANION_GATE_RED\n - ' + fails.join('\n - '));
   process.exit(1);
 }
-console.log('COMPANION_GATE_GREEN table=' + (HAS_TABLE ? 'yes' : 'fallback') + ' rows=' + rows.length + ' wiring=16/13+19/111/21/skillQuick/11');
+console.log('COMPANION_GATE_GREEN table=' + (HAS_TABLE ? 'yes' : 'fallback') + ' rows=' + rows.length + ' wiring=16/13+19/111/21/skillQuick/11/46D2-rotation');

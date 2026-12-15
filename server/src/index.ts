@@ -28,7 +28,7 @@ import { registerActivity, pushHgReady } from './modules/activity/index.ts';
 import { registerTask, acceptTaskCore, autoAcceptMainlineTasks } from './modules/task/index.ts';
 import { registerFubenRoom, broadcastRoom, copyViewOptsOf, fbAllocBattleKey, fbAllocStateFresh, fbPlayerOf, maybeLaunchRoom, roomPushId } from './modules/fuben_room/index.ts';
 import { bossListFromBossTable, bossListOf } from './modules/fuben_room/fubenconfig.ts';
-import { registerCombatScene, aoiEnabledFor, aoiRingPos, clearGuaJiInfo, clearGuaJiStop, guaJiInfoBody, monsterMsg, onMonsterDead, plotPushOnHp, pushProgressTasks, resyncBossInfoIfPending } from './modules/combat_scene/index.ts';
+import { registerCombatScene, aoiEnabledFor, aoiRingPos, clearGuaJiInfo, clearGuaJiStop, companionCastSkill, guaJiInfoBody, monsterMsg, onMonsterDead, plotPushOnHp, pushCompanionAttrs, pushProgressTasks, resyncBossInfoIfPending } from './modules/combat_scene/index.ts';
 import { dotReleaseOwner } from './modules/combat_scene/trapdotrun.ts';
 // r381 Batch 19Y（P0 修复）：19X 提交 9ced3ee 误删了下面两行 import，但 tpAdd/tpList 仍在用
 //   （index.ts:2588 tpList 扫陷阱、combat_scene/index.ts:2569 tpAdd 放陷阱）。实测 origin/master 上
@@ -140,7 +140,7 @@ import { auctionInfo, auctionItemName, loadAuctionSeeds, listingInfo, type Listi
 import { AOI_RADIUS, mpClamp, mpJoin, mpLeave, mpRoster, mpSetEmit, mpSetKeyResolver, mpTargets, mpTargetsOf } from './core/multiplayer.ts';
 // 第 189 轮 Batch-A1：世界视图与角色状态推送载荷（14/16/19/21/24/28/31/32/33/34/37）
 import { wvAroundPlayer, wvAroundTrap, wvIdsMsg, wvItemsResp, wvMapChangeRes, wvMoveReq, wvParamChangeResp, wvPlayerStyle, wvPositionResp } from './modules/shared/combat/worldview.ts';
-import { companionDefsOf, companionDir, companionSkillListOf, companionSkillQuickOf, companionStep, spawnCompanions, type CompanionState } from './modules/shared/fuben/companions.ts';
+import { companionDefsOf, companionDir, companionSkillCooldownMs, companionSkillListOf, companionSkillMetasOf, companionSkillQuickOf, companionStep, COMPANION_SKILL_GCD_MS, spawnCompanions, type CompanionState } from './modules/shared/fuben/companions.ts';
 import { chatRecipients, CHAT } from './modules/social/chat.ts';
 import { chatHistKeyOf, chatHistPush, chatHistRows } from './modules/social/chathist.ts';
 import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from './modules/social/liaotian.ts';
@@ -2960,7 +2960,99 @@ function clearFubenCompanions(ctx: Ctx, reason: string): void {
   ctx.log('FUBEN COMPANION clear ' + reason + ' n=' + list.length);
 }
 
-/** 每帧：归队（13 多点路径）/瞬移兜底（19+13）/出手（111，真实扣血 + 击杀结算）。 */
+/** batch46D2：伙伴轮转候选友方（主人玩家 + 主人伙伴；不猜未验证的队伍/其他玩家范围）。 */
+function companionAlliesOf(ctx: Ctx): Array<{ id: string; x: number; y: number; hp: number; maxHp: number }> {
+  const p = ctx.player;
+  if (!p) return [];
+  const out = [{ id: String(p.id), x: Number(ctx.px) || 0, y: Number(ctx.py) || 0, hp: Number(ctx.hp) || 0, maxHp: Number(ctx.maxHp) || 0 }];
+  for (const cp of ctx.companions ?? []) {
+    out.push({ id: cp.id, x: Number(cp.x) || 0, y: Number(cp.y) || 0, hp: Number(cp.hp) || 0, maxHp: Number(cp.maxHp) || 0 });
+  }
+  return out;
+}
+
+/**
+ * batch46D2：按官方 skillQuick 顺序取第一个可用技能（CD 就绪 / 蓝够 / 有合法目标）并施放。
+ * 官服 f1012 证据：技能顺序 = S2C_16 skillQuick 顺序；每次施法扣 SkillData.expend 蓝；
+ * 增益按 duration 到期再放（20005/20007/60003 约 120s）；目标死亡/无怪时攻击技能跳过（脱战停止）。
+ */
+function companionTryCast(ctx: Ctx, c: CompanionState, now: number): boolean {
+  if (now < Number(c.nextSkillAt ?? 0)) return false;
+  const metas = companionSkillMetasOf(c.def);
+  if (!metas.length) return false;
+  const monsters = [...(ctx.monsters?.values() ?? [])].filter((m) => !m.dead && Number(m.hp) > 0);
+  const allies = companionAlliesOf(ctx);
+  for (const meta of metas) {
+    if (now < Number(c.skillReadyAt?.[meta.realId] ?? 0)) continue;
+    if (Number(c.mp) < meta.mpCost) continue;
+    let targetIds: string[] = [];
+    let primaryId = '';
+    if (meta.isHeal) {
+      const range = meta.distanceYards > 0 ? meta.distanceYards / 6 : (meta.radiusCells || 10);
+      const cands = allies
+        .filter((a) => a.hp > 0 && a.hp < a.maxHp && Math.hypot(a.x - c.x, a.y - c.y) <= range + 1e-9)
+        .sort((a, b) => a.hp / Math.max(1, a.maxHp) - b.hp / Math.max(1, b.maxHp) || a.hp - b.hp);
+      if (!cands.length) continue;
+      targetIds = [cands[0].id];
+      primaryId = cands[0].id;
+    } else if (meta.isBuff) {
+      if (meta.scope === 'T3') {
+        const radius = meta.radiusCells || (meta.distanceYards > 0 ? meta.distanceYards / 6 : 0) || 5;
+        const rec = allies.filter((a) => Math.hypot(a.x - c.x, a.y - c.y) <= radius + 1e-9);
+        if (!rec.length) continue;
+        const maxT = meta.maxTargets > 0 ? meta.maxTargets : rec.length;
+        const sel = rec.slice(0, maxT);
+        targetIds = sel.map((a) => a.id);
+        primaryId = sel.some((a) => a.id === c.id) ? c.id : sel[0].id;
+      } else {
+        targetIds = [c.id];
+        primaryId = c.id;
+      }
+    } else {
+      const pass = (m: { hp: number; maxHp?: number }) => meta.requireLowHpPct == null
+        || (Number(m.hp) / Math.max(1, Number(m.maxHp ?? m.hp)) * 100 < meta.requireLowHpPct);
+      const dist = (m: { x: number; y: number }, x: number, y: number) => Math.hypot(m.x - x, m.y - y);
+      let cands = [];
+      if (meta.scope === 'T2') {
+        const radius = meta.radiusCells > 0 ? meta.radiusCells : (meta.distanceYards > 0 ? meta.distanceYards / 6 : 3.2);
+        cands = monsters.filter(pass).filter((m) => dist(m, c.x, c.y) <= radius + 1e-9).sort((a, b) => dist(a, c.x, c.y) - dist(b, c.x, c.y));
+      } else {
+        const range = meta.distanceYards > 0 ? meta.distanceYards / 6 : 3.2;
+        cands = monsters.filter(pass).filter((m) => dist(m, c.x, c.y) <= range + 1e-9).sort((a, b) => dist(a, c.x, c.y) - dist(b, c.x, c.y));
+      }
+      if (!cands.length) continue;
+      const primary = cands[0];
+      if (meta.scope === 'T1' && meta.aoeRadiusCells > 0) {
+        const aoe = monsters
+          .filter(pass)
+          .filter((m) => dist(m, primary.x, primary.y) <= meta.aoeRadiusCells + 1e-9)
+          .sort((a, b) => dist(a, primary.x, primary.y) - dist(b, primary.x, primary.y));
+        const maxT = meta.maxTargets > 0 ? meta.maxTargets : 8;
+        const sel = aoe.slice(0, maxT);
+        if (!sel.some((m) => m.id === primary.id)) sel.unshift(primary);
+        targetIds = sel.map((m) => m.id);
+        primaryId = primary.id;
+      } else {
+        const maxT = (meta.scope === 'T2' && meta.maxTargets > 0) ? meta.maxTargets : 1;
+        targetIds = cands.slice(0, maxT).map((m) => m.id);
+        primaryId = primary.id;
+      }
+    }
+    const res = companionCastSkill(ctx, c, meta.realId, targetIds, primaryId, now);
+    if (!res.ok) continue;
+    c.skillReadyAt = c.skillReadyAt ?? {};
+    const cd = companionSkillCooldownMs(meta);
+    const ready = Number.isFinite(cd) ? now + cd : Number.MAX_SAFE_INTEGER;
+    c.skillReadyAt[meta.realId] = ready;
+    c.nextSkillAt = now + COMPANION_SKILL_GCD_MS;
+    ctx.log('FUBEN COMPANION SKILL ' + c.id + ' ' + meta.realId + '(' + meta.name + ') targets=' + targetIds.length
+      + ' mp=' + c.mp + '/' + c.maxMp + ' cd=' + (Number.isFinite(cd) ? cd : 'inf'));
+    return true;
+  }
+  return false;
+}
+
+/** 每帧：归队（13 多点路径）/瞬移兜底（19+13）/出手（111，真实扣血 + 击杀结算）/技能轮转（46D2）。 */
 function companionTick(ctx: Ctx, now: number): void {
   const list = ctx.companions;
   const p = ctx.player;
@@ -2970,6 +3062,15 @@ function companionTick(ctx: Ctx, now: number): void {
   if (!defs.length) {
     clearFubenCompanions(ctx, 'left ' + mapId);
     return;
+  }
+  // batch46D2：伙伴回蓝（官方 f1012 MP 帧逐秒 +75；复用玩家 7.5%/s 口径）。有变化推 S2C_11 key25。
+  for (const c of list) {
+    const reg = mpRegenStep({ mp: Number(c.mp), maxMp: Number(c.maxMp), mpAt: c.mpAt }, now, TIME_SCALE);
+    c.mpAt = reg.mpAt;
+    if (reg.mp > Number(c.mp)) {
+      c.mp = reg.mp;
+      pushCompanionAttrs(ctx, ctx, c, ['mp']);
+    }
   }
   const monsters = [...ctx.monsters.values()].map((m) => ({ id: m.id, x: m.x, y: m.y, hp: m.hp, dead: m.dead }));
   const acts = companionStep(list, { x: ctx.px, y: ctx.py }, monsters, now);
@@ -3034,6 +3135,11 @@ function companionTick(ctx: Ctx, now: number): void {
     }, 0, 0);
     ctx.log('FUBEN COMPANION HIT ' + c.id + ' -> ' + m.id + ' dmg=' + dmg + ' hp=' + m.hp + '/' + m.maxHp);
     if (death) onMonsterDead(ctx, m.id);
+  }
+  // batch46D2：技能轮转放在基础攻击之后（互不阻塞）；每伙伴每 tick 最多放一个技能。
+  for (const c of list) {
+    if (Number(c.hp) <= 0) continue;
+    companionTryCast(ctx, c, now);
   }
 }
 

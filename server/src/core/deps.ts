@@ -113,7 +113,7 @@ export interface ServerDeps {
   onSummonCast(ctx: Ctx, realId: string): void;
   // ── Batch 3A / bag_equip 起用：背包维度、外观/掉落/任务扇出、宝石事务回滚 ─────────
   /** 战斗 buff 推送（tId/wireMs 来自技能表）。 */
-  pushBuff(ctx: Ctx, tId: string, wireMs: number, skillId?: string, skillUUID?: string, timerMs?: number): void;
+  pushBuff(ctx: Ctx, tId: string, wireMs: number, skillId?: string, skillUUID?: string, timerMs?: number, releaserId?: string): void;
   /** 查询玩家当前是否持有指定 tId 的有效 buff。 */
   hasBuff(ctx: Ctx, tId: string): boolean;
   /** 移除玩家指定 tId 的 buff 并向客户端推送移除帧（无则返回 false）。 */

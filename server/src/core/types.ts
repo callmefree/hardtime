@@ -150,7 +150,11 @@ export interface Ctx {
    */
   companions?: Array<{
     id: string;
-    def: { id: string; mapId: string; name: string; vocation: number; sex: number; lv: number; maxHp: number; maxMp?: number; attack: number; intervalMs: number; followDistance: number };
+    def: {
+      id: string; mapId: string; name: string; vocation: number; sex: number; lv: number;
+      maxHp: number; maxMp?: number; attack: number; intervalMs: number; followDistance: number;
+      skillId?: string; skillIds?: string[]; attrs?: Array<{ key: number; value: string }>;
+    };
     x: number;
     y: number;
     hp: number;
@@ -159,6 +163,10 @@ export interface Ctx {
     mp: number;
     maxMp: number;
     nextAttackAt: number;
+    /** batch46D2：技能 realId → 下次可施放时间 / 公共技能节奏 / 回蓝基线 */
+    skillReadyAt?: Record<string, number>;
+    nextSkillAt?: number;
+    mpAt?: number;
   }>;
   /** 本次进副本的时间戳（用于结算展示耗时） */
   fubenEnterAt?: number;

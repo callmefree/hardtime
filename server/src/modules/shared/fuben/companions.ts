@@ -46,8 +46,8 @@ export interface CompanionDef {
   chenghaoId: string;
   zhanli: number;
   skillId: string;
-  skillIds: string[];
-  attrs: CompanionAttr[];
+  skillIds?: string[];
+  attrs?: CompanionAttr[];
 }
 
 export interface CompanionState {
@@ -65,6 +65,40 @@ export interface CompanionState {
   nextAttackAt: number;
   /** 下一次可步进的时间戳（ms；batch46B 步频预算） */
   nextMoveAt: number;
+  /** batch46D2：技能 realId → 下次可施放时间（受 SkillData.cd 与增益 duration 约束） */
+  skillReadyAt?: Record<string, number>;
+  /** batch46D2：下一次可放技能的时间戳（ms；官服伙伴约 1s 一次技能节奏的保守口径） */
+  nextSkillAt?: number;
+  /** batch46D2：伙伴回蓝基线（ms；复用 mpRegenStep 7.5%/s） */
+  mpAt?: number;
+}
+
+/** batch46D2：伙伴技能轮转所需的表内元数据（SkillData 行按 realId 懒解析）。 */
+export interface CompanionSkillMeta {
+  baseId: string;
+  realId: string;
+  name: string;
+  mpCost: number;
+  cdMs: number;
+  castingTimeMs: number;
+  scope: string;
+  needTarget: boolean;
+  durationMs: number;
+  distanceYards: number;
+  /** T2 自身周围 / T3 友方周围的半径（格；mainAttrScopePars 第3段码/6） */
+  radiusCells: number;
+  /** mainAttrScopePars 第5段首值（最多目标数） */
+  maxTargets: number;
+  /** T5/T3 直接治疗（desc1 恢复生命，非 HoT） */
+  isHeal: boolean;
+  /** T0/T3/T5 且非治疗的友方/自身增益 */
+  isBuff: boolean;
+  /** desc1 含「伤害」（否则为控制/嘲讽等无伤技能） */
+  hasDamage: boolean;
+  /** 例：60011 愤怒之剑仅对生命值低于 20% 目标使用 */
+  requireLowHpPct: number | null;
+  /** desc1 的「半径N码」AoE（如 20022 暴风雪目标半径 15 码） */
+  aoeRadiusCells: number;
 }
 
 export interface CompanionPlayer { x: number; y: number }
@@ -85,6 +119,10 @@ export const COMPANION_MOVE_INTERVAL_MS = 180;
 export const COMPANION_PLAYER_STEP_MS = 200;
 /** 单次 tick 内多连步上限（格；防慢 tick 一帧甩满全场，与 warp 兜底互补）。 */
 export const COMPANION_MAX_STEPS_PER_TICK = 5;
+/** batch46D2：官服 f1012 MP 扣减事件间隔实测：瞬发技能约 1s 一次（0.6~1.0s），保守取 1000ms 公共节奏。 */
+export const COMPANION_SKILL_GCD_MS = 1000;
+/** batch46D2：SkillData.cd=0 的长读条技能（20016 寒冰箭）f1012 实测起始间隔 2.81~2.83s，保守取 2800ms。 */
+export const COMPANION_CD_FALLBACK_MS = 2800;
 
 const CACHE = new Map<string, CompanionDef[]>();
 
@@ -166,6 +204,114 @@ export function companionSkillListOf(def: CompanionDef) {
 export function companionSkillQuickOf(def: CompanionDef) {
   const layout = COMPANION_SKILL_LAYOUT[def.id];
   return (layout?.quick ?? []).map((skillId, index) => ({ index, skillId }));
+}
+
+let COMPANION_SKILL_TABLE: Map<string, CompanionSkillMeta> | null = null;
+
+/**
+ * batch46D2：从 SkillData.txt 懒解析伙伴快捷栏用到的 lv1 realId（baseId + '001'）。
+ * 表缺失/解析失败时返回空表（伙伴不自动放技能，保持旧行为，不猜数值）。
+ */
+function companionSkillTable(): Map<string, CompanionSkillMeta> {
+  if (COMPANION_SKILL_TABLE) return COMPANION_SKILL_TABLE;
+  const out = new Map<string, CompanionSkillMeta>();
+  COMPANION_SKILL_TABLE = out;
+  try {
+    const want = new Set<string>();
+    for (const layout of Object.values(COMPANION_SKILL_LAYOUT)) {
+      for (const base of layout.quick) want.add(base + '001');
+    }
+    const lines = readFileSync(new URL('../../../../data/config/SkillData.txt', import.meta.url), 'utf8').split(/\r?\n/);
+    const head = (lines[0] ?? '').split(SEP).map((h) => h.trim());
+    const col = (name: string) => head.indexOf(name);
+    const iReal = col('realId'), iName = col('name'), iId = col('id'), iExp = col('expend');
+    const iCd = col('cd'), iCast = col('castingTime'), iScope = col('mainAttrScope'), iNeed = col('needTarget');
+    const iDur = col('duration'), iDist = col('distance'), iPars = col('mainAttrScopePars');
+    const iDesc = col('desc1'), iPos = col('skillPosition');
+    for (let i = 2; i < lines.length; i++) {
+      const c = lines[i].split(SEP);
+      const realId = String(c[iReal] ?? '').trim();
+      if (!realId || !want.has(realId)) continue;
+      const num = (idx: number) => (idx >= 0 ? Number(String(c[idx] ?? '').trim()) || 0 : 0);
+      const str = (idx: number) => (idx >= 0 ? String(c[idx] ?? '').trim() : '');
+      const exp = str(iExp);
+      const mpCost = exp.startsWith('1;') ? Math.max(0, Math.trunc(Number(exp.slice(2)) || 0)) : 0;
+      const scope = str(iScope);
+      const needTarget = str(iNeed) === '1';
+      const desc1 = str(iDesc);
+      const rawPars = str(iPars);
+      const seg = rawPars.split(';');
+      const lenYards = Number(seg[2] ?? 0) || 0;
+      const maxTargets = Math.trunc(Number(String(seg[4] ?? '').split(',')[0]) || 0);
+      const isHeal = (scope === 'T5' || scope === 'T3') && !needTarget
+        && /恢复|回复/.test(desc1) && /生命/.test(desc1)
+        && !/持续|每\s*\d+\s*秒|增益状态|总计|小于|低于|护盾|吸收/.test(desc1);
+      const isBuff = !isHeal && !needTarget && (scope === 'T0' || scope === 'T3' || scope === 'T5');
+      const hasDamage = !isHeal && /伤害/.test(desc1);
+      const lowM = desc1.match(/生命值低于\s*(\d+(?:\.\d+)?)\s*%/);
+      const aoeM = desc1.match(/半径\s*(\d+(?:\.\d+)?)\s*码/);
+      const maxM = desc1.match(/最多\s*(\d+)\s*个/);
+      out.set(realId, {
+        baseId: str(iId) || realId.slice(0, -3),
+        realId,
+        name: str(iName),
+        mpCost,
+        cdMs: num(iCd),
+        castingTimeMs: num(iCast),
+        scope,
+        needTarget,
+        durationMs: num(iDur),
+        distanceYards: num(iDist),
+        radiusCells: lenYards > 0 ? lenYards / 6 : 0,
+        maxTargets: maxTargets > 0 ? maxTargets : (maxM ? Number(maxM[1]) || 0 : 0),
+        isHeal,
+        isBuff,
+        hasDamage,
+        requireLowHpPct: lowM ? Number(lowM[1]) || null : null,
+        aoeRadiusCells: aoeM ? (Number(aoeM[1]) || 0) / 6 : 0,
+      });
+    }
+  } catch {
+    // 表不可读：返回空表（调用方不施放技能，保持旧行为）
+  }
+  return out;
+}
+
+/** batch46D2：按官方 skillQuick 顺序返回该伙伴可用的技能元数据（未知伙伴返回空数组）。 */
+export function companionSkillMetasOf(def: { id: string }): CompanionSkillMeta[] {
+  const layout = COMPANION_SKILL_LAYOUT[def.id];
+  if (!layout) return [];
+  const table = companionSkillTable();
+  const out: CompanionSkillMeta[] = [];
+  for (const base of layout.quick) {
+    const meta = table.get(base + '001');
+    if (meta) out.push(meta);
+  }
+  return out;
+}
+
+/**
+ * batch46D2：技能实际冷却口径（表内证据 + f1012 间隔实测）。
+ *   · 增益：cd 与 duration 取大（官服 20005/20007/60003 均按 120s 到期再放）；duration<0 永久只放一次；
+ *   · 伤害/控制：SkillData.cd；cd=0 的长读条技能按 f1012 实测 20016 间隔 2.8s 兜底；
+ *   · 其余无 cd 瞬发按 1s 公共节奏。
+ */
+export function companionSkillCooldownMs(meta: CompanionSkillMeta): number {
+  if (meta.isBuff) {
+    if (meta.durationMs < 0) return Number.POSITIVE_INFINITY;
+    if (meta.durationMs > 0) return Math.max(meta.cdMs, meta.durationMs);
+  }
+  if (meta.cdMs > 0) return meta.cdMs;
+  if (meta.castingTimeMs > 0) return Math.max(meta.castingTimeMs, COMPANION_CD_FALLBACK_MS);
+  return COMPANION_SKILL_GCD_MS;
+}
+
+/** batch46D2：伙伴治疗量（表内 Parameter 系数 × 伙伴面板 16/17 强度，兜底 def.attack）。 */
+export function companionHealBaseOf(def: { attack: number; attrs?: CompanionAttr[] }, stat: 'attack' | 'spell'): number {
+  const key = stat === 'attack' ? 16 : 17;
+  const row = (def.attrs ?? []).find((a) => Number(a.key) === key);
+  const v = Number(row?.value);
+  return Number.isFinite(v) && v > 0 ? v : Number(def.attack) || 1;
 }
 
 /** 读磁盘表；文件不存在/不可读返回 null（由调用方决定退回内置兜底）。 */
@@ -252,6 +398,8 @@ export function spawnCompanions(playerId: string, defs: CompanionDef[], px: numb
       maxMp,
       nextAttackAt: 0,
       nextMoveAt: 0,
+      skillReadyAt: {},
+      nextSkillAt: 0,
     };
   });
 }

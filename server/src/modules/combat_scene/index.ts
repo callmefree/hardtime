@@ -144,6 +144,7 @@ import { tpAdd } from './trappush.ts';
 import { dotAdd, dotBindHost } from './trapdotrun.ts';
 import { cellCenterPx, pxToCell } from './trapdot.ts';
 import { effectiveSkillMpCost, skillExpendOf, skillMpCost, skillSpendOf } from './skillmp.ts';
+import { companionHealBaseOf } from '../shared/fuben/companions.ts';
 import {
   tgClaim,
   tgKillNote,
@@ -455,6 +456,227 @@ export function pushCompanionAttrs(
   try {
     for (const q of sceneOthers(source, cp.x, cp.y)) emit(q);
   } catch { /* 测试夹具无 sceneOthers 时只发 source/owner */ }
+}
+
+function companionDirBetween(fromX: number, fromY: number, toX: number, toY: number): number {
+  const dx = toX - fromX;
+  const dy = toY - fromY;
+  if (!dx && !dy) return 0;
+  const deg = (Math.atan2(dx, -dy) * 180) / Math.PI;
+  return ((Math.round(deg / 45) % 8) + 8) % 8;
+}
+
+/**
+ * batch46D2：伙伴技能施放统一出口（由 index.ts companionTick 按 skillQuick 顺序选中后调用）。
+ *
+ * 复用 46C 通道：
+ *   · 友方技能（T0/T3/T5 && needTarget=0）只结算友方实体，绝不把当前怪并入（46A 口径）；
+ *   · 治疗按 SkillData.Parameter 表内系数 × 伙伴面板 16/17 强度（表内证据，未有未满血官服样本）；
+ *   · 增益推 S2C_112（player 走 pushBuff，伙伴走 pushBuffToCompanion），releaserId=伙伴 id；
+ *   · 伤害/控制走 S2C_111 actors（与既有伙伴普攻/玩家 111 同形），死亡后 onMonsterDead 记主人击杀。
+ * 扣蓝先推 S2C_11{key25}（官服 f1012 施法前约 10ms 的蓝量帧），治疗回血在 111 之后补 11{hp,mp}（46D1）。
+ */
+export function companionCastSkill(
+  owner: Ctx,
+  cp: CompanionEntity,
+  skillId: string,
+  targetIds: string[],
+  primaryId?: string,
+  now = Date.now(),
+): { ok: boolean; reason?: string } {
+  const p = owner.player;
+  if (!p) return { ok: false, reason: 'no-player' };
+  const sIdx = ensureSkillTableIndex();
+  const row = sIdx.byRealId.get(skillId);
+  if (!row) return { ok: false, reason: 'no-skill' };
+  const friendlySkill = !row.needTarget
+    && (row.mainAttrScope === 'T0' || row.mainAttrScope === 'T3' || row.mainAttrScope === 'T5');
+  const healInfo = resolveSkillHeal(skillId, sIdx);
+  const ids = [...new Set(targetIds.map(String).filter(Boolean))];
+  const monsterIds: string[] = [];
+  const friendIds: string[] = [];
+  for (const id of ids) {
+    const mm = owner.monsters?.get(id);
+    if (!friendlySkill && mm) {
+      if (!mm.dead && Number(mm.hp) > 0) monsterIds.push(id);
+      continue;
+    }
+    if (id === p.id) { friendIds.push(id); continue; }
+    const ent = friendlyEntityOf(owner, id);
+    if (ent) friendIds.push(id);
+  }
+  if (!monsterIds.length && !friendIds.length) return { ok: false, reason: 'no-target' };
+  const cost = skillMpCost(skillId);
+  if (Number(cp.mp) < cost) return { ok: false, reason: 'mp' };
+  if (cost > 0) {
+    cp.mp = Math.max(0, Number(cp.mp) - cost);
+    cp.mpAt = now;
+    pushCompanionAttrs(owner, owner, cp, ['mp']);
+  }
+  const healAmt = healInfo
+    ? Math.max(1, Math.round(companionHealBaseOf(cp.def, healInfo.stat) * healInfo.pct) + Math.round(healInfo.flat))
+    : 0;
+  const damageSkill = !healInfo && !friendlySkill && /伤害/.test(String(row.desc1 ?? ''));
+  const actors: Array<Record<string, unknown>> = [];
+  const healedCompanions: Array<{ owner: Ctx; companion: CompanionEntity }> = [];
+  const deadMonsters: string[] = [];
+  const monsterById = new Map<string, MonsterState>();
+  for (const id of monsterIds) {
+    const m = owner.monsters!.get(id)!;
+    monsterById.set(id, m);
+    const mdef = getMonster(m.tId);
+    let hurt = 0;
+    let death = 0;
+    let attackResult = 0;
+    if (damageSkill) {
+      const coef = SKILL_DMG_COEF[skillId] ?? 1;
+      hurt = Math.max(1, Math.round((Number(cp.def.attack) || 1) * coef * (0.9 + Math.random() * 0.2)));
+      m.hp = Math.max(0, m.hp - hurt);
+      death = m.hp === 0 ? 1 : 0;
+      if (death) m.dead = true;
+      attackResult = 1;
+      if (death) deadMonsters.push(id);
+    }
+    actors.push({
+      id, death, attackResult, curHp: m.hp, hurt, hatredName: '', status: 1,
+      monsterExp: death ? Number(mdef?.exp ?? 0) : 0,
+    });
+  }
+  for (const id of friendIds) {
+    let curHp = 0;
+    if (id === p.id) {
+      curHp = owner.hp;
+      if (healInfo && !owner.dead && owner.hp > 0) {
+        const before = owner.hp;
+        owner.hp = Math.min(owner.maxHp, owner.hp + healAmt);
+        curHp = owner.hp;
+        if (curHp !== before) owner.log('HEAL ' + skillId + ' -> ' + id + ' +' + (curHp - before) + ' hp=' + curHp + '/' + owner.maxHp);
+      }
+    } else {
+      const ent = friendlyEntityOf(owner, id);
+      if (!ent) continue;
+      curHp = ent.hp;
+      if (healInfo) {
+        if (ent.kind === 'player' && ent.ctx) {
+          if (!ent.ctx.dead && ent.ctx.hp > 0) {
+            const before = ent.ctx.hp;
+            ent.ctx.hp = Math.min(ent.maxHp, ent.ctx.hp + healAmt);
+            curHp = ent.ctx.hp;
+            if (curHp !== before) owner.log('HEAL ' + skillId + ' -> ' + id + ' +' + (curHp - before) + ' hp=' + curHp + '/' + ent.maxHp);
+          } else curHp = ent.ctx.hp;
+        } else if (ent.companion) {
+          if (Number(ent.companion.hp) > 0) {
+            const before = Number(ent.companion.hp);
+            ent.companion.hp = Math.min(ent.maxHp, before + healAmt);
+            curHp = Number(ent.companion.hp);
+            if (curHp !== before) {
+              owner.log('HEAL ' + skillId + ' -> ' + id + ' +' + (curHp - before) + ' hp=' + curHp + '/' + ent.maxHp);
+              if (ent.owner && !healedCompanions.some((x) => x.companion.id === ent.companion!.id)) {
+                healedCompanions.push({ owner: ent.owner, companion: ent.companion });
+              }
+            }
+          } else curHp = Number(ent.companion.hp);
+        }
+      }
+    }
+    actors.push({
+      id, death: 0, attackResult: healInfo ? 1 : 0, curHp, hurt: 0,
+      hatredName: '', status: 1, monsterExp: 0,
+    });
+  }
+  if (!actors.length) return { ok: false, reason: 'no-actor' };
+  const primary = (primaryId && actors.some((a) => String(a.id) === String(primaryId)) ? String(primaryId) : '')
+    || String(actors[0].id);
+  const primaryMonster = monsterById.get(primary);
+  const sx = Math.round((Number(cp.x) + 0.5) * 60);
+  const sy = Math.round((Number(cp.y) + 0.5) * 60);
+  const tx = primaryMonster ? Math.round((Number(primaryMonster.x) + 0.5) * 60) : sx;
+  const ty = primaryMonster ? Math.round((Number(primaryMonster.y) + 0.5) * 60) : sy;
+  const dir = primaryMonster
+    ? companionDirBetween(Number(cp.x), Number(cp.y), Number(primaryMonster.x), Number(primaryMonster.y))
+    : 0;
+  const hasMonster = monsterIds.length > 0;
+  const body = {
+    id: cp.id,
+    skillId,
+    actors,
+    selfX: sx,
+    selfY: sy,
+    releaseX: sx,
+    releaseY: sy,
+    targetX: tx,
+    targetY: ty,
+    dir,
+    time: now,
+    attackType: hasMonster ? 1 : 0,
+    startSing: -1,
+    transient: 0,
+    targetId: primary,
+    castingTime: 0,
+    needChong: 0,
+    targetPixesX: 0,
+    targetPixesY: 0,
+    skillEffectId: '',
+  };
+  owner.send(111, body, 0, 0);
+  try {
+    for (const q of sceneOthers(owner, cp.x, cp.y)) q.send(111, body, 0, 0);
+  } catch { /* 测试夹具无 sceneOthers */ }
+  for (const h of healedCompanions) pushCompanionAttrs(owner, h.owner, h.companion, ['hp', 'mp']);
+
+  // 46C 友方增益通道：给自己/队友/伙伴都推 S2C_112，releaserId 用伙伴 id。
+  const sbf = skillBuffInfo(skillId);
+  if (sbf && friendlySkill) {
+    const { wireMs, timerMs } = buffWireTimings(sbf.durationMs, sbf.tId, null, TIME_SCALE);
+    const recipients: FriendlyEntity[] = [];
+    const seenRecipients = new Set<string>();
+    const addRecipient = (e: FriendlyEntity | null) => {
+      if (e && !seenRecipients.has(e.id)) { seenRecipients.add(e.id); recipients.push(e); }
+    };
+    for (const id of friendIds) {
+      if (id === p.id) addRecipient({ kind: 'player', id, hp: owner.hp, maxHp: owner.maxHp, ctx: owner });
+      else addRecipient(friendlyEntityOf(owner, id));
+    }
+    // T0 群体光环（60009 坚定光环：自身周围所有友方）：actors 仍只含自己（f1012），112 扩到范围内友方。
+    if (row.mainAttrScope === 'T0'
+      && /周围|范围/.test(String(row.desc1 ?? '')) && /友方/.test(String(row.desc1 ?? ''))) {
+      const sc = parseScopePars(row.scopeParsRaw);
+      if (sc.radiusCells > 0) for (const e of nearbyFriendlyEntities(owner, sc.radiusCells)) addRecipient(e);
+    }
+    let needSnap = false;
+    for (const rec of recipients) {
+      if (rec.kind === 'player' && rec.ctx === owner) {
+        pushBuff(owner, sbf.tId, wireMs, sbf.baseSkillId, skillId, timerMs, cp.id);
+        needSnap = true;
+        continue;
+      }
+      if (rec.kind === 'player' && rec.ctx) {
+        pushBuff(rec.ctx, sbf.tId, wireMs, sbf.baseSkillId, skillId, timerMs, cp.id);
+        pushFullPlayerSnapshot(rec.ctx);
+      } else if (rec.kind === 'companion' && rec.owner && rec.companion) {
+        pushBuffToCompanion(owner, rec.owner, rec.companion, sbf.tId, wireMs, sbf.baseSkillId, skillId, timerMs, cp.id);
+      }
+    }
+    if (needSnap) pushFullPlayerSnapshot(owner);
+  }
+
+  // 31 陷阱实体（60004 圣焰 / 20022 暴风雪；模板=trap+realId，命中 TrapData 才发）。
+  try {
+    const mapId = String(p.mapId ?? '');
+    const trapCell = row.releaseRule === 1 && primaryMonster
+      ? { x: Math.round(Number(primaryMonster.x)), y: Math.round(Number(primaryMonster.y)) }
+      : { x: Math.round(Number(cp.x)), y: Math.round(Number(cp.y)) };
+    const trap = tpAdd(mapId, cp.id, skillId, trapCell.x, trapCell.y, dir, now);
+    if (trap) {
+      const tb = wvAroundTrap([trap]);
+      owner.send(31, tb, 0, 0);
+      for (const q of sceneOthers(owner, cp.x, cp.y)) q.send(31, tb, 0, 0);
+      owner.log('COMPANION TRAP ' + cp.id + ' ' + trap.templateId + ' at ' + trapCell.x + ',' + trapCell.y);
+    }
+  } catch { /* 陷阱下发失败不影响技能结算 */ }
+
+  for (const id of deadMonsters) onMonsterDead(owner, id);
+  return { ok: true };
 }
 
 /** 击杀存档节流时间戳（毫秒）。迁移前全仓仅本模块 1 个处理器读写，故随模块搬为模块内活绑定（非按值快照）。 */
