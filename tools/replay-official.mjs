@@ -6,7 +6,7 @@
 //     [--url ws://127.0.0.1:9310] [--acc test1] [--role pmwfpcy8646b] [--speed 10] [--max-gap 300]
 // 身份重映射：C2S_1 accId / C2S_3 roleId / C2S_2 create 均改为本地镜像号（--acc/--role），
 // 其余帧原样重发（uuid 保留官方序列，便于 ack 配对）。
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import protobuf from 'protobufjs';
 import WebSocket from 'ws';
 
@@ -54,6 +54,27 @@ if (!IN || !OUT) { console.error('need --in --out'); process.exit(2); }
 
 const root = protobuf.loadSync('proto/hot/gamepb.proto');
 const msgmap = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
+// b46a：自身/友方技能（SkillData.mainAttrScope ∈ T0/T3/T5 且 needTarget=0）的官方 targetList
+// 是自己/友方（非 M 开头怪物 id）；回放自适应目标时不得把 targetList 改写成怪物，否则会伪造
+// 官服 C2S（官服 20007001 27 次 targetId=怪但 targetList=[自己]）。
+const friendlySkillIds = new Set();
+try {
+  const skillPath = 'server/data/config/SkillData.txt';
+  if (existsSync(skillPath)) {
+    const lines = readFileSync(skillPath, 'utf8').split('\n');
+    const hdr = lines[0].replace(/\r$/, '').split(String.fromCharCode(96));
+    const ix = (k) => hdr.indexOf(k);
+    const iReal = ix('realId'), iScope = ix('mainAttrScope'), iNeed = ix('needTarget');
+    for (let i = 2; i < lines.length; i++) {
+      const c = lines[i].replace(/\r$/, '').split(String.fromCharCode(96));
+      const real = String(c[iReal] ?? '').trim();
+      if (!real) continue;
+      const scope = String(c[iScope] ?? '').trim();
+      const need = String(c[iNeed] ?? '').trim() === '1';
+      if (!need && (scope === 'T0' || scope === 'T3' || scope === 'T5')) friendlySkillIds.add(real);
+    }
+  }
+} catch {}
 
 const raw = readFileSync(IN, 'utf8').split('\n');
 const frames = [];
@@ -238,7 +259,7 @@ const adaptTarget = (f) => {
     o.targetId = chosen;
     const mpos = liveMonsters.get(chosen);
     if (mpos) { o.targetX = Math.round((mpos.x + 0.5) * 60); o.targetY = Math.round((mpos.y + 0.5) * 60); }
-    if (Array.isArray(o.targetList) && o.targetList.length) {
+    if (!friendlySkillIds.has(String(o.skillId ?? '')) && Array.isArray(o.targetList) && o.targetList.length) {
       const want = o.targetList.length;
       const alive = [];
       const used = new Set();

@@ -2770,11 +2770,22 @@ const handlers: Record<number, Handler> = {
     // 官服只结算 targetId 主目标（targetList 是广播范围，不是结算清单）。此前按 targetList
     // 全结算会把 AoE 5 目标全扣血，与官服节奏错位。改为：主目标 targetId 必结（活怪扣血/death），
     // targetList 其余目标按官服 2~5 actor 的少量出现保留结算但排在主目标之后。
+    // b46a 官服对齐：自身/友方技能（SkillData.mainAttrScope ∈ T0/T3/T5 且 needTarget=0）以 targetList
+    //   为准，绝不把 targetId 当前怪并入结算。客户端 SkillNetworkManager.doRequestSkill 的
+    //   getRangeTarget：T0 targetList=[自己]，T3/T5 只收范围内 THING_USER（自己必在）；自动战斗时
+    //   SkillControl.useSkill 的 targetId 仍是当前怪（client-hot-486/SkillNetworkManager.ts:1、
+    //   SkillControl.ts:1）。s1 20007001×27 / f1012 20007001、20005001 官服 S2C_111.actors 只含自己/
+    //   友方、attackType=0；伤害类技能（T1/T2/T4 及 T0 needTarget=1 的献祭等）保持 r292 口径不变。
     const primary = d?.targetId ? String(d.targetId) : '';
-    let targets = (Array.isArray(d.targetList) && d.targetList.length
-      ? d.targetList.map(String)
-      : primary ? [primary] : []).filter((x) => !!x);
-    if (primary && !targets.includes(primary)) targets.unshift(primary);
+    const friendlySkill = !!castSkillRow && !castSkillRow.needTarget
+      && (castSkillRow.mainAttrScope === 'T0' || castSkillRow.mainAttrScope === 'T3' || castSkillRow.mainAttrScope === 'T5');
+    const primaryIsMonster = !!primary && ctx.monsters.has(primary);
+    const rawTargetList = Array.isArray(d.targetList) ? d.targetList.map(String).filter((x) => !!x) : [];
+    let targets = rawTargetList.length ? rawTargetList.slice() : (primary ? [primary] : []);
+    if (friendlySkill) {
+      // 自身/友方技能：targetList 为准；仅当 targetList 为空且 targetId 不是怪时才兜底，避免怪被并入。
+      if (!rawTargetList.length && primaryIsMonster) targets = [];
+    } else if (primary && !targets.includes(primary)) targets.unshift(primary);
     // 26L (TC-028): 服务端权威范围/距离过滤（通用，非按单技能特例）。
     //  客户端真源：SkillControl.getRangeTarget(jx/sx/yx 分派) + useSkill 的 distance 门控（checkPosCanAttack，(10n)^2，n=码）；
     //  服务端格坐标与怪物格心比较，码→格 ÷6（1码=10px，1格=60px）。只过滤怪物目标；玩家自身条目与非怪 id 不动。

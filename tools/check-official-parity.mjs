@@ -13,7 +13,7 @@
 //   · 回放语境（--replay，tools/run-official-replay-e2e.sh 产出）：官服 C2S 灌入 + 官服装备/等级复原，
 //     此时四态分布与 hurt 区间才与官服同构，必须判。
 // 探针语境下四态/hurt 仍打印 OBSERVE 行（不判），漂移趋势照样可见。
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import protobuf from 'protobufjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
@@ -35,13 +35,34 @@ const root = protobuf.loadSync('proto/hot/gamepb.proto');
 const msgmap = JSON.parse(readFileSync('proto/hot/msgmap.json', 'utf8'));
 let rules = { msgs: {}, s2c111: null, s2c13: null };
 try { rules = JSON.parse(readFileSync(RULES, 'utf8')); } catch { console.log('WARN rules missing -> ' + RULES); }
+// b46a：自身/友方技能集合（SkillData.mainAttrScope ∈ T0/T3/T5 且 needTarget=0）。
+// 官服 s1 20007001×27 / f1012 20007001/20005001：自动战斗 targetId=当前怪，但 targetList 只含
+// 自己/友方，S2C_111.actors 不得出现怪（^M\d）且 attackType=0。
+const friendlySkillIds = new Set();
+try {
+  const skillPath = 'server/data/config/SkillData.txt';
+  if (existsSync(skillPath)) {
+    const lines = readFileSync(skillPath, 'utf8').split('\n');
+    const hdr = lines[0].replace(/\r$/, '').split(String.fromCharCode(96));
+    const ix = (k) => hdr.indexOf(k);
+    const iReal = ix('realId'), iScope = ix('mainAttrScope'), iNeed = ix('needTarget');
+    for (let i = 2; i < lines.length; i++) {
+      const c = lines[i].replace(/\r$/, '').split(String.fromCharCode(96));
+      const real = String(c[iReal] ?? '').trim();
+      if (!real) continue;
+      const scope = String(c[iScope] ?? '').trim();
+      const need = String(c[iNeed] ?? '').trim() === '1';
+      if (!need && (scope === 'T0' || scope === 'T3' || scope === 'T5')) friendlySkillIds.add(real);
+    }
+  }
+} catch {}
 
 const failures = [];
 const warns = [];
 const observes = []; // r301：探针语境下只观测不判定的官服锚点（四态分布 / SUCCESS hurt 中位）
 const seen = new Map();
 let frames = 0;
-const s = { n111: 0, withActors: 0, sing: new Map(), dir: new Map(), ar: new Map(), succHurt: [], critHurt: [] };
+const s = { n111: 0, withActors: 0, sing: new Map(), dir: new Map(), ar: new Map(), succHurt: [], critHurt: [], friendlyN: 0, friendlyBad: [] };
 // r301：每技能对怪伤害（官服锚点见 rules.s2c111SkillHurt）。配对方式与 gen-official-rules.mjs 一致：
 // C2S_111 记 skillId，S2C_111 优先用帧自身回显的 skillId。
 const sh = { cur: '', bySkill: new Map() };
@@ -67,6 +88,12 @@ for (const line of readFileSync(IN, 'utf8').split('\n')) {
       bump(s.dir, d.dir ?? 'absent');
       // r296：attackResult 四态 + SUCCESS hurt 区间（官服锚点见 docs/official-parity-diff.md §四）
       const skFrame = String(d.skillId ?? '').trim() || sh.cur;
+      if (friendlySkillIds.has(skFrame)) {
+        s.friendlyN++;
+        const leaked = (d.actors ?? []).some((a) => /^M\d/.test(String(a.id ?? '')));
+        const badType = Number(d.attackType ?? 0) === 1;
+        if (leaked || badType) s.friendlyBad.push(skFrame + (leaked ? ':monster-actor' : '') + (badType ? ':attackType=1' : ''));
+      }
       if (Array.isArray(d.actors)) {
         for (const a of d.actors) {
           if (skFrame && /^M\d/.test(String(a.id)) && Number(a.attackResult ?? 1) === 1 && Number(a.hurt ?? 0) > 0) {
@@ -149,6 +176,12 @@ if (REPLAY) {
 } else if (sh.bySkill.size) {
   const parts = [...sh.bySkill.entries()].map(([k, v]) => { v.sort((a, b) => a - b); return k + ':' + v[Math.floor(v.length / 2)]; });
   observes.push('per-skill hurt medians ' + parts.join(' '));
+}
+
+// ②c b46a：自身/友方技能 S2C_111 不得把当前怪并入 actors（仅回放语境判定）
+if (REPLAY && friendlySkillIds.size) {
+  if (s.friendlyBad.length) failures.push('friendly skill S2C_111 leaked monster actor/attackType=1: ' + [...new Set(s.friendlyBad)].join(','));
+  if (s.friendlyN) observes.push('friendly skill S2C_111 actors non-monster x' + s.friendlyN);
 }
 
 // ③ S2C_13 单点帧（官服从不发 1 点移动）
