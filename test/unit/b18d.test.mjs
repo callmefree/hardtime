@@ -102,6 +102,8 @@ ck('authPlayer.currEquipUse 跟 equipUse 走（不再硬编码 2）', auth.inclu
 ck('authPlayer.piFuId 走 PiFuAdvenData.trueId 映射', auth.includes('skinResIdOf(p.waiGuan?.using?.[\'2\']'));
 const compose = read('docker/docker-compose.yml');
 ck('compose 不再注入 NEW_ROLE_STARTER_KIT（注释提及不算）', !/^\s+NEW_ROLE_STARTER_KIT:/m.test(compose));
-ck('fullParamAttrsOf 仍发 20029=3（与已穿页 bag=3 对齐）', read('server/src/core/progress.ts').includes("{ key: 20029, value: '3' }"));
+const progSrc = read('server/src/core/progress.ts');
+ck('fullParamAttrsOf 20029 按 equipUse 动态下发（equipUse=3 发 3，老号=2 发 2，不再硬编码 3）',
+  !progSrc.includes("{ key: 20029, value: '3' }") && progSrc.includes('{ key: 20029, value: String(equipUsePage) }'));
 
 reportUnit(checks, 'b18d');

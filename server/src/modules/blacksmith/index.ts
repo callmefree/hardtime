@@ -1044,6 +1044,9 @@ const handlers: Record<number, Handler> = {
     pushAttrs(ctx, p.id, attrsOf(applyExp(p, 0), {
       money: p.money, gold: p.gold, equipLv: equipLvOf(p), zhanli: zhanliOf(p),
       stren: strenBonusSplit(p.strengLvs, equipUseBags(p)),
+      // batch41（equippage1215）：切页成功后同步 S2C_24 的 20029(net_usingEquipIndex)，
+      // 否则客户端 playerData.usingEquipIndex 停在旧页，重开装备面板仍跳回旧页。
+      extraAttrs: [{ key: 20029, value: String(v) }],
     }), uuid);
     // r369 Batch 19E（P0，19A）：切装备页后武器可能换成另一页的那把 ⇒ 必须重发 S2C_34。
     pushPlayerStyle(ctx, p);

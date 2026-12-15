@@ -339,12 +339,21 @@ export function fullParamAttrsOf(
   zhanli = 0,
 ): Array<{ key: number; value: string }> {
   const rec = p as PlayerRecord & { tbcLv?: number; tbcExp?: number; tbcMaxExp?: number; verNum?: number };
+  // batch41（equippage1215）：20008 net_guild_job / 20029 net_usingEquipIndex / 20091 net_shenqipifu_id
+  // 都是「角色当前状态」属性，不能再硬编码常量（20008 旧值 0 让所有帮派成员都显示会长/可编辑公告；
+  // 20091 旧值 '' 让登录后角色面板丢失已选神器皮肤）。口径与客户端真实字段同源：
+  //   20008：无帮派 -1（官服样本），有帮派取 p.guild.members 中自己的 rank（1 会长/2 副会/4 成员）；
+  //   20029：p.equipUse===3 ? 3 : 2（与 S2C_1 currEquipUse 同口径；老号 equipUse=2 不再显示空页 3）；
+  //   20091：p.shenqiPifu 里已选皮肤 id（值为 '1' 的是「已解锁」标记，不是当前穿戴）。
+  const guildJob = p.guild ? ((p.guild.members ?? []).find((m) => m.id === p.id)?.rank ?? 0) : -1;
+  const equipUsePage = Number((p as { equipUse?: number }).equipUse) === 3 ? 3 : 2;
+  const chosenPifu = Object.values(p.shenqiPifu ?? {}).find((v) => typeof v === 'string' && v && v !== '1') ?? '';
   return [
     { key: 20004, value: '0' },
     { key: 20005, value: '0' },
     { key: 20006, value: String(r.exp) },
     { key: 20007, value: String(r.maxExp) },
-    { key: 20008, value: String(p.guild ? 0 : -1) },
+    { key: 20008, value: String(guildJob) },
     { key: 20012, value: String(p.vocation ?? 1) },
     // r322 Stage 2：20013 = **总**天赋点（等级 × 1 + GM 追加），客户端自己减 getTalentPointFromAscription()
     // 得剩余；旧值恒 0 会让 VocationTalentDlgUI 的加点按钮永久灰（getAllTalentPNum()-spent<=0）。
@@ -354,7 +363,7 @@ export function fullParamAttrsOf(
     { key: 20024, value: String(zhanli) },
     { key: 20026, value: '0' },
     { key: 20027, value: '0' },
-    { key: 20029, value: '3' },
+    { key: 20029, value: String(equipUsePage) },
     { key: 20048, value: '1' },
     { key: 20049, value: '0' },
     { key: 20051, value: '0' },
@@ -367,7 +376,7 @@ export function fullParamAttrsOf(
     { key: 20070, value: String(rec.verNum ?? 0) },
     { key: 20071, value: String(zhanli) },
     { key: 20085, value: '0' },
-    { key: 20091, value: '' },
+    { key: 20091, value: String(chosenPifu) },
     // batch26h TC-019：net_zhantuan_talent_point=20092（旧恒 0 会让客户端 RemainTalentPoint 永久 0、加点按钮灰死）。
     { key: 20092, value: String(ztTalentTotalOf(p)) },
   ];

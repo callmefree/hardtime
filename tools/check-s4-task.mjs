@@ -156,10 +156,17 @@ ok('S2C_4.canAcceptTasks 里带主线（客户端 initTask 的输入）', ((f4?.
   const i4 = api.order.findIndex((x) => x.id === 4);
   const i11 = api.order.findIndex((x) => x.id === 11 && x.body && (dec(11, x.body)?.attrs ?? []).some((a) => Number(a.key) === 100026));
   const i24 = api.order.findIndex((x) => x.id === 24 && x.body && (dec(24, x.body)?.attrs ?? []).some((a) => Number(a.key) === 20029));
-  ok('帧序：S2C_4 早于全量 S2C_11(含 100026) 与 S2C_24(含 20029=3)',
+  ok('帧序：S2C_4 早于全量 S2C_11(含 100026) 与 S2C_24(含 20029)',
     i4 >= 0 && i11 > i4 && i24 > i4, 'idx4=' + i4 + ' idx11=' + i11 + ' idx24=' + i24);
   const v20029 = i24 >= 0 ? (dec(24, api.order[i24].body)?.attrs ?? []).find((a) => Number(a.key) === 20029)?.value : null;
-  ok('S2C_24 的 20029 = 3（已穿页 bag3，与 S2C_1 currEquipUse 同源）', String(v20029) === '3', '20029=' + v20029);
+  // batch41（equippage1215）：20029 不再恒 3，按角色 equipUse 下发（equipUse=3→3，其余→2），
+  // 与 S2C_1 currEquipUse 同口径（旧硬编码 3 让 equipUse=2 老号登录即显示空页 bag3）。
+  const s1Order = api.order.find((x) => x.id === 1 && x.body);
+  const currEquipUse = s1Order ? ((dec(1, s1Order.body)?.players ?? []).find((p) => p.id === PID)?.currEquipUse ?? 0) : null;
+  const expectPage = Number(base.equipUse) === 3 ? 3 : 2;
+  ok('S2C_24 的 20029 = 角色当前已穿页（equipUse===3?3:2，与 S2C_1 currEquipUse 同源）',
+    String(v20029) === String(expectPage) && String(currEquipUse) === String(expectPage),
+    '20029=' + v20029 + ' currEquipUse=' + currEquipUse + ' equipUse=' + base.equipUse);
   // 坏样本：把 11/24 放到 4 之前，同一条判据必须红。
   const badOrder = [{ id: 11, body: null }, { id: 24, body: null }, { id: 4, body: null }];
   const b4 = badOrder.findIndex((x) => x.id === 4);
