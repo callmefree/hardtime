@@ -12,7 +12,7 @@ import { talentPointsTotal } from '../modules/skill_talent/talent.ts';
 import { fourDimBaseOf, hpBaseOf, equippedSpecificOf, type FourDim } from './attrmodel.ts';
 // 20T：名望属性（冒险团同服共享 + 英雄角色级）与强化阶奖励
 import { fameAttrOf, fameHpOf, fameActive, talentBonusOf, talentBonusActive, talentHpOf, type FameAttr, type TalentBonus } from './bonus.ts';
-import { strenAllBonus } from '../modules/shared/equip/strengthen.ts';
+import { STREN_TYPE_EQUIP, strenAllBonus } from '../modules/shared/equip/strengthen.ts';
 import { equipSetBonusOf, gongmingBonusOf, suitGongmingHpOf } from '../modules/shared/equip/suitgongming.ts';
 import { bsCitaoBonusOf, bsCitaoHpOf } from '../modules/shared/equip/baoshi.ts';
 import { ztTalentTotalOf } from '../modules/guild/zhantuan.ts';
@@ -117,8 +117,9 @@ export function equipHpOf(p: PlayerRecord): number {
 export function fourDimOf(p: PlayerRecord): FourDim {
   const base = fourDimBaseOf(p.vocation, p.lv);
   const eq = equippedSpecificOf(p);
-  const use = Number((p as { equipUse?: number }).equipUse);
-  const sb = strenAllBonus(p.strengLvs, use === 2 || use === 3 ? [use] : [2, 3]);
+  // batch43：强化加成固定按装备强化维度 weidu=2 统计，不再随 equipUse 装备页过滤
+  // （客户端强化面板/存档都固定用 2:<部位>；旧实现 equipUse=3 会把 2:* 全部漏算）。
+  const sb = strenAllBonus(p.strengLvs, [STREN_TYPE_EQUIP]);
   const fam = fameAttrOf(p);
   const famOn = fameActive(fam);
   const suit = equipSetBonusOf(p);
@@ -141,8 +142,9 @@ export function fourDimOf(p: PlayerRecord): FourDim {
 export function maxHpBaseOf(p: PlayerRecord): number {
   const l = Math.max(1, Number(p.lv) || 1);
   const fd = fourDimOf(p);
-  const use = Number((p as { equipUse?: number }).equipUse);
-  const sb = strenAllBonus(p.strengLvs, use === 2 || use === 3 ? [use] : [2, 3]);
+  // batch43：强化加成固定按装备强化维度 weidu=2 统计，不再随 equipUse 装备页过滤
+  // （客户端强化面板/存档都固定用 2:<部位>；旧实现 equipUse=3 会把 2:* 全部漏算）。
+  const sb = strenAllBonus(p.strengLvs, [STREN_TYPE_EQUIP]);
   return l * 62 + hpBaseOf(p.vocation) + fd.naiLi * 2 + sb.hp;
 }
 

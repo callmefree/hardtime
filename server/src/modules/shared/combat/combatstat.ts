@@ -23,7 +23,7 @@
 import { readFileSync } from 'node:fs';
 import { getEquip } from '../equip/equips.ts';
 import { statsOf, fourDimOf } from '../../../core/progress.ts';
-import { strenAllBonus } from '../equip/strengthen.ts';
+import { STREN_TYPE_EQUIP, strenAllBonus } from '../equip/strengthen.ts';
 import { fameAttrOf, fameActive, talentBonusOf } from '../../../core/bonus.ts';
 import { guildLongBuffBonus } from '../../guild/guildlong.ts';
 import { guildUltBuffBonus } from '../../guild/guildult.ts';
@@ -149,9 +149,10 @@ function lookupEquip(tempId: string) {
 export function combatStatsOf(p: PlayerRecord): CombatStats {
   const s = statsOf(p.lv);
   const bags = equippedBags(p);
-  // r322 Stage 1（D6/P0-5）：强化加成同样只算当前装备页（与上面装备循环同一份 bag 集合）
+  // batch43：强化加成固定按装备强化维度 weidu=2 统计，不再随 equipUse 装备页过滤
+  // （bag 只过滤装备本体；旧实现 equipUse=3 会把 2:* 的强化加成全部漏算）。
   // 20T：逐级强化 + 全身强化阶（StrenTaoZhuangData.magics）合并；此前阶奖励只解析不生效。
-  const stren = strenAllBonus(p.strengLvs ?? {}, [...bags]);
+  const stren = strenAllBonus(p.strengLvs ?? {}, [STREN_TYPE_EQUIP]);
   const fam = fameAttrOf(p);
   const fameAtk = fam && fameActive(fam) ? Math.round(fam.attackStren) : 0;
   const tb = talentBonusOf(p);

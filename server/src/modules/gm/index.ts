@@ -20,7 +20,7 @@ import { cfReset } from '../shared/recharge/careerfund.ts';
 import { combatAttrsOf } from '../shared/combat/combatstat.ts';
 import { csAttrStatistics, csCardAttrEntries, csCardItemList } from './charstate.ts';
 import { dreamPanelPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } from './mainmanager.ts';
-import { equipUseBags, zhanliOf } from '../../core/playerview.ts';
+import { zhanliOf } from '../../core/playerview.ts';
 import { fbFreeGrant } from '../shared/fuben/fbfree.ts';
 import { firstFreeSlot } from '../../core/bagslot.ts';
 import { gbDamage, gbFund, gbJx, gbReset } from '../guild/guildboss.ts';
@@ -32,7 +32,7 @@ import { gmAllowed, gmAuctionServerIds, gmBossStatus, gmCardCollectState, gmComm
 import { hgAdd } from '../shared/activity/hgact.ts';
 import { hyAddTask } from '../shared/activity/springdaily.ts';
 import { hytAdd, hytReset } from '../shared/task/hytask.ts';
-import { MAX_STREN_LV, STREN_PARTS, strenBonusSplit } from '../shared/equip/strengthen.ts';
+import { MAX_STREN_LV, STREN_PARTS, STREN_TYPE_EQUIP, strenBonusSplit } from '../shared/equip/strengthen.ts';
 import { mhClaimPre, mhCleanPayload, mhMotaPayload, mhPreOnePayload, mhPrePayload } from '../shared/misc/mainuihand.ts';
 import { motaStateOf } from '../shared/guild/mota.ts';
 import { purseOf } from '../shared/shop/shop.ts';
@@ -253,7 +253,7 @@ const handlers: Record<number, Handler> = {
         world.save();
         pushAttrs(ctx, p.id, attrsOf(applyExp(p, 0), {
           money: p.money, gold: p.gold, equipLv: equipLvOf(p), zhanli: zhanliOf(p),
-          stren: strenBonusSplit(p.strengLvs, equipUseBags(p)),
+          stren: strenBonusSplit(p.strengLvs, [STREN_TYPE_EQUIP]),
         }), 0);
         act = `setstren ${wd}:${bw} = ${lv}`;
       } else if (cmd.cmd === 'addtalent') {

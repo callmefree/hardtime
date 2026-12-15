@@ -233,9 +233,10 @@ export interface StrenBonus {
 }
 
 /**
- * 已穿部位的强化总加成（只算 2 冒险 / 3 挑战 两套装备栏），**按 StrenPlaceData.attributeId 分流**。
+ * 已穿部位的强化总加成，**按 StrenPlaceData.attributeId 分流**。
  *
- * `weiduFilter` 用于「只算当前装备页」（C2S_58 落库的 p.equipUse）：传 [2] 或 [3] 时只算那一页。
+ * `weiduFilter` 是强化维度过滤：2=装备强化（`STREN_TYPE_EQUIP`，客户端/存档固定 `2:<部位>`），
+ * 3=英雄强化。batch43 起装备属性统计固定传 [2]，不再用 `p.equipUse` 装备页过滤（那是 bug）。
  */
 export function strenBonusSplit(
   levels: Record<string, number> | undefined,

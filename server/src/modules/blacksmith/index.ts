@@ -59,7 +59,7 @@ import {
 } from './huozhan.ts';
 import { mountActivate, mountUpgrade } from '../shared/mount/mountride.ts';
 import { loadMaJiuLv } from '../shared/mount/mounts.ts';
-import { EQUIP_SLOT_COUNT, equipTargetPage, equipUseBags, viewPlayerOf, wornEquipBag, zhanliOf } from '../../core/playerview.ts';
+import { EQUIP_SLOT_COUNT, equipTargetPage, viewPlayerOf, wornEquipBag, zhanliOf } from '../../core/playerview.ts';
 import { pushPlayerStyle } from '../../core/playerstyle.ts';
 import { applyExp, attrsOf } from '../../core/progress.ts';
 import {
@@ -137,7 +137,7 @@ function pushForgeEcho(ctx: Ctx, p: PlayerRecord, it: ItemRecord, uuid = 0): voi
   }, 0, 0);
   pushAttrs(ctx, p.id, attrsOf(applyExp(p, 0), {
     money: p.money, gold: p.gold, equipLv: equipLvOf(p), zhanli: zhanliOf(p),
-    stren: strenBonus(p.strengLvs, equipUseBags(p)),
+    stren: strenBonus(p.strengLvs, [STREN_TYPE_EQUIP]),
   }), uuid);
 }
 /** r314 Stage 3：StrengthVerList 载荷（72 请求回包与登录批共用，单一事实源）。
@@ -477,7 +477,7 @@ const handlers: Record<number, Handler> = {
     // P1-3：一件装备都没变（部位等级是玩家状态），但属性/装等/战力必须回推，否则面板停在旧值。
     pushAttrs(ctx, p.id, attrsOf(applyExp(p, 0), {
       money: p.money, gold: p.gold, equipLv: equipLvOf(p), zhanli: zhanliOf(p),
-      stren: strenBonusSplit(p.strengLvs, equipUseBags(p)),
+      stren: strenBonusSplit(p.strengLvs, [STREN_TYPE_EQUIP]),
     }), uuid);
   },
   // ---- 第 164 轮：装备分解 Decompose 族 59 / 60 / 66（铁匠铺 DecomposeDlg / DecomposeGoodsPreDlg）----
@@ -532,7 +532,7 @@ const handlers: Record<number, Handler> = {
     }, 0, 0);
     pushAttrs(ctx, p.id, attrsOf(applyExp(p, 0), {
       money: p.money, gold: p.gold, equipLv: equipLvOf(p), zhanli: zhanliOf(p),
-      stren: strenBonusSplit(p.strengLvs, equipUseBags(p)),
+      stren: strenBonusSplit(p.strengLvs, [STREN_TYPE_EQUIP]),
     }), uuid);
     ctx.log(`DECOMPOSE 59 items=${r.removed.length} mats=${r.materials.length} guarded=${guarded.length}${guarded.length ? ' (' + guarded.join(',') + ')' : ''}`);
     ackCode(ctx, 59, 0, uuid);
@@ -1006,7 +1006,7 @@ const handlers: Record<number, Handler> = {
     for (const tempId of spent.keys()) pushItemStock(ctx, p, tempId);
     pushAttrs(ctx, p.id, attrsOf(applyExp(p, 0), {
       money: p.money, gold: p.gold, equipLv: equipLvOf(p), zhanli: zhanliOf(p),
-      stren: strenBonusSplit(p.strengLvs, equipUseBags(p)),
+      stren: strenBonusSplit(p.strengLvs, [STREN_TYPE_EQUIP]),
     }), uuid);
     ctx.send(10, { addList: [], delList: [], uptList: [], operate: 1 }, 0, 0);
     // OLD StrengthResp{weidu,buwei,lv}；HOT 1.0.482 StrengthResps{list:[StrengthRespVer]}，
@@ -1043,7 +1043,7 @@ const handlers: Record<number, Handler> = {
     ctx.send(58, { it: v }, 0, uuid);
     pushAttrs(ctx, p.id, attrsOf(applyExp(p, 0), {
       money: p.money, gold: p.gold, equipLv: equipLvOf(p), zhanli: zhanliOf(p),
-      stren: strenBonusSplit(p.strengLvs, equipUseBags(p)),
+      stren: strenBonusSplit(p.strengLvs, [STREN_TYPE_EQUIP]),
       // batch41（equippage1215）：切页成功后同步 S2C_24 的 20029(net_usingEquipIndex)，
       // 否则客户端 playerData.usingEquipIndex 停在旧页，重开装备面板仍跳回旧页。
       extraAttrs: [{ key: 20029, value: String(v) }],
