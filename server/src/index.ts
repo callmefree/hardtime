@@ -140,7 +140,7 @@ import { auctionInfo, auctionItemName, loadAuctionSeeds, listingInfo, type Listi
 import { AOI_RADIUS, mpClamp, mpJoin, mpLeave, mpRoster, mpSetEmit, mpSetKeyResolver, mpTargets, mpTargetsOf } from './core/multiplayer.ts';
 // 第 189 轮 Batch-A1：世界视图与角色状态推送载荷（14/16/19/21/24/28/31/32/33/34/37）
 import { wvAroundPlayer, wvAroundTrap, wvIdsMsg, wvItemsResp, wvMapChangeRes, wvMoveReq, wvParamChangeResp, wvPlayerStyle, wvPositionResp } from './modules/shared/combat/worldview.ts';
-import { companionDefsOf, companionDir, companionStep, spawnCompanions, type CompanionState } from './modules/shared/fuben/companions.ts';
+import { companionDefsOf, companionDir, companionSkillListOf, companionSkillQuickOf, companionStep, spawnCompanions, type CompanionState } from './modules/shared/fuben/companions.ts';
 import { chatRecipients, CHAT } from './modules/social/chat.ts';
 import { chatHistKeyOf, chatHistPush, chatHistRows } from './modules/social/chathist.ts';
 import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from './modules/social/liaotian.ts';
@@ -2876,6 +2876,17 @@ function companionView(c: CompanionState, x: number, y: number) {
   const px = Math.round((x + 0.5) * 60);
   const py = Math.round((y + 0.5) * 60);
   const zhanli = c.def.zhanli || (1000 + c.def.lv * 20);
+  // batch46D1：面板 18/24/23/25 与实体状态同源（官服 f1012 S2C_16 attrs 的 hp/mp 上下限与当前值）。
+  const attrs = (c.def.attrs ?? []).map((a) => ({ ...a }));
+  const setAttr = (key: number, value: number | string) => {
+    const row = attrs.find((a) => Number(a.key) === key);
+    if (row) row.value = String(value);
+    else attrs.push({ key, value: String(value) });
+  };
+  setAttr(18, c.maxHp);
+  setAttr(24, c.hp);
+  setAttr(23, c.maxMp);
+  setAttr(25, c.mp);
   return {
     playerMsg: {
       lv: c.def.lv,
@@ -2891,8 +2902,8 @@ function companionView(c: CompanionState, x: number, y: number) {
       speed: 30,
       currHp: c.hp,
       maxHp: c.maxHp,
-      currMp: 1000,
-      maxMp: 1000,
+      currMp: c.mp,
+      maxMp: c.maxMp,
       death: 0,
       group: '1',
       zhanli,
@@ -2911,10 +2922,11 @@ function companionView(c: CompanionState, x: number, y: number) {
       currSkillIndex: 0,
       platformLv: 0,
     },
-    attrs: (c.def.attrs ?? []) as unknown[],
+    attrs: attrs as unknown[],
     equipList: [] as unknown[],
     cpEquipList: [] as unknown[],
-    skillList: (c.def.skillIds ?? []).map((id, i) => ({ id, lv: 1, exp: 0, type: i === 0 ? 0 : 1 })) as unknown[],
+    skillList: companionSkillListOf(c.def) as unknown[],
+    skillQuick: companionSkillQuickOf(c.def) as unknown[],
     currEquipUse: 0,
     buffIds: [] as unknown[],
     reliveTime: 0,

@@ -150,11 +150,14 @@ export interface Ctx {
    */
   companions?: Array<{
     id: string;
-    def: { id: string; mapId: string; name: string; vocation: number; sex: number; lv: number; maxHp: number; attack: number; intervalMs: number; followDistance: number };
+    def: { id: string; mapId: string; name: string; vocation: number; sex: number; lv: number; maxHp: number; maxMp?: number; attack: number; intervalMs: number; followDistance: number };
     x: number;
     y: number;
     hp: number;
     maxHp: number;
+    /** batch46D1：真实蓝量状态（S2C_11 key25） */
+    mp: number;
+    maxMp: number;
     nextAttackAt: number;
   }>;
   /** 本次进副本的时间戳（用于结算展示耗时） */

@@ -36,6 +36,8 @@ export interface CompanionDef {
   sex: number;
   lv: number;
   maxHp: number;
+  /** batch46D1：官服 S2C_16 面板 key23/25（两伙伴均 1000；表可覆盖） */
+  maxMp: number;
   attack: number;
   intervalMs: number;
   followDistance: number;
@@ -56,6 +58,9 @@ export interface CompanionState {
   y: number;
   hp: number;
   maxHp: number;
+  /** batch46D1：真实蓝量状态（初始 key25=1000；扣蓝在 46D2 接入） */
+  mp: number;
+  maxMp: number;
   /** 下一次可出手的时间戳（ms） */
   nextAttackAt: number;
   /** 下一次可步进的时间戳（ms；batch46B 步频预算） */
@@ -110,7 +115,7 @@ const COMPANION_ATTRS: Record<string, CompanionAttr[]> = {
 const FALLBACK: CompanionDef[] = [
   {
     id: 'Cp_f1012_1', mapId: 'f1012', name: '洛瑞安', vocation: 6, sex: 1, lv: 1,
-    maxHp: 1654, attack: 93, intervalMs: 1700, followDistance: 3,
+    maxHp: 1654, maxMp: 1000, attack: 93, intervalMs: 1700, followDistance: 3,
     pifuId: 'PFID0036', touxiangId: 'TXID0037', chenghaoId: 'CHID0026', zhanli: 6815,
     skillId: '60000001',
     skillIds: ['60000', '60001', '60002', '60003', '60004', '60005', '60008', '60009', '60011', '60012', '60017'],
@@ -118,13 +123,50 @@ const FALLBACK: CompanionDef[] = [
   },
   {
     id: 'Cp_f1012_2', mapId: 'f1012', name: '塞勒纳斯', vocation: 2, sex: 1, lv: 1,
-    maxHp: 1609, attack: 22, intervalMs: 1600, followDistance: 3,
+    maxHp: 1609, maxMp: 1000, attack: 22, intervalMs: 1600, followDistance: 3,
     pifuId: 'PFID0003', touxiangId: 'TXID0020', chenghaoId: 'CHID0026', zhanli: 7749,
     skillId: '20004001',
     skillIds: ['20001', '20004', '20005', '20007', '20016', '20018', '20022'],
     attrs: COMPANION_ATTRS.Cp_f1012_2,
   },
 ];
+
+/**
+ * batch46D1：官服 f1012 抓包 S2C_16（reassembled idx71/76）逐格抄录的 skillList/skillQuick。
+ * 键为 CompanionDef.id；skillList 的顺序与 type（0 仅主技能 60000/20001）均以抓包为准，
+ * skillQuick 为 index 0..N-1 顺序。其他副本/新增伙伴无官服样本，fallback 不发 skillQuick。
+ */
+const COMPANION_SKILL_LAYOUT: Record<string, { skills: Array<{ id: string; type: number }>; quick: string[] }> = {
+  Cp_f1012_1: {
+    skills: [
+      { id: '60009', type: 1 }, { id: '60008', type: 1 }, { id: '60017', type: 1 },
+      { id: '60005', type: 1 }, { id: '60004', type: 1 }, { id: '60003', type: 1 },
+      { id: '60002', type: 1 }, { id: '60012', type: 1 }, { id: '60001', type: 1 },
+      { id: '60000', type: 0 }, { id: '60011', type: 1 },
+    ],
+    quick: ['60003', '60004', '60005', '60002', '60008', '60009', '60011', '60012', '60001', '60017'],
+  },
+  Cp_f1012_2: {
+    skills: [
+      { id: '20005', type: 1 }, { id: '20016', type: 1 }, { id: '20004', type: 1 },
+      { id: '20001', type: 0 }, { id: '20022', type: 1 }, { id: '20007', type: 1 },
+      { id: '20018', type: 1 },
+    ],
+    quick: ['20007', '20005', '20004', '20022', '20018', '20016'],
+  },
+};
+
+export function companionSkillListOf(def: CompanionDef) {
+  const layout = COMPANION_SKILL_LAYOUT[def.id];
+  if (layout) return layout.skills.map((s) => ({ id: s.id, lv: 1, exp: 0, type: s.type }));
+  // 无官服样本：保持旧口径（skillIds 原顺序，首个 type=0），不臆造快捷栏。
+  return (def.skillIds ?? []).map((id, i) => ({ id, lv: 1, exp: 0, type: i === 0 ? 0 : 1 }));
+}
+
+export function companionSkillQuickOf(def: CompanionDef) {
+  const layout = COMPANION_SKILL_LAYOUT[def.id];
+  return (layout?.quick ?? []).map((skillId, index) => ({ index, skillId }));
+}
 
 /** 读磁盘表；文件不存在/不可读返回 null（由调用方决定退回内置兜底）。 */
 function tableRows(): CompanionDef[] | null {
@@ -146,6 +188,12 @@ function tableRows(): CompanionDef[] | null {
         return idx >= 0 ? String(f[idx] ?? '').trim() : '';
       };
       const skillRaw = str('skillIds');
+      const attrs = COMPANION_ATTRS[id] ?? [];
+      const attrNum = (key: number, d: number) => {
+        const row = attrs.find((a) => Number(a.key) === key);
+        const v = Number(row?.value);
+        return Number.isFinite(v) && v > 0 ? v : d;
+      };
       out.push({
         id,
         mapId: str('mapId'),
@@ -154,6 +202,7 @@ function tableRows(): CompanionDef[] | null {
         sex: num('sex', 1),
         lv: num('lv', 1),
         maxHp: num('maxHp', 1),
+        maxMp: num('maxMp', attrNum(23, 1000)) || attrNum(23, 1000),
         attack: num('attack', 1),
         intervalMs: Math.max(300, num('attackIntervalMs', 1700)),
         followDistance: Math.max(1, num('followDistance', 3)),
@@ -163,7 +212,7 @@ function tableRows(): CompanionDef[] | null {
         zhanli: num('zhanli', 1100),
         skillId: str('skillId') || '10000001',
         skillIds: skillRaw ? skillRaw.split(',').map((s) => s.trim()).filter(Boolean) : [],
-        attrs: COMPANION_ATTRS[id] ?? [],
+        attrs,
       });
     }
     return out;
@@ -191,6 +240,7 @@ export function spawnCompanions(playerId: string, defs: CompanionDef[], px: numb
   // 其他副本暂无样本：统一保持同一相对关系（登记在报告，不按地图硬编）。
   return defs.map((def, i) => {
     const off = i % 2 === 0 ? -1 : 1;
+    const maxMp = Number(def.maxMp) > 0 ? Number(def.maxMp) : 1000;
     return {
       def,
       id: `${def.id}-${base}`,
@@ -198,6 +248,8 @@ export function spawnCompanions(playerId: string, defs: CompanionDef[], px: numb
       y: Math.max(0, Math.round(py) + 1),
       hp: def.maxHp,
       maxHp: def.maxHp,
+      mp: maxMp,
+      maxMp,
       nextAttackAt: 0,
       nextMoveAt: 0,
     };

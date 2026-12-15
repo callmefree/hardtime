@@ -42,7 +42,7 @@ const mod = path.join(ROOT, 'server', 'src', 'modules', 'shared', 'fuben', 'comp
 need(existsSync(mod), 'companions.ts 模块缺失');
 if (existsSync(mod)) {
   const src = readFileSync(mod, 'utf8');
-  for (const fn of ['companionDefsOf', 'spawnCompanions', 'companionStep', 'companionDir']) {
+  for (const fn of ['companionDefsOf', 'spawnCompanions', 'companionStep', 'companionDir', 'companionSkillListOf', 'companionSkillQuickOf']) {
     need(src.includes('export function ' + fn), '模块缺导出 ' + fn);
   }
   need(src.includes('../../../../data/config/FubenCompanionData.txt'), '模块表路径深度错（应为 ../../../../data/config）');
@@ -64,6 +64,13 @@ need(index.includes('spawnFubenCompanions(ctx);'), 'spawnForMap 未接线 spawnF
 need(index.includes('companionTick(ctx, now)'), 'playerTick 未接线 companionTick');
 need(index.includes('clearFubenCompanions(ctx, prevMap'), '换图未接线 clearFubenCompanions');
 need(index.includes("from './modules/shared/fuben/companions.ts'"), 'index 未 import companions 模块');
+// batch46D1：S2C_16 带 skillQuick + 真实 HP/MP 状态；治疗伙伴后走 S2C_11 通道。
+need(index.includes('skillQuick: companionSkillQuickOf(c.def)'), 'index companionView 缺 skillQuick（batch46D1）');
+need(index.includes('skillList: companionSkillListOf(c.def)'), 'index companionView 未用抓包对齐的 skillList（batch46D1）');
+need(index.includes('currMp: c.mp') && index.includes('maxMp: c.maxMp'), 'index companionView 未用真实 MP 状态（batch46D1）');
+const combat = readFileSync(path.join(ROOT, 'server', 'src', 'modules', 'combat_scene', 'index.ts'), 'utf8');
+need(/export function pushCompanionAttrs\(/.test(combat), 'combat_scene 缺伙伴 S2C_11 下发通道 pushCompanionAttrs');
+need(combat.includes('pushCompanionAttrs(ctx, h.owner, h.companion'), '治疗伙伴后未调用 S2C_11 下发通道（batch46D1）');
 
 // 通道证据：二人不得出现在怪物/召唤物表（否则客户端名字来源改走 S2C_17 / S2C_46）
 for (const name of ['MonsterData.txt', 'ZhaoHuanWuData.txt']) {
@@ -77,4 +84,4 @@ if (fails.length) {
   console.error('COMPANION_GATE_RED\n - ' + fails.join('\n - '));
   process.exit(1);
 }
-console.log('COMPANION_GATE_GREEN table=' + (HAS_TABLE ? 'yes' : 'fallback') + ' rows=' + rows.length + ' wiring=16/13+19/111/21');
+console.log('COMPANION_GATE_GREEN table=' + (HAS_TABLE ? 'yes' : 'fallback') + ' rows=' + rows.length + ' wiring=16/13+19/111/21/skillQuick/11');

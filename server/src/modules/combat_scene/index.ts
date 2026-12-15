@@ -428,6 +428,35 @@ function pushBuffToCompanion(
   }
 }
 
+/**
+ * batch46D1：伙伴 HP/MP 状态变化的下发通道（S2C_11 AttributeChangeResp）。
+ * 官服 f1012 抓包形状：`{id: 伙伴id, attrs: [{key:24,value:currHp},{key:25,value:currMp}]}`，
+ * 单独 MP 变化时也有仅 key25 的帧。发令者 source + 伙伴主人 owner + 同场景可见连接都收同一份。
+ * 本批只接通道与治疗回血触发；扣蓝/承伤触发在 46D2/D3。
+ */
+export function pushCompanionAttrs(
+  source: Ctx, owner: Ctx, cp: CompanionEntity, keys: Array<'hp' | 'mp'> = ['hp', 'mp'],
+): void {
+  const attrs: Array<{ key: number; value: string }> = [];
+  for (const k of keys) {
+    if (k === 'hp') attrs.push({ key: ATT.currHp, value: String(Math.max(0, Math.trunc(Number(cp.hp) || 0))) });
+    if (k === 'mp') {
+      const mp = Number(cp.mp);
+      const cur = Number.isFinite(mp) ? mp : Number(cp.maxMp) || 0;
+      attrs.push({ key: ATT.currMp, value: String(Math.max(0, Math.trunc(cur))) });
+    }
+  }
+  if (!attrs.length) return;
+  const body = { id: cp.id, attrs };
+  const sent = new Set<Ctx>();
+  const emit = (q: Ctx | undefined) => { if (!q || sent.has(q)) return; sent.add(q); q.send(11, body, 0, 0); };
+  emit(owner);
+  emit(source);
+  try {
+    for (const q of sceneOthers(source, cp.x, cp.y)) emit(q);
+  } catch { /* 测试夹具无 sceneOthers 时只发 source/owner */ }
+}
+
 /** 击杀存档节流时间戳（毫秒）。迁移前全仓仅本模块 1 个处理器读写，故随模块搬为模块内活绑定（非按值快照）。 */
 let tgKillSaveAt = 0;
 
@@ -2996,6 +3025,8 @@ const handlers: Record<number, Handler> = {
     const triggeredSkillResets: string[] = [];
     const triggered111Frames: Array<{ body: Record<string, unknown>; deadId: string | null }> = [];
     const hasMonsterTarget = targets.some((id) => ctx.monsters.has(id));
+    // batch46D1：伙伴治疗回血后挂起的 S2C_11 下发（等 S2C_111 先发，顺序对齐官服 f1012 idx864→866）。
+    const healedCompanions: Array<{ owner: Ctx; companion: CompanionEntity }> = [];
     const actors = targets.map((id) => {
       if (id === ctx.player!.id) {
         if (healInfo && !ctx.dead && ctx.hp > 0) {
@@ -3034,7 +3065,12 @@ const handlers: Record<number, Handler> = {
               const before = Number(friend.companion.hp);
               friend.companion.hp = Math.min(friend.maxHp, before + healAmt);
               curHp = Number(friend.companion.hp);
-              if (curHp !== before) ctx.log('HEAL ' + castSkillId + ' -> ' + id + ' +' + (curHp - before) + ' hp=' + curHp + '/' + friend.maxHp);
+              if (curHp !== before) {
+                ctx.log('HEAL ' + castSkillId + ' -> ' + id + ' +' + (curHp - before) + ' hp=' + curHp + '/' + friend.maxHp);
+                if (friend.owner && !healedCompanions.some((x) => x.companion.id === friend.companion!.id)) {
+                  healedCompanions.push({ owner: friend.owner, companion: friend.companion });
+                }
+              }
             } else curHp = Number(friend.companion.hp);
           }
         }
@@ -3141,6 +3177,8 @@ const handlers: Record<number, Handler> = {
     try { onSummonCast(ctx, castSkillId); } catch (e) { ctx.log('SUMMON ERROR ' + (e as Error).message); }
     ctx.send(111, castBody, 0, uuid);
     for (const q of sceneOthers(ctx, ctx.px, ctx.py)) q.send(111, castBody, 0, 0);
+    // batch46D1：伙伴回血后推 S2C_11（hp+mp 一起，形状对齐官服 f1012 常见帧；仅真实变化才推）。
+    for (const h of healedCompanions) pushCompanionAttrs(ctx, h.owner, h.companion, ['hp', 'mp']);
     // 技能增益 buff（如 20005001 aszh / 20007001 ryhj / 100002001 邪甲术）：推 S2C_112 + 属性快照。
     // r399 Batch 21E：真机自动战斗走 client-hot/SkillControl.ts 的 `ut.doRequestSkill(c, a, !1)`，
     //   a = selectNearestTarget() 的**怪物**；SkillNetworkManager.doRequestSkill 无条件 `M.targetId = e.id`

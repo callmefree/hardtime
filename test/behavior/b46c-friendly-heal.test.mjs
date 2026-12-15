@@ -64,8 +64,8 @@ if (!HAS_DATA) {
 
   const companion = (id, x, y, hp = 500, maxHp = 1000) => ({
     id,
-    def: { id: 'Cp_f1012_1', mapId: 'f1012', name: '洛瑞安', vocation: 6, sex: 1, lv: 1, maxHp, attack: 100, intervalMs: 1700, followDistance: 3 },
-    x, y, hp, maxHp, nextAttackAt: 0,
+    def: { id: 'Cp_f1012_1', mapId: 'f1012', name: '洛瑞安', vocation: 6, sex: 1, lv: 1, maxHp, maxMp: 1000, attack: 100, intervalMs: 1700, followDistance: 3 },
+    x, y, hp, maxHp, mp: 900, maxMp: 1000, nextAttackAt: 0,
   });
   const makePlayerAt = (id, o = {}) => makePlayer({ id, race: 1, vocation: 1, talentIndex: 1, lv: 60, exp: 0, talents: {}, skills: [], mapId: 'f1012', ...o });
   const makeScene = (p, o = {}) => {

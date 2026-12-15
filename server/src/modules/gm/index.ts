@@ -18,6 +18,7 @@ import { attrStatPayload } from './attrstat.ts';
 import { bsDuoForceUnlock, bsGrant } from '../shared/equip/baoshi.ts';
 import { cfReset } from '../shared/recharge/careerfund.ts';
 import { combatAttrsOf } from '../shared/combat/combatstat.ts';
+import { pushCompanionAttrs } from '../combat_scene/index.ts';
 import { csAttrStatistics, csCardAttrEntries, csCardItemList } from './charstate.ts';
 import { dreamPanelPayload, qqAwardPayload, qqWanKaPayload, sanduanPayload } from './mainmanager.ts';
 import { zhanliOf } from '../../core/playerview.ts';
@@ -233,6 +234,20 @@ const handlers: Record<number, Handler> = {
         p.hp = n0;
         ctx.send(11, { id: p.id, attrs: [{ key: ATT.currHp, value: String(n0) }] }, 0, 0);
         act = 'hp ' + n0;
+      } else if (cmd.cmd === 'companionHp') {
+        // companionHp,<伙伴名或id>,<hp>：batch46D1 隔离探针造一个受伤伙伴，验证治疗后 HP 真实变化 + S2C_11。
+        const who = String(cmd.args[0] ?? '').trim();
+        const cp = (ctx.companions ?? []).find((x) => x.id === who || x.def?.name === who);
+        if (cp) {
+          const maxHp = Number(cp.maxHp) || 0;
+          const n0 = Math.max(0, Math.min(maxHp > 0 ? maxHp : 999999999, Math.trunc(Number(cmd.args[1]) || 0)));
+          const before = Number(cp.hp);
+          if (n0 !== before) {
+            cp.hp = n0;
+            pushCompanionAttrs(ctx, ctx, cp, ['hp', 'mp']);
+          }
+          act = `companionHp ${cp.def?.name ?? cp.id} ${before}->${n0}`;
+        } else act = 'fail companionHp ' + (who || '-');
       } else if (cmd.cmd === 'tp') {
         // tp,<x>,<y>：把服务端的玩家坐标挪过去（重测阵亡/进场类链路用，配合 hp 让最近的怪一击打死）。
         // 只改本连接的服务端坐标（ctx.px/py 是怪物 AI 的判断真源）；客户端自身位置由后续进图帧纠正。
