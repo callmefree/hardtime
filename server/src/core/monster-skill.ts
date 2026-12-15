@@ -11,6 +11,11 @@
 //   f1005 侏儒、f1006 沼泽、f1007 血色、f1008 大教堂。
 //   「老N」↔ Boss id 的数字序号（Bs<resId>NNN）：每个 N 都能在 1..bossCount 内一一对应，故按 id 尾号取，不按列顺序。
 //   未标注的 Boss（沼泽老5、血色老1、大教堂老1）没有技能行 ⇒ 保持只会普攻，标「待定」。
+//
+// batch46E：监狱 f1012（MapConfig.resId=2020）官服录制（/workspace/.tmp/prison1215/frames.jsonl）实证：
+//   Bs2020001→24001010（扇形）、Bs2020002→24002014（圆形目标）、Bs2020004→24002016（圆形目标）；
+//   Bs2020003 全程仅 23001001 普攻（无 24001/24002 技能帧）⇒ 保持只会普攻。
+//   三个技能行与影牙 f1004 老1/老2/老4 共用同一 SkillData 行（参数仍按行读取，不另造数值）。
 import { readFileSync } from 'node:fs';
 import { getMap } from './maps.ts';
 
@@ -20,6 +25,13 @@ const SEP = String.fromCharCode(96);
 export const DUNGEON_NICK: Record<string, string> = {
   怒焰: 'f1001', 哀嚎: 'f1002', 矿井: 'f1003', 影牙: 'f1004',
   侏儒: 'f1005', 沼泽: 'f1006', 血色: 'f1007', 大教堂: 'f1008',
+};
+
+/** batch46E：f1012（resId 2020）Boss 序号 → 官服录制实测 skillId（未列出的 Boss 无技能，保持普攻）。 */
+export const F1012_BOSS_SKILL: Record<number, string> = {
+  1: '24001010',
+  2: '24002014',
+  4: '24002016',
 };
 
 /** 22E-2：客户端 1 码 = 10px（SkillBossYuJingEffect/SkillControl/SkillManager），1 格 = 60px（GlobalConfig/ThingUtils）⇒ 1 格 = 6 码。 */
@@ -52,11 +64,13 @@ export interface BossSkill {
 }
 
 let cache: Map<string, BossSkill> | null = null;
+let cacheById: Map<string, BossSkill> | null = null;
 
 function buildCache(): Map<string, BossSkill> {
   const out = new Map<string, BossSkill>();
   if (cache) return cache;
   cache = out;
+  cacheById = new Map();
   let raw = '';
   try { raw = readFileSync(new URL('../../data/config/SkillData.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n'); } catch { return out; }
   const lines = raw.split('\n');
@@ -88,7 +102,7 @@ function buildCache(): Map<string, BossSkill> {
     const pct = Number(desc1.match(/造成攻击力(\d+)%/)?.[1] ?? 0);
     const shape: SkillShape = /扇形/.test(name) ? 'sector' : 'circle';
     const releaseAt: 'self' | 'target' = /自身/.test(name) ? 'self' : (/目标/.test(name) ? 'target' : (String(c[col('releaseRule')] ?? '') === '1' ? 'target' : 'self'));
-    out.set(mapId + '#' + idx, {
+    const skill: BossSkill = {
       skillId: real,
       name,
       releaseAt,
@@ -101,7 +115,9 @@ function buildCache(): Map<string, BossSkill> {
       damagePct: pct > 0 ? pct : 100,
       line: i + 1,
       desc1,
-    });
+    };
+    out.set(mapId + '#' + idx, skill);
+    cacheById!.set(real, skill);
   }
   return out;
 }
@@ -113,6 +129,8 @@ export function dungeonFamilyOf(mapId: string): string {
   const m = id.match(/^(?:S_)?(?:fmj|f)(\d{4})$/i);
   if (!m) return '';
   const fid = 'f' + m[1];
+  // batch46E：f1012 监狱是单独一族（Boss 技能不按「影牙老N」名称映射，见 F1012_BOSS_SKILL）。
+  if (fid === 'f1012') return fid;
   return DUNGEON_NICK ? (Object.values(DUNGEON_NICK).includes(fid) ? fid : '') : '';
 }
 
@@ -132,6 +150,13 @@ export function bossSkillFor(mapId: string, tId: string): BossSkill | null {
   const fam = dungeonFamilyOf(mapId);
   const idx = bossIndexOf(mapId, tId);
   if (!fam || !idx) return null;
+  if (fam === 'f1012') {
+    // 只认官服录制里实际出现过的 Boss/技能；未出现技能帧的 Bs2020003 返回 null。
+    const sid = F1012_BOSS_SKILL[idx];
+    if (!sid) return null;
+    buildCache();
+    return cacheById?.get(sid) ?? null;
+  }
   return buildCache().get(fam + '#' + idx) ?? null;
 }
 

@@ -1760,6 +1760,7 @@ function sceneStep(scene: SceneInstance) {
   const targetXOf = (t: MobTarget): number => t.kind === 'player' ? (Number(t.ctx.px) || 0) : (Number(t.cp.x) || 0);
   const targetYOf = (t: MobTarget): number => t.kind === 'player' ? (Number(t.ctx.py) || 0) : (Number(t.cp.y) || 0);
   const targetCtxOf = (t: MobTarget): Ctx => t.kind === 'player' ? t.ctx : t.owner;
+  const targetNameOf = (t: MobTarget): string => t.kind === 'player' ? String(t.ctx.player?.name ?? '') : String(t.cp.def?.name ?? '');
   const mobTargets: MobTarget[] = [];
   for (const q of alive) mobTargets.push({ kind: 'player', id: String(q.player!.id), ctx: q });
   for (const q of alive) {
@@ -2124,11 +2125,14 @@ function sceneStep(scene: SceneInstance) {
             shape: bsk.shape, radius: bsk.radius, halfAngle: bsk.halfAngle, damagePct: bsk.damagePct,
           };
           m.nextSkillAt = now + Math.max(1000, Math.round(bsk.cdMs / TIME_SCALE));
+          // batch46E：f1012 官服起手帧 actors 形如
+          //   {hurt:0, attackResult:0, status:0, hatredName:<当前仇恨目标名>}，预警表现由客户端按 skillId + selfX/Y 播放。
+          const hateName = targetNameOf(tt);
           const startActors = startHitTargets.map((t) => ({
             id: t.kind === 'player' ? t.ctx.player!.id : t.cp.id,
             curHp: t.kind === 'player' ? t.ctx.hp : t.cp.hp,
-            hurt: 0, attackResult: 0, status: 1, death: 0,
-            hatredName: '', monsterExp: 0,
+            hurt: 0, attackResult: 0, status: 0, death: 0,
+            hatredName: hateName, monsterExp: 0,
           }));
           const startBody = {
             id: m.id, skillId: bsk.skillId, time: Date.now(), dir: monDir,
