@@ -80,12 +80,13 @@ checks.push(['EquipsData 全表无 hpVal 列值 ⇒ equipHpOf 对新兵套装贡
 const pGear = mk();
 CP.applyCreatePlayer(pGear);
 // 创角随机实例给三件各 2 点 specificAttr 耐力（共 6）⇒ equipHpOf = 2×6 = 12
-ck('穿上新兵三件后 equipHpOf = 12（三件随机 specificAttr 耐力各 2，×2 系数）', P.equipHpOf(pGear) === 12);
+// 依赖 applyCreatePlayer 从 CreatePlayerData 落地的装备实例；干净树无表时 skip（同 §3）。
+ckd(HAS_CREATE, '穿上新兵三件后 equipHpOf = 12（三件随机 specificAttr 耐力各 2，×2 系数）', P.equipHpOf(pGear) === 12);
 // batch40：HP = 62·lv + C(职业) + 2·naiLi_total（四维基础 59 + 装备 specificAttr 6 = 65）。
 // 圣骑士 lv1：62*1 + 107 + 2*65 = 299；lv2 = 124 + 107 + 130 = 361。
 // 旧的 lv1–lv6 录屏名牌 176/243/313/386/460/649 已按 attrmodel1215 结论作废（LOW_HP_RAMP 删除）。
-ck('lv1 圣骑士总上限 299 = 62*1 + C107 + 2*65', P.maxHpOf({ ...pGear, lv: 1 }) === 299);
-ck('lv2 圣骑士总上限 361 = 62*2 + C107 + 2*65', P.maxHpOf({ ...pGear, lv: 2 }) === 361);
+ckd(HAS_CREATE, 'lv1 圣骑士总上限 299 = 62*1 + C107 + 2*65', P.maxHpOf({ ...pGear, lv: 1 }) === 299);
+ckd(HAS_CREATE, 'lv2 圣骑士总上限 361 = 62*2 + C107 + 2*65', P.maxHpOf({ ...pGear, lv: 2 }) === 361);
 ck('纯等级基线 lv3/4/5 = 300/362/424（62·lv+114，无 ramp）',
   P.statsOf(3).maxHp === 300 && P.statsOf(4).maxHp === 362 && P.statsOf(5).maxHp === 424);
 ck('lv6/16/17 纯等级基线 486/1106/1168（回放四样本 statOverride 口径不变）',
