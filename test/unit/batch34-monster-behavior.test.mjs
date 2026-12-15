@@ -54,7 +54,7 @@ test('batch34 :: 封顶接线：sceneStep 把仇恨(chasing)与出手(canHit)拆
   const idx = read('server/src/index.ts');
   assert.match(idx, /const chasing = !returning && \(provoked \|\| dist <= aggroR\);/, '追击由仇恨/距离决定');
   assert.match(idx, /let canHit = chasing;/, '出手名额初始 = 追击');
-  assert.match(idx, /hostileAllowed\(\{ wildMap, used: nonFocusOf\(tc\), isFocus, cap: AGGRO_MAX_HOSTILE \}\)/, '封顶只改 canHit');
+  assert.match(idx, /hostileAllowed\(\{ wildMap, used: nonFocusOf\(ownerCtx0\), isFocus, cap: AGGRO_MAX_HOSTILE \}\)/, '封顶只改 canHit');
   assert.match(idx, /canHit = false;/, '被挡只关出手不关仇恨');
   assert.match(idx, /if \(dist <= ATTACK_RANGE && canHit\)/, '贴身出招段只给占到名额的怪');
   assert.match(idx, /if \(!chasing\)/, '未仇恨/回巢才走巡逻分支，排队怪照常追击');
@@ -80,7 +80,7 @@ test('batch34 :: 脱战：10 格外不硬脱战、不回血，仇恨消退后寻
   // 无脱战回血：scene 侧与 index 侧不得有怪物回血（hp=maxHp 只在重生），回巢段只走 stepMonster
   const retBlock = idx.slice(idx.indexOf('if (returning) {'), idx.indexOf('if (returning) {') + 2600);
   assert.doesNotMatch(retBlock, /\.hp\s*=/, '回巢段不得改血量（无脱战回血，batch31 §4.5）');
-  assert.match(retBlock, /stepMonster\(tc, m, spotR\.x, spotR\.y\)/, '回巢走寻路步进发帧');
+  assert.match(retBlock, /stepMonster\(ownerCtx0, m, spotR\.x, spotR\.y\)/, '回巢走寻路步进发帧');
 });
 
 test('batch34 :: 常量锚点：cap=4、攻击间隔接线 monsterAttackCdMs、leash 默认 0（兼容保留）', () => {

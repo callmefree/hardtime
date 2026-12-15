@@ -124,6 +124,22 @@ export const COMPANION_SKILL_GCD_MS = 1000;
 /** batch46D2：SkillData.cd=0 的长读条技能（20016 寒冰箭）f1012 实测起始间隔 2.81~2.83s，保守取 2800ms。 */
 export const COMPANION_CD_FALLBACK_MS = 2800;
 
+/** batch46D3：官服 f1012 全程未出现伙伴死亡/复活样本（最低 HP 仍 1608/1643）⇒ 1 血保底、不死亡。 */
+export const COMPANION_HP_FLOOR = 1;
+/** batch46D3：伙伴面板防御 = S2C_16 attrs key2（官服 f1012 洛瑞安 4074 / 塞勒纳斯 2770）。 */
+export function companionDefenseOf(def: CompanionDef): number {
+  const row = (def.attrs ?? []).find((a) => Number(a.key) === 2);
+  const v = Number(row?.value);
+  return Number.isFinite(v) && v > 0 ? v : 0;
+}
+/** batch46D3：伙伴扣血结果（不死亡，1 血保底）；hurt 为实际掉血量。 */
+export function companionApplyHurt(hp: number, hurt: number): { hp: number; hurt: number } {
+  const before = Math.max(COMPANION_HP_FLOOR, Math.trunc(Number(hp) || 0));
+  const d = Math.max(0, Math.trunc(Number(hurt) || 0));
+  const after = Math.max(COMPANION_HP_FLOOR, before - d);
+  return { hp: after, hurt: before - after };
+}
+
 const CACHE = new Map<string, CompanionDef[]>();
 
 /**

@@ -173,7 +173,7 @@ test('b18f :: 接线：封顶不再被 aoi 门控、索敌半径对野外图统�
   //    「封顶仍由 wildMap 门控、仍然存在」这一层；细节断言见 test/unit/b18l.test.mjs。
   assert.match(idx, /if \(canHit && wildMap\) \{/, 'batch34：封顶只改 canHit（出手名额），不关仇恨');
   assert.doesNotMatch(idx, /if \(hostile && wildMap\) \{/, '旧「封顶关 hostile」已废除');
-  assert.match(idx, /hostileAllowed\(\{ wildMap, used: nonFocusOf\(tc\), isFocus, cap: AGGRO_MAX_HOSTILE \}\)/);
+  assert.match(idx, /hostileAllowed\(\{ wildMap, used: nonFocusOf\(ownerCtx0\), isFocus, cap: AGGRO_MAX_HOSTILE \}\)/);
   // ②b 封顶豁免只认「被玩家打过」（provokedUntil），怪物自己出手不豁免
   assert.match(idx, /let provoked = \(m\.provokedUntil \?\? 0\) > now;/);
   assert.match(idx, /const hateActive = \(m\.hateUntil \?\? 0\) > now;/);

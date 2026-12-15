@@ -103,7 +103,7 @@ test('b18l :: 常量锚点：PROVOKED_MS 默认 3000（不是 HATE_MS 的 30000�
 
 test('b18l :: 封顶接线：sceneStep 里 provoked 不再短路，改走 hostileAllowed', () => {
   const src = read('server/src/index.ts');
-  assert.match(src, /hostileAllowed\(\{ wildMap, used: nonFocusOf\(tc\), isFocus, cap: AGGRO_MAX_HOSTILE \}\)/, '必须调用 hostileAllowed（used 只数非目标怪）');
+  assert.match(src, /hostileAllowed\(\{ wildMap, used: nonFocusOf\(ownerCtx0\), isFocus, cap: AGGRO_MAX_HOSTILE \}\)/, '必须调用 hostileAllowed（used 只数非目标怪）');
   // 18F 的旧短路（!provoked 才封顶）必须消失
   assert.doesNotMatch(src, /hostile && wildMap && !provoked && !reserved\.has\(m\.id\)/, '旧「provoked 豁免封顶」短路必须删掉');
 });

@@ -517,6 +517,8 @@ export function companionCastSkill(
     ? Math.max(1, Math.round(companionHealBaseOf(cp.def, healInfo.stat) * healInfo.pct) + Math.round(healInfo.flat))
     : 0;
   const damageSkill = !healInfo && !friendlySkill && /伤害/.test(String(row.desc1 ?? ''));
+  const tauntSkill = /嘲讽/.test(String(row.desc1 ?? ''));
+  const tauntSec = Number(String(row.desc1 ?? '').match(/持续(\d+)秒/)?.[1] ?? 5) || 5;
   const actors: Array<Record<string, unknown>> = [];
   const healedCompanions: Array<{ owner: Ctx; companion: CompanionEntity }> = [];
   const deadMonsters: string[] = [];
@@ -537,8 +539,16 @@ export function companionCastSkill(
       attackResult = 1;
       if (death) deadMonsters.push(id);
     }
+    if (tauntSkill && !damageSkill) {
+      m.tauntTargetId = String(cp.id);
+      m.tauntUntil = Math.max(m.tauntUntil ?? 0, now + tauntSec * 1000);
+    }
+    if (damageSkill && hurt > 0) {
+      m.hateTargetId = String(cp.id);
+      m.hateUntil = Math.max(m.hateUntil ?? 0, now + HATE_MS);
+    }
     actors.push({
-      id, death, attackResult, curHp: m.hp, hurt, hatredName: '', status: 1,
+      id, death, attackResult, curHp: m.hp, hurt, hatredName: tauntSkill && !damageSkill ? String(cp.def.name ?? '') : '', status: 1,
       monsterExp: death ? Number(mdef?.exp ?? 0) : 0,
     });
   }

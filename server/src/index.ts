@@ -140,7 +140,7 @@ import { auctionInfo, auctionItemName, loadAuctionSeeds, listingInfo, type Listi
 import { AOI_RADIUS, mpClamp, mpJoin, mpLeave, mpRoster, mpSetEmit, mpSetKeyResolver, mpTargets, mpTargetsOf } from './core/multiplayer.ts';
 // 第 189 轮 Batch-A1：世界视图与角色状态推送载荷（14/16/19/21/24/28/31/32/33/34/37）
 import { wvAroundPlayer, wvAroundTrap, wvIdsMsg, wvItemsResp, wvMapChangeRes, wvMoveReq, wvParamChangeResp, wvPlayerStyle, wvPositionResp } from './modules/shared/combat/worldview.ts';
-import { companionDefsOf, companionDir, companionSkillCooldownMs, companionSkillListOf, companionSkillMetasOf, companionSkillQuickOf, companionStep, COMPANION_SKILL_GCD_MS, spawnCompanions, type CompanionState } from './modules/shared/fuben/companions.ts';
+import { companionApplyHurt, companionDefenseOf, companionDefsOf, companionDir, companionSkillCooldownMs, companionSkillListOf, companionSkillMetasOf, companionSkillQuickOf, companionStep, COMPANION_SKILL_GCD_MS, spawnCompanions, type CompanionState } from './modules/shared/fuben/companions.ts';
 import { chatRecipients, CHAT } from './modules/social/chat.ts';
 import { chatHistKeyOf, chatHistPush, chatHistRows } from './modules/social/chathist.ts';
 import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from './modules/social/liaotian.ts';
@@ -1752,6 +1752,23 @@ function sceneStep(scene: SceneInstance) {
   const now = Date.now();
   const alive: Ctx[] = [];
   for (const q of scene.peers as unknown as Set<Ctx>) if (q.player && !q.dead) alive.push(q);
+  // batch46D3：怪物目标候选 = 存活玩家 + 其存活伙伴（官服 f1012：怪/Boss 的 S2C_111 actors 含两名伙伴）。
+  // 嘲讽（tauntUntil）优先于仇恨目标（hateTargetId），二者都不命中时选最近候选（玩家/伙伴同口径）。
+  type MobTarget =
+    | { kind: 'player'; id: string; ctx: Ctx }
+    | { kind: 'companion'; id: string; owner: Ctx; cp: CompanionState };
+  const targetXOf = (t: MobTarget): number => t.kind === 'player' ? (Number(t.ctx.px) || 0) : (Number(t.cp.x) || 0);
+  const targetYOf = (t: MobTarget): number => t.kind === 'player' ? (Number(t.ctx.py) || 0) : (Number(t.cp.y) || 0);
+  const targetCtxOf = (t: MobTarget): Ctx => t.kind === 'player' ? t.ctx : t.owner;
+  const mobTargets: MobTarget[] = [];
+  for (const q of alive) mobTargets.push({ kind: 'player', id: String(q.player!.id), ctx: q });
+  for (const q of alive) {
+    for (const cp of q.companions ?? []) {
+      if (Number(cp.hp) > 0) mobTargets.push({ kind: 'companion', id: String(cp.id), owner: q, cp });
+    }
+  }
+  const findMobTarget = (id: string | undefined): MobTarget | null =>
+    id ? (mobTargets.find((t) => t.id === String(id)) ?? null) : null;
   // r320 Stage 2（拍板 3）：120s 过期掉落每 5 秒扫一次（用任意在线 peer 的 ctx 广播 S2C_21）。
   // 没有在线 peer 的场景由 sceneDestroy 直接清表，不需要跑过期。
   if (now - scene.lastDropScanAt >= 5000) {
@@ -1804,9 +1821,10 @@ function sceneStep(scene: SceneInstance) {
       if (m0.dead || reserved.size >= AGGRO_MAX_HOSTILE) continue;
       if ((m0.provokedUntil ?? 0) > now) continue;
       if ((m0.hateUntil ?? 0) <= now) continue;
-      const tgt = m0.hateTargetId ? alive.find((q) => String(q.player!.id) === m0.hateTargetId) : null;
+      const reservedId = (m0.tauntUntil ?? 0) > now && m0.tauntTargetId ? m0.tauntTargetId : m0.hateTargetId;
+      const tgt = findMobTarget(reservedId);
       if (!tgt) continue;
-      if (Math.hypot(tgt.px - m0.x, tgt.py - m0.y) > AOI_AGGRO_R) continue;
+      if (Math.hypot(targetXOf(tgt) - m0.x, targetYOf(tgt) - m0.y) > AOI_AGGRO_R) continue;
       reserved.add(m0.id);
     }
   }
@@ -1921,6 +1939,16 @@ function sceneStep(scene: SceneInstance) {
       p.hp = tc.hp;
     }
   };
+  // batch46D3：伙伴承伤（怪物普攻 / Boss 技能共用）。防御取 S2C_16 attrs key2，沿用既有护甲减伤公式；
+  // 官服 f1012 伙伴受击 hurt 1~3、HP 经 111 actor.curHp 与随后 S2C_11 key24 同步；全程无死亡样本 ⇒ 1 血保底不死亡。
+  const applyCompanionHit = (owner: Ctx, cp: CompanionState, rawHit: number, skillId: string, skillName: string, m: MonsterState): { hurt: number; hp: number } => {
+    const dmg = mitigateWithReduction(rawHit, companionDefenseOf(cp.def), 0);
+    const res = companionApplyHurt(cp.hp, dmg);
+    cp.hp = res.hp;
+    owner.log('MOB HIT COMPANION ' + m.id + ' -> ' + cp.id + ' skill=' + skillId + (skillName ? '(' + skillName + ')' : '')
+      + ' hurt=' + res.hurt + ' hp=' + cp.hp + '/' + cp.maxHp);
+    return res;
+  };
   for (const m of scene.monsters.values()) {
     if (m.dead) continue;
     const mdef = getMonster(m.tId);
@@ -1938,18 +1966,29 @@ function sceneStep(scene: SceneInstance) {
       const rxPx = Math.round((cast.releaseX + 0.5) * 60);
       const ryPx = Math.round((cast.releaseY + 0.5) * 60);
       // 22E-2：读条结束那一刻按玩家当前位置、起手锁定的释放点与朝向重新筛选；范围内没人就谁也不打。
-      const hitCtxs = skillTargets(
+      const hitObjs = skillTargets(
         cast.shape, cast.radius, cast.halfAngle,
         { x: cast.releaseX, y: cast.releaseY }, cast.dirRad,
-        alive.map((q) => ({ ctx: q, x: q.px, y: q.py })),
-      ).map((o) => o.ctx);
+        mobTargets.map((t) => ({ t, x: targetXOf(t), y: targetYOf(t) })),
+      );
       const actors: Record<string, unknown>[] = [];
-      for (const q of hitCtxs) {
-        if (!q.player || q.dead) continue;
-        const raw = (mdefC ? rollAttack(mdefC) : MONSTER_HIT) * (cast.damagePct / 100);
-        const dmg = mitigateWithReduction(raw, combatStatsOf(q.player).defense, activeBuffBonusOf(q).jianShangRate + talentBonusOf(q.player).jianShangRate);
-        applyMonsterHit(q, m, mdefC, dmg, false, cast.skillId, cast.name);
-        actors.push({ id: q.player.id, curHp: q.hp, hurt: dmg, attackResult: 1, status: 1, death: q.hp === 0 ? 1 : 0, hatredName: '', monsterExp: 0 });
+      const hitComps: Array<{ owner: Ctx; cp: CompanionState }> = [];
+      for (const { t } of hitObjs) {
+        if (t.kind === 'player') {
+          const q = t.ctx;
+          if (!q.player || q.dead) continue;
+          const raw = (mdefC ? rollAttack(mdefC) : MONSTER_HIT) * (cast.damagePct / 100);
+          const dmg = mitigateWithReduction(raw, combatStatsOf(q.player).defense, activeBuffBonusOf(q).jianShangRate + talentBonusOf(q.player).jianShangRate);
+          applyMonsterHit(q, m, mdefC, dmg, false, cast.skillId, cast.name);
+          actors.push({ id: q.player.id, curHp: q.hp, hurt: dmg, attackResult: 1, status: 1, death: q.hp === 0 ? 1 : 0, hatredName: '', monsterExp: 0 });
+        } else {
+          const cp = t.cp;
+          if (!(Number(cp.hp) > 0)) continue;
+          const raw = (mdefC ? rollAttack(mdefC) : MONSTER_HIT) * (cast.damagePct / 100);
+          const res = applyCompanionHit(t.owner, cp, raw, cast.skillId, cast.name, m);
+          hitComps.push({ owner: t.owner, cp });
+          actors.push({ id: cp.id, curHp: res.hp, hurt: res.hurt, attackResult: 1, status: 1, death: 0, hatredName: '', monsterExp: 0 });
+        }
       }
       const body = {
         id: m.id, skillId: cast.skillId, time: Date.now(), dir: cast.dir,
@@ -1959,28 +1998,36 @@ function sceneStep(scene: SceneInstance) {
         targetId: '', targetX: rxPx, targetY: ryPx, actors,
       };
       for (const q of scene.peers as unknown as Set<Ctx>) if (q.player) q.send(111, body, 0, 0);
+      for (const h of hitComps) pushCompanionAttrs(h.owner, h.owner, h.cp, ['hp', 'mp']);
       [...(scene.peers as unknown as Set<Ctx>)][0]?.log('BOSS SKILL HIT ' + m.id + ' ' + cast.skillId + ' targets=' + actors.length
         + ' hits=' + actors.map((a) => String(a.id) + ':' + a.hurt).join(','));
       continue;
     }
-    // ── 目标选择：仇恨目标优先，其次最近的可攻击玩家 ──
-    let tc: Ctx | null = null;
-    if (m.hateTargetId) {
-      tc = alive.find((q) => String(q.player!.id) === m.hateTargetId) ?? null;
+    // ── 目标选择：嘲讽目标 > 仇恨目标 > 最近候选（存活玩家/伙伴同口径，batch46D3）──
+    let tt: MobTarget | null = null;
+    if ((m.tauntUntil ?? 0) > now && m.tauntTargetId) {
+      tt = findMobTarget(m.tauntTargetId);
+      if (!tt) m.tauntTargetId = undefined;
+    }
+    if (!tt && m.hateTargetId) {
+      tt = findMobTarget(m.hateTargetId);
       // 仇恨目标已离场/倒地：清掉，回落最近目标
-      if (!tc) m.hateTargetId = undefined;
+      if (!tt) m.hateTargetId = undefined;
     }
     let best = Infinity;
-    if (!tc) {
-      for (const q of alive) {
-        const d = Math.hypot(q.px - m.x, q.py - m.y);
-        if (d < best) { best = d; tc = q; }
+    if (!tt) {
+      for (const t of mobTargets) {
+        const d = Math.hypot(targetXOf(t) - m.x, targetYOf(t) - m.y);
+        if (d < best) { best = d; tt = t; }
       }
     }
-    if (!tc) continue;
-    const p = tc.player!;
-    const dx = tc.px - m.x;
-    const dy = tc.py - m.y;
+    if (!tt) continue;
+    const ownerCtx0 = targetCtxOf(tt);
+    const tId = tt.id;
+    const tX = targetXOf(tt);
+    const tY = targetYOf(tt);
+    const dx = tX - m.x;
+    const dy = tY - m.y;
     const dist = Math.hypot(dx, dy);
     // 第 267 轮：未被打过的怪只在贴身（AGGRO_MIN=2.5 格）才主动咬人；
     // 只有被玩家打过（hateUntil 续期）的怪才按 aggroOf() 的 3.5~5 格追人。
@@ -2009,7 +2056,7 @@ function sceneStep(scene: SceneInstance) {
       // 留 90s 余量主要兜「寻路失败」：到点清标记走普通巡逻位移（见下方兜底），标记本身不决定回血——
       // 怪物路径上本就无任何回血代码（batch31 §4.5：官服无脱战回血，我方同样没有）。
       m.leashUntil = now + Math.round(90000 / TIME_SCALE);
-      if (process.env.AI_DEBUG) tc.log(`RETURN ${m.id} ${m.x},${m.y} home=${home.x},${home.y} d=${distHome.toFixed(1)} hp=${m.hp}`);
+      if (process.env.AI_DEBUG) ownerCtx0.log(`RETURN ${m.id} ${m.x},${m.y} home=${home.x},${home.y} d=${distHome.toFixed(1)} hp=${m.hp}`);
     } else if (distHome <= PATROL_RADIUS && (m.leashUntil ?? 0) > 0) {
       m.leashUntil = 0; // 已回巢，恢复正常游走/索敌（回位点即出生点，与官服 seq31424 一致）
     }
@@ -2036,17 +2083,17 @@ function sceneStep(scene: SceneInstance) {
     // 名额先给「已在本 tick 预留表里的、正在打的怪」：它续战不消耗新名额（见上方 reserved 的注释）。
     let isFocus = false;
     if (canHit && wildMap) {
-      const focus = focusOf(tc);
+      const focus = focusOf(ownerCtx0);
       isFocus = !!focus && focus.live && focus.id === m.id;
-      if (!reserved.has(m.id) && !hostileAllowed({ wildMap, used: nonFocusOf(tc), isFocus, cap: AGGRO_MAX_HOSTILE })) {
+      if (!reserved.has(m.id) && !hostileAllowed({ wildMap, used: nonFocusOf(ownerCtx0), isFocus, cap: AGGRO_MAX_HOSTILE })) {
         canHit = false;
         // 排队不脱战：仇恨照常保留（hateUntil 不清、追击照常），仅本 tick 不出招。记一次 QUEUE 便于探针取证。
-        if (process.env.AI_DEBUG) tc.log(`QUEUE ${m.id} used=${nonFocusOf(tc)} focus=${isFocus ? m.id : (focus?.id ?? '-')} provoked=${provoked}`);
+        if (process.env.AI_DEBUG) ownerCtx0.log(`QUEUE ${m.id} used=${nonFocusOf(ownerCtx0)} focus=${isFocus ? m.id : (focus?.id ?? '-')} provoked=${provoked}`);
       }
     }
     if (canHit) {
-      hostiles.set(tc.connId, hostileOf(tc) + 1);
-      if (!isFocus) nonFocus.set(tc.connId, nonFocusOf(tc) + 1);
+      hostiles.set(ownerCtx0.connId, hostileOf(ownerCtx0) + 1);
+      if (!isFocus) nonFocus.set(ownerCtx0.connId, nonFocusOf(ownerCtx0) + 1);
     }
     // 续仇恨只给「能出手」的怪：排队怪的 hateUntil 不续（它靠已有的 provoked/hate 窗口继续追，窗口耗尽自然回巢），
     // 避免排队怪因每 tick 续期永远追人、也避免它被自己的封顶踢出战斗（reserved 认的是「已仇恨且圈内」）。
@@ -2058,16 +2105,16 @@ function sceneStep(scene: SceneInstance) {
     //   释放条件按 desc1：「每隔 12 秒，对当前仇恨目标释放…」⇒ 进战斗 5s 宽限后，每 cdMs 一次，距离 SkillData.distance。
     {
       const bsk = canHit ? bossSkillFor(mapId, m.tId) : null;
-      if (process.env.B20L_DEBUG && /Bs/.test(String(m.tId))) tc.log('BSK ' + m.id + ' tid=' + m.tId + ' map=' + mapId + ' bsk=' + (bsk ? bsk.skillId : 'null') + ' hostile=' + canHit + ' next=' + m.nextSkillAt + ' dist=' + dist.toFixed(1));
+      if (process.env.B20L_DEBUG && /Bs/.test(String(m.tId))) ownerCtx0.log('BSK ' + m.id + ' tid=' + m.tId + ' map=' + mapId + ' bsk=' + (bsk ? bsk.skillId : 'null') + ' hostile=' + canHit + ' next=' + m.nextSkillAt + ' dist=' + dist.toFixed(1));
       if (bsk) {
         if (m.nextSkillAt === undefined) {
           m.nextSkillAt = now + Math.round(5000 / TIME_SCALE);
         } else if (now >= m.nextSkillAt && dist <= bsk.distance) {
-          const rel = bsk.releaseAt === 'target' ? { x: tc.px, y: tc.py } : { x: m.x, y: m.y };
-          const dirRad = Math.atan2(tc.py - rel.y, tc.px - rel.x);
-          const cands = alive.map((q) => ({ ctx: q, x: q.px, y: q.py }));
-          const startHitCtxs = skillTargets(bsk.shape, bsk.radius, bsk.halfAngle, rel, dirRad, cands).map((o) => o.ctx);
-          const deg = (Math.atan2(tc.px - m.x, -(tc.py - m.y)) * 180) / Math.PI;
+          const rel = bsk.releaseAt === 'target' ? { x: tX, y: tY } : { x: m.x, y: m.y };
+          const dirRad = Math.atan2(tY - rel.y, tX - rel.x);
+          const startHitTargets = skillTargets(bsk.shape, bsk.radius, bsk.halfAngle, rel, dirRad,
+            mobTargets.map((t) => ({ t, x: targetXOf(t), y: targetYOf(t) }))).map((o) => o.t);
+          const deg = (Math.atan2(tX - m.x, -(tY - m.y)) * 180) / Math.PI;
           const monDir = ((Math.round(deg / 45) % 8) + 8) % 8;
           // 22E-2：起手只锁释放点、朝向与技能参数，不锁命中名单；结算延后到读条结束那一刻。
           m.casting = {
@@ -2077,8 +2124,10 @@ function sceneStep(scene: SceneInstance) {
             shape: bsk.shape, radius: bsk.radius, halfAngle: bsk.halfAngle, damagePct: bsk.damagePct,
           };
           m.nextSkillAt = now + Math.max(1000, Math.round(bsk.cdMs / TIME_SCALE));
-          const startActors = startHitCtxs.map((q) => ({
-            id: q.player!.id, curHp: q.hp, hurt: 0, attackResult: 0, status: 1, death: 0,
+          const startActors = startHitTargets.map((t) => ({
+            id: t.kind === 'player' ? t.ctx.player!.id : t.cp.id,
+            curHp: t.kind === 'player' ? t.ctx.hp : t.cp.hp,
+            hurt: 0, attackResult: 0, status: 1, death: 0,
             hatredName: '', monsterExp: 0,
           }));
           const startBody = {
@@ -2091,7 +2140,7 @@ function sceneStep(scene: SceneInstance) {
             actors: startActors,
           };
           for (const q of scene.peers as unknown as Set<Ctx>) if (q.player) q.send(111, startBody, 0, 0);
-          tc.log('BOSS SKILL CAST ' + m.id + ' ' + bsk.skillId + ' ' + bsk.name + ' release=' + rel.x + ',' + rel.y
+          ownerCtx0.log('BOSS SKILL CAST ' + m.id + ' ' + bsk.skillId + ' ' + bsk.name + ' release=' + rel.x + ',' + rel.y
             + ' targets=' + startActors.length + ' cd=' + bsk.cdMs + ' cast=' + bsk.castMs + ' line=' + bsk.line);
           continue;
         }
@@ -2120,19 +2169,19 @@ function sceneStep(scene: SceneInstance) {
           const back = Math.min(stepsR, Math.ceil(dH));
           const spotR = pickFreeCell({
             want: { x: Math.round(m.x + ((hx - m.x) / dH) * back), y: Math.round(m.y + ((hy - m.y) / dH) * back) },
-            player: { x: tc.px, y: tc.py },
+            player: { x: tX, y: tY },
             minDist: 0, maxDist: Infinity, claims, scope: claimScope, owner: m.id,
             scan: { x: m.x, y: m.y },
             minSep: MIN_PAIR_DIST, occupied: occupiedFor(m.id),
           });
-          if (spotR && (spotR.x !== m.x || spotR.y !== m.y)) { stepMonster(tc, m, spotR.x, spotR.y); m.returnStuck = 0; }
+          if (spotR && (spotR.x !== m.x || spotR.y !== m.y)) { stepMonster(ownerCtx0, m, spotR.x, spotR.y); m.returnStuck = 0; }
           else {
             // 寻路失败兜底（墙卡/全被占）：连续 3 次原地不动 ⇒ 瞬移回出生点并清回巢标记 + 打日志计数，
             //   避免怪卡在墙里永不归位。瞬移也走 stepMonster 发 S2C_13（客户端按路径插值，与官服回巢帧同形）。
             m.returnStuck = (m.returnStuck ?? 0) + 1;
             if (m.returnStuck >= 3) {
-              tc.log('RETURN STUCK TELEPORT ' + m.id + ' ' + m.x + ',' + m.y + ' -> ' + hx + ',' + hy + ' count=' + m.returnStuck + ' hp=' + m.hp);
-              stepMonster(tc, m, hx, hy);
+              ownerCtx0.log('RETURN STUCK TELEPORT ' + m.id + ' ' + m.x + ',' + m.y + ' -> ' + hx + ',' + hy + ' count=' + m.returnStuck + ' hp=' + m.hp);
+              stepMonster(ownerCtx0, m, hx, hy);
               m.returnStuck = 0; m.leashUntil = 0;
             }
           }
@@ -2152,12 +2201,12 @@ function sceneStep(scene: SceneInstance) {
       if (dist < 2.0 && dist > 0.01) {
         const back = pickFreeCell({
           want: { x: Math.round(m.x + (-dx / dist) * 1), y: Math.round(m.y + (-dy / dist) * 1) },
-          player: { x: tc.px, y: tc.py },
+          player: { x: tX, y: tY },
           minDist: 0, maxDist: Infinity, claims, scope: claimScope, owner: m.id,
           scan: { x: m.x, y: m.y },
           minSep: MIN_PAIR_DIST, occupied: occupiedFor(m.id),
         });
-        if (back && (back.x !== m.x || back.y !== m.y)) stepMonster(tc, m, back.x, back.y);
+        if (back && (back.x !== m.x || back.y !== m.y)) stepMonster(ownerCtx0, m, back.x, back.y);
         continue;
       }
       const offX = m.x - hx;
@@ -2189,12 +2238,12 @@ function sceneStep(scene: SceneInstance) {
       }
       // r362 18F：巡逻落点也要占格（先占先得，被占就顺延到次近空格；全占则原地不动）。
       const spot = pickFreeCell({
-        want: { x: tx, y: ty }, player: { x: tc.px, y: tc.py },
+        want: { x: tx, y: ty }, player: { x: tX, y: tY },
         minDist: 0, maxDist: Infinity, claims, scope: claimScope, owner: m.id,
         scan: { x: tx, y: ty },
         minSep: MIN_PAIR_DIST, occupied: occupiedFor(m.id),
       });
-      if (spot && (spot.x !== m.x || spot.y !== m.y)) stepMonster(tc, m, spot.x, spot.y);
+      if (spot && (spot.x !== m.x || spot.y !== m.y)) stepMonster(ownerCtx0, m, spot.x, spot.y);
       continue;
     }
 
@@ -2202,20 +2251,16 @@ function sceneStep(scene: SceneInstance) {
     // 本 tick 不出手 —— 封顶只拦出手节拍，不拦仇恨/追击（与官服一致）。副本图 wildMap=false 时 canHit 恒 = chasing。
     if (dist <= ATTACK_RANGE && canHit) {
       // r362 Batch 18F（P0）：贴身站定前先解决「叠格」。
-      // 18E §1.2 实测：5 只收敛到 (28,10)×3 + (29,10)×2 后**进 1.6 格攻击圈就原地站桩**，再也不散开；
-      // 官服出手帧同格只占 8.3%、贴身同格率 0~3.5%（§2.2）。这里在出手前加一步「让位」：
-      // 本格已被别的怪占着（后处理的那几只） ⇒ 挪到攻击环 [0, ATTACK_RANGE] 内的空格。
-      // 挪位这一 tick 不出手（少一次攻击），下一 tick 就在新格正常打；找不到空格就原地不动。
       const cellOccupied = claims.takenByOther(claimScope, m.x, m.y, m.id);
       if (cellOccupied) {
         const spot = holdCell({
-          from: { x: m.x, y: m.y }, player: { x: tc.px, y: tc.py },
+          from: { x: m.x, y: m.y }, player: { x: tX, y: tY },
           claims, scope: claimScope, owner: m.id, maxDist: ATTACK_RANGE,
           minSep: MIN_PAIR_DIST, occupied: occupiedFor(m.id),
         });
         if (spot && (spot.x !== m.x || spot.y !== m.y)) {
-          if (process.env.AI_DEBUG) tc.log(`HOLD ${m.id} ${m.x},${m.y} -> ${spot.x},${spot.y} d=${dist.toFixed(2)} occ=${cellOccupied}`);
-          stepMonster(tc, m, spot.x, spot.y);
+          if (process.env.AI_DEBUG) ownerCtx0.log(`HOLD ${m.id} ${m.x},${m.y} -> ${spot.x},${spot.y} d=${dist.toFixed(2)} occ=${cellOccupied}`);
+          stepMonster(ownerCtx0, m, spot.x, spot.y);
           continue;
         }
       }
@@ -2226,77 +2271,100 @@ function sceneStep(scene: SceneInstance) {
       m.nextAttackAt = now + cd;
       // 进入战斗状态：怪出手后同样续仇恨，玩家跑开一段距离不会立刻脱战
       m.hateUntil = now + Math.round(HATE_MS / TIME_SCALE);
-      m.hateTargetId = String(p.id);
-      // 被打进战斗状态：给玩家挂 combatState（BuffData 里 5 秒），客户端会显示战斗图标
-      if (!hasBuff(tc, 'combatState')) pushBuff(tc, 'combatState', Math.max(400, Math.round(5000 / TIME_SCALE)));
-      // 22E：官服 5,437 次怪打人 0 次暴击，去掉怪物对玩家的暴击判定。
+      m.hateTargetId = tId;
       const monCrit = false;
-      // 伤害取 MonsterData 的 minAttack~maxAttack
-      // 第 267 轮：玩家护甲参与减伤（mitigate：def/(def+300)），否则穿防具毫无意义
-      const rawHit = mdef ? rollAttack(mdef) : MONSTER_HIT;
-      let hit = mitigateWithReduction(rawHit, combatStatsOf(p).defense, activeBuffBonusOf(tc).jianShangRate + talentBonusOf(p).jianShangRate);
-      // v0.1 新手保护（仅 beta 环境变量开启）：1-3 级受伤压到 25%，避免裸装/低装新号
-      // 在出生点被 2-3 只 1 级怪连续围死（MuMu 2026-12-03 实测）。
-      if (process.env.NEWBIE_SHIELD === '1' && Number(p.lv) <= 3) {
-        hit = Math.max(1, Math.round(hit * 0.25));
-      }
-      // 第 282 轮：剧情图护体（本地设计值·非官方还原）。jq1001 是过场战斗，客户端 showSecondStage
-      //   会强写 net_dead=false，服务端真把玩家打死只会弹 953 复活面板、把过场卡死；这里把每击伤害
-      //   压到「最多掉到 1 点」，玩家不会死亡，过场照常推进。
-      if (String(p.mapId ?? '') === PLOT_MAP) {
-        const floorKeep = Math.max(0, tc.hp - 1);
-        if (hit > floorKeep) {
-          tc.log(`PLOT GUARD dmg ${hit} -> ${floorKeep} hp=${tc.hp}`);
-          hit = floorKeep;
-        }
-      }
-      applyMonsterHit(tc, m, mdef, hit, monCrit);
-      // 第 271 轮（真机取证根因）：客户端 SkillControl.useSkillResp 第一行就是
-      //   r.getData().setValue(net_skill_status, e.startSing)
-      // 而 Thing.doMulAction 开头是
-      //   let n=getAttValue(net_skill_status); if(n==EndSing(0)||n==Interrupted(2)) return;
-      // ⇒ 以前这里不写 startSing，protobuf 默认 0=EndSing，怪物每一刀都在「播动作」这一步被整包丢掉：
-      // 血照掉、双方全程站桩（真机 [DMA] status=0 已实证）。官方近身攻击是瞬发动作，
-      // 必须 startSing=Normal(-1)，并按玩家所在方向给 dir、给 targetX/Y 格心 px，怪物才会转身出招。
+      // 目标所在格心 px（与 DIR 计算共用；玩家/伙伴同一口径）
       const mpx = Math.round((m.x + 0.5) * 60);
       const mpy = Math.round((m.y + 0.5) * 60);
-      const ppx = Math.round(((Number(tc.px) || 0) + 0.5) * 60);
-      const ppy = Math.round(((Number(tc.py) || 0) + 0.5) * 60);
+      const ppx = Math.round(((Number(tX) || 0) + 0.5) * 60);
+      const ppy = Math.round(((Number(tY) || 0) + 0.5) * 60);
       // DIR: 0=上 1=右上 2=右 3=右下 4=下 5=左下 6=左 7=左上，顺时针从「上」起算。
-      // 线上 py 越大＝屏幕越靠下（客户端 logicPos2PixesPos 把世界 y 取负成 Cocos y），
-      // 所以方向角要从「下」算起再回绕：deg = atan2(dx, -dy)，dy>0（目标在下方）⇒ 180° ⇒ dir=4。
       const monDir = (() => {
-        const ddx = Number(tc.px) - m.x;
-        const ddy = Number(tc.py) - m.y;
+        const ddx = Number(tX) - m.x;
+        const ddy = Number(tY) - m.y;
         const deg = (Math.atan2(ddx, -ddy) * 180) / Math.PI;
         return ((Math.round(deg / 45) % 8) + 8) % 8;
       })();
-      const atkBody = {
-        id: m.id,
-        skillId: MONSTER_SKILL,
-        time: Date.now(),
-        dir: monDir,
-        startSing: -1,
-        transient: 0,
-        attackType: 0,
-        needChong: 0,
-        targetPixesX: 0,
-        targetPixesY: 0,
-        // SkillData 23001001「近身攻击」castingTime 为空、actionTime=1000ms：瞬发，给 0。
-        castingTime: 0,
-        selfX: mpx, selfY: mpy, releaseX: mpx, releaseY: mpy,
-        targetId: p.id,
-        targetX: ppx, targetY: ppy,
-        actors: [{
-          id: p.id, curHp: tc.hp, hurt: hit,
-          attackResult: monCrit ? 2 : 1, status: 1, death: 0,
-          // r294 官服契约：hatredName 显式空串、无 disp、monsterExp 只在死亡帧
-          hatredName: '', monsterExp: 0,
-        }],
-      };
-      // 目标自己必收（驱动掉血飘字 + 头顶血条），旁观者同收（看怪物出招与队友掉血）
-      tc.send(111, atkBody, 0, 0);
-      for (const q of sceneAudience(scene, tc.px, tc.py, tc)) q.send(111, atkBody, 0, 0);
+      if (tt.kind === 'player') {
+        const tc = tt.ctx;
+        const p = tc.player!;
+        // 被打进战斗状态：给玩家挂 combatState（BuffData 里 5 秒），客户端会显示战斗图标
+        if (!hasBuff(tc, 'combatState')) pushBuff(tc, 'combatState', Math.max(400, Math.round(5000 / TIME_SCALE)));
+        // 22E：官服 5,437 次怪打人 0 次暴击，去掉怪物对玩家的暴击判定。
+        // 伤害取 MonsterData 的 minAttack~maxAttack；玩家护甲参与减伤（mitigate：def/(def+300)）
+        const rawHit = mdef ? rollAttack(mdef) : MONSTER_HIT;
+        let hit = mitigateWithReduction(rawHit, combatStatsOf(p).defense, activeBuffBonusOf(tc).jianShangRate + talentBonusOf(p).jianShangRate);
+        // v0.1 新手保护（仅 beta 环境变量开启）：1-3 级受伤压到 25%，避免裸装/低装新号
+        // 在出生点被 2-3 只 1 级怪连续围死（MuMu 2026-12-03 实测）。
+        if (process.env.NEWBIE_SHIELD === '1' && Number(p.lv) <= 3) {
+          hit = Math.max(1, Math.round(hit * 0.25));
+        }
+        // 第 282 轮：剧情图护体（本地设计值·非官方还原）。
+        if (String(p.mapId ?? '') === PLOT_MAP) {
+          const floorKeep = Math.max(0, tc.hp - 1);
+          if (hit > floorKeep) {
+            tc.log(`PLOT GUARD dmg ${hit} -> ${floorKeep} hp=${tc.hp}`);
+            hit = floorKeep;
+          }
+        }
+        applyMonsterHit(tc, m, mdef, hit, monCrit);
+        const atkBody = {
+          id: m.id,
+          skillId: MONSTER_SKILL,
+          time: Date.now(),
+          dir: monDir,
+          startSing: -1,
+          transient: 0,
+          attackType: 0,
+          needChong: 0,
+          targetPixesX: 0,
+          targetPixesY: 0,
+          // SkillData 23001001「近身攻击」castingTime 为空、actionTime=1000ms：瞬发，给 0。
+          castingTime: 0,
+          selfX: mpx, selfY: mpy, releaseX: mpx, releaseY: mpy,
+          targetId: p.id,
+          targetX: ppx, targetY: ppy,
+          actors: [{
+            id: p.id, curHp: tc.hp, hurt: hit,
+            attackResult: monCrit ? 2 : 1, status: 1, death: 0,
+            // r294 官服契约：hatredName 显式空串、无 disp、monsterExp 只在死亡帧
+            hatredName: '', monsterExp: 0,
+          }],
+        };
+        // 目标自己必收（驱动掉血飘字 + 头顶血条），旁观者同收（看怪物出招与队友掉血）
+        tc.send(111, atkBody, 0, 0);
+        for (const q of sceneAudience(scene, tc.px, tc.py, tc)) q.send(111, atkBody, 0, 0);
+      } else {
+        // batch46D3：怪物普攻伙伴（f1012 证据：23001001 actors 含伙伴 id、hurt 1~3、curHp 下降）
+        const cp = tt.cp;
+        const rawHit = mdef ? rollAttack(mdef) : MONSTER_HIT;
+        const res = applyCompanionHit(tt.owner, cp, rawHit, MONSTER_SKILL, '', m);
+        const atkBody = {
+          id: m.id,
+          skillId: MONSTER_SKILL,
+          time: Date.now(),
+          dir: monDir,
+          startSing: -1,
+          transient: 0,
+          attackType: 0,
+          needChong: 0,
+          targetPixesX: 0,
+          targetPixesY: 0,
+          castingTime: 0,
+          selfX: mpx, selfY: mpy, releaseX: mpx, releaseY: mpy,
+          targetId: String(cp.id),
+          targetX: ppx, targetY: ppy,
+          actors: [{
+            id: cp.id, curHp: res.hp, hurt: res.hurt,
+            attackResult: monCrit ? 2 : 1, status: 1, death: 0,
+            hatredName: '', monsterExp: 0,
+          }],
+        };
+        tt.owner.send(111, atkBody, 0, 0);
+        for (const q of sceneAudience(scene, cp.x, cp.y, tt.owner)) q.send(111, atkBody, 0, 0);
+        // 46D1 HP 状态 + S2C_11（官服 f1012 伙伴 S2C_11 固定同时带 key24/key25）
+        pushCompanionAttrs(tt.owner, tt.owner, cp, ['hp', 'mp']);
+      }
       continue;
     }
     // 靠近：moveSpeed 快的怪一步走两格（r311：独立 nextChaseAt 节流，不受 AI_TICK=1000 加速瞬移）
@@ -2308,7 +2376,7 @@ function sceneStep(scene: SceneInstance) {
     // batch34：去掉牵引绳落点约束（home/maxHomeDist）—— 怪可追出 10+ 格（batch31 §4.2 Boss4 实测 14.14 格），
     // 脱战改由仇恨消退后回巢（见上方 returning 分支），不再用距离硬闸拦落点。占格与最小中心距约束保留。
     const spot = chaseCell({
-      from: { x: m.x, y: m.y }, player: { x: tc.px, y: tc.py },
+      from: { x: m.x, y: m.y }, player: { x: tX, y: tY },
       stepLen, claims, scope: claimScope, owner: m.id,
       // r367 18L（P1）：追击落点同样保持 ≥MIN_PAIR_DIST 中心距（否则贴身圈会被一路挤成一格）
       minSep: MIN_PAIR_DIST, occupied: occupiedFor(m.id),
@@ -2316,8 +2384,8 @@ function sceneStep(scene: SceneInstance) {
     // batch34：追击无预算/脱战计数（chaseGain/chaseStuck 已废除，字段保留兼容）；全被占/原地时直接跳过本 tick。
     if (!spot || (spot.x === m.x && spot.y === m.y)) { continue; }
     // 追击时不受巡逻节流限制，但每只怪每 tick 最多一步
-    if (process.env.AI_DEBUG) tc.log(`CHASE ${m.id} ${m.x},${m.y} -> ${spot.x},${spot.y} dist=${dist.toFixed(1)} px=${tc.px},${tc.py}`);
-    stepMonster(tc, m, spot.x, spot.y);
+    if (process.env.AI_DEBUG) ownerCtx0.log(`CHASE ${m.id} ${m.x},${m.y} -> ${spot.x},${spot.y} dist=${dist.toFixed(1)} px=${tX},${tY}`);
+    stepMonster(ownerCtx0, m, spot.x, spot.y);
   }
 }
 
@@ -3098,6 +3166,9 @@ function companionTick(ctx: Ctx, now: number): void {
     m.hp = Math.max(0, m.hp - dmg);
     const death = m.hp === 0 ? 1 : 0;
     if (death) m.dead = true;
+    // batch46D3：伙伴普攻也写入怪物仇恨（官服 f1012：被伙伴打过的怪会反击伙伴）
+    m.hateTargetId = String(c.id);
+    m.hateUntil = Math.max(m.hateUntil ?? 0, now + HATE_MS);
     const mdef = getMonster(m.tId);
     const sx = Math.round((c.x + 0.5) * 60);
     const sy = Math.round((c.y + 0.5) * 60);

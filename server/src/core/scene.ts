@@ -101,6 +101,13 @@ export interface MonsterState {
   /** r320：当前仇恨目标玩家 id（受击时写攻击者；目标离场/死亡时由场景 AI 重选） */
   hateTargetId?: string;
   /**
+   * batch46D3：伙伴嘲讽（SkillData 60012001 正义责难，T2 周围 30 码，desc1「强行攻击自己，持续5秒」）。
+   * 官服 f1012 证据：嘲讽 S2C_111 actors.hatredName=洛瑞安，随后该怪普攻/技能改打洛瑞安 4.0~6.4s。
+   * tauntUntil 期间优先级高于 hateTargetId；到期后回落到最近的仇恨目标（伤害写入）。
+   */
+  tauntTargetId?: string;
+  tauntUntil?: number;
+  /**
    * r320：造成过伤害的玩家 id 集（重生清空）。仅用于击杀归属判定，不参与索敌。
    * 可选：所有创建点都通过 `sceneMonster()` 工厂建实体，但探针/回放夹具里会直接 `as MonsterState`
    * 造裸对象，所以这里留可选并用 `attackersOf()` 惰性兜底，避免 undefined.add 崩掉。
