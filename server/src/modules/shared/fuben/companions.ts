@@ -23,6 +23,11 @@ const SEP = String.fromCharCode(96);
 const NL = String.fromCharCode(10);
 const CR = String.fromCharCode(13);
 
+export interface CompanionAttr {
+  key: number;
+  value: string;
+}
+
 export interface CompanionDef {
   id: string;
   mapId: string;
@@ -34,6 +39,13 @@ export interface CompanionDef {
   attack: number;
   intervalMs: number;
   followDistance: number;
+  pifuId: string;
+  touxiangId: string;
+  chenghaoId: string;
+  zhanli: number;
+  skillId: string;
+  skillIds: string[];
+  attrs: CompanionAttr[];
 }
 
 export interface CompanionState {
@@ -69,9 +81,41 @@ const CACHE = new Map<string, CompanionDef[]>();
  * 磁盘表存在时**永远以表为准**（表可改运营数值，不用改代码）。
  * 数值口径同文件头：名字/血量取官服录像；攻击力是本地设计值·非官方还原。
  */
+// batch45：官服 f1012 录制 S2C_16 (idx71/idx76) 实测面板属性。
+const COMPANION_ATTRS: Record<string, CompanionAttr[]> = {
+  Cp_f1012_1: [
+    { key: 1, value: '308' }, { key: 2, value: '4074' }, { key: 3, value: '568' },
+    { key: 5, value: '548' }, { key: 6, value: '2110' }, { key: 7, value: '390' },
+    { key: 8, value: '197' }, { key: 16, value: '3084' }, { key: 18, value: '1654' },
+    { key: 23, value: '1000' }, { key: 24, value: '1654' }, { key: 25, value: '1000' },
+    { key: 32, value: '30.0' }, { key: 35, value: '483' },
+  ],
+  Cp_f1012_2: [
+    { key: 1, value: '881' }, { key: 2, value: '2770' }, { key: 3, value: '1325' },
+    { key: 5, value: '550' }, { key: 6, value: '485' }, { key: 7, value: '406' },
+    { key: 8, value: '2407' }, { key: 17, value: '3181' }, { key: 18, value: '1609' },
+    { key: 23, value: '1000' }, { key: 24, value: '1609' }, { key: 25, value: '1000' },
+    { key: 32, value: '30.0' }, { key: 35, value: '284' },
+  ],
+};
+
 const FALLBACK: CompanionDef[] = [
-  { id: 'Cp_f1012_1', mapId: 'f1012', name: '洛瑞安', vocation: 2, sex: 1, lv: 5, maxHp: 1492, attack: 46, intervalMs: 1700, followDistance: 3 },
-  { id: 'Cp_f1012_2', mapId: 'f1012', name: '塞勒纳斯', vocation: 5, sex: 1, lv: 5, maxHp: 1471, attack: 52, intervalMs: 1600, followDistance: 3 },
+  {
+    id: 'Cp_f1012_1', mapId: 'f1012', name: '洛瑞安', vocation: 6, sex: 1, lv: 1,
+    maxHp: 1654, attack: 93, intervalMs: 1700, followDistance: 3,
+    pifuId: 'PFID0036', touxiangId: 'TXID0037', chenghaoId: 'CHID0026', zhanli: 6815,
+    skillId: '60000001',
+    skillIds: ['60000', '60001', '60002', '60003', '60004', '60005', '60008', '60009', '60011', '60012', '60017'],
+    attrs: COMPANION_ATTRS.Cp_f1012_1,
+  },
+  {
+    id: 'Cp_f1012_2', mapId: 'f1012', name: '塞勒纳斯', vocation: 2, sex: 1, lv: 1,
+    maxHp: 1609, attack: 22, intervalMs: 1600, followDistance: 3,
+    pifuId: 'PFID0003', touxiangId: 'TXID0020', chenghaoId: 'CHID0026', zhanli: 7749,
+    skillId: '20004001',
+    skillIds: ['20001', '20004', '20005', '20007', '20016', '20018', '20022'],
+    attrs: COMPANION_ATTRS.Cp_f1012_2,
+  },
 ];
 
 /** 读磁盘表；文件不存在/不可读返回 null（由调用方决定退回内置兜底）。 */
@@ -88,10 +132,16 @@ function tableRows(): CompanionDef[] | null {
         const n = Number(f[col(name)]);
         return Number.isFinite(n) ? n : d;
       };
+      const id = String(f[col('id')] ?? '').trim();
+      const str = (name: string) => {
+        const idx = col(name);
+        return idx >= 0 ? String(f[idx] ?? '').trim() : '';
+      };
+      const skillRaw = str('skillIds');
       out.push({
-        id: String(f[col('id')] ?? '').trim(),
-        mapId: String(f[col('mapId')] ?? '').trim(),
-        name: String(f[col('name')] ?? '').trim(),
+        id,
+        mapId: str('mapId'),
+        name: str('name'),
         vocation: num('vocation', 1),
         sex: num('sex', 1),
         lv: num('lv', 1),
@@ -99,6 +149,13 @@ function tableRows(): CompanionDef[] | null {
         attack: num('attack', 1),
         intervalMs: Math.max(300, num('attackIntervalMs', 1700)),
         followDistance: Math.max(1, num('followDistance', 3)),
+        pifuId: str('pifuId'),
+        touxiangId: str('touxiangId'),
+        chenghaoId: str('chenghaoId'),
+        zhanli: num('zhanli', 1100),
+        skillId: str('skillId') || '10000001',
+        skillIds: skillRaw ? skillRaw.split(',').map((s) => s.trim()).filter(Boolean) : [],
+        attrs: COMPANION_ATTRS[id] ?? [],
       });
     }
     return out;

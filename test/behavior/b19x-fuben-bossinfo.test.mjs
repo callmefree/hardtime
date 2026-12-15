@@ -139,4 +139,19 @@ if (!HAS_DATA) {
     c321()({ str: 'm9999' }, ctx, 5);
     assert.equal(of(frames, 321).length, 0, '没有配置的图仍走早退（避免客户端拿到空列表当已通关）');
   });
+
+  test('batch45 :: f1012 / f1001 / 团本 T_f1001 场景混入小怪时，S2C_321 / resync 仅返回 bossListOf 成员', () => {
+    for (const mapId of ['f1012', 'f1001', 'T_f1001']) {
+      const bossTid = bossListOf(mapId)[0];
+      assert.ok(bossTid, mapId + ' 必须有配置 boss');
+      const { ctx, frames } = mk();
+      ctx.player.mapId = mapId;
+      ctx.monsters.set('M1', { id: 'M1', tId: bossTid, lv: 5, hp: 1000, maxHp: 1000, x: 40, y: 40, dead: false });
+      ctx.monsters.set('M2', { id: 'M2', tId: 'Fb2020001', lv: 5, hp: 500, maxHp: 500, x: 10, y: 10, dead: false });
+      c321()({ str: mapId }, ctx, 1);
+      const got = of(frames, 321);
+      assert.equal(got.length, 1, mapId + ' 应回一帧 321');
+      assert.deepEqual(got[0].body.bossInfo.map((m) => m.tId), [bossTid], mapId + ' bossInfo 不得混入小怪');
+    }
+  });
 }

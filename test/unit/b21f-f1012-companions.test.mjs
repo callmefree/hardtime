@@ -22,11 +22,13 @@ const INDEX = path.join(ROOT, 'server', 'src', 'index.ts');
   const { companionDefsOf, spawnCompanions, companionStep, companionDir, COMPANION_ATTACK_RANGE } =
     await import('../../server/src/modules/shared/fuben/companions.ts');
 
-  test('b21f :: f1012 两名援助：洛瑞安 1492 / 塞勒纳斯 1471（表或内置兜底）', () => {
+  test('b21f :: f1012 两名援助：洛瑞安 1654 / 塞勒纳斯 1609（表或内置兜底）', () => {
     const defs = companionDefsOf('f1012');
     assert.equal(defs.length, 2);
     assert.deepEqual(defs.map((d) => d.name), ['洛瑞安', '塞勒纳斯']);
-    assert.deepEqual(defs.map((d) => d.maxHp), [1492, 1471]);
+    assert.deepEqual(defs.map((d) => d.maxHp), [1654, 1609]);
+    assert.deepEqual(defs.map((d) => d.vocation), [6, 2]);
+    assert.deepEqual(defs.map((d) => d.pifuId), ['PFID0036', 'PFID0003']);
     // 出手间隔取录像读条 1.61s / 1.72s 附近，且必须 > 0（否则每 tick 无限出手）
     for (const d of defs) assert.ok(d.intervalMs >= 1000 && d.intervalMs <= 2000, d.name + ' interval=' + d.intervalMs);
     assert.ok(defs.every((d) => d.attack > 0));
@@ -40,7 +42,7 @@ const INDEX = path.join(ROOT, 'server', 'src', 'index.ts');
     assert.equal(st.length, 2);
     assert.deepEqual(st.map((c) => [c.x, c.y]), [[93, 14], [95, 14]]);
     assert.ok(st.every((c) => c.id.endsWith('-p19x')));
-    assert.deepEqual(st.map((c) => c.hp), [1492, 1471]);
+    assert.deepEqual(st.map((c) => c.hp), [1654, 1609]);
   });
 
   test('b21f :: 跟随：离玩家超过 followDistance 走一格；>7 格瞬移归队', () => {

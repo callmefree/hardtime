@@ -2872,7 +2872,9 @@ function leaveScene(ctx: Ctx, keepSummons = false): void {
  * 属本地设计值·非官方还原，见模块头注释）。
  */
 function companionView(c: CompanionState, x: number, y: number) {
-  const zhanli = 1000 + c.def.lv * 20;
+  const px = Math.round((x + 0.5) * 60);
+  const py = Math.round((y + 0.5) * 60);
+  const zhanli = c.def.zhanli || (1000 + c.def.lv * 20);
   return {
     playerMsg: {
       lv: c.def.lv,
@@ -2883,35 +2885,35 @@ function companionView(c: CompanionState, x: number, y: number) {
       name: c.def.name,
       x,
       y,
-      px: 0,
-      py: 0,
-      speed: 0,
+      px,
+      py,
+      speed: 30,
       currHp: c.hp,
       maxHp: c.maxHp,
-      currMp: 0,
-      maxMp: 0,
+      currMp: 1000,
+      maxMp: 1000,
       death: 0,
-      group: '',
+      group: '1',
       zhanli,
       maxZhanli: zhanli,
       serverId: 's1',
       mountId: '',
       mountLevel: 0,
       junXianId: '',
-      pifuId: '',
-      touxiangId: '',
-      touxiangKuangId: '',
-      chenghaoId: '',
+      pifuId: c.def.pifuId ?? '',
+      touxiangId: c.def.touxiangId ?? '',
+      touxiangKuangId: c.def.touxiangId ? 'TXKID0001' : '',
+      chenghaoId: c.def.chenghaoId ?? '',
       gonghuiName: '',
       gonghuiId: '',
       equiplv: 0,
       currSkillIndex: 0,
       platformLv: 0,
     },
-    attrs: [] as unknown[],
+    attrs: (c.def.attrs ?? []) as unknown[],
     equipList: [] as unknown[],
     cpEquipList: [] as unknown[],
-    skillList: [] as unknown[],
+    skillList: (c.def.skillIds ?? []).map((id, i) => ({ id, lv: 1, exp: 0, type: i === 0 ? 0 : 1 })) as unknown[],
     currEquipUse: 0,
     buffIds: [] as unknown[],
     reliveTime: 0,
@@ -2978,7 +2980,7 @@ function companionTick(ctx: Ctx, now: number): void {
     const ty = Math.round((m.y + 0.5) * 60);
     ctx.send(111, {
       id: c.id,
-      skillId: '10000001',
+      skillId: c.def.skillId || '10000001',
       time: Date.now(),
       dir: companionDir(c.x, c.y, m.x, m.y),
       startSing: -1,

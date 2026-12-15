@@ -109,6 +109,60 @@
    "bytes": 2652992,
    "sha256": "ea5fc1746ec5bfc9f0a7e8325bce6cdacf4a438ba43d7441575abb1d7c9e1566",
    "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/other/shaizi_06.png"
+  },
+  {
+   "path": "spine/monster/guaiwubaoxiang_02.atlas",
+   "bytes": 278,
+   "sha256": "5b4d350a6cc7f01d6c7b49951bfa91213e0361f563aaa0772ebeeb3f84330b84",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/monster/guaiwubaoxiang_02.atlas"
+  },
+  {
+   "path": "spine/monster/guaiwubaoxiang_02.json",
+   "bytes": 579,
+   "sha256": "5582b201078d2a1256368327f2fad48c369458d7dded469d5e5573c411f7c4fc",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/monster/guaiwubaoxiang_02.json"
+  },
+  {
+   "path": "spine/monster/guaiwubaoxiang_02.png",
+   "bytes": 15121,
+   "sha256": "d66342e79d488b51dc6c92773112d7819a805af16ca05e7339cd08c76b21e402",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/monster/guaiwubaoxiang_02.png"
+  },
+  {
+   "path": "spine/monster/guaiwubaoxiang_03.atlas",
+   "bytes": 288,
+   "sha256": "c0e7fe5d7365434d0fb5f28320924d3c5b57f300a9f6bfafbf519157e6d0ada8",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/monster/guaiwubaoxiang_03.atlas"
+  },
+  {
+   "path": "spine/monster/guaiwubaoxiang_03.json",
+   "bytes": 715,
+   "sha256": "3f7db762db258482847ac7604a1ead2e2d31d1c067be5158985b864598da4d98",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/monster/guaiwubaoxiang_03.json"
+  },
+  {
+   "path": "spine/monster/guaiwubaoxiang_03.png",
+   "bytes": 14321,
+   "sha256": "03809aa80df0a0b2072f4a605080be97ffeb32aceec80fee670b6a798637e7e5",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/monster/guaiwubaoxiang_03.png"
+  },
+  {
+   "path": "spine/monster/guaiwubaoxiang_04.atlas",
+   "bytes": 290,
+   "sha256": "d91091acc3c4af2b1f0e545cc20385941900c19495beecbca9dc37bf7c9fd9a3",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/monster/guaiwubaoxiang_04.atlas"
+  },
+  {
+   "path": "spine/monster/guaiwubaoxiang_04.json",
+   "bytes": 705,
+   "sha256": "64a5cd8f7c07045d6aaf09bbf6ab6d799b6b227ce6c6a1e8d6b9796fda0d5be9",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/monster/guaiwubaoxiang_04.json"
+  },
+  {
+   "path": "spine/monster/guaiwubaoxiang_04.png",
+   "bytes": 33044,
+   "sha256": "d104bb295235cf57d2296cf9faf695348720fc34e7abb09a8bb05f68547b17d0",
+   "source": "https://bsy2.highgame.com.cn/azeroth_res/remote_res/spine/monster/guaiwubaoxiang_04.png"
   }
  ]
 }

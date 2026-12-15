@@ -30,7 +30,7 @@ if (HAS_TABLE) {
   const names = f1012.map((r) => r[idx('name')]);
   need(names.includes('洛瑞安') && names.includes('塞勒纳斯'), '名字必须是 洛瑞安/塞勒纳斯，实际 ' + names.join(','));
   const hp = Object.fromEntries(f1012.map((r) => [r[idx('name')], Number(r[idx('maxHp')])]));
-  need(hp['洛瑞安'] === 1492 && hp['塞勒纳斯'] === 1471, '血量应为 1492/1471，实际 ' + JSON.stringify(hp));
+  need(hp['洛瑞安'] === 1654 && hp['塞勒纳斯'] === 1609, '血量应为 1654/1609，实际 ' + JSON.stringify(hp));
   for (const r of f1012) {
     need(Number(r[idx('attack')]) > 0, r[idx('name')] + ' attack 必须 > 0');
     const it = Number(r[idx('attackIntervalMs')]);
@@ -48,7 +48,7 @@ if (existsSync(mod)) {
   need(src.includes('../../../../data/config/FubenCompanionData.txt'), '模块表路径深度错（应为 ../../../../data/config）');
   need(src.includes('const FALLBACK: CompanionDef[] = ['), '模块缺内置兜底（server/data 不进 git，CI 必须能刷出）');
   need(src.includes("name: '洛瑞安'") && src.includes("name: '塞勒纳斯'"), '内置兜底缺 洛瑞安/塞勒纳斯');
-  need(src.includes('maxHp: 1492') && src.includes('maxHp: 1471'), '内置兜底血量应为 1492/1471');
+  need(src.includes('maxHp: 1654') && src.includes('maxHp: 1609'), '内置兜底血量应为 1654/1609');
 }
 
 const index = readFileSync(path.join(ROOT, 'server', 'src', 'index.ts'), 'utf8');

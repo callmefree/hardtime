@@ -78,6 +78,8 @@ if (!HAS_DATA) {
     const box = f17[0].body.monsterMsgList[0];
     assert.equal(box.tId, 'Cj50050102');
     assert.equal(box.boxMonsterId, bosses[0]);
+    assert.equal(box.x, 79, 'batch45: 宝箱 x 应与 Boss 死亡位一致（不再 +2）');
+    assert.equal(box.y, 48, 'batch45: 宝箱 y 应与 Boss 死亡位一致（不再 -1）');
     const f323 = of(frames, 323);
     assert.equal(f323.length, 1, 'Boss 死必推 323');
     const row = f323[0].body.bossInfo.find((r) => r.bossId === bosses[0]);

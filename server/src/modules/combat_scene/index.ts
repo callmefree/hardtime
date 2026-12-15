@@ -813,9 +813,9 @@ function onMonsterDead(ctx: Ctx, id: string) {
     const already = [...boxes.values()].some((b) => b.bossId === m.tId);
     if (!already) {
       const boxId = 'M' + (418630 + boxes.size * 2);
-      // 官服四箱点位相对 Boss 出生点的偏移见 batch31 §2.2 注（取同口径偏移，夹到 ≥1）。
-      const bx = Math.max(1, Math.round(m.x + 2));
-      const by = Math.max(1, Math.round(m.y - 1));
+      // batch45：官服录制实证 S2C_17 宝箱与 Boss 死亡位置一致（不再偏移 +2,-1）。
+      const bx = Math.max(1, Math.round(m.x));
+      const by = Math.max(1, Math.round(m.y));
       boxes.set(boxId, { bossId: m.tId, x: bx, y: by, opened: false, drops: { money: roll.money, items: roll.items.map((d) => ({ tempId: d.tempId, count: d.count })) } });
       pushBossInfo(ctx, dmjMap);
       const boxBody = { monsterMsgList: [bossBoxMsg(boxId, m.tId, bx, by)] };
@@ -1072,8 +1072,18 @@ function pushBossInfo323(ctx: Ctx, mapId: string, uuid: number): void {
   const p = ctx.player;
   ctx.send(323, { mapId, bossInfo: p ? bossInfo323(ctx, mapId, p) : bossListOf(mapId).map((id) => ({ bossId: id, firstKill: 0, free: 1, freeEveryDay: 0 })) }, 0, uuid);
 }
+/** batch45：S2C_321 bossInfo 仅列本图 FubenConfig.boss 成员，过滤走廊/秘境小怪。 */
+function bossInfoFromScene(ctx: Ctx, mapId: string) {
+  const bossIds = bossListOf(mapId);
+  const bossSet = new Set(bossIds);
+  const monsters = bossSet.size > 0
+    ? [...ctx.monsters.values()].filter((m) => bossSet.has(m.tId))
+    : [...ctx.monsters.values()];
+  return monsters.map((m) => monsterMsg(m, false, m.dead ? 1 : 0));
+}
+
 function pushBossInfo(ctx: Ctx, mapId: string): void {
-  const list = [...ctx.monsters.values()].map((m) => monsterMsg(m, false, m.dead ? 1 : 0));
+  const list = bossInfoFromScene(ctx, mapId);
   if (!list.length) return;
   ctx.send(321, { bossInfo: list, leftime: copyLeftimeMs(ctx, mapId), boxCount: unopenedBoxCount(ctx) }, 0, 0);
   ctx.log('COPY MAP MONSTER BOSSDEAD ' + mapId + ' n=' + list.length
@@ -1089,9 +1099,8 @@ function pushBossInfo(ctx: Ctx, mapId: string): void {
  */
 function resyncBossInfoIfPending(ctx: Ctx, mapId: string): boolean {
   if (ctx.bossInfoPending !== String(mapId)) return false;
-  const live = [...ctx.monsters.values()].filter((m) => !m.dead);
-  if (!live.length) return false;
-  const list = [...ctx.monsters.values()].map((m) => monsterMsg(m, false, m.dead ? 1 : 0));
+  const list = bossInfoFromScene(ctx, mapId);
+  if (!list.some((m) => Number(m.death) === 0)) return false;
   ctx.send(321, { bossInfo: list, leftime: copyLeftimeMs(ctx, mapId), boxCount: unopenedBoxCount(ctx) }, 0, 0);
   ctx.bossInfoPending = undefined;
   ctx.log('COPY MAP MONSTER RESYNC ' + String(mapId) + ' n=' + list.length);
@@ -1982,8 +1991,8 @@ const handlers: Record<number, Handler> = {
     //   `renderItem` 也是按行读 `e.death` 决定置灰（die 节点 active=1==e.death）。
     //   官方表里「副本目标」是 FubenConfig.boss 的固定条目集合，击杀只改状态、不删行。
     //   19T §2 已证：客户端只认 S2C_321 的 bossInfo，S2C_323(MapBossInfo) 只喂 bossInfoData 首杀红点。
-    const alive = [...ctx.monsters.values()];
-    let list = alive.map((m) => monsterMsg(m, false, m.dead ? 1 : 0));
+    let list = bossInfoFromScene(ctx, mapId);
+    const hasSceneBoss = list.length > 0;
     if (!list.length) {
       // 客户端进副本后立刻要 321，但刷怪是 1.5 s 后才做 → 没实例时按配置预演一份。
       // 19T 实证：旧兜底只查 SPAWNS，而 spawns.json 只有 f1001/f1002 两个 f 键 ⇒ f1012 这类图
@@ -1993,10 +2002,10 @@ const handlers: Record<number, Handler> = {
       list = dungeonBossInfoPreview(mapId);
     }
     if (list.length === 0) { ctx.log(`321 skip: ${mapId} 没有刷怪配置`); return; }
-    ctx.send(321, { bossInfo: list, leftime: copyLeftimeMs(ctx, mapId), boxCount: list.length && !alive.length ? bossListOf(mapId).length : unopenedBoxCount(ctx) }, 0, uuid);
+    ctx.send(321, { bossInfo: list, leftime: copyLeftimeMs(ctx, mapId), boxCount: list.length && !hasSceneBoss ? bossListOf(mapId).length : unopenedBoxCount(ctx) }, 0, uuid);
     // 场景里此刻还没有实体 ⇒ 记一笔，spawnForMap 刷出真怪后补推真实 321（客户端 sendMsg 无回调，
     // 服务端只能自己记）。已有实体时这一帧就是真值，清掉待补标记。
-    ctx.bossInfoPending = alive.length ? undefined : mapId;
+    ctx.bossInfoPending = hasSceneBoss ? undefined : mapId;
     ctx.log(`COPY MAP MONSTER ${mapId} n=${list.length} dead=${list.filter((m) => Number(m.death) === 1).length}`);
   },
   // 7 / 23 / 182：没有配对响应类型，仅记录（客户端发了不等回包）
