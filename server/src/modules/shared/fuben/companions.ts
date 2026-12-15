@@ -58,6 +58,8 @@ export interface CompanionState {
   maxHp: number;
   /** 下一次可出手的时间戳（ms） */
   nextAttackAt: number;
+  /** 下一次可步进的时间戳（ms；batch46B 步频预算） */
+  nextMoveAt: number;
 }
 
 export interface CompanionPlayer { x: number; y: number }
@@ -72,6 +74,12 @@ export type CompanionAction =
 export const COMPANION_ATTACK_RANGE = 3.2;
 /** 掉队超过这个距离直接瞬移归队，避免玩家跑远后单位卡在墙里永远追不上。 */
 export const COMPANION_WARP_DIST = 7;
+/** 归队移动步进间隔（ms；batch46B 复用 29B 召唤物步频口径，略快于玩家 200ms/格）。 */
+export const COMPANION_MOVE_INTERVAL_MS = 180;
+/** 玩家步频下限（ms/格，客户端移动 200ms/格口径；归队步进不得慢于它）。 */
+export const COMPANION_PLAYER_STEP_MS = 200;
+/** 单次 tick 内多连步上限（格；防慢 tick 一帧甩满全场，与 warp 兜底互补）。 */
+export const COMPANION_MAX_STEPS_PER_TICK = 5;
 
 const CACHE = new Map<string, CompanionDef[]>();
 
@@ -179,16 +187,19 @@ export function companionDefsOf(mapId: string): CompanionDef[] {
 /** 生成本次进图的实体：id 带玩家后缀，避免两个连接/两次进图的 id 串味。 */
 export function spawnCompanions(playerId: string, defs: CompanionDef[], px: number, py: number): CompanionState[] {
   const base = String(playerId ?? 'p').replace(/[^A-Za-z0-9_-]/g, '');
+  // batch46B：官服 f1012 抓包玩家 (94,14) 时伙伴出生在两侧 (93,15)/(95,15) ⇒ 相对关系 x±1、y+1。
+  // 其他副本暂无样本：统一保持同一相对关系（登记在报告，不按地图硬编）。
   return defs.map((def, i) => {
     const off = i % 2 === 0 ? -1 : 1;
     return {
       def,
       id: `${def.id}-${base}`,
       x: Math.max(0, Math.round(px) + off),
-      y: Math.round(py),
+      y: Math.max(0, Math.round(py) + 1),
       hp: def.maxHp,
       maxHp: def.maxHp,
       nextAttackAt: 0,
+      nextMoveAt: 0,
     };
   });
 }
@@ -214,11 +225,24 @@ function nearestMonster(c: CompanionState, monsters: CompanionMonster[]): Compan
 }
 
 /**
+ * 归队步频预算（batch46B，复用 29B summon.ts 同口径）：
+ * 按距上次步进时间折算本 tick 可走格数，上限 COMPANION_MAX_STEPS_PER_TICK，且不得越过目标。
+ * 旧逻辑 1 秒 tick 只走 1 格（1 格/秒）必被玩家 5 格/秒甩开；现按 180ms/步折算，1000ms tick 约补 5 步。
+ */
+function budgetSteps(c: CompanionState, now: number, needed: number): number {
+  const elapsed = Math.max(0, now - (c.nextMoveAt - COMPANION_MOVE_INTERVAL_MS));
+  const byTime = Math.floor(elapsed / COMPANION_MOVE_INTERVAL_MS);
+  const budget = Math.min(COMPANION_MAX_STEPS_PER_TICK, Math.max(1, byTime));
+  return Math.max(0, Math.min(budget, needed));
+}
+
+/**
  * 一帧决策（纯函数，便于单测）：
- *   ① 先归队：离玩家太远（> followDistance）就朝玩家走一格，> WARP 直接瞬移；
+ *   ① 先归队：离玩家太远（> followDistance）按步频预算朝玩家连走多步（一帧一条多点路径）；
+ *      > WARP 才瞬移兜底（不再常规单步）；
  *   ② 身边有活怪且没在归队路上 → 按 intervalMs 出手；
  *   ③ 否则跟着玩家站定。
- * 返回的 action 由 index.ts 翻译成 S2C_14 / S2C_19 / S2C_111。
+ * 返回的 action 由 index.ts 翻译成 S2C_13 多点路径 / S2C_19（仅 warp 兜底）/ S2C_111。
  */
 export function companionStep(
   states: CompanionState[],
@@ -230,20 +254,35 @@ export function companionStep(
   for (const c of states) {
     const followD = Math.hypot(player.x - c.x, player.y - c.y);
     if (followD > COMPANION_WARP_DIST) {
-      const nx = Math.round(player.x) + (c.x <= player.x ? -1 : 1);
-      const ny = Math.round(player.y);
-      out.push({ kind: 'warp', id: c.id, fromX: c.x, fromY: c.y, x: Math.max(0, nx), y: ny });
-      c.x = Math.max(0, nx);
+      // 官服 f1012 出生相对关系 x±1、y+1；掉队瞬移同样贴回玩家两侧 y+1。
+      const nx = Math.max(0, Math.round(player.x) + (c.x <= player.x ? -1 : 1));
+      const ny = Math.max(0, Math.round(player.y) + 1);
+      out.push({ kind: 'warp', id: c.id, fromX: c.x, fromY: c.y, x: nx, y: ny });
+      c.x = nx;
       c.y = ny;
+      c.nextMoveAt = now + COMPANION_MOVE_INTERVAL_MS;
       continue;
     }
     if (followD > c.def.followDistance) {
-      const nx = Math.max(0, stepToward(c.x, player.x));
-      const ny = Math.max(0, stepToward(c.y, player.y));
-      if (nx !== c.x || ny !== c.y) {
-        out.push({ kind: 'move', id: c.id, fromX: c.x, fromY: c.y, x: nx, y: ny });
+      if (now < c.nextMoveAt) continue;
+      const fromX = c.x;
+      const fromY = c.y;
+      const needed = Math.max(Math.abs(Math.round(player.x) - c.x), Math.abs(Math.round(player.y) - c.y));
+      const n = budgetSteps(c, now, needed);
+      let moved = 0;
+      for (let i = 0; i < n; i++) {
+        // 走到 followDistance 内就停，保持随行站位（不贴到玩家格上）。
+        if (Math.hypot(player.x - c.x, player.y - c.y) <= c.def.followDistance) break;
+        const nx = Math.max(0, stepToward(c.x, player.x));
+        const ny = Math.max(0, stepToward(c.y, player.y));
+        if (nx === c.x && ny === c.y) break;
         c.x = nx;
         c.y = ny;
+        moved += 1;
+      }
+      if (moved > 0) {
+        c.nextMoveAt = now + COMPANION_MOVE_INTERVAL_MS;
+        out.push({ kind: 'move', id: c.id, fromX, fromY, x: c.x, y: c.y });
       }
       continue;
     }

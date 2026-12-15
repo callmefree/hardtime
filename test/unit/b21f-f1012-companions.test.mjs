@@ -7,7 +7,8 @@
 // 这组单测钉三件事：
 //   ① 表驱动（FubenCompanionData）——名字/血量/出手间隔来自表，别的图 0 行不刷；
 //   ② 决策纯函数的四条分支（归队/瞬移/出手/CD）；
-//   ③ 源码接线形态（S2C_16 刷出、S2C_14 跟随、S2C_111 参战、S2C_21 清理），防止后续重构把它删掉。
+//   ③ 源码接线形态（S2C_16 刷出、S2C_13 多点跟随 + S2C_19 掉队兜底、S2C_111 参战、S2C_21 清理），
+//      防止后续重构把它删掉（batch46B：伙伴移动由 14 单点改 13 多点路径）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -37,23 +38,23 @@ const INDEX = path.join(ROOT, 'server', 'src', 'index.ts');
     assert.equal(companionDefsOf('m1001').length, 0, '野外图不得刷监狱援助');
   });
 
-  test('b21f :: 刷出位置在玩家两侧，id 带玩家后缀（两次进图不串味）', () => {
+  test('b21f :: 刷出位置在玩家两侧 y+1（官服 f1012 (94,14) → (93,15)/(95,15)），id 带玩家后缀', () => {
     const st = spawnCompanions('p19x', companionDefsOf('f1012'), 94, 14);
     assert.equal(st.length, 2);
-    assert.deepEqual(st.map((c) => [c.x, c.y]), [[93, 14], [95, 14]]);
+    assert.deepEqual(st.map((c) => [c.x, c.y]), [[93, 15], [95, 15]]);
     assert.ok(st.every((c) => c.id.endsWith('-p19x')));
     assert.deepEqual(st.map((c) => c.hp), [1654, 1609]);
   });
 
-  test('b21f :: 跟随：离玩家超过 followDistance 走一格；>7 格瞬移归队', () => {
+  test('b21f :: 跟随：离玩家超过 followDistance 按步频多步归队；>7 格瞬移兜底', () => {
     const st = spawnCompanions('p1', companionDefsOf('f1012'), 20, 20);
-    // 玩家跑远 6 格（未到瞬移线 7 格）→ 只走一格，不瞬移
-    let acts = companionStep(st, { x: 26, y: 20 }, [], 1000);
+    // 出生 (19,21)/(21,21)，玩家在 (24,20)：距离 5.1/3.2 格（未到瞬移线 7 格）
+    let acts = companionStep(st, { x: 24, y: 20 }, [], 1000);
     assert.equal(acts.length, 2);
     assert.ok(acts.every((a) => a.kind === 'move'));
-    // 19→20、21→22：各朝玩家走一格（不瞬移）
-    assert.deepEqual(st.map((c) => c.x), [20, 22]);
-    // 玩家跑到 40 格外 → warp 直接贴回玩家身侧
+    // 1000ms tick 按 180ms 步频预算连走多步，走到 followDistance 内即停（不再 1 秒 1 格）
+    assert.deepEqual(st.map((c) => [c.x, c.y]), [[21, 20], [22, 20]]);
+    // 玩家跑到 80 格外 → warp 直接贴回玩家身侧 y+1
     st[0].x = 5; st[0].y = 5;
     acts = companionStep(st, { x: 80, y: 80 }, [], 2000);
     const warp = acts.find((a) => a.kind === 'warp');
@@ -87,7 +88,7 @@ const INDEX = path.join(ROOT, 'server', 'src', 'index.ts');
     assert.equal(companionDir(10, 10, 9, 10), 6);
   });
 
-  test('b21f :: 源码接线：spawnForMap 刷出 16 / playerTick 跟随+111 / 换图 21 清理', () => {
+  test('b21f :: 源码接线：spawnForMap 刷出 16 / playerTick 13 多点跟随+111 / 换图 21 清理', () => {
     const src = readFileSync(INDEX, 'utf8');
     assert.match(src, /ctx\.send\(16, wvAroundPlayer\(views\), 0, 0\)/, 'S2C_16 刷出友军');
     assert.match(src, /ctx\.send\(21, wvIdsMsg\(list\.map/, 'S2C_21 离开副本清理');
@@ -95,6 +96,12 @@ const INDEX = path.join(ROOT, 'server', 'src', 'index.ts');
     assert.match(src, /spawnFubenCompanions\(ctx\);/, 'spawnForMap 必须补刷');
     assert.match(src, /companionTick\(ctx, now\)/, 'playerTick 必须驱动跟随/参战');
     assert.match(src, /clearFubenCompanions\(ctx, prevMap/, '换图必须清场');
+    // batch46B：伙伴移动走 S2C_13 多点路径，复用 summonStepPoints；常规路径不得再发 14 单点
+    assert.match(src, /ctx\.send\(13, wvMoveReq\(a\.id, mapId, pts\), 0, 0\)/, '伙伴移动必须发 S2C_13');
+    assert.match(src, /const path = summonStepPoints\(a\.fromX, a\.fromY, a\.x, a\.y\)/, '伙伴移动必须复用 summonStepPoints');
+    assert.match(src, /const pts = path\.length > 2 \? \[path\[0\], path\[path\.length - 1\]\] : path/, 'THING_USER 的 13 帧只取首尾两点（客户端只读 points[1]）');
+    assert.match(src, /ctx\.send\(19, wvPositionResp\(a\.id, a\.x, a\.y, 0\), 0, 0\)/, 'S2C_19 掉队兜底校正');
+    assert.ok(!/ctx\.send\(14, wvMoveReq\(a\.id/.test(src), '不得再对伙伴发 S2C_14 单点');
   });
 
   test('b21f :: 客户端通道选择：友军走 AroundPlayer（名字在 playerMsg），不是 ZhaoHuanWuData 跟随兽', (t) => {

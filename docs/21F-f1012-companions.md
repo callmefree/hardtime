@@ -45,7 +45,8 @@
 2. 新模块 `server/src/modules/shared/fuben/companions.ts`：表读取、刷出状态、每帧决策（纯函数）。
 3. `server/src/index.ts` 接线：
    - `spawnForMap` 末尾 / skip 分支：`spawnFubenCompanions(ctx)` → **S2C_16 AroundPlayer**（幂等）；
-   - `playerTick`：`companionTick` → 跟随 **S2C_14 MoveReq**（掉队 >18 格补 **S2C_19 PositionResp**）、
+   - `playerTick`：`companionTick` → 跟随 **S2C_13 MoveReq** 两点路径帧（复用 `summonStepPoints` 格心 px/py；
+     步频预算 180ms/步、单 tick 上限 5 步，与玩家 200ms/格匹配；>7 格掉队才补 **S2C_19 PositionResp** 兜底 + 13）、
      参战 **S2C_111 ReleaseSkillResp**（`startSing=-1`、真实扣血、死亡走 `onMonsterDead` 结算）；
    - `enterMapAt`：换图时 `clearFubenCompanions` → **S2C_21 IdsMsg** 清场。
 4. 单测 `test/unit/b21f-f1012-companions.test.mjs`（7 项）+ 静态门禁
@@ -64,7 +65,9 @@
 | 出手间隔 | 1700ms / 1600ms | 录像读条 1.61s / 1.72s 附近 |
 | 攻击力 | 46 / 52 | **本地设计值·非官方还原**（无官服伤害样本，量级刻意压低，不抢玩家输出） |
 | 等级/职业 | lv5，vocation 2 / 5 | 本地设计值（只影响模型与名字颜色） |
-| 跟随距离 | 3 格；>18 格瞬移归队 | 本地设计值 |
+| 跟随距离 | 3 格；>7 格瞬移归队（batch46B 对齐现行常量） | 本地设计值 |
+| 移动帧 | S2C_13 两点路径（每点带 px/py），不常规发 S2C_14；S2C_19 仅掉队兜底 | 官服 f1012 抓包（32 条 S2C_13 全为 2 点、0 条伙伴 S2C_14；7 条 S2C_19） |
+| 出生偏移 | 玩家两侧 x±1、y+1（94,14 → 93,15 / 95,15） | 官服 f1012 抓包；其他副本无样本，统一保持相对关系并登记 |
 
 友军当前**不承伤**（怪物 AI 仍只选玩家为目标）；录像中它们满血，故本轮不做仇恨转移与治疗。
 
@@ -74,8 +77,11 @@
 - `npm run gate:static` → 全绿（含 `check-21f-companions`）。
 - 隔离服进 f1012：日志应出现
   `FUBEN COMPANION spawn f1012 n=2 [...]`、
+  `FUBEN COMPANION MOVE ... move (x,y) -> (x,y) points=2`、
   `FUBEN COMPANION HIT ... -> M... dmg=...`、
   离图时 `FUBEN COMPANION clear f1012->m1001 n=2`。
+- 端到端探针 `tools/check-21f-companion-move.mjs`（隔离服）：出生 (93,15)/(95,15)、
+  玩家移动后出现 S2C_13 两点格心帧、无伙伴 S2C_14、未掉队无 S2C_19、>7 格出现 S2C_19+13。
 
 ## 6. 未做 / 风险
 

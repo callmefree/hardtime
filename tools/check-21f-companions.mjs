@@ -54,7 +54,11 @@ if (existsSync(mod)) {
 const index = readFileSync(path.join(ROOT, 'server', 'src', 'index.ts'), 'utf8');
 need(/ctx\.send\(16, wvAroundPlayer\(views\), 0, 0\)/.test(index), 'index 缺 S2C_16 刷出');
 need(/ctx\.send\(21, wvIdsMsg\(list\.map/.test(index), 'index 缺 S2C_21 清理');
-need(/ctx\.send\(14, wvMoveReq\(a\.id/.test(index), 'index 缺 S2C_14 跟随');
+need(/ctx\.send\(13, wvMoveReq\(a\.id/.test(index), 'index 缺 S2C_13 多点路径跟随');
+need(index.includes('summonStepPoints(a.fromX, a.fromY, a.x, a.y)'), 'index 伙伴移动未复用 summonStepPoints 多点格心帧');
+need(index.includes('const pts = path.length > 2 ? [path[0], path[path.length - 1]] : path'), 'index 伙伴 13 帧未收敛为首尾两点（THING_USER 客户端只读 points[1]）');
+need(!/ctx\.send\(14, wvMoveReq\(a\.id/.test(index), 'index 仍对伙伴发 S2C_14 单点（batch46B 已改 13）');
+need(/ctx\.send\(19, wvPositionResp\(a\.id/.test(index), 'index 缺掉队兜底 S2C_19');
 need(/ctx\.send\(111, \{[\s\S]{0,400}FUBEN COMPANION HIT/.test(index) || index.includes('FUBEN COMPANION HIT'), 'index 缺 S2C_111 参战');
 need(index.includes('spawnFubenCompanions(ctx);'), 'spawnForMap 未接线 spawnFubenCompanions');
 need(index.includes('companionTick(ctx, now)'), 'playerTick 未接线 companionTick');
@@ -73,4 +77,4 @@ if (fails.length) {
   console.error('COMPANION_GATE_RED\n - ' + fails.join('\n - '));
   process.exit(1);
 }
-console.log('COMPANION_GATE_GREEN table=' + (HAS_TABLE ? 'yes' : 'fallback') + ' rows=' + rows.length + ' wiring=16/14/111/21');
+console.log('COMPANION_GATE_GREEN table=' + (HAS_TABLE ? 'yes' : 'fallback') + ' rows=' + rows.length + ' wiring=16/13+19/111/21');

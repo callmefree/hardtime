@@ -2867,7 +2867,7 @@ function leaveScene(ctx: Ctx, keepSummons = false): void {
  *   官服进监狱后玩家身边跟着两名**玩家形态**友军（S2C_16 AroundPlayer → THING_USER），
  *   名字/血量/读条全部来自服务端 playerMsg，因此不需要任何客户端表行；我方此前完全没有刷出。
  *
- * 这里只做四件事：刷出（16）、跟随（14）、参战（111 + 真实扣血）、离开清理（21）。
+ * 这里只做四件事：刷出（16）、跟随（13 多点路径 + 掉队兜底 19）、参战（111 + 真实扣血）、离开清理（21）。
  * 数值来自 server/data/config/FubenCompanionData.txt（血量取录像画面；伤害列无官服样本，
  * 属本地设计值·非官方还原，见模块头注释）。
  */
@@ -2947,7 +2947,7 @@ function clearFubenCompanions(ctx: Ctx, reason: string): void {
   ctx.log('FUBEN COMPANION clear ' + reason + ' n=' + list.length);
 }
 
-/** 每帧：归队（14）/瞬移（19+14）/出手（111，真实扣血 + 击杀结算）。 */
+/** 每帧：归队（13 多点路径）/瞬移兜底（19+13）/出手（111，真实扣血 + 击杀结算）。 */
 function companionTick(ctx: Ctx, now: number): void {
   const list = ctx.companions;
   const p = ctx.player;
@@ -2962,8 +2962,19 @@ function companionTick(ctx: Ctx, now: number): void {
   const acts = companionStep(list, { x: ctx.px, y: ctx.py }, monsters, now);
   for (const a of acts) {
     if (a.kind === 'move' || a.kind === 'warp') {
-      ctx.send(14, wvMoveReq(a.id, mapId, [{ x: a.x, y: a.y }], { x: a.fromX, y: a.fromY }), 0, 0);
-      if (a.kind === 'warp') ctx.send(19, wvPositionResp(a.id, a.x, a.y, 0), 0, 0);
+      // batch46B：官服 f1012 伙伴移动是 S2C_13 路径帧（32 条，全部两点 [起点,终点]），不再常规发 S2C_14 单点；
+      // 复用 29B summonStepPoints（格心 px/py）与步频预算。
+      // 客户端 NetClient S2C_13 对 THING_USER 走 Thing.addWalkPath，只读 points[1] 作终点
+      // （THING_FOLLOWER 的 addWalkPath 才全量入队），因此伙伴必须只取首尾两点，否则多步帧只走第一格。
+      // S2C_19 只作掉队兜底（>7 格 warp）校正，与召唤物 warp 同序：先 19 纠位再 13 走点。
+      const path = summonStepPoints(a.fromX, a.fromY, a.x, a.y);
+      const pts = path.length > 2 ? [path[0], path[path.length - 1]] : path;
+      if (a.kind === 'warp') {
+        ctx.send(19, wvPositionResp(a.id, a.x, a.y, 0), 0, 0);
+        ctx.log('FUBEN COMPANION WARP ' + a.id + ' (' + a.fromX + ',' + a.fromY + ') -> (' + a.x + ',' + a.y + ')');
+      }
+      ctx.send(13, wvMoveReq(a.id, mapId, pts), 0, 0);
+      ctx.log('FUBEN COMPANION MOVE ' + a.id + ' ' + a.kind + ' (' + a.fromX + ',' + a.fromY + ') -> (' + a.x + ',' + a.y + ') points=' + pts.length);
       continue;
     }
     const c = list.find((x) => x.id === a.id);
