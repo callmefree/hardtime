@@ -97,6 +97,8 @@ export interface SkillRow {
   vocation: number;
   /** SkillData.Parameter（分号分隔的技能参数列表）。 */
   parameter: string;
+  /** SkillData.desc1（技能说明文案，含 s1/s2 语义，用于治疗/友方技能识别）。 */
+  desc1: string;
   /** SkillData.mainAttrScope（如 T0/T1/T2/T3/T4/T5）。 */
   mainAttrScope: string;
   /** 26D (TC-006): T2/T3/T4/T5 从 mainAttrScopePars 第 5 段提取的基础目标数上限（0 = 未配置）。 */
@@ -354,6 +356,7 @@ export function buildSkillIndex(text: string): SkillTableIndex {
       needTarget: iNeed >= 0 ? String(c[iNeed] ?? '').trim() === '1' : false,
       vocation: iVoc >= 0 ? Number(c[iVoc]) || 0 : 0,
       parameter: iPar >= 0 ? String(c[iPar] ?? '').trim() : '',
+      desc1,
       mainAttrScope,
       baseTargetMax,
       dmgSchool: schoolMatch ? schoolMatch[1] : '',
@@ -519,6 +522,53 @@ export function parseSkillParams(raw: string): number[] {
   });
 }
 
+/** 友方直接治疗技能解析结果（Batch 46C）。 */
+export interface SkillHealInfo {
+  /** 恢复量基数：desc1 写「攻击强度」→ attack（面板 key16）；「法术强度」→ spell（面板 key17）。 */
+  stat: 'attack' | 'spell';
+  /** s1（Parameter 第 1 段，百分号已转小数）。 */
+  pct: number;
+  /** s2（Parameter 第 2 段固定值）。 */
+  flat: number;
+  /** T3/T5 群体/范围技能（targetList 可含多个友方）。 */
+  group: boolean;
+  /** 证据等级：table = 仅 SkillData 表内数值（Parameter/desc1），未有官服未满血样本可反解系数。 */
+  evidence: 'table';
+}
+
+/**
+ * Batch 46C：识别「瞬发直接治疗」技能并给出表内系数。
+ * 只接 SkillData 里 mainAttrScope ∈ T3/T5、needTarget=0、desc1 明确「恢复/回复…生命」的技能；
+ * 文案含持续/每 N 秒/增益状态/总计/触发条件（生命值小于 X% 时）的 HoT/治疗石/护盾类不在此直接结算，
+ * 返回 null（登记缺口，不猜数值）。
+ *
+ * 证据：f1012 官服 60005001 神光术 S2C_111 actor.curHp 1917→1917（上限）/ 1878→1917 等，只证明
+ * 「治疗会更新目标 curHp 且封顶 maxHp」；该样本每次被治疗目标都已到/接近满血，无法反解系数。
+ * 因此系数直接取 SkillData.Parameter（神光术 lv1 = 10%;20；治疗术 lv1 = 10%;20；圣光普照 lv1 =
+ * 12.8%;40），基数按 desc1 的「攻击强度/法术强度」对应面板 key16/key17 —— 表内证据，非拍脑袋。
+ */
+export function resolveSkillHeal(castSkillId: string, skill: SkillTableIndex): SkillHealInfo | null {
+  const key = String(castSkillId ?? '').trim();
+  if (!key) return null;
+  const sd = skill.byRealId.get(key);
+  if (!sd) return null;
+  if (sd.mainAttrScope !== 'T3' && sd.mainAttrScope !== 'T5') return null;
+  if (sd.needTarget) return null;
+  const desc = String(sd.desc1 ?? '');
+  if (!desc || !/恢复|回复/.test(desc) || !/生命/.test(desc)) return null;
+  // HoT / 持续治疗 / 条件触发（治疗石）/ 护盾不是瞬发直接治疗：不在这里猜，登记缺口。
+  if (/持续|每\s*\d+\s*秒|增益状态|总计|小于|低于|护盾|吸收/.test(desc)) return null;
+  let stat: 'attack' | 'spell' | null = null;
+  if (desc.includes('攻击强度')) stat = 'attack';
+  else if (desc.includes('法术强度')) stat = 'spell';
+  if (!stat) return null;
+  const params = parseSkillParams(sd.parameter);
+  const pct = Number(params[0] ?? 0);
+  const flat = Number(params[1] ?? 0);
+  if (!(pct > 0)) return null;
+  return { stat, pct, flat, group: sd.mainAttrScope === 'T3', evidence: 'table' };
+}
+
 /** 26K TC-027：通用叠层结算。counter=1 计时器型 ⇒ 单条刷新（层恒 1，与官服抓包一致）；
  *  其余 ⇒ 层数 +1 并按 count 封顶（count<=0 无上限）。纯函数，不读表。 */
 export function applyBuffStack(counter: number, curLayers: number, count: number): { layers: number; refresh: boolean } {
@@ -555,6 +605,8 @@ export interface ActiveBuffEntry {
   tId: string;
   baseSkillId?: string;
   skillUUID?: string;
+  /** S2C_112.releaserId：buff 施加者（默认=目标自身；友方技能给队友/伙伴时是施法者 id）。 */
+  releaserId?: string;
   until: number;
   /** 26K TC-027：当前叠层数（counter 型恒 1，叠层型 1..count）；缺失视为 1。 */
   layers?: number;

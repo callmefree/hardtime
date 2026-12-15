@@ -1560,7 +1560,7 @@ function removeBuff(ctx: Ctx, tId: string): boolean {
     m.delete(oldUuid);
     ctx.send(112, {
       id: pid,
-      buffs: [{ layer: 1, uuid: oldUuid, tId: old.tId, type: 1, skillId: old.baseSkillId ?? '', releaserId: pid, skillUUID: old.skillUUID ?? '', skillEffectId: '' }],
+      buffs: [{ layer: 1, uuid: oldUuid, tId: old.tId, type: 1, skillId: old.baseSkillId ?? '', releaserId: old.releaserId ?? pid, skillUUID: old.skillUUID ?? '', skillEffectId: '' }],
     }, 0, 0);
     removed = true;
   }
@@ -1579,7 +1579,7 @@ function disperseBuffsFor(ctx: Ctx, causeType: 0 | 1, level: number): number {
   for (const h of hit) {
     let hitUuid = '';
     for (const [u, b] of m) { if (b === h) { hitUuid = u; m.delete(u); break; } }
-    ctx.send(112, { id: pid, buffs: [{ layer: h.layers ?? 1, uuid: hitUuid, tId: h.tId, type: 1, skillId: h.baseSkillId ?? '', releaserId: pid, skillUUID: h.skillUUID ?? '', skillEffectId: '' }] }, 0, 0);
+    ctx.send(112, { id: pid, buffs: [{ layer: h.layers ?? 1, uuid: hitUuid, tId: h.tId, type: 1, skillId: h.baseSkillId ?? '', releaserId: h.releaserId ?? pid, skillUUID: h.skillUUID ?? '', skillEffectId: '' }] }, 0, 0);
     if (typeof clearBuffClientEffects === 'function') clearBuffClientEffects(ctx, h.tId);
     n += 1;
   }
@@ -1602,8 +1602,9 @@ function hasControlBuff(ctx: Ctx, kind: 'move' | 'attack' | 'skill' | 'freeze'):
   return false;
 }
 
-function pushBuff(ctx: Ctx, tId: string, wireMs: number, skillId = '', skillUUID = '', timerMs = wireMs) {
+function pushBuff(ctx: Ctx, tId: string, wireMs: number, skillId = '', skillUUID = '', timerMs = wireMs, releaserId = '') {
   const pid = ctx.player?.id ?? '';
+  const relId = String(releaserId || pid);
   const m = playerBuffs.get(ctx) ?? new Map<string, ActiveBuffEntry>();
   playerBuffs.set(ctx, m);
   const bIdx = typeof buffTableIndex === 'function' ? buffTableIndex() : null;
@@ -1615,20 +1616,20 @@ function pushBuff(ctx: Ctx, tId: string, wireMs: number, skillId = '', skillUUID
   for (const [oldUuid, old] of m) {
     if (old.tId === tId) {
       m.delete(oldUuid);
-      if ((bRow?.deleteMode ?? 0) !== 0 && !stack.refresh) { ctx.send(112, { id: pid, buffs: [{ layer: stack.layers, uuid: oldUuid, tId: old.tId, type: 1, skillId: old.baseSkillId ?? '', releaserId: pid, skillUUID: old.skillUUID ?? '', skillEffectId: '' }] }, 0, 0); }
+      if ((bRow?.deleteMode ?? 0) !== 0 && !stack.refresh) { ctx.send(112, { id: pid, buffs: [{ layer: stack.layers, uuid: oldUuid, tId: old.tId, type: 1, skillId: old.baseSkillId ?? '', releaserId: old.releaserId ?? pid, skillUUID: old.skillUUID ?? '', skillEffectId: '' }] }, 0, 0); }
     } else if (ch && bIdx?.byId.get(old.tId)?.channel === ch) {
       m.delete(oldUuid);
       ctx.send(112, {
         id: pid,
-        buffs: [{ layer: 1, uuid: oldUuid, tId: old.tId, type: 1, skillId: old.baseSkillId ?? '', releaserId: pid, skillUUID: old.skillUUID ?? '', skillEffectId: '' }],
+        buffs: [{ layer: 1, uuid: oldUuid, tId: old.tId, type: 1, skillId: old.baseSkillId ?? '', releaserId: old.releaserId ?? pid, skillUUID: old.skillUUID ?? '', skillEffectId: '' }],
       }, 0, 0);
     }
   }
   const uuid = `b-${tId}-${Date.now().toString(36)}`;
-  m.set(uuid, { tId, baseSkillId: skillId, skillUUID, until: timerMs > 0 ? Date.now() + timerMs : Number.MAX_SAFE_INTEGER, layers: stack.layers });
+  m.set(uuid, { tId, baseSkillId: skillId, skillUUID, releaserId: relId, until: timerMs > 0 ? Date.now() + timerMs : Number.MAX_SAFE_INTEGER, layers: stack.layers });
   ctx.send(112, {
     id: pid,
-    buffs: [{ layer: stack.layers, uuid, tId, letfTime: String(wireMs), type: 0, skillId, releaserId: pid, skillUUID, skillEffectId: '' }],
+    buffs: [{ layer: stack.layers, uuid, tId, letfTime: String(wireMs), type: 0, skillId, releaserId: relId, skillUUID, skillEffectId: '' }],
   }, 0, 0);
   ctx.log(`BUFF ADD ${tId} ${wireMs}ms`);
   if (timerMs > 0) {
@@ -1637,7 +1638,7 @@ function pushBuff(ctx: Ctx, tId: string, wireMs: number, skillId = '', skillUUID
       m.delete(uuid);
       ctx.send(112, {
         id: pid,
-        buffs: [{ layer: 1, uuid, tId, type: 1, skillId, releaserId: pid, skillUUID, skillEffectId: '' }],
+        buffs: [{ layer: 1, uuid, tId, type: 1, skillId, releaserId: relId, skillUUID, skillEffectId: '' }],
       }, 0, 0);
       if (typeof clearBuffClientEffects === 'function') clearBuffClientEffects(ctx, tId);
       if (typeof pushFullPlayerSnapshot === 'function' && tId !== 'combatState' && tId !== 'itemRecoveryHp' && tId !== 'pvp_jianshang') pushFullPlayerSnapshot(ctx);

@@ -9,7 +9,7 @@ import { type Handler } from '../../core/types.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { AOI_RING_MAX, AOI_RING_MIN, CRIT_MUL, CRIT_RATE, HATE_MS, MIN_PAIR_DIST, MONSTER_SPEED_WIRE, MONSTER_SPEED_WIRE_OFFICIAL, PROVOKED_MS, TIME_SCALE } from '../../core/combat-consts.ts';
-import { activeBuffBonusOf, buffWireTimings, buildBuffIndex, buildSkillIndex, hasBuffStatRule, parseScopePars, parseSkillParams, resolveExtendedSkillBuff, resolveSkillBuff, scopeContains, type BuffTableIndex, type SkillBuffInfo, type SkillTableIndex } from '../../core/skillbuff.ts';
+import { activeBuffBonusOf, buffWireTimings, buildBuffIndex, buildSkillIndex, hasBuffStatRule, parseScopePars, parseSkillParams, resolveExtendedSkillBuff, resolveSkillBuff, resolveSkillHeal, scopeContains, type BuffTableIndex, type SkillBuffInfo, type SkillHealInfo, type SkillTableIndex } from '../../core/skillbuff.ts';
 import { respawnMonsterId } from '../../core/monster-id.ts';
 import { CellClaims, pickFreeCell } from '../../core/monster-move.ts';
 import { isActFuBen } from '../shared/activity/actfuben.ts';
@@ -81,7 +81,7 @@ import {
 } from '../shared/activity/bfscene.ts';
 import { loadBossPoints, loadTbcBossPoints } from './boss.ts';
 import { clCombatLogListOf } from '../shared/combat/combatlog.ts';
-import { combatStatsOf, rollPlayerAttack, ryhjCritRate } from '../shared/combat/combatstat.ts';
+import { combatStrenOf, combatStatsOf, rollPlayerAttack, ryhjCritRate } from '../shared/combat/combatstat.ts';
 import { fubenRowOf, isBigMiJingMap } from '../shared/fuben/copyscene.ts';
 import { broadcastCopyView, broadcastCopyViewAt, isCopyMap, leaveRoomInstanceOnExit } from '../shared/fuben/copyview.ts';
 import { ATT } from '../../core/attrs.ts';
@@ -278,6 +278,155 @@ let onSummonCast = null as unknown as CombatSceneDeps['onSummonCast'];
 let revivePlayer = null as unknown as CombatSceneDeps['revivePlayer'];
 let sceneOthers = null as unknown as CombatSceneDeps['sceneOthers'];
 let world = null as unknown as CombatSceneDeps['world'];
+
+// ── Batch 46C：友方 actor 解析 / 直接治疗 / 友方 buff 下发 ──
+type CompanionEntity = NonNullable<Ctx['companions']>[number];
+interface FriendlyEntity {
+  kind: 'player' | 'companion';
+  id: string;
+  hp: number;
+  maxHp: number;
+  ctx?: Ctx;
+  owner?: Ctx;
+  companion?: CompanionEntity;
+}
+
+/** 当前请求涉及的连接（测试/生产都用 liveCtxs 注册表；ctx 自身始终纳入）。 */
+function allSceneCtxs(ctx: Ctx): Ctx[] {
+  const out: Ctx[] = [ctx];
+  const seen = new Set<Ctx>([ctx]);
+  if (liveCtxs) {
+    try {
+      for (const c of liveCtxs as Iterable<Ctx>) {
+        if (c && !seen.has(c)) { seen.add(c); out.push(c); }
+      }
+    } catch { /* 非法夹具：只保留 ctx */ }
+  }
+  return out;
+}
+
+function ctxsForPlayerId(id: string): Ctx[] {
+  const out: Ctx[] = [];
+  const seen = new Set<Ctx>();
+  try {
+    const arr = typeof ctxsOfPlayer === 'function' ? ctxsOfPlayer(id) : [];
+    if (Array.isArray(arr)) for (const c of arr) { if (c && !seen.has(c)) { seen.add(c); out.push(c); } }
+  } catch { /* 测试夹具无该依赖时不报错 */ }
+  if (liveCtxs) {
+    try {
+      for (const c of liveCtxs as Iterable<Ctx>) {
+        if (c?.player?.id === id && !seen.has(c)) { seen.add(c); out.push(c); }
+      }
+    } catch { /* ignore */ }
+  }
+  return out;
+}
+
+/** 以现有连接/实体注册表确认友方实体：同图在线玩家或同图伙伴。找不到返回 null。 */
+function friendlyEntityOf(ctx: Ctx, id: string): FriendlyEntity | null {
+  if (!id || !ctx.player) return null;
+  const mapId = String(ctx.player.mapId ?? '');
+  for (const c of ctxsForPlayerId(id)) {
+    if (!c.player || c === ctx) continue;
+    if (String(c.player.mapId ?? '') !== mapId) continue;
+    if (c.dead) continue;
+    return { kind: 'player', id, hp: c.hp, maxHp: c.maxHp, ctx: c };
+  }
+  for (const c of allSceneCtxs(ctx)) {
+    if (!c.companions?.length) continue;
+    if (c !== ctx && String(c.player?.mapId ?? '') !== mapId) continue;
+    const cp = c.companions.find((x) => x.id === id);
+    if (cp) return { kind: 'companion', id, hp: Number(cp.hp), maxHp: Number(cp.maxHp), owner: c, companion: cp };
+  }
+  return null;
+}
+
+/** 施法者面板攻击强度/法术强度 × 表内 s1% + s2（Batch 46C：表内证据，不猜）。 */
+function healAmountOf(ctx: Ctx, heal: SkillHealInfo): number {
+  const p = ctx.player;
+  if (!p) return 0;
+  const st = combatStrenOf(p);
+  const base = heal.stat === 'attack' ? st.attackStren : st.magicStren;
+  return Math.max(1, Math.round(base * heal.pct) + Math.round(heal.flat));
+}
+
+/** 范围内友方实体（T0 群体光环类技能：客户端 targetList 只给自己，服务端按表内半径找友方）。 */
+function nearbyFriendlyEntities(ctx: Ctx, radiusCells: number): FriendlyEntity[] {
+  const out: FriendlyEntity[] = [];
+  if (!(radiusCells > 0) || !ctx.player) return out;
+  const mapId = String(ctx.player.mapId ?? '');
+  const seen = new Set<string>();
+  const add = (e: FriendlyEntity) => { if (!seen.has(e.id)) { seen.add(e.id); out.push(e); } };
+  add({ kind: 'player', id: ctx.player.id, hp: ctx.hp, maxHp: ctx.maxHp, ctx });
+  for (const c of allSceneCtxs(ctx)) {
+    if (!c.player) continue;
+    if (c !== ctx && String(c.player.mapId ?? '') !== mapId) continue;
+    if (c !== ctx && !c.dead && Math.hypot((Number(c.px) || 0) - ctx.px, (Number(c.py) || 0) - ctx.py) <= radiusCells + 1e-9) {
+      add({ kind: 'player', id: c.player.id, hp: c.hp, maxHp: c.maxHp, ctx: c });
+    }
+    for (const cp of c.companions ?? []) {
+      if (!(Number(cp.hp) > 0)) continue;
+      if (Math.hypot(Number(cp.x) - ctx.px, Number(cp.y) - ctx.py) <= radiusCells + 1e-9) {
+        add({ kind: 'companion', id: cp.id, hp: Number(cp.hp), maxHp: Number(cp.maxHp), owner: c, companion: cp });
+      }
+    }
+  }
+  return out;
+}
+
+const companionBuffState = new Map<string, {
+  uuid: string; tId: string; baseSkillId: string; skillUUID: string; releaserId: string;
+  owner: Ctx; timer: NodeJS.Timeout | null;
+}>();
+let friendlyBuffSeq = 0;
+
+/** 友方 buff S2C_112 广播：施法者连接 + 同场景可见连接（形状对齐 f1012：id=受术者、releaserId=施法者、skillUUID=realId）。 */
+function broadcastFriendlyBuff112(caster: Ctx, body: Record<string, unknown>): void {
+  caster.send(112, body, 0, 0);
+  try {
+    for (const q of sceneOthers(caster, caster.px, caster.py)) q.send(112, body, 0, 0);
+  } catch { /* 测试夹具无 sceneOthers 时只发施法者 */ }
+}
+
+/** 伙伴不是连接、没有 playerBuffs，这里按伙伴实体维护活跃 buff 并推 S2C_112（add/remove）。 */
+function pushBuffToCompanion(
+  caster: Ctx, owner: Ctx, cp: CompanionEntity, tId: string, wireMs: number,
+  skillId: string, skillUUID: string, timerMs: number, releaserId: string,
+): void {
+  const key = cp.id + '|' + tId;
+  const prev = companionBuffState.get(key);
+  if (prev) {
+    if (prev.timer) clearTimeout(prev.timer);
+    companionBuffState.delete(key);
+    broadcastFriendlyBuff112(caster, {
+      id: cp.id,
+      buffs: [{ layer: 1, uuid: prev.uuid, tId: prev.tId, type: 1, skillId: prev.baseSkillId, releaserId: prev.releaserId, skillUUID: prev.skillUUID, skillEffectId: '' }],
+    });
+  }
+  const uuid = 'b-' + tId + '-' + Date.now().toString(36) + '-' + (++friendlyBuffSeq).toString(36);
+  const rec: { uuid: string; tId: string; baseSkillId: string; skillUUID: string; releaserId: string; owner: Ctx; timer: NodeJS.Timeout | null } = {
+    uuid, tId, baseSkillId: skillId, skillUUID, releaserId, owner, timer: null,
+  };
+  companionBuffState.set(key, rec);
+  broadcastFriendlyBuff112(caster, {
+    id: cp.id,
+    buffs: [{ layer: 1, uuid, tId, letfTime: String(wireMs), type: 0, skillId, releaserId, skillUUID, skillEffectId: '' }],
+  });
+  caster.log('BUFF ADD ' + tId + ' -> companion ' + cp.id + ' ' + wireMs + 'ms');
+  if (timerMs > 0) {
+    const t = setTimeout(() => {
+      const cur = companionBuffState.get(key);
+      if (!cur || cur.uuid !== uuid) return;
+      companionBuffState.delete(key);
+      broadcastFriendlyBuff112(caster, {
+        id: cp.id,
+        buffs: [{ layer: 1, uuid, tId, type: 1, skillId, releaserId, skillUUID, skillEffectId: '' }],
+      });
+    }, timerMs);
+    if (typeof t.unref === 'function') t.unref();
+    rec.timer = t;
+  }
+}
 
 /** 击杀存档节流时间戳（毫秒）。迁移前全仓仅本模块 1 个处理器读写，故随模块搬为模块内活绑定（非按值快照）。 */
 let tgKillSaveAt = 0;
@@ -2840,16 +2989,25 @@ const handlers: Record<number, Handler> = {
     }
     const emzhActive = castSm.singingSkillClearDamagePromote > 0 && hasBuff(ctx, 'emzh');
     const schoolPromote = castSkillRow?.dmgSchool ? (tbCast.schoolDamagePromote?.[castSkillRow.dmgSchool] ?? 0) : 0;
+    // Batch 46C：直接治疗技能（T5 单体 / T3 群体，按 SkillData.desc1 + Parameter 表内系数）。
+    const healInfo = castSkillRow ? resolveSkillHeal(castSkillId, ensureSkillTableIndex()) : null;
+    const healAmt = healInfo ? healAmountOf(ctx, healInfo) : 0;
     const triggeredBuffKeys: string[] = [];
     const triggeredSkillResets: string[] = [];
     const triggered111Frames: Array<{ body: Record<string, unknown>; deadId: string | null }> = [];
     const hasMonsterTarget = targets.some((id) => ctx.monsters.has(id));
     const actors = targets.map((id) => {
       if (id === ctx.player!.id) {
+        if (healInfo && !ctx.dead && ctx.hp > 0) {
+          const before = ctx.hp;
+          ctx.hp = Math.min(ctx.maxHp, ctx.hp + healAmt);
+          if (ctx.hp !== before) ctx.log('HEAL ' + castSkillId + ' -> ' + id + ' +' + (ctx.hp - before) + ' hp=' + ctx.hp + '/' + ctx.maxHp);
+        }
         return {
           id: ctx.player!.id,
           death: 0,
-          attackResult: 0,
+          // f1012 官服 60005001 治疗 actor：attackResult=1；友方 buff 技能 actor.attackResult=0（如 20005001/20007001）。
+          attackResult: healInfo ? 1 : 0,
           curHp: ctx.hp,
           hurt: 0,
           hatredName: '',
@@ -2858,7 +3016,40 @@ const handlers: Record<number, Handler> = {
         };
       }
       const m = ctx.monsters.get(id);
-      if (!m || m.dead) return null;
+      if (!m) {
+        // Batch 46C：targetList 里的同图队友/援助伙伴也是合法友方 actor（不再被过滤丢弃）。
+        const friend = friendlyEntityOf(ctx, id);
+        if (!friend) return null;
+        let curHp = friend.hp;
+        if (healInfo) {
+          if (friend.kind === 'player' && friend.ctx) {
+            if (!friend.ctx.dead && friend.ctx.hp > 0) {
+              const before = friend.ctx.hp;
+              friend.ctx.hp = Math.min(friend.maxHp, friend.ctx.hp + healAmt);
+              curHp = friend.ctx.hp;
+              if (curHp !== before) ctx.log('HEAL ' + castSkillId + ' -> ' + id + ' +' + (curHp - before) + ' hp=' + curHp + '/' + friend.maxHp);
+            } else curHp = friend.ctx.hp;
+          } else if (friend.companion) {
+            if (Number(friend.companion.hp) > 0) {
+              const before = Number(friend.companion.hp);
+              friend.companion.hp = Math.min(friend.maxHp, before + healAmt);
+              curHp = Number(friend.companion.hp);
+              if (curHp !== before) ctx.log('HEAL ' + castSkillId + ' -> ' + id + ' +' + (curHp - before) + ' hp=' + curHp + '/' + friend.maxHp);
+            } else curHp = Number(friend.companion.hp);
+          }
+        }
+        return {
+          id: friend.id,
+          death: 0,
+          attackResult: healInfo ? 1 : 0,
+          curHp,
+          hurt: 0,
+          hatredName: '',
+          status: 1,
+          monsterExp: 0,
+        };
+      }
+      if (m.dead) return null;
       const p2 = ctx.player!;
       const cs = combatStatsOf(p2);
       const atk = rollPlayerAttack(cs);
@@ -2962,8 +3153,38 @@ const handlers: Record<number, Handler> = {
       let needSnap = false;
       if (sbf && (sbf.selfBuff || !targets.some((id) => ctx.monsters.has(id)))) {
         const { wireMs, timerMs } = buffWireTimings(sbf.durationMs, sbf.tId, tbCast, TIME_SCALE);
-        pushBuff(ctx, sbf.tId, wireMs, sbf.baseSkillId, castSkillId, timerMs);
-        needSnap = true;
+        // 非友方技能维持原口径，只给施法者推 buff。
+        if (!friendlySkill) { pushBuff(ctx, sbf.tId, wireMs, sbf.baseSkillId, castSkillId, timerMs); needSnap = true; }
+        // Batch 46C：友方技能 buff 下发给 targetList 里的同图队友/伙伴；T0 群体光环按表内半径扩到范围内友方。
+        const selfEntity: FriendlyEntity = { kind: 'player', id: ctx.player.id, hp: ctx.hp, maxHp: ctx.maxHp, ctx };
+        const recipients: FriendlyEntity[] = [];
+        const seenRecipients = new Set<string>();
+        const addRecipient = (e: FriendlyEntity | null) => {
+          if (e && !seenRecipients.has(e.id)) { seenRecipients.add(e.id); recipients.push(e); }
+        };
+        if (friendlySkill) {
+          for (const tid of targets) {
+            if (tid === ctx.player.id) addRecipient(selfEntity);
+            else if (!ctx.monsters.has(tid)) addRecipient(friendlyEntityOf(ctx, tid));
+          }
+          if (castSkillRow && castSkillRow.mainAttrScope === 'T0'
+            && /周围|范围/.test(castSkillRow.desc1) && /友方/.test(castSkillRow.desc1)) {
+            const sc = parseScopePars(castSkillRow.scopeParsRaw);
+            if (sc.radiusCells > 0) for (const e of nearbyFriendlyEntities(ctx, sc.radiusCells)) addRecipient(e);
+          }
+          if (sbf.selfBuff || recipients.length === 0) addRecipient(selfEntity);
+        }
+        for (const rec of recipients) {
+          if (rec.kind === 'player' && rec.ctx === ctx) {
+            pushBuff(ctx, sbf.tId, wireMs, sbf.baseSkillId, castSkillId, timerMs);
+            needSnap = true;
+          } else if (rec.kind === 'player' && rec.ctx) {
+            pushBuff(rec.ctx, sbf.tId, wireMs, sbf.baseSkillId, castSkillId, timerMs, ctx.player.id);
+            pushFullPlayerSnapshot(rec.ctx);
+          } else if (rec.kind === 'companion' && rec.owner && rec.companion) {
+            pushBuffToCompanion(ctx, rec.owner, rec.companion, sbf.tId, wireMs, sbf.baseSkillId, castSkillId, timerMs, ctx.player.id);
+          }
+        }
       }
       if (emzhActive) {
         if (removeBuff?.(ctx, 'emzh')) needSnap = true;

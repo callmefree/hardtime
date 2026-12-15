@@ -23,7 +23,7 @@
 import { readFileSync } from 'node:fs';
 import { getEquip } from '../equip/equips.ts';
 import { statsOf, fourDimOf } from '../../../core/progress.ts';
-import { STREN_TYPE_EQUIP, strenAllBonus } from '../equip/strengthen.ts';
+import { STREN_TYPE_EQUIP, strenAllBonus, strenBonus } from '../equip/strengthen.ts';
 import { fameAttrOf, fameActive, talentBonusOf } from '../../../core/bonus.ts';
 import { guildLongBuffBonus } from '../../guild/guildlong.ts';
 import { guildUltBuffBonus } from '../../guild/guildult.ts';
@@ -257,6 +257,34 @@ export function combatStatsOf(p: PlayerRecord): CombatStats {
     citaoAtkRate,
     bossDamageRateFromCitao: citaoB.bossDamageRate,
   };
+}
+
+/**
+ * Batch 46C：面板「攻击强度 / 法术强度」（S2C_11 key16 / key17）的同一口径取值。
+ * 与 fullCombatAttrsOf 的 key16/key17 公式逐项一致（不使用 fullCombatAttrsOf 里需要 buff/装备等级的其它字段），
+ * 供治疗技能按 SkillData.desc1 的「攻击强度 / 法术强度」取基数（表内证据，非估算）。
+ */
+export function combatStrenOf(p: PlayerRecord): { attackStren: number; magicStren: number } {
+  const c = combatStatsOf(p);
+  const fam = fameAttrOf(p);
+  const fameOn = fameActive(fam);
+  const tb = talentBonusOf(p);
+  const stren = strenBonus(p.strengLvs ?? {});
+  const suitB = equipSetBonusOf(p);
+  const citao = bsCitaoBonusOf(p);
+  const attackStren = Math.round(
+    (stren.atk + (fameOn ? fam.attackStren : 0) + tb.attackStren + (c.guildAtkVal ?? 0) + suitB.attackStrenVal + citao.attackStrenVal)
+    * (1 + (c.guildAtkRate ?? 0))
+    * (1 + gongmingBonusOf(p).attackStrenRate)
+    * (1 + citao.attackStrenRate),
+  );
+  const magicStren = Math.round(
+    (stren.mag + (fameOn ? fam.magicStren : 0) + tb.magicStren + (c.guildAtkVal ?? 0) + suitB.magicStrenVal + citao.magicStrenVal)
+    * (1 + (c.guildAtkRate ?? 0))
+    * (1 + gongmingBonusOf(p).magicStrenRate)
+    * (1 + citao.magicStrenRate),
+  );
+  return { attackStren, magicStren };
 }
 
 /** 掷一次玩家伤害（区间取 EquipsData 的最小/最大攻击）。 */
