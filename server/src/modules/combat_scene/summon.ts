@@ -393,7 +393,14 @@ export function summonStep(
         }
       }
       if (target && now >= s.nextAttackAt) {
-        s.nextAttackAt = now + s.intervalMs;
+        // 46F：按真实间隔续期，避免 1s tick 把非整秒间隔向上取整（如 1.5s 变 2s）。
+        // nextAttackAt 保留上一拍的计划时刻，按 interval 相位推进到「下一拍 > now」；
+        // 首次出手（nextAttackAt=0）从 now 起算。
+        const interval = Math.max(1, Math.round(s.intervalMs));
+        const due = s.nextAttackAt;
+        let next = due > 0 ? due + interval : now + interval;
+        if (next <= now) next += (Math.floor((now - next) / interval) + 1) * interval;
+        s.nextAttackAt = next;
         out.push({ kind: 'attack', id: s.id, targetId: target.id, targetX: target.x, targetY: target.y });
         continue;
       }

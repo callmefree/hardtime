@@ -3245,6 +3245,11 @@ function pushSummonRow(ctx: Ctx, s: SummonState, death = 0): void {
   catch (e) { ctx.log('SUMMON 46 ERROR ' + (e as Error).message); }
 }
 
+/** 46F：召唤物回血推 S2C_11 key24（客户端靠 S2C_11 的 updateAttValue 刷血条；46 更新不触发 HP UI）。 */
+function pushSummonHp(ctx: Ctx, s: SummonState): void {
+  ctx.send(11, { id: s.id, attrs: [{ key: ATT.currHp, value: String(Math.max(0, Math.trunc(Number(s.hp) || 0))) }] }, 0, 0);
+}
+
 /**
  * 30C：进图后重推存活召唤物（由 spawnForMap 1600ms 点调用，与 21F 小伙伴同槽位）。
  * 换图时 enterMapAt 不再删台账，只在此把位置重置到玩家落点（px+1,py，与 spawnSummon 同式）
@@ -3321,6 +3326,8 @@ function summonTick(ctx: Ctx, now: number): void {
       continue;
     }
     if (a.kind === 'regen') {
+      const s = list.find((x) => x.id === a.id);
+      if (s) pushSummonHp(ctx, s);
       ctx.log('SUMMON REGEN ' + a.id + ' +' + a.heal + ' hp=' + a.hp + '/' + a.maxHp);
       continue;
     }
@@ -3330,8 +3337,10 @@ function summonTick(ctx: Ctx, now: number): void {
       continue;
     }
     if (a.kind === 'warp') {
+      // 46F：客户端 S2C_19 对 THING_FOLLOWER 走 recorrectPos（setLogicPos 默认同步像素位置并停步）；
+      // 若再发 13 [旧格→新格]，ThingFollower.addWalkPath 会全量入队，从新格先走回旧格再走回来。
+      // warp 只发 19 即到位。
       ctx.send(19, wvPositionResp(a.id, a.x, a.y, 0), 0, 0);
-      ctx.send(13, wvMoveReq(a.id, String(p.mapId ?? ''), summonStepPoints(a.fromX, a.fromY, a.x, a.y)), 0, 0);
       continue;
     }
     const s = list.find((x) => x.id === a.id);
