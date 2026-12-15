@@ -7,11 +7,8 @@
 //   playerMsg（11 次）、isLook、equipList、cpEquipList、currEquipUse 各 1 次
 //   （OtherRoleEquipInfoUI 用 currEquipUse/weidu 在 equipList 与 cpEquipList 之间切换）。
 // 其余字段按「有值就发、没有就 0」补齐，避免客户端解引用 undefined。
-import { attrsOf, equipHpOf, maxExpOf, statsOf } from './progress.ts';
-import { fameAttrOf, fameHpOf } from './bonus.ts';
-import { suitGongmingHpOf } from '../modules/shared/equip/suitgongming.ts';
-import { bsCitaoHpOf } from '../modules/shared/equip/baoshi.ts';
-import { strenAllBonus } from '../modules/shared/equip/strengthen.ts';
+import { attrsOf, fourDimOf, maxExpOf, maxHpOf, statsOf } from './progress.ts';
+import { fameAttrOf } from './bonus.ts';
 import { getEquip } from '../modules/shared/equip/equips.ts';
 import { fgDefaultForge, fgScoreOf } from '../modules/blacksmith/forge.ts';
 import { P } from './proto-adapter.ts';
@@ -298,12 +295,8 @@ export function skillListOf(p: PlayerRecord) {
 /** 只读的 ExpResult：绝不调用 applyExp（那会改等级/经验存档）。 */
 function expViewOf(p: PlayerRecord) {
   const s = statsOf(p.lv);
-  // r358 Batch 15C：他人视角的血上限同样要含装备 hpVal（与 applyExp 后的净 maxHp 一致）。
-  // 20T：再叠加强化（逐级+全身阶）与名望耐力/生命加成，避免看别人时上限偏小。
-  const use = Number((p as { equipUse?: number }).equipUse);
-  const sb = strenAllBonus(p.strengLvs, use === 2 || use === 3 ? [use] : [2, 3]);
-  const raw = s.maxHp + equipHpOf(p) + sb.hp + sb.naiLi * 5;
-  return { leveled: false, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp: raw + fameHpOf(p, raw) + suitGongmingHpOf(p, raw) + bsCitaoHpOf(p, raw), maxMp: s.maxMp, fame: fameAttrOf(p) };
+  // batch40：他人视角上限与 maxHpOf 完全同源（职业基础四维/装备 specificAttr/强化/名望/套装/洗练/天赋）。
+  return { leveled: false, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp: maxHpOf(p), maxMp: s.maxMp, fame: fameAttrOf(p), fourDim: fourDimOf(p) };
 }
 
 /**
@@ -315,7 +308,7 @@ export function viewPlayerOf(p: PlayerRecord, options: { isLook?: boolean } = {}
   return {
     playerMsg: playerMsgOf(p),
     // 跨玩家可见的属性：只要成长项与战力，不发钱/物品计数
-    attrs: attrsOf(expViewOf(p), { hp: p.hp ?? s.maxHp, mp: p.mp ?? s.maxMp, zhanli: zhanliOf(p) }),
+    attrs: attrsOf(expViewOf(p), { hp: p.hp ?? maxHpOf(p), mp: p.mp ?? s.maxMp, zhanli: zhanliOf(p) }),
     // bag 2 = bodyEquip1（冒险）、bag 3 = bodyEquip2（挑战）；client-hot/UserModelComp.showPlayer
     // 用 currEquipUse == bodyEquip1(2) 决定读 equipList，否则读 cpEquipList。
     // r369 Batch 19E（P0，19A 次因）：两张装备页都按**槽位展开成定长 16 项**（官服 ViewPlayer 同形）。

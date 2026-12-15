@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { HAS_DATA, makeCtx, makeDeps, makePlayer } from './_harness.mjs';
 import { itemUseCdLeftMs, itemUseCdMs, ITEM_USE_CD_CODE } from '../../server/src/core/itemcd.ts';
-import { statsOf } from '../../server/src/core/progress.ts';
+import { statsOf, maxHpOf } from '../../server/src/core/progress.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => readFileSync(path.join(ROOT, p), 'utf8');
@@ -59,14 +59,15 @@ test('b19d :: 任务奖励升级后 ctx.maxHp/hp 与存档 p.hp 同源（旧实�
     tasks: [{ id: 'TM1001009', status: 2, count: [3] }], doneTasks: [],
   });
   const { ctx } = makeCtx(p);
-  ctx.maxHp = statsOf(3).maxHp;
+  // batch40：无 vocation 夹具按占位职业基数走 maxHpOf（不再用纯等级 statsOf 当玩家上限）
+  ctx.maxHp = maxHpOf(p);
   ctx.hp = ctx.maxHp;
   ctx.maxMp = statsOf(3).maxMp;
   ctx.mp = ctx.maxMp;
   const oldMax = ctx.maxHp;
   handler422({ str: 'TM1001009' }, ctx, 11);
   assert.ok(p.lv >= 4, 'exp 100+150 必须跨过 lv3 的 maxExp(220)，实际 lv=' + p.lv);
-  const expect = statsOf(p.lv).maxHp;
+  const expect = maxHpOf(p);
   assert.notEqual(expect, oldMax, 'lv4 上限必须与 lv3 不同（否则这条断言失去意义）');
   assert.equal(ctx.maxHp, expect, 'ctx.maxHp 必须跟着等级走（19D 根因：停在 313）');
   assert.equal(ctx.hp, expect, '升级回满血');

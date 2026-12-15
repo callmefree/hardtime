@@ -162,12 +162,17 @@ function gongmingRows(): GongmingRow[] {
 /** 当前页已穿装备实例（只算 equipUse 页，与 combatstat 同口径）。 */
 function wornNow(p: PlayerRecord) {
   const bags = equipUseBagsOf(p);
-  const out: Array<{ tempId: string; itemLv: number }> = [];
+  const out: Array<{ tempId: string; itemLv: number; source?: number }> = [];
   for (const it of p.items ?? []) {
     if (!bags.has(Number(it.bag))) continue;
     const tempId = String(it.tempId ?? '');
     if (!tempId) continue;
-    out.push({ tempId, itemLv: Number((it as { itemLv?: number }).itemLv) || 0 });
+    const src = (it as { source?: number }).source;
+    out.push({
+      tempId,
+      itemLv: Number((it as { itemLv?: number }).itemLv) || 0,
+      source: src === undefined ? undefined : Number(src),
+    });
   }
   return out;
 }
@@ -213,7 +218,10 @@ export function equipSetBonusOf(p: PlayerRecord | null | undefined): SuitBonus {
 export function gongmingBonusOf(p: PlayerRecord | null | undefined): GongmingBonus {
   const out = zeroGongming();
   if (!p) return out;
-  const n = wornNow(p).length;
+  // batch40：官服 S2C_8 已穿件 source 恒 0，而客户端共鸣面板过滤 `t && 1 == t.source`；
+  // 官方样本 HP 零残差也证实这些件不产生 5% 共鸣生命。source===0 明确不计；
+  // 老档/本地夹具无 source 字段时保留 batch27c 的「按已穿计数」兼容（不回归旧行为）。
+  const n = wornNow(p).filter((w) => w.source !== 0).length;
   if (n <= 0) return out;
   for (const row of gongmingRows()) {
     if (n < row.num) continue;
@@ -222,12 +230,15 @@ export function gongmingBonusOf(p: PlayerRecord | null | undefined): GongmingBon
   return out;
 }
 
-/** 套装+共鸣合并的血上限增量（naiLi×5 + hpVal 固定 + hpRate 百分比，与名望/天赋同乘法位）。 */
+/** 套装+共鸣合并的血上限增量（hpVal 固定 + hpRate 百分比，与名望/天赋同乘法位）。
+ *
+ * batch40：naiLiVal 已并入 fourDimOf 的 naiLi_total（HP 公式 2×），这里不再重复 ×5。 */
 export function suitGongmingHpOf(p: PlayerRecord | null | undefined, rawHp: number): number {
   if (!p) return 0;
   const s = equipSetBonusOf(p);
   const g = gongmingBonusOf(p);
-  const flat = Math.round(s.naiLiVal) * 5 + Math.round(s.hpVal);
+  const flat = Math.round(s.hpVal);
   const rate = s.hpRate + g.hpRate;
+  if (!flat && !rate) return 0;
   return Math.round((rawHp + flat) * (1 + rate)) - rawHp;
 }

@@ -265,7 +265,9 @@ export function bsCitaoBonusOf(p: any): BsCitaoBonus {
 export function bsCitaoHpOf(p: any, rawHp: number): number {
  if (!p) return 0;
  const b = bsCitaoBonusOf(p);
- const flat = Math.round(b.hpVal) + Math.round(b.naiLiVal) * 5;
+ // batch40：naiLiVal 已并入 fourDimOf 的 naiLi_total（HP 公式 2×），这里只留 hpVal/hpRate。
+ const flat = Math.round(b.hpVal);
+ if (!flat && !b.hpRate) return 0;
  return Math.round((rawHp + flat) * (1 + b.hpRate)) - rawHp;
 }
 /** 1966 全量主面板。43 槽 + 13 部位（客户端 getBuWeiInfo 过滤 14/15）+ 属性统计。 */

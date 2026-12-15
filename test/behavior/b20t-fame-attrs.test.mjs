@@ -45,9 +45,10 @@ if (!HAS_DATA) {
     assert.equal(f.hpRate, 0, 'lv2 hpRate=0');
   });
 
-  test('b20t :: 名望进血上限（耐力×5）与实战攻击（旧码两条都是 0 增益）', () => {
+  test('b20t :: 名望进血上限（耐力×2，batch40 新口径）与实战攻击（旧码两条都是 0 增益）', () => {
     const p = player();
-    assert.equal(maxHpOf(p), 1106 + 20, 'lv16 基础 1106 + 冒险 lv2 耐力 4×5');
+    // 圣骑士 lv16：基础四维耐力 59 + 名望耐力 4 = 63；HP = 62*16 + C107 + 2*63 = 1225
+    assert.equal(maxHpOf(p), 1225, 'lv16 圣骑士 HP = 62*16 + 107 + 2*(59+名望4)');
     const cs = combatStatsOf(p);
     assert.equal(cs.minAtk, 5 + 8, '基础 5 + 冒险 lv2 攻击强度 8');
     assert.equal(cs.maxAtk, 10 + 8, '基础 10 + 冒险 lv2 攻击强度 8');
@@ -57,7 +58,7 @@ if (!HAS_DATA) {
     const p = player({ dashiguanHero: { '0': { lv: 1, domate: 0 } } });
     const attrs = attrsOf(applyExp(p, 0), { stren: { atk: 7, mag: 9 } });
     const m = new Map(attrs.map((a) => [a.key, a.value]));
-    assert.equal(m.get(5), String(199 + 5), 'net_naiLi = 官服基线 199 + 名望耐力');
+    assert.equal(m.get(5), String(59 + 5), 'net_naiLi = 圣骑士基础 59 + 名望耐力 5');
     assert.equal(m.get(14), '0.04', 'net_shanDuo 表值 4 → 4%');
     assert.equal(m.get(13), '0.01', 'net_mingZhong 英雄 1 → 1%');
     assert.equal(m.get(16), String(7 + 10), 'net_attackStren = 强化 7 + 名望 10');
@@ -86,10 +87,11 @@ if (!HAS_DATA) {
     const push = frames.filter((f) => f.id === 11).pop();
     assert.ok(push, '名望升级后必须补推 S2C_11');
     const m = new Map(push.body.attrs.map((a) => [a.key, a.value]));
-    assert.equal(m.get(18), '1116', 'lv1 名望耐力 2 ⇒ 上限 1106+10');
+    // batch40：lv16 圣骑士 HP = 62*16 + 107 + 2*(59+2) = 1221
+    assert.equal(m.get(18), '1221', '名望 lv1 耐力 2 ⇒ 上限 62*16+107+2*61=1221');
     assert.equal(m.get(1), '9', '基础 5 + 攻击强度 4');
     assert.equal(m.get(3), '14', '基础 10 + 攻击强度 4');
-    assert.equal(m.get(5), '201', 'net_naiLi 199+2');
+    assert.equal(m.get(5), '61', 'net_naiLi = 基础 59 + 名望 2');
     assert.equal(m.get(14), '0.02', '闪躲 2 → 2%');
     assert.equal(m.get(16), '4');
     assert.equal(m.get(17), '4');
@@ -102,7 +104,7 @@ if (!HAS_DATA) {
     assert.ok(b.byName.hpVal >= 100, 'StrenTaoZhuangData lv1 阶奖励 hpVal=100 必须计入');
     assert.ok(b.byName.attackStrenVal >= 50, '阶奖励 attackStrenVal=50 必须计入');
     const p = player({ strengLvs: lv20 });
-    assert.ok(maxHpOf(p) >= 1106 + 100, '阶奖励 hpVal 进血上限');
+    assert.ok(maxHpOf(p) >= 1217 + 100, '阶奖励 hpVal 进血上限（lv16 圣骑士基线 1217）');
     assert.ok(combatStatsOf(p).minAtk >= 5 + 50, '阶奖励攻击强度进实战');
   });
 

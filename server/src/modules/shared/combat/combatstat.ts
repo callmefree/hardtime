@@ -22,7 +22,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { getEquip } from '../equip/equips.ts';
-import { statsOf } from '../../../core/progress.ts';
+import { statsOf, fourDimOf } from '../../../core/progress.ts';
 import { strenAllBonus } from '../equip/strengthen.ts';
 import { fameAttrOf, fameActive, talentBonusOf } from '../../../core/bonus.ts';
 import { guildLongBuffBonus } from '../../guild/guildlong.ts';
@@ -385,21 +385,20 @@ export function fullCombatAttrsOf(
   const totalDefense = (bb?.defenseFlat || bb?.defenseRate)
     ? Math.round((c.defense + (bb?.defenseFlat ?? 0)) * (1 + (bb?.defenseRate ?? 0)))
     : c.defense;
+  const fd = fourDimOf(p);
   return [
     { key: 1, value: String(c.minAtk) },
     { key: 2, value: String(totalDefense) },
     { key: 3, value: String(c.maxAtk) },
     { key: 4, value: totalGeDang ? String(totalGeDang) : '0.0' },
-    // r357 Batch 15A：5/6/7/8 是**力量/耐力/敏捷/智力**四维，官方表里没有「玩家等级 → 四维」的表
-    //   （601 张表逐表扫过，只有 ZhaoHuanWuData 召唤物与 ZhanTuanAttrData 团本增量），
-    //   原实现 19+lv*10 / 15+lv / 10+lv/2 / 20+lv*6 是自拟值，在官服 lv16 上分别差
-    //   199/31/18/123（官服实测 5=199 6=31 7=18 8=123）⇒ 改成按官服两点线性标定：
-    //   lv16→lv17 只有 zhiLi(8) 123→124，其余不动 ⇒ 斜率取 0，截距取官服 lv16 值。
-    //   标 inferred：只有 lv16/17 两个样本，且是法师号。
-    { key: 5, value: String(199 + (fameOn ? fam.naiLi : 0) + Math.round(suitBFull.naiLiVal) + Math.round(citaoPanel.naiLiVal)) },
-    { key: 6, value: String(31 + Math.round(suitBFull.liLiangVal + suitBFull.liLiangMinJieZhiLiVal + suitBFull.liLiangMinJieVal + citaoPanel.liLiangVal) + Math.round(31 * citaoPanel.liLiangMinJieZhiLiRate)) },
-    { key: 7, value: String(18 + Math.round(suitBFull.minJieVal + suitBFull.liLiangMinJieZhiLiVal + suitBFull.liLiangMinJieVal + citaoPanel.minJieVal) + Math.round(18 * citaoPanel.liLiangMinJieZhiLiRate)) },
-    { key: 8, value: String(123 + Math.round(suitBFull.zhiLiVal + suitBFull.liLiangMinJieZhiLiVal + citaoPanel.zhiLiVal) + Math.round(123 * citaoPanel.liLiangMinJieZhiLiRate)) },
+    // batch40：5/6/7/8 是**耐力/力量/敏捷/智力**四维 = 职业基础 + 已穿装备 specificAttr 累加
+    //   + 强化/名望/套装/洗练既有通道（统一由 progress.fourDimOf 计算，不再写死 lv16 法师 199/31/18/123）。
+    //   官服样本：圣骑士 lv7 167/163/88/88；法师 lv16 199/31/18/123、lv17 199/31/18/124。
+    //   其余 8 职业无样本，fourDimBaseOf 返回占位常量（见 core/attrmodel.ts 头注）。
+    { key: 5, value: String(fd.naiLi) },
+    { key: 6, value: String(fd.liLiang) },
+    { key: 7, value: String(fd.minJie) },
+    { key: 8, value: String(fd.zhiLi) },
     { key: 9, value: totalBaoJi ? String(totalBaoJi) : '0.0' },
     { key: 10, value: tb.zhaoJiaRate ? String(tb.zhaoJiaRate) : '0.0' },
     { key: 11, value: totalJingZhun ? String(totalJingZhun) : '0.0' },

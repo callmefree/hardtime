@@ -21,7 +21,8 @@ ck('core/bonus.ts 提供名望钩子', () => {
 ck('progress.applyExp/maxHpOf 计名望生命', () => {
   const s = src('server/src/core/progress.ts');
   assert.match(s, /fameHpOf\(p, rawHp\)/);
-  assert.match(s, /key: 5, value: String\(199 \+ fam\.naiLi\)/);
+  // batch40：net_naiLi 不再写死 199，改下发四维快照 fourDim.naiLi（职业基础+装备 specificAttr+既有通道）
+  assert.match(s, /const naiLi = r\.fourDim \? r\.fourDim\.naiLi : fam\.naiLi/);
   assert.match(s, /key: 14, value: String\(fam\.shanDuo \/ 100\)/);
 });
 ck('combatStatsOf 计名望攻击强度', () => {
@@ -60,7 +61,8 @@ if (existsSync(new URL('server/data/config/MaoXianShengWangData.txt', ROOT))) {
   const embassy = { '0': { lv: 2, domate: 0 } };
   setFameAttrHook((p) => dg.dgFameAttrOf(p, embassy));
   const p = { id: 'pmgate', accountId: '', name: 'g', race: 1, vocation: 6, sex: 1, lv: 16, exp: 0, mapId: 'm1', mapX: 0, mapY: 0, money: 0, gold: 0, createdAt: 0, items: [], tasks: [], acceptable: [], doneTasks: [], verNum: 0 };
-  ck('名望 lv2：耐力 4 ⇒ 血上限 +20', () => assert.equal(maxHpOf(p), 1106 + 20));
+  // batch40：圣骑士 lv16 基础四维 59 + 名望耐力 4 = 63；HP = 62*16 + C(107) + 2*63 = 1225
+  ck('名望 lv2：耐力 4 进四维（HP = 62lv + C107 + 2×63 = 1225）', () => assert.equal(maxHpOf(p), 1225));
   ck('名望 lv2：攻击强度 8 ⇒ 实战 13/18', () => { const c = combatStatsOf(p); assert.equal(c.minAtk, 13); assert.equal(c.maxAtk, 18); });
   ck('坐骑 5000001 列序', () => { const m = loadMounts().get('5000001'); assert.equal(m.isRide, 1); assert.equal(m.term, -1); assert.equal(m.repGet.count, 300); });
   setFameAttrHook(null);

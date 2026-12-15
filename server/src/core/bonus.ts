@@ -22,6 +22,7 @@
  *   与旧行为逐字一致（回放四样本 fame=0 ⇒ 帧不变）。
  */
 import type { PlayerRecord } from './store.ts';
+import { fourDimBaseOf, equippedSpecificOf } from './attrmodel.ts';
 
 export interface FameAttr {
   /** 冒险团名望等级（同服共享） */
@@ -62,20 +63,26 @@ export function fameActive(f: FameAttr | undefined | null): boolean {
   return !!f && !!(f.naiLi || f.shanDuo || f.mingZhong || f.attackStren || f.magicStren || f.hpRate);
 }
 
-/** 名望对血上限的增量：耐力 ×5 + hpRate 百分比（作用在「基础+装备+强化」的原始上限上）。 */
+/** 名望对血上限的增量：仅 hpRate 百分比。
+ *
+ * batch40：名望耐力已并入 fourDimOf 的 naiLi_total（HP 模型中 2×），这里不再重复按 ×5 加固定值
+ * （旧 ×5 是 ItemAttData 文案，已被官方帧否决）。 */
 export function fameHpOf(p: PlayerRecord, rawHp: number): number {
   const f = fameAttrOf(p);
   if (!fameActive(f)) return 0;
-  const flat = Math.round(f.naiLi) * 5;
-  return Math.round((rawHp + flat) * (1 + f.hpRate)) - rawHp;
+  if (!f.hpRate) return 0;
+  return Math.round(rawHp * (1 + f.hpRate)) - rawHp;
 }
 
 /** 名望下发的属性键（key 对齐 client-hot/NetAttConst.ts 与 AttrDlg 读取的 NET_ATT）。 */
 export function fameAttrsOf(p: PlayerRecord): Array<{ key: number; value: string }> {
   const f = fameAttrOf(p);
   if (!fameActive(f)) return [];
+  // batch40：net_naiLi = 职业基础 + 已穿 specificAttr + 名望耐力（四维完整式见 progress.fourDimOf）。
+  // 本函数仅保留为兼容导出；生产路径由 progress.attrsOf/fullCombatAttrsOf 下发完整四维。
+  const base = fourDimBaseOf(p.vocation, p.lv);
   return [
-    { key: 5, value: String(199 + f.naiLi) },          // net_naiLi（199 = 官服 lv16 基线，r357）
+    { key: 5, value: String(Math.round(base.naiLi + equippedSpecificOf(p).naiLi + f.naiLi)) }, // net_naiLi
     { key: 13, value: String(f.mingZhong / 100) },     // net_mingZhong
     { key: 14, value: String(f.shanDuo / 100) },       // net_shanDuo
   ];

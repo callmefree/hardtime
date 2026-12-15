@@ -79,16 +79,20 @@ const noHp = (() => {
 checks.push(['EquipsData 全表无 hpVal 列值 ⇒ equipHpOf 对新兵套装贡献 0（耐力换算系数无官服样本）', noHp, undefined, !HAS_EQUIPS]);
 const pGear = mk();
 CP.applyCreatePlayer(pGear);
-ck('穿上新兵三件后 equipHpOf = 0（诚实边界：表里没有 hpVal，不编造耐力×5）', P.equipHpOf(pGear) === 0);
-ck('lv1 总上限 176 = 官服名牌 176（基础 176 + 装备 0）', P.maxHpOf({ ...pGear, lv: 1 }) === 176);
-ck('lv2 总上限 243 = 官服名牌 243（升级即到，不依赖穿脱装备）', P.maxHpOf({ ...pGear, lv: 2 }) === 243);
-ck('lv3/4/5 = 313/386/460（官服名牌逐级闭合）',
-  P.statsOf(3).maxHp === 313 && P.statsOf(4).maxHp === 386 && P.statsOf(5).maxHp === 460);
-ck('lv6 起回到 62·lv+114 主干（486），lv16/17 仍是 1106/1168（回放四样本口径不变）',
+// 创角随机实例给三件各 2 点 specificAttr 耐力（共 6）⇒ equipHpOf = 2×6 = 12
+ck('穿上新兵三件后 equipHpOf = 12（三件随机 specificAttr 耐力各 2，×2 系数）', P.equipHpOf(pGear) === 12);
+// batch40：HP = 62·lv + C(职业) + 2·naiLi_total（四维基础 59 + 装备 specificAttr 6 = 65）。
+// 圣骑士 lv1：62*1 + 107 + 2*65 = 299；lv2 = 124 + 107 + 130 = 361。
+// 旧的 lv1–lv6 录屏名牌 176/243/313/386/460/649 已按 attrmodel1215 结论作废（LOW_HP_RAMP 删除）。
+ck('lv1 圣骑士总上限 299 = 62*1 + C107 + 2*65', P.maxHpOf({ ...pGear, lv: 1 }) === 299);
+ck('lv2 圣骑士总上限 361 = 62*2 + C107 + 2*65', P.maxHpOf({ ...pGear, lv: 2 }) === 361);
+ck('纯等级基线 lv3/4/5 = 300/362/424（62·lv+114，无 ramp）',
+  P.statsOf(3).maxHp === 300 && P.statsOf(4).maxHp === 362 && P.statsOf(5).maxHp === 424);
+ck('lv6/16/17 纯等级基线 486/1106/1168（回放四样本 statOverride 口径不变）',
   P.statsOf(6).maxHp === 486 && P.statsOf(16).maxHp === 1106 && P.statsOf(17).maxHp === 1168);
-// 坏样本：把 lv2 残差写成 0（即旧口径）必须不满足官服 243。
+// 坏样本：仍带旧 ramp（lv2 238+5=243）必须与当前基线 238 不符。
 const BAD_RAMP = (() => { const s = P.statsOf(2).maxHp; return s - 5 === 238; })();
-ck('坏样本：旧口径 238 ≠ 官服 243（证明这条断言能抓住回归）', BAD_RAMP);
+ck('坏样本：旧 ramp 口径 243 ≠ 当前 238（证明这条断言能抓住回归）', !BAD_RAMP);
 
 // ── 5. 源码锚点：创角路径不再用 NEW_ROLE_STARTER_KIT，authPlayer 的 currEquipUse/piFuId 与存档同源 ──
 const auth = read('server/src/modules/auth/index.ts');

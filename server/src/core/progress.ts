@@ -9,12 +9,12 @@ import type { PlayerRecord } from './store.ts';
 import { configConst } from './configtable.ts';
 import { scaleExp } from './rates.ts';
 import { talentPointsTotal } from '../modules/skill_talent/talent.ts';
-import { getEquip } from '../modules/shared/equip/equips.ts';
+import { fourDimBaseOf, hpBaseOf, equippedSpecificOf, type FourDim } from './attrmodel.ts';
 // 20T：名望属性（冒险团同服共享 + 英雄角色级）与强化阶奖励
 import { fameAttrOf, fameHpOf, fameActive, talentBonusOf, talentBonusActive, talentHpOf, type FameAttr, type TalentBonus } from './bonus.ts';
 import { strenAllBonus } from '../modules/shared/equip/strengthen.ts';
-import { suitGongmingHpOf } from '../modules/shared/equip/suitgongming.ts';
-import { bsCitaoHpOf } from '../modules/shared/equip/baoshi.ts';
+import { equipSetBonusOf, gongmingBonusOf, suitGongmingHpOf } from '../modules/shared/equip/suitgongming.ts';
+import { bsCitaoBonusOf, bsCitaoHpOf } from '../modules/shared/equip/baoshi.ts';
 import { ztTalentTotalOf } from '../modules/guild/zhantuan.ts';
 
 /** 升到下一级需要的经验。 */
@@ -70,24 +70,22 @@ export function spiritMaxExpOf(): number {
  * 要坐实需要一段官服「1 级新号（最好圣骑士）创角到进图」的 S2C_3/S2C_11 全帧。
  * 回放四样本不受影响：它们用 GM setstat 把 18/23/2 钉在官服真值（见 progress.ts 的 statOverride 分支）。
  */
-/** r363 Batch 18D：官服**低段**血量残差（lv1–lv5 名牌实测 − 62·lv+114）。
+/** batch40（attrmodel1215）：官服 HP 模型。
  *
- * 依据 /workspace/.tmp/b15a-ref/official-paladin-001.mp4 逐级名牌：lv1 176 / lv2 243 / lv3 313 / lv4 386 / lv5 460。
- * 这条残差**不能用装备解释**：官服创角送的新兵套装在 lv1→lv2 之间没有换过（同 3 件、itemLv 未变），
- * 装备生命在两级之间不可能从 0 跳到 5；而 62·lv+114 在 lv2 只给 238。
- * 因此把残差并入成长曲线（而不是塞进 equipHp），并在 lv6 起线性收敛到 0 —— lv16/17 仍是 1106/1168，
- * 与官服抓包 1488/1550 减同套装备 382 的口径完全不变（回放四样本走 statOverride，不受影响）。
+ * 官服 5 个观测点零残差：maxHp = 62·lv + 2·naiLi_total + C(职业)。
+ *   · lv7 圣骑士 875 = 62*7 + 2*167 + 107；lv16/17 法师 1488/1550 = 62*lv + 2*199 + 98；
+ *     活着不累 lv4/5 1546/1608 同装升级斜率恰 +62（C 同角色跨级恒定，见报告 §2.2）。
+ *   · 耐力系数 = 2（RuleData 属性描述）；ItemAttData 的 ×5 与官方帧冲突（会算成 1383/2101），已否决。
+ *   · LOW_HP_RAMP 已删除：它是把录屏号当时装备/养成差写进等级曲线，实测同装升级恰好 +62。
+ *   · 其余 8 职业无四维/HP 样本，C 占位沿用旧截距 114（不按角色拍数）。
  *
- * 边界（诚实标注，inferred）：仓库里**没有**官服 lv1/lv2 的 S2C_3/S2C_24 net_maxHp 原始帧（六份抓包里最低是 lv7=875、
- * 另有 lv16=1488 / lv17=1550），所以「耐力→生命」的换算系数无法反解，equipHpOf 仍只认真实 hpVal；
- * 低段曲线取的是名牌读数，不是属性帧。
+ * 纯等级基线 statsOf(lv).maxHp 保留 114 + 62·lv（无 ramp），供通用/召唤物等只依赖等级的场景；
+ * 玩家总上限走 maxHpOf（叠加职业基础四维、装备 specificAttr、强化/名望/套装/宝石等既有通道）。
  */
-const LOW_HP_RAMP: Record<number, number> = { 1: 0, 2: 5, 3: 13, 4: 24, 5: 36 };
-
 export function statsOf(lv: number) {
   const l = Math.max(1, Number(lv) || 1);
   return {
-    maxHp: 114 + l * 62 + (LOW_HP_RAMP[l] ?? 0),
+    maxHp: 114 + l * 62,
     maxMp: Math.max(1000, 50 + (l - 1) * 10),
     attack: 5,
     /** 官服 lv16 maxAtk 90 − 武器实例 maxAtk 80 = 10（min 侧 58−53=5）。
@@ -105,42 +103,52 @@ export function statsOf(lv: number) {
 }
 
 /**
- * r358 Batch 15C（P0）：已穿装备的 **hpVal** 合计（net_maxHp 的「+装备」部分）。
+ * 已穿装备对 HP 的贡献（诊断/兼容入口）：2 × 已穿 specificAttr.naiLiVal 合计。
  *
- * 官方证据（新号录屏逐级名牌，/workspace/.tmp/b15a-ref/official-paladin-00{1,2,3}.mp4）：
- *   lv1 176 = 62·1+114 + 0；lv2 251 = 238 + 13；lv3 327 = 300 + 27；lv4 386 = 362 + 24；
- *   lv5 460 = 424 + 36（装备逐件换新，加成即装备 hpVal）。
- * 本服旧实现只把基础值写进 net_maxHp(18)，装备 hpVal 只进「战力/面板」不进血上限
- * ⇒ 穿戴后血条上限比官服低 13~382。这里补上；回放夹具用 statOverride 钉死总值的路径不受影响。
- *
- * bag 规则与 combatstat.equippedBags 一致：p.equipUse=2/3 只算该页，缺省两页都算。
+ * batch40 评估：旧实现累加的 mainAttr.hpVal 通道在官服 EquipsData/EquipRandomData 与 3 份
+ * S2C_8 已穿样本里全部为 0（全表不存在 hpVal 列），属于无证据死分支，已从 HP 模型移除；
+ * 函数名保留但语义改为新模型里装备耐力的 2×生命折算，便于对账（pal lv7=216、mage lv16=248）。
  */
 export function equipHpOf(p: PlayerRecord): number {
-  const use = Number((p as { equipUse?: number }).equipUse);
-  const bags = use === 2 || use === 3 ? new Set([use]) : new Set([2, 3]);
-  let hp = 0;
-  for (const it of p.items ?? []) {
-    if (!bags.has(Number(it.bag))) continue;
-    const id = String(it.tempId ?? '');
-    const def = getEquip(id) ?? getEquip(id.replace(/[a-z]+$/i, ''));
-    type Pair = { strValue?: string; strValue2?: number | string };
-    const inst = ((it as { random?: { mainAttr?: Pair[] } }).random?.mainAttr?.length
-      ? (it as { random?: { mainAttr?: Pair[] } }).random!.mainAttr
-      : ((it as { mainAttr?: Pair[] }).mainAttr?.length ? (it as { mainAttr?: Pair[] }).mainAttr : null));
-    for (const pair of inst ?? (def?.mainAttr as Pair[] | undefined) ?? []) {
-      if (String(pair.strValue) !== 'hpVal') continue;
-      const v = Number(pair.strValue2);
-      if (Number.isFinite(v)) hp += v;
-    }
-  }
-  return hp;
+  return equippedSpecificOf(p).naiLi * 2;
 }
 
-/** 总血上限 = 成长基础（62·lv+114）+ 装备 hpVal + 强化 hpVal/耐力 + 名望耐力/生命加成 + 套装/共鸣（27C）。 */
-export function maxHpOf(p: PlayerRecord): number {
+/** 四维（键 5/6/7/8）：职业基础 + 已穿装备 specificAttr + 强化/名望/套装/宝石洗练既有通道。 */
+export function fourDimOf(p: PlayerRecord): FourDim {
+  const base = fourDimBaseOf(p.vocation, p.lv);
+  const eq = equippedSpecificOf(p);
   const use = Number((p as { equipUse?: number }).equipUse);
   const sb = strenAllBonus(p.strengLvs, use === 2 || use === 3 ? [use] : [2, 3]);
-  const raw = statsOf(p.lv).maxHp + equipHpOf(p) + sb.hp + sb.naiLi * 5;
+  const fam = fameAttrOf(p);
+  const famOn = fameActive(fam);
+  const suit = equipSetBonusOf(p);
+  const citao = bsCitaoBonusOf(p);
+  const num = (x: unknown): number => (Number.isFinite(Number(x)) ? Number(x) : 0);
+  const raw = citao.raw ?? {};
+  const citaoLi = citao.liLiangVal + num(raw.liLiangMinJieZhiLiVal) + num(raw.liLiangMinJieVal) + num(raw.liLiangZhiLiVal);
+  const citaoMin = citao.minJieVal + num(raw.liLiangMinJieZhiLiVal) + num(raw.liLiangMinJieVal) + num(raw.minJieZhiLiVal);
+  const citaoZhi = citao.zhiLiVal + num(raw.liLiangMinJieZhiLiVal) + num(raw.liLiangZhiLiVal) + num(raw.minJieZhiLiVal);
+  const rate = num(citao.liLiangMinJieZhiLiRate);
+  return {
+    naiLi: Math.round(base.naiLi + eq.naiLi + sb.naiLi + (famOn ? fam.naiLi : 0) + suit.naiLiVal + citao.naiLiVal),
+    liLiang: Math.round(base.liLiang + eq.liLiang + suit.liLiangVal + suit.liLiangMinJieZhiLiVal + suit.liLiangMinJieVal + num(suit.liLiangZhiLiVal) + citaoLi) + Math.round(base.liLiang * rate),
+    minJie: Math.round(base.minJie + eq.minJie + suit.minJieVal + suit.liLiangMinJieZhiLiVal + suit.liLiangMinJieVal + num(suit.minJieZhiLiVal) + citaoMin) + Math.round(base.minJie * rate),
+    zhiLi: Math.round(base.zhiLi + eq.zhiLi + suit.zhiLiVal + suit.liLiangMinJieZhiLiVal + num(suit.liLiangZhiLiVal) + num(suit.minJieZhiLiVal) + citaoZhi) + Math.round(base.zhiLi * rate),
+  };
+}
+
+/** HP 公式核心（不含百分比/固定值既有通道）：62·lv + C(职业) + 2·naiLi_total + 强化 hpVal。 */
+export function maxHpBaseOf(p: PlayerRecord): number {
+  const l = Math.max(1, Number(p.lv) || 1);
+  const fd = fourDimOf(p);
+  const use = Number((p as { equipUse?: number }).equipUse);
+  const sb = strenAllBonus(p.strengLvs, use === 2 || use === 3 ? [use] : [2, 3]);
+  return l * 62 + hpBaseOf(p.vocation) + fd.naiLi * 2 + sb.hp;
+}
+
+/** 总血上限 = 62·lv + 2·naiLi_total + C(职业) + 强化 hpVal + 名望/天赋/套装/洗练百分比与 hpVal 既有通道。 */
+export function maxHpOf(p: PlayerRecord): number {
+  const raw = maxHpBaseOf(p);
   return raw + fameHpOf(p, raw) + talentHpOf(p, raw) + suitGongmingHpOf(p, raw) + bsCitaoHpOf(p, raw);
 }
 
@@ -157,6 +165,8 @@ export interface ExpResult {
   fame?: FameAttr;
   /** 20V：本次重算时的职业天赋加成快照。 */
   talent?: TalentBonus;
+  /** batch40：本次重算时的四维快照（attrsOf 的 net_naiLi(5) 不再写死 199）。 */
+  fourDim?: FourDim;
   /** 21B：是否已达版本满级（ConstantData.versionMaxLv）。 */
   atMaxLv?: boolean;
   /** 21B：满级后的灵力经验（客户端 lv>=60 的经验条数据源 net_spiritExp=20053）。 */
@@ -208,12 +218,11 @@ export function applyExp(p: PlayerRecord, gain: number): ExpResult {
   // 里把上限钉到官服真值，产品公式保持不动（未调用该 GM 时行为完全不变）。
   const ov = (p as { statOverride?: { maxHp?: number; maxMp?: number } }).statOverride;
   // 20T：强化（逐级 + 全身阶）与名望都计入血上限；statOverride（回放 GM setstat）仍然钉死总值。
-  const use = Number((p as { equipUse?: number }).equipUse);
-  const sb = strenAllBonus(p.strengLvs, use === 2 || use === 3 ? [use] : [2, 3]);
-  const rawHp = s.maxHp + equipHpOf(p) + sb.hp + sb.naiLi * 5;
+  // batch40：rawHp = 62·lv + C(职业) + 2·naiLi_total + 强化 hpVal（见 maxHpBaseOf）。
+  const rawHp = maxHpBaseOf(p);
   const maxHp = Number(ov?.maxHp) > 0 ? Number(ov?.maxHp) : rawHp + fameHpOf(p, rawHp) + talentHpOf(p, rawHp) + suitGongmingHpOf(p, rawHp) + bsCitaoHpOf(p, rawHp);
   const maxMp = Number(ov?.maxMp) > 0 ? Number(ov?.maxMp) : s.maxMp;
-  return { leveled, gained, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp, maxMp, fame: fameAttrOf(p), talent: talentBonusOf(p),
+  return { leveled, gained, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp, maxMp, fame: fameAttrOf(p), talent: talentBonusOf(p), fourDim: fourDimOf(p),
     atMaxLv: p.lv >= capLv, spiritExp: Math.max(0, Math.trunc(Number((p as { spiritExp?: number }).spiritExp) || 0)) };
 }
 
@@ -286,7 +295,9 @@ export function attrsOf(r: ExpResult, extra: { hp?: number; mp?: number; money?:
   const tb = r.talent;
   const tbOn = talentBonusActive(tb);
   if (fam && fameActive(fam)) {
-    a.push({ key: 5, value: String(199 + fam.naiLi) } as never);        // net_naiLi
+    // batch40：net_naiLi = 四维总耐力（职业基础 + 已穿 specificAttr + 强化/名望/套装/洗练）
+    const naiLi = r.fourDim ? r.fourDim.naiLi : fam.naiLi;
+    a.push({ key: 5, value: String(naiLi) } as never);                  // net_naiLi
     a.push({ key: 13, value: String(fam.mingZhong / 100) } as never);   // net_mingZhong
     a.push({ key: 14, value: String(fam.shanDuo / 100) } as never);     // net_shanDuo
   }

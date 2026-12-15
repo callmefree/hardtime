@@ -46,7 +46,7 @@ import { upgradeRow } from './modules/blacksmith/upgrade.ts';
 import { allShop, getShop, purseOf, isVirtualItem, allSwShop, getSwShop, allSmShop, getSmShop } from './modules/shared/shop/shop.ts';
 import { getMap, getTransfer, isDungeonMap } from './core/maps.ts';
 import { parseC2S, buildS2C } from './core/frame.ts';
-import { applyExp, applyLevelCaps, attrsOf, expGain, fullParamAttrsOf, maxExpOf, statsOf } from './core/progress.ts';
+import { applyExp, applyLevelCaps, attrsOf, expGain, fourDimOf, fullParamAttrsOf, maxExpOf, statsOf } from './core/progress.ts';
 import { mpRegenStep } from './core/mpregen.ts';
 import { viewPlayerOf, zhanliOf, skillListOf, equipListOf, equipUseBags } from './core/playerview.ts';
 import { pushPlayerStyle } from './core/playerstyle.ts';
@@ -3086,7 +3086,7 @@ function summonOnCast(ctx: Ctx, realId: string): void {
   const st = spawnSummon(String(p.id), spec, Number(p.lv) || 1, ctx.px, ctx.py, now, {
     maxHp: Number(ctx.maxHp || p.maxHp || 0),
     defense: cs.defense,
-    stamina: 199 + (famOn && fam ? fam.naiLi : 0),
+    stamina: fourDimOf(p).naiLi,
     magicStren: (famOn && fam ? fam.magicStren : 0) + tb.magicStren,
   }, tb);
   if (!st) { ctx.log('SUMMON SKIP no template ' + spec.model + ' lv=' + p.lv); return; }
