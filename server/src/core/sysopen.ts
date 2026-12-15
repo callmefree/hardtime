@@ -195,7 +195,9 @@ export const SYSOPEN_GATES: Record<number, string> = {
   571: 'so_bonfire',
   403: 'so_tuoguan', 404: 'so_tuoguan', 409: 'so_tuoguan', 410: 'so_tuoguan',
   1071: 'so_xunlianying', 1072: 'so_xunlianying', 1073: 'so_xunlianying', 1074: 'so_xunlianying', 1075: 'so_xunlianying',
-  51: 'so_blacksmith', 52: 'so_blacksmith', 54: 'so_blacksmith', 58: 'so_blacksmith', 61: 'so_blacksmith', 62: 'so_blacksmith', 63: 'so_blacksmith', 64: 'so_blacksmith', 67: 'so_blacksmith', 68: 'so_blacksmith', 69: 'so_blacksmith',
+  // batch39：51/52/58 是装备面板协议（脱装/穿装/切页，官服 lv4 即正常收 C2S_52 logcat seq837→860），不是铁匠铺功能；
+  // 只保留锻造/强化族 54/61-64/67-69 走 so_blacksmith=10。
+  54: 'so_blacksmith', 61: 'so_blacksmith', 62: 'so_blacksmith', 63: 'so_blacksmith', 64: 'so_blacksmith', 67: 'so_blacksmith', 68: 'so_blacksmith', 69: 'so_blacksmith',
   493: 'so_libao', 500: 'so_libao',
   422: 'so_meirirenwu', 424: 'so_meirirenwu', 425: 'so_meirirenwu',
   451: 'so_qiandao', 452: 'so_qiandao', 453: 'so_qiandao', 455: 'so_qiandao',

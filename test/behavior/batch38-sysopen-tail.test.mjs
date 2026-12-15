@@ -36,7 +36,13 @@ const WORLD = {
   auctionList: () => WORLD.auction,
 };
 const LIVE = new Set();
-const depsPack = makeDeps({ world: WORLD, liveCtxs: LIVE, auctionAll: () => WORLD.auction, broadcastAuction: () => {}, auctionBroadcast: () => {} });
+const depsPack = makeDeps({
+  world: WORLD, liveCtxs: LIVE, auctionAll: () => WORLD.auction, broadcastAuction: () => {}, auctionBroadcast: () => {},
+  // batch39：handler 52 依赖在 registerBlacksmith 时按值注入，须在 register 前提供；pushAttrs 真回 S2C_11。
+  pushAttrs: (c, pid, attrs, code = 0) => c.send(11, { playerId: pid, attrs }, code, 0),
+  bagItemInfoOf: (it, bag, slot) => ({ tempId: it.tempId, uuid: it.uuid, count: it.count, currIndexX: bag, currIndexY: slot, tarIndexX: bag, tarIndexY: slot }),
+  equipLvOf: () => 0,
+});
 const deps = depsPack.deps;
 if (HAS_DATA) {
   registerShop(deps); registerBlacksmith(deps); registerActivity(deps);
@@ -91,7 +97,8 @@ deny(224, 4);
 deny(571, 6);
 for (const id of [403, 404, 409, 410]) deny(id, 6);
 for (const id of [1071, 1073, 1074, 1075]) deny(id, 6);
-for (const id of [51, 52, 54, 58, 61, 62, 63, 64, 67, 68, 69]) deny(id, 9);
+for (const id of [54, 61, 62, 63, 64, 67, 68, 69]) deny(id, 9);
+// batch39：51/52/58 是装备面板协议，不再挂 so_blacksmith；改由下方 lv5 C2S_52 bad-sample 覆盖
 for (const id of [493, 500]) deny(id, 9);
 for (const id of [424, 425]) deny(id, 9);
 // 422 双用途：TH 前缀日常领取才受 so_meirirenwu=10 门禁；非 TH 主线提交放行（router is422MainTask）。
@@ -178,7 +185,11 @@ test('gate mapping spot checks', { skip: !HAS_DATA && 'no server/data' }, () => 
   assert.equal(sysOpenGateFor(59), 'so_fenjie');
   assert.equal(sysOpenGateFor(1942), 'so_qiriqiandao');
   assert.equal(sysOpenGateFor(571), 'so_bonfire');
-  assert.equal(sysOpenGateFor(51), 'so_blacksmith');
+  assert.equal(sysOpenGateFor(51), undefined);
+  assert.equal(sysOpenGateFor(52), undefined);
+  assert.equal(sysOpenGateFor(58), undefined);
+  assert.equal(sysOpenGateFor(54), 'so_blacksmith');
+  assert.equal(sysOpenGateFor(61), 'so_blacksmith');
   assert.equal(sysOpenGateFor(500), 'so_libao');
   assert.equal(sysOpenGateFor(1601), 'so_shikongshalou');
   assert.equal(sysOpenGateFor(1591), 'so_xingtu');
@@ -202,4 +213,22 @@ test('pure checkActWindow: tianzai window boundaries', { skip: !HAS_DATA && 'no 
   assert.equal(checkActWindow('so_tianzairuqin', makePlayer({ lv: 5 }), 1795449600 * 1000), true);
   assert.equal(checkActWindow('so_tianzairuqin', makePlayer({ lv: 5 }), 1000), false);
   assert.equal(checkActWindow('so_tianzairuqin', makePlayer({ lv: 4 }), 1795449600 * 1000), false);
+});
+
+// batch39 bad-sample：lv5 玩家 C2S_52（穿装备）不被 SYSOPEN 门禁拒，能到 handler 并回 S2C_10/S2C_11。
+test("batch39 lv5 C2S_52 reaches handler (no so_blacksmith deny)", { skip: !HAS_DATA && "no server/data" }, () => {
+  reset();
+  const p = makePlayer({ lv: 5, equipUse: 2, items: [{ uuid: "b39-eq", tempId: "F01000026", count: 1, bag: 4, slot: 2 }] });
+  _players.push(p);
+  const made = makeCtx(p); LIVE.add(made.ctx);
+  const h = resolveHandler(52);
+  assert.ok(h, "handler 52 registered");
+  h({ uuid: "b39-eq", currIndexX: 4, currIndexY: 2, tarIndexX: 3, tarIndexY: 9 }, made.ctx, 7);
+  assert.equal(framesNeg(made.frames, 52).length, 0, "C2S_52 lv5 must not be gated: " + JSON.stringify(made.frames));
+  assert.ok(framesOk(made.frames, 10).length >= 1, "must reply S2C_10: " + JSON.stringify(made.frames));
+  assert.ok(framesOk(made.frames, 11).length >= 1, "must reply S2C_11: " + JSON.stringify(made.frames));
+  const it = p.items.find((x) => x.uuid === "b39-eq");
+  assert.equal(it.bag, 2, "equip lands in current equip page 2");
+  assert.equal(it.slot, 9, "tarIndexY=9 respected");
+  assert.ok(saves >= 1, "save called");
 });
