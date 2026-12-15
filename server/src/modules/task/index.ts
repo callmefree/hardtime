@@ -11,7 +11,7 @@ import { scaleGold, scaleGoldMoney } from '../../core/rates.ts';
 import { isEquipId, getEquip } from '../shared/equip/equips.ts';
 import { rollEquipInstance } from '../../core/equiprandom.ts';
 import { strenBonus } from '../shared/equip/strengthen.ts';
-import { wvItemsResp } from '../shared/combat/worldview.ts';
+
 import { taskEnvOf } from '../shared/task/taskenv.ts';
 import type { ServerDeps } from '../../core/deps.ts';
 import { grantKindOf } from '../../core/grant.ts';
@@ -114,8 +114,7 @@ let world = null as unknown as TaskDeps['world'];
 function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
   const p = ctx.player;
   if (!p || !def) return;
-  // 第 189 轮：真正入库的行收进 S2C_32 奖励面板（10010/10011/10002/10003 是伪 tempId，不进面板）。
-  const granted: Array<{ tempId: string; count: number }> = [];
+
   // 第 288 轮（Slice 4）：任务奖励里的经验/货币以前只改存档不推帧、更不走 applyExp
   //   ⇒ 交完「剿灭鼠人」经验条不动、10010 经验堆在 p.exp 里永远不升级（客户端只认 net_lv/net_exp/net_maxExp）。
   //   这里改成和击杀经验同一条通道：先记账，函数结尾统一 applyExp + pushAttrs（顺带补 10001/10002/10003/10004 镜像键）。
@@ -165,7 +164,6 @@ function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
           }],
           delList: [], uptList: [], operate: 1,
         }, 0, 0);
-        granted.push({ tempId, count });
         ctx.log(`GRANT EQUIP ${tempId} ${info?.name ?? '?'} -> bag4#${slot} random=${rolled ? (rolled.random.mainAttr.length + rolled.random.specificAttr.length + rolled.random.appAttr.length) + ' attrs lv' + rolled.itemLv : 'no'}`);
       } else {
         switch (grantKindOf(tempId)) {
@@ -187,7 +185,7 @@ function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
             grantFwItem(ctx, tempId, count);
             break;
           case 'item':
-            if (grantFwItem(ctx, tempId, count)) granted.push({ tempId, count });
+            grantFwItem(ctx, tempId, count);
             break;
           default:
             ctx.log('GRANT DROP ' + (p.name ?? '-') + ' item=' + tempId + ' n=' + count);
@@ -216,9 +214,6 @@ function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
     pushAttrs(ctx, p.id, attrsOf(r, { money: p.money, gold: p.gold, equipLv: equipLvOf(p), stren: strenBonus(p.strengLvs) }));
     ctx.log('TASK REWARD ' + def.id + ' exp+' + rewardExp + ' -> lv=' + r.lv + ' exp=' + r.exp + '/' + r.maxExp + ' money=' + p.money + ' gold=' + p.gold + (r.leveled ? ' LEVELUP' : ''));
   }
-  // 第 189 轮：奖励面板 S2C_32（只含真正入包/入装备包的行）。
-  const panel = wvItemsResp(granted);
-  if (panel.items.length) ctx.send(32, panel, 0, 0);
 }
 /** 接取一条任务并把状态机初值推给客户端。C2S_421 与「主线自动接取」共用同一段逻辑，
  *  避免两条入口的状态机漂移。返回 false 表示这条任务当前不可接（id 无效 / 已做过 / 已在列表）。

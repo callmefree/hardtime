@@ -188,9 +188,8 @@ const f34 = b.got.filter((x) => x.id === 34).pop();
 ck('34 test2 收到 test1 的 PlayerStyle 外观', ok34 && String(f34?.d?.id ?? '') === aId);
 b.clear();
 
-// 6) 32 奖励面板（33 已按官服语义改口径，见文件末尾 r381 说明）。
-//    HOT 下 229 买战令商店会扣战令币；OLD 表没有 229 响应类型，只回空 ack，
-//    所以 32 的稳定来源是 422 交任务后 grantReward 给背包物品（两张表都成立）。
+// 6) batch44 官服对齐：任务 422 交任务不再发 S2C_32（客户端收 S2C_422 后本地按 TaskData 生成完整面板），
+//    改验 S2C_422 + S2C_10 入包 + 不发 S2C_32。
 a.clear();
 await a.send(229, { key: 'ZL_2_IE03000001', value: 1, verNum: 0 });
 const task = pickTask(p1.doneTasks ?? []);
@@ -198,13 +197,13 @@ if (task) {
   await a.send(421, { str: task.id });
   await a.waitCount(423, 1, 2000);
   await a.send(422, { str: task.id });
-  const ok32 = await a.waitCount(32, 1, 3000);
-  const f32 = a.got.filter((x) => x.id === 32).pop();
-  const got32 = f32?.d?.items ?? [];
-  ck('32 交任务后下发奖励面板（任务 ' + task.id + '）', ok32 && got32.length >= 1);
-  ck('32 面板里含本任务奖励物品 ' + task.tempId, got32.some((x) => String(x.tempId ?? '') === task.tempId));
+  const ok422 = await a.waitCount(422, 1, 3000);
+  const bad32 = a.got.filter((x) => x.id === 32);
+  const got10 = a.got.filter((x) => x.id === 10).flatMap((x) => x.d?.addList ?? []);
+  ck('422 交任务后下发 S2C_422 且不再发 S2C_32（任务 ' + task.id + '）', ok422 && bad32.length === 0, 'n32=' + bad32.length);
+  ck('10 交任务后 S2C_10 入包含本任务奖励物品 ' + task.tempId, got10.some((x) => String(x.tempId ?? '') === task.tempId));
 } else {
-  ck('32 找不到可交的对话任务（跳过）', false);
+  ck('422 找不到可交的对话任务（跳过）', false);
 }
 // r381 Batch 19Y：S2C_33 的语义是「获得经验 X」（客户端文案 SCRIPTFANYI000036 = 经验X），
 //   官服两份抓包 it2 恒等于该图怪 MonsterData.exp。它不再随入包下发（19U §A.5 的错口径已修），

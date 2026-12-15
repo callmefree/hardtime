@@ -10,6 +10,7 @@ import type { GjRun } from '../../tuoguan/tuoguanstate.ts';
 import { P } from '../../../core/proto-adapter.ts';
 import { sceneAddTimer } from '../../../core/scene.ts';
 import { blankResp } from '../../../core/proto.ts';
+import { getItem } from '../../../core/items.ts';
 import { skillListOf } from '../../../core/playerview.ts';
 import { pushPlayerStyle } from '../../../core/playerstyle.ts';
 import { STREN_PARTS } from '../../shared/equip/strengthen.ts';
@@ -254,6 +255,18 @@ function pushExtend(ctx: Ctx) {
   }
   ctx.send(4, {
     ...(blankResp(4) ?? {}),
+    cardItemInfo: (() => {
+      const counts = new Map<string, number>();
+      for (const it of p.items ?? []) {
+        if (!it.tempId || (it.count ?? 0) <= 0) continue;
+        const def = getItem(it.tempId);
+        if (!def || def.mainType !== 13) continue;
+        counts.set(it.tempId, (counts.get(it.tempId) ?? 0) + (it.count ?? 0));
+      }
+      return counts.size
+        ? { list: [...counts.entries()].map(([strValue, intValue]) => ({ strValue, intValue })) }
+        : undefined;
+    })(),
     skills: skillListOf(p),
     // r322 Stage 2：职业天赋（tag14 currSkillIndex / tag15 vTalents，两表同形）。
     // 客户端 `TalentManager.initTalentData(res)` 直接用 `res.currSkillIndex` 当当前方案、

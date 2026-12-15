@@ -844,6 +844,7 @@ const handlers: Record<number, Handler> = {
     p.auctions = [...(p.auctions ?? []), listing.id];
     world.save();
     if (delList.length || uptList.length) ctx.send(10, { addList: [], delList, uptList, operate: 1 }, 0, 0);
+    pushCardItemCount(ctx, p, rec.tempId);
     ctx.log(`AUCTION SHELF ${rec.tempId} x${count} price=${price} currency=${listing.currency}`);
     ctx.send(164, auctionMine(ctx), 0, uuid);
     broadcastAuction(ctx);

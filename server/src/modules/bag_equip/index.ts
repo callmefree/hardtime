@@ -429,7 +429,8 @@ const handlers: Record<number, Handler> = {
       settle(price);
       world.save();
       ctx.send(268, { Id: id, type }, 0, uuid);
-      ctx.send(10, { addList: [], delList: [{ uuid: id, currIndexX: 0, currIndexY: it.slot ?? 0 }], uptList: [], operate: 1 }, 0, 0);
+      ctx.send(10, { addList: [], delList: [{ uuid: id, currIndexX: Number(it.bag ?? 0), currIndexY: it.slot ?? 0 }], uptList: [], operate: 1 }, 0, 0);
+      pushCardItemCount(ctx, p, it.tempId);
       ctx.log(`GUILD STORE IN ${it.tempId} n=${g.store.length} price=${price} gongXian=${String(me?.gongXian ?? '-')}`);
     } else if (type === 0) {
       const it = g.store.find((x) => x.uuid === id);
@@ -1653,10 +1654,11 @@ const handlers: Record<number, Handler> = {
     if (removed) {
       ctx.send(10, {
         addList: [], uptList: [], operate: 1,
-        delList: [{ uuid: src.uuid, tempId: src.tempId, count: 1, currIndexX: 0, currIndexY: src.slot ?? 0 }],
+        delList: [{ uuid: src.uuid, tempId: src.tempId, count: 1, currIndexX: Number(src.bag ?? 0), currIndexY: src.slot ?? 0 }],
       }, 0, 0);
     }
-    ctx.send(84, cardInfoOf(id, 2, p.cards[id].lv, p.cards[id].star), 0, 0);
+    if (getItem(def.equipId)?.mainType === 13) pushCardItemCount(ctx, p, def.equipId);
+    else ctx.send(84, cardInfoOf(id, 2, p.cards[id].lv, p.cards[id].star), 0, 0);
   },
   // C2S_82 升级 / C2S_83 升星
   82: (d, ctx) => {
@@ -1665,27 +1667,38 @@ const handlers: Record<number, Handler> = {
     const id = String(d?.str ?? '');
     const st = p.cards?.[id];
     if (!st || st.status !== 2) return ctx.send(20, { errorNum: 10034, param: [] }, 0, 0);
-    // 消耗校验：CangPinLvData 的 (id, lv) 行给出升级材料与货币
+    // 消耗校验：CangPinLvData 的 (id, lv) 行给出升级材料与货币；下一级无行视为已满级
     const cost = lvCostOf(id, st.lv);
-    if (cost) {
-      const lackItem = cost.items.find((c) => (p.items.find((x) => x.tempId === c.tempId)?.count ?? 0) < c.count);
-      const lackCur = cost.currencies.find((c) => (c.id === 10003 ? p.gold : p.money) < c.count);
-      if (lackItem) return ctx.send(20, { errorNum: 10021, param: [] }, 0, 0);
-      if (lackCur) return ctx.send(20, { errorNum: 10023, param: [] }, 0, 0);
-      for (const c of cost.items) {
-        const it = p.items.find((x) => x.tempId === c.tempId)!;
-        it.count -= c.count;
-        if (it.count <= 0) p.items = p.items.filter((x) => x !== it);
+    if (!cost || !lvCostOf(id, st.lv + 1)) {
+      return ctx.send(20, { errorNum: 10022, param: [] }, 0, 0);
+    }
+    const lackItem = cost.items.find((c) => countItem(p, c.tempId) < c.count);
+    const lackCur = cost.currencies.find((c) => (c.id === 10003 ? p.gold : p.money) < c.count);
+    if (lackItem) return ctx.send(20, { errorNum: 10021, param: [] }, 0, 0);
+    if (lackCur) return ctx.send(20, { errorNum: 10023, param: [] }, 0, 0);
+    for (const c of cost.items) {
+      let left = c.count;
+      for (const it of p.items) {
+        if (it.tempId !== c.tempId || left <= 0) continue;
+        const take = Math.min(it.count ?? 0, left);
+        it.count -= take;
+        left -= take;
       }
-      for (const c of cost.currencies) {
-        if (c.id === 10003) p.gold -= c.count;
-        else p.money -= c.count;
-      }
+      pushItemStock(ctx, p, c.tempId);
+      p.items = p.items.filter((x) => (x.count ?? 0) > 0);
+    }
+    for (const c of cost.currencies) {
+      if (c.id === 10003) p.gold -= c.count;
+      else p.money -= c.count;
+      pushAttrs(ctx, p.id, [{ key: c.id, value: String(c.id === 10003 ? p.gold : p.money) }]);
     }
     st.lv += 1;
     world.save();
-    ctx.log(`CARD UPLV ${id} -> lv ${st.lv} cost=${cost ? JSON.stringify(cost.items) + JSON.stringify(cost.currencies) : 'none'}`);
-    ctx.send(84, cardInfoOf(id, st.status, st.lv, st.star), 0, 0);
+    ctx.log(`CARD UPLV ${id} -> lv ${st.lv} cost=${JSON.stringify(cost.items) + JSON.stringify(cost.currencies)}`);
+    if (!cost.items.some((c) => getItem(c.tempId)?.mainType === 13)) {
+      ctx.send(84, cardInfoOf(id, st.status, st.lv, st.star), 0, 0);
+    }
+    for (const c of cost.items) pushCardItemCount(ctx, p, c.tempId);
   },
   83: (d, ctx) => {
     const p = ctx.player;
@@ -1695,9 +1708,9 @@ const handlers: Record<number, Handler> = {
     if (!st || st.status !== 2) return ctx.send(20, { errorNum: 10034, param: [] }, 0, 0);
     const cost = starCostOf(id, st.star, Number(d?.verNum ?? 0));
     if (!cost || (!cost.items.length && !cost.currencies.length)) {
-      return ctx.send(20, { errorNum: 10034, param: [] }, 0, 0);
+      return ctx.send(20, { errorNum: !cost ? 10029 : 10030, param: [] }, 0, 0);
     }
-    const lackItem = cost.items.find((c) => (p.items.find((x) => x.tempId === c.tempId)?.count ?? 0) < c.count);
+    const lackItem = cost.items.find((c) => countItem(p, c.tempId) < c.count);
     if (lackItem) return ctx.send(20, { errorNum: 10021, param: [] }, 0, 0);
     const curOf = (cid: number) => (cid === 10003 || cid === 10004 ? p.gold : cid === 10001 || cid === 10002 ? p.money : Number(p.wallets?.[String(cid)] ?? 0));
     const lackCur = cost.currencies.find((c) => curOf(c.id) < c.count);
@@ -1710,8 +1723,9 @@ const handlers: Record<number, Handler> = {
         it.count -= take;
         left -= take;
       }
-      p.items = p.items.filter((x) => (x.count ?? 0) > 0);
+      // 先于过滤推 S2C_10，使 count<=0 的堆进入 delList；过滤后再推 S2C_90 保证 countItem 归 0。
       pushItemStock(ctx, p, c.tempId);
+      p.items = p.items.filter((x) => (x.count ?? 0) > 0);
     }
     for (const c of cost.currencies) {
       if (c.id === 10003 || c.id === 10004) p.gold -= c.count;
@@ -1725,7 +1739,10 @@ const handlers: Record<number, Handler> = {
     st.star += 1;
     world.save();
     ctx.log(`CARD UPSTAR ${id} -> star ${st.star} cost=${JSON.stringify(cost.items)}${JSON.stringify(cost.currencies)}`);
-    ctx.send(84, cardInfoOf(id, st.status, st.lv, st.star), 0, 0);
+    if (!cost.items.some((c) => getItem(c.tempId)?.mainType === 13)) {
+      ctx.send(84, cardInfoOf(id, st.status, st.lv, st.star), 0, 0);
+    }
+    for (const c of cost.items) pushCardItemCount(ctx, p, c.tempId);
   },
   101: (_d, ctx, uuid) => ctx.send(101, { uuid: 0, status: 0, num: 0, index: 0 }, 0, uuid),
   // C2S_103 Int2Msg{it1,it2}：装备信息显隐开关（热更表独有；it2=-1 是读，it1=1 是写）

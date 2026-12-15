@@ -523,7 +523,8 @@ const handlers: Record<number, Handler> = {
     else p.items = p.items.filter((x) => x.uuid !== id);
     world.save();
     ctx.ack(269, uuid);
-    ctx.send(10, { addList: [], delList: [{ uuid: id, currIndexX: src === 'store' ? 0 : 0, currIndexY: it.slot ?? 0 }], uptList: [], operate: 1 }, 0, 0);
+    ctx.send(10, { addList: [], delList: [{ uuid: id, currIndexX: src === 'store' ? 0 : Number(it.bag ?? 0), currIndexY: it.slot ?? 0 }], uptList: [], operate: 1 }, 0, 0);
+    if (src === 'bag') pushCardItemCount(ctx, p, it.tempId);
     ctx.log(`DESTROY ${it.tempId} from ${src}`);
   },
   // 270 帮派仓库列表 ItemsResp{weidu, items[]}
