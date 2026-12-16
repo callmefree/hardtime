@@ -21,12 +21,13 @@ const mk = (over = {}) => ({
   acceptable: [], doneTasks: [], equipUse: 3, ...over,
 });
 
-test('batch53 未精造装备默认无精造属性（官服 42412 件样本口径）', { skip: !HAS_FORGE_DATA }, () => {
+test('batch53 非挑战装备默认无精造属性（官服 42412 件样本口径）', { skip: !HAS_FORGE_DATA }, () => {
   assert.deepEqual(F.fgDefaultForge('E03030007', 'u1'), []);
-  const p = mk({ items: [{ uuid: 'u1', tempId: 'E03030007', count: 1, bag: 3, slot: 0 }] });
+  // batch55：挑战装备（jingZao=1）改为掉落自带初始精造属性；非挑战装备（F02 新兵装 jingZao 空）仍无。
+  const p = mk({ items: [{ uuid: 'u1', tempId: 'F02000012', count: 1, bag: 3, slot: 0 }] });
   const list = equipListOf(p, 3);
   assert.equal(list.length, 1);
-  assert.equal('forgeAttr' in list[0], false, '未精造装备不应下发伪造的 forgeAttr');
+  assert.equal('forgeAttr' in list[0], false, '非挑战装备不应下发 forgeAttr');
   assert.equal('forgeScore' in list[0], false);
 });
 

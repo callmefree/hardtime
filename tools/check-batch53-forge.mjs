@@ -61,13 +61,14 @@ const ul = c1.send(3, { str: ROLE });
 const login1 = await c1.waitF(3, ul, 8000);
 ck('登录成功', !!login1 && login1.code === 0);
 await sleep(800);
-// 初始装备页：背包/挑战装备页（C2S_8 bag3）里目标件没有 forgeAttr（官服未精造口径）
+// 初始装备页：batch55 起挑战装备（jingZao=1）掉落/存量自带初始精造属性（官服口径）
 const u8a = c1.send(8, { it: 3 });
 const f8a = await c1.waitF(8, u8a, 8000);
 const it0 = (f8a?.d?.items ?? []).find((x) => x.uuid === UUID);
 ck('初始 C2S_8 返回目标装备', !!it0);
-ck('未精造装备无 forgeAttr（默认 0 阶/无属性）', !!it0 && !(it0.forgeAttr && it0.forgeAttr.length));
-ck('未精造装备无 forgeScore', !!it0 && !(it0.forgeScore && it0.forgeScore.length));
+ck('挑战装备初始自带 forgeAttr 3 条（精良品质）', (it0?.forgeAttr ?? []).length === 3, JSON.stringify(it0?.forgeAttr));
+ck('挑战装备初始自带 forgeScore 10 项', (it0?.forgeScore ?? []).length === 10);
+ck('初始 lucky/stone 为 0', !Number(it0?.lucky ?? 0) && !Number(it0?.stone ?? 0));
 
 const basePanelFrame = c1.last(11) ?? c1.got.find((f) => f.id === 3 && f.d?.attrs);
 const basePanel = attrsMap(basePanelFrame);
@@ -80,7 +81,7 @@ for (let i = 0; i < 30; i++) {
   const r61 = await c1.waitF(61, u61, 6000);
   if (r61?.code !== 0) { ck('61 预览 code=0', false, JSON.stringify(r61)); break; }
   const attrs = r61.d?.forgeAttr ?? [];
-  if (attrs.some((a) => forgePanelAttr.has(String(a.attrName)))) { rolled = r61; rollFrame = r61; break; }
+  if (attrs.some((a) => forgePanelAttr.has(String(a.attrName))) && JSON.stringify(attrs) !== JSON.stringify(it0?.forgeAttr ?? [])) { rolled = r61; rollFrame = r61; break; }
 }
 ck('61 type=0 掷出可进面板的精造属性', !!rolled, rolled ? '' : '30 次未出现面板词条');
 ck('61 预览返回 3 条（精良品质最多 3 条）', (rolled?.d?.forgeAttr ?? []).length === 3, JSON.stringify(rolled?.d?.forgeAttr));
@@ -110,7 +111,7 @@ const u61r = c1.send(61, { type: 1, equipUUID: UUID, lockIndex: [] });
 const r61r = await c1.waitF(61, u61r, 4000);
 ck('61 无待保存属性时保存被拒绝（code=-1）', r61r?.code === -1, JSON.stringify(r61r));
 // 落盘
-const waitDisk = await c1.wait(() => { const it = diskItem(); return it && (it.forgeAttr ?? []).length === 3; }, 5000);
+const waitDisk = await c1.wait(() => { const it = diskItem(); return it && JSON.stringify(it.forgeAttr ?? []) === JSON.stringify(savedAttrs); }, 5000);
 const disk = diskItem();
 ck('world.json 落盘 forgeAttr', !!waitDisk && JSON.stringify(disk?.forgeAttr ?? []) === JSON.stringify(savedAttrs));
 const savedPanel = Object.fromEntries(panelKeys.filter((k) => afterPanelMerged[k] !== undefined).map((k) => [k, afterPanelMerged[k]]));

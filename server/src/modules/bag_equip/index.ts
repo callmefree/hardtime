@@ -48,6 +48,7 @@ import {
 import { cardInfoOf, getCard, getCardByEquipId, lvCostOf, starCostOf } from './cards.ts';
 import { ATT } from '../../core/attrs.ts';
 import { getEquip, isEquipId } from '../shared/equip/equips.ts';
+import { fgEnsureInitialForge } from '../shared/equip/forgeinitial.ts';
 import {
   fwActivate,
   fwBreak,
@@ -442,7 +443,9 @@ const handlers: Record<number, Handler> = {
       }
       g.store = g.store.filter((x) => x.uuid !== id);
       const slot = firstFreeSlot(p.items, 0);
-      p.items.push({ ...it, bag: 0, slot });
+      const got = { ...it, bag: 0, slot };
+      fgEnsureInitialForge(got as never);
+      p.items.push(got);
       settle(-price);
       world.save();
       ctx.send(268, { Id: id, type }, 0, uuid);
@@ -1507,6 +1510,7 @@ const handlers: Record<number, Handler> = {
         // r316 Stage 2：把击杀时掷出的装备实例属性落进存档（random/ itemLv/ zhanli），
         // bagItemInfoOf 优先读实例属性；没有实例（GM addDrop 回放夹具）时仍回落配置表。
         const rec: ItemRecord = { uuid: id, tempId: drop.tId, count: drop.count, bag: 4, slot, itemLv: drop.itemLv, random: drop.random };
+        fgEnsureInitialForge(rec);
         p.items.push(rec);
         addList.push(bagItemInfoOf(rec, 4, slot, p.createdAt, { withTar: true }));
         continue;

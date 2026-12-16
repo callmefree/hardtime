@@ -10,6 +10,7 @@ import type { ServerDeps } from '../../core/deps.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { b4CorssServerIdsRes } from '../shared/misc/b4misc.ts';
 import { firstFreeSlot } from '../../core/bagslot.ts';
+import { fgEnsureInitialForge } from '../shared/equip/forgeinitial.ts';
 // r377 Batch 19K：公会仓一键取回的藏品道具入包后要补推 S2C_84 状态。
 import { pushCardItemCount } from '../bag_equip/index.ts';
 import { bfSceneActorOf } from '../shared/activity/bfscene.ts';
@@ -673,8 +674,10 @@ const handlers: Record<number, Handler> = {
     const addList: Array<Record<string, unknown>> = [];
     for (const it of r.pick) {
       const slot = firstFreeSlot(p.items, 0);
-      p.items.push({ ...it, bag: 0, slot } as never);
-      addList.push({ tempId: it.tempId, uuid: it.uuid, count: it.count ?? 1, currIndexX: 0, currIndexY: slot, isBind: 1 });
+      const got = { ...it, bag: 0, slot } as never as { forgeAttr?: unknown[]; forgeScore?: number[] };
+      fgEnsureInitialForge(got as never);
+      p.items.push(got as never);
+      addList.push({ tempId: it.tempId, uuid: it.uuid, count: it.count ?? 1, currIndexX: 0, currIndexY: slot, isBind: 1, ...(got.forgeAttr?.length ? { forgeAttr: got.forgeAttr } : {}), ...(got.forgeScore?.length ? { forgeScore: got.forgeScore } : {}) });
     }
     g.store = r.keep;
     world.save();

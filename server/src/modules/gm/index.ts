@@ -16,6 +16,7 @@ import { afReset, afStateOf } from '../activity/aprilfools.ts';
 import { applyExp, attrsOf } from '../../core/progress.ts';
 import { attrStatPayload } from './attrstat.ts';
 import { bsDuoForceUnlock, bsGrant } from '../shared/equip/baoshi.ts';
+import { fgEnsureInitialForge } from '../shared/equip/forgeinitial.ts';
 import { cfReset } from '../shared/recharge/careerfund.ts';
 import { combatAttrsOf } from '../shared/combat/combatstat.ts';
 import { pushCompanionAttrs } from '../combat_scene/index.ts';
@@ -386,6 +387,7 @@ const handlers: Record<number, Handler> = {
           if (maxAtkW > 0) mainAttrW.push({ strValue: 'maxAttackVal', strValue2: String(maxAtkW) });
           if (defW > 0) mainAttrW.push({ strValue: 'defenseVal', strValue2: String(defW) });
           const rec: ItemRecord = { uuid, tempId: eqId, count: 1, bag: bagW, slot, itemLv: itemLvW || undefined, mainAttr: mainAttrW.length ? mainAttrW : undefined };
+          fgEnsureInitialForge(rec);
           p.items.push(rec);
           ctx.send(10, {
             addList: [bagItemInfoOf(rec, bagW, slot, p.createdAt, { withTar: true })],

@@ -64,9 +64,13 @@ ck('spawn S2C_17 has monsters', mons.length > 0);
 let killed = false;
 const dropTIds = [];
 if (mons.length) {
-  const target = mons[0];
+  // batch55 探针修正（batch54a 建议）：f1001 首位是 4100 血 Boss（Bs2001001），12 发 T1 打不死；
+  // 优先选非 Boss 且血量最低的小怪作为击杀目标，循环上限放宽到 16 发。
+  const nonBoss = mons.filter((m) => !/^Bs/.test(String(m.tId ?? '')));
+  const pool = nonBoss.length ? nonBoss : mons;
+  const target = [...pool].sort((a, b) => Number(a.maxHp ?? 0) - Number(b.maxHp ?? 0))[0];
   clear();
-  for (let i = 0; i < 12 && !killed; i++) {
+  for (let i = 0; i < 16 && !killed; i++) {
     await send(111, { skillId: '10004001', targetId: target.id, targetList: [target.id], dir: 0, selfX: target.x, selfY: -target.y });
     for (const [, pl] of inbox.filter(([x]) => x === 111)) {
       const actors = dec(111, pl).actors ?? [];

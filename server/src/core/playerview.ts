@@ -10,6 +10,7 @@
 import { attrsOf, fourDimOf, maxExpOf, maxHpOf, statsOf } from './progress.ts';
 import { fameAttrOf } from './bonus.ts';
 import { getEquip } from '../modules/shared/equip/equips.ts';
+import { fgEnsureInitialForge } from '../modules/shared/equip/forgeinitial.ts';
 import { P } from './proto-adapter.ts';
 import { csState } from '../modules/blacksmith/chenshan.ts';
 import type { PlayerRecord } from './store.ts';
@@ -145,6 +146,8 @@ interface ItemLike {
  */
 function itemInfoOf(it: ItemLike) {
   const cfg = it.tempId ? getEquip(it.tempId) : null;
+  // batch55：挑战装备（jingZao=1）下发时补齐首次精造属性，已有 forgeAttr 不覆盖。
+  fgEnsureInitialForge(it);
   // batch53：未精造装备不下发 forgeAttr/forgeScore（官服 42412 件装备样本 0 条）；
   // 不再按 uuid 伪造 4 条属性，否则工具提示会显示假精造属性与假评分。
   const forgeAttr = it.forgeAttr && it.forgeAttr.length ? it.forgeAttr : undefined;

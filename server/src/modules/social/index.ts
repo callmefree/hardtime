@@ -26,6 +26,7 @@ import { rkCurrentId, rkGiftClaim, rkGiftPayload, rkHdClosePayload, rkHdState, r
 import { ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildJoinResult, ssGuildPostSignal, ssMemberRankChange, ssTvBroadcast } from '../shared/social/socialstate.ts';
 import { tanBody, tanDrawApply, tanDrawPlan, tanLJClaim } from '../shared/activity/tantan.ts';
 import { viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
+import { fgEnsureInitialForge } from '../shared/equip/forgeinitial.ts';
 import { zsClaim, zsPayload, zsPreviewPayload } from './zhushou.ts';
 
 /** S8 窄接口：本模块只依赖 ServerDeps 的下列 9 个字段（register 参数类型；纯类型，零运行时）。 */
@@ -111,8 +112,10 @@ function mailClaimItems(ctx: Ctx, m: MailRecord): any[] | null {
     } else {
       const slot = firstFreeSlot(p.items, bag);
       const it = { uuid: `it-${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`, tempId: r.tempId, count: r.count, bag, slot };
+      fgEnsureInitialForge(it as never);
       p.items.push(it);
-      out.push({ tempId: r.tempId, uuid: it.uuid, count: r.count, currIndexX: bag, currIndexY: slot, isBind: isEquip ? 1 : 0, itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [] });
+      const itForge = it as { forgeAttr?: unknown[]; forgeScore?: number[] };
+      out.push({ tempId: r.tempId, uuid: it.uuid, count: r.count, currIndexX: bag, currIndexY: slot, isBind: isEquip ? 1 : 0, itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [], ...(itForge.forgeAttr?.length ? { forgeAttr: itForge.forgeAttr } : {}), ...(itForge.forgeScore?.length ? { forgeScore: itForge.forgeScore } : {}) });
     }
   }
   m.claimed = true;

@@ -45,8 +45,10 @@ function realBagItemInfoOf(equips) {
   }
   assert.equal(depth, 0, 'anchor broken: bagItemInfoOf 花括号不配平');
   const body = src.slice(start, end + 1).replace(/:\s*Record<string,\s*unknown>/g, '');
-  const maker = new Function('isEquipId', 'getEquip', 'return function bagItemInfoOf(it, bag, slot, createdAt, opts)' + body + ';');
-  return maker(equips.isEquipId, equips.getEquip);
+  // batch55：bagItemInfoOf 新增 fgEnsureInitialForge 依赖（挑战装备初始精造补齐）；
+  // 本夹具全部为 F 新兵装（jingZao 空），注入恒 false 桩保持逐字节重建口径。
+  const maker = new Function('isEquipId', 'getEquip', 'fgEnsureInitialForge', 'return function bagItemInfoOf(it, bag, slot, createdAt, opts)' + body + ';');
+  return maker(equips.isEquipId, equips.getEquip, () => false);
 }
 
 const protoRoot = protobuf.loadSync(path.join(ROOT, 'proto/hot/gamepb.proto'));

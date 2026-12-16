@@ -20,6 +20,7 @@ import { afEggsRecordP } from '../shared/activity/aprilremain.ts';
 import { auctionInfo, type Listing } from './auction.ts';
 import { zunXiangIds } from './zunxiang.ts';
 import { type PlayerRecord } from '../../core/store.ts';
+import { fgEnsureInitialForge } from '../shared/equip/forgeinitial.ts';
 import { rcPushRechargeOk, rcPushRechargeOkFree, rcWalletCommit } from '../shared/recharge/wallet.ts';
 import {
   b4DiJingBuy,
@@ -1022,8 +1023,10 @@ const handlers: Record<number, Handler> = {
       } else {
         const slot = firstFreeSlot(p.items, 0);
         const it = { uuid: `it-${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`, tempId: r.tempId, count: r.count, bag: 0, slot };
+        fgEnsureInitialForge(it as never);
         p.items.push(it);
-        addList.push({ tempId: r.tempId, uuid: it.uuid, count: r.count, currIndexX: 0, currIndexY: slot, isBind: 0, itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [] });
+        const itForge = it as { forgeAttr?: unknown[]; forgeScore?: number[] };
+        addList.push({ tempId: r.tempId, uuid: it.uuid, count: r.count, currIndexX: 0, currIndexY: slot, isBind: 0, itemLv: 1, zhanli: 0, isRandomAttr: 1, mainAttr: [], ...(itForge.forgeAttr?.length ? { forgeAttr: itForge.forgeAttr } : {}), ...(itForge.forgeScore?.length ? { forgeScore: itForge.forgeScore } : {}) });
       }
     }
     world.save();

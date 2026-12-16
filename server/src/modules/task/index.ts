@@ -9,6 +9,7 @@ import { firstFreeSlot } from '../../core/bagslot.ts';
 import { applyExp, applyLevelCaps, attrsOf } from '../../core/progress.ts';
 import { scaleGold, scaleGoldMoney } from '../../core/rates.ts';
 import { isEquipId, getEquip } from '../shared/equip/equips.ts';
+import { fgEnsureInitialForge } from '../shared/equip/forgeinitial.ts';
 import { rollEquipInstance } from '../../core/equiprandom.ts';
 import { strenBonus } from '../shared/equip/strengthen.ts';
 
@@ -149,6 +150,7 @@ function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
           uuid, tempId, count, bag, slot,
           ...(rolled ? { itemLv: rolled.itemLv, random: rolled.random } : {}),
         };
+        fgEnsureInitialForge(rec);
         p.items.push(rec);
         ctx.send(10, {
           addList: [{
@@ -161,6 +163,8 @@ function grantReward(ctx: Ctx, def: ReturnType<typeof getTask>) {
             mainAttr: rolled?.random.mainAttr ?? info?.mainAttr ?? [],
             specificAttr: rolled?.random.specificAttr ?? info?.specificAttr ?? [],
             appAttr: rolled?.random.appAttr ?? info?.appAttr ?? [],
+            ...(rec.forgeAttr?.length ? { forgeAttr: rec.forgeAttr } : {}),
+            ...(rec.forgeScore?.length ? { forgeScore: rec.forgeScore } : {}),
           }],
           delList: [], uptList: [], operate: 1,
         }, 0, 0);

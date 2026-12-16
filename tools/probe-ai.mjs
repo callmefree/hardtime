@@ -47,13 +47,20 @@ await send(13, { id: p0.id, mapId: p0.mapId, points: [{ x: target.x + 2, y: targ
 await new Promise((r) => setTimeout(r, 9000));
 const steps = inbox.filter(([id]) => id === 13).length;
 const hits = inbox.filter(([id]) => id === 111);
-const hurts = hits.map(([, b]) => (dec(111, b).actors ?? [{}])[0].hurt ?? 0);
-console.log('近身 9s 内移动帧 =', steps, ' 攻击帧 =', hits.length, ' 伤害 =', hurts.join(','));
+// batch55 探针修正（batch54a 建议）：Boss 技能 S2C_111 有起手预警帧（startSing=1, hurt=0，
+// 官服 f1001 样本同样如此），不能要求每帧 hurt>0；只断言存在非起手帧的真实伤害 hurt>0。
+const hitFrames = hits.map(([, b]) => dec(111, b));
+const windups = hitFrames.filter((f) => Number(f.startSing ?? 0) === 1);
+const realHurts = hitFrames
+  .filter((f) => Number(f.startSing ?? 0) !== 1)
+  .flatMap((f) => (f.actors ?? []).map((a) => Number(a.hurt ?? 0)))
+  .filter((h) => h > 0);
+console.log('近身 9s 内移动帧 =', steps, ' 攻击帧 =', hits.length, ' 起手预警帧 =', windups.length, ' 真实伤害 =', realHurts.join(','));
 const hpAfter = JSON.parse(readFileSync('server/data/world.json', 'utf8')).players[0].hp;
 console.log('存档 hp =', hpAfter, '(受到攻击后应下降)');
 if (farSteps !== 0) ok = false;
 if (!hits.length) ok = false;
-if (!hurts.every((h) => h > 0)) ok = false;
+if (!realHurts.length) ok = false;
 console.log(ok ? 'PASS ai' : 'FAIL ai');
 ws.close();
 process.exit(ok ? 0 : 1);

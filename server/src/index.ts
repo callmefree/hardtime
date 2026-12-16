@@ -52,6 +52,7 @@ import { viewPlayerOf, zhanliOf, skillListOf, equipListOf, equipUseBags } from '
 import { pushPlayerStyle } from './core/playerstyle.ts';
 import { World, type ItemRecord, type PlayerRecord, type TaskState, type MailRecord } from './core/store.ts';
 import { getEquip, isEquipId } from './modules/shared/equip/equips.ts';
+import { fgEnsureInitialForge } from './modules/shared/equip/forgeinitial.ts';
 import { decAggregate, decCommit, decGuardReason } from './modules/blacksmith/decompose.ts';
 import {
   talentAdd, talentDefaultIndex, talentListOf, talentOpenAscriptions, talentReset,
@@ -1234,6 +1235,8 @@ function bagItemInfoOf(
     isLock: Number(it.lock ?? 0),
   };
   if (!equipInfo) return base;
+  // batch55：挑战装备（jingZao=1）首次下发/存量补齐自带精造属性（官服口径=掉落自带；已有属性不覆盖）。
+  fgEnsureInitialForge(it);
   const mainAttr = it.random?.mainAttr?.length ? it.random.mainAttr : (it.mainAttr?.length ? it.mainAttr : (equipInfo.mainAttr ?? []));
   const specificAttr = it.random?.specificAttr?.length ? it.random.specificAttr : (equipInfo.specificAttr ?? []);
   const appAttr = it.random?.appAttr?.length ? it.random.appAttr : (it.appAttr?.length ? it.appAttr : (equipInfo.appAttr ?? []));
@@ -1387,6 +1390,7 @@ function addItemToBag0(ctx: Ctx, tempId: string, count: number): boolean {
     const uuid = `eq-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
     const slot = firstFreeSlot(p.items, bag);
     const rec: ItemRecord = { uuid, tempId, count, bag, slot };
+    fgEnsureInitialForge(rec);
     p.items.push(rec);
     const info = getEquip(tempId);
     ctx.send(10, {

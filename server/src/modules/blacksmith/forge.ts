@@ -296,10 +296,10 @@ export function fgScoreOf(attrs: ForgeAttr[], tempId: string, itemLv?: number): 
   return out;
 }
 
-function pickQuality(stage: number): number {
+function pickQuality(stage: number, rnd: () => number = Math.random): number {
   const weights = QUALITY_WEIGHTS_BY_STAGE[Math.max(1, Math.min(3, Number(stage) || 1)) - 1];
   const total = weights.reduce((a, b) => a + b, 0);
-  let roll = Math.floor(Math.random() * total);
+  let roll = Math.floor(rnd() * total);
   for (let i = 0; i < weights.length; i++) {
     roll -= weights[i];
     if (roll < 0) return i + 1;
@@ -366,6 +366,47 @@ export function fgRoll(
   const score = fgScoreOf(attrs, cfg ? cfg.tempId : '', plan.lv);
   const lucky = hitLucky ? 0 : Math.min(plan.stage.luckyMax, luckyBefore + 1);
   return { attrs, score, lucky, hitLucky };
+}
+
+/**
+ * batch55：挑战装备首次掉落/获取自带精造属性（官服口径，证据见 docs/STATUS.md batch55）：
+ *   RuleData jingzao「精良品质（蓝色）以上的挑战装备会有几率出现精造属性，拥有精造属性的装备可进行精造」；
+ *   官服 6 份抓包 S2C_202/10 掉落帧 8/8 件挑战装备自带 forgeAttr（蓝 3 条/紫 4 条）+ forgeScore + lucky=0/stone=0；
+ *   621/631/1471 等 2888 件去重挑战装备 100% 带非空 forgeAttr（0 件空）。
+ * 与 fgRoll 的区别：不消耗幸运（lucky 不 +1）、无锁定、按 uuid 确定性掷点（存量登录补数据稳定，不随重登变化）。
+ */
+export function fgInitialForge(
+  cfg: EquipDef | null,
+  it: { itemLv?: number },
+  seed: string,
+): { attrs: ForgeAttr[]; score: number[] } | null {
+  if (!cfg || cfg.jingZao !== 1 || (cfg.quality ?? 0) < 2) return null;
+  const plan = fgPlan(cfg, it, 0, 0);
+  // 候选池走 fgCandidatesOf 缓存（按 tempId|面板等级）：登录批量补齐时避免 800+ 件重复扫 JingzaoData。
+  const cands = fgCandidatesOf(cfg.tempId, plan.lv);
+  let h = fgHash32(`${seed}|${cfg.tempId}|${plan.lv}`) || 0x9e3779b9;
+  const rnd = (): number => {
+    h = (h + 0x6d2b79f5) | 0;
+    let t = Math.imul(h ^ (h >>> 15), 1 | h);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const used = new Set<string>();
+  const attrs: ForgeAttr[] = [];
+  for (let i = 0; i < plan.slots; i++) {
+    const quality = pickQuality(plan.stage.stage, rnd);
+    let cand = cands.find((c) => !used.has(c.attrKey));
+    if (cand && cands.length > 1) {
+      const avail = cands.filter((c) => !used.has(c.attrKey));
+      if (avail.length) cand = avail[Math.floor(rnd() * avail.length)] ?? cand;
+    }
+    if (!cand && cands.length) cand = cands[Math.floor(rnd() * cands.length)];
+    const attrName = cand ? cand.attrKey : 'attackStrenVal';
+    const base = cand ? cand.base : 30;
+    used.add(attrName);
+    attrs.push({ attrName, attrParam: fgValueOf(base, quality, plan.ratio, attrName), quality });
+  }
+  return { attrs, score: fgScoreOf(attrs, cfg.tempId, plan.lv) };
 }
 
 /** 未精造装备默认没有精造属性（官服 S2C_8/S2C_1/S2C_10 42412 件装备样本 0 条 forgeAttr）。

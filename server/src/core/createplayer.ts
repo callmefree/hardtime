@@ -13,6 +13,7 @@
  */
 import { configRows, cfgInt, cfgStr } from './configtable.ts';
 import { rollEquipInstance } from './equiprandom.ts';
+import { fgEnsureInitialForge } from '../modules/shared/equip/forgeinitial.ts';
 import type { PlayerRecord } from './store.ts';
 
 /** CreatePlayerData 的职业列后缀（列序 = vocation 1..10，与 EquipsData.needVocation/PiFuData.job 一致）。 */
@@ -110,10 +111,12 @@ export function applyCreatePlayer(p: PlayerRecord): { equips: number; skinId: st
     //   等级口径：创角装备 itemLv=1（官服同模板 itemLv=1 的锚点就是 11/21）。
     //   注意：这里**不**上调 combatstat 的兜底数字，也不改 equiprandom 的曲线 —— 只把「掷」这一步补上。
     const rolled = rollEquipInstance(e.tempId, 1, uuid);
-    p.items.push({
+    const rec = {
       uuid, tempId: e.tempId, count: 1, bag: WORN_BAG, slot: e.slot,
       ...(rolled ? { itemLv: rolled.itemLv, random: rolled.random } : {}),
-    });
+    };
+    fgEnsureInitialForge(rec);
+    p.items.push(rec);
   });
   (p as PlayerRecord & { equipUse?: number }).equipUse = WORN_BAG;
   return { equips: plan.equips.length, skinId: plan.skinId };

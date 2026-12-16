@@ -26,6 +26,7 @@ import { gjSettleExpired } from '../tuoguan/tuoguanstate.ts';
 import { cleanupSocial, friendIds } from '../social/logic.ts';
 import { today } from '../activity/signin.ts';
 import { strenBonus } from '../shared/equip/strengthen.ts';
+import { fgEnsurePlayerInitialForge } from '../shared/equip/forgeinitial.ts';
 import { swAttrs, swPointsOf } from '../gm/shengwang.ts';
 import { combatAttrsOf } from '../shared/combat/combatstat.ts';
 import { talentPointsTotal } from '../skill_talent/talent.ts';
@@ -146,6 +147,13 @@ function enterRole(ctx: Ctx, id: string, uuid: number, opts?: { viaReconnect?: b
     if (socialClean.changed) {
       world.save();
       ctx.log('SOCIAL CLEAN removed=' + socialClean.removed.join(','));
+    }
+    // batch55：存量挑战装备补齐首次精造属性（官服口径=挑战装备掉落自带；已有 forgeAttr 不覆盖），
+    // 必须在 S2C_3 面板 attrs 计算前完成，面板/背包/铁匠铺选装同源。
+    const forgeInitN = fgEnsurePlayerInitialForge(p);
+    if (forgeInitN > 0) {
+      world.save();
+      ctx.log(`FORGE INIT backfill ${forgeInitN} item(s) role=${p.id}`);
     }
     // 第 103 轮：连接坐标从存档坐标起算，保证 1426（我的位置）与 1427（目标坐标）同源；
     // 客户端正常流程登录后立刻发 209 进图，此后以 201 下发的坐标为准。同连接重连（doResumeGame）保留实时坐标。
