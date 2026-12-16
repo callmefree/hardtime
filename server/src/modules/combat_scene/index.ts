@@ -1637,6 +1637,32 @@ function fubenRewards(mapId: string): { exp: number; money: number; rewards: { t
   return { exp: 50, money: 200, rewards: [{ tId: 'I0050001', count: 3 }] };
 }
 
+/**
+ * batch51：副本通关判定 —— 有配置 Boss 的图以「全部配置 Boss 已死」为准，不再要求小怪全灭。
+ *
+ * 现场（v01 2026-12-16 03:54–04:01 UTC，f1012 监狱）：
+ *   · batch20Z 起每张副本额外刷 56 只小怪（`COPY MOBS f1012 n=56`），用户按副本目标杀完 4 只 Boss、
+ *     开完 4 箱后 `COPY MAP MONSTER BOSSDEAD f1012 n=4 dead=4`，但 maybeFubenClear 的「全场景怪全死」
+ *     判定仍被存活小怪拦着 ⇒ 日志无 `FUBEN CLEAR`、无 S2C_202、`fubenClears.f1012` 不 +1，
+ *     任务 TM1003034「监狱：首领」(F_CopyMapSucc f1012,1) 一直 0/1；退出走 C2S_214 只推 349/340
+ *     不计通关（同日志 04:00:57 `FUBEN LEAVE`）。
+ *   客户端口径：`client-hot/FubenView.ts` 的 updateBossDieInfo 用 `bossInfo.every(t => t.death==1)`
+ *   切「通关后退出提示」，通关语义是 Boss 全死而非小怪全死（S2C_321 的 bossInfo 也只含 FubenConfig.boss）。
+ *   无 Boss 配置的图保留旧的「全场景怪全死」兜底；有配置 Boss 的图必须每个 Boss 都真实死亡，
+ *   Boss 未刷出时条件不成立（不假通关）。
+ */
+function fubenClearConditionMet(mapId: string, mons: Map<string, { tId?: string; dead?: boolean }>): boolean {
+  const bosses = bossListOf(mapId);
+  if (bosses.length > 0) {
+    return bosses.every((bid) => {
+      for (const m of mons.values()) if (String(m.tId ?? '') === bid && m.dead) return true;
+      return false;
+    });
+  }
+  for (const m of mons.values()) if (!m.dead) return false;
+  return true;
+}
+
 function maybeFubenClear(ctx: Ctx): void {
   const p = ctx.player;
   if (!p) return;
@@ -1646,7 +1672,7 @@ function maybeFubenClear(ctx: Ctx): void {
   if (!isCopyMap(mapId) && !isActFuBen(mapId) && !teamMap) return;
   const sc = ctx.scene;
   const mons = sc ? sc.monsters : ctx.monsters;
-  for (const m of mons.values()) if (!m.dead) return;
+  if (!fubenClearConditionMet(mapId, mons as unknown as Map<string, { tId?: string; dead?: boolean }>)) return;
 
   // r321 Stage 2：同场景全员独立结算（sc.clearedBy 严格幂等防重复领取，掉线队友不卡死其余人）。
   const peers = sc ? ([...liveCtxs].filter((q) => !!q.player && q.scene === sc)) : [ctx];
