@@ -984,3 +984,18 @@ v01 `56caaa5`（12:50 部署）实玩反馈四条全部定位到服务端「回�
 
 **门禁**：gate:static EXIT=0；coverage-hot GREEN；replay 4/4 `OFFICIAL_REPLAY_ALL_GREEN`；acceptance-parallel 188/189（唯一红 `player_menu` 25→isLook/currEquipUse，与 batch47 同一既有基线）；regress 23/17（与 batch47 逐项 diff 完全一致）；npm test 2828/2828；CI run 49697303280 success。报告 `/workspace/.tmp/batch48/report.md`。
 
+---
+
+## batch49：伙伴技能频率再收口（动作帧口径，2026-12-16）
+
+用户第三次反馈「伙伴技能仍非常频繁」。先按官服 f1012 400s 录制重算，结论是**逐技能冷却已经对齐（batch48），多出来的是动作帧**。
+
+**官服标尺（prison1215，399.4s／4 段战斗 84.5s）**：洛瑞安战斗段 46.2 次/分（其中普攻 20 次 = 14.2）、塞勒纳斯 29.8 次/分（**普攻 0 帧**）；脱战段 1.1 / 0.4 次/分（只有 120s 增益到期维护 + 打完最后 5~10s 的治疗尾）。**私服本局（10:07–10:10，41.2s 战斗）**：洛瑞安 56.8（技能 32.1＋普攻 24.8）、塞勒纳斯 45.2（技能 21.9＋普攻 23.3）。
+
+**四处修复**：① 塞勒纳斯表内 `skillId=20004001(奥术风暴)` 被普攻分支当帧 skillId 用 ⇒ 每 1.6~2s 一条「假奥术风暴」S2C_111（官服 400s 里她只有 20004/20005/20007/20016/20018/20022，普攻 0 条）；新增 `companionHasBasicAttack()`（`SkillData.name==='普通攻击'` 才算有普攻）守发帧口。② 普攻表内 1700ms＋1s tick＝固定 2s，官服 60000001 是 2.2s/3.6s 交替 ⇒ `COMPANION_ATTACK_OBSERVED_MS=2200` 作下限（只抬高、不改表）。③ 脱战后仍按 5.8s 刷神光术 ⇒ `COMPANION_COMBAT_GRACE_MS=10000`＋`CompanionState.combatAt`，治疗只在交战宽限期内施放。④ 愤怒之剑表内 10s、官服 75s/134s ⇒ 观测下限 75000。
+
+**探针**（f1012，`probe49b.mjs` 同脚本改前/改后，`analyze49.js` 同口径）：两人战斗段合计 80.3 → **72.5** 次/分（官服 76.0）；塞勒纳斯假奥术风暴 11.5 → **0**，洛瑞安普攻 23.0 → 15.5、技能 27.5 → 33.6。
+
+**门禁**：gate:static EXIT=0（COMPANION/EXP_CAP/SUMMON 三绿）；`COVERAGE_GATE_GREEN`（handlers 1099 / sends 1233 未变）；npm test **2829/2829**；replay **4/4** `OFFICIAL_REPLAY_ALL_GREEN`；acceptance-parallel **187/189**（`killreward_e2e` 因 `server/data/world.json` 残留 `tuoguan.run.state=1` 误红，复位夹具后单跑 8/8 `KILLREWARD_GREEN`；`player_menu` 为 batch47/48 同一既有基线红）；regress **23/17**（同 batch48 档，唯一差异 `probe-ai` 在改动前后各跑两次都 FAIL，属既有抖动）；CI run **49703948723 success**。
+
+**部署**：v01 备份 `backups/world-before-batch49-20261216-103737.json`（md5 66cd55af…），同步 index.ts＋companions.ts，重建镜像后 force-recreate，启动 14 modules/1099 handlers、无 ERROR。报告 `/workspace/.tmp/batch49/report.md`。
