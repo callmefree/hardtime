@@ -69,7 +69,7 @@ import {
   zunBuyPayload,
 } from '../shared/activity/wyhd.ts';
 import { zlApplyBuy as zhanLingApplyBuy, zlBuyCheck as zhanLingBuyCheck, zlClaim as zhanLingClaim, zlPanel as zhanLingPanel } from './zhanling.ts';
-import { loadFundData } from '../shared/recharge/fund.ts';
+import { fundClaimPick, loadFundData } from '../shared/recharge/fund.ts';
 import {
   zqPassClaim,
   zqPassPayload,
@@ -413,7 +413,7 @@ const handlers: Record<number, Handler> = {
     if (!p) return ackCode(ctx, 1313, -1, uuid);
     ctx.send(1313, hyPassPayload(p), 0, uuid);
   },
-  // 1314 领战令 {it1:-1（客户端不传档位）, it2:0 免费档 / 1 付费档} -> IntStrs{id:lane, strs:[档位 id]}
+  // 1314 领战令 {it1:-1（客户端不传档位）, it2:0 免费档 / 1 付费档} -> IntStrs{id:lane, strs:[全部新领档位 id]}
   1314: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1314, -1, uuid);
@@ -426,8 +426,8 @@ const handlers: Record<number, Handler> = {
     }
     grantSignItems(ctx, p, { items: r.items });
     world.save();
-    ctx.send(1314, { id: lane, strs: [r.rowId] }, 0, uuid);
-    ctx.log("HALFYEAR PASS " + p.name + " lane=" + lane + " row=" + r.rowId);
+    ctx.send(1314, { id: lane, strs: r.ids }, 0, uuid);
+    ctx.log("HALFYEAR PASS " + p.name + " lane=" + lane + " rows=[" + r.ids.join(',') + "]");
   },
   // 1315 礼包已购次数 IntStrMsgList（it:0 Gift1Data / 1 Gift2Data）
   1315: (d, ctx, uuid) => {
@@ -565,7 +565,7 @@ const handlers: Record<number, Handler> = {
     if (!p) return ackCode(ctx, 918, -1, uuid);
     ctx.send(918, labourPassPayload(p), 0, uuid);
   },
-  // 919 领战令 Int2Msg{it1:-1, it2:0 普通档 / 1 超级档} -> IntStrs（客户端不传档位 id，服务端自选第一个可领档）
+  // 919 领战令 Int2Msg{it1:-1, it2:0 普通档 / 1 超级档} -> IntStrs（客户端不传档位 id；batch57 一次领完该层全部达标未领档）
   919: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 919, -1, uuid);
@@ -580,7 +580,7 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.send(919, { id: r.id, strs: r.strs }, 0, uuid);
     ctx.push(918, labourPassPayload(p));
-    ctx.log("LABOUR PASS " + p.name + " lane=" + lane + " id=" + r.id);
+    ctx.log("LABOUR PASS " + p.name + " lane=" + lane + " ids=[" + r.strs.join(',') + "]");
   },
   // 920 买活跃度 IntMsg{it:缺口点数} -> FundInfo（客户端 1 点 = 1 绑钻，p.gold 就是 10004）
   921: (d, ctx, uuid) => {
@@ -836,43 +836,24 @@ const handlers: Record<number, Handler> = {
 
   492: (d, ctx, uuid) => {
     // 领取基金奖励：it1=类型, it2=档位 id（客户端恒 -1）, it3=0 普通 / 1 超级
-    // 第 20Q 轮：客户端 JiJinView.getReward(t) 只发 `{it1:index2type[tab], it2:-1, it3:t}`
-    //   （t=0 普通档 / 1 超级档，档位 id 在调用点 e.id 被丢弃）⇒ 服务端不能拿 it2 当 cfgId，
-    //   否则 row 恒查不到、一律回 ErrorMsg -1（v01 2026-12-08 04:38 起 32 次 492 全 -1）。
-    //   现语义：it2>0 仍按显式 id（探针/旧客户端兼容）；否则在该轨里取第一行「等级够且未领」的档位。
+    // batch57：官服口径「点一下全部收取」——客户端 JiJinView/CareerStationOrderDlg 的
+    //   getReward 丢弃档位 id（恒发 it2=-1），点任一可领图标就应一次领完该层级全部达标未领档。
+    //   it2>0 保留为显式单档（探针/旧客户端兼容）；成功后客户端只判 code 并重发 491 刷新面板。
     const p = ctx.player;
     if (!p) return;
-   const type = Number(d?.it1 ?? 1);
+    const type = Number(d?.it1 ?? 1);
     const wantId = Math.trunc(Number(d?.it2 ?? -1));
-   const tier = Number(d?.it3 ?? 0) === 1 ? 1 : 0;
-    const rows = fundRows(type);
-    const explicit = wantId > 0 ? rows.find((r) => r.id === wantId) : undefined;
-    if (wantId > 0 && !explicit) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    const claimed0 = p.fundClaimed ?? [];
-    const row = explicit ?? rows.find((r) => p.lv >= r.conditionPara
-      && !claimed0.includes(`${type}:${r.id}${tier === 1 ? ':1' : ''}`));
-    if (!row) {
-      ctx.log(`FUND CLAIM none type=${type} tier=${tier} lv=${p.lv} claimed=${claimed0.length}`);
+    const tier = Number(d?.it3 ?? 0) === 1 ? 1 : 0;
+    const pick = fundClaimPick(p, type, wantId, tier, boughtFund(p, type));
+    if (!pick.ok) {
+      ctx.log(`FUND CLAIM reject type=${type} tier=${tier} lv=${p.lv} why=${pick.reason ?? '-'} claimed=${(p.fundClaimed ?? []).length}`);
       return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     }
-    const cfgId = row.id;
-    if (p.lv < row.conditionPara) {
-      ctx.log(`FUND CLAIM locked type=${type} id=${cfgId} needLv=${row.conditionPara} lv=${p.lv}`);
-      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    }
-    if (!boughtFund(p, type)) {
-      ctx.log(`FUND CLAIM not bought type=${type}`);
-      return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    }
-    const key = `${type}:${cfgId}${tier === 1 ? ':1' : ''}`;
-    const claimed = p.fundClaimed ?? [];
-    if (claimed.includes(key)) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    const items = tier === 1 ? row.superItems : row.items;
-    for (const [tid, n] of items) grantSignItems(ctx, p, { items: [[tid, n]] });
-    p.fundClaimed = [...claimed, key];
+    if (pick.items.length) grantSignItems(ctx, p, { items: pick.items });
     world.save();
-    ctx.send(492, { id: tier, type, strs: [row.cfgId] }, 0, uuid);
-    ctx.log(`FUND CLAIM type=${type} id=${cfgId} tier=${tier} items=${items.map(([t, n]) => `${t}x${n}`).join(',')}`);
+    ctx.send(492, { id: tier, type, strs: pick.ids }, 0, uuid);
+    ctx.log(`FUND CLAIM type=${type} tier=${tier} ids=[${pick.ids.join(',')}] items=${pick.items.map(([t, n]) => `${t}x${n}`).join(',')}`);
+    pushRedPoint(ctx);
   },
 
 

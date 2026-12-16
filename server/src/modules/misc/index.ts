@@ -253,7 +253,7 @@ const handlers: Record<number, Handler> = {
     if (!p) return ackCode(ctx, 1683, -1, uuid);
     ctx.send(1683, mtPassPayload(p), 0, uuid);
   },
-  // 1684 领战令 Int2Msg{it1:-1, it2:0 免费档/1 超级档} -> IntStrs（客户端不传档位 id，服务端自选第一个可领档）
+  // 1684 领战令 Int2Msg{it1:-1, it2:0 免费档/1 超级档} -> IntStrs（客户端不传档位 id；batch57 一次领完该层全部达标未领档）
   1684: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 1684, -1, uuid);
@@ -268,7 +268,7 @@ const handlers: Record<number, Handler> = {
     world.save();
     ctx.send(1684, { id: r.id, strs: r.strs }, 0, uuid);
     ctx.push(1683, mtPassPayload(p));
-    ctx.log("MT PASS " + p.name + " lane=" + lane + " id=" + r.id);
+    ctx.log("MT PASS " + p.name + " lane=" + lane + " ids=[" + r.strs.join(',') + "]");
   },
   // 1685 礼包红点 IntMsg{it:0 礼包1/1 礼包2} -> IntStrMsgList{list:[{strValue:id,intValue:已购次数}]}
   1685: (d, ctx, uuid) => {

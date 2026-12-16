@@ -310,20 +310,25 @@ export function mtPassPayload(p: PlayerRecord) {
     return { status: st.passBought ? 1 : 0, time: String(mtEndTime()), zlHyd: hyd, list, period: 1 };
 }
 
-/** lane: 0 = 免费档，1 = 超级档（客户端 it2；档位 id 客户端不传，服务端取第一个可领档）。 */
+/** lane: 0 = 免费档，1 = 超级档（客户端 it2；档位 id 客户端不传，batch57：一次领完该层全部达标未领档）。 */
 export function mtPassClaim(p: PlayerRecord, lane: number): { ok: boolean; id: number; strs: string[]; items: [string, number][] } {
     const st = mtStateOf(p);
     const fail = { ok: false, id: 0, strs: [] as string[], items: [] as [string, number][] };
     if (lane === 1 && !st.passBought) return fail;
     const hyd = Math.max(0, Number(st.hyd ?? 0));
     const claimed = new Set(listOf(lane === 1 ? st.passSuper : st.passFree));
-    const row = mtPassRows().find((r) => !claimed.has(String(r.id)) && hyd >= (Number(r.conditionPara) || 0));
-    if (!row) return fail;
-    const id = String(row.id);
-    if (lane === 1) st.passSuper = addTo(st.passSuper, id);
-    else st.passFree = addTo(st.passFree, id);
-    const items = pairs(lane === 1 ? row.superRewards : row.rewards);
-    return { ok: true, id: Number(row.id) || 0, strs: [id], items };
+    const strs: string[] = [];
+    const items: [string, number][] = [];
+    for (const row of mtPassRows()) {
+        if (claimed.has(String(row.id)) || hyd < (Number(row.conditionPara) || 0)) continue;
+        const id = String(row.id);
+        if (lane === 1) st.passSuper = addTo(st.passSuper, id);
+        else st.passFree = addTo(st.passFree, id);
+        strs.push(id);
+        items.push(...pairs(lane === 1 ? row.superRewards : row.rewards));
+    }
+    if (!strs.length) return fail;
+    return { ok: true, id: Number(strs[0]) || 0, strs, items };
 }
 
 /** 买活跃度：gap 点，单价取 MTConstData.buyHuoYueDu 的第一段（5,1 -> 每点 5 个 10004）。 */

@@ -53,10 +53,19 @@ export function cfInfoPayload(p: CfPlayer, typeRaw: unknown) {
   };
 }
 
-export interface CfClaim { ok: boolean; cfgId: string; items: [string, number][]; tier: number; }
+export interface CfClaim {
+  ok: boolean;
+  /** 本次新领的第一档配置 id（兼容旧单档调用方） */
+  cfgId: string;
+  /** 本次新领的全部档位配置 id（客户端点一下即收完该层级全部可领档） */
+  cfgIds: string[];
+  items: [string, number][];
+  tier: number;
+}
 
 /**
- * 932 领奖。client it2=-1 表示「自动领取第一个可领档」；若给出具体档 id 则按 id 领取。
+ * 932 领奖。batch57：client it2=-1 表示「一键收取该层级全部可领档」（官服点一下全部收取）；
+ * 若给出具体档 id 则只按该 id 领取（探针/旧客户端兼容）。
  * 无充值通道，沿用 boughtFund 口径：玩家等级达到该基金最低档即视为已购买。
  */
 export function cfClaim(p: CfPlayer, typeRaw: unknown, rowRaw: unknown, tierRaw: unknown): CfClaim {
@@ -66,26 +75,27 @@ export function cfClaim(p: CfPlayer, typeRaw: unknown, rowRaw: unknown, tierRaw:
   const rows = cfRows(type);
   const bought = isBought(p, rows);
   const claimed = p.fundClaimed ?? [];
-  let row: CfRow | undefined;
+  const picked: CfRow[] = [];
   if (Number.isFinite(rowId) && rowId > 0) {
-    row = rows.find((r) => r.id === rowId);
+    const row = rows.find((r) => r.id === rowId);
+    if (row && p.lv >= row.conditionPara && !(tier === 1 && !bought) && !claimed.includes(claimedKey(type, row.id, tier))) {
+      picked.push(row);
+    }
   } else {
-    row = rows.find((r) => {
-      if (p.lv < r.conditionPara) return false;
-      const k = claimedKey(type, r.id, tier);
-      if (claimed.includes(k)) return false;
-      if (tier === 1 && !bought) return false;
-      return true;
-    });
+    if (!(tier === 1 && !bought)) {
+      for (const r of rows) {
+        if (p.lv < r.conditionPara) continue;
+        if (claimed.includes(claimedKey(type, r.id, tier))) continue;
+        picked.push(r);
+      }
+    }
   }
-  if (!row || p.lv < row.conditionPara || (tier === 1 && !bought)) {
-    return { ok: false, cfgId: String(Math.max(0, rowId)), items: [], tier };
+  if (!picked.length) {
+    return { ok: false, cfgId: String(Math.max(0, rowId)), cfgIds: [], items: [], tier };
   }
-  const key = claimedKey(type, row.id, tier);
-  if (claimed.includes(key)) return { ok: false, cfgId: row.cfgId, items: [], tier };
-  const items = tier === 1 ? row.superItems : row.items;
-  p.fundClaimed = [...claimed, key];
-  return { ok: true, cfgId: row.cfgId, items, tier };
+  p.fundClaimed = [...claimed, ...picked.map((r) => claimedKey(type, r.id, tier))];
+  const items = picked.flatMap((r) => (tier === 1 ? r.superItems : r.items));
+  return { ok: true, cfgId: picked[0].cfgId, cfgIds: picked.map((r) => r.cfgId), items, tier };
 }
 
 /**

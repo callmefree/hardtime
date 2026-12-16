@@ -1142,15 +1142,15 @@ const handlers: Record<number, Handler> = {
     const tier = Number(d?.it3 ?? 0) === 1 ? 1 : 0;
     const res = cfClaim(p, type, rowRaw, tier);
     if (!res.ok) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
-    for (const [tid, n] of res.items) grantSignItems(ctx, p, { items: [[tid, n]] });
+    if (res.items.length) grantSignItems(ctx, p, { items: res.items });
     world.save();
-    ctx.send(932, { id: res.tier, type, strs: [res.cfgId] }, 0, uuid);
+    ctx.send(932, { id: res.tier, type, strs: res.cfgIds }, 0, uuid);
     if (res.items.length) {
       const merged = new Map<string, number>();
       for (const [tid, n] of res.items) merged.set(tid, (merged.get(tid) ?? 0) + n);
       ctx.send(32, { items: [...merged.entries()].map(([tempId, count]) => ({ tempId, count })) }, 0, 0);
     }
-    ctx.log(`CAREER FUND CLAIM type=${type} tier=${tier} id=${res.cfgId} items=${res.items.map(([t, n]) => t + 'x' + n).join(',')}`);
+    ctx.log(`CAREER FUND CLAIM type=${type} tier=${tier} ids=[${res.cfgIds.join(',')}] items=${res.items.map(([t, n]) => t + 'x' + n).join(',')}`);
     pushRedPoint(ctx);
   },
   // 第 155 轮：累充 LeiChong 1091/1092/1093（HOT-only，old 表 -/- 空 ack）

@@ -23,10 +23,13 @@ need(h498.includes('zxClaimDaily'), '498 必须走 zxClaimDaily（每日一次�
 need(h498.includes('errorNum: -1'), '498 重复/未激活必须以 ErrorMsg -1 拒绝');
 need(!/^\s*ctx\.send\(498, \{ it: v \}, 0, uuid\);\s*$/m.test(h498), '498 不得退回纯回声实现');
 
-// 2) 492 基金：客户端 it2 恒 -1，必须按轨自动取第一档可领。
+// 2) 492 基金：客户端 it2 恒 -1，必须一次领取该层全部达标未领档（batch57 官服「点一下全部收取」）。
 const h492 = rg.slice(rg.indexOf('492: (d, ctx, uuid) =>'), rg.indexOf('498: (d, ctx, uuid) =>'));
+const fund = read('server/src/modules/shared/recharge/fund.ts');
 need(h492.includes('wantId'), '492 必须区分显式 id 与客户端 it2=-1');
-need(h492.includes('rows.find('), '492 必须按轨自动定位可领档位');
+need(h492.includes('fundClaimPick('), '492 必须走 fundClaimPick 一次领取该层全部可领档');
+need(fund.includes('function fundClaimPick'), 'fundClaimPick 必须存在');
+need(fund.includes('picked.flatMap'), 'fundClaimPick 必须展平全部新领档奖励');
 
 // 3) 497 广告：times<0 不限次 + 非 addItem 档由各系统发奖时放行。
 need(adlw.includes('row.times < 0'), 'adlw 必须识别 times<0（不限次，GGFL10017 签到补签）');

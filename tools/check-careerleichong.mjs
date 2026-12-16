@@ -21,11 +21,11 @@ if (UNIT) {
   ck('931 type17 兜底行', info17.list.length >= 1);
   const rp = { lv: 51, fundClaimed: [] };
   const claim = cf.cfClaim(rp, 8, -1, 0);
-  ck('932 自动领取 ok', claim.ok && claim.cfgId && claim.items.length > 0);
-  ck('932 领取落档', (rp.fundClaimed || []).length === 1);
+  ck('932 一键领取 ok', claim.ok && claim.cfgId && claim.items.length > 0);
+  ck('932 一次领取全部可领档', claim.cfgIds.length >= 1 && (rp.fundClaimed || []).length === claim.cfgIds.length);
   const claim2 = cf.cfClaim(rp, 8, -1, 0);
-  ck('932 自动领取下一档', claim2.ok); // it2=-1 自动推进到下一个可领档
-  ck('932 已领档按 id 不能再领', !cf.cfClaim(rp, 8, claim.cfgId === '' ? -1 : Number(claim.cfgId), 0).ok);
+  ck('932 再点无新档失败（防重复领取）', !claim2.ok);
+  ck('932 已领档按 id 不能再领', !cf.cfClaim(rp, 8, Number(claim.cfgIds[0]), 0).ok);
   ck('932 指定档 id', cf.cfClaim({ lv: 51, fundClaimed: [] }, 8, cf.cfRows(8)[0].id, 0).ok);
   // 第 211 轮：933 职业战令开启通知（客户端 SysOpenManager 只在 zhiyeZhanlingOver 为真时显示系统）
   ck('933 开启态 intValue!=1', cf.cfEndNotice().intValue !== 1);
@@ -133,16 +133,17 @@ ck('932 有回帧', !!r932);
 if (r932 && TABLE === 'hot') {
   ck('932 code=0', r932.code === 0);
   ck('932 strs >=1', Array.isArray(r932.d?.strs) && r932.d.strs.length >= 1);
-  // 回帧 strs 必须是刚领的那一档配置 id（服务端 cfClaim 回的 res.cfgId，= fundData 行 id）
-  ck('932 strs 回刚领取的档 id', claimId > 0 && String(r932.d?.strs?.[0] ?? '') === String(claimId));
+  // batch57：点一下领完该层全部可领档；回帧 strs = 本次全部新领档位 id（fundData 行 id）。
+  const claimedIds = Array.isArray(r932.d?.strs) ? r932.d.strs.map(String) : [];
+  ck('932 strs 含刚领取的首档 id', claimId > 0 && claimedIds.includes(String(claimId)));
   const u931b = await send(931, { it: 8 });
   const r931b = await waitF(() => resp(931, u931b));
   ck('931 重拉 code=0', !!r931b && r931b.code === 0);
   const rowAfter = (r931b?.d?.list ?? []).find((r) => Number(r.it1) === claimId);
   // 真落档：该档 it2 必须变 2（已领）；只回帧不写 fundClaimed 的实现在此红。
   ck('932 真写台账（931 该档变已领 it2=2）', !!rowAfter && Number(rowAfter.it2) === 2);
-  // 可领计数必须减 1（cfInfoPayload count = 等级够且未领的行数）；没落档则 count 不变。
-  ck('932 可领数 -1', count0 > 0 && Number(r931b?.d?.count) === count0 - 1);
+  // 一键全收后可领计数清零（cfInfoPayload count = 等级够且未领的行数）。
+  ck('932 一键后全部落档（可领数 0）', count0 > 0 && claimedIds.length >= 1 && Number(r931b?.d?.count) === 0);
   // 重复领取同一档必须被拒（S2C_20 errorNum=-1），防止「每次都送」的假实现。
   c.got.length = 0;
   const uDup = await send(932, { it1: 8, it2: claimId, it3: 0 });

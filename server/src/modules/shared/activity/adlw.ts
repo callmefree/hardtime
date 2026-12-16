@@ -32,6 +32,8 @@ export interface AdRow {
   lvMin: number;
   lvMax: number;
   name: string;
+  /** advertData.isWatchAll：一键广告一次观看即结算的奖励位（addItem 档均为 1） */
+  isWatchAll: boolean;
 }
 
 function readTable(name: string): { head: string[]; data: string[][] } {
@@ -77,6 +79,7 @@ export function adRows(): AdRow[] {
   const iPars = col(t.head, 'awardPars');
   const iLv = col(t.head, 'roleLv');
   const iName = col(t.head, 'name');
+  const iWatchAll = col(t.head, 'isWatchAll');
   const rows: AdRow[] = [];
   for (const r of t.data) {
     const id = (r[iId] ?? '').trim();
@@ -92,6 +95,7 @@ export function adRows(): AdRow[] {
       lvMin: Number.isFinite(lv[0]) ? (lv[0] as number) : 1,
       lvMax: Number.isFinite(lv[1]) ? (lv[1] as number) : -1,
       name: (r[iName] ?? '').trim(),
+      isWatchAll: iWatchAll >= 0 && (r[iWatchAll] ?? '').trim() === '1',
     });
   }
   _rows = rows;
@@ -147,6 +151,8 @@ export interface AdClaimResult {
   remaining: number;
   used: number;
   times: number;
+  /** 本次结算的广告位明细（一键广告批量结算时 >1 行） */
+  claims: Array<{ id: string; items: [string, number][]; used: number; remaining: number; times: number }>;
 }
 
 /**
@@ -158,7 +164,7 @@ export interface AdClaimResult {
 export function adClaim(p: PlayerRecord | null, idRaw: unknown, now = Date.now()): AdClaimResult {
   const id = String(idRaw ?? '').trim();
   const row = adRowOf(id);
-  const empty = { items: [] as [string, number][], row, remaining: 0, used: 0, times: row?.times ?? 0 };
+  const empty = { items: [] as [string, number][], row, remaining: 0, used: 0, times: row?.times ?? 0, claims: [] as AdClaimResult['claims'] };
   if (!p) return { ok: false, reason: 'no-player', ...empty };
   if (!row) return { ok: false, reason: 'unknown-id', ...empty };
   const lv = Math.trunc(Number(p.lv) || 1);
@@ -169,7 +175,7 @@ export function adClaim(p: PlayerRecord | null, idRaw: unknown, now = Date.now()
   //   签到补签广告位 GGFL10017 的 C2S_497 永远 code -1、客户端回调不发 C2S_452）。
   const unlimited = row.times < 0;
   if (!unlimited && used >= row.times) {
-    return { ok: false, reason: 'exhausted', items: [], row, remaining: 0, used, times: row.times };
+    return { ok: false, reason: 'exhausted', items: [], row, remaining: 0, used, times: row.times, claims: [] };
   }
   // 第 20Q 轮：advertData 里 award=dianJin / refHuoZhan / qianDao 的广告位由各自系统发奖
   //   （点金 C2S_472 / 火战 C2S_502 / 签到补签 C2S_452，见 client-hot DianJinDlg/HuozhanDlg/QianDaoView），
@@ -177,20 +183,50 @@ export function adClaim(p: PlayerRecord | null, idRaw: unknown, now = Date.now()
   //   后续 472/502/452 一帧都不会发（v01 04:46 实测 497 GGFL10007 code -1 ⇒ 点金没反应）。
   const selfManaged = row.award !== 'addItem';
   if (!row.items.length && !selfManaged) {
-    return { ok: false, reason: 'no-reward', items: [], row, remaining: Math.max(0, row.times - used), used, times: row.times };
+    return { ok: false, reason: 'no-reward', items: [], row, remaining: Math.max(0, row.times - used), used, times: row.times, claims: [] };
   }
   // 非 addItem 档（dianJin/refHuoZhan/qianDao）只是放行闸门：发奖台账在各自系统（472/502/452），
   // 这里不写 p.adWelfare，避免把点金/火战自己的次数上限重复计一次（顾问核实 hzAdCap 双计风险）。
   if (selfManaged) {
-    return { ok: true, items: [], row, remaining: Math.max(0, row.times - used), used, times: row.times };
+    return { ok: true, items: [], row, remaining: Math.max(0, row.times - used), used, times: row.times, claims: [] };
   }
-  const nextUsed = used + 1;
+  // batch57：官服「一键广告」点一次即结算全部可领广告位。advertData.isWatchAll=1 的 addItem 位
+  // （GGFL10001…10006）随一次 497 各自消耗 1 次并发放对应奖励；某行到 times 上限就跳过。
+  // 客户端 GuangGaoFuLiView 每次只发当前点击位的 C2S_497{str:adId}，没有批量协议，
+  // 所以「一键全收」只能在服务端把这一次 497 解释为结算全部 watchAll 档。
+  const candidateRows = row.isWatchAll
+    ? adRows().filter((r) => r.award === 'addItem' && r.isWatchAll && lv >= r.lvMin && (r.lvMax < 0 || lv <= r.lvMax))
+    : [row];
+  const usedMap: Record<string, number> = { ...cur.used };
+  const claims: AdClaimResult['claims'] = [];
+  const items: [string, number][] = [];
+  for (const r of candidateRows) {
+    if (r.id === row.id && used >= r.times && r.times >= 0) continue;
+    const before = Math.max(0, Math.trunc(Number(usedMap[r.id]) || 0));
+    if (r.times >= 0 && before >= r.times) continue;
+    const next = before + 1;
+    usedMap[r.id] = next;
+    claims.push({ id: r.id, items: r.items, used: next, remaining: r.times < 0 ? 0 : Math.max(0, r.times - next), times: r.times });
+    items.push(...r.items);
+  }
+  if (!claims.length) {
+    return { ok: false, reason: 'exhausted', items: [], row, remaining: 0, used, times: row.times, claims: [] };
+  }
   p.adWelfare = {
-    used: { ...cur.used, [row.id]: nextUsed },
+    used: usedMap,
     total: cur.total + 1,
     at: now,
   };
-  return { ok: true, items: selfManaged ? [] : row.items, row, remaining: unlimited ? 0 : Math.max(0, row.times - nextUsed), used: nextUsed, times: row.times };
+  const mine = claims.find((c) => c.id === row.id);
+  return {
+    ok: true,
+    items,
+    row,
+    remaining: mine ? mine.remaining : Math.max(0, row.times - used),
+    used: mine ? mine.used : used,
+    times: row.times,
+    claims,
+  };
 }
 
 /** 台账快照（日志/探针用）：[{id, times, used, remaining}] */

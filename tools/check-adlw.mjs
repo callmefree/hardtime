@@ -69,12 +69,15 @@ if (high) {
 }
 t('等级过滤含首行', adRowsForLevel(100).some((r) => r.id === first.id));
 
-// 三个不同的广告位各自独立计数
-// 广告位带 roleLv 上限（副本券/材料档 1..60），所以这里用 lv 30 的玩家测多档独立计数
+// batch57：一键广告一次 497 结算全部 isWatchAll=1 的 addItem 广告位；
+// 广告位带 roleLv 上限（副本券/材料档 1..60），所以这里用 lv 30 的玩家测批量结算。
 const q = { id: 'unit-multi', lv: 30, adWelfare: undefined };
+const qEligible = adRowsForLevel(30).filter((r) => r.award === 'addItem' && r.isWatchAll);
 const a1 = adClaim(q, itemRows[0].id), a2 = adClaim(q, itemRows[1].id), a3 = adClaim(q, itemRows[2].id);
 t('三个广告位都成功', a1.ok && a2.ok && a3.ok);
-eq('台账三条', Object.keys(q.adWelfare.used).length, 3);
+eq('首次一键结算全部可领广告位', a1.claims.length, qEligible.length);
+t('首次奖励 = 全部可领位奖励之和', a1.items.length === qEligible.reduce((n, r) => n + r.items.length, 0));
+eq('台账覆盖全部可领位', Object.keys(q.adWelfare.used).length, qEligible.length);
 eq('累计三次', q.adWelfare.total, 3);
 
 // 快照与剩余

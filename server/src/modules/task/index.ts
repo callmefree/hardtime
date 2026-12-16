@@ -343,7 +343,7 @@ const handlers: Record<number, Handler> = {
       const body = hytRow(p, rid);
       if (body) ctx.push(1889, body, 0, 0);
     }
-    ctx.log(`AD DONE id=${r.adId || '-'} plays=${r.plays} grant=${c.ok ? 'ok' : c.reason} items=${granted} used=${c.used}/${c.times} left=${c.remaining}`);
+    ctx.log(`AD DONE id=${r.adId || '-'} plays=${r.plays} grant=${c.ok ? 'ok' : c.reason} items=${granted} used=${c.used}/${c.times} left=${c.remaining} rows=[${c.claims.map((x) => x.id).join(',')}]`);
   },
   // ---- 组队副本房间（server/src/rooms.ts）----
   // 301/701 房间列表（RoomList{mapId, room[]}；客户端用 sendMsg 发，靠 S2C 事件渲染）

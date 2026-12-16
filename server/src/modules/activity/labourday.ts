@@ -250,7 +250,7 @@ export function labourPassPayload(p: PlayerRecord) {
     return { status: ps.bought ? 1 : 0, type: 1, count: hyd, list };
 }
 
-/** lane: 0 = 普通档，1 = 超级档（客户端 it2）；档位 id 客户端不传，服务端取第一个可领档。 */
+/** lane: 0 = 普通档，1 = 超级档（客户端 it2）；档位 id 客户端不传（batch57：一次领完该层全部达标未领档）。 */
 export function labourPassClaim(p: PlayerRecord, lane: number): { ok: boolean; id: number; strs: string[]; items: [string, number][] } {
     const fail = { ok: false, id: 0, strs: [] as string[], items: [] as [string, number][] };
     const st = labourStateOf(p);
@@ -258,12 +258,18 @@ export function labourPassClaim(p: PlayerRecord, lane: number): { ok: boolean; i
     if (lane === 1 && !ps.bought) return fail;
     const hyd = Math.max(0, Number(ps.hyd ?? 0));
     const claimed = new Set(listOf(lane === 1 ? ps.super : ps.free));
-    const row = labourPassRows().find((r) => !claimed.has(String(r.id)) && hyd >= (Number(r.conditionPara) || 0));
-    if (!row) return fail;
-    const id = String(row.id);
-    if (lane === 1) ps.super = addTo(ps.super, id);
-    else ps.free = addTo(ps.free, id);
-    return { ok: true, id: Number(row.id) || 0, strs: [id], items: pairs(lane === 1 ? row.superRewards : row.rewards) };
+    const ids: string[] = [];
+    const items: [string, number][] = [];
+    for (const row of labourPassRows()) {
+        if (claimed.has(String(row.id)) || hyd < (Number(row.conditionPara) || 0)) continue;
+        const id = String(row.id);
+        if (lane === 1) ps.super = addTo(ps.super, id);
+        else ps.free = addTo(ps.free, id);
+        ids.push(id);
+        items.push(...pairs(lane === 1 ? row.superRewards : row.rewards));
+    }
+    if (!ids.length) return fail;
+    return { ok: true, id: Number(ids[0]) || 0, strs: ids, items };
 }
 
 /** 买活跃度：客户端 SpringBuyVitDlg 按 1 点 = 1 绑金计价，it 就是要补的点数（LabourDayConstData.buyHuoYueDu = 5,1 是别的活动口径）。 */

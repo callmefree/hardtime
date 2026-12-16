@@ -127,13 +127,17 @@ if (UNIT) {
   ck('1314 未达标领取失败', F.hyPassClaim(tp, 0).ok === false);
   ck('1314 未购付费档失败', F.hyPassClaim(tp, 1).ok === false);
   F.hyStateOf(tp).passCount = 120;
+  const claimable120 = F.hyPassPayload(tp).list.filter((x) => x.it2 === 1).length;
   const pc = F.hyPassClaim(tp, 0);
-  ck('1314 达标后领到首档', pc.ok && pc.rowId !== '');
+  ck('1314 达标后一键领取全部可领档', pc.ok && pc.ids.length === claimable120);
   ck('1314 首档是 id 1', pc.rowId === '1');
   ck('1314 首档奖励非空', pc.items.length >= 1);
+  ck('1314 再点无剩余可领失败', F.hyPassClaim(tp, 0).ok === false);
   ck('1313 领后 it2=2', F.hyPassPayload(tp).list[0].it2 === 2);
   F.hyStateOf(tp).passBought = true;
+  const paidBefore = F.hyPassPayload(tp).list.filter((x) => x.it3 === 1).length;
   ck('1314 购买后可领付费档', F.hyPassClaim(tp, 1).ok === true);
+  ck('1314 付费档一次领完', paidBefore >= 1 && F.hyPassPayload(tp).list.every((x) => x.it3 === 2 || x.it3 === 0));
   ck('1313 付费档领后 it3=2', F.hyPassPayload(tp).list[0].it3 === 2);
 
   // ---- 礼包 ----
@@ -405,9 +409,12 @@ ck('1313 it2 合法', (fd?.list ?? []).every((x) => [0, 1, 2].includes(x.it2)));
 ck('1313 it3 合法', (fd?.list ?? []).every((x) => [0, 1, 2].includes(x.it3)));
 const claimable = (fd?.list ?? []).find((x) => x.it2 === 1);
 if (claimable) {
+  const openCount = (fd?.list ?? []).filter((x) => x.it2 === 1).length;
   await A.send(1314, { it1: -1, it2: 0 });
   ck('1314 免费档领取 code=0', last(A, 1314)?.code === 0);
-  ck('1314 strs 回档位 id', (last(A, 1314)?.d?.strs ?? []).length === 1);
+  ck('1314 strs 回全部新领档位 id', (last(A, 1314)?.d?.strs ?? []).length === openCount);
+  await A.send(1314, { it1: -1, it2: 0 });
+  ck('1314 再点无剩余可领 code=-1', last(A, 1314)?.code === -1);
 } else {
   await A.send(1314, { it1: -1, it2: 0 });
   ck('1314 无档可领 code=-1', last(A, 1314)?.code === -1);

@@ -337,21 +337,26 @@ export function hyPassBuy(
     return { ok: true, points: want, cost, count: st.passCount, max: cap };
 }
 
-/** 领战令：lane 0 免费档 reward，lane 1 付费档 superRewards；取第一条达标未领的档位。 */
-export function hyPassClaim(p: PlayerRecord, lane: number): { ok: boolean; rowId: string; items: [string, number][] } {
+/** 领战令：lane 0 免费档 reward，lane 1 付费档 superRewards；一次领完该层全部达标未领档
+ *  （batch57：客户端 1314 只传 lane、it1 恒 -1，点任一可领图标即全部收取）。 */
+export function hyPassClaim(p: PlayerRecord, lane: number): { ok: boolean; rowId: string; ids: string[]; items: [string, number][] } {
     const st = hyStateOf(p);
     const count = Number(st.passCount ?? 0);
     const bucket = lane === 1 ? (st.passPaid = st.passPaid ?? []) : (st.passFree = st.passFree ?? []);
-    if (lane === 1 && !st.passBought) return { ok: false, rowId: '', items: [] };
+    if (lane === 1 && !st.passBought) return { ok: false, rowId: '', ids: [], items: [] };
     const rows = hyPassRows().slice().sort((a, b) => num(a.conditionPara, 0) - num(b.conditionPara, 0));
+    const ids: string[] = [];
+    const items: [string, number][] = [];
     for (const row of rows) {
         const id = String(row.id);
         if (bucket.includes(id)) continue;
         if (count < num(row.conditionPara, 0)) continue;
         bucket.push(id);
-        return { ok: true, rowId: id, items: pairs(lane === 1 ? row.superRewards : row.rewards) };
+        ids.push(id);
+        items.push(...pairs(lane === 1 ? row.superRewards : row.rewards));
     }
-    return { ok: false, rowId: '', items: [] };
+    if (!ids.length) return { ok: false, rowId: '', ids: [], items: [] };
+    return { ok: true, rowId: ids[0], ids, items };
 }
 
 // ---- 礼包（1315 / 1316）----

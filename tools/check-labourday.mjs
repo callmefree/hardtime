@@ -111,18 +111,18 @@ if (UNIT) {
   F.labourHydAdd(pp, 100);
   ck('918 活跃度 100 首档可领', F.labourPassPayload(pp).list[0].it2 === 1);
   ck('919 未购战令领超级档失败', F.labourPassClaim(pp, 1).ok === false);
+  const claimable100 = F.labourPassPayload(pp).list.filter((x) => x.it2 === 1).length;
   const pc = F.labourPassClaim(pp, 0);
-  ck('919 普通档领取成功', pc.ok === true && pc.id === 1);
+  ck('919 普通档一键领取全部达标档', pc.ok === true && pc.id === 1 && pc.strs.length === claimable100);
   ck('919 回包 strs 是 id 字符串', pc.strs[0] === '1');
   ck('919 奖励取 rewards 列', pc.items.length > 0);
   const pc2 = F.labourPassClaim(pp, 0);
-  ck('919 再领自动推进到下一档', pc2.ok === true && pc2.id === 2);
+  ck('919 再点无剩余可领失败', pc2.ok === false);
   ck('919 无档可领时失败', F.labourPassClaim(pp, 0).ok === false);
   ck('918 领完首档 it2=2', F.labourPassPayload(pp).list[0].it2 === 2);
   F.labourHydAdd(pp, 1500);
-  let claimed = 2;
-  for (let i = 0; i < 20; i++) { if (F.labourPassClaim(pp, 0).ok) claimed++; else break; }
-  ck('919 活跃度拉满可领完 12 档', claimed === 12);
+  const pc3 = F.labourPassClaim(pp, 0);
+  ck('919 活跃度拉满一次领完剩余档', pc3.ok === true && F.labourPassPayload(pp).list.every((x) => x.it2 === 2));
   ck('918 全领完后 it2 全 2', F.labourPassPayload(pp).list.every((x) => x.it2 === 2));
   ck('920 单价 = 缺口点数', F.labourHydCost(37) === 37);
   ck('920 钱不够失败', F.labourHydBuy(pp, 10, 5).ok === false);

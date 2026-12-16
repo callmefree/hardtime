@@ -92,17 +92,21 @@ test('20Q :: 尊享 id=4（神秘殿堂）按周闸门，其余档按日', { ski
   assert.ok(a.items.some(([t, n]) => t === 'I0020006' && n === 3), 'id=4 每周发 copyLuckyCoin=3');
 });
 
-test('20Q :: 基金 492 客户端 it2=-1 时按轨取第一档可领（旧实现一律 -1）', { skip }, () => {
+test('batch57 :: 基金 492 客户端 it2=-1 时一次领完该层全部可领档（再点无重复）', { skip }, () => {
   const p = makePlayer({ lv: 150, gold: 0 }); p.fundClaimed = [];
   const { ctx, frames } = makeCtx(p);
   const h = resolveHandler(492);
   h({ it1: 1, it2: -1, it3: 0 }, ctx, 7);
   const ok1 = frames.filter((f) => f.id === 492 && f.code === 0);
-  assert.equal(ok1.length, 1, '第一档必须成功（旧实现回 ErrorMsg -1）');
-  assert.deepEqual(ok1[0].body.strs, ['1']);
+  assert.equal(ok1.length, 1, '一键领取必须成功（旧实现只回一档）');
+  assert.equal(ok1[0].body.strs.length, 12, 'type1 在 lv150 的 12 档应一次全领');
+  assert.equal(p.fundClaimed.length, 12, '12 档全部落已领台账');
+  assert.ok(ok1[0].body.strs.includes('12'), '回包 strs 含最后一档 id');
+  assert.ok(frames.some((f) => f.id === 20 && f.code < 0) === false, '首次不得回 ErrorMsg');
   h({ it1: 1, it2: -1, it3: 0 }, ctx, 8);
-  assert.deepEqual(frames.filter((f) => f.id === 492 && f.code === 0).pop().body.strs, ['2'], '第二档自动前进');
-  assert.deepEqual(p.fundClaimed, ['1:1', '1:2']);
+  assert.equal(frames.filter((f) => f.id === 492 && f.code === 0).length, 1, '第二次点击无新档可领，不得再回成功');
+  assert.equal(frames.filter((f) => f.id === 20 && f.code < 0).length, 1, '第二次点击必须拒绝');
+  assert.equal(p.fundClaimed.length, 12, '重复点击不得再写台账');
 });
 
 test('20Q :: 491 count 是进度值（官服 type1 lv=18 → count=18），不是可领档数', { skip }, () => {
