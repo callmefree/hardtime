@@ -47,7 +47,7 @@ test('batch53 百分比精造属性保持小数（不四舍五入成 1）', { sk
   assert.equal(F.fgValueOf(60, 1, 1, 'attackStrenVal'), '15');
 });
 
-test('batch53 精造属性计入手动/面板：四维、HP、攻防、攻强法强', () => {
+test('batch53 精造属性计入手动/面板：四维、HP、攻防、攻强法强', { skip: !HAS_FORGE_DATA }, () => {
   const baseItem = { uuid: 'u1', tempId: 'E03030007', count: 1, bag: 3, slot: 0 };
   const plain = mk({ items: [{ ...baseItem }] });
   const forged = mk({
