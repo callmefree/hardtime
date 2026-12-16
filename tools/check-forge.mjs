@@ -23,19 +23,24 @@ if (UNIT) {
   ck('精造花费 42级 q3 other=2', f.fgPlan(cfg, { itemLv: 42 }, 0, 4).moneyNeed === 30 * 5 * 3 * 2);
   ck('精造石头按品质计算', f.fgPlan(cfg, { itemLv: 42 }, 0, 4).stoneNeed === stage.stoneCost * 2 * 2);
   ck('锁定 1 条石头翻倍', f.fgPlan(cfg, { itemLv: 42 }, 1, 4).stoneNeed === f.fgPlan(cfg, { itemLv: 42 }, 0, 4).stoneNeed * 2);
+  // batch53：未精造装备默认无精造属性（官服 42412 件装备样本 0 条 forgeAttr）
   const attrs = f.fgDefaultForge('E03030001', 'unit-uuid-1');
-  ck('默认精造 4 条', attrs.length === 4);
-  ck('默认精造 quality 1..5', attrs.every((a) => a.quality >= 1 && a.quality <= 5));
-  ck('默认精造 attrParam 是字符串', attrs.every((a) => typeof a.attrParam === 'string'));
-  ck('默认精造按 uuid 稳定', JSON.stringify(attrs) === JSON.stringify(f.fgDefaultForge('E03030001', 'unit-uuid-1')));
-  ck('默认精造不同 uuid 不同', JSON.stringify(attrs) !== JSON.stringify(f.fgDefaultForge('E03030001', 'unit-uuid-2')));
-  const score = f.fgScoreOf(attrs, 'E03030001');
-  ck('score 8 项', score.length === 8 && score.every((x) => Number.isFinite(x)));
-  const roll = f.fgRoll({ lucky: stage.luckyMax - 1, itemLv: 42 }, cfg, [0], attrs);
+  ck('未精造装备默认 0 条', attrs.length === 0);
+  const first = f.fgRoll({ lucky: 0, itemLv: 42 }, cfg, [], []);
+  ck('首次精造按品质给 4 条（E03030001 q3）', first.attrs.length === 4);
+  ck('精造属性 quality 1..5', first.attrs.every((a) => a.quality >= 1 && a.quality <= 5));
+  ck('精造 attrParam 是字符串', first.attrs.every((a) => typeof a.attrParam === 'string'));
+  ck('精良装备(q2)最多 3 条', f.fgSlotsOf(e.getEquip('E02010007')) === 3);
+  ck('史诗装备(q3)最多 4 条', f.fgSlotsOf(cfg) === 4);
+  const rateVal = f.fgValueOf(0.009, 4, 1, 'attackStrenRate');
+  ck('百分比属性保留小数（0.009*4/4=0.009）', rateVal === '0.009');
+  const score = f.fgScoreOf(first.attrs, 'E03030001', 42);
+  ck('score 10 项（10 职业）', score.length === 10 && score.every((x) => Number.isFinite(x)));
+  const roll = f.fgRoll({ lucky: stage.luckyMax - 1, itemLv: 42 }, cfg, [0], first.attrs);
   ck('重掷 4 条', roll.attrs.length === 4);
-  ck('锁定槽 0 保留', JSON.stringify(roll.attrs[0]) === JSON.stringify(attrs[0]));
+  ck('锁定槽 0 保留', JSON.stringify(roll.attrs[0]) === JSON.stringify(first.attrs[0]));
   ck('满幸运必出 5 且归零', roll.hitLucky && roll.lucky === 0 && roll.attrs.slice(1).every((a) => a.quality === 5));
-  ck('非满幸运累计', f.fgRoll({ lucky: 0, itemLv: 42 }, cfg, [], attrs).lucky === 1);
+  ck('非满幸运累计', f.fgRoll({ lucky: 0, itemLv: 42 }, cfg, [], first.attrs).lucky === 1);
   const cz = f.fgChongZhuCost(3, 0);
   ck('重铸花费 q3', cz && cz.money === 500 && cz.item.tempId === 'I0030024' && cz.item.count === 2);
   const cz99 = f.fgChongZhuCost(3, 99);
@@ -48,7 +53,7 @@ if (UNIT) {
   ck('突魄上限读配置', f.fgLeapMax(e.getEquip('E02060001')) === 69);
   ck('重置花费按品质3', f.fgResetCost(3, 42).tempId === 'I0030028');
   ck('重置品质2无花费', f.fgResetCost(2, 42) === null);
-  ck('零分 8 项', f.fgZeroScore().length === 8 && f.fgZeroScore().every((x) => x === 0));
+  ck('零分 10 项', f.fgZeroScore().length === 10 && f.fgZeroScore().every((x) => x === 0));
   const pa = f.fgParseCost('10002,500');
   ck('cost 单段', pa.length === 1 && pa[0].tempId === '10002' && pa[0].count === 500);
   ck('hash 稳定', f.fgHash32('abc') === f.fgHash32('abc') && f.fgHash32('abc') !== f.fgHash32('abd'));
@@ -150,7 +155,7 @@ if (TABLE === 'hot') {
     ck('61 预览 code=0', !!r61 && r61.code === 0);
     ck('61 forgeAttr >=1', (r61?.d?.forgeAttr ?? []).length >= 1);
     ck('61 forgeAttr attrParam 是字符串', (r61?.d?.forgeAttr ?? []).every((a) => typeof a.attrParam === 'string'));
-    ck('61 score 8 行', (r61?.d?.score ?? []).length === 8);
+    ck('61 score 10 行', (r61?.d?.score ?? []).length === 10);
     ck('61 equipUUID 回显', r61?.d?.equipUUID === eqUuid);
     // 61 落库 type=1
     const u61s = await send(61, { type: 1, equipUUID: eqUuid, lockIndex: [] });
@@ -202,7 +207,7 @@ if (TABLE === 'hot') {
     const r69 = await waitF(() => resp(69, u69));
     ck('69 重置 code=0', !!r69 && r69.code === 0);
     ck('69 forgeAttr 4 行', (r69?.d?.forgeAttr ?? []).length === 4);
-    ck('69 score 8 行', (r69?.d?.score ?? []).length === 8);
+    ck('69 score 10 行', (r69?.d?.score ?? []).length === 10);
     ck('69 lucky/stone 归零', Number(r69?.d?.lucky ?? -1) === 0 && Number(r69?.d?.stone ?? -1) === 0);
     // 62 精造继承（第 218 轮）：两件装备互换精造石与精造属性，并真落盘
     if (leapUuid) {

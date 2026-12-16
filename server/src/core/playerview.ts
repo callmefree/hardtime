@@ -10,7 +10,6 @@
 import { attrsOf, fourDimOf, maxExpOf, maxHpOf, statsOf } from './progress.ts';
 import { fameAttrOf } from './bonus.ts';
 import { getEquip } from '../modules/shared/equip/equips.ts';
-import { fgDefaultForge, fgScoreOf } from '../modules/blacksmith/forge.ts';
 import { P } from './proto-adapter.ts';
 import { csState } from '../modules/blacksmith/chenshan.ts';
 import type { PlayerRecord } from './store.ts';
@@ -140,13 +139,16 @@ interface ItemLike {
  * 铁匠铺还要 forgeAttr / forgeScore / lucky / stone / appAttr（第 165 轮），
  * 其中 reForgeCount / leapEquipLv 只有热更表有字段，旧表发出去会被 coerce 丢掉（记 SEND_KEY_DROP_OLD），故按 isHot() 拆分。
  *
- * 注意：forgeAttr 与 appAttr 不能为空 —— protobufjs defaults:false 下空 repeated 直接省略，
- * 客户端 JingzaoDlg.updateCurAttrs / updateNextAddAttrs 是裸下标读长度，undefined 会 TypeError。
+ * 注意：appAttr 不能为空（客户端裸下标读长度）；forgeAttr 只在已有精造属性时下发 ——
+ * 199 轮旧注释称 forgeAttr 不能为空，但官服 42412 件装备样本 0 条 forgeAttr，且工具提示
+ * 只在 forgeAttr 非空时显示精造区/锤子入口；未精造装备按官服口径省略。
  */
 function itemInfoOf(it: ItemLike) {
   const cfg = it.tempId ? getEquip(it.tempId) : null;
-  const forgeAttr = it.forgeAttr && it.forgeAttr.length ? it.forgeAttr : fgDefaultForge(it.tempId, it.uuid);
-  const forgeScore = it.forgeScore && it.forgeScore.length ? it.forgeScore : fgScoreOf(forgeAttr, it.tempId);
+  // batch53：未精造装备不下发 forgeAttr/forgeScore（官服 42412 件装备样本 0 条）；
+  // 不再按 uuid 伪造 4 条属性，否则工具提示会显示假精造属性与假评分。
+  const forgeAttr = it.forgeAttr && it.forgeAttr.length ? it.forgeAttr : undefined;
+  const forgeScore = it.forgeScore && it.forgeScore.length ? it.forgeScore : undefined;
   const appAttr = it.appAttr && it.appAttr.length ? it.appAttr : (cfg?.appAttr ?? []);
   // v0.1：装备页(bag 2/3)必须带 currEquip/currIndexX=bag，客户端才会把物品挂到
   // 角色装备槽并渲染模型；旧实现恒 0 ⇒ 服务端算得出攻防、客户端却是裸模、装备栏全空。
@@ -171,8 +173,8 @@ function itemInfoOf(it: ItemLike) {
     mainAttr: it.random?.mainAttr?.length ? it.random.mainAttr : (cfg?.mainAttr ?? []),
     specificAttr: it.random?.specificAttr?.length ? it.random.specificAttr : (cfg?.specificAttr ?? []),
     appAttr: it.random?.appAttr?.length ? it.random.appAttr : appAttr,
-    forgeAttr,
-    forgeScore,
+    ...(forgeAttr ? { forgeAttr } : {}),
+    ...(forgeScore ? { forgeScore } : {}),
     lucky: it.lucky ?? 0,
     stone: it.stone ?? 0,
     // 第 141 轮：幻化外观（客户端 HuanhuaManager._playCurrentHuanHuaEffects 读装备上的 huanHEquipId）
@@ -180,6 +182,10 @@ function itemInfoOf(it: ItemLike) {
   };
   return {
     ...base,
+    upgradeJieji: it.upLv ?? 0,
+    refineJieji: it.refineJieji ?? 0,
+    needLv: cfg?.needLv ?? 1,
+    source: 0,
     reForgeCount: it.reForgeCount ?? 0,
     leapEquipLv: it.leapEquipLv ?? 0,
     // 第 178 轮：升星状态（ItemInfo.start = Int2Msg，旧表没有这个字段，所以只走热更表分支）。

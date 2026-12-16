@@ -3,14 +3,19 @@
 // 数据来源（全部反引号分隔，第 1 行表头、第 2 行类型、第 3 行起数据）：
 //   EquipsStageData.txt     档位：itemLevel 区间、jingZaoCost（每档精造石数）、jingZaoLucky（幸运上限）、
 //                           chongzhi_zi / chongzhi_cheng / chongzhi_hong（3/4/5 品质重置锤）
-//   JingzaoData.txt         精造候选属性：place / vocation / lvs 过滤；attrKey 是 ItemAttData.id；
-//                           qualityParam_4 是 4 档基准值；zhanli_* 是 1..5 品质的 8 职业战力
+//   JingzaoData.txt         精造候选属性：place / lvs 过滤（与客户端 ConfigManager.getJingzaoPreData
+//                           同口径，客户端不按 vocation 过滤）；attrKey 是 ItemAttData.id；
+//                           qualityParam_4 是 4 档基准值；zhanli_* 是 1..5 品质的战力（10 职业列：
+//                           Zhanshi/Fashi/Mushi/Daozei/Lieren/Shengqi/Saman/Emolieshou/Deluyi/Shushi）
 //   chongZhuCostData.txt    重铸花费：quality + chongzhuCount 决定 money/材料，chongzhuCountMax 是次数上限
 //   EquipsTuPoCostData.txt  突魄花费：按装备当前等级取行（lv 是字符串列，60 起）
 //
-// 诚实边界：表里没有「精造属性条数」和「品质权重」，N=4 与 [50,28,14,6,2] 是按客户端锁规则
-// （最多 2 锁且至少保留 2 个未锁位）反推的；重铸只重掷数值、不换属性键；
-// 属性值 = round(qualityParam_4 * 品质 / 4 * 特殊位倍率)。
+// 规则口径来自 RuleData.txt jingzao（官方文案，非发明）：
+//   · 只有精良（蓝色）以上挑战装备会有精造属性；精良/史诗(传说)最多 3 / 4 条；
+//   · 精造词条品质概率按阶级：1 阶 30/30/20/20/10、2 阶 30/40/20/5/5、3 阶以上 30/40/20/6/4；
+//   · 官方 S2C_8/S2C_1/S2C_10 抓包 42412 件装备 0 条 forgeAttr/stone/lucky ⇒ 未精造装备默认无精造属性；
+//   · 属性值 = round(qualityParam_4 * 品质 / 4 * 特殊位倍率)；百分比键保持小数（如 0.009 = 0.9%）。
+//   · 重铸只重掷数值、不换属性键。
 import { readFileSync } from 'node:fs';
 import { getEquip, type EquipDef } from '../shared/equip/equips.ts';
 
@@ -51,7 +56,7 @@ export interface JingzaoRow {
   attrKey: string;
   attrName: string;
   base: number;
-  /** 8 个职业 x 5 个品质的战力 */
+  /** 10 个职业 x 5 个品质的战力 */
   zhanli: number[][];
 }
 
@@ -88,8 +93,13 @@ export interface ChongZhuCost {
 export const FG_SLOTS = 4;
 export const FG_BASE_MONEY = 30;
 
-const ZC_KEYS = ['Zhanshi', 'Fashi', 'Mushi', 'Daozei', 'Lieren', 'Shengqi', 'Saman', 'Emolieshou'];
-const QUALITY_WEIGHTS = [50, 28, 14, 6, 2];
+const ZC_KEYS = ['Zhanshi', 'Fashi', 'Mushi', 'Daozei', 'Lieren', 'Shengqi', 'Saman', 'Emolieshou', 'Deluyi', 'Shushi'];
+/** RuleData.txt jingzao 原文：1 阶 / 2 阶 / 3 阶以上 五档品质概率（配置文案 1 阶合计 110%，按总和归一）。 */
+const QUALITY_WEIGHTS_BY_STAGE: number[][] = [
+  [30, 30, 20, 20, 10],
+  [30, 40, 20, 5, 5],
+  [30, 40, 20, 6, 4],
+];
 
 type Table = { head: string[]; rows: string[][] };
 const cache = new Map<string, Table>();
@@ -244,27 +254,39 @@ export function fgCandidates(itemLv: number, place: number[], vocation: number):
   return out;
 }
 
-/** 某件装备的候选池（按 tempId 缓存） */
-export function fgCandidatesOf(tempId: string): JingzaoRow[] {
-  const hit = candCache.get(tempId);
-  if (hit) return hit;
+/** 某件装备的候选池（按 tempId+等级缓存；随机属性实例传实例 itemLv）。 */
+export function fgCandidatesOf(tempId: string, itemLv?: number): JingzaoRow[] {
   const cfg = getEquip(tempId);
-  const list = cfg ? fgCandidates(cfg.itemLv, cfg.place, 0) : [];
-  candCache.set(tempId, list);
+  const lv = Number.isFinite(Number(itemLv)) && Number(itemLv) > 0 ? Number(itemLv) : (cfg?.itemLv ?? 1);
+  const key = tempId + '|' + lv;
+  const hit = candCache.get(key);
+  if (hit) return hit;
+  const list = cfg ? fgCandidates(lv, cfg.place, 0) : [];
+  candCache.set(key, list);
   return list;
 }
 
-/** 属性值：round(base * 品质 / 4 * 倍率)，至少 1 */
-export function fgValueOf(base: number, quality: number, ratio = 1): string {
+/** 精造槽位数：RuleData「精良品质最多 3 条，史诗和传说最多 4 条」。 */
+export function fgSlotsOf(cfg: EquipDef | null): number {
+  const q = cfg?.quality ?? 1;
+  return q >= 3 ? 4 : 3;
+}
+
+/** 属性值：round(base * 品质 / 4 * 倍率)。百分比键（*Rate / 小额基准）保留小数，其余至少 1。 */
+export function fgValueOf(base: number, quality: number, ratio = 1, attrName = ''): string {
   const q = Math.min(5, Math.max(1, quality));
-  const v = Math.round(((base || 0) * q * ratio) / 4);
+  const raw = ((base || 0) * q * ratio) / 4;
+  if (/Rate$/.test(attrName) || (base > 0 && base < 1)) {
+    return String(Math.max(0, Number(raw.toFixed(5))));
+  }
+  const v = Math.round(raw);
   return String(Math.max(1, v));
 }
 
-/** 8 职业战力：按每条属性的属性键找候选行，取 zhanli[职业][品质-1] 求和 */
-export function fgScoreOf(attrs: ForgeAttr[], tempId: string): number[] {
-  const cands = fgCandidatesOf(tempId);
-  const out = [0, 0, 0, 0, 0, 0, 0, 0];
+/** 10 职业战力：按每条属性的属性键找候选行，取 zhanli[职业][品质-1] 求和 */
+export function fgScoreOf(attrs: ForgeAttr[], tempId: string, itemLv?: number): number[] {
+  const cands = fgCandidatesOf(tempId, itemLv);
+  const out = new Array(ZC_KEYS.length).fill(0) as number[];
   for (const a of attrs) {
     const hit = cands.find((c) => c.attrKey === a.attrName);
     if (!hit) continue;
@@ -274,11 +296,12 @@ export function fgScoreOf(attrs: ForgeAttr[], tempId: string): number[] {
   return out;
 }
 
-function pickQuality(): number {
-  const total = QUALITY_WEIGHTS.reduce((a, b) => a + b, 0);
+function pickQuality(stage: number): number {
+  const weights = QUALITY_WEIGHTS_BY_STAGE[Math.max(1, Math.min(3, Number(stage) || 1)) - 1];
+  const total = weights.reduce((a, b) => a + b, 0);
   let roll = Math.floor(Math.random() * total);
-  for (let i = 0; i < QUALITY_WEIGHTS.length; i++) {
-    roll -= QUALITY_WEIGHTS[i];
+  for (let i = 0; i < weights.length; i++) {
+    roll -= weights[i];
     if (roll < 0) return i + 1;
   }
   return 1;
@@ -303,7 +326,7 @@ export function fgPlan(cfg: EquipDef | null, it: { itemLv?: number; upLv?: numbe
     moneyNeed,
     stoneNeed,
     stoneItem: stage.stoneItem,
-    slots: prevRows >= 1 ? prevRows : FG_SLOTS,
+    slots: prevRows >= 1 ? prevRows : fgSlotsOf(cfg),
   };
 }
 
@@ -315,7 +338,7 @@ export function fgRoll(
   prev: ForgeAttr[],
 ): RollResult {
   const plan = fgPlan(cfg, it, locks.length, prev.length);
-  const cands = cfg ? fgCandidates(cfg.itemLv, cfg.place, 0) : [];
+  const cands = cfg ? fgCandidates(plan.lv, cfg.place, 0) : [];
   const safeLocks = locks.filter((i) => Number.isInteger(i) && i >= 0 && i < plan.slots);
   const luckyBefore = it.lucky ?? 0;
   const hitLucky = plan.stage.luckyMax > 0 && luckyBefore + 1 >= plan.stage.luckyMax;
@@ -332,39 +355,24 @@ export function fgRoll(
       attrs.push({ attrName: locked.attrName, attrParam: locked.attrParam, quality: locked.quality });
       continue;
     }
-    const quality = hitLucky ? 5 : pickQuality();
+    const quality = hitLucky ? 5 : pickQuality(plan.stage.stage);
     let cand = cands.find((c) => !used.has(c.attrKey));
     if (!cand && cands.length) cand = cands[Math.floor(Math.random() * cands.length)];
     const attrName = cand ? cand.attrKey : fallbackKey;
     const base = cand ? cand.base : 30;
     used.add(attrName);
-    attrs.push({ attrName, attrParam: fgValueOf(base, quality, plan.ratio), quality });
+    attrs.push({ attrName, attrParam: fgValueOf(base, quality, plan.ratio, attrName), quality });
   }
-  const score = fgScoreOf(attrs, cfg ? cfg.tempId : '');
+  const score = fgScoreOf(attrs, cfg ? cfg.tempId : '', plan.lv);
   const lucky = hitLucky ? 0 : Math.min(plan.stage.luckyMax, luckyBefore + 1);
   return { attrs, score, lucky, hitLucky };
 }
 
-/** 未精造过的装备也要有 4 条属性（客户端 JingzaoDlg.updateCurAttrs 裸读长度），按 uuid 稳定生成 */
-export function fgDefaultForge(tempId: string, uuid: string): ForgeAttr[] {
-  const cfg = getEquip(tempId);
-  if (!cfg) return [];
-  const cands = fgCandidatesOf(tempId);
-  if (!cands.length) return [];
-  const used = new Set<string>();
-  const attrs: ForgeAttr[] = [];
-  for (let i = 0; i < FG_SLOTS; i++) {
-    const h = fgHash32(uuid + '|' + tempId + '|' + i);
-    let cand = cands[h % cands.length];
-    let guard = 0;
-    while (used.has(cand.attrKey) && guard < cands.length) {
-      cand = cands[(h + ++guard) % cands.length];
-    }
-    used.add(cand.attrKey);
-    const quality = (h % 5) + 1;
-    attrs.push({ attrName: cand.attrKey, attrParam: fgValueOf(cand.base, quality, cfg.otherPlace === 1 ? 2 : 1), quality });
-  }
-  return attrs;
+/** 未精造装备默认没有精造属性（官服 S2C_8/S2C_1/S2C_10 42412 件装备样本 0 条 forgeAttr）。
+ *  旧实现按 uuid 伪造 4 条属性下发，既让未精造装备显示假评分，也会污染面板；保留函数名只返回空数组
+ *  以兼容外部引用，绝不再生成随机属性。 */
+export function fgDefaultForge(_tempId: string, _uuid: string): ForgeAttr[] {
+  return [];
 }
 
 /** 重铸花费：按 quality + 当前次数取行，超过最大次数用最后一行 */
@@ -424,7 +432,7 @@ export function fgResetCost(quality: number, lv: number): CostPair | null {
 }
 
 export function fgZeroScore(): number[] {
-  return [0, 0, 0, 0, 0, 0, 0, 0];
+  return new Array(ZC_KEYS.length).fill(0) as number[];
 }
 
 /**

@@ -15,6 +15,7 @@ import { fameAttrOf, fameHpOf, fameActive, talentBonusOf, talentBonusActive, tal
 import { STREN_TYPE_EQUIP, strenAllBonus } from '../modules/shared/equip/strengthen.ts';
 import { equipSetBonusOf, gongmingBonusOf, suitGongmingHpOf } from '../modules/shared/equip/suitgongming.ts';
 import { bsCitaoBonusOf, bsCitaoHpOf } from '../modules/shared/equip/baoshi.ts';
+import { forgeBonusOf, forgeHpOf, type ForgeBonus } from '../modules/shared/equip/forgebonus.ts';
 import { ztTalentTotalOf } from '../modules/guild/zhantuan.ts';
 
 /** 升到下一级需要的经验。 */
@@ -124,6 +125,7 @@ export function fourDimOf(p: PlayerRecord): FourDim {
   const famOn = fameActive(fam);
   const suit = equipSetBonusOf(p);
   const citao = bsCitaoBonusOf(p);
+  const forge = forgeBonusOf(p);
   const num = (x: unknown): number => (Number.isFinite(Number(x)) ? Number(x) : 0);
   const raw = citao.raw ?? {};
   const citaoLi = citao.liLiangVal + num(raw.liLiangMinJieZhiLiVal) + num(raw.liLiangMinJieVal) + num(raw.liLiangZhiLiVal);
@@ -131,10 +133,10 @@ export function fourDimOf(p: PlayerRecord): FourDim {
   const citaoZhi = citao.zhiLiVal + num(raw.liLiangMinJieZhiLiVal) + num(raw.liLiangZhiLiVal) + num(raw.minJieZhiLiVal);
   const rate = num(citao.liLiangMinJieZhiLiRate);
   return {
-    naiLi: Math.round(base.naiLi + eq.naiLi + sb.naiLi + (famOn ? fam.naiLi : 0) + suit.naiLiVal + citao.naiLiVal),
-    liLiang: Math.round(base.liLiang + eq.liLiang + suit.liLiangVal + suit.liLiangMinJieZhiLiVal + suit.liLiangMinJieVal + num(suit.liLiangZhiLiVal) + citaoLi) + Math.round(base.liLiang * rate),
-    minJie: Math.round(base.minJie + eq.minJie + suit.minJieVal + suit.liLiangMinJieZhiLiVal + suit.liLiangMinJieVal + num(suit.minJieZhiLiVal) + citaoMin) + Math.round(base.minJie * rate),
-    zhiLi: Math.round(base.zhiLi + eq.zhiLi + suit.zhiLiVal + suit.liLiangMinJieZhiLiVal + num(suit.liLiangZhiLiVal) + num(suit.minJieZhiLiVal) + citaoZhi) + Math.round(base.zhiLi * rate),
+    naiLi: Math.round(base.naiLi + eq.naiLi + sb.naiLi + (famOn ? fam.naiLi : 0) + suit.naiLiVal + citao.naiLiVal + forge.naiLiVal),
+    liLiang: Math.round(base.liLiang + eq.liLiang + suit.liLiangVal + suit.liLiangMinJieZhiLiVal + suit.liLiangMinJieVal + num(suit.liLiangZhiLiVal) + citaoLi + forge.liLiangVal) + Math.round(base.liLiang * rate),
+    minJie: Math.round(base.minJie + eq.minJie + suit.minJieVal + suit.liLiangMinJieZhiLiVal + suit.liLiangMinJieVal + num(suit.minJieZhiLiVal) + citaoMin + forge.minJieVal) + Math.round(base.minJie * rate),
+    zhiLi: Math.round(base.zhiLi + eq.zhiLi + suit.zhiLiVal + suit.liLiangMinJieZhiLiVal + num(suit.liLiangZhiLiVal) + num(suit.minJieZhiLiVal) + citaoZhi + forge.zhiLiVal) + Math.round(base.zhiLi * rate),
   };
 }
 
@@ -151,7 +153,7 @@ export function maxHpBaseOf(p: PlayerRecord): number {
 /** 总血上限 = 62·lv + 2·naiLi_total + C(职业) + 强化 hpVal + 名望/天赋/套装/洗练百分比与 hpVal 既有通道。 */
 export function maxHpOf(p: PlayerRecord): number {
   const raw = maxHpBaseOf(p);
-  return raw + fameHpOf(p, raw) + talentHpOf(p, raw) + suitGongmingHpOf(p, raw) + bsCitaoHpOf(p, raw);
+  return raw + fameHpOf(p, raw) + talentHpOf(p, raw) + suitGongmingHpOf(p, raw) + bsCitaoHpOf(p, raw) + forgeHpOf(p, raw);
 }
 
 export interface ExpResult {
@@ -169,6 +171,8 @@ export interface ExpResult {
   talent?: TalentBonus;
   /** batch40：本次重算时的四维快照（attrsOf 的 net_naiLi(5) 不再写死 199）。 */
   fourDim?: FourDim;
+  /** batch53：本次重算时的装备精造加成快照（attrsOf 的 key16/17 据此并入）。 */
+  forge?: ForgeBonus;
   /** 21B：是否已达版本满级（ConstantData.versionMaxLv）。 */
   atMaxLv?: boolean;
   /** 21B：满级后的灵力经验（客户端 lv>=60 的经验条数据源 net_spiritExp=20053）。 */
@@ -222,9 +226,9 @@ export function applyExp(p: PlayerRecord, gain: number): ExpResult {
   // 20T：强化（逐级 + 全身阶）与名望都计入血上限；statOverride（回放 GM setstat）仍然钉死总值。
   // batch40：rawHp = 62·lv + C(职业) + 2·naiLi_total + 强化 hpVal（见 maxHpBaseOf）。
   const rawHp = maxHpBaseOf(p);
-  const maxHp = Number(ov?.maxHp) > 0 ? Number(ov?.maxHp) : rawHp + fameHpOf(p, rawHp) + talentHpOf(p, rawHp) + suitGongmingHpOf(p, rawHp) + bsCitaoHpOf(p, rawHp);
+  const maxHp = Number(ov?.maxHp) > 0 ? Number(ov?.maxHp) : rawHp + fameHpOf(p, rawHp) + talentHpOf(p, rawHp) + suitGongmingHpOf(p, rawHp) + bsCitaoHpOf(p, rawHp) + forgeHpOf(p, rawHp);
   const maxMp = Number(ov?.maxMp) > 0 ? Number(ov?.maxMp) : s.maxMp;
-  return { leveled, gained, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp, maxMp, fame: fameAttrOf(p), talent: talentBonusOf(p), fourDim: fourDimOf(p),
+  return { leveled, gained, lv: p.lv, exp: p.exp, maxExp: maxExpOf(p.lv), maxHp, maxMp, fame: fameAttrOf(p), talent: talentBonusOf(p), fourDim: fourDimOf(p), forge: forgeBonusOf(p),
     atMaxLv: p.lv >= capLv, spiritExp: Math.max(0, Math.trunc(Number((p as { spiritExp?: number }).spiritExp) || 0)) };
 }
 
@@ -315,15 +319,19 @@ export function attrsOf(r: ExpResult, extra: { hp?: number; mp?: number; money?:
     if (tb.jiSuRate) a.push({ key: 12, value: String(tb.jiSuRate) } as never);
     if (tb.renXingRate) a.push({ key: 20, value: String(tb.renXingRate) } as never);
   }
-  // 装备强化的加成：net_attackStren(16) / net_magicStren(17)（名望+天赋攻击强度并入同一键）
+  // 装备强化的加成：net_attackStren(16) / net_magicStren(17)（名望+天赋+精造攻击强度并入同一键）
+  const fgAtk = r.forge?.attackStrenVal ?? 0;
+  const fgMag = r.forge?.magicStrenVal ?? 0;
+  const fgAtkRate = 1 + (r.forge?.attackStrenRate ?? 0);
+  const fgMagRate = 1 + (r.forge?.magicStrenRate ?? 0);
   if (extra.stren) {
     const fAtk = fam && fameActive(fam) ? fam.attackStren : 0;
     const fMag = fam && fameActive(fam) ? fam.magicStren : 0;
-    a.push({ key: 16, value: String(extra.stren.atk + fAtk + (tb?.attackStren ?? 0)) } as never);
-    a.push({ key: 17, value: String(extra.stren.mag + fMag + (tb?.magicStren ?? 0)) } as never);
-  } else if (tbOn && tb) {
-    if (tb.attackStren) a.push({ key: 16, value: String(tb.attackStren) } as never);
-    if (tb.magicStren) a.push({ key: 17, value: String(tb.magicStren) } as never);
+    a.push({ key: 16, value: String(Math.round((extra.stren.atk + fAtk + (tb?.attackStren ?? 0) + fgAtk) * fgAtkRate)) } as never);
+    a.push({ key: 17, value: String(Math.round((extra.stren.mag + fMag + (tb?.magicStren ?? 0) + fgMag) * fgMagRate)) } as never);
+  } else if ((tbOn && tb) || fgAtk || fgMag) {
+    if (tb?.attackStren || fgAtk) a.push({ key: 16, value: String(Math.round(((tb?.attackStren ?? 0) + fgAtk) * fgAtkRate)) } as never);
+    if (tb?.magicStren || fgMag) a.push({ key: 17, value: String(Math.round(((tb?.magicStren ?? 0) + fgMag) * fgMagRate)) } as never);
   }
   // 其它子系统的加成
   if (extra.extraAttrs) for (const kv of extra.extraAttrs) a.push({ key: kv.key, value: kv.value } as never);

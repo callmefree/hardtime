@@ -75,7 +75,7 @@ defItem('r322defB1', 3, 41);
 add({ uuid: 'r322worn1', tempId: 'E00000002', bag: 3, slot: freeSlot(3), itemLv: 1 });
 add({ uuid: 'r322lock1', tempId: 'E00000003', bag: 4, slot: freeSlot(4), itemLv: 1, lock: 1 });
 add({ uuid: 'r322gem1', tempId: 'E00000004', bag: 4, slot: freeSlot(4), itemLv: 1 });
-add({ uuid: 'r322forge1', tempId: 'F02000008', bag: 4, slot: freeSlot(4), itemLv: 9, stone: 3, star: 1,
+add({ uuid: 'r322forge1', tempId: 'E03030007', bag: 4, slot: freeSlot(4), itemLv: 9, stone: 3, star: 1,
   random: { mainAttr: [{ strValue: 'defenseVal', strValue2: '41' }], specificAttr: [{ strValue: 'naiLiVal', strValue2: '18' }], appAttr: [{ strValue: 'zhaoJiaVal', strValue2: '9' }], zhanli: 37 } });
 add({ uuid: 'r322ok1', tempId: 'E00000001', bag: 4, slot: freeSlot(4), itemLv: 1 });
 

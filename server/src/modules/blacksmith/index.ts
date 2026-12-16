@@ -31,9 +31,9 @@ import { csStrengthVerList } from '../gm/charstate.ts';
 import { getEquip, isEquipId } from '../shared/equip/equips.ts';
 import {
   fgChongZhuCost,
-  fgDefaultForge,
   fgInheritCost,
   fgItemLv,
+  fgPanelLv,
   fgLeapCost,
   fgLeapMax,
   fgPlan,
@@ -61,7 +61,8 @@ import { mountActivate, mountUpgrade } from '../shared/mount/mountride.ts';
 import { loadMaJiuLv } from '../shared/mount/mounts.ts';
 import { EQUIP_SLOT_COUNT, equipTargetPage, viewPlayerOf, wornEquipBag, zhanliOf } from '../../core/playerview.ts';
 import { pushPlayerStyle } from '../../core/playerstyle.ts';
-import { applyExp, attrsOf } from '../../core/progress.ts';
+import { applyExp, attrsOf, fourDimOf } from '../../core/progress.ts';
+import { combatStatsOf } from '../shared/combat/combatstat.ts';
 import {
   MAX_STREN_LV,
   STREN_PARTS,
@@ -135,9 +136,27 @@ function pushForgeEcho(ctx: Ctx, p: PlayerRecord, it: ItemRecord, uuid = 0): voi
     addList: [bagItemInfoOf(it, bag, slot, p.createdAt, { withTar: true })],
     delList: [], uptList: [], operate: 1,
   }, 0, 0);
-  pushAttrs(ctx, p.id, attrsOf(applyExp(p, 0), {
+  const r = applyExp(p, 0);
+  // batch53：精造属性计入角色面板 —— 推完整战斗键（1/2/3 攻防、5-8 四维、16/17 攻强法强、18 血上限）。
+  // 旧实现只推 attrsOf（缺 1/2/3/5-8），且 16/17 只算强化，精造攻强变化根本传不到面板。
+  const cs = combatStatsOf(p);
+  const fd = fourDimOf(p);
+  if (Number.isFinite(r.maxHp) && r.maxHp > 0) {
+    ctx.maxHp = r.maxHp;
+    if (ctx.hp > ctx.maxHp) ctx.hp = ctx.maxHp;
+  }
+  pushAttrs(ctx, p.id, attrsOf(r, {
     money: p.money, gold: p.gold, equipLv: equipLvOf(p), zhanli: zhanliOf(p),
     stren: strenBonus(p.strengLvs, [STREN_TYPE_EQUIP]),
+    extraAttrs: [
+      { key: 1, value: String(cs.minAtk) },
+      { key: 2, value: String(cs.defense) },
+      { key: 3, value: String(cs.maxAtk) },
+      { key: 5, value: String(fd.naiLi) },
+      { key: 6, value: String(fd.liLiang) },
+      { key: 7, value: String(fd.minJie) },
+      { key: 8, value: String(fd.zhiLi) },
+    ],
   }), uuid);
 }
 /** r314 Stage 3：StrengthVerList 载荷（72 请求回包与登录批共用，单一事实源）。
@@ -589,15 +608,25 @@ const handlers: Record<number, Handler> = {
     if (!it) return ackCode(ctx, 61, -1, uuid);
     const cfg = getEquip(it.tempId);
     if (!cfg) return ackCode(ctx, 61, -1, uuid);
+    // batch53：RuleData「拥有精造属性的装备可进行精造」+ EquipsData.jingZao=1 才是可精造装备；
+    // 非精造装备按错误表 e_equip15(10315) 拒绝。
+    if (!cfg.jingZao) return ackCode(ctx, 61, -1, uuid);
     const type = Number(d?.type ?? 0) || 0;
     const locks = Array.isArray(d?.lockIndex)
       ? (d!.lockIndex as unknown[]).map((x) => Number(x)).filter((n) => Number.isInteger(n) && n >= 0)
       : [];
-    const stored = it.forgeAttr && it.forgeAttr.length ? it.forgeAttr : fgDefaultForge(it.tempId, it.uuid);
+    // batch53：未精造装备默认无属性（官服 42412 件样本 0 条 forgeAttr），不再伪造 4 条。
+    // 允许首次精造直接为该装备生成属性（接受「打造→精造属性出现」），但 type=1 必须有本次落库内容，
+    // 无 pending 时按错误表 e_equip16(10316)「该装备没有可以保存的精造属性」拒绝。
+    const stored = it.forgeAttr && it.forgeAttr.length ? it.forgeAttr : [];
     if (type === 1) {
-      const committed = it.pendingForge && it.pendingForge.length ? it.pendingForge : stored;
+      if (!it.pendingForge || !it.pendingForge.length) {
+        ctx.log('FORGE 61 save reject ' + it.tempId + ' no-pending');
+        return ackCode(ctx, 61, -1, uuid);
+      }
+      const committed = it.pendingForge;
       it.forgeAttr = committed.map((a) => ({ attrName: a.attrName, attrParam: a.attrParam, quality: a.quality }));
-      it.forgeScore = fgScoreOf(it.forgeAttr, it.tempId);
+      it.forgeScore = fgScoreOf(it.forgeAttr, it.tempId, fgPanelLv(it, cfg));
       delete it.pendingForge;
       // r318 Stage 2a：TH013（完成 3 次装备精造）—— **只挂 type=1 落库分支**。
       //   type=0 是「扣费重掷」，结果只进 pendingForge，玩家可以重掷 N 次再落库一次，
@@ -610,7 +639,9 @@ const handlers: Record<number, Handler> = {
       ctx.log('FORGE 61 save ' + it.tempId + ' attrs=' + it.forgeAttr.length + ' lucky=' + (it.lucky ?? 0));
       return;
     }
-    const plan = fgPlan(cfg, it, locks.length, stored.length);
+    // 锁只能锁已存在的属性槽；未精造装备忽略 lockIndex（防止凭空锁 0 个槽仍翻倍扣石）。
+    const safeLocks = stored.length ? locks.filter((i) => i < stored.length) : [];
+    const plan = fgPlan(cfg, it, safeLocks.length, stored.length);
     if (p.money < plan.moneyNeed) return ackCode(ctx, 61, -1, uuid);
     if (plan.stoneNeed > 0 && countItem(p, plan.stoneItem) < plan.stoneNeed) return ackCode(ctx, 61, -1, uuid);
     p.money -= plan.moneyNeed;
@@ -618,7 +649,7 @@ const handlers: Record<number, Handler> = {
       consumeItems(p, [{ tempId: plan.stoneItem, count: plan.stoneNeed }]);
       pushItemStock(ctx, p, plan.stoneItem);
     }
-    const roll = fgRoll(it, cfg, locks, stored);
+    const roll = fgRoll(it, cfg, safeLocks, stored);
     it.pendingForge = roll.attrs;
     it.lucky = roll.lucky;
     it.stone = (it.stone ?? 0) + plan.stoneNeed;
@@ -626,9 +657,10 @@ const handlers: Record<number, Handler> = {
     ctx.send(61, { type: 0, forgeAttr: roll.attrs, lucky: roll.lucky, stone: it.stone, equipUUID: it.uuid, score: roll.score }, 0, uuid);
     pushMoneyAll(ctx, p, uuid);
     pushForgeEcho(ctx, p, it, uuid);
-    ctx.log('FORGE 61 roll ' + it.tempId + ' locks=' + locks.length + ' money=' + plan.moneyNeed + ' stone=' + plan.stoneNeed + ' lucky=' + roll.lucky + (roll.hitLucky ? ' HIT' : ''));
+    ctx.log('FORGE 61 roll ' + it.tempId + ' locks=' + safeLocks.length + ' money=' + plan.moneyNeed + ' stone=' + plan.stoneNeed + ' lucky=' + roll.lucky + (roll.hitLucky ? ' HIT' : ''));
   },
-  // 69 精造重置：清空精造并回初始 4 条，消耗档位对应的重塑之锤（品质 3/4/5）。仅热更表有该号。
+  // 69 精造重置：RuleData「重置成功装备记录的精造石使用数量变为0，精造幸运值变为0，同时会重新随机该装备的精造属性」，
+  // 消耗档位对应的重塑之锤（品质 3/4/5）。仅热更表有该号。
   69: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 69, -1, uuid);
@@ -642,8 +674,9 @@ const handlers: Record<number, Handler> = {
     if (countItem(p, cost.tempId) < cost.count) return ackCode(ctx, 69, -1, uuid);
     consumeItems(p, [{ tempId: cost.tempId, count: cost.count }]);
     pushItemStock(ctx, p, cost.tempId);
-    it.forgeAttr = fgDefaultForge(it.tempId, it.uuid);
-    it.forgeScore = fgScoreOf(it.forgeAttr, it.tempId);
+    const roll = fgRoll({ itemLv: it.itemLv, lucky: 0 }, cfg, [], []);
+    it.forgeAttr = roll.attrs;
+    it.forgeScore = roll.score;
     it.lucky = 0;
     it.stone = 0;
     delete it.pendingForge;

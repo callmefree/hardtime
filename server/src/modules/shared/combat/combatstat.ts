@@ -29,6 +29,7 @@ import { guildLongBuffBonus } from '../../guild/guildlong.ts';
 import { guildUltBuffBonus } from '../../guild/guildult.ts';
 import { equipSetBonusOf, equipUseBagsOf, gongmingBonusOf } from '../equip/suitgongming.ts';
 import { bsCitaoBonusOf } from '../equip/baoshi.ts';
+import { forgeBonusOf } from '../equip/forgebonus.ts';
 import type { BuffStatBonus } from '../../../core/skillbuff.ts';
 import type { PlayerRecord } from '../../../core/store.ts';
 
@@ -227,7 +228,12 @@ export function combatStatsOf(p: PlayerRecord): CombatStats {
   const atkValFromCitao = Math.round(citaoB.attackStrenVal + citaoB.magicStrenVal);
   const citaoAtkRate = citaoB.attackStrenRate + citaoB.magicStrenRate;
   citaoB.defenseVal = Math.round(citaoB.defenseVal);
-  const base = s.attack + stren.atk + fameAtk + talentAtk + guildAtkVal + atkValFromSets + atkValFromCitao;
+  // batch53：已穿当前页装备精造属性（attackStrenVal/magicStrenVal 进 base，Rate 与公会/共鸣/洗练同乘法位，
+  // defenseVal 进护甲；技能增伤/伤害增幅等无既有通道的键只进 forgeBonus.raw，不改伤害公式）。
+  const forge = forgeBonusOf(p);
+  const atkValFromForge = Math.round(forge.attackStrenVal + forge.magicStrenVal);
+  const forgeAtkRate = forge.attackStrenRate + forge.magicStrenRate;
+  const base = s.attack + stren.atk + fameAtk + talentAtk + guildAtkVal + atkValFromSets + atkValFromCitao + atkValFromForge;
   const ovDef = Number((p as { statOverride?: { defense?: number } }).statOverride?.defense);
   // r321 Stage 2：测试钩子 —— GM setatk 把攻击钉到指定值（多 Boss 副本验收要一刀秒，否则上百刀才清图）。
   // 只有显式写过 statOverride.attack 才生效，默认 undefined ⇒ 产品伤害公式与官服对拍口径完全不变。
@@ -235,15 +241,15 @@ export function combatStatsOf(p: PlayerRecord): CombatStats {
   if (Number.isFinite(ovAtk) && ovAtk > 0) {
     return {
       minAtk: ovAtk, maxAtk: ovAtk,
-      defense: Number.isFinite(ovDef) && ovDef > 0 ? ovDef : Math.round((s.defense + eqDef + stren.def + citaoB.defenseVal) * (1 + gongmingDefenseRate)),
+      defense: Number.isFinite(ovDef) && ovDef > 0 ? ovDef : Math.round((s.defense + eqDef + stren.def + citaoB.defenseVal + forge.defenseVal) * (1 + gongmingDefenseRate)),
       equips, eqAtkMin, eqAtkMax, eqDef, guildAtkVal, guildAtkRate, atkValFromSets, gongmingDefenseRate, suitCritRate, atkValFromCitao, citaoAtkRate, bossDamageRateFromCitao: citaoB.bossDamageRate,
     };
   }
-  const atkScale = (1 + guildAtkRate) * (1 + gongmingAtkRate) * (1 + citaoAtkRate);
+  const atkScale = (1 + guildAtkRate) * (1 + gongmingAtkRate) * (1 + citaoAtkRate) * (1 + forgeAtkRate);
   return {
     minAtk: Math.round((base + eqAtkMin) * atkScale),
-    maxAtk: Math.round(((s.attackMax ?? s.attack) + stren.atk + fameAtk + talentAtk + guildAtkVal + atkValFromSets + atkValFromCitao + Math.max(eqAtkMax, eqAtkMin)) * atkScale),
-    defense: Number.isFinite(ovDef) && ovDef > 0 ? ovDef : Math.round((s.defense + eqDef + stren.def + citaoB.defenseVal) * (1 + gongmingDefenseRate)),
+    maxAtk: Math.round(((s.attackMax ?? s.attack) + stren.atk + fameAtk + talentAtk + guildAtkVal + atkValFromSets + atkValFromCitao + atkValFromForge + Math.max(eqAtkMax, eqAtkMin)) * atkScale),
+    defense: Number.isFinite(ovDef) && ovDef > 0 ? ovDef : Math.round((s.defense + eqDef + stren.def + citaoB.defenseVal + forge.defenseVal) * (1 + gongmingDefenseRate)),
     equips,
     eqAtkMin,
     eqAtkMax,
@@ -272,17 +278,20 @@ export function combatStrenOf(p: PlayerRecord): { attackStren: number; magicStre
   const stren = strenBonus(p.strengLvs ?? {});
   const suitB = equipSetBonusOf(p);
   const citao = bsCitaoBonusOf(p);
+  const forge = forgeBonusOf(p);
   const attackStren = Math.round(
-    (stren.atk + (fameOn ? fam.attackStren : 0) + tb.attackStren + (c.guildAtkVal ?? 0) + suitB.attackStrenVal + citao.attackStrenVal)
+    (stren.atk + (fameOn ? fam.attackStren : 0) + tb.attackStren + (c.guildAtkVal ?? 0) + suitB.attackStrenVal + citao.attackStrenVal + forge.attackStrenVal)
     * (1 + (c.guildAtkRate ?? 0))
     * (1 + gongmingBonusOf(p).attackStrenRate)
-    * (1 + citao.attackStrenRate),
+    * (1 + citao.attackStrenRate)
+    * (1 + forge.attackStrenRate),
   );
   const magicStren = Math.round(
-    (stren.mag + (fameOn ? fam.magicStren : 0) + tb.magicStren + (c.guildAtkVal ?? 0) + suitB.magicStrenVal + citao.magicStrenVal)
+    (stren.mag + (fameOn ? fam.magicStren : 0) + tb.magicStren + (c.guildAtkVal ?? 0) + suitB.magicStrenVal + citao.magicStrenVal + forge.magicStrenVal)
     * (1 + (c.guildAtkRate ?? 0))
     * (1 + gongmingBonusOf(p).magicStrenRate)
-    * (1 + citao.magicStrenRate),
+    * (1 + citao.magicStrenRate)
+    * (1 + forge.magicStrenRate),
   );
   return { attackStren, magicStren };
 }
@@ -410,6 +419,7 @@ export function fullCombatAttrsOf(
   const totalJiSu = tb.jiSuRate + (bb?.jiSuRate ?? 0) + suitBFull.jiSuRate;
   const totalZengShang = racePassiveOf(p.race, 'zengShangRate') + tb.zengShangRate + (bb?.zengShangRate ?? 0) + suitBFull.zengShangRate;
   const citaoPanel = bsCitaoBonusOf(p);
+  const forgePanel = forgeBonusOf(p);
   const totalJianShang = racePassiveOf(p.race, 'jianShangRate') + tb.jianShangRate + (bb?.jianShangRate ?? 0) + citaoPanel.jianShangRate;
   const totalDefense = (bb?.defenseFlat || bb?.defenseRate)
     ? Math.round((c.defense + (bb?.defenseFlat ?? 0)) * (1 + (bb?.defenseRate ?? 0)))
@@ -435,8 +445,8 @@ export function fullCombatAttrsOf(
     { key: 13, value: totalMingZhong ? String(totalMingZhong) : '0.0' },
     { key: 14, value: totalShanDuo ? String(totalShanDuo) : '0.0' },
     { key: 15, value: tb.quanNengRate ? String(tb.quanNengRate) : '0.0' },
-    ...((fameOn || tb.attackStren || c.guildAtkVal || (c.atkValFromSets ?? 0) || (c.atkValFromCitao ?? 0) || citaoPanel.attackStrenRate) ? [{ key: 16, value: String(Math.round((stren.atk + (fameOn ? fam.attackStren : 0) + tb.attackStren + (c.guildAtkVal ?? 0) + suitBFull.attackStrenVal + citaoPanel.attackStrenVal) * (1 + (c.guildAtkRate ?? 0)) * (1 + gongmingBonusOf(p).attackStrenRate) * (1 + citaoPanel.attackStrenRate))) }] : []),
-    { key: 17, value: String(Math.round((stren.mag + (fameOn ? fam.magicStren : 0) + tb.magicStren + (c.guildAtkVal ?? 0) + suitBFull.magicStrenVal + citaoPanel.magicStrenVal) * (1 + (c.guildAtkRate ?? 0)) * (1 + gongmingBonusOf(p).magicStrenRate) * (1 + citaoPanel.magicStrenRate))) },
+    ...((fameOn || tb.attackStren || c.guildAtkVal || (c.atkValFromSets ?? 0) || (c.atkValFromCitao ?? 0) || citaoPanel.attackStrenRate || citaoPanel.attackStrenVal || forgePanel.attackStrenVal || forgePanel.attackStrenRate) ? [{ key: 16, value: String(Math.round((stren.atk + (fameOn ? fam.attackStren : 0) + tb.attackStren + (c.guildAtkVal ?? 0) + suitBFull.attackStrenVal + citaoPanel.attackStrenVal + forgePanel.attackStrenVal) * (1 + (c.guildAtkRate ?? 0)) * (1 + gongmingBonusOf(p).attackStrenRate) * (1 + citaoPanel.attackStrenRate) * (1 + forgePanel.attackStrenRate))) }] : []),
+    { key: 17, value: String(Math.round((stren.mag + (fameOn ? fam.magicStren : 0) + tb.magicStren + (c.guildAtkVal ?? 0) + suitBFull.magicStrenVal + citaoPanel.magicStrenVal + forgePanel.magicStrenVal) * (1 + (c.guildAtkRate ?? 0)) * (1 + gongmingBonusOf(p).magicStrenRate) * (1 + citaoPanel.magicStrenRate) * (1 + forgePanel.magicStrenRate))) },
     { key: 18, value: String(maxHp) },
     // 种族被动（RaceSkillData）：人类 zengShangRate=0.02 / jianShangRate=0.005。
     // 官服 lv16 法师 S2C_3 实测 28=0.0259 / 29=0.0079；差值来自装备 appAttr（见文件头说明）。

@@ -58,7 +58,6 @@ import {
   talentRow, talentUnlockLevel,
 } from './modules/skill_talent/talent.ts';
 import { skillUpPlan } from './modules/skill_talent/skillup.ts';
-import { fgChongZhuCost, fgDefaultForge, fgInheritCost, fgItemLv, fgLeapCost, fgLeapMax, fgPlan, fgReforgeRoll, fgResetCost, fgRoll, fgScoreOf, fgSwapForge, fgZeroScore } from './modules/blacksmith/forge.ts';
 import {
   BANK_BAG, bankIconIds, bankPages, bankStateOf, bankTabList, clearBankPage,
   depositToBank, moveFrame, setBankState, withdrawFromBank,
@@ -1238,11 +1237,21 @@ function bagItemInfoOf(
   const mainAttr = it.random?.mainAttr?.length ? it.random.mainAttr : (it.mainAttr?.length ? it.mainAttr : (equipInfo.mainAttr ?? []));
   const specificAttr = it.random?.specificAttr?.length ? it.random.specificAttr : (equipInfo.specificAttr ?? []);
   const appAttr = it.random?.appAttr?.length ? it.random.appAttr : (it.appAttr?.length ? it.appAttr : (equipInfo.appAttr ?? []));
+  // batch53：S2C_8 / S2C_10 装备帧补齐精造字段（与 playerview.itemInfoOf 同口径）。
+  // 改前这里不写 forgeAttr/forgeScore/lucky/stone ⇒ 背包/挑战装备页工具提示看不到精造属性，
+  // EquipTipsBodyView 的「精造区 + 锤子入口 btnJing」只在 forgeAttr 非空时显示，导致入口整体缺失。
+  // 未精造装备按官服 42412 件样本口径省略 forgeAttr/forgeScore（默认 0 阶/无属性）。
+  const forgeAttr = it.forgeAttr && it.forgeAttr.length ? it.forgeAttr : undefined;
+  const forgeScore = it.forgeScore && it.forgeScore.length ? it.forgeScore : undefined;
   return {
     ...base,
     mainAttr,
     specificAttr,
     appAttr,
+    ...(forgeAttr ? { forgeAttr } : {}),
+    ...(forgeScore ? { forgeScore } : {}),
+    ...(Number(it.lucky ?? 0) ? { lucky: Number(it.lucky) } : {}),
+    ...(Number(it.stone ?? 0) ? { stone: Number(it.stone) } : {}),
     itemLv: it.itemLv ?? equipInfo.itemLv ?? equipInfo.needLv ?? 1,
     // r316 Stage 2：随机实例的 zhanli 随装备一起掷（官服 lv9 实例 29~51），优先于配置表（表列对 random=1 恒空）。
     zhanli: it.random?.zhanli ?? equipInfo.zhanli ?? 0,
@@ -1257,6 +1266,7 @@ function bagItemInfoOf(
     source: 0,
     start: { it1: it.star ?? 0, it2: it.starProgress ?? 0 },
     fuhuaType: it.fuhua?.type ?? 0,
+    ...(it.fuhua?.attr?.length ? { fuhuaAttr: it.fuhua.attr } : {}),
   };
 }
 
