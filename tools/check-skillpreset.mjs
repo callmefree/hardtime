@@ -52,6 +52,15 @@ if (UNIT) {
   ck('196 推荐方案写入 skillQuick（10 格）', rp.skillQuick?.length === 10 && rp.skillQuick[1].skillId === '60003');
   ck('196 推荐方案写天赋与 currSkillIndex', rp.talentIndex === 1 && rp.talents?.['16000'] === 3 && sr.body.currSkillIndex === 1);
   ck('196 推荐方案跨职业拒绝', M.spSelect(rp, 0, '1').reason === 'vocation-mismatch');
+  // batch56：推荐方案按可用总点数（等级×1）裁剪，不得出现负余量
+  const sumTal = (o) => Object.values(o ?? {}).reduce((a, b) => a + (Number(b) || 0), 0);
+  const rpLow = { vocation: 6, lv: 24, skills: [], skillPreset: { idx: 0, names: {} } };
+  const srLow = M.spSelect(rpLow, 0, '16');
+  ck('batch56 推荐方案 lv24 投入不超过总点数 24', srLow.ok && sumTal(rpLow.talents) <= 24);
+  ck('batch56 推荐方案 lv24 未使用非负', 24 - sumTal(rpLow.talents) >= 0);
+  const rpLow2 = { vocation: 6, lv: 24, skills: [], skillPreset: { idx: 0, names: {} } };
+  M.spSelect(rpLow2, 0, '15');
+  ck('batch56 推荐方案单体 15 同口径裁剪', sumTal(rpLow2.talents) <= 24);
   const s0 = M.spSelect(p, 0, '28');
   ck('196 it1=0 按 SkillOrderData.id 选中（28 → 序号 3）', s0.ok && s0.body.index === 3 && p.skillPreset.idx === 3);
   ck('196 非法模式 reason=bad-mode', M.spSelect(p, 5, 1).reason === 'bad-mode');

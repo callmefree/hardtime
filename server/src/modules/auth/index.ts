@@ -29,7 +29,7 @@ import { strenBonus } from '../shared/equip/strengthen.ts';
 import { fgEnsurePlayerInitialForge } from '../shared/equip/forgeinitial.ts';
 import { swAttrs, swPointsOf } from '../gm/shengwang.ts';
 import { combatAttrsOf } from '../shared/combat/combatstat.ts';
-import { talentPointsTotal } from '../skill_talent/talent.ts';
+import { talentNormalize, talentPointsTotal } from '../skill_talent/talent.ts';
 import { csEyePets } from '../gm/charstate.ts';
 import { ssMailList } from '../shared/social/socialstate.ts';
 import { applyCreatePlayer, defaultSkinOf, skinResIdOf } from '../../core/createplayer.ts';
@@ -154,6 +154,17 @@ function enterRole(ctx: Ctx, id: string, uuid: number, opts?: { viaReconnect?: b
     if (forgeInitN > 0) {
       world.save();
       ctx.log(`FORGE INIT backfill ${forgeInitN} item(s) role=${p.id}`);
+    }
+    // batch56：天赋存量校正（登录即裁）。batch52 曾按 giftIds 全量写天赋，低等级角色会出现
+    // 某档已投入 > 总点数（lv24/52 点 → 未使用 −28）。这里按同一裁剪口径重算：超出可用点数的
+    // 档位按拓扑序保留前缀、超出部分跳过；合法档位原样保留；技能栏 skillQuick 不动。
+    const tn = talentNormalize(p);
+    if (tn.changed) {
+      world.save();
+      ctx.log(
+        `TALENT NORMALIZE role=${p.id} lv=${p.lv} before=${tn.before} after=${tn.after} ` +
+          tn.ascriptions.map((a) => `asc${a.ascription}:${a.before}->${a.after}/budget${a.budget}`).join(' '),
+      );
     }
     // 第 103 轮：连接坐标从存档坐标起算，保证 1426（我的位置）与 1427（目标坐标）同源；
     // 客户端正常流程登录后立刻发 209 进图，此后以 201 下发的坐标为准。同连接重连（doResumeGame）保留实时坐标。

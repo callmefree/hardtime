@@ -3,7 +3,7 @@
 // 因此就是表内出现顺序）；C2S_196 的 it1=1 传页签序号、it1=0 传 SkillOrderData.id。
 // C2S_198 是 sendMsgCallBack，回包 IntStrMsg.strValue 即最终方案名。
 import { readFileSync } from 'node:fs';
-import { talentDefaultIndex, talentListOf, talentRows } from './talent.ts';
+import { talentDefaultIndex, talentListOf, talentNormalize, talentRows } from './talent.ts';
 
 const SEP = String.fromCharCode(96);
 const TABLE = 'SkillOrderData.txt';
@@ -232,10 +232,22 @@ export function spSelect(p: SpSelectPlayer | null, it1Raw: unknown, it2Raw: unkn
     const voc = Number(p.vocation ?? 0);
     if (r.vocation !== 0 && voc > 0 && r.vocation !== voc) return { ok: false, reason: 'vocation-mismatch' };
     const quick = spRecommendQuick(r);
-    const talents = spRecommendTalents(r, voc || r.vocation);
+    const presetTalents = spRecommendTalents(r, voc || r.vocation);
     p.skillQuick = quick.map((s) => ({ ...s }));
-    p.talents = { ...talents };
+    // batch56：推荐方案 giftIds 是完整成型 build（如防护骑士 15/16 = 52 点），只覆盖**本方案档位**，
+    // 保留其它档位已投资；随后按可用总点数裁剪（低等级不会顶成负余量）。
+    const asc = r.skillGift > 0 ? r.skillGift : talentDefaultIndex(p as any);
+    const rootAsc = new Map<string, number>();
+    for (const t of talentRows()) if (t.lv === 1) rootAsc.set(String(t.id), t.ascription);
+    const merged: Record<string, number> = {};
+    for (const [id, lv] of Object.entries(p.talents ?? {})) {
+      const a = rootAsc.get(String(id));
+      if (a === undefined || a !== asc) merged[id] = lv;
+    }
+    for (const [id, lv] of Object.entries(presetTalents)) merged[id] = lv;
+    p.talents = merged;
     if (r.skillGift > 0) p.talentIndex = r.skillGift;
+    talentNormalize(p as any); // 回包/存档都以裁剪后的天赋为准
     const tIdx = r.skillGift > 0 ? r.skillGift : talentDefaultIndex(p as any);
     return {
       ok: true,

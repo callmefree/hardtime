@@ -193,6 +193,117 @@ export function talentSpentTotal(p: TalentState & { vocation: number }): number 
   return n;
 }
 
+/**
+ * batch56：天赋裁剪（预设应用 / 登录存量校正共用同一口径）。
+ *
+ * 官服/客户端口径（client-hot-486 实证）：
+ * - 天赋总点数 = `playerData.netData.getNumber(20013)`，本仓 = 等级 × 1（inferred）+ GM 追加；
+ * - 面板「已投入 X 点天赋点（Y 点未使用）」= `getTalentPointFromAscription(current)` 与
+ *   `getAllTalentPNum(current) − spent`（VocationTalentView.refrehVocationTalentView / TBCTalentSubView.updateTalentNum）；
+ * - 推荐方案 `SkillOrderData.giftIds` 是完整成型的 build（防护骑士 15/16 = 52 点），按
+ *   `VocationTalentData.realId = id×10 + lv` 逐条计等级（客户端 `getTalentByRealIDAndType` 同口径）。
+ *   直接全量写入会在低等级角色把某方案投入顶到 52 > 总点数（lv24 → 24）⇒ 未使用 = −28。
+ *
+ * 裁剪算法（=「按可用点数顺序投入、只留已解锁层级、超出部分跳过」）：
+ * - 每个方案（ascription）独立预算 = 总点数（客户端所有档位共用同一 totalTalentPointNum，按档位各自判余量）；
+ *   角色 < TalentUnlockLevel(10) 或该档 openLv 未开 ⇒ 预算 0；
+ * - 仅当该档已投入 > 预算时裁剪：按**拓扑序**（前置天赋在前，同层按 needPoint、id 升序 = 表内构建顺序）
+ *   逐节点保留原有等级，累计到预算为止；预算耗尽后更靠后的层全部跳过 ⇒ 保留「前缀」，
+ *   天然满足 preTelent/needPoint，也不会出现负余量；
+ * - 已投入 ≤ 预算的档位**原样保留**（不重排、不动用户合法存量）。幂等。
+ */
+function orderedRootsForAscription(vocation: number, ascription: number): TalentRow[] {
+  const nodes = talentRoots(vocation).filter((r) => r.ascription === ascription);
+  const byId = new Map(nodes.map((n) => [String(n.id), n]));
+  const indeg = new Map<string, number>(nodes.map((n) => [String(n.id), 0]));
+  const adj = new Map<string, TalentRow[]>();
+  for (const n of nodes) {
+    const pre = String(n.preTelent ?? '').trim();
+    if (!pre || !byId.has(pre)) continue; // 前置不在本档（或为空）视为已满足
+    if (!adj.has(pre)) adj.set(pre, []);
+    adj.get(pre)!.push(n);
+    indeg.set(String(n.id), (indeg.get(String(n.id)) ?? 0) + 1);
+  }
+  const pick = (a: TalentRow, b: TalentRow) => (a.needPoint !== b.needPoint ? a.needPoint - b.needPoint : a.id - b.id);
+  const ready = nodes.filter((n) => (indeg.get(String(n.id)) ?? 0) === 0).sort(pick);
+  const out: TalentRow[] = [];
+  while (ready.length) {
+    const n = ready.shift()!;
+    out.push(n);
+    for (const next of adj.get(String(n.id)) ?? []) {
+      const d = (indeg.get(String(next.id)) ?? 1) - 1;
+      indeg.set(String(next.id), d);
+      if (d === 0) {
+        ready.push(next);
+        ready.sort(pick);
+      }
+    }
+  }
+  if (out.length < nodes.length) {
+    // 环/配错兜底：未纳入的节点按 (needPoint,id) 追加，保证不漏。
+    const seen = new Set(out.map((n) => String(n.id)));
+    for (const n of nodes.filter((x) => !seen.has(String(x.id))).sort(pick)) out.push(n);
+  }
+  return out;
+}
+
+export type TalentCapAscription = { ascription: number; before: number; after: number; budget: number };
+export type TalentNormalizeResult = { changed: boolean; before: number; after: number; ascriptions: TalentCapAscription[] };
+
+/** 单档裁剪：把该档已投入压到 budget 以内（只裁不增）。返回裁剪后各节点等级。 */
+function capAscriptionTalents(
+  p: { vocation: number; talents?: Record<string, number> },
+  ascription: number,
+  budget: number,
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  let taken = 0;
+  for (const n of orderedRootsForAscription(Number(p.vocation), ascription)) {
+    const cur = Math.max(0, Math.trunc(Number(p.talents?.[n.id] ?? 0) || 0));
+    if (cur <= 0) continue;
+    const want = Math.min(cur, Math.max(1, Number(n.maxLv) || cur));
+    const place = Math.min(want, Math.max(0, budget - taken));
+    if (place <= 0) continue;
+    const pre = String(n.preTelent ?? '').trim();
+    if (pre && (out[pre] ?? 0) < (Number(n.preTelentLv) || 0)) continue; // 前置未满足 ⇒ 无法保留本节点
+    out[String(n.id)] = place;
+    taken += place;
+  }
+  return out;
+}
+
+/** 全局裁剪：对每个「已投入 > 预算」的档位按同一口径重算；合法档位原样保留。幂等。 */
+export function talentNormalize(p: TalentState & { vocation: number }): TalentNormalizeResult {
+  const before = talentSpentTotal(p);
+  const res: TalentNormalizeResult = { changed: false, before, after: before, ascriptions: [] };
+  if (!p.talents) return res;
+  const voc = Number(p.vocation) || 0;
+  if (!voc) return res;
+  const roots = talentRoots(voc);
+  const self = new Map(roots.map((r) => [String(r.id), r]));
+  const present = new Set<number>();
+  for (const [id, lv] of Object.entries(p.talents)) {
+    if ((Number(lv) || 0) > 0 && self.has(id)) present.add(self.get(id)!.ascription);
+  }
+  const total = talentPointsTotal(p);
+  const unlocks = talentUnlockLevel();
+  const opens = new Map(talentOpenAscriptions(voc).map((a) => [a.ascription, a.openLv]));
+  for (const asc of [...present].sort((a, b) => a - b)) {
+    const openLv = opens.get(asc) ?? 1;
+    const budget = Number(p.lv) < unlocks || Number(p.lv) < openLv ? 0 : total;
+    const spent = talentSpentIn(p, asc);
+    if (spent <= budget) continue;
+    const capped = capAscriptionTalents(p, asc, budget);
+    for (const r of roots) if (r.ascription === asc) delete p.talents[String(r.id)];
+    for (const [id, lv] of Object.entries(capped)) p.talents[id] = lv;
+    const after = Object.values(capped).reduce((a, b) => a + b, 0);
+    res.ascriptions.push({ ascription: asc, before: spent, after, budget });
+    res.changed = true;
+  }
+  res.after = talentSpentTotal(p);
+  return res;
+}
+
 export function talentLvOf(p: TalentState, id: number): number {
   return Math.max(0, Math.trunc(Number(p.talents?.[id] ?? 0) || 0));
 }
