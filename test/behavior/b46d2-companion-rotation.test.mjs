@@ -65,7 +65,7 @@ if (!HAS_DATA) {
   });
   const makePlayerAt = (id, o = {}) => makePlayer({ id, race: 1, vocation: 1, talentIndex: 1, lv: 60, exp: 0, talents: {}, skills: [], mapId: 'f1012', ...o });
 
-  test('b46d2 :: 技能元数据按 skillQuick 顺序 + 表内蓝耗/CD/读条（20016 cd=0→官服观测 6400）', () => {
+  test('b46d2 :: 技能元数据按 skillQuick 顺序 + 表内蓝耗/CD/读条（20016 cd=0→官服观测 2800）', () => {
     const lr = companions.companionSkillMetasOf(lrDef);
     const sl = companions.companionSkillMetasOf(slDef);
     // batch48：按官服 f1012 400s 运行时录制收敛 —— 伙伴从未施放 60002/60017，且 60000 普通攻击在栏内。
@@ -85,9 +85,9 @@ if (!HAS_DATA) {
     const ice = sl.find((m) => m.realId === '20016001');
     assert.equal(ice.cdMs, 0);
     assert.equal(ice.castingTimeMs, 2000);
-    // batch48：官服 f1012 真实施法起点中位 6.42s（2800 是 batch46D2 的短窗下限，会把特效甩快 2 倍）。
-    assert.equal(companions.companionSkillCooldownMs(ice), 6400);
-    assert.equal(companions.companionSkillCooldownMs(blizzard), 16800, '暴风雪 6s 引导 + 9s cd ⇒ 官服中位 16.8s');
+    // batch50：官服 f1012 同战斗段 20016 最小间隔 2.79~2.82s（6.42 是 20004 的中位数被误抄）。
+    assert.equal(companions.companionSkillCooldownMs(ice), 2800, '寒冰箭表 cd=0 + 2s 读条，官服同战斗段间隔 2.8s');
+    assert.equal(companions.companionSkillCooldownMs(blizzard), 9000, '暴风雪表 cd=9s，官服同战斗段间隔 9.21~10.25s（不叠加 6s 引导）');
     const strike = lr.find((m) => m.realId === '60001001');
     assert.equal(companions.companionSkillCooldownMs(strike), 4800, '神圣打击官服中位 4.82s');
     const buff = sl.find((m) => m.realId === '20005001');
@@ -142,6 +142,22 @@ if (!HAS_DATA) {
     assert.ok((f111.body.actors ?? []).every((a) => a.attackResult === 1 && a.hurt > 0));
     assert.equal(f111.body.actors[0].death, 0);
     assert.ok(frames.some((f) => f.id === 31), '圣焰陷阱 S2C_31 复用既有通道');
+  });
+
+  test('batch50 :: 20022001 暴风雪按官服模板 trap2002201 下发 S2C_31（lefttime 6000）', () => {
+    const p = makePlayerAt('pmb50-blizzard');
+    const cp = companionOf(slDef, 'Cp_f1012_2-pmb50-blizzard', 10, 11, {});
+    const m = monster('Mb50', 11, 11, 10000, 10000);
+    const { ctx, frames } = makeScene(p, { companions: [cp], monsters: [m] });
+    const r = combatMod.companionCastSkill(ctx, cp, '20022001', [m.id], m.id, 1000);
+    assert.equal(r.ok, true);
+    const f31 = frames.find((f) => f.id === 31);
+    assert.ok(f31, '暴风雪必须下发 S2C_31（官服 7/7 次带 trap2002201）');
+    const row = f31.body.trapList[0];
+    assert.equal(row.templateId, 'trap2002201', 'TrapData 只有 trap2002200..2210，直接拼 trap20022001 会被客户端静默丢弃');
+    assert.equal(row.skillid, '20022001');
+    assert.equal(row.lefttime, '6000', '官服 S2C_31 实测 lefttime=6000（desc1 6 秒 6 波）');
+    assert.equal(row.ownerId, cp.id);
   });
 
   test('b46d2 :: 60012001 正义责难（嘲讽）无伤害 actor，怪物 HP 不变', () => {

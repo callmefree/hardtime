@@ -29,6 +29,15 @@ export interface TrapRec {
 const byMap = new Map<string, TrapRec[]>();
 let seq = 0;
 const MAX_PER_MAP = 64;
+/**
+ * batch50：官服模板名与 'trap'+skillId 不一致的特例（逐帧实证）。
+ * 20022001 暴风雪在官服 f1012 录制里 7 次施法全部下发 S2C_31 templateId='trap2002201'
+ * （101.68/235.97/272.46/282.70/299.55/309.77/318.99，skillid=20022001，lefttime='6000'）；
+ * TrapData 只有 trap2002200..trap2002210，没有 trap20022001，直接拼名会被 tpAdd 静默丢弃。
+ */
+const TRAP_TEMPLATE_ALIAS: Record<string, string> = { '20022001': 'trap2002201' };
+/** 官服 S2C_31 实测 lefttime（ms）：暴风雪 6000（desc1「6 秒内」6 波）；TrapData.delayTime=0 不携带时长。 */
+const TRAP_LIFETIME_MS: Record<string, number> = { '20022001': 6000 };
 
 function mapOf(mapId: unknown): string {
   return String(mapId ?? '').trim();
@@ -45,8 +54,10 @@ function prune(mapId: string, now = Date.now()): TrapRec[] {
 export function tpTemplateOf(skillId: unknown): string | null {
   const sid = String(skillId ?? '').trim();
   if (!sid) return null;
-  const tpl = 'trap' + sid;
-  return wvTrapDelayOf(tpl) === null ? null : tpl;
+  const direct = 'trap' + sid;
+  if (wvTrapDelayOf(direct) !== null) return direct;
+  const alias = TRAP_TEMPLATE_ALIAS[sid];
+  return alias && wvTrapDelayOf(alias) !== null ? alias : null;
 }
 
 /**
@@ -65,9 +76,12 @@ export function tpAdd(
   const map = mapOf(mapId);
   const sid = String(skillId ?? '').trim();
   if (!map || !sid) return null;
-  const templateId = 'trap' + sid;
+  const templateId = tpTemplateOf(sid);
+  if (!templateId) return null;
   const delay = wvTrapDelayOf(templateId);
   if (delay === null) return null;
+  // batch50：表内 delayTime=0 的技能按官服 S2C_31 实测 lefttime 兜底（20022001=6000ms）。
+  const lifetime = TRAP_LIFETIME_MS[sid] ?? (delay > 0 ? delay : 0);
   const arr = prune(map, now);
   const rec: TrapRec = {
     id: 'tr' + (++seq) + '-' + map,
@@ -78,7 +92,7 @@ export function tpAdd(
     x: Math.trunc(Number(x) || 0),
     y: Math.trunc(Number(y) || 0),
     dir: Math.trunc(Number(dir) || 0),
-    expireAt: delay > 0 ? now + Math.trunc(delay) : 0,
+    expireAt: lifetime > 0 ? now + Math.trunc(lifetime) : 0,
   };
   arr.push(rec);
   while (arr.length > MAX_PER_MAP) arr.shift();
@@ -91,7 +105,7 @@ export function tpAdd(
     x: rec.x,
     y: rec.y,
     dir: rec.dir,
-    lefttime: Math.max(0, Math.trunc(delay)),
+    lefttime: Math.max(0, Math.trunc(lifetime)),
   };
 }
 

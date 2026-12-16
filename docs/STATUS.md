@@ -999,3 +999,16 @@ v01 `56caaa5`（12:50 部署）实玩反馈四条全部定位到服务端「回�
 **门禁**：gate:static EXIT=0（COMPANION/EXP_CAP/SUMMON 三绿）；`COVERAGE_GATE_GREEN`（handlers 1099 / sends 1233 未变）；npm test **2829/2829**；replay **4/4** `OFFICIAL_REPLAY_ALL_GREEN`；acceptance-parallel **187/189**（`killreward_e2e` 因 `server/data/world.json` 残留 `tuoguan.run.state=1` 误红，复位夹具后单跑 8/8 `KILLREWARD_GREEN`；`player_menu` 为 batch47/48 同一既有基线红）；regress **23/17**（同 batch48 档，唯一差异 `probe-ai` 在改动前后各跑两次都 FAIL，属既有抖动）；CI run **49703948723 success**。
 
 **部署**：v01 备份 `backups/world-before-batch49-20261216-103737.json`（md5 66cd55af…），同步 index.ts＋companions.ts，重建镜像后 force-recreate，启动 14 modules/1099 handlers、无 ERROR。报告 `/workspace/.tmp/batch49/report.md`。
+---
+
+## batch50：塞勒纳斯暴风雪不释放（2026-12-16）
+
+用户反馈「官服伙伴会放暴风雪（20022），私服似乎没有」。官服 f1012 录制逐帧复核：暴风雪同战斗段施法起点间隔 9.21/10.24/10.25s（7 次/84.5s 战斗 = 5.0 次/分），首放开战后 2.0~6.6s；batch48 的 16.84s 是把跨战斗空档 281.7→298.5 当冷却、又把 6s 引导叠进去。私服 v01 本局 2 次（跨两段战斗），同段首放正常但第二发被 16.8s 下限+1s tick/300ms 错峰推到 17~28s，短战斗看不到；且 `tpAdd` 拼 `trap20022001` 在 TrapData 不存在（表内只有 `trap2002200..2210`），官服 7/7 次暴风雪带的 `S2C_31 trap2002201/lefttime=6000` 从未下发，客户端无地面暴风雪。
+
+**修复**：① `companions.ts` `COMPANION_SKILL_CD_OBSERVED_MS['20022001']` 16800→**9000**（表内 cd，同段 9.21~10.25s）；同类误算的 `['20016001']` 6400→**2800**（官服同段最小 2.79~2.82s，6.42 是 20004 的中位数误抄）。② `combat_scene/trappush.ts` 增加官服模板别名 `20022001→trap2002201` 与 lefttime 6000，`tpTemplateOf/tpAdd` 走后可正常下发 S2C_31。③ 其他大技能首放核查（20004/20018/20016/60005001/60004001）均与官服同区间，未系统性偏晚；初始 CD 全就绪、蓝量 800+ 不构成门槛。
+
+**探针**（`probe50.mjs`：进 f1012→传送到 44,43 首领旁持续 35s，同一脚本 HEAD 改前/改后）：暴风雪首放 5.11s→**4.10s**（官服 1.96~6.65s）；战斗段 3.2→**5.3 次/分**（官服 5.0）；同段间隔 17.97s→**10.06/12.00s**；S2C_31 `trap2002201` 0→**3**（官服 7/7）。
+
+**门禁**：gate:static EXIT=0（COMPANION/EXP_CAP/SUMMON 三绿）；`COVERAGE_GATE_GREEN`（handlers 1099 / sends 1233 未变）；npm test **2830/2830**；replay **4/4** `OFFICIAL_REPLAY_ALL_GREEN`；acceptance-parallel **187/189**（`player_menu` 既有基线红；`coop_fuben` 并行时序抖红，隔离复跑 **13/13 COOP_FUBEN_OK**）；regress **22/18**（默认 9100 表服；相对 HEAD 23/17 仅 `probe-ai/hate/single-loop` 转红、`probe-crit` 转绿，均为与 f1012 伙伴/20022001 路径无关的既有探针/环境项，单独复跑仍红，其余 17 条红逐项一致）；CI 待回填。
+
+**部署**：待回填。报告 `/workspace/.tmp/batch50/report.md`。
