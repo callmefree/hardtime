@@ -7,7 +7,7 @@
 //   WYHDAdventureDlg.ts / WYHDZunXiangDlg.ts
 // 关键契约：sendMsgCallBack 的回调 (body, code) 必须带回请求 uuid；1572 的 strs 要被客户端拿去
 //   反查 WYHDSignData/WYHDSignDayData 的 item 弹奖励面板；1573 的 list[].strValue 必须是真实
-//   礼包 id，str 是活动结束绝对毫秒；1585 恒回 IntMsg{it}（0 = 已签完）。
+//   礼包 id，str 是距活动结束的剩余毫秒（TimerComp.startTimer 口径）；1585 恒回 IntMsg{it}（0 = 已签完）。
 import WebSocket from 'ws';
 import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
@@ -33,7 +33,7 @@ if (UNIT) {
   ck('1573 每日 list 非空', (g0.list ?? []).length >= 1);
   ck('1573 每日 strValue 非空', (g0.list ?? []).every((x) => String(x.strValue ?? '') !== ''));
   ck('1573 每周 list 非空', (g1.list ?? []).length >= 1);
-  ck('1573 str 绝对毫秒', Number(g0.str) > 1e12);
+  ck('1573 str 剩余毫秒', Number(g0.str) > 0 && Number(g0.str) < 60 * 86400e3);
   ck('1573 初始 intValue=0', (g0.list ?? []).every((x) => x.intValue === 0));
 
   // ---- 1574 礼包购买 ----
@@ -191,7 +191,7 @@ ck('1572 累计补签后 state=3', (f?.d?.leiJiAwards ?? []).find((x) => String(
 // ---- 1573 / 1574 礼包 ----
 a.clear(); u = await a.send(1573, { it: 0 }); f = await waitF(() => resp(a, 1573, u));
 ck('1573 每日 list 非空', (f?.d?.list ?? []).length >= 1);
-ck('1573 str 毫秒', Number(f?.d?.str) > 1e12);
+ck('1573 str 剩余毫秒', Number(f?.d?.str) > 0 && Number(f?.d?.str) < 60 * 86400e3);
 const giftId = String((f?.d?.list ?? [])[0]?.strValue ?? '');
 ck('1573 strValue 非空', giftId !== '');
 a.clear(); u = await a.send(1574, { intValue: 0, strValue: giftId }); f = await waitF(() => resp(a, 1574, u));

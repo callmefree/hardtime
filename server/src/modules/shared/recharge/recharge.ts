@@ -353,6 +353,9 @@ export interface RcApplyInput {
   state?: unknown;
   /** 入口 A 的扣费依据：某 tempId 当前持有点数；gm 入口不调用。 */
   countOf?: (tempId: string) => number;
+  /** 周期限购覆盖：type1/2 福利页日/周礼包与 WYHD 日/周礼包按周期台账计数；
+   *  返回 number 时替代订单历史计数，undefined 回退订单计数（其余永久/活动期限购口径不变）。 */
+  giftBoughtOf?: (giftId: number) => number | undefined;
 }
 
 /**
@@ -426,7 +429,9 @@ export function rcSettle(input: RcApplyInput, req: RcSettleReq, now: number = Da
   // 限购放在幂等窗口之后：连点两下的第二下要报 duplicate（不是 limit），语义才对得上客户端。
   if (gift && gift.limit > 0) {
     let bought = 0;
-    for (const k of Object.keys(st.orders)) if (Number(st.orders[k]?.giftId ?? 0) === gift.id) bought += 1;
+    const periodBought = input.giftBoughtOf ? input.giftBoughtOf(gift.id) : undefined;
+    if (typeof periodBought === 'number') bought = periodBought;
+    else for (const k of Object.keys(st.orders)) if (Number(st.orders[k]?.giftId ?? 0) === gift.id) bought += 1;
     if (bought >= gift.limit) return rcFail('limit', { nextState: st, total: st.total });
   }
   const slotsGift = !!gift && (gift.type === RC_GIFT_TYPE_SHOUCHONG || gift.type === RC_GIFT_TYPE_TBC);
@@ -858,6 +863,20 @@ export interface RcGiftBuyResult extends B4Result {
 
 function rcGiftFail(reason: string, st: RcState): RcGiftBuyResult {
   return { ok: false, code: -1, reason, applied: false, bought: 0, nextState: st };
+}
+
+/** 充值礼包第二页（ChongZhiGift2Data，付费行经 474/476 走 GiftData.giftId）：按 giftId 找 tab1 行并记一次已购。
+ *  返回更新后的 RcState（未命中返回 null，调用方不写）。 */
+export function rcGift2MarkPaidByGiftId(state: unknown, giftIdRaw: unknown): RcState | null {
+  const gid = strOf(giftIdRaw);
+  if (!gid) return null;
+  const row = rcGift2Rows().find((r) => r.giftId === gid);
+  if (!row) return null;
+  const st = rcStateOf(state);
+  const next: RcState = { ...st, gift2: { ...(st.gift2 ?? {}) } };
+  const id = String(row.id);
+  next.gift2![id] = Math.max(0, intOf(next.gift2![id], 0)) + 1;
+  return next;
 }
 
 /** C2S_2134 购买一行礼包：买满 buyNum 即封口（buyNum>=1 ⇒ 限购天然就是幂等闸门，不用 3 秒窗口）。

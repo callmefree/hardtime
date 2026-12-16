@@ -80,7 +80,52 @@ function boughtOf(p: PlayerRecord | null): Record<string, number> {
   return raw && typeof raw === 'object' ? (raw as Record<string, number>) : {};
 }
 
-/** 距下次重置的秒数（客户端 LiBaoView 的 timer 用 e.str 倒计时）：tab1 日→次日 0 点；tab2 周→下周一 0 点。 */
+function dayKey(now: number): string {
+  const d = new Date(now);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+}
+
+function weekKey(now: number): string {
+  const d = new Date(now);
+  const diff = (d.getDay() + 6) % 7;
+  return dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - diff).getTime());
+}
+
+let _typeById: Map<string, number> | null = null;
+function giftTypeOf(id: string): number {
+  if (!_typeById) {
+    _typeById = new Map();
+    for (const r of giftRows()) _typeById.set(r.id, r.type);
+  }
+  return _typeById.get(id) ?? -1;
+}
+
+/** 同步每日/每周礼包限购台账：type=1 按自然日重置、type=2 按周一 00:00 重置。
+ *  老档没有 period key ⇒ 视为首次同步，清掉当日/当周类型条目（旧档只有已领免费礼包）。 */
+function syncGiftBought(p: PlayerRecord, now: number): Record<string, number> {
+  const raw = boughtOf(p);
+  const next: Record<string, number> = { ...raw };
+  const holder = p as unknown as { giftBought?: Record<string, number>; giftBoughtDayKey?: string; giftBoughtWeekKey?: string };
+  const dk = dayKey(now);
+  const wk = weekKey(now);
+  let changed = false;
+  if (holder.giftBoughtDayKey !== dk) {
+    for (const k of Object.keys(next)) if (giftTypeOf(k) === 1) delete next[k];
+    holder.giftBoughtDayKey = dk;
+    changed = true;
+  }
+  if (holder.giftBoughtWeekKey !== wk) {
+    for (const k of Object.keys(next)) if (giftTypeOf(k) === 2) delete next[k];
+    holder.giftBoughtWeekKey = wk;
+    changed = true;
+  }
+  if (changed) holder.giftBought = next;
+  return next;
+}
+
+/** 距下次重置的毫秒数（client-hot/TimerComp.ts startTimer 以 ms 倒计时，LiBaoView 直接把 Number(str)
+ *  交给 timer，不再乘 1000）：tab1 日→次日 0 点；tab2 周→下周一 0 点。 */
 export function giftResetSec(now: number = Date.now(), type = 1): number {
   const d = new Date(now);
   let next: Date;
@@ -90,7 +135,28 @@ export function giftResetSec(now: number = Date.now(), type = 1): number {
   } else {
     next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 0, 0);
   }
-  return Math.max(0, Math.floor((next.getTime() - now) / 1000));
+  return Math.max(0, next.getTime() - now);
+}
+
+/** 当前周期已购/已领次数（自动按日/周重置；未命中行返回 0）。 */
+export function giftBoughtCount(p: PlayerRecord | null, idRaw: unknown, now: number = Date.now()): number {
+  if (!p) return 0;
+  const row = giftRowOf(idRaw);
+  const id = row ? row.id : String(idRaw ?? '').trim();
+  if (!id) return 0;
+  return Math.max(0, Math.trunc(Number(syncGiftBought(p, now)[id]) || 0));
+}
+
+/** 付费档经 474/476 成功后记一次已购次数（调用方负责限购校验与落盘）。 */
+export function giftMarkBought(p: PlayerRecord | null, idRaw: unknown, now: number = Date.now()): number {
+  if (!p) return 0;
+  const row = giftRowOf(idRaw);
+  const id = row ? row.id : String(idRaw ?? '').trim();
+  if (!id) return 0;
+  const map = syncGiftBought(p, now);
+  const n = Math.max(0, Math.trunc(Number(map[id]) || 0)) + 1;
+  (p as unknown as { giftBought?: Record<string, number> }).giftBought = { ...map, [id]: n };
+  return n;
 }
 
 /** C2S_493 回包：type 下全部礼包（付费档也下，客户端按 price 渲染「购买」）。 */
@@ -100,7 +166,7 @@ export function giftListPayload(p: PlayerRecord | null, typeRaw: unknown, now: n
   // 其余面板（6/14/15/48…，见 v01 日志的 C2S_493）各自解析自己的表，保持旧行为（空 list）不动，
   // 避免把 GiftData 行灌进别人的面板（第 20Q 最小爆炸半径）。
   if (type !== 1 && type !== 2) return { list: [], str: String(giftResetSec(now, type)) };
-  const bought = boughtOf(p);
+  const bought = p ? syncGiftBought(p, now) : {};
   const rows = giftRows().filter((r) => r.type === type);
   return {
     list: rows.map((r) => ({ strValue: r.id, intValue: Math.max(0, Math.trunc(Number(bought[r.id]) || 0)), intValue2: 0 })),
@@ -121,13 +187,14 @@ export function giftClaim(p: PlayerRecord | null, idRaw: unknown, now: number = 
   const row = giftRowOf(idRaw);
   if (!p) return { ok: false, reason: 'no-player', items: [], row, bought: 0 };
   if (!row) return { ok: false, reason: 'unknown-id', items: [], row, bought: 0 };
-  const bought = Math.max(0, Math.trunc(Number(boughtOf(p)[row.id]) || 0));
+  const map = syncGiftBought(p, now);
+  const bought = Math.max(0, Math.trunc(Number(map[row.id]) || 0));
   if (row.price !== 0) return { ok: false, reason: 'not-free', items: [], row, bought };
   if (row.limit >= 0 && bought >= row.limit) return { ok: false, reason: 'limit', items: [], row, bought };
   const items: [string, number][] = [];
   for (const [tid, n] of row.items) items.push([tid, n]);
   if (row.gold > 0) items.push(['10003', row.gold]);
-  const next = { ...boughtOf(p), [row.id]: bought + 1 };
+  const next = { ...map, [row.id]: bought + 1 };
   (p as unknown as { giftBought?: unknown }).giftBought = next;
   return { ok: true, items, row, bought: bought + 1 };
 }

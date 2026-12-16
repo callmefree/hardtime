@@ -124,8 +124,8 @@ export function zunxiangPayload(raw: unknown) {
  *        WYHDSignData(或 WYHDSignDayData) 反查 item 弹奖励面板，然后重发 1571 刷新。
  *        注意 addEvent 监听器签名是 (code, body)，sendMsgCallBack 是 (body, code)。
  *  - 1573 IntMsg{it:0 每日礼包(WYHDGiftDayData) / 1 每周礼包(WYHDGiftWeekData)}
- *        -> GiftList{list[{intValue:已买次数, strValue:礼包配置 id}], str:活动结束毫秒}
- *        客户端按 intValue 与配置 buyNum/currPrice 算 status，再 setData；str 交给 startTimer。
+ *        -> GiftList{list[{intValue:已买次数, strValue:礼包配置 id}], str:距活动结束毫秒}
+ *        客户端按 intValue 与配置 buyNum/currPrice 算 status，再 setData；str 直接交给 TimerComp.startTimer（按 ms 倒计时）。
  *  - 1574 IntStrMsg{intValue:礼包类型, strValue:礼包配置 id} -> IntMsg{it}
  *  - 1576 bodyless -> ZhanLingPanel（本轮开始按玩家台账算 it2/it3）
  *  - 1577 Int2Msg{it1:-1, it2:0 免费档 / 1 基金档} -> IntStrs{strs}
@@ -273,8 +273,41 @@ export function giftListPayload(p: WyhdPlayer, typeRaw: unknown, now = Date.now(
   });
   return {
     list: list.length ? list : [{ intValue: 0, strValue: '1' }],
-    str: String(endMs(now)),
+    str: String(Math.max(0, endMs(now) - now)),
   };
+}
+
+/** 按 GiftData.id 反查 WYHD 日/周礼包行（客户端付费档经 RechargeManager.sendRechargeById 走 474/476）。 */
+function wyhdGiftRowByGiftId(giftIdRaw: unknown): { type: number; row: Row } | null {
+  const gid = String(giftIdRaw ?? '').trim();
+  if (!gid) return null;
+  for (const type of [0, 1] as const) {
+    const rows = readTable(type === 1 ? 'WYHDGiftWeekData' : 'WYHDGiftDayData');
+    const row = rows.find((r) => String(r.giftId ?? '') === gid);
+    if (row) return { type, row };
+  }
+  return null;
+}
+
+/** 周期限购计数（474/476 的 rcSettle.giftBoughtOf 钩子）：未命中 WYHD 礼包返回 undefined。 */
+export function giftBoughtByGiftId(p: WyhdPlayer, giftIdRaw: unknown, now = Date.now()): number | undefined {
+  const hit = wyhdGiftRowByGiftId(giftIdRaw);
+  if (!hit) return undefined;
+  const st = wyhdStateOf(p);
+  syncGiftPeriod(st, now);
+  return st.gift[hit.type + ':' + String(hit.row.id ?? '')] ?? 0;
+}
+
+/** 付费档经 474/476 成功后记一次已购（调用方负责落盘）；未命中返回 undefined。 */
+export function giftMarkPaidByGiftId(p: WyhdPlayer, giftIdRaw: unknown, now = Date.now()): number | undefined {
+  const hit = wyhdGiftRowByGiftId(giftIdRaw);
+  if (!hit) return undefined;
+  const st = wyhdStateOf(p);
+  syncGiftPeriod(st, now);
+  const key = hit.type + ':' + String(hit.row.id ?? '');
+  const n = (st.gift[key] ?? 0) + 1;
+  st.gift[key] = n;
+  return n;
 }
 
 /** AC-007：needSign 前置门槛（客户端 WYHDGiftDlg.needSignList/needSignId 原口径服务端化）。

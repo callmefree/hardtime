@@ -163,8 +163,9 @@ test('20Q :: 500 免费礼包 44 真发 10002x200 + 10004x5，第二次被 limit
 
 test('20Q :: 493 礼包列表带已购次数（findBuyCount 读 list[].intValue）', { skip }, () => {
   const p = makePlayer({ lv: 46 }); p.giftBought = { '44': 1 };
+  p.giftBoughtDayKey = '2026-12-08'; p.giftBoughtWeekKey = '2026-12-07';
   const body = LB.giftListPayload(p, 1, NOW);
   assert.ok(body.list.length > 0);
   assert.equal(body.list.find((r) => r.strValue === '44').intValue, 1);
-  assert.ok(Number(body.str) > 0, '腾出倒计时秒数给客户端 timer');
+  assert.ok(Number(body.str) > 1000 * 60 * 60, '倒计时按毫秒下发（client-hot/TimerComp.ts startTimer 口径）');
 });

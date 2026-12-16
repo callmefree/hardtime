@@ -55,7 +55,7 @@ import {
   hcSpend,
 } from './hecheng.ts';
 import { lcClaimDay, lcClaimSum, lcInfoPayload, parseLcAwards } from './leichong.ts';
-import { giftClaim, giftListPayload } from '../shared/shop/libao.ts';
+import { giftBoughtCount, giftClaim, giftListPayload, giftMarkBought, giftRowOf } from '../shared/shop/libao.ts';
 import {
   mbActivate,
   mbAttrsPayload,
@@ -93,6 +93,7 @@ import {
   rcClaimSlot,
   rcFreeBuy,
   rcGainItems,
+  rcGift2MarkPaidByGiftId,
   rcGiftBuy,
   rcGiftListPayload,
   rcSignClaim,
@@ -135,7 +136,7 @@ import {
   payload994,
 } from './smshopinfo.ts';
 import { missRewardsPayload, updateTreasurePayload } from './treasure.ts';
-import { zunxiangPayload } from '../shared/activity/wyhd.ts';
+import { giftBoughtByGiftId, giftMarkPaidByGiftId, zunxiangPayload } from '../shared/activity/wyhd.ts';
 import { yjClaim, yjSnapshot, yjTaskRowOf } from '../shared/recharge/yuanjing.ts';
 import { zlShopApply } from './zhanlingshop.ts';
 
@@ -286,6 +287,34 @@ function rcCountOf(p: PlayerRecord, tempId: string): number {
 function rcPushGain32(ctx: Ctx, r: { grants?: Array<{ tempId: string; count: number }>; wallet?: { money?: number; gold?: number } }): void {
   const items = rcGainItems(r.grants, r.wallet);
   if (items.length) ctx.send(32, { items }, 0, 0);
+}
+
+/** batch59：474/476 付费礼包限购钩子。福利页 GiftData type=1(日)/2(周) 与 WYHD 日/周礼包
+ *  按周期台账计数；其余礼包族仍走 rcSettle 订单计数（返回 undefined）。 */
+function paidGiftBoughtOf(p: PlayerRecord, giftId: number, now: number): number | undefined {
+  if (!(giftId > 0)) return undefined;
+  const row = giftRowOf(giftId);
+  if (row && (row.type === 1 || row.type === 2)) return giftBoughtCount(p, giftId, now);
+  return giftBoughtByGiftId(p, giftId, now);
+}
+
+/** batch59：付费档成功结算后把次数记到对应礼包台账（福利页日/周、WYHD 日/周、充值礼包第二页）。 */
+function paidGiftAfterBuy(p: PlayerRecord, giftId: number, now: number): void {
+  if (!(giftId > 0)) return;
+  const row = giftRowOf(giftId);
+  if (row && (row.type === 1 || row.type === 2)) { giftMarkBought(p, giftId, now); return; }
+  if (giftMarkPaidByGiftId(p, giftId, now) !== undefined) return;
+  const st2 = rcGift2MarkPaidByGiftId(rcStateOf(p.recharge), giftId);
+  if (st2) p.recharge = st2;
+}
+
+/** batch59：474/476 扣掉源晶(11003)/代金券(99999)后补发 S2C_10 库存增量，
+ *  否则客户端 ItemManager 仍显示旧余额（用户实测 2996 买多次不减少）。 */
+function pushSpentItems(ctx: Ctx, p: PlayerRecord, r: { spend?: Array<{ tempId: string; count: number }> }): void {
+  for (const s of r.spend ?? []) {
+    if (!s || !s.tempId || s.tempId === 'money' || s.tempId === 'gold' || s.tempId.startsWith('wallet:')) continue;
+    pushItemStock(ctx, p, s.tempId);
+  }
 }
 
 // ── P5-4 S2/S3：从 index.ts 下沉（逐字搬运，共享依赖经 register 注入）──
@@ -1428,7 +1457,8 @@ const handlers: Record<number, Handler> = {
     if (p) {
       const rechargeId = Number(d.intValue ?? 0);
       const giftId = Number(d.intValue2 ?? 0);
-      const free = rcFreeBuy({ playerId: String(p.id), state: p.recharge }, { rechargeId, giftId });
+      const now = Date.now();
+      const free = rcFreeBuy({ playerId: String(p.id), state: p.recharge, giftBoughtOf: (gid) => paidGiftBoughtOf(p, gid, now) }, { rechargeId, giftId }, now);
       if (free.ok) {
         if (!free.applied) {
           ctx.log('20M 474 dup ' + String(free.reason) + ' ' + free.orderId + ' gift=' + giftId);
@@ -1436,9 +1466,11 @@ const handlers: Record<number, Handler> = {
         }
         b4Commit(ctx, p, free as B4Result);
         rcWalletCommit(ctx, p, free.wallet);
+        paidGiftAfterBuy(p, giftId, now);
         // 20S：giftId=0（钻石页）也走这条，475 依旧不发（见 wallet.ts 注释），反馈靠 S2C_32。
         rcPushRechargeOkFree(ctx, p, giftId, rechargeId);
         rcPushGain32(ctx, free);
+        pushSpentItems(ctx, p, free);
         // 第 20Q 轮：充值表 magic=zunXiangBuy（4001/4002/4003/4115，magicPars=档位 id）结算成功后
         // 才激活尊享档；「立刻获得 300」由 RechargeData.gold 在 rcFreeBuy 时已进钱包，不重复发。
         {
@@ -1494,20 +1526,24 @@ const handlers: Record<number, Handler> = {
     const v3 = Number(d?.intValue3 ?? 0);
     if (v3 !== 0 && v3 !== 1) { ctx.log('RECHARGE 476 bad intValue3=' + v3); return ackCode(ctx, 476, -1, uuid); }
     const via: 'rmb_item' | 'yuanjing' = v3 === 1 ? 'yuanjing' : 'rmb_item';
+    const now = Date.now();
     const r = rcApply(
-      { playerId: String(p.id), state: p.recharge, countOf: (tempId: string) => rcCountOf(p, tempId) },
+      { playerId: String(p.id), state: p.recharge, countOf: (tempId: string) => rcCountOf(p, tempId), giftBoughtOf: (gid) => paidGiftBoughtOf(p, gid, now) },
       { rechargeId, giftId, via },
+      now,
     );
     if (!r.ok) { ctx.log('RECHARGE 476 reject ' + String(r.reason) + ' id=' + rechargeId + ' gift=' + giftId + ' via=' + via); return ackCode(ctx, 476, -1, uuid); }
     if (!r.applied) { ctx.log('RECHARGE 476 duplicate ' + r.orderId); return ctx.send(476, r.payload, 0, uuid); }
     b4Commit(ctx, p, r as B4Result);
     rcWalletCommit(ctx, p, r.wallet);
+    paidGiftAfterBuy(p, giftId, now);
     world.save();
     ctx.send(476, r.payload, 0, uuid);
     // 20S：476 与 474 共用同一套到账推送（475 只在 giftId>0 发；479 有 used 就发），
     // 再补 S2C_32 获得面板 —— 源晶抵扣「确认」后玩家要能看见拿到什么（用户 12:56 证据）。
     rcPushRechargeOkFree(ctx, p, giftId, rechargeId);
     rcPushGain32(ctx, r);
+    pushSpentItems(ctx, p, r);
     // 第 20Q 轮：476（代金券/源晶弹窗）是购买尊享的第二条出口，同样要激活并推 494；
     // 官方无 magic 之外的激活依据，这里与 474 共用 RechargeData.magic=zunXiangBuy / magicPars=档位。
     {
