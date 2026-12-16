@@ -122,8 +122,14 @@ if (!HAS_DATA) {
     assert.ok(body.actors[0].hurt >= 1, 'hurt 必须为正（客户端按 hurt 飘字）');
     assert.equal(m1.hp, 500 - body.actors[0].hurt, '服务端血量真扣');
     assert.equal(far.hp, 500, '半径外的怪一滴血都不掉');
-    for (const k of ['id', 'skillId', 'actors', 'selfX', 'selfY', 'releaseX', 'releaseY', 'targetX', 'targetY', 'dir', 'time', 'attackType', 'startSing', 'transient', 'targetId', 'castingTime', 'needChong', 'targetPixesX', 'targetPixesY']) {
-      assert.ok(k in body, '官服 111 字段集合必须齐全，缺 ' + k);
+    // batch58：官服 source=2 周期伤害帧（f1012/f1002/s1/1948/1902）只写到 field14，
+    //   不带 transient/targetId/castingTime/needChong/targetPixesX/Y（显式 0 会多出 wire 字段）。
+    for (const k of ['id', 'skillId', 'actors', 'selfX', 'selfY', 'releaseX', 'releaseY', 'targetX', 'targetY', 'dir', 'time', 'attackType', 'startSing']) {
+      assert.ok(k in body, '官服 source=2 周期帧字段集合必须齐全，缺 ' + k);
+    }
+    assert.equal(body.source, 2, '周期伤害帧必须 source=2（官服 source=2 周期帧口径）');
+    for (const k of ['transient', 'targetId', 'castingTime', 'needChong', 'targetPixesX', 'targetPixesY']) {
+      assert.ok(!(k in body), '官服 source=2 周期帧不写 ' + k);
     }
 
     run.dotTickForTest(inst.id);

@@ -230,6 +230,16 @@ function tick(inst: DotInstance): void {
         monsterExp: 0,
       });
     }
+    // batch58：周期帧必须带 source=2（官服周期/追加伤害口径），不能是 source=0。
+    //   客户端 client-hot-486/SkillNetworkManager.ts:1@4219：source=0 走 handleSkillSource；
+    //   60004 圣焰 skillType=1(SHUNFUA)/startSing=-1(Normal) 会刷新 SkillManager.lastClickSkill
+    //   (@6228) 并置 player.IsSkillIng=true (@7331)；ThingUser.ts:1@2232 要 1020ms 才复位，
+    //   SkillControl.ts:1@9821 / PlayerControl.ts:1@11752 在 IsSkillIng 期间拒绝非默认技能与选目标。
+    //   旧帧每 1s 一跳恰好续上窗口 ⇒ 3 秒 DoT 全程站桩（用户实测 2026-12-16）。
+    //   官服抓包（f1012/f1002/s1/1948/1902）周期/追加伤害帧一律 source=2、startSing=-1、attackType=0；
+    //   source=2 走 handleBuffSource + handleCombatResult（@4349/@7492），不碰 IsSkillIng/lastClickSkill，
+    //   伤害飘字与血条仍正常；source=3 会在 handleCombatResult 每跳重播技能特效，故不选。
+    //   官服无玩家 60004 样本 ⇒ 帧形按官方 source=2 周期帧口径（inferred）；skillId 60004001 在表内已知。
     const body: Record<string, unknown> = {
       id: inst.ownerId,
       skillId: inst.info.realId,
@@ -243,14 +253,11 @@ function tick(inst: DotInstance): void {
       targetY: inst.py,
       dir: inst.dir,
       time: now,
-      attackType: 1,
+      source: 2,
+      attackType: 0,
       startSing: -1,
-      transient: 0,
-      targetId: '',
-      castingTime: 0,
-      needChong: 0,
-      targetPixesX: 0,
-      targetPixesY: 0,
+      // 官服 source=2 周期帧只写到 field14（attackType/startSing），不写 transient/targetId/
+      // castingTime/needChong/targetPixesX/Y（proto3 显式 0 也会落 wire，少写才同形）。
     };
     // 发起者的全部在线连接 + 同场景旁观者各收一帧（客户端靠 actors[].hurt/curHp 飘字与刷血条）
     const seen = new Set<number>();
