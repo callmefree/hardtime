@@ -65,10 +65,11 @@ if (!HAS_DATA) {
   });
   const makePlayerAt = (id, o = {}) => makePlayer({ id, race: 1, vocation: 1, talentIndex: 1, lv: 60, exp: 0, talents: {}, skills: [], mapId: 'f1012', ...o });
 
-  test('b46d2 :: 技能元数据按 skillQuick 顺序 + 表内蓝耗/CD/读条（20016 cd=0→实测兜底 2800）', () => {
+  test('b46d2 :: 技能元数据按 skillQuick 顺序 + 表内蓝耗/CD/读条（20016 cd=0→官服观测 6400）', () => {
     const lr = companions.companionSkillMetasOf(lrDef);
     const sl = companions.companionSkillMetasOf(slDef);
-    assert.deepEqual(lr.map((m) => m.realId), ['60003001', '60004001', '60005001', '60002001', '60008001', '60009001', '60011001', '60012001', '60001001', '60017001']);
+    // batch48：按官服 f1012 400s 运行时录制收敛 —— 伙伴从未施放 60002/60017，且 60000 普通攻击在栏内。
+    assert.deepEqual(lr.map((m) => m.realId), ['60003001', '60004001', '60005001', '60008001', '60009001', '60011001', '60012001', '60001001', '60000001']);
     assert.deepEqual(sl.map((m) => m.realId), ['20007001', '20005001', '20004001', '20022001', '20018001', '20016001']);
     const heal = lr.find((m) => m.realId === '60005001');
     assert.equal(heal.mpCost, 300);
@@ -84,7 +85,11 @@ if (!HAS_DATA) {
     const ice = sl.find((m) => m.realId === '20016001');
     assert.equal(ice.cdMs, 0);
     assert.equal(ice.castingTimeMs, 2000);
-    assert.equal(companions.companionSkillCooldownMs(ice), 2800);
+    // batch48：官服 f1012 真实施法起点中位 6.42s（2800 是 batch46D2 的短窗下限，会把特效甩快 2 倍）。
+    assert.equal(companions.companionSkillCooldownMs(ice), 6400);
+    assert.equal(companions.companionSkillCooldownMs(blizzard), 16800, '暴风雪 6s 引导 + 9s cd ⇒ 官服中位 16.8s');
+    const strike = lr.find((m) => m.realId === '60001001');
+    assert.equal(companions.companionSkillCooldownMs(strike), 4800, '神圣打击官服中位 4.82s');
     const buff = sl.find((m) => m.realId === '20005001');
     assert.equal(companions.companionSkillCooldownMs(buff), 120000, '增益按 duration 到期再放');
     const aura = lr.find((m) => m.realId === '60009001');

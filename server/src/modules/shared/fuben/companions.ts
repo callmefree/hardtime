@@ -124,6 +124,40 @@ export const COMPANION_ATTACK_RANGE = 3.2;
  * 都不用瞬移，而是发一条长路径让伙伴自己走过去。24 格只会在跨层/脚本级大跳时出现，留作兜底。
  */
 export const COMPANION_WARP_DIST = 24;
+/**
+ * batch48：玩家 C2S_13 长路径 → 伙伴跟随用的插值位置（纯函数）。
+ *
+ * 官方/客户端都是 200ms/格 走路径；服务端 ctx.px 是终点。伙伴按经过时间沿路点插值，
+ * 路径走完（steps >= 总格数）返回终点并清空路径。返回浮点格坐标，调用方自行取整。
+ */
+export function companionPlayerPosAt(
+  path: { pts: Array<{ x: number; y: number }>; at: number } | undefined,
+  now: number,
+  fallback: { x: number; y: number },
+): { x: number; y: number; done: boolean } {
+  if (!path || path.pts.length < 2) return { ...fallback, done: true };
+  const pts = path.pts;
+  const segs: Array<{ ax: number; ay: number; bx: number; by: number; len: number }> = [];
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    const len = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    segs.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y, len });
+    total += len;
+  }
+  const steps = Math.floor(Math.max(0, now - path.at) / COMPANION_PLAYER_STEP_MS);
+  if (!(total > 0) || steps >= total) return { ...fallback, done: true };
+  let remain = steps;
+  for (const s of segs) {
+    if (remain <= s.len) {
+      const t = s.len > 0 ? remain / s.len : 1;
+      return { x: s.ax + (s.bx - s.ax) * t, y: s.ay + (s.by - s.ay) * t, done: false };
+    }
+    remain -= s.len;
+  }
+  return { ...fallback, done: true };
+}
+
 /** 归队移动步进间隔（ms；batch46B 复用 29B 召唤物步频口径，略快于玩家 200ms/格）。 */
 export const COMPANION_MOVE_INTERVAL_MS = 180;
 /**
@@ -144,6 +178,35 @@ export const COMPANION_MAX_STEPS_PER_TICK = 5;
 export const COMPANION_SKILL_GCD_MS = 1000;
 /** batch46D2：SkillData.cd=0 的长读条技能（20016 寒冰箭）f1012 实测起始间隔 2.81~2.83s，保守取 2800ms。 */
 export const COMPANION_CD_FALLBACK_MS = 2800;
+/**
+ * batch48：不进自动轮转的技能（客户端 skillQuick 仍保留，S2C_16 逐格不变）。
+ *
+ * 官服 f1012 400s 录制：伙伴 1 的 111 施法帧里 60002（神圣祝福）/60017（光耀审判）0 次；
+ * 私服旧实现按 quick 全轮转会额外甩这两种特效（v01 实测 16 次光耀审判/局）。
+ * 这是「运行时可施放集合」与「客户端栏位」的差异，不改栏位、只从 AI 轮转剔除。
+ */
+export const COMPANION_SKILL_AUTO_SKIP: ReadonlySet<string> = new Set(['60002001', '60017001']);
+/**
+ * batch48：官服 f1012 真实施法起始间隔（prison1215 400s 录制，S2C_111 的 transient=1/startSing=1
+ * 才算一次施法；source=3 的每秒帧是引导/持续伤害 tick，不能当施法）。
+ *
+ * 私服 batch46D2 的口径是「SkillData.cd + 1s 公共节奏」，实测高频技能比官服快 2~3 倍：
+ *   20016 寒冰箭 私服 3.0s/次 vs 官服 6.4s/次；20022 暴风雪 10.0s vs 16.8s；
+ *   20004 奥术风暴 5.0s vs 6.4s；60001 神圣打击 6.0s vs 4.8s（被其它技能挤占后仍偏快）。
+ * 这里取官服观测间隔的中位数作为下限（只抬高、不降低表内 cd），不发明新数值。
+ * 键为 SkillData.realId；未列出的技能仍按 companionSkillCooldownMs 的表内口径。
+ */
+export const COMPANION_SKILL_CD_OBSERVED_MS: Record<string, number> = {
+  '60000001': 3600, // 普通攻击：官服 20 次/265s，中位间隔 3.61s
+  '60001001': 4800, // 神圣打击：8 次/265s，中位 4.82s
+  '60004001': 5800, // 圣焰：11 次/265s，中位 5.84s
+  '60005001': 5800, // 神光术：20 次/265s，中位 5.82s
+  '60012001': 33000, // 正义责难：3 次/265s，中位 33.69s
+  '20004001': 6400, // 奥术风暴：11 次/292s，中位 6.43s
+  '20016001': 6400, // 寒冰箭：11 次/292s，中位 6.42s
+  '20018001': 6600, // 霜刺连击：10 次/292s，中位 6.63s
+  '20022001': 16800, // 暴风雪：7 次/292s，中位 16.84s（含 6s 引导）
+};
 
 /** batch46D3：官服 f1012 全程未出现伙伴死亡/复活样本（最低 HP 仍 1608/1643）⇒ 1 血保底、不死亡。 */
 export const COMPANION_HP_FLOOR = 1;
@@ -257,6 +320,8 @@ function companionSkillTable(): Map<string, CompanionSkillMeta> {
     const want = new Set<string>();
     for (const layout of Object.values(COMPANION_SKILL_LAYOUT)) {
       for (const base of layout.quick) want.add(base + '001');
+      // batch48：主技能（60000 普通攻击）只在 skillList 不在 quick，轮转兜底也要读它的 cd/蓝耗。
+      for (const s of layout.skills) want.add(String(s.id) + '001');
     }
     const lines = readFileSync(new URL('../../../../data/config/SkillData.txt', import.meta.url), 'utf8').split(/\r?\n/);
     const head = (lines[0] ?? '').split(SEP).map((h) => h.trim());
@@ -315,15 +380,21 @@ function companionSkillTable(): Map<string, CompanionSkillMeta> {
 }
 
 /** batch46D2：按官方 skillQuick 顺序返回该伙伴可用的技能元数据（未知伙伴返回空数组）。 */
-export function companionSkillMetasOf(def: { id: string }): CompanionSkillMeta[] {
+export function companionSkillMetasOf(def: { id: string; skillId?: string }): CompanionSkillMeta[] {
   const layout = COMPANION_SKILL_LAYOUT[def.id];
   if (!layout) return [];
   const table = companionSkillTable();
   const out: CompanionSkillMeta[] = [];
   for (const base of layout.quick) {
     const meta = table.get(base + '001');
-    if (meta) out.push(meta);
+    // batch48：quick 里 60002/60017 是客户端栏位（S2C_16 抓包逐格一致），但官服 f1012 400s
+    // 运行时录制里伙伴从未施放它们（0 帧）；私服按 quick 全轮转会多出两种特效，故只从自动轮转剔除。
+    if (meta && !COMPANION_SKILL_AUTO_SKIP.has(meta.realId)) out.push(meta);
   }
+  // 主技能（skillId，如 60000001 普通攻击）官服 20 次/265s，必须作为兜底填充进轮转；
+  // 它不在 skillQuick 里，所以客户端栏位保持不变。
+  const main = def.skillId ? table.get(String(def.skillId)) : undefined;
+  if (main && !COMPANION_SKILL_AUTO_SKIP.has(main.realId) && !out.some((m) => m.realId === main.realId)) out.push(main);
   return out;
 }
 
@@ -334,13 +405,17 @@ export function companionSkillMetasOf(def: { id: string }): CompanionSkillMeta[]
  *   · 其余无 cd 瞬发按 1s 公共节奏。
  */
 export function companionSkillCooldownMs(meta: CompanionSkillMeta): number {
+  let base: number;
   if (meta.isBuff) {
-    if (meta.durationMs < 0) return Number.POSITIVE_INFINITY;
-    if (meta.durationMs > 0) return Math.max(meta.cdMs, meta.durationMs);
-  }
-  if (meta.cdMs > 0) return meta.cdMs;
-  if (meta.castingTimeMs > 0) return Math.max(meta.castingTimeMs, COMPANION_CD_FALLBACK_MS);
-  return COMPANION_SKILL_GCD_MS;
+    if (meta.durationMs < 0) base = Number.POSITIVE_INFINITY;
+    else if (meta.durationMs > 0) base = Math.max(meta.cdMs, meta.durationMs);
+    else base = meta.cdMs > 0 ? meta.cdMs : COMPANION_SKILL_GCD_MS;
+  } else if (meta.cdMs > 0) base = meta.cdMs;
+  else if (meta.castingTimeMs > 0) base = Math.max(meta.castingTimeMs, COMPANION_CD_FALLBACK_MS);
+  else base = COMPANION_SKILL_GCD_MS;
+  // batch48：官服观测间隔只作下限（表内 cd 更长的仍用表内值）。
+  const observed = COMPANION_SKILL_CD_OBSERVED_MS[meta.realId];
+  return observed && Number.isFinite(base) ? Math.max(base, observed) : base;
 }
 
 /** batch46D2：伙伴治疗量（表内 Parameter 系数 × 伙伴面板 16/17 强度，兜底 def.attack）。 */

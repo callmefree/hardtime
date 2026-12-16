@@ -140,7 +140,7 @@ import { auctionInfo, auctionItemName, loadAuctionSeeds, listingInfo, type Listi
 import { AOI_RADIUS, mpClamp, mpJoin, mpLeave, mpRoster, mpSetEmit, mpSetKeyResolver, mpTargets, mpTargetsOf } from './core/multiplayer.ts';
 // 第 189 轮 Batch-A1：世界视图与角色状态推送载荷（14/16/19/21/24/28/31/32/33/34/37）
 import { wvAroundPlayer, wvAroundTrap, wvIdsMsg, wvItemsResp, wvMapChangeRes, wvMoveReq, wvParamChangeResp, wvPlayerStyle, wvPositionResp } from './modules/shared/combat/worldview.ts';
-import { companionApplyHurt, companionDefenseOf, companionDefsOf, companionDir, companionSkillCooldownMs, companionSkillListOf, companionSkillMetasOf, companionSkillQuickOf, companionStep, COMPANION_FOLLOW_MS, COMPANION_SKILL_GCD_MS, spawnCompanions, type CompanionState } from './modules/shared/fuben/companions.ts';
+import { companionApplyHurt, companionDefenseOf, companionDefsOf, companionDir, companionPlayerPosAt, companionSkillCooldownMs, companionSkillListOf, companionSkillMetasOf, companionSkillQuickOf, companionStep, COMPANION_FOLLOW_MS, COMPANION_SKILL_GCD_MS, spawnCompanions, type CompanionState } from './modules/shared/fuben/companions.ts';
 import { chatRecipients, CHAT } from './modules/social/chat.ts';
 import { chatHistKeyOf, chatHistPush, chatHistRows } from './modules/social/chathist.ts';
 import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from './modules/social/liaotian.ts';
@@ -3123,7 +3123,11 @@ function companionTryCast(ctx: Ctx, c: CompanionState, now: number): boolean {
     const cd = companionSkillCooldownMs(meta);
     const ready = Number.isFinite(cd) ? now + cd : Number.MAX_SAFE_INTEGER;
     c.skillReadyAt[meta.realId] = ready;
-    c.nextSkillAt = now + COMPANION_SKILL_GCD_MS;
+    // batch48：读条期间不能再接一发（官服神光术 3s/寒冰箭 2s/暴风雪 1.5s 都是读完才起下一发）；
+    // 另外两名伙伴错峰 300ms，避免每个 1s tick 同时甩两个特效（v01 日志里两人同一毫秒施法）。
+    const castBlock = Math.max(COMPANION_SKILL_GCD_MS, meta.castingTimeMs);
+    const staggerMs = /_2$/.test(String(c.def.id)) ? 300 : 0;
+    c.nextSkillAt = now + castBlock + staggerMs;
     ctx.log('FUBEN COMPANION SKILL ' + c.id + ' ' + meta.realId + '(' + meta.name + ') targets=' + targetIds.length
       + ' mp=' + c.mp + '/' + c.maxMp + ' cd=' + (Number.isFinite(cd) ? cd : 'inf'));
     return true;
@@ -3158,6 +3162,20 @@ function sendCompanionMove(ctx: Ctx, a: { kind: 'move' | 'warp'; id: string; fro
 }
 
 /**
+ * batch48：伙伴跟随用的「玩家当前格」。
+ *
+ * 根因（v01 2026-12-16 09:26 实测）：客户端自动寻路/上下楼会发一条 C2S_13 长路径
+ * （如 (90,15)->(68,36) 共 30 格），服务端把 ctx.px 直接设成终点；伙伴看到 30 格差距，
+ * 超过 COMPANION_WARP_DIST=24 就 S2C_19 瞬移。玩家实际是 200ms/格 走过去，伙伴只要
+ * 按同一节奏沿路径插值跟随即可，不需要瞬移。路径走完后自动回落到 ctx.px。
+ */
+function companionFollowPos(ctx: Ctx, now: number): { x: number; y: number } {
+  const r = companionPlayerPosAt(ctx.playerPath, now, { x: ctx.px, y: ctx.py });
+  if (r.done) ctx.playerPath = undefined;
+  return { x: r.x, y: r.y };
+}
+
+/**
  * batch47：伙伴跟随帧（200ms，与玩家自身 C2S_13 的 200ms/格 同频）。
  *
  * 为什么单独一个定时器：playerTick 是 1000ms（AI_TICK），旧实现每帧最多补 5 格，
@@ -3172,7 +3190,9 @@ function companionFollowTick(ctx: Ctx): void {
   if (!list?.length || !p || ctx.dead) return;
   const mapId = String(p.mapId ?? '');
   if (!companionDefsOf(mapId).length) return;
-  const acts = companionStep(list, { x: ctx.px, y: ctx.py }, [], Date.now(), { attack: false });
+  // batch48：按玩家实际路径插值（长路径不再被当成瞬移）。
+  const pos = companionFollowPos(ctx, Date.now());
+  const acts = companionStep(list, pos, [], Date.now(), { attack: false });
   for (const a of acts) {
     if (a.kind === 'move' || a.kind === 'warp') sendCompanionMove(ctx, a, mapId);
   }
@@ -3201,7 +3221,9 @@ function companionTick(ctx: Ctx, now: number): void {
   const monsters = [...ctx.monsters.values()].map((m) => ({ id: m.id, x: m.x, y: m.y, hp: m.hp, dead: m.dead }));
   // batch47：走点/瞬移改由 200ms 跟随帧（companionFollowTick）负责，本 1s tick 只管出手与技能轮转
   // （move:false ⇒ companionStep 不会产出 move/warp，也就不会与跟随帧抢同一份位置）。
-  const acts = companionStep(list, { x: ctx.px, y: ctx.py }, monsters, now, { move: false });
+  // batch48：按玩家实际路径插值；长路径走完前伙伴沿路径追，不触发 warp。
+  const pos = companionFollowPos(ctx, now);
+  const acts = companionStep(list, pos, monsters, now, { move: false });
   for (const a of acts) {
     const c = list.find((x) => x.id === a.id);
     const m = ctx.monsters.get(a.targetId);

@@ -87,6 +87,12 @@ export interface Ctx {
   /** 玩家当前位置（逻辑格），由 C2S_13 MoveReq 更新 */
   px: number;
   py: number;
+  /**
+   * batch48：客户端 C2S_13 的长路径会一次把 ctx.px 设到终点（自动寻路/上下楼常 20~35 格），
+   * 伙伴若直接按终点追就会判定为「瞬移」并甩 S2C_19。这里保留原始路点与到达时刻，
+   * 伙伴按 200ms/格 沿路径插值跟随，与客户端自己的 TweenPos 同速；路径走完自动清除。
+   */
+  playerPath?: { pts: Array<{ x: number; y: number }>; at: number };
   hp: number;
   mp: number;
   maxHp: number;

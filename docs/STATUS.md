@@ -968,3 +968,19 @@ v01 `56caaa5`（12:50 部署）实玩反馈四条全部定位到服务端「回�
 ## batch34：怪物行为对齐官服实测（攻击间隔/同时攻击者/脱战，2026-12-13）
 
 对齐 batch31 报告 §4（f1001 官服录像 7039 帧）：① 普攻间隔新增 `monsterAttackCdMs`——表 attackSpeed=1.5 执行 **1600ms**（官服中位 1602ms，各怪种 1592-1614），其余表值无实测样本保持 ×1000 不外推，Boss 大招读条未动；② 同时攻击者 `AGGRO_MAX_HOSTILE` 2→4（非目标 4+目标 1=有效 **5**，§4.6 实测上限 5），且封顶拆分 `chasing`（仇恨/追击）与 `canHit`（出手名额）——只拦出手不拦仇恨/追击，排队怪照常追人；③ 脱战废除 6 格牵引绳硬脱战+追击预算+追不动三判定，改「仇恨消退（HATE_MS=30s 不变）→回巢寻路回出生点」，途中不回血、被打重战，卡死连续 3 次瞬移兜底打 `RETURN STUCK TELEPORT` 日志（§4.2 Boss4 追出 14.14 格回巢、§4.5 无脱战回血）。仅动 AI 节奏/同攻/脱战，未改伤害/点位/宝箱链。门禁：gate:static EXIT=0、coverage GREEN、npm test 2390/2390、acceptance-parallel 189/189、regress 基线对照 17/40（同集，probe-hate 时序抖动复跑 2/3 PASS）。**未部署**，待 Muse 核过后决定。详见 `docs/batch34-monster-behavior.md`。
+---
+
+## batch48：伙伴技能频率 + 残余瞬移 + 首杀红点（2026-12-16）
+
+用户 09:31 真机视频三项：伙伴技能像没 CD、仍有掉队瞬移、四箱全开目标列表仍「!」。全部先取证再改，未新增猜测数值。
+
+**伙伴技能频率**：官服 f1012 400s 录制按「施法起点」（`transient=1`/`startSing=1`，排除 `source=2/3` 的引导 tick）统计：洛瑞安 71 次/265s（战斗段 58–67/min）、塞勒纳斯 44 次/292s（41–47/min）；私服 v01 本局 84 次/181s 与 86 次/177s，问题技能为寒冰箭 9.5/min（官服 2.3）、奥术风暴 7.5（2.3）、圣焰 7.0（2.5）、光耀审判 5.3（官服 0）。根因：表内 cd + 固定 1s 节奏、读条期不阻塞下一发、quick 全量轮转（含官服 0 次的 60002/60017）、两伙伴同 tick 同起手。修复：`COMPANION_SKILL_CD_OBSERVED_MS` 以官服中位间隔为下限、`nextSkillAt=max(1s, castingTime)` + 伙伴 2 错峰 300ms、60002/60017 移出自动轮转（skillQuick 栏位保持 S2C_16 逐格一致）、主技能 60000 追加为兜底。隔离探针（PORT=9372，f1012 实打 37s）：洛瑞安 34/min、塞勒纳斯 25/min，逐技能间隔 60004 5.8s / 60001 4.8s / 20016 6.4s / 20004 6.4s / 20022 16.8s，60002/60017 为 0，两伙伴起手已错开。
+
+**残余瞬移**：v01 日志 `WARP (89,16)->(67,37)` 等 28–34 格瞬移，对应玩家 C2S_13 `(90,15)->(68,36)` 的 30 格自动寻路长路径——服务端把 `ctx.px` 直接设到终点，伙伴按 24 格阈值判瞬移。修复：`Ctx.playerPath` 保留原始路点，`companionPlayerPosAt` 按 200ms/格插值跟随，路径走完回落终点；隔离探针 50 格长路径 0 次 WARP（改前同场景每 1–2s 一次）。
+
+**首杀红点**：官方 firstKill 1→2 的唯一入口是手动 C2S_324（`FubenDropsDlg` 领取按钮）→ 服务端 S2C_323；官服 prison 录制该号历史已领、firstKill 全程 0，323 只在开箱 542 后推。私服本局日志全程无 C2S_324，故「!」不灭。按用户「正常打完一局 ! 消失」验收，改为 **542 开箱即自动结算该 boss 首杀**（静默发 firstDrops、写 `firstKillPaid/DoneDay`、323 推 2/0）；324 保留且幂等，未开箱拒绝分支仍推 323。隔离 wire 探针开 1 箱后 323 由 `1/1` 变 `2/0`；单测四箱全开最后一帧四行全 `2/0`。
+
+**同类**：542 自动结算走 combat_scene 通用宝箱分支，f1001 等所有 box 图共用（单测用 f1001 四 boss）；无箱图仍走 324 手动；宠物/召唤物与本批无关，登记。
+
+**门禁**：gate:static EXIT=0；coverage-hot GREEN；replay 4/4 `OFFICIAL_REPLAY_ALL_GREEN`；acceptance-parallel 188/189（唯一红 `player_menu` 25→isLook/currEquipUse，与 batch47 同一既有基线）；regress 23/17（与 batch47 逐项 diff 完全一致）；npm test 仅 `b25b-grant-core` 全量并发下一次失败、单跑通过（既有波动）。报告 `/workspace/.tmp/batch48/report.md`。
+

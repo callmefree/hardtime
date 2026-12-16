@@ -74,6 +74,30 @@ if (!HAS_DATA) {
     assert.deepEqual([row.firstKill, row.free], [1, 1], '已击杀未开箱应 1/1（红点亮 = 可领）');
   });
 
+  test('batch48 :: 542 开箱即自动结算该 boss 首杀，323 直接 2/0（用户不点 324 也能灭红点）', () => {
+    const { ctx, frames, kill, p } = mkScene();
+    kill('M300000');
+    frames.length = 0;
+    const boxId = [...ctx.scene.bossBoxes.keys()][0];
+    h(542)({ str: boxId }, ctx, 0);
+    const f323 = of(frames, 323);
+    assert.equal(f323.length, 1, '开箱后必须推 323');
+    const row = f323[0].body.bossInfo.find((r) => r.bossId === bosses[0]);
+    assert.deepEqual([row.firstKill, row.free], [2, 0], '开箱即结算首杀：2/0（红点灭）');
+    assert.equal(p.fubenClaim.firstKillPaid[bosses[0]], true, '台账写入 firstKillPaid，324 重领幂等');
+  });
+
+  test('batch48 :: 四箱全开后最后一帧 323 四行都是 2/0（目标列表「!」全灭）', () => {
+    const { ctx, frames, kill } = mkScene();
+    for (let i = 0; i < bosses.length; i++) kill('M30000' + i);
+    frames.length = 0;
+    for (const boxId of [...ctx.scene.bossBoxes.keys()]) h(542)({ str: boxId }, ctx, 0);
+    const last = of(frames, 323).at(-1);
+    assert.ok(last, '开箱链必须推 323');
+    const rows = bosses.map((bid) => last.body.bossInfo.find((r) => r.bossId === bid));
+    assert.deepEqual(rows.map((r) => [r.firstKill, r.free]), [[2, 0], [2, 0], [2, 0], [2, 0]], '全开全杀后四行 2/0');
+  });
+
   test('batch47 :: 324 成功只把领过的 boss 置 2/0，其余开箱 boss 保持 1/0', () => {
     const { ctx, frames, kill } = mkScene();
     for (let i = 0; i < bosses.length; i++) kill('M30000' + i);
@@ -85,7 +109,8 @@ if (!HAS_DATA) {
     const claimed = f323[0].body.bossInfo.find((r) => r.bossId === bosses[3]);
     const other = f323[0].body.bossInfo.find((r) => r.bossId === bosses[0]);
     assert.deepEqual([claimed.firstKill, claimed.free], [2, 0], '已领首杀 2/0');
-    assert.deepEqual([other.firstKill, other.free], [1, 0], '已开箱未领 1/0（红点仍亮，因为还能领）');
+    // batch48：开箱 542 即自动结算该 boss 首杀（写 firstKillPaid/DoneDay），因此开过的箱都是 2/0。
+    assert.deepEqual([other.firstKill, other.free], [2, 0], '开箱即自动结算首杀 2/0（红点灭）');
   });
 
   test('batch47 :: 出本后在城里补领首杀也要推 323（场景已销毁分支）', () => {

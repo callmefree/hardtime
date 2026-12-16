@@ -20,7 +20,7 @@ const HAS_TABLE = existsSync(path.join(ROOT, 'server', 'data', 'config', 'FubenC
 const INDEX = path.join(ROOT, 'server', 'src', 'index.ts');
 
 {
-  const { companionDefsOf, spawnCompanions, companionStep, companionDir, COMPANION_ATTACK_RANGE } =
+  const { companionDefsOf, spawnCompanions, companionStep, companionDir, companionPlayerPosAt, COMPANION_ATTACK_RANGE } =
     await import('../../server/src/modules/shared/fuben/companions.ts');
 
   test('b21f :: f1012 两名援助：洛瑞安 1654 / 塞勒纳斯 1609（表或内置兜底）', () => {
@@ -36,6 +36,16 @@ const INDEX = path.join(ROOT, 'server', 'src', 'index.ts');
     assert.equal(HAS_TABLE, existsSync(path.join(ROOT, 'server', 'data', 'config', 'FubenCompanionData.txt')), '表存在性探测自洽');
     assert.equal(companionDefsOf('f1001').length, 0, '英雄副本不得刷监狱援助');
     assert.equal(companionDefsOf('m1001').length, 0, '野外图不得刷监狱援助');
+  });
+
+  test('batch48 :: 长路径按 200ms/格 插值跟随，不把终点当瞬移', () => {
+    const path = { pts: [{ x: 90, y: 15 }, { x: 68, y: 36 }], at: 0 };
+    const at = (ms) => companionPlayerPosAt(path, ms, { x: 68, y: 36 });
+    assert.deepEqual(at(0), { x: 90, y: 15, done: false }, '起步仍在路径起点');
+    const mid = at(1000); // 5 步 / 30 格
+    assert.equal(mid.done, false);
+    assert.ok(mid.x < 90 && mid.x > 68 && mid.y > 15 && mid.y < 36, '中段在路径上，不是终点');
+    assert.deepEqual(at(6000), { x: 68, y: 36, done: true }, '走完 30 格（6s）才落终点');
   });
 
   test('b21f :: 刷出位置在玩家两侧 y+1（官服 f1012 (94,14) → (93,15)/(95,15)），id 带玩家后缀', () => {

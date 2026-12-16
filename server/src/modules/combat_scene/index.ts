@@ -194,6 +194,9 @@ import {
 } from '../shared/combat/worldboss.ts';
 import { wvAroundTrap, wvMoveReq, wvPositionResp } from '../shared/combat/worldview.ts';
 import { scaleGoldMoney, scaleGold } from '../../core/rates.ts';
+import { grantKindOf } from '../../core/grant.ts';
+// batch48：宝箱开启即结算该 boss 首杀奖励（纯逻辑模块，无网络/写盘副作用）。
+import { fcClaimFirstClear } from '../fuben_room/fubenclaim.ts';
 
 // r338 Batch 7A（P4 第一片）：回放确定性骰点。
 // 只有设置了 REPLAY_RNG_SEED 时，才把战斗骰点切到可播种 PRNG（mulberry32）；
@@ -1475,6 +1478,58 @@ function bossInfo323(ctx: Ctx, mapId: string, p: PlayerRecord): Array<{ bossId: 
   return buildBossInfo323({ bosses, dead: deadBoss, opened: openedBoss, paid: paidBoss });
 }
 
+/**
+ * batch48：开箱即结算首杀奖励。
+ *
+ * 官服证据（prison1215）：323 只在「开箱 542」后推（free 1→0），首杀奖励入口在
+ * FubenDropsDlg 的「领取」按钮（C2S_324，str1=mapId/str2=bossId），客户端没有本地翻转，
+ * 只有服务端推 323 firstKill>1 才会灭红点。私服用户「全杀全开」但从未点过 324
+ * （v01 日志全程无 C2S_324），所以「!」一直亮。这里把「开该 boss 的箱」视为结算点：
+ * 自动发 firstDrops 并写 firstKillPaid/DoneDay，随后 pushBossInfo323 推 firstKill=2。
+ * 324 仍保留（幂等：firstKillPaid 已置位时只回 ack+323，不重复发奖）。
+ */
+function grantFirstKillRows(ctx: Ctx, p: PlayerRecord, rows: Array<{ tempId: string; count: number }>): void {
+  let touched = false;
+  for (const row of rows) {
+    const tempId = String(row.tempId ?? '').trim();
+    const count = Math.max(1, Math.floor(Number(row.count) || 0));
+    if (!tempId) continue;
+    switch (grantKindOf(tempId)) {
+      case 'exp': applyExp(p, count); break;
+      case 'money': p.money += scaleGoldMoney(count); touched = true; break;
+      case 'gold': p.gold += scaleGold(count); touched = true; break;
+      case 'item':
+        addItemToBag(ctx, tempId, count);
+        break;
+      case 'huan':
+      case 'rep':
+      case 'contrib':
+      case 'wallet':
+        grantFwItem(ctx, tempId, count);
+        break;
+      default:
+        ctx.log('GRANT FIRSTKILL DROP ' + (p.name ?? '-') + ' item=' + tempId + ' n=' + count);
+        break;
+    }
+  }
+  if (touched) pushWalletAll(ctx, p, 0);
+}
+
+/** 返回 true 表示本次真的发了首杀奖励（首次）；false = 已领过/配表缺失，不重复发。 */
+function autoClaimBossFirstKill(ctx: Ctx, p: PlayerRecord, bossId: string): boolean {
+  const r = fcClaimFirstClear((p.fubenClaim ?? {}) as never, String(p.id ?? ''), bossId);
+  if (!r.ok) return false;
+  const next = r.state as unknown as { firstKillPaid?: Record<string, true>; firstKillDoneDay?: Record<string, string> };
+  next.firstKillPaid ??= {};
+  next.firstKillDoneDay ??= {};
+  next.firstKillPaid[bossId] = true;
+  next.firstKillDoneDay[bossId] = new Date().toISOString().slice(0, 10);
+  p.fubenClaim = next as PlayerRecord['fubenClaim'];
+  grantFirstKillRows(ctx, p, r.rows);
+  ctx.log('FUBEN FIRSTKILL AUTO map=' + String(p.mapId ?? '') + ' boss=' + bossId + ' drops=' + r.rows.length);
+  return true;
+}
+
 function pushBossInfo323(ctx: Ctx, mapId: string, uuid: number): void {
   const p = ctx.player;
   ctx.send(323, { mapId, bossInfo: p ? bossInfo323(ctx, mapId, p) : bossListOf(mapId).map((id) => ({ bossId: id, firstKill: 0, free: 1, freeEveryDay: 0 })) }, 0, uuid);
@@ -2683,6 +2738,8 @@ const handlers: Record<number, Handler> = {
         for (const q of sceneOthers(ctx, box.x, box.y)) q.send(21, { strs: [r.str] }, 0, 0);
         ctx.send(542, { str: r.str }, 0, uuid);
         ctx.log('BOSS BOX OPEN ' + r.str + ' boss=' + box.bossId + ' items=' + itemRows.map((x) => x.tempId + 'x' + x.count).join(',') + ' remaining=' + unopenedBoxCount(ctx));
+        // batch48：开箱即结算该 boss 首杀（客户端红点只认 323.firstKill，见 helper 注释）。
+        autoClaimBossFirstKill(ctx, p, box.bossId);
         pushBossInfo(ctx, String(p.mapId ?? ''));
         pushBossInfo323(ctx, String(p.mapId ?? ''), 0);
         world.save();
@@ -3013,6 +3070,8 @@ const handlers: Record<number, Handler> = {
     const pts = (d?.points ?? []) as any[];
     const last = pts[pts.length - 1];
     if (last && typeof last.x === 'number') { ctx.px = last.x; ctx.py = last.y; if (ctx.player) { ctx.player.mapX = last.x; ctx.player.mapY = last.y; } }
+    // batch48：保留原始路点给伙伴插值跟随（长路径不再被当成瞬移）。
+    if (pts.length >= 2) ctx.playerPath = { pts: pts.map((q) => ({ x: Number(q.x) || 0, y: Number(q.y) || 0 })), at: Date.now() };
     // 第 189 轮：先 S2C_14（客户端只读 points[0] 落地）再 S2C_19（校正到批次终点）。
     // 顺序不能反，否则对手会被拽回本批路点起点；客户端 S2C_14 自带 selfId 跳过，扇出必须排除自己。
     if (ctx.player) {
@@ -3032,6 +3091,7 @@ const handlers: Record<number, Handler> = {
     const pts = (d?.points ?? []) as any[];
     const last = pts[pts.length - 1];
     if (last && typeof last.x === 'number') { ctx.px = last.x; ctx.py = last.y; if (ctx.player) { ctx.player.mapX = last.x; ctx.player.mapY = last.y; } }
+    if (pts.length >= 2) ctx.playerPath = { pts: pts.map((q) => ({ x: Number(q.x) || 0, y: Number(q.y) || 0 })), at: Date.now() };
     if (ctx.player) {
       const mx = mpClamp(ctx.px);
       const my = mpClamp(ctx.py);

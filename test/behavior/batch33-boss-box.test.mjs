@@ -123,21 +123,20 @@ if (!HAS_DATA) {
     assert.equal(grantCalls.length, 0, '重复开箱不许再入包');
   });
 
-  test('batch33 :: 324 未全开拒绝、全开才发 S2C_32 且重复调用幂等', () => {
+  test('batch48 :: 开箱即自动结算首杀；324 幂等（不重复发奖）', () => {
     const { ctx, frames, p, kill } = mkScene();
     kill('M300000');
     frames.length = 0;
     h(324)({ str1: 'f1001', str2: bosses[0] }, ctx, 5);
     assert.equal(of(frames, 32).length, 0, '未全开 324 不许发通关奖励 S2C_32');
-    // 全死全开
+    // 全死全开：batch48 起每个 542 开箱都会自动结算该 boss 首杀（静默入包，323 推 2/0）。
     for (let i = 1; i < 4; i++) kill('M30000' + i);
     for (const boxId of [...ctx.scene.bossBoxes.keys()]) h(542)({ str: boxId }, ctx, 0);
+    for (const bid of bosses) assert.ok(p.fubenClaim.firstKillPaid?.[bid] === true, '开箱后 ' + bid + ' 首杀台账应已记');
     frames.length = 0;
     h(324)({ str1: 'f1001', str2: bosses[3] }, ctx, 6);
-    const f32 = of(frames, 32);
-    assert.equal(f32.length, 1, '全开后 324 必发 S2C_32');
-    assert.ok(Array.isArray(f32[0].body.items) && f32[0].body.items.length > 0, 'S2C_32 应带 firstDrops 物品行');
-    assert.equal(of(frames, 323).length, 1, '324 成功后应推 323 状态位');
+    assert.equal(of(frames, 32).length, 0, '开箱已结算首杀，324 幂等不再发 S2C_32');
+    assert.equal(of(frames, 323).length, 1, '324 幂等路径仍推 323（客户端红点状态可刷新）');
     frames.length = 0;
     h(324)({ str1: 'f1001', str2: bosses[3] }, ctx, 7);
     assert.equal(of(frames, 32).length, 0, '重复 324 不许再发 S2C_32（幂等）');
