@@ -140,7 +140,7 @@ import { auctionInfo, auctionItemName, loadAuctionSeeds, listingInfo, type Listi
 import { AOI_RADIUS, mpClamp, mpJoin, mpLeave, mpRoster, mpSetEmit, mpSetKeyResolver, mpTargets, mpTargetsOf } from './core/multiplayer.ts';
 // 第 189 轮 Batch-A1：世界视图与角色状态推送载荷（14/16/19/21/24/28/31/32/33/34/37）
 import { wvAroundPlayer, wvAroundTrap, wvIdsMsg, wvItemsResp, wvMapChangeRes, wvMoveReq, wvParamChangeResp, wvPlayerStyle, wvPositionResp } from './modules/shared/combat/worldview.ts';
-import { companionApplyHurt, companionDefenseOf, companionDefsOf, companionDir, companionPlayerPosAt, companionSkillCooldownMs, companionSkillListOf, companionSkillMetasOf, companionSkillQuickOf, companionStep, COMPANION_FOLLOW_MS, COMPANION_SKILL_GCD_MS, spawnCompanions, type CompanionState } from './modules/shared/fuben/companions.ts';
+import { companionApplyHurt, companionDefenseOf, companionDefsOf, companionDir, companionPlayerPosAt, companionHasBasicAttack, companionSkillCooldownMs, companionSkillListOf, companionSkillMetasOf, companionSkillQuickOf, companionStep, COMPANION_ATTACK_OBSERVED_MS, COMPANION_COMBAT_GRACE_MS, COMPANION_FOLLOW_MS, COMPANION_SKILL_GCD_MS, spawnCompanions, type CompanionState } from './modules/shared/fuben/companions.ts';
 import { chatRecipients, CHAT } from './modules/social/chat.ts';
 import { chatHistKeyOf, chatHistPush, chatHistRows } from './modules/social/chathist.ts';
 import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from './modules/social/liaotian.ts';
@@ -1953,6 +1953,8 @@ function sceneStep(scene: SceneInstance) {
     const dmg = mitigateWithReduction(rawHit, companionDefenseOf(cp.def), 0);
     const res = companionApplyHurt(cp.hp, dmg);
     cp.hp = res.hp;
+    // batch49：挨打即进入交战态（官服挨打后会继续治疗 +5~10s，之后彻底静默）。
+    cp.combatAt = Date.now();
     owner.log('MOB HIT COMPANION ' + m.id + ' -> ' + cp.id + ' skill=' + skillId + (skillName ? '(' + skillName + ')' : '')
       + ' hurt=' + res.hurt + ' hp=' + cp.hp + '/' + cp.maxHp);
     return res;
@@ -3061,12 +3063,17 @@ function companionTryCast(ctx: Ctx, c: CompanionState, now: number): boolean {
   if (!metas.length) return false;
   const monsters = [...(ctx.monsters?.values() ?? [])].filter((m) => !m.dead && Number(m.hp) > 0);
   const allies = companionAlliesOf(ctx);
+  // batch49：脱战口径。官服 400s 录制里伙伴脱战只有「120s 增益到期刷新」（塞勒纳斯 0.4/min）
+  // 与「打完最后 5~10s 的治疗尾」（洛瑞安 1.1/min）；私服旧实现脱战后仍按 5.8s CD 继续刷神光术，
+  // 玩家在赶路时一眼看到的就是「伙伴一直在放技能」。⇒ 治疗只在交战宽限期内施放。
+  const inCombat = now - Number(c.combatAt ?? 0) <= COMPANION_COMBAT_GRACE_MS;
   for (const meta of metas) {
     if (now < Number(c.skillReadyAt?.[meta.realId] ?? 0)) continue;
     if (Number(c.mp) < meta.mpCost) continue;
     let targetIds: string[] = [];
     let primaryId = '';
     if (meta.isHeal) {
+      if (!inCombat) continue;
       const range = meta.distanceYards > 0 ? meta.distanceYards / 6 : (meta.radiusCells || 10);
       const cands = allies
         .filter((a) => a.hp > 0 && a.hp < a.maxHp && Math.hypot(a.x - c.x, a.y - c.y) <= range + 1e-9)
@@ -3119,6 +3126,8 @@ function companionTryCast(ctx: Ctx, c: CompanionState, now: number): boolean {
     }
     const res = companionCastSkill(ctx, c, meta.realId, targetIds, primaryId, now);
     if (!res.ok) continue;
+    // batch49：放出进攻技能即视为交战（治疗/后续技能共享同一条宽限期）。
+    if (!meta.isBuff) c.combatAt = now;
     c.skillReadyAt = c.skillReadyAt ?? {};
     const cd = companionSkillCooldownMs(meta);
     const ready = Number.isFinite(cd) ? now + cd : Number.MAX_SAFE_INTEGER;
@@ -3228,6 +3237,9 @@ function companionTick(ctx: Ctx, now: number): void {
     const c = list.find((x) => x.id === a.id);
     const m = ctx.monsters.get(a.targetId);
     if (!c || !m || m.dead) continue;
+    if (!companionHasBasicAttack(c.def)) continue;
+    // batch49：普攻节奏下限取官服实测最小间隔（2.2s），表内 1.6~1.7s 偏快。
+    c.combatAt = now;
     const dmg = Math.max(1, Math.round(c.def.attack * (0.9 + Math.random() * 0.2)));
     m.hp = Math.max(0, m.hp - dmg);
     const death = m.hp === 0 ? 1 : 0;

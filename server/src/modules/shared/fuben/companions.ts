@@ -73,6 +73,8 @@ export interface CompanionState {
   mpAt?: number;
   /** batch47：跟随帧日志节流时间戳（200ms 一帧全打会刷爆日志，只每 2s 记一条） */
   moveLogAt?: number;
+  /** batch49：最近一次交战时刻（ms；出手/受伤时更新，驱动「脱战不施放治疗/进攻」的宽限期） */
+  combatAt?: number;
 }
 
 /** batch46D2：伙伴技能轮转所需的表内元数据（SkillData 行按 realId 懒解析）。 */
@@ -179,6 +181,21 @@ export const COMPANION_SKILL_GCD_MS = 1000;
 /** batch46D2：SkillData.cd=0 的长读条技能（20016 寒冰箭）f1012 实测起始间隔 2.81~2.83s，保守取 2800ms。 */
 export const COMPANION_CD_FALLBACK_MS = 2800;
 /**
+ * batch49：伙伴「普通攻击」节奏下限（ms）。
+ *
+ * 官服 f1012 400s 录制（prison1215）：洛瑞安 60000001 相邻间隔 = 2.2s / 3.6s 交替（均值 2.9s）；
+ * 私服表内 attackIntervalMs=1700 + 1s tick ⇒ 固定 2s 一发，比官服密 1.45 倍。
+ * 取官服最小观测间隔 2200ms 作下限（只抬高、不改表内值，也不发明数值）。
+ */
+export const COMPANION_ATTACK_OBSERVED_MS = 2200;
+/**
+ * batch49：脱战宽限期（ms）——官方 f1012 400s 录制里，伙伴最后一次伤害后仍在 +5s~+10s
+ * 继续放神光术（98.7/104.5/110.3 打完 → 115.3、120.3 仍治疗），之后整段静默（脱战施法率
+ * 洛瑞安 1.1/min、塞勒纳斯 0.4/min，且塞勒纳斯脱战只做 120s 增益维护）。
+ * 取实测尾巴上限 10s：超过它就不再放治疗/进攻/陷阱，只保留增益到期刷新。
+ */
+export const COMPANION_COMBAT_GRACE_MS = 10000;
+/**
  * batch48：不进自动轮转的技能（客户端 skillQuick 仍保留，S2C_16 逐格不变）。
  *
  * 官服 f1012 400s 录制：伙伴 1 的 111 施法帧里 60002（神圣祝福）/60017（光耀审判）0 次；
@@ -202,6 +219,8 @@ export const COMPANION_SKILL_CD_OBSERVED_MS: Record<string, number> = {
   '60004001': 5800, // 圣焰：11 次/265s，中位 5.84s
   '60005001': 5800, // 神光术：20 次/265s，中位 5.82s
   '60012001': 33000, // 正义责难：3 次/265s，中位 33.69s
+  // batch49：愤怒之剑 3 次/265s，相邻间隔 134.47s / 75s（表内 cd=10000 偏快 7 倍，v01 实测每 10s 一发）。
+  '60011001': 75000,
   '20004001': 6400, // 奥术风暴：11 次/292s，中位 6.43s
   '20016001': 6400, // 寒冰箭：11 次/292s，中位 6.42s
   '20018001': 6600, // 霜刺连击：10 次/292s，中位 6.63s
@@ -396,6 +415,24 @@ export function companionSkillMetasOf(def: { id: string; skillId?: string }): Co
   const main = def.skillId ? table.get(String(def.skillId)) : undefined;
   if (main && !COMPANION_SKILL_AUTO_SKIP.has(main.realId) && !out.some((m) => m.realId === main.realId)) out.push(main);
   return out;
+}
+
+/**
+ * batch49：该伙伴是否有「官服真实存在」的普通攻击。
+ *
+ * 官服 f1012 400s 录制里塞勒纳斯（法师）的 S2C_111 只有 5 个技能
+ * （20004/20005/20007/20016/20018/20022），**0 条普攻帧**；而私服表里她的 skillId 是
+ * 20004001（奥术风暴），普攻分支每 1.6~2s 就发一条 skillId=20004001 的 S2C_111 ⇒
+ * 客户端每 2 秒播一次「奥术风暴」特效，这正是「伙伴技能像没 CD、一直在甩技能」的主因。
+ * 判定口径：主技能 SkillData.name === '普通攻击' 才算有普攻。
+ */
+export function companionHasBasicAttack(def: { id: string; skillId?: string }): boolean {
+  const sid = String(def.skillId ?? '').trim();
+  if (!sid) return false;
+  const meta = companionSkillTable().get(sid);
+  if (meta) return /普通攻击/.test(meta.name);
+  // 表缺失（干净 checkout）兜底：真·普攻 realId 形如 60000001 / 10000001。
+  return /0000001$/.test(sid);
 }
 
 /**
@@ -631,9 +668,11 @@ export function companionStep(
       const stand0 = companionStandCell(idx, player);
       if (c.x !== stand0.x || c.y !== stand0.y) continue;
     }
+    // batch49：普攻帧的「有没有资格」由 index.ts 的发帧口按 companionHasBasicAttack 判
+    // （塞勒纳斯官服 400s 里 0 条普攻帧）；这里只管节奏。
     const m = nearestMonster(c, monsters);
     if (m && now >= c.nextAttackAt) {
-      c.nextAttackAt = now + c.def.intervalMs;
+      c.nextAttackAt = now + Math.max(c.def.intervalMs, COMPANION_ATTACK_OBSERVED_MS);
       out.push({ kind: 'attack', id: c.id, targetId: m.id, targetX: m.x, targetY: m.y });
     }
   }

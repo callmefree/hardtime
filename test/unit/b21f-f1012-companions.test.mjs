@@ -20,8 +20,10 @@ const HAS_TABLE = existsSync(path.join(ROOT, 'server', 'data', 'config', 'FubenC
 const INDEX = path.join(ROOT, 'server', 'src', 'index.ts');
 
 {
-  const { companionDefsOf, spawnCompanions, companionStep, companionDir, companionPlayerPosAt, COMPANION_ATTACK_RANGE } =
-    await import('../../server/src/modules/shared/fuben/companions.ts');
+  const {
+    companionDefsOf, spawnCompanions, companionStep, companionDir, companionPlayerPosAt,
+    companionHasBasicAttack, COMPANION_ATTACK_RANGE, COMPANION_ATTACK_OBSERVED_MS,
+  } = await import('../../server/src/modules/shared/fuben/companions.ts');
 
   test('b21f :: f1012 两名援助：洛瑞安 1654 / 塞勒纳斯 1609（表或内置兜底）', () => {
     const defs = companionDefsOf('f1012');
@@ -82,13 +84,27 @@ const INDEX = path.join(ROOT, 'server', 'src', 'index.ts');
     const second = companionStep(st, { x: 10, y: 10 }, near, 1100);
     assert.equal(second.filter((a) => a.kind === 'attack').length, 0);
     // 冷却到点再出手
-    const third = companionStep(st, { x: 10, y: 10 }, near, 1000 + 1800);
+    // batch49：普攻节奏下限取官服实测最小间隔 2.2s（洛瑞安 60000001 相邻 2.2s/3.6s 交替），
+    // 表内 1700ms + 1s tick 的固定 2s 比官服密 1.45 倍。
+    assert.equal(COMPANION_ATTACK_OBSERVED_MS, 2200);
+    assert.equal(companionStep(st, { x: 10, y: 10 }, near, 1000 + 2100).filter((a) => a.kind === 'attack').length, 0);
+    const third = companionStep(st, { x: 10, y: 10 }, near, 1000 + COMPANION_ATTACK_OBSERVED_MS);
     assert.equal(third.filter((a) => a.kind === 'attack').length, 2);
     // 死亡/超距的怪不打
     const dead = [{ id: 'M2', x: 11, y: 10, hp: 0, dead: true }];
     assert.equal(companionStep(st, { x: 10, y: 10 }, dead, 9000).filter((a) => a.kind === 'attack').length, 0);
     const far = [{ id: 'M3', x: 11 + COMPANION_ATTACK_RANGE + 1, y: 10, hp: 500 }];
     assert.equal(companionStep(st, { x: 10, y: 10 }, far, 9000).filter((a) => a.kind === 'attack').length, 0);
+  });
+
+  test('batch49 :: 只有「普通攻击」主技能的伙伴出普攻（塞勒纳斯官服 400s 0 条普攻帧）', () => {
+    const defs = companionDefsOf('f1012');
+    const byName = Object.fromEntries(defs.map((d) => [d.name, d]));
+    assert.equal(byName['洛瑞安'].skillId, '60000001');
+    assert.equal(byName['塞勒纳斯'].skillId, '20004001');
+    assert.equal(companionHasBasicAttack(byName['洛瑞安']), true, '洛瑞安主技能是普通攻击');
+    assert.equal(companionHasBasicAttack(byName['塞勒纳斯']), false,
+      '塞勒纳斯主技能是奥术风暴（官服 400s 只有 20004/20005/20007/20016/20018/20022，无普攻帧）');
   });
 
   test('b21f :: 朝向公式 0=上 4=下（与怪物 AI 同一口径）', () => {
