@@ -34,23 +34,24 @@ const INDEX = path.join(ROOT, 'server', 'src', 'index.ts');
     assert.ok(COMPANION_MAX_STEPS_PER_TICK >= 5, '单 tick 至少能补 5 步（玩家 1 秒 5 格）');
     const st = spawnCompanions('p3', companionDefsOf('f1012'), 20, 20); // (19,21)/(21,21)
     const one = [st[0]];
-    // 玩家在 (25,20)：距离约 6.08 格（<=7，不瞬移）
+    // 玩家在 (25,20)：站位格 (24,21)，距离 5 格（<=24，不瞬移）
     const acts = companionStep(one, { x: 25, y: 20 }, [], 1000);
     assert.equal(acts.length, 1);
     assert.equal(acts[0].kind, 'move', '应走多点路径而不是 warp');
-    assert.deepEqual([st[0].x, st[0].y], [22, 20], '一个 tick 连走多步到 followDistance 内');
+    // batch47：单帧最多补 2 格（跟随帧 200ms 一帧，漏一拍才补 2 格），不再 5 格甩步
+    assert.deepEqual([st[0].x, st[0].y], [21, 21], '单帧最多 2 格');
     // 180ms 后玩家再挪一格：budget 只补 1 步（不瞬移、不每 tick 甩满）
     const next = companionStep(one, { x: 26, y: 20 }, [], 1000 + COMPANION_MOVE_INTERVAL_MS);
     assert.equal(next.length, 1);
     assert.equal(next[0].kind, 'move');
-    assert.equal(st[0].x, 23);
+    assert.deepEqual([st[0].x, st[0].y], [22, 21]);
   });
 
-  test('b46b :: 掉队兜底：<=7 格走路径，>7 格才 warp（贴回玩家两侧 y+1）', () => {
+  test('b46b :: 掉队兜底：<=24 格走路径，>24 格才 warp（贴回玩家两侧 y+1）', () => {
     const st = spawnCompanions('p4', companionDefsOf('f1012'), 20, 20); // (19,21)/(21,21)
     st[0].x = 20; st[0].y = 20;
     const near = companionStep([st[0]], { x: 20 + COMPANION_WARP_DIST, y: 20 }, [], 1000);
-    assert.ok(near.every((a) => a.kind !== 'warp'), '未超过 7 格不得 warp');
+    assert.ok(near.every((a) => a.kind !== 'warp'), '未超过 COMPANION_WARP_DIST 不得 warp');
     st[0].x = 5; st[0].y = 5;
     const far = companionStep(st, { x: 80, y: 80 }, [], 2000);
     const warp = far.find((a) => a.kind === 'warp');

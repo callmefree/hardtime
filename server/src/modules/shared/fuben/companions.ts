@@ -71,6 +71,8 @@ export interface CompanionState {
   nextSkillAt?: number;
   /** batch46D2：伙伴回蓝基线（ms；复用 mpRegenStep 7.5%/s） */
   mpAt?: number;
+  /** batch47：跟随帧日志节流时间戳（200ms 一帧全打会刷爆日志，只每 2s 记一条） */
+  moveLogAt?: number;
 }
 
 /** batch46D2：伙伴技能轮转所需的表内元数据（SkillData 行按 realId 懒解析）。 */
@@ -111,10 +113,29 @@ export type CompanionAction =
 
 /** 索敌半径（格）：与怪物 AI 的 AGGRESSIVE 贴身口径不同，援助单位站在玩家身侧打最近的目标。 */
 export const COMPANION_ATTACK_RANGE = 3.2;
-/** 掉队超过这个距离直接瞬移归队，避免玩家跑远后单位卡在墙里永远追不上。 */
-export const COMPANION_WARP_DIST = 7;
+/**
+ * 掉队硬瞬移距离（格；batch47 由 7 提到 24）。
+ *
+ * batch46B 的 7 格阈值 + 「走到 followDistance 就停」在实测里把正常跑动变成「走两步→瞬移」：
+ * 伙伴 1 秒只有 1 次决策，玩家 5 格/秒，伙伴走到距玩家 3 格就停（实际每秒只前进 ~2 格），
+ * 下一秒距离必然 >7 ⇒ 每 1~2 秒一次 S2C_19，真机看到的就是「只会瞬移」。
+ * 官服 f1012（/workspace/.tmp/prison1215/frames.jsonl）400s 只有 7 帧 S2C_19、32 帧 S2C_13，
+ * 且 13 帧是多格长路径（92,13→66,35 这种 35 格直线，下一帧 6.8s 后才来）⇒ 官方正常跑动/走楼梯
+ * 都不用瞬移，而是发一条长路径让伙伴自己走过去。24 格只会在跨层/脚本级大跳时出现，留作兜底。
+ */
+export const COMPANION_WARP_DIST = 24;
 /** 归队移动步进间隔（ms；batch46B 复用 29B 召唤物步频口径，略快于玩家 200ms/格）。 */
 export const COMPANION_MOVE_INTERVAL_MS = 180;
+/**
+ * batch47：跟随帧节奏（ms），与玩家自身 C2S_13 的 ~200ms/格 同频。
+ * 1000ms tick 里每帧最多 5 格虽然「够快」，但客户端看到的是「停 1 秒 → 走 5 格」；
+ * 200ms 一帧、每帧 1 格后，客户端 Thing.addWalkPath→notifyWalk 直接改 tween 目标（无队列，
+ * client-hot/Thing.ts addWalkPath 只读 points[1]），视觉上就是连续跟随、不断档。
+ */
+export const COMPANION_FOLLOW_MS = 200;
+/** batch47：跟随站位偏移（格）——官服 f1012 出生/瞬移落点都是玩家两侧 x±1、y+1。 */
+export const COMPANION_STAND_OFFSET_X = 1;
+export const COMPANION_STAND_OFFSET_Y = 1;
 /** 玩家步频下限（ms/格，客户端移动 200ms/格口径；归队步进不得慢于它）。 */
 export const COMPANION_PLAYER_STEP_MS = 200;
 /** 单次 tick 内多连步上限（格；防慢 tick 一帧甩满全场，与 warp 兜底互补）。 */
@@ -443,20 +464,44 @@ function nearestMonster(c: CompanionState, monsters: CompanionMonster[]): Compan
 /**
  * 归队步频预算（batch46B，复用 29B summon.ts 同口径）：
  * 按距上次步进时间折算本 tick 可走格数，上限 COMPANION_MAX_STEPS_PER_TICK，且不得越过目标。
- * 旧逻辑 1 秒 tick 只走 1 格（1 格/秒）必被玩家 5 格/秒甩开；现按 180ms/步折算，1000ms tick 约补 5 步。
+ * 旧逻辑 1 秒 tick 只走 1 格（1 格/秒）必被玩家 5 格/秒甩开；现按 180ms/步折算。
+ * batch47 起跟随帧跑 200ms 节奏（每帧 1 格）；1000ms tick 的调用只做兜底（最多补 5 步）。
  */
 function budgetSteps(c: CompanionState, now: number, needed: number): number {
-  const elapsed = Math.max(0, now - (c.nextMoveAt - COMPANION_MOVE_INTERVAL_MS));
+  // batch47：跟随帧 200ms 一帧，按 elapsed 折算会因「nextMoveAt=0 / 漏一拍」放大成 5 格甩步；
+  // 这里把折算窗钳到 2 拍（最多补 2 格），保证每帧 1~2 格、视觉连续。
+  const raw = Math.max(0, now - (c.nextMoveAt - COMPANION_MOVE_INTERVAL_MS));
+  const elapsed = Math.min(raw, COMPANION_MOVE_INTERVAL_MS * 2);
   const byTime = Math.floor(elapsed / COMPANION_MOVE_INTERVAL_MS);
   const budget = Math.min(COMPANION_MAX_STEPS_PER_TICK, Math.max(1, byTime));
   return Math.max(0, Math.min(budget, needed));
 }
 
 /**
+ * 跟随站位格（batch47）：玩家两侧 x±1、y+1（官服 f1012 出生即 93,15/95,15）。
+ * 两名伙伴按索引左右分开，互不重叠，也不再「贴到玩家格上」。
+ */
+export function companionStandCell(index: number, player: CompanionPlayer): { x: number; y: number } {
+  const off = index % 2 === 0 ? -COMPANION_STAND_OFFSET_X : COMPANION_STAND_OFFSET_X;
+  return {
+    x: Math.max(0, Math.round(player.x) + off),
+    y: Math.max(0, Math.round(player.y) + COMPANION_STAND_OFFSET_Y),
+  };
+}
+
+/** batch47：一次决策里允许哪些动作（跟随帧只要 move、1s tick 只要 attack，避免同一帧双份扣血/双份走点）。 */
+export interface CompanionStepOpts {
+  move?: boolean;
+  attack?: boolean;
+}
+
+/**
  * 一帧决策（纯函数，便于单测）：
- *   ① 先归队：离玩家太远（> followDistance）按步频预算朝玩家连走多步（一帧一条多点路径）；
- *      > WARP 才瞬移兜底（不再常规单步）；
- *   ② 身边有活怪且没在归队路上 → 按 intervalMs 出手；
+ *   ① 先归队：走到「站位格」（玩家两侧 x±1、y+1），按步频预算连走多步（一帧一条路径）；
+ *      batch47 起不再「走到 followDistance 内就停」——那个提前停会让伙伴每秒少走 3 格，
+ *      玩家 5 格/秒时 1~2 秒必定掉出 COMPANION_WARP_DIST，实测表现为「走两步→瞬移」。
+ *      > WARP（24 格，只在跨层/脚本大跳时）才瞬移兜底。
+ *   ② 到位后身边有活怪 → 按 intervalMs 出手；
  *   ③ 否则跟着玩家站定。
  * 返回的 action 由 index.ts 翻译成 S2C_13 多点路径 / S2C_19（仅 warp 兜底）/ S2C_111。
  */
@@ -465,42 +510,51 @@ export function companionStep(
   player: CompanionPlayer,
   monsters: CompanionMonster[],
   now: number,
+  opts: CompanionStepOpts = {},
 ): CompanionAction[] {
+  const doMove = opts.move !== false;
+  const doAttack = opts.attack !== false;
   const out: CompanionAction[] = [];
-  for (const c of states) {
-    const followD = Math.hypot(player.x - c.x, player.y - c.y);
-    if (followD > COMPANION_WARP_DIST) {
-      // 官服 f1012 出生相对关系 x±1、y+1；掉队瞬移同样贴回玩家两侧 y+1。
-      const nx = Math.max(0, Math.round(player.x) + (c.x <= player.x ? -1 : 1));
-      const ny = Math.max(0, Math.round(player.y) + 1);
-      out.push({ kind: 'warp', id: c.id, fromX: c.x, fromY: c.y, x: nx, y: ny });
-      c.x = nx;
-      c.y = ny;
-      c.nextMoveAt = now + COMPANION_MOVE_INTERVAL_MS;
-      continue;
-    }
-    if (followD > c.def.followDistance) {
-      if (now < c.nextMoveAt) continue;
-      const fromX = c.x;
-      const fromY = c.y;
-      const needed = Math.max(Math.abs(Math.round(player.x) - c.x), Math.abs(Math.round(player.y) - c.y));
-      const n = budgetSteps(c, now, needed);
-      let moved = 0;
-      for (let i = 0; i < n; i++) {
-        // 走到 followDistance 内就停，保持随行站位（不贴到玩家格上）。
-        if (Math.hypot(player.x - c.x, player.y - c.y) <= c.def.followDistance) break;
-        const nx = Math.max(0, stepToward(c.x, player.x));
-        const ny = Math.max(0, stepToward(c.y, player.y));
-        if (nx === c.x && ny === c.y) break;
-        c.x = nx;
-        c.y = ny;
-        moved += 1;
-      }
-      if (moved > 0) {
+  for (let idx = 0; idx < states.length; idx++) {
+    const c = states[idx];
+    if (doMove) {
+      const stand = companionStandCell(idx, player);
+      if (Math.hypot(stand.x - c.x, stand.y - c.y) > COMPANION_WARP_DIST) {
+        // 官服 f1012 出生相对关系 x±1、y+1；掉队瞬移同样贴回站位格。
+        out.push({ kind: 'warp', id: c.id, fromX: c.x, fromY: c.y, x: stand.x, y: stand.y });
+        c.x = stand.x;
+        c.y = stand.y;
         c.nextMoveAt = now + COMPANION_MOVE_INTERVAL_MS;
-        out.push({ kind: 'move', id: c.id, fromX, fromY, x: c.x, y: c.y });
+        continue;
       }
-      continue;
+      if (c.x !== stand.x || c.y !== stand.y) {
+        // 正在归队：本帧不出手（与 batch46B 同语义），走到站位格即停。
+        if (now < c.nextMoveAt) continue;
+        const fromX = c.x;
+        const fromY = c.y;
+        const needed = Math.max(Math.abs(stand.x - c.x), Math.abs(stand.y - c.y));
+        const n = budgetSteps(c, now, needed);
+        let moved = 0;
+        for (let i = 0; i < n; i++) {
+          const nx = Math.max(0, stepToward(c.x, stand.x));
+          const ny = Math.max(0, stepToward(c.y, stand.y));
+          if (nx === c.x && ny === c.y) break;
+          c.x = nx;
+          c.y = ny;
+          moved += 1;
+        }
+        if (moved > 0) {
+          c.nextMoveAt = now + COMPANION_MOVE_INTERVAL_MS;
+          out.push({ kind: 'move', id: c.id, fromX, fromY, x: c.x, y: c.y });
+        }
+        continue;
+      }
+    }
+    if (!doAttack) continue;
+    // 归队路上不参战（与 batch46B 同语义）：走点由 200ms 跟随帧负责，这里只判断「是否已到位」。
+    if (!doMove) {
+      const stand0 = companionStandCell(idx, player);
+      if (c.x !== stand0.x || c.y !== stand0.y) continue;
     }
     const m = nearestMonster(c, monsters);
     if (m && now >= c.nextAttackAt) {

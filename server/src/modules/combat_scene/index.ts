@@ -91,6 +91,7 @@ import { fwDay, fwIsTeamMap, fwRewardItems, fwSettlePayload } from '../fuben_roo
 import { pushHgReady } from '../activity/index.ts';
 import { refreshStateTasks } from '../bag_equip/index.ts';
 import { bossDropsOf, bossListOf } from '../fuben_room/fubenconfig.ts';
+import { buildBossInfo323 } from '../shared/fuben/bossinfo323.ts';
 import { fbAllocBattleKey, fbAllocStateFresh, fbPlayerOf } from '../fuben_room/index.ts';
 import { dmjAddClear, dmjKillPayload, dmjLootPayload, dmjPassPayload } from '../fuben_room/damijing.ts';
 import { fpAllocView, fpAllocationRewards, fpCopyMapSettle } from '../fuben_room/fubenpush.ts';
@@ -1464,18 +1465,14 @@ function bossInfo323(ctx: Ctx, mapId: string, p: PlayerRecord): Array<{ bossId: 
   // 本图已死 boss 集合（一次遍历建表，避免每 boss 全表扫描）。
   const deadBoss = new Set<string>();
   for (const m of ctx.monsters.values()) if (m.dead) deadBoss.add(String(m.tId ?? ''));
-  return bosses.map((bossId) => {
+  // batch47：行构造抽到 shared/fuben/bossinfo323.ts（fuben_room 的 324 也要推同一份状态）；
+  // paid 三闸（claimed / 当日 firstKillDoneDay / firstKillPaidBoss 兜底）口径与原实现逐字一致。
+  const paidBoss = new Set<string>();
+  for (const bossId of bosses) {
     const killKey = pid + '|' + bossId;
-    const paid = !!claim.claimed?.[killKey] || doneToday.has(bossId) || firstKillPaidBoss === bossId;
-    const dead = deadBoss.has(bossId);
-    const opened = openedBoss.has(bossId);
-    let firstKill = 0;
-    let free = 1;
-    if (paid) { firstKill = 2; free = 0; }
-    else if (opened) { firstKill = 1; free = 0; }
-    else if (dead) { firstKill = 1; free = 1; }
-    return { bossId, firstKill, free, freeEveryDay: 0 };
-  });
+    if (!!claim.claimed?.[killKey] || doneToday.has(bossId) || firstKillPaidBoss === bossId) paidBoss.add(bossId);
+  }
+  return buildBossInfo323({ bosses, dead: deadBoss, opened: openedBoss, paid: paidBoss });
 }
 
 function pushBossInfo323(ctx: Ctx, mapId: string, uuid: number): void {

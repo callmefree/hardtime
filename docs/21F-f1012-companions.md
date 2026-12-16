@@ -89,3 +89,50 @@
 - 官服录像无法给出精确的协议字段，本轮依据「客户端只能这么渲染」反推；若后续拿到官服 f1012 抓包，
   应核对 16 的 playerMsg 字段形状与 111 的 skillId/动作名。
 - 友军不承伤、不施法（只有普攻）；若官服录像显示它们会吃伤害/放技能，另开一轮。
+
+## 7. batch47：跟随帧节奏与「只会瞬移」根因（2026-12-16）
+
+用户真机复测（f1012 全程）反馈两点：伙伴不跟随、只会瞬移；开箱后目标列表仍带「!」。
+第一点在本节定位并修复；第二点见 `docs/batch33-boss-box.md` §batch47（那是 323 首杀红点，不是宝箱状态）。
+
+### 7.1 根因（日志实证）
+
+v01 日志（`docker logs hardtime-v01`，08:29–08:34）里伙伴移动是固定节奏：
+
+```
+00:29:33.566 FUBEN COMPANION MOVE Cp_f1012_1 move (86,19) -> (84,21) points=2   # 2 格
+00:29:35.568 FUBEN COMPANION MOVE Cp_f1012_1 move (84,21) -> (81,24) points=2   # 3 格
+00:29:36.568 FUBEN COMPANION WARP Cp_f1012_1 (81,24) -> (61,38)                 # 1 秒后瞬移
+00:29:40.655 FUBEN COMPANION WARP Cp_f1012_1 (61,38) -> (45,45)
+```
+
+两条叠加原因：
+
+1. **走到 `followDistance` 就停**（`companionStep` 旧循环 `if (hypot(player-c) <= followDistance) break`）：
+   玩家 5 格/秒，伙伴每次决策只把距离压到 3 格，实际每秒只前进 2~3 格 ⇒ 距离每秒涨 2~3，
+   1~2 秒后必然 >7 格触发 `S2C_19`。真机看到的就是「走两步 → 闪一下」。
+2. **决策节奏 1 秒 1 次**（`companionTick` 挂在 `playerTick`，`AI_TICK=1000`）：一帧 5 格，
+   客户端虽然会插值，但帧与帧之间是「停 1 秒 → 滑 5 格」，视觉上顿挫、掉队。
+
+客户端口径（`client-hot` 逐条核过，见 batch47 报告 §1）：`Thing.addWalkPath` 只取 `points[1]`，
+`notifyWalk → ActionComponentEx.move2Pos` 直接重放 tween（`TweenPos.play` 会清旧 timer，**不排队**），
+时长 = 像素距离 ÷ (playerMsg.speed/100) ⇒ speed=30 时 **200ms/格**。所以「200ms 一帧、每帧 1 格」
+正好与玩家自身 C2S_13 步频同频，可连续跟随、且高频重发不会堆队列。
+
+### 7.2 改动
+
+- `companionStep` 的目标由「玩家格」改为 **站位格** `companionStandCell(i, player)` = 玩家两侧 `x±1, y+1`
+  （与出生同格），并**删掉 followDistance 提前停**；到站位格即停，不贴到玩家身上。
+- 新增 `COMPANION_FOLLOW_MS = 200` 与 `startPlayerTick` 里的独立跟随定时器 `companionFollowTick`：
+  只做归队走点（`companionStep(..., { attack: false })`），出手/技能仍在 1s tick（`{ move: false }`），
+  互不重复。
+- `COMPANION_WARP_DIST` 7 → **24**：普通跑动/走楼梯一律发 `S2C_13` 长路径（官服同形：35 格直线、
+  下一帧 6.8s 后才来），只有跨层/脚本级大跳才 `S2C_19`。
+- 走点帧统一由 `sendCompanionMove` 下发；日志每 2s 记一条（200ms 一帧全打会刷爆日志）。
+
+### 7.3 验证
+
+- `test/unit/b21f-f1012-companions.test.mjs`、`test/behavior/b46b-companion-move.test.mjs` 按新口径更新；
+- 新增 `test/behavior/b47-chest-firstkill-sync.test.mjs` 第 4 项钉「跟随帧不出手 / 出手帧不走点」；
+- 隔离服探针 `tools/check-21f-companion-move.mjs` 新增「1.6s ≥4 帧（200ms 节奏）」「20 格楼梯只发 13 不发 19」。
+

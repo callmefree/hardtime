@@ -163,10 +163,14 @@ export interface Ctx {
     mp: number;
     maxMp: number;
     nextAttackAt: number;
+    /** batch46B 起：下一次可步进时间戳（步频预算）；batch47 跟随帧 200ms 一帧 */
+    nextMoveAt: number;
     /** batch46D2：技能 realId → 下次可施放时间 / 公共技能节奏 / 回蓝基线 */
     skillReadyAt?: Record<string, number>;
     nextSkillAt?: number;
     mpAt?: number;
+    /** batch47：跟随帧日志节流时间戳 */
+    moveLogAt?: number;
   }>;
   /** 本次进副本的时间戳（用于结算展示耗时） */
   fubenEnterAt?: number;
@@ -183,6 +187,8 @@ export interface Ctx {
   /** 怪物 AI 定时器 */
   /** r320：玩家自身 Tick（回蓝/进食/回血/任务/剧情/红点）。怪物 AI 已上提到 scene.aiTimer。 */
   playerTimer: NodeJS.Timeout | null;
+  /** batch47：副本援助伙伴的跟随帧定时器（200ms，与玩家 C2S_13 步频同频；仅 f1012 类有伙伴的图会起） */
+  companionTimer?: NodeJS.Timeout | null;
   send(msgId: number, body: Record<string, unknown> | null, code?: number, uuid?: number): void;
   /**
    * 服务端主动推送：msgId 在 msgmap 里只有请求类型时（如 S2C_554）回退用请求类型编码。

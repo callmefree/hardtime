@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import type { ServerDeps } from '../../core/deps.ts';
 import { grantKindOf } from '../../core/grant.ts';
 import { bossListOf } from './fubenconfig.ts';
+import { buildBossInfo323 } from '../shared/fuben/bossinfo323.ts';
 import { registerHandlers } from '../../core/router.ts';
 import { a7FubenEndTimePayload, a7GuildLongPopPayload, a7MotaKickPayload } from '../shared/activity/actpush7.ts';
 import { b4MotaLuanRuAmount } from '../shared/misc/b4misc.ts';
@@ -265,6 +266,31 @@ function claimStateOf(p: PlayerRecord): {
 } {
   if (!p.fubenClaim) p.fubenClaim = {};
   return p.fubenClaim;
+}
+
+/**
+ * batch47：本连接当前的 323 状态位（combat_scene 的 bossInfo323 与这里共用 buildBossInfo323）。
+ *
+ * 为什么 324 要自己算一份：324 的 resp 是 null，客户端只能靠 S2C_323 的 BossInfo.firstKill 刷新
+ * 目标列表红点（client-hot/FubenManager.ts getBossIsFirstKill + FubenView RedDot.forcedShow）。
+ * 旧实现「领到奖」与「离开副本后在城里补领」两条路径都不推 323（或只推全 2/0），
+ * 于是「领了首杀但 ! 还在」——这正是用户实测「开完箱图标一直带 !」的第二半原因。
+ */
+function bossInfo323RowsOf(ctx: Ctx, p: PlayerRecord, mapId: string): ReturnType<typeof buildBossInfo323> {
+  const bosses = bossListOf(mapId);
+  const st = p.fubenClaim as { claimed?: Record<string, true>; firstKillPaid?: Record<string, true>; firstKillDoneDay?: Record<string, string> } | undefined;
+  const pid = String(p.id ?? '');
+  const today = new Date().toISOString().slice(0, 10);
+  const dead = new Set<string>();
+  for (const m of ctx.monsters.values()) if (m.dead) dead.add(String(m.tId ?? ''));
+  const opened = new Set<string>();
+  const boxes = ctx.scene?.bossBoxes ?? (ctx as unknown as { bossBoxes?: Map<string, { bossId: string; opened: boolean }> }).bossBoxes;
+  if (boxes) for (const b of boxes.values()) if (b.opened) opened.add(b.bossId);
+  const paid = new Set<string>();
+  for (const bid of bosses) {
+    if (st?.claimed?.[pid + '|' + bid] || st?.firstKillPaid?.[bid] === true || st?.firstKillDoneDay?.[bid] === today) paid.add(bid);
+  }
+  return buildBossInfo323({ bosses, dead, opened, paid });
 }
 
 /** 视野载荷的上下文参数：楼层/队长/挑战标记来自房间态，击杀数取自场景共享怪表。 */
@@ -2379,7 +2405,9 @@ const handlers: Record<number, Handler> = {
       const already = claim.firstKillPaid[bossId] === true;
       if (!allOpened || !allDead || !bosses.includes(bossId) || already) {
         ctx.ack(324, uuid);
-        // 拒绝也推一帧 323 让客户端红点状态与服务端一致（不发奖励帧）。
+        // batch47：拒绝也要推一帧 323 —— 客户端红点只认 323.BossInfo.firstKill，不推就等于
+        // 「点了领取没反应、! 一直亮」。（本行注释自 batch33 起就有，但代码一直没真推。）
+        ctx.send(323, { mapId, bossInfo: bossInfo323RowsOf(ctx, p, mapId) }, 0, 0);
         ctx.log(`FUBEN FIRSTCLEAR 324 reject map=${mapId} boss=${bossId} opened=${allOpened ? 1 : 0} dead=${allDead ? 1 : 0} already=${already ? 1 : 0}`);
         return;
       }
@@ -2394,7 +2422,9 @@ const handlers: Record<number, Handler> = {
         grantDropRows(ctx, r.rows);
         // 通关奖励走 S2C_32 下发（官服 seq32118 同形：ItemsResp{items:[{tempId,count}]}）。
         ctx.send(32, { items: r.rows.map((x) => ({ tempId: x.tempId, count: x.count })) }, 0, uuid);
-        ctx.send(323, { mapId, bossInfo: bosses.map((bid) => ({ bossId: bid, firstKill: 2, free: 0, freeEveryDay: 0 })) }, 0, 0);
+        // batch47：只把「确实领过的 boss」置 2/0，其余按 开箱 1/0、已死未开 1/1 推 ——
+        // 旧实现一律 2/0 会把其它 boss 的「可领首杀」红点一起抹掉（同图多 boss 各自首杀）。
+        ctx.send(323, { mapId, bossInfo: bossInfo323RowsOf(ctx, p, mapId) }, 0, 0);
         pushWalletAll(ctx, p, uuid);
         world.save();
         ctx.ack(324, uuid);
@@ -2410,6 +2440,11 @@ const handlers: Record<number, Handler> = {
       p.fubenClaim = r.state;
       grantDropRows(ctx, r.rows);
       world.save();
+    }
+    // batch47：出本后在城里补领首杀（场景已销毁 ⇒ hasBoxes=false 走这条）时，旧实现不推 323，
+    // 客户端的 firstKill 缓存一直停在 1 ⇒ 回本看目标列表仍然带「!」。这里补推一次。
+    if (bossListOf(mapId).length) {
+      ctx.send(323, { mapId, bossInfo: bossInfo323RowsOf(ctx, p, mapId) }, 0, 0);
     }
     ctx.ack(324, uuid);
     ctx.log(`FUBEN FIRSTCLEAR 324 map=${mapId} boss=${bossId} ok=${r.ok ? 1 : 0} reason=${r.reason ?? '-'} drops=${r.rows.length}`);

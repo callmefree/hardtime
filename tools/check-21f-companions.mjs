@@ -62,6 +62,11 @@ need(/ctx\.send\(19, wvPositionResp\(a\.id/.test(index), 'index 缺掉队兜底 
 need(/ctx\.send\(111, \{[\s\S]{0,400}FUBEN COMPANION HIT/.test(index) || index.includes('FUBEN COMPANION HIT'), 'index 缺 S2C_111 参战');
 need(index.includes('spawnFubenCompanions(ctx);'), 'spawnForMap 未接线 spawnFubenCompanions');
 need(index.includes('companionTick(ctx, now)'), 'playerTick 未接线 companionTick');
+// batch47：跟随帧单独 200ms 定时器（1s tick 跟不上玩家 5 格/秒，实测表现为伙伴走走停停/掉队瞬移）。
+need(index.includes('companionFollowTick(ctx)'), 'index 缺 companionFollowTick 跟随帧接线');
+need(index.includes('ctx.companionTimer = setInterval('), 'index 缺伙伴 200ms 跟随定时器');
+need(index.includes('COMPANION_FOLLOW_MS'), 'index 跟随定时器未用 COMPANION_FOLLOW_MS');
+need(!/if \(followD > c\.def\.followDistance\)/.test(index), 'index 仍按 followDistance 提前停步（batch47 已改为走到站位格）');
 need(index.includes('clearFubenCompanions(ctx, prevMap'), '换图未接线 clearFubenCompanions');
 need(index.includes("from './modules/shared/fuben/companions.ts'"), 'index 未 import companions 模块');
 // batch46D1：S2C_16 带 skillQuick + 真实 HP/MP 状态；治疗伙伴后走 S2C_11 通道。

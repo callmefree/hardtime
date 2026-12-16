@@ -46,14 +46,14 @@ const INDEX = path.join(ROOT, 'server', 'src', 'index.ts');
     assert.deepEqual(st.map((c) => c.hp), [1654, 1609]);
   });
 
-  test('b21f :: 跟随：离玩家超过 followDistance 按步频多步归队；>7 格瞬移兜底', () => {
+  test('b21f :: 跟随：按步频多步走到站位格（玩家两侧 x±1,y+1）；>24 格瞬移兜底', () => {
     const st = spawnCompanions('p1', companionDefsOf('f1012'), 20, 20);
-    // 出生 (19,21)/(21,21)，玩家在 (24,20)：距离 5.1/3.2 格（未到瞬移线 7 格）
+    // 出生 (19,21)/(21,21)，玩家在 (24,20) ⇒ 站位格 (23,21)/(25,21)
     let acts = companionStep(st, { x: 24, y: 20 }, [], 1000);
     assert.equal(acts.length, 2);
     assert.ok(acts.every((a) => a.kind === 'move'));
-    // 1000ms tick 按 180ms 步频预算连走多步，走到 followDistance 内即停（不再 1 秒 1 格）
-    assert.deepEqual(st.map((c) => [c.x, c.y]), [[21, 20], [22, 20]]);
+    // batch47：不再「走到 followDistance 就停」；跟随帧 200ms 一帧、单帧最多补 2 格（站位格 23,21 / 25,21 下一帧到）
+    assert.deepEqual(st.map((c) => [c.x, c.y]), [[21, 21], [23, 21]]);
     // 玩家跑到 80 格外 → warp 直接贴回玩家身侧 y+1
     st[0].x = 5; st[0].y = 5;
     acts = companionStep(st, { x: 80, y: 80 }, [], 2000);

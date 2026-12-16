@@ -1,5 +1,6 @@
-// batch46B：f1012 援助伙伴移动帧端到端探针（隔离服）。
-// 断言：出生 y+1；伙伴移动出现 S2C_13 两点路径帧（px/py 齐全）；无伙伴 S2C_14 单点。
+// batch46B / batch47：f1012 援助伙伴移动帧端到端探针（隔离服）。
+// 断言：出生 y+1；伙伴移动出现 S2C_13 两点路径帧（px/py 齐全）；200ms 跟随帧连续不断档；
+//       无伙伴 S2C_14 单点；走楼梯（20 格）只发长 13 路径不瞬移；>24 格才 S2C_19 兜底。
 // 用法：PORT=9360 WORLD_FILE=/workspace/.tmp/batch46b/world-probe.json node tools/check-21f-companion-move.mjs
 import WebSocket from 'ws';
 import protobuf from 'protobufjs';
@@ -68,7 +69,7 @@ ck('出生偏移 y+1 且 x±1（94,14 → 93,15/95,15）',
   c1 && c2 && [c1.x, c1.y, c2.x, c2.y].join(',') === '93,15,95,15',
   c1 && c2 ? [c1.x, c1.y, c2.x, c2.y].join(',') : '');
 const ids = new Set(comps.map((c) => String(c.id)));
-// 玩家向右跑 4 格（仍在 7 格内）：触发伙伴 S2C_13 归队路径，不应 warp
+// 玩家向右跑 4 格：触发伙伴 S2C_13 归队路径，不应 warp
 got.length = 0;
 await send(13, { id: p1.id, mapId: 'f1012', points: [
   { x: 94, y: 14, px: 5670, py: 870 },
@@ -79,19 +80,31 @@ const move13 = got.filter((f) => f.id === 13 && f.d && ids.has(String(f.d.id)));
 const move14 = got.filter((f) => f.id === 14 && f.d && ids.has(String(f.d.id)));
 const pos19 = got.filter((f) => f.id === 19 && f.d && ids.has(String(f.d.id)));
 ck('伙伴移动出现 S2C_13 帧', move13.length > 0, 'frames=' + move13.length);
+// batch47：跟随帧 200ms 一帧（1.6s 内 ≥4 帧），保证客户端连续跟随、不出现「停 1 秒走 5 格」
+ck('跟随帧 200ms 节奏连续下发（1.6s ≥4 帧）', move13.length >= 4, 'frames=' + move13.length);
 ck('S2C_13 全部为两点路径且带格心 px/py',
   move13.length > 0 && move13.every((f) => f.d.points?.length === 2
     && f.d.points.every((p) => p.px === Math.round((p.x + 0.5) * 60) && p.py === Math.round((p.y + 0.5) * 60))),
   move13[0] ? JSON.stringify(move13[0].d.points) : '');
 ck('伙伴不再常规发 S2C_14 单点', move14.length === 0, 'frames=' + move14.length);
 ck('未掉队不发 S2C_19', pos19.length === 0, 'frames=' + pos19.length);
-// 掉队兜底：玩家瞬移 20 格 → 伙伴应出现 S2C_19 校正 + S2C_13
+
+// 走楼梯（玩家 20 格大跳，<= COMPANION_WARP_DIST=24）：官服是发长 13 路径让伙伴走过去，不发 19
 got.length = 0;
 await send(13, { id: p1.id, mapId: 'f1012', points: [{ x: 118, y: 14, px: 7110, py: 870 }] }, 0);
-await sleep(1600);
+await sleep(1200);
+const stair13 = got.filter((f) => f.id === 13 && f.d && ids.has(String(f.d.id)));
+const stair19 = got.filter((f) => f.id === 19 && f.d && ids.has(String(f.d.id)));
+ck('走楼梯（20 格）只发 S2C_13 长路径、不瞬移', stair13.length > 0 && stair19.length === 0,
+  's2c13=' + stair13.length + ' s2c19=' + stair19.length);
+
+// 只有跨层/脚本级大跳（>24 格）才 S2C_19 兜底
+got.length = 0;
+await send(13, { id: p1.id, mapId: 'f1012', points: [{ x: 150, y: 14, px: 9030, py: 870 }] }, 0);
+await sleep(1200);
 const warp19 = got.filter((f) => f.id === 19 && f.d && ids.has(String(f.d.id)));
 const warp13 = got.filter((f) => f.id === 13 && f.d && ids.has(String(f.d.id)));
-ck('掉队 >7 格触发 S2C_19 兜底', warp19.length > 0, 'frames=' + warp19.length);
+ck('>24 格才触发 S2C_19 兜底', warp19.length > 0, 'frames=' + warp19.length);
 ck('掉队兜底同时有 S2C_13 走点', warp13.length > 0, 'frames=' + warp13.length);
 if (move13[0]) console.log('RAW_S2C_13 ' + JSON.stringify(move13[0].d));
 if (warp19[0]) console.log('RAW_S2C_19 ' + JSON.stringify(warp19[0].d));

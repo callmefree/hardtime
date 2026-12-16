@@ -58,3 +58,30 @@ Boss 死亡宝箱结算链已落地：Boss 死登记场景级宝箱（Cj50050102
 ## 提交
 
 - 见 git log（本报告随提交入库）。未部署。
+
+## batch47：目标列表「!」= 323 首杀红点，不是宝箱状态（2026-12-16）
+
+用户反馈「宝箱开了但目标列表宝箱图标仍带 !，退出还提示会失去宝箱奖励」，复测日志（v01，08:29–08:34）与客户端源码对完全部链路后结论：
+
+1. **「!」的判定**（client-hot 逐条）：`FubenView.renderItem` 里 `RedDot.forcedShow(getBossIsFirstKill(mapId,tId)==1)`，
+   `FubenManager.getBossIsFirstKill` 读 `PlayerData.bossInfoData`（由 **S2C_323/792** 写入）的 `BossInfo.firstKill`：
+   0=无记录（不亮）、1=可领首杀（亮 !）、>1=已领（灭）。与 321 的 boxCount、与实际是否开箱**都无关**。
+   官方 f1001 实测同口径：开箱后 `firstKill=1, free=0`（红点仍亮，表示「还能领首杀」），324 领完才 2/0。
+2. **退出提示**：`nodeExitGuide.active && (fbBoxCount>0 || nodeLoot.active || FubenRewardDlg 打开)` 才弹
+   `SCRIPTFANYI001938`；`fbBoxCount` 只来自 321 的 boxCount，客户端不自减。复测那局日志里 `remaining=1`：
+   Bs2020002 的宝箱 `M418632`（19,57，00:33:08 生成）自始至终没有 541/542，即**确实还有一只箱没开**，
+   提示是对的。
+3. **真正不同步的是 323**：① 324 被拒（未全开）时只 ack、不推 323（代码注释写着要推，实际没推）；
+   ② 出本后在城里补领首杀走的是「场景已销毁」分支，领完也不推 323 ⇒ 客户端 `firstKill` 永远停在 1，
+   回本看目标列表仍然带「!」。
+
+修复（batch47）：
+
+- 新增 `server/src/modules/shared/fuben/bossinfo323.ts` 的 `buildBossInfo323()`，`combat_scene.bossInfo323` 与
+  `fuben_room` 的 324 共用同一份口径（单一真源，避免红点两套算法）。
+- `fuben_room` 324 三条路径全部推 323：拒绝（有箱未开/未全死/已领过）、成功后（只把**领过的 boss** 置 2/0，
+  其余开箱 boss 保持 1/0，不再一律抹成 2/0）、出本后补领。
+- 541/542 开箱链本就在 542 后推 321+323（batch33），本次未动。
+
+验证：`test/behavior/b47-chest-firstkill-sync.test.mjs`（4 项）钉拒绝/成功/城补领三条 323 推送与跟随帧分离。
+

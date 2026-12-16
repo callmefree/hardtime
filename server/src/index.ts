@@ -140,7 +140,7 @@ import { auctionInfo, auctionItemName, loadAuctionSeeds, listingInfo, type Listi
 import { AOI_RADIUS, mpClamp, mpJoin, mpLeave, mpRoster, mpSetEmit, mpSetKeyResolver, mpTargets, mpTargetsOf } from './core/multiplayer.ts';
 // 第 189 轮 Batch-A1：世界视图与角色状态推送载荷（14/16/19/21/24/28/31/32/33/34/37）
 import { wvAroundPlayer, wvAroundTrap, wvIdsMsg, wvItemsResp, wvMapChangeRes, wvMoveReq, wvParamChangeResp, wvPlayerStyle, wvPositionResp } from './modules/shared/combat/worldview.ts';
-import { companionApplyHurt, companionDefenseOf, companionDefsOf, companionDir, companionSkillCooldownMs, companionSkillListOf, companionSkillMetasOf, companionSkillQuickOf, companionStep, COMPANION_SKILL_GCD_MS, spawnCompanions, type CompanionState } from './modules/shared/fuben/companions.ts';
+import { companionApplyHurt, companionDefenseOf, companionDefsOf, companionDir, companionSkillCooldownMs, companionSkillListOf, companionSkillMetasOf, companionSkillQuickOf, companionStep, COMPANION_FOLLOW_MS, COMPANION_SKILL_GCD_MS, spawnCompanions, type CompanionState } from './modules/shared/fuben/companions.ts';
 import { chatRecipients, CHAT } from './modules/social/chat.ts';
 import { chatHistKeyOf, chatHistPush, chatHistRows } from './modules/social/chathist.ts';
 import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from './modules/social/liaotian.ts';
@@ -1659,6 +1659,13 @@ function startPlayerTick(ctx: Ctx) {
     busy = true;
     try { playerTick(ctx); } catch (e) { ctx.log('AI ERROR', (e as Error).message); } finally { busy = false; }
   }, tickMs);
+  // batch47：伙伴跟随帧单独 200ms 节奏（playerTick 是 1000ms，跟不上玩家 5 格/秒的步频）。
+  // 只做归队走点，出手/技能仍在 playerTick → companionTick 里。
+  if (ctx.companionTimer) clearInterval(ctx.companionTimer);
+  ctx.companionTimer = setInterval(() => {
+    if (!ctx.player) return;
+    try { companionFollowTick(ctx); } catch (e) { ctx.log('COMPANION FOLLOW ERROR ' + (e as Error).message); }
+  }, Math.max(50, Math.round(COMPANION_FOLLOW_MS / TIME_SCALE)));
 }
 
 /**
@@ -3124,6 +3131,53 @@ function companionTryCast(ctx: Ctx, c: CompanionState, now: number): boolean {
   return false;
 }
 
+/**
+ * batch47：伙伴走点帧下发（跟随帧与 1s tick 共用）。
+ *
+ * 官服 f1012 伙伴移动是 S2C_13 路径帧（32 条，全部两点 [起点,终点]），不发 S2C_14 单点；
+ * 客户端 NetClient S2C_13 对 THING_USER 走 Thing.addWalkPath，只读 points[1] 作终点并直接
+ * notifyWalk→move2Pos（tween 重放即改目标，无队列），因此高频重发不会排队，只会连续跟随。
+ * S2C_19 只在 >COMPANION_WARP_DIST(24 格) 的跨层/脚本大跳时兜底。
+ */
+function sendCompanionMove(ctx: Ctx, a: { kind: 'move' | 'warp'; id: string; fromX: number; fromY: number; x: number; y: number }, mapId: string): void {
+  const path = summonStepPoints(a.fromX, a.fromY, a.x, a.y);
+  const pts = path.length > 2 ? [path[0], path[path.length - 1]] : path;
+  if (a.kind === 'warp') {
+    ctx.send(19, wvPositionResp(a.id, a.x, a.y, 0), 0, 0);
+    ctx.log('FUBEN COMPANION WARP ' + a.id + ' (' + a.fromX + ',' + a.fromY + ') -> (' + a.x + ',' + a.y + ')');
+  }
+  ctx.send(13, wvMoveReq(a.id, mapId, pts), 0, 0);
+  // batch47：跟随帧 200ms 一条，全打会刷爆日志；每 2s 记一条即可定位「帧有没有断档」。
+  const c = ctx.companions?.find((x) => x.id === a.id);
+  if (c && a.kind === 'move') {
+    const t = Date.now();
+    if (t - Number(c.moveLogAt ?? 0) < 2000) return;
+    c.moveLogAt = t;
+  }
+  ctx.log('FUBEN COMPANION MOVE ' + a.id + ' ' + a.kind + ' (' + a.fromX + ',' + a.fromY + ') -> (' + a.x + ',' + a.y + ') points=' + pts.length);
+}
+
+/**
+ * batch47：伙伴跟随帧（200ms，与玩家自身 C2S_13 的 200ms/格 同频）。
+ *
+ * 为什么单独一个定时器：playerTick 是 1000ms（AI_TICK），旧实现每帧最多补 5 格，
+ * 客户端看到的是「停 1 秒 → 滑 5 格」；真机反馈「不跟随、只会瞬移」的直接原因还有
+ * companionStep 的「走到 followDistance 就停」，两者叠加让伙伴每秒只前进 2~3 格，
+ * 玩家 5 格/秒 ⇒ 1~2 秒就掉出 7 格触发 S2C_19。本帧只做归队（attack:false），
+ * 出手/技能仍在 1s tick 里。
+ */
+function companionFollowTick(ctx: Ctx): void {
+  const list = ctx.companions;
+  const p = ctx.player;
+  if (!list?.length || !p || ctx.dead) return;
+  const mapId = String(p.mapId ?? '');
+  if (!companionDefsOf(mapId).length) return;
+  const acts = companionStep(list, { x: ctx.px, y: ctx.py }, [], Date.now(), { attack: false });
+  for (const a of acts) {
+    if (a.kind === 'move' || a.kind === 'warp') sendCompanionMove(ctx, a, mapId);
+  }
+}
+
 /** 每帧：归队（13 多点路径）/瞬移兜底（19+13）/出手（111，真实扣血 + 击杀结算）/技能轮转（46D2）。 */
 function companionTick(ctx: Ctx, now: number): void {
   const list = ctx.companions;
@@ -3145,24 +3199,10 @@ function companionTick(ctx: Ctx, now: number): void {
     }
   }
   const monsters = [...ctx.monsters.values()].map((m) => ({ id: m.id, x: m.x, y: m.y, hp: m.hp, dead: m.dead }));
-  const acts = companionStep(list, { x: ctx.px, y: ctx.py }, monsters, now);
+  // batch47：走点/瞬移改由 200ms 跟随帧（companionFollowTick）负责，本 1s tick 只管出手与技能轮转
+  // （move:false ⇒ companionStep 不会产出 move/warp，也就不会与跟随帧抢同一份位置）。
+  const acts = companionStep(list, { x: ctx.px, y: ctx.py }, monsters, now, { move: false });
   for (const a of acts) {
-    if (a.kind === 'move' || a.kind === 'warp') {
-      // batch46B：官服 f1012 伙伴移动是 S2C_13 路径帧（32 条，全部两点 [起点,终点]），不再常规发 S2C_14 单点；
-      // 复用 29B summonStepPoints（格心 px/py）与步频预算。
-      // 客户端 NetClient S2C_13 对 THING_USER 走 Thing.addWalkPath，只读 points[1] 作终点
-      // （THING_FOLLOWER 的 addWalkPath 才全量入队），因此伙伴必须只取首尾两点，否则多步帧只走第一格。
-      // S2C_19 只作掉队兜底（>7 格 warp）校正，与召唤物 warp 同序：先 19 纠位再 13 走点。
-      const path = summonStepPoints(a.fromX, a.fromY, a.x, a.y);
-      const pts = path.length > 2 ? [path[0], path[path.length - 1]] : path;
-      if (a.kind === 'warp') {
-        ctx.send(19, wvPositionResp(a.id, a.x, a.y, 0), 0, 0);
-        ctx.log('FUBEN COMPANION WARP ' + a.id + ' (' + a.fromX + ',' + a.fromY + ') -> (' + a.x + ',' + a.y + ')');
-      }
-      ctx.send(13, wvMoveReq(a.id, mapId, pts), 0, 0);
-      ctx.log('FUBEN COMPANION MOVE ' + a.id + ' ' + a.kind + ' (' + a.fromX + ',' + a.fromY + ') -> (' + a.x + ',' + a.y + ') points=' + pts.length);
-      continue;
-    }
     const c = list.find((x) => x.id === a.id);
     const m = ctx.monsters.get(a.targetId);
     if (!c || !m || m.dead) continue;
@@ -4367,6 +4407,7 @@ wss.on('connection', (ws, req) => {
     drops: new Map<string, SceneDrop>(),
     px: 50, py: 29, hp: 100, mp: 100, maxHp: 100, maxMp: 100,
     playerTimer: null,
+    companionTimer: null,
     announced: new Set<string>(),
     log: (...a) => console.log(ts(), `[#${nextConnId - 1}]`, ...a),
     send(msgId, body, code = 0, uuid = 0) {
@@ -4535,6 +4576,7 @@ wss.on('connection', (ws, req) => {
 
   ws.on('close', () => {
     if (ctx.playerTimer) { clearInterval(ctx.playerTimer); ctx.playerTimer = null; }
+    if (ctx.companionTimer) { clearInterval(ctx.companionTimer); ctx.companionTimer = null; }
     // r320：离开场景（引用计数 -1；场景无人时停 AI 并销毁，拍板 1）
     leaveScene(ctx);
     ctx.log('CLOSE');
