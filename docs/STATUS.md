@@ -1009,6 +1009,6 @@ v01 `56caaa5`（12:50 部署）实玩反馈四条全部定位到服务端「回�
 
 **探针**（`probe50.mjs`：进 f1012→传送到 44,43 首领旁持续 35s，同一脚本 HEAD 改前/改后）：暴风雪首放 5.11s→**4.10s**（官服 1.96~6.65s）；战斗段 3.2→**5.3 次/分**（官服 5.0）；同段间隔 17.97s→**10.06/12.00s**；S2C_31 `trap2002201` 0→**3**（官服 7/7）。
 
-**门禁**：gate:static EXIT=0（COMPANION/EXP_CAP/SUMMON 三绿）；`COVERAGE_GATE_GREEN`（handlers 1099 / sends 1233 未变）；npm test **2830/2830**；replay **4/4** `OFFICIAL_REPLAY_ALL_GREEN`；acceptance-parallel **187/189**（`player_menu` 既有基线红；`coop_fuben` 并行时序抖红，隔离复跑 **13/13 COOP_FUBEN_OK**）；regress **22/18**（默认 9100 表服；相对 HEAD 23/17 仅 `probe-ai/hate/single-loop` 转红、`probe-crit` 转绿，均为与 f1012 伙伴/20022001 路径无关的既有探针/环境项，单独复跑仍红，其余 17 条红逐项一致）；CI 待回填。
+**门禁**：gate:static EXIT=0（COMPANION/EXP_CAP/SUMMON 三绿）；`COVERAGE_GATE_GREEN`（handlers 1099 / sends 1233 未变）；npm test **2830/2830**；replay **4/4** `OFFICIAL_REPLAY_ALL_GREEN`；acceptance-parallel **187/189**（`player_menu` 既有基线红；`coop_fuben` 并行时序抖红，隔离复跑 **13/13 COOP_FUBEN_OK**）；regress **22/18**（默认 9100 表服；相对 HEAD 23/17 仅 `probe-ai/hate/single-loop` 转红、`probe-crit` 转绿，均为与 f1012 伙伴/20022001 路径无关的既有探针/环境项，单独复跑仍红，其余 17 条红逐项一致）；CI run **49712220356 success**（`e2d51c2`）。
 
-**部署**：待回填。报告 `/workspace/.tmp/batch50/report.md`。
+**部署**：v01 备份 `backups/world-before-batch50-20261216-114235.json`（md5 66cd55af…，与线上一致），同步 companions.ts＋combat_scene/trappush.ts，重建镜像后 force-recreate，容器 healthy、14 modules/1099 handlers、listening 9100、无 ERROR/code=-1/no handler，world md5 前后一致（66cd55af…）。提交 `e2d51c2`。报告 `/workspace/.tmp/batch50/report.md`。
