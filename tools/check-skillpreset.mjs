@@ -19,14 +19,15 @@ if (UNIT) {
   const ck = (n, c) => checks.push([n, !!c]);
   const rows = M.spRows();
   ck('Custom 方案 6 行', rows.length === 6);
-  ck('方案 id 依次 7/8/9/10/21/22', rows.map((r) => r.id).join(',') === '7,8,9,10,21,22');
+  const ids = rows.map((r) => r.id).join(',');
+  ck('方案 id 依次 25/26/27/28/29/30', ids === '25,26,27,28,29,30');
   ck('方案名 方案一..方案六', rows.map((r) => r.txt).join(',') === '方案一,方案二,方案三,方案四,方案五,方案六');
   ck('unclock 递增 0/10/20/30/40/50', rows.map((r) => r.unclock).join(',') === '0,10,20,30,40,50');
   ck('全部 typeValue=2（Custom）', rows.every((r) => r.typeValue === 2));
   ck('配置里 Custom 行的 skillIds 为空（快捷栏由玩家排）', rows.every((r) => r.skillIds.length === 0));
-  ck('spRowByIndex(0).id=7', M.spRowByIndex(0)?.id === '7');
+  ck('spRowByIndex(0).id=25', M.spRowByIndex(0)?.id === '25');
   ck('spRowByIndex 越界为 null', M.spRowByIndex(6) === null && M.spRowByIndex(-1) === null);
-  ck('spIndexByOrderId(10)=3', M.spIndexByOrderId('10') === 3);
+  ck('spIndexByOrderId(28)=3', M.spIndexByOrderId('28') === 3);
   ck('spIndexByOrderId 未知 id 为 -1', M.spIndexByOrderId('999') === -1 && M.spIndexByOrderId('') === -1);
   const st = { idx: 0, names: {} };
   ck('默认名取配置 txt', M.spNameOf(st, 2) === '方案三');
@@ -45,8 +46,14 @@ if (UNIT) {
   const s1 = M.spSelect(p, 1, 2);
   ck('196 it1=1 按页签序号选中', s1.ok && s1.body.index === 2 && p.skillPreset.idx === 2);
   ck('196 it1=1 回包 skillQuick 用已学技能兜底', s1.body.skillQuick.length === 1 && s1.body.skillQuick[0].skillId === '10004');
-  const s0 = M.spSelect(p, 0, '10');
-  ck('196 it1=0 按 SkillOrderData.id 选中（10 → 序号 3）', s0.ok && s0.body.index === 3 && p.skillPreset.idx === 3);
+  const rp = { vocation: 6, lv: 12, skills: [{ id: '60002' }, { id: '60003' }], skillPreset: { idx: 0, names: {} } };
+  const sr = M.spSelect(rp, 0, '15');
+  ck('196 推荐方案 15 应用成功', sr.ok && sr.body.indexName === '防护骑士对单体' && sr.body.skillQuick[0].skillId === '60002');
+  ck('196 推荐方案写入 skillQuick（10 格）', rp.skillQuick?.length === 10 && rp.skillQuick[1].skillId === '60003');
+  ck('196 推荐方案写天赋与 currSkillIndex', rp.talentIndex === 1 && rp.talents?.['16000'] === 3 && sr.body.currSkillIndex === 1);
+  ck('196 推荐方案跨职业拒绝', M.spSelect(rp, 0, '1').reason === 'vocation-mismatch');
+  const s0 = M.spSelect(p, 0, '28');
+  ck('196 it1=0 按 SkillOrderData.id 选中（28 → 序号 3）', s0.ok && s0.body.index === 3 && p.skillPreset.idx === 3);
   ck('196 非法模式 reason=bad-mode', M.spSelect(p, 5, 1).reason === 'bad-mode');
   ck('196 越界 reason=no-preset', M.spSelect(p, 1, 99).reason === 'no-preset' && M.spSelect(p, 0, '999').reason === 'no-preset');
   ck('196 无 player reason=no-player', M.spSelect(null, 1, 0).reason === 'no-player');
@@ -179,7 +186,7 @@ r = await waitFor(196, u196b);
 ck('切到序号 3 再切回 2 后 indexName = 输出方案', Number(r?.d?.index ?? -1) === 2 && String(r?.d?.indexName ?? '') === '输出方案');
 
 // 4) 196 按 SkillOrderData.id 选中（10 → 序号 3）
-const u196c = await send(196, { it1: 0, it2: '10' });
+const u196c = await send(196, { it1: 0, it2: '28' });
 r = await waitFor(196, u196c);
 ck('196{it1:0,it2:10} 选中序号 3', Number(r?.code ?? -1) === 0 && Number(r?.d?.index ?? -1) === 3);
 

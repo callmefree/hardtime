@@ -3,6 +3,7 @@
 // 因此就是表内出现顺序）；C2S_196 的 it1=1 传页签序号、it1=0 传 SkillOrderData.id。
 // C2S_198 是 sendMsgCallBack，回包 IntStrMsg.strValue 即最终方案名。
 import { readFileSync } from 'node:fs';
+import { talentDefaultIndex, talentListOf, talentRows } from './talent.ts';
 
 const SEP = String.fromCharCode(96);
 const TABLE = 'SkillOrderData.txt';
@@ -14,6 +15,8 @@ export interface SpRow {
   typeValue: number;
   txt: string;
   skillIds: string[];
+  skillGift: number;
+  giftIds: string[];
   unclock: number;
   isDefault: number;
 }
@@ -44,9 +47,11 @@ export interface SpUseRow {
 }
 
 let rowsCache: SpRow[] | null = null;
+let allRowsCache: SpRow[] | null = null;
 
-export function spRows(): SpRow[] {
-  if (rowsCache) return rowsCache;
+/** 全量 SkillOrderData 行（typeValue=1 Recommend + typeValue=2 Custom）。 */
+export function spAllRows(): SpRow[] {
+  if (allRowsCache) return allRowsCache;
   let raw = '';
   try {
     raw = readFileSync(new URL('../../../data/config/' + TABLE, import.meta.url), 'utf8');
@@ -60,20 +65,36 @@ export function spRows(): SpRow[] {
     if (!line) continue;
     const c = line.split(SEP);
     if (c.length < 10) continue;
-    if (Number(c[3]) !== 2) continue; // 2 = SkillOrderType.Custom
+    const typeValue = Number(c[3] ?? 0);
+    if (typeValue !== 1 && typeValue !== 2) continue;
     out.push({
       id: String(c[0] ?? ''),
       vocation: Number(c[1] ?? 0),
       order: Number(c[2] ?? 0),
-      typeValue: Number(c[3] ?? 0),
+      typeValue,
       txt: String(c[4] ?? ''),
+      skillGift: Number(c[5] ?? 0),
       skillIds: String(c[6] ?? '').split(',').map((x) => x.trim()).filter((x) => x.length > 0),
+      giftIds: String(c[7] ?? '').split(',').map((x) => x.trim()).filter((x) => x.length > 0),
       unclock: Number(c[8] ?? 0),
       isDefault: Number(c[9] ?? 0),
     });
   }
-  rowsCache = out;
+  allRowsCache = out;
   return out;
+}
+
+export function spAnyRowById(idRaw: string): SpRow | null {
+  const id = String(idRaw ?? '').trim();
+  if (!id) return null;
+  return spAllRows().find((r) => r.id === id) ?? null;
+}
+
+/** Custom 行（typeValue=2）：页签顺序沿用表内出现顺序。 */
+export function spRows(): SpRow[] {
+  if (rowsCache) return rowsCache;
+  rowsCache = spAllRows().filter((r) => r.typeValue === 2);
+  return rowsCache;
 }
 
 export function spCount(): number {
@@ -133,6 +154,31 @@ export function spUseRow(st: SpState, idx: number, fallback: string[] = []): SpU
   };
 }
 
+/** 推荐方案快捷栏：按 SkillOrderData.skillIds 顺序（客户端 QuickSkillMaxNumber=14）。 */
+export function spRecommendQuick(row: SpRow | null): SpQuick[] {
+  if (!row) return [];
+  return row.skillIds.slice(0, 14).map((skillId, i) => ({
+    index: i,
+    skillId,
+    auto: String(skillId) === '10000' ? 0 : 1,
+  }));
+}
+
+/** 推荐方案天赋：SkillOrderData.giftIds 是 VocationTalentData.realId（含等级行），按 id 取最大 lv。 */
+export function spRecommendTalents(row: SpRow | null, vocation?: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!row) return out;
+  const byReal = new Map(talentRows().map((r) => [String(r.realId), r]));
+  for (const rid of row.giftIds) {
+    const t = byReal.get(String(rid));
+    if (!t) continue;
+    if (vocation !== undefined && Number(vocation) > 0 && t.profession !== Number(vocation)) continue;
+    const id = String(t.id);
+    out[id] = Math.max(out[id] ?? 0, Number(t.lv) || 0);
+  }
+  return out;
+}
+
 /** 已学技能 id 列表（快捷栏兜底用） */
 export function spLearned(p: { skills?: { id: string }[] } | null | undefined): string[] {
   if (!p || !Array.isArray(p.skills)) return [];
@@ -145,17 +191,74 @@ export interface SpResult {
   reason?: string;
 }
 
-export function spSelect(p: { skillPreset?: SpState; skills?: { id: string }[] } | null, it1Raw: unknown, it2Raw: unknown): SpResult {
+export interface SpSelectPlayer {
+  skillPreset?: SpState;
+  skills?: { id: string }[];
+  skillQuick?: { index?: number; skillId?: string; auto?: number }[];
+  talents?: Record<string, number>;
+  talentIndex?: number;
+  vocation?: number;
+  lv?: number;
+}
+
+export function spQuickOfState(p: SpSelectPlayer | null): SpQuick[] {
+  const bar = Array.isArray(p?.skillQuick) ? p!.skillQuick! : [];
+  return bar
+    .map((s, i) => ({
+      index: Number(s?.index ?? i),
+      skillId: String(s?.skillId ?? ''),
+      auto: String(s?.skillId ?? '') === '10000' ? 0 : 1,
+    }))
+    .filter((s) => s.skillId.length > 0)
+    .sort((a, b) => a.index - b.index)
+    .slice(0, 14);
+}
+
+export function spSelect(p: SpSelectPlayer | null, it1Raw: unknown, it2Raw: unknown): SpResult {
   if (!p) return { ok: false, reason: 'no-player' };
   const st = spStateOf(p);
   const it1 = Number(it1Raw ?? 0);
   let idx = -1;
+  let recommend: SpRow | null = null;
   if (it1 === 1) idx = Number(it2Raw ?? -1);
-  else if (it1 === 0) idx = spIndexByOrderId(String(it2Raw ?? ''));
-  else return { ok: false, reason: 'bad-mode' };
-  if (!spRowByIndex(idx)) return { ok: false, reason: 'no-preset' };
+  else if (it1 === 0) {
+    const any = spAnyRowById(String(it2Raw ?? ''));
+    if (!any) return { ok: false, reason: 'no-preset' };
+    if (any.typeValue === 1) recommend = any;
+    else idx = spIndexByOrderId(any.id);
+  } else return { ok: false, reason: 'bad-mode' };
+  if (recommend) {
+    const r = recommend;
+    const voc = Number(p.vocation ?? 0);
+    if (r.vocation !== 0 && voc > 0 && r.vocation !== voc) return { ok: false, reason: 'vocation-mismatch' };
+    const quick = spRecommendQuick(r);
+    const talents = spRecommendTalents(r, voc || r.vocation);
+    p.skillQuick = quick.map((s) => ({ ...s }));
+    p.talents = { ...talents };
+    if (r.skillGift > 0) p.talentIndex = r.skillGift;
+    const tIdx = r.skillGift > 0 ? r.skillGift : talentDefaultIndex(p as any);
+    return {
+      ok: true,
+      body: {
+        talentList: [{ currIndex: tIdx, talents: talentListOf(p as any) }],
+        skillQuick: quick,
+        index: st.idx,
+        currSkillIndex: tIdx,
+        indexName: r.txt,
+        equipUse: 0,
+      },
+    };
+  }
+  const row = spRowByIndex(idx);
+  if (!row) return { ok: false, reason: 'no-preset' };
   st.idx = idx;
-  return { ok: true, body: spUseRow(st, idx, spLearned(p)) };
+  const body = spUseRow(st, idx, spLearned(p));
+  const actual = spQuickOfState(p);
+  if (actual.length > 0) body.skillQuick = actual;
+  const tIdx = talentDefaultIndex(p as any);
+  body.currSkillIndex = tIdx;
+  body.talentList = [{ currIndex: tIdx, talents: talentListOf(p as any) }];
+  return { ok: true, body };
 }
 
 export interface SpRenameResult {
@@ -183,11 +286,20 @@ export function spRename(p: { skillPreset?: SpState } | null, idxRaw: unknown, n
 
 // 登录载荷：LoginPlayerExtendRes.skillTalentSet[0].index = 当前方案，skillTalent[i] = 第 i 个方案的
 // talentList / skillQuick / indexName；客户端 updateSkillPreset 用它们填 skillPresetPlan。
-export function spTalentSet(p: { skillPreset?: SpState; skills?: { id: string }[] } | null): unknown[] {
+export function spTalentSet(p: SpSelectPlayer | null): unknown[] {
   const st = spStateOf(p);
   const rows = spRows();
   const fb = spLearned(p);
-  const inner = rows.map((row, i) => spUseRow(st, i, fb));
   const idx = spRowByIndex(st.idx) ? st.idx : 0;
+  const inner = rows.map((row, i) => {
+    const base = spUseRow(st, i, fb);
+    if (i !== idx || !p) return base;
+    const actual = spQuickOfState(p);
+    if (actual.length > 0) base.skillQuick = actual;
+    const tIdx = talentDefaultIndex(p as any);
+    base.currSkillIndex = tIdx;
+    base.talentList = [{ currIndex: tIdx, talents: talentListOf(p as any) }];
+    return base;
+  });
   return [{ index: idx, skillTalent: inner }];
 }
