@@ -982,5 +982,5 @@ v01 `56caaa5`（12:50 部署）实玩反馈四条全部定位到服务端「回�
 
 **同类**：542 自动结算走 combat_scene 通用宝箱分支，f1001 等所有 box 图共用（单测用 f1001 四 boss）；无箱图仍走 324 手动；宠物/召唤物与本批无关，登记。
 
-**门禁**：gate:static EXIT=0；coverage-hot GREEN；replay 4/4 `OFFICIAL_REPLAY_ALL_GREEN`；acceptance-parallel 188/189（唯一红 `player_menu` 25→isLook/currEquipUse，与 batch47 同一既有基线）；regress 23/17（与 batch47 逐项 diff 完全一致）；npm test 仅 `b25b-grant-core` 全量并发下一次失败、单跑通过（既有波动）。报告 `/workspace/.tmp/batch48/report.md`。
+**门禁**：gate:static EXIT=0；coverage-hot GREEN；replay 4/4 `OFFICIAL_REPLAY_ALL_GREEN`；acceptance-parallel 188/189（唯一红 `player_menu` 25→isLook/currEquipUse，与 batch47 同一既有基线）；regress 23/17（与 batch47 逐项 diff 完全一致）；npm test 2828/2828；CI run 49697303280 success。报告 `/workspace/.tmp/batch48/report.md`。
 
