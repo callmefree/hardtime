@@ -159,13 +159,18 @@ export function giftMarkBought(p: PlayerRecord | null, idRaw: unknown, now: numb
   return n;
 }
 
-/** C2S_493 回包：type 下全部礼包（付费档也下，客户端按 price 渲染「购买」）。 */
+/**
+ * C2S_493 回包：type 下全部礼包（付费档也下，客户端按 price 渲染「购买」）。
+ * batch60：旧实现只服务 type 1/2，其余面板（BaoShiGiftPackDlg 洗炼/多彩 type47、FuwenGiftPackDlg type19、
+ * ShenQiGiftPackDlg type45/46、秘宝 type33、金币 type37 …）发 C2S_493{it:T} 后拿到空 list，
+ * 客户端 endCount = limit - (map.get(id)||0) 恒为满 ⇒「买完仍 1/1」（用户实测）。
+ * 这些面板只把 list 当 strValue→intValue 的已购次数映射（渲染用自己的本地组件表/配置），
+ * 服务端按 GiftData 的 type 列返回对应行即可让计数回写。非 GiftData 面板（如传家宝 type15）
+ * 拿到额外行会按 id 查不到而跳过，不影响其自身状态。
+ * 周期：type1 按日、type2 按周重置；其余按永久（GiftData.limit 即一次性/永久上限）。
+ */
 export function giftListPayload(p: PlayerRecord | null, typeRaw: unknown, now: number = Date.now()): { list: Array<{ strValue: string; intValue: number; intValue2: number }>; str: string } {
   const type = Math.trunc(Number(typeRaw ?? 1)) || 1;
-  // 493 是多面板共用的「按 type 取礼包列表」：只有福利页 LiBaoView 用 1(日)/2(周) 两 tab，
-  // 其余面板（6/14/15/48…，见 v01 日志的 C2S_493）各自解析自己的表，保持旧行为（空 list）不动，
-  // 避免把 GiftData 行灌进别人的面板（第 20Q 最小爆炸半径）。
-  if (type !== 1 && type !== 2) return { list: [], str: String(giftResetSec(now, type)) };
   const bought = p ? syncGiftBought(p, now) : {};
   const rows = giftRows().filter((r) => r.type === type);
   return {

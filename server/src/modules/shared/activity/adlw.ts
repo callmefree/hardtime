@@ -142,6 +142,20 @@ export function adRemaining(p: PlayerRecord | null, id: string): number {
   return Math.max(0, row.times - used);
 }
 
+/**
+ * batch60：495 的 intValue 语义是「已看次数」，不是「剩余次数」。
+ * 证据 client-hot/GuangGaoFuLiView.ts renderRewardItem：
+ *   let f=getShowAdNum(i.id);  let t=i.times-f; t<0&&(t=0); h.string=t+"/"+i.times
+ *   点击守卫：i.times-f<=0 ? showText("今日观看次数已满") : showAd(...)
+ * 若 f=剩余次数：满次时 f=times ⇒ 显示 0/times、点击恒「次数已满」（旧 bug）。
+ * 若 f=已看次数：f=0 时显示 times/times、点一次后 (times-1)/times，达上限才拒绝——正是官服交互。
+ * 故这里必须返回已用次数（adRemaining 只用于红点/快照，不能用于 495）。 */
+export function adUsed(p: PlayerRecord | null, id: string): number {
+  const row = adRowOf(id);
+  if (!row) return 0;
+  return Math.max(0, Math.trunc(Number(adWelfareOf(p).used[row.id]) || 0));
+}
+
 export interface AdClaimResult {
   ok: boolean;
   reason?: 'no-player' | 'unknown-id' | 'level' | 'no-reward' | 'exhausted';

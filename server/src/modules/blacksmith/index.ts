@@ -521,6 +521,8 @@ const handlers: Record<number, Handler> = {
     });
     const r = decCommit(p.items, uuids);
     if (!r.ok) return ackCode(ctx, 59, -1, uuid);
+    // batch60：装备分解累计次数（冒险指南 F_Decompose 真实进度源：按成功移除的件数累加）。
+    p.decomposeTotal = Math.max(0, Math.trunc(Number(p.decomposeTotal) || 0)) + Math.max(0, r.removed.length);
     // r322 Stage 1（P0-6）：回包补 delList —— 改前只 ack，客户端的分解列表靠本地删，
     // 重开面板时又会从 S2C_4 的背包快照里把已分解的格子画回来（「分解无幽灵格」的根因）。
     const gone = p.items.filter((x) => r.removed.includes(x.uuid));

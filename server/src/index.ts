@@ -4122,7 +4122,7 @@ function pushMaoXian(ctx: Ctx) {
   if (!p) return;
   const ids = [...mxConfigRows(), ...mxBuLuoConfigRows()].map((r) => r.id);
   if (ids.length === 0) return;
-  for (const body of mxSnapshotPayload(String(p.id), ids)) ctx.send(612, body, 0, 0);
+  for (const body of mxSnapshotPayload(p, ids)) ctx.send(612, body, 0, 0);
   ctx.log('PUSH S2C_612 MaoXian tasks=' + ids.length);
 }
 /** 第 176 轮：限时礼包 601/602 补推（S2C_4 之后 900ms）。两表都有 resp 类型。 */

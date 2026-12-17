@@ -263,6 +263,29 @@ export function smbzGiftClaim(p: PlayerRecord, id: number): { ok: boolean; it: n
     return { ok: true, it: id, items: smbzItems(row.awards) };
 }
 
+
+/** batch60：付费档经 474/476 成功后回写 SMBZ 礼包台账（SMBZGiftData.giftId == GiftData.id，
+ *  如 201401/201402；客户端 1286 读 st.gift 判「可领/已领」，旧实现付费购买不回写 ⇒ 买完仍显示可买）。 */
+export function smbzGiftBoughtByGiftId(p: PlayerRecord, giftIdRaw: unknown): number | undefined {
+  const gid = String(giftIdRaw ?? '').trim();
+  if (!gid) return undefined;
+  const row = smbzGiftRows().find((r) => String(r.giftId ?? '') === gid);
+  if (!row) return undefined;
+  return Number((smbzStateOf(p).gift ?? {})[String(row.id)] ?? 0) || 0;
+}
+
+export function smbzGiftMarkPaidByGiftId(p: PlayerRecord, giftIdRaw: unknown): number | undefined {
+  const gid = String(giftIdRaw ?? '').trim();
+  if (!gid) return undefined;
+  const row = smbzGiftRows().find((r) => String(r.giftId ?? '') === gid);
+  if (!row) return undefined;
+  const st = smbzStateOf(p);
+  st.gift = st.gift ?? {};
+  const id = String(row.id);
+  const n = Math.max(0, Math.trunc(Number(st.gift[id] ?? 0) || 0)) + 1;
+  st.gift[id] = n;
+  return n;
+}
 /** 1288 版本号。 */
 export function smbzVerPayload(): { it: number } {
     return { it: smbzVerNum() };

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from '../../core/store.ts';
+import { condProgress } from '../shared/activity/progcond.ts';
 
 /**
  * 新兵训练营 XbTrain：C2S 591 -> S2C 592 / 593 / 594 / 595 / 596 / 597。
@@ -109,17 +110,20 @@ function xbBought(p: PlayerRecord, kind: 'supply' | 'gift', id: string): number 
     return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
-/** Accepttask 行：target/consume/sponsor 共用。 */
-function acceptRow(id: string, status: number, progress = 0) {
-    return { id, status, list: [{ it1: 0, it2: progress }] };
+/** Accepttask 行：target/consume/sponsor 共用。it1=目标值，it2=当前进度（截断到目标）。 */
+function acceptRow(id: string, status: number, progress = 0, target = 0) {
+    return { id, status, list: [{ it1: target, it2: progress }] };
 }
 
+/** batch60：目标行进度按 finishCondition 实时复算（旧实现恒 0 且按 day 判可领 ⇒ 0/2000 也能领）。 */
 export function xbTargetPayload(p: PlayerRecord): ReturnType<typeof acceptRow>[] {
     const cur = xbCurDay();
     return xbTargetRows().map((r) => {
         const id = String(r.id);
-        const status = xbClaimed(p, 'target', id) ? 3 : (rowDay(r) <= cur ? 2 : 1);
-        return acceptRow(id, status, 0);
+        const pr = condProgress(p, r.finishCondition, r.finishConditionPars);
+        const claimed = xbClaimed(p, 'target', id);
+        const status = claimed ? 3 : (rowDay(r) <= cur && pr.known && pr.cur >= pr.target ? 2 : 1);
+        return acceptRow(id, status, pr.known ? Math.min(pr.cur, pr.target) : 0, pr.target);
     });
 }
 
@@ -132,11 +136,21 @@ export function xbGiftPayload(p: PlayerRecord) {
 }
 
 export function xbSponsorPayload(p: PlayerRecord) {
-    return xbSponsorRows().map((r) => acceptRow(String(r.id), xbClaimed(p, 'sponsor', String(r.id)) ? 3 : 2));
+    return xbSponsorRows().map((r) => {
+        const id = String(r.id);
+        const pr = condProgress(p, r.finishCondition, r.finishConditionPars);
+        const claimed = xbClaimed(p, 'sponsor', id);
+        return acceptRow(id, claimed ? 3 : (pr.known && pr.cur >= pr.target ? 2 : 1), pr.known ? Math.min(pr.cur, pr.target) : 0, pr.target);
+    });
 }
 
 export function xbConsumePayload(p: PlayerRecord) {
-    return xbConsumeRows().map((r) => acceptRow(String(r.id), xbClaimed(p, 'consume', String(r.id)) ? 3 : 2));
+    return xbConsumeRows().map((r) => {
+        const id = String(r.id);
+        const pr = condProgress(p, r.finishCondition, r.finishConditionPars);
+        const claimed = xbClaimed(p, 'consume', id);
+        return acceptRow(id, claimed ? 3 : (pr.known && pr.cur >= pr.target ? 2 : 1), pr.known ? Math.min(pr.cur, pr.target) : 0, pr.target);
+    });
 }
 
 export function xbInfoPayload(p: PlayerRecord) {
@@ -183,6 +197,10 @@ export function xbAction(p: PlayerRecord, typeRaw: unknown, idRaw: unknown, purs
         if (!row) return REJECT(592, 'no-row');
         if (rowDay(row) > cur) return REJECT(592, 'not-open-day');
         if (xbClaimed(p, 'target', id)) return REJECT(592, 'claimed');
+        {
+            const pr = condProgress(p, row.finishCondition, row.finishConditionPars);
+            if (!pr.known || pr.cur < pr.target) return REJECT(592, 'not-ready');
+        }
         const st = xbStateOf(p);
         if (!st.claimed) st.claimed = {};
         st.claimed[claimKey('target', id)] = 1;
@@ -232,6 +250,10 @@ export function xbAction(p: PlayerRecord, typeRaw: unknown, idRaw: unknown, purs
     if (!row) return REJECT(pushId, 'no-row');
     const kind = type === 4 ? 'sponsor' : 'consume';
     if (xbClaimed(p, kind, id)) return REJECT(pushId, 'claimed');
+    {
+        const pr = condProgress(p, row.finishCondition, row.finishConditionPars);
+        if (!pr.known || pr.cur < pr.target) return REJECT(pushId, 'not-ready');
+    }
     const st = xbStateOf(p);
     if (!st.claimed) st.claimed = {};
     st.claimed[claimKey(kind, id)] = 1;

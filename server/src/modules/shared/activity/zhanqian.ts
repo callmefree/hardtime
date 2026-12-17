@@ -134,6 +134,9 @@ export interface ZqState {
     /** 第 201 轮：当日 / 本轮按 mainType 的击杀次数（F_KillMonsterMType） */
     mtype?: Record<string, number>;
     mtypeAll?: Record<string, number>;
+    /** batch60：当日 / 本轮按 MonsterData.quality 的击杀次数（F_KillMonsterByQuality） */
+    quality?: Record<string, number>;
+    qualityAll?: Record<string, number>;
     /** 第 201 轮：累计活跃度（按「当日值创新高」累加，见 zqtHydTick） */
     hydSum?: number;
     /** 第 201 轮：活跃度累计用到的当日高水位 */
@@ -335,6 +338,7 @@ function zqtEnsure(p: PlayerRecord, now = Date.now()): ZqState {
         st.dayClaim = [];
         st.kills = {};
         st.mtype = {};
+        st.quality = {};
         st.hydHigh = 0;
     }
     st.dayClaim = st.dayClaim ?? [];
@@ -343,6 +347,8 @@ function zqtEnsure(p: PlayerRecord, now = Date.now()): ZqState {
     st.killsAll = st.killsAll ?? {};
     st.mtype = st.mtype ?? {};
     st.mtypeAll = st.mtypeAll ?? {};
+    st.quality = st.quality ?? {};
+    st.qualityAll = st.qualityAll ?? {};
     st.gift = st.gift ?? {};
     return st;
 }
@@ -507,11 +513,12 @@ export function zqtGiftBuy(p: PlayerRecord | null | undefined, tabRaw: unknown, 
 }
 
 /** 击杀钩子：同时记 tid 与 mainType 的「当日 / 本轮」次数（供 4 个条件族取数）。 */
-export function zqtOnKill(p: PlayerRecord | null | undefined, tIdRaw: unknown, mainTypeRaw: unknown, now = Date.now()): number {
+export function zqtOnKill(p: PlayerRecord | null | undefined, tIdRaw: unknown, mainTypeRaw: unknown, now = Date.now(), qualityRaw?: unknown): number {
     if (!p) return 0;
     const tid = strOf(tIdRaw).trim();
     if (tid.length === 0) return 0;
     const mt = strOf(mainTypeRaw).trim();
+    const q = strOf(qualityRaw).trim();
     const st = zqtEnsure(p, now);
     const add = (m: Record<string, number> | undefined, key: string) => {
         const o = m ?? {};
@@ -523,6 +530,10 @@ export function zqtOnKill(p: PlayerRecord | null | undefined, tIdRaw: unknown, m
     if (mt.length > 0) {
         st.mtype = add(st.mtype, mt);
         st.mtypeAll = add(st.mtypeAll, mt);
+    }
+    if (q.length > 0) {
+        st.quality = add(st.quality, q);
+        st.qualityAll = add(st.qualityAll, q);
     }
     return st.kills[tid];
 }
@@ -701,6 +712,8 @@ export function zqtReset(p: PlayerRecord | null | undefined, now = Date.now()): 
     st.killsAll = {};
     st.mtype = {};
     st.mtypeAll = {};
+    st.quality = {};
+    st.qualityAll = {};
     st.gift = {};
     st.hydSum = 0;
     st.hydHigh = 0;

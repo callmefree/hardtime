@@ -196,6 +196,10 @@ export interface PlayerRecord {
    * grantFwItem 发放，上限取 advertData.times（一辈子 N 次，不按天重置）。
    */
   adWelfare?: { used: Record<string, number>; total: number; at: number };
+  /** batch60：冒险指南（maoXianData）已领任务台账（MX id -> 1） */
+  mxClaimed?: Record<string, number>;
+  /** batch60：装备分解累计次数（F_Decompose 真实进度源；C2S_59 成功时累加 r.removed.length） */
+  decomposeTotal?: number;
   /** 第 133 轮：跨服矿场 Hex 战场台账（1994/2000/2009/2010/2019/2020/2021/2025/2026），语义见 server/src/hexfield.ts */
   hexfield?: HexSave;
   /**
@@ -580,6 +584,9 @@ export interface PlayerRecord {
     killsAll?: Record<string, number>;
     mtype?: Record<string, number>;
     mtypeAll?: Record<string, number>;
+    /** batch60：当日 / 本轮按 Official MonsterData.quality 的击杀次数（F_KillMonsterByQuality） */
+    quality?: Record<string, number>;
+    qualityAll?: Record<string, number>;
     hydSum?: number;
     hydDay?: string;
     hydHigh?: number;

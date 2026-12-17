@@ -43,12 +43,17 @@ if (UNIT) {
   ck('curDay 与登录 day 一致（1）', xbCurDay() === 1);
   ck('奖励串解析', JSON.stringify(xbAwards('10002,500;I0020005,10;bad;x,0')) === JSON.stringify([['10002', 500], ['I0020005', 10]]));
 
-  const p = fakePlayer('p-xb', { money: 100000, gold: 100000 });
+  // batch60：进度按真实台账判可领。给 p 种一份达标台账（累计充值 10 万 / 击杀普通怪 2000）。
+  const p = fakePlayer('p-xb', { money: 100000, gold: 100000, recharge: { total: 100000 }, zhanQian: { mtypeAll: { '10001': 2000 }, killsAll: {}, qualityAll: { '0': 2000 } } });
+  const pZero = fakePlayer('p-zero');
+  const tZero = xbTargetPayload(pZero);
   const t = xbTargetPayload(p);
   ck('target 行数 70', t.length === 70);
   ck('target id 数字串', t.every((r) => /^[0-9]+$/.test(String(r.id))));
   ck('target status 1..3', t.every((r) => r.status >= 1 && r.status <= 3));
   ck('target 有 day1 可领行', t.some((r) => r.status === 2));
+  ck('target 无进度时无任何可领行（进度 0 不可领）', tZero.every((r) => r.status !== 2));
+  ck('target 101 击杀 2000/2000 可领且进度=2000', t.find((r) => r.id === '101')?.status === 2 && t.find((r) => r.id === '101')?.list?.[0]?.it2 === 2000);
   const s = xbSupplyPayload(p);
   const g = xbGiftPayload(p);
   ck('supply 20 行 intValue=0', s.length === 20 && s.every((r) => r.intValue === 0));
@@ -57,8 +62,8 @@ if (UNIT) {
   ck('gift strValue 数字串', g.every((r) => /^[0-9]+$/.test(String(r.strValue))));
   const sp = xbSponsorPayload(p);
   const cs = xbConsumePayload(p);
-  ck('sponsor 12 行 status=2', sp.length === 12 && sp.every((r) => r.status === 2));
-  ck('consume 12 行 status=2', cs.length === 12 && cs.every((r) => r.status === 2));
+  ck('sponsor 12 行 status=2（累计充值达标）', sp.length === 12 && sp.every((r) => r.status === 2));
+  ck('consume 12 行 status=1（F_CostGold 无真实台账，不可领）', cs.length === 12 && cs.every((r) => r.status === 1));
 
   const info = xbInfoPayload(p);
   ck('info.day=1', info.day === 1);
@@ -92,7 +97,7 @@ if (UNIT) {
   ck('sponsor 领取 push 595', sp1.ok && sp1.pushId === 595 && sp1.payload.status === 3);
   ck('sponsor 重复拒绝', xbAction(p, 4, '1', () => null).ok === false);
   const cs1 = xbAction(p, 5, '1', () => null);
-  ck('consume 领取 push 596', cs1.ok && cs1.pushId === 596 && cs1.payload.status === 3);
+  ck('consume 无进度领取被拒（不再 0/2000 可领）', cs1.ok === false);
   ck('非法 type 拒绝', xbAction(p, 0, '1', () => null).ok === false && xbAction(p, 6, '1', () => null).ok === false);
   ck('未知行拒绝', xbAction(p, 1, 'no-such', () => null).ok === false);
 

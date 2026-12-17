@@ -1128,7 +1128,7 @@ function onMonsterDead(ctx: Ctx, id: string) {
     // 进度在 C2S_2062 时按 TbJiaSuTaskData 的 finishConditionPars 汇总。
     zgOnKill(qp, m.tId);
     // 第 201 轮：团本战备击杀台账（F_KillMonsterByTid 按 tid、F_KillMonsterMType 按 MonsterData.mainType）。
-    zqtOnKill(qp, m.tId, m.mainType);
+    zqtOnKill(qp, m.tId, m.mainType, Date.now(), getMonster(m.tId)?.quality ?? '');
     // 第208轮：半周年 F_KillMonsterMType 台账（按 mainType），新可领任务补推 1889。
     for (const rid of hytOnKill(qp, m.tId, m.mainType)) {
       const body = hytRow(qp, rid);

@@ -94,6 +94,7 @@ import {
   rcFreeBuy,
   rcGainItems,
   rcGift2MarkPaidByGiftId,
+  rcGift2Rows,
   rcGiftBuy,
   rcGiftListPayload,
   rcSignClaim,
@@ -121,7 +122,9 @@ import {
   smbzCoinId,
   smbzExchangeBuy,
   smbzExchangePayload,
+  smbzGiftBoughtByGiftId,
   smbzGiftClaim,
+  smbzGiftMarkPaidByGiftId,
   smbzGiftPayload,
   smbzOpenPayload,
   smbzSignClaim,
@@ -136,7 +139,8 @@ import {
   payload994,
 } from './smshopinfo.ts';
 import { missRewardsPayload, updateTreasurePayload } from './treasure.ts';
-import { giftBoughtByGiftId, giftMarkPaidByGiftId, zunxiangPayload } from '../shared/activity/wyhd.ts';
+import { giftBoughtByGiftId, giftListPayload as wyhdGiftListPayload, giftMarkPaidByGiftId, zunxiangPayload } from '../shared/activity/wyhd.ts';
+import { zlMarkPassBought, zlPanel, zlPassRechargeId, zlStateOf } from '../recharge_gift/zhanling.ts';
 import { yjClaim, yjSnapshot, yjTaskRowOf } from '../shared/recharge/yuanjing.ts';
 import { zlShopApply } from './zhanlingshop.ts';
 
@@ -289,23 +293,64 @@ function rcPushGain32(ctx: Ctx, r: { grants?: Array<{ tempId: string; count: num
   if (items.length) ctx.send(32, { items }, 0, 0);
 }
 
-/** batch59：474/476 付费礼包限购钩子。福利页 GiftData type=1(日)/2(周) 与 WYHD 日/周礼包
- *  按周期台账计数；其余礼包族仍走 rcSettle 订单计数（返回 undefined）。 */
+/** batch60：474/476 付费礼包限购钩子。
+ *  - 福利页 GiftData type=1(日)/2(周) → libao 周期台账；
+ *  - WYHD 日/周礼包（GiftData type37 的子集）→ WYHD 台账（保持 batch59 口径）；
+ *  - 充值礼包第二页（ChongZhiGift2Data.giftId，如 11801/type48）→ 返回 undefined 走 rcSettle 订单计数；
+ *  - 其余 GiftData 礼包（type19/33/37非WYHD/45/46/47…）→ 统一 libao 台账（按 GiftData.id 永久计数）。 */
 function paidGiftBoughtOf(p: PlayerRecord, giftId: number, now: number): number | undefined {
   if (!(giftId > 0)) return undefined;
   const row = giftRowOf(giftId);
   if (row && (row.type === 1 || row.type === 2)) return giftBoughtCount(p, giftId, now);
-  return giftBoughtByGiftId(p, giftId, now);
+  const wy = giftBoughtByGiftId(p, giftId, now);
+  if (wy !== undefined) return wy;
+  const sb = smbzGiftBoughtByGiftId(p, giftId);
+  if (sb !== undefined) return sb;
+  if (rcGift2Rows().some((r) => String(r.giftId) === String(giftId))) return undefined;
+  if (row) return giftBoughtCount(p, giftId, now);
+  return undefined;
 }
 
-/** batch59：付费档成功结算后把次数记到对应礼包台账（福利页日/周、WYHD 日/周、充值礼包第二页）。 */
+/** batch60：付费档成功结算后把次数记到对应礼包台账（福利页日/周、WYHD 日/周、充值礼包第二页、其余 GiftData 统一台账）。 */
 function paidGiftAfterBuy(p: PlayerRecord, giftId: number, now: number): void {
   if (!(giftId > 0)) return;
   const row = giftRowOf(giftId);
   if (row && (row.type === 1 || row.type === 2)) { giftMarkBought(p, giftId, now); return; }
   if (giftMarkPaidByGiftId(p, giftId, now) !== undefined) return;
+  if (smbzGiftMarkPaidByGiftId(p, giftId) !== undefined) return;
   const st2 = rcGift2MarkPaidByGiftId(rcStateOf(p.recharge), giftId);
-  if (st2) p.recharge = st2;
+  if (st2) { p.recharge = st2; return; }
+  if (row) giftMarkBought(p, giftId, now);
+}
+
+/** batch60：付费礼包成功结算后推送对应礼包列表刷新（否则客户端面板计数停在旧值，「买完仍 1/1」）。
+ *  WYHD → 1573（日+周）；充值礼包第二页 → 2133；其余 GiftData → 493{it:type}（面板持久监听 S2C_493 回写计数）。 */
+function pushGiftRefresh(ctx: Ctx, p: PlayerRecord, giftId: number, now: number): void {
+  if (!(giftId > 0)) return;
+  const row = giftRowOf(giftId);
+  if (giftBoughtByGiftId(p, giftId, now) !== undefined) {
+    ctx.send(1573, wyhdGiftListPayload(p, 0, now), 0, 0);
+    ctx.send(1573, wyhdGiftListPayload(p, 1, now), 0, 0);
+    return;
+  }
+  if (smbzGiftBoughtByGiftId(p, giftId) !== undefined) {
+    ctx.push(1286, smbzGiftPayload(p), 0, 0);
+    return;
+  }
+  if (rcGift2Rows().some((r) => String(r.giftId) === String(giftId))) {
+    ctx.send(2133, rcGiftListPayload(rcStateOf(p.recharge), 1), 0, 0);
+    return;
+  }
+  if (row) ctx.send(493, giftListPayload(p, row.type, now), 0, 0);
+}
+
+/** batch60：活跃度战令进阶礼包一次性限购（RechargeActiveData activty_zhanling → 2105）。
+ *  'bought' = 已解锁付费轨（应在购买入口直接拒绝，避免 128 元连买 3 次）；'' = 非该单。 */
+function payPassState(p: PlayerRecord, rechargeId: number, now: number): 'bought' | '' {
+  if (!(rechargeId > 0)) return '';
+  const pid = zlPassRechargeId();
+  if (pid <= 0 || rechargeId !== pid) return '';
+  return zlStateOf(p, now).passBought ? 'bought' : '';
 }
 
 /** batch59：474/476 扣掉源晶(11003)/代金券(99999)后补发 S2C_10 库存增量，
@@ -1458,6 +1503,13 @@ const handlers: Record<number, Handler> = {
       const rechargeId = Number(d.intValue ?? 0);
       const giftId = Number(d.intValue2 ?? 0);
       const now = Date.now();
+      const passId = zlPassRechargeId();
+      const isPass = passId > 0 && rechargeId === passId;
+      // batch60：活跃度战令进阶礼包一次性限购（旧实现无闸门 ⇒ 128 元连买 3 次仍可买、passBought 恒 false）。
+      if (isPass && payPassState(p, rechargeId, now) === 'bought') {
+        ctx.log('20M 474 pass-already-bought recharge=' + rechargeId);
+        return ackCode(ctx, 474, -1, uuid);
+      }
       const free = rcFreeBuy({ playerId: String(p.id), state: p.recharge, giftBoughtOf: (gid) => paidGiftBoughtOf(p, gid, now) }, { rechargeId, giftId }, now);
       if (free.ok) {
         if (!free.applied) {
@@ -1467,6 +1519,12 @@ const handlers: Record<number, Handler> = {
         b4Commit(ctx, p, free as B4Result);
         rcWalletCommit(ctx, p, free.wallet);
         paidGiftAfterBuy(p, giftId, now);
+        // batch60：购买进阶礼包成功 → 解锁付费轨并推 426；付费礼包 → 推对应礼包列刷新计数。
+        if (isPass && zlMarkPassBought(p, now)) {
+          ctx.send(426, zlPanel(p, now), 0, 0);
+          ctx.log('ZHANLING pass-unlocked recharge=' + rechargeId);
+        }
+        pushGiftRefresh(ctx, p, giftId, now);
         // 20S：giftId=0（钻石页）也走这条，475 依旧不发（见 wallet.ts 注释），反馈靠 S2C_32。
         rcPushRechargeOkFree(ctx, p, giftId, rechargeId);
         rcPushGain32(ctx, free);
@@ -1527,6 +1585,12 @@ const handlers: Record<number, Handler> = {
     if (v3 !== 0 && v3 !== 1) { ctx.log('RECHARGE 476 bad intValue3=' + v3); return ackCode(ctx, 476, -1, uuid); }
     const via: 'rmb_item' | 'yuanjing' = v3 === 1 ? 'yuanjing' : 'rmb_item';
     const now = Date.now();
+    const passId = zlPassRechargeId();
+    const isPass = passId > 0 && rechargeId === passId;
+    if (isPass && payPassState(p, rechargeId, now) === 'bought') {
+      ctx.log('RECHARGE 476 pass-already-bought recharge=' + rechargeId);
+      return ackCode(ctx, 476, -1, uuid);
+    }
     const r = rcApply(
       { playerId: String(p.id), state: p.recharge, countOf: (tempId: string) => rcCountOf(p, tempId), giftBoughtOf: (gid) => paidGiftBoughtOf(p, gid, now) },
       { rechargeId, giftId, via },
@@ -1537,6 +1601,11 @@ const handlers: Record<number, Handler> = {
     b4Commit(ctx, p, r as B4Result);
     rcWalletCommit(ctx, p, r.wallet);
     paidGiftAfterBuy(p, giftId, now);
+    if (isPass && zlMarkPassBought(p, now)) {
+      ctx.send(426, zlPanel(p, now), 0, 0);
+      ctx.log('ZHANLING pass-unlocked(476) recharge=' + rechargeId);
+    }
+    pushGiftRefresh(ctx, p, giftId, now);
     world.save();
     ctx.send(476, r.payload, 0, uuid);
     // 20S：476 与 474 共用同一套到账推送（475 只在 giftId>0 发；479 有 used 就发），

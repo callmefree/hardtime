@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from '../../core/store.ts';
 import { fishFreeLeft, fishLedgerOf } from '../shared/activity/actplay.ts';
+import { rcStateOf } from '../shared/recharge/recharge.ts';
 
 const SEP = String.fromCharCode(96);
 const NL = String.fromCharCode(10);
@@ -93,11 +94,65 @@ export function lzStateOf(p: PlayerRecord | null | undefined): LzState {
 }
 
 export interface LzAccept { list: { it1: number; it2: number }[]; status: number; id: string }
-/** 目标/累计型单行：status 3=已领 / 2=可领（首行）/ 1=进行中（静态近似，无真实计数源）。 */
-function acceptRow(r: string[], st: LzState, table: string, idx: number): LzAccept {
+
+/** 奖励串 "I0020001,2;10002,1000;10004,20" → [tempId,count][]。 */
+export function lzParseAwards(raw: unknown): [string, number][] {
+  const out: [string, number][] = [];
+  for (const part of String(raw ?? '').split(';')) {
+    const c = part.split(',');
+    const tid = String(c[0] ?? '').trim();
+    const n = intOf(c[1], 0);
+    if (tid && n > 0) out.push([tid, n]);
+  }
+  return out;
+}
+
+/**
+ * batch60：活动目标真实进度（修「进度全满却未完成」根因：旧 acceptRow 按行序 idx===0 判可领、
+ * 并把 finishConditionPars 的目标值直接当进度（恒满），与完成标记/真实进度脱钩）。
+ * 复用既有全服台账，不新增存储与钩子：
+ *   F_CopyMapSuccType          → 副本通关 mainType 计数（p.hgAct.mtype，combat_scene 通关时 hgOnCopy 记）
+ *   F_CostItem                 → 道具累计消耗（p.hyTask.costAll[tempId]，consumeItems 的 hytOnCost 记）
+ *   F_LunZhiWeekRechargeLimit  → 累计充值元数（p.recharge.total，rcSettle 每单 +row.rmb）
+ * 其余条件（含 F_CostGold 累计消费钻石，本批用户要求登记下批）known=false，保留旧静态口径。
+ */
+export function lzProgress(p: PlayerRecord | null | undefined, r: string[]): { cur: number; target: number; known: boolean } {
+  const cond = String(r[3] ?? '').trim();
+  const pars = String(r[4] ?? '').split(',').map((s) => s.trim());
+  if (cond === 'F_CopyMapSuccType') {
+    const mainType = pars[0] ?? '';
+    const target = Math.max(1, intOf(pars[1], 1));
+    const cur = Math.max(0, intOf((p as { hgAct?: { mtype?: Record<string, number> } } | null)?.hgAct?.mtype?.[mainType], 0));
+    return { cur, target, known: true };
+  }
+  if (cond === 'F_CostItem') {
+    const tid = pars[0] ?? '';
+    const target = Math.max(1, intOf(pars[1], 1));
+    const cur = Math.max(0, intOf((p as { hyTask?: { costAll?: Record<string, number> } } | null)?.hyTask?.costAll?.[tid], 0));
+    return { cur, target, known: true };
+  }
+  if (cond === 'F_LunZhiWeekRechargeLimit') {
+    const target = Math.max(1, intOf(pars[pars.length - 1], 1));
+    const cur = Math.max(0, intOf(rcStateOf((p as PlayerRecord | null | undefined)?.recharge).total, 0));
+    return { cur, target, known: true };
+  }
+  return { cur: 0, target: 1, known: false };
+}
+
+/** 目标/累计型单行：status 3=已领 / 2=满进度可领 / 1=进行中。已知条件族按真实进度判定；
+ *  未知条件族（如 F_CostGold）保留旧静态近似（首行可领），用户登记下批修。 */
+function acceptRow(r: string[], st: LzState, table: string, idx: number, p?: PlayerRecord | null): LzAccept {
   const id = String(r[0] ?? '');
   const pars = String(r[4] ?? '').split(',');
   const claimed = (st.claims[table + '|' + id] ?? 0) > 0;
+  const pr = lzProgress(p, r);
+  if (pr.known) {
+    return {
+      list: [{ it1: pr.target, it2: Math.min(pr.cur, pr.target) }],
+      status: claimed ? 3 : (pr.cur >= pr.target ? 2 : 1),
+      id,
+    };
+  }
   return {
     list: [{ it1: numOf(pars[0]) || 1, it2: numOf(pars[1]) || 1 }],
     status: claimed ? 3 : (idx === 0 ? 2 : 1),
@@ -105,9 +160,9 @@ function acceptRow(r: string[], st: LzState, table: string, idx: number): LzAcce
   };
 }
 
-function acceptRows(table: string, st: LzState): LzAccept[] {
+function acceptRows(table: string, st: LzState, p?: PlayerRecord | null): LzAccept[] {
   const rs = sub(table);
-  const out = rs.map((r, i) => acceptRow(r, st, table, i));
+  const out = rs.map((r, i) => acceptRow(r, st, table, i, p));
   return out.length > 0 ? out : [{ list: [{ it1: 1, it2: 1 }], status: 2, id: '0' }];
 }
 
@@ -189,12 +244,12 @@ export function lzInfoPayload(p: PlayerRecord | null | undefined) {
     hdView: 1,
     zhuHdId: a.onlyId,
     lzhdEndTime: String(Date.now() + a.days * 86400e3),
-    lzhdreward1Info: acceptRows('LbMbZeroData', st),
-    lzhdreward2Info: acceptRows('LbMbSecondData', st),
+    lzhdreward1Info: acceptRows('LbMbZeroData', st, p),
+    lzhdreward2Info: acceptRows('LbMbSecondData', st, p),
     lzhdSupplyInfo: intStrRows(sub('LbBuJiData'), 'LbBuJiData', st),
     lzhdGiftInfo: intStrRows(sub('LbTeHuiData'), 'LbTeHuiData', st),
-    lzhdConsumeInfo: acceptRows('LbXiaoFeiData', st),
-    lzhdSponsorInfo: acceptRows('LbLeijiData', st),
+    lzhdConsumeInfo: acceptRows('LbXiaoFeiData', st, p),
+    lzhdSponsorInfo: acceptRows('LbLeijiData', st, p),
     laobingbi: st.coins,
     lzhdShopInfo: intStrRows(sub('LbLaoDaiXinData'), 'LbLaoDaiXinData', st),
     todayLaobingbi: st.today,
@@ -220,7 +275,7 @@ function payCurrency(p: PlayerRecord, key: string, amount: number): 'ok' | 'no-m
 }
 
 export interface LzPush { id: number; body: unknown }
-export interface LzResult { ok: boolean; kind: number; id: string; reason?: string; pushes: LzPush[] }
+export interface LzResult { ok: boolean; kind: number; id: string; reason?: string; pushes: LzPush[]; awards: [string, number][] }
 
 /** 从 awards 串（I0020001,10;10021,1）里抽老兵币，受每日上限约束。 */
 function grantCoins(st: LzState, awards: unknown): number {
@@ -247,9 +302,10 @@ export function lzClaim(p: PlayerRecord | null | undefined, kindRaw: unknown, id
   const kind = intOf(kindRaw, 0);
   const id = String(idRaw === undefined || idRaw === null ? '' : idRaw);
   const st = lzStateOf(p);
-  const fail = (reason: string): LzResult => ({ ok: false, kind, id, reason, pushes: [] });
+  const fail = (reason: string): LzResult => ({ ok: false, kind, id, reason, pushes: [], awards: [] });
   if (!p) return fail('no-player');
   const pushes: LzPush[] = [];
+  const awards: [string, number][] = [];
 
   if (kind === 1 || kind === 2) {
     const table = kind === 1 ? 'LbBuJiData' : 'LbTeHuiData';
@@ -278,8 +334,12 @@ export function lzClaim(p: PlayerRecord | null | undefined, kindRaw: unknown, id
     if (idx < 0) return fail('no-row');
     const key = table + '|' + id;
     if ((st.claims[key] ?? 0) > 0) return fail('claimed');
+    // batch60：满进度才可领（真实进度 < 目标 ⇒ not-ready），防重复由上面的 claimed 闸门保证。
+    const pr = lzProgress(p, list[idx]);
+    if (pr.known && pr.cur < pr.target) return fail('not-ready');
     st.claims[key] = 1;
-    pushes.push({ id: pushId, body: acceptRow(list[idx], st, table, idx) });
+    awards.push(...lzParseAwards(list[idx][5]));
+    pushes.push({ id: pushId, body: acceptRow(list[idx], st, table, idx, p) });
   } else if (kind === 7) {
     const row = sub('LbLaoDaiXinData').find((r) => String(r[0] ?? '') === id);
     if (!row) return fail('no-row');
@@ -297,7 +357,7 @@ export function lzClaim(p: PlayerRecord | null | undefined, kindRaw: unknown, id
   }
 
   pushes.push({ id: 660, body: lzCoinPayload(st) });
-  return { ok: true, kind, id, pushes };
+  return { ok: true, kind, id, pushes, awards };
 }
 
 /** 登录态轮值累计消费(657)/累计赞助(658)未领任务进度推送，由 LbXiaoFeiData/LbLeijiData 真实配置驱动。 */
@@ -306,11 +366,13 @@ export function lzLoginTaskPushes(p: PlayerRecord | null | undefined): LzPush[] 
   const st = lzStateOf(p);
   const out: LzPush[] = [];
   for (const [table, pushId] of [['LbXiaoFeiData', 657], ['LbLeijiData', 658]] as const) {
-    for (const r of sub(table)) {
+    const rs = sub(table);
+    for (let i = 0; i < rs.length; i++) {
+      const r = rs[i] as string[];
       const id = String(r[0] ?? '');
       if (!id || numOf(r[4]) <= 0) continue;
       if ((st.claims[table + '|' + id] ?? 0) > 0) continue;
-      out.push({ id: pushId, body: { id, status: 1, list: [{ it1: 0, it2: 0 }] } });
+      out.push({ id: pushId, body: acceptRow(r, st, table, i, p) });
     }
   }
   return out;

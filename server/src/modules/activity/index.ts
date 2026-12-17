@@ -22,7 +22,7 @@ import {
 } from '../shared/activity/actplay.ts';
 import { apWyhdAdvRowPush, apWyhdDailyRedPush } from '../shared/activity/actpush.ts';
 import { a7GouExpPayload, a7GouLootPayload } from '../shared/activity/actpush7.ts';
-import { adRemaining, adRowsForLevel } from '../shared/activity/adlw.ts';
+import { adRemaining, adRowsForLevel, adUsed } from '../shared/activity/adlw.ts';
 import {
   afBody,
   afDrawApply,
@@ -1899,15 +1899,19 @@ const handlers: Record<number, Handler> = {
       + (reason ? ' reason=' + reason : '') + ' lv=' + st.lv + ' domate=' + st.domate);
   },
   // 495 广告数据（AdManager.requestAdData）：两表都没有 req 但都有 resp=IntStrList，
-  // 客户端把 list 灌进 adDataMap（strValue=广告位 id、intValue=剩余次数），GuangGaoFuLiView 据此显示「剩余/上限」。
-  // 白送口径：剩余次数 = advertData.times − 该玩家已用（server/src/adlw.ts 的 per-id 台账），用完就显示 0。
+  // 客户端把 list 灌进 adDataMap（strValue=广告位 id、intValue=已看次数），GuangGaoFuLiView 据此:
+  //   let f=getShowAdNum(i.id); let t=i.times-f; show t/times; 点击守卫 i.times-f<=0 才提示「次数已满」。
+  // batch60 根因：旧实现把 intValue 当作「剩余次数」下发（= times−used），于是 f=times ⇒ 显示 0/times
+  // 且点击恒「今日观看次数已满」（用户实测 0/3 不变）。这里改回官服/客户端口径 intValue=已用次数（adUsed）：
+  // 新号 f=0 显示 times/times 可点；点一次后 (times−1)/times；用到上限 f=times 才拒绝。
+  // （adRemaining 仍用于红点/快照，不用于 495。）
   495: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ctx.send(495, { list: [], str: '0' }, 0, uuid);
     const lv = Math.trunc(Number(p.lv) || 1);
-    const list = adRowsForLevel(lv).map((r) => ({ intValue: adRemaining(p, r.id), strValue: r.id }));
+    const list = adRowsForLevel(lv).map((r) => ({ intValue: adUsed(p, r.id), strValue: r.id }));
     ctx.send(495, { list, str: '0' }, 0, uuid);
-    ctx.log('AD DATA slots=' + list.length + ' left=' + list.map((x) => x.intValue).join(','));
+    ctx.log('AD DATA slots=' + list.length + ' used=' + list.map((x) => x.intValue).join(','));
   },
   // ---- 404 挂机面板 GuaJiInfoResp ----
   // r315：状态真相在存档 `p.tuoguan.run`（0 未托管 / 1 托管中 / 2 已结束待结算），不再读连接内存。
@@ -1923,6 +1927,8 @@ const handlers: Record<number, Handler> = {
     const id = String(d?.strValue ?? '');
     const r = lzClaim(p, kind, id);
     if (!r.ok) return ctx.send(651, { intValue: r.kind, strValue: r.id }, -1, uuid);
+    // batch60：目标/累计型领取真发 awards（旧实现只记 claimed 不发奖）。
+    for (const [tid, cnt] of r.awards) grantFwItem(ctx, tid, cnt);
     world.save();
     // 第 184 轮：轮制活动八条推送按号字面量化（lunzhi.ts 只产出这八个号）。
     for (const pu of r.pushes) {
@@ -2042,7 +2048,7 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     const taskId = String(d?.str ?? '');
     if (!p) return ctx.send(611, { str: taskId }, -1, uuid);
-    const r = mxClaim(String(p.id), taskId);
+    const r = mxClaim(p, taskId);
     if (!r.ok) {
       ctx.send(611, { str: taskId }, r.code, uuid);
       ctx.log('MAOXIAN 611 reject ' + p.name + ' ' + taskId + ' code=' + r.code);
@@ -2054,7 +2060,7 @@ const handlers: Record<number, Handler> = {
     }
     world.save();
     ctx.send(611, { str: taskId }, 0, uuid);
-    const st = mxStateOf(String(p.id), taskId);
+    const st = mxStateOf(p, taskId);
     ctx.send(612, mxTaskPayload(taskId, st.status, st.progress), 0, 0);
     ctx.log('MAOXIAN 611 claim ' + p.name + ' ' + taskId + ' awards=' + r.awards.map((a) => a.tempId + 'x' + a.count).join(','));
   },
@@ -2290,6 +2296,7 @@ const handlers: Record<number, Handler> = {
       ctx.log('B4 1651 fail kind=' + shape.payload.intValue + ' id=' + shape.payload.strValue + ' ' + String(r.reason ?? ''));
       return;
     }
+    for (const [tid, cnt] of r.awards) grantFwItem(ctx, tid, cnt);
     world.save();
     for (const pu of r.pushes) ctx.send(pu.id, pu.body, 0, 0);
     ctx.send(1651, { intValue: r.kind, strValue: r.id }, 0, uuid);

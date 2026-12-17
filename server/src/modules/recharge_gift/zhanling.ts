@@ -159,6 +159,25 @@ export function zlStateOf(p: any, now: number): ZlState {
   return st;
 }
 
+
+/** batch60：活跃度战令进阶礼包充值 id —— RechargeActiveData.activty_zhanling.giftid
+ *  （客户端 ZhanLingDlg.rechargeId='activty_zhanling' → gData=RechargeData[giftid] → 点击 sendRechargeById(gData.id)）。 */
+export function zlPassRechargeId(): number {
+  const rows = readTable('RechargeActiveData');
+  const row = rows.find((r) => String(r[0] ?? '').trim() === 'activty_zhanling');
+  return row ? Math.max(0, Math.trunc(Number(String(row[1] ?? '').trim()) || 0)) : 0;
+}
+
+/** batch60：购买进阶礼包成功后一次性解锁付费轨（旧实现无充值钩子 ⇒ passBought 恒 false、进阶奖励未解锁）。
+ *  已购再买返回 false（配合购买入口限购拦截，避免 128 元连买 3 次）。 */
+export function zlMarkPassBought(p: any, now: number): boolean {
+  if (!p) return false;
+  const st = zlStateOf(p, now);
+  if (st.passBought) return false;
+  st.passBought = true;
+  p.zhanling = st;
+  return true;
+}
 /** 完成任务加战令活跃度（挂在 422 提交任务处，与 hyAddTask 并列）。 */
 export function zlAddPoints(p: any, now: number, amount = ZL_TASK_HYD): ZlState {
   const st = zlStateOf(p, now);

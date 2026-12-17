@@ -20,6 +20,8 @@
 // 双表要点：1011/2095/2097 仅 HOT 表有类型（OLD 通道 ack 早退）；571/611 两表都有 resp；
 // 572/573/574/612 都只有 resp（push-only）；573 在 OLD 是 IntMsg、HOT 是 Int2Msg。
 import { readFileSync } from 'node:fs';
+import type { PlayerRecord } from '../../../core/store.ts';
+import { condProgress } from './progcond.ts';
 
 const SEP = String.fromCharCode(96); // 配置表用反引号分隔，不是竖线
 
@@ -412,35 +414,33 @@ export function mxAwardList(taskId: string): Array<{ tempId: string; count: numb
   }
   return out;
 }
-/** 内存冒险进度台账：key = playerId + ':' + taskId → {progress, status}；status 1=可去 2=可领 3=已完成。 */
-const mxProgress = new Map<string, { progress: number; status: number }>();
-function mxKey(playerId: string, taskId: string): string { return strId(playerId) + ':' + strId(taskId); }
-/** 读进度（未记录 → status=1 可去、progress=0）。 */
-export function mxStateOf(playerId: string, taskId: string): { progress: number; status: number } {
-  return mxProgress.get(mxKey(playerId, taskId)) ?? { progress: 0, status: 1 };
+/** batch60：冒险指南任务进度改为按 finishCondition 实时复算（不再用「内存推进/行序完成标记」）。
+ *  背景（用户截图）：击杀50只 / 全身强化15级 / 主线15条 / 藏品3个 / 分解装备 全部 0/N，角色早已达成。
+ *  进度源见 progcond.ts；已领落 p.mxClaimed（旧实现只在内存 Map，重启即丢）。 */
+function mxRowOf(taskId: string): MxRow | null {
+  const id = strId(taskId);
+  if (!id) return null;
+  return [...mxConfigRows(), ...mxBuLuoConfigRows()].find((r) => r.id === id) ?? null;
 }
-/** 推进进度到 target：未达标 status=1、达标 status=2；调用方可据此推 S2C_612。 */
-export function mxAdvance(playerId: string, taskId: string, target: number, progress = 1): { ok: boolean; status: number; progress: number } {
-  const key = mxKey(playerId, taskId);
-  const dest = Number.isFinite(target) && target > 0 ? target : 0;
-  if (!key || !strId(taskId)) return { ok: false, status: 1, progress: 0 };
-  const st = mxProgress.get(key) ?? { progress: 0, status: 1 };
-  if (st.status === 3) return { ok: true, status: 3, progress: st.progress };
-  st.progress = Math.min(dest, st.progress + (Number.isFinite(progress) ? Math.max(0, Math.trunc(progress)) : 0));
-  st.status = dest > 0 && st.progress >= dest ? 2 : 1;
-  mxProgress.set(key, st);
-  return { ok: true, status: st.status, progress: st.progress };
+/** 读进度（status 1=进行中 / 2=满进度可领 / 3=已领）；未知条件族按 0、不可领。 */
+export function mxStateOf(p: PlayerRecord | null | undefined, taskId: string): { progress: number; status: number } {
+  const r = mxRowOf(taskId);
+  if (!p || !r) return { progress: 0, status: 1 };
+  const pr = condProgress(p, r.finishCondition, r.finishConditionPars);
+  const claimed = (p.mxClaimed?.[r.id] ?? 0) > 0;
+  const status = claimed ? 3 : (pr.known && pr.cur >= pr.target ? 2 : 1);
+  return { progress: pr.known ? Math.min(pr.cur, pr.target) : 0, status };
 }
-/** 611 领奖请求校验：任务存在、状态=2(可领)；成功置 status=3 并返回奖励。 */
-export function mxClaim(playerId: string, taskId: string): { ok: boolean; code: number; awards: Array<{ tempId: string; count: number }> } {
+/** 611 领奖请求校验：任务存在、未领、真实进度达标(status=2)；成功后落 p.mxClaimed 并返回奖励。 */
+export function mxClaim(p: PlayerRecord | null | undefined, taskId: string): { ok: boolean; code: number; awards: Array<{ tempId: string; count: number }> } {
   const id = strId(taskId);
   const known = mxConfigRows().some((r) => r.id === id) || mxBuLuoConfigRows().some((r) => r.id === id);
   if (!id || !known) return { ok: false, code: -1, awards: [] };
-  const key = mxKey(playerId, id);
-  const st = mxProgress.get(key) ?? { progress: 0, status: 1 };
+  if (!p) return { ok: false, code: -1, awards: [] };
+  const st = mxStateOf(p, id);
   if (st.status !== 2) return { ok: false, code: -2, awards: [] };
-  st.status = 3;
-  mxProgress.set(key, st);
+  p.mxClaimed = p.mxClaimed ?? {};
+  p.mxClaimed[id] = 1;
   return { ok: true, code: 0, awards: mxAwardList(id) };
 }
 /** S2C_612 载荷（Accepttask）：list[0].it1 = 已完成标记(3→1 否则 0)，it2 = 进度。list 恒 1 行。 */
@@ -448,14 +448,14 @@ export function mxTaskPayload(taskId: string, status: number, progress: number) 
   return { id: strId(taskId), status: Number.isFinite(status) ? Math.trunc(status) : 1, list: [{ it1: status === 3 ? 1 : 0, it2: Number.isFinite(progress) ? Math.max(0, Math.trunc(progress)) : 0 }] };
 }
 /** 批量构造登录 S2C_4.changeParam.maoxianInfo 快照（客户端 initData 用数组 forEach set(id,obj)）。 */
-export function mxSnapshotPayload(playerId: string, taskIds: string[]) {
+export function mxSnapshotPayload(p: PlayerRecord | null | undefined, taskIds: string[]) {
   return taskIds.map((id) => {
-    const st = mxStateOf(playerId, id);
+    const st = mxStateOf(p, id);
     return mxTaskPayload(id, st.status, st.progress);
   });
 }
-/** 清空冒险内存台账（仅供单测隔离）。 */
-export function mxReset(): void { mxProgress.clear(); }
+/** batch60：进度改为实时复算，无内存台账；保留导出兼容旧调用。 */
+export function mxReset(): void { /* no-op */ }
 
 // ---------------------------------------------------------------------------
 // 543 打断采集（纯校验，无 resp 处理逻辑）

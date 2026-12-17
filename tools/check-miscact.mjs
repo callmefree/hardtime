@@ -125,26 +125,30 @@ if (aw) {
 }
 ck('611 mxAwardList 未知任务返回空', M.mxAwardList('MX-NOT-EXIST').length === 0);
 
-const st0 = M.mxStateOf('pl-1', t0.id);
-ck('612 mxStateOf 默认 status=1', st0.status === 1 && st0.progress === 0);
-const ad1 = M.mxAdvance('pl-1', t0.id, 10, 4);
-ck('612 mxAdvance 未达标仍 status=1', ad1.ok === true && ad1.status === 1 && ad1.progress === 4);
-const ad2 = M.mxAdvance('pl-1', t0.id, 10, 8);
-ck('612 mxAdvance 达标 status=2', ad2.ok === true && ad2.status === 2 && ad2.progress === 10);
-const ad3 = M.mxAdvance('pl-1', t0.id, 10, 8);
-ck('612 mxAdvance 进度封顶 target', ad3.progress === 10);
-const ad4 = M.mxAdvance('', '', 10, 1);
-ck('612 mxAdvance 非法(空 id)', ad4.ok === false);
+// batch60：mxStateOf/mxClaim 改为按 finishCondition 实时复算进度 + p.mxClaimed 落档（旧 mxAdvance 内存推进已移除）。
+const tKill = cfg.find((r) => r.finishCondition === 'F_KillMonsterMType' && String(r.finishConditionPars).startsWith('10001,'));
+const tDec = cfg.find((r) => r.finishCondition === 'F_Decompose');
+const mk = (extra = {}) => ({ id: 'pl-1', items: [], cards: {}, doneTasks: [], zhanQian: { mtypeAll: {}, killsAll: {}, qualityAll: {} }, ...extra });
+const st0 = M.mxStateOf(mk(), t0.id);
+ck('612 mxStateOf 未知条件(status1/progress0)', st0.status === 1 && st0.progress === 0);
+ck('612 目标行存在 F_KillMonsterMType 10001', !!tKill && !!tDec);
+const stMid = M.mxStateOf(mk({ zhanQian: { mtypeAll: { '10001': 25 }, killsAll: {}, qualityAll: {} } }), tKill.id);
+ck('612 击杀 25/50 进度=25 status=1', stMid.progress === 25 && stMid.status === 1);
+const plKill = mk({ zhanQian: { mtypeAll: { '10001': 50 }, killsAll: {}, qualityAll: {} } });
+const stKill = M.mxStateOf(plKill, tKill.id);
+ck('612 击杀 50/50 进度=50 status=2(可领)', stKill.progress === 50 && stKill.status === 2);
+ck('612 分解 0/1 未达标 status=1', M.mxStateOf(mk(), tDec.id).status === 1);
+ck('612 分解 1/1 达标 status=2', M.mxStateOf(mk({ decomposeTotal: 1 }), tDec.id).status === 2);
 
-const c1 = M.mxClaim('pl-2', t0.id);
-ck('611 mxClaim 状态不足被拒 code=-2', c1.ok === false && c1.code === -2);
-const c2 = M.mxClaim('pl-1', 'MX-NOT-EXIST');
+const c1 = M.mxClaim(mk({ zhanQian: { mtypeAll: { '10001': 25 }, killsAll: {}, qualityAll: {} } }), tKill.id);
+ck('611 mxClaim 进度不足被拒 code=-2', c1.ok === false && c1.code === -2);
+const c2 = M.mxClaim(plKill, 'MX-NOT-EXIST');
 ck('611 mxClaim 未知任务 code=-1', c2.ok === false && c2.code === -1);
-const c3 = M.mxClaim('pl-1', t0.id);
-ck('611 mxClaim 成功 code=0', c3.ok === true && c3.code === 0);
-ck('611 mxClaim 成功后置 status=3', M.mxStateOf('pl-1', t0.id).status === 3);
-const c4 = M.mxClaim('pl-1', t0.id);
-ck('611 mxClaim 重复领取被拒', c4.ok === false && c4.code === -2);
+const c3 = M.mxClaim(plKill, tKill.id);
+ck('611 mxClaim 满进度成功 code=0 且发奖', c3.ok === true && c3.code === 0 && Array.isArray(c3.awards));
+ck('611 mxClaim 成功后置 status=3', M.mxStateOf(plKill, tKill.id).status === 3);
+const c4 = M.mxClaim(plKill, tKill.id);
+ck('611 mxClaim 重复领取被拒 code=-2', c4.ok === false && c4.code === -2);
 
 const tp1 = M.mxTaskPayload(t0.id, 2, 10);
 ck('612 mxTaskPayload list 恒 1 行', Array.isArray(tp1.list) && tp1.list.length === 1 && tp1.list[0].it2 === 10 && tp1.id === t0.id && tp1.status === 2);
@@ -153,8 +157,8 @@ ck('612 mxTaskPayload 完成标记 it1=1', tp2.list[0].it1 === 1);
 const tp3 = M.mxTaskPayload(t0.id, 1, 0);
 ck('612 mxTaskPayload 未完成 it1=0', tp3.list[0].it1 === 0);
 
-const snap = M.mxSnapshotPayload('pl-1', [t0.id, cfg[1].id]);
-ck('612 mxSnapshotPayload 逐条构造', Array.isArray(snap) && snap.length === 2 && snap[0].id === t0.id);
+const snap = M.mxSnapshotPayload(mk({ zhanQian: { mtypeAll: { '10001': 50 }, killsAll: {}, qualityAll: {} } }), [t0.id, tKill.id]);
+ck('612 mxSnapshotPayload 逐条构造', Array.isArray(snap) && snap.length === 2 && snap[0].id === t0.id && snap[1].status === 2);
 
 // ---------------- 543 打断采集 ----------------
 const bc1 = M.bcParse({ str: 'men-1001' });

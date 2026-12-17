@@ -341,7 +341,7 @@ function pushExtend(ctx: Ctx) {
     // ⇒ NetClient 之后 WaiYuHuoDongManager.onUpdateRed 把 maoxianInfo.get(id) 的 undefined 塞进数组，
     // isRedPoint 的 t.some(t=>2===t.status) 立刻 TypeError（真机 index.js:1547:2461）。
     // 222 行覆盖客户端两个 mapId 列表（1003/1005..1011 + m1017..m1020），约 4.4KB。
-    maoxianInfo: mxSnapshotPayload(String(p.id), [...mxConfigRows(), ...mxBuLuoConfigRows()].map((r) => r.id)),
+    maoxianInfo: mxSnapshotPayload(p, [...mxConfigRows(), ...mxBuLuoConfigRows()].map((r) => r.id)),
     // 第 176 轮：限时礼包登录载荷（客户端 LimitTimeGiftManager.initLimitTimeGiftData 直接读这两个字段）。
     ...tgLoginPayloads(p),
     // 第 177 轮：新兵训练营登录载荷（LoginPlayerExtendRes tag39-43，两表都定义；day 由上面的 day:1 提供）。

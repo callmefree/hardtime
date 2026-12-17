@@ -24,7 +24,13 @@ if (UNIT) {
   ck('老兵币上限 30', m.lzMaxCoins() === 30);
   ck('老兵币币种 10021', m.LZ_COIN_ID === '10021');
 
-  const p = { id: 'probe-lz' };
+  // batch60：目标/累计型按真实进度判 status（复用了 hgAct.mtype / hyTask.costAll / recharge.total 三本台账）。
+  // 这里种一份达标台账，保持「首行 2、次行 1」的可领/进行中断言；不种时全部应为 1（见下策反断言）。
+  const p0 = { id: 'probe-lz0' };
+  const info0 = m.lzInfoPayload(p0);
+  ck('无进度时目标一行1(未完成)', info0.lzhdreward1Info[0].status === 1);
+  ck('无进度时目标二行1(未完成)', info0.lzhdreward2Info[0].status === 1);
+  const p = { id: 'probe-lz', gold: 1000, money: 1000, hgAct: { mtype: { '2': 1 } }, hyTask: { costAll: { I0030001: 100 } }, recharge: { total: 6 } };
   const info = m.lzInfoPayload(p);
   ck('652 hdView=1', info.hdView === 1);
   ck('652 zhuHdId=onlyId', info.zhuHdId === 'lzhd_laobing_001');
@@ -175,12 +181,13 @@ if (supplyBefore < 1) {
 // 651 kind=3 目标一
 const u3 = await send(651, { intValue: 3, strValue: '101101' });
 const r3 = await waitF(() => resp(651, u3));
-if (rewardBefore !== 3) {
+if (rewardBefore === 2) {
   ck('651 目标一成功 code=0', !!r3 && r3.code === 0);
   const p653 = await waitF(() => c.got.find((f) => f.id === 653 && f.d && f.d.id === '101101'));
   ck('推送 653 status=3', !!p653 && p653.d.status === 3);
 } else {
-  ck('651 目标一重复领取 code=-1', !!r3 && r3.code === -1);
+  // batch60：真实进度未达标（1）或已领（3）均拒领。
+  ck('651 目标一不可领/重复领取 code=-1', !!r3 && r3.code === -1);
 }
 
 // 651 kind=9 非法类型
