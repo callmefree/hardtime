@@ -289,10 +289,10 @@ function viewsById(views: GlView[]): Map<string, GlView> {
   return m;
 }
 
-/** 伙伴 ViewPlayer（复用 rooms.partnerPlayers()：那边是不读背包/技能的佣兵快照）。 */
-function partnerViewMap(): Map<string, GlView> {
+/** 伙伴 ViewPlayer（rooms.partnerPlayers(owner)：同一账号其他角色的真实快照）。 */
+function partnerViewMap(owner?: PlayerRecord | null): Map<string, GlView> {
   const m = new Map<string, GlView>();
-  for (const v of partnerPlayers() as unknown as GlView[]) {
+  for (const v of partnerPlayers(owner ?? undefined) as unknown as GlView[]) {
     const id = idOf(v);
     if (id) m.set(id, v);
   }
@@ -308,7 +308,7 @@ export function glRoomPayload(p: PlayerRecord | null, room: GlRoom | null, views
   const cfg = glCfg(room?.scene ?? 'long');
   if (!room) return glEmptyRoom(cfg.mapId);
   const byId = viewsById(views);
-  const pv = partnerViewMap();
+  const pv = partnerViewMap(p);
   const playerInfo: GlView[] = [];
   const ginfoList = room.teams.map((t, idx) => {
     let zhanli = 0;
@@ -360,7 +360,7 @@ export function glTeamPlayers(scene: GlScene, p: PlayerRecord | null, views: GlV
   const team = room.teams.find((t) => t.gid === gid);
   if (!team) return { players: [] as GlView[] };
   const byId = viewsById(views);
-  const pv = partnerViewMap();
+  const pv = partnerViewMap(p);
   const players: GlView[] = [];
   for (const id of team.members) {
     if (!id) continue;
@@ -393,7 +393,7 @@ export function glJoin(scene: GlScene, p: PlayerRecord): { ok: boolean; room: Gl
 export function glAddPartner(scene: GlScene, p: PlayerRecord, partnerId: string): boolean {
   const room = glRoomOf(scene, p);
   if (!room || room.startedAt) return false;
-  if (!partnerCatalog().some((x) => x.gid === partnerId)) return false;
+  if (!partnerCatalog(p).some((x) => x.gid === partnerId)) return false;
   const team = room.teams.find((t) => t.gid === p.id);
   if (!team || freeSlots(team) <= 0) return false;
   if (team.members.indexOf(partnerId) >= 0) return true;
@@ -566,7 +566,7 @@ export function glRoomListPayload(p: PlayerRecord | null, room: GlRoom | null, v
   const cfg = glCfg(room?.scene ?? 'long');
   if (!room) return { mapId: cfg.mapId, room: [] as GlView[] };
   const byId = viewsById(views);
-  const pv = partnerViewMap();
+  const pv = partnerViewMap(p);
   const playerInfo: GlView[] = [];
   let zhanli = 0;
   for (const t of room.teams) {

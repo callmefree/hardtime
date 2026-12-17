@@ -243,24 +243,45 @@ export interface CopyBoxListBody {
 }
 
 /**
- * CopyBoxList：每个 Boss 一个宝箱格。state 2 = 已领（opened 里记着下标），1 = 可领。
- * teamMode 1 = 团本（AllocationType 团队 / FubenTeamType.Team），0 = 英雄副本个人。
+ * CopyBoxList：每个 Boss 一个宝箱格，state 用 RewardState（0 UNCLAIMED / 1 CLAIMABLE / 2 CLAIMED）。
+ * 官服口径（client-hot/FubenBoxDlg + FubenBoxMonsterItem + RuleData）：
+ *  - 未击杀 Boss → UNCLAIMED(0)，boxCount=0；
+ *  - Boss 已击杀、宝箱尚未开启 → CLAIMABLE(1)，boxCount=倍率数（默认 1）；
+ *  - 已开启/已领 → CLAIMED(2)，boxCount=0。
+ * 兼容旧档：opened 下标数组（p.fubenBoxes）仍按 CLAIMED 处理。
+ * teamMode 1 = 团本/队长模式（FubenTeamType.Team），0 = 英雄副本默认模式。
  */
 export function boxListBody(
   mapId: string,
   opened: number[] = [],
-  opts: { playerId?: string; teamMode?: number; allocationType?: number; magnification?: number } = {},
+  opts: {
+    playerId?: string;
+    teamMode?: number;
+    allocationType?: number;
+    magnification?: number;
+    /** 本图已击杀 Boss 的 tId 集合（场景 monsters 中 dead 的 Boss） */
+    deadBoss?: Iterable<string>;
+    /** 场景/玩家已开启宝箱对应的 Boss id 集合 */
+    openedBoss?: Iterable<string>;
+  } = {},
 ): CopyBoxListBody {
   const row = fubenRowOf(mapId);
   const bosses = row?.boss ?? [];
+  const dead = new Set<string>([...(opts.deadBoss ?? [])].map((s) => String(s)));
+  const openedIds = new Set<string>([...(opts.openedBoss ?? [])].map((s) => String(s)));
+  const mult = Math.max(1, Number(opts.magnification ?? 0) || 1);
   return {
-    boxes: bosses.map((bossId, i) => ({
-      bossId,
-      collectId: [],
-      collectTempId: '',
-      state: opened.includes(i) ? 2 : 1,
-      boxCount: 1,
-    })),
+    boxes: bosses.map((bossId, i) => {
+      const claimed = opened.includes(i) || openedIds.has(String(bossId));
+      const claimable = !claimed && dead.has(String(bossId));
+      return {
+        bossId,
+        collectId: [],
+        collectTempId: '',
+        state: claimed ? 2 : (claimable ? 1 : 0),
+        boxCount: claimable ? mult : 0,
+      };
+    }),
     playerId: String(opts.playerId ?? ''),
     magnificationCount: Number(opts.magnification ?? 0) || 0,
     teamMode: Number(opts.teamMode ?? 0) || 0,

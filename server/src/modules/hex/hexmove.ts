@@ -190,6 +190,7 @@ export function hexSpeedUp(
 
 /** 伙伴 ViewPlayer：playerMsg.id 用 gid（client-hot 的 buzhenMap 以它为键） */
 function partnerView(r: RoomRobot) {
+  if (r.record) return viewPlayerOf(r.record);
   const base = viewPlayerOf({ ...r, id: r.gid, items: [], skills: [] } as unknown as PlayerRecord);
   return {
     ...base,
@@ -205,8 +206,8 @@ function partnerView(r: RoomRobot) {
 }
 
 /** S2C_1995 Partners：Hex 布阵面板的可选伙伴 + 每人的技能方案 */
-export function hexPartnersPayload() {
-  const rows = partnerCatalog();
+export function hexPartnersPayload(owner?: PlayerRecord | string) {
+  const rows = partnerCatalog(owner);
   return {
     players: rows.map((r) => partnerView(r)),
     skillPrograms: rows.map(() => ({
@@ -221,8 +222,8 @@ export function hexPartnersPayload() {
 }
 
 /** 合法伙伴 id 集合（partnerCatalog 的 gid） */
-export function hexPartnerIds(): string[] {
-  return partnerCatalog().map((r) => r.gid);
+export function hexPartnerIds(owner?: PlayerRecord | string): string[] {
+  return partnerCatalog(owner).map((r) => r.gid);
 }
 
 /**
@@ -234,7 +235,7 @@ export function hexBuzhenSave(
   rows: { playerId: unknown; skillIdx: unknown; nomengIdx: unknown }[],
 ): { ok: boolean; reason: string; count: number } {
   if (!p) return { ok: false, reason: 'no-player', count: 0 };
-  const known = new Set(hexPartnerIds());
+  const known = new Set(hexPartnerIds(p));
   const out: HexBuzhenRow[] = [];
   for (const row of rows ?? []) {
     const playerId = String(row?.playerId ?? '');
@@ -298,7 +299,7 @@ export function hexBattleLogPayload(p: PlayerRecord | null, logIdRaw: unknown) {
   const logId = String(logIdRaw ?? '').trim();
   if (!logId) return null;
   const now = Date.now();
-  const robot = partnerCatalog()[0] ?? { gid: 'rb-tf-1', name: '佣兵·铁卫', lv: 8, vocation: 1, zhanli: 300, followGid: '' };
+  const robot = partnerCatalog(p)[0] ?? partnerCatalog()[0] ?? { gid: 'hex-defender', name: '矿场守军', lv: 1, vocation: 1, zhanli: 1000, followGid: '' };
   const selfScore = zhanliOf(p);
   const myRow = roleRow({
     playerId: String(p.id ?? ''),

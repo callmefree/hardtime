@@ -217,7 +217,7 @@ export function hexMarqueePayload(p: PlayerRecord | null, buildingIdRaw?: unknow
 export function hexNoticePayload(p: PlayerRecord | null, now = Date.now()) {
   if (!p) return { notice: [] as unknown[] };
   const b = HEX_BUILDINGS[0];
-  const robot = partnerCatalog()[0];
+  const robot = partnerCatalog(p)[0] ?? partnerCatalog()[0];
   const fangyu = robot
     ? minePlayerMsg({ playerId: robot.gid, name: robot.name, accountId: 'robot-' + robot.gid })
     : minePlayerMsg({ playerId: 'hex-defender', name: '矿场守军' });

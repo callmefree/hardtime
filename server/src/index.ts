@@ -49,7 +49,7 @@ import { getMap, getTransfer, isDungeonMap } from './core/maps.ts';
 import { parseC2S, buildS2C } from './core/frame.ts';
 import { applyExp, applyLevelCaps, attrsOf, expGain, fourDimOf, fullParamAttrsOf, maxExpOf, statsOf } from './core/progress.ts';
 import { mpRegenStep } from './core/mpregen.ts';
-import { viewPlayerOf, zhanliOf, skillListOf, equipListOf, equipUseBags } from './core/playerview.ts';
+import { viewPlayerOf, zhanliOf, skillListOf, equipListOf, equipUseBags, equipLvOf as pvEquipLvOf } from './core/playerview.ts';
 import { pushPlayerStyle } from './core/playerstyle.ts';
 import { World, type ItemRecord, type PlayerRecord, type TaskState, type MailRecord } from './core/store.ts';
 import { getEquip, isEquipId } from './modules/shared/equip/equips.ts';
@@ -90,7 +90,7 @@ import {
 import {
   applicantsOf, applyToRoom, createRoom, dealApplies, disconnectFromRoom, getRoom, groupPlayers, isAllReady, isMember,
   kickFromRoom, leaveRoom, memberOf, partnerCatalog, partnerPlayers, removeRoom, removeRobotFromRoom,
-  addRobotToRoom, roomPayload, setFollow, setReadyOf, setRoomDetailResolver, type RoomPlayerDetail, type RoomState,
+  addRobotToRoom, roomPayload, setFollow, setReadyOf, setRoomDetailResolver, setPartnerPoolProvider, type RoomPlayerDetail, type RoomState,
 } from './modules/shared/room/rooms.ts';
 import {
   ff203Kind, ffAllocApply, ffKuafuExpPayload, ffAllocStateOf, ffFollowTarget, ffMapVerNum, ffMinRoom, ffParse342,
@@ -1454,20 +1454,34 @@ function roomMemberDetail(id: string): RoomPlayerDetail | null {
   // 房间是**热路径**（309/709 开本、303 广播都走它）：一条 throw 就会让整帧消失，
   // 表现为「309 收不到 / 201 不切图」（r322 Stage 2 实测过：成员 items 缺字段时就是这样）。
   // 所以这里逐项兜底，任何一项取不到就退回空表，绝不让异常冒到 handler 外面。
-  const rowsOf = (bag: number) => {
-    if (!Array.isArray(who.items) || !who.items.length) return [];
-    try { return equipListOf(who, bag); } catch { return []; }
-  };
-  const use = Number((who as { equipUse?: number }).equipUse);
-  return {
-    equipList: rowsOf(2),
-    cpEquipList: rowsOf(3),
-    currEquipUse: use === 3 ? 3 : 2,
-  };
+  // batch62：房间成员/伙伴与 playerview.viewPlayerOf 同源（真实战力/装等/16 槽装备/外观字段）。
+  try {
+    return { view: viewPlayerOf(who) as unknown as Record<string, unknown> };
+  } catch {
+    const rowsOf = (bag: number) => {
+      if (!Array.isArray(who.items) || !who.items.length) return [];
+      try { return equipListOf(who, bag); } catch { return []; }
+    };
+    const use = Number((who as { equipUse?: number }).equipUse);
+    return {
+      equipList: rowsOf(2),
+      cpEquipList: rowsOf(3),
+      currEquipUse: use === 3 ? 3 : 2,
+    };
+  }
 }
 
 // 启动即注入：房间载荷（302/303/310/311/702/703 + fubenpush 的团队房间）统一带成员装备/外观明细。
 setRoomDetailResolver(roomMemberDetail);
+
+// batch62：伙伴池 = 同一账号内其他角色（真实等级/装等/战力/装备）；无可用角色时为空。
+setPartnerPoolProvider((ownerId) => {
+  const all = world.allPlayers();
+  if (!ownerId) return all.slice();
+  const owner = world.byId(ownerId) ?? all.find((p) => String(p.accountId ?? '') === String(ownerId));
+  if (!owner) return [];
+  return all.filter((p) => String(p.accountId ?? '') === String(owner.accountId ?? '') && p.id !== owner.id);
+});
 
 function pushMoneyAll(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
   pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }, { key: 10002, value: String(p.money) }], uuid);
@@ -4017,11 +4031,7 @@ function revivePlayer(ctx: Ctx, reason: string, uuid?: number) {
 /** Server-initiated S2C_4 LoginPlayerExtendRes: the client enters the map on this. */
 /** 装等(3016)：角色面板「装等: X」。按已穿装备（bag 2/3）的 itemLv 取平均，无装备为 0。 */
 function equipLvOf(p: PlayerRecord): number {
-  const worn = p.items.filter((it) => (it.bag ?? 0) === 2 || (it.bag ?? 0) === 3);
-  if (!worn.length) return 0;
-  let sum = 0;
-  for (const it of worn) sum += getEquip(it.tempId)?.itemLv || 1;
-  return Math.floor(sum / worn.length);
+  return pvEquipLvOf(p);
 }
 
 // ---- r314 Stage 1 / Stage 3：冷启动 49 门控与登录批推送（口径见 docs/official-login-bootstrap.md）----

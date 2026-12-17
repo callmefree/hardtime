@@ -405,9 +405,10 @@ function replyNianShou(ctx: Ctx, msgId: number, uuid: number): void {
   ctx.log("NIANSHOU " + msgId + " map=" + mapId);
 }
 
-/** 房间状态推送用的 msgId：热更表（TeamFuben 家族）是 S2C_703。
- * 客户端监听 TeamFubenManager 只听 703（OLD 表的 303 已随旧表摘除）。 */
-function roomPushId(): number {
+/** 房间状态推送用的 msgId：按房间地图家族选（团本 T_f* → 703，英雄/普通副本 → 303）。
+ * 客户端 FubenRoomDlg/FubenManager 只监听 303，TeamFubenManager/TeamFubenRoomDlg 只监听 703。 */
+function roomPushId(mapId?: string): number {
+  if (mapId !== undefined && !fwIsTeamMap(String(mapId ?? ''))) return 303;
   return 703;
 }
 
@@ -685,8 +686,8 @@ function pushApplyList(room: RoomState): void {
  * 每个连接拿到的载荷是「按自己算的」——myApplyStatus 只有申请者本人是 1。 */
 function broadcastRoom(room: RoomState, trigger?: Ctx): void {
   const peers = roomPeers(liveCtxs, room.roomId, trigger ? [trigger] : []);
-  // 房态推送号：大秘境/普通副本房（782 建的）写死 303，其余按协议表选（HOT 703 / OLD 303）
-  const msgId = room.pushId ?? roomPushId();
+  // 房态推送号：按房间类型（英雄/普通房 303，团本 703）；房间创建时已显式写入 pushId
+  const msgId = room.pushId ?? roomPushId(room.mapId);
   for (const c of peers) c.push(msgId, roomPayload(room, String(c.player?.id ?? '')), 0, 0);
   trigger?.log(`ROOM SYNC ${room.roomId} -> ${peers.length} peer(s) via S2C_${msgId}`);
 }
@@ -700,6 +701,9 @@ const handlers: Record<number, Handler> = {
     if (!p) return;
     const room = createRoom(String(d?.mapId ?? p.mapId), memberOf(p), {
       pwd: d?.pwd, allocationType: d?.allocationType, join: d?.join,
+      teamMode: Number(d?.teamMode ?? 0),
+      // batch62：英雄/普通副本房客户端 FubenRoomDlg/FubenManager 只监听 S2C_303
+      pushId: 303,
     });
     ctx.roomId = room.roomId;
     mpJoin(ctx);
@@ -772,7 +776,7 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 310, -1, uuid);
     const mapId = String(d?.mapId ?? p.mapId);
-    const room = createRoom(mapId, memberOf(p), { join: 0 });
+    const room = createRoom(mapId, memberOf(p), { join: 0, pushId: 303 });
     ctx.roomId = room.roomId;
     mpJoin(ctx);
     ackCode(ctx, 310, 0, uuid);
@@ -836,6 +840,8 @@ const handlers: Record<number, Handler> = {
       join: Number(d?.join ?? 0),
       teamMode: Number(d?.teamMode ?? 0),
       magnificationCount: Number(d?.Magnification ?? 0), // HOT CreateRoom 的字段名就是 Magnification（大写）
+      // batch62：团本房客户端 TeamFubenRoomDlg/TeamFubenManager 只监听 S2C_703
+      pushId: 703,
     });
     ctx.roomId = room.roomId;
     mpJoin(ctx);
@@ -969,10 +975,10 @@ const handlers: Record<number, Handler> = {
     ackCode(ctx, 710, 0, uuid);
     const cur = getRoom(String(ctx.roomId ?? ''));
     if (!cur || cur.leaderId !== p.id) {
-      const room = createRoom(res.state.mapId, memberOf(p), { join: 0 });
+      const room = createRoom(res.state.mapId, memberOf(p), { join: 0, pushId: roomPushId(res.state.mapId) });
       ctx.roomId = room.roomId;
       mpJoin(ctx);
-      ctx.push(roomPushId(), roomPayload(room, p.id), 0, 0);
+      ctx.push(room.pushId ?? roomPushId(room.mapId), roomPayload(room, p.id), 0, 0);
       ctx.log(`TEAM FUBEN MATCH ${res.state.mapId} types=[${res.state.types.join(',')}] -> ${room.roomId}`);
     } else {
       ctx.log(`TEAM FUBEN MATCH ${res.state.mapId} types=[${res.state.types.join(',')}] keep ${cur.roomId}`);
@@ -1043,8 +1049,12 @@ const handlers: Record<number, Handler> = {
   },
   // 717 伙伴/佣兵列表（无请求载荷 → Partners{players[]}）：FubenHuobanView 用 players 渲染可入队佣兵
   717: (_d, ctx, uuid) => {
-    ctx.send(717, { players: partnerPlayers(), skillPrograms: [], skillDefPrograms: [], moNengDefPrograms: [] }, 0, uuid);
-    ctx.log(`TEAM ROOM PARTNERS n=${partnerCatalog().length}`);
+    const p = ctx.player;
+    const room = getRoom(String(ctx.roomId ?? ''));
+    const mapId = String(room?.mapId ?? p?.mapId ?? '');
+    const roster = partnerPlayers(p, { mapId });
+    ctx.send(717, { players: roster, skillPrograms: roster.map(() => ({ list: [{ intValue: 1, strValue: '方案一' }, { intValue: 2, strValue: '方案二' }] })), skillDefPrograms: [], moNengDefPrograms: [] }, 0, uuid);
+    ctx.log(`TEAM ROOM PARTNERS n=${roster.length} map=${mapId}`);
   },
   // 718 队员伙伴方案设定（HOT IntStrMsg{strValue 队员id, intValue 方案序号}）
   718: (d, ctx, uuid) => {
@@ -1064,7 +1074,7 @@ const handlers: Record<number, Handler> = {
     if (!room || !target) return ackCode(ctx, 719, -1, uuid);
     if (!room.invites.includes(target)) room.invites.push(target);
     ackCode(ctx, 719, 0, uuid);
-    for (const c of ctxsOfPlayer(target)) c.push(roomPushId(), roomPayload(room, target), 0, 0);
+    for (const c of ctxsOfPlayer(target)) c.push(room.pushId ?? roomPushId(room.mapId), roomPayload(room, target), 0, 0);
     ctx.log(`TEAM ROOM INVITE ${room.roomId} ${target} by ${p?.name ?? '?'}`);
   },
   // 720 组内玩家（Str2Msg{strValue gid, strValue2 roomId} → AroundPlayer{players}）
@@ -1103,7 +1113,7 @@ const handlers: Record<number, Handler> = {
     const room = getRoom(String(ctx.roomId ?? ''));
     if (!room || !gid) return ctx.send(1012, { str: gid }, -1, uuid);
     if (ctx.player && room.leaderId !== ctx.player.id) return ctx.send(1012, { str: gid }, -1, uuid);
-    const ok = leave ? removeRobotFromRoom(room, gid) : addRobotToRoom(room, gid);
+    const ok = leave ? removeRobotFromRoom(room, gid) : addRobotToRoom(room, gid, ctx.player);
     if (!ok) {
       ctx.log(`TEAM ROOM ROBOT ${leave ? 'LEAVE' : 'JOIN'} MISS ${room.roomId} ${gid}`);
       return ctx.send(1012, { str: gid }, -1, uuid);
@@ -1263,12 +1273,18 @@ const handlers: Record<number, Handler> = {
   // 327 / 1072 伙伴列表（无 req → Partners）：普通房与木桩房各用一号，载荷完全一样。
   // 1072 是木桩（XunlianDlg 打开的木桩房间），客户端 FubenRoomDlg.refresh 里按 roomData.mapId 选号。
   327: (d, ctx, uuid) => {
-    ctx.send(327, partnersPayload(), 0, uuid);
-    ctx.log("FUBEN PARTNERS 327 " + (ctx.player?.name ?? '?') + " n=" + partnerCatalog().length);
+    const p = ctx.player;
+    const room = getRoom(String(ctx.roomId ?? ''));
+    const mapId = String(room?.mapId ?? p?.mapId ?? '');
+    const body = partnersPayload(p, mapId);
+    ctx.send(327, body, 0, uuid);
+    ctx.log("FUBEN PARTNERS 327 " + (p?.name ?? '?') + " map=" + mapId + " n=" + body.players.length);
   },
   1072: (d, ctx, uuid) => {
-    ctx.send(1072, partnersPayload(), 0, uuid);
-    ctx.log("FUBEN PARTNERS 1072 " + (ctx.player?.name ?? '?') + " n=" + partnerCatalog().length);
+    const p = ctx.player;
+    const body = partnersPayload(p, 'fxlc1001');
+    ctx.send(1072, body, 0, uuid);
+    ctx.log("FUBEN PARTNERS 1072 " + (p?.name ?? '?') + " n=" + body.players.length);
   },
   // 200 伙伴技能预设（IntMsg{it scene} → SkillYuSheList）：id = 伙伴 playerId，客户端按 id 反查列表项。
   200: (d, ctx, uuid) => {
@@ -1276,7 +1292,7 @@ const handlers: Record<number, Handler> = {
     if (!p) return ctx.send(200, null, -1, uuid);
     const scene = Number(d?.it ?? 1);
     const room = getRoom(String(ctx.roomId ?? ''));
-    const ids = room && room.robots.length ? room.robots.map((g) => g.gid) : partnerCatalog().map((r) => r.gid);
+    const ids = room && room.robots.length ? room.robots.map((g) => g.gid) : partnerCatalog(p, { mapId: room?.mapId ?? p.mapId }).map((r) => r.gid);
     ctx.send(200, skillYuShePayload(p.id, ids, scene || 1), 0, uuid);
     ctx.log("FUBEN SKILL PRESET " + p.name + " scene=" + scene + " n=" + ids.length);
   },
@@ -1287,7 +1303,7 @@ const handlers: Record<number, Handler> = {
     const gid = String(d?.strValue ?? '');
     const prog = Number(d?.intValue ?? 0);
     if (!p || !room || !gid) return ackCode(ctx, 328, -1, uuid);
-    if (!addRobotToRoom(room, gid)) {
+    if (!addRobotToRoom(room, gid, p)) {
       ctx.log("FUBEN HUOBAN JOIN MISS " + room.roomId + " " + gid);
       return ackCode(ctx, 328, -1, uuid);
     }
@@ -1522,25 +1538,45 @@ const handlers: Record<number, Handler> = {
   343: (_d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ctx.send(343, null, -1, uuid);
-    const body = boxListBody(String(p.mapId ?? ""), p.fubenBoxes ?? [], {
-      playerId: String(p.id), teamMode: 0, allocationType: 4,
+    const mapId = String(p.mapId ?? "");
+    const room = ctx.roomId ? getRoom(ctx.roomId) : null;
+    const dead = new Set<string>();
+    for (const m of ctx.monsters.values()) if (m.dead) dead.add(String(m.tId ?? ''));
+    const opened = new Set<string>();
+    const sceneBoxes = ctx.scene?.bossBoxes ?? (ctx as unknown as { bossBoxes?: Map<string, { bossId: string; opened: boolean }> }).bossBoxes;
+    if (sceneBoxes) for (const b of sceneBoxes.values()) if (b.opened) opened.add(String(b.bossId));
+    const body = boxListBody(mapId, p.fubenBoxes ?? [], {
+      playerId: String(p.id),
+      teamMode: Number(room?.teamMode ?? (fwIsTeamMap(mapId) ? 1 : 0)),
+      allocationType: Number(room?.allocationType ?? 4) || 4,
+      deadBoss: dead,
+      openedBoss: opened,
     });
     ctx.send(343, body, 0, uuid);
-    ctx.log("COPY BOX 343 " + String(p.mapId ?? "") + " n=" + body.boxes.length + " opened=" + (p.fubenBoxes ?? []).length);
+    ctx.log("COPY BOX 343 " + mapId + " n=" + body.boxes.length + " dead=" + dead.size + " opened=" + opened.size + " teamMode=" + body.teamMode);
   },
-  // 727 团本宝箱（无请求体 → CopyBoxList）：teamMode=1 走团队红点，分配方式沿用房间
+  // 727 团本宝箱（无请求体 → CopyBoxList）：teamMode 按房间下发，分配方式沿用房间
   727: (_d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ctx.send(727, null, -1, uuid);
+    const mapId = String(p.mapId ?? "");
     const room = ctx.roomId ? getRoom(ctx.roomId) : null;
-    const body = boxListBody(String(p.mapId ?? ""), p.fubenBoxes ?? [], {
+    const dead = new Set<string>();
+    for (const m of ctx.monsters.values()) if (m.dead) dead.add(String(m.tId ?? ''));
+    const opened = new Set<string>();
+    const sceneBoxes = ctx.scene?.bossBoxes ?? (ctx as unknown as { bossBoxes?: Map<string, { bossId: string; opened: boolean }> }).bossBoxes;
+    if (sceneBoxes) for (const b of sceneBoxes.values()) if (b.opened) opened.add(String(b.bossId));
+    const body = boxListBody(mapId, p.fubenBoxes ?? [], {
       playerId: String(p.id),
-      teamMode: 1,
+      // 727 是团本宝箱入口：非团本地图恒 teamMode=1；团本地图取房间实际值（缺省 1）
+      teamMode: fwIsTeamMap(mapId) ? Number(room?.teamMode ?? 1) : 1,
       allocationType: Number(room?.allocationType ?? 0) || 0,
       magnification: Number(room?.magnificationCount ?? 0) || 0,
+      deadBoss: dead,
+      openedBoss: opened,
     });
     ctx.send(727, body, 0, uuid);
-    ctx.log("COPY BOX 727 " + String(p.mapId ?? "") + " n=" + body.boxes.length);
+    ctx.log("COPY BOX 727 " + mapId + " n=" + body.boxes.length + " teamMode=" + body.teamMode);
   },
   // 347 回放 / 再来一次 → 打开准备房（StartGame{mapId,roomId} → Room，HOT-only）
   // 客户端只发 {roomId}（无 mapId、无回调）⇒ mapId 只能从房间 / 当前所在图兜底。
@@ -1556,7 +1592,7 @@ const handlers: Record<number, Handler> = {
         allocationType: 3,
         teamMode: ffMapVerNum(mapId) ? 1 : 0,
         join: 1,
-        pushId: roomPushId(),
+        pushId: roomPushId(mapId),
       });
       ctx.roomId = room.roomId;
       mpJoin(ctx);
@@ -1919,8 +1955,8 @@ const handlers: Record<number, Handler> = {
     ctx.send(1164, bfKillPayload(sc), 0, uuid);
     ctx.log('BFSCENE 1164 ' + p.name + ' actors=' + sc.actors.size);
   },
-  1623: (_d, ctx, uuid) => ctx.send(1623, partnersPayload(), 0, uuid),
-  1803: (_d, ctx, uuid) => ctx.send(1803, partnersPayload(), 0, uuid),
+  1623: (_d, ctx, uuid) => ctx.send(1623, partnersPayload(ctx.player), 0, uuid),
+  1803: (_d, ctx, uuid) => ctx.send(1803, partnersPayload(ctx.player), 0, uuid),
   // ==== 第 85 轮：活动中心（愚人节 901/903/905/907/1851/1856/1861、半周年 1311–1330/1883/1887、十一活动 1431–1450）====
   // 三套活动在客户端是换皮镜像（消息骨架一致，只有寻宝/探宝各一号专属），载荷与四条不变量
   // 见 server/src/activities.ts 顶部。全部只读：所有领取状态回「未领取/未购买」，不写玩家存档。
@@ -2296,7 +2332,7 @@ const handlers: Record<number, Handler> = {
     if (!hjMapName(r.mapId)) { ackCode(ctx, 2095, -1, uuid); ctx.log('HJZC 2095 unknown-map ' + r.mapId); return; }
     const room = getRoom(String(ctx.roomId ?? ''));
     if (room && hjValidMap(r.mapId)) {
-      if (!addRobotToRoom(room, r.partnerId)) {
+      if (!addRobotToRoom(room, r.partnerId, p)) {
         ackCode(ctx, 2095, -1, uuid);
         ctx.log('HJZC 2095 join miss ' + room.roomId + ' ' + r.partnerId);
         return;

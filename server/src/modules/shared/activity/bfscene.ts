@@ -125,8 +125,8 @@ function factionOf(id: string): number {
   return h % 2 === 1 ? 1 : 2;
 }
 
-function partnerView(idx: number): Record<string, unknown> {
-  const base = partnerPlayers();
+function partnerView(idx: number, owner?: PlayerRecord | null): Record<string, unknown> {
+  const base = partnerPlayers(owner ?? undefined);
   const src = (base[idx % base.length] ?? {}) as { playerMsg?: Record<string, unknown> };
   return { ...(src as Record<string, unknown>), playerMsg: { ...(src.playerMsg ?? {}) } };
 }
@@ -266,7 +266,7 @@ export function bfSceneTopKiller(sc: BfScene): BfActor | null {
 }
 
 function viewOf(actor: BfActor, p: PlayerRecord | null): Record<string, unknown> {
-  const base = p && p.id === actor.id ? viewPlayerOf(p) : partnerView(actor.bot ? 0 : 1);
+  const base = p && p.id === actor.id ? viewPlayerOf(p) : partnerView(actor.bot ? 0 : 1, p);
   const msg = { ...((base as { playerMsg?: Record<string, unknown> }).playerMsg ?? {}) };
   msg.id = actor.id;
   msg.name = actor.name;

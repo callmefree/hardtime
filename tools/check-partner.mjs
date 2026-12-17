@@ -24,6 +24,9 @@ if (UNIT) {
   const M = await import('../server/src/modules/skill_talent/partner.ts');
   const R = await import('../server/src/modules/shared/room/rooms.ts');
   const W = await import('../server/src/modules/shared/combat/worldboss.ts');
+  // batch62：伙伴池 = 同一账号其他真实角色（index.ts 注入世界态）；单测注入 3 个角色夹具。
+  const alt = (id, name) => ({ id, accountId: 'accA', name, lv: 80, vocation: 1, sex: 1, race: 1, items: [], skills: [] });
+  R.setPartnerPoolProvider(() => [alt('alt-1', '伙伴一'), alt('alt-2', '伙伴二'), alt('alt-3', '伙伴三')]);
   const ids = R.partnerCatalog().map((r) => r.gid);
 
   // 1) 常量与候选名单
@@ -187,9 +190,13 @@ await Promise.all([A.opened, B.opened, C.opened]);
 if (A.netError()) { console.log('FAIL partner (cannot connect ' + HOST + ':' + PORT + ')'); process.exit(1); }
 await login(A, 'test1', p1.id);
 await login(B, 'test2', p2.id);
-const CAT = ['rb-tf-1', 'rb-tf-2', 'rb-tf-3'];
+// batch62：伙伴池 = 同一账号内其他角色；test1 账号唯一其他角色是 hero（Lv1），
+// test2 账号没有其他角色。幻境图 fhjzc10001 checkPartnerLv=45 → 候选空态；
+// 世界 Boss 战灵无副本地图过滤 → test1 有 1 个候选。
+const MATE = worldFile.players.find((x) => x.accountId === 'test1' && x.id !== p1.id);
+const mateId = MATE ? String(MATE.id) : '';
 const wipe = async (c) => {
-  for (const id of CAT) { await c.send(947, { strValue: id, intValue: 1 }); await c.send(1841, { str: id }); }
+  if (mateId) { await c.send(947, { strValue: mateId, intValue: 1 }); await c.send(1841, { str: mateId }); }
 };
 await wipe(A);
 await wipe(B);
@@ -201,73 +208,52 @@ ck('未登录 945 code=-1', C.lastF(945)?.code === -1);
 await C.send(944, { it1: 1, it2: 1 });
 ck('未登录 944 code=-1', C.lastF(944)?.code === -1);
 
-// 2) 候选名单（945）：三人、同长同序、每项两套方案
+// 2) 候选名单（945）：fhjzc10001 checkPartnerLv=45，test1 唯一其他角色 hero Lv1 不达标 → 空态
 A.clear();
 await A.send(945, { str: 'fhjzc10001' });
 const roster = A.last(945);
 ck('945 code=0', A.lastF(945)?.code === 0);
-ck('945 三人', idsOf(roster).length === 3);
-ck('945 id 与佣兵表一致', idsOf(roster).join(',') === CAT.join(','));
-ck('945 skillPrograms 同长', (roster?.skillPrograms ?? []).length === 3);
-ck('945 每项两套方案', (roster?.skillPrograms ?? []).every((s) => (s.list ?? []).length === 2));
-ck('945 方案 1 基', Number((roster?.skillPrograms ?? [{}])[0]?.list?.[0]?.intValue ?? 0) === 1);
-ck('945 ViewPlayer 带职业', (roster?.players ?? []).every((v) => Number(v?.playerMsg?.vocation ?? 0) > 0));
+ck('945 候选空态（同账号其他角色未达幻境等级要求）', idsOf(roster).length === 0);
+ck('945 skillPrograms 同长', (roster?.skillPrograms ?? []).length === idsOf(roster).length);
 
 // 3) 944 初始空队
 A.clear();
 await A.send(944, { it1: 1, it2: 1 });
 ck('944 初始空队', idsOf(A.last(944)).length === 0);
 
-// 4) 946 入队两人，第三人超上限
+// 4) 946 入队：未达地图等级要求的角色被拒
 A.clear();
-await A.send(946, { strValue: CAT[0], intValue: 1, intValue2: 1, strValue2: 'fhjzc10001' });
-const j1 = A.last(946);
-ck('946 第一人 code=0', A.lastF(946)?.code === 0);
-ck('946 回队伍一人', idsOf(j1).join(',') === CAT[0]);
-ck('946 回包 skillPrograms 同长', (j1?.skillPrograms ?? []).length === 1);
-A.clear();
-await A.send(946, { strValue: CAT[1], intValue: 2, intValue2: 1, strValue2: 'fhjzc10001' });
-ck('946 第二人 code=0', A.lastF(946)?.code === 0);
-ck('946 回队伍两人', idsOf(A.last(946)).join(',') === CAT.slice(0, 2).join(','));
-A.clear();
-await A.send(946, { strValue: CAT[2], intValue: 1, intValue2: 1, strValue2: 'fhjzc10001' });
-ck('946 第三人超上限 code=-1', A.lastF(946)?.code === -1);
-ck('946 超上限后队伍仍是两人', idsOf(A.last(946)).length === 2);
+await A.send(946, { strValue: mateId, intValue: 1, intValue2: 1, strValue2: 'fhjzc10001' });
+ck('946 不达标伙伴 code=-1', A.lastF(946)?.code === -1);
 A.clear();
 await A.send(946, { strValue: 'rb-nope', intValue: 1, intValue2: 1, strValue2: 'fhjzc10001' });
 ck('946 非法伙伴 code=-1', A.lastF(946)?.code === -1);
 
-// 5) 944 读回队伍；按类型分键（type=2 仍是空队）
+// 5) 944 读回空队；按类型分键（type=2 仍是空队）
 A.clear();
 await A.send(944, { it1: 1, it2: 2 });
-ck('944 读回两人', idsOf(A.last(944)).join(',') === CAT.slice(0, 2).join(','));
+ck('944 空队读回 code=-1（无 0 字节空体）', A.lastF(944)?.code === -1);
 A.clear();
 await A.send(944, { it1: 2, it2: 1 });
-ck('944 类型 2 独立空队', idsOf(A.last(944)).length === 0);
+ck('944 类型 2 独立空队', A.lastF(944)?.code === -1);
 
-// 6) 947 移出
+// 6) 947 移出不存在的伙伴
 A.clear();
-await A.send(947, { strValue: CAT[1], intValue: 1 });
-ck('947 移出 code=0', A.lastF(947)?.code === 0);
-ck('947 移出后剩一人', idsOf(A.last(947)).join(',') === CAT[0]);
-A.clear();
-await A.send(947, { strValue: CAT[1], intValue: 1 });
-ck('947 重复移出 code=-1', A.lastF(947)?.code === -1);
+await A.send(947, { strValue: mateId, intValue: 1 });
+ck('947 移出不在队伙伴 code=-1', A.lastF(947)?.code === -1);
 
-// 7) 948 方案：成功推 199（幻境场景 3），越界 -1
+// 7) 948 方案：同账号其他角色存在（不按地图过滤）→ 成功推 199（幻境场景 3），越界 -1
 B.clear();
 A.clear();
-await A.send(948, { strValue: CAT[0], intValue2: 2, intValue: 1 });
-// 948 的 code=0 是空载荷 ack 帧（ctx.ack 不写 traffic log），登录后的推送积压会让它晚于
-// send() 里那个固定 320ms 才到——必须用有界轮询，不能用固定 sleep（第 225 轮实测）。
+await A.send(948, { strValue: mateId, intValue2: 2, intValue: 1 });
 ck('948 code=0', (await waitF(A, 948))?.code === 0);
 const p199 = await waitP(A, 199, 1800);
 ck('948 后推 199', !!p199);
 ck('199 方案序号 = 2', Number(p199?.intValue ?? 0) === 2);
 ck('199 场景号 = 3（幻境）', Number(p199?.intValue2 ?? 0) === 3);
-ck('199 伙伴 id = rb-tf-1', String(p199?.strValue ?? '') === CAT[0]);
+ck('199 伙伴 id = 同账号其他角色', String(p199?.strValue ?? '') === mateId);
 A.clear();
-await A.send(948, { strValue: CAT[0], intValue2: 0, intValue: 1 });
+await A.send(948, { strValue: mateId, intValue2: 0, intValue: 1 });
 ck('948 方案 0 越界 code=-1', (await waitF(A, 948))?.code === -1);
 ck('B 不收到 A 的 199 推送', B.pushes(199).length === 0);
 
@@ -276,58 +262,57 @@ A.clear();
 await A.send(1838, null);
 const wbRoster = A.last(1838);
 ck('1838 code=0', A.lastF(1838)?.code === 0);
-ck('1838 候选 = 自己 + 三人', idsOf(wbRoster).length === 4);
-ck('1838 候选含三名佣兵', CAT.every((id) => idsOf(wbRoster).includes(id)));
+ck('1838 候选 = 自己 + 1 个同账号角色', idsOf(wbRoster).length === 2);
+ck('1838 候选含同账号其他角色', idsOf(wbRoster).includes(mateId));
 ck('1838 skillPrograms 同长', (wbRoster?.skillPrograms ?? []).length === idsOf(wbRoster).length);
 A.clear();
-await A.send(1840, { strValue: CAT[2], intValue: 1 });
+await A.send(1840, { strValue: mateId, intValue: 1 });
 ck('1840 入队 code=0', A.lastF(1840)?.code === 0);
 A.clear();
 await A.send(1837, { str: '' });
 const t37 = A.last(1837);
 ck('1837 code=0', A.lastF(1837)?.code === 0);
 ck('1837 队伍 = 自己 + 战灵', idsOf(t37).length === 2);
-ck('1837 第二位是刚入队的战灵', idsOf(t37)[1] === CAT[2]);
+ck('1837 第二位是刚入队的战灵', idsOf(t37)[1] === mateId);
 ck('1837 skillPrograms 同长', (t37?.skillPrograms ?? []).length === idsOf(t37).length);
 A.clear();
-await A.send(1840, { strValue: CAT[0], intValue: 1 });
-ck('1840 第二人 code=0', A.lastF(1840)?.code === 0);
+await A.send(1840, { strValue: 'rb-nope', intValue: 1 });
+ck('1840 非法伙伴 code=-1', A.lastF(1840)?.code === -1);
 A.clear();
-await A.send(1840, { strValue: CAT[1], intValue: 1 });
-ck('1840 第三人超上限 code=-1', A.lastF(1840)?.code === -1);
-A.clear();
-await A.send(1841, { str: CAT[2] });
+await A.send(1841, { str: mateId });
 ck('1841 移出 code=0', A.lastF(1841)?.code === 0);
 A.clear();
 await A.send(1837, { str: '' });
-ck('1837 移出后只剩一个战灵', idsOf(A.last(1837)).length === 2 && idsOf(A.last(1837))[1] === CAT[0]);
+ck('1837 移出后只剩自己', idsOf(A.last(1837)).length === 1 && idsOf(A.last(1837))[0] === p1.id);
 B.clear();
 A.clear();
-await A.send(1839, { strValue: CAT[0], intValue: 2 });
+await A.send(1839, { strValue: mateId, intValue: 2 });
 ck('1839 code=0', A.lastF(1839)?.code === 0);
 const p199b = await waitP(A, 199, 1800);
 ck('1839 后推 199 场景号 = 4（试炼）', Number(p199b?.intValue2 ?? 0) === 4);
 ck('1839 后推 199 方案序号 = 2', Number(p199b?.intValue ?? 0) === 2);
 A.clear();
-await A.send(1839, { strValue: CAT[0], intValue: -1 });
+await A.send(1839, { strValue: mateId, intValue: -1 });
 ck('1839 方案 -1 越界 code=-1', A.lastF(1839)?.code === -1);
 
-// 9) 跨连接隔离：B 的幻境队伍与 A 互不影响
+// 9) 跨连接隔离：B（test2 无其他角色）候选为空，与 A 互不影响
 B.clear();
 await B.send(944, { it1: 1, it2: 1 });
-ck('B 幻境队伍独立为空', idsOf(B.last(944)).length === 0);
-await B.send(946, { strValue: CAT[2], intValue: 1, intValue2: 1, strValue2: 'fhjzc10001' });
-ck('B 入队 code=0', B.lastF(946)?.code === 0);
+ck('B 幻境队伍独立为空', B.lastF(944)?.code === -1);
+await B.send(945, { str: 'fhjzc10001' });
+ck('B 945 候选空态', idsOf(B.last(945)).length === 0);
+await B.send(946, { strValue: mateId, intValue: 1, intValue2: 1, strValue2: 'fhjzc10001' });
+ck('B 入队 code=-1（无可用伙伴）', B.lastF(946)?.code === -1);
 A.clear();
 await A.send(944, { it1: 1, it2: 1 });
-ck('A 队伍不受 B 影响', idsOf(A.last(944)).join(',') === CAT[0]);
+ck('A 队伍不受 B 影响（仍空）', A.lastF(944)?.code === -1);
 
 // 10) 收尾：清空两人队伍，保证幂等
 await wipe(A);
 await wipe(B);
 A.clear();
 await A.send(944, { it1: 1, it2: 1 });
-ck('收尾 A 幻境清空', idsOf(A.last(944)).length === 0);
+ck('收尾 A 幻境清空', A.lastF(944)?.code === -1);
 
 for (const c of [A, B, C]) c.ws.close();
 const bad = checks.filter(([, ok]) => !ok);

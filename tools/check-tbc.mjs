@@ -219,6 +219,9 @@ const msgmap = JSON.parse(readFileSync(DIR + 'msgmap.json', 'utf8'));
 const world = JSON.parse(readFileSync(WORLD, 'utf8'));
 const p1 = world.players.find((x) => x.accountId === 'test1');
 const p2 = world.players.find((x) => x.accountId === 'test2');
+// batch62：伙伴池 = 同一账号其他角色（test1 账号下除自己外的真实角色）
+const MATE = world.players.find((x) => x.accountId === 'test1' && x.id !== p1.id);
+const mateId = MATE ? String(MATE.id) : '';
 if (!p1 || !p2) { console.log('FAIL tbc (missing test1/test2 in ' + WORLD + ')'); process.exit(1); }
 
 const frame = (id, uuid, body) => {
@@ -513,12 +516,12 @@ ck('A 1497 leaderId = 自己', a1497 && a1497.d && String(a1497.d.leaderId) === 
 ck('A 1497 time 是字符串', a1497 && a1497.d && typeof a1497.d.time === 'string');
 const before1498 = a1497 && a1497.d ? (a1497.d.playerInfo ?? []).length : 1;
 A.clear();
-await A.send(1498, { strValue: 'rb-tf-1', intValue: 3, intValue2: 1 });
+await A.send(1498, { strValue: mateId, intValue: 3, intValue2: 1 });
 const a1498 = last(A, 1498);
 ck('A 1498 code=0（伙伴 in 目录）', a1498 !== null && a1498.code === 0);
 ck('A 1498 playerInfo 多一个伙伴', a1498 && a1498.d && (a1498.d.playerInfo ?? []).length === before1498 + 1);
 A.clear();
-await A.send(1499, { intValue: 3, strValue: 'rb-tf-1' });
+await A.send(1499, { intValue: 3, strValue: mateId });
 const a1499 = last(A, 1499);
 ck('A 1499 code=0', a1499 !== null && a1499.code === 0);
 ck('A 1499 playerInfo 回到原数量', a1499 && a1499.d && (a1499.d.playerInfo ?? []).length === before1498);

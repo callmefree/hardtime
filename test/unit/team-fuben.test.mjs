@@ -6,6 +6,9 @@ const checks = [];
 const ck = (n, c) => checks.push([n, !!c]);
 const leader = { id: 'p1', name: '队长', lv: 10, vocation: 1, sex: 1 };
 const app = { id: 'p2', name: '队员', lv: 9, vocation: 2, sex: 1 };
+// batch62：伙伴池 = 同一账号其他真实角色（由 index.ts 注入世界态）；单测注入固定角色夹具。
+const alt = (id, name) => ({ id, accountId: 'accA', name, lv: 30, vocation: 1, sex: 1, race: 1, items: [], skills: [] });
+R.setPartnerPoolProvider(() => [alt('alt-1', '伙伴一'), alt('alt-2', '伙伴二'), alt('alt-3', '伙伴三')]);
 
 const room = R.createRoom('tf1001', R.memberOf(leader), { pwd: '8888', join: 1, teamMode: 1, magnificationCount: 2 });
 ck('createRoom 队长入队', room.members.length === 1 && room.leaderId === 'p1');
@@ -48,20 +51,20 @@ ck('开始后 canReady=0', R.roomPayload(room, 'p1').canReady === 0);
 room.startedAt = 0;
 
 // 1012 佣兵
-ck('partnerCatalog 3 个佣兵', R.partnerCatalog().length === 3);
-ck('partnerPlayers 是 ViewPlayer[]', R.partnerPlayers().length === 3 && R.partnerPlayers()[0].playerMsg.id === 'rb-tf-1');
+ck('partnerCatalog 3 个伙伴', R.partnerCatalog().length === 3);
+ck('partnerPlayers 是 ViewPlayer[]', R.partnerPlayers().length === 3 && R.partnerPlayers()[0].playerMsg.id === 'alt-1');
 ck('addRobotToRoom 未知 gid 失败', R.addRobotToRoom(room, 'nope') === false);
-ck('addRobotToRoom rb-tf-1 成功', R.addRobotToRoom(room, 'rb-tf-1') === true);
+ck('addRobotToRoom alt-1 成功', R.addRobotToRoom(room, 'alt-1') === true);
 const withRobot = R.roomPayload(room, 'p1');
-ck('佣兵进 ginfoList 且 isrobot=1', withRobot.ginfoList.length === 3 && withRobot.ginfoList.some((g) => g.gid === 'rb-tf-1' && g.isrobot === 1));
+ck('佣兵进 ginfoList 且 isrobot=1', withRobot.ginfoList.length === 3 && withRobot.ginfoList.some((g) => g.gid === 'alt-1' && g.isrobot === 1));
 ck('佣兵进 playerInfo', withRobot.playerInfo.length === 3);
-ck('setFollow 改 followGid', R.setFollow(room, 'rb-tf-1', 'p2') === true && R.roomPayload(room, 'p1').ginfoList.find((g) => g.gid === 'rb-tf-1').followGid === 'p2');
+ck('setFollow 改 followGid', R.setFollow(room, 'alt-1', 'p2') === true && R.roomPayload(room, 'p1').ginfoList.find((g) => g.gid === 'alt-1').followGid === 'p2');
 ck('setFollow 未知 gid 失败', R.setFollow(room, 'nope', 'p1') === false);
-ck('groupPlayers 佣兵组只回自己', R.groupPlayers(room, 'rb-tf-1').length === 1);
-ck('removeRobotFromRoom 成功', R.removeRobotFromRoom(room, 'rb-tf-1') === true && R.roomPayload(room, 'p1').ginfoList.length === 2);
+ck('groupPlayers 佣兵组只回自己', R.groupPlayers(room, 'alt-1').length === 1);
+ck('removeRobotFromRoom 成功', R.removeRobotFromRoom(room, 'alt-1') === true && R.roomPayload(room, 'p1').ginfoList.length === 2);
 
 // 人数上限（佣兵也占位）
-for (const g of ['rb-tf-1', 'rb-tf-2', 'rb-tf-3']) R.addRobotToRoom(room, g);
+for (const g of ['alt-1', 'alt-2', 'alt-3']) R.addRobotToRoom(room, g);
 ck('2 人 + 3 佣兵 = 满 5', R.isFull(room) === true);
 // 注意校验顺序：密码先于人数（错密码就回 bad-pwd），所以这里要带对密码才测到 full
 ck('满员后 apply -> code -1(full)', R.applyToRoom(room, { id: 'p9', name: 'y', lv: 1, vocation: 1, sex: 1 }, { pwd: '8888' }).reason === 'full');

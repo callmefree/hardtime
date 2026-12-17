@@ -3,7 +3,8 @@
 //   node tools/check-room-sync.mjs --unit                纯逻辑单测 roomPeers（无需服务）
 //   TABLE=old PORT=19100 node tools/check-room-sync.mjs
 //   TABLE=hot PORT=9100 node tools/check-room-sync.mjs
-// 房间全量推送号按表选：HOT → S2C_703（TeamFubenManager）/ OLD → S2C_303（FubenRoomDlg）。
+// batch62：302 建的英雄/普通副本房（f1001）客户端 FubenRoomDlg/FubenManager 只监听 S2C_303，
+// 所以房间推送号按房间类型下发：英雄/普通房 303，团本房（T_f*）703。
 // 客户端消费者：client-hot/FubenRoomDlg.ts / FubenManager.ts / FubenEnterDlg.ts 监听 S2C_303 刷新房间。
 // GAP：旧实现 304/305/309/kickRoom 状态变更后只把 303 推给触发动作的单连接，同房间其他成员收不到。
 import WebSocket from 'ws';
@@ -87,8 +88,8 @@ await sleep(700);
 
 const checks = []; const ck = (n, c) => checks.push([n, !!c]);
 const clearAll = () => { A.clear(); B.clear(); C.clear(); };
-// 房间全量推送号按表选：HOT 表 = 703（TeamFubenManager 只认 703）/ OLD 表 = 303（FubenRoomDlg 认 303）
-const PUSH = TABLE === 'hot' ? 703 : 303;
+// batch62：本探针建的是 302 英雄/普通副本房（f1001），推送号恒为 S2C_303（客户端 FubenRoomDlg/FubenManager 监听）
+const PUSH = 303;
 const roomHits = (c) => c.hits(PUSH);
 let allPush = [];
 const collect = () => { allPush = allPush.concat(A.hits(PUSH), B.hits(PUSH), C.hits(PUSH)); };

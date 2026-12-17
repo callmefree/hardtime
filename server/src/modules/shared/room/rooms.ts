@@ -37,6 +37,9 @@
  *   · Room.myApplyStatus：0 = 未申请（显示 申请/加入 按钮），非 0 = 已申请（显示 取消申请）。
  *   · Room.join：0 = 自由加入（显示 加入 按钮），1 = 申请加入（显示 申请 按钮）。
  */
+import { zhanliOf, equipLvOf, viewPlayerOf as coreViewPlayerOf } from '../../../core/playerview.ts';
+import { partnerLevelRequirementOf } from '../../../core/maps.ts';
+import type { PlayerRecord } from '../../../core/store.ts';
 
 export interface RoomMember {
   id: string;
@@ -48,6 +51,8 @@ export interface RoomMember {
   serverId: string;
   /** 1 = 助战（704 iszhuzhan）；助战也进 zzIds，客户端据此把房间认成「我的房间」 */
   isZhuzhan?: number;
+  /** 真实装等（已穿装备 itemLv 均值，与面板 3016/3017 同源） */
+  equipLv?: number;
 }
 
 /** 佣兵/伙伴分组（isrobot=1）：没有连接，只能由房主用 1012 拉进/移出 */
@@ -58,6 +63,12 @@ export interface RoomRobot {
   vocation: number;
   zhanli: number;
   followGid: string;
+  /** 真实装等（与 playerMsg.equiplv 同源） */
+  equipLv?: number;
+  /** 真实角色记录（同账号其他角色；不再写死 Lv8 假佣兵） */
+  record?: PlayerRecord;
+  /** 伙伴所属玩家名（客户端「XXX 的伙伴」） */
+  masterName?: string;
 }
 
 export interface RoomState {
@@ -165,22 +176,66 @@ export function removeRoom(id: string): void {
   rooms.delete(String(id ?? '').trim());
 }
 
-export function memberOf(p: { id: string; name: string; lv: number; vocation: number; sex: number }): RoomMember {
-  return { id: p.id, name: p.name, lv: p.lv, vocation: p.vocation, sex: p.sex, zhanli: 1000 + p.lv * 20, serverId: '1' };
+export function memberOf(p: { id: string; name: string; lv: number; vocation: number; sex: number; items?: unknown[]; equipUse?: number }): RoomMember {
+  const rec = p as unknown as PlayerRecord;
+  const zl = Array.isArray(p.items) ? zhanliOf(rec) : 1000 + Number(p.lv ?? 0) * 20;
+  return { id: p.id, name: p.name, lv: p.lv, vocation: p.vocation, sex: p.sex, zhanli: zl, serverId: '1', equipLv: Array.isArray(p.items) ? equipLvOf(rec) : 0 };
 }
 
-/** 当前可入队的佣兵/伙伴（717 Partners 的数据源；1012 按 gid 入队/离队） */
-export function partnerCatalog(): RoomRobot[] {
-  return [
-    { gid: 'rb-tf-1', name: '佣兵·铁卫', lv: 8, vocation: 1, zhanli: 300, followGid: '' },
-    { gid: 'rb-tf-2', name: '佣兵·游侠', lv: 8, vocation: 2, zhanli: 280, followGid: '' },
-    { gid: 'rb-tf-3', name: '佣兵·术士', lv: 8, vocation: 3, zhanli: 260, followGid: '' },
-  ];
+/** 伙伴池数据源（由 index.ts 注入世界态；无世界态时为空，不再回退 Lv8 假佣兵）。 */
+export interface PartnerPoolOpts {
+  /** 副本 id：按 MapConfig.partnerLvRequest 过滤（0/缺省 = 不按副本地图过滤） */
+  mapId?: string;
+  /** 显式等级/装等/战力门槛（佣兵 1006/1010 用 GuyongbingData 行） */
+  minLv?: number;
+  minEquipLv?: number;
+  minZhanli?: number;
+}
+type PartnerPoolProvider = (ownerId: string | undefined, opts: PartnerPoolOpts) => PlayerRecord[];
+let partnerPoolProvider: PartnerPoolProvider | null = null;
+
+/** 启动时注入：返回「同一账号内其他角色」的真实存档记录；ownerId 为空时返回全部真实角色。 */
+export function setPartnerPoolProvider(fn: PartnerPoolProvider | null): void {
+  partnerPoolProvider = fn;
 }
 
-/** 717 Partners.players：可入队的佣兵/伙伴（ViewPlayer 结构，FubenHuobanView 直接用 $players） */
-export function partnerPlayers() {
-  return partnerCatalog().map((r) => viewPlayerOf(r, true));
+/** 伙伴池：同一账号下除自己外的真实角色（真实等级/装等/战力/装备），按副本等级要求筛选。 */
+export function partnerRecords(owner?: PlayerRecord | string, opts: PartnerPoolOpts = {}): PlayerRecord[] {
+  if (!partnerPoolProvider) return [];
+  const ownerId = owner && typeof owner === 'object' ? String((owner as PlayerRecord).id ?? '') : (owner ? String(owner) : undefined);
+  let rows = partnerPoolProvider(ownerId, opts) ?? [];
+  const lvReq = opts.minLv !== undefined && Number.isFinite(Number(opts.minLv)) && Number(opts.minLv) > 0
+    ? Number(opts.minLv)
+    : (opts.mapId ? partnerLevelRequirementOf(opts.mapId) : 0);
+  if (lvReq > 0) rows = rows.filter((p) => Number(p.lv ?? 0) >= lvReq);
+  const eqReq = Number(opts.minEquipLv ?? 0);
+  if (eqReq > 0) rows = rows.filter((p) => equipLvOf(p) >= eqReq);
+  const zlReq = Number(opts.minZhanli ?? 0);
+  if (zlReq > 0) rows = rows.filter((p) => zhanliOf(p) >= zlReq);
+  return rows;
+}
+
+/** 当前可入队的角色伙伴（717/327/1072 Partners 的数据源；1012/328 按 gid 入队/离队）。 */
+export function partnerCatalog(owner?: PlayerRecord | string, opts: PartnerPoolOpts = {}): RoomRobot[] {
+  return partnerRecords(owner, opts).map((p) => ({
+    gid: String(p.id),
+    name: String(p.name ?? ''),
+    lv: Number(p.lv ?? 1),
+    vocation: Number(p.vocation ?? 1),
+    zhanli: zhanliOf(p),
+    followGid: '',
+    equipLv: equipLvOf(p),
+    record: p,
+  }));
+}
+
+/** 717 Partners.players：可入队的角色伙伴（完整 ViewPlayer，真实装备/装等/战力）。 */
+export function partnerPlayers(owner?: PlayerRecord | string, opts: PartnerPoolOpts = {}) {
+  const ownerName = owner && typeof owner === 'object' ? String((owner as PlayerRecord).name ?? '') : '';
+  return partnerRecords(owner, opts).map((p) => {
+    const v = coreViewPlayerOf(p) as unknown as Record<string, unknown>;
+    return { ...v, masterName: ownerName, iszhuzhan: 0 };
+  });
 }
 
 export function isMember(room: RoomState, playerId: string): boolean {
@@ -210,15 +265,45 @@ export type RoomPlayerDetail = {
   cpEquipList?: unknown[];
   skillList?: unknown[];
   currEquipUse?: number;
+  /** 完整 ViewPlayer 快照（playerview.viewPlayerOf 同源：真实 playerMsg/装备槽/属性/技能） */
+  view?: Record<string, unknown>;
 };
 
 /** ViewPlayer：客户端 playerInfo / AroundPlayer / ApplyRoom 都吃这个结构 */
 function viewPlayerOf(
-  who: { id?: string; gid?: string; name: string; lv: number; vocation: number; sex?: number; zhanli: number; serverId?: string },
+  who: { id?: string; gid?: string; name: string; lv: number; vocation: number; sex?: number; zhanli: number; serverId?: string; record?: PlayerRecord; masterName?: string },
   isRobot = false,
   isZhuzhan = 0,
   detail?: RoomPlayerDetail | null,
+  masterNameOverride?: string,
 ) {
+  const full = (detail?.view ?? (who.record ? (coreViewPlayerOf(who.record) as unknown as Record<string, unknown>) : null)) as Record<string, unknown> | null;
+  if (full) {
+    const baseMsg = (full.playerMsg ?? {}) as Record<string, unknown>;
+    const playerMsg = {
+      ...baseMsg,
+      lv: who.lv,
+      race: baseMsg.race ?? 1,
+      vocation: who.vocation,
+      sex: who.sex ?? baseMsg.sex ?? 1,
+      id: who.id ?? who.gid ?? '',
+      name: who.name,
+      zhanli: who.zhanli,
+      serverId: who.serverId ?? baseMsg.serverId ?? '1',
+      group: baseMsg.group ?? '',
+    };
+    return {
+      ...full,
+      playerMsg,
+      attrs: detail?.attrs ?? full.attrs ?? [],
+      equipList: detail?.equipList ?? full.equipList ?? [],
+      skillList: detail?.skillList ?? full.skillList ?? [],
+      cpEquipList: detail?.cpEquipList ?? full.cpEquipList ?? [],
+      currEquipUse: detail?.currEquipUse ?? full.currEquipUse ?? 0,
+      masterName: isRobot ? (masterNameOverride ?? who.masterName ?? '') : '',
+      iszhuzhan: isZhuzhan,
+    };
+  }
   return {
     playerMsg: {
       lv: who.lv, race: 1, vocation: who.vocation, sex: who.sex ?? 1,
@@ -230,7 +315,7 @@ function viewPlayerOf(
     skillList: detail?.skillList ?? [],
     cpEquipList: detail?.cpEquipList ?? [],
     currEquipUse: detail?.currEquipUse ?? 0,
-    masterName: isRobot ? '佣兵' : '',
+    masterName: isRobot ? (masterNameOverride ?? who.masterName ?? '') : '',
     iszhuzhan: isZhuzhan,
   };
 }
@@ -249,7 +334,7 @@ export function groupInfoOf(m: RoomMember): Record<string, unknown> {
     daoshiZhanliMax: 0,
     daoshiLv: 0,
     addZhanli: 0,
-    equipLv: 0,
+    equipLv: Number(m.equipLv ?? 0),
   };
 }
 
@@ -266,7 +351,7 @@ export function robotGroupOf(r: RoomRobot): Record<string, unknown> {
     daoshiZhanliMax: 0,
     daoshiLv: 0,
     addZhanli: 0,
-    equipLv: 0,
+    equipLv: Number(r.equipLv ?? 0),
   };
 }
 
@@ -291,9 +376,10 @@ export function roomPayload(room: RoomState, viewerId?: string) {
     ...room.members.map(groupInfoOf),
     ...room.robots.map(robotGroupOf),
   ];
+  const leaderName = String(room.members.find((m) => m.id === room.leaderId)?.name ?? room.members[0]?.name ?? '');
   const playerInfo = [
     ...room.members.map((m) => viewPlayerOf(m, false, Number(m.isZhuzhan ?? 0), roomDetailResolver ? roomDetailResolver(String(m.id ?? '')) : null)),
-    ...room.robots.map((r) => viewPlayerOf(r, true)),
+    ...room.robots.map((r) => viewPlayerOf(r, true, 0, roomDetailResolver ? roomDetailResolver(String(r.gid ?? '')) : null, r.masterName ?? leaderName)),
   ];
   const me = String(viewerId ?? '');
   return {
@@ -487,11 +573,13 @@ export function kickFromRoom(room: RoomState, playerId: string): boolean {
   return room.members.length + room.applies.size < before;
 }
 
-export function addRobotToRoom(room: RoomState, gid: string): boolean {
+export function addRobotToRoom(room: RoomState, gid: string, owner?: PlayerRecord | string): boolean {
   if (room.robots.some((r) => r.gid === gid)) return false;
-  const cat = partnerCatalog().find((r) => r.gid === gid);
+  const ownerRef = owner ?? room.leaderId;
+  const cat = partnerCatalog(ownerRef, { mapId: room.mapId }).find((r) => r.gid === gid);
   if (!cat || isFull(room)) return false;
-  room.robots.push({ ...cat });
+  const ownerName = owner && typeof owner === 'object' ? String((owner as PlayerRecord).name ?? '') : String(room.members.find((m) => m.id === room.leaderId)?.name ?? '');
+  room.robots.push({ ...cat, masterName: ownerName });
   return true;
 }
 
@@ -511,8 +599,8 @@ export function setFollow(room: RoomState, gid: string, followGid: string): bool
 /** 720：某个组的成员（佣兵组只回佣兵自己） */
 export function groupPlayers(room: RoomState, gid: string) {
   const m = room.members.find((x) => x.id === gid);
-  if (m) return [viewPlayerOf(m, false, Number(m.isZhuzhan ?? 0))];
+  if (m) return [viewPlayerOf(m, false, Number(m.isZhuzhan ?? 0), roomDetailResolver ? roomDetailResolver(String(m.id ?? '')) : null)];
   const r = room.robots.find((x) => x.gid === gid);
-  if (r) return [viewPlayerOf(r, true)];
+  if (r) return [viewPlayerOf(r, true, 0, roomDetailResolver ? roomDetailResolver(String(r.gid ?? '')) : null, r.masterName)];
   return [];
 }

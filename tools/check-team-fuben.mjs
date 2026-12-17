@@ -61,20 +61,22 @@ if (UNIT) {
   room.startedAt = 0;
 
   // 1012 佣兵
-  ck('partnerCatalog 3 个佣兵', R.partnerCatalog().length === 3);
-  ck('partnerPlayers 是 ViewPlayer[]', R.partnerPlayers().length === 3 && R.partnerPlayers()[0].playerMsg.id === 'rb-tf-1');
+  const alt = (id, name) => ({ id, accountId: 'accA', name, lv: 30, vocation: 1, sex: 1, race: 1, items: [], skills: [] });
+  R.setPartnerPoolProvider(() => [alt('alt-1', '伙伴一'), alt('alt-2', '伙伴二'), alt('alt-3', '伙伴三')]);
+  ck('partnerCatalog 3 个伙伴', R.partnerCatalog().length === 3);
+  ck('partnerPlayers 是 ViewPlayer[]', R.partnerPlayers().length === 3 && R.partnerPlayers()[0].playerMsg.id === 'alt-1');
   ck('addRobotToRoom 未知 gid 失败', R.addRobotToRoom(room, 'nope') === false);
-  ck('addRobotToRoom rb-tf-1 成功', R.addRobotToRoom(room, 'rb-tf-1') === true);
+  ck('addRobotToRoom alt-1 成功', R.addRobotToRoom(room, 'alt-1') === true);
   const withRobot = R.roomPayload(room, 'p1');
-  ck('佣兵进 ginfoList 且 isrobot=1', withRobot.ginfoList.length === 3 && withRobot.ginfoList.some((g) => g.gid === 'rb-tf-1' && g.isrobot === 1));
+  ck('佣兵进 ginfoList 且 isrobot=1', withRobot.ginfoList.length === 3 && withRobot.ginfoList.some((g) => g.gid === 'alt-1' && g.isrobot === 1));
   ck('佣兵进 playerInfo', withRobot.playerInfo.length === 3);
-  ck('setFollow 改 followGid', R.setFollow(room, 'rb-tf-1', 'p2') === true && R.roomPayload(room, 'p1').ginfoList.find((g) => g.gid === 'rb-tf-1').followGid === 'p2');
+  ck('setFollow 改 followGid', R.setFollow(room, 'alt-1', 'p2') === true && R.roomPayload(room, 'p1').ginfoList.find((g) => g.gid === 'alt-1').followGid === 'p2');
   ck('setFollow 未知 gid 失败', R.setFollow(room, 'nope', 'p1') === false);
-  ck('groupPlayers 佣兵组只回自己', R.groupPlayers(room, 'rb-tf-1').length === 1);
-  ck('removeRobotFromRoom 成功', R.removeRobotFromRoom(room, 'rb-tf-1') === true && R.roomPayload(room, 'p1').ginfoList.length === 2);
+  ck('groupPlayers 佣兵组只回自己', R.groupPlayers(room, 'alt-1').length === 1);
+  ck('removeRobotFromRoom 成功', R.removeRobotFromRoom(room, 'alt-1') === true && R.roomPayload(room, 'p1').ginfoList.length === 2);
 
   // 人数上限（佣兵也占位）
-  for (const g of ['rb-tf-1', 'rb-tf-2', 'rb-tf-3']) R.addRobotToRoom(room, g);
+  for (const g of ['alt-1', 'alt-2', 'alt-3']) R.addRobotToRoom(room, g);
   ck('2 人 + 3 佣兵 = 满 5', R.isFull(room) === true);
   // 注意校验顺序：密码先于人数（错密码就回 bad-pwd），所以这里要带对密码才测到 full
   ck('满员后 apply -> code -1(full)', R.applyToRoom(room, { id: 'p9', name: 'y', lv: 1, vocation: 1, sex: 1 }, { pwd: '8888' }).reason === 'full');
@@ -223,12 +225,13 @@ clearAll();
 await B.send(705, { mapId: 'tf1001', roomId, type: 1 });
 ck('705 取消准备(type=1) A 侧 ready 清空', (last(A, 703)?.d?.ready ?? []).length === 0);
 
-// 7) 717 伙伴/佣兵列表
+// 7) 717 伙伴/佣兵列表（batch62：同一账号内其他角色；test1 只有 hero 一个其他角色）
 clearAll();
 await A.send(717, null);
 const partners = last(A, 717);
-ck('717 code=0 且 3 个佣兵', Number(partners?.code ?? -1) === 0 && (partners?.d?.players ?? []).length === 3);
-ck('717 players 带 playerMsg.id', String(partners?.d?.players?.[0]?.playerMsg?.id ?? '') === 'rb-tf-1');
+const mateId = String(partners?.d?.players?.[0]?.playerMsg?.id ?? '');
+ck('717 code=0 且 1 个角色伙伴', Number(partners?.code ?? -1) === 0 && (partners?.d?.players ?? []).length === 1);
+ck('717 players 带 playerMsg.id', mateId.length > 0 && mateId !== p1.id);
 
 // 8) 720 组内玩家
 clearAll();
@@ -239,22 +242,22 @@ ck('720 返回的就是 gid 那位', String(grp?.d?.players?.[0]?.playerMsg?.id 
 
 // 9) 1012 佣兵入队 -> ginfoList 3 组（含 isrobot=1）
 clearAll();
-await A.send(1012, { strValue: 'rb-tf-1', intValue: 0 });
-ck('1012 入队 code=0 且回 gid', Number(last(A, 1012)?.code ?? -1) === 0 && String(last(A, 1012)?.d?.str ?? '') === 'rb-tf-1');
+await A.send(1012, { strValue: mateId, intValue: 0 });
+ck('1012 入队 code=0 且回 gid', Number(last(A, 1012)?.code ?? -1) === 0 && String(last(A, 1012)?.d?.str ?? '') === mateId);
 const a703r = last(A, 703);
 ck('1012 入队后 ginfoList=3', (a703r?.d?.ginfoList ?? []).length === 3);
-ck('1012 入队后存在 isrobot=1 组', (a703r?.d?.ginfoList ?? []).some((g) => String(g.gid) === 'rb-tf-1' && Number(g.isrobot) === 1));
+ck('1012 入队后存在 isrobot=1 组', (a703r?.d?.ginfoList ?? []).some((g) => String(g.gid) === mateId && Number(g.isrobot) === 1));
 ck('1012 入队后 playerInfo=3', (a703r?.d?.playerInfo ?? []).length === 3);
 
 // 10) 1013 设置跟随
 clearAll();
-await A.send(1013, { strValue: 'rb-tf-1', strValue2: p2.id });
+await A.send(1013, { strValue: mateId, strValue2: p2.id });
 ck('1013 设置跟随 code=0', Number(last(A, 1013)?.code ?? -1) === 0);
-ck('1013 后佣兵组 followGid=B', (last(A, 703)?.d?.ginfoList ?? []).some((g) => String(g.gid) === 'rb-tf-1' && String(g.followGid) === p2.id));
+ck('1013 后佣兵组 followGid=B', (last(A, 703)?.d?.ginfoList ?? []).some((g) => String(g.gid) === mateId && String(g.followGid) === p2.id));
 
 // 11) 1012 佣兵离队
 clearAll();
-await A.send(1012, { strValue: 'rb-tf-1', intValue: 1 });
+await A.send(1012, { strValue: mateId, intValue: 1 });
 ck('1012 离队 code=0 且 ginfoList 回到 2', Number(last(A, 1012)?.code ?? -1) === 0 && (last(A, 703)?.d?.ginfoList ?? []).length === 2);
 
 // 12) 703 查房（TeamFubenManager.openFBRoom 路径）

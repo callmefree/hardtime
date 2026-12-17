@@ -25,6 +25,10 @@ const mk = (id, lv = 80, gold = 0, items = []) => ({
 
 if (UNIT) {
   const M = await import('../server/src/modules/shared/activity/battlefront.ts');
+  const R = await import('../server/src/modules/shared/room/rooms.ts');
+  // batch62：伙伴池 = 同一账号其他真实角色；单测注入 3 个角色夹具。
+  const alt = (id) => mk(id);
+  R.setPartnerPoolProvider(() => [alt('alt-1'), alt('alt-2'), alt('alt-3')]);
 
   // 1) 配置表
   const info = M.bfInfo();

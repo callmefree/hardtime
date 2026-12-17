@@ -84,6 +84,7 @@ import { loadBossPoints, loadTbcBossPoints } from './boss.ts';
 import { clCombatLogListOf } from '../shared/combat/combatlog.ts';
 import { combatStrenOf, combatStatsOf, rollPlayerAttack, ryhjCritRate } from '../shared/combat/combatstat.ts';
 import { fubenRowOf, isBigMiJingMap } from '../shared/fuben/copyscene.ts';
+import { getRoom } from '../shared/room/rooms.ts';
 import { broadcastCopyView, broadcastCopyViewAt, isCopyMap, leaveRoomInstanceOnExit } from '../shared/fuben/copyview.ts';
 import { ATT } from '../../core/attrs.ts';
 import { type Ctx } from '../../core/types.ts';
@@ -1411,10 +1412,81 @@ function dungeonBossInfoPreview(mapId: string): ReturnType<typeof monsterMsg>[] 
  *  同场景重连/换人仍拒绝重复开箱；场景销毁即随场景丢弃，不落存档。unopenedBoxCount = 未开箱数，
  *  与官服 321 的 boxCount 递减（4→3→2→1→0）同口径：boxCount = 已生成未开的宝箱数（不是剩余 Boss 数）。
  */
-function boxesOfScene(ctx: Ctx): Map<string, { bossId: string; x: number; y: number; opened: boolean }> {
+function boxesOfScene(ctx: Ctx): Map<string, { bossId: string; x: number; y: number; opened: boolean; drops?: { money: number; items: Array<{ tempId: string; count: number }> } }> {
   const sc = ctx.scene;
   if (sc) return (sc.bossBoxes ??= new Map());
-  return ((ctx as unknown as { bossBoxes?: Map<string, { bossId: string; x: number; y: number; opened: boolean }> }).bossBoxes ??= new Map());
+  return ((ctx as unknown as { bossBoxes?: Map<string, { bossId: string; x: number; y: number; opened: boolean; drops?: { money: number; items: Array<{ tempId: string; count: number }> } }> }).bossBoxes ??= new Map());
+}
+
+/** batch62：发放单个宝箱掉落（542 单开与 345/729 一键共用同一掷骰/入包口径）。 */
+function grantBoxContents(ctx: Ctx, p: PlayerRecord, box: { bossId: string; drops?: { money: number; items: Array<{ tempId: string; count: number }> } }): Array<{ tempId: string; count: number }> {
+  const itemRows: Array<{ tempId: string; count: number }> = [];
+  if (box.drops) {
+    if (box.drops.money > 0) { p.money += scaleGoldMoney(box.drops.money); itemRows.push({ tempId: '10002', count: box.drops.money }); }
+    for (const it of box.drops.items) {
+      const ok = addItemToBag(ctx, it.tempId, it.count);
+      if (ok) itemRows.push({ tempId: it.tempId, count: it.count });
+    }
+  } else {
+    for (const tid of bossDropsOf(box.bossId)) {
+      if (tid === '10002') { p.money += scaleGoldMoney(80); itemRows.push({ tempId: '10002', count: 80 }); continue; }
+      if (tid === '10001') { p.money += scaleGoldMoney(1); itemRows.push({ tempId: '10001', count: 1 }); continue; }
+      const ok = addItemToBag(ctx, tid, 1);
+      if (ok) itemRows.push({ tempId: tid, count: 1 });
+    }
+  }
+  return itemRows;
+}
+
+/**
+ * batch62：一键开启宝箱（C2S_345 英雄副本 / C2S_729 团本）。
+ * 客户端判定语义（client-hot/FubenBoxDlg.ts、TeamFubenBoxDlg.ts，无官服帧 ⇒ 证据等级=客户端判定）：
+ *  - 队长/团队模式（teamMode==1）：必须全部宝箱 CLAIMABLE（Boss 全击杀且都未开）才可一键；
+ *  - 默认模式：至少存在 1 个 CLAIMABLE 即可；
+ *  - 成功 code=0（345 后客户端关窗；729 后客户端自行重拉 727），失败 code=-1。
+ */
+function oneClickOpenBoxes(ctx: Ctx, p: PlayerRecord, msgId: number, uuid: number, defaultTeamMode: number): void {
+  const mapId = String(p.mapId ?? '');
+  const bosses = bossListOf(mapId);
+  const boxes = boxesOfScene(ctx);
+  const room = ctx.roomId ? getRoom(ctx.roomId) : null;
+  const teamMode = Number(room?.teamMode ?? defaultTeamMode) === 1 ? 1 : 0;
+  const dead = new Set<string>();
+  for (const m of ctx.monsters.values()) if (m.dead) dead.add(String(m.tId ?? ''));
+  const states = bosses.map((bossId) => {
+    const list = [...boxes.entries()].filter(([, b]) => String(b.bossId) === bossId);
+    const opened = list.some(([, b]) => b.opened);
+    const claimable = !opened && list.length > 0 && dead.has(String(bossId));
+    return { bossId, opened, claimable, boxId: list.find(([, b]) => !b.opened)?.[0] ?? list[0]?.[0] ?? '' };
+  });
+  const claimable = states.filter((s) => s.claimable);
+  const ok = teamMode === 1
+    ? states.length > 0 && states.every((s) => s.claimable)
+    : claimable.length > 0;
+  if (!ok) {
+    ackCode(ctx, msgId, -1, uuid);
+    ctx.log('BOSS BOX ONECLICK reject msg=' + msgId + ' map=' + mapId + ' teamMode=' + teamMode + ' claimable=' + claimable.length + '/' + states.length);
+    return;
+  }
+  let opened = 0;
+  for (const s of claimable) {
+    const box = boxes.get(s.boxId);
+    if (!box || box.opened) continue;
+    box.opened = true;
+    opened += 1;
+    const itemRows = grantBoxContents(ctx, p, box);
+    ctx.send(202, { items: itemRows.map((r2) => ({ tempId: r2.tempId, count: r2.count })), type: 0, curIndex: 0, monsterId: s.boxId, msg: [], playerMsg: [] }, 0, 0);
+    ctx.send(21, { strs: [s.boxId] }, 0, 0);
+    for (const q of sceneOthers(ctx, box.x, box.y)) q.send(21, { strs: [s.boxId] }, 0, 0);
+    ctx.log('BOSS BOX OPEN ' + s.boxId + ' boss=' + box.bossId + ' items=' + itemRows.map((x) => x.tempId + 'x' + x.count).join(',') + ' remaining=' + unopenedBoxCount(ctx));
+    autoClaimBossFirstKill(ctx, p, box.bossId);
+  }
+  pushWalletAll(ctx, p, uuid);
+  pushBossInfo(ctx, mapId);
+  pushBossInfo323(ctx, mapId, 0);
+  world.save();
+  ackCode(ctx, msgId, 0, uuid);
+  ctx.log('BOSS BOX ONECLICK ' + msgId + ' map=' + mapId + ' teamMode=' + teamMode + ' opened=' + opened);
 }
 
 function unopenedBoxCount(ctx: Ctx): number {
@@ -2724,6 +2796,18 @@ const handlers: Record<number, Handler> = {
     ctx.push(480, { it: p.gold }, 0, 0);
     ctx.log("DIANJIN 472 " + (r.free ? "free" : "paid") + " " + p.name + " count=" + r.count + " cost=" + r.cost + " level=" + r.level + " freeUsed=" + r.freeUsed + " paidUsed=" + r.paidUsed);
   },
+  // batch62：一键开启宝箱（英雄副本 345 / 团本 729；无请求体、无响应类型 → 只回 code）。
+  // 证据等级：无官服帧，按 client-hot/FubenBoxDlg.ts 与 TeamFubenBoxDlg.ts 判定语义实现。
+  345: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 345, -1, uuid);
+    oneClickOpenBoxes(ctx, p, 345, uuid, fwIsTeamMap(String(p.mapId ?? '')) ? 1 : 0);
+  },
+  729: (_d, ctx, uuid) => {
+    const p = ctx.player;
+    if (!p) return ackCode(ctx, 729, -1, uuid);
+    oneClickOpenBoxes(ctx, p, 729, uuid, 1);
+  },
   // 611 冒险领奖（IdMsg{str 任务配置 id} → IdMsg{str 同 id}）；客户端靠随后 S2C_612 刷新行状态。
   542: (d, ctx, uuid) => {
     const p = ctx.player;
@@ -2745,21 +2829,7 @@ const handlers: Record<number, Handler> = {
         box.opened = true;
         // 掉落内容沿用现有 Boss 掉落表：优先发放 Boss 死时冻结的 roll 结果（与旧直掉同一掷骰，不改数值）；
         // 夹具/旧场景无冻结结果时回退 FubenBossConfig.drops 池（10002 按官服常见 80 计，仅兼容路径）。
-        const itemRows: Array<{ tempId: string; count: number }> = [];
-        if (box.drops) {
-          if (box.drops.money > 0) { p.money += scaleGoldMoney(box.drops.money); itemRows.push({ tempId: '10002', count: box.drops.money }); }
-          for (const it of box.drops.items) {
-            const ok = addItemToBag(ctx, it.tempId, it.count);
-            if (ok) itemRows.push({ tempId: it.tempId, count: it.count });
-          }
-        } else {
-          for (const tid of bossDropsOf(box.bossId)) {
-            if (tid === '10002') { p.money += scaleGoldMoney(80); itemRows.push({ tempId: '10002', count: 80 }); continue; }
-            if (tid === '10001') { p.money += scaleGoldMoney(1); itemRows.push({ tempId: '10001', count: 1 }); continue; }
-            const ok = addItemToBag(ctx, tid, 1);
-            if (ok) itemRows.push({ tempId: tid, count: 1 });
-          }
-        }
+        const itemRows = grantBoxContents(ctx, p, box);
         ctx.send(202, { items: itemRows.map((r2) => ({ tempId: r2.tempId, count: r2.count })), type: 0, curIndex: 0, monsterId: r.str, msg: [], playerMsg: [] }, 0, 0);
         pushWalletAll(ctx, p, uuid);
         ctx.send(21, { strs: [r.str] }, 0, 0);

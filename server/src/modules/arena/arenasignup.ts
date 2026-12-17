@@ -33,8 +33,8 @@ function stateOf(ownerId: string): SignUpState {
   return s;
 }
 
-function isKnownPartner(id: string): boolean {
-  return partnerCatalog().some((r) => String(r.gid) === id);
+function isKnownPartner(id: string, ownerId?: string): boolean {
+  return partnerCatalog(ownerId).some((r) => String(r.gid) === id);
 }
 
 function validProgram(idx: number): boolean {
@@ -43,7 +43,7 @@ function validProgram(idx: number): boolean {
 
 /** 645 / 973 记录某个伙伴的方案选择（1..9），返回是否合法。 */
 export function asProgram(ownerId: string, id: string, idx: number, type: number): boolean {
-  if (!id || !isKnownPartner(id) || !validProgram(idx)) return false;
+  if (!id || !isKnownPartner(id, ownerId) || !validProgram(idx)) return false;
   const s = stateOf(ownerId);
   s.type = type === 1 ? 1 : 0;
   setProgramIndex(ownerId, id, idx);

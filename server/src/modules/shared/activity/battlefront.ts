@@ -305,7 +305,7 @@ export function bfHonorPayload(honor: number): Record<string, unknown> {
 
 // ---- 出战伙伴（报名弹窗） ----
 export function bfPartnersPayload(p: PlayerRecord): { players: unknown[]; skillPrograms: unknown[] } {
-  const players = [viewPlayerOf(p), ...partnerPlayers()];
+  const players = [viewPlayerOf(p), ...partnerPlayers(p)];
   return { players, skillPrograms: players.map(() => ({ list: [] })) };
 }
 export function bfTeamPayload(p: PlayerRecord): { partnerIds: unknown[] } {
@@ -314,7 +314,7 @@ export function bfTeamPayload(p: PlayerRecord): { partnerIds: unknown[] } {
 }
 export function bfSetTeam(p: PlayerRecord, list: unknown[]): { ok: boolean } {
   const st = bfStateOf(p);
-  const known = new Map(partnerCatalogIds().map((id) => [id, true]));
+  const known = new Map(partnerCatalogIds(p).map((id) => [id, true]));
   const next: BfTeamSlot[] = [];
   for (const raw of Array.isArray(list) ? list : []) {
     const e = raw as { strValue?: string; intValue?: number };
@@ -327,13 +327,14 @@ export function bfSetTeam(p: PlayerRecord, list: unknown[]): { ok: boolean } {
   st.team = next;
   return { ok: true };
 }
-function partnerCatalogIds(): string[] {
-  return partnerPlayers().map((v) => String((v as { playerMsg?: { id?: string } }).playerMsg?.id ?? '')).filter((s) => s.length > 0);
+function partnerCatalogIds(owner?: PlayerRecord): string[] {
+  return partnerPlayers(owner).map((v) => String((v as { playerMsg?: { id?: string } }).playerMsg?.id ?? '')).filter((s) => s.length > 0);
 }
 
 // ---- 排行榜 ----
-function robots(count: number, prefix: string): unknown[] {
-  const base = partnerPlayers();
+function robots(count: number, prefix: string, owner?: PlayerRecord): unknown[] {
+  const base = partnerPlayers(owner);
+  if (!base.length) return [];
   const out: unknown[] = [];
   for (let i = 0; i < count; i++) {
     const src = base[i % base.length] as { playerMsg?: Record<string, unknown> };
@@ -353,7 +354,7 @@ export function bfRankPayload(p: PlayerRecord): Record<string, unknown> {
   const rows: { id: string; name: string; lv: number; score: number; zhanli: number; me: boolean; view: unknown }[] = [
     { id: p.id, name: p.name, lv: p.lv, score: st.score, zhanli: selfZhanli, me: true, view: selfView },
   ];
-  const bots = robots(9, 'bf-bot') as { playerMsg?: { id?: string; name?: string; lv?: number; zhanli?: number } }[];
+  const bots = robots(9, 'bf-bot', p) as { playerMsg?: { id?: string; name?: string; lv?: number; zhanli?: number } }[];
   bots.forEach((v, i) => {
     rows.push({
       id: String(v.playerMsg?.id ?? ''),
@@ -421,7 +422,7 @@ function saOf(p: PlayerRecord, startMs: number, type: number, honor: number, poi
         },
         {
           type: 2,
-          teamData: (robots(1, 'bf-log') as { playerMsg?: Record<string, unknown> }[]).map((v) => ({
+          teamData: (robots(1, 'bf-log', p) as { playerMsg?: Record<string, unknown> }[]).map((v) => ({
             killCount: 0,
             deathCount: 0,
             cureCount: 0,
@@ -507,8 +508,8 @@ export function bfMatchRoom(): string {
   return matchState?.roomId ?? '';
 }
 
-function robotViewNo(name: string, idx: number): Record<string, unknown> {
-  const base = partnerPlayers()[0] as { playerMsg?: Record<string, unknown> };
+function robotViewNo(name: string, idx: number, owner?: PlayerRecord): Record<string, unknown> {
+  const base = (partnerPlayers(owner)[0] ?? viewPlayerOf({ id: 'bf-r-' + String(idx), name, lv: 1, race: 1, vocation: 1, sex: 1, exp: 0, mapId: '', mapX: 0, mapY: 0, money: 0, gold: 0, createdAt: 0, accountId: '', items: [], tasks: [], acceptable: [], doneTasks: [] } as unknown as PlayerRecord)) as { playerMsg?: Record<string, unknown> };
   const msg = { ...(base.playerMsg ?? {}) };
   msg.id = 'bf-r-' + String(idx);
   msg.name = name;

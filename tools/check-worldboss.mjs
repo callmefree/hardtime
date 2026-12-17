@@ -29,6 +29,9 @@ const mk = (id, lv = 80, gold = 0, items = []) => ({
 
 if (UNIT) {
   const M = await import('../server/src/modules/shared/combat/worldboss.ts');
+  const R = await import('../server/src/modules/shared/room/rooms.ts');
+  // batch62：伙伴池 = 同一账号其他真实角色；单测注入 3 个角色夹具。
+  R.setPartnerPoolProvider(() => [mk('alt-1'), mk('alt-2'), mk('alt-3')]);
 
   // 1) 配置表
   const rows = M.wbRows();

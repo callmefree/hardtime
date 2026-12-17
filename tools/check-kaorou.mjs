@@ -18,8 +18,12 @@ const UNIT = process.argv.includes('--unit');
 
 if (UNIT) {
   const M = await import('../server/src/modules/misc/kaorou.ts');
+  const R = await import('../server/src/modules/shared/room/rooms.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
+  // batch62：伙伴池 = 同一账号其他真实角色（index.ts 注入世界态）；单测注入 3 个角色夹具。
+  const alt = (id) => ({ id, accountId: 'accA', name: id, lv: 80, race: 1, vocation: 1, sex: 1, exp: 0, mapId: 'cczdz1001', mapX: 0, mapY: 0, money: 0, gold: 0, createdAt: 0, items: [], tasks: [], acceptable: [], doneTasks: [], skills: [], cards: [], mounts: [], guild: null });
+  R.setPartnerPoolProvider(() => [alt('alt-1'), alt('alt-2'), alt('alt-3')]);
   const mk = (id, lv = 80, items = []) => ({
     id, accountId: id, name: id, lv, race: 1, vocation: 1, sex: 1, exp: 0,
     mapId: 'cczdz1001', mapX: 0, mapY: 0, money: 0, gold: 0, createdAt: 0,
@@ -279,12 +283,13 @@ ck('1903 每个伙伴都有 playerMsg.id', mateIds.length === plist.length);
 // 2) 1902 存队伍 / 1915 存驻战
 await A.send(1902, { teamInfo: [{ intValue: 0, strValue: p1.id }, { intValue: 1, strValue: mateIds[0] ?? '' }] });
 ck('1902 布阵 code=0', Number((await waitAck(A, 1902))?.code ?? -1) === 0);
-await A.send(1915, { teamInfo: [{ intValue: 0, strValue: p1.id }, { intValue: 0, strValue: mateIds[0] ?? '' }], id: p1.id, type: 1, yingDiId: p1.id });
+// batch62：test1 账号只有 1 个其他角色；驻战只放自己，保证进攻方（自己+伙伴）必胜
+await A.send(1915, { teamInfo: [{ intValue: 0, strValue: p1.id }], id: p1.id, type: 1, yingDiId: p1.id });
 ck('1915 驻战 code=0', Number((await waitAck(A, 1915))?.code ?? -1) === 0);
 
 // 3) 1907 跨服出征（三个成员 vs 自己的两员驻战 -> 必胜）
 A.clear();
-const atkTeam = [{ intValue: 0, strValue: p1.id }, { intValue: 0, strValue: mateIds[0] ?? '' }, { intValue: 0, strValue: mateIds[1] ?? '' }];
+const atkTeam = [{ intValue: 0, strValue: p1.id }, ...mateIds.map((id) => ({ intValue: 0, strValue: id }))];
 await A.send(1907, { teamInfo: atkTeam, id: '', type: 1, yingDiId: '' });
 // 全量 acceptance 里机器繁忙时 1907 的回包会晚于 send 的 300ms 固定等待（实测假红），改有界轮询
 const rkF = await waitAck(A, 1907, 3000);

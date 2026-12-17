@@ -1655,7 +1655,7 @@ const handlers: Record<number, Handler> = {
   },
   // 1995 无 body -> Partners：HexBuzhenDlg 的 huobanView.refresh(players, skillPrograms) 直接吃这个包
   1995: (_d, ctx, uuid) => {
-    const body = hexPartnersPayload();
+    const body = hexPartnersPayload(ctx.player);
     ctx.send(1995, body, 0, uuid);
     ctx.log('HEX 1995 partners=' + String(body.players.length));
   },

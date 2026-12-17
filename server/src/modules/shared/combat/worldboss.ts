@@ -373,7 +373,7 @@ export function wbInfoPayload(p: PlayerRecord, key: string, all: PlayerRecord[])
 export function wbTeamPayload(p: PlayerRecord, key: string, all = true) {
   const row = wbRowByKey(key) ?? wbRows()[0];
   const want = Math.max(1, Math.min(5, wbRoleNum(wbStageOf(p, row))));
-  const mates = partnerPlayers();
+  const mates = partnerPlayers(p);
   // 1837（code = 参战队伍）：玩家用 1840 配过战灵队伍就用真实队伍，否则退回按难度自动配人；
   // 1838（all = 候选名单）始终回全量佣兵表，不能受队伍影响。
   const team = all ? [] : pkTeamViewPlayers(p, PK_WB_KEY);
@@ -800,7 +800,7 @@ export function sjJoin(p: PlayerRecord): SjJoin {
   s.tbcHurt = Number(s.tbcHurt ?? 0) + hurt;
   st.hp = Math.max(0, st.hp - hurt);
   st.kills += 1;
-  const mates = partnerPlayers().slice(0, Math.max(0, row.partnerNum));
+  const mates = partnerPlayers(p).slice(0, Math.max(0, row.partnerNum));
   return {
     ok: true,
     reason: '',

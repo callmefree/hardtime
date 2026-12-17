@@ -66,8 +66,13 @@ if (UNIT) {
   ck('未知图的宝箱列表为空', empty.boxes.length === 0);
   const box = C.boxListBody('f1001', [0], { playerId: 'p1', teamMode: 1, allocationType: 0 });
   ck('每个 Boss 一格宝箱', box.boxes.length === 4);
-  ck('opened 下标 state = 2（已领）', box.boxes[0].state === 2);
-  ck('未开 state = 1（可领）', box.boxes[1].state === 1);
+  ck('opened 下标 state = 2（已领）', box.boxes[0].state === 2 && box.boxes[0].boxCount === 0);
+  ck('未击杀 Boss state = 0（UNCLAIMED）', box.boxes[1].state === 0 && box.boxes[1].boxCount === 0);
+  const deadIds = box.boxes.map((b) => b.bossId);
+  const boxDead = C.boxListBody('f1001', [], { playerId: 'p1', deadBoss: [deadIds[1]], openedBoss: [deadIds[2]], teamMode: 0, allocationType: 4 });
+  ck('已击杀未开 state = 1（CLAIMABLE）+ boxCount=1', boxDead.boxes[1].state === 1 && boxDead.boxes[1].boxCount === 1);
+  ck('已开 state = 2（CLAIMED）', boxDead.boxes[2].state === 2 && boxDead.boxes[2].boxCount === 0);
+  ck('其余未击杀 state = 0', boxDead.boxes[0].state === 0 && boxDead.boxes[3].state === 0);
   ck('bossId 取自 FubenConfig.boss', box.boxes[0].bossId.startsWith('Bs'));
   ck('teamMode / playerId 透传', box.teamMode === 1 && box.playerId === 'p1');
 
@@ -258,7 +263,7 @@ await A.send(343, null);
 const b343 = A.last(343)?.d;
 ck('S2C_343 回包 code=0', A.last(343)?.code === 0);
 ck('343 每 Boss 一格（f1001 4 格）', (b343?.boxes ?? []).length === 4);
-ck('343.state 是可领(1)/已领(2)', (b343?.boxes ?? []).every((b) => b.state === 1 || b.state === 2));
+ck('343 开局未击杀 Boss → state=0（UNCLAIMED）', (b343?.boxes ?? []).every((b) => b.state === 0 && b.boxCount === 0));
 ck('343.playerId = 自己', b343?.playerId === p1.id);
 ck('343.allocationType = 4（个人）', Number(b343?.allocationType) === 4);
 A.clear();

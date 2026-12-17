@@ -156,7 +156,7 @@ function acMember(m: AcMember, fight: number): Record<string, unknown> {
 
 /** 一支 3 人小队：自己（若给定）+ 报名选中的佣兵 + 佣兵表补齐，永远恰好 3 人。 */
 export function acTeamOf(ownerId: string, base: AcMember | null): Record<string, unknown>[] {
-  const cat = partnerCatalog();
+  const cat = partnerCatalog(ownerId);
   const out: Array<Record<string, unknown>> = [];
   if (base) out.push(acMember(base, fitScore(base)));
   for (const id of asStateOf(ownerId)?.ids ?? []) {

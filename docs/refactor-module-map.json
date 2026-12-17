@@ -3110,6 +3110,18 @@
       "lines": 11
     },
     {
+      "id": 345,
+      "module": "combat_scene",
+      "line": 2801,
+      "lines": 5
+    },
+    {
+      "id": 729,
+      "module": "combat_scene",
+      "line": 2806,
+      "lines": 5
+    },
+    {
       "id": 542,
       "module": "combat_scene",
       "line": 12105,

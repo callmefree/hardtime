@@ -45,13 +45,12 @@ function programsOf() {
   ] };
 }
 
-// 伙伴的 ViewPlayer 一律走 rooms.partnerPlayers()（它给机器人补齐了 items/skills 等空壳，
-// 用 playerview.viewPlayerOf 直接喂 partnerCatalog() 的行会在 equipListOf 里崩）。
-function partnerView(id: string) {
-  const rows = partnerCatalog();
+// 伙伴的 ViewPlayer 一律走 rooms.partnerPlayers(p)（同一账号其他角色的真实快照）。
+function partnerView(p: PlayerRecord, id: string) {
+  const rows = partnerCatalog(p);
   const i = rows.findIndex((r) => r.gid === id);
   if (i < 0) return null;
-  return partnerPlayers()[i] ?? null;
+  return (partnerPlayers(p) as unknown as Array<Record<string, unknown>>)[i] ?? null;
 }
 
 /** 某场景的伙伴队伍（存档 partnerTeams[key]，未设置 = 空队）。 */
@@ -65,7 +64,7 @@ export function pkTeamPayload(p: PlayerRecord, key: string) {
   const players: unknown[] = [];
   const progs: unknown[] = [];
   for (const id of pkTeam(p, key)) {
-    const v = partnerView(id);
+    const v = partnerView(p, id);
     if (!v) continue;
     players.push(v);
     progs.push(programsOf());
@@ -77,17 +76,18 @@ export function pkTeamPayload(p: PlayerRecord, key: string) {
 export function pkTeamViewPlayers(p: PlayerRecord, key: string): unknown[] {
   const out: unknown[] = [];
   for (const id of pkTeam(p, key)) {
-    const v = partnerView(id);
+    const v = partnerView(p, id);
     if (v) out.push(v);
   }
   return out;
 }
 
 /** Partners：候选名单（945 用；1838 由 worldboss.ts 提供同构载荷）。 */
-export function pkRosterPayload() {
-  const rows = partnerCatalog();
+export function pkRosterPayload(owner?: PlayerRecord | string, mapId?: string) {
+  const opts = mapId ? { mapId } : {};
+  const rows = partnerCatalog(owner, opts);
   return {
-    players: partnerPlayers(),
+    players: partnerPlayers(owner, opts),
     skillPrograms: rows.map(() => programsOf()),
     skillDefPrograms: [],
     moNengDefPrograms: [],
@@ -95,8 +95,9 @@ export function pkRosterPayload() {
 }
 
 /** 加入伙伴：重复加入视为幂等成功（顺手更新方案序号）；超上限 full=true。 */
-export function pkJoin(p: PlayerRecord, key: string, id: string, idx: number, max: number): { ok: boolean; full: boolean } {
-  if (!partnerCatalog().some((r) => r.gid === id)) return { ok: false, full: false };
+export function pkJoin(p: PlayerRecord, key: string, id: string, idx: number, max: number, mapId?: string): { ok: boolean; full: boolean } {
+  const opts = mapId ? { mapId } : {};
+  if (!partnerCatalog(p, opts).some((r) => r.gid === id)) return { ok: false, full: false };
   const cur = pkTeam(p, key).slice();
   if (!cur.includes(id)) {
     if (cur.length >= max) return { ok: false, full: true };
@@ -119,7 +120,7 @@ export function pkRemove(p: PlayerRecord, key: string, id: string): boolean {
 
 /** 方案序号写入（948 / 1839）：序号必须 1..9，id 必须在伙伴表里。 */
 export function pkUseProgram(p: PlayerRecord, id: string, idx: number): boolean {
-  if (!partnerCatalog().some((r) => r.gid === id)) return false;
+  if (!partnerCatalog(p).some((r) => r.gid === id)) return false;
   if (!Number.isFinite(idx) || idx < 1 || idx > 9) return false;
   setProgramIndex(p.id, id, idx);
   return true;

@@ -27,13 +27,13 @@ export const PS_MAX_IDX = 9;
 
 export type PsKind = 'skill' | 'moneng';
 
-export function psPartnerIds(): string[] {
-  return partnerCatalog().map((r) => String(r.gid));
+export function psPartnerIds(owner?: PlayerRecord | string): string[] {
+  return partnerCatalog(owner).map((r) => String(r.gid));
 }
 
-export function psIsPartnerId(id: string): boolean {
+export function psIsPartnerId(id: string, owner?: PlayerRecord | string): boolean {
   const v = String(id ?? '');
-  return v !== '' && psPartnerIds().includes(v);
+  return v !== '' && psPartnerIds(owner).includes(v);
 }
 
 export function psValidIdx(idx: number): boolean {
@@ -73,7 +73,7 @@ export function psSet(
 ): boolean {
   if (!p) return false;
   const id = String(partnerId ?? '');
-  if (!psIsPartnerId(id)) return false;
+  if (!psIsPartnerId(id, p)) return false;
   if (!psValidIdx(idx)) return false;
   const slot = (p.partnerSlot ??= {});
   slot[keyOf(kind, Number(scene) || 0, id)] = idx;

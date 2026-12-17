@@ -15,6 +15,10 @@ export interface MapDef {
   special: number;
   /** allTime 列（副本限时，分钟，如 30）：S2C_321 leftime = allTime*60000 - 已停留（batch33）。 */
   allTime: number;
+  /** lvRequest 列（进入地图的等级要求，0/空 = 无）。 */
+  lvRequest: number;
+  /** partnerLvRequest 列（角色伙伴等级要求，0/空 = 无）。 */
+  partnerLvRequest: number;
 }
 
 let cache: Map<string, MapDef> | null = null;
@@ -32,6 +36,14 @@ export function loadMaps(): Map<string, MapDef> {
     const id = c[col('id')];
     if (!id) continue;
     const pts = (c[col('inPoints')] ?? '').split(';')[0].split(',');
+    // partnerLvRequest 列有的行留空但 conditionMagicList 带 checkPartnerLv（如 T_f1007/fhjzc10001），
+    // 两处取较大值作为该图伙伴等级要求。
+    const condList = (c[col('conditionMagicList')] ?? '').split(';');
+    const condPars = (c[col('conditionMagicPars')] ?? '').split(';');
+    let condPartnerLv = 0;
+    for (let k = 0; k < condList.length; k++) {
+      if (String(condList[k]).startsWith('checkPartnerLv')) condPartnerLv = Math.max(condPartnerLv, Number(condPars[k]) || 0);
+    }
     map.set(id, {
       id,
       name: c[col('name')] ?? '',
@@ -41,6 +53,8 @@ export function loadMaps(): Map<string, MapDef> {
       y: Number(pts[1]) || 0,
       special: Number(c[col('special')]) || 0,
       allTime: Number(c[col('allTime')]) || 0,
+      lvRequest: Number(c[col('lvRequest')]) || 0,
+      partnerLvRequest: Math.max(Number(c[col('partnerLvRequest')]) || 0, condPartnerLv),
     });
   }
   cache = map;
@@ -49,6 +63,12 @@ export function loadMaps(): Map<string, MapDef> {
 
 export function getMap(id: string): MapDef | undefined {
   return loadMaps().get(id);
+}
+
+/** 角色伙伴等级要求（MapConfig.partnerLvRequest）：0/缺行 = 无限制。 */
+export function partnerLevelRequirementOf(mapId: string): number {
+  const v = Number(getMap(String(mapId ?? ''))?.partnerLvRequest ?? 0);
+  return Number.isFinite(v) && v > 0 ? v : 0;
 }
 
 export interface MapTransfer {

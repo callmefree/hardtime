@@ -15,9 +15,13 @@ const UNIT = process.argv.includes('--unit');
 // ---- 纯逻辑单测：大秘境层数 / 伙伴方案 / 木桩队伍 ----
 if (UNIT) {
   const F = await import('../server/src/modules/fuben_room/fubenroom.ts');
+  const R = await import('../server/src/modules/shared/room/rooms.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
   const player = { id: 'p1', name: '甲', lv: 10, race: 1, vocation: 1, sex: 1, items: [], skills: [], cards: {}, mounts: [] };
+  // batch62：伙伴池 = 同一账号其他真实角色；单测注入 3 个真实记录夹具。
+  const alt = (id, name) => ({ id, accountId: 'accA', name, lv: 30, vocation: 1, sex: 1, race: 1, items: [], skills: [] });
+  R.setPartnerPoolProvider(() => [alt('alt-1', '伙伴一'), alt('alt-2', '伙伴二'), alt('alt-3', '伙伴三')]);
 
   ck('mjMaxCeng(fmj1001) > 0（大秘境图）', F.mjMaxCeng('fmj1001') > 0);
   ck('mjMaxCeng(fxlc1001) === 0（木桩图不是大秘境）', F.mjMaxCeng('fxlc1001') === 0);
@@ -27,20 +31,21 @@ if (UNIT) {
   ck('mjMaps 全部 maxCeng>0', maps.every((m) => F.mjMaxCeng(m) > 0));
 
   const partners = F.partnersPayload();
+  const pIds = partners.players.map((v) => v.playerMsg.id);
   ck('Partners.players = 3 个伙伴', partners.players.length === 3);
   ck('Partners.skillPrograms 与 players 同长', partners.skillPrograms.length === partners.players.length);
   ck('skillPrograms[i].list 带 intValue/strValue', partners.skillPrograms.every((p) => p.list.length > 0 && typeof p.list[0].intValue === 'number' && typeof p.list[0].strValue === 'string'));
 
-  ck('programIndexOf 默认 1', F.programIndexOf('p1', 'rb-tf-1') === 1);
-  ck('setProgramIndex 写入 2', F.setProgramIndex('p1', 'rb-tf-1', 2) === 2 && F.programIndexOf('p1', 'rb-tf-1') === 2);
-  ck('方案按玩家隔离', F.programIndexOf('p2', 'rb-tf-1') === 1);
+  ck('programIndexOf 默认 1', F.programIndexOf('p1', pIds[0]) === 1);
+  ck('setProgramIndex 写入 2', F.setProgramIndex('p1', pIds[0], 2) === 2 && F.programIndexOf('p1', pIds[0]) === 2);
+  ck('方案按玩家隔离', F.programIndexOf('p2', pIds[0]) === 1);
 
-  const ys = F.skillYuShePayload('p1', ['rb-tf-1', 'rb-tf-2'], 1);
+  const ys = F.skillYuShePayload('p1', [pIds[0], pIds[1]], 1);
   ck('SkillYuSheList 条数 = ids', ys.skillSetInfo.length === 2);
-  ck('SkillYuSheInfo.id = 伙伴 id', ys.skillSetInfo[0].id === 'rb-tf-1' && ys.skillSetInfo[1].id === 'rb-tf-2');
+  ck('SkillYuSheInfo.id = 伙伴 id', ys.skillSetInfo[0].id === pIds[0] && ys.skillSetInfo[1].id === pIds[1]);
   ck('SkillYuSheInfo.skillIdx = 当前方案', ys.skillSetInfo[0].skillIdx === 2);
   ck('SkillYuSheInfo.skillPrograms 非空', ys.skillSetInfo[0].skillPrograms.length > 0);
-  ck('SkillYuSheInfo.scene 透传', F.skillYuShePayload('p1', ['rb-tf-1'], 4).skillSetInfo[0].scene === 4);
+  ck('SkillYuSheInfo.scene 透传', F.skillYuShePayload('p1', [pIds[0]], 4).skillSetInfo[0].scene === 4);
   ck('skillOpen/moheOpen = 1', ys.skillSetInfo[0].skillOpen === 1 && ys.skillSetInfo[0].moheOpen === 1);
 
   F.mjReset();
@@ -49,16 +54,16 @@ if (UNIT) {
   ck('MzTeam.leaderId = 自己', t0.leaderId === 'p1');
   ck('MzTeam.time 未开始 = 300', t0.time === '300');
   ck('mzAdd 未知伙伴 -> false', F.mzAdd(player, 'nope') === false);
-  ck('mzAdd 伙伴成功', F.mzAdd(player, 'rb-tf-2') === true);
+  ck('mzAdd 伙伴成功', F.mzAdd(player, pIds[1]) === true);
   const t1 = F.mzTeamPayload(player);
-  ck('MzTeam 加伙伴后 2 人', t1.playerInfo.length === 2 && t1.playerInfo[1].playerMsg.id === 'rb-tf-2');
-  ck('mzAdd 幂等', F.mzAdd(player, 'rb-tf-2') === true && F.mzTeamPayload(player).playerInfo.length === 2);
+  ck('MzTeam 加伙伴后 2 人', t1.playerInfo.length === 2 && t1.playerInfo[1].playerMsg.id === pIds[1]);
+  ck('mzAdd 幂等', F.mzAdd(player, pIds[1]) === true && F.mzTeamPayload(player).playerInfo.length === 2);
   F.mzStart(player, 'fxlc1001');
   const t2 = F.mzTeamPayload(player);
   ck('mzStart 写 mzId', t2.mzId === 'fxlc1001');
   ck('mzStart 后 time 变秒数且 < 300', /^[0-9]+$/.test(t2.time) && Number(t2.time) < 300);
-  ck('mzRemove 成功', F.mzRemove(player, 'rb-tf-2') === true && F.mzTeamPayload(player).playerInfo.length === 1);
-  ck('mzRemove 不存在的 -> false', F.mzRemove(player, 'rb-tf-2') === false);
+  ck('mzRemove 成功', F.mzRemove(player, pIds[1]) === true && F.mzTeamPayload(player).playerInfo.length === 1);
+  ck('mzRemove 不存在的 -> false', F.mzRemove(player, pIds[1]) === false);
   const t3 = F.mzTeamPayload(player);
   ck('队伍清空后计时/mzId 归零（time 回 300）', t3.time === '300' && t3.mzId === '');
 
@@ -81,6 +86,9 @@ const world = JSON.parse(readFileSync(WORLD, 'utf8'));
 const p1 = world.players.find((x) => x.accountId === 'test1');
 const p2 = world.players.find((x) => x.accountId === 'test2');
 if (!p1 || !p2) { console.log('FAIL fuben-room (missing test1/test2 in ' + WORLD + ')'); process.exit(1); }
+// batch62：伙伴池 = 同一账号内其他角色（test1 账号下除自己外的真实角色）
+const MATE = world.players.find((x) => x.accountId === 'test1' && x.id !== p1.id) || null;
+const mateId = MATE ? String(MATE.id) : '';
 
 const frame = (id, uuid, body) => {
   const b = Buffer.alloc(8 + body.length);
@@ -146,7 +154,7 @@ const roomsOfMine = async () => {
   return list.filter((r) => String(r.leaderId) === p1.id);
 };
 for (const r of await roomsOfMine()) await A.send(791, { mapId: String(r.mapId), roomId: String(r.roomId) });
-for (const g of ['rb-tf-1', 'rb-tf-2', 'rb-tf-3']) await A.send(1074, { strValue: g });
+if (mateId) await A.send(1074, { strValue: mateId });
 await sleep(200);
 
 // 1) 782 ceng 上限：ceng=999 夹到 FubenConfig.maxCeng；非大秘境图（木桩）强制 0
@@ -201,47 +209,38 @@ clearAll();
 await A.send(341, { str: 'fmj1001' });
 ck('341 两人后 it1 = 2', Number(last(A, 341)?.d?.it1 ?? -1) === 2);
 
-// 6) 327 伙伴列表（Partners）
+// 6) 327 伙伴列表（Partners：同一账号其他角色，按副本等级要求过滤）
+//    fmj1001 checkPartnerLv=60，test1 唯一其他角色 hero Lv1 不达标 → 空态（不再下发假佣兵）
 clearAll();
 await A.send(327, null);
 const pr = last(A, 327);
 ck('327 code=0', Number(pr?.code ?? -1) === 0);
-ck('327 players 3 个伙伴', (pr?.d?.players ?? []).length === 3);
+ck('327 players 空态（同账号其他角色未达 fmj1001 等级要求）', (pr?.d?.players ?? []).length === 0);
 ck('327 skillPrograms 与 players 同长', (pr?.d?.skillPrograms ?? []).length === (pr?.d?.players ?? []).length);
-ck('327 每个伙伴的方案 list 非空', (pr?.d?.skillPrograms ?? []).every((x) => Array.isArray(x.list) && x.list.length > 0));
 
-// 7) 200 技能预设（房间里没有佣兵 → 全量伙伴名册）
+// 7) 200 技能预设（房间里没有佣兵 → 全量伙伴名册；fmj1001 过滤后为空）
 clearAll();
 await A.send(200, { it: 1 });
 const ys1 = last(A, 200);
 ck('200 code=0', Number(ys1?.code ?? -1) === 0);
-ck('200 skillSetInfo 3 条（全量伙伴）', (ys1?.d?.skillSetInfo ?? []).length === 3);
-ck('200 条目 id 是伙伴 playerMsg.id', (ys1?.d?.skillSetInfo ?? []).every((x) => String(x.id).startsWith('rb-tf-')));
-ck('200 scene=1 透传', (ys1?.d?.skillSetInfo ?? []).every((x) => Number(x.scene) === 1));
+ck('200 skillSetInfo 空态（与 327 同口径）', (ys1?.d?.skillSetInfo ?? []).length === 0);
 
-// 8) 328 伙伴入队（方案序号 2）→ 房态里出现 isrobot=1 的组
+// 8) 328 伙伴入队：不达 fmj1001 等级要求 → 拒绝
 clearAll();
-await A.send(328, { strValue: 'rb-tf-1', intValue: 2 });
-ck('328 入队 code=0', code(A, 328) === 0);
-const a303r = last(A, 303);
-ck('328 入队后 A 侧 ginfoList 含佣兵 isrobot=1', (a303r?.d?.ginfoList ?? []).some((g) => String(g.gid) === 'rb-tf-1' && Number(g.isrobot) === 1));
-await A.send(200, { it: 1 });
-const ys2 = last(A, 200);
-ck('200 房内佣兵只回 1 条', (ys2?.d?.skillSetInfo ?? []).length === 1);
-ck('200 skillIdx = 328 写入的 2', Number((ys2?.d?.skillSetInfo ?? [])[0]?.skillIdx ?? -1) === 2);
+await A.send(328, { strValue: mateId, intValue: 2 });
+ck('328 入队不达标伙伴 code=-1', code(A, 328) === -1);
+clearAll();
+await A.send(303, { str: room1 });
+ck('328 拒绝后房内仍是 A+B 两组', (last(A, 303)?.d?.ginfoList ?? []).length === 2);
 
-// 9) 334 切换方案 / 1081 木桩切换方案 / 329 伙伴离队
+// 9) 334/1081 切方案仅回 ack；329 移出不存在的伙伴 → -1
 clearAll();
-await A.send(334, { strValue: 'rb-tf-1', intValue: 1 });
+await A.send(334, { strValue: mateId, intValue: 1 });
 ck('334 切换方案 code=0', code(A, 334) === 0);
-await A.send(200, { it: 1 });
-ck('334 后 skillIdx 回到 1', Number((last(A, 200)?.d?.skillSetInfo ?? [])[0]?.skillIdx ?? -1) === 1);
-await A.send(1081, { strValue: 'rb-tf-2', intValue: 2 });
+await A.send(1081, { strValue: mateId, intValue: 2 });
 ck('1081 木桩切换方案 code=0', code(A, 1081) === 0);
-clearAll();
-await A.send(329, { str: 'rb-tf-1' });
-ck('329 离队 code=0', code(A, 329) === 0);
-ck('329 后佣兵出列（剩 A+B 两组）', (last(A, 303)?.d?.ginfoList ?? []).length === 2 && !(last(A, 303)?.d?.ginfoList ?? []).some((g) => String(g.gid) === 'rb-tf-1'));
+await A.send(329, { str: mateId });
+ck('329 离队（不在房内）code=-1', code(A, 329) === -1);
 
 // 10) 787 集结列表（RoomList）
 clearAll();
@@ -279,24 +278,24 @@ ck('1071 leaderId=自己', String(mz0?.d?.leaderId ?? '') === p1.id);
 ck('1071 time 未开始 = 300', String(mz0?.d?.time ?? '') === '300');
 clearAll();
 await A.send(1072, null);
-ck('1072 木桩伙伴列表 3 个', (last(A, 1072)?.d?.players ?? []).length === 3);
+ck('1072 木桩伙伴列表 1 个', (last(A, 1072)?.d?.players ?? []).length === (mateId ? 1 : 0));
 clearAll();
-await A.send(1073, { strValue: 'rb-tf-3', intValue: 5, intValue2: 2 });
+await A.send(1073, { strValue: mateId, intValue: 5, intValue2: 2 });
 const mz1 = last(A, 1073);
 ck('1073 加伙伴 code=0', Number(mz1?.code ?? -1) === 0);
 ck('1073 队伍变 2 人', (mz1?.d?.playerInfo ?? []).length === 2);
-ck('1073 第 2 人是 rb-tf-3', String((mz1?.d?.playerInfo ?? [])[1]?.playerMsg?.id ?? '') === 'rb-tf-3');
+ck('1073 第 2 人是同账号其他角色', String((mz1?.d?.playerInfo ?? [])[1]?.playerMsg?.id ?? '') === mateId);
 await A.send(1073, { strValue: 'nope', intValue: 5 });
 ck('1073 未知伙伴 code=-1', code(A, 1073) === -1);
 clearAll();
-await A.send(1074, { strValue: 'rb-tf-3' });
+await A.send(1074, { strValue: mateId });
 const mz2 = last(A, 1074);
 ck('1074 移出伙伴 code=0', Number(mz2?.code ?? -1) === 0);
 ck('1074 队伍回 1 人', (mz2?.d?.playerInfo ?? []).length === 1);
-await A.send(1074, { strValue: 'rb-tf-3' });
+await A.send(1074, { strValue: mateId });
 const dup1074 = await waitCode(A, 1074, -1);
 ck('1074 重复移出 code=-1', Number(dup1074?.code ?? NaN) === -1);
-await A.send(1073, { strValue: 'rb-tf-2', intValue: 5 });
+await A.send(1073, { strValue: mateId, intValue: 5 });
 clearAll();
 await A.send(1075, { str: 'fxlc1001' });
 ck('1075 开打 code=0', code(A, 1075) === 0);
@@ -359,6 +358,35 @@ ck('791 踢人 code=0', code(A, 791) === 0);
 ck('791 被踢者收 308', !!last(B, 308));
 ck('791 踢人后房内 1 人', Number(last(A, 303)?.d?.playersNum ?? -1) === 1);
 
+// 17b) 伙伴入队/切换/离队全链：建一张 fxlc1001 房（partnerLvRequest=1，hero Lv1 达标）
+clearAll();
+await A.send(782, { mapId: 'fxlc1001', ceng: 0, join: 0 });
+const room4 = String(last(A, 782)?.d?.roomId ?? '');
+ck('17b 建房 roomId 非空', !!room4);
+clearAll();
+await A.send(327, null);
+const pr4 = last(A, 327);
+ck('17b 327 players 1 个伙伴', (pr4?.d?.players ?? []).length === (mateId ? 1 : 0));
+ck('17b 327 伙伴 id = 同账号其他角色', !mateId || String((pr4?.d?.players ?? [])[0]?.playerMsg?.id ?? '') === mateId);
+ck('17b 327 伙伴带真实 playerMsg.zhanli/equiplv', (pr4?.d?.players ?? []).every((v) => Number(v.playerMsg?.zhanli) > 0 && v.playerMsg?.equiplv !== undefined));
+clearAll();
+await A.send(328, { strValue: mateId, intValue: 2 });
+ck('17b 328 入队 code=0', code(A, 328) === 0);
+const a303r = last(A, 303);
+ck('17b 328 入队后 ginfoList 含 isrobot=1 组', (a303r?.d?.ginfoList ?? []).some((g) => String(g.gid) === mateId && Number(g.isrobot) === 1));
+await A.send(200, { it: 1 });
+const ys2 = last(A, 200);
+ck('17b 200 房内佣兵只回 1 条', (ys2?.d?.skillSetInfo ?? []).length === 1);
+ck('17b 200 skillIdx = 328 写入的 2', Number((ys2?.d?.skillSetInfo ?? [])[0]?.skillIdx ?? -1) === 2);
+await A.send(334, { strValue: mateId, intValue: 1 });
+ck('17b 334 切换方案 code=0', code(A, 334) === 0);
+await A.send(200, { it: 1 });
+ck('17b 334 后 skillIdx 回到 1', Number((last(A, 200)?.d?.skillSetInfo ?? [])[0]?.skillIdx ?? -1) === 1);
+clearAll();
+await A.send(329, { str: mateId });
+ck('17b 329 离队 code=0', code(A, 329) === 0);
+ck('17b 329 后佣兵出列（剩 A 一组）', (last(A, 303)?.d?.ginfoList ?? []).length === 1 && !(last(A, 303)?.d?.ginfoList ?? []).some((g) => String(g.gid) === mateId));
+
 // 18) 未登录连接全程静默
 ck('C 全程未收到 303 房间推送', C.hits(303).length === 0);
 ck('C 全程未收到 786 申请红点', C.hits(786).length === 0);
@@ -366,7 +394,7 @@ ck('C 全程未收到 797 开始推送', C.hits(797).length === 0);
 
 // 19) 收尾：把本轮建的房与木桩队伍清掉，便于同一服务进程反复跑
 for (const r of await roomsOfMine()) await A.send(791, { mapId: String(r.mapId), roomId: String(r.roomId) });
-for (const g of ['rb-tf-1', 'rb-tf-2', 'rb-tf-3']) await A.send(1074, { strValue: g });
+if (mateId) await A.send(1074, { strValue: mateId });
 
 const pass = checks.filter(([, v]) => v).length;
 for (const [n, v] of checks) console.log((v ? '  ok ' : 'FAIL ') + n);

@@ -47,6 +47,15 @@ export function zhanliOf(p: PlayerRecord): number {
   return 1000 + Number(p.lv ?? 0) * 20 + equipZhanliOf(p);
 }
 
+/** 装等：已穿装备（bag 2/3）的 itemLv 均值，无装备为 0（与面板 3016/3017 同口径）。 */
+export function equipLvOf(p: PlayerRecord): number {
+  const worn = (p.items ?? []).filter((it) => (it.bag ?? 0) === 2 || (it.bag ?? 0) === 3);
+  if (!worn.length) return 0;
+  let sum = 0;
+  for (const it of worn) sum += getEquip(it.tempId)?.itemLv || 1;
+  return Math.floor(sum / worn.length);
+}
+
 /** PlayerMsg：跨连接展示用的最小角色快照（不含钱/物品等私有状态）。 */
 export function playerMsgOf(p: PlayerRecord) {
   const s = statsOf(p.lv);
@@ -92,7 +101,7 @@ export function playerMsgOf(p: PlayerRecord) {
     serverId: '1',
     mountId: p.mountShowId ?? '',
     mountLevel: p.maJiuLv ?? 0,
-    equiplv: 0,
+    equiplv: equipLvOf(p),
     // 第 129 轮：外观穿戴 id，别人看我时头像/称号/皮肤/头像框/气泡才对得上
     touxiangId: p.waiGuan?.using?.['0'] ?? '',
     chenghaoId: p.waiGuan?.using?.['1'] ?? '',

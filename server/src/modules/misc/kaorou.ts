@@ -250,7 +250,7 @@ export function krResetPlayer(p: PlayerRecord): void {
 export function krTeamOf(p: PlayerRecord): KrMember[] {
   const s = saveOf(p);
   if (s.team && s.team.length > 0) return s.team;
-  const mates = partnerCatalog();
+  const mates = partnerCatalog(p);
   s.team = [
     { playerId: p.id, skillIdx: 0 },
     { playerId: mates[0]?.gid ?? '', skillIdx: 0 },
@@ -277,7 +277,7 @@ export function krSetTeam(p: PlayerRecord, members: KrMember[]): boolean {
 export function krDefenseOf(p: PlayerRecord): KrMember[] {
   const s = saveOf(p);
   if (s.defense && s.defense.length > 0) return s.defense;
-  const mates = partnerCatalog();
+  const mates = partnerCatalog(p);
   s.defense = [
     { playerId: mates[2]?.gid ?? '', skillIdx: 0 },
     { playerId: mates[1]?.gid ?? '', skillIdx: 0 },
@@ -542,8 +542,8 @@ export function krInfoPayload(p: PlayerRecord | null, targetId: string, players:
 }
 
 /** 1903 Partners：可入队的佣兵/伙伴 + 每人一套技能方案（与 717/200 同源）。 */
-export function krPartnerPayload() {
-  const list = partnerPlayers();
+export function krPartnerPayload(owner?: PlayerRecord | string) {
+  const list = partnerPlayers(owner);
   const players = list;
   const programs = list.map((v) => ({ list: [{ intValue: 0, strValue: String((v as { playerMsg?: { id?: string } }).playerMsg?.id ?? '') }] }));
   return { players, skillPrograms: programs, skillDefPrograms: [], moNengDefPrograms: [] };

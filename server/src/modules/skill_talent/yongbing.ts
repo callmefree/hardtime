@@ -45,7 +45,8 @@
 // 诚实边界：1008（领好友币）在热更表与旧表都没有 req/resp 条目＝死号，本轮不做，
 // 因此 1007 的 canReceive* 一律 0（没有到账通道），好友币只能靠出战到期结算累积。
 import { readFileSync } from 'node:fs';
-import { viewPlayerOf } from '../../core/playerview.ts';
+import { viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
+import { partnerCatalog, partnerPlayers, partnerRecords } from '../shared/room/rooms.ts';
 import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = String.fromCharCode(96);
@@ -110,6 +111,8 @@ export interface YbMapRow {
   combatRequire: number;
   loginGold: string;
   loginMoney: number;
+  /** requireGold 列（10003,N）里的 N：雇佣价格（钻石），1010 招募行 price 的真源 */
+  requireGold: number;
   mapLvRequire: number;
   mapEquipeLvRequire: number;
   teamNumRequire: number;
@@ -119,9 +122,9 @@ export interface YbMapRow {
   coefficient: number;
 }
 
-/** GuyongbingData 列序（表头：id/group/groupName/mapName/combatRequire/loginGold/...）。 */
+/** GuyongbingData 列序（表头：id/group/groupName/mapName/combatRequire/loginGold/requireGold/...）。 */
 const COL = {
-  id: 0, group: 1, mapName: 3, combatRequire: 4, loginGold: 5, coefficient: 8,
+  id: 0, group: 1, mapName: 3, combatRequire: 4, loginGold: 5, requireGold: 6, coefficient: 8,
   mainPic: 9, subPic: 10, mapLvRequire: 12, mapEquipeLvRequire: 13, teamNumRequire: 14, fuwuqi: 16,
 };
 
@@ -142,6 +145,7 @@ function maps(): Map<string, YbMapRow> {
       loginGold: String(r[COL.loginGold] ?? ''),
       // loginGold 形如 "10002,1000"：10002 按既有口径记 money（见 server/src/shop.ts 注释）。
       loginMoney: Number(gold[1] ?? 0) || 0,
+      requireGold: Number(String(r[COL.requireGold] ?? '').split(',')[1] ?? 0) || 0,
       mapLvRequire: Number(r[COL.mapLvRequire] ?? 0) || 0,
       mapEquipeLvRequire: Number(r[COL.mapEquipeLvRequire] ?? 0) || 0,
       teamNumRequire: Number(r[COL.teamNumRequire] ?? 5) || 5,
@@ -174,30 +178,26 @@ export function ybZhanliIntervals(): Array<{ min: number; max: number }> {
   return out;
 }
 
-/** 可入队的佣兵伙伴：队员数取 teamNumRequire=5（rooms.partnerCatalog 只有 3 个，这里补齐到 5）。 */
-const YB_PARTNERS = [
-  { id: 'rb-tf-1', name: '佣兵·铁卫', lv: 8, vocation: 1, zhanli: 300 },
-  { id: 'rb-tf-2', name: '佣兵·游侠', lv: 8, vocation: 2, zhanli: 280 },
-  { id: 'rb-tf-3', name: '佣兵·术士', lv: 8, vocation: 3, zhanli: 260 },
-  { id: 'rb-tf-4', name: '佣兵·祭司', lv: 8, vocation: 1, zhanli: 240 },
-  { id: 'rb-tf-5', name: '佣兵·刺客', lv: 8, vocation: 3, zhanli: 220 },
-];
-
-export function ybPartnerRoster(): Array<{ id: string; name: string; lv: number; vocation: number; zhanli: number }> {
-  return YB_PARTNERS.map((x) => ({ ...x }));
+/** 佣兵伙伴池 = 同一账号内其他角色（真实等级/装等/战力/装备），按团本行要求筛选。 */
+function ybPartnerOpts(mapId: string) {
+  const row = ybMapRow(mapId);
+  if (!row) return null;
+  return {
+    mapId: row.id,
+    minLv: row.mapLvRequire > 0 ? row.mapLvRequire : undefined,
+    minEquipLv: row.mapEquipeLvRequire > 0 ? row.mapEquipeLvRequire : undefined,
+    minZhanli: row.combatRequire > 0 ? row.combatRequire : undefined,
+  };
 }
 
-/** 假 PlayerRecord 走 playerview.viewPlayerOf：产出完整 ViewPlayer（userModel.showPlayer 要用）。 */
-function partnerView(x: { id: string; name: string; lv: number; vocation: number }) {
-  return viewPlayerOf({
-    id: x.id, name: x.name, lv: x.lv, exp: 0, race: 1, vocation: x.vocation, sex: 1,
-    items: [], skills: [],
-  } as unknown as PlayerRecord);
+export function ybPartnerRoster(owner?: PlayerRecord | string, mapId?: string): Array<{ id: string; name: string; lv: number; vocation: number; zhanli: number }> {
+  const opts = mapId ? (ybPartnerOpts(mapId) ?? {}) : {};
+  return partnerCatalog(owner, opts).map((x) => ({ id: x.gid, name: x.name, lv: x.lv, vocation: x.vocation, zhanli: x.zhanli }));
 }
 
-function partnerViewOfId(id: string) {
-  const x = YB_PARTNERS.find((e) => e.id === String(id ?? '').trim());
-  return x ? partnerView(x) : null;
+function partnerViewOfId(p: PlayerRecord, id: string) {
+  const rec = partnerRecords(p).find((x) => String(x.id) === String(id ?? '').trim());
+  return rec ? viewPlayerOf(rec) : null;
 }
 
 /** 伙伴技能方案（每人与 players 一一对应；客户端按下标取 skillPrograms[n].list）。 */
@@ -208,12 +208,11 @@ function ybProgramList() {
   ] };
 }
 
-export function ybPartnersPayload(mapId: string) {
-  const row = ybMapRow(mapId);
-  const need = row ? row.teamNumRequire : 5;
-  const roster = YB_PARTNERS.slice(0, Math.max(1, need));
+export function ybPartnersPayload(owner: PlayerRecord | string | undefined, mapId: string) {
+  const opts = ybPartnerOpts(mapId);
+  const roster = opts ? (partnerPlayers(owner, opts) as unknown as Array<Record<string, unknown>>) : [];
   return {
-    players: roster.map((x) => partnerView(x)),
+    players: roster,
     skillPrograms: roster.map(() => ybProgramList()),
     skillDefPrograms: [],
     moNengDefPrograms: [],
@@ -295,8 +294,8 @@ export function ybListPayload(p: PlayerRecord) {
   const st = ybStateOf(p);
   const list = st.hires.map((h) => {
     const partners = (h.partners ?? [])
-      .map((id) => partnerViewOfId(id))
-      .filter((v) => v !== null) as Array<ReturnType<typeof partnerView>>;
+      .map((id) => partnerViewOfId(p, id))
+      .filter((v) => v !== null) as Array<ReturnType<typeof viewPlayerOf>>;
     return {
       id: h.mapId,
       status: 1,
@@ -319,7 +318,8 @@ export function ybApply(p: PlayerRecord, mapId: string, partnerIds: Array<{ intV
   if (!row) return fail('未知地图 ' + String(mapId));
   const ids = (partnerIds ?? []).map((x) => String(x?.strValue ?? '').trim()).filter((s) => s.length > 0);
   if (ids.length !== row.teamNumRequire) return fail('阵容人数必须是 ' + String(row.teamNumRequire));
-  if (ids.some((id) => !YB_PARTNERS.some((x) => x.id === id))) return fail('阵容包含未知伙伴');
+  const eligible = new Set(ybPartnerRoster(p, row.id).map((x) => x.id));
+  if (ids.some((id) => !eligible.has(id))) return fail('阵容包含未知伙伴');
   if (new Set(ids).size !== ids.length) return fail('阵容有重复伙伴');
   if (Number(p.lv ?? 0) < row.mapLvRequire) return fail('等级不足 ' + String(row.mapLvRequire));
   const cur = st.hires.find((h) => h.mapId === row.id);
@@ -414,7 +414,7 @@ export function ybRankPayload(p: PlayerRecord) {
     friendCoin: st.friendCoin,
     collectNum: 0,
     soldierNum: st.hires.length,
-    playerInfo: [dreamOf({ id: String(p.id), name: String(p.name ?? ''), lv: Number(p.lv ?? 1), zhanli: 1000 + Number(p.lv ?? 1) * 20, vocation: Number(p.vocation ?? 1) })],
+    playerInfo: [dreamOf({ id: String(p.id), name: String(p.name ?? ''), lv: Number(p.lv ?? 1), zhanli: zhanliOf(p), vocation: Number(p.vocation ?? 1) })],
     playerOtherInfo: [],
   });
   rows.sort((a, b) => Number(b.friendCoin ?? 0) - Number(a.friendCoin ?? 0));
@@ -422,44 +422,34 @@ export function ybRankPayload(p: PlayerRecord) {
   return { list: rows };
 }
 
-/** 1010 的招募池：服务器没有跨服佣兵市场的数据源，用本地机器人候选（数值按 power 递增）。 */
-const RECRUIT_POOL = [
-  { teamId: 'yb-mt-1', name: '青铜守卫队', power: 1180, price: 600 },
-  { teamId: 'yb-mt-2', name: '白银游侠队', power: 1560, price: 750 },
-  { teamId: 'yb-mt-3', name: '赤铜术士队', power: 1940, price: 900 },
-  { teamId: 'yb-mt-4', name: '黑铁先锋队', power: 2320, price: 1050 },
-  { teamId: 'yb-mt-5', name: '翡翠祭司队', power: 2700, price: 1200 },
-  { teamId: 'yb-mt-6', name: '苍蓝刺客队', power: 3080, price: 1350 },
-  { teamId: 'yb-mt-7', name: '紫电狂战团', power: 3460, price: 1500 },
-  { teamId: 'yb-mt-8', name: '金辉圣殿团', power: 3840, price: 1650 },
-  { teamId: 'yb-mt-9', name: '星河守望团', power: 4220, price: 1800 },
-  { teamId: 'yb-mt-10', name: '烈焰远征团', power: 4600, price: 1950 },
-  { teamId: 'yb-mt-11', name: '幽夜巡林团', power: 4980, price: 2100 },
-  { teamId: 'yb-mt-12', name: '天灾要塞团', power: 5360, price: 2250 },
-];
-
 const PAGE_SIZE = 7;
 
-/** 1010 -> SoldierRecruitInfoList（countList 每行 strValue = 区间下界字符串，intValue = 该区间数量）。 */
+/**
+ * 1010 -> SoldierRecruitInfoList（countList 每行 strValue = 区间下界字符串，intValue = 该区间数量）。
+ * batch62：招募池与 1006 同口径 —— 同一账号内其他真实角色（按团本行等级/装等/战力筛选），
+ * 每行 teamId = 角色 id、name = 角色名、power = 真实战力、playerInfo[0] = 完整 ViewPlayer、
+ * price = GuyongbingData.requireGold 的钻石数；无可用角色时 list/countList 为空态（不再写死假佣兵）。
+ */
 export function ybRecruitPayload(p: PlayerRecord, mapId: string, page: number, min: number, max: number) {
-  const st = ybStateOf(p);
+  ybStateOf(p);
   const m = Number.isFinite(min) ? min : 0;
   const x = Number.isFinite(max) ? max : -1;
   const inRange = (power: number) => (m <= 0 || power >= m) && (x <= 0 || power <= x);
-  const pool = RECRUIT_POOL.map((e, i) => {
-    const mate = YB_PARTNERS[i % YB_PARTNERS.length];
-    return {
-      teamId: e.teamId,
-      name: e.name,
-      power: e.power,
-      serverId: 's1',
-      playerInfo: [partnerView(mate)],
-      isCollect: 0,
-      price: e.price,
-    };
-  });
+  const opts = ybPartnerOpts(mapId);
+  const row = ybMapRow(mapId);
+  const price = row?.requireGold ?? 0;
+  const records = opts ? partnerRecords(p, opts) : [];
+  const pool = records.map((rec) => ({
+    teamId: 'yb-' + String(rec.id),
+    name: String(rec.name ?? ''),
+    power: zhanliOf(rec),
+    serverId: 's1',
+    playerInfo: [viewPlayerOf(rec)],
+    isCollect: 0,
+    price,
+  }));
   const countList = ybZhanliIntervals().map((iv) => ({
-    intValue: RECRUIT_POOL.filter((e) => e.power >= iv.min && (iv.max <= 0 || e.power <= iv.max)).length,
+    intValue: pool.filter((e) => e.power >= iv.min && (iv.max <= 0 || e.power <= iv.max)).length,
     strValue: String(iv.min),
   }));
   const filtered = pool.filter((e) => inRange(e.power));

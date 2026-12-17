@@ -553,7 +553,7 @@ const handlers: Record<number, Handler> = {
   },
   // 1903 -> Partners：可入队的佣兵/伙伴（KaoRouFormationDlg 用 players + skillPrograms 渲染伙伴列表）
   1903: (_d, ctx, uuid) => {
-    ctx.send(1903, krPartnerPayload(), 0, uuid);
+    ctx.send(1903, krPartnerPayload(ctx.player), 0, uuid);
   },
   // 1905 Int3Str2Msg{intValue:页签, intValue2:页码, intValue3:列表类型, strValue:方向('0'/'1'/'-1')} -> LinJuList
   1905: (d, ctx, uuid) => {

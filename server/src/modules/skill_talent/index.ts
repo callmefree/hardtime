@@ -445,7 +445,7 @@ const handlers: Record<number, Handler> = {
   945: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) { ctx.send(945, null, -1, uuid); return; }
-    ctx.send(945, pkRosterPayload(), 0, uuid);
+    ctx.send(945, pkRosterPayload(p, String(d?.str ?? '')), 0, uuid);
     ctx.log("PARTNER 945 " + (p ? p.name : "-") + " map=" + String(d?.str ?? ""));
   },
   // 946 幻境伙伴入队（Int2Str2Msg{strValue:伙伴id,intValue:方案,intValue2:类型,strValue2:mapId} → Partners）
@@ -455,7 +455,7 @@ const handlers: Record<number, Handler> = {
     const type = Number(d?.intValue2 ?? 1);
     const id = String(d?.strValue ?? "");
     const idx = Number(d?.intValue ?? 1);
-    const r = pkJoin(p, pkHjKey(type), id, idx, PK_MAX_HJ);
+    const r = pkJoin(p, pkHjKey(type), id, idx, PK_MAX_HJ, String(d?.strValue2 ?? ''));
     ctx.send(946, pkTeamPayload(p, pkHjKey(type)), r.ok ? 0 : -1, uuid);
     if (r.ok) world.save();
     ctx.log("PARTNER 946 " + p.name + " type=" + type + " id=" + id + " idx=" + idx + " ok=" + r.ok + (r.full ? " full" : ""));
@@ -588,7 +588,7 @@ const handlers: Record<number, Handler> = {
   974: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) { ctx.send(974, null, -1, uuid); return; }
-    ctx.send(974, pkRosterPayload(), 0, uuid);
+    ctx.send(974, pkRosterPayload(p, String(d?.str ?? '')), 0, uuid);
     ctx.log("ARENASIGNUP 974 " + p.name + " map=" + String(d?.str ?? ""));
   },
   // ---- 第 128 轮：佣兵 Yongbing 族 1001 / 1002 / 1003 / 1004 / 1005 / 1006 / 1007 / 1009 / 1010 ----
@@ -658,10 +658,10 @@ const handlers: Record<number, Handler> = {
     }
     ctx.log("YB 1005 " + String(p.name) + " ok=" + String(r.ok) + " count=" + String(r.count) + " cost=" + String(r.cost) + (r.ok ? "" : " reason=" + r.reason));
   },
-  // 1006 IdMsg{str:地图 id} -> Partners：5 个伙伴 + 等长的技能方案（不足 5 人客户端无法出战）。
+  // 1006 IdMsg{str:地图 id} -> Partners：同一账号其他角色（按团本要求筛选）+ 等长的技能方案。
   1006: (d, ctx, uuid) => {
     const mapId = String(d?.str ?? "");
-    const body = ybPartnersPayload(mapId);
+    const body = ybPartnersPayload(ctx.player, mapId);
     ctx.send(1006, body, 0, uuid);
     ctx.log("YB 1006 " + String(ctx.player?.name ?? "?") + " map=" + mapId + " partners=" + String(body.players.length));
   },

@@ -87,11 +87,13 @@ function programListOf() {
   ] };
 }
 
-/** 327 / 1072 Partners：可入队伙伴 + 每人的技能方案。 */
-export function partnersPayload() {
+/** 327 / 1072 Partners：可入队伙伴（同一账号其他角色，按副本地图等级要求筛选）+ 每人的技能方案。 */
+export function partnersPayload(owner?: PlayerRecord | string, mapId?: string) {
+  const opts = mapId ? { mapId } : {};
+  const players = partnerPlayers(owner, opts);
   return {
-    players: partnerPlayers(),
-    skillPrograms: partnerCatalog().map(() => programListOf()),
+    players,
+    skillPrograms: players.map(() => programListOf()),
     skillDefPrograms: [],
     moNengDefPrograms: [],
   };
@@ -116,10 +118,8 @@ export function programIndexOf(ownerId: string, huobanId: string): number {
 
 /** 200 SkillYuSheList：每个伙伴一条（id = 伙伴 playerId，FubenHuobanView 用它反查列表项）。 */
 export function skillYuShePayload(ownerId: string, ids: string[], scene = 1) {
-  const cb = partnerCatalog();
   const list = ids.map((id) => {
     const idx = programIndexOf(ownerId, id);
-    void cb;
     return {
       id,
       skillIdx: idx,
@@ -155,9 +155,8 @@ function mzOf(ownerId: string): MzTeam {
 /** MzTeam 载荷：self + 已入队伙伴；time 是「秒数」倒计时（客户端直接 startTimer）。 */
 export function mzTeamPayload(p: PlayerRecord) {
   const t = mzOf(p.id);
-  // 伙伴的 ViewPlayer 必须走 rooms.partnerPlayers()（那边的 viewPlayerOf 是「佣兵局部实现」，
-  // 不读背包/技能；直接用 playerview.viewPlayerOf 会解引用 partnerCatalog 条目上不存在的 items）。
-  const pv = new Map(partnerPlayers().map((v) => [String(v.playerMsg.id), v]));
+  // 伙伴的 ViewPlayer 走 rooms.partnerPlayers(p)（同一账号其他角色的真实快照）。
+  const pv = new Map((partnerPlayers(p) as unknown as Array<{ playerMsg?: { id?: string } }>).map((v) => [String(v.playerMsg?.id ?? ''), v]));
   const players = [viewPlayerOf(p)];
   for (const id of t.members) {
     const v = pv.get(id);
@@ -174,7 +173,7 @@ export function mzTeamPayload(p: PlayerRecord) {
 /** 1073：木桩加伙伴（重复加入幂等）；返回最新载荷。 */
 export function mzAdd(p: PlayerRecord, huobanId: string): boolean {
   const t = mzOf(p.id);
-  if (!partnerCatalog().some((x) => x.gid === huobanId)) return false;
+  if (!partnerCatalog(p).some((x) => x.gid === huobanId)) return false;
   if (!t.members.includes(huobanId)) t.members.push(huobanId);
   return true;
 }

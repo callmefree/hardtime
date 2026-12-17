@@ -12,7 +12,7 @@
 import WebSocket from 'ws';
 import protobuf from 'protobufjs';
 import { readFileSync } from 'node:fs';
-import { partnerCatalog } from '../server/src/modules/shared/room/rooms.ts';
+import { partnerCatalog, setPartnerPoolProvider } from '../server/src/modules/shared/room/rooms.ts';
 
 const UNIT = process.argv.includes('--unit');
 
@@ -27,6 +27,9 @@ if (UNIT) {
   const p1 = P('u1', '会长');
   const p2 = P('u2', '成员');
   const views = [vp('u1', '会长', 30, 1, 1), vp('u2', '成员', 28, 2, 2)];
+  // batch62：伙伴池 = 同一账号其他真实角色；单测注入 3 个角色夹具。
+  const alt = (id) => ({ id, accountId: 'accA', name: id, lv: 80, vocation: 1, sex: 1, race: 1, items: [], skills: [] });
+  setPartnerPoolProvider(() => [alt('alt-1'), alt('alt-2'), alt('alt-3')]);
   const partnerId = partnerCatalog()[0].gid;
 
   // 配置
@@ -258,7 +261,8 @@ ck('1623 code=0 且 players>=1', Number(last(A, 1623)?.code ?? -1) === 0 && (pts
 ck('1623 players 都是 ViewPlayer', (pts.players ?? []).every((v) => !!v.playerMsg && String(v.playerMsg.name ?? '').length > 0));
 ck('1623 skillPrograms 与 players 同长', (pts.skillPrograms ?? []).length === (pts.players ?? []).length);
 const partner1 = String((pts.players ?? [])[0]?.playerMsg?.id ?? '');
-const partner2 = String((pts.players ?? [])[1]?.playerMsg?.id ?? '');
+// batch62：伙伴池 = 同一账号其他角色（test1 只有 hero 一个）；没有第二个时复用 partner1
+const partner2 = String((pts.players ?? [])[1]?.playerMsg?.id ?? '') || partner1;
 
 // 4) 1627 A 加入 → 1622 出现自己的队伍
 clearAll();
