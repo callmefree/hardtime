@@ -1,6 +1,10 @@
 // batch62：宝箱状态/一键前置条件、房间成员真实战力装备、伙伴池=同账号其他角色（按副本等级筛选）。
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+
+const HAS_DATA = existsSync(new URL('../../server/data/config/FubenConfig.txt', import.meta.url));
+const SKIP = { skip: !HAS_DATA && 'no server/data' };
 import { boxListBody } from '../../server/src/modules/shared/fuben/copyscene.ts';
 import * as R from '../../server/src/modules/shared/room/rooms.ts';
 import * as Y from '../../server/src/modules/skill_talent/yongbing.ts';
@@ -13,7 +17,7 @@ const alt = (i, lv = 80) => ({
 });
 const owner = { id: 'me', accountId: 'accA', name: '我', race: 1, vocation: 1, sex: 1, lv: 60, exp: 0, mapId: 'm1001', mapX: 0, mapY: 0, money: 0, gold: 0, createdAt: 0, equipUse: 2, items: [{ uuid: 'me1', tempId: 'E02030001', count: 1, bag: 2, slot: 0, random: { zhanli: 5000, mainAttr: [], specificAttr: [], appAttr: [] } }], skills: [], tasks: [], acceptable: [], doneTasks: [], cards: {}, mounts: [] };
 
-test('boxListBody：未击杀 UNCLAIMED / 已击杀 CLAIMABLE / 已开 CLAIMED', () => {
+test('boxListBody：未击杀 UNCLAIMED / 已击杀 CLAIMABLE / 已开 CLAIMED', SKIP, () => {
   const bosses = boxListBody('f1001', [], { playerId: 'me' }).boxes.map((b) => b.bossId);
   const initial = boxListBody('f1001', [], { playerId: 'me', teamMode: 1, allocationType: 0, magnification: 2 });
   assert.equal(initial.boxes.length, 4);
@@ -30,7 +34,7 @@ test('boxListBody：未击杀 UNCLAIMED / 已击杀 CLAIMABLE / 已开 CLAIMED',
   assert.equal(legacy.boxes[3].state, 1);
 });
 
-test('伙伴池：同账号其他角色 + 副本等级过滤 + 真实 ViewPlayer/装备/战力/装等', () => {
+test('伙伴池：同账号其他角色 + 副本等级过滤 + 真实 ViewPlayer/装备/战力/装等', SKIP, () => {
   const pool = [alt(1), alt(2), alt(3), alt(4), alt(5), alt(6, 5)];
   R.setPartnerPoolProvider((ownerId) => ownerId ? pool : pool);
   const filtered = R.partnerCatalog(owner, { mapId: 'S_f1002' });
@@ -48,7 +52,7 @@ test('伙伴池：同账号其他角色 + 副本等级过滤 + 真实 ViewPlayer
   assert.equal(R.partnerCatalog(owner, { mapId: 'S_f1003' }).length, 5, 'S_f1003 checkPartnerLv=23 仍过滤 Lv5');
 });
 
-test('房间成员：真实战力/装等 + 16 槽装备明细 + 伙伴 masterName', () => {
+test('房间成员：真实战力/装等 + 16 槽装备明细 + 伙伴 masterName', SKIP, () => {
   const m = R.memberOf(owner);
   assert.equal(m.zhanli, 1000 + 60 * 20 + 5000);
   assert.equal(m.equipLv, 40);
@@ -65,7 +69,7 @@ test('房间成员：真实战力/装等 + 16 槽装备明细 + 伙伴 masterNam
   assert.equal(body.playerInfo[1].playerMsg.equiplv, 40);
 });
 
-test('佣兵 1006/1010：同口径真实角色 + 团本等级/装等/战力筛选 + 空态', () => {
+test('佣兵 1006/1010：同口径真实角色 + 团本等级/装等/战力筛选 + 空态', SKIP, () => {
   const pool = [alt(1), alt(2), alt(3), alt(4), alt(5), alt(6, 5)];
   R.setPartnerPoolProvider(() => pool);
   const p = { ...owner, accountId: 'accA' };

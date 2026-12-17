@@ -65,10 +65,14 @@ export function getMap(id: string): MapDef | undefined {
   return loadMaps().get(id);
 }
 
-/** 角色伙伴等级要求（MapConfig.partnerLvRequest）：0/缺行 = 无限制。 */
+/** 角色伙伴等级要求（MapConfig.partnerLvRequest）：0/缺行/CI 无配置表 = 无限制。 */
 export function partnerLevelRequirementOf(mapId: string): number {
-  const v = Number(getMap(String(mapId ?? ''))?.partnerLvRequest ?? 0);
-  return Number.isFinite(v) && v > 0 ? v : 0;
+  try {
+    const v = Number(getMap(String(mapId ?? ''))?.partnerLvRequest ?? 0);
+    return Number.isFinite(v) && v > 0 ? v : 0;
+  } catch {
+    return 0;
+  }
 }
 
 export interface MapTransfer {

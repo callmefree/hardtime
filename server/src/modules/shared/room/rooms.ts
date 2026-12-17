@@ -233,7 +233,9 @@ export function partnerCatalog(owner?: PlayerRecord | string, opts: PartnerPoolO
 export function partnerPlayers(owner?: PlayerRecord | string, opts: PartnerPoolOpts = {}) {
   const ownerName = owner && typeof owner === 'object' ? String((owner as PlayerRecord).name ?? '') : '';
   return partnerRecords(owner, opts).map((p) => {
-    const v = coreViewPlayerOf(p) as unknown as Record<string, unknown>;
+    let v: Record<string, unknown> | null = null;
+    try { v = coreViewPlayerOf(p) as unknown as Record<string, unknown>; } catch { v = null; }
+    if (!v) v = viewPlayerOf({ gid: String(p.id), name: String(p.name ?? ''), lv: Number(p.lv ?? 1), vocation: Number(p.vocation ?? 1), sex: Number(p.sex ?? 1), zhanli: zhanliOf(p) }, true);
     return { ...v, masterName: ownerName, iszhuzhan: 0 };
   });
 }
@@ -277,7 +279,10 @@ function viewPlayerOf(
   detail?: RoomPlayerDetail | null,
   masterNameOverride?: string,
 ) {
-  const full = (detail?.view ?? (who.record ? (coreViewPlayerOf(who.record) as unknown as Record<string, unknown>) : null)) as Record<string, unknown> | null;
+  let full = detail?.view ?? null;
+  if (!full && who.record) {
+    try { full = coreViewPlayerOf(who.record) as unknown as Record<string, unknown>; } catch { full = null; }
+  }
   if (full) {
     const baseMsg = (full.playerMsg ?? {}) as Record<string, unknown>;
     const playerMsg = {
