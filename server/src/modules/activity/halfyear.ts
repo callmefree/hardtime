@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../core/spend.ts';
 /**
  * 第 101 轮：半周年活动 HalfYear 20 号（1311–1330）
  *
@@ -333,6 +334,7 @@ export function hyPassBuy(
     const gold = Math.max(0, Math.floor(Number(p.gold ?? 0)));
     if (gold < cost) return { ...empty, reason: 'gold', points: want, cost, count, max: cap };
     p.gold = gold - cost;
+    addDiamondSpent(p, cost);
     st.passCount = count + want;
     return { ok: true, points: want, cost, count: st.passCount, max: cap };
 }

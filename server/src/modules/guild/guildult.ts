@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../core/spend.ts';
 /**
  * 第 136 轮：公会终极 Boss（GuildUltBoss）剩余 9 号：1801 / 1806 / 1810 / 1812 / 1818 / 1819 / 1821 / 1823 / 1824。
  *
@@ -330,7 +331,7 @@ export function ultBuffUp(p: PlayerRecord | null, targetIdRaw: string): { ok: bo
   if (!cost) return { ok: false, reason: 'no-cost' };
   const have = cost.currency === 10004 ? Number(p.gold ?? 0) : Number(p.money ?? 0);
   if (have < cost.count) return { ok: false, reason: 'no-money' };
-  if (cost.currency === 10004) p.gold -= cost.count;
+  if (cost.currency === 10004) { p.gold -= cost.count; addDiamondSpent(p, cost.count); }
   else p.money -= cost.count;
   st.buff[group] = target.id;
   st.log.push({ playerId: p.id, playerName: p.name, group, buffId: target.id, lv: target.buffLv, at: Date.now() });

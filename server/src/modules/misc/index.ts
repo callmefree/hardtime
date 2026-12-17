@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../core/spend.ts';
 // 杂项模块（C2S 1541-1553 / 1556 / 1681-1688 / 1690 / 1692 / 1694-1696 / 1699-1700 / 1702 / 1705 /
 // 1711-1713 / 1721-1722 / 1724-1728 / 1901-1903 / 1905-1907 / 1909-1918 / 1920-1924）。
 //
@@ -331,7 +332,7 @@ const handlers: Record<number, Handler> = {
     const has = virtual ? p.gold : countItem(p, cost.itemId);
     const r = mtVitalityBuy(p, gap, has);
     if (r.ok && r.cost > 0) {
-      if (virtual) p.gold = Math.max(0, p.gold - r.cost);
+      if (virtual) { p.gold = Math.max(0, p.gold - r.cost); addDiamondSpent(p, r.cost); }
       else consumeItems(p, [{ tempId: cost.itemId, count: r.cost }]);
     }
     if (r.ok) world.save();

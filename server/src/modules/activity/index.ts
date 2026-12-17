@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../core/spend.ts';
 // 运营活动/日常模块（184 个 C2S 号）：签到（日/周/累计/补签）、日常活跃与红点、节日活动
 // （春节/新年/愚人节/劳动节/十一/半周年/元旦）、轮值活动（XunHuan/TBCLunZhi）、回归召回、
 // 命运 Fate（1521-1538）、平台活动（QQ/微信/支付宝）、外域 WYHD、活动小游戏（钓鱼/整理/抽奖）。
@@ -1086,7 +1087,7 @@ const handlers: Record<number, Handler> = {
   // 2044/2047 的 HOT 表只有 req(IdMsg) 没有 resp ⇒ 结果只能靠帧头 code（ackCode(0/-1)），正文恒空。
   // 2042 的 taskId/taskScore/taskStatus 现在取真台账：hd_chongqian 用 476 累计充值 rmb，
   // hd_costgold 因仓库无「累计消耗货币」台账恒 0（标 unwired，不编造）。
-  2042: (d, ctx, uuid) => ctx.send(2042, springRankPayload(d?.str, Date.now(), ctx.player), 0, uuid),
+  2042: (d, ctx, uuid) => ctx.send(2042, springRankPayload(d?.str, Date.now(), ctx.player, world.allPlayers()), 0, uuid),
   2044: (d, ctx, uuid) => {
     const p = ctx.player;
     if (!p) return ackCode(ctx, 2044, -1, uuid);
@@ -1570,7 +1571,7 @@ const handlers: Record<number, Handler> = {
     if (!p) return ackCode(ctx, 920, -1, uuid);
     const gap = Number(d?.it ?? 0);
     const r = labourHydBuy(p, gap, p.gold ?? 0);
-    if (r.ok && r.cost > 0) p.gold = Math.max(0, (p.gold ?? 0) - r.cost);
+    if (r.ok && r.cost > 0) { p.gold = Math.max(0, (p.gold ?? 0) - r.cost); addDiamondSpent(p, r.cost); }
     if (r.ok) world.save();
     ctx.send(920, labourPassPayload(p), r.ok ? 0 : -1, uuid);
     if (r.ok) ctx.push(918, labourPassPayload(p));

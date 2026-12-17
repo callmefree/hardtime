@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../core/spend.ts';
 /**
  * 第 89 轮：TBC 前夕活动（tbcqianxi）家族 15 号（签到 / 通行证 / 礼包 / 兑换 / 年兽入侵 / 排行）
  *
@@ -360,6 +361,7 @@ export function tbcPassBuy(p: PlayerRecord, points: number) {
     const cost = n * per;
     if ((p.gold ?? 0) < cost) return { ok: false, reason: 'gold', cost };
     p.gold = (p.gold ?? 0) - cost;
+    addDiamondSpent(p, cost);
     st.pass = (st.pass ?? 0) + n;
     st.passBuy = (st.passBuy ?? 0) + n;
     return { ok: true, cost, count: st.pass };

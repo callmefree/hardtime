@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../core/spend.ts';
 // 充值/礼包/战令/基金模块（61 个 C2S 号）：首充、累充、VIP/尊享、限时礼包、战令、职业基金、
 // 购买次数与春节/新年/国庆/半周年/劳动节/TBC/轮值活动的付费面（充值回执、礼包购买、战令购买/领取、基金领取）。
 //
@@ -600,7 +601,7 @@ const handlers: Record<number, Handler> = {
       ctx.log("LABOUR GIFT REJECT " + p.name + " type=" + type + " id=" + id);
       return;
     }
-    if (r.price > 0) p.gold = Math.max(0, (p.gold ?? 0) - r.price);
+    if (r.price > 0) { p.gold = Math.max(0, (p.gold ?? 0) - r.price); addDiamondSpent(p, r.price); }
     grantSignItems(ctx, p, { items: r.items });
     world.save();
     ctx.send(922, { it: r.it }, 0, uuid);
@@ -691,6 +692,7 @@ const handlers: Record<number, Handler> = {
       return;
     }
     p.gold = Math.max(0, Number(p.gold ?? 0) - chk.cost);
+    addDiamondSpent(p, chk.cost);
     zhanLingApplyBuy(p, chk.points, Date.now());
     pushGoldAll(ctx, p, 0);
     world.save();
@@ -765,6 +767,7 @@ const handlers: Record<number, Handler> = {
         return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
       }
       p.gold -= row.currPrice;
+      addDiamondSpent(p, row.currPrice);
     }
     for (const [tid, cnt] of row.awards) grantSignItems(ctx, p, { items: [[tid, cnt]] });
     p.springGift = { ...bought, [key]: n + 1 };

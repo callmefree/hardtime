@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../core/spend.ts';
 // 商城模块（91 个 C2S 号：商城/拍卖行/福文/圣魔币/元境礼包/累充与充值礼包/B4 平台活动/箱子开奖）。
 //
 // 纯逻辑在 shop.ts（商品与钱包）、auction.ts（挂牌/分页）、recharge.ts（充值礼包与钱包落账）、
@@ -224,6 +225,7 @@ function shopSpend(ctx: Ctx, p: PlayerRecord, moneyType: number, total: number, 
     const have = Number(p.gold ?? 0);
     if (have < total) { ctx.log(`${tag} NO MONEY gold=${have} need=${total}`); return null; }
     p.gold = have - total;
+    addDiamondSpent(p, total);
     return () => pushWalletAll(ctx, p);
   }
   if (kind === 'huan') {

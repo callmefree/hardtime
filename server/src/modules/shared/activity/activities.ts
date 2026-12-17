@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../../core/spend.ts';
 /**
  * 第 85 轮：活动中心（愚人节 AprilFools / 半周年 HalfYear / 十一活动 Eleven，共 21 号）
  *
@@ -155,6 +156,7 @@ export function actPassBuy(
     const gold = Math.max(0, Math.floor(Number(p.gold ?? 0)));
     if (gold < cost) return { ...empty, reason: 'gold', points: want, cost, count, max: cap };
     p.gold = gold - cost;
+    addDiamondSpent(p, cost);
     st.passCount = count + want;
     return { ok: true, points: want, cost, count: st.passCount, max: cap };
 }

@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../core/spend.ts';
 // 战斗与场景模块（78 个 C2S 号）：普攻/技能释放与结算、buff/蓝耗、怪物上线与移动、刷怪与击杀掉落、
 // 场景同屏与 AOI（S2C_13/14/15/16/17）、传送与传送门、复活、托管/挂机与幻境战场收割、竞技场 PK 预览与回放。
 //
@@ -2113,6 +2114,7 @@ const handlers: Record<number, Handler> = {
         return;
       }
       p.gold -= q.cost;
+      addDiamondSpent(p, q.cost);
     } else if (!consumeItems(p, [{ tempId: q.item, count: q.cost }])) {
       ackCode(ctx, 1842, -1, uuid);
       ctx.log("WORLDBOSS 1842 noitem " + p.name + " need=" + q.cost + " " + q.item);
@@ -3006,6 +3008,7 @@ const handlers: Record<number, Handler> = {
       ctx.log('ARENA 641 buy k=' + String(k) + ' reject=' + String(r.reason ?? '') + ' cost=' + String(r.cost));
     } else {
       p.gold = Math.max(0, Number(p.gold ?? 0) - r.cost);
+      addDiamondSpent(p, r.cost);
       pushGoldAll(ctx, p, 0);
       pvpStore(p); // r354 Batch 13E（P7 ⑤）：购买次数台账落盘
       world.save();
@@ -3038,6 +3041,7 @@ const handlers: Record<number, Handler> = {
       ctx.log('ARENA 971 buy k=' + String(k) + ' reject=' + String(r.reason ?? '') + ' cost=' + String(r.cost));
     } else {
       p.gold = Math.max(0, Number(p.gold ?? 0) - r.cost);
+      addDiamondSpent(p, r.cost);
       pushGoldAll(ctx, p, 0);
       world.save();
       ctx.send(640, arenaStatusFor(p.id, true), 0, 0);

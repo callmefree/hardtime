@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../../core/spend.ts';
 /**
  * 第 107 轮：回归活动 ReturnActivity / HuiGui 族 5 号（1331 / 1336 / 1340 / 1344 / 1349）
  *
@@ -396,6 +397,7 @@ export function hgCJBuy(p: any, itRaw: unknown): {
   const n = ten ? 10 : 1;
   if (st.drawn + n > cap) return fail('draw-cap', ten, false);
   p.gold = have - cost.count;
+  addDiamondSpent(p, cost.count);
   const strs: string[] = [];
   const items: Array<[string, number]> = [];
   for (let i = 0; i < n; i++) {

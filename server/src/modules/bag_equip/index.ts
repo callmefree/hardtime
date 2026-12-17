@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../core/spend.ts';
 // 背包/装备模块（80 个 C2S 号：背包格位、穿戴/脱下、整理、仓库、分解、宝石镶嵌、时装外观、掉落拾取）。
 //
 // 纯逻辑在 bagslot.ts（格位分配）、bank.ts（仓库分页）、equips.ts / equiplv.ts（装备明细）、
@@ -233,7 +234,7 @@ function bsSpend(ctx: Ctx, p: PlayerRecord, costs: Array<{ tempId: string; count
     if (cur >= 0) {
       const left = cur - n;
       if (id === '10001' || id === '10002') p.money = left;
-      else if (id === '10003' || id === '10004') p.gold = left;
+      else if (id === '10003' || id === '10004') { p.gold = left; addDiamondSpent(p, n); }
       else (p as any).wallets[id] = left;
       bsPushMoney(ctx, p, id, left);
     } else {
@@ -830,7 +831,7 @@ const handlers: Record<number, Handler> = {
     if (lackItem || lackCur) return ctx.send(20, { errorNum: -1, param: [] }, -1, 0);
     if (cost.costItems.length) consumeItems(p, cost.costItems);
     for (const c of cost.currencies) {
-      if (c.id === 10003) p.gold -= c.count;
+      if (c.id === 10003) { p.gold -= c.count; addDiamondSpent(p, c.count); }
       else p.money -= c.count;
     }
     p.shenghen = { level: cur + 1 };
@@ -1416,6 +1417,7 @@ const handlers: Record<number, Handler> = {
     }
     if (needGold > 0) {
       p.gold -= needGold;
+      addDiamondSpent(p, needGold);
       pushAttrs(ctx, p.id, [{ key: ATT.gold, value: String(p.gold) }]);
     }
     if (needItemCount > 0) {
@@ -1692,7 +1694,7 @@ const handlers: Record<number, Handler> = {
       p.items = p.items.filter((x) => (x.count ?? 0) > 0);
     }
     for (const c of cost.currencies) {
-      if (c.id === 10003) p.gold -= c.count;
+      if (c.id === 10003) { p.gold -= c.count; addDiamondSpent(p, c.count); }
       else p.money -= c.count;
       pushAttrs(ctx, p.id, [{ key: c.id, value: String(c.id === 10003 ? p.gold : p.money) }]);
     }
@@ -1732,7 +1734,7 @@ const handlers: Record<number, Handler> = {
       p.items = p.items.filter((x) => (x.count ?? 0) > 0);
     }
     for (const c of cost.currencies) {
-      if (c.id === 10003 || c.id === 10004) p.gold -= c.count;
+      if (c.id === 10003 || c.id === 10004) { p.gold -= c.count; addDiamondSpent(p, c.count); }
       else if (c.id === 10001 || c.id === 10002) p.money -= c.count;
       else {
         p.wallets = p.wallets ?? {};

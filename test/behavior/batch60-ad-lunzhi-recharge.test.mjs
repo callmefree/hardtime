@@ -147,11 +147,19 @@ test('batch60 :: 累计充值——老兵累计赞助按 recharge.total 判进�
   assert.equal(sp2.find((r) => r.id === '101104').list[0].it2, 60, '进度显示截断到目标');
 });
 
-test('batch60 :: 未知条件族（F_CostGold 累计消费钻石）保留旧静态口径不改（用户登记下批）', SKIP, () => {
+test('batch60/61 :: F_CostGold 累计消费钻石接入真实台账 p.diamondSpent', SKIP, () => {
   const p = makePlayer({ lv: 35 });
   const body = LZ.lzInfoPayload(p);
-  assert.equal(body.lzhdConsumeInfo[0].status, 2, '未动：首行仍静态可领');
-  assert.equal(body.lzhdConsumeInfo[1]?.status ?? 1, 1, '未动：次行仍进行中');
+  assert.equal(body.lzhdConsumeInfo[0].status, 2, '阈值 0 福利礼包可领');
+  assert.equal(body.lzhdConsumeInfo[1]?.status ?? 1, 1, '消费 0 时 200 档不可领');
+  p.diamondSpent = 250;
+  const body2 = LZ.lzInfoPayload(p);
+  const r200 = body2.lzhdConsumeInfo.find((r) => r.id === '101102');
+  const r300 = body2.lzhdConsumeInfo.find((r) => r.id === '101103');
+  assert.equal(r200.status, 2, '消费 250 ≥ 200 可领');
+  assert.equal(r200.list[0].it2, 200, '进度截断到目标');
+  assert.equal(r300.status, 1, '消费 250 < 300 未完成');
+  assert.equal(r300.list[0].it2, 250, '未满进度显示真实分子');
 });
 
 test('batch60 :: 活跃度战令进阶礼包 474 购买后解锁付费轨、一次性限购拦截二次', SKIP, () => {

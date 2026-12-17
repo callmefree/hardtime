@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../core/spend.ts';
 /**
  * 第 148 轮：元旦 / 新春（Special / QingRen）活动族 672 / 673 / 675 / 676 / 666 / 1666 / 995。
  *
@@ -118,6 +119,7 @@ export function nyClaim(
     if (moneyType === '10003') {
       if ((p.gold ?? 0) < total) return { ok: false, reason: 'gold', used };
       p.gold = (p.gold ?? 0) - total;
+      addDiamondSpent(p, total);
     } else if (moneyType === '10002' || moneyType === '10004') {
       if ((p.money ?? 0) < total) return { ok: false, reason: 'money', used };
       p.money = (p.money ?? 0) - total;

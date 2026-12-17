@@ -3,7 +3,7 @@
 //   PROTO_DIR=hot PORT=9100 WORLD_FILE=... node tools/check-worldboss.mjs
 // 断言依据（client-hot 抠出来的消费者）：
 //   worldBossDlg.refresh        -> 1834；worldBossData.bossId[0].indexOf(strValue) 反查行；按 intValue==1 优先、strValue3 升序排
-//   WorldBossSubView.onShowBossInfo -> 1835：bossId 必须是 MonsterData 里的怪（查 spine）、time 是剩余秒、
+//   WorldBossSubView.onShowBossInfo -> 1835：bossId 必须是 MonsterData 里的怪（查 spine）、time 是剩余毫秒（客户端 startTimer 直接用 ms 并与 18e5 比较）、
 //                                   nandu 决定 worldBossRoleNum 队伍人数、awardStatus 按 it2==行下标+1 匹配、rank>rankPer 时用 range
 //   WorldBossSubView            -> 进详情发 1837{str:bossId}；挑战发 1836；助战发 1838（回调 code=0 才刷新）
 //   WorldBossManager            -> S2C_1836 code=0 关界面；S2C_1844 弹 GuildLongPopDlg（只读 strValue 做 formatNum）
@@ -94,14 +94,14 @@ if (UNIT) {
   ck('1834 strValue = 行首怪 id', list.bosslist[0].strValue === 'SL_BS1000001');
   ck('1834 strValue2 = 行名', list.bosslist[0].strValue2 === '深渊领主');
   ck('1834 恰好 1 条 intValue=1', list.bosslist.filter((b) => b.intValue === 1).length === 1);
-  ck('1834 strValue3 是秒数字符串', list.bosslist.every((b) => /^\d+$/.test(b.strValue3) && Number(b.strValue3) > 0));
+  ck('1834 strValue3 是毫秒数字符串', list.bosslist.every((b) => /^\d+$/.test(b.strValue3) && Number(b.strValue3) >= 1000 && Number(b.strValue3) % 1000 === 0));
   const pb = mk('ub');
   const info = M.wbInfoPayload(pb, rows[0].bossIds[0], [pb, pa]);
   ck('1835 bossId 是该行的怪', rows[0].bossIds.includes(info.bossId));
   ck('1835 nandu 从 1 起', info.nandu === 1);
   ck('1835 challengeNum = 3', info.challengeNum === 3);
   ck('1835 buyNum = 0', info.buyNum === 0);
-  ck('1835 time 是秒数字符串', /^\d+$/.test(info.time));
+  ck('1835 time 是毫秒数字符串', /^\d+$/.test(info.time) && (Number(info.time) === 0 || Number(info.time) >= 1000));
   ck('1835 range 是百分比串', info.range.endsWith('%'));
   ck('1835 listValue = 11 个怪', info.listValue.length === 11);
   ck('1835 awardStatus it2 从 1 递增', info.awardStatus.every((a, i) => a.it2 === i + 1));
@@ -365,7 +365,7 @@ ck('1835 buyNum 0..5', !!info && bought0 >= 0 && bought0 <= 5);
 ck('1835 listValue 11 个怪', info && (info.listValue ?? []).length === 11);
 ck('1835 awardStatus 有档位', info && (info.awardStatus ?? []).length > 0);
 ck('1835 awardStatus it2 从 1 递增', (info?.awardStatus ?? []).every((a, i) => a.it2 === i + 1));
-ck('1835 time 是秒数字符串', !!info && /^\d+$/.test(info.time));
+ck('1835 time 是毫秒数字符串', !!info && /^\d+$/.test(info.time));
 ck('1835 rank 与累计伤害一致', !!info && (Number(info.maxHurt ?? 0) === 0 ? info.rank === 0 : info.rank >= 1));
 
 // 3) 1837 / 1838 助战

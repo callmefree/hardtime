@@ -39,7 +39,9 @@ if (UNIT) {
   const rich = { items: [], hgAct: {}, recharge: { total: 150 }, springPeakTask: {} };
   ck('2042 hd_chongqian 进度 = 476 累计充值 rmb', SP.springPeakScoreOf(rich, 'hd_chongqian').score === 150);
   const cg = SP.springPeakScoreOf(rich, 'hd_costgold');
-  ck('2042 hd_costgold 无台账 ⇒ 0 且标 unwired', cg.score === 0 && cg.source === 'unwired');
+  ck('2042 hd_costgold 读 p.diamondSpent（source=spend）', cg.score === 0 && cg.source === 'spend');
+  const cg2 = SP.springPeakScoreOf({ diamondSpent: 250 }, 'hd_costgold');
+  ck('2042 hd_costgold 累计消费 250 ⇒ 积分 250', cg2.score === 250 && cg2.source === 'spend');
   const st = SP.springPeakTaskState(rich, 'hd_chongqian');
   ck('2042 首个未领任务 + taskScore 是真实进度', st.taskId === 'kaifu_task_10001' && st.taskScore === '150');
   ck('2042 达标 ⇒ taskStatus=1 可领', st.taskStatus === 1);
@@ -65,7 +67,7 @@ if (UNIT) {
   ck('源码：1341 真发货 + 落盘', /hgDhApply\(p, id, d\?\.intValue\)[\s\S]{0,900}springGrantAwards\(ctx, r\.grants[\s\S]{0,300}world\.save\(\)/.test(code));
   ck('源码：2044 走 springPeakTaskClaim', /2044: \(d, ctx, uuid\) => \{[\s\S]{0,600}springPeakTaskClaim\(p, id\)/.test(code));
   ck('源码：2047 走 springPeakGiftGrant', /2047: \(d, ctx, uuid\) => \{[\s\S]{0,600}springPeakGiftGrant\(p, rank\)/.test(code));
-  ck('源码：2042 把玩家传进 springRankPayload', /springRankPayload\(d\?\.str, Date\.now\(\), ctx\.player\)/.test(code));
+  ck('源码：2042 把玩家与全部玩家传进 springRankPayload', /springRankPayload\(d\?\.str, Date\.now\(\), ctx\.player, world\.allPlayers\(\)\)/.test(code));
   ck('源码：1340 把玩家传进 hgNewYearPayload', /hgNewYearPayload\(ctx\.player\)/.test(code));
   ck('源码：不再用配置天数冒充货币数', !/ydAllcount: Math\.max\(1, intOf\(cl\('exChangeDay'\)/.test(code));
   ck('源码：2044/2047 不再是 ctx.push(id,null) 空帧', !/2044: \(_d, ctx, uuid\) => ctx\.push\(2044, null/.test(code) && !/2047: \(_d, ctx, uuid\) => ctx\.push\(2047, null/.test(code));

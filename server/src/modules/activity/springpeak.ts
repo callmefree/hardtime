@@ -14,6 +14,8 @@
 // topData 必须非空（refreshTopThree 会 .find + 读 playerMsg.name）。
 import fs from 'node:fs';
 import { rcStateOf } from '../shared/recharge/recharge.ts';
+import { diamondSpentOf } from '../../core/spend.ts';
+import { playerMsgOf } from '../../core/playerview.ts';
 import type { PlayerRecord } from '../../core/store.ts';
 
 const SEP = '\u0060';
@@ -69,31 +71,46 @@ function springCloseMs(now: number): string {
   return String(now + 86400000);
 }
 
-/** DianFengRankInfo：全部只读，领取状态/我的排名都保持未领取、未上榜。 */
-export function springRankPayload(rawRankId: unknown, now = Date.now(), p: PlayerRecord | null | undefined = null) {
+function springEntries(p: PlayerRecord | null | undefined, rankId: string, players: PlayerRecord[] | undefined) {
+  const list: PlayerRecord[] = [];
+  const seen = new Set<string>();
+  for (const q of [...(players ?? []), ...(p ? [p] : [])]) {
+    if (!q || !q.id || !String(q.name ?? '').trim() || seen.has(q.id)) continue;
+    seen.add(q.id);
+    list.push(q);
+  }
+  return list
+    .map((q) => ({ q, score: springPeakScoreOf(q, rankId).score }))
+    .sort((a, b) => b.score - a.score || a.q.id.localeCompare(b.q.id));
+}
+
+/** DianFengRankInfo：榜单只含真实玩家（不再用「玩家1/2/3」占位）；无数据时 topData 为空由客户端占位。 */
+export function springRankPayload(rawRankId: unknown, now = Date.now(), p: PlayerRecord | null | undefined = null, players?: PlayerRecord[]) {
   const rankId = normRankId(rawRankId);
   const st = springPeakTaskState(p, rankId);
   const bands = springBands(rankId);
-  const rankList = bands.map((b, i) => ({
-    rank: b.lo,
-    name: '',
-    score: String(b.num),
-    touxiang: '',
-    touxiangKuangId: '',
-    id: 'sp-rank-' + rankId + '-' + i + '-' + b.lo,
-  }));
-  // 真机榜单未上榜时 topData 仍需要有占位，客户端 refreshTopThree 会 .find 并读 playerMsg.name。
-  const topData = [1, 2, 3].map((rank) => ({
-    rank,
-    playerMsg: {
-      lv: 1,
-      id: 'sp-top-' + rankId + '-' + rank,
-      name: '玩家' + rank,
-      touxiangId: '',
-      touxiangKuangId: '',
-      serverId: '1',
-    },
-  }));
+  const entries = springEntries(p, rankId, players);
+  const rankList = bands.map((b, i) => {
+    const single = b.lo === b.hi;
+    const hit = single ? entries[b.lo - 1] : undefined;
+    const item: Record<string, unknown> = { rank: b.lo };
+    if (hit) {
+      item.name = String(hit.q.name ?? '');
+      item.score = String(hit.score);
+      item.touxiang = '';
+      item.touxiangKuangId = '';
+      item.id = hit.q.id;
+    } else {
+      item.name = '';
+      item.score = String(b.num);
+      item.touxiang = '';
+      item.touxiangKuangId = '';
+      item.id = 'sp-rank-' + rankId + '-' + i + '-' + b.lo;
+    }
+    return item;
+  });
+  const topData = entries.slice(0, 3).map((e, i) => ({ rank: i + 1, playerMsg: playerMsgOf(e.q) }));
+  const myIdx = p ? entries.findIndex((e) => e.q.id === p.id) : -1;
   return {
     topData,
     closeTime: springCloseMs(now),
@@ -101,8 +118,8 @@ export function springRankPayload(rawRankId: unknown, now = Date.now(), p: Playe
     myUpRank: 0,
     myUpRankName: '',
     myUpRankScore: '',
-    myRank: -1,
-    myScore: String(st.progress),
+    myRank: myIdx >= 0 ? myIdx + 1 : -1,
+    myScore: String(myIdx >= 0 ? entries[myIdx].score : st.progress),
     taskId: st.taskId,
     taskScore: st.taskScore,
     rankList,
@@ -163,10 +180,10 @@ export function springPeakTaskRows(rankIdRaw: unknown): SpringPeakTaskRow[] {
     .sort((a, b) => a.need - b.need);
 }
 
-export type SpringPeakScoreSource = 'recharge' | 'unwired';
+export type SpringPeakScoreSource = 'recharge' | 'spend';
 
 /** 积分来源：hd_chongqian = 476 本地模拟充值的累计 rmb（1 元 = 1 积分，本地设计值·非官方还原）；
- *  hd_costgold = 累计消耗货币，本仓库无任何台账（35 处直减 p.money/p.gold，无中心钩子）⇒ 恒 0 且标 unwired。 */
+ *  hd_costgold = batch61 累计消费钻石 p.diamondSpent（各 p.gold 扣减点统一记 addDiamondSpent）。 */
 export function springPeakScoreOf(p: PlayerRecord | null | undefined, rankIdRaw: unknown):
   { rankId: string; score: number; source: SpringPeakScoreSource } {
   const rankId = normRankId(rankIdRaw);
@@ -174,7 +191,8 @@ export function springPeakScoreOf(p: PlayerRecord | null | undefined, rankIdRaw:
     const total = p ? Math.max(0, Math.floor(Number(rcStateOf((p as { recharge?: unknown }).recharge).total) || 0)) : 0;
     return { rankId, score: total, source: 'recharge' };
   }
-  return { rankId, score: 0, source: 'unwired' };
+  const spent = diamondSpentOf(p as PlayerRecord | null | undefined);
+  return { rankId, score: spent, source: 'spend' };
 }
 
 export interface SpringPeakTaskState {

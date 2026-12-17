@@ -3,11 +3,16 @@
 //   C2S_1473 登录自动请求（bodyless）→ S2C_1473 Str2Msg{strValue:view,strValue2:结束时间毫秒}
 //   C2S_1471 面板刷新（bodyless）→ S2C_1471 ShoutongRes{list:[ShoutongInfo...]}
 //   C2S_1472 领取（IdMsg{str:配置 id}）→ S2C_1472 ShoutongRes{list:[...]}
-// 诚实边界：只维护「单人本地拟合」的领取状态，无真实跨服队伍聚合、首通/首杀记录；
-// 奖励不写背包不加货币；旧表这三个号完全没有注册，统一空 ack。
+// batch61：ShoutongInfo.state/playerState 由配置 finishCondition 从真实台账复算：
+//   F_CopyMapSucc ← p.fubenClears[mapId]（去 S_ 前缀，combat_scene 真实通关记）；
+//   F_KillMonsterMTypeById ← p.zhanQian.killsAll / tuoguan.kills[monsterId]。
+//   未达成的行 state/playerState=1（客户端 kill 显隐=1!=playerState、无队伍占位），达成未领=2、已领=3。
+// 诚实边界：只维护「单人本地拟合」的领取状态，无真实跨服队伍聚合；达成时展示队伍为玩家本人。
+// 1472 奖励真发；旧表这三个号完全没有注册，统一空 ack。
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from '../../core/store.ts';
 import { viewPlayerOf } from '../../core/playerview.ts';
+import { condProgress } from '../shared/activity/progcond.ts';
 
 const SEP = String.fromCharCode(96);
 type Row = Record<string, string>;
@@ -69,10 +74,19 @@ export function haiWaiClaimRewards(idRaw: unknown): [string, number][] {
   return out;
 }
 
-/** 领取：把配置 id 记为已领（state/playerState 2=可领、3=已领）。未知 id 或已领返回 false。 */
+/** 单行达成判定：真实通关/击杀台账 ≥ 配置目标。 */
+export function shoutongAchieved(p: PlayerRecord | null | undefined, row: Row): boolean {
+  if (!p || !row) return false;
+  const pr = condProgress(p, row.finishCondition, row.finishConditionPars);
+  return pr.known && pr.cur >= pr.target;
+}
+
+/** 领取：把配置 id 记为已领（state/playerState 2=可领、3=已领）。未达成/未知 id/已领返回 false。 */
 export function haiWaiClaim(p: PlayerRecord, idRaw: unknown, now = Date.now()): boolean {
   const id = String(idRaw ?? '');
-  if (!shoutongRows().some((r) => r.id === id)) return false;
+  const row = shoutongRows().find((r) => r.id === id);
+  if (!row) return false;
+  if (!shoutongAchieved(p, row)) return false;
   const st = haiWaiEnsure(p, now);
   if (st.claimed![id]) return false;
   st.claimed![id] = 1;
@@ -82,7 +96,8 @@ export function haiWaiClaim(p: PlayerRecord, idRaw: unknown, now = Date.now()): 
 /**
  * S2C_1471/1472 载荷：每个配置一行 ShoutongInfo。
  * list 必须至少 1 行（protobuf defaults:false 下空 repeated 省略成 0 字节 → 客户端 t.list.length 崩）。
- * playerInfos / xiyouPlayerInfo 都给 1 个真实 ViewPlayer（客户端 type 分流读取，两个都填最稳）。
+ * playerInfos / xiyouPlayerInfo 仅在达成行给 1 个真实 ViewPlayer；未达成行为空数组
+ * （客户端按 teamList.length>0 决定展示队伍还是「未击杀」占位，空数组让占位显示正确）。
  */
 export function shoutongPayload(p: PlayerRecord | null): { list: unknown[] } {
   const now = Date.now();
@@ -93,19 +108,22 @@ export function shoutongPayload(p: PlayerRecord | null): { list: unknown[] } {
     attrs: [], equipList: [], skillList: [], cpEquipList: [], currEquipUse: 2,
   };
   const rows = shoutongRows();
-  const list = rows.map((r, idx) => {
-    const got = claimed[r.id] ? 3 : 2;
+  const list = rows.map((r) => {
+    const isClaimed = !!claimed[r.id];
+    const done = isClaimed || shoutongAchieved(p, r);
+    const got = isClaimed ? 3 : done ? 2 : 1;
+    const team = done ? [placeholder] : [];
     return {
       id: r.id,
       state: got,
       playerState: got,
-      leaderId: p?.id ?? '',
-      playerInfos: [placeholder],
-      xiyouPlayerInfo: [placeholder],
+      leaderId: done ? (p?.id ?? '') : '',
+      playerInfos: team,
+      xiyouPlayerInfo: team,
     };
   });
   if (list.length === 0) {
-    list.push({ id: '10001', state: 2, playerState: 2, leaderId: p?.id ?? '', playerInfos: [placeholder], xiyouPlayerInfo: [placeholder] });
+    list.push({ id: '10001', state: 1, playerState: 1, leaderId: '', playerInfos: [], xiyouPlayerInfo: [] });
   }
   return { list };
 }

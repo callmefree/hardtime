@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../core/spend.ts';
 /**
  * 第 96 轮：符文（FuWen）八号——抽奖 / 列表 / 激活 / 升级 / 升阶 / 突破 / 启停
  *
@@ -38,7 +39,9 @@
  * 故意偏差（单机双开人数/材料有限，官方是满级后才引导升阶与突破）：
  *  - 986 升阶与 988 突破**不设满级门禁**，只看材料与品质链是否成立，否则本地要先把一个符文练到 100 级才能验证。
  *  - 抽奖不做职业过滤（pool.vocation 只回显在 PrizeInfo.jcVocationType 上），本地所有职业都能抽所有池。
- *  - bindGoldCount 直接用玩家金币 p.gold 顶替（服务端没有独立的绑金账户），bindDrillCount 恒 0。
+ *  - bindGoldCount 是「今日剩余绑钻召唤次数」（batch61）：上限 FuWenConstData.goldCount(20)，按日重置；
+ *    客户端 FuwenCallDlg 直接渲染 bindGoldCount/goldCount 并以其 >0 判定绑钻召唤入口可用，
+ *    旧实现误把 p.gold 余额下发 ⇒ 显示「今日剩余召唤 48015/20次」。bindDrillCount 恒 0。
  *
  * 诚实边界：
  *  - 符文加成不进战力/属性面板：skillEffect 的累加只在客户端算（SkillManager.getFuwenAttrChangeValue），
@@ -108,6 +111,8 @@ export interface FwSave {
   ad?: number;
   total?: number;
   today?: number;
+  /** batch61：今日已用绑钻召唤次数（剩余 = goldCount - goldUsed） */
+  goldUsed?: number;
 }
 
 // ---- 配置表访问 ----
@@ -194,11 +199,13 @@ export function fwStateOf(p: PlayerRecord): FwSave {
     s.free = fwConstInt('freeCount', 1);
     s.ad = fwConstInt('adCount', 2);
     s.today = 0;
+    s.goldUsed = 0;
   }
   if (typeof s.free !== 'number') s.free = fwConstInt('freeCount', 1);
   if (typeof s.ad !== 'number') s.ad = fwConstInt('adCount', 2);
   if (typeof s.total !== 'number') s.total = 0;
   if (typeof s.today !== 'number') s.today = 0;
+  if (typeof s.goldUsed !== 'number') s.goldUsed = 0;
   return s;
 }
 
@@ -268,6 +275,12 @@ export function fwInfoOf(p: PlayerRecord, row: Row, cnt: FwCount): FwInfoBody {
  *  - totalCount = 累计抽数（保留，客户端只做奇偶分段）；todayCount = 今日已抽（保留）。
  *  保底抽取本身（到点必出史诗+/传说）本批不做：rollOne 仍纯权重，safetyTip/safetyTip2
  *  仅在此作周期常量消费，待官服抓包取证后另批立项。 */
+/** batch61：今日剩余绑钻召唤次数（上限 FuWenConstData.goldCount）。 */
+export function fwGoldLeft(s: FwSave): number {
+  const cap = Math.max(0, fwConstInt('goldCount', 20));
+  return Math.max(0, cap - Math.max(0, Number(s.goldUsed ?? 0) || 0));
+}
+
 export function fwCountsOf(sTotal: number, sToday: number, cnt: FwCount) {
   const total = Number(sTotal ?? 0) || 0;
   const today = Number(sToday ?? 0) || 0;
@@ -308,7 +321,7 @@ export function fwInfoPayload(p: PlayerRecord, cnt: FwCount) {
     freeCount: s.free ?? 0,
     adCount: s.ad ?? 0,
     prizeList,
-    bindGoldCount: p.gold ?? 0,
+    bindGoldCount: fwGoldLeft(s),
     leiJiAwards,
     bindDrillCount: 0,
   };
@@ -406,8 +419,11 @@ export function fwDraw(p: PlayerRecord, prizeId: string, ten: boolean, kind: num
       ok = true;
     }
   } else if (kind === 3) {
-    if ((p.gold ?? 0) >= goldN) {
+    const timesGold = ten ? 10 : 1;
+    if (fwGoldLeft(s) >= timesGold && (p.gold ?? 0) >= goldN) {
       p.gold = (p.gold ?? 0) - goldN;
+      addDiamondSpent(p, goldN);
+      s.goldUsed = Math.max(0, Number(s.goldUsed ?? 0) || 0) + timesGold;
       goldSpent = goldN;
       ok = true;
     }
@@ -450,7 +466,7 @@ export function fwDraw(p: PlayerRecord, prizeId: string, ten: boolean, kind: num
       adCount: s.ad ?? 0,
       prizeId: pool.id ?? prizeId,
       itemList,
-      bindGoldCount: p.gold ?? 0,
+      bindGoldCount: fwGoldLeft(s),
     },
     gained,
     scroll,

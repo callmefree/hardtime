@@ -22,7 +22,7 @@ import { chatHistKeyOf, chatHistPush, chatHistRows } from './chathist.ts';
 import { hofClaim, hofInfoPayload, hofPayload, hofViewPayload } from './hof.ts';
 import { lkChatTarget, lkRank, lkSearchFriends, type LookupPlayer } from './lookup.ts';
 import { ltAppend, ltDelete, ltListPayload, ltMarkRead, ltNowSec, ltPushPayload, ltResPayload, ltThreadOf } from './liaotian.ts';
-import { rkCurrentId, rkGiftClaim, rkGiftPayload, rkHdClosePayload, rkHdState, rkInfoPayload, rkNoticePayload, rkPeakState, rkTabList, rkRankSettle, rkTaskClaim } from './rank.ts';
+import { rkCurrentId, rkGiftClaim, rkGiftPayload, rkHdClosePayload, rkHdGiftClaim, rkHdGiftPayload, rkHdNoticePayload, rkHdOpenIds, rkHdState, rkHdTaskClaim, rkInfoPayload, rkNoticePayload, rkPeakState, rkTabList, rkRankSettle, rkTaskClaim } from './rank.ts';
 import { ssChatDelete, ssFriendApplyOf, ssFriendChatHistory, ssGuildJoinResult, ssGuildPostSignal, ssMemberRankChange, ssTvBroadcast } from '../shared/social/socialstate.ts';
 import { tanBody, tanDrawApply, tanDrawPlan, tanLJClaim } from '../shared/activity/tantan.ts';
 import { viewPlayerOf, zhanliOf } from '../../core/playerview.ts';
@@ -499,9 +499,10 @@ const handlers: Record<number, Handler> = {
   2122: (_d, ctx, uuid) => {
     ctx.send(2122, rkHdClosePayload(), 0, uuid);
   },
-  // 2123 IdMsg{str:榜单 id} -> DianFengRankInfo
+  // 2123 IdMsg{str:榜单 id} -> DianFengRankInfo（活动排行只认 hdph_*）
   2123: (d, ctx, uuid) => {
-    const id = String(d?.str ?? '').trim() || rkCurrentId();
+    const id = String(d?.str ?? '').trim() || (rkHdOpenIds()[0] ?? '');
+    if (!id) return ctx.send(2123, { topData: [], closeTime: '0', nextRankId: '', myUpRank: 0, myUpRankName: '', myUpRankScore: '', myRank: -1, myScore: '0', taskId: '', taskScore: '0', rankList: [], rankId: '', taskStatus: 0 }, 0, uuid);
     ctx.send(2123, rkInfoPayload(ctx.player, id, world.allPlayers()), 0, uuid);
   },
   // 2124 IdMsg{str:榜单 id} -> 无 resp：刷新（客户端 code=0 后重发 2121）
@@ -519,7 +520,7 @@ const handlers: Record<number, Handler> = {
     const p = ctx.player;
     const taskId = String(d?.str ?? '').trim();
     if (!p || !taskId) return ackCode(ctx, 2125, -1, uuid);
-    const r = rkTaskClaim(p, taskId);
+    const r = rkHdTaskClaim(p, taskId);
     if (r.ok) {
       grantSignItems(ctx, p, { items: r.awards });
       world.save();
@@ -527,20 +528,20 @@ const handlers: Record<number, Handler> = {
     ackCode(ctx, 2125, r.ok ? 0 : -1, uuid);
     ctx.log("RANK 2125 task " + p.name + " " + taskId + " ok=" + (r.ok ? 1 : 0) + " " + r.reason);
   },
-  // 2126 -> DianFengRankNoticeInfo
+  // 2126 -> DianFengRankNoticeInfo（活动排行 hdph_*）
   2126: (_d, ctx, uuid) => {
-    ctx.send(2126, rkNoticePayload(ctx.player, world.allPlayers()), 0, uuid);
+    ctx.send(2126, rkHdNoticePayload(ctx.player, world.allPlayers()), 0, uuid);
   },
-  // 2127 -> IntStrList：礼包状态
+  // 2127 -> IntStrList：活动排行礼包状态（hdph 配置无 dailyGift，空列表隐藏礼包按钮）
   2127: (_d, ctx, uuid) => {
-    ctx.send(2127, rkGiftPayload(ctx.player), 0, uuid);
+    ctx.send(2127, rkHdGiftPayload(ctx.player), 0, uuid);
   },
-  // 2128 IdMsg{str:榜单 id} -> 领礼包
+  // 2128 IdMsg{str:榜单 id} -> 领礼包（活动排行无 dailyGift，恒拒绝）
   2128: (d, ctx, uuid) => {
     const p = ctx.player;
     const rankId = String(d?.str ?? '').trim();
     if (!p || !rankId) return ackCode(ctx, 2128, -1, uuid);
-    const r = rkGiftClaim(p, rankId);
+    const r = rkHdGiftClaim(p, rankId);
     if (r.ok) {
       grantSignItems(ctx, p, { items: r.awards });
       world.save();
@@ -550,7 +551,7 @@ const handlers: Record<number, Handler> = {
   },
 
   // ---- 世界 Boss 双族（试炼 WorldBoss 1831–1844 / TBC 世界 Boss 1782–1794）第 99 轮 ----
-  // 1834 -> TrialFieldListInfo{bosslist}：试炼首领列表（strValue=行首怪 id、strValue3=倒计时秒、intValue=是否开放）
+  // 1834 -> TrialFieldListInfo{bosslist}：试炼首领列表（strValue=行首怪 id、strValue3=倒计时毫秒、intValue=是否开放）
   1193: (d, ctx, uuid) => {
     const targetId = String(d?.str ?? "");
     const peer = ctxsOfPlayer(targetId)[0];

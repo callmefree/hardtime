@@ -100,7 +100,7 @@ const item04 = {
 };
 
 // ── 3.2 战令面板与领奖（426/427/430 + 531 槽 8） ───────────────────────────
-// 判据：①426 面板 time 是未来毫秒、list 覆盖整期档位、每个 it2∈{0,1,2}
+// 判据：①426 面板 time 是距赛季结束的剩余毫秒 (0,30天]、list 覆盖整期档位、每个 it2∈{0,1,2}
 //       ②槽 8 红点与「426 里存在 it2===1」同真同假
 //       ③427 领奖：成功回 IntStrs{id:track} 且随后 426 里对应档 it2 变 2；无档可领则要求 ZHANLING 427 reject reason=none
 // 注：不主动改存档；本期若已无可领档，用「拒绝路径」验证判据（并说明原因）。
@@ -109,7 +109,7 @@ const item32 = {
   name: '战令面板 426 / 买活跃度 430 / 领奖 427 / 531 槽8',
   device: false,
   device: false, mutates: true,
-  // 判据：①426 time>now、list 覆盖整期 26 档、状态值合法
+  // 判据：①426 time 是剩余毫秒 (0,30天]（batch61 起，不再要求 1.8e12 绝对时间戳）、list 覆盖整期 26 档、状态值合法
   //       ②531 槽8 与「426 存在 it2===1」同真同假
   //       ③可领档为空时先 430 买活跃度（金币 -it*3、zlHyd +it、S2C_15 key=10004 同步、日志 ZHANLING 430 buy=）
   //       ④427 领免费轨：回 IntStrs{strs}、随后 426 对应档 it2=2、日志 ZHANLING 427 track=、531 槽8 随可领数归零
@@ -142,9 +142,9 @@ const item32 = {
       return (a === 1 && !(hyd1 >= need)) || (a === 0 && !(hyd1 < need)) || (b === 1 && !(hyd1 >= need)) || (b === 0 && !(hyd1 < need));
     });
     const claim1 = list1.filter((r) => Number(r.it2) === 1).map((r) => r.it1);
-    ev.push('426 status=' + p1.status + ' period=' + p1.period + ' zlHyd=' + p1.zlHyd + ' list=' + list1.length + '/配置 ' + expRows.length + ' time>now=' + (time > Date.now()));
+    ev.push('426 status=' + p1.status + ' period=' + p1.period + ' zlHyd=' + p1.zlHyd + ' list=' + list1.length + '/配置 ' + expRows.length + ' time(ms)=' + time);
     ev.push('426 可领(免费轨)=' + (claim1.join(',') || '(无)') + ' id序列对配置=' + idSeqOk + (tierBad.length ? ' 门槛不自洽行=' + tierBad.length : ''));
-    const panelOk = time > Date.now() && idSeqOk && period1 >= 1 && period1 <= 7 && tierBad.length === 0 && hyd1 >= 0;
+    const panelOk = time > 0 && time <= 30 * 86400000 && idSeqOk && period1 >= 1 && period1 <= 7 && tierBad.length === 0 && hyd1 >= 0;
     // 426 handler 只 send 426、不推 531（server/src/index.ts:10661-10664）；531 由登录与领奖等事件推送。
     // 因此领前槽位必须取登录快照：发 426 后 api 里没有新的 531 是正常行为，不是「红点推送被删」。
     const rp1 = api.last(531)?.d?.list?.[0]?.list ?? rpLogin ?? [];

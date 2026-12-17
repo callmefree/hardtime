@@ -7,8 +7,10 @@
  *   430 仅热更表 req=IntMsg{it=缺多少活跃度} resp=-                            ZhanLingBuyCountDlg.onViewBtnClick
  *
  * 客户端硬约束（client-hot 实测）：
- *  1. NetClient netFun[S2C_426]：Number(t.time)<=0 会直接 zhanlingOver=1 并 sysClose("so_zhanling")，
- *     所以 time 必须是「未来」的毫秒时间戳；否则面板秒关。
+ *  1. NetClient netFun[S2C_426]：Number(t.time)<=0 会直接 zhanlingOver=1 并 sysClose("so_zhanling")；
+ *     ZhanLingDlg 把 t.time 直接交给 txt_timereset.startTimer(Number(t.time))（TimerComp 语义=剩余毫秒，
+ *     内部用 _totalTime - 已过时间），batch61 起下发「距赛季结束的剩余毫秒」而不是绝对时间戳
+ *     （旧实现下绝对时间戳 ~1.8e12 被当毫秒 ⇒ 20823 天）。
  *  2. updatePanel：periodsNum=t.period -> ConfigManager.getHuoYueDuByPeriod(period) 取 ZhanLingData 里
  *     type==period 的行按 id 升序；setTips 在 list.length != 行数 时亮 richgoto，故 list 必须覆盖整期 26 档。
  *  3. getStatus(id) 用 it1==数据行 id 命中并返回 [it2,it3]：2=已领、1=可领、0=未达成；
@@ -208,7 +210,7 @@ export function zlPanel(p: any, now: number) {
   }));
   return {
     status: st.passBought ? 1 : 0,
-    time: String(st.seasonEnd),
+    time: String(Math.max(0, st.seasonEnd - now)),
     zlHyd: hyd,
     list,
     period,

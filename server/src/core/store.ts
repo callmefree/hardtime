@@ -81,6 +81,10 @@ export interface PlayerRecord {
   tasks: TaskState[];
   /** 第 269 轮：副本通关次数（mapId -> 次数），任务条件 F_CopyMapSucc 的真实数据源 */
   fubenClears?: Record<string, number>;
+  /** batch61：累计消费钻石（p.gold 10003/10004 扣减净额），F_CostGold / 消费排行真实台账 */
+  diamondSpent?: number;
+  /** batch61：累计获得道具计数（tempId -> n，exp/pushBag0 入包统一记），F_GetItemScore / 获得类排行真实台账 */
+  itemGainTotal?: Record<string, number>;
   /** 可接任务 id（NPC 头顶感叹号靠它） */
   acceptable: string[];
   /** 已完成（已提交）的任务 id */

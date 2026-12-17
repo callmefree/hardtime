@@ -10,8 +10,11 @@
 //  - F_ChenShanLevel / F_XunLianYingLevel / F_GouHuoLevel ← 对应存档等级
 //  - F_Decompose          ← p.decomposeTotal（batch60 在 C2S_59 分解成功时累加 r.removed.length）
 //  - F_RechargeLimit      ← p.recharge.total（与累充活动同源）
-// 无权威数据源的条件（F_CostGold 累计消费钻石 / F_Adventure / 装备精造分等）known=false，调用方按 0、不可领处理。
+// batch61 新增：F_CostGold 累计消费钻石 ← p.diamondSpent；F_CopyMapSucc ← p.fubenClears；
+//   F_KillMonsterMTypeById ← p.zhanQian.killsAll/zhanQian.kills（去 S_ 前缀）。
+// 仍无权威数据源的条件（F_Adventure / 装备精造分等）known=false，调用方按 0、不可领处理。
 import type { PlayerRecord } from '../../../core/store.ts';
+import { diamondSpentOf } from '../../../core/spend.ts';
 import { getEquip } from '../equip/equips.ts';
 import { getTask } from '../task/tasks.ts';
 
@@ -114,6 +117,21 @@ export function condProgress(p: PlayerRecord | null | undefined, condRaw: unknow
     case 'F_RechargeLimit': {
       target = last;
       cur = Math.max(0, numOf((p as { recharge?: { total?: number } }).recharge?.total, 0));
+      break;
+    }
+    case 'F_CostGold': {
+      const goal = Math.max(0, last);
+      return { cur: diamondSpentOf(p), target: goal, known: true };
+    }
+    case 'F_CopyMapSucc': {
+      const mapId = normTid(parts[0]);
+      target = numOf(parts[1], 1);
+      cur = Math.max(0, numOf(p.fubenClears?.[mapId], 0));
+      break;
+    }
+    case 'F_KillMonsterMTypeById': {
+      target = numOf(parts[2], 1);
+      cur = killCountByTid(p, [String(parts[1] ?? '')]);
       break;
     }
     default:

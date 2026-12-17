@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../core/spend.ts';
 // 公会模块（148 个 C2S 号：创建/申请/职位、捐献、公会龙 GuildLong、矿战、公会战房间、仓库、日志）。
 //
 // 纯逻辑在 guild.ts（成员/职位/申请台账）、guildlong.ts（公会龙场景）、guildmine.ts（矿战）、
@@ -590,6 +591,7 @@ const handlers: Record<number, Handler> = {
     if (!gate.ok) { ctx.log('GUILD CREATE reject gate ' + gate.reason + ' lv=' + p.lv + ' gold=' + (p.gold ?? 0)); return ackCode(ctx, 231, -1, uuid); }
     if (allGuilds().some((g) => g.name === nm.name)) { ctx.log('GUILD CREATE reject dup ' + nm.name); return ackCode(ctx, 231, -1, uuid); }
     p.gold = Math.max(0, (p.gold ?? 0) - gate.cost);
+    addDiamondSpent(p, gate.cost);
     p.guild = newGuild(p, nm.name, '');
     p.guild.skills = {};
     p.guild.skillGrades = {};
@@ -718,7 +720,7 @@ const handlers: Record<number, Handler> = {
     if (needGold > (p.gold ?? 0)) { ctx.log('GUILD GRADE 283 reject gold need=' + needGold + ' have=' + p.gold); return ackCode(ctx, 283, -1, uuid); }
     if (items.length && !consumeItems(p, items)) { ctx.log('GUILD GRADE 283 reject items'); return ackCode(ctx, 283, -1, uuid); }
     if (needMoney > 0) p.money -= needMoney;
-    if (needGold > 0) p.gold -= needGold;
+    if (needGold > 0) { p.gold -= needGold; addDiamondSpent(p, needGold); }
     g.skillGrades[sid] = plan.nextGrade;
     world.save();
     ctx.send(283, gsGradePayload(sid, plan.nextGrade), 0, uuid);

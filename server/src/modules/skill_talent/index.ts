@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../core/spend.ts';
 // 技能/天赋模块（52 个 C2S 号：技能升级、快捷栏与技能预设、天赋加点/重置/面板、幻境战场展示位）。
 //
 // 纯逻辑在 talent.ts（天赋点与面板）、skillup.ts（升级消耗）、skillcd.ts（冷却台账）、
@@ -535,6 +536,7 @@ const handlers: Record<number, Handler> = {
     } else if (plan.currency === 10003 || plan.currency === 10004) {
       if (Number(p.gold) < plan.amount) { ctx.log(`SKILL UP 182 reject no-gold id=${sid} need=${plan.amount} gold=${p.gold}`); return; }
       p.gold = Number(p.gold) - plan.amount;
+      addDiamondSpent(p, plan.amount);
       pushAttrs(ctx, p.id, [{ key: 10003, value: String(p.gold) }, { key: 10004, value: String(p.gold) }], 0);
     } else {
       ctx.log(`SKILL UP 182 reject unsupported-currency id=${sid} cur=${plan.currency}`);

@@ -27,10 +27,12 @@ if (UNIT) {
     ck(id + ' taskId 非空', typeof p.taskId === 'string' && p.taskId.length > 0);
     ck(id + ' rankList 非空', Array.isArray(p.rankList) && p.rankList.length >= 1);
     ck(id + ' rankList 单行字段', p.rankList.every((x) => Number.isInteger(x.rank) && typeof x.score === 'string'));
-    ck(id + ' topData 非空', Array.isArray(p.topData) && p.topData.length >= 1);
-    ck(id + ' topData playerMsg', p.topData.every((x) => x.playerMsg && typeof x.playerMsg.name === 'string'));
+    ck(id + ' 无玩家时 topData 为空（无占位假名）', Array.isArray(p.topData) && p.topData.length === 0);
+    const pp = springRankPayload(id, 1777996799000, { id: 'p1', name: '真实玩家', lv: 30 });
+    ck(id + ' 有玩家时 topData 只含真实玩家', pp.topData.length === 1 && pp.topData[0].playerMsg.name === '真实玩家');
     ck(id + ' closeTime 毫秒', p.closeTime === '1777996799000');
-    ck(id + ' myRank=-1 未上榜', p.myRank === -1);
+    ck(id + ' 无玩家 myRank=-1', p.myRank === -1);
+    ck(id + ' 有玩家 myRank=1 与领奖台一致', pp.myRank === 1);
     ck(id + ' taskStatus=0 未领', p.taskStatus === 0);
   }
   const p2 = springRankPayload('bogus');
@@ -102,7 +104,7 @@ for (const rankId of ['hd_chongqian', 'hd_costgold']) {
   ck(rankId + ' topData 非空', (r?.topData ?? []).length >= 1);
   ck(rankId + ' topData name', typeof r?.topData?.[0]?.playerMsg?.name === 'string');
   ck(rankId + ' closeTime 毫秒', Number(r?.closeTime) > 1e12);
-  ck(rankId + ' myRank=-1', r?.myRank === -1);
+  ck(rankId + ' myRank>=1（真实玩家上榜）', Number(r?.myRank) >= 1);
   ck(rankId + ' taskStatus=0', r?.taskStatus === 0);
 }
 

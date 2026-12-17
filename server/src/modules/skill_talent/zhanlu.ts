@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../core/spend.ts';
 /**
  * 第 137 轮：ZhanLu「圣主」整族（1261 / 1262 / 1263 / 1264 / 1265 / 1267 / 1268 / 1269 / 1271 / 1272）。
  *
@@ -483,7 +484,7 @@ function canPayCurrency(p: PlayerRecord, pair: { id: string; n: number }): boole
 function payCurrency(p: PlayerRecord, pair: { id: string; n: number }): boolean {
   if (!canPayCurrency(p, pair)) return false;
   if (pair.id === '10002' || pair.id === '10001') p.money -= pair.n;
-  else p.gold -= pair.n;
+  else { p.gold -= pair.n; addDiamondSpent(p, pair.n); }
   return true;
 }
 

@@ -19,11 +19,11 @@ if (UNIT) {
   const M = await import('../server/src/modules/social/rank.ts');
   const checks = [];
   const ck = (n, c) => checks.push([n, !!c]);
-  const mk = (id, lv = 80, gold = 0, money = 0, items = []) => ({
+  const mk = (id, lv = 80, gold = 0, money = 0, items = [], extra = {}) => ({
     id, accountId: id, name: id, lv, race: 1, vocation: 1, sex: 1, exp: 0,
     mapId: 'm1001', mapX: 0, mapY: 0, money, gold, createdAt: 0,
     items: items.map((pair, i) => ({ uuid: pair[0] + '-' + i, tempId: pair[0], count: pair[1], bag: 0, slot: i })),
-    tasks: [], acceptable: [], doneTasks: [], skills: [],
+    tasks: [], acceptable: [], doneTasks: [], skills: [], ...extra,
   });
 
   // 1) 配置表与周期
@@ -45,8 +45,9 @@ if (UNIT) {
   ck('第 7 天开启 nshd_02/04/07', M.rkOpenIds(OPEN + 6 * DAY).join(',') === 'nshd_02,nshd_04,nshd_07');
   ck('第 10 天开启 nshd_02/04/08', M.rkOpenIds(OPEN + 9 * DAY).join(',') === 'nshd_02,nshd_04,nshd_08');
   ck('rkCurrentId = 首个开启榜', M.rkCurrentId(OPEN) === 'nshd_01');
-  ck('rkEndMs(nshd_01) = openAt + 6 天', M.rkEndMs('nshd_01', OPEN) === OPEN + 6 * DAY);
-  ck('rkEndMs 跨周期（openAt+12d）仍指本期末', M.rkEndMs('nshd_01', OPEN + 12 * DAY) === OPEN + 18 * DAY);
+  const SETTLE = 22 * 3600000;
+  ck('rkEndMs(nshd_01) = 第 6 天 22:00 结算', M.rkEndMs('nshd_01', OPEN) === OPEN + 5 * DAY + SETTLE);
+  ck('rkEndMs 跨周期（openAt+12d）仍指本期末', M.rkEndMs('nshd_01', OPEN + 12 * DAY) === OPEN + 17 * DAY + SETTLE);
 
   // 2) 名次段与任务
   const bands = M.rkBands('nshd_01');
@@ -64,30 +65,37 @@ if (UNIT) {
   ck('首任务奖励 10003,20 / 10002,500', tasks[0].awards.map((x) => x.join(':')).join(';') === '10003:20;10002:500');
 
   // 3) 积分
-  const pa = mk('u1', 80, 0, 300000);
+  const pa = mk('u1', 80, 0, 300000, [], { recharge: { total: 300 } });
   const s1 = M.rkScoreOf(pa, 'nshd_01');
   ck('积分确定性（两次一致）', s1 === M.rkScoreOf(pa, 'nshd_01'));
   ck('积分非负', s1 >= 0);
-  ck('不同榜单积分不同（抖动项）', M.rkScoreOf(pa, 'nshd_03') !== M.rkScoreOf(pa, 'nshd_01') || M.rkScoreOf(pa, 'nshd_04') !== M.rkScoreOf(pa, 'nshd_01'));
-  ck('充值类看 gold：3000 绑金 -> 积分 >= 300', M.rkScoreOf(mk('u9', 80, 3000, 0), 'nshd_01') >= 300);
-  ck('消费类看 money：20000 -> 积分 >= 2000', M.rkScoreOf(mk('u9', 80, 0, 20000), 'nshd_03') >= 2000);
-  ck('玩法类看等级与背包：60 级 > 1 级', M.rkScoreOf(mk('u8', 60), 'nshd_05') > M.rkScoreOf(mk('u8', 1), 'nshd_05'));
+  ck('不同榜单按各自真实台账计分', M.rkScoreOf(mk('u9', 80, 0, 0, [], { diamondSpent: 2000 }), 'nshd_03') === 2000);
+  ck('鎏金排行按累计充值元数', M.rkScoreOf(pa, 'nshd_01') === 300);
+  ck('消费排行按累计消费钻石', M.rkScoreOf(mk('u9', 80, 0, 0, [], { diamondSpent: 2000 }), 'nshd_03') === 2000);
+  ck('符文排行按符文抽数×10', M.rkScoreOf(mk('u9', 80, 0, 0, [], { fuwen: { total: 5 } }), 'nshd_04') === 50);
+  ck('衬衫排行按薰香丝获得×2', M.rkScoreOf(mk('u9', 80, 0, 0, [], { itemGainTotal: { I0030011: 10 } }), 'nshd_05') === 20);
+  ck('强化排行按黑铁残片消耗×1', M.rkScoreOf(mk('u9', 80, 0, 0, [], { hyTask: { costAll: { I0020004: 10 } } }), 'nshd_06') === 10);
+  ck('等级排行直接显示角色等级', M.rkScoreOf(mk('u8', 60), 'nshd_07') === 60 && M.rkScoreOf(mk('u8', 1), 'nshd_07') === 1);
+  ck('战力排行按战力值', M.rkScoreOf(mk('u8', 60), 'nshd_08') > M.rkScoreOf(mk('u8', 1), 'nshd_08'));
+  ck('神器排行按核心材料积分', M.rkScoreOf(mk('u9', 80, 0, 0, [], { itemGainTotal: { I0030118: 1, I0030117: 1, I0030116: 1 } }), 'hdph_01') === 34);
+  ck('宝石排行按插槽重塑器积分', M.rkScoreOf(mk('u9', 80, 0, 0, [], { itemGainTotal: { I0030108: 3 } }), 'hdph_02') === 3);
 
   // 4) 详情载荷
-  const me = mk('u1', 80, 0, 5000);
+  const me = mk('u1', 80, 0, 5000, [], { recharge: { total: 200 } });
   const info = M.rkInfoPayload(me, 'nshd_01', [me], OPEN);
   ck('rankId 回显', info.rankId === 'nshd_01');
-  ck('closeTime 是毫秒时间戳字符串', /^\d+$/.test(info.closeTime) && Number(info.closeTime) === OPEN + 6 * DAY);
+  ck('closeTime 是毫秒时间戳字符串（22:00 结算）', /^\d+$/.test(info.closeTime) && Number(info.closeTime) === OPEN + 5 * DAY + SETTLE);
   ck('rankList 长度 = 名次段数', info.rankList.length === 13);
   ck('rankList 首行带 name/score/id', String(info.rankList[0].name).length > 0 && String(info.rankList[0].score).length > 0 && String(info.rankList[0].id).length > 0);
   ck('rankList 行 rank 单调递增', info.rankList.every((x, i) => i === 0 || info.rankList[i - 1].rank < x.rank));
-  ck('topData 3 条且带 playerMsg.name', info.topData.length === 3 && info.topData.every((t) => String(t.playerMsg?.name ?? '').length > 0));
-  ck('topData rank = 1/2/3', info.topData.map((t) => t.rank).join(',') === '1,2,3');
+  ck('topData 只含真实玩家（1 人=1 条）且带 playerMsg.name', info.topData.length === 1 && info.topData.every((t) => String(t.playerMsg?.name ?? '').length > 0));
+  ck('topData rank 从 1 连续', info.topData.map((t) => t.rank).join(',') === '1');
+  ck('无占位假名（不含烽火·甲等合成对手）', info.topData.every((t) => !/^烽火·/.test(String(t.playerMsg?.name ?? ''))) && info.rankList.every((x) => !/^烽火·/.test(String(x.name ?? ''))));
   ck('myScore 是数字字符串', /^\d+$/.test(info.myScore));
   ck('myRank >= 1（榜内有名次）', info.myRank >= 1);
   ck('myUpRankName 是裸名字（不含点）', String(info.myUpRankName).indexOf('.') < 0);
   ck('taskId 指向本榜首个任务', info.taskId === 'kaifu_task_10001');
-  const pRich = mk('u2', 80, 0, 30000);
+  const pRich = mk('u2', 80, 0, 30000, [], { diamondSpent: 30000 });
   ck('taskStatus 达阈值 = 1（可领）', M.rkInfoPayload(pRich, 'nshd_03', [pRich], OPEN).taskStatus === 1);
   const th03 = M.rkTasks('nshd_03')[0].pars[0];
   ck('taskScore 不超过阈值', Number(M.rkInfoPayload(pRich, 'nshd_03', [pRich], OPEN).taskScore) <= th03);
@@ -102,24 +110,25 @@ if (UNIT) {
   const peak = M.rkPeakState(OPEN);
   ck('1866 intValue 1 = 开启', peak.intValue === 1);
   ck('1866 strValue = 当前榜', peak.strValue === 'nshd_01');
-  ck('1866 strValue2 = 本期结束毫秒', peak.strValue2 === String(OPEN + 6 * DAY));
+  ck('1866 strValue2 = 本期结束毫秒（22:00 结算）', peak.strValue2 === String(OPEN + 5 * DAY + SETTLE));
   const hd = M.rkHdState(OPEN);
   ck('2121 intValue 0 = 开启（与 1866 相反）', hd.intValue === 0);
-  ck('2121 strValue = 当前榜', hd.strValue === 'nshd_01');
+  ck('2121 strValue = 神器排行 hdph_01（周期第 1-6 天）', hd.strValue === 'hdph_01');
+  ck('周期第 7 天切到宝石排行 hdph_02', M.rkHdState(OPEN + 6 * DAY).strValue === 'hdph_02');
   ck('2121 载荷只有 intValue/strValue 两个键（IntStrMsg）', Object.keys(hd).sort().join(',') === 'intValue,strValue');
   const close = M.rkHdClosePayload(OPEN);
-  ck('2122 list[0].strValue2 = 剩余秒数', Number(close.list[0].strValue2) === 6 * 86400);
+  ck('2122 list[0].strValue2 = 剩余秒数（第 6 天 22:00 结算）', Number(close.list[0].strValue2) === 5 * 86400 + 22 * 3600);
   ck('2122 strValue2 不带毫秒量级', Number(close.list[0].strValue2) < 1e7);
   const notice = M.rkNoticePayload(me, [me], OPEN);
   ck('公告 rankData 条数 = 开启榜数', notice.rankData.length === 3);
-  ck('公告每榜前三', notice.rankData.every((r) => r.rankInfo.length === 3));
+  ck('公告只含真实玩家（1 人=1 条）', notice.rankData.every((r) => r.rankInfo.length === 1));
   ck('公告 closeTime 是毫秒字符串', notice.rankData.every((r) => /^\d{13}$/.test(r.closeTime)));
   const gift = M.rkGiftPayload(me, OPEN);
   ck('1872 list 条数 = 开启榜数', gift.list.length === 3);
   ck('1872 初始 intValue 全 0（可领）', gift.list.every((g) => g.intValue === 0));
 
   // 6) 领奖
-  const pc = mk('u3', 80, 0, 30000);
+  const pc = mk('u3', 80, 0, 30000, [], { recharge: { total: 200 } });
   const c1 = M.rkTaskClaim(pc, 'kaifu_task_10001', OPEN);
   ck('领任务成功', c1.ok === true && c1.awards.length === 2);
   ck('重复领被拒（reason=claimed）', M.rkTaskClaim(pc, 'kaifu_task_10001', OPEN).ok === false);
@@ -258,7 +267,7 @@ const info = last(A, 1868)?.d ?? {};
 ck('A 1868 code=0 且 rankId 回显', Number(lastF(A, 1868)?.code ?? -1) === 0 && String(info.rankId ?? '') === board);
 ck('A 1868 closeTime 是未来毫秒时间戳', Number(info.closeTime ?? 0) > nowMs);
 ck('A 1868 rankList 非空且行带 rank', (info.rankList ?? []).length >= 10 && (info.rankList ?? []).every((x) => typeof x.rank === 'number'));
-ck('A 1868 topData 3 条且带 playerMsg.name', (info.topData ?? []).length === 3 && (info.topData ?? []).every((t) => String(t.playerMsg?.name ?? '').length > 0));
+ck('A 1868 topData 只含真实玩家且带 playerMsg.name', (info.topData ?? []).length >= 1 && (info.topData ?? []).length <= 3 && (info.topData ?? []).every((t) => String(t.playerMsg?.name ?? '').length > 0));
 ck('A 1868 myScore 是数字字符串', /^\d+$/.test(String(info.myScore ?? '')));
 ck('A 1868 myRank >= 1', Number(info.myRank ?? 0) >= 1);
 ck('A 1868 taskId 非空', String(info.taskId ?? '').length > 0);
@@ -314,38 +323,30 @@ if (Number(info.taskStatus ?? 0) === 1) {
 await A.send(1871, null);
 const notice = last(A, 1871)?.d?.rankData ?? [];
 ck('1871 code=0 且 rankData 非空', Number(lastF(A, 1871)?.code ?? -1) === 0 && notice.length >= 1);
-ck('1871 每榜前三且 closeTime 是毫秒字符串', notice.every((r) => (r.rankInfo ?? []).length === 3 && /^\d{13}$/.test(String(r.closeTime ?? ''))));
+ck('1871 每榜最多前三（真实玩家）且 closeTime 是毫秒字符串', notice.every((r) => (r.rankInfo ?? []).length >= 1 && (r.rankInfo ?? []).length <= 3 && /^\d{13}$/.test(String(r.closeTime ?? ''))));
 
 // 9) 2121–2128 活动排行
 await A.send(2121, null);
 const hd = last(A, 2121)?.d ?? {};
 ck('A 2121 code=0 且 intValue = 0（开启）', Number(lastF(A, 2121)?.code ?? -1) === 0 && Number(hd.intValue ?? -1) === 0);
-ck('A 2121 strValue 是榜单 id', /^nshd_\d\d$/.test(String(hd.strValue ?? '')));
+ck('A 2121 strValue 是活动排行 id hdph_01/02', /^hdph_0[12]$/.test(String(hd.strValue ?? '')));
 const hdBoard = String(hd.strValue ?? board);
 await A.send(2122, null);
 const hdClose = last(A, 2122)?.d?.list ?? [];
 ck('A 2122 code=0 且 list 非空', Number(lastF(A, 2122)?.code ?? -1) === 0 && hdClose.length >= 1);
-ck('A 2122 strValue2 是剩余秒数（< 12 天）', Number(hdClose[0]?.strValue2 ?? -1) > 0 && Number(hdClose[0]?.strValue2 ?? -1) <= 12 * 86400);
+ck('A 2122 strValue2 是剩余秒数（<= 6 天）', Number(hdClose[0]?.strValue2 ?? -1) > 0 && Number(hdClose[0]?.strValue2 ?? -1) <= 6 * 86400);
 await A.send(2123, { str: hdBoard });
 const hdInfo = last(A, 2123)?.d ?? {};
 ck('A 2123 code=0 且 rankId 回显', Number(lastF(A, 2123)?.code ?? -1) === 0 && String(hdInfo.rankId ?? '') === hdBoard);
-ck('A 2123 rankList 非空', (hdInfo.rankList ?? []).length >= 10);
+ck('A 2123 rankList 非空（hdph 名次段 9 条）', (hdInfo.rankList ?? []).length >= 8);
 ck('A 2122 剩余秒数与 2123 closeTime 一致（±5s）', Math.abs(Number(hdClose[0]?.strValue2 ?? 0) - Math.floor((Number(hdInfo.closeTime ?? 0) - Date.now()) / 1000)) <= 5);
 await A.send(2124, { str: hdBoard });
 ck('2124 刷新 code=0', Number(lastF(A, 2124)?.code ?? -1) === 0);
 await A.send(2127, null);
 const hdGifts = last(A, 2127)?.d?.list ?? [];
-ck('2127 code=0 且 list 非空', Number(lastF(A, 2127)?.code ?? -1) === 0 && hdGifts.length >= 1);
-const hdGiftTarget = hdGifts.find((g) => Number(g.intValue ?? 1) === 0);
-if (hdGiftTarget) {
-  await A.send(2128, { str: String(hdGiftTarget.strValue) });
-  ck('2128 可领 -> code=0', Number(lastF(A, 2128)?.code ?? -1) === 0);
-  await A.send(2128, { str: String(hdGiftTarget.strValue) });
-  ck('2128 重复领 -> code=-1', Number(lastF(A, 2128)?.code ?? -1) === -1);
-} else {
-  await A.send(2128, { str: String(hdGifts[0]?.strValue ?? hdBoard) });
-  ck('2128 全部已领 -> code=-1', Number(lastF(A, 2128)?.code ?? -1) === -1);
-}
+ck('2127 code=0 且 list 是数组（hdph 无 dailyGift，按不可领 1 下发避免空 body）', Number(lastF(A, 2127)?.code ?? -1) === 0 && Array.isArray(hdGifts) && hdGifts.length >= 1 && hdGifts.every((g) => Number(g.intValue ?? 0) === 1));
+await A.send(2128, { str: hdBoard });
+ck('2128 hdph 无礼包 -> code=-1', Number(lastF(A, 2128)?.code ?? -1) === -1);
 if (Number(hdInfo.taskStatus ?? 0) === 1) {
   await A.send(2125, { str: String(hdInfo.taskId) });
   ck('2125 可领 -> code=0', Number(lastF(A, 2125)?.code ?? -1) === 0);

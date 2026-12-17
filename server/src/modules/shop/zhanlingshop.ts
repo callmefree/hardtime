@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../core/spend.ts';
 // 第 189 轮：战令商店购买（C2S_229 / ZhanlingShopData）。
 // 229 请求＝SImap{key:shopId, value:count, verNum}，响应＝Int4StrMsg（HOT 独有；OLD 表 req/resp 全无，handler 走 isHot gate）。
 // 客户端 ZhanlingShopBuyDlg 只认回调 code==0，成功后本地按配置拼奖励面板；商店列表由 228 SMshopInfo 驱动：
@@ -196,6 +197,7 @@ export function zlShopApply(p: any, keyRaw: unknown, countRaw: unknown, now: num
     if (id === 1) {
       if (intOf(p.gold, 0) < cost) return { ok: false, code: -1, row };
       p.gold = intOf(p.gold, 0) - cost;
+      addDiamondSpent(p, cost);
     } else if (id === 2) {
       if (intOf(p.bindGold, 0) < cost) return { ok: false, code: -1, row };
       p.bindGold = intOf(p.bindGold, 0) - cost;

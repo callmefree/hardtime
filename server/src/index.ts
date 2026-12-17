@@ -1,3 +1,4 @@
+import { addDiamondSpent, addItemGain } from './core/spend.ts';
 // Hardtime local server — P1 (single player, local save).
 // Speaks the client's WebSocket + protobuf protocol (see docs/p1-login-flow.md).
 import { WebSocketServer } from 'ws';
@@ -1024,7 +1025,7 @@ function springGrantAwards(ctx: Ctx, list: Array<{ tempId: string; count: number
 function b4Commit(ctx: Ctx, p: PlayerRecord, r: B4Result): void {
   for (const s of r.spend ?? []) {
     if (s.tempId === 'money') { p.money = Math.max(0, p.money - s.count); pushMoneyAll(ctx, p, 0); }
-    else if (s.tempId === 'gold') { p.gold = Math.max(0, p.gold - s.count); pushGoldAll(ctx, p, 0); }
+    else if (s.tempId === 'gold') { p.gold = Math.max(0, p.gold - s.count); addDiamondSpent(p, s.count); pushGoldAll(ctx, p, 0); }
     else if (s.tempId.startsWith('wallet:')) {
       const cid = s.tempId.slice(7);
       p.wallets = p.wallets ?? {};
@@ -1294,6 +1295,7 @@ function pushBag0(ctx: Ctx, tempId: string, count: number): void {
     p.items.push(itemRec);
     ctx.send(10, { addList: [bagItemInfoOf(itemRec, x, slot, p.createdAt, { withTar: true })], delList: [], uptList: [], operate: 1 }, 0, 0);
   }
+  addItemGain(p, tempId, count);
   // 第 189 轮：获得道具提示 S2C_33（客户端只判 it2 > 0 并拼文案，it1 不读）。
   // r381 Batch 19Y（A）：**删掉这里的 S2C_33**。19U §A.5 坐实 S2C_33 不是「获得道具」提示：
   //   客户端 NetClient @19617 的文案是 SCRIPTFANYI000036 = 「经验X」（ScriptFanYiData.txt:39），

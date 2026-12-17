@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../core/spend.ts';
 // 锻造/强化模块（27 个 C2S 号：强化、升星、锻造、继承、分解、洗练、坐骑信息）。
 //
 // 纯逻辑在 strengthen.ts（强化）、starup.ts（升星）、forge.ts（锻造/继承/洗练）、decompose.ts（分解）、
@@ -352,7 +353,7 @@ const handlers: Record<number, Handler> = {
       const cost = hzCostOf(tab, r.paid);
       const have = cost.currency === 'gold' ? p.gold : p.money;
       if (have < cost.amount) return ctx.send(502, empty, -1, uuid);
-      if (cost.currency === 'gold') p.gold -= cost.amount;
+      if (cost.currency === 'gold') { p.gold -= cost.amount; addDiamondSpent(p, cost.amount); }
       else p.money -= cost.amount;
       if (r.paid > 0) r.paid -= 1;
       st.ads[tab - 1][slot] = 0;

@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../core/spend.ts';
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from '../../core/store.ts';
 import { hyEndMs } from './halfyear.ts';
@@ -295,6 +296,7 @@ export function hcDraw(p: PlayerRecord, poolId: string, ten: boolean, kind: numb
         costGold = hcDrillPrice() * times;
         if (Number(p.gold ?? 0) < costGold) return fail('no-gold');
         p.gold = Number(p.gold ?? 0) - costGold;
+        addDiamondSpent(p, costGold);
         s.drill = used + times;
     } else {
         return fail('bad-kind');

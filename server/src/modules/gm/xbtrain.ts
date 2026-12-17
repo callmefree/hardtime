@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../core/spend.ts';
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from '../../core/store.ts';
 import { condProgress } from '../shared/activity/progcond.ts';
@@ -221,7 +222,7 @@ export function xbAction(p: PlayerRecord, typeRaw: unknown, idRaw: unknown, purs
             if (!p2) return REJECT(593, 'bad-currency');
             if (p2 === 'money' && p.money < price) return REJECT(593, 'no-money');
             if (p2 === 'gold' && p.gold < price) return REJECT(593, 'no-money');
-            if (p2 === 'money') p.money -= price; else p.gold -= price;
+            if (p2 === 'money') p.money -= price; else { p.gold -= price; addDiamondSpent(p, price); }
         }
         const st = xbStateOf(p);
         if (!st.supply) st.supply = {};

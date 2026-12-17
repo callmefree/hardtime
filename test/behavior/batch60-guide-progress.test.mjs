@@ -75,7 +75,11 @@ test('batch60 :: 条件求值器覆盖（按tid/品质/充值/藏品等级/衬�
   assert.equal(c('F_XunLianYingLevel', '5').cur, 5);
   assert.equal(c('F_GouHuoLevel', '2').cur, 2);
   assert.equal(c('F_FinishTaskMType', '1,15').cur, 15);
-  assert.equal(c('F_CostGold', '2000').known, false, '累计消费钻石无真实台账 → known=false');
+  const spender = makePlayer({ diamondSpent: 250 });
+  const goldCond = PC.condProgress(spender, 'F_CostGold', '2000');
+  assert.equal(goldCond.known, true, 'batch61：累计消费钻石有真实台账');
+  assert.equal(goldCond.cur, 250);
+  assert.equal(PC.condProgress(spender, 'F_CostGold', '200').cur >= 200, true);
 });
 
 test('batch60 :: 新兵训练 进度分子不再恒 0，0 进度不可领、满进度可领', SKIP, () => {
@@ -90,10 +94,15 @@ test('batch60 :: 新兵训练 进度分子不再恒 0，0 进度不可领、满�
   assert.equal(row101(full).status, 2, '2000/2000 可领');
   assert.equal(XB.xbAction(full, 1, '101', () => 'money').ok, true, '满进度领取成功');
   assert.equal(XB.xbAction(full, 1, '101', () => 'money').ok, false, '重复领取拒绝');
-  // 累计赞助（F_RechargeLimit）按 recharge.total；累计消费（F_CostGold）无台账 → status1
+  // 累计赞助（F_RechargeLimit）按 recharge.total；累计消费（F_CostGold）按 p.diamondSpent
   const rich = makePlayer({ lv: 45, recharge: { total: 30 } });
   const spRow = XB.xbSponsorPayload(rich).find((r) => r.id === '2');
   assert.equal(spRow.list[0].it2, 6, '进度截断到目标 /6');
   assert.equal(spRow.status, 2, '累计充值 30 ≥ 6 可领');
-  assert.ok(XB.xbConsumePayload(rich).every((r) => r.status === 1), '累计消费无台账不可领');
+  const consumeRich = XB.xbConsumePayload(rich);
+  assert.equal(consumeRich.find((r) => r.id === '1')?.status, 2, '阈值 0 福利礼包可领');
+  assert.equal(consumeRich.find((r) => r.id === '2')?.status, 1, '累计消费 0 时 200 档不可领');
+  const spender = makePlayer({ lv: 45, diamondSpent: 300 });
+  assert.equal(XB.xbConsumePayload(spender).find((r) => r.id === '2')?.status, 2, '累计消费 300 ≥ 200 可领');
+  assert.equal(XB.xbConsumePayload(spender).find((r) => r.id === '4')?.status, 1, '累计消费 300 < 500 未完成');
 });

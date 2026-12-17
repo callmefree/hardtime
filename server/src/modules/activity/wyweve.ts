@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../core/spend.ts';
 // 万圣夜 WYWEve 活动（1.0.486 新增）C2S handler：2151/2152/2153/2154/2155/2156/2157/2158/
 // 2159/2161/2162/2163/2181。配置表 WYW*（12 张）已由 P6-2 从官方 1.0.486 包（94730）入库到
 // server/data/config，本模块的签到档位/累签/通行证/礼包/兑换/常量全部改读真表（verNum=1 一套）；
@@ -399,6 +400,7 @@ export function wywevePassBuy(p: PlayerRecord | null | undefined, pointsRaw: unk
   const gold = Math.max(0, intOf(p.gold, 0));
   if (gold < cost) return { ok: false, reason: 'gold', points: want, cost };
   p.gold = gold - cost;
+  addDiamondSpent(p, cost);
   st.vit += want;
   return { ok: true, points: want, cost };
 }
@@ -439,6 +441,7 @@ export function wyweveGiftBuy(
   const gold = Math.max(0, intOf(p.gold, 0));
   if (gold < cost) return { ok: false, reason: 'gold', count: bought, cost };
   p.gold = gold - cost;
+  addDiamondSpent(p, cost);
   st.gift[id] = bought + 1;
   return { ok: true, count: bought + 1, cost };
 }

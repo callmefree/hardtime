@@ -310,14 +310,14 @@ function rollHurt(p: PlayerRecord, monsterId: string, stage: number, done: numbe
 
 // ---------------------------------------------------------------- 试炼：载荷
 
-/** 1834：试炼首领列表（客户端按 intValue==1 优先、再按 strValue3 升序排）。 */
+/** 1834：试炼首领列表（客户端按 intValue==1 优先、再按 strValue3 升序排；batch61 strValue3=剩余毫秒，客户端直接 startTimer）。 */
 export function wbListPayload() {
   const bosslist = wbRows().map((r) => {
     const w = wbWindowOf(r);
     return {
       strValue: r.bossIds[0] ?? r.id,
       strValue2: r.name,
-      strValue3: String(w.remain),
+      strValue3: String(w.remain * 1000),
       intValue: w.isOpen ? 1 : 0,
     };
   });
@@ -356,7 +356,7 @@ export function wbInfoPayload(p: PlayerRecord, key: string, all: PlayerRecord[])
   return {
     bossId: monsterId,
     isOpen: w.isOpen ? 1 : 0,
-    time: String(w.isOpen ? w.remain : 0),
+    time: String(w.isOpen ? w.remain * 1000 : 0),
     rank,
     range,
     maxHurt: mine,

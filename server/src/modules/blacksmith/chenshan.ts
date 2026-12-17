@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../core/spend.ts';
 // 沉山·衬衣（ChenShan，客户端 ChenYiDlg / ChenYiUpDlg / ChenYiCell）四号族：
 //   C2S_561 升级（无包体）-> S2C_561 IntMsg{it:新等级}
 //   C2S_562 升星（无包体）-> S2C_562 IntMsg{it:新星级}
@@ -323,7 +324,7 @@ export function csCanAfford(p: PlayerRecord, plan: CsPlan, countItem: (p: Player
 /** 扣费（不 save） */
 export function csPay(p: PlayerRecord, plan: CsPlan): void {
   for (const c of plan.currencies) {
-    if (c.id === 10003) p.gold = Number(p.gold ?? 0) - c.count;
+    if (c.id === 10003) { p.gold = Number(p.gold ?? 0) - c.count; addDiamondSpent(p, c.count); }
     else p.money = Number(p.money ?? 0) - c.count;
   }
 }

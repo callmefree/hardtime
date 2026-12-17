@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../../core/spend.ts';
 /**
  * 第 196 轮：团队副本战前签到 ZhanQian（2141 / 2142）
  *
@@ -694,6 +695,7 @@ export function zqPassBuy(p: PlayerRecord | null | undefined, pointsRaw: unknown
     const gold = Math.max(0, intOf(p.gold, 0));
     if (gold < cost) return { ...empty, reason: 'gold', points: want, cost, count, max: cap };
     p.gold = gold - cost;
+    addDiamondSpent(p, cost);
     st.passBuy += want;
     return { ok: true, points: want, cost, count: zqPassCount(p, now), max: cap };
 }

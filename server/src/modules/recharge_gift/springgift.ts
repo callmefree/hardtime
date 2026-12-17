@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../core/spend.ts';
 import { readFileSync } from 'node:fs';
 
 /** 春节礼包 / 战令的配置：SpringGift1Data、SpringGift2Data、SpringPassData */
@@ -132,6 +133,7 @@ export function springPassBuy(
   const gold = Math.max(0, Math.floor(Number(p.gold ?? 0)));
   if (gold < cost) return { ...empty, reason: 'gold', points: want, cost, count, max: cap };
   p.gold = gold - cost;
+  addDiamondSpent(p, cost);
   p.springPassCount = count + want;
   return { ok: true, points: want, cost, count: p.springPassCount, max: cap };
 }

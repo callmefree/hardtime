@@ -63,7 +63,7 @@ if (UNIT) {
   const sp = xbSponsorPayload(p);
   const cs = xbConsumePayload(p);
   ck('sponsor 12 行 status=2（累计充值达标）', sp.length === 12 && sp.every((r) => r.status === 2));
-  ck('consume 12 行 status=1（F_CostGold 无真实台账，不可领）', cs.length === 12 && cs.every((r) => r.status === 1));
+  ck('consume 第 1 行阈值 0 可领，其余无消费不可领', cs.length === 12 && cs[0].status === 2 && cs.slice(1).every((r) => r.status === 1));
 
   const info = xbInfoPayload(p);
   ck('info.day=1', info.day === 1);
@@ -96,8 +96,12 @@ if (UNIT) {
   const sp1 = xbAction(p, 4, '1', () => null);
   ck('sponsor 领取 push 595', sp1.ok && sp1.pushId === 595 && sp1.payload.status === 3);
   ck('sponsor 重复拒绝', xbAction(p, 4, '1', () => null).ok === false);
-  const cs1 = xbAction(p, 5, '1', () => null);
-  ck('consume 无进度领取被拒（不再 0/2000 可领）', cs1.ok === false);
+  const cs1 = xbAction(p, 5, '2', () => null);
+  ck('consume 无进度领取被拒（200 档消费 0）', cs1.ok === false);
+  const spender = fakePlayer('p-spend', { diamondSpent: 300 });
+  const csS = xbConsumePayload(spender);
+  ck('consume 累计消费 300：200/300 档可领、500 档未完成', csS.find((r) => r.id === '2')?.status === 2 && csS.find((r) => r.id === '3')?.status === 2 && csS.find((r) => r.id === '4')?.status === 1);
+  ck('consume 满进度领取成功', xbAction(spender, 5, '2', () => null).ok === true);
   ck('非法 type 拒绝', xbAction(p, 0, '1', () => null).ok === false && xbAction(p, 6, '1', () => null).ok === false);
   ck('未知行拒绝', xbAction(p, 1, 'no-such', () => null).ok === false);
 

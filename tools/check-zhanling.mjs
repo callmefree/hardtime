@@ -43,7 +43,7 @@ if (UNIT) {
   const fresh = mk();
   const pan0 = Z.zlPanel(fresh, NOW);
   ck('新玩家 status=0（未购付费轨）', pan0.status === 0);
-  ck('新玩家 time 是未来毫秒串', Number(pan0.time) > NOW);
+  ck('新玩家 time 是距赛季结束的剩余毫秒（0<time<=30天）', Number(pan0.time) > 0 && Number(pan0.time) <= 30 * 86400000);
   ck('新玩家 period=1 且 list 覆盖整期 26 档', pan0.period === 1 && pan0.list.length === 26);
   ck('新玩家 zlHyd=0 且全档未达成', pan0.zlHyd === 0 && pan0.list.every((x) => x.it2 === 0 && x.it3 === 0));
 
@@ -95,7 +95,7 @@ if (UNIT) {
   stale.zhanling.seasonEnd = NOW - 1000;
   stale.zhanling.claimedFree = ['1:1001'];
   const panRoll = Z.zlPanel(stale, NOW);
-  ck('赛季到期清零活跃度并顺延窗口', panRoll.zlHyd === 0 && Number(panRoll.time) > NOW && panRoll.list.every((x) => x.it2 !== 2));
+  ck('赛季到期清零活跃度并顺延窗口', panRoll.zlHyd === 0 && Number(panRoll.time) > 0 && Number(panRoll.time) <= 30 * 86400000 && panRoll.list.every((x) => x.it2 !== 2));
 
   const pass = checks.filter(([, v]) => v).length;
   for (const [n, v] of checks) console.log((v ? '  ok ' : 'FAIL ') + n);
@@ -163,7 +163,7 @@ const pan = await a.waitLast(426);
 
 if (TABLE === 'hot') {
   ck('HOT 426 code=0', pan?.code === 0);
-  ck('HOT 426 time 是未来毫秒（<=0 客户端会关面板）', Number(pan?.d?.time) > Date.now());
+  ck('HOT 426 time 是剩余毫秒（<=0 会关面板，且不得是 1.8e12 绝对时间戳）', Number(pan?.d?.time) > 0 && Number(pan?.d?.time) <= 30 * 86400000);
   ck('HOT 426 list 覆盖整期 26 档（长度不等会亮 richgoto）', (pan?.d?.list ?? []).length === 26);
   ck('HOT 426 period 在 1..7', Number(pan?.d?.period) >= 1 && Number(pan?.d?.period) <= 7);
   ck('HOT 426 zlHyd 是非负整数', Number.isInteger(Number(pan?.d?.zlHyd)) && Number(pan?.d?.zlHyd) >= 0);
@@ -232,7 +232,7 @@ if (TABLE === 'hot') {
 } else {
   ck('OLD 426 code=0 且带 ZhanLingPanel', pan?.code === 0 && !!pan?.d);
   ck('OLD 426 list 26 档', (pan?.d?.list ?? []).length === 26);
-  ck('OLD 426 time 是未来毫秒', Number(pan?.d?.time) > Date.now());
+  ck('OLD 426 time 是剩余毫秒（0<time<=30天）', Number(pan?.d?.time) > 0 && Number(pan?.d?.time) <= 30 * 86400000);
   a.clear();
   await a.send(427, { it1: -1, it2: 0 });
   await sleep(300);

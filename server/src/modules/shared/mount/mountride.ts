@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../../core/spend.ts';
 /** 坐骑骑乘族（第 142 轮）：685 使用坐骑道具激活 / 686 上骑 / 687 下骑 / 688 坐骑进阶。
  *
  * 客户端契约（client-hot 逐条读过）：
@@ -166,6 +167,7 @@ export function mountUpgrade(p: PlayerRecord, idRaw: string): MrUpgradeResult {
   const cost = mountUpgradeCost(p, id);
   if (Number(p.gold ?? 0) < cost.gold) return { ok: false, reason: 'no-gold', level, cost, max: MR_MAX_LV };
   p.gold -= cost.gold;
+  addDiamondSpent(p, cost.gold);
   p.mountLvs = { ...(p.mountLvs ?? {}), [id]: level + 1 };
   return { ok: true, level: level + 1, cost, max: MR_MAX_LV };
 }

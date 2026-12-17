@@ -48,7 +48,7 @@ async function waitPort(port, timeoutMs = 15000) {
   throw new Error('server port ' + port + ' did not open in time');
 }
 
-test('25A :: C2S_1472 首通/精英首杀领取真正发奖 + S2C_10/S2C_32 + 防重领 + 落盘', { skip: !HAS_DATA && 'no server/data' }, async () => {
+test('25A/61 :: C2S_1472 未通关不可领（真实台账），1471 不显示假击杀', { skip: !HAS_DATA && 'no server/data' }, async () => {
   const tmpDir = '/workspace/.tmp/batch25a';
   fs.mkdirSync(tmpDir, { recursive: true });
   const worldFile = path.join(tmpDir, 'test-world-1472.json');
@@ -104,44 +104,29 @@ test('25A :: C2S_1472 首通/精英首杀领取真正发奖 + S2C_10/S2C_32 + �
     const f3 = await waitFor((f) => f.msgId === 3);
     assert.equal(f3.code, 0, 'enter code');
 
-    // 2. 领取 10001（10004,10;I0020001,5;I0020005,20）
+    // 2. batch61：新角色没有任何首通/首杀记录 ⇒ 1471 全为未达成（state/playerState=1），无队伍占位
+    frames.length = 0;
+    sendReq(1471, null, 9);
+    await waitFor((f) => f.msgId === 1471 && f.uuid === 9);
+    const list = frames.find((f) => f.msgId === 1471 && f.uuid === 9)?.body?.list ?? [];
+    assert.ok(list.length >= 25, '1471 应返回配置行');
+    assert.ok(list.every((r) => r.state === 1 && r.playerState === 1), '未打过不能显示已击杀');
+    assert.ok(list.every((r) => (r.playerInfos ?? []).length === 0), '未达成行不塞队伍占位');
+
+    // 3. 未达成领取应被拒且不假发奖
     frames.length = 0;
     sendReq(1472, { str: '10001' }, 10);
     const ack1 = await waitFor((f) => f.msgId === 1472 && f.uuid === 10);
-    assert.equal(ack1.code, 0, '首次领取应成功');
+    assert.notEqual(ack1.code, 0, '未通关不能领取首通奖励');
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(frames.some((f) => f.msgId === 10), false, '不应发 S2C_10');
+    assert.equal(frames.some((f) => f.msgId === 32), false, '不应弹 S2C_32');
 
-    // 断言收到 S2C_10 和 S2C_32
-    const s2c10 = await waitFor((f) => f.msgId === 10).catch(() => null);
-    assert.ok(s2c10, '应收到 S2C_10 道具变化');
-    const s2c32 = await waitFor((f) => f.msgId === 32).catch(() => null);
-    assert.ok(s2c32, '应收到 S2C_32 领奖弹窗');
-    const popupItems = s2c32.body?.items ?? [];
-    assert.ok(popupItems.some((i) => i.tempId === '10004' && Number(i.count) === 10), 'S2C_32 应含 10004 x10');
-    assert.ok(popupItems.some((i) => i.tempId === 'I0020001' && Number(i.count) === 5), 'S2C_32 应含 I0020001 x5');
-    assert.ok(popupItems.some((i) => i.tempId === 'I0020005' && Number(i.count) === 20), 'S2C_32 应含 I0020005 x20');
-
-    // 3. 断言落盘：claimed['10001'] === 1，且背包与货币增加
     await new Promise((r) => setTimeout(r, 1200));
     const saved1 = JSON.parse(fs.readFileSync(worldFile, 'utf8'));
     const p1 = Array.isArray(saved1.players) ? saved1.players[0] : Object.values(saved1.players ?? {})[0];
-    assert.equal(p1.haiWaiActive?.claimed?.['10001'], 1, 'claimed 应落盘');
-    assert.ok(p1.gold >= 10, 'gold 应增加至少 10');
-    const it1 = p1.items.find((i) => i.tempId === 'I0020001' && Number(i.bag ?? 0) === 0);
-    const it2 = p1.items.find((i) => i.tempId === 'I0020005' && Number(i.bag ?? 0) === 0);
-    assert.equal(it1?.count, 5, 'I0020001 应入包 5 个');
-    assert.equal(it2?.count, 20, 'I0020005 应入包 20 个');
-
-    // 4. 重复领取被拒且不重复发奖
-    const goldBefore = p1.gold;
-    frames.length = 0;
-    sendReq(1472, { str: '10001' }, 11);
-    const ack2 = await waitFor((f) => f.msgId === 1472 && f.uuid === 11);
-    assert.notEqual(ack2.code, 0, '重复领取应被拒绝');
-
-    const saved2 = JSON.parse(fs.readFileSync(worldFile, 'utf8'));
-    const p2 = Array.isArray(saved2.players) ? saved2.players[0] : Object.values(saved2.players ?? {})[0];
-    assert.equal(p2.gold, goldBefore, '重复领取不应增加 gold');
-    assert.equal(p2.items.find((i) => i.tempId === 'I0020001' && Number(i.bag ?? 0) === 0)?.count, 5);
+    assert.equal(p1.haiWaiActive?.claimed?.['10001'], undefined, '未达成不落 claimed');
+    assert.equal(p1.items.find((i) => i.tempId === 'I0020001' && Number(i.bag ?? 0) === 0), undefined, '未达成不发道具');
 
     ws.close();
   } finally {

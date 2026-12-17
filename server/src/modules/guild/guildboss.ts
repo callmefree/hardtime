@@ -1,3 +1,4 @@
+import { addDiamondSpent } from '../../core/spend.ts';
 /**
  * 第 257 轮：帮派 Boss 家族（271 召唤 / 272 领宝箱 / 273 伤害奖励 / 274 列表）真状态落地。
  *
@@ -381,6 +382,7 @@ export function gbSummon(p: PlayerRecord | null | undefined, payKind: unknown, m
     } else {
       if (intOf(p.gold, 0) < cost) return { ok: false, reason: 'gold', cost };
       p.gold = intOf(p.gold, 0) - cost;
+      addDiamondSpent(p, cost);
     }
   }
   slot.on = 1;

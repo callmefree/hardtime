@@ -7,6 +7,7 @@
 // 与第 151 轮 TBC 版的差异：表名无 Tbc 后缀，且子表必须按 huoDongType 过滤（同一张表跨多个活动）。
 import { readFileSync } from 'node:fs';
 import type { PlayerRecord } from '../../core/store.ts';
+import { addDiamondSpent, diamondSpentOf } from '../../core/spend.ts';
 import { fishFreeLeft, fishLedgerOf } from '../shared/activity/actplay.ts';
 import { rcStateOf } from '../shared/recharge/recharge.ts';
 
@@ -114,7 +115,8 @@ export function lzParseAwards(raw: unknown): [string, number][] {
  *   F_CopyMapSuccType          → 副本通关 mainType 计数（p.hgAct.mtype，combat_scene 通关时 hgOnCopy 记）
  *   F_CostItem                 → 道具累计消耗（p.hyTask.costAll[tempId]，consumeItems 的 hytOnCost 记）
  *   F_LunZhiWeekRechargeLimit  → 累计充值元数（p.recharge.total，rcSettle 每单 +row.rmb）
- * 其余条件（含 F_CostGold 累计消费钻石，本批用户要求登记下批）known=false，保留旧静态口径。
+ *   F_CostGold                 → 累计消费钻石（batch61 p.diamondSpent，各 p.gold 扣减点记账）
+ * 其余未识别条件 known=false，保留旧静态口径。
  */
 export function lzProgress(p: PlayerRecord | null | undefined, r: string[]): { cur: number; target: number; known: boolean } {
   const cond = String(r[3] ?? '').trim();
@@ -136,11 +138,15 @@ export function lzProgress(p: PlayerRecord | null | undefined, r: string[]): { c
     const cur = Math.max(0, intOf(rcStateOf((p as PlayerRecord | null | undefined)?.recharge).total, 0));
     return { cur, target, known: true };
   }
+  if (cond === 'F_CostGold') {
+    const target = Math.max(0, intOf(pars[pars.length - 1], 0));
+    return { cur: diamondSpentOf(p as PlayerRecord | null | undefined), target, known: true };
+  }
   return { cur: 0, target: 1, known: false };
 }
 
 /** 目标/累计型单行：status 3=已领 / 2=满进度可领 / 1=进行中。已知条件族按真实进度判定；
- *  未知条件族（如 F_CostGold）保留旧静态近似（首行可领），用户登记下批修。 */
+ *  未知条件族保留旧静态近似（首行可领）；F_CostGold 自 batch61 起走真实消费台账。 */
 function acceptRow(r: string[], st: LzState, table: string, idx: number, p?: PlayerRecord | null): LzAccept {
   const id = String(r[0] ?? '');
   const pars = String(r[4] ?? '').split(',');
@@ -269,6 +275,7 @@ function payCurrency(p: PlayerRecord, key: string, amount: number): 'ok' | 'no-m
   if (key === '10003' || key === '10004') {
     if (intOf(p.gold, 0) < amount) return 'no-money';
     p.gold = intOf(p.gold, 0) - amount;
+    addDiamondSpent(p, amount);
     return 'ok';
   }
   return 'bad-currency';
