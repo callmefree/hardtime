@@ -161,6 +161,7 @@ export function wywCombatRankPayload(p: PlayerRecord, now = Date.now()): Record<
     id: 'wyw-robot-' + (i + 1),
     name: r.name,
     lv: r.lv,
+    // batch63：机器人（isRobot=1，无装备数据）按基础斜率估算，非真实玩家战力，保留公式。
     fight: 1000 + r.lv * 20,
     score: r.score,
     isRobot: 1,

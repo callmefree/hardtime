@@ -89,7 +89,7 @@ import {
 } from './modules/tuoguan/tuoguanstate.ts';
 import {
   applicantsOf, applyToRoom, createRoom, dealApplies, disconnectFromRoom, getRoom, groupPlayers, isAllReady, isMember,
-  kickFromRoom, leaveRoom, memberOf, partnerCatalog, partnerPlayers, removeRoom, removeRobotFromRoom,
+  kickFromRoom, leaveRoom, memberOf, partnerCatalog, partnerPlayers, partnerPoolOf, removeRoom, removeRobotFromRoom,
   addRobotToRoom, roomPayload, setFollow, setReadyOf, setRoomDetailResolver, setPartnerPoolProvider, type RoomPlayerDetail, type RoomState,
 } from './modules/shared/room/rooms.ts';
 import {
@@ -1475,13 +1475,8 @@ function roomMemberDetail(id: string): RoomPlayerDetail | null {
 setRoomDetailResolver(roomMemberDetail);
 
 // batch62：伙伴池 = 同一账号内其他角色（真实等级/装等/战力/装备）；无可用角色时为空。
-setPartnerPoolProvider((ownerId) => {
-  const all = world.allPlayers();
-  if (!ownerId) return all.slice();
-  const owner = world.byId(ownerId) ?? all.find((p) => String(p.accountId ?? '') === String(ownerId));
-  if (!owner) return [];
-  return all.filter((p) => String(p.accountId ?? '') === String(owner.accountId ?? '') && p.id !== owner.id);
-});
+// batch63：ownerId 为空 / owner.accountId 为空 一律空池，禁止空串互串与全服兜底（解析见 rooms.partnerPoolOf）。
+setPartnerPoolProvider((ownerId) => partnerPoolOf(world.allPlayers(), ownerId));
 
 function pushMoneyAll(ctx: Ctx, p: PlayerRecord, uuid = 0): void {
   pushAttrs(ctx, p.id, [{ key: 10001, value: String(p.money) }, { key: 10002, value: String(p.money) }], uuid);

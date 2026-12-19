@@ -283,7 +283,11 @@ export function boxListBody(
       };
     }),
     playerId: String(opts.playerId ?? ''),
-    magnificationCount: Number(opts.magnification ?? 0) || 0,
+    // batch63：与 boxCount 的 mult（最小 1）对齐。旧的 0 会让 TeamFubenBoxDlg.getBoxsCount 把总数算成
+    // boxes.length*0=0（击杀 Boss 后显示 N/0，isOpen=false）⇒ 队长模式一键开箱被客户端拦下。
+    // 客户端仅 e.magnificationCount>1 时才显示 2bei/3bei 多倍图标（TeamFubenBoxDlg.ts setCopyBoxList：
+    // this.MagnificationIcon.node.active = e.magnificationCount>1），故缺省/单倍归一为 1 不会误显多倍图标。
+    magnificationCount: mult,
     teamMode: Number(opts.teamMode ?? 0) || 0,
     allocationType: Number(opts.allocationType ?? 4) || 0,
   };

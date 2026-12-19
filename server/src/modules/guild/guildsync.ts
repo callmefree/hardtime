@@ -8,6 +8,7 @@
  * 纯逻辑模块：只依赖 store.ts / guild.ts 的类型与 memberOfPlayer，不 import index.ts，避免循环依赖。
  */
 import type { PlayerRecord } from '../../core/store.ts';
+import { zhanliOf } from '../../core/playerview.ts';
 import { memberOfPlayer, type GuildMember } from './guild.ts';
 
 type PGuild = NonNullable<PlayerRecord['guild']>;
@@ -87,7 +88,8 @@ export function applyToGuild(g: PGuild, applicant: PlayerRecord): boolean {
   g.applies ??= [];
   if (g.applies.some((a: Apply) => a.id === applicant.id)) return false;
   if (g.members.some((m: GuildMember) => m.id === applicant.id)) return false;
-  g.applies.push({ id: applicant.id, name: applicant.name, lv: applicant.lv, zhanli: 1000 + applicant.lv * 20, vocation: applicant.vocation, touxiang: '' });
+  // batch63：申请列表战力迁到 zhanliOf（含装备），与成员列表/角色面板同源；旧值 1000+lv*20 漏装备。
+  g.applies.push({ id: applicant.id, name: applicant.name, lv: applicant.lv, zhanli: zhanliOf(applicant), vocation: applicant.vocation, touxiang: '' });
   return true;
 }
 

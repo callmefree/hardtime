@@ -194,9 +194,27 @@ export interface PartnerPoolOpts {
 type PartnerPoolProvider = (ownerId: string | undefined, opts: PartnerPoolOpts) => PlayerRecord[];
 let partnerPoolProvider: PartnerPoolProvider | null = null;
 
-/** 启动时注入：返回「同一账号内其他角色」的真实存档记录；ownerId 为空时返回全部真实角色。 */
+/** 启动时注入：返回「同一账号内其他角色」的真实存档记录；ownerId 为空时返回空池（不再返回全部玩家）。 */
 export function setPartnerPoolProvider(fn: PartnerPoolProvider | null): void {
   partnerPoolProvider = fn;
+}
+
+/**
+ * 伙伴池解析（batch63）：同一账号（accountId 非空且相等）内除自己外的真实角色。
+ *
+ * 修复两处串池（agy batch62 只读审查 + Muse 复核属实）：
+ *  - ownerId 缺失时旧实现 `return all.slice()` 把全服玩家当伙伴池（无账号上下文却暴露全服角色）；
+ *  - owner.accountId 为空时旧实现用「空串 === 空串」聚合，与所有空 accountId 的旧档/测试角色互串。
+ * 因此：ownerId 缺失 / owner 不存在 / owner.accountId 为空 → 一律 []；只在 accountId 非空且相等时聚合，
+ * 空 accountId 角色永不进入池。
+ */
+export function partnerPoolOf(all: PlayerRecord[], ownerId: string | undefined): PlayerRecord[] {
+  if (!ownerId) return [];
+  const owner = all.find((p) => String(p.id) === String(ownerId))
+    ?? all.find((p) => String(p.accountId ?? '') !== '' && String(p.accountId) === String(ownerId));
+  if (!owner || !owner.accountId) return [];
+  const acc = String(owner.accountId);
+  return all.filter((p) => String(p.accountId ?? '') === acc && p.id !== owner.id);
 }
 
 /** 伙伴池：同一账号下除自己外的真实角色（真实等级/装等/战力/装备），按副本等级要求筛选。 */

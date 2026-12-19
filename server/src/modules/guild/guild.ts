@@ -11,6 +11,7 @@
  */
 import { readFileSync } from 'node:fs';
 import type { ItemRecord, PlayerRecord } from '../../core/store.ts';
+import { zhanliOf } from '../../core/playerview.ts';
 import { gsFamilyConst } from './guildskill.ts';
 // r349 Batch 11C：273 周资金增量台账的周键与帮派矿/公会 boss 同一套周历。
 import { gmWeekOf } from './guildmine.ts';
@@ -78,7 +79,9 @@ export function memberBuilder(m: GuildMember) {
 export function memberOfPlayer(p: PlayerRecord): GuildMember {
   return {
     id: p.id, name: p.name, lv: p.lv, vocation: p.vocation, rank: 1,
-    zhanli: 1000 + p.lv * 20, weekCount: 0, tatalContributor: 0, gongXian: 0,
+    // batch63：公会成员列表战力迁到 zhanliOf（含已穿装备实例战力），与角色面板/组队同源；
+    // 旧值 1000+lv*20 漏装备，是「假战力」。真玩家总有 items 字段，zhanliOf 对其安全。
+    zhanli: zhanliOf(p), weekCount: 0, tatalContributor: 0, gongXian: 0,
   };
 }
 

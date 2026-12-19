@@ -493,6 +493,8 @@ export function gmInfoPayload(c: GmCtxView) {
   const cond = gmJoinCondition();
   const members = c.guild?.members ?? [];
   const memberNum = members.length;
+  // batch63：m 是存档 GuildMember（没有装备明细可实时算），优先用入会/申请时已写入的真实战力 m.zhanli；
+  // 仅旧档 zhanli=0/缺失（无装备数据的兜底）才按基础斜率 1000+lv*20 估算，故保留公式并注释。
   const zhanli = members.reduce((n, m) => n + (Number(m.zhanli ?? 0) || 1000 + Number(m.lv ?? 1) * 20), 0);
   const juanxian = members.reduce((n, m) => n + Number(m.tatalContributor ?? 0), 0);
   const signed = gmSigned(c.p, c.weekKey);
